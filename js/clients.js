@@ -1,0 +1,190 @@
+/* Gestion SU — Clients, créances, paiements et retours clients.
+   Une créance = vente « à crédit » (ou facture atelier à crédit) moins les paiements et les avoirs. */
+(function () {
+  'use strict';
+  window.SU_VIEWS = window.SU_VIEWS || {};
+  var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', avoir: 'Avoir (déduit de la dette)' };
+  var st = { q: '', f: 'tous' };
+  function A() { return window.SU; }
+  function keyOf(phone) { var d = String(phone || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
+  function prettyPhone(k) { var d = String(k || ''); if (d.indexOf('221') === 0 && d.length === 12) d = d.slice(3); return d.replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4'); }
+  var canPay = function () { return A().can(['vendeur', 'comptable', 'magasinier', 'agro', 'atelier']); };
+  var canReturn = function () { return A().can(['vendeur', 'magasinier', 'agro']); };
+
+  /* Charge ventes à crédit + paiements + retours et calcule ce que chaque vente doit encore. */
+  function watchDebts(cb) {
+    var a = A(), data = { sales: [], pays: [], rets: [] }, ready = 0;
+    var emit = function () {
+      if (ready < 3) return;
+      var paid = {}, back = {};
+      data.pays.forEach(function (p) { paid[p.saleId] = (paid[p.saleId] || 0) + (p.amount || 0); });
+      data.rets.forEach(function (r) { if (r.refundMode === 'avoir') back[r.saleId] = (back[r.saleId] || 0) + (r.amount || 0); });
+      data.sales.forEach(function (s) { s.paidSum = paid[s.id] || 0; s.avoir = back[s.id] || 0; s.left = Math.max(0, (s.total || 0) - s.paidSum - s.avoir); });
+      cb(data);
+    };
+    var on = function (k) { return function (q) { data[k] = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; data[k].push(x); }); if (!on[k]) { on[k] = 1; ready++; } emit(); }; };
+    var fail = function (k) { return function () { if (!on[k]) { on[k] = 1; ready++; } emit(); }; };
+    a.sub(a.db.collection('sales').where('pay', '==', 'credit').onSnapshot(on('sales'), fail('sales')));
+    a.sub(a.db.collection('payments').onSnapshot(on('pays'), fail('pays')));
+    a.sub(a.db.collection('returns').onSnapshot(on('rets'), fail('rets')));
+  }
+  function age(s) { var t = A().toDate(s.at); return t ? Math.floor((Date.now() - t) / 86400000) : 0; }
+
+  // ---------- Liste des clients ----------
+  window.SU_VIEWS.clients = function (arg) {
+    if (arg) return viewClient(arg);
+    var a = A(), esc = a.esc;
+    a.shell('clients', '<div class="stack"><div class="head"><div><h1>Clients</h1><div class="muted" id="cCount">Chargement…</div></div>' +
+      (canPay() ? '<button class="btn" id="cAdd">' + a.I.plus + 'Nouveau client</button>' : '') + '</div>' +
+      '<div class="grid4" id="cK"></div>' +
+      '<label class="search">' + a.I.search + '<input id="cq" type="search" placeholder="Nom ou téléphone" aria-label="Chercher un client" value="' + esc(st.q) + '"></label>' +
+      '<div class="chips" id="cF">' + [['tous', 'Tous'], ['doivent', 'Me doivent'], ['retard', 'En retard (+30 jours)']].map(function (c) { return '<button class="chip' + (st.f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="card list" id="cList"><div class="empty">Chargement…</div></div></div>');
+    var cl = {}, debts = null;
+    var draw = function () {
+      var el = document.getElementById('cList'); if (!el || !debts) return;
+      var map = {};
+      Object.keys(cl).forEach(function (k) { map[k] = { key: k, name: cl[k].name, phone: cl[k].phone, due: 0, late: 0, n: 0 }; });
+      debts.sales.forEach(function (s) {
+        if (s.status === 'annulee') return;
+        var k = s.clientKey || keyOf(s.client && s.client.phone); if (!k) return;
+        var m = map[k] = map[k] || { key: k, name: s.client && s.client.name, phone: s.client && s.client.phone, due: 0, late: 0, n: 0 };
+        m.due += s.left; m.n++; if (s.left > 0 && age(s) > 30) m.late += s.left;
+      });
+      var all = Object.keys(map).map(function (k) { return map[k]; });
+      var totalDue = all.reduce(function (t, m) { return t + m.due; }, 0), totalLate = all.reduce(function (t, m) { return t + m.late; }, 0);
+      document.getElementById('cK').innerHTML =
+        '<div class="card kpi"><div class="t">Les clients me doivent</div><div class="v warn">' + a.fmt(totalDue) + ' F</div><div class="small muted">' + all.filter(function (m) { return m.due > 0; }).length + ' client(s)</div></div>' +
+        '<div class="card kpi"><div class="t">En retard (+30 jours)</div><div class="v' + (totalLate ? ' warn' : ' ok') + '">' + a.fmt(totalLate) + ' F</div><div class="small muted">à relancer</div></div>';
+      var q = st.q.trim().toLowerCase(), qd = q.replace(/\D/g, '');
+      var rows = all.filter(function (m) {
+        if (st.f === 'doivent' && !(m.due > 0)) return false;
+        if (st.f === 'retard' && !(m.late > 0)) return false;
+        return !q || String(m.name || '').toLowerCase().indexOf(q) >= 0 || (qd.length >= 3 && m.key.indexOf(qd) >= 0);
+      }).sort(function (x, y) { return y.due - x.due || String(x.name || '').localeCompare(String(y.name || ''), 'fr'); });
+      document.getElementById('cCount').textContent = all.length + ' client' + (all.length > 1 ? 's' : '');
+      el.innerHTML = rows.length ? rows.slice(0, 300).map(function (m) {
+        return '<a class="item" href="#/clients/' + m.key + '"><span class="avatar">' + esc(String(m.name || '?').slice(0, 2).toUpperCase()) + '</span><div class="grow"><b class="ellipsis" style="display:block">' + esc(m.name || 'Sans nom') + '</b><span class="small muted">' + esc(prettyPhone(m.key)) + '</span></div>' +
+          (m.due > 0 ? '<span class="badge ' + (m.late ? 'out' : 'warn') + '">doit ' + a.fmt(m.due) + ' F</span>' : '<span class="badge grey">à jour</span>') + '</a>';
+      }).join('') : '<div class="empty">' + (all.length ? 'Aucun client pour ce choix.' : 'Aucun client pour le moment. Ils s\'ajoutent tout seuls avec les ventes à crédit, ou avec « Nouveau client ».') + '</div>';
+    };
+    document.getElementById('cq').oninput = function (e) { st.q = e.target.value; draw(); };
+    document.getElementById('cF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; st.f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
+    var ad = document.getElementById('cAdd'); if (ad) ad.onclick = function () { editClient(null); };
+    a.sub(a.db.collection('clients').onSnapshot(function (q) { cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); draw(); }, function () {}));
+    watchDebts(function (d) { debts = d; draw(); });
+  };
+
+  // ---------- Fiche client ----------
+  function viewClient(key) {
+    var a = A(), esc = a.esc, info = null, debts = null, sales = [], orders = [];
+    a.shell('clients', '<div class="stack" id="cv"><div class="card"><div class="empty">Chargement…</div></div></div>');
+    var draw = function () {
+      var el = document.getElementById('cv'); if (!el || !debts) return;
+      var mine = debts.sales.filter(function (s) { return (s.clientKey || keyOf(s.client && s.client.phone)) === key && s.status !== 'annulee'; });
+      var name = (info && info.name) || (mine[0] && mine[0].client && mine[0].client.name) || (sales[0] && sales[0].client && sales[0].client.name) || (orders[0] && orders[0].name) || 'Client';
+      var due = mine.reduce(function (t, s) { return t + s.left; }, 0), open = mine.filter(function (s) { return s.left > 0; });
+      var bought = sales.filter(function (s) { return s.status !== 'annulee'; }).reduce(function (t, s) { return t + (s.total || 0); }, 0);
+      var pays = debts.pays.filter(function (p) { return p.clientKey === key; });
+      var msg = 'Bonjour ' + name + ', nous vous rappelons qu\'il reste ' + a.fmt(due) + ' FCFA à régler' + (open.length ? ' (' + open.map(function (s) { return s.no; }).join(', ') + ')' : '') + '. Vous pouvez payer par Wave ou Orange Money au ' + ((window.SU_COMPANY || {}).wave || '+221 77 948 36 90') + '. Merci.\n\n' + (window.SU_COMPANY || {}).name;
+      el.innerHTML = '<a href="#/clients" class="small">‹ Clients</a>' +
+        '<div class="head"><div><h1 style="font-size:22px">' + esc(name) + '</h1><div class="muted small">' + esc(prettyPhone(key)) + (info && info.note ? ' · ' + esc(info.note) : '') + '</div></div><div class="row">' +
+        '<a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/' + key + (due > 0 ? '?text=' + encodeURIComponent(msg) : '') + '">' + (due > 0 ? 'Relancer' : 'WhatsApp') + '</a>' +
+        (canPay() ? '<button class="btn sm ghost" id="cEd">Modifier</button>' : '') + '</div></div>' +
+        '<div class="grid4"><div class="card kpi"><div class="t">Me doit</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div><div class="small muted">' + open.length + ' facture(s) ouverte(s)</div></div>' +
+        '<div class="card kpi"><div class="t">Achats au comptoir</div><div class="v">' + a.fmt(bought) + ' F</div><div class="small muted">' + sales.length + ' vente(s)</div></div>' +
+        '<div class="card kpi"><div class="t">Commandes sur le site</div><div class="v">' + orders.length + '</div><div class="small muted">' + a.fmt(orders.reduce(function (t, o) { return t + (o.total || 0); }, 0)) + ' F</div></div></div>' +
+        (due > 0 && canPay() ? '<button class="btn full" id="cPay">Encaisser un paiement</button>' : '') +
+        '<div class="card"><div class="card-h">Factures à crédit</div><div class="list">' + (mine.length ? mine.map(function (s) {
+          var t = a.toDate(s.at);
+          return '<div class="item"><div class="grow"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F<div class="small muted">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · payé ' + a.fmt(s.paidSum) + ' F' + (s.avoir ? ' · avoir ' + a.fmt(s.avoir) + ' F' : '') + '</div></div>' +
+            (s.left > 0 ? '<span class="badge ' + (age(s) > 30 ? 'out' : 'warn') + '">reste ' + a.fmt(s.left) + ' F</span>' : '<span class="badge">soldée</span>') + '</div>';
+        }).join('') : '<div class="empty">Aucune vente à crédit.</div>') + '</div></div>' +
+        '<div class="card"><div class="card-h">Achats</div><div class="list">' + (sales.length ? sales.slice(0, 50).map(function (s) {
+          var t = a.toDate(s.at);
+          return '<div class="item"><div class="grow"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F · ' + esc((window.SU_CAISSE || { PAY: {} }).PAY[s.pay] || s.pay) + '<div class="small muted ellipsis">' + (t ? esc(a.cap(a.D_DAY.format(t))) + ' · ' : '') + esc(s.items.map(function (i) { return i.name + ' ×' + a.fmt(i.qty); }).join(', ')) + '</div></div>' +
+            (s.status === 'annulee' ? '<span class="badge grey">annulée</span>' : canReturn() ? '<button class="btn sm ghost" data-ret="' + esc(s.id) + '">Retour</button>' : '') + '</div>';
+        }).join('') : '<div class="empty">Aucun achat au comptoir.</div>') + '</div></div>' +
+        (pays.length ? '<div class="card"><div class="card-h">Paiements reçus</div><div class="list">' + pays.sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); }).map(function (p) { var t = a.toDate(p.at); return '<div class="item"><span class="grow">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · ' + esc(p.saleNo) + ' · ' + esc(PAY[p.mode] || p.mode) + '</span><b>' + a.fmt(p.amount) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
+        (orders.length ? '<div class="card"><div class="card-h">Commandes sur le site</div><div class="list">' + orders.map(function (o) { return '<a class="item" href="#/commandes/' + encodeURIComponent(o.id) + '"><span class="grow"><b>' + esc(o.no) + '</b> · ' + a.fmt(o.total) + ' F</span><span class="badge grey">' + esc(o.status) + '</span></a>'; }).join('') + '</div></div>' : '');
+      var e = el.querySelector('#cEd'); if (e) e.onclick = function () { editClient({ key: key, name: name, phone: (info && info.phone) || prettyPhone(key), note: info && info.note }); };
+      var p = el.querySelector('#cPay'); if (p) p.onclick = function () { paySheet(key, name, open); };
+      el.querySelectorAll('[data-ret]').forEach(function (b) { b.onclick = function () { returnSheet(sales.filter(function (s) { return s.id === b.dataset.ret; })[0], debts); }; });
+    };
+    a.sub(a.db.collection('clients').doc(key).onSnapshot(function (d) { info = d.exists ? d.data() : null; draw(); }, function () {}));
+    a.sub(a.db.collection('sales').where('clientKey', '==', key).onSnapshot(function (q) { sales = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; sales.push(x); }); sales.sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); }); draw(); }, function () {}));
+    a.sub(a.db.collection('orders').orderBy('createdAt', 'desc').limit(500).onSnapshot(function (q) { orders = []; q.forEach(function (d) { var o = d.data(); o.id = d.id; if (keyOf(o.phone) === key) orders.push(o); }); draw(); }, function () {}));
+    watchDebts(function (d) { debts = d; draw(); });
+  }
+
+  function editClient(c) {
+    var a = A(), esc = a.esc, isNew = !c; c = c || {};
+    a.sheet('<h2>' + (isNew ? 'Nouveau client' : 'Modifier le client') + '</h2>' +
+      '<label class="field"><span>Nom</span><input class="input" id="kN" maxlength="80" value="' + esc(c.name || '') + '"></label>' +
+      '<label class="field"><span>Téléphone</span><input class="input" id="kP" type="tel" inputmode="tel" maxlength="25" value="' + esc(c.phone || '') + '"' + (isNew ? '' : ' disabled') + '></label>' +
+      '<label class="field"><span>Note (adresse, véhicule, remarque)</span><input class="input" id="kT" maxlength="200" value="' + esc(c.note || '') + '"></label>' +
+      '<button class="btn full" id="kGo">Enregistrer</button>',
+      function (el, close) {
+        el.querySelector('#kGo').onclick = function () {
+          var n = el.querySelector('#kN').value.trim(), ph = el.querySelector('#kP').value.trim(), k = isNew ? keyOf(ph) : c.key;
+          if (n.length < 2) return a.toast('Écrivez le nom');
+          if (!k || k.length < 11) return a.toast('Écrivez un téléphone valable');
+          a.db.collection('clients').doc(k).set({ name: n, phone: isNew ? ph : (c.phone || ph), note: el.querySelector('#kT').value.trim(), updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true })
+            .then(function () { close(); a.toast('Client enregistré'); if (isNew) location.hash = '#/clients/' + k; }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
+
+  /* Encaisser : le montant est réparti sur les factures les plus anciennes d'abord. */
+  function paySheet(key, name, open) {
+    var a = A(), due = open.reduce(function (t, s) { return t + s.left; }, 0);
+    a.sheet('<h2>Paiement de ' + a.esc(name) + '</h2><div class="card kpi" style="text-align:center"><div class="t">Reste à payer</div><div class="v warn">' + a.fmt(due) + ' F</div></div>' +
+      '<label class="field"><span>Montant reçu (F)</span><input class="input" id="yA" type="number" inputmode="numeric" value="' + due + '"></label>' +
+      '<div class="field"><span>Payé par</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="ym" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<div class="small muted">Le paiement solde d\'abord les factures les plus anciennes.</div><button class="btn full" id="yGo">Enregistrer le paiement</button>',
+      function (el, close) {
+        el.querySelector('#yGo').onclick = function () {
+          var amt = Math.round(+el.querySelector('#yA').value || 0), mode = el.querySelector('input[name=ym]:checked').value;
+          if (!(amt > 0)) return a.toast('Écrivez le montant');
+          if (amt > due) return a.toast('Le montant dépasse ce que le client doit (' + a.fmt(due) + ' F)');
+          var b = a.db.batch(), left = amt, list = open.slice().sort(function (x, y) { return (a.toDate(x.at) || 0) - (a.toDate(y.at) || 0); });
+          list.forEach(function (s) { if (left <= 0) return; var part = Math.min(left, s.left); left -= part; b.set(a.db.collection('payments').doc(), { saleId: s.id, saleNo: s.no, clientKey: key, clientName: name, amount: part, mode: mode, by: a.S.email, byName: a.myName(), at: a.TS() }); });
+          this.disabled = true;
+          b.commit().then(function () { a.log('argent', a.myName() + ' a encaissé ' + a.fmt(amt) + ' F de ' + name + ' (' + PAY[mode] + ', crédit)'); close(); a.toast('Paiement enregistré'); })
+            .catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
+
+  /* Retour client : les articles reviennent en stock ; remboursement ou avoir. */
+  function returnSheet(s, debts) {
+    if (!s) return;
+    if (!debts) return A().db.collection('returns').where('saleId', '==', s.id).get().then(function (q) { var r = []; q.forEach(function (d) { r.push(d.data()); }); returnSheet(s, { rets: r }); }).catch(function () { returnSheet(s, { rets: [] }); });
+    var a = A(), esc = a.esc, done = {};
+    (debts ? debts.rets : []).filter(function (r) { return r.saleId === s.id; }).forEach(function (r) { r.items.forEach(function (i) { done[i.pid] = (done[i.pid] || 0) + i.qty; }); });
+    a.sheet('<h2>Retour sur ' + esc(s.no) + '</h2><div class="small muted">Choisissez ce que le client rapporte.</div>' +
+      '<div class="card list">' + s.items.map(function (it, i) {
+        var max = Math.max(0, it.qty - (done[it.pid] || 0));
+        return '<div class="item"><div class="grow">' + esc(it.name) + '<div class="small muted">vendu ' + a.fmt(it.qty) + ' · ' + a.fmt(it.price) + ' F' + (done[it.pid] ? ' · déjà rendu ' + a.fmt(done[it.pid]) : '') + '</div></div><input class="input" style="width:80px" type="number" inputmode="decimal" min="0" max="' + max + '" step="any" value="0" data-i="' + i + '"' + (max ? '' : ' disabled') + '></div>';
+      }).join('') + '</div>' +
+      '<div class="field"><span>Remboursement</span><div class="roles">' + (s.pay === 'credit' ? ['avoir', 'especes'] : ['especes', 'wave', 'om', 'avoir']).map(function (k, i) { return '<label class="choice"><input type="radio" name="rm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<label class="field"><span>Motif</span><select class="input" id="rW"><option>Article défectueux</option><option>Ne correspond pas au véhicule</option><option>Le client a changé d\'avis</option><option>Erreur de vente</option><option>Autre</option></select></label>' +
+      '<div class="note" id="rT">Montant : 0 F</div><button class="btn full" id="rGo">Enregistrer le retour</button>',
+      function (el, close) {
+        var calc = function () { var t = 0; el.querySelectorAll('[data-i]').forEach(function (inp) { var it = s.items[+inp.dataset.i]; t += Math.round((parseFloat(inp.value) || 0) * it.price); }); el.querySelector('#rT').textContent = 'Montant à rendre : ' + a.fmt(t) + ' F'; return t; };
+        el.querySelectorAll('[data-i]').forEach(function (inp) { inp.oninput = calc; });
+        el.querySelector('#rGo').onclick = function () {
+          var items = [], bad = false;
+          el.querySelectorAll('[data-i]').forEach(function (inp) { var it = s.items[+inp.dataset.i], n = parseFloat(String(inp.value).replace(',', '.')) || 0, max = it.qty - (done[it.pid] || 0); if (n > max + 1e-9) bad = true; if (n > 0) items.push({ pid: it.pid, name: it.name, qty: n, price: it.price }); });
+          if (bad) return a.toast('Quantité supérieure à ce qui a été vendu');
+          if (!items.length) return a.toast('Choisissez au moins un article');
+          var amt = calc(), mode = el.querySelector('input[name=rm]:checked').value, why = el.querySelector('#rW').value, btn = this; btn.disabled = true;
+          Promise.all(items.map(function (it) { return window.SU_STOCK.applyMove(it.pid, s.site, 'retour', it.qty, 'Retour client ' + s.no + ' · ' + why, s.no).catch(function () {}); }))
+            .then(function () { return a.db.collection('returns').add({ saleId: s.id, saleNo: s.no, clientKey: s.clientKey || '', items: items, amount: amt, refundMode: mode, reason: why, site: s.site, by: a.S.email, byName: a.myName(), at: a.TS() }); })
+            .then(function () { a.log('annulation', a.myName() + ' : retour client sur ' + s.no + ' · ' + a.fmt(amt) + ' F (' + PAY[mode] + ', ' + why + ')'); close(); a.toast('Retour enregistré'); })
+            .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
+  window.SU_CLIENTS = { keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone };
+})();

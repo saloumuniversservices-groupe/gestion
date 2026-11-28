@@ -1,0 +1,291 @@
+/* Gestion SU — Achats, fournisseurs, dettes fournisseurs, retours fournisseurs, et dépenses.
+   Achat : commandé → reçu (le stock monte, le prix d'achat se met à jour) ; dette = total − paiements − avoirs. */
+(function () {
+  'use strict';
+  window.SU_VIEWS = window.SU_VIEWS || {};
+  var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque' };
+  var EXP = { loyer: 'Loyer', salaires: 'Salaires', carburant: 'Carburant et transport', electricite: 'Électricité et eau', telephone: 'Téléphone et internet', entretien: 'Entretien et réparations', aliment: 'Aliment poissons et intrants agricoles', taxes: 'Impôts et taxes', banque: 'Frais bancaires et mobile money', fournitures: 'Fournitures de bureau', publicite: 'Publicité', autres: 'Autres' };
+  function A() { return window.SU; }
+  var canBuy = function () { return A().can(['magasinier', 'comptable', 'agro']); };
+  var canExp = function () { return A().can(['comptable', 'magasinier', 'vendeur', 'agro', 'atelier']); };
+  function pad(n) { return ('0000' + n).slice(-5); }
+  function nextNo(prefix, counterId) {
+    var a = A(), ref = a.db.collection('counters').doc(counterId);
+    return a.db.runTransaction(function (tx) { return tx.get(ref).then(function (d) { var n = (d.exists ? d.data().n : 0) + 1; tx.set(ref, { n: n }); return prefix + new Date().getFullYear() + '-' + pad(n); }); });
+  }
+  window.SU_NEXTNO = nextNo;
+
+  /* Achats + paiements fournisseurs → ce qui reste dû par achat. */
+  function watchPurchases(cb) {
+    var a = A(), d = { pur: [], pay: [], sup: {} }, r = { pur: 0, pay: 0, sup: 0 };
+    var emit = function () {
+      if (!r.pur || !r.pay || !r.sup) return;
+      var paid = {}; d.pay.forEach(function (p) { paid[p.purchaseId] = (paid[p.purchaseId] || 0) + (p.amount || 0); });
+      d.pur.forEach(function (p) { p.paidSum = paid[p.id] || 0; p.left = p.status === 'annulee' ? 0 : Math.max(0, (p.total || 0) - (p.avoir || 0) - p.paidSum); });
+      cb(d);
+    };
+    a.sub(a.db.collection('purchases').orderBy('createdAt', 'desc').limit(500).onSnapshot(function (q) { d.pur = []; q.forEach(function (x) { var p = x.data(); p.id = x.id; d.pur.push(p); }); r.pur = 1; emit(); }, function () { r.pur = 1; emit(); }));
+    a.sub(a.db.collection('supplierPayments').onSnapshot(function (q) { d.pay = []; q.forEach(function (x) { var p = x.data(); p.id = x.id; d.pay.push(p); }); r.pay = 1; emit(); }, function () { r.pay = 1; emit(); }));
+    a.sub(a.db.collection('suppliers').onSnapshot(function (q) { d.sup = {}; q.forEach(function (x) { d.sup[x.id] = Object.assign({ id: x.id }, x.data()); }); r.sup = 1; emit(); }, function () { r.sup = 1; emit(); }));
+  }
+  window.SU_PURCH = { watch: watchPurchases, EXP: EXP };
+
+  // ---------- Achats : liste ----------
+  window.SU_VIEWS.achats = function (arg) {
+    if (arg === 'fournisseurs') return viewSuppliers();
+    if (arg && arg.indexOf('f/') === 0) return viewSupplier(arg.slice(2));
+    if (arg) return viewPurchase(arg);
+    var a = A(), esc = a.esc, f = 'ouverts';
+    a.shell('achats', '<div class="stack"><div class="head"><div><h1>Achats et fournisseurs</h1><div class="muted">Commandes aux fournisseurs, réceptions, dettes et paiements.</div></div><div class="row">' +
+      '<a class="btn ghost" href="#/achats/fournisseurs">Fournisseurs</a>' + (canBuy() ? '<button class="btn" id="aNew">' + a.I.plus + 'Nouvel achat</button>' : '') + '</div></div>' +
+      '<div class="grid4" id="aK"></div>' +
+      '<div class="chips" id="aF">' + [['ouverts', 'À recevoir ou à payer'], ['commandee', 'À recevoir'], ['dette', 'À payer'], ['tous', 'Tous']].map(function (c) { return '<button class="chip' + (f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="card list" id="aList"><div class="empty">Chargement…</div></div></div>');
+    var D = null;
+    var draw = function () {
+      if (!D) return;
+      var debt = D.pur.reduce(function (t, p) { return t + p.left; }, 0), wait = D.pur.filter(function (p) { return p.status === 'commandee'; });
+      document.getElementById('aK').innerHTML = '<div class="card kpi"><div class="t">Je dois aux fournisseurs</div><div class="v warn">' + a.fmt(debt) + ' F</div><div class="small muted">' + D.pur.filter(function (p) { return p.left > 0; }).length + ' achat(s)</div></div>' +
+        '<div class="card kpi"><div class="t">À recevoir</div><div class="v">' + wait.length + '</div><div class="small muted">' + a.fmt(wait.reduce(function (t, p) { return t + p.total; }, 0)) + ' F</div></div>';
+      var rows = D.pur.filter(function (p) { return f === 'tous' || (f === 'ouverts' && (p.status === 'commandee' || p.left > 0)) || (f === 'commandee' && p.status === 'commandee') || (f === 'dette' && p.left > 0); });
+      document.getElementById('aList').innerHTML = rows.length ? rows.map(function (p) {
+        var s = D.sup[p.supplierId] || {};
+        return '<a class="item" href="#/achats/' + encodeURIComponent(p.id) + '"><div class="grow"><b>' + esc(p.no) + '</b> · ' + esc(s.name || p.supplierName || 'Fournisseur') + '<div class="small muted">' + a.fmt(p.total) + ' F · ' + esc(a.cap(a.D_DAY.format(new Date(p.createdAt)))) + '</div></div>' +
+          '<div class="row" style="gap:6px">' + (p.status === 'commandee' ? '<span class="badge warn">à recevoir</span>' : p.status === 'annulee' ? '<span class="badge grey">annulé</span>' : '<span class="badge grey">reçu</span>') + (p.left > 0 ? '<span class="badge out">doit ' + a.fmt(p.left) + '</span>' : '') + '</div></a>';
+      }).join('') : '<div class="empty">Aucun achat pour ce choix.</div>';
+    };
+    document.getElementById('aF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
+    var n = document.getElementById('aNew'); if (n) n.onclick = function () { purchaseSheet(D); };
+    watchPurchases(function (d) { D = d; draw(); });
+  };
+
+  function supplierOptions(D, cur) { return Object.keys(D ? D.sup : {}).map(function (k) { return D.sup[k]; }).sort(function (x, y) { return String(x.name).localeCompare(String(y.name), 'fr'); }).map(function (s) { return '<option value="' + A().esc(s.id) + '"' + (s.id === cur ? ' selected' : '') + '>' + A().esc(s.name) + '</option>'; }).join(''); }
+
+  // ---------- Nouvel achat ----------
+  function purchaseSheet(D) {
+    var a = A(), esc = a.esc, lines = [], prods = (window.SU_STOCK && window.SU_STOCK._cache) || [];
+    var S = window.SU_STOCK, sites = S && S.SITES.length ? S.SITES : ['Principal'];
+    a.sheet('<h2>Nouvel achat</h2>' +
+      '<label class="field"><span>Fournisseur</span><div class="row"><select class="input" id="pS"><option value="">— Choisir —</option>' + supplierOptions(D) + '</select><button class="btn ghost sm" type="button" id="pSN">+ Nouveau</button></div></label>' +
+      '<label class="field"><span>Ajouter un produit</span><input class="input" id="pQ" list="pDL" placeholder="Nom ou référence du produit"><datalist id="pDL"></datalist></label>' +
+      '<div class="card list" id="pL"><div class="empty">Aucun article.</div></div>' +
+      '<div class="grid2f"><label class="field"><span>Livré à</span><select class="input" id="pSite">' + sites.map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>Référence facture fournisseur</span><input class="input" id="pRef" maxlength="40"></label></div>' +
+      '<label class="row" style="gap:8px"><input type="checkbox" id="pRec" style="width:20px;height:20px;accent-color:var(--vert)"> Déjà reçu (le stock monte tout de suite)</label>' +
+      '<div class="note" id="pTot">Total : 0 F</div><button class="btn full" id="pGo">Enregistrer l\'achat</button>',
+      function (el, close) {
+        var $ = function (id) { return el.querySelector('#' + id); };
+        var plist = [];
+        a.db.collection('products').get().then(function (q) { q.forEach(function (d) { plist.push(Object.assign({ id: d.id }, d.data())); }); $('pDL').innerHTML = plist.map(function (p) { return '<option value="' + esc(p.name + (p.ref ? ' · ' + p.ref : '')) + '">'; }).join(''); });
+        var draw = function () {
+          $('pL').innerHTML = lines.length ? lines.map(function (l, i) {
+            return '<div class="item"><div class="grow ellipsis">' + esc(l.name) + '</div><input class="input" style="width:70px" type="number" inputmode="decimal" step="any" min="0" value="' + l.qty + '" data-q="' + i + '" aria-label="Quantité"><input class="input" style="width:100px" type="number" inputmode="numeric" min="0" value="' + l.cost + '" data-c="' + i + '" aria-label="Prix d\'achat unitaire"><button class="icon-btn" data-d="' + i + '" aria-label="Retirer">' + a.I.close + '</button></div>';
+          }).join('') : '<div class="empty">Aucun article.</div>';
+          $('pTot').textContent = 'Total : ' + a.fmt(lines.reduce(function (t, l) { return t + Math.round(l.qty * l.cost); }, 0)) + ' F (quantité × prix d\'achat)';
+          el.querySelectorAll('[data-q]').forEach(function (i) { i.oninput = function () { lines[+i.dataset.q].qty = parseFloat(i.value.replace(',', '.')) || 0; $('pTot').textContent = 'Total : ' + a.fmt(lines.reduce(function (t, l) { return t + Math.round(l.qty * l.cost); }, 0)) + ' F'; }; });
+          el.querySelectorAll('[data-c]').forEach(function (i) { i.oninput = function () { lines[+i.dataset.c].cost = +i.value || 0; $('pTot').textContent = 'Total : ' + a.fmt(lines.reduce(function (t, l) { return t + Math.round(l.qty * l.cost); }, 0)) + ' F'; }; });
+          el.querySelectorAll('[data-d]').forEach(function (b) { b.onclick = function () { lines.splice(+b.dataset.d, 1); draw(); }; });
+        };
+        $('pQ').onchange = function () {
+          var v = this.value, p = plist.filter(function (x) { return (x.name + (x.ref ? ' · ' + x.ref : '')) === v; })[0];
+          if (!p) return a.toast('Choisissez un produit de la liste (ou créez-le d\'abord dans Produits et stock)');
+          a.db.collection('productsPrivate').doc(p.id).get().then(function (d) { lines.push({ pid: p.id, name: p.name, qty: 1, cost: (d.exists && d.data().cost) || 0 }); draw(); }).catch(function () { lines.push({ pid: p.id, name: p.name, qty: 1, cost: 0 }); draw(); });
+          this.value = '';
+        };
+        $('pSN').onclick = function () { supplierSheet(null, function (id, name) { var o = document.createElement('option'); o.value = id; o.textContent = name; o.selected = true; $('pS').appendChild(o); }); };
+        $('pGo').onclick = function () {
+          var sup = $('pS').value, btn = this;
+          if (!sup) return a.toast('Choisissez le fournisseur');
+          lines = lines.filter(function (l) { return l.qty > 0; });
+          if (!lines.length) return a.toast('Ajoutez au moins un produit');
+          if (lines.some(function (l) { return !(l.cost > 0); })) return a.toast('Écrivez le prix d\'achat de chaque produit');
+          btn.disabled = true;
+          var total = lines.reduce(function (t, l) { return t + Math.round(l.qty * l.cost); }, 0), supName = $('pS').selectedOptions[0].textContent;
+          nextNo('A', 'achats-' + new Date().getFullYear()).then(function (no) {
+            var d = { no: no, supplierId: sup, supplierName: supName, items: lines, total: total, site: $('pSite').value, invoiceRef: $('pRef').value.trim(), status: 'commandee', createdAt: Date.now(), by: a.S.email, byName: a.myName(), at: a.TS() };
+            return a.db.collection('purchases').add(d).then(function (ref) {
+              a.log('achat', a.myName() + ' a enregistré l\'achat ' + no + ' chez ' + supName + ' · ' + a.fmt(total) + ' F');
+              return $('pRec').checked ? receive(Object.assign({ id: ref.id }, d)).then(function () { return ref; }) : ref;
+            });
+          }).then(function (ref) { close(); a.toast('Achat enregistré'); location.hash = '#/achats/' + ref.id; })
+            .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
+        };
+      });
+  }
+  /* Réception : le stock monte, le prix d'achat est mis à jour. */
+  function receive(p) {
+    var a = A(), S = window.SU_STOCK;
+    return p.items.reduce(function (pr, it) {
+      return pr.then(function () {
+        return S.applyMove(it.pid, p.site, 'entree', it.qty, 'Achat ' + p.no + ' · ' + (p.supplierName || ''), p.no)
+          .then(function () { return a.db.collection('productsPrivate').doc(it.pid).set({ cost: it.cost, updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true }); }).catch(function () {});
+      });
+    }, Promise.resolve()).then(function () {
+      return a.db.collection('purchases').doc(p.id).update({ status: 'recue', receivedAt: Date.now(), receivedBy: a.S.email });
+    }).then(function () { a.log('achat', a.myName() + ' a réceptionné l\'achat ' + p.no + ' (le stock a monté)'); });
+  }
+
+  // ---------- Fiche achat ----------
+  function viewPurchase(id) {
+    var a = A(), esc = a.esc, D = null;
+    a.shell('achats', '<div class="stack" id="av"><div class="card"><div class="empty">Chargement…</div></div></div>');
+    var draw = function () {
+      var el = document.getElementById('av'); if (!el || !D) return;
+      var p = D.pur.filter(function (x) { return x.id === id; })[0];
+      if (!p) { el.innerHTML = '<a href="#/achats" class="small">‹ Achats</a><div class="card"><div class="empty">Achat introuvable.</div></div>'; return; }
+      var s = D.sup[p.supplierId] || {}, pays = D.pay.filter(function (x) { return x.purchaseId === id; });
+      el.innerHTML = '<a href="#/achats" class="small">‹ Achats</a><div class="head"><div><h1 style="font-size:22px">' + esc(p.no) + '</h1><div class="muted small"><a href="#/achats/f/' + esc(p.supplierId) + '">' + esc(s.name || p.supplierName) + '</a>' + (p.invoiceRef ? ' · facture ' + esc(p.invoiceRef) : '') + ' · ' + esc(p.site) + '</div></div>' +
+        (p.status === 'commandee' ? '<span class="badge warn">à recevoir</span>' : p.status === 'annulee' ? '<span class="badge grey">annulé</span>' : '<span class="badge">reçu</span>') + '</div>' +
+        '<div class="card list">' + p.items.map(function (it) { return '<div class="item"><span class="grow">' + esc(it.name) + ' × ' + a.fmt(it.qty) + '</span><span class="muted">' + a.fmt(it.cost) + ' F</span><b>' + a.fmt(Math.round(it.qty * it.cost)) + ' F</b></div>'; }).join('') +
+        '<div class="item"><b class="grow">Total</b><b>' + a.fmt(p.total) + ' F</b></div>' + (p.avoir ? '<div class="item"><span class="grow muted">Avoir (retours)</span><span>− ' + a.fmt(p.avoir) + ' F</span></div>' : '') +
+        '<div class="item"><span class="grow muted">Déjà payé</span><span>' + a.fmt(p.paidSum) + ' F</span></div><div class="item"><b class="grow">Reste à payer</b><b style="color:' + (p.left ? 'var(--orange)' : 'var(--vert)') + '">' + a.fmt(p.left) + ' F</b></div></div>' +
+        (pays.length ? '<div class="card"><div class="card-h">Paiements</div><div class="list">' + pays.map(function (x) { var t = a.toDate(x.at); return '<div class="item"><span class="grow">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · ' + esc(PAY[x.mode] || x.mode) + '</span><b>' + a.fmt(x.amount) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
+        (p.returns && p.returns.length ? '<div class="card"><div class="card-h">Retours au fournisseur</div><div class="list">' + p.returns.map(function (r) { return '<div class="item"><span class="grow">' + esc(r.name) + ' × ' + a.fmt(r.qty) + ' · ' + esc(r.reason || '') + '</span><b>− ' + a.fmt(Math.round(r.qty * r.cost)) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
+        (canBuy() && p.status === 'commandee' ? '<button class="btn full" id="aRec">Réceptionner (le stock monte)</button>' : '') +
+        (canBuy() && p.left > 0 ? '<button class="btn ' + (p.status === 'commandee' ? 'ghost ' : '') + 'full" id="aPay">Payer le fournisseur</button>' : '') +
+        (canBuy() && p.status === 'recue' ? '<button class="btn ghost full" id="aRet">Retour au fournisseur</button>' : '') +
+        (a.S.owner && p.status === 'commandee' ? '<button class="btn danger full" id="aX">Annuler l\'achat</button>' : '');
+      var on = function (i, f) { var b = el.querySelector('#' + i); if (b) b.onclick = f; };
+      on('aRec', function () { this.disabled = true; receive(p).then(function () { a.toast('Réceptionné : le stock a monté'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); });
+      on('aPay', function () { payPurchase(p); });
+      on('aRet', function () { returnSupplier(p); });
+      on('aX', function () { var b = this; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Confirmer l\'annulation'; return; } a.db.collection('purchases').doc(p.id).update({ status: 'annulee' }).then(function () { a.log('annulation', a.myName() + ' a annulé l\'achat ' + p.no); }); });
+    };
+    watchPurchases(function (d) { D = d; draw(); });
+  }
+  function payPurchase(p) {
+    var a = A();
+    a.sheet('<h2>Payer ' + a.esc(p.supplierName || 'le fournisseur') + '</h2><div class="card kpi" style="text-align:center"><div class="t">Reste à payer sur ' + a.esc(p.no) + '</div><div class="v warn">' + a.fmt(p.left) + ' F</div></div>' +
+      '<label class="field"><span>Montant payé (F)</span><input class="input" id="qA" type="number" inputmode="numeric" value="' + p.left + '"></label>' +
+      '<div class="field"><span>Payé par</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="qm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<button class="btn full" id="qGo">Enregistrer le paiement</button>',
+      function (el, close) {
+        el.querySelector('#qGo').onclick = function () {
+          var amt = Math.round(+el.querySelector('#qA').value || 0), m = el.querySelector('input[name=qm]:checked').value;
+          if (!(amt > 0) || amt > p.left) return a.toast('Montant entre 1 et ' + a.fmt(p.left) + ' F');
+          this.disabled = true;
+          a.db.collection('supplierPayments').add({ purchaseId: p.id, purchaseNo: p.no, supplierId: p.supplierId, supplierName: p.supplierName || '', amount: amt, mode: m, by: a.S.email, byName: a.myName(), at: a.TS() })
+            .then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(amt) + ' F à ' + (p.supplierName || 'un fournisseur') + ' (' + PAY[m] + ', ' + p.no + ')'); close(); a.toast('Paiement enregistré'); })
+            .catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
+  function returnSupplier(p) {
+    var a = A(), esc = a.esc, back = {};
+    (p.returns || []).forEach(function (r) { back[r.pid] = (back[r.pid] || 0) + r.qty; });
+    a.sheet('<h2>Retour au fournisseur</h2><div class="small muted">' + esc(p.no) + ' · les articles sortent du stock et la dette baisse.</div>' +
+      '<div class="card list">' + p.items.map(function (it, i) { var max = it.qty - (back[it.pid] || 0); return '<div class="item"><div class="grow">' + esc(it.name) + '<div class="small muted">reçu ' + a.fmt(it.qty) + (back[it.pid] ? ' · déjà rendu ' + a.fmt(back[it.pid]) : '') + '</div></div><input class="input" style="width:80px" type="number" inputmode="decimal" step="any" min="0" max="' + max + '" value="0" data-i="' + i + '"' + (max > 0 ? '' : ' disabled') + '></div>'; }).join('') + '</div>' +
+      '<label class="field"><span>Motif</span><select class="input" id="tW"><option>Article défectueux</option><option>Mauvaise référence</option><option>En trop</option><option>Autre</option></select></label>' +
+      '<button class="btn full" id="tGo">Enregistrer le retour</button>',
+      function (el, close) {
+        el.querySelector('#tGo').onclick = function () {
+          var why = el.querySelector('#tW').value, list = [];
+          el.querySelectorAll('[data-i]').forEach(function (inp) { var it = p.items[+inp.dataset.i], n = parseFloat(String(inp.value).replace(',', '.')) || 0; if (n > 0 && n <= it.qty - (back[it.pid] || 0)) list.push({ pid: it.pid, name: it.name, qty: n, cost: it.cost, reason: why }); });
+          if (!list.length) return a.toast('Choisissez au moins un article');
+          var amt = list.reduce(function (t, r) { return t + Math.round(r.qty * r.cost); }, 0), btn = this; btn.disabled = true;
+          list.reduce(function (pr, r) { return pr.then(function () { return window.SU_STOCK.applyMove(r.pid, p.site, 'sortie', r.qty, 'Retour fournisseur ' + p.no + ' · ' + why, p.no); }); }, Promise.resolve())
+            .then(function () { return a.db.collection('purchases').doc(p.id).update({ returns: firebase.firestore.FieldValue.arrayUnion.apply(null, list), avoir: (p.avoir || 0) + amt }); })
+            .then(function () { a.log('achat', a.myName() + ' : retour au fournisseur sur ' + p.no + ' · ' + a.fmt(amt) + ' F (' + why + ')'); close(); a.toast('Retour enregistré'); })
+            .catch(function (e) { btn.disabled = false; a.toast(e && e.message === 'NEG' ? 'Stock insuffisant pour ce retour' : 'Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
+
+  // ---------- Fournisseurs ----------
+  function supplierSheet(s, done) {
+    var a = A(), esc = a.esc, isNew = !s; s = s || {};
+    a.sheet('<h2>' + (isNew ? 'Nouveau fournisseur' : 'Modifier le fournisseur') + '</h2>' +
+      '<label class="field"><span>Nom</span><input class="input" id="sN" maxlength="80" value="' + esc(s.name || '') + '"></label>' +
+      '<label class="field"><span>Téléphone</span><input class="input" id="sP" type="tel" maxlength="25" value="' + esc(s.phone || '') + '"></label>' +
+      '<label class="field"><span>Ce qu\'il fournit, adresse, NINEA</span><input class="input" id="sT" maxlength="200" value="' + esc(s.note || '') + '"></label>' +
+      '<button class="btn full" id="sGo">Enregistrer</button>',
+      function (el, close) {
+        el.querySelector('#sGo').onclick = function () {
+          var n = el.querySelector('#sN').value.trim(); if (n.length < 2) return a.toast('Écrivez le nom');
+          var ref = isNew ? a.db.collection('suppliers').doc() : a.db.collection('suppliers').doc(s.id);
+          ref.set({ name: n, phone: el.querySelector('#sP').value.trim(), note: el.querySelector('#sT').value.trim(), updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true })
+            .then(function () { close(); a.toast('Fournisseur enregistré'); if (done) done(ref.id, n); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
+  function viewSuppliers() {
+    var a = A(), esc = a.esc;
+    a.shell('achats', '<div class="stack"><a href="#/achats" class="small">‹ Achats</a><div class="head"><h1>Fournisseurs</h1>' + (canBuy() ? '<button class="btn" id="fN">' + a.I.plus + 'Nouveau fournisseur</button>' : '') + '</div><div class="card list" id="fL"><div class="empty">Chargement…</div></div></div>');
+    var b = document.getElementById('fN'); if (b) b.onclick = function () { supplierSheet(null); };
+    watchPurchases(function (D) {
+      var due = {}; D.pur.forEach(function (p) { due[p.supplierId] = (due[p.supplierId] || 0) + p.left; });
+      var l = Object.keys(D.sup).map(function (k) { return D.sup[k]; }).sort(function (x, y) { return (due[y.id] || 0) - (due[x.id] || 0) || String(x.name).localeCompare(String(y.name), 'fr'); });
+      var el = document.getElementById('fL'); if (!el) return;
+      el.innerHTML = l.length ? l.map(function (s) { return '<a class="item" href="#/achats/f/' + esc(s.id) + '"><span class="avatar">' + esc(String(s.name).slice(0, 2).toUpperCase()) + '</span><div class="grow"><b>' + esc(s.name) + '</b><div class="small muted">' + esc(s.phone || '') + (s.note ? ' · ' + esc(s.note) : '') + '</div></div>' + (due[s.id] ? '<span class="badge out">je dois ' + a.fmt(due[s.id]) + '</span>' : '<span class="badge grey">à jour</span>') + '</a>'; }).join('') : '<div class="empty">Aucun fournisseur.</div>';
+    });
+  }
+  function viewSupplier(id) {
+    var a = A(), esc = a.esc;
+    a.shell('achats', '<div class="stack" id="fv"><div class="card"><div class="empty">Chargement…</div></div></div>');
+    watchPurchases(function (D) {
+      var el = document.getElementById('fv'); if (!el) return;
+      var s = D.sup[id]; if (!s) { el.innerHTML = '<a href="#/achats/fournisseurs" class="small">‹ Fournisseurs</a><div class="card"><div class="empty">Fournisseur introuvable.</div></div>'; return; }
+      var l = D.pur.filter(function (p) { return p.supplierId === id; }), due = l.reduce(function (t, p) { return t + p.left; }, 0);
+      el.innerHTML = '<a href="#/achats/fournisseurs" class="small">‹ Fournisseurs</a><div class="head"><div><h1 style="font-size:22px">' + esc(s.name) + '</h1><div class="muted small">' + esc(s.phone || '') + (s.note ? ' · ' + esc(s.note) : '') + '</div></div><div class="row">' +
+        (s.phone ? '<a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/' + String(s.phone).replace(/\D/g, '').replace(/^(\d{9})$/, '221$1') + '">WhatsApp</a>' : '') + (canBuy() ? '<button class="btn sm ghost" id="fE">Modifier</button>' : '') + '</div></div>' +
+        '<div class="grid4"><div class="card kpi"><div class="t">Je lui dois</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div></div><div class="card kpi"><div class="t">Achats</div><div class="v">' + l.length + '</div><div class="small muted">' + a.fmt(l.reduce(function (t, p) { return t + (p.status === 'annulee' ? 0 : p.total); }, 0)) + ' F</div></div></div>' +
+        '<div class="card list">' + (l.length ? l.map(function (p) { return '<a class="item" href="#/achats/' + esc(p.id) + '"><span class="grow"><b>' + esc(p.no) + '</b> · ' + a.fmt(p.total) + ' F</span>' + (p.left ? '<span class="badge out">' + a.fmt(p.left) + ' F</span>' : '<span class="badge grey">' + (p.status === 'commandee' ? 'à recevoir' : 'soldé') + '</span>') + '</a>'; }).join('') : '<div class="empty">Aucun achat.</div>') + '</div>';
+      var e = el.querySelector('#fE'); if (e) e.onclick = function () { supplierSheet(s); };
+    });
+  }
+
+  // ---------- Dépenses ----------
+  window.SU_VIEWS.depenses = function () {
+    var a = A(), esc = a.esc, month = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()).slice(0, 7);
+    a.shell('depenses', '<div class="stack"><div class="head"><div><h1>Dépenses</h1><div class="muted">Loyer, carburant, salaires, électricité… avec la photo du reçu.</div></div>' + (canExp() ? '<button class="btn" id="eN">' + a.I.plus + 'Nouvelle dépense</button>' : '') + '</div>' +
+      '<label class="row small muted">Mois : <input class="input sm-input" type="month" id="eM" value="' + month + '"></label>' +
+      '<div class="grid4" id="eK"></div><div class="card list" id="eL"><div class="empty">Chargement…</div></div></div>');
+    var all = [];
+    var draw = function () {
+      var m = document.getElementById('eM').value, l = all.filter(function (x) { return String(x.date || '').slice(0, 7) === m && x.status !== 'annulee'; });
+      var by = {}; l.forEach(function (x) { by[x.cat] = (by[x.cat] || 0) + x.amount; });
+      var tot = l.reduce(function (t, x) { return t + x.amount; }, 0), top = Object.keys(by).sort(function (x, y) { return by[y] - by[x]; }).slice(0, 3);
+      document.getElementById('eK').innerHTML = '<div class="card kpi"><div class="t">Total du mois</div><div class="v">' + a.fmt(tot) + ' F</div><div class="small muted">' + l.length + ' dépense(s)</div></div>' + top.map(function (k) { return '<div class="card kpi"><div class="t">' + esc(EXP[k] || k) + '</div><div class="v">' + a.fmt(by[k]) + ' F</div></div>'; }).join('');
+      var rows = all.filter(function (x) { return String(x.date || '').slice(0, 7) === m; });
+      document.getElementById('eL').innerHTML = rows.length ? rows.map(function (x) {
+        return '<div class="item' + (x.status === 'annulee' ? ' alert' : '') + '">' + (x.photo ? '<a href="' + esc(x.photo) + '" target="_blank" rel="noopener"><img class="thumb" src="' + esc(x.photo) + '" alt="Reçu" style="width:40px;height:40px"></a>' : '<span class="thumb ph" style="width:40px;height:40px">' + a.I.doc + '</span>') +
+          '<div class="grow"><b>' + esc(EXP[x.cat] || x.cat) + '</b> · ' + esc(x.date) + '<div class="small muted ellipsis">' + esc(x.note || '') + ' · ' + esc(PAY[x.mode] || x.mode) + ' · ' + esc(x.byName || x.by) + (x.status === 'annulee' ? ' · annulée : ' + esc(x.cancelReason || '') : '') + '</div></div><b>' + a.fmt(x.amount) + ' F</b>' +
+          (a.S.owner && x.status !== 'annulee' ? '<button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button>' : '') + '</div>';
+      }).join('') : '<div class="empty">Aucune dépense ce mois-ci.</div>';
+      document.querySelectorAll('#eL [data-x]').forEach(function (b) { b.onclick = function () {
+        a.sheet('<h2>Annuler la dépense</h2><label class="field"><span>Motif</span><input class="input" id="zW" maxlength="120"></label><button class="btn danger full" id="zGo">Annuler la dépense</button>', function (el, close) {
+          el.querySelector('#zGo').onclick = function () { var why = el.querySelector('#zW').value.trim(); if (why.length < 3) return a.toast('Écrivez le motif');
+            a.db.collection('expenses').doc(b.dataset.x).update({ status: 'annulee', cancelReason: why, cancelBy: a.S.email }).then(function () { a.log('annulation', a.myName() + ' a annulé une dépense (' + why + ')'); close(); }); };
+        }); }; });
+    };
+    document.getElementById('eM').onchange = draw;
+    var n = document.getElementById('eN'); if (n) n.onclick = expenseSheet;
+    var eq = a.can(['comptable']) ? a.db.collection('expenses').orderBy('date', 'desc').limit(1000) : a.db.collection('expenses').where('by', '==', a.S.email);
+    a.sub(eq.onSnapshot(function (q) { all = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; all.push(x); }); all.sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); }); draw(); }, function () { document.getElementById('eL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
+  };
+  function expenseSheet() {
+    var a = A(), today = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()), photo = '';
+    a.sheet('<h2>Nouvelle dépense</h2>' +
+      '<label class="field"><span>Catégorie</span><select class="input" id="xC">' + Object.keys(EXP).map(function (k) { return '<option value="' + k + '">' + EXP[k] + '</option>'; }).join('') + '</select></label>' +
+      '<div class="grid2f"><label class="field"><span>Montant (F)</span><input class="input" id="xA" type="number" inputmode="numeric" min="0"></label><label class="field"><span>Date</span><input class="input" id="xD" type="date" value="' + today + '"></label></div>' +
+      '<div class="field"><span>Payé par</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="xm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<label class="field"><span>Détail</span><input class="input" id="xN" maxlength="160" placeholder="ex. Gasoil camion, facture Senelec novembre"></label>' +
+      '<div class="field"><span>Photo du reçu</span><div class="row"><span id="xPh" class="muted small">Aucune photo.</span><label class="btn ghost sm">Prendre ou choisir<input type="file" id="xF" accept="image/*" capture="environment" hidden></label></div></div>' +
+      '<button class="btn full" id="xGo">Enregistrer</button>',
+      function (el, close) {
+        el.querySelector('#xF').onchange = function () {
+          var f = this.files[0]; if (!f) return; var img = new Image(), url = URL.createObjectURL(f);
+          img.onload = function () { var k = Math.min(1, 900 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); photo = c.toDataURL('image/jpeg', 0.6); URL.revokeObjectURL(url); el.querySelector('#xPh').innerHTML = '<img src="' + photo + '" alt="Reçu" style="width:56px;height:56px;object-fit:cover;border-radius:8px">'; };
+          img.src = url;
+        };
+        el.querySelector('#xGo').onclick = function () {
+          var amt = Math.round(+el.querySelector('#xA').value || 0), cat = el.querySelector('#xC').value, btn = this;
+          if (!(amt > 0)) return a.toast('Écrivez le montant');
+          btn.disabled = true;
+          a.db.collection('expenses').add({ cat: cat, amount: amt, date: el.querySelector('#xD').value || today, mode: el.querySelector('input[name=xm]:checked').value, note: el.querySelector('#xN').value.trim(), photo: photo, status: 'ok', by: a.S.email, byName: a.myName(), at: a.TS() })
+            .then(function () { a.log('argent', a.myName() + ' a noté une dépense : ' + EXP[cat] + ' · ' + a.fmt(amt) + ' F'); close(); a.toast('Dépense enregistrée'); })
+            .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
+})();

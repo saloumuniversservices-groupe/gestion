@@ -1,0 +1,45 @@
+/* Gestion SU — Alertes : tout ce qui demande une action, au même endroit (cloche en haut). */
+(function () {
+  'use strict';
+  window.SU_VIEWS = window.SU_VIEWS || {};
+  function A() { return window.SU; }
+  function today() { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()); }
+  window.SU_VIEWS.alertes = function () {
+    var a = A(), esc = a.esc, box = {};
+    a.shell('alertes', '<div class="stack"><div class="head"><div><h1>Alertes</h1><div class="muted">Ce qui demande une action aujourd\'hui.</div></div></div><div class="stack" id="alL"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
+    var order = ['orders', 'repairs', 'rdv', 'stock', 'debts', 'supp'];
+    var draw = function () {
+      var el = document.getElementById('alL'); if (!el) return;
+      var html = order.map(function (k) { return box[k]; }).filter(Boolean).join('');
+      el.innerHTML = html || (Object.keys(box).length >= order.length ? '<div class="card"><div class="empty">Rien d\'urgent. Tout est à jour.</div></div>' : '<div class="card"><div class="empty">Chargement…</div></div>');
+    };
+    var card = function (k, title, rows, link, kind) {
+      box[k] = rows.length ? '<div class="card"><div class="card-h"><span>' + title + ' <span class="badge ' + (kind || 'warn') + '">' + rows.length + '</span></span><a href="' + link + '">Voir ›</a></div><div class="list">' + rows.slice(0, 6).join('') + (rows.length > 6 ? '<a class="item muted" href="' + link + '">… et ' + (rows.length - 6) + ' autres</a>' : '') + '</div></div>' : '';
+      if (!rows.length) box[k] = box[k] || '';
+      draw();
+    };
+    var can = a.can;
+    if (a.S.owner || can(['vendeur', 'magasinier', 'agro', 'comptable']))
+      a.sub(a.db.collection('orders').where('status', '==', 'nouvelle').onSnapshot(function (q) { var r = []; q.forEach(function (d) { var o = d.data(); r.push('<a class="item" href="#/commandes/' + d.id + '"><span class="grow"><b>' + esc(o.no) + '</b> · ' + esc(o.name) + '</span><b>' + a.fmt(o.total) + ' F</b></a>'); }); card('orders', 'Nouvelles commandes du site', r, '#/commandes', ''); }, function () { box.orders = ''; draw(); }));
+    else box.orders = '';
+    a.sub(a.db.collection('repairs').where('status', '==', 'prete').onSnapshot(function (q) { var r = []; q.forEach(function (d) { var x = d.data(); r.push('<a class="item" href="#/atelier/' + d.id + '"><span class="plate">' + esc(x.plate) + '</span><span class="grow">' + esc(x.model || '') + ' · ' + esc(x.clientName) + '</span><span class="small muted">à facturer</span></a>'); }); card('repairs', 'Véhicules prêts', r, '#/atelier', ''); }, function () { box.repairs = ''; draw(); }));
+    a.sub(a.db.collection('appointments').where('date', '==', today()).onSnapshot(function (q) { var r = []; q.forEach(function (d) { var x = d.data(); if (x.status === 'prevu') r.push('<a class="item" href="#/atelier/rdv"><span class="time">' + esc(x.time || '') + '</span><span class="grow">' + esc(x.clientName) + ' · ' + esc(x.plate || '') + ' · ' + esc(x.motif || '') + '</span></a>'); }); card('rdv', 'Rendez-vous d\'aujourd\'hui', r, '#/atelier/rdv', 'grey'); }, function () { box.rdv = ''; draw(); }));
+    a.sub(a.db.collection('products').onSnapshot(function (q) {
+      var r = []; q.forEach(function (d) { var p = d.data(), al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0); if (typeof p.qty === 'number' && p.qty <= al) r.push('<a class="item" href="#/stock/' + d.id + '"><span class="grow">' + esc(p.name) + '</span><span class="badge ' + (p.qty <= 0 ? 'out' : 'warn') + '">' + (p.qty <= 0 ? 'rupture' : a.fmt(p.qty) + ' · seuil ' + al) + '</span></a>'); });
+      card('stock', 'Stock à commander', r, '#/stock');
+    }, function () { box.stock = ''; draw(); }));
+    if (window.SU_CLIENTS && (a.S.owner || can(['vendeur', 'comptable', 'magasinier', 'agro', 'atelier'])))
+      window.SU_CLIENTS.watchDebts(function (D) {
+        var r = D.sales.filter(function (s) { var t = a.toDate(s.at); return s.status !== 'annulee' && s.left > 0 && t && Date.now() - t > 30 * 86400000; })
+          .map(function (s) { return '<a class="item" href="#/clients/' + esc(s.clientKey || '') + '"><span class="grow"><b>' + esc((s.client && s.client.name) || 'Client') + '</b> · ' + esc(s.no) + '</span><span class="badge out">' + a.fmt(s.left) + ' F</span></a>'; });
+        card('debts', 'Clients en retard de paiement (+30 jours)', r, '#/clients');
+      });
+    else box.debts = '';
+    if (window.SU_PURCH && (a.S.owner || can(['magasinier', 'comptable', 'agro'])))
+      window.SU_PURCH.watch(function (D) {
+        var r = D.pur.filter(function (p) { return p.left > 0 && p.status === 'recue'; }).map(function (p) { return '<a class="item" href="#/achats/' + esc(p.id) + '"><span class="grow"><b>' + esc(p.supplierName || '') + '</b> · ' + esc(p.no) + '</span><span class="badge warn">' + a.fmt(p.left) + ' F</span></a>'; });
+        card('supp', 'Factures fournisseurs à payer', r, '#/achats');
+      });
+    else box.supp = '';
+  };
+})();

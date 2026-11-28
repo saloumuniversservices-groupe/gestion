@@ -138,7 +138,7 @@
   function saveSale(pay) {
     var a = A(), db = a.db, where = site(), items = cart.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref, unit: x.unit, qty: x.qty, price: x.price }; });
     var base = { items: items, total: total(), pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) };
-    if (pay.client) base.client = pay.client;
+    if (pay.client) { base.client = pay.client; var ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(pay.client.phone) : ''; if (ck.length >= 11) base.clientKey = ck; }
     if (pay.pay === 'credit') { base.due = base.total; base.paid = 0; }
     var saleRef = db.collection('sales').doc(), counter = db.collection('counters').doc('ventes-' + new Date().getFullYear());
     if (!navigator.onLine) return offlineSale(saleRef, base);
@@ -162,6 +162,7 @@
         base.no = 'V' + new Date().getFullYear() + '-' + pad(n);
         base.at = a.TS();
         tx.set(saleRef, base);
+        if (base.clientKey && base.client.name) tx.set(db.collection('clients').doc(base.clientKey), { name: base.client.name, phone: base.client.phone, updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true });
       });
     }).then(function () {
       a.log(base.pay === 'credit' ? 'vente' : 'argent', a.myName() + ' : vente ' + base.no + ' · ' + a.fmt(base.total) + ' F (' + PAY[base.pay] + ')' + (base.client && base.client.name ? ' · ' + base.client.name : ''));
@@ -228,8 +229,9 @@
         return '<div class="item' + (x.status === 'annulee' ? ' alert' : '') + '" style="align-items:flex-start"><span class="time">' + a.D_TIME.format(t) + '</span><div class="grow"><b>' + esc(x.no) + '</b> · ' + a.fmt(x.total) + ' F · ' + PAY[x.pay] +
           '<div class="small muted ellipsis">' + esc(x.items.map(function (i) { return i.name + ' ×' + a.fmt(i.qty); }).join(', ')) + (x.client && x.client.name ? ' · ' + esc(x.client.name) : '') + ' · ' + esc(x.byName || x.by) + '</div>' +
           (x.status === 'annulee' ? '<div class="small" style="color:var(--orange)">Annulée : ' + esc(x.cancelReason || '') + '</div>' : '') + '</div>' +
-          (a.S.owner && x.status !== 'annulee' ? '<button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button>' : '') + '</div>';
+          '<div class="row" style="gap:6px">' + (x.status !== 'annulee' && a.can(['vendeur', 'magasinier', 'agro']) && window.SU_CLIENTS ? '<button class="btn sm ghost" data-r="' + esc(x.id) + '">Retour</button>' : '') + (a.S.owner && x.status !== 'annulee' ? '<button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button>' : '') + '</div></div>';
       }).join('') : '<div class="empty">Aucune vente aujourd\'hui.</div>';
+      document.querySelectorAll('#dList [data-r]').forEach(function (b) { b.onclick = function () { window.SU_CLIENTS.returnSheet(l.filter(function (x) { return x.id === b.dataset.r; })[0], null); }; });
       document.querySelectorAll('#dList [data-x]').forEach(function (b) { b.onclick = function () { cancelSale(l.filter(function (x) { return x.id === b.dataset.x; })[0]); }; });
     }, function () { document.getElementById('dList').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   }

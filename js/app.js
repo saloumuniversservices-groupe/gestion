@@ -40,7 +40,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '12';
+  var APP_V = '13';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -132,17 +132,24 @@
   }
 
   // ---------- Coque (style tableau de bord) ----------
-  var SOON = { caisse: 'Caisse et ventes', clients: 'Clients', stock: 'Produits et stock', achats: 'Achats et fournisseurs', atelier: 'Atelier', compta: 'Comptabilité' };
+  var SOON = { caisse: 'Caisse et ventes', clients: 'Clients', clients: 'Clients', stock: 'Produits et stock', achats: 'Achats et fournisseurs', atelier: 'Atelier', compta: 'Comptabilité' };
+  var MENU_ROLES = {
+    caisse: ['vendeur', 'magasinier', 'agro', 'comptable'], commandes: ['vendeur', 'magasinier', 'agro', 'comptable'], clients: ['vendeur', 'comptable', 'magasinier', 'agro', 'atelier'],
+    stock: ['vendeur', 'magasinier', 'agro', 'atelier', 'comptable'], achats: ['magasinier', 'comptable', 'agro'], depenses: ['comptable', 'magasinier', 'vendeur', 'agro', 'atelier'],
+    atelier: ['atelier', 'vendeur', 'magasinier'], compta: ['comptable']
+  };
   function menus() {
-    var m = [{ id: 'accueil', label: 'Accueil', ico: I.home }];
-    m.push({ sec: 'Vendre' }, { id: 'caisse', label: SOON.caisse, ico: I.cart }, { id: 'commandes', label: 'Commandes boutiques', ico: I.box, count: 'mOrders' }, { id: 'clients', label: SOON.clients, ico: I.user, soon: 1 });
-    m.push({ sec: 'Gérer' }, { id: 'stock', label: SOON.stock, ico: I.cube }, { id: 'achats', label: SOON.achats, ico: I.truck, soon: 1 }, { id: 'atelier', label: SOON.atelier, ico: I.wrench, soon: 1 }, { id: 'compta', label: SOON.compta, ico: I.grid, soon: 1 });
-    m.push({ sec: 'Contrôler' });
+    var ok = function (id) { return S.owner || (S.staff && (MENU_ROLES[id] || []).indexOf(S.staff.role) >= 0); };
+    var m = [{ id: 'accueil', label: 'Accueil', ico: I.home }], add = function (sec, list) { list = list.filter(function (x) { return ok(x.id); }); if (list.length) m.push.apply(m, [{ sec: sec }].concat(list)); };
+    add('Vendre', [{ id: 'caisse', label: 'Caisse et ventes', ico: I.cart }, { id: 'commandes', label: 'Commandes boutiques', ico: I.box, count: 'mOrders' }, { id: 'clients', label: 'Clients et créances', ico: I.user }]);
+    add('Gérer', [{ id: 'stock', label: 'Produits et stock', ico: I.cube }, { id: 'achats', label: 'Achats et fournisseurs', ico: I.truck }, { id: 'atelier', label: 'Atelier', ico: I.wrench }, { id: 'depenses', label: 'Dépenses', ico: I.doc }, { id: 'compta', label: 'Comptabilité', ico: I.grid }]);
+    m.push({ sec: 'Contrôler' }, { id: 'alertes', label: 'Alertes', ico: I.bell });
     if (S.owner) { m.push({ id: 'equipe', label: 'Équipe', ico: I.team }); m.push({ id: 'journal', label: 'Journal', ico: I.doc }); }
     m.push({ id: 'compte', label: 'Mon compte', ico: I.user });
     return m;
   }
-  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', equipe: 'Équipe', journal: 'Journal', compte: 'Mon compte' };
+
+  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', depenses: 'Dépenses', compta: 'Comptabilité', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', compte: 'Mon compte' };
   function startApp() {
     if (!location.hash) location.hash = '#/accueil';
     window.onhashchange = route;
@@ -178,7 +185,7 @@
       '<span class="m-brand"><img src="img/logo-su.png" alt="Logo SU"><b>SUNS Groupe</b></span>' +
       '<div class="crumb">' + crumb + '</div>' +
       '<div class="top-right"><a class="icon-btn help" href="https://wa.me/221779483690" target="_blank" rel="noopener" aria-label="Aide : écrire au gérant sur WhatsApp" title="Aide : écrire au gérant sur WhatsApp">' + I.help + '</a>' +
-      '<a class="icon-btn" href="#/accueil" aria-label="Alertes">' + I.bell + '<span class="dot" id="bellDot" hidden></span></a>' +
+      '<a class="icon-btn" href="#/alertes" aria-label="Alertes">' + I.bell + '<span class="dot" id="bellDot" hidden></span></a>' +
       '<a class="me" href="#/compte" aria-label="Mon compte">' + esc(initials(myName())) + '</a></div></header>' +
       '<main id="main"><div class="page-crumb">' + crumb + '</div>' + body + '</main></div></div>';
     document.getElementById('mOpen').onclick = function () { openMenu(true); };
@@ -208,7 +215,7 @@
     clearViewSubs();
     var parts = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0].split('/');
     var id = parts[0], arg = decodeURIComponent(parts.slice(1).join('/'));
-    if (!TITLES[id] || (!S.owner && (id === 'equipe' || id === 'journal'))) id = 'accueil';
+    if (!TITLES[id] || (!S.owner && (id === 'equipe' || id === 'journal')) || (MENU_ROLES[id] && !S.owner && (MENU_ROLES[id].indexOf(S.staff && S.staff.role) < 0))) id = 'accueil';
     S.route = id;
     var V = { accueil: viewHome, equipe: viewTeam, journal: viewJournal, compte: viewAccount };
     if (window.SU_VIEWS) Object.keys(window.SU_VIEWS).forEach(function (k) { V[k] = window.SU_VIEWS[k]; });
@@ -230,8 +237,8 @@
       body +=
         '<div class="grid4">' +
         '<a class="card kpi" href="#/caisse/jour" style="text-decoration:none;color:inherit"><div class="t">Ventes d\'aujourd\'hui</div><div class="v ok" id="kSales">…</div><div class="small muted" id="kSalesSub">Caisse</div></a>' +
-        kpi('Clients me doivent', '—', '', 'Bientôt disponible') +
-        kpi('Je dois aux fournisseurs', '—', '', 'Bientôt disponible') +
+        '<a class="card kpi" href="#/clients" style="text-decoration:none;color:inherit"><div class="t">Clients me doivent</div><div class="v warn" id="kDebt">…</div><div class="small muted" id="kDebtSub">Créances</div></a>' +
+        '<a class="card kpi" href="#/achats" style="text-decoration:none;color:inherit"><div class="t">Je dois aux fournisseurs</div><div class="v" id="kSupp">…</div><div class="small muted" id="kSuppSub">Dettes</div></a>' +
         '<a class="card kpi" href="#/stock" style="text-decoration:none;color:inherit"><div class="t">Stock à commander</div><div class="v warn"><span id="kOut">…</span></div><div class="small muted"><span id="kProd">Produits</span></div></a>' +
         '</div><div class="grid3">' +
         '<div class="card"><div class="card-h"><span>Commandes boutiques <span class="muted small" id="kOrdersSub"></span></span><a href="#/commandes">Tout voir ›</a></div><div class="list" id="todo"><div class="empty">Chargement…</div></div></div>' +
@@ -281,6 +288,8 @@
       setTxt('kSales', fmt(t) + ' F'); setTxt('kSalesSub', n + ' vente' + (n > 1 ? 's' : '') + ' · espèces ' + fmt(cash) + ' F');
     }, function () { setTxt('kSales', '—'); });
     viewSubs.push(u1, u2, u3, u4, u5);
+    if (window.SU_CLIENTS) window.SU_CLIENTS.watchDebts(function (D) { var t = 0, n = {}; D.sales.forEach(function (x) { if (x.status !== 'annulee' && x.left > 0) { t += x.left; n[x.clientKey || x.id] = 1; } }); setTxt('kDebt', fmt(t) + ' F'); setTxt('kDebtSub', Object.keys(n).length + ' client(s) · Voir ›'); });
+    if (window.SU_PURCH) window.SU_PURCH.watch(function (D) { var t = 0, n = 0; D.pur.forEach(function (x) { if (x.left > 0) { t += x.left; n++; } }); setTxt('kSupp', fmt(t) + ' F'); setTxt('kSuppSub', n + ' achat(s) non soldé(s) · Voir ›'); });
   }
   function bindSearch() {
     var inp = document.getElementById('bigSearch'), res = document.getElementById('sRes'); if (!inp) return;
