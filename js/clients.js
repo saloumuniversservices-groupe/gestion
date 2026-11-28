@@ -116,7 +116,7 @@
       el.querySelectorAll('[data-ret]').forEach(function (b) { b.onclick = function () { returnSheet(sales.filter(function (s) { return s.id === b.dataset.ret; })[0], debts); }; });
     };
     a.sub(a.db.collection('clients').doc(key).onSnapshot(function (d) { info = d.exists ? d.data() : null; draw(); }, function () {}));
-    a.sub(a.db.collection('sales').where('clientKey', '==', key).onSnapshot(function (q) { sales = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; sales.push(x); }); sales.sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); }); draw(); }, function () {}));
+    a.sub(a.db.collection('sales').where('clientKey', '==', key).onSnapshot(function (q) { sales = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; if (!x.legacy) sales.push(x); }); sales.sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); }); draw(); }, function () {}));
     a.sub(a.db.collection('orders').orderBy('createdAt', 'desc').limit(500).onSnapshot(function (q) { orders = []; q.forEach(function (d) { var o = d.data(); o.id = d.id; if (keyOf(o.phone) === key) orders.push(o); }); draw(); }, function () {}));
     watchDebts(function (d) { debts = d; draw(); });
   }
