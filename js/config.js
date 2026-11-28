@@ -18,6 +18,7 @@ window.SU_COMPANY = {
   name: "SALOUM UNIVERS SERVICES GROUPE SARL",
   motto: "L'avenir nous inspire",
   manager: "Mandiaye MBOW",
+  managerPhone: "77 948 36 90",
   address: "Cité Keur Gorgui, Dakar",
   phone: "77 537 40 30",
   rccm: "SN.DKR.2026.B.10704",
