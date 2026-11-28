@@ -69,7 +69,8 @@
           ['labels', 'Étiquettes QR', 'Dans Produits et stock : imprimer des étiquettes avec code QR ; on les scanne pour ouvrir la fiche ou vendre.'],
           ['quick', 'Actions rapides sur l\'accueil', 'Les boutons de l\'accueil adaptés à chaque rôle.'],
           ['voice', 'Micro et lecture à voix haute', 'Dicter les recherches et écouter les montants.']];
-        html = '<div class="card list">' + F.map(function (f) { return '<div class="item" style="align-items:flex-start"><div class="grow"><b>' + f[1] + '</b><div class="small muted">' + f[2] + '</div></div>' + sw('op_' + f[0], opts[f[0]] !== false) + '</div>'; }).join('') + '</div>';
+        html = '<div class="card list">' + F.map(function (f) { return '<div class="item" style="align-items:flex-start"><div class="grow"><b>' + f[1] + '</b><div class="small muted">' + f[2] + '</div></div>' + sw('op_' + f[0], opts[f[0]] !== false) + '</div>'; }).join('') + '</div>' +
+          '<div class="card pad">' + field('op_cap', 'Voitures reçues en même temps à l\'atelier (rendez-vous à la même heure)', opts.rdvCap || 0, ' type="number" min="0" max="50" inputmode="numeric"') + '<div class="small muted">0 = pas de limite. Si vous écrivez par exemple 3, le logiciel prévient seulement quand un 4e rendez-vous est pris à la même heure ; on peut quand même confirmer.</div></div>';
       } else {
         html = '<div class="card pad stack"><label class="field"><span>Message affiché en haut de la boutique (facultatif)</span><textarea class="input" id="bNote" rows="3" maxlength="300" style="height:auto;padding:10px 12px" placeholder="ex. Fermé le vendredi 6 décembre">' + esc(shop.notice || '') + '</textarea></label>' +
           '<div class="field"><span>Numéros WhatsApp de la boutique</span><div class="grid2f">' + WA.map(function (w) { return '<label class="field"><span class="small muted">' + w[1] + '</span><input class="input" data-wa="' + w[0] + '" type="tel" value="' + esc(prettyWa(shop.wa[w[0]])) + '"></label>'; }).join('') + '</div></div></div>';
@@ -113,7 +114,7 @@
           docShop = { notice: $('bNote').value.trim(), wa: Object.assign({}, shop.wa, wa) };
         }
         var docOpts = null;
-        if (tab === 'options') { docOpts = {}; ['notify', 'reorder', 'labels', 'quick', 'voice'].forEach(function (k) { docOpts[k] = $('op_' + k).checked; }); }
+        if (tab === 'options') { docOpts = {}; ['notify', 'reorder', 'labels', 'quick', 'voice'].forEach(function (k) { docOpts[k] = $('op_' + k).checked; }); docOpts.rdvCap = Math.max(0, Math.min(50, Math.round(+$('op_cap').value || 0))); }
         b.disabled = true; b.textContent = 'Enregistrement…';
         var jobs = [];
         if (docOpts) jobs.push(a.db.collection('settings').doc('options').set(Object.assign(docOpts, { updatedAt: Date.now(), updatedBy: a.S.email }), { merge: true }));

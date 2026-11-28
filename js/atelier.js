@@ -445,6 +445,7 @@
     a.sub(a.db.collection('appointments').where('date', '>=', today()).orderBy('date').limit(200).onSnapshot(function (q) {
       var l = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; if (x.status !== 'annule') l.push(x); });
       l.sort(function (x, y) { return (x.date + x.time).localeCompare(y.date + y.time); });
+      var slot = {}; l.forEach(function (x) { var k = x.date + ' ' + x.time; slot[k] = (slot[k] || 0) + 1; });
       var el = document.getElementById('vL'); if (!el) return;
       el.innerHTML = l.length ? l.map(function (x) {
         return '<div class="item"><div class="time" style="width:auto;min-width:86px"><b>' + (x.date === today() ? 'Aujourd\'hui' : esc(x.date.slice(8) + '/' + x.date.slice(5, 7))) + '</b><br>' + esc(x.time || '') + '</div><div class="grow"><b>' + esc(x.clientName) + '</b> · <span class="plate">' + esc(x.plate || '') + '</span><div class="small muted ellipsis">' + esc(x.motif || '') + ' · ' + esc(x.phone || '') + '</div></div>' +
@@ -469,7 +470,8 @@
           var c = el.querySelector('#dC').value.trim(); if (c.length < 2) return a.toast('Écrivez le nom du client');
           var dd = el.querySelector('#dD').value, hh = el.querySelector('#dH').value, btn = this;
           if (!dd || dd < today()) return a.toast('Choisissez une date à partir d\'aujourd\'hui');
-          if (!btn.dataset.ok) { btn.disabled = true; return a.db.collection('appointments').where('date', '==', dd).get().then(function (q) { var same = 0; q.forEach(function (d) { var x = d.data(); if (x.status !== 'annule' && x.time === hh) same++; }); btn.disabled = false; btn.dataset.ok = 1; if (same) { a.toast('Il y a déjà ' + same + ' rendez-vous le même jour à ' + hh + '. Appuyez encore pour confirmer.'); } else btn.click(); }).catch(function () { btn.disabled = false; btn.dataset.ok = 1; btn.click(); }); }
+          var cap = +((window.SU_OPTS || {}).rdvCap) || 0;
+          if (cap && !btn.dataset.ok) { btn.disabled = true; return a.db.collection('appointments').where('date', '==', dd).get().then(function (q) { var same = 0; q.forEach(function (d) { var x = d.data(); if (x.status !== 'annule' && x.time === hh) same++; }); btn.disabled = false; btn.dataset.ok = 1; if (same >= cap) { a.toast('Déjà ' + same + ' voiture(s) prévue(s) à ' + hh + ' (limite ' + cap + '). Appuyez encore pour confirmer quand même.'); } else btn.click(); }).catch(function () { btn.disabled = false; btn.dataset.ok = 1; btn.click(); }); }
           a.db.collection('appointments').add({ date: el.querySelector('#dD').value, time: el.querySelector('#dH').value, clientName: c, phone: el.querySelector('#dT').value.trim(), plate: el.querySelector('#dP').value.trim().toUpperCase(), motif: el.querySelector('#dM').value.trim(), status: 'prevu', by: a.S.email, createdAt: Date.now() })
             .then(function () { a.log('atelier', a.myName() + ' a pris un rendez-vous pour ' + c); close(); a.toast('Rendez-vous enregistré'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
