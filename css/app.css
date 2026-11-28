@@ -276,3 +276,4 @@ main{animation:suIn .22s ease-out}
 .btn.say{gap:6px;margin-top:6px}
 .bills{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 10px}
 .bills .chip{height:34px}
+.sheet{overscroll-behavior:contain}.sheet-bg{overscroll-behavior:contain}

@@ -45,7 +45,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '26';
+  var APP_V = '27';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -482,14 +482,18 @@
     viewSubs.push(un);
   }
 
+  /* Fenêtre ouverte : la page derrière reste en place quand on fait défiler. */
+  var __lockY = 0, __locks = 0;
+  function lockScroll() { if (__locks++) return; __lockY = window.scrollY; var b = document.body.style; b.position = 'fixed'; b.top = -__lockY + 'px'; b.left = '0'; b.right = '0'; b.width = '100%'; b.overflow = 'hidden'; }
+  function unlockScroll() { if (!__locks || --__locks) return; var b = document.body.style; b.position = b.top = b.left = b.right = b.width = b.overflow = ''; window.scrollTo(0, __lockY); }
   function sheet(html, onReady) {
     var bg = document.createElement('div'); bg.className = 'sheet-bg';
     bg.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><button class="icon-btn sheet-x" aria-label="Fermer">' + I.close + '</button>' + html + '</div>';
-    var close = function () { bg.remove(); document.removeEventListener('keydown', onKey); };
+    var closed = false, close = function () { if (closed) return; closed = true; bg.remove(); unlockScroll(); document.removeEventListener('keydown', onKey); };
     var onKey = function (e) { if (e.key === 'Escape') close(); };
     bg.addEventListener('click', function (e) { if (e.target === bg) close(); });
     document.addEventListener('keydown', onKey);
-    document.body.appendChild(bg);
+    document.body.appendChild(bg); lockScroll();
     bg.querySelector('.sheet-x').onclick = close;
     var first = bg.querySelector('input,select,.sheet .btn'); if (first) first.focus();
     onReady(bg.querySelector('.sheet'), close);
