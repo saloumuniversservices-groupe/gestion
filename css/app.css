@@ -251,3 +251,9 @@ main{animation:suIn .22s ease-out}
 }
 @media (max-width:899px){.chips.toptabs{margin:-16px -16px 12px;padding:0 8px}}
 @keyframes suTab{from{transform:scaleX(.3);opacity:.4}to{transform:none;opacity:1}}
+/* Facture atelier */
+.inv{display:flex;flex-direction:column;gap:10px}
+.inv-h{display:flex;gap:12px;align-items:center}
+.inv-h img{height:40px;width:auto}
+.inv-t .sh td{font-weight:700;background:#f4f6f2}
+.inv-t .st td{color:var(--gris)}

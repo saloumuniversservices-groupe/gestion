@@ -10,7 +10,14 @@
   var canWork = function () { return A().can(['atelier', 'vendeur', 'magasinier']); };
   function keyOf(p) { return window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(p) : String(p || '').replace(/\D/g, ''); }
   function plateN(p) { return String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
-  function total(r) { return (r.parts || []).reduce(function (t, x) { return t + Math.round(x.qty * x.price); }, 0) + (r.labor || []).reduce(function (t, x) { return t + (x.amount || 0); }, 0); }
+  /* Sous-totaux calculés tout seuls : pièces, main d'œuvre, diagnostic. */
+  function sums(r) {
+    var p = (r.parts || []).reduce(function (t, x) { return t + Math.round(x.qty * x.price); }, 0);
+    var m = (r.labor || []).reduce(function (t, x) { return t + (x.amount || 0); }, 0);
+    var d = (r.diag || []).reduce(function (t, x) { return t + (x.amount || 0); }, 0);
+    return { parts: p, mo: m, diag: d, total: p + m + d };
+  }
+  function total(r) { return sums(r).total; }
   function today() { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()); }
 
   window.SU_VIEWS.atelier = function (arg) {
@@ -91,16 +98,22 @@
         (r.status !== 'annulee' ? '<div class="card steps">' + FLOW.map(function (s, i) { return '<div class="step' + (i <= idx ? ' done' : '') + '"><span class="dot2"></span><span class="grow">' + STL[s] + '</span></div>'; }).join('') + '</div>' : '') +
         '<div class="card"><div class="card-h">Pièces <span class="muted small">sortent du stock</span>' + (open && canWork() ? '<button class="btn sm ghost" id="rAP">+ Pièce</button>' : '') + '</div><div class="list">' + ((r.parts || []).length ? r.parts.map(function (p, i) { return '<div class="item"><span class="grow">' + esc(p.name) + ' × ' + a.fmt(p.qty) + '</span><span class="muted">' + a.fmt(p.price) + ' F</span><b>' + a.fmt(Math.round(p.qty * p.price)) + ' F</b>' + (open && canWork() ? '<button class="icon-btn" data-rp="' + i + '" aria-label="Rendre la pièce au stock">' + a.I.close + '</button>' : '') + '</div>'; }).join('') : '<div class="empty">Aucune pièce.</div>') + '</div></div>' +
         '<div class="card"><div class="card-h">Main d\'œuvre' + (open && canWork() ? '<button class="btn sm ghost" id="rAL">+ Travail</button>' : '') + '</div><div class="list">' + ((r.labor || []).length ? r.labor.map(function (l, i) { return '<div class="item"><span class="grow">' + esc(l.desc) + (l.who ? ' <span class="muted small">· ' + esc(l.who) + '</span>' : '') + '</span><b>' + a.fmt(l.amount) + ' F</b>' + (open && canWork() ? '<button class="icon-btn" data-rl="' + i + '" aria-label="Retirer">' + a.I.close + '</button>' : '') + '</div>'; }).join('') : '<div class="empty">Aucun travail noté.</div>') + '</div></div>' +
-        '<div class="card"><div class="item"><b class="grow">Total</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div>' + (r.saleNo ? '<div class="item"><span class="grow muted">Facture</span><b>' + esc(r.saleNo) + ' · ' + esc(PAY[r.paidWith] || '') + '</b></div>' : '') + '</div>' +
+        '<div class="card"><div class="card-h">Diagnostic facturé <span class="muted small">prix convenu avec le client</span>' + (open && canWork() ? '<button class="btn sm ghost" id="rAD">+ Diagnostic</button>' : '') + '</div><div class="list">' + ((r.diag || []).length ? r.diag.map(function (l, i) { return '<div class="item"><span class="grow">' + esc(l.desc) + (l.who ? ' <span class="muted small">· ' + esc(l.who) + '</span>' : '') + '</span><b>' + a.fmt(l.amount) + ' F</b>' + (open && canWork() ? '<button class="icon-btn" data-rd="' + i + '" aria-label="Retirer">' + a.I.close + '</button>' : '') + '</div>'; }).join('') : '<div class="empty">Aucun diagnostic facturé.</div>') + '</div></div>' +
+        (function () { var s = sums(r); return '<div class="card list"><div class="item"><span class="grow">Pièces</span><span>' + a.fmt(s.parts) + ' F</span></div><div class="item"><span class="grow">Main d\'œuvre</span><span>' + a.fmt(s.mo) + ' F</span></div><div class="item"><span class="grow">Diagnostic</span><span>' + a.fmt(s.diag) + ' F</span></div>' +
+          '<div class="item"><b class="grow">Total</b><b style="font-size:20px">' + a.fmt(s.total) + ' F</b></div>' +
+          (r.saleNo ? '<div class="item"><span class="grow muted">Facture ' + esc(r.saleNo) + '</span><span class="small">payé ' + a.fmt(r.paidNow != null ? r.paidNow : (r.paidWith === 'credit' ? 0 : s.total)) + ' F</span><button class="btn sm ghost" id="rSee">Voir la facture</button></div>' : '') + '</div>'; })() +
         (canWork() ? actions(r) : '');
       var on = function (i, f) { var b = el.querySelector('#' + i); if (b) b.onclick = f; };
       on('rDg', function () { textSheet('Diagnostic', r.diagnosis, function (v) { return a.db.collection('repairs').doc(id).update({ diagnosis: v }); }); });
       on('rAP', function () { partSheet(r); });
       on('rAL', function () { laborSheet(r); });
+      on('rAD', function () { laborSheet(r, true); });
+      on('rSee', function () { showInvoice(r); });
       on('rInv', function () { invoiceSheet(r); });
       on('rX', function () { cancelRepair(r); });
       el.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { setSt(r, b.dataset.go); }; });
       el.querySelectorAll('[data-rp]').forEach(function (b) { b.onclick = function () { removePart(r, +b.dataset.rp); }; });
+      el.querySelectorAll('[data-rd]').forEach(function (b) { b.onclick = function () { var l = (r.diag || []).slice(); l.splice(+b.dataset.rd, 1); a.db.collection('repairs').doc(id).update({ diag: l }); }; });
       el.querySelectorAll('[data-rl]').forEach(function (b) { b.onclick = function () { var l = (r.labor || []).slice(); l.splice(+b.dataset.rl, 1); a.db.collection('repairs').doc(id).update({ labor: l }); }; });
     };
     a.sub(a.db.collection('repairs').doc(id).onSnapshot(function (d) { r = d.exists ? Object.assign({ id: d.id }, d.data()) : null; draw(); }, function () { r = null; draw(); }));
@@ -153,44 +166,95 @@
     var a = A(), p = r.parts[i], list = r.parts.slice(); list.splice(i, 1);
     window.SU_STOCK.applyMove(p.pid, p.site || window.SU_STOCK.SITES[0], 'retour', p.qty, 'Pièce rendue · ' + r.no, r.no).catch(function () {}).then(function () { return a.db.collection('repairs').doc(r.id).update({ parts: list }); }).then(function () { a.toast('Pièce rendue au stock'); });
   }
-  function laborSheet(r) {
+  function laborSheet(r, isDiag) {
     var a = A();
-    a.sheet('<h2>Main d\'œuvre</h2><label class="field"><span>Travail fait</span><input class="input" id="lD" maxlength="120" placeholder="ex. Remplacement plaquettes avant"></label>' +
-      '<div class="grid2f"><label class="field"><span>Montant (F)</span><input class="input" id="lA" type="number" inputmode="numeric" min="0"></label><label class="field"><span>Mécanicien</span><input class="input" id="lW" maxlength="60" value="' + a.esc(a.myName()) + '"></label></div>' +
+    a.sheet('<h2>' + (isDiag ? 'Diagnostic facturé' : 'Main d\'œuvre') + '</h2><label class="field"><span>' + (isDiag ? 'Diagnostic fait' : 'Travail fait') + '</span><input class="input" id="lD" maxlength="120" ' + (isDiag ? 'value="Diagnostic" placeholder="ex. Diagnostic électronique"' : 'placeholder="ex. Remplacement plaquettes avant"') + '></label>' +
+      '<div class="grid2f"><label class="field"><span>' + (isDiag ? 'Prix convenu (F)' : 'Montant (F)') + '</span><input class="input" id="lA" type="number" inputmode="numeric" min="0" placeholder="' + (isDiag ? 'fixé avec le client' : '') + '"></label><label class="field"><span>Mécanicien</span><input class="input" id="lW" maxlength="60" value="' + a.esc(a.myName()) + '"></label></div>' +
       '<button class="btn full" id="lGo">Ajouter</button>',
       function (el, close) {
         el.querySelector('#lGo').onclick = function () {
           var d = el.querySelector('#lD').value.trim(), amt = Math.round(+el.querySelector('#lA').value || 0);
-          if (d.length < 3 || !(amt >= 0)) return a.toast('Écrivez le travail et le montant');
-          a.db.collection('repairs').doc(r.id).update({ labor: firebase.firestore.FieldValue.arrayUnion({ desc: d, amount: amt, who: el.querySelector('#lW').value.trim(), k: Date.now() }) }).then(close).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+          if (d.length < 3 || !(amt >= 0) || el.querySelector('#lA').value === '') return a.toast(isDiag ? 'Écrivez le diagnostic et le prix convenu' : 'Écrivez le travail et le montant');
+          var upd = {}; upd[isDiag ? 'diag' : 'labor'] = firebase.firestore.FieldValue.arrayUnion({ desc: d, amount: amt, who: el.querySelector('#lW').value.trim(), k: Date.now() });
+          a.db.collection('repairs').doc(r.id).update(upd).then(close).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
   }
-  /* Facture : crée une vente numérotée (pièces déjà sorties du stock + main d'œuvre). */
+  /* Facture unique du client : pièces + main d'œuvre + diagnostic, calculée toute seule.
+     Ce qui n'est pas payé tout de suite reste à payer (créance du client). */
   function invoiceSheet(r) {
-    var a = A(), t = total(r);
-    if (!(t > 0)) return a.toast('Ajoutez des pièces ou de la main d\'œuvre avant de facturer');
-    a.sheet('<h2>Facturer ' + a.esc(r.no) + '</h2><div class="card kpi" style="text-align:center"><div class="t">Total</div><div class="v">' + a.fmt(t) + ' F</div></div>' +
-      '<div class="field"><span>Paiement</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="im" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
+    var a = A(), s = sums(r), t = s.total;
+    if (!(t > 0)) return a.toast('Ajoutez des pièces, de la main d\'œuvre ou un diagnostic avant de facturer');
+    var MODES = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money' };
+    a.sheet('<h2>Facturer ' + a.esc(r.no) + '</h2>' +
+      '<div class="card list"><div class="item"><span class="grow">Pièces</span><span>' + a.fmt(s.parts) + ' F</span></div><div class="item"><span class="grow">Main d\'œuvre</span><span>' + a.fmt(s.mo) + ' F</span></div><div class="item"><span class="grow">Diagnostic</span><span>' + a.fmt(s.diag) + ' F</span></div><div class="item"><b class="grow">Total de la facture</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div></div>' +
+      '<label class="field"><span>Montant payé maintenant (F)</span><input class="input" id="iP" type="number" inputmode="numeric" min="0" max="' + t + '" value="' + t + '"></label>' +
+      '<div class="field"><span>Payé par</span><div class="roles">' + Object.keys(MODES).map(function (k, i) { return '<label class="choice"><input type="radio" name="im" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + MODES[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<div class="note" id="iR"></div>' +
       '<button class="btn full" id="iGo">Facturer et livrer le véhicule</button>',
       function (el, close) {
+        var paidOf = function () { return Math.max(0, Math.min(t, Math.round(+el.querySelector('#iP').value || 0))); };
+        var show = function () { var p = paidOf(), l = t - p; el.querySelector('#iR').innerHTML = l > 0 ? 'Reste à payer : <b>' + a.fmt(l) + ' F</b> (noté dans les créances du client)' : 'Facture payée en entier.'; };
+        el.querySelector('#iP').oninput = show; show();
         el.querySelector('#iGo').onclick = function () {
-          var m = el.querySelector('input[name=im]:checked').value, btn = this;
-          if (m === 'credit' && !(r.clientKey && r.clientKey.length >= 11)) return a.toast('Pour un crédit, il faut le téléphone du client');
+          var m = el.querySelector('input[name=im]:checked').value, paid = paidOf(), left = t - paid, btn = this;
+          if (left > 0 && !(r.clientKey && r.clientKey.length >= 11)) return a.toast('Pour laisser un reste à payer, il faut le téléphone du client');
           btn.disabled = true;
-          var items = (r.parts || []).map(function (p) { return { pid: p.pid, name: p.name, ref: p.ref || '', unit: 'piece', qty: p.qty, price: p.price, fromRepair: true }; })
-            .concat((r.labor || []).map(function (l) { return { pid: '', name: 'Main d\'œuvre : ' + l.desc, ref: '', unit: 'service', qty: 1, price: l.amount }; }));
+          var items = (r.parts || []).map(function (p) { return { pid: p.pid, name: p.name, ref: p.ref || '', unit: 'piece', qty: p.qty, price: p.price, cat: 'bmw', kind: 'piece', fromRepair: true }; })
+            .concat((r.labor || []).map(function (l) { return { pid: '', name: 'Main d\'œuvre : ' + l.desc, ref: '', unit: 'service', qty: 1, price: l.amount, kind: 'mo' }; }))
+            .concat((r.diag || []).map(function (l) { return { pid: '', name: l.desc === 'Diagnostic' ? 'Diagnostic' : 'Diagnostic : ' + l.desc, ref: '', unit: 'service', qty: 1, price: l.amount, kind: 'diag' }; }));
+          var pay = left > 0 ? 'credit' : m;
           window.SU_NEXTNO('V', 'ventes-' + new Date().getFullYear()).then(function (no) {
             var site = (r.parts && r.parts[0] && r.parts[0].site) || (window.SU_STOCK.SITES[0] || 'Principal');
-            var s = { no: no, items: items, total: t, pay: m, received: m === 'credit' ? 0 : t, change: 0, site: site, by: a.S.email, byName: a.myName(), status: 'validee', day: today(), at: a.TS(), source: 'atelier', repairId: r.id, repairNo: r.no, client: { name: r.clientName, phone: r.phone || '' } };
-            if (r.clientKey && r.clientKey.length >= 11) s.clientKey = r.clientKey;
+            var sale = { no: no, items: items, total: t, sub: { parts: s.parts, mo: s.mo, diag: s.diag }, act: 'auto', pay: pay, received: paid, change: 0, site: site, by: a.S.email, byName: a.myName(), status: 'validee', day: today(), at: a.TS(), source: 'atelier', repairId: r.id, repairNo: r.no, plate: r.plate || '', client: { name: r.clientName, phone: r.phone || '' } };
+            if (pay === 'credit') { sale.due = t; sale.paid = 0; }
+            if (r.clientKey && r.clientKey.length >= 11) sale.clientKey = r.clientKey;
             var b = a.db.batch(), sref = a.db.collection('sales').doc();
-            b.set(sref, s);
-            b.update(a.db.collection('repairs').doc(r.id), { status: 'livree', saleId: sref.id, saleNo: no, paidWith: m, total: t, history: firebase.firestore.FieldValue.arrayUnion({ st: 'livree', at: Date.now(), by: a.S.email }) });
-            return b.commit().then(function () { a.log(m === 'credit' ? 'vente' : 'argent', a.myName() + ' a facturé ' + r.no + ' (' + r.plate + ') : ' + no + ' · ' + a.fmt(t) + ' F (' + PAY[m] + ')'); });
-          }).then(function () { close(); a.toast('Facturé et livré'); }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
+            b.set(sref, sale);
+            if (pay === 'credit' && paid > 0) b.set(a.db.collection('payments').doc(), { saleId: sref.id, saleNo: no, clientKey: r.clientKey, clientName: r.clientName, amount: paid, mode: m, act: 'auto', by: a.S.email, byName: a.myName(), at: a.TS() });
+            b.update(a.db.collection('repairs').doc(r.id), { status: 'livree', saleId: sref.id, saleNo: no, paidWith: pay, payMode: m, paidNow: paid, total: t, history: firebase.firestore.FieldValue.arrayUnion({ st: 'livree', at: Date.now(), by: a.S.email }) });
+            return b.commit().then(function () {
+              a.log(left > 0 ? 'vente' : 'argent', a.myName() + ' a facturé ' + r.no + ' (' + r.plate + ') : ' + no + ' · ' + a.fmt(t) + ' F, payé ' + a.fmt(paid) + ' F (' + MODES[m] + ')' + (left > 0 ? ', reste ' + a.fmt(left) + ' F' : ''));
+              return Object.assign({}, r, { saleId: sref.id, saleNo: no, paidNow: paid, payMode: m, paidWith: pay, status: 'livree' });
+            });
+          }).then(function (r2) { close(); a.toast('Facturé et livré'); setTimeout(function () { showInvoice(r2); }, 250); })
+            .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
         };
       });
+  }
+  /* Facture du client : affichage, envoi WhatsApp, impression. Le payé tient compte des règlements faits après. */
+  function showInvoice(r) {
+    var a = A(), esc = a.esc;
+    var go = function (later) {
+      var s = sums(r), paid = (r.paidWith === 'credit' ? (r.paidNow || 0) : s.total) + later, left = Math.max(0, s.total - paid);
+      var C = window.SU_COMPANY || {}, d = new Date(), sec = function (title, rows) { return rows.length ? '<tr class="sh"><td colspan="3">' + title + '</td></tr>' + rows.join('') : ''; };
+      var row = function (n, q, v) { return '<tr><td>' + esc(n) + '</td><td class="n">' + q + '</td><td class="n">' + a.fmt(v) + ' F</td></tr>'; };
+      var html = '<div class="inv"><div class="inv-h"><img src="img/saloum-automobile.png" alt="Saloum Automobile" onerror="this.remove()"><div><b>Saloum Automobile</b><div class="small muted">' + esc(C.name || '') + '</div></div></div>' +
+        '<div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div><div class="small muted">Facture</div><b>' + esc(r.saleNo || '') + '</b><div class="small muted">' + esc(r.no) + ' · ' + esc(a.cap(a.D_DAY.format(d))) + '</div></div><div style="text-align:right"><div class="small muted">Client</div><b>' + esc(r.clientName || '') + '</b><div class="small muted">' + esc(r.phone || '') + '</div><div><span class="plate">' + esc(r.plate || '') + '</span> ' + esc(r.model || '') + '</div></div></div>' +
+        '<table class="jt inv-t"><thead><tr><th>Désignation</th><th class="n">Qté</th><th class="n">Montant</th></tr></thead><tbody>' +
+        sec('Pièces', (r.parts || []).map(function (p) { return row(p.name + (p.ref ? ' · ' + p.ref : ''), a.fmt(p.qty) + ' × ' + a.fmt(p.price), Math.round(p.qty * p.price)); })) +
+        sec('Main d\'œuvre', (r.labor || []).map(function (l) { return row(l.desc, '', l.amount); })) +
+        sec('Diagnostic', (r.diag || []).map(function (l) { return row(l.desc, '', l.amount); })) +
+        '<tr class="st"><td colspan="2">Sous-total pièces</td><td class="n">' + a.fmt(s.parts) + ' F</td></tr><tr class="st"><td colspan="2">Sous-total main d\'œuvre</td><td class="n">' + a.fmt(s.mo) + ' F</td></tr><tr class="st"><td colspan="2">Sous-total diagnostic</td><td class="n">' + a.fmt(s.diag) + ' F</td></tr>' +
+        '<tr class="tot"><td colspan="2">Total</td><td class="n">' + a.fmt(s.total) + ' F</td></tr><tr><td colspan="2">Payé</td><td class="n">' + a.fmt(paid) + ' F</td></tr><tr class="tot"><td colspan="2">Reste à payer</td><td class="n">' + a.fmt(left) + ' F</td></tr></tbody></table>' +
+        '<div class="small muted" style="margin-top:8px">Merci de votre confiance. Saloum Automobile · ' + esc(C.name || '') + '</div></div>';
+      var txt = 'Saloum Automobile · ' + (C.name || '') + '\nFacture ' + (r.saleNo || '') + ' · ' + r.no + '\nClient : ' + (r.clientName || '') + ' · ' + (r.plate || '') + '\n' +
+        ((r.parts || []).length ? '\nPièces\n' + r.parts.map(function (p) { return '- ' + p.name + ' × ' + a.fmt(p.qty) + ' : ' + a.fmt(Math.round(p.qty * p.price)) + ' F'; }).join('\n') + '\n' : '') +
+        ((r.labor || []).length ? '\nMain d\'œuvre\n' + r.labor.map(function (l) { return '- ' + l.desc + ' : ' + a.fmt(l.amount) + ' F'; }).join('\n') + '\n' : '') +
+        ((r.diag || []).length ? '\nDiagnostic\n' + r.diag.map(function (l) { return '- ' + l.desc + ' : ' + a.fmt(l.amount) + ' F'; }).join('\n') + '\n' : '') +
+        '\nPièces : ' + a.fmt(s.parts) + ' F\nMain d\'œuvre : ' + a.fmt(s.mo) + ' F\nDiagnostic : ' + a.fmt(s.diag) + ' F\nTotal : ' + a.fmt(s.total) + ' F\nPayé : ' + a.fmt(paid) + ' F\nReste à payer : ' + a.fmt(left) + ' F\n\nMerci de votre confiance.\nSaloum Automobile · ' + (C.name || '');
+      var wa = keyOf(r.phone);
+      a.sheet(html + (wa ? '<a class="btn full wa" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(txt) + '">Envoyer la facture par WhatsApp</a>' : '') + '<button class="btn ghost full" id="ivP">Imprimer la facture</button>',
+        function (el) {
+          el.querySelector('#ivP').onclick = function () {
+            var w = window.open('', '_blank', 'width=720,height=900'); if (!w) return a.toast('Autorisez les fenêtres pour imprimer');
+            w.document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Facture ' + esc(r.saleNo || r.no) + '</title><base href="' + location.origin + '/"><style>body{font:14px system-ui,sans-serif;margin:28px;color:#141a12}.inv-h{display:flex;gap:12px;align-items:center;margin-bottom:16px}.inv-h img{height:46px}.small{font-size:12px}.muted{color:#666}.row{display:flex}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{padding:6px 8px;border-top:1px solid #ddd;text-align:left}.n{text-align:right;white-space:nowrap}.sh td{font-weight:700;background:#f6f6f6}.tot td{font-weight:700;border-top:2px solid #333}.st td{color:#555}.plate{border:1px solid #333;border-radius:4px;padding:1px 5px;font-weight:700}</style></head><body>' + html + '</body></html>');
+            w.document.close(); w.focus(); setTimeout(function () { w.print(); }, 400);
+          };
+        });
+    };
+    if (r.paidWith !== 'credit' || !r.saleId) return go(0);
+    a.db.collection('payments').where('saleId', '==', r.saleId).get().then(function (q) { var t = 0; q.forEach(function (d) { t += d.data().amount || 0; }); go(Math.max(0, t - (r.paidNow || 0))); }).catch(function () { go(0); });
   }
   function cancelRepair(r) {
     var a = A();

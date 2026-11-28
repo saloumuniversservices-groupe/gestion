@@ -62,7 +62,7 @@
     var it = cart.filter(function (x) { return x.pid === id; })[0];
     var max = S().qtyAt(p, site());
     if (it) { if (max !== null && it.qty + 1 > max && p.unit !== 'kg') return A().toast('Stock insuffisant : ' + A().fmt(max) + ' disponible'); it.qty += 1; }
-    else cart.push({ pid: id, name: p.name, ref: p.ref || '', unit: p.unit || 'piece', qty: 1, price: priceOf(p) });
+    else cart.push({ pid: id, name: p.name, ref: p.ref || '', unit: p.unit || 'piece', qty: 1, price: priceOf(p), cat: p.cat || '' });
     drawCart();
   }
   function drawCart() {
@@ -136,8 +136,8 @@
       });
   }
   function saveSale(pay) {
-    var a = A(), db = a.db, where = site(), items = cart.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref, unit: x.unit, qty: x.qty, price: x.price }; });
-    var base = { items: items, total: total(), pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) };
+    var a = A(), db = a.db, where = site(), items = cart.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref, unit: x.unit, qty: x.qty, price: x.price, cat: x.cat || '', kind: x.cat === 'bmw' ? 'piece' : 'produit' }; });
+    var base = { items: items, total: total(), pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) }; base.act = SU_ACT_OF(items);
     if (pay.client) { base.client = pay.client; var ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(pay.client.phone) : ''; if (ck.length >= 11) base.clientKey = ck; }
     if (pay.pay === 'credit') { base.due = base.total; base.paid = 0; }
     var saleRef = db.collection('sales').doc(), counter = db.collection('counters').doc('ventes-' + new Date().getFullYear());

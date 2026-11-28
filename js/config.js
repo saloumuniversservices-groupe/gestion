@@ -47,3 +47,8 @@ window.SU_COND = { origine: "Neuf d'origine", adaptable: "Neuf adaptable", occas
 window.SU_DEFAULT_ALERT = 3; /* seuil d'alerte par défaut */
 
 window.SU_IS_AGRO = function (cat) { return cat === "agro" || cat === "legumes" || cat === "tilapia"; };
+/* Activités : chaque opération appartient à une activité, pour tenir des comptes séparés. */
+window.SU_ACTS = { auto: "Saloum Automobile", agro: "Agro", commun: "Commun (les deux)" };
+window.SU_ACT = function (cat) { return cat === "bmw" ? "auto" : window.SU_IS_AGRO(cat) ? "agro" : "commun"; };
+/* Activité principale d'une liste d'articles (selon le montant). */
+window.SU_ACT_OF = function (items) { var m = {}; (items || []).forEach(function (i) { var k = i.cat ? window.SU_ACT(i.cat) : (i.kind === "mo" || i.kind === "diag" ? "auto" : ""); if (k) m[k] = (m[k] || 0) + Math.round((i.qty || 0) * (i.price || 0)); }); var ks = Object.keys(m); return ks.length ? ks.sort(function (x, y) { return m[y] - m[x]; })[0] : "commun"; };

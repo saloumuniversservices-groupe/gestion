@@ -148,7 +148,7 @@
           if (!(amt > 0)) return a.toast('Écrivez le montant');
           if (amt > due) return a.toast('Le montant dépasse ce que le client doit (' + a.fmt(due) + ' F)');
           var b = a.db.batch(), left = amt, list = open.slice().sort(function (x, y) { return (a.toDate(x.at) || 0) - (a.toDate(y.at) || 0); });
-          list.forEach(function (s) { if (left <= 0) return; var part = Math.min(left, s.left); left -= part; b.set(a.db.collection('payments').doc(), { saleId: s.id, saleNo: s.no, clientKey: key, clientName: name, amount: part, mode: mode, by: a.S.email, byName: a.myName(), at: a.TS() }); });
+          list.forEach(function (s) { if (left <= 0) return; var part = Math.min(left, s.left); left -= part; b.set(a.db.collection('payments').doc(), { saleId: s.id, saleNo: s.no, clientKey: key, clientName: name, amount: part, mode: mode, act: s.act || SU_ACT_OF(s.items), by: a.S.email, byName: a.myName(), at: a.TS() }); });
           this.disabled = true;
           b.commit().then(function () { a.log('argent', a.myName() + ' a encaissé ' + a.fmt(amt) + ' F de ' + name + ' (' + PAY[mode] + ', crédit)'); close(); a.toast('Paiement enregistré'); })
             .catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
@@ -175,12 +175,12 @@
         el.querySelectorAll('[data-i]').forEach(function (inp) { inp.oninput = calc; });
         el.querySelector('#rGo').onclick = function () {
           var items = [], bad = false;
-          el.querySelectorAll('[data-i]').forEach(function (inp) { var it = s.items[+inp.dataset.i], n = parseFloat(String(inp.value).replace(',', '.')) || 0, max = it.qty - (done[it.pid] || 0); if (n > max + 1e-9) bad = true; if (n > 0) items.push({ pid: it.pid, name: it.name, qty: n, price: it.price }); });
+          el.querySelectorAll('[data-i]').forEach(function (inp) { var it = s.items[+inp.dataset.i], n = parseFloat(String(inp.value).replace(',', '.')) || 0, max = it.qty - (done[it.pid] || 0); if (n > max + 1e-9) bad = true; if (n > 0) items.push({ pid: it.pid, name: it.name, qty: n, price: it.price, cat: it.cat || '' }); });
           if (bad) return a.toast('Quantité supérieure à ce qui a été vendu');
           if (!items.length) return a.toast('Choisissez au moins un article');
           var amt = calc(), mode = el.querySelector('input[name=rm]:checked').value, why = el.querySelector('#rW').value, btn = this; btn.disabled = true;
           Promise.all(items.map(function (it) { return window.SU_STOCK.applyMove(it.pid, s.site, 'retour', it.qty, 'Retour client ' + s.no + ' · ' + why, s.no).catch(function () {}); }))
-            .then(function () { return a.db.collection('returns').add({ saleId: s.id, saleNo: s.no, clientKey: s.clientKey || '', items: items, amount: amt, refundMode: mode, reason: why, site: s.site, by: a.S.email, byName: a.myName(), at: a.TS() }); })
+            .then(function () { return a.db.collection('returns').add({ saleId: s.id, saleNo: s.no, clientKey: s.clientKey || '', items: items, act: s.act || SU_ACT_OF(s.items), amount: amt, refundMode: mode, reason: why, site: s.site, by: a.S.email, byName: a.myName(), at: a.TS() }); })
             .then(function () { a.log('annulation', a.myName() + ' : retour client sur ' + s.no + ' · ' + a.fmt(amt) + ' F (' + PAY[mode] + ', ' + why + ')'); close(); a.toast('Retour enregistré'); })
             .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
