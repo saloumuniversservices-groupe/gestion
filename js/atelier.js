@@ -244,8 +244,30 @@
         ((r.diag || []).length ? '\nDiagnostic\n' + r.diag.map(function (l) { return '- ' + l.desc + ' : ' + a.fmt(l.amount) + ' F'; }).join('\n') + '\n' : '') +
         '\nPièces : ' + a.fmt(s.parts) + ' F\nMain d\'œuvre : ' + a.fmt(s.mo) + ' F\nDiagnostic : ' + a.fmt(s.diag) + ' F\nTotal : ' + a.fmt(s.total) + ' F\nPayé : ' + a.fmt(paid) + ' F\nReste à payer : ' + a.fmt(left) + ' F\n\nMerci de votre confiance.\nSaloum Automobile · ' + (C.name || '');
       var wa = keyOf(r.phone);
-      a.sheet(html + (wa ? '<a class="btn full wa" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(txt) + '">Envoyer la facture par WhatsApp</a>' : '') + '<button class="btn ghost full" id="ivP">Imprimer la facture</button>',
+      a.sheet(html + '<button class="btn full wa" id="ivW">Envoyer la facture en PDF par WhatsApp</button><button class="btn ghost full" id="ivD">Télécharger le PDF</button><button class="btn ghost full" id="ivP">Imprimer la facture</button>' +
+        (wa ? '<a class="small center" style="display:block" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(txt) + '">ou envoyer en simple message texte</a>' : ''),
         function (el) {
+          var fname = 'Facture-' + (r.saleNo || r.no) + '.pdf';
+          var busy = function (b, on, label) { b.disabled = on; if (label) b.textContent = label; };
+          el.querySelector('#ivW').onclick = function () {
+            var b = this, lab = b.textContent; busy(b, true, 'Préparation du PDF…');
+            invoicePdf(r, s, paid, left).then(function (blob) {
+              busy(b, false, lab);
+              var file = new File([blob], fname, { type: 'application/pdf' });
+              var msg = 'Bonjour ' + (r.clientName || '') + ', voici votre facture ' + (r.saleNo || '') + ' (' + a.fmt(s.total) + ' F' + (left ? ', reste à payer ' + a.fmt(left) + ' F' : '') + ').\nSaloum Automobile · ' + (C.name || '');
+              if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                return navigator.share({ files: [file], title: 'Facture ' + (r.saleNo || ''), text: msg }).catch(function () {});
+              }
+              // Ordinateur : le PDF est téléchargé, puis la discussion WhatsApp du client s'ouvre pour y joindre le fichier.
+              saveBlob(blob, fname);
+              a.toast('PDF téléchargé : joignez-le dans la discussion WhatsApp');
+              if (wa) window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+            }).catch(function () { busy(b, false, lab); a.toast('PDF impossible pour le moment, réessayez'); });
+          };
+          el.querySelector('#ivD').onclick = function () {
+            var b = this, lab = b.textContent; busy(b, true, 'Préparation du PDF…');
+            invoicePdf(r, s, paid, left).then(function (blob) { busy(b, false, lab); saveBlob(blob, fname); }).catch(function () { busy(b, false, lab); a.toast('PDF impossible pour le moment, réessayez'); });
+          };
           el.querySelector('#ivP').onclick = function () {
             var w = window.open('', '_blank', 'width=720,height=900'); if (!w) return a.toast('Autorisez les fenêtres pour imprimer');
             w.document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Facture ' + esc(r.saleNo || r.no) + '</title><base href="' + location.origin + '/"><style>body{font:14px system-ui,sans-serif;margin:28px;color:#141a12}.inv-h{display:flex;gap:12px;align-items:center;margin-bottom:16px}.inv-h img{height:46px}.small{font-size:12px}.muted{color:#666}.row{display:flex}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{padding:6px 8px;border-top:1px solid #ddd;text-align:left}.n{text-align:right;white-space:nowrap}.sh td{font-weight:700;background:#f6f6f6}.tot td{font-weight:700;border-top:2px solid #333}.st td{color:#555}.plate{border:1px solid #333;border-radius:4px;padding:1px 5px;font-weight:700}</style></head><body>' + html + '</body></html>');
@@ -255,6 +277,63 @@
     };
     if (r.paidWith !== 'credit' || !r.saleId) return go(0);
     a.db.collection('payments').where('saleId', '==', r.saleId).get().then(function (q) { var t = 0; q.forEach(function (d) { t += d.data().amount || 0; }); go(Math.max(0, t - (r.paidNow || 0))); }).catch(function () { go(0); });
+  }
+
+  /* ---------- Facture en PDF (fabriquée sur l'appareil, rien n'est envoyé ailleurs) ---------- */
+  var pdfLib = null;
+  function loadPdf() {
+    if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF);
+    if (pdfLib) return pdfLib;
+    pdfLib = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'js/vendor/jspdf.umd.min.js'; sc.onload = function () { ok(window.jspdf.jsPDF); }; sc.onerror = function () { pdfLib = null; ko(); }; document.head.appendChild(sc); });
+    return pdfLib;
+  }
+  function imgData(src) {
+    return new Promise(function (ok) { var i = new Image(); i.onload = function () { var c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); try { ok({ d: c.toDataURL('image/png'), w: i.naturalWidth, h: i.naturalHeight }); } catch (e) { ok(null); } }; i.onerror = function () { ok(null); }; i.src = src; });
+  }
+  function saveBlob(blob, name) { var u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); }
+  function invoicePdf(r, s, paid, left) {
+    var a = A(), C = window.SU_COMPANY || {};
+    var T = function (v) { return String(v == null ? '' : v).replace(/[  ]/g, ' ').replace(/[‘’]/g, "'"); };
+    var F = function (n) { return T(a.fmt(n)) + ' F'; };
+    return Promise.all([loadPdf(), imgData('img/saloum-automobile.png')]).then(function (res) {
+      var J = res[0], logo = res[1], doc = new J({ unit: 'mm', format: 'a4' }), y = 16, L = 15, R = 195;
+      var red = [196, 30, 36], dark = [20, 26, 18], grey = [110, 110, 110];
+      if (logo) { var w = 52, h = w * logo.h / logo.w; if (h > 22) { h = 22; w = h * logo.w / logo.h; } doc.addImage(logo.d, 'PNG', L, y - 4, w, h); }
+      doc.setTextColor.apply(doc, dark); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text('Saloum Automobile', R, y, { align: 'right' });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor.apply(doc, grey);
+      [C.name, C.address, C.phone ? 'Tél. ' + C.phone : '', C.email, C.rccm ? 'RCCM ' + C.rccm : '', C.ninea ? 'NINEA ' + C.ninea : ''].filter(Boolean).forEach(function (t, i) { doc.text(T(t), R, y + 5 + i * 4.2, { align: 'right' }); });
+      y = 46;
+      doc.setDrawColor.apply(doc, red); doc.setLineWidth(0.8); doc.line(L, y, R, y); y += 9;
+      doc.setTextColor.apply(doc, red); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text('FACTURE', L, y);
+      doc.setTextColor.apply(doc, dark); doc.setFontSize(10); doc.text(T('N° ' + (r.saleNo || '')), L, y + 6);
+      doc.setFont('helvetica', 'normal'); doc.setTextColor.apply(doc, grey); doc.text(T('Réparation ' + r.no + ' · ' + new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'Africa/Dakar' }).format(new Date())), L, y + 11);
+      doc.setTextColor.apply(doc, grey); doc.setFontSize(9); doc.text('Client', R, y - 4, { align: 'right' });
+      doc.setTextColor.apply(doc, dark); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(T(r.clientName || ''), R, y + 1, { align: 'right' });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(T([r.phone, [r.plate, r.model].filter(Boolean).join(' · ')].filter(Boolean).join('  ·  ')), R, y + 6, { align: 'right' });
+      if (r.km) doc.text(T(a.fmt(r.km) + ' km'), R, y + 11, { align: 'right' });
+      y += 22;
+      var head = function () { doc.setFillColor(20, 26, 18); doc.rect(L, y - 5, R - L, 8, 'F'); doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('Désignation', L + 2, y); doc.text('Qté × prix', 150, y, { align: 'right' }); doc.text('Montant', R - 2, y, { align: 'right' }); y += 8; };
+      var room = function (h) { if (y + h > 280) { doc.addPage(); y = 20; head(); } };
+      head();
+      var section = function (title, rows, sub) {
+        if (!rows.length) return; room(16);
+        doc.setFillColor(244, 246, 242); doc.rect(L, y - 5, R - L, 7, 'F'); doc.setTextColor.apply(doc, red); doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.text(T(title), L + 2, y); y += 7;
+        doc.setFont('helvetica', 'normal'); doc.setTextColor.apply(doc, dark);
+        rows.forEach(function (x) { var lines = doc.splitTextToSize(T(x[0]), 112); room(lines.length * 4.5 + 2); doc.text(lines, L + 2, y); doc.text(T(x[1]), 150, y, { align: 'right' }); doc.text(F(x[2]), R - 2, y, { align: 'right' }); y += lines.length * 4.5 + 1.5; doc.setDrawColor(225, 225, 225); doc.setLineWidth(0.2); doc.line(L, y - 3, R, y - 3); y += 1; });
+        doc.setFont('helvetica', 'bold'); doc.text(T('Sous-total ' + title.toLowerCase()), 150, y, { align: 'right' }); doc.text(F(sub), R - 2, y, { align: 'right' }); y += 8;
+      };
+      section('Pièces', (r.parts || []).map(function (p) { return [p.name + (p.ref ? ' · ' + p.ref : ''), a.fmt(p.qty) + ' × ' + a.fmt(p.price), Math.round(p.qty * p.price)]; }), s.parts);
+      section("Main d'œuvre", (r.labor || []).map(function (l) { return [l.desc, '', l.amount]; }), s.mo);
+      section('Diagnostic', (r.diag || []).map(function (l) { return [l.desc, '', l.amount]; }), s.diag);
+      room(34); y += 2;
+      var tl = function (k, v, big, col) { doc.setFont('helvetica', big ? 'bold' : 'normal'); doc.setFontSize(big ? 12 : 10); doc.setTextColor.apply(doc, col || dark); doc.text(T(k), 150, y, { align: 'right' }); doc.text(F(v), R - 2, y, { align: 'right' }); y += big ? 7 : 5.5; };
+      doc.setDrawColor.apply(doc, dark); doc.setLineWidth(0.5); doc.line(110, y - 4, R, y - 4);
+      tl('Total', s.total, true); tl('Payé', paid); tl('Reste à payer', left, true, left ? red : dark);
+      y += 8; room(12); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor.apply(doc, grey);
+      doc.text(T('Merci de votre confiance. Saloum Automobile · ' + (C.name || '')), L, y);
+      var n = doc.getNumberOfPages(); for (var i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor.apply(doc, grey); doc.text(T((r.saleNo || r.no) + ' · page ' + i + '/' + n), R, 290, { align: 'right' }); }
+      return doc.output('blob');
+    });
   }
   function cancelRepair(r) {
     var a = A();
