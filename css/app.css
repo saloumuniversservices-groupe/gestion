@@ -1,4 +1,4 @@
-:root{--vert:#24561c;--vert-fonce:#173d12;--vert-clair:#eef4ea;--badge:#e3efdc;--fond:#fafaf8;--carte:#fff;--trait:#e6e8e3;--trait2:#f1f2ef;--encre:#1d211b;--gris:#6b7266;--gris2:#7b8277;--orange:#b3541e;--orange-clair:#fdf6f1;--orange-trait:#f0c9b5;--accent:#e8742c;--r:10px}
+:root{--vert:#24561c;--vert-fonce:#173d12;--vert-clair:#eef4ea;--badge:#e3efdc;--fond:#fafaf8;--carte:#fff;--trait:#e6e8e3;--trait2:#f1f2ef;--encre:#1d211b;--gris:#5a6156;--gris2:#656c61;--orange:#b3541e;--orange-clair:#fdf6f1;--orange-trait:#f0c9b5;--accent:#e8742c;--r:10px}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;background:var(--fond);color:var(--encre);font:14px/1.45 Inter,system-ui,sans-serif;-webkit-text-size-adjust:100%}
@@ -21,7 +21,7 @@ svg{flex:none}
 
 /* Coque façon tableau de bord */
 .layout{display:flex;min-height:100vh}
-.side{width:240px;flex:none;background:#fff;border-right:1px solid var(--trait);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow:auto}
+.side{width:264px;flex:none;background:#fff;border-right:1px solid var(--trait);display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow:auto}
 .side-head{display:flex;align-items:center;gap:10px;padding:14px 14px 10px}
 .side-head img{width:44px;display:block}
 .side-head .acct{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -33,7 +33,7 @@ svg{flex:none}
 .menu a{display:flex;align-items:center;gap:10px;padding:0 10px;min-height:36px;border-radius:6px;color:var(--encre);text-decoration:none}
 .menu a:hover{background:#f4f5f2}
 .menu a.on{background:var(--vert-clair);color:var(--vert-fonce);font-weight:600}
-.menu a.soon{color:#a3a99f;pointer-events:none}
+.menu a.soon{color:#8c9288;pointer-events:none}
 .menu .tag{margin-left:auto;font-size:10px;font-weight:600;color:#8a9086;border:1px solid #e1e4de;border-radius:8px;padding:0 6px}
 .menu .count{margin-left:auto;font-size:11px;font-weight:600;background:var(--accent);color:#fff;border-radius:9px;padding:1px 6px}
 .side-foot{border-top:1px solid var(--trait2);padding:12px 14px;display:flex;align-items:center;gap:10px;font-size:12px}
