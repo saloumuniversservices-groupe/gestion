@@ -40,7 +40,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '9';
+  var APP_V = '10';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -136,13 +136,13 @@
   function menus() {
     var m = [{ id: 'accueil', label: 'Accueil', ico: I.home }];
     m.push({ sec: 'Vendre' }, { id: 'caisse', label: SOON.caisse, ico: I.cart, soon: 1 }, { id: 'commandes', label: 'Commandes boutiques', ico: I.box, soon: 1, count: 'mOrders' }, { id: 'clients', label: SOON.clients, ico: I.user, soon: 1 });
-    m.push({ sec: 'Gérer' }, { id: 'stock', label: SOON.stock, ico: I.cube, soon: 1 }, { id: 'achats', label: SOON.achats, ico: I.truck, soon: 1 }, { id: 'atelier', label: SOON.atelier, ico: I.wrench, soon: 1 }, { id: 'compta', label: SOON.compta, ico: I.grid, soon: 1 });
+    m.push({ sec: 'Gérer' }, { id: 'stock', label: SOON.stock, ico: I.cube }, { id: 'achats', label: SOON.achats, ico: I.truck, soon: 1 }, { id: 'atelier', label: SOON.atelier, ico: I.wrench, soon: 1 }, { id: 'compta', label: SOON.compta, ico: I.grid, soon: 1 });
     m.push({ sec: 'Contrôler' });
     if (S.owner) { m.push({ id: 'equipe', label: 'Équipe', ico: I.team }); m.push({ id: 'journal', label: 'Journal', ico: I.doc }); }
     m.push({ id: 'compte', label: 'Mon compte', ico: I.user });
     return m;
   }
-  var TITLES = { accueil: 'Accueil', equipe: 'Équipe', journal: 'Journal', compte: 'Mon compte' };
+  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', equipe: 'Équipe', journal: 'Journal', compte: 'Mon compte' };
   function startApp() {
     if (!location.hash) location.hash = '#/accueil';
     window.onhashchange = route;
@@ -206,10 +206,13 @@
   }
   function route() {
     clearViewSubs();
-    var id = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0];
+    var parts = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0].split('/');
+    var id = parts[0], arg = decodeURIComponent(parts.slice(1).join('/'));
     if (!TITLES[id] || (!S.owner && (id === 'equipe' || id === 'journal'))) id = 'accueil';
     S.route = id;
-    ({ accueil: viewHome, equipe: viewTeam, journal: viewJournal, compte: viewAccount })[id]();
+    var V = { accueil: viewHome, equipe: viewTeam, journal: viewJournal, compte: viewAccount };
+    if (window.SU_VIEWS) Object.keys(window.SU_VIEWS).forEach(function (k) { V[k] = window.SU_VIEWS[k]; });
+    V[id](arg);
     window.scrollTo(0, 0);
   }
   var viewSubs = [];
@@ -229,7 +232,7 @@
         kpi('En caisse', '—', '', 'Bientôt disponible') +
         kpi('Clients me doivent', '—', '', 'Bientôt disponible') +
         kpi('Je dois aux fournisseurs', '—', '', 'Bientôt disponible') +
-        kpi('Stock à commander', '<span id="kOut">…</span>', 'warn', '<span id="kProd">Produits en ligne</span>') +
+        '<a class="card kpi" href="#/stock" style="text-decoration:none;color:inherit"><div class="t">Stock à commander</div><div class="v warn"><span id="kOut">…</span></div><div class="small muted"><span id="kProd">Produits</span></div></a>' +
         '</div><div class="grid3">' +
         '<div class="card"><div class="card-h">Commandes boutiques <span class="muted small" id="kOrdersSub"></span></div><div class="list" id="todo"><div class="empty">Chargement…</div></div></div>' +
         '<div class="card"><div class="card-h">Équipe <a href="#/equipe">Gérer ›</a></div><div class="list" id="teamMini"><div class="empty">Chargement…</div></div></div>' +
@@ -256,8 +259,8 @@
       }).join('') : '<div class="empty">Aucune nouvelle commande.</div>';
     }, function () { var el = document.getElementById('todo'); if (el) el.innerHTML = '<div class="empty">Lecture des commandes refusée.</div>'; });
     var u2 = db.collection('products').onSnapshot(function (q) {
-      var out = 0; q.forEach(function (d) { if (d.data().inStock === false) out++; });
-      setTxt('kOut', out + ' produit' + (out > 1 ? 's' : '')); var ko = document.getElementById('kOut'); if (ko) ko.parentNode.className = 'v ' + (out ? 'warn' : 'ok'); setTxt('kProd', q.size + ' produit' + (q.size > 1 ? 's' : '') + ' en ligne');
+      var out = 0; q.forEach(function (d) { var p = d.data(), al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0); if (typeof p.qty === 'number' ? p.qty <= al : p.inStock === false) out++; });
+      setTxt('kOut', out + ' produit' + (out > 1 ? 's' : '')); var ko = document.getElementById('kOut'); if (ko) ko.parentNode.className = 'v ' + (out ? 'warn' : 'ok'); setTxt('kProd', 'sur ' + q.size + ' produit' + (q.size > 1 ? 's' : '') + ' · Voir ›');
     }, function () { setTxt('kOut', '—'); });
     var u3 = db.collection('staff').onSnapshot(function (q) {
       var el = document.getElementById('teamMini'); if (!el) return;
@@ -486,4 +489,12 @@
       '<p class="small muted" style="text-align:center">' + esc(SU_COMPANY.name) + ' · ' + esc(SU_COMPANY.motto) + '</p></div>');
     document.getElementById('outBtn').onclick = function () { signOut(); };
   }
+
+  // ---------- Outils partagés avec les modules (stock, commandes, caisse) ----------
+  window.SU = {
+    db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
+    toast: toast, log: log, sheet: sheet, shell: shell, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
+    sub: function (u) { viewSubs.push(u); },
+    can: function (roles) { return S.owner || (S.staff && roles.indexOf(S.staff.role) >= 0); }
+  };
 })();

@@ -1,0 +1,404 @@
+/* Gestion SU — module Produits et stock.
+   Stock par lieu dans products.stock {lieu: quantité}, total dans products.qty.
+   Chaque changement passe par un mouvement (stockMoves), jamais modifiable ni effaçable. */
+(function () {
+  'use strict';
+  window.SU_VIEWS = window.SU_VIEWS || {};
+  var CATS = window.SU_CATS || [], UNITS = window.SU_UNITS || {}, COND = window.SU_COND || {};
+  var SITES = (window.SU_SITES || []).filter(function (s) { return s !== 'Tous les lieux'; });
+  var ALL = 'Tous les lieux';
+  var st = { filter: 'tous', q: '', site: ALL, shown: 60 };
+  var cache = { products: null, priv: {} };
+
+  function A() { return window.SU; }
+  function catOf(id) { return CATS.filter(function (c) { return c.id === id; })[0] || { label: id || '—', shop: '' }; }
+  function shopBadge(cat) {
+    var s = catOf(cat).shop;
+    return s === 'auto' ? '<span class="badge auto">Auto</span>' : s === 'agro' ? '<span class="badge">Agro</span>' : '<span class="badge grey">' + A().esc(catOf(cat).label) + '</span>';
+  }
+  function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function qtyAt(p, site) {
+    if (site === ALL) return typeof p.qty === 'number' ? p.qty : null;
+    return p.stock && typeof p.stock[site] === 'number' ? p.stock[site] : (typeof p.qty === 'number' ? 0 : null);
+  }
+  function alertOf(p) { return typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0); }
+  function level(p, site) {
+    var q = qtyAt(p, site);
+    if (q === null) return p.inStock === false ? 'out' : 'unknown';
+    if (q <= 0) return 'out';
+    if (q <= alertOf(p)) return 'low';
+    return 'ok';
+  }
+  function unitOf(p) { return UNITS[p.unit] || p.unit || 'pièce'; }
+  function stockBadge(p, site) {
+    var q = qtyAt(p, site), l = level(p, site), u = unitOf(p);
+    if (l === 'unknown') return '<span class="badge grey">Stock non compté</span>';
+    if (l === 'out') return '<span class="badge out">Rupture</span>';
+    if (l === 'low') return '<span class="badge warn">' + A().fmt(q) + ' · seuil ' + alertOf(p) + '</span>';
+    return '<span class="badge">' + A().fmt(q) + ' ' + A().esc(u === 'pièce' ? 'en stock' : u) + '</span>';
+  }
+  function thumb(p, size) {
+    var s = size || 44, src = p.photo || (p.photos && p.photos[0]);
+    return src ? '<img class="thumb" src="' + A().esc(src) + '" alt="" style="width:' + s + 'px;height:' + s + 'px" loading="lazy">'
+      : '<span class="thumb ph" style="width:' + s + 'px;height:' + s + 'px">' + A().I.cube + '</span>';
+  }
+  var canEdit = function (cat) { var a = A(); return a.can(['magasinier']) || (a.can(['agro']) && (cat === 'agro' || cat === 'tilapia')); };
+  var canCost = function () { return A().can(['magasinier', 'comptable', 'agro']); };
+  var canImport = function () { return A().can(['magasinier']); };
+
+  function watchProducts(cb) {
+    var a = A();
+    a.sub(a.db.collection('products').onSnapshot(function (q) {
+      var l = []; q.forEach(function (d) { var p = d.data(); p.id = d.id; l.push(p); });
+      l.sort(function (x, y) { return String(x.name || '').localeCompare(String(y.name || ''), 'fr'); });
+      cache.products = l; cb(l);
+    }, function () { cb(null); }));
+    if (canCost()) a.sub(a.db.collection('productsPrivate').onSnapshot(function (q) {
+      cache.priv = {}; q.forEach(function (d) { cache.priv[d.id] = d.data(); }); cb(cache.products);
+    }, function () {}));
+  }
+
+  // ---------- Liste ----------
+  window.SU_VIEWS.stock = function (arg) {
+    if (arg) return viewProduct(arg);
+    var a = A(), esc = a.esc;
+    var chips = [['tous', 'Tous'], ['auto', 'Auto'], ['agro', 'Agro'], ['commander', 'À commander'], ['rupture', 'Rupture'], ['horsligne', 'Hors ligne']];
+    a.shell('stock',
+      '<div class="stack"><div class="head"><div><h1>Produits et stock</h1><div class="muted" id="pCount">Chargement…</div></div><div class="row">' +
+      (canImport() ? '<button class="btn ghost" id="impBtn">Importer</button>' : '') +
+      (a.can(['magasinier', 'agro']) ? '<button class="btn" id="addBtn">' + a.I.plus + 'Ajouter</button>' : '') + '</div></div>' +
+      '<label class="search">' + a.I.search + '<input id="pq" type="search" autocomplete="off" placeholder="Nom, référence, code-barres, modèle…" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
+      ('BarcodeDetector' in window ? '<button class="icon-btn" id="scanBtn" type="button" aria-label="Scanner un code-barres">' + SCAN + '</button>' : '') + '</label>' +
+      '<div class="chips" id="pChips">' + chips.map(function (c) { return '<button class="chip' + (st.filter === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '<span class="cnt" data-c="' + c[0] + '"></span></button>'; }).join('') + '</div>' +
+      (SITES.length ? '<label class="row small muted">Lieu : <select class="input sm-input" id="pSite"><option>' + ALL + '</option>' + SITES.map(function (s) { return '<option' + (s === st.site ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label>' : '') +
+      '<div class="card list" id="pList"><div class="empty">Chargement…</div></div>' +
+      '<div id="pMore"></div></div>');
+    var list = [];
+    var draw = function () {
+      var el = document.getElementById('pList'); if (!el) return;
+      if (list === null) { el.innerHTML = '<div class="empty">Lecture refusée.</div>'; return; }
+      var q = norm(st.q), qc = q.replace(/ /g, '');
+      var counts = { tous: 0, auto: 0, agro: 0, commander: 0, rupture: 0, horsligne: 0 };
+      var match = list.filter(function (p) {
+        if (q) {
+          var hay = norm([p.name, p.ref, p.barcode, (p.models || []).join(' '), catOf(p.cat).label].join(' '));
+          if (hay.indexOf(q) < 0 && norm(p.ref).replace(/ /g, '').indexOf(qc) < 0 && String(p.barcode || '') !== st.q.trim()) return false;
+        }
+        return true;
+      });
+      match.forEach(function (p) {
+        var l = level(p, st.site), sh = catOf(p.cat).shop;
+        counts.tous++; if (sh === 'auto') counts.auto++; if (sh === 'agro') counts.agro++;
+        if (l === 'low' || l === 'out') counts.commander++; if (l === 'out') counts.rupture++; if (p.visible === false) counts.horsligne++;
+      });
+      document.querySelectorAll('#pChips .cnt').forEach(function (c) { var n = counts[c.dataset.c]; c.textContent = n ? ' · ' + a.fmt(n) : ''; });
+      var f = st.filter;
+      var rows = match.filter(function (p) {
+        var l = level(p, st.site), sh = catOf(p.cat).shop;
+        return f === 'tous' || (f === 'auto' && sh === 'auto') || (f === 'agro' && sh === 'agro') || (f === 'commander' && (l === 'low' || l === 'out')) || (f === 'rupture' && l === 'out') || (f === 'horsligne' && p.visible === false);
+      });
+      var c = document.getElementById('pCount'); if (c) c.textContent = a.fmt(list.length) + ' produit' + (list.length > 1 ? 's' : '') + (rows.length !== list.length ? ' · ' + a.fmt(rows.length) + ' affiché' + (rows.length > 1 ? 's' : '') : '');
+      el.innerHTML = rows.length ? rows.slice(0, st.shown).map(function (p) {
+        var price = p.promo ? '<s class="muted">' + a.fmt(p.price) + '</s> ' + a.fmt(p.promo) : a.fmt(p.price);
+        return '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '">' + thumb(p) + '<div class="grow"><div class="ellipsis"><b>' + esc(p.name || 'Sans nom') + '</b></div>' +
+          '<div class="small muted ellipsis">' + (p.ref ? esc(p.ref) + ' · ' : '') + esc(catOf(p.cat).shop === 'auto' ? 'Auto' : catOf(p.cat).label) + ' · ' + price + ' F' + (p.unit && p.unit !== 'piece' ? '/' + esc(unitOf(p)) : '') + (p.visible === false ? ' · hors ligne' : '') + '</div></div>' + stockBadge(p, st.site) + '</a>';
+      }).join('') : '<div class="empty">' + (list.length ? 'Aucun produit pour cette recherche.' : 'Aucun produit pour le moment.' + (a.can(['magasinier', 'agro']) ? ' Ajoutez-en un ou importez votre liste.' : '')) + '</div>';
+      var more = document.getElementById('pMore');
+      if (more) {
+        more.innerHTML = rows.length > st.shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + a.fmt(rows.length - st.shown) + ' restants)</button>' : '';
+        var mb = document.getElementById('moreBtn'); if (mb) mb.onclick = function () { st.shown += 100; draw(); };
+      }
+    };
+    document.getElementById('pq').oninput = function (e) { st.q = e.target.value; st.shown = 60; draw(); };
+    document.getElementById('pChips').onclick = function (e) {
+      var b = e.target.closest('[data-f]'); if (!b) return; st.filter = b.dataset.f; st.shown = 60;
+      this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw();
+    };
+    var ps = document.getElementById('pSite'); if (ps) ps.onchange = function () { st.site = this.value; draw(); };
+    var ab = document.getElementById('addBtn'); if (ab) ab.onclick = function () { editSheet(null); };
+    var ib = document.getElementById('impBtn'); if (ib) ib.onclick = importSheet;
+    var sb = document.getElementById('scanBtn'); if (sb) sb.onclick = function () { scan(function (code) { var i = document.getElementById('pq'); if (i) { i.value = code; st.q = code; draw(); } }); };
+    watchProducts(function (l) { list = l; draw(); });
+  };
+
+  // ---------- Fiche produit ----------
+  function viewProduct(id) {
+    var a = A(), esc = a.esc;
+    a.shell('stock', '<div class="stack" id="pv"><div class="card"><div class="empty">Chargement…</div></div></div>');
+    var p = null, moves = [];
+    var draw = function () {
+      var el = document.getElementById('pv'); if (!el) return;
+      if (!p) { el.innerHTML = '<a href="#/stock" class="small">‹ Produits et stock</a><div class="card"><div class="empty">Produit introuvable ou supprimé.</div></div>'; return; }
+      var priv = cache.priv[p.id] || {}, l = level(p, ALL), q = qtyAt(p, ALL);
+      var sites = SITES.slice(); Object.keys(p.stock || {}).forEach(function (s) { if (sites.indexOf(s) < 0) sites.push(s); });
+      var price = p.promo ? a.fmt(p.promo) + ' F <s class="muted small">' + a.fmt(p.price) + '</s>' : a.fmt(p.price) + ' F';
+      var margin = canCost() && priv.cost ? Math.round(((p.promo || p.price) - priv.cost) / (p.promo || p.price) * 100) : null;
+      el.innerHTML = '<a href="#/stock" class="small">‹ Produits et stock</a>' +
+        '<div class="head"><div class="row" style="align-items:center">' + thumb(p, 64) + '<div><h1 style="font-size:22px">' + esc(p.name) + '</h1><div class="muted small">' + (p.ref ? 'Réf. ' + esc(p.ref) + ' · ' : '') + esc(catOf(p.cat).label) + ' · ' + (p.visible === false ? 'hors ligne' : 'en ligne sur la boutique') + '</div></div></div>' +
+        (canEdit(p.cat) ? '<button class="btn ghost" id="edBtn">Modifier</button>' : '') + '</div>' +
+        '<div class="grid4">' +
+        '<div class="card kpi"><div class="t">Prix de vente</div><div class="v">' + price + '</div><div class="small muted">par ' + esc(unitOf(p)) + '</div></div>' +
+        (canCost() ? '<div class="card kpi"><div class="t">Prix d\'achat</div><div class="v">' + (priv.cost ? a.fmt(priv.cost) + ' F' : '—') + '</div><div class="small muted">' + (margin !== null ? 'Marge ' + margin + ' %' : 'Non renseigné') + '</div></div>' : '') +
+        '<div class="card kpi"><div class="t">En stock</div><div class="v ' + (l === 'ok' ? 'ok' : l === 'unknown' ? '' : 'warn') + '">' + (q === null ? '—' : a.fmt(q)) + '</div><div class="small muted">Seuil d\'alerte : ' + alertOf(p) + '</div></div>' +
+        (p.barcode ? '<div class="card kpi"><div class="t">Code-barres</div><div class="v" style="font-size:16px">' + esc(p.barcode) + '</div></div>' : '') + '</div>' +
+        (l === 'low' ? '<div class="note warn">Sous le seuil d\'alerte (' + alertOf(p) + '). Il faut en commander.</div>' : l === 'out' ? '<div class="note warn">En rupture : la boutique affiche « indisponible ».</div>' : l === 'unknown' ? '<div class="note">Ce produit n\'a pas encore été compté. Faites une « Entrée » ou « Corriger » pour enregistrer le stock réel.</div>' : '') +
+        '<div class="card"><div class="card-h">Stock par lieu</div><div class="list">' + sites.map(function (s) { var v = p.stock && typeof p.stock[s] === 'number' ? p.stock[s] : null; return '<div class="item"><span class="grow">' + esc(s) + '</span><b>' + (v === null ? '—' : a.fmt(v) + ' ' + esc(unitOf(p))) + '</b></div>'; }).join('') + '</div></div>' +
+        (canEdit(p.cat) ? '<div class="grid3 btns"><button class="btn ghost" data-mv="entree">+ Entrée</button><button class="btn ghost" data-mv="sortie">− Sortie</button><button class="btn ghost" data-mv="correction">Corriger</button></div>' : '') +
+        '<div class="card"><div class="card-h">Mouvements <span class="muted small">personne ne peut les effacer</span></div><div class="list" id="mvList">' +
+        (moves.length ? moves.slice(0, 40).map(function (m) {
+          var d = a.toDate(m.at) || new Date(), sign = m.delta > 0 ? '+' : '';
+          return '<div class="item" style="align-items:flex-start"><div class="grow"><b>' + esc(MVL[m.type] || m.type) + ' ' + sign + a.fmt(m.delta) + '</b> <span class="muted small">→ ' + a.fmt(m.after) + '</span><div class="small muted">' + esc(m.site) + (m.reason ? ' · ' + esc(m.reason) : '') + ' · ' + esc(m.byName || m.by) + '</div></div><span class="small muted">' + esc(a.cap(a.D_DAY.format(d))) + ' ' + a.D_TIME.format(d) + '</span></div>';
+        }).join('') : '<div class="empty">Aucun mouvement pour le moment.</div>') + '</div></div>' +
+        (p.desc ? '<div class="card"><div class="card-h">Description</div><div style="padding:12px 14px;white-space:pre-line">' + esc(p.desc) + '</div></div>' : '');
+      var eb = document.getElementById('edBtn'); if (eb) eb.onclick = function () { editSheet(p); };
+      el.querySelectorAll('[data-mv]').forEach(function (b) { b.onclick = function () { moveSheet(p, b.dataset.mv); }; });
+    };
+    a.sub(a.db.collection('products').doc(id).onSnapshot(function (d) { p = d.exists ? Object.assign({ id: d.id }, d.data()) : null; draw(); }, function () { p = null; draw(); }));
+    if (canCost()) a.sub(a.db.collection('productsPrivate').doc(id).onSnapshot(function (d) { cache.priv[id] = d.exists ? d.data() : {}; draw(); }, function () {}));
+    a.sub(a.db.collection('stockMoves').where('productId', '==', id).onSnapshot(function (q) {
+      moves = []; q.forEach(function (d) { moves.push(d.data()); });
+      moves.sort(function (x, y) { return (a.toDate(y.at) || new Date()) - (a.toDate(x.at) || new Date()); }); draw();
+    }, function () {}));
+  }
+  var MVL = { entree: 'Entrée', sortie: 'Sortie', correction: 'Correction', vente: 'Vente', retour: 'Retour', transfert: 'Transfert', import: 'Import' };
+  var REASONS = {
+    entree: ['Achat fournisseur', 'Retour client', 'Production (récolte, pêche)', 'Autre'],
+    sortie: ['Casse ou perte', 'Usage atelier', 'Échantillon ou don', 'Péremption', 'Autre'],
+    correction: ['Inventaire (comptage)', 'Erreur de saisie', 'Autre']
+  };
+
+  // ---------- Mouvement de stock (transaction : produit + mouvement + journal) ----------
+  function moveSheet(p, type) {
+    var a = A(), esc = a.esc;
+    var site0 = st.site !== ALL ? st.site : (SITES[0] || 'Principal');
+    var title = { entree: 'Entrée en stock', sortie: 'Sortie de stock', correction: 'Corriger le stock' }[type];
+    a.sheet('<h2>' + title + '</h2><div class="muted small">' + esc(p.name) + '</div>' +
+      (SITES.length > 1 ? '<label class="field"><span>Lieu</span><select class="input" id="mSite">' + SITES.map(function (s) { return '<option' + (s === site0 ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label>' : '') +
+      '<label class="field"><span>' + (type === 'correction' ? 'Quantité réelle comptée' : 'Quantité') + ' (' + esc(unitOf(p)) + ')</span><input class="input" id="mQty" type="number" inputmode="decimal" min="0" step="any"></label>' +
+      '<div class="muted small" id="mNow"></div>' +
+      '<label class="field"><span>Raison</span><select class="input" id="mWhy">' + REASONS[type].map(function (r) { return '<option>' + r + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>Précision (facultatif)</span><input class="input" id="mNote" maxlength="120" placeholder="Fournisseur, numéro de facture, remarque…"></label>' +
+      '<div id="mErr" class="small" style="color:var(--orange)" hidden></div>' +
+      '<button class="btn full" id="mGo">Enregistrer</button>',
+      function (el, close) {
+        var siteSel = el.querySelector('#mSite'), site = function () { return siteSel ? siteSel.value : site0; };
+        var showNow = function () { var v = p.stock && typeof p.stock[site()] === 'number' ? p.stock[site()] : 0; el.querySelector('#mNow').textContent = 'Stock actuel à ' + site() + ' : ' + a.fmt(v) + ' ' + unitOf(p); };
+        showNow(); if (siteSel) siteSel.onchange = showNow;
+        el.querySelector('#mGo').onclick = function () {
+          var n = parseFloat(String(el.querySelector('#mQty').value).replace(',', '.')), err = el.querySelector('#mErr');
+          var fail = function (m) { err.textContent = m; err.hidden = false; };
+          if (!(n >= 0) || (type !== 'correction' && !(n > 0))) return fail('Écrivez une quantité valable.');
+          var reason = el.querySelector('#mWhy').value + (el.querySelector('#mNote').value.trim() ? ' · ' + el.querySelector('#mNote').value.trim() : '');
+          var btn = this; btn.disabled = true;
+          applyMove(p.id, site(), type, n, reason).then(function (r) {
+            close(); a.toast('Stock enregistré : ' + a.fmt(r.after) + ' ' + unitOf(p));
+          }).catch(function (e) { btn.disabled = false; fail(e && e.message === 'NEG' ? 'Le stock ne peut pas devenir négatif.' : 'Enregistrement refusé (' + (e.code || e.message || 'erreur') + ').'); });
+        };
+      });
+  }
+  /* Utilisé aussi par la caisse et les commandes. delta > 0 entre, < 0 sort ; correction = quantité absolue. */
+  function applyMove(productId, site, type, n, reason, extra) {
+    var a = A(), ref = a.db.collection('products').doc(productId), mref = a.db.collection('stockMoves').doc();
+    var out = {};
+    return a.db.runTransaction(function (tx) {
+      return tx.get(ref).then(function (d) {
+        if (!d.exists) throw new Error('Produit introuvable');
+        var p = d.data(), stock = Object.assign({}, p.stock || {}), before = typeof stock[site] === 'number' ? stock[site] : 0;
+        var after = type === 'correction' ? n : (type === 'sortie' || type === 'vente' ? before - n : before + n);
+        if (after < 0) throw new Error('NEG');
+        stock[site] = Math.round(after * 1000) / 1000;
+        var total = Object.keys(stock).reduce(function (s, k) { return s + (+stock[k] || 0); }, 0);
+        tx.update(ref, { stock: stock, qty: total, inStock: total > 0, updatedAt: Date.now(), updatedBy: a.S.email });
+        var m = { productId: productId, name: String(p.name || '').slice(0, 120), site: site, type: type, delta: Math.round((after - before) * 1000) / 1000, after: stock[site], reason: String(reason || '').slice(0, 160), by: a.S.email, byName: a.myName(), at: a.TS() };
+        if (extra) m.doc = String(extra).slice(0, 40);
+        tx.set(mref, m);
+        out = { after: stock[site], name: p.name, delta: m.delta };
+      });
+    }).then(function () {
+      if (type !== 'vente') a.log(type === 'correction' ? 'stock' : 'stock', a.myName() + ' : ' + (MVL[type] || type).toLowerCase() + ' ' + (out.delta > 0 ? '+' : '') + a.fmt(out.delta) + ' « ' + out.name + ' » (' + site + ', ' + reason + ')');
+      return out;
+    });
+  }
+  window.SU_STOCK = { applyMove: applyMove, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES };
+
+  // ---------- Ajouter / modifier un produit ----------
+  function editSheet(p) {
+    var a = A(), esc = a.esc, isNew = !p; p = p || { cat: a.can(['magasinier']) ? 'bmw' : 'agro', unit: 'piece', visible: true };
+    var priv = cache.priv[p.id] || {};
+    var photos = (p.photos && p.photos.length ? p.photos.slice() : (p.photo ? [p.photo] : []));
+    var cats = CATS.filter(function (c) { return canEdit(c.id); });
+    a.sheet('<h2>' + (isNew ? 'Nouveau produit' : 'Modifier le produit') + '</h2>' +
+      '<label class="field"><span>Nom du produit</span><input class="input" id="eName" maxlength="120" value="' + esc(p.name || '') + '"></label>' +
+      '<div class="grid2f"><label class="field"><span>Catégorie</span><select class="input" id="eCat">' + cats.map(function (c) { return '<option value="' + c.id + '"' + (c.id === p.cat ? ' selected' : '') + '>' + esc(c.label) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>Vendu par</span><select class="input" id="eUnit">' + Object.keys(UNITS).map(function (k) { return '<option value="' + k + '"' + (k === (p.unit || 'piece') ? ' selected' : '') + '>' + UNITS[k] + '</option>'; }).join('') + '</select></label></div>' +
+      '<div class="grid2f"><label class="field"><span>Référence</span><input class="input" id="eRef" maxlength="60" value="' + esc(p.ref || '') + '"></label>' +
+      '<label class="field"><span>Code-barres</span><div class="row"><input class="input" id="eBar" maxlength="40" inputmode="numeric" value="' + esc(p.barcode || '') + '">' + ('BarcodeDetector' in window ? '<button class="icon-btn" type="button" id="eScan" aria-label="Scanner">' + SCAN + '</button>' : '') + '</div></label></div>' +
+      '<div class="grid2f"><label class="field"><span>Prix de vente (F)</span><input class="input" id="ePrice" type="number" inputmode="numeric" min="0" value="' + (p.price || '') + '"></label>' +
+      '<label class="field"><span>Prix promo (F, facultatif)</span><input class="input" id="ePromo" type="number" inputmode="numeric" min="0" value="' + (p.promo || '') + '"></label></div>' +
+      '<div class="grid2f">' + (canCost() ? '<label class="field"><span>Prix d\'achat (F) · privé</span><input class="input" id="eCost" type="number" inputmode="numeric" min="0" value="' + (priv.cost || '') + '"></label>' : '') +
+      '<label class="field"><span>Seuil d\'alerte</span><input class="input" id="eAlert" type="number" inputmode="numeric" min="0" value="' + alertOf(p) + '"></label></div>' +
+      '<div id="eAuto"' + (p.cat === 'bmw' ? '' : ' hidden') + '><div class="grid2f"><label class="field"><span>État</span><select class="input" id="eCond">' + Object.keys(COND).map(function (k) { return '<option value="' + k + '"' + (k === p.cond ? ' selected' : '') + '>' + COND[k] + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>Garantie</span><input class="input" id="eWar" maxlength="60" placeholder="ex. 3 mois" value="' + esc(p.warranty || '') + '"></label></div>' +
+      '<label class="field"><span>Véhicules compatibles (séparés par des virgules)</span><input class="input" id="eModels" maxlength="300" placeholder="Série 3, X5, Toyota Corolla…" value="' + esc((p.models || []).join(', ')) + '"></label></div>' +
+      '<label class="field"><span>Description (facultatif)</span><textarea class="input" id="eDesc" rows="3" maxlength="1500" style="height:auto;padding:10px 12px">' + esc(p.desc || '') + '</textarea></label>' +
+      '<div class="field"><span>Photos (4 au maximum)</span><div class="photos" id="ePh"></div><label class="btn ghost" style="width:max-content">Ajouter des photos<input type="file" id="eFile" accept="image/*" multiple hidden></label></div>' +
+      '<label class="row" style="gap:8px"><input type="checkbox" id="eVis"' + (p.visible === false ? '' : ' checked') + ' style="width:20px;height:20px;accent-color:var(--vert)"> Afficher sur la boutique en ligne</label>' +
+      (isNew ? '<div class="grid2f"><label class="field"><span>Stock de départ</span><input class="input" id="eQty" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>' +
+        (SITES.length > 1 ? '<label class="field"><span>Lieu</span><select class="input" id="eSite">' + SITES.map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') + '</select></label>' : '') + '</div>' : '') +
+      '<div id="eErr" class="small" style="color:var(--orange)" hidden></div>' +
+      '<button class="btn full" id="eGo">' + (isNew ? 'Créer le produit' : 'Enregistrer') + '</button>' +
+      (!isNew && a.S.owner ? '<button class="btn danger full" id="eDel">Supprimer le produit</button>' : ''),
+      function (el, close) {
+        var $ = function (id) { return el.querySelector('#' + id); };
+        var drawPh = function () {
+          $('ePh').innerHTML = photos.map(function (src, i) { return '<span class="ph-item"><img src="' + esc(src) + '" alt=""><button type="button" class="icon-btn" data-rm="' + i + '" aria-label="Retirer la photo">' + a.I.close + '</button></span>'; }).join('') || '<span class="muted small">Aucune photo.</span>';
+        };
+        drawPh();
+        $('ePh').onclick = function (e) { var b = e.target.closest('[data-rm]'); if (b) { photos.splice(+b.dataset.rm, 1); drawPh(); } };
+        $('eFile').onchange = function () { [].slice.call(this.files, 0, Math.max(0, 4 - photos.length)).forEach(function (f) { shrink(f, function (d) { if (photos.length < 4) { photos.push(d); drawPh(); } }); }); this.value = ''; };
+        $('eCat').onchange = function () { $('eAuto').hidden = this.value !== 'bmw'; };
+        if ($('eScan')) $('eScan').onclick = function () { scan(function (c) { $('eBar').value = c; }); };
+        $('eGo').onclick = function () {
+          var err = $('eErr'), fail = function (m) { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'center' }); };
+          var name = $('eName').value.trim(), price = +$('ePrice').value || 0, promo = +$('ePromo').value || 0;
+          if (name.length < 2) return fail('Écrivez le nom du produit.');
+          if (!(price > 0)) return fail('Écrivez le prix de vente.');
+          var d = { name: name, cat: $('eCat').value, unit: $('eUnit').value, ref: $('eRef').value.trim(), barcode: $('eBar').value.trim(), price: price, promo: promo > 0 && promo < price ? promo : 0,
+            alertAt: Math.max(0, +$('eAlert').value || 0), desc: $('eDesc').value.trim(), visible: $('eVis').checked, photo: photos[0] || '', photos: photos, updatedAt: Date.now(), updatedBy: a.S.email };
+          if (d.cat === 'bmw') { d.cond = $('eCond').value; d.warranty = $('eWar').value.trim(); d.models = $('eModels').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 40); }
+          if (JSON.stringify(d).length > 900000) return fail('Les photos sont trop lourdes : retirez-en une.');
+          var dup = (cache.products || []).filter(function (x) { return x.id !== p.id && ((d.ref && x.ref === d.ref) || (d.barcode && x.barcode === d.barcode)); })[0];
+          if (dup) return fail('« ' + dup.name + ' » a déjà cette référence ou ce code-barres.');
+          var btn = this; btn.disabled = true;
+          var ref = isNew ? a.db.collection('products').doc() : a.db.collection('products').doc(p.id);
+          var q0 = isNew ? parseFloat(String($('eQty').value).replace(',', '.')) || 0 : 0, site = isNew ? ($('eSite') ? $('eSite').value : (SITES[0] || 'Principal')) : '';
+          if (isNew) { d.stock = {}; d.stock[site] = 0; d.qty = 0; d.inStock = false; d.createdAt = Date.now(); d.createdBy = a.S.email; }
+          var w = isNew ? ref.set(d) : ref.update(d);
+          w.then(function () {
+            var jobs = [];
+            if (canCost() && $('eCost')) { var cost = +$('eCost').value || 0; if (cost !== (priv.cost || 0)) jobs.push(a.db.collection('productsPrivate').doc(ref.id).set({ cost: cost, updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true })); }
+            if (isNew && q0 > 0) jobs.push(applyMove(ref.id, site, 'entree', q0, 'Stock de départ'));
+            a.log('stock', a.myName() + (isNew ? ' a créé le produit « ' : ' a modifié le produit « ') + name + ' »' + (!isNew && p.price !== price ? ' (prix ' + a.fmt(p.price) + ' → ' + a.fmt(price) + ' F)' : ''));
+            return Promise.all(jobs);
+          }).then(function () { close(); a.toast(isNew ? 'Produit créé' : 'Produit enregistré'); if (isNew) location.hash = '#/stock/' + ref.id; })
+            .catch(function (e) { btn.disabled = false; fail('Enregistrement refusé (' + (e.code || e.message || 'erreur') + ').'); });
+        };
+        if ($('eDel')) $('eDel').onclick = function () {
+          var b = this; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Confirmer : supprimer « ' + p.name + ' » (les mouvements restent)'; return; }
+          b.disabled = true;
+          a.db.collection('products').doc(p.id).delete().then(function () { a.log('stock', a.myName() + ' a supprimé le produit « ' + p.name + ' »'); close(); a.toast('Produit supprimé'); location.hash = '#/stock'; })
+            .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
+  function shrink(file, cb) {
+    var img = new Image(), url = URL.createObjectURL(file);
+    img.onload = function () {
+      var m = 720, k = Math.min(1, m / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); cb(c.toDataURL('image/jpeg', 0.68));
+    };
+    img.onerror = function () { A().toast('Image illisible'); };
+    img.src = url;
+  }
+
+  // ---------- Scanner un code-barres avec l'appareil photo ----------
+  var SCAN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2M8 9v6M11 9v6M14 9v6M17 9v6"/></svg>';
+  function scan(done) {
+    var a = A(), stream = null, timer = null;
+    a.sheet('<h2>Scanner un code-barres</h2><video id="sv" playsinline muted style="width:100%;border-radius:8px;background:#000;max-height:50vh"></video><div class="muted small" id="sMsg">Placez le code-barres devant l\'appareil photo.</div>',
+      function (el, close) {
+        var stop = function () { clearInterval(timer); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); };
+        var obs = new MutationObserver(function () { if (!document.body.contains(el)) { stop(); obs.disconnect(); } });
+        obs.observe(document.body, { childList: true });
+        var det; try { det = new window.BarcodeDetector(); } catch (e) { el.querySelector('#sMsg').textContent = 'Scanner non disponible sur cet appareil.'; return; }
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(function (s) {
+          stream = s; var v = el.querySelector('#sv'); v.srcObject = s; v.play();
+          timer = setInterval(function () {
+            det.detect(v).then(function (r) { if (r && r[0]) { stop(); close(); done(r[0].rawValue); } }).catch(function () {});
+          }, 400);
+        }).catch(function () { el.querySelector('#sMsg').textContent = 'Accès à l\'appareil photo refusé.'; });
+      });
+  }
+
+  // ---------- Importer une liste (CSV) ----------
+  function importSheet() {
+    var a = A(), esc = a.esc, rows = [];
+    a.sheet('<h2>Importer des produits</h2>' +
+      '<p class="muted small" style="margin:0">Exportez la liste des produits de l\'ancien logiciel en fichier CSV (ou Excel enregistré en CSV), puis choisissez-le ici. Colonnes reconnues : nom, référence, code-barres, prix, prix d\'achat, stock, seuil, catégorie.</p>' +
+      '<label class="btn ghost" style="width:max-content">Choisir le fichier CSV<input type="file" id="iFile" accept=".csv,text/csv,text/plain" hidden></label>' +
+      '<div class="grid2f"><label class="field"><span>Catégorie par défaut</span><select class="input" id="iCat">' + CATS.map(function (c) { return '<option value="' + c.id + '">' + esc(c.label) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>Lieu du stock</span><select class="input" id="iSite">' + (SITES.length ? SITES : ['Principal']).map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') + '</select></label></div>' +
+      '<label class="row" style="gap:8px"><input type="checkbox" id="iVis" checked style="width:20px;height:20px;accent-color:var(--vert)"> Afficher les produits sur la boutique</label>' +
+      '<div id="iPrev" class="small"></div><div id="iErr" class="small" style="color:var(--orange)" hidden></div>' +
+      '<button class="btn full" id="iGo" disabled>Importer</button>',
+      function (el, close) {
+        var $ = function (id) { return el.querySelector('#' + id); };
+        $('iFile').onchange = function () {
+          var f = this.files[0]; if (!f) return;
+          var r = new FileReader();
+          r.onload = function () {
+            rows = parseCSV(String(r.result));
+            var exist = {}; (cache.products || []).forEach(function (p) { if (p.ref) exist[p.ref] = 1; if (p.barcode) exist['#' + p.barcode] = 1; });
+            var dups = rows.filter(function (x) { return (x.ref && exist[x.ref]) || (x.barcode && exist['#' + x.barcode]); }).length;
+            rows = rows.filter(function (x) { return !((x.ref && exist[x.ref]) || (x.barcode && exist['#' + x.barcode])); });
+            $('iPrev').innerHTML = rows.length ? '<b>' + a.fmt(rows.length) + ' produits prêts à importer</b>' + (dups ? ' · ' + dups + ' déjà présents ignorés' : '') + '<div class="card list" style="margin-top:8px">' + rows.slice(0, 5).map(function (x) { return '<div class="item"><span class="grow ellipsis">' + esc(x.name) + (x.ref ? ' · ' + esc(x.ref) : '') + '</span><b>' + a.fmt(x.price) + ' F</b><span class="muted">' + a.fmt(x.qty) + '</span></div>'; }).join('') + '</div>' + (rows.length > 5 ? '<div class="muted">… et ' + a.fmt(rows.length - 5) + ' autres.</div>' : '') : 'Aucun produit lisible dans ce fichier. Vérifiez qu\'il a une ligne de titres avec au moins « nom » et « prix ».';
+            $('iGo').disabled = !rows.length;
+          };
+          r.readAsText(f, 'utf-8');
+        };
+        $('iGo').onclick = function () {
+          var btn = this; btn.disabled = true;
+          var cat0 = $('iCat').value, site = $('iSite').value, vis = $('iVis').checked, done = 0;
+          var chunks = []; for (var i = 0; i < rows.length; i += 150) chunks.push(rows.slice(i, i + 150));
+          var step = function () {
+            if (!chunks.length) { a.log('stock', a.myName() + ' a importé ' + done + ' produits (' + site + ')'); close(); a.toast(done + ' produits importés'); return; }
+            var b = a.db.batch();
+            chunks.shift().forEach(function (x) {
+              var ref = a.db.collection('products').doc(), stock = {}; stock[site] = Math.max(0, x.qty || 0);
+              var cat = matchCat(x.cat) || cat0;
+              b.set(ref, { name: x.name, cat: cat, ref: x.ref || '', barcode: x.barcode || '', unit: 'piece', price: x.price || 0, promo: 0, alertAt: x.alert >= 0 ? x.alert : (window.SU_DEFAULT_ALERT || 0), desc: '', visible: vis && x.price > 0, photo: '', photos: [], stock: stock, qty: stock[site], inStock: stock[site] > 0, createdAt: Date.now(), createdBy: a.S.email, updatedAt: Date.now(), updatedBy: a.S.email });
+              if (x.cost > 0) b.set(a.db.collection('productsPrivate').doc(ref.id), { cost: x.cost, updatedAt: Date.now(), updatedBy: a.S.email });
+              if (stock[site] > 0) b.set(a.db.collection('stockMoves').doc(), { productId: ref.id, name: x.name.slice(0, 120), site: site, type: 'import', delta: stock[site], after: stock[site], reason: 'Import de la liste', by: a.S.email, byName: a.myName(), at: a.TS() });
+              done++;
+            });
+            btn.textContent = 'Import en cours… ' + done + ' / ' + rows.length;
+            b.commit().then(step).catch(function (e) { btn.disabled = false; $('iErr').hidden = false; $('iErr').textContent = 'Import arrêté après ' + (done) + ' produits (' + (e.code || 'erreur') + ').'; });
+          };
+          step();
+        };
+      });
+  }
+  function matchCat(v) {
+    var n = norm(v); if (!n) return '';
+    if (/tilapia|poisson/.test(n)) return 'tilapia';
+    if (/fruit|legume|agro|mangue|oignon|tomate/.test(n)) return 'agro';
+    if (/transport|service|livraison/.test(n)) return 'transport';
+    return 'bmw';
+  }
+  function parseCSV(text) {
+    text = text.replace(/^﻿/, '');
+    var first = text.split(/\r?\n/)[0] || '', sep = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : (first.indexOf('\t') >= 0 ? '\t' : ',');
+    var lines = [], cur = [], f = '', q = false;
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+      else if (c === '"') q = true; else if (c === sep) { cur.push(f); f = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; cur.push(f); lines.push(cur); cur = []; f = ''; }
+      else f += c;
+    }
+    if (f || cur.length) { cur.push(f); lines.push(cur); }
+    if (lines.length < 2) return [];
+    var h = lines[0].map(norm), col = function (re) { for (var k = 0; k < h.length; k++) if (re.test(h[k])) return k; return -1; };
+    var cName = col(/^(nom|name|designation|libelle|produit|article)/), cRef = col(/^(ref|reference|sku|code article|code)$/), cBar = col(/(barre|barcode|ean|gtin)/),
+      cCost = col(/(achat|cost|revient)/), cPrice = col(/^(prix|price|prix de vente|prix vente|pv|prix ttc|prix unitaire)/), cQty = col(/^(stock|quantite|qte|qty|quantity)/),
+      cAlert = col(/(seuil|alerte|minimum)/), cCat = col(/^(categorie|category|famille|rayon)/);
+    if (cPrice === cCost) cPrice = col(/^(prix de vente|prix vente|price|prix ttc|prix)$/);
+    if (cName < 0) return [];
+    var num = function (v) { return parseFloat(String(v || '').replace(/\s| | |f?cfa|f$/gi, '').replace(',', '.')) || 0; };
+    return lines.slice(1).map(function (l) {
+      return { name: String(l[cName] || '').trim().slice(0, 120), ref: cRef >= 0 ? String(l[cRef] || '').trim().slice(0, 60) : '', barcode: cBar >= 0 ? String(l[cBar] || '').trim().slice(0, 40) : '',
+        price: cPrice >= 0 ? Math.round(num(l[cPrice])) : 0, cost: cCost >= 0 ? Math.round(num(l[cCost])) : 0, qty: cQty >= 0 ? num(l[cQty]) : 0, alert: cAlert >= 0 && String(l[cAlert]).trim() !== '' ? num(l[cAlert]) : -1, cat: cCat >= 0 ? l[cCat] : '' };
+    }).filter(function (x) { return x.name.length >= 2; });
+  }
+})();

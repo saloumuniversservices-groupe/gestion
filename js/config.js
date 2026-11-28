@@ -33,3 +33,14 @@ window.SU_ROLES = {
 
 /* Lieux de travail */
 window.SU_SITES = ["Cité Keur Gorgui", "Tous les lieux"];
+
+/* Catalogue : mêmes catégories que les boutiques du site (id identiques). */
+window.SU_CATS = [
+  { id: "bmw", label: "Pièces auto", shop: "auto" },
+  { id: "agro", label: "Fruits et légumes", shop: "agro" },
+  { id: "tilapia", label: "Tilapias", shop: "agro" },
+  { id: "transport", label: "Transport et services", shop: "transport" }
+];
+window.SU_UNITS = { piece: "pièce", kg: "kg", sac: "sac", carton: "carton", caisse: "caisse", lot: "lot", litre: "litre" };
+window.SU_COND = { origine: "Neuf d'origine", adaptable: "Neuf adaptable", occasion: "Occasion contrôlée" };
+window.SU_DEFAULT_ALERT = 3; /* seuil d'alerte par défaut */

@@ -148,3 +148,23 @@ a.item:hover{background:#fafbf9}
 @media (min-width:900px){.menu a{min-height:34px}.menu .sec{padding-top:12px}}
 .roles{display:grid;grid-template-columns:1fr;gap:8px}
 @media (min-width:700px){.roles{grid-template-columns:repeat(2,minmax(0,1fr))}.sheet{max-width:640px}}
+/* Stock */
+.thumb{border-radius:8px;object-fit:cover;flex:none;background:#eef0eb}
+.thumb.ph{display:flex;align-items:center;justify-content:center;color:#8c9288}
+.badge.warn{background:#fdeee4;color:var(--orange)}
+.badge.out{background:var(--orange);color:#fff}
+.badge.auto{background:#fde8e6;color:#a8261d}
+.note.warn{background:var(--orange-clair);color:var(--orange);border:1px solid var(--orange-trait)}
+.grid2f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (max-width:420px){.grid2f{grid-template-columns:1fr}}
+.photos{display:flex;gap:8px;flex-wrap:wrap}
+.ph-item{position:relative}
+.ph-item img{width:72px;height:72px;object-fit:cover;border-radius:8px;display:block}
+.ph-item .icon-btn{position:absolute;top:-8px;right:-8px;width:28px;height:28px;background:#fff;border:1px solid var(--trait);border-radius:14px}
+.chip .cnt{font-weight:500;opacity:.8}
+.sm-input{height:36px;width:auto;font-size:13px;padding:0 8px}
+.btns{gap:10px}
+.btns .btn{height:46px}
+.row{display:flex;gap:10px;align-items:center}
+.search .icon-btn{margin-right:-8px}
+textarea.input{font:inherit;font-size:15px}
