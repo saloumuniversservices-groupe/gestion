@@ -20,6 +20,8 @@ window.SU_COMPANY = {
   manager: "Mandiaye MBOW",
   address: "Cité Keur Gorgui, Dakar",
   phone: "77 537 40 30",
+  rccm: "SN.DKR.2026.B.10704",
+  ninea: "012911922",
   site: "https://saloumuniversservices-groupe.com",
   app: "https://gestion.saloumuniversservices-groupe.com"
 };
