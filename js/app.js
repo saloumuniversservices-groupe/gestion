@@ -17,6 +17,15 @@
   function toast(msg) { var t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('show'); }, 3200); }
 
   var I = {
+    cart: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6h15l-2 9H8z"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg>',
+    box: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16v13H4z"/><path d="M9 7V4h6v3"/></svg>',
+    cube: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>',
+    truck: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7h13v10H3z"/><path d="M16 10h3l2 3v4h-5"/><circle cx="7" cy="18" r="1.5"/><circle cx="18" cy="18" r="1.5"/></svg>',
+    wrench: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 7l3-3 3 3-3 3"/><path d="M4 20l7-7"/><circle cx="12" cy="12" r="3"/></svg>',
+    grid: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M4 10h16M10 4v16"/></svg>',
+    doc: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M9 10h6M9 14h6"/></svg>',
+    help: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4M12 17h.01"/></svg>',
+    close: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     menu: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
     bell: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>',
     home: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
@@ -59,15 +68,13 @@
   function renderLogin(msg) {
     clearSubs();
     $app.innerHTML =
-      '<div class="login"><div class="login-top"><div class="logo"><img src="img/logo-su.png" alt="Logo SU"></div>' +
-      '<p>Saloum Univers Services Groupe · ' + esc(SU_COMPANY.motto) + '</p>' +
-      '<h1>Ventes, stock, atelier et comptabilité au même endroit.</h1></div>' +
-      '<div class="login-card"><h2>Connexion</h2>' +
-      '<p>Utilisez le compte Google de votre e-mail invité. Aucun mot de passe à retenir.</p>' +
+      '<div class="login"><img class="logo" src="img/logo-su.png" alt="Logo SU">' +
+      '<div class="login-card"><h1>Connexion à Gestion SU</h1>' +
+      '<p>Ventes, stock, atelier et comptabilité au même endroit. Utilisez le compte Google de votre e-mail invité.</p>' +
       (msg ? '<div class="note" style="background:var(--orange-clair);color:var(--orange)">' + I.lock + '<span>' + msg + '</span></div>' : '') +
       '<button class="btn-google" id="gBtn">' + I.google + 'Continuer avec Google</button>' +
       '<div class="note">' + I.lock + '<span>Seules les personnes invitées par le gérant peuvent entrer. Chacun voit uniquement ce qui concerne sa tâche.</span></div></div>' +
-      '<div class="login-foot">Accès refusé ? Demandez une invitation à ' + esc(SU_COMPANY.manager) + ', gérant.</div></div>';
+      '<div class="login-foot">' + esc(SU_COMPANY.name) + ' · ' + esc(SU_COMPANY.motto) + '<br>Accès refusé ? Demandez une invitation à ' + esc(SU_COMPANY.manager) + ', gérant.</div></div>';
     document.getElementById('gBtn').onclick = signIn;
   }
   function signIn() {
@@ -112,41 +119,83 @@
     }
   }
 
-  // ---------- Coque ----------
+  // ---------- Coque (style tableau de bord) ----------
+  var SOON = { caisse: 'Caisse et ventes', clients: 'Clients', stock: 'Produits et stock', achats: 'Achats et fournisseurs', atelier: 'Atelier', compta: 'Comptabilité' };
   function menus() {
     var m = [{ id: 'accueil', label: 'Accueil', ico: I.home }];
-    if (S.owner) { m.push({ id: 'equipe', label: 'Équipe', ico: I.team }); m.push({ id: 'journal', label: 'Journal', ico: I.log }); }
+    m.push({ sec: 'Vendre' }, { id: 'caisse', label: SOON.caisse, ico: I.cart, soon: 1 }, { id: 'commandes', label: 'Commandes boutiques', ico: I.box, soon: 1, count: 'mOrders' }, { id: 'clients', label: SOON.clients, ico: I.user, soon: 1 });
+    m.push({ sec: 'Gérer' }, { id: 'stock', label: SOON.stock, ico: I.cube, soon: 1 }, { id: 'achats', label: SOON.achats, ico: I.truck, soon: 1 }, { id: 'atelier', label: SOON.atelier, ico: I.wrench, soon: 1 }, { id: 'compta', label: SOON.compta, ico: I.grid, soon: 1 });
+    m.push({ sec: 'Contrôler' });
+    if (S.owner) { m.push({ id: 'equipe', label: 'Équipe', ico: I.team }); m.push({ id: 'journal', label: 'Journal', ico: I.doc }); }
     m.push({ id: 'compte', label: 'Mon compte', ico: I.user });
     return m;
   }
-  var TITLES = { accueil: 'Tableau de bord', equipe: 'Équipe', journal: 'Journal d\'activité', compte: 'Mon compte' };
+  var TITLES = { accueil: 'Accueil', equipe: 'Équipe', journal: 'Journal', compte: 'Mon compte' };
   function startApp() {
     if (!location.hash) location.hash = '#/accueil';
     window.onhashchange = route;
     window.addEventListener('online', banner); window.addEventListener('offline', banner);
+    document.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); var q = document.getElementById('bigSearch') || document.getElementById('qs'); if (window.innerWidth < 900 && !document.getElementById('bigSearch')) openMenu(true); if (q) q.focus(); }
+    });
     route();
   }
   function banner() { var b = document.getElementById('offline'); if (b) b.hidden = navigator.onLine; }
+  function openMenu(on) {
+    var s = document.getElementById('side'), v = document.getElementById('veil'); if (!s) return;
+    s.classList.toggle('open', on); v.hidden = !on;
+  }
   function shell(id, body) {
-    var ms = menus();
-    var links = function (cls) { return ms.map(function (m) { return '<a href="#/' + m.id + '" class="' + (m.id === id ? 'on' : '') + '">' + m.ico + '<span>' + m.label + '</span></a>'; }).join(''); };
+    var items = menus().map(function (m) {
+      if (m.sec) return '<div class="sec">' + m.sec + '</div>';
+      return '<a href="#/' + m.id + '" data-label="' + esc(m.label.toLowerCase()) + '" class="' + (m.id === id ? 'on' : '') + (m.soon ? ' soon' : '') + '"' + (m.soon ? ' aria-disabled="true" tabindex="-1"' : '') + '>' + m.ico + '<span>' + m.label + '</span>' +
+        (m.count ? '<span class="count" id="' + m.count + '" hidden></span>' : '') + (m.soon && !m.count ? '<span class="tag">Bientôt</span>' : '') + '</a>';
+    }).join('');
+    var crumb = 'SUNS Groupe <span style="margin:0 6px">/</span> <b>' + esc(TITLES[id] || '') + '</b>';
     $app.innerHTML =
       '<div id="offline" class="offline" hidden>Hors ligne : vous pouvez continuer, tout sera envoyé au retour du réseau.</div>' +
-      '<header class="top">' +
-      (id === 'accueil' ? '<span class="logo"><img src="img/logo-su.png" alt="Logo SU"></span>' : '<a class="icon-btn" href="#/accueil" aria-label="Retour"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>') +
-      '<h1>' + esc(TITLES[id] || '') + '</h1>' +
-      '<a class="icon-btn" href="#/accueil" aria-label="Alertes">' + I.bell + '<span class="dot" id="bellDot" hidden></span></a></header>' +
-      '<div class="shell"><nav class="side" aria-label="Menu">' + links() +
-      '<div class="who"><b>' + esc(myName()) + '</b><br>' + esc(roleLabel()) + '</div></nav>' +
-      '<main id="main">' + body + '</main></div>' +
-      '<nav class="nav" style="--n:' + ms.length + '" aria-label="Menu">' + links() + '</nav>';
+      '<div class="layout"><aside class="side" id="side" aria-label="Menu">' +
+      '<div class="side-head"><img src="img/logo-su.png" alt="Logo SU"><span class="acct">SUNS Groupe</span>' +
+      '<button class="icon-btn mob" id="mClose" aria-label="Fermer le menu">' + I.close + '</button></div>' +
+      '<label class="qs">' + I.search + '<input id="qs" type="search" placeholder="Recherche rapide…" aria-label="Recherche rapide dans le menu"><span class="kbd">Ctrl K</span></label>' +
+      '<nav class="menu" id="menu">' + items + '</nav>' +
+      '<div class="side-foot"><span class="me">' + esc(initials(myName())) + '</span><div class="grow"><b class="ellipsis" style="display:block">' + esc(myName()) + '</b><span class="muted">' + esc(roleLabel()) + '</span></div></div></aside>' +
+      '<div class="veil" id="veil" hidden></div>' +
+      '<div class="content"><header class="topbar">' +
+      '<button class="icon-btn mob" id="mOpen" aria-label="Ouvrir le menu">' + I.menu + '</button>' +
+      '<span class="m-brand"><img src="img/logo-su.png" alt="Logo SU"><b>SUNS Groupe</b></span>' +
+      '<div class="crumb">' + crumb + '</div>' +
+      '<div class="top-right"><a class="icon-btn help" href="https://wa.me/221779483690" target="_blank" rel="noopener" aria-label="Aide">' + I.help + '</a>' +
+      '<a class="icon-btn" href="#/accueil" aria-label="Alertes">' + I.bell + '<span class="dot" id="bellDot" hidden></span></a>' +
+      '<a class="me" href="#/compte" aria-label="Mon compte">' + esc(initials(myName())) + '</a></div></header>' +
+      '<main id="main"><div class="page-crumb">' + crumb + '</div>' + body + '</main></div></div>';
+    document.getElementById('mOpen').onclick = function () { openMenu(true); };
+    document.getElementById('mClose').onclick = function () { openMenu(false); };
+    document.getElementById('veil').onclick = function () { openMenu(false); };
+    document.getElementById('qs').oninput = function (e) {
+      var q = e.target.value.trim().toLowerCase();
+      document.querySelectorAll('#menu a').forEach(function (a) { a.hidden = !!q && a.dataset.label.indexOf(q) < 0; });
+      document.querySelectorAll('#menu .sec').forEach(function (s) { s.hidden = !!q; });
+    };
     banner();
+    watchOrderCount();
+  }
+  var orderUnsub = null, orderCount = 0;
+  function watchOrderCount() {
+    var paint = function () {
+      var c = document.getElementById('mOrders'), d = document.getElementById('bellDot');
+      if (c) { c.hidden = !orderCount; c.textContent = orderCount; }
+      if (d) { d.hidden = !orderCount; d.textContent = orderCount; }
+    };
+    paint();
+    if (orderUnsub || !(S.owner || ['vendeur', 'magasinier', 'agro'].indexOf(S.staff && S.staff.role) >= 0)) return;
+    orderUnsub = db.collection('orders').where('status', '==', 'nouvelle').onSnapshot(function (q) { orderCount = q.size; paint(); }, function () {});
+    S.unsub.push(function () { orderUnsub(); orderUnsub = null; });
   }
   function route() {
     clearViewSubs();
     var id = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0];
-    var allowed = menus().map(function (m) { return m.id; });
-    if (allowed.indexOf(id) < 0) id = 'accueil';
+    if (!TITLES[id] || (!S.owner && (id === 'equipe' || id === 'journal'))) id = 'accueil';
     S.route = id;
     ({ accueil: viewHome, equipe: viewTeam, journal: viewJournal, compte: viewAccount })[id]();
     window.scrollTo(0, 0);
@@ -159,57 +208,79 @@
     var today = cap(D_LONG.format(new Date()));
     var first = (S.owner && OWNERS[S.email].hello) || myName().split(' ')[0];
     var body = '<div class="stack">' +
-      '<div><div class="muted small">' + esc(today) + '</div><h2 style="font-size:26px;margin-top:2px">Bonjour, ' + esc(first) + '</h2>' +
-      (S.owner ? '' : '<div class="muted small">' + esc(roleLabel()) + (S.staff.site ? ' · ' + esc(S.staff.site) : '') + '</div>') + '</div>';
+      '<div class="head"><div><div class="muted">' + esc(today) + '</div><h1>Bonjour, ' + esc(first) + '</h1>' +
+      (S.owner ? '' : '<div class="muted small">' + esc(roleLabel()) + (S.staff.site ? ' · ' + esc(S.staff.site) : '') + '</div>') + '</div></div>' +
+      '<label class="search" id="sWrap">' + I.search + '<input id="bigSearch" type="search" autocomplete="off" placeholder="Chercher une page, une personne…" aria-label="Recherche"><span class="kbd">Ctrl K</span><div class="results" id="sRes" hidden></div></label>';
     if (S.owner) {
       body +=
-        '<div class="hero"><div class="small" style="opacity:.85">En caisse maintenant</div><div class="big">— <small>FCFA</small></div>' +
-        '<div class="small" style="opacity:.85">La caisse, les ventes et les dépenses s\'affichent ici dès l\'étape « Ventes et caisse ».</div></div>' +
-        '<div class="grid2 k4">' +
-        kpi('Commandes boutiques', '<span id="kOrders">…</span>', 'ok', '<span id="kOrdersSub">Nouvelles à traiter</span>') +
-        kpi('Produits en ligne', '<span id="kProd">…</span>', '', '<span id="kProdSub">Boutiques</span>') +
+        '<div class="grid4">' +
+        kpi('En caisse', '—', '', 'Étape « Caisse et ventes »') +
         kpi('Clients me doivent', '—', '', 'Étape « Créances »') +
         kpi('Je dois aux fournisseurs', '—', '', 'Étape « Achats »') +
-        '</div>' +
-        '<div class="label">À traiter</div><div class="card list" id="todo"><div class="empty">Chargement…</div></div>' +
-        '<div class="label">Équipe</div><div class="card list" id="teamMini"><div class="empty">Chargement…</div></div>';
+        kpi('Stock à commander', '<span id="kOut">…</span>', 'warn', '<span id="kProd">Produits en ligne</span>') +
+        '</div><div class="grid3">' +
+        '<div class="card"><div class="card-h">Commandes boutiques <span class="muted small" id="kOrdersSub"></span></div><div class="list" id="todo"><div class="empty">Chargement…</div></div></div>' +
+        '<div class="card"><div class="card-h">Équipe <a href="#/equipe">Gérer ›</a></div><div class="list" id="teamMini"><div class="empty">Chargement…</div></div></div>' +
+        '<div class="card"><div class="card-h">Récents <a href="#/journal">Journal ›</a></div><div class="list" id="recent"><div class="empty">Chargement…</div></div></div>' +
+        '</div>';
     } else {
       body += '<div class="note">' + I.shield + '<span>Votre espace « ' + esc(roleLabel()) + ' » : ' + esc((ROLES[S.staff.role] || {}).desc || '') +
         '. Ces écrans arrivent dans les prochaines étapes du logiciel.</span></div>';
     }
     body += '</div>';
     shell('accueil', body);
+    bindSearch();
     if (!S.owner) return;
 
     var u1 = db.collection('orders').where('status', '==', 'nouvelle').onSnapshot(function (q) {
-      var auto = 0, agro = 0, other = 0, rows = [];
-      q.forEach(function (d) {
-        var o = d.data(); if (o.cat === 'bmw') auto++; else if (o.cat === 'agro' || o.cat === 'tilapia') agro++; else other++;
-        rows.push(o);
-      });
-      setTxt('kOrders', q.size ? q.size + (q.size > 1 ? ' nouvelles' : ' nouvelle') : 'Aucune');
-      setTxt('kOrdersSub', 'Auto ' + auto + ' · Agro ' + agro + (other ? ' · Autres ' + other : ''));
-      var dot = document.getElementById('bellDot'); if (dot) { dot.hidden = !q.size; dot.textContent = q.size; }
+      var auto = 0, agro = 0, rows = [];
+      q.forEach(function (d) { var o = d.data(); if (o.cat === 'bmw') auto++; else if (o.cat === 'agro' || o.cat === 'tilapia') agro++; rows.push(o); });
+      setTxt('kOrdersSub', 'Auto ' + auto + ' · Agro ' + agro);
       rows.sort(function (a, b) { return (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0); });
       var el = document.getElementById('todo'); if (!el) return;
-      el.innerHTML = rows.length ? rows.slice(0, 6).map(function (o) {
+      el.innerHTML = rows.length ? rows.slice(0, 5).map(function (o) {
         var shop = o.cat === 'bmw' ? 'Boutique Auto' : (o.cat === 'agro' || o.cat === 'tilapia') ? 'Boutique Agro' : 'Transport';
-        return '<div class="item"><div class="grow"><div class="ellipsis"><b>' + esc(o.no) + '</b> · ' + esc(o.name) + '</div><div class="small muted">' + shop + ' · ' + fmt(o.total) + ' FCFA</div></div><span class="badge">Nouvelle</span></div>';
-      }).join('') : '<div class="empty">Rien à traiter pour le moment.</div>';
-    }, function () { setTxt('kOrders', '—'); var el = document.getElementById('todo'); if (el) el.innerHTML = '<div class="empty">Lecture des commandes refusée. Publiez les nouvelles règles Firestore.</div>'; });
+        return '<div class="item"><div class="grow"><div class="ellipsis"><b>' + esc(o.no) + '</b> · ' + shop + '</div><div class="small muted ellipsis">' + esc(o.name) + ' · ' + fmt(o.total) + ' FCFA</div></div><span class="badge">Nouvelle</span></div>';
+      }).join('') : '<div class="empty">Aucune nouvelle commande.</div>';
+    }, function () { var el = document.getElementById('todo'); if (el) el.innerHTML = '<div class="empty">Lecture des commandes refusée.</div>'; });
     var u2 = db.collection('products').onSnapshot(function (q) {
       var out = 0; q.forEach(function (d) { if (d.data().inStock === false) out++; });
-      setTxt('kProd', String(q.size)); setTxt('kProdSub', out ? out + ' en rupture' : 'Aucune rupture');
-    }, function () { setTxt('kProd', '—'); });
+      setTxt('kOut', out + ' produit' + (out > 1 ? 's' : '')); setTxt('kProd', q.size + ' produit' + (q.size > 1 ? 's' : '') + ' en ligne');
+    }, function () { setTxt('kOut', '—'); });
     var u3 = db.collection('staff').onSnapshot(function (q) {
       var el = document.getElementById('teamMini'); if (!el) return;
-      var act = 0, wait = 0; q.forEach(function (d) { if (d.data().status === 'actif') act++; else wait++; });
-      el.innerHTML = '<a class="item" href="#/equipe" style="text-decoration:none;color:inherit"><div class="grow"><b>' + act + '</b> gestionnaire' + (act > 1 ? 's' : '') + ' actif' + (act > 1 ? 's' : '') +
-        (wait ? ' · <span style="color:var(--orange)">' + wait + ' invitation' + (wait > 1 ? 's' : '') + ' en attente</span>' : '') + '</div><span class="btn sm ghost">Gérer</span></a>';
+      var list = []; q.forEach(function (d) { list.push(d.data()); });
+      var rows = Object.keys(OWNERS).map(function (e) { return '<div class="item"><span class="avatar own">' + esc(initials(OWNERS[e].name)) + '</span><div class="grow ellipsis"><b>' + esc(OWNERS[e].name) + '</b></div><span class="badge">' + esc(OWNERS[e].title) + '</span></div>'; });
+      list.slice(0, 3).forEach(function (s) { var w = s.status !== 'actif'; rows.push('<div class="item"><span class="avatar' + (w ? ' wait' : '') + '">' + esc(initials(s.name || s.email)) + '</span><div class="grow ellipsis"><b>' + esc(s.name || s.email) + '</b></div><span class="badge' + (w ? ' grey' : '') + '">' + esc((ROLES[s.role] || {}).label || '') + '</span></div>'); });
+      if (!list.length) rows.push('<a class="item" href="#/equipe"><div class="grow muted">Aucun gestionnaire. Inviter quelqu\'un ›</div></a>');
+      el.innerHTML = rows.join('');
     });
-    viewSubs.push(u1, u2, u3);
+    var u4 = db.collection('journal').orderBy('at', 'desc').limit(5).onSnapshot(function (q) {
+      var el = document.getElementById('recent'); if (!el) return;
+      var rows = []; q.forEach(function (d) { var r = d.data(), t = toDate(r.at) || new Date(); rows.push('<div class="item" style="align-items:flex-start"><span class="time">' + D_TIME.format(t) + '</span><div class="grow">' + esc(r.text) + '</div></div>'); });
+      el.innerHTML = rows.join('') || '<div class="empty">Aucune action pour le moment.</div>';
+    }, function () {});
+    viewSubs.push(u1, u2, u3, u4);
   }
-  function kpi(t, v, cls, sub) { return '<div class="card kpi"><div class="small muted">' + t + '</div><div class="v ' + cls + '">' + v + '</div><div class="small muted">' + sub + '</div></div>'; }
+  function bindSearch() {
+    var inp = document.getElementById('bigSearch'), res = document.getElementById('sRes'); if (!inp) return;
+    var staff = [];
+    if (S.owner) db.collection('staff').get().then(function (q) { q.forEach(function (d) { staff.push(d.data()); }); }).catch(function () {});
+    var draw = function () {
+      var q = inp.value.trim().toLowerCase();
+      if (!q) { res.hidden = true; return; }
+      var hits = [];
+      menus().forEach(function (m) { if (m.id && !m.soon && m.label.toLowerCase().indexOf(q) >= 0) hits.push('<a href="#/' + m.id + '">' + m.ico + '<span>' + esc(m.label) + '</span></a>'); });
+      menus().forEach(function (m) { if (m.id && m.soon && m.label.toLowerCase().indexOf(q) >= 0) hits.push('<a href="#/accueil" class="muted">' + m.ico + '<span>' + esc(m.label) + ' · bientôt</span></a>'); });
+      staff.forEach(function (s) { if ([s.name, s.email].join(' ').toLowerCase().indexOf(q) >= 0) hits.push('<a href="#/equipe">' + I.team + '<span>' + esc(s.name || s.email) + ' · ' + esc((ROLES[s.role] || {}).label || '') + '</span></a>'); });
+      res.innerHTML = hits.slice(0, 8).join('') || '<div class="empty">Aucun résultat pour « ' + esc(inp.value) + ' ».</div>';
+      res.hidden = false;
+    };
+    inp.oninput = draw;
+    inp.onkeydown = function (e) { if (e.key === 'Enter') { var a = res.querySelector('a'); if (a) location.hash = a.getAttribute('href'); } if (e.key === 'Escape') { inp.value = ''; draw(); } };
+    inp.onblur = function () { setTimeout(function () { res.hidden = true; }, 200); };
+  }
+  function kpi(t, v, cls, sub) { return '<div class="card kpi"><div class="t">' + t + '</div><div class="v ' + cls + '">' + v + '</div><div class="small muted">' + sub + '</div></div>'; }
   function setTxt(id, t) { var e = document.getElementById(id); if (e) e.textContent = t; }
 
   // ---------- Équipe ----------
@@ -218,10 +289,10 @@
       return '<div class="item"><div class="avatar own">' + esc(initials(OWNERS[e].name)) + '</div><div class="grow"><div class="ellipsis"><b>' + esc(OWNERS[e].name) + '</b></div><div class="small muted ellipsis">' + esc(e) + '</div></div><span class="badge">' + esc(OWNERS[e].title) + '</span></div>';
     }).join('');
     shell('equipe',
-      '<div class="stack"><button class="btn full" id="invBtn">' + I.plus + 'Inviter une personne</button>' +
+      '<div class="stack"><div class="head"><div><h1>Équipe</h1><div class="muted">Les personnes qui ont accès au logiciel, et leur tâche.</div></div><button class="btn" id="invBtn">' + I.plus + 'Inviter une personne</button></div>' +
       '<div class="label">Propriétaires · voient tout</div><div class="card list">' + own + '</div>' +
       '<div class="label">Gestionnaires</div>' +
-      '<div class="search"><span>' + I.search + '</span><input class="input" id="tq" type="search" placeholder="Chercher un nom, un e-mail, une tâche" aria-label="Chercher dans l\'équipe" value="' + esc(S.teamQuery) + '"></div>' +
+      '<label class="search">' + I.search + '<input id="tq" type="search" placeholder="Chercher un nom, un e-mail, une tâche" aria-label="Chercher dans l\'équipe" value="' + esc(S.teamQuery) + '"></label>' +
       '<div class="card list" id="staffList"><div class="empty">Chargement…</div></div>' +
       '<div class="note">' + I.shield + '<span>« Retirer » coupe l\'accès immédiatement, sur tous les appareils. Seuls les propriétaires peuvent inviter ou retirer.</span></div></div>');
     document.getElementById('invBtn').onclick = function () { inviteSheet(); };
@@ -353,10 +424,10 @@
   // ---------- Journal ----------
   var FILTERS = [['tout', 'Tout'], ['argent', 'Comptabilité'], ['stock', 'Stock'], ['vente', 'Ventes'], ['equipe', 'Équipe'], ['connexion', 'Connexions'], ['annulation', 'Annulations']];
   function viewJournal() {
-    shell('journal', '<div class="stack"><div class="chips" id="chips">' + FILTERS.map(function (f) {
+    shell('journal', '<div class="stack"><div class="head"><div><h1>Journal</h1><div class="muted">Toutes les actions, avec qui, quand et quoi.</div></div></div><div class="chips" id="chips">' + FILTERS.map(function (f) {
       return '<button class="chip' + (S.journalFilter === f[0] ? ' on' : '') + '" data-f="' + f[0] + '">' + f[1] + '</button>';
     }).join('') + '</div>' +
-      '<div class="search"><span>' + I.search + '</span><input class="input" id="jq" type="search" placeholder="Chercher une personne, un numéro, un produit" aria-label="Chercher dans le journal"></div>' +
+      '<label class="search">' + I.search + '<input id="jq" type="search" placeholder="Chercher une personne, un numéro, un produit" aria-label="Chercher dans le journal"></label>' +
       '<div id="jList"><div class="card"><div class="empty">Chargement…</div></div></div>' +
       '<div class="note">' + I.log + '<span>Rien ne s\'efface : chaque action garde qui, quand et quoi. Seuls les propriétaires voient ce journal.</span></div></div>');
     var rows = [], query = '';
@@ -394,7 +465,7 @@
 
   // ---------- Mon compte ----------
   function viewAccount() {
-    shell('compte', '<div class="stack"><div class="card list"><div class="item"><div class="avatar' + (S.owner ? ' own' : '') + '">' + esc(initials(myName())) + '</div><div class="grow"><b>' + esc(myName()) + '</b><div class="small muted">' + esc(S.email) + '</div></div><span class="badge">' + esc(roleLabel()) + '</span></div></div>' +
+    shell('compte', '<div class="stack" style="max-width:560px"><div class="head"><h1>Mon compte</h1></div><div class="card list"><div class="item"><div class="avatar' + (S.owner ? ' own' : '') + '">' + esc(initials(myName())) + '</div><div class="grow"><b>' + esc(myName()) + '</b><div class="small muted">' + esc(S.email) + '</div></div><span class="badge">' + esc(roleLabel()) + '</span></div></div>' +
       (S.owner ? '' : '<div class="note">' + I.shield + '<span>Votre accès a été donné par le gérant. Lui seul peut le modifier ou le retirer.</span></div>') +
       '<button class="btn ghost full" id="outBtn">Se déconnecter</button>' +
       '<p class="small muted" style="text-align:center">' + esc(SU_COMPANY.name) + ' · ' + esc(SU_COMPANY.motto) + '</p></div>');
