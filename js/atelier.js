@@ -287,6 +287,13 @@
     pdfLib = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'js/vendor/jspdf.umd.min.js'; sc.onload = function () { ok(window.jspdf.jsPDF); }; sc.onerror = function () { pdfLib = null; ko(); }; document.head.appendChild(sc); });
     return pdfLib;
   }
+  var qrLib = null;
+  function loadQr() {
+    if (window.qrcode) return Promise.resolve(window.qrcode);
+    if (qrLib) return qrLib;
+    qrLib = new Promise(function (ok) { var sc = document.createElement('script'); sc.src = 'js/vendor/qrcode.js'; sc.onload = function () { ok(window.qrcode); }; sc.onerror = function () { qrLib = null; ok(null); }; document.head.appendChild(sc); });
+    return qrLib;
+  }
   function imgData(src) {
     return new Promise(function (ok) { var i = new Image(); i.onload = function () { var c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); try { ok({ d: c.toDataURL('image/png'), w: i.naturalWidth, h: i.naturalHeight }); } catch (e) { ok(null); } }; i.onerror = function () { ok(null); }; i.src = src; });
   }
@@ -295,8 +302,9 @@
     var a = A(), C = window.SU_COMPANY || {};
     var T = function (v) { return String(v == null ? '' : v).replace(/[  ]/g, ' ').replace(/[‘’]/g, "'"); };
     var F = function (n) { return T(a.fmt(n)) + ' F'; };
-    return Promise.all([loadPdf(), imgData('img/saloum-automobile.png')]).then(function (res) {
-      var J = res[0], logo = res[1], doc = new J({ unit: 'mm', format: 'a4' }), L = 14, R = 196, W = R - L, y;
+    return Promise.all([loadPdf(), imgData('img/saloum-automobile.png'), loadQr()]).then(function (res) {
+      var J = res[0], logo = res[1], QR = res[2], doc = new J({ unit: 'mm', format: 'a4' }), L = 14, R = 196, W = R - L, y;
+      var SITE = 'saloumuniversservices-groupe.com', SHOP = 'https://' + SITE + '/boutique-auto.html';
       var RED = [200, 16, 30], INK = [22, 22, 24], MID = [95, 98, 104], SOFT = [246, 246, 247], LINE = [226, 227, 230];
       var col = function (fn, c) { doc[fn](c[0], c[1], c[2]); };
       var txt = function (t, x, yy, o) { doc.text(Array.isArray(t) ? t.map(T) : T(t), x, yy, o || {}); };
@@ -307,6 +315,7 @@
       y = 14;
       if (logo) { var lw = 58, lh = lw * logo.h / logo.w; if (lh > 24) { lh = 24; lw = lh * logo.w / logo.h; } doc.addImage(logo.d, 'PNG', L, y - 2, lw, lh); }
       else { font('bold', 18, INK); txt('SALOUM', L, y + 8); font('bold', 18, RED); txt('AUTOMOBILE', L + 34, y + 8); }
+      font('bold', 9, RED); txt(SITE, L, y + 26); doc.link(L, y + 22.5, doc.getTextWidth(SITE), 5, { url: 'https://' + SITE });
       font('bold', 26, RED); txt('FACTURE', R, y + 8, { align: 'right' });
       font('normal', 9.5, MID); txt('N°', R - 30, y + 15, { align: 'right' }); font('bold', 10.5, INK); txt(r.saleNo || '', R, y + 15, { align: 'right' });
       font('normal', 9, MID); txt(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'Africa/Dakar' }).format(new Date()), R, y + 20.5, { align: 'right' });
@@ -335,7 +344,7 @@
         font('bold', 8.5, [255, 255, 255]); txt('DÉSIGNATION', L + 4, y); txt('QTÉ × PRIX', cQ, y, { align: 'right' }); txt('MONTANT', cM, y, { align: 'right' });
         y += 9;
       };
-      var room = function (h) { if (y + h > 262) { doc.addPage(); col('setFillColor', RED); doc.rect(0, 0, 210, 4, 'F'); y = 18; head(); } };
+      var room = function (h) { if (y + h > 251) { doc.addPage(); col('setFillColor', RED); doc.rect(0, 0, 210, 4, 'F'); y = 18; head(); } };
       head();
       var section = function (title, rows, sub) {
         if (!rows.length) return; room(18);
@@ -354,7 +363,7 @@
       section("Main d'œuvre", (r.labor || []).map(function (l) { return [l.desc, '', l.amount, l.who ? 'Mécanicien : ' + l.who : '']; }), s.mo);
       section('Diagnostic', (r.diag || []).map(function (l) { return [l.desc, '', l.amount, '']; }), s.diag);
       // Récapitulatif et totaux
-      room(52); y += 2;
+      room(50); y += 1;
       var bx = 112, bw = R - bx;
       col('setFillColor', SOFT); col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(bx, y, bw, 33, 2.5, 2.5, 'FD');
       var ln = function (k, v, yy, b) { font(b ? 'bold' : 'normal', b ? 11 : 9.5, b ? INK : MID); txt(k, bx + 5, yy); font('bold', b ? 12 : 10, INK); txt(F(v), R - 5, yy, { align: 'right' }); };
@@ -369,6 +378,24 @@
       font('bold', 12, INK); txt('Merci de votre confiance !', L, y + 7);
       font('normal', 8.8, MID);
       txt(doc.splitTextToSize(T('Paiement en espèces, Wave ou Orange Money. Les pièces remplacées peuvent être récupérées sur demande. Pour toute question sur cette facture : ' + (C.contacts || []).map(function (c) { return c[0] + ' ' + c[1]; }).join(' ou ') + '.'), bx - L - 10), L, y + 13);
+      // Publicité : la boutique en ligne, avec un code QR à scanner
+      var py = 252;
+      col('setFillColor', [255, 245, 245]); col('setDrawColor', [245, 205, 208]); doc.setLineWidth(0.3); doc.roundedRect(L, py, W, 20.5, 2.5, 2.5, 'FD');
+      col('setFillColor', RED); doc.rect(L, py + 4, 1.4, 14, 'F');
+      var tx = L + 6;
+      if (QR) {
+        try {
+          var q = QR(0, 'M'); q.addData(SHOP); q.make();
+          var nm = q.getModuleCount(), sz = 15.5, cell = sz / nm, qx = R - sz - 3, qy = py + 2;
+          col('setFillColor', [255, 255, 255]); doc.rect(qx - 0.8, qy - 0.8, sz + 1.6, sz + 1.6, 'F'); col('setFillColor', INK);
+          for (var rr = 0; rr < nm; rr++) for (var cc = 0; cc < nm; cc++) if (q.isDark(rr, cc)) doc.rect(qx + cc * cell, qy + rr * cell, cell + 0.02, cell + 0.02, 'F');
+          doc.link(qx, qy, sz, sz, { url: SHOP });
+          font('normal', 7, MID); txt('Scannez-moi', qx - 2, py + 17, { align: 'right' });
+        } catch (e) {}
+      }
+      font('bold', 10.5, INK); txt('Vos pièces BMW et l\'entretien de votre véhicule, aussi en ligne', tx, py + 7);
+      font('bold', 13, RED); txt(SITE, tx, py + 13.5); doc.link(tx, py + 9.5, doc.getTextWidth(SITE), 5.5, { url: SHOP });
+      font('normal', 8.3, MID); txt('Boutique Saloum Automobile · Boutique Agro : fruits, légumes et poissons · livraison à Dakar et en région', tx, py + 18.5);
       // Pied de page noir
       var n = doc.getNumberOfPages();
       for (var i = 1; i <= n; i++) {
