@@ -163,7 +163,7 @@
       var eb = document.getElementById('edBtn'); if (eb) eb.onclick = function () { editSheet(p); };
       var sp = document.getElementById('spBtn'); if (sp) sp.onclick = function () { spinSheet(p); };
       var sv = document.getElementById('spV');
-      if (sv && window.SPIN && sv.dataset.v !== String(p.spin.v)) { sv.dataset.v = p.spin.v; SPIN.load(a.db, p.id).then(function (rows) { if (rows.length) SPIN.viewer(sv, rows, { alt: p.name }); else sv.innerHTML = '<div class="empty">Vue 360° introuvable.</div>'; }).catch(function () { sv.innerHTML = '<div class="empty">Lecture refusée.</div>'; }); }
+      if (sv && window.SPIN && sv.dataset.v !== String(p.spin.v)) { sv.dataset.v = p.spin.v; SPIN.load(a.db, p.id).then(function (rows) { if (rows.length) SPIN.viewer(sv, rows, { alt: p.name, hint: 'Glissez pour tourner · double-touchez pour zoomer' }); else sv.innerHTML = '<div class="empty">Vue 360° introuvable.</div>'; }).catch(function () { sv.innerHTML = '<div class="empty">Lecture refusée.</div>'; }); }
       el.querySelectorAll('[data-mv]').forEach(function (b) { b.onclick = function () { moveSheet(p, b.dataset.mv); }; });
     };
     a.sub(a.db.collection('products').doc(id).onSnapshot(function (d) { p = d.exists ? Object.assign({ id: d.id }, d.data()) : null; draw(); }, function () { p = null; draw(); }));
@@ -259,7 +259,7 @@
           inp.onchange = function () {
             var f = this.files[0], i = +this.dataset.v, st = $('spS' + i); if (!f) return;
             st.textContent = 'Préparation des images…';
-            SPIN.framesFromVideo(f, function (k, n) { st.textContent = 'Préparation des images… ' + Math.round(k * 100 / n) + ' %'; })
+            SPIN.framesFromVideo(f, function (k, n) { st.textContent = 'Préparation des images… ' + Math.round(k * 100 / n) + ' %'; }, true)
               .then(function (fr) { rows[i] = fr; st.innerHTML = '✓ ' + fr.length + ' images prêtes'; preview(); })
               .catch(function (e) { st.textContent = (e && e.message) || 'Vidéo illisible, réessayez'; });
             this.value = '';
@@ -267,7 +267,8 @@
         });
         $('spGo').onclick = function () {
           var b = this, ok = rows.filter(Boolean); b.disabled = true; b.textContent = 'Enregistrement…';
-          SPIN.save(a.db, p.id, ok, a.S.email).then(function (info) {
+          (SPIN.saveHQ ? SPIN.saveHQ(a.db, p.id, ok, a.S.email, function (k, n) { b.textContent = 'Envoi en haute qualité… ' + Math.round(k * 100 / n) + ' %'; })
+            .catch(function (e) { b.textContent = 'Enregistrement…'; a.toast('Haute qualité indisponible, enregistrement en qualité normale'); return SPIN.save(a.db, p.id, ok, a.S.email); }) : SPIN.save(a.db, p.id, ok, a.S.email)).then(function (info) {
             return a.db.collection('products').doc(p.id).update({ spin: { n: info.n, rows: info.rows, v: info.v }, updatedAt: Date.now(), updatedBy: a.S.email });
           }).then(function () { a.log('stock', a.myName() + ' a ajouté la vue 360° de « ' + p.name + ' »'); close(); a.toast('Vue 360° enregistrée, visible sur la boutique'); })
             .catch(function (e) { b.disabled = false; b.textContent = 'Enregistrer la vue 360°'; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
