@@ -200,13 +200,21 @@
     a.sheet('<h2>Vente enregistrée</h2><div class="card kpi" style="text-align:center"><div class="t">Ticket ' + a.esc(s.no) + '</div><div class="v">' + a.fmt(s.total) + ' F</div>' +
       (s.pay === 'especes' ? '<div class="small">Monnaie à rendre : <b>' + a.fmt(s.change) + ' F</b> <button type="button" class="btn sm ghost say" id="dSay">' + a.I.sound + 'Écouter</button></div>' : '<div class="small muted">' + PAY[s.pay] + '</div>') + '</div>' +
       (s.offline ? '<div class="note warn">Pas de réseau : la vente est gardée sur cet appareil et partira dès le retour du réseau.</div>' : '') +
-      (wa ? '<a class="btn full wa" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(ticketText(s)) + '">Envoyer le ticket par WhatsApp</a>' : '') +
+      '<button class="btn full wa" id="dInv">Envoyer la facture en PDF</button>' +
+      (wa ? '<a class="small center" style="display:block" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(ticketText(s)) + '">ou envoyer le ticket en simple message</a>' : '') +
       '<button class="btn ghost full" id="dPrint">Imprimer le ticket</button><button class="btn full" id="dNew">Nouvelle vente</button>',
       function (el, close) {
         el.querySelector('#dNew').onclick = close;
         var ds = el.querySelector('#dSay'); if (ds) ds.onclick = function () { a.say('Monnaie à rendre : ' + a.fmt(s.change) + ' F'); };
         el.querySelector('#dPrint').onclick = function () { printTicket(s); };
+        el.querySelector('#dInv').onclick = function () { sendInvoice(this, s); };
       });
+  }
+  function sendInvoice(b, s) {
+    var a = A(), D = window.SU_DOCS; if (!D) return a.toast('Mettez le logiciel à jour');
+    var nm = (s.client && s.client.name) || '', C = window.SU_COMPANY || {};
+    var msg = 'Bonjour' + (nm ? ' ' + nm : '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe');
+    D.busy(b, function () { return D.saleInvoice(s).then(function (blob) { return D.share(blob, 'Facture-' + s.no + '.pdf', msg, s.client && s.client.phone); }); });
   }
   function printTicket(s) {
     var w = window.open('', '_blank', 'width=380,height=600'); if (!w) return A().toast('Autorisez les fenêtres pour imprimer');
@@ -234,9 +242,10 @@
         return '<div class="item' + (x.status === 'annulee' ? ' alert' : '') + '" style="align-items:flex-start"><span class="time">' + a.D_TIME.format(t) + '</span><div class="grow"><b>' + esc(x.no) + '</b> · ' + a.fmt(x.total) + ' F · ' + PAY[x.pay] +
           '<div class="small muted ellipsis">' + esc(x.items.map(function (i) { return i.name + ' ×' + a.fmt(i.qty); }).join(', ')) + (x.client && x.client.name ? ' · ' + esc(x.client.name) : '') + ' · ' + esc(x.byName || x.by) + '</div>' +
           (x.status === 'annulee' ? '<div class="small" style="color:var(--orange)">Annulée : ' + esc(x.cancelReason || '') + '</div>' : '') + '</div>' +
-          '<div class="row" style="gap:6px">' + (x.status !== 'annulee' && a.can(['vendeur', 'magasinier', 'agro']) && window.SU_CLIENTS ? '<button class="btn sm ghost" data-r="' + esc(x.id) + '">Retour</button>' : '') + (a.S.owner && x.status !== 'annulee' ? '<button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button>' : '') + '</div></div>';
+          '<div class="row" style="gap:6px">' + (x.status !== 'annulee' ? '<button class="btn sm ghost" data-inv="' + esc(x.id) + '">Facture</button>' : '') + (x.status !== 'annulee' && a.can(['vendeur', 'magasinier', 'agro']) && window.SU_CLIENTS ? '<button class="btn sm ghost" data-r="' + esc(x.id) + '">Retour</button>' : '') + (a.S.owner && x.status !== 'annulee' ? '<button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button>' : '') + '</div></div>';
       }).join('') : '<div class="empty">Aucune vente aujourd\'hui.</div>';
       document.querySelectorAll('#dList [data-r]').forEach(function (b) { b.onclick = function () { window.SU_CLIENTS.returnSheet(l.filter(function (x) { return x.id === b.dataset.r; })[0], null); }; });
+      document.querySelectorAll('#dList [data-inv]').forEach(function (b) { b.onclick = function () { sendInvoice(b, l.filter(function (x) { return x.id === b.dataset.inv; })[0]); }; });
       document.querySelectorAll('#dList [data-x]').forEach(function (b) { b.onclick = function () { cancelSale(l.filter(function (x) { return x.id === b.dataset.x; })[0]); }; });
     }, function () { document.getElementById('dList').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   }

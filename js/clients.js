@@ -28,6 +28,28 @@
     a.sub(a.db.collection('payments').onSnapshot(on('pays'), fail('pays')));
     a.sub(a.db.collection('returns').onSnapshot(on('rets'), fail('rets')));
   }
+  function dateOf(s) { return s.oldAt ? new Date(s.oldAt) : (A().toDate(s.at) || new Date()); }
+  /* Habitudes de paiement : visibles seulement par le gérant et le compte de l'entreprise, jamais imprimées pour le client. */
+  function habits(mine, pays, info, sales) {
+    var a = A(), esc = a.esc, d = function (x) { return a.cap(new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(x)); };
+    var firsts = mine.map(dateOf).concat(sales.map(dateOf));
+    (info && info.hist || []).forEach(function (h) { var m = String(h.d || '').split('/'); if (m.length === 3) firsts.push(new Date(+m[2], m[1] - 1, +m[0])); });
+    var since = firsts.length ? new Date(Math.min.apply(null, firsts)) : null;
+    var lastP = pays.slice().sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); })[0];
+    var closed = mine.filter(function (s) { return s.left <= 0; }).map(function (s) { var mp = pays.filter(function (p) { return p.saleId === s.id; }).map(function (p) { return a.toDate(p.at) || 0; }); return mp.length ? (Math.max.apply(null, mp) - dateOf(s)) / 86400000 : null; }).filter(function (x) { return x !== null; });
+    var avg = closed.length ? Math.round(closed.reduce(function (t, x) { return t + x; }, 0) / closed.length) : null, onTime = closed.filter(function (x) { return x <= 30; }).length;
+    var open = mine.filter(function (s) { return s.left > 0; }), oldest = open.length ? Math.max.apply(null, open.map(function (s) { return Math.floor((Date.now() - dateOf(s)) / 86400000); })) : 0;
+    var hist = (info && info.hist) || [], hPaid = hist.filter(function (h) { return !(h.r > 0); }).length;
+    var row = function (k, v, c) { return '<div class="item"><span class="grow muted small">' + k + '</span><b' + (c ? ' style="color:var(--' + c + ')"' : '') + '>' + v + '</b></div>'; };
+    return '<div class="card"><div class="card-h">Habitudes de paiement <span class="badge grey">visible par vous seulement</span></div><div class="list">' +
+      (since ? row('Client depuis', esc(d(since))) : '') +
+      row('Dernier paiement', lastP ? esc(a.fmt(lastP.amount)) + ' F le ' + esc(new Intl.DateTimeFormat('fr-FR').format(a.toDate(lastP.at) || new Date())) : 'aucun dans le nouveau logiciel') +
+      (avg !== null ? row('Paie en moyenne', 'en ' + avg + ' jour' + (avg > 1 ? 's' : '')) : '') +
+      (closed.length ? row('Factures à crédit payées à temps (30 jours)', onTime + ' sur ' + closed.length, onTime === closed.length ? 'vert' : 'orange') : '') +
+      (open.length ? row('Plus ancienne facture à payer', oldest + ' jour' + (oldest > 1 ? 's' : ''), oldest > 30 ? 'orange' : '') : '') +
+      (hist.length ? row('Ancien logiciel', hist.length + ' facture' + (hist.length > 1 ? 's' : '') + ', ' + hPaid + ' payée' + (hPaid > 1 ? 's' : '') + ' en entier', hPaid === hist.length ? 'vert' : '') : '') +
+      '</div></div>';
+  }
   function age(s) { var t = s.oldAt ? new Date(s.oldAt) : A().toDate(s.at); return t ? Math.floor((Date.now() - t) / 86400000) : 0; }
 
   // ---------- Liste des clients ----------
@@ -91,10 +113,12 @@
         '<div class="head"><div><h1 style="font-size:22px">' + esc(name) + '</h1><div class="muted small">' + esc(prettyPhone(key)) + (info && info.note ? ' · ' + esc(info.note) : '') + '</div></div><div class="row">' +
         '<a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/' + key + (due > 0 ? '?text=' + encodeURIComponent(msg) : '') + '">' + (due > 0 ? 'Relancer' : 'WhatsApp') + '</a>' +
         (due > 0 ? '<button class="btn sm ghost" data-paylink data-amount="' + due + '" data-ref="' + esc(open.map(function (s) { return s.no; }).join(', ').slice(0, 60)) + '" data-name="' + esc(name) + '" data-phone="' + esc(key) + '">Lien de paiement</button>' : '') +
+        (due > 0 ? '<button class="btn sm" id="cSt">Envoyer le relevé</button>' : '') +
         (canPay() ? '<button class="btn sm ghost" id="cEd">Modifier</button>' : '') + '</div></div>' +
         '<div class="grid4"><div class="card kpi"><div class="t">Me doit</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div><div class="small muted">' + open.length + ' facture(s) ouverte(s)</div></div>' +
         '<div class="card kpi"><div class="t">Achats au comptoir</div><div class="v">' + a.fmt(bought) + ' F</div><div class="small muted">' + sales.length + ' vente(s)</div></div>' +
         '<div class="card kpi"><div class="t">Commandes sur le site</div><div class="v">' + orders.length + '</div><div class="small muted">' + a.fmt(orders.reduce(function (t, o) { return t + (o.total || 0); }, 0)) + ' F</div></div></div>' +
+        (a.S.owner ? habits(mine, pays, info, sales) : '') +
         (due > 0 && canPay() ? '<button class="btn full" id="cPay">Encaisser un paiement</button>' : '') +
         '<div class="card"><div class="card-h">Factures à crédit</div><div class="list">' + (mine.length ? mine.map(function (s) {
           var t = s.oldAt ? new Date(s.oldAt) : a.toDate(s.at);
@@ -113,6 +137,19 @@
         (orders.length ? '<div class="card"><div class="card-h">Commandes sur le site</div><div class="list">' + orders.map(function (o) { return '<a class="item" href="#/commandes/' + encodeURIComponent(o.id) + '"><span class="grow"><b>' + esc(o.no) + '</b> · ' + a.fmt(o.total) + ' F</span><span class="badge grey">' + esc(o.status) + '</span></a>'; }).join('') + '</div></div>' : '');
       var e = el.querySelector('#cEd'); if (e) e.onclick = function () { editClient({ key: key, name: name, phone: (info && info.phone) || prettyPhone(key), note: info && info.note }); };
       var p = el.querySelector('#cPay'); if (p) p.onclick = function () { paySheet(key, name, open); };
+      var st = el.querySelector('#cSt'); if (st) st.onclick = function () {
+        var b = this, D = window.SU_DOCS; if (!D) return a.toast('Mettez le logiciel à jour');
+        var items = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); }).map(function (s) {
+          var mp = pays.filter(function (p) { return p.saleId === s.id; }).sort(function (x, y) { return (a.toDate(x.at) || 0) - (a.toDate(y.at) || 0); });
+          return { no: s.no, date: dateOf(s), days: Math.floor((Date.now() - dateOf(s)) / 86400000), legacy: !!s.legacy,
+            lines: (s.items || []).map(function (i) { return [i.name + (i.ref ? ' · ' + i.ref : ''), a.fmt(i.qty) + ' × ' + a.fmt(i.price), Math.round(i.qty * i.price)]; }),
+            total: s.legacy ? (s.oldTotal || s.total) : s.total, paidBefore: s.legacy ? (s.oldPaid || 0) : 0,
+            pays: mp.map(function (p) { return [a.toDate(p.at) || new Date(), D.PAYL[p.mode] || p.mode || '', p.amount || 0]; }), left: s.left };
+        });
+        var phone = (info && info.phone) || prettyPhone(key), veh = '';
+        var msg = 'Bonjour ' + name + ', voici le relevé de vos factures à payer : il reste ' + a.fmt(due) + ' F au ' + a.cap(a.D_DAY.format(new Date())) + '. Vous pouvez payer par Wave ou Orange Money au ' + ((((window.SU_SHOP || {}).pay || {}).wave || {}).number || '77 948 36 90') + '. Merci de votre confiance.\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe');
+        D.busy(b, function () { return D.statement({ client: { name: name, phone: /^ancien-/.test(key) ? '' : phone, vehicle: veh }, items: items }).then(function (blob) { return D.share(blob, 'Releve-' + name.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30) + '.pdf', msg, /^ancien-/.test(key) ? '' : key); }); });
+      };
       el.querySelectorAll('[data-ret]').forEach(function (b) { b.onclick = function () { returnSheet(sales.filter(function (s) { return s.id === b.dataset.ret; })[0], debts); }; });
     };
     a.sub(a.db.collection('clients').doc(key).onSnapshot(function (d) { info = d.exists ? d.data() : null; draw(); }, function () {}));

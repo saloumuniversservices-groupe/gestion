@@ -79,7 +79,7 @@
         '<div class="head"><div><h1 style="font-size:22px">' + esc(o.no) + '</h1><div class="row" style="gap:6px;margin-top:4px">' + shopBadge(o) + stBadge(o.status) + '</div></div></div>' +
         '<div class="card"><div class="item"><div class="grow"><b>' + esc(o.name) + '</b><div class="small muted">' + esc(o.phone) + (o.zone ? ' · ' + esc(o.zone) : '') + (o.date ? ' · ' + esc(o.date) : '') + (o.slot ? ' · ' + esc(o.slot) : '') + '</div>' +
         (o.address ? '<div class="small">' + esc(o.address) + '</div>' : '') + (o.pay ? '<div class="small muted">Paiement prévu : ' + esc(PAY[o.pay] || o.pay) + '</div>' : '') + '</div>' +
-        '<a class="btn sm wa" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(waText(o, '')) + '" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm ghost" href="tel:+' + wa + '">Appeler</a></div>' +
+        (o.type !== 'devis' && o.total > 0 && o.status !== 'annulee' ? '<button class="btn sm ghost" id="oInv">Facture PDF</button>' : '') + '<a class="btn sm wa" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(waText(o, '')) + '" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm ghost" href="tel:+' + wa + '">Appeler</a></div>' +
         (o.status !== 'annulee' && o.status !== 'payee' && !o.paidWith && o.total > 0 ? '<div class="item"><span class="grow small muted">Le client paie à distance' + (o.pay === 'wave' || o.pay === 'om' ? ' (il a choisi ' + esc(PAY[o.pay] || o.pay) + ')' : '') + '</span><button class="btn sm" data-paylink data-amount="' + o.total + '" data-ref="' + esc('commande ' + o.no) + '" data-order="' + esc(o.no) + '" data-name="' + esc(o.name) + '" data-phone="' + esc(o.phone) + '">Envoyer le lien de paiement</button></div>' : '') + '</div>' +
         (o.type === 'devis' ? '<div class="card"><div class="card-h">Demande de devis · ' + esc(o.service || '') + '</div><div style="padding:12px 14px;white-space:pre-line">' + esc(o.details || '') + '</div></div>'
           : '<div class="card"><div class="list">' + items + (o.fee ? '<div class="item"><span class="grow muted">Livraison</span><span>' + a.fmt(o.fee) + ' F</span></div>' : '') + '<div class="item"><b class="grow">Total</b><b>' + a.fmt(o.total) + ' F</b></div></div></div>') +
@@ -90,6 +90,11 @@
         (canAct() ? actions(o) : '');
       el.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { go(o, b.dataset.go); }; });
       waveCheck(o, el);
+      var ib = el.querySelector('#oInv'); if (ib) ib.onclick = function () {
+        var D = window.SU_DOCS; if (!D) return a.toast('Mettez le logiciel à jour');
+        var msg = 'Bonjour ' + (o.name || '') + ', voici votre facture ' + o.no + ' (' + a.fmt(o.total) + ' F). Merci de votre confiance.\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe');
+        D.busy(ib, function () { return D.orderInvoice(o).then(function (blob) { return D.share(blob, 'Facture-' + o.no + '.pdf', msg, o.phone); }); });
+      };
       var cb = el.querySelector('#oCancel'); if (cb) cb.onclick = function () { cancelSheet(o); };
     };
     a.sub(a.db.collection('orders').doc(id).onSnapshot(function (d) {
