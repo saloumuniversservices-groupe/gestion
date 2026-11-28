@@ -9,6 +9,8 @@
   var ALL = 'Tous les lieux';
   var st = { filter: 'tous', q: '', site: ALL, shown: 60 };
   var FC = { fruits: 'agro', legumes: 'legumes', poissons: 'tilapia' };
+  function families(list) { var m = {}; (list || cache.products || []).forEach(function (p) { if (p.family) m[p.family] = 1; }); return Object.keys(m).sort(function (x, y) { return x.localeCompare(y, 'fr'); }); }
+  st.fam = '';
   var cache = { products: null, priv: {} };
 
   function A() { return window.SU; }
@@ -72,7 +74,8 @@
       '<label class="search">' + a.I.search + '<input id="pq" type="search" autocomplete="off" placeholder="Nom, référence, code-barres, modèle…" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
       ('BarcodeDetector' in window ? '<button class="icon-btn" id="scanBtn" type="button" aria-label="Scanner un code-barres">' + SCAN + '</button>' : '') + '</label>' +
       '<div class="chips" id="pChips">' + chips.map(function (c) { return '<button class="chip' + (st.filter === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '<span class="cnt" data-c="' + c[0] + '"></span></button>'; }).join('') + '</div>' +
-      (SITES.length ? '<label class="row small muted">Lieu : <select class="input sm-input" id="pSite"><option>' + ALL + '</option>' + SITES.map(function (s) { return '<option' + (s === st.site ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label>' : '') +
+      '<div class="row" style="gap:12px;flex-wrap:wrap"><label class="row small muted">Rayon : <select class="input sm-input" id="pFam"><option value="">Tous les rayons</option></select></label>' +
+      (SITES.length ? '<label class="row small muted">Lieu : <select class="input sm-input" id="pSite"><option>' + ALL + '</option>' + SITES.map(function (s) { return '<option' + (s === st.site ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label>' : '') + '</div>' +
       '<div class="card list" id="pList"><div class="empty">Chargement…</div></div>' +
       '<div id="pMore"></div></div>');
     var list = [];
@@ -83,7 +86,7 @@
       var counts = { tous: 0, auto: 0, fruits: 0, legumes: 0, poissons: 0, commander: 0, rupture: 0, horsligne: 0 };
       var match = list.filter(function (p) {
         if (q) {
-          var hay = norm([p.name, p.ref, p.barcode, (p.models || []).join(' '), catOf(p.cat).label].join(' '));
+          var hay = norm([p.name, p.ref, p.barcode, p.family, (p.models || []).join(' '), catOf(p.cat).label].join(' '));
           if (hay.indexOf(q) < 0 && norm(p.ref).replace(/ /g, '').indexOf(qc) < 0 && String(p.barcode || '') !== st.q.trim()) return false;
         }
         return true;
@@ -97,13 +100,16 @@
       var f = st.filter;
       var rows = match.filter(function (p) {
         var l = level(p, st.site), sh = catOf(p.cat).shop;
+        if (st.fam && p.family !== st.fam) return false;
         return f === 'tous' || (f === 'auto' && sh === 'auto') || (FC[f] && p.cat === FC[f]) || (f === 'commander' && (l === 'low' || l === 'out')) || (f === 'rupture' && l === 'out') || (f === 'horsligne' && p.visible === false);
       });
+      var fs = document.getElementById('pFam');
+      if (fs) { var fams = families(list.filter(function (p) { var sh = catOf(p.cat).shop; return f === 'auto' ? sh === 'auto' : FC[f] ? p.cat === FC[f] : true; })); if (st.fam && fams.indexOf(st.fam) < 0) fams.push(st.fam); var html = '<option value="">Tous les rayons</option>' + fams.map(function (x) { return '<option' + (x === st.fam ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); if (fs.dataset.h !== html) { fs.innerHTML = html; fs.dataset.h = html; } fs.parentNode.hidden = !fams.length; }
       var c = document.getElementById('pCount'); if (c) c.textContent = a.fmt(list.length) + ' produit' + (list.length > 1 ? 's' : '') + (rows.length !== list.length ? ' · ' + a.fmt(rows.length) + ' affiché' + (rows.length > 1 ? 's' : '') : '');
       el.innerHTML = rows.length ? rows.slice(0, st.shown).map(function (p) {
         var price = p.promo ? '<s class="muted">' + a.fmt(p.price) + '</s> ' + a.fmt(p.promo) : a.fmt(p.price);
         return '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '">' + thumb(p) + '<div class="grow"><div class="ellipsis"><b>' + esc(p.name || 'Sans nom') + '</b></div>' +
-          '<div class="small muted ellipsis">' + (p.ref ? esc(p.ref) + ' · ' : '') + esc(catOf(p.cat).shop === 'auto' ? 'Auto' : catOf(p.cat).label) + ' · ' + price + ' F' + (p.unit && p.unit !== 'piece' ? '/' + esc(unitOf(p)) : '') + (p.visible === false ? ' · hors ligne' : '') + '</div></div>' + stockBadge(p, st.site) + '</a>';
+          '<div class="small muted ellipsis">' + (p.ref ? esc(p.ref) + ' · ' : '') + esc(p.family || (catOf(p.cat).shop === 'auto' ? 'Auto' : catOf(p.cat).label)) + ' · ' + price + ' F' + (p.unit && p.unit !== 'piece' ? '/' + esc(unitOf(p)) : '') + (p.visible === false ? ' · hors ligne' : '') + '</div></div>' + stockBadge(p, st.site) + '</a>';
       }).join('') : '<div class="empty">' + (list.length ? 'Aucun produit pour cette recherche.' : 'Aucun produit pour le moment.' + (a.can(['magasinier', 'agro']) ? ' Ajoutez-en un ou importez votre liste.' : '')) + '</div>';
       var more = document.getElementById('pMore');
       if (more) {
@@ -116,6 +122,7 @@
       var b = e.target.closest('[data-f]'); if (!b) return; st.filter = b.dataset.f; st.shown = 60;
       this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw();
     };
+    var pf = document.getElementById('pFam'); if (pf) pf.onchange = function () { st.fam = this.value; st.shown = 60; draw(); };
     var ps = document.getElementById('pSite'); if (ps) ps.onchange = function () { st.site = this.value; draw(); };
     var ab = document.getElementById('addBtn'); if (ab) ab.onclick = function () { editSheet(null); };
     var ib = document.getElementById('impBtn'); if (ib) ib.onclick = importSheet;
@@ -234,6 +241,7 @@
       '<label class="field"><span>Nom du produit</span><input class="input" id="eName" maxlength="120" value="' + esc(p.name || '') + '"></label>' +
       '<div class="grid2f"><label class="field"><span>Catégorie</span><select class="input" id="eCat">' + cats.map(function (c) { return '<option value="' + c.id + '"' + (c.id === p.cat ? ' selected' : '') + '>' + esc(c.label) + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>Vendu par</span><select class="input" id="eUnit">' + Object.keys(UNITS).map(function (k) { return '<option value="' + k + '"' + (k === (p.unit || 'piece') ? ' selected' : '') + '>' + UNITS[k] + '</option>'; }).join('') + '</select></label></div>' +
+      '<label class="field"><span>Rayon</span><input class="input" id="eFam" maxlength="60" list="eFamL" placeholder="ex. Moteur, Freinage, Fruits…" value="' + esc(p.family || '') + '"><datalist id="eFamL">' + families().map(function (f) { return '<option value="' + esc(f) + '">'; }).join('') + '</datalist></label>' +
       '<div class="grid2f"><label class="field"><span>Référence</span><input class="input" id="eRef" maxlength="60" value="' + esc(p.ref || '') + '"></label>' +
       '<label class="field"><span>Code-barres</span><div class="row"><input class="input" id="eBar" maxlength="40" inputmode="numeric" value="' + esc(p.barcode || '') + '">' + ('BarcodeDetector' in window ? '<button class="icon-btn" type="button" id="eScan" aria-label="Scanner">' + SCAN + '</button>' : '') + '</div></label></div>' +
       '<div class="grid2f"><label class="field"><span>Prix de vente (F)</span><input class="input" id="ePrice" type="number" inputmode="numeric" min="0" value="' + (p.price || '') + '"></label>' +
@@ -266,7 +274,7 @@
           var name = $('eName').value.trim(), price = +$('ePrice').value || 0, promo = +$('ePromo').value || 0;
           if (name.length < 2) return fail('Écrivez le nom du produit.');
           if (!(price > 0)) return fail('Écrivez le prix de vente.');
-          var d = { name: name, cat: $('eCat').value, unit: $('eUnit').value, ref: $('eRef').value.trim(), barcode: $('eBar').value.trim(), price: price, promo: promo > 0 && promo < price ? promo : 0,
+          var d = { name: name, cat: $('eCat').value, family: $('eFam').value.trim(), unit: $('eUnit').value, ref: $('eRef').value.trim(), barcode: $('eBar').value.trim(), price: price, promo: promo > 0 && promo < price ? promo : 0,
             alertAt: Math.max(0, +$('eAlert').value || 0), desc: $('eDesc').value.trim(), visible: $('eVis').checked, photo: photos[0] || '', photos: photos, updatedAt: Date.now(), updatedBy: a.S.email };
           if (d.cat === 'bmw') { d.cond = $('eCond').value; d.warranty = $('eWar').value.trim(); d.models = $('eModels').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 40); }
           if (JSON.stringify(d).length > 900000) return fail('Les photos sont trop lourdes : retirez-en une.');
