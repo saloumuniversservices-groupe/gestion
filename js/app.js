@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '29';
+  var APP_V = '30';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -165,7 +165,7 @@
   /* Message de paiement à distance (Wave, Orange Money), prêt à envoyer sur WhatsApp. */
   function payMessage(amount, ref, name, waveUrl) {
     var P = (window.SU_SHOP && window.SU_SHOP.pay) || {}, C = window.SU_COMPANY || {}, lines = [];
-    var w = P.wave || {}, o = P.om || {};
+    var w = P.wave || { on: true, number: window.SU_SHOP.wave || '+221 77 948 36 90' }, o = P.om || {};
     if (waveUrl) lines.push('• Wave (montant déjà rempli, confirmez avec votre code) : ' + waveUrl);
     else if (w.on !== false && (w.link || w.number || window.SU_SHOP.wave)) lines.push('• Wave' + (w.link ? ' : ' + w.link : '') + (w.number || window.SU_SHOP.wave ? ' (numéro ' + (w.number || window.SU_SHOP.wave) + ')' : ''));
     if (o.on && (o.code || o.number)) lines.push('• Orange Money' + (o.code ? ' : code marchand ' + o.code : '') + (o.number ? ' (numéro ' + o.number + ')' : ''));
