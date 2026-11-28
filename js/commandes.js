@@ -1,0 +1,197 @@
+/* Gestion SU — module Commandes boutiques (commandes passées sur le site).
+   Statuts : nouvelle → confirmee (le stock sort) → prete → livree → payee ; annulee (le stock revient). */
+(function () {
+  'use strict';
+  window.SU_VIEWS = window.SU_VIEWS || {};
+  var ST = [['nouvelle', 'Nouvelle'], ['confirmee', 'Confirmée'], ['prete', 'Prête'], ['livree', 'Livrée'], ['payee', 'Payée'], ['annulee', 'Annulée']];
+  var STL = {}; ST.forEach(function (s) { STL[s[0]] = s[1]; });
+  var FLOW = ['nouvelle', 'confirmee', 'prete', 'livree', 'payee'];
+  var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', livraison: 'À la livraison', virement: 'Virement' };
+  var st = { status: 'nouvelle', shop: 'toutes', q: '' };
+
+  function A() { return window.SU; }
+  function shopOf(o) { return o.cat === 'bmw' ? 'auto' : (o.cat === 'agro' || o.cat === 'tilapia') ? 'agro' : 'transport'; }
+  function shopBadge(o) { var s = shopOf(o); return s === 'auto' ? '<span class="badge auto">Boutique Auto</span>' : s === 'agro' ? '<span class="badge">Boutique Agro</span>' : '<span class="badge grey">' + (o.type === 'devis' ? 'Devis' : 'Transport') + '</span>'; }
+  function stBadge(s) { return '<span class="badge' + (s === 'nouvelle' ? '' : s === 'annulee' ? ' warn' : ' grey') + '">' + (STL[s] || s) + '</span>'; }
+  function mine(o) { var a = A(); if (a.S.owner || a.can(['vendeur', 'magasinier', 'comptable'])) return true; return a.can(['agro']) && shopOf(o) === 'agro'; }
+  function canAct() { return A().can(['vendeur', 'magasinier', 'agro']); }
+  function when(o) { var a = A(), t = o.createdAt ? new Date(o.createdAt) : null; if (!t) return ''; var d = Math.round((Date.now() - t) / 60000); return d < 60 ? 'il y a ' + Math.max(1, d) + ' min' : d < 1440 ? 'il y a ' + Math.round(d / 60) + ' h' : a.cap(a.D_DAY.format(t)); }
+  function phoneWa(p) { var d = String(p || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
+  function waText(o, s) {
+    var C = window.SU_COMPANY || {}, shop = shopOf(o) === 'auto' ? 'Saloum Automobile' : C.name;
+    var m = {
+      confirmee: 'Bonjour ' + o.name + ', votre commande ' + o.no + ' (' + A().fmt(o.total) + ' FCFA) est confirmée. Nous vous recontactons pour la ' + (o.zone && /retrait/i.test(o.zone) ? 'remise' : 'livraison') + (o.date ? ' le ' + o.date : '') + (o.slot ? ', ' + o.slot : '') + '.',
+      prete: 'Bonjour ' + o.name + ', votre commande ' + o.no + ' est prête' + (o.zone && /retrait/i.test(o.zone) ? ' : vous pouvez venir la retirer.' : ' et part en livraison.'),
+      livree: 'Bonjour ' + o.name + ', votre commande ' + o.no + ' a été livrée. Merci de votre confiance.',
+      annulee: 'Bonjour ' + o.name + ', votre commande ' + o.no + ' a été annulée. Contactez-nous pour toute question.'
+    }[s] || ('Bonjour ' + o.name + ', au sujet de votre commande ' + o.no + '.');
+    return m + '\n\n' + shop + (shop !== C.name ? ' · ' + C.name : '');
+  }
+
+  // ---------- Liste ----------
+  window.SU_VIEWS.commandes = function (arg) {
+    if (arg) return viewOrder(arg);
+    var a = A(), esc = a.esc;
+    a.shell('commandes', '<div class="stack"><div class="head"><div><h1>Commandes boutiques</h1><div class="muted">Les commandes des deux boutiques du site, au même endroit.</div></div></div>' +
+      '<label class="search">' + a.I.search + '<input id="oq" type="search" placeholder="Numéro, nom, téléphone…" aria-label="Chercher une commande" value="' + esc(st.q) + '"></label>' +
+      '<div class="chips" id="oSt">' + [['toutes', 'Toutes']].concat(ST).map(function (s) { return '<button class="chip' + (st.status === s[0] ? ' on' : '') + '" data-s="' + s[0] + '">' + s[1] + '<span class="cnt" data-c="' + s[0] + '"></span></button>'; }).join('') + '</div>' +
+      '<div class="chips" id="oSh">' + [['toutes', 'Les deux boutiques'], ['auto', 'Auto'], ['agro', 'Agro'], ['transport', 'Transport et devis']].map(function (s) { return '<button class="chip' + (st.shop === s[0] ? ' on' : '') + '" data-h="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="card list" id="oList"><div class="empty">Chargement…</div></div></div>');
+    var all = [];
+    var draw = function () {
+      var el = document.getElementById('oList'); if (!el) return;
+      var q = st.q.trim().toLowerCase(), qd = q.replace(/\D/g, '');
+      var base = all.filter(function (o) { return mine(o) && (st.shop === 'toutes' || shopOf(o) === st.shop) && (!q || (o.no + ' ' + o.name).toLowerCase().indexOf(q) >= 0 || (qd.length >= 3 && String(o.phone || '').replace(/\D/g, '').indexOf(qd) >= 0)); });
+      var cnt = {}; base.forEach(function (o) { cnt[o.status] = (cnt[o.status] || 0) + 1; }); cnt.toutes = base.length;
+      document.querySelectorAll('#oSt .cnt').forEach(function (c) { var n = cnt[c.dataset.c]; c.textContent = n ? ' · ' + n : ''; });
+      var rows = base.filter(function (o) { return st.status === 'toutes' || o.status === st.status; });
+      el.innerHTML = rows.length ? rows.slice(0, 200).map(function (o) {
+        return '<a class="item" href="#/commandes/' + encodeURIComponent(o.id) + '" style="align-items:flex-start"><div class="grow"><div class="row" style="gap:6px;flex-wrap:wrap"><b>' + esc(o.no) + '</b>' + shopBadge(o) + '</div>' +
+          '<div class="small muted ellipsis" style="margin-top:2px">' + esc(o.name) + ' · ' + (o.type === 'devis' ? esc(o.service || 'Devis') : a.fmt(o.total) + ' F') + ' · ' + esc(when(o)) + '</div></div>' + stBadge(o.status) + '</a>';
+      }).join('') : '<div class="empty">' + (all.length ? 'Aucune commande pour ce choix.' : 'Aucune commande pour le moment. Elles arrivent ici dès qu\'un client commande sur le site.') + '</div>';
+    };
+    document.getElementById('oq').oninput = function (e) { st.q = e.target.value; draw(); };
+    document.getElementById('oSt').onclick = function (e) { var b = e.target.closest('[data-s]'); if (!b) return; st.status = b.dataset.s; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
+    document.getElementById('oSh').onclick = function (e) { var b = e.target.closest('[data-h]'); if (!b) return; st.shop = b.dataset.h; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
+    a.sub(a.db.collection('orders').orderBy('createdAt', 'desc').limit(500).onSnapshot(function (q) {
+      all = []; q.forEach(function (d) { var o = d.data(); o.id = d.id; all.push(o); }); draw();
+    }, function () { var el = document.getElementById('oList'); if (el) el.innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
+  };
+
+  // ---------- Détail ----------
+  function viewOrder(id) {
+    var a = A(), esc = a.esc, o = null, prods = {};
+    a.shell('commandes', '<div class="stack" id="ov"><div class="card"><div class="empty">Chargement…</div></div></div>');
+    var draw = function () {
+      var el = document.getElementById('ov'); if (!el) return;
+      if (!o || !mine(o)) { el.innerHTML = '<a href="#/commandes" class="small">‹ Commandes</a><div class="card"><div class="empty">Commande introuvable.</div></div>'; return; }
+      var S = window.SU_STOCK, idx = FLOW.indexOf(o.status), hist = o.history || [];
+      var stepAt = function (s) { var h = hist.filter(function (x) { return x.st === s; }).pop(); return h ? a.D_TIME.format(new Date(h.at)) + ' · ' + a.cap(a.D_DAY.format(new Date(h.at))) : (s === 'nouvelle' && o.createdAt ? a.D_TIME.format(new Date(o.createdAt)) + ' · ' + a.cap(a.D_DAY.format(new Date(o.createdAt))) : ''); };
+      var items = (o.items || []).map(function (it) {
+        var p = prods[it.pid], q = p && S ? S.qtyAt(p, 'Tous les lieux') : null, short = o.status === 'nouvelle' && q !== null && q < it.qty;
+        return '<div class="item">' + (p && S ? S.thumb(p, 36) : '<span class="thumb ph" style="width:36px;height:36px">' + a.I.cube + '</span>') + '<div class="grow"><div>' + esc(it.name) + ' × ' + a.fmt(it.qty) + '</div><div class="small muted">' + (it.ref ? esc(it.ref) + ' · ' : '') + a.fmt(it.price) + ' F' +
+          (o.status === 'nouvelle' && q !== null ? ' · <span style="color:' + (short ? 'var(--orange)' : 'var(--vert)') + '">' + (short ? 'stock insuffisant (' + a.fmt(q) + ')' : a.fmt(q) + ' en stock') + '</span>' : '') + '</div></div><b>' + a.fmt(it.qty * it.price) + ' F</b></div>';
+      }).join('');
+      var wa = phoneWa(o.phone);
+      el.innerHTML = '<a href="#/commandes" class="small">‹ Commandes</a>' +
+        '<div class="head"><div><h1 style="font-size:22px">' + esc(o.no) + '</h1><div class="row" style="gap:6px;margin-top:4px">' + shopBadge(o) + stBadge(o.status) + '</div></div></div>' +
+        '<div class="card"><div class="item"><div class="grow"><b>' + esc(o.name) + '</b><div class="small muted">' + esc(o.phone) + (o.zone ? ' · ' + esc(o.zone) : '') + (o.date ? ' · ' + esc(o.date) : '') + (o.slot ? ' · ' + esc(o.slot) : '') + '</div>' +
+        (o.address ? '<div class="small">' + esc(o.address) + '</div>' : '') + (o.pay ? '<div class="small muted">Paiement prévu : ' + esc(PAY[o.pay] || o.pay) + '</div>' : '') + '</div>' +
+        '<a class="btn sm wa" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(waText(o, '')) + '" target="_blank" rel="noopener">WhatsApp</a><a class="btn sm ghost" href="tel:+' + wa + '">Appeler</a></div></div>' +
+        (o.type === 'devis' ? '<div class="card"><div class="card-h">Demande de devis · ' + esc(o.service || '') + '</div><div style="padding:12px 14px;white-space:pre-line">' + esc(o.details || '') + '</div></div>'
+          : '<div class="card"><div class="list">' + items + (o.fee ? '<div class="item"><span class="grow muted">Livraison</span><span>' + a.fmt(o.fee) + ' F</span></div>' : '') + '<div class="item"><b class="grow">Total</b><b>' + a.fmt(o.total) + ' F</b></div></div></div>') +
+        (o.note ? '<div class="note">' + esc(o.note) + '</div>' : '') +
+        (o.status === 'annulee' ? '<div class="note warn">Annulée' + (o.cancelReason ? ' : ' + esc(o.cancelReason) : '') + (o.stockBack ? ' · le stock a été remis' : '') + '</div>'
+          : '<div class="card steps">' + FLOW.map(function (s, i) { var done = i <= idx; return '<div class="step' + (done ? ' done' : '') + '"><span class="dot2"></span><span class="grow">' + STL[s] + '</span><span class="small muted">' + (done ? esc(stepAt(s)) : '') + '</span></div>'; }).join('') + '</div>') +
+        (o.paidWith ? '<div class="small muted">Payée par ' + esc(PAY[o.paidWith] || o.paidWith) + (o.paidAmount ? ' · ' + a.fmt(o.paidAmount) + ' F' : '') + '</div>' : '') +
+        (canAct() ? actions(o) : '');
+      el.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { go(o, b.dataset.go); }; });
+      var cb = el.querySelector('#oCancel'); if (cb) cb.onclick = function () { cancelSheet(o); };
+    };
+    a.sub(a.db.collection('orders').doc(id).onSnapshot(function (d) {
+      o = d.exists ? Object.assign({ id: d.id }, d.data()) : null; draw();
+      (o && o.items || []).forEach(function (it) { if (it.pid && !prods[it.pid]) { prods[it.pid] = null; a.db.collection('products').doc(it.pid).get().then(function (p) { if (p.exists) { prods[it.pid] = Object.assign({ id: p.id }, p.data()); draw(); } }).catch(function () {}); } });
+    }, function () { o = null; draw(); }));
+  }
+  function actions(o) {
+    var s = o.status, b = '';
+    if (s === 'nouvelle') b += '<button class="btn full" data-go="confirmee">Confirmer la commande</button><div class="small muted" style="text-align:center;margin-top:-6px">Confirmer fait sortir les articles du stock.</div>';
+    if (s === 'confirmee') b += '<button class="btn full" data-go="prete">Marquer comme prête</button>';
+    if (s === 'prete') b += '<button class="btn full" data-go="livree">Marquer comme livrée</button>';
+    if (s === 'livree' || (s === 'prete' && o.zone && /retrait/i.test(o.zone))) b += '<button class="btn ' + (s === 'livree' ? '' : 'ghost ') + 'full" data-go="payee">Encaisser le paiement</button>';
+    if (s !== 'annulee' && s !== 'payee') b += '<button class="btn danger full" id="oCancel">Annuler la commande</button>';
+    return b;
+  }
+  function setStatus(o, s, extra) {
+    var a = A(), b = a.db.batch(), up = Object.assign({ status: s, statusAt: Date.now(), statusBy: a.S.email, history: firebase.firestore.FieldValue.arrayUnion({ st: s, at: Date.now(), by: a.S.email }) }, extra || {});
+    b.update(a.db.collection('orders').doc(o.id), up);
+    if (o.no) b.set(a.db.collection('track').doc(o.no), { status: s }, { merge: true });
+    return b.commit();
+  }
+  function go(o, s) {
+    var a = A();
+    if (s === 'confirmee') return confirmSheet(o);
+    if (s === 'payee') return paySheet(o);
+    setStatus(o, s).then(function () {
+      a.log('vente', a.myName() + ' : commande ' + o.no + ' → ' + STL[s]);
+      notifySheet(o, s);
+    }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+  }
+  function notifySheet(o, s) {
+    var a = A(), wa = phoneWa(o.phone);
+    a.sheet('<h2>Commande ' + (STL[s] || s).toLowerCase() + '</h2><p class="muted" style="margin:0">Prévenir ' + a.esc(o.name) + ' ?</p>' +
+      '<div class="note" style="white-space:pre-line">' + a.esc(waText(o, s)) + '</div>' +
+      '<a class="btn full wa" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(waText(o, s)) + '">Envoyer par WhatsApp</a><button class="btn ghost full" id="nNo">Plus tard</button>',
+      function (el, close) { el.querySelector('#nNo').onclick = close; el.querySelector('.wa').addEventListener('click', function () { setTimeout(close, 300); }); });
+  }
+  function confirmSheet(o) {
+    var a = A(), S = window.SU_STOCK, sites = (S && S.SITES.length) ? S.SITES : ['Principal'];
+    var items = (o.items || []).filter(function (it) { return it.pid; });
+    a.sheet('<h2>Confirmer ' + a.esc(o.no) + '</h2><p class="muted" style="margin:0">' + items.length + ' article' + (items.length > 1 ? 's' : '') + ' vont sortir du stock.</p>' +
+      (sites.length > 1 ? '<label class="field"><span>Sortir du stock de</span><select class="input" id="cSite">' + sites.map(function (s) { return '<option>' + a.esc(s) + '</option>'; }).join('') + '</select></label>' : '') +
+      '<div id="cRes" class="small"></div><button class="btn full" id="cGo">Confirmer</button>',
+      function (el, close) {
+        var force = false;
+        el.querySelector('#cGo').onclick = function () {
+          var btn = this; btn.disabled = true;
+          var site = el.querySelector('#cSite') ? el.querySelector('#cSite').value : sites[0], taken = [], missing = [];
+          var seq = items.reduce(function (p, it) {
+            return p.then(function () {
+              return S.applyMove(it.pid, site, 'vente', it.qty, 'Commande ' + o.no, o.no).then(function () { taken.push({ pid: it.pid, qty: it.qty, site: site }); })
+                .catch(function (e) { missing.push(it.name + (e && e.message === 'NEG' ? ' (stock insuffisant)' : ' (produit introuvable)')); });
+            });
+          }, Promise.resolve());
+          seq.then(function () {
+            if (missing.length && !force) {
+              // Rendre ce qui a été pris, puis demander.
+              return Promise.all(taken.map(function (t) { return S.applyMove(t.pid, t.site, 'retour', t.qty, 'Annulation confirmation ' + o.no, o.no); })).then(function () {
+                taken = []; force = true; btn.disabled = false; btn.textContent = 'Confirmer quand même (stock à régulariser)';
+                el.querySelector('#cRes').innerHTML = '<div class="note warn">Impossible de sortir du stock : ' + a.esc(missing.join(', ')) + '. Vous pouvez confirmer quand même : ces articles seront à régulariser dans Produits et stock.</div>';
+                missing = [];
+              });
+            }
+            return setStatus(o, 'confirmee', { stockTaken: taken, stockMissing: missing }).then(function () {
+              a.log('vente', a.myName() + ' a confirmé la commande ' + o.no + ' (' + a.fmt(o.total) + ' F)' + (missing.length ? ' · sans stock : ' + missing.join(', ') : ''));
+              close(); notifySheet(o, 'confirmee');
+            });
+          }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
+        };
+      });
+  }
+  function paySheet(o) {
+    var a = A();
+    a.sheet('<h2>Encaisser ' + a.esc(o.no) + '</h2><div class="card kpi" style="text-align:center"><div class="t">Montant de la commande</div><div class="v">' + a.fmt(o.total) + ' F</div></div>' +
+      '<div class="field"><span>Payé par</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="pw" value="' + k + '"' + ((o.pay === k || (!o.pay && i === 0)) ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<label class="field"><span>Montant reçu (F)</span><input class="input" id="pAmt" type="number" inputmode="numeric" value="' + (o.total || 0) + '"></label>' +
+      '<button class="btn full" id="pGo">Enregistrer le paiement</button>',
+      function (el, close) {
+        el.querySelector('#pGo').onclick = function () {
+          var btn = this, amt = +el.querySelector('#pAmt').value || 0, pw = el.querySelector('input[name=pw]:checked').value;
+          if (!(amt > 0)) return a.toast('Écrivez le montant reçu');
+          btn.disabled = true;
+          setStatus(o, 'payee', { paidWith: pw, paidAmount: amt, paidAt: Date.now(), paidBy: a.S.email }).then(function () {
+            a.log('argent', a.myName() + ' a encaissé la commande ' + o.no + ' : ' + a.fmt(amt) + ' F (' + PAY[pw] + ')');
+            close(); a.toast('Paiement enregistré');
+          }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
+  function cancelSheet(o) {
+    var a = A(), S = window.SU_STOCK, taken = o.stockTaken || [];
+    a.sheet('<h2>Annuler ' + a.esc(o.no) + '</h2>' +
+      '<label class="field"><span>Motif (obligatoire)</span><select class="input" id="xWhy"><option>Le client a annulé</option><option>Client injoignable</option><option>Article indisponible</option><option>Commande en double</option><option>Fausse commande</option><option>Autre</option></select></label>' +
+      '<label class="field"><span>Précision</span><input class="input" id="xNote" maxlength="120"></label>' +
+      (taken.length ? '<div class="note">Les ' + taken.length + ' article' + (taken.length > 1 ? 's' : '') + ' sortis du stock y seront remis.</div>' : '') +
+      '<button class="btn danger full" id="xGo">Annuler la commande</button>',
+      function (el, close) {
+        el.querySelector('#xGo').onclick = function () {
+          var btn = this; btn.disabled = true;
+          var why = el.querySelector('#xWhy').value + (el.querySelector('#xNote').value.trim() ? ' · ' + el.querySelector('#xNote').value.trim() : '');
+          Promise.all(taken.map(function (t) { return S.applyMove(t.pid, t.site, 'retour', t.qty, 'Annulation ' + o.no, o.no); }))
+            .then(function () { return setStatus(o, 'annulee', { cancelReason: why, stockBack: taken.length > 0, stockTaken: [] }); })
+            .then(function () { a.log('annulation', a.myName() + ' a annulé la commande ' + o.no + ' (' + why + ')'); close(); notifySheet(o, 'annulee'); })
+            .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
+        };
+      });
+  }
+})();

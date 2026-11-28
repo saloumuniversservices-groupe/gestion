@@ -220,6 +220,7 @@
       return out;
     });
   }
+  window.SU_SCAN = function (cb) { scan(cb); };
   window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES };
 
   // ---------- Ajouter / modifier un produit ----------

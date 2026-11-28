@@ -1,0 +1,252 @@
+/* Gestion SU — module Caisse et ventes (comptoir).
+   Une vente = un ticket numéroté (V2026-00001), le stock baisse dans la même opération.
+   Sans réseau : la vente est gardée et part au retour du réseau (numéro provisoire). */
+(function () {
+  'use strict';
+  window.SU_VIEWS = window.SU_VIEWS || {};
+  var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', credit: 'À crédit' };
+  var cart = [], st = { q: '', shop: 'tout' }, products = [];
+  var ALL = 'Tous les lieux';
+
+  function A() { return window.SU; }
+  function S() { return window.SU_STOCK; }
+  function site() { var s = A().S.staff && A().S.staff.site; var list = S().SITES; return s && s !== ALL && list.indexOf(s) >= 0 ? s : (list[0] || 'Principal'); }
+  function priceOf(p) { return p.promo > 0 && p.promo < p.price ? p.promo : (p.price || 0); }
+  function total() { return cart.reduce(function (t, it) { return t + Math.round(it.qty * it.price); }, 0); }
+  function count() { return cart.reduce(function (t, it) { return t + (it.unit === 'kg' ? 1 : it.qty); }, 0); }
+  function canSell(p) { var a = A(); if (a.can(['vendeur', 'magasinier'])) return true; return a.can(['agro']) && (p.cat === 'agro' || p.cat === 'tilapia'); }
+  function phoneWa(p) { var d = String(p || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
+
+  // ---------- Écran de vente ----------
+  window.SU_VIEWS.caisse = function (arg) {
+    if (arg === 'jour') return viewDay();
+    var a = A(), esc = a.esc;
+    if (!a.can(['vendeur', 'magasinier', 'agro'])) return viewDay();
+    a.shell('caisse', '<div class="pos"><div class="pos-main stack">' +
+      '<div class="head"><div><h1>Caisse</h1><div class="muted small">' + esc(site()) + ' · ' + esc(a.myName()) + '</div></div><a class="btn ghost" href="#/caisse/jour">Ventes du jour</a></div>' +
+      '<label class="search">' + a.I.search + '<input id="cq" type="search" autocomplete="off" placeholder="Chercher ou scanner un produit" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
+      ('BarcodeDetector' in window ? '<button class="icon-btn" id="cScan" type="button" aria-label="Scanner un code-barres"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2M8 9v6M11 9v6M14 9v6M17 9v6"/></svg></button>' : '') + '</label>' +
+      '<div class="chips" id="cSh">' + [['tout', 'Tout'], ['auto', 'Auto'], ['agro', 'Agro']].map(function (s) { return '<button class="chip' + (st.shop === s[0] ? ' on' : '') + '" data-h="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="tiles" id="cTiles"><div class="empty">Chargement…</div></div></div>' +
+      '<aside class="pos-cart card" id="cCart"></aside></div>' +
+      '<div class="pos-bar" id="cBar"></div>');
+    var drawTiles = function () {
+      var el = document.getElementById('cTiles'); if (!el) return;
+      var q = st.q.trim().toLowerCase();
+      var l = products.filter(function (p) {
+        var sh = S().catOf(p.cat).shop;
+        if (!canSell(p)) return false;
+        if (st.shop !== 'tout' && sh !== st.shop) return false;
+        return !q || [p.name, p.ref, p.barcode].join(' ').toLowerCase().indexOf(q) >= 0;
+      });
+      el.innerHTML = l.length ? l.slice(0, 120).map(function (p) {
+        var qty = S().qtyAt(p, site()), out = qty !== null && qty <= 0;
+        return '<button class="tile card" data-id="' + esc(p.id) + '"' + (out ? ' disabled' : '') + '>' + S().thumb(p, 40) + '<span class="tn">' + esc(p.name) + '</span><span class="tp"><b>' + a.fmt(priceOf(p)) + ' F</b><span class="muted small">' + (qty === null ? '' : out ? 'rupture' : a.fmt(qty)) + '</span></span></button>';
+      }).join('') : '<div class="empty">' + (products.length ? 'Aucun produit.' : 'Aucun produit dans le stock. Ajoutez-les d\'abord dans Produits et stock.') + '</div>';
+    };
+    document.getElementById('cTiles').onclick = function (e) { var b = e.target.closest('[data-id]'); if (!b || b.disabled) return; add(b.dataset.id); };
+    document.getElementById('cq').oninput = function (e) {
+      st.q = e.target.value; drawTiles();
+      var exact = products.filter(function (p) { return p.barcode && p.barcode === st.q.trim(); })[0];
+      if (exact) { add(exact.id); e.target.value = ''; st.q = ''; drawTiles(); }
+    };
+    document.getElementById('cSh').onclick = function (e) { var b = e.target.closest('[data-h]'); if (!b) return; st.shop = b.dataset.h; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); drawTiles(); };
+    var sc = document.getElementById('cScan');
+    if (sc) sc.onclick = function () { scanOnce(function (code) { var p = products.filter(function (x) { return x.barcode === code; })[0]; if (p) add(p.id); else a.toast('Code ' + code + ' inconnu'); }); };
+    S().watchProducts(function (l) { products = l || []; drawTiles(); drawCart(); });
+    drawCart();
+  };
+  function scanOnce(cb) { if (window.SU_SCAN) window.SU_SCAN(cb); }
+  function add(id) {
+    var p = products.filter(function (x) { return x.id === id; })[0]; if (!p) return;
+    var it = cart.filter(function (x) { return x.pid === id; })[0];
+    var max = S().qtyAt(p, site());
+    if (it) { if (max !== null && it.qty + 1 > max && p.unit !== 'kg') return A().toast('Stock insuffisant : ' + A().fmt(max) + ' disponible'); it.qty += 1; }
+    else cart.push({ pid: id, name: p.name, ref: p.ref || '', unit: p.unit || 'piece', qty: 1, price: priceOf(p) });
+    drawCart();
+  }
+  function drawCart() {
+    var a = A(), esc = a.esc, el = document.getElementById('cCart'), bar = document.getElementById('cBar'); if (!el) return;
+    var t = total();
+    el.innerHTML = '<div class="card-h">Panier <span class="muted small">' + a.fmt(count()) + ' article' + (count() > 1 ? 's' : '') + '</span></div>' +
+      '<div class="list">' + (cart.length ? cart.map(function (it, i) {
+        return '<div class="item cart-it"><div class="grow"><div class="ellipsis"><b>' + esc(it.name) + '</b></div><div class="small muted">' + a.fmt(it.price) + ' F' + (it.unit !== 'piece' ? ' / ' + esc((window.SU_UNITS || {})[it.unit] || it.unit) : '') + '</div></div>' +
+          '<div class="qty"><button class="icon-btn" data-m="' + i + '" aria-label="Moins">−</button><button class="qv" data-e="' + i + '" aria-label="Changer la quantité">' + a.fmt(it.qty) + '</button><button class="icon-btn" data-p="' + i + '" aria-label="Plus">+</button></div>' +
+          '<b class="lt">' + a.fmt(Math.round(it.qty * it.price)) + '</b></div>';
+      }).join('') : '<div class="empty">Touchez un produit pour l\'ajouter.</div>') + '</div>' +
+      (cart.length ? '<div class="item"><b class="grow">Total</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div><div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:8px"><button class="btn full" id="cPay">Encaisser</button><button class="btn ghost sm" id="cClear">Vider le panier</button></div>' : '');
+    if (bar) bar.innerHTML = cart.length ? '<div class="grow"><div class="small muted">' + a.fmt(count()) + ' article' + (count() > 1 ? 's' : '') + '</div><b style="font-size:20px">' + a.fmt(t) + ' F</b></div><button class="btn ghost" id="cShow">Panier</button><button class="btn" id="cPay2">Encaisser</button>' : '';
+    if (bar) bar.hidden = !cart.length;
+    var on = function (sel, f) { el.querySelectorAll(sel).forEach(function (b) { b.onclick = f; }); };
+    on('[data-m]', function () { var it = cart[+this.dataset.m]; it.qty -= 1; if (it.qty <= 0) cart.splice(+this.dataset.m, 1); drawCart(); });
+    on('[data-p]', function () { var it = cart[+this.dataset.p]; var p = products.filter(function (x) { return x.id === it.pid; })[0], max = p ? S().qtyAt(p, site()) : null; if (max !== null && it.qty + 1 > max) return a.toast('Stock insuffisant'); it.qty += 1; drawCart(); });
+    on('[data-e]', function () { qtySheet(+this.dataset.e); });
+    var pay = function () { paySheet(); };
+    if (el.querySelector('#cPay')) el.querySelector('#cPay').onclick = pay;
+    if (el.querySelector('#cClear')) el.querySelector('#cClear').onclick = function () { cart = []; drawCart(); };
+    if (bar && bar.querySelector('#cPay2')) bar.querySelector('#cPay2').onclick = pay;
+    if (bar && bar.querySelector('#cShow')) bar.querySelector('#cShow').onclick = function () { document.getElementById('cCart').scrollIntoView({ behavior: 'smooth' }); };
+  }
+  function qtySheet(i) {
+    var a = A(), it = cart[i];
+    a.sheet('<h2>' + a.esc(it.name) + '</h2><label class="field"><span>Quantité' + (it.unit === 'kg' ? ' (kg, ex. 2,5)' : '') + '</span><input class="input" id="qN" type="number" inputmode="decimal" step="any" min="0" value="' + it.qty + '"></label>' +
+      (a.S.owner ? '<label class="field"><span>Prix unitaire (F)</span><input class="input" id="qP" type="number" inputmode="numeric" value="' + it.price + '"></label>' : '') +
+      '<button class="btn full" id="qOk">Valider</button><button class="btn danger full" id="qDel">Retirer du panier</button>',
+      function (el, close) {
+        el.querySelector('#qOk').onclick = function () {
+          var n = parseFloat(String(el.querySelector('#qN').value).replace(',', '.')) || 0;
+          var p = products.filter(function (x) { return x.id === it.pid; })[0], max = p ? S().qtyAt(p, site()) : null;
+          if (max !== null && n > max) return a.toast('Stock insuffisant : ' + a.fmt(max) + ' disponible');
+          if (n <= 0) cart.splice(i, 1); else { it.qty = Math.round(n * 1000) / 1000; if (el.querySelector('#qP')) it.price = Math.max(0, +el.querySelector('#qP').value || 0); }
+          close(); drawCart();
+        };
+        el.querySelector('#qDel').onclick = function () { cart.splice(i, 1); close(); drawCart(); };
+      });
+  }
+
+  // ---------- Encaisser ----------
+  function paySheet() {
+    var a = A(), esc = a.esc, t = total();
+    a.sheet('<h2>Encaisser</h2><div class="card kpi" style="text-align:center"><div class="t">Total à payer</div><div class="v" style="font-size:32px">' + a.fmt(t) + ' F</div><div class="small muted ellipsis">' + esc(cart.map(function (x) { return x.name + ' ×' + a.fmt(x.qty); }).join(' · ')) + '</div></div>' +
+      '<div class="field"><span>Mode de paiement</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="pm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<div id="pCash"><label class="field"><span>Montant reçu (F)</span><input class="input" id="pRec" type="number" inputmode="numeric" placeholder="' + t + '"></label><div class="note" id="pChg">Monnaie à rendre : 0 F</div></div>' +
+      '<div class="grid2f"><label class="field"><span>Nom du client <span class="muted" id="pReq">(facultatif)</span></span><input class="input" id="pName" maxlength="80"></label>' +
+      '<label class="field"><span>Téléphone</span><input class="input" id="pPhone" type="tel" inputmode="tel" maxlength="25" placeholder="77 000 00 00"></label></div>' +
+      '<div id="pErr" class="small" style="color:var(--orange)" hidden></div>' +
+      '<button class="btn full" id="pGo" style="height:52px">Valider la vente</button>' +
+      '<div class="small muted" style="text-align:center">Le stock baisse et la vente est enregistrée au nom de ' + esc(a.myName()) + '.</div>',
+      function (el, close) {
+        var $ = function (id) { return el.querySelector('#' + id); };
+        var mode = function () { return el.querySelector('input[name=pm]:checked').value; };
+        var upd = function () {
+          var m = mode(); $('pCash').hidden = m !== 'especes'; $('pReq').textContent = m === 'credit' ? '(obligatoire)' : '(facultatif)';
+          var r = +$('pRec').value || 0; $('pChg').textContent = r >= t ? 'Monnaie à rendre : ' + a.fmt(r - t) + ' F' : (r ? 'Il manque ' + a.fmt(t - r) + ' F' : 'Monnaie à rendre : 0 F');
+        };
+        el.querySelectorAll('input[name=pm]').forEach(function (r) { r.onchange = upd; }); $('pRec').oninput = upd; upd();
+        $('pGo').onclick = function () {
+          var m = mode(), rec = +$('pRec').value || t, name = $('pName').value.trim(), phone = $('pPhone').value.trim(), err = $('pErr');
+          var fail = function (x) { err.textContent = x; err.hidden = false; };
+          if (m === 'especes' && rec < t) return fail('Le montant reçu est inférieur au total.');
+          if (m === 'credit' && (name.length < 2 || phone.replace(/\D/g, '').length < 9)) return fail('Pour une vente à crédit, écrivez le nom et le téléphone du client.');
+          var btn = this; btn.disabled = true; btn.textContent = 'Enregistrement…';
+          saveSale({ pay: m, received: m === 'especes' ? rec : (m === 'credit' ? 0 : t), change: m === 'especes' ? rec - t : 0, client: name || phone ? { name: name.slice(0, 80), phone: phone.slice(0, 25) } : null })
+            .then(function (sale) { close(); cart = []; drawCart(); doneSheet(sale); })
+            .catch(function (e) { btn.disabled = false; btn.textContent = 'Valider la vente'; fail(e && e.message === 'NEG' ? 'Stock insuffisant pour ' + (e.item || 'un article') + '. Corrigez le panier.' : 'Vente refusée (' + (e.code || e.message || 'erreur') + ').'); });
+        };
+      });
+  }
+  function saveSale(pay) {
+    var a = A(), db = a.db, where = site(), items = cart.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref, unit: x.unit, qty: x.qty, price: x.price }; });
+    var base = { items: items, total: total(), pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) };
+    if (pay.client) base.client = pay.client;
+    if (pay.pay === 'credit') { base.due = base.total; base.paid = 0; }
+    var saleRef = db.collection('sales').doc(), counter = db.collection('counters').doc('ventes-' + new Date().getFullYear());
+    if (!navigator.onLine) return offlineSale(saleRef, base);
+    return db.runTransaction(function (tx) {
+      var refs = items.map(function (it) { return db.collection('products').doc(it.pid); });
+      return Promise.all([tx.get(counter)].concat(refs.map(function (r) { return tx.get(r); }))).then(function (docs) {
+        var c = docs[0], n = (c.exists ? c.data().n : 0) + 1;
+        docs.slice(1).forEach(function (d, i) {
+          var it = items[i]; if (!d.exists) return;
+          var p = d.data(), stock = Object.assign({}, p.stock || {}), before = typeof stock[where] === 'number' ? stock[where] : null;
+          if (before === null && typeof p.qty !== 'number') return; // stock jamais compté : on ne bloque pas la vente
+          before = before || 0;
+          var after = Math.round((before - it.qty) * 1000) / 1000;
+          if (after < 0) { var e = new Error('NEG'); e.item = it.name; throw e; }
+          stock[where] = after;
+          var tot = Object.keys(stock).reduce(function (s, k) { return s + (+stock[k] || 0); }, 0);
+          tx.update(refs[i], { stock: stock, qty: tot, inStock: tot > 0, updatedAt: Date.now(), updatedBy: a.S.email });
+          tx.set(db.collection('stockMoves').doc(), { productId: it.pid, name: it.name.slice(0, 120), site: where, type: 'vente', delta: -it.qty, after: after, reason: 'Vente au comptoir', doc: 'V' + new Date().getFullYear() + '-' + pad(n), by: a.S.email, byName: a.myName(), at: a.TS() });
+        });
+        tx.set(counter, { n: n });
+        base.no = 'V' + new Date().getFullYear() + '-' + pad(n);
+        base.at = a.TS();
+        tx.set(saleRef, base);
+      });
+    }).then(function () {
+      a.log(base.pay === 'credit' ? 'vente' : 'argent', a.myName() + ' : vente ' + base.no + ' · ' + a.fmt(base.total) + ' F (' + PAY[base.pay] + ')' + (base.client && base.client.name ? ' · ' + base.client.name : ''));
+      return Object.assign({ id: saleRef.id }, base);
+    });
+  }
+  function offlineSale(saleRef, base) {
+    // Sans réseau : écriture groupée avec des compteurs relatifs ; envoyée au retour du réseau.
+    var a = A(), db = a.db, b = db.batch(), inc = firebase.firestore.FieldValue.increment;
+    base.no = 'HL-' + Date.now().toString(36).toUpperCase(); base.offline = true; base.at = a.TS();
+    base.items.forEach(function (it) {
+      var path = new firebase.firestore.FieldPath('stock', base.site);
+      b.update(db.collection('products').doc(it.pid), path, inc(-it.qty), 'qty', inc(-it.qty), 'updatedAt', Date.now(), 'updatedBy', a.S.email);
+      b.set(db.collection('stockMoves').doc(), { productId: it.pid, name: it.name.slice(0, 120), site: base.site, type: 'vente', delta: -it.qty, after: -1, reason: 'Vente au comptoir (hors ligne)', doc: base.no, by: a.S.email, byName: a.myName(), at: a.TS() });
+    });
+    b.set(saleRef, base);
+    b.commit().catch(function () {});
+    a.log('argent', a.myName() + ' : vente hors ligne ' + base.no + ' · ' + a.fmt(base.total) + ' F (' + PAY[base.pay] + ')');
+    return Promise.resolve(Object.assign({ id: saleRef.id }, base));
+  }
+  function pad(n) { return ('0000' + n).slice(-5); }
+  function dayKey(d) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(d); }
+  function ticketText(s) {
+    var a = A(), C = window.SU_COMPANY || {};
+    return C.name + '\nTicket ' + s.no + ' · ' + a.cap(a.D_DAY.format(new Date())) + '\n\n' +
+      s.items.map(function (it) { return it.name + ' × ' + a.fmt(it.qty) + ' : ' + a.fmt(Math.round(it.qty * it.price)) + ' F'; }).join('\n') +
+      '\n\nTotal : ' + a.fmt(s.total) + ' F\nPaiement : ' + PAY[s.pay] + (s.pay === 'especes' && s.change ? ' · rendu ' + a.fmt(s.change) + ' F' : '') + (s.pay === 'credit' ? '\nReste à payer : ' + a.fmt(s.total) + ' F' : '') + '\n\nMerci de votre confiance. ' + (C.motto || '');
+  }
+  function doneSheet(s) {
+    var a = A(), wa = s.client && s.client.phone ? phoneWa(s.client.phone) : '';
+    a.sheet('<h2>Vente enregistrée</h2><div class="card kpi" style="text-align:center"><div class="t">Ticket ' + a.esc(s.no) + '</div><div class="v">' + a.fmt(s.total) + ' F</div>' +
+      (s.pay === 'especes' ? '<div class="small">Monnaie à rendre : <b>' + a.fmt(s.change) + ' F</b></div>' : '<div class="small muted">' + PAY[s.pay] + '</div>') + '</div>' +
+      (s.offline ? '<div class="note warn">Pas de réseau : la vente est gardée sur cet appareil et partira dès le retour du réseau.</div>' : '') +
+      (wa ? '<a class="btn full wa" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(ticketText(s)) + '">Envoyer le ticket par WhatsApp</a>' : '') +
+      '<button class="btn ghost full" id="dPrint">Imprimer le ticket</button><button class="btn full" id="dNew">Nouvelle vente</button>',
+      function (el, close) {
+        el.querySelector('#dNew').onclick = close;
+        el.querySelector('#dPrint').onclick = function () { printTicket(s); };
+      });
+  }
+  function printTicket(s) {
+    var w = window.open('', '_blank', 'width=380,height=600'); if (!w) return A().toast('Autorisez les fenêtres pour imprimer');
+    w.document.write('<pre style="font:13px monospace;white-space:pre-wrap;margin:16px">' + A().esc(ticketText(s)) + '</pre>');
+    w.document.close(); w.focus(); w.print();
+  }
+
+  // ---------- Ventes du jour ----------
+  function viewDay() {
+    var a = A(), esc = a.esc, today = dayKey(new Date());
+    a.shell('caisse', '<div class="stack"><div class="head"><div><h1>Ventes du jour</h1><div class="muted">' + esc(a.cap(a.D_DAY.format(new Date()))) + '</div></div>' +
+      (a.can(['vendeur', 'magasinier', 'agro']) ? '<a class="btn" href="#/caisse">Retour à la caisse</a>' : '') + '</div>' +
+      '<div class="grid4" id="dK"></div><div class="card list" id="dList"><div class="empty">Chargement…</div></div></div>');
+    var q = a.db.collection('sales').where('day', '==', today);
+    a.sub(q.onSnapshot(function (r) {
+      var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; if (a.S.owner || a.can(['comptable']) || x.by === a.S.email) l.push(x); });
+      l.sort(function (x, y) { return (a.toDate(y.at) || new Date()) - (a.toDate(x.at) || new Date()); });
+      var ok = l.filter(function (x) { return x.status !== 'annulee'; }), sum = function (m) { return ok.filter(function (x) { return !m || x.pay === m; }).reduce(function (t, x) { return t + x.total; }, 0); };
+      document.getElementById('dK').innerHTML = [['Total', ''], ['Espèces', 'especes'], ['Wave + Orange Money', 'mm'], ['À crédit', 'credit']].map(function (k) {
+        var v = k[1] === 'mm' ? sum('wave') + sum('om') : sum(k[1]);
+        return '<div class="card kpi"><div class="t">' + k[0] + '</div><div class="v">' + a.fmt(v) + ' F</div><div class="small muted">' + (k[1] === '' ? ok.length + ' vente' + (ok.length > 1 ? 's' : '') : '') + '</div></div>';
+      }).join('');
+      document.getElementById('dList').innerHTML = l.length ? l.map(function (x) {
+        var t = a.toDate(x.at) || new Date();
+        return '<div class="item' + (x.status === 'annulee' ? ' alert' : '') + '" style="align-items:flex-start"><span class="time">' + a.D_TIME.format(t) + '</span><div class="grow"><b>' + esc(x.no) + '</b> · ' + a.fmt(x.total) + ' F · ' + PAY[x.pay] +
+          '<div class="small muted ellipsis">' + esc(x.items.map(function (i) { return i.name + ' ×' + a.fmt(i.qty); }).join(', ')) + (x.client && x.client.name ? ' · ' + esc(x.client.name) : '') + ' · ' + esc(x.byName || x.by) + '</div>' +
+          (x.status === 'annulee' ? '<div class="small" style="color:var(--orange)">Annulée : ' + esc(x.cancelReason || '') + '</div>' : '') + '</div>' +
+          (a.S.owner && x.status !== 'annulee' ? '<button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button>' : '') + '</div>';
+      }).join('') : '<div class="empty">Aucune vente aujourd\'hui.</div>';
+      document.querySelectorAll('#dList [data-x]').forEach(function (b) { b.onclick = function () { cancelSale(l.filter(function (x) { return x.id === b.dataset.x; })[0]); }; });
+    }, function () { document.getElementById('dList').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
+  }
+  function cancelSale(s) {
+    var a = A();
+    a.sheet('<h2>Annuler la vente ' + a.esc(s.no) + '</h2><p class="muted" style="margin:0">' + a.fmt(s.total) + ' F · les articles reviennent dans le stock.</p>' +
+      '<label class="field"><span>Motif (obligatoire)</span><input class="input" id="xW" maxlength="120" placeholder="Erreur de caisse, client a rendu l\'article…"></label><button class="btn danger full" id="xGo">Annuler la vente</button>',
+      function (el, close) {
+        el.querySelector('#xGo').onclick = function () {
+          var why = el.querySelector('#xW').value.trim(); if (why.length < 3) return a.toast('Écrivez le motif');
+          var btn = this; btn.disabled = true;
+          Promise.all(s.items.map(function (it) { return S().applyMove(it.pid, s.site, 'retour', it.qty, 'Annulation vente ' + s.no, s.no).catch(function () {}); }))
+            .then(function () { return a.db.collection('sales').doc(s.id).update({ status: 'annulee', cancelReason: why, cancelBy: a.S.email, cancelAt: Date.now() }); })
+            .then(function () { a.log('annulation', a.myName() + ' a annulé la vente ' + s.no + ' (' + a.fmt(s.total) + ' F) : ' + why); close(); a.toast('Vente annulée'); })
+            .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
+  window.SU_CAISSE = { PAY: PAY, dayKey: dayKey };
+})();
