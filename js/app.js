@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '31';
+  var APP_V = '32';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -168,8 +168,8 @@
     var P = (window.SU_SHOP && window.SU_SHOP.pay) || {}, C = window.SU_COMPANY || {}, lines = [];
     var w = P.wave || { on: true, number: window.SU_SHOP.wave || '+221 77 948 36 90' }, o = P.om || {};
     if (waveUrl) lines.push('• Wave (montant déjà rempli, confirmez avec votre code) : ' + waveUrl);
-    else if (w.on !== false && (w.link || w.number || window.SU_SHOP.wave)) lines.push('• Wave' + (w.link ? ' : ' + w.link : '') + (w.number || window.SU_SHOP.wave ? ' (numéro ' + (w.number || window.SU_SHOP.wave) + ')' : ''));
-    if (o.on && (o.code || o.number)) lines.push('• Orange Money' + (o.code ? ' : code marchand ' + o.code : '') + (o.number ? ' (numéro ' + o.number + ')' : ''));
+    else if (w.on !== false && (w.link || w.number || window.SU_SHOP.wave)) lines.push('• Wave' + (w.link ? ' : ' + (/[?&]amount=/.test(w.link) ? w.link.replace(/([?&]amount=)[^&]*/, '$1' + Math.round(amount)) : w.link + (w.link.indexOf('?') >= 0 ? '&' : '?') + 'amount=' + Math.round(amount)) : '') + (w.number || window.SU_SHOP.wave ? ' (numéro ' + (w.number || window.SU_SHOP.wave) + ')' : ''));
+    if (o.on !== false && (o.code || o.number || o.link)) lines.push('• Orange Money' + (o.link ? ' : ' + o.link : '') + (o.code ? ' · code marchand ' + o.code : '') + (o.number ? ' (numéro ' + o.number + ')' : ''));
     return 'Bonjour' + (name ? ' ' + name : '') + ',\nMontant à payer : ' + fmt(amount) + ' F' + (ref ? ' (' + ref + ')' : '') + '.\n' +
       (lines.length ? 'Vous pouvez payer à distance :\n' + lines.join('\n') + '\nIndiquez « ' + (ref || 'votre nom') + ' » dans le motif, puis envoyez-nous la capture du paiement.\n' : '') +
       'Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe');

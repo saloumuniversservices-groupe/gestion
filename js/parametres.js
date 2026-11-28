@@ -10,7 +10,7 @@
     wa: { bmw: '221779483690', agro: '221775929199', agro2: '221777281699', legumes: '221775929199', tilapia: '221775929199', transport: '221779483690', repair: '221775374030', repair2: '221779483690' },
     zones: [{ name: 'Retrait sur place', fee: 0 }, { name: 'Dakar', fee: 1000 }, { name: 'Banlieue (Pikine, Guédiawaye, Rufisque…)', fee: 1500 }, { name: 'Régions (prix confirmé par téléphone)', fee: 0 }],
     slots: ['Matin (9h – 13h)', 'Après-midi (15h – 19h)'], cutoff: 12, daysAhead: 4, closedDays: [0], minOrder: 0, notice: '',
-    pay: { cod: { on: true }, wave: { on: true, mode: 'simple', link: '', number: '77 948 36 90' }, om: { on: false, mode: 'simple', code: '', number: '' }, card: { on: false, provider: 'PayTech' } }
+    pay: { cod: { on: false }, wave: { on: true, mode: 'simple', link: '', number: '77 948 36 90' }, om: { on: true, mode: 'simple', code: '', number: '', link: '' }, card: { on: false, provider: 'PayTech' }, notifyWa: '77 948 36 90' }
   };
   var WA = [['bmw', 'Pièces auto'], ['repair', 'Atelier (réparation)'], ['repair2', 'Atelier (2e numéro)'], ['agro', 'Fruits'], ['agro2', 'Agro (2e numéro)'], ['legumes', 'Légumes'], ['tilapia', 'Poissons'], ['transport', 'Transport']];
   var DAYS = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
@@ -48,17 +48,13 @@
           '<div class="grid2f">' + field('cMgr', 'Gérant', comp.manager) + field('cPhone', 'Téléphone atelier', comp.phone, ' type="tel"') + '</div>' +
           '<div class="field"><span>Contacts imprimés sur les factures</span><div class="stack" id="cCts" style="gap:8px">' + cs.map(function (c, i) { return '<div class="grid2f"><input class="input" data-cn="' + i + '" placeholder="Nom" value="' + esc(c[0] || '') + '"><input class="input" data-cp="' + i + '" type="tel" placeholder="Téléphone" value="' + esc(c[1] || '') + '"></div>'; }).join('') + '</div></div></div>';
       } else if (tab === 'paiements') {
-        var mode = function (k, m) { return '<div class="seg" data-seg="' + k + '"><button type="button" data-m="simple" class="' + (m !== 'auto' ? 'on' : '') + '">Simple</button><button type="button" data-m="auto" class="' + (m === 'auto' ? 'on' : '') + '">Automatique (API)</button></div>'; };
-        var state = function (o, ready) { return !o.on ? '<span class="badge grey">Désactivé</span>' : o.mode === 'auto' ? '<span class="badge warn">Automatique : en attente des clés</span>' : ready ? '<span class="badge">Actif · mode simple</span>' : '<span class="badge warn">À compléter</span>'; };
-        html = '<div class="note">' + a.I.shield + '<span><b>Mode simple</b> : le client paie à distance avec le lien ou le numéro, et tape lui-même le montant ; le vendeur vérifie puis confirme. <b>Mode automatique</b> : le montant est rempli tout seul et le paiement se confirme seul. Il demande les clés de votre compte marchand.</span></div>' +
+        var state = function (o, ready) { return !o.on ? '<span class="badge grey">Désactivé</span>' : ready ? '<span class="badge">Actif</span>' : '<span class="badge warn">À compléter</span>'; };
+        html = '<div class="note">' + a.I.shield + '<span>Le client voit le montant, choisit <b>Wave</b> ou <b>Orange Money</b>, appuie et paie dans son application. Ensuite il appuie sur « J\'ai payé » : vous recevez les détails sur WhatsApp, et la commande est déjà dans le logiciel.</span></div>' +
           '<div class="card pm"><div class="pm-h"><span class="pm-l wave">Wave</span><div class="grow"><b>Wave</b><div>' + state(P.wave, P.wave.link || P.wave.number) + '</div></div>' + sw('wOn', P.wave.on) + '</div>' +
-          '<div class="pm-b">' + '<div class="field"><span>Mode</span>' + mode('wave', P.wave.mode) + '</div>' + field('wLink', 'Lien de paiement Wave Business (facultatif)', P.wave.link, ' placeholder="https://pay.wave.com/m/…" inputmode="url"') + field('wNum', 'Numéro Wave affiché au client', P.wave.number, ' type="tel"') + '</div></div>' +
+          '<div class="pm-b">' + field('wLink', 'Lien de paiement Wave Business', P.wave.link, ' placeholder="https://pay.wave.com/m/…" inputmode="url"') + '<div class="small muted">Avec le lien, Wave s\'ouvre avec le montant déjà rempli. Sans lien, le client paie au numéro ci-dessous.</div>' + field('wNum', 'Numéro Wave', P.wave.number, ' type="tel"') + '</div></div>' +
           '<div class="card pm"><div class="pm-h"><span class="pm-l om">OM</span><div class="grow"><b>Orange Money</b><div>' + state(P.om, P.om.code || P.om.number) + '</div></div>' + sw('oOn', P.om.on) + '</div>' +
-          '<div class="pm-b">' + '<div class="field"><span>Mode</span>' + mode('om', P.om.mode) + '</div>' + '<div class="grid2f">' + field('oCode', 'Code marchand (Max It)', P.om.code) + field('oNum', 'Numéro Orange Money', P.om.number, ' type="tel"') + '</div></div></div>' +
-          '<div class="card pm"><div class="pm-h"><span class="pm-l card">' + a.I.cash + '</span><div class="grow"><b>Carte bancaire</b><div>' + (P.card.on ? '<span class="badge warn">En attente du prestataire</span>' : '<span class="badge grey">Désactivé</span>') + '</div></div>' + sw('kOn', P.card.on) + '</div>' +
-          '<div class="pm-b"><label class="field"><span>Prestataire</span><select class="input" id="kProv">' + ['PayTech', 'PayDunya', 'CinetPay'].map(function (p) { return '<option' + (P.card.provider === p ? ' selected' : '') + '>' + p + '</option>'; }).join('') + '</select></label></div></div>' +
-          '<div class="card pm"><div class="pm-h"><span class="pm-l cod">' + a.I.truck + '</span><div class="grow"><b>Paiement à la livraison</b><div class="small muted">Espèces, Wave ou Orange Money à la remise du colis.</div></div>' + sw('dOn', P.cod.on) + '</div></div>' +
-          '<div class="card pad"><div class="card-h" style="padding:0 0 8px;border:0">Brancher le mode automatique</div><button type="button" class="btn ghost" id="keysHelp">' + a.I.lock + 'Comment entrer les clés en sécurité</button><div class="small muted" style="margin-top:6px">Les clés ne sont jamais enregistrées dans le logiciel ni sur la boutique.</div></div>';
+          '<div class="pm-b"><div class="grid2f">' + field('oCode', 'Code marchand (Max it)', P.om.code) + field('oNum', 'Numéro Orange Money', P.om.number, ' type="tel"') + '</div>' + field('oLink', 'Lien Orange Money / Max it (facultatif)', P.om.link || '', ' placeholder="https://…" inputmode="url"') + '</div></div>' +
+          '<div class="card pad">' + field('nWa', 'WhatsApp qui reçoit les paiements', P.notifyWa || '77 948 36 90', ' type="tel"') + '<div class="small muted">Chaque client qui a payé envoie ici son numéro de commande, le montant et le moyen utilisé.</div></div>';
       } else if (tab === 'livraison') {
         html = '<div class="card pad stack"><div class="field"><span>Zones et prix de livraison</span><div class="stack" id="zL" style="gap:8px">' + shop.zones.map(function (z, i) { return zoneRow(z, i); }).join('') + '</div><button type="button" class="btn ghost sm" id="zAdd" style="width:max-content">' + a.I.plus + 'Ajouter une zone</button></div>' +
           '<div class="field"><span>Créneaux proposés</span><div class="stack" id="sL" style="gap:8px">' + shop.slots.map(function (x, i) { return slotRow(x, i); }).join('') + '</div><button type="button" class="btn ghost sm" id="sAdd" style="width:max-content">' + a.I.plus + 'Ajouter un créneau</button></div>' +
@@ -84,25 +80,18 @@
       if ($('sAdd')) $('sAdd').onclick = function () { $('sL').insertAdjacentHTML('beforeend', slotRow('', $('sL').children.length)); };
       el.onclick = function (e) { var x = e.target.closest('[data-del]'); if (x) x.closest('.grid2f,.row').remove(); };
       if ($('keysHelp')) $('keysHelp').onclick = keysHelp;
-      if (tab === 'paiements' && P.wave.on && P.wave.mode === 'auto') {
-        fetch('https://saloum-envoi.mbow72816.workers.dev/pay/wave/status?ref=verification').then(function (r) {
-          var bd = el.querySelector('.pm .badge'); if (!bd) return;
-          if (r.status === 503) { bd.className = 'badge warn'; bd.textContent = 'Automatique : clé Wave pas encore entrée'; }
-          else if (r.ok) { bd.className = 'badge'; bd.textContent = 'Automatique : branché ✓'; }
-          else { bd.className = 'badge warn'; bd.textContent = 'Automatique : Wave refuse la clé, vérifiez-la'; }
-        }).catch(function () {});
-      }
       $('pSave').onclick = function () {
         var b = this, out = {}, docShop = null, docComp = null;
         if (tab === 'entreprise') {
           var cts = []; el.querySelectorAll('[data-cn]').forEach(function (n) { var p = el.querySelector('[data-cp="' + n.dataset.cn + '"]'); if (n.value.trim() && p.value.trim()) cts.push([n.value.trim(), p.value.trim()]); });
           docComp = { name: $('cName').value.trim(), address: $('cAddr').value.trim(), rccm: $('cRccm').value.trim(), ninea: $('cNinea').value.trim(), manager: $('cMgr').value.trim(), phone: $('cPhone').value.trim(), contacts: cts.map(function (c) { return { n: c[0], p: c[1] }; }) };
         } else if (tab === 'paiements') {
-          var seg = function (k) { var on = el.querySelector('[data-seg="' + k + '"] .on'); return on ? on.dataset.m : 'simple'; };
-          var link = $('wLink').value.trim();
+          var link = $('wLink').value.trim(), olink = $('oLink').value.trim();
           if (link && !/^https:\/\/[^\s]+$/.test(link)) return a.toast('Le lien Wave doit commencer par https://');
-          docShop = { pay: { cod: { on: $('dOn').checked }, wave: { on: $('wOn').checked, mode: seg('wave'), link: link, number: $('wNum').value.trim() }, om: { on: $('oOn').checked, mode: seg('om'), code: $('oCode').value.trim(), number: $('oNum').value.trim() }, card: { on: $('kOn').checked, provider: $('kProv').value } }, wave: $('wNum').value.trim() };
-          if (!docShop.pay.cod.on && !docShop.pay.wave.on && !docShop.pay.om.on) return a.toast('Gardez au moins un moyen de paiement actif');
+          if (olink && !/^https:\/\/[^\s]+$/.test(olink)) return a.toast('Le lien Orange Money doit commencer par https://');
+          docShop = { pay: { cod: { on: false }, card: { on: false }, wave: { on: $('wOn').checked, mode: 'simple', link: link, number: $('wNum').value.trim() }, om: { on: $('oOn').checked, mode: 'simple', code: $('oCode').value.trim(), number: $('oNum').value.trim(), link: olink }, notifyWa: $('nWa').value.trim() }, wave: $('wNum').value.trim() };
+          if (!docShop.pay.wave.on && !docShop.pay.om.on) return a.toast('Gardez Wave ou Orange Money actif');
+          if ($('nWa').value.replace(/\D/g, '').length < 9) return a.toast('Entrez le numéro WhatsApp qui reçoit les paiements');
         } else if (tab === 'livraison') {
           var zones = []; el.querySelectorAll('[data-zn]').forEach(function (n) { var f = el.querySelector('[data-zf="' + n.dataset.zn + '"]'); if (n.value.trim()) zones.push({ name: n.value.trim().slice(0, 60), fee: Math.max(0, Math.round(+f.value || 0)) }); });
           var slots = []; el.querySelectorAll('[data-sl]').forEach(function (n) { if (n.value.trim()) slots.push(n.value.trim().slice(0, 40)); });
