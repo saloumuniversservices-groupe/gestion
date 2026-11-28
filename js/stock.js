@@ -151,6 +151,7 @@
         '<div class="card kpi"><div class="t">En stock</div><div class="v ' + (l === 'ok' ? 'ok' : l === 'unknown' ? '' : 'warn') + '">' + (q === null ? '—' : a.fmt(q)) + '</div><div class="small muted">Seuil d\'alerte : ' + alertOf(p) + '</div></div>' +
         (p.barcode ? '<div class="card kpi"><div class="t">Code-barres</div><div class="v" style="font-size:16px">' + esc(p.barcode) + '</div></div>' : '') + '</div>' +
         (l === 'low' ? '<div class="note warn">Sous le seuil d\'alerte (' + alertOf(p) + '). Il faut en commander.</div>' : l === 'out' ? '<div class="note warn">En rupture : la boutique affiche « indisponible ».</div>' : l === 'unknown' ? '<div class="note">Ce produit n\'a pas encore été compté. Faites une « Entrée » ou « Corriger » pour enregistrer le stock réel.</div>' : '') +
+        '<div class="card"><div class="card-h">Vue 360° <span class="muted small">' + (p.spin ? (p.spin.rows > 1 ? 'tour et dessus' : 'un tour') + ' · visible sur la boutique' : 'pas encore filmée') + '</span>' + (canEdit(p.cat) ? '<button class="btn sm ' + (p.spin ? 'ghost' : '') + '" id="spBtn">' + (p.spin ? 'Refaire' : 'Filmer en 360°') + '</button>' : '') + '</div>' + (p.spin ? '<div id="spV" style="padding:12px"><div class="empty">Chargement…</div></div>' : '<div class="empty small">Filmez la pièce en tournant autour pendant 10 secondes : le logiciel fabrique la vue 360° tout seul.</div>') + '</div>' +
         '<div class="card"><div class="card-h">Stock par lieu</div><div class="list">' + sites.map(function (s) { var v = p.stock && typeof p.stock[s] === 'number' ? p.stock[s] : null; return '<div class="item"><span class="grow">' + esc(s) + '</span><b>' + (v === null ? '—' : a.fmt(v) + ' ' + esc(unitN(p, v))) + '</b></div>'; }).join('') + '</div></div>' +
         (canEdit(p.cat) ? '<div class="grid3 btns"><button class="btn ghost" data-mv="entree">+ Entrée</button><button class="btn ghost" data-mv="sortie">− Sortie</button><button class="btn ghost" data-mv="correction">Corriger</button></div>' : '') +
         '<div class="card"><div class="card-h">Mouvements <span class="muted small">personne ne peut les effacer</span></div><div class="list" id="mvList">' +
@@ -160,6 +161,9 @@
         }).join('') : '<div class="empty">Aucun mouvement pour le moment.</div>') + '</div></div>' +
         (p.desc ? '<div class="card"><div class="card-h">Description</div><div style="padding:12px 14px;white-space:pre-line">' + esc(p.desc) + '</div></div>' : '');
       var eb = document.getElementById('edBtn'); if (eb) eb.onclick = function () { editSheet(p); };
+      var sp = document.getElementById('spBtn'); if (sp) sp.onclick = function () { spinSheet(p); };
+      var sv = document.getElementById('spV');
+      if (sv && window.SPIN && sv.dataset.v !== String(p.spin.v)) { sv.dataset.v = p.spin.v; SPIN.load(a.db, p.id).then(function (rows) { if (rows.length) SPIN.viewer(sv, rows, { alt: p.name }); else sv.innerHTML = '<div class="empty">Vue 360° introuvable.</div>'; }).catch(function () { sv.innerHTML = '<div class="empty">Lecture refusée.</div>'; }); }
       el.querySelectorAll('[data-mv]').forEach(function (b) { b.onclick = function () { moveSheet(p, b.dataset.mv); }; });
     };
     a.sub(a.db.collection('products').doc(id).onSnapshot(function (d) { p = d.exists ? Object.assign({ id: d.id }, d.data()) : null; draw(); }, function () { p = null; draw(); }));
@@ -231,6 +235,52 @@
   window.SU_SCAN = function (cb) { scan(cb); };
   window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES };
 
+
+  // ---------- Vue 360° : filmer la pièce, le logiciel fait le reste ----------
+  function spinSheet(p) {
+    var a = A(), esc = a.esc, rows = [null, null];
+    var pick = function (i) {
+      return '<div class="card" style="padding:12px"><b>' + (i ? 'Tour 2 : par-dessus (facultatif)' : 'Tour 1 : autour de la pièce') + '</b>' +
+        '<div class="small muted" style="margin:4px 0 8px">' + (i ? 'Tournez en tenant le téléphone plus haut, pour montrer le dessus.' : 'Posez la pièce sur une table claire et tournez autour d\'elle, doucement, pendant 10 secondes.') + '</div>' +
+        '<div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn' + (i ? ' ghost' : '') + '">Filmer<input type="file" accept="video/*" capture="environment" data-v="' + i + '" hidden></label><label class="btn ghost">Choisir une vidéo<input type="file" accept="video/*" data-v="' + i + '" hidden></label></div>' +
+        '<div class="small" id="spS' + i + '" style="margin-top:6px"></div></div>';
+    };
+    a.sheet('<h2>Vue 360° · ' + esc(p.name) + '</h2>' + pick(0) + pick(1) +
+      '<div id="spPrev"></div><button class="btn full" id="spGo" hidden>Enregistrer la vue 360°</button>' +
+      (p.spin ? '<button class="btn danger full" id="spDel">Retirer la vue 360°</button>' : ''),
+      function (el, close) {
+        var $ = function (id) { return el.querySelector('#' + id); };
+        var preview = function () {
+          var ok = rows.filter(Boolean);
+          $('spGo').hidden = !rows[0];
+          if (ok.length) { $('spPrev').innerHTML = '<div style="margin:6px 0 4px" class="small muted">Aperçu : glissez pour vérifier</div><div id="spPv"></div>'; SPIN.viewer($('spPv'), ok, { alt: p.name }); }
+        };
+        el.querySelectorAll('input[type=file]').forEach(function (inp) {
+          inp.onchange = function () {
+            var f = this.files[0], i = +this.dataset.v, st = $('spS' + i); if (!f) return;
+            st.textContent = 'Préparation des images…';
+            SPIN.framesFromVideo(f, function (k, n) { st.textContent = 'Préparation des images… ' + Math.round(k * 100 / n) + ' %'; })
+              .then(function (fr) { rows[i] = fr; st.innerHTML = '✓ ' + fr.length + ' images prêtes'; preview(); })
+              .catch(function (e) { st.textContent = (e && e.message) || 'Vidéo illisible, réessayez'; });
+            this.value = '';
+          };
+        });
+        $('spGo').onclick = function () {
+          var b = this, ok = rows.filter(Boolean); b.disabled = true; b.textContent = 'Enregistrement…';
+          SPIN.save(a.db, p.id, ok, a.S.email).then(function (info) {
+            return a.db.collection('products').doc(p.id).update({ spin: { n: info.n, rows: info.rows, v: info.v }, updatedAt: Date.now(), updatedBy: a.S.email });
+          }).then(function () { a.log('stock', a.myName() + ' a ajouté la vue 360° de « ' + p.name + ' »'); close(); a.toast('Vue 360° enregistrée, visible sur la boutique'); })
+            .catch(function (e) { b.disabled = false; b.textContent = 'Enregistrer la vue 360°'; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
+        };
+        var d = $('spDel'); if (d) d.onclick = function () {
+          var b = this; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Confirmer : retirer la vue 360°'; return; }
+          b.disabled = true;
+          SPIN.remove(a.db, p.id).then(function () { return a.db.collection('products').doc(p.id).update({ spin: firebase.firestore.FieldValue.delete(), updatedAt: Date.now(), updatedBy: a.S.email }); })
+            .then(function () { a.log('stock', a.myName() + ' a retiré la vue 360° de « ' + p.name + ' »'); close(); a.toast('Vue 360° retirée'); })
+            .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
   // ---------- Ajouter / modifier un produit ----------
   function editSheet(p) {
     var a = A(), esc = a.esc, isNew = !p; var fc = FC[st.filter]; p = p || { cat: fc || (a.can(['magasinier']) ? 'bmw' : 'agro'), unit: (fc || !a.can(['magasinier'])) ? 'kg' : 'piece', visible: true };
