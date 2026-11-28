@@ -28,7 +28,7 @@
     a.sub(a.db.collection('payments').onSnapshot(on('pays'), fail('pays')));
     a.sub(a.db.collection('returns').onSnapshot(on('rets'), fail('rets')));
   }
-  function age(s) { var t = A().toDate(s.at); return t ? Math.floor((Date.now() - t) / 86400000) : 0; }
+  function age(s) { var t = s.oldAt ? new Date(s.oldAt) : A().toDate(s.at); return t ? Math.floor((Date.now() - t) / 86400000) : 0; }
 
   // ---------- Liste des clients ----------
   window.SU_VIEWS.clients = function (arg) {
@@ -97,15 +97,18 @@
         '<div class="card kpi"><div class="t">Commandes sur le site</div><div class="v">' + orders.length + '</div><div class="small muted">' + a.fmt(orders.reduce(function (t, o) { return t + (o.total || 0); }, 0)) + ' F</div></div></div>' +
         (due > 0 && canPay() ? '<button class="btn full" id="cPay">Encaisser un paiement</button>' : '') +
         '<div class="card"><div class="card-h">Factures à crédit</div><div class="list">' + (mine.length ? mine.map(function (s) {
-          var t = a.toDate(s.at);
+          var t = s.oldAt ? new Date(s.oldAt) : a.toDate(s.at);
           return '<div class="item"><div class="grow"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F<div class="small muted">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · payé ' + a.fmt(s.paidSum) + ' F' + (s.avoir ? ' · avoir ' + a.fmt(s.avoir) + ' F' : '') + '</div></div>' +
             (s.left > 0 ? '<span class="badge ' + (age(s) > 30 ? 'out' : 'warn') + '">reste ' + a.fmt(s.left) + ' F</span>' : '<span class="badge">soldée</span>') + '</div>';
         }).join('') : '<div class="empty">Aucune vente à crédit.</div>') + '</div></div>' +
         '<div class="card"><div class="card-h">Achats</div><div class="list">' + (sales.length ? sales.slice(0, 50).map(function (s) {
-          var t = a.toDate(s.at);
+          var t = s.oldAt ? new Date(s.oldAt) : a.toDate(s.at);
           return '<div class="item"><div class="grow"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F · ' + esc((window.SU_CAISSE || { PAY: {} }).PAY[s.pay] || s.pay) + '<div class="small muted ellipsis">' + (t ? esc(a.cap(a.D_DAY.format(t))) + ' · ' : '') + esc(s.items.map(function (i) { return i.name + ' ×' + a.fmt(i.qty); }).join(', ')) + '</div></div>' +
             (s.status === 'annulee' ? '<span class="badge grey">annulée</span>' : canReturn() ? '<button class="btn sm ghost" data-ret="' + esc(s.id) + '">Retour</button>' : '') + '</div>';
         }).join('') : '<div class="empty">Aucun achat au comptoir.</div>') + '</div></div>' +
+        (info && info.hist && info.hist.length ? '<div class="card"><div class="card-h">Historique de l\'ancien logiciel · ' + info.hist.length + ' vente(s) · ' + a.fmt(info.histTotal || 0) + ' F</div><div class="list">' + info.hist.slice(0, 100).map(function (h) {
+          return '<div class="item"><div class="grow"><b>' + esc(h.n) + '</b> · ' + a.fmt(h.t) + ' F<div class="small muted">' + esc(h.d) + ' · payé ' + a.fmt(h.p) + ' F' + (h.s && !/compl/i.test(h.s) ? ' · ' + esc(h.s) : '') + '</div></div>' + (h.r > 0 ? '<span class="badge warn">dû ' + a.fmt(h.r) + ' F</span>' : '<span class="badge grey">payée</span>') + '</div>';
+        }).join('') + (info.hist.length > 100 ? '<div class="item small muted">… et ' + (info.hist.length - 100) + ' vente(s) plus anciennes</div>' : '') + '</div></div>' : '') +
         (pays.length ? '<div class="card"><div class="card-h">Paiements reçus</div><div class="list">' + pays.sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); }).map(function (p) { var t = a.toDate(p.at); return '<div class="item"><span class="grow">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · ' + esc(p.saleNo) + ' · ' + esc(PAY[p.mode] || p.mode) + '</span><b>' + a.fmt(p.amount) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
         (orders.length ? '<div class="card"><div class="card-h">Commandes sur le site</div><div class="list">' + orders.map(function (o) { return '<a class="item" href="#/commandes/' + encodeURIComponent(o.id) + '"><span class="grow"><b>' + esc(o.no) + '</b> · ' + a.fmt(o.total) + ' F</span><span class="badge grey">' + esc(o.status) + '</span></a>'; }).join('') + '</div></div>' : '');
       var e = el.querySelector('#cEd'); if (e) e.onclick = function () { editClient({ key: key, name: name, phone: (info && info.phone) || prettyPhone(key), note: info && info.note }); };
