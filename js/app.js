@@ -245,7 +245,7 @@
     }, function () { var el = document.getElementById('todo'); if (el) el.innerHTML = '<div class="empty">Lecture des commandes refusée.</div>'; });
     var u2 = db.collection('products').onSnapshot(function (q) {
       var out = 0; q.forEach(function (d) { if (d.data().inStock === false) out++; });
-      setTxt('kOut', out + ' produit' + (out > 1 ? 's' : '')); setTxt('kProd', q.size + ' produit' + (q.size > 1 ? 's' : '') + ' en ligne');
+      setTxt('kOut', out + ' produit' + (out > 1 ? 's' : '')); var ko = document.getElementById('kOut'); if (ko) ko.parentNode.className = 'v ' + (out ? 'warn' : 'ok'); setTxt('kProd', q.size + ' produit' + (q.size > 1 ? 's' : '') + ' en ligne');
     }, function () { setTxt('kOut', '—'); });
     var u3 = db.collection('staff').onSnapshot(function (q) {
       var el = document.getElementById('teamMini'); if (!el) return;

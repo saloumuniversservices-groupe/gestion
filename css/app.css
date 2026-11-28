@@ -137,3 +137,6 @@ a.item:hover{background:#fafbf9}
 .sheet h2{font-size:19px}
 @media (min-width:700px){.sheet-bg{align-items:center}.sheet{border-radius:12px}}
 .offline{background:#fdeee4;color:var(--orange);font-size:13px;text-align:center;padding:6px}
+.menu a>span:not(.tag):not(.count){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.menu a>svg{width:16px;height:16px}
+@media (max-width:899px){.menu a>svg{width:18px;height:18px}}
