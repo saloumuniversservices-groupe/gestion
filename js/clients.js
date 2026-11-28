@@ -28,6 +28,57 @@
     a.sub(a.db.collection('payments').onSnapshot(on('pays'), fail('pays')));
     a.sub(a.db.collection('returns').onSnapshot(on('rets'), fail('rets')));
   }
+  /* Relance en série : le logiciel prépare la liste et chaque message ; on appuie seulement sur Envoyer dans WhatsApp, puis Suivant. */
+  var rel = { f: 'retard', skip: 7 };
+  function relMsg(name, due, open) {
+    var a = A(), C = window.SU_COMPANY || {}, P = (window.SU_SHOP || {}).pay || {}, w = (P.wave && P.wave.number) || '77 948 36 90', o = P.om && P.om.number;
+    var lst = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); }).slice(0, 8).map(function (s) { return '• ' + s.no + ' du ' + new Intl.DateTimeFormat('fr-FR').format(dateOf(s)) + ' : reste ' + a.fmt(s.left) + ' F'; }).join('\n');
+    return 'Bonjour ' + name + ',\nSauf erreur de notre part, il reste ' + a.fmt(due) + ' F à payer sur vos factures :\n' + lst + (open.length > 8 ? '\n… et ' + (open.length - 8) + ' autre(s)' : '') +
+      '\nVous pouvez payer en espèces à l\'atelier, ou par Wave' + (o && o !== w ? ' au ' + w + ' ou Orange Money au ' + o : ' ou Orange Money au ' + w) + ' avec votre nom en motif.\nSi vous avez déjà payé, merci de ne pas tenir compte de ce message.\n' + (C.name || 'Saloum Univers Services Groupe');
+  }
+  function viewRelance() {
+    var a = A(), esc = a.esc;
+    if (!canPay()) { a.shell('clients', '<div class="card"><div class="empty">Accès réservé.</div></div>'); return; }
+    a.shell('clients', '<div class="stack"><a href="#/clients" class="small">‹ Clients</a><div class="head"><div><h1>Relancer en série</h1><div class="muted">Le message et le montant sont prêts. Appuyez sur WhatsApp, envoyez, puis revenez : le client suivant s\'affiche.</div></div></div>' +
+      '<div class="chips" id="rlF">' + [['retard', 'En retard (+30 jours)'], ['tous', 'Tous ceux qui doivent']].map(function (c) { return '<button class="chip' + (rel.f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
+      '<label class="row small muted" style="gap:8px">Ne pas relancer ceux déjà relancés depuis <select class="input sm-input" id="rlS">' + [[3, '3 jours'], [7, '7 jours'], [14, '14 jours'], [30, '30 jours'], [0, 'jamais (relancer tout le monde)']].map(function (o) { return '<option value="' + o[0] + '"' + (rel.skip === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
+      '<div id="rlBox"><div class="card"><div class="empty">Préparation de la liste…</div></div></div></div>');
+    var cl = {}, clOk = false, debts = null, queue = null, i = 0, done = 0;
+    var build = function () {
+      if (!debts || !clOk) return;
+      var map = {};
+      debts.sales.forEach(function (s) { if (s.status === 'annulee' || !(s.left > 0)) return; var k = s.clientKey || keyOf(s.client && s.client.phone); if (!k || /^ancien-/.test(k) || k.length < 11) return; (map[k] = map[k] || []).push(s); });
+      queue = Object.keys(map).map(function (k) {
+        var open = map[k], info = cl[k] || {}, due = open.reduce(function (t, s) { return t + s.left; }, 0), late = Math.max.apply(null, open.map(function (s) { return Math.floor((Date.now() - dateOf(s)) / 86400000); }));
+        return { key: k, name: info.name || (open[0].client && open[0].client.name) || 'Client', due: due, late: late, open: open, last: info.lastReminder || 0, n: info.reminders || 0 };
+      }).filter(function (c) { return (rel.f === 'tous' || c.late > 30) && (!rel.skip || !c.last || Date.now() - c.last > rel.skip * 86400000); })
+        .sort(function (x, y) { return y.due - x.due; });
+      i = 0; draw();
+    };
+    var draw = function () {
+      var el = document.getElementById('rlBox'); if (!el || !queue) return;
+      var tot = queue.reduce(function (t, c) { return t + c.due; }, 0);
+      if (i >= queue.length) { el.innerHTML = '<div class="card"><div class="empty">' + (queue.length ? 'Terminé : ' + done + ' client(s) relancé(s) aujourd\'hui.' : 'Personne à relancer pour ce choix.') + '</div></div>'; return; }
+      var c = queue[i], msg = relMsg(c.name, c.due, c.open);
+      el.innerHTML = '<div class="grid4"><div class="card kpi"><div class="t">À relancer</div><div class="v">' + queue.length + '</div><div class="small muted">' + a.fmt(tot) + ' F en tout</div></div><div class="card kpi"><div class="t">Relancés maintenant</div><div class="v ok">' + done + '</div></div></div>' +
+        '<div class="card"><div class="card-h">Client ' + (i + 1) + ' sur ' + queue.length + '</div><div style="padding:12px 14px" class="stack">' +
+        '<div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b style="font-size:17px">' + esc(c.name) + '</b><div class="small muted">' + esc(prettyPhone(c.key)) + ' · ' + c.open.length + ' facture(s) · plus ancienne : ' + c.late + ' jours' + (c.last ? ' · dernière relance le ' + esc(new Intl.DateTimeFormat('fr-FR').format(new Date(c.last))) : '') + '</div></div><b style="font-size:20px;color:var(--orange)">' + a.fmt(c.due) + ' F</b></div>' +
+        '<div class="note" style="white-space:pre-line">' + esc(msg) + '</div>' +
+        '<a class="btn full wa" id="rlGo" target="_blank" rel="noopener" href="https://wa.me/' + c.key + '?text=' + encodeURIComponent(msg) + '">Ouvrir WhatsApp et envoyer</a>' +
+        '<div class="row" style="gap:8px"><button class="btn ghost grow" id="rlPdf">Envoyer aussi le relevé PDF</button><button class="btn ghost grow" id="rlNext">Passer ce client</button></div></div></div>';
+      var mark = function () { a.db.collection('clients').doc(c.key).set({ lastReminder: Date.now(), reminders: (c.n || 0) + 1, lastReminderBy: a.S.email, lastReminderDue: c.due }, { merge: true }).catch(function () {}); };
+      el.querySelector('#rlGo').onclick = function () { mark(); done++; a.log('relance', a.myName() + ' a relancé ' + c.name + ' (' + a.fmt(c.due) + ' F)'); setTimeout(function () { i++; draw(); }, 600); };
+      el.querySelector('#rlNext').onclick = function () { i++; draw(); };
+      el.querySelector('#rlPdf').onclick = function () {
+        var D = window.SU_DOCS, b = this; if (!D) return;
+        D.busy(b, function () { return D.openFor(c.key).then(function (items) { return D.statement({ client: { name: c.name, phone: prettyPhone(c.key) }, items: items }); }).then(function (blob) { return D.share(blob, 'Releve-' + c.name.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30) + '.pdf', msg, c.key); }); });
+      };
+    };
+    document.getElementById('rlF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; rel.f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); build(); };
+    document.getElementById('rlS').onchange = function () { rel.skip = +this.value; build(); };
+    a.sub(a.db.collection('clients').onSnapshot(function (q) { cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); var first = !clOk; clOk = true; if (first) build(); }, function () { clOk = true; build(); }));
+    watchDebts(function (d) { var first = !debts; debts = d; if (first) build(); });
+  }
   function dateOf(s) { return s.oldAt ? new Date(s.oldAt) : (A().toDate(s.at) || new Date()); }
   /* Habitudes de paiement : visibles seulement par le gérant et le compte de l'entreprise, jamais imprimées pour le client. */
   function habits(mine, pays, info, sales) {
@@ -54,10 +105,11 @@
 
   // ---------- Liste des clients ----------
   window.SU_VIEWS.clients = function (arg) {
+    if (arg === 'relance') return viewRelance();
     if (arg) return viewClient(arg);
     var a = A(), esc = a.esc;
     a.shell('clients', '<div class="stack"><div class="head"><div><h1>Clients</h1><div class="muted" id="cCount">Chargement…</div></div>' +
-      (canPay() ? '<button class="btn" id="cAdd">' + a.I.plus + 'Nouveau client</button>' : '') + '</div>' +
+      '<div class="row" style="gap:8px">' + (canPay() ? '<a class="btn ghost" href="#/clients/relance">Relancer en série</a><button class="btn" id="cAdd">' + a.I.plus + 'Nouveau client</button>' : '') + '</div></div>' +
       '<div class="grid4" id="cK"></div>' +
       '<label class="search">' + a.I.search + '<input id="cq" type="search" placeholder="Nom ou téléphone" aria-label="Chercher un client" value="' + esc(st.q) + '"></label>' +
       '<div class="chips" id="cF">' + [['tous', 'Tous'], ['doivent', 'Me doivent'], ['retard', 'En retard (+30 jours)']].map(function (c) { return '<button class="chip' + (st.f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
