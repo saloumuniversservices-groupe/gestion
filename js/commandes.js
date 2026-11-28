@@ -184,11 +184,11 @@
     var a = A();
     a.sheet('<h2>Encaisser ' + a.esc(o.no) + '</h2><div class="card kpi" style="text-align:center"><div class="t">Montant de la commande</div><div class="v">' + a.fmt(o.total) + ' F</div></div>' +
       '<div class="field"><span>Payé par</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="pw" value="' + k + '"' + ((o.pay === k || (!o.pay && i === 0)) ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
-      '<label class="field"><span>Montant reçu (F)</span><input class="input" id="pAmt" type="number" inputmode="numeric" value="' + (o.total || 0) + '"></label>' +
+      '<div class="note">Le montant est celui de la commande, calculé tout seul : ' + a.fmt(o.total || 0) + ' F.</div>' +
       '<button class="btn full" id="pGo">Enregistrer le paiement</button>',
       function (el, close) {
         el.querySelector('#pGo').onclick = function () {
-          var btn = this, amt = +el.querySelector('#pAmt').value || 0, pw = el.querySelector('input[name=pw]:checked').value;
+          var btn = this, amt = Math.round(o.total || 0), pw = el.querySelector('input[name=pw]:checked').value;
           if (!(amt > 0)) return a.toast('Écrivez le montant reçu');
           btn.disabled = true;
           setStatus(o, 'payee', { paidWith: pw, paidAmount: amt, paidAt: Date.now(), paidBy: a.S.email }).then(function () {

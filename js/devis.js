@@ -84,6 +84,7 @@
         $('vGo').onclick = function () {
           var b = this; lines = lines.filter(function (l) { return l.qty > 0; });
           if (!lines.length) return a.toast('Ajoutez au moins une ligne');
+          var z = lines.filter(function (l) { return !(l.price > 0); }); if (z.length) return a.toast('Écrivez le prix de : ' + z[0].name);
           var data = { client: { name: $('vN').value.trim().slice(0, 80), phone: $('vP').value.trim().slice(0, 25) }, vehicle: $('vV').value.trim().slice(0, 80), items: lines, total: totalOf(lines), validDays: Math.max(1, +$('vD').value || 15), updatedAt: Date.now(), updatedBy: a.S.email };
           var ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(data.client.phone) : ''; if (ck.length >= 11) data.clientKey = ck;
           b.disabled = true;
