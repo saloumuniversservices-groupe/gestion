@@ -72,8 +72,10 @@
       var items = (o.items || []).map(function (it) {
         var p = prods[it.pid], q = p && S ? S.qtyAt(p, 'Tous les lieux') : null, short = o.status === 'nouvelle' && q !== null && q < it.qty;
         return '<div class="item">' + (p && S ? S.thumb(p, 36) : '<span class="thumb ph" style="width:36px;height:36px">' + a.I.cube + '</span>') + '<div class="grow"><div>' + esc(it.name) + ' × ' + a.fmt(it.qty) + '</div><div class="small muted">' + (it.ref ? esc(it.ref) + ' · ' : '') + a.fmt(it.price) + ' F' +
-          (o.status === 'nouvelle' && q !== null ? ' · <span style="color:' + (short ? 'var(--orange)' : 'var(--vert)') + '">' + (short ? 'stock insuffisant (' + a.fmt(q) + ')' : a.fmt(q) + ' en stock') + '</span>' : '') + '</div></div><b>' + a.fmt(it.qty * it.price) + ' F</b></div>';
+          (o.status === 'nouvelle' && q !== null ? ' · <span style="color:' + (short ? 'var(--orange)' : 'var(--vert)') + '">' + (short ? 'stock insuffisant (' + a.fmt(q) + ')' : a.fmt(q) + ' en stock') + '</span>' : '') +
+          (o.status === 'nouvelle' && p && Math.round(p.promo || p.price || 0) !== Math.round(it.price) ? ' · <span style="color:var(--orange)">prix du catalogue : ' + a.fmt(p.promo || p.price || 0) + ' F</span>' : '') + '</div></div><b>' + a.fmt(it.qty * it.price) + ' F</b></div>';
       }).join('');
+      var calc = (o.items || []).reduce(function (t, it) { return t + Math.round(it.qty * it.price); }, 0) + (o.fee || 0), bad = o.type !== 'devis' && o.total && Math.abs(calc - o.total) > 1;
       var wa = phoneWa(o.phone);
       el.innerHTML = '<a href="#/commandes" class="small">‹ Commandes</a>' +
         '<div class="head"><div><h1 style="font-size:22px">' + esc(o.no) + '</h1><div class="row" style="gap:6px;margin-top:4px">' + shopBadge(o) + stBadge(o.status) + '</div></div></div>' +
@@ -83,6 +85,7 @@
         (o.status !== 'annulee' && o.status !== 'payee' && !o.paidWith && o.total > 0 ? '<div class="item"><span class="grow small muted">Le client paie à distance' + (o.pay === 'wave' || o.pay === 'om' ? ' (il a choisi ' + esc(PAY[o.pay] || o.pay) + ')' : '') + '</span><button class="btn sm" data-paylink data-amount="' + o.total + '" data-ref="' + esc('commande ' + o.no) + '" data-order="' + esc(o.no) + '" data-name="' + esc(o.name) + '" data-phone="' + esc(o.phone) + '">Envoyer le lien de paiement</button></div>' : '') + '</div>' +
         (o.type === 'devis' ? '<div class="card"><div class="card-h">Demande de devis · ' + esc(o.service || '') + '</div><div style="padding:12px 14px;white-space:pre-line">' + esc(o.details || '') + '</div></div>'
           : '<div class="card"><div class="list">' + items + (o.fee ? '<div class="item"><span class="grow muted">Livraison</span><span>' + a.fmt(o.fee) + ' F</span></div>' : '') + '<div class="item"><b class="grow">Total</b><b>' + a.fmt(o.total) + ' F</b></div></div></div>') +
+        (bad ? '<div class="note warn">Attention : le total envoyé (' + a.fmt(o.total) + ' F) ne correspond pas au calcul des articles (' + a.fmt(calc) + ' F). Vérifiez avant de confirmer.</div>' : '') +
         (o.note ? '<div class="note">' + esc(o.note) + '</div>' : '') +
         (o.status === 'annulee' ? '<div class="note warn">Annulée' + (o.cancelReason ? ' : ' + esc(o.cancelReason) : '') + (o.stockBack ? ' · le stock a été remis' : '') + '</div>'
           : '<div class="card steps">' + FLOW.map(function (s, i) { var done = i <= idx; return '<div class="step' + (done ? ' done' : '') + '"><span class="dot2"></span><span class="grow">' + STL[s] + '</span><span class="small muted">' + (done ? esc(stepAt(s)) : '') + '</span></div>'; }).join('') + '</div>') +
