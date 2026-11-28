@@ -149,7 +149,7 @@
   function shell(id, body) {
     var items = menus().map(function (m) {
       if (m.sec) return '<div class="sec">' + m.sec + '</div>';
-      return '<a href="#/' + m.id + '" data-label="' + esc(m.label.toLowerCase()) + '" class="' + (m.id === id ? 'on' : '') + (m.soon ? ' soon' : '') + '"' + (m.soon ? ' aria-disabled="true" tabindex="-1" title="Bientôt disponible"' : '') + '>' + m.ico + '<span>' + m.label + '</span>' +
+      return '<a href="#/' + m.id + '" data-label="' + esc(m.label.toLowerCase()) + '" class="' + (m.id === id ? 'on' : '') + (m.soon ? ' soon' : '') + '"' + (m.soon ? ' aria-disabled="true" tabindex="-1" title="Bientôt disponible" aria-label="' + esc(m.label) + ', bientôt disponible"' : '') + '>' + m.ico + '<span>' + m.label + '</span>' +
         (m.count ? '<span class="count" id="' + m.count + '" hidden></span>' : '') + '</a>';
     }).join('');
     var crumb = 'SUNS Groupe <span style="margin:0 6px">/</span> <b>' + esc(TITLES[id] || '') + '</b>';
