@@ -86,7 +86,7 @@
       var due = mine.reduce(function (t, s) { return t + s.left; }, 0), open = mine.filter(function (s) { return s.left > 0; });
       var bought = sales.filter(function (s) { return s.status !== 'annulee'; }).reduce(function (t, s) { return t + (s.total || 0); }, 0);
       var pays = debts.pays.filter(function (p) { return p.clientKey === key; });
-      var msg = 'Bonjour ' + name + ', nous vous rappelons qu\'il reste ' + a.fmt(due) + ' FCFA à régler' + (open.length ? ' (' + open.map(function (s) { return s.no; }).join(', ') + ')' : '') + '. Vous pouvez payer par Wave ou Orange Money au ' + ((window.SU_COMPANY || {}).wave || '+221 77 948 36 90') + '. Merci.\n\n' + (window.SU_COMPANY || {}).name;
+      var msg = a.payMessage(due, open.map(function (s) { return s.no; }).join(', '), name);
       el.innerHTML = '<a href="#/clients" class="small">‹ Clients</a>' +
         '<div class="head"><div><h1 style="font-size:22px">' + esc(name) + '</h1><div class="muted small">' + esc(prettyPhone(key)) + (info && info.note ? ' · ' + esc(info.note) : '') + '</div></div><div class="row">' +
         '<a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/' + key + (due > 0 ? '?text=' + encodeURIComponent(msg) : '') + '">' + (due > 0 ? 'Relancer' : 'WhatsApp') + '</a>' +

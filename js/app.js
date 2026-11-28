@@ -17,6 +17,7 @@
   function toast(msg) { var t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('show'); }, 3200); }
 
   var I = {
+    cog: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
     cash: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>',
     qr: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/></svg>',
     cal: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M16 3v4M8 3v4M4 11h16"/></svg>',
@@ -45,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '27';
+  var APP_V = '28';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -149,13 +150,30 @@
     add('Vendre', [{ id: 'caisse', label: 'Caisse et ventes', ico: I.cart }, { id: 'commandes', label: 'Commandes boutiques', ico: I.box, count: 'mOrders' }, { id: 'clients', label: 'Clients et créances', ico: I.user }]);
     add('Gérer', [{ id: 'stock', label: 'Produits et stock', ico: I.cube }, { id: 'achats', label: 'Achats et fournisseurs', ico: I.truck }, { id: 'atelier', label: 'Atelier', ico: I.wrench }, { id: 'depenses', label: 'Dépenses', ico: I.doc }, { id: 'compta', label: 'Comptabilité', ico: I.grid }]);
     m.push({ sec: 'Contrôler' }, { id: 'alertes', label: 'Alertes', ico: I.bell });
-    if (S.owner) { m.push({ id: 'equipe', label: 'Équipe', ico: I.team }); m.push({ id: 'journal', label: 'Journal', ico: I.doc }); }
+    if (S.owner) { m.push({ id: 'equipe', label: 'Équipe', ico: I.team }); m.push({ id: 'journal', label: 'Journal', ico: I.doc }); m.push({ id: 'parametres', label: 'Paramètres', ico: I.cog }); }
     m.push({ id: 'compte', label: 'Mon compte', ico: I.user });
     return m;
   }
 
-  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', depenses: 'Dépenses', compta: 'Comptabilité', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', compte: 'Mon compte' };
+  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', depenses: 'Dépenses', compta: 'Comptabilité', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
+  /* Réglages de Mandiaye (Paramètres) : entreprise, paiements, boutique. Lus au démarrage et tenus à jour. */
+  window.SU_SHOP = window.SU_SHOP || {};
+  function watchSettings() {
+    db.collection('settings').doc('company').onSnapshot(function (d) { if (d.exists) { var x = d.data(); if (x.contacts) x.contacts = x.contacts.map(function (c) { return Array.isArray(c) ? c : [c.n, c.p]; }); Object.keys(x).forEach(function (k) { if (x[k] !== '' && x[k] != null) window.SU_COMPANY[k] = x[k]; }); } }, function () {});
+    db.collection('settings').doc('shop').onSnapshot(function (d) { window.SU_SHOP = d.exists ? d.data() : {}; }, function () {});
+  }
+  /* Message de paiement à distance (Wave, Orange Money), prêt à envoyer sur WhatsApp. */
+  function payMessage(amount, ref, name) {
+    var P = (window.SU_SHOP && window.SU_SHOP.pay) || {}, C = window.SU_COMPANY || {}, lines = [];
+    var w = P.wave || {}, o = P.om || {};
+    if (w.on !== false && (w.link || w.number || window.SU_SHOP.wave)) lines.push('• Wave' + (w.link ? ' : ' + w.link : '') + (w.number || window.SU_SHOP.wave ? ' (numéro ' + (w.number || window.SU_SHOP.wave) + ')' : ''));
+    if (o.on && (o.code || o.number)) lines.push('• Orange Money' + (o.code ? ' : code marchand ' + o.code : '') + (o.number ? ' (numéro ' + o.number + ')' : ''));
+    return 'Bonjour' + (name ? ' ' + name : '') + ',\nMontant à payer : ' + fmt(amount) + ' F' + (ref ? ' (' + ref + ')' : '') + '.\n' +
+      (lines.length ? 'Vous pouvez payer à distance :\n' + lines.join('\n') + '\nIndiquez « ' + (ref || 'votre nom') + ' » dans le motif, puis envoyez-nous la capture du paiement.\n' : '') +
+      'Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe');
+  }
   function startApp() {
+    watchSettings();
     if (!location.hash) location.hash = '#/accueil';
     window.onhashchange = route;
     window.addEventListener('online', banner); window.addEventListener('offline', banner);
@@ -310,7 +328,7 @@
     clearViewSubs();
     var parts = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0].split('/');
     var id = parts[0], arg = decodeURIComponent(parts.slice(1).join('/'));
-    if (!TITLES[id] || (!S.owner && (id === 'equipe' || id === 'journal')) || (MENU_ROLES[id] && !S.owner && (MENU_ROLES[id].indexOf(S.staff && S.staff.role) < 0))) id = 'accueil';
+    if (!TITLES[id] || (!S.owner && (id === 'equipe' || id === 'journal' || id === 'parametres')) || (MENU_ROLES[id] && !S.owner && (MENU_ROLES[id].indexOf(S.staff && S.staff.role) < 0))) id = 'accueil';
     S.route = id;
     var V = { accueil: viewHome, equipe: viewTeam, journal: viewJournal, compte: viewAccount };
     if (window.SU_VIEWS) Object.keys(window.SU_VIEWS).forEach(function (k) { V[k] = window.SU_VIEWS[k]; });
@@ -644,7 +662,7 @@
   // ---------- Outils partagés avec les modules (stock, commandes, caisse) ----------
   window.SU = {
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
-    toast: toast, log: log, sheet: sheet, shell: shell, say: say, addMics: addMics, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
+    toast: toast, log: log, sheet: sheet, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
     sub: function (u) { viewSubs.push(u); },
     can: function (roles) { return S.owner || (S.staff && roles.indexOf(S.staff.role) >= 0); }
   };
