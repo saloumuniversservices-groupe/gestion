@@ -40,7 +40,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '14';
+  var APP_V = '15';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -200,32 +200,65 @@
     watchOrderCount();
     chipRows();
   }
-  /* Rangées d'onglets glissables (comme Gestion Transport Pro) : l'onglet choisi reste visible,
-     et glisser le doigt à gauche ou à droite sur la page passe à l'onglet voisin. */
+  /* Onglets façon WhatsApp sur téléphone et tablette : la première rangée d'onglets de chaque page
+     est posée tout en haut, sous la barre, et reste visible. Glisser la page du doigt à gauche ou
+     à droite la fait suivre le doigt puis passe à l'onglet voisin. */
+  var TABLET = window.matchMedia('(max-width:1099px)');
   function chipRows() {
+    var m = document.getElementById('main'); if (!m) return;
+    var first = m.querySelector('.chips');
+    if (first && TABLET.matches && !first.classList.contains('toptabs')) {
+      first.classList.add('toptabs');
+      m.insertBefore(first, m.firstChild);
+    }
     var fix = function () {
-      document.querySelectorAll('#main .chips').forEach(function (row) {
+      m.querySelectorAll('.chips').forEach(function (row) {
         var on = row.querySelector('.chip.on');
-        if (on && !row.dataset.done) { row.dataset.done = 1; var l = on.offsetLeft - 12; if (l > 0) row.scrollLeft = l; }
+        if (on && !row.dataset.done) {
+          row.dataset.done = 1; row.style.scrollBehavior = 'auto';
+          if (on.offsetLeft + on.offsetWidth > row.clientWidth - 24) row.scrollLeft = on.offsetLeft - 16; else row.scrollLeft = 0;
+          row.style.scrollBehavior = '';
+        }
         var end = function () { row.classList.toggle('at-end', row.scrollLeft + row.clientWidth >= row.scrollWidth - 4); };
         if (!row.dataset.ev) { row.dataset.ev = 1; row.addEventListener('scroll', end, { passive: true }); row.addEventListener('click', function (e) { var c = e.target.closest('.chip'); if (c) setTimeout(function () { var x = c.offsetLeft - (row.clientWidth - c.offsetWidth) / 2; row.scrollTo({ left: Math.max(0, x), behavior: 'smooth' }); }, 0); }); }
         end();
       });
     };
     fix(); setTimeout(fix, 300);
-    var m = document.getElementById('main'); if (!m || m.dataset.sw) return; m.dataset.sw = 1;
-    var x0 = 0, y0 = 0, t0 = 0, ok = false;
+    if (m.dataset.sw) return; m.dataset.sw = 1;
+    var x0 = 0, y0 = 0, t0 = 0, ok = false, horiz = null, pane = null, dx = 0;
+    var tabs = function () { var row = m.querySelector('.chips'); if (!row) return null; var c = [].slice.call(row.querySelectorAll('.chip')); return { c: c, i: c.indexOf(row.querySelector('.chip.on')) }; };
+    var paneOf = function () { return [].slice.call(m.children).filter(function (x) { return !x.classList.contains('chips') && !x.classList.contains('page-crumb'); })[0]; };
     m.addEventListener('touchstart', function (e) {
-      var t = e.target; ok = !t.closest('.chips,.tiles,input,textarea,select,.tw,.sheet') && e.touches.length === 1;
-      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
+      var t = e.target; ok = TABLET.matches && !t.closest('.chips,input,textarea,select,.tw,.sheet,.pos-cart') && e.touches.length === 1 && !!tabs();
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); horiz = null; dx = 0; pane = null;
     }, { passive: true });
-    m.addEventListener('touchend', function (e) {
-      if (!ok) return; var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
-      if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6 || Date.now() - t0 > 600) return;
-      var row = m.querySelector('.chips'); if (!row) return;
-      var chips = [].slice.call(row.querySelectorAll('.chip')), i = chips.indexOf(row.querySelector('.chip.on'));
-      var n = chips[i + (dx < 0 ? 1 : -1)]; if (n) n.click();
+    m.addEventListener('touchmove', function (e) {
+      if (!ok) return; var t = e.touches[0]; dx = t.clientX - x0; var dy = t.clientY - y0;
+      if (horiz === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) horiz = Math.abs(dx) > Math.abs(dy) * 1.3;
+      if (!horiz) return;
+      if (!pane) { pane = paneOf(); if (!pane) { ok = false; return; } pane.style.transition = 'none'; }
+      var tb = tabs(), edge = (dx > 0 && tb.i <= 0) || (dx < 0 && tb.i >= tb.c.length - 1);
+      pane.style.transform = 'translateX(' + (edge ? dx * 0.25 : dx) + 'px)';
     }, { passive: true });
+    var done = function () {
+      if (!ok || !horiz || !pane) return; var p = pane; pane = null;
+      var tb = tabs(), fast = Math.abs(dx) > 40 && Date.now() - t0 < 300;
+      var n = (Math.abs(dx) > m.clientWidth * 0.28 || fast) ? tb.c[tb.i + (dx < 0 ? 1 : -1)] : null;
+      p.style.transition = 'transform .18s ease-out';
+      if (!n) { p.style.transform = ''; return; }
+      var w = m.clientWidth, dir = dx < 0 ? -1 : 1;
+      p.style.transform = 'translateX(' + (dir * w) + 'px)';
+      setTimeout(function () {
+        n.click();
+        var q = paneOf() || p; q.style.transition = 'none'; q.style.transform = 'translateX(' + (-dir * w * 0.35) + 'px)';
+        if (q !== p) { p.style.transition = ''; p.style.transform = ''; }
+        requestAnimationFrame(function () { requestAnimationFrame(function () { q.style.transition = 'transform .2s ease-out'; q.style.transform = ''; }); });
+        window.scrollTo({ top: 0 });
+      }, 170);
+    };
+    m.addEventListener('touchend', done, { passive: true });
+    m.addEventListener('touchcancel', function () { if (pane) { pane.style.transition = 'transform .18s'; pane.style.transform = ''; pane = null; } }, { passive: true });
   }
   var orderUnsub = null, orderCount = 0;
   function watchOrderCount() {
@@ -284,12 +317,12 @@
 
     var u1 = db.collection('orders').where('status', '==', 'nouvelle').onSnapshot(function (q) {
       var auto = 0, agro = 0, rows = [];
-      q.forEach(function (d) { var o = d.data(); o.id = d.id; if (o.cat === 'bmw') auto++; else if (o.cat === 'agro' || o.cat === 'tilapia') agro++; rows.push(o); });
+      q.forEach(function (d) { var o = d.data(); o.id = d.id; if (o.cat === 'bmw') auto++; else if (SU_IS_AGRO(o.cat)) agro++; rows.push(o); });
       setTxt('kOrdersSub', 'Auto ' + auto + ' · Agro ' + agro);
       rows.sort(function (a, b) { return (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0); });
       var el = document.getElementById('todo'); if (!el) return;
       el.innerHTML = rows.length ? rows.slice(0, 5).map(function (o) {
-        var shop = o.cat === 'bmw' ? 'Boutique Auto' : (o.cat === 'agro' || o.cat === 'tilapia') ? 'Boutique Agro' : 'Transport';
+        var shop = o.cat === 'bmw' ? 'Boutique Auto' : (SU_IS_AGRO(o.cat)) ? 'Boutique Agro' : 'Transport';
         return '<a class="item" href="#/commandes/' + encodeURIComponent(o.id) + '"><div class="grow"><div class="ellipsis"><b>' + esc(o.no) + '</b> · ' + shop + '</div><div class="small muted ellipsis">' + esc(o.name) + ' · ' + fmt(o.total) + ' FCFA</div></div><span class="badge">Nouvelle</span></a>';
       }).join('') : '<div class="empty">Aucune nouvelle commande.</div>';
     }, function () { var el = document.getElementById('todo'); if (el) el.innerHTML = '<div class="empty">Lecture des commandes refusée.</div>'; });

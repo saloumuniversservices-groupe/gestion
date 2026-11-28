@@ -10,7 +10,7 @@
   var st = { status: 'nouvelle', shop: 'toutes', q: '' };
 
   function A() { return window.SU; }
-  function shopOf(o) { return o.cat === 'bmw' ? 'auto' : (o.cat === 'agro' || o.cat === 'tilapia') ? 'agro' : 'transport'; }
+  function shopOf(o) { return o.cat === 'bmw' ? 'auto' : (SU_IS_AGRO(o.cat)) ? 'agro' : 'transport'; }
   function shopBadge(o) { var s = shopOf(o); return s === 'auto' ? '<span class="badge auto">Boutique Auto</span>' : s === 'agro' ? '<span class="badge">Boutique Agro</span>' : '<span class="badge grey">' + (o.type === 'devis' ? 'Devis' : 'Transport') + '</span>'; }
   function stBadge(s) { return '<span class="badge' + (s === 'nouvelle' ? '' : s === 'annulee' ? ' warn' : ' grey') + '">' + (STL[s] || s) + '</span>'; }
   function mine(o) { var a = A(); if (a.S.owner || a.can(['vendeur', 'magasinier', 'comptable'])) return true; return a.can(['agro']) && shopOf(o) === 'agro'; }

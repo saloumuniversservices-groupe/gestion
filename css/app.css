@@ -238,3 +238,16 @@ main{animation:suIn .22s ease-out}
 .btn:active{transform:scale(.98)}
 .swipe-hint{position:fixed;top:50%;z-index:45;background:rgba(20,26,18,.75);color:#fff;border-radius:20px;padding:6px 12px;font-size:13px;pointer-events:none;opacity:0;transition:opacity .2s}
 @media (prefers-reduced-motion:reduce){main,.list>.item,.sheet{animation:none}.chips{scroll-behavior:auto}}
+/* ===== Onglets façon WhatsApp (téléphone et tablette) ===== */
+@media (max-width:1099px){
+  main{touch-action:pan-y;overflow-x:clip}
+  .chips.toptabs{position:sticky;top:56px;z-index:15;background:#fff;margin:-28px -32px 16px;padding:0 20px;gap:4px;border-bottom:1px solid var(--trait);
+    box-shadow:0 2px 6px rgba(20,26,18,.04);-webkit-mask-image:none;mask-image:none;scroll-snap-type:none}
+  .chips.toptabs .chip{background:none;border:0;border-radius:0;box-shadow:none;min-height:48px;padding:0 14px;color:var(--gris);font-weight:600;position:relative}
+  .chips.toptabs .chip.on{color:var(--vert);background:none;box-shadow:none}
+  .chips.toptabs .chip.on::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--vert);animation:suTab .2s ease-out}
+  .chips.toptabs .chip:active{transform:none;background:var(--vert-clair)}
+  main>.stack,main>.pos{will-change:transform}
+}
+@media (max-width:899px){.chips.toptabs{margin:-16px -16px 12px;padding:0 8px}}
+@keyframes suTab{from{transform:scaleX(.3);opacity:.4}to{transform:none;opacity:1}}

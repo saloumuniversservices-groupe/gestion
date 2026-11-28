@@ -14,7 +14,7 @@
   function priceOf(p) { return p.promo > 0 && p.promo < p.price ? p.promo : (p.price || 0); }
   function total() { return cart.reduce(function (t, it) { return t + Math.round(it.qty * it.price); }, 0); }
   function count() { return cart.reduce(function (t, it) { return t + (it.unit === 'kg' ? 1 : it.qty); }, 0); }
-  function canSell(p) { var a = A(); if (a.can(['vendeur', 'magasinier'])) return true; return a.can(['agro']) && (p.cat === 'agro' || p.cat === 'tilapia'); }
+  function canSell(p) { var a = A(); if (a.can(['vendeur', 'magasinier'])) return true; return a.can(['agro']) && SU_IS_AGRO(p.cat); }
   function phoneWa(p) { var d = String(p || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
 
   // ---------- Écran de vente ----------
@@ -26,7 +26,7 @@
       '<div class="head"><div><h1>Caisse</h1><div class="muted small">' + esc(site()) + ' · ' + esc(a.myName()) + '</div></div><a class="btn ghost" href="#/caisse/jour">Ventes du jour</a></div>' +
       '<label class="search">' + a.I.search + '<input id="cq" type="search" autocomplete="off" placeholder="Chercher ou scanner un produit" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
       ('BarcodeDetector' in window ? '<button class="icon-btn" id="cScan" type="button" aria-label="Scanner un code-barres"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2M8 9v6M11 9v6M14 9v6M17 9v6"/></svg></button>' : '') + '</label>' +
-      '<div class="chips" id="cSh">' + [['tout', 'Tout'], ['auto', 'Auto'], ['agro', 'Agro']].map(function (s) { return '<button class="chip' + (st.shop === s[0] ? ' on' : '') + '" data-h="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="chips" id="cSh">' + [['tout', 'Tout'], ['auto', 'Auto'], ['agro', 'Fruits'], ['legumes', 'Légumes'], ['tilapia', 'Poissons']].map(function (s) { return '<button class="chip' + (st.shop === s[0] ? ' on' : '') + '" data-h="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' +
       '<div class="tiles" id="cTiles"><div class="empty">Chargement…</div></div></div>' +
       '<aside class="pos-cart card" id="cCart"></aside></div>' +
       '<div class="pos-bar" id="cBar"></div>');
@@ -36,7 +36,7 @@
       var l = products.filter(function (p) {
         var sh = S().catOf(p.cat).shop;
         if (!canSell(p)) return false;
-        if (st.shop !== 'tout' && sh !== st.shop) return false;
+        if (st.shop === 'auto' ? sh !== 'auto' : (st.shop !== 'tout' && p.cat !== st.shop)) return false;
         return !q || [p.name, p.ref, p.barcode].join(' ').toLowerCase().indexOf(q) >= 0;
       });
       el.innerHTML = l.length ? l.slice(0, 120).map(function (p) {

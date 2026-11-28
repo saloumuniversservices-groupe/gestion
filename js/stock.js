@@ -8,6 +8,7 @@
   var SITES = (window.SU_SITES || []).filter(function (s) { return s !== 'Tous les lieux'; });
   var ALL = 'Tous les lieux';
   var st = { filter: 'tous', q: '', site: ALL, shown: 60 };
+  var FC = { fruits: 'agro', legumes: 'legumes', poissons: 'tilapia' };
   var cache = { products: null, priv: {} };
 
   function A() { return window.SU; }
@@ -43,7 +44,7 @@
     return src ? '<img class="thumb" src="' + A().esc(src) + '" alt="" style="width:' + s + 'px;height:' + s + 'px" loading="lazy">'
       : '<span class="thumb ph" style="width:' + s + 'px;height:' + s + 'px">' + A().I.cube + '</span>';
   }
-  var canEdit = function (cat) { var a = A(); return a.can(['magasinier']) || (a.can(['agro']) && (cat === 'agro' || cat === 'tilapia')); };
+  var canEdit = function (cat) { var a = A(); return a.can(['magasinier']) || (a.can(['agro']) && SU_IS_AGRO(cat)); };
   var canCost = function () { return A().can(['magasinier', 'comptable', 'agro']); };
   var canImport = function () { return A().can(['magasinier']); };
 
@@ -63,7 +64,7 @@
   window.SU_VIEWS.stock = function (arg) {
     if (arg) return viewProduct(arg);
     var a = A(), esc = a.esc;
-    var chips = [['tous', 'Tous'], ['auto', 'Auto'], ['agro', 'Agro'], ['commander', 'À commander'], ['rupture', 'Rupture'], ['horsligne', 'Hors ligne']];
+    var chips = [['tous', 'Tous'], ['auto', 'Auto'], ['fruits', 'Fruits'], ['legumes', 'Légumes'], ['poissons', 'Poissons'], ['commander', 'À commander'], ['rupture', 'Rupture'], ['horsligne', 'Hors ligne']];
     a.shell('stock',
       '<div class="stack"><div class="head"><div><h1>Produits et stock</h1><div class="muted" id="pCount">Chargement…</div></div><div class="row">' +
       (canImport() ? '<button class="btn ghost" id="impBtn">Importer</button>' : '') +
@@ -79,7 +80,7 @@
       var el = document.getElementById('pList'); if (!el) return;
       if (list === null) { el.innerHTML = '<div class="empty">Lecture refusée.</div>'; return; }
       var q = norm(st.q), qc = q.replace(/ /g, '');
-      var counts = { tous: 0, auto: 0, agro: 0, commander: 0, rupture: 0, horsligne: 0 };
+      var counts = { tous: 0, auto: 0, fruits: 0, legumes: 0, poissons: 0, commander: 0, rupture: 0, horsligne: 0 };
       var match = list.filter(function (p) {
         if (q) {
           var hay = norm([p.name, p.ref, p.barcode, (p.models || []).join(' '), catOf(p.cat).label].join(' '));
@@ -89,14 +90,14 @@
       });
       match.forEach(function (p) {
         var l = level(p, st.site), sh = catOf(p.cat).shop;
-        counts.tous++; if (sh === 'auto') counts.auto++; if (sh === 'agro') counts.agro++;
+        counts.tous++; if (sh === 'auto') counts.auto++; for (var k in FC) if (p.cat === FC[k]) counts[k]++;
         if (l === 'low' || l === 'out') counts.commander++; if (l === 'out') counts.rupture++; if (p.visible === false) counts.horsligne++;
       });
       document.querySelectorAll('#pChips .cnt').forEach(function (c) { var n = counts[c.dataset.c]; c.textContent = n ? ' · ' + a.fmt(n) : ''; });
       var f = st.filter;
       var rows = match.filter(function (p) {
         var l = level(p, st.site), sh = catOf(p.cat).shop;
-        return f === 'tous' || (f === 'auto' && sh === 'auto') || (f === 'agro' && sh === 'agro') || (f === 'commander' && (l === 'low' || l === 'out')) || (f === 'rupture' && l === 'out') || (f === 'horsligne' && p.visible === false);
+        return f === 'tous' || (f === 'auto' && sh === 'auto') || (FC[f] && p.cat === FC[f]) || (f === 'commander' && (l === 'low' || l === 'out')) || (f === 'rupture' && l === 'out') || (f === 'horsligne' && p.visible === false);
       });
       var c = document.getElementById('pCount'); if (c) c.textContent = a.fmt(list.length) + ' produit' + (list.length > 1 ? 's' : '') + (rows.length !== list.length ? ' · ' + a.fmt(rows.length) + ' affiché' + (rows.length > 1 ? 's' : '') : '');
       el.innerHTML = rows.length ? rows.slice(0, st.shown).map(function (p) {
@@ -225,10 +226,10 @@
 
   // ---------- Ajouter / modifier un produit ----------
   function editSheet(p) {
-    var a = A(), esc = a.esc, isNew = !p; p = p || { cat: a.can(['magasinier']) ? 'bmw' : 'agro', unit: 'piece', visible: true };
+    var a = A(), esc = a.esc, isNew = !p; var fc = FC[st.filter]; p = p || { cat: fc || (a.can(['magasinier']) ? 'bmw' : 'agro'), unit: (fc || !a.can(['magasinier'])) ? 'kg' : 'piece', visible: true };
     var priv = cache.priv[p.id] || {};
     var photos = (p.photos && p.photos.length ? p.photos.slice() : (p.photo ? [p.photo] : []));
-    var cats = CATS.filter(function (c) { return canEdit(c.id); });
+    var cats = CATS.filter(function (c) { return canEdit(c.id) && (!isNew || !FC[st.filter] || SU_IS_AGRO(c.id)) && (!isNew || st.filter !== 'auto' || c.id === 'bmw'); });
     a.sheet('<h2>' + (isNew ? 'Nouveau produit' : 'Modifier le produit') + '</h2>' +
       '<label class="field"><span>Nom du produit</span><input class="input" id="eName" maxlength="120" value="' + esc(p.name || '') + '"></label>' +
       '<div class="grid2f"><label class="field"><span>Catégorie</span><select class="input" id="eCat">' + cats.map(function (c) { return '<option value="' + c.id + '"' + (c.id === p.cat ? ' selected' : '') + '>' + esc(c.label) + '</option>'; }).join('') + '</select></label>' +
@@ -329,7 +330,7 @@
     a.sheet('<h2>Importer des produits</h2>' +
       '<p class="muted small" style="margin:0">Exportez la liste des produits de l\'ancien logiciel en fichier CSV (ou Excel enregistré en CSV), puis choisissez-le ici. Colonnes reconnues : nom, référence, code-barres, prix, prix d\'achat, stock, seuil, catégorie.</p>' +
       '<label class="btn ghost" style="width:max-content">Choisir le fichier CSV<input type="file" id="iFile" accept=".csv,text/csv,text/plain" hidden></label>' +
-      '<div class="grid2f"><label class="field"><span>Catégorie par défaut</span><select class="input" id="iCat">' + CATS.map(function (c) { return '<option value="' + c.id + '">' + esc(c.label) + '</option>'; }).join('') + '</select></label>' +
+      '<div class="grid2f"><label class="field"><span>Catégorie par défaut</span><select class="input" id="iCat">' + CATS.filter(function (c) { return canEdit(c.id) && (!FC[st.filter] || SU_IS_AGRO(c.id)) && (st.filter !== 'auto' || c.id === 'bmw'); }).map(function (c) { return '<option value="' + c.id + '">' + esc(c.label) + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>Lieu du stock</span><select class="input" id="iSite">' + (SITES.length ? SITES : ['Principal']).map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') + '</select></label></div>' +
       '<label class="row" style="gap:8px"><input type="checkbox" id="iVis" checked style="width:20px;height:20px;accent-color:var(--vert)"> Afficher les produits sur la boutique</label>' +
       '<div id="iPrev" class="small"></div><div id="iErr" class="small" style="color:var(--orange)" hidden></div>' +
@@ -373,10 +374,12 @@
   }
   function matchCat(v) {
     var n = norm(v); if (!n) return '';
-    if (/tilapia|poisson/.test(n)) return 'tilapia';
-    if (/fruit|legume|agro|mangue|oignon|tomate/.test(n)) return 'agro';
+    if (/tilapia|poisson|thiof|capitaine|sardin|yaboy|crevette|dorade|carpe|mulet/.test(n)) return 'tilapia';
+    if (/legume|oignon|tomate|carotte|chou|pomme de terre|patate|manioc|piment|aubergine|gombo|navet|salade|poivron|courge|haricot/.test(n)) return 'legumes';
+    if (/fruit|agro|mangue|orange|banane|pasteque|papaye|citron|ananas|mandarine|goyave|pomme|raisin|melon|bissap|madd|corossol/.test(n)) return 'agro';
     if (/transport|service|livraison/.test(n)) return 'transport';
-    return 'bmw';
+    if (/auto|bmw|piece|moteur|frein|filtre|pneu|batterie|huile|carrosserie|optique|amortisseur/.test(n)) return 'bmw';
+    return '';
   }
   function parseCSV(text) {
     text = text.replace(/^﻿/, '');
