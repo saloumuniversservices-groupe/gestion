@@ -39,6 +39,17 @@
     google: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.6a4.8 4.8 0 0 1-2.1 3.1v2.6h3.4c2-1.8 3.1-4.5 3.1-7.5z"/><path fill="#34A853" d="M12 22c2.8 0 5.2-.9 6.9-2.5l-3.4-2.6c-.9.6-2.1 1-3.5 1-2.7 0-5-1.8-5.8-4.3H2.7v2.7A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.2 13.6a6 6 0 0 1 0-3.2V7.7H2.7a10 10 0 0 0 0 8.6z"/><path fill="#EA4335" d="M12 6c1.5 0 2.9.5 4 1.5l3-3A10 10 0 0 0 2.7 7.7l3.5 2.7C7 7.8 9.3 6 12 6z"/></svg>'
   };
 
+  // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
+  var APP_V = '9';
+  function checkUpdate() {
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
+    }).catch(function () {});
+  }
+  checkUpdate();
+  setInterval(checkUpdate, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkUpdate(); });
+
   // ---------- Firebase ----------
   if (!window.firebase || !window.SU_FIREBASE) { $app.innerHTML = '<div class="empty">Connexion au serveur impossible. Vérifiez internet puis rechargez la page.</div>'; return; }
   firebase.initializeApp(window.SU_FIREBASE);
