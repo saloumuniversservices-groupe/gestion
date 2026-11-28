@@ -30,6 +30,7 @@
     return 'ok';
   }
   function unitOf(p) { return UNITS[p.unit] || p.unit || 'pièce'; }
+  function unitN(p, n) { var u = unitOf(p); return Math.abs(n) > 1 && u !== 'kg' && !/s$/.test(u) ? u + 's' : u; }
   function stockBadge(p, site) {
     var q = qtyAt(p, site), l = level(p, site), u = unitOf(p);
     if (l === 'unknown') return '<span class="badge grey">Stock non compté</span>';
@@ -142,7 +143,7 @@
         '<div class="card kpi"><div class="t">En stock</div><div class="v ' + (l === 'ok' ? 'ok' : l === 'unknown' ? '' : 'warn') + '">' + (q === null ? '—' : a.fmt(q)) + '</div><div class="small muted">Seuil d\'alerte : ' + alertOf(p) + '</div></div>' +
         (p.barcode ? '<div class="card kpi"><div class="t">Code-barres</div><div class="v" style="font-size:16px">' + esc(p.barcode) + '</div></div>' : '') + '</div>' +
         (l === 'low' ? '<div class="note warn">Sous le seuil d\'alerte (' + alertOf(p) + '). Il faut en commander.</div>' : l === 'out' ? '<div class="note warn">En rupture : la boutique affiche « indisponible ».</div>' : l === 'unknown' ? '<div class="note">Ce produit n\'a pas encore été compté. Faites une « Entrée » ou « Corriger » pour enregistrer le stock réel.</div>' : '') +
-        '<div class="card"><div class="card-h">Stock par lieu</div><div class="list">' + sites.map(function (s) { var v = p.stock && typeof p.stock[s] === 'number' ? p.stock[s] : null; return '<div class="item"><span class="grow">' + esc(s) + '</span><b>' + (v === null ? '—' : a.fmt(v) + ' ' + esc(unitOf(p))) + '</b></div>'; }).join('') + '</div></div>' +
+        '<div class="card"><div class="card-h">Stock par lieu</div><div class="list">' + sites.map(function (s) { var v = p.stock && typeof p.stock[s] === 'number' ? p.stock[s] : null; return '<div class="item"><span class="grow">' + esc(s) + '</span><b>' + (v === null ? '—' : a.fmt(v) + ' ' + esc(unitN(p, v))) + '</b></div>'; }).join('') + '</div></div>' +
         (canEdit(p.cat) ? '<div class="grid3 btns"><button class="btn ghost" data-mv="entree">+ Entrée</button><button class="btn ghost" data-mv="sortie">− Sortie</button><button class="btn ghost" data-mv="correction">Corriger</button></div>' : '') +
         '<div class="card"><div class="card-h">Mouvements <span class="muted small">personne ne peut les effacer</span></div><div class="list" id="mvList">' +
         (moves.length ? moves.slice(0, 40).map(function (m) {
@@ -182,7 +183,7 @@
       '<button class="btn full" id="mGo">Enregistrer</button>',
       function (el, close) {
         var siteSel = el.querySelector('#mSite'), site = function () { return siteSel ? siteSel.value : site0; };
-        var showNow = function () { var v = p.stock && typeof p.stock[site()] === 'number' ? p.stock[site()] : 0; el.querySelector('#mNow').textContent = 'Stock actuel à ' + site() + ' : ' + a.fmt(v) + ' ' + unitOf(p); };
+        var showNow = function () { var v = p.stock && typeof p.stock[site()] === 'number' ? p.stock[site()] : 0; el.querySelector('#mNow').textContent = 'Stock actuel à ' + site() + ' : ' + a.fmt(v) + ' ' + unitN(p, v); };
         showNow(); if (siteSel) siteSel.onchange = showNow;
         el.querySelector('#mGo').onclick = function () {
           var n = parseFloat(String(el.querySelector('#mQty').value).replace(',', '.')), err = el.querySelector('#mErr');
@@ -191,7 +192,7 @@
           var reason = el.querySelector('#mWhy').value + (el.querySelector('#mNote').value.trim() ? ' · ' + el.querySelector('#mNote').value.trim() : '');
           var btn = this; btn.disabled = true;
           applyMove(p.id, site(), type, n, reason).then(function (r) {
-            close(); a.toast('Stock enregistré : ' + a.fmt(r.after) + ' ' + unitOf(p));
+            close(); a.toast('Stock enregistré : ' + a.fmt(r.after) + ' ' + unitN(p, r.after));
           }).catch(function (e) { btn.disabled = false; fail(e && e.message === 'NEG' ? 'Le stock ne peut pas devenir négatif.' : 'Enregistrement refusé (' + (e.code || e.message || 'erreur') + ').'); });
         };
       });
@@ -219,7 +220,7 @@
       return out;
     });
   }
-  window.SU_STOCK = { applyMove: applyMove, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES };
+  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES };
 
   // ---------- Ajouter / modifier un produit ----------
   function editSheet(p) {
