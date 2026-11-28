@@ -125,7 +125,7 @@
 
   /* Facture : o = { no, title?, client:{name, phone}, info:[lignes], vehicle:{plate, model, km}?, sections:[{title, rows:[[désignation, qté×prix, montant, sous-ligne]]}], fee?, total, paid, mode, left } */
   function invoice(o) {
-    return base({ title: 'FACTURE', no: o.no, dateLabel: o.date ? LONG(o.date) : null, badge: o.left > 0 ? [o.paid > 0 ? 'ACOMPTE REÇU' : 'À PAYER', RED] : ['PAYÉE', GREEN] }).then(function (g) {
+    return base({ title: o.quote ? 'DEVIS' : 'FACTURE', no: o.no, dateLabel: o.date ? LONG(o.date) : null, badge: o.quote ? ['VALABLE ' + (o.validDays || 15) + ' JOURS', [110, 112, 118]] : o.left > 0 ? [o.paid > 0 ? 'ACOMPTE REÇU' : 'À PAYER', RED] : ['PAYÉE', GREEN] }).then(function (g) {
       var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a, half = (W - 6) / 2;
       if (o.vehicle && (o.vehicle.plate || o.vehicle.model)) {
         g.card(L, half, 'Facturé à', [[o.client.name || 'Client', true], [o.client.phone ? 'Tél. ' + o.client.phone : '']].concat((o.info || []).map(function (x) { return [x]; })));
@@ -160,7 +160,15 @@
       var ln = function (k, v, yy, b) { g.font(b ? 'bold' : 'normal', b ? 11 : 9.5, b ? INK : MID); g.txt(k, bx + 5, yy); g.font('bold', b ? 12 : 10, INK); g.txt(g.F(v), R - 5, yy, { align: 'right' }); };
       rows.forEach(function (r, i) { ln(r[0], r[1], y + 7 + i * 5.5); });
       if (rows.length) { g.col('setDrawColor', INK); doc.setLineWidth(0.4); doc.line(bx + 5, y + 7 + rows.length * 5.5 - 2.5, R - 5, y + 7 + rows.length * 5.5 - 2.5); }
-      ln('Total', o.total, y + boxH - 5, true);
+      ln(o.quote ? 'Total du devis' : 'Total', o.total, y + boxH - 5, true);
+      if (o.quote) {
+        g.col('setFillColor', RED); doc.roundedRect(bx, y + boxH + 4, bw, 11, 2.5, 2.5, 'F');
+        g.font('bold', 11, WHITE); g.txt('Montant du devis', bx + 5, y + boxH + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.total), R - 5, y + boxH + 11.5, { align: 'right' });
+        g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 7);
+        g.font('normal', 8.8, MID); g.txt(doc.splitTextToSize(g.T('Ce devis est valable ' + (o.validDays || 15) + ' jours. Les prix sont en francs CFA. La disponibilité des pièces est confirmée à la commande. ' + g.payText()), bx - L - 10), L, y + 13);
+        g.y = y + boxH + 17;
+        return g.finish(o.no);
+      }
       var yb = y + boxH + 5;
       g.font('normal', 9.5, MID); g.txt('Payé' + (o.mode ? ' (' + o.mode + ')' : ''), bx + 5, yb); g.font('bold', 10, INK); g.txt(g.F(o.paid), R - 5, yb, { align: 'right' });
       g.col('setFillColor', o.left > 0 ? RED : GREEN); doc.roundedRect(bx, yb + 4, bw, 11, 2.5, 2.5, 'F');
@@ -295,5 +303,17 @@
     });
   }
 
-  window.SU_DOCS = { openFor: openFor, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
+  /* Devis au même format que la facture. */
+  function quote(d) {
+    var a = A(), groups = {};
+    (d.items || []).forEach(function (it) {
+      var k = it.kind === 'mo' ? "Main d'œuvre" : it.kind === 'diag' ? 'Diagnostic' : (window.SU_IS_AGRO && window.SU_IS_AGRO(it.cat)) ? 'Produits' : 'Pièces';
+      (groups[k] = groups[k] || []).push([it.name, a.fmt(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), it.ref ? 'Réf. ' + it.ref : '']);
+    });
+    var t = d.oldAt ? new Date(d.oldAt) : (a.toDate(d.at) || new Date());
+    return invoice({ quote: true, validDays: d.validDays || 15, no: d.no, date: t, client: { name: (d.client && d.client.name) || 'Client', phone: (d.client && d.client.phone) || '' }, info: [d.vehicle ? 'Véhicule : ' + d.vehicle : ''],
+      sections: ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'].filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), total: d.total, paid: 0, left: d.total });
+  }
+
+  window.SU_DOCS = { quote: quote, openFor: openFor, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
 })();

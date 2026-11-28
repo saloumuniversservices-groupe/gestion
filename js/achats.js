@@ -21,7 +21,7 @@
     var emit = function () {
       if (!r.pur || !r.pay || !r.sup) return;
       var paid = {}; d.pay.forEach(function (p) { paid[p.purchaseId] = (paid[p.purchaseId] || 0) + (p.amount || 0); });
-      d.pur.forEach(function (p) { p.paidSum = paid[p.id] || 0; p.left = p.status === 'annulee' ? 0 : Math.max(0, (p.total || 0) - (p.avoir || 0) - p.paidSum); });
+      d.pur.forEach(function (p) { p.paidSum = paid[p.id] || 0; p.paidSum += p.oldPaid || 0; p.left = p.status === 'annulee' ? 0 : Math.max(0, (p.total || 0) - (p.avoir || 0) - p.paidSum); });
       cb(d);
     };
     a.sub(a.db.collection('purchases').orderBy('createdAt', 'desc').limit(500).onSnapshot(function (q) { d.pur = []; q.forEach(function (x) { var p = x.data(); p.id = x.id; d.pur.push(p); }); r.pur = 1; emit(); }, function () { r.pur = 1; emit(); }));
@@ -139,12 +139,12 @@
         (p.status === 'commandee' ? '<span class="badge warn">à recevoir</span>' : p.status === 'annulee' ? '<span class="badge grey">annulé</span>' : '<span class="badge">reçu</span>') + '</div>' +
         '<div class="card list">' + p.items.map(function (it) { return '<div class="item"><span class="grow">' + esc(it.name) + ' × ' + a.fmt(it.qty) + '</span><span class="muted">' + a.fmt(it.cost) + ' F</span><b>' + a.fmt(Math.round(it.qty * it.cost)) + ' F</b></div>'; }).join('') +
         '<div class="item"><b class="grow">Total</b><b>' + a.fmt(p.total) + ' F</b></div>' + (p.avoir ? '<div class="item"><span class="grow muted">Avoir (retours)</span><span>− ' + a.fmt(p.avoir) + ' F</span></div>' : '') +
-        '<div class="item"><span class="grow muted">Déjà payé</span><span>' + a.fmt(p.paidSum) + ' F</span></div><div class="item"><b class="grow">Reste à payer</b><b style="color:' + (p.left ? 'var(--orange)' : 'var(--vert)') + '">' + a.fmt(p.left) + ' F</b></div></div>' +
+        (p.oldPaid ? '<div class="item"><span class="grow muted">Payé dans l\'ancien logiciel</span><span>' + a.fmt(p.oldPaid) + ' F</span></div>' : '') + '<div class="item"><span class="grow muted">Déjà payé</span><span>' + a.fmt(p.paidSum) + ' F</span></div><div class="item"><b class="grow">Reste à payer</b><b style="color:' + (p.left ? 'var(--orange)' : 'var(--vert)') + '">' + a.fmt(p.left) + ' F</b></div></div>' +
         (pays.length ? '<div class="card"><div class="card-h">Paiements</div><div class="list">' + pays.map(function (x) { var t = a.toDate(x.at); return '<div class="item"><span class="grow">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · ' + esc(PAY[x.mode] || x.mode) + '</span><b>' + a.fmt(x.amount) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
         (p.returns && p.returns.length ? '<div class="card"><div class="card-h">Retours au fournisseur</div><div class="list">' + p.returns.map(function (r) { return '<div class="item"><span class="grow">' + esc(r.name) + ' × ' + a.fmt(r.qty) + ' · ' + esc(r.reason || '') + '</span><b>− ' + a.fmt(Math.round(r.qty * r.cost)) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
         (canBuy() && p.status === 'commandee' ? '<button class="btn full" id="aRec">Réceptionner (le stock monte)</button>' : '') +
         (canBuy() && p.left > 0 ? '<button class="btn ' + (p.status === 'commandee' ? 'ghost ' : '') + 'full" id="aPay">Payer le fournisseur</button>' : '') +
-        (canBuy() && p.status === 'recue' ? '<button class="btn ghost full" id="aRet">Retour au fournisseur</button>' : '') +
+        (canBuy() && p.status === 'recue' && !p.legacy ? '<button class="btn ghost full" id="aRet">Retour au fournisseur</button>' : '') +
         (a.S.owner && p.status === 'commandee' ? '<button class="btn danger full" id="aX">Annuler l\'achat</button>' : '');
       var on = function (i, f) { var b = el.querySelector('#' + i); if (b) b.onclick = f; };
       on('aRec', function () { this.disabled = true; receive(p).then(function () { a.toast('Réceptionné : le stock a monté'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); });
@@ -277,9 +277,10 @@
     var b = document.getElementById('fN'); if (b) b.onclick = function () { supplierSheet(null); };
     watchPurchases(function (D) {
       var due = {}; D.pur.forEach(function (p) { due[p.supplierId] = (due[p.supplierId] || 0) + p.left; });
+      Object.keys(D.sup).forEach(function (k) { if (D.sup[k].oldCredit) due[k] = (due[k] || 0) - D.sup[k].oldCredit; });
       var l = Object.keys(D.sup).map(function (k) { return D.sup[k]; }).sort(function (x, y) { return (due[y.id] || 0) - (due[x.id] || 0) || String(x.name).localeCompare(String(y.name), 'fr'); });
       var el = document.getElementById('fL'); if (!el) return;
-      el.innerHTML = l.length ? l.map(function (s) { return '<a class="item" href="#/achats/f/' + esc(s.id) + '"><span class="avatar">' + esc(String(s.name).slice(0, 2).toUpperCase()) + '</span><div class="grow"><b>' + esc(s.name) + '</b><div class="small muted">' + esc(s.phone || '') + (s.note ? ' · ' + esc(s.note) : '') + '</div></div>' + (due[s.id] ? '<span class="badge out">je dois ' + a.fmt(due[s.id]) + '</span>' : '<span class="badge grey">à jour</span>') + '</a>'; }).join('') : '<div class="empty">Aucun fournisseur.</div>';
+      el.innerHTML = l.length ? l.map(function (s) { return '<a class="item" href="#/achats/f/' + esc(s.id) + '"><span class="avatar">' + esc(String(s.name).slice(0, 2).toUpperCase()) + '</span><div class="grow"><b>' + esc(s.name) + '</b><div class="small muted">' + esc(s.phone || '') + (s.note ? ' · ' + esc(s.note) : '') + '</div></div>' + (due[s.id] > 0 ? '<span class="badge out">je dois ' + a.fmt(due[s.id]) + '</span>' : due[s.id] < 0 ? '<span class="badge">il me doit ' + a.fmt(-due[s.id]) + '</span>' : '<span class="badge grey">à jour</span>') + '</a>'; }).join('') : '<div class="empty">Aucun fournisseur.</div>';
     });
   }
   function viewSupplier(id) {
@@ -288,10 +289,10 @@
     watchPurchases(function (D) {
       var el = document.getElementById('fv'); if (!el) return;
       var s = D.sup[id]; if (!s) { el.innerHTML = '<a href="#/achats/fournisseurs" class="small">‹ Fournisseurs</a><div class="card"><div class="empty">Fournisseur introuvable.</div></div>'; return; }
-      var l = D.pur.filter(function (p) { return p.supplierId === id; }), due = l.reduce(function (t, p) { return t + p.left; }, 0);
+      var l = D.pur.filter(function (p) { return p.supplierId === id; }), gross = l.reduce(function (t, p) { return t + p.left; }, 0), due = Math.max(0, gross - (s.oldCredit || 0)), owes = Math.max(0, (s.oldCredit || 0) - gross);
       el.innerHTML = '<a href="#/achats/fournisseurs" class="small">‹ Fournisseurs</a><div class="head"><div><h1 style="font-size:22px">' + esc(s.name) + '</h1><div class="muted small">' + esc(s.phone || '') + (s.note ? ' · ' + esc(s.note) : '') + '</div></div><div class="row">' +
         (s.phone ? '<a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/' + String(s.phone).replace(/\D/g, '').replace(/^(\d{9})$/, '221$1') + '">WhatsApp</a>' : '') + (canBuy() ? '<button class="btn sm ghost" id="fE">Modifier</button>' : '') + '</div></div>' +
-        '<div class="grid4"><div class="card kpi"><div class="t">Je lui dois</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div></div><div class="card kpi"><div class="t">Achats</div><div class="v">' + l.length + '</div><div class="small muted">' + a.fmt(l.reduce(function (t, p) { return t + (p.status === 'annulee' ? 0 : p.total); }, 0)) + ' F</div></div></div>' +
+        (s.oldCredit ? '<div class="note">' + esc(s.oldCreditNote || '') + (owes ? ' · <b>Il me doit ' + a.fmt(owes) + ' F</b>' : ' · déduit de ce que je lui dois') + '</div>' : '') + '<div class="grid4"><div class="card kpi"><div class="t">Je lui dois</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div></div><div class="card kpi"><div class="t">Achats</div><div class="v">' + l.length + '</div><div class="small muted">' + a.fmt(l.reduce(function (t, p) { return t + (p.status === 'annulee' ? 0 : p.total); }, 0)) + ' F</div></div></div>' +
         '<div class="card list">' + (l.length ? l.map(function (p) { return '<a class="item" href="#/achats/' + esc(p.id) + '"><span class="grow"><b>' + esc(p.no) + '</b> · ' + a.fmt(p.total) + ' F</span>' + (p.left ? '<span class="badge out">' + a.fmt(p.left) + ' F</span>' : '<span class="badge grey">' + (p.status === 'commandee' ? 'à recevoir' : 'soldé') + '</span>') + '</a>'; }).join('') : '<div class="empty">Aucun achat.</div>') + '</div>';
       var e = el.querySelector('#fE'); if (e) e.onclick = function () { supplierSheet(s); };
     });

@@ -1,0 +1,82 @@
+/* Gestion SU — Comptes de caisse : combien d'argent il y a en espèces, sur Wave, sur Orange Money et à la banque.
+   Tout se calcule tout seul à partir des ventes, des paiements de clients, des commandes payées, des retours,
+   des paiements aux fournisseurs et des dépenses. On ajoute seulement à la main les apports, retraits, dépôts en banque et transferts. */
+(function () {
+  'use strict';
+  window.SU_VIEWS = window.SU_VIEWS || {};
+  function A() { return window.SU; }
+  var ACC = [['especes', 'Espèces'], ['wave', 'Wave'], ['om', 'Orange Money'], ['banque', 'Banque']];
+  var NAME = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', banque: 'Banque', virement: 'Banque' };
+  var MOVE = { ouverture: 'Solde de départ', apport: 'Apport', retrait: 'Retrait', banque: 'Dépôt en banque', transfert: 'Transfert', ecart: 'Écart de comptage' };
+  var per = 'mois';
+  function accOf(m) { return m === 'virement' ? 'banque' : (NAME[m] ? m : 'especes'); }
+  function ms(t) { var a = A(); return t ? (typeof t === 'number' ? t : (a.toDate(t) || new Date()).getTime()) : Date.now(); }
+
+  /* Tous les mouvements d'argent, calculés depuis les données du logiciel. */
+  function load() {
+    var a = A(), db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
+    return Promise.all([get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves'))]).then(function (r) {
+      var mv = [], push = function (t, acc, amt, label, src) { if (amt) mv.push({ t: t, acc: acc, amt: amt, label: label, src: src }); };
+      r[0].forEach(function (s) { if (s.status === 'annulee' || s.legacy || s.pay === 'credit' || s.offline) return; push(ms(s.at), accOf(s.pay), s.total || 0, 'Vente ' + (s.no || ''), 'vente'); });
+      r[1].forEach(function (p) { push(ms(p.at), accOf(p.mode), p.amount || 0, 'Paiement client ' + (p.clientName || '') + (p.saleNo ? ' · ' + p.saleNo : ''), 'client'); });
+      r[2].forEach(function (o) { if (!o.paidWith) return; push(o.paidAt || o.createdAt, accOf(o.paidWith), o.paidAmount || o.total || 0, 'Commande ' + (o.no || '') + ' · ' + (o.name || ''), 'boutique'); });
+      r[3].forEach(function (x) { if (!x.refundMode || x.refundMode === 'avoir') return; push(ms(x.at), accOf(x.refundMode), -(x.amount || 0), 'Remboursement retour ' + (x.saleNo || ''), 'retour'); });
+      r[4].forEach(function (p) { push(ms(p.at), accOf(p.mode), -(p.amount || 0), 'Paiement fournisseur ' + (p.supplierName || '') + ' · ' + (p.purchaseNo || ''), 'fournisseur'); });
+      r[5].forEach(function (x) { if (x.status === 'annulee' || x.legacy) return; var d = x.date ? new Date(x.date + 'T12:00:00').getTime() : ms(x.at); push(d, accOf(x.mode), -(x.amount || 0), 'Dépense ' + (((window.SU_PURCH || {}).EXP || {})[x.cat] || x.cat || '') + (x.note ? ' · ' + x.note : ''), 'depense'); });
+      r[6].forEach(function (m) {
+        var t = ms(m.at), lab = (MOVE[m.type] || m.type) + (m.note ? ' · ' + m.note : '');
+        if (m.type === 'retrait') push(t, m.acc, -m.amount, lab, 'main');
+        else if (m.type === 'banque') { push(t, m.acc, -m.amount, lab, 'main'); push(t, 'banque', m.amount, lab, 'main'); }
+        else if (m.type === 'transfert') { push(t, m.acc, -m.amount, lab + ' vers ' + NAME[m.to], 'main'); push(t, m.to, m.amount, lab + ' depuis ' + NAME[m.acc], 'main'); }
+        else push(t, m.acc, m.amount, lab, 'main');
+      });
+      return mv.sort(function (x, y) { return y.t - x.t; });
+    });
+  }
+
+  window.SU_VIEWS.caisses = function () {
+    var a = A(), esc = a.esc;
+    if (!a.can(['comptable'])) { a.shell('caisses', '<div class="card"><div class="empty">Réservé au gérant et au comptable.</div></div>'); return; }
+    a.shell('caisses', '<div class="stack"><div class="head"><div><h1>Comptes de caisse</h1><div class="muted">Calculés tout seuls avec les ventes, les paiements, les achats et les dépenses du nouveau logiciel.</div></div><button class="btn" id="cmNew">' + a.I.plus + 'Mouvement</button></div>' +
+      '<div class="grid4" id="cmK"><div class="card"><div class="empty">Calcul…</div></div></div>' +
+      '<div class="chips" id="cmP">' + [['jour', "Aujourd'hui"], ['7j', '7 jours'], ['mois', 'Ce mois'], ['tout', 'Tout']].map(function (p) { return '<button class="chip' + (per === p[0] ? ' on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="grid4" id="cmIO"></div><div class="card"><div class="card-h">Mouvements</div><div class="list" id="cmL"></div></div></div>');
+    var MV = [];
+    var draw = function () {
+      var bal = {}; ACC.forEach(function (c) { bal[c[0]] = 0; }); MV.forEach(function (m) { bal[m.acc] = (bal[m.acc] || 0) + m.amt; });
+      document.getElementById('cmK').innerHTML = ACC.map(function (c) { var v = bal[c[0]] || 0; return '<div class="card kpi"><div class="t">' + c[1] + '</div><div class="v' + (v < 0 ? ' warn' : '') + '">' + a.fmt(v) + ' F</div><div class="small muted">en ce moment</div></div>'; }).join('');
+      var now = new Date(), from = per === 'jour' ? new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() : per === '7j' ? Date.now() - 7 * 864e5 : per === 'mois' ? new Date(now.getFullYear(), now.getMonth(), 1).getTime() : 0;
+      var l = MV.filter(function (m) { return m.t >= from; }), inn = l.filter(function (m) { return m.amt > 0; }).reduce(function (t, m) { return t + m.amt; }, 0), out = l.filter(function (m) { return m.amt < 0; }).reduce(function (t, m) { return t - m.amt; }, 0);
+      document.getElementById('cmIO').innerHTML = '<div class="card kpi"><div class="t">Entrées</div><div class="v ok">' + a.fmt(inn) + ' F</div></div><div class="card kpi"><div class="t">Sorties</div><div class="v warn">' + a.fmt(out) + ' F</div></div><div class="card kpi"><div class="t">Différence</div><div class="v">' + a.fmt(inn - out) + ' F</div></div>';
+      document.getElementById('cmL').innerHTML = l.length ? l.slice(0, 200).map(function (m) { return '<div class="item"><div class="grow"><span class="ellipsis" style="display:block">' + esc(m.label) + '</span><div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(m.t))) + ' · ' + esc(NAME[m.acc] || m.acc) + '</div></div><b style="color:var(--' + (m.amt < 0 ? 'orange' : 'vert') + ')">' + (m.amt > 0 ? '+' : '−') + ' ' + a.fmt(Math.abs(m.amt)) + ' F</b></div>'; }).join('') : '<div class="empty">Aucun mouvement sur cette période.</div>';
+    };
+    var reload = function () { load().then(function (m) { MV = m; draw(); }); };
+    reload();
+    document.getElementById('cmP').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; per = b.dataset.p; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
+    document.getElementById('cmNew').onclick = function () { moveSheet(reload); };
+  };
+
+  function moveSheet(done) {
+    var a = A();
+    var opt = function (l, n) { return l.map(function (c, i) { return '<label class="choice"><input type="radio" name="' + n + '" value="' + c[0] + '"' + (i === 0 ? ' checked' : '') + '><b>' + c[1] + '</b></label>'; }).join(''); };
+    a.sheet('<h2>Nouveau mouvement</h2><div class="note">Les ventes, paiements et dépenses s\'ajoutent tout seuls. Ici, on note seulement ce que le logiciel ne peut pas savoir.</div>' +
+      '<div class="field"><span>Type</span><div class="roles">' + opt([['ouverture', 'Solde de départ'], ['apport', 'Apport'], ['retrait', 'Retrait'], ['banque', 'Dépôt en banque'], ['transfert', 'Transfert'], ['ecart', 'Écart de comptage']], 'mt') + '</div></div>' +
+      '<div class="field"><span>Compte</span><div class="roles">' + opt(ACC, 'ma') + '</div></div>' +
+      '<div class="field" id="mTo" hidden><span>Vers</span><div class="roles">' + opt(ACC.slice(1).concat([ACC[0]]), 'mto') + '</div></div>' +
+      '<label class="field"><span>Montant (F)</span><input class="input" id="mA" type="number" inputmode="numeric"></label>' +
+      '<label class="field"><span>Note</span><input class="input" id="mN" maxlength="120" placeholder="ex. argent compté le soir"></label><button class="btn full" id="mGo">Enregistrer</button>',
+      function (el, close) {
+        var v = function (n) { return el.querySelector('input[name=' + n + ']:checked').value; };
+        el.querySelectorAll('input[name=mt]').forEach(function (r) { r.onchange = function () { el.querySelector('#mTo').hidden = v('mt') !== 'transfert'; el.querySelector('#mA').placeholder = v('mt') === 'ecart' ? 'négatif s\'il manque de l\'argent' : ''; }; });
+        el.querySelector('#mGo').onclick = function () {
+          var t = v('mt'), amt = Math.round(+el.querySelector('#mA').value || 0);
+          if (!amt || (t !== 'ecart' && amt < 0)) return a.toast('Écrivez le montant');
+          if (t === 'transfert' && v('mto') === v('ma')) return a.toast('Choisissez deux comptes différents');
+          var b = this; b.disabled = true;
+          a.db.collection('cashMoves').add({ type: t, acc: v('ma'), to: t === 'transfert' ? v('mto') : '', amount: amt, note: el.querySelector('#mN').value.trim().slice(0, 120), by: a.S.email, byName: a.myName(), at: a.TS() })
+            .then(function () { a.log('argent', a.myName() + ' : ' + (MOVE[t] || t) + ' ' + a.fmt(amt) + ' F (' + NAME[v('ma')] + ')'); close(); a.toast('Enregistré'); done && done(); })
+            .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
+})();

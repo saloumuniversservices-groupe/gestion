@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '42';
+  var APP_V = '43';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -142,20 +142,20 @@
   var MENU_ROLES = {
     caisse: ['vendeur', 'magasinier', 'agro', 'comptable'], commandes: ['vendeur', 'magasinier', 'agro', 'comptable'], clients: ['vendeur', 'comptable', 'magasinier', 'agro', 'atelier'],
     stock: ['vendeur', 'magasinier', 'agro', 'atelier', 'comptable'], achats: ['magasinier', 'comptable', 'agro'], depenses: ['comptable', 'magasinier', 'vendeur', 'agro', 'atelier'],
-    atelier: ['atelier', 'vendeur', 'magasinier'], compta: ['comptable']
+    atelier: ['atelier', 'vendeur', 'magasinier'], compta: ['comptable'], devis: ['vendeur', 'magasinier', 'agro', 'atelier', 'comptable'], caisses: ['comptable'], rapports: ['comptable']
   };
   function menus() {
     var ok = function (id) { return S.owner || (S.staff && (MENU_ROLES[id] || []).indexOf(S.staff.role) >= 0); };
     var m = [{ id: 'accueil', label: 'Accueil', ico: I.home }], add = function (sec, list) { list = list.filter(function (x) { return ok(x.id); }); if (list.length) m.push.apply(m, [{ sec: sec }].concat(list)); };
-    add('Vendre', [{ id: 'caisse', label: 'Caisse et ventes', ico: I.cart }, { id: 'commandes', label: 'Commandes boutiques', ico: I.box, count: 'mOrders' }, { id: 'clients', label: 'Clients et créances', ico: I.user }]);
-    add('Gérer', [{ id: 'stock', label: 'Produits et stock', ico: I.cube }, { id: 'achats', label: 'Achats et fournisseurs', ico: I.truck }, { id: 'atelier', label: 'Atelier', ico: I.wrench }, { id: 'depenses', label: 'Dépenses', ico: I.doc }, { id: 'compta', label: 'Comptabilité', ico: I.grid }]);
+    add('Vendre', [{ id: 'caisse', label: 'Caisse et ventes', ico: I.cart }, { id: 'commandes', label: 'Commandes boutiques', ico: I.box, count: 'mOrders' }, { id: 'clients', label: 'Clients et créances', ico: I.user }, { id: 'devis', label: 'Devis', ico: I.doc }]);
+    add('Gérer', [{ id: 'stock', label: 'Produits et stock', ico: I.cube }, { id: 'achats', label: 'Achats et fournisseurs', ico: I.truck }, { id: 'atelier', label: 'Atelier', ico: I.wrench }, { id: 'depenses', label: 'Dépenses', ico: I.doc }, { id: 'compta', label: 'Comptabilité', ico: I.grid }, { id: 'caisses', label: 'Comptes de caisse', ico: I.cash }, { id: 'rapports', label: 'Rapports', ico: I.grid }]);
     m.push({ sec: 'Contrôler' }, { id: 'alertes', label: 'Alertes', ico: I.bell });
     if (S.owner) { m.push({ id: 'equipe', label: 'Équipe', ico: I.team }); m.push({ id: 'journal', label: 'Journal', ico: I.doc }); m.push({ id: 'parametres', label: 'Paramètres', ico: I.cog }); }
     m.push({ id: 'compte', label: 'Mon compte', ico: I.user });
     return m;
   }
 
-  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', depenses: 'Dépenses', compta: 'Comptabilité', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
+  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', depenses: 'Dépenses', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
   /* Réglages de Mandiaye (Paramètres) : entreprise, paiements, boutique. Lus au démarrage et tenus à jour. */
   window.SU_SHOP = window.SU_SHOP || {}; window.SU_OPTS = window.SU_OPTS || {};
   function watchSettings() {
@@ -461,7 +461,7 @@
     }, function () { setTxt('kSales', '—'); });
     viewSubs.push(u1, u2, u3, u4, u5);
     if (window.SU_CLIENTS) window.SU_CLIENTS.watchDebts(function (D) { var t = 0, n = {}; D.sales.forEach(function (x) { if (x.status !== 'annulee' && x.left > 0) { t += x.left; n[x.clientKey || x.id] = 1; } }); setTxt('kDebt', fmt(t) + ' F'); setTxt('kDebtSub', Object.keys(n).length + ' client(s) · Voir ›'); });
-    if (window.SU_PURCH) window.SU_PURCH.watch(function (D) { var t = 0, n = 0; D.pur.forEach(function (x) { if (x.left > 0) { t += x.left; n++; } }); setTxt('kSupp', fmt(t) + ' F'); setTxt('kSuppSub', n + ' achat(s) non soldé(s) · Voir ›'); });
+    if (window.SU_PURCH) window.SU_PURCH.watch(function (D) { var t = 0, n = 0; D.pur.forEach(function (x) { if (x.left > 0) { t += x.left; n++; } }); Object.keys(D.sup).forEach(function (k) { t -= D.sup[k].oldCredit || 0; }); t = Math.max(0, t); setTxt('kSupp', fmt(t) + ' F'); setTxt('kSuppSub', n + ' achat(s) non soldé(s) · Voir ›'); });
   }
   function bindSearch() {
     var inp = document.getElementById('bigSearch'), res = document.getElementById('sRes'); if (!inp) return;
