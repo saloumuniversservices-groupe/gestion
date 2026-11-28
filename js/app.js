@@ -6,9 +6,9 @@
   var $app = document.getElementById('app');
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var fmt = function (n) { return Math.round(n || 0).toLocaleString('fr-FR').replace(/ | /g, ' '); };
-  var D_LONG = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  var D_DAY = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-  var D_TIME = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  var D_LONG = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Dakar' });
+  var D_DAY = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Dakar' });
+  var D_TIME = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' });
   var cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
   var initials = function (s) { return (s || '?').replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase() || '?'; };
   var validEmail = function (e) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e); };
@@ -157,7 +157,7 @@
   // ---------- Tableau de bord ----------
   function viewHome() {
     var today = cap(D_LONG.format(new Date()));
-    var first = myName().split(' ')[0];
+    var first = (S.owner && OWNERS[S.email].hello) || myName().split(' ')[0];
     var body = '<div class="stack">' +
       '<div><div class="muted small">' + esc(today) + '</div><h2 style="font-size:26px;margin-top:2px">Bonjour, ' + esc(first) + '</h2>' +
       (S.owner ? '' : '<div class="muted small">' + esc(roleLabel()) + (S.staff.site ? ' · ' + esc(S.staff.site) : '') + '</div>') + '</div>';
@@ -368,11 +368,11 @@
       var html = '', day = '';
       list.forEach(function (r) {
         var d = toDate(r.at) || new Date();
-        var k = d.toDateString();
+        var k = D_DAY.format(d);
         if (k !== day) {
           if (day) html += '</div>';
           day = k;
-          var isToday = k === new Date().toDateString();
+          var isToday = k === D_DAY.format(new Date());
           html += '<div class="label" style="margin:10px 0 8px">' + (isToday ? 'Aujourd\'hui' : esc(cap(D_DAY.format(d)))) + '</div><div class="card list">';
         }
         html += '<div class="item' + (r.type === 'annulation' ? ' alert' : '') + '" style="align-items:flex-start"><span class="time">' + D_TIME.format(d) + '</span><div class="grow"><div>' + esc(r.text) + '</div><div class="small muted ellipsis">' + esc(r.by) + '</div></div></div>';

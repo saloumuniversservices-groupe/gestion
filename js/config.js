@@ -10,8 +10,8 @@ window.SU_FIREBASE = {
 
 /* Propriétaires : voient tout, invitent et retirent. Doit correspondre aux règles Firestore. */
 window.SU_OWNERS = {
-  "mandiayembow4@gmail.com": { name: "Mandiaye MBOW", title: "Gérant" },
-  "sunsgroupesarl@gmail.com": { name: "Compte de l'entreprise", title: "Propriétaire" }
+  "mandiayembow4@gmail.com": { name: "Mandiaye MBOW", title: "Gérant", hello: "Mandiaye" },
+  "sunsgroupesarl@gmail.com": { name: "Compte de l'entreprise", title: "Propriétaire", hello: "SUNS Groupe" }
 };
 
 window.SU_COMPANY = {
