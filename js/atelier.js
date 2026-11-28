@@ -85,14 +85,16 @@
   }
 
   function viewRepair(id) {
-    var a = A(), esc = a.esc, r = null, hist = [];
+    var a = A(), esc = a.esc, r = null, hist = [], debt = null, debtKey = '';
     a.shell('atelier', '<div class="stack" id="rv"><div class="card"><div class="empty">Chargement…</div></div></div>');
+    var loadDebt = function () { var k = r && (r.clientKey || keyOf(r.phone)); if (!k || k === debtKey || !window.SU_DOCS || !a.can(['vendeur', 'comptable', 'magasinier', 'agro', 'atelier'])) return; debtKey = k; window.SU_DOCS.openFor(k, r.saleId).then(function (l) { debt = l; draw(); }).catch(function () {}); };
     var draw = function () {
       var el = document.getElementById('rv'); if (!el) return;
       if (!r) { el.innerHTML = '<a href="#/atelier" class="small">‹ Atelier</a><div class="card"><div class="empty">Réparation introuvable.</div></div>'; return; }
       var idx = FLOW.indexOf(r.status), t = total(r), open = ['reception', 'diagnostic', 'reparation', 'prete'].indexOf(r.status) >= 0, wa = keyOf(r.phone);
       el.innerHTML = '<a href="#/atelier" class="small">‹ Atelier</a><div class="head"><div class="row" style="align-items:center"><span class="plate big">' + esc(r.plate) + '</span><div><h1 style="font-size:20px">' + esc(r.model || 'Véhicule') + '</h1><div class="muted small">' + esc(r.no) + (r.km ? ' · ' + a.fmt(r.km) + ' km' : '') + '</div></div></div><span class="badge' + (r.status === 'prete' ? '' : ' grey') + '">' + STL[r.status] + '</span></div>' +
         '<div class="card"><div class="item"><div class="grow"><b>' + esc(r.clientName) + '</b><div class="small muted">' + esc(r.phone || '') + '</div></div>' + (wa ? '<a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/' + wa + '">WhatsApp</a>' : '') + '</div>' +
+        (debt && debt.length ? '<div class="item" style="display:block;background:var(--orange-clair)"><b style="color:var(--orange)">Ce client doit déjà ' + a.fmt(debt.reduce(function (t, x) { return t + x.left; }, 0)) + ' F</b><div class="small muted">' + debt.length + ' facture(s) pas encore payée(s) : ' + esc(debt.map(function (x) { return x.no; }).slice(0, 6).join(', ')) + '. Elles seront ajoutées toutes seules sur sa facture.</div></div>' : '') +
         '<div class="item" style="display:block"><div class="small muted">Problème décrit</div><div style="white-space:pre-line">' + esc(r.complaint || '—') + '</div></div>' +
         '<div class="item" style="display:block"><div class="row" style="justify-content:space-between"><span class="small muted">Diagnostic du mécanicien</span>' + (open && canWork() ? '<button class="btn sm ghost" id="rDg">Écrire</button>' : '') + '</div><div style="white-space:pre-line">' + esc(r.diagnosis || '—') + '</div></div></div>' +
         (r.status !== 'annulee' ? '<div class="card steps">' + FLOW.map(function (s, i) { return '<div class="step' + (i <= idx ? ' done' : '') + '"><span class="dot2"></span><span class="grow">' + STL[s] + '</span></div>'; }).join('') + '</div>' : '') +
@@ -116,7 +118,7 @@
       el.querySelectorAll('[data-rd]').forEach(function (b) { b.onclick = function () { var l = (r.diag || []).slice(); l.splice(+b.dataset.rd, 1); a.db.collection('repairs').doc(id).update({ diag: l }); }; });
       el.querySelectorAll('[data-rl]').forEach(function (b) { b.onclick = function () { var l = (r.labor || []).slice(); l.splice(+b.dataset.rl, 1); a.db.collection('repairs').doc(id).update({ labor: l }); }; });
     };
-    a.sub(a.db.collection('repairs').doc(id).onSnapshot(function (d) { r = d.exists ? Object.assign({ id: d.id }, d.data()) : null; draw(); }, function () { r = null; draw(); }));
+    a.sub(a.db.collection('repairs').doc(id).onSnapshot(function (d) { r = d.exists ? Object.assign({ id: d.id }, d.data()) : null; draw(); loadDebt(); }, function () { r = null; draw(); }));
   }
   function actions(r) {
     var b = '', next = { reception: 'diagnostic', diagnostic: 'reparation', reparation: 'prete' }[r.status];
@@ -446,11 +448,15 @@
       var el = document.getElementById('vL'); if (!el) return;
       el.innerHTML = l.length ? l.map(function (x) {
         return '<div class="item"><div class="time" style="width:auto;min-width:86px"><b>' + (x.date === today() ? 'Aujourd\'hui' : esc(x.date.slice(8) + '/' + x.date.slice(5, 7))) + '</b><br>' + esc(x.time || '') + '</div><div class="grow"><b>' + esc(x.clientName) + '</b> · <span class="plate">' + esc(x.plate || '') + '</span><div class="small muted ellipsis">' + esc(x.motif || '') + ' · ' + esc(x.phone || '') + '</div></div>' +
-          (x.status === 'arrive' ? '<span class="badge grey">arrivé</span>' : canWork() ? '<button class="btn sm" data-in="' + esc(x.id) + '">Arrivé</button><button class="icon-btn" data-x="' + esc(x.id) + '" aria-label="Annuler le rendez-vous">' + a.I.close + '</button>' : '') + '</div>';
+          (x.status === 'arrive' ? '<span class="badge grey">arrivé</span>' : canWork() ? (keyOf(x.phone).length >= 11 ? '<a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/' + keyOf(x.phone) + '?text=' + encodeURIComponent(rdvMsg(x)) + '">Rappeler</a>' : '') + '<button class="btn sm" data-in="' + esc(x.id) + '">Arrivé</button><button class="icon-btn" data-x="' + esc(x.id) + '" aria-label="Annuler le rendez-vous">' + a.I.close + '</button>' : '') + '</div>';
       }).join('') : '<div class="empty">Aucun rendez-vous à venir.</div>';
       el.querySelectorAll('[data-in]').forEach(function (b) { b.onclick = function () { var x = l.filter(function (y) { return y.id === b.dataset.in; })[0]; newRepair({ plate: x.plate, clientName: x.clientName, phone: x.phone, motif: x.motif, rdvId: x.id }); }; });
       el.querySelectorAll('[data-x]').forEach(function (b) { b.onclick = function () { a.db.collection('appointments').doc(b.dataset.x).update({ status: 'annule' }); }; });
     }, function () { document.getElementById('vL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
+  }
+  function rdvMsg(x) {
+    var C = window.SU_COMPANY || {}, d = x.date === today() ? "aujourd'hui" : 'le ' + x.date.slice(8) + '/' + x.date.slice(5, 7);
+    return 'Bonjour ' + (x.clientName || '') + ', nous vous rappelons votre rendez-vous à l\'atelier Saloum Automobile ' + d + ' à ' + (x.time || '') + (x.plate ? ' pour le véhicule ' + x.plate : '') + (x.motif ? ' (' + x.motif + ')' : '') + '. Adresse : ' + (C.address || 'Cité Keur Gorgui, Dakar') + '. Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe');
   }
   function rdvSheet() {
     var a = A();
@@ -461,6 +467,9 @@
       function (el, close) {
         el.querySelector('#dGo').onclick = function () {
           var c = el.querySelector('#dC').value.trim(); if (c.length < 2) return a.toast('Écrivez le nom du client');
+          var dd = el.querySelector('#dD').value, hh = el.querySelector('#dH').value, btn = this;
+          if (!dd || dd < today()) return a.toast('Choisissez une date à partir d\'aujourd\'hui');
+          if (!btn.dataset.ok) { btn.disabled = true; return a.db.collection('appointments').where('date', '==', dd).get().then(function (q) { var same = 0; q.forEach(function (d) { var x = d.data(); if (x.status !== 'annule' && x.time === hh) same++; }); btn.disabled = false; btn.dataset.ok = 1; if (same) { a.toast('Il y a déjà ' + same + ' rendez-vous le même jour à ' + hh + '. Appuyez encore pour confirmer.'); } else btn.click(); }).catch(function () { btn.disabled = false; btn.dataset.ok = 1; btn.click(); }); }
           a.db.collection('appointments').add({ date: el.querySelector('#dD').value, time: el.querySelector('#dH').value, clientName: c, phone: el.querySelector('#dT').value.trim(), plate: el.querySelector('#dP').value.trim().toUpperCase(), motif: el.querySelector('#dM').value.trim(), status: 'prevu', by: a.S.email, createdAt: Date.now() })
             .then(function () { a.log('atelier', a.myName() + ' a pris un rendez-vous pour ' + c); close(); a.toast('Rendez-vous enregistré'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
