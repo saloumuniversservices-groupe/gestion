@@ -141,8 +141,14 @@
         var b = this, D = window.SU_DOCS; if (!D) return a.toast('Mettez le logiciel à jour');
         var items = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); }).map(function (s) {
           var mp = pays.filter(function (p) { return p.saleId === s.id; }).sort(function (x, y) { return (a.toDate(x.at) || 0) - (a.toDate(y.at) || 0); });
-          return { no: s.no, date: dateOf(s), days: Math.floor((Date.now() - dateOf(s)) / 86400000), legacy: !!s.legacy,
-            lines: (s.items || []).map(function (i) { return [i.name + (i.ref ? ' · ' + i.ref : ''), a.fmt(i.qty) + ' × ' + a.fmt(i.price), Math.round(i.qty * i.price)]; }),
+          var od = s.legacy && info && info.oldDet && info.oldDet[s.no], lines;
+          if (od) {
+            lines = od.map(function (i) { return [i.n, String(i.q || '').replace(/\s+Par défaut$/i, '') + ' × ' + a.fmt(i.p), i.t]; });
+            var diff = Math.round((s.oldTotal || s.total) - od.reduce(function (t, i) { return t + (i.t || 0); }, 0));
+            if (diff) lines.push([diff < 0 ? 'Remise sur la facture' : 'Frais sur la facture', '', diff]);
+          } else lines = (s.items || []).map(function (i) { return [i.name + (i.ref ? ' · ' + i.ref : ''), a.fmt(i.qty) + ' × ' + a.fmt(i.price), Math.round(i.qty * i.price)]; });
+          return { no: s.no, date: dateOf(s), days: Math.floor((Date.now() - dateOf(s)) / 86400000), legacy: !!s.legacy && !od,
+            lines: lines,
             total: s.legacy ? (s.oldTotal || s.total) : s.total, paidBefore: s.legacy ? (s.oldPaid || 0) : 0,
             pays: mp.map(function (p) { return [a.toDate(p.at) || new Date(), D.PAYL[p.mode] || p.mode || '', p.amount || 0]; }), left: s.left };
         });

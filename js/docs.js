@@ -168,11 +168,11 @@
         g.font('bold', 8, WHITE); var bw = doc.getTextWidth(g.T(dl)) + 7; g.col('setFillColor', x.days > 30 ? RED : [110, 112, 118]); doc.roundedRect(R - bw - 2, g.y - 4, bw, 6, 3, 3, 'F'); g.txt(dl, R - 2 - bw / 2, g.y, { align: 'center' });
         g.y += 8;
         // Détails
-        if (x.legacy) { g.font('italic', 9, MID); g.txt('Facture de l\'ancien logiciel : détail des articles non repris', L + 4, g.y); g.y += 6; }
+        if (x.legacy) { g.font('italic', 9, MID); g.txt('Facture de l\'ancien logiciel : aucun article enregistré', L + 4, g.y); g.y += 6; }
         else x.lines.forEach(function (l, k) {
           g.font('normal', 9.3, INK); var lines = doc.splitTextToSize(g.T(l[0]), cQ - L - 40), h = lines.length * 4.3 + 2;
           g.room(h); if (k % 2 === 0) { g.col('setFillColor', SOFT); doc.rect(L, g.y - 4.2, W, h, 'F'); }
-          g.txt(lines, L + 4, g.y); g.font('normal', 8.8, MID); g.txt(l[1] || '', cQ, g.y, { align: 'right' }); g.font('normal', 9.3, INK); g.txt(g.F(l[2]), cM, g.y, { align: 'right' });
+          g.txt(lines, L + 4, g.y); g.font('normal', 8.8, MID); g.txt(l[1] || '', cQ, g.y, { align: 'right' }); g.font('normal', 9.3, INK); g.txt((l[2] < 0 ? '- ' : '') + g.F(Math.abs(l[2])), cM, g.y, { align: 'right' });
           g.y += h;
         });
         g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.line(L, g.y - 1.5, R, g.y - 1.5); g.y += 3;
