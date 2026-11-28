@@ -80,6 +80,7 @@
   function signIn() {
     var p = new firebase.auth.GoogleAuthProvider();
     p.setCustomParameters({ prompt: 'select_account' });
+    try { localStorage.setItem('su_login', '1'); } catch (e) {}
     auth.signInWithPopup(p).catch(function (e) {
       if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) return auth.signInWithRedirect(p);
       if (e && e.code === 'auth/popup-closed-by-user') return;
@@ -109,8 +110,8 @@
     S.unsub.push(un);
   });
   function firstLogin() {
-    var key = 'su_log_' + S.email;
-    if (!sessionStorage.getItem(key)) { sessionStorage.setItem(key, '1'); log('connexion', myName() + ' s\'est connecté'); }
+    var pending = false; try { pending = localStorage.getItem('su_login') === '1'; localStorage.removeItem('su_login'); } catch (e) {}
+    if (pending) log('connexion', myName() + ' s\'est connecté');
     if (!S.owner && S.staff) {
       var up = { lastSeen: TS() };
       if (S.staff.status !== 'actif') up.status = 'actif';
@@ -148,8 +149,8 @@
   function shell(id, body) {
     var items = menus().map(function (m) {
       if (m.sec) return '<div class="sec">' + m.sec + '</div>';
-      return '<a href="#/' + m.id + '" data-label="' + esc(m.label.toLowerCase()) + '" class="' + (m.id === id ? 'on' : '') + (m.soon ? ' soon' : '') + '"' + (m.soon ? ' aria-disabled="true" tabindex="-1"' : '') + '>' + m.ico + '<span>' + m.label + '</span>' +
-        (m.count ? '<span class="count" id="' + m.count + '" hidden></span>' : '') + (m.soon ? '<span class="tag">Bientôt</span>' : '') + '</a>';
+      return '<a href="#/' + m.id + '" data-label="' + esc(m.label.toLowerCase()) + '" class="' + (m.id === id ? 'on' : '') + (m.soon ? ' soon' : '') + '"' + (m.soon ? ' aria-disabled="true" tabindex="-1" title="Bientôt disponible"' : '') + '>' + m.ico + '<span>' + m.label + '</span>' +
+        (m.count ? '<span class="count" id="' + m.count + '" hidden></span>' : '') + '</a>';
     }).join('');
     var crumb = 'SUNS Groupe <span style="margin:0 6px">/</span> <b>' + esc(TITLES[id] || '') + '</b>';
     $app.innerHTML =
@@ -157,15 +158,15 @@
       '<div class="layout"><aside class="side" id="side" aria-label="Menu">' +
       '<div class="side-head"><img src="img/logo-su.png" alt="Logo SU"><span class="acct">SUNS Groupe</span>' +
       '<button class="icon-btn mob" id="mClose" aria-label="Fermer le menu">' + I.close + '</button></div>' +
-      '<label class="qs">' + I.search + '<input id="qs" type="search" placeholder="Recherche rapide…" aria-label="Recherche rapide dans le menu"><span class="kbd">Ctrl K</span></label>' +
-      '<nav class="menu" id="menu">' + items + '</nav>' +
+      '<label class="qs">' + I.search + '<input id="qs" type="search" placeholder="Rechercher…" aria-label="Recherche rapide dans le menu"><span class="kbd">Ctrl K</span></label>' +
+      '<nav class="menu" id="menu">' + items + '<div class="soon-note">En gris : bientôt disponible</div></nav>' +
       '<div class="side-foot"><span class="me">' + esc(initials(myName())) + '</span><div class="grow"><b class="ellipsis" style="display:block">' + esc(myName()) + '</b><span class="muted">' + esc(roleLabel()) + '</span></div></div></aside>' +
       '<div class="veil" id="veil" hidden></div>' +
       '<div class="content"><header class="topbar">' +
       '<button class="icon-btn mob" id="mOpen" aria-label="Ouvrir le menu">' + I.menu + '</button>' +
       '<span class="m-brand"><img src="img/logo-su.png" alt="Logo SU"><b>SUNS Groupe</b></span>' +
       '<div class="crumb">' + crumb + '</div>' +
-      '<div class="top-right"><a class="icon-btn help" href="https://wa.me/221779483690" target="_blank" rel="noopener" aria-label="Aide">' + I.help + '</a>' +
+      '<div class="top-right"><a class="icon-btn help" href="https://wa.me/221779483690" target="_blank" rel="noopener" aria-label="Aide : écrire au gérant sur WhatsApp" title="Aide : écrire au gérant sur WhatsApp">' + I.help + '</a>' +
       '<a class="icon-btn" href="#/accueil" aria-label="Alertes">' + I.bell + '<span class="dot" id="bellDot" hidden></span></a>' +
       '<a class="me" href="#/compte" aria-label="Mon compte">' + esc(initials(myName())) + '</a></div></header>' +
       '<main id="main"><div class="page-crumb">' + crumb + '</div>' + body + '</main></div></div>';
@@ -175,7 +176,7 @@
     document.getElementById('qs').oninput = function (e) {
       var q = e.target.value.trim().toLowerCase();
       document.querySelectorAll('#menu a').forEach(function (a) { a.hidden = !!q && a.dataset.label.indexOf(q) < 0; });
-      document.querySelectorAll('#menu .sec').forEach(function (s) { s.hidden = !!q; });
+      document.querySelectorAll('#menu .sec, #menu .soon-note').forEach(function (s) { s.hidden = !!q; });
     };
     banner();
     watchOrderCount();
@@ -214,9 +215,9 @@
     if (S.owner) {
       body +=
         '<div class="grid4">' +
-        kpi('En caisse', '—', '', 'Étape « Caisse et ventes »') +
-        kpi('Clients me doivent', '—', '', 'Étape « Créances »') +
-        kpi('Je dois aux fournisseurs', '—', '', 'Étape « Achats »') +
+        kpi('En caisse', '—', '', 'Bientôt disponible') +
+        kpi('Clients me doivent', '—', '', 'Bientôt disponible') +
+        kpi('Je dois aux fournisseurs', '—', '', 'Bientôt disponible') +
         kpi('Stock à commander', '<span id="kOut">…</span>', 'warn', '<span id="kProd">Produits en ligne</span>') +
         '</div><div class="grid3">' +
         '<div class="card"><div class="card-h">Commandes boutiques <span class="muted small" id="kOrdersSub"></span></div><div class="list" id="todo"><div class="empty">Chargement…</div></div></div>' +
@@ -322,13 +323,14 @@
 
   function sheet(html, onReady) {
     var bg = document.createElement('div'); bg.className = 'sheet-bg';
-    bg.innerHTML = '<div class="sheet" role="dialog" aria-modal="true">' + html + '</div>';
+    bg.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><button class="icon-btn sheet-x" aria-label="Fermer">' + I.close + '</button>' + html + '</div>';
     var close = function () { bg.remove(); document.removeEventListener('keydown', onKey); };
     var onKey = function (e) { if (e.key === 'Escape') close(); };
     bg.addEventListener('click', function (e) { if (e.target === bg) close(); });
     document.addEventListener('keydown', onKey);
     document.body.appendChild(bg);
-    var first = bg.querySelector('input,select,button'); if (first) first.focus();
+    bg.querySelector('.sheet-x').onclick = close;
+    var first = bg.querySelector('input,select,.sheet .btn'); if (first) first.focus();
     onReady(bg.querySelector('.sheet'), close);
   }
   function roleChoices(cur) {
@@ -342,7 +344,7 @@
     sheet('<h2>Inviter une personne</h2>' +
       '<label class="field"><span>E-mail Google de la personne</span><input class="input" id="iMail" type="email" inputmode="email" autocomplete="off" placeholder="prenom@gmail.com"></label>' +
       '<label class="field"><span>Nom (facultatif)</span><input class="input" id="iName" type="text" maxlength="80" placeholder="Prénom Nom"></label>' +
-      '<div class="field"><span>Sa tâche</span>' + roleChoices('vendeur') + '</div>' +
+      '<div class="field"><span>Sa tâche</span><div class="roles">' + roleChoices('vendeur') + '</div></div>' +
       '<label class="field"><span>Lieu de travail</span><select class="input" id="iSite">' + siteOptions() + '</select></label>' +
       '<div id="iErr" class="small" style="color:var(--orange)" hidden></div>' +
       '<button class="btn full" id="iGo">Enregistrer l\'invitation</button><button class="btn ghost full" id="iNo">Annuler</button>',
@@ -391,7 +393,7 @@
     if (!s) return;
     sheet('<h2>' + esc(s.name || s.email) + '</h2><div class="small muted">' + esc(s.email) + ' · ' + (s.status === 'actif' ? 'Actif' : 'Invitation en attente') +
       (toDate(s.lastSeen) ? ' · vu le ' + esc(D_DAY.format(toDate(s.lastSeen))) : '') + '</div>' +
-      '<div class="field"><span>Sa tâche</span>' + roleChoices(s.role) + '</div>' +
+      '<div class="field"><span>Sa tâche</span><div class="roles">' + roleChoices(s.role) + '</div></div>' +
       '<label class="field"><span>Lieu de travail</span><select class="input" id="mSite">' + siteOptions(s.site) + '</select></label>' +
       '<button class="btn full" id="mSave">Enregistrer</button>' +
       (s.status !== 'actif' ? '<button class="btn ghost full" id="mShare">Renvoyer le lien d\'invitation</button>' : '') +
@@ -466,6 +468,8 @@
   // ---------- Mon compte ----------
   function viewAccount() {
     shell('compte', '<div class="stack" style="max-width:560px"><div class="head"><h1>Mon compte</h1></div><div class="card list"><div class="item"><div class="avatar' + (S.owner ? ' own' : '') + '">' + esc(initials(myName())) + '</div><div class="grow"><b>' + esc(myName()) + '</b><div class="small muted">' + esc(S.email) + '</div></div><span class="badge">' + esc(roleLabel()) + '</span></div></div>' +
+      '<div class="card list"><div class="item"><div class="grow"><b>Ce que vous voyez</b><div class="small muted">' + (S.owner ? 'Tout le logiciel : ventes, stock, atelier, comptabilité, équipe et journal. Vous invitez et retirez le personnel.' : esc((ROLES[S.staff.role] || {}).desc || '') + (S.staff.site ? ' · ' + esc(S.staff.site) : '')) + '</div></div></div>' +
+      '<div class="item"><div class="grow"><b>Installer sur le téléphone</b><div class="small muted">Dans Chrome : menu ⋮ puis « Ajouter à l\'écran d\'accueil ». Le logiciel s\'ouvre alors comme une application.</div></div></div></div>' +
       (S.owner ? '' : '<div class="note">' + I.shield + '<span>Votre accès a été donné par le gérant. Lui seul peut le modifier ou le retirer.</span></div>') +
       '<button class="btn ghost full" id="outBtn">Se déconnecter</button>' +
       '<p class="small muted" style="text-align:center">' + esc(SU_COMPANY.name) + ' · ' + esc(SU_COMPANY.motto) + '</p></div>');
