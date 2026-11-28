@@ -199,3 +199,4 @@ textarea.input{font:inherit;font-size:15px}
   .pos-bar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--trait);padding:10px 16px max(12px,env(safe-area-inset-bottom));gap:10px;align-items:center}
   .pos-bar[hidden]{display:none!important}
 }
+.tiles .empty{grid-column:1/-1}
