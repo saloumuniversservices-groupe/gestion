@@ -221,7 +221,7 @@ textarea.input{font:inherit;font-size:15px}
 .card{border:1px solid #e9ece6;border-radius:14px;box-shadow:0 1px 2px rgba(20,26,18,.05),0 4px 14px rgba(20,26,18,.05);overflow:hidden}
 .card.kpi{position:relative}
 .card.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--vert);opacity:.85}
-.card.kpi .v.warn~*,.card.kpi:has(.v.warn)::before{background:var(--orange)}
+.card.kpi:has(.v.warn)::before{background:var(--orange)}
 .list>.item{transition:background .15s}
 a.item:active,.list>.item:active{background:var(--vert-clair)}
 .list>.item{position:relative}
