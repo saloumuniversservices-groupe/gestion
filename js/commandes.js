@@ -89,6 +89,7 @@
         (o.paidWith ? '<div class="small muted">Payée par ' + esc(PAY[o.paidWith] || o.paidWith) + (o.paidAmount ? ' · ' + a.fmt(o.paidAmount) + ' F' : '') + '</div>' : '') +
         (canAct() ? actions(o) : '');
       el.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { go(o, b.dataset.go); }; });
+      waveCheck(o, el);
       var cb = el.querySelector('#oCancel'); if (cb) cb.onclick = function () { cancelSheet(o); };
     };
     a.sub(a.db.collection('orders').doc(id).onSnapshot(function (d) {
@@ -104,6 +105,18 @@
     if (s === 'livree' || (s === 'prete' && o.zone && /retrait/i.test(o.zone))) b += '<button class="btn ' + (s === 'livree' ? '' : 'ghost ') + 'full" data-go="payee">Encaisser le paiement</button>';
     if (s !== 'annulee' && s !== 'payee') b += '<button class="btn danger full" id="oCancel">Annuler la commande</button>';
     return b;
+  }
+  /* Wave automatique : le logiciel demande à Wave si la commande est payée, et l'enregistre en un geste. */
+  function waveCheck(o, el) {
+    var a = A(), P = (window.SU_SHOP && window.SU_SHOP.pay) || {};
+    if (o.pay !== 'wave' || !o.no || o.paidWith || o.status === 'annulee' || o.status === 'payee' || !P.wave || P.wave.mode !== 'auto') return;
+    fetch('https://saloum-envoi.mbow72816.workers.dev/pay/wave/status?ref=' + encodeURIComponent(o.no)).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j || !j.paid || !el.isConnected) return;
+      var box = document.createElement('div'); box.className = 'note';
+      box.innerHTML = a.I.cash + '<span class="grow"><b>Wave confirme le paiement : ' + a.fmt(j.amount) + ' F</b></span>' + (canAct() ? '<button class="btn sm" id="wvOk">Enregistrer</button>' : '');
+      var h = el.querySelector('.head'); h.parentNode.insertBefore(box, h.nextSibling);
+      var b = box.querySelector('#wvOk'); if (b) b.onclick = function () { b.disabled = true; setStatus(o, 'payee', { paidWith: 'wave', paidAmount: Math.round(j.amount), paidAt: Date.now(), paidBy: a.S.email, paidAuto: true }).then(function () { a.toast('Paiement Wave enregistré'); }); };
+    }).catch(function () {});
   }
   function setStatus(o, s, extra) {
     var a = A(), b = a.db.batch(), up = Object.assign({ status: s, statusAt: Date.now(), statusBy: a.S.email, history: firebase.firestore.FieldValue.arrayUnion({ st: s, at: Date.now(), by: a.S.email }) }, extra || {});

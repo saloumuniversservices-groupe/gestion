@@ -48,13 +48,15 @@
           '<div class="grid2f">' + field('cMgr', 'Gérant', comp.manager) + field('cPhone', 'Téléphone atelier', comp.phone, ' type="tel"') + '</div>' +
           '<div class="field"><span>Contacts imprimés sur les factures</span><div class="stack" id="cCts" style="gap:8px">' + cs.map(function (c, i) { return '<div class="grid2f"><input class="input" data-cn="' + i + '" placeholder="Nom" value="' + esc(c[0] || '') + '"><input class="input" data-cp="' + i + '" type="tel" placeholder="Téléphone" value="' + esc(c[1] || '') + '"></div>'; }).join('') + '</div></div></div>';
       } else if (tab === 'paiements') {
-        var state = function (o, ready) { return !o.on ? '<span class="badge grey">Désactivé</span>' : ready ? '<span class="badge">Actif</span>' : '<span class="badge warn">À compléter</span>'; };
+        var state = function (o, ready) { return !o.on ? '<span class="badge grey">Désactivé</span>' : o.mode === 'auto' ? '<span class="badge warn">Automatique : vérification…</span>' : ready ? '<span class="badge">Actif · transfert simple</span>' : '<span class="badge warn">À compléter</span>'; };
+        var mode = function (k, m, soon) { return '<div class="field"><span>Mode</span><div class="seg" data-seg="' + k + '"><button type="button" data-m="simple" class="' + (m !== 'auto' ? 'on' : '') + '">Transfert simple</button><button type="button" data-m="auto" class="' + (m === 'auto' ? 'on' : '') + '"' + (soon ? ' disabled title="Bientôt"' : '') + '>Automatique' + (soon ? ' (bientôt)' : '') + '</button></div><div class="small muted">' + (soon ? 'Avec un compte marchand Max it, le client confirmera seulement avec son code. Sera branché quand Orange donnera les clés.' : 'Automatique : avec Wave Business, Wave s\'ouvre avec le montant rempli, le client confirme avec son code, et le paiement est vérifié tout seul.') + '</div></div>'; };
         html = '<div class="note">' + a.I.shield + '<span>Paiement par <b>transfert simple</b>. Le client voit le montant et votre numéro, choisit <b>Wave</b> ou <b>Orange Money</b> et vous envoie l\'argent. Ensuite il appuie sur « J\'ai payé » : vous recevez les détails sur WhatsApp, et la commande est déjà dans le logiciel.</span></div>' +
           '<div class="card pm"><div class="pm-h"><span class="pm-l wave">Wave</span><div class="grow"><b>Wave</b><div>' + state(P.wave, P.wave.number) + '</div></div>' + sw('wOn', P.wave.on) + '</div>' +
-          '<div class="pm-b">' + field('wNum', 'Numéro Wave qui reçoit les transferts', P.wave.number, ' type="tel"') + '</div></div>' +
+          '<div class="pm-b">' + mode('wave', P.wave.mode) + field('wNum', 'Numéro Wave qui reçoit les transferts', P.wave.number, ' type="tel"') + '</div></div>' +
           '<div class="card pm"><div class="pm-h"><span class="pm-l om">OM</span><div class="grow"><b>Orange Money</b><div>' + state(P.om, P.om.number) + '</div></div>' + sw('oOn', P.om.on) + '</div>' +
-          '<div class="pm-b">' + field('oNum', 'Numéro Orange Money qui reçoit les transferts', P.om.number, ' type="tel"') + '</div></div>' +
-          '<div class="card pad">' + field('nWa', 'WhatsApp qui reçoit les paiements', P.notifyWa || '77 948 36 90', ' type="tel"') + '<div class="small muted">Chaque client qui a payé envoie ici son numéro de commande, le montant et le moyen utilisé.</div></div>';
+          '<div class="pm-b">' + mode('om', 'simple', true) + field('oNum', 'Numéro Orange Money qui reçoit les transferts', P.om.number, ' type="tel"') + '</div></div>' +
+          '<div class="card pad">' + field('nWa', 'WhatsApp qui reçoit les paiements', P.notifyWa || '77 948 36 90', ' type="tel"') + '<div class="small muted">Chaque client qui a payé envoie ici son numéro de commande, le montant et le moyen utilisé.</div></div>' +
+          '<div class="card pad"><div class="card-h" style="padding:0 0 8px;border:0">Paiement automatique Wave</div><button type="button" class="btn ghost" id="keysHelp">' + a.I.lock + 'Comment le brancher</button><div class="small muted" style="margin-top:6px">La clé n\'est jamais enregistrée dans le logiciel ni sur la boutique.</div></div>';
       } else if (tab === 'livraison') {
         html = '<div class="card pad stack"><div class="field"><span>Zones et prix de livraison</span><div class="stack" id="zL" style="gap:8px">' + shop.zones.map(function (z, i) { return zoneRow(z, i); }).join('') + '</div><button type="button" class="btn ghost sm" id="zAdd" style="width:max-content">' + a.I.plus + 'Ajouter une zone</button></div>' +
           '<div class="field"><span>Créneaux proposés</span><div class="stack" id="sL" style="gap:8px">' + shop.slots.map(function (x, i) { return slotRow(x, i); }).join('') + '</div><button type="button" class="btn ghost sm" id="sAdd" style="width:max-content">' + a.I.plus + 'Ajouter un créneau</button></div>' +
@@ -80,6 +82,14 @@
       if ($('sAdd')) $('sAdd').onclick = function () { $('sL').insertAdjacentHTML('beforeend', slotRow('', $('sL').children.length)); };
       el.onclick = function (e) { var x = e.target.closest('[data-del]'); if (x) x.closest('.grid2f,.row').remove(); };
       if ($('keysHelp')) $('keysHelp').onclick = keysHelp;
+      if (tab === 'paiements' && P.wave.on && P.wave.mode === 'auto') {
+        fetch('https://saloum-envoi.mbow72816.workers.dev/pay/wave/status?ref=verification').then(function (r) {
+          var bd = el.querySelector('.pm .badge'); if (!bd) return;
+          if (r.status === 503) { bd.className = 'badge warn'; bd.textContent = 'Automatique : clé Wave pas encore entrée (le site utilise le transfert simple)'; }
+          else if (r.ok) { bd.className = 'badge'; bd.textContent = 'Automatique : branché ✓'; }
+          else { bd.className = 'badge warn'; bd.textContent = 'Automatique : Wave refuse la clé (le site utilise le transfert simple)'; }
+        }).catch(function () {});
+      }
       $('pSave').onclick = function () {
         var b = this, out = {}, docShop = null, docComp = null;
         if (tab === 'entreprise') {
@@ -88,7 +98,7 @@
         } else if (tab === 'paiements') {
           if ($('wOn').checked && $('wNum').value.replace(/\D/g, '').length < 9) return a.toast('Entrez le numéro Wave');
           if ($('oOn').checked && $('oNum').value.replace(/\D/g, '').length < 9) return a.toast('Entrez le numéro Orange Money');
-          docShop = { pay: { cod: { on: false }, card: { on: false }, wave: { on: $('wOn').checked, mode: 'simple', link: '', number: $('wNum').value.trim() }, om: { on: $('oOn').checked, mode: 'simple', code: '', number: $('oNum').value.trim(), link: '' }, notifyWa: $('nWa').value.trim() }, wave: $('wNum').value.trim() };
+          docShop = { pay: { cod: { on: false }, card: { on: false }, wave: { on: $('wOn').checked, mode: (el.querySelector('[data-seg="wave"] .on') || {}).dataset ? el.querySelector('[data-seg="wave"] .on').dataset.m : 'simple', link: '', number: $('wNum').value.trim() }, om: { on: $('oOn').checked, mode: 'simple', code: '', number: $('oNum').value.trim(), link: '' }, notifyWa: $('nWa').value.trim() }, wave: $('wNum').value.trim() };
           if (!docShop.pay.wave.on && !docShop.pay.om.on) return a.toast('Gardez Wave ou Orange Money actif');
           if ($('nWa').value.replace(/\D/g, '').length < 9) return a.toast('Entrez le numéro WhatsApp qui reçoit les paiements');
         } else if (tab === 'livraison') {
@@ -126,7 +136,8 @@
         '<li>Sur l\'ordinateur, ouvrez Cloudflare : <b>Workers et Pages › saloum-envoi › Paramètres › Variables et secrets</b>.</li>' +
         '<li>Ajoutez un <b>secret</b> (pas une simple variable) nommé <code>WAVE_API_KEY</code>, collez la clé Wave, puis Déployer. Si Wave vous donne aussi un « signing secret », ajoutez-le sous le nom <code>WAVE_SIGNING_SECRET</code>.</li>' +
         '<li>Revenez ici, passez Wave en <b>Automatique</b> et enregistrez. L\'état passe à « Branché » tout seul.</li>' +
-        '<li>Orange Money et la carte bancaire : leur branchement automatique sera ajouté quand les comptes marchands seront ouverts.</li></ol>' +
+        '<li>Tant que la clé n\'est pas branchée, la boutique continue avec le transfert simple : rien ne casse.</li>' +
+        '<li>Orange Money : le mode automatique sera ajouté quand le compte marchand Max it sera ouvert.</li></ol>' +
         '<button class="btn full" id="kOk">J\'ai compris</button>', function (el, close) { el.querySelector('#kOk').onclick = close; });
     }
   };
