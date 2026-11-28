@@ -351,7 +351,7 @@
   }
 
   // ---------- Journal ----------
-  var FILTERS = [['tout', 'Tout'], ['argent', 'Argent'], ['stock', 'Stock'], ['vente', 'Ventes'], ['equipe', 'Équipe'], ['connexion', 'Connexions'], ['annulation', 'Annulations']];
+  var FILTERS = [['tout', 'Tout'], ['argent', 'Comptabilité'], ['stock', 'Stock'], ['vente', 'Ventes'], ['equipe', 'Équipe'], ['connexion', 'Connexions'], ['annulation', 'Annulations']];
   function viewJournal() {
     shell('journal', '<div class="stack"><div class="chips" id="chips">' + FILTERS.map(function (f) {
       return '<button class="chip' + (S.journalFilter === f[0] ? ' on' : '') + '" data-f="' + f[0] + '">' + f[1] + '</button>';
