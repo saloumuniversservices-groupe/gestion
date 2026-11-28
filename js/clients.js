@@ -7,7 +7,7 @@
   var st = { q: '', f: 'tous' };
   function A() { return window.SU; }
   function keyOf(phone) { var d = String(phone || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
-  function prettyPhone(k) { var d = String(k || ''); if (d.indexOf('221') === 0 && d.length === 12) d = d.slice(3); return d.replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4'); }
+  function prettyPhone(k) { var d = String(k || ''); if (d.indexOf('ancien-') === 0) return 'pas de téléphone'; if (d.indexOf('221') === 0 && d.length === 12) d = d.slice(3); return d.replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4'); }
   var canPay = function () { return A().can(['vendeur', 'comptable', 'magasinier', 'agro', 'atelier']); };
   var canReturn = function () { return A().can(['vendeur', 'magasinier', 'agro']); };
 
