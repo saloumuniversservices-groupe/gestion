@@ -40,7 +40,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '13';
+  var APP_V = '14';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -198,6 +198,34 @@
     };
     banner();
     watchOrderCount();
+    chipRows();
+  }
+  /* Rangées d'onglets glissables (comme Gestion Transport Pro) : l'onglet choisi reste visible,
+     et glisser le doigt à gauche ou à droite sur la page passe à l'onglet voisin. */
+  function chipRows() {
+    var fix = function () {
+      document.querySelectorAll('#main .chips').forEach(function (row) {
+        var on = row.querySelector('.chip.on');
+        if (on && !row.dataset.done) { row.dataset.done = 1; var l = on.offsetLeft - 12; if (l > 0) row.scrollLeft = l; }
+        var end = function () { row.classList.toggle('at-end', row.scrollLeft + row.clientWidth >= row.scrollWidth - 4); };
+        if (!row.dataset.ev) { row.dataset.ev = 1; row.addEventListener('scroll', end, { passive: true }); row.addEventListener('click', function (e) { var c = e.target.closest('.chip'); if (c) setTimeout(function () { var x = c.offsetLeft - (row.clientWidth - c.offsetWidth) / 2; row.scrollTo({ left: Math.max(0, x), behavior: 'smooth' }); }, 0); }); }
+        end();
+      });
+    };
+    fix(); setTimeout(fix, 300);
+    var m = document.getElementById('main'); if (!m || m.dataset.sw) return; m.dataset.sw = 1;
+    var x0 = 0, y0 = 0, t0 = 0, ok = false;
+    m.addEventListener('touchstart', function (e) {
+      var t = e.target; ok = !t.closest('.chips,.tiles,input,textarea,select,.tw,.sheet') && e.touches.length === 1;
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
+    }, { passive: true });
+    m.addEventListener('touchend', function (e) {
+      if (!ok) return; var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+      if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6 || Date.now() - t0 > 600) return;
+      var row = m.querySelector('.chips'); if (!row) return;
+      var chips = [].slice.call(row.querySelectorAll('.chip')), i = chips.indexOf(row.querySelector('.chip.on'));
+      var n = chips[i + (dx < 0 ? 1 : -1)]; if (n) n.click();
+    }, { passive: true });
   }
   var orderUnsub = null, orderCount = 0;
   function watchOrderCount() {

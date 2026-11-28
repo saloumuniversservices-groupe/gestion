@@ -210,3 +210,31 @@ textarea.input{font:inherit;font-size:15px}
 .jt .n{text-align:right;white-space:nowrap}
 .jt .tot td{font-weight:700;border-top:2px solid var(--trait)}
 .card>.jt{margin:0}
+/* ===== Listes façon Gestion Transport Pro : rangées glissables, cartes décorées, animations douces ===== */
+.chips{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 2px 6px;margin:0 -2px;scroll-behavior:smooth;
+  -webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 28px),transparent)}
+.chips::-webkit-scrollbar{display:none}
+.chips.at-end{-webkit-mask-image:none;mask-image:none}
+.chip{flex:0 0 auto;scroll-snap-align:start;white-space:nowrap;min-height:38px;padding:0 16px;border-radius:19px;transition:background .18s,color .18s,border-color .18s,transform .12s;box-shadow:0 1px 2px rgba(20,26,18,.06)}
+.chip:active{transform:scale(.96)}
+.chip.on{box-shadow:0 2px 6px rgba(36,86,28,.28)}
+.card{border:1px solid #e9ece6;border-radius:14px;box-shadow:0 1px 2px rgba(20,26,18,.05),0 4px 14px rgba(20,26,18,.05);overflow:hidden}
+.card.kpi{position:relative}
+.card.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--vert);opacity:.85}
+.card.kpi .v.warn~*,.card.kpi:has(.v.warn)::before{background:var(--orange)}
+.list>.item{transition:background .15s}
+a.item:active,.list>.item:active{background:var(--vert-clair)}
+.list>.item{position:relative}
+a.item::after{content:"›";color:#b5bab1;font-size:18px;margin-left:2px}
+main{animation:suIn .22s ease-out}
+@keyframes suIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.list>.item{animation:suIn .25s ease-out both}
+.list>.item:nth-child(2){animation-delay:.02s}.list>.item:nth-child(3){animation-delay:.04s}.list>.item:nth-child(4){animation-delay:.06s}.list>.item:nth-child(5){animation-delay:.08s}.list>.item:nth-child(n+6){animation-delay:.1s}
+.sheet{animation:suUp .22s ease-out}
+@keyframes suUp{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
+.tile{border-radius:14px;transition:transform .12s,border-color .15s}
+.tile:active{transform:scale(.97)}
+.btn{transition:background .15s,transform .1s}
+.btn:active{transform:scale(.98)}
+.swipe-hint{position:fixed;top:50%;z-index:45;background:rgba(20,26,18,.75);color:#fff;border-radius:20px;padding:6px 12px;font-size:13px;pointer-events:none;opacity:0;transition:opacity .2s}
+@media (prefers-reduced-motion:reduce){main,.list>.item,.sheet{animation:none}.chips{scroll-behavior:auto}}
