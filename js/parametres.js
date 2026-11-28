@@ -21,23 +21,24 @@
     var a = A(), esc = a.esc;
     if (!a.S.owner) { a.shell('parametres', '<div class="card"><div class="empty">Réservé au gérant et à l\'entreprise.</div></div>'); return; }
     if (arg) tab = arg;
-    var T = [['entreprise', 'Entreprise'], ['paiements', 'Paiements'], ['livraison', 'Livraison'], ['boutique', 'Boutique']];
+    var T = [['entreprise', 'Entreprise'], ['paiements', 'Paiements'], ['livraison', 'Livraison'], ['boutique', 'Boutique'], ['options', 'Fonctions']];
     a.shell('parametres', '<div class="stack"><div class="head"><div><h1>Paramètres</h1><div class="muted">Réservé au gérant et à l\'entreprise. Les changements s\'appliquent tout de suite au logiciel et à la boutique.</div></div></div>' +
       '<div class="chips" id="pT">' + T.map(function (t) { return '<a class="chip' + (tab === t[0] ? ' on' : '') + '" href="#/parametres/' + t[0] + '" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit">' + t[1] + '</a>'; }).join('') + '</div>' +
       '<div id="pBody"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
-    Promise.all([a.db.collection('settings').doc('shop').get(), a.db.collection('settings').doc('company').get()]).then(function (r) {
+    Promise.all([a.db.collection('settings').doc('shop').get(), a.db.collection('settings').doc('company').get(), a.db.collection('settings').doc('options').get()]).then(function (r) {
+      var opts = Object.assign({ notify: true, reorder: true, labels: true, quick: true, voice: true }, r[2].exists ? r[2].data() : {});
       var shop = merge(DEF_SHOP, r[0].exists ? r[0].data() : {});
       if (!r[0].exists || !(r[0].data().pay)) { var old = r[0].exists ? r[0].data().wave : ''; if (old) shop.pay.wave.number = old; }
       var C = window.SU_COMPANY || {};
       var comp = merge({ name: C.name || '', address: C.address || '', phone: C.phone || '', rccm: C.rccm || '', ninea: C.ninea || '', manager: C.manager || '', contacts: C.contacts || [] }, r[1].exists ? r[1].data() : {});
       comp.contacts = (comp.contacts || []).map(function (c) { return Array.isArray(c) ? c : [c.n, c.p]; });
-      draw(shop, comp);
+      draw(shop, comp, opts);
     }).catch(function (e) { document.getElementById('pBody').innerHTML = '<div class="card"><div class="empty">Lecture refusée (' + esc(e.code || 'erreur') + ').</div></div>'; });
 
     function field(id, label, val, extra) { return '<label class="field"><span>' + label + '</span><input class="input" id="' + id + '" value="' + esc(val == null ? '' : val) + '"' + (extra || '') + '></label>'; }
     function sw(id, on) { return '<label class="sw"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '><span></span></label>'; }
 
-    function draw(shop, comp) {
+    function draw(shop, comp, opts) {
       var el = document.getElementById('pBody'); if (!el) return;
       var P = shop.pay, html = '';
       if (tab === 'entreprise') {
@@ -64,6 +65,13 @@
           '<div class="grid2f">' + field('lCut', 'Heure limite pour livrer le jour même', shop.cutoff, ' type="number" min="0" max="23"') + field('lDays', 'Nombre de jours proposés', shop.daysAhead, ' type="number" min="1" max="14"') + '</div>' +
           field('lMin', 'Montant minimum de commande (F, 0 = aucun)', shop.minOrder, ' type="number" min="0"') +
           '<div class="field"><span>Jours sans livraison</span><div class="row" style="gap:6px;flex-wrap:wrap">' + DAYS.map(function (d, i) { return '<label class="chip' + (shop.closedDays.indexOf(i) >= 0 ? ' on' : '') + '" style="cursor:pointer"><input type="checkbox" data-cd="' + i + '"' + (shop.closedDays.indexOf(i) >= 0 ? ' checked' : '') + ' hidden>' + d + '</label>'; }).join('') + '</div></div></div>';
+      } else if (tab === 'options') {
+        var F = [['notify', 'Messages WhatsApp aux clients', 'Après chaque étape d\'une commande (confirmée, prête, livrée, payée), le logiciel prépare le message avec le lien de suivi.'],
+          ['reorder', 'Liste « À commander »', 'Dans Achats : les produits à racheter, calculés d\'après les ventes des 30 derniers jours et le stock, avec la commande au fournisseur en un toucher.'],
+          ['labels', 'Étiquettes QR', 'Dans Produits et stock : imprimer des étiquettes avec code QR ; on les scanne pour ouvrir la fiche ou vendre.'],
+          ['quick', 'Actions rapides sur l\'accueil', 'Les boutons de l\'accueil adaptés à chaque rôle.'],
+          ['voice', 'Micro et lecture à voix haute', 'Dicter les recherches et écouter les montants.']];
+        html = '<div class="card list">' + F.map(function (f) { return '<div class="item" style="align-items:flex-start"><div class="grow"><b>' + f[1] + '</b><div class="small muted">' + f[2] + '</div></div>' + sw('op_' + f[0], opts[f[0]] !== false) + '</div>'; }).join('') + '</div>';
       } else {
         html = '<div class="card pad stack"><label class="field"><span>Message affiché en haut de la boutique (facultatif)</span><textarea class="input" id="bNote" rows="3" maxlength="300" style="height:auto;padding:10px 12px" placeholder="ex. Fermé le vendredi 6 décembre">' + esc(shop.notice || '') + '</textarea></label>' +
           '<div class="field"><span>Numéros WhatsApp de la boutique</span><div class="grid2f">' + WA.map(function (w) { return '<label class="field"><span class="small muted">' + w[1] + '</span><input class="input" data-wa="' + w[0] + '" type="tel" value="' + esc(prettyWa(shop.wa[w[0]])) + '"></label>'; }).join('') + '</div></div></div>';
@@ -101,12 +109,16 @@
           if (!zones.length) return a.toast('Gardez au moins une zone'); if (!slots.length) return a.toast('Gardez au moins un créneau');
           var cd = []; el.querySelectorAll('[data-cd]').forEach(function (c) { if (c.checked) cd.push(+c.dataset.cd); });
           docShop = { zones: zones, slots: slots, cutoff: Math.min(23, Math.max(0, +$('lCut').value || 12)), daysAhead: Math.min(14, Math.max(1, +$('lDays').value || 4)), minOrder: Math.max(0, +$('lMin').value || 0), closedDays: cd };
+        } else if (tab === 'options') {
         } else {
           var wa = {}; el.querySelectorAll('[data-wa]').forEach(function (i) { var d = i.value.replace(/\D/g, ''); if (d.length === 9) d = '221' + d; if (d) wa[i.dataset.wa] = d; });
           docShop = { notice: $('bNote').value.trim(), wa: Object.assign({}, shop.wa, wa) };
         }
+        var docOpts = null;
+        if (tab === 'options') { docOpts = {}; ['notify', 'reorder', 'labels', 'quick', 'voice'].forEach(function (k) { docOpts[k] = $('op_' + k).checked; }); }
         b.disabled = true; b.textContent = 'Enregistrement…';
         var jobs = [];
+        if (docOpts) jobs.push(a.db.collection('settings').doc('options').set(Object.assign(docOpts, { updatedAt: Date.now(), updatedBy: a.S.email }), { merge: true }));
         if (docShop) jobs.push(a.db.collection('settings').doc('shop').set(Object.assign(docShop, { updatedAt: Date.now(), updatedBy: a.S.email }), { merge: true }));
         if (docComp) jobs.push(a.db.collection('settings').doc('company').set(Object.assign(docComp, { updatedAt: Date.now(), updatedBy: a.S.email }), { merge: true }));
         Promise.all(jobs).then(function () {

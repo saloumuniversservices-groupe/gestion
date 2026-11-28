@@ -33,11 +33,12 @@
   // ---------- Achats : liste ----------
   window.SU_VIEWS.achats = function (arg) {
     if (arg === 'fournisseurs') return viewSuppliers();
+    if (arg === 'commander') return viewReorder();
     if (arg && arg.indexOf('f/') === 0) return viewSupplier(arg.slice(2));
     if (arg) return viewPurchase(arg);
     var a = A(), esc = a.esc, f = 'ouverts';
     a.shell('achats', '<div class="stack"><div class="head"><div><h1>Achats et fournisseurs</h1><div class="muted">Commandes aux fournisseurs, réceptions, dettes et paiements.</div></div><div class="row">' +
-      '<a class="btn ghost" href="#/achats/fournisseurs">Fournisseurs</a>' + (canBuy() ? '<button class="btn" id="aNew">' + a.I.plus + 'Nouvel achat</button>' : '') + '</div></div>' +
+      '<a class="btn ghost" href="#/achats/fournisseurs">Fournisseurs</a>' + ((window.SU_OPTS || {}).reorder !== false ? '<a class="btn ghost" href="#/achats/commander">À commander</a>' : '') + (canBuy() ? '<button class="btn" id="aNew">' + a.I.plus + 'Nouvel achat</button>' : '') + '</div></div>' +
       '<div class="grid4" id="aK"></div>' +
       '<div class="chips" id="aF">' + [['ouverts', 'À recevoir ou à payer'], ['commandee', 'À recevoir'], ['dette', 'À payer'], ['tous', 'Tous']].map(function (c) { return '<button class="chip' + (f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       '<div class="card list" id="aList"><div class="empty">Chargement…</div></div></div>');
@@ -191,6 +192,68 @@
       });
   }
 
+
+  // ---------- À commander : liste préparée toute seule d'après les ventes et le stock ----------
+  function viewReorder() {
+    var a = A(), esc = a.esc, S = window.SU_STOCK, SITES = S && S.SITES.length ? S.SITES : ['Principal'];
+    a.shell('achats', '<div class="stack"><a href="#/achats" class="small">‹ Achats</a><div class="head"><div><h1>À commander</h1><div class="muted">Préparé tout seul : produits sous le seuil d\'alerte ou qui vont manquer, d\'après les ventes des 30 derniers jours.</div></div></div>' +
+      '<div id="rL"><div class="card"><div class="empty">Calcul…</div></div></div></div>');
+    var since = firebase.firestore.Timestamp.fromMillis(Date.now() - 30 * 86400000), sold = {}, last = {}, D = null, prods = null, cost = {};
+    var drawn = false, ready = function () {
+      if (!D || !prods || drawn) return; drawn = true;
+      D.pur.forEach(function (p) { if (p.status === 'annulee') return; (p.items || []).forEach(function (it) { if (!last[it.pid] || (last[it.pid].at || 0) < (p.createdAt || 0)) last[it.pid] = { sup: p.supplierId, supName: p.supplierName, cost: it.cost, at: p.createdAt }; }); });
+      var groups = {};
+      prods.forEach(function (p) {
+        if (p.cat === 'transport') return;
+        var q = S.qtyAt(p, 'Tous les lieux'); if (q === null) return;
+        var al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0), v = Math.round((sold[p.id] || 0) * 100) / 100;
+        if (!(q <= al || (v > 0 && q < v / 2))) return;
+        var want = Math.max(1, Math.ceil(Math.max(al * 2, v) - q)), L = last[p.id] || {}, k = L.sup || '';
+        (groups[k] = groups[k] || []).push({ p: p, q: q, v: v, want: want, cost: L.cost || cost[p.id] || 0 });
+      });
+      var keys = Object.keys(groups).sort(function (x, y) { return (x ? 0 : 1) - (y ? 0 : 1) || groups[y].length - groups[x].length; });
+      var el = document.getElementById('rL'); if (!el) return;
+      if (!keys.length) { el.innerHTML = '<div class="card"><div class="empty">Rien à commander pour le moment : le stock suit les ventes.</div></div>'; return; }
+      el.innerHTML = keys.map(function (k) {
+        var sup = D.sup[k], list = groups[k].sort(function (x, y) { return x.q - y.q; });
+        return '<div class="card" data-g="' + esc(k) + '"><div class="card-h"><span>' + (sup ? esc(sup.name) : 'Sans fournisseur habituel') + ' <span class="muted small">' + list.length + ' produit' + (list.length > 1 ? 's' : '') + '</span></span>' +
+          (sup && sup.phone ? '<button class="btn sm wa" data-wa="' + esc(k) + '">Envoyer au fournisseur</button>' : '') + '</div>' +
+          (sup ? '' : '<div class="item"><label class="field grow" style="margin:0"><span class="small muted">Fournisseur pour cette commande</span><select class="input" data-sel="1"><option value="">— Choisir —</option>' + Object.keys(D.sup).map(function (id) { return '<option value="' + esc(id) + '">' + esc(D.sup[id].name) + '</option>'; }).join('') + '</select></label></div>') +
+          '<div class="list">' + list.map(function (x) {
+            return '<div class="item"><div class="grow"><div class="ellipsis"><b>' + esc(x.p.name) + '</b></div><div class="small muted">' + (x.p.ref ? esc(x.p.ref) + ' · ' : '') + 'en stock ' + a.fmt(x.q) + ' · vendu 30 j : ' + a.fmt(x.v) + '</div></div>' +
+              '<input class="input" style="width:70px" type="number" min="0" inputmode="decimal" value="' + x.want + '" data-q="' + esc(x.p.id) + '" aria-label="Quantité à commander">' +
+              '<input class="input" style="width:96px" type="number" min="0" inputmode="numeric" value="' + (x.cost || '') + '" placeholder="Prix achat" data-c="' + esc(x.p.id) + '" aria-label="Prix d\'achat"></div>';
+          }).join('') + '</div><div class="item" style="justify-content:flex-end">' + (canBuy() ? '<button class="btn sm" data-mk="' + esc(k) + '">Créer l\'achat</button>' : '') + '</div></div>';
+      }).join('');
+      var lines = function (card) {
+        var out = []; card.querySelectorAll('[data-q]').forEach(function (i) { var id = i.dataset.q, n = parseFloat(String(i.value).replace(',', '.')) || 0, c = +card.querySelector('[data-c="' + id + '"]').value || 0, p = prods.filter(function (x) { return x.id === id; })[0]; if (n > 0 && p) out.push({ pid: id, name: p.name, cat: p.cat || '', qty: n, cost: c, ref: p.ref || '' }); });
+        return out;
+      };
+      el.querySelectorAll('[data-wa]').forEach(function (b) { b.onclick = function () {
+        var card = b.closest('[data-g]'), sup = D.sup[b.dataset.wa], l = lines(card), C = window.SU_COMPANY || {};
+        if (!l.length) return a.toast('Mettez au moins une quantité');
+        var t = 'Bonjour ' + sup.name + ',\nNous souhaitons commander :\n' + l.map(function (x) { return '• ' + a.fmt(x.qty) + ' × ' + x.name + (x.ref ? ' (' + x.ref + ')' : ''); }).join('\n') + '\nMerci de nous confirmer les prix et le délai.\n' + (C.name || '');
+        var d = String(sup.phone).replace(/\D/g, ''); if (d.length === 9) d = '221' + d;
+        window.open('https://wa.me/' + d + '?text=' + encodeURIComponent(t), '_blank');
+      }; });
+      el.querySelectorAll('[data-mk]').forEach(function (b) { b.onclick = function () {
+        var card = b.closest('[data-g]'), k = b.dataset.mk, sel = card.querySelector('[data-sel]'), supId = k || (sel && sel.value), l = lines(card);
+        if (!supId) return a.toast('Choisissez le fournisseur');
+        if (!l.length) return a.toast('Mettez au moins une quantité');
+        if (l.some(function (x) { return !(x.cost > 0); })) return a.toast('Écrivez le prix d\'achat de chaque produit');
+        b.disabled = true;
+        var sup = D.sup[supId], total = l.reduce(function (t, x) { return t + Math.round(x.qty * x.cost); }, 0);
+        nextNo('A', 'achats-' + new Date().getFullYear()).then(function (no) {
+          var d = { no: no, supplierId: supId, supplierName: sup.name, items: l.map(function (x) { return { pid: x.pid, name: x.name, cat: x.cat, qty: x.qty, cost: x.cost }; }), act: SU_ACT_OF(l.map(function (x) { return { cat: x.cat, qty: x.qty, price: x.cost }; })), total: total, site: SITES[0], invoiceRef: '', status: 'commandee', createdAt: Date.now(), by: a.S.email, byName: a.myName(), at: a.TS(), fromReorder: true };
+          return a.db.collection('purchases').add(d).then(function (ref) { a.log('achat', a.myName() + ' a créé l\'achat ' + no + ' chez ' + sup.name + ' depuis « À commander » · ' + a.fmt(total) + ' F'); location.hash = '#/achats/' + ref.id; });
+        }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
+      }; });
+    };
+    a.db.collection('stockMoves').where('at', '>=', since).get().then(function (q) { q.forEach(function (d) { var m = d.data(); if ((m.type === 'vente' || m.type === 'sortie') && m.delta < 0) sold[m.productId] = (sold[m.productId] || 0) - m.delta; if (m.type === 'retour' && m.delta > 0) sold[m.productId] = Math.max(0, (sold[m.productId] || 0) - m.delta); }); }).catch(function () {}).then(function () {
+      if (window.SU_STOCK && SU_STOCK.watchProducts) SU_STOCK.watchProducts(function (l) { prods = l || []; ready(); });
+    });
+    a.db.collection('productsPrivate').get().then(function (q) { q.forEach(function (d) { cost[d.id] = d.data().cost || 0; }); }).catch(function () {}).then(function () { watchPurchases(function (d) { D = d; ready(); }); });
+  }
   // ---------- Fournisseurs ----------
   function supplierSheet(s, done) {
     var a = A(), esc = a.esc, isNew = !s; s = s || {};

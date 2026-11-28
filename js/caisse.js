@@ -52,7 +52,7 @@
     };
     document.getElementById('cSh').onclick = function (e) { var b = e.target.closest('[data-h]'); if (!b) return; st.shop = b.dataset.h; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); drawTiles(); };
     var sc = document.getElementById('cScan');
-    if (sc) sc.onclick = function () { scanOnce(function (code) { var p = products.filter(function (x) { return x.barcode === code; })[0]; if (p) add(p.id); else a.toast('Code ' + code + ' inconnu'); }); };
+    if (sc) sc.onclick = function () { scanOnce(function (code) { var pid = window.SU_CODE_TO_ID ? SU_CODE_TO_ID(code) : ''; var p = products.filter(function (x) { return x.barcode === code || (pid && x.id === pid); })[0]; if (p) add(p.id); else a.toast('Code ' + code + ' inconnu'); }); };
     S().watchProducts(function (l) { products = l || []; drawTiles(); drawCart(); });
     drawCart();
   };

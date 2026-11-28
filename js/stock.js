@@ -70,6 +70,7 @@
     a.shell('stock',
       '<div class="stack"><div class="head"><div><h1>Produits et stock</h1><div class="muted" id="pCount">Chargement…</div></div><div class="row">' +
       (canImport() ? '<button class="btn ghost" id="impBtn">Importer</button>' : '') +
+      ((window.SU_OPTS || {}).labels !== false && a.can(['magasinier', 'agro']) ? '<button class="btn ghost" id="labBtn">Étiquettes QR</button>' : '') +
       (a.can(['magasinier', 'agro']) ? '<button class="btn" id="addBtn">' + a.I.plus + 'Ajouter</button>' : '') + '</div></div>' +
       '<label class="search">' + a.I.search + '<input id="pq" type="search" autocomplete="off" placeholder="Nom, référence, code-barres, modèle…" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
       ('BarcodeDetector' in window ? '<button class="icon-btn" id="scanBtn" type="button" aria-label="Scanner un code-barres">' + SCAN + '</button>' : '') + '</label>' +
@@ -106,6 +107,7 @@
       var fs = document.getElementById('pFam');
       if (fs) { var fams = families(list.filter(function (p) { var sh = catOf(p.cat).shop; return f === 'auto' ? sh === 'auto' : FC[f] ? p.cat === FC[f] : true; })); if (st.fam && fams.indexOf(st.fam) < 0) fams.push(st.fam); var html = '<option value="">Tous les rayons</option>' + fams.map(function (x) { return '<option' + (x === st.fam ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); if (fs.dataset.h !== html) { fs.innerHTML = html; fs.dataset.h = html; } fs.parentNode.hidden = !fams.length; }
       var c = document.getElementById('pCount'); if (c) c.textContent = a.fmt(list.length) + ' produit' + (list.length > 1 ? 's' : '') + (rows.length !== list.length ? ' · ' + a.fmt(rows.length) + ' affiché' + (rows.length > 1 ? 's' : '') : '');
+      st.rows = rows;
       el.innerHTML = rows.length ? rows.slice(0, st.shown).map(function (p) {
         var price = p.promo ? '<s class="muted">' + a.fmt(p.price) + '</s> ' + a.fmt(p.promo) : a.fmt(p.price);
         return '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '">' + thumb(p) + '<div class="grow"><div class="ellipsis"><b>' + esc(p.name || 'Sans nom') + '</b></div>' +
@@ -126,7 +128,9 @@
     var ps = document.getElementById('pSite'); if (ps) ps.onchange = function () { st.site = this.value; draw(); };
     var ab = document.getElementById('addBtn'); if (ab) ab.onclick = function () { editSheet(null); };
     var ib = document.getElementById('impBtn'); if (ib) ib.onclick = importSheet;
-    var sb = document.getElementById('scanBtn'); if (sb) sb.onclick = function () { scan(function (code) { var i = document.getElementById('pq'); if (i) { i.value = code; st.q = code; draw(); } }); };
+    var lb = document.getElementById('labBtn'); if (lb) lb.onclick = function () { labelSheet(st.rows || []); };
+    var sb = document.getElementById('scanBtn'); if (sb) sb.onclick = function () { scan(function (code) {
+      var pid = codeToId(code); if (pid) { location.hash = '#/stock/' + encodeURIComponent(pid); return; } var i = document.getElementById('pq'); if (i) { i.value = code; st.q = code; draw(); } }); };
     watchProducts(function (l) { list = l; draw(); });
   };
 
@@ -383,6 +387,55 @@
       });
   }
 
+
+  /* Code QR d'un produit : l'adresse de sa fiche sur la boutique. Le client peut le scanner aussi. */
+  function qrUrl(p) { return 'https://saloumuniversservices-groupe.com/boutique.html#p=' + encodeURIComponent(p.id); }
+  function codeToId(code) { var m = String(code || '').match(/[#?&]p=([^&#\s]+)/); return m ? decodeURIComponent(m[1]) : ''; }
+  var qrLib = null;
+  function loadQr() {
+    if (window.qrcode) return Promise.resolve(window.qrcode);
+    return qrLib || (qrLib = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'js/vendor/qrcode.js'; sc.onload = function () { ok(window.qrcode); }; sc.onerror = function () { qrLib = null; ko(); }; document.head.appendChild(sc); }));
+  }
+  function qrSvg(Q, text) {
+    var q = Q(0, 'M'); q.addData(text); q.make();
+    var n = q.getModuleCount(), d = '';
+    for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (q.isDark(r, c)) d += 'M' + c + ' ' + r + 'h1v1h-1z';
+    return '<svg viewBox="-1 -1 ' + (n + 2) + ' ' + (n + 2) + '" shape-rendering="crispEdges"><rect x="-1" y="-1" width="' + (n + 2) + '" height="' + (n + 2) + '" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
+  }
+  function labelSheet(rows) {
+    var a = A(), esc = a.esc;
+    a.sheet('<h2>Étiquettes QR</h2><p class="muted small" style="margin:0">Une étiquette par produit, avec le nom, la référence, le prix et un code QR. Scannez-le avec le logiciel pour ouvrir la fiche ; un client qui le scanne arrive sur la boutique.</p>' +
+      '<div class="field"><span>Quels produits</span><div class="roles">' +
+      '<label class="choice"><input type="radio" name="lw" value="list" checked><b>La liste affichée (' + a.fmt(Math.min(rows.length, 300)) + ')</b></label>' +
+      '<label class="choice"><input type="radio" name="lw" value="one"><b>Un seul produit, plusieurs fois</b></label></div></div>' +
+      '<label class="field" id="lOne" hidden><span>Produit</span><input class="input" id="lQ" list="lDL" placeholder="Nom ou référence"><datalist id="lDL">' + (cache.products || []).slice(0, 2000).map(function (p) { return '<option value="' + esc(p.name + (p.ref ? ' · ' + p.ref : '')) + '">'; }).join('') + '</datalist></label>' +
+      '<label class="field" id="lNb" hidden><span>Nombre d\'étiquettes</span><input class="input" id="lN" type="number" min="1" max="60" value="12"></label>' +
+      '<label class="row" style="gap:8px"><input type="checkbox" id="lPr" checked style="width:20px;height:20px;accent-color:var(--vert)"> Afficher le prix</label>' +
+      '<button class="btn full" id="lGo">Préparer l\'impression</button>', function (el, close) {
+        var $ = function (id) { return el.querySelector('#' + id); };
+        el.querySelectorAll('input[name=lw]').forEach(function (r) { r.onchange = function () { var one = el.querySelector('input[name=lw]:checked').value === 'one'; $('lOne').hidden = !one; $('lNb').hidden = !one; }; });
+        $('lGo').onclick = function () {
+          var one = el.querySelector('input[name=lw]:checked').value === 'one', list = rows.slice(0, 300);
+          if (one) { var v = $('lQ').value, p = (cache.products || []).filter(function (x) { return (x.name + (x.ref ? ' · ' + x.ref : '')) === v; })[0]; if (!p) return a.toast('Choisissez un produit de la liste'); list = []; for (var i = 0; i < Math.min(60, Math.max(1, +$('lN').value || 1)); i++) list.push(p); }
+          if (!list.length) return a.toast('Aucun produit dans la liste');
+          var w = window.open('', '_blank'); if (!w) return a.toast('Autorisez les fenêtres pour imprimer');
+          w.document.write('<p style="font:14px sans-serif;padding:20px">Préparation des étiquettes…</p>');
+          var showPrice = $('lPr').checked; close();
+          loadQr().then(function (Q) {
+            var C = window.SU_COMPANY || {};
+            var cells = list.map(function (p) {
+              var pr = p.promo || p.price || 0;
+              return '<div class="lab"><div class="t"><b>' + esc(p.name || '') + '</b>' + (p.ref ? '<span>' + esc(p.ref) + '</span>' : '') + (showPrice && pr ? '<i>' + a.fmt(pr) + ' F</i>' : '') + '<small>' + esc(SU_IS_AGRO(p.cat) ? 'Saloum Univers Services' : 'Saloum Automobile') + '</small></div>' + qrSvg(Q, qrUrl(p)) + '</div>';
+            }).join('');
+            w.document.open();
+            w.document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Étiquettes QR</title><style>@page{size:A4;margin:8mm}body{margin:0;font-family:Arial,sans-serif}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm}.lab{border:0.3mm dashed #bbb;border-radius:2mm;height:30mm;padding:2mm 2.5mm;display:flex;gap:2mm;align-items:center;break-inside:avoid;overflow:hidden}.t{flex:1;min-width:0;display:flex;flex-direction:column;gap:0.6mm;font-size:8pt;line-height:1.15}.t b{font-size:8.5pt;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.t span{color:#444}.t i{font-style:normal;font-weight:700;font-size:10pt}.t small{color:#c8101e;font-size:6.5pt;font-weight:700}svg{width:24mm;height:24mm;flex:0 0 24mm}.bar{font:13px Arial;padding:8px 0 10px}@media print{.bar{display:none}}</style></head><body><div class="bar">' + list.length + ' étiquette(s) · <button onclick="print()">Imprimer</button></div><div class="grid">' + cells + '</div><script>setTimeout(function(){print()},500)<\/script></body></html>');
+            w.document.close();
+            a.log('stock', a.myName() + ' a imprimé ' + list.length + ' étiquette(s) QR');
+          }).catch(function () { w.close(); a.toast('Impossible de préparer les codes QR, réessayez'); });
+        };
+      });
+  }
+  window.SU_CODE_TO_ID = function (c) { return codeToId(c); };
   // ---------- Importer une liste (CSV) ----------
   function importSheet() {
     var a = A(), esc = a.esc, rows = [];

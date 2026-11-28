@@ -295,3 +295,4 @@ main{animation:suIn .22s ease-out}
 .seg button.on{background:var(--vert-clair);color:var(--vert);font-weight:600}
 .steps-ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:1.5}
 .badge.warn{background:#faeeda;color:#8a4b00}
+body.novoice .say{display:none}

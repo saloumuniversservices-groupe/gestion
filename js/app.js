@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '30';
+  var APP_V = '31';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -157,10 +157,11 @@
 
   var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', depenses: 'Dépenses', compta: 'Comptabilité', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
   /* Réglages de Mandiaye (Paramètres) : entreprise, paiements, boutique. Lus au démarrage et tenus à jour. */
-  window.SU_SHOP = window.SU_SHOP || {};
+  window.SU_SHOP = window.SU_SHOP || {}; window.SU_OPTS = window.SU_OPTS || {};
   function watchSettings() {
     db.collection('settings').doc('company').onSnapshot(function (d) { if (d.exists) { var x = d.data(); if (x.contacts) x.contacts = x.contacts.map(function (c) { return Array.isArray(c) ? c : [c.n, c.p]; }); Object.keys(x).forEach(function (k) { if (x[k] !== '' && x[k] != null) window.SU_COMPANY[k] = x[k]; }); } }, function () {});
     db.collection('settings').doc('shop').onSnapshot(function (d) { window.SU_SHOP = d.exists ? d.data() : {}; }, function () {});
+    db.collection('settings').doc('options').onSnapshot(function (d) { window.SU_OPTS = d.exists ? d.data() : {}; document.body.classList.toggle('novoice', window.SU_OPTS.voice === false); }, function () {});
   }
   /* Message de paiement à distance (Wave, Orange Money), prêt à envoyer sur WhatsApp. */
   function payMessage(amount, ref, name, waveUrl) {
@@ -249,7 +250,7 @@
   /* Parler au lieu d'écrire : un micro dans chaque champ de recherche (si le téléphone le permet). */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   function addMics(root) {
-    if (!SR) return;
+    if (!SR || (window.SU_OPTS || {}).voice === false) return;
     (root || document.getElementById('main') || document).querySelectorAll('input[type=search]').forEach(function (inp) {
       if (inp.dataset.mic || inp.id === 'qs') return; inp.dataset.mic = 1;
       var b = document.createElement('button'); b.type = 'button'; b.className = 'icon-btn mic'; b.setAttribute('aria-label', 'Dicter la recherche'); b.innerHTML = I.mic;
@@ -372,19 +373,21 @@
     recv: ['Nouvel achat', '#/achats', 'box', 'aNew', 'achats'],
     prod: ['Nouveau produit', '#/stock', 'plus', 'addBtn', 'stock'],
     compta: ['Comptabilité', '#/compta', 'grid', '', 'compta'],
-    jour: ['Ventes du jour', '#/caisse/jour', 'log', '', 'caisse']
+    jour: ['Ventes du jour', '#/caisse/jour', 'log', '', 'caisse'],
+    reord: ['À commander', '#/achats/commander', 'truck', '', 'achats']
   };
   var QA_ROLE = {
     owner: ['vente', 'dette', 'cmd', 'dep', 'rep', 'recv', 'compta', 'find'],
     vendeur: ['vente', 'dette', 'cmd', 'dep', 'find', 'scan', 'jour'],
-    magasinier: ['recv', 'prod', 'find', 'scan', 'vente', 'dep'],
+    magasinier: ['recv', 'reord', 'prod', 'find', 'scan', 'vente', 'dep'],
     atelier: ['rep', 'rdv', 'dette', 'find', 'dep'],
     comptable: ['compta', 'dep', 'dette', 'jour', 'recv'],
     agro: ['vente', 'cmd', 'prod', 'dep', 'find', 'recv']
   };
   function quickActions() {
+    if ((window.SU_OPTS || {}).quick === false) return '';
     var list = (QA_ROLE[S.owner ? 'owner' : (S.staff && S.staff.role)] || []).filter(function (k) {
-      var q = QA[k]; if (k === 'scan' && !('BarcodeDetector' in window)) return false;
+      var q = QA[k]; if (k === 'scan' && !('BarcodeDetector' in window)) return false; if (k === 'reord' && (window.SU_OPTS || {}).reorder === false) return false;
       return S.owner || !MENU_ROLES[q[4]] || MENU_ROLES[q[4]].indexOf(S.staff.role) >= 0;
     });
     if (!list.length) return '';

@@ -23,9 +23,11 @@
       confirmee: 'Bonjour ' + o.name + ', votre commande ' + o.no + ' (' + A().fmt(o.total) + ' FCFA) est confirmée. Nous vous recontactons pour la ' + (o.zone && /retrait/i.test(o.zone) ? 'remise' : 'livraison') + (o.date ? ' le ' + o.date : '') + (o.slot ? ', ' + o.slot : '') + '.',
       prete: 'Bonjour ' + o.name + ', votre commande ' + o.no + ' est prête' + (o.zone && /retrait/i.test(o.zone) ? ' : vous pouvez venir la retirer.' : ' et part en livraison.'),
       livree: 'Bonjour ' + o.name + ', votre commande ' + o.no + ' a été livrée. Merci de votre confiance.',
+      payee: 'Bonjour ' + o.name + ', nous avons bien reçu votre paiement pour la commande ' + o.no + ' (' + A().fmt(o.paidAmount || o.total) + ' FCFA). Merci.',
       annulee: 'Bonjour ' + o.name + ', votre commande ' + o.no + ' a été annulée. Contactez-nous pour toute question.'
     }[s] || ('Bonjour ' + o.name + ', au sujet de votre commande ' + o.no + '.');
-    return m + '\n\n' + shop + (shop !== C.name ? ' · ' + C.name : '');
+    var track = (s === 'confirmee' || s === 'prete') && o.type !== 'devis' ? '\nSuivre votre commande : https://saloumuniversservices-groupe.com/suivi.html#' + o.no : '';
+    return m + track + '\n\n' + shop + (shop !== C.name ? ' · ' + C.name : '');
   }
 
   // ---------- Liste ----------
@@ -120,6 +122,7 @@
   }
   function notifySheet(o, s) {
     var a = A(), wa = phoneWa(o.phone);
+    if ((window.SU_OPTS || {}).notify === false) return;
     a.sheet('<h2>Commande ' + (STL[s] || s).toLowerCase() + '</h2><p class="muted" style="margin:0">Prévenir ' + a.esc(o.name) + ' ?</p>' +
       '<div class="note" style="white-space:pre-line">' + a.esc(waText(o, s)) + '</div>' +
       '<a class="btn full wa" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(waText(o, s)) + '">Envoyer par WhatsApp</a><button class="btn ghost full" id="nNo">Plus tard</button>',
@@ -172,7 +175,7 @@
           btn.disabled = true;
           setStatus(o, 'payee', { paidWith: pw, paidAmount: amt, paidAt: Date.now(), paidBy: a.S.email }).then(function () {
             a.log('argent', a.myName() + ' a encaissé la commande ' + o.no + ' : ' + a.fmt(amt) + ' F (' + PAY[pw] + ')');
-            close(); a.toast('Paiement enregistré');
+            close(); a.toast('Paiement enregistré'); setTimeout(function () { notifySheet(Object.assign({}, o, { paidAmount: amt }), 'payee'); }, 300);
           }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
