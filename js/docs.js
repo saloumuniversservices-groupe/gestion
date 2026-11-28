@@ -128,9 +128,9 @@
     return base({ title: o.quote ? 'DEVIS' : 'FACTURE', no: o.no, dateLabel: o.date ? LONG(o.date) : null, badge: o.quote ? ['VALABLE ' + (o.validDays || 15) + ' JOURS', [110, 112, 118]] : o.left > 0 ? [o.paid > 0 ? 'ACOMPTE REÇU' : 'À PAYER', RED] : ['PAYÉE', GREEN] }).then(function (g) {
       var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a, half = (W - 6) / 2;
       if (o.vehicle && (o.vehicle.plate || o.vehicle.model)) {
-        g.card(L, half, 'Facturé à', [[o.client.name || 'Client', true], [o.client.phone ? 'Tél. ' + o.client.phone : '']].concat((o.info || []).map(function (x) { return [x]; })));
+        g.card(L, half, o.quote ? 'Devis pour' : 'Facturé à', [[o.client.name || 'Client', true], [o.client.phone ? 'Tél. ' + o.client.phone : '']].concat((o.info || []).map(function (x) { return [x]; })));
         g.card(L + half + 6, half, 'Véhicule', [[o.vehicle.model || ''], [o.vehicle.km ? a.fmt(o.vehicle.km) + ' km' : '']], o.vehicle.plate || '—');
-      } else g.card(L, W, 'Facturé à', [[o.client.name || 'Client au comptoir', true], [o.client.phone ? 'Tél. ' + o.client.phone : '']].concat((o.info || []).map(function (x) { return [x]; })));
+      } else g.card(L, W, o.quote ? 'Devis pour' : 'Facturé à', [[o.client.name || 'Client au comptoir', true], [o.client.phone ? 'Tél. ' + o.client.phone : '']].concat((o.info || []).map(function (x) { return [x]; })));
       g.y += 40;
       var cQ = 140, cM = R - 3;
       var head = function () { g.col('setFillColor', INK); doc.roundedRect(L, g.y - 5.5, W, 9, 1.5, 1.5, 'F'); g.font('bold', 8.5, WHITE); g.txt('DÉSIGNATION', L + 4, g.y); g.txt('QTÉ × PRIX', cQ, g.y, { align: 'right' }); g.txt('MONTANT', cM, g.y, { align: 'right' }); g.y += 9; };
