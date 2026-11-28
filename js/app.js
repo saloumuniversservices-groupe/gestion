@@ -17,6 +17,11 @@
   function toast(msg) { var t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('show'); }, 3200); }
 
   var I = {
+    cash: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>',
+    qr: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/></svg>',
+    cal: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M16 3v4M8 3v4M4 11h16"/></svg>',
+    mic: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+    sound: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
     cart: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6h15l-2 9H8z"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg>',
     box: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16v13H4z"/><path d="M9 7V4h6v3"/></svg>',
     cube: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>',
@@ -40,7 +45,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '25';
+  var APP_V = '26';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -199,11 +204,40 @@
     banner();
     watchOrderCount();
     chipRows();
+    setTimeout(function () { addMics(); }, 0);
   }
   /* Onglets façon WhatsApp sur téléphone et tablette : la première rangée d'onglets de chaque page
      est posée tout en haut, sous la barre, et reste visible. Glisser la page du doigt à gauche ou
      à droite la fait suivre le doigt puis passe à l'onglet voisin. */
   var TABLET = window.matchMedia('(max-width:1099px)');
+  /* Parler au lieu d'écrire : un micro dans chaque champ de recherche (si le téléphone le permet). */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function addMics(root) {
+    if (!SR) return;
+    (root || document.getElementById('main') || document).querySelectorAll('input[type=search]').forEach(function (inp) {
+      if (inp.dataset.mic || inp.id === 'qs') return; inp.dataset.mic = 1;
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'icon-btn mic'; b.setAttribute('aria-label', 'Dicter la recherche'); b.innerHTML = I.mic;
+      inp.insertAdjacentElement('afterend', b);
+      b.onclick = function (e) {
+        e.preventDefault();
+        var r = new SR(); r.lang = 'fr-FR'; r.interimResults = false; r.maxAlternatives = 1;
+        b.classList.add('on');
+        r.onresult = function (ev) { var t = ev.results[0][0].transcript.trim().replace(/[.?!]$/, ''); inp.value = t; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.focus(); };
+        r.onend = function () { b.classList.remove('on'); };
+        r.onerror = function (ev) { b.classList.remove('on'); if (ev.error === 'not-allowed') toast('Autorisez le micro pour dicter'); };
+        try { r.start(); } catch (er) { b.classList.remove('on'); }
+      };
+    });
+  }
+  /* Lire à voix haute (montants, totaux). */
+  function say(text) {
+    if (!('speechSynthesis' in window)) return toast('Lecture à voix haute non disponible sur cet appareil');
+    speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(String(text).replace(/(\d)[\s\u202f\u00a0](?=\d{3})/g, '$1').replace(/\bF\b/g, 'francs'));
+    u.lang = 'fr-FR'; u.rate = 0.95;
+    var v = speechSynthesis.getVoices().filter(function (x) { return /^fr/i.test(x.lang); })[0]; if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  }
   function chipRows() {
     var m = document.getElementById('main'); if (!m) return;
     var first = m.querySelector('.chips');
@@ -282,11 +316,49 @@
     if (window.SU_VIEWS) Object.keys(window.SU_VIEWS).forEach(function (k) { V[k] = window.SU_VIEWS[k]; });
     V[id](arg);
     window.scrollTo(0, 0);
+    var todo = null; try { todo = sessionStorage.getItem('su_do'); sessionStorage.removeItem('su_do'); } catch (e) {}
+    if (todo) { var tries = 0, t = setInterval(function () { var b = document.getElementById(todo); if (b || ++tries > 20) { clearInterval(t); if (b) b.click(); } }, 150); }
   }
   var viewSubs = [];
   function clearViewSubs() { viewSubs.forEach(function (u) { try { u(); } catch (e) {} }); viewSubs = []; }
 
   // ---------- Tableau de bord ----------
+  /* Actions rapides : boutons normaux, rangés sur deux colonnes, adaptés au rôle de chacun. */
+  var QA = {
+    vente: ['Nouvelle vente', '#/caisse', 'cart', '', 'caisse'],
+    dette: ['Encaisser une dette', '#/clients', 'cash', '', 'clients'],
+    cmd: ['Commandes du site', '#/commandes', 'truck', '', 'commandes'],
+    dep: ['Noter une dépense', '#/depenses', 'doc', 'eN', 'depenses'],
+    find: ['Chercher un produit', '#/stock', 'search', '', 'stock'],
+    scan: ['Scanner un code', '#/stock', 'qr', 'scanBtn', 'stock'],
+    rep: ['Nouvelle réparation', '#/atelier', 'wrench', 'rN', 'atelier'],
+    rdv: ['Rendez-vous', '#/atelier/rdv', 'cal', '', 'atelier'],
+    recv: ['Nouvel achat', '#/achats', 'box', 'aNew', 'achats'],
+    prod: ['Nouveau produit', '#/stock', 'plus', 'addBtn', 'stock'],
+    compta: ['Comptabilité', '#/compta', 'grid', '', 'compta'],
+    jour: ['Ventes du jour', '#/caisse/jour', 'log', '', 'caisse']
+  };
+  var QA_ROLE = {
+    owner: ['vente', 'dette', 'cmd', 'dep', 'rep', 'recv', 'compta', 'find'],
+    vendeur: ['vente', 'dette', 'cmd', 'dep', 'find', 'scan', 'jour'],
+    magasinier: ['recv', 'prod', 'find', 'scan', 'vente', 'dep'],
+    atelier: ['rep', 'rdv', 'dette', 'find', 'dep'],
+    comptable: ['compta', 'dep', 'dette', 'jour', 'recv'],
+    agro: ['vente', 'cmd', 'prod', 'dep', 'find', 'recv']
+  };
+  function quickActions() {
+    var list = (QA_ROLE[S.owner ? 'owner' : (S.staff && S.staff.role)] || []).filter(function (k) {
+      var q = QA[k]; if (k === 'scan' && !('BarcodeDetector' in window)) return false;
+      return S.owner || !MENU_ROLES[q[4]] || MENU_ROLES[q[4]].indexOf(S.staff.role) >= 0;
+    });
+    if (!list.length) return '';
+    return '<div class="card qa-card"><div class="card-h">Actions rapides</div><div class="qa-grid">' + list.map(function (k, i) {
+      var q = QA[k]; return '<a class="qa' + (i === 0 ? ' pri' : '') + '" href="' + q[1] + '"' + (q[3] ? ' data-do="' + q[3] + '"' : '') + '>' + (I[q[2]] || '') + '<span>' + esc(q[0]) + '</span></a>';
+    }).join('') + '</div></div>';
+  }
+  function bindQuick() {
+    document.querySelectorAll('.qa[data-do]').forEach(function (a) { a.addEventListener('click', function () { try { sessionStorage.setItem('su_do', a.dataset.do); } catch (e) {} }); });
+  }
   function viewHome() {
     var today = cap(D_LONG.format(new Date()));
     var first = (S.owner && OWNERS[S.email].hello) || myName().split(' ')[0];
@@ -294,6 +366,7 @@
       '<div class="head"><div><div class="muted">' + esc(today) + '</div><h1>Bonjour, ' + esc(first) + '</h1>' +
       (S.owner ? '' : '<div class="muted small">' + esc(roleLabel()) + (S.staff.site ? ' · ' + esc(S.staff.site) : '') + '</div>') + '</div></div>' +
       '<label class="search" id="sWrap">' + I.search + '<input id="bigSearch" type="search" autocomplete="off" placeholder="Chercher une page, une personne…" aria-label="Recherche"><span class="kbd">Ctrl K</span><div class="results" id="sRes" hidden></div></label>';
+    body += quickActions();
     if (S.owner) {
       body +=
         '<div class="grid4">' +
@@ -307,12 +380,11 @@
         '<div class="card"><div class="card-h">Récents <a href="#/journal">Journal ›</a></div><div class="list" id="recent"><div class="empty">Chargement…</div></div></div>' +
         '</div>';
     } else {
-      body += '<div class="note">' + I.shield + '<span>Votre espace « ' + esc(roleLabel()) + ' » : ' + esc((ROLES[S.staff.role] || {}).desc || '') +
-        '. Ces écrans arrivent dans les prochaines étapes du logiciel.</span></div>';
+      body += '<div class="note">' + I.shield + '<span>Votre espace « ' + esc(roleLabel()) + ' » : ' + esc((ROLES[S.staff.role] || {}).desc || '') + '. Le menu montre seulement ce qui vous concerne.</span></div>';
     }
     body += '</div>';
     shell('accueil', body);
-    bindSearch();
+    bindSearch(); bindQuick();
     if (!S.owner) return;
 
     var u1 = db.collection('orders').where('status', '==', 'nouvelle').onSnapshot(function (q) {
@@ -568,7 +640,7 @@
   // ---------- Outils partagés avec les modules (stock, commandes, caisse) ----------
   window.SU = {
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
-    toast: toast, log: log, sheet: sheet, shell: shell, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
+    toast: toast, log: log, sheet: sheet, shell: shell, say: say, addMics: addMics, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
     sub: function (u) { viewSubs.push(u); },
     can: function (roles) { return S.owner || (S.staff && roles.indexOf(S.staff.role) >= 0); }
   };

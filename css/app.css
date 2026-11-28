@@ -257,3 +257,22 @@ main{animation:suIn .22s ease-out}
 .inv-h img{height:40px;width:auto}
 .inv-t .sh td{font-weight:700;background:#f4f6f2}
 .inv-t .st td{color:var(--gris)}
+/* ===== Actions rapides (boutons normaux, deux colonnes) ===== */
+.qa-card{padding-bottom:4px}
+.qa-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:12px 14px 12px}
+@media (max-width:1100px){.qa-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){.qa-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.qa{display:flex;align-items:center;gap:8px;height:42px;padding:0 12px;border-radius:9px;border:1px solid #dfe3db;background:#fff;color:var(--noir,#1d2419);font-size:14px;font-weight:500;text-decoration:none;white-space:nowrap;overflow:hidden;transition:background .15s,border-color .15s,transform .1s}
+.qa span{overflow:hidden;text-overflow:ellipsis}
+.qa svg{flex:0 0 auto;color:var(--vert)}
+.qa:hover{background:var(--vert-clair);border-color:#c9dcc0}
+.qa:active{transform:scale(.98)}
+.qa.pri{background:var(--vert);border-color:var(--vert);color:#fff}.qa.pri svg{color:#fff}
+.qa.pri:hover{filter:brightness(1.06)}
+/* Micro de dictée et lecture à voix haute */
+.search .mic{flex:0 0 auto;color:var(--gris)}
+.search .mic.on{color:#c8101e;animation:suPulse 1s infinite}
+@keyframes suPulse{50%{opacity:.4}}
+.btn.say{gap:6px;margin-top:6px}
+.bills{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 10px}
+.bills .chip{height:34px}
