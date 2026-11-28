@@ -4,7 +4,8 @@
 const PROJECT = 'suns-boutique';
 const OWNERS = ['mandiayembow4@gmail.com', 'sunsgroupesarl@gmail.com'];
 const ROLES = ['magasinier', 'agro'];
-const ORIGINS = ['https://gestion.saloumuniversservices-groupe.com'];
+const ORIGINS = ['https://gestion.saloumuniversservices-groupe.com', 'https://saloumuniversservices-groupe.com'];
+const SITE = 'https://saloumuniversservices-groupe.com';
 const TYPES = ['image/jpeg', 'image/webp', 'image/png', 'model/gltf-binary', 'video/mp4'];
 const MAX = 25 * 1024 * 1024;
 const PREFIX = /^(spins|photos|models)\/[A-Za-z0-9_-]{1,80}\/[A-Za-z0-9._\/-]{1,120}$/;
@@ -38,15 +39,84 @@ async function allowed(email, tok) {
 }
 function cors(origin) {
   const o = ORIGINS.includes(origin) ? origin : ORIGINS[0];
-  return { 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Methods': 'PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
+  return { 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
 }
 function out(body, status, origin) { return new Response(JSON.stringify(body), { status, headers: Object.assign({ 'Content-Type': 'application/json' }, cors(origin)) }); }
+
+// ---------- Paiement Wave automatique (clé WAVE_API_KEY gardée en secret dans ce relais) ----------
+async function fsGet(path, tok) {
+  const r = await fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/' + path, tok ? { headers: { Authorization: 'Bearer ' + tok } } : {});
+  if (!r.ok) return null;
+  return (await r.json()).fields || {};
+}
+function num(f) { return f ? +(f.integerValue != null ? f.integerValue : (f.doubleValue || 0)) : 0; }
+function txt(f) { return f && f.stringValue != null ? f.stringValue : ''; }
+async function wave(env, method, path, body) {
+  const raw = body ? JSON.stringify(body) : '';
+  const h = { Authorization: 'Bearer ' + env.WAVE_API_KEY, 'Content-Type': 'application/json' };
+  if (env.WAVE_SIGNING_SECRET && body) {
+    const t = Math.floor(Date.now() / 1000);
+    const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.WAVE_SIGNING_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = [...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(t + raw)))].map(b => b.toString(16).padStart(2, '0')).join('');
+    h['Wave-Signature'] = 't=' + t + ',v1=' + sig;
+  }
+  const r = await fetch('https://api.wave.com' + path, { method, headers: h, body: body ? raw : undefined });
+  return { ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) };
+}
+async function waveFind(env, ref) {
+  const r = await wave(env, 'GET', '/v1/checkout/sessions/search?client_reference=' + encodeURIComponent(ref));
+  if (!r.ok) throw new Error('wave ' + r.status);
+  const list = (r.data && (r.data.result || r.data.results || r.data.data)) || (Array.isArray(r.data) ? r.data : []);
+  return list || [];
+}
+async function waveSession(env, ref, amount) {
+  const list = await waveFind(env, ref);
+  const paid = list.filter(x => x.payment_status === 'succeeded');
+  if (paid.length) return { paid: true };
+  const open = list.find(x => x.checkout_status === 'open' && +x.amount === amount);
+  if (open) return { url: open.wave_launch_url, id: open.id };
+  const back = SITE + '/suivi.html#' + encodeURIComponent(ref);
+  const r = await wave(env, 'POST', '/v1/checkout/sessions', { amount: String(Math.round(amount)), currency: 'XOF', success_url: back, error_url: back, client_reference: ref });
+  if (!r.ok) throw new Error('wave ' + r.status);
+  return { url: r.data.wave_launch_url, id: r.data.id };
+}
+async function payRoutes(req, env, url, origin) {
+  if (!env.WAVE_API_KEY) return out({ error: 'non configuré' }, 503, origin);
+  try {
+    if (req.method === 'POST' && url.pathname === '/pay/wave/order') {
+      // Commande du site : le montant est lu dans la commande, jamais envoyé par le navigateur.
+      const b = await req.json().catch(() => ({})), no = String(b.no || '').slice(0, 20);
+      if (!/^[A-Z0-9-]{6,20}$/.test(no)) return out({ error: 'commande' }, 400, origin);
+      const t = await fsGet('track/' + no);
+      if (!t || txt(t.status) === 'annulee' || !(num(t.total) > 0)) return out({ error: 'commande' }, 404, origin);
+      return out(await waveSession(env, no, num(t.total)), 200, origin);
+    }
+    if (req.method === 'POST' && url.pathname === '/pay/wave/link') {
+      // Lien envoyé par un gestionnaire (facture, dette) : il faut être connecté au logiciel.
+      const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '');
+      let who; try { who = await verify(tok); } catch (e) { return out({ error: 'connexion' }, 401, origin); }
+      const b = await req.json().catch(() => ({})), ref = String(b.ref || '').slice(0, 60), amount = Math.round(+b.amount || 0);
+      if (!ref || !(amount > 0) || amount > 50000000) return out({ error: 'montant' }, 400, origin);
+      if (b.sale) { const s = await fsGet('sales/' + encodeURIComponent(String(b.sale)), tok); if (!s || amount > num(s.total)) return out({ error: 'vente' }, 403, origin); }
+      return out(await waveSession(env, ref, amount), 200, origin);
+    }
+    if (req.method === 'GET' && url.pathname === '/pay/wave/status') {
+      const ref = (url.searchParams.get('ref') || '').slice(0, 60);
+      if (!ref) return out({ error: 'ref' }, 400, origin);
+      const list = await waveFind(env, ref), ok = list.filter(x => x.payment_status === 'succeeded');
+      return out({ paid: ok.length > 0, amount: ok.reduce((t, x) => t + (+x.amount || 0), 0), at: ok.length ? ok[0].when_completed || '' : '' }, 200, origin);
+    }
+  } catch (e) { return out({ error: 'wave' }, 502, origin); }
+  return out({ error: 'chemin' }, 404, origin);
+}
 
 export default {
   async fetch(req, env) {
     const origin = req.headers.get('Origin') || '';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
-    const url = new URL(req.url), path = decodeURIComponent(url.pathname.replace(/^\/o\//, ''));
+    const url = new URL(req.url);
+    if (url.pathname.startsWith('/pay/')) return payRoutes(req, env, url, origin);
+    const path = decodeURIComponent(url.pathname.replace(/^\/o\//, ''));
     if (!url.pathname.startsWith('/o/') || !PREFIX.test(path) || path.includes('..')) return out({ error: 'chemin' }, 400, origin);
     const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '');
     let who;

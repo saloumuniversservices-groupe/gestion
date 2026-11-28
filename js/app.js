@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '28';
+  var APP_V = '29';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -163,15 +163,33 @@
     db.collection('settings').doc('shop').onSnapshot(function (d) { window.SU_SHOP = d.exists ? d.data() : {}; }, function () {});
   }
   /* Message de paiement à distance (Wave, Orange Money), prêt à envoyer sur WhatsApp. */
-  function payMessage(amount, ref, name) {
+  function payMessage(amount, ref, name, waveUrl) {
     var P = (window.SU_SHOP && window.SU_SHOP.pay) || {}, C = window.SU_COMPANY || {}, lines = [];
     var w = P.wave || {}, o = P.om || {};
-    if (w.on !== false && (w.link || w.number || window.SU_SHOP.wave)) lines.push('• Wave' + (w.link ? ' : ' + w.link : '') + (w.number || window.SU_SHOP.wave ? ' (numéro ' + (w.number || window.SU_SHOP.wave) + ')' : ''));
+    if (waveUrl) lines.push('• Wave (montant déjà rempli, confirmez avec votre code) : ' + waveUrl);
+    else if (w.on !== false && (w.link || w.number || window.SU_SHOP.wave)) lines.push('• Wave' + (w.link ? ' : ' + w.link : '') + (w.number || window.SU_SHOP.wave ? ' (numéro ' + (w.number || window.SU_SHOP.wave) + ')' : ''));
     if (o.on && (o.code || o.number)) lines.push('• Orange Money' + (o.code ? ' : code marchand ' + o.code : '') + (o.number ? ' (numéro ' + o.number + ')' : ''));
     return 'Bonjour' + (name ? ' ' + name : '') + ',\nMontant à payer : ' + fmt(amount) + ' F' + (ref ? ' (' + ref + ')' : '') + '.\n' +
       (lines.length ? 'Vous pouvez payer à distance :\n' + lines.join('\n') + '\nIndiquez « ' + (ref || 'votre nom') + ' » dans le motif, puis envoyez-nous la capture du paiement.\n' : '') +
       'Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe');
   }
+  /* Bouton « Envoyer le lien de paiement » : en mode automatique, Wave prépare un lien avec le montant déjà rempli. */
+  var RELAY = 'https://saloum-envoi.mbow72816.workers.dev';
+  function sendPayLink(x) {
+    var w = ((window.SU_SHOP && window.SU_SHOP.pay) || {}).wave || {}, d = String(x.phone || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d;
+    var win = window.open('', '_blank');
+    var go = function (msg) { var u = 'https://wa.me/' + d + '?text=' + encodeURIComponent(msg); if (win) win.location.href = u; else location.href = u; };
+    if (w.on === false || w.mode !== 'auto') return go(payMessage(x.amount, x.ref, x.name));
+    var p = x.order ? fetch(RELAY + '/pay/wave/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ no: x.order }) })
+      : firebase.auth().currentUser.getIdToken().then(function (tok) { return fetch(RELAY + '/pay/wave/link', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ ref: x.ref, amount: x.amount, sale: x.sale || '' }) }); });
+    p.then(function (r) { return r.json().then(function (j) { if (!r.ok) throw j; return j; }); })
+      .then(function (j) { if (j.paid) { if (win) win.close(); toast('Wave indique que c\'est déjà payé'); return; } go(payMessage(x.amount, x.ref, x.name, j.url)); })
+      .catch(function () { toast('Paiement automatique indisponible : message simple envoyé'); go(payMessage(x.amount, x.ref, x.name)); });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-paylink]'); if (!b) return;
+    e.preventDefault(); sendPayLink({ amount: +b.dataset.amount, ref: b.dataset.ref, name: b.dataset.name, phone: b.dataset.phone, order: b.dataset.order, sale: b.dataset.sale });
+  });
   function startApp() {
     watchSettings();
     if (!location.hash) location.hash = '#/accueil';

@@ -76,6 +76,14 @@
       if ($('sAdd')) $('sAdd').onclick = function () { $('sL').insertAdjacentHTML('beforeend', slotRow('', $('sL').children.length)); };
       el.onclick = function (e) { var x = e.target.closest('[data-del]'); if (x) x.closest('.grid2f,.row').remove(); };
       if ($('keysHelp')) $('keysHelp').onclick = keysHelp;
+      if (tab === 'paiements' && P.wave.on && P.wave.mode === 'auto') {
+        fetch('https://saloum-envoi.mbow72816.workers.dev/pay/wave/status?ref=verification').then(function (r) {
+          var bd = el.querySelector('.pm .badge'); if (!bd) return;
+          if (r.status === 503) { bd.className = 'badge warn'; bd.textContent = 'Automatique : clé Wave pas encore entrée'; }
+          else if (r.ok) { bd.className = 'badge'; bd.textContent = 'Automatique : branché ✓'; }
+          else { bd.className = 'badge warn'; bd.textContent = 'Automatique : Wave refuse la clé, vérifiez-la'; }
+        }).catch(function () {});
+      }
       $('pSave').onclick = function () {
         var b = this, out = {}, docShop = null, docComp = null;
         if (tab === 'entreprise') {
@@ -116,8 +124,9 @@
         '<div class="note">' + a.I.lock + '<span>Les clés sont comme le code secret de votre compte marchand. Elles ne doivent jamais être envoyées par WhatsApp ni écrites dans le logiciel.</span></div>' +
         '<ol class="steps-ol"><li>Ouvrez votre compte <b>Wave Business</b> (ou Max It pour Orange Money) et créez une <b>clé API</b>.</li>' +
         '<li>Sur l\'ordinateur, ouvrez Cloudflare : <b>Workers et Pages › saloum-envoi › Paramètres › Variables et secrets</b>.</li>' +
-        '<li>Ajoutez un <b>secret</b> (pas une simple variable) : <code>WAVE_API_KEY</code> pour Wave, <code>OM_CLIENT_ID</code> et <code>OM_CLIENT_SECRET</code> pour Orange Money. Collez la clé, puis Déployer.</li>' +
-        '<li>Revenez ici et passez le mode en <b>Automatique</b>, puis dites-le à Claude : il branche et teste le paiement.</li></ol>' +
+        '<li>Ajoutez un <b>secret</b> (pas une simple variable) nommé <code>WAVE_API_KEY</code>, collez la clé Wave, puis Déployer. Si Wave vous donne aussi un « signing secret », ajoutez-le sous le nom <code>WAVE_SIGNING_SECRET</code>.</li>' +
+        '<li>Revenez ici, passez Wave en <b>Automatique</b> et enregistrez. L\'état passe à « Branché » tout seul.</li>' +
+        '<li>Orange Money et la carte bancaire : leur branchement automatique sera ajouté quand les comptes marchands seront ouverts.</li></ol>' +
         '<button class="btn full" id="kOk">J\'ai compris</button>', function (el, close) { el.querySelector('#kOk').onclick = close; });
     }
   };
