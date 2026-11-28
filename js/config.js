@@ -19,6 +19,8 @@ window.SU_COMPANY = {
   motto: "L'avenir nous inspire",
   manager: "Mandiaye MBOW",
   managerPhone: "77 948 36 90",
+  /* Contacts imprimés sur les factures */
+  contacts: [["Abdoulaye MBOW", "77 537 40 30"], ["Mandiaye MBOW", "77 948 36 90"]],
   address: "Cité Keur Gorgui, Dakar",
   phone: "77 537 40 30",
   rccm: "SN.DKR.2026.B.10704",

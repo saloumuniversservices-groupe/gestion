@@ -368,7 +368,7 @@
       // À gauche : remerciement et conditions
       font('bold', 12, INK); txt('Merci de votre confiance !', L, y + 7);
       font('normal', 8.8, MID);
-      txt(doc.splitTextToSize(T('Paiement en espèces, Wave ou Orange Money. Les pièces remplacées peuvent être récupérées sur demande. Pour toute question sur cette facture : atelier ' + (C.phone || '') + (C.managerPhone ? ', gérant ' + (C.manager || '') + ' ' + C.managerPhone : '') + '.'), bx - L - 10), L, y + 13);
+      txt(doc.splitTextToSize(T('Paiement en espèces, Wave ou Orange Money. Les pièces remplacées peuvent être récupérées sur demande. Pour toute question sur cette facture : ' + (C.contacts || []).map(function (c) { return c[0] + ' ' + c[1]; }).join(' ou ') + '.'), bx - L - 10), L, y + 13);
       // Pied de page noir
       var n = doc.getNumberOfPages();
       for (var i = 1; i <= n; i++) {
@@ -376,7 +376,7 @@
         col('setFillColor', INK); doc.rect(0, 276, 210, 21, 'F'); col('setFillColor', RED); doc.rect(0, 274.8, 210, 1.2, 'F');
         font('bold', 9, [255, 255, 255]); txt('Saloum Automobile · ' + (C.name || ''), L, 283);
         font('normal', 7.8, [205, 205, 210]);
-        txt([C.address, C.phone ? 'Atelier ' + C.phone : '', C.managerPhone ? 'Gérant ' + (C.manager || '') + ' ' + C.managerPhone : '', 'saloumuniversservices-groupe.com'].filter(Boolean).join('   ·   '), L, 288);
+        txt([C.address].concat((C.contacts || []).map(function (c) { return c[0] + ' ' + c[1]; })).concat(['saloumuniversservices-groupe.com']).filter(Boolean).join('   ·   '), L, 288);
         txt([C.rccm ? 'RCCM ' + C.rccm : '', C.ninea ? 'NINEA ' + C.ninea : ''].filter(Boolean).join('   ·   '), L, 292.5);
         txt((r.saleNo || r.no) + '  ·  page ' + i + '/' + n, R, 292.5, { align: 'right' });
       }
