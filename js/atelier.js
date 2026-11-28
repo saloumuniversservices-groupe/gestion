@@ -298,7 +298,18 @@
     return new Promise(function (ok) { var i = new Image(); i.onload = function () { var c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); try { ok({ d: c.toDataURL('image/png'), w: i.naturalWidth, h: i.naturalHeight }); } catch (e) { ok(null); } }; i.onerror = function () { ok(null); }; i.src = src; });
   }
   function saveBlob(blob, name) { var u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); }
+  /* Facture d'atelier : même format partout, avec les anciennes factures pas encore payées du client et le total du jour. */
   function invoicePdf(r, s, paid, left, mode) {
+    var D = window.SU_DOCS, a = A(); if (!D) return invoicePdfOld(r, s, paid, left, mode);
+    return D.openFor(r.clientKey || keyOf(r.phone), r.saleId).then(function (prev) {
+      return D.invoice({ no: r.saleNo || r.no, date: new Date(), client: { name: r.clientName || 'Client', phone: r.phone || '' }, info: ['Réparation ' + r.no], vehicle: { plate: r.plate || '', model: r.model || '', km: r.km || 0 },
+        sections: [{ title: 'Pièces', rows: (r.parts || []).map(function (p) { return [p.name, a.fmt(p.qty) + ' × ' + a.fmt(p.price), Math.round(p.qty * p.price), p.ref ? 'Réf. ' + p.ref : '']; }) },
+          { title: "Main d'œuvre", rows: (r.labor || []).map(function (l) { return [l.desc, '', l.amount, l.who ? 'Mécanicien : ' + l.who : '']; }) },
+          { title: 'Diagnostic', rows: (r.diag || []).map(function (l) { return [l.desc, '', l.amount, '']; }) }],
+        total: s.total, paid: paid, mode: mode, left: left, previous: prev });
+    });
+  }
+  function invoicePdfOld(r, s, paid, left, mode) {
     var a = A(), C = window.SU_COMPANY || {};
     var T = function (v) { return String(v == null ? '' : v).replace(/[  ]/g, ' ').replace(/[‘’]/g, "'"); };
     var F = function (n) { return T(a.fmt(n)) + ' F'; };

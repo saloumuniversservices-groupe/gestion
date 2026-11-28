@@ -37,7 +37,7 @@
       g.txt = function (t, x, yy, o) { doc.text(Array.isArray(t) ? t.map(g.T) : g.T(t), x, yy, o || {}); };
       g.font = function (st, sz, c) { doc.setFont('helvetica', st); doc.setFontSize(sz); g.col('setTextColor', c || INK); };
       g.band = function () { g.col('setFillColor', RED); doc.rect(0, 0, 210, 4, 'F'); g.col('setFillColor', INK); doc.rect(0, 4, 210, 1.2, 'F'); };
-      g.room = function (h, again) { if (g.y + h > 250) { doc.addPage(); g.band(); g.y = 18; if (again) again(); } };
+      g.room = function (h, again, lim) { if (g.y + h > (lim || 250)) { doc.addPage(); g.band(); g.y = 18; if (again) again(); } };
       g.badge = function (t, xr, yy, c) { g.font('bold', 8, WHITE); var w = doc.getTextWidth(g.T(t)) + 8; g.col('setFillColor', c); doc.roundedRect(xr - w, yy, w, 6.2, 3.1, 3.1, 'F'); g.txt(t, xr - w / 2, yy + 4.3, { align: 'center' }); return w; };
       // En-tête
       g.band(); var y = 14, L = g.L, R = g.R;
@@ -56,6 +56,34 @@
         var yy = yy0 + 13.5;
         if (plate) { g.font('bold', 11, INK); var pw = doc.getTextWidth(g.T(plate)) + 6; g.col('setFillColor', WHITE); g.col('setDrawColor', INK); doc.setLineWidth(0.5); doc.roundedRect(x + 5, yy - 4.6, pw, 6.6, 1, 1, 'FD'); g.txt(plate, x + 8, yy); yy += 6.5; }
         lines.filter(function (l) { return l[0]; }).forEach(function (l) { g.font(l[1] ? 'bold' : 'normal', l[1] ? 11.5 : 9, l[1] ? INK : MID); g.txt(doc.splitTextToSize(g.T(l[0]), w - 10)[0], x + 5, yy); yy += l[1] ? 5.6 : 4.6; });
+      };
+      var W = g.W, cQ = 140, cM = g.R - 3;
+      g.openBlock = function (x) {
+        var nLines = x.lines.length || 1, need = 18 + nLines * 6 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5 + 14;
+        g.room(Math.min(need, 34), null, g.deep ? 268 : 250);
+        // Bandeau de la facture : date, numéro, ancienneté
+        g.col('setFillColor', INK); doc.roundedRect(L, g.y - 5.5, W, 9, 1.5, 1.5, 'F');
+        g.font('bold', 9, WHITE); g.txt('Facture ' + x.no + '  ·  ' + SHORT(x.date), L + 4, g.y);
+        var dl = x.days <= 0 ? "aujourd'hui" : x.days === 1 ? '1 jour' : x.days + ' jours';
+        g.font('bold', 8, WHITE); var bw = doc.getTextWidth(g.T(dl)) + 7; g.col('setFillColor', x.days > 30 ? RED : [110, 112, 118]); doc.roundedRect(R - bw - 2, g.y - 4, bw, 6, 3, 3, 'F'); g.txt(dl, R - 2 - bw / 2, g.y, { align: 'center' });
+        g.y += 8;
+        // Détails
+        if (x.legacy) { g.font('italic', 9, MID); g.txt('Facture de l\'ancien logiciel : aucun article enregistré', L + 4, g.y); g.y += 6; }
+        else x.lines.forEach(function (l, k) {
+          g.font('normal', 9.3, INK); var lines = doc.splitTextToSize(g.T(l[0]), cQ - L - 40), h = lines.length * 4.3 + 2;
+          g.room(h, null, g.deep ? 268 : 250); if (k % 2 === 0) { g.col('setFillColor', SOFT); doc.rect(L, g.y - 4.2, W, h, 'F'); }
+          g.txt(lines, L + 4, g.y); g.font('normal', 8.8, MID); g.txt(l[1] || '', cQ, g.y, { align: 'right' }); g.font('normal', 9.3, INK); g.txt((l[2] < 0 ? '- ' : '') + g.F(Math.abs(l[2])), cM, g.y, { align: 'right' });
+          g.y += h;
+        });
+        g.room(12 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5, null, g.deep ? 268 : 250);
+        g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.line(L, g.y - 1.5, R, g.y - 1.5); g.y += 3;
+        g.font('normal', 9.3, MID); g.txt('Total de la facture', L + 4, g.y); g.font('bold', 9.8, INK); g.txt(g.F(x.total), cM, g.y, { align: 'right' }); g.y += 5;
+        g.font('normal', 9, GREEN);
+        if (x.paidBefore) { g.txt('Déjà payé', L + 4, g.y); g.txt('- ' + g.F(x.paidBefore), cM, g.y, { align: 'right' }); g.y += 5; }
+        x.pays.forEach(function (p) { g.txt('Payé le ' + SHORT(p[0]) + (p[1] ? ' · ' + p[1] : ''), L + 4, g.y); g.txt('- ' + g.F(p[2]), cM, g.y, { align: 'right' }); g.y += 5; });
+        g.col('setFillColor', [253, 236, 236]); doc.rect(L, g.y - 4, W, 7, 'F');
+        g.font('bold', 9.8, RED); g.txt('Reste sur cette facture', L + 4, g.y + 0.6); g.txt(g.F(x.left), cM, g.y + 0.6, { align: 'right' });
+        g.y += 11;
       };
       g.finish = function (ref) {
         // Publicité : la boutique en ligne, avec un code QR
@@ -136,10 +164,36 @@
       var yb = y + boxH + 5;
       g.font('normal', 9.5, MID); g.txt('Payé' + (o.mode ? ' (' + o.mode + ')' : ''), bx + 5, yb); g.font('bold', 10, INK); g.txt(g.F(o.paid), R - 5, yb, { align: 'right' });
       g.col('setFillColor', o.left > 0 ? RED : GREEN); doc.roundedRect(bx, yb + 4, bw, 11, 2.5, 2.5, 'F');
-      g.font('bold', 11, WHITE); g.txt(o.left > 0 ? 'Reste à payer' : 'Facture soldée', bx + 5, yb + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.left), R - 5, yb + 11.5, { align: 'right' });
-      g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 7);
-      g.font('normal', 8.8, MID); g.txt(doc.splitTextToSize(g.T(g.payText()), bx - L - 10), L, y + 13);
-      g.y = yb + 15.5;
+      var prev = (o.previous || []).filter(function (x) { return x.left > 0; });
+      g.font('bold', 11, WHITE); g.txt(o.left > 0 ? (prev.length ? 'Reste sur cette facture' : 'Reste à payer') : 'Facture soldée', bx + 5, yb + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.left), R - 5, yb + 11.5, { align: 'right' });
+      if (!prev.length) {
+        g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 7);
+        g.font('normal', 8.8, MID); g.txt(doc.splitTextToSize(g.T(g.payText()), bx - L - 10), L, y + 13);
+        g.y = yb + 15.5;
+        return g.finish(o.no);
+      }
+      // Anciennes factures pas encore payées, ajoutées toutes seules
+      var pl = prev.reduce(function (t, x) { return t + x.left; }, 0);
+      g.font('bold', 9.5, INK); g.txt(doc.splitTextToSize(g.T('Vous avez aussi ' + prev.length + ' ancienne' + (prev.length > 1 ? 's' : '') + ' facture' + (prev.length > 1 ? 's' : '') + ' pas encore payée' + (prev.length > 1 ? 's' : '') + ' : ' + g.F(pl) + '. Le détail suit.'), bx - L - 10), L, y + 7);
+      // Le vrai total du jour, visible dès la première page
+      g.col('setFillColor', INK); doc.roundedRect(L, y + 17, bx - L - 8, 15, 2.5, 2.5, 'F');
+      g.font('normal', 8.5, [205, 205, 210]); g.txt('Total à payer aujourd\'hui, avec les anciennes factures', L + 4, y + 22.5);
+      g.font('bold', 13, WHITE); g.txt(g.F(o.left + pl), L + 4, y + 29);
+      g.y = Math.max(yb + 26, y + 41); g.deep = true;
+      g.room(26, null, 268);
+      var t2 = 'ANCIENNES FACTURES PAS ENCORE PAYÉES'; g.font('bold', 10, RED); g.txt(t2, L, g.y); g.col('setDrawColor', RED); doc.setLineWidth(0.4); doc.line(L, g.y + 1.5, L + doc.getTextWidth(g.T(t2)), g.y + 1.5); g.y += 9;
+      prev.forEach(function (x) { g.openBlock(x); });
+      // Total à payer ce jour-là
+      g.deep = false; g.room(36);
+      var y2 = g.y, bx2 = 112, bw2 = R - bx2, tot = o.left + pl;
+      g.col('setFillColor', SOFT); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(bx2, y2, bw2, 14, 2.5, 2.5, 'FD');
+      g.font('normal', 9.3, MID); g.txt('Reste sur la facture ' + o.no, bx2 + 5, y2 + 6); g.font('bold', 9.8, INK); g.txt(g.F(o.left), R - 5, y2 + 6, { align: 'right' });
+      g.font('normal', 9.3, MID); g.txt('Anciennes factures (' + prev.length + ')', bx2 + 5, y2 + 11); g.font('bold', 9.8, INK); g.txt(g.F(pl), R - 5, y2 + 11, { align: 'right' });
+      g.col('setFillColor', RED); doc.roundedRect(bx2, y2 + 17, bw2, 12, 2.5, 2.5, 'F');
+      g.font('bold', 10.5, WHITE); g.txt('Total à payer au ' + SHORT(o.date || new Date()), bx2 + 5, y2 + 24.6); g.font('bold', 13, WHITE); g.txt(g.F(tot), R - 5, y2 + 24.8, { align: 'right' });
+      g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y2 + 6);
+      g.font('normal', 8.8, MID); var pt = doc.splitTextToSize(g.T(g.payText()), bx2 - L - 10); g.txt(pt, L, y2 + 12);
+      g.y = Math.max(y2 + 31, y2 + 12 + pt.length * 3.8);
       return g.finish(o.no);
     });
   }
@@ -158,32 +212,7 @@
         return g.finish(ref);
       }
       var cQ = 140, cM = R - 3;
-      open.forEach(function (x) {
-        var nLines = x.lines.length || 1, need = 18 + nLines * 6 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5 + 14;
-        g.room(Math.min(need, 80));
-        // Bandeau de la facture : date, numéro, ancienneté
-        g.col('setFillColor', INK); doc.roundedRect(L, g.y - 5.5, W, 9, 1.5, 1.5, 'F');
-        g.font('bold', 9, WHITE); g.txt('Facture ' + x.no + '  ·  ' + SHORT(x.date), L + 4, g.y);
-        var dl = x.days <= 0 ? "aujourd'hui" : x.days === 1 ? '1 jour' : x.days + ' jours';
-        g.font('bold', 8, WHITE); var bw = doc.getTextWidth(g.T(dl)) + 7; g.col('setFillColor', x.days > 30 ? RED : [110, 112, 118]); doc.roundedRect(R - bw - 2, g.y - 4, bw, 6, 3, 3, 'F'); g.txt(dl, R - 2 - bw / 2, g.y, { align: 'center' });
-        g.y += 8;
-        // Détails
-        if (x.legacy) { g.font('italic', 9, MID); g.txt('Facture de l\'ancien logiciel : aucun article enregistré', L + 4, g.y); g.y += 6; }
-        else x.lines.forEach(function (l, k) {
-          g.font('normal', 9.3, INK); var lines = doc.splitTextToSize(g.T(l[0]), cQ - L - 40), h = lines.length * 4.3 + 2;
-          g.room(h); if (k % 2 === 0) { g.col('setFillColor', SOFT); doc.rect(L, g.y - 4.2, W, h, 'F'); }
-          g.txt(lines, L + 4, g.y); g.font('normal', 8.8, MID); g.txt(l[1] || '', cQ, g.y, { align: 'right' }); g.font('normal', 9.3, INK); g.txt((l[2] < 0 ? '- ' : '') + g.F(Math.abs(l[2])), cM, g.y, { align: 'right' });
-          g.y += h;
-        });
-        g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.line(L, g.y - 1.5, R, g.y - 1.5); g.y += 3;
-        g.font('normal', 9.3, MID); g.txt('Total de la facture', L + 4, g.y); g.font('bold', 9.8, INK); g.txt(g.F(x.total), cM, g.y, { align: 'right' }); g.y += 5;
-        g.font('normal', 9, GREEN);
-        if (x.paidBefore) { g.txt('Déjà payé', L + 4, g.y); g.txt('- ' + g.F(x.paidBefore), cM, g.y, { align: 'right' }); g.y += 5; }
-        x.pays.forEach(function (p) { g.txt('Payé le ' + SHORT(p[0]) + (p[1] ? ' · ' + p[1] : ''), L + 4, g.y); g.txt('- ' + g.F(p[2]), cM, g.y, { align: 'right' }); g.y += 5; });
-        g.col('setFillColor', [253, 236, 236]); doc.rect(L, g.y - 4, W, 7, 'F');
-        g.font('bold', 9.8, RED); g.txt('Reste sur cette facture', L + 4, g.y + 0.6); g.txt(g.F(x.left), cM, g.y + 0.6, { align: 'right' });
-        g.y += 11;
-      });
+      open.forEach(function (x) { g.openBlock(x); });
       // Récapitulatif
       var totalInv = open.reduce(function (t, x) { return t + x.total; }, 0), paidSum = totalInv - totalLeft;
       var ag = [[0, 30, 'Moins de 30 jours'], [31, 90, '1 à 3 mois'], [91, 99999, 'Plus de 3 mois']].map(function (b) { return [b[2], open.filter(function (x) { return x.days >= b[0] && x.days <= b[1]; }).reduce(function (t, x) { return t + x.left; }, 0)]; }).filter(function (b) { return b[1] > 0; });
@@ -218,8 +247,9 @@
   function saleInvoice(s) {
     var a = A();
     var paidP = s.pay === 'credit' && s.id ? a.db.collection('payments').where('saleId', '==', s.id).get().then(function (q) { var t = 0; q.forEach(function (d) { t += d.data().amount || 0; }); return t; }).catch(function () { return 0; }) : Promise.resolve(s.total);
-    return paidP.then(function (paid) {
-      var groups = {};
+    var key = s.clientKey || waKey(s.client && s.client.phone);
+    return Promise.all([paidP, openFor(key, s.id)]).then(function (rr) {
+      var paid = rr[0], previous = rr[1], groups = {};
       (s.items || []).forEach(function (it) {
         var k = it.kind === 'mo' ? "Main d'œuvre" : it.kind === 'diag' ? 'Diagnostic' : (window.SU_IS_AGRO && window.SU_IS_AGRO(it.cat)) ? 'Produits' : 'Pièces';
         (groups[k] = groups[k] || []).push([it.name, a.fmt(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), it.ref ? 'Réf. ' + it.ref : '']);
@@ -228,7 +258,7 @@
       var d = s.oldAt ? new Date(s.oldAt) : (a.toDate(s.at) || new Date());
       return invoice({ no: s.no, date: d, client: { name: (s.client && s.client.name) || '', phone: (s.client && s.client.phone) || '' }, info: [s.client && s.client.vehicle ? s.client.vehicle : ''],
         sections: order.filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), fee: 0,
-        total: s.total, paid: Math.min(paid, s.total), mode: s.pay === 'credit' ? '' : PAYL[s.pay] || '', left: Math.max(0, s.total - paid) });
+        total: s.total, paid: Math.min(paid, s.total), mode: s.pay === 'credit' ? '' : PAYL[s.pay] || '', left: Math.max(0, s.total - paid), previous: previous });
     });
   }
   /* Facture d'une commande de la boutique en ligne. */
@@ -241,5 +271,29 @@
       total: o.total, paid: Math.min(paid, o.total), mode: o.paidWith ? PAYL[o.paidWith] || o.paidWith : '', left: Math.max(0, o.total - paid) });
   }
 
-  window.SU_DOCS = { invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
+  /* Factures à crédit pas encore payées d'un client (sauf une), avec leurs articles et paiements. */
+  function openFor(key, exceptId) {
+    var a = A(); if (!key || !a || !a.db) return Promise.resolve([]);
+    var db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
+    return Promise.all([get(db.collection('sales').where('clientKey', '==', key)), get(db.collection('payments').where('clientKey', '==', key)), get(db.collection('returns').where('clientKey', '==', key)), db.collection('clients').doc(key).get().then(function (d) { return d.exists ? d.data() : {}; }).catch(function () { return {}; })]).then(function (r) {
+      var sales = r[0], pays = r[1], rets = r[2], info = r[3], out = [];
+      sales.forEach(function (s) {
+        if (s.pay !== 'credit' || s.status === 'annulee' || s.id === exceptId) return;
+        var mp = pays.filter(function (p) { return p.saleId === s.id; }).sort(function (x, y) { return (a.toDate(x.at) || 0) - (a.toDate(y.at) || 0); });
+        var av = rets.filter(function (x) { return x.saleId === s.id && x.refundMode === 'avoir'; }).reduce(function (t, x) { return t + (x.amount || 0); }, 0);
+        var left = Math.max(0, (s.total || 0) - mp.reduce(function (t, p) { return t + (p.amount || 0); }, 0) - av); if (!(left > 0)) return;
+        var d = s.oldAt ? new Date(s.oldAt) : (a.toDate(s.at) || new Date()), od = s.legacy && info.oldDet && info.oldDet[s.no], lines;
+        if (od) {
+          lines = od.map(function (i) { return [i.n, String(i.q || '').replace(/\s+Par défaut$/i, '') + ' × ' + a.fmt(i.p), i.t]; });
+          var diff = Math.round((s.oldTotal || s.total) - od.reduce(function (t, i) { return t + (i.t || 0); }, 0)); if (diff) lines.push([diff < 0 ? 'Remise sur la facture' : 'Frais sur la facture', '', diff]);
+        } else lines = (s.items || []).map(function (i) { return [i.name + (i.ref ? ' · ' + i.ref : ''), a.fmt(i.qty) + ' × ' + a.fmt(i.price), Math.round(i.qty * i.price)]; });
+        var pl = mp.map(function (p) { return [a.toDate(p.at) || new Date(), PAYL[p.mode] || p.mode || '', p.amount || 0]; });
+        if (av) pl.push([new Date(), 'avoir', av]);
+        out.push({ no: s.no, date: d, days: Math.floor((Date.now() - d) / 86400000), legacy: !!s.legacy && !od, lines: lines, total: s.legacy ? (s.oldTotal || s.total) : s.total, paidBefore: s.legacy ? (s.oldPaid || 0) : 0, pays: pl, left: left });
+      });
+      return out.sort(function (x, y) { return x.date - y.date; });
+    });
+  }
+
+  window.SU_DOCS = { openFor: openFor, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
 })();
