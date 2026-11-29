@@ -65,7 +65,7 @@
     var p = products.filter(function (x) { return x.id === id; })[0]; if (!p) return false;
     var it = cart.filter(function (x) { return x.pid === id; })[0];
     var max = S().qtyAt(p, site());
-    if (max !== null && (it ? it.qty : 0) + n > max && p.unit !== 'kg') { A().toast('Stock insuffisant : ' + A().fmt(max) + ' disponible'); return false; }
+    if (max !== null && (it ? it.qty : 0) + n > max) { A().toast('Stock insuffisant : ' + A().fmt(max) + ' disponible'); return false; }
     if (it) it.qty = Math.round((it.qty + n) * 1000) / 1000;
     else cart.push({ pid: id, name: p.name, ref: p.ref || '', unit: p.unit || 'piece', qty: n, price: priceOf(p), cat: p.cat || '' });
     drawCart(); return true;
@@ -74,6 +74,7 @@
   function detailSheet(id) {
     var a = A(), esc = a.esc, p = products.filter(function (x) { return x.id === id; })[0]; if (!p) return;
     var qty = S().qtyAt(p, site()), out = qty !== null && qty <= 0, U = (window.SU_UNITS || {})[p.unit] || p.unit || 'pièce', inCart = (cart.filter(function (x) { return x.pid === id; })[0] || {}).qty || 0;
+    var left = qty === null ? null : Math.max(0, Math.round((qty - inCart) * 1000) / 1000), full = left !== null && left <= 0 && !out;
     var places = Object.keys(p.stock || {}).filter(function (k) { return typeof p.stock[k] === 'number'; });
     a.sheet('<div class="cd-top"><div class="cd-ph">' + S().thumb(p, 96) + '</div><div class="grow"><h2 style="margin:0">' + esc(p.name) + '</h2><div class="small muted">' + (p.ref ? 'Réf. ' + esc(p.ref) : '') + (p.barcode ? ' · code ' + esc(p.barcode) : '') + '</div><div class="cd-pr">' + a.fmt(priceOf(p)) + ' F <span class="small muted">/ ' + esc(U) + '</span></div></div></div>' +
       (p.desc ? '<div class="small" style="margin:8px 0">' + esc(p.desc) + '</div>' : '') +
@@ -81,14 +82,19 @@
         '<div class="item"><span class="grow">Disponible ici</span><b style="color:' + (out ? '#c62828' : '#23812a') + '">' + (out ? 'Rupture' : a.fmt(qty) + ' ' + esc(U)) + '</b></div>' +
         places.map(function (k) { return '<div class="item small"><span class="grow muted">' + esc(k) + '</span><span>' + a.fmt(p.stock[k]) + '</span></div>'; }).join('')) +
         (inCart ? '<div class="item small"><span class="grow muted">Déjà dans le panier</span><span>' + a.fmt(inCart) + '</span></div>' : '') + '</div>' +
-      (out ? '' : '<div class="cd-q"><span class="grow">Quantité</span><div class="qty"><button type="button" class="icon-btn" id="cdM" aria-label="Moins">−</button><input class="qv" id="cdN" type="number" inputmode="decimal" step="any" min="0" value="1" aria-label="Quantité" style="width:64px;text-align:center;border:0;background:none;font:inherit"><button type="button" class="icon-btn" id="cdP" aria-label="Plus">+</button></div></div>') +
-      '<div class="cd-bt">' + (out ? '' : '<button class="btn full" id="cdAdd">' + (a.I.plus || '') + 'Ajouter au panier</button>') + '<button class="btn ghost full" id="cdClose">Fermer</button></div>',
+      (full ? '<div class="cd-full">Tout le stock disponible est déjà dans le panier.</div>' : '') +
+      (out || full ? '' : '<div class="cd-q"><span class="grow">Quantité</span><div class="qty"><button type="button" class="icon-btn" id="cdM" aria-label="Moins">−</button><input class="qv" id="cdN" type="number" inputmode="decimal" step="any" min="0"' + (left !== null ? ' max="' + left + '"' : '') + ' value="' + (left !== null && left < 1 ? left : 1) + '" aria-label="Quantité" style="width:64px;text-align:center;border:0;background:none;font:inherit"><button type="button" class="icon-btn" id="cdP" aria-label="Plus">+</button></div></div>' + (left !== null ? '<div class="small muted" id="cdMax" style="text-align:right;margin-top:-6px">maximum ' + a.fmt(left) + '</div>' : '')) +
+      '<div class="cd-bt">' + (out || full ? '' : '<button class="btn full" id="cdAdd">' + (a.I.plus || '') + 'Ajouter au panier</button>') + '<button class="btn ghost full" id="cdClose">Fermer</button></div>',
       function (el, close) {
         el.querySelector('#cdClose').onclick = function () { close(); };
         var n = el.querySelector('#cdN'); if (!n) return;
         var val = function () { return parseFloat(String(n.value).replace(',', '.')) || 0; };
-        el.querySelector('#cdM').onclick = function () { n.value = Math.max(1, val() - 1); };
-        el.querySelector('#cdP').onclick = function () { n.value = val() + 1; };
+        var P = el.querySelector('#cdP'), M = el.querySelector('#cdM'), mx = el.querySelector('#cdMax');
+        /* Jamais plus que le stock : le « + » se bloque et un nombre tapé trop grand est ramené au maximum. */
+        var sync = function (fix) { var q = val(); if (left !== null && q > left) { if (fix) { n.value = left; q = left; a.toast('Stock : seulement ' + a.fmt(left) + ' disponible'); } } P.disabled = left !== null && q >= left; M.disabled = q <= 1; if (mx) mx.style.color = P.disabled ? '#c62828' : ''; };
+        M.onclick = function () { n.value = Math.max(1, val() - 1); sync(); };
+        P.onclick = function () { if (left !== null && val() + 1 > left) return sync(true); n.value = val() + 1; sync(); };
+        n.oninput = function () { sync(true); }; sync();
         el.querySelector('#cdAdd').onclick = function () { var q = val(); if (q <= 0) return a.toast('Indiquez une quantité'); if (add(id, q)) { close(); a.toast('Ajouté au panier'); } };
       });
   }
@@ -98,7 +104,7 @@
     el.innerHTML = '<div class="card-h">Panier <span class="muted small">' + a.fmt(count()) + ' article' + (count() > 1 ? 's' : '') + '</span></div>' +
       '<div class="list">' + (cart.length ? cart.map(function (it, i) {
         return '<div class="item cart-it"><div class="grow"><div class="ellipsis"><b>' + esc(it.name) + '</b></div><div class="small muted">' + a.fmt(it.price) + ' F' + (it.unit !== 'piece' ? ' / ' + esc((window.SU_UNITS || {})[it.unit] || it.unit) : '') + '</div></div>' +
-          '<div class="qty"><button class="icon-btn" data-m="' + i + '" aria-label="Moins">−</button><button class="qv" data-e="' + i + '" aria-label="Changer la quantité">' + a.fmt(it.qty) + '</button><button class="icon-btn" data-p="' + i + '" aria-label="Plus">+</button></div>' +
+          '<div class="qty"><button class="icon-btn" data-m="' + i + '" aria-label="Moins">−</button><button class="qv" data-e="' + i + '" aria-label="Changer la quantité">' + a.fmt(it.qty) + '</button><button class="icon-btn" data-p="' + i + '" aria-label="Plus"' + (function () { var p = products.filter(function (x) { return x.id === it.pid; })[0], mx = p ? S().qtyAt(p, site()) : null; return mx !== null && it.qty + 1 > mx ? ' disabled title="Tout le stock est dans le panier"' : ''; })() + '>+</button></div>' +
           '<b class="lt">' + a.fmt(Math.round(it.qty * it.price)) + '</b><button type="button" class="x-btn" data-x="' + i + '" aria-label="Retirer ' + esc(it.name) + ' du panier" title="Retirer du panier">×</button></div>';
       }).join('') : '<div class="empty">Touchez un produit pour l\'ajouter.</div>') + '</div>' +
       (cart.length ? '<div class="item"><b class="grow">Total</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div><div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:8px"><button class="btn full" id="cPay">Encaisser</button><button class="btn ghost sm" id="cClear">Vider le panier</button></div>' : '');

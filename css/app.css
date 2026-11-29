@@ -528,3 +528,5 @@ button.item:hover{background:var(--vert-clair)}
 .cd-pr{font-size:22px;font-weight:700;margin-top:6px}
 .cd-q{display:flex;align-items:center;gap:10px;margin:10px 0;font-weight:600}
 .cd-bt{display:flex;flex-direction:column;gap:8px}
+.qty .icon-btn:disabled{opacity:.3;cursor:not-allowed}
+.cd-full{background:#fdeedd;color:#9a4a0b;border-radius:8px;padding:10px 12px;margin:0 0 10px;font-weight:600;font-size:13px}
