@@ -206,8 +206,10 @@
     for (var m = f.slice(0, 7); m <= t.slice(0, 7);) { out.push({ l: MOIS[+m.slice(5) - 1].slice(0, 4) + ' ' + m.slice(2, 4), d: M[m] || {} }); var y = +m.slice(0, 4), mm = +m.slice(5) + 1; if (mm > 12) { mm = 1; y++; } m = y + '-' + String(mm).padStart(2, '0'); }
     return out;
   }
+  /* Échelle ronde comme l'ancien logiciel : 0, 500 000, 1 000 000… */
+  function nice(m) { var st = m / 4, p = Math.pow(10, Math.floor(Math.log10(st || 1))), f = st / p; st = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; return st * 4; }
   function bars(B, k1, k2, c1, c2, n1, n2) {
-    var W = 660, H = 200, P = 64, max = Math.max.apply(null, B.map(function (b) { return Math.max(b.d[k1] || 0, b.d[k2] || 0); })) || 1, w = (W - P) / B.length;
+    var W = 660, H = 200, P = 64, max = Math.max.apply(null, B.map(function (b) { return Math.max(b.d[k1] || 0, b.d[k2] || 0); })) || 1, w = (W - P) / B.length; max = nice(max);
     var g = ''; for (var i = 0; i <= 4; i++) { var y = 10 + (H - 40) * i / 4; g += '<line x1="' + P + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" class="db-gl"/><text x="' + (P - 4) + '" y="' + (y + 3) + '" class="db-ax" text-anchor="end">' + A().fmt(Math.round(max * (4 - i) / 4)) + '</text>'; }
     var bw = Math.max(2, Math.min(18, w / 3));
     B.forEach(function (b, i) {
@@ -219,7 +221,7 @@
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="db-svg" role="img" aria-label="' + n1 + ' et ' + n2 + '">' + g + '</svg><div class="db-lg"><span><i style="background:' + c1 + '"></i>' + n1 + '</span><span><i style="background:' + c2 + '"></i>' + n2 + '</span></div>';
   }
   function lines(B, k1, k2, c1, c2, n1, n2) {
-    var W = 660, H = 200, P = 64, max = Math.max.apply(null, B.map(function (b) { return Math.max(b.d[k1] || 0, b.d[k2] || 0); })) || 1, w = B.length > 1 ? (W - P - 10) / (B.length - 1) : 0;
+    var W = 660, H = 200, P = 64, max = Math.max.apply(null, B.map(function (b) { return Math.max(b.d[k1] || 0, b.d[k2] || 0); })) || 1; max = nice(max); var w = B.length > 1 ? (W - P - 10) / (B.length - 1) : 0;
     var g = ''; for (var i = 0; i <= 4; i++) { var y = 10 + (H - 40) * i / 4; g += '<line x1="' + P + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" class="db-gl"/><text x="' + (P - 4) + '" y="' + (y + 3) + '" class="db-ax" text-anchor="end">' + A().fmt(Math.round(max * (4 - i) / 4)) + '</text>'; }
     var pts = function (k) { return B.map(function (b, i) { return (P + 5 + i * w).toFixed(1) + ',' + (H - 30 - (H - 40) * (b.d[k] || 0) / max).toFixed(1); }).join(' '); };
     g += '<polyline points="' + pts(k1) + '" fill="none" stroke="' + c1 + '" stroke-width="2.5" stroke-linejoin="round"/><polyline points="' + pts(k2) + '" fill="none" stroke="' + c2 + '" stroke-width="2.5" stroke-linejoin="round"/>';
