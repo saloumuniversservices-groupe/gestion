@@ -654,3 +654,6 @@ table td,table th{color:var(--encre)}
 .menu>a[href="#/accueil"]:hover{background:linear-gradient(120deg,#1d4a17,#2c6a22 55%,#4aa238);border-color:#173d12}
 .menu>a[href="#/accueil"].on{background:linear-gradient(120deg,#173d12 0%,#24561c 55%,#3f8f2f 100%);color:#fff;border-color:#f5c043;box-shadow:0 0 0 2px #f5c043,0 4px 10px rgba(23,61,18,.3)}
 .side-head{flex:none;min-height:88px;align-items:center}
+.badge.info{background:#e3eefc;color:#1f5aa8}
+.badge.ok{background:#e2f4e0;color:#1b6a22}
+.item .x-btn{margin-left:6px}
