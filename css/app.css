@@ -498,3 +498,8 @@ button.item:hover{background:var(--vert-clair)}
 @keyframes suAlDown{from{transform:scaleY(0);opacity:.4}to{transform:none;opacity:1}}
 @media (min-width:1100px){.db-top .db-alw{margin-left:auto}}
 @media (max-width:1099px){.db-alw{width:100%}}
+.db-alb-n{position:absolute;top:8px;right:10px;z-index:2;background:#dc2626;color:#fff;font-size:11px;font-weight:700;border-radius:10px;padding:2px 8px;box-shadow:0 0 0 2px rgba(255,255,255,.6)}
+.db-alb-n[hidden]{display:none}
+.db-ali .db-i{position:relative}
+.db-new{position:absolute;top:-3px;right:-3px;width:11px;height:11px;border-radius:50%;background:#dc2626;border:2px solid #fff}
+.db-ali small.db-alt{font-size:11px;color:#8a9086}

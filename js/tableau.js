@@ -251,7 +251,7 @@
       '<div class="db-ctl"><div class="db-per">' + P.map(function (p) { return '<button class="' + (st.p === p[0] ? 'on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
       '<select class="input db-wh" id="dbW" aria-label="Entrepôt"><option value="">Tous les entrepôts</option>' + sites.map(function (s) { return '<option' + (st.site === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
       '<button class="btn db-up" id="dbU">' + (I.refresh || '') + 'Actualiser</button></div></div>' +
-      '<div class="db-alw"><button type="button" class="db-alb" id="dbAlB" aria-expanded="false" aria-controls="dbAlP"><span class="db-alb-i">' + (I.bell || '') + '</span><span class="db-alb-t"><b id="dbAlN">…</b><span>Alertes</span><small id="dbAlS">Toucher pour ouvrir</small></span><span class="db-alb-c">' + CHV + '</span></button>' +
+      '<div class="db-alw"><button type="button" class="db-alb" id="dbAlB" aria-expanded="false" aria-controls="dbAlP"><span class="db-alb-i">' + (I.bell || '') + '</span><span class="db-alb-t"><b id="dbAlN">…</b><span>Alertes</span><small id="dbAlS">Toucher pour ouvrir</small></span><span class="db-alb-c">' + CHV + '</span><span class="db-alb-n" id="dbAlNew" hidden></span></button>' +
       '<div class="db-alv" id="dbAlV" hidden></div><aside class="db-alp" id="dbAlP" aria-label="Alertes" hidden><div class="db-alp-h"><span class="db-alb-i">' + (I.bell || '') + '</span><b class="grow">Alertes</b><button type="button" class="icon-btn" id="dbAlX" aria-label="Replier les alertes">' + (I.close || '×') + '</button></div><div class="db-alp-b" id="dbAlL"><div class="empty">Chargement…</div></div></aside></div></div>' +
       (st.p === 'perso' ? '<div class="grid2f db-dates"><label class="field"><span>Du</span><input class="input" type="date" id="dbF" value="' + (st.from || rg[0]) + '"></label><label class="field"><span>Au</span><input class="input" type="date" id="dbT" value="' + (st.to || rg[1]) + '"></label></div>' : '') +
       '<div class="db-tiles">' + TILES.map(function (x) { return '<button class="db-t" data-t="' + x[0] + '"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (TI[x[2]] || I[x[2]] || '') + '</span><span><span class="db-l">' + x[1] + '</span><b>…</b></span></button>'; }).join('') + '</div>' +
@@ -359,30 +359,40 @@
       ['cmd', 'Nouvelles commandes du site', 'truck', '#e2f4e0', '#23812a', '#/commandes', 'commande(s) à traiter'],
       ['fix', 'À corriger pour des chiffres justes', 'doc', '#eceef1', '#4b5563', '#dbFix', 'point(s) à régler']
     ];
+    /* Chaque alerte garde son heure : la plus récente en premier, et un point rouge tant qu'elle n'a pas été vue. */
+    var W = {}, NW = {}, seen = 0; try { seen = +localStorage.getItem('su_al_seen') || 0; } catch (e) {}
+    var when = function (t) { if (!t) return ''; var d = Math.round((Date.now() - t) / 60000); if (d < 1) return 'à l\'instant'; if (d < 60) return 'il y a ' + d + ' min'; var x = new Date(t), hm = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(x).replace(':', 'h'); if (key(x) === key(new Date())) return 'aujourd\'hui ' + hm; if (d < 2880 && key(x) === key(new Date(Date.now() - 864e5))) return 'hier ' + hm; return fr(key(x)); };
+    var put = function (k, times) { R[k] = times.length; W[k] = times.length ? Math.max.apply(null, times) : 0; NW[k] = times.filter(function (t) { return t > seen; }).length; };
     var draw = function () {
-      var tot = 0, rows = T.filter(function (t) { return R[t[0]] != null; }).map(function (t) {
-        var n = R[t[0]]; tot += n;
-        return '<a class="db-ali' + (n ? '' : ' zero') + '" href="' + t[5] + '" data-k="' + t[0] + '"><span class="db-i" style="background:' + t[3] + ';color:' + t[4] + '">' + (I[t[2]] || '') + '</span><span class="grow"><b>' + t[1] + '</b><small>' + (n ? a.fmt(n) + ' ' + t[6] : 'Rien à signaler') + '</small></span><span class="db-aln" style="' + (n ? 'background:' + t[4] : '') + '">' + a.fmt(n) + '</span></a>';
+      var tot = 0, nw = 0, L = T.filter(function (t) { return R[t[0]] != null; });
+      L.sort(function (x, y) { return (R[y[0]] > 0) - (R[x[0]] > 0) || (W[y[0]] || 0) - (W[x[0]] || 0); });
+      var rows = L.map(function (t) {
+        var n = R[t[0]], w = n ? when(W[t[0]]) : '', fresh = NW[t[0]] > 0; tot += n; nw += NW[t[0]] || 0;
+        return '<a class="db-ali' + (n ? '' : ' zero') + '" href="' + t[5] + '" data-k="' + t[0] + '"><span class="db-i" style="background:' + t[3] + ';color:' + t[4] + '">' + (I[t[2]] || '') + (fresh ? '<i class="db-new" title="Nouveau"></i>' : '') + '</span><span class="grow"><b>' + t[1] + '</b><small>' + (n ? a.fmt(n) + ' ' + t[6] : 'Rien à signaler') + '</small>' + (w ? '<small class="db-alt">' + esc(w) + '</small>' : '') + '</span><span class="db-aln" style="' + (n ? 'background:' + t[4] : '') + '">' + a.fmt(n) + '</span></a>';
       });
       el.querySelector('#dbAlL').innerHTML = rows.join('') || '<div class="empty">Chargement…</div>';
       el.querySelector('#dbAlN').textContent = a.fmt(tot);
-      /* Plié : la boîte montre l'alerte la plus récente (les événements du jour d'abord, puis le stock, puis les corrections). */
-      var top = ['cmd', 'rdv', 'rep', 'debt', 'stock', 'fix'].map(function (k) { return T.filter(function (t) { return t[0] === k; })[0]; }).filter(function (t) { return R[t[0]] > 0; })[0];
-      el.querySelector('#dbAlS').textContent = top ? top[1] + ' : ' + a.fmt(R[top[0]]) + ' ' + top[6] : 'Tout est à jour';
+      var top = L.filter(function (t) { return R[t[0]] > 0; })[0], tw = top ? when(W[top[0]]) : '';
+      el.querySelector('#dbAlS').textContent = top ? top[1] + ' : ' + a.fmt(R[top[0]]) + (tw ? ' · ' + tw : '') : 'Tout est à jour';
+      var pill = el.querySelector('#dbAlNew'); if (pill) { pill.hidden = !nw; pill.textContent = a.fmt(nw) + (nw > 1 ? ' nouvelles' : ' nouvelle'); }
       b.classList.toggle('calm', !tot);
       el.querySelectorAll('.db-ali').forEach(function (x) { x.onclick = function (e) { open(false); if (x.dataset.k === 'fix') { e.preventDefault(); var f = el.querySelector('#dbFix'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }; });
     };
+    /* À la fermeture, tout ce qui était affiché est compté comme vu. */
+    var open0 = open; open = function (on) { var was = !p.hidden; open0(on); if (was && !on) { seen = Date.now(); try { localStorage.setItem('su_al_seen', seen); } catch (e) {} Object.keys(NW).forEach(function (k) { NW[k] = 0; }); draw(); } };
+    b.onclick = function () { open(p.hidden); }; v.onclick = el.querySelector('#dbAlX').onclick = function () { open(false); };
     /* Stock bas et points à corriger : déjà chargés avec le tableau de bord. */
-    R.stock = D.products.filter(function (x) { var al = typeof x.alertAt === 'number' ? x.alertAt : (window.SU_DEFAULT_ALERT || 0); return x.unit !== 'service' && typeof x.qty === 'number' && al > 0 && x.qty <= al; }).length;
-    R.fix = el.querySelectorAll('#dbFix .item.td.warn').length;
+    put('stock', D.products.filter(function (x) { var al = typeof x.alertAt === 'number' ? x.alertAt : (window.SU_DEFAULT_ALERT || 0); return x.unit !== 'service' && typeof x.qty === 'number' && al > 0 && x.qty <= al; }).map(function (x) { return ms(x.updatedAt); }));
+    R.fix = el.querySelectorAll('#dbFix .item.td.warn').length; W.fix = 0; NW.fix = 0;
     var lim = new Date(Date.now() - 30 * 864e5), lk = key(lim), paid = {};
     D.payments.forEach(function (x) { paid[x.saleId] = (paid[x.saleId] || 0) + (x.amount || 0); });
-    R.debt = D.sales.filter(function (x) { return x.pay === 'credit' && x.status !== 'annulee' && x.day && x.day < lk && (x.total || 0) - (paid[x.id] || 0) > 0; }).length;
+    put('debt', D.sales.filter(function (x) { return x.pay === 'credit' && x.status !== 'annulee' && x.day && x.day < lk && (x.total || 0) - (paid[x.id] || 0) > 0; }).map(function (x) { return (ms(x.at) || new Date(x.day + 'T12:00:00Z').getTime()) + 30 * 864e5; }));
     draw();
-    var db = a.db, dk = key(new Date()), cnt = function (k, q) { q.get().then(function (r) { R[k] = r.size; draw(); }, function () {}); };
+    var db = a.db, dk = key(new Date()), tm = function (x) { return ms(x.doneAt) || ms(x.updatedAt) || ms(x.createdAt) || ms(x.at); };
+    var cnt = function (k, q, ok) { q.get().then(function (r) { var ts = []; r.forEach(function (d) { var x = d.data(); if (!ok || ok(x)) ts.push(tm(x)); }); put(k, ts); draw(); }, function () {}); };
     if (S.owner || can(['agro', 'comptable'])) cnt('cmd', db.collection('orders').where('status', '==', 'nouvelle'));
     if (S.owner || can(['atelier', 'comptable'])) cnt('rep', db.collection('repairs').where('status', '==', 'terminee'));
-    if (S.owner || can(['atelier'])) db.collection('appointments').where('date', '==', dk).get().then(function (r) { var n = 0; r.forEach(function (d) { var x = d.data(); if (x.status === 'prevu' || !x.status) n++; }); R.rdv = n; draw(); }, function () {});
+    if (S.owner || can(['atelier'])) cnt('rdv', db.collection('appointments').where('date', '==', dk), function (x) { return x.status === 'prevu' || !x.status; });
   }
   function fixCard(el, o) {
     var a = A(), esc = a.esc, rows = [];
