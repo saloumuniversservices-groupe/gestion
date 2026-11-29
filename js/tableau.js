@@ -251,8 +251,8 @@
       '<div class="db-ctl"><div class="db-per">' + P.map(function (p) { return '<button class="' + (st.p === p[0] ? 'on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
       '<select class="input db-wh" id="dbW" aria-label="Entrepôt"><option value="">Tous les entrepôts</option>' + sites.map(function (s) { return '<option' + (st.site === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
       '<button class="btn db-up" id="dbU">' + (I.refresh || '') + 'Actualiser</button></div></div>' +
-      '<button type="button" class="db-alb" id="dbAlB" aria-expanded="false" aria-controls="dbAlP"><span class="db-alb-i">' + (I.bell || '') + '</span><span class="db-alb-t"><b id="dbAlN">…</b><span>Alertes</span><small id="dbAlS">Toucher pour ouvrir</small></span></button></div>' +
-      '<div class="db-alv" id="dbAlV" hidden></div><aside class="db-alp" id="dbAlP" aria-label="Alertes" hidden><div class="db-alp-h"><span class="db-alb-i">' + (I.bell || '') + '</span><b class="grow">Alertes</b><button type="button" class="icon-btn" id="dbAlX" aria-label="Replier les alertes">' + (I.close || '×') + '</button></div><div class="db-alp-b" id="dbAlL"><div class="empty">Chargement…</div></div></aside>' +
+      '<div class="db-alw"><button type="button" class="db-alb" id="dbAlB" aria-expanded="false" aria-controls="dbAlP"><span class="db-alb-i">' + (I.bell || '') + '</span><span class="db-alb-t"><b id="dbAlN">…</b><span>Alertes</span><small id="dbAlS">Toucher pour ouvrir</small></span><span class="db-alb-c">' + CHV + '</span></button>' +
+      '<div class="db-alv" id="dbAlV" hidden></div><aside class="db-alp" id="dbAlP" aria-label="Alertes" hidden><div class="db-alp-h"><span class="db-alb-i">' + (I.bell || '') + '</span><b class="grow">Alertes</b><button type="button" class="icon-btn" id="dbAlX" aria-label="Replier les alertes">' + (I.close || '×') + '</button></div><div class="db-alp-b" id="dbAlL"><div class="empty">Chargement…</div></div></aside></div></div>' +
       (st.p === 'perso' ? '<div class="grid2f db-dates"><label class="field"><span>Du</span><input class="input" type="date" id="dbF" value="' + (st.from || rg[0]) + '"></label><label class="field"><span>Au</span><input class="input" type="date" id="dbT" value="' + (st.to || rg[1]) + '"></label></div>' : '') +
       '<div class="db-tiles">' + TILES.map(function (x) { return '<button class="db-t" data-t="' + x[0] + '"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (TI[x[2]] || I[x[2]] || '') + '</span><span><span class="db-l">' + x[1] + '</span><b>…</b></span></button>'; }).join('') + '</div>' +
       '<button class="db-real" id="dbReal"><span class="db-i" style="background:#1f6f2a;color:#fff">' + (I.shield || '') + '</span><span class="grow"><span class="db-l">Bénéfice réel</span><b>…</b><span class="small muted" id="dbRealS"></span></span><span class="small" style="color:#1f6f2a">Détail ›</span></button>' +
@@ -344,6 +344,7 @@
   }
   /* Ce qu'il faut corriger pour que les chiffres soient justes. */
   /* Boîte des alertes à côté d'« Actualiser » : pliée 9 × 2,5 cm, dépliée 8 cm sur toute la hauteur de l'écran. */
+  var CHV = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
   function alertBox(el) {
     var a = A(), esc = a.esc, I = a.I || {}, can = a.can || function () { return false; }, S = a.S || {}, R = {};
     var b = el.querySelector('#dbAlB'), p = el.querySelector('#dbAlP'), v = el.querySelector('#dbAlV'); if (!b) return;
@@ -365,7 +366,9 @@
       });
       el.querySelector('#dbAlL').innerHTML = rows.join('') || '<div class="empty">Chargement…</div>';
       el.querySelector('#dbAlN').textContent = a.fmt(tot);
-      el.querySelector('#dbAlS').textContent = tot ? 'Toucher pour ouvrir' : 'Tout est à jour';
+      /* Plié : la boîte montre l'alerte la plus récente (les événements du jour d'abord, puis le stock, puis les corrections). */
+      var top = ['cmd', 'rdv', 'rep', 'debt', 'stock', 'fix'].map(function (k) { return T.filter(function (t) { return t[0] === k; })[0]; }).filter(function (t) { return R[t[0]] > 0; })[0];
+      el.querySelector('#dbAlS').textContent = top ? top[1] + ' : ' + a.fmt(R[top[0]]) + ' ' + top[6] : 'Tout est à jour';
       b.classList.toggle('calm', !tot);
       el.querySelectorAll('.db-ali').forEach(function (x) { x.onclick = function (e) { open(false); if (x.dataset.k === 'fix') { e.preventDefault(); var f = el.querySelector('#dbFix'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }; });
     };
