@@ -503,3 +503,10 @@ button.item:hover{background:var(--vert-clair)}
 .db-ali .db-i{position:relative}
 .db-new{position:absolute;top:-3px;right:-3px;width:11px;height:11px;border-radius:50%;background:#dc2626;border:2px solid #fff}
 .db-ali small.db-alt{font-size:11px;color:#8a9086}
+.db-alw .db-alp{max-height:min(70vh,calc(100vh - 200px))}
+.db-ali small.db-alk{font-size:11px;font-weight:600}
+.db-ali b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.db-ali .grow{min-width:0}
+.db-go{color:#a3a89f;font-size:18px;flex:none}
+.db-more{justify-content:center;background:#f6f6f4;margin-top:4px}
+.db-more b{color:var(--vert)}

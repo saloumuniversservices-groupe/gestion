@@ -359,40 +359,46 @@
       ['cmd', 'Nouvelles commandes du site', 'truck', '#e2f4e0', '#23812a', '#/commandes', 'commande(s) à traiter'],
       ['fix', 'À corriger pour des chiffres justes', 'doc', '#eceef1', '#4b5563', '#dbFix', 'point(s) à régler']
     ];
-    /* Chaque alerte garde son heure : la plus récente en premier, et un point rouge tant qu'elle n'a pas été vue. */
-    var W = {}, NW = {}, seen = 0; try { seen = +localStorage.getItem('su_al_seen') || 0; } catch (e) {}
-    var when = function (t) { if (!t) return ''; var d = Math.round((Date.now() - t) / 60000); if (d < 1) return 'à l\'instant'; if (d < 60) return 'il y a ' + d + ' min'; var x = new Date(t), hm = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(x).replace(':', 'h'); if (key(x) === key(new Date())) return 'aujourd\'hui ' + hm; if (d < 2880 && key(x) === key(new Date(Date.now() - 864e5))) return 'hier ' + hm; return fr(key(x)); };
-    var put = function (k, times) { R[k] = times.length; W[k] = times.length ? Math.max.apply(null, times) : 0; NW[k] = times.filter(function (t) { return t > seen; }).length; };
+    /* Comme les notifications d'un téléphone : une ligne par chose à faire, la plus récente en haut,
+       et toucher une ligne mène tout droit à la fiche (la pièce, la commande, la voiture, le client). */
+    var IT = {}, seen = 0, MAXL = 40; try { seen = +localStorage.getItem('su_al_seen') || 0; } catch (e) {}
+    var when = function (t) { if (!t) return ''; var d = Math.round((Date.now() - t) / 60000); if (d < 1) return 'à l\'instant'; if (d < 60) return 'il y a ' + d + ' min'; var x = new Date(t), hm = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(x).replace(':', 'h'); if (key(x) === key(new Date())) return 'aujourd\'hui ' + hm; if (key(x) === key(new Date(Date.now() - 864e5))) return 'hier ' + hm; return fr(key(x)); };
+    var TK = {}; T.forEach(function (t) { TK[t[0]] = t; });
     var draw = function () {
-      var tot = 0, nw = 0, L = T.filter(function (t) { return R[t[0]] != null; });
-      L.sort(function (x, y) { return (R[y[0]] > 0) - (R[x[0]] > 0) || (W[y[0]] || 0) - (W[x[0]] || 0); });
-      var rows = L.map(function (t) {
-        var n = R[t[0]], w = n ? when(W[t[0]]) : '', fresh = NW[t[0]] > 0; tot += n; nw += NW[t[0]] || 0;
-        return '<a class="db-ali' + (n ? '' : ' zero') + '" href="' + t[5] + '" data-k="' + t[0] + '"><span class="db-i" style="background:' + t[3] + ';color:' + t[4] + '">' + (I[t[2]] || '') + (fresh ? '<i class="db-new" title="Nouveau"></i>' : '') + '</span><span class="grow"><b>' + t[1] + '</b><small>' + (n ? a.fmt(n) + ' ' + t[6] : 'Rien à signaler') + '</small>' + (w ? '<small class="db-alt">' + esc(w) + '</small>' : '') + '</span><span class="db-aln" style="' + (n ? 'background:' + t[4] : '') + '">' + a.fmt(n) + '</span></a>';
-      });
-      el.querySelector('#dbAlL').innerHTML = rows.join('') || '<div class="empty">Chargement…</div>';
-      el.querySelector('#dbAlN').textContent = a.fmt(tot);
-      var top = L.filter(function (t) { return R[t[0]] > 0; })[0], tw = top ? when(W[top[0]]) : '';
-      el.querySelector('#dbAlS').textContent = top ? top[1] + ' : ' + a.fmt(R[top[0]]) + (tw ? ' · ' + tw : '') : 'Tout est à jour';
+      var all = []; Object.keys(IT).forEach(function (k) { all = all.concat(IT[k]); });
+      all.sort(function (x, y) { return (y.t || 0) - (x.t || 0); });
+      var nw = all.filter(function (x) { return x.t > seen; }).length, shown = all.slice(0, MAXL), rest = {};
+      all.slice(MAXL).forEach(function (x) { rest[x.k] = (rest[x.k] || 0) + 1; });
+      var row = function (x) {
+        var t = TK[x.k], w = when(x.t);
+        return '<a class="db-ali" href="' + x.href + '"' + (x.k === 'fix' ? ' data-fix="1"' : '') + '><span class="db-i" style="background:' + t[3] + ';color:' + t[4] + '">' + (I[t[2]] || '') + (x.t > seen ? '<i class="db-new" title="Nouveau"></i>' : '') + '</span><span class="grow"><small class="db-alk" style="color:' + t[4] + '">' + t[1] + (w ? ' · ' + esc(w) : '') + '</small><b>' + esc(x.title) + '</b>' + (x.sub ? '<small>' + esc(x.sub) + '</small>' : '') + '</span><span class="db-go">›</span></a>';
+      };
+      var more = Object.keys(rest).map(function (k) { var t = TK[k]; return '<a class="db-ali db-more" href="' + t[5] + '"><span class="grow"><b>Voir les ' + a.fmt(rest[k]) + ' autres : ' + t[1].toLowerCase() + '</b></span><span class="db-go">›</span></a>'; }).join('');
+      el.querySelector('#dbAlL').innerHTML = shown.length ? shown.map(row).join('') + more : '<div class="empty">Rien à signaler. Tout est à jour.</div>';
+      el.querySelector('#dbAlN').textContent = a.fmt(all.length);
+      var top = all[0], tw = top ? when(top.t) : '';
+      el.querySelector('#dbAlS').textContent = top ? TK[top.k][1] + ' : ' + top.title + (tw ? ' · ' + tw : '') : 'Tout est à jour';
       var pill = el.querySelector('#dbAlNew'); if (pill) { pill.hidden = !nw; pill.textContent = a.fmt(nw) + (nw > 1 ? ' nouvelles' : ' nouvelle'); }
-      b.classList.toggle('calm', !tot);
-      el.querySelectorAll('.db-ali').forEach(function (x) { x.onclick = function (e) { open(false); if (x.dataset.k === 'fix') { e.preventDefault(); var f = el.querySelector('#dbFix'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }; });
+      b.classList.toggle('calm', !all.length);
+      el.querySelectorAll('.db-ali').forEach(function (x) { x.onclick = function (e) { open(false); if (x.dataset.fix) { e.preventDefault(); var f = el.querySelector('#dbFix'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }; });
     };
     /* À la fermeture, tout ce qui était affiché est compté comme vu. */
-    var open0 = open; open = function (on) { var was = !p.hidden; open0(on); if (was && !on) { seen = Date.now(); try { localStorage.setItem('su_al_seen', seen); } catch (e) {} Object.keys(NW).forEach(function (k) { NW[k] = 0; }); draw(); } };
+    var open0 = open; open = function (on) { var was = !p.hidden; open0(on); if (was && !on) { seen = Date.now(); try { localStorage.setItem('su_al_seen', seen); } catch (e) {} draw(); } };
     b.onclick = function () { open(p.hidden); }; v.onclick = el.querySelector('#dbAlX').onclick = function () { open(false); };
-    /* Stock bas et points à corriger : déjà chargés avec le tableau de bord. */
-    put('stock', D.products.filter(function (x) { var al = typeof x.alertAt === 'number' ? x.alertAt : (window.SU_DEFAULT_ALERT || 0); return x.unit !== 'service' && typeof x.qty === 'number' && al > 0 && x.qty <= al; }).map(function (x) { return ms(x.updatedAt); }));
-    R.fix = el.querySelectorAll('#dbFix .item.td.warn').length; W.fix = 0; NW.fix = 0;
+    /* Stock bas, dettes en retard et points à corriger : déjà chargés avec le tableau de bord. */
+    IT.stock = D.products.filter(function (x) { var al = typeof x.alertAt === 'number' ? x.alertAt : (window.SU_DEFAULT_ALERT || 0); return x.unit !== 'service' && typeof x.qty === 'number' && al > 0 && x.qty <= al; })
+      .map(function (x) { var al = typeof x.alertAt === 'number' ? x.alertAt : (window.SU_DEFAULT_ALERT || 0); return { k: 'stock', t: ms(x.updatedAt), title: x.name || x.ref || 'Pièce', sub: 'reste ' + a.fmt(x.qty) + ' · seuil ' + a.fmt(al) + (x.ref ? ' · ' + x.ref : ''), href: '#/stock/' + encodeURIComponent(x.id) }; });
+    IT.fix = [].map.call(el.querySelectorAll('#dbFix .item.td.warn b'), function (n) { return { k: 'fix', t: 0, title: n.textContent, sub: '', href: '#dbFix' }; });
     var lim = new Date(Date.now() - 30 * 864e5), lk = key(lim), paid = {};
     D.payments.forEach(function (x) { paid[x.saleId] = (paid[x.saleId] || 0) + (x.amount || 0); });
-    put('debt', D.sales.filter(function (x) { return x.pay === 'credit' && x.status !== 'annulee' && x.day && x.day < lk && (x.total || 0) - (paid[x.id] || 0) > 0; }).map(function (x) { return (ms(x.at) || new Date(x.day + 'T12:00:00Z').getTime()) + 30 * 864e5; }));
+    IT.debt = D.sales.filter(function (x) { return x.pay === 'credit' && x.status !== 'annulee' && x.day && x.day < lk && (x.total || 0) - (paid[x.id] || 0) > 0; })
+      .map(function (x) { return { k: 'debt', t: (ms(x.at) || new Date(x.day + 'T12:00:00Z').getTime()) + 30 * 864e5, title: (x.client && x.client.name) || 'Client', sub: 'doit ' + a.fmt((x.total || 0) - (paid[x.id] || 0)) + ' F · ' + (x.no || '') + ' du ' + fr(x.day), href: x.clientKey ? '#/clients/' + encodeURIComponent(x.clientKey) : '#/clients' }; });
     draw();
     var db = a.db, dk = key(new Date()), tm = function (x) { return ms(x.doneAt) || ms(x.updatedAt) || ms(x.createdAt) || ms(x.at); };
-    var cnt = function (k, q, ok) { q.get().then(function (r) { var ts = []; r.forEach(function (d) { var x = d.data(); if (!ok || ok(x)) ts.push(tm(x)); }); put(k, ts); draw(); }, function () {}); };
-    if (S.owner || can(['agro', 'comptable'])) cnt('cmd', db.collection('orders').where('status', '==', 'nouvelle'));
-    if (S.owner || can(['atelier', 'comptable'])) cnt('rep', db.collection('repairs').where('status', '==', 'terminee'));
-    if (S.owner || can(['atelier'])) cnt('rdv', db.collection('appointments').where('date', '==', dk), function (x) { return x.status === 'prevu' || !x.status; });
+    var get = function (k, q, mk) { q.get().then(function (r) { var L = []; r.forEach(function (d) { var x = d.data(), it = mk(x, d.id); if (it) { it.k = k; it.t = tm(x); L.push(it); } }); IT[k] = L; draw(); }, function () {}); };
+    if (S.owner || can(['agro', 'comptable'])) get('cmd', db.collection('orders').where('status', '==', 'nouvelle'), function (x, id) { return { title: (x.no || 'Commande') + (x.name ? ' · ' + x.name : ''), sub: x.total ? a.fmt(x.total) + ' F' : '', href: '#/commandes/' + encodeURIComponent(id) }; });
+    if (S.owner || can(['atelier', 'comptable'])) get('rep', db.collection('repairs').where('status', '==', 'terminee'), function (x, id) { return { title: [x.plate, x.brand, x.model].filter(Boolean).join(' ') || 'Véhicule', sub: x.clientName || (x.client && x.client.name) || '', href: '#/atelier/' + encodeURIComponent(id) }; });
+    if (S.owner || can(['atelier'])) get('rdv', db.collection('appointments').where('date', '==', dk), function (x) { if (x.status && x.status !== 'prevu') return null; return { title: (x.time ? x.time + ' · ' : '') + (x.name || x.clientName || 'Client'), sub: [x.plate, x.phone].filter(Boolean).join(' · '), href: '#/atelier/rdv' }; });
   }
   function fixCard(el, o) {
     var a = A(), esc = a.esc, rows = [];
