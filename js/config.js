@@ -41,7 +41,7 @@ window.SU_ROLES = {
 };
 
 /* Lieux de travail */
-window.SU_SITES = ["Cité Keur Gorgui", "Tous les lieux"];
+window.SU_SITES = ["Cité Keur Gorgui", "SA BISNESS", "SA-MBOW-BABACAR", "Tous les lieux"];
 
 /* Catalogue : mêmes catégories que les boutiques du site (id identiques). */
 window.SU_CATS = [

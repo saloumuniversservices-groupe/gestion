@@ -116,8 +116,8 @@
     if (D.ld[st.site]) return D.ld[st.site];
     var W = D.wh, out = {};
     if (!W || !W.wh) return (D.ld[st.site] = out);
-    var m = /^old:(.+)$/.exec(st.site);
-    if (m) return (D.ld[st.site] = (W.wh[m[1]] || {}).days || {});
+    var m = /^old:(.+)$/.exec(st.site), byName = Object.keys(W.wh).filter(function (id) { return W.wh[id].name === st.site; })[0];
+    if (m || byName) return (D.ld[st.site] = (W.wh[m ? m[1] : byName] || {}).days || {});
     if (!W.main || W.main.site !== st.site) return (D.ld[st.site] = out);
     var others = Object.keys(W.wh).map(function (id) { return W.wh[id].days || {}; }), NUM = ['v', 'a', 'rv', 'ra', 'dv', 'da', 'f', 'p', 'c', 'x', 'ps', 'pr'];
     Object.keys(D.days).forEach(function (k) {
@@ -273,7 +273,7 @@
     el.innerHTML = '<div class="db">' +
       '<div class="db-top"><span class="db-logo"><img src="img/logo-su.png" alt="Logo Saloum Univers Services Groupe"></span><div><h1>' + greet() + ', ' + esc(String(name).toUpperCase()) + '</h1><div class="muted small">Chiffres réels de votre boutique · du ' + fr(rg[0]) + ' au ' + fr(rg[1]) + '</div>' +
       '<div class="db-ctl"><div class="db-per">' + P.map(function (p) { return '<button class="' + (st.p === p[0] ? 'on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
-      '<select class="input db-wh" id="dbW" aria-label="Entrepôt"><option value="">Tous les entrepôts</option>' + sites.map(function (s) { return '<option value="' + esc(s) + '"' + (st.site === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + Object.keys((D && D.wh && D.wh.wh) || {}).map(function (id) { var v = 'old:' + id; return '<option value="' + v + '"' + (st.site === v ? ' selected' : '') + '>' + esc(D.wh.wh[id].name) + ' (ancien logiciel)</option>'; }).join('') + '</select>' +
+      '<select class="input db-wh" id="dbW" aria-label="Entrepôt"><option value="">Tous les entrepôts</option>' + sites.map(function (s) { return '<option value="' + esc(s) + '"' + (st.site === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + Object.keys((D && D.wh && D.wh.wh) || {}).filter(function (id) { return sites.indexOf(D.wh.wh[id].name) < 0; }).map(function (id) { var v = 'old:' + id; return '<option value="' + v + '"' + (st.site === v ? ' selected' : '') + '>' + esc(D.wh.wh[id].name) + ' (ancien logiciel)</option>'; }).join('') + '</select>' +
       '<button class="btn db-up" id="dbU">' + (I.refresh || '') + 'Actualiser</button></div></div>' +
       '<div class="db-alw"><button type="button" class="db-alb" id="dbAlB" aria-expanded="false" aria-controls="dbAlP"><span class="db-alb-i">' + (I.bell || '') + '</span><span class="db-alb-t"><b id="dbAlN">…</b><span>Alertes</span><small id="dbAlS">Toucher pour ouvrir</small></span><span class="db-alb-c">' + CHV + '</span><span class="db-alb-n" id="dbAlNew" hidden></span></button>' +
       '<div class="db-alv" id="dbAlV" hidden></div><aside class="db-alp" id="dbAlP" aria-label="Alertes" hidden><div class="db-alp-h"><span class="db-alb-i">' + (I.bell || '') + '</span><b class="grow">Alertes</b><button type="button" class="icon-btn" id="dbAlX" aria-label="Replier les alertes">' + (I.close || '×') + '</button></div><div class="db-alp-b" id="dbAlL"><div class="empty">Chargement…</div></div></aside></div></div>' +
@@ -298,7 +298,7 @@
     if (fi) fi.onchange = ti.onchange = function () { st.from = fi.value; st.to = ti.value; render(el); };
     var set = function (id, h) { var x = el.querySelector('#' + id); if (x) x.innerHTML = h; };
     load(force).then(function () {
-      var wsel = el.querySelector('#dbW'); if (wsel && D.wh && D.wh.wh) Object.keys(D.wh.wh).forEach(function (id) { var v = 'old:' + id; if ([].some.call(wsel.options, function (o) { return o.value === v; })) return; var o = document.createElement('option'); o.value = v; o.textContent = D.wh.wh[id].name + ' (ancien logiciel)'; if (st.site === v) o.selected = true; wsel.appendChild(o); });
+      var wsel = el.querySelector('#dbW'); if (wsel && D.wh && D.wh.wh) Object.keys(D.wh.wh).forEach(function (id) { if (sites.indexOf(D.wh.wh[id].name) >= 0) return; var v = 'old:' + id; if ([].some.call(wsel.options, function (o) { return o.value === v; })) return; var o = document.createElement('option'); o.value = v; o.textContent = D.wh.wh[id].name + ' (ancien logiciel)'; if (st.site === v) o.selected = true; wsel.appendChild(o); });
       var o = compute(rg[0], rg[1]); last = { o: o, rg: rg };
       TILES.forEach(function (x) {
         var b = el.querySelector('[data-t="' + x[0] + '"] b'); if (!b) return;
