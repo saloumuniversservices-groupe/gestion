@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '74';
+  var APP_V = '75';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -155,17 +155,90 @@
     atelier: ['atelier', 'ouvrier', 'comptable'], compta: ['comptable'], devis: ['comptable'], caisses: ['comptable'], rapports: ['comptable'],
     alertes: ['magasinier', 'atelier', 'comptable', 'agro']
   };
+  /* Menu en accordéon, comme l'ancien logiciel : une rubrique s'ouvre en dessous, une seule à la fois. */
   function menus() {
-    var ok = function (id) { return roleIn(MENU_ROLES[id] || []); };
-    var m = [{ id: 'accueil', label: 'Accueil', ico: I.home }], add = function (sec, list) { list = list.filter(function (x) { return ok(x.id); }); if (list.length) m.push.apply(m, [{ sec: sec }].concat(list)); };
-    add('Vendre', [{ id: 'caisse', label: 'Caisse et ventes', ico: I.cart }, { id: 'commandes', label: 'Commandes boutiques', ico: I.box, count: 'mOrders' }, { id: 'clients', label: 'Clients et créances', ico: I.user }, { id: 'devis', label: 'Devis', ico: I.doc }]);
-    add('Gérer', [{ id: 'stock', label: 'Produits et stock', ico: I.cube }, { id: 'achats', label: 'Achats et fournisseurs', ico: I.truck }, { id: 'atelier', label: 'Atelier', ico: I.wrench }, { id: 'depenses', label: 'Dépenses', ico: I.doc }, { id: 'compta', label: 'Comptabilité', ico: I.grid }, { id: 'caisses', label: 'Comptes de caisse', ico: I.cash }, { id: 'rapports', label: 'Rapports', ico: I.grid }]);
-    if (ok('alertes')) m.push({ sec: 'Contrôler' }, { id: 'alertes', label: 'Alertes', ico: I.bell });
-    if (S.manager) m.push({ id: 'equipe', label: 'Équipe', ico: I.team });
-    if (hasPerm('chiffres')) m.push({ id: 'journal', label: 'Journal', ico: I.doc });
-    if (S.manager) m.push({ id: 'parametres', label: 'Paramètres', ico: I.cog });
-    m.push({ id: 'compte', label: 'Mon compte', ico: I.user });
+    var ok = function (id) { return roleIn(MENU_ROLES[id] || []); }, m = [{ id: 'accueil', label: 'Tableau de bord', ico: I.home, href: 'accueil' }];
+    var grp = function (id, label, ico, list) { list = list.filter(function (x) { return x.show !== false; }); if (!list.length) return; if (list.length === 1 && !list[0].keep) { m.push(Object.assign({}, list[0], { label: list[0].solo || list[0].label, ico: ico })); return; } m.push({ grp: id, label: label, ico: ico, items: list }); };
+    var ouv = S.staff && S.staff.role === 'ouvrier' && !S.manager;
+    grp('ventes', 'Ventes', I.cart, [
+      { label: 'Nouvelle vente', href: 'caisse', show: ok('caisse') },
+      { label: 'Ventes du jour', href: 'caisse/jour', show: ok('caisse') },
+      { label: 'Commandes boutiques', href: 'commandes', count: 'mOrders', show: ok('commandes') },
+      { label: 'Devis', href: 'devis', show: ok('devis') }]);
+    if (ouv) m.push({ label: 'Mes véhicules', href: 'atelier', ico: I.wrench });
+    else grp('atelier', 'Atelier', I.wrench, [
+      { label: 'Réparations', href: 'atelier', show: ok('atelier') },
+      { label: 'Nouvelle réparation', href: 'atelier', go: 'rN', show: ok('atelier') },
+      { label: 'Rendez-vous', href: 'atelier/rdv', show: ok('atelier') },
+      { label: 'Véhicules', href: 'atelier/vehicules', show: ok('atelier') },
+      { label: 'Main d\'œuvre', href: 'atelier/main-oeuvre', show: ok('atelier') },
+      { label: 'Mécaniciens', href: 'atelier/intervenants', show: ok('atelier') },
+      { label: 'Vente de services', href: 'atelier/vente', show: roleIn(['comptable']) },
+      { label: 'Factures de services', href: 'atelier/factures', show: roleIn(['comptable']) }]);
+    grp('clients', 'Clients', I.user, [
+      { label: 'Liste des clients', solo: 'Clients', href: 'clients', show: ok('clients') },
+      { label: 'Ajouter client', href: 'clients', go: 'cAdd', show: ok('clients') },
+      { label: 'Relances', href: 'clients/relance', show: ok('clients') },
+      { label: 'Doublons à vérifier', href: 'clients/doublons', show: ok('clients') && S.owner }]);
+    grp('stock', 'Produits et stock', I.cube, [
+      { label: 'Liste des produits', solo: 'Produits et stock', href: 'stock', show: ok('stock') },
+      { label: 'Ajouter produit', href: 'stock', go: 'addBtn', show: ok('stock') && S.owner },
+      { label: 'Alertes de stock', href: 'alertes', show: ok('alertes') }]);
+    grp('achats', 'Achats', I.truck, [
+      { label: 'Liste des achats', solo: 'Achats', href: 'achats', show: ok('achats') },
+      { label: 'Ajouter achat', href: 'achats', go: 'aNew', show: ok('achats') },
+      { label: 'À commander', href: 'achats/commander', show: ok('achats') && (window.SU_OPTS || {}).reorder !== false },
+      { label: 'Fournisseurs', href: 'achats/fournisseurs', show: ok('achats') }]);
+    if (ok('depenses')) m.push({ label: 'Dépenses', href: 'depenses', ico: I.doc });
+    grp('compta', 'Comptabilité', I.grid, [
+      { label: 'Comptabilité', href: 'compta', show: ok('compta') },
+      { label: 'Comptes de caisse', href: 'caisses', show: ok('caisses') },
+      { label: 'Rapports', href: 'rapports', show: ok('rapports') },
+      { label: 'Journal', href: 'journal', show: hasPerm('chiffres') }]);
+    grp('users', 'Gestion des utilisateurs', I.team, [
+      { label: 'Équipe', href: 'equipe', show: !!S.manager, keep: true },
+      { label: 'Paramètres', href: 'parametres', show: !!S.manager }]);
+    if (!m.some(function (x) { return x.href === 'alertes' || (x.items || []).some(function (y) { return y.href === 'alertes'; }); }) && ok('alertes')) m.push({ label: 'Alertes', href: 'alertes', ico: I.bell });
+    m.push({ label: 'Mon compte', href: 'compte', ico: I.user });
     return m;
+  }
+  var CHEV = '<svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  function menuHTML() {
+    var path = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0], all = [], best = null;
+    var M = menus(); M.forEach(function (x) { (x.items || [x]).forEach(function (y) { if (!y.go) all.push(y); }); });
+    all.forEach(function (y) { if ((path === y.href || path.indexOf(y.href + '/') === 0) && (!best || y.href.length > best.href.length)) best = y; });
+    var last = ''; try { last = localStorage.getItem('su_grp') || ''; } catch (e) {}
+    var link = function (y, sub) {
+      return '<a href="#/' + y.href + '"' + (y.go ? ' data-go="' + y.go + '"' : '') + ' data-label="' + esc(y.label.toLowerCase()) + '" class="' + (sub ? 'mi-sub' : '') + (y === best ? ' on' : '') + '">' + (sub ? '' : y.ico) + '<span>' + y.label + '</span>' +
+        (y.count ? '<span class="count" id="' + y.count + '" hidden></span>' : '') + '</a>';
+    };
+    var inGrp = M.some(function (g) { return g.items && g.items.indexOf(best) >= 0; });
+    var html = M.map(function (x) {
+      if (!x.items) return link(x);
+      var open = inGrp ? x.items.indexOf(best) >= 0 : last === x.grp;
+      return '<div class="mg' + (open ? ' open' : '') + '" data-g="' + x.grp + '"><button type="button" class="mg-h' + (x.items.indexOf(best) >= 0 ? ' has' : '') + '" aria-expanded="' + open + '">' + x.ico + '<span>' + x.label + '</span>' + CHEV + '</button>' +
+        '<div class="mg-b">' + x.items.map(function (y) { return link(y, true); }).join('') + '</div></div>';
+    }).join('');
+    return html;
+  }
+  function bindMenu() {
+    var menu = document.getElementById('menu'); if (!menu) return;
+    var setH = function (g, on) { var b = g.querySelector('.mg-b'); g.classList.toggle('open', on); g.querySelector('.mg-h').setAttribute('aria-expanded', on); b.style.maxHeight = on ? b.scrollHeight + 'px' : '0'; };
+    menu.querySelectorAll('.mg').forEach(function (g) { var b = g.querySelector('.mg-b'); b.style.maxHeight = g.classList.contains('open') ? 'none' : '0'; });
+    menu.addEventListener('click', function (e) {
+      var h = e.target.closest('.mg-h');
+      if (h) {
+        var g = h.parentNode, on = !g.classList.contains('open');
+        menu.querySelectorAll('.mg.open').forEach(function (o) { if (o !== g) { var b = o.querySelector('.mg-b'); b.style.maxHeight = b.scrollHeight + 'px'; b.offsetHeight; setH(o, false); } });
+        setH(g, on); try { localStorage.setItem('su_grp', on ? g.dataset.g : ''); } catch (er) {}
+        return;
+      }
+      var a = e.target.closest('a'); if (!a) return;
+      var g2 = a.closest('.mg'); try { localStorage.setItem('su_grp', g2 ? g2.dataset.g : ''); } catch (er) {}
+      if (a.dataset.go) try { sessionStorage.setItem('su_do', a.dataset.go); } catch (er) {}
+      openMenu(false);
+      if (a.getAttribute('href') === location.hash) { e.preventDefault(); route(); }
+    });
   }
 
   var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', depenses: 'Dépenses', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
@@ -225,11 +298,7 @@
     s.classList.toggle('open', on); v.hidden = !on;
   }
   function shell(id, body) {
-    var items = menus().map(function (m) {
-      if (m.sec) return '<div class="sec">' + m.sec + '</div>';
-      return '<a href="#/' + m.id + '" data-label="' + esc(m.label.toLowerCase()) + '" class="' + (m.id === id ? 'on' : '') + (m.soon ? ' soon' : '') + '"' + (m.soon ? ' aria-disabled="true" tabindex="-1" title="Bientôt disponible" aria-label="' + esc(m.label) + ', bientôt disponible"' : '') + '>' + m.ico + '<span>' + m.label + '</span>' +
-        (m.count ? '<span class="count" id="' + m.count + '" hidden></span>' : '') + '</a>';
-    }).join('');
+    var items = menuHTML();
     var crumb = 'SUNS Groupe <span style="margin:0 6px">/</span> <b>' + esc(TITLES[id] || '') + '</b>';
     $app.innerHTML =
       '<div id="offline" class="offline" hidden>Hors ligne : vous pouvez continuer, tout sera envoyé au retour du réseau.</div>' +
@@ -237,7 +306,7 @@
       '<div class="side-head"><img src="img/logo-su.png" alt="Logo SU"><span class="acct">SUNS Groupe</span>' +
       '<button class="icon-btn mob" id="mClose" aria-label="Fermer le menu">' + I.close + '</button></div>' +
       '<label class="qs">' + I.search + '<input id="qs" type="search" placeholder="Rechercher…" aria-label="Recherche rapide dans le menu"><span class="kbd">Ctrl K</span></label>' +
-      '<nav class="menu" id="menu">' + items + '<div class="soon-note">En gris : bientôt disponible</div></nav>' +
+      '<nav class="menu" id="menu">' + items + '</nav>' +
       '<div class="side-foot"><span class="me">' + esc(initials(myName())) + '</span><div class="grow"><b class="ellipsis" style="display:block">' + esc(myName()) + '</b><span class="muted">' + esc(roleLabel()) + '</span></div></div></aside>' +
       '<div class="veil" id="veil" hidden></div>' +
       '<div class="content"><header class="topbar">' +
@@ -255,8 +324,14 @@
     document.getElementById('qs').oninput = function (e) {
       var q = e.target.value.trim().toLowerCase();
       document.querySelectorAll('#menu a').forEach(function (a) { a.hidden = !!q && a.dataset.label.indexOf(q) < 0; });
-      document.querySelectorAll('#menu .sec, #menu .soon-note').forEach(function (s) { s.hidden = !!q; });
+      document.querySelectorAll('#menu .mg').forEach(function (g) {
+        var hit = !!q && [].some.call(g.querySelectorAll('a'), function (a) { return !a.hidden; }) || (!!q && g.querySelector('.mg-h span').textContent.toLowerCase().indexOf(q) >= 0);
+        if (hit) g.querySelectorAll('a').forEach(function (a) { if (g.querySelector('.mg-h span').textContent.toLowerCase().indexOf(q) >= 0) a.hidden = false; });
+        g.hidden = !!q && !hit; var b = g.querySelector('.mg-b');
+        if (q) { g.classList.toggle('open', hit); b.style.maxHeight = hit ? 'none' : '0'; }
+      });
     };
+    bindMenu();
     bindGlobalSearch();
     banner();
     watchOrderCount();
