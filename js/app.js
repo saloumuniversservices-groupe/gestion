@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '53';
+  var APP_V = '54';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -389,6 +389,8 @@
     comptable: ['compta', 'dep', 'dette', 'jour', 'recv'],
     agro: ['vente', 'cmd', 'prod', 'dep', 'find', 'recv']
   };
+  /* Actions rapides : grandes icônes, quatre par ligne, nom court (jamais coupé). */
+  var QA_SHORT = { vente: 'Vendre', dette: 'Encaisser', cmd: 'Commandes', dep: 'Dépense', find: 'Chercher', scan: 'Scanner', rep: 'Réparation', rdv: 'Rendez-vous', recv: 'Achat', prod: 'Produit', compta: 'Comptes', jour: 'Ventes du jour', reord: 'À commander' };
   function quickActions() {
     if ((window.SU_OPTS || {}).quick === false) return '';
     var list = (QA_ROLE[S.owner ? 'owner' : (S.staff && S.staff.role)] || []).filter(function (k) {
@@ -396,76 +398,98 @@
       return S.owner || !MENU_ROLES[q[4]] || MENU_ROLES[q[4]].indexOf(S.staff.role) >= 0;
     });
     if (!list.length) return '';
-    return '<div class="card qa-card"><div class="card-h">Actions rapides</div><div class="qa-grid">' + list.map(function (k, i) {
-      var q = QA[k]; return '<a class="qa' + (i === 0 ? ' pri' : '') + '" href="' + q[1] + '"' + (q[3] ? ' data-do="' + q[3] + '"' : '') + '>' + (I[q[2]] || '') + '<span>' + esc(q[0]) + '</span></a>';
-    }).join('') + '</div></div>';
+    return '<div class="hq">' + list.map(function (k) {
+      var q = QA[k]; return '<a class="hq-b" href="' + q[1] + '"' + (q[3] ? ' data-do="' + q[3] + '"' : '') + ' title="' + esc(q[0]) + '"><span class="hq-i">' + (I[q[2]] || '') + '</span><span class="hq-t">' + esc(QA_SHORT[k] || q[0]) + '</span></a>';
+    }).join('') + '</div>';
   }
   function bindQuick() {
-    document.querySelectorAll('.qa[data-do]').forEach(function (a) { a.addEventListener('click', function () { try { sessionStorage.setItem('su_do', a.dataset.do); } catch (e) {} }); });
+    document.querySelectorAll('.hq-b[data-do]').forEach(function (a) { a.addEventListener('click', function () { try { sessionStorage.setItem('su_do', a.dataset.do); } catch (e) {} }); });
   }
+  /* Accueil : bandeau de l'entreprise, « À faire aujourd'hui » (toutes les alertes au même endroit), actions, chiffres, ventes de la semaine. */
   function viewHome() {
     var today = cap(D_LONG.format(new Date()));
     var first = (S.owner && OWNERS[S.email].hello) || myName().split(' ')[0];
-    var body = '<div class="stack">' +
-      '<div class="head"><div><div class="muted">' + esc(today) + '</div><h1>Bonjour, ' + esc(first) + '</h1>' +
-      (S.owner ? '' : '<div class="muted small">' + esc(roleLabel()) + (S.staff.site ? ' · ' + esc(S.staff.site) : '') + '</div>') + '</div></div>' +
-      '<label class="search" id="sWrap">' + I.search + '<input id="bigSearch" type="search" autocomplete="off" placeholder="Chercher une page, une personne…" aria-label="Recherche"><span class="kbd">Ctrl K</span><div class="results" id="sRes" hidden></div></label>';
-    body += quickActions();
+    var role = S.owner ? 'owner' : (S.staff && S.staff.role) || '';
+    var can = function (roles) { return S.owner || roles.indexOf(role) >= 0; };
+    var money = can(['vendeur', 'comptable', 'agro']);
+    var body = '<div class="stack home">' +
+      '<div class="hero"><div class="hero-top"><div><div class="hero-d">' + esc(today) + '</div><h1>Bonjour ' + esc(first) + '</h1><div class="hero-s">' + (S.owner ? 'Voici votre entreprise aujourd\'hui' : esc(roleLabel()) + (S.staff.site ? ' · ' + esc(S.staff.site) : '')) + '</div></div>' +
+      '<img src="img/icon-192.png" alt="" class="hero-logo" onerror="this.remove()"></div>' +
+      (money ? '<div class="hero-k"><a href="#/caisse/jour"><span>Ventes du jour</span><b id="kSales">…</b><small id="kSalesSub">&nbsp;</small></a><a href="#/caisse/jour"><span>Espèces reçues</span><b id="kCash">…</b><small id="kCashSub">&nbsp;</small></a></div>' : '') + '</div>' +
+      '<label class="search" id="sWrap">' + I.search + '<input id="bigSearch" type="search" autocomplete="off" placeholder="Chercher une page, un client, une pièce…" aria-label="Recherche"><span class="kbd">Ctrl K</span><div class="results" id="sRes" hidden></div></label>' +
+      '<div class="card todo"><div class="card-h"><span>' + I.bell + ' À faire aujourd\'hui</span><span class="badge grey" id="tdN">…</span></div><div class="list" id="tdL"><div class="empty">Vérification…</div></div></div>' +
+      quickActions();
     if (S.owner) {
-      body +=
-        '<div class="grid4">' +
-        '<a class="card kpi" href="#/caisse/jour" style="text-decoration:none;color:inherit"><div class="t">Ventes d\'aujourd\'hui</div><div class="v ok" id="kSales">…</div><div class="small muted" id="kSalesSub">Caisse</div></a>' +
-        '<a class="card kpi" href="#/clients" style="text-decoration:none;color:inherit"><div class="t">Clients me doivent</div><div class="v warn" id="kDebt">…</div><div class="small muted" id="kDebtSub">Créances</div></a>' +
-        '<a class="card kpi" href="#/achats" style="text-decoration:none;color:inherit"><div class="t">Je dois aux fournisseurs</div><div class="v" id="kSupp">…</div><div class="small muted" id="kSuppSub">Dettes</div></a>' +
-        '<a class="card kpi" href="#/stock" style="text-decoration:none;color:inherit"><div class="t">Stock à commander</div><div class="v warn"><span id="kOut">…</span></div><div class="small muted"><span id="kProd">Produits</span></div></a>' +
-        '</div><div class="grid3">' +
-        '<div class="card"><div class="card-h"><span>Commandes boutiques <span class="muted small" id="kOrdersSub"></span></span><a href="#/commandes">Tout voir ›</a></div><div class="list" id="todo"><div class="empty">Chargement…</div></div></div>' +
-        '<div class="card"><div class="card-h">Équipe <a href="#/equipe">Gérer ›</a></div><div class="list" id="teamMini"><div class="empty">Chargement…</div></div></div>' +
-        '<div class="card"><div class="card-h">Récents <a href="#/journal">Journal ›</a></div><div class="list" id="recent"><div class="empty">Chargement…</div></div></div>' +
-        '</div>';
-    } else {
-      body += '<div class="note">' + I.shield + '<span>Votre espace « ' + esc(roleLabel()) + ' » : ' + esc((ROLES[S.staff.role] || {}).desc || '') + '. Le menu montre seulement ce qui vous concerne.</span></div>';
+      body += '<div class="grid2f hk">' +
+        '<a class="card kpi" href="#/clients"><div class="t">Clients me doivent</div><div class="v warn" id="kDebt">…</div><div class="small muted" id="kDebtSub">&nbsp;</div></a>' +
+        '<a class="card kpi" href="#/achats"><div class="t">Je dois aux fournisseurs</div><div class="v" id="kSupp">…</div><div class="small muted" id="kSuppSub">&nbsp;</div></a></div>' +
+        '<div class="card"><div class="card-h"><span>Ventes des 7 derniers jours</span><b id="wkT"></b></div><div class="wk" id="wk"><div class="empty">Chargement…</div></div></div>' +
+        '<div class="grid2f"><div class="card"><div class="card-h">Équipe <a href="#/equipe">Gérer ›</a></div><div class="list" id="teamMini"><div class="empty">Chargement…</div></div></div>' +
+        '<div class="card"><div class="card-h">Dernières actions <a href="#/journal">Journal ›</a></div><div class="list" id="recent"><div class="empty">Chargement…</div></div></div></div>';
     }
     body += '</div>';
     shell('accueil', body);
     bindSearch(); bindQuick();
+
+    /* « À faire aujourd'hui » : chaque source ajoute sa ligne ; on ne montre que ce que la personne peut traiter. */
+    var T = {}, ORDER = ['late', 'cmd', 'rdv', 'ready', 'stock', 'wa'];
+    var drawTodo = function () {
+      var el = document.getElementById('tdL'), n = document.getElementById('tdN'); if (!el) return;
+      var rows = ORDER.filter(function (k) { return T[k]; }).map(function (k) { var t = T[k]; return '<a class="item td ' + t.c + '" href="' + t.h + '"><span class="td-i">' + t.i + '</span><div class="grow"><b>' + esc(t.t) + '</b>' + (t.s ? '<div class="small muted">' + esc(t.s) + '</div>' : '') + '</div><span class="muted">›</span></a>'; });
+      el.innerHTML = rows.join('') || '<div class="item td ok"><span class="td-i">' + I.shield + '</span><div class="grow"><b>Tout est à jour</b><div class="small muted">Aucune alerte pour le moment.</div></div></div>';
+      if (n) { n.textContent = rows.length || '0'; n.className = 'badge' + (rows.length ? ' out' : ''); }
+    };
+    var setT = function (k, v) { if (v) T[k] = v; else delete T[k]; drawTodo(); };
+    var subs = [];
+    var dk = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date());
+    if (can(['vendeur', 'agro'])) subs.push(db.collection('orders').where('status', '==', 'nouvelle').onSnapshot(function (q) { setT('cmd', q.size ? { c: 'warn', i: I.truck, t: q.size + ' commande' + (q.size > 1 ? 's' : '') + ' du site à confirmer', s: 'Appeler le client puis confirmer', h: '#/commandes' } : null); }, function () {}));
+    if (can(['atelier'])) {
+      subs.push(db.collection('appointments').where('date', '==', dk).onSnapshot(function (q) { var n = 0; q.forEach(function (d) { if (d.data().status === 'prevu') n++; }); setT('rdv', n ? { c: 'info', i: I.cal, t: n + ' rendez-vous à l\'atelier aujourd\'hui', s: '', h: '#/atelier/rdv' } : null); }, function () {}));
+      subs.push(db.collection('repairs').where('status', '==', 'prete').onSnapshot(function (q) { setT('ready', q.size ? { c: 'ok', i: I.wrench, t: q.size + ' véhicule' + (q.size > 1 ? 's' : '') + ' prêt' + (q.size > 1 ? 's' : '') + ' à livrer', s: 'Facturer et prévenir le client', h: '#/atelier' } : null); }, function () {}));
+    }
+    if (can(['magasinier'])) subs.push(db.collection('products').onSnapshot(function (q) {
+      var out = 0; q.forEach(function (d) { var p = d.data(); if (p.unit === 'service') return; var al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0); if (typeof p.qty === 'number' ? p.qty <= al : p.inStock === false) out++; });
+      setT('stock', out ? { c: 'warn', i: I.box, t: out + ' pièce' + (out > 1 ? 's' : '') + ' à commander', s: 'Stock épuisé ou presque', h: (window.SU_OPTS || {}).reorder === false ? '#/stock' : '#/achats/commander' } : null);
+    }, function () {}));
+    if (can(['vendeur', 'comptable']) && window.SU_CLIENTS) window.SU_CLIENTS.watchDebts(function (D) {
+      var t = 0, n = {}, late = {}, lateT = 0;
+      D.sales.forEach(function (x) { if (x.status === 'annulee' || !(x.left > 0)) return; var k = x.clientKey || x.id; t += x.left; n[k] = 1; var at = x.oldAt ? new Date(x.oldAt) : toDate(x.at); if (at && Date.now() - at > 30 * 864e5) { late[k] = 1; lateT += x.left; } });
+      var nl = Object.keys(late).length;
+      setT('late', nl ? { c: 'out', i: I.cash, t: nl + ' client' + (nl > 1 ? 's' : '') + ' en retard de paiement', s: fmt(lateT) + ' F depuis plus de 30 jours · relancer en un clic', h: '#/clients/relance' } : null);
+      setTxt('kDebt', fmt(t) + ' F'); setTxt('kDebtSub', Object.keys(n).length + ' client(s) · Voir ›');
+    });
+    var W = (window.SU_OPTS || {}).wa || {};
+    if (S.owner && W.on && W.lastRun === new Date().toISOString().slice(0, 10)) setT('wa', { c: 'ok', i: I.bell, t: 'Rappels WhatsApp envoyés ce matin', s: 'Le détail est dans le Journal', h: '#/journal' });
+    if (!Object.keys(T).length) setTimeout(drawTodo, 2500);
+    if (money) subs.push(db.collection('sales').where('day', '==', dk).onSnapshot(function (q) {
+      var t = 0, n = 0, cash = 0, nc = 0; q.forEach(function (d) { var x = d.data(); if (x.status !== 'annulee') { t += x.total || 0; n++; if (x.pay === 'especes') { cash += x.total || 0; nc++; } } });
+      setTxt('kSales', fmt(t) + ' F'); setTxt('kSalesSub', n + ' vente' + (n > 1 ? 's' : '')); setTxt('kCash', fmt(cash) + ' F'); setTxt('kCashSub', nc + ' en espèces');
+    }, function () { setTxt('kSales', '—'); setTxt('kCash', '—'); }));
+    viewSubs.push.apply(viewSubs, subs);
     if (!S.owner) return;
 
-    var u1 = db.collection('orders').where('status', '==', 'nouvelle').onSnapshot(function (q) {
-      var auto = 0, agro = 0, rows = [];
-      q.forEach(function (d) { var o = d.data(); o.id = d.id; if (o.cat === 'bmw') auto++; else if (SU_IS_AGRO(o.cat)) agro++; rows.push(o); });
-      setTxt('kOrdersSub', 'Auto ' + auto + ' · Agro ' + agro);
-      rows.sort(function (a, b) { return (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0); });
-      var el = document.getElementById('todo'); if (!el) return;
-      el.innerHTML = rows.length ? rows.slice(0, 5).map(function (o) {
-        var shop = o.cat === 'bmw' ? 'Boutique Auto' : (SU_IS_AGRO(o.cat)) ? 'Boutique Agro' : 'Transport';
-        return '<a class="item" href="#/commandes/' + encodeURIComponent(o.id) + '"><div class="grow"><div class="ellipsis"><b>' + esc(o.no) + '</b> · ' + shop + '</div><div class="small muted ellipsis">' + esc(o.name) + ' · ' + fmt(o.total) + ' FCFA</div></div><span class="badge">Nouvelle</span></a>';
-      }).join('') : '<div class="empty">Aucune nouvelle commande.</div>';
-    }, function () { var el = document.getElementById('todo'); if (el) el.innerHTML = '<div class="empty">Lecture des commandes refusée.</div>'; });
-    var u2 = db.collection('products').onSnapshot(function (q) {
-      var out = 0; q.forEach(function (d) { var p = d.data(), al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0); if (typeof p.qty === 'number' ? p.qty <= al : p.inStock === false) out++; });
-      setTxt('kOut', out + ' produit' + (out > 1 ? 's' : '')); var ko = document.getElementById('kOut'); if (ko) ko.parentNode.className = 'v ' + (out ? 'warn' : 'ok'); setTxt('kProd', 'sur ' + q.size + ' produit' + (q.size > 1 ? 's' : '') + ' · Voir ›');
-    }, function () { setTxt('kOut', '—'); });
-    var u3 = db.collection('staff').onSnapshot(function (q) {
+    /* Ventes des 7 derniers jours, en barres. */
+    var days = []; for (var i = 6; i >= 0; i--) days.push(new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(Date.now() - i * 864e5)));
+    viewSubs.push(db.collection('sales').where('day', '>=', days[0]).onSnapshot(function (q) {
+      var tot = {}; days.forEach(function (d) { tot[d] = 0; }); q.forEach(function (d) { var x = d.data(); if (x.status !== 'annulee' && tot[x.day] != null) tot[x.day] += x.total || 0; });
+      var max = Math.max.apply(null, days.map(function (d) { return tot[d]; })) || 1, sum = days.reduce(function (t, d) { return t + tot[d]; }, 0), el = document.getElementById('wk'); if (!el) return;
+      var J = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
+      el.innerHTML = days.map(function (d, k) { var h = Math.round(tot[d] / max * 100); return '<div class="wk-c' + (k === 6 ? ' now' : '') + '" title="' + esc(fmt(tot[d])) + ' F"><div class="wk-v">' + (tot[d] ? esc(tot[d] >= 1e6 ? (Math.round(tot[d] / 1e5) / 10).toString().replace('.', ',') + ' M' : Math.round(tot[d] / 1e3) + ' k') : '') + '</div><div class="wk-b"><i style="height:' + Math.max(tot[d] ? 4 : 2, h) + '%"></i></div><span>' + J[new Date(d + 'T12:00:00').getDay()] + '</span></div>'; }).join('');
+      setTxt('wkT', fmt(sum) + ' F');
+    }, function () { var el = document.getElementById('wk'); if (el) el.innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
+    viewSubs.push(db.collection('staff').onSnapshot(function (q) {
       var el = document.getElementById('teamMini'); if (!el) return;
       var list = []; q.forEach(function (d) { list.push(d.data()); });
       var rows = Object.keys(OWNERS).map(function (e) { return '<div class="item"><span class="avatar own">' + esc(initials(OWNERS[e].name)) + '</span><div class="grow ellipsis"><b>' + esc(OWNERS[e].name) + '</b></div><span class="badge">' + esc(OWNERS[e].title) + '</span></div>'; });
       list.slice(0, 3).forEach(function (s) { var w = s.status !== 'actif'; rows.push('<div class="item"><span class="avatar' + (w ? ' wait' : '') + '">' + esc(initials(s.name || s.email)) + '</span><div class="grow ellipsis"><b>' + esc(s.name || s.email) + '</b></div><span class="badge' + (w ? ' grey' : '') + '">' + esc((ROLES[s.role] || {}).label || '') + '</span></div>'); });
       if (!list.length) rows.push('<a class="item" href="#/equipe"><div class="grow muted">Aucun gestionnaire. Inviter quelqu\'un ›</div></a>');
       el.innerHTML = rows.join('');
-    });
-    var u4 = db.collection('journal').orderBy('at', 'desc').limit(5).onSnapshot(function (q) {
+    }));
+    viewSubs.push(db.collection('journal').orderBy('at', 'desc').limit(5).onSnapshot(function (q) {
       var el = document.getElementById('recent'); if (!el) return;
       var rows = []; q.forEach(function (d) { var r = d.data(), t = toDate(r.at) || new Date(); rows.push('<div class="item" style="align-items:flex-start"><span class="time">' + D_TIME.format(t) + '</span><div class="grow">' + esc(r.text) + '</div></div>'); });
       el.innerHTML = rows.join('') || '<div class="empty">Aucune action pour le moment.</div>';
-    }, function () {});
-    var dk = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date());
-    var u5 = db.collection('sales').where('day', '==', dk).onSnapshot(function (q) {
-      var t = 0, n = 0, cash = 0; q.forEach(function (d) { var x = d.data(); if (x.status !== 'annulee') { t += x.total || 0; n++; if (x.pay === 'especes') cash += x.total || 0; } });
-      setTxt('kSales', fmt(t) + ' F'); setTxt('kSalesSub', n + ' vente' + (n > 1 ? 's' : '') + ' · espèces ' + fmt(cash) + ' F');
-    }, function () { setTxt('kSales', '—'); });
-    viewSubs.push(u1, u2, u3, u4, u5);
-    if (window.SU_CLIENTS) window.SU_CLIENTS.watchDebts(function (D) { var t = 0, n = {}; D.sales.forEach(function (x) { if (x.status !== 'annulee' && x.left > 0) { t += x.left; n[x.clientKey || x.id] = 1; } }); setTxt('kDebt', fmt(t) + ' F'); setTxt('kDebtSub', Object.keys(n).length + ' client(s) · Voir ›'); });
+    }, function () {}));
     if (window.SU_PURCH) window.SU_PURCH.watch(function (D) { var t = 0, n = 0; D.pur.forEach(function (x) { if (x.left > 0) { t += x.left; n++; } }); Object.keys(D.sup).forEach(function (k) { t -= D.sup[k].oldCredit || 0; }); t = Math.max(0, t); setTxt('kSupp', fmt(t) + ' F'); setTxt('kSuppSub', n + ' achat(s) non soldé(s) · Voir ›'); });
   }
   function bindSearch() {
