@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '69';
+  var APP_V = '70';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -544,7 +544,7 @@
       var ex = GS.v.filter(function (v) { return v.id === n || norm(v.plate) === n; });
       if (ex.length === 1 && n.length >= 4) return { direct: vLink(ex[0]), list: [['v', ex[0]]] };
       /* Sinon : noms, prénoms, numéros, matricules et VIN qui contiennent ce qui est écrit */
-      if (canC) GS.c.forEach(function (c) { if (low([c.name, c.lastName, c.firstName].join(' ')).indexOf(q) >= 0 || (d.length >= 4 && digits(c.phone).indexOf(d) >= 0)) hits.push(['c', c]); });
+      if (canC) GS.c.forEach(function (c) { if (low([c.name, c.lastName, c.firstName].join(' ')).indexOf(q) >= 0 || (n.length >= 4 && norm(c.name).indexOf(n) >= 0) || (d.length >= 4 && digits(c.phone).indexOf(d) >= 0)) hits.push(['c', c]); });
       GS.v.forEach(function (v) { if ((n.length >= 3 && (norm(v.plate || v.id).indexOf(n) >= 0 || norm(v.vin).indexOf(n) >= 0)) || low([v.clientName, v.brand, v.model].join(' ')).indexOf(q) >= 0) hits.push(['v', v]); });
       return { list: hits };
     };
