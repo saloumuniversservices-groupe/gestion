@@ -5,12 +5,14 @@
    - Fournitures et aménagement : comptés dans les dépenses.
    - Usage personnel : compté à part, hors des dépenses de l'entreprise (le comptable décide).
    Tout l'argent (paiements, frais, ventes de biens) entre tout seul dans les comptes de caisse et la comptabilité.
-   Réservé au gérant et au comptable. */
+   Achats pour l'entreprise : le gérant et le comptable. Patrimoine : seulement le gérant. */
 (function () {
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
   function A() { return window.SU; }
   function allowed() { var a = A(); return !!a.S.owner || a.can(['comptable']); }
+  /* Le patrimoine : seulement le gérant et la direction (pas le comptable). */
+  function boss() { var a = A(); return !!a.S.owner || a.can(['patron']); }
   function today() { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()); }
   function frD(k) { return k ? k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4) : ''; }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
@@ -29,7 +31,7 @@
   var UP = 'https://saloum-envoi.mbow72816.workers.dev/o/', PUB = 'https://medias.saloumuniversservices-groupe.com/';
   function sites() { return (window.SU_SITES || ['Cité Keur Gorgui']).filter(function (s) { return s !== 'Tous les lieux'; }); }
   function fail(e) { A().toast('Refusé (' + ((e && (e.code || e.message)) || 'erreur') + ')'); }
-  function locked() { var a = A(); a.shell('patrimoine', '<div class="card"><div class="empty">Réservé au gérant et au comptable.</div></div>'); }
+  function locked() { var a = A(); a.shell('patrimoine', '<div class="card"><div class="empty">Réservé au gérant.</div></div>'); }
 
   // ---------- Calculs ----------
   function buySum(b) { var paid = sum(b.pays, function (p) { return p.amount; }); return { total: +b.total || 0, paid: paid, left: Math.max(0, (+b.total || 0) - paid) }; }
@@ -53,7 +55,7 @@
     load: function () {
       var db = A().db;
       if (!allowed()) return Promise.resolve({ buys: [], assets: [] });
-      return Promise.all([list(db.collection('companyBuys')), list(db.collection('assets'))]).then(function (r) {
+      return Promise.all([list(db.collection('companyBuys')), boss() ? list(db.collection('assets')) : []]).then(function (r) {
         return { buys: r[0].filter(function (b) { return b.status !== 'annulee'; }), assets: r[1].filter(function (x) { return x.status !== 'annule'; }) };
       });
     },
@@ -237,7 +239,7 @@
       '<div class="card list" style="margin-top:10px">' + (b.lines || []).map(function (l) { return '<div class="item"><span class="grow">' + esc(l.label) + '<div class="small muted">' + a.fmt(l.qty) + ' × ' + a.fmt(l.price) + ' F</div></span><b>' + a.fmt(l.qty * l.price) + ' F</b></div>'; }).join('') +
       row('Total', a.fmt(s.total) + ' F', true) + (b.pays || []).map(function (p) { return row('Payé le ' + frD(p.date) + ' · ' + (MODES[p.mode] || p.mode), a.fmt(p.amount) + ' F'); }).join('') + (s.left && !off ? row('Reste à payer', '<b style="color:#c1502a">' + a.fmt(s.left) + ' F</b>') : '') + '</div>' +
       (b.kind === 'perso' ? '<div class="small muted" style="margin-top:8px">Usage personnel : cet argent est sorti de la caisse mais n\'est pas compté dans les dépenses de l\'entreprise. Le comptable décide comment le régulariser.</div>' : '') +
-      (b.kind === 'durable' ? '<div class="small muted" style="margin-top:8px">Ce matériel est rangé dans le <a href="#/patrimoine">patrimoine</a>.</div>' : '') +
+      (b.kind === 'durable' ? '<div class="small muted" style="margin-top:8px">Ce matériel est rangé dans le patrimoine de l\'entreprise' + (boss() ? ' : <a href="#/patrimoine">voir</a>' : '') + '.</div>' : '') +
       (off ? '' : photoCard(b.photos, 'Aucune photo. Ajoutez la facture ou le reçu.')) +
       (off ? '' : (s.left ? '<button class="btn full" id="bvPay">Payer le reste</button>' : '') + (a.S.owner ? '<button class="btn ghost danger full" id="bvX" style="margin-top:8px">Annuler cet achat</button>' : '')) +
       '<button class="btn ghost full" id="bvC" style="margin-top:8px">Fermer</button>',
@@ -268,7 +270,7 @@
   // =====================================================================
   var af = 'tous';
   window.SU_VIEWS.patrimoine = function (arg) {
-    if (!allowed()) return locked();
+    if (!boss()) return locked();
     if (arg) return viewAsset(arg);
     var a = A(), esc = a.esc, L = [];
     a.shell('patrimoine', '<div class="stack"><div class="head"><div><h1>Patrimoine de l\'entreprise</h1><div class="muted">Ce que l\'entreprise possède pour travailler et s\'agrandir : terrains, bâtiments, matériel. Ce n\'est pas du stock à vendre, mais un bien peut être vendu un jour.</div></div>' +
