@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '54';
+  var APP_V = '55';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -435,7 +435,7 @@
     var T = {}, ORDER = ['late', 'cmd', 'rdv', 'ready', 'stock', 'wa'];
     var drawTodo = function () {
       var el = document.getElementById('tdL'), n = document.getElementById('tdN'); if (!el) return;
-      var rows = ORDER.filter(function (k) { return T[k]; }).map(function (k) { var t = T[k]; return '<a class="item td ' + t.c + '" href="' + t.h + '"><span class="td-i">' + t.i + '</span><div class="grow"><b>' + esc(t.t) + '</b>' + (t.s ? '<div class="small muted">' + esc(t.s) + '</div>' : '') + '</div><span class="muted">›</span></a>'; });
+      var rows = ORDER.filter(function (k) { return T[k]; }).map(function (k) { var t = T[k]; return '<a class="item td ' + t.c + '" href="' + t.h + '"><span class="td-i">' + t.i + '</span><div class="grow"><b>' + esc(t.t) + '</b>' + (t.s ? '<div class="small muted">' + esc(t.s) + '</div>' : '') + '</div></a>'; });
       el.innerHTML = rows.join('') || '<div class="item td ok"><span class="td-i">' + I.shield + '</span><div class="grow"><b>Tout est à jour</b><div class="small muted">Aucune alerte pour le moment.</div></div></div>';
       if (n) { n.textContent = rows.length || '0'; n.className = 'badge' + (rows.length ? ' out' : ''); }
     };
@@ -476,6 +476,7 @@
       var J = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
       el.innerHTML = days.map(function (d, k) { var h = Math.round(tot[d] / max * 100); return '<div class="wk-c' + (k === 6 ? ' now' : '') + '" title="' + esc(fmt(tot[d])) + ' F"><div class="wk-v">' + (tot[d] ? esc(tot[d] >= 1e6 ? (Math.round(tot[d] / 1e5) / 10).toString().replace('.', ',') + ' M' : Math.round(tot[d] / 1e3) + ' k') : '') + '</div><div class="wk-b"><i style="height:' + Math.max(tot[d] ? 4 : 2, h) + '%"></i></div><span>' + J[new Date(d + 'T12:00:00').getDay()] + '</span></div>'; }).join('');
       setTxt('wkT', fmt(sum) + ' F');
+      if (!sum) el.insertAdjacentHTML('beforeend', '<div class="wk-0">Les ventes du nouveau logiciel s\'afficheront ici, jour par jour.</div>');
     }, function () { var el = document.getElementById('wk'); if (el) el.innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
     viewSubs.push(db.collection('staff').onSnapshot(function (q) {
       var el = document.getElementById('teamMini'); if (!el) return;
