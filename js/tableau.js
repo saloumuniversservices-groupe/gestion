@@ -247,11 +247,11 @@
     var rg = range(), name = (S.owner && a.OWNERS && a.OWNERS[S.email] && a.OWNERS[S.email].name) || (a.myName ? a.myName() : '');
     var sites = (window.SU_SITES || []).filter(function (s) { return !/^tous/i.test(s); });
     el.innerHTML = '<div class="db">' +
-      '<div class="db-top"><div><h1>' + greet() + ', ' + esc(String(name).toUpperCase()) + '</h1><div class="muted small">Chiffres réels de votre boutique · du ' + fr(rg[0]) + ' au ' + fr(rg[1]) + '</div></div>' +
+      '<div class="db-top"><div><h1>' + greet() + ', ' + esc(String(name).toUpperCase()) + '</h1><div class="muted small">Chiffres réels de votre boutique · du ' + fr(rg[0]) + ' au ' + fr(rg[1]) + '</div>' +
       '<div class="db-ctl"><div class="db-per">' + P.map(function (p) { return '<button class="' + (st.p === p[0] ? 'on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
       '<select class="input db-wh" id="dbW" aria-label="Entrepôt"><option value="">Tous les entrepôts</option>' + sites.map(function (s) { return '<option' + (st.site === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
-      '<button class="btn db-up" id="dbU">' + (I.refresh || '') + 'Actualiser</button>' +
-      '<button type="button" class="db-alb" id="dbAlB" aria-expanded="false" aria-controls="dbAlP"><span class="db-alb-i">' + (I.bell || '') + '</span><span class="db-alb-t"><b id="dbAlN">…</b><span>Alertes</span><small id="dbAlS">Toucher pour ouvrir</small></span></button></div></div>' +
+      '<button class="btn db-up" id="dbU">' + (I.refresh || '') + 'Actualiser</button></div></div>' +
+      '<button type="button" class="db-alb" id="dbAlB" aria-expanded="false" aria-controls="dbAlP"><span class="db-alb-i">' + (I.bell || '') + '</span><span class="db-alb-t"><b id="dbAlN">…</b><span>Alertes</span><small id="dbAlS">Toucher pour ouvrir</small></span></button></div>' +
       '<div class="db-alv" id="dbAlV" hidden></div><aside class="db-alp" id="dbAlP" aria-label="Alertes" hidden><div class="db-alp-h"><span class="db-alb-i">' + (I.bell || '') + '</span><b class="grow">Alertes</b><button type="button" class="icon-btn" id="dbAlX" aria-label="Replier les alertes">' + (I.close || '×') + '</button></div><div class="db-alp-b" id="dbAlL"><div class="empty">Chargement…</div></div></aside>' +
       (st.p === 'perso' ? '<div class="grid2f db-dates"><label class="field"><span>Du</span><input class="input" type="date" id="dbF" value="' + (st.from || rg[0]) + '"></label><label class="field"><span>Au</span><input class="input" type="date" id="dbT" value="' + (st.to || rg[1]) + '"></label></div>' : '') +
       '<div class="db-tiles">' + TILES.map(function (x) { return '<button class="db-t" data-t="' + x[0] + '"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (TI[x[2]] || I[x[2]] || '') + '</span><span><span class="db-l">' + x[1] + '</span><b>…</b></span></button>'; }).join('') + '</div>' +
