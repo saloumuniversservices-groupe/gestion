@@ -73,7 +73,7 @@
       '<div class="list">' + (cart.length ? cart.map(function (it, i) {
         return '<div class="item cart-it"><div class="grow"><div class="ellipsis"><b>' + esc(it.name) + '</b></div><div class="small muted">' + a.fmt(it.price) + ' F' + (it.unit !== 'piece' ? ' / ' + esc((window.SU_UNITS || {})[it.unit] || it.unit) : '') + '</div></div>' +
           '<div class="qty"><button class="icon-btn" data-m="' + i + '" aria-label="Moins">−</button><button class="qv" data-e="' + i + '" aria-label="Changer la quantité">' + a.fmt(it.qty) + '</button><button class="icon-btn" data-p="' + i + '" aria-label="Plus">+</button></div>' +
-          '<b class="lt">' + a.fmt(Math.round(it.qty * it.price)) + '</b></div>';
+          '<b class="lt">' + a.fmt(Math.round(it.qty * it.price)) + '</b><button type="button" class="x-btn" data-x="' + i + '" aria-label="Retirer ' + esc(it.name) + ' du panier" title="Retirer du panier">×</button></div>';
       }).join('') : '<div class="empty">Touchez un produit pour l\'ajouter.</div>') + '</div>' +
       (cart.length ? '<div class="item"><b class="grow">Total</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div><div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:8px"><button class="btn full" id="cPay">Encaisser</button><button class="btn ghost sm" id="cClear">Vider le panier</button></div>' : '');
     if (bar) bar.innerHTML = cart.length ? '<div class="grow"><div class="small muted">' + a.fmt(count()) + ' article' + (count() > 1 ? 's' : '') + '</div><b style="font-size:20px">' + a.fmt(t) + ' F</b></div><button class="btn ghost" id="cShow">Panier</button><button class="btn" id="cPay2">Encaisser</button>' : '';
@@ -82,6 +82,7 @@
     on('[data-m]', function () { var it = cart[+this.dataset.m]; it.qty -= 1; if (it.qty <= 0) cart.splice(+this.dataset.m, 1); drawCart(); });
     on('[data-p]', function () { var it = cart[+this.dataset.p]; var p = products.filter(function (x) { return x.id === it.pid; })[0], max = p ? S().qtyAt(p, site()) : null; if (max !== null && it.qty + 1 > max) return a.toast('Stock insuffisant'); it.qty += 1; drawCart(); });
     on('[data-e]', function () { qtySheet(+this.dataset.e); });
+    on('[data-x]', function () { cart.splice(+this.dataset.x, 1); drawCart(); });
     var pay = function () { paySheet(); };
     if (el.querySelector('#cPay')) el.querySelector('#cPay').onclick = pay;
     if (el.querySelector('#cClear')) el.querySelector('#cClear').onclick = function () { cart = []; drawCart(); };
