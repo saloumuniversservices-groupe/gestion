@@ -31,11 +31,12 @@ window.SU_COMPANY = {
 
 /* Rôles : chaque tâche ne voit que ses menus. */
 window.SU_ROLES = {
-  vendeur:    { label: "Vendeur / caisse",  desc: "Caisse, devis, commandes des boutiques, clients" },
-  magasinier: { label: "Magasinier",        desc: "Stock, réceptions fournisseurs, transferts, retours" },
-  atelier:    { label: "Chef d'atelier",    desc: "Réparations, rendez-vous, véhicules, pièces utilisées" },
-  comptable:  { label: "Comptable",         desc: "Factures, dépenses, créances, dettes, comptabilité OHADA" },
-  agro:       { label: "Responsable agro",  desc: "Boutique Agro : fruits, légumes, poissons, commandes" }
+  vendeur:    { label: "Vendeur / caisse",  desc: "Fait les ventes et voit seulement ses ventes du jour" },
+  ouvrier:    { label: "Ouvrier (mécanicien)", desc: "Voit les voitures à l'atelier et envoie les photos des pièces au bureau" },
+  atelier:    { label: "Chef d'atelier",    desc: "Réception des voitures, travaux, pièces, rendez-vous (sans les prix)" },
+  magasinier: { label: "Magasinier",        desc: "Entrées et sorties de stock, réceptions (sans les prix)" },
+  comptable:  { label: "Comptable",         desc: "Créances, achats, dépenses, factures, comptabilité" },
+  agro:       { label: "Responsable agro",  desc: "Ventes et commandes de la boutique Agro" }
 };
 
 /* Lieux de travail */

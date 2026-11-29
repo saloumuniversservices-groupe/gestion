@@ -7,7 +7,10 @@
   var FLOW = ['reception', 'diagnostic', 'reparation', 'prete', 'livree'];
   var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', credit: 'À crédit' };
   function A() { return window.SU; }
-  var canWork = function () { return A().can(['atelier', 'vendeur', 'magasinier']); };
+  var canWork = function () { return A().can(['atelier']); };
+  /* Les prix, la facture et les fiches clients : seulement les propriétaires et le comptable. */
+  var money = function () { var a = A(); return a.S.owner || a.can(['comptable']); };
+  var isOuvrier = function () { var a = A(); return !a.S.owner && a.S.staff && a.S.staff.role === 'ouvrier'; };
   function keyOf(p) { return window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(p) : String(p || '').replace(/\D/g, ''); }
   function plateN(p) { return String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
   /* Sous-totaux calculés tout seuls : pièces, main d'œuvre, diagnostic. */
@@ -21,6 +24,7 @@
   function today() { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()); }
 
   window.SU_VIEWS.atelier = function (arg) {
+    if (isOuvrier()) return arg ? viewJob(arg) : viewJobs();
     if (arg === 'rdv') return viewRdv();
     if (arg) return viewRepair(arg);
     var a = A(), esc = a.esc, f = 'encours';
@@ -35,15 +39,51 @@
       document.querySelectorAll('#rF .cnt').forEach(function (c) { var n = cnt[c.dataset.c]; c.textContent = n ? ' · ' + n : ''; });
       var rows = base.filter(function (r) { return f === 'tous' || (f === 'encours' ? ['reception', 'diagnostic', 'reparation', 'prete'].indexOf(r.status) >= 0 : r.status === f); });
       document.getElementById('rL').innerHTML = rows.length ? rows.map(function (r) {
-        return '<a class="item" href="#/atelier/' + esc(r.id) + '"><span class="plate">' + esc(r.plate || '—') + '</span><div class="grow"><b>' + esc(r.model || 'Véhicule') + '</b> · ' + esc(r.clientName || '') + '<div class="small muted ellipsis">' + esc(r.no) + ' · ' + esc(r.complaint || '') + ' · ' + a.fmt(total(r)) + ' F</div></div><span class="badge' + (r.status === 'prete' ? '' : ' grey') + '">' + STL[r.status] + '</span></a>';
+        return '<a class="item" href="#/atelier/' + esc(r.id) + '"><span class="plate">' + esc(r.plate || '—') + '</span><div class="grow"><b>' + esc(r.model || 'Véhicule') + '</b> · ' + esc(r.clientName || '') + '<div class="small muted ellipsis">' + esc(r.no) + ' · ' + esc(r.complaint || '') + (money() ? ' · ' + a.fmt(total(r)) + ' F' : '') + '</div></div><span class="badge' + (r.status === 'prete' ? '' : ' grey') + '">' + STL[r.status] + '</span></a>';
       }).join('') : '<div class="empty">' + (all.length ? 'Aucune réparation pour ce choix.' : 'Aucune réparation pour le moment.') + '</div>';
     };
     document.getElementById('rq').oninput = function (e) { q = e.target.value; draw(); };
     document.getElementById('rF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var n = document.getElementById('rN'); if (n) n.onclick = newRepair;
-    a.sub(a.db.collection('repairs').orderBy('createdAt', 'desc').limit(500).onSnapshot(function (s) { all = []; s.forEach(function (d) { var r = d.data(); r.id = d.id; all.push(r); }); draw(); }, function () { document.getElementById('rL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
+    a.sub(a.db.collection('repairs').orderBy('createdAt', 'desc').limit(500).onSnapshot(function (s) { all = []; s.forEach(function (d) { var r = d.data(); r.id = d.id; all.push(r); }); draw(); syncJobs(all); }, function () { document.getElementById('rL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   };
 
+  /* Fiche « travail » de l'ouvrier : la voiture et le travail, sans client, sans téléphone, sans prix. */
+  var ACTIVE = ['reception', 'diagnostic', 'reparation', 'prete'];
+  function jobOf(r) { return clean({ no: r.no || '', plate: r.plate || '', brand: r.brand || '', model: r.model || '', status: r.status || 'reception', complaint: String(r.complaint || '').slice(0, 500), diagnosis: String(r.diagnosis || '').slice(0, 1000), createdAt: r.createdAt || Date.now(), updatedAt: Date.now() }); }
+  var jobSeen = {};
+  function syncJobs(list) {
+    if (!(canWork() || money())) return; var a = A(), since = Date.now() - 120 * 864e5;
+    list.forEach(function (r) {
+      if (!r.id || (ACTIVE.indexOf(r.status) < 0 && !jobSeen[r.id] && (r.createdAt || 0) < since)) return;
+      var j = jobOf(r), sig = [j.no, j.plate, j.brand, j.model, j.status, j.complaint, j.diagnosis].join('|');
+      if (jobSeen[r.id] === sig) return; jobSeen[r.id] = sig;
+      a.db.collection('jobs').doc(r.id).set(j, { merge: true }).catch(function () {});
+    });
+  }
+  function viewJobs() {
+    var a = A(), esc = a.esc;
+    a.shell('atelier', '<div class="stack"><div class="head"><div><h1>Voitures à l\'atelier</h1><div class="muted">Touchez une voiture pour envoyer les photos des pièces au bureau.</div></div></div><div class="card list" id="jL"><div class="empty">Chargement…</div></div></div>');
+    a.sub(a.db.collection('jobs').where('status', 'in', ACTIVE).onSnapshot(function (q) {
+      var l = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); l.sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); });
+      document.getElementById('jL').innerHTML = l.length ? l.map(function (r) { return '<a class="item" href="#/atelier/' + esc(r.id) + '"><span class="plate">' + esc(r.plate || '—') + '</span><div class="grow"><b>' + esc([r.brand, r.model].filter(Boolean).join(' ') || 'Véhicule') + '</b><div class="small muted ellipsis">' + esc(r.complaint || '') + '</div></div><span class="badge grey">' + (r.photos || []).length + ' photo(s)</span></a>'; }).join('') : '<div class="empty">Aucune voiture à l\'atelier pour le moment.</div>';
+    }, function () { document.getElementById('jL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
+  }
+  function viewJob(id) {
+    var a = A(), esc = a.esc;
+    a.shell('atelier', '<div class="stack" id="jv"><div class="card"><div class="empty">Chargement…</div></div></div>');
+    a.sub(a.db.collection('jobs').doc(id).onSnapshot(function (d) {
+      var el = document.getElementById('jv'); if (!el) return;
+      if (!d.exists) { el.innerHTML = '<a href="#/atelier" class="small">‹ Voitures</a><div class="card"><div class="empty">Voiture introuvable.</div></div>'; return; }
+      var r = Object.assign({ id: d.id }, d.data()), ph = r.photos || [];
+      el.innerHTML = '<a href="#/atelier" class="small">‹ Voitures</a><div class="head"><div class="row" style="align-items:center"><span class="plate big">' + esc(r.plate) + '</span><div><h1 style="font-size:20px">' + esc([r.brand, r.model].filter(Boolean).join(' ') || 'Véhicule') + '</h1><div class="muted small">' + esc(r.no) + '</div></div></div><span class="badge grey">' + esc(STL[r.status] || '') + '</span></div>' +
+        '<div class="card"><div class="item" style="display:block"><div class="small muted">Travail demandé</div><div style="white-space:pre-line">' + esc(r.complaint || '—') + '</div></div>' + (r.diagnosis ? '<div class="item" style="display:block"><div class="small muted">Diagnostic</div><div style="white-space:pre-line">' + esc(r.diagnosis) + '</div></div>' : '') + '</div>' +
+        '<button class="btn full" id="jPh" style="height:52px;font-size:16px">' + a.I.plus + 'Prendre des photos et les envoyer au bureau</button>' +
+        '<div class="card"><div class="card-h">Photos envoyées <span class="muted small">' + ph.length + '</span></div>' + (ph.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;padding:10px 12px">' + ph.map(function (p) { return '<div><img src="' + esc(p.url) + '" alt="' + esc(KIND[p.kind] || '') + '" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;display:block;background:#f3f3f3"><span class="small" style="color:var(--' + (p.kind === 'ancienne' ? 'orange' : 'vert') + ')">' + esc(KIND[p.kind] || '') + '</span></div>'; }).join('') + '</div>' : '<div class="empty">Pas encore de photo. Photographiez l\'ancienne pièce puis la nouvelle.</div>') + '</div>' +
+        '<div class="note small">Les photos arrivent tout de suite dans le dossier de la voiture, au bureau. C\'est le bureau qui les envoie au client.</div>';
+      el.querySelector('#jPh').onclick = function () { photoAdd(r); };
+    }, function () { var el = document.getElementById('jv'); if (el) el.innerHTML = '<div class="card"><div class="empty">Lecture refusée.</div></div>'; }));
+  }
   /* Ne remplace pas une information déjà connue par une case laissée vide. */
   function clean(o) { Object.keys(o).forEach(function (k) { if (o[k] === '' || o[k] == null) delete o[k]; }); return o; }
   function newRepair(pref) {
@@ -102,9 +142,9 @@
             var b = a.db.batch(), ref = a.db.collection('repairs').doc();
             b.set(ref, r);
             b.set(a.db.collection('vehicles').doc(pk), { plate: plate, brand: r.brand, model: r.model, vin: vin, fuel: r.fuel, clientName: cn, lastName: ln, firstName: fn, phone: ph, clientKey: r.clientKey, km: r.km, updatedAt: Date.now() }, { merge: true });
-            if (r.clientKey.length >= 11) b.set(a.db.collection('clients').doc(r.clientKey), clean({ name: cn, lastName: ln, firstName: fn, address: ad, email: em, phone: ph, updatedAt: Date.now(), updatedBy: a.S.email }), { merge: true });
+            b.set(a.db.collection('jobs').doc(ref.id), jobOf(r));
             if (pref.rdvId) b.update(a.db.collection('appointments').doc(pref.rdvId), { status: 'arrive', repairId: ref.id });
-            return b.commit().then(function () { a.log('atelier', a.myName() + ' a ouvert ' + no + ' · ' + plate + ' (' + cn + ')'); return ref.id; });
+            return b.commit().then(function () { if (r.clientKey.length >= 11 && window.SU_SAVECLIENT) window.SU_SAVECLIENT(a.db, r.clientKey, clean({ name: cn, lastName: ln, firstName: fn, address: ad, email: em, phone: ph })); a.log('atelier', a.myName() + ' a ouvert ' + no + ' · ' + plate + ' (' + cn + ')'); return ref.id; });
           }).then(function (id) { close(); location.hash = '#/atelier/' + id; }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
         };
       });
@@ -113,25 +153,25 @@
   function viewRepair(id) {
     var a = A(), esc = a.esc, r = null, hist = [], debt = null, debtKey = '';
     a.shell('atelier', '<div class="stack" id="rv"><div class="card"><div class="empty">Chargement…</div></div></div>');
-    var loadDebt = function () { var k = r && (r.clientKey || keyOf(r.phone)); if (!k || k === debtKey || !window.SU_DOCS || !a.can(['vendeur', 'comptable', 'magasinier', 'agro', 'atelier'])) return; debtKey = k; window.SU_DOCS.openFor(k, r.saleId).then(function (l) { debt = l; draw(); }).catch(function () {}); };
+    var loadDebt = function () { var k = r && (r.clientKey || keyOf(r.phone)); if (!k || k === debtKey || !window.SU_DOCS || !money()) return; debtKey = k; window.SU_DOCS.openFor(k, r.saleId).then(function (l) { debt = l; draw(); }).catch(function () {}); };
     var draw = function () {
       var el = document.getElementById('rv'); if (!el) return;
       if (!r) { el.innerHTML = '<a href="#/atelier" class="small">‹ Atelier</a><div class="card"><div class="empty">Réparation introuvable.</div></div>'; return; }
       var idx = FLOW.indexOf(r.status), t = total(r), open = ['reception', 'diagnostic', 'reparation', 'prete'].indexOf(r.status) >= 0, wa = keyOf(r.phone);
       el.innerHTML = '<a href="#/atelier" class="small">‹ Atelier</a><div class="head"><div class="row" style="align-items:center"><span class="plate big">' + esc(r.plate) + '</span><div><h1 style="font-size:20px">' + esc([r.brand, r.model].filter(Boolean).join(' ') || 'Véhicule') + '</h1><div class="muted small">' + esc(r.no) + (r.km ? ' · ' + a.fmt(r.km) + ' km' : '') + (r.fuel ? ' · ' + esc(r.fuel) : '') + (r.vin ? ' · VIN ' + esc(r.vin) : '') + '</div></div></div><span class="badge' + (r.status === 'prete' ? '' : ' grey') + '">' + STL[r.status] + '</span></div>' +
-        '<div class="card"><div class="item"><div class="grow"><b>' + esc(r.clientName) + '</b><div class="small muted">' + esc([r.phone, r.email, r.address].filter(Boolean).join(' · ')) + '</div></div>' + (canWork() ? '<button class="btn sm ghost" id="rInfo">Modifier</button>' : '') + (wa ? '<a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/' + wa + '">WhatsApp</a>' : '') + '</div>' +
+        '<div class="card"><div class="item"><div class="grow"><b>' + esc(r.clientName) + '</b><div class="small muted">' + esc([r.phone, r.email, r.address].filter(Boolean).join(' · ')) + '</div></div>' + (money() ? '<button class="btn sm ghost" id="rInfo">Modifier</button>' : '') + (wa ? '<a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/' + wa + '">WhatsApp</a>' : '') + '</div>' +
         (debt && debt.length ? '<div class="item" style="display:block;background:var(--orange-clair)"><b style="color:var(--orange)">Ce client doit déjà ' + a.fmt(debt.reduce(function (t, x) { return t + x.left; }, 0)) + ' F</b><div class="small muted">' + debt.length + ' facture(s) pas encore payée(s) : ' + esc(debt.map(function (x) { return x.no; }).slice(0, 6).join(', ')) + '. Elles seront ajoutées toutes seules sur sa facture.</div></div>' : '') +
         '<div class="item" style="display:block"><div class="small muted">Problème décrit</div><div style="white-space:pre-line">' + esc(r.complaint || '—') + '</div></div>' +
         '<div class="item" style="display:block"><div class="row" style="justify-content:space-between"><span class="small muted">Diagnostic du mécanicien</span>' + (open && canWork() ? '<button class="btn sm ghost" id="rDg">Écrire</button>' : '') + '</div><div style="white-space:pre-line">' + esc(r.diagnosis || '—') + '</div></div></div>' +
-        photosCard(r, canWork() && r.status !== 'annulee') +
+        photosCard(r, (canWork() || money()) && r.status !== 'annulee') +
         (r.status !== 'annulee' ? '<div class="card steps">' + FLOW.map(function (s, i) { return '<div class="step' + (i <= idx ? ' done' : '') + '"><span class="dot2"></span><span class="grow">' + STL[s] + '</span></div>'; }).join('') + '</div>' : '') +
-        '<div class="card"><div class="card-h">Pièces <span class="muted small">sortent du stock</span>' + (open && canWork() ? '<button class="btn sm ghost" id="rAP">+ Pièce</button>' : '') + '</div><div class="list">' + ((r.parts || []).length ? r.parts.map(function (p, i) { return '<div class="item"><span class="grow">' + esc(p.name) + ' × ' + a.fmt(p.qty) + '</span><span class="muted">' + a.fmt(p.price) + ' F</span><b>' + a.fmt(Math.round(p.qty * p.price)) + ' F</b>' + (open && canWork() ? '<button class="icon-btn" data-rp="' + i + '" aria-label="Rendre la pièce au stock">' + a.I.close + '</button>' : '') + '</div>'; }).join('') : '<div class="empty">Aucune pièce.</div>') + '</div></div>' +
-        '<div class="card"><div class="card-h">Main d\'œuvre' + (open && canWork() ? '<button class="btn sm ghost" id="rAL">+ Travail</button>' : '') + '</div><div class="list">' + ((r.labor || []).length ? r.labor.map(function (l, i) { return '<div class="item"><span class="grow">' + esc(l.desc) + (l.who ? ' <span class="muted small">· ' + esc(l.who) + '</span>' : '') + '</span><b>' + a.fmt(l.amount) + ' F</b>' + (open && canWork() ? '<button class="icon-btn" data-rl="' + i + '" aria-label="Retirer">' + a.I.close + '</button>' : '') + '</div>'; }).join('') : '<div class="empty">Aucun travail noté.</div>') + '</div></div>' +
-        '<div class="card"><div class="card-h">Diagnostic facturé <span class="muted small">prix convenu avec le client</span>' + (open && canWork() ? '<button class="btn sm ghost" id="rAD">+ Diagnostic</button>' : '') + '</div><div class="list">' + ((r.diag || []).length ? r.diag.map(function (l, i) { return '<div class="item"><span class="grow">' + esc(l.desc) + (l.who ? ' <span class="muted small">· ' + esc(l.who) + '</span>' : '') + '</span><b>' + a.fmt(l.amount) + ' F</b>' + (open && canWork() ? '<button class="icon-btn" data-rd="' + i + '" aria-label="Retirer">' + a.I.close + '</button>' : '') + '</div>'; }).join('') : '<div class="empty">Aucun diagnostic facturé.</div>') + '</div></div>' +
+        '<div class="card"><div class="card-h">Pièces <span class="muted small">sortent du stock</span>' + (open && canWork() ? '<button class="btn sm ghost" id="rAP">+ Pièce</button>' : '') + '</div><div class="list">' + ((r.parts || []).length ? r.parts.map(function (p, i) { return '<div class="item"><span class="grow">' + esc(p.name) + ' × ' + a.fmt(p.qty) + '</span>' + (money() ? '<span class="muted">' + a.fmt(p.price) + ' F</span><b>' + a.fmt(Math.round(p.qty * p.price)) + ' F</b>' : '') + (open && canWork() ? '<button class="icon-btn" data-rp="' + i + '" aria-label="Rendre la pièce au stock">' + a.I.close + '</button>' : '') + '</div>'; }).join('') : '<div class="empty">Aucune pièce.</div>') + '</div></div>' +
+        (money() ? '<div class="card"><div class="card-h">Main d\'œuvre' + (open && money() ? '<button class="btn sm ghost" id="rAL">+ Travail</button>' : '') + '</div><div class="list">' + ((r.labor || []).length ? r.labor.map(function (l, i) { return '<div class="item"><span class="grow">' + esc(l.desc) + (l.who ? ' <span class="muted small">· ' + esc(l.who) + '</span>' : '') + '</span><b>' + a.fmt(l.amount) + ' F</b>' + (open && money() ? '<button class="icon-btn" data-rl="' + i + '" aria-label="Retirer">' + a.I.close + '</button>' : '') + '</div>'; }).join('') : '<div class="empty">Aucun travail noté.</div>') + '</div></div>' +
+        '<div class="card"><div class="card-h">Diagnostic facturé <span class="muted small">prix convenu avec le client</span>' + (open && money() ? '<button class="btn sm ghost" id="rAD">+ Diagnostic</button>' : '') + '</div><div class="list">' + ((r.diag || []).length ? r.diag.map(function (l, i) { return '<div class="item"><span class="grow">' + esc(l.desc) + (l.who ? ' <span class="muted small">· ' + esc(l.who) + '</span>' : '') + '</span><b>' + a.fmt(l.amount) + ' F</b>' + (open && money() ? '<button class="icon-btn" data-rd="' + i + '" aria-label="Retirer">' + a.I.close + '</button>' : '') + '</div>'; }).join('') : '<div class="empty">Aucun diagnostic facturé.</div>') + '</div></div>' +
         (function () { var s = sums(r); return '<div class="card list"><div class="item"><span class="grow">Pièces</span><span>' + a.fmt(s.parts) + ' F</span></div><div class="item"><span class="grow">Main d\'œuvre</span><span>' + a.fmt(s.mo) + ' F</span></div><div class="item"><span class="grow">Diagnostic</span><span>' + a.fmt(s.diag) + ' F</span></div>' +
           '<div class="item"><b class="grow">Total</b><b style="font-size:20px">' + a.fmt(s.total) + ' F</b></div>' +
-          (r.saleNo ? '<div class="item"><span class="grow muted">Facture ' + esc(r.saleNo) + '</span><span class="small">payé ' + a.fmt(r.paidNow != null ? r.paidNow : (r.paidWith === 'credit' ? 0 : s.total)) + ' F</span><button class="btn sm ghost" id="rSee">Voir la facture</button></div>' : '') + '</div>'; })() +
-        (canWork() ? actions(r) : '');
+          (r.saleNo ? '<div class="item"><span class="grow muted">Facture ' + esc(r.saleNo) + '</span><span class="small">payé ' + a.fmt(r.paidNow != null ? r.paidNow : (r.paidWith === 'credit' ? 0 : s.total)) + ' F</span><button class="btn sm ghost" id="rSee">Voir la facture</button></div>' : '') + '</div>'; })() : '') +
+        (canWork() || money() ? actions(r) : '');
       var on = function (i, f) { var b = el.querySelector('#' + i); if (b) b.onclick = f; };
       on('rDg', function () { textSheet('Diagnostic', r.diagnosis, function (v) { return a.db.collection('repairs').doc(id).update({ diagnosis: v }); }); });
       on('rAP', function () { partSheet(r); });
@@ -149,7 +189,7 @@
       el.querySelectorAll('[data-rd]').forEach(function (b) { b.onclick = function () { var l = (r.diag || []).slice(); l.splice(+b.dataset.rd, 1); a.db.collection('repairs').doc(id).update({ diag: l }); }; });
       el.querySelectorAll('[data-rl]').forEach(function (b) { b.onclick = function () { var l = (r.labor || []).slice(); l.splice(+b.dataset.rl, 1); a.db.collection('repairs').doc(id).update({ labor: l }); }; });
     };
-    a.sub(a.db.collection('repairs').doc(id).onSnapshot(function (d) { r = d.exists ? Object.assign({ id: d.id }, d.data()) : null; draw(); loadDebt(); }, function () { r = null; draw(); }));
+    a.sub(a.db.collection('repairs').doc(id).onSnapshot(function (d) { r = d.exists ? Object.assign({ id: d.id }, d.data()) : null; draw(); loadDebt(); if (r) syncJobs([r]); }, function () { r = null; draw(); }));
   }
   /* ---------- Photos des pièces : prises par le personnel, gardées dans l'historique du client ---------- */
   var UP = 'https://saloum-envoi.mbow72816.workers.dev/o/', GETP = 'https://saloum-envoi.mbow72816.workers.dev/p/', PUB = 'https://medias.saloumuniversservices-groupe.com/';
@@ -159,7 +199,7 @@
     return '<div class="card"><div class="card-h">Photos des pièces <span class="muted small">' + ph.length + '</span>' + (can ? '<button class="btn sm ghost" id="rPh">' + a.I.plus + 'Photo</button>' : '') + '</div>' +
       (ph.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;padding:10px 12px">' + ph.map(function (p, i) {
         return '<button type="button" data-ph="' + i + '" style="border:0;padding:0;background:none;text-align:left;cursor:pointer"><img src="' + esc(p.url) + '" alt="' + esc(KIND[p.kind] || '') + '" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;display:block;background:#f3f3f3"><span class="small" style="color:var(--' + (p.kind === 'ancienne' ? 'orange' : 'vert') + ')">' + esc(KIND[p.kind] || '') + '</span>' + (p.note ? '<span class="small muted ellipsis" style="display:block">' + esc(p.note) + '</span>' : '') + '</button>';
-      }).join('') + '</div><div style="padding:0 12px 12px"><button class="btn ghost full" id="rPhS">Envoyer les photos au client</button></div>' : '<div class="empty">Aucune photo. Photographiez l\'ancienne et la nouvelle pièce.</div>') + '</div>';
+      }).join('') + '</div>' + (money() ? '<div style="padding:0 12px 12px"><button class="btn ghost full" id="rPhS">Envoyer les photos au client</button></div>' : '') : '<div class="empty">Aucune photo. Photographiez l\'ancienne et la nouvelle pièce.</div>') + '</div>';
   }
   function shrink(file, max) {
     return new Promise(function (ok, ko) {
@@ -186,11 +226,13 @@
                 return fetch(UP + path, { method: 'PUT', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'image/jpeg' }, body: blob }).then(function (res) {
                   if (!res.ok) throw new Error('envoi ' + res.status);
                   done++; st.textContent = done + ' / ' + files.length + ' envoyée(s)';
-                  return a.db.collection('repairs').doc(r.id).update({ photos: firebase.firestore.FieldValue.arrayUnion({ url: PUB + path, path: path, kind: kind, note: note, at: Date.now(), by: a.S.email, byName: a.myName() }) });
+                  var ph = { url: PUB + path, path: path, kind: kind, note: note, at: Date.now(), by: a.S.email, byName: a.myName() }, U = firebase.firestore.FieldValue.arrayUnion(ph);
+                  var b = a.db.batch(); b.update(a.db.collection('repairs').doc(r.id), { photos: U }); b.set(a.db.collection('jobs').doc(r.id), { photos: U }, { merge: true });
+                  return b.commit();
                 });
               });
             }, Promise.resolve());
-          }).then(function () { a.log('atelier', a.myName() + ' a ajouté ' + done + ' photo(s) à ' + r.no + ' (' + r.plate + ')'); a.toast('Photo(s) enregistrée(s)'); close(); })
+          }).then(function () { a.log('atelier', a.myName() + ' a ajouté ' + done + ' photo(s) à ' + r.no + ' (' + r.plate + ')'); a.toast(isOuvrier() ? 'Photo(s) envoyée(s) au bureau' : 'Photo(s) enregistrée(s)'); close(); })
             .catch(function (e) { st.textContent = 'Envoi impossible (' + (e.message || 'erreur') + '). ' + done + ' photo(s) enregistrée(s).'; });
         };
       });
@@ -248,23 +290,24 @@
           var b = a.db.batch();
           b.update(a.db.collection('repairs').doc(r.id), up);
           if (r.vehicleId) b.set(a.db.collection('vehicles').doc(r.vehicleId), { brand: up.brand, model: up.model, vin: vin, fuel: up.fuel, clientName: up.clientName, lastName: ln, firstName: fn, phone: ph, clientKey: up.clientKey, updatedAt: Date.now() }, { merge: true });
-          if (up.clientKey.length >= 11) b.set(a.db.collection('clients').doc(up.clientKey), clean({ name: up.clientName, lastName: ln, firstName: fn, phone: ph, email: em, address: up.address, updatedAt: Date.now(), updatedBy: a.S.email }), { merge: true });
-          b.commit().then(function () { a.log('atelier', a.myName() + ' a modifié les infos de ' + r.no); close(); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+          b.set(a.db.collection('jobs').doc(r.id), jobOf(Object.assign({}, r, up)), { merge: true });
+          b.commit().then(function () { if (up.clientKey.length >= 11 && window.SU_SAVECLIENT) window.SU_SAVECLIENT(a.db, up.clientKey, clean({ name: up.clientName, lastName: ln, firstName: fn, phone: ph, email: em, address: up.address })); a.log('atelier', a.myName() + ' a modifié les infos de ' + r.no); close(); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
   }
   function actions(r) {
     var b = '', next = { reception: 'diagnostic', diagnostic: 'reparation', reparation: 'prete' }[r.status];
-    if (next) b += '<button class="btn ' + (next === 'prete' ? '' : 'ghost ') + 'full" data-go="' + next + '">Passer à « ' + STL[next] + ' »</button>';
-    if (r.status === 'prete' || r.status === 'reparation') b += '<button class="btn full" id="rInv">Facturer et livrer</button>';
-    if (['reception', 'diagnostic', 'reparation', 'prete'].indexOf(r.status) >= 0) b += '<button class="btn danger full" id="rX">Annuler la réparation</button>';
+    if (next && canWork()) b += '<button class="btn ' + (next === 'prete' ? '' : 'ghost ') + 'full" data-go="' + next + '">Passer à « ' + STL[next] + ' »</button>';
+    if (money() && (r.status === 'prete' || r.status === 'reparation')) b += '<button class="btn full" id="rInv">Facturer et livrer</button>';
+    if (money() && ['reception', 'diagnostic', 'reparation', 'prete'].indexOf(r.status) >= 0) b += '<button class="btn danger full" id="rX">Annuler la réparation</button>';
     return b;
   }
   function setSt(r, s) {
     var a = A();
     a.db.collection('repairs').doc(r.id).update({ status: s, history: firebase.firestore.FieldValue.arrayUnion({ st: s, at: Date.now(), by: a.S.email }) }).then(function () {
       a.log('atelier', a.myName() + ' : ' + r.no + ' (' + r.plate + ') → ' + STL[s]);
-      if (s === 'prete' && r.phone) {
+      syncJobs([Object.assign({}, r, { status: s })]);
+      if (s === 'prete' && r.phone && money()) {
         var txt = 'Bonjour ' + r.clientName + ', votre véhicule ' + r.plate + ' est prêt. Montant : ' + a.fmt(total(r)) + ' FCFA. Vous pouvez venir le récupérer.\n\nSaloum Automobile · ' + (window.SU_COMPANY || {}).name;
         a.sheet('<h2>Véhicule prêt</h2><div class="note" style="white-space:pre-line">' + a.esc(txt) + '</div><a class="btn full wa" target="_blank" rel="noopener" href="https://wa.me/' + keyOf(r.phone) + '?text=' + encodeURIComponent(txt) + '">Prévenir par WhatsApp</a><button class="btn ghost full" id="zNo">Plus tard</button>',
           function (el, close) { el.querySelector('#zNo').onclick = close; });
@@ -279,7 +322,7 @@
   function partSheet(r) {
     var a = A(), esc = a.esc, S = window.SU_STOCK, plist = [], sites = S.SITES.length ? S.SITES : ['Principal'];
     a.sheet('<h2>Ajouter une pièce</h2><label class="field"><span>Pièce du stock</span><input class="input" id="pQ" list="pDL" placeholder="Nom ou référence"><datalist id="pDL"></datalist></label>' +
-      '<div class="small muted" id="pInfo"></div><div class="grid2f"><label class="field"><span>Quantité</span><input class="input" id="pN" type="number" inputmode="decimal" step="any" min="0" value="1"></label><label class="field"><span>Prix facturé (F)</span><input class="input" id="pP" type="number" inputmode="numeric" min="0"></label></div>' +
+      '<div class="small muted" id="pInfo"></div><div class="grid2f"><label class="field"><span>Quantité</span><input class="input" id="pN" type="number" inputmode="decimal" step="any" min="0" value="1"></label><label class="field"' + (money() ? '' : ' hidden') + '><span>Prix facturé (F)</span><input class="input" id="pP" type="number" inputmode="numeric" min="0"></label></div>' +
       (sites.length > 1 ? '<label class="field"><span>Prise dans le stock de</span><select class="input" id="pS">' + sites.map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') + '</select></label>' : '') +
       '<button class="btn full" id="pGo">Ajouter (la pièce sort du stock)</button>',
       function (el, close) {

@@ -46,9 +46,11 @@
     return src ? '<img class="thumb" src="' + A().esc(src) + '" alt="" style="width:' + s + 'px;height:' + s + 'px" loading="lazy">'
       : '<span class="thumb ph" style="width:' + s + 'px;height:' + s + 'px">' + A().I.cube + '</span>';
   }
-  var canEdit = function (cat) { var a = A(); return a.can(['magasinier']) || (a.can(['agro']) && SU_IS_AGRO(cat)); };
-  var canCost = function () { return A().can(['magasinier', 'comptable', 'agro']); };
-  var canImport = function () { return A().can(['magasinier']); };
+  /* Fiches produits (nom, prix…) : seuls les propriétaires les modifient. Magasinier et agro : entrées et sorties de stock. */
+  var canEdit = function (cat) { return A().S.owner; };
+  var canMove = function (cat) { var a = A(); return a.S.owner || a.can(['magasinier']) || (a.can(['agro']) && SU_IS_AGRO(cat)); };
+  var canCost = function () { return A().can(['comptable']); };
+  var canImport = function () { return A().S.owner; };
 
   function watchProducts(cb) {
     var a = A();
@@ -70,8 +72,8 @@
     a.shell('stock',
       '<div class="stack"><div class="head"><div><h1>Produits et stock</h1><div class="muted" id="pCount">Chargement…</div></div><div class="row">' +
       (canImport() ? '<button class="btn ghost" id="impBtn">Importer</button>' : '') +
-      ((window.SU_OPTS || {}).labels !== false && a.can(['magasinier', 'agro']) ? '<button class="btn ghost" id="labBtn">Étiquettes QR</button>' : '') +
-      (a.can(['magasinier', 'agro']) ? '<button class="btn" id="addBtn">' + a.I.plus + 'Ajouter</button>' : '') + '</div></div>' +
+      ((window.SU_OPTS || {}).labels !== false && a.can(['magasinier']) ? '<button class="btn ghost" id="labBtn">Étiquettes QR</button>' : '') +
+      (a.S.owner ? '<button class="btn" id="addBtn">' + a.I.plus + 'Ajouter</button>' : '') + '</div></div>' +
       '<label class="search">' + a.I.search + '<input id="pq" type="search" autocomplete="off" placeholder="Nom, référence, code-barres, modèle…" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
       ('BarcodeDetector' in window ? '<button class="icon-btn" id="scanBtn" type="button" aria-label="Scanner un code-barres">' + SCAN + '</button>' : '') + '</label>' +
       '<div class="chips" id="pChips">' + chips.map(function (c) { return '<button class="chip' + (st.filter === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '<span class="cnt" data-c="' + c[0] + '"></span></button>'; }).join('') + '</div>' +
@@ -157,7 +159,7 @@
         (l === 'low' ? '<div class="note warn">Sous le seuil d\'alerte (' + alertOf(p) + '). Il faut en commander.</div>' : l === 'out' ? '<div class="note warn">En rupture : la boutique affiche « indisponible ».</div>' : l === 'unknown' ? '<div class="note">Ce produit n\'a pas encore été compté. Faites une « Entrée » ou « Corriger » pour enregistrer le stock réel.</div>' : '') +
         '<div class="card"><div class="card-h">Vue 360° <span class="muted small">' + (p.spin ? (p.spin.rows > 1 ? 'tour et dessus' : 'un tour') + ' · visible sur la boutique' : 'pas encore filmée') + '</span>' + (canEdit(p.cat) ? '<button class="btn sm ' + (p.spin ? 'ghost' : '') + '" id="spBtn">' + (p.spin ? 'Refaire' : 'Filmer en 360°') + '</button>' : '') + '</div>' + (p.spin ? '<div id="spV" style="padding:12px"><div class="empty">Chargement…</div></div>' : '<div class="empty small">Filmez la pièce en tournant autour pendant 10 secondes : le logiciel fabrique la vue 360° tout seul.</div>') + '</div>' +
         '<div class="card"><div class="card-h">Stock par lieu</div><div class="list">' + sites.map(function (s) { var v = p.stock && typeof p.stock[s] === 'number' ? p.stock[s] : null; return '<div class="item"><span class="grow">' + esc(s) + '</span><b>' + (v === null ? '—' : a.fmt(v) + ' ' + esc(unitN(p, v))) + '</b></div>'; }).join('') + '</div></div>' +
-        (canEdit(p.cat) ? '<div class="grid3 btns"><button class="btn ghost" data-mv="entree">+ Entrée</button><button class="btn ghost" data-mv="sortie">− Sortie</button><button class="btn ghost" data-mv="correction">Corriger</button></div>' : '') +
+        (canMove(p.cat) ? '<div class="grid3 btns"><button class="btn ghost" data-mv="entree">+ Entrée</button><button class="btn ghost" data-mv="sortie">− Sortie</button><button class="btn ghost" data-mv="correction">Corriger</button></div>' : '') +
         '<div class="card"><div class="card-h">Mouvements <span class="muted small">personne ne peut les effacer</span></div><div class="list" id="mvList">' +
         (moves.length ? moves.slice(0, 40).map(function (m) {
           var d = a.toDate(m.at) || new Date(), sign = m.delta > 0 ? '+' : '';

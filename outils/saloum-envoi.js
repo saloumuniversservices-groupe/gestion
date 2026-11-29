@@ -3,7 +3,7 @@
 // Lecture publique des images : https://medias.saloumuniversservices-groupe.com/<chemin>
 const PROJECT = 'suns-boutique';
 const OWNERS = ['mandiayembow4@gmail.com', 'sunsgroupesarl@gmail.com'];
-const ROLES = ['magasinier', 'agro'];
+const ROLES = []; // photos des produits : propriétaires seulement
 const ORIGINS = ['https://gestion.saloumuniversservices-groupe.com', 'https://saloumuniversservices-groupe.com'];
 const SITE = 'https://saloumuniversservices-groupe.com';
 const TYPES = ['image/jpeg', 'image/webp', 'image/png', 'model/gltf-binary', 'video/mp4'];
@@ -32,8 +32,8 @@ async function verify(tok) {
 async function allowed(email, tok, path) {
   email = email.toLowerCase();
   if (OWNERS.includes(email)) return true;
-  // Photos des pièces de l'atelier : aussi le personnel de l'atelier et les vendeurs.
-  const roles = /^photos\/rep-/.test(path || '') ? ROLES.concat(['atelier', 'vendeur']) : ROLES;
+  // Photos des pièces de l'atelier : aussi le chef d'atelier, les ouvriers et le comptable.
+  const roles = /^photos\/rep-/.test(path || '') ? ROLES.concat(['atelier', 'ouvrier', 'comptable']) : ROLES;
   const r = await fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/staff/' + encodeURIComponent(email), { headers: { Authorization: 'Bearer ' + tok } });
   if (!r.ok) return false;
   const f = (await r.json()).fields || {};

@@ -13,8 +13,8 @@
   function shopOf(o) { return o.cat === 'bmw' ? 'auto' : (SU_IS_AGRO(o.cat)) ? 'agro' : 'transport'; }
   function shopBadge(o) { var s = shopOf(o); return s === 'auto' ? '<span class="badge auto">Boutique Auto</span>' : s === 'agro' ? '<span class="badge">Boutique Agro</span>' : '<span class="badge grey">' + (o.type === 'devis' ? 'Devis' : 'Transport') + '</span>'; }
   function stBadge(s) { return '<span class="badge' + (s === 'nouvelle' ? '' : s === 'annulee' ? ' warn' : ' grey') + '">' + (STL[s] || s) + '</span>'; }
-  function mine(o) { var a = A(); if (a.S.owner || a.can(['vendeur', 'magasinier', 'comptable'])) return true; return a.can(['agro']) && shopOf(o) === 'agro'; }
-  function canAct() { return A().can(['vendeur', 'magasinier', 'agro']); }
+  function mine(o) { var a = A(); if (a.S.owner || a.can(['comptable'])) return true; return a.can(['agro']) && shopOf(o) === 'agro'; }
+  function canAct() { return A().can(['agro']); }
   function when(o) { var a = A(), t = o.createdAt ? new Date(o.createdAt) : null; if (!t) return ''; var d = Math.round((Date.now() - t) / 60000); return d < 60 ? 'il y a ' + Math.max(1, d) + ' min' : d < 1440 ? 'il y a ' + Math.round(d / 60) + ' h' : a.cap(a.D_DAY.format(t)); }
   function phoneWa(p) { var d = String(p || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
   function waText(o, s) {

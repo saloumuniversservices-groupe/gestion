@@ -14,14 +14,14 @@
   function priceOf(p) { return p.promo > 0 && p.promo < p.price ? p.promo : (p.price || 0); }
   function total() { return cart.reduce(function (t, it) { return t + Math.round(it.qty * it.price); }, 0); }
   function count() { return cart.reduce(function (t, it) { return t + (it.unit === 'kg' ? 1 : it.qty); }, 0); }
-  function canSell(p) { var a = A(); if (a.can(['vendeur', 'magasinier'])) return true; return a.can(['agro']) && SU_IS_AGRO(p.cat); }
+  function canSell(p) { var a = A(); if (a.can(['vendeur'])) return true; return a.can(['agro']) && SU_IS_AGRO(p.cat); }
   function phoneWa(p) { var d = String(p || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
 
   // ---------- Écran de vente ----------
   window.SU_VIEWS.caisse = function (arg) {
     if (arg === 'jour') return viewDay();
     var a = A(), esc = a.esc;
-    if (!a.can(['vendeur', 'magasinier', 'agro'])) return viewDay();
+    if (!a.can(['vendeur', 'agro'])) return viewDay();
     try { var pc = sessionStorage.getItem('su_cart'); if (pc) { cart = JSON.parse(pc); fromQuote = { id: sessionStorage.getItem('su_cartQuote') || '', client: JSON.parse(sessionStorage.getItem('su_cartClient') || '{}') }; ['su_cart', 'su_cartQuote', 'su_cartClient'].forEach(function (k) { sessionStorage.removeItem(k); }); } } catch (e) {}
     a.shell('caisse', '<div class="pos"><div class="pos-main stack">' +
       '<div class="head"><div><h1>Caisse</h1><div class="muted small">' + esc(site()) + ' · ' + esc(a.myName()) + '</div></div><a class="btn ghost" href="#/caisse/jour">Ventes du jour</a></div>' +
@@ -141,6 +141,13 @@
         };
       });
   }
+  /* Fiche client : créée si elle n'existe pas ; seuls les propriétaires et le comptable modifient une fiche existante. */
+  function saveClient(db, k, o) {
+    var a = A(), ref = db.collection('clients').doc(k); o.updatedAt = Date.now(); o.updatedBy = a.S.email;
+    if (a.S.owner || a.can(['comptable'])) return ref.set(o, { merge: true }).catch(function () {});
+    return ref.set(o).catch(function () {});
+  }
+  window.SU_SAVECLIENT = saveClient;
   function saveSale(pay) {
     var a = A(), db = a.db, where = site(), items = cart.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref, unit: x.unit, qty: x.qty, price: x.price, cat: x.cat || '', kind: x.unit === 'service' ? 'mo' : x.cat === 'bmw' ? 'piece' : 'produit' }; });
     var base = { items: items, total: total(), pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) }; base.act = SU_ACT_OF(items);
@@ -168,9 +175,9 @@
         base.no = 'V' + new Date().getFullYear() + '-' + pad(n);
         base.at = a.TS();
         tx.set(saleRef, base);
-        if (base.clientKey && base.client.name) tx.set(db.collection('clients').doc(base.clientKey), { name: base.client.name, phone: base.client.phone, updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true });
       });
     }).then(function () {
+      if (base.clientKey && base.client.name) saveClient(db, base.clientKey, { name: base.client.name, phone: base.client.phone });
       a.log(base.pay === 'credit' ? 'vente' : 'argent', a.myName() + ' : vente ' + base.no + ' · ' + a.fmt(base.total) + ' F (' + PAY[base.pay] + ')' + (base.client && base.client.name ? ' · ' + base.client.name : ''));
       return Object.assign({ id: saleRef.id }, base);
     });
@@ -228,9 +235,10 @@
   function viewDay() {
     var a = A(), esc = a.esc, today = dayKey(new Date());
     a.shell('caisse', '<div class="stack"><div class="head"><div><h1>Ventes du jour</h1><div class="muted">' + esc(a.cap(a.D_DAY.format(new Date()))) + '</div></div>' +
-      (a.can(['vendeur', 'magasinier', 'agro']) ? '<a class="btn" href="#/caisse">Retour à la caisse</a>' : '') + '</div>' +
+      (a.can(['vendeur', 'agro', 'comptable']) ? '<a class="btn" href="#/caisse">Retour à la caisse</a>' : '') + '</div>' +
       '<div class="grid4" id="dK"></div><div class="card list" id="dList"><div class="empty">Chargement…</div></div></div>');
     var q = a.db.collection('sales').where('day', '==', today);
+    if (!a.S.owner && !a.can(['comptable'])) q = q.where('by', '==', a.S.email); /* chacun ne voit que ses ventes du jour */
     a.sub(q.onSnapshot(function (r) {
       var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; if (a.S.owner || a.can(['comptable']) || x.by === a.S.email) l.push(x); });
       l.sort(function (x, y) { return (a.toDate(y.at) || new Date()) - (a.toDate(x.at) || new Date()); });

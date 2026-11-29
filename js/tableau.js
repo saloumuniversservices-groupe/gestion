@@ -1,6 +1,9 @@
-/* Gestion SU — Tableau de bord par période (comme l'ancien logiciel) : ventes, achats, retours, dus, factures, bénéfice.
-   Chaque chiffre = ancien logiciel (recopié jour par jour, jusqu'au jour du passage) + nouveau logiciel (calculé tout seul).
-   Traçabilité : toucher une case montre d'où vient le chiffre, mois par mois et pièce par pièce. Réservé au gérant et à l'entreprise. */
+/* Gestion SU — Page d'accueil du gérant : copie du tableau de bord de l'ancien logiciel (saau.seneges.com).
+   Mêmes cases, mêmes périodes, même méthode de calcul :
+   - Profit = ventes − prix d'achat des pièces vendues (premier entré, premier sorti) − dépenses. Les retours ne sont pas retirés.
+   - Ventes dues = ce qui reste à payer sur les ventes de la période.
+   Chaque chiffre = ancien logiciel (recopié jour par jour jusqu'au jour du passage) + nouveau logiciel (calculé tout seul).
+   Toucher une case montre d'où vient le chiffre (traçabilité). Réservé aux propriétaires. */
 (function () {
   'use strict';
   function A() { return window.SU; }
@@ -8,107 +11,261 @@
   function key(d) { return DK.format(d); }
   function addDays(k, n) { var d = new Date(k + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
   function fr(k) { return k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4); }
+  function ms(v) { var T = A().toDate; if (!v) return 0; if (typeof v === 'number') return v; var d = T(v); return d ? d.getTime() : 0; }
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-  var st = { p: 'mtd', from: '', to: '' }, legacy = null, legacyAt = 0;
+  var st = { p: '7', from: '', to: '', site: '' }, D = null, DAt = 0, last = null;
   var TILES = [
-    ['v', 'Ventes', 'cart'], ['a', 'Achats', 'box'], ['rv', 'Retours des ventes', 'log'], ['ra', 'Retours des achats', 'truck'],
-    ['dv', 'Ventes dues', 'cash'], ['da', 'Restant dû sur achats', 'doc'], ['f', 'Factures', 'grid'], ['p', 'Bénéfice', 'shield']
+    ['v', 'Ventes', 'cart', '#efe9fd', '#6d4fd8'], ['a', 'Achats', 'box', '#e8f1fc', '#2f6fc4'],
+    ['rv', 'Retour des ventes', 'log', '#fdf1e2', '#b8721b'], ['ra', 'Retour des achats', 'truck', '#fbe9f0', '#b4386a'],
+    ['dv', 'Ventes dues', 'cash', '#fdece6', '#c1502a'], ['da', 'Restant dû sur achats', 'doc', '#efe9fd', '#6d4fd8'],
+    ['f', 'Factures', 'grid', '#eef0f2', '#59636e'], ['p', 'Profit', 'shield', '#e7f5e4', '#2f8a2a']
   ];
+  var PAYN = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', Cash: 'Espèces', 'Credit Card': 'Carte bancaire', Check: 'Chèque', TPE: 'TPE', 'Western Union': 'Western Union', 'bank transfer': 'Virement', other: 'Autre', Wallet: 'Wallet' };
   function range() {
     var t = key(new Date());
     if (st.p === 'jour') return [t, t];
     if (st.p === '7') return [addDays(t, -6), t];
     if (st.p === '30') return [addDays(t, -29), t];
+    if (st.p === 'mtd') return [t.slice(0, 8) + '01', t];
     if (st.p === 'ytd') return [t.slice(0, 4) + '-01-01', t];
     if (st.p === 'perso' && st.from && st.to) return st.from <= st.to ? [st.from, st.to] : [st.to, st.from];
-    return [t.slice(0, 8) + '01', t];
-  }
-  function loadLegacy() {
-    if (legacy && Date.now() - legacyAt < 10 * 60e3) return Promise.resolve(legacy);
-    return A().db.collection('settings').doc('legacyStats').get().then(function (d) { legacy = d.exists ? d.data() : { days: {} }; legacyAt = Date.now(); return legacy; }).catch(function () { return { days: {} }; });
+    return [addDays(t, -6), t];
   }
   function all(q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); }
-  /* Chiffres du nouveau logiciel sur la période, avec la liste des pièces qui les composent. */
-  function fresh(f, t) {
-    var a = A(), db = a.db, T = a.toDate;
-    return Promise.all([all(db.collection('sales').where('day', '>=', f)), all(db.collection('payments')), all(db.collection('returns')), all(db.collection('purchases')), all(db.collection('supplierPayments')), all(db.collection('productsPrivate')), all(db.collection('products'))]).then(function (r) {
-      var cost = {}, svc = {}; r[5].forEach(function (p) { cost[p.id] = p.cost || 0; }); r[6].forEach(function (p) { if (p.unit === 'service') svc[p.id] = 1; });
-      var inR = function (k) { return k && k >= f && k <= t; };
-      var paid = {}; r[1].forEach(function (p) { paid[p.saleId] = (paid[p.saleId] || 0) + (p.amount || 0); });
-      var avoir = {}; r[2].forEach(function (x) { if (x.refundMode === 'avoir') avoir[x.saleId] = (avoir[x.saleId] || 0) + (x.amount || 0); });
-      var o = { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0, L: { v: [], a: [], rv: [], ra: [], dv: [], da: [], f: [], p: [] } };
-      r[0].forEach(function (s) {
-        if (s.status === 'annulee' || s.legacy || !inR(s.day)) return;
-        var c = 0; (s.items || []).forEach(function (i) { if (i.pid && !svc[i.pid] && i.kind !== 'mo' && i.kind !== 'diag') c += Math.round((i.qty || 0) * (cost[i.pid] || 0)); });
-        var tot = s.total || 0, pr = tot - c, who = (s.client && s.client.name) || 'Client au comptoir', row = { no: s.no, d: s.day, who: who, k: s.clientKey || '', id: s.id };
-        o.v += tot; o.f++; o.p += pr;
-        o.L.v.push(Object.assign({ m: tot }, row)); o.L.f.push(Object.assign({ m: tot }, row)); o.L.p.push(Object.assign({ m: pr, x: 'vente ' + a.fmt(tot) + ' F − coût ' + a.fmt(c) + ' F' }, row));
-        if (s.pay === 'credit') { var left = Math.max(0, tot - (paid[s.id] || 0) - (avoir[s.id] || 0)); if (left > 0) { o.dv += left; o.L.dv.push(Object.assign({ m: left, x: 'payé ' + a.fmt(paid[s.id] || 0) + ' F' }, row)); } }
+  function one(ref) { return ref.get().then(function (d) { return d.exists ? d.data() : null; }).catch(function () { return null; }); }
+
+  /* Tout ce qu'il faut, lu une fois (gardé 2 minutes ; « Actualiser » relit). */
+  function load(force) {
+    if (D && !force && Date.now() - DAt < 120e3) return Promise.resolve(D);
+    var db = A().db, O = db.collection('ownerData');
+    return one(O.doc('legacy-meta')).then(function (meta) {
+      var years = (meta && meta.years) || [];
+      return Promise.all([
+        Promise.all(years.map(function (y) { return one(O.doc('legacy-' + y)); })), one(O.doc('legacyStats')),
+        all(db.collection('sales').where('day', '>=', '2020-01-01')), all(db.collection('payments')), all(db.collection('returns')),
+        all(db.collection('purchases')), all(db.collection('supplierPayments')), all(db.collection('expenses')),
+        all(db.collection('products')), all(db.collection('productsPrivate')), all(db.collection('stockMoves').where('type', '==', 'import'))
+      ]).then(function (r) {
+        var days = {};
+        r[0].forEach(function (y) { if (y && y.days) Object.keys(y.days).forEach(function (k) { days[k] = y.days[k]; }); });
+        if (!Object.keys(days).length && r[1] && r[1].days) days = r[1].days; // ancienne copie (sans les détails)
+        D = { meta: meta || (r[1] ? { upTo: r[1].upTo } : {}), days: days, sales: r[2].filter(function (s) { return !s.legacy && s.status !== 'annulee'; }), payments: r[3], returns: r[4],
+          purchases: r[5].filter(function (p) { return !/^saau-/.test(p.id) && p.status !== 'annulee'; }), spay: r[6], expenses: r[7].filter(function (x) { return x.status !== 'annulee' && !x.legacy; }),
+          products: r[8], priv: r[9], opening: r[10] };
+        fifo(D); DAt = Date.now(); return D;
       });
-      r[2].forEach(function (x) {
-        var k = x.at ? key(T(x.at) || new Date(0)) : ''; if (!inR(k)) return;
-        var back = 0; (x.items || []).forEach(function (i) { if (i.pid && !svc[i.pid]) back += Math.round((i.qty || 0) * (cost[i.pid] || 0)); });
-        o.rv += x.amount || 0; o.p -= (x.amount || 0) - back;
-        o.L.rv.push({ no: x.no || x.saleNo || 'Retour', d: k, who: x.clientName || (x.client && x.client.name) || '', k: x.clientKey || '', m: x.amount || 0, x: 'facture ' + (x.saleNo || '') });
-        o.L.p.push({ no: x.no || 'Retour', d: k, who: 'retour sur ' + (x.saleNo || ''), m: -((x.amount || 0) - back) });
-      });
-      var spaid = {}; r[4].forEach(function (p) { spaid[p.purchaseId] = (spaid[p.purchaseId] || 0) + (p.amount || 0); });
-      r[3].forEach(function (p) {
-        if (/^saau-/.test(p.id) || p.status === 'annulee') return;
-        var d = p.date || (p.createdAt ? key(new Date(p.createdAt)) : ''); if (!inR(d)) return;
-        var row = { no: p.no, d: d, who: p.supplierName || (p.supplier && p.supplier.name) || '', pid: p.id };
-        o.a += p.total || 0; o.L.a.push(Object.assign({ m: p.total || 0 }, row));
-        if (p.avoir) { o.ra += p.avoir; o.L.ra.push(Object.assign({ m: p.avoir }, row)); }
-        var left = Math.max(0, (p.total || 0) - (p.avoir || 0) - (spaid[p.id] || 0) - (p.oldPaid || 0)); if (left > 0) { o.da += left; o.L.da.push(Object.assign({ m: left }, row)); }
-      });
-      return o;
     });
   }
-  function old(f, t) {
-    var L = (legacy && legacy.days) || {}, o = { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0, M: {} };
-    Object.keys(L).forEach(function (k) {
-      if (k < f || k > t) return; var x = L[k], m = k.slice(0, 7), M = o.M[m] = o.M[m] || { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0, n: 0 };
-      ['v', 'a', 'rv', 'ra', 'dv', 'da', 'f', 'p'].forEach(function (c) { o[c] += +x[c] || 0; M[c] += +x[c] || 0; }); M.n++;
+
+  /* Prix d'achat des pièces vendues, « premier entré, premier sorti » (comme l'ancien logiciel).
+     Lots : stock repris de l'ancien logiciel (à son prix d'achat), puis chaque réception fournisseur, dans l'ordre.
+     Chaque vente prend dans le lot le plus ancien. Main d'œuvre et diagnostic : coût 0. */
+  function fifo(D) {
+    var cost = {}, svc = {}, lots = {}, ev = [];
+    D.priv.forEach(function (p) { cost[p.id] = p.openCost != null ? p.openCost : (p.cost || 0); });
+    D.products.forEach(function (p) { if (p.unit === 'service') svc[p.id] = 1; });
+    D.opening.forEach(function (m) { if (m.delta > 0) ev.push({ t: ms(m.at), add: { pid: m.productId, q: m.delta, c: cost[m.productId] || 0 } }); });
+    D.purchases.forEach(function (p) { if (p.status !== 'recue' && !p.receivedAt) return; (p.items || []).forEach(function (it) { ev.push({ t: p.receivedAt || p.createdAt || 0, add: { pid: it.pid, q: it.qty || 0, c: it.cost || 0 } }); }); });
+    D.sales.forEach(function (s) { ev.push({ t: ms(s.at) || new Date(s.day + 'T12:00:00Z').getTime(), sale: s }); });
+    ev.sort(function (x, y) { return x.t - y.t || (x.add ? -1 : 1); });
+    var lastCost = {};
+    ev.forEach(function (e) {
+      if (e.add) { (lots[e.add.pid] = lots[e.add.pid] || []).push({ q: e.add.q, c: e.add.c }); lastCost[e.add.pid] = e.add.c; return; }
+      var s = e.sale, c = 0, det = [];
+      (s.items || []).forEach(function (i) {
+        if (!i.pid || svc[i.pid] || i.kind === 'mo' || i.kind === 'diag') return;
+        var need = i.qty || 0, L = lots[i.pid] || [], got = 0;
+        while (need > 1e-9 && L.length) { var l = L[0], take = Math.min(need, l.q); got += take * l.c; l.q -= take; need -= take; if (l.q <= 1e-9) L.shift(); }
+        if (need > 1e-9) got += need * (lastCost[i.pid] != null ? lastCost[i.pid] : (cost[i.pid] || 0)); // plus de lot : dernier prix connu
+        c += got; det.push(i.name + ' : ' + A().fmt(Math.round(got)) + ' F');
+      });
+      s._cost = Math.round(c); s._costDet = det;
     });
-    return o;
   }
-  var last = null;
-  function render(el) {
-    var a = A(), esc = a.esc, I = a.I || {};
-    var P = [['jour', 'Aujourd\'hui'], ['7', '7 jours'], ['30', '30 jours'], ['mtd', 'Ce mois'], ['ytd', 'Cette année'], ['perso', 'Choisir']];
-    var rg = range();
-    el.innerHTML = '<div class="card-h"><span>Tableau de bord</span><span class="small muted" id="tbR">du ' + fr(rg[0]) + ' au ' + fr(rg[1]) + '</span></div>' +
-      '<div class="chips tb-p" style="padding:10px 14px 0">' + P.map(function (p) { return '<button class="chip' + (st.p === p[0] ? ' on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
-      (st.p === 'perso' ? '<div class="grid2f" style="padding:8px 14px 0"><label class="field"><span>Du</span><input class="input" type="date" id="tbF" value="' + (st.from || rg[0]) + '"></label><label class="field"><span>Au</span><input class="input" type="date" id="tbT" value="' + (st.to || rg[1]) + '"></label></div>' : '') +
-      '<div class="tb-g" id="tbG">' + TILES.map(function (x) { return '<button class="tb-t' + (x[0] === 'p' ? ' pro' : '') + '" data-t="' + x[0] + '"><span class="tb-i">' + (I[x[2]] || '') + '</span><span class="tb-l">' + x[1] + '</span><b>…</b></button>'; }).join('') + '</div>' +
-      '<div class="small muted" style="padding:0 14px 12px" id="tbN"></div>';
-    el.querySelector('.tb-p').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; st.p = b.dataset.p; render(el); };
-    var fi = el.querySelector('#tbF'), ti = el.querySelector('#tbT');
+
+  function siteOk(s) { return !st.site || (s.site || '') === st.site; }
+  /* Calcul d'une période : ancien (jours recopiés) + nouveau. */
+  function compute(f, t) {
+    var a = A(), up = D.meta.upTo || '', inR = function (k) { return k && k >= f && k <= t; };
+    var o = { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0, O: { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0 }, M: {}, L: { v: [], a: [], rv: [], ra: [], dv: [], da: [], f: [], p: [] },
+      day: {}, pm: {}, cu: {}, pd: {}, legacyIn: false };
+    var bump = function (k, c, v) { var d = o.day[k] = o.day[k] || { v: 0, a: 0, ps: 0, pr: 0 }; d[c] += v; };
+    /* Ancien logiciel (tous les entrepôts seulement). */
+    if (!st.site) Object.keys(D.days).forEach(function (k) {
+      if (!inR(k)) return; var x = D.days[k], m = k.slice(0, 7), M = o.M[m] = o.M[m] || { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0, n: 0 }; o.legacyIn = true;
+      ['v', 'a', 'rv', 'ra', 'dv', 'da', 'f', 'p'].forEach(function (c) { var v = +x[c] || 0; o.O[c] += v; M[c] += v; }); M.n++;
+      bump(k, 'v', +x.v || 0); bump(k, 'a', +x.a || 0); bump(k, 'ps', +x.ps || 0); bump(k, 'pr', +x.pr || 0);
+      if (x.pm) Object.keys(x.pm).forEach(function (n) { var nn = PAYN[n] || n; o.pm[nn] = (o.pm[nn] || 0) + x.pm[n]; });
+      if (x.cu) Object.keys(x.cu).forEach(function (n) { var nn = n === 'walk-in-customer' ? 'Client au comptoir' : n, c = o.cu[nn] = o.cu[nn] || [0, 0]; c[0] += x.cu[n][0]; c[1] += x.cu[n][1]; });
+      if (x.pd) Object.keys(x.pd).forEach(function (code) { var nm = ((D.meta.names || {})[code] || code).trim().toUpperCase(), c = o.pd[nm] = o.pd[nm] || [0, 0, 0]; c[0] += x.pd[code][0]; c[1] += x.pd[code][1]; c[2] += x.pd[code][2]; });
+    });
+    /* Nouveau logiciel. */
+    var paid = {}, avoir = {};
+    D.payments.forEach(function (p) { paid[p.saleId] = (paid[p.saleId] || 0) + (p.amount || 0); });
+    D.returns.forEach(function (x) { if (x.refundMode === 'avoir') avoir[x.saleId] = (avoir[x.saleId] || 0) + (x.amount || 0); });
+    var N = { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0 };
+    D.sales.forEach(function (s) {
+      if (!inR(s.day) || !siteOk(s)) return;
+      var tot = s.total || 0, who = (s.client && s.client.name) || 'Client au comptoir', row = { no: s.no, d: s.day, who: who, k: s.clientKey || '' };
+      N.v += tot; N.f++; N.p += tot - (s._cost || 0);
+      o.L.v.push(Object.assign({ m: tot }, row)); o.L.f.push(Object.assign({ m: 1 }, row));
+      o.L.p.push(Object.assign({ m: tot - (s._cost || 0), x: 'vente ' + a.fmt(tot) + ' F − achat ' + a.fmt(s._cost || 0) + ' F' + (s._costDet && s._costDet.length ? ' (' + s._costDet.join(', ') + ')' : '') }, row));
+      bump(s.day, 'v', tot);
+      if (s.pay === 'credit') { var left = Math.max(0, tot - (paid[s.id] || 0) - (avoir[s.id] || 0)); if (left > 0) { N.dv += left; o.L.dv.push(Object.assign({ m: left, x: 'payé ' + a.fmt(paid[s.id] || 0) + ' F' }, row)); } }
+      else { o.pm[PAYN[s.pay] || s.pay] = (o.pm[PAYN[s.pay] || s.pay] || 0) + tot; bump(s.day, 'pr', tot); }
+      var c = o.cu[who] = o.cu[who] || [0, 0]; c[0]++; c[1] += tot;
+      var seen = {}; (s.items || []).forEach(function (i) { var nm = String(i.name || '').trim().toUpperCase(), p = o.pd[nm] = o.pd[nm] || [0, 0, 0]; if (!seen[nm]) { p[0]++; seen[nm] = 1; } p[1] += i.qty || 0; p[2] += Math.round((i.qty || 0) * (i.price || 0)); });
+    });
+    D.payments.forEach(function (p) { var k = key(new Date(ms(p.at))); if (!inR(k)) return; var nn = PAYN[p.mode] || p.mode || 'Espèces'; o.pm[nn] = (o.pm[nn] || 0) + (p.amount || 0); bump(k, 'pr', p.amount || 0); });
+    D.returns.forEach(function (x) {
+      var k = key(new Date(ms(x.at))); if (!inR(k)) return;
+      N.rv += x.amount || 0; o.L.rv.push({ no: x.no || x.saleNo || 'Retour', d: k, who: x.clientName || (x.client && x.client.name) || '', k: x.clientKey || '', m: x.amount || 0, x: 'facture ' + (x.saleNo || '') });
+    });
+    D.expenses.forEach(function (x) {
+      var k = x.date || key(new Date(ms(x.at))); if (!inR(k) || st.site) return;
+      N.p -= x.amount || 0; o.L.p.push({ no: 'Dépense', d: k, who: (((window.SU_PURCH || {}).EXP || {})[x.cat] || x.cat || '') + (x.note ? ' · ' + x.note : ''), m: -(x.amount || 0) });
+    });
+    var spaid = {}; D.spay.forEach(function (p) { spaid[p.purchaseId] = (spaid[p.purchaseId] || 0) + (p.amount || 0); var k = key(new Date(ms(p.at))); if (inR(k)) bump(k, 'ps', p.amount || 0); });
+    D.purchases.forEach(function (p) {
+      var d = p.date || (p.createdAt ? key(new Date(p.createdAt)) : ''); if (!inR(d) || !siteOk(p)) return;
+      var row = { no: p.no, d: d, who: p.supplierName || '', pid: p.id };
+      N.a += p.total || 0; o.L.a.push(Object.assign({ m: p.total || 0 }, row)); bump(d, 'a', p.total || 0);
+      if (p.avoir) { N.ra += p.avoir; o.L.ra.push(Object.assign({ m: p.avoir }, row)); }
+      var left = Math.max(0, (p.total || 0) - (p.avoir || 0) - (spaid[p.id] || 0) - (p.oldPaid || 0)); if (left > 0) { N.da += left; o.L.da.push(Object.assign({ m: left }, row)); }
+    });
+    o.N = N; ['v', 'a', 'rv', 'ra', 'dv', 'da', 'f', 'p'].forEach(function (c) { o[c] = o.O[c] + N[c]; });
+    o.up = up; return o;
+  }
+
+  function greet() { var h = +new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', hour: 'numeric', hour12: false }).format(new Date()); return h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir'; }
+  function cfa(v) { return A().fmt(Math.round(v)) + ' CFA'; }
+  function short(v) { v = Math.round(v); return Math.abs(v) >= 1e6 ? (Math.round(v / 1e5) / 10).toString().replace('.', ',') + ' M' : Math.abs(v) >= 1e3 ? Math.round(v / 1e3) + ' k' : String(v); }
+
+  /* Graphiques simples, dessinés en SVG. */
+  function buckets(f, t, day) {
+    var n = Math.round((new Date(t) - new Date(f)) / 864e5) + 1, out = [];
+    if (n <= 31) { for (var k = f; k <= t; k = addDays(k, 1)) out.push({ l: k.slice(8, 10) + '/' + k.slice(5, 7), d: day[k] || {} }); return out; }
+    var M = {}; Object.keys(day).forEach(function (k) { if (k < f || k > t) return; var m = k.slice(0, 7), x = M[m] = M[m] || { v: 0, a: 0, ps: 0, pr: 0 }; ['v', 'a', 'ps', 'pr'].forEach(function (c) { x[c] += day[k][c] || 0; }); });
+    for (var m = f.slice(0, 7); m <= t.slice(0, 7);) { out.push({ l: MOIS[+m.slice(5) - 1].slice(0, 4) + ' ' + m.slice(2, 4), d: M[m] || {} }); var y = +m.slice(0, 4), mm = +m.slice(5) + 1; if (mm > 12) { mm = 1; y++; } m = y + '-' + String(mm).padStart(2, '0'); }
+    return out;
+  }
+  function bars(B, k1, k2, c1, c2, n1, n2) {
+    var W = 640, H = 200, P = 34, max = Math.max.apply(null, B.map(function (b) { return Math.max(b.d[k1] || 0, b.d[k2] || 0); })) || 1, w = (W - P) / B.length;
+    var g = ''; for (var i = 0; i <= 4; i++) { var y = 10 + (H - 40) * i / 4; g += '<line x1="' + P + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" class="db-gl"/><text x="' + (P - 4) + '" y="' + (y + 3) + '" class="db-ax" text-anchor="end">' + short(max * (4 - i) / 4) + '</text>'; }
+    var bw = Math.max(2, Math.min(18, w / 3));
+    B.forEach(function (b, i) {
+      var x = P + i * w + w / 2, h1 = (H - 40) * (b.d[k1] || 0) / max, h2 = (H - 40) * (b.d[k2] || 0) / max;
+      g += '<rect x="' + (x - bw - 1) + '" y="' + (H - 30 - h1) + '" width="' + bw + '" height="' + h1 + '" rx="2" fill="' + c1 + '"><title>' + b.l + ' · ' + n1 + ' ' + A().fmt(Math.round(b.d[k1] || 0)) + ' F</title></rect>';
+      g += '<rect x="' + (x + 1) + '" y="' + (H - 30 - h2) + '" width="' + bw + '" height="' + h2 + '" rx="2" fill="' + c2 + '"><title>' + b.l + ' · ' + n2 + ' ' + A().fmt(Math.round(b.d[k2] || 0)) + ' F</title></rect>';
+      if (B.length <= 12 || i % Math.ceil(B.length / 10) === 0) g += '<text x="' + x + '" y="' + (H - 14) + '" class="db-ax" text-anchor="middle">' + b.l + '</text>';
+    });
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="db-svg" role="img" aria-label="' + n1 + ' et ' + n2 + '">' + g + '</svg><div class="db-lg"><span><i style="background:' + c1 + '"></i>' + n1 + '</span><span><i style="background:' + c2 + '"></i>' + n2 + '</span></div>';
+  }
+  function lines(B, k1, k2, c1, c2, n1, n2) {
+    var W = 640, H = 200, P = 34, max = Math.max.apply(null, B.map(function (b) { return Math.max(b.d[k1] || 0, b.d[k2] || 0); })) || 1, w = B.length > 1 ? (W - P - 10) / (B.length - 1) : 0;
+    var g = ''; for (var i = 0; i <= 4; i++) { var y = 10 + (H - 40) * i / 4; g += '<line x1="' + P + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" class="db-gl"/><text x="' + (P - 4) + '" y="' + (y + 3) + '" class="db-ax" text-anchor="end">' + short(max * (4 - i) / 4) + '</text>'; }
+    var pts = function (k) { return B.map(function (b, i) { return (P + 5 + i * w).toFixed(1) + ',' + (H - 30 - (H - 40) * (b.d[k] || 0) / max).toFixed(1); }).join(' '); };
+    g += '<polyline points="' + pts(k1) + '" fill="none" stroke="' + c1 + '" stroke-width="2.5" stroke-linejoin="round"/><polyline points="' + pts(k2) + '" fill="none" stroke="' + c2 + '" stroke-width="2.5" stroke-linejoin="round"/>';
+    B.forEach(function (b, i) { if (B.length <= 12 || i % Math.ceil(B.length / 10) === 0) g += '<text x="' + (P + 5 + i * w) + '" y="' + (H - 14) + '" class="db-ax" text-anchor="middle">' + b.l + '</text>'; });
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="db-svg" role="img" aria-label="' + n1 + ' et ' + n2 + '">' + g + '</svg><div class="db-lg"><span><i style="background:' + c1 + '"></i>' + n1 + '</span><span><i style="background:' + c2 + '"></i>' + n2 + '</span></div>';
+  }
+  var PIE = ['#6d63e8', '#22c4dd', '#f2a51a', '#e8508f', '#18b47b'];
+  function donut(list) {
+    var tot = list.reduce(function (s, x) { return s + x[1]; }, 0) || 1, a0 = -Math.PI / 2, g = '';
+    list.forEach(function (x, i) {
+      var a1 = a0 + 2 * Math.PI * x[1] / tot, big = a1 - a0 > Math.PI ? 1 : 0, R = 70, r = 42, cx = 90, cy = 90;
+      var p = function (a, rr) { return (cx + rr * Math.cos(a)).toFixed(2) + ' ' + (cy + rr * Math.sin(a)).toFixed(2); };
+      if (list.length === 1) g += '<circle cx="90" cy="90" r="56" fill="none" stroke="' + PIE[0] + '" stroke-width="28"/>';
+      else g += '<path d="M' + p(a0, R) + ' A' + R + ' ' + R + ' 0 ' + big + ' 1 ' + p(a1, R) + ' L' + p(a1, r) + ' A' + r + ' ' + r + ' 0 ' + big + ' 0 ' + p(a0, r) + 'Z" fill="' + PIE[i] + '"><title>' + A().esc(x[0]) + ' : ' + x[1] + '</title></path>';
+      a0 = a1;
+    });
+    return '<div class="db-pie"><svg viewBox="0 0 180 180" role="img" aria-label="Meilleurs clients">' + g + '</svg><div class="db-lg col">' + list.map(function (x, i) { return '<span><i style="background:' + PIE[i] + '"></i>' + A().esc(x[0]) + ' <b>' + Math.round(x[1] / tot * 100) + ' %</b></span>'; }).join('') + '</div></div>';
+  }
+
+  function render(el, force) {
+    var a = A(), esc = a.esc, I = a.I || {}, S = a.S || {};
+    var P = [['jour', 'Aujourd\'hui'], ['7', '7D'], ['30', '30D'], ['mtd', 'MTD'], ['ytd', 'YTD'], ['perso', 'Personnalisé']];
+    var rg = range(), name = (S.owner && a.OWNERS && a.OWNERS[S.email] && a.OWNERS[S.email].name) || (a.myName ? a.myName() : '');
+    var sites = (window.SU_SITES || []).filter(function (s) { return !/^tous/i.test(s); });
+    el.innerHTML = '<div class="db">' +
+      '<div class="db-top"><div><h1>' + greet() + ', ' + esc(String(name).toUpperCase()) + '</h1><div class="muted small">Chiffres réels de votre boutique · du ' + fr(rg[0]) + ' au ' + fr(rg[1]) + '</div></div>' +
+      '<div class="db-ctl"><div class="db-per">' + P.map(function (p) { return '<button class="' + (st.p === p[0] ? 'on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
+      '<select class="input db-wh" id="dbW" aria-label="Entrepôt"><option value="">Tous les entrepôts</option>' + sites.map(function (s) { return '<option' + (st.site === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
+      '<button class="btn db-up" id="dbU">' + (I.refresh || '') + 'Actualiser</button></div></div>' +
+      (st.p === 'perso' ? '<div class="grid2f db-dates"><label class="field"><span>Du</span><input class="input" type="date" id="dbF" value="' + (st.from || rg[0]) + '"></label><label class="field"><span>Au</span><input class="input" type="date" id="dbT" value="' + (st.to || rg[1]) + '"></label></div>' : '') +
+      '<div class="db-tiles">' + TILES.map(function (x) { return '<button class="db-t" data-t="' + x[0] + '"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (I[x[2]] || '') + '</span><span><span class="db-l">' + x[1] + '</span><b>…</b></span></button>'; }).join('') + '</div>' +
+      '<div class="db-row"><div class="card db-c w2"><div class="card-h">Ventes et achats</div><div id="dbVA" class="db-b"><div class="empty">Chargement…</div></div></div>' +
+      '<div class="card db-c"><div class="card-h">Meilleurs clients</div><div id="dbCu" class="db-b"></div></div></div>' +
+      '<div class="db-row"><div class="card db-c w2"><div class="card-h">Paiements envoyés et reçus</div><div id="dbPay" class="db-b"></div></div>' +
+      '<div class="card db-c"><div class="card-h">Valeur du stock</div><div id="dbSv" class="db-b"></div></div></div>' +
+      '<div class="db-row"><div class="card db-c"><div class="card-h">Ventes par mode de paiement</div><div id="dbPm" class="db-b"></div></div>' +
+      '<div class="card db-c"><div class="card-h">Alerte stock <a href="#/stock">Voir tout</a></div><div id="dbSa" class="db-b"></div></div></div>' +
+      '<div class="db-row"><div class="card db-c"><div class="card-h">Produits les plus vendus</div><div id="dbTp" class="db-b"></div></div>' +
+      '<div class="card db-c"><div class="card-h">D\'où viennent les chiffres</div><div id="dbSrc" class="db-b small muted"></div></div></div>' +
+      '<div class="card db-c"><div class="card-h">Ventes récentes <a href="#/caisse/jour">Voir tout</a></div><div id="dbRs" class="db-scroll"></div></div>' +
+      '</div>';
+    el.querySelector('.db-per').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; st.p = b.dataset.p; render(el); };
+    el.querySelector('#dbW').onchange = function () { st.site = this.value; render(el); };
+    el.querySelector('#dbU').onclick = function () { render(el, true); };
+    var fi = el.querySelector('#dbF'), ti = el.querySelector('#dbT');
     if (fi) fi.onchange = ti.onchange = function () { st.from = fi.value; st.to = ti.value; render(el); };
-    Promise.all([loadLegacy(), fresh(rg[0], rg[1])]).then(function (r) {
-      var O = old(rg[0], rg[1]), N = r[1]; last = { O: O, N: N, rg: rg };
+    var set = function (id, h) { var x = el.querySelector('#' + id); if (x) x.innerHTML = h; };
+    load(force).then(function () {
+      var o = compute(rg[0], rg[1]); last = { o: o, rg: rg };
       TILES.forEach(function (x) {
         var b = el.querySelector('[data-t="' + x[0] + '"] b'); if (!b) return;
-        var v = Math.round(O[x[0]] + N[x[0]]); b.textContent = x[0] === 'f' ? a.fmt(v) : a.fmt(v) + ' F';
-        if (x[0] === 'p') b.style.color = v < 0 ? 'var(--orange)' : '';
+        b.textContent = x[0] === 'f' ? a.fmt(o.f) : cfa(o[x[0]]);
       });
-      var up = legacy && legacy.upTo;
-      el.querySelector('#tbN').textContent = up ? 'Ancien logiciel recopié jusqu\'au ' + fr(up) + ', puis nouveau logiciel. Touchez un chiffre pour voir d\'où il vient.' : 'Touchez un chiffre pour voir d\'où il vient.';
       el.querySelectorAll('[data-t]').forEach(function (b) { b.onclick = function () { detail(b.dataset.t); }; });
-    });
+      var B = buckets(rg[0], rg[1], o.day);
+      set('dbVA', bars(B, 'v', 'a', '#8b7cf0', '#c9bff7', 'Ventes', 'Achats'));
+      set('dbPay', lines(B, 'ps', 'pr', '#e5484d', '#18a971', 'Envoyé', 'Reçu'));
+      var cu = Object.keys(o.cu).map(function (n) { return [n, o.cu[n][0]]; }).sort(function (x, y) { return y[1] - x[1]; }).slice(0, 5);
+      set('dbCu', cu.length ? donut(cu) : '<div class="empty">Aucune vente sur la période.</div>');
+      var pmL = ['Espèces', 'Wave', 'Orange Money'].concat(Object.keys(o.pm).filter(function (n) { return ['Espèces', 'Wave', 'Orange Money'].indexOf(n) < 0; })), pmT = Object.keys(o.pm).reduce(function (s, n) { return s + o.pm[n]; }, 0) || 1;
+      var PMC = { 'Espèces': '#2f6fc4', Wave: '#1aa3e8', 'Orange Money': '#f07c1b' };
+      set('dbPm', pmL.map(function (n) { var v = o.pm[n] || 0, pc = Math.round(v / pmT * 100); return '<div class="db-pm"><span class="db-i" style="background:' + (PMC[n] || '#8a8f96') + ';color:#fff">' + (I.cash || '') + '</span><div class="grow"><div class="db-pmh"><span>' + esc(n) + '</span><b>' + cfa(v) + '</b></div><div class="db-bar"><i style="width:' + pc + '%;background:' + (PMC[n] || '#8a8f96') + '"></i></div></div><span class="muted small db-pc">' + pc + ' %</span></div>'; }).join(''));
+      /* Stock : valeur et alertes (aujourd'hui, nouveau logiciel). */
+      var cost = {}; D.priv.forEach(function (p) { cost[p.id] = p.cost || 0; });
+      var sv = { c: 0, r: 0, g: 0, hasG: false }, alerts = [];
+      D.products.forEach(function (p) {
+        if (p.unit === 'service') return; var q = st.site ? (p.stock || {})[st.site] : p.qty; if (typeof q !== 'number') return;
+        if (q > 0) { sv.c += q * (cost[p.id] || 0); sv.r += q * (p.price || 0); if (p.priceGros) { sv.hasG = true; sv.g += q * p.priceGros; } }
+        var al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0);
+        Object.keys(p.stock || {}).forEach(function (s) { if (st.site && s !== st.site) return; var qq = p.stock[s]; if (typeof qq === 'number' && qq <= al && al > 0) alerts.push({ p: p, s: s, q: qq, al: al }); });
+      });
+      set('dbSv', '<div class="db-sv" style="--c:#6d4fd8;--b:#f3effd"><span class="db-i" style="background:#6d4fd8;color:#fff">' + (I.cash || '') + '</span><div><div class="small muted">Au prix d\'achat</div><b>' + cfa(sv.c) + '</b></div></div>' +
+        '<div class="db-sv" style="--c:#2f6fc4;--b:#ecf3fc"><span class="db-i" style="background:#2f6fc4;color:#fff">' + (I.cart || '') + '</span><div><div class="small muted">Au prix de détail</div><b>' + cfa(sv.r) + '</b></div></div>' +
+        (sv.hasG ? '<div class="db-sv" style="--c:#3e9b2f;--b:#eef7ea"><span class="db-i" style="background:#3e9b2f;color:#fff">' + (I.grid || '') + '</span><div><div class="small muted">Au prix de gros</div><b>' + cfa(sv.g) + '</b></div></div>' : ''));
+      alerts.sort(function (x, y) { return x.q / x.al - y.q / y.al; });
+      set('dbSa', alerts.length ? alerts.slice(0, 5).map(function (x) { var pc = Math.min(100, Math.round(x.q / x.al * 100)); return '<a class="db-al" href="#/stock/' + encodeURIComponent(x.p.id) + '"><span class="db-i" style="background:#fdeaea;color:#d33">' + (I.bell || '') + '</span><div class="grow"><div class="db-pmh"><b class="ellipsis">' + esc(x.p.name) + '</b><b style="color:#d33">' + a.fmt(x.q) + ' / ' + a.fmt(x.al) + '</b></div><div class="small muted">' + esc(x.p.ref || '') + ' · ' + esc(x.s) + '</div><div class="db-bar"><i style="width:' + pc + '%;background:#e5484d"></i></div></div></a>'; }).join('') : '<div class="empty">Aucun produit sous le seuil d\'alerte.</div>');
+      var tp = Object.keys(o.pd).map(function (n) { return [n].concat(o.pd[n]); }).sort(function (x, y) { return y[1] - x[1] || y[3] - x[3]; }).slice(0, 5), tpM = tp.length ? tp[0][1] : 1;
+      var MED = ['#f2c94c', '#d5d9de', '#e0a36a', '#eceef1', '#eceef1'];
+      set('dbTp', tp.length ? tp.map(function (x, i) { return '<div class="db-tp"><span class="db-rk" style="background:' + MED[i] + '">' + (i + 1) + '</span><div class="grow"><div class="db-pmh"><b class="ellipsis">' + esc(x[0]) + '</b><b style="color:#2f8a2a">' + cfa(x[3]) + '</b></div><div class="db-bar"><i style="width:' + Math.round(x[1] / tpM * 100) + '%;background:#7d5df0"></i></div><div class="small muted" style="text-align:right">' + a.fmt(x[1]) + ' vendu</div></div></div>'; }).join('') : '<div class="empty">Aucune vente sur la période.</div>');
+      set('dbSrc', (o.up ? 'Ancien logiciel recopié jour par jour jusqu\'au ' + fr(o.up) + ', puis le nouveau logiciel prend le relais.' : 'Nouveau logiciel.') +
+        ' Profit = ventes − prix d\'achat des pièces vendues (premier entré, premier sorti) − dépenses, comme l\'ancien logiciel. Les retours ne sont pas retirés du profit.' +
+        (st.site ? ' Entrepôt choisi : seules les ventes du nouveau logiciel de ce lieu sont comptées.' : '') + ' Touchez une case pour voir chaque pièce.');
+      var paid = {}; D.payments.forEach(function (p) { paid[p.saleId] = (paid[p.saleId] || 0) + (p.amount || 0); });
+      var rs = D.sales.filter(siteOk).slice().sort(function (x, y) { return ms(y.at) - ms(x.at); }).slice(0, 5);
+      set('dbRs', rs.length ? '<table class="db-tb"><thead><tr><th>Référence</th><th>Client</th><th>Entrepôt</th><th>Statut</th><th class="r">Total</th><th class="r">Payé</th><th class="r">Dû</th></tr></thead><tbody>' + rs.map(function (s) {
+        var tot = s.total || 0, pd = s.pay === 'credit' ? Math.min(tot, paid[s.id] || 0) : tot, due = tot - pd;
+        return '<tr><td>' + esc(s.no || '') + '</td><td>' + esc((s.client && s.client.name) || 'Client au comptoir') + '</td><td>' + esc(s.site || '') + '</td><td><span class="badge">terminée</span></td><td class="r">' + cfa(tot) + '</td><td class="r">' + cfa(pd) + '</td><td class="r">' + cfa(due) + '</td></tr>';
+      }).join('') + '</tbody></table>' : '<div class="empty">Les ventes du nouveau logiciel s\'afficheront ici.</div>');
+    }).catch(function (e) { set('dbVA', '<div class="empty">Lecture impossible (' + esc(e && (e.code || e.message) || 'erreur') + ').</div>'); });
   }
+
   /* Traçabilité : d'où vient le chiffre. */
   function detail(t) {
-    var a = A(), esc = a.esc, x = last; if (!x) return;
-    var name = TILES.filter(function (y) { return y[0] === t; })[0][1], money = function (v) { return t === 'f' ? a.fmt(v) : a.fmt(v) + ' F'; };
-    var months = Object.keys(x.O.M).sort().reverse(), list = (x.N.L[t] || []).slice().sort(function (p, q) { return p.d < q.d ? 1 : -1; });
+    var a = A(), esc = a.esc, x = last; if (!x) return; var o = x.o;
+    var name = TILES.filter(function (y) { return y[0] === t; })[0][1], money = function (v) { return t === 'f' ? a.fmt(Math.round(v)) : a.fmt(Math.round(v)) + ' F'; };
+    var months = Object.keys(o.M).sort().reverse(), list = (o.L[t] || []).slice().sort(function (p, q) { return p.d < q.d ? 1 : -1; });
     var link = function (r) { return r.pid ? '#/achats/' + encodeURIComponent(r.pid) : r.k ? '#/clients/' + encodeURIComponent(r.k) : ''; };
     a.sheet('<h2>' + esc(name) + '</h2><div class="muted small">Du ' + fr(x.rg[0]) + ' au ' + fr(x.rg[1]) + '</div>' +
-      '<div class="card list" style="margin-top:10px"><div class="item"><span class="grow">Ancien logiciel</span><b>' + money(Math.round(x.O[t])) + '</b></div><div class="item"><span class="grow">Nouveau logiciel</span><b>' + money(Math.round(x.N[t])) + '</b></div><div class="item"><b class="grow">Total</b><b style="font-size:18px">' + money(Math.round(x.O[t] + x.N[t])) + '</b></div></div>' +
-      (t === 'p' ? '<div class="note small">Bénéfice = prix de vente − prix d\'achat des pièces (la main d\'œuvre compte entièrement), moins les retours. Les dépenses (loyer, salaires…) ne sont pas retirées : elles sont dans Comptabilité.</div>' : '') +
-      (months.length ? '<div class="card"><div class="card-h">Ancien logiciel, mois par mois</div><div class="list">' + months.map(function (m) { var M = x.O.M[m]; return '<div class="item"><span class="grow">' + a.cap(MOIS[+m.slice(5) - 1]) + ' ' + m.slice(0, 4) + '<div class="small muted">' + M.n + ' jour(s) avec activité' + (t !== 'f' ? ' · ' + a.fmt(M.f) + ' facture(s)' : '') + '</div></span><b>' + money(Math.round(M[t])) + '</b></div>'; }).join('') + '</div></div>' : '') +
-      '<div class="card"><div class="card-h">Nouveau logiciel, pièce par pièce <span class="muted small">' + list.length + '</span></div><div class="list">' + (list.length ? list.slice(0, 300).map(function (r) { var h = link(r); return (h ? '<a class="item" href="' + h + '">' : '<div class="item">') + '<span class="grow"><b>' + esc(r.no || '') + '</b> · ' + esc(r.who || '') + '<div class="small muted">' + fr(r.d) + (r.x ? ' · ' + esc(r.x) : '') + '</div></span><b>' + money(Math.round(r.m)) + '</b>' + (h ? '</a>' : '</div>'); }).join('') : '<div class="empty">Rien dans le nouveau logiciel sur cette période.</div>') + '</div></div>' +
+      '<div class="card list" style="margin-top:10px"><div class="item"><span class="grow">Ancien logiciel</span><b>' + money(o.O[t]) + '</b></div><div class="item"><span class="grow">Nouveau logiciel</span><b>' + money(o.N[t]) + '</b></div><div class="item"><b class="grow">Total</b><b style="font-size:18px">' + money(o[t]) + '</b></div></div>' +
+      (t === 'p' ? '<div class="note small">Profit = ventes − prix d\'achat des pièces vendues (premier entré, premier sorti) − dépenses. C\'est exactement la méthode de l\'ancien logiciel : les retours ne sont pas retirés.</div>' : '') +
+      (months.length ? '<div class="card"><div class="card-h">Ancien logiciel, mois par mois</div><div class="list">' + months.map(function (m) { var M = o.M[m]; return '<div class="item"><span class="grow">' + a.cap(MOIS[+m.slice(5) - 1]) + ' ' + m.slice(0, 4) + '<div class="small muted">' + M.n + ' jour(s) avec activité · ' + a.fmt(M.f) + ' facture(s)</div></span><b>' + money(M[t]) + '</b></div>'; }).join('') + '</div></div>' : '') +
+      '<div class="card"><div class="card-h">Nouveau logiciel, pièce par pièce <span class="muted small">' + list.length + '</span></div><div class="list">' + (list.length ? list.slice(0, 300).map(function (r) { var h = link(r); return (h ? '<a class="item" href="' + h + '">' : '<div class="item">') + '<span class="grow"><b>' + esc(r.no || '') + '</b> · ' + esc(r.who || '') + '<div class="small muted">' + fr(r.d) + (r.x ? ' · ' + esc(r.x) : '') + '</div></span><b>' + (t === 'f' ? '' : money(r.m)) + '</b>' + (h ? '</a>' : '</div>'); }).join('') : '<div class="empty">Rien dans le nouveau logiciel sur cette période.</div>') + '</div></div>' +
       '<button class="btn ghost full" id="dOk">Fermer</button>', function (el, close) { el.querySelector('#dOk').onclick = close; el.querySelectorAll('a.item').forEach(function (l) { l.addEventListener('click', close); }); });
   }
-  window.SU_DASH = { render: render };
+  window.SU_DASH = { render: render, load: load, compute: compute, range: range, state: st };
 })();

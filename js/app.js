@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '56';
+  var APP_V = '57';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -140,16 +140,18 @@
   // ---------- Coque (style tableau de bord) ----------
   var SOON = { caisse: 'Caisse et ventes', clients: 'Clients', clients: 'Clients', stock: 'Produits et stock', achats: 'Achats et fournisseurs', atelier: 'Atelier', compta: 'Comptabilité' };
   var MENU_ROLES = {
-    caisse: ['vendeur', 'magasinier', 'agro', 'comptable'], commandes: ['vendeur', 'magasinier', 'agro', 'comptable'], clients: ['vendeur', 'comptable', 'magasinier', 'agro', 'atelier'],
-    stock: ['vendeur', 'magasinier', 'agro', 'atelier', 'comptable'], achats: ['magasinier', 'comptable', 'agro'], depenses: ['comptable', 'magasinier', 'vendeur', 'agro', 'atelier'],
-    atelier: ['atelier', 'vendeur', 'magasinier'], compta: ['comptable'], devis: ['vendeur', 'magasinier', 'agro', 'atelier', 'comptable'], caisses: ['comptable'], rapports: ['comptable']
+    /* Chacun ne voit que son travail (voir aussi les règles de la base, qui bloquent la même chose). */
+    caisse: ['vendeur', 'agro', 'comptable'], commandes: ['agro', 'comptable'], clients: ['comptable'],
+    stock: ['magasinier', 'agro', 'comptable'], achats: ['comptable'], depenses: ['comptable'],
+    atelier: ['atelier', 'ouvrier', 'comptable'], compta: ['comptable'], devis: ['comptable'], caisses: ['comptable'], rapports: ['comptable'],
+    alertes: ['magasinier', 'atelier', 'comptable', 'agro']
   };
   function menus() {
     var ok = function (id) { return S.owner || (S.staff && (MENU_ROLES[id] || []).indexOf(S.staff.role) >= 0); };
     var m = [{ id: 'accueil', label: 'Accueil', ico: I.home }], add = function (sec, list) { list = list.filter(function (x) { return ok(x.id); }); if (list.length) m.push.apply(m, [{ sec: sec }].concat(list)); };
     add('Vendre', [{ id: 'caisse', label: 'Caisse et ventes', ico: I.cart }, { id: 'commandes', label: 'Commandes boutiques', ico: I.box, count: 'mOrders' }, { id: 'clients', label: 'Clients et créances', ico: I.user }, { id: 'devis', label: 'Devis', ico: I.doc }]);
     add('Gérer', [{ id: 'stock', label: 'Produits et stock', ico: I.cube }, { id: 'achats', label: 'Achats et fournisseurs', ico: I.truck }, { id: 'atelier', label: 'Atelier', ico: I.wrench }, { id: 'depenses', label: 'Dépenses', ico: I.doc }, { id: 'compta', label: 'Comptabilité', ico: I.grid }, { id: 'caisses', label: 'Comptes de caisse', ico: I.cash }, { id: 'rapports', label: 'Rapports', ico: I.grid }]);
-    m.push({ sec: 'Contrôler' }, { id: 'alertes', label: 'Alertes', ico: I.bell });
+    if (ok('alertes')) m.push({ sec: 'Contrôler' }, { id: 'alertes', label: 'Alertes', ico: I.bell });
     if (S.owner) { m.push({ id: 'equipe', label: 'Équipe', ico: I.team }); m.push({ id: 'journal', label: 'Journal', ico: I.doc }); m.push({ id: 'parametres', label: 'Paramètres', ico: I.cog }); }
     m.push({ id: 'compte', label: 'Mon compte', ico: I.user });
     return m;
@@ -379,18 +381,20 @@
     prod: ['Nouveau produit', '#/stock', 'plus', 'addBtn', 'stock'],
     compta: ['Comptabilité', '#/compta', 'grid', '', 'compta'],
     jour: ['Ventes du jour', '#/caisse/jour', 'log', '', 'caisse'],
-    reord: ['À commander', '#/achats/commander', 'truck', '', 'achats']
+    reord: ['À commander', '#/achats/commander', 'truck', '', 'achats'],
+    veh: ['Voitures à l\'atelier', '#/atelier', 'wrench', '', 'atelier']
   };
   var QA_ROLE = {
     owner: ['vente', 'dette', 'cmd', 'dep', 'rep', 'recv', 'compta', 'find'],
-    vendeur: ['vente', 'dette', 'cmd', 'dep', 'find', 'scan', 'jour'],
-    magasinier: ['recv', 'reord', 'prod', 'find', 'scan', 'vente', 'dep'],
-    atelier: ['rep', 'rdv', 'dette', 'find', 'dep'],
+    vendeur: ['vente', 'jour'],
+    ouvrier: ['veh'],
+    magasinier: ['find', 'scan'],
+    atelier: ['rep', 'veh', 'rdv'],
     comptable: ['compta', 'dep', 'dette', 'jour', 'recv'],
-    agro: ['vente', 'cmd', 'prod', 'dep', 'find', 'recv']
+    agro: ['vente', 'cmd', 'jour']
   };
   /* Actions rapides : grandes icônes, quatre par ligne, nom court (jamais coupé). */
-  var QA_SHORT = { vente: 'Vendre', dette: 'Encaisser', cmd: 'Commandes', dep: 'Dépense', find: 'Chercher', scan: 'Scanner', rep: 'Réparation', rdv: 'Rendez-vous', recv: 'Achat', prod: 'Produit', compta: 'Comptes', jour: 'Ventes du jour', reord: 'À commander' };
+  var QA_SHORT = { vente: 'Vendre', dette: 'Encaisser', cmd: 'Commandes', dep: 'Dépense', find: 'Chercher', scan: 'Scanner', rep: 'Réparation', rdv: 'Rendez-vous', recv: 'Achat', prod: 'Produit', compta: 'Comptes', jour: 'Ventes du jour', reord: 'À commander', veh: 'Voitures' };
   function quickActions() {
     if ((window.SU_OPTS || {}).quick === false) return '';
     var list = (QA_ROLE[S.owner ? 'owner' : (S.staff && S.staff.role)] || []).filter(function (k) {
@@ -407,6 +411,8 @@
   }
   /* Accueil : bandeau de l'entreprise, « À faire aujourd'hui » (toutes les alertes au même endroit), actions, chiffres, ventes de la semaine. */
   function viewHome() {
+    /* Gérant et entreprise : la page d'accueil est la copie du tableau de bord de l'ancien logiciel. */
+    if (S.owner && window.SU_DASH) { shell('accueil', '<div class="stack home"><div id="tbd"></div></div>'); window.SU_DASH.render(document.getElementById('tbd')); return; }
     var today = cap(D_LONG.format(new Date()));
     var first = (S.owner && OWNERS[S.email].hello) || myName().split(' ')[0];
     var role = S.owner ? 'owner' : (S.staff && S.staff.role) || '';
@@ -442,7 +448,7 @@
     var setT = function (k, v) { if (v) T[k] = v; else delete T[k]; drawTodo(); };
     var subs = [];
     var dk = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date());
-    if (can(['vendeur', 'agro'])) subs.push(db.collection('orders').where('status', '==', 'nouvelle').onSnapshot(function (q) { setT('cmd', q.size ? { c: 'warn', i: I.truck, t: q.size + ' commande' + (q.size > 1 ? 's' : '') + ' du site à confirmer', s: 'Appeler le client puis confirmer', h: '#/commandes' } : null); }, function () {}));
+    if (can(['agro'])) subs.push(db.collection('orders').where('status', '==', 'nouvelle').onSnapshot(function (q) { setT('cmd', q.size ? { c: 'warn', i: I.truck, t: q.size + ' commande' + (q.size > 1 ? 's' : '') + ' du site à confirmer', s: 'Appeler le client puis confirmer', h: '#/commandes' } : null); }, function () {}));
     if (can(['atelier'])) {
       subs.push(db.collection('appointments').where('date', '==', dk).onSnapshot(function (q) { var n = 0; q.forEach(function (d) { if (d.data().status === 'prevu') n++; }); setT('rdv', n ? { c: 'info', i: I.cal, t: n + ' rendez-vous à l\'atelier aujourd\'hui', s: '', h: '#/atelier/rdv' } : null); }, function () {}));
       subs.push(db.collection('repairs').where('status', '==', 'prete').onSnapshot(function (q) { setT('ready', q.size ? { c: 'ok', i: I.wrench, t: q.size + ' véhicule' + (q.size > 1 ? 's' : '') + ' prêt' + (q.size > 1 ? 's' : '') + ' à livrer', s: 'Facturer et prévenir le client', h: '#/atelier' } : null); }, function () {}));
@@ -451,7 +457,7 @@
       var out = 0; q.forEach(function (d) { var p = d.data(); if (p.unit === 'service') return; var al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0); if (typeof p.qty === 'number' ? p.qty <= al : p.inStock === false) out++; });
       setT('stock', out ? { c: 'warn', i: I.box, t: out + ' pièce' + (out > 1 ? 's' : '') + ' à commander', s: 'Stock épuisé ou presque', h: (window.SU_OPTS || {}).reorder === false ? '#/stock' : '#/achats/commander' } : null);
     }, function () {}));
-    if (can(['vendeur', 'comptable']) && window.SU_CLIENTS) window.SU_CLIENTS.watchDebts(function (D) {
+    if (can(['comptable']) && window.SU_CLIENTS) window.SU_CLIENTS.watchDebts(function (D) {
       var t = 0, n = {}, late = {}, lateT = 0;
       D.sales.forEach(function (x) { if (x.status === 'annulee' || !(x.left > 0)) return; var k = x.clientKey || x.id; t += x.left; n[k] = 1; var at = x.oldAt ? new Date(x.oldAt) : toDate(x.at); if (at && Date.now() - at > 30 * 864e5) { late[k] = 1; lateT += x.left; } });
       var nl = Object.keys(late).length;
@@ -461,7 +467,8 @@
     var W = (window.SU_OPTS || {}).wa || {};
     if (S.owner && W.on && W.lastRun === new Date().toISOString().slice(0, 10)) setT('wa', { c: 'ok', i: I.bell, t: 'Rappels WhatsApp envoyés ce matin', s: 'Le détail est dans le Journal', h: '#/journal' });
     if (!Object.keys(T).length) setTimeout(drawTodo, 2500);
-    if (money) subs.push(db.collection('sales').where('day', '==', dk).onSnapshot(function (q) {
+    var dq = db.collection('sales').where('day', '==', dk); if (!can(['comptable'])) dq = dq.where('by', '==', S.email); /* le vendeur ne voit que ses ventes */
+    if (money) subs.push(dq.onSnapshot(function (q) {
       var t = 0, n = 0, cash = 0, nc = 0; q.forEach(function (d) { var x = d.data(); if (x.status !== 'annulee') { t += x.total || 0; n++; if (x.pay === 'especes') { cash += x.total || 0; nc++; } } });
       setTxt('kSales', fmt(t) + ' F'); setTxt('kSalesSub', n + ' vente' + (n > 1 ? 's' : '')); setTxt('kCash', fmt(cash) + ' F'); setTxt('kCashSub', nc + ' en espèces');
     }, function () { setTxt('kSales', '—'); setTxt('kCash', '—'); }));
