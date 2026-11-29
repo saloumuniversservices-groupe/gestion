@@ -590,3 +590,8 @@ table td,table th{color:var(--encre)}
 .db-per button{padding:6px 8px}
 .db-top .db-wh{width:118px}
 .db-top .db-up{padding:0 12px}
+/* Dessins du menu plus grands. */
+.menu .mg-h>svg:first-child,.menu a>svg{width:23px;height:23px;stroke-width:2}
+.menu a,.menu .mg-h{min-height:44px;gap:12px}
+.menu a.mi-sub{padding-left:47px;min-height:40px}
+.menu .chev{width:18px;height:18px}
