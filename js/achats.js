@@ -22,7 +22,7 @@
     var emit = function () {
       if (!r.pur || !r.pay || !r.sup) return;
       var paid = {}; d.pay.forEach(function (p) { paid[p.purchaseId] = (paid[p.purchaseId] || 0) + (p.amount || 0); });
-      d.pur.forEach(function (p) { p.paidSum = paid[p.id] || 0; p.paidSum += p.oldPaid || 0; p.left = p.status === 'annulee' ? 0 : Math.max(0, (p.total || 0) - (p.avoir || 0) - p.paidSum); });
+      d.pur.forEach(function (p) { p.paidSum = paid[p.id] || 0; p.paidSum += p.oldPaid || 0; p.left = p.status === 'annulee' ? 0 : Math.max(0, (p.total || 0) - (p.avoir || 0) - p.paidSum); p.over = p.status === 'annulee' ? 0 : Math.max(0, p.paidSum - ((p.total || 0) - (p.avoir || 0))); });
       cb(d);
     };
     a.sub(a.db.collection('purchases').orderBy('createdAt', 'desc').limit(500).onSnapshot(function (q) { d.pur = []; q.forEach(function (x) { var p = x.data(); p.id = x.id; d.pur.push(p); }); r.pur = 1; emit(); }, function () { r.pur = 1; emit(); }));
@@ -48,6 +48,9 @@
       if (!D) return;
       var debt = D.pur.reduce(function (t, p) { return t + p.left; }, 0), wait = D.pur.filter(function (p) { return p.status === 'commandee'; });
       document.getElementById('aK').innerHTML = '<div class="card kpi"><div class="t">Je dois aux fournisseurs</div><div class="v warn">' + a.fmt(debt) + ' F</div><div class="small muted">' + D.pur.filter(function (p) { return p.left > 0; }).length + ' achat(s)</div></div>' +
+        (function () { var ov = D.pur.filter(function (p) { return p.over > 0.5; }), tot = ov.reduce(function (t, p) { return t + p.over; }, 0); if (!ov.length) return '';
+          /* Payé en trop à un fournisseur : c'est une avance, l'ancien logiciel la retirait du total dû. */
+          return '<div class="card kpi"><div class="t">Avances aux fournisseurs</div><div class="v" style="color:#1f63c4">' + a.fmt(Math.round(tot)) + ' F</div><div class="small muted">payé en trop sur ' + ov.length + ' achat(s) · reste net ' + a.fmt(Math.round(debt - tot)) + ' F</div></div>'; })() +
         '<div class="card kpi"><div class="t">À recevoir</div><div class="v">' + wait.length + '</div><div class="small muted">' + a.fmt(wait.reduce(function (t, p) { return t + p.total; }, 0)) + ' F</div></div>';
       var rows = D.pur.filter(function (p) { return f === 'tous' || (f === 'ouverts' && (p.status === 'commandee' || p.left > 0)) || (f === 'commandee' && p.status === 'commandee') || (f === 'dette' && p.left > 0); });
       document.getElementById('aList').innerHTML = rows.length ? rows.map(function (p) {
