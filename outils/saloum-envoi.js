@@ -38,6 +38,7 @@ async function allowed(email, tok, path) {
   if (!r.ok) return false;
   const f = (await r.json()).fields || {};
   const role = f.role && f.role.stringValue;
+  if (role === 'direction' && !(f.active && f.active.booleanValue === false)) return true; // chef d'entreprise : comme le gérant
   if ((f.active && f.active.booleanValue === false) || !roles.includes(role)) return false;
   // L'ouvrier : seulement le véhicule qu'on lui a confié (la base refuse la lecture sinon).
   if (role === 'ouvrier') {

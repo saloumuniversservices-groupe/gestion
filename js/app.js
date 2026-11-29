@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '65';
+  var APP_V = '66';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -78,7 +78,7 @@
     if (S.owner && OWNERS[S.email]) return OWNERS[S.email].name;
     return (S.staff && S.staff.name) || (S.user && S.user.displayName) || S.email;
   }
-  function roleLabel() { return S.owner ? OWNERS[S.email].title : (ROLES[S.staff && S.staff.role] || {}).label || ''; }
+  function roleLabel() { return S.owner ? (OWNERS[S.email] ? OWNERS[S.email].title : 'Chef d\'entreprise') : (ROLES[S.staff && S.staff.role] || {}).label || ''; }
   function clearSubs() { S.unsub.forEach(function (u) { try { u(); } catch (e) {} }); S.unsub = []; }
 
   // ---------- Connexion ----------
@@ -110,7 +110,7 @@
   auth.onAuthStateChanged(function (u) {
     clearSubs();
     if (!u) { S.user = null; return renderLogin(); }
-    S.user = u; S.email = (u.email || '').toLowerCase(); S.owner = !!OWNERS[S.email]; S.staff = null;
+    S.user = u; S.email = (u.email || '').toLowerCase(); S.owner = !!OWNERS[S.email]; S.manager = S.owner; S.staff = null;
     if (!u.emailVerified) return signOut('Ce compte Google n\'est pas vérifié.');
     if (S.owner) { firstLogin(); return startApp(); }
     // Personnel : la fiche doit exister et être active. On l'écoute : un retrait coupe l'accès tout de suite.
@@ -121,6 +121,8 @@
         return signOut(first ? 'L\'adresse ' + esc(S.email) + ' n\'a pas été invitée, ou son accès a été retiré.' : 'Votre accès a été retiré par le gérant.');
       }
       var wasNull = !S.staff; S.staff = d;
+      /* Chef d'entreprise (ex. le grand frère) : mêmes droits que le gérant, sauf l'équipe et les paramètres. */
+      S.owner = d.role === 'direction';
       if (first) { first = false; firstLogin(); startApp(); }
       else if (!wasNull) route();
     }, function () { signOut('Accès refusé. Demandez une invitation au gérant.'); });
@@ -129,7 +131,7 @@
   function firstLogin() {
     var pending = false; try { pending = localStorage.getItem('su_login') === '1'; localStorage.removeItem('su_login'); } catch (e) {}
     if (pending) log('connexion', myName() + ' s\'est connecté');
-    if (!S.owner && S.staff) {
+    if (!S.manager && S.staff) {
       var up = { lastSeen: TS() };
       if (S.staff.status !== 'actif') up.status = 'actif';
       if (!S.staff.name && S.user.displayName) up.name = String(S.user.displayName).slice(0, 80);
@@ -152,7 +154,9 @@
     add('Vendre', [{ id: 'caisse', label: 'Caisse et ventes', ico: I.cart }, { id: 'commandes', label: 'Commandes boutiques', ico: I.box, count: 'mOrders' }, { id: 'clients', label: 'Clients et créances', ico: I.user }, { id: 'devis', label: 'Devis', ico: I.doc }]);
     add('Gérer', [{ id: 'stock', label: 'Produits et stock', ico: I.cube }, { id: 'achats', label: 'Achats et fournisseurs', ico: I.truck }, { id: 'atelier', label: 'Atelier', ico: I.wrench }, { id: 'depenses', label: 'Dépenses', ico: I.doc }, { id: 'compta', label: 'Comptabilité', ico: I.grid }, { id: 'caisses', label: 'Comptes de caisse', ico: I.cash }, { id: 'rapports', label: 'Rapports', ico: I.grid }]);
     if (ok('alertes')) m.push({ sec: 'Contrôler' }, { id: 'alertes', label: 'Alertes', ico: I.bell });
-    if (S.owner) { m.push({ id: 'equipe', label: 'Équipe', ico: I.team }); m.push({ id: 'journal', label: 'Journal', ico: I.doc }); m.push({ id: 'parametres', label: 'Paramètres', ico: I.cog }); }
+    if (S.manager) m.push({ id: 'equipe', label: 'Équipe', ico: I.team });
+    if (S.owner) m.push({ id: 'journal', label: 'Journal', ico: I.doc });
+    if (S.manager) m.push({ id: 'parametres', label: 'Paramètres', ico: I.cog });
     m.push({ id: 'compte', label: 'Mon compte', ico: I.user });
     return m;
   }
@@ -167,7 +171,7 @@
     db.collection('settings').doc('options').onSnapshot(function (d) {
       window.SU_OPTS = d.exists ? d.data() : {}; document.body.classList.toggle('novoice', window.SU_OPTS.voice === false);
       /* Rappels WhatsApp automatiques : vérifiés au démarrage puis tous les quarts d'heure, tant que le logiciel est ouvert. */
-      if (!waT && S.owner) { var run = function () { if (window.SU_CLIENTS && window.SU_CLIENTS.waAutoRun) window.SU_CLIENTS.waAutoRun(); }; waT = setInterval(run, 15 * 60e3); setTimeout(run, 8000); }
+      if (!waT && S.manager) { var run = function () { if (window.SU_CLIENTS && window.SU_CLIENTS.waAutoRun) window.SU_CLIENTS.waAutoRun(); }; waT = setInterval(run, 15 * 60e3); setTimeout(run, 8000); }
     }, function () {});
   }
   /* Message de paiement à distance (Wave, Orange Money), prêt à envoyer sur WhatsApp. */
@@ -354,7 +358,7 @@
     clearViewSubs();
     var parts = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0].split('/');
     var id = parts[0], arg = decodeURIComponent(parts.slice(1).join('/'));
-    if (!TITLES[id] || (!S.owner && (id === 'equipe' || id === 'journal' || id === 'parametres')) || (MENU_ROLES[id] && !S.owner && (MENU_ROLES[id].indexOf(S.staff && S.staff.role) < 0))) id = 'accueil';
+    if (!TITLES[id] || (!S.manager && (id === 'equipe' || id === 'parametres')) || (!S.owner && id === 'journal') || (MENU_ROLES[id] && !S.owner && (MENU_ROLES[id].indexOf(S.staff && S.staff.role) < 0))) id = 'accueil';
     S.route = id;
     var V = { accueil: viewHome, equipe: viewTeam, journal: viewJournal, compte: viewAccount };
     if (window.SU_VIEWS) Object.keys(window.SU_VIEWS).forEach(function (k) { V[k] = window.SU_VIEWS[k]; });
@@ -414,7 +418,7 @@
     /* Gérant et entreprise : la page d'accueil est la copie du tableau de bord de l'ancien logiciel. */
     if (S.owner && window.SU_DASH) { shell('accueil', '<div class="stack home"><div id="tbd"></div></div>'); window.SU_DASH.render(document.getElementById('tbd')); return; }
     var today = cap(D_LONG.format(new Date()));
-    var first = (S.owner && OWNERS[S.email].hello) || myName().split(' ')[0];
+    var first = (S.owner && OWNERS[S.email] && OWNERS[S.email].hello) || myName().split(' ')[0];
     var role = S.owner ? 'owner' : (S.staff && S.staff.role) || '';
     var can = function (roles) { return S.owner || roles.indexOf(role) >= 0; };
     var money = can(['vendeur', 'comptable', 'agro']);
