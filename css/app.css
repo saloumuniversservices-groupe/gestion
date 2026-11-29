@@ -661,3 +661,5 @@ table td,table th{color:var(--encre)}
 .db-alb{overflow:hidden}
 .db-alb::before,.db-top .db-alb::before{inset:0;right:0;top:0;width:auto;height:auto;border-radius:0;background:url(../img/logo-su.png) 78% 50%/auto 210% no-repeat;filter:grayscale(1) invert(1);mix-blend-mode:screen;opacity:.26;pointer-events:none}
 .db-alb::after,.db-top .db-alb::after{display:none}
+/* Le logo en entier dans la boîte des alertes */
+.db-alb::before,.db-top .db-alb::before{background:url(../img/logo-su.png) calc(100% - 34px) 50%/auto 82% no-repeat;opacity:.3}
