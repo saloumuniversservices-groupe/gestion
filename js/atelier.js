@@ -806,7 +806,7 @@
     var opened = false;
     a.sub(a.db.collection('vehicles').onSnapshot(function (s) { V = []; s.forEach(function (d) { var x = d.data(); x.id = d.id; V.push(x); }); V.sort(function (x, y) { return (y.updatedAt || 0) - (x.updatedAt || 0); }); cache.vehicles = null; draw();
       /* Ouvert depuis la recherche : la fiche du véhicule s'affiche tout de suite, avec ses passages. */
-      if (openId && !opened) { var v = V.filter(function (x) { return x.id === openId; })[0]; if (v) { opened = true; setTimeout(function () { vehicleSheet(v, R); }, 600); } }, function () { document.getElementById('veL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
+      if (openId && !opened) { var v = V.filter(function (x) { return x.id === openId; })[0]; if (v) { opened = true; setTimeout(function () { vehicleSheet(v, R); }, 600); } } }, function () { document.getElementById('veL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
     a.sub(a.db.collection('repairs').orderBy('createdAt', 'desc').limit(1000).onSnapshot(function (s) { R = []; s.forEach(function (d) { var x = d.data(); x.id = d.id; R.push(x); }); draw(); }, function () {}));
   }
   function vehicleSheet(v, R) {
