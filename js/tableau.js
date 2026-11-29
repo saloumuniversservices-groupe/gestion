@@ -61,9 +61,10 @@
      Lots : stock repris de l'ancien logiciel (à son prix d'achat), puis chaque réception fournisseur, dans l'ordre.
      Chaque vente prend dans le lot le plus ancien. Main d'œuvre et diagnostic : coût 0. */
   function fifo(D) {
-    var cost = {}, svc = {}, lots = {}, ev = [];
-    D.priv.forEach(function (p) { cost[p.id] = p.openCost != null ? p.openCost : (p.cost || 0); });
-    D.products.forEach(function (p) { if (p.unit === 'service') svc[p.id] = 1; });
+    var cost = {}, svc = {}, lots = {}, ev = [], pmap = D.privMap = {}, names = {};
+    D.priv.forEach(function (p) { pmap[p.id] = p; cost[p.id] = p.openCost != null ? p.openCost : (p.cost || 0); });
+    D.products.forEach(function (p) { names[p.id] = p.name; });
+    D.products.forEach(function (p) { if (p.unit === 'service') svc[p.id] = 1; }); D.svc = svc;
     D.opening.forEach(function (m) { if (m.delta > 0) ev.push({ t: ms(m.at), add: { pid: m.productId, q: m.delta, c: cost[m.productId] || 0 } }); });
     D.purchases.forEach(function (p) { if (p.status !== 'recue' && !p.receivedAt) return; (p.items || []).forEach(function (it) { ev.push({ t: p.receivedAt || p.createdAt || 0, add: { pid: it.pid, q: it.qty || 0, c: it.cost || 0 } }); }); });
     D.sales.forEach(function (s) { ev.push({ t: ms(s.at) || new Date(s.day + 'T12:00:00Z').getTime(), sale: s }); });
@@ -71,18 +72,29 @@
     var lastCost = {};
     ev.forEach(function (e) {
       if (e.add) { (lots[e.add.pid] = lots[e.add.pid] || []).push({ q: e.add.q, c: e.add.c }); lastCost[e.add.pid] = e.add.c; return; }
-      var s = e.sale, c = 0, det = [];
+      var s = e.sale, c = 0, det = [], extra = 0, unk = 0;
       (s.items || []).forEach(function (i) {
-        if (!i.pid || svc[i.pid] || i.kind === 'mo' || i.kind === 'diag') return;
+        if (!i.pid) return; // main d'œuvre et diagnostic de l'atelier
+        if (svc[i.pid]) {
+          /* Ancien calcul : coût 0. Bénéfice réel : si c'est une pièce, son prix d'achat (ou une estimation s'il manque). */
+          var pp = pmap[i.pid] || {}; if (isLabor(i.name || names[i.pid], pp.kind)) return;
+          if (pp.cost > 0) extra += (i.qty || 0) * pp.cost; else unk += Math.round((i.qty || 0) * (i.price || 0));
+          return;
+        }
         var need = i.qty || 0, L = lots[i.pid] || [], got = 0;
         while (need > 1e-9 && L.length) { var l = L[0], take = Math.min(need, l.q); got += take * l.c; l.q -= take; need -= take; if (l.q <= 1e-9) L.shift(); }
         if (need > 1e-9) got += need * (lastCost[i.pid] != null ? lastCost[i.pid] : (cost[i.pid] || 0)); // plus de lot : dernier prix connu
+        if (!got && !((pmap[i.pid] || {}).cost > 0)) unk += Math.round((i.qty || 0) * (i.price || 0)); // pièce sans prix d'achat
         c += got; det.push(i.name + ' : ' + A().fmt(Math.round(got)) + ' F');
       });
-      s._cost = Math.round(c); s._costDet = det;
+      s._cost = Math.round(c); s._costDet = det; s._extra = Math.round(extra); s._unk = unk;
     });
   }
 
+  /* Vraie main d'œuvre (pas de prix d'achat) ou pièce ? Le gérant peut corriger chaque produit (productsPrivate.kind). */
+  var LABOR = /main\s*d.?\s*(oe|œ)uvre|diagnostic|programmation|codage|lavage|r[ée]vision|vidange/i;
+  function isLabor(name, kind) { return kind ? kind === 'service' : LABOR.test(String(name || '')); }
+  function costOf(pid) { var p = D.privMap[pid]; return p ? (p.cost || 0) : 0; }
   function siteOk(s) { return !st.site || (s.site || '') === st.site; }
   /* Calcul d'une période : ancien (jours recopiés) + nouveau. */
   function compute(f, t) {
@@ -147,6 +159,25 @@
       o.O.p = tot;
     }
     o.N = N; ['v', 'a', 'rv', 'ra', 'dv', 'da', 'f', 'p'].forEach(function (c) { o[c] = o.O[c] + N[c]; });
+    /* ---- Bénéfice réel ----
+       Profit (ancien calcul) − prix d'achat des pièces que l'ancien logiciel comptait à 0 (enregistrées comme « service »)
+       − marge rendue sur les retours. Si le prix d'achat d'une pièce manque, il est estimé avec le coût moyen de la période. */
+    var Z = D.meta.zeroCost || {}, known = 0, unkSales = 0, costSum = 0, costBase = 0, miss = {};
+    if (!st.site) Object.keys(D.days).forEach(function (k) {
+      if (!inR(k)) return; var x = D.days[k]; costSum += +x.c || 0; var zs = 0;
+      if (x.pd) Object.keys(x.pd).forEach(function (code) {
+        var z = Z[code]; if (!z) return; var q = x.pd[code], pid = 'sa-' + code, pp = D.privMap[pid] || {}; zs += q[2];
+        if (isLabor(z[0], pp.kind)) return;
+        if (pp.cost > 0) known += q[1] * pp.cost; else { unkSales += q[2]; var m = miss[pid] = miss[pid] || { pid: pid, name: z[0], v: 0, q: 0 }; m.v += q[2]; m.q += q[1]; }
+      });
+      costBase += (+x.v || 0) - zs;
+    });
+    D.sales.forEach(function (s2) { if (!inR(s2.day) || !siteOk(s2)) return; costSum += s2._cost || 0; costBase += s2.total || 0; known += s2._extra || 0; unkSales += s2._unk || 0;
+      (s2.items || []).forEach(function (i) { var pp = D.privMap[i.pid] || {}; if (i.pid && !(pp.cost > 0) && !isLabor(i.name, pp.kind) && D.svc[i.pid]) { var m = miss[i.pid] = miss[i.pid] || { pid: i.pid, name: i.name, v: 0, q: 0 }; m.v += Math.round((i.qty || 0) * (i.price || 0)); m.q += i.qty || 0; } }); });
+    var ratio = costBase > 0 ? Math.min(0.95, costSum / costBase) : 0.45;
+    var est = Math.round(unkSales * ratio), retM = Math.round(o.rv * (1 - ratio));
+    o.R = { p: o.p, known: Math.round(known), est: est, unkSales: unkSales, ratio: ratio, ret: retM, real: Math.round(o.p - known - est - retM), miss: miss,
+      paid: o.v - o.dv, due: o.dv };
     o.up = up; return o;
   }
 
@@ -207,6 +238,8 @@
       '<button class="btn db-up" id="dbU">' + (I.refresh || '') + 'Actualiser</button></div></div>' +
       (st.p === 'perso' ? '<div class="grid2f db-dates"><label class="field"><span>Du</span><input class="input" type="date" id="dbF" value="' + (st.from || rg[0]) + '"></label><label class="field"><span>Au</span><input class="input" type="date" id="dbT" value="' + (st.to || rg[1]) + '"></label></div>' : '') +
       '<div class="db-tiles">' + TILES.map(function (x) { return '<button class="db-t" data-t="' + x[0] + '"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (I[x[2]] || '') + '</span><span><span class="db-l">' + x[1] + '</span><b>…</b></span></button>'; }).join('') + '</div>' +
+      '<button class="db-real" id="dbReal"><span class="db-i" style="background:#1f6f2a;color:#fff">' + (I.shield || '') + '</span><span class="grow"><span class="db-l">Bénéfice réel</span><b>…</b><span class="small muted" id="dbRealS"></span></span><span class="small" style="color:#1f6f2a">Détail ›</span></button>' +
+      '<div class="card db-c" id="dbFix"></div>' +
       '<div class="db-row"><div class="card db-c w2"><div class="card-h">Ventes et achats</div><div id="dbVA" class="db-b"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card db-c"><div class="card-h">Meilleurs clients</div><div id="dbCu" class="db-b"></div></div></div>' +
       '<div class="db-row"><div class="card db-c w2"><div class="card-h">Paiements envoyés et reçus</div><div id="dbPay" class="db-b"></div></div>' +
@@ -230,6 +263,11 @@
         b.textContent = x[0] === 'f' ? a.fmt(o.f) : cfa(o[x[0]]);
       });
       el.querySelectorAll('[data-t]').forEach(function (b) { b.onclick = function () { detail(b.dataset.t); }; });
+      var Rr = o.R, rb = el.querySelector('#dbReal');
+      rb.querySelector('b').textContent = cfa(Rr.real); rb.querySelector('b').style.color = Rr.real < 0 ? '#c1502a' : '#1f6f2a';
+      el.querySelector('#dbRealS').textContent = 'Déjà encaissé ' + cfa(Rr.paid) + ' · reste à encaisser ' + cfa(Rr.due);
+      rb.onclick = function () { realDetail(); };
+      fixCard(el.querySelector('#dbFix'), o);
       var B = buckets(rg[0], rg[1], o.day);
       set('dbVA', bars(B, 'v', 'a', '#8b7cf0', '#c9bff7', 'Ventes', 'Achats'));
       set('dbPay', lines(B, 'ps', 'pr', '#e5484d', '#18a971', 'Envoyé', 'Reçu'));
@@ -267,6 +305,65 @@
     }).catch(function (e) { set('dbVA', '<div class="empty">Lecture impossible (' + esc(e && (e.code || e.message) || 'erreur') + ').</div>'); });
   }
 
+  /* Bénéfice réel : le calcul pas à pas. */
+  function realDetail() {
+    var a = A(), x = last; if (!x) return; var R = x.o.R, f = function (v) { return a.fmt(Math.round(v)) + ' F'; };
+    var exp = D.expenses.filter(function (e) { var k = e.date || key(new Date(ms(e.at))); return k >= x.rg[0] && k <= x.rg[1]; }).reduce(function (t, e) { return t + (e.amount || 0); }, 0);
+    var oldExp = Object.keys(D.days).reduce(function (t, k) { return k >= x.rg[0] && k <= x.rg[1] ? t + (+D.days[k].x || 0) : t; }, 0);
+    a.sheet('<h2>Bénéfice réel</h2><div class="muted small">Du ' + fr(x.rg[0]) + ' au ' + fr(x.rg[1]) + '</div>' +
+      '<div class="card list" style="margin-top:10px">' +
+      '<div class="item"><span class="grow">Profit (calcul de l\'ancien logiciel)<div class="small muted">ventes − prix d\'achat des pièces − dépenses notées (' + f(exp + oldExp) + ')</div></span><b>' + f(R.p) + '</b></div>' +
+      '<div class="item"><span class="grow">− Pièces comptées à 0 F d\'achat<div class="small muted">enregistrées comme « service » ; prix d\'achat connu</div></span><b style="color:#c1502a">− ' + f(R.known) + '</b></div>' +
+      '<div class="item"><span class="grow">− Pièces sans prix d\'achat (estimation)<div class="small muted">' + f(R.unkSales) + ' de ventes × coût moyen ' + Math.round(R.ratio * 100) + ' %</div></span><b style="color:#c1502a">− ' + f(R.est) + '</b></div>' +
+      '<div class="item"><span class="grow">− Marge rendue sur les retours<div class="small muted">' + f(x.o.rv) + ' rendus par les clients</div></span><b style="color:#c1502a">− ' + f(R.ret) + '</b></div>' +
+      '<div class="item"><b class="grow">Bénéfice réel</b><b style="font-size:20px;color:' + (R.real < 0 ? '#c1502a' : '#1f6f2a') + '">' + f(R.real) + '</b></div></div>' +
+      '<div class="card list"><div class="item"><span class="grow">Ventes de la période</span><b>' + f(x.o.v) + '</b></div><div class="item"><span class="grow">Déjà encaissé</span><b>' + f(R.paid) + '</b></div><div class="item"><span class="grow">Reste à encaisser (clients)</span><b style="color:#c1502a">' + f(R.due) + '</b></div></div>' +
+      (R.est ? '<div class="note warn small">L\'estimation disparaît quand les prix d\'achat manquants sont remplis (carte « À corriger »).</div>' : '') +
+      '<div class="note small">Les salaires, le loyer, l\'électricité… ne sont retirés que s\'ils sont notés dans Dépenses.</div>' +
+      '<button class="btn ghost full" id="rOk">Fermer</button>', function (el, close) { el.querySelector('#rOk').onclick = close; });
+  }
+  /* Ce qu'il faut corriger pour que les chiffres soient justes. */
+  function fixCard(el, o) {
+    var a = A(), esc = a.esc, rows = [];
+    /* Pièces sans prix d'achat, de tout l'historique, classées par ventes. */
+    var all = {}, Z = D.meta.zeroCost || {};
+    Object.keys(D.days).forEach(function (k) { var x = D.days[k]; if (x.pd) Object.keys(x.pd).forEach(function (code) { var z = Z[code]; if (!z) return; var pid = 'sa-' + code, pp = D.privMap[pid] || {}; if (pp.cost > 0 || isLabor(z[0], pp.kind)) return; var m = all[pid] = all[pid] || { pid: pid, name: z[0], v: 0, q: 0 }; m.v += x.pd[code][2]; m.q += x.pd[code][1]; }); });
+    Object.keys(o.R.miss).forEach(function (pid) { if (!all[pid]) all[pid] = o.R.miss[pid]; });
+    var list = Object.keys(all).map(function (k) { return all[k]; }).sort(function (p, q) { return q.v - p.v; });
+    D._missing = list;
+    if (list.length) rows.push('<div class="item td warn"><span class="td-i">' + (a.I.box || '') + '</span><div class="grow"><b>' + list.length + ' pièce(s) vendue(s) sans prix d\'achat</b><div class="small muted">L\'ancien logiciel les comptait comme si elles n\'avaient rien coûté (' + a.fmt(list.reduce(function (t, m) { return t + m.v; }, 0)) + ' F de ventes).</div></div><button class="btn sm" id="fxC">Remplir</button></div>');
+    var low = D.products.filter(function (p) { var c = costOf(p.id); return p.price > 0 && c > p.price; });
+    if (low.length) rows.push('<div class="item td warn"><span class="td-i">' + (a.I.cash || '') + '</span><div class="grow"><b>' + low.length + ' produit(s) vendu(s) moins cher que le prix d\'achat</b><div class="small muted">' + esc(low.slice(0, 3).map(function (p) { return p.name + ' (achat ' + a.fmt(costOf(p.id)) + ', vente ' + a.fmt(p.price) + ')'; }).join(' · ')) + '</div></div><button class="btn sm ghost" id="fxL">Voir</button></div>');
+    var ym = key(new Date()).slice(0, 7), lastE = D.expenses.concat([]).map(function (e) { return e.date || key(new Date(ms(e.at))); }).sort().pop() || '';
+    var legacyLast = ''; Object.keys(D.days).forEach(function (k) { if (+D.days[k].x > 0 && k > legacyLast) legacyLast = k; });
+    var le = lastE > legacyLast ? lastE : legacyLast;
+    if (le.slice(0, 7) !== ym) rows.push('<div class="item td warn"><span class="td-i">' + (a.I.doc || '') + '</span><div class="grow"><b>Aucune dépense notée ce mois-ci</b><div class="small muted">Dernière dépense notée : ' + (le ? fr(le) : 'jamais') + '. Notez salaires, loyer, électricité, carburant… sinon le bénéfice est trop haut.</div></div><a class="btn sm ghost" href="#/depenses">Noter</a></div>');
+    el.innerHTML = '<div class="card-h"><span>À corriger pour des chiffres justes</span><span class="badge' + (rows.length ? ' out' : '') + '">' + rows.length + '</span></div><div class="list">' + (rows.join('') || '<div class="item td ok"><div class="grow"><b>Tout est en ordre</b></div></div>') + '</div>';
+    var c = el.querySelector('#fxC'); if (c) c.onclick = costSheet;
+    var l = el.querySelector('#fxL'); if (l) l.onclick = function () {
+      a.sheet('<h2>Vendus moins cher que l\'achat</h2><div class="card list">' + low.map(function (p) { return '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '"><span class="grow"><b>' + esc(p.name) + '</b><div class="small muted">achat ' + a.fmt(costOf(p.id)) + ' F · vente ' + a.fmt(p.price) + ' F</div></span><span class="small">Corriger ›</span></a>'; }).join('') + '</div><button class="btn ghost full" id="lOk">Fermer</button>', function (s2, close) { s2.querySelector('#lOk').onclick = close; s2.querySelectorAll('a.item').forEach(function (x) { x.addEventListener('click', close); }); });
+    };
+  }
+  /* Remplir les prix d'achat manquants (ou dire que c'est de la main d'œuvre). */
+  function costSheet() {
+    var a = A(), esc = a.esc, list = (D._missing || []).slice(0, 400);
+    a.sheet('<h2>Prix d\'achat manquants</h2><div class="muted small">Les plus vendues en premier. Écrivez le prix d\'achat d\'une pièce, ou touchez « Main d\'œuvre » si ce n\'est pas une pièce.</div>' +
+      '<div class="card list" style="margin-top:10px">' + list.map(function (m) { return '<div class="item" data-r="' + esc(m.pid) + '" style="flex-wrap:wrap"><span class="grow" style="min-width:160px"><b>' + esc(m.name) + '</b><div class="small muted">' + a.fmt(m.q) + ' vendu(s) · ' + a.fmt(m.v) + ' F de ventes</div></span><input class="input" style="width:120px" type="number" inputmode="numeric" min="0" placeholder="Prix d\'achat" aria-label="Prix d\'achat de ' + esc(m.name) + '"><button class="btn sm" data-s>OK</button><button class="btn sm ghost" data-l>Main d\'œuvre</button></div>'; }).join('') + '</div>' +
+      '<button class="btn ghost full" id="cOk">Fermer</button>', function (el, close) {
+        el.querySelector('#cOk').onclick = function () { close(); D = null; var tb = document.getElementById('tbd'); if (tb) render(tb, true); };
+        var save = function (row, data) {
+          var pid = row.dataset.r; data.updatedAt = Date.now(); data.updatedBy = a.S.email;
+          a.db.collection('productsPrivate').doc(pid).set(data, { merge: true }).then(function () {
+            D.privMap[pid] = Object.assign(D.privMap[pid] || {}, data); row.style.opacity = '.45'; row.querySelectorAll('button,input').forEach(function (b) { b.disabled = true; });
+            a.log('reglage', a.myName() + ' : ' + (data.kind === 'service' ? 'main d\'œuvre' : 'prix d\'achat ' + a.fmt(data.cost) + ' F') + ' pour ' + row.querySelector('b').textContent);
+          }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+        el.querySelectorAll('[data-r]').forEach(function (row) {
+          row.querySelector('[data-s]').onclick = function () { var v = +row.querySelector('input').value || 0; if (!(v > 0)) return a.toast('Écrivez le prix d\'achat'); save(row, { cost: v, kind: 'piece' }); };
+          row.querySelector('[data-l]').onclick = function () { save(row, { kind: 'service' }); };
+        });
+      });
+  }
   /* Traçabilité : d'où vient le chiffre. */
   function detail(t) {
     var a = A(), esc = a.esc, x = last; if (!x) return; var o = x.o;

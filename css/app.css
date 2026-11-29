@@ -375,3 +375,5 @@ body.novoice .say{display:none}
 .db-dates{max-width:420px}
 @media (max-width:900px){.db-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.db-row,.db-row:has(> .db-c:not(.w2):first-child){grid-template-columns:1fr}}
 @media (max-width:420px){.db-t{padding:12px;gap:8px}.db-t b{font-size:15px}.db-i{width:34px;height:34px}}
+.db-real{display:flex;gap:14px;align-items:center;text-align:left;background:#eef7ea;border:1px solid #cfe5c6;border-radius:12px;padding:16px;cursor:pointer;font:inherit;color:inherit;width:100%}
+.db-real b{display:block;font-size:24px;margin:2px 0}
