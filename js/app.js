@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '86';
+  var APP_V = '87';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -312,6 +312,7 @@
       '<div class="content"><header class="topbar">' +
       '<button class="icon-btn mob" id="mOpen" aria-label="Ouvrir le menu">' + I.menu + '</button>' +
       '<span class="m-brand"><img src="img/logo-su.png" alt="Logo SU"><b>SUNS Groupe</b></span>' +
+      ((location.hash.replace(/^#\/?/, '') || 'accueil') !== 'accueil' ? '<button type="button" class="go-back" id="goBack" aria-label="Retour à la page d\'avant"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Retour</span></button>' : '') +
       '<div class="crumb">' + crumb + '</div>' +
       (roleIn(['comptable', 'atelier']) ? '<div class="gs"><label class="gs-in">' + I.search + '<input id="gsq" type="search" autocomplete="off" placeholder="Client ou véhicule : nom, téléphone, matricule, VIN" aria-label="Chercher un client ou un véhicule"></label><div class="gs-res" id="gsr" hidden></div></div>' : '') +
       '<div class="top-right"><a class="icon-btn help" href="https://wa.me/221779483690" target="_blank" rel="noopener" aria-label="Aide : écrire au gérant sur WhatsApp" title="Aide : écrire au gérant sur WhatsApp">' + I.help + '</a>' +
@@ -319,6 +320,7 @@
       '<a class="me" href="#/compte" aria-label="Mon compte">' + esc(initials(myName())) + '</a></div></header>' +
       '<main id="main"><div class="page-crumb">' + crumb + '</div>' + body + '</main></div></div>';
     document.getElementById('mOpen').onclick = function () { openMenu(true); };
+    var gb = document.getElementById('goBack'); if (gb) gb.onclick = function () { if (S.nav > 1) history.back(); else location.hash = '#/accueil'; };
     document.getElementById('mClose').onclick = function () { openMenu(false); };
     document.getElementById('veil').onclick = function () { openMenu(false); };
     document.getElementById('qs').oninput = function (e) {
@@ -443,7 +445,7 @@
     var parts = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0].split('/');
     var id = parts[0], arg = decodeURIComponent(parts.slice(1).join('/'));
     if (!TITLES[id] || (!S.manager && (id === 'equipe' || id === 'parametres')) || (!hasPerm('chiffres') && id === 'journal') || (MENU_ROLES[id] && !roleIn(MENU_ROLES[id]))) id = 'accueil';
-    S.route = id;
+    S.route = id; S.nav = (S.nav || 0) + 1;
     var V = { accueil: viewHome, equipe: viewTeam, journal: viewJournal, compte: viewAccount };
     if (window.SU_VIEWS) Object.keys(window.SU_VIEWS).forEach(function (k) { V[k] = window.SU_VIEWS[k]; });
     V[id](arg);

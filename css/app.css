@@ -510,3 +510,7 @@ button.item:hover{background:var(--vert-clair)}
 .db-go{color:#a3a89f;font-size:18px;flex:none}
 .db-more{justify-content:center;background:#f6f6f4;margin-top:4px}
 .db-more b{color:var(--vert)}
+/* Flèche « Retour » du logiciel, en haut de chaque page. */
+.go-back{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px 0 8px;border:1px solid #d9c9fb;border-radius:18px;background:#f1ebfd;color:#6d28d9;font:600 14px/1 inherit;font-family:inherit;cursor:pointer;flex:none}
+.go-back:hover{background:#e6dbfb}
+@media (max-width:899px){.go-back{padding:0 8px}.go-back span{display:none}}
