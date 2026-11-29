@@ -105,7 +105,7 @@
       var M = money();
       document.getElementById('rL').innerHTML = rows.length ? '<div class="at-scroll"><table class="at-tb"><thead><tr><th>Réparation</th><th>Véhicule</th><th>Client</th><th>Responsable</th><th>Statut</th>' + (M ? '<th class="r">Pièces</th><th class="r">Main d\'œuvre</th><th class="r">Total</th>' : '') + '</tr></thead><tbody>' + rows.map(function (r) {
         var s = sums(r), st = stOf(r), d = r.dateIn || (r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 10) : '');
-        return '<tr data-go="' + esc(r.id) + '"><td><b>' + esc(r.no || '') + '</b><div class="small muted">Entrée le ' + fr(d) + '</div></td><td><span class="plate">' + esc(r.plate || '—') + '</span><div class="small muted">' + esc([r.brand, r.model].filter(Boolean).join(' ') + (r.year ? ' (' + r.year + ')' : '')) + '</div></td><td>' + esc(r.clientName || '') + '</td><td>' + esc((r.lead && r.lead.name) || 'Non désigné') + '</td><td><span class="badge st-' + st + '">' + STL[st] + '</span>' + (r.saleNo ? '<div class="small muted">' + esc(r.saleNo) + '</div>' : '') + '</td>' +
+        return '<tr data-go="' + esc(r.id) + '"><td><b>' + esc(r.no || '') + '</b><div class="small muted">Entrée le ' + fr(d) + '</div></td><td><span class="plate">' + esc(r.plate || '—') + '</span><div class="small muted">' + esc([r.brand, r.model].filter(Boolean).join(' ') + (r.year ? ' (' + r.year + ')' : '')) + '</div></td><td>' + esc(r.clientName || '') + '</td><td>' + esc((r.lead && r.lead.name) || 'Non désigné') + (r.assigneeName ? '<div class="small muted">Confié à ' + esc(r.assigneeName) + '</div>' : '') + '</td><td><span class="badge st-' + st + '">' + STL[st] + '</span>' + (r.saleNo ? '<div class="small muted">' + esc(r.saleNo) + '</div>' : '') + '</td>' +
           (M ? '<td class="r">' + a.fmt(s.parts) + '</td><td class="r">' + a.fmt(s.mo) + '</td><td class="r"><b>' + a.fmt(s.total) + ' F</b></td>' : '') + '</tr>';
       }).join('') + '</tbody></table></div>' : '<div class="empty">' + (all.length ? 'Aucune réparation pour ce choix.' : 'Aucune réparation pour le moment.') + '</div>';
       document.querySelectorAll('#rL [data-go]').forEach(function (t) { t.onclick = function () { location.hash = '#/atelier/' + t.dataset.go; }; });
@@ -118,23 +118,23 @@
     var n = document.getElementById('rN'); if (n) n.onclick = function () { newRepair(); };
     a.sub(a.db.collection('repairs').orderBy('createdAt', 'desc').limit(500).onSnapshot(function (s) { all = []; s.forEach(function (d) { var r = d.data(); r.id = d.id; all.push(r); }); draw(); syncJobs(all); }, function () { document.getElementById('rL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   }
-  function jobOf(r) { return clean({ no: r.no || '', plate: r.plate || '', brand: r.brand || '', model: r.model || '', status: stOf(r), complaint: String(r.complaint || '').slice(0, 500), diagnosis: String(r.diagnosis || '').slice(0, 1000), createdAt: r.createdAt || Date.now(), updatedAt: Date.now() }); }
+  function jobOf(r) { return clean({ no: r.no || '', plate: r.plate || '', brand: r.brand || '', model: r.model || '', status: stOf(r), complaint: String(r.complaint || '').slice(0, 500), diagnosis: String(r.diagnosis || '').slice(0, 1000), tasks: laborOf(r).map(function (x) { return x.name; }).concat(partsOf(r).map(function (x) { return 'Pièce : ' + x.name + (x.qty > 1 ? ' × ' + x.qty : ''); })).slice(0, 60), createdAt: r.createdAt || Date.now(), updatedAt: Date.now() }); }
   var jobSeen = {};
   function syncJobs(list) {
     if (!(canWork() || money())) return; var a = A(), since = Date.now() - 120 * 864e5;
     list.forEach(function (r) {
       if (!r.id || (ACTIVE.indexOf(stOf(r)) < 0 && !jobSeen[r.id] && (r.createdAt || 0) < since)) return;
-      var j = jobOf(r), sig = [j.no, j.plate, j.brand, j.model, j.status, j.complaint, j.diagnosis].join('|');
+      var j = jobOf(r), sig = [j.no, j.plate, j.brand, j.model, j.status, j.complaint, j.diagnosis, (j.tasks || []).join(',')].join('|');
       if (jobSeen[r.id] === sig) return; jobSeen[r.id] = sig;
       a.db.collection('jobs').doc(r.id).set(j, { merge: true }).catch(function () {});
     });
   }
   function viewJobs() {
     var a = A(), esc = a.esc;
-    a.shell('atelier', '<div class="stack"><div class="head"><div><h1>Voitures à l\'atelier</h1><div class="muted">Touchez une voiture pour envoyer les photos des pièces au bureau.</div></div></div><div class="card list" id="jL"><div class="empty">Chargement…</div></div></div>');
-    a.sub(a.db.collection('jobs').where('status', 'in', ACTIVE).onSnapshot(function (q) {
-      var l = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); l.sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); });
-      document.getElementById('jL').innerHTML = l.length ? l.map(function (r) { return '<a class="item" href="#/atelier/' + esc(r.id) + '"><span class="plate">' + esc(r.plate || '—') + '</span><div class="grow"><b>' + esc([r.brand, r.model].filter(Boolean).join(' ') || 'Véhicule') + '</b><div class="small muted ellipsis">' + esc(r.complaint || '') + '</div></div><span class="badge grey">' + (r.photos || []).length + ' photo(s)</span></a>'; }).join('') : '<div class="empty">Aucune voiture à l\'atelier pour le moment.</div>';
+    a.shell('atelier', '<div class="stack"><div class="head"><div><h1>Mes voitures</h1><div class="muted">Les voitures qu\'on vous a confiées. Touchez une voiture pour envoyer les photos des pièces au bureau.</div></div></div><div class="card list" id="jL"><div class="empty">Chargement…</div></div></div>');
+    a.sub(a.db.collection('jobs').where('assignee', '==', a.S.email).onSnapshot(function (q) {
+      var l = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; if (ACTIVE.indexOf(x.status) >= 0) l.push(x); }); l.sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); });
+      document.getElementById('jL').innerHTML = l.length ? l.map(function (r) { return '<a class="item" href="#/atelier/' + esc(r.id) + '"><span class="plate">' + esc(r.plate || '—') + '</span><div class="grow"><b>' + esc([r.brand, r.model].filter(Boolean).join(' ') || 'Véhicule') + '</b><div class="small muted ellipsis">' + esc(r.complaint || '') + '</div></div><span class="badge grey">' + (r.photos || []).length + ' photo(s)</span></a>'; }).join('') : '<div class="empty">Aucune voiture ne vous est confiée pour le moment.</div>';
     }, function () { document.getElementById('jL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   }
   function viewJob(id) {
@@ -146,6 +146,7 @@
       var r = Object.assign({ id: d.id }, d.data()), ph = r.photos || [];
       el.innerHTML = '<a href="#/atelier" class="small">‹ Voitures</a><div class="head"><div class="row" style="align-items:center"><span class="plate big">' + esc(r.plate) + '</span><div><h1 style="font-size:20px">' + esc([r.brand, r.model].filter(Boolean).join(' ') || 'Véhicule') + '</h1><div class="muted small">' + esc(r.no) + '</div></div></div><span class="badge grey">' + esc(STL[r.status] || '') + '</span></div>' +
         '<div class="card"><div class="item" style="display:block"><div class="small muted">Travail demandé</div><div style="white-space:pre-line">' + esc(r.complaint || '—') + '</div></div>' + (r.diagnosis ? '<div class="item" style="display:block"><div class="small muted">Diagnostic</div><div style="white-space:pre-line">' + esc(r.diagnosis) + '</div></div>' : '') + '</div>' +
+        ((r.tasks || []).length ? '<div class="card"><div class="card-h">Travaux et pièces sur cette voiture</div><div class="list">' + r.tasks.map(function (t) { return '<div class="item">' + esc(t) + '</div>'; }).join('') + '</div></div>' : '') +
         '<button class="btn full" id="jPh" style="height:52px;font-size:16px">' + a.I.plus + 'Prendre des photos et les envoyer au bureau</button>' +
         '<div class="card"><div class="card-h">Photos envoyées <span class="muted small">' + ph.length + '</span></div>' + (ph.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;padding:10px 12px">' + ph.map(function (p) { return '<div><img src="' + esc(p.url) + '" alt="' + esc(KIND[p.kind] || '') + '" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;display:block;background:#f3f3f3"><span class="small" style="color:var(--' + (p.kind === 'ancienne' ? 'orange' : 'vert') + ')">' + esc(KIND[p.kind] || '') + '</span></div>'; }).join('') + '</div>' : '<div class="empty">Pas encore de photo. Photographiez l\'ancienne pièce puis la nouvelle.</div>') + '</div>' +
         '<div class="note small">Les photos arrivent tout de suite dans le dossier de la voiture, au bureau. C\'est le bureau qui les envoie au client.</div>';
@@ -249,7 +250,7 @@
         '<div class="row" style="gap:6px;flex-wrap:wrap">' + (W && st !== 'annulee' ? '<button class="btn sm ghost" id="rEd">Modifier les informations</button>' : '') + (r.saleNo && M ? '<button class="btn sm" id="rSee">Facture ' + esc(r.saleNo) + '</button>' : '') + '</div></div>' +
         '<div class="at-grid"><div class="stack">' +
         '<div class="grid2f"><div class="card list"><div class="card-h">Véhicule</div><div class="item"><span class="muted grow">Immatriculation</span><span class="plate">' + esc(r.plate || '—') + '</span></div><div class="item"><span class="muted grow">Modèle</span><b>' + esc([r.brand, r.model].filter(Boolean).join(' ') + (r.year ? ' (' + r.year + ')' : '')) + '</b></div><div class="item"><span class="muted grow">Kilométrage</span><span>' + (r.km ? a.fmt(r.km) + ' km' : 'Non relevé') + '</span></div>' + (r.vin ? '<div class="item"><span class="muted grow">VIN</span><span class="small">' + esc(r.vin) + '</span></div>' : '') + '<div class="item"><span class="muted grow">Client</span><span style="text-align:right">' + esc(r.clientName || '') + (r.phone ? '<div class="small muted">' + esc(r.phone) + '</div>' : '') + '</span></div></div>' +
-        '<div class="card list"><div class="card-h">Atelier</div><div class="item"><span class="muted grow">Responsable</span><span>' + esc((r.lead && r.lead.name) || 'Non désigné') + '</span></div><div class="item"><span class="muted grow">Pièces prises sur</span><span>' + esc(r.site || '') + '</span></div><div class="item"><span class="muted grow">Société qui facture</span><span style="text-align:right"><b>' + esc(CO.sigle) + '</b><div class="small muted">' + esc(CO.name) + '</div></span></div></div></div>' +
+        '<div class="card list"><div class="card-h">Atelier</div><div class="item"><span class="muted grow">Responsable</span><span>' + esc((r.lead && r.lead.name) || 'Non désigné') + '</span></div><div class="item"><span class="muted grow">Confié à</span><span>' + esc(r.assigneeName || 'Personne') + '</span>' + ((a.S.owner || canWork()) && open ? '<button class="btn sm ghost" id="rDel">' + (r.assignee ? 'Changer' : 'Confier à un ouvrier') + '</button>' : '') + '</div><div class="item"><span class="muted grow">Pièces prises sur</span><span>' + esc(r.site || '') + '</span></div><div class="item"><span class="muted grow">Société qui facture</span><span style="text-align:right"><b>' + esc(CO.sigle) + '</b><div class="small muted">' + esc(CO.name) + '</div></span></div></div></div>' +
         (debt && debt.length ? '<div class="note warn">Ce client doit déjà ' + a.fmt(debt.reduce(function (t, x) { return t + x.left; }, 0)) + ' F (' + debt.length + ' facture(s) : ' + esc(debt.map(function (x) { return x.no; }).slice(0, 6).join(', ')) + '). Elles seront ajoutées sur sa facture.</div>' : '') +
         '<div class="card list"><div class="card-h">Intervention' + (W && st !== 'annulee' ? ' <button class="btn sm ghost" id="rTx">Écrire</button>' : '') + '</div>' + [['Motif, plainte du client', r.complaint], ['Diagnostic', r.diagnosis], ['Travaux effectués', r.works], ['Recommandations pour la prochaine visite', r.advice]].map(function (x) { return '<div class="item" style="display:block"><div class="small muted">' + x[0] + '</div><div style="white-space:pre-line">' + esc(x[1] || '—') + '</div></div>'; }).join('') + '</div>' +
         '<div class="card"><div class="card-h">Pièces et main d\'œuvre' + (open && W ? '<span class="row" style="gap:6px"><button class="btn sm ghost" id="rAP">+ Pièce</button><button class="btn sm ghost" id="rAL">+ Main d\'œuvre</button></span>' : '') + '</div>' +
@@ -265,6 +266,7 @@
       var on = function (i, f) { var b = el.querySelector('#' + i); if (b) b.onclick = f; };
       on('rEd', function () { repairForm(r); });
       on('rTx', function () { textsSheet(r); });
+      on('rDel', function () { delegateSheet(r); });
       on('rAP', function () { partSheet(r); });
       on('rAL', function () { laborSheet(r); });
       on('rSee', function () { showInvoice(r); }); on('rSee2', function () { showInvoice(r); });
@@ -296,6 +298,26 @@
           function (el, close) { el.querySelector('#zNo').onclick = close; });
       }
     }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+  }
+  /* Confier la voiture à un ouvrier : il ne verra que cette voiture, ses travaux et ses photos (rien d'autre, pas de prix, pas de client). */
+  function delegateSheet(r) {
+    var a = A(), esc = a.esc;
+    mechs().then(function (m) {
+      var acc = m.filter(function (x) { return x.email; });
+      a.sheet('<h2>Confier ' + esc(r.plate || r.no) + '</h2><div class="small muted">L\'ouvrier choisi verra seulement cette voiture : le travail demandé, les travaux et pièces, et les photos. Ni le client, ni les prix.</div>' +
+        '<div class="list card" style="margin-top:10px">' + (acc.length ? acc.map(function (x) { return '<button type="button" class="item" data-e="' + esc(x.email) + '" data-n="' + esc(x.name) + '"><span class="grow"><b>' + esc(x.name) + '</b><div class="small muted">' + esc(x.specialty || '') + '</div></span>' + (r.assignee === x.email ? '<span class="badge">actuel</span>' : '') + '</button>'; }).join('') : '<div class="empty">Aucun ouvrier avec un compte. Dans « Intervenants », écrivez l\'e-mail de son compte (celui de son invitation dans Équipe, rôle Ouvrier).</div>') + '</div>' +
+        (r.assignee ? '<button class="btn ghost full" id="dNo">Ne plus confier (retirer l\'ouvrier)</button>' : '') + '<button class="btn ghost full" id="dOk">Fermer</button>',
+        function (el, close) {
+          var save = function (email, name) {
+            var b = a.db.batch(), j = jobOf(r); j.assignee = email; j.assigneeName = name;
+            b.set(a.db.collection('jobs').doc(r.id), j, { merge: true }); b.update(a.db.collection('repairs').doc(r.id), { assignee: email, assigneeName: name });
+            b.commit().then(function () { a.log('atelier', a.myName() + (email ? ' a confié ' + r.no + ' (' + r.plate + ') à ' + name : ' a retiré l\'ouvrier de ' + r.no)); a.toast(email ? 'Confié à ' + name : 'Plus confié'); close(); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+          };
+          el.querySelectorAll('[data-e]').forEach(function (b) { b.onclick = function () { save(b.dataset.e, b.dataset.n); }; });
+          var no = el.querySelector('#dNo'); if (no) no.onclick = function () { save('', ''); };
+          el.querySelector('#dOk').onclick = close;
+        });
+    });
   }
   function textsSheet(r) {
     var a = A(), esc = a.esc, ta = function (id, label, v) { return '<label class="field"><span>' + label + '</span><textarea class="input" id="' + id + '" rows="3" maxlength="1500" style="height:auto;padding:10px 12px">' + esc(v || '') + '</textarea></label>'; };
@@ -829,11 +851,12 @@
     var a = A(), esc = a.esc, isNew = !m; m = m || { active: true };
     a.sheet('<h2>' + (isNew ? 'Nouvel intervenant' : esc(m.name)) + '</h2><label class="field"><span>Nom complet *</span><input class="input" id="hN" maxlength="80" value="' + esc(m.name || '') + '"></label>' +
       '<div class="grid2f"><label class="field"><span>Téléphone</span><input class="input" id="hT" type="tel" maxlength="25" value="' + esc(m.phone || '') + '"></label><label class="field"><span>Spécialité</span><input class="input" id="hS" maxlength="60" placeholder="Mécanicien, électricien, carrossier…" value="' + esc(m.specialty || '') + '"></label></div>' +
+      '<label class="field"><span>Compte dans le logiciel (e-mail, pour lui confier des voitures)</span><input class="input" id="hE" type="email" maxlength="120" placeholder="ouvrier@gmail.com" value="' + esc(m.email || '') + '"></label>' +
       '<label class="field"><span>Notes</span><textarea class="input" id="hO" rows="2" maxlength="500" style="height:auto;padding:10px 12px">' + esc(m.notes || '') + '</textarea></label>' +
       '<label class="row small" style="gap:8px;margin:6px 0 10px"><input type="checkbox" id="hA"' + (m.active !== false ? ' checked' : '') + '> Actif — proposé lors de la saisie des réparations</label><button class="btn full" id="hGo">Enregistrer</button>',
       function (el, close) {
         el.querySelector('#hGo').onclick = function () {
-          var d = { name: el.querySelector('#hN').value.trim(), phone: el.querySelector('#hT').value.trim(), specialty: el.querySelector('#hS').value.trim(), notes: el.querySelector('#hO').value.trim(), active: el.querySelector('#hA').checked, updatedAt: Date.now(), updatedBy: a.S.email };
+          var d = { email: el.querySelector('#hE').value.trim().toLowerCase(), name: el.querySelector('#hN').value.trim(), phone: el.querySelector('#hT').value.trim(), specialty: el.querySelector('#hS').value.trim(), notes: el.querySelector('#hO').value.trim(), active: el.querySelector('#hA').checked, updatedAt: Date.now(), updatedBy: a.S.email };
           if (d.name.length < 2) return a.toast('Écrivez le nom');
           (isNew ? a.db.collection('mechanics').add(d) : a.db.collection('mechanics').doc(m.id).update(d)).then(function () { cache.mechanics = null; close(); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };

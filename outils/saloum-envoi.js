@@ -37,7 +37,17 @@ async function allowed(email, tok, path) {
   const r = await fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/staff/' + encodeURIComponent(email), { headers: { Authorization: 'Bearer ' + tok } });
   if (!r.ok) return false;
   const f = (await r.json()).fields || {};
-  return !(f.active && f.active.booleanValue === false) && roles.includes(f.role && f.role.stringValue);
+  const role = f.role && f.role.stringValue;
+  if ((f.active && f.active.booleanValue === false) || !roles.includes(role)) return false;
+  // L'ouvrier : seulement le véhicule qu'on lui a confié (la base refuse la lecture sinon).
+  if (role === 'ouvrier') {
+    const m = /^photos\/rep-([A-Za-z0-9_-]{1,40})\//.exec(path || ''); if (!m) return false;
+    const j = await fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/jobs/' + m[1], { headers: { Authorization: 'Bearer ' + tok } });
+    if (!j.ok) return false;
+    const jf = (await j.json()).fields || {};
+    return !!(jf.assignee && jf.assignee.stringValue === email);
+  }
+  return true;
 }
 function cors(origin) {
   const o = ORIGINS.includes(origin) ? origin : ORIGINS[0];
