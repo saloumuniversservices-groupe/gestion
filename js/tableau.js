@@ -14,11 +14,24 @@
   function ms(v) { var T = A().toDate; if (!v) return 0; if (typeof v === 'number') return v; var d = T(v); return d ? d.getTime() : 0; }
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   var st = { p: '7', from: '', to: '', site: '' }, D = null, DAt = 0, last = null;
+  /* Cases du haut, rangées comme l'ancien logiciel. Couleurs logiques : violet = ventes, bleu = achats,
+     orange = argent à encaisser ou rendu au client, rose = retour au fournisseur, gris = factures, vert = profit. */
+  var SV = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
+  var TI = {
+    cart: SV('<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2l2.4 11h11.2L21 8H6.2"/>'),
+    bag: SV('<path d="M6 8h12l-1 12H7L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>'),
+    back: SV('<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>'),
+    loop: SV('<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/>'),
+    coin: SV('<circle cx="12" cy="12" r="9"/><path d="M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1-3 2.3c0 3 6 1.7 6 4.7 0 1.3-1.3 2.5-3 2.5s-3-1.1-3-2.5M12 5.5v1.5M12 17v1.5"/>'),
+    wallet: SV('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M16 14h2"/>'),
+    file: SV('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>'),
+    trend: SV('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>')
+  };
   var TILES = [
-    ['v', 'Ventes', 'cart', '#efe9fd', '#6d4fd8'], ['a', 'Achats', 'box', '#e8f1fc', '#2f6fc4'],
-    ['rv', 'Retour des ventes', 'log', '#fdf1e2', '#b8721b'], ['ra', 'Retour des achats', 'truck', '#fbe9f0', '#b4386a'],
-    ['dv', 'Ventes dues', 'cash', '#fdece6', '#c1502a'], ['da', 'Restant dû sur achats', 'doc', '#efe9fd', '#6d4fd8'],
-    ['f', 'Factures', 'grid', '#eef0f2', '#59636e'], ['p', 'Profit', 'shield', '#e7f5e4', '#2f8a2a']
+    ['v', 'Ventes', 'cart', '#ede7fd', '#6d28d9'], ['a', 'Achats', 'bag', '#e3eefc', '#1f63c4'],
+    ['rv', 'Retour des ventes', 'back', '#fdeedd', '#c2620f'], ['ra', 'Retour des achats', 'loop', '#fce5ee', '#be2d68'],
+    ['dv', 'Ventes dues', 'coin', '#fdeedd', '#c2620f'], ['da', 'Restant dû sur achats', 'wallet', '#e3eefc', '#1f63c4'],
+    ['f', 'Factures', 'file', '#eceef1', '#4b5563'], ['p', 'Profit', 'trend', '#e2f4e0', '#23812a']
   ];
   var PAYN = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', echange: 'Échange', Cash: 'Espèces', 'Credit Card': 'Carte bancaire', Check: 'Chèque', TPE: 'TPE', 'Western Union': 'Western Union', 'bank transfer': 'Virement', other: 'Autre', Wallet: 'Wallet' };
   function range() {
@@ -237,7 +250,7 @@
       '<select class="input db-wh" id="dbW" aria-label="Entrepôt"><option value="">Tous les entrepôts</option>' + sites.map(function (s) { return '<option' + (st.site === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
       '<button class="btn db-up" id="dbU">' + (I.refresh || '') + 'Actualiser</button></div></div>' +
       (st.p === 'perso' ? '<div class="grid2f db-dates"><label class="field"><span>Du</span><input class="input" type="date" id="dbF" value="' + (st.from || rg[0]) + '"></label><label class="field"><span>Au</span><input class="input" type="date" id="dbT" value="' + (st.to || rg[1]) + '"></label></div>' : '') +
-      '<div class="db-tiles">' + TILES.map(function (x) { return '<button class="db-t" data-t="' + x[0] + '"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (I[x[2]] || '') + '</span><span><span class="db-l">' + x[1] + '</span><b>…</b></span></button>'; }).join('') + '</div>' +
+      '<div class="db-tiles">' + TILES.map(function (x) { return '<button class="db-t" data-t="' + x[0] + '"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (TI[x[2]] || I[x[2]] || '') + '</span><span><span class="db-l">' + x[1] + '</span><b>…</b></span></button>'; }).join('') + '</div>' +
       '<button class="db-real" id="dbReal"><span class="db-i" style="background:#1f6f2a;color:#fff">' + (I.shield || '') + '</span><span class="grow"><span class="db-l">Bénéfice réel</span><b>…</b><span class="small muted" id="dbRealS"></span></span><span class="small" style="color:#1f6f2a">Détail ›</span></button>' +
       '<div class="card db-c" id="dbFix"></div>' +
       '<div class="db-row"><div class="card db-c w2"><div class="card-h">Ventes et achats</div><div id="dbVA" class="db-b"><div class="empty">Chargement…</div></div></div>' +
