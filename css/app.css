@@ -657,3 +657,7 @@ table td,table th{color:var(--encre)}
 .badge.info{background:#e3eefc;color:#1f5aa8}
 .badge.ok{background:#e2f4e0;color:#1b6a22}
 .item .x-btn{margin-left:6px}
+/* Boîte des alertes : le logo de l'entreprise en fond, comme le bandeau */
+.db-alb{overflow:hidden}
+.db-alb::before,.db-top .db-alb::before{inset:0;right:0;top:0;width:auto;height:auto;border-radius:0;background:url(../img/logo-su.png) 78% 50%/auto 210% no-repeat;filter:grayscale(1) invert(1);mix-blend-mode:screen;opacity:.26;pointer-events:none}
+.db-alb::after,.db-top .db-alb::after{display:none}
