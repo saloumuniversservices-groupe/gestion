@@ -181,8 +181,9 @@
     if (i > 0) cut = i; m = PLATE.exec(s); if (m && m.index < cut) cut = m.index; m = CARW.exec(s); if (m && m.index + m[1].length < cut) cut = m.index + m[1].length;
     var person = s.slice(0, cut).replace(/[\s\/,-]+$/, '').trim(), rest = s.slice(cut).replace(/^[\s\/,-]+/, '').trim();
     if (person.length < 2) { /* le nom commence par la voiture : la personne est dans un autre morceau (« X6 E71 AA 929 EM / THIAM ») */
-      var seg = s.split('/').map(function (x) { return x.trim(); }).filter(function (x) { return x && !hasCar(x); });
-      person = seg[0] || ''; rest = s.split('/').filter(function (x) { return hasCar(x); }).join(' ').trim();
+      var pl = PLATE.exec(s), t = s.replace(PLATE, ' ').split(/[\s\/,]+/).filter(Boolean), TOK = /^(X[1-7]|S[1-8]|M[1-8]|Z[1-4]|I[3-8]|SERIE|BMW|MINI|MERCEDES|TOYOTA|KIA|HYUNDAI|RANGE|PEUGEOT|[EFG]\d{2}|[NBS]\d{2}[A-Z]?|\d{3}[IDE]X?)$/;
+      person = t.filter(function (w) { return !TOK.test(w); }).join(' ');
+      rest = t.filter(function (w) { return TOK.test(w); }).join(' ') + (pl ? ' ' + pl[0] : '');
     }
     var pm = PLATE.exec(rest);
     return { person: person, car: rest ? { plate: pm ? pm[1] + ' ' + pm[2] + ' ' + pm[3] : '', desc: rest.replace(PLATE, '').replace(/[\/\s]+/g, ' ').trim() } : null };
