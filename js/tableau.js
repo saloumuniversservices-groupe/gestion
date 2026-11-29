@@ -57,14 +57,14 @@
         Promise.all(years.map(function (y) { return one(O.doc('legacy-' + y)); })), one(O.doc('legacyStats')),
         all(db.collection('sales').where('day', '>=', '2020-01-01')), all(db.collection('payments')), all(db.collection('returns')),
         all(db.collection('purchases')), all(db.collection('supplierPayments')), all(db.collection('expenses')),
-        all(db.collection('products')), all(db.collection('productsPrivate')), all(db.collection('stockMoves').where('type', '==', 'import'))
+        all(db.collection('products')), all(db.collection('productsPrivate')), all(db.collection('stockMoves').where('type', '==', 'import')), one(O.doc('legacy-wh')).catch(function () { return null; })
       ]).then(function (r) {
         var days = {};
         r[0].forEach(function (y) { if (y && y.days) Object.keys(y.days).forEach(function (k) { days[k] = y.days[k]; }); });
         if (!Object.keys(days).length && r[1] && r[1].days) days = r[1].days; // ancienne copie (sans les détails)
         D = { meta: meta || (r[1] ? { upTo: r[1].upTo } : {}), days: days, sales: r[2].filter(function (s) { return !s.legacy && s.status !== 'annulee'; }), payments: r[3], returns: r[4],
           purchases: r[5].filter(function (p) { return !/^saau-/.test(p.id) && p.status !== 'annulee'; }), spay: r[6], expenses: r[7].filter(function (x) { return x.status !== 'annulee' && !x.legacy; }),
-          products: r[8], priv: r[9], opening: r[10] };
+          products: r[8], priv: r[9], opening: r[10], wh: r[11] || null, ld: {} };
         fifo(D); DAt = Date.now(); return D;
       });
     });
@@ -109,20 +109,44 @@
   function isLabor(name, kind) { return kind ? kind === 'service' : LABOR.test(String(name || '')); }
   function costOf(pid) { var p = D.privMap[pid]; return p ? (p.cost || 0) : 0; }
   function siteOk(s) { return !st.site || (s.site || '') === st.site; }
+  /* Ancien logiciel, entrepôt par entrepôt : les deux petits entrepôts ont été recopiés à part (legacy-wh) ;
+     l'entrepôt principal = le total moins ces deux-là, jour par jour. « old:3 » = un entrepôt qui n'existe que dans l'ancien logiciel. */
+  function legacyDays() {
+    if (!st.site) return D.days;
+    if (D.ld[st.site]) return D.ld[st.site];
+    var W = D.wh, out = {};
+    if (!W || !W.wh) return (D.ld[st.site] = out);
+    var m = /^old:(.+)$/.exec(st.site);
+    if (m) return (D.ld[st.site] = (W.wh[m[1]] || {}).days || {});
+    if (!W.main || W.main.site !== st.site) return (D.ld[st.site] = out);
+    var others = Object.keys(W.wh).map(function (id) { return W.wh[id].days || {}; }), NUM = ['v', 'a', 'rv', 'ra', 'dv', 'da', 'f', 'p', 'c', 'x', 'ps', 'pr'];
+    Object.keys(D.days).forEach(function (k) {
+      var x = D.days[k], subs = others.map(function (o) { return o[k]; }).filter(Boolean);
+      if (!subs.length) { out[k] = x; return; }
+      var y = { pm: {}, cu: {}, pd: {} };
+      NUM.forEach(function (c) { var v = +x[c] || 0; subs.forEach(function (z) { v -= +z[c] || 0; }); y[c] = Math.abs(v) < 0.01 ? 0 : v; });
+      Object.keys(x.pm || {}).forEach(function (n) { var v = x.pm[n]; subs.forEach(function (z) { v -= (z.pm || {})[n] || 0; }); if (v > 0.01) y.pm[n] = v; });
+      ['cu', 'pd'].forEach(function (g) { Object.keys(x[g] || {}).forEach(function (n) { var v = x[g][n].slice(); subs.forEach(function (z) { var q = (z[g] || {})[n]; if (q) v = v.map(function (a0, i) { return a0 - (q[i] || 0); }); }); if (v[0] > 0.001 || v[v.length - 1] > 0.01) y[g][n] = v; }); });
+      out[k] = y;
+    });
+    return (D.ld[st.site] = out);
+  }
+  function oldName(code) { return ((D.meta.names || {})[code] || ((D.wh || {}).names || {})[code] || code); }
   /* Calcul d'une période : ancien (jours recopiés) + nouveau. */
   function compute(f, t) {
     var a = A(), up = D.meta.upTo || '', inR = function (k) { return k && k >= f && k <= t; };
     var o = { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0, O: { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0 }, M: {}, L: { v: [], a: [], rv: [], ra: [], dv: [], da: [], f: [], p: [] },
       day: {}, pm: {}, cu: {}, pd: {}, legacyIn: false };
     var bump = function (k, c, v) { var d = o.day[k] = o.day[k] || { v: 0, a: 0, ps: 0, pr: 0 }; d[c] += v; };
-    /* Ancien logiciel (tous les entrepôts seulement). */
-    if (!st.site) Object.keys(D.days).forEach(function (k) {
-      if (!inR(k)) return; var x = D.days[k], m = k.slice(0, 7), M = o.M[m] = o.M[m] || { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0, n: 0 }; o.legacyIn = true;
+    /* Ancien logiciel (tous les entrepôts, ou l'entrepôt choisi). */
+    var LD = legacyDays();
+    Object.keys(LD).forEach(function (k) {
+      if (!inR(k)) return; var x = LD[k], m = k.slice(0, 7), M = o.M[m] = o.M[m] || { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0, n: 0 }; o.legacyIn = true;
       ['v', 'a', 'rv', 'ra', 'dv', 'da', 'f', 'p'].forEach(function (c) { var v = +x[c] || 0; o.O[c] += v; M[c] += v; }); M.n++;
       bump(k, 'v', +x.v || 0); bump(k, 'a', +x.a || 0); bump(k, 'ps', +x.ps || 0); bump(k, 'pr', +x.pr || 0);
       if (x.pm) Object.keys(x.pm).forEach(function (n) { var nn = PAYN[n] || n; o.pm[nn] = (o.pm[nn] || 0) + x.pm[n]; });
       if (x.cu) Object.keys(x.cu).forEach(function (n) { var nn = n === 'walk-in-customer' ? 'Client au comptoir' : n, c = o.cu[nn] = o.cu[nn] || [0, 0]; c[0] += x.cu[n][0]; c[1] += x.cu[n][1]; });
-      if (x.pd) Object.keys(x.pd).forEach(function (code) { var nm = ((D.meta.names || {})[code] || code).trim().toUpperCase(), c = o.pd[nm] = o.pd[nm] || [0, 0, 0]; c[0] += x.pd[code][0]; c[1] += x.pd[code][1]; c[2] += x.pd[code][2]; });
+      if (x.pd) Object.keys(x.pd).forEach(function (code) { var nm = String(oldName(code)).trim().toUpperCase(), c = o.pd[nm] = o.pd[nm] || [0, 0, 0]; c[0] += x.pd[code][0]; c[1] += x.pd[code][1]; c[2] += x.pd[code][2]; });
     });
     /* Nouveau logiciel. */
     var paid = {}, avoir = {};
@@ -165,9 +189,9 @@
       var endOf = function (m) { var e = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toISOString().slice(0, 10); return up && e > up ? up : e; };
       while (k <= t2) {
         var y = k.slice(0, 4), ye = y + '-12-31' > up && up ? up : y + '-12-31', m = k.slice(0, 7), me = endOf(m);
-        if (k === y + '-01-01' && t2 >= ye && PY[y] != null) { tot += PY[y]; Object.keys(o.M).forEach(function (mm) { if (mm.slice(0, 4) === y && PM[mm] != null) o.M[mm].p = PM[mm]; }); k = addDays(ye, 1); continue; }
-        if (k === m + '-01' && t2 >= me && PM[m] != null) { tot += PM[m]; if (o.M[m]) o.M[m].p = PM[m]; k = addDays(me, 1); continue; }
-        tot += (D.days[k] && +D.days[k].p) || 0; k = addDays(k, 1);
+        if (!st.site && k === y + '-01-01' && t2 >= ye && PY[y] != null) { tot += PY[y]; Object.keys(o.M).forEach(function (mm) { if (mm.slice(0, 4) === y && PM[mm] != null) o.M[mm].p = PM[mm]; }); k = addDays(ye, 1); continue; }
+        if (!st.site && k === m + '-01' && t2 >= me && PM[m] != null) { tot += PM[m]; if (o.M[m]) o.M[m].p = PM[m]; k = addDays(me, 1); continue; }
+        tot += (LD[k] && +LD[k].p) || 0; k = addDays(k, 1);
       }
       o.O.p = tot;
     }
@@ -176,8 +200,8 @@
        Profit (ancien calcul) − prix d'achat des pièces que l'ancien logiciel comptait à 0 (enregistrées comme « service »)
        − marge rendue sur les retours. Si le prix d'achat d'une pièce manque, il est estimé avec le coût moyen de la période. */
     var Z = D.meta.zeroCost || {}, known = 0, unkSales = 0, costSum = 0, costBase = 0, miss = {};
-    if (!st.site) Object.keys(D.days).forEach(function (k) {
-      if (!inR(k)) return; var x = D.days[k]; costSum += +x.c || 0; var zs = 0;
+    Object.keys(LD).forEach(function (k) {
+      if (!inR(k)) return; var x = LD[k]; costSum += +x.c || 0; var zs = 0;
       if (x.pd) Object.keys(x.pd).forEach(function (code) {
         var z = Z[code]; if (!z) return; var q = x.pd[code], pid = 'sa-' + code, pp = D.privMap[pid] || {}; zs += q[2];
         if (isLabor(z[0], pp.kind)) return;
@@ -249,7 +273,7 @@
     el.innerHTML = '<div class="db">' +
       '<div class="db-top"><span class="db-logo"><img src="img/logo-su.png" alt="Logo Saloum Univers Services Groupe"></span><div><h1>' + greet() + ', ' + esc(String(name).toUpperCase()) + '</h1><div class="muted small">Chiffres réels de votre boutique · du ' + fr(rg[0]) + ' au ' + fr(rg[1]) + '</div>' +
       '<div class="db-ctl"><div class="db-per">' + P.map(function (p) { return '<button class="' + (st.p === p[0] ? 'on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
-      '<select class="input db-wh" id="dbW" aria-label="Entrepôt"><option value="">Tous les entrepôts</option>' + sites.map(function (s) { return '<option' + (st.site === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
+      '<select class="input db-wh" id="dbW" aria-label="Entrepôt"><option value="">Tous les entrepôts</option>' + sites.map(function (s) { return '<option value="' + esc(s) + '"' + (st.site === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + Object.keys((D && D.wh && D.wh.wh) || {}).map(function (id) { var v = 'old:' + id; return '<option value="' + v + '"' + (st.site === v ? ' selected' : '') + '>' + esc(D.wh.wh[id].name) + ' (ancien logiciel)</option>'; }).join('') + '</select>' +
       '<button class="btn db-up" id="dbU">' + (I.refresh || '') + 'Actualiser</button></div></div>' +
       '<div class="db-alw"><button type="button" class="db-alb" id="dbAlB" aria-expanded="false" aria-controls="dbAlP"><span class="db-alb-i">' + (I.bell || '') + '</span><span class="db-alb-t"><b id="dbAlN">…</b><span>Alertes</span><small id="dbAlS">Toucher pour ouvrir</small></span><span class="db-alb-c">' + CHV + '</span><span class="db-alb-n" id="dbAlNew" hidden></span></button>' +
       '<div class="db-alv" id="dbAlV" hidden></div><aside class="db-alp" id="dbAlP" aria-label="Alertes" hidden><div class="db-alp-h"><span class="db-alb-i">' + (I.bell || '') + '</span><b class="grow">Alertes</b><button type="button" class="icon-btn" id="dbAlX" aria-label="Replier les alertes">' + (I.close || '×') + '</button></div><div class="db-alp-b" id="dbAlL"><div class="empty">Chargement…</div></div></aside></div></div>' +
@@ -274,6 +298,7 @@
     if (fi) fi.onchange = ti.onchange = function () { st.from = fi.value; st.to = ti.value; render(el); };
     var set = function (id, h) { var x = el.querySelector('#' + id); if (x) x.innerHTML = h; };
     load(force).then(function () {
+      var wsel = el.querySelector('#dbW'); if (wsel && D.wh && D.wh.wh) Object.keys(D.wh.wh).forEach(function (id) { var v = 'old:' + id; if ([].some.call(wsel.options, function (o) { return o.value === v; })) return; var o = document.createElement('option'); o.value = v; o.textContent = D.wh.wh[id].name + ' (ancien logiciel)'; if (st.site === v) o.selected = true; wsel.appendChild(o); });
       var o = compute(rg[0], rg[1]); last = { o: o, rg: rg };
       TILES.forEach(function (x) {
         var b = el.querySelector('[data-t="' + x[0] + '"] b'); if (!b) return;
@@ -313,7 +338,7 @@
       set('dbTp', tp.length ? donut(tp.map(function (x) { return [x[0], x[1]]; }), 'Produits les plus vendus', false) : '<div class="empty">Aucune vente sur la période.</div>');
       set('dbSrc', (o.up ? 'Ancien logiciel recopié jour par jour jusqu\'au ' + fr(o.up) + ', puis le nouveau logiciel prend le relais.' : 'Nouveau logiciel.') +
         ' Profit = ventes − prix d\'achat des pièces vendues (premier entré, premier sorti) − dépenses, comme l\'ancien logiciel. Les retours ne sont pas retirés du profit.' +
-        (st.site ? ' Entrepôt choisi : seules les ventes du nouveau logiciel de ce lieu sont comptées.' : '') + ' Touchez une case pour voir chaque pièce.');
+        (st.site ? ' Entrepôt choisi : les chiffres de l\'ancien logiciel sont ceux de cet entrepôt ; son profit est additionné jour par jour.' : '') + ' Touchez une case pour voir chaque pièce.');
       var paid = {}; D.payments.forEach(function (p) { paid[p.saleId] = (paid[p.saleId] || 0) + (p.amount || 0); });
       var rs = D.sales.filter(siteOk).slice().sort(function (x, y) { return ms(y.at) - ms(x.at); }).slice(0, 5);
       set('dbRs', rs.length ? '<table class="db-tb"><thead><tr><th>Référence</th><th>Client</th><th>Entrepôt</th><th>Statut</th><th class="r">Total</th><th class="r">Payé</th><th class="r">Dû</th></tr></thead><tbody>' + rs.map(function (s) {
@@ -328,7 +353,7 @@
   function realDetail() {
     var a = A(), x = last; if (!x) return; var R = x.o.R, f = function (v) { return a.fmt(Math.round(v)) + ' F'; };
     var exp = D.expenses.filter(function (e) { var k = e.date || key(new Date(ms(e.at))); return k >= x.rg[0] && k <= x.rg[1]; }).reduce(function (t, e) { return t + (e.amount || 0); }, 0);
-    var oldExp = Object.keys(D.days).reduce(function (t, k) { return k >= x.rg[0] && k <= x.rg[1] ? t + (+D.days[k].x || 0) : t; }, 0);
+    var LDx = legacyDays(), oldExp = Object.keys(LDx).reduce(function (t, k) { return k >= x.rg[0] && k <= x.rg[1] ? t + (+LDx[k].x || 0) : t; }, 0);
     a.sheet('<h2>Bénéfice réel</h2><div class="muted small">Du ' + fr(x.rg[0]) + ' au ' + fr(x.rg[1]) + '</div>' +
       '<div class="card list" style="margin-top:10px">' +
       '<div class="item"><span class="grow">Profit (calcul de l\'ancien logiciel)<div class="small muted">ventes − prix d\'achat des pièces − dépenses notées (' + f(exp + oldExp) + ')</div></span><b>' + f(R.p) + '</b></div>' +
