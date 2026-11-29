@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '66';
+  var APP_V = '67';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -78,6 +78,13 @@
     if (S.owner && OWNERS[S.email]) return OWNERS[S.email].name;
     return (S.staff && S.staff.name) || (S.user && S.user.displayName) || S.email;
   }
+  /* Le rôle de la personne, ou ce que le gérant a coché pour un chef d'entreprise. */
+  function roleIn(list) {
+    if (S.owner) return true; if (!S.staff) return false;
+    if (list.indexOf(S.staff.role) >= 0) return true;
+    return S.staff.role === 'direction' && (S.staff.perms || []).some(function (p) { return list.indexOf(p) >= 0; });
+  }
+  function hasPerm(p) { return S.owner || (S.staff && S.staff.role === 'direction' && (S.staff.perms || []).indexOf(p) >= 0); }
   function roleLabel() { return S.owner ? (OWNERS[S.email] ? OWNERS[S.email].title : 'Chef d\'entreprise') : (ROLES[S.staff && S.staff.role] || {}).label || ''; }
   function clearSubs() { S.unsub.forEach(function (u) { try { u(); } catch (e) {} }); S.unsub = []; }
 
@@ -122,7 +129,7 @@
       }
       var wasNull = !S.staff; S.staff = d;
       /* Chef d'entreprise (ex. le grand frère) : mêmes droits que le gérant, sauf l'équipe et les paramètres. */
-      S.owner = d.role === 'direction';
+      S.owner = d.role === 'direction' && (d.perms || []).indexOf('patron') >= 0;
       if (first) { first = false; firstLogin(); startApp(); }
       else if (!wasNull) route();
     }, function () { signOut('Accès refusé. Demandez une invitation au gérant.'); });
@@ -149,13 +156,13 @@
     alertes: ['magasinier', 'atelier', 'comptable', 'agro']
   };
   function menus() {
-    var ok = function (id) { return S.owner || (S.staff && (MENU_ROLES[id] || []).indexOf(S.staff.role) >= 0); };
+    var ok = function (id) { return roleIn(MENU_ROLES[id] || []); };
     var m = [{ id: 'accueil', label: 'Accueil', ico: I.home }], add = function (sec, list) { list = list.filter(function (x) { return ok(x.id); }); if (list.length) m.push.apply(m, [{ sec: sec }].concat(list)); };
     add('Vendre', [{ id: 'caisse', label: 'Caisse et ventes', ico: I.cart }, { id: 'commandes', label: 'Commandes boutiques', ico: I.box, count: 'mOrders' }, { id: 'clients', label: 'Clients et créances', ico: I.user }, { id: 'devis', label: 'Devis', ico: I.doc }]);
     add('Gérer', [{ id: 'stock', label: 'Produits et stock', ico: I.cube }, { id: 'achats', label: 'Achats et fournisseurs', ico: I.truck }, { id: 'atelier', label: 'Atelier', ico: I.wrench }, { id: 'depenses', label: 'Dépenses', ico: I.doc }, { id: 'compta', label: 'Comptabilité', ico: I.grid }, { id: 'caisses', label: 'Comptes de caisse', ico: I.cash }, { id: 'rapports', label: 'Rapports', ico: I.grid }]);
     if (ok('alertes')) m.push({ sec: 'Contrôler' }, { id: 'alertes', label: 'Alertes', ico: I.bell });
     if (S.manager) m.push({ id: 'equipe', label: 'Équipe', ico: I.team });
-    if (S.owner) m.push({ id: 'journal', label: 'Journal', ico: I.doc });
+    if (hasPerm('chiffres')) m.push({ id: 'journal', label: 'Journal', ico: I.doc });
     if (S.manager) m.push({ id: 'parametres', label: 'Paramètres', ico: I.cog });
     m.push({ id: 'compte', label: 'Mon compte', ico: I.user });
     return m;
@@ -358,7 +365,7 @@
     clearViewSubs();
     var parts = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0].split('/');
     var id = parts[0], arg = decodeURIComponent(parts.slice(1).join('/'));
-    if (!TITLES[id] || (!S.manager && (id === 'equipe' || id === 'parametres')) || (!S.owner && id === 'journal') || (MENU_ROLES[id] && !S.owner && (MENU_ROLES[id].indexOf(S.staff && S.staff.role) < 0))) id = 'accueil';
+    if (!TITLES[id] || (!S.manager && (id === 'equipe' || id === 'parametres')) || (!hasPerm('chiffres') && id === 'journal') || (MENU_ROLES[id] && !roleIn(MENU_ROLES[id]))) id = 'accueil';
     S.route = id;
     var V = { accueil: viewHome, equipe: viewTeam, journal: viewJournal, compte: viewAccount };
     if (window.SU_VIEWS) Object.keys(window.SU_VIEWS).forEach(function (k) { V[k] = window.SU_VIEWS[k]; });
@@ -401,9 +408,9 @@
   var QA_SHORT = { vente: 'Vendre', dette: 'Encaisser', cmd: 'Commandes', dep: 'Dépense', find: 'Chercher', scan: 'Scanner', rep: 'Réparation', rdv: 'Rendez-vous', recv: 'Achat', prod: 'Produit', compta: 'Comptes', jour: 'Ventes du jour', reord: 'À commander', veh: 'Voitures' };
   function quickActions() {
     if ((window.SU_OPTS || {}).quick === false) return '';
-    var list = (QA_ROLE[S.owner ? 'owner' : (S.staff && S.staff.role)] || []).filter(function (k) {
+    var list = (QA_ROLE[S.owner || (S.staff && S.staff.role === 'direction') ? 'owner' : (S.staff && S.staff.role)] || []).filter(function (k) {
       var q = QA[k]; if (k === 'scan' && !('BarcodeDetector' in window)) return false; if (k === 'reord' && (window.SU_OPTS || {}).reorder === false) return false;
-      return S.owner || !MENU_ROLES[q[4]] || MENU_ROLES[q[4]].indexOf(S.staff.role) >= 0;
+      return !MENU_ROLES[q[4]] || roleIn(MENU_ROLES[q[4]]);
     });
     if (!list.length) return '';
     return '<div class="hq">' + list.map(function (k) {
@@ -416,11 +423,11 @@
   /* Accueil : bandeau de l'entreprise, « À faire aujourd'hui » (toutes les alertes au même endroit), actions, chiffres, ventes de la semaine. */
   function viewHome() {
     /* Gérant et entreprise : la page d'accueil est la copie du tableau de bord de l'ancien logiciel. */
-    if (S.owner && window.SU_DASH) { shell('accueil', '<div class="stack home"><div id="tbd"></div></div>'); window.SU_DASH.render(document.getElementById('tbd')); return; }
+    if (hasPerm('chiffres') && window.SU_DASH) { shell('accueil', '<div class="stack home"><div id="tbd"></div></div>'); window.SU_DASH.render(document.getElementById('tbd')); return; }
     var today = cap(D_LONG.format(new Date()));
     var first = (S.owner && OWNERS[S.email] && OWNERS[S.email].hello) || myName().split(' ')[0];
     var role = S.owner ? 'owner' : (S.staff && S.staff.role) || '';
-    var can = function (roles) { return S.owner || roles.indexOf(role) >= 0; };
+    var can = function (roles) { return roleIn(roles); };
     var money = can(['vendeur', 'comptable', 'agro']);
     var body = '<div class="stack home">' +
       '<div class="hero"><div class="hero-top"><div><div class="hero-d">' + esc(today) + '</div><h1>Bonjour ' + esc(first) + '</h1><div class="hero-s">' + (S.owner ? 'Voici votre entreprise aujourd\'hui' : esc(roleLabel()) + (S.staff.site ? ' · ' + esc(S.staff.site) : '')) + '</div></div>' +
@@ -579,6 +586,13 @@
     var first = bg.querySelector('input,select,.sheet .btn'); if (first) first.focus();
     onReady(bg.querySelector('.sheet'), close);
   }
+  /* Chef d'entreprise : c'est le gérant qui coche ce qu'il peut voir et faire. */
+  var PERMS = [['chiffres', 'Chiffres de l\'entreprise', 'Tableau de bord, bénéfice, journal, créances, achats, dépenses, comptabilité'], ['vendeur', 'Caisse et ventes', 'Faire des ventes et voir les ventes'],
+    ['atelier', 'Atelier', 'Réparations, rendez-vous, confier une voiture à un ouvrier'], ['magasinier', 'Stock', 'Entrées et sorties de stock'], ['agro', 'Boutique Agro', 'Ventes et commandes Agro'],
+    ['patron', 'Tout, comme le gérant', 'Tout voir et tout modifier (prix, produits, annulations), sauf l\'équipe et les paramètres']];
+  function permBox(cur) { cur = cur || []; return '<div class="field" id="pBox"><span>Ce qu\'il peut voir et faire (vous choisissez)</span><div class="roles">' + PERMS.map(function (p) { return '<label class="choice"><input type="checkbox" name="perm" value="' + p[0] + '"' + (cur.indexOf(p[0]) >= 0 ? ' checked' : '') + '><span><b style="font-size:14px">' + esc(p[1]) + '</b><br><span class="small muted">' + esc(p[2]) + '</span></span></label>'; }).join('') + '</div></div>'; }
+  function permRead(el) { var l = [].map.call(el.querySelectorAll('input[name=perm]:checked'), function (i) { return i.value; }); if (l.indexOf('chiffres') >= 0 && l.indexOf('comptable') < 0) l.push('comptable'); return l; }
+  function permToggle(el) { var b = el.querySelector('#pBox'), f = function () { b.hidden = ((el.querySelector('input[name=role]:checked') || {}).value !== 'direction'); }; el.querySelectorAll('input[name=role]').forEach(function (i) { i.addEventListener('change', f); }); f(); }
   function roleChoices(cur) {
     return Object.keys(ROLES).map(function (k) {
       return '<label class="choice"><input type="radio" name="role" value="' + k + '"' + (k === cur ? ' checked' : '') + '><span><b style="font-size:14px">' + esc(ROLES[k].label) + '</b><br><span class="small muted">' + esc(ROLES[k].desc) + '</span></span></label>';
@@ -590,11 +604,12 @@
     sheet('<h2>Inviter une personne</h2>' +
       '<label class="field"><span>E-mail Google de la personne</span><input class="input" id="iMail" type="email" inputmode="email" autocomplete="off" placeholder="prenom@gmail.com"></label>' +
       '<label class="field"><span>Nom (facultatif)</span><input class="input" id="iName" type="text" maxlength="80" placeholder="Prénom Nom"></label>' +
-      '<div class="field"><span>Sa tâche</span><div class="roles">' + roleChoices('vendeur') + '</div></div>' +
+      '<div class="field"><span>Sa tâche</span><div class="roles">' + roleChoices('vendeur') + '</div></div>' + permBox([]) +
       '<label class="field"><span>Lieu de travail</span><select class="input" id="iSite">' + siteOptions() + '</select></label>' +
       '<div id="iErr" class="small" style="color:var(--orange)" hidden></div>' +
       '<button class="btn full" id="iGo">Enregistrer l\'invitation</button><button class="btn ghost full" id="iNo">Annuler</button>',
       function (el, close) {
+        permToggle(el);
         el.querySelector('#iNo').onclick = close;
         el.querySelector('#iGo').onclick = function () {
           var mail = el.querySelector('#iMail').value.trim().toLowerCase();
@@ -606,12 +621,15 @@
           if (!validEmail(mail)) return fail('Écrivez une adresse e-mail valide.');
           if (OWNERS[mail]) return fail('Cette adresse est déjà propriétaire.');
           if (!ROLES[role]) return fail('Choisissez une tâche.');
+          var perms = role === 'direction' ? permRead(el) : null;
+          if (perms && !perms.length) return fail('Cochez au moins une chose qu\'il peut voir.');
           var btn = this; btn.disabled = true;
           var ref = db.collection('staff').doc(mail);
           ref.get().then(function (s) {
             if (s.exists) { btn.disabled = false; return fail('Cette personne est déjà dans l\'équipe. Utilisez « Gérer ».'); }
             var d = { email: mail, role: role, site: site, active: true, status: 'invité', invitedBy: S.email, invitedAt: TS() };
             if (name) d.name = name;
+            if (perms) d.perms = perms;
             return ref.set(d).then(function () {
               log('equipe', myName() + ' a invité ' + (name || mail) + ' · ' + ROLES[role].label, { email: mail, role: role });
               close(); shareSheet(mail, name, role);
@@ -639,7 +657,7 @@
     if (!s) return;
     sheet('<h2>' + esc(s.name || s.email) + '</h2><div class="small muted">' + esc(s.email) + ' · ' + (s.status === 'actif' ? 'Actif' : 'Invitation en attente') +
       (toDate(s.lastSeen) ? ' · vu le ' + esc(D_DAY.format(toDate(s.lastSeen))) : '') + '</div>' +
-      '<div class="field"><span>Sa tâche</span><div class="roles">' + roleChoices(s.role) + '</div></div>' +
+      '<div class="field"><span>Sa tâche</span><div class="roles">' + roleChoices(s.role) + '</div></div>' + permBox(s.perms) +
       '<label class="field"><span>Lieu de travail</span><select class="input" id="mSite">' + siteOptions(s.site) + '</select></label>' +
       '<button class="btn full" id="mSave">Enregistrer</button>' +
       (s.status !== 'actif' ? '<button class="btn ghost full" id="mShare">Renvoyer le lien d\'invitation</button>' : '') +
@@ -647,11 +665,15 @@
       '<button class="btn ghost full" id="mNo">Fermer</button>',
       function (el, close) {
         el.querySelector('#mNo').onclick = close;
+        permToggle(el);
         if (el.querySelector('#mShare')) el.querySelector('#mShare').onclick = function () { close(); shareSheet(s.email, s.name, s.role); };
         el.querySelector('#mSave').onclick = function () {
           var role = (el.querySelector('input[name=role]:checked') || {}).value, site = el.querySelector('#mSite').value;
-          if (role === s.role && site === s.site) return close();
-          db.collection('staff').doc(s.email).update({ role: role, site: site, email: s.email }).then(function () {
+          var perms = role === 'direction' ? permRead(el) : [];
+          if (role === 'direction' && !perms.length) return toast('Cochez au moins une chose qu\'il peut voir.');
+          if (role === s.role && site === s.site && JSON.stringify(perms) === JSON.stringify(s.perms || [])) return close();
+          db.collection('staff').doc(s.email).update({ role: role, site: site, email: s.email, perms: perms }).then(function () {
+            if (role === 'direction' && JSON.stringify(perms) !== JSON.stringify(s.perms || [])) log('equipe', myName() + ' a choisi ce que voit ' + (s.name || s.email) + ' : ' + perms.filter(function (p) { return p !== 'comptable'; }).map(function (p) { return PERMS.filter(function (x) { return x[0] === p; })[0][1]; }).join(', '), { email: s.email });
             if (role !== s.role) log('equipe', myName() + ' a changé la tâche de ' + (s.name || s.email) + ' : ' + ((ROLES[s.role] || {}).label || s.role) + ' → ' + ROLES[role].label, { email: s.email });
             if (site !== s.site) log('equipe', myName() + ' a changé le lieu de ' + (s.name || s.email) + ' : ' + site, { email: s.email });
             close(); toast('Modifications enregistrées');
@@ -727,6 +749,6 @@
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
     toast: toast, log: log, sheet: sheet, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
     sub: function (u) { viewSubs.push(u); },
-    can: function (roles) { return S.owner || (S.staff && roles.indexOf(S.staff.role) >= 0); }
+    can: function (roles) { return roleIn(roles); }, hasPerm: hasPerm
   };
 })();

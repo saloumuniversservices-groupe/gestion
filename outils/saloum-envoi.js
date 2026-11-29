@@ -38,7 +38,11 @@ async function allowed(email, tok, path) {
   if (!r.ok) return false;
   const f = (await r.json()).fields || {};
   const role = f.role && f.role.stringValue;
-  if (role === 'direction' && !(f.active && f.active.booleanValue === false)) return true; // chef d'entreprise : comme le gérant
+  if (role === 'direction') { // chef d'entreprise : ce que le gérant a coché
+    if (f.active && f.active.booleanValue === false) return false;
+    const P = ((f.perms && f.perms.arrayValue && f.perms.arrayValue.values) || []).map(function (v) { return v.stringValue; });
+    return P.includes('patron') || (/^photos\/rep-/.test(path || '') && (P.includes('atelier') || P.includes('comptable')));
+  }
   if ((f.active && f.active.booleanValue === false) || !roles.includes(role)) return false;
   // L'ouvrier : seulement le véhicule qu'on lui a confié (la base refuse la lecture sinon).
   if (role === 'ouvrier') {
