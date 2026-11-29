@@ -207,8 +207,8 @@
     return out;
   }
   function bars(B, k1, k2, c1, c2, n1, n2) {
-    var W = 640, H = 200, P = 34, max = Math.max.apply(null, B.map(function (b) { return Math.max(b.d[k1] || 0, b.d[k2] || 0); })) || 1, w = (W - P) / B.length;
-    var g = ''; for (var i = 0; i <= 4; i++) { var y = 10 + (H - 40) * i / 4; g += '<line x1="' + P + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" class="db-gl"/><text x="' + (P - 4) + '" y="' + (y + 3) + '" class="db-ax" text-anchor="end">' + short(max * (4 - i) / 4) + '</text>'; }
+    var W = 660, H = 200, P = 64, max = Math.max.apply(null, B.map(function (b) { return Math.max(b.d[k1] || 0, b.d[k2] || 0); })) || 1, w = (W - P) / B.length;
+    var g = ''; for (var i = 0; i <= 4; i++) { var y = 10 + (H - 40) * i / 4; g += '<line x1="' + P + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" class="db-gl"/><text x="' + (P - 4) + '" y="' + (y + 3) + '" class="db-ax" text-anchor="end">' + A().fmt(Math.round(max * (4 - i) / 4)) + '</text>'; }
     var bw = Math.max(2, Math.min(18, w / 3));
     B.forEach(function (b, i) {
       var x = P + i * w + w / 2, h1 = (H - 40) * (b.d[k1] || 0) / max, h2 = (H - 40) * (b.d[k2] || 0) / max;
@@ -219,15 +219,15 @@
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="db-svg" role="img" aria-label="' + n1 + ' et ' + n2 + '">' + g + '</svg><div class="db-lg"><span><i style="background:' + c1 + '"></i>' + n1 + '</span><span><i style="background:' + c2 + '"></i>' + n2 + '</span></div>';
   }
   function lines(B, k1, k2, c1, c2, n1, n2) {
-    var W = 640, H = 200, P = 34, max = Math.max.apply(null, B.map(function (b) { return Math.max(b.d[k1] || 0, b.d[k2] || 0); })) || 1, w = B.length > 1 ? (W - P - 10) / (B.length - 1) : 0;
-    var g = ''; for (var i = 0; i <= 4; i++) { var y = 10 + (H - 40) * i / 4; g += '<line x1="' + P + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" class="db-gl"/><text x="' + (P - 4) + '" y="' + (y + 3) + '" class="db-ax" text-anchor="end">' + short(max * (4 - i) / 4) + '</text>'; }
+    var W = 660, H = 200, P = 64, max = Math.max.apply(null, B.map(function (b) { return Math.max(b.d[k1] || 0, b.d[k2] || 0); })) || 1, w = B.length > 1 ? (W - P - 10) / (B.length - 1) : 0;
+    var g = ''; for (var i = 0; i <= 4; i++) { var y = 10 + (H - 40) * i / 4; g += '<line x1="' + P + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" class="db-gl"/><text x="' + (P - 4) + '" y="' + (y + 3) + '" class="db-ax" text-anchor="end">' + A().fmt(Math.round(max * (4 - i) / 4)) + '</text>'; }
     var pts = function (k) { return B.map(function (b, i) { return (P + 5 + i * w).toFixed(1) + ',' + (H - 30 - (H - 40) * (b.d[k] || 0) / max).toFixed(1); }).join(' '); };
     g += '<polyline points="' + pts(k1) + '" fill="none" stroke="' + c1 + '" stroke-width="2.5" stroke-linejoin="round"/><polyline points="' + pts(k2) + '" fill="none" stroke="' + c2 + '" stroke-width="2.5" stroke-linejoin="round"/>';
     B.forEach(function (b, i) { if (B.length <= 12 || i % Math.ceil(B.length / 10) === 0) g += '<text x="' + (P + 5 + i * w) + '" y="' + (H - 14) + '" class="db-ax" text-anchor="middle">' + b.l + '</text>'; });
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="db-svg" role="img" aria-label="' + n1 + ' et ' + n2 + '">' + g + '</svg><div class="db-lg"><span><i style="background:' + c1 + '"></i>' + n1 + '</span><span><i style="background:' + c2 + '"></i>' + n2 + '</span></div>';
   }
   var PIE = ['#6d63e8', '#22c4dd', '#f2a51a', '#e8508f', '#18b47b'];
-  function donut(list) {
+  function donut(list, lab, pct) {
     var tot = list.reduce(function (s, x) { return s + x[1]; }, 0) || 1, a0 = -Math.PI / 2, g = '';
     list.forEach(function (x, i) {
       var a1 = a0 + 2 * Math.PI * x[1] / tot, big = a1 - a0 > Math.PI ? 1 : 0, R = 70, r = 42, cx = 90, cy = 90;
@@ -236,7 +236,7 @@
       else g += '<path d="M' + p(a0, R) + ' A' + R + ' ' + R + ' 0 ' + big + ' 1 ' + p(a1, R) + ' L' + p(a1, r) + ' A' + r + ' ' + r + ' 0 ' + big + ' 0 ' + p(a0, r) + 'Z" fill="' + PIE[i] + '"><title>' + A().esc(x[0]) + ' : ' + x[1] + '</title></path>';
       a0 = a1;
     });
-    return '<div class="db-pie"><svg viewBox="0 0 180 180" role="img" aria-label="Meilleurs clients">' + g + '</svg><div class="db-lg col">' + list.map(function (x, i) { return '<span><i style="background:' + PIE[i] + '"></i>' + A().esc(x[0]) + ' <b>' + Math.round(x[1] / tot * 100) + ' %</b></span>'; }).join('') + '</div></div>';
+    return '<div class="db-pie"><svg viewBox="0 0 180 180" role="img" aria-label="' + (lab || 'Meilleurs clients') + '">' + g + '</svg><div class="db-lg col">' + list.map(function (x, i) { return '<span><i style="background:' + PIE[i] + '"></i>' + A().esc(x[0]) + ' <b>' + (pct === false ? A().fmt(x[1]) : Math.round(x[1] / tot * 100) + ' %') + '</b></span>'; }).join('') + '</div></div>';
   }
 
   function render(el, force) {
@@ -252,14 +252,14 @@
       (st.p === 'perso' ? '<div class="grid2f db-dates"><label class="field"><span>Du</span><input class="input" type="date" id="dbF" value="' + (st.from || rg[0]) + '"></label><label class="field"><span>Au</span><input class="input" type="date" id="dbT" value="' + (st.to || rg[1]) + '"></label></div>' : '') +
       '<div class="db-tiles">' + TILES.map(function (x) { return '<button class="db-t" data-t="' + x[0] + '"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (TI[x[2]] || I[x[2]] || '') + '</span><span><span class="db-l">' + x[1] + '</span><b>…</b></span></button>'; }).join('') + '</div>' +
       '<button class="db-real" id="dbReal"><span class="db-i" style="background:#1f6f2a;color:#fff">' + (I.shield || '') + '</span><span class="grow"><span class="db-l">Bénéfice réel</span><b>…</b><span class="small muted" id="dbRealS"></span></span><span class="small" style="color:#1f6f2a">Détail ›</span></button>' +
-      '<div class="card db-c" id="dbFix"></div>' +
       '<div class="db-row"><div class="card db-c w2"><div class="card-h">Ventes et achats</div><div id="dbVA" class="db-b"><div class="empty">Chargement…</div></div></div>' +
-      '<div class="card db-c"><div class="card-h">Meilleurs clients</div><div id="dbCu" class="db-b"></div></div></div>' +
+      '<div class="card db-c"><div class="card-h">Produits les plus vendus</div><div id="dbTp" class="db-b"></div></div></div>' +
       '<div class="db-row"><div class="card db-c w2"><div class="card-h">Paiements envoyés et reçus</div><div id="dbPay" class="db-b"></div></div>' +
-      '<div class="card db-c"><div class="card-h">Valeur du stock</div><div id="dbSv" class="db-b"></div></div></div>' +
+      '<div class="card db-c"><div class="card-h">Meilleurs clients</div><div id="dbCu" class="db-b"></div></div></div>' +
+      '<div class="card db-c" id="dbFix"></div>' +
       '<div class="db-row"><div class="card db-c"><div class="card-h">Ventes par mode de paiement</div><div id="dbPm" class="db-b"></div></div>' +
-      '<div class="card db-c"><div class="card-h">Alerte stock <a href="#/stock">Voir tout</a></div><div id="dbSa" class="db-b"></div></div></div>' +
-      '<div class="db-row"><div class="card db-c"><div class="card-h">Produits les plus vendus</div><div id="dbTp" class="db-b"></div></div>' +
+      '<div class="card db-c"><div class="card-h">Valeur du stock</div><div id="dbSv" class="db-b"></div></div></div>' +
+      '<div class="db-row"><div class="card db-c"><div class="card-h">Alerte stock <a href="#/stock">Voir tout</a></div><div id="dbSa" class="db-b"></div></div>' +
       '<div class="card db-c"><div class="card-h">D\'où viennent les chiffres</div><div id="dbSrc" class="db-b small muted"></div></div></div>' +
       '<div class="card db-c"><div class="card-h">Ventes récentes <a href="#/caisse/jour">Voir tout</a></div><div id="dbRs" class="db-scroll"></div></div>' +
       '</div>';
@@ -282,7 +282,7 @@
       rb.onclick = function () { realDetail(); };
       fixCard(el.querySelector('#dbFix'), o);
       var B = buckets(rg[0], rg[1], o.day);
-      set('dbVA', bars(B, 'v', 'a', '#8b7cf0', '#c9bff7', 'Ventes', 'Achats'));
+      set('dbVA', bars(B, 'v', 'a', '#6d63e8', '#22c4c4', 'Ventes', 'Achats'));
       set('dbPay', lines(B, 'ps', 'pr', '#e5484d', '#18a971', 'Envoyé', 'Reçu'));
       var cu = Object.keys(o.cu).map(function (n) { return [n, o.cu[n][0]]; }).sort(function (x, y) { return y[1] - x[1]; }).slice(0, 5);
       set('dbCu', cu.length ? donut(cu) : '<div class="empty">Aucune vente sur la période.</div>');
@@ -305,7 +305,7 @@
       set('dbSa', alerts.length ? alerts.slice(0, 5).map(function (x) { var pc = Math.min(100, Math.round(x.q / x.al * 100)); return '<a class="db-al" href="#/stock/' + encodeURIComponent(x.p.id) + '"><span class="db-i" style="background:#fdeaea;color:#d33">' + (I.bell || '') + '</span><div class="grow"><div class="db-pmh"><b class="ellipsis">' + esc(x.p.name) + '</b><b style="color:#d33">' + a.fmt(x.q) + ' / ' + a.fmt(x.al) + '</b></div><div class="small muted">' + esc(x.p.ref || '') + ' · ' + esc(x.s) + '</div><div class="db-bar"><i style="width:' + pc + '%;background:#e5484d"></i></div></div></a>'; }).join('') : '<div class="empty">Aucun produit sous le seuil d\'alerte.</div>');
       var tp = Object.keys(o.pd).map(function (n) { return [n].concat(o.pd[n]); }).sort(function (x, y) { return y[1] - x[1] || y[3] - x[3]; }).slice(0, 5), tpM = tp.length ? tp[0][1] : 1;
       var MED = ['#f2c94c', '#d5d9de', '#e0a36a', '#eceef1', '#eceef1'];
-      set('dbTp', tp.length ? tp.map(function (x, i) { return '<div class="db-tp"><span class="db-rk" style="background:' + MED[i] + '">' + (i + 1) + '</span><div class="grow"><div class="db-pmh"><b class="ellipsis">' + esc(x[0]) + '</b><b style="color:#2f8a2a">' + cfa(x[3]) + '</b></div><div class="db-bar"><i style="width:' + Math.round(x[1] / tpM * 100) + '%;background:#7d5df0"></i></div><div class="small muted" style="text-align:right">' + a.fmt(x[1]) + ' vendu</div></div></div>'; }).join('') : '<div class="empty">Aucune vente sur la période.</div>');
+      set('dbTp', tp.length ? donut(tp.map(function (x) { return [x[0], x[1]]; }), 'Produits les plus vendus', false) : '<div class="empty">Aucune vente sur la période.</div>');
       set('dbSrc', (o.up ? 'Ancien logiciel recopié jour par jour jusqu\'au ' + fr(o.up) + ', puis le nouveau logiciel prend le relais.' : 'Nouveau logiciel.') +
         ' Profit = ventes − prix d\'achat des pièces vendues (premier entré, premier sorti) − dépenses, comme l\'ancien logiciel. Les retours ne sont pas retirés du profit.' +
         (st.site ? ' Entrepôt choisi : seules les ventes du nouveau logiciel de ce lieu sont comptées.' : '') + ' Touchez une case pour voir chaque pièce.');
