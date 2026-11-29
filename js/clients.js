@@ -181,10 +181,12 @@
     if (i > 0) cut = i; m = PLATE.exec(s); if (m && m.index < cut) cut = m.index; m = CARW.exec(s); if (m && m.index + m[1].length < cut) cut = m.index + m[1].length;
     var person = s.slice(0, cut).replace(/[\s\/,-]+$/, '').trim(), rest = s.slice(cut).replace(/^[\s\/,-]+/, '').trim();
     if (person.length < 2) { /* le nom commence par la voiture : la personne est dans un autre morceau (« X6 E71 AA 929 EM / THIAM ») */
-      var pl = PLATE.exec(s), t = s.replace(PLATE, ' ').split(/[\s\/,]+/).filter(Boolean), TOK = /^(X[1-7]|S[1-8]|M[1-8]|Z[1-4]|I[3-8]|SERIE|BMW|MINI|MERCEDES|TOYOTA|KIA|HYUNDAI|RANGE|PEUGEOT|[EFG]\d{2}|[NBS]\d{2}[A-Z]?|\d{3}[IDE]X?)$/;
+      var pl = PLATE.exec(s), t = s.replace(PLATE, ' ').split(/[\s\/,]+/).filter(Boolean), TOK = /^(X[1-7]|S[1-8]|M[1-8]|Z[1-4]|I[3-8]|SERIE|BMW|MINI|MERCEDES|TOYOTA|KIA|HYUNDAI|RANGE|PEUGEOT|[EFG]\d{2}|[NBS]\d{2}[A-Z]?|V\d{1,2}|\d{2,3}[IDE]X?|MANUEL|AUTO|AUTOMATIQUE)$/;
       person = t.filter(function (w) { return !TOK.test(w); }).join(' ');
       rest = t.filter(function (w) { return TOK.test(w); }).join(' ') + (pl ? ' ' + pl[0] : '');
     }
+    /* Pas de vraie personne (seulement un matricule ou des codes de voiture) : on laisse vide. */
+    if (PLATE.test(person) || !/[A-Z]{3,}/.test(person.replace(/\b(X[1-7]|S[1-8]|[EFG]\d{2}|[NBS]\d{2}[A-Z]?|\d{2,3}[IDE]X?|BMW)\b/g, ''))) person = '';
     var pm = PLATE.exec(rest);
     return { person: person, car: rest ? { plate: pm ? pm[1] + ' ' + pm[2] + ' ' + pm[3] : '', desc: rest.replace(PLATE, '').replace(/[\/\s]+/g, ' ').trim() } : null };
   }
