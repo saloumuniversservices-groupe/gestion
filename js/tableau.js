@@ -243,7 +243,7 @@
 
   function render(el, force) {
     var a = A(), esc = a.esc, I = a.I || {}, S = a.S || {};
-    var P = [['jour', 'Aujourd\'hui'], ['7', '7D'], ['30', '30D'], ['mtd', 'MTD'], ['ytd', 'YTD'], ['perso', 'Personnalisé']];
+    var P = [['jour', 'Aujourd\'hui'], ['7', '7 jours'], ['30', '30 jours'], ['mtd', 'Ce mois'], ['ytd', 'Cette année'], ['perso', 'Autres dates']];
     var rg = range(), name = (S.owner && a.OWNERS && a.OWNERS[S.email] && a.OWNERS[S.email].name) || (a.myName ? a.myName() : '');
     var sites = (window.SU_SITES || []).filter(function (s) { return !/^tous/i.test(s); });
     el.innerHTML = '<div class="db">' +
