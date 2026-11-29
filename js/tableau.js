@@ -57,7 +57,7 @@
         Promise.all(years.map(function (y) { return one(O.doc('legacy-' + y)); })), one(O.doc('legacyStats')),
         all(db.collection('sales').where('day', '>=', '2020-01-01')), all(db.collection('payments')), all(db.collection('returns')),
         all(db.collection('purchases')), all(db.collection('supplierPayments')), all(db.collection('expenses')),
-        all(db.collection('products')), all(db.collection('productsPrivate')), all(db.collection('stockMoves').where('type', '==', 'import')), one(O.doc('legacy-wh')).catch(function () { return null; })
+        all(SU_DATA.products), all(SU_DATA.priv), all(SU_DATA.imports), one(O.doc('legacy-wh')).catch(function () { return null; })
       ]).then(function (r) {
         var days = {};
         r[0].forEach(function (y) { if (y && y.days) Object.keys(y.days).forEach(function (k) { days[k] = y.days[k]; }); });

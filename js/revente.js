@@ -315,7 +315,7 @@
 
     a.sub(cref.onSnapshot(function (d) { c = d.exists ? Object.assign({ id: d.id }, d.data()) : null; heal(); draw(); }, function (e) { var el = document.getElementById('vC'); if (el) el.innerHTML = '<div class="card"><div class="empty">Lecture impossible (' + esc(e.code || 'erreur') + ').</div></div>'; }));
     if (M) a.sub(pref.onSnapshot(function (d) { p = d.exists ? d.data() : {}; heal(); draw(); }, function () {}));
-    a.db.collection('products').get().then(function (q) { prods = []; q.forEach(function (d) { var x = d.data(); if (!x.hasVariants) prods.push(Object.assign({ id: d.id }, x)); }); prods.sort(function (x, y) { return String(x.name || '').localeCompare(String(y.name || ''), 'fr'); }); heal(); }, function () { prods = []; });
-    if (M) a.db.collection('productsPrivate').get().then(function (q) { pcost = {}; q.forEach(function (d) { pcost[d.id] = +d.data().cost || 0; }); heal(); draw(); }, function () { pcost = {}; });
+    SU_DATA.products.get().then(function (q) { prods = []; q.forEach(function (d) { var x = d.data(); if (!x.hasVariants) prods.push(Object.assign({ id: d.id }, x)); }); prods.sort(function (x, y) { return String(x.name || '').localeCompare(String(y.name || ''), 'fr'); }); heal(); }, function () { prods = []; });
+    if (M) SU_DATA.priv.get().then(function (q) { pcost = {}; q.forEach(function (d) { pcost[d.id] = +d.data().cost || 0; }); heal(); draw(); }, function () { pcost = {}; });
   }
 })();

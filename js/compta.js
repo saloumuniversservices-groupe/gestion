@@ -43,7 +43,7 @@
         safe(db.collection('purchases').orderBy('createdAt', 'desc').limit(1000).get()),
         safe(db.collection('supplierPayments').where('at', '>=', T0).where('at', '<', T1).get()),
         safe(db.collection('expenses').where('date', '>=', start).where('date', '<=', end).get()),
-        safe(db.collection('products').get()),
+        safe(SU_DATA.products.get()),
         safe(db.collection('sales').where('pay', '==', 'credit').get())
       ]).then(function (r) {
         entries = [];

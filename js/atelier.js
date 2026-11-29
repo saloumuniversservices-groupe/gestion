@@ -353,7 +353,7 @@
       '<button class="btn full" id="pGo">Ajouter</button><div class="small muted center">Le stock ne sort qu\'à la facture.</div>',
       function (el, close) {
         var $ = function (i) { return el.querySelector('#' + i); }, sel = null, getM = mechChips(el, []);
-        a.db.collection('products').get().then(function (q) { q.forEach(function (d) { var p = d.data(); if (p.unit !== 'service' && !p.hasVariants) plist.push(Object.assign({ id: d.id }, p)); }); $('pDL').innerHTML = plist.map(function (p) { return '<option value="' + esc(p.name + (p.ref ? ' · ' + p.ref : '')) + '">'; }).join(''); });
+        SU_DATA.products.get().then(function (q) { q.forEach(function (d) { var p = d.data(); if (p.unit !== 'service' && !p.hasVariants) plist.push(Object.assign({ id: d.id }, p)); }); $('pDL').innerHTML = plist.map(function (p) { return '<option value="' + esc(p.name + (p.ref ? ' · ' + p.ref : '')) + '">'; }).join(''); });
         $('pQ').onchange = function () { var v = this.value; sel = plist.filter(function (x) { return (x.name + (x.ref ? ' · ' + x.ref : '')) === v || x.barcode === v || x.ref === v; })[0]; if (sel) { $('pP').value = sel.promo || sel.price || 0; var q = S.qtyAt(sel, r.site || 'Tous les lieux'); $('pInfo').textContent = q === null ? 'Stock non compté' : a.fmt(q) + ' en stock à ' + (r.site || 'tous les lieux'); } };
         $('pGo').onclick = function () {
           if (!sel) return a.toast('Choisissez une pièce de la liste');

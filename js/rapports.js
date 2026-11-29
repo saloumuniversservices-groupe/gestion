@@ -17,7 +17,7 @@
       '<div class="grid4" id="rK"><div class="card"><div class="empty">Calcul…</div></div></div><div class="card" id="rB"></div></div>');
     document.getElementById('rP').onchange = function () { per = this.value; window.SU_VIEWS.rapports(); };
     var since = dayKey(new Date(Date.now() - (+per) * 864e5)), db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
-    Promise.all([get(db.collection('sales').where('day', '>=', since)), get(db.collection('products')), get(db.collection('productsPrivate')), get(db.collection('returns'))]).then(function (r) {
+    Promise.all([get(db.collection('sales').where('day', '>=', since)), get(SU_DATA.products), get(SU_DATA.priv), get(db.collection('returns'))]).then(function (r) {
       var sales = r[0].filter(function (s) { return s.status !== 'annulee' && !s.legacy; }), prods = {}, cost = {};
       r[1].forEach(function (p) { prods[p.id] = p; }); r[2].forEach(function (p) { cost[p.id] = p.cost || 0; });
       var back = {}; r[3].forEach(function (x) { if (x.at && (a.toDate(x.at) || 0) >= new Date(since)) (x.items || []).forEach(function (i) { back[i.pid] = (back[i.pid] || 0) + i.qty; }); });

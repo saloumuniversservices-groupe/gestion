@@ -54,12 +54,12 @@
 
   function watchProducts(cb) {
     var a = A();
-    a.sub(a.db.collection('products').onSnapshot(function (q) {
+    a.sub(SU_DATA.products.onSnapshot(function (q) {
       var l = []; q.forEach(function (d) { var p = d.data(); if (p.hasVariants) return; /* famille de l'ancien logiciel, remplacée par ses pièces */ p.id = d.id; l.push(p); });
       l.sort(function (x, y) { return String(x.name || '').localeCompare(String(y.name || ''), 'fr'); });
       cache.products = l; cb(l);
     }, function () { cb(null); }));
-    if (canCost()) a.sub(a.db.collection('productsPrivate').onSnapshot(function (q) {
+    if (canCost()) a.sub(SU_DATA.priv.onSnapshot(function (q) {
       cache.priv = {}; q.forEach(function (d) { cache.priv[d.id] = d.data(); }); cb(cache.products);
     }, function () {}));
   }

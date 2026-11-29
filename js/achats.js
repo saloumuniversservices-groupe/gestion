@@ -81,7 +81,7 @@
       function (el, close) {
         var $ = function (id) { return el.querySelector('#' + id); };
         var plist = [];
-        a.db.collection('products').get().then(function (q) { q.forEach(function (d) { if (!d.data().hasVariants) plist.push(Object.assign({ id: d.id }, d.data())); }); $('pDL').innerHTML = plist.map(function (p) { return '<option value="' + esc(p.name + (p.ref ? ' · ' + p.ref : '')) + '">'; }).join(''); });
+        SU_DATA.products.get().then(function (q) { q.forEach(function (d) { if (!d.data().hasVariants) plist.push(Object.assign({ id: d.id }, d.data())); }); $('pDL').innerHTML = plist.map(function (p) { return '<option value="' + esc(p.name + (p.ref ? ' · ' + p.ref : '')) + '">'; }).join(''); });
         var draw = function () {
           $('pL').innerHTML = lines.length ? lines.map(function (l, i) {
             return '<div class="item"><div class="grow ellipsis">' + esc(l.name) + '</div><input class="input" style="width:70px" type="number" inputmode="decimal" step="any" min="0" value="' + l.qty + '" data-q="' + i + '" aria-label="Quantité"><input class="input" style="width:100px" type="number" inputmode="numeric" min="0" value="' + l.cost + '" data-c="' + i + '" aria-label="Prix d\'achat unitaire"><button class="icon-btn" data-d="' + i + '" aria-label="Retirer">' + a.I.close + '</button></div>';
@@ -256,7 +256,7 @@
     a.db.collection('stockMoves').where('at', '>=', since).get().then(function (q) { q.forEach(function (d) { var m = d.data(); if ((m.type === 'vente' || m.type === 'sortie') && m.delta < 0) sold[m.productId] = (sold[m.productId] || 0) - m.delta; if (m.type === 'retour' && m.delta > 0) sold[m.productId] = Math.max(0, (sold[m.productId] || 0) - m.delta); }); }).catch(function () {}).then(function () {
       if (window.SU_STOCK && SU_STOCK.watchProducts) SU_STOCK.watchProducts(function (l) { prods = l || []; ready(); });
     });
-    a.db.collection('productsPrivate').get().then(function (q) { q.forEach(function (d) { cost[d.id] = d.data().cost || 0; }); }).catch(function () {}).then(function () { watchPurchases(function (d) { D = d; ready(); }); });
+    SU_DATA.priv.get().then(function (q) { q.forEach(function (d) { cost[d.id] = d.data().cost || 0; }); }).catch(function () {}).then(function () { watchPurchases(function (d) { D = d; ready(); }); });
   }
   // ---------- Fournisseurs ----------
   function supplierSheet(s, done) {
