@@ -570,3 +570,16 @@ table td,table th{color:var(--encre)}
 @media (max-width:899px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
 .tile .tp .small:empty{display:none}
 .db-top .db-wh{font-size:13px;padding:0 6px}
+/* Lisibilité, suite : plus aucun texte en dessous de 12, étiquettes des cases à 13-14. */
+.side{width:284px}
+.kpi .t,.tb-l,.label,.jt th,.at-day span,.gs-res small,.cl-cars,.db-ali small,.side-foot,.time,.page-crumb,.login-foot{font-size:13px}
+.kpi .t,.tb-l{color:#3e463a;font-weight:600}
+.at-sec{font-size:13px}
+.cl-cars .plate{font-size:12px}
+.db-alb-t small,.db-ali small.db-alt,.db-ali small.db-alk,.db-alb-n,.kbd,.menu .count,.hero-k small{font-size:12px}
+.db-alb-t small{opacity:1}
+.dot{font-size:11px}
+.at-tb th,.jt th{font-size:13px;color:#3e463a}
+.jt td{font-size:14px}
+.db-lg{color:#3e463a}
+.field>span{font-size:14px;font-weight:600;color:#12160f}
