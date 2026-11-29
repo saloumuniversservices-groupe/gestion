@@ -343,7 +343,7 @@
       '<button class="btn ghost full" id="rOk">Fermer</button>', function (el, close) { el.querySelector('#rOk').onclick = close; });
   }
   /* Ce qu'il faut corriger pour que les chiffres soient justes. */
-  /* Boîte des alertes à côté d'« Actualiser » : pliée 5 × 2,5 cm, dépliée 8 cm sur toute la hauteur de l'écran. */
+  /* Boîte des alertes à côté d'« Actualiser » : pliée 9 × 2,5 cm, dépliée 8 cm sur toute la hauteur de l'écran. */
   function alertBox(el) {
     var a = A(), esc = a.esc, I = a.I || {}, can = a.can || function () { return false; }, S = a.S || {}, R = {};
     var b = el.querySelector('#dbAlB'), p = el.querySelector('#dbAlP'), v = el.querySelector('#dbAlV'); if (!b) return;
