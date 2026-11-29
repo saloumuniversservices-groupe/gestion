@@ -133,6 +133,19 @@
       if (p.avoir) { N.ra += p.avoir; o.L.ra.push(Object.assign({ m: p.avoir }, row)); }
       var left = Math.max(0, (p.total || 0) - (p.avoir || 0) - (spaid[p.id] || 0) - (p.oldPaid || 0)); if (left > 0) { N.da += left; o.L.da.push(Object.assign({ m: left }, row)); }
     });
+    /* Le profit de l'ancien logiciel ne s'additionne pas exactement jour par jour (il recalcule ses lots sur la période) :
+       pour chaque année ou mois entier, on reprend exactement le chiffre qu'il affiche ; le reste, jour par jour. */
+    if (o.legacyIn) {
+      var PM = D.meta.profitMonths || {}, PY = D.meta.profitYears || {}, t2 = up && t > up ? up : t, k = f, tot = 0;
+      var endOf = function (m) { var e = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toISOString().slice(0, 10); return up && e > up ? up : e; };
+      while (k <= t2) {
+        var y = k.slice(0, 4), ye = y + '-12-31' > up && up ? up : y + '-12-31', m = k.slice(0, 7), me = endOf(m);
+        if (k === y + '-01-01' && t2 >= ye && PY[y] != null) { tot += PY[y]; Object.keys(o.M).forEach(function (mm) { if (mm.slice(0, 4) === y && PM[mm] != null) o.M[mm].p = PM[mm]; }); k = addDays(ye, 1); continue; }
+        if (k === m + '-01' && t2 >= me && PM[m] != null) { tot += PM[m]; if (o.M[m]) o.M[m].p = PM[m]; k = addDays(me, 1); continue; }
+        tot += (D.days[k] && +D.days[k].p) || 0; k = addDays(k, 1);
+      }
+      o.O.p = tot;
+    }
     o.N = N; ['v', 'a', 'rv', 'ra', 'dv', 'da', 'f', 'p'].forEach(function (c) { o[c] = o.O[c] + N[c]; });
     o.up = up; return o;
   }
