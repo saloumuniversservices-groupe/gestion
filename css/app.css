@@ -583,3 +583,10 @@ table td,table th{color:var(--encre)}
 .jt td{font-size:14px}
 .db-lg{color:#3e463a}
 .field>span{font-size:14px;font-weight:600;color:#12160f}
+/* Ligne du haut du tableau de bord : jamais de chevauchement avec la boîte des alertes. */
+.side{width:272px}
+.db-top>div:first-child{min-width:0;overflow:hidden}
+.db-top .db-ctl{flex-wrap:wrap;gap:6px}
+.db-per button{padding:6px 8px}
+.db-top .db-wh{width:118px}
+.db-top .db-up{padding:0 12px}
