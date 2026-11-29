@@ -29,13 +29,15 @@ async function verify(tok) {
   if (!ok || pl.aud !== PROJECT || pl.iss !== 'https://securetoken.google.com/' + PROJECT || pl.exp < now || !pl.email || !pl.email_verified) throw new Error('jeton');
   return pl;
 }
-async function allowed(email, tok) {
+async function allowed(email, tok, path) {
   email = email.toLowerCase();
   if (OWNERS.includes(email)) return true;
+  // Photos des pièces de l'atelier : aussi le personnel de l'atelier et les vendeurs.
+  const roles = /^photos\/rep-/.test(path || '') ? ROLES.concat(['atelier', 'vendeur']) : ROLES;
   const r = await fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/staff/' + encodeURIComponent(email), { headers: { Authorization: 'Bearer ' + tok } });
   if (!r.ok) return false;
   const f = (await r.json()).fields || {};
-  return !(f.active && f.active.booleanValue === false) && ROLES.includes(f.role && f.role.stringValue);
+  return !(f.active && f.active.booleanValue === false) && roles.includes(f.role && f.role.stringValue);
 }
 function cors(origin) {
   const o = ORIGINS.includes(origin) ? origin : ORIGINS[0];
@@ -207,12 +209,19 @@ export default {
     const url = new URL(req.url);
     if (url.pathname.startsWith('/pay/')) return payRoutes(req, env, url, origin);
     if (url.pathname.startsWith('/wa/')) return waRoutes(req, env, url, origin);
+    // Lecture d'une photo de l'atelier avec CORS (pour la mettre dans un PDF ou la partager).
+    if (req.method === 'GET' && url.pathname.startsWith('/p/')) {
+      const p = decodeURIComponent(url.pathname.slice(3));
+      if (!/^photos\/rep-[A-Za-z0-9_-]{1,40}\/[A-Za-z0-9._-]{1,80}$/.test(p)) return out({ error: 'chemin' }, 400, origin);
+      const o = await env.MEDIA.get(p); if (!o) return out({ error: 'introuvable' }, 404, origin);
+      return new Response(o.body, { headers: Object.assign({ 'Content-Type': (o.httpMetadata && o.httpMetadata.contentType) || 'image/jpeg', 'Cache-Control': 'public, max-age=86400' }, cors(origin)) });
+    }
     const path = decodeURIComponent(url.pathname.replace(/^\/o\//, ''));
     if (!url.pathname.startsWith('/o/') || !PREFIX.test(path) || path.includes('..')) return out({ error: 'chemin' }, 400, origin);
     const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '');
     let who;
     try { who = await verify(tok); } catch (e) { return out({ error: 'connexion' }, 401, origin); }
-    if (!(await allowed(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
+    if (!(await allowed(who.email, tok, path))) return out({ error: 'refusé' }, 403, origin);
     if (req.method === 'PUT') {
       const type = (req.headers.get('Content-Type') || '').split(';')[0];
       if (!TYPES.includes(type)) return out({ error: 'type' }, 415, origin);

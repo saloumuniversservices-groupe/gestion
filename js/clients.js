@@ -221,7 +221,7 @@
 
   // ---------- Fiche client ----------
   function viewClient(key) {
-    var a = A(), esc = a.esc, info = null, debts = null, sales = [], orders = [];
+    var a = A(), esc = a.esc, info = null, debts = null, sales = [], orders = [], reps = [];
     a.shell('clients', '<div class="stack" id="cv"><div class="card"><div class="empty">Chargement…</div></div></div>');
     var draw = function () {
       var el = document.getElementById('cv'); if (!el || !debts) return;
@@ -232,7 +232,7 @@
       var pays = debts.pays.filter(function (p) { return p.clientKey === key; });
       var msg = a.payMessage(due, open.map(function (s) { return s.no; }).join(', '), name);
       el.innerHTML = '<a href="#/clients" class="small">‹ Clients</a>' +
-        '<div class="head"><div><h1 style="font-size:22px">' + esc(name) + '</h1><div class="muted small">' + esc(prettyPhone(key)) + (info && info.note ? ' · ' + esc(info.note) : '') + '</div></div><div class="row">' +
+        '<div class="head"><div><h1 style="font-size:22px">' + esc(name) + '</h1><div class="muted small">' + esc([prettyPhone(key), info && info.email, info && info.address].filter(Boolean).join(' · ')) + (info && info.note ? ' · ' + esc(info.note) : '') + '</div></div><div class="row">' +
         '<a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/' + key + (due > 0 ? '?text=' + encodeURIComponent(msg) : '') + '">' + (due > 0 ? 'Relancer' : 'WhatsApp') + '</a>' +
         (due > 0 ? '<button class="btn sm ghost" data-paylink data-amount="' + due + '" data-ref="' + esc(open.map(function (s) { return s.no; }).join(', ').slice(0, 60)) + '" data-name="' + esc(name) + '" data-phone="' + esc(key) + '">Lien de paiement</button>' : '') +
         (due > 0 ? '<button class="btn sm" id="cSt">Envoyer le relevé</button>' : '') +
@@ -257,6 +257,11 @@
         }).join('') + (info.hist.length > 100 ? '<div class="item small muted">… et ' + (info.hist.length - 100) + ' vente(s) plus anciennes</div>' : '') + '</div></div>' : '') +
         (info && info.oldReturns && info.oldReturns.length ? '<div class="card"><div class="card-h">Retours dans l\'ancien logiciel</div><div class="list">' + info.oldReturns.map(function (r) { return '<div class="item"><span class="grow"><b>' + esc(r.n) + '</b> · facture ' + esc(r.v) + '<div class="small muted">' + esc(r.d) + '</div></span><b>' + a.fmt(r.t) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
         (pays.length ? '<div class="card"><div class="card-h">Paiements reçus</div><div class="list">' + pays.sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); }).map(function (p) { var t = a.toDate(p.at); return '<div class="item"><span class="grow">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · ' + esc(p.saleNo) + ' · ' + esc(PAY[p.mode] || p.mode) + '</span><b>' + a.fmt(p.amount) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
+        (reps.length ? '<div class="card"><div class="card-h">Réparations à l\'atelier</div><div class="list">' + reps.map(function (r) {
+          var ph = r.photos || [], t = r.createdAt ? new Date(r.createdAt) : null;
+          return '<a class="item" href="#/atelier/' + esc(r.id) + '" style="display:block"><div class="row" style="gap:8px;align-items:center"><span class="plate">' + esc(r.plate || '') + '</span><b class="grow">' + esc([r.brand, r.model].filter(Boolean).join(' ') || 'Véhicule') + '</b><span class="small muted">' + esc(r.no) + (t ? ' · ' + esc(new Intl.DateTimeFormat('fr-FR').format(t)) : '') + '</span></div>' +
+            (ph.length ? '<div style="display:flex;gap:6px;margin-top:6px;overflow:auto">' + ph.slice(0, 8).map(function (p) { return '<img src="' + esc(p.url) + '" alt="" loading="lazy" style="width:56px;height:56px;object-fit:cover;border-radius:6px;flex:none">'; }).join('') + '</div><div class="small muted">' + ph.length + ' photo(s) des pièces · ouvrez la réparation pour les envoyer</div>' : '') + '</a>';
+        }).join('') + '</div></div>' : '') +
         (orders.length ? '<div class="card"><div class="card-h">Commandes sur le site</div><div class="list">' + orders.map(function (o) { return '<a class="item" href="#/commandes/' + encodeURIComponent(o.id) + '"><span class="grow"><b>' + esc(o.no) + '</b> · ' + a.fmt(o.total) + ' F</span><span class="badge grey">' + esc(o.status) + '</span></a>'; }).join('') + '</div></div>' : '');
       var e = el.querySelector('#cEd'); if (e) e.onclick = function () { editClient({ key: key, name: name, phone: (info && info.phone) || prettyPhone(key), note: info && info.note }); };
       var p = el.querySelector('#cPay'); if (p) p.onclick = function () { paySheet(key, name, open); };
@@ -283,6 +288,7 @@
     };
     a.sub(a.db.collection('clients').doc(key).onSnapshot(function (d) { info = d.exists ? d.data() : null; draw(); }, function () {}));
     a.sub(a.db.collection('sales').where('clientKey', '==', key).onSnapshot(function (q) { sales = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; if (!x.legacy) sales.push(x); }); sales.sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); }); draw(); }, function () {}));
+    if (a.can(['atelier', 'vendeur', 'magasinier', 'comptable'])) a.sub(a.db.collection('repairs').where('clientKey', '==', key).onSnapshot(function (q) { reps = []; q.forEach(function (d) { var r = d.data(); r.id = d.id; if (r.status !== 'annulee') reps.push(r); }); reps.sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); }); draw(); }, function () {}));
     a.sub(a.db.collection('orders').orderBy('createdAt', 'desc').limit(500).onSnapshot(function (q) { orders = []; q.forEach(function (d) { var o = d.data(); o.id = d.id; if (keyOf(o.phone) === key) orders.push(o); }); draw(); }, function () {}));
     watchDebts(function (d) { debts = d; draw(); });
   }
