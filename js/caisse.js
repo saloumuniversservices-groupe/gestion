@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
-  var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', credit: 'À crédit' };
+  var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', credit: 'À crédit', cheque: 'Chèque', echange: 'Échange' };
   var cart = [], st = { q: '', shop: 'tout' }, products = [], fromQuote = null;
   var ALL = 'Tous les lieux';
 

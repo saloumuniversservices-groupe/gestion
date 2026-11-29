@@ -20,7 +20,7 @@
     ['dv', 'Ventes dues', 'cash', '#fdece6', '#c1502a'], ['da', 'Restant dû sur achats', 'doc', '#efe9fd', '#6d4fd8'],
     ['f', 'Factures', 'grid', '#eef0f2', '#59636e'], ['p', 'Profit', 'shield', '#e7f5e4', '#2f8a2a']
   ];
-  var PAYN = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', Cash: 'Espèces', 'Credit Card': 'Carte bancaire', Check: 'Chèque', TPE: 'TPE', 'Western Union': 'Western Union', 'bank transfer': 'Virement', other: 'Autre', Wallet: 'Wallet' };
+  var PAYN = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', echange: 'Échange', Cash: 'Espèces', 'Credit Card': 'Carte bancaire', Check: 'Chèque', TPE: 'TPE', 'Western Union': 'Western Union', 'bank transfer': 'Virement', other: 'Autre', Wallet: 'Wallet' };
   function range() {
     var t = key(new Date());
     if (st.p === 'jour') return [t, t];

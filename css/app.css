@@ -377,3 +377,47 @@ body.novoice .say{display:none}
 @media (max-width:420px){.db-t{padding:12px;gap:8px}.db-t b{font-size:15px}.db-i{width:34px;height:34px}}
 .db-real{display:flex;gap:14px;align-items:center;text-align:left;background:#eef7ea;border:1px solid #cfe5c6;border-radius:12px;padding:16px;cursor:pointer;font:inherit;color:inherit;width:100%}
 .db-real b{display:block;font-size:24px;margin:2px 0}
+/* Atelier (copie du système de l'autre logiciel) */
+.at-nav{flex-wrap:wrap}
+.at-nav .chip{text-decoration:none}
+.at-filt{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:12px 14px}
+.at-filt .search{flex:1;min-width:200px;margin:0}
+.at-filt select{width:auto;min-width:180px}
+.at-d{margin:0;min-width:140px}
+.at-scroll{overflow-x:auto}
+.at-tb{width:100%;border-collapse:collapse;font-size:13.5px}
+.at-tb th{text-align:left;font-weight:600;color:var(--gris);padding:10px 12px;border-bottom:1px solid var(--trait);white-space:nowrap}
+.at-tb td{padding:10px 12px;border-bottom:1px solid var(--trait2);vertical-align:top}
+.at-tb .r{text-align:right;white-space:nowrap}
+.at-tb tbody tr[data-go],.at-click{cursor:pointer}
+.at-tb tbody tr[data-go]:hover,.at-click:hover{background:var(--vert-clair)}
+.at-gh td{background:#f6f7f5;font-weight:600;color:var(--gris);font-size:12.5px;padding:6px 12px}
+.at-grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}
+@media (max-width:900px){.at-grid{grid-template-columns:1fr}}
+.at-sec{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--gris);margin:12px 0 4px}
+.at-dot{width:14px;height:14px;border-radius:7px;border:2px solid #b9beb5;flex:none}
+.at-dot.on{background:var(--vert);border-color:var(--vert)}
+.badge.st-attente{background:#fdf1e2;color:#9a5b0e}.badge.st-encours{background:#e8f1fc;color:#1f5aa8}.badge.st-terminee{background:#e7f5e4;color:#1f6f2a}.badge.st-facturee{background:var(--vert);color:#fff}.badge.st-annulee{background:#eef0f2;color:#59636e}
+.at-pick{max-height:280px;overflow:auto}
+.at-pick .item{width:100%;text-align:left;background:none;border:0;font:inherit;color:inherit;cursor:pointer}
+.seg button b{margin-right:4px}
+.at-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;padding:0 14px 12px}
+.at-day{border:1px solid var(--trait);background:#fff;border-radius:10px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;font:inherit;cursor:pointer;color:inherit}
+.at-day span{font-size:12px;color:var(--gris)}.at-day b{font-size:16px}
+.at-day.now{border-color:var(--vert)}.at-day.on{background:var(--vert);border-color:var(--vert)}.at-day.on span,.at-day.on b{color:#fff}
+.at-cw{display:flex;gap:16px;flex-wrap:wrap;padding:10px 14px 14px}
+.at-cw .grow{min-width:240px}
+.at-car{width:220px;height:auto;display:block}
+.at-body{fill:#eef0ea;stroke:#c9cec4}
+.at-z{fill:#e1e6dc;stroke:#fff;stroke-width:1.5;cursor:pointer}
+.at-z:hover{fill:#cfe0c8}.at-z.tyre{fill:#3b4238}.at-z.hit{fill:#f4b8a9}
+.at-cl{font-size:9px;fill:#8a8f96;font-weight:600}
+.at-lr{display:flex;justify-content:space-between;width:220px}
+.at-n{display:inline-flex;width:22px;height:22px;border-radius:11px;background:var(--vert);color:#fff;align-items:center;justify-content:center;font-size:12px;margin-right:6px}
+.at-ph{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px}
+.at-phi{position:relative;width:96px;height:96px}.at-phi img{width:100%;height:100%;object-fit:cover;border-radius:8px}
+.at-phi .icon-btn{position:absolute;top:2px;right:2px;background:#fff}
+.at-add{width:96px;height:96px;border:2px dashed #c9cec4;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;color:var(--vert);cursor:pointer;text-align:center}
+.at-bar{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;justify-content:flex-end;background:#fff;border:1px solid var(--trait);border-radius:12px;padding:10px 14px;box-shadow:0 -4px 14px rgba(0,0,0,.05)}
+.at-bar .small{margin-right:auto;display:flex;gap:6px;align-items:center}
+.at-bar svg{width:14px;height:14px}

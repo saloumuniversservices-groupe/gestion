@@ -28,8 +28,11 @@
 
   /* Base commune : en-tête, publicité, pied de page noir. */
   function base(opt) {
-    return Promise.all([loadPdf(), imgData('img/saloum-automobile.png'), loadQr()]).then(function (res) {
+    var CO = opt.company;
+    return Promise.all([loadPdf(), imgData(CO && CO.sigle === 'SUNUS' ? 'img/icon-192.png' : 'img/saloum-automobile.png'), loadQr()]).then(function (res) {
       var J = res[0], logo = res[1], QR = res[2], doc = new J({ unit: 'mm', format: 'a4' }), a = A(), C = window.SU_COMPANY || {};
+      /* Société qui facture (SA Saloum Automobile ou SUNUS) : ses coordonnées en pied de page. */
+      if (CO) C = Object.assign({}, C, { name: CO.name, address: CO.address || C.address, contacts: CO.phone ? [['Tél.', CO.phone]] : C.contacts, ninea: CO.ninea || '', rccm: CO.rccm || '' });
       var g = { doc: doc, L: 14, R: 196, W: 182, y: 0, a: a, C: C };
       g.T = function (v) { return String(v == null ? '' : v).replace(/[  ]/g, ' ').replace(/[‘’]/g, "'"); };
       g.F = function (n) { return g.T(a.fmt(Math.round(n || 0))) + ' F'; };
@@ -41,7 +44,7 @@
       g.badge = function (t, xr, yy, c) { g.font('bold', 8, WHITE); var w = doc.getTextWidth(g.T(t)) + 8; g.col('setFillColor', c); doc.roundedRect(xr - w, yy, w, 6.2, 3.1, 3.1, 'F'); g.txt(t, xr - w / 2, yy + 4.3, { align: 'center' }); return w; };
       // En-tête
       g.band(); var y = 14, L = g.L, R = g.R;
-      if (logo) { var lw = 58, lh = lw * logo.h / logo.w; if (lh > 24) { lh = 24; lw = lh * logo.w / logo.h; } doc.addImage(logo.d, 'PNG', L, y - 2, lw, lh); }
+      if (logo) { var lw = CO && CO.sigle === 'SUNUS' ? 24 : 58, lh = lw * logo.h / logo.w; if (lh > 24) { lh = 24; lw = lh * logo.w / logo.h; } doc.addImage(logo.d, 'PNG', L, y - 2, lw, lh); }
       else { g.font('bold', 18, INK); g.txt('SALOUM', L, y + 8); g.font('bold', 18, RED); g.txt('AUTOMOBILE', L + 34, y + 8); }
       g.font('bold', 9, RED); g.txt(SITE, L, y + 26); doc.link(L, y + 22.5, doc.getTextWidth(SITE), 5, { url: 'https://' + SITE });
       g.font('bold', opt.title.length > 10 ? 20 : 26, RED); g.txt(opt.title, R, y + 8, { align: 'right' });
@@ -107,7 +110,7 @@
         for (var i = 1; i <= n; i++) {
           doc.setPage(i);
           g.col('setFillColor', INK); doc.rect(0, 276, 210, 21, 'F'); g.col('setFillColor', RED); doc.rect(0, 274.8, 210, 1.2, 'F');
-          g.font('bold', 9, WHITE); g.txt('Saloum Automobile · ' + (C.name || ''), L, 283);
+          g.font('bold', 9, WHITE); g.txt(CO ? (CO.sigle + ' · ' + CO.name) : 'Saloum Automobile · ' + (C.name || ''), L, 283);
           g.font('normal', 7.8, [205, 205, 210]);
           g.txt([C.address].concat((C.contacts || []).map(function (c) { return c[0] + ' ' + c[1]; })).concat([SITE]).filter(Boolean).join('   ·   '), L, 288);
           g.txt([C.rccm ? 'RCCM ' + C.rccm : '', C.ninea ? 'NINEA ' + C.ninea : ''].filter(Boolean).join('   ·   '), L, 292.5);
@@ -125,7 +128,7 @@
 
   /* Facture : o = { no, title?, client:{name, phone}, info:[lignes], vehicle:{plate, model, km}?, sections:[{title, rows:[[désignation, qté×prix, montant, sous-ligne]]}], fee?, total, paid, mode, left } */
   function invoice(o) {
-    return base({ title: o.quote ? 'DEVIS' : 'FACTURE', no: o.no, dateLabel: o.date ? LONG(o.date) : null, badge: o.quote ? ['VALABLE ' + (o.validDays || 15) + ' JOURS', [110, 112, 118]] : o.left > 0 ? [o.paid > 0 ? 'ACOMPTE REÇU' : 'À PAYER', RED] : ['PAYÉE', GREEN] }).then(function (g) {
+    return base({ company: o.company, title: o.quote ? 'DEVIS' : 'FACTURE', no: o.no, dateLabel: o.date ? LONG(o.date) : null, badge: o.quote ? ['VALABLE ' + (o.validDays || 15) + ' JOURS', [110, 112, 118]] : o.left > 0 ? [o.paid > 0 ? 'ACOMPTE REÇU' : 'À PAYER', RED] : ['PAYÉE', GREEN] }).then(function (g) {
       var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a, half = (W - 6) / 2;
       // Cadres du client et du véhicule : seules les lignes remplies s'affichent ; le cadre grandit s'il y a plus d'informations.
       var cl = [[o.client.name || (o.vehicle ? 'Client' : 'Client au comptoir'), true], [o.client.address || ''], [o.client.phone ? 'Tél. ' + o.client.phone : ''], [o.client.email || '']].concat((o.info || []).map(function (x) { return [x]; }));
@@ -178,15 +181,16 @@
         g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.line(L, g.y + 4, R, g.y + 4); g.y += 11;
       });
       if (o.fee) subs.push(['Livraison', o.fee]);
+      if (o.tva) subs.push(['TVA ' + o.tva.rate + ' %', o.tva.amount]);
       // Totaux
-      var rows = subs.length > 1 ? subs : [], boxH = 12 + rows.length * 5.5 + 4;
+      var rows = subs.length > 1 || o.tva ? subs : [], boxH = 12 + rows.length * 5.5 + 4;
       g.room(boxH + 17); g.y += 1;
       var bx = 112, bw = R - bx, y = g.y;
       g.col('setFillColor', SOFT); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(bx, y, bw, boxH, 2.5, 2.5, 'FD');
       var ln = function (k, v, yy, b) { g.font(b ? 'bold' : 'normal', b ? 11 : 9.5, b ? INK : MID); g.txt(k, bx + 5, yy); g.font('bold', b ? 12 : 10, INK); g.txt(g.F(v), R - 5, yy, { align: 'right' }); };
       rows.forEach(function (r, i) { ln(r[0], r[1], y + 7 + i * 5.5); });
       if (rows.length) { g.col('setDrawColor', INK); doc.setLineWidth(0.4); doc.line(bx + 5, y + 7 + rows.length * 5.5 - 2.5, R - 5, y + 7 + rows.length * 5.5 - 2.5); }
-      ln(o.quote ? 'Total du devis' : 'Total', o.total, y + boxH - 5, true);
+      ln(o.quote ? 'Total du devis' : o.tva ? 'Total TTC' : 'Total', o.total, y + boxH - 5, true);
       if (o.quote) {
         g.col('setFillColor', RED); doc.roundedRect(bx, y + boxH + 4, bw, 11, 2.5, 2.5, 'F');
         g.font('bold', 11, WHITE); g.txt('Montant du devis', bx + 5, y + boxH + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.total), R - 5, y + boxH + 11.5, { align: 'right' });
@@ -202,7 +206,7 @@
       g.font('bold', 11, WHITE); g.txt(o.left > 0 ? (prev.length ? 'Reste sur cette facture' : 'Reste à payer') : 'Facture soldée', bx + 5, yb + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.left), R - 5, yb + 11.5, { align: 'right' });
       if (!prev.length) {
         g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 7);
-        g.font('normal', 8.8, MID); g.txt(doc.splitTextToSize(g.T(g.payText()), bx - L - 10), L, y + 13);
+        g.font('normal', 8.8, MID); g.txt(doc.splitTextToSize(g.T((o.advice ? 'Recommandations pour la prochaine visite : ' + o.advice + '. ' : '') + g.payText()), bx - L - 10), L, y + 13);
         g.y = yb + 15.5;
         return g.finish(o.no);
       }
@@ -277,7 +281,7 @@
   function busy(b, fn) { var lab = b.textContent; b.disabled = true; b.textContent = 'Préparation du PDF…'; return fn().then(function (x) { b.disabled = false; b.textContent = lab; return x; }, function () { b.disabled = false; b.textContent = lab; A().toast('PDF impossible pour le moment, réessayez'); }); }
 
   /* Facture d'une vente de la caisse (ou d'une vente à crédit), avec les paiements reçus depuis. */
-  var PAYL = { especes: 'espèces', wave: 'Wave', om: 'Orange Money', credit: 'crédit', virement: 'virement' };
+  var PAYL = { especes: 'espèces', wave: 'Wave', om: 'Orange Money', credit: 'crédit', virement: 'virement', cheque: 'chèque', echange: 'échange' };
   function saleInvoice(s) {
     var a = A();
     var paidP = s.pay === 'credit' && s.id ? a.db.collection('payments').where('saleId', '==', s.id).get().then(function (q) { var t = 0; q.forEach(function (d) { t += d.data().amount || 0; }); return t; }).catch(function () { return 0; }) : Promise.resolve(s.total);

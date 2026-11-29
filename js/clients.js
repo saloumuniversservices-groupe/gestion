@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
-  var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', avoir: 'Avoir (déduit de la dette)' };
+  var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', avoir: 'Avoir (déduit de la dette)', cheque: 'Chèque', echange: 'Échange' };
   var st = { q: '', f: 'tous' };
   function A() { return window.SU; }
   function keyOf(phone) { var d = String(phone || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
