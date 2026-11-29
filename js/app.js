@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '55';
+  var APP_V = '56';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -420,7 +420,7 @@
       '<div class="card todo"><div class="card-h"><span>' + I.bell + ' À faire aujourd\'hui</span><span class="badge grey" id="tdN">…</span></div><div class="list" id="tdL"><div class="empty">Vérification…</div></div></div>' +
       quickActions();
     if (S.owner) {
-      body += '<div class="grid2f hk">' +
+      body += '<div class="card" id="tbd"></div><div class="grid2f hk">' +
         '<a class="card kpi" href="#/clients"><div class="t">Clients me doivent</div><div class="v warn" id="kDebt">…</div><div class="small muted" id="kDebtSub">&nbsp;</div></a>' +
         '<a class="card kpi" href="#/achats"><div class="t">Je dois aux fournisseurs</div><div class="v" id="kSupp">…</div><div class="small muted" id="kSuppSub">&nbsp;</div></a></div>' +
         '<div class="card"><div class="card-h"><span>Ventes des 7 derniers jours</span><b id="wkT"></b></div><div class="wk" id="wk"><div class="empty">Chargement…</div></div></div>' +
@@ -468,6 +468,7 @@
     viewSubs.push.apply(viewSubs, subs);
     if (!S.owner) return;
 
+    if (window.SU_DASH) { var tb = document.getElementById('tbd'); if (tb) window.SU_DASH.render(tb); }
     /* Ventes des 7 derniers jours, en barres. */
     var days = []; for (var i = 6; i >= 0; i--) days.push(new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(Date.now() - i * 864e5)));
     viewSubs.push(db.collection('sales').where('day', '>=', days[0]).onSnapshot(function (q) {
