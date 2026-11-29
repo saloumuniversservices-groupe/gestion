@@ -69,7 +69,7 @@
     var p = String(arg || '').split('/');
     if (p[0] === 'rdv') return viewRdv();
     if (p[0] === 'main-oeuvre') return viewLabor();
-    if (p[0] === 'vehicules') return viewVehicles();
+    if (p[0] === 'vehicules') return viewVehicles(p[1]);
     if (p[0] === 'intervenants') return viewMechs();
     if (p[0] === 'vente' && money()) return viewServiceSale();
     if (p[0] === 'factures' && money()) return viewServiceInvoices();
@@ -788,7 +788,7 @@
   }
 
   // ---------- Véhicules ----------
-  function viewVehicles() {
+  function viewVehicles(openId) {
     var a = A(), esc = a.esc, q = '';
     a.shell('atelier', '<div class="stack">' + nav('vehicules') + '<div class="head"><div><h1>Véhicules</h1><div class="muted">Les véhicules des clients, avec leurs passages à l\'atelier.</div></div>' + (canWork() || money() ? '<button class="btn" id="veN">' + a.I.plus + 'Ajouter un véhicule</button>' : '') + '</div>' +
       '<label class="search">' + a.I.search + '<input id="veQ" type="search" placeholder="Immatriculation, modèle, propriétaire" aria-label="Rechercher un véhicule"></label><div class="card" id="veL"><div class="empty">Chargement…</div></div></div>');
@@ -803,7 +803,10 @@
     };
     document.getElementById('veQ').oninput = function () { q = this.value; draw(); };
     var n = document.getElementById('veN'); if (n) n.onclick = function () { vehicleSheet(null, R); };
-    a.sub(a.db.collection('vehicles').onSnapshot(function (s) { V = []; s.forEach(function (d) { var x = d.data(); x.id = d.id; V.push(x); }); V.sort(function (x, y) { return (y.updatedAt || 0) - (x.updatedAt || 0); }); cache.vehicles = null; draw(); }, function () { document.getElementById('veL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
+    var opened = false;
+    a.sub(a.db.collection('vehicles').onSnapshot(function (s) { V = []; s.forEach(function (d) { var x = d.data(); x.id = d.id; V.push(x); }); V.sort(function (x, y) { return (y.updatedAt || 0) - (x.updatedAt || 0); }); cache.vehicles = null; draw();
+      /* Ouvert depuis la recherche : la fiche du véhicule s'affiche tout de suite, avec ses passages. */
+      if (openId && !opened) { var v = V.filter(function (x) { return x.id === openId; })[0]; if (v) { opened = true; setTimeout(function () { vehicleSheet(v, R); }, 600); } }, function () { document.getElementById('veL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
     a.sub(a.db.collection('repairs').orderBy('createdAt', 'desc').limit(1000).onSnapshot(function (s) { R = []; s.forEach(function (d) { var x = d.data(); x.id = d.id; R.push(x); }); draw(); }, function () {}));
   }
   function vehicleSheet(v, R) {
