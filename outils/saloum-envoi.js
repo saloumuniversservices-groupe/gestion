@@ -132,12 +132,19 @@ async function waRoutes(req, env, url, origin) {
     const b = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
     const phoneId = String(b.phoneId || url.searchParams.get('phoneId') || '').replace(/\D/g, '');
     const findWaba = async () => {
+      const wid = String(b.wabaId || url.searchParams.get('wabaId') || env.WA_WABA_ID || '').replace(/\D/g, '');
+      if (wid) { const p = await g(wid + '/phone_numbers?fields=id,display_phone_number,verified_name,name_status,code_verification_status,status,quality_rating'); const hit = p.ok && (p.data.data || []).find(x => x.id === phoneId); if (hit) return { waba: { id: wid }, phone: hit }; }
       const biz = String(b.businessId || url.searchParams.get('businessId') || env.WA_BUSINESS_ID || '1767650537626549').replace(/\D/g, '');
       const lists = [];
       for (const e of ['owned_whatsapp_business_accounts', 'client_whatsapp_business_accounts']) { const r = await g(biz + '/' + e + '?fields=id,name&limit=50'); if (r.ok) lists.push(...(r.data.data || [])); }
       for (const w of lists) { const p = await g(w.id + '/phone_numbers?fields=id,display_phone_number,verified_name,name_status,code_verification_status,status,quality_rating'); const hit = p.ok && (p.data.data || []).find(x => x.id === phoneId); if (hit) return { waba: w, phone: hit }; }
       return { accounts: lists.map(w => w.id + ' ' + w.name) };
     };
+    if (url.pathname === '/wa/setup/graph') {
+      // Lecture seule, pour vérifier la configuration chez Meta (jamais d'écriture ici).
+      const p = String(url.searchParams.get('path') || ''); if (!/^[A-Za-z0-9_\/?=&,.{}()-]{1,300}$/.test(p) || /access_token/i.test(p)) return out({ error: 'chemin' }, 400, origin);
+      const r = await g(p); return out(r.data, r.ok ? 200 : 502, origin);
+    }
     if (url.pathname === '/wa/setup/info') {
       const f = await findWaba(); if (!f.waba) return out({ error: 'numéro introuvable', ...f }, 404, origin);
       const t = await g(f.waba.id + '/message_templates?fields=name,status,category,rejected_reason&limit=50');
