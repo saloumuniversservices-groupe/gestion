@@ -250,7 +250,9 @@
       '<div class="db-top"><div><h1>' + greet() + ', ' + esc(String(name).toUpperCase()) + '</h1><div class="muted small">Chiffres réels de votre boutique · du ' + fr(rg[0]) + ' au ' + fr(rg[1]) + '</div></div>' +
       '<div class="db-ctl"><div class="db-per">' + P.map(function (p) { return '<button class="' + (st.p === p[0] ? 'on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
       '<select class="input db-wh" id="dbW" aria-label="Entrepôt"><option value="">Tous les entrepôts</option>' + sites.map(function (s) { return '<option' + (st.site === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
-      '<button class="btn db-up" id="dbU">' + (I.refresh || '') + 'Actualiser</button></div></div>' +
+      '<button class="btn db-up" id="dbU">' + (I.refresh || '') + 'Actualiser</button>' +
+      '<button type="button" class="db-alb" id="dbAlB" aria-expanded="false" aria-controls="dbAlP"><span class="db-alb-i">' + (I.bell || '') + '</span><span class="db-alb-t"><b id="dbAlN">…</b><span>Alertes</span><small id="dbAlS">Toucher pour ouvrir</small></span></button></div></div>' +
+      '<div class="db-alv" id="dbAlV" hidden></div><aside class="db-alp" id="dbAlP" aria-label="Alertes" hidden><div class="db-alp-h"><span class="db-alb-i">' + (I.bell || '') + '</span><b class="grow">Alertes</b><button type="button" class="icon-btn" id="dbAlX" aria-label="Replier les alertes">' + (I.close || '×') + '</button></div><div class="db-alp-b" id="dbAlL"><div class="empty">Chargement…</div></div></aside>' +
       (st.p === 'perso' ? '<div class="grid2f db-dates"><label class="field"><span>Du</span><input class="input" type="date" id="dbF" value="' + (st.from || rg[0]) + '"></label><label class="field"><span>Au</span><input class="input" type="date" id="dbT" value="' + (st.to || rg[1]) + '"></label></div>' : '') +
       '<div class="db-tiles">' + TILES.map(function (x) { return '<button class="db-t" data-t="' + x[0] + '"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (TI[x[2]] || I[x[2]] || '') + '</span><span><span class="db-l">' + x[1] + '</span><b>…</b></span></button>'; }).join('') + '</div>' +
       '<button class="db-real" id="dbReal"><span class="db-i" style="background:#1f6f2a;color:#fff">' + (I.shield || '') + '</span><span class="grow"><span class="db-l">Bénéfice réel</span><b>…</b><span class="small muted" id="dbRealS"></span></span><span class="small" style="color:#1f6f2a">Détail ›</span></button>' +
@@ -283,6 +285,7 @@
       el.querySelector('#dbRealS').textContent = 'Déjà encaissé ' + cfa(Rr.paid) + ' · reste à encaisser ' + cfa(Rr.due);
       rb.onclick = function () { realDetail(); };
       fixCard(el.querySelector('#dbFix'), o);
+      alertBox(el);
       var B = buckets(rg[0], rg[1], o.day);
       set('dbVA', bars(B, 'v', 'a', '#6d63e8', '#22c4c4', 'Ventes', 'Achats'));
       set('dbPay', lines(B, 'ps', 'pr', '#e5484d', '#18a971', 'Envoyé', 'Reçu'));
@@ -340,6 +343,44 @@
       '<button class="btn ghost full" id="rOk">Fermer</button>', function (el, close) { el.querySelector('#rOk').onclick = close; });
   }
   /* Ce qu'il faut corriger pour que les chiffres soient justes. */
+  /* Boîte des alertes à côté d'« Actualiser » : pliée 5 × 2,5 cm, dépliée 8 cm sur toute la hauteur de l'écran. */
+  function alertBox(el) {
+    var a = A(), esc = a.esc, I = a.I || {}, can = a.can || function () { return false; }, S = a.S || {}, R = {};
+    var b = el.querySelector('#dbAlB'), p = el.querySelector('#dbAlP'), v = el.querySelector('#dbAlV'); if (!b) return;
+    var open = function (on) { p.hidden = v.hidden = !on; b.setAttribute('aria-expanded', on); document.body.classList.toggle('db-al-on', on); };
+    b.onclick = function () { open(p.hidden); }; v.onclick = el.querySelector('#dbAlX').onclick = function () { open(false); };
+    document.addEventListener('keydown', function k(e) { if (!document.body.contains(p)) return document.removeEventListener('keydown', k); if (e.key === 'Escape') open(false); });
+    var T = [
+      ['stock', 'Stock bas', 'cube', '#fdeaea', '#c62828', '#/stock', 'pièce(s) à commander'],
+      ['rdv', 'Rendez-vous aujourd\'hui', 'cal', '#ede7fd', '#6d28d9', '#/atelier/rdv', 'client(s) attendu(s)'],
+      ['rep', 'Voitures prêtes à facturer', 'wrench', '#e3eefc', '#1f63c4', '#/atelier', 'réparation(s) terminée(s)'],
+      ['debt', 'Dettes clients en retard', 'cash', '#fdeedd', '#c2620f', '#/clients', 'vente(s) à crédit de plus de 30 jours'],
+      ['cmd', 'Nouvelles commandes du site', 'truck', '#e2f4e0', '#23812a', '#/commandes', 'commande(s) à traiter'],
+      ['fix', 'À corriger pour des chiffres justes', 'doc', '#eceef1', '#4b5563', '#dbFix', 'point(s) à régler']
+    ];
+    var draw = function () {
+      var tot = 0, rows = T.filter(function (t) { return R[t[0]] != null; }).map(function (t) {
+        var n = R[t[0]]; tot += n;
+        return '<a class="db-ali' + (n ? '' : ' zero') + '" href="' + t[5] + '" data-k="' + t[0] + '"><span class="db-i" style="background:' + t[3] + ';color:' + t[4] + '">' + (I[t[2]] || '') + '</span><span class="grow"><b>' + t[1] + '</b><small>' + (n ? a.fmt(n) + ' ' + t[6] : 'Rien à signaler') + '</small></span><span class="db-aln" style="' + (n ? 'background:' + t[4] : '') + '">' + a.fmt(n) + '</span></a>';
+      });
+      el.querySelector('#dbAlL').innerHTML = rows.join('') || '<div class="empty">Chargement…</div>';
+      el.querySelector('#dbAlN').textContent = a.fmt(tot);
+      el.querySelector('#dbAlS').textContent = tot ? 'Toucher pour ouvrir' : 'Tout est à jour';
+      b.classList.toggle('calm', !tot);
+      el.querySelectorAll('.db-ali').forEach(function (x) { x.onclick = function (e) { open(false); if (x.dataset.k === 'fix') { e.preventDefault(); var f = el.querySelector('#dbFix'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }; });
+    };
+    /* Stock bas et points à corriger : déjà chargés avec le tableau de bord. */
+    R.stock = D.products.filter(function (x) { var al = typeof x.alertAt === 'number' ? x.alertAt : (window.SU_DEFAULT_ALERT || 0); return x.unit !== 'service' && typeof x.qty === 'number' && al > 0 && x.qty <= al; }).length;
+    R.fix = el.querySelectorAll('#dbFix .item.td.warn').length;
+    var lim = new Date(Date.now() - 30 * 864e5), lk = key(lim), paid = {};
+    D.payments.forEach(function (x) { paid[x.saleId] = (paid[x.saleId] || 0) + (x.amount || 0); });
+    R.debt = D.sales.filter(function (x) { return x.pay === 'credit' && x.status !== 'annulee' && x.day && x.day < lk && (x.total || 0) - (paid[x.id] || 0) > 0; }).length;
+    draw();
+    var db = a.db, dk = key(new Date()), cnt = function (k, q) { q.get().then(function (r) { R[k] = r.size; draw(); }, function () {}); };
+    if (S.owner || can(['agro', 'comptable'])) cnt('cmd', db.collection('orders').where('status', '==', 'nouvelle'));
+    if (S.owner || can(['atelier', 'comptable'])) cnt('rep', db.collection('repairs').where('status', '==', 'terminee'));
+    if (S.owner || can(['atelier'])) db.collection('appointments').where('date', '==', dk).get().then(function (r) { var n = 0; r.forEach(function (d) { var x = d.data(); if (x.status === 'prevu' || !x.status) n++; }); R.rdv = n; draw(); }, function () {});
+  }
   function fixCard(el, o) {
     var a = A(), esc = a.esc, rows = [];
     /* Pièces sans prix d'achat, de tout l'historique, classées par ventes. */
