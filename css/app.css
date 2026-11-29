@@ -517,3 +517,14 @@ button.item:hover{background:var(--vert-clair)}
 /* Petit bouton rond pour fermer ou retirer une ligne. */
 .x-btn{width:26px;height:26px;flex:none;border:0;border-radius:50%;background:#fdeaea;color:#c62828;font:700 17px/1 inherit;font-family:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0 0 2px}
 .x-btn:hover{background:#c62828;color:#fff}
+/* Caisse : case d'article avec « + » rapide, et fiche de l'article. */
+.tile{position:relative}
+.tile.out{opacity:.55}
+.tile-add{position:absolute;top:8px;right:8px;width:34px;height:34px;border:0;border-radius:50%;background:var(--vert);color:#fff;font:700 22px/1 inherit;font-family:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0 0 2px;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.tile-add:hover{background:var(--vert-fonce)}
+.tile-add:active{transform:scale(.92)}
+.cd-top{display:flex;gap:12px;align-items:flex-start;padding-right:36px}
+.cd-ph{flex:none}
+.cd-pr{font-size:22px;font-weight:700;margin-top:6px}
+.cd-q{display:flex;align-items:center;gap:10px;margin:10px 0;font-weight:600}
+.cd-bt{display:flex;flex-direction:column;gap:8px}
