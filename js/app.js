@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '108';
+  var APP_V = '109';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -152,7 +152,7 @@
     /* Chacun ne voit que son travail (voir aussi les règles de la base, qui bloquent la même chose). */
     caisse: ['vendeur', 'agro', 'comptable'], commandes: ['agro', 'comptable'], clients: ['comptable'],
     stock: ['magasinier', 'agro', 'comptable'], achats: ['comptable'], depenses: ['comptable'],
-    atelier: ['atelier', 'ouvrier', 'comptable'], revente: ['atelier', 'comptable'], compta: ['comptable'], devis: ['comptable'], caisses: ['comptable'], rapports: ['comptable'],
+    atelier: ['atelier', 'ouvrier', 'comptable'], revente: ['atelier', 'comptable'], patrimoine: ['comptable'], achatsent: ['comptable'], compta: ['comptable'], devis: ['comptable'], caisses: ['comptable'], rapports: ['comptable'],
     alertes: ['magasinier', 'atelier', 'comptable', 'agro']
   };
   /* Menu en accordéon, comme l'ancien logiciel : une rubrique s'ouvre en dessous, une seule à la fois. */
@@ -181,6 +181,7 @@
       { label: 'Vente de services', href: 'atelier/vente', show: roleIn(['comptable']) },
       { label: 'Factures de services', href: 'atelier/factures', show: roleIn(['comptable']) }]);
     if (ok('revente') && !ouv) m.push({ label: 'Véhicules à revendre', href: 'revente', ico: CAR });
+    if (ok('patrimoine')) m.push({ label: 'Patrimoine', href: 'patrimoine', ico: LAND });
     grp('clients', 'Clients', I.user, [
       { label: 'Liste des clients', solo: 'Clients', href: 'clients', show: ok('clients') },
       { label: 'Ajouter client', href: 'clients', go: 'cAdd', show: ok('clients') },
@@ -194,7 +195,8 @@
       { label: 'Liste des achats', solo: 'Achats', href: 'achats', show: ok('achats') },
       { label: 'Ajouter achat', href: 'achats', go: 'aNew', show: ok('achats') },
       { label: 'À commander', href: 'achats/commander', show: ok('achats') && (window.SU_OPTS || {}).reorder !== false },
-      { label: 'Fournisseurs', href: 'achats/fournisseurs', show: ok('achats') }]);
+      { label: 'Fournisseurs', href: 'achats/fournisseurs', show: ok('achats') },
+      { label: 'Achats pour l\'entreprise', href: 'achatsent', show: ok('achatsent') }]);
     if (ok('depenses')) m.push({ label: 'Dépenses', href: 'depenses', ico: I.doc });
     grp('users', 'Gestion des utilisateurs', I.team, [
       { label: 'Équipe', href: 'equipe', show: !!S.manager, keep: true },
@@ -203,6 +205,7 @@
     m.push({ label: 'Mon compte', href: 'compte', ico: I.user });
     return m;
   }
+  var LAND = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V8l7-4 7 4v13"/><path d="M9 21v-6h6v6"/><path d="M9 11h.01M15 11h.01"/></svg>';
   var CAR = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16H3v-4l2-5h11l3 5h2v4h-2"/><path d="M9 16h6"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/><path d="M4 12h16"/></svg>';
   var CHEV = '<svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
   function menuHTML() {
@@ -243,7 +246,7 @@
     });
   }
 
-  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', revente: 'Véhicules à revendre', depenses: 'Dépenses', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
+  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
   /* Réglages de Mandiaye (Paramètres) : entreprise, paiements, boutique. Lus au démarrage et tenus à jour. */
   window.SU_SHOP = window.SU_SHOP || {}; window.SU_OPTS = window.SU_OPTS || {};
   function watchSettings() {

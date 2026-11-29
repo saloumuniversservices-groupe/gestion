@@ -10,6 +10,7 @@
     '641': 'Impôts et taxes', '658': 'Charges diverses', '661': 'Rémunérations du personnel',
     '701': 'Ventes de marchandises (pièces, produits)', '7061': 'Main d\'œuvre atelier', '7062': 'Diagnostic', '706': 'Services vendus (transport, autres)', '7071': 'Frais de livraison facturés'
   };
+  if (window.SU_CORP) Object.keys(window.SU_CORP.ACC).forEach(function (k) { ACC[k] = window.SU_CORP.ACC[k]; });
   var TRESO = { especes: '571', wave: '5221', om: '5222', virement: '521', cheque: '521', livraison: '571' };
   var EXPACC = { loyer: '622', salaires: '661', carburant: '605', electricite: '605', telephone: '628', entretien: '624', aliment: '602', taxes: '641', banque: '631', fournitures: '605', publicite: '627', autres: '658' };
   var JNL = { VT: 'Ventes', AC: 'Achats', CA: 'Trésorerie', OD: 'Opérations diverses' };
@@ -44,7 +45,8 @@
         safe(db.collection('supplierPayments').where('at', '>=', T0).where('at', '<', T1).get()),
         safe(db.collection('expenses').where('date', '>=', start).where('date', '<=', end).get()),
         safe(SU_DATA.products.get()),
-        safe(db.collection('sales').where('pay', '==', 'credit').get())
+        safe(db.collection('sales').where('pay', '==', 'credit').get()),
+        window.SU_CORP ? window.SU_CORP.load() : null
       ]).then(function (r) {
         entries = [];
         var pcat = {}; r[7].forEach(function (d) { pcat[d.id] = d.data().cat; });
@@ -84,6 +86,7 @@
         var purAct = {}; r[4].forEach(function (d) { var p = d.data(); purAct[d.id] = p.act || SU_ACT_OF((p.items || []).map(function (l) { return { cat: l.cat || pcat[l.pid], qty: l.qty, price: l.cost }; })); });
         r[5].forEach(function (d) { var p = d.data(), t = a.toDate(p.at); if (!t) return; E(ymd(t), 'CA', p.purchaseNo, 'Paiement fournisseur ' + (p.supplierName || '') + ' · ' + p.purchaseNo, [{ acc: '401', d: p.amount, c: 0 }, { acc: TRESO[p.mode] || '571', d: 0, c: p.amount }], p.act || purAct[p.purchaseId]); });
         r[6].forEach(function (d) { var x = d.data(); if (x.status === 'annulee') return; E(x.date, 'OD', 'DEP', ((window.SU_PURCH && window.SU_PURCH.EXP[x.cat]) || x.cat) + (x.note ? ' · ' + x.note : ''), [{ acc: EXPACC[x.cat] || '658', d: x.amount, c: 0 }, { acc: TRESO[x.mode] || '571', d: 0, c: x.amount }], x.act || 'commun'); });
+        if (r[9]) window.SU_CORP.entries(r[9], TRESO, inDay, E);
         entries.sort(function (x, y) { return x.date.localeCompare(y.date); });
         draw();
       });
