@@ -110,12 +110,48 @@ async function payRoutes(req, env, url, origin) {
   return out({ error: 'chemin' }, 404, origin);
 }
 
+// ---------- Rappels WhatsApp automatiques (jeton WA_TOKEN gardé en secret dans ce relais) ----------
+// Le logiciel calcule qui doit combien ; le relais envoie le modèle validé par Meta. Le jeton n'est jamais dans le navigateur.
+async function waAllowed(email, tok) {
+  email = email.toLowerCase();
+  if (OWNERS.includes(email)) return true;
+  const f = await fsGet('staff/' + encodeURIComponent(email), tok);
+  return !!f && !(f.active && f.active.booleanValue === false) && txt(f.role) === 'comptable';
+}
+function fmtF(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+async function waRoutes(req, env, url, origin) {
+  const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '');
+  let who; try { who = await verify(tok); } catch (e) { return out({ error: 'connexion' }, 401, origin); }
+  if (!(await waAllowed(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
+  if (req.method === 'GET' && url.pathname === '/wa/status') return out({ ready: !!env.WA_TOKEN, template: env.WA_TEMPLATE || 'rappel_solde' }, 200, origin);
+  if (req.method === 'POST' && url.pathname === '/wa/send') {
+    if (!env.WA_TOKEN) return out({ error: 'non configuré' }, 503, origin);
+    const b = await req.json().catch(() => ({}));
+    const phoneId = String(b.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''), to = String(b.to || '').replace(/\D/g, '');
+    const name = String(b.name || '').replace(/[\n\r\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 60) || 'cher client';
+    const amount = Math.round(+b.amount || 0), reply = String(b.reply || '77 948 36 90').replace(/[^\d ]/g, '').trim().slice(0, 20);
+    if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
+    if (!/^221\d{9}$/.test(to)) return out({ error: 'numéro client' }, 400, origin);
+    if (!(amount > 0) || amount > 1e9) return out({ error: 'montant' }, 400, origin);
+    const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: env.WA_TEMPLATE || 'rappel_solde', language: { code: 'fr' },
+        components: [{ type: 'body', parameters: [{ type: 'text', text: name }, { type: 'text', text: fmtF(amount) }, { type: 'text', text: reply }] }] } })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return out({ error: (d.error && (d.error.error_user_msg || d.error.message)) || 'whatsapp ' + r.status, code: d.error && d.error.code }, 502, origin);
+    return out({ ok: true, id: d.messages && d.messages[0] && d.messages[0].id }, 200, origin);
+  }
+  return out({ error: 'chemin' }, 404, origin);
+}
+
 export default {
   async fetch(req, env) {
     const origin = req.headers.get('Origin') || '';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
     const url = new URL(req.url);
     if (url.pathname.startsWith('/pay/')) return payRoutes(req, env, url, origin);
+    if (url.pathname.startsWith('/wa/')) return waRoutes(req, env, url, origin);
     const path = decodeURIComponent(url.pathname.replace(/^\/o\//, ''));
     if (!url.pathname.startsWith('/o/') || !PREFIX.test(path) || path.includes('..')) return out({ error: 'chemin' }, 400, origin);
     const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '');

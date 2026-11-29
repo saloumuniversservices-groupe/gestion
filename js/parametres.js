@@ -21,7 +21,7 @@
     var a = A(), esc = a.esc;
     if (!a.S.owner) { a.shell('parametres', '<div class="card"><div class="empty">Réservé au gérant et à l\'entreprise.</div></div>'); return; }
     if (arg) tab = arg;
-    var T = [['entreprise', 'Entreprise'], ['paiements', 'Paiements'], ['livraison', 'Livraison'], ['boutique', 'Boutique'], ['options', 'Fonctions']];
+    var T = [['entreprise', 'Entreprise'], ['paiements', 'Paiements'], ['livraison', 'Livraison'], ['boutique', 'Boutique'], ['rappels', 'Rappels WhatsApp'], ['options', 'Fonctions']];
     a.shell('parametres', '<div class="stack"><div class="head"><div><h1>Paramètres</h1><div class="muted">Réservé au gérant et à l\'entreprise. Les changements s\'appliquent tout de suite au logiciel et à la boutique.</div></div></div>' +
       '<div class="chips" id="pT">' + T.map(function (t) { return '<a class="chip' + (tab === t[0] ? ' on' : '') + '" href="#/parametres/' + t[0] + '" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit">' + t[1] + '</a>'; }).join('') + '</div>' +
       '<div id="pBody"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
@@ -71,6 +71,20 @@
           ['voice', 'Micro et lecture à voix haute', 'Dicter les recherches et écouter les montants.']];
         html = '<div class="card list">' + F.map(function (f) { return '<div class="item" style="align-items:flex-start"><div class="grow"><b>' + f[1] + '</b><div class="small muted">' + f[2] + '</div></div>' + sw('op_' + f[0], opts[f[0]] !== false) + '</div>'; }).join('') + '</div>' +
           '<div class="card pad">' + field('op_cap', 'Voitures reçues en même temps à l\'atelier (rendez-vous à la même heure)', opts.rdvCap || 0, ' type="number" min="0" max="50" inputmode="numeric"') + '<div class="small muted">0 = pas de limite. Si vous écrivez par exemple 3, le logiciel prévient seulement quand un 4e rendez-vous est pris à la même heure ; on peut quand même confirmer.</div></div>';
+      } else if (tab === 'rappels') {
+        var W = Object.assign({ on: false, days: [1], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: '77 948 36 90' }, opts.wa || {});
+        html = '<div class="note">' + a.I.shield + '<span>Le logiciel calcule tout seul ce que chaque client doit, puis envoie ce message court depuis le <b>numéro des rappels</b>. Chaque envoi est noté dans la fiche du client et dans le Journal. Les habitudes de paiement ne sont jamais envoyées.</span></div>' +
+          '<div class="card pad"><div class="small muted" style="margin-bottom:4px">Message envoyé (modèle validé par Meta)</div><div class="note" style="white-space:pre-line">Bonjour <b>Nom du client</b>,\nPetit rappel amical : il reste <b>montant</b> F à régler sur votre compte chez nous. Votre paiement nous aide à continuer à bien vous servir.\nPour toute question : <b>' + esc(W.reply) + '</b>.\nMerci pour votre confiance.\n<span class="muted">Saloum Univers Services Groupe</span></div></div>' +
+          '<div class="card list"><div class="item"><div class="grow"><b>Envoi automatique</b><div class="small muted">Les jours et l\'heure choisis, dès que le logiciel est ouvert sur le compte du gérant ou de l\'entreprise.</div></div>' + sw('waOn', W.on) + '</div></div>' +
+          '<div class="card pad stack"><div class="field"><span>Jours d\'envoi</span><div class="row" style="gap:6px;flex-wrap:wrap">' + DAYS.map(function (d, i) { var on = (W.days || []).indexOf(i) >= 0; return '<label class="chip' + (on ? ' on' : '') + '" style="cursor:pointer"><input type="checkbox" data-wd="' + i + '"' + (on ? ' checked' : '') + ' hidden>' + d + '</label>'; }).join('') + '</div></div>' +
+          '<div class="grid2f">' + field('waHour', 'À partir de (heure)', W.hour, ' type="number" min="6" max="21" inputmode="numeric"') +
+          '<label class="field"><span>Ne pas relancer un client relancé depuis moins de</span><select class="input" id="waSkip">' + [[3, '3 jours'], [7, '7 jours'], [14, '14 jours'], [30, '30 jours']].map(function (o) { return '<option value="' + o[0] + '"' + (+W.skip === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div>' +
+          '<div class="field"><span>Clients concernés</span><div class="seg" data-seg="waScope"><button type="button" data-m="retard" class="' + (W.scope !== 'tous' ? 'on' : '') + '">En retard (+30 jours)</button><button type="button" data-m="tous" class="' + (W.scope === 'tous' ? 'on' : '') + '">Tous ceux qui doivent</button></div></div></div>' +
+          '<div class="card pad stack">' + field('waReply', 'Numéro où les clients répondent (écrit dans le message)', W.reply, ' type="tel"') +
+          field('waPid', 'Identifiant du numéro d\'envoi chez Meta (Phone number ID)', W.phoneId, ' inputmode="numeric" placeholder="ex. 1419529554582452"') +
+          '<div class="small muted">Pour changer de numéro d\'envoi : ajoutez d\'abord le nouveau numéro chez Meta (code par SMS), puis collez ici son identifiant.</div>' +
+          '<div class="row" style="gap:8px;flex-wrap:wrap"><span id="waSt" class="badge grey">Vérification du branchement…</span></div>' +
+          '<div class="grid2f">' + field('waTest', 'Envoyer un test au numéro', '', ' type="tel" placeholder="ex. 77 728 16 99"') + '<div class="field"><span>&nbsp;</span><button type="button" class="btn ghost" id="waTestB">Envoyer un test</button></div></div></div>';
       } else {
         html = '<div class="card pad stack"><label class="field"><span>Message affiché en haut de la boutique (facultatif)</span><textarea class="input" id="bNote" rows="3" maxlength="300" style="height:auto;padding:10px 12px" placeholder="ex. Fermé le vendredi 6 décembre">' + esc(shop.notice || '') + '</textarea></label>' +
           '<div class="field"><span>Numéros WhatsApp de la boutique</span><div class="grid2f">' + WA.map(function (w) { return '<label class="field"><span class="small muted">' + w[1] + '</span><input class="input" data-wa="' + w[0] + '" type="tel" value="' + esc(prettyWa(shop.wa[w[0]])) + '"></label>'; }).join('') + '</div></div></div>';
@@ -83,6 +97,20 @@
       if ($('sAdd')) $('sAdd').onclick = function () { $('sL').insertAdjacentHTML('beforeend', slotRow('', $('sL').children.length)); };
       el.onclick = function (e) { var x = e.target.closest('[data-del]'); if (x) x.closest('.grid2f,.row').remove(); };
       if ($('keysHelp')) $('keysHelp').onclick = keysHelp;
+      el.querySelectorAll('[data-wd]').forEach(function (c) { c.onchange = function () { c.parentNode.classList.toggle('on', c.checked); }; });
+      if (tab === 'rappels' && window.SU_CLIENTS && window.SU_CLIENTS.waCall) {
+        window.SU_CLIENTS.waCall('/wa/status').then(function (j) { var b = $('waSt'); if (!b) return; b.className = j.ready ? 'badge' : 'badge warn'; b.textContent = j.ready ? 'Relais WhatsApp branché ✓' : 'Clé WhatsApp pas encore entrée dans le relais'; })
+          .catch(function (e) { var b = $('waSt'); if (b) { b.className = 'badge warn'; b.textContent = e.status === 404 ? 'Relais à mettre à jour' : 'Relais injoignable'; } });
+        $('waTestB').onclick = function () {
+          var d = $('waTest').value.replace(/\D/g, ''); if (d.length === 9) d = '221' + d;
+          if (!/^221\d{9}$/.test(d)) return a.toast('Entrez un numéro sénégalais');
+          var pid = $('waPid').value.replace(/\D/g, ''); if (!pid) return a.toast('Entrez l\'identifiant du numéro d\'envoi');
+          var b = this; b.disabled = true; b.textContent = 'Envoi…';
+          window.SU_CLIENTS.waCall('/wa/send', { phoneId: pid, to: d, name: a.myName() || 'Test', amount: 1000, reply: $('waReply').value.trim() || '77 948 36 90' })
+            .then(function () { a.toast('Test envoyé : regardez WhatsApp'); }).catch(function (e) { a.toast('Échec : ' + (e.error || 'erreur')); })
+            .then(function () { b.disabled = false; b.textContent = 'Envoyer un test'; });
+        };
+      }
       if (tab === 'paiements' && P.wave.on && P.wave.mode === 'auto') {
         fetch('https://saloum-envoi.mbow72816.workers.dev/pay/wave/status?ref=verification').then(function (r) {
           var bd = el.querySelector('.pm .badge'); if (!bd) return;
@@ -109,11 +137,20 @@
           var cd = []; el.querySelectorAll('[data-cd]').forEach(function (c) { if (c.checked) cd.push(+c.dataset.cd); });
           docShop = { zones: zones, slots: slots, cutoff: Math.min(23, Math.max(0, +$('lCut').value || 12)), daysAhead: Math.min(14, Math.max(1, +$('lDays').value || 4)), minOrder: Math.max(0, +$('lMin').value || 0), closedDays: cd };
         } else if (tab === 'options') {
+        } else if (tab === 'rappels') {
+          var days = []; el.querySelectorAll('[data-wd]').forEach(function (c) { if (c.checked) days.push(+c.dataset.wd); });
+          var pid = $('waPid').value.replace(/\D/g, '');
+          if ($('waOn').checked && !pid) return a.toast('Entrez l\'identifiant du numéro d\'envoi');
+          if ($('waOn').checked && !days.length) return a.toast('Choisissez au moins un jour');
+          if ($('waReply').value.replace(/\D/g, '').length < 9) return a.toast('Entrez le numéro où les clients répondent');
+          var sc = el.querySelector('[data-seg="waScope"] .on');
+          var docWa = { wa: Object.assign({}, opts.wa || {}, { on: $('waOn').checked, days: days, hour: Math.min(21, Math.max(6, Math.round(+$('waHour').value || 10))), skip: +$('waSkip').value || 7, scope: sc ? sc.dataset.m : 'retard', phoneId: pid, reply: $('waReply').value.trim() }) };
         } else {
           var wa = {}; el.querySelectorAll('[data-wa]').forEach(function (i) { var d = i.value.replace(/\D/g, ''); if (d.length === 9) d = '221' + d; if (d) wa[i.dataset.wa] = d; });
           docShop = { notice: $('bNote').value.trim(), wa: Object.assign({}, shop.wa, wa) };
         }
         var docOpts = null;
+        if (tab === 'rappels') docOpts = docWa;
         if (tab === 'options') { docOpts = {}; ['notify', 'reorder', 'labels', 'quick', 'voice'].forEach(function (k) { docOpts[k] = $('op_' + k).checked; }); docOpts.rdvCap = Math.max(0, Math.min(50, Math.round(+$('op_cap').value || 0))); }
         b.disabled = true; b.textContent = 'Enregistrement…';
         var jobs = [];

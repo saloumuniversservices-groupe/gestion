@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '50';
+  var APP_V = '51';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -161,7 +161,12 @@
   function watchSettings() {
     db.collection('settings').doc('company').onSnapshot(function (d) { if (d.exists) { var x = d.data(); if (x.contacts) x.contacts = x.contacts.map(function (c) { return Array.isArray(c) ? c : [c.n, c.p]; }); Object.keys(x).forEach(function (k) { if (x[k] !== '' && x[k] != null) window.SU_COMPANY[k] = x[k]; }); } }, function () {});
     db.collection('settings').doc('shop').onSnapshot(function (d) { window.SU_SHOP = d.exists ? d.data() : {}; }, function () {});
-    db.collection('settings').doc('options').onSnapshot(function (d) { window.SU_OPTS = d.exists ? d.data() : {}; document.body.classList.toggle('novoice', window.SU_OPTS.voice === false); }, function () {});
+    var waT = 0;
+    db.collection('settings').doc('options').onSnapshot(function (d) {
+      window.SU_OPTS = d.exists ? d.data() : {}; document.body.classList.toggle('novoice', window.SU_OPTS.voice === false);
+      /* Rappels WhatsApp automatiques : vérifiés au démarrage puis tous les quarts d'heure, tant que le logiciel est ouvert. */
+      if (!waT && S.owner) { var run = function () { if (window.SU_CLIENTS && window.SU_CLIENTS.waAutoRun) window.SU_CLIENTS.waAutoRun(); }; waT = setInterval(run, 15 * 60e3); setTimeout(run, 8000); }
+    }, function () {});
   }
   /* Message de paiement à distance (Wave, Orange Money), prêt à envoyer sur WhatsApp. */
   function payMessage(amount, ref, name, waveUrl) {

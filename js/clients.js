@@ -28,6 +28,17 @@
     a.sub(a.db.collection('payments').onSnapshot(on('pays'), fail('pays')));
     a.sub(a.db.collection('returns').onSnapshot(on('rets'), fail('rets')));
   }
+  /* Même calcul que watchDebts, lu une seule fois (pour l'envoi automatique en arrière-plan). */
+  function debtsOnce() {
+    var a = A(), all = function (q) { var r = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; r.push(x); }); return r; };
+    return Promise.all([a.db.collection('sales').where('pay', '==', 'credit').get(), a.db.collection('payments').get(), a.db.collection('returns').get()]).then(function (r) {
+      var sales = all(r[0]), paid = {}, back = {};
+      all(r[1]).forEach(function (p) { paid[p.saleId] = (paid[p.saleId] || 0) + (p.amount || 0); });
+      all(r[2]).forEach(function (x) { if (x.refundMode === 'avoir') back[x.saleId] = (back[x.saleId] || 0) + (x.amount || 0); });
+      sales.forEach(function (s) { s.paidSum = paid[s.id] || 0; s.avoir = back[s.id] || 0; s.left = Math.max(0, (s.total || 0) - s.paidSum - s.avoir); });
+      return { sales: sales };
+    });
+  }
   /* Relance en série : le logiciel prépare la liste et chaque message ; on appuie seulement sur Envoyer dans WhatsApp, puis Suivant. */
   var rel = { f: 'retard', skip: 7 };
   function relMsg(name, due, open) {
@@ -35,6 +46,59 @@
     var lst = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); }).slice(0, 8).map(function (s) { return '• ' + s.no + ' du ' + new Intl.DateTimeFormat('fr-FR').format(dateOf(s)) + ' : reste ' + a.fmt(s.left) + ' F'; }).join('\n');
     return 'Bonjour ' + name + ',\nSauf erreur de notre part, il reste ' + a.fmt(due) + ' F à payer sur vos factures :\n' + lst + (open.length > 8 ? '\n… et ' + (open.length - 8) + ' autre(s)' : '') +
       '\nVous pouvez payer en espèces à l\'atelier, ou par Wave' + (o && o !== w ? ' au ' + w + ' ou Orange Money au ' + o : ' ou Orange Money au ' + w) + ' avec votre nom en motif.\nSi vous avez déjà payé, merci de ne pas tenir compte de ce message.\n' + (C.name || 'Saloum Univers Services Groupe');
+  }
+  /* Liste des clients à relancer : un client par numéro, avec tout ce qu'il doit (calcul automatique depuis les factures). */
+  function relQueue(debts, cl, f, skip) {
+    var map = {};
+    debts.sales.forEach(function (s) { if (s.status === 'annulee' || !(s.left > 0)) return; var k = s.clientKey || keyOf(s.client && s.client.phone); if (!k || /^ancien-/.test(k) || k.length < 11) return; (map[k] = map[k] || []).push(s); });
+    return Object.keys(map).map(function (k) {
+      var open = map[k], info = cl[k] || {}, due = open.reduce(function (t, s) { return t + s.left; }, 0), late = Math.max.apply(null, open.map(function (s) { return Math.floor((Date.now() - dateOf(s)) / 86400000); }));
+      return { key: k, name: info.name || (open[0].client && open[0].client.name) || 'Client', due: due, late: late, open: open, last: info.lastReminder || 0, n: info.reminders || 0 };
+    }).filter(function (c) { return (f === 'tous' || c.late > 30) && (!skip || !c.last || Date.now() - c.last > skip * 86400000); })
+      .sort(function (x, y) { return y.due - x.due; });
+  }
+  /* Rappels WhatsApp automatiques : envoyés par le relais avec le numéro d'envoi choisi dans Paramètres. */
+  var RELAY = 'https://saloum-envoi.mbow72816.workers.dev';
+  function waCfg() { return Object.assign({ on: false, days: [1], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: '77 948 36 90' }, (window.SU_OPTS || {}).wa || {}); }
+  function waCall(path, body) {
+    return firebase.auth().currentUser.getIdToken().then(function (tok) {
+      return fetch(RELAY + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) } : { headers: { Authorization: 'Bearer ' + tok } });
+    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { j.status = r.status; throw j; } return j; }); });
+  }
+  function waSendOne(c, how) {
+    var a = A(), W = waCfg();
+    return waCall('/wa/send', { phoneId: W.phoneId, to: c.key, name: c.name, amount: c.due, reply: W.reply }).then(function () {
+      return a.db.collection('clients').doc(c.key).set({ lastReminder: Date.now(), reminders: (c.n || 0) + 1, lastReminderBy: a.S.email, lastReminderDue: c.due, lastReminderHow: how || 'whatsapp-auto' }, { merge: true }).catch(function () {});
+    });
+  }
+  /* Envoie à toute la liste, un message toutes les 1,5 seconde. Renvoie { ok, fail, total }. */
+  function waSendAll(queue, onStep) {
+    var a = A(), ok = 0, fail = 0, sent = 0, i = 0, errs = [];
+    return new Promise(function (done) {
+      var next = function () {
+        if (i >= queue.length) { if (ok) a.log('relance', 'Rappels WhatsApp automatiques : ' + ok + ' client(s), ' + a.fmt(sent) + ' F' + (fail ? ' · ' + fail + ' échec(s)' : '')); return done({ ok: ok, fail: fail, total: queue.length, errs: errs }); }
+        var c = queue[i++];
+        waSendOne(c).then(function () { ok++; sent += c.due; }).catch(function (e) { fail++; errs.push(c.name + ' : ' + (e.error || 'erreur')); if (e.status === 503 || e.status === 401 || e.status === 403) i = queue.length; })
+          .then(function () { if (onStep) onStep(ok, fail, queue.length); setTimeout(next, 1500); });
+      };
+      next();
+    });
+  }
+  /* Au démarrage (gérant connecté) : si c'est un jour et une heure d'envoi, et pas encore fait aujourd'hui, on envoie tout seul. */
+  function waAutoRun() {
+    var a = A(), W = waCfg();
+    if (!a.S.owner || !W.on || !W.phoneId) return;
+    var now = new Date(), today = now.toISOString().slice(0, 10);
+    if ((W.days || []).indexOf(now.getDay()) < 0 || now.getHours() < (+W.hour || 0) || W.lastRun === today) return;
+    a.db.collection('settings').doc('options').set({ wa: Object.assign({}, (window.SU_OPTS || {}).wa || {}, { lastRun: today }) }, { merge: true }).then(function () {
+      var cl = null, debts = null, go = function () {
+        if (!cl || !debts) return; var q = relQueue(debts, cl, W.scope, +W.skip || 0); cl = null;
+        if (!q.length) return;
+        waSendAll(q).then(function (r) { a.toast('Rappels WhatsApp envoyés : ' + r.ok + ' client(s)' + (r.fail ? ', ' + r.fail + ' échec(s)' : '')); });
+      };
+      a.db.collection('clients').get().then(function (q) { var m = {}; q.forEach(function (d) { m[d.id] = d.data(); }); cl = m; go(); }).catch(function () {});
+      debtsOnce().then(function (d) { debts = d; go(); }).catch(function () {});
+    }).catch(function () {});
   }
   function viewRelance() {
     var a = A(), esc = a.esc;
@@ -46,21 +110,17 @@
     var cl = {}, clOk = false, debts = null, queue = null, i = 0, done = 0;
     var build = function () {
       if (!debts || !clOk) return;
-      var map = {};
-      debts.sales.forEach(function (s) { if (s.status === 'annulee' || !(s.left > 0)) return; var k = s.clientKey || keyOf(s.client && s.client.phone); if (!k || /^ancien-/.test(k) || k.length < 11) return; (map[k] = map[k] || []).push(s); });
-      queue = Object.keys(map).map(function (k) {
-        var open = map[k], info = cl[k] || {}, due = open.reduce(function (t, s) { return t + s.left; }, 0), late = Math.max.apply(null, open.map(function (s) { return Math.floor((Date.now() - dateOf(s)) / 86400000); }));
-        return { key: k, name: info.name || (open[0].client && open[0].client.name) || 'Client', due: due, late: late, open: open, last: info.lastReminder || 0, n: info.reminders || 0 };
-      }).filter(function (c) { return (rel.f === 'tous' || c.late > 30) && (!rel.skip || !c.last || Date.now() - c.last > rel.skip * 86400000); })
-        .sort(function (x, y) { return y.due - x.due; });
+      queue = relQueue(debts, cl, rel.f, rel.skip);
       i = 0; draw();
     };
+    var W = waCfg(), auto = !!(W.phoneId && (a.S.owner || a.can(['comptable'])));
     var draw = function () {
       var el = document.getElementById('rlBox'); if (!el || !queue) return;
       var tot = queue.reduce(function (t, c) { return t + c.due; }, 0);
       if (i >= queue.length) { el.innerHTML = '<div class="card"><div class="empty">' + (queue.length ? 'Terminé : ' + done + ' client(s) relancé(s) aujourd\'hui.' : 'Personne à relancer pour ce choix.') + '</div></div>'; return; }
       var c = queue[i], msg = relMsg(c.name, c.due, c.open);
       el.innerHTML = '<div class="grid4"><div class="card kpi"><div class="t">À relancer</div><div class="v">' + queue.length + '</div><div class="small muted">' + a.fmt(tot) + ' F en tout</div></div><div class="card kpi"><div class="t">Relancés maintenant</div><div class="v ok">' + done + '</div></div></div>' +
+        (auto && i === 0 ? '<div class="card pad stack"><b>Envoi automatique WhatsApp</b><div class="small muted">Le message court et aimable part tout seul depuis le numéro des rappels, à chacun des ' + queue.length + ' client(s) de la liste. Les clients répondent au ' + esc(W.reply) + '.</div><button class="btn full wa" id="rlAll">Envoyer à tous automatiquement (' + queue.length + ')</button><div class="small muted" id="rlAllSt"></div></div>' : '') +
         '<div class="card"><div class="card-h">Client ' + (i + 1) + ' sur ' + queue.length + '</div><div style="padding:12px 14px" class="stack">' +
         '<div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b style="font-size:17px">' + esc(c.name) + '</b><div class="small muted">' + esc(prettyPhone(c.key)) + ' · ' + c.open.length + ' facture(s) · plus ancienne : ' + c.late + ' jours' + (c.last ? ' · dernière relance le ' + esc(new Intl.DateTimeFormat('fr-FR').format(new Date(c.last))) : '') + '</div></div><b style="font-size:20px;color:var(--orange)">' + a.fmt(c.due) + ' F</b></div>' +
         '<div class="note" style="white-space:pre-line">' + esc(msg) + '</div>' +
@@ -69,6 +129,16 @@
       var mark = function () { a.db.collection('clients').doc(c.key).set({ lastReminder: Date.now(), reminders: (c.n || 0) + 1, lastReminderBy: a.S.email, lastReminderDue: c.due }, { merge: true }).catch(function () {}); };
       el.querySelector('#rlGo').onclick = function () { mark(); done++; a.log('relance', a.myName() + ' a relancé ' + c.name + ' (' + a.fmt(c.due) + ' F)'); setTimeout(function () { i++; draw(); }, 600); };
       el.querySelector('#rlNext').onclick = function () { i++; draw(); };
+      var all = el.querySelector('#rlAll');
+      if (all) all.onclick = function () {
+        if (!confirm('Envoyer le rappel WhatsApp à ' + queue.length + ' client(s) maintenant ?')) return;
+        var st = el.querySelector('#rlAllSt'); all.disabled = true; all.textContent = 'Envoi en cours…';
+        waSendAll(queue, function (ok, fail, n) { st.textContent = ok + ' envoyé(s), ' + fail + ' échec(s) sur ' + n; }).then(function (r) {
+          done += r.ok; all.textContent = 'Terminé : ' + r.ok + ' envoyé(s)';
+          st.innerHTML = r.errs.length ? esc(r.errs.slice(0, 5).join(' · ')) : 'Tout est parti. Chaque envoi est noté dans la fiche du client et dans le Journal.';
+          if (r.ok) setTimeout(build, 1500);
+        });
+      };
       el.querySelector('#rlPdf').onclick = function () {
         var D = window.SU_DOCS, b = this; if (!D) return;
         D.busy(b, function () { return D.openFor(c.key).then(function (items) { return D.statement({ client: { name: c.name, phone: prettyPhone(c.key) }, items: items }); }).then(function (blob) { return D.share(blob, 'Releve-' + c.name.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30) + '.pdf', msg, c.key); }); });
@@ -286,5 +356,5 @@
         };
       });
   }
-  window.SU_CLIENTS = { keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone };
+  window.SU_CLIENTS = { waCall: waCall, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone };
 })();
