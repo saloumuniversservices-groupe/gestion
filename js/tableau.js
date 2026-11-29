@@ -150,7 +150,7 @@
     o.up = up; return o;
   }
 
-  function greet() { var h = +new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', hour: 'numeric', hour12: false }).format(new Date()); return h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir'; }
+  function greet() { var h = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Dakar', hour: '2-digit', hourCycle: 'h23' }).format(new Date()), 10); return h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir'; }
   function cfa(v) { return A().fmt(Math.round(v)) + ' CFA'; }
   function short(v) { v = Math.round(v); return Math.abs(v) >= 1e6 ? (Math.round(v / 1e5) / 10).toString().replace('.', ',') + ' M' : Math.abs(v) >= 1e3 ? Math.round(v / 1e3) + ' k' : String(v); }
 
