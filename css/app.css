@@ -631,3 +631,11 @@ table td,table th{color:var(--encre)}
 .db-top .db-alb .db-alb-i{background:#24561c;color:#fff}
 .db-top .db-alb.calm{background:linear-gradient(135deg,#fff,#eef7ea)}
 @media (max-width:899px){.db-logo{width:64px;height:46px}.db-logo img{width:54px}.db-top{padding:12px}}
+/* Le bandeau ne coupe pas la liste des alertes ; la boîte des alertes reste verte. */
+.db-top{overflow:visible}
+.db-top::before{inset:0;right:0;top:0;width:auto;height:auto;transform:none;border-radius:18px;background:url(../img/logo-su.png) 62% 50%/auto 230% no-repeat}
+.db-top::after{border-radius:0 0 18px 18px}
+.db-top .db-alb,.db-top .db-alb.calm{background:linear-gradient(135deg,#6ee787 0%,#22a447 55%,#157a34 100%);color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.9),0 6px 18px rgba(0,0,0,.3)}
+.db-top .db-alb::before,.db-top .db-alb::after{background:rgba(255,255,255,.14)}
+.db-top .db-alb .db-alb-i{background:rgba(255,255,255,.22);color:#fff}
+.db-top .db-alw{z-index:30}
