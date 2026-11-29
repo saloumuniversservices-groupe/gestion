@@ -150,6 +150,21 @@ async function waRoutes(req, env, url, origin) {
       const t = await g(f.waba.id + '/message_templates?fields=name,status,category,rejected_reason&limit=50');
       return out({ waba: f.waba, phone: f.phone, templates: t.ok ? t.data.data : t.data }, 200, origin);
     }
+    const err = r => (r.data.error && (r.data.error.error_user_msg || r.data.error.message)) || 'refusé';
+    if (req.method === 'POST' && url.pathname === '/wa/setup/addphone') {
+      const wid = String(b.wabaId || '').replace(/\D/g, ''), num = String(b.number || '').replace(/\D/g, '');
+      if (!wid || num.length !== 9) return out({ error: 'compte ou numéro' }, 400, origin);
+      const r = await g(wid + '/phone_numbers', 'POST', { cc: '221', phone_number: num, verified_name: String(b.name || 'Saloum Univers Services Groupe').slice(0, 60) });
+      return out(r.ok ? { ok: true, id: r.data.id } : { error: err(r) }, r.ok ? 200 : 502, origin);
+    }
+    if (req.method === 'POST' && url.pathname === '/wa/setup/code') {
+      const r = await g(phoneId + '/request_code', 'POST', { code_method: b.method === 'VOICE' ? 'VOICE' : 'SMS', language: 'fr' });
+      return out(r.ok ? { ok: true } : { error: err(r) }, r.ok ? 200 : 502, origin);
+    }
+    if (req.method === 'POST' && url.pathname === '/wa/setup/verify') {
+      const r = await g(phoneId + '/verify_code', 'POST', { code: String(b.code || '').replace(/\D/g, '') });
+      return out(r.ok ? { ok: true } : { error: err(r) }, r.ok ? 200 : 502, origin);
+    }
     if (req.method === 'POST' && url.pathname === '/wa/setup/register') {
       const pin = String(b.pin || '').replace(/\D/g, ''); if (pin.length !== 6) return out({ error: 'code à 6 chiffres' }, 400, origin);
       const r = await g(phoneId + '/register', 'POST', { messaging_product: 'whatsapp', pin });
