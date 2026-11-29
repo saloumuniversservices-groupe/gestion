@@ -124,6 +124,39 @@ async function waRoutes(req, env, url, origin) {
   let who; try { who = await verify(tok); } catch (e) { return out({ error: 'connexion' }, 401, origin); }
   if (!(await waAllowed(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
   if (req.method === 'GET' && url.pathname === '/wa/status') return out({ ready: !!env.WA_TOKEN, template: env.WA_TEMPLATE || 'rappel_solde' }, 200, origin);
+  // Mise en place (gérant et entreprise seulement) : trouver le compte du numéro, l'enregistrer, soumettre le modèle.
+  if (url.pathname.startsWith('/wa/setup/')) {
+    if (!OWNERS.includes(who.email.toLowerCase())) return out({ error: 'refusé' }, 403, origin);
+    if (!env.WA_TOKEN) return out({ error: 'non configuré' }, 503, origin);
+    const g = async (path, method, body) => { const r = await fetch('https://graph.facebook.com/v21.0/' + path, { method: method || 'GET', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); return { ok: r.ok, data: await r.json().catch(() => ({})) }; };
+    const b = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+    const phoneId = String(b.phoneId || url.searchParams.get('phoneId') || '').replace(/\D/g, '');
+    const findWaba = async () => {
+      const biz = String(b.businessId || url.searchParams.get('businessId') || env.WA_BUSINESS_ID || '1767650537626549').replace(/\D/g, '');
+      const lists = [];
+      for (const e of ['owned_whatsapp_business_accounts', 'client_whatsapp_business_accounts']) { const r = await g(biz + '/' + e + '?fields=id,name&limit=50'); if (r.ok) lists.push(...(r.data.data || [])); }
+      for (const w of lists) { const p = await g(w.id + '/phone_numbers?fields=id,display_phone_number,verified_name,name_status,code_verification_status,status,quality_rating'); const hit = p.ok && (p.data.data || []).find(x => x.id === phoneId); if (hit) return { waba: w, phone: hit }; }
+      return { accounts: lists.map(w => w.id + ' ' + w.name) };
+    };
+    if (url.pathname === '/wa/setup/info') {
+      const f = await findWaba(); if (!f.waba) return out({ error: 'numéro introuvable', ...f }, 404, origin);
+      const t = await g(f.waba.id + '/message_templates?fields=name,status,category,rejected_reason&limit=50');
+      return out({ waba: f.waba, phone: f.phone, templates: t.ok ? t.data.data : t.data }, 200, origin);
+    }
+    if (req.method === 'POST' && url.pathname === '/wa/setup/register') {
+      const pin = String(b.pin || '').replace(/\D/g, ''); if (pin.length !== 6) return out({ error: 'code à 6 chiffres' }, 400, origin);
+      const r = await g(phoneId + '/register', 'POST', { messaging_product: 'whatsapp', pin });
+      return out(r.ok ? { ok: true } : { error: (r.data.error && (r.data.error.error_user_msg || r.data.error.message)) || 'refusé' }, r.ok ? 200 : 502, origin);
+    }
+    if (req.method === 'POST' && url.pathname === '/wa/setup/template') {
+      const f = await findWaba(); if (!f.waba) return out({ error: 'numéro introuvable', ...f }, 404, origin);
+      const r = await g(f.waba.id + '/message_templates', 'POST', { name: env.WA_TEMPLATE || 'rappel_solde', language: 'fr', category: 'UTILITY', components: [
+        { type: 'BODY', text: 'Bonjour {{1}},\nPetit rappel amical : il reste {{2}} F à régler sur votre compte chez nous. Votre paiement nous aide à continuer à bien vous servir.\nPour toute question : {{3}}.\nMerci pour votre confiance.', example: { body_text: [['Moussa Diop', '45 000', '77 948 36 90']] } },
+        { type: 'FOOTER', text: 'Saloum Univers Services Groupe' }] });
+      return out(r.ok ? { ok: true, id: r.data.id, status: r.data.status } : { error: (r.data.error && (r.data.error.error_user_msg || r.data.error.message)) || 'refusé' }, r.ok ? 200 : 502, origin);
+    }
+    return out({ error: 'chemin' }, 404, origin);
+  }
   if (req.method === 'POST' && url.pathname === '/wa/send') {
     if (!env.WA_TOKEN) return out({ error: 'non configuré' }, 503, origin);
     const b = await req.json().catch(() => ({}));
