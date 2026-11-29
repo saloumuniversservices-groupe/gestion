@@ -595,3 +595,15 @@ table td,table th{color:var(--encre)}
 .menu a,.menu .mg-h{min-height:44px;gap:12px}
 .menu a.mi-sub{padding-left:47px;min-height:40px}
 .menu .chev{width:18px;height:18px}
+/* Menu : un peu plus grand, chaque rubrique dans son cadre pour mieux lire. */
+.side{width:300px}
+.menu{gap:6px;padding:6px 10px 12px}
+.menu>a,.menu .mg-h{min-height:48px;font-size:16px;font-weight:500;border:1.5px solid #dcd3f3;border-radius:12px;background:#fff;box-shadow:0 1px 0 #dcd3f3;padding:0 12px}
+.menu>a:hover,.menu .mg-h:hover{background:#f7f3fe;border-color:#b79cf0}
+.menu>a.on{background:#ede5fd;border-color:#6d28d9;box-shadow:0 2px 0 #6d28d9;font-weight:600}
+.menu .mg.open>.mg-h{border-color:#6d28d9;box-shadow:0 2px 0 #6d28d9;color:#6d28d9;background:#f7f3fe}
+.menu .mg-h.has{border-color:#6d28d9}
+.menu .mg-b{margin:4px 0 0 22px;padding-left:10px;border-left:2px solid #dcd3f3}
+.menu a.mi-sub{padding-left:12px;min-height:42px;font-size:15px;border-radius:10px}
+.menu a.mi-sub.on{box-shadow:inset 3px 0 0 #6d28d9;font-weight:600}
+.menu .mg-h>svg:first-child,.menu>a>svg{width:24px;height:24px}

@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '95';
+  var APP_V = '96';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -165,6 +165,11 @@
       { label: 'Ventes du jour', href: 'caisse/jour', show: ok('caisse') },
       { label: 'Commandes boutiques', href: 'commandes', count: 'mOrders', show: ok('commandes') },
       { label: 'Devis', href: 'devis', show: ok('devis') }]);
+    grp('compta', 'Comptabilité', I.grid, [
+      { label: 'Comptabilité', href: 'compta', show: ok('compta') },
+      { label: 'Comptes de caisse', href: 'caisses', show: ok('caisses') },
+      { label: 'Rapports', href: 'rapports', show: ok('rapports') },
+      { label: 'Journal', href: 'journal', show: hasPerm('chiffres') }]);
     if (ouv) m.push({ label: 'Mes véhicules', href: 'atelier', ico: I.wrench });
     else grp('atelier', 'Atelier', I.wrench, [
       { label: 'Réparations', href: 'atelier', show: ok('atelier') },
@@ -190,11 +195,6 @@
       { label: 'À commander', href: 'achats/commander', show: ok('achats') && (window.SU_OPTS || {}).reorder !== false },
       { label: 'Fournisseurs', href: 'achats/fournisseurs', show: ok('achats') }]);
     if (ok('depenses')) m.push({ label: 'Dépenses', href: 'depenses', ico: I.doc });
-    grp('compta', 'Comptabilité', I.grid, [
-      { label: 'Comptabilité', href: 'compta', show: ok('compta') },
-      { label: 'Comptes de caisse', href: 'caisses', show: ok('caisses') },
-      { label: 'Rapports', href: 'rapports', show: ok('rapports') },
-      { label: 'Journal', href: 'journal', show: hasPerm('chiffres') }]);
     grp('users', 'Gestion des utilisateurs', I.team, [
       { label: 'Équipe', href: 'equipe', show: !!S.manager, keep: true },
       { label: 'Paramètres', href: 'parametres', show: !!S.manager }]);
