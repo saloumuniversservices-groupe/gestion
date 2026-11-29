@@ -333,7 +333,7 @@
     Object.keys(D.days).forEach(function (k) { var x = D.days[k]; if (x.pd) Object.keys(x.pd).forEach(function (code) { var pid = 'sa-' + code; hist[pid] = (hist[pid] || 0) + x.pd[code][2]; }); });
     D.products.forEach(function (p) {
       var pp = D.privMap[p.id] || {}; if (pp.cost > 0 || pp.kind === 'service') return;
-      if (p.unit === 'service' ? isLabor(p.name, pp.kind) : !(typeof p.qty === 'number' && p.qty > 0)) return;
+      if (p.unit === 'service' || !(typeof p.qty === 'number' && p.qty > 0)) return; // anciens « services » (pièces données) : seulement s'ils sont revendus
       all[p.id] = { pid: p.id, name: p.name, v: hist[p.id] || 0, q: typeof p.qty === 'number' ? p.qty : 0, stock: p.unit !== 'service' };
     });
     Object.keys(o.R.miss).forEach(function (pid) { if (!all[pid]) all[pid] = o.R.miss[pid]; });
