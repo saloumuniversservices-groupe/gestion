@@ -171,27 +171,70 @@
       (hist.length ? row('Ancien logiciel', hist.length + ' facture' + (hist.length > 1 ? 's' : '') + ', ' + hPaid + ' payée' + (hPaid > 1 ? 's' : '') + ' en entier', hPaid === hist.length ? 'vert' : '') : '') +
       '</div></div>';
   }
+  /* L'ancien logiciel mettait la voiture dans le nom (« DR ABDOULAYE DIOP X4 G02 AA 552 MZ ») :
+     on sépare la personne et le véhicule (modèle + matricule). */
+  var PLATE = /\b([A-Z]{2})[\s-]*(\d{3,4})[\s-]*([A-Z]{1,2})\b/;
+  var CARW = /(^|[\s\/,(-])(X[1-7]|S[1-8]|M[1-8]|Z[1-4]|I[3-8]|SERIE|BMW|MINI|MERCEDES|TOYOTA|KIA|HYUNDAI|RANGE|PEUGEOT|[EFG]\d{2}|\d{3}[IDE]X?)(?=$|[\s\/,)-])/;
+  function hasCar(t) { return PLATE.test(t) || CARW.test(t); }
+  function parseName(name) {
+    var s = String(name || '').toUpperCase().replace(/\s+/g, ' ').trim(), cut = s.length, m, i = s.indexOf('/');
+    if (i > 0) cut = i; m = PLATE.exec(s); if (m && m.index < cut) cut = m.index; m = CARW.exec(s); if (m && m.index + m[1].length < cut) cut = m.index + m[1].length;
+    var person = s.slice(0, cut).replace(/[\s\/,-]+$/, '').trim(), rest = s.slice(cut).replace(/^[\s\/,-]+/, '').trim();
+    if (person.length < 2) { /* le nom commence par la voiture : la personne est dans un autre morceau (« X6 E71 AA 929 EM / THIAM ») */
+      var seg = s.split('/').map(function (x) { return x.trim(); }).filter(function (x) { return x && !hasCar(x); });
+      person = seg[0] || ''; rest = s.split('/').filter(function (x) { return hasCar(x); }).join(' ').trim();
+    }
+    var pm = PLATE.exec(rest);
+    return { person: person, car: rest ? { plate: pm ? pm[1] + ' ' + pm[2] + ' ' + pm[3] : '', desc: rest.replace(PLATE, '').replace(/[\/\s]+/g, ' ').trim() } : null };
+  }
+  function personKey(p) { return String(p || '').toUpperCase().replace(/\b(MR|MME|MLLE|M|DR|DOCTEUR|EL|HADJI|EL HADJI)\b\.?/g, ' ').replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function personOf(c) { return (c && (c.person || parseName(c.name).person)) || (c && c.name) || ''; }
+  /* Les voitures d'un client : celles écrites dans le nom de ses fiches, et celles enregistrées à l'atelier. */
+  function carsOf(docs, vehs) {
+    var out = [], seen = {};
+    docs.forEach(function (c) { var p = parseName(c.name).car; if (p) { var k = p.plate ? p.plate.replace(/\s/g, '') : p.desc; if (!seen[k]) { seen[k] = 1; out.push(p); } } });
+    (vehs || []).forEach(function (v) { var k = String(v.plate || v.id).replace(/[^A-Z0-9]/gi, '').toUpperCase(); if (!seen[k]) { seen[k] = 1; out.push({ plate: v.plate || v.id, desc: [v.brand, v.model].filter(Boolean).join(' '), id: v.id }); } else out.forEach(function (o) { if (o.plate && o.plate.replace(/\s/g, '') === k) o.id = v.id; }); });
+    return out;
+  }
+  /* Fiche principale d'un client (après fusion des doublons). */
+  function mainOf(cl, k) { var g = 0; while (cl[k] && cl[k].mergedInto && cl[cl[k].mergedInto] && g++ < 5) k = cl[k].mergedInto; return k; }
+  /* Doublons possibles : même personne (nom) ou même matricule, pas encore fusionnés ni déclarés différents. */
+  function dupGroups(cl) {
+    var keys = Object.keys(cl).filter(function (k) { return !cl[k].mergedInto; }), par = {}, find = function (x) { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
+    keys.forEach(function (k) { par[k] = k; });
+    var by = {};
+    keys.forEach(function (k) { var c = cl[k], pk = personKey(personOf(c)), car = parseName(c.name).car; if (pk.length >= 4) (by['p:' + pk] = by['p:' + pk] || []).push(k); if (car && car.plate) (by['v:' + car.plate] = by['v:' + car.plate] || []).push(k); });
+    Object.keys(by).forEach(function (b) { var l = by[b]; for (var i = 1; i < l.length; i++) { var x = find(l[0]), y = find(l[i]); if (x !== y) par[y] = x; } });
+    var grp = {}; keys.forEach(function (k) { (grp[find(k)] = grp[find(k)] || []).push(k); });
+    return Object.keys(grp).map(function (r) { return grp[r]; }).filter(function (g) {
+      if (g.length < 2) return false;
+      /* déjà déclarés « deux personnes » : on ne repropose pas */
+      return !g.every(function (k) { return g.every(function (j) { return j === k || (cl[k].dupOk || []).indexOf(j) >= 0; }); });
+    });
+  }
   function age(s) { var t = s.oldAt ? new Date(s.oldAt) : A().toDate(s.at); return t ? Math.floor((Date.now() - t) / 86400000) : 0; }
 
   // ---------- Liste des clients ----------
   window.SU_VIEWS.clients = function (arg) {
     if (arg === 'relance') return viewRelance();
+    if (arg === 'doublons') return viewDups();
     if (arg) return viewClient(arg);
     var a = A(), esc = a.esc;
     a.shell('clients', '<div class="stack"><div class="head"><div><h1>Clients</h1><div class="muted" id="cCount">Chargement…</div></div>' +
-      '<div class="row" style="gap:8px">' + (canPay() ? '<a class="btn ghost" href="#/clients/relance">Relancer en série</a><button class="btn" id="cAdd">' + a.I.plus + 'Nouveau client</button>' : '') + '</div></div>' +
+      '<div class="row" style="gap:8px">' + (a.S.owner ? '<a class="btn warn" id="cDup" href="#/clients/doublons" hidden></a>' : '') + (canPay() ? '<a class="btn ghost" href="#/clients/relance">Relancer en série</a><button class="btn" id="cAdd">' + a.I.plus + 'Nouveau client</button>' : '') + '</div></div>' +
       '<div class="grid4" id="cK"></div>' +
       '<label class="search">' + a.I.search + '<input id="cq" type="search" placeholder="Nom ou téléphone" aria-label="Chercher un client" value="' + esc(st.q) + '"></label>' +
       '<div class="chips" id="cF">' + [['tous', 'Tous'], ['doivent', 'Me doivent'], ['retard', 'En retard (+30 jours)']].map(function (c) { return '<button class="chip' + (st.f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       '<div class="card list" id="cList"><div class="empty">Chargement…</div></div></div>');
-    var cl = {}, debts = null;
+    var cl = {}, debts = null, vehs = [];
     var draw = function () {
       var el = document.getElementById('cList'); if (!el || !debts) return;
-      var map = {};
-      Object.keys(cl).forEach(function (k) { map[k] = { key: k, name: cl[k].name, phone: cl[k].phone, due: 0, late: 0, n: 0 }; });
+      var map = {}, docsOf = {};
+      Object.keys(cl).forEach(function (k) { var m = mainOf(cl, k); (docsOf[m] = docsOf[m] || []).push(cl[k]); });
+      Object.keys(cl).forEach(function (k) { if (mainOf(cl, k) !== k) return; map[k] = { key: k, name: personOf(cl[k]), phone: cl[k].phone, due: 0, late: 0, n: 0, cars: carsOf(docsOf[k] || [], vehs.filter(function (v) { return v.clientKey && mainOf(cl, v.clientKey) === k; })), raw: (docsOf[k] || []).map(function (c) { return c.name; }).join(' ') }; });
       debts.sales.forEach(function (s) {
         if (s.status === 'annulee') return;
-        var k = s.clientKey || keyOf(s.client && s.client.phone); if (!k) return;
+        var k = s.clientKey || keyOf(s.client && s.client.phone); if (!k) return; k = mainOf(cl, k);
         var m = map[k] = map[k] || { key: k, name: s.client && s.client.name, phone: s.client && s.client.phone, due: 0, late: 0, n: 0 };
         m.due += s.left; m.n++; if (s.left > 0 && age(s) > 30) m.late += s.left;
       });
@@ -204,32 +247,85 @@
       var rows = all.filter(function (m) {
         if (st.f === 'doivent' && !(m.due > 0)) return false;
         if (st.f === 'retard' && !(m.late > 0)) return false;
-        return !q || String(m.name || '').toLowerCase().indexOf(q) >= 0 || (qd.length >= 3 && m.key.indexOf(qd) >= 0);
+        return !q || String(m.name || '').toLowerCase().indexOf(q) >= 0 || String(m.raw || '').toLowerCase().indexOf(q) >= 0 || (m.cars || []).some(function (c) { return (c.plate + ' ' + c.desc).toLowerCase().indexOf(q) >= 0; }) || (qd.length >= 3 && m.key.indexOf(qd) >= 0);
       }).sort(function (x, y) { return y.due - x.due || String(x.name || '').localeCompare(String(y.name || ''), 'fr'); });
       document.getElementById('cCount').textContent = all.length + ' client' + (all.length > 1 ? 's' : '');
       el.innerHTML = rows.length ? rows.slice(0, 300).map(function (m) {
-        return '<a class="item" href="#/clients/' + m.key + '"><span class="avatar">' + esc(String(m.name || '?').slice(0, 2).toUpperCase()) + '</span><div class="grow"><b class="ellipsis" style="display:block">' + esc(m.name || 'Sans nom') + '</b><span class="small muted">' + esc(prettyPhone(m.key)) + '</span></div>' +
+        return '<a class="item" href="#/clients/' + m.key + '"><span class="avatar">' + esc(String(m.name || '?').slice(0, 2).toUpperCase()) + '</span><div class="grow"><b class="ellipsis" style="display:block">' + esc(m.name || 'Sans nom') + '</b><span class="small muted">' + esc(prettyPhone(m.key)) + '</span>' + ((m.cars || []).length ? '<div class="cl-cars">' + m.cars.slice(0, 4).map(function (c) { return '<span>' + (c.plate ? '<b class="plate">' + esc(c.plate) + '</b> ' : '') + esc(c.desc || '') + '</span>'; }).join('') + (m.cars.length > 4 ? '<span>+' + (m.cars.length - 4) + '</span>' : '') + '</div>' : '') + '</div>' +
           (m.due > 0 ? '<span class="badge ' + (m.late ? 'out' : 'warn') + '">doit ' + a.fmt(m.due) + ' F</span>' : '<span class="badge grey">à jour</span>') + '</a>';
       }).join('') : '<div class="empty">' + (all.length ? 'Aucun client pour ce choix.' : 'Aucun client pour le moment. Ils s\'ajoutent tout seuls avec les ventes à crédit, ou avec « Nouveau client ».') + '</div>';
     };
     document.getElementById('cq').oninput = function (e) { st.q = e.target.value; draw(); };
     document.getElementById('cF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; st.f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var ad = document.getElementById('cAdd'); if (ad) ad.onclick = function () { editClient(null); };
-    a.sub(a.db.collection('clients').onSnapshot(function (q) { cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); draw(); }, function () {}));
+    a.sub(a.db.collection('clients').onSnapshot(function (q) { cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); draw(); var n = a.S.owner ? dupGroups(cl).length : 0, b = document.getElementById('cDup'); if (b) { b.hidden = !n; b.textContent = n + ' doublon(s) à vérifier'; } }, function () {}));
+    a.sub(a.db.collection('vehicles').onSnapshot(function (q) { vehs = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; vehs.push(x); }); draw(); }, function () {}));
     watchDebts(function (d) { debts = d; draw(); });
   };
 
+  // ---------- Doublons : le gérant décide, une fois ----------
+  function viewDups() {
+    var a = A(), esc = a.esc, cl = {}, vehIds = {};
+    if (!a.S.owner) { location.hash = '#/clients'; return; }
+    a.shell('clients', '<div class="stack"><a href="#/clients" class="small">‹ Clients</a><div class="head"><div><h1>Doublons à vérifier</h1><div class="muted">L\'ancien logiciel créait une fiche par voiture. Ici, vous dites si c\'est le même client. Rien n\'est effacé : les factures, dettes et paiements sont réunis sur la fiche principale.</div></div></div>' +
+      '<div class="card" id="dVeh"></div><div class="stack" id="dL"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
+    var drawVeh = function () {
+      var todo = [];
+      Object.keys(cl).forEach(function (k) { var c = parseName(cl[k].name).car; if (c && c.plate && !vehIds[c.plate.replace(/[^A-Z0-9]/g, '')]) todo.push([k, c]); });
+      var el = document.getElementById('dVeh'); if (!el) return;
+      el.innerHTML = todo.length ? '<div class="item"><div class="grow"><b>' + todo.length + ' véhicule(s) écrits dans les noms</b><div class="small muted">Créer leur fiche véhicule (matricule, modèle) rattachée au client, pour la recherche et l\'atelier.</div></div><button class="btn sm" id="dVGo">Créer les fiches</button></div>' : '<div class="item small muted">Toutes les voitures écrites dans les noms ont leur fiche véhicule.</div>';
+      var b = el.querySelector('#dVGo'); if (b) b.onclick = function () {
+        b.disabled = true; b.textContent = 'Création…';
+        var seen = {}, list = todo.filter(function (t) { var id = t[1].plate.replace(/[^A-Z0-9]/g, ''); if (seen[id]) return false; seen[id] = 1; return true; });
+        var chunks = []; for (var i = 0; i < list.length; i += 400) chunks.push(list.slice(i, i + 400));
+        chunks.reduce(function (pr, ch) { return pr.then(function () { var bt = a.db.batch(); ch.forEach(function (t) { var k = mainOf(cl, t[0]), c = cl[k] || cl[t[0]], car = t[1], w = car.desc.split(' '); bt.set(a.db.collection('vehicles').doc(car.plate.replace(/[^A-Z0-9]/g, '')), { plate: car.plate, brand: /^(X|S|M|Z|I)\d|^[EFG]\d{2}/.test(car.desc) ? 'BMW' : '', model: car.desc, clientKey: k, clientName: personOf(c), phone: c.phone || '', src: 'ancien-nom', updatedAt: Date.now() }, { merge: true }); }); return bt.commit(); }); }, Promise.resolve())
+          .then(function () { a.log('reglage', a.myName() + ' a créé ' + list.length + ' fiche(s) véhicule à partir des noms des clients'); a.toast(list.length + ' fiche(s) véhicule créée(s)'); })
+          .catch(function (e) { b.disabled = false; b.textContent = 'Créer les fiches'; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+      };
+    };
+    var draw = function () {
+      var G = dupGroups(cl), el = document.getElementById('dL'); if (!el) return;
+      var real = function (k) { return /^221\d{9}$/.test(k); };
+      el.innerHTML = G.length ? G.slice(0, 80).map(function (g, gi) {
+        g = g.slice().sort(function (x, y) { return (real(y) - real(x)) || ((cl[y].histN || 0) - (cl[x].histN || 0)); });
+        return '<div class="card" data-g="' + gi + '"><div class="card-h"><span>' + esc(personOf(cl[g[0]])) + '</span><span class="muted small">' + g.length + ' fiches</span></div><div class="list">' + g.map(function (k, i) {
+          var c = cl[k], car = parseName(c.name).car;
+          return '<label class="item" style="gap:10px;align-items:flex-start"><input type="checkbox" data-k="' + esc(k) + '" checked style="margin-top:3px"><div class="grow"><b>' + esc(c.name) + '</b><div class="small muted">' + esc(real(k) ? prettyPhone(k) : 'sans téléphone') + (car ? ' · ' + esc([car.plate, car.desc].filter(Boolean).join(' ')) : '') + (c.histN ? ' · ' + c.histN + ' facture(s), ' + a.fmt(c.histTotal || 0) + ' F' : '') + '</div></div><span class="small"><input type="radio" name="main' + gi + '" value="' + esc(k) + '"' + (i === 0 ? ' checked' : '') + '> principale</span></label>';
+        }).join('') + '</div><div class="row" style="gap:8px;padding:10px 14px;flex-wrap:wrap"><button class="btn sm" data-merge="' + gi + '">Fusionner : même client</button><button class="btn sm ghost" data-diff="' + gi + '">Ce sont des personnes différentes</button></div></div>';
+      }).join('') + (G.length > 80 ? '<div class="note small">… et ' + (G.length - 80) + ' autre(s) groupe(s) : ils apparaîtront ensuite.</div>' : '') : '<div class="card"><div class="empty">Aucun doublon à vérifier.</div></div>';
+      el.querySelectorAll('[data-merge]').forEach(function (b) { b.onclick = function () {
+        var card = b.closest('[data-g]'), keys = [].map.call(card.querySelectorAll('[data-k]:checked'), function (i) { return i.dataset.k; }), main = (card.querySelector('input[type=radio]:checked') || {}).value;
+        if (keys.length < 2) return a.toast('Cochez au moins deux fiches'); if (keys.indexOf(main) < 0) return a.toast('La fiche principale doit être cochée');
+        b.disabled = true; var bt = a.db.batch(), others = keys.filter(function (k) { return k !== main; });
+        others.forEach(function (k) { bt.update(a.db.collection('clients').doc(k), { mergedInto: main, mergedAt: Date.now(), mergedBy: a.S.email }); });
+        bt.set(a.db.collection('clients').doc(main), { merged: firebase.firestore.FieldValue.arrayUnion.apply(null, others), person: personOf(cl[main]), updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true });
+        bt.commit().then(function () { a.log('reglage', a.myName() + ' a réuni ' + keys.length + ' fiches client : ' + keys.map(function (k) { return cl[k].name; }).join(' + ')); a.toast('Fiches réunies'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+      }; });
+      el.querySelectorAll('[data-diff]').forEach(function (b) { b.onclick = function () {
+        var card = b.closest('[data-g]'), keys = [].map.call(card.querySelectorAll('[data-k]'), function (i) { return i.dataset.k; }), bt = a.db.batch(); b.disabled = true;
+        keys.forEach(function (k) { bt.update(a.db.collection('clients').doc(k), { dupOk: firebase.firestore.FieldValue.arrayUnion.apply(null, keys.filter(function (j) { return j !== k; })) }); });
+        bt.commit().then(function () { a.toast('Noté : personnes différentes'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+      }; });
+    };
+    a.sub(a.db.collection('clients').onSnapshot(function (q) { cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); draw(); drawVeh(); }, function () {}));
+    a.sub(a.db.collection('vehicles').onSnapshot(function (q) { vehIds = {}; q.forEach(function (d) { vehIds[d.id] = 1; }); drawVeh(); }, function () {}));
+  }
+
   // ---------- Fiche client ----------
   function viewClient(key) {
-    var a = A(), esc = a.esc, info = null, debts = null, sales = [], orders = [], reps = [];
+    var a = A(), esc = a.esc, info = null, debts = null, sales = [], orders = [], reps = [], cl = {}, grp = [key], docs = [], vehs = [], started = false;
     a.shell('clients', '<div class="stack" id="cv"><div class="card"><div class="empty">Chargement…</div></div></div>');
+    var inG = function (k) { return grp.indexOf(k) >= 0; };
     var draw = function () {
       var el = document.getElementById('cv'); if (!el || !debts) return;
-      var mine = debts.sales.filter(function (s) { return (s.clientKey || keyOf(s.client && s.client.phone)) === key && s.status !== 'annulee'; });
-      var name = (info && info.name) || (mine[0] && mine[0].client && mine[0].client.name) || (sales[0] && sales[0].client && sales[0].client.name) || (orders[0] && orders[0].name) || 'Client';
+      var mine = debts.sales.filter(function (s) { return inG(s.clientKey || keyOf(s.client && s.client.phone)) && s.status !== 'annulee'; });
+      /* Toutes les anciennes fiches de ce client réunies : historique de l'ancien logiciel mis ensemble. */
+      if (docs.length > 1) { info = Object.assign({}, info, { hist: [].concat.apply([], docs.map(function (c) { return c.hist || []; })), histTotal: docs.reduce(function (t, c) { return t + (c.histTotal || 0); }, 0), oldReturns: [].concat.apply([], docs.map(function (c) { return c.oldReturns || []; })) }); }
+      var cars = carsOf(docs, vehs.filter(function (v) { return inG(v.clientKey); }));
+      var name = (info && personOf(info)) || (mine[0] && mine[0].client && mine[0].client.name) || (sales[0] && sales[0].client && sales[0].client.name) || (orders[0] && orders[0].name) || 'Client';
       var due = mine.reduce(function (t, s) { return t + s.left; }, 0), open = mine.filter(function (s) { return s.left > 0; });
       var bought = sales.filter(function (s) { return s.status !== 'annulee'; }).reduce(function (t, s) { return t + (s.total || 0); }, 0);
-      var pays = debts.pays.filter(function (p) { return p.clientKey === key; });
+      var pays = debts.pays.filter(function (p) { return inG(p.clientKey); });
       var msg = a.payMessage(due, open.map(function (s) { return s.no; }).join(', '), name);
       el.innerHTML = '<a href="#/clients" class="small">‹ Clients</a>' +
         '<div class="head"><div><h1 style="font-size:22px">' + esc(name) + '</h1><div class="muted small">' + esc([prettyPhone(key), info && info.email, info && info.address].filter(Boolean).join(' · ')) + (info && info.note ? ' · ' + esc(info.note) : '') + '</div></div><div class="row">' +
@@ -240,6 +336,8 @@
         '<div class="grid4"><div class="card kpi"><div class="t">Me doit</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div><div class="small muted">' + open.length + ' facture(s) ouverte(s)</div></div>' +
         '<div class="card kpi"><div class="t">Achats au comptoir</div><div class="v">' + a.fmt(bought) + ' F</div><div class="small muted">' + sales.length + ' vente(s)</div></div>' +
         '<div class="card kpi"><div class="t">Commandes sur le site</div><div class="v">' + orders.length + '</div><div class="small muted">' + a.fmt(orders.reduce(function (t, o) { return t + (o.total || 0); }, 0)) + ' F</div></div></div>' +
+        '<div class="card"><div class="card-h">Véhicules <span class="muted small">' + cars.length + '</span></div><div class="list">' + (cars.length ? cars.map(function (c) { var inner = '<span class="plate">' + esc(c.plate || '—') + '</span><span class="grow">' + esc(c.desc || '') + '</span>'; return c.id ? '<a class="item" href="#/atelier/vehicules/' + encodeURIComponent(c.id) + '">' + inner + '<span class="small">Voir ›</span></a>' : '<div class="item">' + inner + '</div>'; }).join('') : '<div class="empty">Aucun véhicule noté.</div>') + '</div>' +
+          (docs.length > 1 ? '<div class="small muted" style="padding:0 14px 12px">Fiches réunies : ' + esc(docs.map(function (c) { return c.name; }).join(' · ')) + '</div>' : '') + '</div>' +
         (a.S.owner ? habits(mine, pays, info, sales) : '') +
         (due > 0 && canPay() ? '<button class="btn full" id="cPay">Encaisser un paiement</button>' : '') +
         '<div class="card"><div class="card-h">Factures à crédit</div><div class="list">' + (mine.length ? mine.map(function (s) {
@@ -286,10 +384,20 @@
       };
       el.querySelectorAll('[data-ret]').forEach(function (b) { b.onclick = function () { returnSheet(sales.filter(function (s) { return s.id === b.dataset.ret; })[0], debts); }; });
     };
-    a.sub(a.db.collection('clients').doc(key).onSnapshot(function (d) { info = d.exists ? d.data() : null; draw(); }, function () {}));
-    a.sub(a.db.collection('sales').where('clientKey', '==', key).onSnapshot(function (q) { sales = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; if (!x.legacy) sales.push(x); }); sales.sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); }); draw(); }, function () {}));
-    if (a.can(['atelier', 'vendeur', 'magasinier', 'comptable'])) a.sub(a.db.collection('repairs').where('clientKey', '==', key).onSnapshot(function (q) { reps = []; q.forEach(function (d) { var r = d.data(); r.id = d.id; if (r.status !== 'annulee') reps.push(r); }); reps.sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); }); draw(); }, function () {}));
-    a.sub(a.db.collection('orders').orderBy('createdAt', 'desc').limit(500).onSnapshot(function (q) { orders = []; q.forEach(function (d) { var o = d.data(); o.id = d.id; if (keyOf(o.phone) === key) orders.push(o); }); draw(); }, function () {}));
+    /* Le client et ses fiches réunies (doublons fusionnés) ; une fiche réunie renvoie vers la fiche principale. */
+    var subRest = function () {
+      if (started) return; started = true; var G = grp.slice(0, 30);
+      a.sub(a.db.collection('sales').where('clientKey', 'in', G).onSnapshot(function (q) { sales = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; if (!x.legacy) sales.push(x); }); sales.sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); }); draw(); }, function () {}));
+      if (a.can(['atelier', 'vendeur', 'magasinier', 'comptable'])) a.sub(a.db.collection('repairs').where('clientKey', 'in', G).onSnapshot(function (q) { reps = []; q.forEach(function (d) { var r = d.data(); r.id = d.id; if (r.status !== 'annulee') reps.push(r); }); reps.sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); }); draw(); }, function () {}));
+    };
+    a.sub(a.db.collection('clients').onSnapshot(function (q) {
+      cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); });
+      var m = mainOf(cl, key); if (m !== key) { location.replace('#/clients/' + encodeURIComponent(m)); return; }
+      grp = Object.keys(cl).filter(function (k) { return mainOf(cl, k) === key; }); if (grp.indexOf(key) < 0) grp.unshift(key);
+      docs = grp.map(function (k) { return cl[k]; }).filter(Boolean); info = cl[key] || null; subRest(); draw();
+    }, function () {}));
+    a.sub(a.db.collection('vehicles').onSnapshot(function (q) { vehs = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; vehs.push(x); }); draw(); }, function () {}));
+    a.sub(a.db.collection('orders').orderBy('createdAt', 'desc').limit(500).onSnapshot(function (q) { orders = []; q.forEach(function (d) { var o = d.data(); o.id = d.id; if (inG(keyOf(o.phone))) orders.push(o); }); draw(); }, function () {}));
     watchDebts(function (d) { debts = d; draw(); });
   }
 
@@ -362,5 +470,5 @@
         };
       });
   }
-  window.SU_CLIENTS = { waCall: waCall, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone };
+  window.SU_CLIENTS = { parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone };
 })();

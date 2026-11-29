@@ -192,6 +192,17 @@
             fill('nB', v.brand); fill('nM', v.model); fill('nY', v.year); fill('nV', v.vin); fill('nG', v.engine); fill('nT', v.phone); fill('nC', v.lastName || v.clientName); fill('nC2', v.firstName); if (v.fuel && !$('nF').value) $('nF').value = v.fuel;
           }).catch(function () {});
         };
+        /* Client déjà connu ? (même nom, sans téléphone écrit) : on le propose pour ne pas créer un doublon. */
+        $('nC').onchange = function () {
+          if ($('nT').value.trim() || !window.SU_CLIENTS || !window.SU_CLIENTS.personOf) return; var C = window.SU_CLIENTS, pk = function (x) { return String(x || '').toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim(); }, me = pk([this.value, $('nC2').value].join(' '));
+          if (me.length < 4) return;
+          list('clients').then(function (l) {
+            var hit = l.filter(function (c) { return !c.mergedInto && pk(C.personOf(c)).indexOf(me) === 0 && /^221\d{9}$/.test(c.id); }).slice(0, 3);
+            if (!hit.length) return;
+            $('nFound').innerHTML = 'Ce client existe déjà ? ' + hit.map(function (c) { return '<button type="button" class="btn sm ghost" data-use="' + esc(c.id) + '">' + esc(C.personOf(c)) + ' · ' + esc(c.phone || '') + '</button>'; }).join(' ');
+            $('nFound').querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { var c = hit.filter(function (x) { return x.id === b.dataset.use; })[0]; $('nC').value = C.personOf(c); $('nC2').value = ''; $('nT').value = c.phone || ''; $('nFound').textContent = 'Client existant choisi.'; }; });
+          });
+        };
         $('nT').onchange = function () { var k = keyOf(this.value); if (k.length < 11) return; a.db.collection('clients').doc(k).get().then(function (d) { if (!d.exists) return; var c = d.data(); fill('nC', c.lastName || c.name); fill('nC2', c.firstName); fill('nE', c.email); fill('nA', c.address); }).catch(function () {}); };
         $('nGo').onclick = function () {
           var plate = $('nP').value.trim().toUpperCase(), pk = plateN(plate), ln = $('nC').value.trim().toUpperCase(), fn = $('nC2').value.trim(), cn = [ln, fn].filter(Boolean).join(' '), ph = $('nT').value.trim(), btn = this;
