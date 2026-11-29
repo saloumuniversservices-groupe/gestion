@@ -421,3 +421,5 @@ body.novoice .say{display:none}
 .at-bar{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;justify-content:flex-end;background:#fff;border:1px solid var(--trait);border-radius:12px;padding:10px 14px;box-shadow:0 -4px 14px rgba(0,0,0,.05)}
 .at-bar .small{margin-right:auto;display:flex;gap:6px;align-items:center}
 .at-bar svg{width:14px;height:14px}
+button.item{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--trait2);font:inherit;color:inherit;cursor:pointer}
+button.item:hover{background:var(--vert-clair)}
