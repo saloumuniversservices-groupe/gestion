@@ -78,7 +78,7 @@
       function (el, close) {
         var $ = function (id) { return el.querySelector('#' + id); };
         var plist = [];
-        a.db.collection('products').get().then(function (q) { q.forEach(function (d) { plist.push(Object.assign({ id: d.id }, d.data())); }); $('pDL').innerHTML = plist.map(function (p) { return '<option value="' + esc(p.name + (p.ref ? ' · ' + p.ref : '')) + '">'; }).join(''); });
+        a.db.collection('products').get().then(function (q) { q.forEach(function (d) { if (!d.data().hasVariants) plist.push(Object.assign({ id: d.id }, d.data())); }); $('pDL').innerHTML = plist.map(function (p) { return '<option value="' + esc(p.name + (p.ref ? ' · ' + p.ref : '')) + '">'; }).join(''); });
         var draw = function () {
           $('pL').innerHTML = lines.length ? lines.map(function (l, i) {
             return '<div class="item"><div class="grow ellipsis">' + esc(l.name) + '</div><input class="input" style="width:70px" type="number" inputmode="decimal" step="any" min="0" value="' + l.qty + '" data-q="' + i + '" aria-label="Quantité"><input class="input" style="width:100px" type="number" inputmode="numeric" min="0" value="' + l.cost + '" data-c="' + i + '" aria-label="Prix d\'achat unitaire"><button class="icon-btn" data-d="' + i + '" aria-label="Retirer">' + a.I.close + '</button></div>';

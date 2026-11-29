@@ -55,7 +55,7 @@
   function watchProducts(cb) {
     var a = A();
     a.sub(a.db.collection('products').onSnapshot(function (q) {
-      var l = []; q.forEach(function (d) { var p = d.data(); p.id = d.id; l.push(p); });
+      var l = []; q.forEach(function (d) { var p = d.data(); if (p.hasVariants) return; /* famille de l'ancien logiciel, remplacée par ses pièces */ p.id = d.id; l.push(p); });
       l.sort(function (x, y) { return String(x.name || '').localeCompare(String(y.name || ''), 'fr'); });
       cache.products = l; cb(l);
     }, function () { cb(null); }));
