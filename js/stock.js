@@ -337,6 +337,7 @@
           if (JSON.stringify(d).length > 900000) return fail('Les photos sont trop lourdes : retirez-en une.');
           var dup = (cache.products || []).filter(function (x) { return x.id !== p.id && ((d.ref && x.ref === d.ref) || (d.barcode && x.barcode === d.barcode)); })[0];
           if (dup) return fail('« ' + dup.name + ' » a déjà cette référence ou ce code-barres.');
+          if (canCost() && $('eCost') && d.unit !== 'service' && !((+$('eCost').value || 0) > 0)) return fail('Écrivez le prix d\'achat : chaque pièce doit avoir son prix d\'achat pour que le bénéfice soit juste.');
           if (canCost() && $('eCost') && (+$('eCost').value || 0) > (d.promo || d.price || 0) && (d.promo || d.price) > 0 && !confirm('Attention : le prix de vente (' + a.fmt(d.promo || d.price) + ' F) est plus bas que le prix d\'achat (' + a.fmt(+$('eCost').value) + ' F). Vous perdez de l\'argent sur chaque vente. Enregistrer quand même ?')) return;
           var btn = this; btn.disabled = true;
           var ref = isNew ? a.db.collection('products').doc() : a.db.collection('products').doc(p.id);

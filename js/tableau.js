@@ -168,7 +168,7 @@
       if (x.pd) Object.keys(x.pd).forEach(function (code) {
         var z = Z[code]; if (!z) return; var q = x.pd[code], pid = 'sa-' + code, pp = D.privMap[pid] || {}; zs += q[2];
         if (isLabor(z[0], pp.kind)) return;
-        if (pp.cost > 0) known += q[1] * pp.cost; else { unkSales += q[2]; var m = miss[pid] = miss[pid] || { pid: pid, name: z[0], v: 0, q: 0 }; m.v += q[2]; m.q += q[1]; }
+        if (pp.cost > 0) known += q[1] * pp.cost; // sinon : pièce reçue gratuitement (donnée par d'autres garagistes), coût 0 comme avant
       });
       costBase += (+x.v || 0) - zs;
     });
@@ -305,6 +305,7 @@
     }).catch(function (e) { set('dbVA', '<div class="empty">Lecture impossible (' + esc(e && (e.code || e.message) || 'erreur') + ').</div>'); });
   }
 
+  function o0legacy(x) { return x && x.o && x.o.legacyIn; }
   /* Bénéfice réel : le calcul pas à pas. */
   function realDetail() {
     var a = A(), x = last; if (!x) return; var R = x.o.R, f = function (v) { return a.fmt(Math.round(v)) + ' F'; };
@@ -313,11 +314,12 @@
     a.sheet('<h2>Bénéfice réel</h2><div class="muted small">Du ' + fr(x.rg[0]) + ' au ' + fr(x.rg[1]) + '</div>' +
       '<div class="card list" style="margin-top:10px">' +
       '<div class="item"><span class="grow">Profit (calcul de l\'ancien logiciel)<div class="small muted">ventes − prix d\'achat des pièces − dépenses notées (' + f(exp + oldExp) + ')</div></span><b>' + f(R.p) + '</b></div>' +
-      '<div class="item"><span class="grow">− Pièces comptées à 0 F d\'achat<div class="small muted">enregistrées comme « service » ; prix d\'achat connu</div></span><b style="color:#c1502a">− ' + f(R.known) + '</b></div>' +
-      '<div class="item"><span class="grow">− Pièces sans prix d\'achat (estimation)<div class="small muted">' + f(R.unkSales) + ' de ventes × coût moyen ' + Math.round(R.ratio * 100) + ' %</div></span><b style="color:#c1502a">− ' + f(R.est) + '</b></div>' +
+      (R.known ? '<div class="item"><span class="grow">− Prix d\'achat ajoutés après coup<div class="small muted">pièces que l\'ancien logiciel comptait à 0 F</div></span><b style="color:#c1502a">− ' + f(R.known) + '</b></div>' : '') +
+      (R.est ? '<div class="item"><span class="grow">− Pièces vendues sans prix d\'achat (estimation)<div class="small muted">nouveau logiciel : ' + f(R.unkSales) + ' de ventes × coût moyen ' + Math.round(R.ratio * 100) + ' %</div></span><b style="color:#c1502a">− ' + f(R.est) + '</b></div>' : '') +
       '<div class="item"><span class="grow">− Marge rendue sur les retours<div class="small muted">' + f(x.o.rv) + ' rendus par les clients</div></span><b style="color:#c1502a">− ' + f(R.ret) + '</b></div>' +
       '<div class="item"><b class="grow">Bénéfice réel</b><b style="font-size:20px;color:' + (R.real < 0 ? '#c1502a' : '#1f6f2a') + '">' + f(R.real) + '</b></div></div>' +
       '<div class="card list"><div class="item"><span class="grow">Ventes de la période</span><b>' + f(x.o.v) + '</b></div><div class="item"><span class="grow">Déjà encaissé</span><b>' + f(R.paid) + '</b></div><div class="item"><span class="grow">Reste à encaisser (clients)</span><b style="color:#c1502a">' + f(R.due) + '</b></div></div>' +
+      (o0legacy(x) ? '<div class="note small">Ancien logiciel : les pièces sans prix d\'achat étaient des pièces reçues gratuitement (données par d\'autres garagistes). Elles restent comptées à 0 F.</div>' : '') +
       (R.est ? '<div class="note warn small">L\'estimation disparaît quand les prix d\'achat manquants sont remplis (carte « À corriger »).</div>' : '') +
       '<div class="note small">Les salaires, le loyer, l\'électricité… ne sont retirés que s\'ils sont notés dans Dépenses.</div>' +
       '<button class="btn ghost full" id="rOk">Fermer</button>', function (el, close) { el.querySelector('#rOk').onclick = close; });
@@ -326,12 +328,18 @@
   function fixCard(el, o) {
     var a = A(), esc = a.esc, rows = [];
     /* Pièces sans prix d'achat, de tout l'historique, classées par ventes. */
-    var all = {}, Z = D.meta.zeroCost || {};
-    Object.keys(D.days).forEach(function (k) { var x = D.days[k]; if (x.pd) Object.keys(x.pd).forEach(function (code) { var z = Z[code]; if (!z) return; var pid = 'sa-' + code, pp = D.privMap[pid] || {}; if (pp.cost > 0 || isLabor(z[0], pp.kind)) return; var m = all[pid] = all[pid] || { pid: pid, name: z[0], v: 0, q: 0 }; m.v += x.pd[code][2]; m.q += x.pd[code][1]; }); });
+    /* Maintenant chaque pièce s'achète : celles du nouveau logiciel sans prix d'achat (en stock, ou articles « service » qui sont des pièces). */
+    var all = {}, hist = {};
+    Object.keys(D.days).forEach(function (k) { var x = D.days[k]; if (x.pd) Object.keys(x.pd).forEach(function (code) { var pid = 'sa-' + code; hist[pid] = (hist[pid] || 0) + x.pd[code][2]; }); });
+    D.products.forEach(function (p) {
+      var pp = D.privMap[p.id] || {}; if (pp.cost > 0 || pp.kind === 'service') return;
+      if (p.unit === 'service' ? isLabor(p.name, pp.kind) : !(typeof p.qty === 'number' && p.qty > 0)) return;
+      all[p.id] = { pid: p.id, name: p.name, v: hist[p.id] || 0, q: typeof p.qty === 'number' ? p.qty : 0, stock: p.unit !== 'service' };
+    });
     Object.keys(o.R.miss).forEach(function (pid) { if (!all[pid]) all[pid] = o.R.miss[pid]; });
-    var list = Object.keys(all).map(function (k) { return all[k]; }).sort(function (p, q) { return q.v - p.v; });
+    var list = Object.keys(all).map(function (k) { return all[k]; }).sort(function (p, q) { return q.v - p.v || q.q - p.q; });
     D._missing = list;
-    if (list.length) rows.push('<div class="item td warn"><span class="td-i">' + (a.I.box || '') + '</span><div class="grow"><b>' + list.length + ' pièce(s) vendue(s) sans prix d\'achat</b><div class="small muted">L\'ancien logiciel les comptait comme si elles n\'avaient rien coûté (' + a.fmt(list.reduce(function (t, m) { return t + m.v; }, 0)) + ' F de ventes).</div></div><button class="btn sm" id="fxC">Remplir</button></div>');
+    if (list.length) rows.push('<div class="item td warn"><span class="td-i">' + (a.I.box || '') + '</span><div class="grow"><b>' + list.length + ' article(s) sans prix d\'achat</b><div class="small muted">Désormais chaque pièce doit avoir son prix d\'achat. Remplissez-le (ou indiquez « Main d\'œuvre ») pour que le bénéfice des prochaines ventes soit juste.</div></div><button class="btn sm" id="fxC">Remplir</button></div>');
     var low = D.products.filter(function (p) { var c = costOf(p.id); return p.price > 0 && c > p.price; });
     if (low.length) rows.push('<div class="item td warn"><span class="td-i">' + (a.I.cash || '') + '</span><div class="grow"><b>' + low.length + ' produit(s) vendu(s) moins cher que le prix d\'achat</b><div class="small muted">' + esc(low.slice(0, 3).map(function (p) { return p.name + ' (achat ' + a.fmt(costOf(p.id)) + ', vente ' + a.fmt(p.price) + ')'; }).join(' · ')) + '</div></div><button class="btn sm ghost" id="fxL">Voir</button></div>');
     var ym = key(new Date()).slice(0, 7), lastE = D.expenses.concat([]).map(function (e) { return e.date || key(new Date(ms(e.at))); }).sort().pop() || '';
@@ -347,8 +355,8 @@
   /* Remplir les prix d'achat manquants (ou dire que c'est de la main d'œuvre). */
   function costSheet() {
     var a = A(), esc = a.esc, list = (D._missing || []).slice(0, 400);
-    a.sheet('<h2>Prix d\'achat manquants</h2><div class="muted small">Les plus vendues en premier. Écrivez le prix d\'achat d\'une pièce, ou touchez « Main d\'œuvre » si ce n\'est pas une pièce.</div>' +
-      '<div class="card list" style="margin-top:10px">' + list.map(function (m) { return '<div class="item" data-r="' + esc(m.pid) + '" style="flex-wrap:wrap"><span class="grow" style="min-width:160px"><b>' + esc(m.name) + '</b><div class="small muted">' + a.fmt(m.q) + ' vendu(s) · ' + a.fmt(m.v) + ' F de ventes</div></span><input class="input" style="width:120px" type="number" inputmode="numeric" min="0" placeholder="Prix d\'achat" aria-label="Prix d\'achat de ' + esc(m.name) + '"><button class="btn sm" data-s>OK</button><button class="btn sm ghost" data-l>Main d\'œuvre</button></div>'; }).join('') + '</div>' +
+    a.sheet('<h2>Prix d\'achat manquants</h2><div class="muted small">Les plus vendus en premier. Écrivez le prix d\'achat d\'une pièce, ou touchez « Main d\'œuvre » si ce n\'est pas une pièce.</div>' +
+      '<div class="card list" style="margin-top:10px">' + list.map(function (m) { return '<div class="item" data-r="' + esc(m.pid) + '" style="flex-wrap:wrap"><span class="grow" style="min-width:160px"><b>' + esc(m.name) + '</b><div class="small muted">' + (m.stock ? a.fmt(m.q) + ' en stock' : 'enregistré comme « service »') + (m.v ? ' · ' + a.fmt(m.v) + ' F vendus avant' : '') + '</div></span><input class="input" style="width:120px" type="number" inputmode="numeric" min="0" placeholder="Prix d\'achat" aria-label="Prix d\'achat de ' + esc(m.name) + '"><button class="btn sm" data-s>OK</button><button class="btn sm ghost" data-l>Main d\'œuvre</button></div>'; }).join('') + '</div>' +
       '<button class="btn ghost full" id="cOk">Fermer</button>', function (el, close) {
         el.querySelector('#cOk').onclick = function () { close(); D = null; var tb = document.getElementById('tbd'); if (tb) render(tb, true); };
         var save = function (row, data) {
