@@ -607,3 +607,5 @@ table td,table th{color:var(--encre)}
 .menu a.mi-sub{padding-left:12px;min-height:42px;font-size:15px;border-radius:10px}
 .menu a.mi-sub.on{box-shadow:inset 3px 0 0 #6d28d9;font-weight:600}
 .menu .mg-h>svg:first-child,.menu>a>svg{width:24px;height:24px}
+.db-top .db-wh{width:128px!important;min-width:0!important;flex:none}
+.menu .mg-h>span,.menu>a>span:not(.count){white-space:normal;overflow:visible;line-height:1.2}
