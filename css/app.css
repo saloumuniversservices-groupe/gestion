@@ -609,3 +609,25 @@ table td,table th{color:var(--encre)}
 .menu .mg-h>svg:first-child,.menu>a>svg{width:24px;height:24px}
 .db-top .db-wh{width:128px!important;min-width:0!important;flex:none}
 .menu .mg-h>span,.menu>a>span:not(.count){white-space:normal;overflow:visible;line-height:1.2}
+/* Tableau de bord : bandeau aux couleurs de l'entreprise (vert), avec le logo en fond. */
+.db-top{position:relative;overflow:hidden;border-radius:18px;padding:16px 18px;color:#fff;background:linear-gradient(120deg,#12300e 0%,#24561c 55%,#3f8f2f 100%);box-shadow:0 8px 22px rgba(23,61,18,.28);border:1px solid #173d12}
+.db-top::before{content:"";position:absolute;right:-30px;top:50%;width:520px;height:202px;transform:translateY(-50%) rotate(-8deg) scale(1.5);background:url(../img/logo-su.png) center/contain no-repeat;filter:grayscale(1) invert(1);mix-blend-mode:screen;opacity:.16;pointer-events:none}
+.db-top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,#e8742c,#f5c043,#6dbb4f)}
+.db-top>*{position:relative;z-index:1}
+.db-top h1{color:#fff}
+.db-top .muted{color:#d6ecce}
+.db-logo{flex:none;width:92px;height:64px;border-radius:14px;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.25);align-self:center}
+.db-logo img{width:78px;display:block}
+.db-top>div:first-child{flex:initial}
+.db-top>.db-logo+div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.db-top .db-per{background:rgba(255,255,255,.16)}
+.db-top .db-per button{color:#fff}
+.db-top .db-per button.on{background:#fff;color:#173d12}
+.db-top .db-wh{background:#fff;border-color:#fff}
+.db-top .db-up{background:#f5c043;color:#12300e}
+.db-top .db-up:hover{background:#ffd76a}
+.db-top .db-alb{box-shadow:0 0 0 2px rgba(255,255,255,.85),0 6px 18px rgba(0,0,0,.25);background:linear-gradient(135deg,#fff 0%,#eef7ea 100%);color:#12300e}
+.db-top .db-alb::before,.db-top .db-alb::after{background:rgba(36,86,28,.08)}
+.db-top .db-alb .db-alb-i{background:#24561c;color:#fff}
+.db-top .db-alb.calm{background:linear-gradient(135deg,#fff,#eef7ea)}
+@media (max-width:899px){.db-logo{width:64px;height:46px}.db-logo img{width:54px}.db-top{padding:12px}}

@@ -247,7 +247,7 @@
     var rg = range(), name = (S.owner && a.OWNERS && a.OWNERS[S.email] && a.OWNERS[S.email].name) || (a.myName ? a.myName() : '');
     var sites = (window.SU_SITES || []).filter(function (s) { return !/^tous/i.test(s); });
     el.innerHTML = '<div class="db">' +
-      '<div class="db-top"><div><h1>' + greet() + ', ' + esc(String(name).toUpperCase()) + '</h1><div class="muted small">Chiffres réels de votre boutique · du ' + fr(rg[0]) + ' au ' + fr(rg[1]) + '</div>' +
+      '<div class="db-top"><span class="db-logo"><img src="img/logo-su.png" alt="Logo Saloum Univers Services Groupe"></span><div><h1>' + greet() + ', ' + esc(String(name).toUpperCase()) + '</h1><div class="muted small">Chiffres réels de votre boutique · du ' + fr(rg[0]) + ' au ' + fr(rg[1]) + '</div>' +
       '<div class="db-ctl"><div class="db-per">' + P.map(function (p) { return '<button class="' + (st.p === p[0] ? 'on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
       '<select class="input db-wh" id="dbW" aria-label="Entrepôt"><option value="">Tous les entrepôts</option>' + sites.map(function (s) { return '<option' + (st.site === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select>' +
       '<button class="btn db-up" id="dbU">' + (I.refresh || '') + 'Actualiser</button></div></div>' +
