@@ -568,3 +568,5 @@ table td,table th{color:var(--encre)}
 .tile.out .tn,.tile.out .tp b{color:#6a7265}
 .tile.out .tp .small{background:#fdeaea;color:#c62828}
 @media (max-width:899px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+.tile .tp .small:empty{display:none}
+.db-top .db-wh{font-size:13px;padding:0 6px}
