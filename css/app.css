@@ -530,3 +530,41 @@ button.item:hover{background:var(--vert-clair)}
 .cd-bt{display:flex;flex-direction:column;gap:8px}
 .qty .icon-btn:disabled{opacity:.3;cursor:not-allowed}
 .cd-full{background:#fdeedd;color:#9a4a0b;border-radius:8px;padding:10px 12px;margin:0 0 10px;font-weight:600;font-size:13px}
+/* ===== Lisibilité de tout le logiciel : texte plus grand, plus foncé, traits plus nets ===== */
+:root{--encre:#12160f;--gris:#3e463a;--gris2:#4a5246;--trait:#d3d8cd;--trait2:#e4e8df}
+html,body{font-size:15px;line-height:1.5}
+.small{font-size:13px}
+.muted{color:var(--gris)}
+h1{font-size:26px;letter-spacing:-.01em}
+.card{border-color:#d6dbd0}
+.card-h{font-size:15px;font-weight:700;color:var(--encre)}
+.item{font-size:15px}
+.empty{font-size:14px}
+.badge{font-size:12px}
+.btn{font-size:15px}
+.input{font-size:16px;border-color:#b9c0b2;color:var(--encre)}
+.input::placeholder{color:#6a7265}
+.input:focus{outline:2px solid #6d28d9;outline-offset:1px;border-color:#6d28d9}
+.chip{font-size:14px}
+.menu a,.menu .mg-h{font-size:15px;color:#12160f}
+.crumb{font-size:14px}
+.db-l{font-size:14px;color:#3e463a}
+.db-t b{font-size:21px}
+.db-ax{font-size:11px;fill:#3e463a}
+.db-lg{font-size:14px}
+.at-tb{font-size:14px}
+.at-tb th{font-size:13px;color:#3e463a}
+table td,table th{color:var(--encre)}
+/* ===== Caisse : articles avec une bordure décorée ===== */
+.tiles{gap:14px;grid-template-columns:repeat(auto-fill,minmax(165px,1fr))}
+.tile.card{border:2px solid #cfe3c8;border-radius:16px;padding:12px;min-height:138px;background:linear-gradient(180deg,#f6fbf3 0,#fff 46px);box-shadow:0 2px 0 #cfe3c8,0 6px 14px rgba(36,86,28,.08);transition:transform .12s,box-shadow .12s,border-color .12s;font-size:14px}
+.tile.card::before{content:"";position:absolute;left:14px;right:14px;top:0;height:4px;border-radius:0 0 4px 4px;background:linear-gradient(90deg,#24561c,#6dbb4f)}
+.tile.card:hover,.tile.card:focus-visible{border-color:#24561c;transform:translateY(-2px);box-shadow:0 2px 0 #24561c,0 10px 22px rgba(36,86,28,.18);outline:0}
+.tile .tn{font-size:15px;font-weight:700;color:#12160f}
+.tile .tp b{font-size:16px;color:#1b5e20}
+.tile .tp .small{font-size:13px;font-weight:700;color:#12160f;background:#e7f3e2;border-radius:9px;padding:1px 8px}
+.tile.card.out{opacity:1;border:2px dashed #c9cdc4;background:#f6f6f4;box-shadow:none}
+.tile.card.out::before{background:#c9cdc4}
+.tile.out .tn,.tile.out .tp b{color:#6a7265}
+.tile.out .tp .small{background:#fdeaea;color:#c62828}
+@media (max-width:899px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
