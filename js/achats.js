@@ -163,13 +163,15 @@
     a.sheet('<h2>Payer ' + a.esc(p.supplierName || 'le fournisseur') + '</h2><div class="card kpi" style="text-align:center"><div class="t">Reste à payer sur ' + a.esc(p.no) + '</div><div class="v warn">' + a.fmt(p.left) + ' F</div></div>' +
       '<label class="field"><span>Montant payé (F)</span><input class="input" id="qA" type="number" inputmode="numeric" value="' + p.left + '"></label>' +
       '<div class="field"><span>Payé par</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="qm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<div data-acct></div>' +
       '<button class="btn full" id="qGo">Enregistrer le paiement</button>',
       function (el, close) {
+        if (window.SU_ACCT) window.SU_ACCT.mount(el, p.site);
         el.querySelector('#qGo').onclick = function () {
           var amt = Math.round(+el.querySelector('#qA').value || 0), m = el.querySelector('input[name=qm]:checked').value;
           if (!(amt > 0) || amt > p.left) return a.toast('Montant entre 1 et ' + a.fmt(p.left) + ' F');
           this.disabled = true;
-          a.db.collection('supplierPayments').add({ purchaseId: p.id, purchaseNo: p.no, supplierId: p.supplierId, supplierName: p.supplierName || '', act: p.act || SU_ACT_OF((p.items || []).map(function (l) { return { cat: l.cat, qty: l.qty, price: l.cost }; })), amount: amt, mode: m, by: a.S.email, byName: a.myName(), at: a.TS() })
+          a.db.collection('supplierPayments').add({ purchaseId: p.id, purchaseNo: p.no, supplierId: p.supplierId, supplierName: p.supplierName || '', act: p.act || SU_ACT_OF((p.items || []).map(function (l) { return { cat: l.cat, qty: l.qty, price: l.cost }; })), amount: amt, mode: m, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', by: a.S.email, byName: a.myName(), at: a.TS() })
             .then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(amt) + ' F à ' + (p.supplierName || 'un fournisseur') + ' (' + PAY[m] + ', ' + p.no + ')'); close(); a.toast('Paiement enregistré'); })
             .catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
@@ -346,10 +348,12 @@
       '<label class="field"><span>Catégorie</span><select class="input" id="xC">' + Object.keys(EXP).map(function (k) { return '<option value="' + k + '">' + EXP[k] + '</option>'; }).join('') + '</select></label>' +
       '<div class="grid2f"><label class="field"><span>Montant (F)</span><input class="input" id="xA" type="number" inputmode="numeric" min="0"></label><label class="field"><span>Date</span><input class="input" id="xD" type="date" value="' + today + '"></label></div>' +
       '<div class="field"><span>Payé par</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="xm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<div data-acct></div>' +
       '<label class="field"><span>Détail</span><input class="input" id="xN" maxlength="160" placeholder="ex. Gasoil camion, facture Senelec novembre"></label>' +
       '<div class="field"><span>Photo du reçu</span><div class="row"><span id="xPh" class="muted small">Aucune photo.</span><label class="btn ghost sm">Prendre ou choisir<input type="file" id="xF" accept="image/*" capture="environment" hidden></label></div></div>' +
       '<button class="btn full" id="xGo">Enregistrer</button>',
       function (el, close) {
+        if (window.SU_ACCT) window.SU_ACCT.mount(el, '');
         el.querySelector('#xF').onchange = function () {
           var f = this.files[0]; if (!f) return; var img = new Image(), url = URL.createObjectURL(f);
           img.onload = function () { var k = Math.min(1, 900 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); photo = c.toDataURL('image/jpeg', 0.6); URL.revokeObjectURL(url); el.querySelector('#xPh').innerHTML = '<img src="' + photo + '" alt="Reçu" style="width:56px;height:56px;object-fit:cover;border-radius:8px">'; };
@@ -359,7 +363,7 @@
           var amt = Math.round(+el.querySelector('#xA').value || 0), cat = el.querySelector('#xC').value, btn = this;
           if (!(amt > 0)) return a.toast('Écrivez le montant');
           btn.disabled = true;
-          a.db.collection('expenses').add({ cat: cat, act: el.querySelector('input[name=xa]:checked').value, amount: amt, date: el.querySelector('#xD').value || today, mode: el.querySelector('input[name=xm]:checked').value, note: el.querySelector('#xN').value.trim(), photo: photo, status: 'ok', by: a.S.email, byName: a.myName(), at: a.TS() })
+          a.db.collection('expenses').add({ cat: cat, act: el.querySelector('input[name=xa]:checked').value, amount: amt, date: el.querySelector('#xD').value || today, mode: el.querySelector('input[name=xm]:checked').value, note: el.querySelector('#xN').value.trim(), photo: photo, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', status: 'ok', by: a.S.email, byName: a.myName(), at: a.TS() })
             .then(function () { a.log('argent', a.myName() + ' a noté une dépense (' + SU_ACTS[el.querySelector('input[name=xa]:checked').value] + ') : ' + EXP[cat] + ' · ' + a.fmt(amt) + ' F'); close(); a.toast('Dépense enregistrée'); })
             .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };

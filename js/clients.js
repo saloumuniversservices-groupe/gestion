@@ -428,14 +428,16 @@
     a.sheet('<h2>Paiement de ' + a.esc(name) + '</h2><div class="card kpi" style="text-align:center"><div class="t">Reste à payer</div><div class="v warn">' + a.fmt(due) + ' F</div></div>' +
       '<label class="field"><span>Montant reçu (F)</span><input class="input" id="yA" type="number" inputmode="numeric" value="' + due + '"></label>' +
       '<div class="field"><span>Payé par</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="ym" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<div data-acct></div>' +
       '<div class="small muted">Le paiement solde d\'abord les factures les plus anciennes.</div><button class="btn full" id="yGo">Enregistrer le paiement</button>',
       function (el, close) {
+        if (window.SU_ACCT) window.SU_ACCT.mount(el, (open[0] || {}).site);
         el.querySelector('#yGo').onclick = function () {
           var amt = Math.round(+el.querySelector('#yA').value || 0), mode = el.querySelector('input[name=ym]:checked').value;
           if (!(amt > 0)) return a.toast('Écrivez le montant');
           if (amt > due) return a.toast('Le montant dépasse ce que le client doit (' + a.fmt(due) + ' F)');
-          var b = a.db.batch(), left = amt, list = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); });
-          list.forEach(function (s) { if (left <= 0) return; var part = Math.min(left, s.left); left -= part; b.set(a.db.collection('payments').doc(), { saleId: s.id, saleNo: s.no, clientKey: key, clientName: name, amount: part, mode: mode, act: s.act || SU_ACT_OF(s.items), by: a.S.email, byName: a.myName(), at: a.TS() }); });
+          var b = a.db.batch(), left = amt, acct = window.SU_ACCT ? window.SU_ACCT.read(el) : '', list = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); });
+          list.forEach(function (s) { if (left <= 0) return; var part = Math.min(left, s.left); left -= part; b.set(a.db.collection('payments').doc(), { saleId: s.id, saleNo: s.no, clientKey: key, clientName: name, amount: part, mode: mode, acct: acct, act: s.act || SU_ACT_OF(s.items), by: a.S.email, byName: a.myName(), at: a.TS() }); });
           this.disabled = true;
           b.commit().then(function () { a.log('argent', a.myName() + ' a encaissé ' + a.fmt(amt) + ' F de ' + name + ' (' + PAY[mode] + ', crédit)'); close(); a.toast('Paiement enregistré'); })
             .catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
