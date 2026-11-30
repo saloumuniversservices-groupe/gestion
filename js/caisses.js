@@ -108,23 +108,59 @@
     if (!a.can(['comptable'])) { a.shell('caisses', '<div class="card"><div class="empty">Réservé au gérant et au comptable.</div></div>'); return; }
     a.shell('caisses', '<div class="stack"><div class="head"><div><h1>Comptes de caisse</h1><div class="muted">Les cinq comptes de l\'entreprise. Chaque vente, paiement et dépense va dans son compte, avec le nom de celui qui l\'a enregistré. La main d\'œuvre et le diagnostic se remplissent tout seuls à partir des factures.</div></div>' + (a.S.owner || a.can(['patron']) ? '<button class="btn" id="cmNew">' + a.I.plus + 'Apport, retrait, banque</button>' : '') + '</div>' +
       '<div id="cmOld"></div>' +
-      '<div class="at-sec">Argent du nouveau logiciel, par moyen de paiement</div>' +
-      '<div class="grid4" id="cmK"><div class="card"><div class="empty">Calcul…</div></div></div>' +
+      '<div class="at-sec">Où est l\'argent</div><div id="cmW"></div>' +
+      '<div class="cm-grid cm-means" id="cmK"><div class="card"><div class="empty">Calcul…</div></div></div><div id="cmSp"></div>' +
       '<div class="chips" id="cmP">' + [['jour', "Aujourd'hui"], ['7j', '7 jours'], ['mois', 'Ce mois'], ['tout', 'Tout']].map(function (p) { return '<button class="chip' + (per === p[0] ? ' on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="grid4" id="cmIO"></div><div class="card"><div class="card-h">Mouvements</div><div class="list" id="cmL"></div></div></div>');
+      '<div class="cm-ios" id="cmIO"></div><div class="card"><div class="card-h">Mouvements</div><div class="list" id="cmL"></div></div></div>');
     var MV = [];
+    var MLOOK = { especes: ['#e3efdc', '#24561c', '<path d="M3 7h18v10H3z"/><circle cx="12" cy="12" r="2.6"/><path d="M6 10v4M18 10v4"/>'], wave: ['#e1edf9', '#17497f', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'], om: ['#fae9e2', '#7d3115', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'], banque: ['#ecebfc', '#3a3187', '<path d="M4 10l8-5 8 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'] };
+    var splitSheet = function (M, expect) {
+      var F = function (v) { return (v < 0 ? '− ' : '') + a.fmt(Math.abs(Math.round(v))) + ' F'; };
+      a.sheet('<h2>Répartir le solde de départ</h2><div class="note">À faire une seule fois, après avoir compté l\'argent réel. Écrivez combien il y a dans chaque endroit. Ensuite, ce ne sera plus modifiable.</div>' +
+        ACC.map(function (c) { return '<label class="field"><span>' + c[1] + ' (F)</span><input class="input" data-sp="' + c[0] + '" type="number" inputmode="numeric" min="0" placeholder="0"></label>'; }).join('') +
+        '<div class="card list"><div class="item"><span class="grow muted">Total dans le logiciel</span><b>' + F(expect) + '</b></div><div class="item"><span class="grow muted">Total que vous avez écrit</span><b id="spT">0 F</b></div><div class="item"><span class="grow"><b>Écart</b></span><b id="spD">—</b></div></div>' +
+        '<div id="spWhy" hidden><div class="note" style="margin-top:8px">Le total compté n\'est pas celui du logiciel. Si vous enregistrez, le logiciel repartira du total compté : l\'écart sera ajouté ou retiré du compte ' + esc(M.name) + ', une seule fois, avec votre motif.</div><label class="field"><span>Motif de l\'écart *</span><input class="input" id="spR" maxlength="160" placeholder="ex. comptage réel du 2 décembre"></label></div>' +
+        '<button class="btn full" id="spGo" style="margin-top:8px">Enregistrer la répartition</button><button class="btn ghost full" id="spNo" style="margin-top:8px">Fermer</button>',
+        function (sh, close) {
+          sh.querySelector('#spNo').onclick = close; var busy = false;
+          var read = function () { var o = {}, t = 0; ACC.forEach(function (c) { var v = Math.max(0, Math.round(+sh.querySelector('[data-sp="' + c[0] + '"]').value || 0)); o[c[0]] = v; t += v; }); o.total = t; return o; };
+          var show = function () { var o = read(), d = o.total - expect; sh.querySelector('#spT').textContent = F(o.total); sh.querySelector('#spD').textContent = d ? (d > 0 ? '+ ' : '− ') + a.fmt(Math.abs(d)) + ' F' : 'aucun, c\'est juste'; sh.querySelector('#spD').style.color = d ? '#c1502a' : '#24561c'; sh.querySelector('#spWhy').hidden = !d; };
+          sh.querySelectorAll('[data-sp]').forEach(function (n) { n.oninput = show; }); show();
+          sh.querySelector('#spGo').onclick = function () {
+            var o = read(), d = o.total - expect, why = sh.querySelector('#spR').value.trim();
+            if (!o.total) return a.toast('Écrivez les montants comptés');
+            if (d && why.length < 4) return a.toast('Écrivez le motif de l\'écart');
+            if (busy) return; busy = true;
+            var up = { startSplit: { especes: o.especes, wave: o.wave, om: o.om, banque: o.banque, total: o.total, expected: Math.round(expect), at: Date.now(), by: a.S.email, byName: a.myName() } };
+            if (d) up.startAdjust = { amount: d, reason: why, at: Date.now(), by: a.S.email, byName: a.myName() };
+            a.db.collection('accounts').doc(M.id).update(up).then(function () {
+              a.log('argent', a.myName() + ' a réparti le solde de départ : espèces ' + a.fmt(o.especes) + ' F, Wave ' + a.fmt(o.wave) + ' F, Orange Money ' + a.fmt(o.om) + ' F, banque ' + a.fmt(o.banque) + ' F' + (d ? ' · écart avec le logiciel ' + (d > 0 ? '+' : '−') + a.fmt(Math.abs(d)) + ' F (' + why + ')' : ''));
+              close(); a.toast('Répartition enregistrée');
+            }).catch(function (e) { busy = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+          };
+        });
+    };
     var draw = function () {
       var bal = {}; ACC.forEach(function (c) { bal[c[0]] = 0; }); MV.forEach(function (m) { bal[m.acc] = (bal[m.acc] || 0) + m.amt; });
-      document.getElementById('cmK').innerHTML = ACC.map(function (c) { var v = bal[c[0]] || 0; return '<div class="card kpi"><div class="t">' + c[1] + '</div><div class="v' + (v < 0 ? ' warn' : '') + '">' + a.fmt(v) + ' F</div><div class="small muted">en ce moment</div></div>'; }).join('');
+      var M = window.SU_ACCT.mainDoc ? window.SU_ACCT.mainDoc() : null, SP = M && M.startSplit, boss = !!a.S.owner || a.can(['patron']);
+      var st = window.SU_ACCT.state ? window.SU_ACCT.state() : [], tot = st.reduce(function (t, c) { return t + c.bal; }, 0), expect = tot - MV.reduce(function (t, m) { return t + m.amt; }, 0);
+      var wEl = document.getElementById('cmW'), sEl = document.getElementById('cmSp');
+      if (wEl) wEl.innerHTML = M && !SP && Math.round(expect) ? '<div class="cm-warn">Le solde de départ (' + a.fmt(Math.round(expect)) + ' F) n\'est pas encore réparti entre les espèces, Wave, Orange Money et la banque. Le gérant le répartit une seule fois, après avoir compté.</div>' : '';
+      if (sEl) { sEl.innerHTML = M && !SP && boss && Math.round(expect) ? '<button type="button" class="btn full" id="cmSpB" style="margin:10px 0 2px">Répartir le solde de départ</button>' : (SP ? '<div class="small muted" style="margin:8px 2px 0">Solde de départ réparti le ' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short' }).format(new Date(SP.at))) + ' par ' + esc(SP.byName || String(SP.by || '').split('@')[0]) + '.</div>' : ''); var sb = document.getElementById('cmSpB'); if (sb) sb.onclick = function () { splitSheet(M, expect); }; }
+      document.getElementById('cmK').innerHTML = ACC.map(function (c) {
+        var L = MLOOK[c[0]], v = (bal[c[0]] || 0) + (SP ? (+SP[c[0]] || 0) : 0), wait = M && !SP && Math.round(expect);
+        return '<div class="cm-ac cm-mean"><span class="cm-ic" style="background:' + L[0] + ';color:' + L[1] + '"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + L[2] + '</svg></span><span class="cm-tx"><b>' + c[1] + '</b><span class="small muted">' + (wait ? (bal[c[0]] ? 'depuis le départ : ' + (bal[c[0]] < 0 ? '− ' : '+ ') + a.fmt(Math.abs(bal[c[0]])) + ' F' : 'départ pas encore réparti') : 'en ce moment') + '</span></span><span class="cm-am"><b class="' + (v < 0 ? 'neg' : '') + '">' + (wait ? 'à répartir' : (v < 0 ? '− ' : '') + a.fmt(Math.abs(v)) + ' F') + '</b></span></div>';
+      }).join('');
       var now = new Date(), from = per === 'jour' ? new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() : per === '7j' ? Date.now() - 7 * 864e5 : per === 'mois' ? new Date(now.getFullYear(), now.getMonth(), 1).getTime() : 0;
       var l = MV.filter(function (m) { return m.t >= from; }), inn = l.filter(function (m) { return m.amt > 0; }).reduce(function (t, m) { return t + m.amt; }, 0), out = l.filter(function (m) { return m.amt < 0; }).reduce(function (t, m) { return t - m.amt; }, 0);
-      document.getElementById('cmIO').innerHTML = '<div class="card kpi"><div class="t">Entrées</div><div class="v ok">' + a.fmt(inn) + ' F</div></div><div class="card kpi"><div class="t">Sorties</div><div class="v warn">' + a.fmt(out) + ' F</div></div><div class="card kpi"><div class="t">Différence</div><div class="v">' + a.fmt(inn - out) + ' F</div></div>';
+      document.getElementById('cmIO').innerHTML = '<div class="cm-io in"><span>Entré</span><b>+ ' + a.fmt(inn) + ' F</b></div><div class="cm-io out"><span>Sorti</span><b>− ' + a.fmt(out) + ' F</b></div><div class="cm-io"><span>Reste sur la période</span><b>' + (inn - out < 0 ? '− ' : '+ ') + a.fmt(Math.abs(inn - out)) + ' F</b></div>';
       document.getElementById('cmL').innerHTML = l.length ? l.slice(0, 200).map(function (m) { return '<div class="item"><div class="grow"><span class="ellipsis" style="display:block">' + esc(m.label) + '</span><div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(m.t))) + ' · ' + esc(NAME[m.acc] || m.acc) + (m.acct && window.SU_ACCT.name(m.acct) ? ' · compte ' + esc(window.SU_ACCT.name(m.acct)) : '') + (m.by ? ' · par ' + esc(String(m.by).split('@')[0]) : '') + '</div></div><b style="color:var(--' + (m.amt < 0 ? 'orange' : 'vert') + ')">' + (m.amt > 0 ? '+' : '−') + ' ' + a.fmt(Math.abs(m.amt)) + ' F</b></div>'; }).join('') : '<div class="empty">Aucun mouvement sur cette période.</div>';
     };
     var setMV = function () {};
     var reload = function () { load().then(function (m) { MV = m; draw(); setMV(m); }); };
     reload();
     setMV = oldAccounts(document.getElementById('cmOld'), function () { return MV; });
+    window.SU_ACCT.onDraw = function () { if (document.getElementById('cmK')) draw(); };
     document.getElementById('cmP').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; per = b.dataset.p; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     /* Le gérant seul peut noter un apport, un retrait ou un dépôt en banque, avec un motif. */
     var nb = document.getElementById('cmNew'); if (nb) nb.onclick = function () { moveSheet(reload); };
@@ -138,7 +174,7 @@
     var LASTN = {};
     var moved = function (c) { return MVs.filter(function (m) { return m.acct === c.id; }).reduce(function (t, m) { return t + m.amt; }, 0); };
     var adj = function (c) { return c.adjust && c.adjust.on ? (+c.adjust.amount || 0) : 0; };
-    var bal = function (c) { return (+c.opening || 0) + adj(c) + fixes.filter(function (f) { return f.accId === c.id; }).reduce(function (t, f) { return t + (+f.amount || 0); }, 0) + moved(c); };
+    var bal = function (c) { return (+c.opening || 0) + adj(c) + (c.startAdjust ? (+c.startAdjust.amount || 0) : 0) + fixes.filter(function (f) { return f.accId === c.id; }).reduce(function (t, f) { return t + (+f.amount || 0); }, 0) + moved(c); };
     var draw = function () {
       if (!el.isConnected) return;
       if (!accs.length) { el.innerHTML = ''; return; }
@@ -166,6 +202,7 @@
       el.innerHTML = '<div class="cm-hero"><div><div class="cm-hl">Argent de l\'entreprise</div><div class="cm-ht" data-n="' + Math.round(tot) + '" data-k="total">' + F(tot) + '</div><div class="cm-hs">' + (op.length || accs.length) + ' compte' + ((op.length || accs.length) > 1 ? 's' : '') + '</div></div>' + (boss && accs.length > 1 ? '<button type="button" class="btn sm" id="cmXf">Transférer</button>' : '') + '</div>' +
         '<div class="cm-grid">' + (op.length ? op : accs).map(card).join('') + '</div>' +
         (op.length && cl.length ? '<details style="margin-top:8px"' + (cl.some(function (c) { return Math.round(bal(c)); }) ? ' open' : '') + '><summary class="small muted" style="cursor:pointer;padding:6px 2px">Anciens comptes fermés (' + cl.length + ') : leur histoire reste lisible</summary><div class="cm-grid" style="margin-top:6px">' + cl.map(card).join('') + '</div></details>' : '');
+      if (window.SU_ACCT.onDraw) { try { window.SU_ACCT.onDraw(); } catch (e) {} }
       /* Les chiffres glissent vers leur nouvelle valeur au lieu de sauter. */
       el.querySelectorAll('[data-n]').forEach(function (n) {
         var k = n.dataset.k, to = +n.dataset.n, from = LASTN[k]; LASTN[k] = to;
@@ -181,6 +218,7 @@
       a.sheet('<h2>' + esc(c.name) + '</h2><div class="muted small">' + (c.closed ? 'Ancien compte, fermé' : esc(c.full || 'Compte de l\'entreprise')) + (c.num ? ' · ' + esc(c.num) : '') + '</div>' +
         '<div class="card list" style="margin-top:10px"><div class="item"><span class="grow muted">' + (c.closed ? 'Solde repris de l\'ancien logiciel' : 'Solde de départ') + (c.openingAt ? ' · ' + esc(c.openingAt.slice(8, 10) + '/' + c.openingAt.slice(5, 7) + '/' + c.openingAt.slice(0, 4)) : '') + '</span><span>' + F(+c.opening || 0) + '</span></div>' +
         mine.map(function (f) { var undone = f.xfer && fixes.some(function (g) { return g.cancelOf === f.xfer; }); return '<div class="item"><span class="grow">' + (f.xfer ? '<b>' + (f.cancelOf ? 'Transfert annulé' : 'Transfert') + (f.amount < 0 ? ' vers ' : ' depuis ') + esc(f.peerName || '') + '</b> · ' : '') + esc(f.reason || '') + (false ? ' <button type="button" class="btn sm ghost danger" data-ux="' + esc(f.xfer) + '">Annuler</button>' : '') + (undone ? ' <span class="badge out">annulé</span>' : '') + '<div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(f.at || 0))) + ' · ' + esc(f.byName || f.by || '') + '</div></span><b style="color:var(--' + (f.amount < 0 ? 'orange' : 'vert') + ')">' + (f.amount < 0 ? '− ' : '+ ') + a.fmt(Math.abs(f.amount)) + ' F</b></div>'; }).join('') +
+        (c.startAdjust ? '<div class="item"><span class="grow">Écart au comptage de départ<div class="small muted">' + esc(c.startAdjust.reason || '') + ' · ' + esc(c.startAdjust.byName || '') + '</div></span><b>' + ((+c.startAdjust.amount || 0) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(+c.startAdjust.amount || 0)) + ' F</b></div>' : '') +
         (c.adjust ? '<div class="item"><span class="grow">' + esc(c.adjust.reason || 'Paiements sans compte rangés') + '<div class="small muted">' + esc(c.adjust.detail || '') + (c.adjust.on ? '' : ' · retiré, ne compte plus') + '</div></span><b style="' + (c.adjust.on ? '' : 'text-decoration:line-through;opacity:.6') + '">' + ((+c.adjust.amount || 0) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(+c.adjust.amount || 0)) + ' F</b>' + (false ? '<button type="button" class="btn sm ghost' + (c.adjust.on ? ' danger' : '') + '" id="fxAdj">' + (c.adjust.on ? 'Retirer' : 'Remettre') + '</button>' : '') + '</div>' : '') +
         MVs.filter(function (m) { return m.acct === c.id; }).slice(0, 60).map(function (m) { return '<div class="item"><span class="grow">' + esc(m.label) + '<div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(m.t))) + ' · ' + esc(NAME[m.acc] || m.acc) + (m.by ? ' · par ' + esc(String(m.by).split('@')[0]) : '') + '</div></span><b style="color:var(--' + (m.amt < 0 ? 'orange' : 'vert') + ')">' + (m.amt > 0 ? '+ ' : '− ') + a.fmt(Math.abs(m.amt)) + ' F</b></div>'; }).join('') +
         (moved(c) ? '<div class="item"><span class="grow muted">Total des ventes, paiements et sorties</span><span>' + (moved(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(moved(c))) + ' F</span></div>' : '') +
@@ -218,6 +256,7 @@
       b.set(db.collection('accountFixes').doc(), Object.assign({ accId: to.id, accName: to.name, peer: from.id, peerName: from.name, amount: amt, before: bal(to), after: bal(to) + amt }, base));
       return b.commit();
     };
+    window.SU_ACCT.mainDoc = function () { return accs.filter(function (c) { return c.main && !c.closed; })[0] || null; };
     window.SU_ACCT.state = function () { return accs.map(function (c) { return { id: c.id, name: c.name, closed: !!c.closed, main: !!c.main, agro: !!c.agro, bal: Math.round(bal(c)) }; }); };
     window.SU_ACCT.xfer = function (fromId, toId, amt, why) { var f = accs.filter(function (c) { return c.id === fromId; })[0], t = accs.filter(function (c) { return c.id === toId; })[0]; if (!boss || !f || !t || !(amt > 0)) return Promise.reject(new Error('transfert')); return writeXfer(f, t, Math.round(amt), why); };
     var xferSheet = function () {
