@@ -192,12 +192,15 @@ async function waRoutes(req, env, url, origin) {
       return out({ ok: r.ok, data: r.data, apps: l.data }, r.ok ? 200 : 502, origin);
     }
     if (url.pathname === '/wa/setup/log') {
-      // Les 60 derniers rapports ; ceux de plus de 30 jours sont effacés.
+      // Les 400 derniers rapports ; ceux de plus de 30 jours sont effacés.
       const prefix = 'wa-log/' + (await hookKey(env)) + '/', l = await env.MEDIA.list({ prefix, limit: 1000 });
       const objs = l.objects.sort((x, y) => (x.key < y.key ? 1 : -1)), old = objs.filter(o => Date.now() - new Date(o.uploaded).getTime() > 30 * 864e5).map(o => o.key);
       if (old.length) await env.MEDIA.delete(old.slice(0, 500));
-      const items = [];
-      for (const o of objs.slice(0, 60)) { const x = await env.MEDIA.get(o.key); if (x) { try { items.push(JSON.parse(await x.text())); } catch (e) {} } }
+      const items = [], pick = objs.filter(o => Date.now() - new Date(o.uploaded).getTime() <= 30 * 864e5).slice(0, 400);
+      for (let i = 0; i < pick.length; i += 25) {
+        const part = await Promise.all(pick.slice(i, i + 25).map(o => env.MEDIA.get(o.key).then(x => x ? x.text() : '').catch(() => '')));
+        part.forEach(t => { if (t) { try { items.push(JSON.parse(t)); } catch (e) {} } });
+      }
       return out({ n: objs.length, items }, 200, origin);
     }
     if (url.pathname === '/wa/setup/info') {
