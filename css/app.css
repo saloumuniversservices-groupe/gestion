@@ -702,3 +702,5 @@ html[data-theme=dark] .tb-pos,html[data-theme=dark] .tb-mh,html[data-theme=dark]
 html[data-theme=dark] .side-head img,html[data-theme=dark] .db-top img,html[data-theme=dark] .tb-mh img{filter:none}
 html[data-theme=dark] .db-top .db-alp{filter:invert(1) hue-rotate(180deg)}
 html[data-theme=dark] .db-top .db-alp img{filter:invert(1) hue-rotate(180deg)}
+/* Le menu du nom passe au-dessus de la boîte des alertes */
+.db-top .db-alw{z-index:15}
