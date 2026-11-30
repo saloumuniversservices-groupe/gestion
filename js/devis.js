@@ -5,9 +5,14 @@
   window.SU_VIEWS = window.SU_VIEWS || {};
   function A() { return window.SU; }
   var st = { f: 'ouverts', q: '' };
-  var ST = { attente: ['En attente', 'warn'], accepte: ['Accepté', ''], vendu: ['Transformé en vente', ''], refuse: ['Refusé', 'grey'], ancien: ['En attente', 'warn'] };
-  /* Les devis repris de l'ancien logiciel y étaient tous « en attente » : ils sont rangés avec les autres, avec leurs articles. */
-  function isOpen(d) { return d.status === 'attente' || d.status === 'accepte' || d.status === 'ancien'; }
+  var ST = { attente: ['En attente', 'warn'], accepte: ['Accepté', ''], vendu: ['Transformé en vente', ''], refuse: ['Refusé', 'grey'], ancien: ['À trier', 'warn'], nonexec: ['Non exécuté', 'grey'] };
+  /* Un devis ne reste pas en attente sans fin : après sa durée de validité il est « dépassé » et il faut décider.
+     Les devis repris de l'ancien logiciel sont « à trier » : exécuté (transformé en vente, avec sa facture) ou classé non exécuté. Rien n'est effacé. */
+  function isOpen(d) { return d.status === 'attente' || d.status === 'accepte'; }
+  function startOf(d) { var a = A(), t = d.keptAt || d.oldAt || ((a.toDate(d.at) || new Date()).getTime()); return t; }
+  function isLate(d) { return isOpen(d) && Date.now() - startOf(d) > (d.validDays || 15) * 864e5; }
+  function boss() { var a = A(); return !!a.S.owner || a.can(['patron']); }
+  window.SU_QUOTES = { isLate: isLate, isOpen: isOpen };
   function totalOf(items) { return (items || []).reduce(function (t, i) { return t + Math.round((i.qty || 0) * (i.price || 0)); }, 0); }
   function canMake() { return A().can(['vendeur', 'magasinier', 'agro', 'atelier', 'comptable']); }
 
@@ -16,7 +21,7 @@
     var a = A(), esc = a.esc;
     a.shell('devis', '<div class="stack"><div class="head"><div><h1>Devis</h1><div class="muted" id="dvCount">Chargement…</div></div>' + (canMake() ? '<button class="btn" id="dvNew">' + a.I.plus + 'Nouveau devis</button>' : '') + '</div>' +
       '<label class="search">' + a.I.search + '<input id="dvQ" type="search" placeholder="Client, numéro" value="' + esc(st.q) + '"></label>' +
-      '<div class="chips" id="dvF">' + [['ouverts', 'En attente'], ['vendus', 'Transformés'], ['tous', 'Tous']].map(function (c) { return '<button class="chip' + (st.f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="chips" id="dvF">' + [['ouverts', 'En attente'], ['tri', 'À trier'], ['late', 'Dépassés'], ['vendus', 'Transformés'], ['classes', 'Classés'], ['tous', 'Tous']].map(function (c) { return '<button class="chip' + (st.f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       '<div class="grid4" id="dvK"></div><div class="card list" id="dvL"><div class="empty">Chargement…</div></div></div>');
     var all = [];
     var draw = function () {
@@ -25,14 +30,43 @@
       var l = all.filter(function (d) {
         if (st.f === 'ouverts' && !isOpen(d)) return false;
         if (st.f === 'vendus' && d.status !== 'vendu') return false;
+        if (st.f === 'tri' && d.status !== 'ancien') return false;
+        if (st.f === 'late' && !isLate(d)) return false;
+        if (st.f === 'classes' && !(d.status === 'nonexec' || d.status === 'refuse')) return false;
+        if (st.f === 'tous' && (d.status === 'nonexec')) return false;
         return !q || String(d.no).toLowerCase().indexOf(q) >= 0 || String((d.client && d.client.name) || '').toLowerCase().indexOf(q) >= 0;
       });
       var open = all.filter(isOpen), sold = all.filter(function (d) { return d.status === 'vendu'; });
       document.getElementById('dvCount').textContent = all.length + ' devis';
       document.getElementById('dvK').innerHTML = '<div class="card kpi"><div class="t">En attente</div><div class="v">' + a.fmt(open.reduce(function (t, d) { return t + d.total; }, 0)) + ' F</div><div class="small muted">' + open.length + ' devis</div></div>' +
+        (function () { var tri = all.filter(function (d) { return d.status === 'ancien'; }), late = all.filter(isLate); return (tri.length ? '<div class="card kpi"><div class="t">À trier</div><div class="v warn">' + tri.length + '</div><div class="small muted">repris de l\'ancien logiciel</div></div>' : '') + (late.length ? '<div class="card kpi"><div class="t">Dépassés</div><div class="v warn">' + late.length + '</div><div class="small muted">à vendre, prolonger ou classer</div></div>' : ''); })() +
         '<div class="card kpi"><div class="t">Transformés en vente</div><div class="v ok">' + a.fmt(sold.reduce(function (t, d) { return t + d.total; }, 0)) + ' F</div><div class="small muted">' + sold.length + ' devis</div></div>';
+      var fd = function (t) { return t ? esc(new Intl.DateTimeFormat('fr-FR').format(t)) : ''; };
+      if (st.f === 'tri') {
+        var old3 = l.filter(function (d) { return !d.match && Date.now() - startOf(d) > 90 * 864e5; });
+        el.innerHTML = (boss() && old3.length ? '<div class="item" style="background:rgba(31,90,34,.05)"><span class="grow small">' + old3.length + ' devis ont plus de 3 mois et aucune facture trouvée.</span><button class="btn sm" id="dvBulk">Les classer non exécutés</button></div>' : '') +
+          (l.length ? l.slice(0, 400).map(function (d) {
+            var t = d.oldAt ? new Date(d.oldAt) : a.toDate(d.at), m = d.match;
+            return '<div class="item" style="flex-wrap:wrap;gap:8px"><a class="grow" href="#/devis/' + encodeURIComponent(d.id) + '" style="min-width:200px"><b>' + esc(d.no) + '</b> · ' + esc((d.client && d.client.name) || 'Client') + '<div class="small muted">' + fd(t) + ' · ' + a.fmt(d.total) + ' F · ' + (d.items || []).length + ' article(s)</div>' +
+              (m ? '<div class="small" style="color:#1f5a22">Facture trouvée : <b>' + esc(m.sale) + '</b> · ' + a.fmt(m.total) + ' F · ' + esc(m.date || '') + ' · ' + m.ov + ' % des articles</div>' : '<div class="small muted">Aucune facture trouvée pour ce client.</div>') + '</a>' +
+              (canMake() ? '<span class="row" style="gap:6px;flex-wrap:wrap">' + (m ? '<button class="btn sm" data-ty="' + esc(d.id) + '">C\'est cette facture</button><button class="btn sm ghost" data-tn="' + esc(d.id) + '">Ce n\'est pas elle</button>' : '<button class="btn sm ghost" data-tk="' + esc(d.id) + '">Garder en attente</button>') + '<button class="btn sm ghost danger" data-tc="' + esc(d.id) + '">Non exécuté</button></span>' : '') + '</div>';
+          }).join('') : '<div class="empty">Plus aucun devis à trier.</div>');
+        var get = function (id) { return all.filter(function (x) { return x.id === id; })[0]; }, up = function (d, data, msg) { data.updatedAt = Date.now(); data.updatedBy = a.S.email; return a.db.collection('quotes').doc(d.id).update(data).then(function () { a.toast(msg); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
+        var del = firebase.firestore.FieldValue.delete();
+        el.querySelectorAll('[data-ty]').forEach(function (b) { b.onclick = function () { var d = get(b.dataset.ty); b.disabled = true; up(d, { status: 'vendu', saleNo: d.match.sale, sortedBy: a.myName(), sortedAt: Date.now() }, 'Transformé en vente : ' + d.match.sale).then(function () { a.log('ventes', a.myName() + ' a rattaché le devis ' + d.no + ' à la facture ' + d.match.sale); }); }; });
+        el.querySelectorAll('[data-tn]').forEach(function (b) { b.onclick = function () { b.disabled = true; up(get(b.dataset.tn), { match: del, noMatch: true }, 'Facture écartée'); }; });
+        el.querySelectorAll('[data-tk]').forEach(function (b) { b.onclick = function () { var d = get(b.dataset.tk); b.disabled = true; up(d, { status: 'attente', keptAt: Date.now() }, 'Gardé en attente pour ' + (d.validDays || 15) + ' jours'); }; });
+        el.querySelectorAll('[data-tc]').forEach(function (b) { b.onclick = function () { var d = get(b.dataset.tc); b.disabled = true; up(d, { status: 'nonexec', sortedBy: a.myName(), sortedAt: Date.now() }, 'Classé non exécuté').then(function () { a.log('ventes', a.myName() + ' a classé non exécuté le devis ' + d.no); }); }; });
+        var bk = el.querySelector('#dvBulk'); if (bk) bk.onclick = function () {
+          a.sheet('<h2>Classer ' + old3.length + ' devis non exécutés ?</h2><div class="small muted">Ce sont les devis de plus de 3 mois sans aucune facture trouvée. Ils sortent de la liste mais restent gardés dans « Classés » : on peut les remettre en attente.</div><button class="btn full" id="bkGo" style="margin-top:10px">Oui, les classer</button><button class="btn ghost full" id="bkNo" style="margin-top:8px">Non</button>', function (sh, close) {
+            sh.querySelector('#bkNo').onclick = close;
+            sh.querySelector('#bkGo').onclick = function () { this.disabled = true; var b = a.db.batch(), now = Date.now(); old3.slice(0, 450).forEach(function (d) { b.update(a.db.collection('quotes').doc(d.id), { status: 'nonexec', sortedBy: a.myName(), sortedAt: now, updatedAt: now, updatedBy: a.S.email }); }); b.commit().then(function () { a.log('ventes', a.myName() + ' a classé non exécutés ' + old3.length + ' devis de plus de 3 mois'); close(); a.toast(old3.length + ' devis classés'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
+          });
+        };
+        return;
+      }
       el.innerHTML = l.length ? l.slice(0, 600).map(function (d) {
-        var s = ST[d.status] || ST.attente, t = d.oldAt ? new Date(d.oldAt) : a.toDate(d.at);
+        var s = isLate(d) ? ['Dépassé', 'out'] : (ST[d.status] || ST.attente), t = d.oldAt ? new Date(d.oldAt) : a.toDate(d.at);
         return '<a class="item" href="#/devis/' + encodeURIComponent(d.id) + '"><div class="grow"><b>' + esc(d.no) + '</b> · ' + esc((d.client && d.client.name) || 'Client') + '<div class="small muted">' + (t ? esc(new Intl.DateTimeFormat('fr-FR').format(t)) : '') + ' · ' + a.fmt(d.total) + ' F</div></div><span class="badge ' + s[1] + '">' + s[0] + '</span></a>';
       }).join('') : '<div class="empty">Aucun devis pour ce choix.</div>';
     };
@@ -101,15 +135,23 @@
     a.sub(a.db.collection('quotes').doc(id).onSnapshot(function (x) {
       var el = document.getElementById('dv'); if (!el) return;
       if (!x.exists) { el.innerHTML = '<a href="#/devis" class="small">‹ Devis</a><div class="card"><div class="empty">Devis introuvable.</div></div>'; return; }
-      var d = x.data(); d.id = x.id; var s = ST[d.status] || ST.attente, t = d.oldAt ? new Date(d.oldAt) : a.toDate(d.at), open = isOpen(d);
+      var d = x.data(); d.id = x.id; var s = isLate(d) ? ['Dépassé', 'out'] : (ST[d.status] || ST.attente), t = d.oldAt ? new Date(d.oldAt) : a.toDate(d.at), open = isOpen(d);
       el.innerHTML = '<a href="#/devis" class="small">‹ Devis</a><div class="head"><div><h1 style="font-size:22px">' + esc(d.no) + '</h1><div class="muted small">' + esc((d.client && d.client.name) || 'Client') + (d.client && d.client.phone ? ' · ' + esc(d.client.phone) : '') + (d.vehicle ? ' · ' + esc(d.vehicle) : '') + (t ? ' · ' + esc(new Intl.DateTimeFormat('fr-FR').format(t)) : '') + '</div></div><span class="badge ' + s[1] + '">' + s[0] + '</span></div>' +
         '<div class="card list">' + ((d.items || []).length ? d.items.map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name) + ' × ' + a.fmt(i.qty) + '</span><span class="muted">' + a.fmt(i.price) + ' F</span><b>' + a.fmt(Math.round(i.qty * i.price)) + ' F</b></div>'; }).join('') : '<div class="item muted">Aucun article sur ce devis.</div>') + (d.discount > 0 ? '<div class="item"><span class="grow muted">Remise</span><span>− ' + a.fmt(d.discount) + ' F</span></div>' : '') +
         '<div class="item"><b class="grow">Total</b><b>' + a.fmt(d.total) + ' F</b></div></div>' +
         (d.saleNo ? '<div class="note">Transformé en vente : ' + esc(d.saleNo) + '</div>' : '') +
         ((d.items || []).length ? '<button class="btn full wa" id="dPdf">Envoyer le devis en PDF</button>' : '') +
         (open && canMake() && (d.items || []).some(function (i) { return i.pid; }) && a.can(['vendeur', 'magasinier', 'agro']) ? '<button class="btn full" id="dSell">Transformer en vente (caisse)</button>' : '') +
-        (open && canMake() ? '<div class="row" style="gap:8px"><button class="btn ghost grow" id="dEd">Modifier</button><button class="btn ghost grow" id="dNo">Refusé par le client</button></div>' : '');
+        (open && canMake() ? '<div class="row" style="gap:8px"><button class="btn ghost grow" id="dEd">Modifier</button><button class="btn ghost grow" id="dNo">Refusé par le client</button></div>' : '') +
+        (isLate(d) && canMake() ? '<div class="note small">Ce devis a dépassé ses ' + (d.validDays || 15) + ' jours. Décidez : le vendre, le prolonger ou le classer.</div><button class="btn ghost full" id="dKeep">Prolonger de ' + (d.validDays || 15) + ' jours</button>' : '') +
+        ((open || d.status === 'ancien') && canMake() ? '<button class="btn ghost danger full" id="dCls">Classer non exécuté</button>' : '') +
+        ((d.status === 'nonexec' || d.status === 'refuse') && canMake() ? '<button class="btn ghost full" id="dBack">Remettre en attente</button>' : '') +
+        (d.sortedBy ? '<div class="small muted">Trié par ' + esc(d.sortedBy) + '</div>' : '');
       var on = function (k, f) { var b = el.querySelector('#' + k); if (b) b.onclick = f; };
+      var qref = a.db.collection('quotes').doc(d.id), qup = function (data, msg) { data.updatedAt = Date.now(); data.updatedBy = a.S.email; qref.update(data).then(function () { a.toast(msg); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
+      on('dKeep', function () { qup({ keptAt: Date.now() }, 'Devis prolongé'); });
+      on('dCls', function () { qup({ status: 'nonexec', sortedBy: a.myName(), sortedAt: Date.now() }, 'Classé non exécuté'); a.log('ventes', a.myName() + ' a classé non exécuté le devis ' + d.no); });
+      on('dBack', function () { qup({ status: 'attente', keptAt: Date.now() }, 'Remis en attente'); });
       on('dPdf', function () {
         var D = window.SU_DOCS; if (!D) return a.toast('Mettez le logiciel à jour');
         var msg = 'Bonjour ' + ((d.client && d.client.name) || '') + ', voici votre devis ' + d.no + ' : ' + a.fmt(d.total) + ' F. Il est valable ' + (d.validDays || 15) + ' jours.\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe');

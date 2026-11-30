@@ -7,7 +7,7 @@
   window.SU_VIEWS.alertes = function () {
     var a = A(), esc = a.esc, box = {};
     a.shell('alertes', '<div class="stack"><div class="head"><div><h1>Alertes</h1><div class="muted">Ce qui demande une action aujourd\'hui.</div></div></div><div class="stack" id="alL"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
-    var order = ['orders', 'repairs', 'rdv', 'stock', 'debts', 'supp'];
+    var order = ['orders', 'repairs', 'rdv', 'quotes', 'stock', 'debts', 'supp'];
     var draw = function () {
       var el = document.getElementById('alL'); if (!el) return;
       var html = order.map(function (k) { return box[k]; }).filter(Boolean).join('');
@@ -24,6 +24,14 @@
     else box.orders = '';
     if (a.S.owner || can(['atelier', 'comptable'])) a.sub(a.db.collection('repairs').where('status', '==', 'terminee').onSnapshot(function (q) { var r = []; q.forEach(function (d) { var x = d.data(); r.push('<a class="item" href="#/atelier/' + d.id + '"><span class="plate">' + esc(x.plate) + '</span><span class="grow">' + esc(x.model || '') + ' · ' + esc(x.clientName) + '</span><span class="small muted">à facturer</span></a>'); }); card('repairs', 'Véhicules prêts', r, '#/atelier', ''); }, function () { box.repairs = ''; draw(); })); else box.repairs = '';
     if (a.S.owner || can(['atelier'])) a.sub(a.db.collection('appointments').where('date', '==', today()).onSnapshot(function (q) { var r = []; q.forEach(function (d) { var x = d.data(); if (x.status === 'prevu') r.push('<a class="item" href="#/atelier/rdv"><span class="time">' + esc(x.time || '') + '</span><span class="grow">' + esc(x.clientName) + ' · ' + esc(x.plate || '') + ' · ' + esc(x.motif || '') + '</span></a>'); }); card('rdv', 'Rendez-vous d\'aujourd\'hui', r, '#/atelier/rdv', 'grey'); }, function () { box.rdv = ''; draw(); })); else box.rdv = '';
+    /* Devis à décider : dépassés (plus de 15 jours) ou repris de l'ancien logiciel et pas encore triés. */
+    if (window.SU_QUOTES && (a.S.owner || can(['comptable'])))
+      a.sub(a.db.collection('quotes').where('status', 'in', ['attente', 'accepte', 'ancien']).onSnapshot(function (q) {
+        var late = [], tri = 0; q.forEach(function (d) { var x = d.data(); if (x.status === 'ancien') { tri++; return; } if (window.SU_QUOTES.isLate(x)) late.push('<a class="item" href="#/devis/' + encodeURIComponent(d.id) + '"><span class="grow"><b>' + esc(x.no) + '</b> · ' + esc((x.client && x.client.name) || 'Client') + '</span><span class="badge out">dépassé · ' + a.fmt(x.total) + ' F</span></a>'); });
+        if (tri) late.unshift('<a class="item" href="#/devis"><span class="grow"><b>' + tri + ' devis de l\'ancien logiciel à trier</b><div class="small muted">exécuté ou non exécuté</div></span><span class="badge warn">à trier</span></a>');
+        card('quotes', 'Devis à décider', late, '#/devis');
+      }, function () { box.quotes = ''; draw(); }));
+    else box.quotes = '';
     a.sub(SU_DATA.products.onSnapshot(function (q) {
       var r = []; q.forEach(function (d) { if (d.data().hasVariants) return; var p = d.data(), al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0); if (typeof p.qty === 'number' && p.qty <= al) r.push('<a class="item" href="#/stock/' + d.id + '"><span class="grow">' + esc(p.name) + '</span><span class="badge ' + (p.qty <= 0 ? 'out' : 'warn') + '">' + (p.qty <= 0 ? 'rupture' : a.fmt(p.qty) + ' · seuil ' + al) + '</span></a>'); });
       card('stock', 'Stock à commander', r, '#/stock');
