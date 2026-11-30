@@ -769,3 +769,12 @@ html[data-theme=dark] .content:has(.db-top) .topbar .tb-menu,html[data-theme=dar
   .content:has(.db-top) .db-top .db-up{grid-area:u}
   .content:has(.db-top) .db-top .db-alw{flex:none;align-self:center}
 }
+/* ---------- Le logo en entier sur toutes les bandes vertes, comme dans la boîte des alertes ---------- */
+.db-top::before,.content:has(.db-top) .db-top::before{background:url(../img/logo-su.png) 50% 50%/auto 88% no-repeat;opacity:.2}
+.menu>a[href="#/accueil"]::before{background:url(../img/logo-su.png) calc(100% - 12px) 50%/auto 80% no-repeat;opacity:.26}
+.side-head::before{background:url(../img/logo-su.png) calc(100% - 10px) 50%/auto 78% no-repeat;opacity:.2}
+.tb-mh{position:relative;overflow:hidden}
+.tb-mh::before{content:"";position:absolute;inset:0;background:url(../img/logo-su.png) calc(100% - 10px) 50%/auto 80% no-repeat;filter:grayscale(1) invert(1);mix-blend-mode:screen;opacity:.22;pointer-events:none}
+.tb-mh>*{position:relative;z-index:1}
+@media (min-width:1200px){.layout:has(.db-top) .side-head::before{display:none}}
+@media (min-width:900px){.layout.fold .side-head::before,.layout.fold .menu>a[href="#/accueil"]::before{display:none}}
