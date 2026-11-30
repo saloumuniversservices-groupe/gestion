@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '113';
+  var APP_V = '114';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -320,9 +320,24 @@
       ((location.hash.replace(/^#\/?/, '') || 'accueil') !== 'accueil' ? '<button type="button" class="go-back" id="goBack" aria-label="Retour à la page d\'avant"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Retour</span></button>' : '') +
       '<div class="crumb">' + crumb + '</div>' +
       (roleIn(['comptable', 'atelier']) ? '<div class="gs"><label class="gs-in">' + I.search + '<input id="gsq" type="search" autocomplete="off" placeholder="Client ou véhicule : nom, téléphone, matricule, VIN" aria-label="Chercher un client ou un véhicule"></label><div class="gs-res" id="gsr" hidden></div></div>' : '') +
-      '<div class="top-right"><a class="icon-btn help" href="https://wa.me/221779483690" target="_blank" rel="noopener" aria-label="Aide : écrire au gérant sur WhatsApp" title="Aide : écrire au gérant sur WhatsApp">' + I.help + '</a>' +
-      '<a class="icon-btn" href="#/alertes" aria-label="Alertes">' + I.bell + '<span class="dot" id="bellDot" hidden></span></a>' +
-      '<a class="me" href="#/compte" aria-label="Mon compte">' + esc(initials(myName())) + '</a></div></header>' +
+      '<div class="top-right">' +
+      (roleIn(MENU_ROLES.caisse) ? '<a class="tb-pos" href="#/caisse" title="Ouvrir la caisse pour vendre">' + TB.calc + '<span>Caisse</span></a>' : '') +
+      '<button type="button" class="icon-btn tb-x" id="tbInst" title="Installer l\'application" aria-label="Installer l\'application">' + TB.down + '</button>' +
+      (roleIn(['comptable']) ? '<button type="button" class="icon-btn tb-x" id="tbSum" title="Résumé du jour" aria-label="Résumé du jour">' + TB.pie + '</button>' : '') +
+      '<button type="button" class="icon-btn tb-x" id="tbTheme" title="Mode sombre" aria-label="Mode sombre">' + TB.bulb + '</button>' +
+      '<button type="button" class="icon-btn tb-x" id="tbFull" title="Plein écran" aria-label="Plein écran">' + TB.full + '</button>' +
+      '<a class="icon-btn help tb-x" href="https://wa.me/221779483690" target="_blank" rel="noopener" aria-label="Aide : écrire au gérant sur WhatsApp" title="Aide : écrire au gérant sur WhatsApp">' + I.help + '</a>' +
+      '<a class="icon-btn" href="#/alertes" aria-label="Alertes" title="Alertes">' + I.bell + '<span class="dot" id="bellDot" hidden></span></a>' +
+      '<div class="tb-user"><button type="button" class="tb-ub" id="tbUser" aria-haspopup="true" aria-expanded="false"><span class="me">' + esc(initials(myName())) + '</span><b class="tb-un">' + esc(myName()) + '</b>' + TB.chev + '</button>' +
+      '<div class="tb-menu" id="tbMenu" hidden><div class="tb-mh"><span class="me">' + esc(initials(myName())) + '</span><div><b>' + esc(myName()) + '</b><small>' + esc(roleLabel()) + '</small></div></div>' +
+      '<a href="#/compte">' + I.user + 'Mon compte</a>' +
+      (S.manager ? '<a href="#/parametres">' + TB.gear + 'Paramètres</a>' : '') +
+      (roleIn(['comptable']) ? '<button type="button" class="tb-m" data-do="tbSum">' + TB.pie + 'Résumé du jour</button>' : '') +
+      '<button type="button" class="tb-m" data-do="tbInst">' + TB.down + 'Installer l\'application</button>' +
+      '<button type="button" class="tb-m" data-do="tbTheme">' + TB.bulb + '<span id="tbThemeL">Mode sombre</span></button>' +
+      '<button type="button" class="tb-m" data-do="tbFull">' + TB.full + 'Plein écran</button>' +
+      '<button type="button" class="tb-out" id="tbOut">' + TB.out + 'Se déconnecter</button></div></div>' +
+      '</div></header>' +
       '<main id="main"><div class="page-crumb">' + crumb + '</div>' + body + '</main></div></div>';
     document.getElementById('mOpen').onclick = function () { openMenu(true); };
     var gb = document.getElementById('goBack'); if (gb) gb.onclick = function () { if (S.nav > 1) history.back(); else location.hash = '#/accueil'; };
@@ -339,6 +354,7 @@
       });
     };
     bindMenu();
+    bindTop();
     bindGlobalSearch();
     banner();
     watchOrderCount();
@@ -880,6 +896,88 @@
       '<button class="btn ghost full" id="outBtn">Se déconnecter</button>' +
       '<p class="small muted" style="text-align:center">' + esc(SU_COMPANY.name) + ' · ' + esc(SU_COMPANY.motto) + '</p></div>');
     document.getElementById('outBtn').onclick = function () { signOut(); };
+  }
+
+
+  // ---------- Barre du haut : caisse, installer, résumé du jour, mode sombre, plein écran, compte ----------
+  var SV = function (d) { return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
+  var TB = {
+    calc: SV('<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>'),
+    down: SV('<path d="M12 4v11"/><path d="M7.5 11l4.5 4.5 4.5-4.5"/><path d="M5 20h14"/>'),
+    pie: SV('<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/>'),
+    bulb: SV('<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.300 1.100 2.200h5c0-.900.4-1.600 1.100-2.200A6 6 0 0 0 12 3z"/>'),
+    sun: SV('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.900 4.900l1.400 1.400M17.700 17.700l1.400 1.400M2 12h2M20 12h2M4.900 19.100l1.400-1.400M17.700 6.300l1.400-1.400"/>'),
+    full: SV('<path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/>'),
+    small: SV('<path d="M9 4v5H4"/><path d="M15 4v5h5"/><path d="M9 20v-5H4"/><path d="M15 20v-5h5"/>'),
+    chev: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+    gear: SV('<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.100-1.300l2-1.500-2-3.400-2.300.900a7 7 0 0 0-2.200-1.300L14 3h-4l-.400 2.400a7 7 0 0 0-2.200 1.300l-2.300-.900-2 3.400 2 1.500a7 7 0 0 0 0 2.600l-2 1.500 2 3.400 2.300-.900a7 7 0 0 0 2.200 1.300L10 21h4l.400-2.400a7 7 0 0 0 2.200-1.300l2.300.900 2-3.400-2-1.500c.100-.400.100-.900.100-1.300z"/>'),
+    out: SV('<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M16 8l4 4-4 4"/><path d="M20 12H10"/>')
+  };
+  var installEvt = null;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; });
+  function theme() { try { return localStorage.getItem('su_theme') === 'dark' ? 'dark' : 'light'; } catch (e) { return 'light'; } }
+  function applyTheme(t) {
+    document.documentElement.setAttribute('data-theme', t);
+    var m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', t === 'dark' ? '#0f140e' : '#173d12');
+    var b = document.getElementById('tbTheme'), l = document.getElementById('tbThemeL'), txt = t === 'dark' ? 'Mode clair' : 'Mode sombre';
+    if (b) { b.innerHTML = t === 'dark' ? TB.sun : TB.bulb; b.title = txt; b.setAttribute('aria-label', txt); }
+    if (l) { l.textContent = txt; var ic = l.previousElementSibling; if (ic) ic.outerHTML = t === 'dark' ? TB.sun : TB.bulb; }
+  }
+  applyTheme(theme());
+  function fullNow() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function paintFull() { var b = document.getElementById('tbFull'); if (!b) return; var on = fullNow(), txt = on ? 'Quitter le plein écran' : 'Plein écran'; b.innerHTML = on ? TB.small : TB.full; b.title = txt; b.setAttribute('aria-label', txt); }
+  document.addEventListener('fullscreenchange', paintFull); document.addEventListener('webkitfullscreenchange', paintFull);
+  function daySummary() {
+    var dk = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()), t0 = firebase.firestore.Timestamp.fromDate(new Date(dk + 'T00:00:00Z'));
+    var MODE = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Banque', cheque: 'Chèque', livraison: 'À la livraison' };
+    var line = function (l, v, cls) { return '<div class="item"><span class="grow' + (cls === 'b' ? '' : ' muted') + '">' + (cls === 'b' ? '<b>' + l + '</b>' : l) + '</span><b' + (cls === 'b' ? ' style="font-size:17px"' : '') + '>' + v + '</b></div>'; };
+    sheet('<h2>Résumé du jour</h2><div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', dateStyle: 'full' }).format(new Date())) + '</div><div id="dsB" style="margin-top:10px"><div class="empty">Calcul…</div></div>' +
+      '<a class="btn ghost full" href="#/accueil" id="dsGo" style="margin-top:10px">Voir le tableau de bord</a><button class="btn full" id="dsOk" style="margin-top:8px">Fermer</button>', function (el, close) {
+        el.querySelector('#dsOk').onclick = close; el.querySelector('#dsGo').onclick = close;
+        var safe = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { l.push(d.data()); }); return l; }).catch(function () { return null; }); };
+        Promise.all([safe(db.collection('sales').where('day', '==', dk)), safe(db.collection('payments').where('at', '>=', t0)), safe(db.collection('expenses').where('date', '==', dk))]).then(function (r) {
+          var box = el.querySelector('#dsB'); if (!box) return;
+          if (!r[0] || !r[1] || !r[2]) { box.innerHTML = '<div class="empty">Lecture impossible pour le moment. Réessayez dans un instant.</div>'; return; }
+          var n = 0, tot = 0, credit = 0, cash = {}, add = function (m, v) { if (!v) return; var k = MODE[m] || m || 'Espèces'; cash[k] = (cash[k] || 0) + v; };
+          r[0].forEach(function (s) { if (s.status === 'annulee' || s.legacy) return; n++; tot += s.total || 0; if (s.pay === 'credit') credit += s.total || 0; else add(s.pay, s.total || 0); });
+          var debts = 0, paidOnCredit = 0; r[1].forEach(function (p) { var same = r[0].some(function (s) { return s.no && s.no === p.saleNo; }); if (same) paidOnCredit += p.amount || 0; else debts += p.amount || 0; add(p.mode, p.amount || 0); });
+          var exp = 0; r[2].forEach(function (x) { if (x.status !== 'annulee' && !x.legacy) exp += x.amount || 0; });
+          var inn = Object.keys(cash).reduce(function (t, k) { return t + cash[k]; }, 0), F = function (v) { return fmt(v) + ' F'; };
+          box.innerHTML = '<div class="card list">' + line('Ventes du jour · ' + n + ' facture' + (n > 1 ? 's' : ''), F(tot), 'b') + line('dont vendu à crédit, pas encore payé', F(Math.max(0, credit - paidOnCredit))) + '</div>' +
+            '<div class="card list" style="margin-top:10px">' + line('Argent reçu aujourd\'hui', F(inn), 'b') + Object.keys(cash).map(function (k) { return line(esc(k), F(cash[k])); }).join('') + (debts ? line('dont anciennes dettes payées', F(debts)) : '') + '</div>' +
+            '<div class="card list" style="margin-top:10px">' + line('Dépenses du jour', F(exp)) + line('Reçu moins dépenses', (inn - exp < 0 ? '− ' : '') + F(Math.abs(inn - exp)), 'b') + '</div>' +
+            '<div class="small muted" style="margin-top:8px">Le bénéfice réel (avec le prix d\'achat des pièces) se lit sur le tableau de bord.</div>';
+        });
+      });
+  }
+  function bindTop() {
+    var $ = function (id) { return document.getElementById(id); }, menu = $('tbMenu'), ub = $('tbUser');
+    var shut = function () { if (menu && !menu.hidden) { menu.hidden = true; ub.setAttribute('aria-expanded', 'false'); } };
+    if (ub) ub.onclick = function (e) { e.stopPropagation(); menu.hidden = !menu.hidden; ub.setAttribute('aria-expanded', String(!menu.hidden)); };
+    if (!bindTop.done) { bindTop.done = true; document.addEventListener('click', function (e) { var m = document.getElementById('tbMenu'); if (m && !m.hidden && !m.contains(e.target)) { m.hidden = true; var u = document.getElementById('tbUser'); if (u) u.setAttribute('aria-expanded', 'false'); } }); }
+    var act = {
+      tbInst: function () {
+        if (installEvt) { installEvt.prompt(); installEvt.userChoice.then(function () { installEvt = null; }); return; }
+        var alone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+        sheet('<h2>Installer l\'application</h2>' + (alone ? '<div class="muted">L\'application est déjà installée sur cet appareil.</div>' :
+          '<div class="muted">Pour ouvrir le logiciel comme une application, avec son icône :</div><div class="card list" style="margin-top:10px">' +
+          '<div class="item"><span class="grow"><b>Ordinateur (Chrome ou Edge)</b><div class="small muted">Touchez les trois points en haut à droite du navigateur, puis « Applications » ou « Installer Gestion SU ».</div></span></div>' +
+          '<div class="item"><span class="grow"><b>Téléphone Android</b><div class="small muted">Touchez les trois points du navigateur, puis « Ajouter à l\'écran d\'accueil ».</div></span></div>' +
+          '<div class="item"><span class="grow"><b>iPhone</b><div class="small muted">Dans Safari, touchez le bouton de partage, puis « Sur l\'écran d\'accueil ».</div></span></div></div>') +
+          '<button class="btn full" id="inOk" style="margin-top:10px">Fermer</button>', function (el, close) { el.querySelector('#inOk').onclick = close; });
+      },
+      tbSum: daySummary,
+      tbTheme: function () { var t = theme() === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('su_theme', t); } catch (e) {} applyTheme(t); },
+      tbFull: function () {
+        var d = document, el = d.documentElement;
+        if (fullNow()) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+        else { var rq = el.requestFullscreen || el.webkitRequestFullscreen; if (rq) { var pr = rq.call(el); if (pr && pr.catch) pr.catch(function () { toast('Plein écran impossible sur cet appareil'); }); } else toast('Plein écran impossible sur cet appareil'); }
+      }
+    };
+    Object.keys(act).forEach(function (k) { var b = $(k); if (b) b.onclick = act[k]; });
+    if (menu) { menu.querySelectorAll('[data-do]').forEach(function (b) { b.onclick = function () { shut(); act[b.dataset.do](); }; }); menu.querySelectorAll('a').forEach(function (x) { x.onclick = shut; }); }
+    var out = $('tbOut'); if (out) out.onclick = function () { shut(); signOut(); };
+    applyTheme(theme()); paintFull();
   }
 
   // ---------- Outils partagés avec les modules (stock, commandes, caisse) ----------

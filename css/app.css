@@ -663,3 +663,42 @@ table td,table th{color:var(--encre)}
 .db-alb::after,.db-top .db-alb::after{display:none}
 /* Le logo en entier dans la boîte des alertes */
 .db-alb::before,.db-top .db-alb::before{background:url(../img/logo-su.png) calc(100% - 34px) 50%/auto 82% no-repeat;opacity:.3}
+/* ---------- Barre du haut : caisse, installer, résumé, mode sombre, plein écran, compte ---------- */
+.top-right{gap:4px;flex:none}
+.top-right .icon-btn{border-radius:50%;color:#3e463a;transition:background .15s,color .15s,transform .15s}
+.top-right .icon-btn:hover{background:var(--vert-clair);color:var(--vert-fonce);transform:translateY(-1px)}
+.tb-pos{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 16px 0 12px;margin-right:6px;border-radius:19px;color:#fff;font-weight:700;font-size:14px;text-decoration:none;background:linear-gradient(120deg,#173d12,#24561c 55%,#3f8f2f);box-shadow:0 3px 10px rgba(23,61,18,.3);border-bottom:2px solid #f5c043;transition:transform .15s,box-shadow .15s}
+.tb-pos:hover{transform:translateY(-1px);box-shadow:0 6px 14px rgba(23,61,18,.36)}
+.top-right .dot{top:2px;right:0;min-width:18px;height:18px;line-height:18px;text-align:center;padding:0 5px;border-radius:9px;background:#dc2626;font-size:11px;font-weight:700;box-shadow:0 0 0 2px #fff}
+.tb-user{position:relative;margin-left:6px}
+.tb-ub{display:flex;align-items:center;gap:8px;height:42px;padding:0 10px 0 5px;border:1px solid var(--trait);border-radius:21px;background:#fff;color:var(--encre);font-family:inherit;font-size:14px;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.tb-ub:hover,.tb-ub[aria-expanded=true]{border-color:var(--vert);box-shadow:0 2px 0 var(--vert)}
+.tb-ub .me{width:32px;height:32px;border-radius:16px}
+.tb-un{font-weight:700;text-transform:uppercase;letter-spacing:.2px;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb-ub svg{transition:transform .2s;color:var(--gris)}
+.tb-ub[aria-expanded=true] svg{transform:rotate(180deg)}
+.tb-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:40;width:270px;background:#fff;border:1px solid var(--trait);border-radius:14px;box-shadow:0 14px 34px rgba(18,22,15,.2);overflow:hidden;animation:tbIn .16s ease-out}
+.tb-menu[hidden]{display:none}
+@keyframes tbIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.tb-mh{display:flex;align-items:center;gap:10px;padding:14px;color:#fff;background:linear-gradient(120deg,#12300e,#24561c 60%,#3f8f2f);border-bottom:3px solid #f5c043}
+.tb-mh .me{width:38px;height:38px;border-radius:19px;background:#fff;color:var(--vert-fonce);font-size:14px}
+.tb-mh b{display:block;font-size:15px}.tb-mh small{opacity:.9;font-size:12px}
+.tb-menu>a,.tb-menu>button{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;border:0;border-top:1px solid var(--trait2);background:none;color:var(--encre);font:500 15px/1.2 inherit;font-family:inherit;text-decoration:none;text-align:left;cursor:pointer}
+.tb-menu>a:hover,.tb-menu>button:hover{background:var(--vert-clair);color:var(--vert-fonce)}
+.tb-menu svg{width:20px;height:20px;flex:none;color:var(--vert)}
+.tb-menu .tb-m{display:none}
+.tb-menu .tb-out{color:#b3261e}.tb-menu .tb-out svg{color:#b3261e}.tb-menu .tb-out:hover{background:#fdeaea;color:#8c1d18}
+@media (max-width:1180px){.tb-un{display:none}.tb-ub{padding:0 6px 0 5px}}
+@media (max-width:899px){
+  .topbar .tb-x{display:none}.topbar .me{display:flex}.tb-menu .tb-m{display:flex}
+  .tb-pos{padding:0 10px;margin-right:2px}.tb-pos span{display:none}
+  .tb-ub{border:0;padding:0;height:36px}.tb-ub>svg{display:none}.tb-user{margin-left:2px}
+}
+/* ---------- Mode sombre : tout l'écran est retourné, puis les photos, le logo et les bandeaux verts sont remis à l'endroit ---------- */
+html[data-theme=dark]{background:#f3f5f0;filter:invert(.93) hue-rotate(180deg)}
+html[data-theme=dark] img,html[data-theme=dark] video,html[data-theme=dark] .thumb:not(.ph),
+html[data-theme=dark] .side-head,html[data-theme=dark] .db-top,html[data-theme=dark] .menu>a[href="#/accueil"],
+html[data-theme=dark] .tb-pos,html[data-theme=dark] .tb-mh,html[data-theme=dark] .top-right .dot{filter:invert(1) hue-rotate(180deg)}
+html[data-theme=dark] .side-head img,html[data-theme=dark] .db-top img,html[data-theme=dark] .tb-mh img{filter:none}
+html[data-theme=dark] .db-top .db-alp{filter:invert(1) hue-rotate(180deg)}
+html[data-theme=dark] .db-top .db-alp img{filter:invert(1) hue-rotate(180deg)}
