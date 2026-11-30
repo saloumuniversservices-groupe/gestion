@@ -383,10 +383,11 @@
   function realDetail() {
     var a = A(), x = last; if (!x) return; var R = x.o.R, f = function (v) { return a.fmt(Math.round(v)) + ' F'; };
     var exp = D.expenses.filter(function (e) { var k = e.date || key(new Date(ms(e.at))); return k >= x.rg[0] && k <= x.rg[1]; }).reduce(function (t, e) { return t + (e.amount || 0); }, 0);
+    var pay = D.expenses.filter(function (e) { var k = e.date || ''; return e.pay && k >= x.rg[0] && k <= x.rg[1]; }).reduce(function (t, e) { return t + (e.amount || 0); }, 0); exp -= pay;
     var LDx = legacyDays(), oldExp = Object.keys(LDx).reduce(function (t, k) { return k >= x.rg[0] && k <= x.rg[1] ? t + (+LDx[k].x || 0) : t; }, 0);
     var html = '<div class="db-rp-h"><b class="grow">Bénéfice réel · le calcul</b><span class="small">du ' + fr(x.rg[0]) + ' au ' + fr(x.rg[1]) + '</span></div><div class="db-rp-b">' +
       '<div class="card list" style="margin-top:10px">' +
-      '<div class="item"><span class="grow">Profit (calcul de l\'ancien logiciel)<div class="small muted">ventes − prix d\'achat des pièces − dépenses notées (' + f(exp + oldExp) + ')</div></span><b>' + f(R.p) + '</b></div>' +
+      '<div class="item"><span class="grow">Profit (calcul de l\'ancien logiciel)<div class="small muted">ventes − prix d\'achat des pièces − dépenses notées (' + f(exp + oldExp) + ')' + (pay ? ' − salaires de la Paie (' + f(pay) + ')' : '') + '</div></span><b>' + f(R.p) + '</b></div>' +
       (R.known ? '<div class="item"><span class="grow">− Prix d\'achat ajoutés après coup<div class="small muted">pièces que l\'ancien logiciel comptait à 0 F</div></span><b style="color:#c1502a">− ' + f(R.known) + '</b></div>' : '') +
       (R.est ? '<div class="item"><span class="grow">− Pièces vendues sans prix d\'achat (estimation)<div class="small muted">nouveau logiciel : ' + f(R.unkSales) + ' de ventes × coût moyen ' + Math.round(R.ratio * 100) + ' %</div></span><b style="color:#c1502a">− ' + f(R.est) + '</b></div>' : '') +
       '<div class="item"><span class="grow">− Marge rendue sur les retours<div class="small muted">' + f(x.o.rv) + ' rendus par les clients</div></span><b style="color:#c1502a">− ' + f(R.ret) + '</b></div>' +
@@ -394,7 +395,7 @@
       '<div class="card list"><div class="item"><span class="grow">Ventes de la période</span><b>' + f(x.o.v) + '</b></div><div class="item"><span class="grow">Déjà encaissé</span><b>' + f(R.paid) + '</b></div><div class="item"><span class="grow">Reste à encaisser (clients)</span><b style="color:#c1502a">' + f(R.due) + '</b></div></div>' +
       (o0legacy(x) ? '<div class="note small">Ancien logiciel : les pièces sans prix d\'achat étaient des pièces reçues gratuitement (données par d\'autres garagistes). Elles restent comptées à 0 F.</div>' : '') +
       (R.est ? '<div class="note warn small">L\'estimation disparaît quand les prix d\'achat manquants sont remplis (carte « À corriger »).</div>' : '') +
-      '<div class="note small">Les salaires, le loyer, l\'électricité… ne sont retirés que s\'ils sont notés dans Dépenses.</div>' +
+      '<div class="note small">Le loyer, l\'électricité… ne sont retirés que s\'ils sont notés dans Dépenses ; les salaires, que si la fiche est faite dans Paie.</div>' +
       '</div>';
     togglePanel(document.getElementById('dbReal'), document.getElementById('dbRealP'), html);
   }
