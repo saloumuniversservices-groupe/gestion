@@ -919,3 +919,6 @@ body::after{border:3px solid #24561c;box-shadow:inset 0 0 0 1px #f5c043,inset 0 
 .db-rp-b .card{margin-top:10px}
 .db-rp-b .note{margin-top:10px}
 @media (max-width:899px){.db-rp{width:calc(100vw - 32px);right:0;border-radius:14px 0 14px 14px}}
+.db-t.db-real-t{padding:14px 12px;gap:10px}
+.db-real-t .db-l>span:first-child{white-space:nowrap}
+.db-real-t .db-rd{font-size:13px}
