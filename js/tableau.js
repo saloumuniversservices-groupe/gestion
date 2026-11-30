@@ -515,12 +515,26 @@
     };
     var html = '<div class="db-rp-h"><b class="grow">' + esc(name) + '</b><span class="small">du ' + fr(x.rg[0]) + ' au ' + fr(x.rg[1]) + '</span></div><div class="db-rp-b">' +
       '<div class="card list"><div class="item"><span class="grow">Ancien logiciel</span><b>' + money(o.O[t]) + '</b></div><div class="item"><span class="grow">Nouveau logiciel</span><b>' + money(o.N[t]) + '</b></div><div class="item"><b class="grow">Total</b><b style="font-size:18px">' + money(o[t]) + '</b></div></div>' +
+      '<div id="dbOld"></div>' +
       '<div class="card"><div class="card-h">Nouveau logiciel, ligne par ligne <span class="muted small">' + list.length + '</span></div><div class="list">' + (list.length ? list.slice(0, 300).map(rowH).join('') : '<div class="empty">Rien dans le nouveau logiciel sur cette période.</div>') + '</div></div>' +
       (months.length ? '<div class="card"><div class="card-h">Ancien logiciel, mois par mois</div><div class="list">' + months.map(function (m) { var M = o.M[m]; return '<div class="item"><span class="grow">' + a.cap(MOIS[+m.slice(5) - 1]) + ' ' + m.slice(0, 4) + '<div class="small muted">' + M.n + ' jour(s) avec activité · ' + a.fmt(M.f) + ' facture(s)</div></span><b>' + money(M[t]) + '</b></div>'; }).join('') + '</div></div>' : '') +
       '</div>';
     var B = document.querySelector('.db-t[data-t="' + t + '"]'), P = B && B.parentNode.querySelector('.db-rp');
     togglePanel(B, P, html);
     if (P && !P.hidden) P.querySelectorAll('[data-sale]').forEach(function (n) { n.onclick = function () { saleSheet(n.dataset.sale); }; });
+    /* Les pièces de l'ancien logiciel pour cette période, une par une (lues seulement à l'ouverture de la tuile). */
+    var OM = { v: ['sales'], f: ['sales', false], dv: ['sales', 'due'], a: ['purchases'], da: ['purchases', 'due'], rv: ['rs'], ra: ['rp'] }[t], OLD = window.SU_OLD, box = P && !P.hidden && P.querySelector('#dbOld');
+    if (box && OLD && OM) {
+      box.innerHTML = '<div class="card"><div class="card-h">Ancien logiciel, ligne par ligne</div><div class="empty">Chargement…</div></div>';
+      var wid = !st.site ? '' : /^old:/.test(st.site) ? st.site.slice(4) : (D.wh && D.wh.main && D.wh.main.site === st.site) ? String(D.wh.main.id) : Object.keys((D.wh && D.wh.wh) || {}).filter(function (id) { return D.wh.wh[id].name === st.site; })[0] || 'x';
+      OLD.rows(OM[0], x.rg[0], x.rg[1]).then(function (l) {
+        if (!box.isConnected) return;
+        if (wid) l = l.filter(function (r) { return String(r.warehouse_id || '') === wid; });
+        if (OM[1] === 'due') l = l.filter(function (r) { return +r.due > 0; });
+        box.innerHTML = '<div class="card"><div class="card-h">Ancien logiciel, ligne par ligne <span class="muted small">' + l.length + '</span></div><div class="list">' + (l.length ? l.slice(0, 300).map(function (r, i) { return OLD.rowHTML(OM[0], r, i, OM[1]); }).join('') + (l.length > 300 ? '<a class="item" href="#/ancien/' + OM[0] + '"><span class="grow">Voir les ' + (l.length - 300) + ' autres dans « Ancien logiciel »</span><span class="db-go">›</span></a>' : '') : '<div class="empty">Aucune pièce de l\'ancien logiciel sur cette période.</div>') + '</div></div>';
+        box.querySelectorAll('[data-o]').forEach(function (n) { n.onclick = function () { OLD.sheet(OM[0], l[+n.dataset.o]); }; });
+      });
+    }
   }
   window.SU_DASH = { render: render, load: load, compute: compute, range: range, state: st };
 })();
