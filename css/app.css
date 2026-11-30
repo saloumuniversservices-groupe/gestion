@@ -896,3 +896,11 @@ body::after{border:3px solid #24561c;box-shadow:inset 0 0 0 1px #f5c043,inset 0 
   .side{scrollbar-width:thin;scrollbar-color:#9fb596 transparent}
 }
 @media (min-width:900px){.content>.topbar,.content>main{flex:none}}
+/* ---------- Tuiles du tableau de bord décorées avec finesse : contour vert pâle, filet vert et doré en bas ---------- */
+.db-t:not(.db-real-t){position:relative;overflow:hidden;border:1px solid #bfd3b6;border-radius:14px;background:linear-gradient(180deg,#f6faf3 0,#fff 55%);box-shadow:0 1px 2px rgba(23,61,18,.06);transition:transform .15s,box-shadow .15s,border-color .15s}
+.db-t:not(.db-real-t)::after{content:"";position:absolute;left:14px;right:14px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:linear-gradient(90deg,#24561c 0,#24561c 74%,#f5c043 74%,#f5c043 100%)}
+.db-t:not(.db-real-t)::before{content:"";position:absolute;top:0;right:0;width:0;height:0;border-style:solid;border-width:0 16px 16px 0;border-color:transparent #f5c043 transparent transparent;opacity:.9}
+.db-t:not(.db-real-t):hover{transform:translateY(-2px);border-color:#24561c;box-shadow:0 8px 18px rgba(23,61,18,.14)}
+.db-t:not(.db-real-t) .db-i{border-radius:12px;box-shadow:inset 0 0 0 1px rgba(23,61,18,.1)}
+.db-t:not(.db-real-t) .db-l{font-weight:600;letter-spacing:.1px}
+.db-t.db-real-t{border-radius:14px}
