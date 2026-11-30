@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '122';
+  var APP_V = '123';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -305,6 +305,8 @@
   function shell(id, body) {
     var items = menuHTML();
     var crumb = 'SUNS Groupe <span style="margin:0 6px">/</span> <b>' + esc(TITLES[id] || '') + '</b>';
+    /* Le menu reste là où on l'a laissé : on retient sa position avant de redessiner la page. */
+    var oldSide = document.getElementById('side'), sideTop = oldSide ? oldSide.scrollTop : (+sessionStorage.getItem('su_side') || 0), oldHead = oldSide && oldSide.querySelector('.side-head'), headH = oldHead ? oldHead.offsetHeight : 0;
     $app.innerHTML =
       '<div id="offline" class="offline" hidden>Hors ligne : vous pouvez continuer, tout sera envoyé au retour du réseau.</div>' +
       '<div class="layout' + (folded() ? ' fold' : '') + '" id="lay"><aside class="side" id="side" aria-label="Menu">' +
@@ -353,6 +355,13 @@
       });
     };
     bindMenu();
+    var sd = document.getElementById('side');
+    if (sd) {
+      var nh = sd.querySelector('.side-head'), diff = headH && nh ? nh.offsetHeight - headH : 0;
+      sd.scrollTop = Math.max(0, sideTop + (sideTop > 0 ? diff : 0));
+      var act = sd.querySelector('.menu a.on'); if (act) { var r = act.getBoundingClientRect(), b = sd.getBoundingClientRect(); if (r.top < b.top || r.bottom > b.bottom) act.scrollIntoView({ block: 'nearest' }); }
+      sd.addEventListener('scroll', function () { try { sessionStorage.setItem('su_side', sd.scrollTop); } catch (e) {} }, { passive: true });
+    }
     bindTop();
     bindGlobalSearch();
     banner();
