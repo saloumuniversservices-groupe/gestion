@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '165';
+  var APP_V = '166';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -192,7 +192,7 @@
       { label: 'Liste des clients', solo: 'Clients', href: 'clients', show: ok('clients') },
       { label: 'Ajouter client', href: 'clients', go: 'cAdd', show: ok('clients') },
       { label: 'Relances', href: 'clients/relance', show: ok('clients') },
-      { label: 'Messages WhatsApp', href: 'wamsg', show: !!S.owner || roleIn(['patron', 'comptable']) },
+      { label: 'Messages WhatsApp', href: 'wamsg', show: !!S.owner || roleIn(['patron', 'comptable']) || !!(S.staff && S.staff.waReply) },
       { label: 'Doublons à vérifier', href: 'clients/doublons', show: ok('clients') && S.owner }]);
     grp('stock', 'Produits et stock', I.cube, [
       { label: 'Liste des produits', solo: 'Produits et stock', href: 'stock', show: ok('stock') },
@@ -838,6 +838,7 @@
       (toDate(s.lastSeen) ? ' · vu le ' + esc(D_DAY.format(toDate(s.lastSeen))) : '') + '</div>' +
       '<div class="field"><span>Sa tâche</span><div class="roles">' + roleChoices(s.role) + '</div></div>' + permBox(s.perms) +
       '<label class="field"><span>Lieu de travail</span><select class="input" id="mSite">' + siteOptions(s.site) + '</select></label>' +
+      '<label class="choice"><input type="checkbox" id="mWa"' + (s.waReply ? ' checked' : '') + '><span><b style="font-size:14px">Messages WhatsApp</b><br><span class="small muted">Peut lire les messages des clients et leur répondre au nom de l\'entreprise</span></span></label>' +
       '<button class="btn full" id="mSave">Enregistrer</button>' +
       (s.status !== 'actif' ? '<button class="btn ghost full" id="mShare">Renvoyer le lien d\'invitation</button>' : '') +
       '<button class="btn danger full" id="mDel">' + (s.status === 'actif' ? 'Retirer l\'accès' : 'Annuler l\'invitation') + '</button>' +
@@ -850,8 +851,10 @@
           var role = (el.querySelector('input[name=role]:checked') || {}).value, site = el.querySelector('#mSite').value;
           var perms = role === 'direction' ? permRead(el) : [];
           if (role === 'direction' && !perms.length) return toast('Cochez au moins une chose qu\'il peut voir.');
-          if (role === s.role && site === s.site && JSON.stringify(perms) === JSON.stringify(s.perms || [])) return close();
-          db.collection('staff').doc(s.email).update({ role: role, site: site, email: s.email, perms: perms }).then(function () {
+          var waR = !!el.querySelector('#mWa').checked;
+          if (role === s.role && site === s.site && JSON.stringify(perms) === JSON.stringify(s.perms || []) && waR === !!s.waReply) return close();
+          db.collection('staff').doc(s.email).update({ role: role, site: site, email: s.email, perms: perms, waReply: waR }).then(function () {
+            if (waR !== !!s.waReply) log('equipe', myName() + (waR ? ' a autorisé ' : ' a retiré à ') + (s.name || s.email) + (waR ? ' à répondre aux clients sur WhatsApp' : ' le droit de répondre aux clients sur WhatsApp'), { email: s.email });
             if (role === 'direction' && JSON.stringify(perms) !== JSON.stringify(s.perms || [])) log('equipe', myName() + ' a choisi ce que voit ' + (s.name || s.email) + ' : ' + perms.filter(function (p) { return p !== 'comptable'; }).map(function (p) { return PERMS.filter(function (x) { return x[0] === p; })[0][1]; }).join(', '), { email: s.email });
             if (role !== s.role) log('equipe', myName() + ' a changé la tâche de ' + (s.name || s.email) + ' : ' + ((ROLES[s.role] || {}).label || s.role) + ' → ' + ROLES[role].label, { email: s.email });
             if (site !== s.site) log('equipe', myName() + ' a changé le lieu de ' + (s.name || s.email) + ' : ' + site, { email: s.email });

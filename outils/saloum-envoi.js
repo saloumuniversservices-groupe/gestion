@@ -166,11 +166,55 @@ async function waStaff(email, tok) {
   const f = await fsGet('staff/' + encodeURIComponent(email), tok);
   return !!f && !(f.active && f.active.booleanValue === false);
 }
+// Qui peut lire les messages : le gérant, le comptable, et ceux que le gérant a choisis (Équipe). Qui peut répondre : le gérant et ceux qu'il a choisis.
+async function waRole(email, tok) {
+  email = email.toLowerCase();
+  if (OWNERS.includes(email)) return { read: true, reply: true };
+  const f = await fsGet('staff/' + encodeURIComponent(email), tok);
+  if (!f || (f.active && f.active.booleanValue === false)) return { read: false, reply: false };
+  const chosen = !!(f.waReply && f.waReply.booleanValue === true);
+  return { read: chosen || txt(f.role) === 'comptable', reply: chosen };
+}
+// Les 400 derniers rapports de 30 jours ; les plus vieux sont effacés.
+async function waLog(env) {
+  const prefix = 'wa-log/' + (await hookKey(env)) + '/', l = await env.MEDIA.list({ prefix, limit: 1000 });
+  const objs = l.objects.sort((x, y) => (x.key < y.key ? 1 : -1)), old = objs.filter(o => Date.now() - new Date(o.uploaded).getTime() > 30 * 864e5).map(o => o.key);
+  if (old.length) await env.MEDIA.delete(old.slice(0, 500));
+  const items = [], pick = objs.filter(o => Date.now() - new Date(o.uploaded).getTime() <= 30 * 864e5).slice(0, 400);
+  for (let i = 0; i < pick.length; i += 25) {
+    const part = await Promise.all(pick.slice(i, i + 25).map(o => env.MEDIA.get(o.key).then(x => x ? x.text() : '').catch(() => '')));
+    part.forEach(t => { if (t) { try { items.push(JSON.parse(t)); } catch (e) {} } });
+  }
+  return { n: objs.length, items };
+}
 const clean = (v, n) => String(v || '').replace(/[\n\r\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, n);
 function fmtF(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
 async function waRoutes(req, env, url, origin) {
   const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '');
   let who; try { who = await verify(tok); } catch (e) { return out({ error: 'connexion' }, 401, origin); }
+  if (req.method === 'GET' && url.pathname === '/wa/log') {
+    const ro = await waRole(who.email, tok); if (!ro.read) return out({ error: 'refusé' }, 403, origin);
+    return out(Object.assign(await waLog(env), { reply: ro.reply }), 200, origin);
+  }
+  if (req.method === 'POST' && url.pathname === '/wa/reply') {
+    const ro = await waRole(who.email, tok); if (!ro.reply) return out({ error: 'refusé' }, 403, origin);
+    if (!env.WA_TOKEN) return out({ error: 'non configuré' }, 503, origin);
+    const b = await req.json().catch(() => ({}));
+    const phoneId = String(b.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''), to = String(b.to || '').replace(/\D/g, '');
+    const text = String(b.text || '').replace(/\r/g, '').trim().slice(0, 1000);
+    if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
+    if (!/^\d{8,15}$/.test(to)) return out({ error: 'numéro client' }, 400, origin);
+    if (text.length < 1) return out({ error: 'message vide' }, 400, origin);
+    const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text, preview_url: false } })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return out({ error: (d.error && (d.error.error_user_msg || d.error.message)) || 'whatsapp ' + r.status, code: d.error && d.error.code }, 502, origin);
+    const id = (d.messages && d.messages[0] && d.messages[0].id) || '';
+    await env.MEDIA.put('wa-log/' + (await hookKey(env)) + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id, to, text, by: who.email.toLowerCase(), t: Math.floor(Date.now() / 1000) }] }), { httpMetadata: { contentType: 'application/json' } });
+    return out({ ok: true, id }, 200, origin);
+  }
   if (req.method === 'POST' && url.pathname === '/wa/rdv') {
     if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
     if (!env.WA_TOKEN) return out({ error: 'non configuré' }, 503, origin);
@@ -218,18 +262,7 @@ async function waRoutes(req, env, url, origin) {
       const r = await g(wid + '/subscribed_apps', 'POST'); const l = await g(wid + '/subscribed_apps');
       return out({ ok: r.ok, data: r.data, apps: l.data }, r.ok ? 200 : 502, origin);
     }
-    if (url.pathname === '/wa/setup/log') {
-      // Les 400 derniers rapports ; ceux de plus de 30 jours sont effacés.
-      const prefix = 'wa-log/' + (await hookKey(env)) + '/', l = await env.MEDIA.list({ prefix, limit: 1000 });
-      const objs = l.objects.sort((x, y) => (x.key < y.key ? 1 : -1)), old = objs.filter(o => Date.now() - new Date(o.uploaded).getTime() > 30 * 864e5).map(o => o.key);
-      if (old.length) await env.MEDIA.delete(old.slice(0, 500));
-      const items = [], pick = objs.filter(o => Date.now() - new Date(o.uploaded).getTime() <= 30 * 864e5).slice(0, 400);
-      for (let i = 0; i < pick.length; i += 25) {
-        const part = await Promise.all(pick.slice(i, i + 25).map(o => env.MEDIA.get(o.key).then(x => x ? x.text() : '').catch(() => '')));
-        part.forEach(t => { if (t) { try { items.push(JSON.parse(t)); } catch (e) {} } });
-      }
-      return out({ n: objs.length, items }, 200, origin);
-    }
+    if (url.pathname === '/wa/setup/log') return out(await waLog(env), 200, origin);
     if (url.pathname === '/wa/setup/info') {
       const f = await findWaba(); if (!f.waba) return out({ error: 'numéro introuvable', ...f }, 404, origin);
       const t = await g(f.waba.id + '/message_templates?fields=name,status,category,rejected_reason&limit=50');
