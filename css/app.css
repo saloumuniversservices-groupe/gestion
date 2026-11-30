@@ -341,7 +341,7 @@ body.novoice .say{display:none}
 .db-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .db-per{display:flex;gap:2px;background:#f3f4f2;border-radius:8px;padding:3px}
 .db-per button{border:0;background:none;padding:6px 10px;border-radius:6px;font-size:13px;color:var(--gris);cursor:pointer}
-.db-per button.on{background:#fff;color:#5b3fd0;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.db-per button.on{background:#fff;color:#173d12;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .db-wh{width:auto;min-width:170px;height:36px}
 .db-up{height:36px;background:#6d4fd8}.db-up:hover{background:#5b3fd0}
 .db-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
@@ -704,3 +704,33 @@ html[data-theme=dark] .db-top .db-alp{filter:invert(1) hue-rotate(180deg)}
 html[data-theme=dark] .db-top .db-alp img{filter:invert(1) hue-rotate(180deg)}
 /* Le menu du nom passe au-dessus de la boîte des alertes */
 .db-top .db-alw{z-index:15}
+/* ---------- Tableau de bord : une seule bande verte, de bout en bout, avec les boutons du haut dedans, alignée sur le haut du menu ---------- */
+.side-head{margin:0;border-radius:0;min-height:92px;background:linear-gradient(90deg,#24561c 0%,#173d12 55%,#12300e 100%);box-shadow:none}
+.content:has(.db-top) main{max-width:none}
+.content:has(.db-top) .topbar{height:64px;border-bottom:0;background:linear-gradient(90deg,#12300e 0%,#24561c 55%,#3f8f2f 100%);color:#fff}
+.content:has(.db-top) .topbar .crumb{color:#d6ecce;font-size:14px}
+.content:has(.db-top) .topbar .crumb b,.content:has(.db-top) .topbar .m-brand b{color:#fff}
+.content:has(.db-top) .topbar>.icon-btn{color:#fff}
+.content:has(.db-top) .top-right .icon-btn{color:#fff}
+.content:has(.db-top) .top-right .icon-btn:hover{background:rgba(255,255,255,.18);color:#fff}
+.content:has(.db-top) .gs-in{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3)}
+.content:has(.db-top) .gs-in svg{color:#e3f2dc}
+.content:has(.db-top) .gs-in input{color:#fff}
+.content:has(.db-top) .gs-in input::placeholder{color:#d6ecce;opacity:1}
+.content:has(.db-top) .gs-in:focus-within{background:#fff;border-color:#f5c043}
+.content:has(.db-top) .gs-in:focus-within input{color:var(--encre)}
+.content:has(.db-top) .gs-in:focus-within svg{color:var(--gris)}
+.content:has(.db-top) .tb-pos{background:#fff;color:#173d12;border-bottom:2px solid #f5c043;box-shadow:0 3px 10px rgba(0,0,0,.25)}
+.content:has(.db-top) .tb-ub{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.35);color:#fff}
+.content:has(.db-top) .tb-ub:hover,.content:has(.db-top) .tb-ub[aria-expanded=true]{border-color:#f5c043;box-shadow:0 2px 0 #f5c043}
+.content:has(.db-top) .tb-ub>svg{color:#fff}
+.content:has(.db-top) .tb-ub .me{background:#fff;color:#173d12}
+.content:has(.db-top) .top-right .dot{box-shadow:0 0 0 2px #24561c}
+.content:has(.db-top) .db-top{margin:-28px -32px 0;border-radius:0;border:0;padding:6px 32px 20px;background:linear-gradient(90deg,#12300e 0%,#24561c 55%,#3f8f2f 100%);box-shadow:0 8px 20px rgba(23,61,18,.22)}
+.content:has(.db-top) .db-top::before{border-radius:0}
+.content:has(.db-top) .db-top::after{border-radius:0}
+.content:has(.db-top) .page-crumb{display:none}
+@media (max-width:899px){.content:has(.db-top) .db-top{margin:-16px -16px 0;padding:6px 16px 16px}.content:has(.db-top) .topbar{height:56px}}
+html[data-theme=dark] .content:has(.db-top) .topbar{filter:invert(1) hue-rotate(180deg)}
+html[data-theme=dark] .content:has(.db-top) .topbar img,html[data-theme=dark] .content:has(.db-top) .topbar .tb-pos,html[data-theme=dark] .content:has(.db-top) .topbar .dot{filter:none}
+html[data-theme=dark] .content:has(.db-top) .topbar .tb-menu,html[data-theme=dark] .content:has(.db-top) .topbar .gs-res{filter:invert(1) hue-rotate(180deg)}

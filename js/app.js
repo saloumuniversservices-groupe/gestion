@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '115';
+  var APP_V = '116';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -326,7 +326,6 @@
       (roleIn(['comptable']) ? '<button type="button" class="icon-btn tb-x" id="tbSum" title="Résumé du jour" aria-label="Résumé du jour">' + TB.pie + '</button>' : '') +
       '<button type="button" class="icon-btn tb-x" id="tbTheme" title="Mode sombre" aria-label="Mode sombre">' + TB.bulb + '</button>' +
       '<button type="button" class="icon-btn tb-x" id="tbFull" title="Plein écran" aria-label="Plein écran">' + TB.full + '</button>' +
-      '<a class="icon-btn help tb-x" href="https://wa.me/221779483690" target="_blank" rel="noopener" aria-label="Aide : écrire au gérant sur WhatsApp" title="Aide : écrire au gérant sur WhatsApp">' + I.help + '</a>' +
       '<a class="icon-btn" href="#/alertes" aria-label="Alertes" title="Alertes">' + I.bell + '<span class="dot" id="bellDot" hidden></span></a>' +
       '<div class="tb-user"><button type="button" class="tb-ub" id="tbUser" aria-haspopup="true" aria-expanded="false"><span class="me">' + esc(initials(myName())) + '</span><b class="tb-un">' + esc(myName()) + '</b>' + TB.chev + '</button>' +
       '<div class="tb-menu" id="tbMenu" hidden><div class="tb-mh"><span class="me">' + esc(initials(myName())) + '</span><div><b>' + esc(myName()) + '</b><small>' + esc(roleLabel()) + '</small></div></div>' +
