@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '116';
+  var APP_V = '117';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -307,7 +307,7 @@
     var crumb = 'SUNS Groupe <span style="margin:0 6px">/</span> <b>' + esc(TITLES[id] || '') + '</b>';
     $app.innerHTML =
       '<div id="offline" class="offline" hidden>Hors ligne : vous pouvez continuer, tout sera envoyé au retour du réseau.</div>' +
-      '<div class="layout"><aside class="side" id="side" aria-label="Menu">' +
+      '<div class="layout' + (folded() ? ' fold' : '') + '" id="lay"><aside class="side" id="side" aria-label="Menu">' +
       '<div class="side-head"><img src="img/logo-su.png" alt="Logo SU"><span class="acct">SUNS Groupe</span>' +
       '<button class="icon-btn mob" id="mClose" aria-label="Fermer le menu">' + I.close + '</button></div>' +
       '<label class="qs">' + I.search + '<input id="qs" type="search" placeholder="Rechercher…" aria-label="Recherche rapide dans le menu"><span class="kbd">Ctrl K</span></label>' +
@@ -316,6 +316,7 @@
       '<div class="veil" id="veil" hidden></div>' +
       '<div class="content"><header class="topbar">' +
       '<button class="icon-btn mob" id="mOpen" aria-label="Ouvrir le menu">' + I.menu + '</button>' +
+      '<button type="button" class="icon-btn tb-fold" id="tbFold" title="Plier ou déplier le menu" aria-label="Plier ou déplier le menu">' + TB.fold + '</button>' +
       '<span class="m-brand"><img src="img/logo-su.png" alt="Logo SU"><b>SUNS Groupe</b></span>' +
       ((location.hash.replace(/^#\/?/, '') || 'accueil') !== 'accueil' ? '<button type="button" class="go-back" id="goBack" aria-label="Retour à la page d\'avant"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Retour</span></button>' : '') +
       '<div class="crumb">' + crumb + '</div>' +
@@ -326,7 +327,6 @@
       (roleIn(['comptable']) ? '<button type="button" class="icon-btn tb-x" id="tbSum" title="Résumé du jour" aria-label="Résumé du jour">' + TB.pie + '</button>' : '') +
       '<button type="button" class="icon-btn tb-x" id="tbTheme" title="Mode sombre" aria-label="Mode sombre">' + TB.bulb + '</button>' +
       '<button type="button" class="icon-btn tb-x" id="tbFull" title="Plein écran" aria-label="Plein écran">' + TB.full + '</button>' +
-      '<a class="icon-btn" href="#/alertes" aria-label="Alertes" title="Alertes">' + I.bell + '<span class="dot" id="bellDot" hidden></span></a>' +
       '<div class="tb-user"><button type="button" class="tb-ub" id="tbUser" aria-haspopup="true" aria-expanded="false"><span class="me">' + esc(initials(myName())) + '</span><b class="tb-un">' + esc(myName()) + '</b>' + TB.chev + '</button>' +
       '<div class="tb-menu" id="tbMenu" hidden><div class="tb-mh"><span class="me">' + esc(initials(myName())) + '</span><div><b>' + esc(myName()) + '</b><small>' + esc(roleLabel()) + '</small></div></div>' +
       '<a href="#/compte">' + I.user + 'Mon compte</a>' +
@@ -910,8 +910,10 @@
     small: SV('<path d="M9 4v5H4"/><path d="M15 4v5h5"/><path d="M9 20v-5H4"/><path d="M15 20v-5h5"/>'),
     chev: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
     gear: SV('<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.100-1.300l2-1.500-2-3.400-2.300.900a7 7 0 0 0-2.200-1.300L14 3h-4l-.400 2.400a7 7 0 0 0-2.200 1.300l-2.300-.900-2 3.400 2 1.500a7 7 0 0 0 0 2.600l-2 1.500 2 3.400 2.300-.900a7 7 0 0 0 2.200 1.300L10 21h4l.400-2.400a7 7 0 0 0 2.200-1.300l2.300.900 2-3.400-2-1.500c.100-.400.100-.900.100-1.300z"/>'),
+    fold: SV('<path d="M4 6h16"/><path d="M10 12h10"/><path d="M4 18h16"/><path d="M7 9.500L4.500 12 7 14.500"/>'),
     out: SV('<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M16 8l4 4-4 4"/><path d="M20 12H10"/>')
   };
+  function folded() { try { return localStorage.getItem('su_fold') === '1'; } catch (e) { return false; } }
   var installEvt = null;
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; });
   function theme() { try { return localStorage.getItem('su_theme') === 'dark' ? 'dark' : 'light'; } catch (e) { return 'light'; } }
@@ -974,6 +976,10 @@
       }
     };
     Object.keys(act).forEach(function (k) { var b = $(k); if (b) b.onclick = act[k]; });
+    var lay = $('lay'), fb = $('tbFold'), setFold = function (on) { lay.classList.toggle('fold', on); try { localStorage.setItem('su_fold', on ? '1' : '0'); } catch (e) {} };
+    if (fb) fb.onclick = function () { setFold(!lay.classList.contains('fold')); };
+    /* Menu plié : toucher une rubrique le déplie d'abord (la rubrique s'ouvre ensuite toute seule). */
+    var mn = $('menu'); if (mn) mn.addEventListener('click', function (e) { if (lay.classList.contains('fold') && e.target.closest('.mg-h')) { setFold(false); var g = e.target.closest('.mg'); if (g && g.classList.contains('open')) e.stopPropagation(); } }, true);
     if (menu) { menu.querySelectorAll('[data-do]').forEach(function (b) { b.onclick = function () { shut(); act[b.dataset.do](); }; }); menu.querySelectorAll('a').forEach(function (x) { x.onclick = shut; }); }
     var out = $('tbOut'); if (out) out.onclick = function () { shut(); signOut(); };
     applyTheme(theme()); paintFull();

@@ -734,3 +734,38 @@ html[data-theme=dark] .db-top .db-alp img{filter:invert(1) hue-rotate(180deg)}
 html[data-theme=dark] .content:has(.db-top) .topbar{filter:invert(1) hue-rotate(180deg)}
 html[data-theme=dark] .content:has(.db-top) .topbar img,html[data-theme=dark] .content:has(.db-top) .topbar .tb-pos,html[data-theme=dark] .content:has(.db-top) .topbar .dot{filter:none}
 html[data-theme=dark] .content:has(.db-top) .topbar .tb-menu,html[data-theme=dark] .content:has(.db-top) .topbar .gs-res{filter:invert(1) hue-rotate(180deg)}
+/* ---------- Haut du menu aligné sur la barre du haut ; menu pliable ---------- */
+.tb-fold{display:none}
+@media (min-width:900px){
+  .tb-fold{display:flex;margin-left:-12px;border-radius:50%;transition:transform .2s,background .15s}
+  .tb-fold:hover{background:var(--vert-clair)}
+  .content:has(.db-top) .tb-fold:hover{background:rgba(255,255,255,.18)}
+  .layout.fold .tb-fold{transform:scaleX(-1)}
+  .side{transition:width .2s ease}
+  .side-head{height:56px;min-height:56px;padding:0 12px;gap:10px}
+  .side-head img{width:54px;padding:4px 6px;border-radius:8px}
+  .side-head .acct{font-size:16px}
+  .layout.fold .side{width:78px;overflow-x:hidden}
+  .layout.fold .side-head{padding:0;justify-content:center}
+  .layout.fold .side-head .acct,.layout.fold .menu a>span,.layout.fold .menu .mg-h>span,.layout.fold .menu .chev,.layout.fold .menu .mg-b,.layout.fold .side-foot .grow,.layout.fold .side .qs{display:none}
+  .layout.fold .menu a,.layout.fold .menu .mg-h{justify-content:center;padding:0;gap:0}
+  .layout.fold .menu .mg-h>svg:first-child,.layout.fold .menu a>svg{width:22px;height:22px}
+  .layout.fold .side-foot{justify-content:center;padding:12px 0}
+}
+@media (min-width:1200px){
+  .layout:has(.db-top) .side-head{height:174px;min-height:174px;flex-direction:column;justify-content:center;gap:8px;text-align:center}
+  .layout:has(.db-top) .side-head img{width:118px;padding:8px 10px;border-radius:12px}
+  .layout:has(.db-top) .side-head .acct{font-size:18px;flex:none}
+  .layout.fold:has(.db-top) .side-head img{width:58px;padding:4px 5px}
+  .content:has(.db-top) .topbar{height:56px}
+  .content:has(.db-top) .db-top{min-height:118px;box-sizing:border-box;padding:4px 32px 14px;align-items:center;flex-wrap:nowrap;gap:14px}
+  .content:has(.db-top) .db-top .db-logo{display:none}
+  .content:has(.db-top) .db-top>div:not(.db-alw){display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"h w u" "s s s" "p p p";gap:4px 8px;align-items:center;flex:1;min-width:0}
+  .content:has(.db-top) .db-top h1{grid-area:h;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .content:has(.db-top) .db-top>div:not(.db-alw)>.muted{grid-area:s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .content:has(.db-top) .db-top .db-ctl{display:contents}
+  .content:has(.db-top) .db-top .db-per{grid-area:p;justify-self:start}
+  .content:has(.db-top) .db-top .db-wh{grid-area:w}
+  .content:has(.db-top) .db-top .db-up{grid-area:u}
+  .content:has(.db-top) .db-top .db-alw{flex:none;align-self:center}
+}
