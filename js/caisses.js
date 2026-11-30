@@ -94,6 +94,8 @@
         if (m.type === 'retrait') push(t, m.acc, -m.amount, lab, 'main');
         else if (m.type === 'banque') { push(t, m.acc, -m.amount, lab, 'main'); push(t, 'banque', m.amount, lab, 'main'); }
         else if (m.type === 'transfert') { push(t, m.acc, -m.amount, lab + ' vers ' + NAME[m.to], 'main'); push(t, m.to, m.amount, lab + ' depuis ' + NAME[m.acc], 'main'); }
+        /* Écart de comptage : il manque de l'argent (on retire) ou il y en a en trop (on ajoute). */
+        else if (m.type === 'ecart') push(t, m.acc, m.sens === 'moins' ? -Math.abs(m.amount) : m.sens === 'plus' ? Math.abs(m.amount) : m.amount, (m.sens === 'moins' ? 'Écart de comptage : il manquait de l\'argent' : m.sens === 'plus' ? 'Écart de comptage : il y avait de l\'argent en trop' : MOVE.ecart) + (m.note ? ' · ' + m.note : ''), 'ecart');
         else push(t, m.acc, m.amount, lab, 'main');
       });
       if (r[7]) window.SU_CORP.cash(r[7]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, 'entreprise'); });
@@ -109,7 +111,7 @@
     a.shell('caisses', '<div class="stack"><div class="head"><div><h1>Comptes de caisse</h1><div class="muted">Les cinq comptes de l\'entreprise. Chaque vente, paiement et dépense va dans son compte, avec le nom de celui qui l\'a enregistré. La main d\'œuvre et le diagnostic se remplissent tout seuls à partir des factures.</div></div>' + (a.S.owner || a.can(['patron']) ? '<button class="btn" id="cmNew">' + a.I.plus + 'Apport, retrait, banque</button>' : '') + '</div>' +
       '<div id="cmOld"></div>' +
       '<div class="at-sec">Où est l\'argent</div><div id="cmW"></div>' +
-      '<div class="cm-grid cm-means" id="cmK"><div class="card"><div class="empty">Calcul…</div></div></div><div id="cmSp"></div>' +
+      '<div class="cm-grid cm-means" id="cmK"><div class="card"><div class="empty">Calcul…</div></div></div><div id="cmSp"></div><div id="cmE"></div>' +
       '<div class="chips" id="cmP">' + [['jour', "Aujourd'hui"], ['7j', '7 jours'], ['mois', 'Ce mois'], ['tout', 'Tout']].map(function (p) { return '<button class="chip' + (per === p[0] ? ' on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
       '<div class="cm-ios" id="cmIO"></div><div class="card"><div class="card-h">Mouvements</div><div class="list" id="cmL"></div></div></div>');
     var MV = [];
@@ -153,6 +155,8 @@
         var L = MLOOK[c[0]], v = (bal[c[0]] || 0) + (SP ? (+SP[c[0]] || 0) : 0), wait = M && !SP && Math.round(expect);
         return '<div class="cm-ac cm-mean"><span class="cm-ic" style="background:' + L[0] + ';color:' + L[1] + '"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + L[2] + '</svg></span><span class="cm-tx"><b>' + c[1] + '</b><span class="small muted">' + (wait ? (bal[c[0]] ? 'depuis le départ : ' + (bal[c[0]] < 0 ? '− ' : '+ ') + a.fmt(Math.abs(bal[c[0]])) + ' F' : '') : 'en ce moment') + '</span></span><span class="cm-am"><b class="' + (v < 0 ? 'neg' : '') + '">' + (wait ? 'à répartir' : (v < 0 ? '− ' : '') + a.fmt(Math.abs(v)) + ' F') + '</b></span></div>';
       }).join('');
+      var m0 = new Date(), mFrom = new Date(m0.getFullYear(), m0.getMonth(), 1).getTime(), ec = MV.filter(function (m) { return m.src === 'ecart' && m.t >= mFrom; }), ecM = ec.filter(function (m) { return m.amt < 0; }).reduce(function (t, m) { return t - m.amt; }, 0), ecP = ec.filter(function (m) { return m.amt > 0; }).reduce(function (t, m) { return t + m.amt; }, 0), eEl = document.getElementById('cmE');
+      if (eEl) eEl.innerHTML = ec.length ? '<div class="cm-warn" style="margin:10px 0 0"><b>Écarts de comptage ce mois : ' + ec.length + (ec.length > 1 ? ' lignes' : ' ligne') + '</b><br>Argent qui manquait : ' + a.fmt(ecM) + ' F · Argent en trop : ' + a.fmt(ecP) + ' F. Le détail est dans les mouvements et dans le journal.</div>' : '<div class="small muted" style="margin:8px 2px 0">Aucun écart de comptage ce mois.</div>';
       var now = new Date(), from = per === 'jour' ? new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() : per === '7j' ? Date.now() - 7 * 864e5 : per === 'mois' ? new Date(now.getFullYear(), now.getMonth(), 1).getTime() : 0;
       var l = MV.filter(function (m) { return m.t >= from; }), inn = l.filter(function (m) { return m.amt > 0; }).reduce(function (t, m) { return t + m.amt; }, 0), out = l.filter(function (m) { return m.amt < 0; }).reduce(function (t, m) { return t - m.amt; }, 0);
       document.getElementById('cmIO').innerHTML = '<div class="cm-io in"><span>Entré</span><b>+ ' + a.fmt(inn) + ' F</b></div><div class="cm-io out"><span>Sorti</span><b>− ' + a.fmt(out) + ' F</b></div><div class="cm-io"><span>Reste sur la période</span><b>' + (inn - out < 0 ? '− ' : '+ ') + a.fmt(Math.abs(inn - out)) + ' F</b></div>';
@@ -305,7 +309,8 @@
     var a = A();
     var opt = function (l, n) { return l.map(function (c, i) { return '<label class="choice"><input type="radio" name="' + n + '" value="' + c[0] + '"' + (i === 0 ? ' checked' : '') + '><span><b>' + c[1] + '</b>' + (c[2] ? '<br><span class="small muted">' + c[2] + '</span>' : '') + '</span></label>'; }).join(''); };
     a.sheet('<h2>Apport, retrait ou dépôt en banque</h2><div class="note">Réservé au gérant. Chaque ligne est signée, datée et notée au journal. Elle ne peut pas être effacée.</div>' +
-      '<div class="field"><span>Quoi</span><div class="roles">' + opt([['banque', 'Dépôt à la banque', 'L\'argent sort de la caisse et entre à la banque. Le total ne change pas.'], ['apport', 'Apport', 'Le patron met de l\'argent dans l\'entreprise.'], ['retrait', 'Retrait', 'Le patron prend de l\'argent dans l\'entreprise.']], 'mt') + '</div></div>' +
+      '<div class="field"><span>Quoi</span><div class="roles">' + opt([['banque', 'Dépôt à la banque', 'L\'argent sort de la caisse et entre à la banque. Le total ne change pas.'], ['apport', 'Apport', 'Le patron met de l\'argent dans l\'entreprise.'], ['retrait', 'Retrait', 'Le patron prend de l\'argent dans l\'entreprise.']].concat(a.S.owner ? [['ecart', 'Écart de comptage', 'L\'argent compté n\'est pas celui du logiciel. Réservé au gérant.']] : []), 'mt') + '</div></div>' +
+      '<div class="field" id="mSens" hidden><span>Qu\'avez-vous trouvé en comptant</span><div class="roles">' + opt([['moins', 'Il manque de l\'argent', 'Le logiciel retire ce montant.'], ['plus', 'Il y a de l\'argent en trop', 'Le logiciel ajoute ce montant.']], 'ms') + '</div></div>' +
       '<div class="field"><span id="mAl">D\'où sort l\'argent</span><div class="roles">' + opt(ACC, 'ma') + '</div></div>' +
       '<div data-acct></div>' +
       '<label class="field"><span>Montant (F) *</span><input class="input" id="mA" type="number" inputmode="numeric" min="1"></label>' +
@@ -313,15 +318,15 @@
       function (el, close) {
         var v = function (n) { return el.querySelector('input[name=' + n + ']:checked').value; };
         window.SU_ACCT.mount(el, '');
-        var sync = function () { var t = v('mt'), bq = el.querySelector('input[name=ma][value=banque]'); el.querySelector('#mAl').textContent = t === 'apport' ? 'Où entre l\'argent' : 'D\'où sort l\'argent'; if (bq) { bq.closest('label').hidden = t === 'banque'; if (t === 'banque' && bq.checked) el.querySelector('input[name=ma]').checked = true; } };
+        var sync = function () { var t = v('mt'), bq = el.querySelector('input[name=ma][value=banque]'); el.querySelector('#mAl').textContent = t === 'ecart' ? 'À quel endroit' : t === 'apport' ? 'Où entre l\'argent' : 'D\'où sort l\'argent'; el.querySelector('#mSens').hidden = t !== 'ecart'; el.querySelector('#mN').placeholder = t === 'ecart' ? 'ex. comptage du soir, il manque un billet' : 'ex. dépôt des ventes de la semaine'; if (bq) { bq.closest('label').hidden = t === 'banque'; if (t === 'banque' && bq.checked) el.querySelector('input[name=ma]').checked = true; } };
         el.querySelectorAll('input[name=mt]').forEach(function (r) { r.onchange = sync; }); sync();
         el.querySelector('#mGo').onclick = function () {
           var t = v('mt'), amt = Math.round(+el.querySelector('#mA').value || 0), why = el.querySelector('#mN').value.trim().slice(0, 120);
           if (!(amt > 0)) return a.toast('Écrivez le montant');
           if (why.length < 4) return a.toast('Écrivez le motif');
-          var b = this; b.disabled = true;
-          a.db.collection('cashMoves').add({ type: t, acc: v('ma'), to: '', amount: amt, acct: window.SU_ACCT.read(el) || window.SU_ACCT.auto(''), note: why, by: a.S.email, byName: a.myName(), at: a.TS() })
-            .then(function () { a.log('argent', a.myName() + ' : ' + (MOVE[t] || t) + ' de ' + a.fmt(amt) + ' F (' + NAME[v('ma')] + (window.SU_ACCT.name(window.SU_ACCT.read(el)) ? ', compte ' + window.SU_ACCT.name(window.SU_ACCT.read(el)) : '') + ') · motif : ' + why); close(); a.toast('Enregistré'); done && done(); })
+          var b = this; b.disabled = true; var sens = t === 'ecart' ? v('ms') : '';
+          a.db.collection('cashMoves').add(Object.assign(sens ? { sens: sens } : {}, { type: t, acc: v('ma'), to: '', amount: amt, acct: window.SU_ACCT.read(el) || window.SU_ACCT.auto(''), note: why, by: a.S.email, byName: a.myName(), at: a.TS() }))
+            .then(function () { a.log('argent', a.myName() + ' : ' + (sens === 'moins' ? 'écart de comptage, il manquait' : sens === 'plus' ? 'écart de comptage, il y avait en trop' : (MOVE[t] || t) + ' de') + ' ' + a.fmt(amt) + ' F (' + NAME[v('ma')] + (window.SU_ACCT.name(window.SU_ACCT.read(el)) ? ', compte ' + window.SU_ACCT.name(window.SU_ACCT.read(el)) : '') + ') · motif : ' + why); close(); a.toast('Enregistré'); done && done(); })
             .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
