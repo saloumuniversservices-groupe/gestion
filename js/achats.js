@@ -309,7 +309,7 @@
   function myAct() { var a = A(); return a.can(['atelier']) && !a.can(['agro']) ? 'auto' : a.can(['agro']) && !a.can(['atelier']) ? 'agro' : ''; }
   window.SU_VIEWS.depenses = function () {
     var a = A(), esc = a.esc, month = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()).slice(0, 7);
-    a.shell('depenses', '<div class="stack"><div class="head"><div><h1>Dépenses</h1><div class="muted">Loyer, carburant, salaires, électricité… avec la photo du reçu.</div></div>' + (canExp() ? '<button class="btn" id="eN">' + a.I.plus + 'Nouvelle dépense</button>' : '') + '</div>' +
+    a.shell('depenses', '<div class="stack"><div class="head"><div><h1>Dépenses</h1><div class="muted">Loyer, carburant, électricité… avec la photo du reçu. Les salaires sont dans la rubrique Paie.</div></div>' + (canExp() ? '<button class="btn" id="eN">' + a.I.plus + 'Nouvelle dépense</button>' : '') + '</div>' +
       '<div class="chips" id="eA">' + [['tout', 'Toutes']].concat(Object.keys(SU_ACTS).map(function (k) { return [k, SU_ACTS[k]]; })).map(function (c) { return '<button class="chip' + (expAct === c[0] ? ' on' : '') + '" data-a="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       '<label class="row small muted">Mois : <input class="input sm-input" type="month" id="eM" value="' + month + '"></label>' +
       '<div class="grid4" id="eK"></div><div class="card list" id="eL"><div class="empty">Chargement…</div></div></div>');
@@ -345,7 +345,7 @@
     var act0 = expAct !== 'tout' ? expAct : (myAct() || 'auto');
     a.sheet('<h2>Nouvelle dépense</h2>' +
       '<div class="field"><span>Pour quelle activité</span><div class="roles">' + Object.keys(SU_ACTS).map(function (k) { return '<label class="choice"><input type="radio" name="xa" value="' + k + '"' + (k === act0 ? ' checked' : '') + '><b>' + SU_ACTS[k] + '</b></label>'; }).join('') + '</div></div>' +
-      '<label class="field"><span>Catégorie</span><select class="input" id="xC">' + Object.keys(EXP).map(function (k) { return '<option value="' + k + '">' + EXP[k] + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>Catégorie</span><select class="input" id="xC">' + Object.keys(EXP).filter(function (k) { return k !== 'salaires'; }).map(function (k) { return '<option value="' + k + '">' + EXP[k] + '</option>'; }).join('') + '</select></label><div class="small muted" style="margin:-4px 0 8px">Les salaires et les avances se notent dans la rubrique Paie.</div>' +
       '<div class="grid2f"><label class="field"><span>Montant (F)</span><input class="input" id="xA" type="number" inputmode="numeric" min="0"></label><label class="field"><span>Date</span><input class="input" id="xD" type="date" value="' + today + '"></label></div>' +
       '<div class="field"><span>Payé par</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="xm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<div data-acct></div>' +
