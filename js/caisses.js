@@ -39,6 +39,8 @@
     var a = A(), esc = a.esc;
     if (!a.can(['comptable'])) { a.shell('caisses', '<div class="card"><div class="empty">Réservé au gérant et au comptable.</div></div>'); return; }
     a.shell('caisses', '<div class="stack"><div class="head"><div><h1>Comptes de caisse</h1><div class="muted">Calculés tout seuls avec les ventes, les paiements, les achats et les dépenses du nouveau logiciel.</div></div><button class="btn" id="cmNew">' + a.I.plus + 'Mouvement</button></div>' +
+      '<div id="cmOld"></div>' +
+      '<div class="at-sec">Argent du nouveau logiciel, par moyen de paiement</div>' +
       '<div class="grid4" id="cmK"><div class="card"><div class="empty">Calcul…</div></div></div>' +
       '<div class="chips" id="cmP">' + [['jour', "Aujourd'hui"], ['7j', '7 jours'], ['mois', 'Ce mois'], ['tout', 'Tout']].map(function (p) { return '<button class="chip' + (per === p[0] ? ' on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
       '<div class="grid4" id="cmIO"></div><div class="card"><div class="card-h">Mouvements</div><div class="list" id="cmL"></div></div></div>');
@@ -53,9 +55,60 @@
     };
     var reload = function () { load().then(function (m) { MV = m; draw(); }); };
     reload();
+    oldAccounts(document.getElementById('cmOld'));
     document.getElementById('cmP').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; per = b.dataset.p; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     document.getElementById('cmNew').onclick = function () { moveSheet(reload); };
   };
+
+  /* Les comptes d'argent repris de l'ancien logiciel, avec leur solde tel qu'il était.
+     Le gérant peut corriger un solde : chaque correction garde son motif, sa date et son auteur ; rien ne s'efface. */
+  function oldAccounts(el) {
+    var a = A(), esc = a.esc, db = a.db, accs = [], fixes = [], boss = !!a.S.owner || a.can(['patron']), F = function (v) { return (v < 0 ? '− ' : '') + a.fmt(Math.abs(Math.round(v))) + ' F'; };
+    if (!el) return;
+    var bal = function (c) { return (+c.opening || 0) + fixes.filter(function (f) { return f.accId === c.id; }).reduce(function (t, f) { return t + (+f.amount || 0); }, 0); };
+    var draw = function () {
+      if (!el.isConnected) return;
+      if (!accs.length) { el.innerHTML = ''; return; }
+      var tot = accs.reduce(function (t, c) { return t + bal(c); }, 0);
+      el.innerHTML = '<div class="at-sec" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Comptes repris de l\'ancien logiciel</span><span>Total : ' + F(tot) + '</span></div>' +
+        '<div class="grid4">' + accs.map(function (c) {
+          var v = bal(c), n = fixes.filter(function (f) { return f.accId === c.id; }).length;
+          return '<button type="button" class="card kpi cm-oa" data-a="' + esc(c.id) + '"><div class="t">' + esc(c.name) + (c.num && c.num !== c.name ? ' <span class="muted">· ' + esc(c.num) + '</span>' : '') + '</div><div class="v' + (v < 0 ? ' warn' : '') + '">' + F(v) + '</div>' +
+            '<div class="small muted">' + (n ? n + ' correction' + (n > 1 ? 's' : '') + ' · repris à ' + F(+c.opening || 0) : 'solde repris tel quel') + '</div>' + (boss ? '<span class="cm-fix">Corriger</span>' : '') + '</button>';
+        }).join('') + '</div>';
+      el.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { fixSheet(accs.filter(function (c) { return c.id === b.dataset.a; })[0]); }; });
+    };
+    var fixSheet = function (c) {
+      if (!c) return; var cur = bal(c), mine = fixes.filter(function (f) { return f.accId === c.id; }).sort(function (x, y) { return (y.at || 0) - (x.at || 0); });
+      a.sheet('<h2>' + esc(c.name) + '</h2><div class="muted small">Compte repris de l\'ancien logiciel' + (c.num ? ' · ' + esc(c.num) : '') + '</div>' +
+        '<div class="card list" style="margin-top:10px"><div class="item"><span class="grow muted">Solde repris de l\'ancien logiciel' + (c.openingAt ? ' · ' + esc(c.openingAt.slice(8, 10) + '/' + c.openingAt.slice(5, 7) + '/' + c.openingAt.slice(0, 4)) : '') + '</span><span>' + F(+c.opening || 0) + '</span></div>' +
+        mine.map(function (f) { return '<div class="item"><span class="grow">' + esc(f.reason || '') + '<div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(f.at || 0))) + ' · ' + esc(f.byName || f.by || '') + '</div></span><b style="color:var(--' + (f.amount < 0 ? 'orange' : 'vert') + ')">' + (f.amount < 0 ? '− ' : '+ ') + a.fmt(Math.abs(f.amount)) + ' F</b></div>'; }).join('') +
+        '<div class="item"><b class="grow">Solde actuel</b><b style="font-size:18px' + (cur < 0 ? ';color:#c1502a' : '') + '">' + F(cur) + '</b></div></div>' +
+        (boss ? '<div class="at-sec">Corriger ce solde</div><div class="field"><span>Comment</span><div class="roles">' +
+          [['fixe', 'Écrire le solde juste', 'Le logiciel calcule la différence'], ['plus', 'Ajouter une somme', 'Une entrée oubliée'], ['moins', 'Retirer une somme', 'Une sortie oubliée']].map(function (o, i) { return '<label class="choice"><input type="radio" name="fx" value="' + o[0] + '"' + (i === 0 ? ' checked' : '') + '><b>' + o[1] + '</b><span class="small muted" style="display:block">' + o[2] + '</span></label>'; }).join('') + '</div></div>' +
+          '<label class="field"><span id="fxL">Solde juste (F), négatif possible</span><input class="input" id="fxA" type="number" inputmode="numeric"></label>' +
+          '<label class="field"><span>Motif de la correction *</span><input class="input" id="fxR" maxlength="160" placeholder="ex. encaissements non notés en 2025"></label>' +
+          '<div class="item"><span class="grow"><b>Nouveau solde</b></span><b id="fxN">—</b></div><button class="btn full" id="fxGo">Enregistrer la correction</button>' : '<div class="small muted" style="margin-top:8px">Seul le gérant peut corriger un solde.</div>') +
+        '<button class="btn ghost full" id="fxC" style="margin-top:8px">Fermer</button>',
+        function (sh, close) {
+          sh.querySelector('#fxC').onclick = close; if (!boss) return;
+          var mode = function () { return sh.querySelector('input[name=fx]:checked').value; }, A$ = sh.querySelector('#fxA'), busy = false;
+          var delta = function () { var v = Math.round(+A$.value || 0), m = mode(); if (A$.value === '') return null; return m === 'fixe' ? v - cur : m === 'plus' ? Math.abs(v) : -Math.abs(v); };
+          var show = function () { var d = delta(); sh.querySelector('#fxL').textContent = mode() === 'fixe' ? 'Solde juste (F), négatif possible' : 'Somme (F)'; sh.querySelector('#fxN').textContent = d === null ? '—' : F(cur + d) + '  (' + (d < 0 ? '− ' : '+ ') + a.fmt(Math.abs(d)) + ' F)'; };
+          A$.oninput = show; sh.querySelectorAll('input[name=fx]').forEach(function (r) { r.onchange = show; });
+          sh.querySelector('#fxGo').onclick = function () {
+            var d = delta(), why = sh.querySelector('#fxR').value.trim();
+            if (d === null) return a.toast('Écrivez le montant'); if (!d) return a.toast('Le solde est déjà celui-là'); if (why.length < 4) return a.toast('Écrivez le motif de la correction');
+            if (busy) return; busy = true;
+            db.collection('accountFixes').add({ accId: c.id, accName: c.name, amount: d, before: cur, after: cur + d, reason: why, at: Date.now(), by: a.S.email, byName: a.myName() })
+              .then(function () { a.log('argent', a.myName() + ' a corrigé le compte ' + c.name + ' : ' + F(cur) + ' → ' + F(cur + d) + ' (' + why + ')'); close(); a.toast('Correction enregistrée'); })
+              .catch(function (e) { busy = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+          };
+        });
+    };
+    a.sub(db.collection('accounts').onSnapshot(function (q) { accs = []; q.forEach(function (d) { accs.push(Object.assign({ id: d.id }, d.data())); }); accs.sort(function (x, y) { return (x.order || 0) - (y.order || 0); }); draw(); }, function () { el.innerHTML = ''; }));
+    a.sub(db.collection('accountFixes').onSnapshot(function (q) { fixes = []; q.forEach(function (d) { fixes.push(d.data()); }); draw(); }, function () {}));
+  }
 
   function moveSheet(done) {
     var a = A();
