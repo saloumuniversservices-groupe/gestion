@@ -25,10 +25,21 @@
      Sans choix du gérant : ce qui vient de l'agro entre dans MAP, tout le reste va dans le compte principal. */
   function openList() { return AC.list.filter(function (c) { return !c.closed; }); }
   function mainAcct() { var o = openList(), m = o.filter(function (c) { return c.main; })[0] || o[0] || AC.list.filter(function (c) { return c.main; })[0] || AC.list[0]; return m ? m.id : ''; }
+  function flagAcct(k) { var m = openList().filter(function (c) { return c[k]; })[0]; return m ? m.id : ''; }
+  function moAcct() { return flagAcct('labor'); }
+  function diagAcct() { return flagAcct('diag'); }
+  /* Une ligne de facture : diagnostic et programmation, autre main d'œuvre, ou pièce. */
+  function isDiagLine(i) { return /^(diagnostic|programmation)$/i.test(String(i.cat || '').trim()) || /diagnos|programm|codage/i.test(String(i.name || '')); }
+  function splitOf(s) {
+    var p = 0, m = 0, d = 0;
+    (s.items || []).forEach(function (i) { var v = Math.round((+i.qty || 0) * (+i.price || 0)); if (!v) return; var lab = i.kind === 'mo' || i.kind === 'diag' || i.unit === 'service'; if (!lab) p += v; else if (isDiagLine(i)) d += v; else m += v; });
+    var t = p + m + d; return t > 0 ? { m: m / t, d: d / t } : { m: 0, d: 0 };
+  }
   function agroAcct() { var m = openList().filter(function (c) { return c.agro; })[0]; return m ? m.id : ''; }
   function acctOf(acct, site, act, amt, src) {
     if (acct && AC.list.some(function (c) { return c.id === acct; })) return acct;
     if (act === 'agro' && (amt > 0 || src === 'retour') && agroAcct()) return agroAcct();
+    if (src === 'paie-mo' && moAcct()) return moAcct();
     return mainAcct();
   }
   window.SU_ACCT = {
@@ -44,8 +55,9 @@
       accounts().then(function () {
         var l = openList(); if (!l.length || !box.isConnected) return; var a = A();
         if (how === 'agro' && agroAcct()) { var g = l.filter(function (c) { return c.id === agroAcct(); })[0]; box.innerHTML = '<div class="field"><span>Dans quel compte</span><div class="note">' + a.esc(g.name) + ' : l\'argent des fruits, légumes et poissons va toujours dans ce compte.</div></div>'; return; }
-        if (how === 'in') l = l.filter(function (c) { return !c.agro; });
-        var def = mainAcct();
+        /* Main d'œuvre et Diagnostic se remplissent tout seuls depuis les factures : on ne les propose pas pour de l'argent qui entre. */
+        if (how === 'in') l = l.filter(function (c) { return !c.agro && !c.labor && !c.diag; });
+        var def = how === 'mo' && moAcct() ? moAcct() : mainAcct();
         box.innerHTML = '<label class="field"><span>Dans quel compte</span><select class="input" data-acct-v>' + l.map(function (c) { return '<option value="' + a.esc(c.id) + '"' + (c.id === def ? ' selected' : '') + '>' + a.esc(c.name) + '</option>'; }).join('') + '</select></label>';
       });
     },
@@ -57,8 +69,22 @@
     var a = A(), db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
     return accounts().then(function () { return Promise.all([get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves')), window.SU_CORP ? window.SU_CORP.load() : null, window.SU_PAY ? window.SU_PAY.load() : null, window.SU_RESALE ? window.SU_RESALE.load() : null]).then(function (r) {
       var mv = [], cur = { acct: '', site: '', act: '' }, push = function (t, acc, amt, label, src) { if (amt) mv.push({ t: t, acc: acc, amt: amt, label: label, src: src, acct: acctOf(cur.acct, cur.site, cur.act, amt, src), by: cur.by }); }, at = function (x) { cur = { by: (x && (x.byName || x.by)) || '', acct: (x && x.acct) || '', site: (x && x.site) || '', act: (x && (x.act || (x.items && window.SU_ACT_OF ? window.SU_ACT_OF(x.items) : ''))) || '' }; };
-      r[0].forEach(function (s) { if (s.status === 'annulee' || s.legacy || s.pay === 'credit' || s.offline) return; at(s); push(ms(s.at), accOf(s.pay), s.total || 0, 'Vente ' + (s.no || ''), 'vente'); });
-      r[1].forEach(function (p) { at(p); push(ms(p.at), accOf(p.mode), p.amount || 0, 'Paiement client ' + (p.clientName || '') + (p.saleNo ? ' · ' + p.saleNo : ''), 'client'); });
+      /* L'argent d'une facture est partagé tout seul : la main d'œuvre dans son compte, le diagnostic et la programmation dans le leur,
+         le reste (pièces) dans le compte de la vente. Si le client paie en plusieurs fois : on remplit d'abord les pièces, puis la main d'œuvre, puis le diagnostic. */
+      var Q = {}, pushParts = function (t, acc, amt, label, src, am, ad) {
+        var keep = cur.acct; am = moAcct() ? am : 0; ad = diagAcct() ? ad : 0;
+        push(t, acc, amt - am - ad, label, src);
+        if (am) { cur.acct = moAcct(); push(t, acc, am, label + ' · main d\'œuvre', src); }
+        if (ad) { cur.acct = diagAcct(); push(t, acc, ad, label + ' · diagnostic et programmation', src); }
+        cur.acct = keep;
+      };
+      r[0].forEach(function (s) { if (s.status === 'annulee') return; var sh = splitOf(s), T = Math.round(+s.total || 0), m = Math.round(T * sh.m), d = Math.round(T * sh.d); Q[s.id] = { p: T - m - d, m: m, d: d }; });
+      r[0].forEach(function (s) { if (s.status === 'annulee' || s.legacy || s.pay === 'credit' || s.offline) return; at(s); var q = Q[s.id] || { m: 0, d: 0 }; pushParts(ms(s.at), accOf(s.pay), s.total || 0, 'Vente ' + (s.no || ''), 'vente', q.m, q.d); });
+      r[1].slice().sort(function (x, y) { return ms(x.at) - ms(y.at); }).forEach(function (p) {
+        at(p); var amt = Math.round(+p.amount || 0), q = Q[p.saleId], am = 0, ad = 0;
+        if (q && amt > 0) { var ap = Math.min(amt, q.p), rest = amt - ap; q.p -= ap; am = Math.min(rest, q.m); q.m -= am; rest -= am; ad = Math.min(rest, q.d); q.d -= ad; }
+        pushParts(ms(p.at), accOf(p.mode), p.amount || 0, 'Paiement client ' + (p.clientName || '') + (p.saleNo ? ' · ' + p.saleNo : ''), 'client', am, ad);
+      });
       r[2].forEach(function (o) { if (!o.paidWith) return; at(o); push(o.paidAt || o.createdAt, accOf(o.paidWith), o.paidAmount || o.total || 0, 'Commande ' + (o.no || '') + ' · ' + (o.name || ''), 'boutique'); });
       r[3].forEach(function (x) { if (!x.refundMode || x.refundMode === 'avoir') return; at(x); push(ms(x.at), accOf(x.refundMode), -(x.amount || 0), 'Remboursement retour ' + (x.saleNo || ''), 'retour'); });
       r[4].forEach(function (p) { at(p); push(ms(p.at), accOf(p.mode), -(p.amount || 0), 'Paiement fournisseur ' + (p.supplierName || '') + ' · ' + (p.purchaseNo || ''), 'fournisseur'); });
@@ -71,7 +97,7 @@
         else push(t, m.acc, m.amount, lab, 'main');
       });
       if (r[7]) window.SU_CORP.cash(r[7]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, 'entreprise'); });
-      if (r[8]) window.SU_PAY.cash(r[8]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, 'paie'); });
+      if (r[8]) window.SU_PAY.cash(r[8]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, m.labor ? 'paie-mo' : 'paie'); });
       if (r[9]) window.SU_RESALE.cash(r[9]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, 'revente'); });
       return mv.sort(function (x, y) { return y.t - x.t; });
     }); });
@@ -119,7 +145,7 @@
       var card = function (c) {
         var v = bal(c), n = fixes.filter(function (f) { return f.accId === c.id && !f.xfer; }).length;
         return '<button type="button" class="card kpi cm-oa" data-a="' + esc(c.id) + '"><div class="t">' + esc(c.name) + (c.full ? ' <span class="muted">· ' + esc(c.full) + '</span>' : c.num && c.num !== c.name ? ' <span class="muted">· ' + esc(c.num) + '</span>' : '') + '</div><div class="v' + (v < 0 ? ' warn' : '') + '">' + F(v) + '</div>' +
-          '<div class="small muted">' + (c.closed ? 'fermé · repris à ' + F(+c.opening || 0) : c.agro ? 'fruits, légumes et poissons' : c.main ? 'compte principal' : 'au choix du gérant') + (n ? ' · ' + n + ' correction' + (n > 1 ? 's' : '') : '') + (c.closed && moved(c) ? ' · depuis : ' + (moved(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(moved(c))) + ' F' : '') + (adj(c) ? ' · paiements sans compte rangés : ' + (adj(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(adj(c))) + ' F' : '') + '</div>' + '<span class="cm-fix">Voir</span>' + '</button>';
+          '<div class="small muted">' + (c.closed ? 'fermé · repris à ' + F(+c.opening || 0) : c.agro ? 'fruits, légumes et poissons' : c.labor ? 'travail des mécaniciens, rempli tout seul par les factures' : c.diag ? 'rempli tout seul par les factures' : c.main ? 'compte principal' : 'au choix du gérant') + (n ? ' · ' + n + ' correction' + (n > 1 ? 's' : '') : '') + (c.closed && moved(c) ? ' · depuis : ' + (moved(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(moved(c))) + ' F' : '') + (adj(c) ? ' · paiements sans compte rangés : ' + (adj(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(adj(c))) + ' F' : '') + '</div>' + '<span class="cm-fix">Voir</span>' + '</button>';
       };
       el.innerHTML = '<div class="at-sec" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Comptes de l\'entreprise</span><span style="display:flex;gap:10px;align-items:center">Total : ' + F(tot) + (boss && accs.length > 1 ? '<button type="button" class="btn sm" id="cmXf">Transférer</button>' : '') + '</span></div>' +
         '<div class="grid4">' + (op.length ? op : accs).map(card).join('') + '</div>' +
@@ -133,7 +159,8 @@
         '<div class="card list" style="margin-top:10px"><div class="item"><span class="grow muted">' + (c.closed ? 'Solde repris de l\'ancien logiciel' : 'Solde de départ') + (c.openingAt ? ' · ' + esc(c.openingAt.slice(8, 10) + '/' + c.openingAt.slice(5, 7) + '/' + c.openingAt.slice(0, 4)) : '') + '</span><span>' + F(+c.opening || 0) + '</span></div>' +
         mine.map(function (f) { var undone = f.xfer && fixes.some(function (g) { return g.cancelOf === f.xfer; }); return '<div class="item"><span class="grow">' + (f.xfer ? '<b>' + (f.cancelOf ? 'Transfert annulé' : 'Transfert') + (f.amount < 0 ? ' vers ' : ' depuis ') + esc(f.peerName || '') + '</b> · ' : '') + esc(f.reason || '') + (false ? ' <button type="button" class="btn sm ghost danger" data-ux="' + esc(f.xfer) + '">Annuler</button>' : '') + (undone ? ' <span class="badge out">annulé</span>' : '') + '<div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(f.at || 0))) + ' · ' + esc(f.byName || f.by || '') + '</div></span><b style="color:var(--' + (f.amount < 0 ? 'orange' : 'vert') + ')">' + (f.amount < 0 ? '− ' : '+ ') + a.fmt(Math.abs(f.amount)) + ' F</b></div>'; }).join('') +
         (c.adjust ? '<div class="item"><span class="grow">' + esc(c.adjust.reason || 'Paiements sans compte rangés') + '<div class="small muted">' + esc(c.adjust.detail || '') + (c.adjust.on ? '' : ' · retiré, ne compte plus') + '</div></span><b style="' + (c.adjust.on ? '' : 'text-decoration:line-through;opacity:.6') + '">' + ((+c.adjust.amount || 0) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(+c.adjust.amount || 0)) + ' F</b>' + (false ? '<button type="button" class="btn sm ghost' + (c.adjust.on ? ' danger' : '') + '" id="fxAdj">' + (c.adjust.on ? 'Retirer' : 'Remettre') + '</button>' : '') + '</div>' : '') +
-        (moved(c) ? '<div class="item"><span class="grow muted">Mouvements du nouveau logiciel</span><span>' + (moved(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(moved(c))) + ' F</span></div>' : '') +
+        MVs.filter(function (m) { return m.acct === c.id; }).slice(0, 60).map(function (m) { return '<div class="item"><span class="grow">' + esc(m.label) + '<div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(m.t))) + ' · ' + esc(NAME[m.acc] || m.acc) + (m.by ? ' · par ' + esc(String(m.by).split('@')[0]) : '') + '</div></span><b style="color:var(--' + (m.amt < 0 ? 'orange' : 'vert') + ')">' + (m.amt > 0 ? '+ ' : '− ') + a.fmt(Math.abs(m.amt)) + ' F</b></div>'; }).join('') +
+        (moved(c) ? '<div class="item"><span class="grow muted">Total des ventes, paiements et sorties</span><span>' + (moved(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(moved(c))) + ' F</span></div>' : '') +
         '<div class="item"><b class="grow">Solde actuel</b><b style="font-size:18px' + (cur < 0 ? ';color:#c1502a' : '') + '">' + F(cur) + '</b></div></div>' +
         (false ? '<div class="at-sec">Corriger ce solde</div><div class="field"><span>Comment</span><div class="roles">' +
           [['fixe', 'Écrire le solde juste', 'Le logiciel calcule la différence'], ['plus', 'Ajouter une somme', 'Une entrée oubliée'], ['moins', 'Retirer une somme', 'Une sortie oubliée']].map(function (o, i) { return '<label class="choice"><input type="radio" name="fx" value="' + o[0] + '"' + (i === 0 ? ' checked' : '') + '><b>' + o[1] + '</b><span class="small muted" style="display:block">' + o[2] + '</span></label>'; }).join('') + '</div></div>' +

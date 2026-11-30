@@ -14,7 +14,7 @@
   var ACTIVE = ['attente', 'encours', 'terminee'];
   var MODES = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', echange: 'Échange', cheque: 'Chèque' };
   var BANKS = ['CBAO', 'Société Générale (SGBS)', 'Ecobank', 'Bank of Africa (BOA)', 'Orabank', 'UBA', 'BICIS', 'BNDE', 'Banque Islamique du Sénégal (BIS)', "Banque de l'Habitat du Sénégal (BHS)", 'La Banque Agricole (LBA)', 'Crédit du Sénégal', 'Banque Atlantique', 'Coris Bank', 'BSIC', 'Citibank', 'Autre'];
-  var CATS = ['Freinage', 'Entretien et vidange', 'Diagnostic', 'Électricité', 'Moteur', 'Carrosserie', 'Climatisation', 'Châssis', 'À ranger'];
+  var CATS = ['Freinage', 'Entretien et vidange', 'Diagnostic', 'Programmation', 'Électricité', 'Moteur', 'Carrosserie', 'Climatisation', 'Châssis', 'À ranger'];
   var FUELS = ['', 'Essence', 'Diesel', 'Hybride', 'Électrique', 'GPL'];
   /* Les deux sociétés qui facturent (comme dans l'autre logiciel). */
   function companies() {

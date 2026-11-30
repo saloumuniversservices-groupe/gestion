@@ -8,6 +8,8 @@
   window.SU_VIEWS = window.SU_VIEWS || {};
   function A() { return window.SU; }
   function boss() { var a = A(); return !!a.S.owner || a.can(['patron']); }
+  /* Un mécanicien ou un ouvrier de l'atelier : sa paie sort du compte Main d'œuvre. */
+  function isMech(st) { return !!st && (st.type === 'tache' || /m[ée]can|atelier|[ée]lectric|t[ôo]lier|peintre|carross|diagnos|ouvrier/i.test(String(st.job || ''))); }
   function allowed() { var a = A(); return boss() || (a.can(['comptable']) && (window.SU_OPTS || {}).payComptable === true); }
   function today() { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()); }
   function frD(k) { return k ? k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4) : ''; }
@@ -45,9 +47,9 @@
       });
     },
     cash: function (D) {
-      var mv = [];
-      D.advs.forEach(function (x) { mv.push({ acct: x.acct, site: x.site, t: mid(x.date), mode: x.mode, amt: -(+x.amount || 0), label: 'Avance sur salaire · ' + (x.staffName || '') }); });
-      D.slips.forEach(function (s) { (s.pays || []).forEach(function (p) { mv.push({ acct: p.acct, site: s.site, t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: 'Salaire ' + (s.no || '') + ' · ' + (s.staffName || '') + ' · ' + frM(s.month) }); }); });
+      var mv = [], ST = {}; (D.staff || []).forEach(function (x) { ST[x.id] = x; }); var lab = function (id) { return isMech(ST[id]); };
+      D.advs.forEach(function (x) { mv.push({ labor: lab(x.staffId), acct: x.acct, site: x.site, t: mid(x.date), mode: x.mode, amt: -(+x.amount || 0), label: 'Avance sur salaire · ' + (x.staffName || '') }); });
+      D.slips.forEach(function (s) { (s.pays || []).forEach(function (p) { mv.push({ labor: lab(s.staffId), acct: p.acct, site: s.site, t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: 'Salaire ' + (s.no || '') + ' · ' + (s.staffName || '') + ' · ' + frM(s.month) }); }); });
       return mv;
     },
     /* Les salaires comptent dans le résultat au moment où la fiche est faite (le brut), sur leur propre ligne « Salaires ». */
@@ -131,7 +133,7 @@
         '<label class="field"><span>Employé</span><select class="input" id="aE">' + act.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>'; }).join('') + '</select></label>' +
         '<div class="grid2f">' + inp('aA', 'Montant (F) *', '', 'type="number" inputmode="numeric" min="0"') + inp('aD', 'Date', today(), 'type="date"') + '</div>' + modeField('am') + inp('aNo', 'Note', '', 'maxlength="120"') + '<button class="btn full" id="aOk">Enregistrer l\'avance</button>', function (el, close) {
           var q = function (i) { return el.querySelector('#' + i); }, busy = false, st = function () { return staff.filter(function (s) { return s.id === q('aE').value; })[0]; };
-          window.SU_ACCT.mount(el, st().site || ''); q('aE').onchange = function () { window.SU_ACCT.mount(el, st().site || ''); };
+          window.SU_ACCT.mount(el, st().site || '', isMech(st()) ? 'mo' : ''); q('aE').onchange = function () { window.SU_ACCT.mount(el, st().site || '', isMech(st()) ? 'mo' : ''); };
           q('aOk').onclick = function () {
             var am = num(q('aA').value), s = st(); if (!am) return a.toast('Écrivez le montant'); if (busy) return; busy = true;
             db.collection('payAdvances').add({ staffId: s.id, staffName: s.name, site: s.site || '', amount: am, date: q('aD').value || today(), mode: el.querySelector('input[name=am]:checked').value, acct: window.SU_ACCT.read(el), note: q('aNo').value.trim().slice(0, 120), status: 'ok', by: a.S.email, byName: a.myName(), createdAt: Date.now() })
@@ -177,7 +179,7 @@
           on('vPay', function () {
             close();
             a.sheet('<h2>Payer ' + esc(s.staffName || '') + '</h2><div class="small muted">Reste à payer : ' + F(m.left) + '</div><div class="grid2f">' + inp('yA', 'Montant (F)', m.left, 'type="number" inputmode="numeric" min="0"') + inp('yD', 'Date', today(), 'type="date"') + '</div>' + modeField('ym') + '<button class="btn full" id="yOk">Enregistrer le paiement</button>', function (e2, close2) {
-              var busy = false; window.SU_ACCT.mount(e2, s.site || '');
+              var busy = false; window.SU_ACCT.mount(e2, s.site || '', isMech(staff.filter(function (x) { return x.id === s.staffId; })[0] || { type: s.type }) ? 'mo' : '');
               e2.querySelector('#yOk').onclick = function () {
                 var am = num(e2.querySelector('#yA').value); if (!am) return a.toast('Écrivez le montant'); if (am > m.left) return a.toast('Le reste est de ' + F(m.left)); if (busy) return; busy = true;
                 ref.update({ pays: firebase.firestore.FieldValue.arrayUnion({ id: uid(), amount: am, mode: e2.querySelector('input[name=ym]:checked').value, acct: window.SU_ACCT.read(e2), date: e2.querySelector('#yD').value || today(), by: a.S.email }), updatedAt: Date.now() })
