@@ -778,3 +778,11 @@ html[data-theme=dark] .content:has(.db-top) .topbar .tb-menu,html[data-theme=dar
 .tb-mh>*{position:relative;z-index:1}
 @media (min-width:1200px){.layout:has(.db-top) .side-head::before{display:none}}
 @media (min-width:900px){.layout.fold .side-head::before,.layout.fold .menu>a[href="#/accueil"]::before{display:none}}
+/* ---------- Bande du tableau de bord : choix de l'entrepôt et « Actualiser » transparents, pour laisser voir le logo ---------- */
+.db-top .db-wh{background:rgba(255,255,255,.1);border:1.5px solid rgba(255,255,255,.55);color:#fff;font-weight:600}
+.db-top .db-wh:hover,.db-top .db-wh:focus{background:rgba(255,255,255,.2);border-color:#fff}
+.db-top .db-wh option{color:#1d211b;background:#fff}
+.db-top .db-up,.db-top .btn.db-up{background:rgba(255,255,255,.06);border:1.5px solid #f5c043;color:#fff;box-shadow:none}
+.db-top .db-up:hover,.db-top .btn.db-up:hover{background:rgba(245,192,67,.25)}
+.db-top .db-up svg{color:#f5c043}
+.db-top .db-per{background:rgba(255,255,255,.1)}
