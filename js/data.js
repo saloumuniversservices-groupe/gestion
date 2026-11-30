@@ -3,11 +3,11 @@
    - 1re ouverture (ou 1 fois par semaine) : lecture complète.
    - Ensuite : comptage (3 lectures) + écoute en direct des fiches modifiées.
    - La copie est rangée par compte ; elle est effacée à la déconnexion ou si l'accès est retiré.
-   Interrupteur : pour l'instant, actif seulement si localStorage su_lite = '1' (essai avant de l'activer pour tous). */
+   Interrupteur : actif pour tous ; pour l'arrêter sur un appareil, localStorage su_lite = '0'. */
 (function () {
   'use strict';
-  var F = window.firebase, LITE = false;
-  try { LITE = localStorage.getItem('su_lite') === '1'; } catch (e) {}
+  var F = window.firebase, LITE = true;
+  try { LITE = localStorage.getItem('su_lite') !== '0'; } catch (e) {}
   var WEEK = 7 * 864e5;
   function db() { return window.SU.db; }
   function denied(e) { return !!e && e.code === 'permission-denied'; }
