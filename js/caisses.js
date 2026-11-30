@@ -91,7 +91,8 @@
     var a = A(), esc = a.esc, db = a.db, accs = [], fixes = [], MVs = (getMV && getMV()) || [], boss = !!a.S.owner || a.can(['patron']), F = function (v) { return (v < 0 ? '− ' : '') + a.fmt(Math.abs(Math.round(v))) + ' F'; };
     if (!el) return function () {};
     var moved = function (c) { return MVs.filter(function (m) { return m.acct === c.id; }).reduce(function (t, m) { return t + m.amt; }, 0); };
-    var bal = function (c) { return (+c.opening || 0) + fixes.filter(function (f) { return f.accId === c.id; }).reduce(function (t, f) { return t + (+f.amount || 0); }, 0) + moved(c); };
+    var adj = function (c) { return c.adjust && c.adjust.on ? (+c.adjust.amount || 0) : 0; };
+    var bal = function (c) { return (+c.opening || 0) + adj(c) + fixes.filter(function (f) { return f.accId === c.id; }).reduce(function (t, f) { return t + (+f.amount || 0); }, 0) + moved(c); };
     var draw = function () {
       if (!el.isConnected) return;
       if (!accs.length) { el.innerHTML = ''; return; }
@@ -100,7 +101,7 @@
         '<div class="grid4">' + accs.map(function (c) {
           var v = bal(c), n = fixes.filter(function (f) { return f.accId === c.id && !f.xfer; }).length;
           return '<button type="button" class="card kpi cm-oa" data-a="' + esc(c.id) + '"><div class="t">' + esc(c.name) + (c.num && c.num !== c.name ? ' <span class="muted">· ' + esc(c.num) + '</span>' : '') + '</div><div class="v' + (v < 0 ? ' warn' : '') + '">' + F(v) + '</div>' +
-            '<div class="small muted">repris à ' + F(+c.opening || 0) + (n ? ' · ' + n + ' correction' + (n > 1 ? 's' : '') : '') + (moved(c) ? ' · depuis : ' + (moved(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(moved(c))) + ' F' : '') + (c.site ? ' · lieu ' + esc(c.site) : '') + '</div>' + (boss ? '<span class="cm-fix">Corriger</span>' : '') + '</button>';
+            '<div class="small muted">repris à ' + F(+c.opening || 0) + (n ? ' · ' + n + ' correction' + (n > 1 ? 's' : '') : '') + (moved(c) ? ' · depuis : ' + (moved(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(moved(c))) + ' F' : '') + (adj(c) ? ' · paiements sans compte rangés : ' + (adj(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(adj(c))) + ' F' : '') + (c.site ? ' · lieu ' + esc(c.site) : '') + '</div>' + (boss ? '<span class="cm-fix">Corriger</span>' : '') + '</button>';
         }).join('') + '</div>';
       var xb = el.querySelector('#cmXf'); if (xb) xb.onclick = function () { xferSheet(); };
       el.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { fixSheet(accs.filter(function (c) { return c.id === b.dataset.a; })[0]); }; });
@@ -110,6 +111,7 @@
       a.sheet('<h2>' + esc(c.name) + '</h2><div class="muted small">Compte repris de l\'ancien logiciel' + (c.num ? ' · ' + esc(c.num) : '') + '</div>' +
         '<div class="card list" style="margin-top:10px"><div class="item"><span class="grow muted">Solde repris de l\'ancien logiciel' + (c.openingAt ? ' · ' + esc(c.openingAt.slice(8, 10) + '/' + c.openingAt.slice(5, 7) + '/' + c.openingAt.slice(0, 4)) : '') + '</span><span>' + F(+c.opening || 0) + '</span></div>' +
         mine.map(function (f) { var undone = f.xfer && fixes.some(function (g) { return g.cancelOf === f.xfer; }); return '<div class="item"><span class="grow">' + (f.xfer ? '<b>' + (f.cancelOf ? 'Transfert annulé' : 'Transfert') + (f.amount < 0 ? ' vers ' : ' depuis ') + esc(f.peerName || '') + '</b> · ' : '') + esc(f.reason || '') + (boss && f.xfer && !f.cancelOf && !undone ? ' <button type="button" class="btn sm ghost danger" data-ux="' + esc(f.xfer) + '">Annuler</button>' : '') + (undone ? ' <span class="badge out">annulé</span>' : '') + '<div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(f.at || 0))) + ' · ' + esc(f.byName || f.by || '') + '</div></span><b style="color:var(--' + (f.amount < 0 ? 'orange' : 'vert') + ')">' + (f.amount < 0 ? '− ' : '+ ') + a.fmt(Math.abs(f.amount)) + ' F</b></div>'; }).join('') +
+        (c.adjust ? '<div class="item"><span class="grow">' + esc(c.adjust.reason || 'Paiements sans compte rangés') + '<div class="small muted">' + esc(c.adjust.detail || '') + (c.adjust.on ? '' : ' · retiré, ne compte plus') + '</div></span><b style="' + (c.adjust.on ? '' : 'text-decoration:line-through;opacity:.6') + '">' + ((+c.adjust.amount || 0) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(+c.adjust.amount || 0)) + ' F</b>' + (boss ? '<button type="button" class="btn sm ghost' + (c.adjust.on ? ' danger' : '') + '" id="fxAdj">' + (c.adjust.on ? 'Retirer' : 'Remettre') + '</button>' : '') + '</div>' : '') +
         (moved(c) ? '<div class="item"><span class="grow muted">Mouvements du nouveau logiciel</span><span>' + (moved(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(moved(c))) + ' F</span></div>' : '') +
         '<div class="item"><b class="grow">Solde actuel</b><b style="font-size:18px' + (cur < 0 ? ';color:#c1502a' : '') + '">' + F(cur) + '</b></div></div>' +
         (boss ? '<div class="at-sec">Corriger ce solde</div><div class="field"><span>Comment</span><div class="roles">' +
@@ -120,6 +122,7 @@
         '<button class="btn ghost full" id="fxC" style="margin-top:8px">Fermer</button>',
         function (sh, close) {
           sh.querySelector('#fxC').onclick = close; if (!boss) return;
+          var aj = sh.querySelector('#fxAdj'); if (aj) aj.onclick = function () { var on = !c.adjust.on; aj.disabled = true; db.collection('accounts').doc(c.id).update({ 'adjust.on': on, 'adjust.changedAt': Date.now(), 'adjust.changedBy': a.S.email }).then(function () { a.log('argent', a.myName() + (on ? ' a remis' : ' a retiré') + ' le rangement des paiements sans compte sur le compte ' + c.name); close(); a.toast(on ? 'Rangement remis' : 'Rangement retiré'); }).catch(function (e) { aj.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
           sh.querySelectorAll('[data-ux]').forEach(function (b) { b.onclick = function () { close(); undoXfer(b.dataset.ux); }; });
           var mode = function () { return sh.querySelector('input[name=fx]:checked').value; }, A$ = sh.querySelector('#fxA'), busy = false;
           var delta = function () { var v = Math.round(+A$.value || 0), m = mode(); if (A$.value === '') return null; return m === 'fixe' ? v - cur : m === 'plus' ? Math.abs(v) : -Math.abs(v); };
