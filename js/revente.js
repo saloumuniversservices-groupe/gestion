@@ -142,9 +142,10 @@
         ((p.fees || []).length ? p.fees.map(function (f) { return '<div class="item"><div class="grow"><b>' + esc(f.label) + '</b><div class="small muted">' + (f.kind === 'dehors' ? 'Travail fait dehors' : 'Frais') + ' · ' + frD(f.date) + '</div></div><b>' + a.fmt(f.amount) + ' F</b>' + (live ? '<button type="button" class="x-btn" data-fee="' + esc(f.id) + '" aria-label="Retirer ' + esc(f.label) + '">×</button>' : '') + '</div>'; }).join('') : '<div class="empty">Aucun frais noté.</div>') + '</div></div>';
       h += '<div class="card"><div class="card-h"><span>Travail de l\'atelier <span class="muted small">' + a.fmt(s.hours) + ' h</span></span>' + (W && live ? '<button class="btn sm" id="vLab">' + a.I.plus + 'Noter du travail</button>' : '') + '</div><div class="list">' +
         ((c.labor || []).length ? c.labor.map(function (l) { return '<div class="item"><div class="grow"><b>' + esc(l.label) + '</b><div class="small muted">' + frD(l.date) + (l.who ? ' · ' + esc(l.who) : '') + '</div></div><b>' + a.fmt(l.hours) + ' h</b>' + (W && live ? '<button type="button" class="x-btn" data-lab="' + esc(l.id) + '" aria-label="Retirer">×</button>' : '') + '</div>'; }).join('') : '<div class="empty">Aucun travail noté.</div>') + '</div></div>';
+      if (M && (p.cancelledSales || []).length) h += '<div class="card"><div class="card-h">Ventes annulées</div><div class="list">' + p.cancelledSales.map(function (x) { var sl = x.sale || {}; return '<div class="item"><div class="grow"><b>' + a.fmt(sl.price || 0) + ' F · ' + esc(sl.buyer || '—') + '</b><div class="small muted">vendu le ' + frD(sl.date) + ' · annulé par ' + esc(x.byName || '') + ' · ' + esc(x.reason || '') + '</div></div></div>'; }).join('') + '</div></div>';
       if (M) {
         if (c.status === 'vendu') {
-          h += '<div class="card"><div class="card-h"><span>Vente</span>' + (s.left > 0 ? '<button class="btn sm" id="vPay">' + a.I.plus + 'Encaisser un paiement</button>' : '') + '</div><div class="list">' + row('Acheteur', esc((p.sale || {}).buyer || '—') + ((p.sale || {}).phone ? ' · ' + esc(p.sale.phone) : '')) + row('Date de vente', frD((p.sale || {}).date)) + row('Prix de vente', a.fmt(s.sale) + ' F') + row('Prix de revient', a.fmt(s.total) + ' F') +
+          h += '<div class="card"><div class="card-h"><span>Vente</span>' + '<span style="display:flex;gap:6px;flex-wrap:wrap">' + (s.left > 0 ? '<button class="btn sm" id="vPay">' + a.I.plus + 'Encaisser un paiement</button>' : '') + (a.S.owner || a.can(['patron']) ? '<button class="btn sm danger" id="vUnsell">Annuler la vente</button>' : '') + '</span></div><div class="list">' + row('Acheteur', esc((p.sale || {}).buyer || '—') + ((p.sale || {}).phone ? ' · ' + esc(p.sale.phone) : '')) + row('Date de vente', frD((p.sale || {}).date)) + row('Prix de vente', a.fmt(s.sale) + ' F') + row('Prix de revient', a.fmt(s.total) + ' F') +
             row('Bénéfice', '<span style="color:' + (s.profit < 0 ? '#c1502a' : '#1f6f2a') + '">' + (s.profit < 0 ? '− ' : '+ ') + a.fmt(Math.abs(s.profit)) + ' F</span>', 'b') + row('Déjà encaissé', a.fmt(s.paid) + ' F') + row('Reste à encaisser', a.fmt(s.left) + ' F') +
             (p.payments || []).map(function (x) { return '<div class="item small"><span class="grow muted">' + frD(x.date) + ' · ' + esc(MODES[x.mode] || x.mode || '') + (x.byName ? ' · ' + esc(x.byName) : '') + '</span><span>' + a.fmt(x.amount) + ' F</span></div>'; }).join('') + '</div></div>';
         } else if (live) {
@@ -164,7 +165,7 @@
       var on = function (idd, f) { var x = el.querySelector('#' + idd); if (x) x.onclick = f; };
       el.querySelectorAll('[data-st]').forEach(function (b) { b.onclick = function () { cref.update({ status: b.dataset.st, updatedAt: Date.now(), updatedBy: a.S.email }).then(function () { a.log('atelier', a.myName() + ' : ' + c.no + ' → ' + ST[b.dataset.st][0]); }, fail); }; });
       on('vEd', function () { carSheet(c, p); });
-      on('vPart', partSheet); on('vFee', feeSheet); on('vLab', laborSheet); on('vSell', sellSheet); on('vPay', paySheet);
+      on('vPart', partSheet); on('vFee', feeSheet); on('vLab', laborSheet); on('vSell', sellSheet); on('vPay', paySheet); on('vUnsell', unsellSheet);
       on('vAskOk', function () { pref.set({ askPrice: num(el.querySelector('#vAsk').value), updatedAt: Date.now() }, { merge: true }).then(function () { a.toast('Prix demandé enregistré'); }, fail); });
       on('vCancel', function () { a.sheet('<h2>Annuler ce véhicule ?</h2><div class="small muted">Le véhicule sort de la liste. Son achat et ses frais restent notés.</div><button class="btn danger full" id="xOk">Oui, annuler</button><button class="btn ghost full" id="xNo">Non</button>', function (e2, close) { e2.querySelector('#xNo').onclick = close; e2.querySelector('#xOk').onclick = function () { cref.update({ status: 'annule', updatedAt: Date.now(), updatedBy: a.S.email }).then(function () { a.log('annulation', a.myName() + ' a annulé le véhicule ' + c.no); close(); location.hash = '#/revente'; }, fail); }; }); });
       el.querySelectorAll('[data-back]').forEach(function (b) { b.onclick = function () { backSheet(b.dataset.back); }; });
@@ -277,6 +278,24 @@
             b.set(pref, { sale: { price: pr, buyer: buyer, phone: $('sT').value.trim().slice(0, 20), date: d, byName: a.myName() }, payments: (p.payments || []).concat(paid ? [{ id: uid(), amount: paid, mode: $('sM').value, date: d, byName: a.myName() }] : []), updatedAt: Date.now() }, { merge: true });
             b.update(cref, { status: 'vendu', soldAt: Date.now(), updatedAt: Date.now(), updatedBy: a.S.email });
             b.commit().then(function () { a.log('argent', a.myName() + ' a vendu le véhicule ' + c.no + ' (' + title(c) + ') ' + a.fmt(pr) + ' F à ' + buyer); a.toast('Vente enregistrée'); close(); }).catch(function (e) { busy = false; fail(e); });
+          };
+        });
+    }
+    /* Annuler une vente (gérant seulement) : le véhicule revient « prêt à vendre », la vente et ses paiements sont gardés dans l'historique. */
+    function unsellSheet() {
+      var s = sums(c, p), sale = p.sale || {};
+      a.sheet('<h2>Annuler la vente ?</h2><div class="small muted">' + esc(title(c)) + ' · vendu ' + a.fmt(s.sale) + ' F à ' + esc(sale.buyer || '—') + '. Le véhicule revient dans la liste « prêt à vendre ». La vente annulée reste notée dans l\'historique.</div>' +
+        (s.paid > 0 ? '<div class="item" style="padding:10px 0"><span class="grow"><b>Argent déjà encaissé</b><div class="small muted">à rendre à l\'acheteur : il sort du compte du véhicule</div></span><b style="color:#c1502a">' + a.fmt(s.paid) + ' F</b></div>' : '') +
+        '<label class="field"><span>Raison *</span><input class="input" id="uR" maxlength="120" placeholder="ex. erreur de saisie, acheteur désisté"></label>' +
+        '<button class="btn danger full" id="uOk">Oui, annuler la vente</button><button class="btn ghost full" id="uNo">Non</button>',
+        function (el, close) {
+          var busy = false; el.querySelector('#uNo').onclick = close;
+          el.querySelector('#uOk').onclick = function () {
+            var why = el.querySelector('#uR').value.trim().slice(0, 120); if (!why) return a.toast('Indiquez la raison'); if (busy) return; busy = true;
+            var b = a.db.batch();
+            b.set(pref, { sale: firebase.firestore.FieldValue.delete(), payments: [], cancelledSales: (p.cancelledSales || []).concat([{ sale: sale, payments: p.payments || [], reason: why, at: Date.now(), byName: a.myName() }]), updatedAt: Date.now() }, { merge: true });
+            b.update(cref, { status: 'pret', soldAt: firebase.firestore.FieldValue.delete(), updatedAt: Date.now(), updatedBy: a.S.email });
+            b.commit().then(function () { a.log('annulation', a.myName() + ' a annulé la vente du véhicule ' + c.no + ' (' + a.fmt(s.sale) + ' F à ' + (sale.buyer || '—') + ') : ' + why); a.toast('Vente annulée'); close(); }).catch(function (e) { busy = false; fail(e); });
           };
         });
     }
