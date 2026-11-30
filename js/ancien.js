@@ -56,8 +56,8 @@
       (r.sale_has_return === 'yes' || r.purchase_has_return === 'yes' ? '<span class="badge warn">a un retour</span>' : '') + '</div>';
     var L = r.L || [];
     if (L.length) h += '<div class="card list" style="margin-top:10px">' + L.map(function (l) {
-      var q = +l.quantity || 0, pu = +(l.Unit_price != null ? l.Unit_price : (l.Net_price != null ? l.Net_price : l.price)) || 0, tot = l.total != null ? +l.total : q * pu;
-      return '<div class="item"><span class="grow">' + esc(l.name || '') + '<div class="small muted">' + (l.code ? esc(l.code) + ' · ' : '') + a.fmt(q) + (l.unit_sale || l.unit_purchase || l.unit ? ' ' + esc(l.unit_sale || l.unit_purchase || l.unit) : '') +
+      var q = +l.quantity || 0, pu = +l.pu || 0, tot = l.total != null ? +l.total : q * pu;
+      return '<div class="item"><span class="grow">' + esc(l.name || '') + '<div class="small muted">' + (l.code ? esc(l.code) + ' · ' : '') + a.fmt(q) + (l.unit ? ' ' + esc(l.unit) : '') +
         (kind === 'adjustments' ? ' · ' + (l.type === 'sub' ? 'retiré du stock' : 'ajouté au stock') : ' × ' + F(pu)) + (+l.discount ? ' · remise ' + a.fmt(l.discount) : '') + '</div></span>' + (kind === 'adjustments' ? '' : '<b>' + F(tot) + '</b>') + '</div>';
     }).join('') + '</div>';
     if (kind === 'expenses') h += '<div class="card list" style="margin-top:10px">' + line('Catégorie', esc(r.category_name || '')) + (r.details ? line('Détail', esc(r.details)) : '') + line('Payé par', esc(METH[r.payment_method] || r.payment_method || '')) + (r.account_name && r.account_name !== 'N/D' ? line('Compte', esc(r.account_name)) : '') + line('Montant', F(r.amount), true) + '</div>';
