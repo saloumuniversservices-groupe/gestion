@@ -758,7 +758,7 @@ html[data-theme=dark] .content:has(.db-top) .topbar .tb-menu,html[data-theme=dar
   .layout:has(.db-top) .side-head .acct{font-size:18px;flex:none}
   .layout.fold:has(.db-top) .side-head img{width:58px;padding:4px 5px}
   .content:has(.db-top) .topbar{height:56px}
-  .content:has(.db-top) .db-top{min-height:118px;box-sizing:border-box;padding:4px 32px 14px;align-items:center;flex-wrap:nowrap;gap:14px}
+  .content:has(.db-top) .db-top{min-height:118px;box-sizing:border-box;padding:4px 32px 13px;align-items:center;flex-wrap:nowrap;gap:14px}
   .content:has(.db-top) .db-top .db-logo{display:none}
   .content:has(.db-top) .db-top>div:not(.db-alw){display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"h w u" "s s s" "p p p";gap:4px 8px;align-items:center;flex:1;min-width:0}
   .content:has(.db-top) .db-top h1{grid-area:h;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
