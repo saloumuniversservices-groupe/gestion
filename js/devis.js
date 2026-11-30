@@ -146,11 +146,13 @@
         (isLate(d) && canMake() ? '<div class="note small">Ce devis a dépassé ses ' + (d.validDays || 15) + ' jours. Décidez : le vendre, le prolonger ou le classer.</div><button class="btn ghost full" id="dKeep">Prolonger de ' + (d.validDays || 15) + ' jours</button>' : '') +
         ((open || d.status === 'ancien') && canMake() ? '<button class="btn ghost danger full" id="dCls">Classer non exécuté</button>' : '') +
         ((d.status === 'nonexec' || d.status === 'refuse') && canMake() ? '<button class="btn ghost full" id="dBack">Remettre en attente</button>' : '') +
+        (d.status === 'vendu' && d.legacy && canMake() ? '<button class="btn ghost full" id="dUn">Ce n\'était pas cette facture : remettre à trier</button>' : '') +
         (d.sortedBy ? '<div class="small muted">Trié par ' + esc(d.sortedBy) + '</div>' : '');
       var on = function (k, f) { var b = el.querySelector('#' + k); if (b) b.onclick = f; };
       var qref = a.db.collection('quotes').doc(d.id), qup = function (data, msg) { data.updatedAt = Date.now(); data.updatedBy = a.S.email; qref.update(data).then(function () { a.toast(msg); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
       on('dKeep', function () { qup({ keptAt: Date.now() }, 'Devis prolongé'); });
       on('dCls', function () { qup({ status: 'nonexec', sortedBy: a.myName(), sortedAt: Date.now() }, 'Classé non exécuté'); a.log('ventes', a.myName() + ' a classé non exécuté le devis ' + d.no); });
+      on('dUn', function () { var del = firebase.firestore.FieldValue.delete(); qup({ status: 'ancien', saleNo: del, match: del, noMatch: true, sortedBy: del, sortedAt: del }, 'Remis à trier'); a.log('ventes', a.myName() + ' a détaché le devis ' + d.no + ' de la facture ' + (d.saleNo || '')); });
       on('dBack', function () { qup({ status: 'attente', keptAt: Date.now() }, 'Remis en attente'); });
       on('dPdf', function () {
         var D = window.SU_DOCS; if (!D) return a.toast('Mettez le logiciel à jour');
