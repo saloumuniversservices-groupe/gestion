@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '124';
+  var APP_V = '125';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -180,8 +180,12 @@
       { label: 'Mécaniciens', href: 'atelier/intervenants', show: ok('atelier') },
       { label: 'Vente de services', href: 'atelier/vente', show: roleIn(['comptable']) },
       { label: 'Factures de services', href: 'atelier/factures', show: roleIn(['comptable']) }]);
-    if (ok('revente') && !ouv) m.push({ label: 'Véhicules à revendre', href: 'revente', ico: CAR });
-    if (ok('patrimoine')) m.push({ label: 'Patrimoine', href: 'patrimoine', ico: LAND });
+    if (!ouv) grp('revente', 'Véhicules à revendre', CAR, [
+      { label: 'Liste des véhicules', solo: 'Véhicules à revendre', href: 'revente', show: ok('revente'), keep: true },
+      { label: 'Ajouter véhicule', href: 'revente', go: 'vN', show: ok('revente') && roleIn(['comptable']) }]);
+    grp('patrimoine', 'Patrimoine', LAND, [
+      { label: 'Liste des biens', solo: 'Patrimoine', href: 'patrimoine', show: ok('patrimoine'), keep: true },
+      { label: 'Ajouter un bien', href: 'patrimoine', go: 'pN', show: ok('patrimoine') }]);
     grp('clients', 'Clients', I.user, [
       { label: 'Liste des clients', solo: 'Clients', href: 'clients', show: ok('clients') },
       { label: 'Ajouter client', href: 'clients', go: 'cAdd', show: ok('clients') },
