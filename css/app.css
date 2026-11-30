@@ -922,3 +922,17 @@ body::after{border:3px solid #24561c;box-shadow:inset 0 0 0 1px #f5c043,inset 0 
 .db-t.db-real-t{padding:14px 12px;gap:10px}
 .db-real-t .db-l>span:first-child{white-space:nowrap}
 .db-real-t .db-rd{font-size:13px}
+/* ---------- Toutes les tuiles se déplient vers le bas ; chaque ligne mène à sa fiche ---------- */
+.db-t .db-tc{display:flex;align-items:center;color:#24561c;opacity:.55;transition:transform .2s,opacity .15s;flex:none}
+.db-t .db-tc svg{width:16px;height:16px}
+.db-t:hover .db-tc{opacity:1}
+.db-t[aria-expanded=true] .db-tc{transform:rotate(180deg);opacity:1}
+.db-t:not(.db-real-t) .grow{flex:1;min-width:0}
+.db-t:not(.db-real-t)[aria-expanded=true]{border-color:#24561c;border-radius:14px 14px 0 0;box-shadow:0 0 0 1px #24561c;transform:none}
+.db-rp.db-rp-g{border-color:#24561c}
+.db-rp.db-rp-l{border-radius:0 14px 14px 14px}
+.db-rp .list>.item{cursor:default}
+.db-rp a.item,.db-rp button.item{cursor:pointer;width:100%;text-align:left;background:none;border-left:0;border-right:0;border-bottom:0;font:inherit;color:inherit;text-decoration:none}
+.db-rp a.item:hover,.db-rp button.item:hover{background:#eef4ea}
+.db-rp .db-go{color:#24561c;font-size:20px;font-weight:700;line-height:1;margin-left:2px}
+.db-rp .card-h{position:static}

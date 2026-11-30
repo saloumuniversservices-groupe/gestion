@@ -155,7 +155,7 @@
     var N = { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0 };
     D.sales.forEach(function (s) {
       if (!inR(s.day) || !siteOk(s)) return;
-      var tot = s.total || 0, who = (s.client && s.client.name) || 'Client au comptoir', row = { no: s.no, d: s.day, who: who, k: s.clientKey || '' };
+      var tot = s.total || 0, who = (s.client && s.client.name) || 'Client au comptoir', row = { no: s.no, d: s.day, who: who, k: s.clientKey || '', sid: s.id };
       N.v += tot; N.f++; N.p += tot - (s._cost || 0);
       o.L.v.push(Object.assign({ m: tot }, row)); o.L.f.push(Object.assign({ m: 1 }, row));
       o.L.p.push(Object.assign({ m: tot - (s._cost || 0), x: 'vente ' + a.fmt(tot) + ' F − achat ' + a.fmt(s._cost || 0) + ' F' + (s._costDet && s._costDet.length ? ' (' + s._costDet.join(', ') + ')' : '') }, row));
@@ -278,7 +278,7 @@
       '<div class="db-alw"><button type="button" class="db-alb" id="dbAlB" aria-expanded="false" aria-controls="dbAlP"><span class="db-alb-i">' + (I.bell || '') + '</span><span class="db-alb-t"><b id="dbAlN">…</b><span>Alertes</span><small id="dbAlS">Toucher pour ouvrir</small></span><span class="db-alb-c">' + CHV + '</span><span class="db-alb-n" id="dbAlNew" hidden></span></button>' +
       '<div class="db-alv" id="dbAlV" hidden></div><aside class="db-alp" id="dbAlP" aria-label="Alertes" hidden><div class="db-alp-h"><span class="db-alb-i">' + (I.bell || '') + '</span><b class="grow">Alertes</b><button type="button" class="icon-btn" id="dbAlX" aria-label="Replier les alertes">' + (I.close || '×') + '</button></div><div class="db-alp-b" id="dbAlL"><div class="empty">Chargement…</div></div></aside></div></div>' +
       (st.p === 'perso' ? '<div class="grid2f db-dates"><label class="field"><span>Du</span><input class="input" type="date" id="dbF" value="' + (st.from || rg[0]) + '"></label><label class="field"><span>Au</span><input class="input" type="date" id="dbT" value="' + (st.to || rg[1]) + '"></label></div>' : '') +
-      '<div class="db-tiles">' + TILES.filter(function (x) { return x[0] !== 'p'; }).map(function (x) { return '<button class="db-t" data-t="' + x[0] + '"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (TI[x[2]] || I[x[2]] || '') + '</span><span><span class="db-l">' + x[1] + '</span><b>…</b></span></button>'; }).join('') +
+      '<div class="db-tiles">' + TILES.filter(function (x) { return x[0] !== 'p'; }).map(function (x) { return '<div class="db-rw"><button class="db-t" data-t="' + x[0] + '" aria-expanded="false"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (TI[x[2]] || I[x[2]] || '') + '</span><span class="grow"><span class="db-l">' + x[1] + '</span><b>…</b></span><span class="db-tc">' + CHV + '</span></button><div class="db-rp db-rp-g" hidden></div></div>'; }).join('') +
       '<div class="db-rw"><button class="db-t db-real-t" id="dbReal" aria-expanded="false" aria-controls="dbRealP"><span class="db-i">' + (I.shield || '') + '</span><span class="grow"><span class="db-l"><span>Bénéfice réel</span><span class="db-rd">Détail ' + CHV + '</span></span><b>…</b><span class="db-rs" id="dbRealS"></span></span></button><div class="db-rp" id="dbRealP" hidden></div></div></div>' +
       '<div class="db-row"><div class="card db-c w2"><div class="card-h">Ventes et achats</div><div id="dbVA" class="db-b"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card db-c"><div class="card-h">Produits les plus vendus</div><div id="dbTp" class="db-b"></div></div></div>' +
@@ -349,6 +349,36 @@
   }
 
   function o0legacy(x) { return x && x.o && x.o.legacyIn; }
+
+  /* Les tuiles se déplient vers le bas, comme la boîte des alertes. Une seule ouverte à la fois ; un clic ailleurs ou Échap referme. */
+  function closePanels(keep) {
+    document.querySelectorAll('.db-rp').forEach(function (p) { if (p === keep || p.hidden) return; p.hidden = true; p.innerHTML = ''; var b = p.parentNode.querySelector('.db-t'); if (b) b.setAttribute('aria-expanded', 'false'); });
+  }
+  function togglePanel(B, P, html) {
+    if (!B || !P) return;
+    var open = P.hidden; closePanels(P);
+    P.innerHTML = open ? html : ''; P.hidden = !open; B.setAttribute('aria-expanded', String(open));
+    if (open) {
+      /* Le panneau s'aligne du côté où il a de la place. */
+      var g = B.closest('.db-tiles'), gr = g ? g.getBoundingClientRect() : { left: 0, right: window.innerWidth }, br = B.getBoundingClientRect(), w = Math.max(br.width, 440);
+      var toRight = br.left + w <= gr.right + 2; P.style.left = toRight ? '0' : 'auto'; P.style.right = toRight ? 'auto' : '0'; P.classList.toggle('db-rp-l', toRight);
+    }
+    if (!togglePanel.bound) {
+      togglePanel.bound = true;
+      document.addEventListener('click', function (e) { if (!e.target.closest('.db-rw')) closePanels(); });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePanels(); });
+    }
+  }
+  /* Une vente touchée dans une tuile : ses articles, son paiement, et le chemin vers le client. */
+  function saleSheet(id) {
+    var a = A(), esc = a.esc, s = (D.sales || []).filter(function (x) { return x.id === id; })[0]; if (!s) return;
+    var PAYL = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', virement: 'Virement', credit: 'À crédit', livraison: 'À la livraison' }, F = function (v) { return a.fmt(Math.round(v || 0)) + ' F'; };
+    a.sheet('<h2>Vente ' + esc(s.no || '') + '</h2><div class="muted small">' + fr(s.day) + ' · ' + esc((s.client && s.client.name) || 'Client au comptoir') + ' · ' + esc(PAYL[s.pay] || s.pay || '') + (s.byName ? ' · par ' + esc(s.byName) : '') + '</div>' +
+      '<div class="card list" style="margin-top:10px">' + (s.items || []).map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name || '') + '<div class="small muted">' + a.fmt(i.qty) + ' × ' + F(i.price) + '</div></span><b>' + F(i.qty * i.price) + '</b></div>'; }).join('') +
+      '<div class="item"><b class="grow">Total</b><b style="font-size:18px">' + F(s.total) + '</b></div></div>' +
+      (s.clientKey ? '<a class="btn full" id="ssC" href="#/clients/' + encodeURIComponent(s.clientKey) + '" style="margin-top:10px">Voir la fiche du client</a>' : '') +
+      '<button class="btn ghost full" id="ssOk" style="margin-top:8px">Fermer</button>', function (el, close) { el.querySelector('#ssOk').onclick = close; var c = el.querySelector('#ssC'); if (c) c.onclick = close; });
+  }
   /* Bénéfice réel : le calcul pas à pas. */
   function realDetail() {
     var a = A(), x = last; if (!x) return; var R = x.o.R, f = function (v) { return a.fmt(Math.round(v)) + ' F'; };
@@ -366,13 +396,7 @@
       (R.est ? '<div class="note warn small">L\'estimation disparaît quand les prix d\'achat manquants sont remplis (carte « À corriger »).</div>' : '') +
       '<div class="note small">Les salaires, le loyer, l\'électricité… ne sont retirés que s\'ils sont notés dans Dépenses.</div>' +
       '</div>';
-    var P = document.getElementById('dbRealP'), B = document.getElementById('dbReal'); if (!P || !B) return;
-    var open = P.hidden; P.innerHTML = open ? html : ''; P.hidden = !open; B.setAttribute('aria-expanded', String(open));
-    if (open && !realDetail.bound) {
-      realDetail.bound = true;
-      document.addEventListener('click', function (e) { var p = document.getElementById('dbRealP'), bt = document.getElementById('dbReal'); if (p && !p.hidden && !p.contains(e.target) && !(bt && bt.contains(e.target))) { p.hidden = true; if (bt) bt.setAttribute('aria-expanded', 'false'); } });
-      document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; var p = document.getElementById('dbRealP'), bt = document.getElementById('dbReal'); if (p && !p.hidden) { p.hidden = true; if (bt) bt.setAttribute('aria-expanded', 'false'); } });
-    }
+    togglePanel(document.getElementById('dbReal'), document.getElementById('dbRealP'), html);
   }
   /* Ce qu'il faut corriger pour que les chiffres soient justes. */
   /* Boîte des alertes à côté d'« Actualiser » : pliée 9 × 2,5 cm, dépliée 8 cm sur toute la hauteur de l'écran. */
@@ -484,13 +508,19 @@
     var a = A(), esc = a.esc, x = last; if (!x) return; var o = x.o;
     var name = TILES.filter(function (y) { return y[0] === t; })[0][1], money = function (v) { return t === 'f' ? a.fmt(Math.round(v)) : a.fmt(Math.round(v)) + ' F'; };
     var months = Object.keys(o.M).sort().reverse(), list = (o.L[t] || []).slice().sort(function (p, q) { return p.d < q.d ? 1 : -1; });
-    var link = function (r) { return r.pid ? '#/achats/' + encodeURIComponent(r.pid) : r.k ? '#/clients/' + encodeURIComponent(r.k) : ''; };
-    a.sheet('<h2>' + esc(name) + '</h2><div class="muted small">Du ' + fr(x.rg[0]) + ' au ' + fr(x.rg[1]) + '</div>' +
-      '<div class="card list" style="margin-top:10px"><div class="item"><span class="grow">Ancien logiciel</span><b>' + money(o.O[t]) + '</b></div><div class="item"><span class="grow">Nouveau logiciel</span><b>' + money(o.N[t]) + '</b></div><div class="item"><b class="grow">Total</b><b style="font-size:18px">' + money(o[t]) + '</b></div></div>' +
-      (t === 'p' ? '<div class="note small">Profit = ventes − prix d\'achat des pièces vendues (premier entré, premier sorti) − dépenses. C\'est exactement la méthode de l\'ancien logiciel : les retours ne sont pas retirés.</div>' : '') +
+    var link = function (r) { return r.pid ? '#/achats/' + encodeURIComponent(r.pid) : r.sid ? '' : r.k ? '#/clients/' + encodeURIComponent(r.k) : r.no === 'Dépense' ? '#/depenses' : ''; };
+    var rowH = function (r) {
+      var h = link(r), inner = '<span class="grow"><b>' + esc(r.no || '') + '</b> · ' + esc(r.who || '') + '<div class="small muted">' + fr(r.d) + (r.x ? ' · ' + esc(r.x) : '') + '</div></span><b>' + (t === 'f' ? '' : money(r.m)) + '</b><span class="db-go">›</span>';
+      return r.sid ? '<button type="button" class="item" data-sale="' + esc(r.sid) + '">' + inner + '</button>' : h ? '<a class="item" href="' + h + '">' + inner + '</a>' : '<div class="item">' + inner.replace('<span class="db-go">›</span>', '') + '</div>';
+    };
+    var html = '<div class="db-rp-h"><b class="grow">' + esc(name) + '</b><span class="small">du ' + fr(x.rg[0]) + ' au ' + fr(x.rg[1]) + '</span></div><div class="db-rp-b">' +
+      '<div class="card list"><div class="item"><span class="grow">Ancien logiciel</span><b>' + money(o.O[t]) + '</b></div><div class="item"><span class="grow">Nouveau logiciel</span><b>' + money(o.N[t]) + '</b></div><div class="item"><b class="grow">Total</b><b style="font-size:18px">' + money(o[t]) + '</b></div></div>' +
+      '<div class="card"><div class="card-h">Nouveau logiciel, ligne par ligne <span class="muted small">' + list.length + '</span></div><div class="list">' + (list.length ? list.slice(0, 300).map(rowH).join('') : '<div class="empty">Rien dans le nouveau logiciel sur cette période.</div>') + '</div></div>' +
       (months.length ? '<div class="card"><div class="card-h">Ancien logiciel, mois par mois</div><div class="list">' + months.map(function (m) { var M = o.M[m]; return '<div class="item"><span class="grow">' + a.cap(MOIS[+m.slice(5) - 1]) + ' ' + m.slice(0, 4) + '<div class="small muted">' + M.n + ' jour(s) avec activité · ' + a.fmt(M.f) + ' facture(s)</div></span><b>' + money(M[t]) + '</b></div>'; }).join('') + '</div></div>' : '') +
-      '<div class="card"><div class="card-h">Nouveau logiciel, pièce par pièce <span class="muted small">' + list.length + '</span></div><div class="list">' + (list.length ? list.slice(0, 300).map(function (r) { var h = link(r); return (h ? '<a class="item" href="' + h + '">' : '<div class="item">') + '<span class="grow"><b>' + esc(r.no || '') + '</b> · ' + esc(r.who || '') + '<div class="small muted">' + fr(r.d) + (r.x ? ' · ' + esc(r.x) : '') + '</div></span><b>' + (t === 'f' ? '' : money(r.m)) + '</b>' + (h ? '</a>' : '</div>'); }).join('') : '<div class="empty">Rien dans le nouveau logiciel sur cette période.</div>') + '</div></div>' +
-      '<button class="btn ghost full" id="dOk">Fermer</button>', function (el, close) { el.querySelector('#dOk').onclick = close; el.querySelectorAll('a.item').forEach(function (l) { l.addEventListener('click', close); }); });
+      '</div>';
+    var B = document.querySelector('.db-t[data-t="' + t + '"]'), P = B && B.parentNode.querySelector('.db-rp');
+    togglePanel(B, P, html);
+    if (P && !P.hidden) P.querySelectorAll('[data-sale]').forEach(function (n) { n.onclick = function () { saleSheet(n.dataset.sale); }; });
   }
   window.SU_DASH = { render: render, load: load, compute: compute, range: range, state: st };
 })();
