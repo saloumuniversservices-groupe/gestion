@@ -335,7 +335,7 @@
     }
     function paySheet() {
       var s = sums(c, p);
-      a.sheet('<h2>Encaisser un paiement</h2><div class="small muted">Reste à encaisser : ' + a.fmt(s.left) + ' F</div><div class="grid2f"><label class="field"><span>Montant (F) *</span><input class="input" id="yA" type="number" inputmode="numeric" min="0" value="' + s.left + '"></label><label class="field"><span>Date</span><input class="input" id="yD" type="date" value="' + today() + '"></label></div>' + modeSel('yM') + '<button class="btn full" id="yOk">Enregistrer</button>',
+      a.sheet('<h2>Encaisser un paiement</h2><div class="small muted">Reste à encaisser : ' + a.fmt(s.left) + ' F</div><div class="grid2f"><label class="field"><span>Montant (F) *</span><input class="input" id="yA" type="number" inputmode="numeric" min="0" value="' + s.left + '"></label><label class="field"><span>Date</span><input class="input" id="yD" type="date" value="' + today() + '"></label></div>' + modeSel('yM') + '<div data-acct></div><button class="btn full" id="yOk">Enregistrer</button>',
         function (el, close) {
           window.SU_ACCT.mount(el, c.site || '');
           el.querySelector('#yOk').onclick = function () {
