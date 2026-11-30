@@ -38,7 +38,7 @@
   /* Tous les mouvements d'argent, calculés depuis les données du logiciel. */
   function load() {
     var a = A(), db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
-    return accounts().then(function () { return Promise.all([get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves')), window.SU_CORP ? window.SU_CORP.load() : null, window.SU_PAY ? window.SU_PAY.load() : null]).then(function (r) {
+    return accounts().then(function () { return Promise.all([get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves')), window.SU_CORP ? window.SU_CORP.load() : null, window.SU_PAY ? window.SU_PAY.load() : null, window.SU_RESALE ? window.SU_RESALE.load() : null]).then(function (r) {
       var mv = [], cur = { acct: '', site: '' }, push = function (t, acc, amt, label, src) { if (amt) mv.push({ t: t, acc: acc, amt: amt, label: label, src: src, acct: acctOf(cur.acct, cur.site) }); }, at = function (x) { cur = { acct: (x && x.acct) || '', site: (x && x.site) || '' }; };
       r[0].forEach(function (s) { if (s.status === 'annulee' || s.legacy || s.pay === 'credit' || s.offline) return; at(s); push(ms(s.at), accOf(s.pay), s.total || 0, 'Vente ' + (s.no || ''), 'vente'); });
       r[1].forEach(function (p) { at(p); push(ms(p.at), accOf(p.mode), p.amount || 0, 'Paiement client ' + (p.clientName || '') + (p.saleNo ? ' · ' + p.saleNo : ''), 'client'); });
@@ -55,6 +55,7 @@
       });
       if (r[7]) window.SU_CORP.cash(r[7]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, 'entreprise'); });
       if (r[8]) window.SU_PAY.cash(r[8]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, 'paie'); });
+      if (r[9]) window.SU_RESALE.cash(r[9]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, 'revente'); });
       return mv.sort(function (x, y) { return y.t - x.t; });
     }); });
   }

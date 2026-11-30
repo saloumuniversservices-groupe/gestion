@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '155';
+  var APP_V = '156';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -961,7 +961,7 @@
       '<a class="btn ghost full" href="#/accueil" id="dsGo" style="margin-top:10px">Voir le tableau de bord</a><button class="btn full" id="dsOk" style="margin-top:8px">Fermer</button>', function (el, close) {
         el.querySelector('#dsOk').onclick = close; el.querySelector('#dsGo').onclick = close;
         var safe = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { l.push(d.data()); }); return l; }).catch(function () { return null; }); };
-        Promise.all([safe(db.collection('sales').where('day', '==', dk)), safe(db.collection('payments').where('at', '>=', t0)), safe(db.collection('expenses').where('date', '==', dk))]).then(function (r) {
+        Promise.all([safe(db.collection('sales').where('day', '==', dk)), safe(db.collection('payments').where('at', '>=', t0)), safe(db.collection('expenses').where('date', '==', dk)), (hasPerm('chiffres') && window.SU_DATA ? window.SU_DATA.priv.get().then(function (q) { var c = {}; q.forEach(function (d) { c[d.id] = +d.data().cost || 0; }); return c; }).catch(function () { return null; }) : Promise.resolve(null))]).then(function (r) {
           var box = el.querySelector('#dsB'); if (!box) return;
           if (!r[0] || !r[1] || !r[2]) { box.innerHTML = '<div class="empty">Lecture impossible pour le moment. Réessayez dans un instant.</div>'; return; }
           var n = 0, tot = 0, credit = 0, cash = {}, add = function (m, v) { if (!v) return; var k = MODE[m] || m || 'Espèces'; cash[k] = (cash[k] || 0) + v; };
@@ -972,7 +972,14 @@
           box.innerHTML = '<div class="card list">' + line('Ventes du jour · ' + n + ' facture' + (n > 1 ? 's' : ''), F(tot), 'b') + line('dont vendu à crédit, pas encore payé', F(Math.max(0, credit - paidOnCredit))) + '</div>' +
             '<div class="card list" style="margin-top:10px">' + line('Argent reçu aujourd\'hui', F(inn), 'b') + Object.keys(cash).map(function (k) { return line(esc(k), F(cash[k])); }).join('') + (debts ? line('dont anciennes dettes payées', F(debts)) : '') + '</div>' +
             '<div class="card list" style="margin-top:10px">' + line('Dépenses du jour', F(exp)) + line('Reçu moins dépenses', (inn - exp < 0 ? '− ' : '') + F(Math.abs(inn - exp)), 'b') + '</div>' +
-            '<div class="small muted" style="margin-top:8px">Le bénéfice réel (avec le prix d\'achat des pièces) se lit sur le tableau de bord.</div>';
+            (function () {
+              /* Bénéfice du jour : ventes − prix d'achat des pièces vendues − dépenses. Réservé à ceux qui voient les chiffres. */
+              var C = r[3]; if (!C) return '<div class="small muted" style="margin-top:8px">Le bénéfice réel (avec le prix d\'achat des pièces) se lit sur le tableau de bord.</div>';
+              var cost = 0, miss = 0; r[0].forEach(function (s) { if (s.status === 'annulee' || s.legacy) return; (s.items || []).forEach(function (i) { if (!i.pid) return; var k = C[i.pid]; if (k > 0) cost += (+i.qty || 0) * k; else miss++; }); });
+              var ben = tot - cost - exp;
+              return '<div class="card list" style="margin-top:10px">' + line('Prix d\'achat des pièces vendues', F(Math.round(cost))) + line('Bénéfice du jour', '<span style="color:' + (ben < 0 ? '#c1502a' : '#1f6f2a') + '">' + (ben < 0 ? '− ' : '') + F(Math.abs(Math.round(ben))) + '</span>', 'b') + '</div>' +
+                '<div class="small muted" style="margin-top:8px">Ventes − prix d\'achat − dépenses du jour.' + (miss ? ' ' + miss + ' article(s) vendu(s) sans prix d\'achat : comptés à 0 F.' : '') + ' Les salaires et le détail se lisent sur le tableau de bord.</div>';
+            })();
         });
       });
   }

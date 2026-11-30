@@ -148,12 +148,15 @@
       '<div class="note" id="pChg">Monnaie à rendre : 0 F</div></div>' +
       '<div class="grid2f"><label class="field"><span>Nom du client <span class="muted" id="pReq">(facultatif)</span></span><input class="input" id="pName" maxlength="80"></label>' +
       '<label class="field"><span>Téléphone</span><input class="input" id="pPhone" type="tel" inputmode="tel" maxlength="25" placeholder="77 000 00 00"></label></div>' +
+      '<div data-acct></div>' +
       '<div id="pErr" class="small" style="color:var(--orange)" hidden></div>' +
       '<button class="btn full" id="pGo" style="height:52px">Valider la vente</button>' +
       '<div class="small muted" style="text-align:center">Le stock baisse et la vente est enregistrée au nom de ' + esc(a.myName()) + '.</div>',
       function (el, close) {
         var $ = function (id) { return el.querySelector('#' + id); };
         var mode = function () { return el.querySelector('input[name=pm]:checked').value; };
+        /* Le vendeur ne choisit rien : sa vente va dans le compte de son lieu. Le gérant et le comptable peuvent changer de compte. */
+        if (window.SU_ACCT && (a.S.owner || a.can(['comptable']))) window.SU_ACCT.mount(el, site());
         var upd = function () {
           var m = mode(); $('pCash').hidden = m !== 'especes'; $('pReq').textContent = m === 'credit' ? '(obligatoire)' : '(facultatif)';
           var r = +$('pRec').value || 0; $('pChg').textContent = r >= t ? 'Monnaie à rendre : ' + a.fmt(r - t) + ' F' : (r ? 'Il manque ' + a.fmt(t - r) + ' F' : 'Monnaie à rendre : 0 F');
@@ -168,7 +171,7 @@
           if (m === 'especes' && rec < t) return fail('Le montant reçu est inférieur au total.');
           if (m === 'credit' && (name.length < 2 || phone.replace(/\D/g, '').length < 9)) return fail('Pour une vente à crédit, écrivez le nom et le téléphone du client.');
           var btn = this; btn.disabled = true; btn.textContent = 'Enregistrement…';
-          saveSale({ pay: m, received: m === 'especes' ? rec : (m === 'credit' ? 0 : t), change: m === 'especes' ? rec - t : 0, client: name || phone ? { name: name.slice(0, 80), phone: phone.slice(0, 25) } : null })
+          saveSale({ acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', pay: m, received: m === 'especes' ? rec : (m === 'credit' ? 0 : t), change: m === 'especes' ? rec - t : 0, client: name || phone ? { name: name.slice(0, 80), phone: phone.slice(0, 25) } : null })
             .then(function (sale) { close(); cart = []; drawCart(); if (fromQuote && fromQuote.id) { A().db.collection('quotes').doc(fromQuote.id).update({ status: 'vendu', saleNo: sale.no || '', saleId: sale.id || '', updatedAt: Date.now(), updatedBy: A().S.email }).catch(function () {}); } fromQuote = null; doneSheet(sale); })
             .catch(function (e) { btn.disabled = false; btn.textContent = 'Valider la vente'; fail(e && e.message === 'NEG' ? 'Stock insuffisant pour ' + (e.item || 'un article') + '. Corrigez le panier.' : 'Vente refusée (' + (e.code || e.message || 'erreur') + ').'); });
         };
@@ -183,7 +186,7 @@
   window.SU_SAVECLIENT = saveClient;
   function saveSale(pay) {
     var a = A(), db = a.db, where = site(), items = cart.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref, unit: x.unit, qty: x.qty, price: x.price, cat: x.cat || '', kind: x.unit === 'service' ? 'mo' : x.cat === 'bmw' ? 'piece' : 'produit' }; });
-    var base = { items: items, total: total(), pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) }; base.act = SU_ACT_OF(items);
+    var base = { items: items, total: total(), pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) }; base.act = SU_ACT_OF(items); if (pay.acct) base.acct = pay.acct;
     if (pay.client) { base.client = pay.client; var ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(pay.client.phone) : ''; if (ck.length >= 11) base.clientKey = ck; }
     if (pay.pay === 'credit') { base.due = base.total; base.paid = 0; }
     var saleRef = db.collection('sales').doc(), counter = db.collection('counters').doc('ventes-' + new Date().getFullYear());

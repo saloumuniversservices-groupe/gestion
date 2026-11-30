@@ -13,6 +13,37 @@
   function frD(k) { return k ? k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4) : ''; }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function num(v) { return Math.max(0, Math.round(parseFloat(String(v).replace(/\s/g, '').replace(',', '.')) || 0)); }
+  /* Pour les comptes de caisse et la comptabilité : l'achat, les frais et les encaissements des véhicules à revendre. */
+  function rlist(q) { return q.get().then(function (r) { var l = {}; r.forEach(function (d) { l[d.id] = d.data(); }); return l; }).catch(function () { return {}; }); }
+  function rmid(d) { return d ? new Date(d + 'T12:00:00').getTime() : Date.now(); }
+  window.SU_RESALE = {
+    load: function () {
+      var db = A().db; if (!money()) return Promise.resolve([]);
+      return Promise.all([rlist(db.collection('resaleCars')), rlist(db.collection('resaleCarsPrivate'))]).then(function (r) {
+        return Object.keys(r[0]).filter(function (id) { return r[0][id].status !== 'annule'; }).map(function (id) { return { c: r[0][id], p: r[1][id] || {} }; });
+      });
+    },
+    cash: function (D) {
+      var mv = [];
+      D.forEach(function (x) {
+        var c = x.c, p = x.p, lab = (c.no || '') + ' · ' + title(c);
+        if (p.buyMode && p.buyPrice) mv.push({ acct: p.buyAcct, site: c.site, t: rmid(p.buyDate), mode: p.buyMode, amt: -(+p.buyPrice || 0), label: 'Achat véhicule à revendre ' + lab });
+        (p.fees || []).forEach(function (f) { if (f.mode) mv.push({ acct: f.acct, site: c.site, t: rmid(f.date), mode: f.mode, amt: -(+f.amount || 0), label: 'Frais véhicule ' + lab + ' · ' + (f.label || '') }); });
+        (p.payments || []).forEach(function (y) { mv.push({ acct: y.acct, site: c.site, t: rmid(y.date), mode: y.mode, amt: +y.amount || 0, label: 'Vente véhicule ' + lab }); });
+      });
+      return mv;
+    },
+    entries: function (D, TRESO, inDay, E) {
+      var tr = function (m) { return TRESO[m] || '571'; };
+      D.forEach(function (x) {
+        var c = x.c, p = x.p, lab = (c.no || '') + ' · ' + title(c);
+        if (p.buyMode && p.buyPrice && inDay(p.buyDate)) E(p.buyDate, 'CA', c.no, 'Achat véhicule à revendre ' + lab, [{ acc: '6013', d: +p.buyPrice, c: 0 }, { acc: tr(p.buyMode), d: 0, c: +p.buyPrice }]);
+        (p.fees || []).forEach(function (f) { if (f.mode && inDay(f.date)) E(f.date, 'CA', c.no, 'Frais véhicule ' + lab + ' · ' + (f.label || ''), [{ acc: '6013', d: +f.amount || 0, c: 0 }, { acc: tr(f.mode), d: 0, c: +f.amount || 0 }]); });
+        if (c.status === 'vendu' && p.sale && inDay(p.sale.date)) E(p.sale.date, 'VT', c.no, 'Vente véhicule ' + lab, [{ acc: '4113', d: +p.sale.price || 0, c: 0 }, { acc: '7013', d: 0, c: +p.sale.price || 0 }]);
+        (p.payments || []).forEach(function (y) { if (inDay(y.date)) E(y.date, 'CA', c.no, 'Encaissement véhicule ' + lab, [{ acc: tr(y.mode), d: +y.amount || 0, c: 0 }, { acc: '4113', d: 0, c: +y.amount || 0 }]); });
+      });
+    }
+  };
   var ST = { achete: ['Acheté', 'badge'], reparation: ['En réparation', 'badge warn'], pret: ['Prêt à vendre', 'badge info'], vendu: ['Vendu', 'badge ok'], annule: ['Annulé', 'badge'] };
   var MODES = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', virement: 'Virement' };
   var SITES = function () { var S = window.SU_STOCK; return S && S.SITES.length ? S.SITES : ['Cité Keur Gorgui']; };
@@ -78,10 +109,12 @@
       '<div class="at-sec">Achat</div>' +
       '<div class="grid2f">' + inp('pS', 'Acheté à (vendeur)', p.seller, 'maxlength="80"') + inp('pT', 'Téléphone du vendeur', p.sellerPhone, 'maxlength="20" inputmode="tel"') + '</div>' +
       '<div class="grid2f">' + inp('pD', 'Date d\'achat', p.buyDate || today(), 'type="date"') + inp('pB', 'Prix d\'achat (F) *', p.buyPrice || '', 'type="number" inputmode="numeric" min="0"') + '</div>' +
+      (isNew ? '<label class="field"><span>Mode de paiement</span><select class="input" id="pM">' + Object.keys(MODES).map(function (k) { return '<option value="' + k + '">' + MODES[k] + '</option>'; }).join('') + '</select></label><div data-acct></div>' + '<div class="small muted" style="margin:-4px 0 8px">L\'achat sort du compte choisi, à la date d\'achat.</div>' : '') +
       '<label class="field"><span>Note</span><input class="input" id="cN" maxlength="200" value="' + esc(c.note || '') + '"></label>' +
       '<button class="btn full" id="cOk">' + (isNew ? 'Enregistrer le véhicule' : 'Enregistrer') + '</button>',
       function (el, close) {
         var $ = function (id) { return el.querySelector('#' + id); }, busy = false;
+        if (isNew) { window.SU_ACCT.mount(el, $('cS').value); $('cS').onchange = function () { window.SU_ACCT.mount(el, this.value); }; }
         $('cOk').onclick = function () {
           if (busy) return;
           var d = { brand: $('cB').value.trim().slice(0, 60), model: $('cM').value.trim().slice(0, 40), year: num($('cY').value) || '', plate: $('cP').value.trim().toUpperCase().slice(0, 15), vin: $('cV').value.trim().toUpperCase().slice(0, 17), km: num($('cK').value), color: $('cC').value.trim().slice(0, 30), site: $('cS').value, note: $('cN').value.trim().slice(0, 200), updatedAt: Date.now(), updatedBy: a.S.email };
@@ -91,7 +124,7 @@
           busy = true;
           var save = function (ref, no) {
             var b = a.db.batch();
-            if (isNew) { Object.assign(d, { no: no, status: 'achete', parts: [], labor: [], photos: [], createdAt: Date.now(), by: a.S.email, byName: a.myName() }); Object.assign(q, { fees: [], costs: {}, payments: [], askPrice: 0 }); b.set(ref, d); b.set(a.db.collection('resaleCarsPrivate').doc(ref.id), q); }
+            if (isNew) { Object.assign(d, { no: no, status: 'achete', parts: [], labor: [], photos: [], createdAt: Date.now(), by: a.S.email, byName: a.myName() }); Object.assign(q, { fees: [], costs: {}, payments: [], askPrice: 0, buyMode: $('pM').value, buyAcct: window.SU_ACCT.read(el) }); b.set(ref, d); b.set(a.db.collection('resaleCarsPrivate').doc(ref.id), q); }
             else { b.update(ref, d); b.set(a.db.collection('resaleCarsPrivate').doc(ref.id), q, { merge: true }); }
             return b.commit().then(function () { a.log('atelier', a.myName() + (isNew ? ' a ajouté le véhicule à revendre ' : ' a modifié le véhicule ') + (no || c.no) + ' (' + title(d) + ')'); close(); a.toast('Enregistré'); if (isNew) location.hash = '#/revente/' + ref.id; });
           };
@@ -235,11 +268,12 @@
     function feeSheet() {
       a.sheet('<h2>Frais ou travail fait dehors</h2><div class="field"><span>C\'est</span><div class="seg" id="fK"><button type="button" data-m="frais" class="on">Un frais</button><button type="button" data-m="dehors">Un travail fait dehors</button></div></div>' +
         '<label class="field"><span>Quoi *</span><input class="input" id="fL" maxlength="80" placeholder="ex. transport, mutation carte grise, peinture"></label>' +
-        '<div class="grid2f"><label class="field"><span>Montant (F) *</span><input class="input" id="fA" type="number" inputmode="numeric" min="0"></label><label class="field"><span>Date</span><input class="input" id="fD" type="date" value="' + today() + '"></label></div><button class="btn full" id="fOk">Ajouter</button>',
+        '<div class="grid2f"><label class="field"><span>Montant (F) *</span><input class="input" id="fA" type="number" inputmode="numeric" min="0"></label><label class="field"><span>Date</span><input class="input" id="fD" type="date" value="' + today() + '"></label></div>' + '<label class="field"><span>Mode de paiement</span><select class="input" id="fM">' + Object.keys(MODES).map(function (k) { return '<option value="' + k + '">' + MODES[k] + '</option>'; }).join('') + '</select></label><div data-acct></div>' + '<button class="btn full" id="fOk">Ajouter</button>',
         function (el, close) {
+          window.SU_ACCT.mount(el, c.site || '');
           el.querySelector('#fK').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b) return; this.querySelectorAll('[data-m]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
           el.querySelector('#fOk').onclick = function () {
-            var f = { id: uid(), kind: el.querySelector('#fK .on').dataset.m, label: el.querySelector('#fL').value.trim().slice(0, 80), amount: num(el.querySelector('#fA').value), date: el.querySelector('#fD').value || today(), byName: a.myName() };
+            var f = { id: uid(), kind: el.querySelector('#fK .on').dataset.m, label: el.querySelector('#fL').value.trim().slice(0, 80), amount: num(el.querySelector('#fA').value), date: el.querySelector('#fD').value || today(), mode: el.querySelector('#fM').value, acct: window.SU_ACCT.read(el), byName: a.myName() };
             if (!f.label) return a.toast('Indiquez de quoi il s\'agit'); if (!f.amount) return a.toast('Indiquez le montant');
             pref.set({ fees: (p.fees || []).concat([f]), updatedAt: Date.now() }, { merge: true }).then(function () { a.log('argent', a.myName() + ' a noté ' + a.fmt(f.amount) + ' F (' + f.label + ') sur le véhicule ' + c.no); close(); }, fail);
           };
@@ -265,17 +299,17 @@
       a.sheet('<h2>Vendre ' + esc(title(c)) + '</h2><div class="small muted">Prix de revient : ' + a.fmt(s.total) + ' F</div>' +
         '<div class="grid2f"><label class="field"><span>Acheteur *</span><input class="input" id="sB" maxlength="80"></label><label class="field"><span>Téléphone</span><input class="input" id="sT" maxlength="20" inputmode="tel"></label></div>' +
         '<div class="grid2f"><label class="field"><span>Prix de vente (F) *</span><input class="input" id="sP" type="number" inputmode="numeric" min="0" value="' + (s.ask || '') + '"></label><label class="field"><span>Date de vente</span><input class="input" id="sD" type="date" value="' + today() + '"></label></div>' +
-        '<div class="grid2f"><label class="field"><span>Payé aujourd\'hui (F)</span><input class="input" id="sA" type="number" inputmode="numeric" min="0" placeholder="0 si rien"></label>' + modeSel('sM') + '</div>' +
+        '<div class="grid2f"><label class="field"><span>Payé aujourd\'hui (F)</span><input class="input" id="sA" type="number" inputmode="numeric" min="0" placeholder="0 si rien"></label>' + modeSel('sM') + '</div><div data-acct></div>' +
         '<div class="item" style="padding:0 0 10px" id="sR"></div><button class="btn full" id="sOk">Enregistrer la vente</button>',
         function (el, close) {
-          var $ = function (i) { return el.querySelector('#' + i); }, busy = false;
+          var $ = function (i) { return el.querySelector('#' + i); }, busy = false; window.SU_ACCT.mount(el, c.site || '');
           var rec = function () { var pr = num($('sP').value), b = pr - s.total; $('sR').innerHTML = pr ? '<span class="grow"><b>Bénéfice</b><div class="small muted">reste à encaisser : ' + a.fmt(Math.max(0, pr - num($('sA').value))) + ' F</div></span><b style="font-size:17px;color:' + (b < 0 ? '#c1502a' : '#1f6f2a') + '">' + (b < 0 ? '− ' : '+ ') + a.fmt(Math.abs(b)) + ' F</b>' : ''; };
           $('sP').oninput = $('sA').oninput = rec; rec();
           $('sOk').onclick = function () {
             if (busy) return; var pr = num($('sP').value), paid = num($('sA').value), buyer = $('sB').value.trim().slice(0, 80), d = $('sD').value || today();
             if (!buyer) return a.toast('Indiquez l\'acheteur'); if (!pr) return a.toast('Indiquez le prix de vente'); if (paid > pr) return a.toast('Le paiement dépasse le prix de vente');
             busy = true; var b = a.db.batch();
-            b.set(pref, { sale: { price: pr, buyer: buyer, phone: $('sT').value.trim().slice(0, 20), date: d, byName: a.myName() }, payments: (p.payments || []).concat(paid ? [{ id: uid(), amount: paid, mode: $('sM').value, date: d, byName: a.myName() }] : []), updatedAt: Date.now() }, { merge: true });
+            b.set(pref, { sale: { price: pr, buyer: buyer, phone: $('sT').value.trim().slice(0, 20), date: d, byName: a.myName() }, payments: (p.payments || []).concat(paid ? [{ id: uid(), amount: paid, mode: $('sM').value, acct: window.SU_ACCT.read(el), date: d, byName: a.myName() }] : []), updatedAt: Date.now() }, { merge: true });
             b.update(cref, { status: 'vendu', soldAt: Date.now(), updatedAt: Date.now(), updatedBy: a.S.email });
             b.commit().then(function () { a.log('argent', a.myName() + ' a vendu le véhicule ' + c.no + ' (' + title(c) + ') ' + a.fmt(pr) + ' F à ' + buyer); a.toast('Vente enregistrée'); close(); }).catch(function (e) { busy = false; fail(e); });
           };
@@ -303,9 +337,10 @@
       var s = sums(c, p);
       a.sheet('<h2>Encaisser un paiement</h2><div class="small muted">Reste à encaisser : ' + a.fmt(s.left) + ' F</div><div class="grid2f"><label class="field"><span>Montant (F) *</span><input class="input" id="yA" type="number" inputmode="numeric" min="0" value="' + s.left + '"></label><label class="field"><span>Date</span><input class="input" id="yD" type="date" value="' + today() + '"></label></div>' + modeSel('yM') + '<button class="btn full" id="yOk">Enregistrer</button>',
         function (el, close) {
+          window.SU_ACCT.mount(el, c.site || '');
           el.querySelector('#yOk').onclick = function () {
             var am = num(el.querySelector('#yA').value); if (!am) return a.toast('Indiquez le montant'); if (am > s.left) return a.toast('Le paiement dépasse le reste à encaisser');
-            pref.set({ payments: (p.payments || []).concat([{ id: uid(), amount: am, mode: el.querySelector('#yM').value, date: el.querySelector('#yD').value || today(), byName: a.myName() }]), updatedAt: Date.now() }, { merge: true })
+            pref.set({ payments: (p.payments || []).concat([{ id: uid(), amount: am, mode: el.querySelector('#yM').value, acct: window.SU_ACCT.read(el), date: el.querySelector('#yD').value || today(), byName: a.myName() }]), updatedAt: Date.now() }, { merge: true })
               .then(function () { a.log('argent', a.myName() + ' a encaissé ' + a.fmt(am) + ' F sur le véhicule ' + c.no); a.toast('Paiement enregistré'); close(); }, fail);
           };
         });
