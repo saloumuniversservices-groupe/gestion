@@ -279,7 +279,7 @@
       '<div class="db-alv" id="dbAlV" hidden></div><aside class="db-alp" id="dbAlP" aria-label="Alertes" hidden><div class="db-alp-h"><span class="db-alb-i">' + (I.bell || '') + '</span><b class="grow">Alertes</b><button type="button" class="icon-btn" id="dbAlX" aria-label="Replier les alertes">' + (I.close || '×') + '</button></div><div class="db-alp-b" id="dbAlL"><div class="empty">Chargement…</div></div></aside></div></div>' +
       (st.p === 'perso' ? '<div class="grid2f db-dates"><label class="field"><span>Du</span><input class="input" type="date" id="dbF" value="' + (st.from || rg[0]) + '"></label><label class="field"><span>Au</span><input class="input" type="date" id="dbT" value="' + (st.to || rg[1]) + '"></label></div>' : '') +
       '<div class="db-tiles">' + TILES.filter(function (x) { return x[0] !== 'p'; }).map(function (x) { return '<button class="db-t" data-t="' + x[0] + '"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (TI[x[2]] || I[x[2]] || '') + '</span><span><span class="db-l">' + x[1] + '</span><b>…</b></span></button>'; }).join('') +
-      '<button class="db-t db-real-t" id="dbReal"><span class="db-i">' + (I.shield || '') + '</span><span class="grow"><span class="db-l"><span>Bénéfice réel</span><span class="db-rd">Détail ›</span></span><b>…</b><span class="db-rs" id="dbRealS"></span></span></button></div>' +
+      '<div class="db-rw"><button class="db-t db-real-t" id="dbReal" aria-expanded="false" aria-controls="dbRealP"><span class="db-i">' + (I.shield || '') + '</span><span class="grow"><span class="db-l"><span>Bénéfice réel</span><span class="db-rd">Détail ' + CHV + '</span></span><b>…</b><span class="db-rs" id="dbRealS"></span></span></button><div class="db-rp" id="dbRealP" hidden></div></div></div>' +
       '<div class="db-row"><div class="card db-c w2"><div class="card-h">Ventes et achats</div><div id="dbVA" class="db-b"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card db-c"><div class="card-h">Produits les plus vendus</div><div id="dbTp" class="db-b"></div></div></div>' +
       '<div class="db-row"><div class="card db-c w2"><div class="card-h">Paiements envoyés et reçus</div><div id="dbPay" class="db-b"></div></div>' +
@@ -354,7 +354,7 @@
     var a = A(), x = last; if (!x) return; var R = x.o.R, f = function (v) { return a.fmt(Math.round(v)) + ' F'; };
     var exp = D.expenses.filter(function (e) { var k = e.date || key(new Date(ms(e.at))); return k >= x.rg[0] && k <= x.rg[1]; }).reduce(function (t, e) { return t + (e.amount || 0); }, 0);
     var LDx = legacyDays(), oldExp = Object.keys(LDx).reduce(function (t, k) { return k >= x.rg[0] && k <= x.rg[1] ? t + (+LDx[k].x || 0) : t; }, 0);
-    a.sheet('<h2>Bénéfice réel</h2><div class="muted small">Du ' + fr(x.rg[0]) + ' au ' + fr(x.rg[1]) + '</div>' +
+    var html = '<div class="db-rp-h"><b class="grow">Bénéfice réel · le calcul</b><span class="small">du ' + fr(x.rg[0]) + ' au ' + fr(x.rg[1]) + '</span></div><div class="db-rp-b">' +
       '<div class="card list" style="margin-top:10px">' +
       '<div class="item"><span class="grow">Profit (calcul de l\'ancien logiciel)<div class="small muted">ventes − prix d\'achat des pièces − dépenses notées (' + f(exp + oldExp) + ')</div></span><b>' + f(R.p) + '</b></div>' +
       (R.known ? '<div class="item"><span class="grow">− Prix d\'achat ajoutés après coup<div class="small muted">pièces que l\'ancien logiciel comptait à 0 F</div></span><b style="color:#c1502a">− ' + f(R.known) + '</b></div>' : '') +
@@ -365,7 +365,14 @@
       (o0legacy(x) ? '<div class="note small">Ancien logiciel : les pièces sans prix d\'achat étaient des pièces reçues gratuitement (données par d\'autres garagistes). Elles restent comptées à 0 F.</div>' : '') +
       (R.est ? '<div class="note warn small">L\'estimation disparaît quand les prix d\'achat manquants sont remplis (carte « À corriger »).</div>' : '') +
       '<div class="note small">Les salaires, le loyer, l\'électricité… ne sont retirés que s\'ils sont notés dans Dépenses.</div>' +
-      '<button class="btn ghost full" id="rOk">Fermer</button>', function (el, close) { el.querySelector('#rOk').onclick = close; });
+      '</div>';
+    var P = document.getElementById('dbRealP'), B = document.getElementById('dbReal'); if (!P || !B) return;
+    var open = P.hidden; P.innerHTML = open ? html : ''; P.hidden = !open; B.setAttribute('aria-expanded', String(open));
+    if (open && !realDetail.bound) {
+      realDetail.bound = true;
+      document.addEventListener('click', function (e) { var p = document.getElementById('dbRealP'), bt = document.getElementById('dbReal'); if (p && !p.hidden && !p.contains(e.target) && !(bt && bt.contains(e.target))) { p.hidden = true; if (bt) bt.setAttribute('aria-expanded', 'false'); } });
+      document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; var p = document.getElementById('dbRealP'), bt = document.getElementById('dbReal'); if (p && !p.hidden) { p.hidden = true; if (bt) bt.setAttribute('aria-expanded', 'false'); } });
+    }
   }
   /* Ce qu'il faut corriger pour que les chiffres soient justes. */
   /* Boîte des alertes à côté d'« Actualiser » : pliée 9 × 2,5 cm, dépliée 8 cm sur toute la hauteur de l'écran. */

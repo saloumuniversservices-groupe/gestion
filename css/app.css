@@ -904,3 +904,18 @@ body::after{border:3px solid #24561c;box-shadow:inset 0 0 0 1px #f5c043,inset 0 
 .db-t:not(.db-real-t) .db-i{border-radius:12px;box-shadow:inset 0 0 0 1px rgba(23,61,18,.1)}
 .db-t:not(.db-real-t) .db-l{font-weight:600;letter-spacing:.1px}
 .db-t.db-real-t{border-radius:14px}
+/* ---------- La tuile « Bénéfice réel » se déplie vers le bas, comme la boîte des alertes ---------- */
+.db-rw{position:relative;display:flex;min-width:0}
+.db-rw>.db-t{flex:1;min-width:0}
+.db-real-t .db-rd{display:inline-flex;align-items:center;gap:2px}
+.db-real-t .db-rd svg{width:16px;height:16px;transition:transform .2s}
+.db-real-t[aria-expanded=true] .db-rd svg{transform:rotate(180deg)}
+.db-real-t[aria-expanded=true]{border-radius:14px 14px 0 0}
+.db-rp{position:absolute;top:100%;right:0;z-index:16;width:max(100%,440px);max-width:calc(100vw - 24px);max-height:min(70vh,560px);overflow:auto;background:#fff;border:2px solid #f5c043;border-top:0;border-radius:14px 0 14px 14px;box-shadow:0 16px 34px rgba(18,22,15,.25);animation:tbIn .18s ease-out}
+.db-rp[hidden]{display:none}
+.db-rp-h{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;color:#fff;background:linear-gradient(120deg,#173d12,#24561c 60%,#2f7326);border-bottom:3px solid #f5c043}
+.db-rp-h .small{color:#d6ecce}
+.db-rp-b{padding:0 12px 12px}
+.db-rp-b .card{margin-top:10px}
+.db-rp-b .note{margin-top:10px}
+@media (max-width:899px){.db-rp{width:calc(100vw - 32px);right:0;border-radius:14px 0 14px 14px}}
