@@ -20,17 +20,30 @@
     AC.p = A().db.collection('accounts').get().then(function (q) { var l = []; q.forEach(function (d) { l.push(Object.assign({ id: d.id }, d.data())); }); l.sort(function (x, y) { return (x.order || 0) - (y.order || 0); }); AC.list = l; return l; }).catch(function () { AC.p = null; AC.list = []; return []; });
     return AC.p;
   }
-  function mainAcct() { var m = AC.list.filter(function (c) { return c.main; })[0] || AC.list.filter(function (c) { return c.site; })[0] || AC.list[0]; return m ? m.id : ''; }
-  function acctOf(acct, site) { if (acct && AC.list.some(function (c) { return c.id === acct; })) return acct; var s = site && AC.list.filter(function (c) { return c.site === site; })[0]; return s ? s.id : mainAcct(); }
+  /* Trois comptes : SUNS Groupe, Saloum Auto (le compte principal) et MAP (fruits, légumes, poisson).
+     Les anciens comptes sont fermés : on garde leur histoire, mais plus rien de nouveau n'y entre.
+     Sans choix du gérant : ce qui vient de l'agro entre dans MAP, tout le reste va dans le compte principal. */
+  function openList() { return AC.list.filter(function (c) { return !c.closed; }); }
+  function mainAcct() { var o = openList(), m = o.filter(function (c) { return c.main; })[0] || o[0] || AC.list.filter(function (c) { return c.main; })[0] || AC.list[0]; return m ? m.id : ''; }
+  function agroAcct() { var m = openList().filter(function (c) { return c.agro; })[0]; return m ? m.id : ''; }
+  function acctOf(acct, site, act, amt, src) {
+    if (acct && AC.list.some(function (c) { return c.id === acct; })) return acct;
+    if (act === 'agro' && (amt > 0 || src === 'retour') && agroAcct()) return agroAcct();
+    return mainAcct();
+  }
   window.SU_ACCT = {
     load: accounts, of: acctOf, name: function (id) { var c = AC.list.filter(function (x) { return x.id === id; })[0]; return c ? c.name : ''; },
     /* Dans une fiche de paiement : le compte est déjà choisi d'après le lieu ; seul le gérant peut le changer. */
-    mount: function (root, site) {
+    /* how : 'agro' = argent de l'agro qui entre (toujours MAP, pas de choix) ; 'in' = autre argent qui entre (jamais MAP) ; rien = argent qui sort (les trois comptes). */
+    mount: function (root, site, how) {
       var box = root.querySelector('[data-acct]'); if (!box) return;
-      /* Seul le gérant décide dans quel compte va l'argent. Pour les autres, le logiciel range tout seul dans le compte du lieu. */
+      /* Seul le gérant décide dans quel compte va l'argent. Pour les autres, le logiciel range tout seul. */
       var me = A(); if (!(me.S.owner || me.can(['patron']))) { box.innerHTML = ''; return; }
-      accounts().then(function (l) {
-        if (!l.length || !box.isConnected) return; var a = A(), def = acctOf('', site);
+      accounts().then(function () {
+        var l = openList(); if (!l.length || !box.isConnected) return; var a = A();
+        if (how === 'agro' && agroAcct()) { var g = l.filter(function (c) { return c.id === agroAcct(); })[0]; box.innerHTML = '<div class="field"><span>Dans quel compte</span><div class="note">' + a.esc(g.name) + ' : l\'argent des fruits, légumes et poissons va toujours dans ce compte.</div></div>'; return; }
+        if (how === 'in') l = l.filter(function (c) { return !c.agro; });
+        var def = mainAcct();
         box.innerHTML = '<label class="field"><span>Dans quel compte</span><select class="input" data-acct-v>' + l.map(function (c) { return '<option value="' + a.esc(c.id) + '"' + (c.id === def ? ' selected' : '') + '>' + a.esc(c.name) + '</option>'; }).join('') + '</select></label>';
       });
     },
@@ -41,7 +54,7 @@
   function load() {
     var a = A(), db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
     return accounts().then(function () { return Promise.all([get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves')), window.SU_CORP ? window.SU_CORP.load() : null, window.SU_PAY ? window.SU_PAY.load() : null, window.SU_RESALE ? window.SU_RESALE.load() : null]).then(function (r) {
-      var mv = [], cur = { acct: '', site: '' }, push = function (t, acc, amt, label, src) { if (amt) mv.push({ t: t, acc: acc, amt: amt, label: label, src: src, acct: acctOf(cur.acct, cur.site) }); }, at = function (x) { cur = { acct: (x && x.acct) || '', site: (x && x.site) || '' }; };
+      var mv = [], cur = { acct: '', site: '', act: '' }, push = function (t, acc, amt, label, src) { if (amt) mv.push({ t: t, acc: acc, amt: amt, label: label, src: src, acct: acctOf(cur.acct, cur.site, cur.act, amt, src) }); }, at = function (x) { cur = { acct: (x && x.acct) || '', site: (x && x.site) || '', act: (x && (x.act || (x.items && window.SU_ACT_OF ? window.SU_ACT_OF(x.items) : ''))) || '' }; };
       r[0].forEach(function (s) { if (s.status === 'annulee' || s.legacy || s.pay === 'credit' || s.offline) return; at(s); push(ms(s.at), accOf(s.pay), s.total || 0, 'Vente ' + (s.no || ''), 'vente'); });
       r[1].forEach(function (p) { at(p); push(ms(p.at), accOf(p.mode), p.amount || 0, 'Paiement client ' + (p.clientName || '') + (p.saleNo ? ' · ' + p.saleNo : ''), 'client'); });
       r[2].forEach(function (o) { if (!o.paidWith) return; at(o); push(o.paidAt || o.createdAt, accOf(o.paidWith), o.paidAmount || o.total || 0, 'Commande ' + (o.no || '') + ' · ' + (o.name || ''), 'boutique'); });
@@ -99,13 +112,15 @@
     var draw = function () {
       if (!el.isConnected) return;
       if (!accs.length) { el.innerHTML = ''; return; }
-      var tot = accs.reduce(function (t, c) { return t + bal(c); }, 0);
-      el.innerHTML = '<div class="at-sec" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Comptes repris de l\'ancien logiciel</span><span style="display:flex;gap:10px;align-items:center">Total : ' + F(tot) + (boss && accs.length > 1 ? '<button type="button" class="btn sm" id="cmXf">Transférer</button>' : '') + '</span></div>' +
-        '<div class="grid4">' + accs.map(function (c) {
-          var v = bal(c), n = fixes.filter(function (f) { return f.accId === c.id && !f.xfer; }).length;
-          return '<button type="button" class="card kpi cm-oa" data-a="' + esc(c.id) + '"><div class="t">' + esc(c.name) + (c.num && c.num !== c.name ? ' <span class="muted">· ' + esc(c.num) + '</span>' : '') + '</div><div class="v' + (v < 0 ? ' warn' : '') + '">' + F(v) + '</div>' +
-            '<div class="small muted">repris à ' + F(+c.opening || 0) + (n ? ' · ' + n + ' correction' + (n > 1 ? 's' : '') : '') + (moved(c) ? ' · depuis : ' + (moved(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(moved(c))) + ' F' : '') + (adj(c) ? ' · paiements sans compte rangés : ' + (adj(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(adj(c))) + ' F' : '') + (c.site ? ' · lieu ' + esc(c.site) : '') + '</div>' + (boss ? '<span class="cm-fix">Corriger</span>' : '') + '</button>';
-        }).join('') + '</div>';
+      var tot = accs.reduce(function (t, c) { return t + bal(c); }, 0), op = accs.filter(function (c) { return !c.closed; }), cl = accs.filter(function (c) { return c.closed; });
+      var card = function (c) {
+        var v = bal(c), n = fixes.filter(function (f) { return f.accId === c.id && !f.xfer; }).length;
+        return '<button type="button" class="card kpi cm-oa" data-a="' + esc(c.id) + '"><div class="t">' + esc(c.name) + (c.full ? ' <span class="muted">· ' + esc(c.full) + '</span>' : c.num && c.num !== c.name ? ' <span class="muted">· ' + esc(c.num) + '</span>' : '') + '</div><div class="v' + (v < 0 ? ' warn' : '') + '">' + F(v) + '</div>' +
+          '<div class="small muted">' + (c.closed ? 'fermé · repris à ' + F(+c.opening || 0) : c.agro ? 'fruits, légumes et poissons' : c.main ? 'compte principal' : 'au choix du gérant') + (n ? ' · ' + n + ' correction' + (n > 1 ? 's' : '') : '') + (c.closed && moved(c) ? ' · depuis : ' + (moved(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(moved(c))) + ' F' : '') + (adj(c) ? ' · paiements sans compte rangés : ' + (adj(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(adj(c))) + ' F' : '') + '</div>' + (boss ? '<span class="cm-fix">' + (c.closed ? 'Voir' : 'Corriger') + '</span>' : '') + '</button>';
+      };
+      el.innerHTML = '<div class="at-sec" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Comptes de l\'entreprise</span><span style="display:flex;gap:10px;align-items:center">Total : ' + F(tot) + (boss && accs.length > 1 ? '<button type="button" class="btn sm" id="cmXf">Transférer</button>' : '') + '</span></div>' +
+        '<div class="grid4">' + (op.length ? op : accs).map(card).join('') + '</div>' +
+        (op.length && cl.length ? '<details style="margin-top:8px"' + (cl.some(function (c) { return Math.round(bal(c)); }) ? ' open' : '') + '><summary class="small muted" style="cursor:pointer;padding:6px 2px">Anciens comptes fermés (' + cl.length + ') : leur histoire reste lisible</summary><div class="grid4" style="margin-top:6px">' + cl.map(card).join('') + '</div></details>' : '');
       var xb = el.querySelector('#cmXf'); if (xb) xb.onclick = function () { xferSheet(); };
       el.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { fixSheet(accs.filter(function (c) { return c.id === b.dataset.a; })[0]); }; });
     };
@@ -149,8 +164,11 @@
       b.set(db.collection('accountFixes').doc(), Object.assign({ accId: to.id, accName: to.name, peer: from.id, peerName: from.name, amount: amt, before: bal(to), after: bal(to) + amt }, base));
       return b.commit();
     };
+    window.SU_ACCT.state = function () { return accs.map(function (c) { return { id: c.id, name: c.name, closed: !!c.closed, main: !!c.main, agro: !!c.agro, bal: Math.round(bal(c)) }; }); };
+    window.SU_ACCT.xfer = function (fromId, toId, amt, why) { var f = accs.filter(function (c) { return c.id === fromId; })[0], t = accs.filter(function (c) { return c.id === toId; })[0]; if (!boss || !f || !t || !(amt > 0)) return Promise.reject(new Error('transfert')); return writeXfer(f, t, Math.round(amt), why); };
     var xferSheet = function () {
-      var opt = function (sel) { return accs.map(function (c, i) { return '<option value="' + esc(c.id) + '"' + (i === sel ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join(''); };
+      var XL = accs.filter(function (c) { return !c.closed || Math.round(bal(c)); }); if (XL.length < 2) XL = accs;
+      var opt = function (sel) { return XL.map(function (c, i) { return '<option value="' + esc(c.id) + '"' + (i === sel ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join(''); };
       a.sheet('<h2>Transférer d\'un compte à un autre</h2><div class="small muted">L\'argent sort d\'un compte et entre dans l\'autre. Le total de l\'entreprise ne change pas.</div>' +
         '<label class="field"><span>Du compte</span><select class="input" id="xF">' + opt(0) + '</select></label><label class="field"><span>Vers le compte</span><select class="input" id="xT">' + opt(1) + '</select></label>' +
         '<label class="field"><span>Montant (F) *</span><input class="input" id="xA" type="number" inputmode="numeric" min="0"></label><label class="field"><span>Raison *</span><input class="input" id="xR" maxlength="160" placeholder="ex. versement de la semaine"></label>' +

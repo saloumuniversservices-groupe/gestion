@@ -140,12 +140,12 @@
       '<div class="small muted" id="phSt" style="padding:0 14px 10px"></div></div>';
   }
   /* Petite feuille « un paiement » : montant, mode, date. */
-  function paySheet(title, max, hint, save, site) {
+  function paySheet(title, max, hint, save, site, how) {
     var a = A();
     a.sheet('<h2>' + title + '</h2>' + (hint ? '<div class="small muted">' + hint + '</div>' : '') +
       '<div class="grid2f">' + inp('yA', 'Montant (F)', max || '', 'type="number" inputmode="numeric" min="0"') + inp('yD', 'Date', today(), 'type="date"') + '</div>' + modeField('ym') + '<div data-acct></div>' +
       '<button class="btn full" id="yOk">Enregistrer</button>', function (el, close) {
-        var busy = false; window.SU_ACCT.mount(el, site || '');
+        var busy = false; window.SU_ACCT.mount(el, site || '', how);
         el.querySelector('#yOk').onclick = function () {
           var am = num(el.querySelector('#yA').value); if (!am) return a.toast('Écrivez le montant');
           if (max && am > max) return a.toast('Le reste est de ' + a.fmt(max) + ' F');
@@ -379,14 +379,14 @@
       });
       el.querySelectorAll('[data-fx]').forEach(function (b) { b.onclick = function () { if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Sûr ?'; b.style.width = 'auto'; b.style.padding = '0 8px'; return; } up({ fees: (x.fees || []).filter(function (f) { return f.id !== b.dataset.fx; }) }).then(function () { a.log('annulation', a.myName() + ' a enlevé un frais du bien ' + x.no); }).catch(fail); }; });
       on('pPay', function () { paySheet('Payer le vendeur', s.left, 'Reste à payer : ' + F(s.left), function (p) { return up({ pays: firebase.firestore.FieldValue.arrayUnion(p) }).then(function () { a.log('argent', a.myName() + ' a payé ' + F(p.amount) + ' sur le bien ' + x.no); a.toast('Paiement enregistré'); }); }, x.site); });
-      on('pCash', function () { paySheet('Encaisser la vente', s.saleLeft, 'Reste à encaisser : ' + F(s.saleLeft), function (p) { return up({ salePays: firebase.firestore.FieldValue.arrayUnion(p) }).then(function () { a.log('argent', a.myName() + ' a encaissé ' + F(p.amount) + ' sur la vente du bien ' + x.no); a.toast('Encaissement enregistré'); }); }, x.site); });
+      on('pCash', function () { paySheet('Encaisser la vente', s.saleLeft, 'Reste à encaisser : ' + F(s.saleLeft), function (p) { return up({ salePays: firebase.firestore.FieldValue.arrayUnion(p) }).then(function () { a.log('argent', a.myName() + ' a encaissé ' + F(p.amount) + ' sur la vente du bien ' + x.no); a.toast('Encaissement enregistré'); }); }, x.site, 'in'); });
       on('pSell', function () {
         a.sheet('<h2>Vendre ce bien</h2><div class="small muted">Coût total du bien : ' + F(s.cost) + '. Le gain se calcule tout seul.</div>' +
           '<div class="grid2f">' + inp('sP', 'Prix de vente (F) *', '', 'type="number" inputmode="numeric" min="0"') + inp('sD', 'Date de la vente', today(), 'type="date"') + '</div>' +
           '<div class="grid2f">' + inp('sB', 'Acheteur *', '') + inp('sT', 'Téléphone', '', 'maxlength="20" inputmode="tel"') + '</div>' +
           inp('sN', 'Montant reçu maintenant (F)', '', 'type="number" inputmode="numeric" min="0" placeholder="0 si rien reçu"') + modeField('sm') + '<div data-acct></div>' +
           '<div class="item"><span class="grow"><b>Gain</b></span><b id="sG">—</b></div><button class="btn full" id="sOk">Enregistrer la vente</button>', function (e2, close) {
-            var $ = function (i) { return e2.querySelector('#' + i); }, busy = false; window.SU_ACCT.mount(e2, x.site || '');
+            var $ = function (i) { return e2.querySelector('#' + i); }, busy = false; window.SU_ACCT.mount(e2, x.site || '', 'in');
             $('sP').oninput = function () { var pr = num(this.value), g = pr - s.cost; $('sG').textContent = pr ? (g < 0 ? '− ' : '+ ') + F(Math.abs(g)) : '—'; $('sG').style.color = g < 0 ? '#c1502a' : '#1f6f2a'; };
             $('sOk').onclick = function () {
               var pr = num($('sP').value), buyer = $('sB').value.trim().slice(0, 80), got = num($('sN').value), date = $('sD').value || today();

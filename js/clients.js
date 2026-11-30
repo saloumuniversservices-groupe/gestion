@@ -439,13 +439,14 @@
       '<div data-acct></div>' +
       '<div class="small muted">Le paiement solde d\'abord les factures les plus anciennes.</div><button class="btn full" id="yGo">Enregistrer le paiement</button>',
       function (el, close) {
-        if (window.SU_ACCT) window.SU_ACCT.mount(el, (open[0] || {}).site);
+        var actOf = function (x) { return x.act || SU_ACT_OF(x.items); }, allAgro = open.length && open.every(function (x) { return actOf(x) === 'agro'; });
+        if (window.SU_ACCT) window.SU_ACCT.mount(el, (open[0] || {}).site, allAgro ? 'agro' : 'in');
         el.querySelector('#yGo').onclick = function () {
           var amt = Math.round(+el.querySelector('#yA').value || 0), mode = el.querySelector('input[name=ym]:checked').value;
           if (!(amt > 0)) return a.toast('Écrivez le montant');
           if (amt > due) return a.toast('Le montant dépasse ce que le client doit (' + a.fmt(due) + ' F)');
           var b = a.db.batch(), left = amt, acct = window.SU_ACCT ? window.SU_ACCT.read(el) : '', list = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); });
-          list.forEach(function (s) { if (left <= 0) return; var part = Math.min(left, s.left); left -= part; b.set(a.db.collection('payments').doc(), { saleId: s.id, saleNo: s.no, clientKey: key, clientName: name, amount: part, mode: mode, acct: acct, act: s.act || SU_ACT_OF(s.items), by: a.S.email, byName: a.myName(), at: a.TS() }); });
+          list.forEach(function (s) { if (left <= 0) return; var part = Math.min(left, s.left); left -= part; b.set(a.db.collection('payments').doc(), { saleId: s.id, saleNo: s.no, clientKey: key, clientName: name, amount: part, mode: mode, acct: (s.act || SU_ACT_OF(s.items)) === 'agro' ? '' : acct, act: s.act || SU_ACT_OF(s.items), by: a.S.email, byName: a.myName(), at: a.TS() }); });
           this.disabled = true;
           b.commit().then(function () { a.log('argent', a.myName() + ' a encaissé ' + a.fmt(amt) + ' F de ' + name + ' (' + PAY[mode] + ', crédit)'); close(); a.toast('Paiement enregistré'); })
             .catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });

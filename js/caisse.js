@@ -155,8 +155,9 @@
       function (el, close) {
         var $ = function (id) { return el.querySelector('#' + id); };
         var mode = function () { return el.querySelector('input[name=pm]:checked').value; };
-        /* Personne ne choisit le compte, sauf le gérant : la vente va dans le compte de son lieu. */
-        if (window.SU_ACCT) window.SU_ACCT.mount(el, site());
+        /* Personne ne choisit le compte, sauf le gérant. Fruits, légumes, poissons : toujours le compte MAP. */
+        var cartAct = SU_ACT_OF(cart.map(function (x) { return { cat: x.cat || '', qty: x.qty, price: x.price, kind: x.unit === 'service' ? 'mo' : '' }; }));
+        if (window.SU_ACCT) window.SU_ACCT.mount(el, site(), cartAct === 'agro' ? 'agro' : 'in');
         var upd = function () {
           var m = mode(); $('pCash').hidden = m !== 'especes'; $('pReq').textContent = m === 'credit' ? '(obligatoire)' : '(facultatif)';
           var r = +$('pRec').value || 0; $('pChg').textContent = r >= t ? 'Monnaie à rendre : ' + a.fmt(r - t) + ' F' : (r ? 'Il manque ' + a.fmt(t - r) + ' F' : 'Monnaie à rendre : 0 F');
@@ -186,7 +187,7 @@
   window.SU_SAVECLIENT = saveClient;
   function saveSale(pay) {
     var a = A(), db = a.db, where = site(), items = cart.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref, unit: x.unit, qty: x.qty, price: x.price, cat: x.cat || '', kind: x.unit === 'service' ? 'mo' : x.cat === 'bmw' ? 'piece' : 'produit' }; });
-    var base = { items: items, total: total(), pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) }; base.act = SU_ACT_OF(items); if (pay.acct) base.acct = pay.acct;
+    var base = { items: items, total: total(), pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) }; base.act = SU_ACT_OF(items); if (pay.acct && base.act !== 'agro') base.acct = pay.acct;
     if (pay.client) { base.client = pay.client; var ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(pay.client.phone) : ''; if (ck.length >= 11) base.clientKey = ck; }
     if (pay.pay === 'credit') { base.due = base.total; base.paid = 0; }
     var saleRef = db.collection('sales').doc(), counter = db.collection('counters').doc('ventes-' + new Date().getFullYear());
