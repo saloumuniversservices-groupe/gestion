@@ -36,7 +36,7 @@
           var ms = (e.t ? e.t * 1000 : it.at) || 0;
           if (!m.first || ms < m.first) m.first = ms;
           if ((RANK[e.status] || 0) > (RANK[m.status] || 0)) { m.status = e.status; m.t = ms; if (e.status === 'failed') m.err = e.err; }
-        } else if (e.k === 'msg' && e.id && !seen[e.id]) {
+        } else if (e.k === 'msg' && e.id && !seen[e.id] && String(e.from) !== '16465894168') { /* pas les messages de WhatsApp lui-même */
           seen[e.id] = 1; inc.push({ from: e.from, name: e.name, text: e.text, type: e.type, t: (e.t ? e.t * 1000 : it.at) || 0 });
         }
       });
@@ -62,7 +62,7 @@
       data.msgs.forEach(function (m) { n[m.status] = (n[m.status] || 0) + 1; });
       var rows = data.msgs.map(function (m) {
         var L = LABEL[m.status] || ['?', 'grey'], known = !!names[m.to];
-        return '<div class="item" style="gap:10px;align-items:center"><div class="grow" style="min-width:0"><b>' + esc(nameOf(m.to)) + '</b><div class="small ' + (m.status === 'failed' ? '' : 'muted') + '"' + (m.status === 'failed' ? ' style="color:#a8261d"' : '') + '>' +
+        return '<div class="item" style="display:flex;gap:10px;align-items:center;padding:10px 14px"><div class="grow" style="min-width:0"><b>' + esc(nameOf(m.to)) + '</b><div class="small ' + (m.status === 'failed' ? '' : 'muted') + '"' + (m.status === 'failed' ? ' style="color:#a8261d"' : '') + '>' +
           (m.status === 'failed' ? 'Échec : ' + esc(why(m.err)) : esc(C.prettyPhone(m.to)) + ' · ' + esc(when(m.first))) + '</div>' +
           (m.status === 'failed' ? '<div class="small muted">' + esc(C.prettyPhone(m.to)) + ' · ' + esc(when(m.first)) + '</div>' : '') + '</div>' +
           (known ? '<a class="btn sm" href="#/clients/' + encodeURIComponent(m.to) + '">Fiche</a>' : '') +
