@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '123';
+  var APP_V = '124';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -359,7 +359,9 @@
     if (sd) {
       var nh = sd.querySelector('.side-head'), diff = headH && nh ? nh.offsetHeight - headH : 0;
       sd.scrollTop = Math.max(0, sideTop + (sideTop > 0 ? diff : 0));
-      var act = sd.querySelector('.menu a.on'); if (act) { var r = act.getBoundingClientRect(), b = sd.getBoundingClientRect(); if (r.top < b.top || r.bottom > b.bottom) act.scrollIntoView({ block: 'nearest' }); }
+      if (!oldSide) { var act = sd.querySelector('.menu a.on'); if (act) { var r = act.getBoundingClientRect(), b = sd.getBoundingClientRect(); if (r.top < b.top || r.bottom > b.bottom) act.scrollIntoView({ block: 'nearest' }); } }
+      /* Le haut du menu grandit sur le tableau de bord : on décale d'autant pour que les rubriques ne bougent pas sous le doigt. */
+      if (nh && window.ResizeObserver) { var lastH = nh.offsetHeight; new ResizeObserver(function () { var h = nh.offsetHeight; if (h !== lastH) { if (sd.scrollTop > 0) sd.scrollTop += h - lastH; lastH = h; } }).observe(nh); }
       sd.addEventListener('scroll', function () { try { sessionStorage.setItem('su_side', sd.scrollTop); } catch (e) {} }, { passive: true });
     }
     bindTop();
