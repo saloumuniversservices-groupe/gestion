@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '154';
+  var APP_V = '155';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -487,7 +487,13 @@
     S.route = id; S.nav = (S.nav || 0) + 1;
     var V = { accueil: viewHome, equipe: viewTeam, journal: viewJournal, compte: viewAccount };
     if (window.SU_VIEWS) Object.keys(window.SU_VIEWS).forEach(function (k) { V[k] = window.SU_VIEWS[k]; });
-    V[id](arg);
+    /* Si une page ne s'ouvre pas (fichier mal chargé, erreur), on le dit et on propose de recharger, au lieu de rester sur « Chargement… ». */
+    try { if (typeof V[id] !== 'function') throw new Error('page « ' + id + ' » non chargée'); V[id](arg); }
+    catch (e) {
+      if (window.console) console.error(e);
+      var box = document.querySelector('main') || document.getElementById('app');
+      if (box) { box.innerHTML = '<div class="card" style="max-width:520px;margin:40px auto;padding:18px;text-align:center"><b>Cette page ne s\'est pas ouverte.</b><div class="small muted" style="margin:8px 0 14px">' + String((e && e.message) || 'erreur').replace(/[<>&]/g, '') + '</div><button class="btn" id="suReload">Recharger</button> <a class="btn ghost" href="#/accueil">Tableau de bord</a></div>'; var rb = document.getElementById('suReload'); if (rb) rb.onclick = function () { location.reload(); }; }
+    }
     window.scrollTo(0, 0);
     var todo = null; try { todo = sessionStorage.getItem('su_do'); sessionStorage.removeItem('su_do'); } catch (e) {}
     if (todo) { var tries = 0, t = setInterval(function () { var b = document.getElementById(todo); if (b || ++tries > 20) { clearInterval(t); if (b) b.click(); } }, 150); }
