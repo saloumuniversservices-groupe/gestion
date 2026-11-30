@@ -80,7 +80,7 @@
   window.SU_VIEWS.caisses = function () {
     var a = A(), esc = a.esc;
     if (!a.can(['comptable'])) { a.shell('caisses', '<div class="card"><div class="empty">Réservé au gérant et au comptable.</div></div>'); return; }
-    a.shell('caisses', '<div class="stack"><div class="head"><div><h1>Comptes de caisse</h1><div class="muted">Les trois comptes de l\'entreprise : chaque vente, paiement et dépense va dans son compte, avec le nom de celui qui l\'a enregistré. Le moyen de paiement est noté à côté.</div></div></div>' +
+    a.shell('caisses', '<div class="stack"><div class="head"><div><h1>Comptes de caisse</h1><div class="muted">Les trois comptes de l\'entreprise : chaque vente, paiement et dépense va dans son compte, avec le nom de celui qui l\'a enregistré. Le moyen de paiement est noté à côté.</div></div>' + (a.S.owner || a.can(['patron']) ? '<button class="btn" id="cmNew">' + a.I.plus + 'Apport, retrait, banque</button>' : '') + '</div>' +
       '<div id="cmOld"></div>' +
       '<div class="at-sec">Argent du nouveau logiciel, par moyen de paiement</div>' +
       '<div class="grid4" id="cmK"><div class="card"><div class="empty">Calcul…</div></div></div>' +
@@ -100,7 +100,8 @@
     reload();
     setMV = oldAccounts(document.getElementById('cmOld'), function () { return MV; });
     document.getElementById('cmP').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; per = b.dataset.p; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
-    /* Plus de mouvement à la main : l'argent ne bouge que par une vente, un paiement, un achat, une dépense, une paie ou un transfert entre comptes. */
+    /* Le gérant seul peut noter un apport, un retrait ou un dépôt en banque, avec un motif. */
+    var nb = document.getElementById('cmNew'); if (nb) nb.onclick = function () { moveSheet(reload); };
   };
 
   /* Les comptes d'argent repris de l'ancien logiciel, avec leur solde tel qu'il était.
@@ -208,27 +209,28 @@
     return function (m) { MVs = m || []; draw(); };
   }
 
+  /* Apport, retrait ou dépôt en banque : gérant seulement, motif obligatoire, écrit au journal, jamais effacé. */
   function moveSheet(done) {
     var a = A();
-    var opt = function (l, n) { return l.map(function (c, i) { return '<label class="choice"><input type="radio" name="' + n + '" value="' + c[0] + '"' + (i === 0 ? ' checked' : '') + '><b>' + c[1] + '</b></label>'; }).join(''); };
-    a.sheet('<h2>Nouveau mouvement</h2><div class="note">Les ventes, paiements et dépenses s\'ajoutent tout seuls. Ici, on note seulement ce que le logiciel ne peut pas savoir.</div>' +
-      '<div class="field"><span>Type</span><div class="roles">' + opt([['ouverture', 'Solde de départ'], ['apport', 'Apport'], ['retrait', 'Retrait'], ['banque', 'Dépôt en banque'], ['transfert', 'Transfert'], ['ecart', 'Écart de comptage']], 'mt') + '</div></div>' +
-      '<div class="field"><span>Moyen de paiement</span><div class="roles">' + opt(ACC, 'ma') + '</div></div>' +
-      '<div class="field" id="mTo" hidden><span>Vers</span><div class="roles">' + opt(ACC.slice(1).concat([ACC[0]]), 'mto') + '</div></div>' +
+    var opt = function (l, n) { return l.map(function (c, i) { return '<label class="choice"><input type="radio" name="' + n + '" value="' + c[0] + '"' + (i === 0 ? ' checked' : '') + '><span><b>' + c[1] + '</b>' + (c[2] ? '<br><span class="small muted">' + c[2] + '</span>' : '') + '</span></label>'; }).join(''); };
+    a.sheet('<h2>Apport, retrait ou dépôt en banque</h2><div class="note">Réservé au gérant. Chaque ligne est signée, datée et notée au journal. Elle ne peut pas être effacée.</div>' +
+      '<div class="field"><span>Quoi</span><div class="roles">' + opt([['banque', 'Dépôt à la banque', 'L\'argent sort de la caisse et entre à la banque. Le total ne change pas.'], ['apport', 'Apport', 'Le patron met de l\'argent dans l\'entreprise.'], ['retrait', 'Retrait', 'Le patron prend de l\'argent dans l\'entreprise.']], 'mt') + '</div></div>' +
+      '<div class="field"><span id="mAl">D\'où sort l\'argent</span><div class="roles">' + opt(ACC, 'ma') + '</div></div>' +
       '<div data-acct></div>' +
-      '<label class="field"><span>Montant (F)</span><input class="input" id="mA" type="number" inputmode="numeric"></label>' +
-      '<label class="field"><span>Note</span><input class="input" id="mN" maxlength="120" placeholder="ex. argent compté le soir"></label><button class="btn full" id="mGo">Enregistrer</button>',
+      '<label class="field"><span>Montant (F) *</span><input class="input" id="mA" type="number" inputmode="numeric" min="1"></label>' +
+      '<label class="field"><span>Motif *</span><input class="input" id="mN" maxlength="120" placeholder="ex. dépôt des ventes de la semaine"></label><button class="btn full" id="mGo">Enregistrer</button>',
       function (el, close) {
         var v = function (n) { return el.querySelector('input[name=' + n + ']:checked').value; };
         window.SU_ACCT.mount(el, '');
-        el.querySelectorAll('input[name=mt]').forEach(function (r) { r.onchange = function () { el.querySelector('#mTo').hidden = v('mt') !== 'transfert'; el.querySelector('#mA').placeholder = v('mt') === 'ecart' ? 'négatif s\'il manque de l\'argent' : ''; }; });
+        var sync = function () { var t = v('mt'), bq = el.querySelector('input[name=ma][value=banque]'); el.querySelector('#mAl').textContent = t === 'apport' ? 'Où entre l\'argent' : 'D\'où sort l\'argent'; if (bq) { bq.closest('label').hidden = t === 'banque'; if (t === 'banque' && bq.checked) el.querySelector('input[name=ma]').checked = true; } };
+        el.querySelectorAll('input[name=mt]').forEach(function (r) { r.onchange = sync; }); sync();
         el.querySelector('#mGo').onclick = function () {
-          var t = v('mt'), amt = Math.round(+el.querySelector('#mA').value || 0);
-          if (!amt || (t !== 'ecart' && amt < 0)) return a.toast('Écrivez le montant');
-          if (t === 'transfert' && v('mto') === v('ma')) return a.toast('Choisissez deux comptes différents');
+          var t = v('mt'), amt = Math.round(+el.querySelector('#mA').value || 0), why = el.querySelector('#mN').value.trim().slice(0, 120);
+          if (!(amt > 0)) return a.toast('Écrivez le montant');
+          if (why.length < 4) return a.toast('Écrivez le motif');
           var b = this; b.disabled = true;
-          a.db.collection('cashMoves').add({ type: t, acc: v('ma'), to: t === 'transfert' ? v('mto') : '', amount: amt, acct: window.SU_ACCT.read(el), note: el.querySelector('#mN').value.trim().slice(0, 120), by: a.S.email, byName: a.myName(), at: a.TS() })
-            .then(function () { a.log('argent', a.myName() + ' : ' + (MOVE[t] || t) + ' ' + a.fmt(amt) + ' F (' + NAME[v('ma')] + ')'); close(); a.toast('Enregistré'); done && done(); })
+          a.db.collection('cashMoves').add({ type: t, acc: v('ma'), to: '', amount: amt, acct: window.SU_ACCT.read(el) || window.SU_ACCT.auto(''), note: why, by: a.S.email, byName: a.myName(), at: a.TS() })
+            .then(function () { a.log('argent', a.myName() + ' : ' + (MOVE[t] || t) + ' de ' + a.fmt(amt) + ' F (' + NAME[v('ma')] + (window.SU_ACCT.name(window.SU_ACCT.read(el)) ? ', compte ' + window.SU_ACCT.name(window.SU_ACCT.read(el)) : '') + ') · motif : ' + why); close(); a.toast('Enregistré'); done && done(); })
             .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
