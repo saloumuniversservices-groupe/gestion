@@ -446,7 +446,7 @@
           if (!(amt > 0)) return a.toast('Écrivez le montant');
           if (amt > due) return a.toast('Le montant dépasse ce que le client doit (' + a.fmt(due) + ' F)');
           var b = a.db.batch(), left = amt, acct = window.SU_ACCT ? window.SU_ACCT.read(el) : '', list = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); });
-          list.forEach(function (s) { if (left <= 0) return; var part = Math.min(left, s.left); left -= part; b.set(a.db.collection('payments').doc(), { saleId: s.id, saleNo: s.no, clientKey: key, clientName: name, amount: part, mode: mode, acct: (s.act || SU_ACT_OF(s.items)) === 'agro' ? '' : acct, act: s.act || SU_ACT_OF(s.items), by: a.S.email, byName: a.myName(), at: a.TS() }); });
+          list.forEach(function (s) { if (left <= 0) return; var part = Math.min(left, s.left); left -= part; b.set(a.db.collection('payments').doc(), { saleId: s.id, saleNo: s.no, clientKey: key, clientName: name, amount: part, mode: mode, acct: (s.act || SU_ACT_OF(s.items)) === 'agro' ? (window.SU_ACCT ? window.SU_ACCT.auto('agro') : 'acc-map') : (acct || (window.SU_ACCT ? window.SU_ACCT.auto('') : 'acc-sauto')), act: s.act || SU_ACT_OF(s.items), by: a.S.email, byName: a.myName(), at: a.TS() }); });
           this.disabled = true;
           b.commit().then(function () { a.log('argent', a.myName() + ' a encaissé ' + a.fmt(amt) + ' F de ' + name + ' (' + PAY[mode] + ', crédit)'); close(); a.toast('Paiement enregistré'); })
             .catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
