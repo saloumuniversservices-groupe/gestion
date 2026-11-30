@@ -159,7 +159,7 @@
         (l === 'low' ? '<div class="note warn">Sous le seuil d\'alerte (' + alertOf(p) + '). Il faut en commander.</div>' : l === 'out' ? '<div class="note warn">En rupture : la boutique affiche « indisponible ».</div>' : l === 'unknown' ? '<div class="note">Ce produit n\'a pas encore été compté. Faites une « Entrée » ou « Corriger » pour enregistrer le stock réel.</div>' : '') +
         '<div class="card"><div class="card-h">Vue 360° <span class="muted small">' + (p.spin ? (p.spin.rows > 1 ? 'tour et dessus' : 'un tour') + ' · visible sur la boutique' : 'pas encore filmée') + '</span>' + (canEdit(p.cat) ? '<button class="btn sm ' + (p.spin ? 'ghost' : '') + '" id="spBtn">' + (p.spin ? 'Refaire' : 'Filmer en 360°') + '</button>' : '') + '</div>' + (p.spin ? '<div id="spV" style="padding:12px"><div class="empty">Chargement…</div></div>' : '<div class="empty small">Filmez la pièce en tournant autour pendant 10 secondes : le logiciel fabrique la vue 360° tout seul.</div>') + '</div>' +
         '<div class="card"><div class="card-h">Stock par lieu</div><div class="list">' + sites.map(function (s) { var v = p.stock && typeof p.stock[s] === 'number' ? p.stock[s] : null; return '<div class="item"><span class="grow">' + esc(s) + '</span><b>' + (v === null ? '—' : a.fmt(v) + ' ' + esc(unitN(p, v))) + '</b></div>'; }).join('') + '</div></div>' +
-        (canMove(p.cat) ? '<div class="grid3 btns"><button class="btn ghost" data-mv="entree">+ Entrée</button><button class="btn ghost" data-mv="sortie">− Sortie</button><button class="btn ghost" data-mv="correction">Corriger</button></div>' : '') +
+        (canMove(p.cat) ? '<div class="grid3 btns"><button class="btn ghost" data-mv="entree">+ Entrée</button><button class="btn ghost" data-mv="sortie">− Sortie</button><button class="btn ghost" data-mv="correction">Corriger</button></div>' + (SITES.length > 1 ? '<button class="btn ghost full" id="pXfer" style="margin-top:8px">⇄ Transférer vers un autre lieu</button>' : '') : '') +
         '<div class="card"><div class="card-h">Mouvements <span class="muted small">personne ne peut les effacer</span></div><div class="list" id="mvList">' +
         (moves.length ? moves.slice(0, 40).map(function (m) {
           var d = a.toDate(m.at) || new Date(), sign = m.delta > 0 ? '+' : '';
@@ -171,6 +171,7 @@
       var sv = document.getElementById('spV');
       if (sv && window.SPIN && sv.dataset.v !== String(p.spin.v)) { sv.dataset.v = p.spin.v; SPIN.load(a.db, p.id).then(function (rows) { if (rows.length) SPIN.viewer(sv, rows, { alt: p.name, hint: 'Glissez pour tourner · double-touchez pour zoomer' }); else sv.innerHTML = '<div class="empty">Vue 360° introuvable.</div>'; }).catch(function () { sv.innerHTML = '<div class="empty">Lecture refusée.</div>'; }); }
       el.querySelectorAll('[data-mv]').forEach(function (b) { b.onclick = function () { moveSheet(p, b.dataset.mv); }; });
+      var xf = el.querySelector('#pXfer'); if (xf) xf.onclick = function () { xferSheet(p); };
     };
     a.sub(a.db.collection('products').doc(id).onSnapshot(function (d) { p = d.exists ? Object.assign({ id: d.id }, d.data()) : null; draw(); }, function () { p = null; draw(); }));
     if (canCost()) a.sub(a.db.collection('productsPrivate').doc(id).onSnapshot(function (d) { cache.priv[id] = d.exists ? d.data() : {}; draw(); }, function () {}));
@@ -212,6 +213,43 @@
           applyMove(p.id, site(), type, n, reason).then(function (r) {
             close(); a.toast('Stock enregistré : ' + a.fmt(r.after) + ' ' + unitN(p, r.after));
           }).catch(function (e) { btn.disabled = false; fail(e && e.message === 'NEG' ? 'Le stock ne peut pas devenir négatif.' : 'Enregistrement refusé (' + (e.code || e.message || 'erreur') + ').'); });
+        };
+      });
+  }
+  /* Transfert d'un lieu à un autre : sort d'un lieu et entre dans l'autre d'un seul coup ; le stock total ne change pas. */
+  function xferSheet(p) {
+    var a = A(), esc = a.esc, q = function (s) { return p.stock && typeof p.stock[s] === 'number' ? p.stock[s] : 0; };
+    var from0 = SITES.slice().sort(function (x, y) { return q(y) - q(x); })[0], to0 = SITES.filter(function (s) { return s !== from0; })[0];
+    var opts = function (sel) { return SITES.map(function (s) { return '<option' + (s === sel ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join(''); };
+    a.sheet('<h2>Transférer vers un autre lieu</h2><div class="muted small">' + esc(p.name) + '</div>' +
+      '<label class="field"><span>Du lieu</span><select class="input" id="xF">' + opts(from0) + '</select></label><label class="field"><span>Vers le lieu</span><select class="input" id="xT">' + opts(to0) + '</select></label>' +
+      '<label class="field"><span>Quantité (' + esc(unitOf(p)) + ')</span><input class="input" id="xQ" type="number" inputmode="decimal" min="0" step="any"></label>' +
+      '<label class="field"><span>Précision (facultatif)</span><input class="input" id="xN" maxlength="100" placeholder="Qui transporte, remarque…"></label>' +
+      '<div class="card list" id="xP"></div><div id="xE" class="small" style="color:var(--orange)" hidden></div><button class="btn full" id="xGo" style="margin-top:10px">Enregistrer le transfert</button>',
+      function (el, close) {
+        var $ = function (i) { return el.querySelector('#' + i); }, n = function () { return parseFloat(String($('xQ').value).replace(',', '.')) || 0; };
+        var show = function () { var f = $('xF').value, t = $('xT').value, v = n(); $('xP').innerHTML = [[f, -v], [t, v]].map(function (r) { return '<div class="item"><span class="grow">' + esc(r[0]) + '<div class="small muted">avant : ' + a.fmt(q(r[0])) + '</div></span><b>après : ' + a.fmt(Math.round((q(r[0]) + r[1]) * 1000) / 1000) + '</b></div>'; }).join(''); };
+        $('xF').onchange = $('xT').onchange = $('xQ').oninput = show; show();
+        $('xGo').onclick = function () {
+          var f = $('xF').value, t = $('xT').value, v = n(), err = $('xE'), fail = function (m) { err.textContent = m; err.hidden = false; };
+          if (f === t) return fail('Choisissez deux lieux différents.'); if (!(v > 0)) return fail('Écrivez une quantité valable.');
+          var btn = this, note = $('xN').value.trim().slice(0, 100), ref = a.db.collection('products').doc(p.id), m1 = a.db.collection('stockMoves').doc(), m2 = a.db.collection('stockMoves').doc(), out = {};
+          btn.disabled = true;
+          a.db.runTransaction(function (tx) {
+            return tx.get(ref).then(function (d) {
+              if (!d.exists) throw new Error('Produit introuvable');
+              var x = d.data(), stock = Object.assign({}, x.stock || {}), bf = typeof stock[f] === 'number' ? stock[f] : 0, bt = typeof stock[t] === 'number' ? stock[t] : 0;
+              if (bf - v < 0) throw new Error('NEG');
+              stock[f] = Math.round((bf - v) * 1000) / 1000; stock[t] = Math.round((bt + v) * 1000) / 1000;
+              var total = Object.keys(stock).reduce(function (s, k) { return s + (+stock[k] || 0); }, 0);
+              tx.update(ref, { stock: stock, qty: total, inStock: total > 0, updatedAt: Date.now(), updatedBy: a.S.email });
+              var base = { productId: p.id, name: String(x.name || '').slice(0, 120), type: 'transfert', by: a.S.email, byName: a.myName(), at: a.TS() };
+              tx.set(m1, Object.assign({ site: f, delta: -v, after: stock[f], reason: ('Transfert vers ' + t + (note ? ' · ' + note : '')).slice(0, 160) }, base));
+              tx.set(m2, Object.assign({ site: t, delta: v, after: stock[t], reason: ('Transfert depuis ' + f + (note ? ' · ' + note : '')).slice(0, 160) }, base));
+              out = { name: x.name };
+            });
+          }).then(function () { a.log('stock', a.myName() + ' : transfert de ' + a.fmt(v) + ' « ' + out.name + ' » de ' + f + ' vers ' + t + (note ? ' (' + note + ')' : '')); close(); a.toast('Transfert enregistré'); })
+            .catch(function (e) { btn.disabled = false; fail(e && e.message === 'NEG' ? 'Il n\'y a pas assez de stock à ' + f + '.' : 'Enregistrement refusé (' + (e.code || e.message || 'erreur') + ').'); });
         };
       });
   }
