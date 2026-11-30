@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '141';
+  var APP_V = '142';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -152,7 +152,7 @@
     /* Chacun ne voit que son travail (voir aussi les règles de la base, qui bloquent la même chose). */
     caisse: ['vendeur', 'agro', 'comptable'], commandes: ['agro', 'comptable'], clients: ['comptable'],
     stock: ['magasinier', 'agro', 'comptable'], achats: ['comptable'], depenses: ['comptable'],
-    atelier: ['atelier', 'ouvrier', 'comptable'], revente: ['atelier', 'comptable'], patrimoine: ['patron'], achatsent: ['comptable'], compta: ['comptable'], ancien: ['chiffres'], devis: ['comptable'], caisses: ['comptable'], rapports: ['comptable'],
+    atelier: ['atelier', 'ouvrier', 'comptable'], revente: ['atelier', 'comptable'], patrimoine: ['patron'], achatsent: ['comptable'], compta: ['comptable'], ancien: ['chiffres'], ventes: ['chiffres'], ajustements: ['chiffres'], devis: ['comptable'], caisses: ['comptable'], rapports: ['comptable'],
     alertes: ['magasinier', 'atelier', 'comptable', 'agro']
   };
   /* Menu en accordéon, comme l'ancien logiciel : une rubrique s'ouvre en dessous, une seule à la fois. */
@@ -163,6 +163,7 @@
     grp('ventes', 'Ventes', I.cart, [
       { label: 'Nouvelle vente', href: 'caisse', show: ok('caisse') },
       { label: 'Ventes du jour', href: 'caisse/jour', show: ok('caisse') },
+      { label: 'Toutes les ventes', href: 'ventes', show: ok('ventes') },
       { label: 'Commandes boutiques', href: 'commandes', count: 'mOrders', show: ok('commandes') },
       { label: 'Devis', href: 'devis', show: ok('devis') }]);
     grp('compta', 'Comptabilité', I.grid, [
@@ -195,7 +196,8 @@
     grp('stock', 'Produits et stock', I.cube, [
       { label: 'Liste des produits', solo: 'Produits et stock', href: 'stock', show: ok('stock') },
       { label: 'Ajouter produit', href: 'stock', go: 'addBtn', show: ok('stock') && S.owner },
-      { label: 'Alertes de stock', href: 'alertes', show: ok('alertes') }]);
+      { label: 'Alertes de stock', href: 'alertes', show: ok('alertes') },
+      { label: 'Ajustements', href: 'ajustements', show: ok('ajustements') }]);
     grp('achats', 'Achats', I.truck, [
       { label: 'Liste des achats', solo: 'Achats', href: 'achats', show: ok('achats') },
       { label: 'Ajouter achat', href: 'achats', go: 'aNew', show: ok('achats') },
@@ -251,7 +253,7 @@
     });
   }
 
-  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Ancien logiciel', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
+  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Ancien logiciel', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
   /* Réglages de Mandiaye (Paramètres) : entreprise, paiements, boutique. Lus au démarrage et tenus à jour. */
   window.SU_SHOP = window.SU_SHOP || {}; window.SU_OPTS = window.SU_OPTS || {};
   function watchSettings() {

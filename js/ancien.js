@@ -165,4 +165,90 @@
     });
     document.getElementById('oQ').oninput = function () { cur.q = this.value; cur.max = 200; draw(); };
   };
+
+  // ---------- L'historique dans les pages normales : l'ancien et le nouveau dans une seule liste, depuis 2024 ----------
+  var hist = {};
+  function curYm() { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()).slice(0, 7); }
+  /* el : là où dessiner ; kinds : [['sales','Ventes'], ['rs','Retours de ventes']] ; opt.native(kind, ym) → lignes du nouveau logiciel au même format (avec _open) ; opt.title */
+  function history(el, kinds, opt) {
+    var a = A(), esc = a.esc; opt = opt || {}; if (!el) return;
+    var id = kinds.map(function (k) { return k[0]; }).join('+'), S = hist[id] = hist[id] || { kind: kinds[0][0], ym: '', q: '', max: 200 };
+    if (!kinds.some(function (k) { return k[0] === S.kind; })) S.kind = kinds[0][0];
+    index().then(function (ix) {
+      if (!el.isConnected) return;
+      if (!ix || !ix.kinds) { el.innerHTML = ''; return; } /* pas d'accès aux chiffres, ou pas de copie : la page reste comme avant */
+      var list = [];
+      var frame = function () {
+        var K = ix.kinds[S.kind] || { months: {} }, months = Object.keys(K.months || {}), now = curYm(); if (months.indexOf(now) < 0) months.push(now); months.sort().reverse();
+        if (!S.ym || (S.ym !== 'tout' && months.indexOf(S.ym) < 0)) S.ym = months[0];
+        el.innerHTML = '<div class="card o-h"><div class="card-h o-hh"><span>' + esc(opt.title || 'Historique') + ' <span class="muted small">depuis ' + esc(fr(K.first || '').slice(3)) + '</span></span></div>' +
+          '<div class="o-hb">' + (kinds.length > 1 ? '<div class="chips">' + kinds.map(function (k) { return '<button class="chip' + (S.kind === k[0] ? ' on' : '') + '" data-k="' + k[0] + '">' + esc(k[1]) + '</button>'; }).join('') + '</div>' : '') +
+          '<div class="row" style="gap:8px;flex-wrap:wrap"><label class="row small muted" style="gap:6px">Mois : <select class="input sm-input" data-m style="width:auto;min-width:190px">' + months.map(function (m) { var x = (K.months || {})[m]; return '<option value="' + m + '"' + (m === S.ym ? ' selected' : '') + '>' + esc(a.cap(ymLabel(m))) + (x ? ' · ' + x.n : '') + '</option>'; }).join('') + '<option value="tout"' + (S.ym === 'tout' ? ' selected' : '') + '>Tous les mois · ' + (K.n || 0) + '</option></select></label>' +
+          '<input class="input grow" data-q type="search" placeholder="Chercher : numéro, nom, téléphone, article" value="' + esc(S.q) + '" style="min-width:200px"></div></div><div data-l><div class="empty">Chargement…</div></div></div>';
+        el.querySelectorAll('[data-k]').forEach(function (b) { b.onclick = function () { S.kind = b.dataset.k; S.ym = ''; S.max = 200; frame(); }; });
+        el.querySelector('[data-m]').onchange = function () { S.ym = this.value; S.max = 200; load(months); };
+        el.querySelector('[data-q]').oninput = function () { S.q = this.value; S.max = 200; draw(); };
+        load(months);
+      };
+      var draw = function () {
+        var box = el.querySelector('[data-l]'); if (!box) return; var q = S.q.trim().toLowerCase(), cols = COLS[S.kind];
+        var l = !q ? list : list.filter(function (r) { return JSON.stringify(r).toLowerCase().indexOf(q) >= 0; }), tot = l.reduce(function (t, r) { return t + amt(r); }, 0);
+        box.innerHTML = l.length ? table(cols, l, S.max) + '<div class="o-ft"><span>' + a.fmt(Math.min(l.length, S.max)) + ' sur ' + a.fmt(l.length) + ' ligne(s)' + (S.kind === 'adjustments' ? '' : ' · total ' + F(tot)) + '</span>' + (l.length > S.max ? '<button class="btn ghost sm" data-more>Afficher 200 de plus</button>' : '') + '</div>' : '<div class="empty">' + (list.length ? 'Rien ne correspond à la recherche.' : 'Rien pour ce mois.') + '</div>';
+        box.querySelectorAll('tr[data-o]').forEach(function (n) { var go = function () { var r = l[+n.dataset.o]; if (r._open) r._open(); else sheet(S.kind, r); }; n.onclick = go; n.onkeydown = function (e) { if (e.key === 'Enter') go(); }; });
+        var more = box.querySelector('[data-more]'); if (more) more.onclick = function () { S.max += 200; draw(); };
+      };
+      var load = function (months) {
+        var kind = S.kind, ym = S.ym, box = el.querySelector('[data-l]'); if (box) box.innerHTML = '<div class="empty">Chargement…</div>';
+        var oldP = ym === 'tout' ? Promise.all(months.map(function (m) { return month(kind, m); })).then(function (ls) { return [].concat.apply([], ls); }) : month(kind, ym);
+        var newP = opt.native && ym !== 'tout' ? Promise.resolve(opt.native(kind, ym)).catch(function () { return []; }) : Promise.resolve([]);
+        Promise.all([oldP, newP]).then(function (r) { if (S.kind !== kind || S.ym !== ym) return; list = (r[1] || []).concat(r[0]).sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); }); draw(); });
+      };
+      frame();
+    });
+  }
+  window.SU_OLD.history = history;
+
+  /* Les ventes du nouveau logiciel, au même format que celles de l'ancien, pour la même liste. */
+  var PAYN = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', virement: 'Virement', credit: 'À crédit', livraison: 'À la livraison' };
+  function nativeSales(kind, ym) {
+    if (kind !== 'sales') return [];
+    var a = A();
+    return a.db.collection('sales').where('day', '>=', ym + '-01').where('day', '<=', ym + '-31').get().then(function (q) {
+      var l = []; q.forEach(function (d) {
+        var s = d.data(); if (s.legacy) return; var t = a.toDate(s.at), paid = s.pay === 'credit' ? (+s.paid || 0) : (+s.total || 0), off = s.status === 'annulee';
+        l.push({ date: s.day + (t ? ' ' + ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2) : ''), Ref: s.no, created_by: s.byName || '', client_name: (s.client && s.client.name) || 'Client au comptoir', warehouse_name: s.site || '',
+          statut: off ? 'canceled' : 'completed', GrandTotal: off ? 0 : s.total, paid_amount: off ? 0 : paid, due: off ? 0 : Math.max(0, (+s.total || 0) - paid), payment_status: off ? '' : (paid >= (+s.total || 0) ? 'paid' : paid > 0 ? 'partial' : 'unpaid'),
+          _open: function () {
+            a.sheet('<h2>Vente ' + a.esc(s.no || '') + '</h2><div class="muted small">' + a.esc(fr(s.day)) + ' · ' + a.esc((s.client && s.client.name) || 'Client au comptoir') + ' · ' + a.esc(PAYN[s.pay] || s.pay || '') + (s.byName ? ' · par ' + a.esc(s.byName) : '') + (off ? ' · annulée : ' + a.esc(s.cancelReason || '') : '') + '</div>' +
+              '<div class="card list" style="margin-top:10px">' + (s.items || []).map(function (i) { return '<div class="item"><span class="grow">' + a.esc(i.name || '') + '<div class="small muted">' + a.fmt(i.qty) + ' × ' + F(i.price) + '</div></span><b>' + F(i.qty * i.price) + '</b></div>'; }).join('') + '<div class="item"><b class="grow">Total</b><b style="font-size:18px">' + F(s.total) + '</b></div></div>' +
+              (s.clientKey ? '<a class="btn full" id="nC" href="#/clients/' + encodeURIComponent(s.clientKey) + '" style="margin-top:10px">Voir la fiche du client</a>' : '') + '<button class="btn ghost full" id="nOk" style="margin-top:8px">Fermer</button>',
+              function (el, close) { el.querySelector('#nOk').onclick = close; var c = el.querySelector('#nC'); if (c) c.onclick = close; });
+          } });
+      }); return l;
+    });
+  }
+  /* Page « Toutes les ventes » : chaque facture depuis 2024, avec les retours. */
+  window.SU_VIEWS.ventes = function () {
+    var a = A();
+    a.shell('ventes', '<div class="stack"><div class="head"><div><h1>Toutes les ventes</h1><div class="muted">Chaque facture depuis avril 2024, mois par mois. Touchez une ligne pour voir ses articles et ses paiements.</div></div>' + (a.can(['vendeur', 'agro', 'comptable']) ? '<a class="btn" href="#/caisse">' + a.I.plus + 'Nouvelle vente</a>' : '') + '</div><div id="oldH"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
+    history(document.getElementById('oldH'), [['sales', 'Ventes'], ['rs', 'Retours de ventes']], { title: 'Ventes', native: nativeSales });
+  };
+  /* Page « Ajustements de stock » : toutes les corrections de stock depuis 2024. */
+  window.SU_VIEWS.ajustements = function () {
+    var a = A();
+    a.shell('ajustements', '<div class="stack"><div class="head"><div><h1>Ajustements de stock</h1><div class="muted">Les corrections de stock depuis avril 2024 : ce qui a été ajouté ou retiré à la main, et pourquoi.</div></div></div><div id="oldH"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
+    history(document.getElementById('oldH'), [['adjustments', 'Ajustements']], { title: 'Ajustements de stock' });
+  };
+  /* Dans les pages Achats et Dépenses : la suite de la liste, en remontant jusqu'en 2024. */
+  function attach(view, kinds, title, when) {
+    var orig = window.SU_VIEWS[view]; if (!orig || orig.__old) return;
+    var w = function (arg) {
+      var r = orig.apply(this, arguments);
+      if (when(arg)) { var st = document.querySelector('#main .stack'); if (st && !st.querySelector('#oldH')) { var d = document.createElement('div'); d.id = 'oldH'; st.appendChild(d); history(d, kinds, { title: title }); } }
+      return r;
+    };
+    w.__old = 1; window.SU_VIEWS[view] = w;
+  }
+  attach('achats', [['purchases', 'Achats'], ['rp', 'Retours d\'achats']], 'Achats des mois passés', function (arg) { return !arg; });
+  attach('depenses', [['expenses', 'Dépenses']], 'Dépenses des mois passés', function () { return true; });
 })();
