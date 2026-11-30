@@ -188,6 +188,117 @@ async function waLog(env) {
   return { n: objs.length, items };
 }
 const clean = (v, n) => String(v || '').replace(/[\n\r\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, n);
+// ---------- Rappels automatiques à l'heure dite, sans ouvrir le logiciel ----------
+// Le relais lit lui-même la base avec une clé de service Google (secret GCP_SA : le fichier JSON entier), refait le calcul
+// « qui doit combien » exactement comme le logiciel, puis envoie. Réglages : settings/options → wa (jours, dates, heure, à qui, délai).
+async function sendReminder(env, phoneId, to, name, amount, reply) {
+  const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: env.WA_TEMPLATE || 'rappel_solde', language: { code: 'fr' },
+      components: [{ type: 'body', parameters: [{ type: 'text', text: name }, { type: 'text', text: fmtF(amount) }, { type: 'text', text: reply }] }] } })
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) return { ok: false, error: (d.error && (d.error.error_user_msg || d.error.message)) || 'whatsapp ' + r.status, code: d.error && d.error.code };
+  return { ok: true, id: d.messages && d.messages[0] && d.messages[0].id };
+}
+let SA_TOK = null, SA_EXP = 0;
+async function saToken(env) {
+  if (SA_TOK && Date.now() < SA_EXP - 60000) return SA_TOK;
+  const sa = JSON.parse(env.GCP_SA), now = Math.floor(Date.now() / 1000);
+  const enc = o => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const unsigned = enc({ alg: 'RS256', typ: 'JWT' }) + '.' + enc({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/datastore', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 });
+  const der = Uint8Array.from(atob(String(sa.private_key).replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, '')), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(unsigned)));
+  let b = ''; sig.forEach(c => { b += String.fromCharCode(c); });
+  const jwt = unsigned + '.' + btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=' + encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer') + '&assertion=' + jwt });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) throw new Error('clé Google refusée');
+  SA_TOK = j.access_token; SA_EXP = Date.now() + (j.expires_in || 3600) * 1000;
+  return SA_TOK;
+}
+const FS = 'https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents';
+function fsVal(v) {
+  if (!v) return null;
+  if (v.stringValue != null) return v.stringValue; if (v.integerValue != null) return +v.integerValue; if (v.doubleValue != null) return +v.doubleValue;
+  if (v.booleanValue != null) return v.booleanValue; if (v.timestampValue != null) return Date.parse(v.timestampValue);
+  if (v.mapValue) { const o = {}; Object.keys(v.mapValue.fields || {}).forEach(k => { o[k] = fsVal(v.mapValue.fields[k]); }); return o; }
+  if (v.arrayValue) return (v.arrayValue.values || []).map(fsVal);
+  return null;
+}
+async function fsQuery(tok, coll, fields, where) {
+  const q = { from: [{ collectionId: coll }], select: { fields: fields.map(f => ({ fieldPath: f })) } };
+  if (where) q.where = { fieldFilter: { field: { fieldPath: where[0] }, op: 'EQUAL', value: { stringValue: where[1] } } };
+  const r = await fetch(FS + ':runQuery', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery: q }) });
+  if (!r.ok) throw new Error('lecture ' + coll + ' ' + r.status);
+  return (await r.json()).filter(x => x.document).map(x => { const o = { id: x.document.name.split('/').pop() }; Object.keys(x.document.fields || {}).forEach(k => { o[k] = fsVal(x.document.fields[k]); }); return o; });
+}
+function waConf(f) { const w = (f && f.wa && fsVal(f.wa)) || {}; return Object.assign({ on: false, days: [1], dates: [], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: '77 948 36 90' }, w); }
+function keyOfPhone(p) { let d = String(p || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
+/* Même calcul que le logiciel (clients.js : debtsOnce + relQueue). */
+async function autoQueue(env, W) {
+  const tok = await saToken(env);
+  const [sales, pays, rets, cls] = await Promise.all([
+    fsQuery(tok, 'sales', ['total', 'status', 'clientKey', 'client', 'at', 'oldAt'], ['pay', 'credit']),
+    fsQuery(tok, 'payments', ['saleId', 'amount']), fsQuery(tok, 'returns', ['saleId', 'amount', 'refundMode']), fsQuery(tok, 'clients', ['name', 'lastReminder', 'reminders'])]);
+  const paid = {}, back = {}, cl = {}, map = {}, now = Date.now();
+  pays.forEach(p => { paid[p.saleId] = (paid[p.saleId] || 0) + (+p.amount || 0); });
+  rets.forEach(x => { if (x.refundMode === 'avoir') back[x.saleId] = (back[x.saleId] || 0) + (+x.amount || 0); });
+  cls.forEach(c => { cl[c.id] = c; });
+  sales.forEach(s => {
+    s.left = Math.max(0, (+s.total || 0) - (paid[s.id] || 0) - (back[s.id] || 0));
+    if (s.status === 'annulee' || !(s.left > 0)) return;
+    const k = s.clientKey || keyOfPhone(s.client && s.client.phone); if (!k || /^ancien-/.test(k) || k.length < 11) return;
+    (map[k] = map[k] || []).push(s);
+  });
+  const dateOf = s => (s.oldAt ? new Date(s.oldAt).getTime() : (s.at || now));
+  return Object.keys(map).map(k => {
+    const open = map[k], info = cl[k] || {};
+    return { key: k, name: info.name || (open[0].client && open[0].client.name) || 'Client', due: open.reduce((t, s) => t + s.left, 0), late: Math.max.apply(null, open.map(s => Math.floor((now - dateOf(s)) / 86400000))), n: open.length, last: +info.lastReminder || 0, count: +info.reminders || 0 };
+  }).filter(c => (W.scope === 'tous' || c.late > 30) && (!(+W.skip) || !c.last || now - c.last > (+W.skip) * 86400000)).sort((x, y) => y.due - x.due);
+}
+const AUTO_KEY = 'wa-auto/etat.json';
+async function autoState(env) { const o = await env.MEDIA.get(AUTO_KEY); if (!o) return {}; try { return JSON.parse(await o.text()); } catch (e) { return {}; } }
+function dakarNow() { const d = new Date(); return { day: d.toISOString().slice(0, 10), wd: d.getUTCDay(), dom: d.getUTCDate(), hour: d.getUTCHours() }; } // Dakar est à l'heure universelle, sans changement d'heure
+function autoDue(W, t) { return !!W.on && !!W.phoneId && ((W.days || []).indexOf(t.wd) >= 0 || (W.dates || []).indexOf(t.dom) >= 0) && t.hour >= (+W.hour || 0) && t.hour < 22; }
+/* Un paquet d'envois (40 au plus par passage, pour rester sous les limites du relais). Le passage suivant, 5 minutes après, continue. */
+async function autoBatch(env, W, st, manual) {
+  const t = dakarNow();
+  if (st.day !== t.day || st.finished) st = { day: t.day, startedAt: Date.now(), ok: 0, fail: 0, sent: 0, errs: [], done: [], manual: !!manual };
+  const queue = (await autoQueue(env, W)).filter(c => /^221\d{9}$/.test(c.key) && st.done.indexOf(c.key) < 0);
+  const part = queue.slice(0, 40), writes = [], nowTs = new Date().toISOString();
+  let stop = false;
+  for (const c of part) {
+    if (stop) break;
+    const name = clean(c.name, 60) || 'cher client', reply = String(W.reply || '77 948 36 90').replace(/[^\d ]/g, '').trim().slice(0, 20);
+    const x = await sendReminder(env, String(W.phoneId).replace(/\D/g, ''), c.key, name, Math.round(c.due), reply);
+    st.done.push(c.key);
+    if (x.ok) {
+      st.ok++; st.sent += Math.round(c.due);
+      writes.push({ update: { name: FS.replace('https://firestore.googleapis.com/v1/', '') + '/clients/' + c.key, fields: { lastReminder: { integerValue: String(Date.now()) }, reminders: { integerValue: String(c.count + 1) }, lastReminderBy: { stringValue: 'envoi automatique' }, lastReminderDue: { integerValue: String(Math.round(c.due)) }, lastReminderHow: { stringValue: 'whatsapp-auto' } } }, updateMask: { fieldPaths: ['lastReminder', 'reminders', 'lastReminderBy', 'lastReminderDue', 'lastReminderHow'] } });
+    } else {
+      st.fail++; if (st.errs.length < 20) st.errs.push(c.name + ' : ' + x.error);
+      if (+x.code === 131042 || +x.code === 190 || +x.code === 131031) stop = true; // paiement Meta, jeton ou compte bloqué : inutile d'insister
+    }
+  }
+  st.finished = stop || queue.length <= part.length; st.left = stop ? queue.length - st.done.length : Math.max(0, queue.length - part.length);
+  if (st.finished) {
+    st.finishedAt = Date.now();
+    if (st.ok || st.fail) writes.push({ update: { name: FS.replace('https://firestore.googleapis.com/v1/', '') + '/journal/auto-' + st.day + '-' + st.startedAt, fields: { type: { stringValue: 'relance' }, text: { stringValue: ('Rappels WhatsApp automatiques' + (st.manual ? ' (lancés à la main)' : '') + ' : ' + st.ok + ' client(s), ' + fmtF(st.sent) + ' F' + (st.fail ? ' · ' + st.fail + ' échec(s)' : '')).slice(0, 300) }, by: { stringValue: 'envoi automatique' }, byName: { stringValue: 'Envoi automatique' }, at: { timestampValue: nowTs } } } });
+  }
+  if (writes.length) { const tok = await saToken(env); await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes }) }); }
+  await env.MEDIA.put(AUTO_KEY, JSON.stringify(st), { httpMetadata: { contentType: 'application/json' } });
+  return st;
+}
+async function autoTick(env) {
+  if (!env.GCP_SA || !env.WA_TOKEN) return;
+  const W = waConf(await fsGet('settings/options')), t = dakarNow(), st = await autoState(env);
+  if (st.day === t.day && st.finished && !st.manualOnly) return;           // déjà fait aujourd'hui
+  if (!(st.day === t.day && !st.finished) && !autoDue(W, t)) return;        // ni en cours, ni l'heure
+  try { await autoBatch(env, W, st.day === t.day ? st : {}, false); }
+  catch (e) { await env.MEDIA.put(AUTO_KEY, JSON.stringify(Object.assign({}, st, { day: st.day || '', error: String(e.message || e).slice(0, 200), errorAt: Date.now() })), { httpMetadata: { contentType: 'application/json' } }); }
+}
 function fmtF(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
 async function waRoutes(req, env, url, origin) {
   const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '');
@@ -214,6 +325,23 @@ async function waRoutes(req, env, url, origin) {
     const id = (d.messages && d.messages[0] && d.messages[0].id) || '';
     await env.MEDIA.put('wa-log/' + (await hookKey(env)) + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id, to, text, by: who.email.toLowerCase(), t: Math.floor(Date.now() / 1000) }] }), { httpMetadata: { contentType: 'application/json' } });
     return out({ ok: true, id }, 200, origin);
+  }
+  if (url.pathname.startsWith('/wa/auto/')) {
+    const ro = await waRole(who.email, tok), boss = OWNERS.includes(who.email.toLowerCase());
+    if (!ro.read) return out({ error: 'refusé' }, 403, origin);
+    const W = waConf(await fsGet('settings/options'));
+    if (req.method === 'GET' && url.pathname === '/wa/auto/status') return out({ key: !!env.GCP_SA, on: !!W.on, state: await autoState(env) }, 200, origin);
+    if (!boss) return out({ error: 'refusé' }, 403, origin);
+    if (!env.GCP_SA) return out({ error: 'clé Google pas encore installée' }, 503, origin);
+    try {
+      if (req.method === 'POST' && url.pathname === '/wa/auto/preview') return out({ list: await autoQueue(env, W) }, 200, origin);
+      if (req.method === 'POST' && url.pathname === '/wa/auto/run') {
+        if (!W.phoneId) return out({ error: 'numéro d\'envoi' }, 400, origin);
+        const t = dakarNow(), st = await autoState(env);
+        return out({ state: await autoBatch(env, W, st.day === t.day && !st.finished ? st : {}, true) }, 200, origin);
+      }
+    } catch (e) { return out({ error: String(e.message || e).slice(0, 200) }, 502, origin); }
+    return out({ error: 'chemin' }, 404, origin);
   }
   if (req.method === 'POST' && url.pathname === '/wa/rdv') {
     if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
@@ -312,19 +440,15 @@ async function waRoutes(req, env, url, origin) {
     if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
     if (!/^221\d{9}$/.test(to)) return out({ error: 'numéro client' }, 400, origin);
     if (!(amount > 0) || amount > 1e9) return out({ error: 'montant' }, 400, origin);
-    const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', {
-      method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: env.WA_TEMPLATE || 'rappel_solde', language: { code: 'fr' },
-        components: [{ type: 'body', parameters: [{ type: 'text', text: name }, { type: 'text', text: fmtF(amount) }, { type: 'text', text: reply }] }] } })
-    });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) return out({ error: (d.error && (d.error.error_user_msg || d.error.message)) || 'whatsapp ' + r.status, code: d.error && d.error.code }, 502, origin);
-    return out({ ok: true, id: d.messages && d.messages[0] && d.messages[0].id }, 200, origin);
+    const x = await sendReminder(env, phoneId, to, name, amount, reply);
+    if (!x.ok) return out({ error: x.error, code: x.code }, 502, origin);
+    return out({ ok: true, id: x.id }, 200, origin);
   }
   return out({ error: 'chemin' }, 404, origin);
 }
 
 export default {
+  async scheduled(event, env, ctx) { ctx.waitUntil(autoTick(env)); },
   async fetch(req, env) {
     const origin = req.headers.get('Origin') || '';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });

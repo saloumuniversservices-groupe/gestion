@@ -72,11 +72,12 @@
         html = '<div class="card list">' + F.map(function (f) { return '<div class="item" style="align-items:flex-start"><div class="grow"><b>' + f[1] + '</b><div class="small muted">' + f[2] + '</div></div>' + sw('op_' + f[0], opts[f[0]] !== false) + '</div>'; }).join('') + '</div>' +
           '<div class="card pad">' + field('op_cap', 'Voitures reçues en même temps à l\'atelier (rendez-vous à la même heure)', opts.rdvCap || 0, ' type="number" min="0" max="50" inputmode="numeric"') + '<div class="small muted">0 = pas de limite. Si vous écrivez par exemple 3, le logiciel prévient seulement quand un 4e rendez-vous est pris à la même heure ; on peut quand même confirmer.</div></div>';
       } else if (tab === 'rappels') {
-        var W = Object.assign({ on: false, days: [1], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: '77 948 36 90' }, opts.wa || {});
+        var W = Object.assign({ on: false, days: [1], dates: [], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: '77 948 36 90' }, opts.wa || {});
         html = '<div class="note">' + a.I.shield + '<span>Le logiciel calcule tout seul ce que chaque client doit, puis envoie ce message court depuis le <b>numéro des rappels</b>. Chaque envoi est noté dans la fiche du client et dans le Journal. Les habitudes de paiement ne sont jamais envoyées.</span></div>' +
           '<div class="card pad"><div class="small muted" style="margin-bottom:4px">Message envoyé (modèle validé par Meta)</div><div class="note" style="display:block;white-space:pre-line">Bonjour <b>Nom du client</b>,\nPetit rappel amical : il reste <b>montant</b> F à régler sur votre compte chez nous. Votre paiement nous aide à continuer à bien vous servir.\nPour toute question : <b>' + esc(W.reply) + '</b>.\nMerci pour votre confiance.\n<span class="muted">Saloum Univers Services Groupe</span></div></div>' +
-          '<div class="card list"><div class="item"><div class="grow"><b>Envoi automatique</b><div class="small muted">Les jours et l\'heure choisis, dès que le logiciel est ouvert sur le compte du gérant ou de l\'entreprise.</div></div>' + sw('waOn', W.on) + '</div></div>' +
+          '<div class="card list"><div class="item"><div class="grow"><b>Envoi automatique</b><div class="small muted" id="waHow">Les jours, les dates et l\'heure choisis.</div></div>' + sw('waOn', W.on) + '</div><div class="item" style="display:block"><div id="waAuto" class="small muted">Lecture de l\'état de l\'envoi automatique…</div></div></div>' +
           '<div class="card pad stack"><div class="field"><span>Jours d\'envoi</span><div class="row" style="gap:6px;flex-wrap:wrap">' + DAYS.map(function (d, i) { var on = (W.days || []).indexOf(i) >= 0; return '<label class="chip' + (on ? ' on' : '') + '" style="cursor:pointer"><input type="checkbox" data-wd="' + i + '"' + (on ? ' checked' : '') + ' hidden>' + d + '</label>'; }).join('') + '</div></div>' +
+          '<div class="field"><span>Dates du mois (en plus des jours, si vous voulez)</span><div class="row" style="gap:6px;flex-wrap:wrap">' + Array.apply(null, Array(28)).map(function (_, i) { var n = i + 1, on = (W.dates || []).indexOf(n) >= 0; return '<label class="chip' + (on ? ' on' : '') + '" style="cursor:pointer;min-width:38px;justify-content:center"><input type="checkbox" data-wm="' + n + '"' + (on ? ' checked' : '') + ' hidden>' + n + '</label>'; }).join('') + '</div><div class="small muted">Exemple : cochez 5 et 20 pour envoyer le 5 et le 20 de chaque mois.</div></div>' +
           '<div class="grid2f">' + field('waHour', 'À partir de (heure)', W.hour, ' type="number" min="6" max="21" inputmode="numeric"') +
           '<label class="field"><span>Ne pas relancer un client relancé depuis moins de</span><select class="input" id="waSkip">' + [[3, '3 jours'], [7, '7 jours'], [14, '14 jours'], [30, '30 jours']].map(function (o) { return '<option value="' + o[0] + '"' + (+W.skip === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div>' +
           '<div class="field"><span>Clients concernés</span><div class="seg" data-seg="waScope"><button type="button" data-m="retard" class="' + (W.scope !== 'tous' ? 'on' : '') + '">En retard (+30 jours)</button><button type="button" data-m="tous" class="' + (W.scope === 'tous' ? 'on' : '') + '">Tous ceux qui doivent</button></div></div></div>' +
@@ -98,6 +99,30 @@
       el.onclick = function (e) { var x = e.target.closest('[data-del]'); if (x) x.closest('.grid2f,.row').remove(); };
       if ($('keysHelp')) $('keysHelp').onclick = keysHelp;
       el.querySelectorAll('[data-wd]').forEach(function (c) { c.onchange = function () { c.parentNode.classList.toggle('on', c.checked); }; });
+      el.querySelectorAll('[data-wm]').forEach(function (c) { c.onchange = function () { c.parentNode.classList.toggle('on', c.checked); }; });
+      /* État de l'envoi automatique fait par le relais, à l'heure dite, même logiciel fermé. */
+      if ($('waAuto') && window.SU_CLIENTS) {
+        var dt = function (ms) { return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Dakar' }).format(new Date(ms)); };
+        var showAuto = function () {
+          window.SU_CLIENTS.waCall('/wa/auto/status').then(function (r) {
+            if (!$('waAuto')) return; var st = r.state || {}, h = '';
+            el.dataset.waServer = r.key ? '1' : '';
+            if ($('waHow')) $('waHow').textContent = r.key ? 'Les jours, les dates et l\'heure choisis. L\'envoi part tout seul, même si le logiciel est fermé.' : 'Les jours, les dates et l\'heure choisis. Pour l\'instant, l\'envoi part quand le gérant ouvre le logiciel ce jour-là.';
+            h += r.key ? '<span class="badge">Envoi sans ouvrir le logiciel : prêt</span>' : '<span class="badge warn">Clé Google pas encore installée</span> <span>Tant qu\'elle manque, l\'envoi part seulement quand le gérant ouvre le logiciel.</span>';
+            if (st.startedAt) h += '<div style="margin-top:6px">Dernier envoi : ' + esc(dt(st.startedAt)) + (st.manual ? ' (lancé à la main)' : '') + ' · ' + (st.ok || 0) + ' message(s)' + (st.fail ? ' · ' + st.fail + ' échec(s)' : '') + (st.finished ? '' : ' · en cours, reste ' + (st.left || 0)) + '</div>';
+            if (st.error) h += '<div style="margin-top:4px;color:#a8261d">Dernier problème : ' + esc(st.error) + (st.errorAt ? ' (' + esc(dt(st.errorAt)) + ')' : '') + '</div>';
+            if ((st.errs || []).length) h += '<div style="margin-top:4px">' + st.errs.slice(0, 5).map(function (x) { return esc(x); }).join('<br>') + '</div>';
+            if (r.key && a.S.owner) h += '<div style="margin-top:8px"><button type="button" class="btn sm ghost" id="waNow">Envoyer maintenant</button></div>';
+            $('waAuto').innerHTML = h;
+            if ($('waNow')) $('waNow').onclick = function () {
+              var b = this; b.disabled = true; b.textContent = 'Envoi…';
+              window.SU_CLIENTS.waCall('/wa/auto/run', {}).then(function (x) { var s2 = x.state || {}; a.toast('Rappels envoyés : ' + (s2.ok || 0) + (s2.fail ? ', ' + s2.fail + ' échec(s)' : '') + (s2.finished ? '' : ' · la suite part dans quelques minutes')); showAuto(); })
+                .catch(function (e) { b.disabled = false; b.textContent = 'Envoyer maintenant'; a.toast('Non envoyé : ' + ((e && e.error) || 'erreur')); });
+            };
+          }).catch(function () { if ($('waAuto')) $('waAuto').textContent = 'État de l\'envoi automatique illisible pour le moment.'; });
+        };
+        showAuto();
+      }
       if (tab === 'rappels' && window.SU_CLIENTS && window.SU_CLIENTS.waCall) {
         window.SU_CLIENTS.waCall('/wa/status').then(function (j) { var b = $('waSt'); if (!b) return; b.className = j.ready ? 'badge' : 'badge warn'; b.textContent = j.ready ? 'Relais WhatsApp branché ✓' : 'Clé WhatsApp pas encore entrée dans le relais'; })
           .catch(function (e) { var b = $('waSt'); if (b) { b.className = 'badge warn'; b.textContent = e.status === 404 ? 'Relais à mettre à jour' : 'Relais injoignable'; } });
@@ -141,10 +166,11 @@
           var days = []; el.querySelectorAll('[data-wd]').forEach(function (c) { if (c.checked) days.push(+c.dataset.wd); });
           var pid = $('waPid').value.replace(/\D/g, '');
           if ($('waOn').checked && !pid) return a.toast('Entrez l\'identifiant du numéro d\'envoi');
-          if ($('waOn').checked && !days.length) return a.toast('Choisissez au moins un jour');
+          var dates = []; el.querySelectorAll('[data-wm]').forEach(function (c) { if (c.checked) dates.push(+c.dataset.wm); });
+          if ($('waOn').checked && !days.length && !dates.length) return a.toast('Choisissez au moins un jour ou une date');
           if ($('waReply').value.replace(/\D/g, '').length < 9) return a.toast('Entrez le numéro où les clients répondent');
           var sc = el.querySelector('[data-seg="waScope"] .on');
-          var docWa = { wa: Object.assign({}, opts.wa || {}, { on: $('waOn').checked, days: days, hour: Math.min(21, Math.max(6, Math.round(+$('waHour').value || 10))), skip: +$('waSkip').value || 7, scope: sc ? sc.dataset.m : 'retard', phoneId: pid, reply: $('waReply').value.trim() }) };
+          var docWa = { wa: Object.assign({}, opts.wa || {}, { on: $('waOn').checked, days: days, dates: dates, server: el.dataset.waServer === '1', hour: Math.min(21, Math.max(6, Math.round(+$('waHour').value || 10))), skip: +$('waSkip').value || 7, scope: sc ? sc.dataset.m : 'retard', phoneId: pid, reply: $('waReply').value.trim() }) };
         } else {
           var wa = {}; el.querySelectorAll('[data-wa]').forEach(function (i) { var d = i.value.replace(/\D/g, ''); if (d.length === 9) d = '221' + d; if (d) wa[i.dataset.wa] = d; });
           docShop = { notice: $('bNote').value.trim(), wa: Object.assign({}, shop.wa, wa) };

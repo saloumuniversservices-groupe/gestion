@@ -88,8 +88,9 @@
   function waAutoRun() {
     var a = A(), W = waCfg();
     if (!a.S.owner || !W.on || !W.phoneId) return;
+    if (W.server) return; /* le relais envoie tout seul à l'heure dite : le logiciel ne double pas l'envoi */
     var now = new Date(), today = now.toISOString().slice(0, 10);
-    if ((W.days || []).indexOf(now.getDay()) < 0 || now.getHours() < (+W.hour || 0) || W.lastRun === today) return;
+    if (((W.days || []).indexOf(now.getDay()) < 0 && (W.dates || []).indexOf(now.getDate()) < 0) || now.getHours() < (+W.hour || 0) || W.lastRun === today) return;
     a.db.collection('settings').doc('options').set({ wa: Object.assign({}, (window.SU_OPTS || {}).wa || {}, { lastRun: today }) }, { merge: true }).then(function () {
       var cl = null, debts = null, go = function () {
         if (!cl || !debts) return; var q = relQueue(debts, cl, W.scope, +W.skip || 0); cl = null;
