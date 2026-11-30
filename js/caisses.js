@@ -80,7 +80,7 @@
   window.SU_VIEWS.caisses = function () {
     var a = A(), esc = a.esc;
     if (!a.can(['comptable'])) { a.shell('caisses', '<div class="card"><div class="empty">Réservé au gérant et au comptable.</div></div>'); return; }
-    a.shell('caisses', '<div class="stack"><div class="head"><div><h1>Comptes de caisse</h1><div class="muted">Les trois comptes de l\'entreprise : chaque vente, paiement et dépense va dans son compte, avec le nom de celui qui l\'a enregistré. Le moyen de paiement est noté à côté.</div></div><button class="btn" id="cmNew">' + a.I.plus + 'Mouvement</button></div>' +
+    a.shell('caisses', '<div class="stack"><div class="head"><div><h1>Comptes de caisse</h1><div class="muted">Les trois comptes de l\'entreprise : chaque vente, paiement et dépense va dans son compte, avec le nom de celui qui l\'a enregistré. Le moyen de paiement est noté à côté.</div></div></div>' +
       '<div id="cmOld"></div>' +
       '<div class="at-sec">Argent du nouveau logiciel, par moyen de paiement</div>' +
       '<div class="grid4" id="cmK"><div class="card"><div class="empty">Calcul…</div></div></div>' +
@@ -100,7 +100,7 @@
     reload();
     setMV = oldAccounts(document.getElementById('cmOld'), function () { return MV; });
     document.getElementById('cmP').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; per = b.dataset.p; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
-    document.getElementById('cmNew').onclick = function () { moveSheet(reload); };
+    /* Plus de mouvement à la main : l'argent ne bouge que par une vente, un paiement, un achat, une dépense, une paie ou un transfert entre comptes. */
   };
 
   /* Les comptes d'argent repris de l'ancien logiciel, avec leur solde tel qu'il était.
