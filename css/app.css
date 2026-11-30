@@ -799,3 +799,7 @@ html[data-theme=dark] .content:has(.db-top) .topbar .tb-menu,html[data-theme=dar
   .layout:has(.db-top) .side-head .slog{font-size:11px;letter-spacing:1.2px}
   .layout:has(.db-top) .side-head .slog::before,.layout:has(.db-top) .side-head .slog::after{content:"";width:22px;height:3px;background:#f5c043;border-radius:2px}
 }
+/* Sur la bande verte, « Caisse » a le même style que « Actualiser » : transparent, contour doré */
+.content:has(.db-top) .tb-pos{background:rgba(255,255,255,.06);border:1.5px solid #f5c043;color:#fff;box-shadow:none;border-radius:8px;height:36px}
+.content:has(.db-top) .tb-pos:hover{background:rgba(245,192,67,.25);box-shadow:none}
+.content:has(.db-top) .tb-pos svg{color:#f5c043}
