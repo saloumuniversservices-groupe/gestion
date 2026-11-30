@@ -278,8 +278,8 @@
       '<div class="db-alw"><button type="button" class="db-alb" id="dbAlB" aria-expanded="false" aria-controls="dbAlP"><span class="db-alb-i">' + (I.bell || '') + '</span><span class="db-alb-t"><b id="dbAlN">…</b><span>Alertes</span><small id="dbAlS">Toucher pour ouvrir</small></span><span class="db-alb-c">' + CHV + '</span><span class="db-alb-n" id="dbAlNew" hidden></span></button>' +
       '<div class="db-alv" id="dbAlV" hidden></div><aside class="db-alp" id="dbAlP" aria-label="Alertes" hidden><div class="db-alp-h"><span class="db-alb-i">' + (I.bell || '') + '</span><b class="grow">Alertes</b><button type="button" class="icon-btn" id="dbAlX" aria-label="Replier les alertes">' + (I.close || '×') + '</button></div><div class="db-alp-b" id="dbAlL"><div class="empty">Chargement…</div></div></aside></div></div>' +
       (st.p === 'perso' ? '<div class="grid2f db-dates"><label class="field"><span>Du</span><input class="input" type="date" id="dbF" value="' + (st.from || rg[0]) + '"></label><label class="field"><span>Au</span><input class="input" type="date" id="dbT" value="' + (st.to || rg[1]) + '"></label></div>' : '') +
-      '<div class="db-tiles">' + TILES.map(function (x) { return '<button class="db-t" data-t="' + x[0] + '"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (TI[x[2]] || I[x[2]] || '') + '</span><span><span class="db-l">' + x[1] + '</span><b>…</b></span></button>'; }).join('') + '</div>' +
-      '<button class="db-real" id="dbReal"><span class="db-i" style="background:#1f6f2a;color:#fff">' + (I.shield || '') + '</span><span class="grow"><span class="db-l">Bénéfice réel</span><b>…</b><span class="small muted" id="dbRealS"></span></span><span class="small" style="color:#1f6f2a">Détail ›</span></button>' +
+      '<div class="db-tiles">' + TILES.filter(function (x) { return x[0] !== 'p'; }).map(function (x) { return '<button class="db-t" data-t="' + x[0] + '"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (TI[x[2]] || I[x[2]] || '') + '</span><span><span class="db-l">' + x[1] + '</span><b>…</b></span></button>'; }).join('') +
+      '<button class="db-t db-real-t" id="dbReal"><span class="db-i">' + (I.shield || '') + '</span><span class="grow"><span class="db-l"><span>Bénéfice réel</span><span class="db-rd">Détail ›</span></span><b>…</b><span class="db-rs" id="dbRealS"></span></span></button></div>' +
       '<div class="db-row"><div class="card db-c w2"><div class="card-h">Ventes et achats</div><div id="dbVA" class="db-b"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card db-c"><div class="card-h">Produits les plus vendus</div><div id="dbTp" class="db-b"></div></div></div>' +
       '<div class="db-row"><div class="card db-c w2"><div class="card-h">Paiements envoyés et reçus</div><div id="dbPay" class="db-b"></div></div>' +
@@ -306,8 +306,8 @@
       });
       el.querySelectorAll('[data-t]').forEach(function (b) { b.onclick = function () { detail(b.dataset.t); }; });
       var Rr = o.R, rb = el.querySelector('#dbReal');
-      rb.querySelector('b').textContent = cfa(Rr.real); rb.querySelector('b').style.color = Rr.real < 0 ? '#c1502a' : '#1f6f2a';
-      el.querySelector('#dbRealS').textContent = 'Déjà encaissé ' + cfa(Rr.paid) + ' · reste à encaisser ' + cfa(Rr.due);
+      rb.querySelector('b').textContent = cfa(Rr.real); rb.querySelector('b').style.color = Rr.real < 0 ? '#ffd0bd' : '#fff';
+      el.querySelector('#dbRealS').textContent = 'Encaissé ' + a.fmt(Math.round(Rr.paid)) + ' · reste ' + a.fmt(Math.round(Rr.due));
       rb.onclick = function () { realDetail(); };
       fixCard(el.querySelector('#dbFix'), o);
       alertBox(el);
