@@ -95,19 +95,20 @@
       if (!el.isConnected) return;
       if (!accs.length) { el.innerHTML = ''; return; }
       var tot = accs.reduce(function (t, c) { return t + bal(c); }, 0);
-      el.innerHTML = '<div class="at-sec" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Comptes repris de l\'ancien logiciel</span><span>Total : ' + F(tot) + '</span></div>' +
+      el.innerHTML = '<div class="at-sec" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Comptes repris de l\'ancien logiciel</span><span style="display:flex;gap:10px;align-items:center">Total : ' + F(tot) + (boss && accs.length > 1 ? '<button type="button" class="btn sm" id="cmXf">Transférer</button>' : '') + '</span></div>' +
         '<div class="grid4">' + accs.map(function (c) {
-          var v = bal(c), n = fixes.filter(function (f) { return f.accId === c.id; }).length;
+          var v = bal(c), n = fixes.filter(function (f) { return f.accId === c.id && !f.xfer; }).length;
           return '<button type="button" class="card kpi cm-oa" data-a="' + esc(c.id) + '"><div class="t">' + esc(c.name) + (c.num && c.num !== c.name ? ' <span class="muted">· ' + esc(c.num) + '</span>' : '') + '</div><div class="v' + (v < 0 ? ' warn' : '') + '">' + F(v) + '</div>' +
             '<div class="small muted">repris à ' + F(+c.opening || 0) + (n ? ' · ' + n + ' correction' + (n > 1 ? 's' : '') : '') + (moved(c) ? ' · depuis : ' + (moved(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(moved(c))) + ' F' : '') + (c.site ? ' · lieu ' + esc(c.site) : '') + '</div>' + (boss ? '<span class="cm-fix">Corriger</span>' : '') + '</button>';
         }).join('') + '</div>';
+      var xb = el.querySelector('#cmXf'); if (xb) xb.onclick = function () { xferSheet(); };
       el.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { fixSheet(accs.filter(function (c) { return c.id === b.dataset.a; })[0]); }; });
     };
     var fixSheet = function (c) {
       if (!c) return; var cur = bal(c), mine = fixes.filter(function (f) { return f.accId === c.id; }).sort(function (x, y) { return (y.at || 0) - (x.at || 0); });
       a.sheet('<h2>' + esc(c.name) + '</h2><div class="muted small">Compte repris de l\'ancien logiciel' + (c.num ? ' · ' + esc(c.num) : '') + '</div>' +
         '<div class="card list" style="margin-top:10px"><div class="item"><span class="grow muted">Solde repris de l\'ancien logiciel' + (c.openingAt ? ' · ' + esc(c.openingAt.slice(8, 10) + '/' + c.openingAt.slice(5, 7) + '/' + c.openingAt.slice(0, 4)) : '') + '</span><span>' + F(+c.opening || 0) + '</span></div>' +
-        mine.map(function (f) { return '<div class="item"><span class="grow">' + esc(f.reason || '') + '<div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(f.at || 0))) + ' · ' + esc(f.byName || f.by || '') + '</div></span><b style="color:var(--' + (f.amount < 0 ? 'orange' : 'vert') + ')">' + (f.amount < 0 ? '− ' : '+ ') + a.fmt(Math.abs(f.amount)) + ' F</b></div>'; }).join('') +
+        mine.map(function (f) { var undone = f.xfer && fixes.some(function (g) { return g.cancelOf === f.xfer; }); return '<div class="item"><span class="grow">' + (f.xfer ? '<b>' + (f.cancelOf ? 'Transfert annulé' : 'Transfert') + (f.amount < 0 ? ' vers ' : ' depuis ') + esc(f.peerName || '') + '</b> · ' : '') + esc(f.reason || '') + (boss && f.xfer && !f.cancelOf && !undone ? ' <button type="button" class="btn sm ghost danger" data-ux="' + esc(f.xfer) + '">Annuler</button>' : '') + (undone ? ' <span class="badge out">annulé</span>' : '') + '<div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(f.at || 0))) + ' · ' + esc(f.byName || f.by || '') + '</div></span><b style="color:var(--' + (f.amount < 0 ? 'orange' : 'vert') + ')">' + (f.amount < 0 ? '− ' : '+ ') + a.fmt(Math.abs(f.amount)) + ' F</b></div>'; }).join('') +
         (moved(c) ? '<div class="item"><span class="grow muted">Mouvements du nouveau logiciel</span><span>' + (moved(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(moved(c))) + ' F</span></div>' : '') +
         '<div class="item"><b class="grow">Solde actuel</b><b style="font-size:18px' + (cur < 0 ? ';color:#c1502a' : '') + '">' + F(cur) + '</b></div></div>' +
         (boss ? '<div class="at-sec">Corriger ce solde</div><div class="field"><span>Comment</span><div class="roles">' +
@@ -118,6 +119,7 @@
         '<button class="btn ghost full" id="fxC" style="margin-top:8px">Fermer</button>',
         function (sh, close) {
           sh.querySelector('#fxC').onclick = close; if (!boss) return;
+          sh.querySelectorAll('[data-ux]').forEach(function (b) { b.onclick = function () { close(); undoXfer(b.dataset.ux); }; });
           var mode = function () { return sh.querySelector('input[name=fx]:checked').value; }, A$ = sh.querySelector('#fxA'), busy = false;
           var delta = function () { var v = Math.round(+A$.value || 0), m = mode(); if (A$.value === '') return null; return m === 'fixe' ? v - cur : m === 'plus' ? Math.abs(v) : -Math.abs(v); };
           var show = function () { var d = delta(); sh.querySelector('#fxL').textContent = mode() === 'fixe' ? 'Solde juste (F), négatif possible' : 'Somme (F)'; sh.querySelector('#fxN').textContent = d === null ? '—' : F(cur + d) + '  (' + (d < 0 ? '− ' : '+ ') + a.fmt(Math.abs(d)) + ' F)'; };
@@ -128,6 +130,47 @@
             if (busy) return; busy = true;
             db.collection('accountFixes').add({ accId: c.id, accName: c.name, amount: d, before: cur, after: cur + d, reason: why, at: Date.now(), by: a.S.email, byName: a.myName() })
               .then(function () { a.log('argent', a.myName() + ' a corrigé le compte ' + c.name + ' : ' + F(cur) + ' → ' + F(cur + d) + ' (' + why + ')'); close(); a.toast('Correction enregistrée'); })
+              .catch(function (e) { busy = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+          };
+        });
+    };
+    /* Transfert d'un compte à un autre (gérant seulement) : deux lignes liées, une sortie et une entrée. Rien ne s'efface : annuler ajoute les deux lignes inverses. */
+    var writeXfer = function (from, to, amt, why, cancelOf) {
+      var b = db.batch(), id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), now = Date.now(), base = { reason: why, at: now, by: a.S.email, byName: a.myName(), kind: 'transfert', xfer: id };
+      if (cancelOf) base.cancelOf = cancelOf;
+      b.set(db.collection('accountFixes').doc(), Object.assign({ accId: from.id, accName: from.name, peer: to.id, peerName: to.name, amount: -amt, before: bal(from), after: bal(from) - amt }, base));
+      b.set(db.collection('accountFixes').doc(), Object.assign({ accId: to.id, accName: to.name, peer: from.id, peerName: from.name, amount: amt, before: bal(to), after: bal(to) + amt }, base));
+      return b.commit();
+    };
+    var xferSheet = function () {
+      var opt = function (sel) { return accs.map(function (c, i) { return '<option value="' + esc(c.id) + '"' + (i === sel ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join(''); };
+      a.sheet('<h2>Transférer d\'un compte à un autre</h2><div class="small muted">L\'argent sort d\'un compte et entre dans l\'autre. Le total de l\'entreprise ne change pas.</div>' +
+        '<label class="field"><span>Du compte</span><select class="input" id="xF">' + opt(0) + '</select></label><label class="field"><span>Vers le compte</span><select class="input" id="xT">' + opt(1) + '</select></label>' +
+        '<label class="field"><span>Montant (F) *</span><input class="input" id="xA" type="number" inputmode="numeric" min="0"></label><label class="field"><span>Raison *</span><input class="input" id="xR" maxlength="160" placeholder="ex. versement de la semaine"></label>' +
+        '<div class="card list" id="xP"></div><button class="btn full" id="xGo" style="margin-top:10px">Enregistrer le transfert</button><button class="btn ghost full" id="xC" style="margin-top:8px">Fermer</button>',
+        function (sh, close) {
+          var $ = function (i) { return sh.querySelector('#' + i); }, busy = false, get = function (id) { return accs.filter(function (c) { return c.id === id; })[0]; };
+          var show = function () { var f = get($('xF').value), t = get($('xT').value), m = Math.max(0, Math.round(+$('xA').value || 0));
+            $('xP').innerHTML = [[f, -m], [t, m]].map(function (r) { return '<div class="item"><span class="grow">' + esc(r[0].name) + '<div class="small muted">avant : ' + F(bal(r[0])) + '</div></span><b>après : ' + F(bal(r[0]) + r[1]) + '</b></div>'; }).join(''); };
+          $('xF').onchange = $('xT').onchange = $('xA').oninput = show; show(); $('xC').onclick = close;
+          $('xGo').onclick = function () {
+            var f = get($('xF').value), t = get($('xT').value), m = Math.max(0, Math.round(+$('xA').value || 0)), why = $('xR').value.trim();
+            if (f.id === t.id) return a.toast('Choisissez deux comptes différents'); if (!m) return a.toast('Écrivez le montant'); if (why.length < 4) return a.toast('Écrivez la raison');
+            if (busy) return; busy = true;
+            writeXfer(f, t, m, why).then(function () { a.log('argent', a.myName() + ' a transféré ' + a.fmt(m) + ' F du compte ' + f.name + ' vers ' + t.name + ' (' + why + ')'); close(); a.toast('Transfert enregistré'); })
+              .catch(function (e) { busy = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+          };
+        });
+    };
+    var undoXfer = function (xid) {
+      var pair = fixes.filter(function (f) { return f.xfer === xid; }), out = pair.filter(function (f) { return f.amount < 0; })[0], inn = pair.filter(function (f) { return f.amount > 0; })[0];
+      if (!out || !inn) return; var from = accs.filter(function (c) { return c.id === out.accId; })[0], to = accs.filter(function (c) { return c.id === inn.accId; })[0]; if (!from || !to) return;
+      a.sheet('<h2>Annuler ce transfert ?</h2><div class="small muted">' + a.fmt(inn.amount) + ' F de ' + esc(from.name) + ' vers ' + esc(to.name) + '. L\'argent revient dans le premier compte. Le transfert et son annulation restent écrits.</div><label class="field"><span>Raison *</span><input class="input" id="uxR" maxlength="160"></label><button class="btn danger full" id="uxGo">Oui, annuler le transfert</button><button class="btn ghost full" id="uxNo" style="margin-top:8px">Non</button>',
+        function (sh, close) {
+          var busy = false; sh.querySelector('#uxNo').onclick = close;
+          sh.querySelector('#uxGo').onclick = function () {
+            var why = sh.querySelector('#uxR').value.trim(); if (why.length < 4) return a.toast('Écrivez la raison'); if (busy) return; busy = true;
+            writeXfer(to, from, inn.amount, why, xid).then(function () { a.log('annulation', a.myName() + ' a annulé le transfert de ' + a.fmt(inn.amount) + ' F de ' + from.name + ' vers ' + to.name + ' (' + why + ')'); close(); a.toast('Transfert annulé'); })
               .catch(function (e) { busy = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
           };
         });
