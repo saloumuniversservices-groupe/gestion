@@ -23,8 +23,23 @@
     if (arg) tab = arg;
     var T = [['entreprise', 'Entreprise'], ['paiements', 'Paiements'], ['livraison', 'Livraison'], ['boutique', 'Boutique'], ['rappels', 'Rappels WhatsApp'], ['options', 'Fonctions']];
     a.shell('parametres', '<div class="stack"><div class="head"><div><h1>Paramètres</h1><div class="muted">Réservé au gérant et à l\'entreprise. Les changements s\'appliquent tout de suite au logiciel et à la boutique.</div></div></div>' +
+      '<div class="card" id="waBox" style="padding:14px"><b>WhatsApp de l\'entreprise : dernière étape</b><div class="small muted" style="margin:4px 0 10px">Le numéro 76 260 07 92 est vérifié. Choisissez un code secret à 6 chiffres pour le protéger. Tapez-le vous-même, notez-le dans un endroit sûr et ne le donnez à personne.</div>' +
+      '<div class="grid2f"><label class="field"><span>Code secret (6 chiffres)</span><input class="input" id="waP1" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label><label class="field"><span>Le même, encore une fois</span><input class="input" id="waP2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label></div>' +
+      '<div class="small" id="waMsg" style="min-height:20px;color:var(--orange)"></div><button class="btn" id="waGo">Activer le numéro WhatsApp</button></div>' +
       '<div class="chips" id="pT">' + T.map(function (t) { return '<a class="chip' + (tab === t[0] ? ' on' : '') + '" href="#/parametres/' + t[0] + '" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit">' + t[1] + '</a>'; }).join('') + '</div>' +
       '<div id="pBody"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
+    (function () {
+      var go = document.getElementById('waGo'); if (!go) return; var msg = document.getElementById('waMsg');
+      go.onclick = function () {
+        var p1 = document.getElementById('waP1').value.replace(/\D/g, ''), p2 = document.getElementById('waP2').value.replace(/\D/g, '');
+        if (p1.length !== 6) { msg.textContent = 'Le code secret doit avoir 6 chiffres.'; return; } if (p1 !== p2) { msg.textContent = 'Les deux codes ne sont pas pareils.'; return; }
+        go.disabled = true; msg.textContent = 'Activation…';
+        firebase.auth().currentUser.getIdToken().then(function (tok) { return fetch('https://saloum-envoi.mbow72816.workers.dev/wa/setup/register', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ phoneId: '1376878558853215', pin: p1 }) }); })
+          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+          .then(function (x) { document.getElementById('waP1').value = ''; document.getElementById('waP2').value = ''; if (x.ok) { msg.style.color = 'var(--vert)'; msg.textContent = 'Numéro WhatsApp activé.'; a.log('equipe', a.myName() + ' a activé le numéro WhatsApp de l\'entreprise'); } else { go.disabled = false; msg.textContent = 'Refusé : ' + ((x.j && x.j.error) || 'erreur'); } })
+          .catch(function () { go.disabled = false; msg.textContent = 'Pas de connexion. Réessayez.'; });
+      };
+    })();
     Promise.all([a.db.collection('settings').doc('shop').get(), a.db.collection('settings').doc('company').get(), a.db.collection('settings').doc('options').get()]).then(function (r) {
       var opts = Object.assign({ notify: true, reorder: true, labels: true, quick: true, voice: true }, r[2].exists ? r[2].data() : {});
       var shop = merge(DEF_SHOP, r[0].exists ? r[0].data() : {});
