@@ -135,6 +135,29 @@ async function waAllowed(email, tok) {
   const f = await fsGet('staff/' + encodeURIComponent(email), tok);
   return !!f && !(f.active && f.active.booleanValue === false) && txt(f.role) === 'comptable';
 }
+// Rapports de Meta (message livré, lu, refusé) et messages reçus des clients.
+// L'adresse contient une clé longue, tirée du jeton gardé en secret : elle ne se devine pas. Les rapports sont rangés sous cette même clé.
+async function hookKey(env) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('hook:' + (env.WA_TOKEN || '')));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
+}
+async function waHook(req, env, url) {
+  const key = await hookKey(env);
+  if (!env.WA_TOKEN || url.pathname !== '/wa/hook/' + key) return new Response('introuvable', { status: 404 });
+  if (req.method === 'GET') return new Response(url.searchParams.get('hub.mode') === 'subscribe' ? (url.searchParams.get('hub.challenge') || '') : 'ok', { status: 200 });
+  if (req.method !== 'POST') return new Response('ok');
+  const body = await req.text(); if (body.length > 200000) return new Response('ok');
+  let j; try { j = JSON.parse(body); } catch (e) { return new Response('ok'); }
+  const ev = [];
+  (j.entry || []).forEach(e => (e.changes || []).forEach(c => {
+    const v = c.value || {};
+    (v.statuses || []).forEach(x => ev.push({ k: 'status', id: x.id, to: x.recipient_id, status: x.status, t: +x.timestamp || 0, err: (x.errors || []).map(y => ({ code: y.code, title: y.title, msg: y.message, det: y.error_data && y.error_data.details })) }));
+    (v.messages || []).forEach(m => ev.push({ k: 'msg', id: m.id, from: m.from, t: +m.timestamp || 0, type: m.type, text: m.text && String(m.text.body || '').slice(0, 1000), name: (((v.contacts || [])[0] || {}).profile || {}).name || '' }));
+    if (!v.statuses && !v.messages) ev.push({ k: String(c.field || 'autre'), v: JSON.stringify(v).slice(0, 600) });
+  }));
+  if (ev.length) await env.MEDIA.put('wa-log/' + key + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev }), { httpMetadata: { contentType: 'application/json' } });
+  return new Response('ok');
+}
 function fmtF(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
 async function waRoutes(req, env, url, origin) {
   const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '');
@@ -161,6 +184,21 @@ async function waRoutes(req, env, url, origin) {
       // Lecture seule, pour vérifier la configuration chez Meta (jamais d'écriture ici).
       const p = String(url.searchParams.get('path') || ''); if (!/^[A-Za-z0-9_\/?=&,.{}()-]{1,300}$/.test(p) || /access_token/i.test(p)) return out({ error: 'chemin' }, 400, origin);
       const r = await g(p); return out(r.data, r.ok ? 200 : 502, origin);
+    }
+    if (url.pathname === '/wa/setup/hook') return out({ url: url.origin + '/wa/hook/' + (await hookKey(env)), verify: 'saloum' }, 200, origin);
+    if (req.method === 'POST' && url.pathname === '/wa/setup/subscribe') {
+      const wid = String(b.wabaId || env.WA_WABA_ID || '').replace(/\D/g, ''); if (!wid) return out({ error: 'compte' }, 400, origin);
+      const r = await g(wid + '/subscribed_apps', 'POST'); const l = await g(wid + '/subscribed_apps');
+      return out({ ok: r.ok, data: r.data, apps: l.data }, r.ok ? 200 : 502, origin);
+    }
+    if (url.pathname === '/wa/setup/log') {
+      // Les 60 derniers rapports ; ceux de plus de 30 jours sont effacés.
+      const prefix = 'wa-log/' + (await hookKey(env)) + '/', l = await env.MEDIA.list({ prefix, limit: 1000 });
+      const objs = l.objects.sort((x, y) => (x.key < y.key ? 1 : -1)), old = objs.filter(o => Date.now() - new Date(o.uploaded).getTime() > 30 * 864e5).map(o => o.key);
+      if (old.length) await env.MEDIA.delete(old.slice(0, 500));
+      const items = [];
+      for (const o of objs.slice(0, 60)) { const x = await env.MEDIA.get(o.key); if (x) { try { items.push(JSON.parse(await x.text())); } catch (e) {} } }
+      return out({ n: objs.length, items }, 200, origin);
     }
     if (url.pathname === '/wa/setup/info') {
       const f = await findWaba(); if (!f.waba) return out({ error: 'numéro introuvable', ...f }, 404, origin);
@@ -223,6 +261,7 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
     const url = new URL(req.url);
     if (url.pathname.startsWith('/pay/')) return payRoutes(req, env, url, origin);
+    if (url.pathname.startsWith('/wa/hook/')) return waHook(req, env, url);
     if (url.pathname.startsWith('/wa/')) return waRoutes(req, env, url, origin);
     // Lecture d'une photo de l'atelier avec CORS (pour la mettre dans un PDF ou la partager).
     if (req.method === 'GET' && url.pathname.startsWith('/p/')) {
