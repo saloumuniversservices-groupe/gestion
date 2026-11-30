@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '120';
+  var APP_V = '121';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -308,7 +308,7 @@
     $app.innerHTML =
       '<div id="offline" class="offline" hidden>Hors ligne : vous pouvez continuer, tout sera envoyé au retour du réseau.</div>' +
       '<div class="layout' + (folded() ? ' fold' : '') + '" id="lay"><aside class="side" id="side" aria-label="Menu">' +
-      '<div class="side-head"><img src="img/logo-su.png" alt="Logo SU"><span class="acct">SUNS Groupe</span>' +
+      '<div class="side-head"><img src="img/logo-su.png" alt="Logo SU"><span class="acct"><span class="acct-s">SUNS Groupe</span><span class="acct-l">Saloum Univers Services Groupe</span><small class="slog">L\'avenir nous inspire</small></span>' +
       '<button class="icon-btn mob" id="mClose" aria-label="Fermer le menu">' + I.close + '</button></div>' +
       '<label class="qs">' + I.search + '<input id="qs" type="search" placeholder="Rechercher…" aria-label="Recherche rapide dans le menu"><span class="kbd">Ctrl K</span></label>' +
       '<nav class="menu" id="menu">' + items + '</nav>' +

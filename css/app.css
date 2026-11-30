@@ -786,3 +786,16 @@ html[data-theme=dark] .content:has(.db-top) .topbar .tb-menu,html[data-theme=dar
 .db-top .db-up:hover,.db-top .btn.db-up:hover{background:rgba(245,192,67,.25)}
 .db-top .db-up svg{color:#f5c043}
 .db-top .db-per{background:rgba(255,255,255,.1)}
+/* ---------- Nom et slogan de l'entreprise sous le logo, comme sur le papier à en-tête ---------- */
+.side-head .acct{display:flex;flex-direction:column;gap:2px;line-height:1.1}
+.side-head .acct-l{display:none}
+.side-head .slog{display:flex;align-items:center;gap:6px;font-size:10px;font-weight:700;letter-spacing:.9px;text-transform:uppercase;color:#f5c043;white-space:nowrap}
+@media (min-width:1200px){
+  .layout:has(.db-top) .side-head{gap:6px}
+  .layout:has(.db-top) .side-head img{width:112px;padding:6px 9px}
+  .layout:has(.db-top) .side-head .acct{align-items:center;gap:4px}
+  .layout:has(.db-top) .side-head .acct-s{display:none}
+  .layout:has(.db-top) .side-head .acct-l{display:block;font-size:13.5px;font-weight:800;letter-spacing:.3px;text-transform:uppercase;white-space:nowrap}
+  .layout:has(.db-top) .side-head .slog{font-size:11px;letter-spacing:1.2px}
+  .layout:has(.db-top) .side-head .slog::before,.layout:has(.db-top) .side-head .slog::after{content:"";width:22px;height:3px;background:#f5c043;border-radius:2px}
+}
