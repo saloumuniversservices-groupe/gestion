@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '130';
+  var APP_V = '131';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -457,7 +457,7 @@
         var q = paneOf() || p; q.style.transition = 'none'; q.style.transform = 'translateX(' + (-dir * w * 0.35) + 'px)';
         if (q !== p) { p.style.transition = ''; p.style.transform = ''; }
         requestAnimationFrame(function () { requestAnimationFrame(function () { q.style.transition = 'transform .2s ease-out'; q.style.transform = ''; }); });
-        window.scrollTo({ top: 0 });
+        window.scrollTo({ top: 0 }); var cEl = document.querySelector('.content'); if (cEl) cEl.scrollTop = 0;
       }, 170);
     };
     m.addEventListener('touchend', done, { passive: true });

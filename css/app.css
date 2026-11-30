@@ -883,3 +883,15 @@ body::after{content:"";position:fixed;inset:0;z-index:300;pointer-events:none;bo
 html[data-theme=dark] .db-t.db-real-t{filter:invert(1) hue-rotate(180deg)}
 /* Cadre du logiciel un peu plus épais : vert 4, filet doré 2 */
 body::after{border:4px solid #24561c;box-shadow:inset 0 0 0 2px #f5c043,inset 0 0 0 3px rgba(255,255,255,.6)}
+/* Cadre un peu plus fin (vert 3, filet doré 1) ; sur ordinateur, la barre de défilement passe à l'intérieur du cadre */
+body::after{border:3px solid #24561c;box-shadow:inset 0 0 0 1px #f5c043,inset 0 0 0 2px rgba(255,255,255,.6)}
+@media (min-width:900px){
+  body:has(.layout){overflow:hidden;padding:4px;box-sizing:border-box;height:100vh}
+  .layout{height:calc(100vh - 8px);min-height:0}
+  .side{height:calc(100vh - 8px)}
+  .content{height:calc(100vh - 8px);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:#24561c #e8eee4}
+  .content::-webkit-scrollbar{width:10px}
+  .content::-webkit-scrollbar-track{background:#e8eee4}
+  .content::-webkit-scrollbar-thumb{background:#24561c;border-radius:5px;border:2px solid #e8eee4}
+  .side{scrollbar-width:thin;scrollbar-color:#9fb596 transparent}
+}
