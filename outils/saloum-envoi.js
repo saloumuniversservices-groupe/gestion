@@ -158,10 +158,37 @@ async function waHook(req, env, url) {
   if (ev.length) await env.MEDIA.put('wa-log/' + key + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev }), { httpMetadata: { contentType: 'application/json' } });
   return new Response('ok');
 }
+const RDV_TEXT = 'Bonjour {{1}},\nC\'est noté, nous vous attendons avec plaisir {{2}} à l\'atelier, pour {{3}}.\nNotre équipe sera prête à vous accueillir et à bien s\'occuper de votre voiture.\nAdresse : {{4}}.\nUn empêchement ? Dites-le-nous simplement, nous trouverons un autre moment ensemble.\nÀ très bientôt, et merci pour votre confiance.';
+// Toute personne de l'équipe encore active peut envoyer le message d'accueil d'un rendez-vous qu'elle vient d'enregistrer.
+async function waStaff(email, tok) {
+  email = email.toLowerCase();
+  if (OWNERS.includes(email)) return true;
+  const f = await fsGet('staff/' + encodeURIComponent(email), tok);
+  return !!f && !(f.active && f.active.booleanValue === false);
+}
+const clean = (v, n) => String(v || '').replace(/[\n\r\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, n);
 function fmtF(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
 async function waRoutes(req, env, url, origin) {
   const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '');
   let who; try { who = await verify(tok); } catch (e) { return out({ error: 'connexion' }, 401, origin); }
+  if (req.method === 'POST' && url.pathname === '/wa/rdv') {
+    if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
+    if (!env.WA_TOKEN) return out({ error: 'non configuré' }, 503, origin);
+    const b = await req.json().catch(() => ({}));
+    const phoneId = String(b.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''), to = String(b.to || '').replace(/\D/g, '');
+    const name = clean(b.name, 60) || 'cher client', when = clean(b.when, 60), what = clean(b.what, 120) || 'votre véhicule', addr = clean(b.address, 120) || 'Cité Keur Gorgui, Dakar';
+    if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
+    if (!/^221\d{9}$/.test(to)) return out({ error: 'numéro client' }, 400, origin);
+    if (when.length < 5) return out({ error: 'date' }, 400, origin);
+    const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: 'rdv_accueil', language: { code: 'fr' },
+        components: [{ type: 'body', parameters: [name, when, what, addr].map(t => ({ type: 'text', text: t })) }] } })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return out({ error: (d.error && (d.error.error_user_msg || d.error.message)) || 'whatsapp ' + r.status, code: d.error && d.error.code }, 502, origin);
+    return out({ ok: true, id: d.messages && d.messages[0] && d.messages[0].id }, 200, origin);
+  }
   if (!(await waAllowed(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
   if (req.method === 'GET' && url.pathname === '/wa/status') return out({ ready: !!env.WA_TOKEN, template: env.WA_TEMPLATE || 'rappel_solde' }, 200, origin);
   // Mise en place (gérant et entreprise seulement) : trouver le compte du numéro, l'enregistrer, soumettre le modèle.
@@ -230,6 +257,12 @@ async function waRoutes(req, env, url, origin) {
     }
     if (req.method === 'POST' && url.pathname === '/wa/setup/template') {
       const f = await findWaba(); if (!f.waba) return out({ error: 'numéro introuvable', ...f }, 404, origin);
+      if (b.which === 'rdv') {
+        const r2 = await g(f.waba.id + '/message_templates', 'POST', { name: 'rdv_accueil', language: 'fr', category: 'UTILITY', components: [
+          { type: 'BODY', text: RDV_TEXT, example: { body_text: [['Moussa Diop', 'le 02/12/2026 à 10:00', 'votre véhicule DK-1234-A (vidange)', 'Cité Keur Gorgui, Dakar']] } },
+          { type: 'FOOTER', text: 'Saloum Automobile' }] });
+        return out(r2.ok ? { ok: true, id: r2.data.id, status: r2.data.status } : { error: (r2.data.error && (r2.data.error.error_user_msg || r2.data.error.message)) || 'refusé' }, r2.ok ? 200 : 502, origin);
+      }
       const r = await g(f.waba.id + '/message_templates', 'POST', { name: env.WA_TEMPLATE || 'rappel_solde', language: 'fr', category: 'UTILITY', components: [
         { type: 'BODY', text: 'Bonjour {{1}},\nPetit rappel amical : il reste {{2}} F à régler sur votre compte chez nous. Votre paiement nous aide à continuer à bien vous servir.\nPour toute question : {{3}}.\nMerci pour votre confiance.', example: { body_text: [['Moussa Diop', '45 000', '77 948 36 90']] } },
         { type: 'FOOTER', text: 'Saloum Univers Services Groupe' }] });

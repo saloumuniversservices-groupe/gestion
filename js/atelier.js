@@ -680,9 +680,27 @@
   var RW = { week: '', day: '' };
   function monday(k) { var d = new Date(k + 'T12:00:00Z'), w = (d.getUTCDay() + 6) % 7; return addDays(k, -w); }
   var JOURS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
+  /* Message d'accueil du rendez-vous : doux et chaleureux, le client vient chez nous. */
+  function rdvParts(x) {
+    var C = window.SU_COMPANY || {};
+    return {
+      when: (x.date === today() ? "aujourd'hui" : 'le ' + fr(x.date)) + (x.time ? ' à ' + x.time : ''),
+      what: 'votre véhicule' + (x.plate ? ' ' + x.plate : '') + ((x.items || []).length ? ' (' + x.items.join(', ') + ')' : x.motif ? ' (' + x.motif + ')' : ''),
+      address: (companies().SA || {}).address || C.address || 'Cité Keur Gorgui, Dakar'
+    };
+  }
   function rdvMsg(x) {
-    var C = window.SU_COMPANY || {}, d = x.date === today() ? "aujourd'hui" : 'le ' + fr(x.date);
-    return 'Bonjour ' + (x.clientName || '') + ', votre rendez-vous à l\'atelier Saloum Automobile est fixé ' + d + (x.time ? ' à ' + x.time : '') + (x.plate ? ' pour le véhicule ' + x.plate : '') + ((x.items || []).length ? ' (' + x.items.join(', ') + ')' : x.motif ? ' (' + x.motif + ')' : '') + '. Adresse : ' + ((companies().SA || {}).address || C.address || 'Cité Keur Gorgui, Dakar') + '. Merci de votre confiance.\nSaloum Automobile';
+    var p = rdvParts(x);
+    return 'Bonjour ' + (x.clientName || '') + ',\nC\'est noté, nous vous attendons avec plaisir ' + p.when + ' à l\'atelier, pour ' + p.what + '.\nNotre équipe sera prête à vous accueillir et à bien s\'occuper de votre voiture.\nAdresse : ' + p.address + '.\nUn empêchement ? Dites-le-nous simplement, nous trouverons un autre moment ensemble.\nÀ très bientôt, et merci pour votre confiance.\nSaloum Automobile';
+  }
+  /* Envoi tout seul depuis le numéro de l'entreprise. Si cela ne passe pas, on propose le bouton WhatsApp du téléphone. */
+  function rdvAuto(x, id) {
+    var a = A(), W = ((window.SU_OPTS || {}).wa || {}), wa = keyOf(x.phone), p = rdvParts(x);
+    if (!W.phoneId || !window.SU_CLIENTS || !window.SU_CLIENTS.waCall || !/^221\d{9}$/.test(wa)) return Promise.reject({ error: 'pas prêt' });
+    return window.SU_CLIENTS.waCall('/wa/rdv', { phoneId: W.phoneId, to: wa, name: x.clientName, when: p.when, what: p.what, address: p.address }).then(function (r) {
+      if (id) a.db.collection('appointments').doc(id).update({ waSent: Date.now(), waId: (r && r.id) || '' }).catch(function () {});
+      return r;
+    });
   }
   function viewRdv() {
     var a = A(), esc = a.esc, W = canWork() || money();
@@ -754,11 +772,15 @@
           else { d.status = 'attente'; d.date = ''; d.time = ''; }
           var btn = this; btn.disabled = true;
           var w = edit ? a.db.collection('appointments').doc(x.id).update(d) : a.db.collection('appointments').add(Object.assign(d, { by: a.S.email, createdAt: Date.now() }));
-          w.then(function () {
+          w.then(function (ref) {
+            var rid = edit ? x.id : (ref && ref.id);
             a.log('atelier', a.myName() + (d.status === 'prevu' ? ' a fixé un rendez-vous le ' + fr(d.date) + ' pour ' : ' a mis sur la liste d\'attente ') + c);
             var wa = keyOf(d.phone);
             if (d.status === 'prevu' && wa.length >= 11) {
+              var manual = function () {
               a.sheet('<h2>Rendez-vous enregistré</h2><div class="note" style="white-space:pre-line">' + esc(rdvMsg(d)) + '</div><a class="btn full wa" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(rdvMsg(d)) + '">Envoyer au client sur WhatsApp</a><button class="btn ghost full" id="zNo">Plus tard</button>', function (e2, c2) { e2.querySelector('#zNo').onclick = c2; e2.querySelector('.wa').addEventListener('click', function () { setTimeout(c2, 300); }); });
+              };
+              rdvAuto(d, rid).then(function () { close(); a.toast('Rendez-vous enregistré. Message d\'accueil envoyé au client sur WhatsApp.'); }).catch(manual);
             } else { close(); a.toast(d.status === 'prevu' ? 'Rendez-vous enregistré' : 'Ajouté à la liste d\'attente'); }
           }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
