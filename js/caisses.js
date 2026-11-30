@@ -53,7 +53,7 @@
         else if (m.type === 'transfert') { push(t, m.acc, -m.amount, lab + ' vers ' + NAME[m.to], 'main'); push(t, m.to, m.amount, lab + ' depuis ' + NAME[m.acc], 'main'); }
         else push(t, m.acc, m.amount, lab, 'main');
       });
-      at(null); if (r[7]) window.SU_CORP.cash(r[7]).forEach(function (m) { push(m.t, accOf(m.mode), m.amt, m.label, 'entreprise'); });
+      if (r[7]) window.SU_CORP.cash(r[7]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, 'entreprise'); });
       return mv.sort(function (x, y) { return y.t - x.t; });
     }); });
   }

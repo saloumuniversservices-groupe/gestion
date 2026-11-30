@@ -62,11 +62,11 @@
     /* Mouvements d'argent : { t, mode, amt, label }. */
     cash: function (D) {
       var mv = [];
-      D.buys.forEach(function (b) { (b.pays || []).forEach(function (p) { mv.push({ t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: (b.kind === 'perso' ? 'Usage personnel ' : 'Achat pour l\'entreprise ') + (b.no || '') + (b.supplier ? ' · ' + b.supplier : '') }); }); });
+      D.buys.forEach(function (b) { (b.pays || []).forEach(function (p) { mv.push({ acct: p.acct, site: b.site, t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: (b.kind === 'perso' ? 'Usage personnel ' : 'Achat pour l\'entreprise ') + (b.no || '') + (b.supplier ? ' · ' + b.supplier : '') }); }); });
       D.assets.forEach(function (x) {
-        if (x.origin === 'achat') (x.pays || []).forEach(function (p) { mv.push({ t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: 'Achat ' + (AK[x.kind] || 'bien').toLowerCase() + ' ' + (x.no || '') + ' · ' + (x.name || '') }); });
-        (x.fees || []).forEach(function (f) { if (f.mode) mv.push({ t: mid(f.date), mode: f.mode, amt: -(+f.amount || 0), label: 'Frais ' + (x.no || '') + ' · ' + (f.label || '') }); });
-        (x.salePays || []).forEach(function (p) { mv.push({ t: mid(p.date), mode: p.mode, amt: +p.amount || 0, label: 'Vente du bien ' + (x.no || '') + ' · ' + (x.name || '') }); });
+        if (x.origin === 'achat') (x.pays || []).forEach(function (p) { mv.push({ acct: p.acct, site: x.site, t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: 'Achat ' + (AK[x.kind] || 'bien').toLowerCase() + ' ' + (x.no || '') + ' · ' + (x.name || '') }); });
+        (x.fees || []).forEach(function (f) { if (f.mode) mv.push({ acct: f.acct, site: x.site, t: mid(f.date), mode: f.mode, amt: -(+f.amount || 0), label: 'Frais ' + (x.no || '') + ' · ' + (f.label || '') }); });
+        (x.salePays || []).forEach(function (p) { mv.push({ acct: p.acct, site: x.site, t: mid(p.date), mode: p.mode, amt: +p.amount || 0, label: 'Vente du bien ' + (x.no || '') + ' · ' + (x.name || '') }); });
       });
       return mv;
     },
@@ -119,7 +119,7 @@
       i.onerror = function () { URL.revokeObjectURL(u); ko(new Error('image')); }; i.src = u;
     });
   }
-  function sendPhotos(files, ref, dir, st) {
+  function sendPhotos(files, ref, dir, st, after) {
     var a = A(), done = 0; if (!files.length) return; st.textContent = 'Envoi de ' + files.length + ' photo(s)…';
     firebase.auth().currentUser.getIdToken().then(function (tok) {
       return files.reduce(function (pr, f, k) {
@@ -131,7 +131,7 @@
           });
         });
       }, Promise.resolve());
-    }).then(function () { st.textContent = ''; a.toast(done + ' photo(s) ajoutée(s)'); }).catch(function (e) { st.textContent = 'Envoi impossible (' + (e.message || 'erreur') + '). ' + done + ' photo(s) ajoutée(s).'; });
+    }).then(function () { st.textContent = ''; a.toast(done + ' photo(s) ajoutée(s)'); if (after) after(); }).catch(function (e) { st.textContent = 'Envoi impossible (' + (e.message || 'erreur') + '). ' + done + ' photo(s) ajoutée(s).'; });
   }
   function photoCard(ph, empty) {
     var a = A(), esc = a.esc; ph = ph || [];
@@ -140,17 +140,17 @@
       '<div class="small muted" id="phSt" style="padding:0 14px 10px"></div></div>';
   }
   /* Petite feuille « un paiement » : montant, mode, date. */
-  function paySheet(title, max, hint, save) {
+  function paySheet(title, max, hint, save, site) {
     var a = A();
     a.sheet('<h2>' + title + '</h2>' + (hint ? '<div class="small muted">' + hint + '</div>' : '') +
-      '<div class="grid2f">' + inp('yA', 'Montant (F)', max || '', 'type="number" inputmode="numeric" min="0"') + inp('yD', 'Date', today(), 'type="date"') + '</div>' + modeField('ym') +
+      '<div class="grid2f">' + inp('yA', 'Montant (F)', max || '', 'type="number" inputmode="numeric" min="0"') + inp('yD', 'Date', today(), 'type="date"') + '</div>' + modeField('ym') + '<div data-acct></div>' +
       '<button class="btn full" id="yOk">Enregistrer</button>', function (el, close) {
-        var busy = false;
+        var busy = false; window.SU_ACCT.mount(el, site || '');
         el.querySelector('#yOk').onclick = function () {
           var am = num(el.querySelector('#yA').value); if (!am) return a.toast('Écrivez le montant');
           if (max && am > max) return a.toast('Le reste est de ' + a.fmt(max) + ' F');
           if (busy) return; busy = true;
-          save({ id: uid(), amount: am, mode: el.querySelector('input[name=ym]:checked').value, date: el.querySelector('#yD').value || today(), by: a.S.email }).then(close).catch(function (e) { busy = false; fail(e); });
+          save({ id: uid(), amount: am, mode: el.querySelector('input[name=ym]:checked').value, acct: window.SU_ACCT.read(el), date: el.querySelector('#yD').value || today(), by: a.S.email }).then(close).catch(function (e) { busy = false; fail(e); });
         };
       });
   }
@@ -193,7 +193,7 @@
       '<div class="at-sec">Articles achetés</div><div id="bLi"></div><button class="btn ghost sm" id="bAdd" type="button">' + a.I.plus + 'Ajouter une ligne</button>' +
       '<div class="item" style="margin-top:8px"><span class="grow"><b>Total</b></span><b style="font-size:17px" id="bTot">0 F</b></div>' +
       '<div class="grid2f">' + inp('bS', 'Fournisseur', '') + '<label class="field"><span>Pour quel lieu</span><select class="input" id="bSi">' + sites().map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') + '</select></label></div>' +
-      '<div class="grid2f">' + inp('bD', 'Date', today(), 'type="date"') + inp('bNo', 'Note', '', 'maxlength="160"') + '</div>' + modeField('bm', true) +
+      '<div class="grid2f">' + inp('bD', 'Date', today(), 'type="date"') + inp('bNo', 'Note', '', 'maxlength="160"') + '</div>' + modeField('bm', true) + '<div data-acct></div>' +
       '<div class="small muted">La photo de la facture s\'ajoute juste après, en ouvrant l\'achat.</div>' +
       '<button class="btn full" id="bOk">Enregistrer l\'achat</button>',
       function (el, close) {
@@ -210,6 +210,7 @@
           tot();
         };
         draw();
+        window.SU_ACCT.mount(el, $('#bSi') ? $('#bSi').value : ''); if ($('#bSi')) $('#bSi').onchange = function () { window.SU_ACCT.mount(el, this.value); };
         $('#bAdd').onclick = function () { read(); lines.push({ label: '', qty: 1, price: 0 }); draw(); };
         $('#bOk').onclick = function () {
           var total = tot(), kind = $('input[name=bk]:checked').value, mode = $('input[name=bm]:checked').value, date = $('#bD').value || today();
@@ -220,7 +221,7 @@
           window.SU_NEXTNO('AE-', 'ae-' + new Date().getFullYear()).then(function (no) {
             var b = a.db.batch(), ref = a.db.collection('companyBuys').doc(), now = Date.now(), sup = $('#bS').value.trim().slice(0, 80), site = $('#bSi').value;
             b.set(ref, { no: no, kind: kind, lines: L, total: total, supplier: sup, site: site, date: date, note: $('#bNo').value.trim().slice(0, 160), photos: [],
-              pays: mode === 'credit' ? [] : [{ id: uid(), amount: total, mode: mode, date: date, by: a.S.email }], status: 'ok', by: a.S.email, byName: a.myName(), createdAt: now, updatedAt: now });
+              pays: mode === 'credit' ? [] : [{ id: uid(), amount: total, mode: mode, acct: window.SU_ACCT.read(el), date: date, by: a.S.email }], status: 'ok', by: a.S.email, byName: a.myName(), createdAt: now, updatedAt: now });
             if (kind === 'durable') L.forEach(function (l, i) {
               b.set(a.db.collection('assets').doc(), { no: no + '-' + (i + 1), kind: 'materiel', name: l.label, qty: l.qty, place: '', area: '', site: site, note: '', buyDate: date, seller: sup, sellerPhone: '', buyPrice: l.qty * l.price,
                 fees: [], pays: [], salePays: [], photos: [], origin: 'buy', srcBuy: ref.id, srcNo: no, status: 'garde', by: a.S.email, byName: a.myName(), createdAt: now, updatedAt: now });
@@ -246,7 +247,7 @@
       function (el, close) {
         var on = function (id, f) { var n = el.querySelector('#' + id); if (n) n.onclick = f; };
         on('bvC', close);
-        on('bvPay', function () { close(); paySheet('Payer ' + (b.no || ''), s.left, 'Reste à payer : ' + a.fmt(s.left) + ' F', function (p) { return ref.update({ pays: firebase.firestore.FieldValue.arrayUnion(p), updatedAt: Date.now() }).then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(p.amount) + ' F sur l\'achat ' + b.no); a.toast('Paiement enregistré'); }); }); });
+        on('bvPay', function () { close(); paySheet('Payer ' + (b.no || ''), s.left, 'Reste à payer : ' + a.fmt(s.left) + ' F', function (p) { return ref.update({ pays: firebase.firestore.FieldValue.arrayUnion(p), updatedAt: Date.now() }).then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(p.amount) + ' F sur l\'achat ' + b.no); a.toast('Paiement enregistré'); }); }, b.site); });
         on('bvX', function () {
           close();
           a.sheet('<h2>Annuler l\'achat ' + esc(b.no || '') + ' ?</h2><div class="small muted">L\'argent revient dans les comptes de caisse.' + (b.kind === 'durable' ? ' Le matériel sort du patrimoine.' : '') + '</div><label class="field"><span>Motif</span><input class="input" id="zW" maxlength="120"></label><button class="btn danger full" id="zGo">Annuler l\'achat</button>', function (e2, close2) {
@@ -261,7 +262,7 @@
             };
           });
         });
-        var f = el.querySelector('#phIn'); if (f) f.onchange = function () { sendPhotos([].slice.call(this.files || []).slice(0, 6), ref, 'ae-' + b.id, el.querySelector('#phSt')); };
+        var f = el.querySelector('#phIn'); if (f) f.onchange = function () { sendPhotos([].slice.call(this.files || []).slice(0, 6), ref, 'ae-' + b.id, el.querySelector('#phSt'), function () { ref.get().then(function (d) { if (!d.exists) return; close(); buyView(Object.assign({ id: d.id }, d.data())); }); }); };
       });
   }
 
@@ -311,11 +312,12 @@
       '<div class="at-sec">Achat</div>' +
       '<div class="grid2f">' + inp('aV', 'Acheté à (vendeur)', x.seller) + inp('aT', 'Téléphone du vendeur', x.sellerPhone, 'maxlength="20" inputmode="tel"') + '</div>' +
       '<div class="grid2f">' + inp('aD', 'Date d\'achat', x.buyDate || (isNew ? today() : ''), 'type="date"') + (canPrice ? inp('aB', 'Prix d\'achat total (F) *', x.buyPrice || '', 'type="number" inputmode="numeric" min="0"') : '') + '</div>' +
-      (isNew ? modeField('am', true, true) : '') +
+      (isNew ? modeField('am', true, true) + '<div data-acct></div>' : '') +
       '<label class="field"><span>Note</span><input class="input" id="aNo" maxlength="200" value="' + esc(x.note || '') + '"></label>' +
       '<button class="btn full" id="aOk">Enregistrer</button>',
       function (el, close) {
         var $ = function (id) { return el.querySelector('#' + id); }, busy = false;
+        window.SU_ACCT.mount(el, $('aS') ? $('aS').value : ''); if ($('aS')) $('aS').onchange = function () { window.SU_ACCT.mount(el, this.value); };
         $('aOk').onclick = function () {
           var d = { kind: el.querySelector('input[name=ak]:checked').value, name: $('aN').value.trim().slice(0, 80), place: $('aP').value.trim().slice(0, 80), area: $('aA').value.trim().slice(0, 40), qty: num($('aQ').value) || 1, site: $('aS').value,
             seller: $('aV').value.trim().slice(0, 80), sellerPhone: $('aT').value.trim().slice(0, 20), buyDate: $('aD').value || '', note: $('aNo').value.trim().slice(0, 200), updatedAt: Date.now(), updatedBy: a.S.email };
@@ -327,7 +329,7 @@
             var mode = el.querySelector('input[name=am]:checked').value, date = d.buyDate || today();
             p = window.SU_NEXTNO('PA-', 'pa-' + new Date().getFullYear()).then(function (no) {
               var ref = a.db.collection('assets').doc();
-              Object.assign(d, { no: no, buyDate: date, origin: mode === 'ancien' ? 'ancien' : 'achat', pays: mode === 'ancien' || mode === 'credit' ? [] : [{ id: uid(), amount: d.buyPrice, mode: mode, date: date, by: a.S.email }], fees: [], salePays: [], photos: [], status: 'garde', by: a.S.email, byName: a.myName(), createdAt: Date.now() });
+              Object.assign(d, { no: no, buyDate: date, origin: mode === 'ancien' ? 'ancien' : 'achat', pays: mode === 'ancien' || mode === 'credit' ? [] : [{ id: uid(), amount: d.buyPrice, mode: mode, acct: window.SU_ACCT.read(el), date: date, by: a.S.email }], fees: [], salePays: [], photos: [], status: 'garde', by: a.S.email, byName: a.myName(), createdAt: Date.now() });
               return ref.set(d).then(function () { a.log('achat', a.myName() + ' a ajouté au patrimoine ' + no + ' (' + AK[d.kind] + ' · ' + d.name + ') · ' + a.fmt(d.buyPrice) + ' F'); close(); a.toast('Bien enregistré'); location.hash = '#/patrimoine/' + ref.id; });
             });
           } else p = a.db.collection('assets').doc(x.id).update(d).then(function () { a.log('achat', a.myName() + ' a modifié le bien ' + x.no); close(); a.toast('Enregistré'); });
@@ -356,7 +358,8 @@
       if (sold) h += '<div class="card"><div class="card-h"><span>Vente</span></div><div class="list">' + row('Vendu le ' + frD(x.sale.date) + (x.sale.buyer ? ' à ' + esc(x.sale.buyer) : '') + (x.sale.phone ? ' · ' + esc(x.sale.phone) : ''), F(s.sale)) +
         (x.salePays || []).map(function (p) { return row('Encaissé le ' + frD(p.date) + ' · ' + (MODES[p.mode] || p.mode), F(p.amount)); }).join('') + (s.saleLeft ? row('Reste à encaisser', '<b style="color:#c1502a">' + F(s.saleLeft) + '</b>') : '') +
         row(s.gain < 0 ? 'Perte sur la vente' : 'Gain sur la vente', '<span style="color:' + (s.gain < 0 ? '#c1502a' : '#1f6f2a') + '">' + (s.gain < 0 ? '− ' : '+ ') + F(Math.abs(s.gain)) + '</span>', true) + '</div>' +
-        (s.saleLeft ? '<div style="padding:10px 14px"><button class="btn full" id="pCash">Encaisser</button></div>' : '') + '</div>';
+        (s.saleLeft ? '<div style="padding:10px 14px"><button class="btn full" id="pCash">Encaisser</button></div>' : '') + '<div style="padding:0 14px 12px"><button class="btn ghost danger full" id="pUnsell">Annuler la vente</button></div></div>';
+      if ((x.cancelledSales || []).length) h += '<div class="card"><div class="card-h">Ventes annulées</div><div class="list">' + x.cancelledSales.map(function (c) { var sl = c.sale || {}; return '<div class="item"><div class="grow"><b>' + F(sl.price || 0) + ' · ' + esc(sl.buyer || '—') + '</b><div class="small muted">vendu le ' + frD(sl.date) + ' · annulé par ' + esc(c.byName || '') + ' · ' + esc(c.reason || '') + '</div></div></div>'; }).join('') + '</div></div>';
       if (!off) h += photoCard(x.photos, 'Aucune photo. Ajoutez l\'acte de vente, le titre, le plan, la facture.');
       if (!off && !sold) h += '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="pSell">Vendre ce bien</button>' + (a.S.owner ? '<button class="btn ghost danger" id="pX">Retirer du patrimoine</button>' : '') + '</div>';
       if (off) h += '<div class="small muted">Retiré : ' + esc(x.cancelReason || '') + '</div>';
@@ -365,32 +368,44 @@
       on('pE', function () { assetSheet(x); });
       on('pFee', function () {
         a.sheet('<h2>Ajouter un frais</h2><div class="small muted">Notaire, bornage, enregistrement, transport, installation… Le frais s\'ajoute au coût du bien.</div>' + inp('fL', 'Quel frais *', '', 'maxlength="60"') +
-          '<div class="grid2f">' + inp('fA', 'Montant (F) *', '', 'type="number" inputmode="numeric" min="0"') + inp('fD', 'Date', today(), 'type="date"') + '</div>' + modeField('fm') + '<button class="btn full" id="fOk">Enregistrer</button>', function (e2, close) {
-            var busy = false;
+          '<div class="grid2f">' + inp('fA', 'Montant (F) *', '', 'type="number" inputmode="numeric" min="0"') + inp('fD', 'Date', today(), 'type="date"') + '</div>' + modeField('fm') + '<div data-acct></div><button class="btn full" id="fOk">Enregistrer</button>', function (e2, close) {
+            var busy = false; window.SU_ACCT.mount(e2, x.site || '');
             e2.querySelector('#fOk').onclick = function () {
-              var f = { id: uid(), label: e2.querySelector('#fL').value.trim().slice(0, 60), amount: num(e2.querySelector('#fA').value), date: e2.querySelector('#fD').value || today(), mode: e2.querySelector('input[name=fm]:checked').value, by: a.S.email };
+              var f = { id: uid(), label: e2.querySelector('#fL').value.trim().slice(0, 60), amount: num(e2.querySelector('#fA').value), date: e2.querySelector('#fD').value || today(), mode: e2.querySelector('input[name=fm]:checked').value, acct: window.SU_ACCT.read(e2), by: a.S.email };
               if (!f.label) return a.toast('Écrivez quel frais'); if (!f.amount) return a.toast('Écrivez le montant'); if (busy) return; busy = true;
               up({ fees: (x.fees || []).concat([f]) }).then(function () { a.log('argent', a.myName() + ' a ajouté un frais de ' + a.fmt(f.amount) + ' F sur le bien ' + x.no + ' (' + f.label + ')'); close(); }).catch(function (e) { busy = false; fail(e); });
             };
           });
       });
       el.querySelectorAll('[data-fx]').forEach(function (b) { b.onclick = function () { if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Sûr ?'; b.style.width = 'auto'; b.style.padding = '0 8px'; return; } up({ fees: (x.fees || []).filter(function (f) { return f.id !== b.dataset.fx; }) }).then(function () { a.log('annulation', a.myName() + ' a enlevé un frais du bien ' + x.no); }).catch(fail); }; });
-      on('pPay', function () { paySheet('Payer le vendeur', s.left, 'Reste à payer : ' + F(s.left), function (p) { return up({ pays: firebase.firestore.FieldValue.arrayUnion(p) }).then(function () { a.log('argent', a.myName() + ' a payé ' + F(p.amount) + ' sur le bien ' + x.no); a.toast('Paiement enregistré'); }); }); });
-      on('pCash', function () { paySheet('Encaisser la vente', s.saleLeft, 'Reste à encaisser : ' + F(s.saleLeft), function (p) { return up({ salePays: firebase.firestore.FieldValue.arrayUnion(p) }).then(function () { a.log('argent', a.myName() + ' a encaissé ' + F(p.amount) + ' sur la vente du bien ' + x.no); a.toast('Encaissement enregistré'); }); }); });
+      on('pPay', function () { paySheet('Payer le vendeur', s.left, 'Reste à payer : ' + F(s.left), function (p) { return up({ pays: firebase.firestore.FieldValue.arrayUnion(p) }).then(function () { a.log('argent', a.myName() + ' a payé ' + F(p.amount) + ' sur le bien ' + x.no); a.toast('Paiement enregistré'); }); }, x.site); });
+      on('pCash', function () { paySheet('Encaisser la vente', s.saleLeft, 'Reste à encaisser : ' + F(s.saleLeft), function (p) { return up({ salePays: firebase.firestore.FieldValue.arrayUnion(p) }).then(function () { a.log('argent', a.myName() + ' a encaissé ' + F(p.amount) + ' sur la vente du bien ' + x.no); a.toast('Encaissement enregistré'); }); }, x.site); });
       on('pSell', function () {
         a.sheet('<h2>Vendre ce bien</h2><div class="small muted">Coût total du bien : ' + F(s.cost) + '. Le gain se calcule tout seul.</div>' +
           '<div class="grid2f">' + inp('sP', 'Prix de vente (F) *', '', 'type="number" inputmode="numeric" min="0"') + inp('sD', 'Date de la vente', today(), 'type="date"') + '</div>' +
           '<div class="grid2f">' + inp('sB', 'Acheteur *', '') + inp('sT', 'Téléphone', '', 'maxlength="20" inputmode="tel"') + '</div>' +
-          inp('sN', 'Montant reçu maintenant (F)', '', 'type="number" inputmode="numeric" min="0" placeholder="0 si rien reçu"') + modeField('sm') +
+          inp('sN', 'Montant reçu maintenant (F)', '', 'type="number" inputmode="numeric" min="0" placeholder="0 si rien reçu"') + modeField('sm') + '<div data-acct></div>' +
           '<div class="item"><span class="grow"><b>Gain</b></span><b id="sG">—</b></div><button class="btn full" id="sOk">Enregistrer la vente</button>', function (e2, close) {
-            var $ = function (i) { return e2.querySelector('#' + i); }, busy = false;
+            var $ = function (i) { return e2.querySelector('#' + i); }, busy = false; window.SU_ACCT.mount(e2, x.site || '');
             $('sP').oninput = function () { var pr = num(this.value), g = pr - s.cost; $('sG').textContent = pr ? (g < 0 ? '− ' : '+ ') + F(Math.abs(g)) : '—'; $('sG').style.color = g < 0 ? '#c1502a' : '#1f6f2a'; };
             $('sOk').onclick = function () {
               var pr = num($('sP').value), buyer = $('sB').value.trim().slice(0, 80), got = num($('sN').value), date = $('sD').value || today();
               if (!pr) return a.toast('Écrivez le prix de vente'); if (buyer.length < 2) return a.toast('Écrivez le nom de l\'acheteur'); if (got > pr) return a.toast('Le montant reçu dépasse le prix');
               if (busy) return; busy = true;
-              up({ status: 'vendu', soldAt: Date.now(), sale: { price: pr, buyer: buyer, phone: $('sT').value.trim().slice(0, 20), date: date }, salePays: got ? [{ id: uid(), amount: got, mode: e2.querySelector('input[name=sm]:checked').value, date: date, by: a.S.email }] : [] })
+              up({ status: 'vendu', soldAt: Date.now(), sale: { price: pr, buyer: buyer, phone: $('sT').value.trim().slice(0, 20), date: date }, salePays: got ? [{ id: uid(), amount: got, mode: e2.querySelector('input[name=sm]:checked').value, acct: window.SU_ACCT.read(e2), date: date, by: a.S.email }] : [] })
                 .then(function () { a.log('vente', a.myName() + ' a vendu le bien ' + x.no + ' (' + x.name + ') à ' + buyer + ' · ' + F(pr)); close(); a.toast('Vente enregistrée'); }).catch(function (e) { busy = false; fail(e); });
+            };
+          });
+      });
+      on('pUnsell', function () {
+        a.sheet('<h2>Annuler la vente ?</h2><div class="small muted">' + esc(x.name || '') + ' · vendu ' + F(s.sale) + ' à ' + esc((x.sale || {}).buyer || '—') + '. Le bien revient dans le patrimoine. La vente annulée reste notée dans l\'historique.</div>' +
+          (s.salePaid > 0 ? '<div class="item" style="padding:10px 0"><span class="grow"><b>Argent déjà encaissé</b><div class="small muted">à rendre à l\'acheteur : il sort des comptes de caisse</div></span><b style="color:#c1502a">' + F(s.salePaid) + '</b></div>' : '') +
+          '<label class="field"><span>Raison *</span><input class="input" id="uR" maxlength="120" placeholder="ex. erreur de saisie, acheteur désisté"></label><button class="btn danger full" id="uOk">Oui, annuler la vente</button><button class="btn ghost full" id="uNo">Non</button>', function (e2, close) {
+            var busy = false; e2.querySelector('#uNo').onclick = close;
+            e2.querySelector('#uOk').onclick = function () {
+              var why = e2.querySelector('#uR').value.trim().slice(0, 120); if (!why) return a.toast('Écrivez la raison'); if (busy) return; busy = true;
+              up({ status: 'garde', sale: firebase.firestore.FieldValue.delete(), soldAt: firebase.firestore.FieldValue.delete(), salePays: [], cancelledSales: (x.cancelledSales || []).concat([{ sale: x.sale || {}, pays: x.salePays || [], reason: why, at: Date.now(), byName: a.myName() }]) })
+                .then(function () { a.log('annulation', a.myName() + ' a annulé la vente du bien ' + x.no + ' (' + F(s.sale) + ') : ' + why); close(); a.toast('Vente annulée'); }).catch(function (e) { busy = false; fail(e); });
             };
           });
       });
