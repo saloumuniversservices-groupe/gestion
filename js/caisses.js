@@ -135,6 +135,7 @@
   function oldAccounts(el, getMV) {
     var a = A(), esc = a.esc, db = a.db, accs = [], fixes = [], MVs = (getMV && getMV()) || [], boss = !!a.S.owner || a.can(['patron']), F = function (v) { return (v < 0 ? '− ' : '') + a.fmt(Math.abs(Math.round(v))) + ' F'; };
     if (!el) return function () {};
+    var LASTN = {};
     var moved = function (c) { return MVs.filter(function (m) { return m.acct === c.id; }).reduce(function (t, m) { return t + m.amt; }, 0); };
     var adj = function (c) { return c.adjust && c.adjust.on ? (+c.adjust.amount || 0) : 0; };
     var bal = function (c) { return (+c.opening || 0) + adj(c) + fixes.filter(function (f) { return f.accId === c.id; }).reduce(function (t, f) { return t + (+f.amount || 0); }, 0) + moved(c); };
@@ -142,14 +143,36 @@
       if (!el.isConnected) return;
       if (!accs.length) { el.innerHTML = ''; return; }
       var tot = accs.reduce(function (t, c) { return t + bal(c); }, 0), op = accs.filter(function (c) { return !c.closed; }), cl = accs.filter(function (c) { return c.closed; });
-      var card = function (c) {
-        var v = bal(c), n = fixes.filter(function (f) { return f.accId === c.id && !f.xfer; }).length;
-        return '<button type="button" class="card kpi cm-oa" data-a="' + esc(c.id) + '"><div class="t">' + esc(c.name) + (c.full ? ' <span class="muted">· ' + esc(c.full) + '</span>' : c.num && c.num !== c.name ? ' <span class="muted">· ' + esc(c.num) + '</span>' : '') + '</div><div class="v' + (v < 0 ? ' warn' : '') + '">' + F(v) + '</div>' +
-          '<div class="small muted">' + (c.closed ? 'fermé · repris à ' + F(+c.opening || 0) : c.agro ? 'fruits, légumes et poissons' : c.labor ? 'travail des mécaniciens, rempli tout seul par les factures' : c.diag ? 'rempli tout seul par les factures' : c.main ? 'compte principal' : 'au choix du gérant') + (n ? ' · ' + n + ' correction' + (n > 1 ? 's' : '') : '') + (c.closed && moved(c) ? ' · depuis : ' + (moved(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(moved(c))) + ' F' : '') + (adj(c) ? ' · paiements sans compte rangés : ' + (adj(c) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(adj(c))) + ' F' : '') + '</div>' + '<span class="cm-fix">Voir</span>' + '</button>';
+      /* Chaque compte a son dessin et sa couleur ; la petite barre montre sa part dans l'argent total. */
+      var svg = function (d) { return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
+      var LOOK = {
+        main: ['#e3efdc', '#24561c', '#4f8a2b', svg('<path d="M4 13l1.8-5a2 2 0 0 1 1.9-1.3h8.6A2 2 0 0 1 18.2 8L20 13v4h-2.5M4 13v4h2.5M4 13h16"/><circle cx="7.8" cy="17" r="1.6"/><circle cx="16.2" cy="17" r="1.6"/>')],
+        suns: ['#e1edf9', '#17497f', '#3d7fc4', svg('<path d="M5 20V6l7-2v16M12 9l7 2v9M3 20h18M8 9h1M8 12.5h1M8 16h1M15.5 13.5h1M15.5 16.5h1"/>')],
+        agro: ['#fbefd9', '#7a4a06', '#d39a2c', svg('<path d="M12 20v-8M12 12c0-3.5-2.5-6-6.5-6 0 4 2.5 6.5 6.5 6zM12 14c0-3 2.3-5.2 6-5.2 0 3.6-2.3 5.7-6 5.2z"/><path d="M6 20h12"/>')],
+        labor: ['#fae9e2', '#7d3115', '#cf6a3c', svg('<path d="M14.5 6.5a4 4 0 0 0-5.2 5.2L4 17l3 3 5.3-5.3a4 4 0 0 0 5.2-5.2l-2.6 2.6-2.4-.6-.6-2.4z"/>')],
+        diag: ['#ecebfc', '#3a3187', '#766dd6', svg('<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2.5 19.5h19M7.5 12.5l2-3 2 4 1.5-2.500h3"/>')],
+        old: ['#eef0ec', '#565d52', '#9aa196', svg('<rect x="4" y="6" width="16" height="13" rx="1.5"/><path d="M4 10h16M9.5 14h5"/>')]
       };
-      el.innerHTML = '<div class="at-sec" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Comptes de l\'entreprise</span><span style="display:flex;gap:10px;align-items:center">Total : ' + F(tot) + (boss && accs.length > 1 ? '<button type="button" class="btn sm" id="cmXf">Transférer</button>' : '') + '</span></div>' +
-        '<div class="grid4">' + (op.length ? op : accs).map(card).join('') + '</div>' +
-        (op.length && cl.length ? '<details style="margin-top:8px"' + (cl.some(function (c) { return Math.round(bal(c)); }) ? ' open' : '') + '><summary class="small muted" style="cursor:pointer;padding:6px 2px">Anciens comptes fermés (' + cl.length + ') : leur histoire reste lisible</summary><div class="grid4" style="margin-top:6px">' + cl.map(card).join('') + '</div></details>' : '');
+      var lookOf = function (c) { return LOOK[c.closed ? 'old' : c.labor ? 'labor' : c.diag ? 'diag' : c.agro ? 'agro' : c.main ? 'main' : 'suns']; };
+      var sum = accs.reduce(function (t, c) { return t + Math.max(0, bal(c)); }, 0);
+      var card = function (c) {
+        var v = bal(c), n = fixes.filter(function (f) { return f.accId === c.id && !f.xfer; }).length, L = lookOf(c), pc = sum > 0 ? Math.max(0, Math.min(100, Math.round(100 * Math.max(0, v) / sum))) : 0;
+        var sub = c.closed ? 'fermé · repris à ' + F(+c.opening || 0) : c.agro ? 'fruits, légumes et poissons' : c.labor ? 'travail des mécaniciens · rempli par les factures' : c.diag ? 'diagnostic et programmation · rempli par les factures' : c.main ? 'compte principal' : 'au choix du gérant';
+        return '<button type="button" class="cm-oa cm-ac" data-a="' + esc(c.id) + '" title="' + esc(c.full || c.name) + '"><span class="cm-ic" style="background:' + L[0] + ';color:' + L[1] + '">' + L[3] + '</span>' +
+          '<span class="cm-tx"><b>' + esc(c.name) + '</b><span class="small muted">' + esc(sub) + (n ? ' · ' + n + ' correction' + (n > 1 ? 's' : '') : '') + '</span><span class="cm-bar"><i style="width:' + pc + '%;background:' + L[2] + '"></i></span></span>' +
+          '<span class="cm-am"><b class="' + (v < 0 ? 'neg' : '') + '" data-n="' + Math.round(v) + '" data-k="' + esc(c.id) + '">' + F(v) + '</b><span class="cm-go" aria-hidden="true">›</span></span></button>';
+      };
+      var op = accs.filter(function (c) { return !c.closed; }), cl = accs.filter(function (c) { return c.closed; }), tot = accs.reduce(function (t, c) { return t + bal(c); }, 0);
+      el.innerHTML = '<div class="cm-hero"><div><div class="cm-hl">Argent de l\'entreprise</div><div class="cm-ht" data-n="' + Math.round(tot) + '" data-k="total">' + F(tot) + '</div><div class="cm-hs">' + (op.length || accs.length) + ' compte' + ((op.length || accs.length) > 1 ? 's' : '') + '</div></div>' + (boss && accs.length > 1 ? '<button type="button" class="btn sm" id="cmXf">Transférer</button>' : '') + '</div>' +
+        '<div class="cm-grid">' + (op.length ? op : accs).map(card).join('') + '</div>' +
+        (op.length && cl.length ? '<details style="margin-top:8px"' + (cl.some(function (c) { return Math.round(bal(c)); }) ? ' open' : '') + '><summary class="small muted" style="cursor:pointer;padding:6px 2px">Anciens comptes fermés (' + cl.length + ') : leur histoire reste lisible</summary><div class="cm-grid" style="margin-top:6px">' + cl.map(card).join('') + '</div></details>' : '');
+      /* Les chiffres glissent vers leur nouvelle valeur au lieu de sauter. */
+      el.querySelectorAll('[data-n]').forEach(function (n) {
+        var k = n.dataset.k, to = +n.dataset.n, from = LASTN[k]; LASTN[k] = to;
+        if (from == null || from === to || !window.requestAnimationFrame) return;
+        var t0 = null, step = function (ts) { if (!n.isConnected) return; if (!t0) t0 = ts; var p = Math.min(1, (ts - t0) / 600), e = 1 - Math.pow(1 - p, 3); n.textContent = F(from + (to - from) * e); if (p < 1) requestAnimationFrame(step); };
+        requestAnimationFrame(step);
+      });
       var xb = el.querySelector('#cmXf'); if (xb) xb.onclick = function () { xferSheet(); };
       el.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { fixSheet(accs.filter(function (c) { return c.id === b.dataset.a; })[0]); }; });
     };
