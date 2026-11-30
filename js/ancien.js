@@ -239,7 +239,7 @@
     a.shell('ajustements', '<div class="stack"><div class="head"><div><h1>Ajustements de stock</h1><div class="muted">Les corrections de stock depuis avril 2024 : ce qui a été ajouté ou retiré à la main, et pourquoi.</div></div></div><div id="oldH"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
     history(document.getElementById('oldH'), [['adjustments', 'Ajustements']], { title: 'Ajustements de stock' });
   };
-  /* Dans les pages Achats et Dépenses : la suite de la liste, en remontant jusqu'en 2024. */
+  /* Dans la page Achats : les retours faits aux fournisseurs depuis 2024. */
   function attach(view, kinds, title, when) {
     var orig = window.SU_VIEWS[view]; if (!orig || orig.__old) return;
     var w = function (arg) {
@@ -249,6 +249,6 @@
     };
     w.__old = 1; window.SU_VIEWS[view] = w;
   }
-  attach('achats', [['purchases', 'Achats'], ['rp', 'Retours d\'achats']], 'Achats des mois passés', function (arg) { return !arg; });
-  attach('depenses', [['expenses', 'Dépenses']], 'Dépenses des mois passés', function () { return true; });
+  /* Les achats, les dépenses et les devis de l'ancien logiciel sont déjà dans leurs pages (repris comme de vraies fiches) : on n'y ajoute que les retours d'achats, pièce par pièce. */
+  attach('achats', [['rp', 'Retours d\'achats']], 'Retours d\'achats', function (arg) { return !arg; });
 })();
