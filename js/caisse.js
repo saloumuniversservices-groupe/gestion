@@ -155,8 +155,8 @@
       function (el, close) {
         var $ = function (id) { return el.querySelector('#' + id); };
         var mode = function () { return el.querySelector('input[name=pm]:checked').value; };
-        /* Le vendeur ne choisit rien : sa vente va dans le compte de son lieu. Le gérant et le comptable peuvent changer de compte. */
-        if (window.SU_ACCT && (a.S.owner || a.can(['comptable']))) window.SU_ACCT.mount(el, site());
+        /* Personne ne choisit le compte, sauf le gérant : la vente va dans le compte de son lieu. */
+        if (window.SU_ACCT) window.SU_ACCT.mount(el, site());
         var upd = function () {
           var m = mode(); $('pCash').hidden = m !== 'especes'; $('pReq').textContent = m === 'credit' ? '(obligatoire)' : '(facultatif)';
           var r = +$('pRec').value || 0; $('pChg').textContent = r >= t ? 'Monnaie à rendre : ' + a.fmt(r - t) + ' F' : (r ? 'Il manque ' + a.fmt(t - r) + ' F' : 'Monnaie à rendre : 0 F');

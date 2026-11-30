@@ -24,9 +24,11 @@
   function acctOf(acct, site) { if (acct && AC.list.some(function (c) { return c.id === acct; })) return acct; var s = site && AC.list.filter(function (c) { return c.site === site; })[0]; return s ? s.id : mainAcct(); }
   window.SU_ACCT = {
     load: accounts, of: acctOf, name: function (id) { var c = AC.list.filter(function (x) { return x.id === id; })[0]; return c ? c.name : ''; },
-    /* Dans une fiche de paiement : le compte est déjà choisi d'après le lieu ; le gérant et le comptable peuvent le changer. */
+    /* Dans une fiche de paiement : le compte est déjà choisi d'après le lieu ; seul le gérant peut le changer. */
     mount: function (root, site) {
       var box = root.querySelector('[data-acct]'); if (!box) return;
+      /* Seul le gérant décide dans quel compte va l'argent. Pour les autres, le logiciel range tout seul dans le compte du lieu. */
+      var me = A(); if (!(me.S.owner || me.can(['patron']))) { box.innerHTML = ''; return; }
       accounts().then(function (l) {
         if (!l.length || !box.isConnected) return; var a = A(), def = acctOf('', site);
         box.innerHTML = '<label class="field"><span>Dans quel compte</span><select class="input" data-acct-v>' + l.map(function (c) { return '<option value="' + a.esc(c.id) + '"' + (c.id === def ? ' selected' : '') + '>' + a.esc(c.name) + '</option>'; }).join('') + '</select></label>';
