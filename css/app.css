@@ -837,3 +837,10 @@ a:focus-visible,button:focus-visible,.input:focus-visible,select:focus-visible{o
 .layout.fold .content::after{background-position:calc(50% + 39px) 58%}
 @media (max-width:899px){.content::after{background-position:50% 55%;background-size:86vw auto}}
 @media print{.content::after{display:none}}
+/* Ajustements : la bande garde sa hauteur, le logo de fond est plus pâle et reste sous la bande */
+.db-top .db-wh{min-height:36px;height:36px}
+.db-top .db-up,.db-top .btn.db-up{min-height:36px;height:36px}
+.input.sm-input,.sm-input{min-height:36px}
+.content::after{background-position:calc(50% + 150px) calc(50% + 78px);background-size:min(54vw,780px) auto;opacity:.042}
+.layout.fold .content::after{background-position:calc(50% + 39px) calc(50% + 78px)}
+@media (max-width:899px){.content::after{background-position:50% 55%;background-size:86vw auto}}
