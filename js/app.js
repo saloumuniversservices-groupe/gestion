@@ -56,7 +56,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '248'; window.SU_V = APP_V;
+  var APP_V = '249'; window.SU_V = APP_V;
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -116,6 +116,8 @@
       L.push({ t: Date.now(), m: m, p: location.hash, v: window.SU_V || '' }); while (L.length > 40) L.shift();
       localStorage.setItem('su_err', JSON.stringify(L));
       if (window.console) console.error(e);
+      /* Une page quittée qui finit de se dessiner (élément disparu) : sans gravité, on n'embête personne. */
+      if (/of null \(|of undefined \(/.test(m) && Date.now() - (route.at || 0) < 6000) return;
       if (Date.now() - errT > 8000) { errT = Date.now(); if (document.getElementById('toast')) toast('Petit souci, le logiciel continue. Si ça bloque, réessayez.'); }
     } catch (x) {}
   }
@@ -718,6 +720,7 @@
     if (onDead) { onDead = false; history.back(); }
   });
   function route() {
+    route.at = Date.now();
     savePos(); snapPage(); onDead = false;
     while (OV.length) { var ov = OV.pop(); try { ov.close(true); } catch (x) {} }
     var kh = keyHere(); curKey = kh.k;
