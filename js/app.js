@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '190';
+  var APP_V = '191';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -480,7 +480,32 @@
     orderUnsub = db.collection('orders').where('status', '==', 'nouvelle').onSnapshot(function (q) { orderCount = q.size; paint(); }, function () {});
     S.unsub.push(function () { orderUnsub(); orderUnsub = null; });
   }
+  /* Retour : on revient sur la page d'avant à l'endroit où on l'avait laissée (même hauteur dans la page).
+     Chaque passage dans l'historique reçoit un numéro ; la hauteur de la page y est notée quand on la quitte. */
+  var POS = {}; try { POS = JSON.parse(sessionStorage.getItem('su_pos') || '{}') || {}; } catch (e) { POS = {}; }
+  var curKey = '', restoreT = 0;
+  function scrollNow() { var c = document.querySelector('.content'); return Math.max(window.scrollY || 0, c ? c.scrollTop : 0); }
+  function savePos() { if (!curKey) return; POS[curKey] = scrollNow(); var ks = Object.keys(POS); if (ks.length > 80) delete POS[ks[0]]; try { sessionStorage.setItem('su_pos', JSON.stringify(POS)); } catch (e) {} }
+  window.addEventListener('scroll', function () { if (curKey && !restoreT) POS[curKey] = scrollNow(); }, { passive: true });
+  function keyHere() {
+    var st = history.state || {};
+    if (st.suk) return { k: st.suk, back: POS[st.suk] != null };
+    var k = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    try { history.replaceState(Object.assign({}, st, { suk: k }), ''); } catch (e) {}
+    return { k: k, back: false };
+  }
+  function restorePos(y) {
+    clearInterval(restoreT); restoreT = 0; if (!(y > 0)) return;
+    var t0 = Date.now();
+    restoreT = setInterval(function () {
+      var c = document.querySelector('.content'), h = Math.max(document.documentElement.scrollHeight, c ? c.scrollHeight : 0);
+      if (h >= y + window.innerHeight * 0.6 || Date.now() - t0 > 3000) { clearInterval(restoreT); restoreT = 0; window.scrollTo(0, y); if (c && c.scrollHeight > c.clientHeight) c.scrollTop = y; }
+    }, 80);
+  }
+  window.SU_KEEP = function () { savePos(); };
   function route() {
+    savePos();
+    var kh = keyHere(); curKey = kh.k;
     clearViewSubs();
     var parts = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0].split('/');
     var id = parts[0], arg = decodeURIComponent(parts.slice(1).join('/'));
@@ -495,7 +520,8 @@
       var box = document.querySelector('main') || document.getElementById('app');
       if (box) { box.innerHTML = '<div class="card" style="max-width:520px;margin:40px auto;padding:18px;text-align:center"><b>Cette page ne s\'est pas ouverte.</b><div class="small muted" style="margin:8px 0 14px">' + String((e && e.message) || 'erreur').replace(/[<>&]/g, '') + '</div><button class="btn" id="suReload">Recharger</button> <a class="btn ghost" href="#/accueil">Tableau de bord</a></div>'; var rb = document.getElementById('suReload'); if (rb) rb.onclick = function () { location.reload(); }; }
     }
-    window.scrollTo(0, 0);
+    clearInterval(restoreT); restoreT = 0; window.scrollTo(0, 0);
+    if (kh.back) restorePos(POS[kh.k]);
     var todo = null; try { todo = sessionStorage.getItem('su_do'); sessionStorage.removeItem('su_do'); } catch (e) {}
     if (todo) { var tries = 0, t = setInterval(function () { var b = document.getElementById(todo); if (b || ++tries > 20) { clearInterval(t); if (b) b.click(); } }, 150); }
   }
