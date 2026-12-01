@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '199';
+  var APP_V = '200';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -1084,7 +1084,7 @@
     if (!root || canContact() || /^#\/achats/.test(location.hash)) return;
     var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: function (n) { var p = n.parentNode; if (!p || /^(SCRIPT|STYLE|TEXTAREA|INPUT|OPTION)$/.test(p.nodeName) || (p.closest && p.closest('[data-sup],[contenteditable]'))) return NodeFilter.FILTER_REJECT; return /\d{2}/.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP; } }), n, l = [];
     while ((n = w.nextNode())) l.push(n);
-    l.forEach(function (x) { PH_RX.lastIndex = 0; if (PH_RX.test(x.nodeValue)) { PH_RX.lastIndex = 0; x.nodeValue = maskText(x.nodeValue); } });
+    l.forEach(function (x) { var v = x.nodeValue, m = maskText(v); if (m !== v) x.nodeValue = m; }); /* on n'écrit que si le texte change, sinon la surveillance tournerait sans fin */
   }
   var maskObs = null;
   function applyContact() {
