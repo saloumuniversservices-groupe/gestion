@@ -1091,3 +1091,18 @@ body::after{border:3px solid #24561c;box-shadow:inset 0 0 0 1px #f5c043,inset 0 
 .db-t .db-rs{grid-column:1/-1;grid-row:3;min-width:0;overflow-wrap:anywhere}
 .db-t .db-rd{white-space:nowrap}
 }
+
+/* Téléphone : les fenêtres et les détails prennent tout l'écran ; la touche Retour les ferme. */
+.db-rp-x{display:none}
+@media (max-width:699px){
+.sheet-bg{align-items:stretch}
+.sheet{max-width:none;width:100%;height:100%;max-height:none;border-radius:0;padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom))}
+.sheet-x{top:max(8px,env(safe-area-inset-top))}
+}
+@media (max-width:899px){
+.db-rp{position:fixed!important;inset:0!important;left:0!important;right:0!important;top:0!important;width:auto!important;max-width:none!important;max-height:none!important;height:100dvh;border:0!important;border-radius:0!important;z-index:55;box-shadow:none}
+.db-rp-h{padding-top:max(10px,env(safe-area-inset-top))}
+.db-rp-x{display:flex;align-items:center;justify-content:center;width:40px;height:40px;margin-left:auto;border:0;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;font:400 28px/1 inherit;cursor:pointer;order:9}
+body.db-rp-on{overflow:hidden}
+.db-alp{width:100vw;max-width:100vw}
+}

@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '191';
+  var APP_V = '192';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -503,8 +503,31 @@
     }, 80);
   }
   window.SU_KEEP = function () { savePos(); };
+  /* Fenêtres par-dessus la page (fiches, détails, alertes) sur téléphone : elles prennent tout l'écran,
+     et la touche Retour du téléphone les ferme et laisse la page là où elle était, au lieu de quitter la page.
+     Chaque fenêtre ouverte ajoute un pas dans l'historique ; si on la ferme avec la croix, ce pas devient « vide »
+     et le Retour suivant le saute tout seul. */
+  var OV = [], onDead = false;
+  function ovPhone() { return !!(window.matchMedia && window.matchMedia('(max-width:899px)').matches); }
+  window.SU_OVER = {
+    open: function (closeFn) {
+      if (!ovPhone()) return null;
+      var o = { close: closeFn };
+      try { history.pushState(Object.assign({}, history.state, { suOv: Date.now() }), ''); OV.push(o); onDead = false; return o; } catch (e) { return null; }
+    },
+    done: function (o) {
+      if (!o) return; var i = OV.indexOf(o); if (i < 0) return; OV.splice(i, 1);
+      onDead = !!(history.state && history.state.suOv);
+    }
+  };
+  window.addEventListener('popstate', function (e) {
+    if (OV.length) { var o = OV.pop(); try { o.close(true); } catch (x) {} onDead = !!(history.state && history.state.suOv); return; }
+    if (e.state && e.state.suOv) { history.back(); return; }
+    if (onDead) { onDead = false; history.back(); }
+  });
   function route() {
-    savePos();
+    savePos(); onDead = false;
+    while (OV.length) { var ov = OV.pop(); try { ov.close(true); } catch (x) {} }
     var kh = keyHere(); curKey = kh.k;
     clearViewSubs();
     var parts = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0].split('/');
@@ -782,11 +805,12 @@
   function sheet(html, onReady) {
     var bg = document.createElement('div'); bg.className = 'sheet-bg';
     bg.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><button class="icon-btn sheet-x" aria-label="Fermer">' + I.close + '</button>' + html + '</div>';
-    var closed = false, close = function () { if (closed) return; closed = true; bg.remove(); unlockScroll(); document.removeEventListener('keydown', onKey); };
+    var ov = null, closed = false, close = function () { if (closed) return; closed = true; bg.remove(); unlockScroll(); document.removeEventListener('keydown', onKey); if (window.SU_OVER) window.SU_OVER.done(ov); };
     var onKey = function (e) { if (e.key === 'Escape') close(); };
     bg.addEventListener('click', function (e) { if (e.target === bg) close(); });
     document.addEventListener('keydown', onKey);
     document.body.appendChild(bg); lockScroll();
+    if (window.SU_OVER) ov = window.SU_OVER.open(close);
     bg.querySelector('.sheet-x').onclick = close;
     var first = bg.querySelector('input,select,.sheet .btn'); if (first) first.focus();
     onReady(bg.querySelector('.sheet'), close);

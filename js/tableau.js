@@ -351,14 +351,22 @@
   function o0legacy(x) { return x && x.o && x.o.legacyIn; }
 
   /* Les tuiles se déplient vers le bas, comme la boîte des alertes. Une seule ouverte à la fois ; un clic ailleurs ou Échap referme. */
+  var panOv = null;
   function closePanels(keep) {
     document.querySelectorAll('.db-rp').forEach(function (p) { if (p === keep || p.hidden) return; p.hidden = true; p.innerHTML = ''; var b = p.parentNode.querySelector('.db-t'); if (b) b.setAttribute('aria-expanded', 'false'); });
+    if (!keep && panOv && window.SU_OVER) { var o = panOv; panOv = null; window.SU_OVER.done(o); }
+    document.body.classList.toggle('db-rp-on', !!keep);
   }
   function togglePanel(B, P, html) {
     if (!B || !P) return;
     var open = P.hidden; closePanels(P);
     P.innerHTML = open ? html : ''; P.hidden = !open; B.setAttribute('aria-expanded', String(open));
+    if (!open && panOv && window.SU_OVER) { var o0 = panOv; panOv = null; window.SU_OVER.done(o0); }
+    document.body.classList.toggle('db-rp-on', open);
     if (open) {
+      /* Sur téléphone : le détail prend tout l'écran, avec une croix ; la touche Retour le ferme. */
+      var hd = P.querySelector('.db-rp-h'); if (hd && !hd.querySelector('.db-rp-x')) { var x = document.createElement('button'); x.type = 'button'; x.className = 'db-rp-x'; x.setAttribute('aria-label', 'Fermer'); x.innerHTML = '&times;'; x.onclick = function (e) { e.stopPropagation(); closePanels(); }; hd.appendChild(x); }
+      if (!panOv && window.SU_OVER) panOv = window.SU_OVER.open(function () { panOv = null; closePanels(); });
       /* Le panneau s'aligne du côté où il a de la place. */
       var g = B.closest('.db-tiles'), gr = g ? g.getBoundingClientRect() : { left: 0, right: window.innerWidth }, br = B.getBoundingClientRect(), w = Math.max(br.width, 440);
       var toRight = br.left + w <= gr.right + 2; P.style.left = toRight ? '0' : 'auto'; P.style.right = toRight ? 'auto' : '0'; P.classList.toggle('db-rp-l', toRight);
@@ -405,7 +413,11 @@
   function alertBox(el) {
     var a = A(), esc = a.esc, I = a.I || {}, can = a.can || function () { return false; }, S = a.S || {}, R = {};
     var b = el.querySelector('#dbAlB'), p = el.querySelector('#dbAlP'), v = el.querySelector('#dbAlV'); if (!b) return;
-    var open = function (on) { p.hidden = v.hidden = !on; b.setAttribute('aria-expanded', on); document.body.classList.toggle('db-al-on', on); };
+    var alOv = null, open = function (on, fromBack) {
+      p.hidden = v.hidden = !on; b.setAttribute('aria-expanded', on); document.body.classList.toggle('db-al-on', on);
+      if (on && !alOv && window.SU_OVER) alOv = window.SU_OVER.open(function () { alOv = null; open(false, true); });
+      if (!on && alOv && window.SU_OVER) { var o = alOv; alOv = null; if (!fromBack) window.SU_OVER.done(o); }
+    };
     b.onclick = function () { open(p.hidden); }; v.onclick = el.querySelector('#dbAlX').onclick = function () { open(false); };
     document.addEventListener('keydown', function k(e) { if (!document.body.contains(p)) return document.removeEventListener('keydown', k); if (e.key === 'Escape') open(false); });
     var T = [
