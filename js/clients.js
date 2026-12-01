@@ -4,7 +4,7 @@
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
   var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', avoir: 'Avoir (déduit de la dette)', cheque: 'Chèque', echange: 'Échange' };
-  var st = { q: '', f: 'tous' };
+  var st = { q: '', f: 'tous' }, LC = {};
   function A() { return window.SU; }
   function keyOf(phone) { var d = String(phone || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
   function prettyPhone(k) { var d = String(k || ''); if (d.indexOf('ancien-') === 0) return 'pas de téléphone'; if (d.indexOf('221') === 0 && d.length === 12) d = d.slice(3); return d.replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4'); }
@@ -234,7 +234,8 @@
       '<label class="search">' + a.I.search + '<input id="cq" type="search" placeholder="Nom ou téléphone" aria-label="Chercher un client" value="' + esc(st.q) + '"></label>' +
       '<div class="chips" id="cF">' + [['tous', 'Tous'], ['doivent', 'Me doivent'], ['retard', 'En retard (+30 jours)']].map(function (c) { return '<button class="chip' + (st.f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       '<div class="card list" id="cList"><div class="empty">Chargement…</div></div></div>');
-    var cl = {}, debts = null, vehs = [];
+    /* On garde les données de la dernière visite : au Retour, la liste s'affiche tout de suite à l'endroit où on l'avait laissée. */
+    var cl = LC.cl || {}, debts = LC.debts || null, vehs = LC.vehs || [];
     var draw = function () {
       var el = document.getElementById('cList'); if (!el || !debts) return;
       var map = {}, docsOf = {};
@@ -266,9 +267,10 @@
     document.getElementById('cq').oninput = function (e) { st.q = e.target.value; draw(); };
     document.getElementById('cF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; st.f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var ad = document.getElementById('cAdd'); if (ad) ad.onclick = function () { editClient(null); };
-    a.sub(a.db.collection('clients').onSnapshot(function (q) { cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); draw(); var n = a.S.owner ? dupGroups(cl).length : 0, b = document.getElementById('cDup'); if (b) { b.hidden = !n; b.textContent = n + ' doublon(s) à vérifier'; } }, function () {}));
-    a.sub(a.db.collection('vehicles').onSnapshot(function (q) { vehs = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; vehs.push(x); }); draw(); }, function () {}));
-    watchDebts(function (d) { debts = d; draw(); });
+    if (LC.cl && LC.debts) draw();
+    a.sub(a.db.collection('clients').onSnapshot(function (q) { cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); LC.cl = cl; draw(); var n = a.S.owner ? dupGroups(cl).length : 0, b = document.getElementById('cDup'); if (b) { b.hidden = !n; b.textContent = n + ' doublon(s) à vérifier'; } }, function () {}));
+    a.sub(a.db.collection('vehicles').onSnapshot(function (q) { vehs = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; vehs.push(x); }); LC.vehs = vehs; draw(); }, function () {}));
+    watchDebts(function (d) { debts = d; LC.debts = d; draw(); });
   };
 
   // ---------- Doublons : le gérant décide, une fois ----------

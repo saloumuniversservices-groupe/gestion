@@ -56,7 +56,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '241';
+  var APP_V = '242';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -581,10 +581,12 @@
     var t0 = Date.now();
     restoreT = setInterval(function () {
       var c = document.querySelector('.content'), h = Math.max(document.documentElement.scrollHeight, c ? c.scrollHeight : 0);
-      if (h >= y + window.innerHeight * 0.6 || Date.now() - t0 > 3000) { clearInterval(restoreT); restoreT = 0; window.scrollTo(0, y); if (c && c.scrollHeight > c.clientHeight) c.scrollTop = y; }
+      if (h >= y + window.innerHeight * 0.6 || Date.now() - t0 > 8000) { clearInterval(restoreT); restoreT = 0; window.scrollTo(0, y); if (c && c.scrollHeight > c.clientHeight) c.scrollTop = y; }
     }, 80);
   }
   window.SU_KEEP = function () { savePos(); };
+  /* Si on touche l'écran pendant que la page revient à sa place, on laisse la main : l'écran ne saute plus tout seul. */
+  ['touchstart', 'wheel'].forEach(function (ev) { window.addEventListener(ev, function () { if (restoreT) { clearInterval(restoreT); restoreT = 0; } }, { passive: true }); });
   /* Fenêtres par-dessus la page (fiches, détails, alertes) sur téléphone : elles prennent tout l'écran,
      et la touche Retour du téléphone les ferme et laisse la page là où elle était, au lieu de quitter la page.
      Chaque fenêtre ouverte ajoute un pas dans l'historique ; si on la ferme avec la croix, ce pas devient « vide »
