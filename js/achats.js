@@ -269,6 +269,7 @@
     };
     var movesOk = false, fresh = C.upto > Date.now() - M30 + 1000 && Object.keys(C.days).length > 0;
     if (fresh) { sumSold(); movesOk = true; }
+    else { var e0 = document.querySelector('#rL .empty'); if (e0) e0.textContent = 'Calcul… La première fois sur ce téléphone, cela prend quelques secondes ; ensuite c\'est presque immédiat.'; }
     var privOk = false, gate = ready; ready = function () { if (movesOk && privOk) gate(); };
     a.db.collection('stockMoves').where('at', '>', firebase.firestore.Timestamp.fromMillis(C.upto)).get().then(function (q) {
       var mx = C.upto;
