@@ -3,6 +3,7 @@
 (function () {
   var A = function () { return window.SU; };
   var SITE = 'saloumuniversservices-groupe.com', SHOP = 'https://' + SITE + '/boutique-auto.html';
+  var WA = '76 628 96 24'; /* numéro WhatsApp de l'entreprise pour nous écrire */
   var RED = [200, 16, 30], INK = [22, 22, 24], MID = [95, 98, 104], SOFT = [246, 246, 247], LINE = [226, 227, 230], GREEN = [22, 128, 61], WHITE = [255, 255, 255];
 
   var pdfLib = null, qrLib = null;
@@ -120,6 +121,7 @@
           g.font('normal', 7.6, [210, 210, 214]);
           g.txt([C.address].concat((C.contacts || []).map(function (c) { return c[0] + ' ' + c[1]; })).concat([C.email]).filter(Boolean).join('   ·   '), L, 283);
           g.txt([C.rccm ? 'RC ' + C.rccm : '', C.ninea ? 'NINEA ' + C.ninea : ''].filter(Boolean).join('   ·   '), L, 287.5);
+          g.font('bold', 9, WHITE); g.txt('WhatsApp : ' + WA, R, 278, { align: 'right' }); g.font('normal', 7.6, [210, 210, 214]);
           g.txt([C.bank ? 'Banque : ' + C.bank : '', SITE].filter(Boolean).join('   ·   '), L, 292);
           g.txt(ref + '  ·  page ' + i + '/' + n, R, 292, { align: 'right' });
         }
@@ -127,7 +129,7 @@
       };
       g.payText = function () {
         var P = (window.SU_SHOP && window.SU_SHOP.pay) || {}, w = (P.wave && P.wave.number) || (window.SU_SHOP && window.SU_SHOP.wave) || '77 948 36 90', o = P.om && P.om.number;
-        return 'Paiement en espèces, ou à distance par Wave' + (o && o !== w ? ' au ' + w + ' ou Orange Money au ' + o : ' ou Orange Money au ' + w) + ', avec votre nom en motif. Pour toute question : ' + (C.contacts || []).map(function (c) { return c[0] + ' ' + c[1]; }).join(' ou ') + '.';
+        return 'Paiement en espèces, ou à distance par Wave' + (o && o !== w ? ' au ' + w + ' ou Orange Money au ' + o : ' ou Orange Money au ' + w) + ', avec votre nom en motif. Pour toute question : ' + (C.contacts || []).map(function (c) { return c[0] + ' ' + c[1]; }).join(' ou ') + '. Sur WhatsApp : ' + WA + '.';
       };
       return g;
     });
