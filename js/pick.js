@@ -66,12 +66,11 @@
         if (k === 'new') { st.vehNew = true; $('.pk-vf').hidden = false; $('.pk-vsum').hidden = true; setF({ plate: '', brand: '', model: '', vin: '', fuel: '' }); F('plate').focus(); }
         else {
           var x = L[+k]; st.veh = x; setF({ plate: x.plate || x.id, brand: x.brand || '', model: x.model || '', vin: x.vin || '', fuel: x.fuel || '' });
-          $('.pk-vlw').hidden = true; $('.pk-vf').hidden = true;
+          $('.pk-vf').hidden = true; /* la liste reste visible : on peut toujours choisir « Nouveau véhicule » */
           var sm = $('.pk-vsum'); sm.hidden = false;
-          sm.innerHTML = '<div class="note pk-sel"><span class="plate">' + esc(x.plate || x.id) + '</span><span class="grow"><b>' + esc([x.brand, x.model, x.year].filter(Boolean).join(' ') || 'Véhicule') + '</b>' + ([x.fuel, x.vin ? 'VIN ' + x.vin : ''].filter(Boolean).length ? '<br><span class="small">' + esc([x.fuel, x.vin ? 'VIN ' + x.vin : ''].filter(Boolean).join(' · ')) + '</span>' : '') + '</span><button type="button" class="btn sm ghost pk-vmod">Modifier</button><button type="button" class="btn sm ghost pk-vch">Autre véhicule</button></div>';
+          sm.innerHTML = '<div class="note pk-sel"><span class="plate">' + esc(x.plate || x.id) + '</span><span class="grow"><b>' + esc([x.brand, x.model, x.year].filter(Boolean).join(' ') || 'Véhicule') + '</b>' + ([x.fuel, x.vin ? 'VIN ' + x.vin : ''].filter(Boolean).length ? '<br><span class="small">' + esc([x.fuel, x.vin ? 'VIN ' + x.vin : ''].filter(Boolean).join(' · ')) + '</span>' : '') + '</span><button type="button" class="btn sm ghost pk-vmod">Modifier</button></div>';
           sm.querySelector('.pk-vmod').onclick = function () { $('.pk-vf').hidden = false; };
           if (!x.plate) { $('.pk-vf').hidden = false; F('plate').focus(); }
-          sm.querySelector('.pk-vch').onclick = function () { st.veh = null; sm.hidden = true; $('.pk-vf').hidden = true; $('.pk-vlw').hidden = false; vl.querySelectorAll('.vh-row').forEach(function (y) { y.classList.remove('on'); }); if (opts.onChange) opts.onChange(get()); };
         }
         if (opts.onChange) opts.onChange(get());
       };
