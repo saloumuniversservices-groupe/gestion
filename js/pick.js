@@ -10,11 +10,20 @@
   function load() {
     if (CACHE.c && Date.now() - CACHE.t < 120e3) return Promise.resolve(CACHE);
     var db = A().db, all = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
-    return Promise.all([all(db.collection('clients')), all(db.collection('vehicles'))]).then(function (r) { CACHE = { c: r[0].filter(function (c) { return !c.mergedInto; }), v: r[1], t: Date.now() }; return CACHE; });
+    return Promise.all([all(db.collection('clients')), all(db.collection('vehicles'))]).then(function (r) { CACHE = { all: r[0], c: r[0].filter(function (c) { return !c.mergedInto; }), v: r[1], t: Date.now() }; return CACHE; });
   }
   function keyOf(p) { return window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(p) : String(p || '').replace(/\D/g, ''); }
   function plateN(p) { return String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
   function nameOf(c) { return (window.SU_CLIENTS && window.SU_CLIENTS.personOf ? window.SU_CLIENTS.personOf(c) : '') || [c.lastName, c.firstName].filter(Boolean).join(' ') || c.name || ''; }
+  /* Véhicules d'un client : fiches véhicule enregistrées + voitures écrites dans le nom de ses fiches (ancien logiciel). */
+  function vehiclesOf(key, name, all) {
+    var C = all || CACHE, n = norm(name), out = [], seen = {};
+    var add = function (v) { var k = plateN(v.plate) || norm(v.model); if (!k || seen[k]) return; seen[k] = 1; out.push(v); };
+    (C.v || []).forEach(function (v) { if ((key && v.clientKey === key) || (!key && n && norm(v.clientName) === n)) add(v); });
+    var P = window.SU_CLIENTS && window.SU_CLIENTS.parseName;
+    if (P && key) (C.all || C.c || []).forEach(function (c) { if (c.id !== key && c.mergedInto !== key) return; var car = P(c.name).car; if (car && (car.plate || car.desc)) add({ id: '', plate: car.plate || '', model: car.desc || '', fromName: true }); });
+    return out;
+  }
   function norm(x) { return String(x || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
 
   /* opts : vehicle = 'none' | 'optional' | 'required' ; init = { name, phone, plate } (client déjà connu, ex. devis) */
@@ -34,10 +43,7 @@
         inp('vin', 'N° de châssis (VIN)', ' maxlength="17" style="text-transform:uppercase"') + '</div></div>') + '</div>';
     var $ = function (s) { return root.querySelector(s); }, F = function (k) { return root.querySelector('[data-k="' + k + '"]'); };
     var setF = function (o) { Object.keys(o).forEach(function (k) { var e = F(k); if (e && o[k] != null) e.value = o[k]; }); };
-    var vehsOf = function (key, name) {
-      var n = norm(name);
-      return (CACHE.v || []).filter(function (v) { return (key && v.clientKey === key) || (!key && n && norm(v.clientName) === n); });
-    };
+    var vehsOf = function (key, name) { return vehiclesOf(key, name); };
     var showVeh = function () {
       if (vmode === 'none') return;
       var box = $('.pk-v'), key = st.client ? (st.client.id && /^221\d{9}$/.test(st.client.id) ? st.client.id : keyOf(st.client.phone)) : '';
@@ -64,6 +70,7 @@
           var sm = $('.pk-vsum'); sm.hidden = false;
           sm.innerHTML = '<div class="note pk-sel"><span class="plate">' + esc(x.plate || x.id) + '</span><span class="grow"><b>' + esc([x.brand, x.model, x.year].filter(Boolean).join(' ') || 'Véhicule') + '</b>' + ([x.fuel, x.vin ? 'VIN ' + x.vin : ''].filter(Boolean).length ? '<br><span class="small">' + esc([x.fuel, x.vin ? 'VIN ' + x.vin : ''].filter(Boolean).join(' · ')) + '</span>' : '') + '</span><button type="button" class="btn sm ghost pk-vmod">Modifier</button><button type="button" class="btn sm ghost pk-vch">Autre véhicule</button></div>';
           sm.querySelector('.pk-vmod').onclick = function () { $('.pk-vf').hidden = false; };
+          if (!x.plate) { $('.pk-vf').hidden = false; F('plate').focus(); }
           sm.querySelector('.pk-vch').onclick = function () { st.veh = null; sm.hidden = true; $('.pk-vf').hidden = true; $('.pk-vlw').hidden = false; vl.querySelectorAll('.vh-row').forEach(function (y) { y.classList.remove('on'); }); if (opts.onChange) opts.onChange(get()); };
         }
         if (opts.onChange) opts.onChange(get());
@@ -152,5 +159,5 @@
     }
     return { get: get, check: check, save: save, reset: reset };
   }
-  window.SU_PICK = { mount: mount, plateN: plateN };
+  window.SU_PICK = { mount: mount, plateN: plateN, load: load, vehiclesOf: vehiclesOf };
 })();

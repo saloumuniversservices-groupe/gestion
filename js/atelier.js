@@ -194,8 +194,8 @@
         var picked = !!(r.clientName || r.lastName) || !isNew, C = window.SU_CLIENTS || {};
         var showVeh = function (key) {
           var box = $('nCv'); if (!box || !key || key.length < 11) return;
-          a.db.collection('vehicles').where('clientKey', '==', key).get().then(function (q) {
-            var L = []; q.forEach(function (d) { var v = d.data(); v.id = d.id; L.push(v); });
+          window.SU_PICK.load().then(function () {
+            var L = window.SU_PICK.vehiclesOf(key, '');
             if (!L.length) { box.innerHTML = '<div class="small muted" style="margin:4px 0 8px">Aucun véhicule connu pour ce client : écrivez le véhicule ci-dessous.</div>'; return; }
             /* Ses véhicules, une ligne chacun ; on touche la ligne et c'est rempli. */
             box.innerHTML = '<div class="small" style="margin:2px 0 6px"><b>Ses véhicules</b> : touchez le bon</div><div class="card list vh-list">' + L.map(function (v, i) {
@@ -204,11 +204,11 @@
             var pickV = function (k) {
               box.querySelectorAll('.vh-row').forEach(function (x) { x.classList.toggle('on', x.dataset.vh === String(k)); });
               if (k === 'new') { ['nP', 'nB', 'nM', 'nY', 'nV', 'nG', 'nK'].forEach(function (i) { $(i).value = ''; }); $('nF').value = ''; $('nVblk').hidden = false; $('nVx').hidden = false; $('nVsum').hidden = true; $('nFound').textContent = 'Nouveau véhicule : écrivez son matricule et ses informations.'; $('nP').focus(); return; }
-              var x = L[+k]; $('nP').value = x.plate || x.id; $('nB').value = x.brand || ''; $('nM').value = x.model || ''; $('nY').value = x.year || ''; $('nV').value = x.vin || ''; $('nG').value = x.engine || ''; $('nF').value = x.fuel || '';
+              var x = L[+k]; $('nP').value = x.plate || x.id || ''; $('nB').value = x.brand || ''; $('nM').value = x.model || ''; $('nY').value = x.year || ''; $('nV').value = x.vin || ''; $('nG').value = x.engine || ''; $('nF').value = x.fuel || '';
               $('nVx').hidden = true; $('nFound').textContent = '';
               $('nVsum').hidden = false; $('nVsum').innerHTML = '<div class="note nc-sel"><span class="plate">' + esc(x.plate || x.id) + '</span><span class="grow"><b>' + esc([x.brand, x.model, x.year].filter(Boolean).join(' ') || 'Véhicule') + '</b>' + ([x.fuel, x.vin ? 'VIN ' + x.vin : ''].filter(Boolean).length ? '<br><span class="small">' + esc([x.fuel, x.vin ? 'VIN ' + x.vin : ''].filter(Boolean).join(' · ')) + '</span>' : '') + '</span><button type="button" class="btn sm ghost" id="nVmod">Modifier</button></div>';
               $('nVmod').onclick = function () { $('nVx').hidden = false; $('nVsum').hidden = true; };
-              $('nK').focus();
+              if (!x.plate) { $('nFound').textContent = 'Écrivez le matricule de ce véhicule.'; $('nP').focus(); } else $('nK').focus();
             };
             box.querySelectorAll('.vh-row').forEach(function (b) { b.onclick = function () { pickV(b.dataset.vh); }; });
             if (L.length === 1) pickV(0);
