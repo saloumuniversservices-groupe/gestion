@@ -611,7 +611,7 @@ table td,table th{color:var(--encre)}
 .menu .mg-h>span,.menu>a>span:not(.count){white-space:normal;overflow:visible;line-height:1.2}
 /* Tableau de bord : bandeau aux couleurs de l'entreprise (vert), avec le logo en fond. */
 .db-top{position:relative;overflow:hidden;border-radius:18px;padding:16px 18px;color:#fff;background:linear-gradient(120deg,#12300e 0%,#24561c 55%,#3f8f2f 100%);box-shadow:0 8px 22px rgba(23,61,18,.28);border:1px solid #173d12}
-.db-top::before{content:"";position:absolute;right:-30px;top:50%;width:520px;height:202px;transform:translateY(-50%) rotate(-8deg) scale(1.5);background:url(../img/logo-su.png) center/contain no-repeat;filter:grayscale(1) invert(1);mix-blend-mode:screen;opacity:.16;pointer-events:none}
+.db-top::before{content:"";position:absolute;right:-30px;top:50%;width:520px;height:202px;transform:translateY(-50%) rotate(-8deg) scale(1.5);background:url(../img/logo-su-blanc.png) center/contain no-repeat;opacity:.16;pointer-events:none}
 .db-top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,#e8742c,#f5c043,#6dbb4f)}
 .db-top>*{position:relative;z-index:1}
 .db-top h1{color:#fff}
@@ -642,14 +642,14 @@ table td,table th{color:var(--encre)}
 /* Haut du menu aux couleurs de l'entreprise : logo, nom, puis le bouton « Tableau de bord » en vert. */
 .side .qs{display:none}
 .side-head{position:relative;overflow:hidden;margin:10px 10px 8px;padding:14px 12px;border-radius:16px;gap:12px;color:#fff;background:linear-gradient(120deg,#12300e 0%,#24561c 60%,#3f8f2f 100%);box-shadow:0 6px 16px rgba(23,61,18,.28)}
-.side-head::before{content:"";position:absolute;inset:0;background:url(../img/logo-su.png) 120% 50%/auto 260% no-repeat;filter:grayscale(1) invert(1);mix-blend-mode:screen;opacity:.14;pointer-events:none}
+.side-head::before{content:"";position:absolute;inset:0;background:url(../img/logo-su-blanc.png) 120% 50%/auto 260% no-repeat;opacity:.14;pointer-events:none}
 .side-head::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,#e8742c,#f5c043,#6dbb4f)}
 .side-head>*{position:relative;z-index:1}
 .side-head img{width:64px;background:#fff;border-radius:10px;padding:6px 7px;box-shadow:0 2px 6px rgba(0,0,0,.25)}
 .side-head .acct{color:#fff;font-size:17px;font-weight:700;white-space:normal;line-height:1.15}
 .side-head .icon-btn{color:#fff}
 .menu>a[href="#/accueil"]{position:relative;overflow:hidden;border-color:#173d12;background:linear-gradient(120deg,#173d12 0%,#24561c 55%,#3f8f2f 100%);color:#fff;box-shadow:0 2px 0 #12300e,0 4px 10px rgba(23,61,18,.25);font-weight:600;min-height:52px}
-.menu>a[href="#/accueil"]::before{content:"";position:absolute;inset:0;background:url(../img/logo-su.png) 108% 50%/auto 210% no-repeat;filter:grayscale(1) invert(1);mix-blend-mode:screen;opacity:.2;pointer-events:none}
+.menu>a[href="#/accueil"]::before{content:"";position:absolute;inset:0;background:url(../img/logo-su-blanc.png) 108% 50%/auto 210% no-repeat;opacity:.2;pointer-events:none}
 .menu>a[href="#/accueil"]>*{position:relative;z-index:1}
 .menu>a[href="#/accueil"]:hover{background:linear-gradient(120deg,#1d4a17,#2c6a22 55%,#4aa238);border-color:#173d12}
 .menu>a[href="#/accueil"].on{background:linear-gradient(120deg,#173d12 0%,#24561c 55%,#3f8f2f 100%);color:#fff;border-color:#f5c043;box-shadow:0 0 0 2px #f5c043,0 4px 10px rgba(23,61,18,.3)}
@@ -659,7 +659,7 @@ table td,table th{color:var(--encre)}
 .item .x-btn{margin-left:6px}
 /* Boîte des alertes : le logo de l'entreprise en fond, comme le bandeau */
 .db-alb{overflow:hidden}
-.db-alb::before,.db-top .db-alb::before{inset:0;right:0;top:0;width:auto;height:auto;border-radius:0;background:url(../img/logo-su.png) 78% 50%/auto 210% no-repeat;filter:grayscale(1) invert(1);mix-blend-mode:screen;opacity:.26;pointer-events:none}
+.db-alb::before,.db-top .db-alb::before{inset:0;right:0;top:0;width:auto;height:auto;border-radius:0;background:url(../img/logo-su-blanc.png) 78% 50%/auto 210% no-repeat;opacity:.26;pointer-events:none}
 .db-alb::after,.db-top .db-alb::after{display:none}
 /* Le logo en entier dans la boîte des alertes */
 .db-alb::before,.db-top .db-alb::before{background:url(../img/logo-su.png) calc(100% - 34px) 50%/auto 82% no-repeat;opacity:.3}
@@ -774,7 +774,7 @@ html[data-theme=dark] .content:has(.db-top) .topbar .tb-menu,html[data-theme=dar
 .menu>a[href="#/accueil"]::before{background:url(../img/logo-su.png) calc(100% - 12px) 50%/auto 80% no-repeat;opacity:.26}
 .side-head::before{background:url(../img/logo-su.png) calc(100% - 10px) 50%/auto 78% no-repeat;opacity:.2}
 .tb-mh{position:relative;overflow:hidden}
-.tb-mh::before{content:"";position:absolute;inset:0;background:url(../img/logo-su.png) calc(100% - 10px) 50%/auto 80% no-repeat;filter:grayscale(1) invert(1);mix-blend-mode:screen;opacity:.22;pointer-events:none}
+.tb-mh::before{content:"";position:absolute;inset:0;background:url(../img/logo-su-blanc.png) calc(100% - 10px) 50%/auto 80% no-repeat;opacity:.22;pointer-events:none}
 .tb-mh>*{position:relative;z-index:1}
 @media (min-width:1200px){.layout:has(.db-top) .side-head::before{display:none}}
 @media (min-width:900px){.layout.fold .side-head::before,.layout.fold .menu>a[href="#/accueil"]::before{display:none}}
@@ -1171,12 +1171,12 @@ body.su-ro .tb-pos{display:none!important}
 .meal.on .meal-i{filter:none;opacity:1}
 /* Cartes de l'accueil comme la carte des alertes : vert, logo de l'entreprise en fond ; disparaissent après 15 s */
 .motiv,.motiv-aprem,.motiv-soir{position:relative;overflow:hidden;background:linear-gradient(135deg,#2f7d32 0%,#1f6324 55%,#14481a 100%);border-radius:16px;transition:opacity .45s,transform .45s}
-.motiv::before{content:"";position:absolute;inset:0;background:url(../img/logo-su.png) calc(100% - 24px) 50%/auto 82% no-repeat;filter:grayscale(1) invert(1);mix-blend-mode:screen;opacity:.28;pointer-events:none}
+.motiv::before{content:"";position:absolute;inset:0;background:url(../img/logo-su-blanc.png) calc(100% - 24px) 50%/auto 82% no-repeat;opacity:.28;pointer-events:none}
 .motiv>*{position:relative;z-index:1}
 .motiv-small{background:#f2f6f0;border-radius:12px;padding:10px 12px;margin-top:8px;font-size:14px}.motiv-small b{display:block;color:#24561c;margin-bottom:2px}
 .meal{transition:opacity .45s,transform .45s}
 .meal-b{position:relative;overflow:hidden;background:linear-gradient(135deg,#9aa39a,#7c857c);color:#fff;border:0;cursor:not-allowed}
-.meal-b::before{content:"";position:absolute;inset:0;background:url(../img/logo-su.png) calc(100% - 20px) 50%/auto 78% no-repeat;filter:grayscale(1) invert(1);mix-blend-mode:screen;opacity:.26;pointer-events:none}
+.meal-b::before{content:"";position:absolute;inset:0;background:url(../img/logo-su-blanc.png) calc(100% - 20px) 50%/auto 78% no-repeat;opacity:.26;pointer-events:none}
 .meal-b>*{position:relative;z-index:1}.meal-i{filter:none;opacity:1}
 .meal.on .meal-b{background:linear-gradient(135deg,#2f7d32 0%,#1f6324 55%,#14481a 100%);border-bottom:3px solid #f5c043;cursor:pointer}
 .meal.on .meal-i{animation:suRing 2.4s ease-in-out infinite}
