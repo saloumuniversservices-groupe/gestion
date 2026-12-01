@@ -1,7 +1,8 @@
-/* Messages WhatsApp : ce que deviennent les rappels envoyés (livré, lu, échec) et les réponses des clients.
-   Les rapports viennent de Meta, gardés par le relais pendant 30 jours. Page pour lire seulement :
-   on rappelle ou on répond au client depuis le téléphone.
-   Accès : le gérant et le comptable (comme les rappels). */
+/* Messages WhatsApp : la messagerie du numéro de l'entreprise, rangée comme une application de discussion.
+   À gauche la liste des discussions et les contacts ; à droite la discussion, avec ce que le client a écrit,
+   ce que l'entreprise a envoyé (réponses, rappels, rendez-vous) et l'état de chaque message (envoyé, livré, lu, échec).
+   Les messages viennent de Meta, gardés par le relais pendant 30 jours.
+   Accès : le gérant, le comptable, et ceux que le gérant a choisis. Répondre : le gérant et ceux qu'il a cochés. */
 (function () {
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
@@ -50,74 +51,121 @@
     inc.forEach(function (r) { var k = String(r.from); (th[k] || (th[k] = { key: k, name: '', lines: [], lastIn: 0 })).lines.push({ me: false, text: r.text, type: r.type, t: r.t }); if (r.name) th[k].name = r.name; if (r.t > th[k].lastIn) th[k].lastIn = r.t; });
     Object.keys(sent).forEach(function (id) { var o = sent[id], k = String(o.to); if (!th[k]) return; th[k].lines.push({ me: true, text: o.text, by: o.by, t: o.t, status: (out[id] || {}).status || 'sent', err: (out[id] || {}).err }); });
     var threads = Object.keys(th).map(function (k) { th[k].lines.sort(function (x, y) { return x.t - y.t; }); return th[k]; }).sort(function (x, y) { return y.lastIn - x.lastIn; });
-    return { msgs: msgs, inc: inc, threads: threads };
+    /* Toutes les discussions, comme dans une messagerie : par numéro, ce qui est reçu et tout ce qui est parti (réponses, rappels, rendez-vous). */
+    var all = {}, T2 = function (k) { return all[k] || (all[k] = { key: k, name: '', lines: [], lastIn: 0, last: 0, fail: false }); };
+    inc.forEach(function (r) { var t = T2(String(r.from)); t.lines.push({ me: false, text: r.text, type: r.type, t: r.t }); if (r.name) t.name = r.name; if (r.t > t.lastIn) t.lastIn = r.t; });
+    Object.keys(sent).forEach(function (id) { var o = sent[id], st = out[id] || {}; T2(String(o.to)).lines.push({ me: true, text: o.text, by: o.by, tpl: o.tpl, t: o.t, status: st.status || 'sent', err: st.err }); });
+    Object.keys(out).forEach(function (id) { var m = out[id]; if (sent[id] || !m.status || !m.to) return; T2(String(m.to)).lines.push({ me: true, text: '', tpl: 'ancien', t: m.first, status: m.status, err: m.err }); });
+    var chats = Object.keys(all).map(function (k) { var t = all[k]; t.lines.sort(function (x, y) { return x.t - y.t; }); var l = t.lines[t.lines.length - 1]; t.last = l ? l.t : 0; t.fail = !!(l && l.me && l.status === 'failed'); return t; }).sort(function (x, y) { return y.last - x.last; });
+    return { msgs: msgs, inc: inc, threads: threads, chats: chats };
   }
   window.SU_WAMSG = { sort: sort, why: why, allowed: allowed };
 
   window.SU_VIEWS.wamsg = function () {
     var a = A(), esc = a.esc, C = window.SU_CLIENTS;
     if (!allowed()) { a.shell('clients', '<div class="card"><div class="empty">Accès réservé.</div></div>'); return; }
-    a.shell('clients', '<div class="stack"><div class="head"><div><h1>Messages WhatsApp</h1><div class="muted">Ce que deviennent les rappels envoyés aux clients, et leurs réponses. Les 30 derniers jours.</div></div><button class="btn sm" id="wmR">Actualiser</button></div><div id="wmBox"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
-    var names = {}, data = null, failed = '', canReply = !!a.S.owner || !!(a.S.staff && a.S.staff.waReply);
-    var nameOf = function (k, alt) { var c = names[k]; return (c && c.name) || alt || 'Client inconnu'; };
-    var kpi = function (t, v, cls) { return '<div class="card kpi"><div class="t">' + t + '</div><div class="v' + (cls ? ' ' + cls : '') + '">' + v + '</div></div>'; };
-    var draw = function () {
-      var el = document.getElementById('wmBox'); if (!el) return;
-      if (failed) { el.innerHTML = '<div class="card"><div class="empty">' + esc(failed) + '</div></div>'; return; }
-      if (!data) return;
-      var n = { sent: 0, delivered: 0, read: 0, failed: 0 };
-      data.msgs.forEach(function (m) { n[m.status] = (n[m.status] || 0) + 1; });
-      var rows = data.msgs.map(function (m) {
-        var L = LABEL[m.status] || ['?', 'grey'], known = !!names[m.to];
-        return '<div class="item" style="display:flex;gap:10px;align-items:center;padding:10px 14px"><div class="grow" style="min-width:0"><b>' + esc(nameOf(m.to)) + '</b><div class="small ' + (m.status === 'failed' ? '' : 'muted') + '"' + (m.status === 'failed' ? ' style="color:#a8261d"' : '') + '>' +
-          (m.status === 'failed' ? 'Échec : ' + esc(why(m.err)) : esc(C.prettyPhone(m.to)) + ' · ' + esc(when(m.first))) + '</div>' +
-          (m.status === 'failed' ? '<div class="small muted">' + esc(C.prettyPhone(m.to)) + ' · ' + esc(when(m.first)) + '</div>' : '') + '</div>' +
-          (known ? '<a class="btn sm" href="#/clients/' + encodeURIComponent(m.to) + '">Fiche</a>' : '') +
-          '<span class="badge ' + L[1] + '">' + L[0] + '</span></div>';
-      }).join('');
-      var reps = data.threads.map(function (T) {
-        var known = !!names[T.key], open = Date.now() - T.lastIn < 24 * 3600e3;
-        var lines = T.lines.slice(-12).map(function (l) {
-          var body = l.text ? esc(l.text) : '<span class="muted">' + (l.type === 'image' ? 'Une photo' : l.type === 'audio' ? 'Un message vocal' : l.type === 'video' ? 'Une vidéo' : l.type === 'document' ? 'Un document' : 'Un message') + ' (à voir sur le téléphone)</span>';
-          var st = l.me ? (l.status === 'failed' ? ' · non parti : ' + esc(why(l.err)) : ' · ' + (LABEL[l.status] || ['Envoyé'])[0].toLowerCase()) : '';
-          return '<div style="display:flex;justify-content:' + (l.me ? 'flex-end' : 'flex-start') + '"><div style="max-width:85%;padding:8px 12px;border-radius:12px;background:' + (l.me ? '#e3f3dc' : '#f0f1ee') + ';color:#1c2319"><div style="font-size:16px;white-space:pre-wrap;word-break:break-word">' + body + '</div><div class="small" style="color:#5a6156;margin-top:2px">' + (l.me ? 'Nous' + (l.by ? ' (' + esc(String(l.by).split('@')[0]) + ')' : '') : 'Client') + ' · ' + esc(when(l.t)) + st + '</div></div></div>';
-        }).join('');
-        var box = !canReply ? '' : open
-          ? '<div class="row" style="gap:8px;align-items:flex-end"><textarea class="input grow" rows="2" maxlength="1000" placeholder="Écrire la réponse…" data-rt="' + esc(T.key) + '"></textarea><button class="btn" data-rs="' + esc(T.key) + '">Envoyer</button></div>'
-          : '<div class="small muted">Plus de 24 heures depuis son dernier message : WhatsApp ne permet plus de lui écrire d\'ici. Appelez-le.</div>';
-        return '<div class="card pad stack" style="gap:8px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>' + esc(nameOf(T.key, T.name)) + ' <span class="small muted" style="font-weight:400">' + esc(C.prettyPhone(T.key)) + '</span></b><span class="row" style="gap:8px">' + (known ? '<a class="btn sm" href="#/clients/' + encodeURIComponent(T.key) + '">Voir le client</a>' : '') + '<a class="btn sm" href="tel:+' + esc(String(T.key).replace(/\D/g, '')) + '">Appeler</a></span></div>' + lines + box + '</div>';
-      }).join('');
-      el.innerHTML = '<div class="stack"><div class="grid4">' + kpi('Envoyés', data.msgs.length) + kpi('Lus', n.read, 'ok') + kpi('Livrés, pas encore lus', n.delivered + n.sent) + kpi('Échecs', n.failed, n.failed ? 'warn' : '') + '</div>' +
-        '<div class="card"><div class="card-h">Rappels envoyés</div>' + (rows || '<div class="empty">Aucun rappel envoyé ces 30 derniers jours.</div>') + '</div>' +
-        '<div class="card-h" style="padding:0 2px">Discussions avec les clients</div>' + (reps || '<div class="card"><div class="empty">Aucune réponse reçue.</div></div>') +
-        '<div class="small muted">' + (canReply ? 'Vous pouvez répondre à un client pendant les 24 heures qui suivent son dernier message. ' : 'Pour répondre à un client, appelez-le. ') + '« Envoyé » veut dire que le message est parti mais que le téléphone du client ne l\'a pas encore reçu.</div></div>';
-      wire();
+    a.shell('clients', '<div class="wa" id="waRoot"><div class="wa-l"><div class="wa-top"><img class="wa-logo" src="img/wa-profil-96.png" alt="" width="44" height="44"><div class="grow"><b>Messages WhatsApp</b><div class="small">Numéro de l\'entreprise · 30 derniers jours</div></div><button class="wa-ib" id="wmR" title="Actualiser" aria-label="Actualiser"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button></div>' +
+      '<div class="wa-se"><input class="input" id="waQ" type="search" placeholder="Chercher un client ou un numéro" autocomplete="off"></div><div class="wa-tabs" id="waT"></div><div class="wa-list" id="waL"><div class="empty">Chargement…</div></div></div>' +
+      '<div class="wa-c" id="waC"><div class="wa-none">Choisissez une discussion dans la liste.</div></div></div>');
+    var names = {}, data = null, failed = '', canReply = !!a.S.owner || !!(a.S.staff && a.S.staff.waReply), canSend = !!a.S.owner || a.can(['patron', 'comptable']);
+    var tab = 'tout', cur = '', q = '', dues = {}, drafts = {};
+    var SEEN = {}; try { SEEN = JSON.parse(localStorage.getItem('su-wa-vu') || '{}') || {}; } catch (e) { SEEN = {}; }
+    var saveSeen = function () { try { localStorage.setItem('su-wa-vu', JSON.stringify(SEEN)); } catch (e) {} };
+    var nameOf = function (k, alt) { var c = names[k]; return (c && c.name) || alt || C.prettyPhone(k); };
+    var ini = function (n) { var w = String(n || '').replace(/[^A-Za-zÀ-ÿ ]/g, ' ').trim().split(/\s+/).filter(Boolean); return ((w[0] || '?').charAt(0) + (w[1] ? w[1].charAt(0) : (w[0] || '').charAt(1) || '')).toUpperCase(); };
+    var chatOf = function (k) { var l = (data ? data.chats : []).filter(function (t) { return t.key === k; })[0]; return l || { key: k, name: '', lines: [], lastIn: 0, last: 0 }; };
+    var unread = function (t) { var s = SEEN[t.key] || 0; return t.lines.filter(function (l) { return !l.me && l.t > s; }).length; };
+    var tick = function (l) { return l.status === 'failed' ? '' : '<span class="wa-tk' + (l.status === 'read' ? ' rd' : '') + '" title="' + (LABEL[l.status] || ['Envoyé'])[0] + '">' + (l.status === 'sent' ? '✓' : '✓✓') + '</span>'; };
+    var kind = function (l) { return l.text ? l.text : l.me ? (l.tpl === 'ancien' ? 'Message de l\'entreprise (rappel ou rendez-vous)' : 'Message de l\'entreprise') : (l.type === 'image' ? 'Une photo' : l.type === 'audio' ? 'Un message vocal' : l.type === 'video' ? 'Une vidéo' : l.type === 'document' ? 'Un document' : 'Un message') + ' (à voir sur le téléphone)'; };
+    var who = function (l) { return l.tpl === 'rappel' ? 'Rappel de solde' + (l.by === 'auto' ? ' automatique' : '') : l.tpl === 'rdv' ? 'Rendez-vous' : l.tpl === 'ancien' ? '' : l.by ? String(l.by).split('@')[0] : ''; };
+    var hour = function (ms) { return new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', hour: '2-digit', minute: '2-digit' }).format(new Date(ms)); };
+    var dayKey = function (ms) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(ms)); };
+    var dayLab = function (ms) { var k = dayKey(ms); return k === dayKey(Date.now()) ? 'Aujourd\'hui' : k === dayKey(Date.now() - 864e5) ? 'Hier' : new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(ms)); };
+    var short = function (ms) { var k = dayKey(ms); return k === dayKey(Date.now()) ? hour(ms) : k === dayKey(Date.now() - 864e5) ? 'hier' : k.slice(8, 10) + '/' + k.slice(5, 7); };
+    var match = function (k, n) { if (!q) return true; var s = (String(n || '') + ' ' + k + ' ' + C.prettyPhone(k)).toLowerCase(); return s.indexOf(q) > -1 || s.replace(/\s/g, '').indexOf(q.replace(/\s/g, '')) > -1; };
+
+    var drawList = function () {
+      var T = document.getElementById('waT'), L = document.getElementById('waL'); if (!T || !L) return;
+      var chats = data ? data.chats : [], nU = chats.filter(function (t) { return unread(t) > 0; }).length, nF = chats.filter(function (t) { return t.fail; }).length;
+      T.innerHTML = [['tout', 'Toutes'], ['nonlu', 'Non lues' + (nU ? ' ' + nU : '')], ['echec', 'Échecs' + (nF ? ' ' + nF : '')], ['contacts', 'Contacts']].map(function (x) { return '<button class="chip' + (tab === x[0] ? ' on' : '') + '" data-t="' + x[0] + '">' + x[1] + '</button>'; }).join('');
+      if (failed) { L.innerHTML = '<div class="empty">' + esc(failed) + '</div>'; return; }
+      if (!data) { L.innerHTML = '<div class="empty">Chargement…</div>'; return; }
+      var row = function (k, n, sub, right, badge, warn) { return '<button class="wa-it' + (k === cur ? ' sel' : '') + '" data-k="' + esc(k) + '"><span class="wa-av">' + esc(ini(n)) + '</span><span class="wa-g"><b>' + esc(n) + '</b><span class="wa-p' + (warn ? ' bad' : '') + '">' + sub + '</span></span><span class="wa-r">' + esc(right || '') + (badge ? '<i>' + badge + '</i>' : '') + '</span></button>'; };
+      var html = '';
+      if (tab === 'contacts') {
+        var cl = Object.keys(names).filter(function (k) { return /^\d{11,15}$/.test(k) && match(k, names[k].name); }).sort(function (x, y) { return String(names[x].name || '').localeCompare(String(names[y].name || ''), 'fr'); });
+        html = cl.slice(0, 300).map(function (k) { return row(k, names[k].name || C.prettyPhone(k), esc(C.prettyPhone(k)) + (dues[k] ? ' · doit ' + a.fmt(dues[k]) + ' F' : ''), '', 0); }).join('') + (cl.length > 300 ? '<div class="empty">Plus de 300 contacts : écrivez un nom dans la recherche.</div>' : '');
+        if (!cl.length) html = '<div class="empty">' + (q ? 'Aucun contact ne correspond.' : 'Aucun client avec un numéro de téléphone.') + '</div>';
+      } else {
+        var l = chats.filter(function (t) { return (tab !== 'nonlu' || unread(t) > 0) && (tab !== 'echec' || t.fail) && match(t.key, nameOf(t.key, t.name)); });
+        html = l.map(function (t) { var x = t.lines[t.lines.length - 1] || {}, u = unread(t); return row(t.key, nameOf(t.key, t.name), (x.me ? (x.status === 'failed' ? 'Non parti · ' : tick(x) + ' ') : '') + esc(String(kind(x)).replace(/\s+/g, ' ').slice(0, 70)), short(t.last), u, x.me && x.status === 'failed'); }).join('');
+        if (!l.length) html = '<div class="empty">' + (q ? 'Aucune discussion ne correspond.' : tab === 'nonlu' ? 'Tout est lu.' : tab === 'echec' ? 'Aucun échec.' : 'Aucun message ces 30 derniers jours.') + '</div>';
+      }
+      L.innerHTML = html;
     };
-    var wire = function () {
-      [].forEach.call(document.querySelectorAll('[data-rs]'), function (b) {
-        b.onclick = function () {
-          var k = b.dataset.rs, ta = document.querySelector('[data-rt="' + k + '"]'), txt = ta ? ta.value.trim() : '';
-          if (!txt) return a.toast('Écrivez la réponse d\'abord');
-          var W = ((window.SU_OPTS || {}).wa || {}); if (!W.phoneId) return a.toast('Le numéro d\'envoi n\'est pas réglé dans Paramètres');
-          b.disabled = true; b.textContent = 'Envoi…';
-          C.waCall('/wa/reply', { phoneId: W.phoneId, to: k, text: txt }).then(function () {
-            a.toast('Réponse envoyée'); a.log('relance', a.myName() + ' a répondu sur WhatsApp à ' + nameOf(k, C.prettyPhone(k)));
-            setTimeout(load, 1200);
-          }).catch(function (e) {
-            b.disabled = false; b.textContent = 'Envoyer';
-            a.toast(e && e.status === 403 ? 'Vous n\'avez pas le droit de répondre' : e && +e.code === 131047 ? 'Plus de 24 heures : WhatsApp refuse. Appelez le client.' : 'Non envoyé : ' + ((e && e.error) || 'erreur'));
-          });
-        };
-      });
+    var drawChat = function (keep) {
+      var el = document.getElementById('waC'), root = document.getElementById('waRoot'); if (!el) return;
+      root.classList.toggle('open', !!cur);
+      if (!cur) { el.innerHTML = '<div class="wa-none">Choisissez une discussion dans la liste.</div>'; return; }
+      var old = el.querySelector('#waTx'); if (old) drafts[cur] = old.value;
+      var T = chatOf(cur), n = nameOf(cur, T.name), known = !!names[cur], open = T.lastIn && Date.now() - T.lastIn < 24 * 3600e3, due = dues[cur] || 0, last = '';
+      var body = T.lines.map(function (l) {
+        var d = dayLab(l.t), sep = d !== last ? '<div class="wa-day">' + esc(d) + '</div>' : ''; last = d;
+        var w = l.me ? who(l) : '';
+        return sep + '<div class="wa-b ' + (l.me ? 'out' : 'in') + (l.me && l.status === 'failed' ? ' ko' : '') + '">' + (w ? '<div class="wa-w">' + esc(w) + '</div>' : '') + '<div class="wa-x' + (l.text ? '' : ' it') + '">' + esc(kind(l)) + '</div><div class="wa-h">' + esc(hour(l.t)) + (l.me ? ' ' + tick(l) : '') + '</div>' + (l.me && l.status === 'failed' ? '<div class="wa-e">Non parti : ' + esc(why(l.err)) + '</div>' : '') + '</div>';
+      }).join('') || '<div class="wa-day">Aucun message avec ce client ces 30 derniers jours.</div>';
+      var quick = (known ? '<a class="chip" href="#/clients/' + encodeURIComponent(cur) + '">Fiche du client</a>' : '') + (canSend && due > 0 && /^221\d{9}$/.test(cur) ? '<button class="chip" id="waRem">Rappel de solde</button>' : '') + (a.can(['atelier']) ? '<a class="chip" href="#/atelier/rdv">Rendez-vous</a>' : '') + '<a class="chip" href="tel:+' + esc(cur.replace(/\D/g, '')) + '">Appeler</a>';
+      var foot = '<div class="wa-q">' + quick + '</div>' + (!canReply ? '<div class="wa-lock">Vous pouvez lire les messages. Seul le gérant et les personnes qu\'il a choisies peuvent répondre.</div>'
+        : open ? '<div class="wa-in"><textarea class="input" id="waTx" rows="1" maxlength="1000" placeholder="Écrire un message…"></textarea><button class="wa-send" id="waGo" aria-label="Envoyer"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3 20v-6l10-2-10-2V4l19 8z"/></svg></button></div>'
+        : '<div class="wa-lock">' + (T.lastIn ? 'Ce client n\'a pas écrit depuis plus de 24 heures.' : 'Ce client n\'a pas encore écrit à l\'entreprise.') + ' WhatsApp permet seulement de lui envoyer un message déjà accepté par Meta (rappel de solde, rendez-vous). Dès qu\'il répond, vous pourrez lui écrire librement pendant 24 heures.</div>');
+      el.innerHTML = '<div class="wa-ch"><button class="wa-ib" id="waBk" aria-label="Retour à la liste"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="wa-av">' + esc(ini(n)) + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(n) + '</b><div class="small muted">' + esc(C.prettyPhone(cur)) + (due ? ' · doit ' + a.fmt(due) + ' F' : '') + '</div></div></div><div class="wa-m" id="waM">' + body + '</div>' + foot;
+      var M = el.querySelector('#waM'); if (M && !keep) M.scrollTop = M.scrollHeight;
+      el.querySelector('#waBk').onclick = function () { cur = ''; drawChat(); drawList(); };
+      var tx = el.querySelector('#waTx'), go = el.querySelector('#waGo');
+      if (tx) { tx.value = drafts[cur] || ''; var grow = function () { tx.style.height = 'auto'; tx.style.height = Math.min(140, tx.scrollHeight) + 'px'; }; tx.oninput = grow; grow(); }
+      if (go) go.onclick = function () {
+        var k = cur, txt = tx.value.trim(); if (!txt) return a.toast('Écrivez le message d\'abord');
+        var W = ((window.SU_OPTS || {}).wa || {}); if (!W.phoneId) return a.toast('Le numéro d\'envoi n\'est pas réglé dans Paramètres');
+        go.disabled = true;
+        C.waCall('/wa/reply', { phoneId: W.phoneId, to: k, text: txt }).then(function () {
+          drafts[k] = ''; a.log('relance', a.myName() + ' a répondu sur WhatsApp à ' + nameOf(k, C.prettyPhone(k)));
+          var t = chatOf(k); if (data && data.chats.indexOf(t) < 0) data.chats.unshift(t);
+          t.lines.push({ me: true, text: txt, by: a.S.email, t: Date.now(), status: 'sent' }); t.last = Date.now(); t.fail = false;
+          if (cur === k) { tx.value = ''; drawChat(); } drawList(); setTimeout(function () { load(true); }, 4000);
+        }).catch(function (e) {
+          go.disabled = false;
+          a.toast(e && e.status === 403 ? 'Vous n\'avez pas le droit de répondre' : e && +e.code === 131047 ? 'Plus de 24 heures : WhatsApp refuse d\'envoyer ce message.' : 'Non envoyé : ' + ((e && e.error) || 'erreur'));
+        });
+      };
+      var rb = el.querySelector('#waRem'); if (rb) rb.onclick = function () {
+        var k = cur, W = ((window.SU_OPTS || {}).wa || {}); if (!W.phoneId) return a.toast('Le numéro d\'envoi n\'est pas réglé dans Paramètres');
+        a.sheet('<h2>Envoyer le rappel de solde</h2><p class="muted" style="margin:0 0 10px">' + esc(n) + ' · ' + esc(C.prettyPhone(k)) + '<br>Montant calculé par le logiciel : <b>' + a.fmt(due) + ' F</b>.</p><div class="note">Le client reçoit le message de rappel accepté par Meta, avec ce montant.</div><button class="btn full" id="wrGo" style="margin-top:10px">Envoyer le rappel</button><button class="btn ghost full" id="wrNo" style="margin-top:8px">Fermer</button>', function (sh, close) {
+          sh.querySelector('#wrNo').onclick = close;
+          sh.querySelector('#wrGo').onclick = function () {
+            var b = this; b.disabled = true;
+            C.waCall('/wa/send', { phoneId: W.phoneId, to: k, name: n, amount: due, reply: W.reply || '77 948 36 90' }).then(function () {
+              a.db.collection('clients').doc(k).set({ lastReminder: Date.now(), reminders: ((names[k] || {}).reminders || 0) + 1, lastReminderBy: a.S.email, lastReminderDue: due, lastReminderHow: 'whatsapp-auto' }, { merge: true }).catch(function () {});
+              a.log('relance', a.myName() + ' a envoyé un rappel de solde WhatsApp à ' + n + ' (' + a.fmt(due) + ' F)'); close(); a.toast('Rappel envoyé'); setTimeout(function () { load(true); }, 2500);
+            }).catch(function (e) { b.disabled = false; a.toast(e && e.status === 403 ? 'Vous n\'avez pas le droit d\'envoyer un rappel' : 'Non envoyé : ' + ((e && e.error) || 'erreur')); });
+          };
+        });
+      };
     };
-    var load = function () {
-      failed = ''; data = null;
-      var el = document.getElementById('wmBox'); if (el) el.innerHTML = '<div class="card"><div class="empty">Chargement…</div></div>';
-      C.waCall('/wa/log').then(function (r) { canReply = !!r.reply; data = sort(r.items); draw(); })
-        .catch(function (e) { failed = e && e.status === 403 ? 'Accès réservé au gérant et aux personnes qu\'il a choisies.' : 'Impossible de lire les rapports pour le moment. Vérifiez la connexion puis appuyez sur Actualiser.'; draw(); });
+    var openChat = function (k) { cur = k; var t = chatOf(k); if (t.lastIn) { SEEN[k] = Math.max(SEEN[k] || 0, t.lastIn); saveSeen(); } drawChat(); drawList(); };
+    var load = function (quiet) {
+      if (!quiet) { failed = ''; data = null; drawList(); }
+      C.waCall('/wa/log').then(function (r) { canReply = !!r.reply; failed = ''; data = sort(r.items); if (cur) { var t = chatOf(cur); if (t.lastIn) { SEEN[cur] = Math.max(SEEN[cur] || 0, t.lastIn); saveSeen(); } } drawList(); if (!document.getElementById('waRoot')) return; drawChat(quiet && !!document.getElementById('waTx') && document.activeElement === document.getElementById('waTx')); })
+        .catch(function (e) { if (quiet) return; failed = e && e.status === 403 ? 'Accès réservé au gérant et aux personnes qu\'il a choisies.' : 'Impossible de lire les messages pour le moment. Vérifiez la connexion puis appuyez sur Actualiser.'; drawList(); });
     };
-    a.db.collection('clients').get().then(function (q) { q.forEach(function (d) { names[d.id] = d.data(); }); draw(); }).catch(function () {});
-    var b = document.getElementById('wmR'); if (b) b.onclick = load;
+    document.getElementById('waT').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; tab = b.dataset.t; drawList(); };
+    document.getElementById('waL').onclick = function (e) { var b = e.target.closest('[data-k]'); if (b) openChat(b.dataset.k); };
+    document.getElementById('waQ').oninput = function () { q = this.value.trim().toLowerCase(); drawList(); };
+    document.getElementById('wmR').onclick = function () { load(); };
+    a.db.collection('clients').get().then(function (qs) { qs.forEach(function (d) { names[d.id] = d.data(); }); drawList(); if (cur) drawChat(true); }).catch(function () {});
+    /* Ce que chaque client doit, calculé depuis les factures (pour ceux qui ont le droit de le voir). */
+    if (canSend && C.debts) C.debts().then(function (d) { (d.sales || []).forEach(function (s) { if (s.status === 'annulee' || !(s.left > 0)) return; var k = s.clientKey || C.keyOf(s.client && s.client.phone); if (k) dues[k] = (dues[k] || 0) + s.left; }); drawList(); if (cur) drawChat(true); }).catch(function () {});
     load();
+    /* Les nouveaux messages arrivent tout seuls, sans appuyer sur Actualiser. */
+    var iv = setInterval(function () { if (!document.getElementById('waRoot')) return clearInterval(iv); if (!document.hidden) load(true); }, 30000);
   };
 })();

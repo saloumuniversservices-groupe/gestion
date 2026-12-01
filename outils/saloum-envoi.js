@@ -194,7 +194,13 @@ const clean = (v, n) => String(v || '').replace(/[\n\r\t]+/g, ' ').replace(/\s{2
 // ---------- Rappels automatiques à l'heure dite, sans ouvrir le logiciel ----------
 // Le relais lit lui-même la base avec une clé de service Google (secret GCP_SA : le fichier JSON entier), refait le calcul
 // « qui doit combien » exactement comme le logiciel, puis envoie. Réglages : settings/options → wa (jours, dates, heure, à qui, délai).
-async function sendReminder(env, phoneId, to, name, amount, reply) {
+/* Garde une trace de ce que l'entreprise a envoyé (texte, qui, quand), pour l'afficher dans la page Messages comme une discussion. */
+const REM_TEXT = 'Bonjour {{1}},\nPetit rappel amical : il reste {{2}} F à régler sur votre compte chez nous. Votre paiement nous aide à continuer à bien vous servir.\nPour toute question : {{3}}.\nMerci pour votre confiance.';
+const fill = (t, a) => t.replace(/\{\{(\d)\}\}/g, (m, i) => a[+i - 1] || '');
+async function waNote(env, ev) {
+  try { await env.MEDIA.put('wa-log/' + (await hookKey(env)) + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [ev] }), { httpMetadata: { contentType: 'application/json' } }); } catch (e) {}
+}
+async function sendReminder(env, phoneId, to, name, amount, reply, by) {
   const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', {
     method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
     body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: env.WA_TEMPLATE || 'rappel_solde', language: { code: 'fr' },
@@ -202,7 +208,9 @@ async function sendReminder(env, phoneId, to, name, amount, reply) {
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) return { ok: false, error: (d.error && (d.error.error_user_msg || d.error.message)) || 'whatsapp ' + r.status, code: d.error && d.error.code };
-  return { ok: true, id: d.messages && d.messages[0] && d.messages[0].id };
+  const id = (d.messages && d.messages[0] && d.messages[0].id) || '';
+  if (id) await waNote(env, { k: 'out', id, to, text: fill(REM_TEXT, [name, fmtF(amount), reply]), by: by || 'auto', tpl: 'rappel', t: Math.floor(Date.now() / 1000) });
+  return { ok: true, id };
 }
 let SA_TOK = null, SA_EXP = 0;
 async function saToken(env) {
@@ -367,7 +375,9 @@ async function waRoutes(req, env, url, origin) {
       if (r.ok) { used = tn; break; }
     }
     if (!r.ok) return out({ error: (d.error && (d.error.error_user_msg || d.error.message)) || 'whatsapp ' + r.status, code: d.error && d.error.code }, 502, origin);
-    return out({ ok: true, id: d.messages && d.messages[0] && d.messages[0].id, tpl: used }, 200, origin);
+    const rid = (d.messages && d.messages[0] && d.messages[0].id) || '';
+    if (rid) await waNote(env, { k: 'out', id: rid, to, text: fill(used === 'rdv_confirmation' ? RDV2_TEXT : RDV_TEXT, [name, when, what, addr]), by: who.email.toLowerCase(), tpl: 'rdv', t: Math.floor(Date.now() / 1000) });
+    return out({ ok: true, id: rid, tpl: used }, 200, origin);
   }
   if (!(await waAllowed(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
   if (req.method === 'GET' && url.pathname === '/wa/status') return out({ ready: !!env.WA_TOKEN, template: env.WA_TEMPLATE || 'rappel_solde' }, 200, origin);
@@ -405,6 +415,31 @@ async function waRoutes(req, env, url, origin) {
       return out({ waba: f.waba, phone: f.phone, templates: t.ok ? t.data.data : t.data }, 200, origin);
     }
     const err = r => (r.data.error && (r.data.error.error_user_msg || r.data.error.message)) || 'refusé';
+    /* Profil que les clients voient sur WhatsApp : photo (le logo, pris sur notre propre site), présentation, adresse, site. */
+    if (req.method === 'POST' && url.pathname === '/wa/setup/profile') {
+      if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
+      const body = { messaging_product: 'whatsapp' };
+      if (b.about) body.about = clean(b.about, 139);
+      if (b.address) body.address = clean(b.address, 256);
+      if (b.description) body.description = clean(b.description, 512);
+      if (b.email) body.email = clean(b.email, 128);
+      if (Array.isArray(b.websites)) body.websites = b.websites.slice(0, 2).map(x => clean(x, 256));
+      if (b.vertical) body.vertical = clean(b.vertical, 30);
+      if (b.logo) {
+        const lu = String(b.logo);
+        if (!/^https:\/\/gestion\.saloumuniversservices-groupe\.com\/img\/[a-z0-9.-]+\.(png|jpg)$/.test(lu)) return out({ error: 'image' }, 400, origin);
+        const im = await fetch(lu); if (!im.ok) return out({ error: 'image introuvable' }, 502, origin);
+        const buf = await im.arrayBuffer(), type = /\.png$/.test(lu) ? 'image/png' : 'image/jpeg';
+        const app = await g('app'); if (!app.ok || !app.data.id) return out({ error: 'application', det: err(app) }, 502, origin);
+        const up = await fetch('https://graph.facebook.com/v21.0/' + app.data.id + '/uploads?file_length=' + buf.byteLength + '&file_type=' + encodeURIComponent(type), { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN } });
+        const uj = await up.json().catch(() => ({})); if (!uj.id) return out({ error: 'envoi image', det: (uj.error && uj.error.message) || '' }, 502, origin);
+        const hr = await fetch('https://graph.facebook.com/v21.0/' + uj.id, { method: 'POST', headers: { Authorization: 'OAuth ' + env.WA_TOKEN, file_offset: '0' }, body: buf });
+        const hj = await hr.json().catch(() => ({})); if (!hj.h) return out({ error: 'image refusée', det: (hj.error && hj.error.message) || '' }, 502, origin);
+        body.profile_picture_handle = hj.h;
+      }
+      const r = await g(phoneId + '/whatsapp_business_profile', 'POST', body);
+      return out(r.ok ? { ok: true, photo: !!body.profile_picture_handle } : { error: err(r) }, r.ok ? 200 : 502, origin);
+    }
     if (req.method === 'POST' && url.pathname === '/wa/setup/addphone') {
       const wid = String(b.wabaId || '').replace(/\D/g, ''), num = String(b.number || '').replace(/\D/g, '');
       if (!wid || num.length !== 9) return out({ error: 'compte ou numéro' }, 400, origin);
@@ -448,7 +483,7 @@ async function waRoutes(req, env, url, origin) {
     if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
     if (!/^221\d{9}$/.test(to)) return out({ error: 'numéro client' }, 400, origin);
     if (!(amount > 0) || amount > 1e9) return out({ error: 'montant' }, 400, origin);
-    const x = await sendReminder(env, phoneId, to, name, amount, reply);
+    const x = await sendReminder(env, phoneId, to, name, amount, reply, who.email.toLowerCase());
     if (!x.ok) return out({ error: x.error, code: x.code }, 502, origin);
     return out({ ok: true, id: x.id }, 200, origin);
   }

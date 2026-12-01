@@ -485,5 +485,5 @@
         };
       });
   }
-  window.SU_CLIENTS = { parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone };
+  window.SU_CLIENTS = { parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, debts: debtsOnce, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone };
 })();
