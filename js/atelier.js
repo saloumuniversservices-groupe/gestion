@@ -994,6 +994,9 @@
         };
         labors().then(function (l) { LAB = l; if (!$('dIr').hidden) showL(); });
         $('dIq').onfocus = showL; $('dIq').onclick = showL; $('dIq').oninput = showL;
+        /* La liste se ferme toute seule dès qu'on touche ailleurs (motif, date, heure…) : elle ne gêne plus. */
+        var hideL = function (e) { var t = e.target; if (t === $('dIq') || (t.closest && t.closest('#dIr'))) return; $('dIr').hidden = true; };
+        el.addEventListener('click', hideL); el.addEventListener('focusin', hideL);
         $('dIq').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); addItem(this.value); this.value = ''; showL(); } };
         $('dIr').onclick = function (e) { var b = e.target.closest('[data-add]'); if (!b) return; addItem(b.dataset.add); $('dIq').value = ''; $('dIr').hidden = true; $('dIq').blur(); };
         $('dI').onclick = function (e) { var b = e.target.closest('[data-v]'); if (b) b.remove(); };
