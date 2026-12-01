@@ -2,14 +2,15 @@
    À gauche la liste des discussions et les contacts ; à droite la discussion, avec ce que le client a écrit,
    ce que l'entreprise a envoyé (réponses, rappels, rendez-vous) et l'état de chaque message (envoyé, livré, lu, échec).
    Les messages viennent de Meta, gardés par le relais pendant 30 jours.
-   Accès : le gérant seul, pour lire comme pour répondre. Le personnel peut écrire au numéro depuis son propre WhatsApp, comme un client,
-   mais il n'entre pas dans cette page. */
+   Accès : le gérant, et ceux qu'il a autorisés un par un (case dans la fiche de l'équipe). Les autres membres du personnel peuvent écrire
+   au numéro depuis leur propre WhatsApp, comme un client, mais ils n'entrent pas dans cette page. Les inconnus : le gérant seul. */
 (function () {
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
   function A() { return window.SU; }
-  /* Le gérant seul. Le personnel n'a pas le droit d'écrire aux clients de l'entreprise ni de lire leurs messages. */
-  function allowed() { var a = A(); return !!a.S.owner; }
+  /* Le gérant, et seulement les personnes qu'il a autorisées une par une dans l'équipe. Sans cette autorisation, le personnel n'a pas le droit
+     d'écrire aux clients de l'entreprise ni de lire leurs messages. */
+  function allowed() { var a = A(); return !!a.S.owner || !!(a.S.staff && a.S.staff.waReply); }
   var RANK = { sent: 1, delivered: 2, read: 3, failed: 4 };
   var LABEL = { sent: ['Envoyé', 'grey'], delivered: ['Livré', ''], read: ['Lu', ''], failed: ['Échec', 'auto'] };
   /* Raison d'un échec, en français simple (codes de Meta). */
@@ -65,11 +66,11 @@
 
   window.SU_VIEWS.wamsg = function () {
     var a = A(), esc = a.esc, C = window.SU_CLIENTS;
-    if (!allowed()) { a.shell('clients', '<div class="card"><div class="empty">Cette page est réservée au gérant.</div></div>'); return; }
+    if (!allowed()) { a.shell('clients', '<div class="card"><div class="empty">Cette page est réservée au gérant et aux personnes qu\'il a autorisées.</div></div>'); return; }
     a.shell('clients', '<div class="wa" id="waRoot"><div class="wa-l"><div class="wa-top"><img class="wa-logo" src="img/wa-profil-96.png" alt="" width="44" height="44"><div class="grow"><b>Messages WhatsApp</b><div class="small">Numéro de l\'entreprise · 30 derniers jours</div></div><button class="wa-ib" id="wmR" title="Actualiser" aria-label="Actualiser"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button></div>' +
       '<div class="wa-se"><input class="input" id="waQ" type="text" inputmode="search" enterkeyhint="search" placeholder="Chercher un client ou un numéro" autocomplete="off"></div><div class="wa-tabs" id="waT"></div><div class="wa-list" id="waL"><div class="empty">Chargement…</div></div></div>' +
       '<div class="wa-c" id="waC"><div class="wa-none">Choisissez une discussion dans la liste.</div></div></div>');
-    var names = {}, data = null, failed = '', canReply = !!a.S.owner, canSend = !!a.S.owner;
+    var names = {}, data = null, failed = '', canReply = allowed(), canSend = !!a.S.owner;
     var tab = 'tout', cur = '', q = '', dues = {}, drafts = {}, unk = {}, blocked = {};
     /* Inconnus : ceux qui écrivent sans être clients, ni du personnel, et à qui l'entreprise n'a pas écrit en premier. Le gérant seul les voit. */
     var SEEN = {}; try { SEEN = JSON.parse(localStorage.getItem('su-wa-vu') || '{}') || {}; } catch (e) { SEEN = {}; }
