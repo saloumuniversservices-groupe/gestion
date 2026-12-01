@@ -162,15 +162,19 @@
     var f = function (id, label, v, extra) { return '<label class="field"><span>' + label + '</span><input class="input" id="' + id + '" value="' + esc(v == null ? '' : v) + '"' + (extra || '') + '></label>'; };
     var ta = function (id, label, v, ph) { return '<label class="field"><span>' + label + '</span><textarea class="input" id="' + id + '" rows="3" maxlength="1500" placeholder="' + esc(ph || '') + '" style="height:auto;padding:10px 12px">' + esc(v || '') + '</textarea></label>'; };
     a.sheet('<h2>' + (isNew ? 'Nouvelle réparation' : 'Modifier ' + esc(r.no)) + '</h2>' +
+      '<div class="at-sec">Client</div>' +
+      (isNew && !(r.clientName || r.lastName) ? '<div id="nCS"><label class="search">' + a.I.search + '<input id="nCq" type="search" autocomplete="off" placeholder="Chercher le client : nom ou téléphone"></label><div class="card list nc-res" id="nCr"><div class="empty">Écrivez le nom ou le numéro du client.</div></div></div>' : '') +
+      '<div class="note nc-sel" id="nCsel" hidden></div>' +
+      '<div id="nCF"' + (isNew && !(r.clientName || r.lastName) ? ' hidden' : '') + '>' +
+      '<div class="grid2f">' + f('nC', 'Nom *', r.lastName || r.clientName, ' maxlength="60" style="text-transform:uppercase"') + f('nC2', 'Prénom', r.firstName, ' maxlength="40"') + '</div>' +
+      '<div class="grid2f">' + f('nT', 'Téléphone', r.phone, ' type="tel" maxlength="25"') + f('nE', 'E-mail', r.email, ' type="email" maxlength="80"') + '</div>' + f('nA', 'Adresse', r.address, ' maxlength="120"') + '</div>' +
+      '<div id="nCv"></div>' +
       '<div class="at-sec">Véhicule</div>' +
       '<div class="grid2f">' + f('nP', 'Immatriculation *', r.plate, ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + f('nK', 'Kilométrage à l\'entrée', r.km || '', ' type="number" inputmode="numeric"') + '</div>' +
       '<div class="small muted" id="nFound"></div>' +
       '<div class="grid2f">' + f('nB', 'Marque', r.brand, ' maxlength="30" placeholder="BMW"') + f('nM', 'Modèle', r.model, ' maxlength="60" placeholder="X5"') + '</div>' +
       '<div class="grid2f">' + f('nY', 'Année', r.year || '', ' type="number" inputmode="numeric" min="1950" max="2100"') + '<label class="field"><span>Carburant</span><select class="input" id="nF">' + FUELS.map(function (x) { return '<option value="' + x + '"' + (x === (r.fuel || '') ? ' selected' : '') + '>' + (x || 'Non précisé') + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="grid2f">' + f('nV', 'N° de châssis (VIN)', r.vin, ' maxlength="17" style="text-transform:uppercase"') + f('nG', 'Motorisation', r.engine, ' maxlength="40" placeholder="N20, B48…"') + '</div>' +
-      '<div class="at-sec">Client</div>' +
-      '<div class="grid2f">' + f('nC', 'Nom *', r.lastName || r.clientName, ' maxlength="60" style="text-transform:uppercase"') + f('nC2', 'Prénom', r.firstName, ' maxlength="40"') + '</div>' +
-      '<div class="grid2f">' + f('nT', 'Téléphone', r.phone, ' type="tel" maxlength="25"') + f('nE', 'E-mail', r.email, ' type="email" maxlength="80"') + '</div>' + f('nA', 'Adresse', r.address, ' maxlength="120"') +
       '<div class="at-sec">Atelier</div>' +
       '<div class="grid2f">' + f('nD', 'Date d\'entrée *', r.dateIn || today(), ' type="date"') + f('nO', 'Sortie prévue', r.plannedOut, ' type="date"') + '</div>' +
       '<div class="grid2f"><label class="field"><span>Responsable</span><select class="input" id="nR"><option value="">Non désigné</option></select></label>' +
@@ -185,6 +189,46 @@
         mechs().then(function (m) { $('nR').innerHTML += m.map(function (x) { return '<option value="' + esc(x.id) + '"' + (r.lead && r.lead.id === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join(''); });
         var co = $('nCo'); if (co) co.onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; co.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
         var fill = function (i, v) { if (v && !$(i).value) $(i).value = v; };
+        /* 1. On choisit d'abord le client : un client connu, ou « Nouveau client ». */
+        var picked = !!(r.clientName || r.lastName) || !isNew, C = window.SU_CLIENTS || {};
+        var showVeh = function (key) {
+          var box = $('nCv'); if (!box || !key || key.length < 11) return;
+          a.db.collection('vehicles').where('clientKey', '==', key).get().then(function (q) {
+            var L = []; q.forEach(function (d) { var v = d.data(); v.id = d.id; L.push(v); });
+            if (!L.length) { box.innerHTML = '<div class="small muted" style="margin:4px 0 8px">Aucun véhicule connu pour ce client : écrivez le véhicule ci-dessous.</div>'; return; }
+            box.innerHTML = '<div class="small" style="margin:4px 0 6px"><b>Ses véhicules :</b> touchez pour remplir</div><div class="chips">' + L.map(function (v, i) { return '<button type="button" class="chip" data-vh="' + i + '">' + esc([v.brand, v.model].filter(Boolean).join(' ') || 'Véhicule') + ' · ' + esc(v.plate || v.id) + '</button>'; }).join('') + '</div>';
+            box.querySelectorAll('[data-vh]').forEach(function (b) { b.onclick = function () { var v = L[+b.dataset.vh]; box.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); $('nP').value = v.plate || v.id; $('nP').onchange(); }; });
+          }).catch(function () {});
+        };
+        var pickClient = function (c) {
+          picked = true;
+          $('nC').value = c.lastName || (C.personOf ? C.personOf(c) : c.name) || ''; $('nC2').value = c.lastName ? (c.firstName || '') : ''; $('nT').value = c.phone || ''; $('nE').value = c.email || ''; $('nA').value = c.address || '';
+          var cs = $('nCS'); if (cs) cs.hidden = true;
+          $('nCsel').hidden = false; $('nCsel').innerHTML = '<b>Client : ' + esc((C.personOf ? C.personOf(c) : c.name) || '') + '</b>' + (c.phone ? ' · ' + esc(c.phone) : '') + ' <button type="button" class="btn sm ghost" id="nCch">Changer</button>';
+          $('nCch').onclick = function () { picked = false; $('nCsel').hidden = true; $('nCF').hidden = true; $('nCv').innerHTML = ''; ['nC', 'nC2', 'nT', 'nE', 'nA'].forEach(function (i) { $(i).value = ''; }); if (cs) { cs.hidden = false; $('nCq').focus(); } };
+          showVeh(c.id && /^221\d{9}$/.test(c.id) ? c.id : keyOf(c.phone));
+        };
+        var newClient = function (txt) {
+          picked = true; var cs = $('nCS'); if (cs) cs.hidden = true; $('nCF').hidden = false; $('nCsel').hidden = false;
+          $('nCsel').innerHTML = '<b>Nouveau client</b> : remplissez son nom et son téléphone. <button type="button" class="btn sm ghost" id="nCch">Chercher un client</button>';
+          var d = String(txt || '').replace(/\D/g, ''); if (d.length >= 7) $('nT').value = txt; else if (txt) $('nC').value = String(txt).toUpperCase();
+          $('nCch').onclick = function () { picked = false; $('nCsel').hidden = true; $('nCF').hidden = true; if (cs) { cs.hidden = false; $('nCq').focus(); } };
+          (d.length >= 7 ? $('nC') : $('nT')).focus();
+        };
+        if ($('nCq')) {
+          var allC = null, nq = function (x) { return String(x || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); };
+          var drawC = function () {
+            var q = $('nCq').value.trim(), qn = nq(q), qd = q.replace(/\D/g, ''), box = $('nCr');
+            if (qn.length < 2 && qd.length < 3) { box.innerHTML = '<div class="empty">Écrivez le nom ou le numéro du client.</div>'; return; }
+            if (!allC) { box.innerHTML = '<div class="empty">Recherche…</div>'; return list('clients').then(function (l) { allC = l.filter(function (c) { return !c.mergedInto; }); drawC(); }); }
+            var hit = allC.filter(function (c) { var n = nq(C.personOf ? C.personOf(c) : c.name); return (qn.length >= 2 && n.indexOf(qn) >= 0) || (qd.length >= 3 && String(c.phone || c.id).replace(/\D/g, '').indexOf(qd) >= 0); }).slice(0, 8);
+            box.innerHTML = hit.map(function (c, i) { return '<button type="button" class="item tv-row" data-ci="' + i + '"><div class="grow"><b>' + esc((C.personOf ? C.personOf(c) : c.name) || '') + '</b><div class="small muted">' + esc(c.phone || '') + '</div></div><span class="badge">Choisir</span></button>'; }).join('') +
+              '<button type="button" class="item tv-row nc-new" id="nCn"><div class="grow"><b>➕ Nouveau client</b><div class="small muted">' + (hit.length ? 'Ce n\'est aucun de ceux-là' : 'Aucun client trouvé pour « ' + esc(q) + ' »') + '</div></div></button>';
+            box.querySelectorAll('[data-ci]').forEach(function (b) { b.onclick = function () { pickClient(hit[+b.dataset.ci]); }; });
+            $('nCn').onclick = function () { newClient(q); };
+          };
+          $('nCq').oninput = drawC; setTimeout(function () { $('nCq').focus(); }, 300);
+        } else if (r.phone) showVeh(keyOf(r.phone));
         $('nP').onchange = function () {
           var p = plateN(this.value); if (p.length < 4) return;
           a.db.collection('vehicles').doc(p).get().then(function (d) {
@@ -208,6 +252,7 @@
         $('nGo').onclick = function () {
           var plate = $('nP').value.trim().toUpperCase(), pk = plateN(plate), ln = $('nC').value.trim().toUpperCase(), fn = $('nC2').value.trim(), cn = [ln, fn].filter(Boolean).join(' '), ph = $('nT').value.trim(), btn = this;
           var vin = $('nV').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), em = $('nE').value.trim();
+          if (!picked) return a.toast('Choisissez d\'abord le client, ou « Nouveau client »');
           if (pk.length < 4) return a.toast('Écrivez l\'immatriculation');
           if (cn.length < 2) return a.toast('Écrivez le nom du client');
           if (vin && vin.length !== 17) return a.toast('Le VIN doit avoir 17 caractères (ou laissez vide)');

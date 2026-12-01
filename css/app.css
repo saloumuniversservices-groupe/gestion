@@ -1220,3 +1220,8 @@ body.su-ro .tb-pos{display:none!important}
 .gs-res .empty,.content:has(.db-top) .gs-res .empty{color:#1d2a1b;font-size:15px;font-weight:600;opacity:1}
 .gs-in input{font-size:15px}
 .content:has(.db-top) .gs-in input::placeholder{color:#f1faee}
+/* Nouvelle réparation : choisir le client d'abord */
+.nc-res{max-height:300px;overflow:auto;margin-top:6px}
+.nc-res .item b{font-size:15px}
+.nc-new b{color:#1f6324}
+.nc-sel{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
