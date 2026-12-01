@@ -43,6 +43,12 @@
       var box = $('.pk-v'), sel = $('.pk-vs'), key = st.client ? (st.client.id && /^221\d{9}$/.test(st.client.id) ? st.client.id : keyOf(st.client.phone)) : '';
       var L = st.isNew ? [] : vehsOf(key, st.client && nameOf(st.client));
       box.hidden = false;
+      /* Nouveau client : il n'a pas encore de véhicule ; on écrit directement le sien (ou on laisse vide si facultatif). */
+      sel.closest('.field').hidden = !!st.isNew;
+      if (st.isNew) { st.veh = null; st.vehNew = true; $('.pk-vf').hidden = false; setF({ plate: '', brand: '', model: '', vin: '', fuel: '' });
+        var hd = box.querySelector('.pk-vh'); if (!hd) { hd = document.createElement('div'); hd.className = 'small pk-vh'; box.insertBefore(hd, box.firstChild); }
+        hd.innerHTML = '<b>Son véhicule</b>' + (vmode === 'required' ? '' : ' (facultatif : laissez vide s\'il n\'en a pas)'); hd.hidden = false; return; }
+      var hd0 = box.querySelector('.pk-vh'); if (hd0) hd0.hidden = true;
       sel.innerHTML = '<option value="">' + (L.length ? 'Choisir son véhicule…' : (vmode === 'required' ? 'Aucun véhicule connu : ajoutez-le' : 'Aucun véhicule (facultatif)')) + '</option>' +
         L.map(function (v, i) { return '<option value="' + i + '">' + esc((v.plate || v.id) + ' — ' + ([v.brand, v.model, v.year].filter(Boolean).join(' ') || 'Véhicule')) + '</option>'; }).join('') + '<option value="new">➕ Nouveau véhicule</option>';
       sel.onchange = function () {
