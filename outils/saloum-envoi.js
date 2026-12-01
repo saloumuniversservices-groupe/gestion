@@ -1045,7 +1045,7 @@ async function pushRoutes(req, env, url, origin) {
     for (const s of await pushSubs(env)) {
       if (s.id === id) continue;
       const inf = await staffInfo(env, s.id); if (!inf.active) continue;
-      if ((to === 'boss' && inf.boss) || (to === 'ech' && (inf.boss || inf.ro))) { if (await pushOne(env, s, { title, body, url: link, tag: 'alerte', urgent: true }).catch(() => false)) n++; }
+      if ((to === 'boss' && inf.boss) || (to === 'ech' && (inf.boss || inf.ro)) || (typeof to === 'string' && to.slice(0, 2) === 'u:' && s.id === to.slice(2).toLowerCase())) { if (await pushOne(env, s, { title, body, url: link, tag: 'alerte', urgent: true }).catch(() => false)) n++; }
     }
     return out({ ok: true, sent: n }, 200, origin);
   }

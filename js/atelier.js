@@ -11,6 +11,18 @@
   /* Le parcours d'une voiture, de l'entrée à la sortie : 10 étapes, toujours dans cet ordre. */
   var FLOW = [['accueil', 'Accueil'], ['reception', 'Réception'], ['diagnostic', 'Diagnostic'], ['devis', 'Devis et accord'], ['pieces', 'Pièces'], ['travaux', 'Travaux'], ['controle', 'Contrôle'], ['prete', 'Véhicule prêt'], ['facture', 'Facture et paiement'], ['sortie', 'Sortie']];
   var CHECK = ['Freins essayés', 'Niveaux (huile, liquide de refroidissement, freins)', 'Aucun voyant allumé au tableau de bord', 'Essai sur la route', 'Pièces remplacées montrées ou rendues au client', 'Véhicule propre (volant, sièges, tapis)'];
+  var MOTIFS = ['Vidange', 'Freins', 'Bruit', 'Voyant allumé', 'Climatisation', 'Pneus', 'Batterie', 'Diagnostic électronique', 'Entretien complet', 'Moteur', 'Boîte de vitesses', 'Suspension'];
+  /* Qui fait quoi : acc = réception, pièces, contrôle, prêt, sortie ; mec = diagnostic et travaux ; ger = devis, facture et paiement. */
+  var STEPWHO = { reception: 'acc', diagnostic: 'mec', devis: 'ger', pieces: 'acc', travaux: 'mec', controle: 'acc', prete: 'acc', facture: 'ger', sortie: 'acc' };
+  function teamOf(r) { var t = r.team || {}; return { acc: t.acc || r.lead || null, mec: t.mec || (r.assigneeName ? { name: r.assigneeName, email: r.assignee || '' } : null), ger: t.ger || { id: 'gerant', name: 'Mandiaye MBOW' } }; }
+  function whoFor(r, k) { return STEPWHO[k] ? teamOf(r)[STEPWHO[k]] : null; }
+  /* Une étape se fait par sa personne. Le gérant peut toujours. Une personne sans compte : celui qui est sur place le note pour elle. */
+  function canDo(r, k) {
+    var a = A(), p = whoFor(r, k); if (a.OWNERS && a.OWNERS[a.S.email]) return true;
+    if (STEPWHO[k] === 'ger') return money();
+    if (p && p.email) return p.email === a.S.email;
+    return canWork() || money();
+  }
   /* Étapes faites : enregistrées une à une (r.steps) ; pour les anciennes réparations, déduites du statut. */
   function flowDone(r) {
     var st = stOf(r), S = r.steps || {}, d = {};
@@ -202,17 +214,32 @@
       '<div class="grid2f">' + f('nV', 'N° de châssis (VIN)', r.vin, ' maxlength="17" style="text-transform:uppercase"') + f('nG', 'Motorisation', r.engine, ' maxlength="40" placeholder="N20, B48…"') + '</div>' +
       '</div></div>' +
       '<div class="at-sec">Atelier</div>' +
-      '<div class="grid2f">' + f('nD', 'Date d\'entrée *', r.dateIn || today(), ' type="date"') + f('nO', 'Sortie prévue', r.plannedOut, ' type="date"') + '</div>' +
-      '<div class="grid2f"><label class="field"><span>Responsable</span><select class="input" id="nR"><option value="">Non désigné</option></select></label>' +
+      '<div class="grid2f">' + f('nD', 'Date d\'entrée *', r.dateIn || today(), ' type="date"') + f('nO', 'Sortie prévue', r.plannedOut || (isNew ? addDays(today(), 1) : ''), ' type="date"') + '</div>' +
+      '<div class="at-sec">Qui fait quoi</div><div class="small muted" style="margin:-4px 0 6px">Rempli tout seul ; changez si besoin. Chaque étape sera faite par la bonne personne.</div>' +
+      '<div class="grid2f"><label class="field"><span>Réception, pièces, contrôle, sortie</span><select class="input" id="nR"><option value="">Non désigné</option></select></label>' +
+      '<label class="field"><span>Diagnostic et travaux (mécanicien)</span><select class="input" id="nMe"><option value="">Choisi au diagnostic</option></select></label></div>' +
+      '<div class="grid2f"><label class="field"><span>Devis, facture et paiement</span><select class="input" id="nGe"></select></label>' +
       '<label class="field"><span>Pièces prises sur</span><select class="input" id="nS">' + sites.filter(function (s) { return !/^tous/i.test(s); }).map(function (s) { return '<option' + (s === r.site ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label></div>' +
       (money() ? '<div class="field"><span>Société qui facture</span><div class="seg" id="nCo">' + Object.keys(CO).map(function (k) { return '<button type="button" data-co="' + k + '" class="' + ((r.company || 'SA') === k ? 'on' : '') + '"><b>' + k + '</b> ' + esc(CO[k].name) + (CO[k].tva ? ' · TVA ' + CO[k].tva + ' %' : ' · sans TVA') + '</button>'; }).join('') + '</div></div>' : '') +
-      '<div class="at-sec">Intervention</div>' +
-      ta('nI', 'Motif, plainte du client', r.complaint, 'Ce que signale le client') + ta('nDg', 'Diagnostic', r.diagnosis) + ta('nW', 'Travaux effectués', r.works) + ta('nRe', 'Recommandations pour la prochaine visite', r.advice, 'Par exemple : prévoir les plaquettes arrière d\'ici 5 000 km') +
+      '<div class="at-sec">Motif : ce que dit le client</div><div class="chips" id="nIc">' + MOTIFS.map(function (m) { return '<button type="button" class="chip" data-m="' + esc(m) + '">' + esc(m) + '</button>'; }).join('') + '</div>' +
+      ta('nI', 'Motif (touchez les boutons ou écrivez)', r.complaint, 'Ce que signale le client') +
+      '<div class="small muted">Le diagnostic, les travaux et les recommandations s\'écrivent plus tard, chacun à son étape.</div>' +
       (isNew ? '<label class="row small" style="gap:8px;margin:6px 0 10px;cursor:pointer"><input type="checkbox" id="nRec" checked> Faire la fiche de réception juste après l\'enregistrement</label>' : '') +
       '<button class="btn full" id="nGo">' + (isNew ? 'Enregistrer la réparation' : 'Enregistrer') + '</button>',
       function (el, close) {
         var $ = function (i) { return el.querySelector('#' + i); };
-        mechs().then(function (m) { $('nR').innerHTML += m.map(function (x) { return '<option value="' + esc(x.id) + '"' + (r.lead && r.lead.id === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join(''); });
+        /* Qui fait quoi, rempli tout seul : la réception par celui qui accueille, le devis et la facture par le gérant. */
+        var T0 = teamOf(r);
+        mechs().then(function (m) {
+          var me = m.filter(function (x) { return x.email && x.email.toLowerCase() === a.S.email; })[0];
+          var opt = function (sel) { return m.map(function (x) { return '<option value="' + esc(x.id) + '"' + (sel && sel.id === x.id ? ' selected' : '') + '>' + esc(x.name) + (x.specialty ? ' · ' + esc(x.specialty) : '') + '</option>'; }).join(''); };
+          $('nR').innerHTML += opt(T0.acc || (isNew && me ? { id: me.id } : null)); $('nMe').innerHTML += opt(T0.mec);
+          var G = [{ id: 'gerant', name: 'Mandiaye MBOW (gérant)' }].concat(m.filter(function (x) { return /compt/i.test(x.specialty || ''); }));
+          $('nGe').innerHTML = G.map(function (x) { return '<option value="' + esc(x.id) + '"' + (T0.ger && T0.ger.id === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
+          el._mechs = m;
+        });
+        $('nIc').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b) return; b.classList.toggle('on'); var on = [].map.call(this.querySelectorAll('.on'), function (x) { return x.dataset.m; }); var free = $('nI').value.split(' · ').filter(function (x) { return x && MOTIFS.indexOf(x) < 0; }); $('nI').value = on.concat(free).join(' · '); };
+        if (r.complaint) [].forEach.call(el.querySelectorAll('#nIc [data-m]'), function (b) { if (r.complaint.split(' · ').indexOf(b.dataset.m) >= 0) b.classList.add('on'); });
         var co = $('nCo'); if (co) co.onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; co.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
         var fill = function (i, v) { if (v && !$(i).value) $(i).value = v; };
         /* 1. On choisit d'abord le client : un client connu, ou « Nouveau client ». */
@@ -297,11 +324,13 @@
           if (vin && vin.length !== 17) return a.toast('Le VIN doit avoir 17 caractères (ou laissez vide)');
           if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return a.toast('E-mail incorrect (ou laissez vide)');
           if (!$('nD').value) return a.toast('Choisissez la date d\'entrée');
-          var ms = $('nR'), coB = el.querySelector('#nCo .on');
+          var ms = $('nR'), coB = el.querySelector('#nCo .on'), MM = el._mechs || [];
+          var pick = function (sel) { var x = MM.filter(function (y) { return y.id === sel.value; })[0]; return x ? clean({ id: x.id, name: x.name, email: (x.email || '').toLowerCase() }) : null; };
+          var ge = $('nGe').value, team = { acc: pick($('nR')), mec: pick($('nMe')), ger: ge === 'gerant' || !ge ? { id: 'gerant', name: 'Mandiaye MBOW' } : pick($('nGe')) };
           var up = { plate: plate, vehicleId: pk, brand: $('nB').value.trim(), model: $('nM').value.trim(), year: +$('nY').value || 0, fuel: $('nF').value, vin: vin, engine: $('nG').value.trim(), km: +$('nK').value || 0,
             clientName: cn, lastName: ln, firstName: fn, phone: ph, clientKey: keyOf(ph), email: em, address: $('nA').value.trim(),
             dateIn: $('nD').value, plannedOut: $('nO').value || '', lead: ms.value ? { id: ms.value, name: ms.selectedOptions[0].textContent } : null, site: $('nS').value,
-            complaint: $('nI').value.trim(), diagnosis: $('nDg').value.trim(), works: $('nW').value.trim(), advice: $('nRe').value.trim() };
+            complaint: $('nI').value.trim(), team: team };
           if (coB) up.company = coB.dataset.co;
           btn.disabled = true;
           var veh = clean({ plate: plate, brand: up.brand, model: up.model, year: up.year || '', vin: vin, engine: up.engine, fuel: up.fuel, clientName: cn, lastName: ln, firstName: fn, phone: ph, clientKey: up.clientKey, km: up.km || '', updatedAt: Date.now() });
@@ -403,6 +432,9 @@
     var b = '', st = stOf(r), M = money(), W = canWork() || M;
     if (st === 'annulee') return '';
     var i = flowStep(r), k = i < FLOW.length ? FLOW[i][0] : '';
+    var who = k ? whoFor(r, k) : null;
+    if (k && !canDo(r, k)) return '<div class="note">Étape « ' + FLOW[i][1] + ' » : à faire par <b>' + A().esc((who && who.name) || 'la personne désignée') + '</b>.</div>' + (M && ACTIVE.indexOf(st) >= 0 ? '<button class="btn danger full" id="rX">Annuler la réparation</button>' : '');
+    if (who && who.name) b += '<div class="small muted">Étape « ' + FLOW[i][1] + ' » · par <b>' + A().esc(who.name) + '</b></div>';
     if (k === 'reception' && W) b += '<a class="btn full" href="#/atelier/' + r.id + '/reception">Faire la fiche de réception</a>';
     if (k === 'diagnostic' && W) b += (r.assigneeName ? '' : '<button class="btn ghost full" id="rDel2">Confier à un mécanicien</button>') + '<button class="btn full" data-fl="diagnostic">Diagnostic terminé</button>';
     if (k === 'devis' && W) b += '<button class="btn full" data-fl="devis">Le client est d\'accord</button><button class="btn ghost full" data-fl="refus">Le client refuse</button>';
@@ -421,23 +453,27 @@
     var a = A(), esc = a.esc, d = flowDone(r), cur = stOf(r) === 'annulee' ? -1 : flowStep(r);
     var when = function (x) { return x && x.at ? new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(new Date(x.at)) : ''; };
     return '<div class="card fl-card"><div class="card-h">Parcours du véhicule <span class="small muted">' + (cur < 0 ? 'annulé' : cur >= FLOW.length ? 'terminé' : 'étape ' + (cur + 1) + ' sur 10 : ' + FLOW[cur][1]) + '</span></div><div class="fl">' +
-      FLOW.map(function (f, i) { var x = d[f[0]], c = x ? 'done' : i === cur ? 'cur' : ''; return '<div class="fl-s ' + c + '" title="' + esc(x && !x.legacy ? (x.byName ? x.byName + ' · ' : '') + when(x) : '') + '"><span class="fl-n">' + (x ? '✓' : i + 1) + '</span><span class="fl-l">' + f[1] + '</span>' + (x && !x.legacy && (x.byName || x.at) ? '<small>' + esc([x.byName, when(x)].filter(Boolean).join(' · ')) + '</small>' : '') + '</div>'; }).join('') + '</div></div>';
+      FLOW.map(function (f, i) { var x = d[f[0]], c = x ? 'done' : i === cur ? 'cur' : ''; return '<div class="fl-s ' + c + '" title="' + esc(x && !x.legacy ? (x.byName ? x.byName + ' · ' : '') + when(x) : '') + '"><span class="fl-n">' + (x ? '✓' : i + 1) + '</span><span class="fl-l">' + f[1] + '</span>' + (x && !x.legacy && (x.byName || x.at) ? '<small>' + esc([x.forName ? x.forName + ' (noté par ' + x.byName + ')' : x.byName, when(x)].filter(Boolean).join(' · ')) + '</small>' : (!x && whoFor(r, f[0]) && whoFor(r, f[0]).name ? '<small class="fl-who">' + esc(whoFor(r, f[0]).name) + '</small>' : '')) + '</div>'; }).join('') + '</div></div>';
   }
   /* Valider une étape : qui et quand ; le statut suit (en cours, terminée). */
   function flowSet(r, k, extra) {
-    var a = A(), up = { flow: 1 }, step = Object.assign({ at: Date.now(), by: a.S.email, byName: a.myName() }, extra || {});
+    var a = A(), up = { flow: 1 }, p0 = whoFor(r, k), step = Object.assign({ at: Date.now(), by: a.S.email, byName: a.myName() }, p0 && p0.name && p0.name !== a.myName() ? { forName: p0.name } : {}, extra || {});
     up['steps.' + k] = step;
     if (k === 'diagnostic' && stOf(r) === 'attente') { up.status = 'encours'; up.history = firebase.firestore.FieldValue.arrayUnion({ st: 'encours', at: Date.now(), by: a.S.email }); }
     if (k === 'pieces') up.waitParts = firebase.firestore.FieldValue.delete();
     var lab = (FLOW.filter(function (f) { return f[0] === k; })[0] || [k, k])[1];
-    return a.db.collection('repairs').doc(r.id).update(up).then(function () { a.log('atelier', a.myName() + ' : ' + r.no + ' (' + (r.plate || '') + ') · ' + lab + ' fait'); a.toast(lab + ' : fait'); syncJobs([Object.assign({}, r, up)]); })
+    return a.db.collection('repairs').doc(r.id).update(up).then(function () {
+      a.log('atelier', a.myName() + ' : ' + r.no + ' (' + (r.plate || '') + ') · ' + lab + ' fait'); a.toast(lab + ' : fait'); syncJobs([Object.assign({}, r, up)]);
+      /* La personne de l'étape suivante est prévenue sur son téléphone. */
+      var i = FLOW.map(function (f) { return f[0]; }).indexOf(k) + 1, nk = FLOW[i] && FLOW[i][0], np = nk && whoFor(r, nk);
+      if (window.SU_PUSH && nk) window.SU_PUSH.send(np && np.email ? 'u:' + np.email : 'boss', 'À vous : ' + FLOW[i][1], (r.plate || '') + ' · ' + [r.brand, r.model].filter(Boolean).join(' ') + ' · ' + (r.no || ''), '/#/atelier/' + r.id);
+    })
       .catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); throw e; });
   }
   function flowAct(r, k) {
     var a = A(), esc = a.esc;
     if (k === 'diagnostic') {
-      if (!(r.diagnosis || '').trim()) { a.toast('Écrivez d\'abord le diagnostic'); return textsSheet(r); }
-      return flowSet(r, 'diagnostic');
+      return oneText(r, 'diagnosis');
     }
     if (k === 'devis') {
       return a.sheet('<h2>Accord du client</h2><div class="note">Montant prévu : <b>' + a.fmt(total(r)) + ' F</b> (pièces et main d\'œuvre notées). Le client a dit oui ?</div><label class="field"><span>Comment il a donné son accord</span><select class="input" id="fH"><option>Sur place</option><option>Par téléphone</option><option>Par WhatsApp</option></select></label><button class="btn full" id="fGo">Oui, le client est d\'accord</button>', function (el, close) {
@@ -456,14 +492,15 @@
     }
     if (k === 'pieces') return flowSet(r, 'pieces');
     if (k === 'travaux') {
-      if (!(r.works || '').trim()) { a.toast('Écrivez d\'abord les travaux effectués'); return textsSheet(r); }
-      return flowSet(r, 'travaux');
+      return oneText(r, 'works');
     }
     if (k === 'controle') {
-      return a.sheet('<h2>Contrôle avant de rendre</h2><div class="small muted">Tout doit être coché.</div><div class="card list">' + CHECK.map(function (c, i) { return '<label class="item" style="cursor:pointer"><input type="checkbox" data-c="' + i + '"><span class="grow">' + esc(c) + '</span></label>'; }).join('') + '</div><label class="field"><span>Remarque (facultatif)</span><input class="input" id="fW" maxlength="160"></label><button class="btn full" id="fGo">Contrôle validé</button>', function (el, close) {
+      return a.sheet('<h2>Contrôle avant de rendre</h2><div class="small muted">Tout doit être coché.</div><div class="card list">' + CHECK.map(function (c, i) { return '<label class="item" style="cursor:pointer"><input type="checkbox" data-c="' + i + '"><span class="grow">' + esc(c) + '</span></label>'; }).join('') + '</div><label class="field"><span>Recommandations pour la prochaine visite (facultatif)</span><input class="input" id="fR" maxlength="200" value="' + esc(r.advice || '') + '" placeholder="Ex. plaquettes arrière à changer"></label><div class="grid2f"><label class="field"><span>Prochaine visite : date</span><input class="input" type="date" id="fD"></label><label class="field"><span>ou au kilométrage</span><input class="input" type="number" inputmode="numeric" id="fK"></label></div><label class="field"><span>Remarque du contrôle (facultatif)</span><input class="input" id="fW" maxlength="160"></label><button class="btn full" id="fGo">Contrôle validé</button>', function (el, close) {
         el.querySelector('#fGo').onclick = function () {
           var all = [].every.call(el.querySelectorAll('[data-c]'), function (x) { return x.checked; }); if (!all) return a.toast('Cochez tout avant de valider');
-          this.disabled = true; flowSet(r, 'controle', { note: el.querySelector('#fW').value.trim() }).then(close).catch(function () {});
+          this.disabled = true; var adv = el.querySelector('#fR').value.trim(), nd = el.querySelector('#fD').value, nk = +el.querySelector('#fK').value || 0, up = {};
+          if (adv) up.advice = adv; if (nd || nk) up.nextVisit = clean({ date: nd, km: nk || '', advice: adv });
+          (Object.keys(up).length ? a.db.collection('repairs').doc(r.id).update(up) : Promise.resolve()).then(function () { return flowSet(r, 'controle', { note: el.querySelector('#fW').value.trim() }); }).then(close).catch(function () {});
         };
       });
     }
@@ -483,6 +520,12 @@
           function (el, close) { el.querySelector('#zNo').onclick = close; });
       }
     }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+  }
+  /* Écrire seulement ce que demande l'étape : le diagnostic, ou les travaux effectués. */
+  function oneText(r, k) {
+    var a = A(), esc = a.esc, L = { diagnosis: ['Diagnostic', 'Ce que le mécanicien a trouvé'], works: ['Travaux effectués', 'Ce qui a été fait'] }[k];
+    a.sheet('<h2>' + L[0] + '</h2><div class="small muted">' + esc((r.plate || '') + ' · ' + [r.brand, r.model].filter(Boolean).join(' ')) + (r.complaint ? '<br>Motif : ' + esc(r.complaint) : '') + '</div><label class="field"><span>' + L[1] + '</span><textarea class="input" id="oT" rows="5" maxlength="1500" style="height:auto;padding:10px 12px">' + esc(r[k] || '') + '</textarea></label><button class="btn full" id="oGo">Enregistrer et valider l\'étape</button>',
+      function (el, close) { el.querySelector('#oGo').onclick = function () { var v = el.querySelector('#oT').value.trim(); if (v.length < 3) return a.toast('Écrivez quelques mots'); this.disabled = true; var up = {}; up[k] = v; a.db.collection('repairs').doc(r.id).update(up).then(function () { r[k] = v; close(); flowSet(r, k === 'diagnosis' ? 'diagnostic' : 'travaux'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); }; });
   }
   /* Confier la voiture à un ouvrier : il ne verra que cette voiture, ses travaux et ses photos (rien d'autre, pas de prix, pas de client). */
   function delegateSheet(r) {
@@ -504,7 +547,8 @@
         });
     });
   }
-  function textsSheet(r) {
+  function textsSheet(r, only) {
+    if (only) return oneText(r, only);
     var a = A(), esc = a.esc, ta = function (id, label, v) { return '<label class="field"><span>' + label + '</span><textarea class="input" id="' + id + '" rows="3" maxlength="1500" style="height:auto;padding:10px 12px">' + esc(v || '') + '</textarea></label>'; };
     a.sheet('<h2>Intervention</h2>' + ta('tI', 'Motif, plainte du client', r.complaint) + ta('tD', 'Diagnostic', r.diagnosis) + ta('tW', 'Travaux effectués', r.works) + ta('tR', 'Recommandations pour la prochaine visite', r.advice) + '<button class="btn full" id="tGo">Enregistrer</button>',
       function (el, close) { el.querySelector('#tGo').onclick = function () { var up = { complaint: el.querySelector('#tI').value.trim(), diagnosis: el.querySelector('#tD').value.trim(), works: el.querySelector('#tW').value.trim(), advice: el.querySelector('#tR').value.trim() }; a.db.collection('repairs').doc(r.id).update(up).then(function () { syncJobs([Object.assign({}, r, up)]); close(); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); }; });
