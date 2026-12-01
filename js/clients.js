@@ -269,9 +269,13 @@
     document.getElementById('cF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; st.f = b.dataset.f; st.shown = 100; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var ad = document.getElementById('cAdd'); if (ad) ad.onclick = function () { editClient(null); };
     if (LC.cl && LC.debts) draw();
-    a.sub(a.live('clients').onSnapshot(function (q) { cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); LC.cl = cl; draw(); var n = a.S.owner ? dupGroups(cl).length : 0, b = document.getElementById('cDup'); if (b) { b.hidden = !n; b.textContent = n + ' doublon(s) à vérifier'; } }, function () {}));
-    a.sub(a.live('vehicles').onSnapshot(function (q) { vehs = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; vehs.push(x); }); LC.vehs = vehs; draw(); }, function () {}));
-    watchDebts(function (d) { debts = d; LC.debts = d; draw(); });
+    /* Fluidité : plusieurs mises à jour qui arrivent ensemble = un seul dessin ; rien n'est recalculé si les données n'ont pas changé. */
+    var dT = 0, drawSoon = function () { if (!dT) dT = setTimeout(function () { dT = 0; draw(); }, 40); };
+    var showDup = function () { var b = document.getElementById('cDup'); if (!b || !a.S.owner) return; if (LC.dupFor !== cl) { LC.dupFor = cl; LC.dupN = dupGroups(cl).length; } b.hidden = !LC.dupN; b.textContent = LC.dupN + ' doublon(s) à vérifier'; };
+    if (LC.cl) showDup();
+    a.sub(a.live('clients').onSnapshot(function (q) { if (q !== LC.qC) { LC.qC = q; cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); LC.cl = cl; drawSoon(); } else cl = LC.cl; setTimeout(showDup, 300); }, function () {}));
+    a.sub(a.live('vehicles').onSnapshot(function (q) { if (q === LC.qV) return; LC.qV = q; vehs = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; vehs.push(x); }); LC.vehs = vehs; drawSoon(); }, function () {}));
+    watchDebts(function (d) { var sig = d.sales.length + '/' + d.pays.length + '/' + d.rets.length + '/' + d.sales.reduce(function (t, s) { return t + s.left; }, 0); if (LC.debts && sig === LC.dSig) { debts = LC.debts; return; } LC.dSig = sig; debts = d; LC.debts = d; drawSoon(); });
   };
 
   // ---------- Doublons : le gérant décide, une fois ----------
