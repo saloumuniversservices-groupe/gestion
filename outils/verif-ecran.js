@@ -19,6 +19,7 @@ const need = [
   [app, 'function watchMore()', 'longues listes par morceaux'],
   [app, "serviceWorker.register('/sw.js')", 'démarrage instantané'],
   [fs.readFileSync('sw.js', 'utf8'), "addEventListener('fetch'", 'le téléphone garde les fichiers du logiciel'],
+  [css, 'content-visibility:auto', 'les lignes hors écran ne ralentissent pas'],
   [css, '#suSnap{', 'la photo est affichée à sa place'],
 ];
 let bad = need.filter(([t, s]) => !t.includes(s));
