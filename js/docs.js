@@ -54,7 +54,7 @@
       g.font('bold', opt.title.length > 10 ? 20 : 26, ACC); g.txt(opt.title, R, y + 8, { align: 'right' });
       if (opt.no) { g.font('bold', 10.5, INK); var nw = doc.getTextWidth(g.T(opt.no)); g.txt(opt.no, R, y + 15, { align: 'right' }); g.font('normal', 9.5, MID); g.txt('N°', R - nw - 2, y + 15, { align: 'right' }); }
       g.font('normal', 9, MID); g.txt(opt.dateLabel || LONG(new Date()), R, y + 20.5, { align: 'right' });
-      if (opt.badge) g.badge(opt.badge[0], R, y + 24, opt.badge[1]);
+      if (opt.badge) g.badge(opt.badge[0], R, y + 24, opt.badge[1] === RED ? ACC : opt.badge[1]);
       g.y = 50;
       g.card = function (x, w, title, lines, plate, hh) {
         var yy0 = g.y; g.col('setFillColor', SOFT); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(x, yy0, w, hh || 30, 2.5, 2.5, 'FD');
@@ -72,7 +72,7 @@
         g.col('setFillColor', INK); doc.roundedRect(L, g.y - 5.5, W, 9, 1.5, 1.5, 'F');
         g.font('bold', 9, WHITE); g.txt('Facture ' + x.no + '  ·  ' + SHORT(x.date), L + 4, g.y);
         var dl = x.days <= 0 ? "aujourd'hui" : x.days === 1 ? '1 jour' : x.days + ' jours';
-        g.font('bold', 8, WHITE); var bw = doc.getTextWidth(g.T(dl)) + 7; g.col('setFillColor', x.days > 30 ? RED : [110, 112, 118]); doc.roundedRect(R - bw - 2, g.y - 4, bw, 6, 3, 3, 'F'); g.txt(dl, R - 2 - bw / 2, g.y, { align: 'center' });
+        g.font('bold', 8, WHITE); var bw = doc.getTextWidth(g.T(dl)) + 7; g.col('setFillColor', x.days > 30 ? g.ACC : [110, 112, 118]); doc.roundedRect(R - bw - 2, g.y - 4, bw, 6, 3, 3, 'F'); g.txt(dl, R - 2 - bw / 2, g.y, { align: 'center' });
         g.y += 8;
         // Détails
         if (x.legacy) { g.font('italic', 9, MID); g.txt('Facture de l\'ancien logiciel : aucun article enregistré', L + 4, g.y); g.y += 6; }
@@ -88,8 +88,8 @@
         g.font('normal', 9, GREEN);
         if (x.paidBefore) { g.txt('Déjà payé', L + 4, g.y); g.txt('- ' + g.F(x.paidBefore), cM, g.y, { align: 'right' }); g.y += 5; }
         x.pays.forEach(function (p) { g.txt('Payé le ' + SHORT(p[0]) + (p[1] ? ' · ' + p[1] : ''), L + 4, g.y); g.txt('- ' + g.F(p[2]), cM, g.y, { align: 'right' }); g.y += 5; });
-        g.col('setFillColor', [253, 236, 236]); doc.rect(L, g.y - 4, W, 7, 'F');
-        g.font('bold', 9.8, RED); g.txt('Reste sur cette facture', L + 4, g.y + 0.6); g.txt(g.F(x.left), cM, g.y + 0.6, { align: 'right' });
+        g.col('setFillColor', g.ACC.map(function (c) { return Math.round(255 - (255 - c) * 0.1); })); doc.rect(L, g.y - 4, W, 7, 'F');
+        g.font('bold', 9.8, g.ACC); g.txt('Reste sur cette facture', L + 4, g.y + 0.6); g.txt(g.F(x.left), cM, g.y + 0.6, { align: 'right' });
         g.y += 11;
       };
       g.finish = function (ref) {
@@ -199,7 +199,7 @@
       if (rows.length) { g.col('setDrawColor', INK); doc.setLineWidth(0.4); doc.line(bx + 5, y + 7 + rows.length * 5.5 - 2.5, R - 5, y + 7 + rows.length * 5.5 - 2.5); }
       ln(o.quote ? 'Total du devis' : o.tva ? 'Total TTC' : 'Total', o.total, y + boxH - 5, true);
       if (o.quote) {
-        g.col('setFillColor', RED); doc.roundedRect(bx, y + boxH + 4, bw, 11, 2.5, 2.5, 'F');
+        g.col('setFillColor', g.ACC); doc.roundedRect(bx, y + boxH + 4, bw, 11, 2.5, 2.5, 'F');
         g.font('bold', 11, WHITE); g.txt('Montant du devis', bx + 5, y + boxH + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.total), R - 5, y + boxH + 11.5, { align: 'right' });
         g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 7);
         g.font('normal', 8.8, MID); g.txt(doc.splitTextToSize(g.T('Ce devis est valable ' + (o.validDays || 15) + ' jours. Les prix sont en francs CFA. La disponibilité des pièces est confirmée à la commande. ' + g.payText()), bx - L - 10), L, y + 13);
@@ -208,7 +208,7 @@
       }
       var yb = y + boxH + 5;
       g.font('normal', 9.5, MID); g.txt('Payé' + (o.mode ? ' (' + o.mode + ')' : ''), bx + 5, yb); g.font('bold', 10, INK); g.txt(g.F(o.paid), R - 5, yb, { align: 'right' });
-      g.col('setFillColor', o.left > 0 ? RED : GREEN); doc.roundedRect(bx, yb + 4, bw, 11, 2.5, 2.5, 'F');
+      g.col('setFillColor', o.left > 0 ? g.ACC : GREEN); doc.roundedRect(bx, yb + 4, bw, 11, 2.5, 2.5, 'F');
       var prev = (o.previous || []).filter(function (x) { return x.left > 0; });
       g.font('bold', 11, WHITE); g.txt(o.left > 0 ? (prev.length ? 'Reste sur cette facture' : 'Reste à payer') : 'Facture soldée', bx + 5, yb + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.left), R - 5, yb + 11.5, { align: 'right' });
       if (!prev.length) {
@@ -226,7 +226,7 @@
       g.font('bold', 13, WHITE); g.txt(g.F(o.left + pl), L + 4, y + 29);
       g.y = Math.max(yb + 26, y + 41); g.deep = true;
       g.room(26, null, 268);
-      var t2 = 'ANCIENNES FACTURES PAS ENCORE PAYÉES'; g.font('bold', 10, RED); g.txt(t2, L, g.y); g.col('setDrawColor', RED); doc.setLineWidth(0.4); doc.line(L, g.y + 1.5, L + doc.getTextWidth(g.T(t2)), g.y + 1.5); g.y += 9;
+      var t2 = 'ANCIENNES FACTURES PAS ENCORE PAYÉES'; g.font('bold', 10, g.ACC); g.txt(t2, L, g.y); g.col('setDrawColor', g.ACC); doc.setLineWidth(0.4); doc.line(L, g.y + 1.5, L + doc.getTextWidth(g.T(t2)), g.y + 1.5); g.y += 9;
       prev.forEach(function (x) { g.openBlock(x); });
       // Total à payer ce jour-là
       g.deep = false; g.room(36);
@@ -234,7 +234,7 @@
       g.col('setFillColor', SOFT); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(bx2, y2, bw2, 14, 2.5, 2.5, 'FD');
       g.font('normal', 9.3, MID); g.txt('Reste sur la facture ' + o.no, bx2 + 5, y2 + 6); g.font('bold', 9.8, INK); g.txt(g.F(o.left), R - 5, y2 + 6, { align: 'right' });
       g.font('normal', 9.3, MID); g.txt('Anciennes factures (' + prev.length + ')', bx2 + 5, y2 + 11); g.font('bold', 9.8, INK); g.txt(g.F(pl), R - 5, y2 + 11, { align: 'right' });
-      g.col('setFillColor', RED); doc.roundedRect(bx2, y2 + 17, bw2, 12, 2.5, 2.5, 'F');
+      g.col('setFillColor', g.ACC); doc.roundedRect(bx2, y2 + 17, bw2, 12, 2.5, 2.5, 'F');
       g.font('bold', 10.5, WHITE); g.txt('Total à payer au ' + SHORT(o.date || new Date()), bx2 + 5, y2 + 24.6); g.font('bold', 13, WHITE); g.txt(g.F(tot), R - 5, y2 + 24.8, { align: 'right' });
       g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y2 + 6);
       g.font('normal', 8.8, MID); var pt = doc.splitTextToSize(g.T(g.payText()), bx2 - L - 10); g.txt(pt, L, y2 + 12);
@@ -266,7 +266,7 @@
       g.col('setFillColor', SOFT); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(bx, y, bw, 14, 2.5, 2.5, 'FD');
       g.font('normal', 9.3, MID); g.txt('Total des factures', bx + 5, y + 6); g.font('bold', 9.8, INK); g.txt(g.F(totalInv), R - 5, y + 6, { align: 'right' });
       g.font('normal', 9.3, GREEN); g.txt('Déjà payé', bx + 5, y + 11); g.txt('- ' + g.F(paidSum), R - 5, y + 11, { align: 'right' });
-      g.col('setFillColor', RED); doc.roundedRect(bx, y + 17, bw, 12, 2.5, 2.5, 'F');
+      g.col('setFillColor', g.ACC); doc.roundedRect(bx, y + 17, bw, 12, 2.5, 2.5, 'F');
       g.font('bold', 10.5, WHITE); g.txt('Total à payer aujourd\'hui', bx + 5, y + 24.6); g.font('bold', 13, WHITE); g.txt(g.F(totalLeft), R - 5, y + 24.8, { align: 'right' });
       g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 6);
       g.font('normal', 8.8, MID); var pt = doc.splitTextToSize(g.T('Ce relevé reprend vos factures pas encore réglées à ce jour. ' + g.payText()), bx - L - 10); g.txt(pt, L, y + 12);
