@@ -124,12 +124,22 @@
         ACC.map(function (c) { return '<label class="field"><span>' + c[1] + ' (F)</span><input class="input" data-sp="' + c[0] + '" type="number" inputmode="numeric" min="0" placeholder="0"><span class="small muted" style="display:block;margin-top:3px;font-weight:400;color:#6b7468">' + SPH[c[0]] + '</span></label>'; }).join('') +
         '<div class="card list"><div class="item"><span class="grow muted">Total dans le logiciel</span><b>' + F(expect) + '</b></div><div class="item"><span class="grow muted">Total que vous avez écrit</span><b id="spT">0 F</b></div><div class="item"><span class="grow"><b>Écart</b></span><b id="spD">—</b></div></div>' +
         '<div id="spWhy" hidden><div class="note" style="margin-top:8px">Le total compté n\'est pas celui du logiciel. Si vous enregistrez, le logiciel repartira du total compté : l\'écart sera ajouté ou retiré du compte ' + esc(M.name) + ', une seule fois, avec votre motif.</div><label class="field"><span>Motif de l\'écart *</span><input class="input" id="spR" maxlength="160" placeholder="ex. comptage réel du 2 décembre"></label></div>' +
+        '<div class="card" id="spHint" style="margin-top:8px"><div class="card-h">Repère : l\'argent entré ces 30 derniers jours</div><div class="small muted" style="padding:0 14px 10px">Calcul en cours…</div></div>' +
         '<button class="btn full" id="spGo" style="margin-top:8px">Enregistrer la répartition</button><button class="btn ghost full" id="spNo" style="margin-top:8px">Fermer</button>',
         function (sh, close) {
           sh.querySelector('#spNo').onclick = close; var busy = false;
           var read = function () { var o = {}, t = 0; ACC.forEach(function (c) { var v = Math.max(0, Math.round(+sh.querySelector('[data-sp="' + c[0] + '"]').value || 0)); o[c[0]] = v; t += v; }); o.total = t; return o; };
           var show = function () { var o = read(), d = o.total - expect; sh.querySelector('#spT').textContent = F(o.total); sh.querySelector('#spD').textContent = d ? (d > 0 ? '+ ' : '− ') + a.fmt(Math.abs(d)) + ' F' : 'aucun, c\'est juste'; sh.querySelector('#spD').style.color = d ? '#c1502a' : '#24561c'; sh.querySelector('#spWhy').hidden = !d; };
           sh.querySelectorAll('[data-sp]').forEach(function (n) { n.oninput = show; }); show();
+          /* Repère seulement : par où l'argent est entré ces 30 jours (ancien et nouveau logiciel). Ce n'est pas ce qu'il y a aujourd'hui : on écrit le comptage réel. */
+          var hb = sh.querySelector('#spHint'), Dh = window.SU_DASH;
+          if (hb && Dh && Dh.load && Dh.compute) Dh.load().then(function () {
+            var t = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()), d0 = new Date(t + 'T12:00:00Z'); d0.setUTCDate(d0.getUTCDate() - 29);
+            var o = Dh.compute(d0.toISOString().slice(0, 10), t), pm = o.pm || {}, ks = Object.keys(pm).filter(function (k) { return pm[k] > 0; }).sort(function (x, y) { return pm[y] - pm[x]; });
+            hb.innerHTML = '<div class="card-h">Repère : l\'argent entré ces 30 derniers jours</div>' + (ks.length ? ks.map(function (k) { return '<div class="item"><span class="grow">' + esc(k) + '</span><b>' + a.fmt(Math.round(pm[k])) + ' F</b></div>'; }).join('') : '<div class="item"><span class="muted">Rien sur cette période.</span></div>') +
+              '<div class="small muted" style="padding:8px 14px 12px">Ce n\'est pas ce qu\'il y a aujourd\'hui : l\'argent a pu être déposé, retiré ou dépensé depuis. Écrivez plus haut ce que vous avez réellement compté.</div>';
+          }).catch(function () { hb.remove(); });
+          else if (hb) hb.remove();
           sh.querySelector('#spGo').onclick = function () {
             var o = read(), d = o.total - expect, why = sh.querySelector('#spR').value.trim();
             if (!o.total) return a.toast('Écrivez les montants comptés');

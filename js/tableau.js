@@ -34,12 +34,17 @@
     ['f', 'Factures', 'file', '#eceef1', '#4b5563'], ['p', 'Profit', 'trend', '#e2f4e0', '#23812a']
   ];
   var PAYN = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', echange: 'Échange', Cash: 'Espèces', 'Credit Card': 'Carte bancaire', Check: 'Chèque', TPE: 'TPE', 'Western Union': 'Western Union', 'bank transfer': 'Virement', other: 'Autre', Wallet: 'Wallet' };
+  /* Un seul nom par moyen de paiement, quelle que soit l'écriture (WAVE, Wave, wave…). */
+  var PMK = { especes: 'Espèces', 'espèces': 'Espèces', cash: 'Espèces', wave: 'Wave', om: 'Orange Money', 'orange money': 'Orange Money', orangemoney: 'Orange Money', 'orange-money': 'Orange Money', cheque: 'Chèque', 'chèque': 'Chèque', check: 'Chèque', virement: 'Virement', 'bank transfer': 'Virement', banque: 'Virement', other: 'Autre', autre: 'Autre', 'credit card': 'Carte bancaire', 'carte bancaire': 'Carte bancaire', tpe: 'TPE', echange: 'Échange', 'échange': 'Échange', wallet: 'Wallet', 'western union': 'Western Union' };
+  function pmName(n) { var r = String(n || '').trim(); if (!r) return 'Espèces'; return PMK[r.toLowerCase()] || PAYN[r] || r; }
+  function lastMonth(t) { var y = +t.slice(0, 4), m = +t.slice(5, 7) - 1; if (m < 1) { m = 12; y--; } var mm = (m < 10 ? '0' : '') + m, last = new Date(Date.UTC(y, m, 0)).getUTCDate(); return [y + '-' + mm + '-01', y + '-' + mm + '-' + last]; }
   function range() {
     var t = key(new Date());
     if (st.p === 'jour') return [t, t];
     if (st.p === '7') return [addDays(t, -6), t];
     if (st.p === '30') return [addDays(t, -29), t];
     if (st.p === 'mtd') return [t.slice(0, 8) + '01', t];
+    if (st.p === 'pm') return lastMonth(t);
     if (st.p === 'ytd') return [t.slice(0, 4) + '-01-01', t];
     if (st.p === 'perso' && st.from && st.to) return st.from <= st.to ? [st.from, st.to] : [st.to, st.from];
     return [addDays(t, -6), t];
@@ -144,7 +149,7 @@
       if (!inR(k)) return; var x = LD[k], m = k.slice(0, 7), M = o.M[m] = o.M[m] || { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0, n: 0 }; o.legacyIn = true;
       ['v', 'a', 'rv', 'ra', 'dv', 'da', 'f', 'p'].forEach(function (c) { var v = +x[c] || 0; o.O[c] += v; M[c] += v; }); M.n++;
       bump(k, 'v', +x.v || 0); bump(k, 'a', +x.a || 0); bump(k, 'ps', +x.ps || 0); bump(k, 'pr', +x.pr || 0);
-      if (x.pm) Object.keys(x.pm).forEach(function (n) { var nn = PAYN[n] || n; o.pm[nn] = (o.pm[nn] || 0) + x.pm[n]; });
+      if (x.pm) Object.keys(x.pm).forEach(function (n) { var nn = pmName(n); o.pm[nn] = (o.pm[nn] || 0) + x.pm[n]; });
       if (x.cu) Object.keys(x.cu).forEach(function (n) { var nn = n === 'walk-in-customer' ? 'Client au comptoir' : n, c = o.cu[nn] = o.cu[nn] || [0, 0]; c[0] += x.cu[n][0]; c[1] += x.cu[n][1]; });
       if (x.pd) Object.keys(x.pd).forEach(function (code) { var nm = String(oldName(code)).trim().toUpperCase(), c = o.pd[nm] = o.pd[nm] || [0, 0, 0]; c[0] += x.pd[code][0]; c[1] += x.pd[code][1]; c[2] += x.pd[code][2]; });
     });
@@ -161,11 +166,11 @@
       o.L.p.push(Object.assign({ m: tot - (s._cost || 0), x: 'vente ' + a.fmt(tot) + ' F − achat ' + a.fmt(s._cost || 0) + ' F' + (s._costDet && s._costDet.length ? ' (' + s._costDet.join(', ') + ')' : '') }, row));
       bump(s.day, 'v', tot);
       if (s.pay === 'credit') { var left = Math.max(0, tot - (paid[s.id] || 0) - (avoir[s.id] || 0)); if (left > 0) { N.dv += left; o.L.dv.push(Object.assign({ m: left, x: 'payé ' + a.fmt(paid[s.id] || 0) + ' F' }, row)); } }
-      else { o.pm[PAYN[s.pay] || s.pay] = (o.pm[PAYN[s.pay] || s.pay] || 0) + tot; bump(s.day, 'pr', tot); }
+      else { o.pm[pmName(s.pay)] = (o.pm[pmName(s.pay)] || 0) + tot; bump(s.day, 'pr', tot); }
       var c = o.cu[who] = o.cu[who] || [0, 0]; c[0]++; c[1] += tot;
       var seen = {}; (s.items || []).forEach(function (i) { var nm = String(i.name || '').trim().toUpperCase(), p = o.pd[nm] = o.pd[nm] || [0, 0, 0]; if (!seen[nm]) { p[0]++; seen[nm] = 1; } p[1] += i.qty || 0; p[2] += Math.round((i.qty || 0) * (i.price || 0)); });
     });
-    D.payments.forEach(function (p) { var k = key(new Date(ms(p.at))); if (!inR(k)) return; var nn = PAYN[p.mode] || p.mode || 'Espèces'; o.pm[nn] = (o.pm[nn] || 0) + (p.amount || 0); bump(k, 'pr', p.amount || 0); });
+    D.payments.forEach(function (p) { var k = key(new Date(ms(p.at))); if (!inR(k)) return; var nn = pmName(p.mode); o.pm[nn] = (o.pm[nn] || 0) + (p.amount || 0); bump(k, 'pr', p.amount || 0); });
     D.returns.forEach(function (x) {
       var k = key(new Date(ms(x.at))); if (!inR(k)) return;
       N.rv += x.amount || 0; o.L.rv.push({ no: x.no || x.saleNo || 'Retour', d: k, who: x.clientName || (x.client && x.client.name) || '', k: x.clientKey || '', m: x.amount || 0, x: 'facture ' + (x.saleNo || '') });
@@ -267,12 +272,14 @@
 
   function render(el, force) {
     var a = A(), esc = a.esc, I = a.I || {}, S = a.S || {};
-    var P = [['jour', 'Aujourd\'hui'], ['7', '7 jours'], ['30', '30 jours'], ['mtd', 'Ce mois'], ['ytd', 'Cette année'], ['perso', 'Autres dates']];
+    var T0 = key(new Date()), MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'], dd = function (k) { return k.slice(8, 10) + '/' + k.slice(5, 7); };
+    /* Sous chaque choix, les dates qu'il couvre, pour ne pas se tromper (« Ce mois » le 1er du mois, c'est un seul jour). */
+    var P = [['jour', 'Aujourd\'hui', dd(T0)], ['7', '7 jours', 'depuis le ' + dd(addDays(T0, -6))], ['30', '30 jours', 'depuis le ' + dd(addDays(T0, -29))], ['mtd', 'Ce mois', 'depuis le ' + dd(T0.slice(0, 8) + '01')], ['pm', 'Mois dernier', MOIS[+lastMonth(T0)[0].slice(5, 7) - 1]], ['ytd', 'Cette année', 'depuis le 01/01'], ['perso', 'Autres dates', 'à choisir']];
     var rg = range(), name = (S.owner && a.OWNERS && a.OWNERS[S.email] && a.OWNERS[S.email].name) || (a.myName ? a.myName() : '');
     var sites = (window.SU_SITES || []).filter(function (s) { return !/^tous/i.test(s); });
     el.innerHTML = '<div class="db">' +
       '<div class="db-top"><span class="db-logo"><img src="img/logo-su.png" alt="Logo Saloum Univers Services Groupe"></span><div><h1>' + greet() + ', ' + esc(String(name).toUpperCase()) + '</h1><div class="muted small">Chiffres réels de votre boutique · du ' + fr(rg[0]) + ' au ' + fr(rg[1]) + '</div>' +
-      '<div class="db-ctl"><div class="db-per">' + P.map(function (p) { return '<button class="' + (st.p === p[0] ? 'on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="db-ctl"><div class="db-per">' + P.map(function (p) { return '<button class="' + (st.p === p[0] ? 'on' : '') + '" data-p="' + p[0] + '">' + p[1] + '<small>' + esc(p[2]) + '</small></button>'; }).join('') + '</div>' +
       '<select class="input db-wh" id="dbW" aria-label="Entrepôt"><option value="">Tous les entrepôts</option>' + sites.map(function (s) { return '<option value="' + esc(s) + '"' + (st.site === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + Object.keys((D && D.wh && D.wh.wh) || {}).filter(function (id) { return sites.indexOf(D.wh.wh[id].name) < 0; }).map(function (id) { var v = 'old:' + id; return '<option value="' + v + '"' + (st.site === v ? ' selected' : '') + '>' + esc(D.wh.wh[id].name) + ' (ancien logiciel)</option>'; }).join('') + '</select>' +
       '<button class="btn db-up" id="dbU">' + (I.refresh || '') + 'Actualiser</button></div></div>' +
       '<div class="db-alw"><button type="button" class="db-alb" id="dbAlB" aria-expanded="false" aria-controls="dbAlP"><span class="db-alb-i">' + (I.bell || '') + '</span><span class="db-alb-t"><b id="dbAlN">…</b><span>Alertes</span><small id="dbAlS">Toucher pour ouvrir</small></span><span class="db-alb-c">' + CHV + '</span><span class="db-alb-n" id="dbAlNew" hidden></span></button>' +
