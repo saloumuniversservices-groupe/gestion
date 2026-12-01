@@ -202,7 +202,7 @@
         var tot = function () { read(); var t = sum(lines, function (l) { return l.qty * l.price; }); $('#bTot').textContent = a.fmt(t) + ' F'; return t; };
         var draw = function () {
           $('#bLi').innerHTML = lines.map(function (l, i) {
-            return '<div data-i="' + i + '" style="border:1px solid #d9dfd6;border-radius:10px;padding:8px;margin-bottom:8px"><div class="row" style="gap:6px"><input class="input bl grow" placeholder="Désignation : perceuse, caméra, tenue…" maxlength="80" value="' + esc(l.label) + '">' + (lines.length > 1 ? '<button class="x-btn" type="button" data-x="' + i + '" aria-label="Enlever la ligne">×</button>' : '') + '</div>' +
+            return '<div data-i="' + i + '" style="border:1px solid #d9dfd6;border-radius:10px;padding:8px;margin-bottom:8px"><div class="row" style="gap:6px"><input class="input bl grow" placeholder="Désignation : perceuse, caméra, tenue…" maxlength="80" value="' + esc(l.label) + '">' + (lines.length > 1 ? '<button class="x-btn btn-retirer" type="button" data-x="' + i + '" aria-label="Enlever la ligne">Retirer</button>' : '') + '</div>' +
               '<div class="grid2f" style="margin-top:6px"><label class="field"><span>Quantité</span><input class="input bq" type="number" inputmode="numeric" min="1" value="' + (l.qty || 1) + '"></label><label class="field"><span>Prix unitaire (F)</span><input class="input bp" type="number" inputmode="numeric" min="0" value="' + (l.price || '') + '"></label></div></div>';
           }).join('');
           el.querySelectorAll('[data-x]').forEach(function (b) { b.onclick = function () { read(); lines.splice(+b.dataset.x, 1); draw(); }; });
@@ -351,7 +351,7 @@
       h += '<div class="card"><div class="card-h"><span>Ce que le bien a coûté</span>' + (off || sold ? '' : '<button class="btn sm" id="pFee">' + a.I.plus + 'Ajouter un frais</button>') + '</div><div class="list">' +
         row('Prix d\'achat' + (x.buyDate ? ' · ' + frD(x.buyDate) : '') + (x.seller ? ' · ' + esc(x.seller) : ''), F(s.buy)) +
         row('Origine', esc(ORIGIN[x.origin] || '') + (x.srcNo ? ' ' + esc(x.srcNo) : '')) +
-        (x.fees || []).map(function (f) { return '<div class="item"><span class="grow muted">' + esc(f.label) + ' · ' + frD(f.date) + ' · ' + (MODES[f.mode] || '') + '</span><span>' + F(f.amount) + '</span>' + (off || sold ? '' : '<button class="x-btn" data-fx="' + esc(f.id) + '" aria-label="Enlever ce frais">×</button>') + '</div>'; }).join('') +
+        (x.fees || []).map(function (f) { return '<div class="item"><span class="grow muted">' + esc(f.label) + ' · ' + frD(f.date) + ' · ' + (MODES[f.mode] || '') + '</span><span>' + F(f.amount) + '</span>' + (off || sold ? '' : '<button class="x-btn btn-retirer" data-fx="' + esc(f.id) + '" aria-label="Enlever ce frais">Retirer</button>') + '</div>'; }).join('') +
         row('Coût total', F(s.cost), true) +
         (x.origin === 'achat' ? (x.pays || []).map(function (p) { return row('Payé le ' + frD(p.date) + ' · ' + (MODES[p.mode] || p.mode), F(p.amount)); }).join('') + (s.left ? row('Reste à payer au vendeur', '<b style="color:#c1502a">' + F(s.left) + '</b>') : '') : '') + '</div>' +
         (s.left && !off ? '<div style="padding:10px 14px"><button class="btn full" id="pPay">Payer le vendeur</button></div>' : '') + '</div>';

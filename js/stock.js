@@ -459,7 +459,7 @@
       function (el, close) {
         var $ = function (id) { return el.querySelector('#' + id); };
         var drawPh = function () {
-          $('ePh').innerHTML = photos.map(function (src, i) { return '<span class="ph-item"><img src="' + esc(src) + '" alt=""><button type="button" class="icon-btn" data-rm="' + i + '" aria-label="Retirer la photo">' + a.I.close + '</button></span>'; }).join('') || '<span class="muted small">Aucune photo.</span>';
+          $('ePh').innerHTML = photos.map(function (src, i) { return '<span class="ph-item"><img src="' + esc(src) + '" alt=""><button type="button" class="icon-btn btn-retirer" data-rm="' + i + '" aria-label="Retirer la photo">Retirer</button></span>'; }).join('') || '<span class="muted small">Aucune photo.</span>';
         };
         drawPh();
         $('ePh').onclick = function (e) { var b = e.target.closest('[data-rm]'); if (b) { photos.splice(+b.dataset.rm, 1); drawPh(); } };

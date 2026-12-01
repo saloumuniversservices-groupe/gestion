@@ -97,7 +97,7 @@
             return '<div class="item" style="gap:6px;flex-wrap:wrap"><span class="grow" style="min-width:140px">' + esc(l.name) + (l.ref ? '<div class="small muted">' + esc(l.ref) + '</div>' : '') + '</span>' +
               '<input class="input" style="width:64px" type="number" min="0" step="1" data-q="' + i + '" value="' + l.qty + '" aria-label="Quantité">' +
               '<input class="input" style="width:110px" type="number" min="0" data-p="' + i + '" value="' + l.price + '" aria-label="Prix">' +
-              '<b style="min-width:90px;text-align:right">' + a.fmt(Math.round(l.qty * l.price)) + ' F</b><button type="button" class="icon-btn" data-x="' + i + '" aria-label="Retirer">' + a.I.close + '</button></div>';
+              '<b style="min-width:90px;text-align:right">' + a.fmt(Math.round(l.qty * l.price)) + ' F</b><button type="button" class="icon-btn btn-retirer" data-x="' + i + '" aria-label="Retirer">Retirer</button></div>';
           }).join('') : '<div class="empty">Ajoutez des pièces ou des services.</div>';
           $('vT').textContent = a.fmt(totalOf(lines)) + ' F';
         };

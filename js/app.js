@@ -56,7 +56,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '257'; window.SU_V = APP_V;
+  var APP_V = '258'; window.SU_V = APP_V;
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); else { var rk = 'su_rl' + j.v; if (!sessionStorage.getItem(rk)) { sessionStorage.setItem(rk, '1'); location.replace(location.pathname + '?v=' + j.v + '&r=' + Date.now() + location.hash); } } }
@@ -395,7 +395,7 @@
     }, function () {});
   }
   /* Message de paiement à distance (Wave, Orange Money), prêt à envoyer sur WhatsApp. */
-  function payMessage(amount, ref, name, waveUrl) {
+  function payMessage(amount, ref, name, waveUrl, co) {
     var P = (window.SU_SHOP && window.SU_SHOP.pay) || {}, C = window.SU_COMPANY || {}, lines = [];
     var w = P.wave || { on: true, number: window.SU_SHOP.wave || '+221 77 948 36 90' }, o = P.om || {};
     if (waveUrl) lines.push('• Wave (montant déjà rempli, confirmez avec votre code) : ' + waveUrl);
@@ -403,7 +403,7 @@
     if (o.on !== false && o.number) lines.push('• Orange Money : transfert au ' + o.number);
     return 'Bonjour' + (name ? ' ' + name : '') + ',\nMontant à payer : ' + fmt(amount) + ' F' + (ref ? ' (' + ref + ')' : '') + '.\n' +
       (lines.length ? 'Vous pouvez payer à distance :\n' + lines.join('\n') + '\nAprès l\'envoi, répondez avec « ' + (ref || 'votre nom') + ' » et la capture du transfert.\n' : '') +
-      'Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe');
+      'Merci de votre confiance.\n' + (co === 'SA' ? 'Saloum Automobile' : co === 'SUNUS' ? 'Saloum Univers Services Groupe' : (C.name || 'Saloum Univers Services Groupe'));
   }
   /* Bouton « Envoyer le lien de paiement » : en mode automatique, Wave prépare un lien avec le montant déjà rempli. */
   var RELAY = 'https://saloum-envoi.mbow72816.workers.dev';
@@ -412,16 +412,16 @@
     var w = ((window.SU_SHOP && window.SU_SHOP.pay) || {}).wave || {}, d = String(x.phone || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d;
     var win = window.open('', '_blank');
     var go = function (msg) { var u = 'https://wa.me/' + d + '?text=' + encodeURIComponent(msg); if (win) win.location.href = u; else location.href = u; };
-    if (w.on === false || w.mode !== 'auto') return go(payMessage(x.amount, x.ref, x.name));
+    if (w.on === false || w.mode !== 'auto') return go(payMessage(x.amount, x.ref, x.name, null, x.co));
     var p = x.order ? fetch(RELAY + '/pay/wave/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ no: x.order }) })
       : firebase.auth().currentUser.getIdToken().then(function (tok) { return fetch(RELAY + '/pay/wave/link', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ ref: x.ref, amount: x.amount, sale: x.sale || '' }) }); });
     p.then(function (r) { return r.json().then(function (j) { if (!r.ok) throw j; return j; }); })
-      .then(function (j) { if (j.paid) { if (win) win.close(); toast('Wave indique que c\'est déjà payé'); return; } go(payMessage(x.amount, x.ref, x.name, j.url)); })
-      .catch(function () { toast('Paiement automatique indisponible : message simple envoyé'); go(payMessage(x.amount, x.ref, x.name)); });
+      .then(function (j) { if (j.paid) { if (win) win.close(); toast('Wave indique que c\'est déjà payé'); return; } go(payMessage(x.amount, x.ref, x.name, j.url, x.co)); })
+      .catch(function () { toast('Paiement automatique indisponible : message simple envoyé'); go(payMessage(x.amount, x.ref, x.name, null, x.co)); });
   }
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-paylink]'); if (!b) return;
-    e.preventDefault(); sendPayLink({ amount: +b.dataset.amount, ref: b.dataset.ref, name: b.dataset.name, phone: b.dataset.phone, order: b.dataset.order, sale: b.dataset.sale });
+    e.preventDefault(); sendPayLink({ amount: +b.dataset.amount, ref: b.dataset.ref, name: b.dataset.name, phone: b.dataset.phone, order: b.dataset.order, sale: b.dataset.sale, co: b.dataset.co });
   });
   function startApp() {
     /* Démarrage instantané : le téléphone garde les fichiers du logiciel (voir sw.js). */

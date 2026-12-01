@@ -190,8 +190,8 @@
         }).catch(function (e) { b.disabled = false; b.textContent = 'Enregistrer'; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
       };
     }
-    function zoneRow(z, i) { return '<div class="grid2f zone"><input class="input" data-zn="' + i + '" placeholder="Nom de la zone" value="' + esc(z.name) + '"><div class="row" style="gap:6px"><input class="input" data-zf="' + i + '" type="number" min="0" inputmode="numeric" placeholder="Prix (F)" value="' + (z.fee || 0) + '"><button type="button" class="icon-btn" data-del aria-label="Retirer la zone">' + a.I.close + '</button></div></div>'; }
-    function slotRow(x, i) { return '<div class="row" style="gap:6px"><input class="input" data-sl="' + i + '" placeholder="ex. Matin (9h – 13h)" value="' + esc(x) + '"><button type="button" class="icon-btn" data-del aria-label="Retirer le créneau">' + a.I.close + '</button></div>'; }
+    function zoneRow(z, i) { return '<div class="grid2f zone"><input class="input" data-zn="' + i + '" placeholder="Nom de la zone" value="' + esc(z.name) + '"><div class="row" style="gap:6px"><input class="input" data-zf="' + i + '" type="number" min="0" inputmode="numeric" placeholder="Prix (F)" value="' + (z.fee || 0) + '"><button type="button" class="icon-btn btn-retirer" data-del aria-label="Retirer la zone">Retirer</button></div></div>'; }
+    function slotRow(x, i) { return '<div class="row" style="gap:6px"><input class="input" data-sl="' + i + '" placeholder="ex. Matin (9h – 13h)" value="' + esc(x) + '"><button type="button" class="icon-btn btn-retirer" data-del aria-label="Retirer le créneau">Retirer</button></div>'; }
     function prettyWa(d) { d = String(d || ''); if (d.indexOf('221') === 0 && d.length === 12) d = d.slice(3); return d.replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4'); }
     function keysHelp() {
       a.sheet('<h2>Entrer les clés en sécurité</h2>' +

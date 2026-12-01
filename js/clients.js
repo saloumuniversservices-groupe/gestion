@@ -341,11 +341,12 @@
       var due = mine.reduce(function (t, s) { return t + s.left; }, 0), open = mine.filter(function (s) { return s.left > 0; });
       var bought = sales.filter(function (s) { return s.status !== 'annulee'; }).reduce(function (t, s) { return t + (s.total || 0); }, 0);
       var pays = debts.pays.filter(function (p) { return inG(p.clientKey); });
-      var msg = a.payMessage(due, open.map(function (s) { return s.no; }).join(', '), name);
+      var coOne = open.length && open.every(function (s) { return (s.company || '') === (open[0].company || ''); }) ? (open[0].company || '') : '';
+      var msg = a.payMessage(due, open.map(function (s) { return s.no; }).join(', '), name, null, coOne);
       el.innerHTML = '<a href="#/clients" class="small">‹ Clients</a>' +
         '<div class="head"><div><h1 style="font-size:22px">' + esc(name) + '</h1><div class="muted small">' + esc([prettyPhone(key), info && info.email, info && info.address].filter(Boolean).join(' · ')) + (info && info.note ? ' · ' + esc(info.note) : '') + '</div></div><div class="row">' +
         '<a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/' + key + (due > 0 ? '?text=' + encodeURIComponent(msg) : '') + '">' + (due > 0 ? 'Relancer' : 'WhatsApp') + '</a>' +
-        (due > 0 ? '<button class="btn sm ghost" data-paylink data-amount="' + due + '" data-ref="' + esc(open.map(function (s) { return s.no; }).join(', ').slice(0, 60)) + '" data-name="' + esc(name) + '" data-phone="' + esc(key) + '">Lien de paiement</button>' : '') +
+        (due > 0 ? '<button class="btn sm ghost" data-paylink data-co="' + esc(coOne) + '" data-amount="' + due + '" data-ref="' + esc(open.map(function (s) { return s.no; }).join(', ').slice(0, 60)) + '" data-name="' + esc(name) + '" data-phone="' + esc(key) + '">Lien de paiement</button>' : '') +
         (due > 0 ? '<button class="btn sm" id="cSt">Envoyer le relevé</button>' : '') +
         (canPay() ? '<button class="btn sm ghost" id="cEd">Modifier</button>' : '') + '</div></div>' +
         '<div class="grid4"><div class="card kpi"><div class="t">Me doit</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div><div class="small muted">' + open.length + ' facture(s) ouverte(s)</div></div>' +
