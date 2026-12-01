@@ -2,7 +2,7 @@
    La notification ne transporte rien : le téléphone reprend le message au relais.
    Démarrage instantané : les fichiers du logiciel (avec leur numéro de version) sont gardés dans le téléphone ;
    la page d'accueil est toujours redemandée au réseau d'abord, pour recevoir chaque nouvelle version. Les données ne passent jamais par ici. */
-var CACHE = 'su-app-v1';
+var CACHE = 'su-app-v2';
 var RELAY = 'https://saloum-envoi.mbow72816.workers.dev';
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
@@ -16,7 +16,7 @@ self.addEventListener('fetch', function (e) {
   if (same && /version\.json$/.test(u.pathname)) return;
   if (r.mode === 'navigate' || (same && /\/(index\.html)?$/.test(u.pathname))) {
     /* Page d'accueil : réseau d'abord (nouvelle version), sinon la copie du téléphone (sans réseau). */
-    e.respondWith(fetch(r).then(function (res) { var c = res.clone(); if (res.ok) caches.open(CACHE).then(function (ca) { ca.put('/', c); }); return res; }).catch(function () { return caches.match('/').then(function (m) { return m || caches.match(r); }); }));
+    e.respondWith(fetch(r.url, { cache: 'no-store', credentials: 'same-origin' }).then(function (res) { var c = res.clone(); if (res.ok) caches.open(CACHE).then(function (ca) { ca.put('/', c); }); return res; }).catch(function () { return caches.match('/').then(function (m) { return m || caches.match(r); }); }));
     return;
   }
   if (fb || u.search.indexOf('v=') >= 0 || /\.(png|jpg|jpeg|svg|webp|ico|woff2?)$/.test(u.pathname)) {
