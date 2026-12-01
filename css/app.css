@@ -1209,3 +1209,6 @@ body.su-ro .tb-pos{display:none!important}
 /* La recherche garde toujours sa place dans la barre du haut */
 .gs{min-width:240px}
 @media (max-width:900px){.gs{min-width:0}}
+/* Résultats de la recherche lisibles aussi sur le tableau de bord (fond vert) */
+.gs-res,.content:has(.db-top) .gs-res{color:var(--encre,#1d2a1b)}
+.gs-res b,.gs-res span{color:var(--encre,#1d2a1b)}
