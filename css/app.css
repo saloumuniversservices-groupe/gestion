@@ -1137,3 +1137,11 @@ body.su-nocontact a[href^="https://wa.me/"]:not([data-sup]),body.su-nocontact a[
 /* Une fiche ouverte depuis un détail plein écran passe devant lui. */
 .sheet-bg{z-index:120}
 #toast{z-index:200}
+#pCo button{height:auto;padding:8px 6px;line-height:1.25}
+#pCo button small{font-size:11px;font-weight:400}
+/* Page TVA */
+.tv-big{border-radius:14px;padding:14px 16px;background:#fdf3d6;color:#5c4100;display:flex;flex-direction:column;gap:6px}
+.tv-big b{font-size:22px}.tv-big.late{background:#fdeaea;color:#8f1d1d}.tv-big.ok{background:#e6f4e3;color:#1f5a1a}
+.tv-big .btn{align-self:flex-start;margin-top:4px}
+.tv-row{width:100%;text-align:left;background:none;border:0;cursor:pointer;font:inherit;color:inherit}
+.badge.tv-ok{background:#e6f4e3;color:#1f5a1a}.badge.tv-late{background:#fdeaea;color:#8f1d1d}.badge.tv-due{background:#fdf3d6;color:#7a5300}.badge.tv-cur{background:#e3eefc;color:#1f4f9a}.badge.tv-zero{background:#eceef1;color:#4b5563}

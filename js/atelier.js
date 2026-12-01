@@ -25,6 +25,7 @@
     };
   }
   function A() { return window.SU; }
+  window.SU_COS = companies; /* la caisse s'en sert aussi : Saloum Auto (sans TVA) ou SUNS Groupe (TVA) */
   var canWork = function () { return A().can(['atelier']); };
   /* Les prix, la facture et les fiches clients : seulement les propriétaires et le comptable. */
   var money = function () { var a = A(); return a.S.owner || a.can(['comptable']); };
@@ -439,7 +440,7 @@
             var items = P.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref || '', unit: 'piece', qty: x.qty, price: x.price, cat: 'bmw', kind: 'piece', serial: x.serial || '', warranty: x.warranty || '' }; })
               .concat(L.map(function (x) { return { pid: '', name: x.name, ref: '', unit: 'service', qty: x.qty, price: x.price, kind: 'mo', cat: x.cat || '', serial: x.serial || '', warranty: x.warranty || '', mech: x.mech || [] }; }));
             var pay = p.left > 0 ? 'credit' : p.m;
-            var sale = { no: no, items: items, total: t, sub: { parts: s.parts, mo: s.mo, ht: s.ht, tva: s.tva, rate: s.rate }, company: CO.sigle, act: 'auto', pay: pay, received: p.paid, change: 0, site: site, by: a.S.email, byName: a.myName(), status: 'validee', day: today(), at: a.TS(), source: 'atelier', repairId: r.id, repairNo: r.no, plate: r.plate || '', client: { name: r.clientName, phone: r.phone || '' } };
+            var sale = { no: no, items: items, total: t, sub: { parts: s.parts, mo: s.mo, ht: s.ht, tva: s.tva, rate: s.rate }, company: CO.sigle, acct: window.SU_ACCT ? window.SU_ACCT.co(CO.sigle, 'auto') : '', act: 'auto', pay: pay, received: p.paid, change: 0, site: site, by: a.S.email, byName: a.myName(), status: 'validee', day: today(), at: a.TS(), source: 'atelier', repairId: r.id, repairNo: r.no, plate: r.plate || '', client: { name: r.clientName, phone: r.phone || '' } };
             if (p.cheque) sale.cheque = p.cheque;
             if (pay === 'credit') { sale.due = t; sale.paid = 0; }
             if (r.clientKey && r.clientKey.length >= 11) sale.clientKey = r.clientKey;
@@ -946,7 +947,7 @@
       var btn = this, C = CO[st.co]; btn.disabled = true;
       window.SU_NEXTNO(C.prefix, 'fac-' + C.sigle + '-' + new Date().getFullYear()).then(function (no) {
         var pay = p.left > 0 ? 'credit' : p.m;
-        var sale = { no: no, items: st.lines.map(function (x) { return { pid: '', name: x.name, ref: '', unit: 'service', qty: x.qty, price: x.price, kind: 'mo', cat: x.cat || '' }; }), total: t.total, sub: { ht: t.ht, tva: t.tva, rate: t.rate }, company: C.sigle, act: 'auto', pay: pay, received: p.paid, change: 0, site: (window.SU_STOCK && window.SU_STOCK.SITES[0]) || 'Cité Keur Gorgui', by: a.S.email, byName: a.myName(), status: 'validee', day: today(), at: a.TS(), source: 'service', plate: $('vP').value.trim().toUpperCase(), client: { name: name, phone: phone } };
+        var sale = { no: no, items: st.lines.map(function (x) { return { pid: '', name: x.name, ref: '', unit: 'service', qty: x.qty, price: x.price, kind: 'mo', cat: x.cat || '' }; }), total: t.total, sub: { ht: t.ht, tva: t.tva, rate: t.rate }, company: C.sigle, acct: window.SU_ACCT ? window.SU_ACCT.co(C.sigle, 'auto') : '', act: 'auto', pay: pay, received: p.paid, change: 0, site: (window.SU_STOCK && window.SU_STOCK.SITES[0]) || 'Cité Keur Gorgui', by: a.S.email, byName: a.myName(), status: 'validee', day: today(), at: a.TS(), source: 'service', plate: $('vP').value.trim().toUpperCase(), client: { name: name, phone: phone } };
         if (p.cheque) sale.cheque = p.cheque; if (pay === 'credit') { sale.due = t.total; sale.paid = 0; } if (ck.length >= 11) sale.clientKey = ck;
         var b = a.db.batch(), ref = a.db.collection('sales').doc(); b.set(ref, sale);
         if (pay === 'credit' && p.paid > 0) b.set(a.db.collection('payments').doc(), clean({ saleId: ref.id, saleNo: no, clientKey: ck, clientName: name, amount: p.paid, mode: p.m, cheque: p.cheque, act: 'auto', by: a.S.email, byName: a.myName(), at: a.TS() }));

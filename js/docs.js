@@ -300,7 +300,9 @@
       });
       var order = ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'];
       var d = s.oldAt ? new Date(s.oldAt) : (a.toDate(s.at) || new Date());
-      return invoice({ no: s.no, date: d, client: { name: (s.client && s.client.name) || '', phone: (s.client && s.client.phone) || '' }, info: [s.client && s.client.vehicle ? s.client.vehicle : ''],
+      /* Facture au nom de la société choisie au comptoir ; SUNS Groupe : montant hors TVA, TVA, total TVA comprise. */
+      var CO = s.company && window.SU_COS ? window.SU_COS()[s.company] : null, sub = s.sub || {};
+      return invoice({ company: CO || undefined, tva: sub.tva ? { rate: sub.rate, amount: sub.tva, ht: sub.ht } : null, no: s.no, date: d, client: { name: (s.client && s.client.name) || '', phone: (s.client && s.client.phone) || '' }, info: [s.client && s.client.vehicle ? s.client.vehicle : ''],
         sections: order.filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), fee: 0,
         total: s.total, paid: Math.min(paid, s.total), mode: s.pay === 'credit' ? '' : PAYL[s.pay] || '', left: Math.max(0, s.total - paid), previous: previous });
     });

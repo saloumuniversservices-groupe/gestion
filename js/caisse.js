@@ -139,9 +139,20 @@
   }
 
   // ---------- Encaisser ----------
+  /* Société qui facture, choisie au comptoir : Saloum Auto (sans TVA) ou SUNS Groupe (TVA 18 % ajoutée au prix).
+     Fruits, légumes, poisson (MAP) : SUNS Groupe, sans TVA. */
+  var payCo = 'SA';
+  function coInfo(co, act) {
+    var C = (window.SU_COS ? window.SU_COS() : {})[co] || {}, rate = act === 'agro' ? 0 : (co === 'SUNUS' ? (C.tva != null ? +C.tva : 18) : 0), ht = total(), tva = Math.round(ht * rate / 100);
+    return { co: co, rate: rate, ht: ht, tva: tva, ttc: ht + tva, name: co === 'SUNUS' ? 'SUNS Groupe' : 'Saloum Auto' };
+  }
   function paySheet() {
-    var a = A(), esc = a.esc, t = total();
+    var a = A(), esc = a.esc, cartAct0 = SU_ACT_OF(cart.map(function (x) { return { cat: x.cat || '', qty: x.qty, price: x.price, kind: x.unit === 'service' ? 'mo' : '' }; }));
+    var useCo = function () { return cartAct0 === 'agro' ? 'SUNUS' : payCo; };
+    var K = coInfo(useCo(), cartAct0), t = K.ttc;
     a.sheet('<h2>Encaisser</h2><div class="card kpi" style="text-align:center"><div class="t">Total à payer</div><div class="v" style="font-size:32px">' + a.fmt(t) + ' F</div><button type="button" class="btn sm ghost say" id="pSay">' + a.I.sound + 'Écouter</button><div class="small muted ellipsis">' + esc(cart.map(function (x) { return x.name + ' ×' + a.fmt(x.qty); }).join(' · ')) + '</div></div>' +
+      (cartAct0 === 'agro' ? '<div class="note">Fruits, légumes, poisson : facture SUNS Groupe, sans TVA, argent dans MAP.</div>'
+        : '<div class="field"><span>Société qui facture</span><div class="seg" id="pCo"><button type="button" data-co="SA" class="' + (payCo === 'SA' ? 'on' : '') + '">Saloum Auto<br><small>sans TVA</small></button><button type="button" data-co="SUNUS" class="' + (payCo === 'SUNUS' ? 'on' : '') + '">SUNS Groupe<br><small>TVA 18 %</small></button></div></div><div class="card list" id="pTva"></div>') +
       '<div class="field"><span>Mode de paiement</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="pm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<div id="pCash"><label class="field"><span>Montant reçu (F)</span><input class="input" id="pRec" type="number" inputmode="numeric" placeholder="' + t + '"></label>' +
       '<div class="bills" id="pBills">' + [1000, 2000, 5000, 10000].map(function (v) { return '<button type="button" class="chip" data-b="' + v + '">+ ' + a.fmt(v) + '</button>'; }).join('') + '<button type="button" class="chip" data-b="exact">Montant exact</button><button type="button" class="chip" data-b="0">Effacer</button></div>' +
@@ -156,13 +167,20 @@
         var $ = function (id) { return el.querySelector('#' + id); };
         var mode = function () { return el.querySelector('input[name=pm]:checked').value; };
         /* Personne ne choisit le compte, sauf le gérant. Fruits, légumes, poissons : toujours le compte MAP. */
-        var cartAct = SU_ACT_OF(cart.map(function (x) { return { cat: x.cat || '', qty: x.qty, price: x.price, kind: x.unit === 'service' ? 'mo' : '' }; }));
-        if (window.SU_ACCT) window.SU_ACCT.mount(el, site(), cartAct === 'agro' ? 'agro' : 'in');
+        var cartAct = cartAct0;
+        /* Le compte suit la société : plus de choix à part (on ne peut plus mélanger). */
+        var tv = function () {
+          K = coInfo(useCo(), cartAct); t = K.ttc;
+          var box = $('pTva'); if (box) box.innerHTML = K.rate ? '<div class="item"><span class="grow">Prix hors TVA</span><span>' + a.fmt(K.ht) + ' F</span></div><div class="item"><span class="grow">TVA ' + K.rate + ' %</span><span>' + a.fmt(K.tva) + ' F</span></div><div class="item"><b class="grow">Total TVA comprise</b><b>' + a.fmt(K.ttc) + ' F</b></div>' : '<div class="item"><span class="grow muted">Sans TVA</span><b>' + a.fmt(K.ttc) + ' F</b></div>';
+          var v = el.querySelector('.kpi .v'); if (v) v.textContent = a.fmt(t) + ' F';
+          $('pRec').placeholder = t; upd();
+        };
+        var cb = $('pCo'); if (cb) cb.onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; payCo = b.dataset.co; cb.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); tv(); };
         var upd = function () {
           var m = mode(); $('pCash').hidden = m !== 'especes'; $('pReq').textContent = m === 'credit' ? '(obligatoire)' : '(facultatif)';
           var r = +$('pRec').value || 0; $('pChg').textContent = r >= t ? 'Monnaie à rendre : ' + a.fmt(r - t) + ' F' : (r ? 'Il manque ' + a.fmt(t - r) + ' F' : 'Monnaie à rendre : 0 F');
         };
-        el.querySelectorAll('input[name=pm]').forEach(function (r) { r.onchange = upd; }); $('pRec').oninput = upd; upd();
+        el.querySelectorAll('input[name=pm]').forEach(function (r) { r.onchange = upd; }); $('pRec').oninput = upd; upd(); tv();
         if (fromQuote && fromQuote.client) { $('pName').value = fromQuote.client.name || ''; $('pPhone').value = fromQuote.client.phone || ''; }
         $('pBills').onclick = function (e) { var b = e.target.closest('[data-b]'); if (!b) return; var v = b.dataset.b, cur = +$('pRec').value || 0; $('pRec').value = v === 'exact' ? t : v === '0' ? '' : cur + +v; upd(); };
         $('pSay').onclick = function () { var r = +$('pRec').value || 0, m = mode(); a.say('Total à payer : ' + a.fmt(t) + ' F' + (m === 'especes' && r >= t && r ? '. Reçu ' + a.fmt(r) + ' F. Monnaie à rendre : ' + a.fmt(r - t) + ' F' : '')); };
@@ -172,7 +190,7 @@
           if (m === 'especes' && rec < t) return fail('Le montant reçu est inférieur au total.');
           if (m === 'credit' && (name.length < 2 || phone.replace(/\D/g, '').length < 9)) return fail('Pour une vente à crédit, écrivez le nom et le téléphone du client.');
           var btn = this; btn.disabled = true; btn.textContent = 'Enregistrement…';
-          saveSale({ acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', pay: m, received: m === 'especes' ? rec : (m === 'credit' ? 0 : t), change: m === 'especes' ? rec - t : 0, client: name || phone ? { name: name.slice(0, 80), phone: phone.slice(0, 25) } : null })
+          saveSale({ co: K, pay: m, received: m === 'especes' ? rec : (m === 'credit' ? 0 : t), change: m === 'especes' ? rec - t : 0, client: name || phone ? { name: name.slice(0, 80), phone: phone.slice(0, 25) } : null })
             .then(function (sale) { close(); cart = []; drawCart(); if (fromQuote && fromQuote.id) { A().db.collection('quotes').doc(fromQuote.id).update({ status: 'vendu', saleNo: sale.no || '', saleId: sale.id || '', updatedAt: Date.now(), updatedBy: A().S.email }).catch(function () {}); } fromQuote = null; doneSheet(sale); })
             .catch(function (e) { btn.disabled = false; btn.textContent = 'Valider la vente'; fail(e && e.message === 'NEG' ? 'Stock insuffisant pour ' + (e.item || 'un article') + '. Corrigez le panier.' : 'Vente refusée (' + (e.code || e.message || 'erreur') + ').'); });
         };
@@ -187,10 +205,12 @@
   window.SU_SAVECLIENT = saveClient;
   function saveSale(pay) {
     var a = A(), db = a.db, where = site(), items = cart.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref, unit: x.unit, qty: x.qty, price: x.price, cat: x.cat || '', kind: x.unit === 'service' ? 'mo' : x.cat === 'bmw' ? 'piece' : 'produit' }; });
-    var base = { items: items, total: total(), pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) }; base.act = SU_ACT_OF(items); /* Chaque vente porte son compte : celui choisi par le gérant, sinon MAP pour l'agro et Saloum Auto pour le reste. */ base.acct = (pay.acct && base.act !== 'agro') ? pay.acct : (window.SU_ACCT ? window.SU_ACCT.auto(base.act) : (base.act === 'agro' ? 'acc-map' : 'acc-sauto'));
+    var K = pay.co || coInfo('SA', ''), base = { items: items, total: K.ttc, company: K.co, pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) }; base.act = SU_ACT_OF(items); if (K.rate) base.sub = { ht: K.ht, tva: K.tva, rate: K.rate }; /* Chaque vente porte son compte : celui de la société qui facture (MAP pour l'agro). */ base.acct = window.SU_ACCT && window.SU_ACCT.co ? window.SU_ACCT.co(K.co, base.act) : (window.SU_ACCT ? window.SU_ACCT.auto(base.act) : (base.act === 'agro' ? 'acc-map' : 'acc-sauto'));
     if (pay.client) { base.client = pay.client; var ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(pay.client.phone) : ''; if (ck.length >= 11) base.clientKey = ck; }
     if (pay.pay === 'credit') { base.due = base.total; base.paid = 0; }
-    var saleRef = db.collection('sales').doc(), counter = db.collection('counters').doc('ventes-' + new Date().getFullYear());
+    /* Numéros : SUNS Groupe a sa propre suite (FAC…), commune avec l'atelier ; Saloum Auto garde V… */
+    var suns = K.co === 'SUNUS', pre = suns ? (((window.SU_COS ? window.SU_COS() : {}).SUNUS || {}).prefix || 'FAC') : 'V';
+    var saleRef = db.collection('sales').doc(), counter = db.collection('counters').doc(suns ? 'fac-SUNUS-' + new Date().getFullYear() : 'ventes-' + new Date().getFullYear());
     if (!navigator.onLine) return offlineSale(saleRef, base);
     return db.runTransaction(function (tx) {
       var refs = items.map(function (it) { return db.collection('products').doc(it.pid); });
@@ -206,10 +226,10 @@
           stock[where] = after;
           var tot = Object.keys(stock).reduce(function (s, k) { return s + (+stock[k] || 0); }, 0);
           tx.update(refs[i], { stock: stock, qty: tot, inStock: tot > 0, updatedAt: Date.now(), updatedBy: a.S.email });
-          tx.set(db.collection('stockMoves').doc(), { productId: it.pid, name: it.name.slice(0, 120), site: where, type: 'vente', delta: -it.qty, after: after, reason: 'Vente au comptoir', doc: 'V' + new Date().getFullYear() + '-' + pad(n), by: a.S.email, byName: a.myName(), at: a.TS() });
+          tx.set(db.collection('stockMoves').doc(), { productId: it.pid, name: it.name.slice(0, 120), site: where, type: 'vente', delta: -it.qty, after: after, reason: 'Vente au comptoir', doc: pre + new Date().getFullYear() + '-' + pad(n), by: a.S.email, byName: a.myName(), at: a.TS() });
         });
         tx.set(counter, { n: n });
-        base.no = 'V' + new Date().getFullYear() + '-' + pad(n);
+        base.no = pre + new Date().getFullYear() + '-' + pad(n);
         base.at = a.TS();
         tx.set(saleRef, base);
       });
