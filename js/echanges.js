@@ -12,6 +12,9 @@
   function ms(t) { return t ? (typeof t === 'number' ? t : (t.toDate ? t.toDate().getTime() : +t)) : 0; }
   function when(t) { return t ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Dakar' }).format(new Date(ms(t))) : ''; }
   function frDay(k) { return k ? k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4) : ''; }
+  /* Date d'une vente ; ventes de l'ancien logiciel sans date : « ancien logiciel ». */
+  function keyOfSale(s) { var d = s.day || ''; if (d && !/^0000/.test(d)) return d; var o = s.oldAt; if (typeof o === 'number' && o > 0) return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(o)); if (typeof o === 'string' && /^\d{4}-\d{2}-\d{2}/.test(o) && !/^0000/.test(o)) return o.slice(0, 10); return ''; }
+  function dayOf(s) { var k = keyOfSale(s); return k ? frDay(k) : (s.legacy ? 'ancien logiciel' : ''); }
   function boss() { var a = A(); return !!(a.OWNERS && a.OWNERS[a.S.email]); }
   function digits(p) { return String(p || '').replace(/\D/g, ''); }
 
@@ -50,7 +53,7 @@
       r[1].sales.forEach(function (s) { if (s.left > 0 || M[s.id]) M[s.id] = s; });
       return Object.keys(M).map(function (id) { var s = M[id]; if (s.pay !== 'credit') { s.left = 0; s.paidSum = s.total || 0; } return s; })
         .filter(function (s) { return s.status !== 'annulee'; })
-        .sort(function (x, y) { return (y.day || '') < (x.day || '') ? -1 : 1; });
+        .sort(function (x, y) { var a1 = keyOfSale(x), b1 = keyOfSale(y); return b1 < a1 ? -1 : b1 > a1 ? 1 : 0; });
     });
   }
 
@@ -217,7 +220,7 @@
         '<label class="search">' + a.I.search + '<input id="exQ" type="search" placeholder="Client, téléphone, numéro de facture" value="' + esc(q) + '"></label>' +
         '<div class="card list">' + (L2.slice(0, 150).map(function (s) {
           var p = !(s.left > 0);
-          return '<button class="item tv-row" data-s="' + s.id + '"><div class="grow"><b>' + esc(s.no || '') + '</b> · ' + esc((s.client && s.client.name) || 'Client au comptoir') + '<div class="small muted">' + frDay(s.day) + ' · ' + a.fmt(s.total || 0) + ' F' + (talk[s.id] ? ' · 💬 ' + talk[s.id] : '') + '</div></div><span class="badge ' + (p ? 'tv-ok">Payée' : 'tv-late">Reste ' + a.fmt(s.left) + ' F') + '</span></button>';
+          return '<button class="item tv-row" data-s="' + s.id + '"><div class="grow"><b>' + esc(s.no || '') + '</b> · ' + esc((s.client && s.client.name) || 'Client au comptoir') + '<div class="small muted">' + dayOf(s) + ' · ' + a.fmt(s.total || 0) + ' F' + (talk[s.id] ? ' · 💬 ' + talk[s.id] : '') + '</div></div><span class="badge ' + (p ? 'tv-ok">Payée' : 'tv-late">Reste ' + a.fmt(s.left) + ' F') + '</span></button>';
         }).join('') || '<div class="empty">Aucune facture.</div>') + '</div>' + (L2.length > 150 ? '<div class="small muted">Les 150 premières. Cherchez un client pour voir les autres.</div>' : '');
       var qi = el.querySelector('#exQ'); qi.oninput = function () { q = qi.value; var p = qi.selectionStart; draw(); var n2 = B().querySelector('#exQ'); n2.focus(); try { n2.setSelectionRange(p, p); } catch (e) {} };
     };
