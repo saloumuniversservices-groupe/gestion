@@ -65,6 +65,10 @@
       return fetch(RELAY + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) } : { headers: { Authorization: 'Bearer ' + tok } });
     }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { j.status = r.status; throw j; } return j; }); });
   }
+  /* Même appel, mais pour autre chose que du JSON : écouter un vocal, voir une photo, envoyer un son. Renvoie la réponse brute. */
+  function waRaw(path, init) {
+    return firebase.auth().currentUser.getIdToken().then(function (tok) { init = init || {}; return fetch(RELAY + path, Object.assign({}, init, { headers: Object.assign({ Authorization: 'Bearer ' + tok }, init.headers || {}) })); });
+  }
   function waSendOne(c, how) {
     var a = A(), W = waCfg();
     return waCall('/wa/send', { phoneId: W.phoneId, to: c.key, name: c.name, amount: c.due, reply: W.reply }).then(function () {
@@ -485,5 +489,5 @@
         };
       });
   }
-  window.SU_CLIENTS = { parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, debts: debtsOnce, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone };
+  window.SU_CLIENTS = { parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone };
 })();

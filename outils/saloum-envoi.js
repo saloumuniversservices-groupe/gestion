@@ -141,7 +141,16 @@ async function hookKey(env) {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('hook:' + (env.WA_TOKEN || '')));
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
 }
-async function waHook(req, env, url) {
+/* Vocaux et photos des clients : on en garde une copie 30 jours (l'identifiant de Meta s'éteint après 7 jours), pour les écouter et les voir dans le logiciel. */
+async function saveMedia(env, key, mid) {
+  try {
+    const a = await fetch('https://graph.facebook.com/v21.0/' + mid, { headers: { Authorization: 'Bearer ' + env.WA_TOKEN } }); const j = await a.json().catch(() => ({}));
+    if (!j.url || (+j.file_size || 0) > 16e6) return;
+    const f = await fetch(j.url, { headers: { Authorization: 'Bearer ' + env.WA_TOKEN } }); if (!f.ok) return;
+    await env.MEDIA.put('wa-media/' + key + '/' + mid, f.body, { httpMetadata: { contentType: String(j.mime_type || 'application/octet-stream').split(';')[0] } });
+  } catch (e) {}
+}
+async function waHook(req, env, url, ctx) {
   const key = await hookKey(env);
   if (!env.WA_TOKEN || url.pathname !== '/wa/hook/' + key) return new Response('introuvable', { status: 404 });
   if (req.method === 'GET') return new Response(url.searchParams.get('hub.mode') === 'subscribe' ? (url.searchParams.get('hub.challenge') || '') : 'ok', { status: 200 });
@@ -152,7 +161,11 @@ async function waHook(req, env, url) {
   (j.entry || []).forEach(e => (e.changes || []).forEach(c => {
     const v = c.value || {};
     (v.statuses || []).forEach(x => ev.push({ k: 'status', id: x.id, to: x.recipient_id, status: x.status, t: +x.timestamp || 0, err: (x.errors || []).map(y => ({ code: y.code, title: y.title, msg: y.message, det: y.error_data && y.error_data.details })) }));
-    (v.messages || []).forEach(m => ev.push({ k: 'msg', id: m.id, from: m.from, t: +m.timestamp || 0, type: m.type, text: m.text && String(m.text.body || '').slice(0, 1000), name: (((v.contacts || [])[0] || {}).profile || {}).name || '' }));
+    (v.messages || []).forEach(m => {
+      const md = m.audio || m.image || null, mid = md && /^[A-Za-z0-9_-]{4,80}$/.test(String(md.id || '')) ? String(md.id) : '';
+      ev.push({ k: 'msg', id: m.id, from: m.from, t: +m.timestamp || 0, type: m.type, text: (m.text && String(m.text.body || '').slice(0, 1000)) || (m.image && m.image.caption ? String(m.image.caption).slice(0, 1000) : undefined), media: mid || undefined, name: (((v.contacts || [])[0] || {}).profile || {}).name || '' });
+      if (mid && ctx) ctx.waitUntil(saveMedia(env, key, mid));
+    });
     if (!v.statuses && !v.messages) ev.push({ k: String(c.field || 'autre'), v: JSON.stringify(v).slice(0, 600) });
   }));
   if (ev.length) await env.MEDIA.put('wa-log/' + key + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev }), { httpMetadata: { contentType: 'application/json' } });
@@ -183,6 +196,8 @@ async function waLog(env) {
   const prefix = 'wa-log/' + (await hookKey(env)) + '/', l = await env.MEDIA.list({ prefix, limit: 1000 });
   const objs = l.objects.sort((x, y) => (x.key < y.key ? 1 : -1)), old = objs.filter(o => Date.now() - new Date(o.uploaded).getTime() > 30 * 864e5).map(o => o.key);
   if (old.length) await env.MEDIA.delete(old.slice(0, 500));
+  /* Les vocaux et photos gardés plus de 30 jours partent aussi. */
+  try { const ml = await env.MEDIA.list({ prefix: 'wa-media/' + (await hookKey(env)) + '/', limit: 1000 }), mo = ml.objects.filter(o => Date.now() - new Date(o.uploaded).getTime() > 30 * 864e5).map(o => o.key); if (mo.length) await env.MEDIA.delete(mo.slice(0, 500)); } catch (e) {}
   const items = [], pick = objs.filter(o => Date.now() - new Date(o.uploaded).getTime() <= 30 * 864e5).slice(0, 400);
   for (let i = 0; i < pick.length; i += 25) {
     const part = await Promise.all(pick.slice(i, i + 25).map(o => env.MEDIA.get(o.key).then(x => x ? x.text() : '').catch(() => '')));
@@ -317,6 +332,39 @@ async function waRoutes(req, env, url, origin) {
   if (req.method === 'GET' && url.pathname === '/wa/log') {
     const ro = await waRole(who.email, tok); if (!ro.read) return out({ error: 'refusé' }, 403, origin);
     return out(Object.assign(await waLog(env), { reply: ro.reply }), 200, origin);
+  }
+  /* Écouter un vocal ou voir une photo gardés par le relais (mêmes personnes que pour lire les messages). */
+  if (req.method === 'GET' && url.pathname.startsWith('/wa/media/')) {
+    const ro = await waRole(who.email, tok); if (!ro.read) return out({ error: 'refusé' }, 403, origin);
+    const mid = url.pathname.slice(10); if (!/^[A-Za-z0-9_-]{4,80}$/.test(mid)) return out({ error: 'chemin' }, 400, origin);
+    const key = await hookKey(env); let o = await env.MEDIA.get('wa-media/' + key + '/' + mid);
+    if (!o && env.WA_TOKEN && !/^out-/.test(mid)) { await saveMedia(env, key, mid); o = await env.MEDIA.get('wa-media/' + key + '/' + mid); }
+    if (!o) return out({ error: 'introuvable' }, 404, origin);
+    return new Response(o.body, { headers: Object.assign({ 'Content-Type': (o.httpMetadata && o.httpMetadata.contentType) || 'application/octet-stream', 'Cache-Control': 'private, max-age=3600' }, cors(origin)) });
+  }
+  /* Envoyer un message vocal (Ogg Opus, une seule voie) : même droit et même règle des 24 heures que pour répondre par écrit. */
+  if (req.method === 'POST' && url.pathname === '/wa/voice') {
+    const ro = await waRole(who.email, tok); if (!ro.reply) return out({ error: 'refusé' }, 403, origin);
+    if (!env.WA_TOKEN) return out({ error: 'non configuré' }, 503, origin);
+    const phoneId = String(url.searchParams.get('phoneId') || env.WA_PHONE_ID || '').replace(/\D/g, ''), to = String(url.searchParams.get('to') || '').replace(/\D/g, '');
+    if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
+    if (!/^\d{8,15}$/.test(to)) return out({ error: 'numéro client' }, 400, origin);
+    if ((req.headers.get('Content-Type') || '').split(';')[0] !== 'audio/ogg') return out({ error: 'type' }, 415, origin);
+    const buf = await req.arrayBuffer(); if (buf.byteLength < 400) return out({ error: 'message vide' }, 400, origin); if (buf.byteLength > 3e6) return out({ error: 'trop long' }, 413, origin);
+    if (new TextDecoder().decode(new Uint8Array(buf, 0, 4)) !== 'OggS') return out({ error: 'type' }, 415, origin);
+    const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'audio/ogg'); fd.append('file', new Blob([buf], { type: 'audio/ogg' }), 'vocal.ogg');
+    const up = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd });
+    const uj = await up.json().catch(() => ({})); if (!uj.id) return out({ error: (uj.error && (uj.error.error_user_msg || uj.error.message)) || 'envoi du son refusé', code: uj.error && uj.error.code }, 502, origin);
+    const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'audio', audio: { id: uj.id, voice: true } })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return out({ error: (d.error && (d.error.error_user_msg || d.error.message)) || 'whatsapp ' + r.status, code: d.error && d.error.code }, 502, origin);
+    const id = (d.messages && d.messages[0] && d.messages[0].id) || '', name = 'out-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+    await env.MEDIA.put('wa-media/' + (await hookKey(env)) + '/' + name, buf, { httpMetadata: { contentType: 'audio/ogg' } });
+    await waNote(env, { k: 'out', id, to, text: '', type: 'audio', media: name, by: who.email.toLowerCase(), t: Math.floor(Date.now() / 1000) });
+    return out({ ok: true, id, media: name }, 200, origin);
   }
   if (req.method === 'POST' && url.pathname === '/wa/reply') {
     const ro = await waRole(who.email, tok); if (!ro.reply) return out({ error: 'refusé' }, 403, origin);
@@ -492,12 +540,12 @@ async function waRoutes(req, env, url, origin) {
 
 export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(autoTick(env)); },
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const origin = req.headers.get('Origin') || '';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
     const url = new URL(req.url);
     if (url.pathname.startsWith('/pay/')) return payRoutes(req, env, url, origin);
-    if (url.pathname.startsWith('/wa/hook/')) return waHook(req, env, url);
+    if (url.pathname.startsWith('/wa/hook/')) return waHook(req, env, url, ctx);
     if (url.pathname.startsWith('/wa/')) return waRoutes(req, env, url, origin);
     // Lecture d'une photo de l'atelier avec CORS (pour la mettre dans un PDF ou la partager).
     if (req.method === 'GET' && url.pathname.startsWith('/p/')) {

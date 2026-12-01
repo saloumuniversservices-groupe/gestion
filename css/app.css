@@ -1046,3 +1046,14 @@ body::after{border:3px solid #24561c;box-shadow:inset 0 0 0 1px #f5c043,inset 0 
 .wa-ch #waBk{display:flex}
 .wa-b{max-width:86%}
 }
+
+.wa-md{display:flex;align-items:center;gap:8px;border:1px solid #b9d3ad;background:#fff;color:var(--vert);border-radius:20px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer;margin:2px 0 4px}
+.wa-md:disabled{opacity:.7}
+.wa-au{display:block;width:min(260px,62vw);height:42px;margin:2px 0 4px}
+.wa-im{display:block;max-width:min(280px,64vw);max-height:320px;border-radius:10px;margin:2px 0 4px;cursor:zoom-in}
+.wa-send.alt{background:#fff;color:var(--vert);border:1px solid #b9d3ad}
+.wa-rec{flex:1;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--trait);border-radius:22px;padding:0 16px;min-height:46px}
+.wa-rec i{width:12px;height:12px;border-radius:50%;background:#c62f22;animation:waBlink 1s infinite}
+.wa-rec b{font-variant-numeric:tabular-nums;font-size:16px}
+@keyframes waBlink{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.wa-rec i{animation:none}}

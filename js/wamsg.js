@@ -38,9 +38,9 @@
           if (!m.first || ms < m.first) m.first = ms;
           if ((RANK[e.status] || 0) > (RANK[m.status] || 0)) { m.status = e.status; m.t = ms; if (e.status === 'failed') m.err = e.err; }
         } else if (e.k === 'msg' && e.id && !seen[e.id] && String(e.from) !== '16465894168') { /* pas les messages de WhatsApp lui-même */
-          seen[e.id] = 1; inc.push({ from: e.from, name: e.name, text: e.text, type: e.type, t: (e.t ? e.t * 1000 : it.at) || 0 });
+          seen[e.id] = 1; inc.push({ from: e.from, name: e.name, text: e.text, type: e.type, media: e.media, t: (e.t ? e.t * 1000 : it.at) || 0 });
         } else if (e.k === 'out' && e.id && !sent[e.id]) {
-          sent[e.id] = { id: e.id, to: e.to, text: e.text, by: e.by, t: (e.t ? e.t * 1000 : it.at) || 0 };
+          sent[e.id] = { id: e.id, to: e.to, text: e.text, by: e.by, tpl: e.tpl, type: e.type, media: e.media, t: (e.t ? e.t * 1000 : it.at) || 0 };
         }
       });
     });
@@ -53,8 +53,8 @@
     var threads = Object.keys(th).map(function (k) { th[k].lines.sort(function (x, y) { return x.t - y.t; }); return th[k]; }).sort(function (x, y) { return y.lastIn - x.lastIn; });
     /* Toutes les discussions, comme dans une messagerie : par numéro, ce qui est reçu et tout ce qui est parti (réponses, rappels, rendez-vous). */
     var all = {}, T2 = function (k) { return all[k] || (all[k] = { key: k, name: '', lines: [], lastIn: 0, last: 0, fail: false }); };
-    inc.forEach(function (r) { var t = T2(String(r.from)); t.lines.push({ me: false, text: r.text, type: r.type, t: r.t }); if (r.name) t.name = r.name; if (r.t > t.lastIn) t.lastIn = r.t; });
-    Object.keys(sent).forEach(function (id) { var o = sent[id], st = out[id] || {}; T2(String(o.to)).lines.push({ me: true, text: o.text, by: o.by, tpl: o.tpl, t: o.t, status: st.status || 'sent', err: st.err }); });
+    inc.forEach(function (r) { var t = T2(String(r.from)); t.lines.push({ me: false, text: r.text, type: r.type, media: r.media, t: r.t }); if (r.name) t.name = r.name; if (r.t > t.lastIn) t.lastIn = r.t; });
+    Object.keys(sent).forEach(function (id) { var o = sent[id], st = out[id] || {}; T2(String(o.to)).lines.push({ me: true, text: o.text, by: o.by, tpl: o.tpl, type: o.type, media: o.media, t: o.t, status: st.status || 'sent', err: st.err }); });
     Object.keys(out).forEach(function (id) { var m = out[id]; if (sent[id] || !m.status || !m.to) return; T2(String(m.to)).lines.push({ me: true, text: '', tpl: 'ancien', t: m.first, status: m.status, err: m.err }); });
     var chats = Object.keys(all).map(function (k) { var t = all[k]; t.lines.sort(function (x, y) { return x.t - y.t; }); var l = t.lines[t.lines.length - 1]; t.last = l ? l.t : 0; t.fail = !!(l && l.me && l.status === 'failed'); return t; }).sort(function (x, y) { return y.last - x.last; });
     return { msgs: msgs, inc: inc, threads: threads, chats: chats };
@@ -78,7 +78,9 @@
     var chatOf = function (k) { var l = (data ? data.chats : []).filter(function (t) { return t.key === k; })[0]; return l || { key: k, name: '', lines: [], lastIn: 0, last: 0 }; };
     var unread = function (t) { var s = SEEN[t.key] || 0; return t.lines.filter(function (l) { return !l.me && l.t > s; }).length; };
     var tick = function (l) { return l.status === 'failed' ? '' : '<span class="wa-tk' + (l.status === 'read' ? ' rd' : '') + '" title="' + (LABEL[l.status] || ['Envoyé'])[0] + '">' + (l.status === 'sent' ? '✓' : '✓✓') + '</span>'; };
-    var kind = function (l) { return l.text ? l.text : l.me ? (l.tpl === 'ancien' ? 'Message de l\'entreprise (rappel ou rendez-vous)' : 'Message de l\'entreprise') : (l.type === 'image' ? 'Une photo' : l.type === 'audio' ? 'Un message vocal' : l.type === 'video' ? 'Une vidéo' : l.type === 'document' ? 'Un document' : 'Un message') + ' (à voir sur le téléphone)'; };
+    var kind = function (l) { return l.text ? l.text : l.type === 'audio' ? 'Message vocal' : l.type === 'image' ? 'Photo' : l.me ? (l.tpl === 'ancien' ? 'Message de l\'entreprise (rappel ou rendez-vous)' : 'Message de l\'entreprise') : (l.type === 'video' ? 'Une vidéo' : l.type === 'document' ? 'Un document' : l.type === 'sticker' ? 'Un autocollant' : 'Un message') + ' (ne peut pas encore être ouvert ici)'; };
+    /* Un vocal ou une photo : un bouton ; le son ou l'image est chargé seulement quand on appuie. */
+    var mediaBtn = function (l) { return l.media && (l.type === 'audio' || l.type === 'image') ? '<button class="wa-md" data-m="' + esc(l.media) + '" data-ty="' + l.type + '">' + (l.type === 'audio' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><span>Écouter le message vocal</span>' : '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/></svg><span>Voir la photo</span>') + '</button>' : ''; };
     var who = function (l) { return l.tpl === 'rappel' ? 'Rappel de solde' + (l.by === 'auto' ? ' automatique' : '') : l.tpl === 'rdv' ? 'Rendez-vous' : l.tpl === 'ancien' ? '' : l.by ? String(l.by).split('@')[0] : ''; };
     var hour = function (ms) { return new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', hour: '2-digit', minute: '2-digit' }).format(new Date(ms)); };
     var dayKey = function (ms) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(ms)); };
@@ -114,11 +116,11 @@
       var body = T.lines.map(function (l) {
         var d = dayLab(l.t), sep = d !== last ? '<div class="wa-day">' + esc(d) + '</div>' : ''; last = d;
         var w = l.me ? who(l) : '';
-        return sep + '<div class="wa-b ' + (l.me ? 'out' : 'in') + (l.me && l.status === 'failed' ? ' ko' : '') + '">' + (w ? '<div class="wa-w">' + esc(w) + '</div>' : '') + '<div class="wa-x' + (l.text ? '' : ' it') + '">' + esc(kind(l)) + '</div><div class="wa-h">' + esc(hour(l.t)) + (l.me ? ' ' + tick(l) : '') + '</div>' + (l.me && l.status === 'failed' ? '<div class="wa-e">Non parti : ' + esc(why(l.err)) + '</div>' : '') + '</div>';
+        return sep + '<div class="wa-b ' + (l.me ? 'out' : 'in') + (l.me && l.status === 'failed' ? ' ko' : '') + '">' + (w ? '<div class="wa-w">' + esc(w) + '</div>' : '') + mediaBtn(l) + (mediaBtn(l) && !l.text ? '' : '<div class="wa-x' + (l.text ? '' : ' it') + '">' + esc(kind(l)) + '</div>') + '<div class="wa-h">' + esc(hour(l.t)) + (l.me ? ' ' + tick(l) : '') + '</div>' + (l.me && l.status === 'failed' ? '<div class="wa-e">Non parti : ' + esc(why(l.err)) + '</div>' : '') + '</div>';
       }).join('') || '<div class="wa-day">Aucun message avec ce client ces 30 derniers jours.</div>';
       var quick = (known ? '<a class="chip" href="#/clients/' + encodeURIComponent(cur) + '">Fiche du client</a>' : '') + (canSend && due > 0 && /^221\d{9}$/.test(cur) ? '<button class="chip" id="waRem">Rappel de solde</button>' : '') + (a.can(['atelier']) ? '<a class="chip" href="#/atelier/rdv">Rendez-vous</a>' : '') + '<a class="chip" href="tel:+' + esc(cur.replace(/\D/g, '')) + '">Appeler</a>';
       var foot = '<div class="wa-q">' + quick + '</div>' + (!canReply ? '<div class="wa-lock">Vous pouvez lire les messages. Seul le gérant et les personnes qu\'il a choisies peuvent répondre.</div>'
-        : open ? '<div class="wa-in"><textarea class="input" id="waTx" rows="1" maxlength="1000" placeholder="Écrire un message…"></textarea><button class="wa-send" id="waGo" aria-label="Envoyer"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3 20v-6l10-2-10-2V4l19 8z"/></svg></button></div>'
+        : open ? '<div class="wa-in" id="waIn"><textarea class="input" id="waTx" rows="1" maxlength="1000" placeholder="Écrire un message…"></textarea><button class="wa-send alt" id="waMic" aria-label="Enregistrer un message vocal" title="Message vocal"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button><button class="wa-send" id="waGo" aria-label="Envoyer"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3 20v-6l10-2-10-2V4l19 8z"/></svg></button></div>'
         : '<div class="wa-lock">' + (T.lastIn ? 'Ce client n\'a pas écrit depuis plus de 24 heures.' : 'Ce client n\'a pas encore écrit à l\'entreprise.') + ' WhatsApp permet seulement de lui envoyer un message déjà accepté par Meta (rappel de solde, rendez-vous). Dès qu\'il répond, vous pourrez lui écrire librement pendant 24 heures.</div>');
       el.innerHTML = '<div class="wa-ch"><button class="wa-ib" id="waBk" aria-label="Retour à la liste"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="wa-av">' + ini(n) + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(n) + '</b><div class="small muted">' + esc(C.prettyPhone(cur)) + (due ? ' · doit ' + a.fmt(due) + ' F' : '') + '</div></div></div><div class="wa-m" id="waM">' + body + '</div>' + foot;
       var M = el.querySelector('#waM'); if (M && !keep) M.scrollTop = M.scrollHeight;
@@ -139,6 +141,17 @@
           a.toast(e && e.status === 403 ? 'Vous n\'avez pas le droit de répondre' : e && +e.code === 131047 ? 'Plus de 24 heures : WhatsApp refuse d\'envoyer ce message.' : 'Non envoyé : ' + ((e && e.error) || 'erreur'));
         });
       };
+      [].forEach.call(el.querySelectorAll('.wa-md'), function (b) {
+        b.onclick = function () {
+          b.disabled = true; var lab = b.querySelector('span'); if (lab) lab.textContent = 'Chargement…';
+          C.waRaw('/wa/media/' + encodeURIComponent(b.dataset.m)).then(function (r) { if (!r.ok) throw r; return r.blob(); }).then(function (bl) {
+            var u = URL.createObjectURL(bl), n = b.dataset.ty === 'audio' ? document.createElement('audio') : document.createElement('img');
+            n.src = u; n.className = 'wa-' + (b.dataset.ty === 'audio' ? 'au' : 'im'); if (b.dataset.ty === 'audio') { n.controls = true; n.autoplay = true; } else { n.alt = 'Photo envoyée dans la discussion'; n.onclick = function () { window.open(u, '_blank'); }; }
+            b.replaceWith(n);
+          }).catch(function (e) { b.disabled = false; if (lab) lab.textContent = e && e.status === 404 ? 'Plus disponible (gardé 30 jours)' : 'Impossible à ouvrir, réessayer'; });
+        };
+      });
+      var mic = el.querySelector('#waMic'); if (mic) mic.onclick = function () { voice(cur, el.querySelector('#waIn')); };
       var rb = el.querySelector('#waRem'); if (rb) rb.onclick = function () {
         var k = cur, W = ((window.SU_OPTS || {}).wa || {}); if (!W.phoneId) return a.toast('Le numéro d\'envoi n\'est pas réglé dans Paramètres');
         a.sheet('<h2>Envoyer le rappel de solde</h2><p class="muted" style="margin:0 0 10px">' + esc(n) + ' · ' + esc(C.prettyPhone(k)) + '<br>Montant calculé par le logiciel : <b>' + a.fmt(due) + ' F</b>.</p><div class="note">Le client reçoit le message de rappel accepté par Meta, avec ce montant.</div><button class="btn full" id="wrGo" style="margin-top:10px">Envoyer le rappel</button><button class="btn ghost full" id="wrNo" style="margin-top:8px">Fermer</button>', function (sh, close) {
@@ -152,6 +165,36 @@
           };
         });
       };
+    };
+    /* Message vocal : on appuie sur le micro, on parle (2 minutes au plus), puis Envoyer ou Annuler. Le son est mis au format que WhatsApp demande. */
+    var REC = null;
+    var voice = function (k, box) {
+      var W = ((window.SU_OPTS || {}).wa || {}); if (!W.phoneId) return a.toast('Le numéro d\'envoi n\'est pas réglé dans Paramètres');
+      if (REC) return;
+      var lib = window.Recorder ? Promise.resolve() : new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'js/vendor/opus-recorder.min.js'; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
+      lib.then(function () {
+        if (!window.Recorder || !window.Recorder.isRecordingSupported()) { a.toast('Ce navigateur ne permet pas d\'enregistrer la voix'); return; }
+        var rec = new window.Recorder({ encoderPath: 'js/vendor/encoderWorker.min.js', numberOfChannels: 1, encoderSampleRate: 24000, encoderBitRate: 24000, encoderApplication: 2048, streamPages: false }), t0 = 0, iv = 0, send = false;
+        var stop = function () { clearInterval(iv); REC = null; try { rec.close(); } catch (e) {} if (cur === k) drawChat(true); };
+        rec.ondataavailable = function (buf) {
+          if (!send) return stop();
+          var st = box.isConnected ? box.querySelector('#wvT') : null; if (st) st.textContent = 'Envoi…';
+          C.waRaw('/wa/voice?phoneId=' + encodeURIComponent(W.phoneId) + '&to=' + encodeURIComponent(k), { method: 'POST', headers: { 'Content-Type': 'audio/ogg' }, body: new Blob([buf], { type: 'audio/ogg' }) }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { j.status = r.status; throw j; } return j; }); }).then(function (j) {
+            a.log('relance', a.myName() + ' a envoyé un message vocal WhatsApp à ' + nameOf(k, C.prettyPhone(k)));
+            var t = chatOf(k); if (data && data.chats.indexOf(t) < 0) data.chats.unshift(t);
+            t.lines.push({ me: true, text: '', type: 'audio', media: j.media, by: a.S.email, t: Date.now(), status: 'sent' }); t.last = Date.now(); t.fail = false;
+            stop(); drawList(); if (cur === k) drawChat(); setTimeout(function () { load(true); }, 4000);
+          }).catch(function (e) { stop(); a.toast(e && e.status === 403 ? 'Vous n\'avez pas le droit de répondre' : e && +e.code === 131047 ? 'Plus de 24 heures : WhatsApp refuse d\'envoyer ce message.' : 'Vocal non envoyé : ' + ((e && e.error) || 'erreur')); });
+        };
+        REC = rec;
+        rec.start().then(function () {
+          t0 = Date.now();
+          box.innerHTML = '<button class="btn ghost" id="wvNo">Annuler</button><div class="wa-rec"><i></i><b id="wvT">0:00</b><span class="small muted">Parlez…</span></div><button class="wa-send" id="wvGo" aria-label="Envoyer le message vocal"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3 20v-6l10-2-10-2V4l19 8z"/></svg></button>';
+          var fin = function (ok) { if (ok && Date.now() - t0 < 1000) { a.toast('Message trop court'); ok = false; } send = ok; clearInterval(iv); try { rec.stop(); } catch (e) { stop(); } };
+          box.querySelector('#wvNo').onclick = function () { fin(false); }; box.querySelector('#wvGo').onclick = function () { this.disabled = true; fin(true); };
+          iv = setInterval(function () { var s = Math.floor((Date.now() - t0) / 1000), n = box.isConnected ? box.querySelector('#wvT') : null; if (!n) return fin(false); n.textContent = Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); if (s >= 120) fin(true); }, 500);
+        }).catch(function () { REC = null; a.toast('Le micro est refusé. Autorisez le micro pour ce site, puis réessayez.'); });
+      }).catch(function () { a.toast('Impossible de préparer le micro. Vérifiez la connexion.'); });
     };
     var openChat = function (k) { cur = k; var t = chatOf(k); if (t.lastIn) { SEEN[k] = Math.max(SEEN[k] || 0, t.lastIn); saveSeen(); } drawChat(); drawList(); };
     var load = function (quiet) {
