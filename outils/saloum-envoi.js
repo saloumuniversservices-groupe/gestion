@@ -263,7 +263,7 @@ async function waNote(env, ev) {
   try { await env.MEDIA.put('wa-log/' + (await hookKey(env)) + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [ev] }), { httpMetadata: { contentType: 'application/json' } }); } catch (e) {}
 }
 /* Qui appeler, écrit dans les messages aux clients : les deux noms et numéros que les clients connaissent. */
-const CONTACT = 'Mandiaye 77 948 36 90 ou Ablaye 77 537 40 30';
+const CONTACT = 'Mandiaye MBOW 77 948 36 90 ou Abdoulaye MBOW 77 537 40 30';
 const contact = v => clean(String(v || '').replace(/[^\dA-Za-zÀ-ÿ ,.'-]/g, ' '), 80) || CONTACT;
 async function sendReminder(env, phoneId, to, name, amount, reply, by) {
   const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', {
@@ -631,7 +631,7 @@ async function waRoutes(req, env, url, origin) {
       const f = await findWaba(); if (!f.waba) return out({ error: 'numéro introuvable', ...f }, 404, origin);
       if (b.which === 'pret') {
         const r3 = await g(f.waba.id + '/message_templates', 'POST', { name: 'vehicule_pret', language: 'fr', category: 'UTILITY', components: [
-          { type: 'BODY', text: PRET_TEXT, example: { body_text: [['Moussa Diop', 'DK-1234-A', 'Cité Keur Gorgui rue 9 lot 14, Dakar. Pour appeler : Mandiaye 77 948 36 90']] } },
+          { type: 'BODY', text: PRET_TEXT, example: { body_text: [['Moussa Diop', 'DK-1234-A', 'Cité Keur Gorgui rue 9 lot 14, Dakar. Pour appeler : Mandiaye MBOW 77 948 36 90']] } },
           { type: 'FOOTER', text: 'Saloum Automobile' }] });
         return out(r3.ok ? { ok: true, id: r3.data.id, status: r3.data.status } : { error: err(r3) }, r3.ok ? 200 : 502, origin);
       }
@@ -644,7 +644,7 @@ async function waRoutes(req, env, url, origin) {
         const hj = await hr.json().catch(() => ({})); if (!hj.h) return out({ error: 'exemple refusé', det: (hj.error && hj.error.message) || '' }, 502, origin);
         const r4 = await g(f.waba.id + '/message_templates', 'POST', { name: 'document_client', language: 'fr', category: 'UTILITY', components: [
           { type: 'HEADER', format: 'DOCUMENT', example: { header_handle: [hj.h] } },
-          { type: 'BODY', text: DOC_TEXT, example: { body_text: [['Moussa Diop', 'Facture F-0001', 'Mandiaye 77 948 36 90 ou Ablaye 77 537 40 30']] } },
+          { type: 'BODY', text: DOC_TEXT, example: { body_text: [['Moussa Diop', 'Facture F-0001', 'Mandiaye MBOW 77 948 36 90 ou Abdoulaye MBOW 77 537 40 30']] } },
           { type: 'FOOTER', text: 'Saloum Univers Services Groupe' }] });
         return out(r4.ok ? { ok: true, id: r4.data.id, status: r4.data.status } : { error: err(r4) }, r4.ok ? 200 : 502, origin);
       }

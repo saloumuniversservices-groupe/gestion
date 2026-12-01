@@ -32,7 +32,7 @@
     return Promise.all([loadPdf(), imgData(CO && CO.sigle === 'SUNUS' ? 'img/icon-192.png' : 'img/saloum-automobile.png'), loadQr()]).then(function (res) {
       var J = res[0], logo = res[1], QR = res[2], doc = new J({ unit: 'mm', format: 'a4' }), a = A(), C = window.SU_COMPANY || {};
       /* Société qui facture (SA Saloum Automobile ou SUNUS) : ses coordonnées en pied de page. */
-      if (CO) C = Object.assign({}, C, { name: CO.name, address: CO.address || C.address, contacts: CO.phone ? [['Tél.', CO.phone]] : C.contacts, ninea: CO.ninea || '', rccm: CO.rccm || '' });
+      if (CO) C = Object.assign({}, C, { name: CO.name, address: CO.address || C.address, contacts: (C.contacts || []).concat(CO.phone && !(C.contacts || []).some(function (c) { return String(c[1]).replace(/\D/g, '').slice(-9) === String(CO.phone).replace(/\D/g, '').slice(-9); }) ? [['Tél.', CO.phone]] : []), ninea: CO.ninea || '', rccm: CO.rccm || '' });
       var g = { doc: doc, L: 14, R: 196, W: 182, y: 0, a: a, C: C };
       g.T = function (v) { return String(v == null ? '' : v).replace(/[  ]/g, ' ').replace(/[‘’]/g, "'"); };
       g.F = function (n) { return g.T(a.fmt(Math.round(n || 0))) + ' F'; };

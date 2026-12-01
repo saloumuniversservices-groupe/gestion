@@ -24,6 +24,7 @@
     if (!a.can(['vendeur', 'agro'])) return viewDay();
     try { var pc = sessionStorage.getItem('su_cart'); if (pc) { cart = JSON.parse(pc); fromQuote = { id: sessionStorage.getItem('su_cartQuote') || '', client: JSON.parse(sessionStorage.getItem('su_cartClient') || '{}') }; ['su_cart', 'su_cartQuote', 'su_cartClient'].forEach(function (k) { sessionStorage.removeItem(k); }); } } catch (e) {}
     a.shell('caisse', '<div class="pos"><div class="pos-main stack">' +
+      (window.SU_ASKFOR ? '<div class="note"><b>Facture demandée par ' + esc(window.SU_ASKFOR.byName || 'Abdoulaye') + '</b> pour ' + esc((window.SU_ASKFOR.client || {}).name || '') + ' : ' + esc(window.SU_ASKFOR.text || '') + (window.SU_ASKFOR.amount ? ' · prix convenu ' + a.fmt(window.SU_ASKFOR.amount) + ' F' : '') + ' <button class="btn sm ghost" id="afX" type="button">Annuler</button></div>' : '') +
       '<div class="head"><div><h1>Caisse</h1><div class="muted small">' + esc(site()) + ' · ' + esc(a.myName()) + '</div></div><a class="btn ghost" href="#/caisse/jour">Ventes du jour</a></div>' +
       '<label class="search">' + a.I.search + '<input id="cq" type="search" autocomplete="off" placeholder="Chercher ou scanner un produit" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
       ('BarcodeDetector' in window ? '<button class="icon-btn" id="cScan" type="button" aria-label="Scanner un code-barres"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2M8 9v6M11 9v6M14 9v6M17 9v6"/></svg></button>' : '') + '</label>' +
@@ -53,6 +54,7 @@
       var exact = products.filter(function (p) { return p.barcode && p.barcode === st.q.trim(); })[0];
       if (exact) { add(exact.id); e.target.value = ''; st.q = ''; drawTiles(); }
     };
+    var afx = document.getElementById('afX'); if (afx) afx.onclick = function () { window.SU_ASKFOR = null; paySheet.afSet = 0; location.hash = '#/echanges'; };
     document.getElementById('cSh').onclick = function (e) { var b = e.target.closest('[data-h]'); if (!b) return; st.shop = b.dataset.h; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); drawTiles(); };
     var sc = document.getElementById('cScan');
     if (sc) sc.onclick = function () { scanOnce(function (code) { var pid = window.SU_CODE_TO_ID ? SU_CODE_TO_ID(code) : ''; var p = products.filter(function (x) { return x.barcode === code || (pid && x.id === pid); })[0]; if (p) add(p.id); else a.toast('Code ' + code + ' inconnu'); }); };
@@ -149,6 +151,7 @@
   function paySheet() {
     var a = A(), esc = a.esc, cartAct0 = SU_ACT_OF(cart.map(function (x) { return { cat: x.cat || '', qty: x.qty, price: x.price, kind: x.unit === 'service' ? 'mo' : '' }; }));
     var useCo = function () { return cartAct0 === 'agro' ? 'SUNUS' : payCo; };
+    if (window.SU_ASKFOR && window.SU_ASKFOR.co && !paySheet.afSet) { payCo = window.SU_ASKFOR.co; paySheet.afSet = 1; }
     var K = coInfo(useCo(), cartAct0), t = K.ttc;
     a.sheet('<h2>Encaisser</h2><div class="card kpi" style="text-align:center"><div class="t">Total à payer</div><div class="v" style="font-size:32px">' + a.fmt(t) + ' F</div><button type="button" class="btn sm ghost say" id="pSay">' + a.I.sound + 'Écouter</button><div class="small muted ellipsis">' + esc(cart.map(function (x) { return x.name + ' ×' + a.fmt(x.qty); }).join(' · ')) + '</div></div>' +
       (cartAct0 === 'agro' ? '<div class="note">Fruits, légumes, poisson : facture SUNS Groupe, sans TVA, argent dans MAP.</div>'
@@ -182,6 +185,7 @@
         };
         el.querySelectorAll('input[name=pm]').forEach(function (r) { r.onchange = upd; }); $('pRec').oninput = upd; upd(); tv();
         if (fromQuote && fromQuote.client) { $('pName').value = fromQuote.client.name || ''; $('pPhone').value = fromQuote.client.phone || ''; }
+        else if (window.SU_ASKFOR && window.SU_ASKFOR.client) { $('pName').value = window.SU_ASKFOR.client.name || ''; $('pPhone').value = window.SU_ASKFOR.client.phone || ''; }
         $('pBills').onclick = function (e) { var b = e.target.closest('[data-b]'); if (!b) return; var v = b.dataset.b, cur = +$('pRec').value || 0; $('pRec').value = v === 'exact' ? t : v === '0' ? '' : cur + +v; upd(); };
         $('pSay').onclick = function () { var r = +$('pRec').value || 0, m = mode(); a.say('Total à payer : ' + a.fmt(t) + ' F' + (m === 'especes' && r >= t && r ? '. Reçu ' + a.fmt(r) + ' F. Monnaie à rendre : ' + a.fmt(r - t) + ' F' : '')); };
         $('pGo').onclick = function () {
@@ -191,7 +195,7 @@
           if (m === 'credit' && (name.length < 2 || phone.replace(/\D/g, '').length < 9)) return fail('Pour une vente à crédit, écrivez le nom et le téléphone du client.');
           var btn = this; btn.disabled = true; btn.textContent = 'Enregistrement…';
           saveSale({ co: K, pay: m, received: m === 'especes' ? rec : (m === 'credit' ? 0 : t), change: m === 'especes' ? rec - t : 0, client: name || phone ? { name: name.slice(0, 80), phone: phone.slice(0, 25) } : null })
-            .then(function (sale) { close(); cart = []; drawCart(); if (fromQuote && fromQuote.id) { A().db.collection('quotes').doc(fromQuote.id).update({ status: 'vendu', saleNo: sale.no || '', saleId: sale.id || '', updatedAt: Date.now(), updatedBy: A().S.email }).catch(function () {}); } fromQuote = null; doneSheet(sale); })
+            .then(function (sale) { close(); cart = []; drawCart(); if (fromQuote && fromQuote.id) { A().db.collection('quotes').doc(fromQuote.id).update({ status: 'vendu', saleNo: sale.no || '', saleId: sale.id || '', updatedAt: Date.now(), updatedBy: A().S.email }).catch(function () {}); } fromQuote = null; var AF = window.SU_ASKFOR; if (AF && window.SU_ECH) { window.SU_ECH.invoiceDone(AF, sale); window.SU_ASKFOR = null; paySheet.afSet = 0; } doneSheet(sale); })
             .catch(function (e) { btn.disabled = false; btn.textContent = 'Valider la vente'; fail(e && e.message === 'NEG' ? 'Stock insuffisant pour ' + (e.item || 'un article') + '. Corrigez le panier.' : 'Vente refusée (' + (e.code || e.message || 'erreur') + ').'); });
         };
       });

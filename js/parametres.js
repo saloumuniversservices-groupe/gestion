@@ -72,7 +72,7 @@
         html = '<div class="card list">' + F.map(function (f) { return '<div class="item" style="align-items:flex-start"><div class="grow"><b>' + f[1] + '</b><div class="small muted">' + f[2] + '</div></div>' + sw('op_' + f[0], opts[f[0]] !== false) + '</div>'; }).join('') + '</div>' +
           '<div class="card pad">' + field('op_cap', 'Voitures reçues en même temps à l\'atelier (rendez-vous à la même heure)', opts.rdvCap || 0, ' type="number" min="0" max="50" inputmode="numeric"') + '<div class="small muted">0 = pas de limite. Si vous écrivez par exemple 3, le logiciel prévient seulement quand un 4e rendez-vous est pris à la même heure ; on peut quand même confirmer.</div></div>';
       } else if (tab === 'rappels') {
-        var W = Object.assign({ on: false, days: [1], dates: [], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: 'Mandiaye 77 948 36 90 ou Ablaye 77 537 40 30' }, opts.wa || {});
+        var W = Object.assign({ on: false, days: [1], dates: [], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: 'Mandiaye MBOW 77 948 36 90 ou Abdoulaye MBOW 77 537 40 30' }, opts.wa || {});
         html = '<div class="note">' + a.I.shield + '<span>Le logiciel calcule tout seul ce que chaque client doit, puis envoie ce message court depuis le <b>numéro des rappels</b>. Chaque envoi est noté dans la fiche du client et dans le Journal. Les habitudes de paiement ne sont jamais envoyées.</span></div>' +
           '<div class="card pad"><div class="small muted" style="margin-bottom:4px">Message envoyé (modèle validé par Meta)</div><div class="note" style="display:block;white-space:pre-line">Bonjour <b>Nom du client</b>,\nPetit rappel amical : il reste <b>montant</b> F à régler sur votre compte chez nous. Votre paiement nous aide à continuer à bien vous servir.\nPour toute question : <b>' + esc(W.reply) + '</b>.\nMerci pour votre confiance.\n<span class="muted">Saloum Univers Services Groupe</span></div></div>' +
           '<div class="card list"><div class="item"><div class="grow"><b>Envoi automatique</b><div class="small muted" id="waHow">Les jours, les dates et l\'heure choisis.</div></div>' + sw('waOn', W.on) + '</div><div class="item" style="display:block"><div id="waAuto" class="small muted">Lecture de l\'état de l\'envoi automatique…</div></div></div>' +
@@ -131,7 +131,7 @@
           if (!/^221\d{9}$/.test(d)) return a.toast('Entrez un numéro sénégalais');
           var pid = $('waPid').value.replace(/\D/g, ''); if (!pid) return a.toast('Entrez l\'identifiant du numéro d\'envoi');
           var b = this; b.disabled = true; b.textContent = 'Envoi…';
-          window.SU_CLIENTS.waCall('/wa/send', { phoneId: pid, to: d, name: a.myName() || 'Test', amount: 1000, reply: $('waReply').value.trim() || 'Mandiaye 77 948 36 90 ou Ablaye 77 537 40 30' })
+          window.SU_CLIENTS.waCall('/wa/send', { phoneId: pid, to: d, name: a.myName() || 'Test', amount: 1000, reply: $('waReply').value.trim() || 'Mandiaye MBOW 77 948 36 90 ou Abdoulaye MBOW 77 537 40 30' })
             .then(function () { a.toast('Test envoyé : regardez WhatsApp'); }).catch(function (e) { a.toast('Échec : ' + (e.error || 'erreur')); })
             .then(function () { b.disabled = false; b.textContent = 'Envoyer un test'; });
         };

@@ -59,7 +59,7 @@
   }
   /* Rappels WhatsApp automatiques : envoyés par le relais avec le numéro d'envoi choisi dans Paramètres. */
   var RELAY = 'https://saloum-envoi.mbow72816.workers.dev';
-  function waCfg() { return Object.assign({ on: false, days: [1], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: 'Mandiaye 77 948 36 90 ou Ablaye 77 537 40 30' }, (window.SU_OPTS || {}).wa || {}); }
+  function waCfg() { return Object.assign({ on: false, days: [1], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: 'Mandiaye MBOW 77 948 36 90 ou Abdoulaye MBOW 77 537 40 30' }, (window.SU_OPTS || {}).wa || {}); }
   function waCall(path, body) {
     return firebase.auth().currentUser.getIdToken().then(function (tok) {
       return fetch(RELAY + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) } : { headers: { Authorization: 'Bearer ' + tok } });
@@ -436,11 +436,11 @@
   }
 
   /* Encaisser : le montant est réparti sur les factures les plus anciennes d'abord. */
-  function paySheet(key, name, open) {
-    var a = A(), due = open.reduce(function (t, s) { return t + s.left; }, 0);
+  function paySheet(key, name, open, opt) {
+    opt = opt || {}; var a = A(), due = open.reduce(function (t, s) { return t + s.left; }, 0);
     a.sheet('<h2>Paiement de ' + a.esc(name) + '</h2><div class="card kpi" style="text-align:center"><div class="t">Reste à payer</div><div class="v warn">' + a.fmt(due) + ' F</div></div>' +
-      '<label class="field"><span>Montant reçu (F)</span><input class="input" id="yA" type="number" inputmode="numeric" value="' + due + '"></label>' +
-      '<div class="field"><span>Payé par</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="ym" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<label class="field"><span>Montant reçu (F)</span><input class="input" id="yA" type="number" inputmode="numeric" value="' + (opt.amount ? Math.min(opt.amount, due) : due) + '"></label>' + (opt.note ? '<div class="note">' + a.esc(opt.note) + '</div>' : '') +
+      '<div class="field"><span>Payé par</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="ym" value="' + k + '"' + ((opt.mode ? opt.mode === k : i === 0) ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<div data-acct></div>' +
       '<div class="small muted">Le paiement solde d\'abord les factures les plus anciennes.</div><button class="btn full" id="yGo">Enregistrer le paiement</button>',
       function (el, close) {
@@ -453,7 +453,7 @@
           var b = a.db.batch(), left = amt, acct = window.SU_ACCT ? window.SU_ACCT.read(el) : '', list = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); });
           list.forEach(function (s) { if (left <= 0) return; var part = Math.min(left, s.left); left -= part; b.set(a.db.collection('payments').doc(), { saleId: s.id, saleNo: s.no, clientKey: key, clientName: name, amount: part, mode: mode, acct: (s.act || SU_ACT_OF(s.items)) === 'agro' ? (window.SU_ACCT ? window.SU_ACCT.auto('agro') : 'acc-map') : (acct || (window.SU_ACCT ? window.SU_ACCT.auto('') : 'acc-sauto')), act: s.act || SU_ACT_OF(s.items), by: a.S.email, byName: a.myName(), at: a.TS() }); });
           this.disabled = true;
-          b.commit().then(function () { a.log('argent', a.myName() + ' a encaissé ' + a.fmt(amt) + ' F de ' + name + ' (' + PAY[mode] + ', crédit)'); close(); a.toast('Paiement enregistré'); })
+          b.commit().then(function () { a.log('argent', a.myName() + ' a encaissé ' + a.fmt(amt) + ' F de ' + name + ' (' + PAY[mode] + ', crédit)'); close(); a.toast('Paiement enregistré'); if (opt.done) opt.done(amt, mode); })
             .catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
@@ -489,5 +489,5 @@
         };
       });
   }
-  window.SU_CLIENTS = { parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone };
+  window.SU_CLIENTS = { parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone };
 })();

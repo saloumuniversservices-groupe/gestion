@@ -222,7 +222,7 @@
           sh.querySelector('#wrNo').onclick = close;
           sh.querySelector('#wrGo').onclick = function () {
             var b = this; b.disabled = true;
-            C.waCall('/wa/send', { phoneId: W.phoneId, to: k, name: n, amount: due, reply: W.reply || 'Mandiaye 77 948 36 90 ou Ablaye 77 537 40 30' }).then(function () {
+            C.waCall('/wa/send', { phoneId: W.phoneId, to: k, name: n, amount: due, reply: W.reply || 'Mandiaye MBOW 77 948 36 90 ou Abdoulaye MBOW 77 537 40 30' }).then(function () {
               a.db.collection('clients').doc(k).set({ lastReminder: Date.now(), reminders: ((names[k] || {}).reminders || 0) + 1, lastReminderBy: a.S.email, lastReminderDue: due, lastReminderHow: 'whatsapp-auto' }, { merge: true }).catch(function () {});
               a.log('relance', a.myName() + ' a envoyé un rappel de solde WhatsApp à ' + n + ' (' + a.fmt(due) + ' F)'); close(); a.toast('Rappel envoyé'); setTimeout(function () { load(true); }, 2500);
             }).catch(function (e) { b.disabled = false; a.toast(e && e.status === 403 ? 'Vous n\'avez pas le droit d\'envoyer un rappel' : 'Non envoyé : ' + ((e && e.error) || 'erreur')); });

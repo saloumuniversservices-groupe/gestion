@@ -433,6 +433,7 @@
       ['rep', 'Voitures prêtes à facturer', 'wrench', '#e3eefc', '#1f63c4', '#/atelier', 'réparation(s) terminée(s)'],
       ['debt', 'Dettes clients en retard', 'cash', '#fdeedd', '#c2620f', '#/clients', 'vente(s) à crédit de plus de 30 jours'],
       ['cmd', 'Nouvelles commandes du site', 'truck', '#e2f4e0', '#23812a', '#/commandes', 'commande(s) à traiter'],
+      ['ech', 'Échanges avec Abdoulaye MBOW', 'doc', '#e3eefc', '#1f4f9a', '#/echanges', 'demande(s) à traiter'],
       ['tva', 'TVA à verser au Trésor', 'cash', '#fdf3d6', '#9a6b00', '#/tva', 'mois à payer'],
       ['fix', 'À corriger pour des chiffres justes', 'doc', '#eceef1', '#4b5563', '#dbFix', 'point(s) à régler']
     ];
@@ -475,6 +476,7 @@
     var get = function (k, q, mk) { q.get().then(function (r) { var L = []; r.forEach(function (d) { var x = d.data(), it = mk(x, d.id); if (it) { it.k = k; it.t = tm(x); L.push(it); } }); IT[k] = L; draw(); }, function () {}); };
     if (S.owner || can(['agro', 'comptable'])) get('cmd', db.collection('orders').where('status', '==', 'nouvelle'), function (x, id) { return { title: (x.no || 'Commande') + (x.name ? ' · ' + x.name : ''), sub: x.total ? a.fmt(x.total) + ' F' : '', href: '#/commandes/' + encodeURIComponent(id) }; });
     if (S.owner || can(['atelier', 'comptable'])) get('rep', db.collection('repairs').where('status', '==', 'terminee'), function (x, id) { return { title: [x.plate, x.brand, x.model].filter(Boolean).join(' ') || 'Véhicule', sub: x.clientName || (x.client && x.client.name) || '', href: '#/atelier/' + encodeURIComponent(id) }; });
+    if (a.OWNERS && a.OWNERS[S.email] && window.SU_ECH) window.SU_ECH.alert().then(function (L) { IT.ech = L; draw(); });
     if ((S.manager || can(['comptable'])) && window.SU_TVA) window.SU_TVA.alert().then(function (x) { IT.tva = x ? [x] : []; draw(); });
     if (S.owner || can(['atelier'])) get('rdv', db.collection('appointments').where('date', '==', dk), function (x) { if (x.status && x.status !== 'prevu') return null; return { title: (x.time ? x.time + ' · ' : '') + (x.name || x.clientName || 'Client'), sub: [x.plate, x.phone].filter(Boolean).join(' · '), href: '#/atelier/rdv' }; });
   }

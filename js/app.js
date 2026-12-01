@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '204';
+  var APP_V = '205';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -61,6 +61,19 @@
   firebase.initializeApp(window.SU_FIREBASE);
   var auth = firebase.auth();
   var db = firebase.firestore();
+  /* Lecture seule (case « Lecture seule » du chef d'entreprise) : tout voir, ne rien changer.
+     Seuls les échanges avec le gérant et le journal de connexion s'écrivent. La base refuse aussi le reste. */
+  (function () {
+    var F = firebase.firestore, OK = { echanges: 1, journal: 1 };
+    var ro = function () { return !!(window.SU && window.SU.S && window.SU.S.ro); };
+    var no = function () { try { window.SU.toast('Lecture seule : demandez à Mandiaye de le faire'); } catch (e) {} var e = new Error('lecture seule'); e.code = 'lecture-seule'; return Promise.reject(e); };
+    var top = function (ref) { var p = String(ref.path || ''); return p.split('/')[0]; };
+    var self = function (ref) { return top(ref) === 'staff' && window.SU && ref.id === window.SU.S.email; };
+    ['set', 'update', 'delete'].forEach(function (m) { var f = F.DocumentReference.prototype[m]; F.DocumentReference.prototype[m] = function () { if (ro() && !OK[top(this)] && !self(this)) return no(); return f.apply(this, arguments); }; });
+    var add = F.CollectionReference.prototype.add; F.CollectionReference.prototype.add = function () { if (ro() && !OK[top(this)]) return no(); return add.apply(this, arguments); };
+    var cm = F.WriteBatch.prototype.commit; F.WriteBatch.prototype.commit = function () { if (ro()) return no(); return cm.apply(this, arguments); };
+    var rt = F.Firestore.prototype.runTransaction; F.Firestore.prototype.runTransaction = function () { if (ro()) return no(); return rt.apply(this, arguments); };
+  })();
   // Hors ligne : les données restent disponibles et les changements partent au retour du réseau.
   db.enablePersistence({ synchronizeTabs: true }).catch(function () {});
   var TS = firebase.firestore.FieldValue.serverTimestamp;
@@ -129,7 +142,9 @@
       }
       var wasNull = !S.staff; S.staff = d; applyContact();
       /* Chef d'entreprise (ex. le grand frère) : mêmes droits que le gérant, sauf l'équipe et les paramètres. */
-      S.owner = d.role === 'direction' && (d.perms || []).indexOf('patron') >= 0;
+      S.ro = d.role === 'direction' && (d.perms || []).indexOf('lecture') >= 0;
+      S.owner = (d.role === 'direction' && (d.perms || []).indexOf('patron') >= 0) || S.ro; /* lecture seule : voit tout comme le gérant */
+      document.body.classList.toggle('su-ro', S.ro);
       if (first) { first = false; firstLogin(); startApp(); }
       else if (!wasNull) route();
     }, function () { signOut('Accès refusé. Demandez une invitation au gérant.'); });
@@ -193,6 +208,7 @@
       { label: 'Liste des clients', solo: 'Clients', href: 'clients', show: ok('clients') },
       { label: 'Ajouter client', href: 'clients', go: 'cAdd', show: ok('clients') },
       { label: 'Relances', href: 'clients/relance', show: ok('clients') },
+      { label: 'Échanges gérant · chef d\'entreprise', href: 'echanges', count: 'mEch', show: !!OWNERS[S.email] || !!S.ro },
       { label: 'Messages WhatsApp', href: 'wamsg', show: !!S.manager || !!(S.staff && S.staff.waReply) }, /* le gérant, et seulement ceux qu'il a autorisés un par un */
       { label: 'Doublons à vérifier', href: 'clients/doublons', show: ok('clients') && S.owner }]);
     grp('stock', 'Produits et stock', I.cube, [
@@ -256,7 +272,7 @@
     });
   }
 
-  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Ancien logiciel', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Paie', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
+  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Ancien logiciel', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Paie', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
   /* Réglages de Mandiaye (Paramètres) : entreprise, paiements, boutique. Lus au démarrage et tenus à jour. */
   window.SU_SHOP = window.SU_SHOP || {}; window.SU_OPTS = window.SU_OPTS || {};
   function watchSettings() {
@@ -309,6 +325,7 @@
   });
   function startApp() {
     watchSettings();
+    if (OWNERS[S.email] || S.ro) setTimeout(function () { if (window.SU_ECH) window.SU_ECH.watch(); }, 2500);
     if (!location.hash) location.hash = '#/accueil';
     window.onhashchange = route;
     window.addEventListener('online', banner); window.addEventListener('offline', banner);
@@ -392,7 +409,7 @@
     bindTop();
     bindGlobalSearch();
     banner();
-    watchOrderCount();
+    watchOrderCount(); if (window.SU_ECH) window.SU_ECH.paintCount();
     chipRows();
     setTimeout(function () { addMics(); }, 0);
   }
@@ -548,7 +565,7 @@
     clearViewSubs();
     var parts = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0].split('/');
     var id = parts[0], arg = decodeURIComponent(parts.slice(1).join('/'));
-    if (!TITLES[id] || (!S.manager && (id === 'equipe' || id === 'parametres')) || (!hasPerm('chiffres') && id === 'journal') || (MENU_ROLES[id] && !roleIn(MENU_ROLES[id]))) id = 'accueil';
+    if (!TITLES[id] || (id === 'echanges' && !OWNERS[S.email] && !S.ro) || (!S.manager && (id === 'equipe' || id === 'parametres')) || (!hasPerm('chiffres') && id === 'journal') || (MENU_ROLES[id] && !roleIn(MENU_ROLES[id]))) id = 'accueil';
     S.route = id; S.nav = (S.nav || 0) + 1;
     var V = { accueil: viewHome, equipe: viewTeam, journal: viewJournal, compte: viewAccount };
     if (window.SU_VIEWS) Object.keys(window.SU_VIEWS).forEach(function (k) { V[k] = window.SU_VIEWS[k]; });
@@ -834,9 +851,10 @@
   /* Chef d'entreprise : c'est le gérant qui coche ce qu'il peut voir et faire. */
   var PERMS = [['chiffres', 'Chiffres de l\'entreprise', 'Tableau de bord, bénéfice, journal, créances, achats, dépenses, comptabilité'], ['vendeur', 'Caisse et ventes', 'Faire des ventes et voir les ventes'],
     ['atelier', 'Atelier', 'Réparations, rendez-vous, confier une voiture à un ouvrier'], ['magasinier', 'Stock', 'Entrées et sorties de stock'], ['agro', 'Boutique Agro', 'Ventes et commandes Agro'],
-    ['patron', 'Tout, comme le gérant', 'Tout voir et tout modifier (prix, produits, annulations), sauf l\'équipe et les paramètres']];
+    ['patron', 'Tout, comme le gérant', 'Tout voir et tout modifier (prix, produits, annulations), sauf l\'équipe et les paramètres'],
+    ['lecture', 'Lecture seule (tout voir)', 'Voit tout le logiciel mais ne change rien. Discute avec le gérant, signale l\'argent reçu, demande des factures. Cochez aussi « Contact avec les clients » pour qu\'il parle aux clients']];
   function permBox(cur) { cur = cur || []; return '<div class="field" id="pBox"><span>Ce qu\'il peut voir et faire (vous choisissez)</span><div class="roles">' + PERMS.map(function (p) { return '<label class="choice"><input type="checkbox" name="perm" value="' + p[0] + '"' + (cur.indexOf(p[0]) >= 0 ? ' checked' : '') + '><span><b style="font-size:14px">' + esc(p[1]) + '</b><br><span class="small muted">' + esc(p[2]) + '</span></span></label>'; }).join('') + '</div></div>'; }
-  function permRead(el) { var l = [].map.call(el.querySelectorAll('input[name=perm]:checked'), function (i) { return i.value; }); if (l.indexOf('chiffres') >= 0 && l.indexOf('comptable') < 0) l.push('comptable'); return l; }
+  function permRead(el) { var l = [].map.call(el.querySelectorAll('input[name=perm]:checked'), function (i) { return i.value; }); if (l.indexOf('lecture') >= 0) return ['lecture']; if (l.indexOf('chiffres') >= 0 && l.indexOf('comptable') < 0) l.push('comptable'); return l; }
   function permToggle(el) { var b = el.querySelector('#pBox'), f = function () { b.hidden = ((el.querySelector('input[name=role]:checked') || {}).value !== 'direction'); }; el.querySelectorAll('input[name=role]').forEach(function (i) { i.addEventListener('change', f); }); f(); }
   function roleChoices(cur) {
     return Object.keys(ROLES).map(function (k) {

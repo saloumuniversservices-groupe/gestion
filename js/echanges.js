@@ -1,0 +1,240 @@
+/* Échanges entre le gérant (Mandiaye MBOW) et le chef d'entreprise (Abdoulaye MBOW).
+   - « J'ai reçu de l'argent » : Abdoulaye signale un paiement reçu d'un client ; le gérant confirme, et le paiement s'enregistre sur les factures.
+   - « Demander une facture » : Abdoulaye a trouvé un accord avec un client ; le gérant fait la facture dans la caisse.
+   - Factures payées / pas payées : la même liste pour les deux, avec une discussion sur chaque facture.
+   Collection « echanges » : k = 'msg' (message d'une discussion t), 'argent', 'facture'. Personne ne les efface. */
+(function () {
+  'use strict';
+  window.SU_VIEWS = window.SU_VIEWS || {};
+  function A() { return window.SU; }
+  var PAYL = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque', credit: 'À crédit' };
+  var ST = { ouvert: ['À traiter', 'tv-due'], confirme: ['Confirmé', 'tv-ok'], fait: ['Facture faite', 'tv-ok'], refuse: ['Refusé', 'tv-late'] };
+  function ms(t) { return t ? (typeof t === 'number' ? t : (t.toDate ? t.toDate().getTime() : +t)) : 0; }
+  function when(t) { return t ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Dakar' }).format(new Date(ms(t))) : ''; }
+  function frDay(k) { return k ? k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4) : ''; }
+  function boss() { var a = A(); return !!(a.OWNERS && a.OWNERS[a.S.email]); }
+  function digits(p) { return String(p || '').replace(/\D/g, ''); }
+
+  var E = { list: [], un: null, cbs: [] };
+  function watch(cb) {
+    var a = A(); if (cb) E.cbs.push(cb);
+    if (!E.un) E.un = a.db.collection('echanges').orderBy('at', 'desc').limit(400).onSnapshot(function (q) {
+      E.list = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; E.list.push(x); });
+      E.cbs.forEach(function (f) { try { f(E.list); } catch (e) {} }); paintCount();
+    }, function () {});
+    else if (cb) cb(E.list);
+  }
+  function openAsks() { return E.list.filter(function (x) { return (x.k === 'argent' || x.k === 'facture') && x.status === 'ouvert'; }); }
+  function paintCount() {
+    var c = document.getElementById('mEch'); if (!c) return;
+    var n = boss() ? openAsks().length : E.list.filter(function (x) { return x.k === 'msg' && x.by !== A().S.email && ms(x.at) > seen(); }).length;
+    c.hidden = !n; c.textContent = n;
+  }
+  function seen() { try { return +localStorage.getItem('su_ech_seen') || 0; } catch (e) { return 0; } }
+  function markSeen() { try { localStorage.setItem('su_ech_seen', Date.now()); } catch (e) {} paintCount(); }
+  function post(d) {
+    var a = A();
+    return a.db.collection('echanges').add(Object.assign({ by: a.S.email, byName: a.myName(), at: a.TS() }, d));
+  }
+  function setStatus(x, status, extra) {
+    var a = A();
+    return a.db.collection('echanges').doc(x.id).update(Object.assign({ status: status, doneBy: a.S.email, doneByName: a.myName(), doneAt: Date.now() }, extra || {}));
+  }
+
+  /* Ventes : 90 derniers jours + tout ce qui reste à payer ; payé = espèces/Wave/OM au comptoir, ou crédit entièrement réglé. */
+  function loadSales() {
+    var a = A(), d = new Date(Date.now() - 90 * 864e5), k = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(d);
+    var all = function (q) { var r = []; q.forEach(function (x) { var v = x.data(); v.id = x.id; r.push(v); }); return r; };
+    return Promise.all([a.db.collection('sales').where('day', '>=', k).get(), window.SU_CLIENTS.debts()]).then(function (r) {
+      var M = {}; all(r[0]).forEach(function (s) { M[s.id] = s; });
+      r[1].sales.forEach(function (s) { if (s.left > 0 || M[s.id]) M[s.id] = s; });
+      return Object.keys(M).map(function (id) { var s = M[id]; if (s.pay !== 'credit') { s.left = 0; s.paidSum = s.total || 0; } return s; })
+        .filter(function (s) { return s.status !== 'annulee'; })
+        .sort(function (x, y) { return (y.day || '') < (x.day || '') ? -1 : 1; });
+    });
+  }
+
+  /* ---------- Formulaires d'Abdoulaye ---------- */
+  function clientFields(c) {
+    c = c || {};
+    return '<div class="grid2f"><label class="field"><span>Nom du client *</span><input class="input" id="eN" maxlength="80" list="eCl" value="' + A().esc(c.name || '') + '"></label><label class="field"><span>Téléphone</span><input class="input" id="eP" maxlength="25" inputmode="tel" value="' + A().esc(c.phone || '') + '"></label></div><datalist id="eCl"></datalist>';
+  }
+  function fillClients(el) {
+    var a = A(); a.db.collection('clients').get().then(function (q) {
+      var dl = el.querySelector('#eCl'), map = {}; if (!dl) return;
+      q.forEach(function (d) { var x = d.data(); if (x.mergedInto || !x.name) return; map[x.name] = x.phone || d.id; });
+      dl.innerHTML = Object.keys(map).sort().slice(0, 2000).map(function (n) { return '<option value="' + a.esc(n) + '">'; }).join('');
+      var N = el.querySelector('#eN'), P = el.querySelector('#eP');
+      N.addEventListener('change', function () { if (map[N.value] && !P.value) P.value = map[N.value]; });
+    }).catch(function () {});
+  }
+  function moneySheet(sale) {
+    var a = A(), esc = a.esc;
+    a.sheet('<h2>J\'ai reçu de l\'argent</h2><div class="note small">Mandiaye MBOW reçoit une alerte. Le paiement compte sur la facture seulement quand il a confirmé.</div>' +
+      (sale ? '<div class="card list"><div class="item"><span class="grow">Facture ' + esc(sale.no) + ' · ' + esc((sale.client && sale.client.name) || '') + '</span><b>reste ' + a.fmt(sale.left || 0) + ' F</b></div></div>' : clientFields()) +
+      '<label class="field"><span>Montant reçu (F) *</span><input class="input" id="eA" type="number" inputmode="numeric" value="' + (sale && sale.left ? sale.left : '') + '"></label>' +
+      '<div class="field"><span>Reçu comment</span><div class="roles">' + ['wave', 'om', 'especes', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="eM" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAYL[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<label class="field"><span>Précision (facultatif)</span><input class="input" id="eT" maxlength="300" placeholder="ex. reçu hier soir, pour la boîte de vitesses"></label>' +
+      '<button class="btn full" id="eGo">Envoyer à Mandiaye</button>', function (el, close) {
+        if (!sale) fillClients(el);
+        el.querySelector('#eGo').onclick = function () {
+          var amt = Math.round(+el.querySelector('#eA').value || 0), c = sale ? (sale.client || {}) : { name: el.querySelector('#eN').value.trim().slice(0, 80), phone: el.querySelector('#eP').value.trim().slice(0, 25) };
+          if (!(amt > 0)) return a.toast('Écrivez le montant');
+          if (!c.name) return a.toast('Écrivez le nom du client');
+          var b = this; b.disabled = true;
+          var key = sale ? (sale.clientKey || '') : (window.SU_CLIENTS && c.phone ? window.SU_CLIENTS.keyOf(c.phone) : '');
+          post({ k: 'argent', status: 'ouvert', client: c, clientKey: key || '', saleId: sale ? sale.id : '', saleNo: sale ? sale.no : '', amount: amt, pay: el.querySelector('input[name=eM]:checked').value, text: el.querySelector('#eT').value.trim().slice(0, 300) })
+            .then(function () { a.log('argent', a.myName() + ' signale ' + a.fmt(amt) + ' F reçus de ' + c.name + ' (à confirmer par le gérant)'); close(); a.toast('Envoyé à Mandiaye'); })
+            .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
+  function invoiceSheet() {
+    var a = A();
+    a.sheet('<h2>Demander une facture</h2><div class="note small">Vous êtes tombés d\'accord avec un client. Mandiaye MBOW fait la facture dans la caisse.</div>' + clientFields() +
+      '<label class="field"><span>Ce que le client prend *</span><textarea class="input" id="eT" rows="3" maxlength="600" placeholder="ex. 2 amortisseurs avant X5 E70 + pose"></textarea></label>' +
+      '<label class="field"><span>Prix convenu (F, facultatif)</span><input class="input" id="eA" type="number" inputmode="numeric"></label>' +
+      '<div class="field"><span>Société qui facture</span><div class="seg" id="eCo"><button type="button" data-co="SA" class="on">Saloum Auto<br><small>sans TVA</small></button><button type="button" data-co="SUNUS">SUNS Groupe<br><small>TVA 18 %</small></button></div></div>' +
+      '<button class="btn full" id="eGo">Envoyer à Mandiaye</button>', function (el, close) {
+        fillClients(el); var co = 'SA';
+        el.querySelector('#eCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; co = b.dataset.co; this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
+        el.querySelector('#eGo').onclick = function () {
+          var c = { name: el.querySelector('#eN').value.trim().slice(0, 80), phone: el.querySelector('#eP').value.trim().slice(0, 25) }, t = el.querySelector('#eT').value.trim().slice(0, 600);
+          if (!c.name) return a.toast('Écrivez le nom du client'); if (t.length < 3) return a.toast('Écrivez ce que le client prend');
+          var b = this; b.disabled = true;
+          post({ k: 'facture', status: 'ouvert', client: c, clientKey: window.SU_CLIENTS && c.phone ? window.SU_CLIENTS.keyOf(c.phone) : '', text: t, amount: Math.round(+el.querySelector('#eA').value || 0), co: co })
+            .then(function () { a.log('compta', a.myName() + ' demande une facture pour ' + c.name); close(); a.toast('Demande envoyée à Mandiaye'); })
+            .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
+
+  /* ---------- Une discussion (demande ou facture) ---------- */
+  function thread(t) { return E.list.filter(function (x) { return x.k === 'msg' && x.t === t; }).sort(function (x, y) { return ms(x.at) - ms(y.at); }); }
+  function bubbles(t) {
+    var a = A(), esc = a.esc, me = a.S.email, L = thread(t);
+    return L.length ? L.map(function (m) { var mine = m.by === me; return '<div class="ech-b' + (mine ? ' me' : '') + '"><div>' + esc(m.text) + '</div><small>' + esc(m.byName || '') + ' · ' + esc(when(m.at)) + '</small></div>'; }).join('') : '<div class="small muted">Pas encore de message.</div>';
+  }
+  function chatBox(el, t, extra) {
+    var a = A(), box = el.querySelector('#ecM');
+    var paint = function () { if (!document.body.contains(box)) return; box.innerHTML = bubbles(t); box.scrollTop = box.scrollHeight; };
+    paint(); watch(paint);
+    el.querySelector('#ecS').onclick = function () {
+      var i = el.querySelector('#ecT'), v = i.value.trim().slice(0, 1000); if (!v) return;
+      var b = this; b.disabled = true;
+      post(Object.assign({ k: 'msg', t: t, text: v }, extra || {})).then(function () { i.value = ''; b.disabled = false; markSeen(); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+    };
+  }
+  var CHAT = '<div class="card"><div class="card-h">Discussion</div><div class="ech-m" id="ecM"></div><div class="row" style="gap:8px;margin-top:8px"><input class="input grow" id="ecT" maxlength="1000" placeholder="Écrire un message…"><button class="btn" id="ecS">Envoyer</button></div></div>';
+
+  function askSheet(x) {
+    var a = A(), esc = a.esc, st = ST[x.status] || ST.ouvert, c = x.client || {}, isB = boss();
+    a.sheet('<h2>' + (x.k === 'argent' ? 'Argent reçu par ' : 'Facture demandée par ') + esc(x.byName || '') + '</h2>' +
+      '<div class="card list"><div class="item"><span class="grow">Client</span><b>' + esc(c.name || '') + (c.phone ? ' · ' + esc(c.phone) : '') + '</b></div>' +
+      (x.saleNo ? '<div class="item"><span class="grow">Facture</span><b>' + esc(x.saleNo) + '</b></div>' : '') +
+      (x.amount ? '<div class="item"><span class="grow">' + (x.k === 'argent' ? 'Montant reçu' : 'Prix convenu') + '</span><b>' + a.fmt(x.amount) + ' F</b></div>' : '') +
+      (x.pay ? '<div class="item"><span class="grow">Reçu par</span><b>' + esc(PAYL[x.pay] || x.pay) + '</b></div>' : '') +
+      (x.co ? '<div class="item"><span class="grow">Société</span><b>' + (x.co === 'SUNUS' ? 'SUNS Groupe (TVA 18 %)' : 'Saloum Auto (sans TVA)') + '</b></div>' : '') +
+      (x.text ? '<div class="item"><span class="grow">' + esc(x.text) + '</span></div>' : '') +
+      '<div class="item"><span class="grow small muted">' + esc(when(x.at)) + '</span><span class="badge ' + st[1] + '">' + st[0] + '</span></div>' +
+      (x.doneByName && x.status !== 'ouvert' ? '<div class="item small muted">' + esc(st[0]) + ' par ' + esc(x.doneByName) + (x.doneNo ? ' · ' + esc(x.doneNo) : '') + (x.why ? ' · ' + esc(x.why) : '') + '</div>' : '') + '</div>' +
+      (isB && x.status === 'ouvert' ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (x.k === 'argent' ? '<button class="btn" id="exOk">Confirmer et enregistrer le paiement</button>' : '<button class="btn" id="exInv">Faire la facture</button>') + '<button class="btn ghost" id="exNo">Refuser</button></div>' : '') +
+      CHAT, function (el, close) {
+        chatBox(el, x.id);
+        var ok = el.querySelector('#exOk'), inv = el.querySelector('#exInv'), no = el.querySelector('#exNo');
+        if (ok) ok.onclick = function () { close(); confirmMoney(x); };
+        if (inv) inv.onclick = function () { close(); window.SU_ASKFOR = x; location.hash = '#/caisse'; a.toast('Ajoutez les articles, puis Encaisser : le client est déjà rempli'); };
+        if (no) no.onclick = function () {
+          a.sheet('<h2>Refuser</h2><label class="field"><span>Pourquoi (Abdoulaye le verra) *</span><input class="input" id="rW" maxlength="200"></label><button class="btn full" id="rGo">Refuser</button>', function (e2, c2) {
+            e2.querySelector('#rGo').onclick = function () { var w = e2.querySelector('#rW').value.trim().slice(0, 200); if (w.length < 3) return a.toast('Écrivez la raison'); this.disabled = true;
+              setStatus(x, 'refuse', { why: w }).then(function () { return post({ k: 'msg', t: x.id, text: 'Refusé : ' + w }); }).then(function () { c2(); close(); a.toast('Refusé'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
+          });
+        };
+      });
+  }
+  /* Confirmation : on ouvre le paiement des factures de ce client (ou de la facture précise) avec le montant déjà rempli. */
+  function confirmMoney(x) {
+    var a = A(), C = window.SU_CLIENTS;
+    C.debts().then(function (D) {
+      var k = x.clientKey || (x.client && x.client.phone ? C.keyOf(x.client.phone) : ''), open = D.sales.filter(function (s) { return s.status !== 'annulee' && s.left > 0 && (x.saleId ? s.id === x.saleId : (k && (s.clientKey === k || C.keyOf((s.client || {}).phone) === k))); });
+      if (!open.length) {
+        a.sheet('<h2>Aucune facture à crédit trouvée</h2><div class="note">Ce client n\'a pas de facture à payer dans le logiciel' + (k ? '' : ' (pas de téléphone pour le retrouver)') + '. Si l\'argent correspond à une nouvelle vente, faites la vente dans la caisse. Sinon, notez simplement que c\'est vu.</div><button class="btn full" id="cfOk">C\'est vu, confirmé</button>', function (el, close) {
+          el.querySelector('#cfOk').onclick = function () { this.disabled = true; setStatus(x, 'confirme', { note: 'sans facture' }).then(function () { return post({ k: 'msg', t: x.id, text: 'Vu et confirmé (aucune facture à crédit pour ce client).' }); }).then(close).catch(function () { a.toast('Refusé'); }); };
+        });
+        return;
+      }
+      C.paySheet(k || open[0].clientKey || '', (x.client && x.client.name) || 'Client', open, { amount: x.amount, mode: x.pay, note: 'Signalé par ' + (x.byName || 'Abdoulaye') + ' : ' + a.fmt(x.amount) + ' F', done: function (amt, mode) {
+        setStatus(x, 'confirme', { paidAmount: amt }).then(function () { return post({ k: 'msg', t: x.id, text: 'Confirmé : ' + a.fmt(amt) + ' F enregistrés (' + (PAYL[mode] || mode) + ').' }); }).catch(function () {});
+      } });
+    }).catch(function () { a.toast('Lecture impossible pour le moment'); });
+  }
+  /* Appelé par la caisse quand la facture demandée est faite. */
+  function invoiceDone(x, sale) {
+    setStatus(x, 'fait', { doneNo: sale.no || '', saleId: sale.id || '' }).then(function () { return post({ k: 'msg', t: x.id, text: 'Facture faite : ' + (sale.no || '') + ' · ' + A().fmt(sale.total || 0) + ' F.' }); }).catch(function () {});
+  }
+
+  function saleSheet(s) {
+    var a = A(), esc = a.esc, paid = !(s.left > 0);
+    a.sheet('<h2>Facture ' + esc(s.no || '') + '</h2><div class="muted small">' + frDay(s.day) + ' · ' + esc((s.client && s.client.name) || 'Client au comptoir') + ' · ' + esc(PAYL[s.pay] || s.pay || '') + '</div>' +
+      '<div class="card list" style="margin-top:8px">' + (s.items || []).slice(0, 12).map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name || '') + ' <span class="small muted">× ' + a.fmt(i.qty) + '</span></span><b>' + a.fmt(Math.round(i.qty * i.price)) + ' F</b></div>'; }).join('') +
+      '<div class="item"><b class="grow">Total</b><b>' + a.fmt(s.total || 0) + ' F</b></div><div class="item"><span class="grow">Déjà payé</span><b>' + a.fmt(s.paidSum || 0) + ' F</b></div>' +
+      '<div class="item"><b class="grow">' + (paid ? 'Payée' : 'Reste à payer') + '</b><b style="color:' + (paid ? '#1f6f2a' : '#c1502a') + '">' + (paid ? '✓' : a.fmt(s.left) + ' F') + '</b></div></div>' +
+      (A().S.ro && !paid ? '<button class="btn full" id="esMo">J\'ai reçu de l\'argent pour cette facture</button>' : '') + CHAT, function (el, close) {
+        chatBox(el, 'sale:' + s.id, { saleId: s.id, saleNo: s.no || '' });
+        var mo = el.querySelector('#esMo'); if (mo) mo.onclick = function () { close(); moneySheet(s); };
+      });
+  }
+
+  /* ---------- La page ---------- */
+  var tab = 'todo', ff = 'nonpaye', sales = null, q = '';
+  window.SU_VIEWS.echanges = function () {
+    var a = A(), esc = a.esc, ro = !!a.S.ro, isB = boss();
+    if (!ro && !isB) { a.shell('echanges', '<div class="card"><div class="empty">Réservé au gérant et au chef d\'entreprise.</div></div>'); return; }
+    a.shell('echanges', '<div class="stack"><div class="head"><div><h1>Échanges</h1><div class="muted">Mandiaye MBOW et Abdoulaye MBOW : l\'argent reçu, les factures demandées, et qui a payé ou pas.</div></div></div>' +
+      (ro ? '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="exMoney">J\'ai reçu de l\'argent</button><button class="btn ghost" id="exInvoice">Demander une facture</button></div>' : '') +
+      '<div class="chips" id="exTabs">' + [['todo', 'À traiter'], ['all', 'Tout l\'historique'], ['fac', 'Payées / pas payées'], ['gen', 'Discussion']].map(function (t) { return '<button class="chip' + (t[0] === tab ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' +
+      '<div id="exB"><div class="empty">Chargement…</div></div></div>');
+    markSeen();
+    var B = function () { return document.getElementById('exB'); };
+    var row = function (x) {
+      var st = ST[x.status] || ST.ouvert, c = x.client || {};
+      return '<button class="item tv-row" data-a="' + x.id + '"><div class="grow"><b>' + (x.k === 'argent' ? 'Argent reçu · ' + a.fmt(x.amount) + ' F' : 'Facture demandée') + '</b><div class="small muted">' + esc(c.name || '') + ' · ' + esc(x.byName || '') + ' · ' + esc(when(x.at)) + '</div>' + (x.text ? '<div class="small ellipsis">' + esc(x.text) + '</div>' : '') + '</div><span class="badge ' + st[1] + '">' + st[0] + '</span></button>';
+    };
+    var draw = function () {
+      var el = B(); if (!el) return;
+      if (tab === 'todo' || tab === 'all') {
+        var L = E.list.filter(function (x) { return (x.k === 'argent' || x.k === 'facture') && (tab === 'all' || x.status === 'ouvert'); });
+        el.innerHTML = '<div class="card list">' + (L.length ? L.map(row).join('') : '<div class="empty">' + (tab === 'todo' ? 'Rien à traiter.' : 'Aucun échange pour le moment.') + '</div>') + '</div>';
+        return;
+      }
+      if (tab === 'gen') { el.innerHTML = CHAT; chatBox(el, 'gen'); return; }
+      if (!sales) { el.innerHTML = '<div class="empty">Calcul des factures…</div>'; loadSales().then(function (l) { sales = l; draw(); }).catch(function () { el.innerHTML = '<div class="empty">Lecture impossible.</div>'; }); return; }
+      var n = sales.filter(function (s) { return s.left > 0; }), qq = q.toLowerCase();
+      var L2 = sales.filter(function (s) { return (ff === 'tous' || (ff === 'paye' ? !(s.left > 0) : s.left > 0)) && (!qq || ((s.no || '') + ' ' + ((s.client && s.client.name) || '') + ' ' + ((s.client && s.client.phone) || '')).toLowerCase().indexOf(qq) >= 0); });
+      var due = n.reduce(function (t, s) { return t + s.left; }, 0), talk = {}; E.list.forEach(function (m) { if (m.k === 'msg' && /^sale:/.test(m.t || '')) talk[m.t.slice(5)] = (talk[m.t.slice(5)] || 0) + 1; });
+      el.innerHTML = '<div class="card list"><div class="item"><span class="grow">Pas encore payé (toutes les factures à crédit)</span><b style="color:#c1502a">' + a.fmt(due) + ' F · ' + n.length + '</b></div></div>' +
+        '<div class="chips" id="exF">' + [['nonpaye', 'Pas payées'], ['paye', 'Payées'], ['tous', 'Toutes']].map(function (t) { return '<button class="chip' + (t[0] === ff ? ' on' : '') + '" data-f="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' +
+        '<label class="search">' + a.I.search + '<input id="exQ" type="search" placeholder="Client, téléphone, numéro de facture" value="' + esc(q) + '"></label>' +
+        '<div class="card list">' + (L2.slice(0, 150).map(function (s) {
+          var p = !(s.left > 0);
+          return '<button class="item tv-row" data-s="' + s.id + '"><div class="grow"><b>' + esc(s.no || '') + '</b> · ' + esc((s.client && s.client.name) || 'Client au comptoir') + '<div class="small muted">' + frDay(s.day) + ' · ' + a.fmt(s.total || 0) + ' F' + (talk[s.id] ? ' · 💬 ' + talk[s.id] : '') + '</div></div><span class="badge ' + (p ? 'tv-ok">Payée' : 'tv-late">Reste ' + a.fmt(s.left) + ' F') + '</span></button>';
+        }).join('') || '<div class="empty">Aucune facture.</div>') + '</div>' + (L2.length > 150 ? '<div class="small muted">Les 150 premières. Cherchez un client pour voir les autres.</div>' : '');
+      var qi = el.querySelector('#exQ'); qi.oninput = function () { q = qi.value; var p = qi.selectionStart; draw(); var n2 = B().querySelector('#exQ'); n2.focus(); try { n2.setSelectionRange(p, p); } catch (e) {} };
+    };
+    watch(function () { if (tab !== 'gen' && tab !== 'fac') draw(); });
+    draw();
+    document.querySelector('main').addEventListener('click', function (e) {
+      var t = e.target.closest('[data-t]'); if (t && t.closest('#exTabs')) { tab = t.dataset.t; document.querySelectorAll('#exTabs .chip').forEach(function (x) { x.classList.toggle('on', x === t); }); draw(); return; }
+      var f = e.target.closest('[data-f]'); if (f && f.closest('#exF')) { ff = f.dataset.f; draw(); return; }
+      var r = e.target.closest('[data-a]'); if (r) { var x = E.list.filter(function (y) { return y.id === r.dataset.a; })[0]; if (x) askSheet(x); return; }
+      var s = e.target.closest('[data-s]'); if (s && sales) { var v = sales.filter(function (y) { return y.id === s.dataset.s; })[0]; if (v) saleSheet(v); return; }
+      if (e.target.closest('#exMoney')) moneySheet(null);
+      if (e.target.closest('#exInvoice')) invoiceSheet();
+    });
+  };
+  /* Alerte du tableau de bord pour le gérant : demandes à traiter. */
+  function alert() {
+    return A().db.collection('echanges').where('status', '==', 'ouvert').get().then(function (qs) { var L = []; qs.forEach(function (d) { var x = d.data(); x.id = d.id; if (x.k === 'argent' || x.k === 'facture') L.push(x); }); return L.map(function (x) { return { k: 'ech', t: ms(x.at), title: (x.k === 'argent' ? 'Argent reçu : ' + A().fmt(x.amount) + ' F' : 'Facture demandée') + ' · ' + ((x.client || {}).name || ''), sub: 'par ' + (x.byName || ''), href: '#/echanges' }; }); }).catch(function () { return []; });
+  }
+  window.SU_ECH = { watch: watch, invoiceDone: invoiceDone, alert: alert, paintCount: paintCount };
+})();
