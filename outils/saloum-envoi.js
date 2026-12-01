@@ -26,6 +26,8 @@ async function verify(tok) {
   const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
   const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64u(parts[2]), new TextEncoder().encode(parts[0] + '.' + parts[1]));
   const now = Date.now() / 1000;
+  /* Connexion par téléphone : l'identifiant est le numéro (+221…), comme le nom de la fiche du personnel. */
+  if (!pl.email && pl.phone_number) { pl.email = pl.phone_number; pl.email_verified = true; }
   if (!ok || pl.aud !== PROJECT || pl.iss !== 'https://securetoken.google.com/' + PROJECT || pl.exp < now || !pl.email || !pl.email_verified) throw new Error('jeton');
   return pl;
 }

@@ -12,6 +12,16 @@
   var cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
   var initials = function (s) { return (s || '?').replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase() || '?'; };
   var validEmail = function (e) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e); };
+  /* Numéro du Sénégal → +221XXXXXXXXX (identifiant de connexion par téléphone). Autre pays : écrire le numéro avec +. */
+  var phoneId = function (v) {
+    var s = String(v || '').trim(), d = s.replace(/\D/g, '');
+    if (/^\+/.test(s)) return d.length >= 8 && d.length <= 15 ? '+' + d : '';
+    if (d.length === 9 && /^[37]/.test(d)) return '+221' + d;
+    if (d.length === 12 && /^221/.test(d)) return '+' + d;
+    if (d.length === 14 && /^00221/.test(d)) return '+' + d.slice(2);
+    return '';
+  };
+  var prettyId = function (id) { var m = /^\+221(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(id || ''); return m ? m[1] + ' ' + m[2] + ' ' + m[3] + ' ' + m[4] : (id || ''); };
   var toDate = function (t) { return t && t.toDate ? t.toDate() : (t instanceof Date ? t : null); };
   var toastT;
   function toast(msg) { var t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('show'); }, 3200); }
@@ -46,7 +56,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '205';
+  var APP_V = '206';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -107,12 +117,47 @@
     $app.innerHTML =
       '<div class="login"><img class="logo" src="img/logo-su.png" alt="Logo SU">' +
       '<div class="login-card"><h1>Connexion à Gestion SU</h1>' +
-      '<p>Ventes, stock, atelier et comptabilité au même endroit. Utilisez le compte Google de votre e-mail invité.</p>' +
+      '<p>Ventes, stock, atelier et comptabilité au même endroit. Entrez avec le numéro de téléphone (ou le compte Google) que le gérant a invité.</p>' +
       (msg ? '<div class="note" style="background:var(--orange-clair);color:var(--orange)">' + I.lock + '<span>' + msg + '</span></div>' : '') +
+      '<div class="ph-login"><label class="field"><span>Avec mon numéro de téléphone</span><input class="input" id="phN" type="tel" inputmode="tel" autocomplete="tel" placeholder="77 123 45 67"></label>' +
+      '<button class="btn full" id="phGo">Recevoir le code par SMS</button>' +
+      '<div id="phC" hidden><label class="field"><span>Code reçu par SMS</span><input class="input" id="phK" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 chiffres"></label><button class="btn full" id="phOk">Entrer</button><button class="btn ghost full" id="phBack" type="button">Changer de numéro</button></div>' +
+      '<div id="phE" class="small" style="color:var(--orange)" hidden></div><div id="phCap"></div></div>' +
+      '<div class="login-or"><span>ou</span></div>' +
       '<button class="btn-google" id="gBtn">' + I.google + 'Continuer avec Google</button>' +
       '<div class="note">' + I.lock + '<span>Seules les personnes invitées par le gérant peuvent entrer. Chacun voit uniquement ce qui concerne sa tâche.</span></div></div>' +
       '<div class="login-foot">' + esc(SU_COMPANY.name) + ' · ' + esc(SU_COMPANY.motto) + '<br>Accès refusé ? Demandez une invitation à ' + esc(SU_COMPANY.manager) + ', gérant.</div></div>';
     document.getElementById('gBtn').onclick = signIn;
+    phoneLogin();
+  }
+  /* Connexion par téléphone : un code par SMS (Firebase). Le code n'est demandé qu'à la première connexion sur l'appareil. */
+  var phConf = null, phCap = null;
+  function phoneLogin() {
+    var $ = function (i) { return document.getElementById(i); }, err = function (m) { $('phE').innerHTML = m || ''; $('phE').hidden = !m; };
+    auth.languageCode = 'fr';
+    $('phGo').onclick = function () {
+      var id = phoneId($('phN').value); if (!id) return err('Écrivez votre numéro, par exemple 77 123 45 67.');
+      var b = this; b.disabled = true; b.textContent = 'Envoi du code…'; err('');
+      try { if (phCap) phCap.clear(); } catch (e) {}
+      $('phCap').innerHTML = '<div id="phCapIn"></div>';
+      phCap = new firebase.auth.RecaptchaVerifier('phCapIn', { size: 'invisible' });
+      try { localStorage.setItem('su_login', '1'); } catch (e) {}
+      auth.signInWithPhoneNumber(id, phCap).then(function (c) {
+        phConf = c; $('phC').hidden = false; $('phGo').hidden = true; $('phN').disabled = true; $('phK').focus();
+      }).catch(function (e) {
+        b.disabled = false; b.textContent = 'Recevoir le code par SMS';
+        var c = e && e.code || '';
+        err(c === 'auth/invalid-phone-number' ? 'Ce numéro n\'est pas valable.' : c === 'auth/too-many-requests' ? 'Trop d\'essais. Réessayez plus tard.' : c === 'auth/quota-exceeded' ? 'Plus de SMS disponibles aujourd\'hui. Réessayez demain ou entrez avec Google.' : 'Envoi impossible (' + esc(c || 'erreur') + ').');
+      });
+    };
+    $('phOk').onclick = function () {
+      var k = $('phK').value.replace(/\D/g, ''); if (k.length !== 6 || !phConf) return err('Écrivez les 6 chiffres reçus par SMS.');
+      var b = this; b.disabled = true; err('');
+      phConf.confirm(k).catch(function (e) { b.disabled = false; err(e && e.code === 'auth/invalid-verification-code' ? 'Code faux. Vérifiez le SMS.' : e && e.code === 'auth/code-expired' ? 'Code expiré. Changez de numéro puis redemandez un code.' : 'Connexion impossible (' + esc(e && e.code || 'erreur') + ').'); });
+    };
+    $('phBack').onclick = function () { phConf = null; $('phC').hidden = true; $('phGo').hidden = false; $('phGo').disabled = false; $('phGo').textContent = 'Recevoir le code par SMS'; $('phN').disabled = false; $('phK').value = ''; err(''); };
+    $('phN').onkeydown = function (e) { if (e.key === 'Enter') $('phGo').click(); };
+    $('phK').onkeydown = function (e) { if (e.key === 'Enter') $('phOk').click(); };
   }
   function signIn() {
     var p = new firebase.auth.GoogleAuthProvider();
@@ -130,8 +175,9 @@
   auth.onAuthStateChanged(function (u) {
     clearSubs();
     if (!u) { S.user = null; return renderLogin(); }
-    S.user = u; S.email = (u.email || '').toLowerCase(); S.owner = !!OWNERS[S.email]; S.manager = S.owner; S.staff = null;
-    if (!u.emailVerified) return signOut('Ce compte Google n\'est pas vérifié.');
+    S.user = u; S.email = (u.email || u.phoneNumber || '').toLowerCase(); S.owner = !!OWNERS[S.email]; S.manager = S.owner; S.staff = null;
+    if (u.email && !u.emailVerified) return signOut('Ce compte Google n\'est pas vérifié.');
+    if (!S.email) return signOut('Connexion impossible.');
     if (S.owner) { firstLogin(); applyContact(); return startApp(); }
     // Personnel : la fiche doit exister et être active. On l'écoute : un retrait coupe l'accès tout de suite.
     var first = true;
@@ -865,7 +911,7 @@
 
   function inviteSheet() {
     sheet('<h2>Inviter une personne</h2>' +
-      '<label class="field"><span>E-mail Google de la personne</span><input class="input" id="iMail" type="email" inputmode="email" autocomplete="off" placeholder="prenom@gmail.com"></label>' +
+      '<label class="field"><span>Numéro de téléphone de la personne (ou son e-mail Google)</span><input class="input" id="iMail" type="text" autocomplete="off" placeholder="77 123 45 67"></label>' +
       '<label class="field"><span>Nom (facultatif)</span><input class="input" id="iName" type="text" maxlength="80" placeholder="Prénom Nom"></label>' +
       '<div class="field"><span>Sa tâche</span><div class="roles">' + roleChoices('vendeur') + '</div></div>' + permBox([]) +
       '<label class="field"><span>Lieu de travail</span><select class="input" id="iSite">' + siteOptions() + '</select></label>' +
@@ -875,13 +921,13 @@
         permToggle(el);
         el.querySelector('#iNo').onclick = close;
         el.querySelector('#iGo').onclick = function () {
-          var mail = el.querySelector('#iMail').value.trim().toLowerCase();
+          var raw = el.querySelector('#iMail').value.trim(), mail = raw.indexOf('@') >= 0 ? raw.toLowerCase() : phoneId(raw);
           var name = el.querySelector('#iName').value.trim().slice(0, 80);
           var role = (el.querySelector('input[name=role]:checked') || {}).value;
           var site = el.querySelector('#iSite').value;
           var err = el.querySelector('#iErr');
           var fail = function (m) { err.textContent = m; err.hidden = false; };
-          if (!validEmail(mail)) return fail('Écrivez une adresse e-mail valide.');
+          if (!mail || (mail.charAt(0) !== '+' && !validEmail(mail))) return fail('Écrivez un numéro de téléphone (ex. 77 123 45 67) ou une adresse e-mail valide.');
           if (OWNERS[mail]) return fail('Cette adresse est déjà propriétaire.');
           if (!ROLES[role]) return fail('Choisissez une tâche.');
           var perms = role === 'direction' ? permRead(el) : null;
@@ -901,15 +947,16 @@
         };
       });
   }
-  function inviteText(name, role) {
+  function inviteText(name, role, id) {
+    var ph = String(id || '').charAt(0) === '+';
     return 'Bonjour' + (name ? ' ' + name : '') + ', vous êtes invité(e) dans le logiciel de gestion de ' + SU_COMPANY.name + ' comme « ' + ROLES[role].label + ' ».\n' +
-      'Ouvrez ce lien et appuyez sur « Continuer avec Google » avec cette adresse e-mail :\n' + SU_COMPANY.app + '\n\n' + SU_COMPANY.manager + ', gérant · ' + SU_COMPANY.name;
+      (ph ? 'Ouvrez ce lien, écrivez votre numéro ' + prettyId(id) + ', puis le code reçu par SMS :\n' : 'Ouvrez ce lien et appuyez sur « Continuer avec Google » avec cette adresse e-mail :\n') + SU_COMPANY.app + '\n\n' + (SU_COMPANY.manager || 'Mandiaye MBOW') + ', gérant · ' + SU_COMPANY.name;
   }
   function shareSheet(mail, name, role) {
-    var txt = inviteText(name, role);
+    var txt = inviteText(name, role, mail), ph = mail.charAt(0) === '+';
     sheet('<h2>Invitation enregistrée</h2><p class="muted" style="margin:0">' + esc(name || mail) + ' peut maintenant entrer. Envoyez-lui le lien :</p>' +
-      '<a class="btn full" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(txt) + '">Envoyer par WhatsApp</a>' +
-      '<a class="btn ghost full" href="mailto:' + encodeURIComponent(mail) + '?subject=' + encodeURIComponent('Invitation · Gestion ' + SU_COMPANY.name) + '&body=' + encodeURIComponent(txt) + '">Envoyer par e-mail</a>' +
+      '<a class="btn full" target="_blank" rel="noopener" href="https://wa.me/' + (ph ? mail.slice(1) : '') + '?text=' + encodeURIComponent(txt) + '">Envoyer par WhatsApp</a>' +
+      (ph ? '' : '<a class="btn ghost full" href="mailto:' + encodeURIComponent(mail) + '?subject=' + encodeURIComponent('Invitation · Gestion ' + SU_COMPANY.name) + '&body=' + encodeURIComponent(txt) + '">Envoyer par e-mail</a>') +
       '<button class="btn ghost full" id="sCopy">Copier le message</button><button class="btn ghost full" id="sOk">Terminé</button>',
       function (el, close) {
         el.querySelector('#sOk').onclick = close;
