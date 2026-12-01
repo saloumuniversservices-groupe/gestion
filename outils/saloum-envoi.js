@@ -158,6 +158,9 @@ async function waHook(req, env, url) {
   if (ev.length) await env.MEDIA.put('wa-log/' + key + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev }), { httpMetadata: { contentType: 'application/json' } });
   return new Response('ok');
 }
+/* Deuxième texte, plus court : envoyé à Meta en plus du premier. Le premier des deux qui est accepté sert. */
+const RDV2_TEXT = 'Bonjour {{1}},\nNous vous confirmons votre rendez-vous à l\'atelier {{2}}, pour {{3}}.\nNous serons prêts à vous recevoir.\nAdresse : {{4}}.\nEn cas d\'empêchement, écrivez-nous ici et nous trouverons un autre moment.\nMerci pour votre confiance.';
+const RDV_NAMES = ['rdv_accueil', 'rdv_confirmation'];
 const RDV_TEXT = 'Bonjour {{1}},\nC\'est noté, nous vous attendons avec plaisir {{2}} à l\'atelier, pour {{3}}.\nNotre équipe sera prête à vous accueillir et à bien s\'occuper de votre voiture.\nAdresse : {{4}}.\nUn empêchement ? Dites-le-nous simplement, nous trouverons un autre moment ensemble.\nÀ très bientôt, et merci pour votre confiance.';
 // Toute personne de l'équipe encore active peut envoyer le message d'accueil d'un rendez-vous qu'elle vient d'enregistrer.
 async function waStaff(email, tok) {
@@ -352,14 +355,19 @@ async function waRoutes(req, env, url, origin) {
     if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
     if (!/^221\d{9}$/.test(to)) return out({ error: 'numéro client' }, 400, origin);
     if (when.length < 5) return out({ error: 'date' }, 400, origin);
-    const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', {
-      method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: 'rdv_accueil', language: { code: 'fr' },
-        components: [{ type: 'body', parameters: [name, when, what, addr].map(t => ({ type: 'text', text: t })) }] } })
-    });
-    const d = await r.json().catch(() => ({}));
+    /* On essaie les modèles dans l'ordre : le premier que Meta a accepté part. */
+    let r, d, used = '';
+    for (const tn of RDV_NAMES) {
+      r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: tn, language: { code: 'fr' },
+          components: [{ type: 'body', parameters: [name, when, what, addr].map(t => ({ type: 'text', text: t })) }] } })
+      });
+      d = await r.json().catch(() => ({}));
+      if (r.ok) { used = tn; break; }
+    }
     if (!r.ok) return out({ error: (d.error && (d.error.error_user_msg || d.error.message)) || 'whatsapp ' + r.status, code: d.error && d.error.code }, 502, origin);
-    return out({ ok: true, id: d.messages && d.messages[0] && d.messages[0].id }, 200, origin);
+    return out({ ok: true, id: d.messages && d.messages[0] && d.messages[0].id, tpl: used }, 200, origin);
   }
   if (!(await waAllowed(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
   if (req.method === 'GET' && url.pathname === '/wa/status') return out({ ready: !!env.WA_TOKEN, template: env.WA_TEMPLATE || 'rappel_solde' }, 200, origin);
@@ -418,9 +426,9 @@ async function waRoutes(req, env, url, origin) {
     }
     if (req.method === 'POST' && url.pathname === '/wa/setup/template') {
       const f = await findWaba(); if (!f.waba) return out({ error: 'numéro introuvable', ...f }, 404, origin);
-      if (b.which === 'rdv') {
-        const r2 = await g(f.waba.id + '/message_templates', 'POST', { name: 'rdv_accueil', language: 'fr', category: 'UTILITY', components: [
-          { type: 'BODY', text: RDV_TEXT, example: { body_text: [['Moussa Diop', 'le 02/12/2026 à 10:00', 'votre véhicule DK-1234-A (vidange)', 'Cité Keur Gorgui, Dakar']] } },
+      if (b.which === 'rdv' || b.which === 'rdv2') {
+        const r2 = await g(f.waba.id + '/message_templates', 'POST', { name: b.which === 'rdv2' ? 'rdv_confirmation' : 'rdv_accueil', language: 'fr', category: 'UTILITY', components: [
+          { type: 'BODY', text: b.which === 'rdv2' ? RDV2_TEXT : RDV_TEXT, example: { body_text: [['Moussa Diop', 'le 02/12/2026 à 10:00', 'votre véhicule DK-1234-A (vidange)', 'Cité Keur Gorgui, Dakar']] } },
           { type: 'FOOTER', text: 'Saloum Automobile' }] });
         return out(r2.ok ? { ok: true, id: r2.data.id, status: r2.data.status } : { error: (r2.data.error && (r2.data.error.error_user_msg || r2.data.error.message)) || 'refusé' }, r2.ok ? 200 : 502, origin);
       }
