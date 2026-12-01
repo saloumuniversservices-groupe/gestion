@@ -73,6 +73,7 @@
       '<div class="stack"><div class="head"><div><h1>Produits et stock</h1><div class="muted" id="pCount">Chargement…</div></div><div class="row">' +
       (canImport() ? '<button class="btn ghost" id="impBtn">Importer</button>' : '') +
       ((window.SU_OPTS || {}).labels !== false && a.can(['magasinier']) ? '<button class="btn ghost" id="labBtn">Étiquettes QR</button>' : '') +
+      (a.OWNERS && a.OWNERS[a.S.email] ? '<button class="btn ghost" id="siteBtn">Lieux du stock</button>' : '') +
       (a.S.owner ? '<button class="btn" id="addBtn">' + a.I.plus + 'Ajouter</button>' : '') + '</div></div>' +
       '<label class="search">' + a.I.search + '<input id="pq" type="search" autocomplete="off" placeholder="Nom, référence, code-barres, modèle…" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
       ('BarcodeDetector' in window ? '<button class="icon-btn" id="scanBtn" type="button" aria-label="Scanner un code-barres">' + SCAN + '</button>' : '') + '</label>' +
@@ -129,6 +130,7 @@
     var pf = document.getElementById('pFam'); if (pf) pf.onchange = function () { st.fam = this.value; st.shown = 60; draw(); };
     var ps = document.getElementById('pSite'); if (ps) ps.onchange = function () { st.site = this.value; draw(); };
     var ab = document.getElementById('addBtn'); if (ab) ab.onclick = function () { editSheet(null); };
+    var sb = document.getElementById('siteBtn'); if (sb) sb.onclick = function () { sitesSheet(); };
     var ib = document.getElementById('impBtn'); if (ib) ib.onclick = importSheet;
     var lb = document.getElementById('labBtn'); if (lb) lb.onclick = function () { labelSheet(st.rows || []); };
     var sb = document.getElementById('scanBtn'); if (sb) sb.onclick = function () { scan(function (code) {
@@ -252,6 +254,106 @@
             .catch(function (e) { btn.disabled = false; fail(e && e.message === 'NEG' ? 'Il n\'y a pas assez de stock à ' + f + '.' : 'Enregistrement refusé (' + (e.code || e.message || 'erreur') + ').'); });
         };
       });
+  }
+  /* Lieux du stock (gérant) : créer, fermer, rouvrir. On ne ferme un lieu que vide : il faut d'abord tout transférer.
+     Les lieux fermés restent dans l'historique (mouvements, ventes) mais ne sont plus proposés. */
+  function siteList() {
+    var L = window.SU_SITES_ALL;
+    if (Array.isArray(L) && L.length) return L.map(function (x) { return Object.assign({}, x); });
+    return SITES.map(function (n) { return { name: n, closed: false }; });
+  }
+  function saveSites(L) { var a = A(); return a.db.collection('settings').doc('sites').set({ list: L, updatedAt: Date.now(), updatedBy: a.S.email }); }
+  function siteCounts() {
+    return A().db.collection('products').get().then(function (q) {
+      var C = {}; q.forEach(function (d) { var x = d.data(), s = x.stock || {}; Object.keys(s).forEach(function (k) { var v = +s[k] || 0; if (v > 0) { var c = C[k] = C[k] || { n: 0, q: 0, items: [] }; c.n++; c.q += v; c.items.push({ id: d.id, name: x.name || '', v: v }); } }); });
+      return C;
+    });
+  }
+  function sitesSheet() {
+    var a = A(), esc = a.esc;
+    a.sheet('<h2>Lieux du stock</h2><div class="muted small">Magasin, dépôt, ferme… Pour fermer un lieu, il faut d\'abord transférer tout son stock vers un autre lieu.</div><div class="card list" id="lsL"><div class="empty">Calcul du stock de chaque lieu…</div></div>' +
+      '<div class="card"><div class="card-h">Nouveau lieu</div><div class="row" style="gap:8px"><input class="input grow" id="lsN" maxlength="40" placeholder="ex. Dépôt Rufisque"><button class="btn" id="lsAdd">Créer</button></div><div id="lsE" class="small" style="color:var(--orange)" hidden></div></div>',
+      function (el, close) {
+        var L = siteList(), C = {};
+        var draw = function () {
+          el.querySelector('#lsL').innerHTML = L.map(function (x, i) {
+            var c = C[x.name] || { n: 0, q: 0 };
+            return '<div class="item"><div class="grow"><b>' + esc(x.name) + '</b>' + (x.closed ? ' <span class="badge grey">fermé</span>' : '') + '<div class="small muted">' + (c.n ? a.fmt(c.n) + ' produit' + (c.n > 1 ? 's' : '') + ' · ' + a.fmt(Math.round(c.q)) + ' unités' : 'vide') + '</div></div>' +
+              (x.closed ? '<button class="btn sm ghost" data-re="' + i + '">Rouvrir</button>' : '<button class="btn sm ghost" data-cl="' + i + '">Fermer</button>') + '</div>';
+          }).join('');
+        };
+        var refresh = function () { return siteCounts().then(function (x) { C = x; draw(); }); };
+        draw(); refresh().catch(function () {});
+        var err = function (m) { var e = el.querySelector('#lsE'); e.textContent = m; e.hidden = !m; };
+        el.querySelector('#lsAdd').onclick = function () {
+          var n = el.querySelector('#lsN').value.trim().replace(/\s+/g, ' ');
+          if (n.length < 2) return err('Écrivez le nom du lieu.');
+          if (/^tous/i.test(n) || /[.\/\[\]*`~]/.test(n)) return err('Ce nom n\'est pas possible. Évitez les signes . / [ ] *');
+          var same = L.filter(function (x) { return x.name.toLowerCase() === n.toLowerCase(); })[0];
+          if (same) return err(same.closed ? 'Ce lieu existe déjà (fermé) : touchez « Rouvrir ».' : 'Ce lieu existe déjà.');
+          var b = this; b.disabled = true; err('');
+          var N = L.concat([{ name: n, closed: false, createdAt: Date.now(), createdBy: a.S.email }]);
+          saveSites(N).then(function () { L = N; draw(); el.querySelector('#lsN').value = ''; b.disabled = false; a.log('stock', a.myName() + ' a créé le lieu de stock « ' + n + ' »'); a.toast('Lieu créé'); })
+            .catch(function (e) { b.disabled = false; err('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+        el.querySelector('#lsL').onclick = function (e) {
+          var r = e.target.closest('[data-re]'), c = e.target.closest('[data-cl]');
+          if (r) { var i = +r.dataset.re, N = L.slice(); N[i] = Object.assign({}, N[i], { closed: false, reopenedAt: Date.now(), reopenedBy: a.S.email }); r.disabled = true;
+            saveSites(N).then(function () { L = N; draw(); a.log('stock', a.myName() + ' a rouvert le lieu de stock « ' + N[i].name + ' »'); a.toast('Lieu rouvert'); }).catch(function () { r.disabled = false; a.toast('Refusé'); }); return; }
+          if (c) { close(); closeSite(L[+c.dataset.cl].name); }
+        };
+      });
+  }
+  function closeSite(name) {
+    var a = A(), esc = a.esc;
+    var others = siteList().filter(function (x) { return !x.closed && x.name !== name; }).map(function (x) { return x.name; });
+    a.sheet('<h2>Fermer « ' + esc(name) + ' »</h2><div id="csB"><div class="empty">Vérification…</div></div>', function (el, close) {
+      var box = el.querySelector('#csB');
+      Promise.all([siteCounts(), a.db.collection('staff').where('site', '==', name).get()]).then(function (r) {
+        var c = r[0][name] || { n: 0, q: 0, items: [] }, staff = []; r[1].forEach(function (d) { var x = d.data(); if (x.active !== false) staff.push(x.name || x.email); });
+        if (c.n) {
+          if (!others.length) { box.innerHTML = '<div class="note warn">Il reste du stock ici et il n\'y a aucun autre lieu ouvert. Créez d\'abord le lieu qui va le recevoir.</div>'; return; }
+          box.innerHTML = '<div class="note warn">Ce lieu n\'est pas vide : <b>' + a.fmt(c.n) + ' produit' + (c.n > 1 ? 's' : '') + '</b> (' + a.fmt(Math.round(c.q)) + ' unités). Il faut d\'abord tout transférer.</div>' +
+            '<div class="card list">' + c.items.slice(0, 8).map(function (x) { return '<div class="item"><span class="grow ellipsis">' + esc(x.name) + '</span><b>' + a.fmt(x.v) + '</b></div>'; }).join('') + (c.n > 8 ? '<div class="item small muted">… et ' + a.fmt(c.n - 8) + ' autres</div>' : '') + '</div>' +
+            '<label class="field"><span>Tout transférer vers</span><select class="input" id="csT">' + others.map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') + '</select></label>' +
+            '<button class="btn full" id="csGo">Tout transférer</button><div class="small muted" id="csP" style="margin-top:6px"></div>';
+          el.querySelector('#csGo').onclick = function () {
+            var b = this, to = el.querySelector('#csT').value; b.disabled = true;
+            moveAll(name, to, function (d, t) { el.querySelector('#csP').textContent = 'Transfert : ' + a.fmt(d) + ' / ' + a.fmt(t) + ' produits…'; })
+              .then(function (n) { a.log('stock', a.myName() + ' : tout le stock de « ' + name + ' » transféré vers « ' + to + ' » (' + a.fmt(n) + ' produits) avant fermeture'); close(); a.toast('Stock transféré'); closeSite(name); })
+              .catch(function (e) { b.disabled = false; el.querySelector('#csP').textContent = 'Arrêté (' + (e.code || e.message || 'erreur') + '). Touchez encore pour finir : ce qui est fait reste fait.'; });
+          };
+          return;
+        }
+        if (staff.length) { box.innerHTML = '<div class="note warn">Le stock est vide, mais ces employés travaillent encore ici : <b>' + esc(staff.join(', ')) + '</b>. Changez leur lieu de travail dans Équipe, puis fermez.</div>'; return; }
+        box.innerHTML = '<div class="note">Le lieu est vide. Une fois fermé, il n\'est plus proposé (caisse, achats, transferts). L\'historique reste. Vous pourrez le rouvrir.</div><button class="btn full" id="csOk">Fermer le lieu</button>';
+        el.querySelector('#csOk').onclick = function () {
+          var b = this; b.disabled = true;
+          var N = siteList().map(function (x) { return x.name === name ? Object.assign({}, x, { closed: true, closedAt: Date.now(), closedBy: a.S.email }) : x; });
+          saveSites(N).then(function () { a.log('stock', a.myName() + ' a fermé le lieu de stock « ' + name + ' » (vide)'); close(); a.toast('Lieu fermé'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      }).catch(function () { box.innerHTML = '<div class="empty">Vérification impossible pour le moment.</div>'; });
+    });
+  }
+  /* Tout le stock d'un lieu vers un autre : quantités relues juste avant, deux mouvements par produit (sortie et entrée). */
+  function moveAll(from, to, prog) {
+    var a = A(), db = a.db, inc = firebase.firestore.FieldValue.increment, FP = firebase.firestore.FieldPath;
+    return siteCounts().then(function (C) {
+      var items = (C[from] || { items: [] }).items, done = 0, chunks = [];
+      for (var i = 0; i < items.length; i += 120) chunks.push(items.slice(i, i + 120));
+      return chunks.reduce(function (p, ch) {
+        return p.then(function () {
+          var b = db.batch();
+          ch.forEach(function (x) {
+            b.update(db.collection('products').doc(x.id), new FP('stock', from), inc(-x.v), new FP('stock', to), inc(x.v), 'updatedAt', Date.now(), 'updatedBy', a.S.email);
+            var base = { productId: x.id, name: String(x.name).slice(0, 120), type: 'transfert', by: a.S.email, byName: a.myName(), at: a.TS() };
+            b.set(db.collection('stockMoves').doc(), Object.assign({ site: from, delta: -x.v, after: 0, reason: 'Transfert vers ' + to + ' · fermeture du lieu' }, base));
+            b.set(db.collection('stockMoves').doc(), Object.assign({ site: to, delta: x.v, reason: 'Transfert depuis ' + from + ' · fermeture du lieu' }, base));
+          });
+          return b.commit().then(function () { done += ch.length; if (prog) prog(done, items.length); });
+        });
+      }, Promise.resolve()).then(function () { return items.length; });
+    });
   }
   /* Utilisé aussi par la caisse et les commandes. delta > 0 entre, < 0 sort ; correction = quantité absolue. */
   function applyMove(productId, site, type, n, reason, extra) {
