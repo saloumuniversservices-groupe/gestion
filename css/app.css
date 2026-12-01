@@ -1260,3 +1260,5 @@ body.su-ro .tb-pos{display:none!important}
 .ac-go{margin-top:10px;display:flex;flex-direction:column;gap:8px}
 .ac-b{height:auto;padding:12px;display:flex;align-items:center;gap:10px;font-size:22px;text-align:left}
 .ac-b span{display:flex;flex-direction:column;font-size:15px;font-weight:700}.ac-b small{font-size:12px;font-weight:500;opacity:.85}
+.fl-who{color:#9a5b0e!important;font-weight:600}
+#nIc .chip.on{background:#1f6324;color:#fff;border-color:#1f6324}
