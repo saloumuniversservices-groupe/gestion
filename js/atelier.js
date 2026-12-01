@@ -51,7 +51,7 @@
     return {
       /* Les deux sociétés, avec leurs vraies coordonnées (données par Mandiaye MBOW) : elles figurent sur leurs factures, avec leur logo et leurs couleurs. */
       SA: Object.assign({ sigle: 'SA', name: 'SALOUM AUTOMOBILE', address: 'Cité Keur Gorgui, en face ANASER, Dakar', phone: '77 948 36 90', contacts: [['Mandiaye MBOW', '77 948 36 90'], ['Abdoulaye MBOW', '77 537 40 30']], email: 'saloumautomobilesn@gmail.com', ninea: '008150584 1C1', rccm: 'SN.DKR.2020.A.26454', bank: 'BANK OF AFRICA SÉNÉGAL · SN100 01025 003283590004 93', logo: 'img/saloum-automobile.png', color: [214, 50, 44], prefix: 'FACSA', tva: 0 }, O.SA || {}),
-      SUNUS: Object.assign({ sigle: 'SUNUS', name: 'SALOUM UNIVERS SERVICES GROUPE SARL', address: 'PAU4 Villa N°186, Dakar', phone: '77 234 68 78', contacts: [['Tél.', '77 234 68 78'], ['Tél.', '70 897 24 26']], email: 'sunsgroupesarl@gmail.com', ninea: '012911922', rccm: 'SN.DKR.2026.B.10704', bank: 'CBAO SÉNÉGAL · SN08SN0 120122803621706940197', logo: 'img/logo-su.png', color: [19, 93, 14], prefix: 'FAC', tva: 18 }, O.SUNUS || {})
+      SUNUS: Object.assign({ sigle: 'SUNUS', name: 'SALOUM UNIVERS SERVICES GROUPE SARL', address: 'PAU4 Villa N°186, Dakar', phone: '77 234 68 78', contacts: [['Contact', '77 234 68 78'], ['Contact', '70 897 24 26']], email: 'sunsgroupesarl@gmail.com', ninea: '012911922', rccm: 'SN.DKR.2026.B.10704', bank: 'CBAO SÉNÉGAL · SN08SN0 120122803621706940197', logo: 'img/logo-su.png', color: [19, 93, 14], prefix: 'FAC', tva: 18 }, O.SUNUS || {})
     };
   }
   function A() { return window.SU; }
