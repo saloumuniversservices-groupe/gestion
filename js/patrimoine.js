@@ -182,7 +182,7 @@
     };
     document.getElementById('bF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; bf = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     document.getElementById('bN').onclick = buySheet;
-    a.sub(a.db.collection('companyBuys').onSnapshot(function (q) { buys = []; q.forEach(function (d) { buys.push(Object.assign({ id: d.id }, d.data())); }); buys.sort(function (x, y) { return String(y.date).localeCompare(String(x.date)) || (y.createdAt || 0) - (x.createdAt || 0); }); draw(); },
+    a.sub(a.live('companyBuys').onSnapshot(function (q) { buys = []; q.forEach(function (d) { buys.push(Object.assign({ id: d.id }, d.data())); }); buys.sort(function (x, y) { return String(y.date).localeCompare(String(x.date)) || (y.createdAt || 0) - (x.createdAt || 0); }); draw(); },
       function (e) { var el = document.getElementById('bL'); if (el) el.innerHTML = '<div class="empty">Lecture impossible (' + esc(e.code || 'erreur') + ').</div>'; }));
   };
 
@@ -297,7 +297,7 @@
     document.getElementById('pF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; af = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     document.getElementById('pN').onclick = function () { assetSheet(null); };
     var mv = document.getElementById('pMv'); if (mv) mv.onclick = function () { fromStock(L); };
-    a.sub(a.db.collection('assets').onSnapshot(function (q) { L = []; q.forEach(function (d) { L.push(Object.assign({ id: d.id }, d.data())); }); L.sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); }); draw(); },
+    a.sub(a.live('assets').onSnapshot(function (q) { L = []; q.forEach(function (d) { L.push(Object.assign({ id: d.id }, d.data())); }); L.sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); }); draw(); },
       function (e) { var el = document.getElementById('pL'); if (el) el.innerHTML = '<div class="empty">Lecture impossible (' + esc(e.code || 'erreur') + ').</div>'; }));
   };
 

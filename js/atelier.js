@@ -1042,7 +1042,7 @@
     };
     document.getElementById('lbQ').oninput = function () { LB.q = this.value; draw(); };
     var n = document.getElementById('lbN'); if (n) n.onclick = function () { laborEdit(null); };
-    a.sub(a.db.collection('labor').onSnapshot(function (q) { L = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; L.push(x); }); L.sort(function (x, y) { return String(x.name).localeCompare(y.name); }); cache.labor = null; draw(); }, function () { document.getElementById('lbL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
+    a.sub(a.live('labor').onSnapshot(function (q) { L = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; L.push(x); }); L.sort(function (x, y) { return String(x.name).localeCompare(y.name); }); cache.labor = null; draw(); }, function () { document.getElementById('lbL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   }
   function laborEdit(x) {
     var a = A(), esc = a.esc, isNew = !x; x = x || { active: true };
@@ -1075,7 +1075,7 @@
     document.getElementById('veQ').oninput = function () { q = this.value; draw(); };
     var n = document.getElementById('veN'); if (n) n.onclick = function () { vehicleSheet(null, R); };
     var opened = false;
-    a.sub(a.db.collection('vehicles').onSnapshot(function (s) { V = []; s.forEach(function (d) { var x = d.data(); x.id = d.id; V.push(x); }); V.sort(function (x, y) { return (y.updatedAt || 0) - (x.updatedAt || 0); }); cache.vehicles = null; draw();
+    a.sub(a.live('vehicles').onSnapshot(function (s) { V = []; s.forEach(function (d) { var x = d.data(); x.id = d.id; V.push(x); }); V.sort(function (x, y) { return (y.updatedAt || 0) - (x.updatedAt || 0); }); cache.vehicles = null; draw();
       /* Ouvert depuis la recherche : la fiche du véhicule s'affiche tout de suite, avec ses passages. */
       if (openId && !opened) { var v = V.filter(function (x) { return x.id === openId; })[0]; if (v) { opened = true; setTimeout(function () { vehicleSheet(v, R); }, 600); } } }, function () { document.getElementById('veL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
     a.sub(a.db.collection('repairs').orderBy('createdAt', 'desc').limit(1000).onSnapshot(function (s) { R = []; s.forEach(function (d) { var x = d.data(); x.id = d.id; R.push(x); }); draw(); }, function () {}));
@@ -1118,7 +1118,7 @@
     };
     document.getElementById('mF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; fl = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var n = document.getElementById('mN'); if (n) n.onclick = function () { mechSheet(null); };
-    a.sub(a.db.collection('mechanics').onSnapshot(function (s) { Mx = []; s.forEach(function (d) { var x = d.data(); x.id = d.id; Mx.push(x); }); Mx.sort(function (x, y) { return String(x.name).localeCompare(y.name); }); cache.mechanics = null; draw(); }, function () { document.getElementById('mL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
+    a.sub(a.live('mechanics').onSnapshot(function (s) { Mx = []; s.forEach(function (d) { var x = d.data(); x.id = d.id; Mx.push(x); }); Mx.sort(function (x, y) { return String(x.name).localeCompare(y.name); }); cache.mechanics = null; draw(); }, function () { document.getElementById('mL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
     a.sub(a.db.collection('repairs').orderBy('createdAt', 'desc').limit(1000).onSnapshot(function (s) { R = []; s.forEach(function (d) { R.push(d.data()); }); draw(); }, function () {}));
   }
   function mechSheet(m) {

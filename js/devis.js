@@ -73,7 +73,7 @@
     document.getElementById('dvQ').oninput = function (e) { st.q = e.target.value; draw(); };
     document.getElementById('dvF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; st.f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var nb = document.getElementById('dvNew'); if (nb) nb.onclick = function () { editSheet(null); };
-    a.sub(a.db.collection('quotes').onSnapshot(function (q) { all = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; all.push(x); }); all.sort(function (x, y) { return ((y.oldAt || (a.toDate(y.at) || new Date()).getTime()) - (x.oldAt || (a.toDate(x.at) || new Date()).getTime())); }); draw(); }, function () { document.getElementById('dvL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
+    a.sub(a.live('quotes').onSnapshot(function (q) { all = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; all.push(x); }); all.sort(function (x, y) { return ((y.oldAt || (a.toDate(y.at) || new Date()).getTime()) - (x.oldAt || (a.toDate(x.at) || new Date()).getTime())); }); draw(); }, function () { document.getElementById('dvL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   };
 
   /* Créer ou modifier un devis : produits du catalogue (pièces et services) et lignes libres. */

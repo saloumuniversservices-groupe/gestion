@@ -56,7 +56,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '247';
+  var APP_V = '248'; window.SU_V = APP_V;
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -87,6 +87,56 @@
   // Hors ligne : les données restent disponibles et les changements partent au retour du réseau.
   db.enablePersistence({ synchronizeTabs: true }).catch(function () {});
   var TS = firebase.firestore.FieldValue.serverTimestamp;
+
+  /* ===== RÉSISTANCE ET FLUIDITÉ (règle permanente : ne pas enlever) ===== */
+  /* 1. Les grandes listes (clients, véhicules, paiements…) sont chargées UNE fois pour tout le logiciel et gardées à jour.
+        Une page qui en a besoin les reçoit tout de suite : passer d'une page à l'autre est immédiat. */
+  var LIVE = {};
+  function live(key, mk) {
+    return { onSnapshot: function (cb, err) {
+      var L = LIVE[key];
+      if (!L) {
+        L = LIVE[key] = { cbs: [], snap: null };
+        L.un = (mk ? mk() : db.collection(key)).onSnapshot(function (q) { L.snap = q; L.cbs.slice().forEach(function (o) { try { o.cb(q); } catch (e) { reportErr(e); } }); },
+          function (e) { L.cbs.slice().forEach(function (o) { if (o.err) try { o.err(e); } catch (x) {} }); try { L.un(); } catch (x) {} if (LIVE[key] === L) delete LIVE[key]; });
+        S.unsub.push(function () { try { L.un(); } catch (x) {} if (LIVE[key] === L) delete LIVE[key]; });
+      }
+      var o = { cb: cb, err: err }; L.cbs.push(o);
+      if (L.snap) setTimeout(function () { if (L.cbs.indexOf(o) >= 0) try { cb(L.snap); } catch (e) { reportErr(e); } }, 0);
+      return function () { var i = L.cbs.indexOf(o); if (i >= 0) L.cbs.splice(i, 1); };
+    } };
+  }
+  /* 2. Une erreur ne casse jamais le logiciel : on la note (dans ce téléphone), on prévient gentiment, et on continue. */
+  var errT = 0;
+  function reportErr(e) {
+    try {
+      var m = String((e && (e.message || e.reason && e.reason.message || e.reason)) || e || 'erreur').slice(0, 300);
+      if (/ResizeObserver|Script error|cancelled|aborted|NotAllowedError|network|offline|Failed to fetch|Load failed/i.test(m)) return;
+      var L = []; try { L = JSON.parse(localStorage.getItem('su_err') || '[]'); } catch (x) {}
+      L.push({ t: Date.now(), m: m, p: location.hash, v: window.SU_V || '' }); while (L.length > 40) L.shift();
+      localStorage.setItem('su_err', JSON.stringify(L));
+      if (window.console) console.error(e);
+      if (Date.now() - errT > 8000) { errT = Date.now(); if (document.getElementById('toast')) toast('Petit souci, le logiciel continue. Si ça bloque, réessayez.'); }
+    } catch (x) {}
+  }
+  window.addEventListener('error', function (ev) { reportErr(ev.error || ev.message); });
+  window.addEventListener('unhandledrejection', function (ev) { reportErr(ev.reason); });
+  /* 3. Double appui : deux appuis rapides sur le même bouton ne font qu'UNE action (pas de vente ni de paiement en double). */
+  var lastBtn = null, lastBtnT = 0;
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest && e.target.closest('button, .btn, [role="button"]'); if (!b) return;
+    if (b.disabled) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    var now = Date.now();
+    if (b === lastBtn && now - lastBtnT < 900 && !b.classList.contains('chip') && !b.closest('.seg') && !b.matches('[data-m],[data-p],[data-add],[data-inc],[data-dec],.tile-add,.tile,.pk-row,.tv-row') && !/plus|moins|[+−-]$/i.test(b.textContent.trim())) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    lastBtn = b; lastBtnT = now;
+  }, true);
+  /* 4. Recherche fluide : on attend une fraction de seconde après la dernière lettre au lieu de tout recalculer à chaque touche. */
+  document.addEventListener('input', function (e) {
+    var t = e.target; if (!t || t.tagName !== 'INPUT' || e.suLate) return;
+    if (!(t.type === 'search' || /cherch|nom ou|plaque|r[ée]f[ée]rence|nom,|code-barres/i.test(t.placeholder || ''))) return;
+    e.stopImmediatePropagation();
+    clearTimeout(t.__suT); t.__suT = setTimeout(function () { var ev = new Event('input', { bubbles: true }); ev.suLate = true; t.dispatchEvent(ev); }, 170);
+  }, true);
 
   var OWNERS = window.SU_OWNERS || {};
   var ROLES = window.SU_ROLES || {};
@@ -372,6 +422,8 @@
     e.preventDefault(); sendPayLink({ amount: +b.dataset.amount, ref: b.dataset.ref, name: b.dataset.name, phone: b.dataset.phone, order: b.dataset.order, sale: b.dataset.sale });
   });
   function startApp() {
+    /* Démarrage instantané : le téléphone garde les fichiers du logiciel (voir sw.js). */
+    try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {}); } catch (e) {}
     watchSettings();
     if (OWNERS[S.email] || S.ro) setTimeout(function () { if (window.SU_ECH) window.SU_ECH.watch(); }, 2500);
     /* On rouvre le logiciel : on revient sur la page et à la hauteur où on l'avait laissé (si c'était il y a moins de 12 heures). */
@@ -635,7 +687,10 @@
     var c = document.querySelector('.content'), h = Math.max(document.documentElement.scrollHeight, c ? c.scrollHeight : 0);
     if (h >= holdY + window.innerHeight * 0.6) putY(holdY);
   }
-  if (window.MutationObserver) new MutationObserver(function () { if (!holdT) holdT = setTimeout(holdCheck, 60); }).observe(document.documentElement, { childList: true, subtree: true });
+  /* 6. Longues listes par morceaux : le bouton « Afficher plus » se déclenche tout seul quand on arrive en bas. */
+  var moreIO = window.IntersectionObserver ? new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting && !x.target.disabled) { moreIO.unobserve(x.target); x.target.click(); } }); }, { rootMargin: '600px' }) : null;
+  function watchMore() { if (!moreIO) return; [].forEach.call(document.querySelectorAll('#moreBtn:not([data-io]), [data-more]:not([data-io])'), function (b) { b.setAttribute('data-io', '1'); moreIO.observe(b); }); }
+  if (window.MutationObserver) new MutationObserver(function () { if (!holdT) holdT = setTimeout(function () { holdCheck(); watchMore(); }, 60); }).observe(document.documentElement, { childList: true, subtree: true });
   /* Si on touche l'écran pendant que la page revient à sa place, on laisse la main : l'écran ne saute plus tout seul. */
   ['touchstart', 'wheel', 'mousedown', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { if (restoreT) { clearInterval(restoreT); restoreT = 0; endSnap(); } }, { passive: true }); });
   /* Fenêtres par-dessus la page (fiches, détails, alertes) sur téléphone : elles prennent tout l'écran,
@@ -685,6 +740,16 @@
     if (kh.back) restorePos(POS[kh.k], kh.k);
     else if (reopen && reopen.h === location.hash && reopen.y > 0) { holdY = reopen.y; restorePos(reopen.y); }
     reopen = null; noteLast();
+    /* 5. Plus de « Chargement… » sans fin : au bout de 12 secondes, on propose de réessayer. */
+    clearTimeout(route.wd); var rk = curKey;
+    route.wd = setTimeout(function () {
+      if (curKey !== rk) return; var m = document.getElementById('main'); if (!m) return;
+      [].forEach.call(m.querySelectorAll('.empty, .muted'), function (x) {
+        if (x.children.length || !/^Chargement/.test(x.textContent.trim())) return;
+        x.innerHTML = 'Le réseau est lent ou coupé. <button class="btn sm" type="button">Réessayer</button>';
+        x.querySelector('button').onclick = function () { route(); };
+      });
+    }, 12000);
     var todo = null; try { todo = sessionStorage.getItem('su_do'); sessionStorage.removeItem('su_do'); } catch (e) {}
     if (todo) { var tries = 0, t = setInterval(function () { var b = document.getElementById(todo); if (b || ++tries > 20) { clearInterval(t); if (b) b.click(); } }, 150); }
   }
@@ -1264,6 +1329,7 @@
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
     toast: toast, log: log, sheet: sheet, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
     sub: function (u) { viewSubs.push(u); },
+    live: live, reportErr: reportErr,
     can: function (roles) { return roleIn(roles); }, hasPerm: hasPerm
   };
 })();

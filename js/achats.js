@@ -26,8 +26,8 @@
       cb(d);
     };
     a.sub(a.db.collection('purchases').orderBy('createdAt', 'desc').limit(500).onSnapshot(function (q) { d.pur = []; q.forEach(function (x) { var p = x.data(); p.id = x.id; d.pur.push(p); }); r.pur = 1; emit(); }, function () { r.pur = 1; emit(); }));
-    a.sub(a.db.collection('supplierPayments').onSnapshot(function (q) { d.pay = []; q.forEach(function (x) { var p = x.data(); p.id = x.id; d.pay.push(p); }); r.pay = 1; emit(); }, function () { r.pay = 1; emit(); }));
-    a.sub(a.db.collection('suppliers').onSnapshot(function (q) { d.sup = {}; q.forEach(function (x) { d.sup[x.id] = Object.assign({ id: x.id }, x.data()); }); r.sup = 1; emit(); }, function () { r.sup = 1; emit(); }));
+    a.sub(a.live('supplierPayments').onSnapshot(function (q) { d.pay = []; q.forEach(function (x) { var p = x.data(); p.id = x.id; d.pay.push(p); }); r.pay = 1; emit(); }, function () { r.pay = 1; emit(); }));
+    a.sub(a.live('suppliers').onSnapshot(function (q) { d.sup = {}; q.forEach(function (x) { d.sup[x.id] = Object.assign({ id: x.id }, x.data()); }); r.sup = 1; emit(); }, function () { r.sup = 1; emit(); }));
   }
   window.SU_PURCH = { watch: watchPurchases, EXP: EXP };
 

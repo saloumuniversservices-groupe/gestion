@@ -92,9 +92,9 @@
     };
     document.getElementById('vF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var nb = document.getElementById('vN'); if (nb) nb.onclick = function () { carSheet(null, null); };
-    a.sub(a.db.collection('resaleCars').onSnapshot(function (q) { cars = []; q.forEach(function (d) { cars.push(Object.assign({ id: d.id }, d.data())); }); cars.sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); }); draw(); },
+    a.sub(a.live('resaleCars').onSnapshot(function (q) { cars = []; q.forEach(function (d) { cars.push(Object.assign({ id: d.id }, d.data())); }); cars.sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); }); draw(); },
       function (e) { var el = document.getElementById('vL'); if (el) el.innerHTML = '<div class="empty">Lecture impossible (' + esc(e.code || 'erreur') + ').</div>'; }));
-    if (M) a.sub(a.db.collection('resaleCarsPrivate').onSnapshot(function (q) { priv = {}; q.forEach(function (d) { priv[d.id] = d.data(); }); draw(); }, function () {}));
+    if (M) a.sub(a.live('resaleCarsPrivate').onSnapshot(function (q) { priv = {}; q.forEach(function (d) { priv[d.id] = d.data(); }); draw(); }, function () {}));
   };
 
   /* Nouveau véhicule, ou changer ses informations. */

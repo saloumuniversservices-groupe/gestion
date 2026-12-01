@@ -1,8 +1,29 @@
 /* Notifications du logiciel Gestion SU : messages de l'équipe et alertes.
-   La notification ne transporte rien : le téléphone reprend le message au relais. Aucune mise en cache. */
+   La notification ne transporte rien : le téléphone reprend le message au relais.
+   Démarrage instantané : les fichiers du logiciel (avec leur numéro de version) sont gardés dans le téléphone ;
+   la page d'accueil est toujours redemandée au réseau d'abord, pour recevoir chaque nouvelle version. Les données ne passent jamais par ici. */
+var CACHE = 'su-app-v1';
 var RELAY = 'https://saloum-envoi.mbow72816.workers.dev';
 self.addEventListener('install', function () { self.skipWaiting(); });
-self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
+self.addEventListener('activate', function (e) {
+  e.waitUntil(caches.keys().then(function (k) { return Promise.all(k.filter(function (n) { return n !== CACHE; }).map(function (n) { return caches.delete(n); })); }).then(function () { return self.clients.claim(); }));
+});
+self.addEventListener('fetch', function (e) {
+  var r = e.request; if (r.method !== 'GET') return;
+  var u = new URL(r.url);
+  var same = u.origin === self.location.origin, fb = u.hostname === 'www.gstatic.com' && /\/firebasejs\//.test(u.pathname);
+  if (!same && !fb) return; /* Firestore, connexion, relais : jamais touchés */
+  if (same && /version\.json$/.test(u.pathname)) return;
+  if (r.mode === 'navigate' || (same && /\/(index\.html)?$/.test(u.pathname))) {
+    /* Page d'accueil : réseau d'abord (nouvelle version), sinon la copie du téléphone (sans réseau). */
+    e.respondWith(fetch(r).then(function (res) { var c = res.clone(); if (res.ok) caches.open(CACHE).then(function (ca) { ca.put('/', c); }); return res; }).catch(function () { return caches.match('/').then(function (m) { return m || caches.match(r); }); }));
+    return;
+  }
+  if (fb || u.search.indexOf('v=') >= 0 || /\.(png|jpg|jpeg|svg|webp|ico|woff2?)$/.test(u.pathname)) {
+    /* Fichiers avec numéro de version, images, Firebase : copie du téléphone d'abord (instantané). */
+    e.respondWith(caches.match(r).then(function (m) { return m || fetch(r).then(function (res) { if (res.ok || res.type === 'opaque') { var c = res.clone(); caches.open(CACHE).then(function (ca) { ca.put(r, c); }); } return res; }); }));
+  }
+});
 self.addEventListener('push', function (e) {
   e.waitUntil(self.registration.pushManager.getSubscription().then(function (s) {
     if (!s) return [];

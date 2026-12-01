@@ -11,9 +11,17 @@ const need = [
   [app, "location.hash !== ovHash", 'les liens du menu ouvrent bien la page sur téléphone'],
   [app, 'function holdCheck()', 'la page garde sa hauteur quand elle se redessine'],
   [app, "localStorage.setItem('su_last'", 'on rouvre le logiciel là où on l\'avait laissé'],
+  [app, 'function live(key, mk)', 'les grandes listes sont chargées une seule fois pour tout le logiciel'],
+  [app, 'function reportErr(e)', 'une erreur ne casse jamais le logiciel'],
+  [app, "addEventListener('unhandledrejection'", 'les erreurs cachées sont aussi attrapées'],
+  [app, 'now - lastBtnT < 900', 'double appui : une seule action'],
+  [app, 'Le réseau est lent ou coupé', 'plus de « Chargement… » sans fin'],
+  [app, 'function watchMore()', 'longues listes par morceaux'],
+  [app, "serviceWorker.register('/sw.js')", 'démarrage instantané'],
+  [fs.readFileSync('sw.js', 'utf8'), "addEventListener('fetch'", 'le téléphone garde les fichiers du logiciel'],
   [css, '#suSnap{', 'la photo est affichée à sa place'],
 ];
 let bad = need.filter(([t, s]) => !t.includes(s));
 bad.forEach(([, s, why]) => console.error('MANQUE : ' + why + '  (' + s + ')'));
 if (bad.length) process.exit(1);
-console.log('OK : l\'écran reste là où on l\'a laissé, sur toutes les pages.');
+console.log('OK : écran à sa place, résistance et fluidité en place sur toutes les pages.');

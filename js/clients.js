@@ -4,7 +4,7 @@
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
   var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', avoir: 'Avoir (déduit de la dette)', cheque: 'Chèque', echange: 'Échange' };
-  var st = { q: '', f: 'tous' }, LC = {};
+  var st = { q: '', f: 'tous', shown: 100 }, LC = {};
   function A() { return window.SU; }
   function keyOf(phone) { var d = String(phone || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
   function prettyPhone(k) { var d = String(k || ''); if (d.indexOf('ancien-') === 0) return 'pas de téléphone'; if (d.indexOf('221') === 0 && d.length === 12) d = d.slice(3); return d.replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4'); }
@@ -24,9 +24,9 @@
     };
     var on = function (k) { return function (q) { data[k] = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; data[k].push(x); }); if (!on[k]) { on[k] = 1; ready++; } emit(); }; };
     var fail = function (k) { return function () { if (!on[k]) { on[k] = 1; ready++; } emit(); }; };
-    a.sub(a.db.collection('sales').where('pay', '==', 'credit').onSnapshot(on('sales'), fail('sales')));
-    a.sub(a.db.collection('payments').onSnapshot(on('pays'), fail('pays')));
-    a.sub(a.db.collection('returns').onSnapshot(on('rets'), fail('rets')));
+    a.sub(a.live('salesCredit', function () { return a.db.collection('sales').where('pay', '==', 'credit'); }).onSnapshot(on('sales'), fail('sales')));
+    a.sub(a.live('payments').onSnapshot(on('pays'), fail('pays')));
+    a.sub(a.live('returns').onSnapshot(on('rets'), fail('rets')));
   }
   /* Même calcul que watchDebts, lu une seule fois (pour l'envoi automatique en arrière-plan). */
   function debtsOnce() {
@@ -151,7 +151,7 @@
     };
     document.getElementById('rlF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; rel.f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); build(); };
     document.getElementById('rlS').onchange = function () { rel.skip = +this.value; build(); };
-    a.sub(a.db.collection('clients').onSnapshot(function (q) { cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); var first = !clOk; clOk = true; if (first) build(); }, function () { clOk = true; build(); }));
+    a.sub(a.live('clients').onSnapshot(function (q) { cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); var first = !clOk; clOk = true; if (first) build(); }, function () { clOk = true; build(); }));
     watchDebts(function (d) { var first = !debts; debts = d; if (first) build(); });
   }
   function dateOf(s) { return s.oldAt ? new Date(s.oldAt) : (A().toDate(s.at) || new Date()); }
@@ -233,7 +233,7 @@
       '<div class="grid4" id="cK"></div>' +
       '<label class="search">' + a.I.search + '<input id="cq" type="search" placeholder="Nom ou téléphone" aria-label="Chercher un client" value="' + esc(st.q) + '"></label>' +
       '<div class="chips" id="cF">' + [['tous', 'Tous'], ['doivent', 'Me doivent'], ['retard', 'En retard (+30 jours)']].map(function (c) { return '<button class="chip' + (st.f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="card list" id="cList"><div class="empty">Chargement…</div></div></div>');
+      '<div class="card list" id="cList"><div class="empty">Chargement…</div></div><div id="cMore"></div></div>');
     /* On garde les données de la dernière visite : au Retour, la liste s'affiche tout de suite à l'endroit où on l'avait laissée. */
     var cl = LC.cl || {}, debts = LC.debts || null, vehs = LC.vehs || [];
     var draw = function () {
@@ -259,17 +259,18 @@
         return !q || String(m.name || '').toLowerCase().indexOf(q) >= 0 || String(m.raw || '').toLowerCase().indexOf(q) >= 0 || (m.cars || []).some(function (c) { return (c.plate + ' ' + c.desc).toLowerCase().indexOf(q) >= 0; }) || (qd.length >= 3 && m.key.indexOf(qd) >= 0);
       }).sort(function (x, y) { return y.due - x.due || String(x.name || '').localeCompare(String(y.name || ''), 'fr'); });
       document.getElementById('cCount').textContent = all.length + ' client' + (all.length > 1 ? 's' : '');
-      el.innerHTML = rows.length ? rows.slice(0, 300).map(function (m) {
+      el.innerHTML = rows.length ? rows.slice(0, st.shown).map(function (m) {
         return '<a class="item" href="#/clients/' + m.key + '"><span class="avatar">' + esc(String(m.name || '?').slice(0, 2).toUpperCase()) + '</span><div class="grow"><b class="ellipsis" style="display:block">' + esc(m.name || 'Sans nom') + '</b><span class="small muted">' + esc(prettyPhone(m.key)) + '</span>' + ((m.cars || []).length ? '<div class="cl-cars">' + m.cars.slice(0, 4).map(function (c) { return '<span>' + (c.plate ? '<b class="plate">' + esc(c.plate) + '</b> ' : '') + esc(c.desc || '') + '</span>'; }).join('') + (m.cars.length > 4 ? '<span>+' + (m.cars.length - 4) + '</span>' : '') + '</div>' : '') + '</div>' +
           (m.due > 0 ? '<span class="badge ' + (m.late ? 'out' : 'warn') + '">doit ' + a.fmt(m.due) + ' F</span>' : '<span class="badge grey">à jour</span>') + '</a>';
       }).join('') : '<div class="empty">' + (all.length ? 'Aucun client pour ce choix.' : 'Aucun client pour le moment. Ils s\'ajoutent tout seuls avec les ventes à crédit, ou avec « Nouveau client ».') + '</div>';
+      var mo = document.getElementById('cMore'); if (mo) { mo.innerHTML = rows.length > st.shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + a.fmt(rows.length - st.shown) + ' restants)</button>' : ''; var mb = document.getElementById('moreBtn'); if (mb) mb.onclick = function () { st.shown += 100; draw(); }; }
     };
-    document.getElementById('cq').oninput = function (e) { st.q = e.target.value; draw(); };
-    document.getElementById('cF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; st.f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
+    document.getElementById('cq').oninput = function (e) { st.q = e.target.value; st.shown = 100; draw(); };
+    document.getElementById('cF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; st.f = b.dataset.f; st.shown = 100; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var ad = document.getElementById('cAdd'); if (ad) ad.onclick = function () { editClient(null); };
     if (LC.cl && LC.debts) draw();
-    a.sub(a.db.collection('clients').onSnapshot(function (q) { cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); LC.cl = cl; draw(); var n = a.S.owner ? dupGroups(cl).length : 0, b = document.getElementById('cDup'); if (b) { b.hidden = !n; b.textContent = n + ' doublon(s) à vérifier'; } }, function () {}));
-    a.sub(a.db.collection('vehicles').onSnapshot(function (q) { vehs = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; vehs.push(x); }); LC.vehs = vehs; draw(); }, function () {}));
+    a.sub(a.live('clients').onSnapshot(function (q) { cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); LC.cl = cl; draw(); var n = a.S.owner ? dupGroups(cl).length : 0, b = document.getElementById('cDup'); if (b) { b.hidden = !n; b.textContent = n + ' doublon(s) à vérifier'; } }, function () {}));
+    a.sub(a.live('vehicles').onSnapshot(function (q) { vehs = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; vehs.push(x); }); LC.vehs = vehs; draw(); }, function () {}));
     watchDebts(function (d) { debts = d; LC.debts = d; draw(); });
   };
 
@@ -317,8 +318,8 @@
         bt.commit().then(function () { a.toast('Noté : personnes différentes'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
       }; });
     };
-    a.sub(a.db.collection('clients').onSnapshot(function (q) { cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); draw(); drawVeh(); }, function () {}));
-    a.sub(a.db.collection('vehicles').onSnapshot(function (q) { vehIds = {}; q.forEach(function (d) { vehIds[d.id] = 1; }); drawVeh(); }, function () {}));
+    a.sub(a.live('clients').onSnapshot(function (q) { cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); draw(); drawVeh(); }, function () {}));
+    a.sub(a.live('vehicles').onSnapshot(function (q) { vehIds = {}; q.forEach(function (d) { vehIds[d.id] = 1; }); drawVeh(); }, function () {}));
   }
 
   // ---------- Fiche client ----------
@@ -409,13 +410,13 @@
       a.sub(a.db.collection('sales').where('clientKey', 'in', G).onSnapshot(function (q) { sales = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; if (!x.legacy) sales.push(x); }); sales.sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); }); draw(); }, function () {}));
       if (a.can(['atelier', 'vendeur', 'magasinier', 'comptable'])) a.sub(a.db.collection('repairs').where('clientKey', 'in', G).onSnapshot(function (q) { reps = []; q.forEach(function (d) { var r = d.data(); r.id = d.id; if (r.status !== 'annulee') reps.push(r); }); reps.sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); }); draw(); }, function () {}));
     };
-    a.sub(a.db.collection('clients').onSnapshot(function (q) {
+    a.sub(a.live('clients').onSnapshot(function (q) {
       cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); });
       var m = mainOf(cl, key); if (m !== key) { location.replace('#/clients/' + encodeURIComponent(m)); return; }
       grp = Object.keys(cl).filter(function (k) { return mainOf(cl, k) === key; }); if (grp.indexOf(key) < 0) grp.unshift(key);
       docs = grp.map(function (k) { return cl[k]; }).filter(Boolean); info = cl[key] || null; subRest(); draw();
     }, function () {}));
-    a.sub(a.db.collection('vehicles').onSnapshot(function (q) { vehs = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; vehs.push(x); }); draw(); }, function () {}));
+    a.sub(a.live('vehicles').onSnapshot(function (q) { vehs = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; vehs.push(x); }); draw(); }, function () {}));
     a.sub(a.db.collection('orders').orderBy('createdAt', 'desc').limit(500).onSnapshot(function (q) { orders = []; q.forEach(function (d) { var o = d.data(); o.id = d.id; if (inG(keyOf(o.phone))) orders.push(o); }); draw(); }, function () {}));
     watchDebts(function (d) { debts = d; draw(); });
   }
