@@ -341,7 +341,7 @@
       var due = mine.reduce(function (t, s) { return t + s.left; }, 0), open = mine.filter(function (s) { return s.left > 0; });
       var bought = sales.filter(function (s) { return s.status !== 'annulee'; }).reduce(function (t, s) { return t + (s.total || 0); }, 0);
       var pays = debts.pays.filter(function (p) { return inG(p.clientKey); });
-      var coOne = open.length && open.every(function (s) { return (s.company || '') === (open[0].company || ''); }) ? (open[0].company || '') : '';
+      var coOne = open.length && open.every(function (s) { return (s.company || 'SA') === (open[0].company || 'SA'); }) ? (open[0].company || 'SA') : ''; /* sans société notée = Saloum Automobile, comme partout */
       var msg = a.payMessage(due, open.map(function (s) { return s.no; }).join(', '), name, null, coOne);
       el.innerHTML = '<a href="#/clients" class="small">‹ Clients</a>' +
         '<div class="head"><div><h1 style="font-size:22px">' + esc(name) + '</h1><div class="muted small">' + esc([prettyPhone(key), info && info.email, info && info.address].filter(Boolean).join(' · ')) + (info && info.note ? ' · ' + esc(info.note) : '') + '</div></div><div class="row">' +
