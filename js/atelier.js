@@ -993,7 +993,7 @@
           r.hidden = false;
         };
         labors().then(function (l) { LAB = l; if (!$('dIr').hidden) showL(); });
-        $('dIq').onfocus = showL; $('dIq').onclick = showL; $('dIq').oninput = showL;
+        $('dIq').onfocus = function () { showL(); var i = this; setTimeout(function () { try { i.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) {} }, 350); }; $('dIq').onclick = showL; $('dIq').oninput = showL;
         /* La liste se ferme toute seule dès qu'on touche ailleurs (motif, date, heure…) : elle ne gêne plus. */
         var hideL = function (e) { var t = e.target; if (t === $('dIq') || (t.closest && t.closest('#dIr'))) return; $('dIr').hidden = true; };
         el.addEventListener('click', hideL); el.addEventListener('focusin', hideL);
