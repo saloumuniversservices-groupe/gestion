@@ -119,6 +119,8 @@
       box.querySelector('.pk-new').onclick = function () { fresh(q); };
     };
     $('.pk-q').oninput = draw;
+    if (F('plate')) F('plate').addEventListener('input', function () { if (opts.onChange) opts.onChange(get()); });
+    if (F('lastName')) F('lastName').addEventListener('input', function () { if (opts.onChange) opts.onChange(get()); });
     load();
     /* Client déjà connu au départ (devis, demande d'Abdoulaye, rendez-vous) : on le retrouve par son téléphone, sinon on le met en nouveau client rempli. */
     if (opts.init && (opts.init.name || opts.init.phone)) {
