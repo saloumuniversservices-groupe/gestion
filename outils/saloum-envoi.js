@@ -183,13 +183,10 @@ async function waStaff(email, tok) {
   return !!f && !(f.active && f.active.booleanValue === false);
 }
 // Qui peut lire les messages : le gérant, le comptable, et ceux que le gérant a choisis (Équipe). Qui peut répondre : le gérant et ceux qu'il a choisis.
+/* Messages WhatsApp : le gérant seul lit et répond. Le personnel n'écrit pas aux clients de l'entreprise. */
 async function waRole(email, tok) {
-  email = email.toLowerCase();
-  if (OWNERS.includes(email)) return { read: true, reply: true };
-  const f = await fsGet('staff/' + encodeURIComponent(email), tok);
-  if (!f || (f.active && f.active.booleanValue === false)) return { read: false, reply: false };
-  const chosen = !!(f.waReply && f.waReply.booleanValue === true);
-  return { read: chosen || txt(f.role) === 'comptable', reply: chosen };
+  const boss = OWNERS.includes(String(email || '').toLowerCase());
+  return { read: boss, reply: boss };
 }
 // Les 400 derniers rapports de 30 jours ; les plus vieux sont effacés.
 async function waLog(env) {
