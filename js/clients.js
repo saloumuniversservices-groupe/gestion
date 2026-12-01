@@ -146,7 +146,7 @@
       };
       el.querySelector('#rlPdf').onclick = function () {
         var D = window.SU_DOCS, b = this; if (!D) return;
-        D.busy(b, function () { return D.openFor(c.key).then(function (items) { return D.statement({ client: { name: c.name, phone: prettyPhone(c.key) }, items: items }); }).then(function (blob) { return D.share(blob, 'Releve-' + c.name.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30) + '.pdf', msg, c.key); }); });
+        D.busy(b, function () { return D.openFor(c.key).then(function (items) { return D.statements({ client: { name: c.name, phone: prettyPhone(c.key) }, items: items }, 'Releve-' + c.name.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30), function (co, due) { return coMsg(msg, co, due); }, c.key); }); });
       };
     };
     document.getElementById('rlF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; rel.f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); build(); };
@@ -391,13 +391,13 @@
             if (diff) lines.push([diff < 0 ? 'Remise sur la facture' : 'Frais sur la facture', '', diff]);
           } else lines = (s.items || []).map(function (i) { return [i.name + (i.ref ? ' · ' + i.ref : ''), a.fmt(i.qty) + ' × ' + a.fmt(i.price), Math.round(i.qty * i.price)]; });
           return { no: s.no, date: dateOf(s), days: Math.floor((Date.now() - dateOf(s)) / 86400000), legacy: !!s.legacy && !od,
-            lines: lines,
+            lines: lines, company: s.company || 'SA',
             total: s.legacy ? (s.oldTotal || s.total) : s.total, paidBefore: s.legacy ? (s.oldPaid || 0) : 0,
             pays: mp.map(function (p) { return [a.toDate(p.at) || new Date(), D.PAYL[p.mode] || p.mode || '', p.amount || 0]; }), left: s.left };
         });
         var phone = (info && info.phone) || prettyPhone(key), veh = '';
         var msg = 'Bonjour ' + name + ', voici le relevé de vos factures à payer : il reste ' + a.fmt(due) + ' F au ' + a.cap(a.D_DAY.format(new Date())) + '. Vous pouvez payer par Wave ou Orange Money au ' + ((((window.SU_SHOP || {}).pay || {}).wave || {}).number || '77 948 36 90') + '. Merci de votre confiance.\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe');
-        D.busy(b, function () { return D.statement({ client: { name: name, phone: /^ancien-/.test(key) ? '' : phone, vehicle: veh }, items: items }).then(function (blob) { return D.share(blob, 'Releve-' + name.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30) + '.pdf', msg, /^ancien-/.test(key) ? '' : key); }); });
+        D.busy(b, function () { return D.statements({ client: { name: name, phone: /^ancien-/.test(key) ? '' : phone, vehicle: veh }, items: items }, 'Releve-' + name.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30), function (co, d2) { return coMsg(msg, co, d2); }, /^ancien-/.test(key) ? '' : key); });
       };
       el.querySelectorAll('[data-ret]').forEach(function (b) { b.onclick = function () { returnSheet(sales.filter(function (s) { return s.id === b.dataset.ret; })[0], debts); }; });
     };
@@ -456,6 +456,11 @@
             .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
+  }
+  /* Message du relevé d'une société : son nom et ce qui reste à lui payer. */
+  function coMsg(msg, co, due) {
+    var a = A(), N = co === 'SUNUS' ? 'SUNS Groupe' : 'Saloum Automobile';
+    return String(msg || '').replace(/il reste [\d\s\u202f\u00a0]+ F/, 'il reste ' + a.fmt(due) + ' F à ' + N).replace(/\n[^\n]*$/, '\n' + (co === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Automobile'));
   }
   /* Encaisser : le montant est réparti sur les factures les plus anciennes d'abord. */
   function paySheet(key, name, open, opt) {

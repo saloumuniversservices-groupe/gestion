@@ -248,7 +248,7 @@
     var open = o.items.filter(function (x) { return x.left > 0; });
     var totalLeft = open.reduce(function (t, x) { return t + x.left; }, 0);
     var ref = 'Relevé ' + new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()).replace(/-/g, '');
-    return base({ title: 'RELEVÉ DE CRÉANCES', no: null, dateLabel: 'au ' + LONG(new Date()), badge: open.length ? [open.length + ' facture' + (open.length > 1 ? 's' : '') + ' à payer', RED] : ['À JOUR', GREEN] }).then(function (g) {
+    return base({ company: o.company && window.SU_COS ? window.SU_COS()[o.company] : undefined, title: 'RELEVÉ DE CRÉANCES', no: null, dateLabel: 'au ' + LONG(new Date()), badge: open.length ? [open.length + ' facture' + (open.length > 1 ? 's' : '') + ' à payer', RED] : ['À JOUR', GREEN] }).then(function (g) {
       var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a;
       g.card(L, W, 'Client', [[o.client.name || 'Client', true], [o.client.phone ? 'Tél. ' + o.client.phone : ''], [o.client.vehicle || '']]);
       g.y += 36;
@@ -278,6 +278,19 @@
   }
 
   /* Partager un PDF : sur téléphone, la feuille de partage (WhatsApp) ; sur ordinateur, téléchargement puis WhatsApp. */
+  /* Relevés séparés par société : un pour Saloum Automobile, un pour SUNS Groupe, chacun avec ses factures, son logo et son compte en banque. */
+  function statements(o, fname, msgFor, phone) {
+    var a = A(), by = {};
+    (o.items || []).forEach(function (x) { if (x.left > 0) { var k = x.company === 'SUNUS' ? 'SUNUS' : 'SA'; (by[k] = by[k] || []).push(x); } });
+    var cos = ['SA', 'SUNUS'].filter(function (k) { return by[k]; });
+    if (!cos.length) return statement(Object.assign({}, o, { items: [], company: 'SA' })).then(function (blob) { return share(blob, fname + '.pdf', msgFor('SA', 0), phone); });
+    return cos.reduce(function (p, k) {
+      return p.then(function () {
+        var due = by[k].reduce(function (t, x) { return t + x.left; }, 0);
+        return statement(Object.assign({}, o, { items: by[k], company: k })).then(function (blob) { return share(blob, fname + (cos.length > 1 ? '-' + (k === 'SA' ? 'Saloum-Automobile' : 'SUNS-Groupe') : '') + '.pdf', msgFor(k, due), phone); });
+      });
+    }, Promise.resolve());
+  }
   function share(blob, fname, msg, phone) {
     var a = A();
     /* Sans la case « Contact avec les clients » : le document part du numéro de l'entreprise, pas du téléphone de l'employé. */
@@ -342,7 +355,7 @@
         } else lines = (s.items || []).map(function (i) { return [i.name + (i.ref ? ' · ' + i.ref : ''), a.fmt(i.qty) + ' × ' + a.fmt(i.price), Math.round(i.qty * i.price)]; });
         var pl = mp.map(function (p) { return [a.toDate(p.at) || new Date(), PAYL[p.mode] || p.mode || '', p.amount || 0]; });
         if (av) pl.push([new Date(), 'avoir', av]);
-        out.push({ no: s.no, date: d, days: Math.floor((Date.now() - d) / 86400000), legacy: !!s.legacy && !od, lines: lines, total: s.legacy ? (s.oldTotal || s.total) : s.total, paidBefore: s.legacy ? (s.oldPaid || 0) : 0, pays: pl, left: left });
+        out.push({ company: s.company || 'SA', no: s.no, date: d, days: Math.floor((Date.now() - d) / 86400000), legacy: !!s.legacy && !od, lines: lines, total: s.legacy ? (s.oldTotal || s.total) : s.total, paidBefore: s.legacy ? (s.oldPaid || 0) : 0, pays: pl, left: left });
       });
       return out.sort(function (x, y) { return x.date - y.date; });
     });
@@ -369,5 +382,5 @@
       sections: ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'].filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), total: X.ttc, paid: 0, left: X.ttc });
   }
 
-  window.SU_DOCS = { pickCo: pickCo, coTax: coTax, quote: quote, openFor: openFor, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
+  window.SU_DOCS = { statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, openFor: openFor, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
 })();
