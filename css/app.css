@@ -1275,7 +1275,7 @@ body.su-ro .tb-pos{display:none!important}
 #main.su-rest>:not(#suSnap){visibility:hidden}
 #suSnap{position:absolute;top:0;left:0;right:0;padding:inherit;pointer-events:none}
 /* Partout : un petit bouton « Fermer » écrit, à la place de la croix */
-.btn-fermer{width:auto!important;height:auto!important;min-width:0!important;padding:5px 12px!important;border-radius:999px!important;font:600 13px/1.2 inherit!important;letter-spacing:.2px;display:inline-flex!important;align-items:center;justify-content:center;cursor:pointer;background:#f1f3ef!important;color:#1f4d22!important;border:1px solid #d6dccf!important;white-space:nowrap}
+.btn-fermer{width:auto!important;height:auto!important;min-width:0!important;padding:5px 12px!important;border-radius:999px!important;font:600 13px/1.2 inherit!important;letter-spacing:.2px;align-items:center;justify-content:center;cursor:pointer;background:#f1f3ef!important;color:#1f4d22!important;border:1px solid #d6dccf!important;white-space:nowrap}
 .btn-fermer:hover{background:#e6ece2!important}
 .su-fx.btn-fermer,.db-rp-x.btn-fermer{background:rgba(255,255,255,.92)!important;color:#1f4d22!important;border-color:transparent!important;font-size:12px!important;padding:4px 10px!important}
 .sheet h2{padding-right:92px}
