@@ -1108,3 +1108,8 @@ body.db-rp-on{overflow:hidden}
 }
 /* Une fenêtre plein écran doit se placer par rapport à l'écran : on enlève l'effet de glissement de la page pendant qu'elle est ouverte. */
 body.db-rp-on main>.stack,body.db-al-on main>.stack{will-change:auto!important;transform:none!important;animation:none!important}
+@media (max-width:899px){
+.db-alw .db-alp{position:fixed;inset:0;width:auto;max-width:none;height:100dvh;max-height:none;border-radius:0;z-index:60;animation:none}
+.db-alw .db-alp-h{display:flex;padding-top:max(14px,env(safe-area-inset-top))}
+body.db-al-on{overflow:hidden}
+}
