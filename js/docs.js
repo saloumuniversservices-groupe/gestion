@@ -52,13 +52,13 @@
       else { g.font('bold', 18, INK); g.txt('SALOUM', L, y + 8); g.font('bold', 18, RED); g.txt('AUTOMOBILE', L + 34, y + 8); }
       g.font('bold', 9, ACC); g.txt(SITE, L, y + 26); doc.link(L, y + 22.5, doc.getTextWidth(SITE), 5, { url: 'https://' + SITE });
       g.font('bold', opt.title.length > 10 ? 20 : 26, ACC); g.txt(opt.title, R, y + 8, { align: 'right' });
-      if (opt.no) { g.font('normal', 9.5, MID); g.txt('N°', R - 30, y + 15, { align: 'right' }); g.font('bold', 10.5, INK); g.txt(opt.no, R, y + 15, { align: 'right' }); }
+      if (opt.no) { g.font('bold', 10.5, INK); var nw = doc.getTextWidth(g.T(opt.no)); g.txt(opt.no, R, y + 15, { align: 'right' }); g.font('normal', 9.5, MID); g.txt('N°', R - nw - 2, y + 15, { align: 'right' }); }
       g.font('normal', 9, MID); g.txt(opt.dateLabel || LONG(new Date()), R, y + 20.5, { align: 'right' });
       if (opt.badge) g.badge(opt.badge[0], R, y + 24, opt.badge[1]);
       g.y = 50;
       g.card = function (x, w, title, lines, plate, hh) {
         var yy0 = g.y; g.col('setFillColor', SOFT); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(x, yy0, w, hh || 30, 2.5, 2.5, 'FD');
-        g.col('setFillColor', RED); doc.rect(x, yy0 + 4, 1.2, 9, 'F');
+        g.col('setFillColor', g.ACC); doc.rect(x, yy0 + 4, 1.2, 9, 'F');
         g.font('bold', 7.5, MID); g.txt(title.toUpperCase(), x + 5, yy0 + 7);
         var yy = yy0 + 13.5;
         if (plate) { g.font('bold', 11, INK); var pw = doc.getTextWidth(g.T(plate)) + 6; g.col('setFillColor', WHITE); g.col('setDrawColor', INK); doc.setLineWidth(0.5); doc.roundedRect(x + 5, yy - 4.6, pw, 6.6, 1, 1, 'FD'); g.txt(plate, x + 8, yy); yy += 6.5; }
@@ -174,7 +174,7 @@
       var subs = [];
       o.sections.forEach(function (sec) {
         if (!sec.rows.length) return; g.room(18, head);
-        var t = sec.title.toUpperCase(); g.font('bold', 9.5, RED); g.txt(t, L + 4, g.y); g.col('setDrawColor', RED); doc.setLineWidth(0.4); doc.line(L + 4, g.y + 1.4, L + 4 + doc.getTextWidth(g.T(t)), g.y + 1.4); g.y += 6.5;
+        var t = sec.title.toUpperCase(); g.font('bold', 9.5, g.ACC); g.txt(t, L + 4, g.y); g.col('setDrawColor', g.ACC); doc.setLineWidth(0.4); doc.line(L + 4, g.y + 1.4, L + 4 + doc.getTextWidth(g.T(t)), g.y + 1.4); g.y += 6.5;
         var sub = 0;
         sec.rows.forEach(function (x, k) {
           g.font('normal', 9.5, INK); var lines = doc.splitTextToSize(g.T(x[0]), cQ - L - 40), h = lines.length * 4.4 + 3.2 + (x[3] ? 3.6 : 0); g.room(h, head);
