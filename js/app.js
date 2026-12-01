@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '201';
+  var APP_V = '202';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -308,9 +308,14 @@
     route();
   }
   function banner() { var b = document.getElementById('offline'); if (b) b.hidden = navigator.onLine; }
-  function openMenu(on) {
+  /* Le menu du téléphone : la touche Retour le ferme (au lieu de quitter la page). */
+  var menuOv = null;
+  function openMenu(on, fromBack) {
     var s = document.getElementById('side'), v = document.getElementById('veil'); if (!s) return;
+    var was = s.classList.contains('open');
     s.classList.toggle('open', on); v.hidden = !on;
+    if (on && !was && !menuOv && window.SU_OVER) menuOv = window.SU_OVER.open(function () { menuOv = null; openMenu(false, true); });
+    if (!on && menuOv) { var o = menuOv; menuOv = null; if (!fromBack && window.SU_OVER) window.SU_OVER.done(o); }
   }
   function shell(id, body) {
     var items = menuHTML();

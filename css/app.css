@@ -1133,3 +1133,7 @@ body.su-nocontact a[href^="https://wa.me/"]:not([data-sup]),body.su-nocontact a[
 .db-real-t .db-l{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
 .db-real-t .db-rd{margin-left:0!important;font-size:11px}
 }
+
+/* Une fiche ouverte depuis un détail plein écran passe devant lui. */
+.sheet-bg{z-index:120}
+#toast{z-index:200}
