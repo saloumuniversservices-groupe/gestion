@@ -1169,3 +1169,16 @@ body.su-ro .tb-pos{display:none!important}
 .meal-i{font-size:28px;filter:grayscale(1);opacity:.6}
 .meal.on .meal-b{border:0;background:linear-gradient(120deg,#c2410c,#ea7a1f);color:#fff;cursor:pointer;box-shadow:0 4px 14px rgba(194,65,12,.3)}
 .meal.on .meal-i{filter:none;opacity:1}
+/* Cartes : logo de l'entreprise, disparition après 15 s, petits boutons pour les revoir */
+.motiv{position:relative;padding-right:96px;transition:opacity .45s,transform .45s}
+.motiv-logo{position:absolute;right:14px;top:14px;width:68px;height:auto;background:#fff;border-radius:12px;padding:5px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.meal-b{transition:opacity .45s}.meal{transition:opacity .45s,transform .45s}
+.meal-logo{width:44px;height:auto;background:#fff;border-radius:9px;padding:3px;margin-left:auto}
+.meal:not(.on) .meal-logo{opacity:.5;filter:grayscale(1)}
+.su-gone{opacity:0;transform:translateY(-8px) scale(.98)}
+.su-minibar{display:flex;gap:8px;flex-wrap:wrap}.su-minibar:empty{display:none}
+.su-minibar>div{display:contents}
+.su-mini{display:inline-flex;align-items:center;gap:7px;border:1px solid #d6dccf;background:#fff;color:#24561c;font:inherit;font-weight:700;font-size:13px;border-radius:18px;padding:5px 12px 5px 6px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.su-mini img{width:24px;height:24px;object-fit:contain}
+.su-mini.meal-mini{background:#ea7a1f;color:#fff;border:0;padding-left:12px}
+@media(max-width:600px){.motiv{padding-right:16px;padding-top:62px}.motiv-logo{left:14px;right:auto;width:58px}}
