@@ -9,6 +9,8 @@ const need = [
   [app, 'restorePos(POS[kh.k], kh.k)', 'au Retour, la page revient à sa hauteur'],
   [app, "'touchstart', 'wheel', 'mousedown', 'keydown'", "l'écran ne saute jamais quand on le touche"],
   [app, "location.hash !== ovHash", 'les liens du menu ouvrent bien la page sur téléphone'],
+  [app, 'function holdCheck()', 'la page garde sa hauteur quand elle se redessine'],
+  [app, "localStorage.setItem('su_last'", 'on rouvre le logiciel là où on l\'avait laissé'],
   [css, '#suSnap{', 'la photo est affichée à sa place'],
 ];
 let bad = need.filter(([t, s]) => !t.includes(s));

@@ -56,7 +56,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '243';
+  var APP_V = '244';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -374,7 +374,9 @@
   function startApp() {
     watchSettings();
     if (OWNERS[S.email] || S.ro) setTimeout(function () { if (window.SU_ECH) window.SU_ECH.watch(); }, 2500);
-    if (!location.hash) location.hash = '#/accueil';
+    /* On rouvre le logiciel : on revient sur la page et à la hauteur où on l'avait laissé (si c'était il y a moins de 12 heures). */
+    if (!location.hash) { var LS = null; try { LS = JSON.parse(localStorage.getItem('su_last') || 'null'); } catch (e) {}
+      if (LS && LS.h && /^#\/[a-z]/.test(LS.h) && Date.now() - (LS.t || 0) < 12 * 3600e3) { reopen = LS; history.replaceState(null, '', LS.h); } else location.hash = '#/accueil'; }
     window.onhashchange = route;
     window.addEventListener('online', banner); window.addEventListener('offline', banner);
     document.addEventListener('keydown', function (e) {
@@ -612,6 +614,28 @@
     }, 80);
   }
   window.SU_KEEP = function () { savePos(); };
+  /* Pendant qu'on est sur une page, elle se redessine souvent (nouvelles données, filtre, fenêtre fermée…).
+     On retient la hauteur choisie par la personne ; si la page la perd toute seule (sans qu'on ait touché l'écran),
+     on la remet aussitôt. Et on note la page et la hauteur pour la prochaine ouverture du logiciel. */
+  var reopen = null, lastTouch = 0, holdY = 0, holdKey = '', holdT = 0, lastSave = 0;
+  ['touchstart', 'touchmove', 'wheel', 'mousedown', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { lastTouch = Date.now(); }, { passive: true, capture: true }); });
+  function noteLast() { try { localStorage.setItem('su_last', JSON.stringify({ h: location.hash, y: scrollNow(), t: Date.now() })); } catch (e) {} }
+  function onScrollHold() {
+    if (restoreT || document.body.style.position === 'fixed') return;
+    if (Date.now() - lastTouch < 3000 || !holdKey) { holdY = scrollNow(); holdKey = curKey; }
+    if (Date.now() - lastSave > 700) { lastSave = Date.now(); noteLast(); }
+  }
+  window.addEventListener('scroll', onScrollHold, { passive: true });
+  document.addEventListener('scroll', function (e) { if (e.target && e.target.classList && e.target.classList.contains('content')) onScrollHold(); }, { passive: true, capture: true });
+  function holdCheck() {
+    holdT = 0;
+    if (restoreT || holdKey !== curKey || !(holdY > 0) || Date.now() - lastTouch < 3000) return;
+    if (document.body.style.position === 'fixed') return; /* une fenêtre est ouverte par-dessus : on n'y touche pas */
+    if (Math.abs(scrollNow() - holdY) < 30) return;
+    var c = document.querySelector('.content'), h = Math.max(document.documentElement.scrollHeight, c ? c.scrollHeight : 0);
+    if (h >= holdY + window.innerHeight * 0.6) putY(holdY);
+  }
+  if (window.MutationObserver) new MutationObserver(function () { if (!holdT) holdT = setTimeout(holdCheck, 60); }).observe(document.documentElement, { childList: true, subtree: true });
   /* Si on touche l'écran pendant que la page revient à sa place, on laisse la main : l'écran ne saute plus tout seul. */
   ['touchstart', 'wheel', 'mousedown', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { if (restoreT) { clearInterval(restoreT); restoreT = 0; endSnap(); } }, { passive: true }); });
   /* Fenêtres par-dessus la page (fiches, détails, alertes) sur téléphone : elles prennent tout l'écran,
@@ -657,7 +681,10 @@
       if (box) { box.innerHTML = '<div class="card" style="max-width:520px;margin:40px auto;padding:18px;text-align:center"><b>Cette page ne s\'est pas ouverte.</b><div class="small muted" style="margin:8px 0 14px">' + String((e && e.message) || 'erreur').replace(/[<>&]/g, '') + '</div><button class="btn" id="suReload">Recharger</button> <a class="btn ghost" href="#/accueil">Tableau de bord</a></div>'; var rb = document.getElementById('suReload'); if (rb) rb.onclick = function () { location.reload(); }; }
     }
     clearInterval(restoreT); restoreT = 0; window.scrollTo(0, 0);
+    holdKey = curKey; holdY = kh.back ? (POS[kh.k] || 0) : 0;
     if (kh.back) restorePos(POS[kh.k], kh.k);
+    else if (reopen && reopen.h === location.hash && reopen.y > 0) { holdY = reopen.y; restorePos(reopen.y); }
+    reopen = null; noteLast();
     var todo = null; try { todo = sessionStorage.getItem('su_do'); sessionStorage.removeItem('su_do'); } catch (e) {}
     if (todo) { var tries = 0, t = setInterval(function () { var b = document.getElementById(todo); if (b || ++tries > 20) { clearInterval(t); if (b) b.click(); } }, 150); }
   }
