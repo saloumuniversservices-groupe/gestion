@@ -1106,3 +1106,5 @@ body::after{border:3px solid #24561c;box-shadow:inset 0 0 0 1px #f5c043,inset 0 
 body.db-rp-on{overflow:hidden}
 .db-alp{width:100vw;max-width:100vw}
 }
+/* Une fenêtre plein écran doit se placer par rapport à l'écran : on enlève l'effet de glissement de la page pendant qu'elle est ouverte. */
+body.db-rp-on main>.stack,body.db-al-on main>.stack{will-change:auto!important;transform:none!important;animation:none!important}
