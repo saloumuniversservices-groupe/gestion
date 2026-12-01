@@ -963,6 +963,50 @@ async function motivTick(env) {
     }
   }
 }
+
+// ---------- Repas : un bouton pour toute l'équipe, de 14 h à 17 h, une seule fois par jour ----------
+const MEAL = [
+  'Le repas est prêt, {n} ! Venez manger ensemble. Bon appétit, et qu\'Allah bénisse ce repas.',
+  '{n}, à table ! Une pause bien méritée. Qu\'Allah mette la baraka dans ce repas.',
+  'C\'est l\'heure de manger, {n}. Posez les outils, lavez les mains, et venez partager le repas.',
+  '{n}, le repas vous attend ! Manger ensemble, c\'est aussi ça, une équipe unie. Bon appétit.',
+  'Bon appétit {n} ! Alhamdoulillah pour ce repas. Reposez-vous bien avant de reprendre.',
+  '{n}, venez manger ! Qu\'Allah bénisse ceux qui ont préparé ce repas et ceux qui le partagent.',
+  'À table {n} ! Une équipe qui mange ensemble travaille mieux ensemble. Bon appétit.',
+  '{n}, le repas est servi. Bismillah, et bon appétit à toute l\'équipe.',
+  'Pause repas, {n} ! Prenez le temps de manger tranquillement. Qu\'Allah vous accorde la santé.',
+  '{n}, c\'est prêt ! Venez vite avant que ça refroidisse. Bon appétit à tous.',
+  'Le repas est prêt, {n}. Qu\'Allah nous accorde toujours de quoi manger et de quoi partager.',
+  '{n}, à table ! Laissons le travail quelques minutes et retrouvons-nous autour du plat.',
+  'Bon appétit {n} ! Ce repas partagé, c\'est la fraternité de notre équipe. Alhamdoulillah.',
+  '{n}, venez manger ! Un bon repas donne la force pour bien finir la journée.',
+  'C\'est l\'heure du repas, {n}. Bismillah. Qu\'Allah bénisse cette nourriture et notre équipe.',
+  '{n}, le plat est prêt ! Venez, on mange ensemble comme une famille.',
+  'Bon appétit {n} ! Merci à ceux qui ont préparé. Qu\'Allah les récompense.',
+  '{n}, pause repas ! Mangez bien et reposez-vous, la suite de la journée vous attend.',
+  'À table {n} ! Qu\'Allah fasse de ce repas une source de force et de santé pour tous.',
+  '{n}, le repas est prêt. Venez partager ce moment avec l\'équipe. Bon appétit !'
+];
+function mealDay() { return new Date().toISOString().slice(0, 10); }
+function mealOpen() { const h = new Date().getUTCHours(); return h >= 14 && h < 17; }
+async function mealState(env) { const o = await env.MEDIA.get('push/meal/' + mealDay() + '.json'); if (!o) return null; try { return await o.json(); } catch (e) { return null; } }
+async function mealRoute(req, env, origin, id, name) {
+  const st = await mealState(env);
+  if (req.method === 'GET') return out({ open: mealOpen(), done: st }, 200, origin);
+  if (!mealOpen()) return out({ error: 'Le bouton marche seulement de 14 h à 17 h.', open: false, done: st }, 409, origin);
+  if (st) return out({ error: 'Le repas a déjà été appelé.', open: true, done: st }, 409, origin);
+  const who = String(name || '').slice(0, 80) || id, done = { by: id, name: who, at: Date.now() };
+  await env.MEDIA.put('push/meal/' + mealDay() + '.json', JSON.stringify(done));
+  const hm = new Date(done.at).toISOString().slice(11, 16).replace(':', ' h '), base = Math.floor(Date.now() / 864e5);
+  let n = 0;
+  for (const s of await pushSubs(env)) {
+    const inf = await staffInfo(env, s.id); if (!inf.active) continue;
+    const first = motivWho(s.id, s.name) === 'mandiaye' ? 'Mandiaye' : motivWho(s.id, s.name) === 'abdoulaye' ? 'Abdoulaye' : motivFirst(s.name);
+    const t = MEAL[(base + motivHash(s.id)) % MEAL.length].replace(/\{n\}/g, first);
+    if (await pushOne(env, s, { title: 'Le repas est prêt 🍽️', body: t + '\nAppelé par ' + who + ' à ' + hm + ' · Saloum Univers Services Groupe', url: '/#/accueil', tag: 'repas', urgent: true }).catch(() => false)) n++;
+  }
+  return out({ ok: true, open: true, done, sent: n }, 200, origin);
+}
 async function pushRoutes(req, env, url, origin) {
   if (url.pathname === '/push/key') return out({ key: env.VAPID_PUB || '' }, 200, origin);
   if (url.pathname === '/push/pull') {
@@ -976,6 +1020,7 @@ async function pushRoutes(req, env, url, origin) {
   let who; try { who = await verify(tok); } catch (e) { return out({ error: 'connexion' }, 401, origin); }
   const id = String(who.email).toLowerCase();
   if (!(await waStaff(id, tok))) return out({ error: 'refusé' }, 403, origin);
+  if (url.pathname === '/push/meal') { const b0 = req.method === 'POST' ? await req.json().catch(() => ({})) : {}; return mealRoute(req, env, origin, id, b0.name); }
   if (url.pathname === '/push/motiv') {
     const day = new Date().toISOString().slice(0, 10), name = (url.searchParams.get('name') || '').slice(0, 80);
     return out({ day, slot: motivSlot(new Date().getUTCHours()), matin: motivFor('matin', day, id, name), aprem: motivFor('aprem', day, id, name), soir: motivFor('soir', day, id, name), welcome: MOTIV_WELCOME.replace(/\{n\}/g, motivFirst(name)), sign: MOTIV_SIGN }, 200, origin);

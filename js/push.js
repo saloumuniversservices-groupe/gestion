@@ -48,6 +48,30 @@
       var b = el.querySelector('#mvOn'); if (b) b.onclick = function () { b.disabled = true; enable().then(function () { a.toast('Notifications activées sur cet appareil'); b.remove(); }).catch(function (e) { b.disabled = false; a.toast(e.message === 'refusé' ? 'Notifications refusées. Autorisez-les dans les réglages du navigateur.' : 'Activation impossible (' + e.message + ')'); }); };
     }).catch(function () { el.innerHTML = ''; });
   }
+  /* Bouton « Le repas est prêt » : pour toute l'équipe, de 14 h à 17 h, une seule fois par jour. Après l'appel, il est grisé pour tous. */
+  function hm(t) { return new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(new Date(t)).replace(':', ' h '); }
+  function meal(el) {
+    if (!el) return; var a = A(), esc = a.esc;
+    var draw = function (j) {
+      if (!document.body.contains(el)) return;
+      var d = j.done, on = j.open && !d;
+      el.innerHTML = '<div class="meal' + (on ? ' on' : '') + '"><button type="button" class="meal-b" id="mlB"' + (on ? '' : ' disabled') + '><span class="meal-i">🍽️</span><span><b>Le repas est prêt</b><small>' +
+        (d ? 'Appelé par ' + esc(d.name || '') + ' à ' + hm(d.at) : j.open ? 'Touchez pour prévenir toute l\'équipe' : 'Disponible de 14 h à 17 h') + '</small></span></button></div>';
+      var b = el.querySelector('#mlB'); if (b && on) b.onclick = function () {
+        a.sheet('<h2>Le repas est prêt ?</h2><p class="muted">Toute l\'équipe va recevoir le message en même temps. Une seule fois par jour.</p><button class="btn full" id="mlGo">Oui, prévenir toute l\'équipe</button><button class="btn ghost full" id="mlNo">Annuler</button>', function (s, close) {
+          s.querySelector('#mlNo').onclick = close;
+          s.querySelector('#mlGo').onclick = function () {
+            var g = this; g.disabled = true;
+            tok().then(function (t) { return fetch(RELAY + '/push/meal', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: a.myName() }) }); })
+              .then(function (r) { return r.json().then(function (x) { close(); draw(x); a.toast(r.ok ? 'Toute l\'équipe est prévenue. Bon appétit !' : (x.error || 'Impossible')); }); })
+              .catch(function () { g.disabled = false; a.toast('Envoi impossible pour le moment'); });
+          };
+        });
+      };
+    };
+    var load = function () { if (!document.body.contains(el)) return clearInterval(tm); api('/push/meal').then(draw).catch(function () {}); };
+    var tm = setInterval(load, 60000); load();
+  }
   /* Bienvenue : à la première connexion d'une personne invitée. */
   function welcome() {
     var a = A();
@@ -62,5 +86,5 @@
   /* Alerte envoyée aux téléphones : to = 'boss' (le gérant) ou 'ech' (le gérant et le chef d'entreprise). */
   function send(to, title, body, url) { return api('/push/send', { to: to, title: title, body: body, url: url || '/#/accueil' }).catch(function () {}); }
   function test() { return api('/push/test', {}); }
-  window.SU_PUSH = { ok: ok, enable: enable, ensure: ensure, card: card, welcome: welcome, send: send, test: test, register: register };
+  window.SU_PUSH = { meal: meal, ok: ok, enable: enable, ensure: ensure, card: card, welcome: welcome, send: send, test: test, register: register };
 })();

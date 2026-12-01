@@ -1162,3 +1162,10 @@ body.su-ro .tb-pos{display:none!important}
 .motiv-t{font-weight:800;font-size:18px;margin-bottom:4px}.motiv-b{font-size:15px;line-height:1.45}
 .motiv-s{margin-top:8px;font-size:12px;opacity:.85;border-top:1px solid rgba(255,255,255,.25);padding-top:6px}
 .motiv .btn{margin-top:10px;background:#fff;color:#173d12;border:0}
+/* Bouton « Le repas est prêt » */
+.meal{margin-bottom:12px}
+.meal-b{width:100%;display:flex;align-items:center;gap:12px;text-align:left;border:2px dashed #c9cfc5;background:#f4f5f2;color:#7b8277;border-radius:14px;padding:12px 14px;font:inherit;cursor:not-allowed}
+.meal-b b{display:block;font-size:16px}.meal-b small{display:block;font-size:12.5px}
+.meal-i{font-size:28px;filter:grayscale(1);opacity:.6}
+.meal.on .meal-b{border:0;background:linear-gradient(120deg,#c2410c,#ea7a1f);color:#fff;cursor:pointer;box-shadow:0 4px 14px rgba(194,65,12,.3)}
+.meal.on .meal-i{filter:none;opacity:1}
