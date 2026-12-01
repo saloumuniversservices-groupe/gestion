@@ -1119,3 +1119,6 @@ body.db-rp-on .db-rw:has(>.db-rp:not([hidden])){z-index:70}
 }
 
 .db-per button small{display:block;font-size:10.5px;font-weight:400;opacity:.75;line-height:1.2;margin-top:1px;white-space:nowrap}
+
+/* Dans une fenêtre, les blocs gardent leur hauteur (la fenêtre défile au lieu de les écraser). */
+.sheet>*{flex-shrink:0}
