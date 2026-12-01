@@ -993,7 +993,7 @@
           r.hidden = false;
         };
         labors().then(function (l) { LAB = l; if (!$('dIr').hidden) showL(); });
-        $('dIq').onfocus = showL; $('dIq').oninput = showL;
+        $('dIq').onfocus = showL; $('dIq').onclick = showL; $('dIq').oninput = showL;
         $('dIq').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); addItem(this.value); this.value = ''; showL(); } };
         $('dIr').onclick = function (e) { var b = e.target.closest('[data-add]'); if (!b) return; addItem(b.dataset.add); $('dIq').value = ''; $('dIr').hidden = true; $('dIq').blur(); };
         $('dI').onclick = function (e) { var b = e.target.closest('[data-v]'); if (b) b.remove(); };
