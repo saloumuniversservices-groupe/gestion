@@ -25,7 +25,7 @@
       d.pur.forEach(function (p) { p.paidSum = paid[p.id] || 0; p.paidSum += p.oldPaid || 0; p.left = p.status === 'annulee' ? 0 : Math.max(0, (p.total || 0) - (p.avoir || 0) - p.paidSum); p.over = p.status === 'annulee' ? 0 : Math.max(0, p.paidSum - ((p.total || 0) - (p.avoir || 0))); });
       cb(d);
     };
-    a.sub(a.db.collection('purchases').orderBy('createdAt', 'desc').limit(500).onSnapshot(function (q) { d.pur = []; q.forEach(function (x) { var p = x.data(); p.id = x.id; d.pur.push(p); }); r.pur = 1; emit(); }, function () { r.pur = 1; emit(); }));
+    a.sub(a.live('purchases500', function () { return a.db.collection('purchases').orderBy('createdAt', 'desc').limit(500); }).onSnapshot(function (q) { d.pur = []; q.forEach(function (x) { var p = x.data(); p.id = x.id; d.pur.push(p); }); r.pur = 1; emit(); }, function () { r.pur = 1; emit(); }));
     a.sub(a.live('supplierPayments').onSnapshot(function (q) { d.pay = []; q.forEach(function (x) { var p = x.data(); p.id = x.id; d.pay.push(p); }); r.pay = 1; emit(); }, function () { r.pay = 1; emit(); }));
     a.sub(a.live('suppliers').onSnapshot(function (q) { d.sup = {}; q.forEach(function (x) { d.sup[x.id] = Object.assign({ id: x.id }, x.data()); }); r.sup = 1; emit(); }, function () { r.sup = 1; emit(); }));
   }
@@ -205,7 +205,7 @@
     a.shell('achats', '<div class="stack"><a href="#/achats" class="small">‹ Achats</a><div class="head"><div><h1>À commander</h1><div class="muted">Préparé tout seul : produits sous le seuil d\'alerte ou qui vont manquer, d\'après les ventes des 30 derniers jours.</div></div></div>' +
       '<div id="rL"><div class="card"><div class="empty">Calcul…</div></div></div></div>');
     var since = firebase.firestore.Timestamp.fromMillis(Date.now() - 30 * 86400000), sold = {}, last = {}, D = null, prods = null, cost = {};
-    var drawn = false, ready = function () {
+    var drawn = false, ready, gate0 = function () {
       if (!D || !prods || drawn) return; drawn = true;
       D.pur.forEach(function (p) { if (p.status === 'annulee') return; (p.items || []).forEach(function (it) { if (!last[it.pid] || (last[it.pid].at || 0) < (p.createdAt || 0)) last[it.pid] = { sup: p.supplierId, supName: p.supplierName, cost: it.cost, at: p.createdAt }; }); });
       var groups = {};
@@ -255,10 +255,34 @@
         }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
       }; });
     };
-    a.db.collection('stockMoves').where('at', '>=', since).get().then(function (q) { q.forEach(function (d) { var m = d.data(); if ((m.type === 'vente' || m.type === 'sortie') && m.delta < 0) sold[m.productId] = (sold[m.productId] || 0) - m.delta; if (m.type === 'retour' && m.delta > 0) sold[m.productId] = Math.max(0, (sold[m.productId] || 0) - m.delta); }); }).catch(function () {}).then(function () {
-      if (window.SU_STOCK && SU_STOCK.watchProducts) SU_STOCK.watchProducts(function (l) { prods = l || []; ready(); });
-    });
-    SU_DATA.priv.get().then(function (q) { q.forEach(function (d) { cost[d.id] = d.data().cost || 0; }); }).catch(function () {}).then(function () { watchPurchases(function (d) { D = d; ready(); }); });
+    /* Rapide : les ventes des 30 jours sont gardées dans ce téléphone, jour par jour. On ne demande au serveur
+       que les mouvements arrivés depuis la dernière fois (au lieu de tout recharger à chaque visite). */
+    ready = gate0;
+    var SK = 'su_sold30', M30 = 30 * 86400000, C = null;
+    try { C = JSON.parse(localStorage.getItem(SK) || 'null'); } catch (e) {}
+    if (!C || !(C.upto > Date.now() - M30) || C.v !== 1) C = { v: 1, upto: Date.now() - M30, days: {} };
+    var dayOf = function (ms) { return new Date(ms).toISOString().slice(0, 10); };
+    var sumSold = function () {
+      var lim = dayOf(Date.now() - M30), tot = {};
+      Object.keys(C.days).forEach(function (d) { if (d < lim) { delete C.days[d]; return; } var o = C.days[d]; Object.keys(o).forEach(function (pid) { tot[pid] = (tot[pid] || 0) + o[pid]; }); });
+      sold = {}; Object.keys(tot).forEach(function (pid) { if (tot[pid] > 0) sold[pid] = tot[pid]; });
+    };
+    var movesOk = false, fresh = C.upto > Date.now() - M30 + 1000 && Object.keys(C.days).length > 0;
+    if (fresh) { sumSold(); movesOk = true; }
+    var privOk = false, gate = ready; ready = function () { if (movesOk && privOk) gate(); };
+    a.db.collection('stockMoves').where('at', '>', firebase.firestore.Timestamp.fromMillis(C.upto)).get().then(function (q) {
+      var mx = C.upto;
+      q.forEach(function (d) {
+        var m = d.data(), t = m.at && m.at.toMillis ? m.at.toMillis() : 0; if (!t) return; if (t > mx) mx = t;
+        var k = dayOf(t), o = C.days[k] = C.days[k] || {};
+        if ((m.type === 'vente' || m.type === 'sortie') && m.delta < 0) o[m.productId] = (o[m.productId] || 0) - m.delta;
+        if (m.type === 'retour' && m.delta > 0) o[m.productId] = (o[m.productId] || 0) - m.delta;
+      });
+      C.upto = mx; sumSold(); try { localStorage.setItem(SK, JSON.stringify(C)); } catch (e) {}
+    }).catch(function () {}).then(function () { var was = movesOk; movesOk = true; if (!was) ready(); });
+    if (window.SU_STOCK && SU_STOCK.watchProducts) SU_STOCK.watchProducts(function (l) { prods = l || []; ready(); });
+    SU_DATA.priv.get().then(function (q) { q.forEach(function (d) { cost[d.id] = d.data().cost || 0; }); }).catch(function () {}).then(function () { privOk = true; ready(); });
+    watchPurchases(function (d) { D = d; ready(); });
   }
   // ---------- Fournisseurs ----------
   function supplierSheet(s, done) {
