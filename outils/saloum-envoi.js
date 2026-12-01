@@ -679,8 +679,336 @@ async function waRoutes(req, env, url, origin) {
   return out({ error: 'chemin' }, 404, origin);
 }
 
+// ---------- Messages de l'équipe : bienvenue, matin, après-midi, soir (200 messages, {n} = prénom) ----------
+// Pour l'entreprise et la famille : salutations, motivation et prières. Pas pour les clients.
+const MOTIV_SIGN = 'Saloum Univers Services Groupe · Saloum Automobile\n« L\'avenir nous inspire »';
+const MOTIV_WELCOME = 'Bienvenue {n} ! Toute la famille de Saloum Univers Services Groupe et de Saloum Automobile est heureuse de vous compter parmi nous. Ici, chacun compte : votre travail, votre respect et votre bonne humeur font notre force. Qu\'Allah facilite votre chemin parmi nous et bénisse votre travail.';
+const MOTIV = {
+  matin: [
+    'Bonjour {n} ! Une nouvelle journée commence. Qu\'Allah la rende facile et bénie. Allons-y avec courage et le sourire.',
+    'Bonjour {n}, que cette matinée vous apporte la paix et la réussite. Chaque client bien servi est une victoire pour toute l\'équipe.',
+    'Bonjour {n} ! Bismillah, on commence. Le travail bien fait d\'aujourd\'hui prépare la réussite de demain.',
+    'Belle matinée {n} ! Qu\'Allah vous donne la santé et la force. Ensemble, nous allons faire une belle journée.',
+    'Bonjour {n}. Un sourire au client, un coup de main au collègue : c\'est comme ça que l\'équipe avance. Bonne journée !',
+    'Bonjour {n} ! Que la baraka d\'Allah accompagne chacun de vos gestes aujourd\'hui. Courage et concentration.',
+    'Bonjour {n}, Alhamdoulillah pour ce nouveau jour. Faisons-le compter : sérieux, respect et entraide.',
+    'Bonjour {n} ! Aujourd\'hui, chaque détail compte : une pièce bien rangée, une facture juste, un client content.',
+    'Bonne matinée {n} ! Qu\'Allah ouvre pour vous les portes du bien et ferme celles du mal. Allons travailler dans la joie.',
+    'Bonjour {n}. Le succès n\'arrive pas par hasard : il se construit chaque matin, avec patience. Vous en faites partie.',
+    'Bonjour {n} ! Commencez la journée avec le cœur tranquille. Qu\'Allah vous protège sur la route et au travail.',
+    'Bonjour {n}, notre entreprise grandit grâce à des personnes comme vous. Merci d\'être là. Bonne journée !',
+    'Bonjour {n} ! Que cette journée soit pleine de clients satisfaits et de bonnes nouvelles, incha Allah.',
+    'Bonjour {n}. Le respect entre collègues est notre meilleur outil. Saluons-nous, aidons-nous, et tout ira bien.',
+    'Bonjour {n} ! Qu\'Allah bénisse le travail de vos mains et vous accorde un gain halal et abondant.',
+    'Bonne matinée {n} ! Un pas après l\'autre, une tâche après l\'autre : c\'est comme ça qu\'on fait de grandes choses.',
+    'Bonjour {n} ! L\'avenir nous inspire : aujourd\'hui, construisons-le ensemble avec sérieux et bonne humeur.',
+    'Bonjour {n}. Que votre journée soit aussi lumineuse que ce matin. Qu\'Allah vous garde en bonne santé.',
+    'Bonjour {n} ! Avant de commencer, une pensée pour la famille : nous travaillons pour elle. Courage !',
+    'Bonjour {n}, chaque client qui repart content revient avec un ami. Soignons l\'accueil aujourd\'hui.',
+    'Bonjour {n} ! Qu\'Allah vous donne la patience avec les clients difficiles et la joie avec les autres.',
+    'Bonne matinée {n} ! La qualité de notre travail est notre meilleure publicité. Faisons-le bien du premier coup.',
+    'Bonjour {n}. Alhamdoulillah pour la santé et le travail. Profitons de cette chance avec reconnaissance.',
+    'Bonjour {n} ! Une équipe unie est plus forte que n\'importe quelle difficulté. Bonne journée à tous.',
+    'Bonjour {n} ! Que la journée commence par Bismillah et se termine par Alhamdoulillah. Bon courage !',
+    'Bonjour {n}. Ponctualité, propreté, politesse : trois petites choses qui font une grande entreprise.',
+    'Bonjour {n} ! Qu\'Allah éloigne de vous la fatigue et vous remplisse d\'énergie pour toute la journée.',
+    'Belle journée {n} ! Votre sourire peut changer la journée d\'un client. N\'hésitez pas à le partager.',
+    'Bonjour {n}. Ce qui est fait avec sincérité est toujours béni. Travaillons avec honnêteté aujourd\'hui.',
+    'Bonjour {n} ! Les grandes réussites commencent par de petits efforts répétés chaque jour. Allons-y !',
+    'Bonjour {n} ! Qu\'Allah fasse de cette journée une source de bien pour vous, votre famille et l\'entreprise.',
+    'Bonjour {n}. Si un collègue a besoin d\'aide, tendez-lui la main : demain, ce sera peut-être votre tour.',
+    'Bonjour {n} ! Un nouveau jour, une nouvelle chance de faire mieux qu\'hier. Bon courage !',
+    'Bonne matinée {n} ! Qu\'Allah accorde la réussite à toute l\'équipe de Saloum Automobile et de SUNS Groupe.',
+    'Bonjour {n}. Le travail est une prière quand il est fait avec honnêteté. Bonne journée bénie.',
+    'Bonjour {n} ! Écoutez bien le client : souvent, il nous dit lui-même comment le satisfaire.',
+    'Bonjour {n} ! Que la paix soit sur vous et sur votre famille. Belle et bonne journée de travail.',
+    'Bonjour {n}. Chez nous, personne n\'est petit : chaque poste est important pour réussir ensemble.',
+    'Bonjour {n} ! Qu\'Allah vous accorde la sagesse dans vos décisions et la douceur dans vos paroles.',
+    'Bonne matinée {n} ! Prenez soin des outils et des pièces : ils nous font vivre. Bonne journée !',
+    'Bonjour {n} ! Aujourd\'hui, visons zéro erreur et cent pour cent de clients contents, incha Allah.',
+    'Bonjour {n}. Le respect se donne avant de se recevoir. Commençons la journée par un bon salam.',
+    'Bonjour {n} ! Qu\'Allah facilite tout ce qui est difficile aujourd\'hui. Vous n\'êtes pas seul : l\'équipe est là.',
+    'Bonjour {n} ! Merci pour vos efforts d\'hier. Aujourd\'hui, on continue avec la même énergie.',
+    'Bonjour {n}. Une parole douce ouvre plus de portes qu\'une parole dure. Bonne journée dans la paix.',
+    'Bonjour {n} ! Que chaque voiture qui sort de l\'atelier aujourd\'hui soit un travail dont on est fiers.',
+    'Bonne matinée {n} ! Qu\'Allah bénisse ce jour et le rende meilleur que celui d\'hier.',
+    'Bonjour {n}. La patience est la clé du succès. Restez calme et concentré, tout ira bien.',
+    'Bonjour {n} ! Chaque matin est un cadeau. Alhamdoulillah, et en avant pour une belle journée !',
+    'Bonjour {n} ! Votre honnêteté est votre plus grande richesse. Elle fait la fierté de toute l\'équipe.',
+    'Bonjour {n}. Qu\'Allah protège votre famille pendant que vous travaillez pour elle. Bon courage !',
+    'Bonjour {n} ! Rangez, notez, vérifiez : un travail bien organisé, c\'est moins de stress pour tous.',
+    'Bonne matinée {n} ! Ensemble, nous écrivons l\'histoire de Saloum Univers Services Groupe. Merci d\'en faire partie.',
+    'Bonjour {n} ! Qu\'Allah vous accorde un cœur content et des mains bénies aujourd\'hui.',
+    'Bonjour {n}. Pas de dispute aujourd\'hui : seulement de l\'écoute, du respect et des solutions.',
+    'Bonjour {n} ! Le bon travail d\'aujourd\'hui, c\'est le salaire et la réputation de demain.',
+    'Bonjour {n} ! Que la lumière de ce matin éclaire votre chemin. Qu\'Allah vous assiste dans tout ce que vous faites.',
+    'Bonjour {n}. Soyez fier de votre métier : vous rendez service à des familles chaque jour.',
+    'Bonjour {n} ! Courage pour cette journée. Avec Allah et avec l\'équipe, rien n\'est impossible.',
+    'Bonne matinée {n} ! Démarrons fort et finissons bien. Qu\'Allah bénisse notre travail commun.'
+  ],
+  aprem: [
+    'Bon après-midi {n} ! La moitié de la journée est faite, bravo. Encore un effort, la fin est proche.',
+    'Courage {n} ! Qu\'Allah vous redonne des forces pour bien finir cette journée.',
+    'Bon après-midi {n}. Un verre d\'eau, une respiration, et on repart. Vous faites du bon travail.',
+    '{n}, merci pour vos efforts de ce matin. Continuons avec le même sérieux cet après-midi.',
+    'Bon après-midi {n} ! La fatigue passe, le travail bien fait reste. Tenez bon !',
+    'Courage {n} ! Qu\'Allah bénisse le reste de cette journée et vous accorde la réussite.',
+    'Bon après-midi {n}. Un client servi avec le sourire à 16 h compte autant qu\'à 9 h. Bravo pour votre patience.',
+    '{n}, pensez à vérifier votre travail avant la fin de journée : une petite vérification évite de gros soucis.',
+    'Bon après-midi {n} ! Alhamdoulillah pour ce matin. Que l\'après-midi soit encore meilleur.',
+    'Courage {n}, l\'équipe compte sur vous et vous pouvez compter sur l\'équipe.',
+    'Bon après-midi {n}. Qu\'Allah éloigne la fatigue de votre corps et la lassitude de votre cœur.',
+    '{n}, vous êtes sur la bonne voie. Encore quelques heures et vous pourrez être fier de votre journée.',
+    'Bon après-midi {n} ! Restons concentrés : c\'est souvent l\'après-midi que les erreurs arrivent.',
+    'Courage {n} ! Le travail est une forme de prière quand il est fait avec sincérité.',
+    'Bon après-midi {n}. Si un collègue semble fatigué, un mot gentil peut l\'aider à tenir.',
+    '{n}, qu\'Allah facilite vos dernières tâches de la journée et vous ramène en paix chez vous.',
+    'Bon après-midi {n} ! Bravo pour votre engagement. Chaque effort fait grandir notre entreprise.',
+    'Courage {n} ! Les champions se reconnaissent à la façon dont ils finissent la journée.',
+    'Bon après-midi {n}. Gardez votre calme et votre sourire, même si la journée est chargée.',
+    '{n}, merci d\'être là. Votre présence et votre sérieux font la différence.',
+    'Bon après-midi {n} ! Qu\'Allah accorde la baraka à chaque vente et à chaque réparation de cet après-midi.',
+    'Courage {n}. Une tâche terminée vaut mieux que dix commencées. Finissons ce qui est en cours.',
+    'Bon après-midi {n} ! L\'avenir nous inspire : chaque heure de travail nous rapproche de nos objectifs.',
+    '{n}, prenez une minute pour boire et souffler. Un bon travailleur prend aussi soin de lui.',
+    'Bon après-midi {n}. Qu\'Allah vous accorde la patience et la douceur jusqu\'à la fin de la journée.',
+    'Courage {n} ! Notez bien tout dans le logiciel : des chiffres justes, c\'est la confiance de tous.',
+    'Bon après-midi {n} ! Vous avez déjà accompli beaucoup aujourd\'hui. Alhamdoulillah !',
+    '{n}, un client difficile ? Restez poli et calme : c\'est la marque des grands professionnels.',
+    'Bon après-midi {n}. Que la paix et la bonne entente règnent dans l\'équipe tout l\'après-midi.',
+    'Courage {n} ! Chaque goutte de sueur d\'aujourd\'hui est une graine pour demain.',
+    'Bon après-midi {n} ! Qu\'Allah bénisse votre travail et vous accorde un retour en paix à la maison.',
+    '{n}, bravo pour votre persévérance. Ceux qui ne lâchent pas finissent toujours par réussir.',
+    'Bon après-midi {n}. Rangez au fur et à mesure : la fin de journée sera plus légère.',
+    'Courage {n} ! Le respect et l\'entraide rendent le travail plus facile pour tout le monde.',
+    'Bon après-midi {n} ! Que cet après-midi soit riche en bonnes affaires et en clients contents, incha Allah.',
+    '{n}, qu\'Allah vous accorde la force du corps et la sérénité de l\'esprit.',
+    'Bon après-midi {n}. Un travail soigné, c\'est un client qui revient. Merci pour votre attention aux détails.',
+    'Courage {n} ! Encore un peu, et la journée sera une réussite de plus pour l\'équipe.',
+    'Bon après-midi {n} ! Souriez : la bonne humeur se transmet, et elle rend le travail plus agréable.',
+    '{n}, Alhamdoulillah pour le travail, la santé et l\'équipe. Continuons ensemble.',
+    'Bon après-midi {n}. Une question ? Demandez : mieux vaut demander que se tromper.',
+    'Courage {n} ! Qu\'Allah facilite les affaires de l\'entreprise et récompense chacun selon ses efforts.',
+    'Bon après-midi {n} ! Ce que nous construisons ensemble profitera à nos familles. Merci !',
+    '{n}, restez fort et concentré. Vous êtes un pilier de notre équipe.',
+    'Bon après-midi {n}. Qu\'Allah vous protège de tout accident et de toute mauvaise surprise.',
+    'Courage {n} ! Finir la journée dans l\'ordre, c\'est bien commencer celle de demain.',
+    'Bon après-midi {n} ! Votre travail compte, et nous le voyons. Merci pour tout.',
+    '{n}, chaque client satisfait est une prière exaucée pour l\'entreprise. Continuons ainsi.',
+    'Bon après-midi {n}. Qu\'Allah apaise votre cœur et vous donne la joie au travail.',
+    'Courage {n} ! Ensemble, unis et respectueux, nous irons loin, incha Allah.'
+  ],
+  soir: [
+    'Bonsoir {n}. Merci pour votre travail aujourd\'hui. Qu\'Allah vous accorde un bon repos et protège votre famille.',
+    'Bonsoir {n} ! Alhamdoulillah pour cette journée. Rentrez en paix, et qu\'Allah bénisse votre foyer.',
+    'Bonsoir {n}. Vous avez donné le meilleur de vous-même. Reposez-vous bien, demain est un autre jour.',
+    'Bonsoir {n} ! Qu\'Allah accepte vos efforts, efface vos fatigues et vous accorde une nuit paisible.',
+    'Bonsoir {n}. Merci pour votre respect et votre patience envers les clients et les collègues.',
+    'Bonsoir {n} ! Qu\'Allah veille sur vous et sur les vôtres cette nuit. À demain, incha Allah.',
+    'Bonsoir {n}. Une journée de travail honnête est une journée bénie. Bravo et merci.',
+    'Bonsoir {n} ! Que la paix d\'Allah descende sur votre maison. Bon repos et à demain.',
+    'Bonsoir {n}. Si la journée a été difficile, pardonnez et oubliez : demain, nous repartons ensemble.',
+    'Bonsoir {n} ! Qu\'Allah vous récompense pour chaque effort fait aujourd\'hui.',
+    'Bonsoir {n}. Profitez de votre famille ce soir : c\'est pour elle que nous travaillons.',
+    'Bonsoir {n} ! Alhamdoulillah pour la santé, le travail et l\'équipe. Bonne nuit.',
+    'Bonsoir {n}. Qu\'Allah fasse de notre équipe une famille unie, respectueuse et heureuse.',
+    'Bonsoir {n} ! Merci d\'avoir contribué à notre réussite aujourd\'hui. Bon repos bien mérité.',
+    'Bonsoir {n}. Qu\'Allah vous protège pendant votre sommeil et vous réveille en bonne santé.',
+    'Bonsoir {n} ! Le soir, on fait le bilan : vous pouvez être fier de votre journée.',
+    'Bonsoir {n}. Qu\'Allah pardonne nos erreurs et nous guide vers le meilleur demain.',
+    'Bonsoir {n} ! Que votre nuit soit douce et votre réveil plein d\'énergie. À demain.',
+    'Bonsoir {n}. Une équipe qui se respecte est une équipe qui dure. Merci pour votre respect.',
+    'Bonsoir {n} ! Qu\'Allah accorde la baraka à votre gain d\'aujourd\'hui et le rende utile à votre famille.',
+    'Bonsoir {n}. Reposez votre corps et votre esprit. Vous l\'avez bien mérité.',
+    'Bonsoir {n} ! Que la paix règne dans votre cœur, dans votre maison et dans notre équipe.',
+    'Bonsoir {n}. Merci pour chaque sourire donné aujourd\'hui. Il a compté plus que vous ne le pensez.',
+    'Bonsoir {n} ! Qu\'Allah exauce vos prières et réalise vos projets. Bonne nuit.',
+    'Bonsoir {n}. Demain, nous continuerons à construire ensemble. Ce soir, place au repos.',
+    'Bonsoir {n} ! Alhamdoulillah pour tout ce que nous avons accompli aujourd\'hui, petit ou grand.',
+    'Bonsoir {n}. Qu\'Allah renforce l\'harmonie et la fraternité entre tous les membres de l\'équipe.',
+    'Bonsoir {n} ! Merci pour votre sérieux. C\'est grâce à vous que les clients nous font confiance.',
+    'Bonsoir {n}. Qu\'Allah éloigne de vous et de votre famille tout mal cette nuit.',
+    'Bonsoir {n} ! Une bonne nuit de sommeil, et demain on repart encore plus fort, incha Allah.',
+    'Bonsoir {n}. Si vous avez eu un désaccord aujourd\'hui, la nuit porte conseil. Demain, on en parle calmement.',
+    'Bonsoir {n} ! Qu\'Allah bénisse vos parents, vos enfants et tous ceux que vous aimez.',
+    'Bonsoir {n}. Votre travail d\'aujourd\'hui a fait avancer toute l\'entreprise. Merci du fond du cœur.',
+    'Bonsoir {n} ! Que la nuit vous apporte le repos et que le matin vous apporte de bonnes nouvelles.',
+    'Bonsoir {n}. Qu\'Allah accepte nos efforts et fasse grandir notre entreprise dans le bien.',
+    'Bonsoir {n} ! L\'avenir nous inspire : ce soir, on se repose, demain on avance.',
+    'Bonsoir {n}. Merci pour votre honnêteté. C\'est la base de notre famille de travail.',
+    'Bonsoir {n} ! Qu\'Allah vous accorde un sommeil paisible et un cœur tranquille.',
+    'Bonsoir {n}. Prenez le temps de dire merci à ceux qui vous ont aidé aujourd\'hui. Bonne soirée.',
+    'Bonsoir {n} ! Alhamdoulillah, encore une journée de travail et de dignité. Bon repos.',
+    'Bonsoir {n}. Qu\'Allah unisse nos cœurs et fasse régner l\'entente dans notre équipe.',
+    'Bonsoir {n} ! Vous avez bien travaillé. Rentrez prudemment et passez une belle soirée en famille.',
+    'Bonsoir {n}. Qu\'Allah transforme chaque fatigue d\'aujourd\'hui en bénédiction pour demain.',
+    'Bonsoir {n} ! Merci d\'avoir porté haut les couleurs de Saloum Automobile et de SUNS Groupe.',
+    'Bonsoir {n}. Que votre famille vous accueille avec joie et que la paix soit dans votre foyer.',
+    'Bonsoir {n} ! Qu\'Allah vous accorde la réussite dans ce monde et dans l\'au-delà. Bonne nuit.',
+    'Bonsoir {n}. Le respect, la patience et l\'entraide : merci de les avoir vécus aujourd\'hui.',
+    'Bonsoir {n} ! Qu\'Allah vous garde en bonne santé pour reprendre demain avec le sourire.',
+    'Bonsoir {n}. Ensemble, jour après jour, nous bâtissons quelque chose de grand. Merci et bonne nuit.',
+    'Bonsoir {n} ! Qu\'Allah bénisse notre équipe, nos familles et notre entreprise. À demain, incha Allah.'
+  ],
+  // Mandiaye MBOW, gérant : un message à lui chaque matin, puis les messages de l'équipe.
+  mandiaye: [
+    'Bonjour Mandiaye ! Qu\'Allah vous accorde la sagesse pour bien conduire l\'entreprise aujourd\'hui. Toute l\'équipe compte sur vous.',
+    'Bonjour Mandiaye. Gérer, c\'est porter le poids des autres. Qu\'Allah allège votre charge et bénisse vos décisions.',
+    'Bonjour Mandiaye ! Merci pour votre engagement de chaque jour. Votre rigueur fait la force de Saloum Univers Services Groupe.',
+    'Bonjour Mandiaye. Qu\'Allah vous donne la patience avec l\'équipe et la clairvoyance avec les clients.',
+    'Bonjour Mandiaye ! Un bon gérant inspire par l\'exemple. Vous le faites chaque jour. Bon courage.',
+    'Bonjour Mandiaye. Qu\'Allah facilite les affaires de l\'entreprise et vous accorde la réussite dans chaque décision.',
+    'Bonjour Mandiaye ! Que cette journée vous apporte de bonnes nouvelles, des comptes justes et des clients fidèles, incha Allah.',
+    'Bonjour Mandiaye. Prenez aussi soin de vous : la santé du gérant, c\'est la santé de l\'entreprise.',
+    'Bonjour Mandiaye ! Qu\'Allah renforce la confiance entre vous, Abdoulaye et toute l\'équipe.',
+    'Bonjour Mandiaye. L\'ordre que vous mettez aujourd\'hui, c\'est la tranquillité de demain. Merci pour votre travail.',
+    'Bonjour Mandiaye ! Qu\'Allah bénisse votre famille et vous récompense pour tout ce que vous faites pour l\'entreprise.',
+    'Bonjour Mandiaye. Diriger avec justice et douceur, c\'est gagner le cœur de l\'équipe. Bonne journée.',
+    'Bonjour Mandiaye ! Que la baraka d\'Allah soit dans chaque franc qui entre et dans chaque dépense de l\'entreprise.',
+    'Bonjour Mandiaye. Vous n\'êtes pas seul : l\'équipe et la famille sont derrière vous. Courage !',
+    'Bonjour Mandiaye ! Qu\'Allah vous éloigne des soucis et vous ouvre les portes de la prospérité.',
+    'Bonjour Mandiaye. Une décision réfléchie vaut mieux que dix décisions pressées. Qu\'Allah vous guide.',
+    'Bonjour Mandiaye ! L\'avenir nous inspire, et votre travail le rend possible. Merci.',
+    'Bonjour Mandiaye. Qu\'Allah vous accorde la force de porter l\'entreprise et la joie d\'en voir les fruits.',
+    'Bonjour Mandiaye ! Que l\'entente et le respect règnent dans toute l\'équipe grâce à votre exemple.',
+    'Bonjour Mandiaye. Alhamdoulillah pour le chemin parcouru. Qu\'Allah nous accorde le meilleur pour la suite.'
+  ],
+  // Abdoulaye MBOW, fondateur et chef d'entreprise.
+  abdoulaye: [
+    'Bonjour Abdoulaye ! Qu\'Allah bénisse le fondateur de notre entreprise et récompense sa vision et ses sacrifices.',
+    'Bonjour Abdoulaye. Tout ce que nous faisons aujourd\'hui repose sur ce que vous avez semé. Merci, et qu\'Allah vous garde.',
+    'Bonjour Abdoulaye ! Qu\'Allah vous accorde la santé, la longévité et la paix du cœur.',
+    'Bonjour Abdoulaye. Votre confiance porte toute l\'équipe. Qu\'Allah fasse fructifier l\'œuvre que vous avez commencée.',
+    'Bonjour Abdoulaye ! Que cette journée vous apporte de bonnes affaires et de bonnes nouvelles, incha Allah.',
+    'Bonjour Abdoulaye. Qu\'Allah renforce l\'union entre vous, Mandiaye et toute la famille de l\'entreprise.',
+    'Bonjour Abdoulaye ! L\'avenir nous inspire, et c\'est vous qui nous avez montré le chemin. Merci.',
+    'Bonjour Abdoulaye. Qu\'Allah facilite vos rencontres avec les clients et bénisse chaque accord que vous concluez.',
+    'Bonjour Abdoulaye ! Votre exemple donne du courage à toute l\'équipe. Qu\'Allah vous récompense.',
+    'Bonjour Abdoulaye. Qu\'Allah protège votre famille et vous accorde la sérénité dans toutes vos affaires.',
+    'Bonjour Abdoulaye ! Un fondateur plante l\'arbre, l\'équipe en prend soin. Nous sommes fiers de travailler avec vous.',
+    'Bonjour Abdoulaye. Qu\'Allah vous accorde la sagesse, la patience et la réussite dans tout ce que vous entreprenez.',
+    'Bonjour Abdoulaye ! Que la baraka soit dans votre travail, dans votre maison et dans notre entreprise.',
+    'Bonjour Abdoulaye. Merci pour votre confiance en l\'équipe. Nous ferons tout pour en être dignes.',
+    'Bonjour Abdoulaye ! Qu\'Allah éloigne de vous toute difficulté et vous ouvre les portes du bien.',
+    'Bonjour Abdoulaye. Prenez soin de vous : votre santé est précieuse pour toute la famille et l\'entreprise.',
+    'Bonjour Abdoulaye ! Qu\'Allah fasse grandir Saloum Univers Services Groupe et Saloum Automobile dans le bien.',
+    'Bonjour Abdoulaye. Chaque client que vous accueillez repart avec l\'image de notre famille. Merci pour votre accueil.',
+    'Bonjour Abdoulaye ! Qu\'Allah accepte vos prières et réalise vos projets pour l\'entreprise et pour la famille.',
+    'Bonjour Abdoulaye. Alhamdoulillah pour tout ce que vous avez bâti. Qu\'Allah vous accorde le meilleur.'
+  ]
+};
+function motivFirst(name) { const n = String(name || '').trim().split(/\s+/)[0] || ''; return n ? n.charAt(0).toUpperCase() + n.slice(1).toLowerCase() : 'cher collègue'; }
+function motivHash(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function motivWho(id, name) {
+  const d = String(id || '').replace(/\D/g, '').slice(-9), n = String(name || '').toLowerCase();
+  if (d === '779483690' || id === 'mandiayembow4@gmail.com' || id === 'sunsgroupesarl@gmail.com' || /mandiaye/.test(n)) return 'mandiaye';
+  if (d === '775374030' || /abdoulaye|ablaye/.test(n)) return 'abdoulaye';
+  return '';
+}
+// Le message d'un moment de la journée (matin, aprem, soir) pour une personne, un jour donné. Le même partout (logiciel et téléphone).
+function motivFor(slot, day, id, name) {
+  const who = motivWho(id, name), list = (slot === 'matin' && who) ? MOTIV[who] : MOTIV[slot];
+  const base = Math.floor(Date.parse(day + 'T00:00:00Z') / 864e5);
+  const i = (base + motivHash(id) % list.length) % list.length;
+  const first = who === 'mandiaye' ? 'Mandiaye' : who === 'abdoulaye' ? 'Abdoulaye' : motivFirst(name);
+  return { slot, title: slot === 'matin' ? 'Bonjour ' + first : slot === 'aprem' ? 'Bon après-midi ' + first : 'Bonsoir ' + first, text: list[i].replace(/\{n\}/g, first), sign: MOTIV_SIGN };
+}
+function motivSlot(h) { return h < 12 ? 'matin' : h < 18 ? 'aprem' : 'soir'; }
+
+// ---------- Notifications sur le téléphone (Web Push, gratuit) ----------
+// Clés VAPID : VAPID_KEY (clé privée JWK) et VAPID_PUB (clé publique) gardées en secrets du relais.
+// Le message n'est pas dans la notification : le téléphone le reprend ici (/push/pull) avec son adresse d'abonnement.
+const MOTIV_AT = { matin: [7, 30], aprem: [14, 0], soir: [19, 0] };
+async function sha(s) { const b = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))); return Array.from(b).map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 32); }
+function b64url(u8) { let s = ''; u8.forEach(c => { s += String.fromCharCode(c); }); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+async function vapidAuth(env, endpoint) {
+  const aud = new URL(endpoint).origin, enc = o => b64url(new TextEncoder().encode(JSON.stringify(o)));
+  const unsigned = enc({ typ: 'JWT', alg: 'ES256' }) + '.' + enc({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'mailto:sunsgroupesarl@gmail.com' });
+  const key = await crypto.subtle.importKey('jwk', JSON.parse(env.VAPID_KEY), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(unsigned)));
+  return 'vapid t=' + unsigned + '.' + b64url(sig) + ', k=' + env.VAPID_PUB;
+}
+async function pushSubs(env) {
+  const out = []; let cursor;
+  do { const l = await env.MEDIA.list({ prefix: 'push/subs/', cursor }); for (const o of l.objects) { const x = await env.MEDIA.get(o.key); if (x) { try { out.push(Object.assign({ key: o.key }, await x.json())); } catch (e) {} } } cursor = l.truncated ? l.cursor : null; } while (cursor);
+  return out;
+}
+// Met le message en attente pour cet abonnement, puis réveille le téléphone.
+async function pushOne(env, s, msg) {
+  const h = s.key.split('/').pop().replace('.json', ''), qk = 'push/q/' + h + '.json';
+  const old = await env.MEDIA.get(qk); let q = []; if (old) { try { q = await old.json(); } catch (e) {} }
+  q = q.filter(m => Date.now() - m.at < 2 * 864e5).slice(-9); q.push(Object.assign({ at: Date.now() }, msg));
+  await env.MEDIA.put(qk, JSON.stringify(q));
+  const r = await fetch(s.endpoint, { method: 'POST', headers: { TTL: '43200', Urgency: msg.urgent ? 'high' : 'normal', Authorization: await vapidAuth(env, s.endpoint), 'Content-Length': '0' } });
+  if (r.status === 404 || r.status === 410) { await env.MEDIA.delete([s.key, qk]); return false; }
+  return r.ok;
+}
+// Qui est encore dans l'équipe (le gérant toujours) ; « lecture » = chef d'entreprise en lecture seule.
+async function staffInfo(env, id) {
+  if (OWNERS.includes(id)) return { active: true, boss: true };
+  try { const f = await fsGet('staff/' + encodeURIComponent(id), await saToken(env)); if (!f) return { active: false }; const perms = fsVal(f.perms) || []; return { active: !(f.active && f.active.booleanValue === false), ro: perms.includes('lecture') }; } catch (e) { return { active: true }; }
+}
+async function motivTick(env) {
+  const now = new Date(), day = now.toISOString().slice(0, 10), mins = now.getUTCHours() * 60 + now.getUTCMinutes();
+  for (const slot of Object.keys(MOTIV_AT)) {
+    const t = MOTIV_AT[slot][0] * 60 + MOTIV_AT[slot][1]; if (mins < t || mins >= t + 30) continue;
+    const mk = 'push/sent/' + day + '-' + slot; if (await env.MEDIA.head(mk)) continue;
+    await env.MEDIA.put(mk, '1');
+    const subs = await pushSubs(env), info = {};
+    for (const s of subs) {
+      if (!(s.id in info)) info[s.id] = await staffInfo(env, s.id);
+      if (!info[s.id].active) { await env.MEDIA.delete(s.key); continue; }
+      const m = motivFor(slot, day, s.id, s.name);
+      try { await pushOne(env, s, { title: m.title, body: m.text + '\n— ' + MOTIV_SIGN.split('\n')[0], url: '/#/accueil', tag: 'motiv-' + slot }); } catch (e) {}
+    }
+  }
+}
+async function pushRoutes(req, env, url, origin) {
+  if (url.pathname === '/push/key') return out({ key: env.VAPID_PUB || '' }, 200, origin);
+  if (url.pathname === '/push/pull') {
+    // Appelé par le téléphone quand une notification arrive : rend les messages en attente puis les efface.
+    const e = url.searchParams.get('e') || ''; if (!/^https:\/\//.test(e)) return out([], 200, origin);
+    const qk = 'push/q/' + (await sha(e)) + '.json', o = await env.MEDIA.get(qk);
+    if (!o) return out([], 200, origin); let q = []; try { q = await o.json(); } catch (x) {}
+    await env.MEDIA.delete(qk); return out(q, 200, '*');
+  }
+  const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '');
+  let who; try { who = await verify(tok); } catch (e) { return out({ error: 'connexion' }, 401, origin); }
+  const id = String(who.email).toLowerCase();
+  if (!(await waStaff(id, tok))) return out({ error: 'refusé' }, 403, origin);
+  if (url.pathname === '/push/motiv') {
+    const day = new Date().toISOString().slice(0, 10), name = (url.searchParams.get('name') || '').slice(0, 80);
+    return out({ day, slot: motivSlot(new Date().getUTCHours()), matin: motivFor('matin', day, id, name), aprem: motivFor('aprem', day, id, name), soir: motivFor('soir', day, id, name), welcome: MOTIV_WELCOME.replace(/\{n\}/g, motivFirst(name)), sign: MOTIV_SIGN }, 200, origin);
+  }
+  if (req.method !== 'POST') return out({ error: 'méthode' }, 405, origin);
+  const b = await req.json().catch(() => ({}));
+  if (url.pathname === '/push/sub') {
+    const s = b.sub || {}; if (!/^https:\/\//.test(s.endpoint || '')) return out({ error: 'abonnement' }, 400, origin);
+    await env.MEDIA.put('push/subs/' + (await sha(s.endpoint)) + '.json', JSON.stringify({ id, name: String(b.name || '').slice(0, 80), endpoint: s.endpoint, at: Date.now(), ua: String(req.headers.get('User-Agent') || '').slice(0, 120) }));
+    return out({ ok: true }, 200, origin);
+  }
+  if (url.pathname === '/push/unsub') { if (b.endpoint) await env.MEDIA.delete('push/subs/' + (await sha(b.endpoint)) + '.json'); return out({ ok: true }, 200, origin); }
+  if (url.pathname === '/push/test') {
+    let n = 0; for (const s of await pushSubs(env)) if (s.id === id) { const m = motivFor(motivSlot(new Date().getUTCHours()), new Date().toISOString().slice(0, 10), id, s.name); if (await pushOne(env, s, { title: m.title, body: m.text, url: '/#/accueil', tag: 'test' }).catch(() => false)) n++; }
+    return out({ ok: true, sent: n }, 200, origin);
+  }
+  if (url.pathname === '/push/send') {
+    // Alertes du logiciel : « boss » = le gérant ; « ech » = le gérant et le chef d'entreprise (lecture seule). Jamais à celui qui envoie.
+    const to = b.to, title = String(b.title || '').slice(0, 80), body = String(b.body || '').slice(0, 240), link = /^\/#\/[\w\/-]{0,60}$/.test(b.url || '') ? b.url : '/#/accueil';
+    if (!title) return out({ error: 'titre' }, 400, origin);
+    let n = 0;
+    for (const s of await pushSubs(env)) {
+      if (s.id === id) continue;
+      const inf = await staffInfo(env, s.id); if (!inf.active) continue;
+      if ((to === 'boss' && inf.boss) || (to === 'ech' && (inf.boss || inf.ro))) { if (await pushOne(env, s, { title, body, url: link, tag: 'alerte', urgent: true }).catch(() => false)) n++; }
+    }
+    return out({ ok: true, sent: n }, 200, origin);
+  }
+  return out({ error: 'inconnu' }, 404, origin);
+}
+
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(autoTick(env)); },
+  async scheduled(event, env, ctx) { ctx.waitUntil(autoTick(env)); ctx.waitUntil(motivTick(env).catch(() => {})); },
   async fetch(req, env, ctx) {
     const origin = req.headers.get('Origin') || '';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
@@ -688,6 +1016,7 @@ export default {
     if (url.pathname.startsWith('/pay/')) return payRoutes(req, env, url, origin);
     if (url.pathname.startsWith('/wa/hook/')) return waHook(req, env, url, ctx);
     if (url.pathname.startsWith('/wa/')) return waRoutes(req, env, url, origin);
+    if (url.pathname.startsWith('/push/')) return pushRoutes(req, env, url, origin);
     // Lecture d'une photo de l'atelier avec CORS (pour la mettre dans un PDF ou la partager).
     if (req.method === 'GET' && url.pathname.startsWith('/p/')) {
       const p = decodeURIComponent(url.pathname.slice(3));

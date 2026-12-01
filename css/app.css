@@ -1155,3 +1155,10 @@ body.su-ro .tb-pos{display:none!important}
 .ph-login{display:flex;flex-direction:column;gap:8px;text-align:left}
 .ph-login #phC{display:flex;flex-direction:column;gap:8px}.ph-login #phC[hidden]{display:none}
 .login-or{display:flex;align-items:center;gap:10px;color:#889;font-size:13px;margin:6px 0}.login-or:before,.login-or:after{content:"";flex:1;height:1px;background:#dde2da}
+/* Message du moment (matin, après-midi, soir) */
+.motiv{border-radius:16px;padding:14px 16px;margin-bottom:12px;background:linear-gradient(120deg,#173d12,#24561c 60%,#3f8f2f);color:#fff;box-shadow:0 4px 14px rgba(23,61,18,.25)}
+.motiv-aprem{background:linear-gradient(120deg,#7a4a05,#b8780f 60%,#e0a52a)}
+.motiv-soir{background:linear-gradient(120deg,#1b2350,#2c3a7a 60%,#4b5fae)}
+.motiv-t{font-weight:800;font-size:18px;margin-bottom:4px}.motiv-b{font-size:15px;line-height:1.45}
+.motiv-s{margin-top:8px;font-size:12px;opacity:.85;border-top:1px solid rgba(255,255,255,.25);padding-top:6px}
+.motiv .btn{margin-top:10px;background:#fff;color:#173d12;border:0}

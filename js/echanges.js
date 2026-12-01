@@ -87,7 +87,7 @@
           var b = this; b.disabled = true;
           var key = sale ? (sale.clientKey || '') : (window.SU_CLIENTS && c.phone ? window.SU_CLIENTS.keyOf(c.phone) : '');
           post({ k: 'argent', status: 'ouvert', client: c, clientKey: key || '', saleId: sale ? sale.id : '', saleNo: sale ? sale.no : '', amount: amt, pay: el.querySelector('input[name=eM]:checked').value, text: el.querySelector('#eT').value.trim().slice(0, 300) })
-            .then(function () { a.log('argent', a.myName() + ' signale ' + a.fmt(amt) + ' F reçus de ' + c.name + ' (à confirmer par le gérant)'); close(); a.toast('Envoyé à Mandiaye'); })
+            .then(function () { a.log('argent', a.myName() + ' signale ' + a.fmt(amt) + ' F reçus de ' + c.name + ' (à confirmer par le gérant)'); if (window.SU_PUSH) window.SU_PUSH.send('boss', 'Argent reçu : ' + a.fmt(amt) + ' F', a.myName() + ' a reçu ' + a.fmt(amt) + ' F de ' + c.name + '. À confirmer.', '/#/echanges'); close(); a.toast('Envoyé à Mandiaye'); })
             .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
@@ -106,7 +106,7 @@
           if (!c.name) return a.toast('Écrivez le nom du client'); if (t.length < 3) return a.toast('Écrivez ce que le client prend');
           var b = this; b.disabled = true;
           post({ k: 'facture', status: 'ouvert', client: c, clientKey: window.SU_CLIENTS && c.phone ? window.SU_CLIENTS.keyOf(c.phone) : '', text: t, amount: Math.round(+el.querySelector('#eA').value || 0), co: co })
-            .then(function () { a.log('compta', a.myName() + ' demande une facture pour ' + c.name); close(); a.toast('Demande envoyée à Mandiaye'); })
+            .then(function () { a.log('compta', a.myName() + ' demande une facture pour ' + c.name); if (window.SU_PUSH) window.SU_PUSH.send('boss', 'Facture demandée', a.myName() + ' demande une facture pour ' + c.name + ' : ' + t.slice(0, 120), '/#/echanges'); close(); a.toast('Demande envoyée à Mandiaye'); })
             .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
@@ -125,7 +125,7 @@
     el.querySelector('#ecS').onclick = function () {
       var i = el.querySelector('#ecT'), v = i.value.trim().slice(0, 1000); if (!v) return;
       var b = this; b.disabled = true;
-      post(Object.assign({ k: 'msg', t: t, text: v }, extra || {})).then(function () { i.value = ''; b.disabled = false; markSeen(); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+      post(Object.assign({ k: 'msg', t: t, text: v }, extra || {})).then(function () { i.value = ''; b.disabled = false; markSeen(); if (window.SU_PUSH) window.SU_PUSH.send('ech', 'Message de ' + a.myName(), v.slice(0, 200), '/#/echanges'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
     };
   }
   var CHAT = '<div class="card"><div class="card-h">Discussion</div><div class="ech-m" id="ecM"></div><div class="row" style="gap:8px;margin-top:8px"><input class="input grow" id="ecT" maxlength="1000" placeholder="Écrire un message…"><button class="btn" id="ecS">Envoyer</button></div></div>';
