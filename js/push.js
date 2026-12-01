@@ -88,8 +88,7 @@
   function mealLabel(j) { return !j ? 'Repas' : j.done ? 'Repas appelé par ' + (j.done.name || '') + ' à ' + hm(j.done.at) : j.open ? 'Le repas est prêt : prévenir toute l\'équipe' : 'Repas : disponible de 14 h à 17 h'; }
   function tbHtml() {
     var on = MS && MS.open && !MS.done;
-    return '<button type="button" class="tb-su tb-motiv" data-su="motiv" title="Message du jour"><img src="img/logo-su.png" alt=""><span>Message du jour</span></button>' +
-      '<button type="button" class="tb-su tb-meal' + (on ? ' on' : '') + '" data-su="meal" title="' + A().esc(mealLabel(MS)) + '"><span class="tb-mi">🍽️</span><span>Repas</span></button>';
+    return '<button type="button" class="tb-su tb-meal' + (on ? ' on' : '') + '" data-su="meal" title="' + A().esc(mealLabel(MS)) + '"><span class="tb-mi">🍽️</span><span>Repas</span></button>';
   }
   function paintTb() {
     var b = document.querySelector('.tb-meal'); if (!b) return;

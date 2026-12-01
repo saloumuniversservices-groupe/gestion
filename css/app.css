@@ -1206,3 +1206,6 @@ body.su-ro .tb-pos{display:none!important}
 .su-float.su-gone{opacity:0;transform:translateY(12px)}
 @keyframes suIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
 @media (max-width:600px){#suFloat{right:12px;left:12px;bottom:12px;width:auto}}
+/* La recherche garde toujours sa place dans la barre du haut */
+.gs{min-width:240px}
+@media (max-width:900px){.gs{min-width:0}}
