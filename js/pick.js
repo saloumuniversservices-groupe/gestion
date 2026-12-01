@@ -62,13 +62,13 @@
       }).join('') + '<button type="button" class="item tv-row vh-row vh-new" data-vh="new"><div class="grow"><b>➕ Nouveau véhicule</b><div class="small muted">Un véhicule qui n\'est pas dans la liste</div></div></button>';
       var pickV = function (k) {
         st.veh = null; st.vehNew = false;
-        vl.querySelectorAll('.vh-row').forEach(function (x) { x.classList.toggle('on', x.dataset.vh === String(k)); });
+        vl.querySelectorAll('.vh-row').forEach(function (x) { var on = x.dataset.vh === String(k); x.classList.toggle('on', on); var t = x.querySelector('.vh-ok'); if (t) t.textContent = on ? '✓ Choisi' : 'Choisir'; });
         if (k === 'new') { st.vehNew = true; $('.pk-vf').hidden = false; $('.pk-vsum').hidden = true; setF({ plate: '', brand: '', model: '', vin: '', fuel: '' }); F('plate').focus(); }
         else {
           var x = L[+k]; st.veh = x; setF({ plate: x.plate || x.id, brand: x.brand || '', model: x.model || '', vin: x.vin || '', fuel: x.fuel || '' });
           $('.pk-vf').hidden = true; /* la liste reste visible : on peut toujours choisir « Nouveau véhicule » */
           var sm = $('.pk-vsum'); sm.hidden = false;
-          sm.innerHTML = '<div class="note pk-sel"><span class="plate">' + esc(x.plate || x.id) + '</span><span class="grow"><b>' + esc([x.brand, x.model, x.year].filter(Boolean).join(' ') || 'Véhicule') + '</b>' + ([x.fuel, x.vin ? 'VIN ' + x.vin : ''].filter(Boolean).length ? '<br><span class="small">' + esc([x.fuel, x.vin ? 'VIN ' + x.vin : ''].filter(Boolean).join(' · ')) + '</span>' : '') + '</span><button type="button" class="btn sm ghost pk-vmod">Modifier</button></div>';
+          sm.innerHTML = '<button type="button" class="btn sm ghost pk-vmod">✏️ Modifier les informations de ce véhicule</button>';
           sm.querySelector('.pk-vmod').onclick = function () { $('.pk-vf').hidden = false; };
           if (!x.plate) { $('.pk-vf').hidden = false; F('plate').focus(); }
         }

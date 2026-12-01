@@ -1266,3 +1266,7 @@ body.su-ro .tb-pos{display:none!important}
 .co-b{height:auto;padding:12px;display:flex;flex-direction:column;gap:2px}.co-b small{font-weight:500;opacity:.85}
 .co-seg button[data-co="SA"].on{background:#d6322c;color:#fff;border-color:#d6322c}
 .co-seg button[data-co="SUNUS"].on{background:#135d0e;color:#fff;border-color:#135d0e}
+/* Liste des prestations du rendez-vous : s'ouvre sous la case, défile toute seule */
+.pr-list{max-height:260px;overflow:auto;border:1px solid var(--line,#e2e3e6);border-radius:12px;margin-top:6px;background:#fff}
+.pr-list .tv-row{width:100%}
+.pk-vsum .pk-vmod{margin-top:6px}

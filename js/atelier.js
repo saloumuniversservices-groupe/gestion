@@ -973,7 +973,7 @@
     a.sheet('<h2>' + (edit ? 'Fixer le rendez-vous' : waitOnly ? 'Liste d\'attente' : 'Nouveau rendez-vous') + '</h2>' +
       (edit ? '' : '<div class="seg" id="dK"><button type="button" data-k="prevu"' + (mode === 'prevu' ? ' class="on"' : '') + '>Avec une date</button><button type="button" data-k="attente"' + (mode === 'attente' ? ' class="on"' : '') + '>Liste d\'attente (sans date)</button></div>') +
       '<div class="field"><span>Client *</span><div id="dPick"></div></div>' +
-      '<div class="field"><span>Prestations</span><div class="chips" id="dI">' + (x.items || []).map(function (i) { return '<button type="button" class="chip on" data-v="' + esc(i) + '">' + esc(i) + '</button>'; }).join('') + '</div><input class="input" id="dIq" list="dIL" placeholder="Ajouter une prestation du catalogue"><datalist id="dIL"></datalist></div>' +
+      '<div class="field"><span>Prestations</span><div class="chips" id="dI">' + (x.items || []).map(function (i) { return '<button type="button" class="chip on" data-v="' + esc(i) + '">' + esc(i) + '</button>'; }).join('') + '</div><input class="input" id="dIq" autocomplete="off" placeholder="Touchez ici puis choisissez une prestation"><div class="list pr-list" id="dIr" hidden></div></div>' +
       '<label class="field"><span>Motif / remarque</span><input class="input" id="dM" maxlength="160" value="' + esc(x.motif || '') + '" placeholder="Vidange, bruit au freinage…"></label>' +
       '<div id="dDt" class="grid2f"' + (mode === 'attente' && !edit ? ' hidden' : '') + '><label class="field"><span>Date</span><input class="input" id="dD" type="date" value="' + (day && day >= today() ? day : today()) + '"></label><label class="field"><span>Heure</span><input class="input" id="dH" type="time" value="09:00"></label></div>' +
       '<button class="btn full" id="dGo">Enregistrer</button>',
@@ -982,8 +982,20 @@
         var k = $('dK'); if (k) k.onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; mode = b.dataset.k; this.querySelectorAll('[data-k]').forEach(function (y) { y.classList.toggle('on', y === b); }); $('dDt').hidden = mode === 'attente'; };
         if (edit) mode = 'prevu';
         var PK = window.SU_PICK.mount($('dPick'), { vehicle: 'optional', init: P0.clientName || P0.phone ? { name: P0.clientName, phone: P0.phone, plate: P0.plate } : null });
-        labors().then(function (l) { $('dIL').innerHTML = l.map(function (x) { return '<option value="' + esc(x.name) + '">'; }).join(''); });
-        $('dIq').onchange = function () { var v = this.value.trim(); if (!v) return; $('dI').insertAdjacentHTML('beforeend', '<button type="button" class="chip on" data-v="' + esc(v) + '">' + esc(v) + '</button>'); this.value = ''; };
+        /* Prestations : on touche la case, la liste s'ouvre en dessous (sur téléphone la liste du clavier ne marchait pas) ; on touche une ligne et elle est ajoutée. */
+        var LAB = [], addItem = function (v) { v = String(v || '').trim(); if (!v) return; if ([].some.call(el.querySelectorAll('#dI [data-v]'), function (b) { return b.dataset.v === v; })) return; $('dI').insertAdjacentHTML('beforeend', '<button type="button" class="chip on" data-v="' + esc(v) + '">' + esc(v) + ' ✕</button>'); };
+        var showL = function () {
+          var q = $('dIq').value.trim(), nq = q.toLowerCase(), r = $('dIr');
+          var L = LAB.filter(function (m) { return !nq || String(m.name).toLowerCase().indexOf(nq) >= 0; }).slice(0, 30);
+          r.innerHTML = L.map(function (m) { return '<button type="button" class="item tv-row" data-add="' + esc(m.name) + '"><div class="grow"><b>' + esc(m.name) + '</b></div><span class="vh-ok">Ajouter</span></button>'; }).join('') +
+            (q && !L.some(function (m) { return String(m.name).toLowerCase() === nq; }) ? '<button type="button" class="item tv-row" data-add="' + esc(q) + '"><div class="grow"><b>➕ « ' + esc(q) + ' »</b><div class="small muted">Pas dans le catalogue : l\'ajouter quand même</div></div></button>' : '') +
+            (!L.length && !q ? '<div class="empty">Aucune prestation dans le catalogue.</div>' : '');
+          r.hidden = false;
+        };
+        labors().then(function (l) { LAB = l; if (!$('dIr').hidden) showL(); });
+        $('dIq').onfocus = showL; $('dIq').oninput = showL;
+        $('dIq').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); addItem(this.value); this.value = ''; showL(); } };
+        $('dIr').onclick = function (e) { var b = e.target.closest('[data-add]'); if (!b) return; addItem(b.dataset.add); $('dIq').value = ''; $('dIr').hidden = true; $('dIq').blur(); };
         $('dI').onclick = function (e) { var b = e.target.closest('[data-v]'); if (b) b.remove(); };
         $('dGo').onclick = function () {
           var ck = PK.check({ client: true }); if (ck) return a.toast(ck);
