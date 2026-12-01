@@ -129,7 +129,7 @@
         : '<div class="wa-lock">' + (T.lastIn ? 'Ce client n\'a pas écrit depuis plus de 24 heures.' : 'Ce client n\'a pas encore écrit à l\'entreprise.') + ' WhatsApp permet seulement de lui envoyer un message déjà accepté par Meta (rappel de solde, rendez-vous). Dès qu\'il répond, vous pourrez lui écrire librement pendant 24 heures.</div>');
       el.innerHTML = '<div class="wa-ch"><button class="wa-ib" id="waBk" aria-label="Retour à la liste"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="wa-av">' + ini(n) + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(n) + '</b><div class="small muted">' + esc(C.prettyPhone(cur)) + (due ? ' · doit ' + a.fmt(due) + ' F' : '') + '</div></div></div>' + (unk[cur] && a.S.owner ? '<div class="wa-unk"><div>' + (blocked[cur] ? 'Ce numéro est bloqué : il ne peut plus écrire à l\'entreprise.' : 'Ce numéro n\'est pas un client enregistré. Vous seul voyez ses messages.') + '</div><div class="row" style="gap:6px;flex-wrap:wrap">' + (blocked[cur] ? '<button class="btn sm ghost" id="waUb">Débloquer</button>' : '<button class="btn sm" id="waReg">Enregistrer comme client</button><button class="btn sm danger" id="waBl">Bloquer</button>') + '</div></div>' : '') + '<div class="wa-m" id="waM">' + body + '</div>' + foot;
       var M = el.querySelector('#waM'); if (M && !keep) M.scrollTop = M.scrollHeight;
-      el.querySelector('#waBk').onclick = function () { cur = ''; drawChat(); drawList(); };
+      el.querySelector('#waBk').onclick = function () { if (pushed) history.back(); else { cur = ''; drawChat(); drawList(); } };
       var tx = el.querySelector('#waTx'), go = el.querySelector('#waGo');
       if (tx) { tx.value = drafts[cur] || ''; var grow = function () { tx.style.height = 'auto'; tx.style.height = Math.min(140, tx.scrollHeight) + 'px'; }; tx.oninput = grow; grow(); }
       if (go) go.onclick = function () {
@@ -230,7 +230,10 @@
         }).catch(function () { REC = null; a.toast('Le micro est refusé. Autorisez le micro pour ce site, puis réessayez.'); });
       }).catch(function () { a.toast('Impossible de préparer le micro. Vérifiez la connexion.'); });
     };
-    var openChat = function (k) { cur = k; var t = chatOf(k); if (t.lastIn) { SEEN[k] = Math.max(SEEN[k] || 0, t.lastIn); saveSeen(); } drawChat(); drawList(); };
+    /* Sur téléphone, la touche Retour du téléphone ferme la discussion et revient à la liste (au lieu de quitter la page). */
+    var pushed = false, onPop = function () { if (!document.getElementById('waRoot')) { window.removeEventListener('popstate', onPop); return; } if (pushed) { pushed = false; cur = ''; drawChat(); drawList(); } };
+    window.addEventListener('popstate', onPop);
+    var openChat = function (k) { if (!pushed && window.matchMedia && window.matchMedia('(max-width:860px)').matches) { try { history.pushState({ waChat: 1 }, ''); pushed = true; } catch (e) {} } cur = k; var t = chatOf(k); if (t.lastIn) { SEEN[k] = Math.max(SEEN[k] || 0, t.lastIn); saveSeen(); } drawChat(); drawList(); };
     var load = function (quiet) {
       if (!quiet) { failed = ''; data = null; drawList(); }
       C.waCall('/wa/log').then(function (r) { canReply = !!r.reply; failed = ''; data = sort(r.items); unk = {}; (r.unknown || []).forEach(function (n) { if (!names[n]) unk[n] = 1; }); if (cur) { var t = chatOf(cur); if (t.lastIn) { SEEN[cur] = Math.max(SEEN[cur] || 0, t.lastIn); saveSeen(); } } drawList(); if (!document.getElementById('waRoot')) return; drawChat(quiet && !!document.getElementById('waTx') && document.activeElement === document.getElementById('waTx')); })
