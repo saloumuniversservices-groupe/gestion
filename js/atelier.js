@@ -691,13 +691,13 @@
   }
   function rdvMsg(x) {
     var p = rdvParts(x);
-    return 'Bonjour ' + (x.clientName || '') + ',\nC\'est noté, nous vous attendons avec plaisir ' + p.when + ' à l\'atelier, pour ' + p.what + '.\nNotre équipe sera prête à vous accueillir et à bien s\'occuper de votre voiture.\nAdresse : ' + p.address + '.\nUn empêchement ? Dites-le-nous simplement, nous trouverons un autre moment ensemble.\nÀ très bientôt, et merci pour votre confiance.\nSaloum Automobile';
+    return 'Bonjour ' + (x.clientName || '') + ',\nC\'est noté, nous vous attendons avec plaisir ' + p.when + ' à l\'atelier, pour ' + p.what + '.\nNotre équipe sera prête à vous accueillir et à bien s\'occuper de votre voiture.\nAdresse : ' + p.address + '. Pour appeler : ' + (((window.SU_OPTS || {}).wa || {}).reply || 'Mandiaye 77 948 36 90 ou Ablaye 77 537 40 30') + '.\nUn empêchement ? Dites-le-nous simplement, nous trouverons un autre moment ensemble.\nÀ très bientôt, et merci pour votre confiance.\nSaloum Automobile';
   }
   /* Envoi tout seul depuis le numéro de l'entreprise. Si cela ne passe pas, on propose le bouton WhatsApp du téléphone. */
   function rdvAuto(x, id) {
     var a = A(), W = ((window.SU_OPTS || {}).wa || {}), wa = keyOf(x.phone), p = rdvParts(x);
     if (!W.phoneId || !window.SU_CLIENTS || !window.SU_CLIENTS.waCall || !/^221\d{9}$/.test(wa)) return Promise.reject({ error: 'pas prêt' });
-    return window.SU_CLIENTS.waCall('/wa/rdv', { phoneId: W.phoneId, to: wa, name: x.clientName, when: p.when, what: p.what, address: p.address }).then(function (r) {
+    return window.SU_CLIENTS.waCall('/wa/rdv', { phoneId: W.phoneId, to: wa, name: x.clientName, when: p.when, what: p.what, address: p.address, contact: W.reply || '' }).then(function (r) {
       if (id) a.db.collection('appointments').doc(id).update({ waSent: Date.now(), waId: (r && r.id) || '' }).catch(function () {});
       return r;
     });

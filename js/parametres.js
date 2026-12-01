@@ -72,7 +72,7 @@
         html = '<div class="card list">' + F.map(function (f) { return '<div class="item" style="align-items:flex-start"><div class="grow"><b>' + f[1] + '</b><div class="small muted">' + f[2] + '</div></div>' + sw('op_' + f[0], opts[f[0]] !== false) + '</div>'; }).join('') + '</div>' +
           '<div class="card pad">' + field('op_cap', 'Voitures reçues en même temps à l\'atelier (rendez-vous à la même heure)', opts.rdvCap || 0, ' type="number" min="0" max="50" inputmode="numeric"') + '<div class="small muted">0 = pas de limite. Si vous écrivez par exemple 3, le logiciel prévient seulement quand un 4e rendez-vous est pris à la même heure ; on peut quand même confirmer.</div></div>';
       } else if (tab === 'rappels') {
-        var W = Object.assign({ on: false, days: [1], dates: [], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: '77 948 36 90' }, opts.wa || {});
+        var W = Object.assign({ on: false, days: [1], dates: [], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: 'Mandiaye 77 948 36 90 ou Ablaye 77 537 40 30' }, opts.wa || {});
         html = '<div class="note">' + a.I.shield + '<span>Le logiciel calcule tout seul ce que chaque client doit, puis envoie ce message court depuis le <b>numéro des rappels</b>. Chaque envoi est noté dans la fiche du client et dans le Journal. Les habitudes de paiement ne sont jamais envoyées.</span></div>' +
           '<div class="card pad"><div class="small muted" style="margin-bottom:4px">Message envoyé (modèle validé par Meta)</div><div class="note" style="display:block;white-space:pre-line">Bonjour <b>Nom du client</b>,\nPetit rappel amical : il reste <b>montant</b> F à régler sur votre compte chez nous. Votre paiement nous aide à continuer à bien vous servir.\nPour toute question : <b>' + esc(W.reply) + '</b>.\nMerci pour votre confiance.\n<span class="muted">Saloum Univers Services Groupe</span></div></div>' +
           '<div class="card list"><div class="item"><div class="grow"><b>Envoi automatique</b><div class="small muted" id="waHow">Les jours, les dates et l\'heure choisis.</div></div>' + sw('waOn', W.on) + '</div><div class="item" style="display:block"><div id="waAuto" class="small muted">Lecture de l\'état de l\'envoi automatique…</div></div></div>' +
@@ -81,7 +81,7 @@
           '<div class="grid2f">' + field('waHour', 'À partir de (heure)', W.hour, ' type="number" min="6" max="21" inputmode="numeric"') +
           '<label class="field"><span>Ne pas relancer un client relancé depuis moins de</span><select class="input" id="waSkip">' + [[3, '3 jours'], [7, '7 jours'], [14, '14 jours'], [30, '30 jours']].map(function (o) { return '<option value="' + o[0] + '"' + (+W.skip === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div>' +
           '<div class="field"><span>Clients concernés</span><div class="seg" data-seg="waScope"><button type="button" data-m="retard" class="' + (W.scope !== 'tous' ? 'on' : '') + '">En retard (+30 jours)</button><button type="button" data-m="tous" class="' + (W.scope === 'tous' ? 'on' : '') + '">Tous ceux qui doivent</button></div></div></div>' +
-          '<div class="card pad stack">' + field('waReply', 'Numéro où les clients répondent (écrit dans le message)', W.reply, ' type="tel"') +
+          '<div class="card pad stack">' + field('waReply', 'Qui appeler : noms et numéros écrits dans les messages aux clients', W.reply, ' type="text" maxlength="80"') +
           field('waPid', 'Identifiant du numéro d\'envoi chez Meta (Phone number ID)', W.phoneId, ' inputmode="numeric" placeholder="ex. 1419529554582452"') +
           '<div class="small muted">Pour changer de numéro d\'envoi : ajoutez d\'abord le nouveau numéro chez Meta (code par SMS), puis collez ici son identifiant.</div>' +
           '<div class="row" style="gap:8px;flex-wrap:wrap"><span id="waSt" class="badge grey">Vérification du branchement…</span></div>' +
@@ -131,7 +131,7 @@
           if (!/^221\d{9}$/.test(d)) return a.toast('Entrez un numéro sénégalais');
           var pid = $('waPid').value.replace(/\D/g, ''); if (!pid) return a.toast('Entrez l\'identifiant du numéro d\'envoi');
           var b = this; b.disabled = true; b.textContent = 'Envoi…';
-          window.SU_CLIENTS.waCall('/wa/send', { phoneId: pid, to: d, name: a.myName() || 'Test', amount: 1000, reply: $('waReply').value.trim() || '77 948 36 90' })
+          window.SU_CLIENTS.waCall('/wa/send', { phoneId: pid, to: d, name: a.myName() || 'Test', amount: 1000, reply: $('waReply').value.trim() || 'Mandiaye 77 948 36 90 ou Ablaye 77 537 40 30' })
             .then(function () { a.toast('Test envoyé : regardez WhatsApp'); }).catch(function (e) { a.toast('Échec : ' + (e.error || 'erreur')); })
             .then(function () { b.disabled = false; b.textContent = 'Envoyer un test'; });
         };
@@ -168,7 +168,7 @@
           if ($('waOn').checked && !pid) return a.toast('Entrez l\'identifiant du numéro d\'envoi');
           var dates = []; el.querySelectorAll('[data-wm]').forEach(function (c) { if (c.checked) dates.push(+c.dataset.wm); });
           if ($('waOn').checked && !days.length && !dates.length) return a.toast('Choisissez au moins un jour ou une date');
-          if ($('waReply').value.replace(/\D/g, '').length < 9) return a.toast('Entrez le numéro où les clients répondent');
+          if ($('waReply').value.replace(/\D/g, '').length < 9) return a.toast('Entrez le numéro que les clients peuvent appeler');
           var sc = el.querySelector('[data-seg="waScope"] .on');
           var docWa = { wa: Object.assign({}, opts.wa || {}, { on: $('waOn').checked, days: days, dates: dates, server: el.dataset.waServer === '1', hour: Math.min(21, Math.max(6, Math.round(+$('waHour').value || 10))), skip: +$('waSkip').value || 7, scope: sc ? sc.dataset.m : 'retard', phoneId: pid, reply: $('waReply').value.trim() }) };
         } else {

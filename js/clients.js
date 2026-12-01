@@ -59,7 +59,7 @@
   }
   /* Rappels WhatsApp automatiques : envoyés par le relais avec le numéro d'envoi choisi dans Paramètres. */
   var RELAY = 'https://saloum-envoi.mbow72816.workers.dev';
-  function waCfg() { return Object.assign({ on: false, days: [1], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: '77 948 36 90' }, (window.SU_OPTS || {}).wa || {}); }
+  function waCfg() { return Object.assign({ on: false, days: [1], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: 'Mandiaye 77 948 36 90 ou Ablaye 77 537 40 30' }, (window.SU_OPTS || {}).wa || {}); }
   function waCall(path, body) {
     return firebase.auth().currentUser.getIdToken().then(function (tok) {
       return fetch(RELAY + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) } : { headers: { Authorization: 'Bearer ' + tok } });

@@ -257,6 +257,9 @@ const fill = (t, a) => t.replace(/\{\{(\d)\}\}/g, (m, i) => a[+i - 1] || '');
 async function waNote(env, ev) {
   try { await env.MEDIA.put('wa-log/' + (await hookKey(env)) + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [ev] }), { httpMetadata: { contentType: 'application/json' } }); } catch (e) {}
 }
+/* Qui appeler, écrit dans les messages aux clients : les deux noms et numéros que les clients connaissent. */
+const CONTACT = 'Mandiaye 77 948 36 90 ou Ablaye 77 537 40 30';
+const contact = v => clean(String(v || '').replace(/[^\dA-Za-zÀ-ÿ ,.'-]/g, ' '), 80) || CONTACT;
 async function sendReminder(env, phoneId, to, name, amount, reply, by) {
   const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', {
     method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
@@ -302,7 +305,7 @@ async function fsQuery(tok, coll, fields, where) {
   if (!r.ok) throw new Error('lecture ' + coll + ' ' + r.status);
   return (await r.json()).filter(x => x.document).map(x => { const o = { id: x.document.name.split('/').pop() }; Object.keys(x.document.fields || {}).forEach(k => { o[k] = fsVal(x.document.fields[k]); }); return o; });
 }
-function waConf(f) { const w = (f && f.wa && fsVal(f.wa)) || {}; return Object.assign({ on: false, days: [1], dates: [], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: '77 948 36 90' }, w); }
+function waConf(f) { const w = (f && f.wa && fsVal(f.wa)) || {}; return Object.assign({ on: false, days: [1], dates: [], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: CONTACT }, w); }
 function keyOfPhone(p) { let d = String(p || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
 /* Même calcul que le logiciel (clients.js : debtsOnce + relQueue). */
 async function autoQueue(env, W) {
@@ -339,7 +342,7 @@ async function autoBatch(env, W, st, manual) {
   let stop = false;
   for (const c of part) {
     if (stop) break;
-    const name = clean(c.name, 60) || 'cher client', reply = String(W.reply || '77 948 36 90').replace(/[^\d ]/g, '').trim().slice(0, 20);
+    const name = clean(c.name, 60) || 'cher client', reply = contact(W.reply);
     const x = await sendReminder(env, String(W.phoneId).replace(/\D/g, ''), c.key, name, Math.round(c.due), reply);
     st.done.push(c.key);
     if (x.ok) {
@@ -455,7 +458,7 @@ async function waRoutes(req, env, url, origin) {
     if (!env.WA_TOKEN) return out({ error: 'non configuré' }, 503, origin);
     const b = await req.json().catch(() => ({}));
     const phoneId = String(b.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''), to = String(b.to || '').replace(/\D/g, '');
-    const name = clean(b.name, 60) || 'cher client', when = clean(b.when, 60), what = clean(b.what, 120) || 'votre véhicule', addr = clean(b.address, 120) || 'Cité Keur Gorgui, Dakar';
+    const name = clean(b.name, 60) || 'cher client', when = clean(b.when, 60), what = clean(b.what, 120) || 'votre véhicule', addr = (clean(b.address, 120) || 'Cité Keur Gorgui, Dakar') + '. Pour appeler : ' + contact(b.contact);
     if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
     if (!/^221\d{9}$/.test(to)) return out({ error: 'numéro client' }, 400, origin);
     if (when.length < 5) return out({ error: 'date' }, 400, origin);
@@ -587,7 +590,7 @@ async function waRoutes(req, env, url, origin) {
     const b = await req.json().catch(() => ({}));
     const phoneId = String(b.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''), to = String(b.to || '').replace(/\D/g, '');
     const name = String(b.name || '').replace(/[\n\r\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 60) || 'cher client';
-    const amount = Math.round(+b.amount || 0), reply = String(b.reply || '77 948 36 90').replace(/[^\d ]/g, '').trim().slice(0, 20);
+    const amount = Math.round(+b.amount || 0), reply = contact(b.reply);
     if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
     if (!/^221\d{9}$/.test(to)) return out({ error: 'numéro client' }, 400, origin);
     if (!(amount > 0) || amount > 1e9) return out({ error: 'montant' }, 400, origin);
