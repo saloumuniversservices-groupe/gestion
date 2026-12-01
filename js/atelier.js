@@ -196,8 +196,13 @@
           a.db.collection('vehicles').where('clientKey', '==', key).get().then(function (q) {
             var L = []; q.forEach(function (d) { var v = d.data(); v.id = d.id; L.push(v); });
             if (!L.length) { box.innerHTML = '<div class="small muted" style="margin:4px 0 8px">Aucun véhicule connu pour ce client : écrivez le véhicule ci-dessous.</div>'; return; }
-            box.innerHTML = '<div class="small" style="margin:4px 0 6px"><b>Ses véhicules :</b> touchez pour remplir</div><div class="chips">' + L.map(function (v, i) { return '<button type="button" class="chip" data-vh="' + i + '">' + esc([v.brand, v.model].filter(Boolean).join(' ') || 'Véhicule') + ' · ' + esc(v.plate || v.id) + '</button>'; }).join('') + '</div>';
-            box.querySelectorAll('[data-vh]').forEach(function (b) { b.onclick = function () { var v = L[+b.dataset.vh]; box.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); $('nP').value = v.plate || v.id; $('nP').onchange(); }; });
+            box.innerHTML = '<label class="field"><span>Véhicule du client</span><select class="input" id="nVs"><option value="">Choisir son véhicule…</option>' + L.map(function (v, i) { return '<option value="' + i + '">' + esc((v.plate || v.id) + ' — ' + ([v.brand, v.model, v.year].filter(Boolean).join(' ') || 'Véhicule')) + '</option>'; }).join('') + '<option value="new">➕ Nouveau véhicule</option></select></label>';
+            $('nVs').onchange = function () {
+              var v = this.value; if (v === '') return;
+              if (v === 'new') { ['nP', 'nB', 'nM', 'nY', 'nV', 'nG', 'nK'].forEach(function (i) { $(i).value = ''; }); $('nFound').textContent = 'Nouveau véhicule : écrivez l\'immatriculation.'; $('nP').focus(); return; }
+              var x = L[+v]; ['nB', 'nM', 'nY', 'nV', 'nG'].forEach(function (i) { $(i).value = ''; }); $('nP').value = x.plate || x.id; $('nP').onchange();
+            };
+            if (L.length === 1) { $('nVs').value = '0'; $('nVs').onchange(); }
           }).catch(function () {});
         };
         var pickClient = function (c) {
