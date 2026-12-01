@@ -174,6 +174,11 @@ async function waHook(req, env, url, ctx) {
 /* Deuxième texte, plus court : envoyé à Meta en plus du premier. Le premier des deux qui est accepté sert. */
 const RDV2_TEXT = 'Bonjour {{1}},\nNous vous confirmons votre rendez-vous à l\'atelier {{2}}, pour {{3}}.\nNous serons prêts à vous recevoir.\nAdresse : {{4}}.\nEn cas d\'empêchement, écrivez-nous ici et nous trouverons un autre moment.\nMerci pour votre confiance.';
 const RDV_NAMES = ['rdv_accueil', 'rdv_confirmation'];
+/* Messages que l'équipe fait partir du numéro de l'entreprise, sans jamais écrire elle-même au client. */
+const PRET_TEXT = 'Bonjour {{1}},\nBonne nouvelle : votre véhicule {{2}} est prêt. Vous pouvez venir le récupérer à l\'atelier.\nAdresse : {{3}}.\nMerci pour votre confiance.';
+const DOC_TEXT = 'Bonjour {{1}},\nVoici votre document : {{2}}.\nPour toute question : {{3}}.\nMerci pour votre confiance.';
+/* Petit PDF d'exemple, demandé par Meta pour accepter un message qui contient un document. */
+const SAMPLE_PDF = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 144]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length 52>>stream\nBT /F1 14 Tf 20 70 Td (Facture F-0001 exemple) Tj ET\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n';
 const RDV_TEXT = 'Bonjour {{1}},\nC\'est noté, nous vous attendons avec plaisir {{2}} à l\'atelier, pour {{3}}.\nNotre équipe sera prête à vous accueillir et à bien s\'occuper de votre voiture.\nAdresse : {{4}}.\nUn empêchement ? Dites-le-nous simplement, nous trouverons un autre moment ensemble.\nÀ très bientôt, et merci pour votre confiance.';
 // Toute personne de l'équipe encore active peut envoyer le message d'accueil d'un rendez-vous qu'elle vient d'enregistrer.
 async function waStaff(email, tok) {
@@ -379,6 +384,7 @@ async function waRoutes(req, env, url, origin) {
     const lg = await waLog(env), f = firsts(lg.items), nums = Object.keys(f.fin), known = await knownOf(env, nums, f.fin, f.fout), unknown = nums.filter(n => !known.has(n));
     const boss = OWNERS.includes(who.email.toLowerCase());
     /* Les messages des inconnus ne sortent du relais que pour le gérant. */
+    if (!boss) lg.items = lg.items.map(it => Object.assign({}, it, { ev: (it.ev || []).filter(e => e.k !== 'ask' && e.k !== 'askdone') }));
     if (!boss && unknown.length) lg.items = lg.items.map(it => Object.assign({}, it, { ev: (it.ev || []).filter(e => !((e.k === 'msg' && unknown.includes(String(e.from))) || ((e.k === 'out' || e.k === 'status') && unknown.includes(String(e.to))))) }));
     return out(Object.assign(lg, { reply: ro.reply }, boss ? { unknown } : {}), 200, origin);
   }
@@ -452,6 +458,57 @@ async function waRoutes(req, env, url, origin) {
       }
     } catch (e) { return out({ error: String(e.message || e).slice(0, 200) }, 502, origin); }
     return out({ error: 'chemin' }, 404, origin);
+  }
+  /* L'équipe fait prévenir un client depuis le numéro de l'entreprise : « véhicule prêt », ou un document (facture, devis, relevé).
+     Elle ne choisit pas le texte. Si Meta n'a pas encore accepté le message, la demande attend chez le gérant (Messages WhatsApp). */
+  if (req.method === 'POST' && url.pathname === '/wa/notify') {
+    if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
+    if (!env.WA_TOKEN) return out({ error: 'non configuré' }, 503, origin);
+    const boss = OWNERS.includes(who.email.toLowerCase()), key = await hookKey(env);
+    const isPdf = (req.headers.get('Content-Type') || '').split(';')[0] === 'application/pdf';
+    let b = {}, buf = null;
+    if (isPdf) { url.searchParams.forEach((v, k) => { b[k] = v; }); buf = await req.arrayBuffer(); if (buf.byteLength > 5e6) return out({ error: 'trop lourd' }, 413, origin); if (new TextDecoder().decode(new Uint8Array(buf, 0, 4)) !== '%PDF') return out({ error: 'type' }, 415, origin); }
+    else b = await req.json().catch(() => ({}));
+    /* Le gérant renvoie une demande en attente : on reprend ce qui avait été demandé. */
+    if (b.ask) {
+      if (!boss) return out({ error: 'refusé' }, 403, origin);
+      const lg = await waLog(env); let A = null; lg.items.forEach(it => (it.ev || []).forEach(e => { if (e.k === 'ask' && e.id === b.ask) A = e; }));
+      if (!A) return out({ error: 'demande introuvable' }, 404, origin);
+      if (b.done) { await waNote(env, { k: 'askdone', id: A.id, by: who.email.toLowerCase(), t: Math.floor(Date.now() / 1000) }); return out({ ok: true }, 200, origin); }
+      b = Object.assign({}, A, { ask: A.id });
+      if (A.kind === 'doc' && A.media) { const o = await env.MEDIA.get('wa-media/' + key + '/' + A.media); if (!o) return out({ error: 'document plus disponible' }, 404, origin); buf = await o.arrayBuffer(); }
+    }
+    const kind = b.kind === 'doc' ? 'doc' : 'pret', phoneId = String(b.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''), to = String(b.to || '').replace(/\D/g, '').replace(/^(\d{9})$/, '221$1');
+    const name = clean(b.name, 60) || 'cher client', plate = clean(b.plate, 40) || 'votre véhicule', title = clean(b.title, 60) || 'votre document', addr = 'Cité Keur Gorgui rue 9 lot 14, Dakar. Pour appeler : ' + contact(b.contact);
+    if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
+    if (!/^221\d{9}$/.test(to)) return out({ error: 'numéro client' }, 400, origin);
+    if (kind === 'doc' && !buf) return out({ error: 'document manquant' }, 400, origin);
+    let comps, tname, text, mid = '';
+    if (kind === 'pret') { tname = 'vehicule_pret'; comps = [{ type: 'body', parameters: [name, plate, addr].map(t => ({ type: 'text', text: t })) }]; text = fill(PRET_TEXT, [name, plate, addr]); }
+    else {
+      const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'application/pdf'); fd.append('file', new Blob([buf], { type: 'application/pdf' }), (title.replace(/[^A-Za-z0-9_-]+/g, '-') || 'document') + '.pdf');
+      const up = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd }); const uj = await up.json().catch(() => ({})); mid = uj.id || '';
+      tname = 'document_client'; comps = [{ type: 'header', parameters: [{ type: 'document', document: { id: mid, filename: (title.replace(/[^A-Za-z0-9_-]+/g, '-') || 'document') + '.pdf' } }] }, { type: 'body', parameters: [name, title, contact(b.contact)].map(t => ({ type: 'text', text: t })) }];
+      text = fill(DOC_TEXT, [name, title, contact(b.contact)]);
+    }
+    let r = null, d = {};
+    if (kind === 'pret' || mid) {
+      r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: tname, language: { code: 'fr' }, components: comps } }) });
+      d = await r.json().catch(() => ({}));
+    }
+    if (r && r.ok) {
+      const id = (d.messages && d.messages[0] && d.messages[0].id) || '';
+      await waNote(env, { k: 'out', id, to, text, type: kind === 'doc' ? 'document' : 'text', by: who.email.toLowerCase(), tpl: kind, t: Math.floor(Date.now() / 1000) });
+      if (b.ask) await waNote(env, { k: 'askdone', id: b.ask, by: who.email.toLowerCase(), t: Math.floor(Date.now() / 1000) });
+      return out({ ok: true, sent: true }, 200, origin);
+    }
+    /* Pas encore possible (Meta n'a pas accepté le message, ou autre refus) : la demande attend chez le gérant. */
+    const why = (d.error && (d.error.error_user_msg || d.error.message)) || (kind === 'doc' && !mid ? 'envoi du document refusé' : 'refusé');
+    if (b.ask) return out({ error: why, code: d.error && d.error.code }, 502, origin);
+    const askId = 'ask-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6); let media = '';
+    if (kind === 'doc') { media = askId; await env.MEDIA.put('wa-media/' + key + '/' + askId, buf, { httpMetadata: { contentType: 'application/pdf' } }); }
+    await waNote(env, { k: 'ask', id: askId, kind, to, name, plate: kind === 'pret' ? plate : undefined, title: kind === 'doc' ? title : undefined, media: media || undefined, text, why: String(why).slice(0, 160), by: who.email.toLowerCase(), byName: clean(b.byName, 60), t: Math.floor(Date.now() / 1000) });
+    return out({ ok: true, queued: true }, 200, origin);
   }
   if (req.method === 'POST' && url.pathname === '/wa/rdv') {
     if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
@@ -572,6 +629,25 @@ async function waRoutes(req, env, url, origin) {
     }
     if (req.method === 'POST' && url.pathname === '/wa/setup/template') {
       const f = await findWaba(); if (!f.waba) return out({ error: 'numéro introuvable', ...f }, 404, origin);
+      if (b.which === 'pret') {
+        const r3 = await g(f.waba.id + '/message_templates', 'POST', { name: 'vehicule_pret', language: 'fr', category: 'UTILITY', components: [
+          { type: 'BODY', text: PRET_TEXT, example: { body_text: [['Moussa Diop', 'DK-1234-A', 'Cité Keur Gorgui rue 9 lot 14, Dakar. Pour appeler : Mandiaye 77 948 36 90']] } },
+          { type: 'FOOTER', text: 'Saloum Automobile' }] });
+        return out(r3.ok ? { ok: true, id: r3.data.id, status: r3.data.status } : { error: err(r3) }, r3.ok ? 200 : 502, origin);
+      }
+      if (b.which === 'doc') {
+        /* Meta demande un exemple de document : on l'envoie d'abord, puis on soumet le modèle. */
+        const pdf = new TextEncoder().encode(SAMPLE_PDF), app = await g('app'); if (!app.ok || !app.data.id) return out({ error: 'application' }, 502, origin);
+        const up = await fetch('https://graph.facebook.com/v21.0/' + app.data.id + '/uploads?file_length=' + pdf.byteLength + '&file_type=application%2Fpdf', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN } });
+        const uj = await up.json().catch(() => ({})); if (!uj.id) return out({ error: 'exemple', det: (uj.error && uj.error.message) || '' }, 502, origin);
+        const hr = await fetch('https://graph.facebook.com/v21.0/' + uj.id, { method: 'POST', headers: { Authorization: 'OAuth ' + env.WA_TOKEN, file_offset: '0' }, body: pdf });
+        const hj = await hr.json().catch(() => ({})); if (!hj.h) return out({ error: 'exemple refusé', det: (hj.error && hj.error.message) || '' }, 502, origin);
+        const r4 = await g(f.waba.id + '/message_templates', 'POST', { name: 'document_client', language: 'fr', category: 'UTILITY', components: [
+          { type: 'HEADER', format: 'DOCUMENT', example: { header_handle: [hj.h] } },
+          { type: 'BODY', text: DOC_TEXT, example: { body_text: [['Moussa Diop', 'Facture F-0001', 'Mandiaye 77 948 36 90 ou Ablaye 77 537 40 30']] } },
+          { type: 'FOOTER', text: 'Saloum Univers Services Groupe' }] });
+        return out(r4.ok ? { ok: true, id: r4.data.id, status: r4.data.status } : { error: err(r4) }, r4.ok ? 200 : 502, origin);
+      }
       if (b.which === 'rdv' || b.which === 'rdv2') {
         const r2 = await g(f.waba.id + '/message_templates', 'POST', { name: b.which === 'rdv2' ? 'rdv_confirmation' : 'rdv_accueil', language: 'fr', category: 'UTILITY', components: [
           { type: 'BODY', text: b.which === 'rdv2' ? RDV2_TEXT : RDV_TEXT, example: { body_text: [['Moussa Diop', 'le 02/12/2026 à 10:00', 'votre véhicule DK-1234-A (vidange)', 'Cité Keur Gorgui, Dakar']] } },

@@ -1122,3 +1122,9 @@ body.db-rp-on .db-rw:has(>.db-rp:not([hidden])){z-index:70}
 
 /* Dans une fenêtre, les blocs gardent leur hauteur (la fenêtre défile au lieu de les écraser). */
 .sheet>*{flex-shrink:0}
+
+/* Sans la case « Contact avec les clients » : aucun bouton WhatsApp ni Appeler vers un client (les fournisseurs restent). */
+body.su-nocontact a[href^="https://wa.me/"]:not([data-sup]),body.su-nocontact a[href^="tel:"]:not([data-sup]){display:none!important}
+
+.wa-askb{display:flex;align-items:center;gap:8px;width:calc(100% - 24px);margin:10px 12px 0;padding:10px 12px;border:1px solid #efd9a8;background:#fbefd9;color:#6b4204;border-radius:12px;font:inherit;cursor:pointer;text-align:left}
+.wa-askb b{background:#b3541e;color:#fff;border-radius:11px;min-width:22px;padding:1px 7px;text-align:center}

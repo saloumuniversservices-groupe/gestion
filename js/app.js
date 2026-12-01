@@ -46,7 +46,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '198';
+  var APP_V = '199';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -119,7 +119,7 @@
     if (!u) { S.user = null; return renderLogin(); }
     S.user = u; S.email = (u.email || '').toLowerCase(); S.owner = !!OWNERS[S.email]; S.manager = S.owner; S.staff = null;
     if (!u.emailVerified) return signOut('Ce compte Google n\'est pas vérifié.');
-    if (S.owner) { firstLogin(); return startApp(); }
+    if (S.owner) { firstLogin(); applyContact(); return startApp(); }
     // Personnel : la fiche doit exister et être active. On l'écoute : un retrait coupe l'accès tout de suite.
     var first = true;
     var un = db.collection('staff').doc(S.email).onSnapshot(function (snap) {
@@ -127,7 +127,7 @@
       if (!d || d.active !== true) {
         return signOut(first ? 'L\'adresse ' + esc(S.email) + ' n\'a pas été invitée, ou son accès a été retiré.' : 'Votre accès a été retiré par le gérant.');
       }
-      var wasNull = !S.staff; S.staff = d;
+      var wasNull = !S.staff; S.staff = d; applyContact();
       /* Chef d'entreprise (ex. le grand frère) : mêmes droits que le gérant, sauf l'équipe et les paramètres. */
       S.owner = d.role === 'direction' && (d.perms || []).indexOf('patron') >= 0;
       if (first) { first = false; firstLogin(); startApp(); }
@@ -192,7 +192,7 @@
       { label: 'Liste des clients', solo: 'Clients', href: 'clients', show: ok('clients') },
       { label: 'Ajouter client', href: 'clients', go: 'cAdd', show: ok('clients') },
       { label: 'Relances', href: 'clients/relance', show: ok('clients') },
-      { label: 'Messages WhatsApp', href: 'wamsg', show: !!S.owner || !!(S.staff && S.staff.waReply) }, /* le gérant, et seulement ceux qu'il a autorisés un par un */
+      { label: 'Messages WhatsApp', href: 'wamsg', show: !!S.manager || !!(S.staff && S.staff.waReply) }, /* le gérant, et seulement ceux qu'il a autorisés un par un */
       { label: 'Doublons à vérifier', href: 'clients/doublons', show: ok('clients') && S.owner }]);
     grp('stock', 'Produits et stock', I.cube, [
       { label: 'Liste des produits', solo: 'Produits et stock', href: 'stock', show: ok('stock') },
@@ -282,6 +282,7 @@
   /* Bouton « Envoyer le lien de paiement » : en mode automatique, Wave prépare un lien avec le montant déjà rempli. */
   var RELAY = 'https://saloum-envoi.mbow72816.workers.dev';
   function sendPayLink(x) {
+    if (!canContact()) { toast('Le contact avec les clients passe par le numéro de l\'entreprise.'); return; }
     var w = ((window.SU_SHOP && window.SU_SHOP.pay) || {}).wave || {}, d = String(x.phone || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d;
     var win = window.open('', '_blank');
     var go = function (msg) { var u = 'https://wa.me/' + d + '?text=' + encodeURIComponent(msg); if (win) win.location.href = u; else location.href = u; };
@@ -888,7 +889,7 @@
       (toDate(s.lastSeen) ? ' · vu le ' + esc(D_DAY.format(toDate(s.lastSeen))) : '') + '</div>' +
       '<div class="field"><span>Sa tâche</span><div class="roles">' + roleChoices(s.role) + '</div></div>' + permBox(s.perms) +
       '<label class="field"><span>Lieu de travail</span><select class="input" id="mSite">' + siteOptions(s.site) + '</select></label>' +
-      '<label class="choice"><input type="checkbox" id="mWa"' + (s.waReply ? ' checked' : '') + '><span><b style="font-size:14px">Messages WhatsApp</b><br><span class="small muted">Sans cette case, cette personne n\'a aucun accès aux messages des clients. Avec, elle peut les lire et leur répondre au nom de l\'entreprise</span></span></label>' +
+      '<label class="choice"><input type="checkbox" id="mWa"' + (s.waReply ? ' checked' : '') + '><span><b style="font-size:14px">Contact avec les clients</b><br><span class="small muted">Sans cette case : numéros des clients masqués, pas de bouton WhatsApp ni Appeler, pas de Messages WhatsApp ; les messages au client partent du numéro de l\'entreprise. Avec : elle voit les numéros, appelle, écrit et lit les Messages WhatsApp au nom de l\'entreprise</span></span></label>' +
       '<button class="btn full" id="mSave">Enregistrer</button>' +
       (s.status !== 'actif' ? '<button class="btn ghost full" id="mShare">Renvoyer le lien d\'invitation</button>' : '') +
       '<button class="btn danger full" id="mDel">' + (s.status === 'actif' ? 'Retirer l\'accès' : 'Annuler l\'invitation') + '</button>' +
@@ -904,7 +905,7 @@
           var waR = !!el.querySelector('#mWa').checked;
           if (role === s.role && site === s.site && JSON.stringify(perms) === JSON.stringify(s.perms || []) && waR === !!s.waReply) return close();
           db.collection('staff').doc(s.email).update({ role: role, site: site, email: s.email, perms: perms, waReply: waR }).then(function () {
-            if (waR !== !!s.waReply) log('equipe', myName() + (waR ? ' a autorisé ' : ' a retiré à ') + (s.name || s.email) + (waR ? ' à répondre aux clients sur WhatsApp' : ' le droit de répondre aux clients sur WhatsApp'), { email: s.email });
+            if (waR !== !!s.waReply) log('equipe', myName() + (waR ? ' a autorisé ' : ' a retiré à ') + (s.name || s.email) + (waR ? ' à contacter les clients' : ' le droit de contacter les clients'), { email: s.email });
             if (role === 'direction' && JSON.stringify(perms) !== JSON.stringify(s.perms || [])) log('equipe', myName() + ' a choisi ce que voit ' + (s.name || s.email) + ' : ' + perms.filter(function (p) { return p !== 'comptable'; }).map(function (p) { return PERMS.filter(function (x) { return x[0] === p; })[0][1]; }).join(', '), { email: s.email });
             if (role !== s.role) log('equipe', myName() + ' a changé la tâche de ' + (s.name || s.email) + ' : ' + ((ROLES[s.role] || {}).label || s.role) + ' → ' + ROLES[role].label, { email: s.email });
             if (site !== s.site) log('equipe', myName() + ' a changé le lieu de ' + (s.name || s.email) + ' : ' + site, { email: s.email });
@@ -1072,7 +1073,53 @@
   }
 
   // ---------- Outils partagés avec les modules (stock, commandes, caisse) ----------
+  /* Contact avec les clients : le gérant, et seulement les personnes qu'il a cochées dans Équipe.
+     Pour les autres : pas de bouton WhatsApp ni Appeler vers un client, les numéros des clients sont masqués,
+     et les messages au client partent du numéro de l'entreprise (« Prévenir le client »). Les fournisseurs ne sont pas concernés. */
+  function canContact() { return !!S.manager || !!(S.staff && S.staff.waReply); }
+  var COMPANY_NUMS = ['779483690', '775374030', '766289624', '762600792', '777281699'];
+  var PH_RX = /(?:\+?221[\s.]?|\b)(7[05678])[\s.]?(\d{3})[\s.]?(\d{2})[\s.]?(\d{2})\b/g;
+  function maskText(t) { return t.replace(PH_RX, function (m, a, b, c, d) { return COMPANY_NUMS.indexOf(a + b + c + d) >= 0 ? m : a + ' ••• •• ' + d; }); }
+  function maskNode(root) {
+    if (!root || canContact() || /^#\/achats/.test(location.hash)) return;
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: function (n) { var p = n.parentNode; if (!p || /^(SCRIPT|STYLE|TEXTAREA|INPUT|OPTION)$/.test(p.nodeName) || (p.closest && p.closest('[data-sup],[contenteditable]'))) return NodeFilter.FILTER_REJECT; return /\d{2}/.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP; } }), n, l = [];
+    while ((n = w.nextNode())) l.push(n);
+    l.forEach(function (x) { PH_RX.lastIndex = 0; if (PH_RX.test(x.nodeValue)) { PH_RX.lastIndex = 0; x.nodeValue = maskText(x.nodeValue); } });
+  }
+  var maskObs = null;
+  function applyContact() {
+    var no = !canContact(); document.body.classList.toggle('su-nocontact', no);
+    if (no && !maskObs && window.MutationObserver) {
+      maskObs = new MutationObserver(function (ms) { ms.forEach(function (m) { if (m.type === 'characterData') maskNode(m.target.parentNode); else m.addedNodes.forEach(function (x) { maskNode(x.nodeType === 3 ? x.parentNode : x); }); }); });
+      maskObs.observe(document.body, { childList: true, subtree: true, characterData: true }); maskNode(document.body);
+    } else if (!no && maskObs) { maskObs.disconnect(); maskObs = null; }
+  }
+  /* Ouvrir WhatsApp vers un client : bloqué sans la case. Les fournisseurs passent (window.SU_SUPPLIER). */
+  var openW = window.open;
+  window.open = function (u) {
+    if (!canContact() && /wa\.me\//.test(String(u || '')) && !window.SU_SUPPLIER) { toast('Le contact avec les clients passe par le numéro de l\'entreprise.'); return null; }
+    window.SU_SUPPLIER = false; return openW.apply(window, arguments);
+  };
+  document.addEventListener('click', function (e) {
+    var l = e.target.closest && e.target.closest('a[href^="https://wa.me/"],a[href^="tel:"]'); if (!l || canContact() || l.closest('[data-sup]')) return;
+    e.preventDefault(); e.stopPropagation(); toast('Le contact avec les clients passe par le numéro de l\'entreprise.');
+  }, true);
+  /* « Prévenir le client » : le message part du numéro de l'entreprise (texte fixe). Si Meta ne l'a pas encore accepté, la demande attend chez le gérant. */
+  function notifyClient(x, pdf) {
+    var W = ((window.SU_OPTS || {}).wa || {}), to = String(x.phone || '').replace(/\D/g, '').replace(/^(\d{9})$/, '221$1');
+    if (!/^221\d{9}$/.test(to)) { toast('Pas de numéro WhatsApp valable pour ce client'); return Promise.reject({ error: 'numéro' }); }
+    if (!W.phoneId) { toast('Le numéro de l\'entreprise n\'est pas réglé dans Paramètres'); return Promise.reject({ error: 'réglage' }); }
+    var q = 'phoneId=' + encodeURIComponent(W.phoneId) + '&to=' + to + '&kind=' + (pdf ? 'doc' : 'pret') + '&name=' + encodeURIComponent(x.name || '') + '&title=' + encodeURIComponent(x.title || '') + '&plate=' + encodeURIComponent(x.plate || '') + '&byName=' + encodeURIComponent(myName()) + '&contact=' + encodeURIComponent(W.reply || '');
+    return firebase.auth().currentUser.getIdToken().then(function (tok) {
+      return fetch(RELAY + '/wa/notify' + (pdf ? '?' + q : ''), { method: 'POST', headers: { 'Content-Type': pdf ? 'application/pdf' : 'application/json', Authorization: 'Bearer ' + tok }, body: pdf || JSON.stringify({ phoneId: W.phoneId, to: to, kind: 'pret', name: x.name, plate: x.plate, byName: myName(), contact: W.reply || '' }) });
+    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { j.status = r.status; throw j; } return j; }); }).then(function (j) {
+      log('relance', myName() + (pdf ? ' a fait envoyer « ' + (x.title || 'un document') + ' » à ' : ' a fait prévenir que le véhicule ' + (x.plate || '') + ' est prêt : ') + (x.name || 'client') + (j.queued ? ' (en attente chez le gérant)' : ' (parti du numéro de l\'entreprise)'));
+      toast(j.queued ? 'Demande envoyée au gérant : il fera partir le message.' : 'Message envoyé au client depuis le numéro de l\'entreprise.');
+      return j;
+    }).catch(function (e) { toast('Non envoyé : ' + ((e && e.error) || 'erreur')); throw e; });
+  }
   window.SU = {
+    canContact: canContact, notifyClient: notifyClient, applyContact: applyContact,
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
     toast: toast, log: log, sheet: sheet, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
     sub: function (u) { viewSubs.push(u); },

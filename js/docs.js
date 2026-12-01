@@ -272,7 +272,13 @@
 
   /* Partager un PDF : sur téléphone, la feuille de partage (WhatsApp) ; sur ordinateur, téléchargement puis WhatsApp. */
   function share(blob, fname, msg, phone) {
-    var a = A(), file = new File([blob], fname, { type: 'application/pdf' }), wa = waKey(phone);
+    var a = A();
+    /* Sans la case « Contact avec les clients » : le document part du numéro de l'entreprise, pas du téléphone de l'employé. */
+    if (a.canContact && !a.canContact()) {
+      var nm = (/^Bonjour\s+([^,\n]+)/.exec(msg || '') || [])[1] || '', title = fname.replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ');
+      return a.notifyClient({ phone: phone, name: nm.trim(), title: title }, blob).catch(function () {});
+    }
+    var file = new File([blob], fname, { type: 'application/pdf' }), wa = waKey(phone);
     if (navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: fname.replace(/\.pdf$/, ''), text: msg }).catch(function () {});
     saveBlob(blob, fname); a.toast('PDF téléchargé : joignez-le dans la discussion WhatsApp');
     if (wa) window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');

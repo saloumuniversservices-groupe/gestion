@@ -303,7 +303,10 @@
     a.db.collection('repairs').doc(r.id).update({ status: s, history: firebase.firestore.FieldValue.arrayUnion({ st: s, at: Date.now(), by: a.S.email }) }).then(function () {
       a.log('atelier', a.myName() + ' : ' + r.no + ' (' + r.plate + ') → ' + STL[s]);
       syncJobs([Object.assign({}, r, { status: s })]);
-      if (s === 'terminee' && r.phone && money()) {
+      if (s === 'terminee' && r.phone && a.canContact && !a.canContact()) {
+        a.sheet('<h2>Véhicule prêt</h2><p class="muted" style="margin:0 0 8px">' + a.esc(r.plate || '') + ' · ' + a.esc(r.clientName || '') + '</p><div class="note">Le client reçoit un message du numéro de l\'entreprise : son véhicule est prêt, l\'adresse, et qui appeler.</div><button class="btn full" id="zGo">Prévenir le client</button><button class="btn ghost full" id="zNo">Plus tard</button>',
+          function (el, close) { el.querySelector('#zNo').onclick = close; el.querySelector('#zGo').onclick = function () { var b = this; b.disabled = true; a.notifyClient({ phone: r.phone, name: r.clientName, plate: r.plate }).then(close).catch(function () { b.disabled = false; }); }; });
+      } else if (s === 'terminee' && r.phone && money()) {
         var txt = 'Bonjour ' + r.clientName + ', votre véhicule ' + r.plate + ' est prêt. Montant : ' + a.fmt(total(r)) + ' FCFA. Vous pouvez venir le récupérer.\n' + ((companies()[r.company || 'SA'] || {}).name || '');
         a.sheet('<h2>Véhicule prêt</h2><div class="note" style="white-space:pre-line">' + a.esc(txt) + '</div><a class="btn full wa" target="_blank" rel="noopener" href="https://wa.me/' + keyOf(r.phone) + '?text=' + encodeURIComponent(txt) + '">Prévenir par WhatsApp</a><button class="btn ghost full" id="zNo">Plus tard</button>',
           function (el, close) { el.querySelector('#zNo').onclick = close; });
@@ -570,6 +573,7 @@
     }).then(function (l) { return l.filter(Boolean); });
   }
   function photoSend(r) {
+    if (A().canContact && !A().canContact()) return A().toast('Le contact avec les clients passe par le numéro de l\'entreprise. Demandez au gérant d\'envoyer les photos.');
     var a = A(), C = window.SU_COMPANY || {}, wa = keyOf(r.phone), n = (r.photos || []).length;
     var msg = 'Bonjour ' + (r.clientName || '') + ', voici les photos des pièces de votre véhicule ' + (r.plate || '') + ' (réparation ' + r.no + ').\n' + (C.name || 'Saloum Univers Services Groupe');
     a.toast('Préparation des photos…');
