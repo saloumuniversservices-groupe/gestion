@@ -1225,3 +1225,8 @@ body.su-ro .tb-pos{display:none!important}
 .nc-res .item b{font-size:15px}
 .nc-new b{color:#1f6324}
 .nc-sel{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+/* Choisir le client puis le véhicule */
+.pk .pk-r{max-height:280px;overflow:auto;margin-top:6px}
+.pk .pk-r .item b{font-size:15px}
+.pk .pk-new b{color:#1f6324}
+.pk .pk-sel{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

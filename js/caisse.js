@@ -160,8 +160,7 @@
       '<div id="pCash"><label class="field"><span>Montant reçu (F)</span><input class="input" id="pRec" type="number" inputmode="numeric" placeholder="' + t + '"></label>' +
       '<div class="bills" id="pBills">' + [1000, 2000, 5000, 10000].map(function (v) { return '<button type="button" class="chip" data-b="' + v + '">+ ' + a.fmt(v) + '</button>'; }).join('') + '<button type="button" class="chip" data-b="exact">Montant exact</button><button type="button" class="chip" data-b="0">Effacer</button></div>' +
       '<div class="note" id="pChg">Monnaie à rendre : 0 F</div></div>' +
-      '<div class="grid2f"><label class="field"><span>Nom du client <span class="muted" id="pReq">(facultatif)</span></span><input class="input" id="pName" maxlength="80"></label>' +
-      '<label class="field"><span>Téléphone</span><input class="input" id="pPhone" type="tel" inputmode="tel" maxlength="25" placeholder="77 000 00 00"></label></div>' +
+      '<div class="field"><span>Client <span class="muted" id="pReq">(facultatif : sinon client au comptoir)</span></span><div id="pPick"></div></div>' +
       '<div data-acct></div>' +
       '<div id="pErr" class="small" style="color:var(--orange)" hidden></div>' +
       '<button class="btn full" id="pGo" style="height:52px">Valider la vente</button>' +
@@ -180,21 +179,22 @@
         };
         var cb = $('pCo'); if (cb) cb.onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; payCo = b.dataset.co; cb.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); tv(); };
         var upd = function () {
-          var m = mode(); $('pCash').hidden = m !== 'especes'; $('pReq').textContent = m === 'credit' ? '(obligatoire)' : '(facultatif)';
+          var m = mode(); $('pCash').hidden = m !== 'especes'; $('pReq').textContent = m === 'credit' ? '(obligatoire pour une vente à crédit)' : '(facultatif : sinon client au comptoir)';
           var r = +$('pRec').value || 0; $('pChg').textContent = r >= t ? 'Monnaie à rendre : ' + a.fmt(r - t) + ' F' : (r ? 'Il manque ' + a.fmt(t - r) + ' F' : 'Monnaie à rendre : 0 F');
         };
         el.querySelectorAll('input[name=pm]').forEach(function (r) { r.onchange = upd; }); $('pRec').oninput = upd; upd(); tv();
-        if (fromQuote && fromQuote.client) { $('pName').value = fromQuote.client.name || ''; $('pPhone').value = fromQuote.client.phone || ''; }
-        else if (window.SU_ASKFOR && window.SU_ASKFOR.client) { $('pName').value = window.SU_ASKFOR.client.name || ''; $('pPhone').value = window.SU_ASKFOR.client.phone || ''; }
+        var init = fromQuote && fromQuote.client ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || null;
+        var PK = window.SU_PICK.mount($('pPick'), { vehicle: cartAct === 'agro' ? 'none' : 'optional', init: init && (init.name || init.phone) ? { name: init.name, phone: init.phone } : null });
         $('pBills').onclick = function (e) { var b = e.target.closest('[data-b]'); if (!b) return; var v = b.dataset.b, cur = +$('pRec').value || 0; $('pRec').value = v === 'exact' ? t : v === '0' ? '' : cur + +v; upd(); };
         $('pSay').onclick = function () { var r = +$('pRec').value || 0, m = mode(); a.say('Total à payer : ' + a.fmt(t) + ' F' + (m === 'especes' && r >= t && r ? '. Reçu ' + a.fmt(r) + ' F. Monnaie à rendre : ' + a.fmt(r - t) + ' F' : '')); };
         $('pGo').onclick = function () {
-          var m = mode(), rec = +$('pRec').value || t, name = $('pName').value.trim(), phone = $('pPhone').value.trim(), err = $('pErr');
+          var m = mode(), rec = +$('pRec').value || t, err = $('pErr');
           var fail = function (x) { err.textContent = x; err.hidden = false; };
           if (m === 'especes' && rec < t) return fail('Le montant reçu est inférieur au total.');
-          if (m === 'credit' && (name.length < 2 || phone.replace(/\D/g, '').length < 9)) return fail('Pour une vente à crédit, écrivez le nom et le téléphone du client.');
+          var ck = PK.check({ client: m === 'credit', phone: m === 'credit' }); if (ck) return fail(m === 'credit' && /Choisissez le client/.test(ck) ? 'Pour une vente à crédit, choisissez le client (avec son téléphone).' : ck);
+          var g = PK.get(), cl = g.client;
           var btn = this; btn.disabled = true; btn.textContent = 'Enregistrement…';
-          saveSale({ co: K, pay: m, received: m === 'especes' ? rec : (m === 'credit' ? 0 : t), change: m === 'especes' ? rec - t : 0, client: name || phone ? { name: name.slice(0, 80), phone: phone.slice(0, 25) } : null })
+          PK.save().then(function () { return saveSale({ co: K, pay: m, received: m === 'especes' ? rec : (m === 'credit' ? 0 : t), change: m === 'especes' ? rec - t : 0, vehicle: g.vehicle, client: cl && (cl.name || cl.phone) ? { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25), lastName: cl.lastName, firstName: cl.firstName, email: cl.email, address: cl.address } : null }); })
             .then(function (sale) { close(); cart = []; drawCart(); if (fromQuote && fromQuote.id) { A().db.collection('quotes').doc(fromQuote.id).update({ status: 'vendu', saleNo: sale.no || '', saleId: sale.id || '', updatedAt: Date.now(), updatedBy: A().S.email }).catch(function () {}); } fromQuote = null; var AF = window.SU_ASKFOR; if (AF && window.SU_ECH) { window.SU_ECH.invoiceDone(AF, sale); window.SU_ASKFOR = null; paySheet.afSet = 0; } doneSheet(sale); })
             .catch(function (e) { btn.disabled = false; btn.textContent = 'Valider la vente'; fail(e && e.message === 'NEG' ? 'Stock insuffisant pour ' + (e.item || 'un article') + '. Corrigez le panier.' : 'Vente refusée (' + (e.code || e.message || 'erreur') + ').'); });
         };
@@ -210,6 +210,7 @@
   function saveSale(pay) {
     var a = A(), db = a.db, where = site(), items = cart.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref, unit: x.unit, qty: x.qty, price: x.price, cat: x.cat || '', kind: x.unit === 'service' ? 'mo' : x.cat === 'bmw' ? 'piece' : 'produit' }; });
     var K = pay.co || coInfo('SA', ''), base = { items: items, total: K.ttc, company: K.co, pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) }; base.act = SU_ACT_OF(items); if (K.rate) base.sub = { ht: K.ht, tva: K.tva, rate: K.rate }; /* Chaque vente porte son compte : celui de la société qui facture (MAP pour l'agro). */ base.acct = window.SU_ACCT && window.SU_ACCT.co ? window.SU_ACCT.co(K.co, base.act) : (window.SU_ACCT ? window.SU_ACCT.auto(base.act) : (base.act === 'agro' ? 'acc-map' : 'acc-sauto'));
+    if (pay.vehicle) base.vehicle = { plate: pay.vehicle.plate, brand: pay.vehicle.brand || '', model: pay.vehicle.model || '', vin: pay.vehicle.vin || '', fuel: pay.vehicle.fuel || '' };
     if (pay.client) { base.client = pay.client; var ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(pay.client.phone) : ''; if (ck.length >= 11) base.clientKey = ck; }
     if (pay.pay === 'credit') { base.due = base.total; base.paid = 0; }
     /* Numéros : SUNS Groupe a sa propre suite (FAC…), commune avec l'atelier ; Saloum Auto garde V… */

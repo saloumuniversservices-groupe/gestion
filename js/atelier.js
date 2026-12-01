@@ -802,8 +802,7 @@
     var mode = waitOnly ? 'attente' : 'prevu';
     a.sheet('<h2>' + (edit ? 'Fixer le rendez-vous' : waitOnly ? 'Liste d\'attente' : 'Nouveau rendez-vous') + '</h2>' +
       (edit ? '' : '<div class="seg" id="dK"><button type="button" data-k="prevu"' + (mode === 'prevu' ? ' class="on"' : '') + '>Avec une date</button><button type="button" data-k="attente"' + (mode === 'attente' ? ' class="on"' : '') + '>Liste d\'attente (sans date)</button></div>') +
-      '<div class="grid2f"><label class="field"><span>Client *</span><input class="input" id="dC" maxlength="80" list="dCL" value="' + esc(x.clientName || '') + '" placeholder="Nom ou téléphone"><datalist id="dCL"></datalist></label><label class="field"><span>Téléphone</span><input class="input" id="dT" type="tel" maxlength="25" value="' + esc(x.phone || '') + '"></label></div>' +
-      '<label class="field"><span>Véhicule (facultatif)</span><input class="input" id="dP" maxlength="15" style="text-transform:uppercase" list="dPL" value="' + esc(x.plate || '') + '" placeholder="Immatriculation"><datalist id="dPL"></datalist></label>' +
+      '<div class="field"><span>Client *</span><div id="dPick"></div></div>' +
       '<div class="field"><span>Prestations</span><div class="chips" id="dI">' + (x.items || []).map(function (i) { return '<button type="button" class="chip on" data-v="' + esc(i) + '">' + esc(i) + '</button>'; }).join('') + '</div><input class="input" id="dIq" list="dIL" placeholder="Ajouter une prestation du catalogue"><datalist id="dIL"></datalist></div>' +
       '<label class="field"><span>Motif / remarque</span><input class="input" id="dM" maxlength="160" value="' + esc(x.motif || '') + '" placeholder="Vidange, bruit au freinage…"></label>' +
       '<div id="dDt" class="grid2f"' + (mode === 'attente' && !edit ? ' hidden' : '') + '><label class="field"><span>Date</span><input class="input" id="dD" type="date" value="' + (day && day >= today() ? day : today()) + '"></label><label class="field"><span>Heure</span><input class="input" id="dH" type="time" value="09:00"></label></div>' +
@@ -812,17 +811,16 @@
         var $ = function (i) { return el.querySelector('#' + i); }, clients = [], vehs = [];
         var k = $('dK'); if (k) k.onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; mode = b.dataset.k; this.querySelectorAll('[data-k]').forEach(function (y) { y.classList.toggle('on', y === b); }); $('dDt').hidden = mode === 'attente'; };
         if (edit) mode = 'prevu';
-        list('clients').then(function (l) { clients = l; $('dCL').innerHTML = l.slice(0, 2000).map(function (c) { return '<option value="' + esc(c.name || '') + '">' + esc(c.phone || '') + '</option>'; }).join(''); });
-        list('vehicles').then(function (l) { vehs = l; $('dPL').innerHTML = l.map(function (v) { return '<option value="' + esc(v.plate || v.id) + '">' + esc([v.brand, v.model, v.clientName].filter(Boolean).join(' · ')) + '</option>'; }).join(''); });
+        var PK = window.SU_PICK.mount($('dPick'), { vehicle: 'optional', init: x.clientName || x.phone ? { name: x.clientName, phone: x.phone, plate: x.plate } : null });
         labors().then(function (l) { $('dIL').innerHTML = l.map(function (x) { return '<option value="' + esc(x.name) + '">'; }).join(''); });
-        $('dC').onchange = function () { var v = this.value.trim(), c = clients.filter(function (y) { return y.name === v || keyOf(y.phone) === keyOf(v); })[0]; if (c) { $('dC').value = c.name; if (!$('dT').value) $('dT').value = c.phone || ''; var vv = vehs.filter(function (y) { return y.clientKey && y.clientKey === keyOf(c.phone); })[0]; if (vv && !$('dP').value) $('dP').value = vv.plate || ''; } };
-        $('dP').onchange = function () { var v = vehs.filter(function (y) { return plateN(y.plate || y.id) === plateN($('dP').value); })[0]; if (v) { if (!$('dC').value) $('dC').value = v.clientName || ''; if (!$('dT').value) $('dT').value = v.phone || ''; } };
         $('dIq').onchange = function () { var v = this.value.trim(); if (!v) return; $('dI').insertAdjacentHTML('beforeend', '<button type="button" class="chip on" data-v="' + esc(v) + '">' + esc(v) + '</button>'); this.value = ''; };
         $('dI').onclick = function (e) { var b = e.target.closest('[data-v]'); if (b) b.remove(); };
         $('dGo').onclick = function () {
-          var c = $('dC').value.trim(); if (c.length < 2) return a.toast('Écrivez le nom du client');
+          var ck = PK.check({ client: true }); if (ck) return a.toast(ck);
+          var g = PK.get(), c = g.client.name; PK.save();
           var items = [].map.call(el.querySelectorAll('#dI [data-v]'), function (b) { return b.dataset.v; });
-          var d = { clientName: c, phone: $('dT').value.trim(), clientKey: keyOf($('dT').value), plate: $('dP').value.trim().toUpperCase(), items: items, motif: $('dM').value.trim() };
+          var d = { clientName: c, phone: g.client.phone, clientKey: g.client.key, plate: g.vehicle ? g.vehicle.plate : '', items: items, motif: $('dM').value.trim() };
+          if (g.vehicle) d.vehicle = [g.vehicle.brand, g.vehicle.model].filter(Boolean).join(' ');
           if (mode === 'prevu') { d.date = $('dD').value; d.time = $('dH').value; if (!d.date || d.date < today()) return a.toast('Choisissez une date à partir d\'aujourd\'hui'); d.status = 'prevu'; }
           else { d.status = 'attente'; d.date = ''; d.time = ''; }
           var btn = this; btn.disabled = true;

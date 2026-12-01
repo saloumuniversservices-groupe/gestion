@@ -1,0 +1,141 @@
+/* Choisir le client, puis son véhicule : le même bloc dans Vente, Nouveau rendez-vous et Nouvelle réparation.
+   1. On cherche le client (nom ou téléphone) : une ligne par client. Pas trouvé : « Nouveau client ».
+   2. Ses véhicules s'affichent ; on en choisit un, ou « Nouveau véhicule ».
+   Client : nom, prénom, adresse, téléphone, e-mail. Véhicule : marque, modèle, matricule, VIN, carburant. Tout figure sur la facture. */
+(function () {
+  'use strict';
+  function A() { return window.SU; }
+  var FUELS = ['', 'Essence', 'Diesel', 'Hybride', 'Électrique'];
+  var CACHE = { c: null, v: null, t: 0 };
+  function load() {
+    if (CACHE.c && Date.now() - CACHE.t < 120e3) return Promise.resolve(CACHE);
+    var db = A().db, all = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
+    return Promise.all([all(db.collection('clients')), all(db.collection('vehicles'))]).then(function (r) { CACHE = { c: r[0].filter(function (c) { return !c.mergedInto; }), v: r[1], t: Date.now() }; return CACHE; });
+  }
+  function keyOf(p) { return window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(p) : String(p || '').replace(/\D/g, ''); }
+  function plateN(p) { return String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+  function nameOf(c) { return (window.SU_CLIENTS && window.SU_CLIENTS.personOf ? window.SU_CLIENTS.personOf(c) : '') || [c.lastName, c.firstName].filter(Boolean).join(' ') || c.name || ''; }
+  function norm(x) { return String(x || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+
+  /* opts : vehicle = 'none' | 'optional' | 'required' ; init = { name, phone, plate } (client déjà connu, ex. devis) */
+  function mount(root, opts) {
+    opts = opts || {};
+    var a = A(), esc = a.esc, st = { client: null, isNew: false, veh: null, vehNew: false };
+    var vmode = opts.vehicle || 'optional';
+    var inp = function (id, label, extra) { return '<label class="field"><span>' + label + '</span><input class="input" data-k="' + id + '"' + (extra || '') + '></label>'; };
+    root.innerHTML = '<div class="pk">' +
+      '<div class="pk-s"><label class="search">' + a.I.search + '<input class="pk-q" type="search" autocomplete="off" placeholder="Chercher le client : nom ou téléphone"></label><div class="card list pk-r"><div class="empty">Écrivez le nom ou le numéro du client.</div></div></div>' +
+      '<div class="note pk-sel" hidden></div>' +
+      '<div class="pk-cf" hidden><div class="grid2f">' + inp('lastName', 'Nom *', ' maxlength="60" style="text-transform:uppercase"') + inp('firstName', 'Prénom', ' maxlength="40"') + '</div>' +
+      '<div class="grid2f">' + inp('phone', 'Téléphone', ' type="tel" inputmode="tel" maxlength="25" placeholder="77 000 00 00"') + inp('email', 'E-mail', ' type="email" maxlength="80"') + '</div>' + inp('address', 'Adresse', ' maxlength="120"') + '</div>' +
+      (vmode === 'none' ? '' : '<div class="pk-v" hidden><label class="field"><span>Véhicule' + (vmode === 'required' ? ' *' : ' (facultatif)') + '</span><select class="input pk-vs"></select></label>' +
+        '<div class="pk-vf" hidden><div class="grid2f">' + inp('plate', 'Matricule' + (vmode === 'required' ? ' *' : ''), ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + inp('brand', 'Marque', ' maxlength="30" placeholder="BMW"') + '</div>' +
+        '<div class="grid2f">' + inp('model', 'Modèle', ' maxlength="60" placeholder="X5"') + '<label class="field"><span>Carburant</span><select class="input" data-k="fuel">' + FUELS.map(function (f) { return '<option value="' + f + '">' + (f || 'Non précisé') + '</option>'; }).join('') + '</select></label></div>' +
+        inp('vin', 'N° de châssis (VIN)', ' maxlength="17" style="text-transform:uppercase"') + '</div></div>') + '</div>';
+    var $ = function (s) { return root.querySelector(s); }, F = function (k) { return root.querySelector('[data-k="' + k + '"]'); };
+    var setF = function (o) { Object.keys(o).forEach(function (k) { var e = F(k); if (e && o[k] != null) e.value = o[k]; }); };
+    var vehsOf = function (key, name) {
+      var n = norm(name);
+      return (CACHE.v || []).filter(function (v) { return (key && v.clientKey === key) || (!key && n && norm(v.clientName) === n); });
+    };
+    var showVeh = function () {
+      if (vmode === 'none') return;
+      var box = $('.pk-v'), sel = $('.pk-vs'), key = st.client ? (st.client.id && /^221\d{9}$/.test(st.client.id) ? st.client.id : keyOf(st.client.phone)) : '';
+      var L = st.isNew ? [] : vehsOf(key, st.client && nameOf(st.client));
+      box.hidden = false;
+      sel.innerHTML = '<option value="">' + (L.length ? 'Choisir son véhicule…' : (vmode === 'required' ? 'Aucun véhicule connu : ajoutez-le' : 'Aucun véhicule (facultatif)')) + '</option>' +
+        L.map(function (v, i) { return '<option value="' + i + '">' + esc((v.plate || v.id) + ' — ' + ([v.brand, v.model, v.year].filter(Boolean).join(' ') || 'Véhicule')) + '</option>'; }).join('') + '<option value="new">➕ Nouveau véhicule</option>';
+      sel.onchange = function () {
+        var v = this.value; st.veh = null; st.vehNew = false;
+        if (v === '') { $('.pk-vf').hidden = true; return opts.onChange && opts.onChange(get()); }
+        $('.pk-vf').hidden = false;
+        if (v === 'new') { st.vehNew = true; setF({ plate: '', brand: '', model: '', vin: '', fuel: '' }); F('plate').focus(); }
+        else { st.veh = L[+v]; setF({ plate: st.veh.plate || st.veh.id, brand: st.veh.brand || '', model: st.veh.model || '', vin: st.veh.vin || '', fuel: st.veh.fuel || '' }); }
+        if (opts.onChange) opts.onChange(get());
+      };
+      if (L.length === 1 && vmode !== 'none') { sel.value = '0'; sel.onchange(); }
+      else if (!L.length && vmode === 'required') { sel.value = 'new'; sel.onchange(); }
+      else { $('.pk-vf').hidden = true; }
+    };
+    var choose = function (c) {
+      st.client = c; st.isNew = false;
+      setF({ lastName: c.lastName || nameOf(c), firstName: c.lastName ? (c.firstName || '') : '', phone: c.phone || '', email: c.email || '', address: c.address || '' });
+      $('.pk-s').hidden = true; $('.pk-cf').hidden = true;
+      var s = $('.pk-sel'); s.hidden = false;
+      s.innerHTML = '<span class="grow"><b>' + esc(nameOf(c)) + '</b>' + (c.phone ? ' · ' + esc(c.phone) : '') + (c.address ? '<br><span class="small">' + esc(c.address) + '</span>' : '') + '</span><button type="button" class="btn sm ghost pk-ed">Compléter</button><button type="button" class="btn sm ghost pk-ch">Changer</button>';
+      s.querySelector('.pk-ch').onclick = reset;
+      s.querySelector('.pk-ed').onclick = function () { $('.pk-cf').hidden = !$('.pk-cf').hidden; };
+      showVeh(); if (opts.onChange) opts.onChange(get());
+    };
+    var fresh = function (txt) {
+      st.client = null; st.isNew = true; $('.pk-s').hidden = true; $('.pk-cf').hidden = false;
+      var s = $('.pk-sel'); s.hidden = false; s.innerHTML = '<span class="grow"><b>Nouveau client</b> : écrivez son nom et son téléphone.</span><button type="button" class="btn sm ghost pk-ch">Chercher un client</button>';
+      s.querySelector('.pk-ch').onclick = reset;
+      setF({ lastName: '', firstName: '', phone: '', email: '', address: '' });
+      var d = String(txt || '').replace(/\D/g, ''); if (d.length >= 7) F('phone').value = txt; else if (txt) F('lastName').value = String(txt).toUpperCase();
+      (d.length >= 7 ? F('lastName') : F('phone')).focus();
+      showVeh(); if (opts.onChange) opts.onChange(get());
+    };
+    var reset = function () {
+      st.client = null; st.isNew = false; st.veh = null; st.vehNew = false;
+      $('.pk-sel').hidden = true; $('.pk-cf').hidden = true; if ($('.pk-v')) $('.pk-v').hidden = true; $('.pk-s').hidden = false; $('.pk-q').value = ''; draw(); $('.pk-q').focus();
+      if (opts.onChange) opts.onChange(get());
+    };
+    var draw = function () {
+      var q = $('.pk-q').value.trim(), qn = norm(q), qd = q.replace(/\D/g, ''), box = $('.pk-r');
+      if (qn.length < 2 && qd.length < 3) { box.innerHTML = '<div class="empty">Écrivez le nom ou le numéro du client.</div>'; return; }
+      if (!CACHE.c) { box.innerHTML = '<div class="empty">Recherche…</div>'; return load().then(draw); }
+      var seen = {}, hit = CACHE.c.filter(function (c) {
+        var n = norm(nameOf(c)), ph = String(c.phone || c.id).replace(/\D/g, '');
+        var ok = (qn.length >= 2 && n.indexOf(qn) >= 0) || (qd.length >= 3 && ph.indexOf(qd) >= 0);
+        var k = c.id + '|' + n; if (!ok || seen[k]) return false; seen[k] = 1; return true;
+      }).slice(0, 10);
+      box.innerHTML = hit.map(function (c, i) {
+        var nv = vehsOf(/^221\d{9}$/.test(c.id) ? c.id : keyOf(c.phone), nameOf(c)).length;
+        return '<button type="button" class="item tv-row" data-i="' + i + '"><div class="grow"><b>' + esc(nameOf(c)) + '</b><div class="small muted">' + esc([c.phone, nv ? nv + ' véhicule' + (nv > 1 ? 's' : '') : ''].filter(Boolean).join(' · ')) + '</div></div><span class="badge">Choisir</span></button>';
+      }).join('') + '<button type="button" class="item tv-row pk-new"><div class="grow"><b>➕ Nouveau client</b><div class="small muted">' + (hit.length ? 'Ce n\'est aucun de ceux-là' : 'Aucun client trouvé pour « ' + esc(q) + ' »') + '</div></div></button>';
+      box.querySelectorAll('[data-i]').forEach(function (b) { b.onclick = function () { choose(hit[+b.dataset.i]); }; });
+      box.querySelector('.pk-new').onclick = function () { fresh(q); };
+    };
+    $('.pk-q').oninput = draw;
+    load();
+    /* Client déjà connu au départ (devis, demande d'Abdoulaye, rendez-vous) : on le retrouve par son téléphone, sinon on le met en nouveau client rempli. */
+    if (opts.init && (opts.init.name || opts.init.phone)) {
+      load().then(function () {
+        var k = keyOf(opts.init.phone), c = k.length >= 11 ? CACHE.c.filter(function (x) { return x.id === k; })[0] : null;
+        if (!c && opts.init.name) { var n = norm(opts.init.name); c = CACHE.c.filter(function (x) { return norm(nameOf(x)) === n; })[0]; }
+        if (c) choose(c); else { fresh(''); setF({ lastName: String(opts.init.name || '').toUpperCase(), phone: opts.init.phone || '' }); }
+        if (opts.init.plate && $('.pk-vs')) { var sel = $('.pk-vs'), p = plateN(opts.init.plate); [].some.call(sel.options, function (o, i) { if (o.textContent && plateN(o.textContent.split(' — ')[0]) === p) { sel.value = o.value; sel.onchange(); return true; } }); }
+      });
+    }
+    function get() {
+      var v = function (k) { var e = F(k); return e ? e.value.trim() : ''; };
+      var ln = v('lastName').toUpperCase(), fn = v('firstName'), name = st.client && !st.isNew ? nameOf(st.client) : [ln, fn].filter(Boolean).join(' ');
+      var picked = !!st.client || st.isNew, veh = null;
+      if ($('.pk-vf') && !$('.pk-vf').hidden && v('plate')) veh = { plate: v('plate').toUpperCase(), brand: v('brand'), model: v('model'), vin: v('vin').toUpperCase().replace(/[^A-Z0-9]/g, ''), fuel: v('fuel'), isNew: st.vehNew };
+      return { picked: picked, isNew: st.isNew, client: picked ? { name: name, lastName: ln, firstName: fn, phone: v('phone'), email: v('email'), address: v('address'), key: keyOf(v('phone')) } : null, vehicle: veh };
+    }
+    /* Vérifie et enregistre les nouvelles informations (client, véhicule) avant l'enregistrement principal. */
+    function check(need) {
+      var g = get(); need = need || {};
+      if (need.client && !g.picked) return 'Choisissez le client, ou « Nouveau client ».';
+      if (g.isNew && g.client.name.length < 2) return 'Écrivez le nom du client.';
+      if (need.phone && g.client && g.client.phone.replace(/\D/g, '').length < 9) return 'Écrivez le téléphone du client.';
+      if (g.client && g.client.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(g.client.email)) return 'E-mail incorrect (ou laissez vide).';
+      if (vmode === 'required' && !g.vehicle) return 'Choisissez le véhicule, ou « Nouveau véhicule ».';
+      if (g.vehicle && plateN(g.vehicle.plate).length < 4) return 'Écrivez le matricule du véhicule.';
+      if (g.vehicle && g.vehicle.vin && g.vehicle.vin.length !== 17) return 'Le VIN doit avoir 17 caractères (ou laissez vide).';
+      return '';
+    }
+    function save() {
+      var g = get(), db = a.db, jobs = [], clean = function (o) { Object.keys(o).forEach(function (k) { if (o[k] === '' || o[k] == null) delete o[k]; }); return o; };
+      if (!g.client) return Promise.resolve(g);
+      if (g.client.key.length >= 11 && window.SU_SAVECLIENT) jobs.push(Promise.resolve(window.SU_SAVECLIENT(db, g.client.key, clean({ name: g.client.name, lastName: g.client.lastName, firstName: g.client.firstName, address: g.client.address, email: g.client.email, phone: g.client.phone }))).catch(function () {}));
+      if (g.vehicle) jobs.push(db.collection('vehicles').doc(plateN(g.vehicle.plate)).set(clean({ plate: g.vehicle.plate, brand: g.vehicle.brand, model: g.vehicle.model, vin: g.vehicle.vin, fuel: g.vehicle.fuel, clientName: g.client.name, lastName: g.client.lastName, firstName: g.client.firstName, phone: g.client.phone, clientKey: g.client.key, updatedAt: Date.now() }), { merge: true }).catch(function () {}));
+      CACHE.t = 0;
+      return Promise.all(jobs).then(function () { return g; });
+    }
+    return { get: get, check: check, save: save, reset: reset };
+  }
+  window.SU_PICK = { mount: mount, plateN: plateN };
+})();

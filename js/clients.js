@@ -344,7 +344,7 @@
         '<div class="grid4"><div class="card kpi"><div class="t">Me doit</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div><div class="small muted">' + open.length + ' facture(s) ouverte(s)</div></div>' +
         '<div class="card kpi"><div class="t">Achats au comptoir</div><div class="v">' + a.fmt(bought) + ' F</div><div class="small muted">' + sales.length + ' vente(s)</div></div>' +
         '<div class="card kpi"><div class="t">Commandes sur le site</div><div class="v">' + orders.length + '</div><div class="small muted">' + a.fmt(orders.reduce(function (t, o) { return t + (o.total || 0); }, 0)) + ' F</div></div></div>' +
-        '<div class="card"><div class="card-h">Véhicules <span class="muted small">' + cars.length + '</span></div><div class="list">' + (cars.length ? cars.map(function (c) { var inner = '<span class="plate">' + esc(c.plate || '—') + '</span><span class="grow">' + esc(c.desc || '') + '</span>'; return c.id ? '<a class="item" href="#/atelier/vehicules/' + encodeURIComponent(c.id) + '">' + inner + '<span class="small">Voir ›</span></a>' : '<div class="item">' + inner + '</div>'; }).join('') : '<div class="empty">Aucun véhicule noté.</div>') + '</div>' +
+        '<div class="card"><div class="card-h">Véhicules <span class="muted small">' + cars.length + '</span>' + (a.can(['atelier', 'comptable']) ? '<button class="btn sm ghost" id="cVAdd" type="button">+ Ajouter un véhicule</button>' : '') + '</div><div class="list">' + (cars.length ? cars.map(function (c) { var V = c.id ? vehs.filter(function (v) { return v.id === c.id; })[0] || {} : {}; var inner = '<span class="plate">' + esc(c.plate || '—') + '</span><span class="grow">' + esc(c.desc || '') + ([V.fuel, V.vin ? 'VIN ' + V.vin : ''].filter(Boolean).length ? '<div class="small muted">' + esc([V.fuel, V.vin ? 'VIN ' + V.vin : ''].filter(Boolean).join(' · ')) + '</div>' : '') + '</span>'; return c.id ? '<a class="item" href="#/atelier/vehicules/' + encodeURIComponent(c.id) + '">' + inner + '<span class="small">Voir ›</span></a>' : '<div class="item">' + inner + '</div>'; }).join('') : '<div class="empty">Aucun véhicule noté.</div>') + '</div>' +
           (docs.length > 1 ? '<div class="small muted" style="padding:0 14px 12px">Fiches réunies : ' + esc(docs.map(function (c) { return c.name; }).join(' · ')) + '</div>' : '') + '</div>' +
         (a.S.owner ? habits(mine, pays, info, sales) : '') +
         (due > 0 && canPay() ? '<button class="btn full" id="cPay">Encaisser un paiement</button>' : '') +
@@ -377,7 +377,8 @@
         O.month('sales', ym).then(function (l) { var r = find(l); return r || O.month('sales', prev(ym)).then(find); })
           .then(function (r) { if (r) O.sheet('sales', r); else a.toast('Détail de cette facture introuvable'); }).catch(function () { a.toast('Détail réservé au gérant'); });
       }; });
-      var e = el.querySelector('#cEd'); if (e) e.onclick = function () { editClient({ key: key, name: name, phone: (info && info.phone) || prettyPhone(key), note: info && info.note }); };
+      var e = el.querySelector('#cEd'); if (e) e.onclick = function () { editClient(Object.assign({}, info || {}, { key: key, name: name, phone: (info && info.phone) || prettyPhone(key) })); };
+      var av = el.querySelector('#cVAdd'); if (av) av.onclick = function () { vehSheet(key, name, (info && info.phone) || prettyPhone(key)); };
       var p = el.querySelector('#cPay'); if (p) p.onclick = function () { paySheet(key, name, open); };
       var st = el.querySelector('#cSt'); if (st) st.onclick = function () {
         var b = this, D = window.SU_DOCS; if (!D) return a.toast('Mettez le logiciel à jour');
@@ -420,21 +421,42 @@
   function editClient(c) {
     var a = A(), esc = a.esc, isNew = !c; c = c || {};
     a.sheet('<h2>' + (isNew ? 'Nouveau client' : 'Modifier le client') + '</h2>' +
-      '<label class="field"><span>Nom</span><input class="input" id="kN" maxlength="80" value="' + esc(c.name || '') + '"></label>' +
-      '<label class="field"><span>Téléphone</span><input class="input" id="kP" type="tel" inputmode="tel" maxlength="25" value="' + esc(c.phone || '') + '"' + (isNew ? '' : ' disabled') + '></label>' +
-      '<label class="field"><span>Note (adresse, véhicule, remarque)</span><input class="input" id="kT" maxlength="200" value="' + esc(c.note || '') + '"></label>' +
+      '<div class="grid2f"><label class="field"><span>Nom *</span><input class="input" id="kN" maxlength="60" style="text-transform:uppercase" value="' + esc(c.lastName || (c.firstName ? '' : c.name) || '') + '"></label>' +
+      '<label class="field"><span>Prénom</span><input class="input" id="kF" maxlength="40" value="' + esc(c.firstName || '') + '"></label></div>' +
+      '<label class="field"><span>Adresse</span><input class="input" id="kA" maxlength="120" value="' + esc(c.address || '') + '"></label>' +
+      '<div class="grid2f"><label class="field"><span>Téléphone *</span><input class="input" id="kP" type="tel" inputmode="tel" maxlength="25" value="' + esc(c.phone || '') + '"' + (isNew ? '' : ' disabled') + '></label>' +
+      '<label class="field"><span>E-mail</span><input class="input" id="kE" type="email" maxlength="80" value="' + esc(c.email || '') + '"></label></div>' +
+      '<label class="field"><span>Note (remarque)</span><input class="input" id="kT" maxlength="200" value="' + esc(c.note || '') + '"></label>' +
       '<button class="btn full" id="kGo">Enregistrer</button>',
       function (el, close) {
         el.querySelector('#kGo').onclick = function () {
-          var n = el.querySelector('#kN').value.trim(), ph = el.querySelector('#kP').value.trim(), k = isNew ? keyOf(ph) : c.key;
-          if (n.length < 2) return a.toast('Écrivez le nom');
+          var ln = el.querySelector('#kN').value.trim().toUpperCase(), fn = el.querySelector('#kF').value.trim(), n = [ln, fn].filter(Boolean).join(' '), ph = el.querySelector('#kP').value.trim(), k = isNew ? keyOf(ph) : c.key, em = el.querySelector('#kE').value.trim();
+          if (ln.length < 2) return a.toast('Écrivez le nom');
           if (!k || k.length < 11) return a.toast('Écrivez un téléphone valable');
-          a.db.collection('clients').doc(k).set({ name: n, phone: isNew ? ph : (c.phone || ph), note: el.querySelector('#kT').value.trim(), updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true })
+          if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return a.toast('E-mail incorrect (ou laissez vide)');
+          a.db.collection('clients').doc(k).set({ name: n, lastName: ln, firstName: fn, address: el.querySelector('#kA').value.trim(), email: em, phone: isNew ? ph : (c.phone || ph), note: el.querySelector('#kT').value.trim(), updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true })
             .then(function () { close(); a.toast('Client enregistré'); if (isNew) location.hash = '#/clients/' + k; }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
   }
 
+  /* Ajouter un véhicule à un client : matricule, marque, modèle, VIN, carburant. */
+  function vehSheet(key, name, phone) {
+    var a = A(), esc = a.esc, inp = function (id, l, x) { return '<label class="field"><span>' + l + '</span><input class="input" id="' + id + '"' + (x || '') + '></label>'; };
+    a.sheet('<h2>Nouveau véhicule</h2><div class="muted small">Pour ' + esc(name) + '</div>' +
+      '<div class="grid2f">' + inp('vP', 'Matricule *', ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + inp('vB', 'Marque', ' maxlength="30" placeholder="BMW"') + '</div>' +
+      '<div class="grid2f">' + inp('vM', 'Modèle', ' maxlength="60" placeholder="X5"') + '<label class="field"><span>Carburant</span><select class="input" id="vF"><option value="">Non précisé</option><option>Essence</option><option>Diesel</option><option>Hybride</option><option>Électrique</option></select></label></div>' +
+      inp('vV', 'N° de châssis (VIN)', ' maxlength="17" style="text-transform:uppercase"') + '<button class="btn full" id="vGo">Enregistrer le véhicule</button>', function (el, close) {
+        el.querySelector('#vGo').onclick = function () {
+          var $ = function (i) { return el.querySelector('#' + i).value.trim(); }, plate = $('vP').toUpperCase(), id = plate.replace(/[^A-Z0-9]/g, ''), vin = $('vV').toUpperCase().replace(/[^A-Z0-9]/g, '');
+          if (id.length < 4) return a.toast('Écrivez le matricule'); if (vin && vin.length !== 17) return a.toast('Le VIN doit avoir 17 caractères (ou laissez vide)');
+          this.disabled = true; var b = this;
+          a.db.collection('vehicles').doc(id).set({ plate: plate, brand: $('vB'), model: $('vM'), fuel: el.querySelector('#vF').value, vin: vin, clientKey: key, clientName: name, phone: phone || '', updatedAt: Date.now() }, { merge: true })
+            .then(function () { a.log('atelier', a.myName() + ' a ajouté le véhicule ' + plate + ' à ' + name); close(); a.toast('Véhicule ajouté'); })
+            .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
   /* Encaisser : le montant est réparti sur les factures les plus anciennes d'abord. */
   function paySheet(key, name, open, opt) {
     opt = opt || {}; var a = A(), due = open.reduce(function (t, s) { return t + s.left; }, 0);
