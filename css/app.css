@@ -1196,3 +1196,13 @@ body.su-ro .tb-pos{display:none!important}
 #suMotiv:empty,#suMeal:empty{display:none}
 #suMotiv>div,#suMeal>div{max-height:400px;overflow:hidden;transition:opacity .45s,transform .45s,max-height .45s,margin .45s,padding .45s}
 #suMotiv>.su-gone,#suMeal>.su-gone{max-height:0;margin:0;padding-top:0;padding-bottom:0}
+/* Carte flottante (message du jour, repas) : par-dessus la page, ne pousse rien, 15 s puis disparaît */
+#suFloat{position:fixed;right:16px;bottom:16px;z-index:110;display:flex;flex-direction:column;gap:10px;width:340px;max-width:calc(100vw - 24px);pointer-events:none}
+.su-float{position:relative;pointer-events:auto;animation:suIn .4s ease-out;transition:opacity .45s,transform .45s;box-shadow:0 10px 28px rgba(0,0,0,.28);border-radius:16px}
+.su-float .motiv,.su-float .meal{margin:0}
+.su-float .motiv{padding:12px 34px 12px 14px}.su-float .motiv-t{font-size:16px}.su-float .motiv-b{font-size:13.5px}.su-float .motiv-s{font-size:11px}
+.su-float .meal-b{cursor:default}
+.su-fx{position:absolute;top:6px;right:8px;z-index:3;width:26px;height:26px;border-radius:50%;border:0;background:rgba(255,255,255,.22);color:#fff;font-size:18px;line-height:1;cursor:pointer}
+.su-float.su-gone{opacity:0;transform:translateY(12px)}
+@keyframes suIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@media (max-width:600px){#suFloat{right:12px;left:12px;bottom:12px;width:auto}}

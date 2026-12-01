@@ -56,7 +56,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '212';
+  var APP_V = '213';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -679,13 +679,13 @@
   /* Accueil : bandeau de l'entreprise, « À faire aujourd'hui » (toutes les alertes au même endroit), actions, chiffres, ventes de la semaine. */
   function viewHome() {
     /* Gérant et entreprise : la page d'accueil est la copie du tableau de bord de l'ancien logiciel. */
-    if (hasPerm('chiffres') && window.SU_DASH) { shell('accueil', '<div class="stack home"><div id="suMotiv"></div><div id="suMeal"></div><div id="tbd"></div></div>'); if (window.SU_PUSH) { window.SU_PUSH.card(document.getElementById('suMotiv')); window.SU_PUSH.meal(document.getElementById('suMeal')); } window.SU_DASH.render(document.getElementById('tbd')); return; }
+    if (hasPerm('chiffres') && window.SU_DASH) { shell('accueil', '<div class="stack home"><div id="tbd"></div></div>'); window.SU_DASH.render(document.getElementById('tbd')); return; }
     var today = cap(D_LONG.format(new Date()));
     var first = (S.owner && OWNERS[S.email] && OWNERS[S.email].hello) || myName().split(' ')[0];
     var role = S.owner ? 'owner' : (S.staff && S.staff.role) || '';
     var can = function (roles) { return roleIn(roles); };
     var money = can(['vendeur', 'comptable', 'agro']);
-    var body = '<div class="stack home"><div id="suMotiv"></div><div id="suMeal"></div>' +
+    var body = '<div class="stack home">' +
       '<div class="hero"><div class="hero-top"><div><div class="hero-d">' + esc(today) + '</div><h1>Bonjour ' + esc(first) + '</h1><div class="hero-s">' + (S.owner ? 'Voici votre entreprise aujourd\'hui' : esc(roleLabel()) + (S.staff.site ? ' · ' + esc(S.staff.site) : '')) + '</div></div>' +
       '<img src="img/icon-192.png" alt="" class="hero-logo" onerror="this.remove()"></div>' +
       (money ? '<div class="hero-k"><a href="#/caisse/jour"><span>Ventes du jour</span><b id="kSales">…</b><small id="kSalesSub">&nbsp;</small></a><a href="#/caisse/jour"><span>Espèces reçues</span><b id="kCash">…</b><small id="kCashSub">&nbsp;</small></a></div>' : '') + '</div>' +
@@ -702,7 +702,6 @@
     }
     body += '</div>';
     shell('accueil', body);
-    if (window.SU_PUSH) { window.SU_PUSH.card(document.getElementById('suMotiv')); window.SU_PUSH.meal(document.getElementById('suMeal')); }
     bindSearch(); bindQuick();
 
     /* « À faire aujourd'hui » : chaque source ajoute sa ligne ; on ne montre que ce que la personne peut traiter. */
