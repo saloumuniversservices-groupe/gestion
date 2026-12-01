@@ -56,7 +56,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '245';
+  var APP_V = '246';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -403,7 +403,7 @@
       '<div id="offline" class="offline" hidden>Hors ligne : vous pouvez continuer, tout sera envoyé au retour du réseau.</div>' +
       '<div class="layout' + (folded() ? ' fold' : '') + '" id="lay"><aside class="side" id="side" aria-label="Menu">' +
       '<div class="side-head"><img src="img/logo-su.png" alt="Logo SU"><span class="acct"><span class="acct-s">SUNS Groupe</span><span class="acct-l">Saloum Univers Services Groupe</span><small class="slog">L\'avenir nous inspire</small></span>' +
-      '<button class="icon-btn mob" id="mClose" aria-label="Fermer le menu">' + I.close + '</button></div>' +
+      '<button class="icon-btn mob btn-fermer" id="mClose" aria-label="Fermer le menu">Fermer</button></div>' +
       '<label class="qs">' + I.search + '<input id="qs" type="search" placeholder="Rechercher…" aria-label="Recherche rapide dans le menu"><span class="kbd">Ctrl K</span></label>' +
       '<nav class="menu" id="menu">' + items + '</nav>' +
       '<div class="side-foot"><span class="me">' + esc(initials(myName())) + '</span><div class="grow"><b class="ellipsis" style="display:block">' + esc(myName()) + '</b><span class="muted">' + esc(roleLabel()) + '</span></div></div></aside>' +
@@ -944,7 +944,7 @@
   function unlockScroll() { if (!__locks || --__locks) return; var b = document.body.style; b.position = b.top = b.left = b.right = b.width = b.overflow = ''; window.scrollTo(0, __lockY); }
   function sheet(html, onReady) {
     var bg = document.createElement('div'); bg.className = 'sheet-bg';
-    bg.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><button class="icon-btn sheet-x" aria-label="Fermer">' + I.close + '</button>' + html + '</div>';
+    bg.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><button class="icon-btn sheet-x btn-fermer" aria-label="Fermer">Fermer</button>' + html + '</div>';
     var ov = null, closed = false, close = function () { if (closed) return; closed = true; bg.remove(); unlockScroll(); document.removeEventListener('keydown', onKey); if (window.SU_OVER) window.SU_OVER.done(ov); };
     var onKey = function (e) { if (e.key === 'Escape') close(); };
     bg.addEventListener('click', function (e) { if (e.target === bg) close(); });

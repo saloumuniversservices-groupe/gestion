@@ -54,7 +54,7 @@
   function floatCard(html) {
     var box = document.getElementById('suFloat');
     if (!box) { box = document.createElement('div'); box.id = 'suFloat'; document.body.appendChild(box); }
-    var c = document.createElement('div'); c.className = 'su-float'; c.innerHTML = '<button type="button" class="su-fx" aria-label="Fermer">×</button>' + html;
+    var c = document.createElement('div'); c.className = 'su-float'; c.innerHTML = '<button type="button" class="su-fx btn-fermer" aria-label="Fermer">Fermer</button>' + html;
     box.appendChild(c); bindOn(c);
     var gone = function () { if (!c.parentNode) return; c.classList.add('su-gone'); setTimeout(function () { if (c.parentNode) c.parentNode.removeChild(c); }, 450); };
     c.querySelector('.su-fx').onclick = gone;
