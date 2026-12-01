@@ -100,7 +100,7 @@
   var LF = { st: 'tous', mech: '', from: '', to: '', q: '', step: -1 };
   function viewList() {
     var a = A(), esc = a.esc;
-    a.shell('atelier', '<div class="stack">' + nav('') + '<div class="head"><div><h1>Réparations</h1><div class="muted">Les véhicules à l\'atelier : pièces et main d\'œuvre, jusqu\'à la facture.</div></div>' + (canWork() || money() ? '<button class="btn" id="rN">' + a.I.plus + 'Nouvelle réparation</button>' : '') + '</div>' +
+    a.shell('atelier', '<div class="stack">' + nav('') + '<div class="head"><div><h1>Réparations</h1><div class="muted">Les véhicules à l\'atelier : pièces et main d\'œuvre, jusqu\'à la facture.</div></div>' + (canWork() || money() ? '<button class="btn" id="rN">' + a.I.plus + 'Accueil d\'un client</button>' : '') + '</div>' +
       '<div class="chips" id="rF" hidden></div>' +
       '<div class="fl-board" id="rB"></div>' +
       '<div class="card at-filt"><label class="search">' + a.I.search + '<input id="rq" type="search" placeholder="Plaque, client, modèle, numéro…" aria-label="Recherche" value="' + esc(LF.q) + '"></label>' +
@@ -267,7 +267,7 @@
             $('nCn').onclick = function () { newClient(q); };
           };
           $('nCq').oninput = drawC; setTimeout(function () { $('nCq').focus(); }, 300);
-        } else if (r.phone) showVeh(keyOf(r.phone));
+        } else if (r.phone && !r.fromAccueil) showVeh(keyOf(r.phone));
         $('nP').onchange = function () {
           var p = plateN(this.value); if (p.length < 4) return;
           a.db.collection('vehicles').doc(p).get().then(function (d) {
@@ -325,7 +325,28 @@
         };
       });
   }
-  function newRepair(pref) { repairForm(pref || {}); }
+  function newRepair(pref) { if (pref && (pref.clientName || pref.rdvId)) return repairForm(pref); accueilSheet(); }
+  /* Accueil d'un client : 1. le client (liste ou nouveau), 2. son véhicule, 3. rendez-vous ou entrée à l'atelier. Toujours dans cet ordre. */
+  function accueilSheet() {
+    var a = A();
+    a.sheet('<h2>Accueil d\'un client</h2><div class="small muted">1. Le client · 2. Son véhicule · 3. Rendez-vous ou entrée à l\'atelier</div><div id="acP" style="margin-top:8px"></div>' +
+      '<div class="ac-go" id="acGo" hidden><div class="small"><b>3. Que fait-on ?</b></div><div class="grid2f"><button type="button" class="btn ac-b" data-ac="rep">🔧<span>Entrée à l\'atelier<small>La voiture est là : réparation</small></span></button><button type="button" class="btn ghost ac-b" data-ac="rdv">📅<span>Rendez-vous<small>Le client reviendra</small></span></button></div></div>',
+      function (el, close) {
+        var show = function (g) { el.querySelector('#acGo').hidden = !(g && g.picked && g.vehicle); };
+        var PK = window.SU_PICK.mount(el.querySelector('#acP'), { vehicle: 'required', onChange: show });
+        el.querySelectorAll('[data-ac]').forEach(function (b) {
+          b.onclick = function () {
+            var ck = PK.check({ client: true }); if (ck) return a.toast(ck);
+            var g = PK.get(), c = g.client, v = g.vehicle || {}; b.disabled = true;
+            PK.save().then(function () {
+              close();
+              var pref = { clientName: c.name, lastName: c.lastName, firstName: c.firstName, phone: c.phone, email: c.email, address: c.address, plate: v.plate, brand: v.brand, model: v.model, vin: v.vin, fuel: v.fuel, fromAccueil: true };
+              if (b.dataset.ac === 'rep') repairForm(pref); else rdvSheet(null, today(), false, pref);
+            });
+          };
+        });
+      });
+  }
 
   // ---------- Fiche réparation ----------
   function viewRepair(id) {
@@ -899,8 +920,8 @@
     }, function () { document.getElementById('vL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   }
   /* Nouveau rendez-vous, ou mise sur la liste d'attente, ou fixer la date d'un client en attente. */
-  function rdvSheet(x, day, waitOnly) {
-    var a = A(), esc = a.esc, edit = !!x; x = x || {};
+  function rdvSheet(x, day, waitOnly, pref) {
+    var a = A(), esc = a.esc, edit = !!x; x = x || {}; var P0 = pref || x;
     var mode = waitOnly ? 'attente' : 'prevu';
     a.sheet('<h2>' + (edit ? 'Fixer le rendez-vous' : waitOnly ? 'Liste d\'attente' : 'Nouveau rendez-vous') + '</h2>' +
       (edit ? '' : '<div class="seg" id="dK"><button type="button" data-k="prevu"' + (mode === 'prevu' ? ' class="on"' : '') + '>Avec une date</button><button type="button" data-k="attente"' + (mode === 'attente' ? ' class="on"' : '') + '>Liste d\'attente (sans date)</button></div>') +
@@ -913,7 +934,7 @@
         var $ = function (i) { return el.querySelector('#' + i); }, clients = [], vehs = [];
         var k = $('dK'); if (k) k.onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; mode = b.dataset.k; this.querySelectorAll('[data-k]').forEach(function (y) { y.classList.toggle('on', y === b); }); $('dDt').hidden = mode === 'attente'; };
         if (edit) mode = 'prevu';
-        var PK = window.SU_PICK.mount($('dPick'), { vehicle: 'optional', init: x.clientName || x.phone ? { name: x.clientName, phone: x.phone, plate: x.plate } : null });
+        var PK = window.SU_PICK.mount($('dPick'), { vehicle: 'optional', init: P0.clientName || P0.phone ? { name: P0.clientName, phone: P0.phone, plate: P0.plate } : null });
         labors().then(function (l) { $('dIL').innerHTML = l.map(function (x) { return '<option value="' + esc(x.name) + '">'; }).join(''); });
         $('dIq').onchange = function () { var v = this.value.trim(); if (!v) return; $('dI').insertAdjacentHTML('beforeend', '<button type="button" class="chip on" data-v="' + esc(v) + '">' + esc(v) + '</button>'); this.value = ''; };
         $('dI').onclick = function (e) { var b = e.target.closest('[data-v]'); if (b) b.remove(); };

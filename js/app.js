@@ -56,7 +56,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '226';
+  var APP_V = '227';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -239,7 +239,7 @@
     if (ouv) m.push({ label: 'Mes véhicules', href: 'atelier', ico: I.wrench });
     else grp('atelier', 'Atelier', I.wrench, [
       { label: 'Réparations', href: 'atelier', show: ok('atelier') },
-      { label: 'Nouvelle réparation', href: 'atelier', go: 'rN', show: ok('atelier') },
+      { label: 'Accueil d\'un client', href: 'atelier', go: 'rN', show: ok('atelier') },
       { label: 'Rendez-vous', href: 'atelier/rdv', show: ok('atelier') },
       { label: 'Véhicules', href: 'atelier/vehicules', show: ok('atelier') },
       { label: 'Main d\'œuvre', href: 'atelier/main-oeuvre', show: ok('atelier') },
@@ -642,7 +642,7 @@
     dep: ['Noter une dépense', '#/depenses', 'doc', 'eN', 'depenses'],
     find: ['Chercher un produit', '#/stock', 'search', '', 'stock'],
     scan: ['Scanner un code', '#/stock', 'qr', 'scanBtn', 'stock'],
-    rep: ['Nouvelle réparation', '#/atelier', 'wrench', 'rN', 'atelier'],
+    rep: ['Accueil d\'un client', '#/atelier', 'wrench', 'rN', 'atelier'],
     rdv: ['Rendez-vous', '#/atelier/rdv', 'cal', '', 'atelier'],
     recv: ['Nouvel achat', '#/achats', 'box', 'aNew', 'achats'],
     prod: ['Nouveau produit', '#/stock', 'plus', 'addBtn', 'stock'],
