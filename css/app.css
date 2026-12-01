@@ -1128,3 +1128,8 @@ body.su-nocontact a[href^="https://wa.me/"]:not([data-sup]),body.su-nocontact a[
 
 .wa-askb{display:flex;align-items:center;gap:8px;width:calc(100% - 24px);margin:10px 12px 0;padding:10px 12px;border:1px solid #efd9a8;background:#fbefd9;color:#6b4204;border-radius:12px;font:inherit;cursor:pointer;text-align:left}
 .wa-askb b{background:#b3541e;color:#fff;border-radius:11px;min-width:22px;padding:1px 7px;text-align:center}
+@media (max-width:640px){
+/* « Bénéfice réel » : le mot « Détail » passe sous le titre au lieu de sortir de la carte. */
+.db-real-t .db-l{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
+.db-real-t .db-rd{margin-left:0!important;font-size:11px}
+}
