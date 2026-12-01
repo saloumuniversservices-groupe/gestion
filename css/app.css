@@ -1113,3 +1113,7 @@ body.db-rp-on main>.stack,body.db-al-on main>.stack{will-change:auto!important;t
 .db-alw .db-alp-h{display:flex;padding-top:max(14px,env(safe-area-inset-top))}
 body.db-al-on{overflow:hidden}
 }
+@media (max-width:899px){
+body.db-al-on .db-alw{z-index:70}
+body.db-rp-on .db-rw:has(>.db-rp:not([hidden])){z-index:70}
+}
