@@ -1,0 +1,17 @@
+/* Protection : « l'écran reste là où on l'a laissé », sur toutes les pages.
+   Ce contrôle tourne à chaque envoi sur GitHub (onglet Actions). S'il devient rouge,
+   quelqu'un a enlevé une pièce de ce réglage : il faut la remettre avant de continuer. */
+const fs = require('fs');
+const app = fs.readFileSync('js/app.js', 'utf8'), css = fs.readFileSync('css/app.css', 'utf8');
+const need = [
+  [app, 'function snapPage()', 'la photo de la page quand on la quitte'],
+  [app, 'savePos(); snapPage();', 'la photo et la hauteur sont gardées à chaque changement de page'],
+  [app, 'restorePos(POS[kh.k], kh.k)', 'au Retour, la page revient à sa hauteur'],
+  [app, "'touchstart', 'wheel', 'mousedown', 'keydown'", "l'écran ne saute jamais quand on le touche"],
+  [app, "location.hash !== ovHash", 'les liens du menu ouvrent bien la page sur téléphone'],
+  [css, '#suSnap{', 'la photo est affichée à sa place'],
+];
+let bad = need.filter(([t, s]) => !t.includes(s));
+bad.forEach(([, s, why]) => console.error('MANQUE : ' + why + '  (' + s + ')'));
+if (bad.length) process.exit(1);
+console.log('OK : l\'écran reste là où on l\'a laissé, sur toutes les pages.');

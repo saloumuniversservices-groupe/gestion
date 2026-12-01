@@ -56,7 +56,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '242';
+  var APP_V = '243';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -576,17 +576,44 @@
     try { history.replaceState(Object.assign({}, st, { suk: k }), ''); } catch (e) {}
     return { k: k, back: false };
   }
-  function restorePos(y) {
-    clearInterval(restoreT); restoreT = 0; if (!(y > 0)) return;
+  /* L'ÉCRAN RESTE LÀ OÙ ON L'A LAISSÉ — pour toutes les pages, sans exception (règle à ne jamais enlever).
+     En quittant une page, on garde une « photo » de ce qu'elle montrait. Au Retour, la photo s'affiche tout de suite,
+     à la même hauteur, pendant que la vraie page se recharge en dessous ; dès que la vraie page est prête, on l'échange
+     sans bouger l'écran. Si on touche l'écran avant, on rend la main tout de suite : l'écran ne saute jamais tout seul. */
+  var SNAP = {}, SNAPK = [];
+  function snapPage() {
+    var m = document.getElementById('main'); if (!curKey || !m) return;
+    var sp = document.getElementById('suSnap'); if (sp) return; /* la page n'était pas encore prête : on garde l'ancienne photo */
+    SNAP[curKey] = { html: m.innerHTML, h: m.offsetHeight };
+    SNAPK = SNAPK.filter(function (k) { return k !== curKey; }); SNAPK.push(curKey);
+    while (SNAPK.length > 15) delete SNAP[SNAPK.shift()];
+  }
+  function endSnap() {
+    var d = document.getElementById('suSnap'); if (d) d.remove();
+    var m = document.getElementById('main'); if (m) { m.classList.remove('su-rest'); m.style.minHeight = ''; }
+  }
+  function putY(y) { window.scrollTo(0, y); var c = document.querySelector('.content'); if (c && c.scrollHeight > c.clientHeight) c.scrollTop = y; }
+  function restorePos(y, k) {
+    clearInterval(restoreT); restoreT = 0; endSnap(); if (!(y > 0)) return;
+    var m = document.getElementById('main'), sp = k && SNAP[k];
+    if (m && sp && sp.html) {
+      var d = document.createElement('div'); d.id = 'suSnap'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = sp.html;
+      [].forEach.call(d.querySelectorAll('[id]'), function (x) { x.removeAttribute('id'); });
+      [].forEach.call(d.querySelectorAll('input,select,textarea,button,a'), function (x) { x.setAttribute('tabindex', '-1'); });
+      m.style.minHeight = sp.h + 'px'; m.classList.add('su-rest'); m.appendChild(d);
+    }
+    putY(y);
     var t0 = Date.now();
+    var realBottom = function () { var b = 0; if (!m) return 0; [].forEach.call(m.children, function (x) { if (x.id !== 'suSnap') b = Math.max(b, x.offsetTop + x.offsetHeight); }); return b; };
     restoreT = setInterval(function () {
       var c = document.querySelector('.content'), h = Math.max(document.documentElement.scrollHeight, c ? c.scrollHeight : 0);
-      if (h >= y + window.innerHeight * 0.6 || Date.now() - t0 > 8000) { clearInterval(restoreT); restoreT = 0; window.scrollTo(0, y); if (c && c.scrollHeight > c.clientHeight) c.scrollTop = y; }
+      var ready = document.getElementById('suSnap') ? realBottom() >= y + window.innerHeight * 0.6 : h >= y + window.innerHeight * 0.6;
+      if (ready || Date.now() - t0 > 8000) { clearInterval(restoreT); restoreT = 0; endSnap(); putY(y); }
     }, 80);
   }
   window.SU_KEEP = function () { savePos(); };
   /* Si on touche l'écran pendant que la page revient à sa place, on laisse la main : l'écran ne saute plus tout seul. */
-  ['touchstart', 'wheel'].forEach(function (ev) { window.addEventListener(ev, function () { if (restoreT) { clearInterval(restoreT); restoreT = 0; } }, { passive: true }); });
+  ['touchstart', 'wheel', 'mousedown', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { if (restoreT) { clearInterval(restoreT); restoreT = 0; endSnap(); } }, { passive: true }); });
   /* Fenêtres par-dessus la page (fiches, détails, alertes) sur téléphone : elles prennent tout l'écran,
      et la touche Retour du téléphone les ferme et laisse la page là où elle était, au lieu de quitter la page.
      Chaque fenêtre ouverte ajoute un pas dans l'historique ; si on la ferme avec la croix, ce pas devient « vide »
@@ -612,7 +639,7 @@
     if (onDead) { onDead = false; history.back(); }
   });
   function route() {
-    savePos(); onDead = false;
+    savePos(); snapPage(); onDead = false;
     while (OV.length) { var ov = OV.pop(); try { ov.close(true); } catch (x) {} }
     var kh = keyHere(); curKey = kh.k;
     clearViewSubs();
@@ -630,7 +657,7 @@
       if (box) { box.innerHTML = '<div class="card" style="max-width:520px;margin:40px auto;padding:18px;text-align:center"><b>Cette page ne s\'est pas ouverte.</b><div class="small muted" style="margin:8px 0 14px">' + String((e && e.message) || 'erreur').replace(/[<>&]/g, '') + '</div><button class="btn" id="suReload">Recharger</button> <a class="btn ghost" href="#/accueil">Tableau de bord</a></div>'; var rb = document.getElementById('suReload'); if (rb) rb.onclick = function () { location.reload(); }; }
     }
     clearInterval(restoreT); restoreT = 0; window.scrollTo(0, 0);
-    if (kh.back) restorePos(POS[kh.k]);
+    if (kh.back) restorePos(POS[kh.k], kh.k);
     var todo = null; try { todo = sessionStorage.getItem('su_do'); sessionStorage.removeItem('su_do'); } catch (e) {}
     if (todo) { var tries = 0, t = setInterval(function () { var b = document.getElementById(todo); if (b || ++tries > 20) { clearInterval(t); if (b) b.click(); } }, 150); }
   }

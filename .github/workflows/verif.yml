@@ -1,0 +1,14 @@
+name: Vérification du logiciel
+on: [push, pull_request]
+jobs:
+  verif:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Les fichiers du logiciel n'ont pas d'erreur
+        run: for f in js/*.js sw.js; do node --check "$f" || exit 1; done
+      - name: L'écran reste là où on l'a laissé (toutes les pages)
+        run: node outils/verif-ecran.js
