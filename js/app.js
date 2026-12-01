@@ -56,7 +56,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '244';
+  var APP_V = '245';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -619,7 +619,7 @@
      on la remet aussitôt. Et on note la page et la hauteur pour la prochaine ouverture du logiciel. */
   var reopen = null, lastTouch = 0, holdY = 0, holdKey = '', holdT = 0, lastSave = 0;
   ['touchstart', 'touchmove', 'wheel', 'mousedown', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { lastTouch = Date.now(); }, { passive: true, capture: true }); });
-  function noteLast() { try { localStorage.setItem('su_last', JSON.stringify({ h: location.hash, y: scrollNow(), t: Date.now() })); } catch (e) {} }
+  function noteLast() { try { localStorage.setItem('su_last', JSON.stringify({ h: location.hash, y: holdKey === curKey ? holdY : scrollNow(), t: Date.now() })); } catch (e) {} }
   function onScrollHold() {
     if (restoreT || document.body.style.position === 'fixed') return;
     if (Date.now() - lastTouch < 3000 || !holdKey) { holdY = scrollNow(); holdKey = curKey; }
