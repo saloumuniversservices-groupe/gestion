@@ -56,7 +56,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '260'; window.SU_V = APP_V;
+  var APP_V = '261'; window.SU_V = APP_V;
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); else { var rk = 'su_rl' + j.v; if (!sessionStorage.getItem(rk)) { sessionStorage.setItem(rk, '1'); location.replace(location.pathname + '?v=' + j.v + '&r=' + Date.now() + location.hash); } } }
@@ -403,7 +403,7 @@
     if (o.on !== false && o.number) lines.push('• Orange Money : transfert au ' + o.number);
     return 'Bonjour' + (name ? ' ' + name : '') + ',\nMontant à payer : ' + fmt(amount) + ' F' + (ref ? ' (' + ref + ')' : '') + '.\n' +
       (lines.length ? 'Vous pouvez payer à distance :\n' + lines.join('\n') + '\nAprès l\'envoi, répondez avec « ' + (ref || 'votre nom') + ' » et la capture du transfert.\n' : '') +
-      'Merci de votre confiance.\n' + (co === 'SA' ? 'Saloum Automobile' : co === 'SUNUS' ? 'Saloum Univers Services Groupe' : (C.name || 'Saloum Univers Services Groupe'));
+      'Merci de votre confiance.\nPour nous écrire sur WhatsApp : ' + WA_NUM + '\n' + (co === 'SA' ? 'Saloum Automobile' : co === 'SUNUS' ? 'Saloum Univers Services Groupe' : (C.name || 'Saloum Univers Services Groupe'));
   }
   /* Bouton « Envoyer le lien de paiement » : en mode automatique, Wave prépare un lien avec le montant déjà rempli. */
   var RELAY = 'https://saloum-envoi.mbow72816.workers.dev';
@@ -1304,13 +1304,30 @@
     } else if (!no && maskObs) { maskObs.disconnect(); maskObs = null; }
   }
   /* Ouvrir WhatsApp vers un client : bloqué sans la case. Les fournisseurs passent (window.SU_SUPPLIER). */
+  /* Messages aux clients : toujours le numéro WhatsApp de l'entreprise pour nous écrire (une seule fois par message). */
+  var WA_NUM = '76 628 96 24';
+  function waLine(t) {
+    t = String(t || ''); if (!/^Bonjour/.test(t) || /invit[ée]/i.test(t) || /76\s?628\s?96\s?24/.test(t)) return t;
+    var L = t.replace(/\s+$/, '').split('\n'), last = L[L.length - 1];
+    var line = 'Pour nous écrire sur WhatsApp : ' + WA_NUM;
+    /* Avant la signature (dernière ligne courte sans point), sinon à la fin. */
+    if (L.length > 1 && last.length < 60 && !/[.!?:]$/.test(last)) L.splice(L.length - 1, 0, line); else L.push(line);
+    return L.join('\n');
+  }
+  window.SU_WALINE = waLine;
+  function waUrl(u) {
+    var m = /^(https:\/\/wa\.me\/[^?]*\?(?:.*&)?text=)([^&]*)(.*)$/.exec(String(u || '')); if (!m) return u;
+    try { return m[1] + encodeURIComponent(waLine(decodeURIComponent(m[2].replace(/\+/g, ' ')))) + m[3]; } catch (e) { return u; }
+  }
   var openW = window.open;
   window.open = function (u) {
     if (!canContact() && /wa\.me\//.test(String(u || '')) && !window.SU_SUPPLIER) { toast('Le contact avec les clients passe par le numéro de l\'entreprise.'); return null; }
-    window.SU_SUPPLIER = false; return openW.apply(window, arguments);
+    var args = [].slice.call(arguments); if (!window.SU_SUPPLIER && /wa\.me\//.test(String(u || ''))) args[0] = waUrl(u);
+    window.SU_SUPPLIER = false; return openW.apply(window, args);
   };
   document.addEventListener('click', function (e) {
-    var l = e.target.closest && e.target.closest('a[href^="https://wa.me/"],a[href^="tel:"]'); if (!l || canContact() || l.closest('[data-sup]')) return;
+    var l = e.target.closest && e.target.closest('a[href^="https://wa.me/"],a[href^="tel:"]'); if (!l || l.closest('[data-sup]')) return;
+    if (canContact()) { if (/^https:\/\/wa\.me\//.test(l.href)) l.href = waUrl(l.href); return; }
     e.preventDefault(); e.stopPropagation(); toast('Le contact avec les clients passe par le numéro de l\'entreprise.');
   }, true);
   /* « Prévenir le client » : le message part du numéro de l'entreprise (texte fixe). Si Meta ne l'a pas encore accepté, la demande attend chez le gérant. */

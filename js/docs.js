@@ -292,7 +292,7 @@
     }, Promise.resolve());
   }
   function share(blob, fname, msg, phone) {
-    var a = A();
+    var a = A(); if (window.SU_WALINE) msg = window.SU_WALINE(msg);
     /* Sans la case « Contact avec les clients » : le document part du numéro de l'entreprise, pas du téléphone de l'employé. */
     if (a.canContact && !a.canContact()) {
       var nm = (/^Bonjour\s+([^,\n]+)/.exec(msg || '') || [])[1] || '', title = fname.replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ');
