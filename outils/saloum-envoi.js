@@ -206,6 +206,48 @@ async function waLog(env) {
   return { n: objs.length, items };
 }
 const clean = (v, n) => String(v || '').replace(/[\n\r\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, n);
+// ---------- Qui a le droit d'écrire au numéro de l'entreprise ----------
+// Les clients enregistrés dans le logiciel, le personnel (fiches de paie), et ceux à qui l'entreprise a écrit en premier.
+// Les autres sont des « inconnus » : seul le gérant voit leurs messages, pour les enregistrer comme clients ou les bloquer.
+// Le relais garde ce qu'il sait dans wa-auto/connus.json, pour ne pas relire la base à chaque fois.
+async function knownLoad(env) { try { const o = await env.MEDIA.get('wa-auto/connus.json'); return o ? JSON.parse(await o.text()) : {}; } catch (e) { return {}; } }
+async function knownOf(env, nums, firstIn, firstOut) {
+  const known = new Set(), todo = [];
+  let C = await knownLoad(env), dirty = false; C.n = C.n || {}; C.staff = C.staff || { at: 0, l: [] };
+  if (env.GCP_SA && Date.now() - C.staff.at > 3600e3) {
+    try { const tok = await saToken(env); C.staff = { at: Date.now(), l: (await fsQuery(tok, 'payStaff', ['phone'])).map(x => keyOfPhone(x.phone)).filter(x => x.length >= 11) }; dirty = true; } catch (e) {}
+  }
+  nums.forEach(n => {
+    if (firstOut && firstOut[n] && (!firstIn || !firstIn[n] || firstOut[n] < firstIn[n])) return known.add(n);
+    if (C.staff.l.includes(n)) return known.add(n);
+    const c = C.n[n]; if (c && Date.now() - c.t < (c.k ? 24 * 3600e3 : 5 * 60e3)) { if (c.k) known.add(n); return; }
+    todo.push(n);
+  });
+  if (todo.length && env.GCP_SA) {
+    try {
+      const tok = await saToken(env);
+      await Promise.all(todo.slice(0, 40).map(async n => { const r = await fetch(FS + '/clients/' + encodeURIComponent(n) + '?mask.fieldPaths=name', { headers: { Authorization: 'Bearer ' + tok } }); if (r.status !== 200 && r.status !== 404) return; C.n[n] = { k: r.status === 200, t: Date.now() }; dirty = true; if (r.status === 200) known.add(n); }));
+    } catch (e) {}
+  }
+  if (dirty) { const ks = Object.keys(C.n); if (ks.length > 3000) ks.sort((x, y) => C.n[x].t - C.n[y].t).slice(0, ks.length - 2000).forEach(k => { delete C.n[k]; }); try { await env.MEDIA.put('wa-auto/connus.json', JSON.stringify(C), { httpMetadata: { contentType: 'application/json' } }); } catch (e) {} }
+  return known;
+}
+/* Depuis les rapports : le premier message reçu de chaque numéro, et le premier message que l'entreprise lui a envoyé. */
+function firsts(items) {
+  const fin = {}, fout = {};
+  (items || []).forEach(it => (it.ev || []).forEach(e => {
+    const t = (e.t ? e.t * 1000 : it.at) || 0;
+    if (e.k === 'msg' && e.from && String(e.from) !== '16465894168') { const k = String(e.from); if (!fin[k] || t < fin[k]) fin[k] = t; }
+    else if ((e.k === 'out' || e.k === 'status') && e.to) { const k = String(e.to); if (!fout[k] || t < fout[k]) fout[k] = t; }
+  }));
+  return { fin, fout };
+}
+/* Un membre de l'équipe (pas le gérant) peut-il écrire à ce numéro ? Seulement si ce n'est pas un inconnu. */
+async function mayWrite(env, email, to) {
+  if (OWNERS.includes(email.toLowerCase())) return true;
+  const f = firsts((await waLog(env)).items);
+  return (await knownOf(env, [to], f.fin, f.fout)).has(to);
+}
 // ---------- Rappels automatiques à l'heure dite, sans ouvrir le logiciel ----------
 // Le relais lit lui-même la base avec une clé de service Google (secret GCP_SA : le fichier JSON entier), refait le calcul
 // « qui doit combien » exactement comme le logiciel, puis envoie. Réglages : settings/options → wa (jours, dates, heure, à qui, délai).
@@ -331,7 +373,11 @@ async function waRoutes(req, env, url, origin) {
   let who; try { who = await verify(tok); } catch (e) { return out({ error: 'connexion' }, 401, origin); }
   if (req.method === 'GET' && url.pathname === '/wa/log') {
     const ro = await waRole(who.email, tok); if (!ro.read) return out({ error: 'refusé' }, 403, origin);
-    return out(Object.assign(await waLog(env), { reply: ro.reply }), 200, origin);
+    const lg = await waLog(env), f = firsts(lg.items), nums = Object.keys(f.fin), known = await knownOf(env, nums, f.fin, f.fout), unknown = nums.filter(n => !known.has(n));
+    const boss = OWNERS.includes(who.email.toLowerCase());
+    /* Les messages des inconnus ne sortent du relais que pour le gérant. */
+    if (!boss && unknown.length) lg.items = lg.items.map(it => Object.assign({}, it, { ev: (it.ev || []).filter(e => !((e.k === 'msg' && unknown.includes(String(e.from))) || ((e.k === 'out' || e.k === 'status') && unknown.includes(String(e.to))))) }));
+    return out(Object.assign(lg, { reply: ro.reply }, boss ? { unknown } : {}), 200, origin);
   }
   /* Écouter un vocal ou voir une photo gardés par le relais (mêmes personnes que pour lire les messages). */
   if (req.method === 'GET' && url.pathname.startsWith('/wa/media/')) {
@@ -350,6 +396,7 @@ async function waRoutes(req, env, url, origin) {
     if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
     if (!/^\d{8,15}$/.test(to)) return out({ error: 'numéro client' }, 400, origin);
     if ((req.headers.get('Content-Type') || '').split(';')[0] !== 'audio/ogg') return out({ error: 'type' }, 415, origin);
+    if (!(await mayWrite(env, who.email, to))) return out({ error: 'numéro inconnu : réservé au gérant' }, 403, origin);
     const buf = await req.arrayBuffer(); if (buf.byteLength < 400) return out({ error: 'message vide' }, 400, origin); if (buf.byteLength > 3e6) return out({ error: 'trop long' }, 413, origin);
     if (new TextDecoder().decode(new Uint8Array(buf, 0, 4)) !== 'OggS') return out({ error: 'type' }, 415, origin);
     const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'audio/ogg'); fd.append('file', new Blob([buf], { type: 'audio/ogg' }), 'vocal.ogg');
@@ -375,6 +422,7 @@ async function waRoutes(req, env, url, origin) {
     if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
     if (!/^\d{8,15}$/.test(to)) return out({ error: 'numéro client' }, 400, origin);
     if (text.length < 1) return out({ error: 'message vide' }, 400, origin);
+    if (!(await mayWrite(env, who.email, to))) return out({ error: 'numéro inconnu : réservé au gérant' }, 403, origin);
     const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', {
       method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
       body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text, preview_url: false } })
@@ -463,6 +511,18 @@ async function waRoutes(req, env, url, origin) {
       return out({ waba: f.waba, phone: f.phone, templates: t.ok ? t.data.data : t.data }, 200, origin);
     }
     const err = r => (r.data.error && (r.data.error.error_user_msg || r.data.error.message)) || 'refusé';
+    /* Bloquer (ou débloquer) un inconnu chez Meta : il ne peut plus écrire au numéro. Et oublier ce que le relais savait d'un numéro (après l'avoir enregistré comme client). */
+    if (req.method === 'POST' && url.pathname === '/wa/setup/block') {
+      const user = String(b.user || '').replace(/\D/g, ''); if (!/^\d{8,15}$/.test(user) || !/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro' }, 400, origin);
+      const r = await g(phoneId + '/block_users', b.undo ? 'DELETE' : 'POST', { messaging_product: 'whatsapp', block_users: [{ user: '+' + user }] });
+      const bad = r.data && r.data.block_users && (r.data.block_users.failed_users || [])[0];
+      return out(r.ok && !bad ? { ok: true } : { error: (bad && bad.errors && bad.errors[0] && (bad.errors[0].error_data && bad.errors[0].error_data.details || bad.errors[0].message)) || err(r) }, r.ok && !bad ? 200 : 502, origin);
+    }
+    if (url.pathname === '/wa/setup/blocked') { const r = await g(phoneId + '/block_users?limit=100'); return out(r.ok ? { list: (r.data.data || []).map(x => String(x.wa_id || x.user || '').replace(/\D/g, '')) } : { error: err(r) }, r.ok ? 200 : 502, origin); }
+    if (req.method === 'POST' && url.pathname === '/wa/setup/forget') {
+      const user = String(b.user || '').replace(/\D/g, ''), C = await knownLoad(env); if (C.n && C.n[user]) { delete C.n[user]; await env.MEDIA.put('wa-auto/connus.json', JSON.stringify(C), { httpMetadata: { contentType: 'application/json' } }); }
+      return out({ ok: true }, 200, origin);
+    }
     /* Profil que les clients voient sur WhatsApp : photo (le logo, pris sur notre propre site), présentation, adresse, site. */
     if (req.method === 'POST' && url.pathname === '/wa/setup/profile') {
       if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
