@@ -633,7 +633,7 @@ table td,table th{color:var(--encre)}
 @media (max-width:899px){.db-logo{width:64px;height:46px}.db-logo img{width:54px}.db-top{padding:12px}}
 /* Le bandeau ne coupe pas la liste des alertes ; la boîte des alertes reste verte. */
 .db-top{overflow:visible}
-.db-top::before{inset:0;right:0;top:0;width:auto;height:auto;transform:none;border-radius:18px;background:url(../img/logo-su.png) 62% 50%/auto 230% no-repeat}
+.db-top::before{inset:0;right:0;top:0;width:auto;height:auto;transform:none;border-radius:18px;background:url(../img/logo-su-blanc.png) 62% 50%/auto 230% no-repeat}
 .db-top::after{border-radius:0 0 18px 18px}
 .db-top .db-alb,.db-top .db-alb.calm{background:linear-gradient(135deg,#6ee787 0%,#22a447 55%,#157a34 100%);color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.9),0 6px 18px rgba(0,0,0,.3)}
 .db-top .db-alb::before,.db-top .db-alb::after{background:rgba(255,255,255,.14)}
@@ -662,7 +662,7 @@ table td,table th{color:var(--encre)}
 .db-alb::before,.db-top .db-alb::before{inset:0;right:0;top:0;width:auto;height:auto;border-radius:0;background:url(../img/logo-su-blanc.png) 78% 50%/auto 210% no-repeat;opacity:.26;pointer-events:none}
 .db-alb::after,.db-top .db-alb::after{display:none}
 /* Le logo en entier dans la boîte des alertes */
-.db-alb::before,.db-top .db-alb::before{background:url(../img/logo-su.png) calc(100% - 34px) 50%/auto 82% no-repeat;opacity:.3}
+.db-alb::before,.db-top .db-alb::before{background:url(../img/logo-su-blanc.png) calc(100% - 34px) 50%/auto 82% no-repeat;opacity:.3}
 /* ---------- Barre du haut : caisse, installer, résumé, mode sombre, plein écran, compte ---------- */
 .top-right{gap:4px;flex:none}
 .top-right .icon-btn{border-radius:50%;color:#3e463a;transition:background .15s,color .15s,transform .15s}
@@ -770,9 +770,9 @@ html[data-theme=dark] .content:has(.db-top) .topbar .tb-menu,html[data-theme=dar
   .content:has(.db-top) .db-top .db-alw{flex:none;align-self:center}
 }
 /* ---------- Le logo en entier sur toutes les bandes vertes, comme dans la boîte des alertes ---------- */
-.db-top::before,.content:has(.db-top) .db-top::before{background:url(../img/logo-su.png) 50% 50%/auto 88% no-repeat;opacity:.2}
-.menu>a[href="#/accueil"]::before{background:url(../img/logo-su.png) calc(100% - 12px) 50%/auto 80% no-repeat;opacity:.26}
-.side-head::before{background:url(../img/logo-su.png) calc(100% - 10px) 50%/auto 78% no-repeat;opacity:.2}
+.db-top::before,.content:has(.db-top) .db-top::before{background:url(../img/logo-su-blanc.png) 50% 50%/auto 88% no-repeat;opacity:.2}
+.menu>a[href="#/accueil"]::before{background:url(../img/logo-su-blanc.png) calc(100% - 12px) 50%/auto 80% no-repeat;opacity:.26}
+.side-head::before{background:url(../img/logo-su-blanc.png) calc(100% - 10px) 50%/auto 78% no-repeat;opacity:.2}
 .tb-mh{position:relative;overflow:hidden}
 .tb-mh::before{content:"";position:absolute;inset:0;background:url(../img/logo-su-blanc.png) calc(100% - 10px) 50%/auto 80% no-repeat;opacity:.22;pointer-events:none}
 .tb-mh>*{position:relative;z-index:1}
@@ -833,7 +833,7 @@ a:focus-visible,button:focus-visible,.input:focus-visible,select:focus-visible{o
 .menu a.mi-sub{font-size:15px}
 /* ---------- Le logo de l'entreprise en fond de toutes les pages, très pâle, comme sur le papier à en-tête ---------- */
 .content{position:relative}
-.content::after{content:"";position:fixed;top:0;right:0;bottom:0;left:0;z-index:5;pointer-events:none;background:url(../img/logo-su.png) calc(50% + 150px) 58%/min(58vw,820px) auto no-repeat;opacity:.055;mix-blend-mode:multiply}
+.content::after{content:"";position:fixed;top:0;right:0;bottom:0;left:0;z-index:5;pointer-events:none;background:url(../img/logo-su.png) calc(50% + 150px) 58%/min(58vw,820px) auto no-repeat;opacity:.055}
 .layout.fold .content::after{background-position:calc(50% + 39px) 58%}
 @media (max-width:899px){.content::after{background-position:50% 55%;background-size:86vw auto}}
 @media print{.content::after{display:none}}
