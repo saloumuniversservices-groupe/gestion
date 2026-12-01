@@ -29,25 +29,29 @@
   /* Base commune : en-tête, publicité, pied de page noir. */
   function base(opt) {
     var CO = opt.company;
-    return Promise.all([loadPdf(), imgData(CO && CO.sigle === 'SUNUS' ? 'img/icon-192.png' : 'img/saloum-automobile.png'), loadQr()]).then(function (res) {
+    if (!CO && window.SU_COS) CO = window.SU_COS().SA; /* sans société choisie : Saloum Automobile */
+    var ACC = (CO && CO.color) || RED; /* la couleur de la société : rouge Saloum Automobile, vert SUNS Groupe */
+    return Promise.all([loadPdf(), imgData((CO && CO.logo) || 'img/saloum-automobile.png'), loadQr()]).then(function (res) {
       var J = res[0], logo = res[1], QR = res[2], doc = new J({ unit: 'mm', format: 'a4' }), a = A(), C = window.SU_COMPANY || {};
       /* Société qui facture (SA Saloum Automobile ou SUNUS) : ses coordonnées en pied de page. */
-      if (CO) C = Object.assign({}, C, { name: CO.name, address: CO.address || C.address, contacts: (C.contacts || []).concat(CO.phone && !(C.contacts || []).some(function (c) { return String(c[1]).replace(/\D/g, '').slice(-9) === String(CO.phone).replace(/\D/g, '').slice(-9); }) ? [['Tél.', CO.phone]] : []), ninea: CO.ninea || '', rccm: CO.rccm || '' });
+      if (CO) C = { name: CO.name, address: CO.address, contacts: CO.contacts || (CO.phone ? [['Tél.', CO.phone]] : []), email: CO.email || '', ninea: CO.ninea || '', rccm: CO.rccm || '', bank: CO.bank || '' };
+      if (false) C = Object.assign({}, C, { name: CO.name, address: CO.address || C.address, contacts: (C.contacts || []).concat(CO.phone && !(C.contacts || []).some(function (c) { return String(c[1]).replace(/\D/g, '').slice(-9) === String(CO.phone).replace(/\D/g, '').slice(-9); }) ? [['Tél.', CO.phone]] : []), ninea: CO.ninea || '', rccm: CO.rccm || '' });
       var g = { doc: doc, L: 14, R: 196, W: 182, y: 0, a: a, C: C };
       g.T = function (v) { return String(v == null ? '' : v).replace(/[  ]/g, ' ').replace(/[‘’]/g, "'"); };
       g.F = function (n) { return g.T(a.fmt(Math.round(n || 0))) + ' F'; };
       g.col = function (fn, c) { doc[fn](c[0], c[1], c[2]); };
       g.txt = function (t, x, yy, o) { doc.text(Array.isArray(t) ? t.map(g.T) : g.T(t), x, yy, o || {}); };
       g.font = function (st, sz, c) { doc.setFont('helvetica', st); doc.setFontSize(sz); g.col('setTextColor', c || INK); };
-      g.band = function () { g.col('setFillColor', RED); doc.rect(0, 0, 210, 4, 'F'); g.col('setFillColor', INK); doc.rect(0, 4, 210, 1.2, 'F'); };
-      g.room = function (h, again, lim) { if (g.y + h > (lim || 250)) { doc.addPage(); g.band(); g.y = 18; if (again) again(); } };
+      g.ACC = ACC;
+      g.band = function () { g.col('setFillColor', ACC); doc.rect(0, 0, 210, 4, 'F'); g.col('setFillColor', INK); doc.rect(0, 4, 210, 1.2, 'F'); };
+      g.room = function (h, again, lim) { if (g.y + h > (lim || 246)) { doc.addPage(); g.band(); g.y = 18; if (again) again(); } };
       g.badge = function (t, xr, yy, c) { g.font('bold', 8, WHITE); var w = doc.getTextWidth(g.T(t)) + 8; g.col('setFillColor', c); doc.roundedRect(xr - w, yy, w, 6.2, 3.1, 3.1, 'F'); g.txt(t, xr - w / 2, yy + 4.3, { align: 'center' }); return w; };
       // En-tête
       g.band(); var y = 14, L = g.L, R = g.R;
-      if (logo) { var lw = CO && CO.sigle === 'SUNUS' ? 24 : 58, lh = lw * logo.h / logo.w; if (lh > 24) { lh = 24; lw = lh * logo.w / logo.h; } doc.addImage(logo.d, 'PNG', L, y - 2, lw, lh); }
+      if (logo) { var lw = 58, lh = lw * logo.h / logo.w; if (lh > 24) { lh = 24; lw = lh * logo.w / logo.h; } doc.addImage(logo.d, 'PNG', L, y - 2, lw, lh); }
       else { g.font('bold', 18, INK); g.txt('SALOUM', L, y + 8); g.font('bold', 18, RED); g.txt('AUTOMOBILE', L + 34, y + 8); }
-      g.font('bold', 9, RED); g.txt(SITE, L, y + 26); doc.link(L, y + 22.5, doc.getTextWidth(SITE), 5, { url: 'https://' + SITE });
-      g.font('bold', opt.title.length > 10 ? 20 : 26, RED); g.txt(opt.title, R, y + 8, { align: 'right' });
+      g.font('bold', 9, ACC); g.txt(SITE, L, y + 26); doc.link(L, y + 22.5, doc.getTextWidth(SITE), 5, { url: 'https://' + SITE });
+      g.font('bold', opt.title.length > 10 ? 20 : 26, ACC); g.txt(opt.title, R, y + 8, { align: 'right' });
       if (opt.no) { g.font('normal', 9.5, MID); g.txt('N°', R - 30, y + 15, { align: 'right' }); g.font('bold', 10.5, INK); g.txt(opt.no, R, y + 15, { align: 'right' }); }
       g.font('normal', 9, MID); g.txt(opt.dateLabel || LONG(new Date()), R, y + 20.5, { align: 'right' });
       if (opt.badge) g.badge(opt.badge[0], R, y + 24, opt.badge[1]);
@@ -63,7 +67,7 @@
       var W = g.W, cQ = 140, cM = g.R - 3;
       g.openBlock = function (x) {
         var nLines = x.lines.length || 1, need = 18 + nLines * 6 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5 + 14;
-        g.room(Math.min(need, 34), null, g.deep ? 268 : 250);
+        g.room(Math.min(need, 34), null, g.deep ? 264 : 246);
         // Bandeau de la facture : date, numéro, ancienneté
         g.col('setFillColor', INK); doc.roundedRect(L, g.y - 5.5, W, 9, 1.5, 1.5, 'F');
         g.font('bold', 9, WHITE); g.txt('Facture ' + x.no + '  ·  ' + SHORT(x.date), L + 4, g.y);
@@ -74,11 +78,11 @@
         if (x.legacy) { g.font('italic', 9, MID); g.txt('Facture de l\'ancien logiciel : aucun article enregistré', L + 4, g.y); g.y += 6; }
         else x.lines.forEach(function (l, k) {
           g.font('normal', 9.3, INK); var lines = doc.splitTextToSize(g.T(l[0]), cQ - L - 40), h = lines.length * 4.3 + 2;
-          g.room(h, null, g.deep ? 268 : 250); if (k % 2 === 0) { g.col('setFillColor', SOFT); doc.rect(L, g.y - 4.2, W, h, 'F'); }
+          g.room(h, null, g.deep ? 264 : 246); if (k % 2 === 0) { g.col('setFillColor', SOFT); doc.rect(L, g.y - 4.2, W, h, 'F'); }
           g.txt(lines, L + 4, g.y); g.font('normal', 8.8, MID); g.txt(l[1] || '', cQ, g.y, { align: 'right' }); g.font('normal', 9.3, INK); g.txt((l[2] < 0 ? '- ' : '') + g.F(Math.abs(l[2])), cM, g.y, { align: 'right' });
           g.y += h;
         });
-        g.room(12 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5, null, g.deep ? 268 : 250);
+        g.room(12 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5, null, g.deep ? 264 : 246);
         g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.line(L, g.y - 1.5, R, g.y - 1.5); g.y += 3;
         g.font('normal', 9.3, MID); g.txt('Total de la facture', L + 4, g.y); g.font('bold', 9.8, INK); g.txt(g.F(x.total), cM, g.y, { align: 'right' }); g.y += 5;
         g.font('normal', 9, GREEN);
@@ -90,9 +94,10 @@
       };
       g.finish = function (ref) {
         // Publicité : la boutique en ligne, avec un code QR
-        var py = 252; if (g.y > 251.5) { doc.addPage(); g.band(); }
-        g.col('setFillColor', [255, 245, 245]); g.col('setDrawColor', [245, 205, 208]); doc.setLineWidth(0.3); doc.roundedRect(L, py, g.W, 20.5, 2.5, 2.5, 'FD');
-        g.col('setFillColor', RED); doc.rect(L, py + 4, 1.4, 14, 'F');
+        var py = 248; if (g.y > 247.5) { doc.addPage(); g.band(); }
+        var tint = g.ACC.map(function (c) { return Math.round(255 - (255 - c) * 0.07); }), edge = g.ACC.map(function (c) { return Math.round(255 - (255 - c) * 0.25); });
+        g.col('setFillColor', tint); g.col('setDrawColor', edge); doc.setLineWidth(0.3); doc.roundedRect(L, py, g.W, 20.5, 2.5, 2.5, 'FD');
+        g.col('setFillColor', g.ACC); doc.rect(L, py + 4, 1.4, 14, 'F');
         if (QR) {
           try {
             var q = QR(0, 'M'); q.addData(SHOP); q.make();
@@ -104,17 +109,19 @@
         }
         var tx = L + 6;
         g.font('bold', 10.5, INK); g.txt('Vos pièces BMW et l\'entretien de votre véhicule, aussi en ligne', tx, py + 7);
-        g.font('bold', 13, RED); g.txt(SITE, tx, py + 13.5); doc.link(tx, py + 9.5, doc.getTextWidth(SITE), 5.5, { url: SHOP });
+        g.font('bold', 13, ACC); g.txt(SITE, tx, py + 13.5); doc.link(tx, py + 9.5, doc.getTextWidth(SITE), 5.5, { url: SHOP });
         g.font('normal', 8.3, MID); g.txt('Boutique Saloum Automobile · Boutique Agro : fruits, légumes et poissons · livraison à Dakar et en région', tx, py + 18.5);
         var n = doc.getNumberOfPages(), C = g.C;
         for (var i = 1; i <= n; i++) {
           doc.setPage(i);
-          g.col('setFillColor', INK); doc.rect(0, 276, 210, 21, 'F'); g.col('setFillColor', RED); doc.rect(0, 274.8, 210, 1.2, 'F');
-          g.font('bold', 9, WHITE); g.txt(CO ? (CO.sigle + ' · ' + CO.name) : 'Saloum Automobile · ' + (C.name || ''), L, 283);
-          g.font('normal', 7.8, [205, 205, 210]);
-          g.txt([C.address].concat((C.contacts || []).map(function (c) { return c[0] + ' ' + c[1]; })).concat([SITE]).filter(Boolean).join('   ·   '), L, 288);
-          g.txt([C.rccm ? 'RCCM ' + C.rccm : '', C.ninea ? 'NINEA ' + C.ninea : ''].filter(Boolean).join('   ·   '), L, 292.5);
-          g.txt(ref + '  ·  page ' + i + '/' + n, R, 292.5, { align: 'right' });
+          /* Pied de page : toutes les coordonnées de la société qui facture. */
+          g.col('setFillColor', INK); doc.rect(0, 272, 210, 25, 'F'); g.col('setFillColor', ACC); doc.rect(0, 270.8, 210, 1.2, 'F');
+          g.font('bold', 9, WHITE); g.txt(C.name || '', L, 278);
+          g.font('normal', 7.6, [210, 210, 214]);
+          g.txt([C.address].concat((C.contacts || []).map(function (c) { return c[0] + ' ' + c[1]; })).concat([C.email]).filter(Boolean).join('   ·   '), L, 283);
+          g.txt([C.rccm ? 'RC ' + C.rccm : '', C.ninea ? 'NINEA ' + C.ninea : ''].filter(Boolean).join('   ·   '), L, 287.5);
+          g.txt([C.bank ? 'Banque : ' + C.bank : '', SITE].filter(Boolean).join('   ·   '), L, 292);
+          g.txt(ref + '  ·  page ' + i + '/' + n, R, 292, { align: 'right' });
         }
         return doc.output('blob');
       };
@@ -150,7 +157,7 @@
           var cw = (W - 6) / 2, ch = 62;
           o.photos.forEach(function (p, k) {
             var col = k % 2; if (col === 0 && k) g.y += ch + 14;
-            if (col === 0 && g.y + ch + 12 > 250) { doc.addPage(); g.band(); g.y = 22; }
+            if (col === 0 && g.y + ch + 12 > 264) { doc.addPage(); g.band(); g.y = 22; }
             var x = L + col * (cw + 6), r = Math.min(cw / p.w, ch / p.h), iw = p.w * r, ih = p.h * r;
             g.col('setFillColor', SOFT); doc.rect(x, g.y, cw, ch, 'F');
             try { doc.addImage(p.d, 'JPEG', x + (cw - iw) / 2, g.y + (ch - ih) / 2, iw, ih); } catch (e) {}
