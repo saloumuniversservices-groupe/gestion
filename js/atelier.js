@@ -8,6 +8,23 @@
   window.SU_VIEWS = window.SU_VIEWS || {};
   var ST = [['attente', 'En attente'], ['encours', 'En cours'], ['terminee', 'Terminée'], ['facturee', 'Facturée'], ['annulee', 'Annulée']];
   var STL = {}; ST.forEach(function (s) { STL[s[0]] = s[1]; });
+  /* Le parcours d'une voiture, de l'entrée à la sortie : 10 étapes, toujours dans cet ordre. */
+  var FLOW = [['accueil', 'Accueil'], ['reception', 'Réception'], ['diagnostic', 'Diagnostic'], ['devis', 'Devis et accord'], ['pieces', 'Pièces'], ['travaux', 'Travaux'], ['controle', 'Contrôle'], ['prete', 'Véhicule prêt'], ['facture', 'Facture et paiement'], ['sortie', 'Sortie']];
+  var CHECK = ['Freins essayés', 'Niveaux (huile, liquide de refroidissement, freins)', 'Aucun voyant allumé au tableau de bord', 'Essai sur la route', 'Pièces remplacées montrées ou rendues au client', 'Véhicule propre (volant, sièges, tapis)'];
+  /* Étapes faites : enregistrées une à une (r.steps) ; pour les anciennes réparations, déduites du statut. */
+  function flowDone(r) {
+    var st = stOf(r), S = r.steps || {}, d = {};
+    if (!r.flow) { var n = { attente: r.reception ? 2 : 1, encours: 5, terminee: 8, facturee: 9 }[st] || 0; FLOW.forEach(function (f, i) { if (i < n) d[f[0]] = { legacy: true }; }); }
+    FLOW.forEach(function (f) { if (S[f[0]]) d[f[0]] = S[f[0]]; });
+    d.accueil = d.accueil || { at: r.createdAt, legacy: !r.flow };
+    if (r.reception) d.reception = d.reception || { at: r.reception.at };
+    if (st === 'terminee' || st === 'facturee') d.prete = d.prete || { legacy: true };
+    if (st === 'facturee') d.facture = d.facture || { at: r.closedAt };
+    if (r.exit) d.sortie = d.sortie || { at: r.exit.at };
+    return d;
+  }
+  /* L'étape à faire maintenant : la première qui n'est pas faite (on ne saute rien). */
+  function flowStep(r) { var d = flowDone(r); for (var i = 0; i < FLOW.length; i++) if (!d[FLOW[i][0]]) return i; return FLOW.length; }
   /* Anciennes réparations (avant ce changement) : on les range dans les nouveaux statuts. */
   var OLDST = { reception: 'attente', diagnostic: 'encours', reparation: 'encours', prete: 'terminee', livree: 'facturee' };
   function stOf(r) { return OLDST[r.status] || r.status || 'attente'; }
@@ -80,11 +97,12 @@
   };
 
   // ---------- Liste des réparations ----------
-  var LF = { st: 'tous', mech: '', from: '', to: '', q: '' };
+  var LF = { st: 'tous', mech: '', from: '', to: '', q: '', step: -1 };
   function viewList() {
     var a = A(), esc = a.esc;
     a.shell('atelier', '<div class="stack">' + nav('') + '<div class="head"><div><h1>Réparations</h1><div class="muted">Les véhicules à l\'atelier : pièces et main d\'œuvre, jusqu\'à la facture.</div></div>' + (canWork() || money() ? '<button class="btn" id="rN">' + a.I.plus + 'Nouvelle réparation</button>' : '') + '</div>' +
       '<div class="chips" id="rF">' + [['tous', 'Toutes']].concat(ST).map(function (c) { return '<button class="chip' + (LF.st === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + ' <span class="cnt" data-c="' + c[0] + '"></span></button>'; }).join('') + '</div>' +
+      '<div class="fl-board" id="rB"></div>' +
       '<div class="card at-filt"><label class="search">' + a.I.search + '<input id="rq" type="search" placeholder="Plaque, client, modèle, numéro…" aria-label="Recherche" value="' + esc(LF.q) + '"></label>' +
       '<select class="input" id="rM" aria-label="Intervenant"><option value="">Tous les intervenants</option></select>' +
       '<label class="field at-d"><span>Entrée du</span><input class="input" type="date" id="rD1" value="' + LF.from + '"></label><label class="field at-d"><span>au</span><input class="input" type="date" id="rD2" value="' + LF.to + '"></label></div>' +
@@ -102,11 +120,15 @@
       });
       var cnt = { tous: base.length }; base.forEach(function (r) { var s = stOf(r); cnt[s] = (cnt[s] || 0) + 1; });
       document.querySelectorAll('#rF .cnt').forEach(function (c) { c.textContent = cnt[c.dataset.c] || ''; });
-      var rows = base.filter(function (r) { return LF.st === 'tous' || stOf(r) === LF.st; });
+      /* Le tableau par étapes : combien de voitures à chaque étape du parcours (voitures encore à l'atelier). */
+      var bc = FLOW.map(function () { return 0; }); base.forEach(function (r) { if (stOf(r) === 'annulee') return; var i = flowStep(r); if (i < FLOW.length) bc[i]++; });
+      document.getElementById('rB').innerHTML = FLOW.map(function (f, i) { return '<button type="button" class="fl-b' + (LF.step === i ? ' on' : '') + (bc[i] ? '' : ' zero') + '" data-stp="' + i + '"><b>' + bc[i] + '</b><span>' + (i + 1) + '. ' + f[1] + '</span></button>'; }).join('');
+      document.querySelectorAll('#rB [data-stp]').forEach(function (b) { b.onclick = function () { var i = +b.dataset.stp; LF.step = LF.step === i ? -1 : i; draw(); }; });
+      var rows = base.filter(function (r) { return (LF.st === 'tous' || stOf(r) === LF.st) && (LF.step < 0 || (stOf(r) !== 'annulee' && flowStep(r) === LF.step)); });
       var M = money();
       document.getElementById('rL').innerHTML = rows.length ? '<div class="at-scroll"><table class="at-tb"><thead><tr><th>Réparation</th><th>Véhicule</th><th>Client</th><th>Responsable</th><th>Statut</th>' + (M ? '<th class="r">Pièces</th><th class="r">Main d\'œuvre</th><th class="r">Total</th>' : '') + '</tr></thead><tbody>' + rows.map(function (r) {
         var s = sums(r), st = stOf(r), d = r.dateIn || (r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 10) : '');
-        return '<tr data-go="' + esc(r.id) + '"><td><b>' + esc(r.no || '') + '</b><div class="small muted">Entrée le ' + fr(d) + '</div></td><td><span class="plate">' + esc(r.plate || '—') + '</span><div class="small muted">' + esc([r.brand, r.model].filter(Boolean).join(' ') + (r.year ? ' (' + r.year + ')' : '')) + '</div></td><td>' + esc(r.clientName || '') + '</td><td>' + esc((r.lead && r.lead.name) || 'Non désigné') + (r.assigneeName ? '<div class="small muted">Confié à ' + esc(r.assigneeName) + '</div>' : '') + '</td><td><span class="badge st-' + st + '">' + STL[st] + '</span>' + (r.saleNo ? '<div class="small muted">' + esc(r.saleNo) + '</div>' : '') + '</td>' +
+        return '<tr data-go="' + esc(r.id) + '"><td><b>' + esc(r.no || '') + '</b><div class="small muted">Entrée le ' + fr(d) + '</div></td><td><span class="plate">' + esc(r.plate || '—') + '</span><div class="small muted">' + esc([r.brand, r.model].filter(Boolean).join(' ') + (r.year ? ' (' + r.year + ')' : '')) + '</div></td><td>' + esc(r.clientName || '') + '</td><td>' + esc((r.lead && r.lead.name) || 'Non désigné') + (r.assigneeName ? '<div class="small muted">Confié à ' + esc(r.assigneeName) + '</div>' : '') + '</td><td><span class="badge st-' + st + '">' + STL[st] + '</span>' + (st !== 'annulee' ? '<div class="small fl-mini">' + (flowStep(r) >= FLOW.length ? 'Sorti ✓' : (flowStep(r) + 1) + '/10 · ' + FLOW[flowStep(r)][1]) + (r.waitParts && flowStep(r) === 4 ? ' · attend pièces' : '') + '</div>' : '') + (r.saleNo ? '<div class="small muted">' + esc(r.saleNo) + '</div>' : '') + '</td>' +
           (M ? '<td class="r">' + a.fmt(s.parts) + '</td><td class="r">' + a.fmt(s.mo) + '</td><td class="r"><b>' + a.fmt(s.total) + ' F</b></td>' : '') + '</tr>';
       }).join('') + '</tbody></table></div>' : '<div class="empty">' + (all.length ? 'Aucune réparation pour ce choix.' : 'Aucune réparation pour le moment.') + '</div>';
       document.querySelectorAll('#rL [data-go]').forEach(function (t) { t.onclick = function () { location.hash = '#/atelier/' + t.dataset.go; }; });
@@ -290,7 +312,7 @@
             return b0.commit().then(function () { a.log('atelier', a.myName() + ' a modifié ' + r.no); done(r.id); }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
           }
           window.SU_NEXTNO('OR-', 'or-' + new Date().getFullYear()).then(function (no) {
-            var d = Object.assign(up, { no: no, status: 'attente', parts: [], labor: [], company: up.company || 'SA', createdAt: Date.now(), by: a.S.email, byName: a.myName(), history: [{ st: 'attente', at: Date.now(), by: a.S.email }] });
+            var d = Object.assign(up, { no: no, status: 'attente', flow: 1, steps: { accueil: { at: Date.now(), by: a.S.email, byName: a.myName() } }, parts: [], labor: [], company: up.company || 'SA', createdAt: Date.now(), by: a.S.email, byName: a.myName(), history: [{ st: 'attente', at: Date.now(), by: a.S.email }] });
             if (r.rdvId) d.rdvId = r.rdvId;
             var b = a.db.batch(), ref = a.db.collection('repairs').doc();
             b.set(ref, d); b.set(a.db.collection('vehicles').doc(pk), veh, { merge: true }); b.set(a.db.collection('jobs').doc(ref.id), jobOf(d));
@@ -319,6 +341,7 @@
       el.innerHTML = '<a href="#/atelier" class="small">‹ Réparations</a>' +
         '<div class="head"><div><h1 style="font-size:22px">Réparation ' + esc(r.no) + '</h1><div class="row" style="gap:6px;flex-wrap:wrap"><span class="badge st-' + st + '">' + STL[st] + '</span><span class="badge grey">Entrée le ' + fr(d) + '</span>' + (r.plannedOut ? '<span class="badge grey">Sortie prévue le ' + fr(r.plannedOut) + '</span>' : '') + '<span class="badge grey">Saisie par ' + esc(r.byName || '') + '</span></div></div>' +
         '<div class="row" style="gap:6px;flex-wrap:wrap">' + (W && st !== 'annulee' ? '<button class="btn sm ghost" id="rEd">Modifier les informations</button>' : '') + (r.saleNo && M ? '<button class="btn sm" id="rSee">Facture ' + esc(r.saleNo) + '</button>' : '') + '</div></div>' +
+        flowCard(r) +
         '<div class="at-grid"><div class="stack">' +
         '<div class="grid2f"><div class="card list"><div class="card-h">Véhicule</div><div class="item"><span class="muted grow">Immatriculation</span><span class="plate">' + esc(r.plate || '—') + '</span></div><div class="item"><span class="muted grow">Modèle</span><b>' + esc([r.brand, r.model].filter(Boolean).join(' ') + (r.year ? ' (' + r.year + ')' : '')) + '</b></div><div class="item"><span class="muted grow">Kilométrage</span><span>' + (r.km ? a.fmt(r.km) + ' km' : 'Non relevé') + '</span></div>' + (r.vin ? '<div class="item"><span class="muted grow">VIN</span><span class="small">' + esc(r.vin) + '</span></div>' : '') + '<div class="item"><span class="muted grow">Client</span><span style="text-align:right">' + esc(r.clientName || '') + (r.phone ? '<div class="small muted">' + esc(r.phone) + '</div>' : '') + '</span></div></div>' +
         '<div class="card list"><div class="card-h">Atelier</div><div class="item"><span class="muted grow">Responsable</span><span>' + esc((r.lead && r.lead.name) || 'Non désigné') + '</span></div><div class="item"><span class="muted grow">Confié à</span><span>' + esc(r.assigneeName || 'Personne') + '</span>' + ((a.S.owner || canWork()) && open ? '<button class="btn sm ghost" id="rDel">' + (r.assignee ? 'Changer' : 'Confier à un ouvrier') + '</button>' : '') + '</div><div class="item"><span class="muted grow">Pièces prises sur</span><span>' + esc(r.site || '') + '</span></div><div class="item"><span class="muted grow">Société qui facture</span><span style="text-align:right"><b>' + esc(CO.sigle) + '</b><div class="small muted">' + esc(CO.name) + '</div></span></div></div></div>' +
@@ -347,16 +370,80 @@
       on('rInv', function () { invoiceSheet(r); });
       on('rX', function () { cancelRepair(r); });
       el.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { setSt(r, b.dataset.go); }; });
+      el.querySelectorAll('[data-fl]').forEach(function (b) { b.onclick = function () { flowAct(r, b.dataset.fl); }; });
+      on('rDel2', function () { delegateSheet(r); });
     };
     a.sub(a.db.collection('repairs').doc(id).onSnapshot(function (d) { r = d.exists ? Object.assign({ id: d.id }, d.data()) : null; draw(); loadDebt(); if (r) syncJobs([r]); }, function () { r = null; draw(); }));
   }
   function actions(r) {
     var b = '', st = stOf(r), M = money(), W = canWork() || M;
-    if (W && st === 'attente') b += '<button class="btn full" data-go="encours">Commencer les travaux</button>';
-    if (W && st === 'encours') b += '<button class="btn full" data-go="terminee">Travaux terminés</button>';
-    if (M && (st === 'encours' || st === 'terminee')) b += '<button class="btn full" id="rInv">Facturer et clôturer</button>';
+    if (st === 'annulee') return '';
+    var i = flowStep(r), k = i < FLOW.length ? FLOW[i][0] : '';
+    if (k === 'reception' && W) b += '<a class="btn full" href="#/atelier/' + r.id + '/reception">Faire la fiche de réception</a>';
+    if (k === 'diagnostic' && W) b += (r.assigneeName ? '' : '<button class="btn ghost full" id="rDel2">Confier à un mécanicien</button>') + '<button class="btn full" data-fl="diagnostic">Diagnostic terminé</button>';
+    if (k === 'devis' && W) b += '<button class="btn full" data-fl="devis">Le client est d\'accord</button><button class="btn ghost full" data-fl="refus">Le client refuse</button>';
+    if (k === 'pieces' && W) b += '<button class="btn full" data-fl="pieces">Les pièces sont là</button>' + (r.waitParts ? '<div class="note warn small">En attente de pièces' + (r.waitParts.note ? ' : ' + A().esc(r.waitParts.note) : '') + '</div>' : '<button class="btn ghost full" data-fl="attpieces">En attente de pièces</button>');
+    if (k === 'travaux' && W) b += '<button class="btn full" data-fl="travaux">Travaux terminés</button>';
+    if (k === 'controle' && W) b += '<button class="btn full" data-fl="controle">Faire le contrôle</button>';
+    if (k === 'prete' && W) b += '<button class="btn full" data-fl="prete">Véhicule prêt : prévenir le client</button>';
+    if (k === 'facture') b += M ? '<button class="btn full" id="rInv">Facturer et encaisser</button>' : '<div class="note small">En attente de la facture (gérant ou comptable).</div>';
+    if (k === 'sortie' && W) b += '<a class="btn full" href="#/atelier/' + r.id + '/sortie">Fiche de sortie : rendre le véhicule</a>';
+    if (!k) b += '<div class="note">Parcours terminé : le véhicule est sorti.</div>';
     if (M && ACTIVE.indexOf(st) >= 0) b += '<button class="btn danger full" id="rX">Annuler la réparation</button>';
     return b ? '<div class="stack" style="gap:8px">' + b + '</div>' : '';
+  }
+  /* La barre du parcours : les 10 étapes, faites (✓, qui et quand), l'étape en cours en couleur. */
+  function flowCard(r) {
+    var a = A(), esc = a.esc, d = flowDone(r), cur = stOf(r) === 'annulee' ? -1 : flowStep(r);
+    var when = function (x) { return x && x.at ? new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(new Date(x.at)) : ''; };
+    return '<div class="card fl-card"><div class="card-h">Parcours du véhicule <span class="small muted">' + (cur < 0 ? 'annulé' : cur >= FLOW.length ? 'terminé' : 'étape ' + (cur + 1) + ' sur 10 : ' + FLOW[cur][1]) + '</span></div><div class="fl">' +
+      FLOW.map(function (f, i) { var x = d[f[0]], c = x ? 'done' : i === cur ? 'cur' : ''; return '<div class="fl-s ' + c + '" title="' + esc(x && !x.legacy ? (x.byName ? x.byName + ' · ' : '') + when(x) : '') + '"><span class="fl-n">' + (x ? '✓' : i + 1) + '</span><span class="fl-l">' + f[1] + '</span>' + (x && !x.legacy && (x.byName || x.at) ? '<small>' + esc([x.byName, when(x)].filter(Boolean).join(' · ')) + '</small>' : '') + '</div>'; }).join('') + '</div></div>';
+  }
+  /* Valider une étape : qui et quand ; le statut suit (en cours, terminée). */
+  function flowSet(r, k, extra) {
+    var a = A(), up = { flow: 1 }, step = Object.assign({ at: Date.now(), by: a.S.email, byName: a.myName() }, extra || {});
+    up['steps.' + k] = step;
+    if (k === 'diagnostic' && stOf(r) === 'attente') { up.status = 'encours'; up.history = firebase.firestore.FieldValue.arrayUnion({ st: 'encours', at: Date.now(), by: a.S.email }); }
+    if (k === 'pieces') up.waitParts = firebase.firestore.FieldValue.delete();
+    var lab = (FLOW.filter(function (f) { return f[0] === k; })[0] || [k, k])[1];
+    return a.db.collection('repairs').doc(r.id).update(up).then(function () { a.log('atelier', a.myName() + ' : ' + r.no + ' (' + (r.plate || '') + ') · ' + lab + ' fait'); a.toast(lab + ' : fait'); syncJobs([Object.assign({}, r, up)]); })
+      .catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); throw e; });
+  }
+  function flowAct(r, k) {
+    var a = A(), esc = a.esc;
+    if (k === 'diagnostic') {
+      if (!(r.diagnosis || '').trim()) { a.toast('Écrivez d\'abord le diagnostic'); return textsSheet(r); }
+      return flowSet(r, 'diagnostic');
+    }
+    if (k === 'devis') {
+      return a.sheet('<h2>Accord du client</h2><div class="note">Montant prévu : <b>' + a.fmt(total(r)) + ' F</b> (pièces et main d\'œuvre notées). Le client a dit oui ?</div><label class="field"><span>Comment il a donné son accord</span><select class="input" id="fH"><option>Sur place</option><option>Par téléphone</option><option>Par WhatsApp</option></select></label><button class="btn full" id="fGo">Oui, le client est d\'accord</button>', function (el, close) {
+        el.querySelector('#fGo').onclick = function () { this.disabled = true; flowSet(r, 'devis', { accord: true, how: el.querySelector('#fH').value, amount: total(r) }).then(close).catch(function () {}); };
+      });
+    }
+    if (k === 'refus') {
+      return a.sheet('<h2>Le client refuse</h2><label class="field"><span>Pourquoi ?</span><input class="input" id="fW" maxlength="160" placeholder="Trop cher, il réfléchit…"></label><div class="small muted">La réparation reste en attente à l\'étape « Devis ». Le gérant peut l\'annuler.</div><button class="btn full" id="fGo">Noter le refus</button>', function (el, close) {
+        el.querySelector('#fGo').onclick = function () { var w = el.querySelector('#fW').value.trim(); a.db.collection('repairs').doc(r.id).update({ refus: { at: Date.now(), by: a.S.email, byName: a.myName(), why: w } }).then(function () { a.log('atelier', a.myName() + ' : ' + r.no + ' · le client refuse le devis' + (w ? ' (' + w + ')' : '')); close(); }); };
+      });
+    }
+    if (k === 'attpieces') {
+      return a.sheet('<h2>En attente de pièces</h2><label class="field"><span>Quelles pièces manquent ?</span><input class="input" id="fW" maxlength="160"></label><button class="btn full" id="fGo">Enregistrer</button>', function (el, close) {
+        el.querySelector('#fGo').onclick = function () { var w = el.querySelector('#fW').value.trim(); a.db.collection('repairs').doc(r.id).update({ waitParts: { at: Date.now(), by: a.S.email, note: w } }).then(function () { a.log('atelier', a.myName() + ' : ' + r.no + ' en attente de pièces' + (w ? ' (' + w + ')' : '')); close(); }); };
+      });
+    }
+    if (k === 'pieces') return flowSet(r, 'pieces');
+    if (k === 'travaux') {
+      if (!(r.works || '').trim()) { a.toast('Écrivez d\'abord les travaux effectués'); return textsSheet(r); }
+      return flowSet(r, 'travaux');
+    }
+    if (k === 'controle') {
+      return a.sheet('<h2>Contrôle avant de rendre</h2><div class="small muted">Tout doit être coché.</div><div class="card list">' + CHECK.map(function (c, i) { return '<label class="item" style="cursor:pointer"><input type="checkbox" data-c="' + i + '"><span class="grow">' + esc(c) + '</span></label>'; }).join('') + '</div><label class="field"><span>Remarque (facultatif)</span><input class="input" id="fW" maxlength="160"></label><button class="btn full" id="fGo">Contrôle validé</button>', function (el, close) {
+        el.querySelector('#fGo').onclick = function () {
+          var all = [].every.call(el.querySelectorAll('[data-c]'), function (x) { return x.checked; }); if (!all) return a.toast('Cochez tout avant de valider');
+          this.disabled = true; flowSet(r, 'controle', { note: el.querySelector('#fW').value.trim() }).then(close).catch(function () {});
+        };
+      });
+    }
+    if (k === 'prete') return flowSet(r, 'prete').then(function () { setSt(r, 'terminee'); });
   }
   function setSt(r, s) {
     var a = A();

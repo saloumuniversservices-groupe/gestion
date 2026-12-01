@@ -1238,3 +1238,19 @@ body.su-ro .tb-pos{display:none!important}
 .vh-ok{font-size:12.5px;font-weight:700;color:#1f6324;border:1.5px solid #1f6324;border-radius:12px;padding:3px 10px}
 .vh-row.on{background:#e6f4e3}.vh-row.on .vh-ok{background:#1f6324;color:#fff}
 .vh-new b{color:#1f6324}
+/* Parcours du véhicule : 10 étapes */
+.fl-card .card-h{flex-wrap:wrap;gap:6px}
+.fl{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-top:6px}
+.fl-s{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;padding:6px 2px;border-radius:10px;position:relative;color:#8a918a}
+.fl-n{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;background:#eef0ec;color:#8a918a;border:2px solid #dfe3dc}
+.fl-l{font-size:11.5px;font-weight:700;line-height:1.2}
+.fl-s small{font-size:10px;color:#6a7368;line-height:1.2}
+.fl-s.done{color:#1f6324}.fl-s.done .fl-n{background:#1f6324;color:#fff;border-color:#1f6324}
+.fl-s.cur{background:#fdf3d6;color:#7a4a05}.fl-s.cur .fl-n{background:#f5c043;color:#3d2a00;border-color:#e0a52a;animation:suRing 2.4s ease-in-out infinite}
+.fl-mini{color:#1f5aa8;font-weight:600;margin-top:2px}
+.fl-board{display:grid;grid-template-columns:repeat(10,1fr);gap:6px}
+.fl-b{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border-radius:12px;border:1.5px solid #d6dccf;background:#fff;font:inherit;cursor:pointer;text-align:center}
+.fl-b b{font-size:20px;color:#1f6324}.fl-b span{font-size:11.5px;font-weight:600;color:#3d4a3a;line-height:1.2}
+.fl-b.zero{opacity:.55}.fl-b.on{background:#1f6324;border-color:#1f6324}.fl-b.on b,.fl-b.on span{color:#fff}
+@media (max-width:900px){.fl,.fl-board{grid-template-columns:repeat(5,1fr)}}
+@media (max-width:520px){.fl-l{font-size:10.5px}.fl-s small{display:none}}
