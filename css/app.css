@@ -1059,3 +1059,35 @@ body::after{border:3px solid #24561c;box-shadow:inset 0 0 0 1px #f5c043,inset 0 
 @media (prefers-reduced-motion:reduce){.wa-rec i{animation:none}}
 
 .wa-unk{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#fbefd9;color:#6b4204;border-bottom:1px solid #efd9a8;padding:9px 12px;font-size:14px;flex:none}
+
+/* Téléphone, y compris quand l'écriture du téléphone est réglée en grand : rien ne doit dépasser de l'écran. */
+@media (max-width:899px){
+.pos{grid-template-columns:minmax(0,1fr)}
+.pos-main,.pos-cart,.tiles,.tile,main>.stack,main>.stack>*{min-width:0}
+.pos-main,.pos-cart{max-width:100%}
+.tile .tp{flex-wrap:wrap;gap:4px 6px}
+.tile .tn{overflow-wrap:anywhere}
+.search{min-width:0}.search input{min-width:0;width:100%}
+.head{flex-wrap:wrap}.head>*{min-width:0}
+}
+@media (max-width:640px){
+/* Tableau de bord : le logo à côté du titre, les réglages sur toute la largeur en dessous. */
+.db-top{display:block}
+.db-top .db-logo{float:left;margin:0 12px 8px 0}
+.db-top>div:first-of-type{display:block;min-width:0}
+.db-top .db-ctl{clear:both;margin-top:10px}
+.db-per{max-width:100%;overflow-x:auto;scrollbar-width:none;flex:1 1 100%}
+.db-per::-webkit-scrollbar{display:none}
+.db-per button{white-space:nowrap;flex:1 0 auto;padding:6px 8px}
+.db-top .db-wh{flex:1 1 0;min-width:0;width:auto}
+.db-alw{clear:both;width:100%;margin-top:10px}
+/* Les cartes de chiffres : le dessin et le nom en haut, le montant en dessous sur toute la largeur. */
+.db-t{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 8px;align-items:center;min-width:0}
+.db-t>.grow{display:contents}
+.db-t .db-i{grid-column:1;grid-row:1}
+.db-t .db-l{grid-column:2;grid-row:1;min-width:0;line-height:1.2}
+.db-t .db-tc{grid-column:3;grid-row:1}
+.db-t b{grid-column:1/-1;grid-row:2;font-size:clamp(15px,4.7vw,19px);white-space:normal;overflow-wrap:anywhere;line-height:1.2;margin:0}
+.db-t .db-rs{grid-column:1/-1;grid-row:3;min-width:0;overflow-wrap:anywhere}
+.db-t .db-rd{white-space:nowrap}
+}
