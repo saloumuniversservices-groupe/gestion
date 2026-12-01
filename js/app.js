@@ -56,7 +56,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '210';
+  var APP_V = '211';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -414,6 +414,7 @@
       '<div class="crumb">' + crumb + '</div>' +
       (roleIn(['comptable', 'atelier']) ? '<div class="gs"><label class="gs-in">' + I.search + '<input id="gsq" type="search" autocomplete="off" placeholder="Client ou véhicule : nom, téléphone, matricule, VIN" aria-label="Chercher un client ou un véhicule"></label><div class="gs-res" id="gsr" hidden></div></div>' : '') +
       '<div class="top-right">' +
+      (window.SU_PUSH ? window.SU_PUSH.tbHtml() : '') +
       (roleIn(MENU_ROLES.caisse) ? '<a class="tb-pos" href="#/caisse" title="Ouvrir la caisse pour vendre">' + TB.calc + '<span>Caisse</span></a>' : '') +
       '<button type="button" class="icon-btn tb-x" id="tbInst" title="Installer l\'application" aria-label="Installer l\'application">' + TB.down + '</button>' +
       (roleIn(['comptable']) ? '<button type="button" class="icon-btn tb-x" id="tbSum" title="Résumé du jour" aria-label="Résumé du jour">' + TB.pie + '</button>' : '') +
@@ -457,7 +458,7 @@
     bindTop();
     bindGlobalSearch();
     banner();
-    watchOrderCount(); if (window.SU_ECH) window.SU_ECH.paintCount();
+    watchOrderCount(); if (window.SU_ECH) window.SU_ECH.paintCount(); if (window.SU_PUSH) window.SU_PUSH.paintTb();
     chipRows();
     setTimeout(function () { addMics(); }, 0);
   }
@@ -678,13 +679,13 @@
   /* Accueil : bandeau de l'entreprise, « À faire aujourd'hui » (toutes les alertes au même endroit), actions, chiffres, ventes de la semaine. */
   function viewHome() {
     /* Gérant et entreprise : la page d'accueil est la copie du tableau de bord de l'ancien logiciel. */
-    if (hasPerm('chiffres') && window.SU_DASH) { shell('accueil', '<div class="stack home"><div id="suMini" class="su-minibar"></div><div id="suMotiv"></div><div id="suMeal"></div><div id="tbd"></div></div>'); if (window.SU_PUSH) { window.SU_PUSH.card(document.getElementById('suMotiv')); window.SU_PUSH.meal(document.getElementById('suMeal')); } window.SU_DASH.render(document.getElementById('tbd')); return; }
+    if (hasPerm('chiffres') && window.SU_DASH) { shell('accueil', '<div class="stack home"><div id="suMotiv"></div><div id="suMeal"></div><div id="tbd"></div></div>'); if (window.SU_PUSH) { window.SU_PUSH.card(document.getElementById('suMotiv')); window.SU_PUSH.meal(document.getElementById('suMeal')); } window.SU_DASH.render(document.getElementById('tbd')); return; }
     var today = cap(D_LONG.format(new Date()));
     var first = (S.owner && OWNERS[S.email] && OWNERS[S.email].hello) || myName().split(' ')[0];
     var role = S.owner ? 'owner' : (S.staff && S.staff.role) || '';
     var can = function (roles) { return roleIn(roles); };
     var money = can(['vendeur', 'comptable', 'agro']);
-    var body = '<div class="stack home"><div id="suMini" class="su-minibar"></div><div id="suMotiv"></div><div id="suMeal"></div>' +
+    var body = '<div class="stack home"><div id="suMotiv"></div><div id="suMeal"></div>' +
       '<div class="hero"><div class="hero-top"><div><div class="hero-d">' + esc(today) + '</div><h1>Bonjour ' + esc(first) + '</h1><div class="hero-s">' + (S.owner ? 'Voici votre entreprise aujourd\'hui' : esc(roleLabel()) + (S.staff.site ? ' · ' + esc(S.staff.site) : '')) + '</div></div>' +
       '<img src="img/icon-192.png" alt="" class="hero-logo" onerror="this.remove()"></div>' +
       (money ? '<div class="hero-k"><a href="#/caisse/jour"><span>Ventes du jour</span><b id="kSales">…</b><small id="kSalesSub">&nbsp;</small></a><a href="#/caisse/jour"><span>Espèces reçues</span><b id="kCash">…</b><small id="kCashSub">&nbsp;</small></a></div>' : '') + '</div>' +

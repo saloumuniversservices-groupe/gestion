@@ -36,61 +36,85 @@
     return api('/push/motiv?name=' + encodeURIComponent(A().myName())).then(function (j) { M = j; Mday = d; return j; });
   }
   var iOS = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
-  /* Les cartes restent 15 secondes puis disparaissent ; un petit bouton permet de les revoir. */
-  function hideLater(el, reopen, label) {
+  /* Les cartes de l'accueil restent 15 secondes puis disparaissent. On les revoit avec les boutons du haut, à côté de « Caisse ». */
+  function hideLater(el) {
     clearTimeout(el._suT);
     el._suT = setTimeout(function () {
       var c = el.firstElementChild; if (!c || !document.body.contains(el)) return;
-      c.classList.add('su-gone');
-      setTimeout(function () {
-        if (!document.body.contains(el)) return;
-        el.innerHTML = '<button type="button" class="su-mini">' + label + '</button>';
-        el.firstChild.onclick = reopen;
-        var bar = document.getElementById('suMini'); if (bar) bar.appendChild(el);
-      }, 450);
+      c.classList.add('su-gone'); setTimeout(function () { if (document.body.contains(el)) el.innerHTML = ''; }, 450);
     }, 15000);
   }
-  /* Carte en haut de l'accueil : le message du moment, et le bouton pour les notifications. */
+  function motivHtml(j, slot) {
+    var esc = A().esc, m = j[slot], need = ok && Notification.permission === 'default';
+    return '<div class="motiv motiv-' + slot + '"><div class="motiv-t">' + esc(m.title) + '</div><div class="motiv-b">' + esc(m.text) + '</div><div class="motiv-s">' + esc(j.sign).replace(/\n/g, '<br>') + '</div>' +
+      (need ? '<button class="btn sm" data-mv-on type="button">Recevoir ces messages et les alertes sur ce téléphone</button>' : '') +
+      (!ok && iOS && !standalone ? '<div class="small" style="margin-top:6px">Sur iPhone : touchez Partager puis « Sur l\'écran d\'accueil », ouvrez le logiciel depuis l\'icône, et vous pourrez recevoir les notifications.</div>' : '') + '</div>';
+  }
+  function slotNow() { var h = new Date().getUTCHours(); return h < 12 ? 'matin' : h < 18 ? 'aprem' : 'soir'; }
+  function bindOn(root) {
+    var a = A(), b = root.querySelector('[data-mv-on]'); if (!b) return;
+    b.onclick = function () { b.disabled = true; enable().then(function () { a.toast('Notifications activées sur cet appareil'); b.remove(); }).catch(function (e) { b.disabled = false; a.toast(e.message === 'refusé' ? 'Notifications refusées. Autorisez-les dans les réglages du navigateur.' : 'Activation impossible (' + e.message + ')'); }); };
+  }
+  /* Carte en haut de l'accueil : le message du moment (15 secondes). */
   function card(el) {
-    if (!el) return; var a = A(), esc = a.esc;
+    if (!el) return;
+    motiv().then(function (j) { if (!document.body.contains(el)) return; el.innerHTML = motivHtml(j, slotNow()); bindOn(el); hideLater(el); }).catch(function () { el.innerHTML = ''; });
+  }
+  /* Bouton du haut « Message du jour » : le message du moment, avec ceux du matin, de l'après-midi et du soir. */
+  function motivSheet() {
+    var a = A();
     motiv().then(function (j) {
-      var h = new Date().getUTCHours(), slot = h < 12 ? 'matin' : h < 18 ? 'aprem' : 'soir', m = j[slot];
-      var need = ok && Notification.permission !== 'granted' && Notification.permission !== 'denied';
-      el.innerHTML = '<div class="motiv motiv-' + slot + '"><img class="motiv-logo" src="img/logo-su.png" alt="Saloum Univers Services Groupe"><div class="motiv-t">' + esc(m.title) + '</div><div class="motiv-b">' + esc(m.text) + '</div><div class="motiv-s">' + esc(j.sign).replace(/\n/g, '<br>') + '</div>' +
-        (need ? '<button class="btn sm" id="mvOn" type="button">Recevoir ces messages et les alertes sur ce téléphone</button>' : '') +
-        (!ok && iOS && !standalone ? '<div class="small" style="margin-top:6px">Sur iPhone : touchez Partager puis « Sur l\'écran d\'accueil », ouvrez le logiciel depuis l\'icône, et vous pourrez recevoir les notifications.</div>' : '') + '</div>';
-      hideLater(el, function () { card(el, true); }, '<img src="img/logo-su.png" alt="">Message du jour');
-      var b = el.querySelector('#mvOn'); if (b) b.onclick = function () { b.disabled = true; enable().then(function () { a.toast('Notifications activées sur cet appareil'); b.remove(); }).catch(function (e) { b.disabled = false; a.toast(e.message === 'refusé' ? 'Notifications refusées. Autorisez-les dans les réglages du navigateur.' : 'Activation impossible (' + e.message + ')'); }); };
-    }).catch(function () { el.innerHTML = ''; });
+      var now = slotNow(), order = ['matin', 'aprem', 'soir'].filter(function (s) { return s !== now; });
+      a.sheet(motivHtml(j, now) + order.map(function (s) { return '<div class="motiv-small"><b>' + a.esc(j[s].title) + (s === 'matin' ? ' (matin)' : s === 'aprem' ? ' (après-midi)' : ' (soir)') + '</b><div>' + a.esc(j[s].text) + '</div></div>'; }).join('') + '<button class="btn ghost full" data-x>Fermer</button>', function (el, close) { bindOn(el); el.querySelector('[data-x]').onclick = close; });
+    }).catch(function () { a.toast('Message indisponible pour le moment'); });
   }
   /* Bouton « Le repas est prêt » : pour toute l'équipe, de 14 h à 17 h, une seule fois par jour. Après l'appel, il est grisé pour tous. */
   function hm(t) { return new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(new Date(t)).replace(':', ' h '); }
-  function meal(el) {
-    if (!el) return; var a = A(), esc = a.esc, reopen = false;
-    var draw = function (j) {
-      if (!document.body.contains(el)) return;
-      var d = j.done, on = j.open && !d;
-      if (el.querySelector('.su-mini') && !reopen) { el.innerHTML = on ? '<button type="button" class="su-mini meal-mini">🍽️ Le repas est prêt</button>' : ''; if (on) el.firstChild.onclick = function () { reopen = true; draw(j); }; return; }
-      reopen = false;
-      el.innerHTML = '<div class="meal' + (on ? ' on' : '') + '"><button type="button" class="meal-b" id="mlB"' + (on ? '' : ' disabled') + '><span class="meal-i">🍽️</span><span class="grow"><b>Le repas est prêt</b><small>' +
-        (d ? 'Appelé par ' + esc(d.name || '') + ' à ' + hm(d.at) : j.open ? 'Touchez pour prévenir toute l\'équipe' : 'Disponible de 14 h à 17 h') + '</small></span><img class="meal-logo" src="img/logo-su.png" alt=""></button></div>';
-      hideLater(el, function () { reopen = true; draw(j); }, on ? '🍽️ Le repas est prêt' : '🍽️ Repas');
-      if (!on) { clearTimeout(el._suT); el._suT = setTimeout(function () { var c = el.firstElementChild; if (c) c.classList.add('su-gone'); setTimeout(function () { if (document.body.contains(el)) el.innerHTML = ''; }, 450); }, 15000); }
-      var b = el.querySelector('#mlB'); if (b && on) b.onclick = function () {
-        a.sheet('<h2>Le repas est prêt ?</h2><p class="muted">Toute l\'équipe va recevoir le message en même temps. Une seule fois par jour.</p><button class="btn full" id="mlGo">Oui, prévenir toute l\'équipe</button><button class="btn ghost full" id="mlNo">Annuler</button>', function (s, close) {
-          s.querySelector('#mlNo').onclick = close;
-          s.querySelector('#mlGo').onclick = function () {
-            var g = this; g.disabled = true;
-            tok().then(function (t) { return fetch(RELAY + '/push/meal', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: a.myName() }) }); })
-              .then(function (r) { return r.json().then(function (x) { close(); draw(x); a.toast(r.ok ? 'Toute l\'équipe est prévenue. Bon appétit !' : (x.error || 'Impossible')); }); })
-              .catch(function () { g.disabled = false; a.toast('Envoi impossible pour le moment'); });
-          };
-        });
-      };
-    };
-    var load = function () { if (!document.body.contains(el)) return clearInterval(tm); api('/push/meal').then(draw).catch(function () {}); };
-    var tm = setInterval(load, 60000); load();
+  var MS = null, mTimer = null;
+  function mealLoad() { return api('/push/meal').then(function (j) { MS = j; paintTb(); return j; }); }
+  function mealLabel(j) { return !j ? 'Repas' : j.done ? 'Repas appelé par ' + (j.done.name || '') + ' à ' + hm(j.done.at) : j.open ? 'Le repas est prêt : prévenir toute l\'équipe' : 'Repas : disponible de 14 h à 17 h'; }
+  function tbHtml() {
+    var on = MS && MS.open && !MS.done;
+    return '<button type="button" class="tb-su tb-motiv" data-su="motiv" title="Message du jour"><img src="img/logo-su.png" alt=""><span>Message du jour</span></button>' +
+      '<button type="button" class="tb-su tb-meal' + (on ? ' on' : '') + '" data-su="meal" title="' + A().esc(mealLabel(MS)) + '"><span class="tb-mi">🍽️</span><span>Repas</span></button>';
   }
+  function paintTb() {
+    var b = document.querySelector('.tb-meal'); if (!b) return;
+    var on = MS && MS.open && !MS.done; b.classList.toggle('on', !!on); b.title = mealLabel(MS);
+    if (!mTimer) { mTimer = setInterval(function () { mealLoad().catch(function () {}); }, 60000); mealLoad().catch(function () {}); }
+  }
+  function mealCall() {
+    var a = A();
+    a.sheet('<h2>Le repas est prêt ?</h2><p class="muted">Toute l\'équipe va recevoir le message en même temps. Une seule fois par jour.</p><button class="btn full" id="mlGo">Oui, prévenir toute l\'équipe</button><button class="btn ghost full" id="mlNo">Annuler</button>', function (s, close) {
+      s.querySelector('#mlNo').onclick = close;
+      s.querySelector('#mlGo').onclick = function () {
+        var g = this; g.disabled = true;
+        tok().then(function (t) { return fetch(RELAY + '/push/meal', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: a.myName() }) }); })
+          .then(function (r) { return r.json().then(function (x) { close(); MS = x; paintTb(); var el = document.getElementById('suMeal'); if (el) mealCard(el); a.toast(r.ok ? 'Toute l\'équipe est prévenue. Bon appétit !' : (x.error || 'Impossible')); }); })
+          .catch(function () { g.disabled = false; a.toast('Envoi impossible pour le moment'); });
+      };
+    });
+  }
+  function mealTb() {
+    var a = A();
+    mealLoad().then(function (j) {
+      if (j.open && !j.done) return mealCall();
+      a.toast(mealLabel(j));
+    }).catch(function () { a.toast('Repas : lecture impossible pour le moment'); });
+  }
+  function mealCard(el) {
+    var esc = A().esc, j = MS; if (!j) return;
+    var d = j.done, on = j.open && !d;
+    el.innerHTML = '<div class="meal' + (on ? ' on' : '') + '"><button type="button" class="meal-b"' + (on ? ' data-su="meal"' : ' disabled') + '><span class="meal-i">🍽️</span><span class="grow"><b>Le repas est prêt</b><small>' +
+      (d ? 'Appelé par ' + esc(d.name || '') + ' à ' + hm(d.at) : j.open ? 'Touchez pour prévenir toute l\'équipe' : 'Disponible de 14 h à 17 h') + '</small></span></button></div>';
+    hideLater(el);
+  }
+  /* Carte du repas sur l'accueil (15 secondes), seulement entre 14 h et 17 h. */
+  function meal(el) { if (!el) return; mealLoad().then(function (j) { if (document.body.contains(el) && j.open) mealCard(el); }).catch(function () {}); }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-su]'); if (!b) return;
+    if (b.dataset.su === 'motiv') motivSheet(); else if (b.dataset.su === 'meal') mealTb();
+  });
   /* Bienvenue : à la première connexion d'une personne invitée. */
   function welcome() {
     var a = A();
@@ -105,5 +129,5 @@
   /* Alerte envoyée aux téléphones : to = 'boss' (le gérant) ou 'ech' (le gérant et le chef d'entreprise). */
   function send(to, title, body, url) { return api('/push/send', { to: to, title: title, body: body, url: url || '/#/accueil' }).catch(function () {}); }
   function test() { return api('/push/test', {}); }
-  window.SU_PUSH = { meal: meal, ok: ok, enable: enable, ensure: ensure, card: card, welcome: welcome, send: send, test: test, register: register };
+  window.SU_PUSH = { meal: meal, tbHtml: tbHtml, paintTb: paintTb, ok: ok, enable: enable, ensure: ensure, card: card, welcome: welcome, send: send, test: test, register: register };
 })();

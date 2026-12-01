@@ -1169,16 +1169,26 @@ body.su-ro .tb-pos{display:none!important}
 .meal-i{font-size:28px;filter:grayscale(1);opacity:.6}
 .meal.on .meal-b{border:0;background:linear-gradient(120deg,#c2410c,#ea7a1f);color:#fff;cursor:pointer;box-shadow:0 4px 14px rgba(194,65,12,.3)}
 .meal.on .meal-i{filter:none;opacity:1}
-/* Cartes : logo de l'entreprise, disparition après 15 s, petits boutons pour les revoir */
-.motiv{position:relative;padding-right:96px;transition:opacity .45s,transform .45s}
-.motiv-logo{position:absolute;right:14px;top:14px;width:68px;height:auto;background:#fff;border-radius:12px;padding:5px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
-.meal-b{transition:opacity .45s}.meal{transition:opacity .45s,transform .45s}
-.meal-logo{width:44px;height:auto;background:#fff;border-radius:9px;padding:3px;margin-left:auto}
-.meal:not(.on) .meal-logo{opacity:.5;filter:grayscale(1)}
+/* Cartes de l'accueil comme la carte des alertes : vert, logo de l'entreprise en fond ; disparaissent après 15 s */
+.motiv,.motiv-aprem,.motiv-soir{position:relative;overflow:hidden;background:linear-gradient(135deg,#2f7d32 0%,#1f6324 55%,#14481a 100%);border-radius:16px;transition:opacity .45s,transform .45s}
+.motiv::before{content:"";position:absolute;inset:0;background:url(../img/logo-su.png) calc(100% - 24px) 50%/auto 82% no-repeat;filter:grayscale(1) invert(1);mix-blend-mode:screen;opacity:.28;pointer-events:none}
+.motiv>*{position:relative;z-index:1}
+.motiv-small{background:#f2f6f0;border-radius:12px;padding:10px 12px;margin-top:8px;font-size:14px}.motiv-small b{display:block;color:#24561c;margin-bottom:2px}
+.meal{transition:opacity .45s,transform .45s}
+.meal-b{position:relative;overflow:hidden;background:linear-gradient(135deg,#9aa39a,#7c857c);color:#fff;border:0;cursor:not-allowed}
+.meal-b::before{content:"";position:absolute;inset:0;background:url(../img/logo-su.png) calc(100% - 20px) 50%/auto 78% no-repeat;filter:grayscale(1) invert(1);mix-blend-mode:screen;opacity:.26;pointer-events:none}
+.meal-b>*{position:relative;z-index:1}.meal-i{filter:none;opacity:1}
+.meal.on .meal-b{background:linear-gradient(135deg,#2f7d32 0%,#1f6324 55%,#14481a 100%);border-bottom:3px solid #f5c043;cursor:pointer}
+.meal.on .meal-i{animation:suRing 2.4s ease-in-out infinite}
 .su-gone{opacity:0;transform:translateY(-8px) scale(.98)}
-.su-minibar{display:flex;gap:8px;flex-wrap:wrap}.su-minibar:empty{display:none}
-.su-minibar>div{display:contents}
-.su-mini{display:inline-flex;align-items:center;gap:7px;border:1px solid #d6dccf;background:#fff;color:#24561c;font:inherit;font-weight:700;font-size:13px;border-radius:18px;padding:5px 12px 5px 6px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.06)}
-.su-mini img{width:24px;height:24px;object-fit:contain}
-.su-mini.meal-mini{background:#ea7a1f;color:#fff;border:0;padding-left:12px}
-@media(max-width:600px){.motiv{padding-right:16px;padding-top:62px}.motiv-logo{left:14px;right:auto;width:58px}}
+/* Boutons du haut, à côté de « Caisse » : Message du jour et Repas */
+.tb-su{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 12px 0 8px;margin-right:6px;border-radius:19px;border:1.5px solid #d6dccf;background:#fff;color:#24561c;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;white-space:nowrap}
+.tb-su img{width:26px;height:26px;object-fit:contain}
+.tb-mi{font-size:18px;line-height:1}
+.tb-meal{color:#8a918a;border-style:dashed}.tb-meal .tb-mi{filter:grayscale(1);opacity:.6}
+.tb-meal.on{background:linear-gradient(120deg,#c2410c,#ea7a1f);color:#fff;border:0;border-bottom:2px solid #f5c043}.tb-meal.on .tb-mi{filter:none;opacity:1;animation:suRing 2.4s ease-in-out infinite}
+.content:has(.db-top) .tb-su{background:rgba(255,255,255,.06);border:1.5px solid #f5c043;color:#fff;border-radius:8px;height:36px}
+.content:has(.db-top) .tb-su img{background:#fff;border-radius:6px;padding:2px}
+.content:has(.db-top) .tb-meal:not(.on){border-style:dashed;border-color:rgba(255,255,255,.4);color:rgba(255,255,255,.6)}
+.content:has(.db-top) .tb-meal.on{background:linear-gradient(120deg,#c2410c,#ea7a1f);border:0}
+@media (max-width:1180px){.tb-su span:not(.tb-mi){display:none}.tb-su{padding:0 8px;margin-right:3px}}
