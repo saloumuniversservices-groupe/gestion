@@ -136,7 +136,7 @@
           if (hb && Dh && Dh.load && Dh.compute) Dh.load().then(function () {
             var t = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()), d0 = new Date(t + 'T12:00:00Z'); d0.setUTCDate(d0.getUTCDate() - 29);
             var o = Dh.compute(d0.toISOString().slice(0, 10), t), pm = o.pm || {}, ks = Object.keys(pm).filter(function (k) { return pm[k] > 0; }).sort(function (x, y) { return pm[y] - pm[x]; });
-            hb.innerHTML = '<div class="card-h">Repère : l\'argent entré ces 30 derniers jours</div>' + (ks.length ? ks.map(function (k) { return '<div class="item"><span class="grow">' + esc(k) + '</span><b>' + a.fmt(Math.round(pm[k])) + ' F</b></div>'; }).join('') : '<div class="item"><span class="muted">Rien sur cette période.</span></div>') +
+            hb.innerHTML = '<div class="card-h">Repère : l\'argent entré ces 30 derniers jours</div>' + '<div class="list">' + (ks.length ? ks.map(function (k) { return '<div class="item"><span class="grow">' + esc(k) + '</span><b>' + a.fmt(Math.round(pm[k])) + ' F</b></div>'; }).join('') : '<div class="item"><span class="muted">Rien sur cette période.</span></div>') + '</div>' +
               '<div class="small muted" style="padding:8px 14px 12px">Ce n\'est pas ce qu\'il y a aujourd\'hui : l\'argent a pu être déposé, retiré ou dépensé depuis. Écrivez plus haut ce que vous avez réellement compté.</div>';
           }).catch(function () { hb.remove(); });
           else if (hb) hb.remove();
