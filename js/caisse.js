@@ -22,7 +22,7 @@
     if (arg === 'jour') return viewDay();
     var a = A(), esc = a.esc;
     if (!a.can(['vendeur', 'agro'])) return viewDay();
-    try { var pc = sessionStorage.getItem('su_cart'); if (pc) { cart = JSON.parse(pc); fromQuote = { id: sessionStorage.getItem('su_cartQuote') || '', client: JSON.parse(sessionStorage.getItem('su_cartClient') || '{}') }; ['su_cart', 'su_cartQuote', 'su_cartClient'].forEach(function (k) { sessionStorage.removeItem(k); }); } } catch (e) {}
+    try { var pc = sessionStorage.getItem('su_cart'); if (pc) { cart = JSON.parse(pc); fromQuote = { id: sessionStorage.getItem('su_cartQuote') || '', client: JSON.parse(sessionStorage.getItem('su_cartClient') || '{}') }; if (sessionStorage.getItem('su_cartCo')) payCo = sessionStorage.getItem('su_cartCo'); ['su_cart', 'su_cartQuote', 'su_cartClient', 'su_cartCo'].forEach(function (k) { sessionStorage.removeItem(k); }); } } catch (e) {}
     a.shell('caisse', '<div class="pos"><div class="pos-main stack">' +
       (window.SU_ASKFOR ? '<div class="note"><b>Facture demandée par ' + esc(window.SU_ASKFOR.byName || 'Abdoulaye') + '</b> pour ' + esc((window.SU_ASKFOR.client || {}).name || '') + ' : ' + esc(window.SU_ASKFOR.text || '') + (window.SU_ASKFOR.amount ? ' · prix convenu ' + a.fmt(window.SU_ASKFOR.amount) + ' F' : '') + ' <button class="btn sm ghost" id="afX" type="button">Annuler</button></div>' : '') +
       '<div class="head"><div><h1>Caisse</h1><div class="muted small">' + esc(site()) + ' · ' + esc(a.myName()) + '</div></div><a class="btn ghost" href="#/caisse/jour">Ventes du jour</a></div>' +

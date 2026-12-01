@@ -315,11 +315,11 @@
     });
   }
   /* Facture d'une commande de la boutique en ligne. */
-  function orderInvoice(o) {
-    var a = A(), groups = {};
+  function orderInvoice(o, co) {
+    var a = A(), groups = {}, CO = window.SU_COS ? window.SU_COS()[co || o.company || ((window.SU_IS_AGRO && window.SU_IS_AGRO(o.cat)) ? 'SUNUS' : 'SA')] : null;
     (o.items || []).forEach(function (it) { var k = (window.SU_IS_AGRO && window.SU_IS_AGRO(o.cat)) ? 'Produits' : 'Pièces'; (groups[k] = groups[k] || []).push([it.name, a.fmt(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), it.ref ? 'Réf. ' + it.ref : '']); });
     var paid = o.paidWith ? (o.paidAmount || o.total) : 0;
-    return invoice({ no: o.no, date: new Date(o.createdAt || Date.now()), client: { name: o.name, phone: o.phone }, info: [o.zone ? 'Livraison : ' + o.zone + (o.address ? ', ' + o.address : '') : ''],
+    return invoice({ company: CO || undefined, no: o.no, date: new Date(o.createdAt || Date.now()), client: { name: o.name, phone: o.phone }, info: [o.zone ? 'Livraison : ' + o.zone + (o.address ? ', ' + o.address : '') : ''],
       sections: Object.keys(groups).map(function (k) { return { title: k, rows: groups[k] }; }), fee: o.fee || 0,
       total: o.total, paid: Math.min(paid, o.total), mode: o.paidWith ? PAYL[o.paidWith] || o.paidWith : '', left: Math.max(0, o.total - paid) });
   }
@@ -348,6 +348,14 @@
     });
   }
 
+  /* Toujours choisir la société : Saloum Automobile (sans TVA) ou SUNS Groupe (TVA 18 %). */
+  function pickCo(def, cb, title) {
+    var a = A();
+    a.sheet('<h2>' + (title || 'Au nom de quelle société ?') + '</h2><div class="grid2f"><button type="button" class="btn co-b' + (def === 'SA' ? '' : ' ghost') + '" data-co="SA"><b>Saloum Automobile</b><small>sans TVA</small></button><button type="button" class="btn co-b' + (def === 'SUNUS' ? '' : ' ghost') + '" data-co="SUNUS"><b>SUNS Groupe</b><small>TVA 18 %</small></button></div>', function (el, close) {
+      el.querySelectorAll('[data-co]').forEach(function (b) { b.onclick = function () { close(); cb(b.dataset.co); }; });
+    });
+  }
+  function coTax(co, ht) { var C = window.SU_COS ? window.SU_COS()[co] : null, rate = C && C.tva ? +C.tva : 0, tva = Math.round(ht * rate / 100); return { CO: C, rate: rate, ht: ht, tva: tva, ttc: ht + tva }; }
   /* Devis au même format que la facture. */
   function quote(d) {
     var a = A(), groups = {};
@@ -356,9 +364,10 @@
       (groups[k] = groups[k] || []).push([it.name, a.fmt(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), it.ref ? 'Réf. ' + it.ref : '']);
     });
     var t = d.oldAt ? new Date(d.oldAt) : (a.toDate(d.at) || new Date());
-    return invoice({ quote: true, validDays: d.validDays || 15, no: d.no, date: t, client: { name: (d.client && d.client.name) || 'Client', phone: (d.client && d.client.phone) || '' }, info: [d.vehicle ? 'Véhicule : ' + d.vehicle : ''],
-      sections: ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'].filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), total: d.total, paid: 0, left: d.total });
+    var X = coTax(d.company || 'SA', d.sub && d.sub.ht != null ? d.sub.ht : d.total);
+    return invoice({ quote: true, company: X.CO || undefined, tva: X.rate ? { rate: X.rate, amount: X.tva, ht: X.ht } : null, validDays: d.validDays || 15, no: d.no, date: t, client: { name: (d.client && d.client.name) || 'Client', phone: (d.client && d.client.phone) || '' }, info: [d.vehicle ? 'Véhicule : ' + d.vehicle : ''],
+      sections: ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'].filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), total: X.ttc, paid: 0, left: X.ttc });
   }
 
-  window.SU_DOCS = { quote: quote, openFor: openFor, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
+  window.SU_DOCS = { pickCo: pickCo, coTax: coTax, quote: quote, openFor: openFor, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
 })();

@@ -639,11 +639,13 @@
   function invoiceSheet(r) {
     var a = A(), s = sums(r), t = s.total, CO = companies()[r.company || 'SA'] || companies().SA;
     if (!(t > 0)) return a.toast('Ajoutez des pièces ou de la main d\'œuvre avant de facturer');
-    a.sheet('<h2>Facturer ' + a.esc(r.no) + '</h2><div class="small muted">Facture au nom de <b>' + a.esc(CO.sigle + ' · ' + CO.name) + '</b></div>' +
+    a.sheet('<h2>Facturer ' + a.esc(r.no) + '</h2>' + '<div class="field"><span>Société *</span><div class="seg co-seg" id="iCo">' + ['SA', 'SUNUS'].map(function (k) { return '<button type="button" data-co="' + k + '" class="' + ((r.company || 'SA') === k ? 'on' : '') + '">' + (k === 'SA' ? 'Saloum Automobile<br><small>sans TVA</small>' : 'SUNS Groupe<br><small>TVA 18 %</small>') + '</button>'; }).join('') + '</div></div>' +
+      '<div class="small muted">Facture au nom de <b>' + a.esc(CO.sigle + ' · ' + CO.name) + '</b></div>' +
       '<div class="card list"><div class="item"><span class="grow">Pièces HT</span><span>' + a.fmt(s.parts) + ' F</span></div><div class="item"><span class="grow">Main d\'œuvre HT</span><span>' + a.fmt(s.mo) + ' F</span></div><div class="item"><span class="grow">TVA</span><span>' + (s.rate ? s.rate + ' % · ' + a.fmt(s.tva) + ' F' : 'Sans TVA') + '</span></div><div class="item"><b class="grow">Total TTC</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div></div>' +
       payFields(t) + '<div class="small muted">Les pièces sortent du stock de « ' + a.esc(r.site || '') + ' » maintenant.</div><button class="btn full" id="iGo">Facturer et clôturer</button>',
       function (el, close) {
         payBind(el, t, a);
+        el.querySelector('#iCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b || b.dataset.co === (r.company || 'SA')) return; var co = b.dataset.co; a.db.collection('repairs').doc(r.id).update({ company: co }).then(function () { close(); invoiceSheet(Object.assign({}, r, { company: co })); }); };
         el.querySelector('#iGo').onclick = function () {
           var p = payRead(el, t, a); if (!p) return; var btn = this;
           if (p.left > 0 && !(r.clientKey && r.clientKey.length >= 11)) return a.toast('Pour laisser un reste à payer, il faut le téléphone du client');

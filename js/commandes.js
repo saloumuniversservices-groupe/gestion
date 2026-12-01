@@ -96,7 +96,10 @@
       var ib = el.querySelector('#oInv'); if (ib) ib.onclick = function () {
         var D = window.SU_DOCS; if (!D) return a.toast('Mettez le logiciel à jour');
         var msg = 'Bonjour ' + (o.name || '') + ', voici votre facture ' + o.no + ' (' + a.fmt(o.total) + ' F). Merci de votre confiance.\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe');
-        D.busy(ib, function () { return D.orderInvoice(o).then(function (blob) { return D.share(blob, 'Facture-' + o.no + '.pdf', msg, o.phone); }); });
+        D.pickCo(o.company || ((window.SU_IS_AGRO && window.SU_IS_AGRO(o.cat)) ? 'SUNUS' : 'SA'), function (co) {
+          if (co !== o.company) a.db.collection('orders').doc(o.id).update({ company: co }).catch(function () {});
+          D.busy(ib, function () { return D.orderInvoice(o, co).then(function (blob) { return D.share(blob, 'Facture-' + o.no + '.pdf', msg, o.phone); }); });
+        }, 'Facture ' + o.no + ' : au nom de quelle société ?');
       };
       var cb = el.querySelector('#oCancel'); if (cb) cb.onclick = function () { cancelSheet(o); };
     };

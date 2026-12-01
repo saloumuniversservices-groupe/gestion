@@ -83,13 +83,15 @@
       '<div class="grid2f"><label class="field"><span>Nom du client</span><input class="input" id="vN" maxlength="80" value="' + esc(d && d.client ? d.client.name : '') + '"></label>' +
       '<label class="field"><span>Téléphone</span><input class="input" id="vP" type="tel" maxlength="25" placeholder="77 000 00 00" value="' + esc(d && d.client ? d.client.phone : '') + '"></label></div>' +
       '<label class="field"><span>Véhicule (facultatif)</span><input class="input" id="vV" maxlength="80" placeholder="BMW X5 F15 · AA-123-BB" value="' + esc(d && d.vehicle || '') + '"></label>' +
+      '<div class="field"><span>Société *</span><div class="seg co-seg" id="vCo">' + ['SA', 'SUNUS'].map(function (k) { return '<button type="button" data-co="' + k + '" class="' + ((d && d.company || 'SA') === k ? 'on' : '') + '">' + (k === 'SA' ? 'Saloum Automobile<br><small>sans TVA</small>' : 'SUNS Groupe<br><small>TVA 18 %</small>') + '</button>'; }).join('') + '</div></div>' +
       '<label class="search">' + a.I.search + '<input id="vQ" type="search" autocomplete="off" placeholder="Ajouter une pièce ou un service"></label><div class="list card" id="vR" hidden></div>' +
       '<button type="button" class="btn ghost sm" id="vFree" style="width:max-content">' + a.I.plus + 'Ligne libre (main d\'œuvre, diagnostic…)</button>' +
       '<div class="card list" id="vL"></div><div class="card kpi" style="text-align:center"><div class="t">Total du devis</div><div class="v" id="vT">0 F</div></div>' +
       '<label class="field"><span>Valable (jours)</span><input class="input" id="vD" type="number" min="1" max="90" value="' + (d && d.validDays || 15) + '"></label>' +
       '<button class="btn full" id="vGo">Enregistrer le devis</button>',
       function (el, close) {
-        var $ = function (id) { return el.querySelector('#' + id); };
+        var $ = function (id) { return el.querySelector('#' + id); }, co = (d && d.company) || 'SA';
+        $('vCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; co = b.dataset.co; this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
         var drawL = function () {
           $('vL').innerHTML = lines.length ? lines.map(function (l, i) {
             return '<div class="item" style="gap:6px;flex-wrap:wrap"><span class="grow" style="min-width:140px">' + esc(l.name) + (l.ref ? '<div class="small muted">' + esc(l.ref) + '</div>' : '') + '</span>' +
@@ -119,7 +121,8 @@
           var b = this; lines = lines.filter(function (l) { return l.qty > 0; });
           if (!lines.length) return a.toast('Ajoutez au moins une ligne');
           var z = lines.filter(function (l) { return !(l.price > 0); }); if (z.length) return a.toast('Écrivez le prix de : ' + z[0].name);
-          var data = { client: { name: $('vN').value.trim().slice(0, 80), phone: $('vP').value.trim().slice(0, 25) }, vehicle: $('vV').value.trim().slice(0, 80), items: lines, total: totalOf(lines), validDays: Math.max(1, +$('vD').value || 15), updatedAt: Date.now(), updatedBy: a.S.email };
+          var X = window.SU_DOCS.coTax(co, totalOf(lines));
+          var data = { company: co, sub: { ht: X.ht, tva: X.tva, rate: X.rate }, client: { name: $('vN').value.trim().slice(0, 80), phone: $('vP').value.trim().slice(0, 25) }, vehicle: $('vV').value.trim().slice(0, 80), items: lines, total: X.ttc, validDays: Math.max(1, +$('vD').value || 15), updatedAt: Date.now(), updatedBy: a.S.email };
           var ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(data.client.phone) : ''; if (ck.length >= 11) data.clientKey = ck;
           b.disabled = true;
           var p = d ? a.db.collection('quotes').doc(d.id).update(data).then(function () { return d.id; }) :
@@ -163,7 +166,7 @@
       on('dNo', function () { if (!confirm('Marquer ce devis comme refusé ?')) return; a.db.collection('quotes').doc(d.id).update({ status: 'refuse', updatedAt: Date.now(), updatedBy: a.S.email }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); });
       on('dSell', function () {
         var pieces = d.items.filter(function (i) { return i.pid; }), free = d.items.filter(function (i) { return !i.pid; });
-        try { sessionStorage.setItem('su_cart', JSON.stringify(pieces.map(function (i) { return { pid: i.pid, name: i.name, ref: i.ref || '', unit: i.unit || 'piece', qty: i.qty, price: i.price, cat: i.cat || 'bmw' }; }))); sessionStorage.setItem('su_cartClient', JSON.stringify(d.client || {})); sessionStorage.setItem('su_cartQuote', d.id); } catch (e) {}
+        try { sessionStorage.setItem('su_cart', JSON.stringify(pieces.map(function (i) { return { pid: i.pid, name: i.name, ref: i.ref || '', unit: i.unit || 'piece', qty: i.qty, price: i.price, cat: i.cat || 'bmw' }; }))); sessionStorage.setItem('su_cartClient', JSON.stringify(d.client || {})); sessionStorage.setItem('su_cartQuote', d.id); sessionStorage.setItem('su_cartCo', d.company || 'SA'); } catch (e) {}
         if (free.length) a.toast(free.length + ' ligne(s) libre(s) à ajouter à la main dans la caisse');
         location.hash = '#/caisse';
       });
