@@ -1192,3 +1192,7 @@ body.su-ro .tb-pos{display:none!important}
 .content:has(.db-top) .tb-meal:not(.on){border-style:dashed;border-color:rgba(255,255,255,.4);color:rgba(255,255,255,.6)}
 .content:has(.db-top) .tb-meal.on{background:linear-gradient(120deg,#c2410c,#ea7a1f);border:0}
 @media (max-width:1180px){.tb-su span:not(.tb-mi){display:none}.tb-su{padding:0 8px;margin-right:3px}}
+/* Pas d'espace vide quand les cartes de l'accueil ont disparu ; elles se replient doucement */
+#suMotiv:empty,#suMeal:empty{display:none}
+#suMotiv>div,#suMeal>div{max-height:400px;overflow:hidden;transition:opacity .45s,transform .45s,max-height .45s,margin .45s,padding .45s}
+#suMotiv>.su-gone,#suMeal>.su-gone{max-height:0;margin:0;padding-top:0;padding-bottom:0}
