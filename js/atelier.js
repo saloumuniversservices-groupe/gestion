@@ -168,13 +168,14 @@
       '<div id="nCF"' + (isNew && !(r.clientName || r.lastName) ? ' hidden' : '') + '>' +
       '<div class="grid2f">' + f('nC', 'Nom *', r.lastName || r.clientName, ' maxlength="60" style="text-transform:uppercase"') + f('nC2', 'Prénom', r.firstName, ' maxlength="40"') + '</div>' +
       '<div class="grid2f">' + f('nT', 'Téléphone', r.phone, ' type="tel" maxlength="25"') + f('nE', 'E-mail', r.email, ' type="email" maxlength="80"') + '</div>' + f('nA', 'Adresse', r.address, ' maxlength="120"') + '</div>' +
-      '<div id="nCv"></div>' +
-      '<div class="at-sec">Véhicule</div>' +
+      '<div class="at-sec">Véhicule</div><div id="nCv"></div><div id="nVsum" hidden></div><div id="nVblk">' +
       '<div class="grid2f">' + f('nP', 'Immatriculation *', r.plate, ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + f('nK', 'Kilométrage à l\'entrée', r.km || '', ' type="number" inputmode="numeric"') + '</div>' +
       '<div class="small muted" id="nFound"></div>' +
+      '<div id="nVx">' +
       '<div class="grid2f">' + f('nB', 'Marque', r.brand, ' maxlength="30" placeholder="BMW"') + f('nM', 'Modèle', r.model, ' maxlength="60" placeholder="X5"') + '</div>' +
       '<div class="grid2f">' + f('nY', 'Année', r.year || '', ' type="number" inputmode="numeric" min="1950" max="2100"') + '<label class="field"><span>Carburant</span><select class="input" id="nF">' + FUELS.map(function (x) { return '<option value="' + x + '"' + (x === (r.fuel || '') ? ' selected' : '') + '>' + (x || 'Non précisé') + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="grid2f">' + f('nV', 'N° de châssis (VIN)', r.vin, ' maxlength="17" style="text-transform:uppercase"') + f('nG', 'Motorisation', r.engine, ' maxlength="40" placeholder="N20, B48…"') + '</div>' +
+      '</div></div>' +
       '<div class="at-sec">Atelier</div>' +
       '<div class="grid2f">' + f('nD', 'Date d\'entrée *', r.dateIn || today(), ' type="date"') + f('nO', 'Sortie prévue', r.plannedOut, ' type="date"') + '</div>' +
       '<div class="grid2f"><label class="field"><span>Responsable</span><select class="input" id="nR"><option value="">Non désigné</option></select></label>' +
@@ -196,13 +197,21 @@
           a.db.collection('vehicles').where('clientKey', '==', key).get().then(function (q) {
             var L = []; q.forEach(function (d) { var v = d.data(); v.id = d.id; L.push(v); });
             if (!L.length) { box.innerHTML = '<div class="small muted" style="margin:4px 0 8px">Aucun véhicule connu pour ce client : écrivez le véhicule ci-dessous.</div>'; return; }
-            box.innerHTML = '<label class="field"><span>Véhicule du client</span><select class="input" id="nVs"><option value="">Choisir son véhicule…</option>' + L.map(function (v, i) { return '<option value="' + i + '">' + esc((v.plate || v.id) + ' — ' + ([v.brand, v.model, v.year].filter(Boolean).join(' ') || 'Véhicule')) + '</option>'; }).join('') + '<option value="new">➕ Nouveau véhicule</option></select></label>';
-            $('nVs').onchange = function () {
-              var v = this.value; if (v === '') return;
-              if (v === 'new') { ['nP', 'nB', 'nM', 'nY', 'nV', 'nG', 'nK'].forEach(function (i) { $(i).value = ''; }); $('nFound').textContent = 'Nouveau véhicule : écrivez l\'immatriculation.'; $('nP').focus(); return; }
-              var x = L[+v]; ['nB', 'nM', 'nY', 'nV', 'nG'].forEach(function (i) { $(i).value = ''; }); $('nP').value = x.plate || x.id; $('nP').onchange();
+            /* Ses véhicules, une ligne chacun ; on touche la ligne et c'est rempli. */
+            box.innerHTML = '<div class="small" style="margin:2px 0 6px"><b>Ses véhicules</b> : touchez le bon</div><div class="card list vh-list">' + L.map(function (v, i) {
+              return '<button type="button" class="item tv-row vh-row" data-vh="' + i + '"><span class="plate">' + esc(v.plate || v.id) + '</span><div class="grow"><b>' + esc([v.brand, v.model, v.year].filter(Boolean).join(' ') || 'Véhicule') + '</b><div class="small muted">' + esc([v.fuel, v.vin ? 'VIN ' + v.vin : ''].filter(Boolean).join(' · ')) + '</div></div><span class="vh-ok">Choisir</span></button>';
+            }).join('') + '<button type="button" class="item tv-row vh-row vh-new" data-vh="new"><div class="grow"><b>➕ Nouveau véhicule</b><div class="small muted">Un véhicule qui n\'est pas dans la liste</div></div></button></div>';
+            var pickV = function (k) {
+              box.querySelectorAll('.vh-row').forEach(function (x) { x.classList.toggle('on', x.dataset.vh === String(k)); });
+              if (k === 'new') { ['nP', 'nB', 'nM', 'nY', 'nV', 'nG', 'nK'].forEach(function (i) { $(i).value = ''; }); $('nF').value = ''; $('nVblk').hidden = false; $('nVx').hidden = false; $('nVsum').hidden = true; $('nFound').textContent = 'Nouveau véhicule : écrivez son matricule et ses informations.'; $('nP').focus(); return; }
+              var x = L[+k]; $('nP').value = x.plate || x.id; $('nB').value = x.brand || ''; $('nM').value = x.model || ''; $('nY').value = x.year || ''; $('nV').value = x.vin || ''; $('nG').value = x.engine || ''; $('nF').value = x.fuel || '';
+              $('nVx').hidden = true; $('nFound').textContent = '';
+              $('nVsum').hidden = false; $('nVsum').innerHTML = '<div class="note nc-sel"><span class="plate">' + esc(x.plate || x.id) + '</span><span class="grow"><b>' + esc([x.brand, x.model, x.year].filter(Boolean).join(' ') || 'Véhicule') + '</b>' + ([x.fuel, x.vin ? 'VIN ' + x.vin : ''].filter(Boolean).length ? '<br><span class="small">' + esc([x.fuel, x.vin ? 'VIN ' + x.vin : ''].filter(Boolean).join(' · ')) + '</span>' : '') + '</span><button type="button" class="btn sm ghost" id="nVmod">Modifier</button></div>';
+              $('nVmod').onclick = function () { $('nVx').hidden = false; $('nVsum').hidden = true; };
+              $('nK').focus();
             };
-            if (L.length === 1) { $('nVs').value = '0'; $('nVs').onchange(); }
+            box.querySelectorAll('.vh-row').forEach(function (b) { b.onclick = function () { pickV(b.dataset.vh); }; });
+            if (L.length === 1) pickV(0);
           }).catch(function () {});
         };
         var pickClient = function (c) {
