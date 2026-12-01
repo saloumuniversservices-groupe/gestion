@@ -56,7 +56,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '236';
+  var APP_V = '237';
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); }
@@ -589,7 +589,7 @@
      et la touche Retour du téléphone les ferme et laisse la page là où elle était, au lieu de quitter la page.
      Chaque fenêtre ouverte ajoute un pas dans l'historique ; si on la ferme avec la croix, ce pas devient « vide »
      et le Retour suivant le saute tout seul. */
-  var OV = [], onDead = false;
+  var OV = [], onDead = false, ovHash = '';
   function ovPhone() { return !!(window.matchMedia && window.matchMedia('(max-width:899px)').matches); }
   window.SU_OVER = {
     open: function (closeFn) {
@@ -599,12 +599,14 @@
     },
     done: function (o) {
       if (!o) return; var i = OV.indexOf(o); if (i < 0) return; OV.splice(i, 1);
-      onDead = !!(history.state && history.state.suOv);
+      onDead = !!(history.state && history.state.suOv); ovHash = location.hash;
     }
   };
   window.addEventListener('popstate', function (e) {
     if (OV.length) { var o = OV.pop(); try { o.close(true); } catch (x) {} onDead = !!(history.state && history.state.suOv); return; }
     if (e.state && e.state.suOv) { history.back(); return; }
+    /* Un lien du menu change l'adresse : ce n'est pas un Retour, on ne revient pas en arrière (sinon la page ne s'ouvrait pas sur téléphone). */
+    if (onDead && location.hash !== ovHash) { onDead = false; return; }
     if (onDead) { onDead = false; history.back(); }
   });
   function route() {
