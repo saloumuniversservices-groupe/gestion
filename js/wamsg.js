@@ -104,6 +104,7 @@
     var a = A(), esc = a.esc, C = window.SU_CLIENTS;
     if (!allowed()) { a.shell('clients', '<div class="card"><div class="empty">Cette page est réservée au gérant et aux personnes qu\'il a autorisées.</div></div>'); return; }
     a.shell('clients', '<div class="wa" id="waRoot"><div class="wa-l"><div class="wa-top"><img class="wa-logo" src="img/wa-profil-96.png" alt="" width="44" height="44"><div class="grow"><b>Messages WhatsApp</b><div class="small">Numéro de l\'entreprise · 30 derniers jours</div></div><button class="wa-ib" id="wmR" title="Actualiser" aria-label="Actualiser"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>' + (a.S.manager ? '<button class="wa-ib wa-ai" id="wmAI" title="Assistant WhatsApp" aria-label="Assistant WhatsApp">IA</button>' : '') + '</div>' +
+      '<div id="waK"></div>' +
       '<div id="waAsk"></div>' + '<div class="wa-se"><input class="input" id="waQ" type="text" inputmode="search" enterkeyhint="search" placeholder="Chercher un client ou un numéro" autocomplete="off"></div><div class="wa-tabs" id="waT"></div><div class="wa-list" id="waL"><div class="empty">Chargement…</div></div></div>' +
       '<div class="wa-c" id="waC"><div class="wa-none">Choisissez une discussion dans la liste.</div></div></div>');
     var names = {}, data = null, failed = '', canReply = allowed(), canSend = !!a.S.manager;
@@ -316,6 +317,11 @@
     document.getElementById('waQ').oninput = function () { q = this.value.trim().toLowerCase(); drawList(); };
     document.getElementById('wmR').onclick = function () { load(); };
     var ai = document.getElementById('wmAI'); if (ai) ai.onclick = aiSheet;
+    /* Le conseil du soir de l'assistant (gérant et chef d'entreprise) : comment soigner les clients, tiré des discussions du jour. */
+    C.waCall('/wa/ai/conseil').then(function (r) {
+      var k = r && r.conseil, el = document.getElementById('waK'); if (!k || !el || Date.now() - (k.at || 0) > 36 * 3600e3) return;
+      el.innerHTML = '<details class="wa-k"><summary><b>' + a.esc(k.title || 'Le conseil du soir') + '</b></summary><div class="wa-k-t">' + a.esc(k.text).replace(/\n/g, '<br>') + '</div></details>';
+    }).catch(function () {});
     a.db.collection('clients').get().then(function (qs) { qs.forEach(function (d) { names[d.id] = d.data(); }); drawList(); if (cur) drawChat(true); }).catch(function () {});
     /* Ce que chaque client doit, calculé depuis les factures (pour ceux qui ont le droit de le voir). */
     if (canSend && C.debts) C.debts().then(function (d) { (d.sales || []).forEach(function (s) { if (s.status === 'annulee' || !(s.left > 0)) return; var k = s.clientKey || C.keyOf(s.client && s.client.phone); if (k) dues[k] = (dues[k] || 0) + s.left; }); drawList(); if (cur) drawChat(true); }).catch(function () {});

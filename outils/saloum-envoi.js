@@ -446,6 +446,11 @@ async function waRoutes(req, env, url, origin) {
     await env.MEDIA.put('wa-log/' + (await hookKey(env)) + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id, to, text, by: who.email.toLowerCase(), t: Math.floor(Date.now() / 1000) }] }), { httpMetadata: { contentType: 'application/json' } });
     return out({ ok: true, id }, 200, origin);
   }
+  /* Le conseil du soir (gérant et chef d'entreprise). */
+  if (req.method === 'GET' && url.pathname === '/wa/ai/conseil') {
+    const inf = await staffInfo(env, who.email.toLowerCase()).catch(() => ({})); if (!OWNERS.includes(who.email.toLowerCase()) && !inf.ro && !inf.boss) return out({ error: 'refusé' }, 403, origin);
+    const K = await aiConv(env, '_conseil'); return out({ conseil: K.text ? { day: K.day, title: K.title, text: K.text, at: K.at } : null }, 200, origin);
+  }
   /* Ce que l'assistant a préparé pour l'équipe : la demande qui attend, son résumé, et une réponse proposée. */
   if (req.method === 'POST' && url.pathname === '/wa/ai/wait') {
     const ro = await waRole(who.email, tok); if (!ro.read) return out({ error: 'refusé' }, 403, origin);
@@ -1106,7 +1111,7 @@ async function aiHuman(env, n, text) {
   const c = await aiConv(env, n), now = Date.now(), q = (c.msgs || []).filter(x => x.r === 'client').slice(-1)[0], sug = c.wait && c.wait.suggest;
   c.human = now; c.wait = null;
   if (text) { c.msgs = (c.msgs || []).filter(x => now - x.t < 3 * 864e5); c.msgs.push({ r: 'equipe', t: now, text: String(text).slice(0, 600) }); c.msgs = c.msgs.slice(-14); }
-  await aiSave(env, n, c); await aiPend(env, n, null);
+  await aiSave(env, n, c); const P0 = (await aiConv(env, '_attente')).l || {}; if (P0[n]) await aiJournal(env, { n, human: true, wait: Math.round((now - P0[n].at) / 60e3), t: now }); await aiPend(env, n, null);
   /* L'assistant apprend de l'équipe : chaque réponse envoyée (et la correction de sa proposition) devient un exemple. */
   if (text && q && now - q.t < 2 * 864e5) { const E = await aiConv(env, '_exemples'); E.l = (E.l || []).concat([{ q: String(q.text).slice(0, 300), a: String(text).slice(0, 500), s: sug ? String(sug).slice(0, 400) : '', t: now }]).slice(-40); await aiSave(env, '_exemples', E); }
 }
@@ -1129,6 +1134,9 @@ async function aiData(env, n) {
   const paid = {}; pay.forEach(p => { paid[p.saleId] = (paid[p.saleId] || 0) + (+p.amount || 0); });
   sal.filter(s => s.pay === 'credit' && s.status !== 'annulee').forEach(s => { const left = Math.max(0, (+s.total || 0) - (paid[s.id] || 0)); if (left > 0) { D.due.push({ facture: s.no || '', reste: fmtF(left) + ' F', societe: s.company === 'SUNUS' ? 'SUNS Groupe' : 'Saloum Automobile' }); D.dueTotal += left; } });
   D.due = D.due.slice(0, 10); D.dueTotal = fmtF(D.dueTotal) + ' F';
+  /* La « richesse » du client pour l'entreprise : ce qu'il a déjà apporté (pour l'équipe seulement, jamais dit au client). */
+  const ok = sal.filter(s => s.status !== 'annulee'), first = Math.min(...ok.map(s => +s.createdAt || Date.now()), ...rep.map(r => +r.createdAt || Date.now()));
+  D._valeur = ok.length || rep.length ? { depuis: new Date(first).getUTCFullYear(), total: ok.reduce((t, s) => t + (+s.total || 0), 0), factures: ok.length, reparations: rep.length } : null;
   return D;
 }
 function aiSystem(D, known, st, C, EX) {
@@ -1145,6 +1153,8 @@ function aiSystem(D, known, st, C, EX) {
     '7. RESPECT. Toujours vouvoyer. Si le nom du client est dans les données, utilise-le avec respect (sans deviner Monsieur ou Madame). Mots positifs : « je vous en prie », « avec plaisir », « je m\'en occupe » ; jamais « c\'est impossible », « ce n\'est pas mon problème », « vous devez ». Pas de contenu religieux de ta part.\n' +
     '8. CLARIFIER. Si le message n\'est pas clair, pose UNE question simple pour comprendre (quel véhicule, quelle plaque, quel jour) au lieu de deviner.\n' +
     '9. CLIENT MÉCONTENT. Reste calme. Reconnais d\'abord ce qu\'il ressent (« Je comprends que ce soit gênant »), reformule son souci en une phrase, excuse-toi pour le désagrément sans accuser personne, puis dis clairement ce qui va se passer. urgent=true, handoff=true.\n' +
+    '11. S\'ADAPTER À LA PERSONNE. Suis le client avec finesse : sa langue (wolof ou français), son niveau de langage, sa rapidité. S\'il emploie lui-même une expression de sa foi (« Inch\'Allah », « Salam aleykoum », « Alhamdoulillah », « Dieu vous bénisse »…), réponds-y avec respect et de la même façon, brièvement. Mais ne pose JAMAIS de question sur sa religion, ses croyances ou sa vie privée, et ne suppose rien : tu suis seulement ce qu\'il montre.\n' +
+    '12. RESSENTIR. À chaque message, comprends ce que le client ressent (content, pressé, inquiet, fâché, neutre) et adapte-toi : inquiet → rassure ; pressé → va droit au but ; content → partage sa joie simplement ; fâché → règle 9. Un client est une richesse pour l\'entreprise : chaque message doit lui donner envie de revenir.\n' +
     '10. FIN DE DISCUSSION. Quand le client remercie ou dit au revoir : une ligne chaleureuse adaptée à l\'heure (bonne journée, bonne soirée, bonne nuit). « Bonne nuit » seulement pour dire au revoir, jamais pour saluer.\n\n' +
     'CE QUE TU FAIS TOI-MÊME (réponds toujours) : où en est son véhicule (étape actuelle), ses rendez-vous, ce qui reste à payer et les moyens de paiement (Wave ou Orange Money au 77 948 36 90 avec son nom en motif, ou en espèces à l\'atelier), l\'adresse, les heures d\'ouverture.\n' +
     'CE QUE TU NE PROMETS JAMAIS : un prix, une remise, un devis, un délai ou une date de sortie précise (tu peux dire la « sortie prévue » des données en précisant que c\'est prévu), l\'accord pour des travaux, un remboursement.\n' +
@@ -1154,8 +1164,8 @@ function aiSystem(D, known, st, C, EX) {
     (C && C.rules ? '\nCONSIGNES DU GÉRANT (à suivre en priorité, sauf si elles demandent de promettre un prix, une remise ou un délai) :\n' + C.rules + '\n' : '') +
     (EX && EX.length ? '\nEXEMPLES DE RÉPONSES DE L\'ÉQUIPE (imite leur ton, leur politesse et leur façon de dire les choses ; ne recopie jamais leurs montants ni leurs dates, qui concernaient d\'autres clients) :\n' + EX.map(e => '- Client : ' + e.q + '\n  Équipe : ' + e.a + (e.s && e.s !== e.a ? '\n  (l\'assistant avait proposé : ' + e.s + ' — l\'équipe a préféré sa version)' : '')).join('\n') + '\n' : '') +
     '\nTermine chaque message par : « L\'assistant de Saloum Automobile ».\n' +
-    'Réponds UNIQUEMENT avec un objet JSON, sans rien autour : {"reply": "le message pour le client", "handoff": true ou false, "urgent": true ou false, "cancel": true ou false, "summary": "pour Mandiaye, en 1 ou 2 phrases : qui est le client, son véhicule, ce qu\'il demande, ce qu\'il doit", "suggest": "si handoff : une réponse courte et polie que Mandiaye pourrait envoyer (sans inventer de prix), sinon vide"}.\n' +
-    'DONNÉES DU CLIENT : ' + JSON.stringify(D);
+    'Réponds UNIQUEMENT avec un objet JSON, sans rien autour : {"reply": "le message pour le client", "mood": "content, pressé, inquiet, fâché ou neutre", "handoff": true ou false, "urgent": true ou false, "cancel": true ou false, "summary": "pour Mandiaye, en 1 ou 2 phrases : qui est le client, son véhicule, ce qu\'il demande, ce qu\'il doit", "suggest": "si handoff : une réponse courte et polie que Mandiaye pourrait envoyer (sans inventer de prix), sinon vide"}.\n' +
+    'DONNÉES DU CLIENT : ' + JSON.stringify(Object.assign({}, D, { _valeur: undefined }));
 }
 async function aiAsk(env, sys, user) {
   const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -1165,7 +1175,7 @@ async function aiAsk(env, sys, user) {
   const t = (j.content || []).map(c => c.text || '').join('').trim(), m = t.match(/\{[\s\S]*\}/);
   let o = null; try { o = JSON.parse(m ? m[0] : t); } catch (e) {}
   if (!o || (!o.reply && o.send !== false)) throw new Error('réponse illisible');
-  return { send: o.send !== false && !!o.reply, reply: String(o.reply || '').slice(0, 900), handoff: !!o.handoff, urgent: !!o.urgent, cancel: !!o.cancel, summary: String(o.summary || o.reason || '').slice(0, 300), suggest: String(o.suggest || '').slice(0, 600) };
+  return { send: o.send !== false && !!o.reply, reply: String(o.reply || '').slice(0, 900), mood: String(o.mood || '').slice(0, 20), handoff: !!o.handoff, urgent: !!o.urgent, cancel: !!o.cancel, summary: String(o.summary || o.reason || '').slice(0, 300), suggest: String(o.suggest || '').slice(0, 600) };
 }
 async function aiSend(env, phoneId, to, text) {
   const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
@@ -1199,10 +1209,10 @@ async function aiHandle(env, m, phoneId) {
     if (c.day !== day) { c.day = day; c.count = 0; } if ((c.count || 0) >= 25) { await aiSave(env, n, c); return; }
     const G = await aiConv(env, '_jour'); if (G.day !== day) { G.day = day; G.count = 0; } if ((G.count || 0) >= 400) { await aiSave(env, n, c); return; }
     const open = aiOpen(C), st = { open, next: aiNextOpen(C), waiting: !!(c.wait && now - c.wait.at < 2 * 864e5), wtext: c.wait && c.wait.text };
-    let res;
+    let res, D = null;
     {
       const what = m.text || ('[Le client a envoyé ' + (m.type === 'audio' ? 'un message vocal' : m.type === 'image' ? 'une photo' : m.type === 'document' ? 'un document' : 'un message spécial') + ' que tu ne peux ni écouter ni voir : dis-lui gentiment que tu l\'as bien reçu et que l\'équipe va le regarder ; handoff=true sauf si une demande attend déjà]');
-      const [D, EX] = await Promise.all([aiData(env, n), aiLearn(env)]), hist = aiHist(c.msgs.slice(0, -1));
+      let EX; [D, EX] = await Promise.all([aiData(env, n), aiLearn(env)]); const hist = aiHist(c.msgs.slice(0, -1));
       res = await aiAsk(env, aiSystem(D, !!D.client, st, C, EX), (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + 'Nouveau message du client' + (m.name ? ' (' + m.name + ')' : '') + ' : ' + what);
       if (!m.text && !st.waiting) res.handoff = true;
     }
@@ -1211,11 +1221,12 @@ async function aiHandle(env, m, phoneId) {
     const fresh = st.waiting && now - c.wait.at < 30 * 60e3;
     if ((res.handoff && !fresh) || (res.urgent && !(st.waiting && c.wait.urgent))) {
       const who = c.name || ('+' + n), title = (res.urgent ? 'Urgent : ' : '') + 'Un client attend votre réponse : ' + who;
-      const body = (res.summary || 'Le client a une demande pour vous.') + ' Message : « ' + String(m.text || '').slice(0, 90) + ' »';
+      const V = D && D._valeur, body = (V && V.total ? 'Client depuis ' + V.depuis + ', ' + fmtF(V.total) + ' F déjà apportés. ' : '') + (res.summary || 'Le client a une demande pour vous.') + ' Message : « ' + String(m.text || '').slice(0, 90) + ' »';
       c.wait = { at: now, follow: 0, urgent: !!res.urgent, summary: res.summary, suggest: res.suggest, text: String(m.text || '').slice(0, 300), b1: false, b2: false, calm: false };
       if (open) { c.wait.b1 = (await aiBoss(env, { boss: true, ro: !!res.urgent }, title, body)) >= 0; if (res.urgent) c.wait.b2 = true; }
       await aiPend(env, n, { at: now, name: who, title, body, open, urgent: !!res.urgent, b2: open && !!res.urgent });
     }
+    await aiJournal(env, { n, name: c.name || '', mood: res.mood, handoff: !!res.handoff, urgent: !!res.urgent, text: String(m.text || '').slice(0, 120), t: now });
     await aiSave(env, n, c);
   } catch (e) {
     /* L'assistant n'a pas pu répondre lui-même : le client est prévenu poliment, et Mandiaye reçoit un message simple pour reprendre. */
@@ -1261,6 +1272,30 @@ async function aiStepGo(env, id, step, queued) {
   c.tplAt = now; c.phoneId = phoneId; await aiSave(env, n, c);
   return { ok: true, sent: true, tpl: true };
 }
+/* Le journal du jour (humeurs, demandes, temps de réponse de l'équipe), pour le conseil du soir. */
+async function aiJournal(env, x) { try { const day = new Date().toISOString().slice(0, 10), J = await aiConv(env, '_journal'); if (J.day !== day) { J.day = day; J.l = []; } J.l = (J.l || []).concat([x]).slice(-300); await aiSave(env, '_journal', J); } catch (e) {} }
+/* Chaque soir, après la fermeture : un conseil pour Mandiaye MBOW et Abdoulaye MBOW, tiré des vraies discussions du jour. */
+async function aiCoach(env, C) {
+  const d = new Date(), day = d.toISOString().slice(0, 10), h = d.getUTCHours() + d.getUTCMinutes() / 60;
+  if (C.days.indexOf(d.getUTCDay()) < 0 || h < C.close + 0.25 || h > C.close + 3) return;
+  const K = await aiConv(env, '_conseil'); if (K.day === day) return;
+  const J = await aiConv(env, '_journal'), L = J.day === day ? (J.l || []) : [], P = (await aiConv(env, '_attente')).l || {};
+  K.day = day;
+  if (!L.length) { await aiSave(env, '_conseil', K); return; }
+  const by = {}; L.forEach(x => { const k = x.n; by[k] = by[k] || { nom: x.name || '', humeurs: [], demandes: 0, urgent: false, reponse_equipe_min: null, messages: [] }; const b = by[k]; if (x.name) b.nom = x.name; if (x.mood) b.humeurs.push(x.mood); if (x.handoff) b.demandes++; if (x.urgent) b.urgent = true; if (x.text) b.messages.push(x.text); if (x.human) b.reponse_equipe_min = x.wait; });
+  const facts = Object.keys(by).map(k => Object.assign({ numero_fin: k.slice(-4), toujours_sans_reponse: !!P[k] }, by[k], { messages: by[k].messages.slice(-4) }));
+  const sys = 'Tu es le coach en relation client de Saloum Automobile (garage BMW à Dakar). Tu écris le conseil du soir pour Mandiaye MBOW (gérant) et Abdoulaye MBOW (chef d\'entreprise). C\'est un message interne à la famille et à l\'équipe, tous croyants : tu peux finir par une courte prière ou bénédiction.\n' +
+    'Principe : un client est une richesse ; perdre un client, c\'est perdre une richesse. Garder un client coûte bien moins cher que d\'en trouver un nouveau, et un problème bien réparé rend souvent le client plus fidèle qu\'avant.\n' +
+    'À partir des FAITS du jour : 1) une phrase sur ce qui s\'est bien passé ; 2) le ou les clients à soigner en priorité (mécontent, inquiet, toujours sans réponse, réponse lente) avec une action concrète (appeler, s\'excuser, donner des nouvelles) ; 3) UN conseil de comportement simple et pratique pour gagner la confiance des clients, lié à ce qui s\'est passé aujourd\'hui. Français simple, chaleureux, respectueux, 6 à 9 lignes courtes, sans jugement ni reproche. N\'invente aucun fait. Pas de numéros de téléphone complets.\n' +
+    'Réponds UNIQUEMENT en JSON : {"reply": "le message", "titre": "titre court (moins de 40 caractères)"}';
+  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify({ model: AI_MODEL, max_tokens: 700, system: sys, messages: [{ role: 'user', content: 'FAITS DU JOUR : ' + JSON.stringify(facts) }] }) });
+  const j = await r.json().catch(() => ({})), t = (j.content || []).map(x => x.text || '').join(''), mm = t.match(/\{[\s\S]*\}/);
+  let o = null; try { o = JSON.parse(mm ? mm[0] : t); } catch (e) {}
+  if (!o || !o.reply) { await aiSave(env, '_conseil', K); return; }
+  K.text = String(o.reply).slice(0, 1500); K.title = String(o.titre || 'Le conseil du soir').slice(0, 60); K.at = Date.now();
+  await aiSave(env, '_conseil', K);
+  await aiBoss(env, { boss: true, ro: true }, K.title, K.text.slice(0, 400));
+}
 /* Toutes les 5 minutes : relance douce. 30 minutes sans réponse → Abdoulaye est prévenu et le client est rassuré ; à l'ouverture → les demandes de la nuit partent à Mandiaye. */
 async function aiTick(env) {
   if (!env.GCP_SA) return;
@@ -1293,7 +1328,7 @@ async function aiTick(env) {
 }
 
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(autoTick(env)); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); },
+  async scheduled(event, env, ctx) { ctx.waitUntil(autoTick(env)); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); },
   async fetch(req, env, ctx) {
     const origin = req.headers.get('Origin') || '';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
