@@ -165,9 +165,8 @@
       on('dEd', function () { editSheet(d); });
       on('dNo', function () { a.ask('Marquer ce devis comme refusé ?', 'Oui, refusé', true).then(function (ok) { if (!ok) return; a.db.collection('quotes').doc(d.id).update({ status: 'refuse', updatedAt: Date.now(), updatedBy: a.S.email }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); }); });
       on('dSell', function () {
-        var pieces = d.items.filter(function (i) { return i.pid; }), free = d.items.filter(function (i) { return !i.pid; });
-        try { sessionStorage.setItem('su_cart', JSON.stringify(pieces.map(function (i) { return { pid: i.pid, name: i.name, ref: i.ref || '', unit: i.unit || 'piece', qty: i.qty, price: i.price, cat: i.cat || 'bmw' }; }))); sessionStorage.setItem('su_cartClient', JSON.stringify(d.client || {})); sessionStorage.setItem('su_cartQuote', d.id); sessionStorage.setItem('su_cartCo', d.company || 'SA'); } catch (e) {}
-        if (free.length) a.toast(free.length + ' ligne(s) libre(s) à ajouter à la main dans la caisse');
+        var pieces = d.items; /* pièces et lignes libres (main d'œuvre, diagnostic) : tout le devis passe à la caisse */
+        try { sessionStorage.setItem('su_cart', JSON.stringify(pieces.map(function (i) { return { pid: i.pid || '', name: i.name, ref: i.ref || '', unit: i.pid ? (i.unit || 'piece') : 'service', qty: i.qty, price: i.price, cat: i.cat || 'bmw', kind: i.pid ? '' : (i.kind || 'mo') }; }))); sessionStorage.setItem('su_cartClient', JSON.stringify(d.client || {})); sessionStorage.setItem('su_cartQuote', d.id); sessionStorage.setItem('su_cartCo', d.company || 'SA'); } catch (e) {}
         location.hash = '#/caisse';
       });
     }, function () { var el = document.getElementById('dv'); if (el) el.innerHTML = '<div class="card"><div class="empty">Lecture refusée.</div></div>'; }));

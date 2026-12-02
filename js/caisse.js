@@ -208,7 +208,7 @@
   }
   window.SU_SAVECLIENT = saveClient;
   function saveSale(pay) {
-    var a = A(), db = a.db, where = site(), items = cart.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref, unit: x.unit, qty: x.qty, price: x.price, cat: x.cat || '', kind: x.unit === 'service' ? 'mo' : x.cat === 'bmw' ? 'piece' : 'produit' }; });
+    var a = A(), db = a.db, where = site(), items = cart.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref, unit: x.unit, qty: x.qty, price: x.price, cat: x.cat || '', kind: x.kind || (x.unit === 'service' ? 'mo' : x.cat === 'bmw' ? 'piece' : 'produit') }; });
     var K = pay.co || coInfo('SA', ''), base = { items: items, total: K.ttc, company: K.co, pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) }; base.act = SU_ACT_OF(items); if (K.rate) base.sub = { ht: K.ht, tva: K.tva, rate: K.rate }; /* Chaque vente porte son compte : celui de la société qui facture (MAP pour l'agro). */ base.acct = window.SU_ACCT && window.SU_ACCT.co ? window.SU_ACCT.co(K.co, base.act) : (window.SU_ACCT ? window.SU_ACCT.auto(base.act) : (base.act === 'agro' ? 'acc-map' : 'acc-sauto'));
     if (pay.vehicle) base.vehicle = { plate: pay.vehicle.plate, brand: pay.vehicle.brand || '', model: pay.vehicle.model || '', vin: pay.vehicle.vin || '', fuel: pay.vehicle.fuel || '' };
     if (pay.client) { base.client = pay.client; var ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(pay.client.phone) : ''; if (ck.length >= 11) base.clientKey = ck; }
@@ -218,11 +218,11 @@
     var saleRef = db.collection('sales').doc(), counter = db.collection('counters').doc(suns ? 'fac-SUNUS-' + new Date().getFullYear() : 'ventes-' + new Date().getFullYear());
     if (!navigator.onLine) return offlineSale(saleRef, base);
     return db.runTransaction(function (tx) {
-      var refs = items.map(function (it) { return db.collection('products').doc(it.pid); });
+      var stockItems = items.filter(function (it) { return it.pid; }), refs = stockItems.map(function (it) { return db.collection('products').doc(it.pid); });
       return Promise.all([tx.get(counter)].concat(refs.map(function (r) { return tx.get(r); }))).then(function (docs) {
         var c = docs[0], n = (c.exists ? c.data().n : 0) + 1;
         docs.slice(1).forEach(function (d, i) {
-          var it = items[i]; if (!d.exists) return;
+          var it = stockItems[i]; if (!d.exists) return;
           var p = d.data(), stock = Object.assign({}, p.stock || {}), before = typeof stock[where] === 'number' ? stock[where] : null;
           if (before === null && typeof p.qty !== 'number') return; // stock jamais compté : on ne bloque pas la vente
           before = before || 0;
@@ -249,6 +249,7 @@
     var a = A(), db = a.db, b = db.batch(), inc = firebase.firestore.FieldValue.increment;
     base.no = 'HL-' + Date.now().toString(36).toUpperCase(); base.offline = true; base.at = a.TS();
     base.items.forEach(function (it) {
+      if (!it.pid) return;
       var path = new firebase.firestore.FieldPath('stock', base.site);
       b.update(db.collection('products').doc(it.pid), path, inc(-it.qty), 'qty', inc(-it.qty), 'updatedAt', Date.now(), 'updatedBy', a.S.email);
       b.set(db.collection('stockMoves').doc(), { productId: it.pid, name: it.name.slice(0, 120), site: base.site, type: 'vente', delta: -it.qty, after: -1, reason: 'Vente au comptoir (hors ligne)', doc: base.no, by: a.S.email, byName: a.myName(), at: a.TS() });
