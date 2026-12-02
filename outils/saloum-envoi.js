@@ -1351,10 +1351,10 @@ function toFs(v) {
 }
 const aiNorm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 async function aiCatalogue(env) {
-  const o = await env.MEDIA.get('ai/catalogue.json'); if (o) { const c = JSON.parse(await o.text()); if (Date.now() - c.at < 6 * 3600e3) return c.l; }
-  const tok = await saToken(env), l = (await fsQuery(tok, 'products', ['name', 'ref', 'price', 'promo', 'unit', 'cat', 'qty', 'models', 'family', 'movedTo']))
-    .filter(p => p.name && p.movedTo !== 'patrimoine').map(p => ({ id: p.id, n: String(p.name).slice(0, 120), r: String(p.ref || '').slice(0, 40), p: +(p.promo || p.price) || 0, u: p.unit || 'piece', c: p.cat || '', q: +p.qty || 0, m: (p.models || []).join(' ').slice(0, 80), f: p.family || '' }));
-  await env.MEDIA.put('ai/catalogue.json', JSON.stringify({ at: Date.now(), l }), { httpMetadata: { contentType: 'application/json' } });
+  const o = await env.MEDIA.get('ai/catalogue.json'); if (o) { const c = JSON.parse(await o.text()); if (c.v === 2 && Date.now() - c.at < 6 * 3600e3) return c.l; }
+  const tok = await saToken(env), l = (await fsQuery(tok, 'products', ['name', 'ref', 'price', 'promo', 'unit', 'cat', 'qty', 'models', 'family', 'movedTo', 'updatedAt']))
+    .filter(p => p.name && p.movedTo !== 'patrimoine').map(p => ({ id: p.id, n: String(p.name).slice(0, 120), r: String(p.ref || '').slice(0, 40), p: +(p.promo || p.price) || 0, u: p.unit || 'piece', c: p.cat || '', q: +p.qty || 0, m: (p.models || []).join(' ').slice(0, 80), f: p.family || '', d: +p.updatedAt || 0 }));
+  await env.MEDIA.put('ai/catalogue.json', JSON.stringify({ at: Date.now(), v: 2, l }), { httpMetadata: { contentType: 'application/json' } });
   return l;
 }
 function aiFind(cat, it) {
@@ -1394,7 +1394,7 @@ async function aiDevisPrepare(env, C, src, img) {
   const lines = [], missing = [];
   X.articles.forEach((it, i) => {
     const L = (P.lignes || []).find(l => +l.article === i), pr = L && L.produit && byId[L.produit], qty = Math.max(1, +(L && L.quantite) || +it.quantite || 1);
-    if (pr && pr.p > 0) { lines.push({ pid: pr.id, name: pr.n, ref: pr.r, unit: pr.u, qty, price: pr.p, cat: pr.c || 'bmw', kind: pr.u === 'service' ? (/diag/i.test(pr.n) ? 'diag' : 'mo') : 'piece', stock: pr.q }); if (L.doute) missing.push(pr.n + ' : ' + L.doute); if (pr.u !== 'service' && pr.q < qty) missing.push(pr.n + ' : ' + (pr.q > 0 ? 'seulement ' + pr.q + ' en stock' : 'pas en stock')); }
+    if (pr && pr.p > 0) { lines.push({ pid: pr.id, name: pr.n, ref: pr.r, unit: pr.u, qty, price: pr.p, src: 'stock' + (pr.d ? ', prix du ' + new Date(pr.d).toLocaleDateString('fr-FR', { timeZone: 'Africa/Dakar' }) : ''), cat: pr.c || 'bmw', kind: pr.u === 'service' ? (/diag/i.test(pr.n) ? 'diag' : 'mo') : 'piece', stock: pr.q }); if (L.doute) missing.push(pr.n + ' : ' + L.doute); if (pr.u !== 'service' && pr.q < qty) missing.push(pr.n + ' : ' + (pr.q > 0 ? 'seulement ' + pr.q + ' en stock' : 'pas en stock')); }
     else missing.push(it.besoin + (pr ? ' : prix absent dans le stock' : ' : introuvable dans le stock' + (L && L.doute ? ' (' + L.doute + ')' : '')));
   });
   return { X, lines, missing };
@@ -1402,13 +1402,16 @@ async function aiDevisPrepare(env, C, src, img) {
 function aiDevisPreview(d) {
   const tot = d.lines.reduce((t, l) => t + Math.round(l.qty * l.price), 0);
   return 'Client : ' + (d.client.name || 'à préciser') + (d.client.phone ? ' (' + d.client.phone + ')' : '') + '\nVéhicule : ' + (d.vehicle || 'à préciser') + '\nDemande : ' + d.resume + '\n\n' +
-    (d.lines.length ? d.lines.map(l => '• ' + l.name + (l.ref ? ' (réf. ' + l.ref + ')' : '') + ' × ' + l.qty + ' = ' + fmtF(Math.round(l.qty * l.price)) + ' F').join('\n') : 'Aucune ligne trouvée dans le stock.') +
-    '\n\nTotal : ' + fmtF(tot) + ' F (Saloum Automobile)';
+    (d.lines.length ? d.lines.map(l => '• ' + l.name + (l.ref ? ' (réf. ' + l.ref + ')' : '') + ' × ' + l.qty + ' = ' + fmtF(Math.round(l.qty * l.price)) + ' F' + (l.src ? '  [' + l.src + ']' : '')).join('\n') : 'Aucune ligne trouvée dans le stock.') +
+    '\n\nTotal : ' + fmtF(tot) + ' F (Saloum Automobile)' + (d.photos && d.photos.length ? '\nPhotos jointes pour le client : ' + d.photos.length + ' (pièces de son véhicule, prises à l\'atelier)' : '');
 }
 async function aiDevisTask(env, C, src, img, from) {
   const R = await aiDevisPrepare(env, C, src, img);
   if (!R.lines) return null;
   const d = { client: { name: String(R.X.client_nom || (from && from.name) || '').slice(0, 80), phone: String(R.X.client_tel || (from && from.phone) || '').slice(0, 25) }, vehicle: String(R.X.vehicule || '').slice(0, 80), resume: String(R.X.resume || '').slice(0, 200), lines: R.lines, to: from && from.n || keyOfPhone(R.X.client_tel || '') };
+  /* Photos des pièces prises à l'atelier : elles partent avec le devis (les clients acceptent bien plus souvent quand ils voient la pièce). */
+  if (d.to) { try { const tok = await saToken(env), rs = (await fsQuery(tok, 'repairs', ['photos', 'status', 'createdAt'], ['clientKey', d.to])).filter(r => ['facturee', 'annulee', 'sortie'].indexOf(r.status) < 0 && (r.photos || []).length).sort((a, b) => (+b.createdAt || 0) - (+a.createdAt || 0));
+    if (rs.length) { const ph = rs[0].photos.slice().sort((a, b) => (a.kind === 'ancienne' ? 0 : 1) - (b.kind === 'ancienne' ? 0 : 1)); d.photos = ph.map(p => p.url).filter(u => /^https:\/\//.test(u || '')).slice(0, 4); } } catch (e) {} }
   const miss = R.missing.slice(); if (!d.client.phone && !d.to) miss.push('numéro du client (pour lui envoyer le devis)');
   return aiTaskNew(env, C, { kind: 'devis', title: 'Devis pour ' + (d.client.name || 'un client'), preview: aiDevisPreview(d), missing: miss, ok: 'enregistrer le devis' + (d.to ? ' et l\'envoyer au client' : ''), payload: d });
 }
@@ -1439,6 +1442,7 @@ async function aiReorder(env) {
   const sold = {}, last = {}, cost = {}, S = {};
   moves.forEach(m => { if ((m.type === 'vente' || m.type === 'sortie') && m.delta < 0) sold[m.productId] = (sold[m.productId] || 0) - m.delta; if (m.type === 'retour' && m.delta > 0) sold[m.productId] = (sold[m.productId] || 0) - m.delta; });
   purs.forEach(p => { if (p.status === 'annulee') return; (p.items || []).forEach(it => { if (!last[it.pid] || (last[it.pid].at || 0) < (p.createdAt || 0)) last[it.pid] = { sup: p.supplierId, cost: it.cost, at: p.createdAt }; }); });
+  const dfr = t => new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Africa/Dakar' });
   priv.forEach(x => { cost[x.id] = +x.cost || 0; }); sups.forEach(x => { S[x.id] = x; });
   const G = {};
   prods.forEach(p => {
@@ -1446,13 +1450,13 @@ async function aiReorder(env) {
     const q = p.qty, al = typeof p.alertAt === 'number' ? p.alertAt : 3, v = Math.round((sold[p.id] || 0) * 100) / 100;
     if (!(q <= al || (v > 0 && q < v / 2))) return;
     const want = Math.max(1, Math.ceil(Math.max(al * 2, v) - q)), L = last[p.id] || {}, k = L.sup || '';
-    (G[k] = G[k] || []).push({ pid: p.id, name: String(p.name || '').slice(0, 120), ref: p.ref || '', cat: p.cat || '', qty: want, cost: +L.cost || cost[p.id] || 0, stock: q, sold: v });
+    (G[k] = G[k] || []).push({ pid: p.id, name: String(p.name || '').slice(0, 120), ref: p.ref || '', cat: p.cat || '', qty: want, cost: +L.cost || cost[p.id] || 0, src: +L.cost ? 'dernier achat' + (L.at ? ' du ' + dfr(L.at) : '') : cost[p.id] ? 'fiche du produit' : '', stock: q, sold: v });
   });
   return { groups: Object.keys(G).map(k => ({ supId: k, supName: S[k] ? S[k].name : '', phone: S[k] ? S[k].phone || '' : '', lines: G[k].sort((a, b) => a.stock - b.stock) })).sort((a, b) => (a.supId ? 0 : 1) - (b.supId ? 0 : 1) || b.lines.length - a.lines.length), sups: S };
 }
 function aiOrderPreview(o) {
   const tot = o.lines.reduce((t, l) => t + Math.round(l.qty * (l.cost || 0)), 0);
-  return 'Fournisseur : ' + (o.supName || 'à choisir') + '\n\n' + o.lines.slice(0, 40).map(l => '• ' + l.name + (l.ref ? ' (réf. ' + l.ref + ')' : '') + ' × ' + l.qty + ' — achat ' + (l.cost ? fmtF(l.cost) + ' F' : '?') + (l.stock != null ? ' (en stock ' + l.stock + ', vendu 30 j : ' + l.sold + ')' : '')).join('\n') + (o.lines.length > 40 ? '\n… et ' + (o.lines.length - 40) + ' autres' : '') + '\n\nTotal achat : ' + fmtF(tot) + ' F';
+  return 'Fournisseur : ' + (o.supName || 'à choisir') + '\n\n' + o.lines.slice(0, 40).map(l => '• ' + l.name + (l.ref ? ' (réf. ' + l.ref + ')' : '') + ' × ' + l.qty + ' — achat ' + (l.cost ? fmtF(l.cost) + ' F' + (l.src ? ' [' + l.src + ']' : '') : '?') + (l.stock != null ? ' (en stock ' + l.stock + ', vendu 30 j : ' + l.sold + ')' : '')).join('\n') + (o.lines.length > 40 ? '\n… et ' + (o.lines.length - 40) + ' autres' : '') + '\n\nTotal achat : ' + fmtF(tot) + ' F';
 }
 function aiOrderMissing(o) { const m = []; if (!o.supId) m.push('fournisseur à choisir (répondez par exemple « N fournisseur Nom »)'); const z = o.lines.filter(l => !(l.cost > 0)); if (z.length) m.push('prix d\'achat inconnu pour : ' + z.slice(0, 6).map(l => l.name).join(', ') + (z.length > 6 ? '…' : '')); return m; }
 async function aiOrderTasks(env, C) {
@@ -1485,7 +1489,7 @@ async function aiSupplierTask(env, C, src, img) {
   let P = { lignes: [] };
   if (arts.length) { const cands = arts.map(it => aiFind(cat, it)); P = await aiTool(env, 'Pour chaque article du fournisseur, choisis le produit du stock qui correspond VRAIMENT (même pièce, même référence si elle est donnée). Sinon laisse « produit » vide. Ne devine jamais.', arts.map((it, i) => 'ARTICLE ' + i + ' : ' + it.besoin + (it.ref ? ' (réf. ' + it.ref + ')' : '') + '\nCANDIDATS : ' + (cands[i].length ? cands[i].map(p => '[' + p.id + '] ' + p.n + (p.r ? ' réf. ' + p.r : '')).join(' | ') : 'aucun')).join('\n\n'), AI_PICK); }
   const lines = [], miss = [];
-  arts.forEach((it, i) => { const L = (P.lignes || []).find(l => +l.article === i), pr = L && L.produit && byId[L.produit]; if (pr) lines.push({ pid: pr.id, name: pr.n, ref: pr.r, cat: pr.c, qty: Math.max(0, +it.quantite || 0), cost: Math.max(0, +it.prix_achat || 0), stock: null }); else miss.push(it.besoin + ' : pas trouvé dans le stock'); });
+  arts.forEach((it, i) => { const L = (P.lignes || []).find(l => +l.article === i), pr = L && L.produit && byId[L.produit]; if (pr) lines.push({ pid: pr.id, name: pr.n, ref: pr.r, cat: pr.c, qty: Math.max(0, +it.quantite || 0), cost: Math.max(0, +it.prix_achat || 0), src: 'message du fournisseur', stock: null }); else miss.push(it.besoin + ' : pas trouvé dans le stock'); });
   if (!sup) miss.push('fournisseur « ' + (X.fournisseur || '?') + ' » pas trouvé dans le logiciel');
   const o = { supId: sup ? sup.id : '', supName: sup ? sup.name : String(X.fournisseur || '').slice(0, 80), phone: sup ? sup.phone || '' : '', nature: X.nature, lines, montant: +X.montant || 0, echeance: X.echeance || '' };
   const priced = lines.filter(l => l.cost > 0), withQty = priced.filter(l => l.qty > 0);
@@ -1549,6 +1553,11 @@ async function aiMorning(env, C) {
 /* ---------- Garder les clients : relances d'impayés, nouvelles après réparation, rappels d'entretien (tout après le « OK » de Mandiaye) ---------- */
 const SUIVI_TEXT = 'Bonjour {{1}},\nVotre véhicule {{2}} est sorti de notre atelier il y a quelques jours. Tout se passe bien ?\nSi vous avez la moindre question ou remarque, répondez simplement à ce message.';
 const ENTR_TEXT = 'Bonjour {{1}},\nCela fait un moment que votre {{2}} n\'est pas passé chez nous. Un petit contrôle (vidange, freins, niveaux) protège votre véhicule et évite les grosses pannes.\nRépondez à ce message pour prendre rendez-vous.';
+async function aiImg(env, phoneId, to, link, caption) {
+  const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'image', image: Object.assign({ link }, caption ? { caption } : {}) }) });
+  const d = await r.json().catch(() => ({})); if (!r.ok) return false;
+  await waNote(env, { k: 'out', id: (d.messages && d.messages[0] && d.messages[0].id) || '', to, text: '[photo] ' + (caption || ''), by: 'assistant', t: Math.floor(Date.now() / 1000) }); return true;
+}
 async function aiTpl(env, phoneId, to, name, params, text) {
   const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name, language: { code: 'fr' }, components: [{ type: 'body', parameters: params.map(t => ({ type: 'text', text: String(t) })) }] } }) });
   const d = await r.json().catch(() => ({})); if (!r.ok) return false;
@@ -1615,7 +1624,11 @@ async function aiTaskDo(env, C, T, t) {
       const c = await aiConv(env, to), lastIn = Math.max(0, ...(c.msgs || []).filter(x => x.r === 'client').map(x => x.t));
       if (Date.now() - lastIn < 23.5 * 3600e3) {
         const text = 'Bonjour' + (d.client.name ? ' ' + d.client.name : '') + ', voici votre devis ' + sv.no + (d.vehicle ? ' pour ' + d.vehicle : '') + ' :\n' + d.lines.map(l => '• ' + l.name + ' × ' + l.qty + ' : ' + fmtF(Math.round(l.qty * l.price)) + ' F').join('\n') + '\nTotal : ' + fmtF(sv.total) + ' F (valable 15 jours).\nDites-nous si vous êtes d\'accord.\nMandiaye, Saloum Automobile';
-        if (await aiSend(env, c.phoneId || T.phoneId, to, text)) { await aiHuman(env, to, text); sent = ' et envoyé au client sur WhatsApp'; }
+        if (await aiSend(env, c.phoneId || T.phoneId, to, text)) {
+          await aiHuman(env, to, text); sent = ' et envoyé au client sur WhatsApp';
+          let np = 0; for (const [i, u] of (d.photos || []).entries()) { if (await aiImg(env, c.phoneId || T.phoneId, to, u, i === 0 ? 'Les pièces de votre véhicule, photographiées à l\'atelier' : '')) np++; }
+          if (np) sent += ', avec ' + np + ' photo' + (np > 1 ? 's' : '');
+        }
       } else sent = '. Le client n\'a pas écrit depuis plus de 24 heures : envoyez-lui le PDF depuis le logiciel (Devis ' + sv.no + ')';
     }
     return 'Enregistré : devis ' + sv.no + ' de ' + fmtF(sv.total) + ' F' + sent + '.';
@@ -1672,7 +1685,7 @@ async function aiTaskFix(env, C, T, t, fix) {
     const R = await aiTool(env, 'Tu appliques EXACTEMENT la correction de Mandiaye au devis. Garde tout le reste tel quel. Un prix ne change que si Mandiaye le donne. Pour ajouter une pièce, prends un produit des CANDIDATS s\'il correspond vraiment, sinon une ligne libre avec le prix donné par Mandiaye.',
       'DEVIS ACTUEL : ' + JSON.stringify({ client: d.client, vehicule: d.vehicle, lignes: d.lines.map(l => ({ produit: l.pid, nom: l.name, quantite: l.qty, prix: l.price })) }) + '\nCANDIDATS : ' + extra.map(p => '[' + p.id + '] ' + p.n + ' ' + fmtF(p.p) + ' F').join(' | ') + '\nCORRECTION DE MANDIAYE : « ' + fix + ' »', FIX);
     const byId = {}; cat.forEach(p => { byId[p.id] = p; }); const old = {}; d.lines.forEach(l => { if (l.pid) old[l.pid] = l; });
-    d.lines = (R.lignes || []).map(l => { const pr = l.produit && byId[l.produit], o = l.produit && old[l.produit]; const price = +l.prix > 0 ? +l.prix : (o ? o.price : pr ? pr.p : 0); return { pid: pr ? pr.id : '', name: pr ? pr.n : String(l.nom || '').slice(0, 120), ref: pr ? pr.r : '', unit: pr ? pr.u : 'service', qty: Math.max(1, +l.quantite || 1), price, cat: pr ? pr.c || 'bmw' : 'bmw', kind: pr ? (pr.u === 'service' ? 'mo' : 'piece') : (/diag/i.test(l.nom) ? 'diag' : 'mo') }; });
+    d.lines = (R.lignes || []).map(l => { const pr = l.produit && byId[l.produit], o = l.produit && old[l.produit]; const price = +l.prix > 0 ? +l.prix : (o ? o.price : pr ? pr.p : 0); return { pid: pr ? pr.id : '', name: pr ? pr.n : String(l.nom || '').slice(0, 120), ref: pr ? pr.r : '', unit: pr ? pr.u : 'service', qty: Math.max(1, +l.quantite || 1), price, src: +l.prix > 0 ? 'prix donné par Mandiaye' : (o ? o.src : pr ? 'stock' : ''), cat: pr ? pr.c || 'bmw' : 'bmw', kind: pr ? (pr.u === 'service' ? 'mo' : 'piece') : (/diag/i.test(l.nom) ? 'diag' : 'mo') }; });
     if (R.client_nom) d.client.name = String(R.client_nom).slice(0, 80); if (R.client_tel) { d.client.phone = String(R.client_tel).slice(0, 25); d.to = d.to || keyOfPhone(R.client_tel); } if (R.vehicule) d.vehicle = String(R.vehicule).slice(0, 80);
     t.preview = aiDevisPreview(d); t.missing = d.lines.filter(l => !(l.price > 0)).map(l => l.name + ' : prix à donner');
     if (!d.client.phone && !d.to) t.missing.push('numéro du client');
@@ -1688,7 +1701,7 @@ async function aiTaskFix(env, C, T, t, fix) {
     const R = await aiTool(env, 'Tu appliques EXACTEMENT la correction de Mandiaye à la liste. Garde tout le reste tel quel (mêmes quantités et prix). Pour enlever une ligne, ne la renvoie pas. Les prix sont en F CFA.',
       'LISTE : ' + JSON.stringify(o.lines.map(l => ({ produit: l.pid, nom: l.name, quantite: l.qty, prix_achat: l.cost }))) + '\nFOURNISSEURS CONNUS : ' + sups.map(x => x.name).join(', ') + '\nCORRECTION DE MANDIAYE : « ' + fix + ' »', FX);
     const old = {}; o.lines.forEach(l => { old[l.pid] = l; });
-    o.lines = (R.lignes || []).filter(l => old[l.produit]).map(l => Object.assign({}, old[l.produit], { qty: Math.max(0, +l.quantite || 0), cost: Math.max(0, +l.prix_achat || 0) }));
+    o.lines = (R.lignes || []).filter(l => old[l.produit]).map(l => { const ol = old[l.produit], c = Math.max(0, +l.prix_achat || 0); return Object.assign({}, ol, { qty: Math.max(0, +l.quantite || 0), cost: c, src: c !== ol.cost ? 'prix donné par Mandiaye' : ol.src }); });
     if (R.fournisseur) { const nn = aiNorm(R.fournisseur), sp = sups.find(x => aiNorm(x.name) && (aiNorm(x.name).indexOf(nn) >= 0 || nn.indexOf(aiNorm(x.name)) >= 0)); if (sp) { o.supId = sp.id; o.supName = sp.name; o.phone = sp.phone || ''; } }
     if (t.kind === 'commande') { t.preview = aiOrderPreview(o); t.missing = aiOrderMissing(o); t.title = 'Commande ' + (o.supName ? 'chez ' + o.supName : 'de pièces'); }
     else { t.preview = t.preview.split('\n\n')[0] + '\n\n' + o.lines.map(l => '• ' + l.name + (l.qty ? ' × ' + l.qty : '') + (l.cost ? ' — ' + fmtF(l.cost) + ' F' : '')).join('\n'); t.missing = o.supId ? [] : ['fournisseur pas trouvé dans le logiciel']; }
