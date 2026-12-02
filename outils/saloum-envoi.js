@@ -1056,7 +1056,7 @@ async function pushRoutes(req, env, url, origin) {
 
 // ---------- Assistant WhatsApp (Claude) : répond aux clients avec LEURS données, et passe le relais à Mandiaye ----------
 // Réglages dans le logiciel (Paramètres → Assistant WhatsApp) : settings/options → ai { on, mode: 'test' | 'tous', test: [numéros] }.
-// Il ne parle que de l'entreprise et du client qui écrit ; il ne promet jamais de prix, remise, devis ou délai ; en cas de doute, il transmet.
+// Il ne parle que de l'entreprise et du client qui écrit ; il ne promet jamais de prix, remise, devis ou délai ; dès qu'il ne peut pas avancer, il prévient Mandiaye MBOW et Abdoulaye MBOW.
 const AI_MODEL = 'claude-haiku-5-5';
 const AI_ADDR = 'Cité Keur Gorgui, en face ANASER, Dakar';
 const AI_FLOW = [['accueil', 'Accueil'], ['reception', 'Réception du véhicule'], ['diagnostic', 'Diagnostic en cours'], ['devis', 'Devis et accord du client'], ['pieces', 'Pièces (commande ou préparation)'], ['travaux', 'Travaux en cours'], ['controle', 'Contrôle final'], ['prete', 'Véhicule prêt'], ['facture', 'Facture et paiement'], ['sortie', 'Sorti de l\'atelier']];
@@ -1099,10 +1099,10 @@ function aiSystem(D, known) {
     'Tu utilises UNIQUEMENT les DONNÉES ci-dessous, qui concernent seulement ce client. Tu n\'inventes jamais rien et tu ne parles jamais d\'autres clients.\n' +
     'Tu peux seul : dire où en est son véhicule à l\'atelier (étape), rappeler un rendez-vous, donner le montant qui reste à payer et les moyens de paiement (Wave ou Orange Money au 77 948 36 90, avec le nom en motif, ou en espèces à l\'atelier), donner l\'adresse.\n' +
     'Tu ne promets JAMAIS : un prix, une remise, un devis, un délai ou une date de sortie précise (sauf « sortie prévue » écrite dans les données, en disant que c\'est prévu), l\'accord pour des travaux, un remboursement.\n' +
-    'Tu passes le relais au gérant (handoff=true) quand : le client demande un prix, une remise, un devis, un délai, un rendez-vous nouveau ou à changer, des travaux ; il n\'est pas content ou se plaint ; il conteste un montant ; il demande à parler à quelqu\'un ; la réponse n\'est pas dans les données ; tu as un doute. Dans ce cas tu dis gentiment : « Je transmets votre message à Mandiaye MBOW, notre gérant, il vous répond très vite. »\n' +
-    (known ? '' : 'Ce numéro n\'est pas encore enregistré comme client : réponds poliment, sans donnée personnelle, et passe le relais au gérant.\n') +
+    'Tu passes le relais à Mandiaye MBOW (gérant) et Abdoulaye MBOW (chef d\'entreprise) (handoff=true) quand : le client demande un prix, une remise, un devis, un délai, un rendez-vous nouveau ou à changer, des travaux ; il n\'est pas content ou se plaint ; il conteste un montant ; il demande à parler à quelqu\'un ; la réponse n\'est pas dans les données ; tu as un doute. Dans ce cas tu dis gentiment : « Je transmets votre message à Mandiaye MBOW et Abdoulaye MBOW, ils vous répondent très vite. »\n' +
+    (known ? '' : 'Ce numéro n\'est pas encore enregistré comme client : réponds poliment, sans donnée personnelle, et passe le relais.\n') +
     'Termine chaque réponse par : « L\'assistant de Saloum Automobile ».\n' +
-    'Réponds UNIQUEMENT avec un objet JSON, sans rien autour : {"reply": "le message pour le client", "handoff": true ou false, "reason": "en quelques mots, pour le gérant"}.\n' +
+    'Réponds UNIQUEMENT avec un objet JSON, sans rien autour : {"reply": "le message pour le client", "handoff": true ou false, "reason": "en quelques mots, pour Mandiaye et Abdoulaye"}.\n' +
     'DONNÉES DU CLIENT : ' + JSON.stringify(D);
 }
 async function aiAsk(env, sys, user) {
@@ -1112,7 +1112,7 @@ async function aiAsk(env, sys, user) {
   if (!r.ok) throw new Error('claude ' + r.status + ' ' + ((j.error && j.error.message) || ''));
   const t = (j.content || []).map(c => c.text || '').join('').trim(), m = t.match(/\{[\s\S]*\}/);
   let o = null; try { o = JSON.parse(m ? m[0] : t); } catch (e) {}
-  if (!o || !o.reply) o = { reply: 'Merci pour votre message. Je transmets à Mandiaye MBOW, notre gérant, il vous répond très vite.\nL\'assistant de Saloum Automobile', handoff: true, reason: 'réponse de l\'assistant illisible' };
+  if (!o || !o.reply) o = { reply: 'Merci pour votre message. Je transmets à Mandiaye MBOW et Abdoulaye MBOW, ils vous répondent très vite.\nL\'assistant de Saloum Automobile', handoff: true, reason: 'réponse de l\'assistant illisible' };
   return { reply: String(o.reply).slice(0, 900), handoff: !!o.handoff, reason: String(o.reason || '').slice(0, 160) };
 }
 async function aiSend(env, phoneId, to, text) {
@@ -1123,14 +1123,16 @@ async function aiSend(env, phoneId, to, text) {
   return r.ok;
 }
 async function aiBoss(env, title, body) {
-  for (const s of await pushSubs(env)) { try { const inf = await staffInfo(env, s.id); if (inf.active && inf.boss) await pushOne(env, s, { title, body, url: '/#/wamsg', tag: 'assistant', urgent: true }); } catch (e) {} }
+  for (const s of await pushSubs(env)) { try { const inf = await staffInfo(env, s.id); if (inf.active && (inf.boss || inf.ro)) await pushOne(env, s, { title, body, url: '/#/wamsg', tag: 'assistant', urgent: true }); } catch (e) {} }
 }
 async function aiHandle(env, m, phoneId) {
+  let replied = false, live = false;
   try {
     if (!env.ANTHROPIC_KEY || !env.GCP_SA || !phoneId) return;
     const n = keyOfPhone(m.from); if (!/^\d{11,15}$/.test(n)) return;
     const C = await aiConf(); if (!C.on) return;
     if (C.mode === 'test' && C.test.indexOf(n) < 0) return;
+    live = true;
     const c = await aiConv(env, n), now = Date.now(), day = new Date(now).toISOString().slice(0, 10);
     c.seen = c.seen || []; if (c.seen.indexOf(m.id) >= 0) return; c.seen.push(m.id); c.seen = c.seen.slice(-40);
     c.msgs = (c.msgs || []).filter(x => now - x.t < 3 * 864e5); c.msgs.push({ r: 'client', t: now, text: m.text || ('[' + (m.type || 'message') + ']') }); c.msgs = c.msgs.slice(-14);
@@ -1139,15 +1141,23 @@ async function aiHandle(env, m, phoneId) {
     if (c.day !== day) { c.day = day; c.count = 0; } if ((c.count || 0) >= 25) { await aiSave(env, n, c); return; }
     const G = await aiConv(env, '_jour'); if (G.day !== day) { G.day = day; G.count = 0; } if ((G.count || 0) >= 400) { await aiSave(env, n, c); return; }
     let res;
-    if (!m.text) res = { reply: 'Merci, j\'ai bien reçu votre message. Je le transmets à Mandiaye MBOW, notre gérant, il vous répond très vite.\nL\'assistant de Saloum Automobile', handoff: true, reason: 'le client a envoyé ' + (m.type === 'audio' ? 'un vocal' : m.type === 'image' ? 'une photo' : 'un message spécial') };
+    if (!m.text) res = { reply: 'Merci, j\'ai bien reçu votre message. Je le transmets à Mandiaye MBOW et Abdoulaye MBOW, ils vous répondent très vite.\nL\'assistant de Saloum Automobile', handoff: true, reason: 'le client a envoyé ' + (m.type === 'audio' ? 'un vocal' : m.type === 'image' ? 'une photo' : 'un message spécial') };
     else {
       const D = await aiData(env, n), hist = c.msgs.slice(0, -1).map(x => (x.r === 'client' ? 'Client : ' : 'Assistant : ') + x.text).join('\n');
       res = await aiAsk(env, aiSystem(D, !!D.client), (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + 'Nouveau message du client' + (m.name ? ' (' + m.name + ')' : '') + ' : ' + m.text);
     }
-    if (await aiSend(env, phoneId, n, res.reply)) { c.msgs.push({ r: 'assistant', t: Date.now(), text: res.reply }); c.count = (c.count || 0) + 1; G.count = (G.count || 0) + 1; await aiSave(env, '_jour', G); }
+    if (await aiSend(env, phoneId, n, res.reply)) { replied = true; c.msgs.push({ r: 'assistant', t: Date.now(), text: res.reply }); c.count = (c.count || 0) + 1; G.count = (G.count || 0) + 1; await aiSave(env, '_jour', G); }
     if (res.handoff) { c.handoff = Date.now(); await aiBoss(env, 'Client à reprendre : ' + (m.name || ('+' + n)), (res.reason || 'L\'assistant vous passe la discussion') + ' · « ' + String(m.text || '').slice(0, 90) + ' »'); }
     await aiSave(env, n, c);
-  } catch (e) { try { await waNote(env, { k: 'ai-erreur', to: m.from, text: String(e && e.message || e).slice(0, 300), t: Math.floor(Date.now() / 1000) }); } catch (x) {} }
+  } catch (e) {
+    /* L'assistant ne peut pas avancer (panne, crédit épuisé…) : le client est prévenu, et Mandiaye et Abdoulaye aussi. */
+    const why = String(e && e.message || e).slice(0, 300);
+    try { await waNote(env, { k: 'ai-erreur', to: m.from, text: why, t: Math.floor(Date.now() / 1000) }); } catch (x) {}
+    if (live) {
+      try { if (!replied) await aiSend(env, phoneId, keyOfPhone(m.from), 'Merci pour votre message. Je le transmets à Mandiaye MBOW et Abdoulaye MBOW, ils vous répondent très vite.\nL\'assistant de Saloum Automobile'); } catch (x) {}
+      try { await aiBoss(env, 'Assistant bloqué : client à reprendre', (m.name || ('+' + keyOfPhone(m.from))) + ' · « ' + String(m.text || '').slice(0, 80) + ' » · ' + (/credit|billing|402|balance/i.test(why) ? 'crédit Claude épuisé : à recharger' : 'erreur : ' + why.slice(0, 80))); } catch (x) {}
+    }
+  }
 }
 
 export default {
