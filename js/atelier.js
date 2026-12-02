@@ -493,7 +493,12 @@
         el.querySelector('#fGo').onclick = function () { var w = el.querySelector('#fW').value.trim(); a.db.collection('repairs').doc(r.id).update({ waitParts: { at: Date.now(), by: a.S.email, note: w } }).then(function () { a.log('atelier', a.myName() + ' : ' + r.no + ' en attente de pièces' + (w ? ' (' + w + ')' : '')); close(); }); };
       });
     }
-    if (k === 'pieces') return flowSet(r, 'pieces');
+    if (k === 'pieces') return shortOf(r).then(function (sh) {
+      if (!sh.length) return flowSet(r, 'pieces');
+      a.sheet('<h2>Des pièces manquent</h2>' + shortNote(sh, siteOf(r)) + '<button class="btn full" id="fAt">Mettre « En attente de pièces »</button>', function (el, close) {
+        el.querySelector('#fAt').onclick = function () { close(); flowAct(r, 'attpieces'); };
+      });
+    }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
     if (k === 'travaux') {
       return oneText(r, 'works');
     }
@@ -566,6 +571,21 @@
     return function () { return [].map.call(box.querySelectorAll('.on'), function (b) { return b.dataset.m; }); };
   }
   function extraFields(x) { var esc = A().esc; return '<div class="grid2f"><label class="field"><span>N° de série</span><input class="input" id="xSe" maxlength="60" value="' + esc(x.serial || '') + '"></label><label class="field"><span>Garantie</span><input class="input" id="xGa" maxlength="40" placeholder="ex. 15 jours, 3 mois" value="' + esc(x.warranty || '') + '"></label></div>'; }
+  /* Règle : « on ne peut pas vendre ce qu'on n'a pas ». Compare les pièces de la réparation au stock du lieu choisi. */
+  function siteOf(r) { var S = window.SU_STOCK; return r.site || (S.SITES[0] || 'Principal'); }
+  function shortOf(r, parts) {
+    var a = A(), S = window.SU_STOCK, site = siteOf(r), need = {}, nm = {};
+    (parts || partsOf(r)).forEach(function (x) { if (x.pid) { need[x.pid] = (need[x.pid] || 0) + (+x.qty || 0); nm[x.pid] = x.name; } });
+    return Promise.all(Object.keys(need).map(function (pid) {
+      return a.db.collection('products').doc(pid).get().then(function (d) {
+        var p = d.exists ? d.data() : null, q = p ? S.qtyAt(p, site) : 0;
+        if (q === null) return null;
+        return q < need[pid] ? { name: (p && p.name) || nm[pid], need: need[pid], have: Math.max(0, q) } : null;
+      });
+    })).then(function (l) { return l.filter(Boolean); });
+  }
+  function shortMsg(l, site) { var a = A(); return 'Stock insuffisant à « ' + site + ' » : ' + l.map(function (x) { return x.name + ' (il faut ' + a.fmt(x.need) + ', il y a ' + a.fmt(x.have) + ')'; }).join(' ; '); }
+  function shortNote(l, site) { var a = A(); return '<div class="note warn small"><div><b>Stock insuffisant à « ' + a.esc(site) + ' »</b><br>' + l.map(function (x) { return a.esc(x.name) + ' : il faut ' + a.fmt(x.need) + ', il y a ' + a.fmt(x.have); }).join('<br>') + '<br>On ne vend pas ce qu\'on n\'a pas : retirez la pièce, changez la quantité, ou attendez l\'achat.</div></div>'; }
   function partSheet(r) {
     var a = A(), esc = a.esc, S = window.SU_STOCK, plist = [], M = money();
     a.sheet('<h2>Ajouter une pièce</h2><label class="field"><span>Pièce du stock</span><input class="input" id="pQ" list="pDL" placeholder="Nom, référence ou code-barres"><datalist id="pDL"></datalist></label>' +
@@ -581,7 +601,12 @@
           var n = parseFloat(String($('pN').value).replace(',', '.')) || 0; if (!(n > 0)) return a.toast('Écrivez la quantité');
           var x = clean({ k: uid(), pid: sel.id, name: sel.name, ref: sel.ref || '', qty: n, price: +$('pP').value || 0, mech: getM(), serial: $('xSe').value.trim(), warranty: $('xGa').value.trim() });
           if (!x.mech) x.mech = [];
-          a.db.collection('repairs').doc(r.id).update({ parts: partsOf(r).concat([x]) }).then(close).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+          var btn = this; btn.disabled = true;
+          var list = partsOf(r).concat([x]);
+          shortOf(r, list.filter(function (y) { return y.pid === sel.id; })).then(function (sh) {
+            if (sh.length) { btn.disabled = false; return a.toast(shortMsg(sh, siteOf(r))); }
+            return a.db.collection('repairs').doc(r.id).update({ parts: list }).then(close);
+          }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
   }
@@ -615,7 +640,7 @@
       '<div class="field"><span>Intervenants</span><div class="chips" id="xMe"></div></div>' + extraFields(x) +
       '<button class="btn full" id="eGo">Enregistrer</button><button class="btn danger full" id="eX">Retirer la ligne</button>',
       function (el, close) {
-        var getM = mechChips(el, x.mech || []), save = function (list) { var up = {}; up[kind === 'p' ? 'parts' : 'labor'] = list; if (kind === 'l') up.diag = []; a.db.collection('repairs').doc(r.id).update(up).then(close).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
+        var getM = mechChips(el, x.mech || []), save = function (list) { var up = {}; up[kind === 'p' ? 'parts' : 'labor'] = list; if (kind === 'l') up.diag = []; (kind === 'p' && x.pid ? shortOf(r, list.filter(function (y) { return y.pid === x.pid; })) : Promise.resolve([])).then(function (sh) { if (sh.length) return a.toast(shortMsg(sh, siteOf(r))); return a.db.collection('repairs').doc(r.id).update(up).then(close); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
         el.querySelector('#eGo').onclick = function () { var n = parseFloat(String(el.querySelector('#eQ').value).replace(',', '.')) || 0; if (!(n > 0)) return a.toast('Écrivez la quantité'); arr[i] = Object.assign({}, x, { qty: n, price: +el.querySelector('#eP').value || 0, mech: getM(), serial: el.querySelector('#xSe').value.trim(), warranty: el.querySelector('#xGa').value.trim() }); save(arr); };
         el.querySelector('#eX').onclick = function () { arr.splice(i, 1); save(arr); };
       });
@@ -647,6 +672,11 @@
       payFields(t) + '<div class="small muted">Les pièces sortent du stock de « ' + a.esc(r.site || '') + ' » maintenant.</div><button class="btn full" id="iGo">Facturer et clôturer</button>',
       function (el, close) {
         payBind(el, t, a);
+        var goB = el.querySelector('#iGo'); goB.disabled = true; goB.textContent = 'Vérification du stock…';
+        shortOf(r).then(function (sh) {
+          if (sh.length) { goB.insertAdjacentHTML('beforebegin', shortNote(sh, siteOf(r))); goB.textContent = 'Stock insuffisant'; return; }
+          goB.disabled = false; goB.textContent = 'Facturer et clôturer';
+        }).catch(function () { goB.disabled = false; goB.textContent = 'Facturer et clôturer'; });
         el.querySelector('#iCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b || b.dataset.co === (r.company || 'SA')) return; var co = b.dataset.co; a.db.collection('repairs').doc(r.id).update({ company: co }).then(function () { close(); invoiceSheet(Object.assign({}, r, { company: co })); }); };
         el.querySelector('#iGo').onclick = function () {
           var p = payRead(el, t, a); if (!p) return; var btn = this;

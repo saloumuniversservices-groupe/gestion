@@ -56,7 +56,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '268'; window.SU_V = APP_V;
+  var APP_V = '269'; window.SU_V = APP_V;
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); else { var rk = 'su_rl' + j.v; if (!sessionStorage.getItem(rk)) { sessionStorage.setItem(rk, '1'); location.replace(location.pathname + '?v=' + j.v + '&r=' + Date.now() + location.hash); } } }
@@ -64,6 +64,21 @@
   }
   checkUpdate();
   setInterval(checkUpdate, 5 * 60 * 1000);
+  /* Horloge de l'appareil : si elle est fausse de plus de 5 minutes, les heures notées (atelier, ventes) seraient fausses.
+     On compare avec l'heure du serveur et on prévient en haut de l'écran. */
+  function checkClock() {
+    var t0 = Date.now();
+    fetch('version.json?c=' + t0, { method: 'HEAD', cache: 'no-store' }).then(function (r) {
+      var h = r.headers.get('date'); if (!h) return; var srv = new Date(h).getTime(); if (!srv) return;
+      var diff = Math.round((t0 + (Date.now() - t0) / 2 - srv) / 60000), b = document.getElementById('suClock');
+      if (Math.abs(diff) < 5) { if (b) b.remove(); return; }
+      if (!b) { b = document.createElement('div'); b.id = 'suClock'; b.setAttribute('role', 'alert'); b.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:9999;background:#b42318;color:#fff;font-size:14px;line-height:1.35;padding:8px 12px;text-align:center'; document.body.appendChild(b); }
+      var m = Math.abs(diff), txt = m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min';
+      b.textContent = 'L\'heure de cet appareil est fausse (' + txt + (diff < 0 ? ' de retard' : ' d\'avance') + '). Réglez la date et l\'heure sur « automatique », fuseau Dakar (GMT), pour que les heures notées soient justes.';
+    }).catch(function () {});
+  }
+  checkClock();
+  setInterval(checkClock, 30 * 60 * 1000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) checkUpdate(); });
 
   // ---------- Firebase ----------
