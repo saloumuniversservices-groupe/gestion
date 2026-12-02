@@ -56,7 +56,7 @@
     mount: function (root, site, how) {
       var box = root.querySelector('[data-acct]'); if (!box) return;
       /* Seul le gérant décide dans quel compte va l'argent. Pour les autres, le logiciel range tout seul. */
-      var me = A(); if (!(me.S.owner || me.can(['patron']))) { box.innerHTML = ''; return; }
+      var me = A(); if (!me.S.manager) { box.innerHTML = ''; return; }
       accounts().then(function () {
         var l = openList(); if (!l.length || !box.isConnected) return; var a = A();
         if (how === 'agro' && agroAcct()) { var g = l.filter(function (c) { return c.id === agroAcct(); })[0]; box.innerHTML = '<div class="field"><span>Dans quel compte</span><div class="note">' + a.esc(g.name) + ' : l\'argent des fruits, légumes et poissons va toujours dans ce compte.</div></div>'; return; }
@@ -119,7 +119,7 @@
   window.SU_VIEWS.caisses = function () {
     var a = A(), esc = a.esc;
     if (!a.can(['comptable'])) { a.shell('caisses', '<div class="card"><div class="empty">Réservé au gérant et au comptable.</div></div>'); return; }
-    a.shell('caisses', '<div class="stack"><div class="head"><div><h1>Comptes de caisse</h1><div class="muted">Les comptes de l\'entreprise. La TVA encaissée par SUNS Groupe est mise à part dans le compte TVA. Chaque vente, paiement et dépense va dans son compte, avec le nom de celui qui l\'a enregistré. La main d\'œuvre et le diagnostic se remplissent tout seuls à partir des factures.</div></div>' + (a.S.owner || a.can(['patron']) ? '<button class="btn" id="cmNew">' + a.I.plus + 'Apport, retrait, banque</button>' : '') + '</div>' +
+    a.shell('caisses', '<div class="stack"><div class="head"><div><h1>Comptes de caisse</h1><div class="muted">Les comptes de l\'entreprise. La TVA encaissée par SUNS Groupe est mise à part dans le compte TVA. Chaque vente, paiement et dépense va dans son compte, avec le nom de celui qui l\'a enregistré. La main d\'œuvre et le diagnostic se remplissent tout seuls à partir des factures.</div></div>' + (a.S.manager ? '<button class="btn" id="cmNew">' + a.I.plus + 'Apport, retrait, banque</button>' : '') + '</div>' +
       '<div id="cmOld"></div>' +
       '<div class="at-sec">Où est l\'argent</div><div id="cmW"></div>' +
       '<div class="cm-grid cm-means" id="cmK"><div class="card"><div class="empty">Calcul…</div></div></div><div id="cmSp"></div><div id="cmE"></div>' +
@@ -168,7 +168,7 @@
     var draw = function () {
       if (!document.getElementById('cmK')) return; /* on a déjà quitté la page */
       var bal = {}; ACC.forEach(function (c) { bal[c[0]] = 0; }); MV.forEach(function (m) { bal[m.acc] = (bal[m.acc] || 0) + m.amt; });
-      var M = window.SU_ACCT.mainDoc ? window.SU_ACCT.mainDoc() : null, SP = M && M.startSplit, boss = !!a.S.owner || a.can(['patron']);
+      var M = window.SU_ACCT.mainDoc ? window.SU_ACCT.mainDoc() : null, SP = M && M.startSplit, boss = !!a.S.manager;
       var st = window.SU_ACCT.state ? window.SU_ACCT.state() : [], tot = st.reduce(function (t, c) { return t + c.bal; }, 0), expect = tot - MV.reduce(function (t, m) { return t + m.amt; }, 0);
       var wEl = document.getElementById('cmW'), sEl = document.getElementById('cmSp');
       if (wEl) wEl.innerHTML = M && !SP && Math.round(expect) ? '<div class="cm-warn">Le solde de départ (' + a.fmt(Math.round(expect)) + ' F) n\'est pas encore réparti entre les espèces, Wave, Orange Money et la banque. Le gérant le répartit une seule fois, après avoir compté.</div>' : '';
@@ -197,7 +197,7 @@
   /* Les comptes d'argent repris de l'ancien logiciel, avec leur solde tel qu'il était.
      Le gérant peut corriger un solde : chaque correction garde son motif, sa date et son auteur ; rien ne s'efface. */
   function oldAccounts(el, getMV) {
-    var a = A(), esc = a.esc, db = a.db, accs = [], fixes = [], MVs = (getMV && getMV()) || [], boss = !!a.S.owner || a.can(['patron']), F = function (v) { return (v < 0 ? '− ' : '') + a.fmt(Math.abs(Math.round(v))) + ' F'; };
+    var a = A(), esc = a.esc, db = a.db, accs = [], fixes = [], MVs = (getMV && getMV()) || [], boss = !!a.S.manager, F = function (v) { return (v < 0 ? '− ' : '') + a.fmt(Math.abs(Math.round(v))) + ' F'; };
     if (!el) return function () {};
     var LASTN = {};
     var moved = function (c) { return MVs.filter(function (m) { return m.acct === c.id; }).reduce(function (t, m) { return t + m.amt; }, 0); };
@@ -332,7 +332,7 @@
     var a = A();
     var opt = function (l, n) { return l.map(function (c, i) { return '<label class="choice"><input type="radio" name="' + n + '" value="' + c[0] + '"' + (i === 0 ? ' checked' : '') + '><span><b>' + c[1] + '</b>' + (c[2] ? '<br><span class="small muted">' + c[2] + '</span>' : '') + '</span></label>'; }).join(''); };
     a.sheet('<h2>Apport, retrait ou dépôt en banque</h2><div class="note">Réservé au gérant. Chaque ligne est signée, datée et notée au journal. Elle ne peut pas être effacée.</div>' +
-      '<div class="field"><span>Quoi</span><div class="roles">' + opt([['banque', 'Dépôt à la banque', 'L\'argent sort de la caisse et entre à la banque. Le total ne change pas.'], ['apport', 'Apport', 'Le patron met de l\'argent dans l\'entreprise.'], ['retrait', 'Retrait', 'Le patron prend de l\'argent dans l\'entreprise.']].concat(a.S.owner ? [['ecart', 'Écart de comptage', 'L\'argent compté n\'est pas celui du logiciel. Réservé au gérant.']] : []), 'mt') + '</div></div>' +
+      '<div class="field"><span>Quoi</span><div class="roles">' + opt([['banque', 'Dépôt à la banque', 'L\'argent sort de la caisse et entre à la banque. Le total ne change pas.'], ['apport', 'Apport', 'Le patron met de l\'argent dans l\'entreprise.'], ['retrait', 'Retrait', 'Le patron prend de l\'argent dans l\'entreprise.']].concat(a.S.manager ? [['ecart', 'Écart de comptage', 'L\'argent compté n\'est pas celui du logiciel. Réservé au gérant.']] : []), 'mt') + '</div></div>' +
       '<div class="field" id="mSens" hidden><span>Qu\'avez-vous trouvé en comptant</span><div class="roles">' + opt([['moins', 'Il manque de l\'argent', 'Le logiciel retire ce montant.'], ['plus', 'Il y a de l\'argent en trop', 'Le logiciel ajoute ce montant.']], 'ms') + '</div></div>' +
       '<div class="field"><span id="mAl">D\'où sort l\'argent</span><div class="roles">' + opt(ACC, 'ma') + '</div></div>' +
       '<div data-acct></div>' +

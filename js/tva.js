@@ -121,7 +121,7 @@
 
   var year = '';
   window.SU_VIEWS.tva = function () {
-    var a = A(), esc = a.esc, boss = !!a.S.manager || a.can(['patron']);
+    var a = A(), esc = a.esc, boss = !!a.S.manager;
     if (!a.can(['comptable'])) { a.shell('tva', '<div class="card"><div class="empty">Réservé au gérant et au comptable.</div></div>'); return; }
     var t = today(); if (!year) year = t.slice(0, 4);
     a.shell('tva', '<div class="stack"><div class="head"><div><h1>TVA de SUNS Groupe</h1><div class="muted">Le logiciel compte la TVA de chaque facture SUNS Groupe. Chaque mois : ce qu\'il faut verser au Trésor, avant le 15 du mois suivant. La déclaration se fait sur eTax (DGID).</div></div></div>' +
