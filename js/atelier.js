@@ -205,7 +205,7 @@
       '<div class="note nc-sel" id="nCsel" hidden></div>' +
       '<div id="nCF"' + (isNew && !(r.clientName || r.lastName) ? ' hidden' : '') + '>' +
       '<div class="grid2f">' + f('nC', 'Nom *', r.lastName || r.clientName, ' maxlength="60" style="text-transform:uppercase"') + f('nC2', 'Prénom', r.firstName, ' maxlength="40"') + '</div>' +
-      '<div class="grid2f">' + f('nT', 'Téléphone', r.phone, ' type="tel" maxlength="25"') + f('nE', 'E-mail', r.email, ' type="email" maxlength="80"') + '</div>' + f('nA', 'Adresse', r.address, ' maxlength="120"') + '</div>' +
+      '<div class="grid2f">' + f('nT', 'Téléphone *', r.phone, ' type="tel" maxlength="25"') + f('nE', 'E-mail', r.email, ' type="email" maxlength="80"') + '</div>' + f('nA', 'Adresse', r.address, ' maxlength="120"') + '</div>' +
       '<div class="at-sec">Véhicule</div><div id="nCv"></div><div id="nVsum" hidden></div><div id="nVblk">' +
       '<div class="grid2f">' + f('nP', 'Immatriculation *', r.plate, ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + f('nK', 'Kilométrage à l\'entrée', r.km || '', ' type="number" inputmode="numeric"') + '</div>' +
       '<div class="small muted" id="nFound"></div>' +
@@ -322,6 +322,7 @@
           if (!picked) return a.toast('Choisissez d\'abord le client, ou « Nouveau client »');
           if (pk.length < 4) return a.toast('Écrivez l\'immatriculation');
           if (cn.length < 2) return a.toast('Écrivez le nom du client');
+          if (String(ph).replace(/\D/g, '').length < 9) return a.toast('Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.');
           if (vin && vin.length !== 17) return a.toast('Le VIN doit avoir 17 caractères (ou laissez vide)');
           if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return a.toast('E-mail incorrect (ou laissez vide)');
           if (!$('nD').value) return a.toast('Choisissez la date d\'entrée');
@@ -363,10 +364,10 @@
       '<div class="ac-go" id="acGo" hidden><div class="small"><b>3. Que fait-on ?</b></div><div class="grid2f"><button type="button" class="btn ac-b" data-ac="rep">🔧<span>Entrée à l\'atelier<small>La voiture est là : réparation</small></span></button><button type="button" class="btn ghost ac-b" data-ac="rdv">📅<span>Rendez-vous<small>Le client reviendra</small></span></button></div></div>',
       function (el, close) {
         var show = function (g) { el.querySelector('#acGo').hidden = !(g && g.picked && g.vehicle); };
-        var PK = window.SU_PICK.mount(el.querySelector('#acP'), { vehicle: 'required', onChange: show });
+        var PK = window.SU_PICK.mount(el.querySelector('#acP'), { vehicle: 'required', phone: true, onChange: show });
         el.querySelectorAll('[data-ac]').forEach(function (b) {
           b.onclick = function () {
-            var ck = PK.check({ client: true }); if (ck) return a.toast(ck);
+            var ck = PK.check({ client: true, phone: true }); if (ck) return a.toast(ck === 'Écrivez le téléphone du client.' ? 'Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.' : ck);
             var g = PK.get(), c = g.client, v = g.vehicle || {}; b.disabled = true;
             PK.save().then(function () {
               close();
