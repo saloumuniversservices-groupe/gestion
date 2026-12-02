@@ -1292,3 +1292,9 @@ body.su-ro .tb-pos{display:none!important}
 .cart-it>.grow{flex:1 1 100%;min-width:0}
 .cart-it>.lt{margin-left:auto}
 .wa-ai{font:700 12px/1 inherit;letter-spacing:.5px}
+
+/* Messages WhatsApp : ce que l'assistant a préparé pour l'équipe */
+.wa-sg{margin:6px 10px 0;padding:10px 12px;border-radius:12px;background:#fff8e6;border:1px solid #f0d58a;font-size:14px;display:flex;flex-direction:column;gap:6px}
+.wa-sg-t{font-weight:700}
+.wa-sg-p{font-style:italic;color:#5b4a14}
+.wa-sg .btn{align-self:flex-start}

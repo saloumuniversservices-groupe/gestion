@@ -13,21 +13,27 @@
   /* Assistant WhatsApp (IA) : le gérant l'allume, l'éteint, et choisit à qui il répond (essai : quelques numéros ; ou tous les clients). */
   function aiSheet() {
     var a = A(), esc = a.esc, O = ((window.SU_OPTS || {}).ai) || {}, mode = O.mode === 'tous' ? 'tous' : 'test';
-    var nums = (O.test && O.test.length ? O.test : ['76 260 07 92', '77 728 16 99']).join(', ');
+    var nums = (O.test && O.test.length ? O.test : ['76 260 07 92', '77 728 16 99']).join(', '), days = O.days && O.days.length ? O.days.map(Number) : [1, 2, 3, 4, 5, 6];
     a.sheet('<h2>Assistant WhatsApp</h2>' +
-      '<div class="note">Il répond tout seul aux clients sur le numéro de l\'entreprise : où en est leur véhicule, leurs rendez-vous, ce qui reste à payer. Il ne promet jamais de prix, de remise, de devis ou de délai : dans ces cas, et dès qu\'il a un doute, il passe la discussion et Mandiaye MBOW et Abdoulaye MBOW reçoivent une alerte. Même chose s\'il n\'arrive pas à répondre lui-même : le client est prévenu poliment et vous recevez un message pour reprendre la discussion. Quand quelqu\'un de l\'équipe répond lui-même, il se tait 12 heures sur cette discussion.</div>' +
-      '<label class="field" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" id="aiOn"' + (O.on ? ' checked' : '') + ' style="width:22px;height:22px"><b>Assistant allumé</b></label>' +
+      '<div class="note">Il répond tout seul aux clients sur le numéro de l\'entreprise, et il répond <b>toujours</b> aux questions d\'information : où en est leur véhicule, leurs rendez-vous, ce qui reste à payer, l\'adresse. Il ne promet jamais de prix, de remise, de devis ou de délai : dans ces cas il prévient le client (« Mandiaye MBOW vous répond dans l\'heure ») et Mandiaye MBOW reçoit <b>une seule alerte</b>, avec un résumé et une réponse proposée. Abdoulaye MBOW n\'est prévenu que si personne n\'a répondu après 30 minutes, ou si c\'est urgent (client fâché, montant contesté). En dehors des heures d\'ouverture, aucune alerte : elles partent à l\'ouverture. Quand quelqu\'un de l\'équipe répond lui-même, il se tait 30 minutes sur cette discussion.</div>' +
+'<label class="field" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" id="aiOn"' + (O.on ? ' checked' : '') + ' style="width:22px;height:22px"><b>Assistant allumé</b></label>' +
       '<div class="field"><span>À qui il répond</span><div class="seg" id="aiM"><button type="button" data-m="test"' + (mode === 'test' ? ' class="on"' : '') + '>Essai : ces numéros seulement</button><button type="button" data-m="tous"' + (mode === 'tous' ? ' class="on"' : '') + '>Tous les clients</button></div></div>' +
       '<label class="field" id="aiTB"' + (mode === 'tous' ? ' hidden' : '') + '><span>Numéros pour l\'essai (séparés par des virgules)</span><input class="input" id="aiT" value="' + esc(nums) + '"></label>' +
+      '<div class="field"><span>Heures d\'ouverture (heure de Dakar)</span><div class="row" style="gap:8px;align-items:center">De <input class="input" id="aiO" type="number" min="0" max="23" value="' + (O.open != null ? +O.open : 8) + '" style="width:76px"> h à <input class="input" id="aiC" type="number" min="1" max="24" value="' + (O.close != null ? +O.close : 19) + '" style="width:76px"> h</div></div>' +
+      '<div class="field"><span>Jours d\'ouverture</span><div class="seg" id="aiD">' + ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'].map(function (d, i) { return '<button type="button" data-d="' + i + '"' + (days.indexOf(i) >= 0 ? ' class="on"' : '') + '>' + d + '</button>'; }).join('') + '</div></div>' +
       '<button class="btn full" id="aiGo">Enregistrer</button>',
       function (el, close) {
         el.querySelector('#aiM').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b) return; mode = b.dataset.m; this.querySelectorAll('[data-m]').forEach(function (x) { x.classList.toggle('on', x === b); }); el.querySelector('#aiTB').hidden = mode === 'tous'; };
+        el.querySelector('#aiD').onclick = function (e) { var b = e.target.closest('[data-d]'); if (b) b.classList.toggle('on'); };
         el.querySelector('#aiGo').onclick = function () {
+          var op = Math.round(+el.querySelector('#aiO').value), cl = Math.round(+el.querySelector('#aiC').value), dd = [].map.call(el.querySelectorAll('#aiD .on'), function (x) { return +x.dataset.d; });
+          if (!(op >= 0 && cl <= 24 && op < cl)) return a.toast('Heures d\'ouverture : l\'heure de fin doit être après l\'heure de début');
+          if (!dd.length) return a.toast('Choisissez au moins un jour d\'ouverture');
           var on = el.querySelector('#aiOn').checked, test = el.querySelector('#aiT').value.split(/[,;\n]+/).map(function (x) { var d = x.replace(/\D/g, ''); return d.length === 9 ? '221' + d : d; }).filter(function (d) { return /^\d{11,15}$/.test(d); });
           if (on && mode === 'test' && !test.length) return a.toast('Écrivez au moins un numéro pour l\'essai');
           if (on && mode === 'tous' && !confirm('L\'assistant va répondre à TOUS les clients qui écrivent au numéro de l\'entreprise. Continuer ?')) return;
           var btn = this; btn.disabled = true;
-          a.db.collection('settings').doc('options').set({ ai: { on: on, mode: mode, test: test, by: a.S.email, at: Date.now() } }, { merge: true }).then(function () {
+          a.db.collection('settings').doc('options').set({ ai: { on: on, mode: mode, test: test, open: op, close: cl, days: dd, by: a.S.email, at: Date.now() } }, { merge: true }).then(function () {
             a.log('parametres', a.myName() + (on ? ' a allumé l\'assistant WhatsApp (' + (mode === 'tous' ? 'tous les clients' : 'essai : ' + test.length + ' numéro(s)') + ')' : ' a éteint l\'assistant WhatsApp'));
             a.toast(on ? 'Assistant allumé' : 'Assistant éteint'); close();
           }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
@@ -166,6 +172,7 @@
       }
       L.innerHTML = html;
     };
+    var aiW = {};
     var drawChat = function (keep) {
       var el = document.getElementById('waC'), root = document.getElementById('waRoot'); if (!el) return;
       root.classList.toggle('open', !!cur);
@@ -179,19 +186,27 @@
       }).join('') || '<div class="wa-day">Aucun message avec ce client ces 30 derniers jours.</div>';
       var quick = (known ? '<a class="chip" href="#/clients/' + encodeURIComponent(cur) + '">Fiche du client</a>' : '') + (canSend && due > 0 && /^221\d{9}$/.test(cur) ? '<button class="chip" id="waRem">Rappel de solde</button>' : '') + (a.can(['atelier']) ? '<a class="chip" href="#/atelier/rdv">Rendez-vous</a>' : '') + '<a class="chip" href="tel:+' + esc(cur.replace(/\D/g, '')) + '">Appeler</a>';
       var foot = '<div class="wa-q">' + quick + '</div>' + (!canReply ? '<div class="wa-lock">Vous pouvez lire les messages. Seul le gérant et les personnes qu\'il a choisies peuvent répondre.</div>'
-        : open ? '<div class="wa-in" id="waIn"><textarea class="input" id="waTx" rows="1" maxlength="1000" placeholder="Écrire un message…"></textarea><button class="wa-send alt" id="waMic" aria-label="Enregistrer un message vocal" title="Message vocal"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button><button class="wa-send" id="waGo" aria-label="Envoyer"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3 20v-6l10-2-10-2V4l19 8z"/></svg></button></div>'
+        : open ? '<div class="wa-sg" id="waSg" hidden></div><div class="wa-in" id="waIn"><textarea class="input" id="waTx" rows="1" maxlength="1000" placeholder="Écrire un message…"></textarea><button class="wa-send alt" id="waMic" aria-label="Enregistrer un message vocal" title="Message vocal"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button><button class="wa-send" id="waGo" aria-label="Envoyer"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3 20v-6l10-2-10-2V4l19 8z"/></svg></button></div>'
         : '<div class="wa-lock">' + (T.lastIn ? 'Ce client n\'a pas écrit depuis plus de 24 heures.' : 'Ce client n\'a pas encore écrit à l\'entreprise.') + ' WhatsApp permet seulement de lui envoyer un message déjà accepté par Meta (rappel de solde, rendez-vous). Dès qu\'il répond, vous pourrez lui écrire librement pendant 24 heures.</div>');
       el.innerHTML = '<div class="wa-ch"><button class="wa-ib" id="waBk" aria-label="Retour à la liste"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="wa-av">' + ini(n) + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(n) + '</b><div class="small muted">' + esc(C.prettyPhone(cur)) + (due ? ' · doit ' + a.fmt(due) + ' F' : '') + '</div></div></div>' + (unk[cur] && a.S.manager ? '<div class="wa-unk"><div>' + (blocked[cur] ? 'Ce numéro est bloqué : il ne peut plus écrire à l\'entreprise.' : 'Ce numéro n\'est pas un client enregistré. Vous seul voyez ses messages.') + '</div><div class="row" style="gap:6px;flex-wrap:wrap">' + (blocked[cur] ? '<button class="btn sm ghost" id="waUb">Débloquer</button>' : '<button class="btn sm" id="waReg">Enregistrer comme client</button><button class="btn sm danger" id="waBl">Bloquer</button>') + '</div></div>' : '') + '<div class="wa-m" id="waM">' + body + '</div>' + foot;
       var M = el.querySelector('#waM'); if (M && !keep) M.scrollTop = M.scrollHeight;
       el.querySelector('#waBk').onclick = function () { if (pushed) history.back(); else { cur = ''; drawChat(); drawList(); } };
       var tx = el.querySelector('#waTx'), go = el.querySelector('#waGo');
+      /* Ce que l'assistant a préparé : la demande qui attend, son résumé, et une réponse proposée à reprendre. */
+      var sg = el.querySelector('#waSg'), showSg = function (k, w) {
+        if (!sg || cur !== k || !w) { if (sg) sg.hidden = true; return; }
+        sg.innerHTML = '<div class="wa-sg-t">' + (w.urgent ? 'Urgent · ' : '') + 'L\'assistant attend votre réponse</div>' + (w.summary ? '<div>' + esc(w.summary) + '</div>' : '') + (w.suggest ? '<div class="wa-sg-p">Réponse proposée : « ' + esc(w.suggest) + ' »</div><button class="btn sm" id="waSgU">Utiliser cette réponse</button>' : '');
+        sg.hidden = false;
+        var u = sg.querySelector('#waSgU'); if (u && tx) u.onclick = function () { tx.value = w.suggest; tx.oninput && tx.oninput(); tx.focus(); };
+      };
+      if (sg) { var kk = cur, hit = aiW[kk]; if (hit && Date.now() - hit.t < 60e3) showSg(kk, hit.w); else C.waCall('/wa/ai/wait', { to: kk }).then(function (r) { aiW[kk] = { t: Date.now(), w: r.wait }; showSg(kk, r.wait); }).catch(function () {}); }
       if (tx) { tx.value = drafts[cur] || ''; var grow = function () { tx.style.height = 'auto'; tx.style.height = Math.min(140, tx.scrollHeight) + 'px'; }; tx.oninput = grow; grow(); }
       if (go) go.onclick = function () {
         var k = cur, txt = tx.value.trim(); if (!txt) return a.toast('Écrivez le message d\'abord');
         var W = ((window.SU_OPTS || {}).wa || {}); if (!W.phoneId) return a.toast('Le numéro d\'envoi n\'est pas réglé dans Paramètres');
         go.disabled = true;
         C.waCall('/wa/reply', { phoneId: W.phoneId, to: k, text: txt }).then(function () {
-          drafts[k] = ''; a.log('relance', a.myName() + ' a répondu sur WhatsApp à ' + nameOf(k, C.prettyPhone(k)));
+          drafts[k] = ''; aiW[k] = { t: Date.now(), w: null }; a.log('relance', a.myName() + ' a répondu sur WhatsApp à ' + nameOf(k, C.prettyPhone(k)));
           var t = chatOf(k); if (data && data.chats.indexOf(t) < 0) data.chats.unshift(t);
           t.lines.push({ me: true, text: txt, by: a.S.email, t: Date.now(), status: 'sent' }); t.last = Date.now(); t.fail = false;
           if (cur === k) { tx.value = ''; drawChat(); } drawList(); setTimeout(function () { load(true); }, 4000);
