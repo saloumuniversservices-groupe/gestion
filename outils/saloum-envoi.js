@@ -1248,6 +1248,7 @@ async function aiHandle(env, m, phoneId) {
       res = await aiAsk(env, aiSystem(D, !!D.client, st, C, EX), (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + 'Nouveau message du client' + (m.name ? ' (' + m.name + ')' : '') + ' : ' + what);
       if (!m.text && !st.waiting) res.handoff = true;
     }
+    await aiWeek(env, { q: 1, h: res.handoff ? 1 : 0, bad: res.mood === 'fâché' ? 1 : 0 });
     if (res.send && await aiSend(env, phoneId, n, res.reply)) { replied = true; c.msgs.push({ r: 'assistant', t: Date.now(), text: res.reply }); c.count = (c.count || 0) + 1; G.count = (G.count || 0) + 1; await aiSave(env, '_jour', G); }
     if (res.cancel && st.waiting && !res.handoff) { c.wait = null; st.waiting = false; await aiPend(env, n, null); }
     const fresh = st.waiting && now - c.wait.at < 30 * 60e3;
@@ -1539,6 +1540,31 @@ async function aiRdvSave(env, p) {
   const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ update: { name: root + '/appointments/' + id, fields: toFs(doc).mapValue.fields }, currentDocument: { exists: false } }] }) });
   if (!r.ok) throw new Error('rendez-vous refusé');
 }
+/* ---------- Les chiffres de la semaine et la revue de 20 minutes avec Mandiaye ---------- */
+function aiWeekKey(t) { const d = new Date(t || Date.now()), x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7))); return x.toISOString().slice(0, 10); }
+async function aiWeek(env, add) { try { const W = await aiConv(env, '_semaine'), k = aiWeekKey(); W[k] = W[k] || {}; Object.keys(add).forEach(x => { W[k][x] = (W[k][x] || 0) + add[x]; }); Object.keys(W).filter(x => /^\d{4}-/.test(x)).sort().slice(0, -8).forEach(x => delete W[x]); await aiSave(env, '_semaine', W); } catch (e) {} }
+async function aiReview(env, C) {
+  const d = new Date(), wd = d.getUTCDay(), last = Math.max(...C.days.filter(x => x !== 0)), h = d.getUTCHours();
+  if (wd !== last || h < C.close - 1) return;
+  const k = aiWeekKey(), R = await aiConv(env, '_revue'); if (R.week === k) return; R.week = k; await aiSave(env, '_revue', R);
+  const W = (await aiConv(env, '_semaine'))[k] || {}, T = await aiTasks(env), since = Date.parse(k + 'T00:00:00Z');
+  const done = Object.values(T.l).filter(t => (t.done || 0) >= since), telle = done.filter(t => t.how === 'telle').length, corr = done.filter(t => t.how === 'corrigee').length, ref = done.filter(t => t.how === 'refusee').length;
+  const delays = done.filter(t => t.how !== 'refusee' && t.at).map(t => (t.done - t.at) / 60e3).sort((a, b) => a - b), med = delays.length ? Math.round(delays[Math.floor(delays.length / 2)]) : null;
+  const wait = Object.values(T.l).filter(t => t.status === 'attente').length, fixes = done.filter(t => t.fixTxt).map(t => t.kind + ' : ' + t.fixTxt.join(' / ')).slice(0, 12);
+  const tok = await saToken(env), qs = (await fsQuery(tok, 'quotes', ['status', 'total', 'at'], ['by', 'assistant'])).filter(q => (q.at || 0) >= since);
+  let rules = '';
+  if (fixes.length && env.ANTHROPIC_KEY) { try { const o = await aiTool(env, 'À partir des corrections faites par Mandiaye cette semaine sur les brouillons de l\'assistant, propose au plus 3 consignes simples et courtes à ajouter pour que l\'assistant ne refasse pas les mêmes erreurs. Ne propose jamais de promettre un prix, une remise ou un délai.', 'CORRECTIONS : ' + fixes.join('\n'), { name: 'consignes', description: 'Consignes proposées.', input_schema: { type: 'object', properties: { consignes: { type: 'array', items: { type: 'string' } } }, required: ['consignes'] } }, 400); rules = (o.consignes || []).slice(0, 3).map(x => '   – ' + x).join('\n'); } catch (e) {} }
+  const txt = 'Bonsoir Mandiaye, voici la revue de la semaine (20 minutes suffisent) :\n' +
+    '\n• Messages de clients traités par l\'assistant : ' + (W.q || 0) + ', dont ' + (W.h || 0) + ' passés à vous' + (W.bad ? ' et ' + W.bad + ' client' + (W.bad > 1 ? 's' : '') + ' mécontent' + (W.bad > 1 ? 's' : '') : '') +
+    '\n• Tâches validées telles quelles : ' + telle + ' · corrigées : ' + corr + ' · refusées : ' + ref + (wait ? ' · encore en attente : ' + wait : '') +
+    (med != null ? '\n• Temps moyen avant votre réponse : ' + (med >= 60 ? Math.round(med / 60) + ' h' : med + ' min') : '') +
+    '\n• Devis préparés par l\'assistant : ' + qs.length + (qs.length ? ' (acceptés ou facturés : ' + qs.filter(q => /accept|factur|vendu|ok/.test(String(q.status))).length + ')' : '') +
+    (rules ? '\n\nPour qu\'il fasse mieux, je propose d\'ajouter ces consignes (bouton « IA » dans Messages WhatsApp) :\n' + rules : '') +
+    (telle + corr > 0 && corr === 0 && ref === 0 && (telle >= 15) ? '\n\nTout a été validé sans correction cette semaine. Prenez quand même le temps de bien lire chaque brouillon : c\'est votre contrôle qui garantit qu\'il n\'y a pas d\'erreur.' : '') +
+    '\n\nBonne fin de semaine, que Dieu vous récompense pour le travail accompli.\nL\'assistant de Saloum Automobile';
+  const T2 = await aiTasks(env); await aiToBoss(env, C, T2, txt); await aiSave(env, '_taches', T2);
+  await aiBoss(env, { boss: true, ro: true }, 'La revue de la semaine', txt.slice(0, 300));
+}
 /* ---------- Le point du matin pour Mandiaye, à l'ouverture ---------- */
 async function aiMorning(env, C) {
   const day = new Date().toISOString().slice(0, 10), K = await aiConv(env, '_matin'); if (K.day === day) return; K.day = day; await aiSave(env, '_matin', K);
@@ -1608,10 +1634,14 @@ async function aiToBoss(env, C, T, text) {
   if (r.ok) T.tplAt = Date.now();
   return r.ok;
 }
+const AI_BATCH = ['commande', 'suivi', 'entretien', 'relance'];
+function aiSlots3(C) { return [C.open, 13, Math.max(C.open + 1, C.close - 2)].filter((h, i, a) => a.indexOf(h) === i); }
 async function aiTaskNew(env, C, t) {
   const T = await aiTasks(env); T.seq = (T.seq || 0) + 1; t.id = T.seq; t.at = Date.now(); t.status = 'attente';
   T.l[t.id] = t; const ids = Object.keys(T.l).map(Number).sort((a, b) => a - b); ids.slice(0, Math.max(0, ids.length - 60)).forEach(i => delete T.l[i]);
-  if (aiOpen(C)) t.shown = await aiToBoss(env, C, T, aiTaskText(t)); t.later = !t.shown;
+  /* Ce qui peut attendre (commandes, relances, suivis, rappels) part en paquet 3 fois par jour ; ce qui concerne un client qui attend, ou l'urgent, part tout de suite. */
+  t.batch = AI_BATCH.indexOf(t.kind) >= 0 && !/^URGENT/.test(t.title);
+  if (!t.batch && aiOpen(C)) t.shown = await aiToBoss(env, C, T, aiTaskText(t)); t.later = !t.shown;
   await aiSave(env, '_taches', T); return t.id;
 }
 /* Faire la tâche après le « OK » de Mandiaye. */
@@ -1726,13 +1756,13 @@ async function aiBossIn(env, m, phoneId, C) {
     const t = pick(mm[2]);
     if (!t) ans = wait.length ? 'Quelle tâche ? Répondez par exemple « OK ' + wait[0].id + ' ».' : 'Aucune tâche n\'attend votre accord.';
     else if (t.status !== 'attente') ans = 'La tâche ' + t.id + ' est déjà ' + (t.status === 'faite' ? 'faite' : 'annulée') + '.';
-    else { ans = await aiTaskDo(env, C, T, t); if (/^Envoyé|^Fait|^Enregistré/.test(ans)) { t.status = 'faite'; t.done = Date.now(); } ans = 'Tâche ' + t.id + ' : ' + ans; }
+    else { ans = await aiTaskDo(env, C, T, t); if (/^Envoyé|^Fait|^Enregistré/.test(ans)) { t.status = 'faite'; t.done = Date.now(); t.how = t.fixN ? 'corrigee' : 'telle'; } ans = 'Tâche ' + t.id + ' : ' + ans; }
   } else if ((mm = txt.match(/^(non|annule|annuler|stop)\b\s*(\d+)?/i))) {
     const t = pick(mm[2]);
-    if (!t || t.status !== 'attente') ans = 'Quelle tâche voulez-vous annuler ?'; else { t.status = 'annulee'; ans = 'Tâche ' + t.id + ' annulée. Rien n\'a été envoyé.'; }
+    if (!t || t.status !== 'attente') ans = 'Quelle tâche voulez-vous annuler ?'; else { t.status = 'annulee'; t.done = Date.now(); t.how = 'refusee'; ans = 'Tâche ' + t.id + ' annulée. Rien n\'a été envoyé.'; }
   } else if ((mm = txt.match(/^(\d+)\s*[:\-–,.]?\s+([\s\S]{2,})$/)) && T.l[mm[1]] && T.l[mm[1]].status === 'attente') {
     const t = T.l[mm[1]];
-    try { await aiTaskFix(env, C, T, t, mm[2]); ans = 'Corrigé. Voici la nouvelle version :\n\n' + aiTaskText(t); } catch (e) { ans = 'Je n\'ai pas pu appliquer la correction. Réessayez en quelques mots, ou envoyez le message vous-même.'; }
+    try { await aiTaskFix(env, C, T, t, mm[2]); t.fixN = (t.fixN || 0) + 1; t.fixTxt = (t.fixTxt || []).concat([String(mm[2]).slice(0, 200)]).slice(-5); ans = 'Corrigé. Voici la nouvelle version :\n\n' + aiTaskText(t); } catch (e) { ans = 'Je n\'ai pas pu appliquer la correction. Réessayez en quelques mots, ou envoyez le message vous-même.'; }
   } else if (/^(commande|commander|a commander|à commander|stock)\b/i.test(txt) && txt.length < 40) {
     await aiSend(env, phoneId, C.boss, 'Je calcule ce qu\'il faut commander…');
     try { const k = await aiOrderTasks(env, C); T = await aiTasks(env); ans = k ? '' : 'Rien à commander pour le moment : le stock suit les ventes.'; } catch (e) { ans = 'Je n\'ai pas pu calculer les commandes. Réessayez plus tard.'; }
@@ -1758,10 +1788,23 @@ async function aiBossIn(env, m, phoneId, C) {
 async function aiTick(env) {
   if (!env.GCP_SA) return;
   const C = await aiConf(); if (!C.on || !aiOpen(C)) return;
-  { const T = await aiTasks(env), later = Object.values(T.l).filter(t => t.status === 'attente' && t.later);
-    if (later.length) { for (const t of later) { if (await aiToBoss(env, C, T, aiTaskText(t))) { t.later = false; t.shown = true; } else break; } await aiSave(env, '_taches', T); } }
+  { const T = await aiTasks(env), now = new Date(), h = now.getUTCHours(), day = now.toISOString().slice(0, 10);
+    const later = Object.values(T.l).filter(t => t.status === 'attente' && t.later && !t.batch);
+    for (const t of later) { if (await aiToBoss(env, C, T, aiTaskText(t))) { t.later = false; t.shown = true; } else break; }
+    /* Les paquets : à l'ouverture, à 13 h et 2 heures avant la fermeture, un seul message qui regroupe tout ce qui peut attendre. */
+    const slot = aiSlots3(C).filter(x => h >= x).pop(), sk = day + '-' + slot, pack = Object.values(T.l).filter(t => t.status === 'attente' && t.later && t.batch);
+    if (slot != null && T.pack !== sk && pack.length) {
+      const head = 'Paquet de ' + slot + ' h : ' + pack.length + ' tâche' + (pack.length > 1 ? 's' : '') + ' qui peuvent attendre votre moment.\n\n';
+      let buf = head, ok = true; const parts = [];
+      for (const t of pack) { const tx = aiTaskText(t); if ((buf + tx).length > 3500) { parts.push(buf); buf = ''; } buf += tx + '\n\n——————\n\n'; }
+      parts.push(buf);
+      for (const p of parts) { if (!(await aiToBoss(env, C, T, p.trim()))) { ok = false; break; } }
+      if (ok) { pack.forEach(t => { t.later = false; t.shown = true; }); T.pack = sk; }
+    }
+    await aiSave(env, '_taches', T); }
   try { await aiMorning(env, C); } catch (e) {}
   try { await aiKeepTasks(env, C); } catch (e) {}
+  try { await aiReview(env, C); } catch (e) {}
   { const d = new Date(), wk = d.toISOString().slice(0, 10), K = await aiConv(env, '_commande'); if (d.getUTCDay() === 1 && K.day !== wk && env.ANTHROPIC_KEY) { K.day = wk; await aiSave(env, '_commande', K); try { await aiOrderTasks(env, C); } catch (e) {} } }
   const Q = await aiConv(env, '_etapes');
   if ((Q.l || []).length) { const l = Q.l; Q.l = []; await aiSave(env, '_etapes', Q); for (const x of l.slice(-20)) { if (Date.now() - x.at < 3 * 864e5) { try { await aiStepGo(env, x.id, x.step, true); } catch (e) {} } } }
