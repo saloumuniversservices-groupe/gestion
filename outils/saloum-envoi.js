@@ -671,6 +671,11 @@ async function waRoutes(req, env, url, origin) {
           { type: 'FOOTER', text: 'Saloum Univers Services Groupe' }] });
         return out(r4.ok ? { ok: true, id: r4.data.id, status: r4.data.status } : { error: err(r4) }, r4.ok ? 200 : 502, origin);
       }
+      if (b.which === 'tache') {
+        const r6 = await g(f.waba.id + '/message_templates', 'POST', { name: 'tache_attente', language: 'fr', category: 'UTILITY', components: [
+          { type: 'BODY', text: TACHE_TEXT, example: { body_text: [['Mandiaye', '2']] } }, { type: 'FOOTER', text: 'Saloum Automobile' }] });
+        return out(r6.ok ? { ok: true, id: r6.data.id, status: r6.data.status } : { error: err(r6) }, r6.ok ? 200 : 502, origin);
+      }
       if (b.which === 'info') {
         const r5 = await g(f.waba.id + '/message_templates', 'POST', { name: 'nouvelle_info', language: 'fr', category: 'UTILITY', components: [
           { type: 'BODY', text: INFO_TEXT, example: { body_text: [['Moussa Diop', 'DK-1234-A']] } },
@@ -1100,7 +1105,7 @@ function aiStep(r) {
   return { st, done: i >= AI_FLOW.length, now: i < AI_FLOW.length ? AI_FLOW[i][1] : 'Terminé', last: i > 0 ? AI_FLOW[i - 1][1] : '' };
 }
 const aiDay = ts => ts ? new Date(ts).toLocaleDateString('fr-FR', { timeZone: 'Africa/Dakar', weekday: 'long', day: 'numeric', month: 'long' }) : '';
-async function aiConf() { const f = await fsGet('settings/options'); const a = (f && f.ai && fsVal(f.ai)) || {}; return { on: !!a.on, mode: a.mode === 'tous' ? 'tous' : 'test', test: (a.test || []).map(keyOfPhone).filter(Boolean), open: a.open != null ? +a.open : 8, close: a.close != null ? +a.close : 19, days: Array.isArray(a.days) && a.days.length ? a.days.map(Number) : [1, 2, 3, 4, 5, 6], rules: String(a.rules || '').slice(0, 1500) }; }
+async function aiConf() { const f = await fsGet('settings/options'); const a = (f && f.ai && fsVal(f.ai)) || {}; return { on: !!a.on, mode: a.mode === 'tous' ? 'tous' : 'test', test: (a.test || []).map(keyOfPhone).filter(Boolean), open: a.open != null ? +a.open : 8, close: a.close != null ? +a.close : 19, days: Array.isArray(a.days) && a.days.length ? a.days.map(Number) : [1, 2, 3, 4, 5, 6], rules: String(a.rules || '').slice(0, 1500), boss: keyOfPhone(a.boss || AI_BOSS_NUM) }; }
 /* Heure de Dakar (UTC+0) : l'atelier est-il ouvert ? Et quand rouvre-t-il ? */
 function aiOpen(C, t) { const d = new Date(t || Date.now()), h = d.getUTCHours() + d.getUTCMinutes() / 60; return C.days.indexOf(d.getUTCDay()) >= 0 && h >= C.open && h < C.close; }
 function aiNextOpen(C) { const DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']; const d = new Date(), h = d.getUTCHours(); for (let i = 0; i < 8; i++) { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + i, C.open)); if (C.days.indexOf(x.getUTCDay()) >= 0 && (i > 0 || h < C.open)) return (i === 0 ? 'ce matin' : i === 1 ? 'demain matin' : DAYS[x.getUTCDay()] + ' matin') + ' à partir de ' + C.open + ' h'; } return 'dès l\'ouverture'; }
@@ -1111,7 +1116,10 @@ async function aiHuman(env, n, text) {
   const c = await aiConv(env, n), now = Date.now(), q = (c.msgs || []).filter(x => x.r === 'client').slice(-1)[0], sug = c.wait && c.wait.suggest;
   c.human = now; c.wait = null;
   if (text) { c.msgs = (c.msgs || []).filter(x => now - x.t < 3 * 864e5); c.msgs.push({ r: 'equipe', t: now, text: String(text).slice(0, 600) }); c.msgs = c.msgs.slice(-14); }
-  await aiSave(env, n, c); const P0 = (await aiConv(env, '_attente')).l || {}; if (P0[n]) await aiJournal(env, { n, human: true, wait: Math.round((now - P0[n].at) / 60e3), t: now }); await aiPend(env, n, null);
+  await aiSave(env, n, c);
+  /* Mandiaye a répondu lui-même : la réponse proposée pour ce client n'attend plus. */
+  try { const T = await aiTasks(env); let ch = false; Object.values(T.l).forEach(t => { if (t.status === 'attente' && t.kind === 'msg' && t.payload && t.payload.to === n) { t.status = 'faite'; ch = true; } }); if (ch) await aiSave(env, '_taches', T); } catch (e) {}
+  const P0 = (await aiConv(env, '_attente')).l || {}; if (P0[n]) await aiJournal(env, { n, human: true, wait: Math.round((now - P0[n].at) / 60e3), t: now }); await aiPend(env, n, null);
   /* L'assistant apprend de l'équipe : chaque réponse envoyée (et la correction de sa proposition) devient un exemple. */
   if (text && q && now - q.t < 2 * 864e5) { const E = await aiConv(env, '_exemples'); E.l = (E.l || []).concat([{ q: String(q.text).slice(0, 300), a: String(text).slice(0, 500), s: sug ? String(sug).slice(0, 400) : '', t: now }]).slice(-40); await aiSave(env, '_exemples', E); }
 }
@@ -1214,6 +1222,7 @@ async function aiHandle(env, m, phoneId) {
     if (!env.ANTHROPIC_KEY || !env.GCP_SA || !phoneId) return;
     const n = keyOfPhone(m.from); if (!/^\d{11,15}$/.test(n)) return;
     C = await aiConf(); if (!C.on) return;
+    if (n === C.boss) return await aiBossIn(env, m, phoneId, C);
     if (C.mode === 'test' && C.test.indexOf(n) < 0) return;
     live = true;
     const c = await aiConv(env, n), now = Date.now(), day = new Date(now).toISOString().slice(0, 10);
@@ -1241,6 +1250,8 @@ async function aiHandle(env, m, phoneId) {
       c.wait = { at: now, follow: 0, urgent: !!res.urgent, summary: res.summary, suggest: res.suggest, text: String(m.text || '').slice(0, 300), b1: false, b2: false, calm: false };
       if (open) { c.wait.b1 = (await aiBoss(env, { boss: true, ro: !!res.urgent }, title, body)) >= 0; if (res.urgent) c.wait.b2 = true; }
       await aiPend(env, n, { at: now, name: who, title, body, open, urgent: !!res.urgent, b2: open && !!res.urgent });
+      /* La réponse proposée part sur le WhatsApp de Mandiaye : rien n'est envoyé au client sans son « OK ». */
+      if (res.suggest) { try { await aiTaskNew(env, C, { kind: 'msg', title: (res.urgent ? 'URGENT – ' : '') + 'Réponse à ' + who, preview: (V && V.total ? 'Client depuis ' + V.depuis + ', ' + fmtF(V.total) + ' F déjà apportés.\n' : '') + 'Le client a écrit : « ' + String(m.text || '[' + m.type + ']').slice(0, 300) + ' »\n' + (res.summary ? 'Résumé : ' + res.summary + '\n' : '') + 'Réponse proposée : « ' + res.suggest + ' »', ok: 'l\'envoyer au client', payload: { to: n, name: who, text: res.suggest } }); } catch (e) {} }
     }
     await aiJournal(env, { n, name: c.name || '', mood: res.mood, handoff: !!res.handoff, urgent: !!res.urgent, text: String(m.text || '').slice(0, 120), t: now });
     await aiSave(env, n, c);
@@ -1312,10 +1323,85 @@ async function aiCoach(env, C) {
   await aiSave(env, '_conseil', K);
   await aiBoss(env, { boss: true, ro: true }, K.title, K.text.slice(0, 400));
 }
+/* ---------- Tâches préparées par l'assistant, validées par Mandiaye seul, sur son WhatsApp ----------
+   L'assistant prépare (réponse à un client, et plus tard devis, facture, commande…) et envoie le détail à Mandiaye.
+   Mandiaye répond « OK 12 » (faire), « NON 12 » (annuler) ou « 12 » suivi de sa correction (l'assistant refait et remontre).
+   Rien ne part sans son accord ; un « OK » n'est accepté que depuis son numéro. */
+const AI_BOSS_NUM = '221779483690';
+const TACHE_TEXT = 'Bonjour {{1}},\nL\'assistant a préparé {{2}} tâche(s) qui attendent votre accord.\nRépondez à ce message pour les voir.';
+async function aiTasks(env) { const T = await aiConv(env, '_taches'); T.l = T.l || {}; return T; }
+function aiTaskText(t) {
+  return 'Tâche ' + t.id + ' – ' + t.title + '\n\n' + t.preview + (t.missing && t.missing.length ? '\n\nÀ vérifier : ' + t.missing.join(' ; ') : '') +
+    '\n\nRépondez « OK ' + t.id + ' » pour ' + (t.ok || 'valider') + ', « NON ' + t.id + ' » pour annuler, ou « ' + t.id + ' » suivi de votre correction.';
+}
+/* Écrire à Mandiaye : librement s'il a écrit au numéro de l'entreprise dans les dernières 24 heures, sinon par le message accepté par Meta. */
+async function aiToBoss(env, C, T, text) {
+  const phoneId = T.phoneId || String(env.WA_PHONE_ID || '').replace(/\D/g, ''); if (!phoneId) return false;
+  if (T.bossIn && Date.now() - T.bossIn < 23.5 * 3600e3) return aiSend(env, phoneId, C.boss, text);
+  if (T.tplAt && Date.now() - T.tplAt < 3 * 3600e3) return false;
+  const n = Object.values(T.l).filter(x => x.status === 'attente').length || 1;
+  const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to: C.boss, type: 'template', template: { name: 'tache_attente', language: { code: 'fr' }, components: [{ type: 'body', parameters: ['Mandiaye', String(n)].map(t => ({ type: 'text', text: t })) }] } }) });
+  if (r.ok) T.tplAt = Date.now();
+  return r.ok;
+}
+async function aiTaskNew(env, C, t) {
+  const T = await aiTasks(env); T.seq = (T.seq || 0) + 1; t.id = T.seq; t.at = Date.now(); t.status = 'attente';
+  T.l[t.id] = t; const ids = Object.keys(T.l).map(Number).sort((a, b) => a - b); ids.slice(0, Math.max(0, ids.length - 60)).forEach(i => delete T.l[i]);
+  if (aiOpen(C)) t.shown = await aiToBoss(env, C, T, aiTaskText(t)); t.later = !t.shown;
+  await aiSave(env, '_taches', T); return t.id;
+}
+/* Faire la tâche après le « OK » de Mandiaye. */
+async function aiTaskDo(env, C, T, t) {
+  if (t.kind === 'msg') {
+    const c = await aiConv(env, t.payload.to), lastIn = Math.max(0, ...(c.msgs || []).filter(x => x.r === 'client').map(x => x.t)), phoneId = c.phoneId || T.phoneId;
+    if (Date.now() - lastIn > 23.5 * 3600e3) return 'Le client n\'a pas écrit depuis plus de 24 heures : WhatsApp refuse ce message. Vous pouvez l\'envoyer de votre téléphone :\n« ' + t.payload.text + ' »';
+    const text = t.payload.text.replace(/\s+$/, '') + '\nMandiaye, Saloum Automobile';
+    if (!(await aiSend(env, phoneId, t.payload.to, text))) return 'L\'envoi a échoué. Réessayez avec « OK ' + t.id + ' », ou envoyez-le de votre téléphone.';
+    await aiHuman(env, t.payload.to, text);
+    return 'Envoyé à ' + (t.payload.name || 'le client') + '.';
+  }
+  return 'Cette tâche ne peut pas encore être faite automatiquement.';
+}
+/* Mandiaye corrige : l'assistant refait la tâche avec sa correction, puis la remontre. */
+async function aiTaskFix(env, C, T, t, fix) {
+  if (t.kind === 'msg') {
+    const sys = 'Tu réécris un message WhatsApp destiné à un client de Saloum Automobile, en appliquant EXACTEMENT la correction demandée par Mandiaye, le gérant. Garde un ton poli, chaleureux et court, vouvoie le client, n\'ajoute rien qu\'il n\'a pas demandé, et ne signe pas.';
+    const res = await aiAsk(env, sys, 'Message actuel : « ' + t.payload.text + ' »\nCorrection de Mandiaye : « ' + fix + ' »\nDonne le nouveau message (handoff=false).');
+    t.payload.text = res.reply.replace(/\n?L'assistant de Saloum Automobile\s*$/, '').trim();
+    t.preview = t.preview.replace(/Réponse proposée : « [\s\S]*» *$/, '') + 'Réponse proposée : « ' + t.payload.text + ' »';
+  } else t.fixes = (t.fixes || []).concat([fix]);
+}
+async function aiBossIn(env, m, phoneId, C) {
+  const T = await aiTasks(env); T.bossIn = Date.now(); T.phoneId = phoneId;
+  T.seen = T.seen || []; if (T.seen.indexOf(m.id) >= 0) return; T.seen = T.seen.concat([m.id]).slice(-40);
+  const txt = String(m.text || '').trim(), wait = Object.values(T.l).filter(x => x.status === 'attente').sort((a, b) => a.id - b.id);
+  const pick = id => id ? T.l[id] : (wait.length === 1 ? wait[0] : null);
+  let ans = '', mm;
+  if ((mm = txt.match(/^(ok|oui|d'accord|daccord|signe|valide|go)\b\s*(\d+)?/i))) {
+    const t = pick(mm[2]);
+    if (!t) ans = wait.length ? 'Quelle tâche ? Répondez par exemple « OK ' + wait[0].id + ' ».' : 'Aucune tâche n\'attend votre accord.';
+    else if (t.status !== 'attente') ans = 'La tâche ' + t.id + ' est déjà ' + (t.status === 'faite' ? 'faite' : 'annulée') + '.';
+    else { ans = await aiTaskDo(env, C, T, t); if (/^Envoyé|^Fait|^Enregistré/.test(ans)) { t.status = 'faite'; t.done = Date.now(); } ans = 'Tâche ' + t.id + ' : ' + ans; }
+  } else if ((mm = txt.match(/^(non|annule|annuler|stop)\b\s*(\d+)?/i))) {
+    const t = pick(mm[2]);
+    if (!t || t.status !== 'attente') ans = 'Quelle tâche voulez-vous annuler ?'; else { t.status = 'annulee'; ans = 'Tâche ' + t.id + ' annulée. Rien n\'a été envoyé.'; }
+  } else if ((mm = txt.match(/^(\d+)\s*[:\-–,.]?\s+([\s\S]{2,})$/)) && T.l[mm[1]] && T.l[mm[1]].status === 'attente') {
+    const t = T.l[mm[1]];
+    try { await aiTaskFix(env, C, T, t, mm[2]); ans = 'Corrigé. Voici la nouvelle version :\n\n' + aiTaskText(t); } catch (e) { ans = 'Je n\'ai pas pu appliquer la correction. Réessayez en quelques mots, ou envoyez le message vous-même.'; }
+  } else {
+    ans = wait.length ? 'Bonjour Mandiaye. ' + (wait.length > 1 ? wait.length + ' tâches attendent' : 'Une tâche attend') + ' votre accord :' : 'Bonjour Mandiaye. Aucune tâche n\'attend votre accord pour le moment.';
+  }
+  await aiSave(env, '_taches', T);
+  await aiSend(env, phoneId, C.boss, ans);
+  if (!/^(ok|oui|non|annule|\d)/i.test(txt)) for (const t of wait.slice(0, 5)) { if (t.status === 'attente') await aiSend(env, phoneId, C.boss, aiTaskText(t)); }
+  if (wait.length) { wait.forEach(t => { t.shown = true; t.later = false; }); await aiSave(env, '_taches', T); }
+}
 /* Toutes les 5 minutes : relance douce. 30 minutes sans réponse → Abdoulaye est prévenu et le client est rassuré ; à l'ouverture → les demandes de la nuit partent à Mandiaye. */
 async function aiTick(env) {
   if (!env.GCP_SA) return;
   const C = await aiConf(); if (!C.on || !aiOpen(C)) return;
+  { const T = await aiTasks(env), later = Object.values(T.l).filter(t => t.status === 'attente' && t.later);
+    if (later.length) { for (const t of later) { if (await aiToBoss(env, C, T, aiTaskText(t))) { t.later = false; t.shown = true; } else break; } await aiSave(env, '_taches', T); } }
   const Q = await aiConv(env, '_etapes');
   if ((Q.l || []).length) { const l = Q.l; Q.l = []; await aiSave(env, '_etapes', Q); for (const x of l.slice(-20)) { if (Date.now() - x.at < 3 * 864e5) { try { await aiStepGo(env, x.id, x.step, true); } catch (e) {} } } }
   const P = await aiConv(env, '_attente'), L = P.l || {}, ks = Object.keys(L); if (!ks.length) return;
