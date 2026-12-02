@@ -265,6 +265,45 @@ const fill = (t, a) => t.replace(/\{\{(\d)\}\}/g, (m, i) => a[+i - 1] || '');
 async function waNote(env, ev) {
   try { await env.MEDIA.put('wa-log/' + (await hookKey(env)) + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [ev] }), { httpMetadata: { contentType: 'application/json' } }); } catch (e) {}
 }
+/* ---------- Coffre privé dans le stockage R2 ----------
+   Le stockage sert les photos au public (medias.saloumuniversservices-groupe.com). Tout ce qui est privé (discussions, tâches, abonnés,
+   journaux WhatsApp, vocaux et photos des clients) est rangé sous un dossier au nom secret, impossible à deviner, dérivé d'une clé secrète.
+   Seuls « spins/ », « photos/ » et « models/ » restent à leur place publique. */
+const PRIV = /^(ai|wa-log|wa-media|wa-auto|push)\//;
+let PRIV_ROOT = null;
+/* Le nom du coffre est tiré au hasard une seule fois, puis retrouvé en lisant le stockage (la liste n'est jamais visible depuis l'extérieur). */
+async function privRoot(env) {
+  if (PRIV_ROOT) return PRIV_ROOT; const raw = env.MEDIA_RAW || env.MEDIA;
+  const find = async () => ((await raw.list({ prefix: 'priv/', delimiter: '/' })).delimitedPrefixes || []).filter(x => /^priv\/[0-9a-f]{40}\/$/.test(x)).sort()[0];
+  let r = await find();
+  if (!r) { const b = crypto.getRandomValues(new Uint8Array(20)); await raw.put('priv/' + [...b].map(x => x.toString(16).padStart(2, '0')).join('') + '/_coffre', String(Date.now())); r = await find(); }
+  PRIV_ROOT = r; return r;
+}
+function vault(env) {
+  if (!env || !env.MEDIA || env.__vault) return env; const raw = env.MEDIA;
+  const m = async k => PRIV.test(k) ? (await privRoot(env)) + k : k;
+  const V = {
+    async get(k, o) { const nk = await m(k); const x = await raw.get(nk, o); if (x || nk === k) return x; return raw.get(k, o); /* ancien emplacement, le temps du déménagement */ },
+    async head(k) { const nk = await m(k); return (await raw.head(nk)) || (nk !== k ? raw.head(k) : null); },
+    async put(k, v, o) { return raw.put(await m(k), v, o); },
+    async delete(k) { const l = [].concat(k); const nk = await Promise.all(l.map(m)); await raw.delete(Array.isArray(k) ? nk : nk[0]); const old = l.filter((x, i) => nk[i] !== x); if (old.length) { try { await raw.delete(old); } catch (e) {} } },
+    async list(o) { o = o || {}; const pre = o.prefix || ''; if (!PRIV.test(pre)) return raw.list(o); const root = await privRoot(env);
+      const a = await raw.list(Object.assign({}, o, { prefix: root + pre })); const objs = a.objects.map(x => Object.assign({}, x, { key: x.key.slice(root.length) }));
+      if (!o.cursor) { const b = await raw.list(Object.assign({}, o, { prefix: pre, cursor: undefined })); const seen = new Set(objs.map(x => x.key)); b.objects.forEach(x => { if (!seen.has(x.key)) objs.push(x); }); }
+      return Object.assign({}, a, { objects: objs }); }
+  };
+  return Object.assign({}, env, { MEDIA: V, MEDIA_RAW: raw, __vault: true });
+}
+/* Déménagement des anciens fichiers privés vers le coffre (par paquets, à chaque passage de 5 minutes), puis effacement des anciennes copies publiques. */
+async function vaultMove(env) {
+  const raw = env.MEDIA_RAW || env.MEDIA, root = await privRoot(env); if (await raw.head(root + '_demenage-fini')) return;
+  let moved = 0;
+  for (const pre of ['ai/', 'wa-auto/', 'push/', 'wa-log/', 'wa-media/']) {
+    const l = await raw.list({ prefix: pre, limit: 200 });
+    for (const o of l.objects) { if (moved >= 150) return; const x = (await raw.head(root + o.key)) ? null : await raw.get(o.key); if (x) { await raw.put(root + o.key, await x.arrayBuffer(), { httpMetadata: x.httpMetadata, customMetadata: x.customMetadata }); } await raw.delete(o.key); moved++; }
+  }
+  if (!moved) await raw.put(root + '_demenage-fini', String(Date.now()));
+}
 /* Qui appeler, écrit dans les messages aux clients : les deux noms et numéros que les clients connaissent. */
 const CONTACT = 'Mandiaye MBOW 77 948 36 90 ou Abdoulaye MBOW 77 537 40 30';
 const contact = v => clean(String(v || '').replace(/[^\dA-Za-zÀ-ÿ ,.'-]/g, ' '), 80) || CONTACT;
@@ -1834,8 +1873,9 @@ async function aiTick(env) {
 }
 
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(autoTick(env)); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); },
+  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); },
   async fetch(req, env, ctx) {
+    env = vault(env);
     const origin = req.headers.get('Origin') || '';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
     const url = new URL(req.url);
