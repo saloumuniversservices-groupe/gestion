@@ -1,4 +1,38 @@
 /* Gestion SU — étape 1 : connexion, équipe (invitations, rôles, retrait), journal, tableau de bord. */
+/* Heure du logiciel : toujours l'heure exacte de Dakar, même si l'appareil a une mauvaise heure ou un mauvais fuseau.
+   1) L'écart avec l'heure du serveur est mesuré (voir checkClock) et gardé : Date.now() et new Date() le corrigent.
+   2) Le logiciel compte toujours à l'heure de Dakar (GMT, sans heure d'été) : heures, jours et dates affichés ne dépendent plus du fuseau de l'appareil. */
+(function () {
+  if (typeof Reflect === 'undefined' || !window.Intl) return;
+  var RD = Date, P = RD.prototype, off = 0;
+  try { off = +localStorage.getItem('su_skew') || 0; } catch (e) {}
+  var LOCAL_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+  function SD() {
+    var a = [].slice.call(arguments);
+    if (!new.target) return new SD().toString();
+    if (!a.length) return Reflect.construct(RD, [RD.now() + off], new.target);
+    if (a.length >= 2) return Reflect.construct(RD, [RD.UTC.apply(null, a)], new.target);
+    if (typeof a[0] === 'string' && LOCAL_ISO.test(a[0])) return Reflect.construct(RD, [a[0] + 'Z'], new.target);
+    return Reflect.construct(RD, a, new.target);
+  }
+  SD.prototype = P; SD.UTC = RD.UTC; SD.parse = function (x) { return typeof x === 'string' && LOCAL_ISO.test(x) ? RD.parse(x + 'Z') : RD.parse(x); };
+  SD.now = function () { return RD.now() + off; };
+  ['FullYear', 'Month', 'Date', 'Day', 'Hours', 'Minutes', 'Seconds', 'Milliseconds'].forEach(function (k) {
+    P['get' + k] = P['getUTC' + k]; if (k !== 'Day') P['set' + k] = P['setUTC' + k];
+  });
+  P.getTimezoneOffset = function () { return 0; };
+  var DZ = 'Africa/Dakar', withZ = function (o) { o = Object.assign({}, o || {}); if (!o.timeZone) o.timeZone = DZ; return o; };
+  var tls = P.toLocaleString, tld = P.toLocaleDateString, tlt = P.toLocaleTimeString;
+  P.toLocaleString = function (l, o) { return tls.call(this, l, withZ(o)); };
+  P.toLocaleDateString = function (l, o) { return tld.call(this, l, withZ(o)); };
+  P.toLocaleTimeString = function (l, o) { return tlt.call(this, l, withZ(o)); };
+  var DTF = Intl.DateTimeFormat;
+  var NDTF = function (l, o) { return new DTF(l, withZ(o)); };
+  NDTF.prototype = DTF.prototype; NDTF.supportedLocalesOf = DTF.supportedLocalesOf;
+  Intl.DateTimeFormat = NDTF;
+  window.Date = SD;
+  window.SU_CLOCK = { real: RD, get: function () { return off; }, set: function (ms) { off = ms; try { if (ms) localStorage.setItem('su_skew', String(ms)); else localStorage.removeItem('su_skew'); } catch (e) {} } };
+})();
 (function () {
   'use strict';
 
@@ -56,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '269'; window.SU_V = APP_V;
+  var APP_V = '270'; window.SU_V = APP_V;
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); else { var rk = 'su_rl' + j.v; if (!sessionStorage.getItem(rk)) { sessionStorage.setItem(rk, '1'); location.replace(location.pathname + '?v=' + j.v + '&r=' + Date.now() + location.hash); } } }
@@ -67,14 +101,16 @@
   /* Horloge de l'appareil : si elle est fausse de plus de 5 minutes, les heures notées (atelier, ventes) seraient fausses.
      On compare avec l'heure du serveur et on prévient en haut de l'écran. */
   function checkClock() {
-    var t0 = Date.now();
+    var C = window.SU_CLOCK, RD = C ? C.real : Date, t0 = RD.now();
     fetch('version.json?c=' + t0, { method: 'HEAD', cache: 'no-store' }).then(function (r) {
-      var h = r.headers.get('date'); if (!h) return; var srv = new Date(h).getTime(); if (!srv) return;
-      var diff = Math.round((t0 + (Date.now() - t0) / 2 - srv) / 60000), b = document.getElementById('suClock');
-      if (Math.abs(diff) < 5) { if (b) b.remove(); return; }
-      if (!b) { b = document.createElement('div'); b.id = 'suClock'; b.setAttribute('role', 'alert'); b.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:9999;background:#b42318;color:#fff;font-size:14px;line-height:1.35;padding:8px 12px;text-align:center'; document.body.appendChild(b); }
-      var m = Math.abs(diff), txt = m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min';
-      b.textContent = 'L\'heure de cet appareil est fausse (' + txt + (diff < 0 ? ' de retard' : ' d\'avance') + '). Réglez la date et l\'heure sur « automatique », fuseau Dakar (GMT), pour que les heures notées soient justes.';
+      var h = r.headers.get('date'); if (!h) return; var srv = RD.parse(h); if (!srv) return;
+      var skew = Math.round(srv + 500 - (t0 + (RD.now() - t0) / 2));
+      if (C) C.set(Math.abs(skew) >= 60000 ? skew : 0);
+      var m = Math.round(Math.abs(skew) / 60000), b = document.getElementById('suClock');
+      if (m < 5) { if (b) b.remove(); return; }
+      if (!b) { b = document.createElement('div'); b.id = 'suClock'; b.setAttribute('role', 'status'); b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:10px;z-index:9999;max-width:min(560px,94vw);background:#fbefd9;color:#6b4204;border:1px solid #efd9a8;border-radius:10px;font-size:13px;line-height:1.35;padding:7px 12px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:pointer'; b.title = 'Toucher pour fermer'; b.onclick = function () { b.remove(); }; document.body.appendChild(b); }
+      var txt = m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min';
+      b.textContent = 'L\'horloge de cet appareil est fausse (' + txt + (skew > 0 ? ' de retard' : ' d\'avance') + ') : le logiciel utilise l\'heure exacte de Dakar. Vous pouvez quand même régler l\'appareil sur « heure automatique ».';
     }).catch(function () {});
   }
   checkClock();
