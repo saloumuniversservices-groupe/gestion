@@ -152,12 +152,36 @@ async function saveMedia(env, key, mid) {
     await env.MEDIA.put('wa-media/' + key + '/' + mid, f.body, { httpMetadata: { contentType: String(j.mime_type || 'application/octet-stream').split(';')[0] } });
   } catch (e) {}
 }
+async function metaSig(secret, body, head) {
+  try {
+    const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const mac = new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(body)));
+    const hex = 'sha256=' + [...mac].map(b => b.toString(16).padStart(2, '0')).join('');
+    if (hex.length !== head.length) return false;
+    let d = 0; for (let i = 0; i < hex.length; i++) d |= hex.charCodeAt(i) ^ head.charCodeAt(i);
+    return d === 0;
+  } catch (e) { return false; }
+}
+async function sigNote(env, ok) {
+  try {
+    const o = await env.MEDIA.get('wa-log/_signature.json'); const c = o ? await o.json() : { ok: 0, faux: 0 };
+    if (ok) { c.ok++; c.lastOk = Date.now(); } else { c.faux++; c.lastFaux = Date.now(); }
+    await env.MEDIA.put('wa-log/_signature.json', JSON.stringify(c), { httpMetadata: { contentType: 'application/json' } });
+  } catch (e) {}
+}
 async function waHook(req, env, url, ctx) {
   const key = await hookKey(env);
   if (!env.WA_TOKEN || url.pathname !== '/wa/hook/' + key) return new Response('introuvable', { status: 404 });
   if (req.method === 'GET') return new Response(url.searchParams.get('hub.mode') === 'subscribe' ? (url.searchParams.get('hub.challenge') || '') : 'ok', { status: 200 });
   if (req.method !== 'POST') return new Response('ok');
   const body = await req.text(); if (body.length > 200000) return new Response('ok');
+  // Signature de Meta (X-Hub-Signature-256) : prouve que le message vient vraiment de Meta.
+  // Avec la clé secrète META_SECRET : on vérifie et on note le résultat ; avec META_STRICT = 1, un faux message est refusé.
+  if (env.META_SECRET) {
+    const sig = await metaSig(env.META_SECRET, body, req.headers.get('x-hub-signature-256') || '');
+    if (ctx) ctx.waitUntil(sigNote(env, sig));
+    if (!sig && env.META_STRICT === '1') return new Response('ok');
+  }
   let j; try { j = JSON.parse(body); } catch (e) { return new Response('ok'); }
   const ev = [];
   (j.entry || []).forEach(e => (e.changes || []).forEach(c => {
@@ -622,6 +646,7 @@ async function waRoutes(req, env, url, origin) {
       const p = String(url.searchParams.get('path') || ''); if (!/^[A-Za-z0-9_\/?=&,.{}()-]{1,300}$/.test(p) || /access_token/i.test(p)) return out({ error: 'chemin' }, 400, origin);
       const r = await g(p); return out(r.data, r.ok ? 200 : 502, origin);
     }
+    if (url.pathname === '/wa/setup/sig') { const o = await env.MEDIA.get('wa-log/_signature.json'); return out({ cle: !!env.META_SECRET, strict: env.META_STRICT === '1', compte: o ? await o.json() : null }, 200, origin); }
     if (url.pathname === '/wa/setup/hook') return out({ url: url.origin + '/wa/hook/' + (await hookKey(env)), verify: 'saloum' }, 200, origin);
     if (req.method === 'POST' && url.pathname === '/wa/setup/subscribe') {
       const wid = String(b.wabaId || env.WA_WABA_ID || '').replace(/\D/g, ''); if (!wid) return out({ error: 'compte' }, 400, origin);
