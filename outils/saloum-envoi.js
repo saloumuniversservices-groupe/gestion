@@ -279,7 +279,9 @@ async function privRoot(env) {
   if (!r) { const b = crypto.getRandomValues(new Uint8Array(20)); await raw.put('priv/' + [...b].map(x => x.toString(16).padStart(2, '0')).join('') + '/_coffre', String(Date.now())); r = await find(); }
   PRIV_ROOT = r; return r;
 }
+let CUR_ENV = null; /* le relais lit les réglages avec son compte de service (ils ne sont plus publics) */
 function vault(env) {
+  if (env) CUR_ENV = env;
   if (!env || !env.MEDIA || env.__vault) return env; const raw = env.MEDIA;
   const m = async k => PRIV.test(k) ? (await privRoot(env)) + k : k;
   const V = {
@@ -411,7 +413,7 @@ async function autoBatch(env, W, st, manual) {
 }
 async function autoTick(env) {
   if (!env.GCP_SA || !env.WA_TOKEN) return;
-  const W = waConf(await fsGet('settings/options')), t = dakarNow(), st = await autoState(env);
+  const W = waConf(await fsGet('settings/options', await saToken(CUR_ENV))), t = dakarNow(), st = await autoState(env);
   if (st.day === t.day && st.finished && !st.manualOnly) return;           // déjà fait aujourd'hui
   if (!(st.day === t.day && !st.finished) && !autoDue(W, t)) return;        // ni en cours, ni l'heure
   try { await autoBatch(env, W, st.day === t.day ? st : {}, false); }
@@ -507,7 +509,7 @@ async function waRoutes(req, env, url, origin) {
   if (url.pathname.startsWith('/wa/auto/')) {
     const ro = await waRole(who.email, tok), boss = OWNERS.includes(who.email.toLowerCase());
     if (!ro.read) return out({ error: 'refusé' }, 403, origin);
-    const W = waConf(await fsGet('settings/options'));
+    const W = waConf(await fsGet('settings/options', await saToken(CUR_ENV)));
     if (req.method === 'GET' && url.pathname === '/wa/auto/status') return out({ key: !!env.GCP_SA, on: !!W.on, state: await autoState(env) }, 200, origin);
     if (!boss) return out({ error: 'refusé' }, 403, origin);
     if (!env.GCP_SA) return out({ error: 'clé Google pas encore installée' }, 503, origin);
@@ -1149,7 +1151,7 @@ function aiStep(r) {
   return { st, done: i >= AI_FLOW.length, now: i < AI_FLOW.length ? AI_FLOW[i][1] : 'Terminé', last: i > 0 ? AI_FLOW[i - 1][1] : '' };
 }
 const aiDay = ts => ts ? new Date(ts).toLocaleDateString('fr-FR', { timeZone: 'Africa/Dakar', weekday: 'long', day: 'numeric', month: 'long' }) : '';
-async function aiConf() { const f = await fsGet('settings/options'); const a = (f && f.ai && fsVal(f.ai)) || {}; return { on: !!a.on, mode: a.mode === 'tous' ? 'tous' : 'test', test: (a.test || []).map(keyOfPhone).filter(Boolean), open: a.open != null ? +a.open : 8, close: a.close != null ? +a.close : 19, days: Array.isArray(a.days) && a.days.length ? a.days.map(Number) : [1, 2, 3, 4, 5, 6], rules: String(a.rules || '').slice(0, 1500), boss: keyOfPhone(a.boss || AI_BOSS_NUM) }; }
+async function aiConf() { const f = await fsGet('settings/options', await saToken(CUR_ENV)); const a = (f && f.ai && fsVal(f.ai)) || {}; return { on: !!a.on, mode: a.mode === 'tous' ? 'tous' : 'test', test: (a.test || []).map(keyOfPhone).filter(Boolean), open: a.open != null ? +a.open : 8, close: a.close != null ? +a.close : 19, days: Array.isArray(a.days) && a.days.length ? a.days.map(Number) : [1, 2, 3, 4, 5, 6], rules: String(a.rules || '').slice(0, 1500), boss: keyOfPhone(a.boss || AI_BOSS_NUM) }; }
 /* Heure de Dakar (UTC+0) : l'atelier est-il ouvert ? Et quand rouvre-t-il ? */
 function aiOpen(C, t) { const d = new Date(t || Date.now()), h = d.getUTCHours() + d.getUTCMinutes() / 60; return C.days.indexOf(d.getUTCDay()) >= 0 && h >= C.open && h < C.close; }
 function aiNextOpen(C) { const DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']; const d = new Date(), h = d.getUTCHours(); for (let i = 0; i < 8; i++) { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + i, C.open)); if (C.days.indexOf(x.getUTCDay()) >= 0 && (i > 0 || h < C.open)) return (i === 0 ? 'ce matin' : i === 1 ? 'demain matin' : DAYS[x.getUTCDay()] + ' matin') + ' à partir de ' + C.open + ' h'; } return 'dès l\'ouverture'; }
@@ -1650,7 +1652,7 @@ async function aiKeepTasks(env, C) {
   const en = Object.keys(last).filter(k => last[k].x && now - last[k].x > 182 * 864e5 && now - last[k].x <= 183 * 864e5).map(k => ({ key: k, name: last[k].name, car: last[k].car }));
   if (en.length) await aiTaskNew(env, C, { kind: 'entretien', title: 'Rappel d\'entretien (6 mois)', preview: aiListPreview('Ces clients ne sont pas revenus depuis 6 mois. Je leur propose un petit contrôle :', en), ok: 'leur envoyer le rappel', payload: { items: en.slice(0, 40) } });
   /* Relances d'impayés, chaque jeudi, seulement si les rappels automatiques du logiciel sont éteints (pour ne jamais relancer deux fois). */
-  if (d.getUTCDay() === 4) { const W = waConf(await fsGet('settings/options')); if (!W.on) { const q = await autoQueue(env, Object.assign({}, W, { scope: 'retard', skip: 7 })); if (q.length) await aiTaskNew(env, C, { kind: 'relance', title: 'Relances d\'impayés', preview: aiListPreview('Ces clients doivent de l\'argent depuis plus de 30 jours. Je leur envoie un petit rappel amical :', q), ok: 'leur envoyer le rappel', payload: { items: q.slice(0, 40).map(c => ({ key: c.key, name: c.name, due: Math.round(c.due), late: c.late, count: c.count })) } }); } }
+  if (d.getUTCDay() === 4) { const W = waConf(await fsGet('settings/options', await saToken(CUR_ENV))); if (!W.on) { const q = await autoQueue(env, Object.assign({}, W, { scope: 'retard', skip: 7 })); if (q.length) await aiTaskNew(env, C, { kind: 'relance', title: 'Relances d\'impayés', preview: aiListPreview('Ces clients doivent de l\'argent depuis plus de 30 jours. Je leur envoie un petit rappel amical :', q), ok: 'leur envoyer le rappel', payload: { items: q.slice(0, 40).map(c => ({ key: c.key, name: c.name, due: Math.round(c.due), late: c.late, count: c.count })) } }); } }
 }
 /* ---------- Tâches préparées par l'assistant, validées par Mandiaye seul, sur son WhatsApp ----------
    L'assistant prépare (réponse à un client, et plus tard devis, facture, commande…) et envoie le détail à Mandiaye.
@@ -1719,7 +1721,7 @@ async function aiTaskDo(env, C, T, t) {
   }
   if (t.kind === 'doc') return 'Fait : noté comme envoyé.';
   if (t.kind === 'suivi' || t.kind === 'entretien' || t.kind === 'relance') {
-    const W = waConf(await fsGet('settings/options')), phoneId = W.phoneId || T.phoneId; let ok = 0, ko = 0; const writes = [], root = FS.replace('https://firestore.googleapis.com/v1/', '');
+    const W = waConf(await fsGet('settings/options', await saToken(CUR_ENV))), phoneId = W.phoneId || T.phoneId; let ok = 0, ko = 0; const writes = [], root = FS.replace('https://firestore.googleapis.com/v1/', '');
     for (const x of t.payload.items) {
       let good = false;
       if (t.kind === 'relance') { const r = await sendReminder(env, phoneId, x.key, x.name, x.due, W.reply || CONTACT, 'assistant'); good = r.ok; if (good) writes.push({ update: { name: root + '/clients/' + x.key, fields: { lastReminder: toFs(Date.now()), reminders: toFs((x.count || 0) + 1), lastReminderBy: toFs('assistant (validé par Mandiaye)') } }, updateMask: { fieldPaths: ['lastReminder', 'reminders', 'lastReminderBy'] } }); }
