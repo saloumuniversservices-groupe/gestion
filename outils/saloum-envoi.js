@@ -671,6 +671,11 @@ async function waRoutes(req, env, url, origin) {
           { type: 'FOOTER', text: 'Saloum Univers Services Groupe' }] });
         return out(r4.ok ? { ok: true, id: r4.data.id, status: r4.data.status } : { error: err(r4) }, r4.ok ? 200 : 502, origin);
       }
+      if (b.which === 'suivi' || b.which === 'entretien') {
+        const sv = b.which === 'suivi', r7 = await g(f.waba.id + '/message_templates', 'POST', { name: sv ? 'suivi_reparation' : 'rappel_entretien', language: 'fr', category: sv ? 'UTILITY' : 'MARKETING', components: [
+          { type: 'BODY', text: sv ? SUIVI_TEXT : ENTR_TEXT, example: { body_text: [['Moussa Diop', 'BMW X5']] } }, { type: 'FOOTER', text: 'Saloum Automobile' }] });
+        return out(r7.ok ? { ok: true, id: r7.data.id, status: r7.data.status } : { error: err(r7) }, r7.ok ? 200 : 502, origin);
+      }
       if (b.which === 'tache') {
         const r6 = await g(f.waba.id + '/message_templates', 'POST', { name: 'tache_attente', language: 'fr', category: 'UTILITY', components: [
           { type: 'BODY', text: TACHE_TEXT, example: { body_text: [['Mandiaye', '2']] } }, { type: 'FOOTER', text: 'Saloum Automobile' }] });
@@ -1541,6 +1546,30 @@ async function aiMorning(env, C) {
   await aiToBoss(env, C, T, txt); await aiSave(env, '_taches', T);
   await aiBoss(env, { boss: true }, 'Le point du matin', txt.slice(0, 300));
 }
+/* ---------- Garder les clients : relances d'impayés, nouvelles après réparation, rappels d'entretien (tout après le « OK » de Mandiaye) ---------- */
+const SUIVI_TEXT = 'Bonjour {{1}},\nVotre véhicule {{2}} est sorti de notre atelier il y a quelques jours. Tout se passe bien ?\nSi vous avez la moindre question ou remarque, répondez simplement à ce message.';
+const ENTR_TEXT = 'Bonjour {{1}},\nCela fait un moment que votre {{2}} n\'est pas passé chez nous. Un petit contrôle (vidange, freins, niveaux) protège votre véhicule et évite les grosses pannes.\nRépondez à ce message pour prendre rendez-vous.';
+async function aiTpl(env, phoneId, to, name, params, text) {
+  const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name, language: { code: 'fr' }, components: [{ type: 'body', parameters: params.map(t => ({ type: 'text', text: String(t) })) }] } }) });
+  const d = await r.json().catch(() => ({})); if (!r.ok) return false;
+  await waNote(env, { k: 'out', id: (d.messages && d.messages[0] && d.messages[0].id) || '', to, text: fill(text, params), by: 'assistant', tpl: name, t: Math.floor(Date.now() / 1000) }); return true;
+}
+function aiListPreview(intro, l) { return intro + '\n\n' + l.slice(0, 40).map(x => '• ' + x.name + (x.car ? ' – ' + x.car : '') + (x.due ? ' – doit ' + fmtF(x.due) + ' F' + (x.late ? ' (depuis ' + x.late + ' j)' : '') : '')).join('\n') + (l.length > 40 ? '\n… et ' + (l.length - 40) + ' autres (ils seront faits la fois suivante)' : ''); }
+async function aiKeepTasks(env, C) {
+  const d = new Date(), day = d.toISOString().slice(0, 10), K = await aiConv(env, '_garder'); if (K.day === day) return; K.day = day; await aiSave(env, '_garder', K);
+  const tok = await saToken(env), reps = await fsQuery(tok, 'repairs', ['clientKey', 'clientName', 'plate', 'brand', 'model', 'exit', 'steps', 'status']), now = Date.now();
+  const exitOf = r => +((r.exit && r.exit.at) || (r.steps && r.steps.sortie && r.steps.sortie.at) || 0);
+  /* Nouvelles 3 jours après la sortie. */
+  const fu = reps.filter(r => r.status !== 'annulee' && /^\d{11,15}$/.test(String(r.clientKey || ''))).filter(r => { const x = exitOf(r); return x && now - x > 3 * 864e5 && now - x <= 4 * 864e5; })
+    .map(r => ({ key: r.clientKey, name: r.clientName || 'client', car: [r.brand, r.model].filter(Boolean).join(' ') || r.plate || 'votre véhicule' }));
+  if (fu.length) await aiTaskNew(env, C, { kind: 'suivi', title: 'Prendre des nouvelles après réparation', preview: aiListPreview('Ces clients ont récupéré leur véhicule il y a 3 jours. Je leur demande si tout va bien :', fu), ok: 'leur envoyer le message', payload: { items: fu.slice(0, 40) } });
+  /* Rappel d'entretien : dernier passage il y a 6 mois (une seule fois par client). */
+  const last = {}; reps.forEach(r => { const k = String(r.clientKey || ''); if (!/^\d{11,15}$/.test(k) || r.status === 'annulee') return; const x = exitOf(r) || 0; if (!last[k] || x > last[k].x) last[k] = { x, name: r.clientName || 'client', car: [r.brand, r.model].filter(Boolean).join(' ') || r.plate || 'véhicule' }; });
+  const en = Object.keys(last).filter(k => last[k].x && now - last[k].x > 182 * 864e5 && now - last[k].x <= 183 * 864e5).map(k => ({ key: k, name: last[k].name, car: last[k].car }));
+  if (en.length) await aiTaskNew(env, C, { kind: 'entretien', title: 'Rappel d\'entretien (6 mois)', preview: aiListPreview('Ces clients ne sont pas revenus depuis 6 mois. Je leur propose un petit contrôle :', en), ok: 'leur envoyer le rappel', payload: { items: en.slice(0, 40) } });
+  /* Relances d'impayés, chaque jeudi, seulement si les rappels automatiques du logiciel sont éteints (pour ne jamais relancer deux fois). */
+  if (d.getUTCDay() === 4) { const W = waConf(await fsGet('settings/options')); if (!W.on) { const q = await autoQueue(env, Object.assign({}, W, { scope: 'retard', skip: 7 })); if (q.length) await aiTaskNew(env, C, { kind: 'relance', title: 'Relances d\'impayés', preview: aiListPreview('Ces clients doivent de l\'argent depuis plus de 30 jours. Je leur envoie un petit rappel amical :', q), ok: 'leur envoyer le rappel', payload: { items: q.slice(0, 40).map(c => ({ key: c.key, name: c.name, due: Math.round(c.due), late: c.late, count: c.count })) } }); } }
+}
 /* ---------- Tâches préparées par l'assistant, validées par Mandiaye seul, sur son WhatsApp ----------
    L'assistant prépare (réponse à un client, et plus tard devis, facture, commande…) et envoie le détail à Mandiaye.
    Mandiaye répond « OK 12 » (faire), « NON 12 » (annuler) ou « 12 » suivi de sa correction (l'assistant refait et remontre).
@@ -1599,6 +1628,18 @@ async function aiTaskDo(env, C, T, t) {
     return 'Enregistré : rendez-vous ' + aiDay(Date.parse(p.date + 'T12:00:00Z')) + ' à ' + p.time + sent + '.';
   }
   if (t.kind === 'doc') return 'Fait : noté comme envoyé.';
+  if (t.kind === 'suivi' || t.kind === 'entretien' || t.kind === 'relance') {
+    const W = waConf(await fsGet('settings/options')), phoneId = W.phoneId || T.phoneId; let ok = 0, ko = 0; const writes = [], root = FS.replace('https://firestore.googleapis.com/v1/', '');
+    for (const x of t.payload.items) {
+      let good = false;
+      if (t.kind === 'relance') { const r = await sendReminder(env, phoneId, x.key, x.name, x.due, W.reply || CONTACT, 'assistant'); good = r.ok; if (good) writes.push({ update: { name: root + '/clients/' + x.key, fields: { lastReminder: toFs(Date.now()), reminders: toFs((x.count || 0) + 1), lastReminderBy: toFs('assistant (validé par Mandiaye)') } }, updateMask: { fieldPaths: ['lastReminder', 'reminders', 'lastReminderBy'] } }); }
+      else good = await aiTpl(env, phoneId, x.key, t.kind === 'suivi' ? 'suivi_reparation' : 'rappel_entretien', [x.name, x.car], t.kind === 'suivi' ? SUIVI_TEXT : ENTR_TEXT);
+      if (good) ok++; else ko++;
+    }
+    if (writes.length) { const tok = await saToken(env); await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes }) }); }
+    if (!ok && ko) return 'L\'envoi n\'a pas marché (' + ko + ' échec' + (ko > 1 ? 's' : '') + '). Le message n\'est peut-être pas encore accepté par Meta. Réessayez plus tard avec « OK ' + t.id + ' ».';
+    return 'Fait : ' + ok + ' message' + (ok > 1 ? 's' : '') + ' envoyé' + (ok > 1 ? 's' : '') + (ko ? ', ' + ko + ' échec' + (ko > 1 ? 's' : '') : '') + '.';
+  }
   if (t.kind === 'commande') {
     const o = t.payload; if (!o.supId) return 'Choisissez d\'abord le fournisseur : répondez « ' + t.id + ' fournisseur Nom ».';
     o.lines = o.lines.filter(l => l.qty > 0); if (!o.lines.length) return 'Aucune quantité à commander.';
@@ -1635,6 +1676,11 @@ async function aiTaskFix(env, C, T, t, fix) {
     if (R.client_nom) d.client.name = String(R.client_nom).slice(0, 80); if (R.client_tel) { d.client.phone = String(R.client_tel).slice(0, 25); d.to = d.to || keyOfPhone(R.client_tel); } if (R.vehicule) d.vehicle = String(R.vehicule).slice(0, 80);
     t.preview = aiDevisPreview(d); t.missing = d.lines.filter(l => !(l.price > 0)).map(l => l.name + ' : prix à donner');
     if (!d.client.phone && !d.to) t.missing.push('numéro du client');
+  } else if (t.kind === 'suivi' || t.kind === 'entretien' || t.kind === 'relance') {
+    const FX = { name: 'garder', description: 'Les clients à garder.', input_schema: { type: 'object', properties: { garder: { type: 'array', items: { type: 'string' }, description: 'numéros (key) des clients à garder' } }, required: ['garder'] } };
+    const R = await aiTool(env, 'Tu appliques la correction de Mandiaye à la liste de clients : enlève ceux qu\'il demande d\'enlever, garde tous les autres.', 'LISTE : ' + JSON.stringify(t.payload.items.map(x => ({ key: x.key, nom: x.name }))) + '\nCORRECTION : « ' + fix + ' »', FX);
+    const keep = new Set((R.garder || []).map(String)); t.payload.items = t.payload.items.filter(x => keep.has(String(x.key)));
+    t.preview = aiListPreview(t.preview.split('\n\n')[0], t.payload.items);
   } else if (t.kind === 'commande' || t.kind === 'fourn') {
     const o = t.payload, tok = await saToken(env), sups = await fsQuery(tok, 'suppliers', ['name', 'phone']);
     const FX = { name: 'corriger', description: 'La commande corrigée.', input_schema: { type: 'object', properties: { fournisseur: { type: 'string', description: 'nom du fournisseur si Mandiaye le change, sinon vide' },
@@ -1694,6 +1740,7 @@ async function aiTick(env) {
   { const T = await aiTasks(env), later = Object.values(T.l).filter(t => t.status === 'attente' && t.later);
     if (later.length) { for (const t of later) { if (await aiToBoss(env, C, T, aiTaskText(t))) { t.later = false; t.shown = true; } else break; } await aiSave(env, '_taches', T); } }
   try { await aiMorning(env, C); } catch (e) {}
+  try { await aiKeepTasks(env, C); } catch (e) {}
   { const d = new Date(), wk = d.toISOString().slice(0, 10), K = await aiConv(env, '_commande'); if (d.getUTCDay() === 1 && K.day !== wk && env.ANTHROPIC_KEY) { K.day = wk; await aiSave(env, '_commande', K); try { await aiOrderTasks(env, C); } catch (e) {} } }
   const Q = await aiConv(env, '_etapes');
   if ((Q.l || []).length) { const l = Q.l; Q.l = []; await aiSave(env, '_etapes', Q); for (const x of l.slice(-20)) { if (Date.now() - x.at < 3 * 864e5) { try { await aiStepGo(env, x.id, x.step, true); } catch (e) {} } } }
