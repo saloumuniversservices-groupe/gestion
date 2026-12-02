@@ -1468,9 +1468,9 @@ function aiOrderPreview(o) {
   return 'Fournisseur : ' + (o.supName || 'à choisir') + '\n\n' + o.lines.slice(0, 40).map(l => '• ' + l.name + (l.ref ? ' (réf. ' + l.ref + ')' : '') + ' × ' + l.qty + ' — achat ' + (l.cost ? fmtF(l.cost) + ' F' + (l.src ? ' [' + l.src + ']' : '') : '?') + (l.stock != null ? ' (en stock ' + l.stock + ', vendu 30 j : ' + l.sold + ')' : '')).join('\n') + (o.lines.length > 40 ? '\n… et ' + (o.lines.length - 40) + ' autres' : '') + '\n\nTotal achat : ' + fmtF(tot) + ' F';
 }
 function aiOrderMissing(o) { const m = []; if (!o.supId) m.push('fournisseur à choisir (répondez par exemple « N fournisseur Nom »)'); const z = o.lines.filter(l => !(l.cost > 0)); if (z.length) m.push('prix d\'achat inconnu pour : ' + z.slice(0, 6).map(l => l.name).join(', ') + (z.length > 6 ? '…' : '')); return m; }
-async function aiOrderTasks(env, C) {
+async function aiOrderTasks(env, C, asked) {
   const R = await aiReorder(env); if (!R.groups.length) return 0;
-  for (const g of R.groups.slice(0, 6)) await aiTaskNew(env, C, { kind: 'commande', title: 'Commande ' + (g.supName ? 'chez ' + g.supName : 'de pièces (fournisseur à choisir)'), preview: aiOrderPreview(g), missing: aiOrderMissing(g), ok: 'créer l\'achat commandé et préparer le message au fournisseur', payload: g });
+  for (const g of R.groups.slice(0, 6)) await aiTaskNew(env, C, { asked: !!asked, kind: 'commande', title: 'Commande ' + (g.supName ? 'chez ' + g.supName : 'de pièces (fournisseur à choisir)'), preview: aiOrderPreview(g), missing: aiOrderMissing(g), ok: 'créer l\'achat commandé et préparer le message au fournisseur', payload: g });
   return Math.min(6, R.groups.length);
 }
 async function aiCostUpdate(env, list) {
@@ -1567,7 +1567,7 @@ async function aiReview(env, C) {
 }
 /* ---------- Le point du matin pour Mandiaye, à l'ouverture ---------- */
 async function aiMorning(env, C) {
-  const day = new Date().toISOString().slice(0, 10), K = await aiConv(env, '_matin'); if (K.day === day) return; K.day = day; await aiSave(env, '_matin', K);
+  const day = new Date().toISOString().slice(0, 10), K = await aiConv(env, '_matin'); if (K.day === day || new Date().getUTCHours() > C.open + 2) return; K.day = day; await aiSave(env, '_matin', K);
   const tok = await saToken(env);
   const [apts, reps, sales, pays] = await Promise.all([fsQueryCmp(tok, 'appointments', ['clientName', 'time', 'status', 'motif', 'vehicle'], 'date', 'EQUAL', day), fsQuery(tok, 'repairs', ['no', 'plate', 'brand', 'model', 'status', 'steps', 'flow', 'reception', 'exit', 'clientName', 'createdAt']), fsQuery(tok, 'sales', ['total', 'status'], ['pay', 'credit']), fsQuery(tok, 'payments', ['saleId', 'amount'])]);
   const ready = reps.filter(r => r.status !== 'annulee' && !r.exit).filter(r => { const s = aiStep(r); return !s.done && /Facture|Sorti/.test(s.now); });
@@ -1640,7 +1640,7 @@ async function aiTaskNew(env, C, t) {
   const T = await aiTasks(env); T.seq = (T.seq || 0) + 1; t.id = T.seq; t.at = Date.now(); t.status = 'attente';
   T.l[t.id] = t; const ids = Object.keys(T.l).map(Number).sort((a, b) => a - b); ids.slice(0, Math.max(0, ids.length - 60)).forEach(i => delete T.l[i]);
   /* Ce qui peut attendre (commandes, relances, suivis, rappels) part en paquet 3 fois par jour ; ce qui concerne un client qui attend, ou l'urgent, part tout de suite. */
-  t.batch = AI_BATCH.indexOf(t.kind) >= 0 && !/^URGENT/.test(t.title);
+  t.batch = AI_BATCH.indexOf(t.kind) >= 0 && !/^URGENT/.test(t.title) && !t.asked; delete t.asked;
   if (!t.batch && aiOpen(C)) t.shown = await aiToBoss(env, C, T, aiTaskText(t)); t.later = !t.shown;
   await aiSave(env, '_taches', T); return t.id;
 }
@@ -1765,7 +1765,7 @@ async function aiBossIn(env, m, phoneId, C) {
     try { await aiTaskFix(env, C, T, t, mm[2]); t.fixN = (t.fixN || 0) + 1; t.fixTxt = (t.fixTxt || []).concat([String(mm[2]).slice(0, 200)]).slice(-5); ans = 'Corrigé. Voici la nouvelle version :\n\n' + aiTaskText(t); } catch (e) { ans = 'Je n\'ai pas pu appliquer la correction. Réessayez en quelques mots, ou envoyez le message vous-même.'; }
   } else if (/^(commande|commander|a commander|à commander|stock)\b/i.test(txt) && txt.length < 40) {
     await aiSend(env, phoneId, C.boss, 'Je calcule ce qu\'il faut commander…');
-    try { const k = await aiOrderTasks(env, C); T = await aiTasks(env); ans = k ? '' : 'Rien à commander pour le moment : le stock suit les ventes.'; } catch (e) { ans = 'Je n\'ai pas pu calculer les commandes. Réessayez plus tard.'; }
+    try { const k = await aiOrderTasks(env, C, true); T = await aiTasks(env); ans = k ? '' : 'Rien à commander pour le moment : le stock suit les ventes.'; } catch (e) { ans = 'Je n\'ai pas pu calculer les commandes. Réessayez plus tard.'; }
   } else if ((txt.length > 25 || m.media) && !/^(bonjour|bonsoir|salut|salam|merci|ok)\b[\s!.,]*$/i.test(txt)) {
     /* Mandiaye transmet un message de client (ou une photo) : l'assistant comprend et prépare la tâche. */
     try {
@@ -1794,7 +1794,7 @@ async function aiTick(env) {
     /* Les paquets : à l'ouverture, à 13 h et 2 heures avant la fermeture, un seul message qui regroupe tout ce qui peut attendre. */
     const slot = aiSlots3(C).filter(x => h >= x).pop(), sk = day + '-' + slot, pack = Object.values(T.l).filter(t => t.status === 'attente' && t.later && t.batch);
     if (slot != null && T.pack !== sk && pack.length) {
-      const head = 'Paquet de ' + slot + ' h : ' + pack.length + ' tâche' + (pack.length > 1 ? 's' : '') + ' qui peuvent attendre votre moment.\n\n';
+      const head = 'Paquet de ' + slot + ' h : ' + pack.length + ' tâche' + (pack.length > 1 ? 's qui peuvent' : ' qui peut') + ' attendre votre moment.\n\n';
       let buf = head, ok = true; const parts = [];
       for (const t of pack) { const tx = aiTaskText(t); if ((buf + tx).length > 3500) { parts.push(buf); buf = ''; } buf += tx + '\n\n——————\n\n'; }
       parts.push(buf);
