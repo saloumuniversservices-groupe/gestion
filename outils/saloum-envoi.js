@@ -1147,15 +1147,15 @@ async function aiHandle(env, m, phoneId) {
       res = await aiAsk(env, aiSystem(D, !!D.client), (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + 'Nouveau message du client' + (m.name ? ' (' + m.name + ')' : '') + ' : ' + m.text);
     }
     if (await aiSend(env, phoneId, n, res.reply)) { replied = true; c.msgs.push({ r: 'assistant', t: Date.now(), text: res.reply }); c.count = (c.count || 0) + 1; G.count = (G.count || 0) + 1; await aiSave(env, '_jour', G); }
-    if (res.handoff) { c.handoff = Date.now(); await aiBoss(env, 'Client à reprendre : ' + (m.name || ('+' + n)), (res.reason || 'L\'assistant vous passe la discussion') + ' · « ' + String(m.text || '').slice(0, 90) + ' »'); }
+    if (res.handoff) { c.handoff = Date.now(); await aiBoss(env, 'Un client attend votre réponse : ' + (m.name || ('+' + n)), 'L\'assistant vous confie cette discussion' + (res.reason ? ' (' + res.reason + ')' : '') + '. Message du client : « ' + String(m.text || '').slice(0, 90) + ' »'); }
     await aiSave(env, n, c);
   } catch (e) {
-    /* L'assistant ne peut pas avancer (panne, crédit épuisé…) : le client est prévenu, et Mandiaye et Abdoulaye aussi. */
+    /* L'assistant n'a pas pu répondre lui-même : le client est prévenu poliment, et Mandiaye et Abdoulaye reçoivent un message simple pour reprendre. */
     const why = String(e && e.message || e).slice(0, 300);
     try { await waNote(env, { k: 'ai-erreur', to: m.from, text: why, t: Math.floor(Date.now() / 1000) }); } catch (x) {}
     if (live) {
       try { if (!replied) await aiSend(env, phoneId, keyOfPhone(m.from), 'Merci pour votre message. Je le transmets à Mandiaye MBOW et Abdoulaye MBOW, ils vous répondent très vite.\nL\'assistant de Saloum Automobile'); } catch (x) {}
-      try { await aiBoss(env, 'Assistant bloqué : client à reprendre', (m.name || ('+' + keyOfPhone(m.from))) + ' · « ' + String(m.text || '').slice(0, 80) + ' » · ' + (/credit|billing|402|balance/i.test(why) ? 'crédit Claude épuisé : à recharger' : 'erreur : ' + why.slice(0, 80))); } catch (x) {}
+      try { await aiBoss(env, 'Un client attend votre réponse : ' + (m.name || ('+' + keyOfPhone(m.from))), 'L\'assistant n\'a pas pu répondre lui-même, merci de reprendre la discussion. Message du client : « ' + String(m.text || '').slice(0, 80) + ' »' + (/credit|billing|402|balance/i.test(why) ? '. Pensez à recharger le crédit de l\'assistant.' : '')); } catch (x) {}
     }
   }
 }
