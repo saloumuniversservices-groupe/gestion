@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '277'; window.SU_V = APP_V;
+  var APP_V = '278'; window.SU_V = APP_V;
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); else { var rk = 'su_rl' + j.v; if (!sessionStorage.getItem(rk)) { sessionStorage.setItem(rk, '1'); location.replace(location.pathname + '?v=' + j.v + '&r=' + Date.now() + location.hash); } } }
@@ -117,6 +117,37 @@
     }).catch(function () {});
   }
   checkClock();
+  /* Pièces vendues ces 6 derniers mois (nouveau logiciel + copie de l'ancien) : seules elles déclenchent les alertes « à commander ».
+     Les vieilles pièces jamais redemandées restent dans le stock mais n'encombrent plus les alertes. Calcul une fois par jour, gardé sur l'appareil. */
+  (function () {
+    var KEEP = 183 * 864e5, R = null, busy = null;
+    try { var c = JSON.parse(localStorage.getItem('su_recent') || 'null'); if (c && c.codes) R = c; } catch (e) {}
+    var codeOf = function (id) { return String(id || '').replace(/^sa-/, '').split(' ')[0].trim().toUpperCase(); };
+    window.SU_IS_RECENT = function (p) {
+      if (!R || !p) return true; /* pas encore calculé : on ne cache rien */
+      if (p.createdAt && p.createdAt > Date.now() - KEEP && !p.legacy) return true; /* pièce ajoutée récemment */
+      var set = R.set || (R.set = {}); if (!R.ready) { R.codes.forEach(function (c) { set[c] = 1; }); R.ready = 1; }
+      return !!(set[codeOf(p.id)] || (p.ref && set[String(p.ref).trim().toUpperCase()]));
+    };
+    window.SU_RECENT = function () {
+      var day = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date());
+      if (R && R.day === day) return Promise.resolve(R);
+      if (busy) return busy;
+      var db = window.firebase && firebase.firestore && firebase.firestore(); if (!db) return Promise.resolve(R);
+      var since = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(Date.now() - KEEP)), codes = {}, months = [];
+      for (var m = new Date(Date.now() - KEEP); m <= new Date(); m.setUTCMonth(m.getUTCMonth() + 1, 1)) months.push(m.toISOString().slice(0, 7));
+      var add = function (c) { c = String(c || '').trim().toUpperCase(); if (c) codes[c] = 1; };
+      var news = db.collection('sales').where('day', '>=', since).get().then(function (q) { q.forEach(function (d) { var x = d.data(); if (x.status === 'annulee') return; (x.items || []).forEach(function (i) { if (i.pid) add(codeOf(i.pid)); if (i.ref) add(i.ref); }); }); });
+      var olds = Promise.all(months.map(function (ym) { return db.collection('ownerData').doc('old-sales-' + ym).get().then(function (d) { (d.exists ? d.data().list || [] : []).forEach(function (x) { if (String(x.date || '').slice(0, 10) < since) return; (x.L || []).forEach(function (l) { add(l.code); }); }); }).catch(function () {}); }));
+      busy = Promise.all([news, olds]).then(function () {
+        R = { day: day, codes: Object.keys(codes) }; busy = null;
+        try { localStorage.setItem('su_recent', JSON.stringify(R)); } catch (e) {}
+        return R;
+      }).catch(function () { busy = null; return R; });
+      return busy;
+    };
+    setTimeout(function () { if (window.SU && window.SU.S && window.SU.S.email) window.SU_RECENT(); }, 4000);
+  })();
   setInterval(checkClock, 30 * 60 * 1000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) checkUpdate(); });
 
@@ -901,7 +932,7 @@
       subs.push(db.collection('repairs').where('status', '==', 'terminee').onSnapshot(function (q) { setT('ready', q.size ? { c: 'ok', i: I.wrench, t: q.size + ' véhicule' + (q.size > 1 ? 's' : '') + ' prêt' + (q.size > 1 ? 's' : '') + ' à livrer', s: 'Facturer et prévenir le client', h: '#/atelier' } : null); }, function () {}));
     }
     if (can(['magasinier'])) subs.push(SU_DATA.products.onSnapshot(function (q) {
-      var out = 0; q.forEach(function (d) { var p = d.data(); if (p.unit === 'service' || p.hasVariants) return; var al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0); if (typeof p.qty === 'number' ? p.qty <= al : p.inStock === false) out++; });
+      var out = 0; q.forEach(function (d) { var p = d.data(); if (p.unit === 'service' || p.hasVariants) return; if (!window.SU_IS_RECENT(Object.assign({ id: d.id }, p))) return; var al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0); if (typeof p.qty === 'number' ? p.qty <= al : p.inStock === false) out++; });
       setT('stock', out ? { c: 'warn', i: I.box, t: out + ' pièce' + (out > 1 ? 's' : '') + ' à commander', s: 'Stock épuisé ou presque', h: (window.SU_OPTS || {}).reorder === false ? '#/stock' : '#/achats/commander' } : null);
     }, function () {}));
     if (can(['comptable']) && window.SU_CLIENTS) window.SU_CLIENTS.watchDebts(function (D) {

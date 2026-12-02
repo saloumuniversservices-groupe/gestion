@@ -214,6 +214,7 @@
         var q = S.qtyAt(p, 'Tous les lieux'); if (q === null) return;
         var al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0), v = Math.round((sold[p.id] || 0) * 100) / 100;
         if (!(q <= al || (v > 0 && q < v / 2))) return;
+        if (!v && !window.SU_IS_RECENT(p)) return; /* pas vendue depuis 6 mois : pas à commander */
         var want = Math.max(1, Math.ceil(Math.max(al * 2, v) - q)), L = last[p.id] || {}, k = L.sup || '';
         (groups[k] = groups[k] || []).push({ p: p, q: q, v: v, want: want, cost: L.cost || cost[p.id] || 0 });
       });

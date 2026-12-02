@@ -33,8 +33,8 @@
       }, function () { box.quotes = ''; draw(); }));
     else box.quotes = '';
     a.sub(SU_DATA.products.onSnapshot(function (q) {
-      var r = []; q.forEach(function (d) { if (d.data().hasVariants) return; var p = d.data(), al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0); if (typeof p.qty === 'number' && p.qty <= al) r.push('<a class="item" href="#/stock/' + d.id + '"><span class="grow">' + esc(p.name) + '</span><span class="badge ' + (p.qty <= 0 ? 'out' : 'warn') + '">' + (p.qty <= 0 ? 'rupture' : a.fmt(p.qty) + ' · seuil ' + al) + '</span></a>'); });
-      card('stock', 'Stock à commander', r, '#/stock');
+      var r = []; q.forEach(function (d) { if (d.data().hasVariants) return; if (!window.SU_IS_RECENT(Object.assign({ id: d.id }, d.data()))) return; var p = d.data(), al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0); if (typeof p.qty === 'number' && p.qty <= al) r.push('<a class="item" href="#/stock/' + d.id + '"><span class="grow">' + esc(p.name) + '</span><span class="badge ' + (p.qty <= 0 ? 'out' : 'warn') + '">' + (p.qty <= 0 ? 'rupture' : a.fmt(p.qty) + ' · seuil ' + al) + '</span></a>'); });
+      card('stock', 'Stock à commander', r, '#/achats/commander');
     }, function () { box.stock = ''; draw(); }));
     if (window.SU_CLIENTS && (a.S.owner || can(['comptable'])))
       window.SU_CLIENTS.watchDebts(function (D) {

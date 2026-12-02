@@ -333,7 +333,7 @@
         if (p.unit === 'service') return; var q = st.site ? (p.stock || {})[st.site] : p.qty; if (typeof q !== 'number') return;
         if (q > 0) { sv.c += q * (cost[p.id] || 0); sv.r += q * (p.price || 0); if (p.priceGros) { sv.hasG = true; sv.g += q * p.priceGros; } }
         var al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0);
-        Object.keys(p.stock || {}).forEach(function (s) { if (st.site && s !== st.site) return; var qq = p.stock[s]; if (typeof qq === 'number' && qq <= al && al > 0) alerts.push({ p: p, s: s, q: qq, al: al }); });
+        if (!window.SU_IS_RECENT(p)) return; Object.keys(p.stock || {}).forEach(function (s) { if (st.site && s !== st.site) return; var qq = p.stock[s]; if (typeof qq === 'number' && qq <= al && al > 0) alerts.push({ p: p, s: s, q: qq, al: al }); });
       });
       set('dbSv', '<div class="db-sv" style="--c:#6d4fd8;--b:#f3effd"><span class="db-i" style="background:#6d4fd8;color:#fff">' + (I.cash || '') + '</span><div><div class="small muted">Au prix d\'achat</div><b>' + cfa(sv.c) + '</b></div></div>' +
         '<div class="db-sv" style="--c:#2f6fc4;--b:#ecf3fc"><span class="db-i" style="background:#2f6fc4;color:#fff">' + (I.cart || '') + '</span><div><div class="small muted">Au prix de détail</div><b>' + cfa(sv.r) + '</b></div></div>' +
@@ -464,7 +464,7 @@
     var open0 = open; open = function (on) { var was = !p.hidden; open0(on); if (was && !on) { seen = Date.now(); try { localStorage.setItem('su_al_seen', seen); } catch (e) {} draw(); } };
     b.onclick = function () { open(p.hidden); }; v.onclick = el.querySelector('#dbAlX').onclick = function () { open(false); };
     /* Stock bas, dettes en retard et points à corriger : déjà chargés avec le tableau de bord. */
-    IT.stock = D.products.filter(function (x) { var al = typeof x.alertAt === 'number' ? x.alertAt : (window.SU_DEFAULT_ALERT || 0); return x.unit !== 'service' && typeof x.qty === 'number' && al > 0 && x.qty <= al; })
+    IT.stock = D.products.filter(function (x) { if (!window.SU_IS_RECENT(x)) return false; var al = typeof x.alertAt === 'number' ? x.alertAt : (window.SU_DEFAULT_ALERT || 0); return x.unit !== 'service' && typeof x.qty === 'number' && al > 0 && x.qty <= al; })
       .map(function (x) { var al = typeof x.alertAt === 'number' ? x.alertAt : (window.SU_DEFAULT_ALERT || 0); return { k: 'stock', t: ms(x.updatedAt), title: x.name || x.ref || 'Pièce', sub: 'reste ' + a.fmt(x.qty) + ' · seuil ' + a.fmt(al) + (x.ref ? ' · ' + x.ref : ''), href: '#/stock/' + encodeURIComponent(x.id) }; });
     IT.fix = [].map.call(el.querySelectorAll('#dbFix .item.td.warn b'), function (n) { return { k: 'fix', t: 0, title: n.textContent, sub: '', href: '#dbFix' }; });
     var lim = new Date(Date.now() - 30 * 864e5), lk = key(lim), paid = {};
