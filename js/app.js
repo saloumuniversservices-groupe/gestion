@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '271'; window.SU_V = APP_V;
+  var APP_V = '272'; window.SU_V = APP_V;
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); else { var rk = 'su_rl' + j.v; if (!sessionStorage.getItem(rk)) { sessionStorage.setItem(rk, '1'); location.replace(location.pathname + '?v=' + j.v + '&r=' + Date.now() + location.hash); } } }
@@ -108,6 +108,9 @@
       if (C) C.set(Math.abs(skew) >= 60000 ? skew : 0);
       var m = Math.round(Math.abs(skew) / 60000), b = document.getElementById('suClock');
       if (m < 5) { if (b) b.remove(); return; }
+      /* Message discret : une fois par session, il disparaît seul après 10 secondes (ne cache jamais les boutons). */
+      try { if (sessionStorage.getItem('su_clk')) return; sessionStorage.setItem('su_clk', '1'); } catch (e) {}
+      setTimeout(function () { var x = document.getElementById('suClock'); if (x) x.remove(); }, 10000);
       if (!b) { b = document.createElement('div'); b.id = 'suClock'; b.setAttribute('role', 'status'); b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:10px;z-index:9999;max-width:min(560px,94vw);background:#fbefd9;color:#6b4204;border:1px solid #efd9a8;border-radius:10px;font-size:13px;line-height:1.35;padding:7px 12px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:pointer'; b.title = 'Toucher pour fermer'; b.onclick = function () { b.remove(); }; document.body.appendChild(b); }
       var txt = m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min';
       b.textContent = 'L\'horloge de cet appareil est fausse (' + txt + (skew > 0 ? ' de retard' : ' d\'avance') + ') : le logiciel utilise l\'heure exacte de Dakar. Vous pouvez quand même régler l\'appareil sur « heure automatique ».';
