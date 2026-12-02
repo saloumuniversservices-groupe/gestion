@@ -332,7 +332,10 @@
           var btn = this; btn.disabled = true;
           Promise.all(s.items.map(function (it) { return S().applyMove(it.pid, s.site, 'retour', it.qty, 'Annulation vente ' + s.no, s.no).catch(function () {}); }))
             .then(function () { return a.db.collection('sales').doc(s.id).update({ status: 'annulee', cancelReason: why, cancelBy: a.S.email, cancelAt: Date.now() }); })
-            .then(function () { a.log('annulation', a.myName() + ' a annulé la vente ' + s.no + ' (' + a.fmt(s.total) + ' F) : ' + why); close(); a.toast('Vente annulée'); })
+            .then(function () {
+              /* Vente faite depuis un devis : le devis revient « en attente » (la vente n'a pas eu lieu). */
+              a.db.collection('quotes').where('saleId', '==', s.id).get().then(function (q) { q.forEach(function (d) { d.ref.update({ status: 'attente', saleNo: firebase.firestore.FieldValue.delete(), saleId: firebase.firestore.FieldValue.delete(), backAt: Date.now(), backWhy: 'Vente ' + s.no + ' annulée : ' + why, updatedAt: Date.now(), updatedBy: a.S.email }).catch(function () {}); }); }).catch(function () {});
+              a.log('annulation', a.myName() + ' a annulé la vente ' + s.no + ' (' + a.fmt(s.total) + ' F) : ' + why); close(); a.toast('Vente annulée'); })
             .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
