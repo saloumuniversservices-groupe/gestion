@@ -1397,21 +1397,95 @@ async function aiDevisTask(env, C, src, img, from) {
   const miss = R.missing.slice(); if (!d.client.phone && !d.to) miss.push('numéro du client (pour lui envoyer le devis)');
   return aiTaskNew(env, C, { kind: 'devis', title: 'Devis pour ' + (d.client.name || 'un client'), preview: aiDevisPreview(d), missing: miss, ok: 'enregistrer le devis' + (d.to ? ' et l\'envoyer au client' : ''), payload: d });
 }
-/* Après le « OK » : le devis est enregistré dans le logiciel (même numérotation), puis envoyé au client si WhatsApp le permet. */
-async function aiDevisSave(env, d) {
+/* Créer un document numéroté (même compteur que le logiciel), en une seule opération sûre. */
+async function aiCreateNo(env, counterId, prefix, coll, build) {
   const tok = await saToken(env), year = new Date().getFullYear(), H = { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, root = FS.replace('https://firestore.googleapis.com/v1/', '');
   for (let tries = 0; tries < 3; tries++) {
-    const bt = await (await fetch(FS + ':beginTransaction', { method: 'POST', headers: H, body: '{}' })).json(); const tx = bt.transaction;
-    const g = await fetch(FS + '/counters/devis-' + year + '?transaction=' + encodeURIComponent(tx), { headers: H }); const gj = g.ok ? await g.json() : {}; const n = (gj.fields && fsVal(gj.fields.n) || 0) + 1;
-    const no = 'D' + year + '-' + ('0000' + n).slice(-5), id = 'ia' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const items = d.lines.map(l => ({ pid: l.pid || '', name: l.name, ref: l.ref || '', unit: l.unit || 'piece', qty: l.qty, price: l.price, cat: l.cat || 'bmw', kind: l.kind || 'piece' })), total = items.reduce((t, l) => t + Math.round(l.qty * l.price), 0);
-    const doc = { company: 'SA', sub: { ht: total, tva: 0, rate: 0 }, client: d.client, vehicle: d.vehicle || '', items, total, validDays: 15, no, status: 'attente', by: 'assistant', byName: 'Assistant (validé par Mandiaye)', updatedAt: Date.now(), updatedBy: 'assistant' };
-    const ck = keyOfPhone(d.client.phone || d.to || ''); if (ck.length >= 11) doc.clientKey = ck;
+    const tx = (await (await fetch(FS + ':beginTransaction', { method: 'POST', headers: H, body: '{}' })).json()).transaction;
+    const g = await fetch(FS + '/counters/' + counterId + '?transaction=' + encodeURIComponent(tx), { headers: H }), gj = g.ok ? await g.json() : {}, n = (gj.fields && fsVal(gj.fields.n) || 0) + 1;
+    const no = prefix + year + '-' + ('0000' + n).slice(-5), id = 'ia' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), doc = build(no);
     const fields = toFs(doc).mapValue.fields; fields.at = { timestampValue: new Date().toISOString() };
-    const c = await fetch(FS + ':commit', { method: 'POST', headers: H, body: JSON.stringify({ transaction: tx, writes: [{ update: { name: root + '/counters/devis-' + year, fields: { n: { integerValue: String(n) } } } }, { update: { name: root + '/quotes/' + id, fields }, currentDocument: { exists: false } }] }) });
-    if (c.ok) return { id, no, total };
+    const c = await fetch(FS + ':commit', { method: 'POST', headers: H, body: JSON.stringify({ transaction: tx, writes: [{ update: { name: root + '/counters/' + counterId, fields: { n: { integerValue: String(n) } } } }, { update: { name: root + '/' + coll + '/' + id, fields }, currentDocument: { exists: false } }] }) });
+    if (c.ok) return { id, no, doc };
   }
-  throw new Error('enregistrement du devis refusé');
+  throw new Error('enregistrement refusé');
+}
+async function fsQueryGt(tok, coll, fields, field, iso) {
+  const q = { from: [{ collectionId: coll }], select: { fields: fields.map(f => ({ fieldPath: f })) }, where: { fieldFilter: { field: { fieldPath: field }, op: 'GREATER_THAN', value: { timestampValue: iso } } } };
+  const r = await fetch(FS + ':runQuery', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery: q }) });
+  if (!r.ok) throw new Error('lecture ' + coll + ' ' + r.status);
+  return (await r.json()).filter(x => x.document).map(x => { const o = { id: x.document.name.split('/').pop() }; Object.keys(x.document.fields || {}).forEach(k => { o[k] = fsVal(x.document.fields[k]); }); return o; });
+}
+/* ---------- Commandes de pièces : même calcul que la page « À commander » du logiciel ---------- */
+async function aiReorder(env) {
+  const tok = await saToken(env);
+  const [prods, moves, purs, priv, sups] = await Promise.all([fsQuery(tok, 'products', ['name', 'ref', 'qty', 'alertAt', 'cat', 'unit', 'movedTo']), fsQueryGt(tok, 'stockMoves', ['productId', 'type', 'delta'], 'at', new Date(Date.now() - 30 * 864e5).toISOString()),
+    fsQuery(tok, 'purchases', ['supplierId', 'supplierName', 'items', 'createdAt', 'status']), fsQuery(tok, 'productsPrivate', ['cost']), fsQuery(tok, 'suppliers', ['name', 'phone'])]);
+  const sold = {}, last = {}, cost = {}, S = {};
+  moves.forEach(m => { if ((m.type === 'vente' || m.type === 'sortie') && m.delta < 0) sold[m.productId] = (sold[m.productId] || 0) - m.delta; if (m.type === 'retour' && m.delta > 0) sold[m.productId] = (sold[m.productId] || 0) - m.delta; });
+  purs.forEach(p => { if (p.status === 'annulee') return; (p.items || []).forEach(it => { if (!last[it.pid] || (last[it.pid].at || 0) < (p.createdAt || 0)) last[it.pid] = { sup: p.supplierId, cost: it.cost, at: p.createdAt }; }); });
+  priv.forEach(x => { cost[x.id] = +x.cost || 0; }); sups.forEach(x => { S[x.id] = x; });
+  const G = {};
+  prods.forEach(p => {
+    if (p.cat === 'transport' || p.movedTo === 'patrimoine' || p.unit === 'service' || typeof p.qty !== 'number') return;
+    const q = p.qty, al = typeof p.alertAt === 'number' ? p.alertAt : 3, v = Math.round((sold[p.id] || 0) * 100) / 100;
+    if (!(q <= al || (v > 0 && q < v / 2))) return;
+    const want = Math.max(1, Math.ceil(Math.max(al * 2, v) - q)), L = last[p.id] || {}, k = L.sup || '';
+    (G[k] = G[k] || []).push({ pid: p.id, name: String(p.name || '').slice(0, 120), ref: p.ref || '', cat: p.cat || '', qty: want, cost: +L.cost || cost[p.id] || 0, stock: q, sold: v });
+  });
+  return { groups: Object.keys(G).map(k => ({ supId: k, supName: S[k] ? S[k].name : '', phone: S[k] ? S[k].phone || '' : '', lines: G[k].sort((a, b) => a.stock - b.stock) })).sort((a, b) => (a.supId ? 0 : 1) - (b.supId ? 0 : 1) || b.lines.length - a.lines.length), sups: S };
+}
+function aiOrderPreview(o) {
+  const tot = o.lines.reduce((t, l) => t + Math.round(l.qty * (l.cost || 0)), 0);
+  return 'Fournisseur : ' + (o.supName || 'à choisir') + '\n\n' + o.lines.slice(0, 40).map(l => '• ' + l.name + (l.ref ? ' (réf. ' + l.ref + ')' : '') + ' × ' + l.qty + ' — achat ' + (l.cost ? fmtF(l.cost) + ' F' : '?') + (l.stock != null ? ' (en stock ' + l.stock + ', vendu 30 j : ' + l.sold + ')' : '')).join('\n') + (o.lines.length > 40 ? '\n… et ' + (o.lines.length - 40) + ' autres' : '') + '\n\nTotal achat : ' + fmtF(tot) + ' F';
+}
+function aiOrderMissing(o) { const m = []; if (!o.supId) m.push('fournisseur à choisir (répondez par exemple « N fournisseur Nom »)'); const z = o.lines.filter(l => !(l.cost > 0)); if (z.length) m.push('prix d\'achat inconnu pour : ' + z.slice(0, 6).map(l => l.name).join(', ') + (z.length > 6 ? '…' : '')); return m; }
+async function aiOrderTasks(env, C) {
+  const R = await aiReorder(env); if (!R.groups.length) return 0;
+  for (const g of R.groups.slice(0, 6)) await aiTaskNew(env, C, { kind: 'commande', title: 'Commande ' + (g.supName ? 'chez ' + g.supName : 'de pièces (fournisseur à choisir)'), preview: aiOrderPreview(g), missing: aiOrderMissing(g), ok: 'créer l\'achat commandé et préparer le message au fournisseur', payload: g });
+  return Math.min(6, R.groups.length);
+}
+async function aiCostUpdate(env, list) {
+  if (!list.length) return; const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', '');
+  await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: list.map(x => ({ update: { name: root + '/productsPrivate/' + x.pid, fields: { cost: toFs(x.cost), updatedAt: toFs(Date.now()), updatedBy: toFs('assistant (validé par Mandiaye)') } }, updateMask: { fieldPaths: ['cost', 'updatedAt', 'updatedBy'] } })) }) });
+}
+async function aiPurchase(env, o, note) {
+  const items = o.lines.map(l => ({ pid: l.pid, name: l.name, cat: l.cat || '', qty: l.qty, cost: l.cost })), total = items.reduce((t, l) => t + Math.round(l.qty * l.cost), 0);
+  const acts = {}; items.forEach(i => { const k = i.cat === 'bmw' ? 'auto' : (['agro', 'legumes', 'tilapia'].indexOf(i.cat) >= 0 ? 'agro' : 'commun'); acts[k] = (acts[k] || 0) + Math.round(i.qty * i.cost); });
+  const act = Object.keys(acts).sort((x, y) => acts[y] - acts[x])[0] || 'commun';
+  const r = await aiCreateNo(env, 'achats-' + new Date().getFullYear(), 'A', 'purchases', no => ({ no, supplierId: o.supId, supplierName: o.supName, items, act, total, site: 'Cité Keur Gorgui', invoiceRef: '', status: 'commandee', createdAt: Date.now(), by: 'assistant', byName: 'Assistant (validé par Mandiaye)', fromAssistant: true, note: note || '' }));
+  return { no: r.no, total };
+}
+/* ---------- Messages des fournisseurs ---------- */
+const AI_SUP = { name: 'fournisseur', description: 'Comprendre le message du fournisseur.', input_schema: { type: 'object', properties: {
+  fournisseur: { type: 'string' }, nature: { type: 'string', enum: ['prix', 'livraison', 'facture', 'disponibilite', 'autre'], description: 'prix = proforma ou liste de prix ; livraison = marchandise envoyée ou prête ; facture = montant à payer ; disponibilite = ce qu\'il a ou n\'a pas' },
+  articles: { type: 'array', items: { type: 'object', properties: { besoin: { type: 'string' }, ref: { type: 'string' }, quantite: { type: 'number' }, prix_achat: { type: 'number', description: 'prix unitaire en F CFA s\'il est écrit, sinon 0' }, mots: { type: 'array', items: { type: 'string' } } }, required: ['besoin', 'mots'] } },
+  montant: { type: 'number', description: 'montant total en F CFA s\'il est écrit, sinon 0' }, echeance: { type: 'string' }, resume: { type: 'string', description: 'ce que dit le fournisseur, en une ou deux phrases simples' }, a_faire: { type: 'string', description: 'ce que Mandiaye doit faire ensuite, en une phrase' } }, required: ['nature', 'articles', 'resume', 'a_faire'] } };
+async function aiSupplierTask(env, C, src, img) {
+  const content = [].concat(img ? [img] : [], [{ type: 'text', text: 'MESSAGE DU FOURNISSEUR : ' + (src || '(voir la photo)') }]);
+  const X = await aiTool(env, 'Tu lis un message de fournisseur transmis par Mandiaye, gérant de Saloum Automobile (pièces BMW, Dakar). Relève exactement ce qui est écrit : noms, références, quantités, prix (en F CFA). N\'invente rien ; un prix absent vaut 0.', content, AI_SUP);
+  const tok = await saToken(env), sups = await fsQuery(tok, 'suppliers', ['name', 'phone']), nn = aiNorm(X.fournisseur);
+  const sup = nn ? sups.find(x => aiNorm(x.name) && (aiNorm(x.name).indexOf(nn) >= 0 || nn.indexOf(aiNorm(x.name)) >= 0)) : null;
+  const arts = X.articles || [], cat = arts.length ? await aiCatalogue(env) : [], byId = {}; cat.forEach(p => { byId[p.id] = p; });
+  let P = { lignes: [] };
+  if (arts.length) { const cands = arts.map(it => aiFind(cat, it)); P = await aiTool(env, 'Pour chaque article du fournisseur, choisis le produit du stock qui correspond VRAIMENT (même pièce, même référence si elle est donnée). Sinon laisse « produit » vide. Ne devine jamais.', arts.map((it, i) => 'ARTICLE ' + i + ' : ' + it.besoin + (it.ref ? ' (réf. ' + it.ref + ')' : '') + '\nCANDIDATS : ' + (cands[i].length ? cands[i].map(p => '[' + p.id + '] ' + p.n + (p.r ? ' réf. ' + p.r : '')).join(' | ') : 'aucun')).join('\n\n'), AI_PICK); }
+  const lines = [], miss = [];
+  arts.forEach((it, i) => { const L = (P.lignes || []).find(l => +l.article === i), pr = L && L.produit && byId[L.produit]; if (pr) lines.push({ pid: pr.id, name: pr.n, ref: pr.r, cat: pr.c, qty: Math.max(0, +it.quantite || 0), cost: Math.max(0, +it.prix_achat || 0), stock: null }); else miss.push(it.besoin + ' : pas trouvé dans le stock'); });
+  if (!sup) miss.push('fournisseur « ' + (X.fournisseur || '?') + ' » pas trouvé dans le logiciel');
+  const o = { supId: sup ? sup.id : '', supName: sup ? sup.name : String(X.fournisseur || '').slice(0, 80), phone: sup ? sup.phone || '' : '', nature: X.nature, lines, montant: +X.montant || 0, echeance: X.echeance || '' };
+  const priced = lines.filter(l => l.cost > 0), withQty = priced.filter(l => l.qty > 0);
+  const acts = []; if (priced.length) acts.push('mettre à jour le prix d\'achat de ' + priced.length + ' produit' + (priced.length > 1 ? 's' : '')); if (sup && withQty.length && (X.nature === 'prix' || X.nature === 'facture' || X.nature === 'livraison')) acts.push('créer l\'achat commandé (' + withQty.length + ' ligne' + (withQty.length > 1 ? 's' : '') + ')');
+  o.acts = { prix: priced.length > 0, achat: acts.length > 1 || (!priced.length ? false : acts[acts.length - 1].indexOf('achat') >= 0) };
+  const preview = 'Fournisseur : ' + (o.supName || '?') + '\nCe qu\'il dit : ' + X.resume + (o.montant ? '\nMontant : ' + fmtF(o.montant) + ' F' : '') + (o.echeance ? '\nÉchéance : ' + o.echeance : '') +
+    (lines.length ? '\n\n' + lines.map(l => '• ' + l.name + (l.ref ? ' (réf. ' + l.ref + ')' : '') + (l.qty ? ' × ' + l.qty : '') + (l.cost ? ' — ' + fmtF(l.cost) + ' F' : '')).join('\n') : '') + '\n\nÀ faire : ' + X.a_faire + (X.nature === 'livraison' ? '\n(La réception de la marchandise se confirme dans le logiciel, page Achats, après avoir compté les pièces.)' : '');
+  return aiTaskNew(env, C, { kind: 'fourn', title: 'Message de ' + (o.supName || 'fournisseur'), preview, missing: miss, ok: acts.length ? acts.join(' et ') : 'le marquer comme traité', payload: o });
+}
+/* Après le « OK » : le devis est enregistré dans le logiciel (même numérotation), puis envoyé au client si WhatsApp le permet. */
+async function aiDevisSave(env, d) {
+  const items = d.lines.map(l => ({ pid: l.pid || '', name: l.name, ref: l.ref || '', unit: l.unit || 'piece', qty: l.qty, price: l.price, cat: l.cat || 'bmw', kind: l.kind || 'piece' })), total = items.reduce((t, l) => t + Math.round(l.qty * l.price), 0);
+  const ck = keyOfPhone(d.client.phone || d.to || '');
+  const r = await aiCreateNo(env, 'devis-' + new Date().getFullYear(), 'D', 'quotes', no => Object.assign({ company: 'SA', sub: { ht: total, tva: 0, rate: 0 }, client: d.client, vehicle: d.vehicle || '', items, total, validDays: 15, no, status: 'attente', by: 'assistant', byName: 'Assistant (validé par Mandiaye)', updatedAt: Date.now(), updatedBy: 'assistant' }, ck.length >= 11 ? { clientKey: ck } : {}));
+  return { id: r.id, no: r.no, total };
 }
 /* ---------- Tâches préparées par l'assistant, validées par Mandiaye seul, sur son WhatsApp ----------
    L'assistant prépare (réponse à un client, et plus tard devis, facture, commande…) et envoie le détail à Mandiaye.
@@ -1463,6 +1537,22 @@ async function aiTaskDo(env, C, T, t) {
     }
     return 'Enregistré : devis ' + sv.no + ' de ' + fmtF(sv.total) + ' F' + sent + '.';
   }
+  if (t.kind === 'commande') {
+    const o = t.payload; if (!o.supId) return 'Choisissez d\'abord le fournisseur : répondez « ' + t.id + ' fournisseur Nom ».';
+    o.lines = o.lines.filter(l => l.qty > 0); if (!o.lines.length) return 'Aucune quantité à commander.';
+    if (o.lines.some(l => !(l.cost > 0))) return 'Il manque des prix d\'achat : répondez par exemple « ' + t.id + ' ' + o.lines.find(l => !(l.cost > 0)).name.split(' ')[0] + ' 12 000 ».';
+    const pu = await aiPurchase(env, o, 'Commande préparée par l\'assistant');
+    const msg = 'Bonjour ' + o.supName + ',\nNous souhaitons commander :\n' + o.lines.map(l => '• ' + l.qty + ' × ' + l.name + (l.ref ? ' (' + l.ref + ')' : '')).join('\n') + '\nMerci de nous confirmer les prix et le délai.\nSaloum Automobile';
+    const d = keyOfPhone(o.phone || '');
+    return 'Fait : achat ' + pu.no + ' créé (commandé, ' + fmtF(pu.total) + ' F).' + (d.length >= 11 ? ' Pour envoyer la commande à ' + o.supName + ' depuis votre WhatsApp, touchez ce lien : https://wa.me/' + d + '?text=' + encodeURIComponent(msg) : ' Le fournisseur n\'a pas de numéro dans le logiciel. Voici le message à lui envoyer :\n' + msg);
+  }
+  if (t.kind === 'fourn') {
+    const o = t.payload, priced = o.lines.filter(l => l.cost > 0), out = [];
+    if (priced.length) { await aiCostUpdate(env, priced.map(l => ({ pid: l.pid, cost: l.cost }))); out.push(priced.length + ' prix d\'achat mis à jour'); }
+    const withQty = priced.filter(l => l.qty > 0);
+    if (o.supId && withQty.length && ['prix', 'facture', 'livraison'].indexOf(o.nature) >= 0) { const pu = await aiPurchase(env, Object.assign({}, o, { lines: withQty }), 'D\'après un message du fournisseur'); out.push('achat ' + pu.no + ' créé (commandé, ' + fmtF(pu.total) + ' F)'); }
+    return 'Fait : ' + (out.length ? out.join(', ') : 'message noté comme traité') + '.';
+  }
   return 'Cette tâche ne peut pas encore être faite automatiquement.';
 }
 /* Mandiaye corrige : l'assistant refait la tâche avec sa correction, puis la remontre. */
@@ -1483,6 +1573,17 @@ async function aiTaskFix(env, C, T, t, fix) {
     if (R.client_nom) d.client.name = String(R.client_nom).slice(0, 80); if (R.client_tel) { d.client.phone = String(R.client_tel).slice(0, 25); d.to = d.to || keyOfPhone(R.client_tel); } if (R.vehicule) d.vehicle = String(R.vehicule).slice(0, 80);
     t.preview = aiDevisPreview(d); t.missing = d.lines.filter(l => !(l.price > 0)).map(l => l.name + ' : prix à donner');
     if (!d.client.phone && !d.to) t.missing.push('numéro du client');
+  } else if (t.kind === 'commande' || t.kind === 'fourn') {
+    const o = t.payload, tok = await saToken(env), sups = await fsQuery(tok, 'suppliers', ['name', 'phone']);
+    const FX = { name: 'corriger', description: 'La commande corrigée.', input_schema: { type: 'object', properties: { fournisseur: { type: 'string', description: 'nom du fournisseur si Mandiaye le change, sinon vide' },
+      lignes: { type: 'array', items: { type: 'object', properties: { produit: { type: 'string' }, quantite: { type: 'number' }, prix_achat: { type: 'number' } }, required: ['produit', 'quantite', 'prix_achat'] } } }, required: ['lignes'] } };
+    const R = await aiTool(env, 'Tu appliques EXACTEMENT la correction de Mandiaye à la liste. Garde tout le reste tel quel (mêmes quantités et prix). Pour enlever une ligne, ne la renvoie pas. Les prix sont en F CFA.',
+      'LISTE : ' + JSON.stringify(o.lines.map(l => ({ produit: l.pid, nom: l.name, quantite: l.qty, prix_achat: l.cost }))) + '\nFOURNISSEURS CONNUS : ' + sups.map(x => x.name).join(', ') + '\nCORRECTION DE MANDIAYE : « ' + fix + ' »', FX);
+    const old = {}; o.lines.forEach(l => { old[l.pid] = l; });
+    o.lines = (R.lignes || []).filter(l => old[l.produit]).map(l => Object.assign({}, old[l.produit], { qty: Math.max(0, +l.quantite || 0), cost: Math.max(0, +l.prix_achat || 0) }));
+    if (R.fournisseur) { const nn = aiNorm(R.fournisseur), sp = sups.find(x => aiNorm(x.name) && (aiNorm(x.name).indexOf(nn) >= 0 || nn.indexOf(aiNorm(x.name)) >= 0)); if (sp) { o.supId = sp.id; o.supName = sp.name; o.phone = sp.phone || ''; } }
+    if (t.kind === 'commande') { t.preview = aiOrderPreview(o); t.missing = aiOrderMissing(o); t.title = 'Commande ' + (o.supName ? 'chez ' + o.supName : 'de pièces'); }
+    else { t.preview = t.preview.split('\n\n')[0] + '\n\n' + o.lines.map(l => '• ' + l.name + (l.qty ? ' × ' + l.qty : '') + (l.cost ? ' — ' + fmtF(l.cost) + ' F' : '')).join('\n'); t.missing = o.supId ? [] : ['fournisseur pas trouvé dans le logiciel']; }
   } else t.fixes = (t.fixes || []).concat([fix]);
 }
 async function aiBossIn(env, m, phoneId, C) {
@@ -1503,12 +1604,17 @@ async function aiBossIn(env, m, phoneId, C) {
   } else if ((mm = txt.match(/^(\d+)\s*[:\-–,.]?\s+([\s\S]{2,})$/)) && T.l[mm[1]] && T.l[mm[1]].status === 'attente') {
     const t = T.l[mm[1]];
     try { await aiTaskFix(env, C, T, t, mm[2]); ans = 'Corrigé. Voici la nouvelle version :\n\n' + aiTaskText(t); } catch (e) { ans = 'Je n\'ai pas pu appliquer la correction. Réessayez en quelques mots, ou envoyez le message vous-même.'; }
+  } else if (/^(commande|commander|a commander|à commander|stock)\b/i.test(txt) && txt.length < 40) {
+    await aiSend(env, phoneId, C.boss, 'Je calcule ce qu\'il faut commander…');
+    try { const k = await aiOrderTasks(env, C); T = await aiTasks(env); ans = k ? '' : 'Rien à commander pour le moment : le stock suit les ventes.'; } catch (e) { ans = 'Je n\'ai pas pu calculer les commandes. Réessayez plus tard.'; }
   } else if ((txt.length > 25 || m.media) && !/^(bonjour|bonsoir|salut|salam|merci|ok)\b[\s!.,]*$/i.test(txt)) {
     /* Mandiaye transmet un message de client (ou une photo) : l'assistant comprend et prépare la tâche. */
     try {
       await aiSend(env, phoneId, C.boss, 'Bien reçu, je regarde.');
-      const img = await aiImage(env, m).catch(() => null), id = await aiDevisTask(env, C, txt, img, null); T = await aiTasks(env);
-      ans = id ? '' : 'Je n\'ai pas trouvé de demande de devis dans ce message. Pour l\'instant je sais préparer les devis ; les messages des fournisseurs arrivent bientôt.';
+      const img = await aiImage(env, m).catch(() => null);
+      const G = await aiTool(env, 'Tu dis seulement de quel genre est ce message transmis par Mandiaye, gérant d\'un garage BMW.', [].concat(img ? [img] : [], [{ type: 'text', text: txt || '(photo)' }]), { name: 'genre', description: 'Le genre du message.', input_schema: { type: 'object', properties: { genre: { type: 'string', enum: ['devis', 'fournisseur', 'autre'], description: 'devis = un client demande des pièces ou travaux et leur prix ; fournisseur = un fournisseur parle de prix, livraison, facture ou disponibilité ; autre' } }, required: ['genre'] } }, 200);
+      const id = G.genre === 'fournisseur' ? await aiSupplierTask(env, C, txt, img) : G.genre === 'devis' ? await aiDevisTask(env, C, txt, img, null) : null; T = await aiTasks(env);
+      ans = id ? '' : 'Je n\'ai trouvé ni demande de devis ni message de fournisseur. Dites-moi en quelques mots ce que vous voulez que je prépare.';
     } catch (e) { ans = 'Je n\'ai pas pu lire ce message. Réessayez, ou écrivez la demande en quelques mots.'; }
   } else {
     list = true;
@@ -1525,6 +1631,7 @@ async function aiTick(env) {
   const C = await aiConf(); if (!C.on || !aiOpen(C)) return;
   { const T = await aiTasks(env), later = Object.values(T.l).filter(t => t.status === 'attente' && t.later);
     if (later.length) { for (const t of later) { if (await aiToBoss(env, C, T, aiTaskText(t))) { t.later = false; t.shown = true; } else break; } await aiSave(env, '_taches', T); } }
+  { const d = new Date(), wk = d.toISOString().slice(0, 10), K = await aiConv(env, '_commande'); if (d.getUTCDay() === 1 && K.day !== wk && env.ANTHROPIC_KEY) { K.day = wk; await aiSave(env, '_commande', K); try { await aiOrderTasks(env, C); } catch (e) {} } }
   const Q = await aiConv(env, '_etapes');
   if ((Q.l || []).length) { const l = Q.l; Q.l = []; await aiSave(env, '_etapes', Q); for (const x of l.slice(-20)) { if (Date.now() - x.at < 3 * 864e5) { try { await aiStepGo(env, x.id, x.step, true); } catch (e) {} } } }
   const P = await aiConv(env, '_attente'), L = P.l || {}, ks = Object.keys(L); if (!ks.length) return;
