@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '278'; window.SU_V = APP_V;
+  var APP_V = '279'; window.SU_V = APP_V;
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); else { var rk = 'su_rl' + j.v; if (!sessionStorage.getItem(rk)) { sessionStorage.setItem(rk, '1'); location.replace(location.pathname + '?v=' + j.v + '&r=' + Date.now() + location.hash); } } }
@@ -125,7 +125,7 @@
     var codeOf = function (id) { return String(id || '').replace(/^sa-/, '').split(' ')[0].trim().toUpperCase(); };
     window.SU_IS_RECENT = function (p) {
       if (!R || !p) return true; /* pas encore calculé : on ne cache rien */
-      if (p.createdAt && p.createdAt > Date.now() - KEEP && !p.legacy) return true; /* pièce ajoutée récemment */
+      if (!p.src && p.createdAt && p.createdAt > Date.now() - KEEP) return true; /* pièce créée dans le nouveau logiciel récemment (pas une pièce reprise de l'ancien) */
       var set = R.set || (R.set = {}); if (!R.ready) { R.codes.forEach(function (c) { set[c] = 1; }); R.ready = 1; }
       return !!(set[codeOf(p.id)] || (p.ref && set[String(p.ref).trim().toUpperCase()]));
     };
