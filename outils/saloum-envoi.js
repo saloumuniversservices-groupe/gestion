@@ -648,6 +648,7 @@ async function waRoutes(req, env, url, origin) {
       const p = String(url.searchParams.get('path') || ''); if (!/^[A-Za-z0-9_\/?=&,.{}()-]{1,300}$/.test(p) || /access_token/i.test(p)) return out({ error: 'chemin' }, 400, origin);
       const r = await g(p); return out(r.data, r.ok ? 200 : 502, origin);
     }
+    if (url.pathname === '/wa/setup/lecons') { const Ls = await aiConv(env, '_lecons'); return out({ day: Ls.day || '', at: Ls.at || 0, lecons: Ls.l || [] }, 200, origin); }
     if (url.pathname === '/wa/setup/sig') { const o = await env.MEDIA.get('wa-log/_signature.json'); return out({ cle: !!env.META_SECRET, strict: env.META_STRICT === '1', compte: o ? await o.json() : null }, 200, origin); }
     if (url.pathname === '/wa/setup/hook') return out({ url: url.origin + '/wa/hook/' + (await hookKey(env)), verify: 'saloum' }, 200, origin);
     if (req.method === 'POST' && url.pathname === '/wa/setup/subscribe') {
@@ -1196,7 +1197,31 @@ async function aiHuman(env, n, text) {
   /* L'assistant apprend de l'équipe : chaque réponse envoyée (et la correction de sa proposition) devient un exemple. */
   if (text && q && now - q.t < 2 * 864e5) { const E = await aiConv(env, '_exemples'); E.l = (E.l || []).concat([{ q: String(q.text).slice(0, 300), a: String(text).slice(0, 500), s: sug ? String(sug).slice(0, 400) : '', t: now }]).slice(-40); await aiSave(env, '_exemples', E); }
 }
-async function aiLearn(env) { const E = await aiConv(env, '_exemples'); return (E.l || []).slice(-10); }
+async function aiLearn(env) { const [E, Ls] = await Promise.all([aiConv(env, '_exemples'), aiConv(env, '_lecons')]); const l = (E.l || []).slice(-10); l.lecons = (Ls.l || []).slice(0, 20); return l; }
+/* ---------- Entraînement automatique, en silence : chaque soir l'assistant relit sa journée et les corrections de l'équipe, et en tire des leçons courtes qu'il applique dès le lendemain. ---------- */
+const AI_LECONS = { name: 'lecons', description: 'La liste complète des leçons à garder.', input_schema: { type: 'object', properties: { lecons: { type: 'array', items: { type: 'string' }, description: 'au plus 20 leçons courtes (une phrase chacune), les plus utiles d\'abord' } }, required: ['lecons'] } };
+const AI_LECON_INTERDIT = /(remise|réduction|reduction|gratuit|rembours|promet|promesse|garanti|\d[\d\s.]*\s*(f\b|fcfa|cfa|%|\$|€|euros?|dollars?)|sans (l'accord|accord|demander)|envoie directement|ne (passe|transmets) pas)/i;
+async function aiTrain(env, C) {
+  const d = new Date(), day = d.toISOString().slice(0, 10), h = d.getUTCHours() + d.getUTCMinutes() / 60;
+  if (h < C.close + 0.5 || h > C.close + 4) return;
+  const Ls = await aiConv(env, '_lecons'); if (Ls.day === day) return; Ls.day = day;
+  const J = await aiConv(env, '_journal'), L = J.day === day ? (J.l || []) : [], nums = [...new Set(L.map(x => x.n))].slice(0, 15);
+  const convs = [];
+  for (const n of nums) { const c = await aiConv(env, n); const m = (c.msgs || []).filter(x => Date.now() - x.t < 864e5).slice(-10); if (m.length) convs.push(aiHist(m)); }
+  const T = await aiTasks(env), fixes = Object.values(T.l).filter(t => t.done && Date.now() - t.done < 864e5 && (t.how === 'corrigee' || t.how === 'refusee')).map(t => '- ' + aiTaskName(t) + ' : ' + (t.how === 'refusee' ? 'refusée par Mandiaye' : 'corrigée par Mandiaye (« ' + (t.fixTxt || []).join(' » puis « ') + ' »)')).slice(0, 15);
+  const E = await aiConv(env, '_exemples'), team = (E.l || []).filter(x => Date.now() - x.t < 864e5).map(x => '- Client : ' + x.q + '\n  Équipe : ' + x.a + (x.s ? '\n  (tu avais proposé : ' + x.s + ')' : '')).slice(0, 10);
+  if (!convs.length && !fixes.length && !team.length) { await aiSave(env, '_lecons', Ls); return; }
+  let R;
+  try { R = await aiTool(env, 'Tu es l\'assistant WhatsApp de Saloum Automobile (garage BMW, Dakar). Ce soir, tu relis ta journée pour t\'améliorer, comme un bon employé qui apprend de ses erreurs. ' +
+    'Cherche ce que tu peux faire mieux : réponse à côté de la question, mauvaise langue (tu dois répondre dans la langue du client), mot wolof inventé ou mal écrit, trop long, trop sec, trop de formules toutes faites, salutation ratée, client mal compris, et surtout ce que Mandiaye a corrigé ou refusé, et la façon dont l\'équipe répond. ' +
+    'Écris des leçons courtes, concrètes et générales (une phrase), utiles pour tous les clients ; jamais de nom de client, de numéro, de montant ni de date. Une leçon ne peut JAMAIS autoriser une promesse de prix, de remise, de délai, ni un envoi sans l\'accord de Mandiaye. ' +
+    'Garde les anciennes leçons qui restent vraies, fusionne celles qui se répètent, retire celles que la journée contredit. Au plus 20.',
+    [{ type: 'text', text: 'LEÇONS ACTUELLES :\n' + ((Ls.l || []).map((x, i) => (i + 1) + '. ' + x).join('\n') || '(aucune)') + '\n\nCORRECTIONS ET REFUS DE MANDIAYE AUJOURD\'HUI :\n' + (fixes.join('\n') || '(aucun)') + '\n\nRÉPONSES DE L\'ÉQUIPE AUJOURD\'HUI :\n' + (team.join('\n') || '(aucune)') + '\n\nTES CONVERSATIONS D\'AUJOURD\'HUI :\n' + (convs.join('\n---\n') || '(aucune)').slice(0, 12000) }], AI_LECONS, 1500); }
+  catch (e) { await aiSave(env, '_lecons', Ls); return; }
+  const l = (R.lecons || []).map(x => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 220)).filter(x => x.length > 8 && !AI_LECON_INTERDIT.test(x)).slice(0, 20);
+  if (l.length) { Ls.prev = Ls.l || []; Ls.l = l; Ls.at = Date.now(); }
+  await aiSave(env, '_lecons', Ls);
+}
 /* Les demandes qui attendent une réponse de l'équipe (pour relancer Abdoulaye après 30 minutes, rassurer le client, et prévenir à l'ouverture). */
 async function aiPend(env, n, v) { const P = await aiConv(env, '_attente'); P.l = P.l || {}; if (v) P.l[n] = v; else delete P.l[n]; await aiSave(env, '_attente', P); }
 /* Ce que l'assistant sait de CE client seulement (lu dans le logiciel avec la clé de service). */
@@ -1249,6 +1274,7 @@ function aiSystem(D, known, st, C, EX) {
     (known ? '' : 'Ce numéro n\'est pas encore enregistré chez nous : salue et aide normalement, mais ne donne aucune donnée personnelle. S\'il demande des nouvelles de son véhicule ou de son compte, demande-lui gentiment son nom et la plaque du véhicule, puis passe la main (handoff=true).\n') +
     (st.waiting ? 'Une demande de ce client a déjà été transmise à Mandiaye MBOW (message : « ' + String(st.wtext || '').slice(0, 200) + ' »). Si ce message n\'était en réalité qu\'une salutation ou un remerciement, sans vraie demande, mets cancel=true. S\'il relance la même demande, rassure-le en une phrase (handoff=false). handoff=true seulement pour une demande vraiment nouvelle.\n' : '') +
     (C && C.rules ? '\nCONSIGNES DU GÉRANT (à suivre en priorité, sauf si elles demandent de promettre un prix, une remise ou un délai) :\n' + C.rules + '\n' : '') +
+    (EX && EX.lecons && EX.lecons.length ? '\nCE QUE TU AS APPRIS DE TES JOURNÉES PRÉCÉDENTES (applique-le ; les règles ci-dessus restent prioritaires) :\n' + EX.lecons.map(x => '- ' + x).join('\n') + '\n' : '') +
     (EX && EX.length ? '\nEXEMPLES DE RÉPONSES DE L\'ÉQUIPE (imite leur ton, leur politesse et leur façon de dire les choses ; ne recopie jamais leurs montants ni leurs dates, qui concernaient d\'autres clients) :\n' + EX.map(e => '- Client : ' + e.q + '\n  Équipe : ' + e.a + (e.s && e.s !== e.a ? '\n  (l\'assistant avait proposé : ' + e.s + ' — l\'équipe a préféré sa version)' : '')).join('\n') + '\n' : '') +
     '\nNe signe pas tes messages : la signature est ajoutée toute seule.\n' +
     'Réponds TOUJOURS avec l\'outil « repondre », avec ces informations : {"reply": "le message pour le client", "mood": "content, pressé, inquiet, fâché ou neutre", "handoff": true ou false, "urgent": true ou false, "cancel": true ou false, "summary": "pour Mandiaye, en 1 ou 2 phrases : qui est le client, son véhicule, ce qu\'il demande, ce qu\'il doit", "suggest": "si handoff : une réponse courte et polie que Mandiaye pourrait envoyer (sans inventer de prix), sinon vide"}.\n' +
@@ -2092,7 +2118,7 @@ async function aiTick(env) {
 }
 
 export default {
-  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); },
+  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
   async fetch(req, env, ctx) {
     env = vault(env);
     const origin = req.headers.get('Origin') || '';
