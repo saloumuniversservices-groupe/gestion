@@ -468,7 +468,7 @@
         $('eFile').onchange = function () { [].slice.call(this.files, 0, Math.max(0, 4 - photos.length)).forEach(function (f) { shrink(f, function (d) { if (photos.length < 4) { photos.push(d); drawPh(); } }); }); this.value = ''; };
         $('eCat').onchange = function () { $('eAuto').hidden = this.value !== 'bmw'; };
         if ($('eScan')) $('eScan').onclick = function () { scan(function (c) { $('eBar').value = c; }); };
-        $('eGo').onclick = function () {
+        $('eGo').onclick = function saveP() {
           var err = $('eErr'), fail = function (m) { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'center' }); };
           var name = $('eName').value.trim(), price = +$('ePrice').value || 0, promo = +$('ePromo').value || 0;
           if (name.length < 2) return fail('Écrivez le nom du produit.');
@@ -480,7 +480,7 @@
           var dup = (cache.products || []).filter(function (x) { return x.id !== p.id && ((d.ref && x.ref === d.ref) || (d.barcode && x.barcode === d.barcode)); })[0];
           if (dup) return fail('« ' + dup.name + ' » a déjà cette référence ou ce code-barres.');
           if (canCost() && $('eCost') && d.unit !== 'service' && !((+$('eCost').value || 0) > 0)) return fail('Écrivez le prix d\'achat : chaque pièce doit avoir son prix d\'achat pour que le bénéfice soit juste.');
-          if (canCost() && $('eCost') && (+$('eCost').value || 0) > (d.promo || d.price || 0) && (d.promo || d.price) > 0 && !confirm('Attention : le prix de vente (' + a.fmt(d.promo || d.price) + ' F) est plus bas que le prix d\'achat (' + a.fmt(+$('eCost').value) + ' F). Vous perdez de l\'argent sur chaque vente. Enregistrer quand même ?')) return;
+          if (canCost() && $('eCost') && (+$('eCost').value || 0) > (d.promo || d.price || 0) && (d.promo || d.price) > 0 && !saveP.ok) { var me = this; a.ask('Attention : le prix de vente (' + a.fmt(d.promo || d.price) + ' F) est plus bas que le prix d\'achat (' + a.fmt(+$('eCost').value) + ' F). Vous perdez de l\'argent sur chaque vente. Enregistrer quand même ?', 'Enregistrer quand même', true).then(function (ok) { if (ok) { saveP.ok = 1; saveP.call(me); } }); return; } saveP.ok = 0;
           var btn = this; btn.disabled = true;
           var ref = isNew ? a.db.collection('products').doc() : a.db.collection('products').doc(p.id);
           var q0 = isNew ? parseFloat(String($('eQty').value).replace(',', '.')) || 0 : 0, site = isNew ? ($('eSite') ? $('eSite').value : (SITES[0] || 'Principal')) : '';

@@ -27,13 +27,13 @@
       function (el, close) {
         el.querySelector('#aiM').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b) return; mode = b.dataset.m; this.querySelectorAll('[data-m]').forEach(function (x) { x.classList.toggle('on', x === b); }); el.querySelector('#aiTB').hidden = mode === 'tous'; };
         el.querySelector('#aiD').onclick = function (e) { var b = e.target.closest('[data-d]'); if (b) b.classList.toggle('on'); };
-        el.querySelector('#aiGo').onclick = function () {
+        el.querySelector('#aiGo').onclick = function aiSave() {
           var op = Math.round(+el.querySelector('#aiO').value), cl = Math.round(+el.querySelector('#aiC').value), dd = [].map.call(el.querySelectorAll('#aiD .on'), function (x) { return +x.dataset.d; });
           if (!(op >= 0 && cl <= 24 && op < cl)) return a.toast('Heures d\'ouverture : l\'heure de fin doit être après l\'heure de début');
           if (!dd.length) return a.toast('Choisissez au moins un jour d\'ouverture');
           var on = el.querySelector('#aiOn').checked, test = el.querySelector('#aiT').value.split(/[,;\n]+/).map(function (x) { var d = x.replace(/\D/g, ''); return d.length === 9 ? '221' + d : d; }).filter(function (d) { return /^\d{11,15}$/.test(d); });
           if (on && mode === 'test' && !test.length) return a.toast('Écrivez au moins un numéro pour l\'essai');
-          if (on && mode === 'tous' && !confirm('L\'assistant va répondre à TOUS les clients qui écrivent au numéro de l\'entreprise. Continuer ?')) return;
+          if (on && mode === 'tous' && !aiSave.ok) { var me = this; a.ask('L\'assistant va répondre à TOUS les clients qui écrivent au numéro de l\'entreprise. Continuer ?', 'Continuer').then(function (ok) { if (ok) { aiSave.ok = 1; aiSave.call(me); } }); return; } aiSave.ok = 0;
           var btn = this; btn.disabled = true;
           a.db.collection('settings').doc('options').set({ ai: { on: on, mode: mode, test: test, open: op, close: cl, days: dd, rules: el.querySelector('#aiR').value.trim().slice(0, 1500), by: a.S.email, at: Date.now() } }, { merge: true }).then(function () {
             a.log('parametres', a.myName() + (on ? ' a allumé l\'assistant WhatsApp (' + (mode === 'tous' ? 'tous les clients' : 'essai : ' + test.length + ' numéro(s)') + ')' : ' a éteint l\'assistant WhatsApp'));

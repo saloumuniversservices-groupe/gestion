@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '273'; window.SU_V = APP_V;
+  var APP_V = '274'; window.SU_V = APP_V;
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); else { var rk = 'su_rl' + j.v; if (!sessionStorage.getItem(rk)) { sessionStorage.setItem(rk, '1'); location.replace(location.pathname + '?v=' + j.v + '&r=' + Date.now() + location.hash); } } }
@@ -1077,6 +1077,32 @@
     var first = bg.querySelector('input,select,.sheet .btn'); if (first) first.focus();
     onReady(bg.querySelector('.sheet'), close);
   }
+  /* Questions dans une fenêtre du logiciel (jamais les fenêtres grises du navigateur, qui bloquent tout). */
+  function ask(msg, okLabel, danger) {
+    return new Promise(function (res) {
+      var done = false;
+      sheet('<h2>' + esc(msg) + '</h2><button class="btn full' + (danger ? ' danger' : '') + '" id="qOk">' + esc(okLabel || 'Oui') + '</button><button class="btn ghost full" id="qNo">Non</button>', function (el, close) {
+        var fin = function (v) { if (done) return; done = true; close(); res(v); };
+        el.querySelector('#qOk').onclick = function () { fin(true); };
+        el.querySelector('#qNo').onclick = function () { fin(false); };
+        el.parentElement.addEventListener('click', function (e) { if (e.target === el.parentElement) fin(false); });
+        el.querySelector('.sheet-x').addEventListener('click', function () { fin(false); });
+      });
+    });
+  }
+  function askText(title, placeholder, okLabel) {
+    return new Promise(function (res) {
+      var done = false;
+      sheet('<h2>' + esc(title) + '</h2><label class="field"><input class="input" id="qT" maxlength="120" placeholder="' + esc(placeholder || '') + '"></label><button class="btn full" id="qOk">' + esc(okLabel || 'Ajouter') + '</button>', function (el, close) {
+        var fin = function (v) { if (done) return; done = true; close(); res(v); };
+        var t = el.querySelector('#qT'); t.focus();
+        el.querySelector('#qOk').onclick = function () { var v = t.value.trim(); if (v.length < 2) return toast('Écrivez la désignation'); fin(v); };
+        t.addEventListener('keydown', function (e) { if (e.key === 'Enter') el.querySelector('#qOk').click(); });
+        el.parentElement.addEventListener('click', function (e) { if (e.target === el.parentElement) fin(null); });
+        el.querySelector('.sheet-x').addEventListener('click', function () { fin(null); });
+      });
+    });
+  }
   /* Chef d'entreprise : c'est le gérant qui coche ce qu'il peut voir et faire. */
   var PERMS = [['chiffres', 'Chiffres de l\'entreprise', 'Tableau de bord, bénéfice, journal, créances, achats, dépenses, comptabilité'], ['vendeur', 'Caisse et ventes', 'Faire des ventes et voir les ventes'],
     ['atelier', 'Atelier', 'Réparations, rendez-vous, confier une voiture à un ouvrier'], ['magasinier', 'Stock', 'Entrées et sorties de stock'], ['agro', 'Boutique Agro', 'Ventes et commandes Agro'],
@@ -1401,7 +1427,7 @@
   window.SU = {
     canContact: canContact, notifyClient: notifyClient, applyContact: applyContact,
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
-    toast: toast, log: log, sheet: sheet, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
+    toast: toast, log: log, sheet: sheet, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
     sub: function (u) { viewSubs.push(u); },
     live: live, reportErr: reportErr,
     can: function (roles) { return roleIn(roles); }, hasPerm: hasPerm

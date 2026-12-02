@@ -808,8 +808,8 @@
       (a.S.owner ? '<button class="btn danger full" id="pDel" style="margin-top:10px">Retirer cette photo</button>' : '') + '<button class="btn ghost full" id="pOk">Fermer</button>',
       function (el, close) {
         el.querySelector('#pOk').onclick = close;
-        var d = el.querySelector('#pDel'); if (d) d.onclick = function () {
-          if (!confirm('Retirer cette photo de la réparation ?')) return;
+        var d = el.querySelector('#pDel'); if (d) d.onclick = function delPh() {
+          if (!delPh.ok) { a.ask('Retirer cette photo de la réparation ?', 'Retirer', true).then(function (ok) { if (ok) { delPh.ok = 1; delPh.call(d); } }); return; } delPh.ok = 0;
           a.db.collection('repairs').doc(r.id).update({ photos: firebase.firestore.FieldValue.arrayRemove(p) }).then(function () { a.log('atelier', a.myName() + ' a retiré une photo de ' + r.no); close(); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });

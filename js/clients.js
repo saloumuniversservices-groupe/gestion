@@ -135,8 +135,8 @@
       el.querySelector('#rlGo').onclick = function () { mark(); done++; a.log('relance', a.myName() + ' a relancé ' + c.name + ' (' + a.fmt(c.due) + ' F)'); setTimeout(function () { i++; draw(); }, 600); };
       el.querySelector('#rlNext').onclick = function () { i++; draw(); };
       var all = el.querySelector('#rlAll');
-      if (all) all.onclick = function () {
-        if (!confirm('Envoyer le rappel WhatsApp à ' + queue.length + ' client(s) maintenant ?')) return;
+      if (all) all.onclick = function sendAll() {
+        if (!sendAll.ok) { a.ask('Envoyer le rappel WhatsApp à ' + queue.length + ' client(s) maintenant ?', 'Envoyer').then(function (ok) { if (ok) { sendAll.ok = 1; sendAll.call(all); } }); return; } sendAll.ok = 0;
         var st = el.querySelector('#rlAllSt'); all.disabled = true; all.textContent = 'Envoi en cours…';
         waSendAll(queue, function (ok, fail, n) { st.textContent = ok + ' envoyé(s), ' + fail + ' échec(s) sur ' + n; }).then(function (r) {
           done += r.ok; all.textContent = 'Terminé : ' + r.ok + ' envoyé(s)';

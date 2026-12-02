@@ -116,7 +116,7 @@
           lines.push({ pid: p.id, name: p.name, ref: p.ref || '', unit: p.unit || 'piece', qty: 1, price: p.promo || p.price || 0, cat: p.cat || 'bmw', kind: p.unit === 'service' ? 'mo' : 'piece' });
           $('vQ').value = ''; $('vR').hidden = true; drawL();
         };
-        $('vFree').onclick = function () { var n = prompt('Désignation (ex. Main d\'œuvre : remplacement plaquettes)'); if (!n) return; lines.push({ pid: '', name: n.slice(0, 120), ref: '', unit: 'service', qty: 1, price: 0, cat: 'bmw', kind: /diag/i.test(n) ? 'diag' : 'mo' }); drawL(); };
+        $('vFree').onclick = function () { a.askText('Ligne libre', 'Ex. Main d\'œuvre : remplacement plaquettes').then(function (n) { if (!n) return; lines.push({ pid: '', name: n.slice(0, 120), ref: '', unit: 'service', qty: 1, price: 0, cat: 'bmw', kind: /diag/i.test(n) ? 'diag' : 'mo' }); drawL(); }); };
         $('vGo').onclick = function () {
           var b = this; lines = lines.filter(function (l) { return l.qty > 0; });
           if (!lines.length) return a.toast('Ajoutez au moins une ligne');
@@ -163,7 +163,7 @@
         var b = this; D.busy(b, function () { return D.quote(d).then(function (blob) { return D.share(blob, 'Devis-' + d.no + '.pdf', msg, d.client && d.client.phone); }); });
       });
       on('dEd', function () { editSheet(d); });
-      on('dNo', function () { if (!confirm('Marquer ce devis comme refusé ?')) return; a.db.collection('quotes').doc(d.id).update({ status: 'refuse', updatedAt: Date.now(), updatedBy: a.S.email }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); });
+      on('dNo', function () { a.ask('Marquer ce devis comme refusé ?', 'Oui, refusé', true).then(function (ok) { if (!ok) return; a.db.collection('quotes').doc(d.id).update({ status: 'refuse', updatedAt: Date.now(), updatedBy: a.S.email }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); }); });
       on('dSell', function () {
         var pieces = d.items.filter(function (i) { return i.pid; }), free = d.items.filter(function (i) { return !i.pid; });
         try { sessionStorage.setItem('su_cart', JSON.stringify(pieces.map(function (i) { return { pid: i.pid, name: i.name, ref: i.ref || '', unit: i.unit || 'piece', qty: i.qty, price: i.price, cat: i.cat || 'bmw' }; }))); sessionStorage.setItem('su_cartClient', JSON.stringify(d.client || {})); sessionStorage.setItem('su_cartQuote', d.id); sessionStorage.setItem('su_cartCo', d.company || 'SA'); } catch (e) {}
