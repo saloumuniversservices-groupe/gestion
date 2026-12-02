@@ -10,6 +10,30 @@
   function A() { return window.SU; }
   /* Le gérant, et seulement les personnes qu'il a autorisées une par une dans l'équipe. Sans cette autorisation, le personnel n'a pas le droit
      d'écrire aux clients de l'entreprise ni de lire leurs messages. */
+  /* Assistant WhatsApp (IA) : le gérant l'allume, l'éteint, et choisit à qui il répond (essai : quelques numéros ; ou tous les clients). */
+  function aiSheet() {
+    var a = A(), esc = a.esc, O = ((window.SU_OPTS || {}).ai) || {}, mode = O.mode === 'tous' ? 'tous' : 'test';
+    var nums = (O.test && O.test.length ? O.test : ['76 260 07 92', '77 728 16 99']).join(', ');
+    a.sheet('<h2>Assistant WhatsApp</h2>' +
+      '<div class="note">Il répond tout seul aux clients sur le numéro de l\'entreprise : où en est leur véhicule, leurs rendez-vous, ce qui reste à payer. Il ne promet jamais de prix, de remise, de devis ou de délai : dans ces cas, et dès qu\'il a un doute, il vous passe la discussion et vous recevez une alerte. Quand quelqu\'un de l\'équipe répond lui-même, il se tait 12 heures sur cette discussion.</div>' +
+      '<label class="field" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" id="aiOn"' + (O.on ? ' checked' : '') + ' style="width:22px;height:22px"><b>Assistant allumé</b></label>' +
+      '<div class="field"><span>À qui il répond</span><div class="seg" id="aiM"><button type="button" data-m="test"' + (mode === 'test' ? ' class="on"' : '') + '>Essai : ces numéros seulement</button><button type="button" data-m="tous"' + (mode === 'tous' ? ' class="on"' : '') + '>Tous les clients</button></div></div>' +
+      '<label class="field" id="aiTB"' + (mode === 'tous' ? ' hidden' : '') + '><span>Numéros pour l\'essai (séparés par des virgules)</span><input class="input" id="aiT" value="' + esc(nums) + '"></label>' +
+      '<button class="btn full" id="aiGo">Enregistrer</button>',
+      function (el, close) {
+        el.querySelector('#aiM').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b) return; mode = b.dataset.m; this.querySelectorAll('[data-m]').forEach(function (x) { x.classList.toggle('on', x === b); }); el.querySelector('#aiTB').hidden = mode === 'tous'; };
+        el.querySelector('#aiGo').onclick = function () {
+          var on = el.querySelector('#aiOn').checked, test = el.querySelector('#aiT').value.split(/[,;\n]+/).map(function (x) { var d = x.replace(/\D/g, ''); return d.length === 9 ? '221' + d : d; }).filter(function (d) { return /^\d{11,15}$/.test(d); });
+          if (on && mode === 'test' && !test.length) return a.toast('Écrivez au moins un numéro pour l\'essai');
+          if (on && mode === 'tous' && !confirm('L\'assistant va répondre à TOUS les clients qui écrivent au numéro de l\'entreprise. Continuer ?')) return;
+          var btn = this; btn.disabled = true;
+          a.db.collection('settings').doc('options').set({ ai: { on: on, mode: mode, test: test, by: a.S.email, at: Date.now() } }, { merge: true }).then(function () {
+            a.log('parametres', a.myName() + (on ? ' a allumé l\'assistant WhatsApp (' + (mode === 'tous' ? 'tous les clients' : 'essai : ' + test.length + ' numéro(s)') + ')' : ' a éteint l\'assistant WhatsApp'));
+            a.toast(on ? 'Assistant allumé' : 'Assistant éteint'); close();
+          }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
   function allowed() { var a = A(); return !!a.S.manager || !!(a.S.staff && a.S.staff.waReply); }
   var RANK = { sent: 1, delivered: 2, read: 3, failed: 4 };
   var LABEL = { sent: ['Envoyé', 'grey'], delivered: ['Livré', ''], read: ['Lu', ''], failed: ['Échec', 'auto'] };
@@ -71,7 +95,7 @@
   window.SU_VIEWS.wamsg = function () {
     var a = A(), esc = a.esc, C = window.SU_CLIENTS;
     if (!allowed()) { a.shell('clients', '<div class="card"><div class="empty">Cette page est réservée au gérant et aux personnes qu\'il a autorisées.</div></div>'); return; }
-    a.shell('clients', '<div class="wa" id="waRoot"><div class="wa-l"><div class="wa-top"><img class="wa-logo" src="img/wa-profil-96.png" alt="" width="44" height="44"><div class="grow"><b>Messages WhatsApp</b><div class="small">Numéro de l\'entreprise · 30 derniers jours</div></div><button class="wa-ib" id="wmR" title="Actualiser" aria-label="Actualiser"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button></div>' +
+    a.shell('clients', '<div class="wa" id="waRoot"><div class="wa-l"><div class="wa-top"><img class="wa-logo" src="img/wa-profil-96.png" alt="" width="44" height="44"><div class="grow"><b>Messages WhatsApp</b><div class="small">Numéro de l\'entreprise · 30 derniers jours</div></div><button class="wa-ib" id="wmR" title="Actualiser" aria-label="Actualiser"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>' + (a.S.manager ? '<button class="wa-ib wa-ai" id="wmAI" title="Assistant WhatsApp" aria-label="Assistant WhatsApp">IA</button>' : '') + '</div>' +
       '<div id="waAsk"></div>' + '<div class="wa-se"><input class="input" id="waQ" type="text" inputmode="search" enterkeyhint="search" placeholder="Chercher un client ou un numéro" autocomplete="off"></div><div class="wa-tabs" id="waT"></div><div class="wa-list" id="waL"><div class="empty">Chargement…</div></div></div>' +
       '<div class="wa-c" id="waC"><div class="wa-none">Choisissez une discussion dans la liste.</div></div></div>');
     var names = {}, data = null, failed = '', canReply = allowed(), canSend = !!a.S.manager;
@@ -89,7 +113,7 @@
     var kind = function (l) { return l.text ? l.text : l.type === 'audio' ? 'Message vocal' : l.type === 'image' ? 'Photo' : l.me ? (l.tpl === 'ancien' ? 'Message de l\'entreprise (rappel ou rendez-vous)' : 'Message de l\'entreprise') : (l.type === 'video' ? 'Une vidéo' : l.type === 'document' ? 'Un document' : l.type === 'sticker' ? 'Un autocollant' : 'Un message') + ' (ne peut pas encore être ouvert ici)'; };
     /* Un vocal ou une photo : un bouton ; le son ou l'image est chargé seulement quand on appuie. */
     var mediaBtn = function (l) { return l.media && (l.type === 'audio' || l.type === 'image') ? '<button class="wa-md" data-m="' + esc(l.media) + '" data-ty="' + l.type + '">' + (l.type === 'audio' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><span>Écouter le message vocal</span>' : '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/></svg><span>Voir la photo</span>') + '</button>' : ''; };
-    var who = function (l) { return l.tpl === 'rappel' ? 'Rappel de solde' + (l.by === 'auto' ? ' automatique' : '') : l.tpl === 'rdv' ? 'Rendez-vous' : l.tpl === 'ancien' ? '' : l.by ? String(l.by).split('@')[0] : ''; };
+    var who = function (l) { return l.tpl === 'rappel' ? 'Rappel de solde' + (l.by === 'auto' ? ' automatique' : '') : l.tpl === 'rdv' ? 'Rendez-vous' : l.tpl === 'ancien' ? '' : l.by === 'assistant' ? 'Assistant (IA)' : l.by ? String(l.by).split('@')[0] : ''; };
     var hour = function (ms) { return new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', hour: '2-digit', minute: '2-digit' }).format(new Date(ms)); };
     var dayKey = function (ms) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(ms)); };
     var dayLab = function (ms) { var k = dayKey(ms); return k === dayKey(Date.now()) ? 'Aujourd\'hui' : k === dayKey(Date.now() - 864e5) ? 'Hier' : new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(ms)); };
@@ -274,6 +298,7 @@
     document.getElementById('waL').onclick = function (e) { var b = e.target.closest('[data-k]'); if (b) openChat(b.dataset.k); };
     document.getElementById('waQ').oninput = function () { q = this.value.trim().toLowerCase(); drawList(); };
     document.getElementById('wmR').onclick = function () { load(); };
+    var ai = document.getElementById('wmAI'); if (ai) ai.onclick = aiSheet;
     a.db.collection('clients').get().then(function (qs) { qs.forEach(function (d) { names[d.id] = d.data(); }); drawList(); if (cur) drawChat(true); }).catch(function () {});
     /* Ce que chaque client doit, calculé depuis les factures (pour ceux qui ont le droit de le voir). */
     if (canSend && C.debts) C.debts().then(function (d) { (d.sales || []).forEach(function (s) { if (s.status === 'annulee' || !(s.left > 0)) return; var k = s.clientKey || C.keyOf(s.client && s.client.phone); if (k) dues[k] = (dues[k] || 0) + s.left; }); drawList(); if (cur) drawChat(true); }).catch(function () {});

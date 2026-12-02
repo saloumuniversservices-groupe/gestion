@@ -167,6 +167,7 @@ async function waHook(req, env, url, ctx) {
       const md = m.audio || m.image || null, mid = md && /^[A-Za-z0-9_-]{4,80}$/.test(String(md.id || '')) ? String(md.id) : '';
       ev.push({ k: 'msg', id: m.id, from: m.from, t: +m.timestamp || 0, type: m.type, text: (m.text && String(m.text.body || '').slice(0, 1000)) || (m.image && m.image.caption ? String(m.image.caption).slice(0, 1000) : undefined), media: mid || undefined, name: (((v.contacts || [])[0] || {}).profile || {}).name || '' });
       if (mid && ctx) ctx.waitUntil(saveMedia(env, key, mid));
+      if (ctx && m.from && ['text', 'audio', 'image', 'document', 'video'].indexOf(m.type) >= 0 && v.metadata && v.metadata.phone_number_id) ctx.waitUntil(aiHandle(env, { id: m.id, from: String(m.from), type: m.type, text: m.text ? String(m.text.body || '').slice(0, 1000) : (m.image && m.image.caption ? String(m.image.caption).slice(0, 500) : ''), name: (((v.contacts || [])[0] || {}).profile || {}).name || '' }, String(v.metadata.phone_number_id)));
     });
     if (!v.statuses && !v.messages) ev.push({ k: String(c.field || 'autre'), v: JSON.stringify(v).slice(0, 600) });
   }));
@@ -441,6 +442,7 @@ async function waRoutes(req, env, url, origin) {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) return out({ error: (d.error && (d.error.error_user_msg || d.error.message)) || 'whatsapp ' + r.status, code: d.error && d.error.code }, 502, origin);
     const id = (d.messages && d.messages[0] && d.messages[0].id) || '';
+    await aiHuman(env, to);
     await env.MEDIA.put('wa-log/' + (await hookKey(env)) + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id, to, text, by: who.email.toLowerCase(), t: Math.floor(Date.now() / 1000) }] }), { httpMetadata: { contentType: 'application/json' } });
     return out({ ok: true, id }, 200, origin);
   }
@@ -1050,6 +1052,102 @@ async function pushRoutes(req, env, url, origin) {
     return out({ ok: true, sent: n }, 200, origin);
   }
   return out({ error: 'inconnu' }, 404, origin);
+}
+
+// ---------- Assistant WhatsApp (Claude) : répond aux clients avec LEURS données, et passe le relais à Mandiaye ----------
+// Réglages dans le logiciel (Paramètres → Assistant WhatsApp) : settings/options → ai { on, mode: 'test' | 'tous', test: [numéros] }.
+// Il ne parle que de l'entreprise et du client qui écrit ; il ne promet jamais de prix, remise, devis ou délai ; en cas de doute, il transmet.
+const AI_MODEL = 'claude-haiku-5-5';
+const AI_ADDR = 'Cité Keur Gorgui, en face ANASER, Dakar';
+const AI_FLOW = [['accueil', 'Accueil'], ['reception', 'Réception du véhicule'], ['diagnostic', 'Diagnostic en cours'], ['devis', 'Devis et accord du client'], ['pieces', 'Pièces (commande ou préparation)'], ['travaux', 'Travaux en cours'], ['controle', 'Contrôle final'], ['prete', 'Véhicule prêt'], ['facture', 'Facture et paiement'], ['sortie', 'Sorti de l\'atelier']];
+function aiStep(r) {
+  const OLD = { reception: 'attente', diagnostic: 'encours', reparation: 'encours', prete: 'terminee', livree: 'facturee' };
+  const st = OLD[r.status] || r.status || 'attente', S = r.steps || {}, d = {};
+  if (!r.flow) { const n = { attente: r.reception ? 2 : 1, encours: 5, terminee: 8, facturee: 9 }[st] || 0; AI_FLOW.forEach((f, i) => { if (i < n) d[f[0]] = 1; }); }
+  AI_FLOW.forEach(f => { if (S[f[0]]) d[f[0]] = 1; });
+  d.accueil = 1; if (r.reception) d.reception = 1; if (st === 'terminee' || st === 'facturee') d.prete = 1; if (st === 'facturee') d.facture = 1; if (r.exit) d.sortie = 1;
+  let i = 0; while (i < AI_FLOW.length && d[AI_FLOW[i][0]]) i++;
+  return { st, done: i >= AI_FLOW.length, now: i < AI_FLOW.length ? AI_FLOW[i][1] : 'Terminé', last: i > 0 ? AI_FLOW[i - 1][1] : '' };
+}
+const aiDay = ts => ts ? new Date(ts).toLocaleDateString('fr-FR', { timeZone: 'Africa/Dakar', weekday: 'long', day: 'numeric', month: 'long' }) : '';
+async function aiConf() { const f = await fsGet('settings/options'); const a = (f && f.ai && fsVal(f.ai)) || {}; return { on: !!a.on, mode: a.mode === 'tous' ? 'tous' : 'test', test: (a.test || []).map(keyOfPhone).filter(Boolean) }; }
+async function aiConv(env, n) { try { const o = await env.MEDIA.get('ai/conv/' + n + '.json'); return o ? JSON.parse(await o.text()) : {}; } catch (e) { return {}; } }
+async function aiSave(env, n, c) { try { await env.MEDIA.put('ai/conv/' + n + '.json', JSON.stringify(c), { httpMetadata: { contentType: 'application/json' } }); } catch (e) {} }
+/* Quelqu'un de l'équipe a répondu lui-même : l'assistant se tait 12 heures sur cette discussion. */
+async function aiHuman(env, n) { const c = await aiConv(env, n); c.human = Date.now(); await aiSave(env, n, c); }
+/* Ce que l'assistant sait de CE client seulement (lu dans le logiciel avec la clé de service). */
+async function aiData(env, n) {
+  const tok = await saToken(env), D = { client: null, cars: [], repairs: [], rdv: [], due: [], dueTotal: 0 };
+  const g = async p => { const r = await fetch(FS + '/' + p, { headers: { Authorization: 'Bearer ' + tok } }); if (!r.ok) return null; const j = await r.json(), o = {}; Object.keys(j.fields || {}).forEach(k => { o[k] = fsVal(j.fields[k]); }); return o; };
+  const q = (c, f) => fsQuery(tok, c, f, ['clientKey', n]).catch(() => []);
+  const [cl, veh, rep, apt, sal, pay] = await Promise.all([g('clients/' + n), q('vehicles', ['plate', 'brand', 'model', 'year']), q('repairs', ['no', 'plate', 'brand', 'model', 'vehicle', 'status', 'steps', 'flow', 'reception', 'exit', 'plannedOut', 'createdAt', 'complaint', 'motif', 'company']), q('appointments', ['date', 'time', 'status', 'items', 'motif', 'plate']), q('sales', ['no', 'total', 'pay', 'status', 'company', 'createdAt']), q('payments', ['saleId', 'amount'])]);
+  if (cl) D.client = { nom: [cl.firstName, cl.lastName || cl.name].filter(Boolean).join(' ') || cl.name || '' };
+  D.cars = veh.map(v => [v.plate, v.brand, v.model, v.year].filter(Boolean).join(' ')).slice(0, 8);
+  D.repairs = rep.filter(r => r.status !== 'annulee').map(r => ({ r, s: aiStep(r), t: r.createdAt || 0 })).filter(x => !x.s.done || Date.now() - x.t < 20 * 864e5).sort((a, b) => b.t - a.t).slice(0, 4).map(x => ({
+    numero: x.r.no || '', vehicule: [x.r.plate, x.r.brand || '', x.r.model || x.r.vehicle || ''].filter(Boolean).join(' '), motif: String(x.r.complaint || x.r.motif || '').slice(0, 120),
+    etape_actuelle: x.s.now, derniere_etape_faite: x.s.last, termine: x.s.done, entree: aiDay(x.t), sortie_prevue: x.r.plannedOut ? aiDay(typeof x.r.plannedOut === 'number' ? x.r.plannedOut : Date.parse(x.r.plannedOut)) : '' }));
+  const today = new Date().toISOString().slice(0, 10);
+  D.rdv = apt.filter(a => a.status !== 'annule' && a.status !== 'arrive' && (!a.date || a.date >= today)).slice(0, 4).map(a => ({ date: a.date ? aiDay(Date.parse(a.date + 'T12:00:00Z')) : 'liste d\'attente (date à fixer)', heure: a.time || '', pour: (a.items || []).join(', ') || a.motif || '', vehicule: a.plate || '' }));
+  const paid = {}; pay.forEach(p => { paid[p.saleId] = (paid[p.saleId] || 0) + (+p.amount || 0); });
+  sal.filter(s => s.pay === 'credit' && s.status !== 'annulee').forEach(s => { const left = Math.max(0, (+s.total || 0) - (paid[s.id] || 0)); if (left > 0) { D.due.push({ facture: s.no || '', reste: fmtF(left) + ' F', societe: s.company === 'SUNUS' ? 'SUNS Groupe' : 'Saloum Automobile' }); D.dueTotal += left; } });
+  D.due = D.due.slice(0, 10); D.dueTotal = fmtF(D.dueTotal) + ' F';
+  return D;
+}
+function aiSystem(D, known) {
+  return 'Tu es l\'assistant WhatsApp de Saloum Automobile (garage spécialiste BMW à Dakar, groupe Saloum Univers Services Groupe). Adresse de l\'atelier : ' + AI_ADDR + '.\n' +
+    'Tu réponds au client qui écrit, en français simple, poli et chaleureux, en 1 à 5 lignes courtes. Si le client écrit en wolof, réponds en français simple. Pas de contenu religieux.\n' +
+    'Tu utilises UNIQUEMENT les DONNÉES ci-dessous, qui concernent seulement ce client. Tu n\'inventes jamais rien et tu ne parles jamais d\'autres clients.\n' +
+    'Tu peux seul : dire où en est son véhicule à l\'atelier (étape), rappeler un rendez-vous, donner le montant qui reste à payer et les moyens de paiement (Wave ou Orange Money au 77 948 36 90, avec le nom en motif, ou en espèces à l\'atelier), donner l\'adresse.\n' +
+    'Tu ne promets JAMAIS : un prix, une remise, un devis, un délai ou une date de sortie précise (sauf « sortie prévue » écrite dans les données, en disant que c\'est prévu), l\'accord pour des travaux, un remboursement.\n' +
+    'Tu passes le relais au gérant (handoff=true) quand : le client demande un prix, une remise, un devis, un délai, un rendez-vous nouveau ou à changer, des travaux ; il n\'est pas content ou se plaint ; il conteste un montant ; il demande à parler à quelqu\'un ; la réponse n\'est pas dans les données ; tu as un doute. Dans ce cas tu dis gentiment : « Je transmets votre message à Mandiaye MBOW, notre gérant, il vous répond très vite. »\n' +
+    (known ? '' : 'Ce numéro n\'est pas encore enregistré comme client : réponds poliment, sans donnée personnelle, et passe le relais au gérant.\n') +
+    'Termine chaque réponse par : « L\'assistant de Saloum Automobile ».\n' +
+    'Réponds UNIQUEMENT avec un objet JSON, sans rien autour : {"reply": "le message pour le client", "handoff": true ou false, "reason": "en quelques mots, pour le gérant"}.\n' +
+    'DONNÉES DU CLIENT : ' + JSON.stringify(D);
+}
+async function aiAsk(env, sys, user) {
+  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 600, system: sys, messages: [{ role: 'user', content: user }] }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('claude ' + r.status + ' ' + ((j.error && j.error.message) || ''));
+  const t = (j.content || []).map(c => c.text || '').join('').trim(), m = t.match(/\{[\s\S]*\}/);
+  let o = null; try { o = JSON.parse(m ? m[0] : t); } catch (e) {}
+  if (!o || !o.reply) o = { reply: 'Merci pour votre message. Je transmets à Mandiaye MBOW, notre gérant, il vous répond très vite.\nL\'assistant de Saloum Automobile', handoff: true, reason: 'réponse de l\'assistant illisible' };
+  return { reply: String(o.reply).slice(0, 900), handoff: !!o.handoff, reason: String(o.reason || '').slice(0, 160) };
+}
+async function aiSend(env, phoneId, to, text) {
+  const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text, preview_url: false } }) });
+  const d = await r.json().catch(() => ({})), id = (d.messages && d.messages[0] && d.messages[0].id) || '';
+  if (r.ok && id) await waNote(env, { k: 'out', id, to, text, by: 'assistant', t: Math.floor(Date.now() / 1000) });
+  return r.ok;
+}
+async function aiBoss(env, title, body) {
+  for (const s of await pushSubs(env)) { try { const inf = await staffInfo(env, s.id); if (inf.active && inf.boss) await pushOne(env, s, { title, body, url: '/#/wamsg', tag: 'assistant', urgent: true }); } catch (e) {} }
+}
+async function aiHandle(env, m, phoneId) {
+  try {
+    if (!env.ANTHROPIC_KEY || !env.GCP_SA || !phoneId) return;
+    const n = keyOfPhone(m.from); if (!/^\d{11,15}$/.test(n)) return;
+    const C = await aiConf(); if (!C.on) return;
+    if (C.mode === 'test' && C.test.indexOf(n) < 0) return;
+    const c = await aiConv(env, n), now = Date.now(), day = new Date(now).toISOString().slice(0, 10);
+    c.seen = c.seen || []; if (c.seen.indexOf(m.id) >= 0) return; c.seen.push(m.id); c.seen = c.seen.slice(-40);
+    c.msgs = (c.msgs || []).filter(x => now - x.t < 3 * 864e5); c.msgs.push({ r: 'client', t: now, text: m.text || ('[' + (m.type || 'message') + ']') }); c.msgs = c.msgs.slice(-14);
+    /* Gérant déjà en charge, ou équipe qui répond elle-même : on n'interrompt pas. */
+    if ((c.handoff && now - c.handoff < 12 * 3600e3) || (c.human && now - c.human < 12 * 3600e3)) { await aiSave(env, n, c); return; }
+    if (c.day !== day) { c.day = day; c.count = 0; } if ((c.count || 0) >= 25) { await aiSave(env, n, c); return; }
+    const G = await aiConv(env, '_jour'); if (G.day !== day) { G.day = day; G.count = 0; } if ((G.count || 0) >= 400) { await aiSave(env, n, c); return; }
+    let res;
+    if (!m.text) res = { reply: 'Merci, j\'ai bien reçu votre message. Je le transmets à Mandiaye MBOW, notre gérant, il vous répond très vite.\nL\'assistant de Saloum Automobile', handoff: true, reason: 'le client a envoyé ' + (m.type === 'audio' ? 'un vocal' : m.type === 'image' ? 'une photo' : 'un message spécial') };
+    else {
+      const D = await aiData(env, n), hist = c.msgs.slice(0, -1).map(x => (x.r === 'client' ? 'Client : ' : 'Assistant : ') + x.text).join('\n');
+      res = await aiAsk(env, aiSystem(D, !!D.client), (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + 'Nouveau message du client' + (m.name ? ' (' + m.name + ')' : '') + ' : ' + m.text);
+    }
+    if (await aiSend(env, phoneId, n, res.reply)) { c.msgs.push({ r: 'assistant', t: Date.now(), text: res.reply }); c.count = (c.count || 0) + 1; G.count = (G.count || 0) + 1; await aiSave(env, '_jour', G); }
+    if (res.handoff) { c.handoff = Date.now(); await aiBoss(env, 'Client à reprendre : ' + (m.name || ('+' + n)), (res.reason || 'L\'assistant vous passe la discussion') + ' · « ' + String(m.text || '').slice(0, 90) + ' »'); }
+    await aiSave(env, n, c);
+  } catch (e) { try { await waNote(env, { k: 'ai-erreur', to: m.from, text: String(e && e.message || e).slice(0, 300), t: Math.floor(Date.now() / 1000) }); } catch (x) {} }
 }
 
 export default {
