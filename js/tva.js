@@ -129,6 +129,7 @@
       '<div class="small muted">La TVA compte à la date de la facture, même si le client n\'a pas encore payé. Les factures annulées restent dans la liste, marquées « annulée ». Je ne remplace pas le comptable : qu\'il vérifie le premier mois.</div></div>');
     var M = {};
     var draw = function () {
+      if (!document.getElementById('tvY')) return; /* on a déjà quitté la page */
       var yrs = {}; Object.keys(M).forEach(function (k) { yrs[k.slice(0, 4)] = 1; }); yrs[t.slice(0, 4)] = 1;
       document.getElementById('tvY').innerHTML = Object.keys(yrs).sort().reverse().map(function (y) { return '<button class="chip' + (y === year ? ' on' : '') + '" data-y="' + y + '">' + y + '</button>'; }).join('');
       /* Le mois à régler en premier (en retard, sinon le mois d'avant). */
@@ -178,7 +179,7 @@
           };
         });
     };
-    var reload = function (force) { load(force !== false).then(function (x) { M = x; draw(); }).catch(function () { document.getElementById('tvL').innerHTML = '<div class="empty">Lecture impossible pour le moment.</div>'; }); };
+    var reload = function (force) { load(force !== false).then(function (x) { M = x; draw(); }).catch(function () { var L = document.getElementById('tvL'); if (L) L.innerHTML = '<div class="empty">Lecture impossible pour le moment.</div>'; }); };
     var root = document.querySelector('main');
     root.addEventListener('click', function (e) {
       var y = e.target.closest('[data-y]'); if (y) { year = y.dataset.y; draw(); return; }

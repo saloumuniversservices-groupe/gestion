@@ -166,6 +166,7 @@
         });
     };
     var draw = function () {
+      if (!document.getElementById('cmK')) return; /* on a déjà quitté la page */
       var bal = {}; ACC.forEach(function (c) { bal[c[0]] = 0; }); MV.forEach(function (m) { bal[m.acc] = (bal[m.acc] || 0) + m.amt; });
       var M = window.SU_ACCT.mainDoc ? window.SU_ACCT.mainDoc() : null, SP = M && M.startSplit, boss = !!a.S.owner || a.can(['patron']);
       var st = window.SU_ACCT.state ? window.SU_ACCT.state() : [], tot = st.reduce(function (t, c) { return t + c.bal; }, 0), expect = tot - MV.reduce(function (t, m) { return t + m.amt; }, 0);
