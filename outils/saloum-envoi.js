@@ -1167,14 +1167,21 @@ function aiSystem(D, known, st, C, EX) {
     'Réponds UNIQUEMENT avec un objet JSON, sans rien autour : {"reply": "le message pour le client", "mood": "content, pressé, inquiet, fâché ou neutre", "handoff": true ou false, "urgent": true ou false, "cancel": true ou false, "summary": "pour Mandiaye, en 1 ou 2 phrases : qui est le client, son véhicule, ce qu\'il demande, ce qu\'il doit", "suggest": "si handoff : une réponse courte et polie que Mandiaye pourrait envoyer (sans inventer de prix), sinon vide"}.\n' +
     'DONNÉES DU CLIENT : ' + JSON.stringify(Object.assign({}, D, { _valeur: undefined }));
 }
-async function aiAsk(env, sys, user) {
+async function aiAsk(env, sys, user, again) {
+  /* On commence la réponse par « { » pour que l'assistant écrive bien un objet JSON, et on lit aussi une réponse un peu abîmée. */
   const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: AI_MODEL, max_tokens: 600, system: sys, messages: [{ role: 'user', content: user }] }) });
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 1200, system: sys, messages: [{ role: 'user', content: user }, { role: 'assistant', content: '{' }] }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error('claude ' + r.status + ' ' + ((j.error && j.error.message) || ''));
-  const t = (j.content || []).map(c => c.text || '').join('').trim(), m = t.match(/\{[\s\S]*\}/);
-  let o = null; try { o = JSON.parse(m ? m[0] : t); } catch (e) {}
-  if (!o || (!o.reply && o.send !== false)) throw new Error('réponse illisible');
+  const raw = '{' + (j.content || []).map(c => c.text || '').join(''), m = raw.match(/\{[\s\S]*\}/);
+  let o = null; try { o = JSON.parse(m ? m[0] : raw); } catch (e) {}
+  if (!o) { try { o = JSON.parse((m ? m[0] : raw).replace(/[\r\n]+/g, '\\n')); } catch (e) {} }
+  if (!o) {
+    const g = k => { const x = raw.match(new RegExp('"' + k + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"')); return x ? x[1].replace(/\\n/g, '\n').replace(/\\"/g, '"') : ''; };
+    const b = k => new RegExp('"' + k + '"\\s*:\\s*true').test(raw);
+    if (g('reply') || /"send"\s*:\s*false/.test(raw)) o = { reply: g('reply'), mood: g('mood'), summary: g('summary'), suggest: g('suggest'), handoff: b('handoff'), urgent: b('urgent'), cancel: b('cancel'), send: !/"send"\s*:\s*false/.test(raw) };
+  }
+  if (!o || (!o.reply && o.send !== false)) { if (!again) return aiAsk(env, sys, user, true); throw new Error('réponse illisible (' + (j.stop_reason || '') + ') ' + raw.slice(0, 160)); }
   return { send: o.send !== false && !!o.reply, reply: String(o.reply || '').slice(0, 900), mood: String(o.mood || '').slice(0, 20), handoff: !!o.handoff, urgent: !!o.urgent, cancel: !!o.cancel, summary: String(o.summary || o.reason || '').slice(0, 300), suggest: String(o.suggest || '').slice(0, 600) };
 }
 async function aiSend(env, phoneId, to, text) {
