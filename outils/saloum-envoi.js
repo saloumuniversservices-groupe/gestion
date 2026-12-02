@@ -1437,17 +1437,25 @@ async function fsQueryGt(tok, coll, fields, field, iso) {
 /* ---------- Commandes de pièces : même calcul que la page « À commander » du logiciel ---------- */
 async function aiReorder(env) {
   const tok = await saToken(env);
-  const [prods, moves, purs, priv, sups] = await Promise.all([fsQuery(tok, 'products', ['name', 'ref', 'qty', 'alertAt', 'cat', 'unit', 'movedTo']), fsQueryGt(tok, 'stockMoves', ['productId', 'type', 'delta'], 'at', new Date(Date.now() - 30 * 864e5).toISOString()),
+  const [prods, moves, purs, priv, sups] = await Promise.all([fsQuery(tok, 'products', ['name', 'ref', 'qty', 'alertAt', 'cat', 'unit', 'movedTo', 'src', 'createdAt']), fsQueryGt(tok, 'stockMoves', ['productId', 'type', 'delta'], 'at', new Date(Date.now() - 30 * 864e5).toISOString()),
     fsQuery(tok, 'purchases', ['supplierId', 'supplierName', 'items', 'createdAt', 'status']), fsQuery(tok, 'productsPrivate', ['cost']), fsQuery(tok, 'suppliers', ['name', 'phone'])]);
   const sold = {}, last = {}, cost = {}, S = {};
   moves.forEach(m => { if ((m.type === 'vente' || m.type === 'sortie') && m.delta < 0) sold[m.productId] = (sold[m.productId] || 0) - m.delta; if (m.type === 'retour' && m.delta > 0) sold[m.productId] = (sold[m.productId] || 0) - m.delta; });
   purs.forEach(p => { if (p.status === 'annulee') return; (p.items || []).forEach(it => { if (!last[it.pid] || (last[it.pid].at || 0) < (p.createdAt || 0)) last[it.pid] = { sup: p.supplierId, cost: it.cost, at: p.createdAt }; }); });
   const dfr = t => new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Africa/Dakar' });
   priv.forEach(x => { cost[x.id] = +x.cost || 0; }); sups.forEach(x => { S[x.id] = x; });
+  /* Même règle que le logiciel : seules les pièces vendues ces 6 derniers mois (ou créées récemment) sont à commander. */
+  const KEEP = 183 * 864e5, since = new Date(Date.now() - KEEP).toISOString().slice(0, 10), codes = {}, codeOf = id => String(id || '').replace(/^sa-/, '').split(' ')[0].trim().toUpperCase(), add = c => { c = String(c || '').trim().toUpperCase(); if (c) codes[c] = 1; };
+  try {
+    (await fsQueryCmp(tok, 'sales', ['items', 'status'], 'day', 'GREATER_THAN_OR_EQUAL', since)).forEach(x => { if (x.status === 'annulee') return; (x.items || []).forEach(i => { if (i.pid) add(codeOf(i.pid)); if (i.ref) add(i.ref); }); });
+    for (let m = new Date(Date.now() - KEEP); m <= new Date(); m.setUTCMonth(m.getUTCMonth() + 1, 1)) { const f = await fsGet('ownerData/old-sales-' + m.toISOString().slice(0, 7), tok); const l = f && f.list ? fsVal(f.list) : []; (l || []).forEach(x => { if (String(x.date || '').slice(0, 10) < since) return; (x.L || []).forEach(y => add(y.code)); }); }
+  } catch (e) {}
+  const recent = p => (!p.src && +p.createdAt > Date.now() - KEEP) || !!(codes[codeOf(p.id)] || (p.ref && codes[String(p.ref).trim().toUpperCase()]));
   const G = {};
   prods.forEach(p => {
     if (p.cat === 'transport' || p.movedTo === 'patrimoine' || p.unit === 'service' || typeof p.qty !== 'number') return;
     const q = p.qty, al = typeof p.alertAt === 'number' ? p.alertAt : 3, v = Math.round((sold[p.id] || 0) * 100) / 100;
+    if (!v && !recent(p)) return;
     if (!(q <= al || (v > 0 && q < v / 2))) return;
     const want = Math.max(1, Math.ceil(Math.max(al * 2, v) - q)), L = last[p.id] || {}, k = L.sup || '';
     (G[k] = G[k] || []).push({ pid: p.id, name: String(p.name || '').slice(0, 120), ref: p.ref || '', cat: p.cat || '', qty: want, cost: +L.cost || cost[p.id] || 0, src: +L.cost ? 'dernier achat' + (L.at ? ' du ' + dfr(L.at) : '') : cost[p.id] ? 'fiche du produit' : '', stock: q, sold: v });
