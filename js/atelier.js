@@ -465,6 +465,8 @@
     var lab = (FLOW.filter(function (f) { return f[0] === k; })[0] || [k, k])[1];
     return a.db.collection('repairs').doc(r.id).update(up).then(function () {
       a.log('atelier', a.myName() + ' : ' + r.no + ' (' + (r.plate || '') + ') · ' + lab + ' fait'); a.toast(lab + ' : fait'); syncJobs([Object.assign({}, r, up)]);
+      /* L'assistant WhatsApp prévient le client de la nouvelle étape (s'il est allumé pour lui ; il décide lui-même si c'est utile). */
+      try { var C = window.SU_CLIENTS; if (C && C.waCall) C.waCall('/wa/ai/step', { repair: r.id, step: k }).catch(function () {}); } catch (e) {}
       /* La personne de l'étape suivante est prévenue sur son téléphone. */
       var i = FLOW.map(function (f) { return f[0]; }).indexOf(k) + 1, nk = FLOW[i] && FLOW[i][0], np = nk && whoFor(r, nk);
       if (window.SU_PUSH && nk) window.SU_PUSH.send(np && np.email ? 'u:' + np.email : 'boss', 'À vous : ' + FLOW[i][1], (r.plate || '') + ' · ' + [r.brand, r.model].filter(Boolean).join(' ') + ' · ' + (r.no || ''), '/#/atelier/' + r.id);
