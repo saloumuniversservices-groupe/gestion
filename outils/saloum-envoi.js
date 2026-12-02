@@ -1167,7 +1167,9 @@ function aiSystem(D, known, st, C, EX) {
     '10. FIN DE DISCUSSION. Quand le client remercie ou dit au revoir : une ligne chaleureuse adaptée à l\'heure (bonne journée, bonne soirée, bonne nuit). « Bonne nuit » seulement pour dire au revoir, jamais pour saluer.\n\n' +
     'CE QUE TU FAIS TOI-MÊME (réponds toujours) : où en est son véhicule (étape actuelle), ses rendez-vous, ce qui reste à payer et les moyens de paiement (Wave ou Orange Money au 77 948 36 90 avec son nom en motif, ou en espèces à l\'atelier), l\'adresse, les heures d\'ouverture.\n' +
     'CE QUE TU NE PROMETS JAMAIS : un prix, une remise, un devis, un délai ou une date de sortie précise (tu peux dire la « sortie prévue » des données en précisant que c\'est prévu), l\'accord pour des travaux, un remboursement.\n' +
-    'PASSER LA MAIN (handoff=true) seulement quand le client a une VRAIE demande qui demande une décision : prix, remise, devis, délai, nouveau rendez-vous ou changement, travaux, réclamation, montant contesté, envie de parler à quelqu\'un, question dont la réponse n\'est pas dans les données. Dans ce cas, dis-lui simplement que Mandiaye, le gérant, lui répond ' + (st.open ? 'dans l\'heure' : st.next) + ', sans promettre plus vite.\n' +
+    'RENDEZ-VOUS : si le client veut un rendez-vous, propose-lui 2 ou 3 créneaux de la liste CRENEAUX_LIBRES (en jours et heures clairs, par exemple « jeudi 4 décembre à 10 h »), et demande pour quel travail. Quand il choisit un créneau précis de la liste, mets rdv_choisi au format AAAA-MM-JJ HH:MM et rdv_motif, réponds que c\'est noté et que Mandiaye le confirme très vite (handoff=false). Ne confirme jamais toi-même un rendez-vous.\n' +
+    'DOCUMENTS : si le client demande sa facture, son devis ou son relevé, mets document (facture, devis ou releve) et dis-lui que Mandiaye le lui envoie (handoff=false).\n' +
+    'PASSER LA MAIN (handoff=true) seulement quand le client a une VRAIE demande qui demande une décision : prix, remise, devis, délai, changement ou annulation de rendez-vous, travaux, réclamation, montant contesté, envie de parler à quelqu\'un, question dont la réponse n\'est pas dans les données. Dans ce cas, dis-lui simplement que Mandiaye, le gérant, lui répond ' + (st.open ? 'dans l\'heure' : st.next) + ', sans promettre plus vite.\n' +
     (known ? '' : 'Ce numéro n\'est pas encore enregistré chez nous : salue et aide normalement, mais ne donne aucune donnée personnelle. S\'il demande des nouvelles de son véhicule ou de son compte, demande-lui gentiment son nom et la plaque du véhicule, puis passe la main (handoff=true).\n') +
     (st.waiting ? 'Une demande de ce client a déjà été transmise à Mandiaye MBOW (message : « ' + String(st.wtext || '').slice(0, 200) + ' »). Si ce message n\'était en réalité qu\'une salutation ou un remerciement, sans vraie demande, mets cancel=true. S\'il relance la même demande, rassure-le en une phrase (handoff=false). handoff=true seulement pour une demande vraiment nouvelle.\n' : '') +
     (C && C.rules ? '\nCONSIGNES DU GÉRANT (à suivre en priorité, sauf si elles demandent de promettre un prix, une remise ou un délai) :\n' + C.rules + '\n' : '') +
@@ -1179,7 +1181,7 @@ function aiSystem(D, known, st, C, EX) {
 const AI_TOOL = { name: 'repondre', description: 'Donner la réponse au client et les informations pour l\'équipe.', input_schema: { type: 'object', properties: {
   send: { type: 'boolean', description: 'false seulement si mieux vaut ne rien envoyer maintenant' }, reply: { type: 'string', description: 'le message pour le client' },
   mood: { type: 'string', description: 'content, pressé, inquiet, fâché ou neutre' }, handoff: { type: 'boolean' }, urgent: { type: 'boolean' }, cancel: { type: 'boolean' },
-  devis: { type: 'boolean', description: 'true si le client demande le prix de pièces ou de travaux précis (un devis)' }, summary: { type: 'string', description: 'pour Mandiaye, 1 ou 2 phrases' }, suggest: { type: 'string', description: 'réponse proposée à Mandiaye si handoff' } }, required: ['reply', 'handoff'] } };
+  devis: { type: 'boolean', description: 'true si le client demande le prix de pièces ou de travaux précis (un devis)' }, rdv_choisi: { type: 'string', description: 'AAAA-MM-JJ HH:MM si le client vient de choisir un créneau de la liste, sinon vide' }, rdv_motif: { type: 'string' }, document: { type: 'string', description: 'facture, devis ou releve si le client demande ce document, sinon vide' }, summary: { type: 'string', description: 'pour Mandiaye, 1 ou 2 phrases' }, suggest: { type: 'string', description: 'réponse proposée à Mandiaye si handoff' } }, required: ['reply', 'handoff'] } };
 async function aiAsk(env, sys, user, again) {
   /* L'assistant remplit toujours une « fiche » (outil repondre) : la réponse est donc toujours lisible. On lit aussi une réponse abîmée, au cas où. */
   const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -1199,7 +1201,7 @@ async function aiAsk(env, sys, user, again) {
   /* La signature est ajoutée ici, une seule fois, et pas si l'assistant s'est déjà présenté dans le message. */
   let rp = String(o.reply || '').replace(/[\s.,—-]*L['’]assistant de Saloum Automobile\.?\s*$/i, '').trim();
   if (rp && !/assistant de Saloum Automobile/i.test(rp)) rp += '\nL\'assistant de Saloum Automobile';
-  return { send: o.send !== false && !!rp, reply: rp.slice(0, 900), devis: !!o.devis, mood: String(o.mood || '').slice(0, 20), handoff: !!o.handoff, urgent: !!o.urgent, cancel: !!o.cancel, summary: String(o.summary || o.reason || '').slice(0, 300), suggest: String(o.suggest || '').slice(0, 600) };
+  return { send: o.send !== false && !!rp, reply: rp.slice(0, 900), devis: !!o.devis, rdv: String(o.rdv_choisi || '').slice(0, 16), rdvMotif: String(o.rdv_motif || '').slice(0, 120), doc: String(o.document || '').slice(0, 10), mood: String(o.mood || '').slice(0, 20), handoff: !!o.handoff, urgent: !!o.urgent, cancel: !!o.cancel, summary: String(o.summary || o.reason || '').slice(0, 300), suggest: String(o.suggest || '').slice(0, 600) };
 }
 async function aiSend(env, phoneId, to, text) {
   const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
@@ -1237,7 +1239,7 @@ async function aiHandle(env, m, phoneId) {
     let res, D = null;
     {
       const what = m.text || ('[Le client a envoyé ' + (m.type === 'audio' ? 'un message vocal' : m.type === 'image' ? 'une photo' : m.type === 'document' ? 'un document' : 'un message spécial') + ' que tu ne peux ni écouter ni voir : dis-lui gentiment que tu l\'as bien reçu et que l\'équipe va le regarder ; handoff=true sauf si une demande attend déjà]');
-      let EX; [D, EX] = await Promise.all([aiData(env, n), aiLearn(env)]); const hist = aiHist(c.msgs.slice(0, -1));
+      let EX, SL; [D, EX, SL] = await Promise.all([aiData(env, n), aiLearn(env), aiSlots(env, C).catch(() => [])]); D.CRENEAUX_LIBRES = SL; const hist = aiHist(c.msgs.slice(0, -1));
       res = await aiAsk(env, aiSystem(D, !!D.client, st, C, EX), (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + 'Nouveau message du client' + (m.name ? ' (' + m.name + ')' : '') + ' : ' + what);
       if (!m.text && !st.waiting) res.handoff = true;
     }
@@ -1253,6 +1255,14 @@ async function aiHandle(env, m, phoneId) {
       /* La réponse proposée part sur le WhatsApp de Mandiaye : rien n'est envoyé au client sans son « OK ». */
       let dv = null; if (res.devis && m.text) { try { dv = await aiDevisTask(env, C, m.text, null, { n, name: who, phone: '+' + n }); } catch (e) {} }
       if (!dv && res.suggest) { try { await aiTaskNew(env, C, { kind: 'msg', title: (res.urgent ? 'URGENT – ' : '') + 'Réponse à ' + who, preview: (V && V.total ? 'Client depuis ' + V.depuis + ', ' + fmtF(V.total) + ' F déjà apportés.\n' : '') + 'Le client a écrit : « ' + String(m.text || '[' + m.type + ']').slice(0, 300) + ' »\n' + (res.summary ? 'Résumé : ' + res.summary + '\n' : '') + 'Réponse proposée : « ' + res.suggest + ' »', ok: 'l\'envoyer au client', payload: { to: n, name: who, text: res.suggest } }); } catch (e) {} }
+    }
+    if (res.rdv && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(res.rdv) && c.rdvAsk !== res.rdv) {
+      c.rdvAsk = res.rdv; const who = c.name || (D && D.client && D.client.nom) || ('+' + n);
+      try { await aiTaskNew(env, C, { kind: 'rdv', title: 'Rendez-vous pour ' + who, preview: 'Client : ' + who + ' (+' + n + ')\nDate : ' + aiDay(Date.parse(res.rdv.slice(0, 10) + 'T12:00:00Z')) + ' à ' + res.rdv.slice(11) + '\nPour : ' + (res.rdvMotif || 'à préciser') + (D && D.cars && D.cars.length ? '\nVéhicule : ' + D.cars[0] : ''), ok: 'enregistrer le rendez-vous et le confirmer au client', payload: { to: n, name: who, date: res.rdv.slice(0, 10), time: res.rdv.slice(11), motif: res.rdvMotif || '', car: D && D.cars && D.cars[0] || '' } }); } catch (e) {}
+    }
+    if (res.doc && /^(facture|devis|releve)$/.test(res.doc)) {
+      const who = c.name || (D && D.client && D.client.nom) || ('+' + n);
+      try { await aiTaskNew(env, C, { kind: 'doc', title: 'Document demandé par ' + who, preview: 'Le client demande : ' + ({ facture: 'sa facture', devis: 'son devis', releve: 'son relevé de compte' })[res.doc] + (D && D.due && D.due.length ? '\nCe qu\'il doit : ' + D.dueTotal : '') + '\nPour lui envoyer le PDF : ouvrez sa fiche dans le logiciel, https://gestion.saloumuniversservices-groupe.com/#/clients/' + n, ok: 'marquer comme envoyé', payload: { to: n } }); } catch (e) {}
     }
     await aiJournal(env, { n, name: c.name || '', mood: res.mood, handoff: !!res.handoff, urgent: !!res.urgent, text: String(m.text || '').slice(0, 120), t: now });
     await aiSave(env, n, c);
@@ -1487,6 +1497,50 @@ async function aiDevisSave(env, d) {
   const r = await aiCreateNo(env, 'devis-' + new Date().getFullYear(), 'D', 'quotes', no => Object.assign({ company: 'SA', sub: { ht: total, tva: 0, rate: 0 }, client: d.client, vehicle: d.vehicle || '', items, total, validDays: 15, no, status: 'attente', by: 'assistant', byName: 'Assistant (validé par Mandiaye)', updatedAt: Date.now(), updatedBy: 'assistant' }, ck.length >= 11 ? { clientKey: ck } : {}));
   return { id: r.id, no: r.no, total };
 }
+/* ---------- Rendez-vous : créneaux libres (au plus 3 véhicules par heure), enregistrés après le « OK » de Mandiaye ---------- */
+async function fsQueryCmp(tok, coll, fields, field, op, val) {
+  const q = { from: [{ collectionId: coll }], select: { fields: fields.map(f => ({ fieldPath: f })) }, where: { fieldFilter: { field: { fieldPath: field }, op, value: toFs(val) } } };
+  const r = await fetch(FS + ':runQuery', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery: q }) });
+  if (!r.ok) throw new Error('lecture ' + coll + ' ' + r.status);
+  return (await r.json()).filter(x => x.document).map(x => { const o = { id: x.document.name.split('/').pop() }; Object.keys(x.document.fields || {}).forEach(k => { o[k] = fsVal(x.document.fields[k]); }); return o; });
+}
+async function aiSlots(env, C) {
+  const today = new Date().toISOString().slice(0, 10), tok = await saToken(env), apts = await fsQueryCmp(tok, 'appointments', ['date', 'time', 'status'], 'date', 'GREATER_THAN_OR_EQUAL', today);
+  const used = {}; apts.forEach(a => { if (a.status !== 'annule' && a.date && a.time) { const k = a.date + ' ' + String(a.time).slice(0, 2); used[k] = (used[k] || 0) + 1; } });
+  const out = [], now = new Date();
+  for (let i = 0; i < 10 && out.length < 3; i++) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + i)); if (C.days.indexOf(d.getUTCDay()) < 0) continue;
+    const ds = d.toISOString().slice(0, 10), hours = [];
+    for (let h = C.open; h <= C.close - 2; h++) { if (i === 0 && h <= now.getUTCHours() + 1) continue; if ((used[ds + ' ' + ('0' + h).slice(-2)] || 0) < 3) hours.push(('0' + h).slice(-2) + ':00'); }
+    if (hours.length) out.push({ jour: aiDay(Date.parse(ds + 'T12:00:00Z')), date: ds, heures: hours });
+  }
+  return out;
+}
+async function aiRdvSave(env, p) {
+  const tok = await saToken(env), id = 'ia' + Date.now().toString(36), root = FS.replace('https://firestore.googleapis.com/v1/', '');
+  const doc = { clientName: p.name, phone: '+' + p.to, clientKey: p.to, plate: '', items: [], motif: p.motif || '', vehicle: p.car || '', date: p.date, time: p.time, status: 'prevu', by: 'assistant', createdAt: Date.now() };
+  const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ update: { name: root + '/appointments/' + id, fields: toFs(doc).mapValue.fields }, currentDocument: { exists: false } }] }) });
+  if (!r.ok) throw new Error('rendez-vous refusé');
+}
+/* ---------- Le point du matin pour Mandiaye, à l'ouverture ---------- */
+async function aiMorning(env, C) {
+  const day = new Date().toISOString().slice(0, 10), K = await aiConv(env, '_matin'); if (K.day === day) return; K.day = day; await aiSave(env, '_matin', K);
+  const tok = await saToken(env);
+  const [apts, reps, sales, pays] = await Promise.all([fsQueryCmp(tok, 'appointments', ['clientName', 'time', 'status', 'motif', 'vehicle'], 'date', 'EQUAL', day), fsQuery(tok, 'repairs', ['no', 'plate', 'brand', 'model', 'status', 'steps', 'flow', 'reception', 'exit', 'clientName', 'createdAt']), fsQuery(tok, 'sales', ['total', 'status'], ['pay', 'credit']), fsQuery(tok, 'payments', ['saleId', 'amount'])]);
+  const ready = reps.filter(r => r.status !== 'annulee' && !r.exit).filter(r => { const s = aiStep(r); return !s.done && /Facture|Sorti/.test(s.now); });
+  const paid = {}; pays.forEach(p => { paid[p.saleId] = (paid[p.saleId] || 0) + (+p.amount || 0); }); let due = 0, nd = 0; sales.forEach(x => { if (x.status === 'annulee') return; const l = Math.max(0, (+x.total || 0) - (paid[x.id] || 0)); if (l > 0) { due += l; nd++; } });
+  const P = (await aiConv(env, '_attente')).l || {}, T = await aiTasks(env), wait = Object.values(T.l).filter(t => t.status === 'attente'), w = Object.keys(P);
+  const today = apts.filter(a => a.status !== 'annule').sort((a, b) => String(a.time).localeCompare(String(b.time)));
+  const txt = 'Bonjour Mandiaye, voici le point du matin :\n' +
+    '\n• Rendez-vous aujourd\'hui : ' + (today.length ? today.length + '\n' + today.slice(0, 8).map(a => '   ' + (a.time || '?') + ' – ' + (a.clientName || '') + (a.vehicle ? ' (' + a.vehicle + ')' : '') + (a.motif ? ' : ' + a.motif : '')).join('\n') : 'aucun') +
+    '\n• Véhicules prêts, en attente de facture ou de sortie : ' + (ready.length ? ready.length + '\n' + ready.slice(0, 8).map(r => '   ' + (r.plate || '') + ' ' + [r.brand, r.model].filter(Boolean).join(' ') + ' – ' + (r.clientName || '')).join('\n') : 'aucun') +
+    '\n• Clients qui attendent votre réponse : ' + (w.length ? w.length + ' (' + w.slice(0, 5).map(k => P[k].name).join(', ') + ')' : 'aucun') +
+    '\n• Tâches qui attendent votre accord : ' + (wait.length || 'aucune') +
+    '\n• Argent à encaisser : ' + fmtF(due) + ' F chez ' + nd + ' facture' + (nd > 1 ? 's' : '') + ' à crédit' +
+    '\n\nQue Dieu bénisse cette journée.\nL\'assistant de Saloum Automobile';
+  await aiToBoss(env, C, T, txt); await aiSave(env, '_taches', T);
+  await aiBoss(env, { boss: true }, 'Le point du matin', txt.slice(0, 300));
+}
 /* ---------- Tâches préparées par l'assistant, validées par Mandiaye seul, sur son WhatsApp ----------
    L'assistant prépare (réponse à un client, et plus tard devis, facture, commande…) et envoie le détail à Mandiaye.
    Mandiaye répond « OK 12 » (faire), « NON 12 » (annuler) ou « 12 » suivi de sa correction (l'assistant refait et remontre).
@@ -1537,6 +1591,14 @@ async function aiTaskDo(env, C, T, t) {
     }
     return 'Enregistré : devis ' + sv.no + ' de ' + fmtF(sv.total) + ' F' + sent + '.';
   }
+  if (t.kind === 'rdv') {
+    const p = t.payload; await aiRdvSave(env, p);
+    const c = await aiConv(env, p.to), lastIn = Math.max(0, ...(c.msgs || []).filter(x => x.r === 'client').map(x => x.t));
+    const text = 'C\'est confirmé : nous vous attendons ' + aiDay(Date.parse(p.date + 'T12:00:00Z')) + ' à ' + p.time.replace(':00', ' h') + ' à l\'atelier' + (p.motif ? ', pour ' + p.motif : '') + '.\nAdresse : ' + AI_ADDR + '.\nMandiaye, Saloum Automobile';
+    let sent = ''; if (Date.now() - lastIn < 23.5 * 3600e3 && await aiSend(env, c.phoneId || T.phoneId, p.to, text)) { sent = ' et confirmé au client'; await aiHuman(env, p.to, text); } else sent = '. Le client n\'a pas écrit depuis 24 heures : confirmez-le-lui depuis le logiciel (Atelier, Rendez-vous)';
+    return 'Enregistré : rendez-vous ' + aiDay(Date.parse(p.date + 'T12:00:00Z')) + ' à ' + p.time + sent + '.';
+  }
+  if (t.kind === 'doc') return 'Fait : noté comme envoyé.';
   if (t.kind === 'commande') {
     const o = t.payload; if (!o.supId) return 'Choisissez d\'abord le fournisseur : répondez « ' + t.id + ' fournisseur Nom ».';
     o.lines = o.lines.filter(l => l.qty > 0); if (!o.lines.length) return 'Aucune quantité à commander.';
@@ -1631,6 +1693,7 @@ async function aiTick(env) {
   const C = await aiConf(); if (!C.on || !aiOpen(C)) return;
   { const T = await aiTasks(env), later = Object.values(T.l).filter(t => t.status === 'attente' && t.later);
     if (later.length) { for (const t of later) { if (await aiToBoss(env, C, T, aiTaskText(t))) { t.later = false; t.shown = true; } else break; } await aiSave(env, '_taches', T); } }
+  try { await aiMorning(env, C); } catch (e) {}
   { const d = new Date(), wk = d.toISOString().slice(0, 10), K = await aiConv(env, '_commande'); if (d.getUTCDay() === 1 && K.day !== wk && env.ANTHROPIC_KEY) { K.day = wk; await aiSave(env, '_commande', K); try { await aiOrderTasks(env, C); } catch (e) {} } }
   const Q = await aiConv(env, '_etapes');
   if ((Q.l || []).length) { const l = Q.l; Q.l = []; await aiSave(env, '_etapes', Q); for (const x of l.slice(-20)) { if (Date.now() - x.at < 3 * 864e5) { try { await aiStepGo(env, x.id, x.step, true); } catch (e) {} } } }
