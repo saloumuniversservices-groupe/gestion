@@ -1163,7 +1163,7 @@ function aiSystem(D, known, st, C, EX) {
     (st.waiting ? 'Une demande de ce client a déjà été transmise à Mandiaye MBOW (message : « ' + String(st.wtext || '').slice(0, 200) + ' »). Si ce message n\'était en réalité qu\'une salutation ou un remerciement, sans vraie demande, mets cancel=true. S\'il relance la même demande, rassure-le en une phrase (handoff=false). handoff=true seulement pour une demande vraiment nouvelle.\n' : '') +
     (C && C.rules ? '\nCONSIGNES DU GÉRANT (à suivre en priorité, sauf si elles demandent de promettre un prix, une remise ou un délai) :\n' + C.rules + '\n' : '') +
     (EX && EX.length ? '\nEXEMPLES DE RÉPONSES DE L\'ÉQUIPE (imite leur ton, leur politesse et leur façon de dire les choses ; ne recopie jamais leurs montants ni leurs dates, qui concernaient d\'autres clients) :\n' + EX.map(e => '- Client : ' + e.q + '\n  Équipe : ' + e.a + (e.s && e.s !== e.a ? '\n  (l\'assistant avait proposé : ' + e.s + ' — l\'équipe a préféré sa version)' : '')).join('\n') + '\n' : '') +
-    '\nTermine chaque message par : « L\'assistant de Saloum Automobile ».\n' +
+    '\nNe signe pas tes messages : la signature est ajoutée toute seule.\n' +
     'Réponds TOUJOURS avec l\'outil « repondre », avec ces informations : {"reply": "le message pour le client", "mood": "content, pressé, inquiet, fâché ou neutre", "handoff": true ou false, "urgent": true ou false, "cancel": true ou false, "summary": "pour Mandiaye, en 1 ou 2 phrases : qui est le client, son véhicule, ce qu\'il demande, ce qu\'il doit", "suggest": "si handoff : une réponse courte et polie que Mandiaye pourrait envoyer (sans inventer de prix), sinon vide"}.\n' +
     'DONNÉES DU CLIENT : ' + JSON.stringify(Object.assign({}, D, { _valeur: undefined }));
 }
@@ -1187,7 +1187,10 @@ async function aiAsk(env, sys, user, again) {
     if (g('reply') || /"send"\s*:\s*false/.test(raw)) o = { reply: g('reply'), mood: g('mood'), summary: g('summary'), suggest: g('suggest'), handoff: b('handoff'), urgent: b('urgent'), cancel: b('cancel'), send: !/"send"\s*:\s*false/.test(raw) };
   }
   if (!o || (!o.reply && o.send !== false)) { if (!again) return aiAsk(env, sys, user, true); throw new Error('réponse illisible (' + (j.stop_reason || '') + ') ' + raw.slice(0, 160)); }
-  return { send: o.send !== false && !!o.reply, reply: String(o.reply || '').slice(0, 900), mood: String(o.mood || '').slice(0, 20), handoff: !!o.handoff, urgent: !!o.urgent, cancel: !!o.cancel, summary: String(o.summary || o.reason || '').slice(0, 300), suggest: String(o.suggest || '').slice(0, 600) };
+  /* La signature est ajoutée ici, une seule fois, et pas si l'assistant s'est déjà présenté dans le message. */
+  let rp = String(o.reply || '').replace(/[\s.,—-]*L['’]assistant de Saloum Automobile\.?\s*$/i, '').trim();
+  if (rp && !/assistant de Saloum Automobile/i.test(rp)) rp += '\nL\'assistant de Saloum Automobile';
+  return { send: o.send !== false && !!rp, reply: rp.slice(0, 900), mood: String(o.mood || '').slice(0, 20), handoff: !!o.handoff, urgent: !!o.urgent, cancel: !!o.cancel, summary: String(o.summary || o.reason || '').slice(0, 300), suggest: String(o.suggest || '').slice(0, 600) };
 }
 async function aiSend(env, phoneId, to, text) {
   const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
