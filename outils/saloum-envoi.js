@@ -1779,8 +1779,8 @@ const AI_BOSS_NUM = '221779483690';
 const TACHE_TEXT = 'Bonjour {{1}},\nL\'assistant a préparé {{2}} tâche(s) qui attendent votre accord.\nRépondez à ce message pour les voir.';
 async function aiTasks(env) { const T = await aiConv(env, '_taches'); T.l = T.l || {}; return T; }
 function aiTaskText(t) {
-  return 'Tâche ' + t.id + ' – ' + t.title + '\n\n' + t.preview + (t.missing && t.missing.length ? '\n\nÀ vérifier : ' + t.missing.join(' ; ') : '') +
-    '\n\nRépondez « OK ' + t.id + ' » pour ' + (t.ok || 'valider') + ', « NON ' + t.id + ' » pour annuler, ou « ' + t.id + ' » suivi de votre correction.';
+  return (/^URGENT/.test(t.title) ? '🔴 ' : '') + aiTaskName(t) + ' (n° ' + t.id + ')\n\n' + t.preview + (t.missing && t.missing.length ? '\n\nÀ vérifier : ' + t.missing.join(' ; ') : '') +
+    '\n\nJe peux ' + (t.ok || 'le valider') + ' : dites-moi oui, ou ce qu\'il faut changer.';
 }
 /* Écrire à Mandiaye : librement s'il a écrit au numéro de l'entreprise dans les dernières 24 heures, sinon par le message accepté par Meta. */
 async function aiToBoss(env, C, T, text) {
@@ -1799,7 +1799,7 @@ async function aiTaskNew(env, C, t) {
   T.l[t.id] = t; const ids = Object.keys(T.l).map(Number).sort((a, b) => a - b); ids.slice(0, Math.max(0, ids.length - 60)).forEach(i => delete T.l[i]);
   /* Ce qui peut attendre (commandes, relances, suivis, rappels) part en paquet 3 fois par jour ; ce qui concerne un client qui attend, ou l'urgent, part tout de suite. */
   t.batch = AI_BATCH.indexOf(t.kind) >= 0 && !/^URGENT/.test(t.title) && !t.asked; delete t.asked;
-  if (!t.batch && aiOpen(C)) t.shown = await aiToBoss(env, C, T, aiTaskText(t)); t.later = !t.shown;
+  if (!t.batch && aiOpen(C)) t.shown = await aiToBoss(env, C, T, aiTaskText(t)); t.later = !t.shown; if (t.shown) { T.focus = t.id; T.focusAt = t.shownAt = Date.now(); }
   await aiSave(env, '_taches', T); return t.id;
 }
 /* Faire la tâche après le « OK » de Mandiaye. */
@@ -1918,24 +1918,47 @@ async function aiTaskFix(env, C, T, t, fix) {
     else { t.preview = t.preview.split('\n\n')[0] + '\n\n' + o.lines.map(l => '• ' + l.name + (l.qty ? ' × ' + l.qty : '') + (l.cost ? ' — ' + fmtF(l.cost) + ' F' : '')).join('\n'); t.missing = o.supId ? [] : ['fournisseur pas trouvé dans le logiciel']; }
   } else t.fixes = (t.fixes || []).concat([fix]);
 }
+function aiTaskName(t) { return String(t.title || '').replace(/^URGENT – /, '').replace(/ \(mis à jour\)$/, ''); }
+const AI_BOSSI = { name: 'comprendre', description: 'Ce que veut Mandiaye.', input_schema: { type: 'object', properties: {
+  action: { type: 'string', enum: ['valider', 'annuler', 'corriger', 'liste', 'ecrire_fournisseur', 'nouvelle_demande', 'parler'] },
+  tache: { type: 'integer', description: 'numéro de la tâche visée, 0 si aucune' },
+  sur: { type: 'boolean', description: 'true SEULEMENT si le message ou la discussion désigne clairement une seule tâche' },
+  correction: { type: 'string', description: 'pour corriger : le changement demandé, en clair' },
+  fournisseur: { type: 'string', description: 'pour ecrire_fournisseur : le nom du fournisseur' },
+  message: { type: 'string', description: 'pour ecrire_fournisseur : ce que Mandiaye veut lui dire, en français' },
+  reponse: { type: 'string', description: 'pour parler : ta réponse courte et naturelle à Mandiaye' } }, required: ['action', 'tache', 'sur'] } };
+async function aiBossTalk(env, T, wait, focus, txt) {
+  const tl = wait.slice(0, 12).map(t => '[' + t.id + '] ' + aiTaskName(t) + ' — ' + String(t.preview || '').replace(/\s+/g, ' ').slice(0, 160)).join('\n') || '(aucune)';
+  const hist = (T.chat || []).slice(0, -1).map(x => (x.r === 'M' ? 'Mandiaye : ' : 'Assistant : ') + x.text).join('\n');
+  return aiTool(env, 'Tu es l\'assistant de Mandiaye MBOW, gérant de Saloum Automobile (Dakar). Il te parle naturellement sur WhatsApp, comme à un collègue. Tu comprends ce qu\'il veut :\n' +
+    'valider = il dit d\'envoyer, de faire, que c\'est bon (« oui envoie-lui », « c\'est bon pour FREY », « vas-y ») ; annuler = laisser tomber ; corriger = il demande un changement (mets-le dans correction) ; liste = il demande ce qui attend ; ' +
+    'ecrire_fournisseur = il veut écrire ou demander quelque chose à un fournisseur ; nouvelle_demande = il te transmet un message de client ou de fournisseur, ou te demande de préparer un devis ou une commande ; parler = salut, merci, question, autre.\n' +
+    'Les TÂCHES EN ATTENTE sont préparées par toi et attendent son accord. sur=true seulement si c\'est clair (il nomme le client ou le fournisseur, ou la discussion ne laisse aucun doute). En cas de doute, sur=false. ' +
+    'Pour parler : réponds en français simple et chaleureux (en wolof s\'il t\'écrit en wolof), sans inventer de chiffres ni d\'informations : tu ne connais que les tâches ci-dessous.',
+    [{ type: 'text', text: 'TÂCHES EN ATTENTE :\n' + tl + (focus ? '\nDernière tâche que je lui ai montrée : [' + focus.id + ']' : '') + (hist ? '\n\nDISCUSSION RÉCENTE :\n' + hist : '') + '\n\nNOUVEAU MESSAGE DE MANDIAYE : ' + txt }], AI_BOSSI, 700);
+}
 async function aiBossIn(env, m, phoneId, C) {
-  let T = await aiTasks(env); T.bossIn = Date.now(); T.phoneId = phoneId;
+  let T = await aiTasks(env); const prevIn = T.bossIn || 0; T.bossIn = Date.now(); T.phoneId = phoneId;
   T.seen = T.seen || []; if (T.seen.indexOf(m.id) >= 0) return; T.seen = T.seen.concat([m.id]).slice(-40);
   await aiSave(env, '_taches', T);
   const voice = m.type === 'audio'; let BM = null;
   if (m.media) BM = await aiMedia(env, m).catch(() => null);
   if (voice) { if (!BM || !BM.heard) { await aiSend(env, phoneId, C.boss, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } await aiSend(env, phoneId, C.boss, '🎤 J\'ai compris : « ' + BM.heard + ' »'); }
   const txt = String(voice ? BM.heard : m.text || '').trim(), wait = Object.values(T.l).filter(x => x.status === 'attente').sort((a, b) => a.id - b.id);
-  const pick = id => id ? T.l[id] : (wait.length === 1 ? wait[0] : null);
-  let ans = '', mm, list = false;
-  if (!voice && (mm = txt.match(/^(ok|oui|d'accord|daccord|signe|valide|go)\b\s*(\d+)?/i))) {
+  /* La dernière tâche montrée après son message précédent : c'est d'elle qu'il parle s'il dit juste « oui ». */
+  const fresh = wait.filter(t => (t.shownAt || 0) > prevIn), focus = T.focus && T.l[T.focus] && T.l[T.focus].status === 'attente' && (T.focusAt || 0) > prevIn && fresh.every(t => t.id === T.focus) ? T.l[T.focus] : null;
+  const pick = id => id ? T.l[id] : (wait.length === 1 ? wait[0] : focus);
+  const which = verb => 'Lequel voulez-vous que j\'' + verb + ' ?\n' + wait.slice(0, 6).map(t => '• ' + aiTaskName(t)).join('\n') + '\nDites-moi simplement lequel.';
+  T.chat = (T.chat || []).concat([{ r: 'M', text: (voice ? '[vocal] ' : '') + txt.slice(0, 300) }]).slice(-10);
+  let ans = '', mm, list = false, I = null;
+  if (!voice && (mm = txt.match(/^(ok|oui|d'accord|daccord|signe|valide|go|vas-y|vas y|envoie|envoie-le|envoie le)\s*(\d+)?[\s!.]*$/i))) {
     const t = pick(mm[2]);
-    if (!t) ans = wait.length ? 'Quelle tâche ? Répondez par exemple « OK ' + wait[0].id + ' ».' : 'Aucune tâche n\'attend votre accord.';
+    if (!t) ans = wait.length ? which('envoie') : 'Rien n\'attend votre accord pour le moment.';
     else if (t.status !== 'attente') ans = 'La tâche ' + t.id + ' est déjà ' + (t.status === 'faite' ? 'faite' : 'annulée') + '.';
-    else { ans = await aiTaskDo(env, C, T, t); if (/^Envoyé|^Fait|^Enregistré/.test(ans)) { t.status = 'faite'; t.done = Date.now(); t.how = t.fixN ? 'corrigee' : 'telle'; } ans = 'Tâche ' + t.id + ' : ' + ans; }
-  } else if (!voice && (mm = txt.match(/^(non|annule|annuler|stop)\b\s*(\d+)?/i))) {
+    else { ans = await aiTaskDo(env, C, T, t); if (/^Envoyé|^Fait|^Enregistré/.test(ans)) { t.status = 'faite'; t.done = Date.now(); t.how = t.fixN ? 'corrigee' : 'telle'; } }
+  } else if (!voice && (mm = txt.match(/^(non|annule|annuler|stop|laisse tomber)\s*(\d+)?[\s!.]*$/i))) {
     const t = pick(mm[2]);
-    if (!t || t.status !== 'attente') ans = 'Quelle tâche voulez-vous annuler ?'; else { t.status = 'annulee'; t.done = Date.now(); t.how = 'refusee'; ans = 'Tâche ' + t.id + ' annulée. Rien n\'a été envoyé.'; }
+    if (!t || t.status !== 'attente') ans = wait.length ? which('annule') : 'Rien n\'attend votre accord.'; else { t.status = 'annulee'; t.done = Date.now(); t.how = 'refusee'; ans = 'Tâche ' + t.id + ' annulée. Rien n\'a été envoyé.'; }
   } else if (!voice && (mm = txt.match(/^(\d+)\s*[:\-–,.]?\s+([\s\S]{2,})$/)) && T.l[mm[1]] && T.l[mm[1]].status === 'attente') {
     const t = T.l[mm[1]];
     try { await aiTaskFix(env, C, T, t, mm[2]); t.fixN = (t.fixN || 0) + 1; t.fixTxt = (t.fixTxt || []).concat([String(mm[2]).slice(0, 200)]).slice(-5); ans = 'Corrigé. Voici la nouvelle version :\n\n' + aiTaskText(t); } catch (e) { ans = 'Je n\'ai pas pu appliquer la correction. Réessayez en quelques mots, ou envoyez le message vous-même.'; }
@@ -1946,7 +1969,27 @@ async function aiBossIn(env, m, phoneId, C) {
     const S = await aiSupplierNamed(env, mm[1]).catch(() => null);
     if (!S) ans = 'Je ne trouve pas « ' + mm[1].trim() + ' » parmi les fournisseurs qui ont un numéro WhatsApp. Ajoutez son numéro dans Achats et fournisseurs, puis réessayez.';
     else { try { await aiSupplierWrite(env, C, S, mm[2]); T = await aiTasks(env); ans = ''; } catch (e) { ans = 'Je n\'ai pas pu préparer ce message. Réessayez dans un instant.'; } }
-  } else if ((txt.length > 25 || m.media) && !/^(bonjour|bonsoir|salut|salam|merci|ok)\b[\s!.,]*$/i.test(txt)) {
+  } else if (!(m.media && !voice) && (I = await aiBossTalk(env, T, wait, focus, txt).catch(() => null)) && I.action !== 'nouvelle_demande') {
+    const named = I.tache && T.l[I.tache] && T.l[I.tache].status === 'attente' ? T.l[I.tache] : null;
+    const t = (named && I.sur) ? named : wait.length === 1 ? wait[0] : (focus && (!named || named === focus) ? focus : null);
+    if (I.action === 'valider') {
+      if (!wait.length) ans = 'Rien n\'attend votre accord pour le moment.';
+      else if (!t) ans = which('envoie');
+      else if (voice) { ans = 'Pour « ' + aiTaskName(t) + ' », écrivez-moi simplement « oui » : par sécurité, je n\'envoie rien sur un vocal.'; T.focus = t.id; T.focusAt = t.shownAt = Date.now(); }
+      else { ans = await aiTaskDo(env, C, T, t); if (/^Envoyé|^Fait|^Enregistré/.test(ans)) { t.status = 'faite'; t.done = Date.now(); t.how = t.fixN ? 'corrigee' : 'telle'; } }
+    } else if (I.action === 'annuler') {
+      if (!t) ans = wait.length ? which('annule') : 'Rien n\'attend votre accord.'; else { t.status = 'annulee'; t.done = Date.now(); t.how = 'refusee'; ans = 'C\'est annulé (' + aiTaskName(t) + '). Rien n\'a été envoyé.'; }
+    } else if (I.action === 'corriger') {
+      if (!t) ans = wait.length ? which('corrige') : 'Il n\'y a rien à corriger pour le moment.';
+      else { try { await aiTaskFix(env, C, T, t, I.correction || txt); t.fixN = (t.fixN || 0) + 1; t.fixTxt = (t.fixTxt || []).concat([String(I.correction || txt).slice(0, 200)]).slice(-5); T.focus = t.id; T.focusAt = t.shownAt = Date.now(); ans = 'C\'est corrigé. Voici la nouvelle version :\n\n' + aiTaskText(t); } catch (e) { ans = 'Je n\'ai pas réussi à faire ce changement. Pouvez-vous me le redire autrement ?'; } }
+    } else if (I.action === 'ecrire_fournisseur') {
+      const S = await aiSupplierNamed(env, I.fournisseur).catch(() => null);
+      if (!S) ans = 'Je ne trouve pas « ' + (I.fournisseur || '?') + ' » parmi les fournisseurs qui ont un numéro WhatsApp. Ajoutez son numéro dans Achats et fournisseurs.';
+      else { try { await aiSupplierWrite(env, C, S, I.message || txt); T = await aiTasks(env); ans = ''; } catch (e) { ans = 'Je n\'ai pas pu préparer ce message. Réessayez dans un instant.'; } }
+    } else if (I.action === 'liste') { list = true; T.focus = 0; ans = wait.length ? (wait.length > 1 ? wait.length + ' choses attendent' : 'Une chose attend') + ' votre accord :' : 'Rien n\'attend votre accord pour le moment.'; }
+    else if (/^(bonjour|bonsoir|salut|salam|assalam|nanga def|na nga def|jamm|jàmm)/i.test(txt)) { list = true; T.focus = 0; ans = String(I.reponse || 'Bonjour Mandiaye.').slice(0, 300) + (wait.length ? '\n\n' + (wait.length > 1 ? wait.length + ' choses attendent' : 'Une chose attend') + ' votre accord :' : '\n\nRien n\'attend votre accord pour le moment.'); }
+    else ans = String(I.reponse || 'Je vous écoute, Mandiaye.').slice(0, 1500);
+  } else if ((txt.length > 25 || m.media || (I && I.action === 'nouvelle_demande')) && !/^(bonjour|bonsoir|salut|salam|merci|ok)\b[\s!.,]*$/i.test(txt)) {
     /* Mandiaye transmet un message de client (ou une photo) : l'assistant comprend et prépare la tâche. */
     try {
       await aiSend(env, phoneId, C.boss, 'Bien reçu, je regarde.');
@@ -1965,6 +2008,7 @@ async function aiBossIn(env, m, phoneId, C) {
     list = true;
     ans = wait.length ? 'Bonjour Mandiaye. ' + (wait.length > 1 ? wait.length + ' tâches attendent' : 'Une tâche attend') + ' votre accord :' : 'Bonjour Mandiaye. Aucune tâche n\'attend votre accord pour le moment.';
   }
+  if (ans) T.chat = (T.chat || []).concat([{ r: 'A', text: ans.slice(0, 300) }]).slice(-10);
   await aiSave(env, '_taches', T);
   if (ans) await aiSend(env, phoneId, C.boss, ans);
   if (list) for (const t of wait.slice(0, 5)) { if (t.status === 'attente') await aiSend(env, phoneId, C.boss, aiTaskText(t)); }
