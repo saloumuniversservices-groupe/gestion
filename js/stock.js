@@ -357,6 +357,8 @@
   }
   /* Utilisé aussi par la caisse et les commandes. delta > 0 entre, < 0 sort ; correction = quantité absolue. */
   function applyMove(productId, site, type, n, reason, extra) {
+    /* Main d'œuvre, diagnostic, services : pas de produit en stock, rien à bouger. */
+    if (!productId) return Promise.resolve();
     var a = A(), ref = a.db.collection('products').doc(productId), mref = a.db.collection('stockMoves').doc();
     var out = {};
     return a.db.runTransaction(function (tx) {
