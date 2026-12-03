@@ -179,7 +179,10 @@
           var d = a.toDate(m.at) || new Date(), sign = m.delta > 0 ? '+' : '';
           return '<div class="item" style="align-items:flex-start"><div class="grow"><b>' + esc(MVL[m.type] || m.type) + ' ' + sign + a.fmt(m.delta) + '</b> <span class="muted small">→ ' + a.fmt(m.after) + '</span><div class="small muted">' + esc(m.site) + (m.reason ? ' · ' + esc(m.reason) : '') + ' · ' + esc(m.byName || m.by) + '</div></div><span class="small muted">' + esc(a.cap(a.D_DAY.format(d))) + ' ' + a.D_TIME.format(d) + '</span></div>';
         }).join('') : '<div class="empty">Aucun mouvement pour le moment.</div>') + '</div></div>' +
-        (p.desc ? '<div class="card"><div class="card-h">Description</div><div style="padding:12px 14px;white-space:pre-line">' + esc(p.desc) + '</div></div>' : '');
+        (p.desc ? '<div class="card"><div class="card-h">Description</div><div style="padding:12px 14px;white-space:pre-line">' + esc(p.desc) + '</div></div>' : '') + '<div id="pSer"></div>';
+      /* Numéros de série recopiés (ex. courroies FREY) : visibles par le gérant. */
+      if (a.S.owner || a.hasPerm('chiffres')) a.db.collection('ownerData').doc('old-ref-serials').get().then(function (d) { var x = d.exists && (d.data().list || {})[p.id], b = document.getElementById('pSer'); if (!x || !b) return;
+        b.innerHTML = '<div class="card"><div class="card-h">Numéros de série <span class="muted small">' + x.serials.length + '</span></div><div class="list">' + x.serials.map(function (z) { return '<div class="item"><span class="grow"><b>' + esc(z.no) + '</b><div class="small muted">' + esc([z.site, z.supplier].filter(Boolean).join(' · ')) + '</div></span><span class="badge">' + esc(z.status || '') + '</span></div>'; }).join('') + '</div></div>'; }).catch(function () {});
       var eb = document.getElementById('edBtn'); if (eb) eb.onclick = function () { editSheet(p); };
       var sp = document.getElementById('spBtn'); if (sp) sp.onclick = function () { spinSheet(p); };
       var sv = document.getElementById('spV');
