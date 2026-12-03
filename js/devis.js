@@ -86,17 +86,18 @@
   function editSheet(d) {
     var a = A(), esc = a.esc, lines = d ? JSON.parse(JSON.stringify(d.items || [])) : [], products = [];
     a.sheet('<h2>' + (d ? 'Modifier ' + esc(d.no) : 'Nouveau devis') + '</h2>' +
-      '<div class="grid2f"><label class="field"><span>Nom du client</span><input class="input" id="vN" maxlength="80" value="' + esc(d && d.client ? d.client.name : '') + '"></label>' +
-      '<label class="field"><span>Téléphone</span><input class="input" id="vP" type="tel" maxlength="25" placeholder="77 000 00 00" value="' + esc(d && d.client ? d.client.phone : '') + '"></label></div>' +
-      '<label class="field"><span>Véhicule (facultatif)</span><input class="input" id="vV" maxlength="80" placeholder="BMW X5 F15 · AA-123-BB" value="' + esc(d && d.vehicle || '') + '"></label>' +
+      /* Comme une réparation à l'atelier : 1. le client (connu, ou « Nouveau client »), puis son véhicule ; 2. les pièces et la main-d'œuvre. */
+      '<div class="field"><span><b>1. Le client *</b></span><div id="vPick"></div></div>' +
+      '<div id="vRest"' + (d ? '' : ' hidden') + '><div class="small" style="margin:6px 0"><b>2. Pièces et main-d\'œuvre</b></div>' +
       '<div class="field"><span>Société *</span><div class="seg co-seg" id="vCo">' + ['SA', 'SUNUS'].map(function (k) { return '<button type="button" data-co="' + k + '" class="' + ((d && d.company || 'SA') === k ? 'on' : '') + '">' + (k === 'SA' ? 'Saloum Automobile<br><small>sans TVA</small>' : 'SUNS Groupe<br><small>TVA 18 %</small>') + '</button>'; }).join('') + '</div></div>' +
       '<label class="search">' + a.I.search + '<input id="vQ" type="search" autocomplete="off" placeholder="Ajouter une pièce ou un service"></label><div class="list card" id="vR" hidden></div>' +
       '<button type="button" class="btn ghost sm" id="vFree" style="width:max-content">' + a.I.plus + 'Ligne libre (main d\'œuvre, diagnostic…)</button>' +
       '<div class="card list" id="vL"></div><div class="card kpi" style="text-align:center"><div class="t">Total du devis</div><div class="v" id="vT">0 F</div></div>' +
       '<label class="field"><span>Valable (jours)</span><input class="input" id="vD" type="number" min="1" max="90" value="' + (d && d.validDays || 40) + '"></label>' +
-      '<button class="btn full" id="vGo">Enregistrer le devis</button>',
+      '<button class="btn full" id="vGo">Enregistrer le devis</button></div>',
       function (el, close) {
         var $ = function (id) { return el.querySelector('#' + id); }, co = (d && d.company) || 'SA';
+        var dc = d && d.client || {}, PK = window.SU_PICK.mount($('vPick'), { vehicle: 'optional', phone: true, init: dc.name || dc.phone ? { name: dc.name, phone: dc.phone, plate: String(d.vehicle || '').split(' · ').pop() } : null, onChange: function (g) { if (g.picked) $('vRest').hidden = false; } });
         $('vCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; co = b.dataset.co; this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
         var drawL = function () {
           $('vL').innerHTML = lines.length ? lines.map(function (l, i) {
@@ -125,14 +126,16 @@
         $('vFree').onclick = function () { a.askText('Ligne libre', 'Ex. Main d\'œuvre : remplacement plaquettes').then(function (n) { if (!n) return; lines.push({ pid: '', name: n.slice(0, 120), ref: '', unit: 'service', qty: 1, price: 0, cat: 'bmw', kind: /diag/i.test(n) ? 'diag' : 'mo' }); drawL(); }); };
         $('vGo').onclick = function () {
           var b = this; lines = lines.filter(function (l) { return l.qty > 0; });
+          var ck = PK.check({ client: true, phone: true }); if (ck) return a.toast(ck === 'Écrivez le téléphone du client.' ? 'Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.' : ck);
+          var g = PK.get(), cl = g.client, ve = g.vehicle;
           if (!lines.length) return a.toast('Ajoutez au moins une ligne');
           var z = lines.filter(function (l) { return !(l.price > 0); }); if (z.length) return a.toast('Écrivez le prix de : ' + z[0].name);
           var X = window.SU_DOCS.coTax(co, totalOf(lines));
-          var data = { company: co, sub: { ht: X.ht, tva: X.tva, rate: X.rate }, client: { name: $('vN').value.trim().slice(0, 80), phone: $('vP').value.trim().slice(0, 25) }, vehicle: $('vV').value.trim().slice(0, 80), items: lines, total: X.ttc, validDays: Math.max(1, +$('vD').value || 15), updatedAt: Date.now(), updatedBy: a.S.email };
+          var data = { company: co, sub: { ht: X.ht, tva: X.tva, rate: X.rate }, client: { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25) }, vehicle: ve ? [ve.brand, ve.model, ve.plate].filter(Boolean).join(' · ').slice(0, 80) : '', items: lines, total: X.ttc, validDays: Math.max(1, +$('vD').value || 15), updatedAt: Date.now(), updatedBy: a.S.email };
           var ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(data.client.phone) : ''; if (ck.length >= 11) data.clientKey = ck;
           b.disabled = true;
-          var p = d ? a.db.collection('quotes').doc(d.id).update(data).then(function () { return d.id; }) :
-            window.SU_NEXTNO('D', 'devis-' + new Date().getFullYear()).then(function (no) { return a.db.collection('quotes').add(Object.assign(data, { no: no, status: 'attente', by: a.S.email, byName: a.myName(), at: a.TS() })).then(function (r) { a.log('devis', a.myName() + ' a fait le devis ' + no + ' · ' + a.fmt(data.total) + ' F'); return r.id; }); });
+          var p = PK.save().then(function () { return d ? a.db.collection('quotes').doc(d.id).update(data).then(function () { return d.id; }) :
+            window.SU_NEXTNO('D', 'devis-' + new Date().getFullYear()).then(function (no) { return a.db.collection('quotes').add(Object.assign(data, { no: no, status: 'attente', by: a.S.email, byName: a.myName(), at: a.TS() })).then(function (r) { a.log('devis', a.myName() + ' a fait le devis ' + no + ' · ' + a.fmt(data.total) + ' F'); return r.id; }); }); });
           p.then(function (id) { close(); location.hash = '#/devis/' + id; }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
