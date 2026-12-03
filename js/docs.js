@@ -407,5 +407,40 @@
       g.y += 4; return g.finish(o.name || 'Rapport');
     });
   }
-  window.SU_DOCS = { report: report, statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, openFor: openFor, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
+  /* Fiche de réception (ou de sortie) du véhicule : même modèle que les factures, avec le schéma des dégâts, l'accord du client et sa signature.
+     o : company, title, no, date, client {name, phone}, dropBy, vehicle {plate, brand, model, vin, km, fuel}, car (image du schéma), dmg [[n°, zone, dégâts]],
+         sections [[titre, [[libellé, valeur], …]]], clauses [texte], signTitle, sign {img, name, at} ou null, signNote, rec (réceptionnaire), notice. */
+  function reception(o) {
+    var ORANGE = [196, 90, 15];
+    return base({ company: o.company, title: o.title || 'FICHE DE RÉCEPTION', no: o.no, dateLabel: o.date ? LONG(o.date) : null, badge: o.sign ? ['SIGNÉE', GREEN] : ['À SIGNER', ORANGE] }).then(function (g) {
+      var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a, half = (W - 6) / 2, V = o.vehicle || {};
+      var cl = [[o.client.name || 'Client', true], [o.client.phone ? 'Tél. ' + o.client.phone : ''], [o.dropBy ? 'Déposé par ' + o.dropBy : '']];
+      var vl = [[[V.brand, V.model].filter(Boolean).join(' ')], [V.vin ? 'VIN : ' + V.vin : ''], [[V.fuel, V.km ? a.fmt(V.km) + ' km' : ''].filter(Boolean).join(' · ')]];
+      var hh = 34; g.card(L, half, 'Client', cl, null, hh); g.card(L + half + 6, half, 'Véhicule', vl, V.plate || '—', hh); g.y += hh + 8;
+      var head = function (t) { g.room(16); g.font('bold', 10, g.ACC); g.txt(t.toUpperCase(), L, g.y); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.line(L, g.y + 1.8, R, g.y + 1.8); g.y += 7; };
+      var row = function (l, v) { var t = doc.splitTextToSize(g.T(v || '—'), W - 60); g.room(t.length * 4.3 + 1.5); g.font('normal', 9, MID); g.txt(l, L, g.y); g.font('bold', 9, INK); g.txt(t, L + 60, g.y); g.y += t.length * 4.3 + 1.3; };
+      // Carrosserie : le schéma à gauche, les dégâts numérotés à droite.
+      head('Carrosserie');
+      var ih = 64, iw = o.car ? ih * o.car.w / o.car.h : 0; g.room(ih + 4);
+      if (o.car) doc.addImage(o.car.d, 'PNG', L, g.y - 2, iw, ih);
+      var yy = g.y + 2, x2 = L + iw + 8;
+      if (!o.dmg.length) { g.font('normal', 9.5, MID); g.txt('Aucun dégât noté.', x2, yy); }
+      o.dmg.forEach(function (d) { g.col('setFillColor', ORANGE); doc.circle(x2 + 2.4, yy - 1.3, 2.4, 'F'); g.font('bold', 7.5, WHITE); g.txt(String(d[0]), x2 + 2.4, yy - 0.3, { align: 'center' }); var t = doc.splitTextToSize(g.T(d[1] + ' : ' + d[2]), R - x2 - 7); g.font('bold', 9, INK); g.txt(t, x2 + 7, yy); yy += t.length * 4.3 + 2; });
+      g.y = Math.max(g.y + ih + 3, yy + 2);
+      (o.sections || []).forEach(function (s) { if (!s[1].length) return; head(s[0]); s[1].forEach(function (x) { row(x[0], x[1]); }); g.y += 3; });
+      // L'accord du client et les deux signatures.
+      head(o.signTitle || 'Accord du client');
+      (o.clauses || []).forEach(function (c) { var t = doc.splitTextToSize(g.T('• ' + c), W); g.room(t.length * 4.3 + 1); g.font('normal', 9, INK); g.txt(t, L, g.y); g.y += t.length * 4.3 + 1; });
+      g.y += 3; g.room(36);
+      g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(L, g.y, half, 32, 2, 2, 'S'); doc.roundedRect(L + half + 6, g.y, half, 32, 2, 2, 'S');
+      g.font('bold', 7.5, MID); g.txt('SIGNATURE DU CLIENT', L + 4, g.y + 5); g.txt('POUR L\'ATELIER', L + half + 10, g.y + 5);
+      if (o.sign && o.sign.img) { try { doc.addImage(o.sign.img, 'PNG', L + 4, g.y + 7, 54, 18); } catch (e) {} g.font('normal', 7.8, MID); g.txt([o.sign.name, o.sign.at].filter(Boolean).join(' · '), L + 4, g.y + 29.5); }
+      else { g.font('normal', 9, ORANGE); g.txt(doc.splitTextToSize(g.T(o.signNote || 'À signer'), half - 8), L + 4, g.y + 14); }
+      g.font('bold', 9.5, INK); g.txt(o.rec || '', L + half + 10, g.y + 15); g.font('normal', 8, MID); g.txt('Réceptionnaire', L + half + 10, g.y + 20);
+      g.y += 38;
+      if (o.notice) { var nt = doc.splitTextToSize(g.T(o.notice), W); g.room(nt.length * 3.7 + 2); g.font('normal', 7.5, MID); g.txt(nt, L, g.y); g.y += nt.length * 3.7 + 2; }
+      return g.finish(o.no || 'Fiche');
+    });
+  }
+  window.SU_DOCS = { reception: reception, report: report, statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, openFor: openFor, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
 })();

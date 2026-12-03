@@ -1468,3 +1468,37 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .at-ch span{font-weight:400}
 .at-ch.o{background:#eef6ea;color:#1b5e20}.at-ch.w{background:#fdeee4;color:#8a3b00}.at-ch.i{background:#f3f4f1;color:#3e463a}
 .fl-docs{display:flex;gap:8px;flex-wrap:wrap;padding:0 14px 14px}
+/* Fiche de réception comme les grands : tour de la voiture (vert / orange / rouge), photos guidées, accord et signature du client. */
+.at-tl{display:flex;flex-direction:column;gap:8px}
+.at-tr{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,2.2fr);gap:4px 12px;align-items:center}
+.at-tr>span{font-size:14px;font-weight:600;color:#12160f}
+.at-tr small{grid-column:2}
+.at-t3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.at-t3 button{min-height:40px;border:1.5px solid #dfe5da;border-radius:10px;background:#fff;font:inherit;font-size:13px;font-weight:600;color:#3e463a;cursor:pointer;padding:4px 6px;line-height:1.15}
+.at-t3 .t-ok.on{background:#e2f4e0;border-color:#2e8b3a;color:#1b5e20}
+.at-t3 .t-surv.on{background:#fff3dc;border-color:#e0a100;color:#7a5200}
+.at-t3 .t-mal.on{background:#fde4e1;border-color:#d0362a;color:#9c1f14}
+@media (max-width:560px){.at-tr{grid-template-columns:1fr}.at-tr small{grid-column:1}}
+.at-slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;padding:10px 14px 4px}
+.at-slot{position:relative;aspect-ratio:1;border:2px dashed #c9cec4;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px;text-align:center;font-size:12px;font-weight:600;color:var(--vert);cursor:pointer;background:#fbfcfa}
+.at-slot svg{width:24px;height:24px}
+.at-slot.has{border-style:solid;border-color:#cfe3c7;padding:0;overflow:hidden;cursor:default}
+.at-slot.has img{width:100%;height:100%;object-fit:cover}
+.at-slot.has span{position:absolute;left:0;right:0;bottom:0;background:rgba(18,48,14,.78);color:#fff;font-size:11px;padding:3px 4px}
+.at-slot .icon-btn{position:absolute;top:3px;right:3px;background:#fff}
+.at-phi small{position:absolute;left:0;right:0;bottom:0;background:rgba(196,90,15,.85);color:#fff;font-size:10.5px;padding:2px 4px;border-radius:0 0 8px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.at-pzp{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.at-pzp img{width:72px;height:72px;object-fit:cover;border-radius:8px}
+.at-add.sm{width:72px;height:72px}
+.at-add svg{width:22px;height:22px}
+.at-seg{flex-wrap:wrap}
+.at-seg button{min-height:40px;font-size:14px}
+.at-cls{background:#f6f8f3;border:1px solid #dfe5da;border-radius:12px;padding:10px 14px;font-size:14px;margin:6px 0 10px}
+.at-cls ul{margin:6px 0 6px 18px;padding:0}.at-cls li{margin:2px 0}.at-cls small{color:#5a6156}
+.at-sgw{border:1.5px solid #cfe3c7;border-radius:14px;padding:12px;background:#fff;display:flex;flex-direction:column;gap:8px}
+.at-sgh{display:flex;justify-content:space-between;align-items:center}
+.at-sg{width:100%;height:170px;border:1.5px dashed #9fb796;border-radius:10px;background:#fff;touch-action:none;cursor:crosshair;display:block}
+.at-prev{margin-bottom:10px}.at-draft{margin-bottom:6px;border-color:#f2a51a;background:#fff4e0}
+.at-warn{color:#c1502a;font-weight:600}.at-warn:empty{display:none}
+.at-tag{margin:8px 0}
+.chip.at-cov{height:auto;min-height:40px;white-space:normal;text-align:left}
