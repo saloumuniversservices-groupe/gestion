@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '361'; window.SU_V = APP_V;
+  var APP_V = '362'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -1117,8 +1117,8 @@
   function sortList(k, list, nameOf, dateOf, idOf) {
     var m = sortMode(k), u = m === 'used' ? usedMap(k) : null;
     /* A → Z : on ne tient pas compte des signes au début (« : », « * », « / »…) ; les noms qui commencent par un chiffre viennent après les lettres. */
-    var nm = function (x) { var t = String(nameOf(x) || '').toLowerCase().replace(/^[^0-9a-zà-ÿ]+/i, ''); return (/^[0-9]/.test(t) ? '~' : '') + t; };
-    var az = function (a, b) { return nm(a).localeCompare(nm(b), 'fr', { sensitivity: 'base', numeric: true }); };
+    var nm = function (x) { return String(nameOf(x) || '').toLowerCase().replace(/^[^0-9a-zà-ÿ]+/i, ''); }, dg = function (t) { return /^[0-9]/.test(t) ? 1 : 0; };
+    var az = function (a, b) { var x = nm(a), y = nm(b); return (dg(x) - dg(y)) || x.localeCompare(y, 'fr', { sensitivity: 'base', numeric: true }); };
     return list.slice().sort(m === 'recent' ? function (a, b) { return tsOf(dateOf ? dateOf(b) : 0) - tsOf(dateOf ? dateOf(a) : 0) || az(a, b); }
       : m === 'used' ? function (a, b) { return ((u[idOf(b)] || 0) - (u[idOf(a)] || 0)) || az(a, b); } : az);
   }
