@@ -20,7 +20,7 @@ const need = [
   [app, "serviceWorker.register('/sw.js')", 'démarrage instantané'],
   [fs.readFileSync('sw.js', 'utf8'), "addEventListener('fetch'", 'le téléphone garde les fichiers du logiciel'],
   [css, 'content-visibility:auto', 'les lignes hors écran ne ralentissent pas'],
-  [css, '.sheet>.sheet-x{position:sticky', 'le bouton Fermer reste toujours en haut des fenêtres'],
+  [css, '.sheet>.sheet-head{position:sticky', 'le bouton Fermer reste toujours en haut des fenêtres (en-tête collé)'],
   [css, '#suSnap{', 'la photo est affichée à sa place'],
 ];
 let bad = need.filter(([t, s]) => !t.includes(s));

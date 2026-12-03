@@ -1284,8 +1284,6 @@ body.su-ro .tb-pos{display:none!important}
 #main .list>.item,#main .list>a.item{content-visibility:auto;contain-intrinsic-size:auto 64px}
 /* « Fermer » reste toujours visible en haut de la fenêtre, même tout en bas (règle permanente) */
 .sheet>.sheet-x{position:sticky!important;top:0!important;right:auto!important;align-self:flex-end;flex:none;z-index:6;margin:-6px -6px -44px 0;box-shadow:0 2px 8px rgba(0,0,0,.12)}
-/* « Fermer » reste en haut ; une bande blanche derrière lui cache ce qui défile dessous (rien ne se chevauche). */
-.sheet:not(.wz)>.sheet-x{box-shadow:0 2px 8px rgba(0,0,0,.12), 0 0 0 8px #fff, -50px 0 0 8px #fff, -100px 0 0 8px #fff, -150px 0 0 8px #fff, -200px 0 0 8px #fff, -250px 0 0 8px #fff, -300px 0 0 8px #fff, -350px 0 0 8px #fff, -400px 0 0 8px #fff, -450px 0 0 8px #fff, -500px 0 0 8px #fff, -550px 0 0 8px #fff, -600px 0 0 8px #fff, -650px 0 0 8px #fff, -700px 0 0 8px #fff}
 /* Partout : un petit bouton « Retirer » écrit, à la place de la croix qui enlève */
 .btn-retirer{width:auto!important;height:auto!important;min-width:0!important;padding:4px 10px!important;border-radius:999px!important;font:600 12px/1.2 inherit!important;white-space:nowrap;background:#fdf1f0!important;color:#a32a22!important;border:1px solid #f2d3cf!important;cursor:pointer;flex:none}
 .btn-retirer:hover{background:#fbe3e0!important}
@@ -1510,3 +1508,11 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .side::-webkit-scrollbar{width:10px}
 .side::-webkit-scrollbar-track{background:#e8eee4}
 .side::-webkit-scrollbar-thumb{background:#24561c;border-radius:5px;border:2px solid #e8eee4}
+
+/* Fenêtres : un en-tête propre, collé en haut (titre à gauche avec le trait vert, « Fermer » à droite), le contenu dessous, rien ne se chevauche. */
+.sheet{--sp:20px}
+@media (max-width:699px){.sheet{--sp:16px}}
+.sheet>.sheet-head{position:sticky;top:calc(-1 * var(--sp));z-index:7;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;margin:calc(-1 * var(--sp)) calc(-1 * var(--sp)) 2px;padding:14px var(--sp) 12px;border-bottom:1px solid var(--trait);border-radius:inherit;border-bottom-left-radius:0;border-bottom-right-radius:0;flex:none}
+.sheet>.sheet-head h2{margin:0;padding:0 0 0 10px!important;border-left:4px solid var(--vert);font-size:19px;line-height:1.25;flex:1;min-width:0}
+.sheet>.sheet-head .sheet-x{position:static!important;margin:0!important;box-shadow:none!important;flex:none}
+.sheet-head + *{margin-top:4px}

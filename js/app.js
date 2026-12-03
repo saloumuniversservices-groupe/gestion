@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '358'; window.SU_V = APP_V;
+  var APP_V = '359'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -1098,6 +1098,12 @@
     bg.querySelector('.sheet-x').onclick = close;
     var first = bg.querySelector('input,select,.sheet .btn'); if (first) try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); } /* la fenêtre s'ouvre en haut, même si le premier bouton est en bas */
     onReady(bg.querySelector('.sheet'), close);
+    /* En-tête propre de chaque fenêtre : le titre à gauche, « Fermer » à droite, toujours visibles en haut (même en descendant). */
+    var shx = bg.querySelector('.sheet'); if (shx && !shx.classList.contains('wz') && !shx.querySelector(':scope>.sheet-head')) {
+      var hd = document.createElement('div'), x0 = shx.querySelector(':scope>.sheet-x'), h0 = shx.querySelector(':scope>h2'); hd.className = 'sheet-head';
+      if (h0) hd.appendChild(h0); else { var sp = document.createElement('span'); sp.className = 'grow'; hd.appendChild(sp); }
+      if (x0) hd.appendChild(x0); shx.insertBefore(hd, shx.firstChild);
+    }
   }
   /* Questions dans une fenêtre du logiciel (jamais les fenêtres grises du navigateur, qui bloquent tout). */
   function ask(msg, okLabel, danger) {
