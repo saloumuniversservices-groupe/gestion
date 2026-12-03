@@ -1,6 +1,6 @@
 /* Gestion SU — module Entrepôts.
    Les lieux de stock (Cité Keur Gorgui, SA BISNESS, Ngayen Daour…) rangés dans un seul menu.
-   #/entrepots : la valeur de tous les dépôts, puis un cadre par entrepôt (pièces, quantité, valeurs au prix d'achat et au détail, ruptures).
+   #/entrepots : la valeur de tous les dépôts, puis un cadre par entrepôt (pièces, quantité, valeurs au prix d'achat et au prix de vente, ruptures).
    #/entrepots/<nom> : le stock de cet entrepôt, pièce par pièce, avec la recherche.
    Les propriétaires ajoutent ou retirent un entrepôt (même fenêtre que dans Produits et stock). */
 (function () {
@@ -10,7 +10,7 @@
   function S() { return window.SU_STOCK; }
   function qty(p, s) { var v = p.stock && p.stock[s]; return typeof v === 'number' ? v : 0; }
   function priceOf(p) { return p.promo > 0 && p.promo < p.price ? p.promo : (p.price || 0); }
-  /* Les valeurs d'un stock : prix d'achat (privé : gérant et comptable) et prix au détail. */
+  /* Les valeurs d'un stock : prix d'achat (privé : gérant et comptable) et prix de vente. */
   function vals(l, s) {
     var o = { n: 0, u: 0, det: 0, achat: 0, noAchat: 0, out: 0 }, cc = S().canCost && S().canCost();
     (l || []).forEach(function (p) {
@@ -25,7 +25,7 @@
   function valHtml(a, o) {
     return '<div class="card list" style="margin:2px 0">' +
       (o.cc ? '<div class="item"><span class="grow">Valeur au prix d\'achat</span><b>' + a.fmt(o.achat) + ' F</b></div>' : '') +
-      '<div class="item"><span class="grow">Valeur au prix au détail</span><b>' + a.fmt(o.det) + ' F</b></div></div>' +
+      '<div class="item"><span class="grow">Valeur au prix de vente</span><b>' + a.fmt(o.det) + ' F</b></div></div>' +
       (o.cc && o.noAchat ? '<div class="small muted">' + a.fmt(o.noAchat) + ' pièce(s) sans prix d\'achat : elles ne comptent pas dans cette valeur.</div>' : '');
   }
   var st = { q: '', shown: 60 };

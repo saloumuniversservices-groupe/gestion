@@ -168,7 +168,7 @@
         '<div class="head"><div class="row" style="align-items:center">' + thumb(p, 64) + '<div><h1 style="font-size:22px">' + esc(p.name) + '</h1><div class="muted small">' + (p.ref ? 'Réf. ' + esc(p.ref) + ' · ' : '') + esc(catOf(p.cat).label) + ' · ' + (p.visible === false ? 'hors ligne' : 'en ligne sur la boutique') + '</div></div></div>' +
         (canEdit(p.cat) ? '<button class="btn ghost" id="edBtn">Modifier</button>' : '') + '</div>' +
         '<div class="grid4">' +
-        '<div class="card kpi"><div class="t">Prix au détail</div><div class="v">' + price + '</div><div class="small muted">par ' + esc(unitOf(p)) + '</div></div>' +
+        '<div class="card kpi"><div class="t">Prix de vente</div><div class="v">' + price + '</div><div class="small muted">par ' + esc(unitOf(p)) + '</div></div>' +
         (canCost() ? '<div class="card kpi"><div class="t">Prix d\'achat</div><div class="v">' + (priv.cost ? a.fmt(priv.cost) + ' F' : '—') + '</div><div class="small muted">' + (margin !== null ? 'Marge ' + margin + ' %' : 'Non renseigné') + '</div></div>' : '') +
         '<div class="card kpi"><div class="t">En stock</div><div class="v ' + (l === 'ok' ? 'ok' : l === 'unknown' ? '' : 'warn') + '">' + (q === null ? '—' : a.fmt(q)) + '</div><div class="small muted">Seuil d\'alerte : ' + alertOf(p) + '</div></div>' +
         (p.barcode ? '<div class="card kpi"><div class="t">Code-barres</div><div class="v" style="font-size:16px">' + esc(p.barcode) + '</div></div>' : '') + '</div>' +
@@ -460,7 +460,7 @@
       '<label class="field"><span>Rayon</span><input class="input" id="eFam" maxlength="60" list="eFamL" placeholder="ex. Moteur, Freinage, Fruits…" value="' + esc(p.family || '') + '"><datalist id="eFamL">' + families().map(function (f) { return '<option value="' + esc(f) + '">'; }).join('') + '</datalist></label>' +
       '<div class="grid2f"><label class="field"><span>Référence</span><input class="input" id="eRef" maxlength="60" value="' + esc(p.ref || '') + '"></label>' +
       '<label class="field"><span>Code-barres</span><div class="row"><input class="input" id="eBar" maxlength="40" inputmode="numeric" value="' + esc(p.barcode || '') + '">' + ('BarcodeDetector' in window ? '<button class="icon-btn" type="button" id="eScan" aria-label="Scanner">' + SCAN + '</button>' : '') + '</div></label></div>' +
-      '<div class="grid2f"><label class="field"><span>Prix de vente au détail (F)</span><input class="input" id="ePrice" type="number" inputmode="numeric" min="0" value="' + (p.price || '') + '"></label>' +
+      '<div class="grid2f"><label class="field"><span>Prix de vente (F)</span><input class="input" id="ePrice" type="number" inputmode="numeric" min="0" value="' + (p.price || '') + '"></label>' +
       '<label class="field"><span>Prix promo (F, facultatif)</span><input class="input" id="ePromo" type="number" inputmode="numeric" min="0" value="' + (p.promo || '') + '"></label></div>' +
       '<div class="grid2f">' + (canCost() ? '<label class="field"><span>Prix d\'achat (F) · privé</span><input class="input" id="eCost" type="number" inputmode="numeric" min="0" value="' + (priv.cost || '') + '"></label>' : '') +
       '<label class="field"><span>Seuil d\'alerte</span><input class="input" id="eAlert" type="number" inputmode="numeric" min="0" value="' + alertOf(p) + '"></label></div>' +
