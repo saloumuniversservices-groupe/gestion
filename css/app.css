@@ -1527,3 +1527,6 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .sort-bar{display:flex;justify-content:flex-end;margin:-4px 0 -6px}
 .sort-bar label{font-size:12px;color:var(--gris);display:flex;align-items:center;gap:4px}
 .sort-bar select{border:none;background:transparent;font:inherit;font-size:12px;color:var(--vert);font-weight:600;cursor:pointer;padding:2px 0}
+@media (min-width:900px){
+  .sheet-bg:not(.sm-bg)>.sheet .pk .pk-r,.sheet-bg:not(.sm-bg)>.sheet .at-pick{max-height:calc(100vh - 260px)}
+}

@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '360'; window.SU_V = APP_V;
+  var APP_V = '361'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -1115,7 +1115,9 @@
   function used(k, id) { if (!id) return; var m = usedMap(k); m[id] = (m[id] || 0) + 1; var ks = Object.keys(m); if (ks.length > 600) ks.sort(function (a, b) { return m[a] - m[b]; }).slice(0, ks.length - 600).forEach(function (x) { delete m[x]; }); try { localStorage.setItem('su_use_' + k, JSON.stringify(m)); } catch (e) {} }
   function tsOf(v) { if (!v) return 0; if (typeof v === 'number') return v; if (v.toMillis) return v.toMillis(); if (v.seconds) return v.seconds * 1000; var t = Date.parse(v); return isNaN(t) ? 0 : t; }
   function sortList(k, list, nameOf, dateOf, idOf) {
-    var m = sortMode(k), u = m === 'used' ? usedMap(k) : null, nm = function (x) { return String(nameOf(x) || '').toLowerCase(); };
+    var m = sortMode(k), u = m === 'used' ? usedMap(k) : null;
+    /* A → Z : on ne tient pas compte des signes au début (« : », « * », « / »…) ; les noms qui commencent par un chiffre viennent après les lettres. */
+    var nm = function (x) { var t = String(nameOf(x) || '').toLowerCase().replace(/^[^0-9a-zà-ÿ]+/i, ''); return (/^[0-9]/.test(t) ? '~' : '') + t; };
     var az = function (a, b) { return nm(a).localeCompare(nm(b), 'fr', { sensitivity: 'base', numeric: true }); };
     return list.slice().sort(m === 'recent' ? function (a, b) { return tsOf(dateOf ? dateOf(b) : 0) - tsOf(dateOf ? dateOf(a) : 0) || az(a, b); }
       : m === 'used' ? function (a, b) { return ((u[idOf(b)] || 0) - (u[idOf(a)] || 0)) || az(a, b); } : az);
