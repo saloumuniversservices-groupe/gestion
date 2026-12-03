@@ -191,7 +191,7 @@
         el.innerHTML = '<div class="card o-h"><div class="card-h o-hh"><span>' + esc(opt.title || 'Historique') + ' <span class="muted small">depuis ' + esc(fr(K.first || '').slice(3)) + '</span></span></div>' +
           '<div class="o-hb">' + (kinds.length > 1 ? '<div class="chips">' + kinds.map(function (k) { return '<button class="chip' + (S.kind === k[0] ? ' on' : '') + '" data-k="' + k[0] + '">' + esc(k[1]) + '</button>'; }).join('') + '</div>' : '') +
           '<div class="row" style="gap:8px;flex-wrap:wrap"><label class="row small muted" style="gap:6px">Mois : <select class="input sm-input" data-m style="width:auto;min-width:190px">' + months.map(function (m) { var x = (K.months || {})[m]; return '<option value="' + m + '"' + (m === S.ym ? ' selected' : '') + '>' + esc(a.cap(ymLabel(m))) + (x ? ' · ' + x.n : '') + '</option>'; }).join('') + '<option value="tout"' + (S.ym === 'tout' ? ' selected' : '') + '>Tous les mois · ' + (K.n || 0) + '</option></select></label>' +
-          '<input class="input grow" data-q type="search" placeholder="Chercher : numéro, nom, téléphone, article" value="' + esc(S.q) + '" style="min-width:200px"></div></div><div data-l><div class="empty">Chargement…</div></div></div>';
+          '<input class="input grow" data-q type="search" placeholder="' + (opt.only ? 'Chercher : client, facture, chauffeur, véhicule' : 'Chercher : numéro, nom, téléphone, article') + '" value="' + esc(S.q) + '" style="min-width:200px"></div></div><div data-l><div class="empty">Chargement…</div></div></div>';
         el.querySelectorAll('[data-k]').forEach(function (b) { b.onclick = function () { S.kind = b.dataset.k; S.ym = ''; S.max = 200; frame(); }; });
         el.querySelector('[data-m]').onchange = function () { S.ym = this.value; S.max = 200; load(months); };
         el.querySelector('[data-q]').oninput = function () { S.q = this.value; S.max = 200; draw(); };
@@ -199,7 +199,9 @@
       };
       var draw = function () {
         var box = el.querySelector('[data-l]'); if (!box) return; var q = S.q.trim().toLowerCase(), cols = COLS[S.kind];
-        var l = !q ? list : list.filter(function (r) { return JSON.stringify(r).toLowerCase().indexOf(q) >= 0; }), tot = l.reduce(function (t, r) { return t + amt(r); }, 0);
+        /* Ventes : on ne cherche que dans le client (nom, téléphone), la facture (numéro), le chauffeur et le véhicule. */
+        var hay = function (r) { if (!opt.only) return JSON.stringify(r); return Object.keys(r).filter(function (k) { return opt.only.test(k); }).map(function (k) { return typeof r[k] === 'object' ? JSON.stringify(r[k]) : String(r[k] == null ? '' : r[k]); }).join(' '); };
+        var l = !q ? list : list.filter(function (r) { return hay(r).toLowerCase().indexOf(q) >= 0; }), tot = l.reduce(function (t, r) { return t + amt(r); }, 0);
         box.innerHTML = l.length ? table(cols, l, S.max) + '<div class="o-ft"><span>' + a.fmt(Math.min(l.length, S.max)) + ' sur ' + a.fmt(l.length) + ' ligne(s)' + (S.kind === 'adjustments' ? '' : ' · total ' + F(tot)) + '</span>' + (l.length > S.max ? '<button class="btn ghost sm" data-more>Afficher 200 de plus</button>' : '') + '</div>' : '<div class="empty">' + (list.length ? 'Rien ne correspond à la recherche.' : 'Rien pour ce mois.') + '</div>';
         box.querySelectorAll('tr[data-o]').forEach(function (n) { var go = function () { var r = l[+n.dataset.o]; if (r._open) r._open(); else sheet(S.kind, r); }; n.onclick = go; n.onkeydown = function (e) { if (e.key === 'Enter') go(); }; });
         var more = box.querySelector('[data-more]'); if (more) more.onclick = function () { S.max += 200; draw(); };
@@ -223,7 +225,7 @@
     return a.db.collection('sales').where('day', '>=', ym + '-01').where('day', '<=', ym + '-31').get().then(function (q) {
       var l = []; q.forEach(function (d) {
         var s = d.data(); if (s.legacy) return; var t = a.toDate(s.at), paid = s.pay === 'credit' ? (+s.paid || 0) : (+s.total || 0), off = s.status === 'annulee';
-        l.push({ date: s.day + (t ? ' ' + ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2) : ''), Ref: s.no, created_by: s.byName || '', client_name: (s.client && s.client.name) || 'Client au comptoir', warehouse_name: s.site || '',
+        l.push({ date: s.day + (t ? ' ' + ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2) : ''), Ref: s.no, created_by: s.byName || '', client_name: (s.client && s.client.name) || 'Client au comptoir', warehouse_name: s.site || '', client_tele: (s.client && s.client.phone) || '', vehicule: [s.plate, s.veh && (s.veh.plate || s.veh.model), s.vehicle && (s.vehicle.plate || s.vehicle.model)].filter(Boolean).join(' '), chauffeur: [s.driver, s.veh && s.veh.driver, s.vehicle && s.vehicle.driver].filter(function (x) { return typeof x === 'string' && x; }).join(' '),
           statut: off ? 'canceled' : 'completed', GrandTotal: off ? 0 : s.total, paid_amount: off ? 0 : paid, due: off ? 0 : Math.max(0, (+s.total || 0) - paid), payment_status: off ? '' : (paid >= (+s.total || 0) ? 'paid' : paid > 0 ? 'partial' : 'unpaid'),
           _open: function () {
             a.sheet('<h2>Vente ' + a.esc(s.no || '') + '</h2><div class="muted small">' + a.esc(fr(s.day)) + ' · ' + a.esc((s.client && s.client.name) || 'Client au comptoir') + ' · ' + a.esc(PAYN[s.pay] || s.pay || '') + (s.byName ? ' · par ' + a.esc(s.byName) : '') + (off ? ' · annulée : ' + a.esc(s.cancelReason || '') : '') + '</div>' +
@@ -238,7 +240,7 @@
   window.SU_VIEWS.ventes = function () {
     var a = A();
     a.shell('ventes', '<div class="stack"><div class="head"><div><h1>Toutes les ventes</h1><div class="muted">Chaque facture depuis avril 2024, mois par mois. Touchez une ligne pour voir ses articles et ses paiements.</div></div>' + (a.can(['vendeur', 'agro', 'comptable']) ? '<a class="btn" href="#/caisse">' + 'Nouvelle vente</a>' : '') + '</div><div id="oldH"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
-    history(document.getElementById('oldH'), [['sales', 'Ventes'], ['rs', 'Retours de ventes']], { title: 'Ventes', native: nativeSales });
+    history(document.getElementById('oldH'), [['sales', 'Ventes'], ['rs', 'Retours de ventes']], { title: 'Ventes', native: nativeSales, only: /^(ref|no|num|code|factur|invoice|client|custom|tel|phone|mobile|chauff|driver|vehic|veh|plate|matric|immat|voiture)/i });
   };
   /* Page « Ajustements de stock » : toutes les corrections de stock depuis 2024. */
   window.SU_VIEWS.ajustements = function () {
