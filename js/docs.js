@@ -46,7 +46,8 @@
       g.font = function (st, sz, c) { doc.setFont('helvetica', st); doc.setFontSize(sz); g.col('setTextColor', c || INK); };
       g.ACC = ACC;
       g.band = function () { g.col('setFillColor', ACC); doc.rect(0, 0, 210, 4, 'F'); g.col('setFillColor', INK); doc.rect(0, 4, 210, 1.2, 'F'); };
-      g.room = function (h, again, lim) { if (g.y + h > (lim || 246)) { doc.addPage(); g.band(); g.y = 18; if (again) again(); } };
+      /* Économiser le papier : on remplit la feuille A4 jusqu'au pied de page (la publicité n'est mise que s'il reste de la place). */
+      g.room = function (h, again, lim) { if (g.y + h > (lim || 268)) { doc.addPage(); g.band(); g.y = 18; if (again) again(); } };
       g.badge = function (t, xr, yy, c) { g.font('bold', 8, WHITE); var w = doc.getTextWidth(g.T(t)) + 8; g.col('setFillColor', c); doc.roundedRect(xr - w, yy, w, 6.2, 3.1, 3.1, 'F'); g.txt(t, xr - w / 2, yy + 4.3, { align: 'center' }); return w; };
       // En-tête
       g.band(); var y = 14, L = g.L, R = g.R;
@@ -182,7 +183,7 @@
         var t = sec.title.toUpperCase(); g.font('bold', 9.5, g.ACC); g.txt(t, L + 4, g.y); g.col('setDrawColor', g.ACC); doc.setLineWidth(0.4); doc.line(L + 4, g.y + 1.4, L + 4 + doc.getTextWidth(g.T(t)), g.y + 1.4); g.y += 6.5;
         var sub = 0;
         sec.rows.forEach(function (x, k) {
-          g.font('normal', 9.5, INK); var lines = doc.splitTextToSize(g.T(x[0]), cQ - L - 40), h = lines.length * 4.4 + 3.2 + (x[3] ? 3.6 : 0); g.room(h, head);
+          g.font('normal', 9.5, INK); var lines = doc.splitTextToSize(g.T(x[0]), cQ - L - 40), h = lines.length * 4.3 + 2.5 + (x[3] ? 3.5 : 0); g.room(h, head);
           if (k % 2 === 0) { g.col('setFillColor', SOFT); doc.rect(L, g.y - 4.4, W, h, 'F'); }
           g.txt(lines, L + 4, g.y); if (x[3]) { g.font('normal', 8, MID); g.txt(x[3], L + 4, g.y + lines.length * 4.4 - 0.2); }
           g.font('normal', 9, MID); g.txt(x[1] || '', cQ, g.y, { align: 'right' }); g.font('bold', 9.5, INK); g.txt(g.F(x[2]), cM, g.y, { align: 'right' });
@@ -196,7 +197,7 @@
       if (o.tva) subs.push(['TVA ' + o.tva.rate + ' %', o.tva.amount]);
       // Totaux
       var rows = subs.length > 1 || o.tva ? subs : [], boxH = 12 + rows.length * 5.5 + 4;
-      g.room(boxH + 17); g.y += 1;
+      g.room(boxH + 34); g.y += 1; /* le cadre du total et le texte du paiement dessous restent sur la même feuille */
       var bx = 112, bw = R - bx, y = g.y;
       g.col('setFillColor', SOFT); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(bx, y, bw, boxH, 2.5, 2.5, 'FD');
       var ln = function (k, v, yy, b) { g.font(b ? 'bold' : 'normal', b ? 11 : 9.5, b ? INK : MID); g.txt(k, bx + 5, yy); g.font('bold', b ? 12 : 10, INK); g.txt(g.F(v), R - 5, yy, { align: 'right' }); };
@@ -238,8 +239,8 @@
       if (!prev.length) {
         g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 7);
         /* Dessous, sur toute la largeur et aligné à gauche : recommandations puis paiement. */
-        var mt2 = doc.splitTextToSize(g.T((o.advice ? 'Recommandations pour la prochaine visite : ' + o.advice + '. ' : '') + g.payText()), W);
-        g.y = yb + 21; g.font('normal', 8.8, MID); g.txt(mt2, L, g.y); g.y += mt2.length * 3.9 + 2;
+        g.font('normal', 8.8, MID); var mt2 = doc.splitTextToSize(g.T((o.advice ? 'Recommandations pour la prochaine visite : ' + o.advice + '. ' : '') + g.payText()), W);
+        g.y = yb + 21; g.txt(mt2, L, g.y); g.y += mt2.length * 3.9 + 2;
         return g.finish(o.no);
       }
       // Anciennes factures pas encore payées, ajoutées toutes seules
