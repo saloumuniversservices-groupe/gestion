@@ -235,8 +235,9 @@
       g.font('bold', 11, WHITE); g.txt(o.left > 0 ? (prev.length ? 'Reste sur cette facture' : 'Reste à payer') : 'Facture soldée', bx + 5, yb + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.left), R - 5, yb + 11.5, { align: 'right' });
       if (!prev.length) {
         g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 7);
-        g.font('normal', 8.8, MID); g.txt(doc.splitTextToSize(g.T((o.advice ? 'Recommandations pour la prochaine visite : ' + o.advice + '. ' : '') + g.payText()), bx - L - 10), L, y + 13);
-        g.y = yb + 15.5;
+        /* Dessous, sur toute la largeur et aligné à gauche : recommandations puis paiement. */
+        var mt2 = doc.splitTextToSize(g.T((o.advice ? 'Recommandations pour la prochaine visite : ' + o.advice + '. ' : '') + g.payText()), W);
+        g.y = yb + 21; g.font('normal', 8.8, MID); g.txt(mt2, L, g.y); g.y += mt2.length * 3.9 + 2;
         return g.finish(o.no);
       }
       // Anciennes factures pas encore payées, ajoutées toutes seules
@@ -259,8 +260,8 @@
       g.col('setFillColor', g.ACC); doc.roundedRect(bx2, y2 + 17, bw2, 12, 2.5, 2.5, 'F');
       g.font('bold', 10.5, WHITE); g.txt('Total à payer au ' + SHORT(o.date || new Date()), bx2 + 5, y2 + 24.6); g.font('bold', 13, WHITE); g.txt(g.F(tot), R - 5, y2 + 24.8, { align: 'right' });
       g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y2 + 6);
-      g.font('normal', 8.8, MID); var pt = doc.splitTextToSize(g.T(g.payText()), bx2 - L - 10); g.txt(pt, L, y2 + 12);
-      g.y = Math.max(y2 + 31, y2 + 12 + pt.length * 3.8);
+      g.font('normal', 8.8, MID); var pt = doc.splitTextToSize(g.T(g.payText()), W); g.txt(pt, L, y2 + 36);
+      g.y = y2 + 36 + pt.length * 3.9 + 2;
       return g.finish(o.no);
     });
   }
