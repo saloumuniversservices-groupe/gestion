@@ -21,18 +21,26 @@
       F.bindDocBar(b, function () { return window.SU_DOCS.report(rep); }, 'Rapport-' + t.replace(/[^\wÀ-ÿ]+/g, '-') + '.pdf', 'Rapport : ' + t + ' (' + perL + ').\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe'), ''); };
     document.getElementById('rP').onchange = function () { per = this.value; window.SU_VIEWS.rapports(); };
     var since = dayKey(new Date(Date.now() - (+per) * 864e5)), db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
-    Promise.all([get(db.collection('sales').where('day', '>=', since)), get(SU_DATA.products), get(SU_DATA.priv), get(db.collection('returns'))]).then(function (r) {
+    /* Les ventes recopiées sont comptées comme les autres : un seul logiciel, les mêmes chiffres. */
+    var oldP = window.SU_OLD ? window.SU_OLD.rows('sales', since, dayKey(new Date())).catch(function () { return []; }) : Promise.resolve([]);
+    Promise.all([get(db.collection('sales').where('day', '>=', since)), get(SU_DATA.products), get(SU_DATA.priv), get(db.collection('returns')), oldP]).then(function (r) {
       if (!document.getElementById('rK')) return; /* on a déjà quitté la page */
       var sales = r[0].filter(function (s) { return s.status !== 'annulee' && !s.legacy; }), prods = {}, cost = {};
       r[1].forEach(function (p) { prods[p.id] = p; }); r[2].forEach(function (p) { cost[p.id] = p.cost || 0; });
       var back = {}; r[3].forEach(function (x) { if (x.at && (a.toDate(x.at) || 0) >= new Date(since)) (x.items || []).forEach(function (i) { back[i.pid] = (back[i.pid] || 0) + i.qty; }); });
       var byP = {}, byC = {}, ca = 0, co = 0, noCost = {};
+      /* Lignes recopiées : la pièce est retrouvée par sa référence pour avoir son prix d'achat. */
+      var nref = function (x) { return String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }, byRef = {}; r[1].forEach(function (p) { var k = nref(p.ref); if (k && !byRef[k]) byRef[k] = p; });
+      (r[4] || []).forEach(function (o) {
+        var tel = String(o.client_tele || '').replace(/\D/g, ''), walk = /walk-?in/i.test(o.client_name || ''), K = window.SU_CLIENTS && tel ? window.SU_CLIENTS.keyOf(tel) : '';
+        sales.push({ legacyRow: 1, clientKey: walk ? '' : K, client: { name: walk ? '' : o.client_name || '' }, items: (o.L || []).map(function (l) { var p = byRef[nref(l.code)], q = +l.quantity || 0, t = l.total != null ? +l.total : q * (+l.pu || 0); return { pid: p ? p.id : 'old:' + (nref(l.code) || String(l.name || 'article').toUpperCase()), name: l.name || (p && p.name) || 'Article', ref: l.code || '', qty: q, price: q ? t / q : 0 }; }).concat(+o.discount ? [{ pid: 'old:REMISE', name: 'Remises accordées', ref: '', qty: 1, price: -(+o.discount) }] : []) });
+      });
       sales.forEach(function (s) {
         var ck = s.clientKey || (s.client && s.client.name ? 'n:' + s.client.name : 'comptoir');
         var c = byC[ck] = byC[ck] || { name: (s.client && s.client.name) || 'Clients au comptoir', key: s.clientKey || '', n: 0, ca: 0, cost: 0 }; c.n++;
         (s.items || []).forEach(function (i) {
           var v = Math.round(i.qty * i.price), p = prods[i.pid], svc = !i.pid || (p && p.unit === 'service') || i.kind === 'mo' || i.kind === 'diag';
-          var k = svc ? 0 : (cost[i.pid] || 0), cc = Math.round(i.qty * k); if (!svc && !k && i.pid) noCost[i.pid] = 1;
+          var k = svc ? 0 : (cost[i.pid] || 0), cc = Math.round(i.qty * k); if (!svc && !k && i.pid && i.pid !== 'old:REMISE') noCost[i.pid] = 1;
           var key = i.pid || ('libre:' + (i.kind || 'mo')), x = byP[key] = byP[key] || { name: i.pid ? i.name : (i.kind === 'diag' ? 'Diagnostic' : "Main d'œuvre"), ref: i.ref || '', qty: 0, ca: 0, cost: 0, svc: svc };
           x.qty += i.qty; x.ca += v; x.cost += cc; c.ca += v; c.cost += cc; ca += v; co += cc;
         });
