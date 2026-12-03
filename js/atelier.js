@@ -205,8 +205,9 @@
     var f = function (id, label, v, extra) { return '<label class="field"><span>' + label + '</span><input class="input" id="' + id + '" value="' + esc(v == null ? '' : v) + '"' + (extra || '') + '></label>'; };
     var ta = function (id, label, v, ph) { return '<label class="field"><span>' + label + '</span><textarea class="input" id="' + id + '" rows="3" maxlength="1500" placeholder="' + esc(ph || '') + '" style="height:auto;padding:10px 12px">' + esc(v || '') + '</textarea></label>'; };
     /* Accueil d'un client en étapes (toute la page) : en-tête vert, barre des étapes, Retour et Suivant en bas. */
-    var WZT = ['Client', 'Véhicule', 'Que fait-on', 'Le travail', 'Vérifier'], WL = []; /* WL : main d'œuvre prévue dès la réception */
-    a.sheet((WZ ? '<div class="wz-head"><h2>Fiche de réception</h2><div class="wz-sub" id="wzSub">Étape 1 sur 5 · Le client</div><div class="wz-st">' + WZT.map(function (t) { return '<div><i></i>' + t + '</div>'; }).join('') + '</div></div>' : '<h2>' + (isNew ? 'Nouvelle réparation' : 'Modifier ' + esc(r.no)) + '</h2>') +
+    var WZT = ['Client', 'Véhicule', 'Que fait-on', 'État du véhicule', 'Équipements', 'Le travail', 'Vérifier'], WN = WZT.length, WL = []; /* WL : main d'œuvre prévue dès la réception */
+    var EF = WZ ? newState(r.km || '') : null; /* EF : l'état du véhicule à l'arrivée (carrosserie, équipements…), comme la fiche de réception d'appsiga */
+    a.sheet((WZ ? '<div class="wz-head"><h2>Fiche de réception</h2><div class="wz-sub" id="wzSub">Étape 1 sur ' + WN + ' · Le client</div><div class="wz-st">' + WZT.map(function (t) { return '<div><i></i>' + t + '</div>'; }).join('') + '</div></div>' : '<h2>' + (isNew ? 'Nouvelle réparation' : 'Modifier ' + esc(r.no)) + '</h2>') +
       '<div class="wz-body"><div class="wz-step" data-s="1">' + (WZ ? '<p class="wz-q">Qui est le client ?<small>Cherchez-le, ou ajoutez un nouveau client.</small></p>' : '<div class="at-sec">Client</div>') +
       (isNew && !(r.clientName || r.lastName) ? '<div id="nCS"><label class="search">' + a.I.search + '<input id="nCq" type="search" autocomplete="off" placeholder="Chercher le client : nom ou téléphone"></label><div class="card list nc-res" id="nCr"><div class="empty">Écrivez le nom ou le numéro du client.</div></div></div>' : '') +
       '<div class="note nc-sel" id="nCsel" hidden></div>' +
@@ -221,7 +222,7 @@
       '<div class="grid2f">' + f('nY', 'Année', r.year || '', ' type="number" inputmode="numeric" min="1950" max="2100"') + '<label class="field"><span>Carburant</span><select class="input" id="nF">' + FUELS.map(function (x) { return '<option value="' + x + '"' + (x === (r.fuel || '') ? ' selected' : '') + '>' + (x || 'Non précisé') + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="grid2f">' + f('nV', 'N° de châssis (VIN)', r.vin, ' maxlength="17" style="text-transform:uppercase"') + f('nG', 'Motorisation', r.engine, ' maxlength="40" placeholder="N20, B48…"') + '</div>' +
       '</div></div>' +
-      '</div><div class="wz-step" data-s="4">' + (WZ ? '<p class="wz-q">Le travail<small>La main d\'œuvre prévue, les dates, qui fait quoi, et la société qui facture.</small></p>' +
+      '</div><div class="wz-step" data-s="6">' + (WZ ? '<p class="wz-q">Le travail<small>La main d\'œuvre prévue, les dates, qui fait quoi, et la société qui facture.</small></p>' +
         '<div class="at-sec">Main d\'œuvre prévue <span class="muted small">(facultatif)</span></div><div class="wz-lab" id="wzLs"></div><label class="search">' + a.I.search + '<input id="wzLq" type="search" autocomplete="off" placeholder="Chercher une prestation : vidange, diagnostic…"></label><div class="card list" id="wzLr" hidden></div>' : '') + '<div class="at-sec">Atelier</div>' +
       '<div class="grid2f">' + f('nD', 'Date d\'entrée *', r.dateIn || today(), ' type="date"') + f('nO', 'Sortie prévue', r.plannedOut || (isNew ? addDays(today(), 1) : ''), ' type="date"') + '</div>' +
       '<div class="at-sec">Qui fait quoi</div><div class="small muted" style="margin:-4px 0 6px">Rempli tout seul ; changez si besoin. Chaque étape sera faite par la bonne personne.</div>' +
@@ -233,8 +234,10 @@
       '</div><div class="wz-step" data-s="3">' + (WZ ? '<p class="wz-q">Que fait-on aujourd\'hui ?</p><div class="wz-what"><button type="button" class="on" data-w="rep"><span>🔧</span><b>Entrée à l\'atelier</b><small>La voiture est là</small></button><button type="button" data-w="rdv"><span>📅</span><b>Rendez-vous</b><small>Il viendra plus tard</small></button></div>' : '') + '<div class="at-sec">Motif : ce que dit le client</div><div class="chips" id="nIc">' + MOTIFS.map(function (m) { return '<button type="button" class="chip" data-m="' + esc(m) + '">' + esc(m) + '</button>'; }).join('') + '</div>' +
       ta('nI', 'Motif (touchez les boutons ou écrivez)', r.complaint, 'Ce que signale le client') +
       '<div class="small muted">Le diagnostic, les travaux et les recommandations s\'écrivent plus tard, chacun à son étape.</div>' +
-      '</div><div class="wz-step" data-s="5">' + (WZ ? '<p class="wz-q">Vérifier et enregistrer</p><div id="wzSum"></div>' : '') +
-      (isNew ? '<label class="row small" style="gap:8px;margin:6px 0 10px;cursor:pointer"><input type="checkbox" id="nRec" checked> Continuer avec l\'état du véhicule (carrosserie, photos) juste après</label>' : '') +
+      '</div>' + (WZ ? '<div class="wz-step" data-s="4"><p class="wz-q">État du véhicule à l\'arrivée<small>Le relevé, puis la carrosserie : touchez chaque zone abîmée sur le schéma.</small></p><div id="wzE1" class="stack"></div></div>' +
+        '<div class="wz-step" data-s="5"><p class="wz-q">Équipements, voyants et intérieur<small>Cochez ce qui est dans le véhicule. Les photos sont facultatives.</small></p><div id="wzE2" class="stack"></div></div>' : '') +
+      '<div class="wz-step" data-s="7">' + (WZ ? '<p class="wz-q">Vérifier et enregistrer</p><div id="wzSum"></div>' : '') +
+      (isNew && !WZ ? '<label class="row small" style="gap:8px;margin:6px 0 10px;cursor:pointer"><input type="checkbox" id="nRec" checked> Continuer avec l\'état du véhicule (carrosserie, photos) juste après</label>' : '') +
       '<button class="btn full" id="nGo"' + (WZ ? ' hidden' : '') + '>' + (isNew ? 'Enregistrer la réparation' : 'Enregistrer') + '</button></div></div>' +
       (WZ ? '<div class="wz-bar"><button type="button" class="btn wz-back" id="wzB">✕ Fermer</button><button type="button" class="btn" id="wzN">Suivant →</button></div>' : ''),
       function (el, close) {
@@ -342,23 +345,30 @@
             $('wzSum').innerHTML = card('Client', 1, [[[v('nC').toUpperCase(), v('nC2')].filter(Boolean).join(' '), v('nT')]]) +
               card('Véhicule', 2, [[[v('nP').toUpperCase(), v('nB'), v('nM')].filter(Boolean).join(' '), v('nK') ? a.fmt(+v('nK')) + ' km' : '']]) +
               card('Ce que dit le client', 3, [[v('nI') || 'Rien d\'écrit', '']]) +
-              card('Le travail', 4, [['Entrée le', fr(v('nD'))], ['Sortie prévue', v('nO') ? fr(v('nO')) : '—'], ['Réception', sel('nR')], ['Mécanicien', sel('nMe')], ['Devis et facture', sel('nGe')], ['Pièces prises sur', sel('nS')], ['Main d\'œuvre prévue', WL.map(function (x) { return x.name; }).join(', ') || '—']].concat(co ? [['Facture au nom de', co.textContent.replace(/·.*$/, '').trim()]] : []));
+              card('État du véhicule', 4, [['Arrivée le', EF.atLocal ? dtx(new Date(EF.atLocal).getTime()) : '—'], ['Kilométrage', EF.km ? a.fmt(+EF.km) + ' km' : 'Non relevé'], ['Carburant', EF.fuel >= 0 ? FUEL5[EF.fuel] : 'Non relevé']].concat(EF.dmg.length ? EF.dmg.map(function (x, i) { return [(i + 1) + '. ' + (ZN[x.z] || x.z), dmgTxt(x)]; }) : [['Carrosserie', 'Aucun dégât noté']])) +
+              card('Équipements', 5, [['Équipements', EF.equip.join(', ') || 'Aucun coché'], ['Papiers', EF.papers.join(', ') || 'Aucun coché'], ['Clés', EF.keys === '' || EF.keys == null ? 'Non relevé' : String(EF.keys)], ['Voyants allumés', EF.lights.join(', ') || 'Aucun'], ['Intérieur', EF.interior || 'Non relevé'], ['Photos', String(EF.photos.length + EF._files.length)]]) +
+              card('Le travail', 6, [['Entrée le', fr(v('nD'))], ['Sortie prévue', v('nO') ? fr(v('nO')) : '—'], ['Réception', sel('nR')], ['Mécanicien', sel('nMe')], ['Devis et facture', sel('nGe')], ['Pièces prises sur', sel('nS')], ['Main d\'œuvre prévue', WL.map(function (x) { return x.name; }).join(', ') || '—']].concat(co ? [['Facture au nom de', co.textContent.replace(/·.*$/, '').trim()]] : []));
             $('wzSum').querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { var k = +b.dataset.go; while (ovs.length > k - 1) { var o = ovs.pop(); if (O) O.done(o); } go(k); }; });
           };
           var paint = function () {
             el.querySelectorAll('.wz-step').forEach(function (x) { x.hidden = +x.dataset.s !== cur; });
             el.querySelectorAll('.wz-st > div').forEach(function (d, i) { d.className = i + 1 < cur ? 'ok' : i + 1 === cur ? 'on' : ''; });
             var who = [[v('nC').toUpperCase(), v('nC2')].filter(Boolean).join(' '), v('nP').toUpperCase(), [v('nB'), v('nM')].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
-            $('wzSub').textContent = 'Étape ' + cur + ' sur 5 · ' + WZT[cur - 1] + (cur > 1 && who ? ' — ' + who : '');
+            $('wzSub').textContent = 'Étape ' + cur + ' sur ' + WN + ' · ' + WZT[cur - 1] + (cur > 1 && who ? ' — ' + who : '');
             $('wzB').textContent = cur === 1 ? '✕ Fermer' : '← Retour';
-            $('wzN').textContent = cur === 5 ? '✓ Enregistrer' : (cur === 3 && what === 'rdv' ? 'Choisir la date →' : 'Suivant →');
-            if (cur === 5) summary();
+            $('wzN').textContent = cur === WN ? '✓ Enregistrer' : (cur === 3 && what === 'rdv' ? 'Choisir la date →' : 'Suivant →');
+            /* L'état du véhicule : le kilométrage écrit à l'étape du véhicule est repris, et inversement. */
+            var eo = { which: 'reception', onKm: function (x) { var k = $('nK'); if (k) k.value = x; }, onAt: function (x) { var dd = $('nD'); if (dd && x) dd.value = x.slice(0, 10); } };
+            if (cur === 4) { if (!EF.km && v('nK')) EF.km = +v('nK') || ''; stateUI($('wzE1'), EF, ['releve', 'carrosserie'], eo); }
+            if (cur === 5) stateUI($('wzE2'), EF, ['equip', 'voyants', 'interieur', 'photos'], Object.assign({ n0: 3 }, eo));
+            if (cur === WN) summary();
             var b = el.querySelector('.wz-body'); if (b) b.scrollTop = 0;
           };
           var check = function () {
             if (cur === 1) { if (!picked) return 'Choisissez le client, ou « Nouveau client ».'; if (v('nC').length < 2) return 'Écrivez le nom du client.'; if (v('nT').replace(/\D/g, '').length < 9) return 'Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.'; }
             if (cur === 2 && plateN(v('nP')).length < 4) return 'Écrivez la plaque du véhicule.';
-            if (cur === 4 && !v('nD')) return 'Choisissez la date d\'entrée.';
+            if (cur === 4 && !EF.atLocal) return 'Choisissez la date et l\'heure d\'arrivée.';
+            if (cur === 6 && !v('nD')) return 'Choisissez la date d\'entrée.';
             return '';
           };
           /* Main d'œuvre prévue : choisie dans la liste des prestations (Main d'œuvre), ou écrite. */
@@ -379,7 +389,7 @@
           var stop = function () { while (ovs.length) { var o = ovs.pop(); if (O) O.done(o); } };
           var next = function () {
             var e = check(); if (e) return a.toast(e);
-            if (cur === 5) { var g = $('nGo'); if (g) g.click(); return; }
+            if (cur === WN) { var g = $('nGo'); if (g) g.click(); return; }
             if (cur === 3 && what === 'rdv') {
               var pref = { clientName: [v('nC').toUpperCase(), v('nC2')].filter(Boolean).join(' '), lastName: v('nC').toUpperCase(), firstName: v('nC2'), phone: v('nT'), email: v('nE'), address: v('nA'), plate: v('nP').toUpperCase(), brand: v('nB'), model: v('nM'), vin: v('nV'), fuel: ($('nF') || {}).value || '', fromAccueil: true };
               stop(); close(); rdvSheet(null, today(), false, pref); return;
@@ -428,10 +438,19 @@
           window.SU_NEXTNO('OR-', 'or-' + new Date().getFullYear()).then(function (no) {
             var d = Object.assign(up, { no: no, status: 'attente', flow: 1, steps: { accueil: { at: Date.now(), by: a.S.email, byName: a.myName() } }, parts: [], labor: WL.slice(), company: up.company || 'SA', createdAt: Date.now(), by: a.S.email, byName: a.myName(), history: [{ st: 'attente', at: Date.now(), by: a.S.email }] });
             if (r.rdvId) d.rdvId = r.rdvId;
+            /* Fiche de réception en étapes : l'état du véhicule à l'arrivée est enregistré avec la réparation (l'étape « Réception » est faite). */
+            if (EF) { var rc = stateData(EF); if (!rc.km && d.km) rc.km = d.km; if (!d.km && rc.km) d.km = +rc.km; d.reception = rc; d.steps.reception = { at: rc.savedAt, by: rc.by, byName: rc.byName }; d.stateLog = [{ k: 'reception', at: rc.savedAt, by: rc.by, byName: rc.byName, edit: false }]; }
             var b = a.db.batch(), ref = a.db.collection('repairs').doc();
             b.set(ref, d); b.set(a.db.collection('vehicles').doc(pk), veh, { merge: true }); b.set(a.db.collection('jobs').doc(ref.id), jobOf(d));
             if (r.rdvId) b.update(a.db.collection('appointments').doc(r.rdvId), { status: 'arrive', repairId: ref.id });
-            return b.commit().then(function () { a.log('atelier', a.myName() + ' a ouvert ' + no + ' · ' + plate + ' (' + cn + ')'); return ref.id; });
+            return b.commit().then(function () {
+              a.log('atelier', a.myName() + ' a ouvert ' + no + ' · ' + plate + ' (' + cn + ')' + (EF ? ', avec la fiche de réception' : ''));
+              /* Les photos choisies pendant la fiche partent maintenant que la réparation existe. */
+              var fl = EF ? EF._files.map(function (x) { return x.file; }) : []; if (!fl.length) return ref.id;
+              a.toast('Envoi de ' + fl.length + ' photo(s)…'); var P = { photos: [] };
+              return upPhotos(ref.id, 'reception', fl, P).then(function () { return a.db.collection('repairs').doc(ref.id).update({ 'reception.photos': P.photos }); })
+                .catch(function () { a.toast('Photos non envoyées : ajoutez-les dans la fiche de réception de ' + no + '.'); }).then(function () { return ref.id; });
+            });
           }).then(done).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
         };
       });
@@ -536,7 +555,9 @@
     var a = A(), esc = a.esc, d = flowDone(r), cur = stOf(r) === 'annulee' ? -1 : flowStep(r);
     var when = function (x) { return x && x.at ? new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(new Date(x.at)) : ''; };
     return '<div class="card fl-card"><div class="card-h">Parcours du véhicule <span class="small muted">' + (cur < 0 ? 'annulé' : cur >= FLOW.length ? 'terminé' : 'étape ' + (cur + 1) + ' sur 10 : ' + FLOW[cur][1]) + '</span></div><div class="fl">' +
-      FLOW.map(function (f, i) { var x = d[f[0]], c = x ? 'done' : i === cur ? 'cur' : ''; return '<div class="fl-s ' + c + '" title="' + esc(x && !x.legacy ? (x.byName ? x.byName + ' · ' : '') + when(x) : '') + '"><span class="fl-n">' + (x ? '✓' : i + 1) + '</span><span class="fl-l">' + f[1] + '</span>' + (x && !x.legacy && (x.byName || x.at) ? '<small>' + esc([x.forName ? x.forName + ' (noté par ' + x.byName + ')' : x.byName, when(x)].filter(Boolean).join(' · ')) + '</small>' : (!x && whoFor(r, f[0]) && whoFor(r, f[0]).name ? '<small class="fl-who">' + esc(whoFor(r, f[0]).name) + '</small>' : '')) + '</div>'; }).join('') + '</div></div>';
+      FLOW.map(function (f, i) { var x = d[f[0]], c = x ? 'done' : i === cur ? 'cur' : ''; return '<div class="fl-s ' + c + '" title="' + esc(x && !x.legacy ? (x.byName ? x.byName + ' · ' : '') + when(x) : '') + '"><span class="fl-n">' + (x ? '✓' : i + 1) + '</span><span class="fl-l">' + f[1] + '</span>' + (x && !x.legacy && (x.byName || x.at) ? '<small>' + esc([x.forName ? x.forName + ' (noté par ' + x.byName + ')' : x.byName, when(x)].filter(Boolean).join(' · ')) + '</small>' : (!x && whoFor(r, f[0]) && whoFor(r, f[0]).name ? '<small class="fl-who">' + esc(whoFor(r, f[0]).name) + '</small>' : '')) + '</div>'; }).join('') + '</div>' +
+      /* Les fiches de l'état du véhicule (entrée et sortie) se revoient et se corrigent d'ici. */
+      ((canWork() || money()) && (r.reception || r.exit) ? '<div class="fl-docs">' + (r.reception ? '<a class="btn sm ghost" href="#/atelier/' + esc(r.id) + '/reception">Fiche de réception' + (dmgList(r.reception.dmg).length ? ' · ' + dmgList(r.reception.dmg).length + ' dégât(s)' : '') + '</a>' : '') + (r.exit ? '<a class="btn sm ghost" href="#/atelier/' + esc(r.id) + '/sortie">Fiche de sortie</a>' : '') + '</div>' : '') + '</div>';
   }
   /* Valider une étape : qui et quand ; le statut suit (en cours, terminée). */
   function flowSet(r, k, extra) {
@@ -920,25 +941,158 @@
   /* Modifier les informations du client et du véhicule : réparation, véhicule et fiche client mis à jour ensemble. */
 
   // ---------- Fiche de réception / fiche de sortie (document interne de l'atelier) ----------
-  var ZONES = [['pcav', 'Pare-chocs avant', 92, 6, 76, 14], ['phg', 'Phare avant gauche', 62, 14, 26, 12], ['phd', 'Phare avant droit', 172, 14, 26, 12], ['cap', 'Capot', 88, 24, 84, 52], ['pb', 'Pare-brise', 86, 80, 88, 26],
-    ['aavg', 'Aile avant gauche', 52, 30, 30, 50], ['aavd', 'Aile avant droite', 178, 30, 30, 50], ['ravg', 'Roue avant gauche', 30, 36, 18, 38], ['ravd', 'Roue avant droite', 212, 36, 18, 38],
-    ['retg', 'Rétroviseur gauche', 34, 96, 16, 12], ['retd', 'Rétroviseur droit', 210, 96, 16, 12], ['pavg', 'Porte avant gauche', 52, 86, 30, 56], ['pavd', 'Porte avant droite', 178, 86, 30, 56], ['toit', 'Toit', 88, 110, 84, 72],
-    ['parg', 'Porte arrière gauche', 52, 146, 30, 54], ['pard', 'Porte arrière droite', 178, 146, 30, 54], ['aarg', 'Aile arrière gauche', 52, 204, 30, 44], ['aard', 'Aile arrière droite', 178, 204, 30, 44],
-    ['rarg', 'Roue arrière gauche', 30, 196, 18, 38], ['rard', 'Roue arrière droite', 212, 196, 18, 38], ['lun', 'Lunette arrière', 86, 186, 88, 22], ['cof', 'Coffre', 88, 212, 84, 34],
-    ['fag', 'Feu arrière gauche', 62, 250, 26, 10], ['fad', 'Feu arrière droit', 172, 250, 26, 10], ['pcar', 'Pare-chocs arrière', 92, 256, 76, 14]];
-  var ZN = {}; ZONES.forEach(function (z) { ZN[z[0]] = z[1]; });
-  var DMG = ['Rayure', 'Bosse', 'Cassé', 'Fissure', 'Peinture', 'Autre'];
+  /* Schéma vu de dessus, avant en haut, comme l'atelier appsiga : [code, nom, forme (R = rectangle x,y,l,h,arrondi ; P = tracé), centre x, centre y, sorte].
+     Sortes : c = carrosserie, ph = phare, f = feu, v = vitre, r = roue. Les codes restent les mêmes qu'avant (les anciennes fiches s'affichent pareil). */
+  var ZONES = [
+    ['pcav', 'Pare-chocs avant', 'R60,22,200,28,14', 160, 36, 'c'], ['phg', 'Phare avant gauche', 'R60,52,46,24,6', 83, 64, 'ph'], ['phd', 'Phare avant droit', 'R214,52,46,24,6', 237, 64, 'ph'],
+    ['cap', 'Capot', 'PM108 52H212V78H238V172H82V78H108Z', 160, 120, 'c'], ['pb', 'Pare-brise', 'PM90 176H230L238 226H82Z', 160, 201, 'v'],
+    ['aavg', 'Aile avant gauche', 'R40,78,40,94,8', 60, 125, 'c'], ['aavd', 'Aile avant droite', 'R240,78,40,94,8', 260, 125, 'c'],
+    ['ravg', 'Roue avant gauche', 'R8,92,30,66,9', 23, 125, 'r'], ['ravd', 'Roue avant droite', 'R282,92,30,66,9', 297, 125, 'r'],
+    ['retg', 'Rétroviseur gauche', 'PM38 188L10 194V214L38 218Z', 26, 203, 'c'], ['retd', 'Rétroviseur droit', 'PM282 188L310 194V214L282 218Z', 294, 203, 'c'],
+    ['pavg', 'Porte avant gauche', 'R40,176,40,118,6', 60, 235, 'c'], ['pavd', 'Porte avant droite', 'R240,176,40,118,6', 260, 235, 'c'], ['toit', 'Toit', 'R84,230,152,156,12', 160, 308, 'c'],
+    ['parg', 'Porte arrière gauche', 'R40,298,40,118,6', 60, 357, 'c'], ['pard', 'Porte arrière droite', 'R240,298,40,118,6', 260, 357, 'c'],
+    ['aarg', 'Aile arrière gauche', 'R40,420,40,104,8', 60, 472, 'c'], ['aard', 'Aile arrière droite', 'R240,420,40,104,8', 260, 472, 'c'],
+    ['rarg', 'Roue arrière gauche', 'R8,440,30,66,9', 23, 473, 'r'], ['rard', 'Roue arrière droite', 'R282,440,30,66,9', 297, 473, 'r'],
+    ['lun', 'Lunette arrière', 'PM82 390H238L230 432H90Z', 160, 411, 'v'], ['cof', 'Coffre / hayon', 'PM82 436H238V530H212V556H108V530H82Z', 160, 490, 'c'],
+    ['fag', 'Feu arrière gauche', 'R60,530,46,24,6', 83, 542, 'f'], ['fad', 'Feu arrière droit', 'R214,530,46,24,6', 237, 542, 'f'], ['pcar', 'Pare-chocs arrière', 'R60,558,200,28,14', 160, 572, 'c']];
+  var ZN = {}, ZI = {}; ZONES.forEach(function (z, i) { ZN[z[0]] = z[1]; ZI[z[0]] = i; });
+  var DMG = ['Rayure', 'Bosse', 'Fissure / cassé', 'Manquant', 'Peinture abîmée'];
+  var DMG_OLD = { 'Cassé': 'Fissure / cassé', 'Fissure': 'Fissure / cassé', 'Peinture': 'Peinture abîmée' };
   var EQUIP = ['Roue de secours', 'Cric', 'Clé de roue', 'Triangle', 'Gilet', 'Extincteur', 'Autoradio / écran', 'Tapis', 'Enjoliveurs', 'Antenne'];
   var PAPERS = ['Carte grise', 'Assurance', 'Visite technique'];
   var LIGHTS = ['Moteur', 'Huile', 'Batterie', 'Freins', 'ABS', 'Airbag', 'Température', 'Pression des pneus', 'Autre'];
   var FUEL5 = ['Vide', '¼', '½', '¾', 'Plein'];
-  function carSvg(dm) {
-    var has = {}; (dm || []).forEach(function (d) { has[d.z] = 1; });
-    return '<svg viewBox="0 0 260 276" class="at-car" role="img" aria-label="Schéma du véhicule : touchez une zone pour noter un dégât"><text x="130" y="4" text-anchor="middle" class="at-cl">AVANT</text>' +
-      '<rect x="48" y="8" width="164" height="262" rx="40" class="at-body"/>' +
-      ZONES.map(function (z) { return '<rect data-z="' + z[0] + '" x="' + z[2] + '" y="' + z[3] + '" width="' + z[4] + '" height="' + z[5] + '" rx="5" class="at-z' + (has[z[0]] ? ' hit' : '') + (['ravg', 'ravd', 'rarg', 'rard'].indexOf(z[0]) >= 0 ? ' tyre' : '') + '"><title>' + z[1] + '</title></rect>'; }).join('') +
-      '<text x="130" y="275" text-anchor="middle" class="at-cl">ARRIÈRE</text></svg>';
+  var PEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg>';
+  /* Dégâts : une ligne par zone, avec un ou plusieurs dégâts, rangées de l'avant vers l'arrière (les anciennes fiches sont rangées pareil). */
+  function dmgList(l) {
+    var out = [], at = {};
+    (l || []).forEach(function (x) {
+      if (!x || !x.z) return; var ts = x.ts ? x.ts.slice() : (x.t && x.t !== 'Autre' ? [DMG_OLD[x.t] || x.t] : []);
+      var y = at[x.z]; if (!y) { y = at[x.z] = { z: x.z, ts: [], n: '' }; out.push(y); }
+      ts.forEach(function (t) { if (y.ts.indexOf(t) < 0) y.ts.push(t); }); if (x.n && y.n.indexOf(x.n) < 0) y.n = y.n ? y.n + ' · ' + x.n : x.n;
+    });
+    out.forEach(function (y) { y.ts.sort(function (p, q) { return DMG.indexOf(p) - DMG.indexOf(q); }); y.t = y.ts.join(', '); });
+    return out.sort(function (p, q) { return (ZI[p.z] == null ? 99 : ZI[p.z]) - (ZI[q.z] == null ? 99 : ZI[q.z]); });
   }
+  function lc(ts) { return (ts || []).map(function (t, i) { return i ? t.toLowerCase() : t; }).join(', '); }
+  function dmgTxt(x) { var s = lc(x.ts); return s + (x.n ? (s ? ' · ' : '') + x.n : ''); }
+  function dtx(ms) { if (!ms) return ''; var d = new Date(ms), p = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).formatToParts(d), g = {}; p.forEach(function (x) { g[x.type] = x.value; }); return g.day + '/' + g.month + '/' + g.year + ' à ' + g.hour + ':' + g.minute; }
+  function carSvg(dm, inter) {
+    var esc = A().esc, L = dmgList(dm), byZ = {}; L.forEach(function (x, i) { byZ[x.z] = { x: x, n: i + 1 }; });
+    var shape = function (z) {
+      var h = byZ[z[0]], lab = z[1] + ' : ' + (h ? dmgTxt(h.x) || 'dégât' : 'aucun dégât'), at = ' data-z="' + z[0] + '" class="at-z k-' + z[5] + (h ? ' hit' : '') + '"' + (inter ? ' role="button" tabindex="0" aria-label="' + esc(lab) + '"' : ''), g = z[2];
+      if (g[0] === 'P') return '<path d="' + g.slice(1) + '"' + at + '><title>' + esc(lab) + '</title></path>';
+      var n = g.slice(1).split(','); return '<rect x="' + n[0] + '" y="' + n[1] + '" width="' + n[2] + '" height="' + n[3] + '" rx="' + n[4] + '"' + at + '><title>' + esc(lab) + '</title></rect>';
+    };
+    return '<svg viewBox="0 0 320 610" class="at-car' + (inter ? ' inter' : '') + '" role="' + (inter ? 'group' : 'img') + '" aria-label="Schéma du véhicule vu de dessus, avant en haut' + (inter ? ' : touchez une zone pour noter un dégât' : '') + '">' +
+      '<text x="160" y="13" text-anchor="middle" class="at-cl">AVANT</text><rect x="38" y="18" width="244" height="572" rx="44" class="at-body"/>' + ZONES.map(shape).join('') +
+      '<g class="at-rep">' + ZONES.filter(function (z) { return byZ[z[0]]; }).map(function (z) { return '<circle cx="' + z[3] + '" cy="' + z[4] + '" r="11"/><text x="' + z[3] + '" y="' + z[4] + '" dy=".36em" text-anchor="middle">' + byZ[z[0]].n + '</text>'; }).join('') + '</g>' +
+      '<text x="160" y="604" text-anchor="middle" class="at-cl">ARRIÈRE</text></svg>';
+  }
+  /* Petite fenêtre d'une zone : les dégâts constatés (plusieurs possibles) et une note. « Aucun dégât » enlève la zone. */
+  function zonePop(z, f, done) {
+    var a = A(), esc = a.esc, x = f.dmg.filter(function (d) { return d.z === z; })[0], ts = x ? x.ts.slice() : [], closed = false, ov = null;
+    var bg = document.createElement('div'); bg.className = 'sheet-bg at-pop-bg';
+    bg.innerHTML = '<div class="sheet at-pop" role="dialog" aria-modal="true" aria-label="' + esc(ZN[z] || z) + '"><button type="button" class="icon-btn sheet-x btn-fermer" aria-label="Fermer">Fermer</button><h2>' + esc(ZN[z] || z) + '</h2>' +
+      '<div class="at-sec">Dégâts constatés</div><div class="chips at-chk" id="pzT">' + DMG.map(function (t) { return '<button type="button" class="chip' + (ts.indexOf(t) >= 0 ? ' on' : '') + '" data-t="' + esc(t) + '">' + (ts.indexOf(t) >= 0 ? '✓ ' : '') + esc(t) + '</button>'; }).join('') + '</div>' +
+      '<label class="field"><span>Note <span class="muted small">(facultatif)</span></span><input class="input" id="pzN" maxlength="200" placeholder="Ex. rayure de 10 cm sous la poignée" value="' + esc(x ? x.n || '' : '') + '"></label>' +
+      '<div class="at-pop-b"><button type="button" class="btn ghost at-none" id="pzX">Aucun dégât</button><button type="button" class="btn" id="pzOk">Valider</button></div></div>';
+    var key = function (e) { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
+    var close = function () { if (closed) return; closed = true; bg.remove(); window.removeEventListener('keydown', key, true); if (window.SU_OVER) window.SU_OVER.done(ov); };
+    window.addEventListener('keydown', key, true);
+    bg.addEventListener('click', function (e) { if (e.target === bg) close(); });
+    document.body.appendChild(bg); if (window.SU_OVER) ov = window.SU_OVER.open(close);
+    var el = bg.querySelector('.at-pop');
+    el.querySelector('.sheet-x').onclick = close;
+    el.querySelector('#pzT').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; var t = b.dataset.t, k = ts.indexOf(t); if (k >= 0) ts.splice(k, 1); else ts.push(t); b.classList.toggle('on', k < 0); b.textContent = (k < 0 ? '✓ ' : '') + t; };
+    var put = function (keep) { var n = el.querySelector('#pzN').value.trim(); f.dmg = f.dmg.filter(function (d) { return d.z !== z; }); if (keep && (ts.length || n)) f.dmg.push({ z: z, ts: ts, n: n }); f.dmg = dmgList(f.dmg); close(); done(); };
+    el.querySelector('#pzX').onclick = function () { put(false); };
+    el.querySelector('#pzOk').onclick = function () { put(true); };
+  }
+  /* Envoi des photos (réduites) vers le stockage de l'entreprise, rangées avec la réparation. */
+  function upPhotos(id, which, files, f) {
+    return firebase.auth().currentUser.getIdToken().then(function (tok) {
+      return files.reduce(function (pr, file, k) { return pr.then(function () { return shrink(file, 1600); }).then(function (blob) { var path = 'photos/rep-' + id + '/' + which + '-' + Date.now() + '-' + k + '.jpg'; return fetch(UP + path, { method: 'PUT', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'image/jpeg' }, body: blob }).then(function (res) { if (!res.ok) throw new Error('envoi ' + res.status); f.photos.push({ url: PUB + path, path: path, at: Date.now() }); }); }); }, Promise.resolve());
+    });
+  }
+  /* L'état du véhicule, en morceaux (relevé, carrosserie, équipements, voyants, intérieur, photos), comme la fiche de l'atelier appsiga.
+     Sert à la Fiche de réception en étapes et aux fiches de réception et de sortie d'une réparation.
+     o : which (reception / sortie), entry (fiche d'entrée, pour les rappels à la sortie), n0 (premier numéro), upload(files) ou photos gardées en attendant (f._files),
+     onKm, onAt, onChange. */
+  function stateUI(box, f, parts, o) {
+    var a = A(), esc = a.esc, R = o.entry || null, n = o.n0 || 1, H = '';
+    f.dmg = dmgList(f.dmg); f.equip = f.equip || []; f.papers = f.papers || []; f.lights = f.lights || []; f.photos = f.photos || []; f._files = f._files || [];
+    var sec = function (title, sub, body) { return '<div class="card at-st"><div class="card-h"><span><span class="at-n">' + (n++) + '</span> ' + title + '</span></div>' + (sub ? '<div class="small muted at-sub">' + sub + '</div>' : '') + body + '</div>'; };
+    var chk = function (k, all) { return '<div class="chips at-chk">' + all.map(function (x) { return '<button type="button" class="chip' + (f[k].indexOf(x) >= 0 ? ' on' : '') + '" data-c="' + k + '" data-v="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>'; };
+    var keysTxt = function () { return f.keys === '' || f.keys == null ? '–' : String(f.keys); };
+    parts.forEach(function (p) {
+      if (p === 'releve') H += sec('Relevé', '', '<div class="grid2f at-pad"><label class="field"><span>' + (o.which === 'sortie' ? 'Sortie' : 'Arrivée') + ' le *</span><input class="input" type="datetime-local" data-s="at" value="' + esc(f.atLocal || '') + '">' + (R && R.at ? '<small class="muted">Entré le ' + esc(dtx(R.at)) + '</small>' : '') + '</label>' +
+        '<label class="field"><span>Kilométrage au compteur</span><span class="at-km"><input class="input" data-s="km" type="number" inputmode="numeric" min="0" placeholder="Ex. 125 000" value="' + esc(f.km || '') + '"><em>km</em></span>' + (R && R.km ? '<small class="muted">À l\'entrée : ' + a.fmt(R.km) + ' km</small>' : '') + '</label></div>' +
+        '<div class="at-pad at-fw"><div class="at-fh"><span>Carburant</span><button type="button" class="at-link" data-s="fx">Effacer</button></div><div class="at-fuel">' + FUEL5.map(function (x, i) { return '<button type="button" data-f="' + i + '"' + (f.fuel === i ? ' class="on"' : '') + '><i style="--lv:' + (i * 25) + '%"></i>' + x + '</button>'; }).join('') + '</div>' + (R && R.fuel >= 0 ? '<small class="muted">À l\'entrée : ' + FUEL5[R.fuel] + '</small>' : '') + '</div>');
+      if (p === 'carrosserie') H += sec('Carrosserie', 'Touchez une zone du schéma pour noter un dégât.' + (o.which === 'sortie' && R ? ' Les dégâts de l\'entrée sont déjà notés : ajoutez seulement ce qui a changé.' : ''),
+        '<div class="at-cw"><div class="at-cbox">' + carSvg(f.dmg, true) + '<div class="small muted at-lr"><span>← Gauche (conducteur)</span><span>Droite →</span></div></div>' +
+        '<div class="grow"><div class="at-sec">Dégâts notés <span class="badge grey">' + f.dmg.length + '</span></div><div class="at-dl">' + (f.dmg.length ? f.dmg.map(function (x, i) { return '<button type="button" class="at-di" data-e="' + esc(x.z) + '" aria-label="Modifier ' + esc((ZN[x.z] || x.z) + ' : ' + dmgTxt(x)) + '"><span class="at-dn">' + (i + 1) + '</span><span class="grow"><b>' + esc(ZN[x.z] || x.z) + '</b><small>' + esc(dmgTxt(x) || 'À préciser') + '</small></span>' + PEN + '</button>'; }).join('') : '<div class="small muted">Aucun dégât noté.</div>') + '</div>' +
+        '<label class="field"><span>Ou choisissez la zone dans la liste</span><select class="input" data-s="z"><option value="">Zone de carrosserie…</option>' + ZONES.map(function (z) { return '<option value="' + z[0] + '">' + esc(z[1]) + '</option>'; }).join('') + '</select></label></div></div>');
+      if (p === 'equip') H += sec('Équipements et papiers', 'Cochez ce qui est dans le véhicule.', '<div class="at-pad"><div class="at-sec">Équipements</div>' + chk('equip', EQUIP) + '<div class="at-sec">Papiers</div>' + chk('papers', PAPERS) +
+        '<div class="at-sec">Clés</div><div class="at-keys"><div class="at-step"><button type="button" data-k="-1" aria-label="Une clé de moins">−</button><b data-s="kv">' + keysTxt() + '</b><button type="button" data-k="1" aria-label="Une clé de plus">+</button></div><span class="small muted">clé(s) remise(s) à l\'atelier</span></div></div>');
+      if (p === 'voyants') H += sec('Voyants allumés au tableau de bord', 'Contact mis, cochez les voyants qui restent allumés.', '<div class="at-pad">' + chk('lights', LIGHTS) + '</div>');
+      if (p === 'interieur') H += sec('Intérieur et objets', '', '<div class="at-pad"><div class="field"><span>Intérieur</span><div class="seg" data-s="in">' + ['Propre', 'Correct', 'Sale'].map(function (x) { return '<button type="button" data-i="' + x + '"' + (f.interior === x ? ' class="on"' : '') + '>' + x + '</button>'; }).join('') + '</div></div>' +
+        '<label class="field"><span>Objets de valeur laissés dans le véhicule</span><textarea class="input" data-s="va" rows="2" maxlength="500" placeholder="Ex. lunettes de soleil, chargeur, siège enfant" style="height:auto;padding:10px 12px">' + esc(f.valuables || '') + '</textarea></label>' +
+        '<label class="field"><span>Observations</span><textarea class="input" data-s="no" rows="3" maxlength="1000" placeholder="Ex. bruit au freinage signalé, pneu avant gauche usé" style="height:auto;padding:10px 12px">' + esc(f.notes || '') + '</textarea></label></div>');
+      if (p === 'photos') {
+        var all = f.photos.concat(f._files), nb = all.length;
+        H += sec('Photos <span class="small muted">facultatives</span>', '8 au plus : dégâts, compteur, tableau de bord. Elles restent internes à l\'atelier.',
+          '<div class="at-ph">' + all.map(function (ph, i) { return '<div class="at-phi"><img src="' + esc(ph.url) + '" alt="Photo ' + (i + 1) + '" loading="lazy"><button type="button" class="icon-btn btn-retirer" data-px="' + i + '" aria-label="Retirer la photo">Retirer</button></div>'; }).join('') +
+          (nb < 8 ? '<label class="at-add">' + a.I.plus + '<span>Ajouter des photos</span><input type="file" data-s="ph" accept="image/*" capture="environment" multiple hidden></label>' : '') + '</div><div class="small muted at-pad" data-s="ps" style="padding-bottom:12px">' + nb + ' / 8 photo' + (nb > 1 ? 's' : '') + (f._files.length ? ' · envoyée' + (f._files.length > 1 ? 's' : '') + ' à l\'enregistrement' : '') + '</div>');
+      }
+    });
+    box.innerHTML = H;
+    var ch = function () { if (o.onChange) o.onChange(); };
+    var redraw = function () { stateUI(box, f, parts, o); ch(); };
+    var q = function (s) { return box.querySelector('[data-s="' + s + '"]'); };
+    var at = q('at'); if (at) at.onchange = function () { f.atLocal = this.value; if (o.onAt) o.onAt(this.value); };
+    var km = q('km'); if (km) km.oninput = function () { f.km = +this.value || ''; if (o.onKm) o.onKm(this.value); ch(); };
+    box.querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { f.fuel = +b.dataset.f; box.querySelectorAll('[data-f]').forEach(function (x) { x.classList.toggle('on', x === b); }); ch(); }; });
+    var fx = q('fx'); if (fx) fx.onclick = function () { f.fuel = -1; box.querySelectorAll('[data-f]').forEach(function (x) { x.classList.remove('on'); }); ch(); };
+    var open = function (z) { zonePop(z, f, redraw); };
+    box.querySelectorAll('.at-car [data-z]').forEach(function (z) { z.onclick = function () { open(z.dataset.z); }; z.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(z.dataset.z); } }; });
+    box.querySelectorAll('[data-e]').forEach(function (b) { b.onclick = function () { open(b.dataset.e); }; });
+    var zs = q('z'); if (zs) zs.onchange = function () { var v = this.value; this.value = ''; if (v) open(v); };
+    box.querySelectorAll('[data-c]').forEach(function (b) { b.onclick = function () { var L = f[b.dataset.c], v = b.dataset.v, k = L.indexOf(v); if (k >= 0) L.splice(k, 1); else L.push(v); b.classList.toggle('on', k < 0); ch(); }; });
+    box.querySelectorAll('[data-k]').forEach(function (b) { b.onclick = function () { var d = +b.dataset.k, k = f.keys === '' || f.keys == null ? (d > 0 ? 1 : 0) : Math.min(20, Math.max(0, +f.keys + d)); f.keys = k; q('kv').textContent = keysTxt(); ch(); }; });
+    var inn = q('in'); if (inn) inn.onclick = function (e) { var b = e.target.closest('[data-i]'); if (!b) return; f.interior = f.interior === b.dataset.i ? '' : b.dataset.i; this.querySelectorAll('[data-i]').forEach(function (x) { x.classList.toggle('on', x.dataset.i === f.interior); }); ch(); };
+    var va = q('va'); if (va) va.oninput = function () { f.valuables = this.value; };
+    var no = q('no'); if (no) no.oninput = function () { f.notes = this.value; };
+    box.querySelectorAll('[data-px]').forEach(function (b) { b.onclick = function () { var i = +b.dataset.px; if (i < f.photos.length) f.photos.splice(i, 1); else { var x = f._files.splice(i - f.photos.length, 1)[0]; if (x && x.url) try { URL.revokeObjectURL(x.url); } catch (e) {} } redraw(); }; });
+    var ph = q('ph'); if (ph) ph.onchange = function () {
+      var files = [].slice.call(this.files || []).slice(0, 8 - f.photos.length - f._files.length); if (!files.length) return;
+      if (!o.upload) { files.forEach(function (fl) { f._files.push({ file: fl, url: URL.createObjectURL(fl) }); }); redraw(); return; }
+      q('ps').textContent = 'Envoi de ' + files.length + ' photo(s)…';
+      o.upload(files).then(redraw).catch(function (e) { redraw(); a.toast('Envoi impossible (' + (e.message || 'erreur') + ')'); });
+    };
+  }
+  /* Ce qui a changé entre l'entrée et la sortie : nouveaux dégâts (à vérifier) et dégâts réparés (amélioré). */
+  function stateDiff(R, f) {
+    var a = A(), esc = a.esc, rows = [], E = {}, S = {};
+    dmgList(R.dmg).forEach(function (x) { E[x.z] = x.ts; }); dmgList(f.dmg).forEach(function (x) { S[x.z] = x.ts; });
+    ZONES.forEach(function (z) {
+      var et = E[z[0]] || [], st = S[z[0]] || [], nw = st.filter(function (t) { return et.indexOf(t) < 0; }), gone = et.filter(function (t) { return st.indexOf(t) < 0; });
+      if (nw.length) rows.push(['w', '<b>Nouveau dégât :</b> ' + esc(z[1]) + ' : ' + esc(lc(nw).toLowerCase()) + ' (pas à l\'entrée)']);
+      if (gone.length) rows.push(['o', '<b>Amélioré :</b> ' + esc(z[1]) + ' : ' + esc(lc(gone).toLowerCase()) + ' à l\'entrée, plus à la sortie']);
+    });
+    var kmD = (+f.km || 0) - (+R.km || 0); if (R.km && f.km) rows.push([kmD > 30 ? 'w' : 'i', 'Kilomètres faits pendant la réparation : <b>' + a.fmt(kmD) + ' km</b>' + (kmD > 30 ? ' (à vérifier)' : '')]);
+    if (R.fuel >= 0 && f.fuel >= 0 && R.fuel !== f.fuel) rows.push([f.fuel < R.fuel ? 'w' : 'i', 'Carburant : ' + FUEL5[R.fuel] + ' à l\'entrée, ' + FUEL5[f.fuel] + ' à la sortie']);
+    var miss = (R.equip || []).concat(R.papers || []).filter(function (x) { return (f.equip || []).concat(f.papers || []).indexOf(x) < 0; });
+    if (miss.length) rows.push(['w', '<b>Manque à la sortie :</b> ' + esc(miss.join(', '))]);
+    if (R.keys !== '' && R.keys != null && f.keys !== '' && f.keys != null && +R.keys !== +f.keys) rows.push(['w', 'Clés : ' + R.keys + ' à l\'entrée, ' + f.keys + ' à la sortie']);
+    var bad = rows.some(function (x) { return x[0] === 'w'; });
+    return '<div class="card at-chg"><div class="card-h"><span>Ce qui a changé</span><span class="badge ' + (bad ? 'out' : 'ok') + '">' + (bad ? 'À vérifier' : 'Rien à signaler') + '</span></div><div class="at-chl">' +
+      (rows.length ? rows.map(function (x) { return '<div class="at-ch ' + x[0] + '">' + (x[0] === 'w' ? '!' : '✓') + '<span>' + x[1] + '</span></div>'; }).join('') : '<div class="at-ch o">✓<span>Rien de changé entre l\'entrée et la sortie.</span></div>') + '</div></div>';
+  }
+  function nowLocal() { return new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }
+  function newState(km) { return { at: Date.now(), atLocal: nowLocal(), km: km || '', fuel: -1, dmg: [], equip: [], papers: [], keys: '', lights: [], interior: '', valuables: '', notes: '', photos: [] }; }
+  /* La fiche prête à enregistrer : sans les photos en attente, avec qui l'a faite et quand. */
+  function stateData(f) { var x = JSON.parse(JSON.stringify(f, function (k, v) { return k === '_files' ? undefined : v; })), a = A(); x.dmg = dmgList(x.dmg).map(function (d) { return { z: d.z, ts: d.ts, t: d.t, n: d.n || '' }; }); x.at = new Date(f.atLocal).getTime() || Date.now(); x.by = a.S.email; x.byName = a.myName(); x.savedAt = Date.now(); return x; }
   function viewState(id, which) {
     var a = A(), esc = a.esc, key = which === 'reception' ? 'reception' : 'exit', r = null, f = null;
     a.shell('atelier', '<div class="stack" id="sv"><div class="card"><div class="empty">Chargement…</div></div></div>');
@@ -948,67 +1102,30 @@
       /* L'ordre est respecté : la fiche de sortie ne se fait qu'à l'étape « Sortie », la réception qu'à son étape (on peut toujours revoir une fiche faite). */
       var want = which === 'reception' ? 1 : 9;
       if (!r[key] && flowStep(r) !== want) { document.getElementById('sv').innerHTML = '<a href="#/atelier/' + esc(id) + '" class="small">‹ Réparation ' + esc(r.no || '') + '</a><div class="card"><div class="empty">Pas encore : cette voiture est à l\'étape « ' + (FLOW[flowStep(r)] || ['', 'terminé'])[1] + ' ». Le parcours se fait dans l\'ordre.</div></div>'; return; }
-      var now = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
-      f = JSON.parse(JSON.stringify(r[key] || { at: Date.now(), atLocal: now, km: which === 'reception' ? (r.km || '') : '', fuel: -1, dmg: [], equip: [], papers: [], keys: 1, lights: [], interior: '', valuables: '', notes: '', photos: [] }));
+      f = JSON.parse(JSON.stringify(r[key] || newState(which === 'reception' ? (r.km || '') : '')));
+      /* À la sortie, les dégâts de l'entrée sont déjà notés : on ajoute seulement ce qui a changé. */
+      if (which === 'sortie' && !r.exit && r.reception) f.dmg = dmgList(r.reception.dmg);
       if (!f.atLocal) f.atLocal = new Date(f.at - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
       draw();
     }).catch(function () { document.getElementById('sv').innerHTML = '<div class="card"><div class="empty">Lecture refusée.</div></div>'; });
-    var chips = function (id, all, sel) { return '<div class="chips" id="' + id + '">' + all.map(function (x) { return '<button type="button" class="chip' + (sel.indexOf(x) >= 0 ? ' on' : '') + '" data-v="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>'; };
-    var compare = function () {
-      var R = r.reception; if (which !== 'sortie') return '';
-      if (!R) return '<div class="note warn">Pas de fiche de réception : l\'entrée et la sortie ne pourront pas être comparées.</div>';
-      var rows = [], kmD = (+f.km || 0) - (+R.km || 0);
-      if (R.km && f.km) rows.push('Kilomètres faits pendant la réparation : <b>' + a.fmt(kmD) + ' km</b>' + (kmD > 30 ? ' (à vérifier)' : ''));
-      if (R.fuel >= 0 && f.fuel >= 0 && R.fuel !== f.fuel) rows.push('Carburant : ' + FUEL5[R.fuel] + ' à l\'entrée → ' + FUEL5[f.fuel] + ' à la sortie');
-      var old = {}; (R.dmg || []).forEach(function (x) { old[x.z + x.t] = 1; }); var nw = (f.dmg || []).filter(function (x) { return !old[x.z + x.t]; });
-      if (nw.length) rows.push('<b style="color:var(--orange)">Nouveaux dégâts</b> : ' + esc(nw.map(function (x) { return ZN[x.z] + ' (' + x.t + ')'; }).join(', ')));
-      var miss = (R.equip || []).concat(R.papers || []).filter(function (x) { return (f.equip || []).concat(f.papers || []).indexOf(x) < 0; });
-      if (miss.length) rows.push('<b style="color:var(--orange)">Manque à la sortie</b> : ' + esc(miss.join(', ')));
-      if ((+R.keys || 0) !== (+f.keys || 0)) rows.push('Clés : ' + (R.keys || 0) + ' à l\'entrée, ' + (f.keys || 0) + ' à la sortie');
-      return '<div class="card"><div class="card-h">Comparaison avec l\'entrée</div><div class="list">' + (rows.length ? rows.map(function (x) { return '<div class="item">' + x + '</div>'; }).join('') : '<div class="item">Rien de changé entre l\'entrée et la sortie.</div>') + '</div></div>';
-    };
     var draw = function () {
-      var el = document.getElementById('sv'); if (!el) return;
+      var el = document.getElementById('sv'); if (!el) return; var S = r[key];
       el.innerHTML = '<a href="#/atelier/' + esc(id) + '" class="small">‹ Réparation ' + esc(r.no) + '</a><div class="head"><div><h1>Fiche de ' + (which === 'reception' ? 'réception' : 'sortie') + '</h1><div class="muted"><span class="plate">' + esc(r.plate || '') + '</span> · ' + esc([r.brand, r.model].filter(Boolean).join(' ')) + ' · ' + esc(r.clientName || '') + '</div></div></div>' +
-        '<div class="note small">Document interne de l\'atelier : le client ne le voit pas. Il sert à comparer l\'entrée et la sortie du véhicule.</div>' + compare() +
-        '<div class="card at-st"><div class="card-h"><span><span class="at-n">1</span> Relevé</span></div><div class="grid2f"><label class="field"><span>' + (which === 'reception' ? 'Arrivée' : 'Sortie') + ' le *</span><input class="input" type="datetime-local" id="sAt" value="' + esc(f.atLocal) + '"></label><label class="field"><span>Kilométrage au compteur</span><input class="input" id="sKm" type="number" inputmode="numeric" placeholder="ex. 125 000" value="' + esc(f.km || '') + '"></label></div>' +
-        '<div class="field"><span>Carburant</span><div class="seg" id="sFu">' + FUEL5.map(function (x, i) { return '<button type="button" data-f="' + i + '"' + (f.fuel === i ? ' class="on"' : '') + '>' + x + '</button>'; }).join('') + '</div></div></div>' +
-        '<div class="card at-st"><div class="card-h"><span><span class="at-n">2</span> Carrosserie</span></div><div class="small muted" style="padding:0 14px">Touchez une zone du schéma pour noter un dégât.</div><div class="at-cw"><div>' + carSvg(f.dmg) + '<div class="small muted at-lr"><span>← Gauche (conducteur)</span><span>Droite →</span></div></div>' +
-        '<div class="grow"><div class="small" style="font-weight:600">Dégâts notés <span class="badge grey">' + f.dmg.length + '</span></div><div class="list" id="sDm">' + (f.dmg.length ? f.dmg.map(function (x, i) { return '<div class="item" style="flex-wrap:wrap"><b class="grow">' + esc(ZN[x.z] || x.z) + '</b><select class="input" data-dt="' + i + '" style="width:auto">' + DMG.map(function (t) { return '<option' + (t === x.t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select><input class="input" data-dn="' + i + '" placeholder="Précision" value="' + esc(x.n || '') + '" style="flex:1;min-width:120px"><button class="icon-btn btn-retirer" data-dx="' + i + '" aria-label="Retirer">Retirer</button></div>'; }).join('') : '<div class="small muted">Aucun dégât noté.</div>') + '</div>' +
-        '<label class="field"><span>Ou choisissez la zone dans la liste</span><select class="input" id="sZ"><option value="">Zone de carrosserie…</option>' + ZONES.map(function (z) { return '<option value="' + z[0] + '">' + z[1] + '</option>'; }).join('') + '</select></label></div></div></div>' +
-        '<div class="card at-st"><div class="card-h"><span><span class="at-n">3</span> Équipements et papiers</span></div><div class="small muted" style="padding:0 14px">Cochez ce qui est dans le véhicule.</div><div style="padding:8px 14px"><div class="at-sec">Équipements</div>' + chips('sEq', EQUIP, f.equip) + '<div class="at-sec">Papiers</div>' + chips('sPa', PAPERS, f.papers) +
-        '<label class="field" style="max-width:220px"><span>Clé(s) remise(s) à l\'atelier</span><input class="input" id="sKe" type="number" min="0" value="' + (f.keys == null ? '' : f.keys) + '"></label></div></div>' +
-        '<div class="card at-st"><div class="card-h"><span><span class="at-n">4</span> Voyants allumés au tableau de bord</span></div><div class="small muted" style="padding:0 14px">Contact mis, cochez les voyants qui restent allumés.</div><div style="padding:8px 14px">' + chips('sLi', LIGHTS, f.lights) + '</div></div>' +
-        '<div class="card at-st"><div class="card-h"><span><span class="at-n">5</span> Intérieur et objets</span></div><div style="padding:0 14px 12px"><div class="field"><span>Intérieur</span><div class="seg" id="sIn">' + ['Propre', 'Correct', 'Sale'].map(function (x) { return '<button type="button" data-i="' + x + '"' + (f.interior === x ? ' class="on"' : '') + '>' + x + '</button>'; }).join('') + '</div></div>' +
-        '<label class="field"><span>Objets de valeur laissés dans le véhicule</span><textarea class="input" id="sVa" rows="2" maxlength="500" placeholder="Ex. lunettes de soleil, chargeur, siège enfant" style="height:auto;padding:10px 12px">' + esc(f.valuables || '') + '</textarea></label>' +
-        '<label class="field"><span>Observations</span><textarea class="input" id="sNo" rows="3" maxlength="1000" placeholder="Ex. bruit au freinage signalé, pneu avant gauche usé" style="height:auto;padding:10px 12px">' + esc(f.notes || '') + '</textarea></label></div></div>' +
-        '<div class="card at-st"><div class="card-h"><span><span class="at-n">6</span> Photos <span class="small muted">facultatives</span></span></div><div class="small muted" style="padding:0 14px">8 au plus : dégâts, compteur, tableau de bord. Elles restent internes à l\'atelier.</div>' +
-        '<div class="at-ph">' + (f.photos || []).map(function (p, i) { return '<div class="at-phi"><img src="' + esc(p.url) + '" alt="Photo ' + (i + 1) + '" loading="lazy"><button class="icon-btn btn-retirer" data-px="' + i + '" aria-label="Retirer la photo">Retirer</button></div>'; }).join('') +
-        ((f.photos || []).length < 8 ? '<label class="at-add">' + a.I.plus + '<span>Ajouter des photos</span><input type="file" id="sPh" accept="image/*" capture="environment" multiple hidden></label>' : '') + '</div><div class="small muted" style="padding:0 14px 12px" id="sPs">' + (f.photos || []).length + ' / 8 photo</div></div>' +
-        '<div class="at-bar"><span class="small muted">' + a.I.lock + ' Document interne.</span><a class="btn ghost" href="#/atelier/' + esc(id) + '">Annuler</a><button class="btn" id="sGo">Enregistrer la ' + (which === 'reception' ? 'réception' : 'sortie') + '</button></div>';
-      var keep = function () { f.atLocal = el.querySelector('#sAt').value; f.km = +el.querySelector('#sKm').value || ''; f.keys = el.querySelector('#sKe').value === '' ? '' : +el.querySelector('#sKe').value; f.valuables = el.querySelector('#sVa').value; f.notes = el.querySelector('#sNo').value; el.querySelectorAll('[data-dn]').forEach(function (i) { f.dmg[+i.dataset.dn].n = i.value; }); el.querySelectorAll('[data-dt]').forEach(function (i) { f.dmg[+i.dataset.dt].t = i.value; }); };
-      var tog = function (id, arr) { el.querySelector('#' + id).onclick = function (e) { var b = e.target.closest('[data-v]'); if (!b) return; b.classList.toggle('on'); var v = b.dataset.v, k = arr.indexOf(v); if (k >= 0) arr.splice(k, 1); else arr.push(v); }; };
-      tog('sEq', f.equip); tog('sPa', f.papers); tog('sLi', f.lights);
-      var addZ = function (z) { if (!z) return; keep(); f.dmg.push({ z: z, t: 'Rayure', n: '' }); draw(); };
-      el.querySelectorAll('.at-car [data-z]').forEach(function (z) { z.onclick = function () { addZ(z.dataset.z); }; });
-      el.querySelector('#sZ').onchange = function () { addZ(this.value); };
-      el.querySelectorAll('[data-dx]').forEach(function (b) { b.onclick = function () { keep(); f.dmg.splice(+b.dataset.dx, 1); draw(); }; });
-      el.querySelector('#sFu').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f.fuel = +b.dataset.f; this.querySelectorAll('[data-f]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
-      el.querySelector('#sIn').onclick = function (e) { var b = e.target.closest('[data-i]'); if (!b) return; f.interior = b.dataset.i; this.querySelectorAll('[data-i]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
-      el.querySelectorAll('[data-px]').forEach(function (b) { b.onclick = function () { keep(); f.photos.splice(+b.dataset.px, 1); draw(); }; });
-      var ph = el.querySelector('#sPh'); if (ph) ph.onchange = function () {
-        var files = [].slice.call(this.files || []).slice(0, 8 - f.photos.length); if (!files.length) return; keep();
-        var stt = el.querySelector('#sPs'); stt.textContent = 'Envoi de ' + files.length + ' photo(s)…';
-        firebase.auth().currentUser.getIdToken().then(function (tok) {
-          return files.reduce(function (pr, file, k) { return pr.then(function () { return shrink(file, 1600); }).then(function (blob) { var path = 'photos/rep-' + id + '/' + which + '-' + Date.now() + '-' + k + '.jpg'; return fetch(UP + path, { method: 'PUT', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'image/jpeg' }, body: blob }).then(function (res) { if (!res.ok) throw new Error('envoi ' + res.status); f.photos.push({ url: PUB + path, path: path, at: Date.now() }); }); }); }, Promise.resolve());
-        }).then(draw).catch(function (e) { stt.textContent = 'Envoi impossible (' + (e.message || 'erreur') + ')'; draw(); });
-      };
+        '<div class="note small">Document interne de l\'atelier : le client ne le voit pas. Il sert à comparer l\'entrée et la sortie du véhicule.</div>' +
+        (S && S.byName ? '<div class="note small at-saved">Fiche enregistrée le ' + esc(dtx(S.savedAt || S.at)) + ' par ' + esc(S.byName) + '. Chaque modification est gardée dans l\'historique, avec son auteur et sa date.</div>' : '') +
+        '<div id="sCmp">' + (which === 'sortie' ? (r.reception ? stateDiff(r.reception, f) : '<div class="note warn">Pas de fiche de réception : l\'entrée et la sortie ne pourront pas être comparées.</div>') : '') + '</div><div id="sBox" class="stack"></div>' +
+        '<div class="at-bar"><span class="small muted">' + a.I.lock + (S ? ' La modification sera gardée dans l\'historique.' : ' Document interne.') + '</span><a class="btn ghost" href="#/atelier/' + esc(id) + '">Annuler</a><button class="btn" id="sGo">' + (S ? 'Enregistrer les modifications' : 'Enregistrer la ' + (which === 'reception' ? 'réception' : 'sortie')) + '</button></div>';
+      stateUI(el.querySelector('#sBox'), f, ['releve', 'carrosserie', 'equip', 'voyants', 'interieur', 'photos'], {
+        which: which, entry: which === 'sortie' ? r.reception : null,
+        upload: function (files) { return upPhotos(id, which, files, f); },
+        onChange: function () { var c = el.querySelector('#sCmp'); if (c && which === 'sortie' && r.reception) c.innerHTML = stateDiff(r.reception, f); }
+      });
       el.querySelector('#sGo').onclick = function () {
-        keep(); if (!f.atLocal) return a.toast('Choisissez la date et l\'heure');
+        if (!f.atLocal) return a.toast('Choisissez la date et l\'heure');
         var btn = this; btn.disabled = true;
-        var data = JSON.parse(JSON.stringify(f)); data.at = new Date(f.atLocal).getTime() || Date.now(); data.by = a.S.email; data.byName = a.myName();
-        var up = {}; up[key] = data; if (which === 'reception' && data.km && !r.km) up.km = data.km;
-        a.db.collection('repairs').doc(id).update(up).then(function () { a.log('atelier', a.myName() + ' a fait la fiche de ' + (which === 'reception' ? 'réception' : 'sortie') + ' de ' + r.no + ' (' + r.plate + ')'); a.toast('Fiche enregistrée'); location.hash = '#/atelier/' + id; })
+        var data = stateData(f), up = {}; up[key] = data; if (which === 'reception' && data.km && !r.km) up.km = data.km;
+        up.stateLog = firebase.firestore.FieldValue.arrayUnion({ k: key, at: data.savedAt, by: data.by, byName: data.byName, edit: !!S });
+        a.db.collection('repairs').doc(id).update(up).then(function () { a.log('atelier', a.myName() + (S ? ' a modifié' : ' a fait') + ' la fiche de ' + (which === 'reception' ? 'réception' : 'sortie') + ' de ' + r.no + ' (' + r.plate + ')'); a.toast('Fiche enregistrée'); location.hash = '#/atelier/' + id; })
           .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
       };
     };

@@ -140,6 +140,7 @@
     });
     return (D.ld[st.site] = out);
   }
+  function whName(v) { var m = /^old:(.+)$/.exec(v || ''); return m ? (((D && D.wh && D.wh.wh) || {})[m[1]] || {}).name || 'Ancien entrepôt' : v; }
   function oldName(code) { return ((D.meta.names || {})[code] || ((D.wh || {}).names || {})[code] || code); }
   /* Calcul d'une période : ancien (jours recopiés) + nouveau. */
   function compute(f, t) {
@@ -194,7 +195,7 @@
     /* Le profit de l'ancien logiciel ne s'additionne pas exactement jour par jour (il recalcule ses lots sur la période) :
        pour chaque année ou mois entier, on reprend exactement le chiffre qu'il affiche ; le reste, jour par jour. */
     if (o.legacyIn) {
-      var PM = D.meta.profitMonths || {}, PY = D.meta.profitYears || {}, t2 = up && t > up ? up : t, k = f, tot = 0;
+      var PM = D.meta.profitMonths || {}, PY = D.meta.profitYears || {}, PA = D.meta.profitAll, t2 = up && t > up ? up : t, k = f, tot = 0;
       var endOf = function (m) { var e = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).toISOString().slice(0, 10); return up && e > up ? up : e; };
       while (k <= t2) {
         var y = k.slice(0, 4), ye = y + '-12-31' > up && up ? up : y + '-12-31', m = k.slice(0, 7), me = endOf(m);
@@ -202,6 +203,8 @@
         if (!st.site && k === m + '-01' && t2 >= me && PM[m] != null) { tot += PM[m]; if (o.M[m]) o.M[m].p = PM[m]; k = addDays(me, 1); continue; }
         tot += (LD[k] && +LD[k].p) || 0; k = addDays(k, 1);
       }
+      /* Toute la période de l'ancien logiciel (du premier jour jusqu'au jour du passage) : son chiffre exact. */
+      if (!st.site && PA && PA.p != null && f <= PA.from && t2 >= PA.to) tot = PA.p;
       o.O.p = tot;
     }
     o.N = N; ['v', 'a', 'rv', 'ra', 'dv', 'da', 'f', 'p'].forEach(function (c) { o[c] = o.O[c] + N[c]; });
@@ -289,6 +292,7 @@
       '<button class="btn db-up" id="dbU">' + (I.refresh || '') + 'Actualiser</button></div></div>' +
       '<div class="db-alw"><button type="button" class="db-alb" id="dbAlB" aria-expanded="false" aria-controls="dbAlP"><span class="db-alb-i">' + (I.bell || '') + '</span><span class="db-alb-t"><b id="dbAlN">…</b><span>Alertes</span><small id="dbAlS">Toucher pour ouvrir</small></span><span class="db-alb-c">' + CHV + '</span><span class="db-alb-n" id="dbAlNew" hidden></span></button>' +
       '<div class="db-alv" id="dbAlV" hidden></div><aside class="db-alp" id="dbAlP" aria-label="Alertes" hidden><div class="db-alp-h"><span class="db-alb-i">' + (I.bell || '') + '</span><b class="grow">Alertes</b><button type="button" class="icon-btn btn-fermer" id="dbAlX" aria-label="Fermer les alertes">Fermer</button></div><div class="db-alp-b" id="dbAlL"><div class="empty">Chargement…</div></div></aside></div></div>' +
+      (st.site ? '<div class="db-whn" role="status"><span class="grow">Chiffres d\'<b>un seul entrepôt</b> : ' + esc(whName(st.site)) + '. Les autres entrepôts ne sont pas comptés.</span><button type="button" class="btn sm" id="dbWAll">Voir tous les entrepôts</button></div>' : '') +
       (st.p === 'perso' ? '<div class="grid2f db-dates"><label class="field"><span>Du</span><input class="input" type="date" id="dbF" value="' + esc(st.from || rg[0]) + '"></label><label class="field"><span>Au</span><input class="input" type="date" id="dbT" value="' + esc(st.to || rg[1]) + '"></label></div>' : '') +
       '<div class="db-tiles">' + TILES.filter(function (x) { return x[0] !== 'p'; }).map(function (x) { return '<div class="db-rw"><button class="db-t" data-t="' + x[0] + '" aria-expanded="false"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (TI[x[2]] || I[x[2]] || '') + '</span><span class="grow"><span class="db-l">' + x[1] + '</span><b>…</b></span><span class="db-tc">' + CHV + '</span></button><div class="db-rp db-rp-g" hidden></div></div>'; }).join('') +
       '<div class="db-rw"><button class="db-t db-real-t" id="dbReal" aria-expanded="false" aria-controls="dbRealP"><span class="db-i">' + (I.shield || '') + '</span><span class="grow"><span class="db-l"><span>Bénéfice réel</span><span class="db-rd">Détail ' + CHV + '</span></span><b>…</b><span class="db-rs" id="dbRealS"></span></span></button><div class="db-rp" id="dbRealP" hidden></div></div></div>' +
@@ -306,6 +310,7 @@
     /* Le choix en cours reste visible dans la rangée (sur téléphone, la rangée défile de côté). */
     (function () { var pr = el.querySelector('.db-per'), on = pr && pr.querySelector('button.on'); if (!on) return; var x = on.getBoundingClientRect().left - pr.getBoundingClientRect().left + pr.scrollLeft; pr.scrollLeft = Math.max(0, x - (pr.clientWidth - on.offsetWidth) / 2); })();
     el.querySelector('#dbW').onchange = function () { st.site = this.value; render(el); };
+    var wa = el.querySelector('#dbWAll'); if (wa) wa.onclick = function () { st.site = ''; render(el); };
     el.querySelector('#dbU').onclick = function () { render(el, true); };
     var fi = el.querySelector('#dbF'), ti = el.querySelector('#dbT');
     if (fi) fi.onchange = ti.onchange = function () { st.from = fi.value; st.to = ti.value; savePer(); render(el); };
