@@ -181,8 +181,8 @@
         b.disabled = true; b.textContent = 'Enregistrement…';
         var jobs = [];
         if (docOpts) jobs.push(a.db.collection('settings').doc('options').set(Object.assign(docOpts, { updatedAt: Date.now(), updatedBy: a.S.email }), { merge: true }));
-        if (docShop) jobs.push(a.db.collection('settings').doc('shop').set(Object.assign(docShop, { updatedAt: Date.now(), updatedBy: a.S.email }), { merge: true }));
-        if (docComp) jobs.push(a.db.collection('settings').doc('company').set(Object.assign(docComp, { updatedAt: Date.now(), updatedBy: a.S.email }), { merge: true }));
+        if (docShop) jobs.push(a.db.collection('settings').doc('shop').set(Object.assign(docShop, { updatedAt: Date.now(), updatedBy: a.S.tag }), { merge: true }));
+        if (docComp) jobs.push(a.db.collection('settings').doc('company').set(Object.assign(docComp, { updatedAt: Date.now(), updatedBy: a.S.tag }), { merge: true }));
         Promise.all(jobs).then(function () {
           a.log('equipe', a.myName() + ' a modifié les paramètres (' + (T.filter(function (t) { return t[0] === tab; })[0] || [0, tab])[1] + ')');
           b.disabled = false; b.textContent = 'Enregistrer'; a.toast('Paramètres enregistrés');

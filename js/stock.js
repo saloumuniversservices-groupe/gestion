@@ -244,7 +244,7 @@
               if (bf - v < 0) throw new Error('NEG');
               stock[f] = Math.round((bf - v) * 1000) / 1000; stock[t] = Math.round((bt + v) * 1000) / 1000;
               var total = Object.keys(stock).reduce(function (s, k) { return s + (+stock[k] || 0); }, 0);
-              tx.update(ref, { stock: stock, qty: total, inStock: total > 0, updatedAt: Date.now(), updatedBy: a.S.email });
+              tx.update(ref, { stock: stock, qty: total, inStock: total > 0, updatedAt: Date.now(), updatedBy: a.S.tag });
               var base = { productId: p.id, name: String(x.name || '').slice(0, 120), type: 'transfert', by: a.S.email, byName: a.myName(), at: a.TS() };
               tx.set(m1, Object.assign({ site: f, delta: -v, after: stock[f], reason: ('Transfert vers ' + t + (note ? ' · ' + note : '')).slice(0, 160) }, base));
               tx.set(m2, Object.assign({ site: t, delta: v, after: stock[t], reason: ('Transfert depuis ' + f + (note ? ' · ' + note : '')).slice(0, 160) }, base));
@@ -262,7 +262,7 @@
     if (Array.isArray(L) && L.length) return L.map(function (x) { return Object.assign({}, x); });
     return SITES.map(function (n) { return { name: n, closed: false }; });
   }
-  function saveSites(L) { var a = A(); return a.db.collection('settings').doc('sites').set({ list: L, updatedAt: Date.now(), updatedBy: a.S.email }); }
+  function saveSites(L) { var a = A(); return a.db.collection('settings').doc('sites').set({ list: L, updatedAt: Date.now(), updatedBy: a.S.tag }); }
   function siteCounts() {
     return A().db.collection('products').get().then(function (q) {
       var C = {}; q.forEach(function (d) { var x = d.data(), s = x.stock || {}; Object.keys(s).forEach(function (k) { var v = +s[k] || 0; if (v > 0) { var c = C[k] = C[k] || { n: 0, q: 0, items: [] }; c.n++; c.q += v; c.items.push({ id: d.id, name: x.name || '', v: v }); } }); });
@@ -292,7 +292,7 @@
           var same = L.filter(function (x) { return x.name.toLowerCase() === n.toLowerCase(); })[0];
           if (same) return err(same.closed ? 'Ce lieu existe déjà (fermé) : touchez « Rouvrir ».' : 'Ce lieu existe déjà.');
           var b = this; b.disabled = true; err('');
-          var N = L.concat([{ name: n, closed: false, createdAt: Date.now(), createdBy: a.S.email }]);
+          var N = L.concat([{ name: n, closed: false, createdAt: Date.now(), createdBy: a.S.tag }]);
           saveSites(N).then(function () { L = N; draw(); el.querySelector('#lsN').value = ''; b.disabled = false; a.log('stock', a.myName() + ' a créé le lieu de stock « ' + n + ' »'); a.toast('Lieu créé'); })
             .catch(function (e) { b.disabled = false; err('Refusé (' + (e.code || 'erreur') + ')'); });
         };
@@ -345,7 +345,7 @@
         return p.then(function () {
           var b = db.batch();
           ch.forEach(function (x) {
-            b.update(db.collection('products').doc(x.id), new FP('stock', from), inc(-x.v), new FP('stock', to), inc(x.v), 'updatedAt', Date.now(), 'updatedBy', a.S.email);
+            b.update(db.collection('products').doc(x.id), new FP('stock', from), inc(-x.v), new FP('stock', to), inc(x.v), 'updatedAt', Date.now(), 'updatedBy', a.S.tag);
             var base = { productId: x.id, name: String(x.name).slice(0, 120), type: 'transfert', by: a.S.email, byName: a.myName(), at: a.TS() };
             b.set(db.collection('stockMoves').doc(), Object.assign({ site: from, delta: -x.v, after: 0, reason: 'Transfert vers ' + to + ' · fermeture du lieu' }, base));
             b.set(db.collection('stockMoves').doc(), Object.assign({ site: to, delta: x.v, reason: 'Transfert depuis ' + from + ' · fermeture du lieu' }, base));
@@ -369,7 +369,7 @@
         if (after < 0) throw new Error('NEG');
         stock[site] = Math.round(after * 1000) / 1000;
         var total = Object.keys(stock).reduce(function (s, k) { return s + (+stock[k] || 0); }, 0);
-        tx.update(ref, { stock: stock, qty: total, inStock: total > 0, updatedAt: Date.now(), updatedBy: a.S.email });
+        tx.update(ref, { stock: stock, qty: total, inStock: total > 0, updatedAt: Date.now(), updatedBy: a.S.tag });
         var m = { productId: productId, name: String(p.name || '').slice(0, 120), site: site, type: type, delta: Math.round((after - before) * 1000) / 1000, after: stock[site], reason: String(reason || '').slice(0, 160), by: a.S.email, byName: a.myName(), at: a.TS() };
         if (extra) m.doc = String(extra).slice(0, 40);
         tx.set(mref, m);
@@ -417,14 +417,14 @@
           var b = this, ok = rows.filter(Boolean); b.disabled = true; b.textContent = 'Enregistrement…';
           (SPIN.saveHQ ? SPIN.saveHQ(a.db, p.id, ok, a.S.email, function (k, n) { b.textContent = 'Envoi en haute qualité… ' + Math.round(k * 100 / n) + ' %'; })
             .catch(function (e) { b.textContent = 'Enregistrement…'; a.toast('Haute qualité indisponible, enregistrement en qualité normale'); return SPIN.save(a.db, p.id, ok, a.S.email); }) : SPIN.save(a.db, p.id, ok, a.S.email)).then(function (info) {
-            return a.db.collection('products').doc(p.id).update({ spin: { n: info.n, rows: info.rows, v: info.v }, updatedAt: Date.now(), updatedBy: a.S.email });
+            return a.db.collection('products').doc(p.id).update({ spin: { n: info.n, rows: info.rows, v: info.v }, updatedAt: Date.now(), updatedBy: a.S.tag });
           }).then(function () { a.log('stock', a.myName() + ' a ajouté la vue 360° de « ' + p.name + ' »'); close(); a.toast('Vue 360° enregistrée, visible sur la boutique'); })
             .catch(function (e) { b.disabled = false; b.textContent = 'Enregistrer la vue 360°'; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
         };
         var d = $('spDel'); if (d) d.onclick = function () {
           var b = this; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Confirmer : retirer la vue 360°'; return; }
           b.disabled = true;
-          SPIN.remove(a.db, p.id).then(function () { return a.db.collection('products').doc(p.id).update({ spin: firebase.firestore.FieldValue.delete(), updatedAt: Date.now(), updatedBy: a.S.email }); })
+          SPIN.remove(a.db, p.id).then(function () { return a.db.collection('products').doc(p.id).update({ spin: firebase.firestore.FieldValue.delete(), updatedAt: Date.now(), updatedBy: a.S.tag }); })
             .then(function () { a.log('stock', a.myName() + ' a retiré la vue 360° de « ' + p.name + ' »'); close(); a.toast('Vue 360° retirée'); })
             .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
@@ -474,7 +474,7 @@
           if (name.length < 2) return fail('Écrivez le nom du produit.');
           if (!(price > 0)) return fail('Écrivez le prix de vente.');
           var d = { name: name, cat: $('eCat').value, family: $('eFam').value.trim(), unit: $('eUnit').value, ref: $('eRef').value.trim(), barcode: $('eBar').value.trim(), price: price, promo: promo > 0 && promo < price ? promo : 0,
-            alertAt: Math.max(0, +$('eAlert').value || 0), desc: $('eDesc').value.trim(), visible: $('eVis').checked, photo: photos[0] || '', photos: photos, updatedAt: Date.now(), updatedBy: a.S.email };
+            alertAt: Math.max(0, +$('eAlert').value || 0), desc: $('eDesc').value.trim(), visible: $('eVis').checked, photo: photos[0] || '', photos: photos, updatedAt: Date.now(), updatedBy: a.S.tag };
           if (d.cat === 'bmw') { d.cond = $('eCond').value; d.warranty = $('eWar').value.trim(); d.models = $('eModels').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 40); }
           if (JSON.stringify(d).length > 900000) return fail('Les photos sont trop lourdes : retirez-en une.');
           var dup = (cache.products || []).filter(function (x) { return x.id !== p.id && ((d.ref && x.ref === d.ref) || (d.barcode && x.barcode === d.barcode)); })[0];
@@ -484,7 +484,7 @@
           var btn = this; btn.disabled = true;
           var ref = isNew ? a.db.collection('products').doc() : a.db.collection('products').doc(p.id);
           var q0 = isNew ? parseFloat(String($('eQty').value).replace(',', '.')) || 0 : 0, site = isNew ? ($('eSite') ? $('eSite').value : (SITES[0] || 'Principal')) : '';
-          if (isNew) { d.stock = {}; d.stock[site] = 0; d.qty = 0; d.inStock = false; d.createdAt = Date.now(); d.createdBy = a.S.email; }
+          if (isNew) { d.stock = {}; d.stock[site] = 0; d.qty = 0; d.inStock = false; d.createdAt = Date.now(); d.createdBy = a.S.tag; }
           var w = isNew ? ref.set(d) : ref.update(d);
           w.then(function () {
             var jobs = [];
@@ -618,7 +618,7 @@
             chunks.shift().forEach(function (x) {
               var ref = a.db.collection('products').doc(), stock = {}; stock[site] = Math.max(0, x.qty || 0);
               var cat = matchCat(x.cat) || cat0;
-              b.set(ref, { name: x.name, cat: cat, ref: x.ref || '', barcode: x.barcode || '', unit: 'piece', price: x.price || 0, promo: 0, alertAt: x.alert >= 0 ? x.alert : (window.SU_DEFAULT_ALERT || 0), desc: '', visible: vis && x.price > 0, photo: '', photos: [], stock: stock, qty: stock[site], inStock: stock[site] > 0, createdAt: Date.now(), createdBy: a.S.email, updatedAt: Date.now(), updatedBy: a.S.email });
+              b.set(ref, { name: x.name, cat: cat, ref: x.ref || '', barcode: x.barcode || '', unit: 'piece', price: x.price || 0, promo: 0, alertAt: x.alert >= 0 ? x.alert : (window.SU_DEFAULT_ALERT || 0), desc: '', visible: vis && x.price > 0, photo: '', photos: [], stock: stock, qty: stock[site], inStock: stock[site] > 0, createdAt: Date.now(), createdBy: a.S.tag, updatedAt: Date.now(), updatedBy: a.S.tag });
               if (x.cost > 0) b.set(a.db.collection('productsPrivate').doc(ref.id), { cost: x.cost, updatedAt: Date.now(), updatedBy: a.S.email });
               if (stock[site] > 0) b.set(a.db.collection('stockMoves').doc(), { productId: ref.id, name: x.name.slice(0, 120), site: site, type: 'import', delta: stock[site], after: stock[site], reason: 'Import de la liste', by: a.S.email, byName: a.myName(), at: a.TS() });
               done++;

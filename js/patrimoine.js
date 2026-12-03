@@ -441,7 +441,7 @@
             var b = a.db.batch(), now = Date.now(), q = +p.qty || 1;
             b.set(a.db.collection('assets').doc(), { no: no, kind: 'terrain', name: String(p.name || '').slice(0, 80), qty: q, place: '', area: '', site: Object.keys(p.stock || {})[0] || sites()[0], note: '', buyDate: '', seller: '', sellerPhone: '', buyPrice: q * (cost[p.id] || 0),
               fees: [], pays: [], salePays: [], photos: [], origin: 'stock', srcProduct: p.id, status: 'garde', by: a.S.email, byName: a.myName(), createdAt: now, updatedAt: now });
-            b.update(a.db.collection('products').doc(p.id), { hasVariants: true, movedTo: 'patrimoine', visible: false, updatedAt: now, updatedBy: a.S.email });
+            b.update(a.db.collection('products').doc(p.id), { hasVariants: true, movedTo: 'patrimoine', visible: false, updatedAt: now, updatedBy: a.S.tag });
             return b.commit();
           });
         }, Promise.resolve()).then(function () { a.log('stock', a.myName() + ' a passé ' + pick.length + ' terrain(s) du stock au patrimoine'); close(); a.toast(pick.length + ' bien(s) passé(s) au patrimoine'); })

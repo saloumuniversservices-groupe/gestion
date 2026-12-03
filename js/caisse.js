@@ -230,7 +230,7 @@
           if (after < 0) { var e = new Error('NEG'); e.item = it.name; throw e; }
           stock[where] = after;
           var tot = Object.keys(stock).reduce(function (s, k) { return s + (+stock[k] || 0); }, 0);
-          tx.update(refs[i], { stock: stock, qty: tot, inStock: tot > 0, updatedAt: Date.now(), updatedBy: a.S.email });
+          tx.update(refs[i], { stock: stock, qty: tot, inStock: tot > 0, updatedAt: Date.now(), updatedBy: a.S.tag });
           tx.set(db.collection('stockMoves').doc(), { productId: it.pid, name: it.name.slice(0, 120), site: where, type: 'vente', delta: -it.qty, after: after, reason: 'Vente au comptoir', doc: pre + new Date().getFullYear() + '-' + pad(n), by: a.S.email, byName: a.myName(), at: a.TS() });
         });
         tx.set(counter, { n: n });
@@ -251,7 +251,7 @@
     base.items.forEach(function (it) {
       if (!it.pid) return;
       var path = new firebase.firestore.FieldPath('stock', base.site);
-      b.update(db.collection('products').doc(it.pid), path, inc(-it.qty), 'qty', inc(-it.qty), 'updatedAt', Date.now(), 'updatedBy', a.S.email);
+      b.update(db.collection('products').doc(it.pid), path, inc(-it.qty), 'qty', inc(-it.qty), 'updatedAt', Date.now(), 'updatedBy', a.S.tag);
       b.set(db.collection('stockMoves').doc(), { productId: it.pid, name: it.name.slice(0, 120), site: base.site, type: 'vente', delta: -it.qty, after: -1, reason: 'Vente au comptoir (hors ligne)', doc: base.no, by: a.S.email, byName: a.myName(), at: a.TS() });
     });
     b.set(saleRef, base);

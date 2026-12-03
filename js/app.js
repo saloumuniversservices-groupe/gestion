@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '280'; window.SU_V = APP_V;
+  var APP_V = '281'; window.SU_V = APP_V;
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); else { var rk = 'su_rl' + j.v; if (!sessionStorage.getItem(rk)) { sessionStorage.setItem(rk, '1'); location.replace(location.pathname + '?v=' + j.v + '&r=' + Date.now() + location.hash); } } }
@@ -227,7 +227,7 @@
 
   var OWNERS = window.SU_OWNERS || {};
   var ROLES = window.SU_ROLES || {};
-  var S = { user: null, email: '', owner: false, staff: null, unsub: [], route: '', journalFilter: 'tout', teamQuery: '' };
+  var S = { user: null, email: '', tag: '', owner: false, staff: null, unsub: [], route: '', journalFilter: 'tout', teamQuery: '' };
 
   function log(type, text, extra) {
     var d = { type: type, text: String(text).slice(0, 300), by: S.email, byName: myName(), at: TS() };
@@ -312,7 +312,7 @@
   auth.onAuthStateChanged(function (u) {
     clearSubs();
     if (!u) { S.user = null; return renderLogin(); }
-    S.user = u; S.email = (u.email || u.phoneNumber || '').toLowerCase(); S.owner = !!OWNERS[S.email]; S.manager = S.owner; S.staff = null;
+    S.user = u; S.email = (u.email || u.phoneNumber || '').toLowerCase(); S.tag = 'u-' + String(u.uid || '').slice(0, 28); /* code anonyme de la personne : écrit dans les fiches publiques (produits, boutique) à la place de son e-mail */ S.owner = !!OWNERS[S.email]; S.manager = S.owner; S.staff = null;
     if (u.email && !u.emailVerified) return signOut('Ce compte Google n\'est pas vérifié.');
     if (!S.email) return signOut('Connexion impossible.');
     if (S.owner) { firstLogin(); applyContact(); return startApp(); }
