@@ -33,8 +33,11 @@
   ];
   var catOf = function (k) { return CATS.filter(function (c) { return c[0] === k; })[0]; };
   function allowed(c) { var a = A(); if (!c[4]) return true; if (c[4] === 'perso') return a.S.owner || a.can(GARAGE); return a.can(c[4]); }
-  function cats() { return CATS.filter(function (c) { return c[0] !== 'tout' && allowed(c); }); }
-  function cur() { var f = ''; try { f = sessionStorage.getItem('su_gs_f') || ''; } catch (e) {} var c = catOf(f); return c && (f === 'tout' || allowed(c)) ? f : 'tout'; }
+  /* Dans les pages des ventes, la recherche ne concerne que : client, facture, chauffeur, véhicule (dans cet ordre). */
+  var SCOPES = [[/^(caisse|ventes|commandes)(\/|$)/, ['c', 'f', 'ch', 'v'], 'Client, facture, chauffeur, véhicule…']];
+  function scope() { var h = (location.hash || '').replace(/^#\/?/, ''); for (var i = 0; i < SCOPES.length; i++) if (SCOPES[i][0].test(h)) return SCOPES[i]; return null; }
+  function cats() { var sc = scope(), l = CATS.filter(function (c) { return c[0] !== 'tout' && allowed(c) && (!sc || sc[1].indexOf(c[0]) >= 0); }); if (sc) l.sort(function (x, y) { return sc[1].indexOf(x[0]) - sc[1].indexOf(y[0]); }); return l; }
+  function cur() { var f = ''; try { f = sessionStorage.getItem('su_gs_f') || ''; } catch (e) {} var c = catOf(f); return c && (f === 'tout' || cats().indexOf(c) >= 0) ? f : 'tout'; }
   function setCur(f) { try { sessionStorage.setItem('su_gs_f', f); } catch (e) {} }
 
   /* ---------- Outils de texte ---------- */
@@ -242,7 +245,7 @@
     var a = A(), esc = a.esc, inp = document.getElementById('gsq'), res = document.getElementById('gsr'), fb = document.getElementById('gsf'), menu = document.getElementById('gsm'); if (!inp) return;
     var box = inp.closest('.gs'), lim = 30, list = [], tm = null;
     var f = function () { return cur(); };
-    var paintFlt = function () { var c = catOf(f()); fb.innerHTML = esc(c[1]) + CHV; fb.classList.toggle('on', c[0] !== 'tout'); inp.placeholder = c[2]; };
+    var paintFlt = function () { var c = catOf(f()); fb.innerHTML = esc(c[1]) + CHV; fb.classList.toggle('on', c[0] !== 'tout'); var sc = scope(); inp.placeholder = c[0] === 'tout' && sc ? sc[2] : c[2]; };
     var go = function (h) { res.hidden = true; menu.hidden = true; if (typeof h === 'function') { inp.blur(); h(); return; } inp.value = ''; inp.blur(); location.hash = h; };
     var draw = function () {
       if (!menu.hidden) return; var raw = inp.value.trim(), k = f(), c = catOf(k);
