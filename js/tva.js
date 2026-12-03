@@ -75,7 +75,7 @@
   /* PDF simple et lisible : en-tête de SUNS Groupe, tableau, totaux. */
   function pdfLib() {
     if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF);
-    return new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'js/vendor/jspdf.umd.min.js'; sc.onload = function () { ok(window.jspdf.jsPDF); }; sc.onerror = ko; document.head.appendChild(sc); });
+    return new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'js/vendor/jspdf.umd.min.js?v=4.2.1'; sc.onload = function () { ok(window.jspdf.jsPDF); }; sc.onerror = ko; document.head.appendChild(sc); });
   }
   function pdf(title, head, rows, totals, fname) {
     var a = A();

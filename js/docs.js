@@ -10,7 +10,7 @@
   function loadPdf() {
     if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF);
     if (pdfLib) return pdfLib;
-    pdfLib = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'js/vendor/jspdf.umd.min.js'; sc.onload = function () { ok(window.jspdf.jsPDF); }; sc.onerror = function () { pdfLib = null; ko(); }; document.head.appendChild(sc); });
+    pdfLib = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'js/vendor/jspdf.umd.min.js?v=4.2.1'; sc.onload = function () { ok(window.jspdf.jsPDF); }; sc.onerror = function () { pdfLib = null; ko(); }; document.head.appendChild(sc); });
     return pdfLib;
   }
   function loadQr() {
@@ -38,7 +38,8 @@
       if (CO) C = { name: CO.name, address: CO.address, contacts: CO.contacts || (CO.phone ? [['Tél.', CO.phone]] : []), email: CO.email || '', ninea: CO.ninea || '', rccm: CO.rccm || '', bank: CO.bank || '' };
       if (false) C = Object.assign({}, C, { name: CO.name, address: CO.address || C.address, contacts: (C.contacts || []).concat(CO.phone && !(C.contacts || []).some(function (c) { return String(c[1]).replace(/\D/g, '').slice(-9) === String(CO.phone).replace(/\D/g, '').slice(-9); }) ? [['Tél.', CO.phone]] : []), ninea: CO.ninea || '', rccm: CO.rccm || '' });
       var g = { doc: doc, L: 14, R: 196, W: 182, y: 0, a: a, C: C };
-      g.T = function (v) { return String(v == null ? '' : v).replace(/[  ]/g, ' ').replace(/[‘’]/g, "'"); };
+      /* Le signe « ↩ » (facture qui a eu un retour, ancien logiciel) n'existe pas dans la police du PDF : on écrit « (retour) ». */
+      g.T = function (v) { return String(v == null ? '' : v).replace(/\s*\u21a9/g, ' (retour)').replace(/[  ]/g, ' ').replace(/[‘’]/g, "'"); };
       g.F = function (n) { return g.T(a.fmt(Math.round(n || 0))) + ' F'; };
       g.col = function (fn, c) { doc[fn](c[0], c[1], c[2]); };
       g.txt = function (t, x, yy, o) { doc.text(Array.isArray(t) ? t.map(g.T) : g.T(t), x, yy, o || {}); };
