@@ -34,8 +34,23 @@
   var catOf = function (k) { return CATS.filter(function (c) { return c[0] === k; })[0]; };
   function allowed(c) { var a = A(); if (!c[4]) return true; if (c[4] === 'perso') return a.S.owner || a.can(GARAGE); return a.can(c[4]); }
   /* Dans les pages des ventes, la recherche ne concerne que : client, facture, chauffeur, véhicule (dans cet ordre). */
-  var SCOPES = [[/^(caisse|ventes|commandes)(\/|$)/, ['c', 'f', 'ch', 'v'], 'Client, facture, chauffeur, véhicule…']];
-  function scope() { var h = (location.hash || '').replace(/^#\/?/, ''); for (var i = 0; i < SCOPES.length; i++) if (SCOPES[i][0].test(h)) return SCOPES[i]; return null; }
+  /* Chaque page ne cherche que ce qu'elle contient (le tableau de bord, les alertes et le contrôle cherchent partout). */
+  var SCOPES = [
+    [/^(caisse|ventes|commandes)(\/|$)/, ['c', 'f', 'ch', 'v'], 'Client, facture, chauffeur, véhicule…'],
+    [/^devis(\/|$)/, ['d', 'c', 'v'], 'Devis, client, véhicule…'],
+    [/^clients\/doublons/, null],
+    [/^(clients|wamsg|echanges)(\/|$)/, ['c', 'v', 'ch'], 'Client, véhicule, chauffeur…'],
+    [/^atelier\/(vente|factures)(\/|$)/, ['f', 'c', 'v', 'ch'], 'Facture, client, véhicule, chauffeur…'],
+    [/^atelier\/(main-oeuvre)(\/|$)/, ['r', 'v', 'c'], 'Réparation, véhicule, client…'],
+    [/^atelier\/intervenants(\/|$)/, ['e'], 'Nom ou téléphone d\'un intervenant'],
+    [/^atelier(\/|$)/, ['r', 'v', 'c', 'ch'], 'Réparation, véhicule, client, chauffeur…'],
+    [/^(stock|ajustements|entrepots|rayons)(\/|$)/, ['p'], 'Nom, référence ou code-barres de la pièce'],
+    [/^(achats|achatsent)(\/|$)/, ['s', 'p'], 'Fournisseur, pièce…'],
+    [/^(compta|caisses|depenses|tva|rapports)(\/|$)/, ['f', 'c', 's'], 'Facture, client, fournisseur…'],
+    [/^(paie|equipe)(\/|$)/, ['e'], 'Nom ou téléphone d\'une personne'],
+    [/^revente(\/|$)/, ['v'], 'Matricule, modèle ou VIN du véhicule']
+  ];
+  function scope() { var h = (location.hash || '').replace(/^#\/?/, ''); for (var i = 0; i < SCOPES.length; i++) if (SCOPES[i][0].test(h)) return SCOPES[i][1] ? SCOPES[i] : null; return null; }
   function cats() { var sc = scope(), l = CATS.filter(function (c) { return c[0] !== 'tout' && allowed(c) && (!sc || sc[1].indexOf(c[0]) >= 0); }); if (sc) l.sort(function (x, y) { return sc[1].indexOf(x[0]) - sc[1].indexOf(y[0]); }); return l; }
   function cur() { var f = ''; try { f = sessionStorage.getItem('su_gs_f') || ''; } catch (e) {} var c = catOf(f); return c && (f === 'tout' || cats().indexOf(c) >= 0) ? f : 'tout'; }
   function setCur(f) { try { sessionStorage.setItem('su_gs_f', f); } catch (e) {} }
