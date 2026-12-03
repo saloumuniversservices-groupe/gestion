@@ -220,11 +220,11 @@
           if (Q.diagDue) cond.push('Le diagnostic reste dû même si le devis est refusé.');
           if (Q.avenantOf) cond.unshift('Avenant au devis ' + Q.avenantOf + ' : son montant remplace celui du devis accepté.');
           var cl = []; cond.forEach(function (c) { cl = cl.concat(wrap('•  ' + c)); }); block('CONDITIONS', cl);
-          g.room(40); var y3 = g.y, w2 = (W - 6) / 2;
-          g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(L, y3, w2, 32, 2.5, 2.5); doc.roundedRect(L + w2 + 6, y3, w2, 32, 2.5, 2.5);
+          g.room(28); var y3 = g.y, w2 = (W - 6) / 2;
+          g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(L, y3, w2, 24, 2.5, 2.5); doc.roundedRect(L + w2 + 6, y3, w2, 24, 2.5, 2.5);
           g.font('bold', 9.5, INK); g.txt('Pour le garage', L + 4, y3 + 6); g.txt('Bon pour accord, le client', L + w2 + 10, y3 + 6);
           g.font('normal', 8.3, MID); g.txt('Nom, date et cachet', L + 4, y3 + 11); g.txt('Date, nom et signature', L + w2 + 10, y3 + 11);
-          g.y = y3 + 36;
+          g.y = y3 + 27;
         }
         return g.finish(o.no);
       }
