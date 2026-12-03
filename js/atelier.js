@@ -624,7 +624,7 @@
       /* Tant que l'avenant n'est pas accepté : pas de travaux, pas de contrôle, pas de facture. Les pièces peuvent arriver. */
       if (k !== 'pieces') return '<div class="stack" style="gap:8px">' + b + (money() && ACTIVE.indexOf(st) >= 0 ? '<button class="btn danger full" id="rX">Annuler la réparation</button>' : '') + '</div>';
     }
-    else if (k !== 'devis' && r.quote && quoteOk(r)) b += '<button class="btn ghost full" id="rQv">Devis ' + A().esc(r.quote.no) + ' · PDF, imprimer, WhatsApp</button>';
+    else if (k !== 'devis' && r.quote && quoteOk(r)) b += '<button class="btn ghost full" id="rQv">' + (r.quote.avenantOf ? 'Avenant ' : 'Devis ') + A().esc(r.quote.no) + ' · PDF, imprimer, WhatsApp</button>';
     if (k === 'pieces' && W) b += '<button class="btn full" data-fl="pieces">Les pièces sont là</button>' + (r.waitParts ? '<div class="note warn small">En attente de pièces' + (r.waitParts.note ? ' : ' + A().esc(r.waitParts.note) : '') + '</div>' : '<button class="btn ghost full" data-fl="attpieces">En attente de pièces</button>');
     if (k === 'travaux' && W) b += '<button class="btn full" data-fl="travaux">Travaux terminés</button>';
     if (k === 'controle' && W) b += '<button class="btn full" data-fl="controle">Faire le contrôle</button>';
