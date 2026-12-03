@@ -180,7 +180,11 @@
       .then(function (r) { if (r) O.sheet('sales', r); else a.toast('Détail de cette facture introuvable'); }).catch(function () { a.toast('Détail réservé au gérant'); });
   }
   /* Les quatre petits boutons d'un document : PDF, Imprimer, WhatsApp, Partager. mk() fabrique le PDF. */
-  function docBar() { return '<div class="doc-bar"><button type="button" data-doc="pdf">' + B.pdf + 'PDF</button><button type="button" data-doc="print">' + B.print + 'Imprimer</button><button type="button" class="doc-wa" data-doc="wa">' + B.wa + 'WhatsApp</button><button type="button" data-doc="share">' + B.share + 'Partager</button></div>'; }
+  /* only : garder seulement certains boutons (ex. après une vente : ['print', 'wa'] = Imprimer et Envoyer en PDF). */
+  function docBar(only) {
+    var all = [['pdf', '', B.pdf + 'PDF'], ['print', '', B.print + 'Imprimer'], ['wa', ' class="doc-wa"', B.wa + (only ? 'Envoyer en PDF' : 'WhatsApp')], ['share', '', B.share + 'Partager']];
+    return '<div class="doc-bar">' + all.filter(function (x) { return !only || only.indexOf(x[0]) >= 0; }).map(function (x) { return '<button type="button"' + x[1] + ' data-doc="' + x[0] + '">' + x[2] + '</button>'; }).join('') + '</div>';
+  }
   function bindDocBar(el, mk, fname, msg, phone) {
     var a = A(), D2 = window.SU_DOCS, blob = null;
     var get = function () { return blob ? Promise.resolve(blob) : mk().then(function (b) { blob = b; return b; }); };

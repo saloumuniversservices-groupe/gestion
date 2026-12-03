@@ -7,7 +7,7 @@
   var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', credit: 'À crédit', cheque: 'Chèque', echange: 'Échange' };
   var cart = [], st = { q: '', shop: 'tout' }, products = [], fromQuote = null;
   var ALL = 'Tous les lieux';
-  var curSite = '', mainPK = null, passage = false, resetSale = null; /* boutique choisie à l'étape 2, et le choix du client de l'étape 1 */
+  var curSite = '', mainPK = null; /* boutique choisie à l'étape 2, et le choix du client de l'étape 1 */
 
   function A() { return window.SU; }
   function S() { return window.SU_STOCK; }
@@ -28,8 +28,7 @@
       (window.SU_ASKFOR ? '<div class="note"><b>Facture demandée par ' + esc(window.SU_ASKFOR.byName || 'Abdoulaye') + '</b> pour ' + esc((window.SU_ASKFOR.client || {}).name || '') + ' : ' + esc(window.SU_ASKFOR.text || '') + (window.SU_ASKFOR.amount ? ' · prix convenu ' + a.fmt(window.SU_ASKFOR.amount) + ' F' : '') + ' <button class="btn sm ghost" id="afX" type="button">Annuler</button></div>' : '') +
       '<div class="head"><div><h1>Caisse</h1><div class="muted small" id="cWhere">' + esc(site()) + ' · ' + esc(a.myName()) + '</div></div><a class="btn ghost" href="#/caisse/jour">Ventes du jour</a></div>' +
       /* Même ordre que l'atelier et le devis : 1. le client (ou nouveau client, avec son téléphone), 2. la boutique (son stock), 3. les produits. */
-      '<div class="card pad stack" style="gap:8px"><b>1. Le client *</b><div id="cPick"' + (passage ? ' hidden' : '') + '></div>' +
-      '<div id="cPassBox">' + (passage ? '<div class="note row" style="justify-content:space-between;gap:8px"><b>Client de passage</b><button type="button" class="btn sm ghost" id="cPassX">Choisir un client</button></div>' : '<button type="button" class="btn ghost sm" id="cPass" style="width:max-content">Client de passage (petit achat, sans nom)</button>') + '</div></div>' +
+      '<div class="card pad stack" style="gap:8px"><b>1. Le client *</b><div id="cPick"></div></div>' +
       '<div class="card pad stack" id="cStep2" style="gap:8px" hidden><b>2. La boutique</b><div class="chips" id="cSite">' + S().SITES.map(function (x) { return '<button type="button" class="chip' + (x === curSite ? ' on' : '') + '" data-site="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div></div>' +
       '<div class="stack" id="cStep3" hidden><b>3. Les produits' + (curSite ? ' · stock de ' + esc(curSite) : '') + '</b>' +
       '<label class="search">' + a.I.search + '<input id="cq" type="search" autocomplete="off" placeholder="Chercher ou scanner un produit" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
@@ -42,22 +41,13 @@
     /* La liste des boutiques arrive parfois après l'écran (Paramètres) : on la redessine. */
     var drawSites = function () { var el = document.getElementById('cSite'); if (!el) return; var L = S().SITES, h = L.map(function (x) { return '<button type="button" class="chip' + (x === curSite ? ' on' : '') + '" data-site="' + esc(x) + '">' + esc(x) + '</button>'; }).join(''); if (el._h !== h) { el.innerHTML = h; el._h = h; } };
     var steps = function () {
-      drawSites(); var g = mainPK ? mainPK.get() : {}; if (passage) g = { picked: true }; var s2 = document.getElementById('cStep2'), s3 = document.getElementById('cStep3'); if (!s2) return;
+      drawSites(); var g = mainPK ? mainPK.get() : {}, s2 = document.getElementById('cStep2'), s3 = document.getElementById('cStep3'); if (!s2) return;
       s2.hidden = !g.picked; s3.hidden = !(g.picked && curSite);
       var wh = document.getElementById('cWhere'); if (wh) wh.textContent = site() + ' · ' + a.myName();
       var t3 = s3.querySelector('b'); if (t3) t3.textContent = '3. Les produits' + (curSite ? ' · stock de ' + curSite : '');
     };
     var init0 = fromQuote && fromQuote.client && (fromQuote.client.name || fromQuote.client.phone) ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || (function () { var g0 = mainPK && mainPK.get(); return g0 && g0.client ? { name: g0.client.name, phone: g0.client.phone, plate: g0.vehicle && g0.vehicle.plate } : null; })();
-    mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: 'optional', phone: true, init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '' } : null, onChange: function () { steps(); } });
-    /* Client de passage : un petit achat payé tout de suite, sans nom (pas de crédit). */
-    var setPass = function (on) {
-      passage = on; document.getElementById('cPick').hidden = on;
-      document.getElementById('cPassBox').innerHTML = on ? '<div class="note row" style="justify-content:space-between;gap:8px"><b>Client de passage</b><button type="button" class="btn sm ghost" id="cPassX">Choisir un client</button></div>' : '<button type="button" class="btn ghost sm" id="cPass" style="width:max-content">Client de passage (petit achat, sans nom)</button>';
-      bindPass(); steps();
-    };
-    var bindPass = function () { var p1 = document.getElementById('cPass'), p2 = document.getElementById('cPassX'); if (p1) p1.onclick = function () { setPass(true); }; if (p2) p2.onclick = function () { setPass(false); }; };
-    bindPass();
-    resetSale = function () { if (passage) setPass(false); try { if (mainPK) mainPK.reset(); } catch (e) {} };
+    mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: 'optional', init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '' } : null, onChange: function () { steps(); } });
     if (S().SITES.length === 1 && !curSite) curSite = S().SITES[0];
     document.getElementById('cSite').onclick = function (e) { var b = e.target.closest('[data-site]'); if (!b) return; curSite = b.dataset.site; steps(); drawTiles(); drawCart(); };
     var drawTiles = function () {
@@ -191,7 +181,7 @@
       '<div id="pCash"><label class="field"><span>Montant reçu (F)</span><input class="input" id="pRec" type="number" inputmode="numeric" placeholder="' + t + '"></label>' +
       '<div class="bills" id="pBills">' + [1000, 2000, 5000, 10000].map(function (v) { return '<button type="button" class="chip" data-b="' + v + '">+ ' + a.fmt(v) + '</button>'; }).join('') + '<button type="button" class="chip" data-b="exact">Montant exact</button><button type="button" class="chip" data-b="0">Effacer</button></div>' +
       '<div class="note" id="pChg">Monnaie à rendre : 0 F</div></div>' +
-      '<div class="field"><span>' + (passage ? 'Client <span class="muted">(client de passage : facultatif)</span>' : 'Client *') + '</span><div id="pPick"></div></div>' +
+      '<div class="field"><span>Client *</span><div id="pPick"></div></div>' +
       '<div data-acct></div>' +
       '<div id="pErr" class="small" style="color:var(--orange)" hidden></div>' +
       '<button class="btn full" id="pGo" style="height:52px">Valider la vente</button>' +
@@ -216,15 +206,14 @@
         el.querySelectorAll('input[name=pm]').forEach(function (r) { r.onchange = upd; }); $('pRec').oninput = upd; upd(); tv();
         /* Le client vient de l'étape 1 de la caisse (on peut encore le changer ici). */
         var g1 = mainPK ? mainPK.get() : null, init = g1 && g1.client && (g1.client.name || g1.client.phone) ? { name: g1.client.name, phone: g1.client.phone, plate: g1.vehicle && g1.vehicle.plate } : fromQuote && fromQuote.client ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || null;
-        var PK = window.SU_PICK.mount($('pPick'), { vehicle: cartAct === 'agro' ? 'none' : 'optional', phone: true, init: init && (init.name || init.phone) ? { name: init.name, phone: init.phone, plate: init.plate || '' } : null });
+        var PK = window.SU_PICK.mount($('pPick'), { vehicle: cartAct === 'agro' ? 'none' : 'optional', init: init && (init.name || init.phone) ? { name: init.name, phone: init.phone, plate: init.plate || '' } : null });
         $('pBills').onclick = function (e) { var b = e.target.closest('[data-b]'); if (!b) return; var v = b.dataset.b, cur = +$('pRec').value || 0; $('pRec').value = v === 'exact' ? t : v === '0' ? '' : cur + +v; upd(); };
         $('pSay').onclick = function () { var r = +$('pRec').value || 0, m = mode(); a.say('Total à payer : ' + a.fmt(t) + ' F' + (m === 'especes' && r >= t && r ? '. Reçu ' + a.fmt(r) + ' F. Monnaie à rendre : ' + a.fmt(r - t) + ' F' : '')); };
         $('pGo').onclick = function () {
           var m = mode(), rec = +$('pRec').value || t, err = $('pErr');
           var fail = function (x) { err.textContent = x; err.hidden = false; };
           if (m === 'especes' && rec < t) return fail('Le montant reçu est inférieur au total.');
-          if (passage && m === 'credit' && !PK.get().picked) return fail('Vente à crédit : choisissez le client (avec son téléphone).');
-          var ck = passage && !PK.get().picked ? '' : PK.check({ client: true, phone: true }); if (ck) return fail(ck === 'Écrivez le téléphone du client.' ? 'Écrivez le téléphone du client : la facture part sur son WhatsApp.' : ck);
+          var ck = PK.check({ client: true, phone: m === 'credit' }); if (ck) return fail(ck === 'Écrivez le téléphone du client.' ? 'Vente à crédit : écrivez le téléphone du client (pour le rappel).' : ck);
           var g = PK.get(), cl = g.client;
           var btn = this; btn.disabled = true; btn.textContent = 'Enregistrement…';
           PK.save().then(function () { return saveSale({ co: K, pay: m, received: m === 'especes' ? rec : (m === 'credit' ? 0 : t), change: m === 'especes' ? rec - t : 0, vehicle: g.vehicle, client: cl && (cl.name || cl.phone) ? { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25), lastName: cl.lastName, firstName: cl.firstName, email: cl.email, address: cl.address } : null }); })
@@ -305,12 +294,12 @@
     a.sheet('<h2>Vente enregistrée</h2><div class="card kpi" style="text-align:center"><div class="t">Ticket ' + a.esc(s.no) + '</div><div class="v">' + a.fmt(s.total) + ' F</div>' +
       (s.pay === 'especes' ? '<div class="small">Monnaie à rendre : <b>' + a.fmt(s.change) + ' F</b> <button type="button" class="btn sm ghost say" id="dSay">' + a.I.sound + 'Écouter</button></div>' : '<div class="small muted">' + PAY[s.pay] + '</div>') + '</div>' +
       (s.offline ? '<div class="note warn">Pas de réseau : la vente est gardée sur cet appareil et partira dès le retour du réseau.</div>' : '') +
-      (window.SU_FIND ? '<div class="small muted" style="margin-top:6px">Facture</div>' + window.SU_FIND.docBar() : '<button class="btn full wa" id="dInv">Envoyer la facture en PDF</button>') +
-      '<button class="btn ghost full" id="dPrint">Imprimer le ticket</button><button class="btn full" id="dNew">Nouvelle vente</button>',
+      /* Deux boutons discrets : Imprimer la facture, et l'envoyer en PDF (par le logiciel, numéro de l'entreprise). */
+      (window.SU_FIND ? '<div class="small muted" style="margin-top:6px">Facture</div>' + window.SU_FIND.docBar(wa ? ['print', 'wa'] : ['print']) + (wa ? '' : '<div class="small muted">Pas de numéro de téléphone : la facture ne peut pas être envoyée, imprimez-la.</div>') : '<button class="btn full wa" id="dInv">Envoyer la facture en PDF</button>') +
+      '<button class="btn full" id="dNew">Nouvelle vente</button>',
       function (el, close) {
-        el.querySelector('#dNew').onclick = function () { close(); if (resetSale && document.getElementById('cPick')) resetSale(); else passage = false; }; /* nouvelle vente : on recommence par le client */
+        el.querySelector('#dNew').onclick = function () { close(); try { if (mainPK) mainPK.reset(); } catch (e) {} }; /* nouvelle vente : on recommence par le client */
         var ds = el.querySelector('#dSay'); if (ds) ds.onclick = function () { a.say('Monnaie à rendre : ' + a.fmt(s.change) + ' F'); };
-        el.querySelector('#dPrint').onclick = function () { printTicket(s); };
         var di = el.querySelector('#dInv'); if (di) di.onclick = function () { sendInvoice(this, s); };
         if (window.SU_FIND && window.SU_DOCS) { var nm = (s.client && s.client.name) || '', C = window.SU_COMPANY || {}; window.SU_FIND.bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', 'Bonjour' + (nm ? ' ' + nm : '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe'), s.client && s.client.phone); }
       });
