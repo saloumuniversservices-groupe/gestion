@@ -13,3 +13,78 @@
   « Chargement… » remplacé par « Réessayer » après 12 s, `watchMore()` (Afficher plus automatique), et `sw.js` qui garde les fichiers (démarrage instantané).
   Toute nouvelle liste longue : afficher par morceaux avec un bouton `#moreBtn`.
 - Le bouton « Fermer » (texte, pas de croix) reste toujours visible en haut de chaque fenêtre, même quand on a descendu (`.sheet>.sheet-x` sticky).
+
+# Guide du projet
+
+Logiciel interne de SALOUM UNIVERS SERVICES GROUPE SARL (Dakar) : ventes, caisse, stock, atelier auto,
+clients, achats, devis, comptabilité, équipe, assistant WhatsApp. Publié par GitHub Pages sur
+https://gestion.saloumuniversservices-groupe.com (fichier `CNAME`). Application web installable (PWA, `manifest.json`).
+
+## Langue
+- Répondre à l'utilisateur en français simple.
+- Texte de l'interface, commentaires du code et messages de commit en français simple.
+  Les utilisateurs sont des vendeurs, mécaniciens et magasiniers : des phrases courtes, sans jargon informatique.
+
+## Pas de build, pas de dépendances
+- HTML, CSS et JavaScript à la main, sans framework, sans npm et sans étape de build. Ce qui est sur `main` est en ligne.
+- Firebase (compat) est chargé depuis gstatic dans `index.html`.
+- `js/vendor/` contient des outils extérieurs (jsPDF, qrcode, opus-recorder). On ne les retouche pas à la main :
+  une mise à jour remplace le fichier entier et change son `?v=` là où il est chargé.
+- À chaque envoi, GitHub Actions (`.github/workflows/verif.yml`) vérifie les fichiers (`node --check`) et l'écran (`outils/verif-ecran.js`).
+  Avant chaque commit, faire la même chose :
+  ```bash
+  for f in js/*.js sw.js outils/*.js; do node --check "$f" || exit 1; done; node outils/verif-ecran.js
+  ```
+- Pour voir la page : `python3 -m http.server 8000` puis http://localhost:8000.
+  La connexion et Firestore (projet `suns-boutique`, la vraie base) sont nécessaires pour aller plus loin que l'écran de connexion.
+
+## Version : à changer à chaque modification publiée
+Le numéro de version (un entier) se trouve à **trois** endroits, qui doivent toujours être identiques :
+1. `version.json` → `{"v":"NN"}`
+2. `js/app.js` → `var APP_V = 'NN';`
+3. `index.html` → tous les `?v=NN` des `<script>` et du `<link>` CSS
+
+L'application relit `version.json` toutes les 5 minutes et se recharge toute seule quand le numéro change.
+`sw.js` garde seulement les fichiers appelés avec `?v=` : un fichier ajouté sans `?v=` n'est pas gardé.
+Si vous ajoutez un fichier `js/xxx.js`, ajoutez son `<script src="js/xxx.js?v=NN">` dans `index.html`, après `app.js`.
+
+## Messages de commit
+Format : `Zone : ce qui change, en mots simples — vNN` (exemple : `Alertes : explication du comptage de l'ancien logiciel — v283`).
+Un commit = une version.
+
+## Organisation du code
+- `js/config.js` : réglages globaux `window.SU_*` (Firebase, propriétaires, société, rôles, lieux, catégories, unités, activités).
+- `js/app.js` : connexion, équipe, rôles et droits, menu, journal, mise à jour automatique, et les règles permanentes ci-dessus.
+  Expose les outils partagés dans `window.SU` (`db`, `live`, `esc`, `fmt`, `toast`, `log`, `sheet`, `shell`, `can`, `hasPerm`, icônes `I`…).
+- Un fichier par module (`stock.js`, `caisse.js`, `atelier.js`, `clients.js`, `compta.js`…). Chaque module :
+  - est enveloppé dans `(function () { 'use strict'; … })();`
+  - commence par un commentaire `/* Gestion SU — module … */` qui explique ce qu'il fait ;
+  - s'enregistre avec `window.SU_VIEWS.<nom> = function (arg) { … }`. La route est `#/<nom>`.
+- `css/app.css` : un seul fichier, couleurs en variables dans `:root` (`--vert`, `--fond`, `--carte`, `--encre`…).
+- `outils/saloum-envoi.js` : relais Cloudflare (Worker) : photos vers R2, paiements Wave, WhatsApp et son assistant, notifications.
+  Il n'est **pas** publié par GitHub : il faut le recopier à la main dans Cloudflare.
+  Ses secrets sont dans Cloudflare (secrets du Worker), jamais dans le code, et on ne les affiche jamais.
+
+## Style de code
+- JavaScript ES5 dans `js/` : `var`, `function`, pas de modules ni de classes, pas de `=>`
+  (le Worker dans `outils/` peut utiliser du JavaScript moderne).
+- Code compact : une fonction courte tient souvent sur une ligne, comme dans le reste du code.
+- Le HTML est construit par concaténation de chaînes : **tout texte venant des données passe par `esc()`**.
+- Montants en francs CFA, affichés avec `fmt()`. Dates en fuseau `Africa/Dakar`, formatées en `fr-FR`.
+- Icônes : SVG en ligne dans l'objet `I` de `app.js`, pas de bibliothèque d'icônes.
+- Mobile d'abord : la plupart des utilisateurs sont sur téléphone Android.
+
+## Données et sécurité
+- Firestore est partagé avec le site public et les boutiques (dépôt `saloumuniversservices-groupe.github.io`).
+- **Les règles Firestore se modifient uniquement dans la console Firebase** (projet `suns-boutique`, Firestore › Règles › Publier).
+  La console garde l'historique des versions. Il n'y a plus de copie dans les dépôts publics.
+  Un nouveau champ ou une nouvelle collection demande presque toujours de modifier les règles aussi, sinon l'écriture est refusée.
+- Rôles (`SU_ROLES` dans `config.js`) : `direction`, `vendeur`, `ouvrier`, `atelier`, `magasinier`, `comptable`, `agro`.
+  La liste des propriétaires (`SU_OWNERS`) doit être la même dans `config.js`, dans les règles Firestore (`isOwner()`) et dans `outils/saloum-envoi.js`.
+- Prix d'achat dans `productsPrivate` (jamais visibles du vendeur ni du magasinier).
+  Les mouvements de stock (`stockMoves`) et le journal ne sont jamais modifiés ni effacés.
+- Le dépôt est public, et GitHub Pages publie tous ses fichiers : n'y mettez aucun mot de passe ni aucune clé secrète.
+  (La clé `apiKey` Firebase de `config.js` est publique par nature, et elle est limitée aux adresses de l'entreprise.)
+
+## Fichiers en double
+`js/spin.js` (vue 360° des produits) existe à l'identique dans le dépôt du site. Une correction de l'un se recopie dans l'autre.
