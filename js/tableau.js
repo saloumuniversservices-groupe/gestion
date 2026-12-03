@@ -14,6 +14,9 @@
   function ms(v) { var T = A().toDate; if (!v) return 0; if (typeof v === 'number') return v; var d = T(v); return d ? d.getTime() : 0; }
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   var st = { p: '7', from: '', to: '', site: '' }, D = null, DAt = 0, last = null;
+  /* La période choisie reste la même pendant la session (même après un rechargement) ; à la prochaine ouverture : 7 jours, comme l'ancien. */
+  try { var sp = JSON.parse(sessionStorage.getItem('su_db_per') || 'null'); if (sp && sp.p) { st.p = sp.p; st.from = sp.from || ''; st.to = sp.to || ''; } } catch (e) {}
+  function savePer() { try { sessionStorage.setItem('su_db_per', JSON.stringify({ p: st.p, from: st.from, to: st.to })); } catch (e) {} }
   /* Cases du haut, rangées comme l'ancien logiciel. Couleurs logiques : violet = ventes, bleu = achats,
      orange = argent à encaisser ou rendu au client, rose = retour au fournisseur, gris = factures, vert = profit. */
   var SV = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
@@ -275,7 +278,7 @@
     if (st.p === '30') st.p = '7'; /* « 30 jours » retiré : « Mois dernier » et « Autres dates » le remplacent */
     var T0 = key(new Date()), MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'], dd = function (k) { return k.slice(8, 10) + '/' + k.slice(5, 7); };
     /* Sous chaque choix, les dates qu'il couvre, pour ne pas se tromper (« Ce mois » le 1er du mois, c'est un seul jour). */
-    var P = [['jour', 'Aujourd\'hui', dd(T0)], ['7', '7 jours', 'depuis le ' + dd(addDays(T0, -6))], ['mtd', 'Ce mois', 'depuis le ' + dd(T0.slice(0, 8) + '01')], ['pm', 'Mois dernier', MOIS[+lastMonth(T0)[0].slice(5, 7) - 1]], ['ytd', 'Cette année', 'depuis le 01/01'], ['perso', 'Autres dates', 'à choisir']];
+    var P = [['jour', 'Aujourd\'hui', dd(T0)], ['7', '7 jours', 'depuis le ' + dd(addDays(T0, -6))], ['mtd', 'Ce mois', 'depuis le ' + dd(T0.slice(0, 8) + '01')], ['pm', 'Mois dernier', dd(lastMonth(T0)[0]) + ' au ' + dd(lastMonth(T0)[1])], ['ytd', 'Cette année', 'depuis le 01/01'], ['perso', 'Autres dates', st.p === 'perso' && st.from && st.to ? dd(range()[0]) + ' au ' + dd(range()[1]) : 'à choisir']];
     var rg = range(), name = (S.owner && a.OWNERS && a.OWNERS[S.email] && a.OWNERS[S.email].name) || (a.myName ? a.myName() : '');
     var sites = (window.SU_SITES || []).filter(function (s) { return !/^tous/i.test(s); });
     el.innerHTML = '<div class="db">' +
@@ -299,11 +302,13 @@
       '<div class="card db-c"><div class="card-h">D\'où viennent les chiffres</div><div id="dbSrc" class="db-b small muted"></div></div></div>' +
       '<div class="card db-c"><div class="card-h">Ventes récentes <a href="#/caisse/jour">Voir tout</a></div><div id="dbRs" class="db-scroll"></div></div>' +
       '</div>';
-    el.querySelector('.db-per').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; st.p = b.dataset.p; render(el); };
+    el.querySelector('.db-per').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; st.p = b.dataset.p; savePer(); render(el); };
+    /* Le choix en cours reste visible dans la rangée (sur téléphone, la rangée défile de côté). */
+    (function () { var pr = el.querySelector('.db-per'), on = pr && pr.querySelector('button.on'); if (!on) return; var x = on.getBoundingClientRect().left - pr.getBoundingClientRect().left + pr.scrollLeft; pr.scrollLeft = Math.max(0, x - (pr.clientWidth - on.offsetWidth) / 2); })();
     el.querySelector('#dbW').onchange = function () { st.site = this.value; render(el); };
     el.querySelector('#dbU').onclick = function () { render(el, true); };
     var fi = el.querySelector('#dbF'), ti = el.querySelector('#dbT');
-    if (fi) fi.onchange = ti.onchange = function () { st.from = fi.value; st.to = ti.value; render(el); };
+    if (fi) fi.onchange = ti.onchange = function () { st.from = fi.value; st.to = ti.value; savePer(); render(el); };
     var set = function (id, h) { var x = el.querySelector('#' + id); if (x) x.innerHTML = h; };
     load(force).then(function () {
       var wsel = el.querySelector('#dbW'); if (wsel && D.wh && D.wh.wh) Object.keys(D.wh.wh).forEach(function (id) { if (sites.indexOf(D.wh.wh[id].name) >= 0) return; var v = 'old:' + id; if ([].some.call(wsel.options, function (o) { return o.value === v; })) return; var o = document.createElement('option'); o.value = v; o.textContent = D.wh.wh[id].name + ' (ancien logiciel)'; if (st.site === v) o.selected = true; wsel.appendChild(o); });
