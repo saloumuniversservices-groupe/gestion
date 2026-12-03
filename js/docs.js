@@ -96,7 +96,8 @@
       };
       g.finish = function (ref) {
         // Publicité : la boutique en ligne, avec un code QR
-        var py = 248; if (g.y > 247.5) { doc.addPage(); g.band(); }
+        /* Une feuille A4 : si la page est pleine, on n'ajoute pas une page juste pour la publicité. */
+        var py = 248; if (g.y <= 247.5) (function () {
         var tint = g.ACC.map(function (c) { return Math.round(255 - (255 - c) * 0.07); }), edge = g.ACC.map(function (c) { return Math.round(255 - (255 - c) * 0.25); });
         g.col('setFillColor', tint); g.col('setDrawColor', edge); doc.setLineWidth(0.3); doc.roundedRect(L, py, g.W, 20.5, 2.5, 2.5, 'FD');
         g.col('setFillColor', g.ACC); doc.rect(L, py + 4, 1.4, 14, 'F');
@@ -113,6 +114,7 @@
         g.font('bold', 10.5, INK); g.txt('Vos pièces BMW et l\'entretien de votre véhicule, aussi en ligne', tx, py + 7);
         g.font('bold', 13, ACC); g.txt(SITE, tx, py + 13.5); doc.link(tx, py + 9.5, doc.getTextWidth(SITE), 5.5, { url: SHOP });
         g.font('normal', 8.3, MID); g.txt('Boutique Saloum Automobile · Boutique Agro : fruits, légumes et poissons · livraison à Dakar et en région', tx, py + 18.5);
+        })();
         var n = doc.getNumberOfPages(), C = g.C;
         for (var i = 1; i <= n; i++) {
           doc.setPage(i);
@@ -220,7 +222,7 @@
           if (Q.diagDue) cond.push('Le diagnostic reste dû même si le devis est refusé.');
           if (Q.avenantOf) cond.unshift('Avenant au devis ' + Q.avenantOf + ' : son montant remplace celui du devis accepté.');
           var cl = []; cond.forEach(function (c) { cl = cl.concat(wrap('•  ' + c)); }); block('CONDITIONS', cl);
-          g.room(28); var y3 = g.y, w2 = (W - 6) / 2;
+          g.room(27, null, 268); var y3 = g.y, w2 = (W - 6) / 2;
           g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(L, y3, w2, 24, 2.5, 2.5); doc.roundedRect(L + w2 + 6, y3, w2, 24, 2.5, 2.5);
           g.font('bold', 9.5, INK); g.txt('Pour le garage', L + 4, y3 + 6); g.txt('Bon pour accord, le client', L + w2 + 10, y3 + 6);
           g.font('normal', 8.3, MID); g.txt('Nom, date et cachet', L + 4, y3 + 11); g.txt('Date, nom et signature', L + w2 + 10, y3 + 11);
