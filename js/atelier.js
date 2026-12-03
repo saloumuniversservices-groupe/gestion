@@ -114,7 +114,7 @@
   var LF = { st: 'tous', mech: '', from: '', to: '', q: '', step: -1 };
   function viewList() {
     var a = A(), esc = a.esc;
-    a.shell('atelier', '<div class="stack">' + nav('') + '<div class="head"><div><h1>Réparations</h1><div class="muted">Les véhicules à l\'atelier : pièces et main d\'œuvre, jusqu\'à la facture.</div></div>' + (canWork() || money() ? '<button class="btn" id="rN">' + a.I.plus + 'Accueil d\'un client</button>' : '') + '</div>' +
+    a.shell('atelier', '<div class="stack">' + nav('') + '<div class="head"><div><h1>Réparations</h1><div class="muted">Les véhicules à l\'atelier : pièces et main d\'œuvre, jusqu\'à la facture.</div></div>' + (canWork() || money() ? '<button class="btn" id="rN">' + a.I.plus + 'Fiche de réception</button>' : '') + '</div>' +
       '<div class="chips" id="rF" hidden></div>' +
       '<div class="fl-board" id="rB"></div>' +
       '<div class="card at-filt"><label class="search">' + a.I.search + '<input id="rq" type="search" placeholder="Plaque, client, modèle, numéro…" aria-label="Recherche" value="' + esc(LF.q) + '"></label>' +
@@ -199,18 +199,20 @@
   /* Ne remplace pas une information déjà connue par une case laissée vide. */
 
   // ---------- Nouvelle réparation / modifier ----------
-  function repairForm(r) {
-    var a = A(), esc = a.esc, isNew = !r.id, sites = (window.SU_STOCK && window.SU_STOCK.SITES.length ? window.SU_STOCK.SITES : ['Cité Keur Gorgui']), CO = companies();
+  function repairForm(r, opt) {
+    var a = A(), esc = a.esc, isNew = !r.id, WZ = !!(opt && opt.wizard) && !r.id, sites = (window.SU_STOCK && window.SU_STOCK.SITES.length ? window.SU_STOCK.SITES : ['Cité Keur Gorgui']), CO = companies();
     var f = function (id, label, v, extra) { return '<label class="field"><span>' + label + '</span><input class="input" id="' + id + '" value="' + esc(v == null ? '' : v) + '"' + (extra || '') + '></label>'; };
     var ta = function (id, label, v, ph) { return '<label class="field"><span>' + label + '</span><textarea class="input" id="' + id + '" rows="3" maxlength="1500" placeholder="' + esc(ph || '') + '" style="height:auto;padding:10px 12px">' + esc(v || '') + '</textarea></label>'; };
-    a.sheet('<h2>' + (isNew ? 'Nouvelle réparation' : 'Modifier ' + esc(r.no)) + '</h2>' +
-      '<div class="at-sec">Client</div>' +
+    /* Accueil d'un client en étapes (toute la page) : en-tête vert, barre des étapes, Retour et Suivant en bas. */
+    var WZT = ['Client', 'Véhicule', 'Que fait-on', 'Le travail', 'Vérifier'];
+    a.sheet((WZ ? '<div class="wz-head"><h2>Fiche de réception</h2><div class="wz-sub" id="wzSub">Étape 1 sur 5 · Le client</div><div class="wz-st">' + WZT.map(function (t) { return '<div><i></i>' + t + '</div>'; }).join('') + '</div></div>' : '<h2>' + (isNew ? 'Nouvelle réparation' : 'Modifier ' + esc(r.no)) + '</h2>') +
+      '<div class="wz-body"><div class="wz-step" data-s="1">' + (WZ ? '<p class="wz-q">Qui est le client ?<small>Cherchez-le, ou ajoutez un nouveau client.</small></p>' : '<div class="at-sec">Client</div>') +
       (isNew && !(r.clientName || r.lastName) ? '<div id="nCS"><label class="search">' + a.I.search + '<input id="nCq" type="search" autocomplete="off" placeholder="Chercher le client : nom ou téléphone"></label><div class="card list nc-res" id="nCr"><div class="empty">Écrivez le nom ou le numéro du client.</div></div></div>' : '') +
       '<div class="note nc-sel" id="nCsel" hidden></div>' +
       '<div id="nCF"' + (isNew && !(r.clientName || r.lastName) ? ' hidden' : '') + '>' +
       '<div class="grid2f">' + f('nC', 'Nom *', r.lastName || r.clientName, ' maxlength="60" style="text-transform:uppercase"') + f('nC2', 'Prénom', r.firstName, ' maxlength="40"') + '</div>' +
       '<div class="grid2f">' + f('nT', 'Téléphone *', r.phone, ' type="tel" maxlength="25"') + f('nE', 'E-mail', r.email, ' type="email" maxlength="80"') + '</div>' + f('nA', 'Adresse', r.address, ' maxlength="120"') + '</div>' +
-      '<div class="at-sec">Véhicule</div><div id="nCv"></div><div id="nVsum" hidden></div><div id="nVblk">' +
+      '</div><div class="wz-step" data-s="2">' + (WZ ? '<p class="wz-q">Quelle voiture ?<small>Choisissez-la, ou écrivez sa plaque.</small></p>' : '<div class="at-sec">Véhicule</div>') + '<div id="nCv"></div><div id="nVsum" hidden></div><div id="nVblk">' +
       '<div class="grid2f">' + f('nP', 'Immatriculation *', r.plate, ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + f('nK', 'Kilométrage à l\'entrée', r.km || '', ' type="number" inputmode="numeric"') + '</div>' +
       '<div class="small muted" id="nFound"></div>' +
       '<div id="nVx">' +
@@ -218,7 +220,7 @@
       '<div class="grid2f">' + f('nY', 'Année', r.year || '', ' type="number" inputmode="numeric" min="1950" max="2100"') + '<label class="field"><span>Carburant</span><select class="input" id="nF">' + FUELS.map(function (x) { return '<option value="' + x + '"' + (x === (r.fuel || '') ? ' selected' : '') + '>' + (x || 'Non précisé') + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="grid2f">' + f('nV', 'N° de châssis (VIN)', r.vin, ' maxlength="17" style="text-transform:uppercase"') + f('nG', 'Motorisation', r.engine, ' maxlength="40" placeholder="N20, B48…"') + '</div>' +
       '</div></div>' +
-      '<div class="at-sec">Atelier</div>' +
+      '</div><div class="wz-step" data-s="4">' + (WZ ? '<p class="wz-q">Le travail<small>Les dates, qui fait quoi, et la société qui facture.</small></p>' : '') + '<div class="at-sec">Atelier</div>' +
       '<div class="grid2f">' + f('nD', 'Date d\'entrée *', r.dateIn || today(), ' type="date"') + f('nO', 'Sortie prévue', r.plannedOut || (isNew ? addDays(today(), 1) : ''), ' type="date"') + '</div>' +
       '<div class="at-sec">Qui fait quoi</div><div class="small muted" style="margin:-4px 0 6px">Rempli tout seul ; changez si besoin. Chaque étape sera faite par la bonne personne.</div>' +
       '<div class="grid2f"><label class="field"><span>Réception, pièces, contrôle, sortie</span><select class="input" id="nR"><option value="">Non désigné</option></select></label>' +
@@ -226,11 +228,13 @@
       '<div class="grid2f"><label class="field"><span>Devis, facture et paiement</span><select class="input" id="nGe"></select></label>' +
       '<label class="field"><span>Pièces prises sur</span><select class="input" id="nS">' + sites.filter(function (s) { return !/^tous/i.test(s); }).map(function (s) { return '<option' + (s === r.site ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label></div>' +
       (money() ? '<div class="field"><span>Société qui facture</span><div class="seg" id="nCo">' + Object.keys(CO).map(function (k) { return '<button type="button" data-co="' + k + '" class="' + ((r.company || 'SA') === k ? 'on' : '') + '"><b>' + k + '</b> ' + esc(CO[k].name) + (CO[k].tva ? ' · TVA ' + CO[k].tva + ' %' : ' · sans TVA') + '</button>'; }).join('') + '</div></div>' : '') +
-      '<div class="at-sec">Motif : ce que dit le client</div><div class="chips" id="nIc">' + MOTIFS.map(function (m) { return '<button type="button" class="chip" data-m="' + esc(m) + '">' + esc(m) + '</button>'; }).join('') + '</div>' +
+      '</div><div class="wz-step" data-s="3">' + (WZ ? '<p class="wz-q">Que fait-on aujourd\'hui ?</p><div class="wz-what"><button type="button" class="on" data-w="rep"><span>🔧</span><b>Entrée à l\'atelier</b><small>La voiture est là</small></button><button type="button" data-w="rdv"><span>📅</span><b>Rendez-vous</b><small>Il viendra plus tard</small></button></div>' : '') + '<div class="at-sec">Motif : ce que dit le client</div><div class="chips" id="nIc">' + MOTIFS.map(function (m) { return '<button type="button" class="chip" data-m="' + esc(m) + '">' + esc(m) + '</button>'; }).join('') + '</div>' +
       ta('nI', 'Motif (touchez les boutons ou écrivez)', r.complaint, 'Ce que signale le client') +
       '<div class="small muted">Le diagnostic, les travaux et les recommandations s\'écrivent plus tard, chacun à son étape.</div>' +
-      (isNew ? '<label class="row small" style="gap:8px;margin:6px 0 10px;cursor:pointer"><input type="checkbox" id="nRec" checked> Faire la fiche de réception juste après l\'enregistrement</label>' : '') +
-      '<button class="btn full" id="nGo">' + (isNew ? 'Enregistrer la réparation' : 'Enregistrer') + '</button>',
+      '</div><div class="wz-step" data-s="5">' + (WZ ? '<p class="wz-q">Vérifier et enregistrer</p><div id="wzSum"></div>' : '') +
+      (isNew ? '<label class="row small" style="gap:8px;margin:6px 0 10px;cursor:pointer"><input type="checkbox" id="nRec" checked> Continuer avec l\'état du véhicule (carrosserie, photos) juste après</label>' : '') +
+      '<button class="btn full" id="nGo"' + (WZ ? ' hidden' : '') + '>' + (isNew ? 'Enregistrer la réparation' : 'Enregistrer') + '</button></div></div>' +
+      (WZ ? '<div class="wz-bar"><button type="button" class="btn wz-back" id="wzB">✕ Fermer</button><button type="button" class="btn" id="wzN">Suivant →</button></div>' : ''),
       function (el, close) {
         var $ = function (i) { return el.querySelector('#' + i); };
         /* Qui fait quoi, rempli tout seul : la réception par celui qui accueille, le devis et la facture par le gérant. */
@@ -324,6 +328,58 @@
           });
         };
         $('nT').onchange = function () { var k = keyOf(this.value); if (k.length < 11) return; a.db.collection('clients').doc(k).get().then(function (d) { if (!d.exists) return; var c = d.data(); fill('nC', c.lastName || c.name); fill('nC2', c.firstName); fill('nE', c.email); fill('nA', c.address); }).catch(function () {}); };
+        /* Fiche de réception en étapes : on avance et on recule dans l'ordre ; le Retour du téléphone recule d'une étape. */
+        if (WZ) (function () {
+          var bg = el.parentNode, cur = 1, ovs = [], what = 'rep', O = window.SU_OVER;
+          el.classList.add('wz'); if (bg) bg.classList.add('wz-bg');
+          var v = function (i) { var x = $(i); return x ? String(x.value || '').trim() : ''; };
+          var sel = function (i) { var x = $(i); return x && x.selectedIndex >= 0 && x.options[x.selectedIndex] ? x.options[x.selectedIndex].text : ''; };
+          var card = function (t, k, rows) { return '<div class="card list wz-sum"><div class="card-h">' + t + '<button type="button" class="wz-ch" data-go="' + k + '">Changer</button></div>' + rows.map(function (x) { return '<div class="item"><span class="grow">' + esc(x[0]) + '</span><b>' + esc(x[1] || '') + '</b></div>'; }).join('') + '</div>'; };
+          var summary = function () {
+            var co = el.querySelector('#nCo .on');
+            $('wzSum').innerHTML = card('Client', 1, [[[v('nC').toUpperCase(), v('nC2')].filter(Boolean).join(' '), v('nT')]]) +
+              card('Véhicule', 2, [[[v('nP').toUpperCase(), v('nB'), v('nM')].filter(Boolean).join(' '), v('nK') ? a.fmt(+v('nK')) + ' km' : '']]) +
+              card('Ce que dit le client', 3, [[v('nI') || 'Rien d\'écrit', '']]) +
+              card('Le travail', 4, [['Entrée le', fr(v('nD'))], ['Sortie prévue', v('nO') ? fr(v('nO')) : '—'], ['Réception', sel('nR')], ['Mécanicien', sel('nMe')], ['Devis et facture', sel('nGe')], ['Pièces prises sur', sel('nS')]].concat(co ? [['Facture au nom de', co.textContent.replace(/·.*$/, '').trim()]] : []));
+            $('wzSum').querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { var k = +b.dataset.go; while (ovs.length > k - 1) { var o = ovs.pop(); if (O) O.done(o); } go(k); }; });
+          };
+          var paint = function () {
+            el.querySelectorAll('.wz-step').forEach(function (x) { x.hidden = +x.dataset.s !== cur; });
+            el.querySelectorAll('.wz-st > div').forEach(function (d, i) { d.className = i + 1 < cur ? 'ok' : i + 1 === cur ? 'on' : ''; });
+            var who = [[v('nC').toUpperCase(), v('nC2')].filter(Boolean).join(' '), v('nP').toUpperCase(), [v('nB'), v('nM')].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+            $('wzSub').textContent = 'Étape ' + cur + ' sur 5 · ' + WZT[cur - 1] + (cur > 1 && who ? ' — ' + who : '');
+            $('wzB').textContent = cur === 1 ? '✕ Fermer' : '← Retour';
+            $('wzN').textContent = cur === 5 ? '✓ Enregistrer' : (cur === 3 && what === 'rdv' ? 'Choisir la date →' : 'Suivant →');
+            if (cur === 5) summary();
+            var b = el.querySelector('.wz-body'); if (b) b.scrollTop = 0;
+          };
+          var check = function () {
+            if (cur === 1) { if (!picked) return 'Choisissez le client, ou « Nouveau client ».'; if (v('nC').length < 2) return 'Écrivez le nom du client.'; if (v('nT').replace(/\D/g, '').length < 9) return 'Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.'; }
+            if (cur === 2 && plateN(v('nP')).length < 4) return 'Écrivez la plaque du véhicule.';
+            if (cur === 4 && !v('nD')) return 'Choisissez la date d\'entrée.';
+            return '';
+          };
+          var go = function (n) { cur = n; paint(); };
+          var stop = function () { while (ovs.length) { var o = ovs.pop(); if (O) O.done(o); } };
+          var next = function () {
+            var e = check(); if (e) return a.toast(e);
+            if (cur === 5) { var g = $('nGo'); if (g) g.click(); return; }
+            if (cur === 3 && what === 'rdv') {
+              var pref = { clientName: [v('nC').toUpperCase(), v('nC2')].filter(Boolean).join(' '), lastName: v('nC').toUpperCase(), firstName: v('nC2'), phone: v('nT'), email: v('nE'), address: v('nA'), plate: v('nP').toUpperCase(), brand: v('nB'), model: v('nM'), vin: v('nV'), fuel: ($('nF') || {}).value || '', fromAccueil: true };
+              stop(); close(); rdvSheet(null, today(), false, pref); return;
+            }
+            var from = cur, o = O ? O.open(function () { var i = ovs.indexOf(o); if (i >= 0) ovs.splice(i, 1); go(from); }) : null; if (o) ovs.push(o);
+            go(cur + 1);
+          };
+          $('wzN').onclick = next;
+          $('wzB').onclick = function () { if (cur === 1) { stop(); close(); return; } if (ovs.length) history.back(); else go(cur - 1); };
+          el.querySelectorAll('.wz-what [data-w]').forEach(function (b) { b.onclick = function () { what = b.dataset.w; el.querySelectorAll('.wz-what [data-w]').forEach(function (x) { x.classList.toggle('on', x === b); }); paint(); }; });
+          /* Le client choisi dans la liste : on passe tout seul à sa voiture. */
+          var cs = $('nCsel'); if (cs && window.MutationObserver) new MutationObserver(function () { if (!cs.hidden && cur === 1 && picked) setTimeout(function () { if (cur === 1 && !check()) next(); }, 250); }).observe(cs, { attributes: true, attributeFilter: ['hidden'] });
+          /* Fenêtre fermée (enregistrée ou Fermer en haut) : on oublie les étapes du bouton Retour. */
+          var watch = setInterval(function () { if (!document.body.contains(el)) { clearInterval(watch); stop(); } }, 1000);
+          paint();
+        })();
         $('nGo').onclick = function () {
           var plate = $('nP').value.trim().toUpperCase(), pk = plateN(plate), ln = $('nC').value.trim().toUpperCase(), fn = $('nC2').value.trim(), cn = [ln, fn].filter(Boolean).join(' '), ph = $('nT').value.trim(), btn = this;
           var vin = $('nV').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), em = $('nE').value.trim();
@@ -364,11 +420,12 @@
         };
       });
   }
-  function newRepair(pref) { if (pref && (pref.clientName || pref.rdvId)) return repairForm(pref); accueilSheet(); }
+  function newRepair(pref) { if (pref && (pref.clientName || pref.rdvId)) return repairForm(pref, { wizard: true }); accueilSheet(); }
   /* Accueil d'un client : 1. le client (liste ou nouveau), 2. son véhicule, 3. rendez-vous ou entrée à l'atelier. Toujours dans cet ordre. */
   function accueilSheet() {
+    return repairForm({}, { wizard: true }); /* la fiche de réception en étapes, sur toute la page */
     var a = A();
-    a.sheet('<h2>Accueil d\'un client</h2><div class="small muted">1. Le client · 2. Son véhicule · 3. Rendez-vous ou entrée à l\'atelier</div><div id="acP" style="margin-top:8px"></div>' +
+    a.sheet('<h2>Fiche de réception</h2><div class="small muted">1. Le client · 2. Son véhicule · 3. Rendez-vous ou entrée à l\'atelier</div><div id="acP" style="margin-top:8px"></div>' +
       '<div class="ac-go" id="acGo" hidden><div class="small"><b>3. Que fait-on ?</b></div><div class="grid2f"><button type="button" class="btn ac-b" data-ac="rep">🔧<span>Entrée à l\'atelier<small>La voiture est là : réparation</small></span></button><button type="button" class="btn ghost ac-b" data-ac="rdv">📅<span>Rendez-vous<small>Le client reviendra</small></span></button></div></div>',
       function (el, close) {
         var show = function (g) { el.querySelector('#acGo').hidden = !(g && g.picked && g.vehicle); };

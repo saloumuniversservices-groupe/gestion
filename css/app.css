@@ -1386,3 +1386,29 @@ html[data-theme=dark] .content .topbar .gs-menu{filter:invert(1) hue-rotate(180d
 .content .topbar .go-back{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.35);color:#fff}
 .content .topbar .go-back:hover{background:rgba(255,255,255,.24)}
 html[data-theme=dark] .content .topbar{filter:invert(1) hue-rotate(180deg)}
+/* Fiche de réception en étapes (atelier) : toute la page, en-tête vert, barre des étapes, Retour et Suivant en bas. */
+.sheet-bg.wz-bg{align-items:stretch;justify-content:stretch;background:var(--fond)}
+.sheet.wz{max-width:none!important;width:100%;height:100%;max-height:none;border-radius:0!important;padding:0;gap:0;overflow:hidden;display:flex;flex-direction:column;background:var(--fond)}
+.sheet.wz>.sheet-x{position:absolute!important;top:max(12px,env(safe-area-inset-top))!important;right:12px!important;margin:0;z-index:8;background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.35)}
+.wz-head{flex:none;background:linear-gradient(90deg,#12300e 0%,#24561c 55%,#3f8f2f 100%);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) 18px 12px;border-bottom:3px solid #f5c043}
+.wz-head h2{margin:0;color:#fff;font-size:21px;padding-right:90px}
+.wz-sub{font-size:13px;color:#d6ecce;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:6px}
+.wz-st{display:flex;gap:5px;margin-top:12px}
+.wz-st>div{flex:1;text-align:center;font-size:11px;color:#cfe5c6;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wz-st i{display:block;height:5px;border-radius:3px;background:rgba(255,255,255,.25);margin-bottom:5px}
+.wz-st>div.ok i{background:#f5c043}.wz-st>div.on i{background:#fff}.wz-st>div.on{color:#fff;font-weight:700}
+.wz-body{flex:1;overflow:auto;padding:18px 18px 24px;-webkit-overflow-scrolling:touch}
+.sheet.wz .wz-step{display:flex;flex-direction:column;gap:12px;max-width:720px;margin:0 auto;width:100%}
+.sheet.wz .wz-step[hidden]{display:none}
+.wz-q{font-size:18px;font-weight:700;margin:0;color:var(--encre)}
+.wz-q small{display:block;font-size:13px;color:#5a6156;font-weight:500;margin-top:3px}
+.wz-what{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.wz-what button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 10px;border-radius:14px;border:1.5px solid #d5e4cd;background:#fff;font:inherit;cursor:pointer;color:var(--encre)}
+.wz-what button span{font-size:22px}.wz-what button b{font-size:15px}.wz-what button small{color:#5a6156;font-size:12.5px}
+.wz-what button.on{border-color:var(--vert);background:#eef6ea;box-shadow:0 0 0 2px rgba(36,86,28,.15)}
+.wz-sum .card-h{align-items:center}
+.wz-ch{border:0;background:none;color:var(--vert);font:inherit;font-weight:700;font-size:13px;cursor:pointer;padding:2px 0}
+.wz-bar{flex:none;display:flex;gap:10px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--trait);box-shadow:0 -4px 14px rgba(0,0,0,.06)}
+.wz-bar .btn{flex:1;height:50px;font-size:16px;max-width:360px;margin:0 auto}
+.wz-bar .wz-back{background:#fff;border:1.5px solid #cfd6ca;color:var(--vert)}
+html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
