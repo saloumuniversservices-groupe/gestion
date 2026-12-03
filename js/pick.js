@@ -76,7 +76,8 @@
       };
       vl.querySelectorAll('.vh-row').forEach(function (b) { b.onclick = function () { pickV(b.dataset.vh); }; });
       $('.pk-vf').hidden = true;
-      if (L.length === 1) pickV(0); else if (!L.length && vmode === 'required') pickV('new');
+      /* Le véhicule n'est jamais choisi tout seul : on le touche soi-même (même s'il n'y en a qu'un). */
+      if (!L.length && vmode === 'required') pickV('new');
     };
     var choose = function (c) {
       st.client = c; st.isNew = false;

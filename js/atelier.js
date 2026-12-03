@@ -290,7 +290,7 @@
               if (!x.plate) { $('nFound').textContent = 'Écrivez le matricule de ce véhicule.'; $('nP').focus(); } else $('nK').focus();
             };
             box.querySelectorAll('.vh-row').forEach(function (b) { b.onclick = function () { pickV(b.dataset.vh); }; });
-            if (L.length === 1) pickV(0);
+            /* Pas de choix automatique du véhicule : on le touche soi-même. */
           }).catch(function () {});
         };
         var pickClient = function (c) {

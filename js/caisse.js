@@ -42,6 +42,7 @@
     /* La liste des boutiques arrive parfois après l'écran (Paramètres) : on la redessine. */
     var drawSites = function () { var el = document.getElementById('cSite'); if (!el) return; var L = S().SITES, h = L.map(function (x) { return '<button type="button" class="chip' + (x === curSite ? ' on' : '') + '" data-site="' + esc(x) + '">' + esc(x) + '</button>'; }).join(''); if (el._h !== h) { el.innerHTML = h; el._h = h; } };
     var steps = function () {
+      if (curSite && S().SITES.length && S().SITES.indexOf(curSite) < 0) curSite = ''; /* boutique fermée ou retirée */
       drawSites(); var g = mainPK ? mainPK.get() : {}, s2 = document.getElementById('cStep2'), s3 = document.getElementById('cStep3'); if (!s2) return;
       var sc = document.getElementById('cStepCo'); if (sc) sc.hidden = !g.picked;
       s2.hidden = !(g.picked && coChosen); s3.hidden = !(g.picked && coChosen && curSite);
@@ -52,16 +53,15 @@
     mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: 'optional', init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '' } : null, onChange: function () { steps(); } });
     if (S().SITES.length === 1 && !curSite) curSite = S().SITES[0];
     document.getElementById('cCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; payCo = b.dataset.co; coChosen = true; keepCo(); this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); steps(); };
-    /* Vente terminée ou fermée : tout revient à zéro (client, véhicule, boutique, recherche, panier), sauf l'entreprise. */
+    /* Vente terminée ou fermée : tout revient à zéro (client, véhicule, recherche, panier), sauf l'entreprise et la boutique. */
     resetSale = function () {
-      cart = []; curSite = ''; st.q = ''; var q = document.getElementById('cq'); if (q) q.value = '';
-      [].forEach.call(document.querySelectorAll('#cSite [data-site]'), function (x) { x.classList.remove('on'); });
+      cart = []; st.q = ''; var q = document.getElementById('cq'); if (q) q.value = '';
       try { var c1 = localStorage.getItem('su_caisse_co'); if (c1 === 'SA' || c1 === 'SUNUS') payCo = c1; } catch (e) {}
       [].forEach.call(document.querySelectorAll('#cCo [data-co]'), function (x) { x.classList.toggle('on', coChosen && x.dataset.co === payCo); });
       try { if (mainPK) mainPK.reset(); } catch (e) {}
       steps(); drawTiles(); drawCart(); window.scrollTo(0, 0);
     };
-    document.getElementById('cSite').onclick = function (e) { var b = e.target.closest('[data-site]'); if (!b) return; curSite = b.dataset.site; steps(); drawTiles(); drawCart(); };
+    document.getElementById('cSite').onclick = function (e) { var b = e.target.closest('[data-site]'); if (!b) return; curSite = b.dataset.site; try { localStorage.setItem('su_caisse_site', curSite); } catch (e) {} steps(); drawTiles(); drawCart(); };
     var drawTiles = function () {
       var el = document.getElementById('cTiles'); if (!el) return;
       var q = st.q.trim().toLowerCase();
@@ -179,6 +179,8 @@
   var payCo = 'SA';
   /* L'entreprise choisie reste choisie (même après une vente ou si on rouvre le logiciel) : on ne la remet pas à zéro. */
   try { var co0 = localStorage.getItem('su_caisse_co'); if (co0 === 'SA' || co0 === 'SUNUS') { payCo = co0; coChosen = true; } } catch (e) {}
+  /* La boutique aussi reste choisie. */
+  try { var si0 = localStorage.getItem('su_caisse_site'); if (si0) curSite = si0; } catch (e) {}
   function keepCo() { try { localStorage.setItem('su_caisse_co', payCo); } catch (e) {} }
   function coInfo(co, act) {
     var C = (window.SU_COS ? window.SU_COS() : {})[co] || {}, rate = act === 'agro' ? 0 : (co === 'SUNUS' ? (C.tva != null ? +C.tva : 18) : 0), ht = total(), tva = Math.round(ht * rate / 100);
