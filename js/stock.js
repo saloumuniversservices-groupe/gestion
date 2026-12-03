@@ -89,7 +89,8 @@
       '<label class="search">' + a.I.search + '<input id="pq" type="search" autocomplete="off" placeholder="Nom, référence, code-barres, modèle…" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
       ('BarcodeDetector' in window ? '<button class="icon-btn" id="scanBtn" type="button" aria-label="Scanner un code-barres">' + SCAN + '</button>' : '') + '</label>' +
       '<div class="chips" id="pChips">' + chips.map(function (c) { return '<button class="chip' + (st.filter === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '<span class="cnt" data-c="' + c[0] + '"></span></button>'; }).join('') + '</div>' + '<div id="pOld"></div>' +
-      '<div class="row" style="gap:12px;flex-wrap:wrap"><label class="row small muted">Rayon : <select class="input sm-input" id="pFam"><option value="">Tous les rayons</option></select></label>' +
+      /* Le rayon a déménagé dans Entrepôts (chaque entrepôt, rangé par rayon). */
+      '<div class="row" style="gap:12px;flex-wrap:wrap">' +
       (SITES.length ? '<label class="row small muted">Lieu : <select class="input sm-input" id="pSite"><option>' + ALL + '</option>' + SITES.map(function (s) { return '<option' + (s === st.site ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label>' : '') + '</div>' +
       '<div class="card list" id="pList"><div class="empty">Chargement…</div></div>' +
       '<div id="pMore"></div></div>');
