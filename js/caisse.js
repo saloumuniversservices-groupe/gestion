@@ -7,10 +7,11 @@
   var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', credit: 'À crédit', cheque: 'Chèque', echange: 'Échange' };
   var cart = [], st = { q: '', shop: 'tout' }, products = [], fromQuote = null;
   var ALL = 'Tous les lieux';
+  var curSite = '', mainPK = null; /* boutique choisie à l'étape 2, et le choix du client de l'étape 1 */
 
   function A() { return window.SU; }
   function S() { return window.SU_STOCK; }
-  function site() { var s = A().S.staff && A().S.staff.site; var list = S().SITES; return s && s !== ALL && list.indexOf(s) >= 0 ? s : (list[0] || 'Principal'); }
+  function site() { var s = curSite || (A().S.staff && A().S.staff.site); var list = S().SITES; return s && s !== ALL && list.indexOf(s) >= 0 ? s : (list[0] || 'Principal'); }
   function priceOf(p) { return p.promo > 0 && p.promo < p.price ? p.promo : (p.price || 0); }
   function total() { return cart.reduce(function (t, it) { return t + Math.round(it.qty * it.price); }, 0); }
   function count() { return cart.reduce(function (t, it) { return t + (it.unit === 'kg' ? 1 : it.qty); }, 0); }
@@ -26,13 +27,26 @@
     a.shell('caisse', '<div class="pos"><div class="pos-main stack">' +
       (window.SU_ASKFOR ? '<div class="note"><b>Facture demandée par ' + esc(window.SU_ASKFOR.byName || 'Abdoulaye') + '</b> pour ' + esc((window.SU_ASKFOR.client || {}).name || '') + ' : ' + esc(window.SU_ASKFOR.text || '') + (window.SU_ASKFOR.amount ? ' · prix convenu ' + a.fmt(window.SU_ASKFOR.amount) + ' F' : '') + ' <button class="btn sm ghost" id="afX" type="button">Annuler</button></div>' : '') +
       '<div class="head"><div><h1>Caisse</h1><div class="muted small">' + esc(site()) + ' · ' + esc(a.myName()) + '</div></div><a class="btn ghost" href="#/caisse/jour">Ventes du jour</a></div>' +
+      /* Même ordre que l'atelier et le devis : 1. le client (ou nouveau client, avec son téléphone), 2. la boutique (son stock), 3. les produits. */
+      '<div class="card pad stack" style="gap:8px"><b>1. Le client *</b><div id="cPick"></div></div>' +
+      '<div class="card pad stack" id="cStep2" style="gap:8px" hidden><b>2. La boutique</b><div class="chips" id="cSite">' + S().SITES.map(function (x) { return '<button type="button" class="chip' + (x === curSite ? ' on' : '') + '" data-site="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div></div>' +
+      '<div class="stack" id="cStep3" hidden><b>3. Les produits' + (curSite ? ' · stock de ' + esc(curSite) : '') + '</b>' +
       '<label class="search">' + a.I.search + '<input id="cq" type="search" autocomplete="off" placeholder="Chercher ou scanner un produit" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
       ('BarcodeDetector' in window ? '<button class="icon-btn" id="cScan" type="button" aria-label="Scanner un code-barres"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2M8 9v6M11 9v6M14 9v6M17 9v6"/></svg></button>' : '') + '</label>' +
       '<div class="chips" id="cSh">' + [['tout', 'Tout'], ['auto', 'Auto'], ['agro', 'Fruits'], ['legumes', 'Légumes'], ['tilapia', 'Poissons']].map(function (s) { return '<button class="chip' + (st.shop === s[0] ? ' on' : '') + '" data-h="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="tiles" id="cTiles"><div class="empty">Chargement…</div></div></div>' +
+      '<div class="tiles" id="cTiles"><div class="empty">Chargement…</div></div></div></div>' +
       '<aside class="pos-cart card" id="cCart"></aside></div>' +
       '<div class="pos-bar" id="cBar"></div>');
     var cpf = null;
+    var steps = function () {
+      var g = mainPK ? mainPK.get() : {}, s2 = document.getElementById('cStep2'), s3 = document.getElementById('cStep3'); if (!s2) return;
+      s2.hidden = !g.picked; s3.hidden = !(g.picked && curSite);
+      var t3 = s3.querySelector('b'); if (t3) t3.textContent = '3. Les produits' + (curSite ? ' · stock de ' + curSite : '');
+    };
+    var init0 = fromQuote && fromQuote.client && (fromQuote.client.name || fromQuote.client.phone) ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || (function () { var g0 = mainPK && mainPK.get(); return g0 && g0.client ? { name: g0.client.name, phone: g0.client.phone, plate: g0.vehicle && g0.vehicle.plate } : null; })();
+    mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: 'optional', phone: true, init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '' } : null, onChange: function () { steps(); } });
+    if (S().SITES.length === 1 && !curSite) curSite = S().SITES[0];
+    document.getElementById('cSite').onclick = function (e) { var b = e.target.closest('[data-site]'); if (!b) return; curSite = b.dataset.site; this.querySelectorAll('[data-site]').forEach(function (x) { x.classList.toggle('on', x === b); }); steps(); drawTiles(); drawCart(); };
     var drawTiles = function () {
       var el = document.getElementById('cTiles'); if (!el) return;
       var q = st.q.trim().toLowerCase();
@@ -62,6 +76,7 @@
     var sc = document.getElementById('cScan');
     if (sc) sc.onclick = function () { scanOnce(function (code) { var pid = window.SU_CODE_TO_ID ? SU_CODE_TO_ID(code) : ''; var p = products.filter(function (x) { return x.barcode === code || (pid && x.id === pid); })[0]; if (p) add(p.id); else a.toast('Code ' + code + ' inconnu'); }); };
     S().watchProducts(function (l) { products = l || []; drawTiles(); drawCart(); });
+    steps();
     drawCart();
   };
   function scanOnce(cb) { if (window.SU_SCAN) window.SU_SCAN(cb); }
@@ -163,7 +178,7 @@
       '<div id="pCash"><label class="field"><span>Montant reçu (F)</span><input class="input" id="pRec" type="number" inputmode="numeric" placeholder="' + t + '"></label>' +
       '<div class="bills" id="pBills">' + [1000, 2000, 5000, 10000].map(function (v) { return '<button type="button" class="chip" data-b="' + v + '">+ ' + a.fmt(v) + '</button>'; }).join('') + '<button type="button" class="chip" data-b="exact">Montant exact</button><button type="button" class="chip" data-b="0">Effacer</button></div>' +
       '<div class="note" id="pChg">Monnaie à rendre : 0 F</div></div>' +
-      '<div class="field"><span>Client <span class="muted" id="pReq">(facultatif : sinon client au comptoir)</span></span><div id="pPick"></div></div>' +
+      '<div class="field"><span>Client *</span><div id="pPick"></div></div>' +
       '<div data-acct></div>' +
       '<div id="pErr" class="small" style="color:var(--orange)" hidden></div>' +
       '<button class="btn full" id="pGo" style="height:52px">Valider la vente</button>' +
@@ -182,19 +197,20 @@
         };
         var cb = $('pCo'); if (cb) cb.onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; payCo = b.dataset.co; cb.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); tv(); };
         var upd = function () {
-          var m = mode(); $('pCash').hidden = m !== 'especes'; $('pReq').textContent = m === 'credit' ? '(obligatoire pour une vente à crédit)' : '(facultatif : sinon client au comptoir)';
+          var m = mode(); $('pCash').hidden = m !== 'especes';
           var r = +$('pRec').value || 0; $('pChg').textContent = r >= t ? 'Monnaie à rendre : ' + a.fmt(r - t) + ' F' : (r ? 'Il manque ' + a.fmt(t - r) + ' F' : 'Monnaie à rendre : 0 F');
         };
         el.querySelectorAll('input[name=pm]').forEach(function (r) { r.onchange = upd; }); $('pRec').oninput = upd; upd(); tv();
-        var init = fromQuote && fromQuote.client ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || null;
-        var PK = window.SU_PICK.mount($('pPick'), { vehicle: cartAct === 'agro' ? 'none' : 'optional', init: init && (init.name || init.phone) ? { name: init.name, phone: init.phone } : null });
+        /* Le client vient de l'étape 1 de la caisse (on peut encore le changer ici). */
+        var g1 = mainPK ? mainPK.get() : null, init = g1 && g1.client && (g1.client.name || g1.client.phone) ? { name: g1.client.name, phone: g1.client.phone, plate: g1.vehicle && g1.vehicle.plate } : fromQuote && fromQuote.client ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || null;
+        var PK = window.SU_PICK.mount($('pPick'), { vehicle: cartAct === 'agro' ? 'none' : 'optional', phone: true, init: init && (init.name || init.phone) ? { name: init.name, phone: init.phone, plate: init.plate || '' } : null });
         $('pBills').onclick = function (e) { var b = e.target.closest('[data-b]'); if (!b) return; var v = b.dataset.b, cur = +$('pRec').value || 0; $('pRec').value = v === 'exact' ? t : v === '0' ? '' : cur + +v; upd(); };
         $('pSay').onclick = function () { var r = +$('pRec').value || 0, m = mode(); a.say('Total à payer : ' + a.fmt(t) + ' F' + (m === 'especes' && r >= t && r ? '. Reçu ' + a.fmt(r) + ' F. Monnaie à rendre : ' + a.fmt(r - t) + ' F' : '')); };
         $('pGo').onclick = function () {
           var m = mode(), rec = +$('pRec').value || t, err = $('pErr');
           var fail = function (x) { err.textContent = x; err.hidden = false; };
           if (m === 'especes' && rec < t) return fail('Le montant reçu est inférieur au total.');
-          var ck = PK.check({ client: m === 'credit', phone: m === 'credit' }); if (ck) return fail(m === 'credit' && /Choisissez le client/.test(ck) ? 'Pour une vente à crédit, choisissez le client (avec son téléphone).' : ck);
+          var ck = PK.check({ client: true, phone: true }); if (ck) return fail(ck === 'Écrivez le téléphone du client.' ? 'Écrivez le téléphone du client : la facture part sur son WhatsApp.' : ck);
           var g = PK.get(), cl = g.client;
           var btn = this; btn.disabled = true; btn.textContent = 'Enregistrement…';
           PK.save().then(function () { return saveSale({ co: K, pay: m, received: m === 'especes' ? rec : (m === 'credit' ? 0 : t), change: m === 'especes' ? rec - t : 0, vehicle: g.vehicle, client: cl && (cl.name || cl.phone) ? { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25), lastName: cl.lastName, firstName: cl.firstName, email: cl.email, address: cl.address } : null }); })
@@ -278,7 +294,7 @@
       (window.SU_FIND ? '<div class="small muted" style="margin-top:6px">Facture</div>' + window.SU_FIND.docBar() : '<button class="btn full wa" id="dInv">Envoyer la facture en PDF</button>') +
       '<button class="btn ghost full" id="dPrint">Imprimer le ticket</button><button class="btn full" id="dNew">Nouvelle vente</button>',
       function (el, close) {
-        el.querySelector('#dNew').onclick = close;
+        el.querySelector('#dNew').onclick = function () { close(); try { if (mainPK) mainPK.reset(); } catch (e) {} }; /* nouvelle vente : on recommence par le client */
         var ds = el.querySelector('#dSay'); if (ds) ds.onclick = function () { a.say('Monnaie à rendre : ' + a.fmt(s.change) + ' F'); };
         el.querySelector('#dPrint').onclick = function () { printTicket(s); };
         var di = el.querySelector('#dInv'); if (di) di.onclick = function () { sendInvoice(this, s); };
