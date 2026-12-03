@@ -12,21 +12,25 @@
   function priceOf(p) { return p.promo > 0 && p.promo < p.price ? p.promo : (p.price || 0); }
   /* Les valeurs d'un stock : prix d'achat (privé : gérant et comptable) et prix de vente. */
   function vals(l, s) {
-    var o = { n: 0, u: 0, det: 0, achat: 0, noAchat: 0, out: 0 }, cc = S().canCost && S().canCost();
+    var o = { n: 0, u: 0, det: 0, achat: 0, detC: 0, noAchat: 0, out: 0 }, cc = S().canCost && S().canCost();
     (l || []).forEach(function (p) {
       var q = s ? qty(p, s) : S().SITES.reduce(function (t, x) { return t + Math.max(0, qty(p, x)); }, 0);
       if (q > 0) {
         o.n++; o.u += q; o.det += q * (p.price || 0);
-        if (cc) { var c = S().costOf(p.id); if (c > 0) o.achat += q * c; else o.noAchat++; }
-      } else if (s && p.stock && typeof p.stock[s] === 'number') o.out++;
+        if (cc) { var c = S().costOf(p.id); if (c > 0) { o.achat += q * c; o.detC += q * (p.price || 0); } else o.noAchat++; }
+      } else if (p.stock && (s ? typeof p.stock[s] === 'number' : S().SITES.some(function (x) { return typeof p.stock[x] === 'number'; }))) o.out++;
     });
     o.cc = cc; return o;
   }
-  function valHtml(a, o) {
-    return '<div class="card list" style="margin:2px 0">' +
-      (o.cc ? '<div class="item"><span class="grow">Valeur au prix d\'achat</span><b>' + a.fmt(o.achat) + ' F</b></div>' : '') +
-      '<div class="item"><span class="grow">Valeur au prix de vente</span><b>' + a.fmt(o.det) + ' F</b></div></div>' +
-      (o.cc && o.noAchat ? '<div class="small muted">' + a.fmt(o.noAchat) + ' pièce(s) sans prix d\'achat : elles ne comptent pas dans cette valeur.</div>' : '');
+  /* Les cadres de chiffres, comme sur la fiche d'une pièce. */
+  function kpis(a, o) {
+    var k = function (t, v, sub, cls) { return '<div class="card kpi"><div class="t">' + t + '</div><div class="v' + (cls ? ' ' + cls : '') + '">' + v + '</div><div class="small muted">' + sub + '</div></div>'; };
+    var marge = o.detC > 0 ? Math.round((o.detC - o.achat) / o.detC * 100) : null;
+    return '<div class="grid4">' +
+      k('Pièces en stock', a.fmt(o.u), a.fmt(o.n) + ' sorte' + (o.n > 1 ? 's' : '') + ' de pièces') +
+      (o.cc ? k('Valeur au prix d\'achat', a.fmt(o.achat) + ' F', (marge !== null ? 'Marge ' + marge + ' %' : 'Non renseigné') + (o.noAchat ? ' · ' + a.fmt(o.noAchat) + ' sans prix d\'achat' : '')) : '') +
+      k('Valeur au prix de vente', a.fmt(o.det) + ' F', o.cc && o.achat ? 'Bénéfice possible : ' + a.fmt(o.detC - o.achat) + ' F' : 'Si tout est vendu') +
+      k('En rupture', a.fmt(o.out), o.out ? 'pièce' + (o.out > 1 ? 's' : '') + ' à commander' : 'Aucune', o.out ? 'warn' : '') + '</div>';
   }
   var st = { q: '', shown: 60 };
 
@@ -36,24 +40,20 @@
     var owner = !!(a.OWNERS && a.OWNERS[a.S.email]);
     a.shell('entrepots', '<div class="stack"><div class="head"><div><h1>Entrepôts</h1><div class="muted small">Où se trouvent les pièces, et combien il en reste</div></div>' +
       (owner ? '<button class="btn ghost" id="epSites">Ajouter ou retirer un entrepôt</button>' : '') + '</div>' +
-      '<div class="grid2" id="epL"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
+      '<div class="stack" id="epL"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
     var b = document.getElementById('epSites'); if (b) b.onclick = function () { if (S().sitesSheet) S().sitesSheet(); };
     S().watchProducts(function (l) {
       var el = document.getElementById('epL'); if (!el) return;
       var L = S().SITES.slice();
-      /* En haut : la valeur de tous les dépôts ensemble. */
+      /* En haut : tous les dépôts ensemble ; puis chaque entrepôt avec ses chiffres. */
       var T = vals(l, '');
-      el.innerHTML = '<div class="card pad stack" style="gap:6px;grid-column:1/-1;border:2px solid var(--vert)"><b style="font-size:17px">Tous les dépôts</b>' +
-        '<div class="small muted">' + a.fmt(T.n) + ' pièces différentes · ' + a.fmt(T.u) + ' en tout</div>' + valHtml(a, T) + '</div>' +
+      el.innerHTML = '<div class="card pad stack" style="gap:10px;border:2px solid var(--vert)"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h2 style="margin:0">Tous les dépôts</h2><span class="small muted">' + a.fmt(L.length) + ' entrepôt' + (L.length > 1 ? 's' : '') + '</span></div>' + kpis(a, T) + '</div>' +
         (L.length ? L.map(function (s) {
-        var o = vals(l, s);
-        return '<a class="card pad stack" style="gap:6px;text-decoration:none;color:inherit" href="#/entrepots/' + encodeURIComponent(s) + '">' +
-          '<b style="font-size:17px">' + esc(s) + '</b>' +
-          '<div class="small muted">' + (o.n ? a.fmt(o.n) + ' pièce' + (o.n > 1 ? 's' : '') + ' différente' + (o.n > 1 ? 's' : '') + ' · ' + a.fmt(o.u) + ' en tout' : 'Vide : aucune pièce pour le moment') + '</div>' +
-          (o.n ? valHtml(a, o) : '') +
-          (o.out ? '<div class="small" style="color:var(--orange)">' + a.fmt(o.out) + ' pièce' + (o.out > 1 ? 's' : '') + ' en rupture</div>' : '') +
-          '<span class="small" style="color:var(--vert)">Voir le stock ›</span></a>';
-      }).join('') : '<div class="card"><div class="empty">Aucun entrepôt.</div></div>');
+          var o = vals(l, s);
+          return '<div class="card pad stack" style="gap:10px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h2 style="margin:0">' + esc(s) + '</h2>' +
+            '<a class="btn sm" href="#/entrepots/' + encodeURIComponent(s) + '">Voir le stock ›</a></div>' +
+            (o.n || o.out ? kpis(a, o) : '<div class="empty">Vide : aucune pièce pour le moment.</div>') + '</div>';
+        }).join('') : '<div class="card"><div class="empty">Aucun entrepôt.</div></div>');
     });
   };
 
@@ -61,7 +61,7 @@
   function one(site) {
     var a = A(), esc = a.esc, all = [];
     st.shown = 60;
-    a.shell('entrepots', '<div class="stack"><a href="#/entrepots" class="small">‹ Entrepôts</a><div class="head"><div><h1>' + esc(site) + '</h1><div class="muted small" id="eoN">Chargement…</div></div></div><div id="eoV"></div>' +
+    a.shell('entrepots', '<div class="stack"><a href="#/entrepots" class="small">‹ Entrepôts</a><div class="head"><div><h1>' + esc(site) + '</h1><div class="muted small" id="eoN">Chargement…</div></div></div><div id="eoV"></div><h2 style="margin:6px 0 0">Les pièces</h2>' +
       '<label class="search">' + a.I.search + '<input id="eoQ" type="search" autocomplete="off" placeholder="Chercher une pièce (nom ou référence)" value="' + esc(st.q) + '"></label>' +
       '<div class="chips" id="eoF"><button class="chip on" data-f="in">En stock</button><button class="chip" data-f="out">En rupture</button></div>' +
       '<div class="card list" id="eoL"><div class="empty">Chargement…</div></div><div id="eoMore"></div></div>');
@@ -73,9 +73,8 @@
         var n = qty(p, site); if (f === 'in' ? n <= 0 : !(p.stock && typeof p.stock[site] === 'number' && n <= 0)) return false;
         return !q || [p.name, p.ref, p.barcode].join(' ').toLowerCase().indexOf(q) >= 0;
       }).sort(function (x, y) { return qty(y, site) - qty(x, site) || String(x.name).localeCompare(String(y.name)); });
-      var o = vals(l, site);
-      document.getElementById('eoN').textContent = a.fmt(l.length) + ' pièce' + (l.length > 1 ? 's' : '') + (f === 'in' ? '' : ' en rupture');
-      document.getElementById('eoV').innerHTML = f === 'in' && l.length ? valHtml(a, o) : '';
+      document.getElementById('eoN').textContent = 'Entrepôt · ' + a.fmt(l.length) + ' pièce' + (l.length > 1 ? 's' : '') + (f === 'in' ? ' en stock' : ' en rupture') + (q ? ' pour cette recherche' : '');
+      var ev = document.getElementById('eoV'), kh = kpis(a, vals(all, site)); if (ev._h !== kh) { ev.innerHTML = kh; ev._h = kh; }
       el.innerHTML = l.length ? l.slice(0, st.shown).map(function (p) {
         return '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '" style="text-decoration:none;color:inherit">' + S().thumb(p, 36) +
           '<span class="grow">' + esc(p.name) + (p.ref ? '<div class="small muted">' + esc(p.ref) + '</div>' : '') + '</span>' +
