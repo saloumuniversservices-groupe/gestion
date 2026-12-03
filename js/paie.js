@@ -86,7 +86,7 @@
       var el = $('pyL'); if (!el) return;
       var act = staff.filter(function (s) { return s.active !== false; }), ms = slips.filter(function (s) { return s.month === month && s.status !== 'annulee'; });
       var T = { gross: sum(ms, function (s) { return slipSum(s).gross; }), paid: sum(ms, function (s) { return slipSum(s).paid; }), left: sum(ms, function (s) { return slipSum(s).left; }), adv: sum(advs, function (x) { return x.status !== 'annulee' && !x.slipId ? x.amount : 0; }) };
-      $('pyK').innerHTML = kpi('Salaires de ' + frM(month), F(T.gross), ms.length + ' fiche(s) sur ' + act.length + ' employé(s)') + kpi('Déjà payé', F(T.paid), '') + kpi('Reste à payer', F(T.left), '', T.left ? 'warn' : '') + kpi('Avances à retirer', F(T.adv), 'sur les prochaines fiches', T.adv ? 'warn' : '');
+      $('pyK').innerHTML = kpi('Salaires de ' + esc(frM(month)), F(T.gross), ms.length + ' fiche(s) sur ' + act.length + ' employé(s)') + kpi('Déjà payé', F(T.paid), '') + kpi('Reste à payer', F(T.left), '', T.left ? 'warn' : '') + kpi('Avances à retirer', F(T.adv), 'sur les prochaines fiches', T.adv ? 'warn' : '');
       if (tab === 'mois') {
         el.innerHTML = act.length ? act.map(function (st) {
           var s = slipOf(st), m = s && slipSum(s), oa = sum(openAdv(st), function (x) { return x.amount; });

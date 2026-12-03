@@ -1,5 +1,7 @@
 name: Vérification du logiciel
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   verif:
     runs-on: ubuntu-latest

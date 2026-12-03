@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '284'; window.SU_V = APP_V;
+  var APP_V = '285'; window.SU_V = APP_V;
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); else { var rk = 'su_rl' + j.v; if (!sessionStorage.getItem(rk)) { sessionStorage.setItem(rk, '1'); location.replace(location.pathname + '?v=' + j.v + '&r=' + Date.now() + location.hash); } } }
@@ -1195,7 +1195,7 @@
   function shareSheet(mail, name, role) {
     var txt = inviteText(name, role, mail), ph = mail.charAt(0) === '+';
     sheet('<h2>Invitation enregistrée</h2><p class="muted" style="margin:0">' + esc(name || mail) + ' peut maintenant entrer. Envoyez-lui le lien :</p>' +
-      '<a class="btn full" target="_blank" rel="noopener" href="https://wa.me/' + (ph ? mail.slice(1) : '') + '?text=' + encodeURIComponent(txt) + '">Envoyer par WhatsApp</a>' +
+      '<a class="btn full" target="_blank" rel="noopener" href="https://wa.me/' + (ph ? mail.slice(1).replace(/\D/g, '') : '') + '?text=' + encodeURIComponent(txt) + '">Envoyer par WhatsApp</a>' +
       (ph ? '' : '<a class="btn ghost full" href="mailto:' + encodeURIComponent(mail) + '?subject=' + encodeURIComponent('Invitation · Gestion ' + SU_COMPANY.name) + '&body=' + encodeURIComponent(txt) + '">Envoyer par e-mail</a>') +
       '<button class="btn ghost full" id="sCopy">Copier le message</button><button class="btn ghost full" id="sOk">Terminé</button>',
       function (el, close) {

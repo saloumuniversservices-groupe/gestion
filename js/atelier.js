@@ -118,7 +118,7 @@
       '<div class="fl-board" id="rB"></div>' +
       '<div class="card at-filt"><label class="search">' + a.I.search + '<input id="rq" type="search" placeholder="Plaque, client, modèle, numéro…" aria-label="Recherche" value="' + esc(LF.q) + '"></label>' +
       '<select class="input" id="rM" aria-label="Intervenant"><option value="">Tous les intervenants</option></select>' +
-      '<label class="field at-d"><span>Entrée du</span><input class="input" type="date" id="rD1" value="' + LF.from + '"></label><label class="field at-d"><span>au</span><input class="input" type="date" id="rD2" value="' + LF.to + '"></label></div>' +
+      '<label class="field at-d"><span>Entrée du</span><input class="input" type="date" id="rD1" value="' + esc(LF.from) + '"></label><label class="field at-d"><span>au</span><input class="input" type="date" id="rD2" value="' + esc(LF.to) + '"></label></div>' +
       '<div class="card" id="rL"><div class="empty">Chargement…</div></div></div>');
     var all = [];
     mechs().then(function (m) { var s = document.getElementById('rM'); if (s) s.innerHTML += m.map(function (x) { return '<option' + (LF.mech === x.name ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join(''); });
