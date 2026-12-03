@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '311'; window.SU_V = APP_V;
+  var APP_V = '312'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -395,7 +395,7 @@
     if (ouv) m.push({ label: 'Mes véhicules', href: 'atelier', ico: I.wrench });
     else grp('atelier', 'Atelier', I.wrench, [
       { label: 'Réparations', href: 'atelier', show: ok('atelier') },
-      { label: 'Fiche de réception', href: 'atelier', go: 'rN', show: ok('atelier') },
+      { label: 'Fiche de réception', href: 'atelier/fiche', show: ok('atelier') },
       { label: 'Rendez-vous', href: 'atelier/rdv', show: ok('atelier') },
       { label: 'Véhicules', href: 'atelier/vehicules', show: ok('atelier') },
       { label: 'Main d\'œuvre', href: 'atelier/main-oeuvre', show: ok('atelier') },
@@ -874,7 +874,7 @@
     dep: ['Noter une dépense', '#/depenses', 'doc', 'eN', 'depenses'],
     find: ['Chercher un produit', '#/stock', 'search', '', 'stock'],
     scan: ['Scanner un code', '#/stock', 'qr', 'scanBtn', 'stock'],
-    rep: ['Fiche de réception', '#/atelier', 'wrench', 'rN', 'atelier'],
+    rep: ['Fiche de réception', '#/atelier/fiche', 'wrench', '', 'atelier'],
     rdv: ['Rendez-vous', '#/atelier/rdv', 'cal', '', 'atelier'],
     recv: ['Nouvel achat', '#/achats', 'box', 'aNew', 'achats'],
     prod: ['Nouveau produit', '#/stock', 'plus', 'addBtn', 'stock'],

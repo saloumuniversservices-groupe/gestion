@@ -91,7 +91,7 @@
   function labors() { return list('labor').then(function (l) { return l.filter(function (m) { return m.active !== false; }).sort(function (x, y) { return String(x.name).localeCompare(y.name); }); }); }
   /* Barre de l'atelier : les mêmes rubriques que l'autre logiciel. */
   function nav(cur) {
-    var a = A(), L = [['', 'Réparations'], ['rdv', 'Rendez-vous'], ['main-oeuvre', 'Main d\'œuvre'], ['vehicules', 'Véhicules'], ['intervenants', 'Intervenants']];
+    var a = A(), L = [['', 'Réparations']].concat(canWork() || money() ? [['fiche', 'Fiche de réception']] : []).concat([['rdv', 'Rendez-vous'], ['main-oeuvre', 'Main d\'œuvre'], ['vehicules', 'Véhicules'], ['intervenants', 'Intervenants']]);
     if (money()) L.push(['vente', 'Vente de services'], ['factures', 'Factures de services']);
     return '<div class="chips toptabs at-nav">' + L.map(function (x) { return '<a class="chip' + (cur === x[0] ? ' on' : '') + '" href="#/atelier' + (x[0] ? '/' + x[0] : '') + '">' + x[1] + '</a>'; }).join('') + '</div>';
   }
@@ -99,6 +99,7 @@
   window.SU_VIEWS.atelier = function (arg) {
     if (isOuvrier()) return arg ? viewJob(arg) : viewJobs();
     var p = String(arg || '').split('/');
+    if (p[0] === 'fiche') { viewList(); if (canWork() || money()) { try { history.replaceState(history.state, '', '#/atelier'); } catch (e) {} setTimeout(function () { accueilSheet(); }, 50); } return; }
     if (p[0] === 'rdv') return viewRdv();
     if (p[0] === 'main-oeuvre') return viewLabor();
     if (p[0] === 'vehicules') return viewVehicles(p[1]);
@@ -114,7 +115,7 @@
   var LF = { st: 'tous', mech: '', from: '', to: '', q: '', step: -1 };
   function viewList() {
     var a = A(), esc = a.esc;
-    a.shell('atelier', '<div class="stack">' + nav('') + '<div class="head"><div><h1>Réparations</h1><div class="muted">Les véhicules à l\'atelier : pièces et main d\'œuvre, jusqu\'à la facture.</div></div>' + (canWork() || money() ? '<button class="btn" id="rN">' + a.I.plus + 'Fiche de réception</button>' : '') + '</div>' +
+    a.shell('atelier', '<div class="stack">' + nav('') + '<div class="head"><div><h1>Réparations</h1><div class="muted">Les véhicules à l\'atelier : pièces et main d\'œuvre, jusqu\'à la facture.</div></div>' + '' + '</div>' +
       '<div class="chips" id="rF" hidden></div>' +
       '<div class="fl-board" id="rB"></div>' +
       '<div class="card at-filt"><label class="search">' + a.I.search + '<input id="rq" type="search" placeholder="Plaque, client, modèle, numéro…" aria-label="Recherche" value="' + esc(LF.q) + '"></label>' +
