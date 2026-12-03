@@ -1530,3 +1530,6 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 @media (min-width:900px){
   .sheet-bg:not(.sm-bg)>.sheet .pk .pk-r,.sheet-bg:not(.sm-bg)>.sheet .at-pick{max-height:calc(100vh - 260px)}
 }
+
+/* Les grandes cartes de chiffres en haut de la page : un peu d'air dessous avant les boutons. */
+.top-kpis{margin-bottom:2px}

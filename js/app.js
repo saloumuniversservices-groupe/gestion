@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '366'; window.SU_V = APP_V;
+  var APP_V = '367'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -574,6 +574,15 @@
     if (on && !was && !menuOv && window.SU_OVER) menuOv = window.SU_OVER.open(function () { menuOv = null; openMenu(false, true); });
     if (!on && menuOv) { var o = menuOv; menuOv = null; if (!fromBack && window.SU_OVER) window.SU_OVER.done(o); }
   }
+  /* Rangement de chaque page : sous le titre, d'abord les grandes cartes de chiffres, ensuite les petits boutons et filtres, puis la liste.
+     On ne déplace les cartes que si, entre le titre et elles, il n'y a que des petits éléments (boutons, filtres, recherche). */
+  function tidyTop() {
+    var main = document.getElementById('main'), root = main && main.firstElementChild; if (!root) return;
+    var kids = [].slice.call(root.children), hi = -1;
+    kids.some(function (k, i) { if (k.classList.contains('head')) { hi = i; return true; } return false; }); if (hi < 0) return;
+    var ki = -1; kids.some(function (k, i) { if (i <= hi) return false; if (/\bgrid[234]\b/.test(k.className) && (k.querySelector(':scope>.kpi') || /K$/.test(k.id || ''))) { ki = i; return true; } return k.classList.contains('card') || k.classList.contains('list') || k.classList.contains('tiles') || !!k.querySelector('.card,.list,.tiles,table'); });
+    if (ki > hi + 1) { root.insertBefore(kids[ki], kids[hi + 1]); kids[ki].classList.add('top-kpis'); }
+  }
   function shell(id, body) {
     var items = menuHTML();
     var crumb = 'SUNS Groupe <span style="margin:0 6px">/</span> <b>' + esc(TITLES[id] || '') + '</b>';
@@ -639,6 +648,7 @@
     }
     bindTop();
     if (window.SU_FIND) { window.SU_FIND.bind(); window.SU_FIND.toTop(); } /* la recherche de la page monte dans la barre du haut */
+    tidyTop(); /* les grandes cartes de chiffres en haut, puis les petits boutons */
     banner();
     watchOrderCount(); if (window.SU_ECH) window.SU_ECH.paintCount(); if (window.SU_PUSH) window.SU_PUSH.paintTb();
     chipRows();
