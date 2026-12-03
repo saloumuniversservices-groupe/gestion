@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '334'; window.SU_V = APP_V;
+  var APP_V = '335'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -246,7 +246,10 @@
   var ROLES = window.SU_ROLES || {};
   var S = { user: null, email: '', tag: '', owner: false, staff: null, unsub: [], route: '', journalFilter: 'tout', teamQuery: '' };
 
+  /* Les règles Firestore n'acceptent que ces rubriques : les autres noms sont rangés dans la bonne (sinon la ligne du journal est refusée et perdue). */
+  var LOG_T = { ventes: 'vente', devis: 'vente', client: 'vente', relance: 'argent', compta: 'argent', parametres: 'reglage' };
   function log(type, text, extra) {
+    type = LOG_T[type] || type;
     var d = { type: type, text: String(text).slice(0, 300), by: S.email, byName: myName(), at: TS() };
     if (extra) d.extra = extra;
     return db.collection('journal').add(d).catch(function (e) { console.warn('journal', e); });
