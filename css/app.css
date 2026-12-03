@@ -1367,3 +1367,7 @@ html[data-theme=dark] .content:has(.db-top) .topbar .gs-menu{filter:invert(1) hu
   .gs-menu{position:fixed;top:calc(env(safe-area-inset-top) + 56px);left:8px;width:min(240px,calc(100vw - 16px));z-index:23}
   .gs-menu button{padding:12px 16px}
 }
+.gs-wait{padding:10px 14px;font-size:13.5px;color:#5a6156;border-top:1px solid var(--trait2)}
+.gs-wait:first-child{border-top:0}
+/* Sur ordinateur, la liste des résultats est assez large pour être lue, même si la case est étroite. */
+@media (min-width:901px){.gs-res{min-width:460px}}

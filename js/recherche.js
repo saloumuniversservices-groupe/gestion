@@ -53,22 +53,25 @@
   var changed = function () { if (onData) onData(); };
   function getCol(q) { return q.get().then(function (s) { var l = []; s.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); }
   function fresh(k, ms) { if (Date.now() - (T[k] || 0) < ms) return false; T[k] = Date.now(); return true; }
-  function keep(k, mk, put) { if (subs[k]) return; subs[k] = 1; mk().onSnapshot(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); put(l); changed(); }, function () { subs[k] = 0; }); }
+  /* Rubrique gardée à jour : en attente (« Recherche en cours… ») jusqu'à la première lecture. */
+  function keep(k, mk, put) { if (subs[k]) return; subs[k] = 1; var d0 = D; d0.wait++; var first = true, done = function () { if (first) { first = false; d0.wait--; } };
+    mk().onSnapshot(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); put(l); done(); changed(); }, function () { subs[k] = 0; done(); changed(); }); }
   function load() {
     var a = A(), db = a.db, ok = function (k) { return allowed(catOf(k)); }, jobs = [];
     /* Autre personne connectée sur le même appareil : on oublie tout ce qui a été lu pour la précédente. */
-    if (D.who !== a.S.email) { D = { who: a.S.email, c: [], craw: [], v: [], p: [], q: [], s: [], m: [], st: [], r: [], sales: [], byNo: {} }; T = {}; subs = {}; asked = {}; }
-    if ((ok('c') || ok('v') || ok('f')) && fresh('cv', 120e3)) jobs.push(Promise.all([ok('c') ? getCol(db.collection('clients')) : Promise.resolve([]), ok('v') ? getCol(db.collection('vehicles')) : Promise.resolve([])]).then(function (r) {
-      var C = window.SU_CLIENTS || {}; D.craw = r[0]; D.c = r[0].filter(function (c) { return !c.mergedInto; }).map(function (c) { c.name = C.personOf ? C.personOf(c) || c.name : c.name; return c; }); D.v = r[1];
-    }));
+    if (D.who !== a.S.email) { D = { who: a.S.email, wait: 0, c: [], craw: [], v: [], p: [], q: [], s: [], m: [], st: [], r: [], sales: [], byNo: {} }; T = {}; subs = {}; asked = {}; }
+    /* Clients et véhicules : la même lecture que les pages Clients et Atelier (une seule fois, puis seulement les changements). */
+    if (ok('c') || ok('f')) keep('c', function () { return a.live('clients'); }, function (l) { var C = window.SU_CLIENTS || {}; D.craw = l; D.c = l.filter(function (c) { return !c.mergedInto; }).map(function (c) { c.name = C.personOf ? C.personOf(c) || c.name : c.name; return c; }); });
+    if (ok('v')) keep('v', function () { return a.live('vehicles'); }, function (l) { D.v = l; });
     if (ok('p') && window.SU_DATA) keep('p', function () { return window.SU_DATA.products; }, function (l) { D.p = l.filter(function (p) { return !p.hasVariants; }); });
     if (ok('d')) keep('d', function () { return a.live('quotes'); }, function (l) { D.q = l; });
     if (ok('s')) keep('s', function () { return a.live('suppliers'); }, function (l) { D.s = l; });
     if (a.can(GARAGE)) keep('m', function () { return a.live('mechanics'); }, function (l) { D.m = l; });
     if (a.S.owner && fresh('st', 300e3)) jobs.push(getCol(db.collection('staff')).then(function (l) { D.st = l; }));
-    if (ok('r') && fresh('r', 120e3)) jobs.push(getCol(db.collection('repairs').orderBy('createdAt', 'desc').limit(600)).then(function (l) { D.r = l; }));
-    if (ok('f') && fresh('f', 120e3)) jobs.push(getCol(db.collection('sales').orderBy('day', 'desc').limit(400)).then(function (l) { D.sales = l; }));
-    return jobs.length ? Promise.all(jobs).then(changed) : Promise.resolve();
+    if (ok('r') && fresh('r', 300e3)) jobs.push(getCol(db.collection('repairs').orderBy('createdAt', 'desc').limit(600)).then(function (l) { D.r = l; }));
+    if (ok('f') && fresh('f', 300e3)) jobs.push(getCol(db.collection('sales').orderBy('day', 'desc').limit(400)).then(function (l) { D.sales = l; }));
+    if (!jobs.length) return Promise.resolve();
+    var d0 = D; d0.wait++; return Promise.all(jobs).then(function () { d0.wait--; changed(); }, function () { d0.wait--; changed(); });
   }
   /* Une facture plus ancienne que les 400 dernières : on la cherche par le début de son numéro. */
   function byNumber(raw) {
@@ -236,7 +239,8 @@
         var l = hitsOf(k, raw, true); h = '<div class="gs-grp"><span>' + esc(c[1]) + ' <b>' + l.length + '</b></span><button type="button" data-f="tout">Chercher partout</button></div>' + l.slice(0, lim).map(function (x) { list.push(x); return '<a href="#" data-i="' + (list.length - 1) + '">' + x[0] + '</a>'; }).join('') + (l.length > lim ? '<button type="button" class="gs-plus" data-plus="1">Afficher plus (' + (l.length - lim) + ' de plus)</button>' : '');
       }
       var dr = direct(k, raw);
-      res.innerHTML = (list.length ? h : '<div class="empty">Rien trouvé pour « ' + esc(raw) + ' »' + (k !== 'tout' ? ' dans ' + esc(c[1].toLowerCase()) + '.<br><button type="button" class="gs-link" data-f="tout">Chercher partout</button>' : '.') + '</div>') + (dr ? '<div class="small muted gs-tip">Entrée : ouvrir directement</div>' : '');
+      var wait = D.wait > 0 ? '<div class="gs-wait">Recherche en cours…</div>' : '';
+      res.innerHTML = (list.length ? h + wait : wait || '<div class="empty">Rien trouvé pour « ' + esc(raw) + ' »' + (k !== 'tout' ? ' dans ' + esc(c[1].toLowerCase()) + '.<br><button type="button" class="gs-link" data-f="tout">Chercher partout</button>' : '.') + '</div>') + (dr ? '<div class="small muted gs-tip">Entrée : ouvrir directement</div>' : '');
       res.hidden = false;
     };
     var soon = function () { clearTimeout(tm); tm = setTimeout(function () { byNumber(inp.value.trim()); load().then(draw); draw(); }, 170); };
