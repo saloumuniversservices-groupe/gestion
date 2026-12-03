@@ -17,6 +17,8 @@
   function canMake() { return A().can(['vendeur', 'magasinier', 'agro', 'atelier', 'comptable']); }
 
   window.SU_VIEWS.devis = function (arg) {
+    /* « Nouveau devis » du menu : la liste s'affiche et la fiche du nouveau devis s'ouvre tout de suite. */
+    var neuf = arg === 'nouveau'; if (neuf) arg = null;
     if (arg) return viewOne(arg);
     var a = A(), esc = a.esc, dpf = null;
     a.shell('devis', '<div class="stack"><div class="head"><div><h1>Devis</h1><div class="muted" id="dvCount">Chargement…</div></div>' + (canMake() ? '<button class="btn" id="dvNew">' + a.I.plus + 'Nouveau devis</button>' : '') + '</div>' +
@@ -76,6 +78,7 @@
     dpf = window.SU_FIND ? window.SU_FIND.pageFilter('dvQ', 'devis', [['tout', 'Tout'], ['cli', 'Client', 'Nom ou téléphone du client'], ['no', 'Numéro', 'Numéro du devis'], ['veh', 'Véhicule', 'Véhicule (modèle, matricule)']], function () { draw(); }) : null;
     document.getElementById('dvF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; st.f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var nb = document.getElementById('dvNew'); if (nb) nb.onclick = function () { editSheet(null); };
+    if (neuf && canMake()) { try { history.replaceState(null, '', '#/devis'); } catch (e) {} editSheet(null); }
     a.sub(a.live('quotes').onSnapshot(function (q) { all = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; all.push(x); }); all.sort(function (x, y) { return ((y.oldAt || (a.toDate(y.at) || new Date()).getTime()) - (x.oldAt || (a.toDate(x.at) || new Date()).getTime())); }); draw(); }, function () { document.getElementById('dvL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   };
 

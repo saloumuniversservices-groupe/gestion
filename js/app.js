@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '320'; window.SU_V = APP_V;
+  var APP_V = '321'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -384,7 +384,8 @@
       { label: 'Ventes du jour', href: 'caisse/jour', show: ok('caisse') },
       { label: 'Toutes les ventes', href: 'ventes', show: ok('ventes') },
       { label: 'Commandes boutiques', href: 'commandes', count: 'mOrders', show: ok('commandes') },
-      { label: 'Devis', href: 'devis', show: ok('devis') }]);
+      { label: 'Nouveau devis', href: 'devis/nouveau', show: ok('devis') },
+      { label: 'Tous les devis', href: 'devis', show: ok('devis') }]);
     grp('compta', 'Comptabilité', I.grid, [
       { label: 'Comptabilité', href: 'compta', show: ok('compta') },
       { label: 'Comptes de caisse', href: 'caisses', show: ok('caisses') },
