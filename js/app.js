@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '345'; window.SU_V = APP_V;
+  var APP_V = '346'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -499,6 +499,8 @@
       put(window.SU_SITES, 'Tous les lieux'); if (window.SU_STOCK) put(window.SU_STOCK.SITES);
       /* Les listes « Lieu de travail » déjà ouvertes se mettent à jour toutes seules. */
       document.querySelectorAll('select.su-sites').forEach(function (sel) { var v = sel.value; sel.innerHTML = siteOptions(v); if (v) sel.value = v; });
+      /* Le menu « Entrepôts » montre un entrepôt par ligne : on le redessine avec la vraie liste. */
+      var mn = document.getElementById('menu'); if (mn && mn.querySelector('[data-g="entrepots"]')) { mn.innerHTML = menuHTML(); mn.querySelectorAll('.mg').forEach(function (g) { g.querySelector('.mg-b').style.maxHeight = g.classList.contains('open') ? 'none' : '0'; }); }
     }, function () {});
     var waT = 0;
     db.collection('settings').doc('options').onSnapshot(function (d) {
