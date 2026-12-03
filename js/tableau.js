@@ -452,13 +452,15 @@
         return '<a class="db-ali" href="' + x.href + '"' + (x.k === 'fix' ? ' data-fix="1"' : '') + '><span class="db-i" style="background:' + t[3] + ';color:' + t[4] + '">' + (I[t[2]] || '') + (x.t > seen ? '<i class="db-new" title="Nouveau"></i>' : '') + '</span><span class="grow"><small class="db-alk" style="color:' + t[4] + '">' + t[1] + (w ? ' · ' + esc(w) : '') + '</small><b>' + esc(x.title) + '</b>' + (x.sub ? '<small>' + esc(x.sub) + '</small>' : '') + '</span><span class="db-go">›</span></a>';
       };
       var more = Object.keys(rest).map(function (k) { var t = TK[k]; return '<a class="db-ali db-more" href="' + t[5] + '"><span class="grow"><b>Voir les ' + a.fmt(rest[k]) + ' autres : ' + t[1].toLowerCase() + '</b></span><span class="db-go">›</span></a>'; }).join('');
-      el.querySelector('#dbAlL').innerHTML = shown.length ? shown.map(row).join('') + more : '<div class="empty">Rien à signaler. Tout est à jour.</div>';
+      /* La cloche ne garde que les pièces vendues ces 6 derniers mois ; ce lien mène à toutes les pièces à commander, et rappelle le comptage de l'ancien logiciel. */
+      var allStock = IT.stock ? '<a class="db-ali db-more" href="#/stock" data-stockf="commander"><span class="grow"><b>Voir toutes les pièces à commander</b><small>Ici : seulement les pièces vendues ces 6 derniers mois. L\'ancien logiciel affichait 3 959 alertes : il comptait chaque pièce dans chacun de ses 3 entrepôts, même vides.</small></span><span class="db-go">›</span></a>' : '';
+      el.querySelector('#dbAlL').innerHTML = (shown.length ? shown.map(row).join('') + more : '<div class="empty">Rien à signaler. Tout est à jour.</div>') + allStock;
       el.querySelector('#dbAlN').textContent = a.fmt(all.length);
       var top = all[0], tw = top ? when(top.t) : '';
       el.querySelector('#dbAlS').textContent = top ? TK[top.k][1] + ' : ' + top.title + (tw ? ' · ' + tw : '') : 'Tout est à jour';
       var pill = el.querySelector('#dbAlNew'); if (pill) { pill.hidden = !nw; pill.textContent = a.fmt(nw) + (nw > 1 ? ' nouvelles' : ' nouvelle'); }
       b.classList.toggle('calm', !all.length);
-      el.querySelectorAll('.db-ali').forEach(function (x) { x.onclick = function (e) { open(false); if (x.dataset.fix) { e.preventDefault(); var f = el.querySelector('#dbFix'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }; });
+      el.querySelectorAll('.db-ali').forEach(function (x) { x.onclick = function (e) { if (x.dataset.stockf) window.SU_STOCK_F = x.dataset.stockf; open(false); if (x.dataset.fix) { e.preventDefault(); var f = el.querySelector('#dbFix'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }; });
     };
     /* À la fermeture, tout ce qui était affiché est compté comme vu. */
     var open0 = open; open = function (on) { var was = !p.hidden; open0(on); if (was && !on) { seen = Date.now(); try { localStorage.setItem('su_al_seen', seen); } catch (e) {} draw(); } };

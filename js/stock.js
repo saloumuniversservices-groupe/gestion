@@ -9,6 +9,13 @@
   var ALL = 'Tous les lieux';
   var st = { filter: 'tous', q: '', site: ALL, shown: 60 };
   var FC = { fruits: 'agro', legumes: 'legumes', poissons: 'tilapia' };
+  /* Comment l'ancien logiciel comptait ses alertes (au 03/12/2026), pour que personne ne soit surpris par la différence. */
+  var OLD_AL = { n: 3959, out: 3612, wh: 3, site: 781, siteOut: 434 };
+  function oldAlertNote() {
+    var f = A().fmt;
+    return '<div class="note small">Ici, chaque pièce compte une seule fois. L\'ancien logiciel affichait ' + f(OLD_AL.n) + ' alertes (dont ' + f(OLD_AL.out) + ' ruptures) : il comptait chaque pièce dans chacun de ses ' + OLD_AL.wh +
+      ' entrepôts, même vides, et même les pièces qu\'on ne vend plus. Pour Cité Keur Gorgui seul, il en comptait ' + f(OLD_AL.site) + ' (dont ' + f(OLD_AL.siteOut) + ' ruptures). La cloche du tableau de bord montre seulement les pièces vendues ces 6 derniers mois.</div>';
+  }
   function families(list) { var m = {}; (list || cache.products || []).forEach(function (p) { if (p.family) m[p.family] = 1; }); return Object.keys(m).sort(function (x, y) { return x.localeCompare(y, 'fr'); }); }
   st.fam = '';
   var cache = { products: null, priv: {} };
@@ -67,6 +74,8 @@
   // ---------- Liste ----------
   window.SU_VIEWS.stock = function (arg) {
     if (arg) return viewProduct(arg);
+    /* Arrivée depuis la cloche (« Voir toutes les pièces à commander ») : le bon filtre est déjà choisi. */
+    if (window.SU_STOCK_F) { st.filter = window.SU_STOCK_F; st.shown = 60; window.SU_STOCK_F = null; }
     var a = A(), esc = a.esc;
     var chips = [['tous', 'Tous'], ['auto', 'Auto'], ['fruits', 'Fruits'], ['legumes', 'Légumes'], ['poissons', 'Poissons'], ['commander', 'À commander'], ['rupture', 'Rupture'], ['horsligne', 'Hors ligne']];
     a.shell('stock',
@@ -77,7 +86,7 @@
       (a.S.owner ? '<button class="btn" id="addBtn">' + a.I.plus + 'Ajouter</button>' : '') + '</div></div>' +
       '<label class="search">' + a.I.search + '<input id="pq" type="search" autocomplete="off" placeholder="Nom, référence, code-barres, modèle…" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
       ('BarcodeDetector' in window ? '<button class="icon-btn" id="scanBtn" type="button" aria-label="Scanner un code-barres">' + SCAN + '</button>' : '') + '</label>' +
-      '<div class="chips" id="pChips">' + chips.map(function (c) { return '<button class="chip' + (st.filter === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '<span class="cnt" data-c="' + c[0] + '"></span></button>'; }).join('') + '</div>' +
+      '<div class="chips" id="pChips">' + chips.map(function (c) { return '<button class="chip' + (st.filter === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '<span class="cnt" data-c="' + c[0] + '"></span></button>'; }).join('') + '</div>' + '<div id="pOld"></div>' +
       '<div class="row" style="gap:12px;flex-wrap:wrap"><label class="row small muted">Rayon : <select class="input sm-input" id="pFam"><option value="">Tous les rayons</option></select></label>' +
       (SITES.length ? '<label class="row small muted">Lieu : <select class="input sm-input" id="pSite"><option>' + ALL + '</option>' + SITES.map(function (s) { return '<option' + (s === st.site ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label>' : '') + '</div>' +
       '<div class="card list" id="pList"><div class="empty">Chargement…</div></div>' +
@@ -102,6 +111,7 @@
       });
       document.querySelectorAll('#pChips .cnt').forEach(function (c) { var n = counts[c.dataset.c]; c.textContent = n ? ' · ' + a.fmt(n) : ''; });
       var f = st.filter;
+      var po = document.getElementById('pOld'); if (po) po.innerHTML = f === 'commander' || f === 'rupture' ? oldAlertNote() : '';
       var rows = match.filter(function (p) {
         var l = level(p, st.site), sh = catOf(p.cat).shop;
         if (st.fam && p.family !== st.fam) return false;
