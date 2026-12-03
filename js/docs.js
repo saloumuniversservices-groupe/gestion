@@ -70,7 +70,7 @@
       var W = g.W, cQ = 140, cM = g.R - 3;
       g.openBlock = function (x) {
         var nLines = x.lines.length || 1, need = 18 + nLines * 6 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5 + 14;
-        g.room(Math.min(need, 34), null, g.deep ? 264 : 246);
+        g.room(Math.min(need, 34), null, g.deep ? 266 : 268);
         // Bandeau de la facture : date, numéro, ancienneté
         g.col('setFillColor', INK); doc.roundedRect(L, g.y - 5.5, W, 9, 1.5, 1.5, 'F');
         g.font('bold', 9, WHITE); g.txt('Facture ' + x.no + '  ·  ' + SHORT(x.date), L + 4, g.y);
@@ -81,19 +81,19 @@
         if (x.legacy) { g.font('italic', 9, MID); g.txt('Aucun article enregistré pour cette facture', L + 4, g.y); g.y += 6; }
         else x.lines.forEach(function (l, k) {
           g.font('normal', 9.3, INK); var lines = doc.splitTextToSize(g.T(l[0]), cQ - L - 40), h = lines.length * 4.3 + 2;
-          g.room(h, null, g.deep ? 264 : 246); if (k % 2 === 0) { g.col('setFillColor', SOFT); doc.rect(L, g.y - 4.2, W, h, 'F'); }
+          g.room(h, null, g.deep ? 266 : 268); if (k % 2 === 0) { g.col('setFillColor', SOFT); doc.rect(L, g.y - 4.2, W, h, 'F'); }
           g.txt(lines, L + 4, g.y); g.font('normal', 8.8, MID); g.txt(l[1] || '', cQ, g.y, { align: 'right' }); g.font('normal', 9.3, INK); g.txt((l[2] < 0 ? '- ' : '') + g.F(Math.abs(l[2])), cM, g.y, { align: 'right' });
           g.y += h;
         });
-        g.room(12 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5, null, g.deep ? 264 : 246);
+        g.room(12 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5, null, g.deep ? 266 : 268);
         g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.line(L, g.y - 1.5, R, g.y - 1.5); g.y += 3;
-        g.font('normal', 9.3, MID); g.txt('Total de la facture', L + 4, g.y); g.font('bold', 9.8, INK); g.txt(g.F(x.total), cM, g.y, { align: 'right' }); g.y += 5;
+        g.font('normal', 9.3, MID); g.txt('Total de la facture', L + 4, g.y); g.font('bold', 9.8, INK); g.txt(g.F(x.total), cM, g.y, { align: 'right' }); g.y += 4.5;
         g.font('normal', 9, GREEN);
-        if (x.paidBefore) { g.txt('Déjà payé', L + 4, g.y); g.txt('- ' + g.F(x.paidBefore), cM, g.y, { align: 'right' }); g.y += 5; }
-        x.pays.forEach(function (p) { g.txt('Payé le ' + SHORT(p[0]) + (p[1] ? ' · ' + p[1] : ''), L + 4, g.y); g.txt('- ' + g.F(p[2]), cM, g.y, { align: 'right' }); g.y += 5; });
+        if (x.paidBefore) { g.txt('Déjà payé', L + 4, g.y); g.txt('- ' + g.F(x.paidBefore), cM, g.y, { align: 'right' }); g.y += 4.5; }
+        x.pays.forEach(function (p) { g.txt('Payé le ' + SHORT(p[0]) + (p[1] ? ' · ' + p[1] : ''), L + 4, g.y); g.txt('- ' + g.F(p[2]), cM, g.y, { align: 'right' }); g.y += 4.5; });
         g.col('setFillColor', g.ACC.map(function (c) { return Math.round(255 - (255 - c) * 0.1); })); doc.rect(L, g.y - 4, W, 7, 'F');
         g.font('bold', 9.8, g.ACC); g.txt('Reste sur cette facture', L + 4, g.y + 0.6); g.txt(g.F(x.left), cM, g.y + 0.6, { align: 'right' });
-        g.y += 11;
+        g.y += 8.5;
       };
       g.finish = function (ref) {
         // Publicité : la boutique en ligne, avec un code QR
@@ -287,7 +287,7 @@
       // Récapitulatif
       var totalInv = open.reduce(function (t, x) { return t + x.total; }, 0), paidSum = totalInv - totalLeft;
       var ag = [[0, 30, 'Moins de 30 jours'], [31, 90, '1 à 3 mois'], [91, 99999, 'Plus de 3 mois']].map(function (b) { return [b[2], open.filter(function (x) { return x.days >= b[0] && x.days <= b[1]; }).reduce(function (t, x) { return t + x.left; }, 0)]; }).filter(function (b) { return b[1] > 0; });
-      g.room(31);
+      g.room(44);
       var y = g.y, bx = 112, bw = R - bx;
       g.col('setFillColor', SOFT); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(bx, y, bw, 14, 2.5, 2.5, 'FD');
       g.font('normal', 9.3, MID); g.txt('Total des factures', bx + 5, y + 6); g.font('bold', 9.8, INK); g.txt(g.F(totalInv), R - 5, y + 6, { align: 'right' });
@@ -295,10 +295,11 @@
       g.col('setFillColor', g.ACC); doc.roundedRect(bx, y + 17, bw, 12, 2.5, 2.5, 'F');
       g.font('bold', 10.5, WHITE); g.txt('Total à payer aujourd\'hui', bx + 5, y + 24.6); g.font('bold', 13, WHITE); g.txt(g.F(totalLeft), R - 5, y + 24.8, { align: 'right' });
       g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 6);
-      g.font('normal', 8.8, MID); var pt = doc.splitTextToSize(g.T('Ce relevé reprend vos factures pas encore réglées à ce jour. ' + g.payText()), bx - L - 10); g.txt(pt, L, y + 12);
-      var ya = y + 12 + pt.length * 3.8 + 3;
+      g.font('normal', 8.8, MID); g.txt(doc.splitTextToSize(g.T('Ce relevé reprend vos factures pas encore réglées à ce jour.'), bx - L - 10), L, y + 12);
+      var ya = y + 12 + 2 * 3.8 + 3;
       if (ag.length > 1) ag.forEach(function (b) { g.font('normal', 8.4, MID); g.txt(b[0], L, ya); g.font('bold', 8.6, INK); g.txt(g.F(b[1]), bx - 12, ya, { align: 'right' }); ya += 4.4; });
-      g.y = Math.max(y + 31, ya);
+      /* Dessous, sur toute la largeur et aligné à gauche : comment payer. */
+      g.font('normal', 8.8, MID); var pt = doc.splitTextToSize(g.T(g.payText()), W); g.y = Math.max(y + 33, ya + 1); g.txt(pt, L, g.y); g.y += pt.length * 3.9 + 1;
       return g.finish(ref);
     });
   }
@@ -423,7 +424,7 @@
       if (n) head();
       (o.rows || []).forEach(function (r, j) {
         g.font('normal', 9, INK); var lines = doc.splitTextToSize(g.T(r[0]), x1 - L - 6).slice(0, 3), h = lines.length * 4.2 + 2.4;
-        g.room(h, head, 270); if (j % 2 === 0) { g.col('setFillColor', SOFT); doc.rect(L, g.y - 4.2, W, h, 'F'); }
+        g.room(h, head, 268); if (j % 2 === 0) { g.col('setFillColor', SOFT); doc.rect(L, g.y - 4.2, W, h, 'F'); }
         g.txt(lines, L + 3, g.y); r.slice(1).forEach(function (c, i) { g.font(i === r.length - 2 ? 'bold' : 'normal', 9, INK); g.txt(String(c == null ? '' : c), x1 + cw * (i + 1) - 2, g.y, { align: 'right' }); });
         g.y += h;
       });
