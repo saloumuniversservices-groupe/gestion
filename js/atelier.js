@@ -199,7 +199,7 @@
       el.innerHTML = '<a href="#/atelier" class="small">‹ Voitures</a><div class="head"><div class="row" style="align-items:center"><span class="plate big">' + esc(r.plate) + '</span><div><h1 style="font-size:20px">' + esc([r.brand, r.model].filter(Boolean).join(' ') || 'Véhicule') + '</h1><div class="muted small">' + esc(r.no) + '</div></div></div><span class="badge grey">' + esc(STL[r.status] || '') + '</span></div>' +
         '<div class="card"><div class="item" style="display:block"><div class="small muted">Travail demandé</div><div style="white-space:pre-line">' + esc(r.complaint || '—') + '</div></div>' + (r.diagnosis ? '<div class="item" style="display:block"><div class="small muted">Diagnostic</div><div style="white-space:pre-line">' + esc(r.diagnosis) + '</div></div>' : '') + '</div>' +
         ((r.tasks || []).length ? '<div class="card"><div class="card-h">Travaux et pièces sur cette voiture</div><div class="list">' + r.tasks.map(function (t) { return '<div class="item">' + esc(t) + '</div>'; }).join('') + '</div></div>' : '') +
-        '<button class="btn full" id="jPh" style="height:52px;font-size:16px">' + a.I.plus + 'Prendre des photos et les envoyer au bureau</button>' +
+        '<button class="btn full" id="jPh" style="height:52px;font-size:16px">' + 'Prendre des photos et les envoyer au bureau</button>' +
         '<div class="card"><div class="card-h">Photos envoyées <span class="muted small">' + ph.length + '</span></div>' + (ph.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;padding:10px 12px">' + ph.map(function (p) { return '<div><img src="' + esc(p.url) + '" alt="' + esc(KIND[p.kind] || '') + '" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;display:block;background:#f3f3f3"><span class="small" style="color:var(--' + (p.kind === 'ancienne' ? 'orange' : 'vert') + ')">' + esc(KIND[p.kind] || '') + '</span></div>'; }).join('') + '</div>' : '<div class="empty">Pas encore de photo. Photographiez l\'ancienne pièce puis la nouvelle.</div>') + '</div>' +
         '<div class="note small">Les photos arrivent tout de suite dans le dossier de la voiture, au bureau. C\'est le bureau qui les envoie au client.</div>';
       el.querySelector('#jPh').onclick = function () { photoAdd(r); };
@@ -579,7 +579,7 @@
         '<div class="card list"><div class="card-h">Atelier</div><div class="item"><span class="muted grow">Responsable</span><span>' + esc((r.lead && r.lead.name) || 'Non désigné') + '</span></div><div class="item"><span class="muted grow">Confié à</span><span>' + esc(r.assigneeName || 'Personne') + '</span>' + ((a.S.owner || canWork()) && open ? '<button class="btn sm ghost" id="rDel">' + (r.assignee ? 'Changer' : 'Confier à un ouvrier') + '</button>' : '') + '</div><div class="item"><span class="muted grow">Pièces prises sur</span><span>' + esc(r.site || '') + '</span></div><div class="item"><span class="muted grow">Société qui facture</span><span style="text-align:right"><b>' + esc(CO.sigle) + '</b><div class="small muted">' + esc(CO.name) + '</div></span></div></div></div>' +
         (debt && debt.length ? '<div class="note warn">Ce client doit déjà ' + a.fmt(debt.reduce(function (t, x) { return t + x.left; }, 0)) + ' F (' + debt.length + ' facture(s) : ' + esc(debt.map(function (x) { return x.no; }).slice(0, 6).join(', ')) + '). Elles seront ajoutées sur sa facture.</div>' : '') +
         '<div class="card list"><div class="card-h">Intervention' + (W && st !== 'annulee' ? ' <button class="btn sm ghost" id="rTx">Écrire</button>' : '') + '</div>' + [['Motif, plainte du client', r.complaint], ['Diagnostic', r.diagnosis], ['Travaux effectués', r.works], ['Recommandations pour la prochaine visite', r.advice]].map(function (x) { return '<div class="item" style="display:block"><div class="small muted">' + x[0] + '</div><div style="white-space:pre-line">' + esc(x[1] || '—') + '</div></div>'; }).join('') + '</div>' +
-        '<div class="card"><div class="card-h">Pièces et main d\'œuvre' + (open && W ? '<span class="row" style="gap:6px"><button class="btn sm ghost" id="rAP">+ Pièce</button><button class="btn sm ghost" id="rAL">+ Main d\'œuvre</button></span>' : '') + '</div>' +
+        '<div class="card"><div class="card-h">Pièces et main d\'œuvre' + (open && W ? '<span class="row" style="gap:6px"><button class="btn sm ghost" id="rAP">Ajouter une pièce</button><button class="btn sm ghost" id="rAL">Ajouter la main d\'œuvre</button></span>' : '') + '</div>' +
         (P.length || L.length ? '<div class="at-scroll"><table class="at-tb"><thead><tr><th>Désignation</th><th>Intervenants</th><th class="r">Quantité</th>' + (M ? '<th class="r">Prix unitaire HT</th><th class="r">Montant HT</th>' : '') + '</tr></thead><tbody>' +
           (P.length ? '<tr class="at-gh"><td colspan="5">Pièces</td></tr>' + P.map(function (x) { return line(x, 'p'); }).join('') : '') + (L.length ? '<tr class="at-gh"><td colspan="5">Main d\'œuvre</td></tr>' + L.map(function (x) { return line(x, 'l'); }).join('') : '') + '</tbody></table></div>' + (open && W ? '<div class="small muted" style="padding:6px 14px 12px">Touchez une ligne pour la modifier. Le stock des pièces ne sort qu\'à la facture.</div>' : '')
           : '<div class="empty">Aucune pièce ni main d\'œuvre. Vous pourrez les ajouter au fil du diagnostic.</div>') + '</div>' +
@@ -1019,7 +1019,7 @@
   var KIND = { ancienne: 'Ancienne pièce', nouvelle: 'Nouvelle pièce', autre: 'Autre' };
   function photosCard(r, can) {
     var a = A(), esc = a.esc, ph = r.photos || [];
-    return '<div class="card"><div class="card-h">Photos des pièces <span class="muted small">' + ph.length + '</span>' + (can ? '<button class="btn sm ghost" id="rPh">' + a.I.plus + 'Photo</button>' : '') + '</div>' +
+    return '<div class="card"><div class="card-h">Photos des pièces <span class="muted small">' + ph.length + '</span>' + (can ? '<button class="btn sm ghost" id="rPh">' + 'Ajouter une photo</button>' : '') + '</div>' +
       (ph.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;padding:10px 12px">' + ph.map(function (p, i) {
         return '<button type="button" data-ph="' + i + '" style="border:0;padding:0;background:none;text-align:left;cursor:pointer"><img src="' + esc(p.url) + '" alt="' + esc(KIND[p.kind] || '') + '" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;display:block;background:#f3f3f3"><span class="small" style="color:var(--' + (p.kind === 'ancienne' ? 'orange' : 'vert') + ')">' + esc(KIND[p.kind] || '') + '</span>' + (p.note ? '<span class="small muted ellipsis" style="display:block">' + esc(p.note) + '</span>' : '') + '</button>';
       }).join('') + '</div>' + (money() ? '<div style="padding:0 12px 12px"><button class="btn ghost full" id="rPhS">Envoyer les photos au client</button></div>' : '') : '<div class="empty">Aucune photo. Photographiez l\'ancienne et la nouvelle pièce.</div>') + '</div>';
@@ -1035,7 +1035,7 @@
     var a = A();
     a.sheet('<h2>Photo de pièce</h2><div class="field"><span>C\'est</span><div class="seg" id="kS"><button type="button" data-m="ancienne" class="on">Ancienne pièce</button><button type="button" data-m="nouvelle">Nouvelle pièce</button><button type="button" data-m="autre">Autre</button></div></div>' +
       '<label class="field"><span>Note (facultatif)</span><input class="input" id="kN" maxlength="60" placeholder="ex. plaquettes avant"></label>' +
-      '<label class="btn full" style="cursor:pointer">' + a.I.plus + 'Prendre ou choisir les photos<input type="file" id="kF" accept="image/*" capture="environment" multiple hidden></label><div class="small muted" id="kSt"></div>',
+      '<label class="btn full" style="cursor:pointer">' + 'Prendre ou choisir les photos<input type="file" id="kF" accept="image/*" capture="environment" multiple hidden></label><div class="small muted" id="kSt"></div>',
       function (el, close) {
         el.querySelector('#kS').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b) return; this.querySelectorAll('[data-m]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
         el.querySelector('#kF').onchange = function () {
@@ -1268,7 +1268,7 @@
               : '<label class="at-slot">' + CAM + '<span>' + esc(s[1]) + '</span><input type="file" data-ps="' + s[0] + '" accept="image/*" capture="environment" hidden></label>';
           }).join('') + '</div>' +
           '<div class="at-sec at-pad" style="margin-bottom:0">Autres photos</div><div class="at-ph">' + other.map(function (x) { return '<div class="at-phi"><img src="' + esc(x[0].url) + '" alt="' + esc(x[0].kind === 'dmg' ? 'Dégât : ' + (ZN[x[0].z] || '') : 'Photo') + '" loading="lazy">' + (x[0].kind === 'dmg' ? '<small>' + esc(ZN[x[0].z] || 'Dégât') + '</small>' : '') + '<button type="button" class="icon-btn btn-retirer" data-px="' + x[1] + '" aria-label="Retirer la photo">Retirer</button></div>'; }).join('') +
-          (nb < PMAX ? '<label class="at-add">' + a.I.plus + '<span>Ajouter des photos</span><input type="file" data-ps="" accept="image/*" capture="environment" multiple hidden></label>' : '') + '</div>' +
+          (nb < PMAX ? '<label class="at-add">' + '<span>Ajouter des photos</span><input type="file" data-ps="" accept="image/*" capture="environment" multiple hidden></label>' : '') + '</div>' +
           '<div class="small muted at-pad" data-s="ps" style="padding-bottom:12px">' + nb + ' / ' + PMAX + ' photo' + (nb > 1 ? 's' : '') + (f._files.length ? ' · envoyée' + (f._files.length > 1 ? 's' : '') + ' à l\'enregistrement' : '') + '</div>');
       }
       if (p === 'accord') {
@@ -1468,10 +1468,10 @@
   function viewRdv() {
     var a = A(), esc = a.esc, W = canWork() || money();
     if (!RW.week) { RW.day = today(); RW.week = monday(RW.day); }
-    a.shell('atelier', '<div class="stack">' + nav('rdv') + '<div class="head"><div><h1>Rendez-vous</h1><div class="muted">L\'agenda de l\'atelier. Chaque rendez-vous s\'envoie au client sur WhatsApp.</div></div>' + (W ? '<button class="btn" id="vN">' + a.I.plus + 'Nouveau rendez-vous</button>' : '') + '</div>' +
+    a.shell('atelier', '<div class="stack">' + nav('rdv') + '<div class="head"><div><h1>Rendez-vous</h1><div class="muted">L\'agenda de l\'atelier. Chaque rendez-vous s\'envoie au client sur WhatsApp.</div></div>' + (W ? '<button class="btn" id="vN">' + 'Nouveau rendez-vous</button>' : '') + '</div>' +
       '<div class="card"><div class="row" style="justify-content:space-between;align-items:center;padding:10px 14px"><button class="btn sm ghost" id="vP" aria-label="Semaine précédente">‹</button><b id="vW"></b><button class="btn sm ghost" id="vX" aria-label="Semaine suivante">›</button></div><div class="at-week" id="vD"></div></div>' +
       '<div class="card"><div class="card-h" id="vH"></div><div class="list" id="vL"><div class="empty">Chargement…</div></div></div>' +
-      '<div class="card"><div class="card-h"><span>Liste d\'attente <span class="badge grey" id="vAn">0</span></span>' + (W ? '<button class="btn sm ghost" id="vAa">+ Ajouter</button>' : '') + '</div><div class="small muted" style="padding:0 14px">Clients à recevoir dès qu\'il y a de la place. Ils ne reçoivent aucun message tant que leur rendez-vous n\'est pas fixé.</div><div class="list" id="vA"></div></div></div>');
+      '<div class="card"><div class="card-h"><span>Liste d\'attente <span class="badge grey" id="vAn">0</span></span>' + (W ? '<button class="btn sm ghost" id="vAa">Ajouter un client</button>' : '') + '</div><div class="small muted" style="padding:0 14px">Clients à recevoir dès qu\'il y a de la place. Ils ne reçoivent aucun message tant que leur rendez-vous n\'est pas fixé.</div><div class="list" id="vA"></div></div></div>');
     var all = [], wait = [];
     var draw = function () {
       var w0 = RW.week, days = []; for (var i = 0; i < 7; i++) days.push(addDays(w0, i));
@@ -1568,7 +1568,7 @@
   var LB = { cat: '', q: '' };
   function viewLabor() {
     var a = A(), esc = a.esc, M = money(), own = a.S.owner;
-    a.shell('atelier', '<div class="stack">' + nav('main-oeuvre') + '<div class="head"><div><h1>Main d\'œuvre</h1><div class="muted">Les prestations que vous facturez sans stock : main d\'œuvre, diagnostic, pose…</div></div>' + (own ? '<button class="btn" id="lbN">' + a.I.plus + 'Nouvelle prestation</button>' : '') + '</div>' +
+    a.shell('atelier', '<div class="stack">' + nav('main-oeuvre') + '<div class="head"><div><h1>Main d\'œuvre</h1><div class="muted">Les prestations que vous facturez sans stock : main d\'œuvre, diagnostic, pose…</div></div>' + (own ? '<button class="btn" id="lbN">' + 'Nouvelle prestation</button>' : '') + '</div>' +
       '<div class="chips" id="lbC"></div><label class="search">' + a.I.search + '<input id="lbQ" type="search" placeholder="Rechercher" value="' + esc(LB.q) + '" aria-label="Rechercher une prestation"></label><div class="card list" id="lbL"><div class="empty">Chargement…</div></div></div>');
     var L = [];
     var draw = function () {
@@ -1600,7 +1600,7 @@
   // ---------- Véhicules ----------
   function viewVehicles(openId) {
     var a = A(), esc = a.esc, q = '';
-    a.shell('atelier', '<div class="stack">' + nav('vehicules') + '<div class="head"><div><h1>Véhicules</h1><div class="muted">Les véhicules des clients, avec leurs passages à l\'atelier.</div></div>' + (canWork() || money() ? '<button class="btn" id="veN">' + a.I.plus + 'Ajouter un véhicule</button>' : '') + '</div>' +
+    a.shell('atelier', '<div class="stack">' + nav('vehicules') + '<div class="head"><div><h1>Véhicules</h1><div class="muted">Les véhicules des clients, avec leurs passages à l\'atelier.</div></div>' + (canWork() || money() ? '<button class="btn" id="veN">' + 'Ajouter un véhicule</button>' : '') + '</div>' +
       '<label class="search">' + a.I.search + '<input id="veQ" type="search" placeholder="Immatriculation, modèle, propriétaire, chauffeur" aria-label="Rechercher un véhicule"></label><div class="card" id="veL"><div class="empty">Chargement…</div></div></div>');
     var V = [], R = [], vpf = null;
     var draw = function () {
@@ -1650,7 +1650,7 @@
   // ---------- Intervenants : les mécaniciens, électriciens et carrossiers ----------
   function viewMechs() {
     var a = A(), esc = a.esc, W = canWork() || a.S.owner, fl = 'tous';
-    a.shell('atelier', '<div class="stack">' + nav('intervenants') + '<div class="head"><div><h1>Intervenants</h1><div class="muted">Les mécaniciens, électriciens et carrossiers de l\'atelier, avec l\'historique de leurs interventions.</div></div>' + (W ? '<button class="btn" id="mN">' + a.I.plus + 'Ajouter un intervenant</button>' : '') + '</div>' +
+    a.shell('atelier', '<div class="stack">' + nav('intervenants') + '<div class="head"><div><h1>Intervenants</h1><div class="muted">Les mécaniciens, électriciens et carrossiers de l\'atelier, avec l\'historique de leurs interventions.</div></div>' + (W ? '<button class="btn" id="mN">' + 'Ajouter un intervenant</button>' : '') + '</div>' +
       '<div class="chips" id="mF"><button class="chip on" data-f="tous">Tous</button><button class="chip" data-f="actif">Actifs</button><button class="chip" data-f="inactif">Inactifs</button></div><div class="card" id="mL"><div class="empty">Chargement…</div></div></div>');
     var Mx = [], R = [];
     var draw = function () {
@@ -1699,7 +1699,7 @@
     a.shell('atelier', '<div class="stack">' + nav('vente') + '<div class="head"><div><h1>Vente de services</h1><div class="muted">Choisissez le client et les prestations : la facture est émise et encaissée à l\'enregistrement.</div></div><a class="btn ghost" href="#/atelier/factures">Factures de services</a></div>' +
       '<div class="at-grid"><div class="stack"><div class="card"><div class="card-h">Client</div><div style="padding:0 14px 12px"><label class="field"><span>Client *</span><input class="input" id="vC" list="vCL" placeholder="Rechercher par nom ou téléphone"><datalist id="vCL"></datalist></label><div class="grid2f"><label class="field"><span>Téléphone</span><input class="input" id="vT" type="tel" maxlength="25"></label><label class="field"><span>Véhicule (facultatif)</span><input class="input" id="vP" maxlength="15" style="text-transform:uppercase" placeholder="Immatriculation"></label></div></div></div>' +
       '<div class="card"><div class="card-h">Prestations</div><div style="padding:0 14px"><div class="chips" id="vK"></div><label class="search">' + a.I.search + '<input id="vQ" type="search" placeholder="Chercher une prestation" aria-label="Chercher une prestation"></label></div><div class="list at-pick" id="vL"><div class="empty">Chargement…</div></div>' +
-      '<div style="padding:8px 14px"><button class="btn sm ghost" id="vNew">+ Nouvelle prestation (hors catalogue)</button></div></div>' +
+      '<div style="padding:8px 14px"><button class="btn sm ghost" id="vNew">Autre prestation (hors liste)</button></div></div>' +
       '<div class="card"><div class="card-h">Lignes de la vente</div><div id="vS"></div></div></div>' +
       '<div class="stack"><div class="card"><div class="card-h">Récapitulatif</div><div style="padding:0 14px 14px"><div class="field"><span>Société qui facture</span><div class="seg" id="vCo">' + Object.keys(CO).map(function (k) { return '<button type="button" data-co="' + k + '"' + (k === 'SA' ? ' class="on"' : '') + '><b>' + k + '</b> ' + esc(CO[k].name) + '</button>'; }).join('') + '</div></div><div class="list" id="vR"></div>' + payFields(0) + '<button class="btn full" id="vGo">Encaisser</button><button class="btn ghost full" id="vClr">Vider la vente</button></div></div></div></div></div>');
     var $ = function (i) { return document.getElementById(i); };
@@ -1758,7 +1758,7 @@
   }
   function viewServiceInvoices() {
     var a = A(), esc = a.esc, per = 'tout', from = '', to = '', q = '', fpf = null;
-    a.shell('atelier', '<div class="stack">' + nav('factures') + '<div class="head"><div><h1>Factures de services</h1><div class="muted">Les ventes de prestations encaissées depuis « Vente de services ».</div></div><a class="btn" href="#/atelier/vente">' + a.I.plus + 'Nouvelle vente</a></div>' +
+    a.shell('atelier', '<div class="stack">' + nav('factures') + '<div class="head"><div><h1>Factures de services</h1><div class="muted">Les ventes de prestations encaissées depuis « Vente de services ».</div></div><a class="btn" href="#/atelier/vente">' + 'Nouvelle vente</a></div>' +
       '<div class="chips" id="fP"><button class="chip on" data-p="tout">Toutes les dates</button><button class="chip" data-p="0">Aujourd\'hui</button><button class="chip" data-p="1">Hier</button><button class="chip" data-p="2">Avant-hier</button><button class="chip" data-p="perso">Choisir des dates</button></div>' +
       '<div class="grid2f" id="fDt" hidden><label class="field"><span>Du</span><input class="input" type="date" id="fA"></label><label class="field"><span>Au</span><input class="input" type="date" id="fB"></label></div>' +
       '<label class="search">' + a.I.search + '<input id="fQ" type="search" placeholder="Numéro, client, vendeur" aria-label="Rechercher une facture"></label><div class="card" id="fL"><div class="empty">Chargement…</div></div></div>');

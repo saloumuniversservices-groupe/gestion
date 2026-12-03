@@ -123,7 +123,7 @@
         (inCart ? '<div class="item small"><span class="grow muted">Déjà dans le panier</span><span>' + a.fmt(inCart) + '</span></div>' : '') + '</div>' +
       (full ? '<div class="cd-full">Tout le stock disponible est déjà dans le panier.</div>' : '') +
       (out || full ? '' : '<div class="cd-q"><span class="grow">Quantité</span><div class="qty"><button type="button" class="icon-btn" id="cdM" aria-label="Moins">−</button><input class="qv" id="cdN" type="number" inputmode="decimal" step="any" min="0"' + (left !== null ? ' max="' + left + '"' : '') + ' value="' + (left !== null && left < 1 ? left : 1) + '" aria-label="Quantité" style="width:64px;text-align:center;border:0;background:none;font:inherit"><button type="button" class="icon-btn" id="cdP" aria-label="Plus">+</button></div></div>' + (left !== null ? '<div class="small muted" id="cdMax" style="text-align:right;margin-top:-6px">maximum ' + a.fmt(left) + '</div>' : '')) +
-      '<div class="cd-bt">' + (out || full ? '' : '<button class="btn full" id="cdAdd">' + (a.I.plus || '') + 'Ajouter au panier</button>') + '<button class="btn ghost full" id="cdClose">Fermer</button></div>',
+      '<div class="cd-bt">' + (out || full ? '' : '<button class="btn full" id="cdAdd">' + 'Ajouter au panier</button>') + '<button class="btn ghost full" id="cdClose">Fermer</button></div>',
       function (el, close) {
         el.querySelector('#cdClose').onclick = function () { close(); };
         var n = el.querySelector('#cdN'); if (!n) return;

@@ -135,7 +135,7 @@
   }
   function photoCard(ph, empty) {
     var a = A(), esc = a.esc; ph = ph || [];
-    return '<div class="card"><div class="card-h"><span>Photos et papiers <span class="muted small">' + ph.length + '</span></span><label class="btn sm" style="cursor:pointer">' + a.I.plus + 'Ajouter<input type="file" id="phIn" accept="image/*" multiple hidden></label></div>' +
+    return '<div class="card"><div class="card-h"><span>Photos et papiers <span class="muted small">' + ph.length + '</span></span><label class="btn sm" style="cursor:pointer">' + 'Ajouter des photos<input type="file" id="phIn" accept="image/*" multiple hidden></label></div>' +
       (ph.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;padding:12px">' + ph.map(function (x) { return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener"><img src="' + esc(x.url) + '" alt="Photo" loading="lazy" style="width:100%;height:96px;object-fit:cover;border-radius:8px;display:block"></a>'; }).join('') + '</div>' : '<div class="empty">' + empty + '</div>') +
       '<div class="small muted" id="phSt" style="padding:0 14px 10px"></div></div>';
   }
@@ -162,7 +162,7 @@
   window.SU_VIEWS.achatsent = function () {
     var a = A(), esc = a.esc, buys = [];
     if (!allowed()) return locked();
-    a.shell('achatsent', '<div class="stack"><div class="head"><div><h1>Achats pour l\'entreprise</h1><div class="muted">Ce que l\'entreprise achète pour travailler, pas pour revendre : outils, caméras, ordinateurs, tenues, aménagement. Rien de tout cela n\'entre dans le stock à vendre.</div></div><button class="btn" id="bN">' + a.I.plus + 'Nouvel achat</button></div>' +
+    a.shell('achatsent', '<div class="stack"><div class="head"><div><h1>Achats pour l\'entreprise</h1><div class="muted">Ce que l\'entreprise achète pour travailler, pas pour revendre : outils, caméras, ordinateurs, tenues, aménagement. Rien de tout cela n\'entre dans le stock à vendre.</div></div><button class="btn" id="bN">' + 'Nouvel achat</button></div>' +
       '<div id="bK" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px"></div>' +
       '<div class="chips" id="bF">' + [['tous', 'Tous']].concat(Object.keys(KIND).map(function (k) { return [k, KIND[k][0]]; })).map(function (x) { return '<button class="chip' + (bf === x[0] ? ' on' : '') + '" data-f="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<div class="card list" id="bL"><div class="empty">Chargement…</div></div></div>');
@@ -190,7 +190,7 @@
     var a = A(), esc = a.esc, lines = [{ label: '', qty: 1, price: 0 }];
     a.sheet('<h2>Nouvel achat pour l\'entreprise</h2>' +
       '<div class="field"><span>Ce que c\'est</span><div class="roles">' + Object.keys(KIND).map(function (k, i) { return '<label class="choice"><input type="radio" name="bk" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + KIND[k][0] + '</b><span class="small muted" style="display:block">' + KIND[k][1] + '</span></label>'; }).join('') + '</div></div>' +
-      '<div class="at-sec">Articles achetés</div><div id="bLi"></div><button class="btn ghost sm" id="bAdd" type="button">' + a.I.plus + 'Ajouter une ligne</button>' +
+      '<div class="at-sec">Articles achetés</div><div id="bLi"></div><button class="btn ghost sm" id="bAdd" type="button">' + 'Ajouter une ligne</button>' +
       '<div class="item" style="margin-top:8px"><span class="grow"><b>Total</b></span><b style="font-size:17px" id="bTot">0 F</b></div>' +
       '<div class="grid2f">' + inp('bS', 'Fournisseur', '') + '<label class="field"><span>Pour quel lieu</span><select class="input" id="bSi">' + sites().map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="grid2f">' + inp('bD', 'Date', today(), 'type="date"') + inp('bNo', 'Note', '', 'maxlength="160"') + '</div>' + modeField('bm', true) + '<div data-acct></div>' +
@@ -275,7 +275,7 @@
     if (arg) return viewAsset(arg);
     var a = A(), esc = a.esc, L = [];
     a.shell('patrimoine', '<div class="stack"><div class="head"><div><h1>Patrimoine de l\'entreprise</h1><div class="muted">Ce que l\'entreprise possède pour travailler et s\'agrandir : terrains, bâtiments, matériel. Ce n\'est pas du stock à vendre, mais un bien peut être vendu un jour.</div></div>' +
-      '<div class="row">' + (a.S.owner ? '<button class="btn ghost" id="pMv">Reprendre les terrains du stock</button>' : '') + '<button class="btn" id="pN">' + a.I.plus + 'Ajouter un bien</button></div></div>' +
+      '<div class="row">' + (a.S.owner ? '<button class="btn ghost" id="pMv">Reprendre les terrains du stock</button>' : '') + '<button class="btn" id="pN">' + 'Ajouter un bien</button></div></div>' +
       '<div id="pK" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px"></div>' +
       '<div class="chips" id="pF">' + [['tous', 'Tous les biens gardés'], ['terrain', 'Terrains'], ['batiment', 'Bâtiments'], ['materiel', 'Matériel'], ['vendu', 'Vendus']].map(function (x) { return '<button class="chip' + (af === x[0] ? ' on' : '') + '" data-f="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<div class="card list" id="pL"><div class="empty">Chargement…</div></div></div>');
@@ -348,7 +348,7 @@
       var h = '<div class="stack"><div class="head"><div><h1>' + esc(x.name || AK[x.kind]) + (x.qty > 1 ? ' × ' + a.fmt(x.qty) : '') + '</h1><div class="muted">' + esc(x.no || '') + ' · ' + AK[x.kind] + (x.place ? ' · ' + esc(x.place) : '') + (x.area ? ' · ' + esc(x.area) : '') + ' · ' + esc(x.site || '') + '</div></div>' +
         '<div class="row"><span class="badge ' + (off ? 'out' : sold ? 'warn' : 'ok') + '">' + (off ? 'Annulé' : sold ? 'Vendu' : 'Gardé') + '</span>' + (off ? '' : '<button class="btn ghost sm" id="pE">Modifier</button>') + '</div></div>';
       if (x.note) h += '<div class="small muted">' + esc(x.note) + '</div>';
-      h += '<div class="card"><div class="card-h"><span>Ce que le bien a coûté</span>' + (off || sold ? '' : '<button class="btn sm" id="pFee">' + a.I.plus + 'Ajouter un frais</button>') + '</div><div class="list">' +
+      h += '<div class="card"><div class="card-h"><span>Ce que le bien a coûté</span>' + (off || sold ? '' : '<button class="btn sm" id="pFee">' + 'Ajouter un frais</button>') + '</div><div class="list">' +
         row('Prix d\'achat' + (x.buyDate ? ' · ' + frD(x.buyDate) : '') + (x.seller ? ' · ' + esc(x.seller) : ''), F(s.buy)) +
         row('Origine', esc(ORIGIN[x.origin] || '') + (x.srcNo ? ' ' + esc(x.srcNo) : '')) +
         (x.fees || []).map(function (f) { return '<div class="item"><span class="grow muted">' + esc(f.label) + ' · ' + frD(f.date) + ' · ' + (MODES[f.mode] || '') + '</span><span>' + F(f.amount) + '</span>' + (off || sold ? '' : '<button class="x-btn btn-retirer" data-fx="' + esc(f.id) + '" aria-label="Enlever ce frais">Retirer</button>') + '</div>'; }).join('') +

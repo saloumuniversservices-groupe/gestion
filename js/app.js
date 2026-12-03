@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '371'; window.SU_V = APP_V;
+  var APP_V = '372'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -1071,7 +1071,7 @@
       return '<div class="item"><div class="avatar own">' + esc(initials(OWNERS[e].name)) + '</div><div class="grow"><div class="ellipsis"><b>' + esc(OWNERS[e].name) + '</b></div><div class="small muted ellipsis">' + esc(e) + '</div></div><span class="badge">' + esc(OWNERS[e].title) + '</span></div>';
     }).join('');
     shell('equipe',
-      '<div class="stack"><div class="head"><div><h1>Équipe</h1><div class="muted">Les personnes qui ont accès au logiciel, et leur tâche.</div></div><button class="btn" id="invBtn">' + I.plus + 'Inviter une personne</button></div>' +
+      '<div class="stack"><div class="head"><div><h1>Équipe</h1><div class="muted">Les personnes qui ont accès au logiciel, et leur tâche.</div></div><button class="btn" id="invBtn">' + 'Inviter une personne</button></div>' +
       '<div class="label">Propriétaires · voient tout</div><div class="card list">' + own + '</div>' +
       '<div class="label">Gestionnaires</div>' +
       '<label class="search">' + I.search + '<input id="tq" type="search" placeholder="Chercher un nom, un e-mail, une tâche" aria-label="Chercher dans l\'équipe" value="' + esc(S.teamQuery) + '"></label>' +

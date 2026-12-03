@@ -101,7 +101,7 @@
       '<div class="small" style="margin:6px 0"><b>' + (rep ? '3' : '2') + '. Pièces et main-d\'œuvre</b></div>' +
       '<div class="field"><span>Société *</span><div class="seg co-seg" id="vCo">' + ['SA', 'SUNUS'].map(function (k) { return '<button type="button" data-co="' + k + '" class="' + ((d && d.company || 'SA') === k ? 'on' : '') + '">' + (k === 'SA' ? 'Saloum Automobile<br><small>sans TVA</small>' : 'SUNS Groupe<br><small>TVA 18 %</small>') + '</button>'; }).join('') + '</div></div>' +
       '<label class="search">' + a.I.search + '<input id="vQ" type="search" autocomplete="off" placeholder="Ajouter une pièce ou un service"></label>' + (a.sortBar ? a.sortBar('pieces') : '') + '<div class="list card" id="vR" hidden></div>' +
-      '<button type="button" class="btn ghost sm" id="vFree" style="width:max-content">' + a.I.plus + 'Ligne libre (main d\'œuvre, diagnostic…)</button>' +
+      '<button type="button" class="btn ghost sm" id="vFree" style="width:max-content">' + 'Ajouter main d\'œuvre ou diagnostic</button>' +
       '<div class="card list" id="vL"></div><div class="card kpi" style="text-align:center"><div class="t">Total du devis</div><div class="v" id="vT">0 F</div></div>' +
       '<label class="field"><span>Valable (jours)</span><input class="input" id="vD" type="number" min="1" max="90" value="' + (d && d.validDays || 40) + '"></label>' +
       '<button class="btn full" id="vGo">Enregistrer le devis</button></div>',

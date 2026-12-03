@@ -73,7 +73,7 @@
     var a = A(), esc = a.esc, db = a.db, staff = [], slips = [], advs = [], month = today().slice(0, 7), F = function (n) { return a.fmt(n) + ' F'; };
     if (!allowed()) return a.shell('paie', '<div class="card"><div class="empty">Réservé au gérant.</div></div>');
     a.shell('paie', '<div class="stack"><div class="head"><div><h1>Salaires</h1><div class="muted">Les employés, leurs avances et leurs salaires. Tout est calculé tout seul ; chaque paiement sort d\'un compte de caisse.</div></div>' +
-      '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" id="pyAdv">' + a.I.plus + 'Avance</button><button class="btn" id="pyEmp">' + a.I.plus + 'Employé</button></div></div>' +
+      '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" id="pyAdv">' + 'Donner une avance</button><button class="btn" id="pyEmp">' + 'Nouvel employé</button></div></div>' +
       (a.S.owner ? '<label class="card" style="display:flex;gap:10px;align-items:center;padding:12px 14px;cursor:pointer"><input type="checkbox" id="pyOpt"' + ((window.SU_OPTS || {}).payComptable === true ? ' checked' : '') + '><span class="grow"><b>Le comptable peut voir et faire la paie</b><div class="small muted">Décoché : seul le gérant voit cette rubrique.</div></span></label>' : '') +
       '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><label class="field" style="margin:0"><span>Mois</span><input class="input" type="month" id="pyM" value="' + month + '"></label></div>' +
       '<div id="pyK" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px"></div>' +
@@ -145,7 +145,7 @@
     var slipSheet = function (st) {
       var oa = openAdv(st), adv = sum(oa, function (x) { return x.amount; }), tasks = st.type === 'tache' ? [{ label: '', amount: 0 }] : [];
       a.sheet('<h2>Paie de ' + esc(st.name) + '</h2><div class="small muted">' + esc(frM(month)) + ' · ' + TYPES[st.type || 'mois'] + '</div>' +
-        (st.type === 'tache' ? '<div class="field"><span>Travaux faits</span><div id="sT"></div><button type="button" class="btn sm ghost" id="sAdd">' + a.I.plus + 'Ajouter un travail</button></div>' : inp('sB', 'Salaire du mois (F)', st.salary || 0, 'type="number" inputmode="numeric" min="0"')) +
+        (st.type === 'tache' ? '<div class="field"><span>Travaux faits</span><div id="sT"></div><button type="button" class="btn sm ghost" id="sAdd">' + 'Ajouter un travail</button></div>' : inp('sB', 'Salaire du mois (F)', st.salary || 0, 'type="number" inputmode="numeric" min="0"')) +
         '<div class="grid2f">' + inp('sP', 'Prime (F)', '', 'type="number" inputmode="numeric" min="0" placeholder="0"') + inp('sR', 'Retenue (F)', '', 'type="number" inputmode="numeric" min="0" placeholder="0 · absence, casse…"') + '</div>' +
         inp('sN', 'Note', '', 'maxlength="120"') + '<div class="card list" id="sC"></div><button class="btn full" id="sOk" style="margin-top:10px">Enregistrer la fiche</button>', function (el, close) {
           var q = function (i) { return el.querySelector('#' + i); }, busy = false;

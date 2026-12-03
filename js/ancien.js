@@ -237,7 +237,7 @@
   /* Page « Toutes les ventes » : chaque facture depuis 2024, avec les retours. */
   window.SU_VIEWS.ventes = function () {
     var a = A();
-    a.shell('ventes', '<div class="stack"><div class="head"><div><h1>Toutes les ventes</h1><div class="muted">Chaque facture depuis avril 2024, mois par mois. Touchez une ligne pour voir ses articles et ses paiements.</div></div>' + (a.can(['vendeur', 'agro', 'comptable']) ? '<a class="btn" href="#/caisse">' + a.I.plus + 'Nouvelle vente</a>' : '') + '</div><div id="oldH"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
+    a.shell('ventes', '<div class="stack"><div class="head"><div><h1>Toutes les ventes</h1><div class="muted">Chaque facture depuis avril 2024, mois par mois. Touchez une ligne pour voir ses articles et ses paiements.</div></div>' + (a.can(['vendeur', 'agro', 'comptable']) ? '<a class="btn" href="#/caisse">' + 'Nouvelle vente</a>' : '') + '</div><div id="oldH"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
     history(document.getElementById('oldH'), [['sales', 'Ventes'], ['rs', 'Retours de ventes']], { title: 'Ventes', native: nativeSales });
   };
   /* Page « Ajustements de stock » : toutes les corrections de stock depuis 2024. */

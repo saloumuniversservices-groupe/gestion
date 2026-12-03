@@ -39,7 +39,7 @@
     if (arg) return viewPurchase(arg);
     var a = A(), esc = a.esc, f = 'ouverts';
     a.shell('achats', '<div class="stack"><div class="head"><div><h1>Achats et fournisseurs</h1><div class="muted">Commandes aux fournisseurs, réceptions, dettes et paiements.</div></div><div class="row">' +
-      '<a class="btn ghost" href="#/achats/fournisseurs">Fournisseurs</a>' + ((window.SU_OPTS || {}).reorder !== false ? '<a class="btn ghost" href="#/achats/commander">À commander</a>' : '') + (canBuy() ? '<button class="btn" id="aNew">' + a.I.plus + 'Nouvel achat</button>' : '') + '</div></div>' +
+      '<a class="btn ghost" href="#/achats/fournisseurs">Fournisseurs</a>' + ((window.SU_OPTS || {}).reorder !== false ? '<a class="btn ghost" href="#/achats/commander">À commander</a>' : '') + (canBuy() ? '<button class="btn" id="aNew">' + 'Nouvel achat</button>' : '') + '</div></div>' +
       '<div class="grid4" id="aK"></div>' +
       '<div class="chips" id="aF">' + [['ouverts', 'À recevoir ou à payer'], ['commandee', 'À recevoir'], ['dette', 'À payer'], ['tous', 'Tous']].map(function (c) { return '<button class="chip' + (f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       '<div class="card list" id="aList"><div class="empty">Chargement…</div></div></div>');
@@ -71,7 +71,7 @@
     var a = A(), esc = a.esc, lines = [], prods = (window.SU_STOCK && window.SU_STOCK._cache) || [];
     var S = window.SU_STOCK, sites = S && S.SITES.length ? S.SITES : ['Principal'];
     a.sheet('<h2>Nouvel achat</h2>' +
-      '<label class="field"><span>Fournisseur</span><div class="row"><select class="input" id="pS"><option value="">— Choisir —</option>' + supplierOptions(D) + '</select><button class="btn ghost sm" type="button" id="pSN">+ Nouveau</button></div></label>' +
+      '<label class="field"><span>Fournisseur</span><div class="row"><select class="input" id="pS"><option value="">— Choisir —</option>' + supplierOptions(D) + '</select><button class="btn ghost sm" type="button" id="pSN">Nouveau fournisseur</button></div></label>' +
       '<label class="field"><span>Ajouter un produit</span><input class="input" id="pQ" list="pDL" placeholder="Nom ou référence du produit"><datalist id="pDL"></datalist></label>' +
       '<div class="card list" id="pL"><div class="empty">Aucun article.</div></div>' +
       '<div class="grid2f"><label class="field"><span>Livré à</span><select class="input" id="pSite">' + sites.map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') + '</select></label>' +
@@ -305,7 +305,7 @@
   }
   function viewSuppliers() {
     var a = A(), esc = a.esc;
-    a.shell('achats', '<div class="stack"><a href="#/achats" class="small">‹ Achats</a><div class="head"><h1>Fournisseurs</h1>' + (canBuy() ? '<button class="btn" id="fN">' + a.I.plus + 'Nouveau fournisseur</button>' : '') + '</div><div class="card list" id="fL"><div class="empty">Chargement…</div></div></div>');
+    a.shell('achats', '<div class="stack"><a href="#/achats" class="small">‹ Achats</a><div class="head"><h1>Fournisseurs</h1>' + (canBuy() ? '<button class="btn" id="fN">' + 'Nouveau fournisseur</button>' : '') + '</div><div class="card list" id="fL"><div class="empty">Chargement…</div></div></div>');
     var b = document.getElementById('fN'); if (b) b.onclick = function () { supplierSheet(null); };
     watchPurchases(function (D) {
       var due = {}; D.pur.forEach(function (p) { due[p.supplierId] = (due[p.supplierId] || 0) + p.left; });
@@ -335,7 +335,7 @@
   function myAct() { var a = A(); return a.can(['atelier']) && !a.can(['agro']) ? 'auto' : a.can(['agro']) && !a.can(['atelier']) ? 'agro' : ''; }
   window.SU_VIEWS.depenses = function () {
     var a = A(), esc = a.esc, month = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()).slice(0, 7);
-    a.shell('depenses', '<div class="stack"><div class="head"><div><h1>Dépenses</h1><div class="muted">Loyer, carburant, électricité… avec la photo du reçu. Les salaires sont dans la rubrique Salaires.</div></div>' + (canExp() ? '<button class="btn" id="eN">' + a.I.plus + 'Nouvelle dépense</button>' : '') + '</div>' +
+    a.shell('depenses', '<div class="stack"><div class="head"><div><h1>Dépenses</h1><div class="muted">Loyer, carburant, électricité… avec la photo du reçu. Les salaires sont dans la rubrique Salaires.</div></div>' + (canExp() ? '<button class="btn" id="eN">' + 'Nouvelle dépense</button>' : '') + '</div>' +
       '<div class="chips" id="eA">' + [['tout', 'Toutes']].concat(Object.keys(SU_ACTS).map(function (k) { return [k, SU_ACTS[k]]; })).map(function (c) { return '<button class="chip' + (expAct === c[0] ? ' on' : '') + '" data-a="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       '<label class="row small muted">Mois : <input class="input sm-input" type="month" id="eM" value="' + month + '"></label>' +
       '<div class="grid4" id="eK"></div><div class="card list" id="eL"><div class="empty">Chargement…</div></div></div>');
