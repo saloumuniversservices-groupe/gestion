@@ -385,5 +385,27 @@
       sections: ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'].filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), total: X.ttc, paid: 0, left: X.ttc });
   }
 
-  window.SU_DOCS = { statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, openFor: openFor, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
+  /* Rapport en PDF (Rapports, tableau de bord…) : titre, période, chiffres clés, puis un tableau sur plusieurs pages si besoin.
+     o = { name, period, kpis: [[nom, valeur]], head: [colonnes], rows: [[cellules]] } ; la 1re colonne est le texte, les autres sont alignées à droite. */
+  function report(o) {
+    return base({ title: 'RAPPORT', no: '' }).then(function (g) {
+      var doc = g.doc, L = g.L, R = g.R, W = g.W, n = (o.head || []).length, cw = n > 1 ? Math.min(30, (W - 70) / (n - 1)) : 0, x1 = R - cw * (n - 1);
+      g.font('bold', 14, INK); g.txt(o.name || 'Rapport', L, g.y); g.y += 6;
+      if (o.period) { g.font('normal', 9.5, MID); g.txt(o.period, L, g.y); g.y += 7; } else g.y += 2;
+      var k = o.kpis || []; if (k.length) { var bw = (W - (k.length - 1) * 4) / k.length;
+        k.forEach(function (x, i) { var bx = L + i * (bw + 4); g.col('setFillColor', SOFT); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(bx, g.y, bw, 16, 2, 2, 'FD'); g.font('normal', 8, MID); g.txt(String(x[0]).toUpperCase(), bx + 4, g.y + 5.5); g.font('bold', 12, INK); g.txt(x[1], bx + 4, g.y + 12.5); });
+        g.y += 23; }
+      var head = function () { g.col('setFillColor', INK); doc.roundedRect(L, g.y - 5, W, 8, 1.5, 1.5, 'F'); g.font('bold', 8.5, WHITE); (o.head || []).forEach(function (h, i) { if (!i) g.txt(h, L + 3, g.y); else g.txt(h, x1 + cw * i - 2, g.y, { align: 'right' }); }); g.y += 7; };
+      if (n) head();
+      (o.rows || []).forEach(function (r, j) {
+        g.font('normal', 9, INK); var lines = doc.splitTextToSize(g.T(r[0]), x1 - L - 6).slice(0, 3), h = lines.length * 4.2 + 2.4;
+        g.room(h, head, 270); if (j % 2 === 0) { g.col('setFillColor', SOFT); doc.rect(L, g.y - 4.2, W, h, 'F'); }
+        g.txt(lines, L + 3, g.y); r.slice(1).forEach(function (c, i) { g.font(i === r.length - 2 ? 'bold' : 'normal', 9, INK); g.txt(String(c == null ? '' : c), x1 + cw * (i + 1) - 2, g.y, { align: 'right' }); });
+        g.y += h;
+      });
+      if (!(o.rows || []).length) { g.font('italic', 9.5, MID); g.txt('Aucune ligne pour cette période.', L + 3, g.y + 2); g.y += 8; }
+      g.y += 4; return g.finish(o.name || 'Rapport');
+    });
+  }
+  window.SU_DOCS = { report: report, statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, openFor: openFor, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
 })();

@@ -190,6 +190,9 @@
       get().then(function (pdf) {
         if (w === 'pdf') { D2.saveBlob(pdf, fname); a.toast('PDF enregistré dans le téléphone'); }
         else if (w === 'print') printPdf(pdf, fname);
+        else if (w === 'wa' && !phone) { /* un rapport : pas de client, on choisit soi-même à qui l'envoyer */
+          var f0 = new File([pdf], fname, { type: 'application/pdf' }); if (navigator.canShare && navigator.canShare({ files: [f0] })) return navigator.share({ files: [f0], title: fname.replace(/\.pdf$/, ''), text: msg }).catch(function () {});
+          D2.saveBlob(pdf, fname); a.toast('PDF enregistré : joignez-le dans WhatsApp'); window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener'); }
         else if (w === 'wa') return D2.share(pdf, fname, msg, phone);
         else { var file = new File([pdf], fname, { type: 'application/pdf' }); if (navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: fname.replace(/\.pdf$/, '') }).catch(function () {}); D2.saveBlob(pdf, fname); a.toast('Ce téléphone ne sait pas partager : PDF enregistré'); }
       }).then(end, function () { end(); a.toast('PDF impossible pour le moment, réessayez'); });
@@ -204,11 +207,11 @@
   }
   /* PDF d'une facture de l'ancien logiciel (mêmes couleurs et même mise en page que les nouvelles). */
   function oldPdf(r) {
-    var a = A(), L = r.L || [], d = new Date(String(r.date || '').replace(' ', 'T')), num = function (v) { return +v || 0; };
+    var a = A(), L = r.L || [], m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(r.date || '')), d = m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : null, num = function (v) { return +v || 0; };
     var rows = L.map(function (l) { var q = num(l.quantity), pu = num(l.pu), t = l.total != null ? num(l.total) : q * pu; return [l.name || 'Article', a.fmt(q) + ' × ' + a.fmt(pu), Math.round(t), l.code ? 'Réf. ' + l.code : '']; });
     var secs = [{ title: 'Pièces', rows: rows }]; if (num(r.discount)) secs.push({ title: 'Remise', rows: [['Remise', '', -num(r.discount), '']] });
     var tot = num(r.GrandTotal), paid = r.paid_amount != null ? num(r.paid_amount) : tot - num(r.due);
-    return window.SU_DOCS.invoice({ no: r.Ref || '', date: isNaN(d) ? null : d, client: { name: r.client_name || '', phone: r.client_tele || '' }, sections: secs, fee: num(r.shipping), total: tot, paid: Math.min(paid, tot), mode: '', left: Math.max(0, num(r.due)), previous: [] });
+    return window.SU_DOCS.invoice({ no: r.Ref || '', date: d, client: { name: r.client_name || '', phone: r.client_tele || '' }, sections: secs, fee: num(r.shipping), total: tot, paid: Math.min(paid, tot), mode: '', left: Math.max(0, num(r.due)), previous: [] });
   }
   function saleSheet(s) {
     var a = A(), esc = a.esc, F = function (v) { return a.fmt(Math.round(v || 0)) + ' F'; }, cl = s.client || {}, C = window.SU_COMPANY || {};

@@ -1379,3 +1379,4 @@ html[data-theme=dark] .content:has(.db-top) .topbar .gs-menu{filter:invert(1) hu
 .gs:empty{display:none}
 .gs-in.pg-in .icon-btn{width:30px;height:30px;min-width:30px;margin:0 -4px 0 0;flex:none}
 .gs-in.pg-in .kbd{display:none}
+@media (min-width:901px){.gs.pg{max-width:520px;flex:1}}

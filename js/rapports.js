@@ -14,7 +14,11 @@
     a.shell('rapports', '<div class="stack"><div class="head"><div><h1>Rapports</h1><div class="muted">Calculés tout seuls avec les ventes du nouveau logiciel et les prix d\'achat.</div></div></div>' +
       '<div class="chips">' + T.map(function (t) { return '<a class="chip' + (tab === t[0] ? ' on' : '') + '" href="#/rapports/' + t[0] + '">' + t[1] + '</a>'; }).join('') + '</div>' +
       '<label class="row small muted" style="gap:8px">Période : <select class="input sm-input" id="rP">' + [['7', '7 derniers jours'], ['30', '30 derniers jours'], ['90', '3 derniers mois'], ['365', '12 derniers mois']].map(function (p) { return '<option value="' + p[0] + '"' + (per === p[0] ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select></label>' +
-      '<div class="grid4" id="rK"><div class="card"><div class="empty">Calcul…</div></div></div><div class="card" id="rB"></div></div>');
+      '<div id="rDoc"></div><div class="grid4" id="rK"><div class="card"><div class="empty">Calcul…</div></div></div><div class="card" id="rB"></div></div>');
+    /* Les quatre petits boutons du rapport (PDF, Imprimer, WhatsApp, Partager), prêts dès que le calcul est fini. */
+    var rep = null, perL = { '7': '7 derniers jours', '30': '30 derniers jours', '90': '3 derniers mois', '365': '12 derniers mois' }[per] || '';
+    var docs = function () { var b = document.getElementById('rDoc'), F = window.SU_FIND; if (!b || !F || !window.SU_DOCS || !rep) return; b.innerHTML = F.docBar(); var t = T.filter(function (x) { return x[0] === tab; })[0][1];
+      F.bindDocBar(b, function () { return window.SU_DOCS.report(rep); }, 'Rapport-' + t.replace(/[^\wÀ-ÿ]+/g, '-') + '.pdf', 'Rapport : ' + t + ' (' + perL + ').\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe'), ''); };
     document.getElementById('rP').onchange = function () { per = this.value; window.SU_VIEWS.rapports(); };
     var since = dayKey(new Date(Date.now() - (+per) * 864e5)), db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
     Promise.all([get(db.collection('sales').where('day', '>=', since)), get(SU_DATA.products), get(SU_DATA.priv), get(db.collection('returns'))]).then(function (r) {
@@ -37,21 +41,27 @@
       document.getElementById('rK').innerHTML = '<div class="card kpi"><div class="t">Ventes</div><div class="v">' + a.fmt(ca) + ' F</div><div class="small muted">' + sales.length + ' vente(s)</div></div>' +
         '<div class="card kpi"><div class="t">Coût des pièces</div><div class="v">' + a.fmt(co) + ' F</div></div>' +
         '<div class="card kpi"><div class="t">Bénéfice</div><div class="v ok">' + a.fmt(ca - co) + ' F</div><div class="small muted">marge ' + marg + ' %</div></div>';
+      var F0 = function (v) { return a.fmt(Math.round(v || 0)) + ' F'; }, tName = T.filter(function (x) { return x[0] === tab; })[0][1];
+      rep = { name: tName, period: perL, kpis: [['Ventes', F0(ca)], ['Coût des pièces', F0(co)], ['Bénéfice', F0(ca - co) + ' · ' + marg + ' %']], head: [], rows: [] };
       var el = document.getElementById('rB'), row = function (cells, head) { return '<tr>' + cells.map(function (c, i) { return (head ? '<th' : '<td') + (i ? ' class="n"' : '') + '>' + c + (head ? '</th>' : '</td>'); }).join('') + '</tr>'; };
       if (tab === 'produits') {
         var l = Object.keys(byP).map(function (k) { return byP[k]; }).sort(function (x, y) { return (y.ca - y.cost) - (x.ca - x.cost); });
+        rep.head = ['Produit', 'Qté', 'Ventes', 'Coût', 'Bénéfice']; rep.rows = l.slice(0, 300).map(function (x) { return [x.name + (x.ref ? ' · ' + x.ref : ''), a.fmt(x.qty), F0(x.ca), F0(x.cost), F0(x.ca - x.cost)]; });
         el.innerHTML = (nNo ? '<div class="note warn">' + nNo + ' pièce(s) vendue(s) sans prix d\'achat enregistré : leur bénéfice est compté comme tout le prix. Ajoutez le prix d\'achat dans la fiche du produit.</div>' : '') +
           '<div style="overflow:auto"><table class="jt"><thead>' + row(['Produit', 'Qté', 'Ventes', 'Coût', 'Bénéfice'], true) + '</thead><tbody>' + (l.length ? l.slice(0, 200).map(function (x) { return row([esc(x.name) + (x.ref ? '<div class="small muted">' + esc(x.ref) + '</div>' : ''), a.fmt(x.qty), a.fmt(x.ca), x.svc ? '—' : a.fmt(x.cost), '<b>' + a.fmt(x.ca - x.cost) + '</b>']); }).join('') : '<tr><td colspan="5" class="muted">Aucune vente sur cette période.</td></tr>') + '</tbody></table></div>';
       } else if (tab === 'clients') {
         var c2 = Object.keys(byC).map(function (k) { return byC[k]; }).sort(function (x, y) { return (y.ca - y.cost) - (x.ca - x.cost); });
+        rep.head = ['Client', 'Ventes', 'Montant', 'Bénéfice']; rep.rows = c2.slice(0, 300).map(function (x) { return [x.name, a.fmt(x.n), F0(x.ca), F0(x.ca - x.cost)]; });
         el.innerHTML = '<div style="overflow:auto"><table class="jt"><thead>' + row(['Client', 'Ventes', 'Montant', 'Bénéfice'], true) + '</thead><tbody>' + (c2.length ? c2.slice(0, 200).map(function (x) { return row([x.key ? '<a href="#/clients/' + esc(x.key) + '">' + esc(x.name) + '</a>' : esc(x.name), x.n, a.fmt(x.ca), '<b>' + a.fmt(x.ca - x.cost) + '</b>']); }).join('') : '<tr><td colspan="4" class="muted">Aucune vente sur cette période.</td></tr>') + '</tbody></table></div>';
       } else {
         var sold = {}; sales.forEach(function (s) { (s.items || []).forEach(function (i) { if (i.pid) sold[i.pid] = 1; }); });
         var d = r[1].filter(function (p) { var q = Object.keys(p.stock || {}).reduce(function (t, k) { return t + (+p.stock[k] || 0); }, 0); p._q = q; p._v = q * (cost[p.id] || 0); return p.unit !== 'service' && q > 0 && !sold[p.id]; }).sort(function (x, y) { return y._v - x._v || y._q - x._q; });
         var val = d.reduce(function (t, p) { return t + p._v; }, 0);
+        rep.kpis = [['Produits sans vente', a.fmt(d.length)], ['Valeur d\'achat', F0(val)]]; rep.head = ['Produit', 'En stock', 'Valeur d\'achat', 'Prix de vente']; rep.rows = d.slice(0, 300).map(function (p) { return [p.name, a.fmt(p._q), F0(p._v), p.price ? F0(p.price) : '—']; });
         el.innerHTML = '<div class="note">' + d.length + ' produit(s) en stock sans aucune vente sur la période · valeur d\'achat ' + a.fmt(val) + ' F (quand le prix d\'achat est connu). Pensez à une promotion ou à les mettre en avant sur la boutique.</div>' +
           '<div style="overflow:auto"><table class="jt"><thead>' + row(['Produit', 'En stock', 'Valeur d\'achat', 'Prix de vente'], true) + '</thead><tbody>' + d.slice(0, 300).map(function (p) { return row(['<a href="#/stock/' + esc(p.id) + '">' + esc(p.name) + '</a><div class="small muted">' + esc(p.ref || '') + '</div>', a.fmt(p._q), cost[p.id] ? a.fmt(p._v) : '—', a.fmt(p.price || 0)]); }).join('') + '</tbody></table></div>';
       }
+      docs();
     });
   };
 })();
