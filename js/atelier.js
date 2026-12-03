@@ -123,10 +123,11 @@
       '<div class="card" id="rL"><div class="empty">Chargement…</div></div></div>');
     var all = [];
     mechs().then(function (m) { var s = document.getElementById('rM'); if (s) s.innerHTML += m.map(function (x) { return '<option' + (LF.mech === x.name ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join(''); });
+    var rpf = null;
     var draw = function () {
       var qq = LF.q.trim().toLowerCase();
       var base = all.filter(function (r) {
-        if (qq && [r.no, r.plate, r.brand, r.model, r.clientName, r.phone].join(' ').toLowerCase().indexOf(qq) < 0 && plateN(r.plate).indexOf(plateN(qq)) < 0) return false;
+        if (qq && (rpf ? rpf.hay({ mat: r.plate, cli: [r.clientName, r.phone].join(' '), mod: [r.brand, r.model].join(' '), no: r.no }) : [r.no, r.plate, r.brand, r.model, r.clientName, r.phone].join(' ')).toLowerCase().indexOf(qq) < 0 && !((!rpf || rpf.on('mat')) && plateN(r.plate).indexOf(plateN(qq)) >= 0)) return false;
         var d = r.dateIn || (r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 10) : '');
         if (LF.from && d < LF.from) return false; if (LF.to && d > LF.to) return false;
         if (LF.mech && !((r.lead && r.lead.name === LF.mech) || partsOf(r).concat(laborOf(r)).some(function (x) { return (x.mech || []).indexOf(LF.mech) >= 0; }))) return false;
@@ -151,6 +152,8 @@
       document.querySelectorAll('#rL [data-go]').forEach(function (t) { t.onclick = function () { location.hash = '#/atelier/' + t.dataset.go; }; });
     };
     document.getElementById('rq').oninput = function (e) { LF.q = e.target.value; draw(); };
+    /* Petit filtre avant d'écrire : matricule, client, modèle ou numéro. */
+    rpf = window.SU_FIND ? window.SU_FIND.pageFilter('rq', 'reparations', [['tout', 'Tout'], ['mat', 'Matricule', 'Matricule (ex. AA 508 CV)'], ['cli', 'Client', 'Nom ou téléphone du client'], ['mod', 'Modèle', 'Marque ou modèle'], ['no', 'Numéro', 'Numéro de la réparation']], function () { draw(); }) : null;
     document.getElementById('rM').onchange = function () { LF.mech = this.value; draw(); };
     document.getElementById('rD1').onchange = function () { LF.from = this.value; draw(); };
     document.getElementById('rD2').onchange = function () { LF.to = this.value; draw(); };
@@ -1097,16 +1100,18 @@
     var a = A(), esc = a.esc, q = '';
     a.shell('atelier', '<div class="stack">' + nav('vehicules') + '<div class="head"><div><h1>Véhicules</h1><div class="muted">Les véhicules des clients, avec leurs passages à l\'atelier.</div></div>' + (canWork() || money() ? '<button class="btn" id="veN">' + a.I.plus + 'Ajouter un véhicule</button>' : '') + '</div>' +
       '<label class="search">' + a.I.search + '<input id="veQ" type="search" placeholder="Immatriculation, modèle, propriétaire, chauffeur" aria-label="Rechercher un véhicule"></label><div class="card" id="veL"><div class="empty">Chargement…</div></div></div>');
-    var V = [], R = [];
+    var V = [], R = [], vpf = null;
     var draw = function () {
       var pass = {}, last = {}; R.forEach(function (r) { var k = r.vehicleId || plateN(r.plate); pass[k] = (pass[k] || 0) + 1; var d = r.dateIn || (r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 10) : ''); if (!last[k] || d > last[k]) last[k] = d; });
-      var qq = q.toLowerCase(), l = V.filter(function (v) { return !qq || [v.plate, v.brand, v.model, v.clientName, v.phone, v.driverName, v.driverPhone].join(' ').toLowerCase().indexOf(qq) >= 0; });
+      var qq = q.toLowerCase(), l = V.filter(function (v) { return !qq || (vpf ? vpf.hay({ mat: v.plate, mod: [v.brand, v.model].join(' '), pro: [v.clientName, v.phone].join(' '), chf: [v.driverName, v.driverPhone].join(' '), vin: v.vin }) : [v.plate, v.brand, v.model, v.clientName, v.phone, v.driverName, v.driverPhone, v.vin].join(' ')).toLowerCase().indexOf(qq) >= 0; });
       document.getElementById('veL').innerHTML = l.length ? '<div class="at-scroll"><table class="at-tb"><thead><tr><th>Immatriculation</th><th>Véhicule</th><th>Propriétaire</th><th class="r">Kilométrage</th><th class="r">Passages</th><th>Dernière visite</th></tr></thead><tbody>' + l.map(function (v) {
         return '<tr data-v="' + esc(v.id) + '" class="at-click"><td><span class="plate">' + esc(v.plate || v.id) + '</span></td><td>' + esc([v.brand, v.model].filter(Boolean).join(' ') + (v.year ? ' (' + v.year + ')' : '')) + '<div class="small muted">' + esc([v.fuel, v.engine].filter(Boolean).join(' · ')) + '</div></td><td>' + esc(v.clientName || '') + '<div class="small muted">' + esc(v.phone || '') + '</div>' + (v.driverName ? '<div class="small muted">Chauffeur : ' + esc(v.driverName + (v.driverPhone ? ' ' + v.driverPhone : '')) + '</div>' : '') + '</td><td class="r">' + (v.km ? a.fmt(v.km) + ' km' : '—') + '</td><td class="r">' + (pass[v.id] || 0) + '</td><td>' + (last[v.id] ? fr(last[v.id]) : '—') + '</td></tr>';
       }).join('') + '</tbody></table></div>' : '<div class="empty">Aucun véhicule.</div>';
       document.querySelectorAll('#veL [data-v]').forEach(function (t) { t.onclick = function () { vehicleSheet(V.filter(function (v) { return v.id === t.dataset.v; })[0], R); }; });
     };
     document.getElementById('veQ').oninput = function () { q = this.value; draw(); };
+    /* Petit filtre avant d'écrire : matricule, modèle, propriétaire, chauffeur ou VIN. */
+    vpf = window.SU_FIND ? window.SU_FIND.pageFilter('veQ', 'vehicules', [['tout', 'Tout'], ['mat', 'Matricule', 'Matricule (ex. AA 508 CV)'], ['mod', 'Modèle', 'Marque ou modèle'], ['pro', 'Propriétaire', 'Nom ou téléphone du propriétaire'], ['chf', 'Chauffeur', 'Nom ou téléphone du chauffeur'], ['vin', 'VIN', 'Numéro de châssis (VIN)']], function () { draw(); }) : null;
     var n = document.getElementById('veN'); if (n) n.onclick = function () { vehicleSheet(null, R); };
     var opened = false;
     a.sub(a.live('vehicles').onSnapshot(function (s) { V = []; s.forEach(function (d) { var x = d.data(); x.id = d.id; V.push(x); }); V.sort(function (x, y) { return (y.updatedAt || 0) - (x.updatedAt || 0); }); cache.vehicles = null; draw();
@@ -1249,21 +1254,23 @@
       });
   }
   function viewServiceInvoices() {
-    var a = A(), esc = a.esc, per = 'tout', from = '', to = '', q = '';
+    var a = A(), esc = a.esc, per = 'tout', from = '', to = '', q = '', fpf = null;
     a.shell('atelier', '<div class="stack">' + nav('factures') + '<div class="head"><div><h1>Factures de services</h1><div class="muted">Les ventes de prestations encaissées depuis « Vente de services ».</div></div><a class="btn" href="#/atelier/vente">' + a.I.plus + 'Nouvelle vente</a></div>' +
       '<div class="chips" id="fP"><button class="chip on" data-p="tout">Toutes les dates</button><button class="chip" data-p="0">Aujourd\'hui</button><button class="chip" data-p="1">Hier</button><button class="chip" data-p="2">Avant-hier</button><button class="chip" data-p="perso">Choisir des dates</button></div>' +
       '<div class="grid2f" id="fDt" hidden><label class="field"><span>Du</span><input class="input" type="date" id="fA"></label><label class="field"><span>Au</span><input class="input" type="date" id="fB"></label></div>' +
-      '<label class="search">' + a.I.search + '<input id="fQ" type="search" placeholder="Rechercher" aria-label="Rechercher une facture"></label><div class="card" id="fL"><div class="empty">Chargement…</div></div></div>');
+      '<label class="search">' + a.I.search + '<input id="fQ" type="search" placeholder="Numéro, client, vendeur" aria-label="Rechercher une facture"></label><div class="card" id="fL"><div class="empty">Chargement…</div></div></div>');
     var S = [];
     var draw = function () {
       var t = today(), lo = '', hi = ''; if (per === 'perso') { lo = from; hi = to; } else if (per !== 'tout') { lo = hi = addDays(t, -(+per)); }
-      var qq = q.toLowerCase(), l = S.filter(function (s) { return (!lo || s.day >= lo) && (!hi || s.day <= hi) && (!qq || [s.no, s.client && s.client.name, s.byName].join(' ').toLowerCase().indexOf(qq) >= 0); });
+      var qq = q.toLowerCase(), l = S.filter(function (s) { return (!lo || s.day >= lo) && (!hi || s.day <= hi) && (!qq || (fpf ? fpf.hay({ no: s.no, cli: [s.client && s.client.name, s.client && s.client.phone].join(' '), ven: s.byName }) : [s.no, s.client && s.client.name, s.byName].join(' ')).toLowerCase().indexOf(qq) >= 0); });
       document.getElementById('fL').innerHTML = l.length ? '<div class="at-scroll"><table class="at-tb"><thead><tr><th>Facture</th><th>Client</th><th>Caissier</th><th class="r">Montant TTC</th><th>Statut</th></tr></thead><tbody>' + l.map(function (s) { return '<tr class="at-click" data-s="' + esc(s.id) + '"><td><b>' + esc(s.no) + '</b><div class="small muted">' + fr(s.day) + ' · ' + esc(s.company || 'SA') + '</div></td><td>' + esc((s.client && s.client.name) || '') + '</td><td>' + esc(s.byName || '') + '</td><td class="r"><b>' + a.fmt(s.total) + ' F</b></td><td><span class="badge' + (s.status === 'annulee' ? ' grey' : s.pay === 'credit' ? ' warn' : '') + '">' + (s.status === 'annulee' ? 'Annulée' : s.pay === 'credit' ? 'À crédit' : 'Payée · ' + (MODES[s.pay] || s.pay)) + '</span></td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="empty">Aucune facture de services.</div>';
       document.querySelectorAll('#fL [data-s]').forEach(function (r) { r.onclick = function () { serviceInvoice(S.filter(function (s) { return s.id === r.dataset.s; })[0]); }; });
     };
     document.getElementById('fP').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; per = b.dataset.p; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); document.getElementById('fDt').hidden = per !== 'perso'; draw(); };
     document.getElementById('fA').onchange = function () { from = this.value; draw(); }; document.getElementById('fB').onchange = function () { to = this.value; draw(); };
     document.getElementById('fQ').oninput = function () { q = this.value; draw(); };
+    /* Petit filtre avant d'écrire : numéro, client ou vendeur. */
+    fpf = window.SU_FIND ? window.SU_FIND.pageFilter('fQ', 'factserv', [['tout', 'Tout'], ['no', 'Numéro', 'Numéro de facture'], ['cli', 'Client', 'Nom ou téléphone du client'], ['ven', 'Vendeur', 'Nom du vendeur']], function () { draw(); }) : null;
     a.sub(a.db.collection('sales').where('source', '==', 'service').onSnapshot(function (r) { S = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; S.push(x); }); S.sort(function (x, y) { return (y.day + (y.no || '')).localeCompare(x.day + (x.no || '')); }); draw(); }, function () { document.getElementById('fL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   }
 })();

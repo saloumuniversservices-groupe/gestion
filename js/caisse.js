@@ -32,6 +32,7 @@
       '<div class="tiles" id="cTiles"><div class="empty">Chargement…</div></div></div>' +
       '<aside class="pos-cart card" id="cCart"></aside></div>' +
       '<div class="pos-bar" id="cBar"></div>');
+    var cpf = null;
     var drawTiles = function () {
       var el = document.getElementById('cTiles'); if (!el) return;
       var q = st.q.trim().toLowerCase();
@@ -39,7 +40,7 @@
         var sh = S().catOf(p.cat).shop;
         if (!canSell(p)) return false;
         if (st.shop === 'auto' ? sh !== 'auto' : (st.shop !== 'tout' && p.cat !== st.shop)) return false;
-        return !q || [p.name, p.ref, p.barcode].join(' ').toLowerCase().indexOf(q) >= 0;
+        return !q || (cpf ? cpf.hay({ nom: p.name, ref: p.ref, code: p.barcode }) : [p.name, p.ref, p.barcode].join(' ')).toLowerCase().indexOf(q) >= 0;
       });
       el.innerHTML = l.length ? l.slice(0, 120).map(function (p) {
         var qty = S().qtyAt(p, site()), out = qty !== null && qty <= 0;
@@ -49,6 +50,8 @@
     /* Le « + » ajoute tout de suite ; toucher le reste de la case ouvre la fiche de l'article. */
     document.getElementById('cTiles').onclick = function (e) { var p = e.target.closest('[data-add]'); if (p) { add(p.dataset.add); a.toast('Ajouté au panier'); return; } var b = e.target.closest('[data-id]'); if (b) detailSheet(b.dataset.id); };
     document.getElementById('cTiles').onkeydown = function (e) { if (e.key !== 'Enter' && e.key !== ' ') return; var b = e.target.closest('.tile'); if (b && e.target === b) { e.preventDefault(); detailSheet(b.dataset.id); } };
+    /* Petit filtre avant d'écrire : nom, référence ou code-barres. */
+    cpf = window.SU_FIND ? window.SU_FIND.pageFilter('cq', 'caisse', [['tout', 'Tout'], ['nom', 'Nom', 'Nom du produit'], ['ref', 'Référence', 'Référence du produit'], ['code', 'Code-barres', 'Code-barres (ou scanner)']], function () { drawTiles(); }) : null;
     document.getElementById('cq').oninput = function (e) {
       st.q = e.target.value; drawTiles();
       var exact = products.filter(function (p) { return p.barcode && p.barcode === st.q.trim(); })[0];

@@ -274,5 +274,31 @@
     if (!outBound) { outBound = true; document.addEventListener('pointerdown', function (e) { var m = document.getElementById('gsm'); if (m && !m.hidden && !e.target.closest('.gs')) m.hidden = true; }, true); }
   }
 
-  window.SU_FIND = { html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar };
+  /* ---------- Le même petit filtre dans les recherches des pages ----------
+     pageFilter('pq', 'stock', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la pièce'], …], draw) ajoute « Tout ▾ » dans la case.
+     La page demande ensuite f.hay({ nom: …, ref: … }, [autres textes]) : tout ensemble avec « Tout », sinon seulement le champ choisi.
+     Le choix reste pendant la session (une clé par page). */
+  function pageFilter(id, key, opts, redraw) {
+    var a = A(), esc = a.esc, inp = document.getElementById(id), box = inp && inp.closest('.search'); if (!box || box.querySelector('.pf-flt')) return null;
+    var sk = 'su_pf_' + key, ph0 = inp.placeholder, menu = document.createElement('div'), b = document.createElement('button');
+    var k = function () { var v = ''; try { v = sessionStorage.getItem(sk) || ''; } catch (e) {} return opts.some(function (o) { return o[0] === v; }) ? v : 'tout'; };
+    var o = function () { var c = k(); return opts.filter(function (x) { return x[0] === c; })[0]; };
+    var paint = function () { var x = o(); b.innerHTML = esc(x[1]) + CHV; b.classList.toggle('on', x[0] !== 'tout'); inp.placeholder = x[0] === 'tout' ? ph0 : (x[2] || x[1]); };
+    if (box.tagName === 'LABEL') box.htmlFor = inp.id; /* toucher la loupe garde la case, pas le filtre */
+    b.type = 'button'; b.className = 'gs-flt pf-flt'; b.setAttribute('aria-label', 'Choisir où chercher'); b.setAttribute('aria-haspopup', 'true');
+    menu.className = 'gs-menu pf-menu'; menu.hidden = true;
+    box.insertBefore(b, inp); box.appendChild(menu); paint();
+    b.onmousedown = function (e) { e.preventDefault(); };
+    b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); if (!menu.hidden) { menu.hidden = true; return; } var c = k(); menu.innerHTML = opts.map(function (x) { return '<button type="button" data-f="' + x[0] + '"' + (x[0] === c ? ' class="on"' : '') + '>' + esc(x[1]) + (x[0] === c ? '<span>✓</span>' : '') + '</button>'; }).join(''); menu.hidden = false; };
+    menu.onmousedown = function (e) { e.preventDefault(); };
+    menu.onclick = function (e) { e.preventDefault(); e.stopPropagation(); var t = e.target.closest('[data-f]'); if (!t) return; try { sessionStorage.setItem(sk, t.dataset.f); } catch (x) {} menu.hidden = true; paint(); inp.focus(); if (redraw) redraw(); };
+    if (!pfBound) { pfBound = true; document.addEventListener('pointerdown', function (e) { document.querySelectorAll('.pf-menu').forEach(function (m) { if (!m.hidden && !m.parentNode.contains(e.target)) m.hidden = true; }); }, true); }
+    return {
+      k: k, on: function (f) { var c = k(); return c === 'tout' || c === f; },
+      hay: function (F, extra) { var c = k(); return c === 'tout' ? Object.keys(F).map(function (x) { return F[x]; }).concat(extra || []).join(' ') : String(F[c] == null ? '' : F[c]); }
+    };
+  }
+  var pfBound = false;
+
+  window.SU_FIND = { html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter };
 })();

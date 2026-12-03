@@ -18,9 +18,9 @@
 
   window.SU_VIEWS.devis = function (arg) {
     if (arg) return viewOne(arg);
-    var a = A(), esc = a.esc;
+    var a = A(), esc = a.esc, dpf = null;
     a.shell('devis', '<div class="stack"><div class="head"><div><h1>Devis</h1><div class="muted" id="dvCount">Chargement…</div></div>' + (canMake() ? '<button class="btn" id="dvNew">' + a.I.plus + 'Nouveau devis</button>' : '') + '</div>' +
-      '<label class="search">' + a.I.search + '<input id="dvQ" type="search" placeholder="Client, numéro" value="' + esc(st.q) + '"></label>' +
+      '<label class="search">' + a.I.search + '<input id="dvQ" type="search" placeholder="Client, numéro, véhicule" value="' + esc(st.q) + '"></label>' +
       '<div class="chips" id="dvF">' + [['ouverts', 'En attente'], ['tri', 'À trier'], ['late', 'Dépassés'], ['vendus', 'Transformés'], ['classes', 'Classés'], ['tous', 'Tous']].map(function (c) { return '<button class="chip' + (st.f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       '<div class="grid4" id="dvK"></div><div class="card list" id="dvL"><div class="empty">Chargement…</div></div></div>');
     var all = [];
@@ -34,7 +34,8 @@
         if (st.f === 'late' && !isLate(d)) return false;
         if (st.f === 'classes' && !(d.status === 'nonexec' || d.status === 'refuse')) return false;
         if (st.f === 'tous' && (d.status === 'nonexec')) return false;
-        return !q || String(d.no).toLowerCase().indexOf(q) >= 0 || String((d.client && d.client.name) || '').toLowerCase().indexOf(q) >= 0;
+        var cl = d.client || {};
+        return !q || (dpf ? dpf.hay({ cli: [cl.name, cl.phone].join(' '), no: d.no, veh: d.vehicle }) : [d.no, cl.name, cl.phone, d.vehicle].join(' ')).toLowerCase().indexOf(q) >= 0;
       });
       var open = all.filter(isOpen), sold = all.filter(function (d) { return d.status === 'vendu'; });
       document.getElementById('dvCount').textContent = all.length + ' devis';
@@ -71,6 +72,8 @@
       }).join('') : '<div class="empty">Aucun devis pour ce choix.</div>';
     };
     document.getElementById('dvQ').oninput = function (e) { st.q = e.target.value; draw(); };
+    /* Petit filtre avant d'écrire : client, numéro ou véhicule. */
+    dpf = window.SU_FIND ? window.SU_FIND.pageFilter('dvQ', 'devis', [['tout', 'Tout'], ['cli', 'Client', 'Nom ou téléphone du client'], ['no', 'Numéro', 'Numéro du devis'], ['veh', 'Véhicule', 'Véhicule (modèle, matricule)']], function () { draw(); }) : null;
     document.getElementById('dvF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; st.f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var nb = document.getElementById('dvNew'); if (nb) nb.onclick = function () { editSheet(null); };
     a.sub(a.live('quotes').onSnapshot(function (q) { all = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; all.push(x); }); all.sort(function (x, y) { return ((y.oldAt || (a.toDate(y.at) || new Date()).getTime()) - (x.oldAt || (a.toDate(x.at) || new Date()).getTime())); }); draw(); }, function () { document.getElementById('dvL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));

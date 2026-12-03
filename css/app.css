@@ -1371,3 +1371,7 @@ html[data-theme=dark] .content:has(.db-top) .topbar .gs-menu{filter:invert(1) hu
 .gs-wait:first-child{border-top:0}
 /* Sur ordinateur, la liste des résultats est assez large pour être lue, même si la case est étroite. */
 @media (min-width:901px){.gs-res{min-width:460px}}
+/* Le même petit filtre « Tout ▾ » dans les recherches des pages (stock, clients, atelier, devis…). */
+.search .pf-flt{display:flex;margin-left:-6px}
+.search .pf-menu{position:absolute;top:48px;left:0;right:auto;width:220px;z-index:30}
+@media (max-width:900px){.search .pf-flt{display:flex}.search .pf-menu{position:absolute;top:48px;left:0;width:min(240px,calc(100vw - 32px))}}

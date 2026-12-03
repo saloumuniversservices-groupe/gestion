@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '298'; window.SU_V = APP_V;
+  var APP_V = '299'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -1034,11 +1034,11 @@
       '<div class="card list" id="staffList"><div class="empty">Chargement…</div></div>' +
       '<div class="note">' + I.shield + '<span>« Retirer » coupe l\'accès immédiatement, sur tous les appareils. Seuls les propriétaires peuvent inviter ou retirer.</span></div></div>');
     document.getElementById('invBtn').onclick = function () { inviteSheet(); };
-    var staff = [];
+    var staff = [], tpf = null;
     var draw = function () {
       var el = document.getElementById('staffList'); if (!el) return;
       var q = S.teamQuery.trim().toLowerCase();
-      var list = staff.filter(function (s) { return !q || [s.name, s.email, (ROLES[s.role] || {}).label, s.site].join(' ').toLowerCase().indexOf(q) >= 0; });
+      var list = staff.filter(function (s) { return !q || (tpf ? tpf.hay({ nom: s.name, mail: s.email, role: [(ROLES[s.role] || {}).label, s.site].join(' ') }) : [s.name, s.email, (ROLES[s.role] || {}).label, s.site].join(' ')).toLowerCase().indexOf(q) >= 0; });
       el.innerHTML = list.length ? list.map(function (s, i) {
         var wait = s.status !== 'actif';
         var r = (ROLES[s.role] || {}).label || s.role;
@@ -1050,6 +1050,8 @@
       el.querySelectorAll('button[data-i]').forEach(function (b) { b.onclick = function () { manageSheet(list[+b.dataset.i]); }; });
     };
     document.getElementById('tq').oninput = function (e) { S.teamQuery = e.target.value; draw(); };
+    /* Petit filtre avant d'écrire : nom, e-mail ou téléphone, tâche. */
+    tpf = window.SU_FIND ? window.SU_FIND.pageFilter('tq', 'equipe', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la personne'], ['mail', 'E-mail ou téléphone', 'E-mail ou téléphone'], ['role', 'Tâche', 'Tâche ou lieu (ex. Magasinier)']], function () { draw(); }) : null;
     var un = db.collection('staff').onSnapshot(function (q) {
       staff = []; q.forEach(function (d) { staff.push(d.data()); });
       staff.sort(function (a, b) { return (a.status === 'actif' ? 0 : 1) - (b.status === 'actif' ? 0 : 1) || String(a.name || a.email).localeCompare(String(b.name || b.email), 'fr'); });
@@ -1072,7 +1074,7 @@
     document.body.appendChild(bg); lockScroll();
     if (window.SU_OVER) ov = window.SU_OVER.open(close);
     bg.querySelector('.sheet-x').onclick = close;
-    var first = bg.querySelector('input,select,.sheet .btn'); if (first) first.focus();
+    var first = bg.querySelector('input,select,.sheet .btn'); if (first) try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); } /* la fenêtre s'ouvre en haut, même si le premier bouton est en bas */
     onReady(bg.querySelector('.sheet'), close);
   }
   /* Questions dans une fenêtre du logiciel (jamais les fenêtres grises du navigateur, qui bloquent tout). */
