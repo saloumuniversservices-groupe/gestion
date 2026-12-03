@@ -350,7 +350,10 @@
         (sv.hasG ? '<div class="db-sv" style="--c:#3e9b2f;--b:#eef7ea"><span class="db-i" style="background:#3e9b2f;color:#fff">' + (I.grid || '') + '</span><div><div class="small muted">Au prix de gros</div><b>' + cfa(sv.g) + '</b></div></div>' : ''));
       /* Prix de gros des fiches recopiées (comme l'ancien logiciel) : lus une seule fois, puis la case se remet à jour. */
       if (!GROS && !GROS_L) { GROS_L = 1; A().db.collection('ownerData').where(firebase.firestore.FieldPath.documentId(), '>=', 'old-ref-products-').where(firebase.firestore.FieldPath.documentId(), '<', 'old-ref-products-~').get().then(function (qq) {
-        var m = {}; qq.forEach(function (d) { (d.data().list || []).forEach(function (r) { if (r.code && +r.wholesale_price) m[String(r.code).toUpperCase()] = +r.wholesale_price; }); }); GROS = m;
+        var m = {}, known = {}; qq.forEach(function (d) { (d.data().list || []).forEach(function (r) { if (!r.code) return; known[String(r.code).toUpperCase()] = 1; if (+r.wholesale_price) m[String(r.code).toUpperCase()] = +r.wholesale_price; }); });
+        /* Tant que des pièces en stock n'ont pas leur prix de gros recopié, on ne montre pas un chiffre faux. */
+        var miss = (D.allProducts || D.products).some(function (p) { return p.unit !== 'service' && p.qty > 0 && !p.priceGros && !known[String(p.ref || '').toUpperCase()]; });
+        GROS = miss ? {} : m; if (miss) return;
         var g = 0; (D.allProducts || D.products).forEach(function (p) { if (p.unit === 'service') return; var q2 = st.site ? (p.stock || {})[st.site] : p.qty; var w = p.priceGros || m[String(p.ref || '').toUpperCase()]; if (typeof q2 === 'number' && q2 > 0 && w) g += q2 * w; });
         var box = document.getElementById('dbSv'); if (box && g && !box.querySelector('[data-gros]')) box.insertAdjacentHTML('beforeend', '<div class="db-sv" data-gros style="--c:#3e9b2f;--b:#eef7ea"><span class="db-i" style="background:#3e9b2f;color:#fff">' + (I.grid || '') + '</span><div><div class="small muted">Au prix de gros</div><b>' + cfa(g) + '</b></div></div>');
       }).catch(function () { GROS = {}; }); }
