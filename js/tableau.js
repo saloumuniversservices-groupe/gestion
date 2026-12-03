@@ -267,7 +267,7 @@
       else g += '<path d="M' + p(a0, R) + ' A' + R + ' ' + R + ' 0 ' + big + ' 1 ' + p(a1, R) + ' L' + p(a1, r) + ' A' + r + ' ' + r + ' 0 ' + big + ' 0 ' + p(a0, r) + 'Z" fill="' + PIE[i] + '"><title>' + A().esc(x[0]) + ' : ' + x[1] + '</title></path>';
       a0 = a1;
     });
-    return '<div class="db-pie"><svg viewBox="0 0 180 180" role="img" aria-label="' + (lab || 'Meilleurs clients') + '">' + g + '</svg><div class="db-lg col">' + list.map(function (x, i) { return '<span><i style="background:' + PIE[i] + '"></i>' + A().esc(x[0]) + ' <b>' + (pct === false ? A().fmt(x[1]) : Math.round(x[1] / tot * 100) + ' %') + '</b></span>'; }).join('') + '</div></div>';
+    return '<div class="db-pie"><svg viewBox="0 0 180 180" role="img" aria-label="' + (lab || 'Meilleurs clients') + '">' + g + '</svg><div class="db-lg col">' + list.map(function (x, i) { return '<span><i style="background:' + PIE[i] + '"></i>' + A().esc(x[0]) + ' <b>' + (pct === false ? A().fmt(x[1]) : Math.round(x[1] / tot * 100) + ' %') + '</b>' + (x[2] ? A().esc(x[2]) : '') + '</span>'; }).join('') + '</div></div>';
   }
 
   function render(el, force) {
@@ -343,8 +343,16 @@
       set('dbSa', alerts.length ? alerts.slice(0, 5).map(function (x) { var pc = Math.min(100, Math.round(x.q / x.al * 100)); return '<a class="db-al" href="#/stock/' + encodeURIComponent(x.p.id) + '"><span class="db-i" style="background:#fdeaea;color:#d33">' + (I.bell || '') + '</span><div class="grow"><div class="db-pmh"><b class="ellipsis">' + esc(x.p.name) + '</b><b style="color:#d33">' + a.fmt(x.q) + ' / ' + a.fmt(x.al) + '</b></div><div class="small muted">' + esc(x.p.ref || '') + ' · ' + esc(x.s) + '</div><div class="db-bar"><i style="width:' + pc + '%;background:#e5484d"></i></div></div></a>'; }).join('') : '<div class="empty">Aucun produit sous le seuil d\'alerte.</div>');
       /* Produits les plus vendus : les pièces seulement (pas la main d'œuvre ni les travaux), classées par argent rapporté sur la période. */
       var NOTP = /main\s*d.?\s*(oe|œ)uvre|montage|r[ée]paration|programm?ation|diagnostic|codage|lavage|r[ée]vision|vidange|soud(ure|eur)|\bpose\b/i;
-      var tp = Object.keys(o.pd).filter(function (n) { return !NOTP.test(n) && o.pd[n][2] > 0; }).map(function (n) { return [n].concat(o.pd[n]); }).sort(function (x, y) { return y[3] - x[3] || y[2] - x[2]; }).slice(0, 5);
-      set('dbTp', tp.length ? donut(tp.map(function (x) { return [x[0] + ' · ' + a.fmt(x[2]) + ' vendu' + (x[2] > 1 ? 's' : ''), Math.round(x[3])]; }), 'Produits les plus vendus', false) : '<div class="empty">Aucune pièce vendue sur la période.</div>');
+      /* Deux classements : « Les plus demandées » (quantité, d'abord) et « Rapportent le plus » (argent). */
+      var tpAll = Object.keys(o.pd).filter(function (n) { return !NOTP.test(n) && o.pd[n][1] > 0; }).map(function (n) { return [n].concat(o.pd[n]); });
+      var drawTp = function () {
+        var byQ = st.tp !== 'm', vd = function (q) { return ' vendu' + (q > 1 ? 's' : ''); };
+        var l = tpAll.slice().sort(byQ ? function (x, y) { return y[2] - x[2] || y[3] - x[3]; } : function (x, y) { return y[3] - x[3] || y[2] - x[2]; }).slice(0, 5);
+        set('dbTp', '<div class="chips" style="margin-bottom:10px"><button class="chip' + (byQ ? ' on' : '') + '" data-tpm="q">Les plus demandées</button><button class="chip' + (byQ ? '' : ' on') + '" data-tpm="m">Rapportent le plus</button></div>' +
+          (l.length ? donut(l.map(function (x) { var q = Math.round(x[2] * 100) / 100, m = Math.round(x[3]); return byQ ? [x[0], q, vd(q) + ' · ' + a.fmt(m) + ' F'] : [x[0], m, ' F · ' + a.fmt(q) + vd(q)]; }), 'Produits les plus vendus', false) : '<div class="empty">Aucune pièce vendue sur la période.</div>'));
+        var bx = el.querySelector('#dbTp'); if (bx) bx.querySelectorAll('[data-tpm]').forEach(function (b) { b.onclick = function () { st.tp = b.dataset.tpm; drawTp(); }; });
+      };
+      drawTp();
       set('dbSrc', (o.up ? 'Ancien logiciel recopié jour par jour jusqu\'au ' + fr(o.up) + ', puis le nouveau logiciel prend le relais.' : 'Nouveau logiciel.') +
         ' Profit = ventes − prix d\'achat des pièces vendues (premier entré, premier sorti) − dépenses, comme l\'ancien logiciel. Les retours ne sont pas retirés du profit.' +
         (st.site ? ' Entrepôt choisi : les chiffres de l\'ancien logiciel sont ceux de cet entrepôt ; son profit est additionné jour par jour.' : '') + ' Touchez une case pour voir chaque pièce.');
