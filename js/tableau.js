@@ -292,7 +292,7 @@
       '<div class="db-row"><div class="card db-c w2"><div class="card-h">Paiements envoyés et reçus</div><div id="dbPay" class="db-b"></div></div>' +
       '<div class="card db-c"><div class="card-h">Meilleurs clients</div><div id="dbCu" class="db-b"></div></div></div>' +
       '<div class="card db-c" id="dbFix"></div>' +
-      '<div class="db-row"><div class="card db-c"><div class="card-h">Ventes par mode de paiement</div><div id="dbPm" class="db-b"></div></div>' +
+      '<div class="db-row"><div class="card db-c"><div class="card-h">Argent reçu par mode de paiement</div><div id="dbPm" class="db-b"></div></div>' +
       '<div class="card db-c"><div class="card-h">Valeur du stock</div><div id="dbSv" class="db-b"></div></div></div>' +
       '<div class="db-row"><div class="card db-c"><div class="card-h">Alerte stock <a href="#/stock">Voir tout</a></div><div id="dbSa" class="db-b"></div></div>' +
       '<div class="card db-c"><div class="card-h">D\'où viennent les chiffres</div><div id="dbSrc" class="db-b small muted"></div></div></div>' +
@@ -321,11 +321,12 @@
       var B = buckets(rg[0], rg[1], o.day);
       set('dbVA', bars(B, 'v', 'a', '#6d63e8', '#22c4c4', 'Ventes', 'Achats'));
       set('dbPay', lines(B, 'ps', 'pr', '#e5484d', '#18a971', 'Envoyé', 'Reçu'));
-      var cu = Object.keys(o.cu).map(function (n) { return [n, o.cu[n][0]]; }).sort(function (x, y) { return y[1] - x[1]; }).slice(0, 5);
-      set('dbCu', cu.length ? donut(cu) : '<div class="empty">Aucune vente sur la période.</div>');
+      /* Meilleurs clients : ceux qui ont acheté pour le plus d'argent sur la période (le client au comptoir n'est pas un client). */
+      var cu = Object.keys(o.cu).filter(function (n) { return n !== 'Client au comptoir' && o.cu[n][1] > 0; }).map(function (n) { return [n, Math.round(o.cu[n][1])]; }).sort(function (x, y) { return y[1] - x[1]; }).slice(0, 5);
+      set('dbCu', cu.length ? donut(cu, 'Meilleurs clients', false) + '<div class="small muted" style="margin-top:8px">Classés par montant acheté sur la période, sans le client au comptoir.</div>' : '<div class="empty">Aucune vente à un client nommé sur la période.</div>');
       var pmL = ['Espèces', 'Wave', 'Orange Money'].concat(Object.keys(o.pm).filter(function (n) { return ['Espèces', 'Wave', 'Orange Money'].indexOf(n) < 0; })), pmT = Object.keys(o.pm).reduce(function (s, n) { return s + o.pm[n]; }, 0) || 1;
       var PMC = { 'Espèces': '#2f6fc4', Wave: '#1aa3e8', 'Orange Money': '#f07c1b' };
-      set('dbPm', pmL.map(function (n) { var v = o.pm[n] || 0, pc = Math.round(v / pmT * 100); return '<div class="db-pm"><span class="db-i" style="background:' + (PMC[n] || '#8a8f96') + ';color:#fff">' + (I.cash || '') + '</span><div class="grow"><div class="db-pmh"><span>' + esc(n) + '</span><b>' + cfa(v) + '</b></div><div class="db-bar"><i style="width:' + pc + '%;background:' + (PMC[n] || '#8a8f96') + '"></i></div></div><span class="muted small db-pc">' + pc + ' %</span></div>'; }).join(''));
+      set('dbPm', pmL.map(function (n) { var v = o.pm[n] || 0, pc = Math.round(v / pmT * 100); return '<div class="db-pm"><span class="db-i" style="background:' + (PMC[n] || '#8a8f96') + ';color:#fff">' + (I.cash || '') + '</span><div class="grow"><div class="db-pmh"><span>' + esc(n) + '</span><b>' + cfa(v) + '</b></div><div class="db-bar"><i style="width:' + pc + '%;background:' + (PMC[n] || '#8a8f96') + '"></i></div></div><span class="muted small db-pc">' + pc + ' %</span></div>'; }).join('') + '<div class="small muted" style="margin-top:8px">Ventes payées et anciennes dettes encaissées pendant la période (c\'est pourquoi le total peut dépasser les ventes).</div>');
       /* Stock : valeur et alertes (aujourd'hui, nouveau logiciel). */
       var cost = {}; D.priv.forEach(function (p) { cost[p.id] = p.cost || 0; });
       var sv = { c: 0, r: 0, g: 0, hasG: false }, alerts = [];

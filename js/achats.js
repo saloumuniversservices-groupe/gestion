@@ -335,7 +335,7 @@
   function myAct() { var a = A(); return a.can(['atelier']) && !a.can(['agro']) ? 'auto' : a.can(['agro']) && !a.can(['atelier']) ? 'agro' : ''; }
   window.SU_VIEWS.depenses = function () {
     var a = A(), esc = a.esc, month = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()).slice(0, 7);
-    a.shell('depenses', '<div class="stack"><div class="head"><div><h1>Dépenses</h1><div class="muted">Loyer, carburant, électricité… avec la photo du reçu. Les salaires sont dans la rubrique Paie.</div></div>' + (canExp() ? '<button class="btn" id="eN">' + a.I.plus + 'Nouvelle dépense</button>' : '') + '</div>' +
+    a.shell('depenses', '<div class="stack"><div class="head"><div><h1>Dépenses</h1><div class="muted">Loyer, carburant, électricité… avec la photo du reçu. Les salaires sont dans la rubrique Salaires.</div></div>' + (canExp() ? '<button class="btn" id="eN">' + a.I.plus + 'Nouvelle dépense</button>' : '') + '</div>' +
       '<div class="chips" id="eA">' + [['tout', 'Toutes']].concat(Object.keys(SU_ACTS).map(function (k) { return [k, SU_ACTS[k]]; })).map(function (c) { return '<button class="chip' + (expAct === c[0] ? ' on' : '') + '" data-a="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       '<label class="row small muted">Mois : <input class="input sm-input" type="month" id="eM" value="' + month + '"></label>' +
       '<div class="grid4" id="eK"></div><div class="card list" id="eL"><div class="empty">Chargement…</div></div></div>');

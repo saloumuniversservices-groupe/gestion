@@ -1,4 +1,4 @@
-/* Paie : les employés, leurs avances et leurs fiches de paie, dans leur propre rubrique (pas dans Dépenses).
+/* Salaires (ancien nom : Paie) : les employés, leurs avances et leurs fiches de paie, dans leur propre rubrique (pas dans Dépenses).
    - Deux façons de payer : au mois (salaire fixe) ou à la tâche (lignes de travail).
    - Les avances sont retirées toutes seules de la fiche suivante.
    - Chaque paiement sort d'un des comptes de caisse.
@@ -72,7 +72,7 @@
   window.SU_VIEWS.paie = function () {
     var a = A(), esc = a.esc, db = a.db, staff = [], slips = [], advs = [], month = today().slice(0, 7), F = function (n) { return a.fmt(n) + ' F'; };
     if (!allowed()) return a.shell('paie', '<div class="card"><div class="empty">Réservé au gérant.</div></div>');
-    a.shell('paie', '<div class="stack"><div class="head"><div><h1>Paie</h1><div class="muted">Les employés, leurs avances et leurs salaires. Tout est calculé tout seul ; chaque paiement sort d\'un compte de caisse.</div></div>' +
+    a.shell('paie', '<div class="stack"><div class="head"><div><h1>Salaires</h1><div class="muted">Les employés, leurs avances et leurs salaires. Tout est calculé tout seul ; chaque paiement sort d\'un compte de caisse.</div></div>' +
       '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" id="pyAdv">' + a.I.plus + 'Avance</button><button class="btn" id="pyEmp">' + a.I.plus + 'Employé</button></div></div>' +
       (a.S.owner ? '<label class="card" style="display:flex;gap:10px;align-items:center;padding:12px 14px;cursor:pointer"><input type="checkbox" id="pyOpt"' + ((window.SU_OPTS || {}).payComptable === true ? ' checked' : '') + '><span class="grow"><b>Le comptable peut voir et faire la paie</b><div class="small muted">Décoché : seul le gérant voit cette rubrique.</div></span></label>' : '') +
       '<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><label class="field" style="margin:0"><span>Mois</span><input class="input" type="month" id="pyM" value="' + month + '"></label></div>' +
