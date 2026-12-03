@@ -895,8 +895,13 @@
     var a = A(), esc = a.esc, q = r.quote, F = window.SU_FIND, CO = companies()[r.company || 'SA'] || companies().SA; if (!q) return;
     var msg = 'Bonjour ' + (r.clientName || '') + ', voici ' + (q.avenantOf ? 'l\'avenant ' : 'le devis ') + q.no + ' pour votre véhicule ' + (r.plate || '') + ' : ' + a.fmt(q.total) + ' FCFA, valable ' + q.validDays + ' jours. Répondez « OK » pour donner votre accord. Merci de votre confiance.\n' + (CO.name || '');
     a.sheet('<h2>' + (q.avenantOf ? 'Avenant ' : 'Devis ') + esc(q.no) + '</h2><div class="small muted">' + esc(r.clientName || '') + ' · ' + esc(r.plate || '') + ' · ' + a.fmt(q.total) + ' F · valable ' + q.validDays + ' jours</div>' +
-      (q.accord ? '<div class="note small">Accepté par le client (' + esc(q.accord.how || '') + ') · noté par ' + esc(q.accord.byName || '') + '</div>' : '') + (F ? F.docBar() : ''), function (el) {
+      (q.accord ? '<div class="note small">Accepté par le client (' + esc(q.accord.how || '') + ') · noté par ' + esc(q.accord.byName || '') + '</div>' : '') +
+      (r.phone && a.notifyClient ? '<button class="btn full" id="qSend">Envoyer au client sur WhatsApp (numéro de l\'entreprise)</button>' : '') + (F ? F.docBar() : ''), function (el) {
         if (F) F.bindDocBar(el, function () { return quoteDoc(r); }, (q.avenantOf ? 'Avenant-' : 'Devis-') + q.no + '.pdf', msg, r.phone || '');
+        /* Le devis part du numéro WhatsApp de l'entreprise : le client le reçoit tout seul, sans téléchargement. */
+        var sb = el.querySelector('#qSend'); if (sb) sb.onclick = function () { var b = this; b.disabled = true; b.textContent = 'Préparation du devis…';
+          quoteDoc(r).then(function (pdf) { return a.notifyClient({ phone: r.phone, name: r.clientName || '', title: (q.avenantOf ? 'Avenant ' : 'Devis ') + q.no, plate: r.plate || '' }, pdf); })
+            .then(function () { b.textContent = 'Envoyé ✓'; return a.db.collection('repairs').doc(r.id).update({ 'quote.sentAt': Date.now(), 'quote.sentBy': a.myName() }).catch(function () {}); }, function () { b.disabled = false; b.textContent = 'Envoyer au client sur WhatsApp (numéro de l\'entreprise)'; }); };
       });
   }
   function avenantOk(r) {
