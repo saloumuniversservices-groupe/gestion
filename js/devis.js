@@ -18,10 +18,10 @@
 
   window.SU_VIEWS.devis = function (arg) {
     /* « Nouveau devis » du menu : la liste s'affiche et la fiche du nouveau devis s'ouvre tout de suite. */
-    var neuf = arg === 'nouveau'; if (neuf) arg = null;
+    var neuf = arg === 'nouveau' || arg === 'reparation', nk = arg === 'reparation' ? 'rep' : ''; if (neuf) arg = null;
     if (arg) return viewOne(arg);
     var a = A(), esc = a.esc, dpf = null;
-    a.shell('devis', '<div class="stack"><div class="head"><div><h1>Devis</h1><div class="muted" id="dvCount">Chargement…</div></div></div>' + (canMake() ? '<button class="btn" id="dvNew" style="width:max-content">Nouveau devis</button>' : '') +
+    a.shell('devis', '<div class="stack"><div class="head"><div><h1>Devis</h1><div class="muted" id="dvCount">Chargement…</div></div></div>' + (canMake() ? '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="dvNew">Nouveau devis</button><button class="btn" id="dvRep">Devis réparation</button></div>' : '') +
       '<label class="search">' + a.I.search + '<input id="dvQ" type="search" placeholder="Client, numéro, véhicule" value="' + esc(st.q) + '"></label>' +
       '<div class="chips" id="dvF">' + [['ouverts', 'En attente'], ['tri', 'À trier'], ['late', 'Dépassés'], ['vendus', 'Transformés'], ['classes', 'Classés'], ['tous', 'Tous']].map(function (c) { return '<button class="chip' + (st.f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       '<div class="grid4" id="dvK"></div><div class="card list" id="dvL"><div class="empty">Chargement…</div></div></div>');
@@ -78,17 +78,27 @@
     dpf = window.SU_FIND ? window.SU_FIND.pageFilter('dvQ', 'devis', [['tout', 'Tout'], ['cli', 'Client', 'Nom ou téléphone du client'], ['no', 'Numéro', 'Numéro du devis'], ['veh', 'Véhicule', 'Véhicule (modèle, matricule)']], function () { draw(); }) : null;
     document.getElementById('dvF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; st.f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var nb = document.getElementById('dvNew'); if (nb) nb.onclick = function () { editSheet(null); };
-    if (neuf && canMake()) { try { history.replaceState(null, '', '#/devis'); } catch (e) {} editSheet(null); }
+    var nr = document.getElementById('dvRep'); if (nr) nr.onclick = function () { editSheet(null, 'rep'); };
+    if (neuf && canMake()) { try { history.replaceState(null, '', '#/devis'); } catch (e) {} editSheet(null, nk); }
     a.sub(a.live('quotes').onSnapshot(function (q) { all = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; all.push(x); }); all.sort(function (x, y) { return ((y.oldAt || (a.toDate(y.at) || new Date()).getTime()) - (x.oldAt || (a.toDate(x.at) || new Date()).getTime())); }); draw(); }, function () { document.getElementById('dvL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   };
 
   /* Créer ou modifier un devis : produits du catalogue (pièces et services) et lignes libres. */
-  function editSheet(d) {
+  /* kind 'rep' : devis de réparation, au même format que l'atelier (véhicule, panne, travaux, délai, conditions, signatures),
+     sans passer par la réception ni le diagnostic : ex. un client appelle Abdoulaye ou Mandiaye, explique sa panne et demande un devis. */
+  function editSheet(d, kind) {
+    var rep = kind === 'rep' || !!(d && d.kind === 'rep'), RP = (d && d.repair) || {};
     var a = A(), esc = a.esc, lines = d ? JSON.parse(JSON.stringify(d.items || [])) : [], products = [];
-    a.sheet('<h2>' + (d ? 'Modifier ' + esc(d.no) : 'Nouveau devis') + '</h2>' +
+    a.sheet('<h2>' + (d ? 'Modifier ' + esc(d.no) : rep ? 'Devis réparation' : 'Nouveau devis') + '</h2>' +
       /* Comme une réparation à l'atelier : 1. le client (connu, ou « Nouveau client »), puis son véhicule ; 2. les pièces et la main-d'œuvre. */
       '<div class="field"><span><b>1. Le client *</b></span><div id="vPick"></div></div>' +
-      '<div id="vRest"' + (d ? '' : ' hidden') + '><div class="small" style="margin:6px 0"><b>2. Pièces et main-d\'œuvre</b></div>' +
+      '<div id="vRest"' + (d ? '' : ' hidden') + '>' +
+      (rep ? '<div class="small" style="margin:6px 0"><b>2. La panne et les travaux</b></div>' +
+        '<label class="field"><span>Panne expliquée par le client *</span><textarea class="input" id="vPan" rows="2" maxlength="400" placeholder="Ce que le client a dit (au téléphone ou sur place)">' + esc(RP.complaint || '') + '</textarea></label>' +
+        '<label class="field"><span>Travaux à effectuer *</span><textarea class="input" id="vW" rows="3" maxlength="600" placeholder="Ce que l\'atelier va faire">' + esc(RP.work || '') + '</textarea></label>' +
+        '<label class="field"><span>Délai : sortie prévue le</span><input class="input" id="vDl" type="date" value="' + esc(RP.delay || '') + '"></label>' +
+        '<label class="choice"><input type="checkbox" id="vDx"' + (RP.diagDue ? ' checked' : '') + '><span>Le diagnostic reste dû même si le client refuse le devis</span></label>' : '') +
+      '<div class="small" style="margin:6px 0"><b>' + (rep ? '3' : '2') + '. Pièces et main-d\'œuvre</b></div>' +
       '<div class="field"><span>Société *</span><div class="seg co-seg" id="vCo">' + ['SA', 'SUNUS'].map(function (k) { return '<button type="button" data-co="' + k + '" class="' + ((d && d.company || 'SA') === k ? 'on' : '') + '">' + (k === 'SA' ? 'Saloum Automobile<br><small>sans TVA</small>' : 'SUNS Groupe<br><small>TVA 18 %</small>') + '</button>'; }).join('') + '</div></div>' +
       '<label class="search">' + a.I.search + '<input id="vQ" type="search" autocomplete="off" placeholder="Ajouter une pièce ou un service"></label><div class="list card" id="vR" hidden></div>' +
       '<button type="button" class="btn ghost sm" id="vFree" style="width:max-content">' + a.I.plus + 'Ligne libre (main d\'œuvre, diagnostic…)</button>' +
@@ -97,7 +107,7 @@
       '<button class="btn full" id="vGo">Enregistrer le devis</button></div>',
       function (el, close) {
         var $ = function (id) { return el.querySelector('#' + id); }, co = (d && d.company) || 'SA';
-        var dc = d && d.client || {}, PK = window.SU_PICK.mount($('vPick'), { vehicle: 'optional', phone: true, init: dc.name || dc.phone ? { name: dc.name, phone: dc.phone, plate: String(d.vehicle || '').split(' · ').pop() } : null, onChange: function (g) { if (g.picked) $('vRest').hidden = false; } });
+        var dc = d && d.client || {}, PK = window.SU_PICK.mount($('vPick'), { vehicle: rep ? 'required' : 'optional', phone: true, init: dc.name || dc.phone ? { name: dc.name, phone: dc.phone, plate: String(d.vehicle || '').split(' · ').pop() } : null, onChange: function (g) { if (g.picked) $('vRest').hidden = false; } });
         $('vCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; co = b.dataset.co; this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
         var drawL = function () {
           $('vL').innerHTML = lines.length ? lines.map(function (l, i) {
@@ -128,10 +138,14 @@
           var b = this; lines = lines.filter(function (l) { return l.qty > 0; });
           var ck = PK.check({ client: true, phone: true }); if (ck) return a.toast(ck === 'Écrivez le téléphone du client.' ? 'Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.' : ck);
           var g = PK.get(), cl = g.client, ve = g.vehicle;
+          var pan = rep ? $('vPan').value.trim() : '', work = rep ? $('vW').value.trim() : '';
+          if (rep && pan.length < 3) return a.toast('Écrivez la panne expliquée par le client');
+          if (rep && work.length < 3) return a.toast('Écrivez les travaux à effectuer');
           if (!lines.length) return a.toast('Ajoutez au moins une ligne');
           var z = lines.filter(function (l) { return !(l.price > 0); }); if (z.length) return a.toast('Écrivez le prix de : ' + z[0].name);
           var X = window.SU_DOCS.coTax(co, totalOf(lines));
           var data = { company: co, sub: { ht: X.ht, tva: X.tva, rate: X.rate }, client: { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25) }, vehicle: ve ? [ve.brand, ve.model, ve.plate].filter(Boolean).join(' · ').slice(0, 80) : '', items: lines, total: X.ttc, validDays: Math.max(1, +$('vD').value || 15), updatedAt: Date.now(), updatedBy: a.S.email };
+          if (rep) { data.kind = 'rep'; data.repair = { complaint: pan.slice(0, 400), work: work.slice(0, 600), delay: $('vDl').value || '', diagDue: $('vDx').checked }; data.veh = { plate: ve.plate || '', brand: ve.brand || '', model: ve.model || '', vin: ve.vin || '', fuel: ve.fuel || '' }; }
           var ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(data.client.phone) : ''; if (ck.length >= 11) data.clientKey = ck;
           b.disabled = true;
           var p = PK.save().then(function () { return d ? a.db.collection('quotes').doc(d.id).update(data).then(function () { return d.id; }) :
@@ -149,6 +163,7 @@
       if (!x.exists) { el.innerHTML = '<a href="#/devis" class="small">‹ Devis</a><div class="card"><div class="empty">Devis introuvable.</div></div>'; return; }
       var d = x.data(); d.id = x.id; var s = isLate(d) ? ['Dépassé', 'out'] : (ST[d.status] || ST.attente), t = d.oldAt ? new Date(d.oldAt) : a.toDate(d.at), open = isOpen(d);
       el.innerHTML = '<a href="#/devis" class="small">‹ Devis</a><div class="head"><div><h1 style="font-size:22px">' + esc(d.no) + '</h1><div class="muted small">' + esc((d.client && d.client.name) || 'Client') + (d.client && d.client.phone ? ' · ' + esc(d.client.phone) : '') + (d.vehicle ? ' · ' + esc(d.vehicle) : '') + (t ? ' · ' + esc(new Intl.DateTimeFormat('fr-FR').format(t)) : '') + '</div></div><span class="badge ' + s[1] + '">' + s[0] + '</span></div>' +
+        (d.kind === 'rep' && d.repair ? '<div class="card"><div class="small muted">Devis réparation</div><div><b>Panne :</b> ' + esc(d.repair.complaint || '') + '</div><div><b>Travaux :</b> ' + esc(d.repair.work || '') + '</div>' + (d.repair.delay ? '<div class="small">Sortie prévue le ' + esc(d.repair.delay.split('-').reverse().join('/')) + '</div>' : '') + '</div>' : '') +
         '<div class="card list">' + ((d.items || []).length ? d.items.map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name) + ' × ' + a.fmt(i.qty) + '</span><span class="muted">' + a.fmt(i.price) + ' F</span><b>' + a.fmt(Math.round(i.qty * i.price)) + ' F</b></div>'; }).join('') : '<div class="item muted">Aucun article sur ce devis.</div>') + (d.discount > 0 ? '<div class="item"><span class="grow muted">Remise</span><span>− ' + a.fmt(d.discount) + ' F</span></div>' : '') +
         '<div class="item"><b class="grow">Total</b><b>' + a.fmt(d.total) + ' F</b></div></div>' +
         (d.saleNo ? '<div class="note">Transformé en vente : ' + esc(d.saleNo) + '</div>' : '') +
@@ -171,7 +186,7 @@
         var msg = 'Bonjour ' + ((d.client && d.client.name) || '') + ', voici votre devis ' + d.no + ' : ' + a.fmt(d.total) + ' F. Il est valable ' + (d.validDays || 15) + ' jours.\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe');
         var b = this; D.busy(b, function () { return D.quote(d).then(function (blob) { return D.share(blob, 'Devis-' + d.no + '.pdf', msg, d.client && d.client.phone); }); });
       });
-      on('dEd', function () { editSheet(d); });
+      on('dEd', function () { editSheet(d, d.kind); });
       on('dNo', function () { a.ask('Marquer ce devis comme refusé ?', 'Oui, refusé', true).then(function (ok) { if (!ok) return; a.db.collection('quotes').doc(d.id).update({ status: 'refuse', updatedAt: Date.now(), updatedBy: a.S.email }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); }); });
       on('dSell', function () {
         var pieces = d.items; /* pièces et lignes libres (main d'œuvre, diagnostic) : tout le devis passe à la caisse */

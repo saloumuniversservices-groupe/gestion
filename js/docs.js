@@ -396,8 +396,9 @@
       (groups[k] = groups[k] || []).push([it.name, a.fmt(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), it.ref ? 'Réf. ' + it.ref : '']);
     });
     var t = d.oldAt ? new Date(d.oldAt) : (a.toDate(d.at) || new Date());
-    var X = coTax(d.company || 'SA', d.sub && d.sub.ht != null ? d.sub.ht : d.total);
-    return invoice({ quote: true, company: X.CO || undefined, tva: X.rate ? { rate: X.rate, amount: X.tva, ht: X.ht } : null, validDays: d.validDays || 15, no: d.no, date: t, client: { name: (d.client && d.client.name) || 'Client', phone: (d.client && d.client.phone) || '' }, info: [d.vehicle ? 'Véhicule : ' + d.vehicle : ''],
+    var X = coTax(d.company || 'SA', d.sub && d.sub.ht != null ? d.sub.ht : d.total), RQ = d.kind === 'rep' && d.repair ? d.repair : null;
+    return invoice({ quote: true, company: X.CO || undefined, tva: X.rate ? { rate: X.rate, amount: X.tva, ht: X.ht } : null, validDays: d.validDays || 15, no: d.no, date: t, client: { name: (d.client && d.client.name) || 'Client', phone: (d.client && d.client.phone) || '' }, info: RQ ? [RQ.complaint ? 'Panne signalée : ' + RQ.complaint : ''] : [d.vehicle ? 'Véhicule : ' + d.vehicle : ''], vehicle: RQ && d.veh ? d.veh : undefined,
+      repair: RQ ? { work: RQ.work, delay: RQ.delay ? RQ.delay.split('-').reverse().join('/') : '', diagDue: RQ.diagDue } : undefined,
       sections: ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'].filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), total: X.ttc, paid: 0, left: X.ttc });
   }
 

@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '325'; window.SU_V = APP_V;
+  var APP_V = '326'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -381,6 +381,7 @@
     var ouv = S.staff && S.staff.role === 'ouvrier' && !S.manager;
     grp('ventes', 'Ventes', I.cart, [
       { label: 'Nouveau devis', href: 'devis/nouveau', show: ok('devis') },
+      { label: 'Devis réparation', href: 'devis/reparation', show: ok('devis') },
       { label: 'Nouvelle vente', href: 'caisse', show: ok('caisse') },
       { label: 'Ventes du jour', href: 'caisse/jour', show: ok('caisse') },
       { label: 'Toutes les ventes', href: 'ventes', show: ok('ventes') },
