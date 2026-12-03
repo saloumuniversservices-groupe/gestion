@@ -1314,3 +1314,10 @@ body.su-ro .tb-pos{display:none!important}
 .db-tog{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 /* Pas de rechargement par accident en tirant l'écran vers le bas (le bouton « Actualiser » est là pour ça). */
 html,body{overscroll-behavior-y:none}
+/* Recherche du haut sur téléphone : la case s'élargit à toute la largeur quand on écrit,
+   et les résultats prennent toute la largeur de l'écran (avant, ils étaient tassés dans une colonne étroite). */
+@media (max-width:900px){
+  .gs:focus-within .gs-in{position:fixed;top:calc(env(safe-area-inset-top) + 8px);left:8px;right:8px;height:40px;z-index:22;background:#fff;border-color:var(--vert);box-shadow:0 4px 14px rgba(0,0,0,.18)}
+  .content:has(.db-top) .gs:focus-within .gs-in input{color:var(--encre)}
+  .gs-res{position:fixed;top:calc(env(safe-area-inset-top) + 56px);left:8px;right:8px;max-height:60vh;z-index:22;-webkit-overflow-scrolling:touch}
+}
