@@ -99,7 +99,7 @@
       var counts = { tous: 0, auto: 0, fruits: 0, legumes: 0, poissons: 0, commander: 0, rupture: 0, horsligne: 0 };
       var match = list.filter(function (p) {
         if (q) {
-          var F = { nom: p.name, ref: p.ref, code: p.barcode, mod: (p.models || []).join(' ') }, hay = norm(pf ? pf.hay(F, [p.family, catOf(p.cat).label]) : [p.name, p.ref, p.barcode, p.family, F.mod, catOf(p.cat).label].join(' '));
+          var F = { nom: [p.name, (p.models || []).join(' ')].join(' '), ref: p.ref, code: p.barcode }, hay = norm(pf ? pf.hay(F, [p.family, catOf(p.cat).label]) : [F.nom, p.ref, p.barcode, p.family, catOf(p.cat).label].join(' '));
           if (hay.indexOf(q) < 0 && !((!pf || pf.on('ref')) && norm(p.ref).replace(/ /g, '').indexOf(qc) >= 0) && !((!pf || pf.on('code')) && String(p.barcode || '') === st.q.trim())) return false;
         }
         return true;
@@ -133,8 +133,8 @@
       }
     };
     document.getElementById('pq').oninput = function (e) { st.q = e.target.value; st.shown = 60; draw(); };
-    /* Petit filtre avant d'écrire : chercher seulement dans le nom, la référence, le code-barres ou le modèle de voiture. */
-    st.pf = window.SU_FIND ? window.SU_FIND.pageFilter('pq', 'stock', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la pièce'], ['ref', 'Référence', 'Référence de la pièce'], ['code', 'Code-barres', 'Code-barres'], ['mod', 'Modèle', 'Modèle de voiture (ex. F15)']], function () { st.shown = 60; draw(); }) : null;
+    /* Petit filtre avant d'écrire : chercher seulement dans le nom (les modèles de voiture y sont écrits), la référence ou le code-barres. */
+    st.pf = window.SU_FIND ? window.SU_FIND.pageFilter('pq', 'stock', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la pièce'], ['ref', 'Référence', 'Référence de la pièce'], ['code', 'Code-barres', 'Code-barres']], function () { st.shown = 60; draw(); }) : null;
     document.getElementById('pChips').onclick = function (e) {
       var b = e.target.closest('[data-f]'); if (!b) return; st.filter = b.dataset.f; st.shown = 60;
       this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw();
