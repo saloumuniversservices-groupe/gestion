@@ -1,11 +1,15 @@
 /* Gestion SU — module Verrouillage de l'écran.
-   Après 30 minutes sans toucher le logiciel, l'écran se verrouille (comme l'ancien logiciel, qui déconnectait).
+   Sur téléphone : c'est le verrouillage du téléphone lui-même qui protège (empreinte, visage ou code du téléphone).
+   Quand on rallume et déverrouille le téléphone, on retrouve le logiciel tel quel, sans autre écran.
+   Sur ordinateur : après 30 minutes sans toucher le logiciel, l'écran se verrouille.
    On le débloque avec le verrouillage du téléphone (empreinte, visage ou code du téléphone),
    ou avec un code secret à 4 chiffres choisi sur cet appareil. Pas de SMS.
    Sans moyen choisi sur cet appareil : déconnexion, et il faut se reconnecter.
    La page reste derrière, à la même hauteur : après le déverrouillage, on est exactement où on était. */
 (function () {
   'use strict';
+  /* Téléphone ou tablette : son propre verrouillage suffit. */
+  var PHONE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
   var IDLE = 30 * 60e3, K_ACT = 'su_act', on = false, locked = false, lastW = 0, el = null, tick = null, guard = null, tries = 0;
   function A() { return window.SU || {}; }
   function me() { var a = A(); return (a.S && a.S.email) || ''; }
@@ -19,7 +23,7 @@
     var t = Date.now(); if (!force && t - lastW < 15000) return; lastW = t;
     try { localStorage.setItem(K_ACT, String(t)); } catch (e) {}
   }
-  function check() { if (!on || locked) return; var l = lastAct(); if (l && Date.now() - l > IDLE) lock(); }
+  function check() { if (!on || locked || PHONE) return; var l = lastAct(); if (l && Date.now() - l > IDLE) lock(); }
   function esc(s) { var a = A(); return a.esc ? a.esc(s) : String(s == null ? '' : s); }
   function b64e(buf) { var u = new Uint8Array(buf), s = ''; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); }
   function b64d(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
@@ -39,7 +43,7 @@
 
   // ---------- L'écran verrouillé ----------
   function lock() {
-    if (locked) return;
+    if (locked || PHONE) return;
     if (!hasWay()) return expire();
     locked = true; tries = 0;
     try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}
@@ -139,7 +143,7 @@
 
   // ---------- Marche / arrêt ----------
   function onAct() { mark(false); }
-  function onShow() { if (document.visibilityState === 'visible') check(); }
+  function onShow() { if (document.visibilityState !== 'visible') return; if (PHONE) mark(true); else check(); }
   function onKey(e) { if (locked && el && !el.contains(e.target)) { e.stopPropagation(); e.preventDefault(); } }
   function start() {
     if (on) return; on = true;
@@ -152,9 +156,9 @@
     window.addEventListener('focus', check);
     window.addEventListener('pageshow', check);
     tick = setInterval(check, 30000);
-    if (!fresh && l && Date.now() - l > IDLE) { if (!hasWay()) return expire(); lock(); return; }
+    if (!PHONE && !fresh && l && Date.now() - l > IDLE) { if (!hasWay()) return expire(); lock(); return; }
     mark(true);
-    setTimeout(offer, 6000);
+    if (!PHONE) setTimeout(offer, 6000);
   }
   function stop() {
     on = false; locked = false; clearInterval(tick); clearInterval(guard); tick = guard = null;
@@ -166,5 +170,5 @@
     window.removeEventListener('focus', check);
     window.removeEventListener('pageshow', check);
   }
-  window.SU_LOCK = { start: start, stop: stop, setup: setup, lock: lock };
+  window.SU_LOCK = { start: start, stop: stop, setup: setup, lock: lock, phone: PHONE };
 })();

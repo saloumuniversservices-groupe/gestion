@@ -136,7 +136,7 @@
   window.SU_VIEWS.ancien = function (arg) {
     var a = A(), esc = a.esc; if (arg && (KIND[arg] || REF[arg])) { if (cur.kind !== arg) { cur.ym = ''; cur.q = ''; cur.max = 200; } cur.kind = arg; }
     var isRef = !!REF[cur.kind], chip = function (k, label) { return '<a class="chip' + (cur.kind === k ? ' on' : '') + '" href="#/ancien/' + k + '" style="display:inline-flex;align-items:center;text-decoration:none">' + label + '</a>'; };
-    a.shell('ancien', '<div class="stack"><div class="head"><div><h1>Ancien logiciel</h1><div class="muted">Tout ce que contenait l\'ancien logiciel, dans les mêmes listes et les mêmes colonnes. C\'est une copie fidèle : rien ne se modifie ici.</div></div></div>' +
+    a.shell('ancien', '<div class="stack"><div class="head"><div><h1>Toutes les listes</h1><div class="muted">Ventes, achats, retours, dépenses, devis et ajustements, dans les mêmes listes et les mêmes colonnes.</div></div></div>' +
       '<div class="o-kh">Les pièces</div><div class="chips">' + ORDER.map(function (k) { return chip(k, KIND[k][0]); }).join('') + '</div>' +
       '<div class="o-kh">Les listes</div><div class="chips">' + Object.keys(REF).map(function (k) { return chip(k, REF[k][0]); }).join('') + '</div>' +
       '<div id="oS" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px"></div>' +
@@ -152,11 +152,11 @@
     };
     var kpi = function (t, v, s) { return '<div class="card kpi"><div class="t">' + t + '</div><div class="v">' + v + '</div>' + (s ? '<div class="small muted">' + s + '</div>' : '') + '</div>'; };
     if (isRef) {
-      refList(cur.kind).then(function (l) { var S = document.getElementById('oS'); if (!S) return; list = l; S.innerHTML = kpi(REF[cur.kind][0], a.fmt(l.length), 'tels qu\'ils étaient dans l\'ancien logiciel'); draw(); });
+      refList(cur.kind).then(function (l) { var S = document.getElementById('oS'); if (!S) return; list = l; S.innerHTML = kpi(REF[cur.kind][0], a.fmt(l.length), ''); draw(); });
     } else index().then(function (ix) {
       var S = document.getElementById('oS'), M = document.getElementById('oM'), el = document.getElementById('oL'); if (!S) return;
       var K = ix && ix.kinds && ix.kinds[cur.kind];
-      if (!K) { S.innerHTML = ''; el.innerHTML = '<div class="empty">La copie de l\'ancien logiciel n\'est pas encore enregistrée ici.</div>'; return; }
+      if (!K) { S.innerHTML = ''; el.innerHTML = '<div class="empty">Rien à afficher pour le moment.</div>'; return; }
       var months = Object.keys(K.months || {}).sort().reverse(); if (cur.ym !== 'tout' && (!cur.ym || months.indexOf(cur.ym) < 0)) cur.ym = months[0] || '';
       S.innerHTML = kpi(KIND[cur.kind][0], a.fmt(K.n), 'du ' + fr(K.first) + ' au ' + fr(K.last)) + (cur.kind === 'adjustments' ? '' : kpi('Total', F(K.g), 'toutes les pièces')) + (K.due ? kpi('Reste à payer', F(K.due), 'au jour de la copie') : '') + kpi('Copie faite le', fr(ix.at || ''), 'ancien logiciel : ' + a.fmt(K.src) + ' pièces');
       M.innerHTML = months.map(function (m) { var x = K.months[m]; return '<option value="' + m + '"' + (m === cur.ym ? ' selected' : '') + '>' + esc(a.cap(ymLabel(m))) + ' · ' + x.n + '</option>'; }).join('') + '<option value="tout"' + (cur.ym === 'tout' ? ' selected' : '') + '>Tous les mois · ' + K.n + '</option>';

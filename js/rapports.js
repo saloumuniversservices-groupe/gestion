@@ -11,7 +11,7 @@
     var a = A(), esc = a.esc; if (arg) tab = arg;
     if (!a.can(['comptable'])) { a.shell('rapports', '<div class="card"><div class="empty">Réservé au gérant et au comptable.</div></div>'); return; }
     var T = [['produits', 'Bénéfice par produit'], ['clients', 'Bénéfice par client'], ['dormant', 'Ne se vendent pas']];
-    a.shell('rapports', '<div class="stack"><div class="head"><div><h1>Rapports</h1><div class="muted">Calculés tout seuls avec les ventes du nouveau logiciel et les prix d\'achat.</div></div></div>' +
+    a.shell('rapports', '<div class="stack"><div class="head"><div><h1>Rapports</h1><div class="muted">Calculés tout seuls avec les ventes et les prix d\'achat.</div></div></div>' +
       '<div class="chips">' + T.map(function (t) { return '<a class="chip' + (tab === t[0] ? ' on' : '') + '" href="#/rapports/' + t[0] + '">' + t[1] + '</a>'; }).join('') + '</div>' +
       '<label class="row small muted" style="gap:8px">Période : <select class="input sm-input" id="rP">' + [['7', '7 derniers jours'], ['30', '30 derniers jours'], ['90', '3 derniers mois'], ['365', '12 derniers mois']].map(function (p) { return '<option value="' + p[0] + '"' + (per === p[0] ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select></label>' +
       '<div id="rDoc"></div><div class="grid4" id="rK"><div class="card"><div class="empty">Calcul…</div></div></div><div class="card" id="rB"></div></div>');

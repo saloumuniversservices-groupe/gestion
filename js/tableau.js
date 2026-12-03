@@ -284,7 +284,7 @@
     el.innerHTML = '<div class="db">' +
       '<div class="db-top"><span class="db-logo"><img src="img/logo-su.png" alt="Logo Saloum Univers Services Groupe"></span><div><h1>' + greet() + ', ' + esc(String(name).toUpperCase()) + '</h1><div class="muted small">Chiffres réels de votre boutique · du ' + fr(rg[0]) + ' au ' + fr(rg[1]) + '</div>' +
       '<div class="db-ctl"><div class="db-per">' + P.map(function (p) { return '<button class="' + (st.p === p[0] ? 'on' : '') + '" data-p="' + p[0] + '">' + p[1] + '<small>' + esc(p[2]) + '</small></button>'; }).join('') + '</div>' +
-      '<select class="input db-wh" id="dbW" aria-label="Entrepôt"><option value="">Tous les entrepôts</option>' + sites.map(function (s) { return '<option value="' + esc(s) + '"' + (st.site === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + Object.keys((D && D.wh && D.wh.wh) || {}).filter(function (id) { return sites.indexOf(D.wh.wh[id].name) < 0; }).map(function (id) { var v = 'old:' + id; return '<option value="' + v + '"' + (st.site === v ? ' selected' : '') + '>' + esc(D.wh.wh[id].name) + ' (ancien logiciel)</option>'; }).join('') + '</select>' +
+      '<select class="input db-wh" id="dbW" aria-label="Entrepôt"><option value="">Tous les entrepôts</option>' + sites.map(function (s) { return '<option value="' + esc(s) + '"' + (st.site === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + Object.keys((D && D.wh && D.wh.wh) || {}).filter(function (id) { return sites.indexOf(D.wh.wh[id].name) < 0; }).map(function (id) { var v = 'old:' + id; return '<option value="' + v + '"' + (st.site === v ? ' selected' : '') + '>' + esc(D.wh.wh[id].name) + '</option>'; }).join('') + '</select>' +
       '<button class="btn db-up" id="dbU">' + (I.refresh || '') + 'Actualiser</button></div></div>' +
       '<div class="db-alw"><button type="button" class="db-alb" id="dbAlB" aria-expanded="false" aria-controls="dbAlP"><span class="db-alb-i">' + (I.bell || '') + '</span><span class="db-alb-t"><b id="dbAlN">…</b><span>Alertes</span><small id="dbAlS">Toucher pour ouvrir</small></span><span class="db-alb-c">' + CHV + '</span><span class="db-alb-n" id="dbAlNew" hidden></span></button>' +
       '<div class="db-alv" id="dbAlV" hidden></div><aside class="db-alp" id="dbAlP" aria-label="Alertes" hidden><div class="db-alp-h"><span class="db-alb-i">' + (I.bell || '') + '</span><b class="grow">Alertes</b><button type="button" class="icon-btn btn-fermer" id="dbAlX" aria-label="Fermer les alertes">Fermer</button></div><div class="db-alp-b" id="dbAlL"><div class="empty">Chargement…</div></div></aside></div></div>' +
@@ -310,7 +310,7 @@
     if (fi) fi.onchange = ti.onchange = function () { st.from = fi.value; st.to = ti.value; savePer(); render(el); };
     var set = function (id, h) { var x = el.querySelector('#' + id); if (x) x.innerHTML = h; };
     load(force).then(function () {
-      var wsel = el.querySelector('#dbW'); if (wsel && D.wh && D.wh.wh) Object.keys(D.wh.wh).forEach(function (id) { if (sites.indexOf(D.wh.wh[id].name) >= 0) return; var v = 'old:' + id; if ([].some.call(wsel.options, function (o) { return o.value === v; })) return; var o = document.createElement('option'); o.value = v; o.textContent = D.wh.wh[id].name + ' (ancien logiciel)'; if (st.site === v) o.selected = true; wsel.appendChild(o); });
+      var wsel = el.querySelector('#dbW'); if (wsel && D.wh && D.wh.wh) Object.keys(D.wh.wh).forEach(function (id) { if (sites.indexOf(D.wh.wh[id].name) >= 0) return; var v = 'old:' + id; if ([].some.call(wsel.options, function (o) { return o.value === v; })) return; var o = document.createElement('option'); o.value = v; o.textContent = D.wh.wh[id].name + ''; if (st.site === v) o.selected = true; wsel.appendChild(o); });
       var o = compute(rg[0], rg[1]); last = { o: o, rg: rg };
       TILES.forEach(function (x) {
         var b = el.querySelector('[data-t="' + x[0] + '"] b'); if (!b) return;
@@ -363,7 +363,7 @@
       set('dbRs', rs.length ? '<table class="db-tb"><thead><tr><th>Référence</th><th>Client</th><th>Entrepôt</th><th>Statut</th><th class="r">Total</th><th class="r">Payé</th><th class="r">Dû</th></tr></thead><tbody>' + rs.map(function (s) {
         var tot = s.total || 0, pd = s.pay === 'credit' ? Math.min(tot, paid[s.id] || 0) : tot, due = tot - pd;
         return '<tr><td>' + esc(s.no || '') + '</td><td>' + esc((s.client && s.client.name) || 'Client au comptoir') + '</td><td>' + esc(s.site || '') + '</td><td><span class="badge">terminée</span></td><td class="r">' + cfa(tot) + '</td><td class="r">' + cfa(pd) + '</td><td class="r">' + cfa(due) + '</td></tr>';
-      }).join('') + '</tbody></table>' : '<div class="empty">Les ventes du nouveau logiciel s\'afficheront ici.</div>');
+      }).join('') + '</tbody></table>' : '<div class="empty">Les ventes s\'afficheront ici.</div>');
     }).catch(function (e) { set('dbVA', '<div class="empty">Lecture impossible (' + esc(e && (e.code || e.message) || 'erreur') + ').</div>'); });
   }
 
@@ -417,7 +417,7 @@
       '<div class="card list" style="margin-top:10px">' +
       '<div class="item"><span class="grow">Profit<div class="small muted">ventes − prix d\'achat des pièces − dépenses notées (' + f(exp + oldExp) + ')' + (pay ? ' − salaires de la Paie (' + f(pay) + ')' : '') + '</div></span><b>' + f(R.p) + '</b></div>' +
       (R.known ? '<div class="item"><span class="grow">− Prix d\'achat ajoutés après coup<div class="small muted">pièces comptées à 0 F</div></span><b style="color:#c1502a">− ' + f(R.known) + '</b></div>' : '') +
-      (R.est ? '<div class="item"><span class="grow">− Pièces vendues sans prix d\'achat (estimation)<div class="small muted">nouveau logiciel : ' + f(R.unkSales) + ' de ventes × coût moyen ' + Math.round(R.ratio * 100) + ' %</div></span><b style="color:#c1502a">− ' + f(R.est) + '</b></div>' : '') +
+      (R.est ? '<div class="item"><span class="grow">− Pièces vendues sans prix d\'achat (estimation)<div class="small muted">' + f(R.unkSales) + ' de ventes × coût moyen ' + Math.round(R.ratio * 100) + ' %</div></span><b style="color:#c1502a">− ' + f(R.est) + '</b></div>' : '') +
       '<div class="item"><span class="grow">− Marge rendue sur les retours<div class="small muted">' + f(x.o.rv) + ' rendus par les clients</div></span><b style="color:#c1502a">− ' + f(R.ret) + '</b></div>' +
       '<div class="item"><b class="grow">Bénéfice réel</b><b style="font-size:20px;color:' + (R.real < 0 ? '#c1502a' : '#1f6f2a') + '">' + f(R.real) + '</b></div></div>' +
       '<div class="card list"><div class="item"><span class="grow">Ventes de la période</span><b>' + f(x.o.v) + '</b></div><div class="item"><span class="grow">Déjà encaissé</span><b>' + f(R.paid) + '</b></div><div class="item"><span class="grow">Reste à encaisser (clients)</span><b style="color:#c1502a">' + f(R.due) + '</b></div></div>' +
@@ -552,10 +552,10 @@
       return r.sid ? '<button type="button" class="item" data-sale="' + esc(r.sid) + '">' + inner + '</button>' : h ? '<a class="item" href="' + h + '">' + inner + '</a>' : '<div class="item">' + inner.replace('<span class="db-go">›</span>', '') + '</div>';
     };
     var html = '<div class="db-rp-h"><b class="grow">' + esc(name) + '</b><span class="small">du ' + fr(x.rg[0]) + ' au ' + fr(x.rg[1]) + '</span></div><div class="db-rp-b">' +
-      '<div class="card list"><div class="item"><span class="grow">Ancien logiciel</span><b>' + money(o.O[t]) + '</b></div><div class="item"><span class="grow">Nouveau logiciel</span><b>' + money(o.N[t]) + '</b></div><div class="item"><b class="grow">Total</b><b style="font-size:18px">' + money(o[t]) + '</b></div></div>' +
-      '<div id="dbOld"></div>' +
-      '<div class="card"><div class="card-h">Nouveau logiciel, ligne par ligne <span class="muted small">' + list.length + '</span></div><div class="list">' + (list.length ? list.slice(0, 300).map(rowH).join('') : '<div class="empty">Rien dans le nouveau logiciel sur cette période.</div>') + '</div></div>' +
-      (months.length ? '<div class="card"><div class="card-h">Ancien logiciel, mois par mois</div><div class="list">' + months.map(function (m) { var M = o.M[m]; return '<div class="item"><span class="grow">' + a.cap(MOIS[+m.slice(5) - 1]) + ' ' + m.slice(0, 4) + '<div class="small muted">' + M.n + ' jour(s) avec activité · ' + a.fmt(M.f) + ' facture(s)</div></span><b>' + money(M[t]) + '</b></div>'; }).join('') + '</div></div>' : '') +
+      '<div class="card list"><div class="item"><b class="grow">Total</b><b style="font-size:18px">' + money(o[t]) + '</b></div></div>' +
+      /* Une seule liste, ligne par ligne, comme un seul logiciel (les lignes recopiées et les nouvelles ensemble, les plus récentes d'abord). */
+      '<div id="dbOld"><div class="card"><div class="card-h">Ligne par ligne <span class="muted small">' + list.length + '</span></div><div class="list">' + (list.length ? list.slice(0, 300).map(rowH).join('') : '<div class="empty">' + (window.SU_OLD && /^(v|f|dv|a|da|rv|ra)$/.test(t) ? 'Chargement…' : 'Rien sur cette période.') + '</div>') + '</div></div></div>' +
+      (months.length ? '<div class="card"><div class="card-h">Mois par mois</div><div class="list">' + months.map(function (m) { var M = o.M[m], add = list.filter(function (r) { return String(r.d || '').slice(0, 7) === m; }), mm = (M[t] || 0) + add.reduce(function (s2, r) { return s2 + (r.m || 0); }, 0); return '<div class="item"><span class="grow">' + a.cap(MOIS[+m.slice(5) - 1]) + ' ' + m.slice(0, 4) + '<div class="small muted">' + M.n + ' jour(s) avec activité · ' + a.fmt((M.f || 0) + add.length) + ' facture(s)</div></span><b>' + money(t === 'f' ? (M.f || 0) + add.length : mm) + '</b></div>'; }).join('') + '</div></div>' : '') +
       '</div>';
     var B = document.querySelector('.db-t[data-t="' + t + '"]'), P = B && B.parentNode.querySelector('.db-rp');
     togglePanel(B, P, html);
@@ -563,13 +563,15 @@
     /* Les pièces de l'ancien logiciel pour cette période, une par une (lues seulement à l'ouverture de la tuile). */
     var OM = { v: ['sales'], f: ['sales', false], dv: ['sales', 'due'], a: ['purchases'], da: ['purchases', 'due'], rv: ['rs'], ra: ['rp'] }[t], OLD = window.SU_OLD, box = P && !P.hidden && P.querySelector('#dbOld');
     if (box && OLD && OM) {
-      box.innerHTML = '<div class="card"><div class="card-h">Ancien logiciel, ligne par ligne</div><div class="empty">Chargement…</div></div>';
       var wid = !st.site ? '' : /^old:/.test(st.site) ? st.site.slice(4) : (D.wh && D.wh.main && D.wh.main.site === st.site) ? String(D.wh.main.id) : Object.keys((D.wh && D.wh.wh) || {}).filter(function (id) { return D.wh.wh[id].name === st.site; })[0] || 'x';
       OLD.rows(OM[0], x.rg[0], x.rg[1]).then(function (l) {
         if (!box.isConnected) return;
         if (wid) l = l.filter(function (r) { return String(r.warehouse_id || '') === wid; });
         if (OM[1] === 'due') l = l.filter(function (r) { return +r.due > 0; });
-        box.innerHTML = '<div class="card"><div class="card-h">Ancien logiciel, ligne par ligne <span class="muted small">' + l.length + '</span></div><div class="list">' + (l.length ? l.slice(0, 300).map(function (r, i) { return OLD.rowHTML(OM[0], r, i, OM[1]); }).join('') + (l.length > 300 ? '<a class="item" href="#/ancien/' + OM[0] + '"><span class="grow">Voir les ' + (l.length - 300) + ' autres dans « Ancien logiciel »</span><span class="db-go">›</span></a>' : '') : '<div class="empty">Aucune pièce de l\'ancien logiciel sur cette période.</div>') + '</div></div>';
+        /* Lignes recopiées et lignes nouvelles dans la même liste, triées par date. */
+        var all = l.map(function (r, i) { return [String(r.date || '').slice(0, 10), OLD.rowHTML(OM[0], r, i, OM[1])]; }).concat(list.map(function (r) { return [String(r.d || ''), rowH(r)]; })).sort(function (p, q) { return p[0] < q[0] ? 1 : p[0] > q[0] ? -1 : 0; });
+        box.innerHTML = '<div class="card"><div class="card-h">Ligne par ligne <span class="muted small">' + all.length + '</span></div><div class="list">' + (all.length ? all.slice(0, 300).map(function (z) { return z[1]; }).join('') + (all.length > 300 ? '<a class="item" href="#/ancien/' + OM[0] + '"><span class="grow">Voir les ' + (all.length - 300) + ' autres lignes</span><span class="db-go">›</span></a>' : '') : '<div class="empty">Rien sur cette période.</div>') + '</div></div>';
+        box.querySelectorAll('[data-sale]').forEach(function (n) { n.onclick = function () { saleSheet(n.dataset.sale); }; });
         box.querySelectorAll('[data-o]').forEach(function (n) { n.onclick = function () { OLD.sheet(OM[0], l[+n.dataset.o]); }; });
       });
     }

@@ -14,7 +14,7 @@
   function frDay(k) { return k ? k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4) : ''; }
   /* Date d'une vente ; ventes de l'ancien logiciel sans date : « ancien logiciel ». */
   function keyOfSale(s) { var d = s.day || ''; if (d && !/^0000/.test(d)) return d; var o = s.oldAt; if (typeof o === 'number' && o > 0) return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(o)); if (typeof o === 'string' && /^\d{4}-\d{2}-\d{2}/.test(o) && !/^0000/.test(o)) return o.slice(0, 10); return ''; }
-  function dayOf(s) { var k = keyOfSale(s); return k ? frDay(k) : (s.legacy ? 'ancien logiciel' : ''); }
+  function dayOf(s) { var k = keyOfSale(s); return k ? frDay(k) : ''; }
   function boss() { var a = A(); return !!(a.OWNERS && a.OWNERS[a.S.email]); }
   function digits(p) { return String(p || '').replace(/\D/g, ''); }
 

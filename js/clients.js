@@ -169,11 +169,11 @@
     var row = function (k, v, c) { return '<div class="item"><span class="grow muted small">' + k + '</span><b' + (c ? ' style="color:var(--' + c + ')"' : '') + '>' + v + '</b></div>'; };
     return '<div class="card"><div class="card-h">Habitudes de paiement <span class="badge grey">visible par vous seulement</span></div><div class="list">' +
       (since ? row('Client depuis', esc(d(since))) : '') +
-      row('Dernier paiement', lastP ? esc(a.fmt(lastP.amount)) + ' F le ' + esc(new Intl.DateTimeFormat('fr-FR').format(a.toDate(lastP.at) || new Date())) : 'aucun dans le nouveau logiciel') +
+      row('Dernier paiement', lastP ? esc(a.fmt(lastP.amount)) + ' F le ' + esc(new Intl.DateTimeFormat('fr-FR').format(a.toDate(lastP.at) || new Date())) : 'aucun') +
       (avg !== null ? row('Paie en moyenne', 'en ' + avg + ' jour' + (avg > 1 ? 's' : '')) : '') +
       (closed.length ? row('Factures à crédit payées à temps (30 jours)', onTime + ' sur ' + closed.length, onTime === closed.length ? 'vert' : 'orange') : '') +
       (open.length ? row('Plus ancienne facture à payer', oldest + ' jour' + (oldest > 1 ? 's' : ''), oldest > 30 ? 'orange' : '') : '') +
-      (hist.length ? row('Ancien logiciel', hist.length + ' facture' + (hist.length > 1 ? 's' : '') + ', ' + hPaid + ' payée' + (hPaid > 1 ? 's' : '') + ' en entier', hPaid === hist.length ? 'vert' : '') : '') +
+      (hist.length ? row('Historique des achats', hist.length + ' facture' + (hist.length > 1 ? 's' : '') + ', ' + hPaid + ' payée' + (hPaid > 1 ? 's' : '') + ' en entier', hPaid === hist.length ? 'vert' : '') : '') +
       '</div></div>';
   }
   /* L'ancien logiciel mettait la voiture dans le nom (« DR ABDOULAYE DIOP X4 G02 AA 552 MZ ») :
@@ -285,7 +285,7 @@
   function viewDups() {
     var a = A(), esc = a.esc, cl = {}, vehIds = {};
     if (!a.S.owner) { location.hash = '#/clients'; return; }
-    a.shell('clients', '<div class="stack"><a href="#/clients" class="small">‹ Clients</a><div class="head"><div><h1>Doublons à vérifier</h1><div class="muted">L\'ancien logiciel créait une fiche par voiture. Ici, vous dites si c\'est le même client. Rien n\'est effacé : les factures, dettes et paiements sont réunis sur la fiche principale.</div></div></div>' +
+    a.shell('clients', '<div class="stack"><a href="#/clients" class="small">‹ Clients</a><div class="head"><div><h1>Doublons à vérifier</h1><div class="muted">Certaines fiches ont été faites par voiture. Ici, vous dites si c\'est le même client. Rien n\'est effacé : les factures, dettes et paiements sont réunis sur la fiche principale.</div></div></div>' +
       '<div class="card" id="dVeh"></div><div class="stack" id="dL"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
     var drawVeh = function () {
       var todo = [];
@@ -364,15 +364,23 @@
           return '<div class="item"><div class="grow" data-sale="m' + i + '" role="button" tabindex="0" style="cursor:pointer"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F<div class="small muted">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · payé ' + a.fmt(s.paidSum) + ' F' + (s.avoir ? ' · avoir ' + a.fmt(s.avoir) + ' F' : '') + '</div></div>' +
             (s.left > 0 ? '<span class="badge ' + (age(s) > 30 ? 'out' : 'warn') + '">reste ' + a.fmt(s.left) + ' F</span>' : '<span class="badge">soldée</span>') + '</div>';
         }).join('') : '<div class="empty">Aucune vente à crédit.</div>') + '</div></div>' +
-        '<div class="card"><div class="card-h">Achats</div><div class="list">' + (sales.length ? sales.slice(0, 50).map(function (s, i) {
-          var t = s.oldAt ? new Date(s.oldAt) : a.toDate(s.at);
-          return '<div class="item"><div class="grow" data-sale="s' + i + '" role="button" tabindex="0" style="cursor:pointer"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F · ' + esc((window.SU_CAISSE || { PAY: {} }).PAY[s.pay] || s.pay) + '<div class="small muted ellipsis">' + (t ? esc(a.cap(a.D_DAY.format(t))) + ' · ' : '') + esc(s.items.map(function (i) { return i.name + ' ×' + a.fmt(i.qty); }).join(', ')) + '</div></div>' +
-            (s.status === 'annulee' ? '<span class="badge grey">annulée</span>' : canReturn() ? '<button class="btn sm ghost" data-ret="' + esc(s.id) + '">Retour</button>' : '') + '</div>';
-        }).join('') : '<div class="empty">Aucun achat au comptoir.</div>') + '</div></div>' +
-        (info && info.hist && info.hist.length ? '<div class="card"><div class="card-h">Historique de l\'ancien logiciel · ' + info.hist.length + ' vente(s) · ' + a.fmt(info.histTotal || 0) + ' F</div><div class="list">' + info.hist.slice(0, 400).map(function (h) {
-          return '<button type="button" class="item" data-oh="' + esc(h.n) + '" data-od="' + esc(h.d) + '" style="width:100%;text-align:left;background:none;border:0;cursor:pointer"><div class="grow"><b>' + esc(h.n) + '</b> · ' + a.fmt(h.t) + ' F<div class="small muted">' + esc(h.d) + ' · payé ' + a.fmt(h.p) + ' F' + (h.s && !/compl/i.test(h.s) ? ' · ' + esc(h.s) : '') + '</div></div>' + (h.r > 0 ? '<span class="badge warn">dû ' + a.fmt(h.r) + ' F</span>' : '<span class="badge grey">payée</span>') + '<span class="db-go">›</span></button>';
-        }).join('') + (info.hist.length > 400 ? '<div class="item small muted">… et ' + (info.hist.length - 400) + ' vente(s) plus anciennes</div>' : '') + '</div><div class="small muted" style="padding:8px 14px 12px">Touchez une facture pour voir ses articles et ses paiements.</div></div>' : '') +
-        (info && info.oldReturns && info.oldReturns.length ? '<div class="card"><div class="card-h">Retours dans l\'ancien logiciel</div><div class="list">' + info.oldReturns.map(function (r) { return '<div class="item"><span class="grow"><b>' + esc(r.n) + '</b> · facture ' + esc(r.v) + '<div class="small muted">' + esc(r.d) + '</div></span><b>' + a.fmt(r.t) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
+        /* Achats : une seule liste (comptoir et historique ensemble), les plus récents d'abord, comme un seul logiciel. */
+        (function () {
+          var hist = (info && info.hist) || [];
+          var A1 = sales.slice(0, 50).map(function (s, i) {
+            var t = s.oldAt ? new Date(s.oldAt) : a.toDate(s.at);
+            return [t ? +t : 0, '<div class="item"><div class="grow" data-sale="s' + i + '" role="button" tabindex="0" style="cursor:pointer"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F · ' + esc((window.SU_CAISSE || { PAY: {} }).PAY[s.pay] || s.pay) + '<div class="small muted ellipsis">' + (t ? esc(a.cap(a.D_DAY.format(t))) + ' · ' : '') + esc((s.items || []).map(function (i) { return i.name + ' ×' + a.fmt(i.qty); }).join(', ')) + '</div></div>' +
+              (s.status === 'annulee' ? '<span class="badge grey">annulée</span>' : canReturn() ? '<button class="btn sm ghost" data-ret="' + esc(s.id) + '">Retour</button>' : '') + '</div>'];
+          });
+          var A2 = hist.slice(0, 400).map(function (h) {
+            var d = String(h.d || '').split('/'), t = d.length === 3 ? +new Date(+d[2], +d[1] - 1, +d[0], 12) : 0;
+            return [t, '<button type="button" class="item" data-oh="' + esc(h.n) + '" data-od="' + esc(h.d) + '" style="width:100%;text-align:left;background:none;border:0;cursor:pointer"><div class="grow"><b>' + esc(h.n) + '</b> · ' + a.fmt(h.t) + ' F<div class="small muted">' + esc(h.d) + ' · payé ' + a.fmt(h.p) + ' F' + (h.s && !/compl/i.test(h.s) ? ' · ' + esc(h.s) : '') + '</div></div>' + (h.r > 0 ? '<span class="badge warn">dû ' + a.fmt(h.r) + ' F</span>' : '<span class="badge grey">payée</span>') + '<span class="db-go">›</span></button>'];
+          });
+          var all = A1.concat(A2).sort(function (x, y) { return y[0] - x[0]; }), n = sales.length + hist.length, tot = sales.reduce(function (t2, s) { return t2 + (s.status === 'annulee' ? 0 : s.total || 0); }, 0) + ((info && info.histTotal) || 0);
+          return '<div class="card"><div class="card-h">Achats · ' + n + ' · ' + a.fmt(tot) + ' F</div><div class="list">' + (all.length ? all.map(function (x) { return x[1]; }).join('') : '<div class="empty">Aucun achat.</div>') +
+            (hist.length > 400 ? '<div class="item small muted">… et ' + (hist.length - 400) + ' vente(s) plus anciennes</div>' : '') + '</div></div>';
+        })() +
+        (info && info.oldReturns && info.oldReturns.length ? '<div class="card"><div class="card-h">Retours</div><div class="list">' + info.oldReturns.map(function (r) { return '<div class="item"><span class="grow"><b>' + esc(r.n) + '</b> · facture ' + esc(r.v) + '<div class="small muted">' + esc(r.d) + '</div></span><b>' + a.fmt(r.t) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
         (pays.length ? '<div class="card"><div class="card-h">Paiements reçus</div><div class="list">' + pays.sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); }).map(function (p) { var t = a.toDate(p.at); return '<div class="item"><span class="grow">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · ' + esc(p.saleNo) + ' · ' + esc(PAY[p.mode] || p.mode) + '</span><b>' + a.fmt(p.amount) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
         (reps.length ? '<div class="card"><div class="card-h">Réparations à l\'atelier</div><div class="list">' + reps.map(function (r) {
           var ph = r.photos || [], t = r.createdAt ? new Date(r.createdAt) : null;

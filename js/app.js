@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '303'; window.SU_V = APP_V;
+  var APP_V = '304'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -391,7 +391,7 @@
       { label: 'TVA à verser', href: 'tva', show: ok('tva') },
       { label: 'Rapports', href: 'rapports', show: ok('rapports') },
       { label: 'Journal', href: 'journal', show: hasPerm('chiffres') },
-      { label: 'Ancien logiciel', href: 'ancien', show: ok('ancien') }]);
+      { label: 'Toutes les listes', href: 'ancien', show: ok('ancien') }]);
     if (ouv) m.push({ label: 'Mes véhicules', href: 'atelier', ico: I.wrench });
     else grp('atelier', 'Atelier', I.wrench, [
       { label: 'Réparations', href: 'atelier', show: ok('atelier') },
@@ -476,7 +476,7 @@
     });
   }
 
-  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Ancien logiciel', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
+  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
   /* Réglages de Mandiaye (Paramètres) : entreprise, paiements, boutique. Lus au démarrage et tenus à jour. */
   window.SU_SHOP = window.SU_SHOP || {}; window.SU_OPTS = window.SU_OPTS || {};
   function watchSettings() {
@@ -983,7 +983,7 @@
       var J = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
       el.innerHTML = days.map(function (d, k) { var h = Math.round(tot[d] / max * 100); return '<div class="wk-c' + (k === 6 ? ' now' : '') + '" title="' + esc(fmt(tot[d])) + ' F"><div class="wk-v">' + (tot[d] ? esc(tot[d] >= 1e6 ? (Math.round(tot[d] / 1e5) / 10).toString().replace('.', ',') + ' M' : Math.round(tot[d] / 1e3) + ' k') : '') + '</div><div class="wk-b"><i style="height:' + Math.max(tot[d] ? 4 : 2, h) + '%"></i></div><span>' + J[new Date(d + 'T12:00:00').getDay()] + '</span></div>'; }).join('');
       setTxt('wkT', fmt(sum) + ' F');
-      if (!sum) el.insertAdjacentHTML('beforeend', '<div class="wk-0">Les ventes du nouveau logiciel s\'afficheront ici, jour par jour.</div>');
+      if (!sum) el.insertAdjacentHTML('beforeend', '<div class="wk-0">Les ventes s\'afficheront ici, jour par jour.</div>');
     }, function () { var el = document.getElementById('wk'); if (el) el.innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
     viewSubs.push(db.collection('staff').onSnapshot(function (q) {
       var el = document.getElementById('teamMini'); if (!el) return;
@@ -1274,7 +1274,7 @@
       '<div class="card list"><div class="item"><div class="grow"><b>Ce que vous voyez</b><div class="small muted">' + (S.owner ? 'Tout le logiciel : ventes, stock, atelier, comptabilité, équipe et journal. Vous invitez et retirez le personnel.' : esc((ROLES[S.staff.role] || {}).desc || '') + (S.staff.site ? ' · ' + esc(S.staff.site) : '')) + '</div></div></div>' +
       '<div class="item"><div class="grow"><b>Installer sur le téléphone</b><div class="small muted">Dans Chrome : menu ⋮ puis « Ajouter à l\'écran d\'accueil ». Le logiciel s\'ouvre alors comme une application.</div></div></div></div>' +
       (S.owner ? '' : '<div class="note">' + I.shield + '<span>Votre accès a été donné par le gérant. Lui seul peut le modifier ou le retirer.</span></div>') +
-      (window.SU_LOCK ? '<button class="btn ghost full" id="lkSet">Verrouillage de l\'écran (après 30 minutes)</button>' : '') +
+      (window.SU_LOCK && !window.SU_LOCK.phone ? '<button class="btn ghost full" id="lkSet">Verrouillage de l\'écran (après 30 minutes)</button>' : '') +
       '<button class="btn ghost full" id="outBtn">Se déconnecter</button>' +
       '<p class="small muted" style="text-align:center">' + esc(SU_COMPANY.name) + ' · ' + esc(SU_COMPANY.motto) + '</p></div>');
     document.getElementById('outBtn').onclick = function () { signOut(); };
