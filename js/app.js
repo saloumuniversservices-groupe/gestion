@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '315'; window.SU_V = APP_V;
+  var APP_V = '316'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -490,6 +490,8 @@
       if (!open.length) return;
       var put = function (arr, extra) { if (!arr) return; arr.length = 0; open.forEach(function (n) { arr.push(n); }); if (extra) arr.push(extra); };
       put(window.SU_SITES, 'Tous les lieux'); if (window.SU_STOCK) put(window.SU_STOCK.SITES);
+      /* Les listes « Lieu de travail » déjà ouvertes se mettent à jour toutes seules. */
+      document.querySelectorAll('select.su-sites').forEach(function (sel) { var v = sel.value; sel.innerHTML = siteOptions(v); if (v) sel.value = v; });
     }, function () {});
     var waT = 0;
     db.collection('settings').doc('options').onSnapshot(function (d) {
@@ -1116,6 +1118,9 @@
       return '<label class="choice"><input type="radio" name="role" value="' + k + '"' + (k === cur ? ' checked' : '') + '><span><b style="font-size:14px">' + esc(ROLES[k].label) + '</b><br><span class="small muted">' + esc(ROLES[k].desc) + '</span></span></label>';
     }).join('');
   }
+  /* Sous chaque « Lieu de travail » : le gérant peut ajouter ou retirer un lieu sans quitter la fenêtre. */
+  function sitesLink() { return OWNERS[S.email] ? '<button type="button" class="btn sm ghost" data-sites style="margin-top:6px">Ajouter ou retirer un lieu</button>' : ''; }
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-sites]'); if (b && window.SU_STOCK && window.SU_STOCK.sitesSheet) { e.preventDefault(); window.SU_STOCK.sitesSheet(); } });
   function siteOptions(cur) { return (window.SU_SITES || []).map(function (s) { return '<option' + (s === cur ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join(''); }
 
   /* Un ouvrier ou un chef d'atelier de l'équipe apparaît tout seul dans Atelier › Intervenants, relié à son compte :
@@ -1135,7 +1140,7 @@
       '<label class="field"><span>Numéro de téléphone de la personne (ou son e-mail Google)</span><input class="input" id="iMail" type="text" autocomplete="off" placeholder="77 123 45 67"></label>' +
       '<label class="field"><span>Nom (facultatif)</span><input class="input" id="iName" type="text" maxlength="80" placeholder="Prénom Nom"></label>' +
       '<div class="field"><span>Sa tâche</span><div class="roles">' + roleChoices('vendeur') + '</div></div>' + permBox([]) +
-      '<label class="field"><span>Lieu de travail</span><select class="input" id="iSite">' + siteOptions() + '</select></label>' +
+      '<label class="field"><span>Lieu de travail</span><select class="input su-sites" id="iSite">' + siteOptions() + '</select>' + sitesLink() + '</label>' +
       '<div id="iErr" class="small" style="color:var(--orange)" hidden></div>' +
       '<button class="btn full" id="iGo">Enregistrer l\'invitation</button><button class="btn ghost full" id="iNo">Annuler</button>',
       function (el, close) {
@@ -1190,7 +1195,7 @@
     sheet('<h2>' + esc(s.name || s.email) + '</h2><div class="small muted">' + esc(s.email) + ' · ' + (s.status === 'actif' ? 'Actif' : 'Invitation en attente') +
       (toDate(s.lastSeen) ? ' · vu le ' + esc(D_DAY.format(toDate(s.lastSeen))) : '') + '</div>' +
       '<div class="field"><span>Sa tâche</span><div class="roles">' + roleChoices(s.role) + '</div></div>' + permBox(s.perms) +
-      '<label class="field"><span>Lieu de travail</span><select class="input" id="mSite">' + siteOptions(s.site) + '</select></label>' +
+      '<label class="field"><span>Lieu de travail</span><select class="input su-sites" id="mSite">' + siteOptions(s.site) + '</select>' + sitesLink() + '</label>' +
       '<label class="choice"><input type="checkbox" id="mWa"' + (s.waReply ? ' checked' : '') + '><span><b style="font-size:14px">Contact avec les clients</b><br><span class="small muted">Sans cette case : numéros des clients masqués, pas de bouton WhatsApp ni Appeler, pas de Messages WhatsApp ; les messages au client partent du numéro de l\'entreprise. Avec : elle voit les numéros, appelle, écrit et lit les Messages WhatsApp au nom de l\'entreprise</span></span></label>' +
       '<button class="btn full" id="mSave">Enregistrer</button>' +
       (s.status !== 'actif' ? '<button class="btn ghost full" id="mShare">Renvoyer le lien d\'invitation</button>' : '') +

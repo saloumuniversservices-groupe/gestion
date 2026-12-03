@@ -5,6 +5,8 @@
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
   var CATS = window.SU_CATS || [], UNITS = window.SU_UNITS || {}, COND = window.SU_COND || {};
+  /* Marques de pièces proposées (on peut en écrire une autre). */
+  var PBRANDS = ['BMW (origine)', 'Bosch', 'Mann-Filter', 'Mahle', 'Febi Bilstein', 'Lemförder', 'Meyle', 'Sachs', 'Bilstein', 'Valeo', 'Brembo', 'ATE', 'TRW', 'NGK', 'Hella', 'Pierburg', 'INA', 'SKF', 'Elring', 'Victor Reinz', 'Continental', 'Denso', 'Gates', 'Ridex', 'Topran', 'Vaico'];
   var SITES = (window.SU_SITES || []).filter(function (s) { return s !== 'Tous les lieux'; });
   var ALL = 'Tous les lieux';
   var st = { filter: 'tous', q: '', site: ALL, shown: 60 };
@@ -99,7 +101,7 @@
       var counts = { tous: 0, auto: 0, fruits: 0, legumes: 0, poissons: 0, commander: 0, rupture: 0, horsligne: 0 };
       var match = list.filter(function (p) {
         if (q) {
-          var F = { nom: [p.name, (p.models || []).join(' ')].join(' '), ref: p.ref, code: p.barcode }, hay = norm(pf ? pf.hay(F, [p.family, catOf(p.cat).label]) : [F.nom, p.ref, p.barcode, p.family, catOf(p.cat).label].join(' '));
+          var F = { nom: [p.name, (p.models || []).join(' ')].join(' '), ref: p.ref, code: p.barcode }, hay = norm(pf ? pf.hay(F, [p.family, catOf(p.cat).label, p.partBrand]) : [F.nom, p.ref, p.barcode, p.family, catOf(p.cat).label].join(' '));
           if (hay.indexOf(q) < 0 && !((!pf || pf.on('ref')) && norm(p.ref).replace(/ /g, '').indexOf(qc) >= 0) && !((!pf || pf.on('code')) && String(p.barcode || '') === st.q.trim())) return false;
         }
         return true;
@@ -396,7 +398,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES };
+  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); } };
 
 
   // ---------- Vue 360° : filmer la pièce, le logiciel fait le reste ----------
@@ -464,6 +466,7 @@
       '<label class="field"><span>Seuil d\'alerte</span><input class="input" id="eAlert" type="number" inputmode="numeric" min="0" value="' + alertOf(p) + '"></label></div>' +
       '<div id="eAuto"' + (p.cat === 'bmw' ? '' : ' hidden') + '><div class="grid2f"><label class="field"><span>État</span><select class="input" id="eCond">' + Object.keys(COND).map(function (k) { return '<option value="' + k + '"' + (k === p.cond ? ' selected' : '') + '>' + COND[k] + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>Garantie</span><input class="input" id="eWar" maxlength="60" placeholder="ex. 3 mois" value="' + esc(p.warranty || '') + '"></label></div>' +
+      '<label class="field"><span>Marque de la pièce</span><input class="input" id="ePB" list="ePBL" maxlength="40" placeholder="ex. BMW, Bosch, Febi, Lemförder…" value="' + esc(p.partBrand || '') + '"><datalist id="ePBL">' + PBRANDS.map(function (b) { return '<option value="' + esc(b) + '">'; }).join('') + '</datalist></label>' +
       '<label class="field"><span>Véhicules compatibles (séparés par des virgules)</span><input class="input" id="eModels" maxlength="300" placeholder="Série 3, X5, Toyota Corolla…" value="' + esc((p.models || []).join(', ')) + '"></label></div>' +
       '<label class="field"><span>Description (facultatif)</span><textarea class="input" id="eDesc" rows="3" maxlength="1500" style="height:auto;padding:10px 12px">' + esc(p.desc || '') + '</textarea></label>' +
       '<div class="field"><span>Photos (4 au maximum)</span><div class="photos" id="ePh"></div><label class="btn ghost" style="width:max-content">Ajouter des photos<input type="file" id="eFile" accept="image/*" multiple hidden></label></div>' +
@@ -490,7 +493,7 @@
           if (!(price > 0)) return fail('Écrivez le prix de vente.');
           var d = { name: name, cat: $('eCat').value, family: $('eFam').value.trim(), unit: $('eUnit').value, ref: $('eRef').value.trim(), barcode: $('eBar').value.trim(), price: price, promo: promo > 0 && promo < price ? promo : 0,
             alertAt: Math.max(0, +$('eAlert').value || 0), desc: $('eDesc').value.trim(), visible: $('eVis').checked, photo: photos[0] || '', photos: photos, updatedAt: Date.now(), updatedBy: a.S.tag };
-          if (d.cat === 'bmw') { d.cond = $('eCond').value; d.warranty = $('eWar').value.trim(); d.models = $('eModels').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 40); }
+          if (d.cat === 'bmw') { d.cond = $('eCond').value; d.warranty = $('eWar').value.trim(); d.partBrand = $('ePB').value.trim().slice(0, 40); d.models = $('eModels').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 40); }
           if (JSON.stringify(d).length > 900000) return fail('Les photos sont trop lourdes : retirez-en une.');
           var dup = (cache.products || []).filter(function (x) { return x.id !== p.id && ((d.ref && x.ref === d.ref) || (d.barcode && x.barcode === d.barcode)); })[0];
           if (dup) return fail('« ' + dup.name + ' » a déjà cette référence ou ce code-barres.');
