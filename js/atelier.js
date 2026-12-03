@@ -707,7 +707,7 @@
     a.db.collection('repairs').doc(r.id).update({ status: s, history: firebase.firestore.FieldValue.arrayUnion({ st: s, at: Date.now(), by: a.S.email }) }).then(function () {
       a.log('atelier', a.myName() + ' : ' + r.no + ' (' + r.plate + ') → ' + STL[s]);
       syncJobs([Object.assign({}, r, { status: s })]);
-      if (s === 'terminee' && r.phone && a.canContact && !a.canContact()) {
+      if (s === 'terminee' && r.phone && a.notifyClient) { /* toujours par le logiciel (numéro de l'entreprise) */
         a.sheet('<h2>Véhicule prêt</h2><p class="muted" style="margin:0 0 8px">' + a.esc(r.plate || '') + ' · ' + a.esc(r.clientName || '') + '</p><div class="note">Le client reçoit un message du numéro de l\'entreprise : son véhicule est prêt, l\'adresse, et qui appeler.</div><button class="btn full" id="zGo">Prévenir le client</button><button class="btn ghost full" id="zNo">Plus tard</button>',
           function (el, close) { el.querySelector('#zNo').onclick = close; el.querySelector('#zGo').onclick = function () { var b = this; b.disabled = true; a.notifyClient({ phone: r.phone, name: r.clientName, plate: r.plate }).then(close).catch(function () { b.disabled = false; }); }; });
       } else if (s === 'terminee' && r.phone && money()) {
@@ -1479,12 +1479,14 @@
       document.getElementById('vL').innerHTML = l.length ? l.map(function (x) {
         var wa = keyOf(x.phone);
         return '<div class="item" style="flex-wrap:wrap"><span class="time">' + esc(x.time || '—') + '</span><div class="grow"><b>' + esc(x.clientName) + '</b>' + (x.plate ? ' · <span class="plate">' + esc(x.plate) + '</span>' : '') + '<div class="small muted">' + esc((x.items || []).join(', ') || x.motif || '') + (x.phone ? ' · ' + esc(x.phone) : '') + '</div></div>' +
-          (x.status === 'arrive' ? '<span class="badge grey">arrivé</span>' : W ? (wa.length >= 11 ? '<a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(rdvMsg(x)) + '">WhatsApp</a>' : '') + '<button class="btn sm" data-in="' + esc(x.id) + '">Arrivé</button><button class="btn sm ghost" data-mv="' + esc(x.id) + '">Liste d\'attente</button><button class="icon-btn btn-retirer" data-x="' + esc(x.id) + '" aria-label="Annuler le rendez-vous">Annuler</button>' : '') + '</div>';
+          (x.status === 'arrive' ? '<span class="badge grey">arrivé</span>' : W ? (wa.length >= 11 ? '<button class="btn sm wa" data-rw="' + esc(x.id) + '">WhatsApp</button>' : '') + '<button class="btn sm" data-in="' + esc(x.id) + '">Arrivé</button><button class="btn sm ghost" data-mv="' + esc(x.id) + '">Liste d\'attente</button><button class="icon-btn btn-retirer" data-x="' + esc(x.id) + '" aria-label="Annuler le rendez-vous">Annuler</button>' : '') + '</div>';
       }).join('') : '<div class="empty">Aucun rendez-vous ce jour-là.' + (W ? ' <button class="btn sm ghost" id="vN2">Prendre un rendez-vous</button>' : '') + '</div>';
       document.getElementById('vAn').textContent = wait.length;
       document.getElementById('vA').innerHTML = wait.length ? wait.map(function (x) { return '<div class="item" style="flex-wrap:wrap"><div class="grow"><b>' + esc(x.clientName) + '</b>' + (x.plate ? ' · <span class="plate">' + esc(x.plate) + '</span>' : '') + '<div class="small muted">' + esc((x.items || []).join(', ') || x.motif || '') + (x.phone ? ' · ' + esc(x.phone) : '') + ' · en attente depuis le ' + fr(new Date(x.createdAt || Date.now()).toISOString().slice(0, 10)) + '</div></div>' + (W ? '<button class="btn sm" data-fx="' + esc(x.id) + '">Fixer la date</button><button class="icon-btn btn-retirer" data-x="' + esc(x.id) + '" aria-label="Retirer de la liste">Retirer</button>' : '') + '</div>'; }).join('') : '<div class="empty">Personne en attente.</div>';
       var find = function (id) { return all.concat(wait).filter(function (y) { return y.id === id; })[0]; };
       document.querySelectorAll('#vD [data-d]').forEach(function (b) { b.onclick = function () { RW.day = b.dataset.d; draw(); }; });
+      /* Le message du rendez-vous part du numéro de l'entreprise, par le logiciel. */
+      document.querySelectorAll('[data-rw]').forEach(function (b) { b.onclick = function () { var x = find(b.dataset.rw); if (!x) return; b.disabled = true; rdvAuto(x, x.id).then(function () { a.toast('Message du rendez-vous envoyé au client'); }, function (e) { a.toast('Non envoyé : ' + ((e && e.error) || 'erreur')); }).then(function () { b.disabled = false; }); }; });
       document.querySelectorAll('[data-in]').forEach(function (b) { b.onclick = function () { var x = find(b.dataset.in); newRepair({ plate: x.plate, clientName: x.clientName, phone: x.phone, complaint: (x.items || []).join(', ') || x.motif, rdvId: x.id }); }; });
       document.querySelectorAll('[data-x]').forEach(function (b) { b.onclick = function () { a.db.collection('appointments').doc(b.dataset.x).update({ status: 'annule' }); }; });
       document.querySelectorAll('[data-mv]').forEach(function (b) { b.onclick = function () { a.db.collection('appointments').doc(b.dataset.mv).update({ status: 'attente', date: '', time: '' }).then(function () { a.toast('Remis sur la liste d\'attente'); }); }; });
@@ -1549,9 +1551,8 @@
             a.log('atelier', a.myName() + (d.status === 'prevu' ? ' a fixé un rendez-vous le ' + fr(d.date) + ' pour ' : ' a mis sur la liste d\'attente ') + c);
             var wa = keyOf(d.phone);
             if (d.status === 'prevu' && wa.length >= 11) {
-              var manual = function () {
-              a.sheet('<h2>Rendez-vous enregistré</h2><div class="note" style="white-space:pre-line">' + esc(rdvMsg(d)) + '</div><a class="btn full wa" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(rdvMsg(d)) + '">Envoyer au client sur WhatsApp</a><button class="btn ghost full" id="zNo">Plus tard</button>', function (e2, c2) { e2.querySelector('#zNo').onclick = c2; e2.querySelector('.wa').addEventListener('click', function () { setTimeout(c2, 300); }); });
-              };
+              /* Tous les envois passent par le logiciel : pas de WhatsApp du téléphone. */
+              var manual = function (e) { close(); a.toast('Rendez-vous enregistré. Message non envoyé (' + ((e && e.error) || 'erreur') + ') : réessayez avec le bouton WhatsApp du rendez-vous.'); };
               rdvAuto(d, rid).then(function () { close(); a.toast('Rendez-vous enregistré. Message d\'accueil envoyé au client sur WhatsApp.'); }).catch(manual);
             } else { close(); a.toast(d.status === 'prevu' ? 'Rendez-vous enregistré' : 'Ajouté à la liste d\'attente'); }
           }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });

@@ -276,7 +276,6 @@
       (s.pay === 'especes' ? '<div class="small">Monnaie à rendre : <b>' + a.fmt(s.change) + ' F</b> <button type="button" class="btn sm ghost say" id="dSay">' + a.I.sound + 'Écouter</button></div>' : '<div class="small muted">' + PAY[s.pay] + '</div>') + '</div>' +
       (s.offline ? '<div class="note warn">Pas de réseau : la vente est gardée sur cet appareil et partira dès le retour du réseau.</div>' : '') +
       (window.SU_FIND ? '<div class="small muted" style="margin-top:6px">Facture</div>' + window.SU_FIND.docBar() : '<button class="btn full wa" id="dInv">Envoyer la facture en PDF</button>') +
-      (wa ? '<a class="small center" style="display:block" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(ticketText(s)) + '">ou envoyer le ticket en simple message</a>' : '') +
       '<button class="btn ghost full" id="dPrint">Imprimer le ticket</button><button class="btn full" id="dNew">Nouvelle vente</button>',
       function (el, close) {
         el.querySelector('#dNew').onclick = close;

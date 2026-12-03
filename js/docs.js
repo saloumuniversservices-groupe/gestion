@@ -320,8 +320,8 @@
   }
   function share(blob, fname, msg, phone) {
     var a = A(); if (window.SU_WALINE) msg = window.SU_WALINE(msg);
-    /* Sans la case « Contact avec les clients » : le document part du numéro de l'entreprise, pas du téléphone de l'employé. */
-    if (a.canContact && !a.canContact()) {
+    /* Tous les envois au client passent par le logiciel : le document part du numéro de l'entreprise, jamais du téléphone de l'employé. */
+    if (waKey(phone) && a.notifyClient) {
       var nm = (/^Bonjour\s+([^,\n]+)/.exec(msg || '') || [])[1] || '', title = fname.replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ');
       return a.notifyClient({ phone: phone, name: nm.trim(), title: title }, blob).catch(function () {});
     }

@@ -129,10 +129,10 @@
         '<div class="card"><div class="card-h">Client ' + (i + 1) + ' sur ' + queue.length + '</div><div style="padding:12px 14px" class="stack">' +
         '<div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b style="font-size:17px">' + esc(c.name) + '</b><div class="small muted">' + esc(prettyPhone(c.key)) + ' · ' + c.open.length + ' facture(s) · plus ancienne : ' + c.late + ' jours' + (c.last ? ' · dernière relance le ' + esc(new Intl.DateTimeFormat('fr-FR').format(new Date(c.last))) : '') + '</div></div><b style="font-size:20px;color:var(--orange)">' + a.fmt(c.due) + ' F</b></div>' +
         '<div class="note" style="white-space:pre-line">' + esc(msg) + '</div>' +
-        '<a class="btn full wa" id="rlGo" target="_blank" rel="noopener" href="https://wa.me/' + c.key + '?text=' + encodeURIComponent(msg) + '">Ouvrir WhatsApp et envoyer</a>' +
+        '<button class="btn full wa" id="rlGo">Envoyer le rappel (numéro de l\'entreprise)</button>' +
         '<div class="row" style="gap:8px"><button class="btn ghost grow" id="rlPdf">Envoyer aussi le relevé PDF</button><button class="btn ghost grow" id="rlNext">Passer ce client</button></div></div></div>';
-      var mark = function () { a.db.collection('clients').doc(c.key).set({ lastReminder: Date.now(), reminders: (c.n || 0) + 1, lastReminderBy: a.S.email, lastReminderDue: c.due }, { merge: true }).catch(function () {}); };
-      el.querySelector('#rlGo').onclick = function () { mark(); done++; a.log('relance', a.myName() + ' a relancé ' + c.name + ' (' + a.fmt(c.due) + ' F)'); setTimeout(function () { i++; draw(); }, 600); };
+      /* Tous les envois passent par le logiciel : le rappel part du numéro de l'entreprise. */
+      el.querySelector('#rlGo').onclick = function () { var b = this; b.disabled = true; b.textContent = 'Envoi…'; waSendOne(c, 'whatsapp').then(function () { done++; a.log('relance', a.myName() + ' a relancé ' + c.name + ' (' + a.fmt(c.due) + ' F)'); a.toast('Rappel envoyé depuis le numéro de l\'entreprise'); i++; draw(); }, function (e) { b.disabled = false; b.textContent = 'Réessayer'; a.toast('Non envoyé : ' + ((e && e.error) || 'erreur')); }); };
       el.querySelector('#rlNext').onclick = function () { i++; draw(); };
       var all = el.querySelector('#rlAll');
       if (all) all.onclick = function sendAll() {
@@ -348,7 +348,7 @@
       var msg = a.payMessage(due, open.map(function (s) { return s.no; }).join(', '), name, null, coOne);
       el.innerHTML = '<a href="#/clients" class="small">‹ Clients</a>' +
         '<div class="head"><div><h1 style="font-size:22px">' + esc(name) + '</h1><div class="muted small">' + esc([prettyPhone(key), info && info.email, info && info.address].filter(Boolean).join(' · ')) + (info && info.note ? ' · ' + esc(info.note) : '') + '</div></div><div class="row">' +
-        '<a class="btn sm wa" target="_blank" rel="noopener" href="https://wa.me/' + key + (due > 0 ? '?text=' + encodeURIComponent(msg) : '') + '">' + (due > 0 ? 'Relancer' : 'WhatsApp') + '</a>' +
+        (due > 0 ? '<button class="btn sm wa" id="cRel">Relancer</button>' : '<a class="btn sm wa" href="#/wamsg">Messages</a>') +
         (due > 0 ? '<button class="btn sm ghost" data-paylink data-co="' + esc(coOne) + '" data-amount="' + due + '" data-ref="' + esc(open.map(function (s) { return s.no; }).join(', ').slice(0, 60)) + '" data-name="' + esc(name) + '" data-phone="' + esc(key) + '">Lien de paiement</button>' : '') +
         (due > 0 ? '<button class="btn sm" id="cSt">Envoyer le relevé</button>' : '') +
         (canPay() ? '<button class="btn sm ghost" id="cEd">Modifier</button>' : '') + '</div></div>' +
@@ -403,6 +403,8 @@
       var e = el.querySelector('#cEd'); if (e) e.onclick = function () { editClient(Object.assign({}, info || {}, { key: key, name: name, phone: (info && info.phone) || prettyPhone(key) })); };
       var av = el.querySelector('#cVAdd'); if (av) av.onclick = function () { vehSheet(key, name, (info && info.phone) || prettyPhone(key)); };
       var p = el.querySelector('#cPay'); if (p) p.onclick = function () { paySheet(key, name, open); };
+      /* Relancer : le rappel part du numéro de l'entreprise (par le logiciel). */
+      var rl = el.querySelector('#cRel'); if (rl) rl.onclick = function () { rl.disabled = true; waSendOne({ key: key, name: name, due: due, n: info && info.reminders }, 'whatsapp').then(function () { a.log('relance', a.myName() + ' a relancé ' + name + ' (' + a.fmt(due) + ' F)'); a.toast('Rappel envoyé depuis le numéro de l\'entreprise'); }, function (e) { a.toast('Non envoyé : ' + ((e && e.error) || 'erreur')); }).then(function () { rl.disabled = false; }); };
       var st = el.querySelector('#cSt'); if (st) st.onclick = function () {
         var b = this, D = window.SU_DOCS; if (!D) return a.toast('Mettez le logiciel à jour');
         var items = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); }).map(function (s) {
