@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '353'; window.SU_V = APP_V;
+  var APP_V = '354'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -373,7 +373,7 @@
   var MENU_ROLES = {
     /* Chacun ne voit que son travail (voir aussi les règles de la base, qui bloquent la même chose). */
     caisse: ['vendeur', 'agro', 'comptable'], commandes: ['agro', 'comptable'], clients: ['comptable'],
-    stock: ['magasinier', 'agro', 'comptable'], entrepots: ['magasinier', 'agro', 'comptable', 'vendeur'], achats: ['comptable'], depenses: ['comptable'],
+    stock: ['magasinier', 'agro', 'comptable'], entrepots: ['magasinier', 'agro', 'comptable', 'vendeur'], rayons: ['magasinier', 'agro', 'comptable', 'vendeur'], achats: ['comptable'], depenses: ['comptable'],
     atelier: ['atelier', 'ouvrier', 'comptable'], revente: ['atelier', 'comptable'], patrimoine: ['patron'], achatsent: ['comptable'], compta: ['comptable'], ancien: ['chiffres'], ventes: ['chiffres'], ajustements: ['chiffres'], devis: ['comptable'], caisses: ['comptable'], tva: ['comptable'], rapports: ['comptable'],
     alertes: ['magasinier', 'atelier', 'comptable', 'agro']
   };
@@ -399,6 +399,8 @@
       { label: 'Toutes les listes', href: 'ancien', show: ok('ancien') }]);
     /* Entrepôts : les lieux de stock (Cité Keur Gorgui, Ngayen Daour…), un par ligne. */
     grp('entrepots', 'Entrepôts', I.box, [{ label: 'Tous les entrepôts', href: 'entrepots', show: ok('entrepots'), keep: true }].concat((window.SU_SITES || []).filter(function (n) { return n && n !== 'Tous les lieux'; }).map(function (n) { return { label: n, href: 'entrepots/' + encodeURIComponent(n), show: ok('entrepots') }; })).concat([{ label: 'Ajouter ou retirer', href: 'entrepots', go: 'epSites', show: ok('entrepots') && !!OWNERS[S.email] }]));
+    /* Rayons : une ligne par rayon, comme les entrepôts. */
+    grp('rayons', 'Rayons', I.cube, [{ label: 'Tous les rayons', href: 'rayons', show: ok('rayons'), keep: true }].concat((window.SU_FAMS || []).map(function (n) { return { label: n, href: 'rayons/' + encodeURIComponent(n), show: ok('rayons') }; })));
     if (ouv) m.push({ label: 'Mes véhicules', href: 'atelier', ico: I.wrench });
     else grp('atelier', 'Atelier', I.wrench, [
       { label: 'Réparations', href: 'atelier', show: ok('atelier') },
@@ -445,6 +447,10 @@
   var LAND = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V8l7-4 7 4v13"/><path d="M9 21v-6h6v6"/><path d="M9 11h.01M15 11h.01"/></svg>';
   var CAR = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16H3v-4l2-5h11l3 5h2v4h-2"/><path d="M9 16h6"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/><path d="M4 12h16"/></svg>';
   var CHEV = '<svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  /* Redessine le menu (entrepôts et rayons arrivent après l'écran). */
+  function refreshMenu() { var mn = document.getElementById('menu'); if (!mn) return; var h = menuHTML(); if (mn._h === h) return; mn._h = h; mn.innerHTML = h; mn.querySelectorAll('.mg').forEach(function (g) { g.querySelector('.mg-b').style.maxHeight = g.classList.contains('open') ? 'none' : '0'; }); }
+  /* Les rayons (familles des pièces), un par ligne dans le menu « Rayons ». */
+  function setFams(list) { var m = {}; (list || []).forEach(function (p) { if (p.family && !p.hasVariants) m[p.family] = 1; }); var f = Object.keys(m).sort(function (x, y) { return x.localeCompare(y, 'fr'); }); if (JSON.stringify(f) === JSON.stringify(window.SU_FAMS || [])) return; window.SU_FAMS = f; refreshMenu(); }
   function menuHTML() {
     var path = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0], all = [], best = null;
     var M = menus(); M.forEach(function (x) { (x.items || [x]).forEach(function (y) { if (!y.go) all.push(y); }); });
@@ -483,13 +489,16 @@
     });
   }
 
-  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', entrepots: 'Entrepôts', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
+  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
   /* Réglages de Mandiaye (Paramètres) : entreprise, paiements, boutique. Lus au démarrage et tenus à jour. */
   window.SU_SHOP = window.SU_SHOP || {}; window.SU_OPTS = window.SU_OPTS || {};
   function watchSettings() {
     db.collection('settings').doc('company').onSnapshot(function (d) { if (d.exists) { var x = d.data(); if (x.contacts) x.contacts = x.contacts.map(function (c) { return Array.isArray(c) ? c : [c.n, c.p]; }); Object.keys(x).forEach(function (k) { if (x[k] !== '' && x[k] != null) window.SU_COMPANY[k] = x[k]; }); } }, function () {});
     db.collection('settings').doc('shop').onSnapshot(function (d) { window.SU_SHOP = d.exists ? d.data() : {}; }, function () {});
     /* Lieux du stock : créés et fermés par le gérant (settings/sites). Les listes gardent la même référence. */
+    /* Les rayons pour le menu : la liste des pièces est gardée sur l'appareil, donc c'est rapide. */
+    if (window.SU_DATA && SU_DATA.products) SU_DATA.products.get().then(function (q) { var l = []; q.forEach(function (d) { l.push(d.data()); }); setFams(l); }).catch(function () {});
+    window.SU_SETFAMS = setFams;
     db.collection('settings').doc('sites').onSnapshot(function (d) {
       if (!d.exists || !Array.isArray(d.data().list)) return;
       var L = d.data().list; window.SU_SITES_ALL = L;
@@ -500,7 +509,7 @@
       /* Les listes « Lieu de travail » déjà ouvertes se mettent à jour toutes seules. */
       document.querySelectorAll('select.su-sites').forEach(function (sel) { var v = sel.value; sel.innerHTML = siteOptions(v); if (v) sel.value = v; });
       /* Le menu « Entrepôts » montre un entrepôt par ligne : on le redessine avec la vraie liste. */
-      var mn = document.getElementById('menu'); if (mn && mn.querySelector('[data-g="entrepots"]')) { mn.innerHTML = menuHTML(); mn.querySelectorAll('.mg').forEach(function (g) { g.querySelector('.mg-b').style.maxHeight = g.classList.contains('open') ? 'none' : '0'; }); }
+      refreshMenu();
     }, function () {});
     var waT = 0;
     db.collection('settings').doc('options').onSnapshot(function (d) {

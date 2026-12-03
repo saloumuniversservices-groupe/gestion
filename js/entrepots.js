@@ -2,7 +2,8 @@
    Les lieux de stock (Cité Keur Gorgui, SA BISNESS, Ngayen Daour…) rangés dans un seul menu.
    #/entrepots : la valeur de tous les dépôts, puis un cadre par entrepôt (pièces, quantité, valeurs au prix d'achat et au prix de vente, ruptures).
    #/entrepots/<nom> : le stock de cet entrepôt, pièce par pièce, avec la recherche.
-   Les propriétaires ajoutent ou retirent un entrepôt (même fenêtre que dans Produits et stock). */
+   Les propriétaires ajoutent ou retirent un entrepôt (même fenêtre que dans Produits et stock).
+   Rayons : #/rayons et #/rayons/<nom>, même présentation. */
 (function () {
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
@@ -99,5 +100,57 @@
     document.getElementById('eoF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); st.shown = 60; draw(); };
     document.getElementById('eoFam').onchange = function () { st.fam = this.value; st.shown = 60; draw(); };
     S().watchProducts(function (l) { all = l || []; draw(); });
+  }
+  /* ---------- Rayons : une page par rayon, comme les entrepôts ----------
+     #/rayons : un cadre par rayon (pièces, valeurs, ruptures). #/rayons/<nom> : les pièces du rayon, dans tous les entrepôts ou un seul. */
+  function famOf(l, fam) { return (l || []).filter(function (p) { return fam === '-' ? !p.family : p.family === fam; }); }
+  window.SU_VIEWS.rayons = function (arg) {
+    var a = A(), esc = a.esc;
+    if (arg) return oneFam(decodeURIComponent(arg));
+    a.shell('rayons', '<div class="stack"><div class="head"><div><h1>Rayons</h1><div class="muted small">Les pièces rangées par famille, dans tous les entrepôts</div></div></div>' +
+      '<div class="stack" id="raL"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
+    S().watchProducts(function (l) {
+      var el = document.getElementById('raL'); if (!el) return; l = l || [];
+      if (window.SU_SETFAMS) window.SU_SETFAMS(l);
+      var m = {}; l.forEach(function (p) { m[p.family || '-'] = 1; });
+      var F = Object.keys(m).filter(function (k) { return k !== '-'; }).sort(function (x, y) { return x.localeCompare(y, 'fr'); }); if (m['-']) F.push('-');
+      el.innerHTML = F.length ? F.map(function (f) {
+        var o = vals(famOf(l, f), '');
+        return '<div class="card pad stack" style="gap:10px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><h2 style="margin:0">' + (f === '-' ? 'Sans rayon' : esc(f)) + '</h2>' +
+          '<a class="btn sm" href="#/rayons/' + encodeURIComponent(f) + '">Voir les pièces ›</a></div>' + kpis(a, o) + '</div>';
+      }).join('') : '<div class="card"><div class="empty">Aucun rayon : donnez un rayon aux pièces (fiche de la pièce › Modifier).</div></div>';
+    });
+  };
+  function oneFam(fam) {
+    var a = A(), esc = a.esc, all = [], f = 'in', site = '', tq = null, pf = null, shown = 60;
+    a.shell('rayons', '<div class="stack"><a href="#/rayons" class="small">‹ Rayons</a><div class="head"><div><h1>' + (fam === '-' ? 'Sans rayon' : esc(fam)) + '</h1><div class="muted small" id="raN">Chargement…</div></div></div><div id="raV"></div><h2 style="margin:6px 0 0">Les pièces</h2>' +
+      '<label class="search">' + a.I.search + '<input id="raQ" type="search" autocomplete="off" placeholder="Chercher une pièce (nom ou référence)"></label>' +
+      '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><div class="chips" id="raF" style="margin:0"><button class="chip on" data-f="in">En stock</button><button class="chip" data-f="out">En rupture</button></div>' +
+      '<label class="row small muted" style="gap:6px">Entrepôt : <select class="input sm-input" id="raS"><option value="">Tous les entrepôts</option>' + S().SITES.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></label></div>' +
+      '<div class="card list" id="raL"><div class="empty">Chargement…</div></div><div id="raMore"></div></div>');
+    var tot = function (p) { return site ? qty(p, site) : S().SITES.reduce(function (t, x) { return t + Math.max(0, qty(p, x)); }, 0); };
+    var draw = function () {
+      var el = document.getElementById('raL'); if (!el) return;
+      var q = (document.getElementById('raQ').value || '').trim().toLowerCase(), mine = famOf(all, fam);
+      var kh = kpis(a, vals(mine, site)), ev = document.getElementById('raV'); if (ev._h !== kh) { ev.innerHTML = kh; ev._h = kh; }
+      var l = mine.filter(function (p) {
+        var n = tot(p); if (f === 'in' ? n <= 0 : n > 0) return false;
+        return !q || (pf ? pf.hay({ nom: p.name, ref: p.ref, code: p.barcode }) : [p.name, p.ref, p.barcode].join(' ')).toLowerCase().indexOf(q) >= 0;
+      }).sort(function (x, y) { return tot(y) - tot(x) || String(x.name).localeCompare(String(y.name)); });
+      document.getElementById('raN').textContent = 'Rayon · ' + (site || 'tous les entrepôts') + ' · ' + a.fmt(l.length) + ' pièce' + (l.length > 1 ? 's' : '') + (f === 'in' ? ' en stock' : ' en rupture');
+      el.innerHTML = l.length ? l.slice(0, shown).map(function (p) {
+        var where = S().SITES.filter(function (x) { return qty(p, x) > 0; }).map(function (x) { return x + ' : ' + a.fmt(qty(p, x)); }).join(' · ');
+        return '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '" style="text-decoration:none;color:inherit">' + S().thumb(p, 36) +
+          '<span class="grow">' + esc(p.name) + '<div class="small muted">' + esc([p.ref, site ? '' : where].filter(Boolean).join(' · ')) + '</div></span>' +
+          '<span class="muted small">' + a.fmt(p.price || 0) + ' F</span><b style="min-width:48px;text-align:right">' + a.fmt(tot(p)) + '</b></a>';
+      }).join('') : '<div class="empty">Aucune pièce' + (q ? ' pour cette recherche' : '') + '.</div>';
+      document.getElementById('raMore').innerHTML = l.length > shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + a.fmt(l.length - shown) + ')</button>' : '';
+      var mb = document.getElementById('moreBtn'); if (mb) mb.onclick = function () { shown += 60; draw(); };
+    };
+    pf = window.SU_FIND ? window.SU_FIND.pageFilter('raQ', 'rayon', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la pièce'], ['ref', 'Référence', 'Référence de la pièce'], ['code', 'Code-barres', 'Code-barres de la pièce']], function () { shown = 60; draw(); }) : null;
+    document.getElementById('raQ').oninput = function () { clearTimeout(tq); tq = setTimeout(function () { shown = 60; draw(); }, 170); };
+    document.getElementById('raF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); shown = 60; draw(); };
+    document.getElementById('raS').onchange = function () { site = this.value; shown = 60; draw(); };
+    S().watchProducts(function (l) { all = l || []; if (window.SU_SETFAMS) window.SU_SETFAMS(all); draw(); });
   }
 })();
