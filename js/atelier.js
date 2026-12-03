@@ -287,13 +287,17 @@
           (d.length >= 7 ? $('nC') : $('nT')).focus();
         };
         if ($('nCq')) {
-          var allC = null, nq = function (x) { return String(x || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); };
+          var allC = null, allV = null, cpf = window.SU_FIND ? window.SU_FIND.pageFilter('nCq', 'accueilclient', [['tout', 'Tout'], ['nom', 'Nom', 'Nom du client'], ['tel', 'Téléphone', 'Numéro de téléphone'], ['veh', 'Véhicule', 'Matricule du véhicule']], function () { drawC(); }) : null, nq = function (x) { return String(x || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); };
           var drawC = function () {
             var q = $('nCq').value.trim(), qn = nq(q), qd = q.replace(/\D/g, ''), box = $('nCr');
             if (qn.length < 2 && qd.length < 3) { box.innerHTML = '<div class="empty">Écrivez le nom ou le numéro du client.</div>'; return; }
             if (!allC) { box.innerHTML = '<div class="empty">Recherche…</div>'; return list('clients').then(function (l) { allC = l.filter(function (c) { return !c.mergedInto; }); drawC(); }); }
-            var hit = allC.filter(function (c) { var n = nq(C.personOf ? C.personOf(c) : c.name); return (qn.length >= 2 && n.indexOf(qn) >= 0) || (qd.length >= 3 && String(c.phone || c.id).replace(/\D/g, '').indexOf(qd) >= 0); }).slice(0, 8);
-            box.innerHTML = hit.map(function (c, i) { return '<button type="button" class="item tv-row" data-ci="' + i + '"><div class="grow"><b>' + esc((C.personOf ? C.personOf(c) : c.name) || '') + '</b><div class="small muted">' + esc(c.phone || '') + '</div></div><span class="badge">Choisir</span></button>'; }).join('') +
+            /* Petit filtre avant d'écrire : nom, téléphone ou matricule du véhicule. */
+            var on = function (f) { return !cpf || cpf.on(f); }, qp = qn.replace(/ /g, '');
+            if (on('veh') && qp.length >= 3 && !allV) { box.innerHTML = '<div class="empty">Recherche…</div>'; return list('vehicles').then(function (l) { allV = l || []; drawC(); }, function () { allV = []; drawC(); }); }
+            var byV = {}; if (on('veh') && qp.length >= 3) (allV || []).forEach(function (v) { if (String(v.plate || v.id || '').toUpperCase().replace(/[^A-Z0-9]/g, '').indexOf(qp) >= 0 && v.clientKey) byV[v.clientKey] = v.plate || v.id; });
+            var hit = allC.filter(function (c) { var n = nq(C.personOf ? C.personOf(c) : c.name); return (on('nom') && qn.length >= 2 && n.indexOf(qn) >= 0) || (on('tel') && qd.length >= 3 && String(c.phone || c.id).replace(/\D/g, '').indexOf(qd) >= 0) || !!byV[c.id] || (on('veh') && qp.length >= 3 && nq(c.name).replace(/ /g, '').indexOf(qp) >= 0); }).slice(0, 8);
+            box.innerHTML = hit.map(function (c, i) { return '<button type="button" class="item tv-row" data-ci="' + i + '"><div class="grow"><b>' + esc((C.personOf ? C.personOf(c) : c.name) || '') + '</b><div class="small muted">' + esc(c.phone || '') + (byV[c.id] ? ' · ' + esc(byV[c.id]) : '') + '</div></div><span class="badge">Choisir</span></button>'; }).join('') +
               '<button type="button" class="item tv-row nc-new" id="nCn"><div class="grow"><b>➕ Nouveau client</b><div class="small muted">' + (hit.length ? 'Ce n\'est aucun de ceux-là' : 'Aucun client trouvé pour « ' + esc(q) + ' »') + '</div></div></button>';
             box.querySelectorAll('[data-ci]').forEach(function (b) { b.onclick = function () { pickClient(hit[+b.dataset.ci]); }; });
             $('nCn').onclick = function () { newClient(q); };
