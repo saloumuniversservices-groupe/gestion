@@ -272,9 +272,10 @@
 
   function render(el, force) {
     var a = A(), esc = a.esc, I = a.I || {}, S = a.S || {};
+    if (st.p === '30') st.p = '7'; /* « 30 jours » retiré : « Mois dernier » et « Autres dates » le remplacent */
     var T0 = key(new Date()), MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'], dd = function (k) { return k.slice(8, 10) + '/' + k.slice(5, 7); };
     /* Sous chaque choix, les dates qu'il couvre, pour ne pas se tromper (« Ce mois » le 1er du mois, c'est un seul jour). */
-    var P = [['jour', 'Aujourd\'hui', dd(T0)], ['7', '7 jours', 'depuis le ' + dd(addDays(T0, -6))], ['30', '30 jours', 'depuis le ' + dd(addDays(T0, -29))], ['mtd', 'Ce mois', 'depuis le ' + dd(T0.slice(0, 8) + '01')], ['pm', 'Mois dernier', MOIS[+lastMonth(T0)[0].slice(5, 7) - 1]], ['ytd', 'Cette année', 'depuis le 01/01'], ['perso', 'Autres dates', 'à choisir']];
+    var P = [['jour', 'Aujourd\'hui', dd(T0)], ['7', '7 jours', 'depuis le ' + dd(addDays(T0, -6))], ['mtd', 'Ce mois', 'depuis le ' + dd(T0.slice(0, 8) + '01')], ['pm', 'Mois dernier', MOIS[+lastMonth(T0)[0].slice(5, 7) - 1]], ['ytd', 'Cette année', 'depuis le 01/01'], ['perso', 'Autres dates', 'à choisir']];
     var rg = range(), name = (S.owner && a.OWNERS && a.OWNERS[S.email] && a.OWNERS[S.email].name) || (a.myName ? a.myName() : '');
     var sites = (window.SU_SITES || []).filter(function (s) { return !/^tous/i.test(s); });
     el.innerHTML = '<div class="db">' +
