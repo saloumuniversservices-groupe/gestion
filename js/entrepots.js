@@ -93,12 +93,20 @@
   }
   /* ---------- Rayons : une page par rayon, comme les entrepôts ----------
      #/rayons : un cadre par rayon (pièces, valeurs, ruptures). #/rayons/<nom> : les pièces du rayon, dans tous les entrepôts ou un seul. */
+  /* Ranger une pièce dans un rayon (ou la sortir) : seuls les propriétaires changent les fiches des pièces. */
+  function setFam(p, fam) {
+    var a = A(); return a.db.collection('products').doc(p.id).update({ family: fam, updatedAt: Date.now(), updatedBy: a.S.tag || a.S.email })
+      .then(function () { a.log('stock', a.myName() + ' : « ' + p.name + ' » ' + (fam ? 'rangé dans le rayon ' + fam : 'retiré de son rayon') + (p.family ? ' (avant : ' + p.family + ')' : '')); a.toast(fam ? 'Rangé dans « ' + fam + ' »' : 'Retiré du rayon'); })
+      .catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+  }
+  function famNames(l) { var m = {}; (l || []).forEach(function (p) { if (p.family) m[p.family] = 1; }); return Object.keys(m).sort(function (x, y) { return x.localeCompare(y, 'fr'); }); }
   function famOf(l, fam) { return (l || []).filter(function (p) { return fam === '-' ? !p.family : p.family === fam; }); }
   window.SU_VIEWS.rayons = function (arg) {
     var a = A(), esc = a.esc;
     if (arg) return oneFam(decodeURIComponent(arg));
-    a.shell('rayons', '<div class="stack"><div class="head"><div><h1>Rayons</h1><div class="muted small">Les pièces rangées par famille, dans tous les entrepôts</div></div></div>' +
+    a.shell('rayons', '<div class="stack"><div class="head"><div><h1>Rayons</h1><div class="muted small">Les pièces rangées par famille, dans tous les entrepôts</div></div>' + (a.S.owner ? '<button class="btn" id="raNew">Nouveau rayon</button>' : '') + '</div>' +
       '<div class="stack" id="raL"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
+    var nb = document.getElementById('raNew'); if (nb) nb.onclick = function () { a.askText('Nouveau rayon', 'ex. Freinage, Embrayage, Pneus…', 'Créer').then(function (n) { n = String(n || '').trim().slice(0, 60); if (n.length < 2) return; location.hash = '#/rayons/' + encodeURIComponent(n); }); };
     S().watchProducts(function (l) {
       var el = document.getElementById('raL'); if (!el) return; l = l || [];
       if (window.SU_SETFAMS) window.SU_SETFAMS(l);
@@ -113,7 +121,7 @@
   };
   function oneFam(fam) {
     var a = A(), esc = a.esc, all = [], f = 'in', site = '', tq = null, pf = null, shown = 60;
-    a.shell('rayons', '<div class="stack"><a href="#/rayons" class="small">‹ Rayons</a><div class="head"><div><h1>' + (fam === '-' ? 'Sans rayon' : esc(fam)) + '</h1><div class="muted small" id="raN">Chargement…</div></div></div><div id="raV"></div><h2 style="margin:6px 0 0">Les pièces</h2>' +
+    a.shell('rayons', '<div class="stack"><a href="#/rayons" class="small">‹ Rayons</a><div class="head"><div><h1>' + (fam === '-' ? 'Sans rayon' : esc(fam)) + '</h1><div class="muted small" id="raN">Chargement…</div></div></div><div id="raV"></div><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px"><h2 style="margin:0">Les pièces</h2>' + (a.S.owner && fam !== '-' ? '<button class="btn" id="raAdd">Ajouter une pièce à ce rayon</button>' : '') + '</div>' +
       '<label class="search">' + a.I.search + '<input id="raQ" type="search" autocomplete="off" placeholder="Chercher une pièce (nom ou référence)"></label>' +
       '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><div class="chips" id="raF" style="margin:0"><button class="chip on" data-f="in">En stock</button><button class="chip" data-f="out">En rupture</button></div>' +
       '<label class="row small muted" style="gap:6px">Entrepôt : <select class="input sm-input" id="raS"><option value="">Tous les entrepôts</option>' + S().SITES.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></label></div>' +
@@ -132,10 +140,35 @@
         var where = S().SITES.filter(function (x) { return qty(p, x) > 0; }).map(function (x) { return x + ' : ' + a.fmt(qty(p, x)); }).join(' · ');
         return '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '" style="text-decoration:none;color:inherit">' + S().thumb(p, 36) +
           '<span class="grow">' + esc(p.name) + '<div class="small muted">' + esc([p.ref, site ? '' : where].filter(Boolean).join(' · ')) + '</div></span>' +
-          '<span class="muted small">' + a.fmt(p.price || 0) + ' F</span><b style="min-width:48px;text-align:right">' + a.fmt(tot(p)) + '</b></a>';
-      }).join('') : '<div class="empty">Aucune pièce' + (q ? ' pour cette recherche' : '') + '.</div>';
+          '<span class="muted small">' + a.fmt(p.price || 0) + ' F</span><b style="min-width:48px;text-align:right">' + a.fmt(tot(p)) + '</b>' +
+          (a.S.owner ? '<button type="button" class="btn sm ghost" data-mv="' + esc(p.id) + '">' + (fam === '-' ? 'Ranger' : 'Changer') + '</button>' : '') + '</a>';
+      }).join('') : '<div class="empty">Aucune pièce' + (q ? ' pour cette recherche' : (mine.length ? '' : ' dans ce rayon pour le moment' + (a.S.owner && fam !== '-' ? ' : touchez « Ajouter une pièce à ce rayon »' : ''))) + '.</div>';
       document.getElementById('raMore').innerHTML = l.length > shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + a.fmt(l.length - shown) + ')</button>' : '';
       var mb = document.getElementById('moreBtn'); if (mb) mb.onclick = function () { shown += 60; draw(); };
+      el.querySelectorAll('[data-mv]').forEach(function (b) { b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); var p = all.filter(function (x) { return x.id === b.dataset.mv; })[0]; if (p) moveSheet(p); }; });
+    };
+    /* Changer une pièce de rayon (ou la sortir du rayon). */
+    var moveSheet = function (p) {
+      var F = famNames(all).filter(function (x) { return x !== p.family; });
+      a.sheet('<h2>' + esc(p.name) + '</h2><p class="muted" style="margin:0">Rayon actuel : <b>' + esc(p.family || 'aucun') + '</b></p>' +
+        '<label class="field"><span>Nouveau rayon</span><input class="input" id="mvF" maxlength="60" list="mvL" placeholder="Choisir ou écrire un rayon"><datalist id="mvL">' + F.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></label>' +
+        '<button class="btn full" id="mvGo">Ranger dans ce rayon</button>' + (p.family ? '<button class="btn ghost full" id="mvOut">Retirer de son rayon</button>' : ''), function (el, close) {
+          el.querySelector('#mvGo').onclick = function () { var n = el.querySelector('#mvF').value.trim().slice(0, 60); if (n.length < 2) return a.toast('Choisissez ou écrivez le rayon'); close(); setFam(p, n); };
+          var o = el.querySelector('#mvOut'); if (o) o.onclick = function () { close(); setFam(p, ''); };
+        });
+    };
+    /* Ajouter une pièce à ce rayon : on la cherche par son nom, sa référence ou son code-barres. */
+    var ab = document.getElementById('raAdd'); if (ab) ab.onclick = function () {
+      a.sheet('<h2>Ajouter une pièce à « ' + esc(fam) + ' »</h2><label class="search">' + a.I.search + '<input id="adQ" type="search" autocomplete="off" placeholder="Nom, référence ou code-barres"></label><div class="card list" id="adL"><div class="empty">Écrivez au moins 2 lettres.</div></div>', function (el, close) {
+        var q = el.querySelector('#adQ'), L = el.querySelector('#adL');
+        q.oninput = function () {
+          var t = q.value.trim().toLowerCase(); if (t.length < 2) { L.innerHTML = '<div class="empty">Écrivez au moins 2 lettres.</div>'; return; }
+          var m = all.filter(function (p) { return p.family !== fam && [p.name, p.ref, p.barcode].join(' ').toLowerCase().indexOf(t) >= 0; }).slice(0, 30);
+          L.innerHTML = m.length ? m.map(function (p) { return '<button type="button" class="item" data-ad="' + esc(p.id) + '" style="width:100%;text-align:left"><span class="grow">' + esc(p.name) + '<div class="small muted">' + esc([p.ref, p.family ? 'rayon actuel : ' + p.family : 'sans rayon'].filter(Boolean).join(' · ')) + '</div></span><span class="badge">Ajouter</span></button>'; }).join('') : '<div class="empty">Aucune pièce trouvée.</div>';
+        };
+        L.onclick = function (e) { var b = e.target.closest('[data-ad]'); if (!b) return; var p = all.filter(function (x) { return x.id === b.dataset.ad; })[0]; if (!p) return; b.disabled = true; setFam(p, fam).then(function () { b.remove(); }); };
+        setTimeout(function () { q.focus(); }, 200);
+      });
     };
     pf = window.SU_FIND ? window.SU_FIND.pageFilter('raQ', 'rayon', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la pièce'], ['ref', 'Référence', 'Référence de la pièce'], ['code', 'Code-barres', 'Code-barres de la pièce']], function () { shown = 60; draw(); }) : null;
     document.getElementById('raQ').oninput = function () { clearTimeout(tq); tq = setTimeout(function () { shown = 60; draw(); }, 170); };

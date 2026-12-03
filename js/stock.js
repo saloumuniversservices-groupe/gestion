@@ -458,7 +458,7 @@
       '<label class="field"><span>Nom du produit</span><input class="input" id="eName" maxlength="120" value="' + esc(p.name || '') + '"></label>' +
       '<div class="grid2f"><label class="field"><span>Catégorie</span><select class="input" id="eCat">' + cats.map(function (c) { return '<option value="' + c.id + '"' + (c.id === p.cat ? ' selected' : '') + '>' + esc(c.label) + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>Vendu par</span><select class="input" id="eUnit">' + Object.keys(UNITS).map(function (k) { return '<option value="' + k + '"' + (k === (p.unit || 'piece') ? ' selected' : '') + '>' + UNITS[k] + '</option>'; }).join('') + '</select></label></div>' +
-      '<label class="field"><span>Rayon</span><input class="input" id="eFam" maxlength="60" list="eFamL" placeholder="ex. Moteur, Freinage, Fruits…" value="' + esc(p.family || '') + '"><datalist id="eFamL">' + families().map(function (f) { return '<option value="' + esc(f) + '">'; }).join('') + '</datalist></label>' +
+      /* Le rayon se donne dans le menu Rayons (bouton « Ajouter une pièce à ce rayon »). */
       '<div class="grid2f"><label class="field"><span>Référence</span><input class="input" id="eRef" maxlength="60" value="' + esc(p.ref || '') + '"></label>' +
       '<label class="field"><span>Code-barres</span><div class="row"><input class="input" id="eBar" maxlength="40" inputmode="numeric" value="' + esc(p.barcode || '') + '">' + ('BarcodeDetector' in window ? '<button class="icon-btn" type="button" id="eScan" aria-label="Scanner">' + SCAN + '</button>' : '') + '</div></label></div>' +
       '<div class="grid2f"><label class="field"><span>Prix de vente (F)</span><input class="input" id="ePrice" type="number" inputmode="numeric" min="0" value="' + (p.price || '') + '"></label>' +
@@ -492,7 +492,7 @@
           var name = $('eName').value.trim(), price = +$('ePrice').value || 0, promo = +$('ePromo').value || 0;
           if (name.length < 2) return fail('Écrivez le nom du produit.');
           if (!(price > 0)) return fail('Écrivez le prix de vente.');
-          var d = { name: name, cat: $('eCat').value, family: $('eFam').value.trim(), unit: $('eUnit').value, ref: $('eRef').value.trim(), barcode: $('eBar').value.trim(), price: price, promo: promo > 0 && promo < price ? promo : 0,
+          var d = { name: name, cat: $('eCat').value, family: p.family || '', unit: $('eUnit').value, ref: $('eRef').value.trim(), barcode: $('eBar').value.trim(), price: price, promo: promo > 0 && promo < price ? promo : 0,
             alertAt: Math.max(0, +$('eAlert').value || 0), desc: $('eDesc').value.trim(), visible: $('eVis').checked, photo: photos[0] || '', photos: photos, updatedAt: Date.now(), updatedBy: a.S.tag };
           if (d.cat === 'bmw') { d.cond = $('eCond').value; d.warranty = $('eWar').value.trim(); d.partBrand = $('ePB').value.trim().slice(0, 40); d.models = $('eModels').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 40); }
           if (JSON.stringify(d).length > 900000) return fail('Les photos sont trop lourdes : retirez-en une.');
