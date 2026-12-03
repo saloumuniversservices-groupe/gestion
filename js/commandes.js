@@ -178,7 +178,7 @@
               // Rendre ce qui a été pris, puis demander.
               return Promise.all(taken.map(function (t) { return S.applyMove(t.pid, t.site, 'retour', t.qty, 'Annulation confirmation ' + o.no, o.no); })).then(function () {
                 taken = []; force = true; btn.disabled = false; btn.textContent = 'Confirmer quand même (stock à régulariser)';
-                el.querySelector('#cRes').innerHTML = '<div class="note warn">Impossible de sortir du stock : ' + a.esc(missing.join(', ')) + '. Vous pouvez confirmer quand même : ces articles seront à régulariser dans Produits et stock.</div>';
+                el.querySelector('#cRes').innerHTML = '<div class="note warn">Impossible de sortir du stock : ' + a.esc(missing.join(', ')) + '. Vous pouvez confirmer quand même : ces articles seront à régulariser dans Produits.</div>';
                 missing = [];
               });
             }

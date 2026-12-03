@@ -81,17 +81,15 @@
     var a = A(), esc = a.esc;
     var chips = [['tous', 'Tous'], ['auto', 'Auto'], ['fruits', 'Fruits'], ['legumes', 'Légumes'], ['poissons', 'Poissons'], ['commander', 'À commander'], ['rupture', 'Rupture'], ['horsligne', 'Hors ligne']];
     a.shell('stock',
-      '<div class="stack"><div class="head"><div><h1>Produits et stock</h1><div class="muted" id="pCount">Chargement…</div></div><div class="row">' +
+      '<div class="stack"><div class="head"><div><h1>Produits</h1><div class="muted" id="pCount">Chargement…</div></div><div class="row">' +
       (canImport() ? '<button class="btn ghost" id="impBtn">Importer</button>' : '') +
       ((window.SU_OPTS || {}).labels !== false && a.can(['magasinier']) ? '<button class="btn ghost" id="labBtn">Étiquettes QR</button>' : '') +
-      (a.OWNERS && a.OWNERS[a.S.email] ? '<button class="btn ghost" id="siteBtn">Lieux du stock</button>' : '') +
+      /* Les lieux du stock se gèrent dans le menu Entrepôts (une seule place). */
       (a.S.owner ? '<button class="btn" id="addBtn">' + a.I.plus + 'Ajouter</button>' : '') + '</div></div>' +
       '<label class="search">' + a.I.search + '<input id="pq" type="search" autocomplete="off" placeholder="Nom, référence, code-barres, modèle…" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
       ('BarcodeDetector' in window ? '<button class="icon-btn" id="scanBtn" type="button" aria-label="Scanner un code-barres">' + SCAN + '</button>' : '') + '</label>' +
       '<div class="chips" id="pChips">' + chips.map(function (c) { return '<button class="chip' + (st.filter === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '<span class="cnt" data-c="' + c[0] + '"></span></button>'; }).join('') + '</div>' + '<div id="pOld"></div>' +
-      /* Le rayon a déménagé dans Entrepôts (chaque entrepôt, rangé par rayon). */
-      '<div class="row" style="gap:12px;flex-wrap:wrap">' +
-      (SITES.length ? '<label class="row small muted">Lieu : <select class="input sm-input" id="pSite"><option>' + ALL + '</option>' + SITES.map(function (s) { return '<option' + (s === st.site ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label>' : '') + '</div>' +
+      /* Le rayon et le lieu se trouvent dans les menus Rayons et Entrepôts (une seule place pour chaque chose). */
       '<div class="card list" id="pList"><div class="empty">Chargement…</div></div>' +
       '<div id="pMore"></div></div>');
     var list = [];
@@ -127,7 +125,7 @@
       el.innerHTML = rows.length ? rows.slice(0, st.shown).map(function (p) {
         var price = p.promo ? '<s class="muted">' + a.fmt(p.price) + '</s> ' + a.fmt(p.promo) : a.fmt(p.price);
         return '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '">' + thumb(p) + '<div class="grow"><div class="ellipsis"><b>' + esc(p.name || 'Sans nom') + '</b></div>' +
-          '<div class="small muted ellipsis">' + (p.ref ? esc(p.ref) + ' · ' : '') + esc(p.family || (catOf(p.cat).shop === 'auto' ? 'Auto' : catOf(p.cat).label)) + ' · ' + price + ' F' + (p.unit && p.unit !== 'piece' ? '/' + esc(unitOf(p)) : '') + (p.visible === false ? ' · hors ligne' : '') + '</div></div>' + stockBadge(p, st.site) + '</a>';
+          '<div class="small muted ellipsis">' + (p.ref ? esc(p.ref) + ' · ' : '') + esc(catOf(p.cat).shop === 'auto' ? 'Pièce auto' : catOf(p.cat).label) + ' · ' + price + ' F' + (p.unit && p.unit !== 'piece' ? '/' + esc(unitOf(p)) : '') + (p.visible === false ? ' · hors ligne' : '') + '</div></div>' + stockBadge(p, st.site) + '</a>';
       }).join('') : '<div class="empty">' + (list.length ? 'Aucun produit pour cette recherche.' : 'Aucun produit pour le moment.' + (a.can(['magasinier', 'agro']) ? ' Ajoutez-en un ou importez votre liste.' : '')) + '</div>';
       var more = document.getElementById('pMore');
       if (more) {
@@ -160,12 +158,12 @@
     var p = null, moves = [];
     var draw = function () {
       var el = document.getElementById('pv'); if (!el) return;
-      if (!p) { el.innerHTML = '<a href="#/stock" class="small">‹ Produits et stock</a><div class="card"><div class="empty">Produit introuvable ou supprimé.</div></div>'; return; }
+      if (!p) { el.innerHTML = '<a href="#/stock" class="small">‹ Produits</a><div class="card"><div class="empty">Produit introuvable ou supprimé.</div></div>'; return; }
       var priv = cache.priv[p.id] || {}, l = level(p, ALL), q = qtyAt(p, ALL);
       var sites = SITES.slice(); Object.keys(p.stock || {}).forEach(function (s) { if (sites.indexOf(s) < 0) sites.push(s); });
       var price = p.promo ? a.fmt(p.promo) + ' F <s class="muted small">' + a.fmt(p.price) + '</s>' : a.fmt(p.price) + ' F';
       var margin = canCost() && priv.cost ? Math.round(((p.promo || p.price) - priv.cost) / (p.promo || p.price) * 100) : null;
-      el.innerHTML = '<a href="#/stock" class="small">‹ Produits et stock</a>' +
+      el.innerHTML = '<a href="#/stock" class="small">‹ Produits</a>' +
         '<div class="head"><div class="row" style="align-items:center">' + thumb(p, 64) + '<div><h1 style="font-size:22px">' + esc(p.name) + '</h1><div class="muted small">' + (p.ref ? 'Réf. ' + esc(p.ref) + ' · ' : '') + esc(catOf(p.cat).label) + ' · ' + (p.visible === false ? 'hors ligne' : 'en ligne sur la boutique') + '</div></div></div>' +
         (canEdit(p.cat) ? '<button class="btn ghost" id="edBtn">Modifier</button>' : '') + '</div>' +
         '<div class="grid4">' +

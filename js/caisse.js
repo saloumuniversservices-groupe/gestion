@@ -75,7 +75,7 @@
       el.innerHTML = l.length ? l.slice(0, 120).map(function (p) {
         var qty = S().qtyAt(p, site()), out = qty !== null && qty <= 0;
         return '<div class="tile card' + (out ? ' out' : '') + '" role="button" tabindex="0" data-id="' + esc(p.id) + '" aria-label="Voir ' + esc(p.name) + '">' + S().thumb(p, 40) + (out ? '' : '<button type="button" class="tile-add" data-add="' + esc(p.id) + '" aria-label="Ajouter ' + esc(p.name) + ' au panier" title="Ajouter au panier">+</button>') + '<span class="tn">' + esc(p.name) + '</span><span class="tp"><b>' + a.fmt(priceOf(p)) + ' F</b><span class="muted small">' + (qty === null ? '' : out ? 'rupture' : a.fmt(qty)) + '</span></span></div>';
-      }).join('') : '<div class="empty">' + (products.length ? 'Aucun produit.' : 'Aucun produit dans le stock. Ajoutez-les d\'abord dans Produits et stock.') + '</div>';
+      }).join('') : '<div class="empty">' + (products.length ? 'Aucun produit.' : 'Aucun produit dans le stock. Ajoutez-les d\'abord dans Produits.') + '</div>';
     };
     /* Le « + » ajoute tout de suite ; toucher le reste de la case ouvre la fiche de l'article. */
     document.getElementById('cTiles').onclick = function (e) { var p = e.target.closest('[data-add]'); if (p) { add(p.dataset.add); a.toast('Ajouté au panier'); return; } var b = e.target.closest('[data-id]'); if (b) detailSheet(b.dataset.id); };

@@ -66,7 +66,7 @@
       } else if (tab === 'options') {
         var F = [['notify', 'Messages WhatsApp aux clients', 'Après chaque étape d\'une commande (confirmée, prête, livrée, payée), le logiciel prépare le message avec le lien de suivi.'],
           ['reorder', 'Liste « À commander »', 'Dans Achats : les produits à racheter, calculés d\'après les ventes des 30 derniers jours et le stock, avec la commande au fournisseur en un toucher.'],
-          ['labels', 'Étiquettes QR', 'Dans Produits et stock : imprimer des étiquettes avec code QR ; on les scanne pour ouvrir la fiche ou vendre.'],
+          ['labels', 'Étiquettes QR', 'Dans Produits : imprimer des étiquettes avec code QR ; on les scanne pour ouvrir la fiche ou vendre.'],
           ['quick', 'Actions rapides sur l\'accueil', 'Les boutons de l\'accueil adaptés à chaque rôle.'],
           ['voice', 'Micro et lecture à voix haute', 'Dicter les recherches et écouter les montants.']];
         html = '<div class="card list">' + F.map(function (f) { return '<div class="item" style="align-items:flex-start"><div class="grow"><b>' + f[1] + '</b><div class="small muted">' + f[2] + '</div></div>' + sw('op_' + f[0], opts[f[0]] !== false) + '</div>'; }).join('') + '</div>' +

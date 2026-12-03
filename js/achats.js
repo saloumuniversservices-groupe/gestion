@@ -93,7 +93,7 @@
         };
         $('pQ').onchange = function () {
           var v = this.value, p = plist.filter(function (x) { return (x.name + (x.ref ? ' · ' + x.ref : '')) === v; })[0];
-          if (!p) return a.toast('Choisissez un produit de la liste (ou créez-le d\'abord dans Produits et stock)');
+          if (!p) return a.toast('Choisissez un produit de la liste (ou créez-le d\'abord dans Produits)');
           a.db.collection('productsPrivate').doc(p.id).get().then(function (d) { lines.push({ pid: p.id, name: p.name, cat: p.cat || '', qty: 1, cost: (d.exists && d.data().cost) || 0 }); draw(); }).catch(function () { lines.push({ pid: p.id, name: p.name, cat: p.cat || '', qty: 1, cost: 0 }); draw(); });
           this.value = '';
         };

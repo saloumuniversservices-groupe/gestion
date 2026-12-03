@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '357'; window.SU_V = APP_V;
+  var APP_V = '358'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -369,7 +369,7 @@
   }
 
   // ---------- Coque (style tableau de bord) ----------
-  var SOON = { caisse: 'Caisse et ventes', clients: 'Clients', stock: 'Produits et stock', achats: 'Achats et fournisseurs', atelier: 'Atelier', compta: 'Comptabilité' };
+  var SOON = { caisse: 'Caisse et ventes', clients: 'Clients', stock: 'Produits', achats: 'Achats et fournisseurs', atelier: 'Atelier', compta: 'Comptabilité' };
   var MENU_ROLES = {
     /* Chacun ne voit que son travail (voir aussi les règles de la base, qui bloquent la même chose). */
     caisse: ['vendeur', 'agro', 'comptable'], commandes: ['agro', 'comptable'], clients: ['comptable'],
@@ -382,65 +382,65 @@
     var ok = function (id) { return roleIn(MENU_ROLES[id] || []); }, m = [{ id: 'accueil', label: 'Tableau de bord', ico: I.home, href: 'accueil' }];
     var grp = function (id, label, ico, list) { list = list.filter(function (x) { return x.show !== false; }); if (!list.length) return; if (list.length === 1 && !list[0].keep) { m.push(Object.assign({}, list[0], { label: list[0].solo || list[0].label, ico: ico })); return; } m.push({ grp: id, label: label, ico: ico, items: list }); };
     var ouv = S.staff && S.staff.role === 'ouvrier' && !S.manager;
+    /* Rangement général : chaque chose à une seule place, dans l'ordre du travail de la journée. */
+    if (ok('alertes')) m.push({ label: 'Alertes', href: 'alertes', ico: I.bell });
     grp('ventes', 'Ventes', I.cart, [
-      { label: 'Nouveau devis', href: 'devis/nouveau', show: ok('devis') },
-      { label: 'Devis réparation', href: 'devis/reparation', show: ok('devis') },
       { label: 'Nouvelle vente', href: 'caisse', show: ok('caisse') },
       { label: 'Ventes du jour', href: 'caisse/jour', show: ok('caisse') },
       { label: 'Toutes les ventes', href: 'ventes', show: ok('ventes') },
-      { label: 'Commandes boutiques', href: 'commandes', count: 'mOrders', show: ok('commandes') },
+      { label: 'Commandes boutiques', href: 'commandes', count: 'mOrders', show: ok('commandes') }]);
+    grp('devis', 'Devis', I.doc, [
+      { label: 'Nouveau devis', href: 'devis/nouveau', show: ok('devis') },
+      { label: 'Devis réparation', href: 'devis/reparation', show: ok('devis') },
       { label: 'Tous les devis', href: 'devis', show: ok('devis') }]);
-    grp('compta', 'Comptabilité', I.grid, [
-      { label: 'Comptabilité', href: 'compta', show: ok('compta') },
-      { label: 'Comptes de caisse', href: 'caisses', show: ok('caisses') },
-      { label: 'TVA à verser', href: 'tva', show: ok('tva') },
-      { label: 'Rapports', href: 'rapports', show: ok('rapports') },
-      { label: 'Journal', href: 'journal', show: hasPerm('chiffres') },
-      { label: 'Toutes les listes', href: 'ancien', show: ok('ancien') }]);
-    /* Entrepôts : les lieux de stock (Cité Keur Gorgui, Ngayen Daour…), un par ligne. */
-    grp('entrepots', 'Entrepôts', I.box, [{ label: 'Tous les entrepôts', href: 'entrepots', show: ok('entrepots'), keep: true }].concat((window.SU_SITES || []).filter(function (n) { return n && n !== 'Tous les lieux'; }).map(function (n) { return { label: n, href: 'entrepots/' + encodeURIComponent(n), show: ok('entrepots') }; })).concat([{ label: 'Ajouter ou retirer', href: 'entrepots', go: 'epSites', show: ok('entrepots') && !!OWNERS[S.email] }]));
-    /* Rayons : une ligne par rayon, comme les entrepôts. */
-    grp('rayons', 'Rayons', I.cube, [{ label: 'Tous les rayons', href: 'rayons', show: ok('rayons'), keep: true }].concat((window.SU_FAMS || []).map(function (n) { return { label: n, href: 'rayons/' + encodeURIComponent(n), show: ok('rayons') }; })));
+    grp('clients', 'Clients', I.user, [
+      { label: 'Liste des clients', solo: 'Clients', href: 'clients', show: ok('clients') },
+      { label: 'Ajouter client', href: 'clients', go: 'cAdd', show: ok('clients') },
+      { label: 'Relances', href: 'clients/relance', show: ok('clients') }]);
     if (ouv) m.push({ label: 'Mes véhicules', href: 'atelier', ico: I.wrench });
     else grp('atelier', 'Atelier', I.wrench, [
       { label: 'Réparations', href: 'atelier', show: ok('atelier') },
       { label: 'Fiche de réception', href: 'atelier/fiche', show: ok('atelier') },
       { label: 'Rendez-vous', href: 'atelier/rdv', show: ok('atelier') },
-      { label: 'Véhicules', href: 'atelier/vehicules', show: ok('atelier') },
+      { label: 'Véhicules des clients', href: 'atelier/vehicules', show: ok('atelier') },
       { label: 'Main d\'œuvre', href: 'atelier/main-oeuvre', show: ok('atelier') },
       { label: 'Mécaniciens', href: 'atelier/intervenants', show: ok('atelier') },
       { label: 'Vente de services', href: 'atelier/vente', show: roleIn(['comptable']) },
       { label: 'Factures de services', href: 'atelier/factures', show: roleIn(['comptable']) }]);
-    if (!ouv) grp('revente', 'Véhicules à revendre', CAR, [
-      { label: 'Liste des véhicules', solo: 'Véhicules à revendre', href: 'revente', show: ok('revente'), keep: true },
-      { label: 'Ajouter véhicule', href: 'revente', go: 'vN', show: ok('revente') && roleIn(['comptable']) }]);
-    grp('patrimoine', 'Patrimoine', LAND, [
-      { label: 'Liste des biens', solo: 'Patrimoine', href: 'patrimoine', show: ok('patrimoine'), keep: true },
-      { label: 'Ajouter un bien', href: 'patrimoine', go: 'pN', show: ok('patrimoine') }]);
-    grp('clients', 'Clients', I.user, [
-      { label: 'Liste des clients', solo: 'Clients', href: 'clients', show: ok('clients') },
-      { label: 'Ajouter client', href: 'clients', go: 'cAdd', show: ok('clients') },
-      { label: 'Relances', href: 'clients/relance', show: ok('clients') },
-      { label: 'Échanges gérant · chef d\'entreprise', href: 'echanges', count: 'mEch', show: !!OWNERS[S.email] || !!S.ro },
-      { label: 'Messages WhatsApp', href: 'wamsg', show: !!S.manager || !!(S.staff && S.staff.waReply) }, /* le gérant, et seulement ceux qu'il a autorisés un par un */
-      { label: 'Doublons à vérifier', href: 'clients/doublons', show: ok('clients') && S.owner }]);
-    grp('stock', 'Produits et stock', I.cube, [
-      { label: 'Liste des produits', solo: 'Produits et stock', href: 'stock', show: ok('stock') },
+    grp('stock', 'Produits', I.cube, [
+      { label: 'Liste des produits', solo: 'Produits', href: 'stock', show: ok('stock') },
       { label: 'Ajouter produit', href: 'stock', go: 'addBtn', show: ok('stock') && S.owner },
-      { label: 'Alertes de stock', href: 'alertes', show: ok('alertes') },
       { label: 'Ajustements', href: 'ajustements', show: ok('ajustements') }]);
+    /* Entrepôts : les lieux de stock (Cité Keur Gorgui, Ngayen Daour…), un par ligne. */
+    grp('entrepots', 'Entrepôts', I.box, [{ label: 'Tous les entrepôts', href: 'entrepots', show: ok('entrepots'), keep: true }].concat((window.SU_SITES || []).filter(function (n) { return n && n !== 'Tous les lieux'; }).map(function (n) { return { label: n, href: 'entrepots/' + encodeURIComponent(n), show: ok('entrepots') }; })).concat([{ label: 'Ajouter ou retirer', href: 'entrepots', go: 'epSites', show: ok('entrepots') && !!OWNERS[S.email] }]));
+    /* Rayons : une ligne par rayon, comme les entrepôts. */
+    grp('rayons', 'Rayons', I.cube, [{ label: 'Tous les rayons', href: 'rayons', show: ok('rayons'), keep: true }].concat((window.SU_FAMS || []).map(function (n) { return { label: n, href: 'rayons/' + encodeURIComponent(n), show: ok('rayons') }; })));
     grp('achats', 'Achats', I.truck, [
       { label: 'Liste des achats', solo: 'Achats', href: 'achats', show: ok('achats') },
       { label: 'Ajouter achat', href: 'achats', go: 'aNew', show: ok('achats') },
       { label: 'À commander', href: 'achats/commander', show: ok('achats') && (window.SU_OPTS || {}).reorder !== false },
-      { label: 'Fournisseurs', href: 'achats/fournisseurs', show: ok('achats') },
+      { label: 'Fournisseurs', href: 'achats/fournisseurs', show: ok('achats') }]);
+    grp('argent', 'Argent', I.cash, [
+      { label: 'Comptabilité', href: 'compta', show: ok('compta') },
+      { label: 'Comptes de caisse', href: 'caisses', show: ok('caisses') },
+      { label: 'Dépenses', href: 'depenses', show: ok('depenses') },
+      { label: 'Salaires', href: 'paie', show: roleIn(['patron']) || (roleIn(['comptable']) && (window.SU_OPTS || {}).payComptable === true) },
+      { label: 'TVA à verser', href: 'tva', show: ok('tva') },
+      { label: 'Rapports', href: 'rapports', show: ok('rapports') }]);
+    grp('biens', 'Biens de l\'entreprise', LAND, [
+      { label: 'Liste des biens', href: 'patrimoine', show: ok('patrimoine') },
+      { label: 'Ajouter un bien', href: 'patrimoine', go: 'pN', show: ok('patrimoine') },
+      { label: 'Véhicules à revendre', href: 'revente', show: !ouv && ok('revente') },
       { label: 'Achats pour l\'entreprise', href: 'achatsent', show: ok('achatsent') }]);
-    if (ok('depenses')) m.push({ label: 'Dépenses', href: 'depenses', ico: I.doc });
-    if (roleIn(['patron']) || (roleIn(['comptable']) && (window.SU_OPTS || {}).payComptable === true)) m.push({ label: 'Salaires', href: 'paie', ico: I.team });
-    grp('users', 'Gestion des utilisateurs', I.team, [
-      { label: 'Équipe', href: 'equipe', show: !!S.manager, keep: true },
+    grp('messages', 'Messages', I.bell, [
+      { label: 'Messages WhatsApp', href: 'wamsg', show: !!S.manager || !!(S.staff && S.staff.waReply) }, /* le gérant, et seulement ceux qu'il a autorisés un par un */
+      { label: 'Échanges gérant · chef d\'entreprise', href: 'echanges', count: 'mEch', show: !!OWNERS[S.email] || !!S.ro }]);
+    grp('controle', 'Contrôle', I.shield, [
+      { label: 'Journal', href: 'journal', show: hasPerm('chiffres') },
+      { label: 'Doublons à vérifier', href: 'clients/doublons', show: ok('clients') && S.owner },
+      { label: 'Toutes les listes (ancien logiciel)', href: 'ancien', show: ok('ancien') },
+      { label: 'Équipe', href: 'equipe', show: !!S.manager },
       { label: 'Paramètres', href: 'parametres', show: !!S.manager }]);
-    if (!m.some(function (x) { return x.href === 'alertes' || (x.items || []).some(function (y) { return y.href === 'alertes'; }); }) && ok('alertes')) m.push({ label: 'Alertes', href: 'alertes', ico: I.bell });
     m.push({ label: 'Mon compte', href: 'compte', ico: I.user });
     return m;
   }
@@ -491,7 +491,7 @@
     });
   }
 
-  var TITLES = { accueil: 'Accueil', stock: 'Produits et stock', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
+  var TITLES = { accueil: 'Accueil', stock: 'Produits', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
   /* Réglages de Mandiaye (Paramètres) : entreprise, paiements, boutique. Lus au démarrage et tenus à jour. */
   window.SU_SHOP = window.SU_SHOP || {}; window.SU_OPTS = window.SU_OPTS || {};
   function watchSettings() {
