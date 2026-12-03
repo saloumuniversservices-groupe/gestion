@@ -38,15 +38,17 @@
       '<aside class="pos-cart card" id="cCart"></aside></div>' +
       '<div class="pos-bar" id="cBar"></div>');
     var cpf = null;
+    /* La liste des boutiques arrive parfois après l'écran (Paramètres) : on la redessine. */
+    var drawSites = function () { var el = document.getElementById('cSite'); if (!el) return; var L = S().SITES, h = L.map(function (x) { return '<button type="button" class="chip' + (x === curSite ? ' on' : '') + '" data-site="' + esc(x) + '">' + esc(x) + '</button>'; }).join(''); if (el._h !== h) { el.innerHTML = h; el._h = h; } };
     var steps = function () {
-      var g = mainPK ? mainPK.get() : {}, s2 = document.getElementById('cStep2'), s3 = document.getElementById('cStep3'); if (!s2) return;
+      drawSites(); var g = mainPK ? mainPK.get() : {}, s2 = document.getElementById('cStep2'), s3 = document.getElementById('cStep3'); if (!s2) return;
       s2.hidden = !g.picked; s3.hidden = !(g.picked && curSite);
       var t3 = s3.querySelector('b'); if (t3) t3.textContent = '3. Les produits' + (curSite ? ' · stock de ' + curSite : '');
     };
     var init0 = fromQuote && fromQuote.client && (fromQuote.client.name || fromQuote.client.phone) ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || (function () { var g0 = mainPK && mainPK.get(); return g0 && g0.client ? { name: g0.client.name, phone: g0.client.phone, plate: g0.vehicle && g0.vehicle.plate } : null; })();
     mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: 'optional', phone: true, init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '' } : null, onChange: function () { steps(); } });
     if (S().SITES.length === 1 && !curSite) curSite = S().SITES[0];
-    document.getElementById('cSite').onclick = function (e) { var b = e.target.closest('[data-site]'); if (!b) return; curSite = b.dataset.site; this.querySelectorAll('[data-site]').forEach(function (x) { x.classList.toggle('on', x === b); }); steps(); drawTiles(); drawCart(); };
+    document.getElementById('cSite').onclick = function (e) { var b = e.target.closest('[data-site]'); if (!b) return; curSite = b.dataset.site; steps(); drawTiles(); drawCart(); };
     var drawTiles = function () {
       var el = document.getElementById('cTiles'); if (!el) return;
       var q = st.q.trim().toLowerCase();
@@ -75,8 +77,8 @@
     document.getElementById('cSh').onclick = function (e) { var b = e.target.closest('[data-h]'); if (!b) return; st.shop = b.dataset.h; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); drawTiles(); };
     var sc = document.getElementById('cScan');
     if (sc) sc.onclick = function () { scanOnce(function (code) { var pid = window.SU_CODE_TO_ID ? SU_CODE_TO_ID(code) : ''; var p = products.filter(function (x) { return x.barcode === code || (pid && x.id === pid); })[0]; if (p) add(p.id); else a.toast('Code ' + code + ' inconnu'); }); };
-    S().watchProducts(function (l) { products = l || []; drawTiles(); drawCart(); });
-    steps();
+    S().watchProducts(function (l) { products = l || []; drawSites(); drawTiles(); drawCart(); });
+    steps(); setTimeout(drawSites, 2500);
     drawCart();
   };
   function scanOnce(cb) { if (window.SU_SCAN) window.SU_SCAN(cb); }
