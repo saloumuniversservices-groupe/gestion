@@ -45,7 +45,9 @@
     [/^atelier\/intervenants(\/|$)/, ['e'], 'Nom ou téléphone d\'un intervenant'],
     [/^atelier(\/|$)/, ['r', 'v', 'c', 'ch'], 'Réparation, véhicule, client, chauffeur…'],
     [/^(stock|ajustements|entrepots|rayons)(\/|$)/, ['p'], 'Nom, référence ou code-barres de la pièce'],
+    [/^achats\/fournisseurs/, ['s'], 'Nom ou téléphone du fournisseur'],
     [/^(achats|achatsent)(\/|$)/, ['s', 'p'], 'Fournisseur, pièce…'],
+    [/^patrimoine(\/|$)/, [], ''], /* les biens de l'entreprise n'ont pas de rubrique : pas de case de recherche globale ici */
     [/^(compta|caisses|depenses|tva|rapports)(\/|$)/, ['f', 'c', 's'], 'Facture, client, fournisseur…'],
     [/^(paie|equipe)(\/|$)/, ['e'], 'Nom ou téléphone d\'une personne'],
     [/^revente(\/|$)/, ['v'], 'Matricule, modèle ou VIN du véhicule']
