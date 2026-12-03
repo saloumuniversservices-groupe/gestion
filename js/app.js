@@ -90,14 +90,31 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '291'; window.SU_V = APP_V;
+  var APP_V = '292'; window.SU_V = APP_V;
+  /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
+     ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
+     Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
+  var upTo = null, upT0 = Date.now(), upTouch = Date.now();
+  ['touchstart', 'pointerdown', 'keydown', 'wheel'].forEach(function (ev) { window.addEventListener(ev, function () { upTouch = Date.now(); }, { passive: true, capture: true }); });
+  function upGo() {
+    if (!upTo) return; var u = upTo; upTo = null;
+    if (location.search !== '?v=' + u) location.replace(location.pathname + '?v=' + u + location.hash);
+    else { var rk = 'su_rl' + u; if (!sessionStorage.getItem(rk)) { sessionStorage.setItem(rk, '1'); location.replace(location.pathname + '?v=' + u + '&r=' + Date.now() + location.hash); } }
+  }
+  function upCalm() {
+    if (!upTo) return;
+    var ae = document.activeElement, busy = document.querySelector('.sheet-bg') || (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) || document.getElementById('suLock');
+    if (document.visibilityState === 'hidden' || Date.now() - upT0 < 10000 || (!busy && Date.now() - upTouch > 20000)) upGo();
+  }
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
-      if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); else { var rk = 'su_rl' + j.v; if (!sessionStorage.getItem(rk)) { sessionStorage.setItem(rk, '1'); location.replace(location.pathname + '?v=' + j.v + '&r=' + Date.now() + location.hash); } } }
+      if (j && j.v && j.v !== APP_V) { upTo = j.v; upCalm(); }
     }).catch(function () {});
   }
   checkUpdate();
   setInterval(checkUpdate, 5 * 60 * 1000);
+  setInterval(upCalm, 5000);
+  document.addEventListener('visibilitychange', upCalm);
   /* Horloge de l'appareil : si elle est fausse de plus de 5 minutes, les heures notées (atelier, ventes) seraient fausses.
      On compare avec l'heure du serveur et on prévient en haut de l'écran. */
   function checkClock() {
@@ -661,9 +678,11 @@
     if (m.dataset.sw) return; m.dataset.sw = 1;
     var x0 = 0, y0 = 0, t0 = 0, ok = false, horiz = null, pane = null, dx = 0;
     var tabs = function () { var row = m.querySelector('.chips'); if (!row) return null; var c = [].slice.call(row.querySelectorAll('.chip')); return { c: c, i: c.indexOf(row.querySelector('.chip.on')) }; };
+    /* Une zone qui défile de côté garde le geste pour elle : la page ne bouge pas. */
+    var sideScroll = function (n) { for (; n && n !== m; n = n.parentElement) { if (n.scrollWidth > n.clientWidth + 2) { var ox = getComputedStyle(n).overflowX; if (ox === 'auto' || ox === 'scroll') return true; } } return false; };
     var paneOf = function () { return [].slice.call(m.children).filter(function (x) { return !x.classList.contains('chips') && !x.classList.contains('page-crumb'); })[0]; };
     m.addEventListener('touchstart', function (e) {
-      var t = e.target; ok = TABLET.matches && !t.closest('.chips,input,textarea,select,.tw,.sheet,.pos-cart') && e.touches.length === 1 && !!tabs();
+      var t = e.target; ok = TABLET.matches && !t.closest('.chips,input,textarea,select,.tw,.sheet,.pos-cart,.db-per,#suLock') && !sideScroll(t) && e.touches.length === 1 && !!tabs();
       x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); horiz = null; dx = 0; pane = null;
     }, { passive: true });
     m.addEventListener('touchmove', function (e) {

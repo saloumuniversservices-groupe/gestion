@@ -348,7 +348,7 @@
       var drawTp = function () {
         var byQ = st.tp !== 'm', vd = function (q) { return ' vendu' + (q > 1 ? 's' : ''); };
         var l = tpAll.slice().sort(byQ ? function (x, y) { return y[2] - x[2] || y[3] - x[3]; } : function (x, y) { return y[3] - x[3] || y[2] - x[2]; }).slice(0, 5);
-        set('dbTp', '<div class="chips" style="margin-bottom:10px"><button class="chip' + (byQ ? ' on' : '') + '" data-tpm="q">Les plus demandées</button><button class="chip' + (byQ ? '' : ' on') + '" data-tpm="m">Rapportent le plus</button></div>' +
+        set('dbTp', '<div class="db-tog"><button class="chip' + (byQ ? ' on' : '') + '" data-tpm="q">Les plus demandées</button><button class="chip' + (byQ ? '' : ' on') + '" data-tpm="m">Rapportent le plus</button></div>' +
           (l.length ? donut(l.map(function (x) { var q = Math.round(x[2] * 100) / 100, m = Math.round(x[3]); return byQ ? [x[0], q, vd(q) + ' · ' + a.fmt(m) + ' F'] : [x[0], m, ' F · ' + a.fmt(q) + vd(q)]; }), 'Produits les plus vendus', false) : '<div class="empty">Aucune pièce vendue sur la période.</div>'));
         var bx = el.querySelector('#dbTp'); if (bx) bx.querySelectorAll('[data-tpm]').forEach(function (b) { b.onclick = function () { st.tp = b.dataset.tpm; drawTp(); }; });
       };

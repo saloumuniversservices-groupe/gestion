@@ -1310,3 +1310,5 @@ body.su-ro .tb-pos{display:none!important}
 #suLock .lk-who{font-weight:600;margin:2px 0 18px}
 #suLock .field{text-align:left}
 .lk-code{font-size:26px;letter-spacing:14px;text-align:center;-webkit-text-security:disc}
+/* Les deux boutons de « Produits les plus vendus » : fixes, toujours visibles en entier (pas des onglets qui font glisser la page). */
+.db-tog{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
