@@ -207,6 +207,22 @@
         g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 7);
         g.font('normal', 8.8, MID); g.txt(doc.splitTextToSize(g.T('Ce devis est valable ' + (o.validDays || 15) + ' jours. Les prix sont en francs CFA. La disponibilité des pièces est confirmée à la commande. ' + g.payText()), bx - L - 10), L, y + 13);
         g.y = y + boxH + 17;
+        /* Devis de l'atelier : travaux, délai, conditions et signatures (règles d'un devis de garage). */
+        if (o.repair) {
+          var Q = o.repair, wrap = function (t) { return doc.splitTextToSize(g.T(t), W); };
+          var block = function (title, lines) { g.room(9 + lines.length * 4.3); g.font('bold', 10, g.ACC); g.txt(title, L, g.y); g.y += 5; g.font('normal', 9, INK); lines.forEach(function (t) { g.txt(t, L, g.y); g.y += 4.3; }); g.y += 3; };
+          if (Q.work) block('TRAVAUX À EFFECTUER', wrap(Q.work));
+          var cond = ['Délai prévu : ' + (Q.delay ? 'sortie du véhicule le ' + Q.delay : 'à confirmer avec le client') + '.', 'Ce devis est valable ' + (o.validDays || 40) + ' jours à partir de sa date. Les prix sont en francs CFA' + (o.tva ? ', TVA comprise' : '') + '.',
+            'Signé par le client, ce devis vaut ordre de réparation.', 'Toute pièce ou tout travail en plus fera l\'objet d\'un nouvel accord du client avant d\'être fait.', 'Les pièces remplacées sont rendues au client s\'il le demande.'];
+          if (Q.diagDue) cond.push('Le diagnostic reste dû même si le devis est refusé.');
+          if (Q.avenantOf) cond.unshift('Avenant au devis ' + Q.avenantOf + ' : son montant remplace celui du devis accepté.');
+          var cl = []; cond.forEach(function (c) { cl = cl.concat(wrap('•  ' + c)); }); block('CONDITIONS', cl);
+          g.room(40); var y3 = g.y, w2 = (W - 6) / 2;
+          g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(L, y3, w2, 32, 2.5, 2.5); doc.roundedRect(L + w2 + 6, y3, w2, 32, 2.5, 2.5);
+          g.font('bold', 9.5, INK); g.txt('Pour le garage', L + 4, y3 + 6); g.txt('Bon pour accord, le client', L + w2 + 10, y3 + 6);
+          g.font('normal', 8.3, MID); g.txt('Nom, date et cachet', L + 4, y3 + 11); g.txt('Date, nom et signature', L + w2 + 10, y3 + 11);
+          g.y = y3 + 36;
+        }
         return g.finish(o.no);
       }
       var yb = y + boxH + 5;

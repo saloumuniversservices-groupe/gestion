@@ -80,6 +80,14 @@
     return { parts: p, mo: m, ht: ht, rate: rate, tva: tva, total: ht + tva };
   }
   function total(r) { return sums(r).total; }
+  /* Devis de l'atelier : il suit exactement les pièces et la main d'œuvre notées. S'ils changent, il faut refaire le devis. */
+  var QVALID = 40;
+  function quoteSig(r) { return [total(r)].concat(partsOf(r).map(function (x) { return (x.pid || x.name) + ':' + x.qty + ':' + x.price; }), laborOf(r).map(function (x) { return x.name + ':' + x.qty + ':' + x.price; })).join('|'); }
+  function quoteOk(r) { return !!(r.quote && r.quote.sig === quoteSig(r)); }
+  /* Montant que le client a accepté (devis ou avenant). null : pas encore d'accord. */
+  function accepted(r) { var d = (r.steps || {}).devis; if (!d || !d.accord) return null; return r.quote && r.quote.accord ? r.quote.total : d.amount; }
+  /* Le prix a monté depuis l'accord : il faut l'accord du client sur un avenant avant de facturer. */
+  function overQuote(r) { var acc = accepted(r); return !!(r.quote && acc != null && total(r) > acc); }
   /* Catalogues gardés en mémoire quelques minutes. */
   var cache = {};
   function pId(id) { var a = A(); return a.prettyId ? a.prettyId(id || '') : (id || ''); }
@@ -590,6 +598,7 @@
       el.querySelectorAll('[data-ph]').forEach(function (b) { b.onclick = function () { photoView(r, +b.dataset.ph); }; });
       el.querySelectorAll('[data-ln]').forEach(function (t) { t.onclick = function () { var p = t.dataset.ln.split(':'); lineSheet(r, p[0], p[1]); }; });
       on('rInv', function () { invoiceSheet(r); });
+      on('rQuote', function () { quoteSheet(r); }); on('rQv', function () { quoteView(r); }); on('rAvOk', function () { avenantOk(r); });
       on('rX', function () { cancelRepair(r); });
       el.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { setSt(r, b.dataset.go); }; });
       el.querySelectorAll('[data-fl]').forEach(function (b) { b.onclick = function () { flowAct(r, b.dataset.fl); }; });
@@ -606,7 +615,12 @@
     if (who && who.name) b += '<div class="small muted">Étape « ' + FLOW[i][1] + ' » · par <b>' + A().esc(who.name) + '</b></div>';
     if (k === 'reception' && W) b += '<a class="btn full" href="#/atelier/' + r.id + '/reception">Faire la fiche de réception</a>';
     if (k === 'diagnostic' && W) b += (r.assigneeName ? '' : '<button class="btn ghost full" id="rDel2">Confier à un mécanicien</button>') + '<button class="btn full" data-fl="diagnostic">Diagnostic terminé</button>';
-    if (k === 'devis' && W) b += '<button class="btn full" data-fl="devis">Le client est d\'accord</button><button class="btn ghost full" data-fl="refus">Le client refuse</button>';
+    if (k === 'devis' && W) b += !quoteOk(r) ? (r.quote ? '<div class="note warn small">Les pièces ou la main d\'œuvre ont changé depuis le devis ' + A().esc(r.quote.no) + ' : refaites le devis.</div>' : '<div class="note small">Faites le devis : le client le reçoit sur WhatsApp ou imprimé, puis donne son accord.</div>') + '<button class="btn full" id="rQuote">Faire le devis</button>' :
+      '<button class="btn ghost full" id="rQv">Devis ' + A().esc(r.quote.no) + ' · PDF, imprimer, WhatsApp</button><button class="btn full" data-fl="devis">Le client est d\'accord</button><button class="btn ghost full" data-fl="refus">Le client refuse</button>';
+    /* Après l'accord : si le prix monte, il faut un avenant accepté par le client. */
+    if (k && k !== 'devis' && overQuote(r) && W) b += '<div class="note warn small">Le client a accepté <b>' + A().fmt(accepted(r)) + ' F</b>, mais la réparation fait maintenant <b>' + A().fmt(total(r)) + ' F</b>. Il faut son accord sur un avenant avant de facturer.</div>' +
+      (quoteOk(r) && r.quote.avenantOf ? '<button class="btn ghost full" id="rQv">Avenant ' + A().esc(r.quote.no) + ' · PDF, imprimer, WhatsApp</button><button class="btn full" id="rAvOk">Le client accepte l\'avenant</button>' : '<button class="btn full" id="rQuote">Faire l\'avenant</button>');
+    else if (k !== 'devis' && r.quote && quoteOk(r)) b += '<button class="btn ghost full" id="rQv">Devis ' + A().esc(r.quote.no) + ' · PDF, imprimer, WhatsApp</button>';
     if (k === 'pieces' && W) b += '<button class="btn full" data-fl="pieces">Les pièces sont là</button>' + (r.waitParts ? '<div class="note warn small">En attente de pièces' + (r.waitParts.note ? ' : ' + A().esc(r.waitParts.note) : '') + '</div>' : '<button class="btn ghost full" data-fl="attpieces">En attente de pièces</button>');
     if (k === 'travaux' && W) b += '<button class="btn full" data-fl="travaux">Travaux terminés</button>';
     if (k === 'controle' && W) b += '<button class="btn full" data-fl="controle">Faire le contrôle</button>';
@@ -650,7 +664,7 @@
     }
     if (k === 'devis') {
       return a.sheet('<h2>Accord du client</h2><div class="note">Montant prévu : <b>' + a.fmt(total(r)) + ' F</b> (pièces et main d\'œuvre notées). Le client a dit oui ?</div><label class="field"><span>Comment il a donné son accord</span><select class="input" id="fH"><option>Sur place</option><option>Par téléphone</option><option>Par WhatsApp</option></select></label><button class="btn full" id="fGo">Oui, le client est d\'accord</button>', function (el, close) {
-        el.querySelector('#fGo').onclick = function () { this.disabled = true; flowSet(r, 'devis', { accord: true, how: el.querySelector('#fH').value, amount: total(r) }).then(close).catch(function () {}); };
+        el.querySelector('#fGo').onclick = function () { this.disabled = true; var how = el.querySelector('#fH').value, Q = r.quote || {}; flowSet(r, 'devis', { accord: true, how: how, amount: Q.total || total(r), quoteNo: Q.no || '' }).then(function () { if (r.quote) return a.db.collection('repairs').doc(r.id).update({ 'quote.accord': { at: Date.now(), by: a.S.email, byName: a.myName(), how: how } }); }).then(close).catch(function () {}); };
       });
     }
     if (k === 'refus') {
@@ -833,9 +847,71 @@
     el.querySelector('#iP').oninput = show; show();
     el.querySelector('#iM').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b) return; this.querySelectorAll('[data-m]').forEach(function (x) { x.classList.toggle('on', x === b); }); el.querySelector('#iCq').hidden = b.dataset.m !== 'cheque'; };
   }
+  /* Faire le devis (ou l'avenant) : il reprend les pièces et la main d'œuvre de la réparation, avec les mentions d'un devis de garage. */
+  function quoteSheet(r) {
+    var a = A(), esc = a.esc, s = sums(r), av = !!accepted(r), old = r.quote || null;
+    if (!(s.total > 0)) return a.toast('Ajoutez d\'abord les pièces et la main d\'œuvre');
+    if (partsOf(r).some(function (x) { return !(x.price > 0); }) || laborOf(r).some(function (x) { return !(x.price > 0); })) return a.toast('Écrivez le prix de chaque ligne avant de faire le devis');
+    a.sheet('<h2>' + (av ? 'Avenant au devis ' + esc(old && old.no || '') : 'Devis de la réparation ' + esc(r.no)) + '</h2>' +
+      '<div class="card list"><div class="item"><span class="grow">Pièces HT</span><span>' + a.fmt(s.parts) + ' F</span></div><div class="item"><span class="grow">Main d\'œuvre HT</span><span>' + a.fmt(s.mo) + ' F</span></div>' + (s.rate ? '<div class="item"><span class="grow">TVA ' + s.rate + ' %</span><span>' + a.fmt(s.tva) + ' F</span></div>' : '') + '<div class="item"><b class="grow">Total du devis</b><b>' + a.fmt(s.total) + ' F</b></div></div>' +
+      '<label class="field"><span>Travaux à effectuer *</span><textarea class="input" id="qW" rows="3" maxlength="600" placeholder="Ce que l\'atelier va faire">' + esc((old && old.work) || r.diagnosis || r.complaint || '') + '</textarea></label>' +
+      '<div class="grid2f"><label class="field"><span>Délai : sortie prévue le</span><input class="input" id="qD" type="date" value="' + esc(r.plannedOut || '') + '"></label><label class="field"><span>Valable (jours)</span><input class="input" id="qV" type="number" min="1" inputmode="numeric" value="' + ((old && old.validDays) || QVALID) + '"></label></div>' +
+      '<label class="choice"><input type="checkbox" id="qX"' + (old && old.diagDue ? ' checked' : '') + '><span>Le diagnostic reste dû même si le client refuse le devis</span></label>' +
+      '<div class="small muted">Pour changer une pièce ou un prix, fermez et modifiez la réparation, puis refaites le devis.</div>' +
+      '<button class="btn full" id="qGo">' + (av ? 'Créer l\'avenant' : 'Créer le devis') + '</button>', function (el, close) {
+        el.querySelector('#qGo').onclick = function () {
+          var b = this, work = el.querySelector('#qW').value.trim(); if (work.length < 3) return a.toast('Écrivez les travaux à effectuer');
+          b.disabled = true;
+          var base = av && old ? (old.base || old.no) : '', nAv = av && old ? (old.ver || 0) + 1 : 0;
+          (av && base ? Promise.resolve(base + '-A' + nAv) : window.SU_NEXTNO('D', 'devis-' + new Date().getFullYear())).then(function (no) {
+            var sub = function (x) { return clean({ name: x.name, ref: x.ref || '', pid: x.pid || '', qty: x.qty, price: x.price, warranty: x.warranty || '' }); };
+            var q = { no: no, base: base || no, ver: nAv, at: Date.now(), by: a.S.email, byName: a.myName(), work: work.slice(0, 600), delay: el.querySelector('#qD').value || '', validDays: Math.max(1, +el.querySelector('#qV').value || QVALID),
+              diagDue: el.querySelector('#qX').checked, sig: quoteSig(r), ht: s.ht, tva: s.tva, rate: s.rate, total: s.total, parts: partsOf(r).map(sub), labor: laborOf(r).map(function (x) { return { name: x.name, qty: x.qty, price: x.price }; }) };
+            if (av && old) q.avenantOf = old.no;
+            var up = { quote: q }; if (old) up.quoteHist = firebase.firestore.FieldValue.arrayUnion(clean({ no: old.no, at: old.at, total: old.total, accord: old.accord || null }));
+            if (q.delay && q.delay !== r.plannedOut) up.plannedOut = q.delay;
+            return a.db.collection('repairs').doc(r.id).update(up).then(function () {
+              a.log('atelier', a.myName() + ' : ' + r.no + ' · ' + (av ? 'avenant ' : 'devis ') + no + ' · ' + a.fmt(q.total) + ' F');
+              close(); quoteView(Object.assign({}, r, up));
+            });
+          }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
+  /* Le devis en PDF : pièces avec leur état et leur marque, main d'œuvre, TVA, délai, validité, conditions et « Bon pour accord ». */
+  function quoteDoc(r) {
+    var a = A(), D = window.SU_DOCS, q = r.quote, CO = companies()[r.company || 'SA'] || companies().SA, COND = window.SU_COND || {};
+    return Promise.all((q.parts || []).map(function (x) { return x.pid ? a.db.collection('products').doc(x.pid).get().then(function (d) { return d.exists ? d.data() : {}; }).catch(function () { return {}; }) : Promise.resolve({}); })).then(function (P) {
+      var fr = function (k) { return k ? k.split('-').reverse().join('/') : ''; };
+      return D.invoice({ quote: true, no: q.no, date: new Date(q.at), company: CO, validDays: q.validDays, tva: q.rate ? { rate: q.rate, amount: q.tva, ht: q.ht } : null,
+        client: { name: r.clientName || 'Client', phone: r.phone || '', address: r.address || '', email: r.email || '' }, info: ['Réparation ' + r.no],
+        vehicle: { plate: r.plate || '', brand: r.brand || '', model: [r.model, r.year ? '(' + r.year + ')' : ''].filter(Boolean).join(' '), km: r.km || 0, vin: r.vin || '', fuel: r.fuel || '' },
+        sections: [{ title: 'Pièces et fournitures', rows: (q.parts || []).map(function (x, i) { var p = P[i] || {}; return [x.name, a.fmt(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), [x.ref ? 'Réf. ' + x.ref : '', COND[p.cond] || '', p.partBrand ? 'Marque : ' + p.partBrand : '', x.warranty ? 'Garantie : ' + x.warranty : ''].filter(Boolean).join(' · ')]; }) },
+          { title: "Main d'œuvre", rows: (q.labor || []).map(function (x) { return [x.name, a.fmt(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), '']; }) }].filter(function (s) { return s.rows.length; }),
+        total: q.total, paid: 0, left: q.total, repair: { work: q.work, delay: fr(q.delay), diagDue: q.diagDue, avenantOf: q.avenantOf || '' } });
+    });
+  }
+  function quoteView(r) {
+    var a = A(), esc = a.esc, q = r.quote, F = window.SU_FIND, CO = companies()[r.company || 'SA'] || companies().SA; if (!q) return;
+    var msg = 'Bonjour ' + (r.clientName || '') + ', voici ' + (q.avenantOf ? 'l\'avenant ' : 'le devis ') + q.no + ' pour votre véhicule ' + (r.plate || '') + ' : ' + a.fmt(q.total) + ' FCFA, valable ' + q.validDays + ' jours. Répondez « OK » pour donner votre accord. Merci de votre confiance.\n' + (CO.name || '');
+    a.sheet('<h2>' + (q.avenantOf ? 'Avenant ' : 'Devis ') + esc(q.no) + '</h2><div class="small muted">' + esc(r.clientName || '') + ' · ' + esc(r.plate || '') + ' · ' + a.fmt(q.total) + ' F · valable ' + q.validDays + ' jours</div>' +
+      (q.accord ? '<div class="note small">Accepté par le client (' + esc(q.accord.how || '') + ') · noté par ' + esc(q.accord.byName || '') + '</div>' : '') + (F ? F.docBar() : ''), function (el) {
+        if (F) F.bindDocBar(el, function () { return quoteDoc(r); }, (q.avenantOf ? 'Avenant-' : 'Devis-') + q.no + '.pdf', msg, r.phone || '');
+      });
+  }
+  function avenantOk(r) {
+    var a = A(), q = r.quote; if (!q || !quoteOk(r)) return;
+    a.sheet('<h2>Accord sur l\'avenant ' + a.esc(q.no) + '</h2><div class="note">Nouveau montant : <b>' + a.fmt(q.total) + ' F</b> (accepté avant : ' + a.fmt(accepted(r)) + ' F).</div><label class="field"><span>Comment il a donné son accord</span><select class="input" id="fH"><option>Signé sur place</option><option>« OK » sur WhatsApp</option><option>Par téléphone</option></select></label><button class="btn full" id="fGo">Oui, le client est d\'accord</button>', function (el, close) {
+      el.querySelector('#fGo').onclick = function () { this.disabled = true; var how = el.querySelector('#fH').value;
+        a.db.collection('repairs').doc(r.id).update({ 'quote.accord': { at: Date.now(), by: a.S.email, byName: a.myName(), how: how }, 'steps.devis.amount': q.total, 'steps.devis.avenant': q.no })
+          .then(function () { a.log('atelier', a.myName() + ' : ' + r.no + ' · le client accepte l\'avenant ' + q.no + ' (' + a.fmt(q.total) + ' F, ' + how + ')'); a.toast('Avenant accepté'); close(); })
+          .catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
+    });
+  }
   function invoiceSheet(r) {
     var a = A(), s = sums(r), t = s.total, CO = companies()[r.company || 'SA'] || companies().SA;
     if (!(t > 0)) return a.toast('Ajoutez des pièces ou de la main d\'œuvre avant de facturer');
+    if (overQuote(r)) return a.toast('Le client a accepté ' + a.fmt(accepted(r)) + ' F : faites accepter l\'avenant avant de facturer ' + a.fmt(t) + ' F');
     a.sheet('<h2>Facturer ' + a.esc(r.no) + '</h2>' + '<div class="field"><span>Société *</span><div class="seg co-seg" id="iCo">' + ['SA', 'SUNUS'].map(function (k) { return '<button type="button" data-co="' + k + '" class="' + ((r.company || 'SA') === k ? 'on' : '') + '">' + (k === 'SA' ? 'Saloum Automobile<br><small>sans TVA</small>' : 'SUNS Groupe<br><small>TVA 18 %</small>') + '</button>'; }).join('') + '</div></div>' +
       '<div class="small muted">Facture au nom de <b>' + a.esc(CO.sigle + ' · ' + CO.name) + '</b></div>' +
       '<div class="card list"><div class="item"><span class="grow">Pièces HT</span><span>' + a.fmt(s.parts) + ' F</span></div><div class="item"><span class="grow">Main d\'œuvre HT</span><span>' + a.fmt(s.mo) + ' F</span></div><div class="item"><span class="grow">TVA</span><span>' + (s.rate ? s.rate + ' % · ' + a.fmt(s.tva) + ' F' : 'Sans TVA') + '</span></div><div class="item"><b class="grow">Total TTC</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div></div>' +
