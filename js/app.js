@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '370'; window.SU_V = APP_V;
+  var APP_V = '371'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -589,7 +589,8 @@
       kids = [].slice.call(root.children);
     }
     var ki = -1; kids.some(function (k, i) { if (i <= hi) return false; if (/\bgrid[234]\b/.test(k.className) && (k.querySelector(':scope>.kpi') || /K$/.test(k.id || ''))) { ki = i; return true; } return k.classList.contains('card') || k.classList.contains('list') || k.classList.contains('tiles') || !!k.querySelector('.card,.list,.tiles,table'); });
-    if (ki > hi + 1) { root.insertBefore(kids[ki], kids[hi + 1]); kids[ki].classList.add('top-kpis'); }
+    if (ki > hi + 1) root.insertBefore(kids[ki], kids[hi + 1]);
+    if (ki > hi) kids[ki].classList.add('top-kpis');
   }
   function shell(id, body) {
     var items = menuHTML();
