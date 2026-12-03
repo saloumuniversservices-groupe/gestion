@@ -82,6 +82,7 @@
   function total(r) { return sums(r).total; }
   /* Catalogues gardés en mémoire quelques minutes. */
   var cache = {};
+  function pId(id) { var a = A(); return a.prettyId ? a.prettyId(id || '') : (id || ''); }
   function list(col, q) {
     var c = cache[col]; if (c && Date.now() - c.t < 120e3) return Promise.resolve(c.l);
     var a = A(); return (q || a.db.collection(col)).get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); cache[col] = { t: Date.now(), l: l }; return l; }).catch(function () { return []; });
@@ -542,7 +543,7 @@
     mechs().then(function (m) {
       var acc = m.filter(function (x) { return x.email; });
       a.sheet('<h2>Confier ' + esc(r.plate || r.no) + '</h2><div class="small muted">L\'ouvrier choisi verra seulement cette voiture : le travail demandé, les travaux et pièces, et les photos. Ni le client, ni les prix.</div>' +
-        '<div class="list card" style="margin-top:10px">' + (acc.length ? acc.map(function (x) { return '<button type="button" class="item" data-e="' + esc(x.email) + '" data-n="' + esc(x.name) + '"><span class="grow"><b>' + esc(x.name) + '</b><div class="small muted">' + esc(x.specialty || '') + '</div></span>' + (r.assignee === x.email ? '<span class="badge">actuel</span>' : '') + '</button>'; }).join('') : '<div class="empty">Aucun ouvrier avec un compte. Dans « Intervenants », écrivez l\'e-mail de son compte (celui de son invitation dans Équipe, rôle Ouvrier).</div>') + '</div>' +
+        '<div class="list card" style="margin-top:10px">' + (acc.length ? acc.map(function (x) { return '<button type="button" class="item" data-e="' + esc(x.email) + '" data-n="' + esc(x.name) + '"><span class="grow"><b>' + esc(x.name) + '</b><div class="small muted">' + esc(x.specialty || '') + '</div></span>' + (r.assignee === x.email ? '<span class="badge">actuel</span>' : '') + '</button>'; }).join('') : '<div class="empty">Aucun ouvrier avec un compte. Invitez-le dans Équipe avec la tâche « Ouvrier (mécanicien) » : il apparaît tout seul dans les Intervenants.</div>') + '</div>' +
         (r.assignee ? '<button class="btn ghost full" id="dNo">Ne plus confier (retirer l\'ouvrier)</button>' : '') + '<button class="btn ghost full" id="dOk">Fermer</button>',
         function (el, close) {
           var save = function (email, name) {
@@ -1158,12 +1159,25 @@
     var a = A(), esc = a.esc, isNew = !m; m = m || { active: true };
     a.sheet('<h2>' + (isNew ? 'Nouvel intervenant' : esc(m.name)) + '</h2><label class="field"><span>Nom complet *</span><input class="input" id="hN" maxlength="80" value="' + esc(m.name || '') + '"></label>' +
       '<div class="grid2f"><label class="field"><span>Téléphone</span><input class="input" id="hT" type="tel" maxlength="25" value="' + esc(m.phone || '') + '"></label><label class="field"><span>Spécialité</span><input class="input" id="hS" maxlength="60" placeholder="Mécanicien, électricien, carrossier…" value="' + esc(m.specialty || '') + '"></label></div>' +
-      '<label class="field"><span>Compte dans le logiciel (e-mail, pour lui confier des voitures)</span><input class="input" id="hE" type="email" maxlength="120" placeholder="ouvrier@gmail.com" value="' + esc(m.email || '') + '"></label>' +
+      '<label class="field"><span>Son compte dans le logiciel (pour lui confier des voitures)</span><span id="hEw"><input class="input" id="hE" type="text" maxlength="120" placeholder="Son numéro (77 123 45 67) ou son e-mail" value="' + esc(pId(m.email)) + '"></span></label>' +
       '<label class="field"><span>Notes</span><textarea class="input" id="hO" rows="2" maxlength="500" style="height:auto;padding:10px 12px">' + esc(m.notes || '') + '</textarea></label>' +
       '<label class="row small" style="gap:8px;margin:6px 0 10px"><input type="checkbox" id="hA"' + (m.active !== false ? ' checked' : '') + '> Actif — proposé lors de la saisie des réparations</label><button class="btn full" id="hGo">Enregistrer</button>',
       function (el, close) {
+        /* Le gérant choisit le compte dans la liste de l'équipe (sinon, il écrit le numéro : il est mis au bon format). */
+        a.db.collection('staff').get().then(function (q) {
+          var o = [], cur = m.email || '', has = false; q.forEach(function (d) { var x = d.data(); if (x.email) { o.push(x); if (x.email === cur) has = true; } });
+          if (!o.length) return;
+          o.sort(function (x, y) { return String(x.name || x.email).localeCompare(String(y.name || y.email)); });
+          var w = el.querySelector('#hEw'); if (!w) return;
+          var opt = function (x) { return '<option value="' + esc(x.email) + '"' + (x.email === cur ? ' selected' : '') + '>' + esc((x.name ? x.name + ' · ' : '') + pId(x.email)) + '</option>'; };
+          var at = o.filter(function (x) { return x.role === 'ouvrier' || x.role === 'atelier'; }), au = o.filter(function (x) { return at.indexOf(x) < 0; });
+          w.innerHTML = '<select class="input" id="hE"><option value="">Pas de compte</option>' + (at.length ? '<optgroup label="Atelier (ouvriers et chef d\'atelier)">' + at.map(opt).join('') + '</optgroup>' : '') + (au.length ? '<optgroup label="Autres personnes de l\'équipe">' + au.map(opt).join('') + '</optgroup>' : '') + (cur && !has ? '<option value="' + esc(cur) + '" selected>' + esc(pId(cur)) + ' (plus dans l\'équipe)</option>' : '') + '</select>';
+          w.querySelector('#hE').onchange = function () { var n = el.querySelector('#hN'), x = o.filter(function (s) { return s.email === this.value; }, this)[0]; if (x && x.name && !n.value.trim()) n.value = x.name; };
+        }).catch(function () {});
         el.querySelector('#hGo').onclick = function () {
-          var d = { email: el.querySelector('#hE').value.trim().toLowerCase(), name: el.querySelector('#hN').value.trim(), phone: el.querySelector('#hT').value.trim(), specialty: el.querySelector('#hS').value.trim(), notes: el.querySelector('#hO').value.trim(), active: el.querySelector('#hA').checked, updatedAt: Date.now(), updatedBy: a.S.email };
+          var raw = el.querySelector('#hE').value.trim(), acct = !raw ? '' : raw.indexOf('@') >= 0 ? raw.toLowerCase() : raw.charAt(0) === '+' && raw.replace(/\D/g, '').length >= 8 ? '+' + raw.replace(/\D/g, '') : (a.phoneId ? a.phoneId(raw) : '');
+          if (raw && !acct) return a.toast('Écrivez son numéro (77 123 45 67) ou son e-mail');
+          var d = { email: acct, name: el.querySelector('#hN').value.trim(), phone: el.querySelector('#hT').value.trim(), specialty: el.querySelector('#hS').value.trim(), notes: el.querySelector('#hO').value.trim(), active: el.querySelector('#hA').checked, updatedAt: Date.now(), updatedBy: a.S.email };
           if (d.name.length < 2) return a.toast('Écrivez le nom');
           (isNew ? a.db.collection('mechanics').add(d) : a.db.collection('mechanics').doc(m.id).update(d)).then(function () { cache.mechanics = null; close(); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };

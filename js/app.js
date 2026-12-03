@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '286'; window.SU_V = APP_V;
+  var APP_V = '287'; window.SU_V = APP_V;
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); else { var rk = 'su_rl' + j.v; if (!sessionStorage.getItem(rk)) { sessionStorage.setItem(rk, '1'); location.replace(location.pathname + '?v=' + j.v + '&r=' + Date.now() + location.hash); } } }
@@ -1149,6 +1149,18 @@
   }
   function siteOptions(cur) { return (window.SU_SITES || []).map(function (s) { return '<option' + (s === cur ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join(''); }
 
+  /* Un ouvrier ou un chef d'atelier de l'équipe apparaît tout seul dans Atelier › Intervenants, relié à son compte :
+     rien à retaper (le compte doit être exactement le même, sinon il ne voit pas les voitures qu'on lui confie). */
+  function mechLink(mail, name, role) {
+    if (role !== 'ouvrier' && role !== 'atelier') return;
+    var col = db.collection('mechanics');
+    col.where('email', '==', mail).limit(1).get().then(function (q) {
+      var d = { email: mail, active: true, updatedAt: Date.now(), updatedBy: S.email };
+      if (!q.empty) return q.docs[0].ref.update(d);
+      d.name = name || prettyId(mail); d.phone = mail.charAt(0) === '+' ? prettyId(mail) : ''; d.specialty = role === 'atelier' ? 'Chef d\'atelier' : 'Mécanicien'; d.notes = ''; d.fromTeam = true;
+      return col.add(d);
+    }).catch(function () { toast('À ajouter à la main dans Atelier › Intervenants'); });
+  }
   function inviteSheet() {
     sheet('<h2>Inviter une personne</h2>' +
       '<label class="field"><span>Numéro de téléphone de la personne (ou son e-mail Google)</span><input class="input" id="iMail" type="text" autocomplete="off" placeholder="77 123 45 67"></label>' +
@@ -1181,6 +1193,7 @@
             if (perms) d.perms = perms;
             return ref.set(d).then(function () {
               log('equipe', myName() + ' a invité ' + (name || mail) + ' · ' + ROLES[role].label, { email: mail, role: role });
+              mechLink(mail, name, role);
               close(); shareSheet(mail, name, role);
             });
           }).catch(function (e) { btn.disabled = false; fail('Enregistrement refusé (' + esc(e.code || 'erreur') + ').'); });
@@ -1227,7 +1240,7 @@
           db.collection('staff').doc(s.email).update({ role: role, site: site, email: s.email, perms: perms, waReply: waR }).then(function () {
             if (waR !== !!s.waReply) log('equipe', myName() + (waR ? ' a autorisé ' : ' a retiré à ') + (s.name || s.email) + (waR ? ' à contacter les clients' : ' le droit de contacter les clients'), { email: s.email });
             if (role === 'direction' && JSON.stringify(perms) !== JSON.stringify(s.perms || [])) log('equipe', myName() + ' a choisi ce que voit ' + (s.name || s.email) + ' : ' + perms.filter(function (p) { return p !== 'comptable'; }).map(function (p) { return PERMS.filter(function (x) { return x[0] === p; })[0][1]; }).join(', '), { email: s.email });
-            if (role !== s.role) log('equipe', myName() + ' a changé la tâche de ' + (s.name || s.email) + ' : ' + ((ROLES[s.role] || {}).label || s.role) + ' → ' + ROLES[role].label, { email: s.email });
+            if (role !== s.role) { log('equipe', myName() + ' a changé la tâche de ' + (s.name || s.email) + ' : ' + ((ROLES[s.role] || {}).label || s.role) + ' → ' + ROLES[role].label, { email: s.email }); mechLink(s.email, s.name, role); }
             if (site !== s.site) log('equipe', myName() + ' a changé le lieu de ' + (s.name || s.email) + ' : ' + site, { email: s.email });
             close(); toast('Modifications enregistrées');
           }).catch(function (e) { toast('Refusé (' + (e.code || 'erreur') + ')'); });
@@ -1460,7 +1473,7 @@
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
     toast: toast, log: log, sheet: sheet, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
     sub: function (u) { viewSubs.push(u); },
-    live: live, reportErr: reportErr,
+    live: live, reportErr: reportErr, phoneId: phoneId, prettyId: prettyId,
     can: function (roles) { return roleIn(roles); }, hasPerm: hasPerm
   };
 })();
