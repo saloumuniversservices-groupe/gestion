@@ -205,12 +205,15 @@
         g.col('setFillColor', g.ACC); doc.roundedRect(bx, y + boxH + 4, bw, 11, 2.5, 2.5, 'F');
         g.font('bold', 11, WHITE); g.txt('Montant du devis', bx + 5, y + boxH + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.total), R - 5, y + boxH + 11.5, { align: 'right' });
         g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 7);
-        g.font('normal', 8.8, MID); g.txt(doc.splitTextToSize(g.T('Ce devis est valable ' + (o.validDays || 15) + ' jours. Les prix sont en francs CFA. La disponibilité des pièces est confirmée à la commande. ' + g.payText()), bx - L - 10), L, y + 13);
-        g.y = y + boxH + 17;
+        var mt = doc.splitTextToSize(g.T('Ce devis est valable ' + (o.validDays || 15) + ' jours. Les prix sont en francs CFA. La disponibilité des pièces est confirmée à la commande. ' + g.payText()), bx - L - 10);
+        g.font('normal', 8.8, MID); g.txt(mt, L, y + 13);
+        /* Le texte de gauche peut être plus long que le cadre du total : la suite commence sous les deux (rien ne se chevauche). */
+        g.y = Math.max(y + boxH + 17, y + 13 + mt.length * 3.9 + 6);
         /* Devis de l'atelier : travaux, délai, conditions et signatures (règles d'un devis de garage). */
         if (o.repair) {
           var Q = o.repair, wrap = function (t) { return doc.splitTextToSize(g.T(t), W); };
           var block = function (title, lines) { g.room(9 + lines.length * 4.3); g.font('bold', 10, g.ACC); g.txt(title, L, g.y); g.y += 5; g.font('normal', 9, INK); lines.forEach(function (t) { g.txt(t, L, g.y); g.y += 4.3; }); g.y += 3; };
+          if (Q.complaint) block('PANNE SIGNALÉE PAR LE CLIENT', wrap(Q.complaint));
           if (Q.work) block('TRAVAUX À EFFECTUER', wrap(Q.work));
           var cond = ['Délai prévu : ' + (Q.delay ? 'sortie du véhicule le ' + Q.delay : 'à confirmer avec le client') + '.', 'Ce devis est valable ' + (o.validDays || 40) + ' jours à partir de sa date. Les prix sont en francs CFA' + (o.tva ? ', TVA comprise' : '') + '.',
             'Signé par le client, ce devis vaut ordre de réparation.', 'Toute pièce ou tout travail en plus fera l\'objet d\'un nouvel accord du client avant d\'être fait.', 'Les pièces remplacées sont rendues au client s\'il le demande.'];
@@ -397,8 +400,8 @@
     });
     var t = d.oldAt ? new Date(d.oldAt) : (a.toDate(d.at) || new Date());
     var X = coTax(d.company || 'SA', d.sub && d.sub.ht != null ? d.sub.ht : d.total), RQ = d.kind === 'rep' && d.repair ? d.repair : null;
-    return invoice({ quote: true, company: X.CO || undefined, tva: X.rate ? { rate: X.rate, amount: X.tva, ht: X.ht } : null, validDays: d.validDays || 15, no: d.no, date: t, client: { name: (d.client && d.client.name) || 'Client', phone: (d.client && d.client.phone) || '' }, info: RQ ? [RQ.complaint ? 'Panne signalée : ' + RQ.complaint : ''] : [d.vehicle ? 'Véhicule : ' + d.vehicle : ''], vehicle: RQ && d.veh ? d.veh : undefined,
-      repair: RQ ? { work: RQ.work, delay: RQ.delay ? RQ.delay.split('-').reverse().join('/') : '', diagDue: RQ.diagDue } : undefined,
+    return invoice({ quote: true, company: X.CO || undefined, tva: X.rate ? { rate: X.rate, amount: X.tva, ht: X.ht } : null, validDays: d.validDays || 15, no: d.no, date: t, client: { name: (d.client && d.client.name) || 'Client', phone: (d.client && d.client.phone) || '' }, info: RQ ? [] : [d.vehicle ? 'Véhicule : ' + d.vehicle : ''], vehicle: RQ && d.veh ? d.veh : undefined,
+      repair: RQ ? { complaint: RQ.complaint, work: RQ.work, delay: RQ.delay ? RQ.delay.split('-').reverse().join('/') : '', diagDue: RQ.diagDue } : undefined,
       sections: ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'].filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), total: X.ttc, paid: 0, left: X.ttc });
   }
 
