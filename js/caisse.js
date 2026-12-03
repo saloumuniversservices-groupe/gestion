@@ -7,7 +7,7 @@
   var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', credit: 'À crédit', cheque: 'Chèque', echange: 'Échange' };
   var cart = [], st = { q: '', shop: 'tout' }, products = [], fromQuote = null;
   var ALL = 'Tous les lieux';
-  var curSite = '', mainPK = null, coChosen = false; /* coChosen : l'entreprise a été choisie à l'étape 2 */ /* boutique choisie à l'étape 2, et le choix du client de l'étape 1 */
+  var curSite = '', mainPK = null, coChosen = false, resetSale = null; /* coChosen : l'entreprise a été choisie à l'étape 2 */ /* boutique choisie à l'étape 2, et le choix du client de l'étape 1 */
 
   function A() { return window.SU; }
   function S() { return window.SU_STOCK; }
@@ -51,7 +51,16 @@
     var init0 = fromQuote && fromQuote.client && (fromQuote.client.name || fromQuote.client.phone) ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || (function () { var g0 = mainPK && mainPK.get(); return g0 && g0.client ? { name: g0.client.name, phone: g0.client.phone, plate: g0.vehicle && g0.vehicle.plate } : null; })();
     mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: 'optional', init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '' } : null, onChange: function () { steps(); } });
     if (S().SITES.length === 1 && !curSite) curSite = S().SITES[0];
-    document.getElementById('cCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; payCo = b.dataset.co; coChosen = true; this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); steps(); };
+    document.getElementById('cCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; payCo = b.dataset.co; coChosen = true; keepCo(); this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); steps(); };
+    /* Vente terminée ou fermée : tout revient à zéro (client, véhicule, boutique, recherche, panier), sauf l'entreprise. */
+    resetSale = function () {
+      cart = []; curSite = ''; st.q = ''; var q = document.getElementById('cq'); if (q) q.value = '';
+      [].forEach.call(document.querySelectorAll('#cSite [data-site]'), function (x) { x.classList.remove('on'); });
+      try { var c1 = localStorage.getItem('su_caisse_co'); if (c1 === 'SA' || c1 === 'SUNUS') payCo = c1; } catch (e) {}
+      [].forEach.call(document.querySelectorAll('#cCo [data-co]'), function (x) { x.classList.toggle('on', coChosen && x.dataset.co === payCo); });
+      try { if (mainPK) mainPK.reset(); } catch (e) {}
+      steps(); drawTiles(); drawCart(); window.scrollTo(0, 0);
+    };
     document.getElementById('cSite').onclick = function (e) { var b = e.target.closest('[data-site]'); if (!b) return; curSite = b.dataset.site; steps(); drawTiles(); drawCart(); };
     var drawTiles = function () {
       var el = document.getElementById('cTiles'); if (!el) return;
@@ -168,6 +177,9 @@
   /* Société qui facture, choisie au comptoir : Saloum Auto (sans TVA) ou SUNS Groupe (TVA 18 % ajoutée au prix).
      Fruits, légumes, poisson (MAP) : SUNS Groupe, sans TVA. */
   var payCo = 'SA';
+  /* L'entreprise choisie reste choisie (même après une vente ou si on rouvre le logiciel) : on ne la remet pas à zéro. */
+  try { var co0 = localStorage.getItem('su_caisse_co'); if (co0 === 'SA' || co0 === 'SUNUS') { payCo = co0; coChosen = true; } } catch (e) {}
+  function keepCo() { try { localStorage.setItem('su_caisse_co', payCo); } catch (e) {} }
   function coInfo(co, act) {
     var C = (window.SU_COS ? window.SU_COS() : {})[co] || {}, rate = act === 'agro' ? 0 : (co === 'SUNUS' ? (C.tva != null ? +C.tva : 18) : 0), ht = total(), tva = Math.round(ht * rate / 100);
     return { co: co, rate: rate, ht: ht, tva: tva, ttc: ht + tva, name: co === 'SUNUS' ? 'SUNS Groupe' : 'Saloum Auto' };
@@ -201,7 +213,7 @@
           var v = el.querySelector('.kpi .v'); if (v) v.textContent = a.fmt(t) + ' F';
           $('pRec').placeholder = t; upd();
         };
-        var cb = $('pCo'); if (cb) cb.onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; payCo = b.dataset.co; cb.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); tv(); };
+        var cb = $('pCo'); if (cb) cb.onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; payCo = b.dataset.co; coChosen = true; keepCo(); [].forEach.call(document.querySelectorAll('#cCo [data-co]'), function (x) { x.classList.toggle('on', x.dataset.co === payCo); }); cb.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); tv(); };
         var upd = function () {
           var m = mode(); $('pCash').hidden = m !== 'especes';
           var r = +$('pRec').value || 0; $('pChg').textContent = r >= t ? 'Monnaie à rendre : ' + a.fmt(r - t) + ' F' : (r ? 'Il manque ' + a.fmt(t - r) + ' F' : 'Monnaie à rendre : 0 F');
@@ -301,7 +313,9 @@
       (window.SU_FIND ? '<div class="small muted" style="margin-top:6px">Facture</div>' + window.SU_FIND.docBar(wa ? ['print', 'wa'] : ['print']) + (wa ? '' : '<div class="small muted">Pas de numéro de téléphone : la facture ne peut pas être envoyée, imprimez-la.</div>') : '<button class="btn full wa" id="dInv">Envoyer la facture en PDF</button>') +
       '<button class="btn full" id="dNew">Nouvelle vente</button>',
       function (el, close) {
-        el.querySelector('#dNew').onclick = function () { close(); coChosen = false; [].forEach.call(document.querySelectorAll('#cCo [data-co]'), function (x) { x.classList.remove('on'); }); try { if (mainPK) mainPK.reset(); } catch (e) {} }; /* nouvelle vente : on recommence par le client */
+        el.querySelector('#dNew').onclick = close;
+        /* Quand cette fenêtre se ferme (Nouvelle vente, Fermer ou à côté), la caisse repart de zéro, sauf l'entreprise. */
+        var bg = el.parentNode, mo = new MutationObserver(function () { if (!bg.isConnected) { mo.disconnect(); if (resetSale && document.getElementById('cPick')) resetSale(); } }); mo.observe(document.body, { childList: true }); /* nouvelle vente : on recommence par le client */
         var ds = el.querySelector('#dSay'); if (ds) ds.onclick = function () { a.say('Monnaie à rendre : ' + a.fmt(s.change) + ' F'); };
         var di = el.querySelector('#dInv'); if (di) di.onclick = function () { sendInvoice(this, s); };
         if (window.SU_FIND && window.SU_DOCS) { var nm = (s.client && s.client.name) || '', C = window.SU_COMPANY || {}; window.SU_FIND.bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', 'Bonjour' + (nm ? ' ' + nm : '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe'), s.client && s.client.phone); }
