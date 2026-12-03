@@ -205,10 +205,10 @@
         g.col('setFillColor', g.ACC); doc.roundedRect(bx, y + boxH + 4, bw, 11, 2.5, 2.5, 'F');
         g.font('bold', 11, WHITE); g.txt('Montant du devis', bx + 5, y + boxH + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.total), R - 5, y + boxH + 11.5, { align: 'right' });
         g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 7);
-        var mt = doc.splitTextToSize(g.T('Ce devis est valable ' + (o.validDays || 15) + ' jours. Les prix sont en francs CFA. La disponibilité des pièces est confirmée à la commande. ' + g.payText()), bx - L - 10);
-        g.font('normal', 8.8, MID); g.txt(mt, L, y + 13);
-        /* Le texte de gauche peut être plus long que le cadre du total : la suite commence sous les deux (rien ne se chevauche). */
-        g.y = Math.max(y + boxH + 17, y + 13 + mt.length * 3.9 + 6);
+        /* À gauche : juste le merci et la validité, en face du total. Dessous, toute la largeur : le paiement (tout reste aligné à gauche). */
+        g.font('normal', 9, MID); g.txt('Ce devis est valable ' + (o.validDays || 15) + ' jours.', L, y + 13);
+        var mt = doc.splitTextToSize(g.T((o.repair ? '' : 'Les prix sont en francs CFA. La disponibilité des pièces est confirmée à la commande. ') + g.payText()), W);
+        g.y = y + boxH + 21; g.font('normal', 8.8, MID); g.txt(mt, L, g.y); g.y += mt.length * 3.9 + 4;
         /* Devis de l'atelier : travaux, délai, conditions et signatures (règles d'un devis de garage). */
         if (o.repair) {
           var Q = o.repair, wrap = function (t) { return doc.splitTextToSize(g.T(t), W); };
