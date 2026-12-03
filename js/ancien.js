@@ -50,10 +50,12 @@
     var line = function (l, v, b) { return '<div class="item"><span class="grow' + (b ? '' : ' muted') + '">' + (b ? '<b>' + l + '</b>' : l) + '</span>' + (b ? '<b style="font-size:17px">' + v + '</b>' : '<span>' + v + '</span>') + '</div>'; };
     var h = '<h2>' + esc(K[1]) + ' ' + esc(r.Ref || '') + '</h2><div class="muted small">' + esc(fr(r.date)) + (String(r.date || '').length > 10 ? ' à ' + esc(String(r.date).slice(11, 16)) : '') +
       (who ? ' · ' + esc(who) : '') + (tel ? ' · ' + esc(tel) : '') + (r.warehouse_name && kind !== 'adjustments' ? ' · ' + esc(r.warehouse_name) : '') + (r.created_by ? ' · par ' + esc(r.created_by) : '') + '</div>' +
-      '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><span class="badge grey">Ancien logiciel</span>' + (r.statut ? '<span class="badge info">' + esc(STAT[r.statut] || r.statut) + '</span>' : '') +
+      '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">' + (r.statut ? '<span class="badge info">' + esc(STAT[r.statut] || r.statut) + '</span>' : '') +
       (r.payment_status ? '<span class="badge ' + (r.payment_status === 'paid' ? 'ok' : 'out') + '">' + esc(STAT[r.payment_status] || r.payment_status) + '</span>' : '') +
       (r.sale_ref ? '<span class="badge">facture ' + esc(r.sale_ref) + '</span>' : '') + (r.purchase_ref ? '<span class="badge">achat ' + esc(r.purchase_ref) + '</span>' : '') +
       (r.sale_has_return === 'yes' || r.purchase_has_return === 'yes' ? '<span class="badge warn">a un retour</span>' : '') + '</div>';
+    /* Une facture : les quatre petits boutons PDF, Imprimer, WhatsApp, Partager. */
+    var FD = kind === 'sales' && window.SU_FIND && window.SU_DOCS ? window.SU_FIND : null; if (FD) h += FD.docBar();
     var L = r.L || [];
     if (L.length) h += '<div class="card list" style="margin-top:10px">' + L.map(function (l) {
       var q = +l.quantity || 0, pu = +l.pu || 0, tot = l.total != null ? +l.total : q * pu;
@@ -66,7 +68,9 @@
     var P = r.P || [];
     if (P.length) h += '<div class="card"><div class="card-h">Paiements <span class="muted small">' + P.length + '</span></div><div class="list">' + P.map(function (p) { return '<div class="item"><span class="grow">' + esc(fr(p.date)) + ' · ' + esc(METH[p.payment_method] || p.payment_method || '') + '<div class="small muted">' + esc(p.Ref || '') + (p.account_name && p.account_name !== 'N/D' ? ' · ' + esc(p.account_name) : '') + (p.user_name ? ' · ' + esc(p.user_name) : '') + '</div></span><b>' + F(p.montant) + '</b></div>'; }).join('') + '</div></div>';
     if (r.note || r.notes) h += '<div class="note small" style="margin-top:10px">Note : ' + esc(r.note || r.notes) + '</div>';
-    a.sheet(h + '<button class="btn ghost full" id="oOk" style="margin-top:10px">Fermer</button>', function (el, close) { el.querySelector('#oOk').onclick = close; });
+    a.sheet(h + '<button class="btn ghost full" id="oOk" style="margin-top:10px">Fermer</button>', function (el, close) { el.querySelector('#oOk').onclick = close;
+      if (FD) { var C = window.SU_COMPANY || {}; FD.bindDocBar(el, function () { return FD.oldPdf(r); }, 'Facture-' + String(r.Ref || 'vente').replace(/[^\w-]+/g, '_') + '.pdf', 'Bonjour' + (who ? ' ' + who : '') + ', voici votre facture ' + (r.Ref || '') + ' (' + a.fmt(+r.GrandTotal || 0) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe'), tel); }
+    });
   }
   function rowHTML(kind, r, i, showAmt) {
     var esc = A().esc, K = KIND[kind];
@@ -119,7 +123,7 @@
   /* Une ligne d'une liste de référence : toutes ses informations, telles qu'elles étaient. */
   function refSheet(kind, r) {
     var a = A(), esc = a.esc;
-    a.sheet('<h2>' + esc(REF[kind][0]) + ' · ' + esc(r.name || r.account_name || r.Ref || r.shipment_ref || r.firstname || '') + '</h2><div class="row" style="margin-top:6px"><span class="badge grey">Ancien logiciel</span></div><div class="card list" style="margin-top:10px">' +
+    a.sheet('<h2>' + esc(REF[kind][0]) + ' · ' + esc(r.name || r.account_name || r.Ref || r.shipment_ref || r.firstname || '') + '</h2><div class="card list" style="margin-top:10px">' +
       Object.keys(r).filter(function (k) { return typeof r[k] !== 'object'; }).map(function (k) { return '<div class="item"><span class="grow muted">' + esc(DICT[k] || k) + '</span><span style="text-align:right;max-width:60%;overflow-wrap:anywhere">' + esc(MONEY.test(k) ? F(r[k]) : String(r[k])) + '</span></div>'; }).join('') +
       '</div><button class="btn ghost full" id="oOk" style="margin-top:10px">Fermer</button>', function (el, close) { el.querySelector('#oOk').onclick = close; });
   }

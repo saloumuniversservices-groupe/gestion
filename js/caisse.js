@@ -275,14 +275,15 @@
     a.sheet('<h2>Vente enregistrée</h2><div class="card kpi" style="text-align:center"><div class="t">Ticket ' + a.esc(s.no) + '</div><div class="v">' + a.fmt(s.total) + ' F</div>' +
       (s.pay === 'especes' ? '<div class="small">Monnaie à rendre : <b>' + a.fmt(s.change) + ' F</b> <button type="button" class="btn sm ghost say" id="dSay">' + a.I.sound + 'Écouter</button></div>' : '<div class="small muted">' + PAY[s.pay] + '</div>') + '</div>' +
       (s.offline ? '<div class="note warn">Pas de réseau : la vente est gardée sur cet appareil et partira dès le retour du réseau.</div>' : '') +
-      '<button class="btn full wa" id="dInv">Envoyer la facture en PDF</button>' +
+      (window.SU_FIND ? '<div class="small muted" style="margin-top:6px">Facture</div>' + window.SU_FIND.docBar() : '<button class="btn full wa" id="dInv">Envoyer la facture en PDF</button>') +
       (wa ? '<a class="small center" style="display:block" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(ticketText(s)) + '">ou envoyer le ticket en simple message</a>' : '') +
       '<button class="btn ghost full" id="dPrint">Imprimer le ticket</button><button class="btn full" id="dNew">Nouvelle vente</button>',
       function (el, close) {
         el.querySelector('#dNew').onclick = close;
         var ds = el.querySelector('#dSay'); if (ds) ds.onclick = function () { a.say('Monnaie à rendre : ' + a.fmt(s.change) + ' F'); };
         el.querySelector('#dPrint').onclick = function () { printTicket(s); };
-        el.querySelector('#dInv').onclick = function () { sendInvoice(this, s); };
+        var di = el.querySelector('#dInv'); if (di) di.onclick = function () { sendInvoice(this, s); };
+        if (window.SU_FIND && window.SU_DOCS) { var nm = (s.client && s.client.name) || '', C = window.SU_COMPANY || {}; window.SU_FIND.bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', 'Bonjour' + (nm ? ' ' + nm : '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe'), s.client && s.client.phone); }
       });
   }
   function sendInvoice(b, s) {
@@ -321,7 +322,7 @@
           '<div class="row" style="gap:6px">' + (x.status !== 'annulee' ? '<button class="btn sm ghost" data-inv="' + esc(x.id) + '">Facture</button>' : '') + (x.status !== 'annulee' && a.can(['vendeur', 'magasinier', 'agro']) && window.SU_CLIENTS ? '<button class="btn sm ghost" data-r="' + esc(x.id) + '">Retour</button>' : '') + (a.S.owner && x.status !== 'annulee' ? '<button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button>' : '') + '</div></div>';
       }).join('') : '<div class="empty">Aucune vente aujourd\'hui.</div>';
       document.querySelectorAll('#dList [data-r]').forEach(function (b) { b.onclick = function () { window.SU_CLIENTS.returnSheet(l.filter(function (x) { return x.id === b.dataset.r; })[0], null); }; });
-      document.querySelectorAll('#dList [data-inv]').forEach(function (b) { b.onclick = function () { sendInvoice(b, l.filter(function (x) { return x.id === b.dataset.inv; })[0]); }; });
+      document.querySelectorAll('#dList [data-inv]').forEach(function (b) { b.onclick = function () { var s = l.filter(function (x) { return x.id === b.dataset.inv; })[0]; if (window.SU_FIND) window.SU_FIND.saleSheet(s); else sendInvoice(b, s); }; });
       document.querySelectorAll('#dList [data-x]').forEach(function (b) { b.onclick = function () { cancelSale(l.filter(function (x) { return x.id === b.dataset.x; })[0]); }; });
     }, function () { document.getElementById('dList').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   }

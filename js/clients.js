@@ -359,14 +359,14 @@
           (docs.length > 1 ? '<div class="small muted" style="padding:0 14px 12px">Fiches réunies : ' + esc(docs.map(function (c) { return c.name; }).join(' · ')) + '</div>' : '') + '</div>' +
         (a.S.owner ? habits(mine, pays, info, sales) : '') +
         (due > 0 && canPay() ? '<button class="btn full" id="cPay">Encaisser un paiement</button>' : '') +
-        '<div class="card"><div class="card-h">Factures à crédit</div><div class="list">' + (mine.length ? mine.map(function (s) {
+        '<div class="card"><div class="card-h">Factures à crédit</div><div class="list">' + (mine.length ? mine.map(function (s, i) {
           var t = s.oldAt ? new Date(s.oldAt) : a.toDate(s.at);
-          return '<div class="item"><div class="grow"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F<div class="small muted">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · payé ' + a.fmt(s.paidSum) + ' F' + (s.avoir ? ' · avoir ' + a.fmt(s.avoir) + ' F' : '') + '</div></div>' +
+          return '<div class="item"><div class="grow" data-sale="m' + i + '" role="button" tabindex="0" style="cursor:pointer"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F<div class="small muted">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · payé ' + a.fmt(s.paidSum) + ' F' + (s.avoir ? ' · avoir ' + a.fmt(s.avoir) + ' F' : '') + '</div></div>' +
             (s.left > 0 ? '<span class="badge ' + (age(s) > 30 ? 'out' : 'warn') + '">reste ' + a.fmt(s.left) + ' F</span>' : '<span class="badge">soldée</span>') + '</div>';
         }).join('') : '<div class="empty">Aucune vente à crédit.</div>') + '</div></div>' +
-        '<div class="card"><div class="card-h">Achats</div><div class="list">' + (sales.length ? sales.slice(0, 50).map(function (s) {
+        '<div class="card"><div class="card-h">Achats</div><div class="list">' + (sales.length ? sales.slice(0, 50).map(function (s, i) {
           var t = s.oldAt ? new Date(s.oldAt) : a.toDate(s.at);
-          return '<div class="item"><div class="grow"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F · ' + esc((window.SU_CAISSE || { PAY: {} }).PAY[s.pay] || s.pay) + '<div class="small muted ellipsis">' + (t ? esc(a.cap(a.D_DAY.format(t))) + ' · ' : '') + esc(s.items.map(function (i) { return i.name + ' ×' + a.fmt(i.qty); }).join(', ')) + '</div></div>' +
+          return '<div class="item"><div class="grow" data-sale="s' + i + '" role="button" tabindex="0" style="cursor:pointer"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F · ' + esc((window.SU_CAISSE || { PAY: {} }).PAY[s.pay] || s.pay) + '<div class="small muted ellipsis">' + (t ? esc(a.cap(a.D_DAY.format(t))) + ' · ' : '') + esc(s.items.map(function (i) { return i.name + ' ×' + a.fmt(i.qty); }).join(', ')) + '</div></div>' +
             (s.status === 'annulee' ? '<span class="badge grey">annulée</span>' : canReturn() ? '<button class="btn sm ghost" data-ret="' + esc(s.id) + '">Retour</button>' : '') + '</div>';
         }).join('') : '<div class="empty">Aucun achat au comptoir.</div>') + '</div></div>' +
         (info && info.hist && info.hist.length ? '<div class="card"><div class="card-h">Historique de l\'ancien logiciel · ' + info.hist.length + ' vente(s) · ' + a.fmt(info.histTotal || 0) + ' F</div><div class="list">' + info.hist.slice(0, 400).map(function (h) {
@@ -380,6 +380,10 @@
             (ph.length ? '<div style="display:flex;gap:6px;margin-top:6px;overflow:auto">' + ph.slice(0, 8).map(function (p) { return '<img src="' + esc(p.url) + '" alt="" loading="lazy" style="width:56px;height:56px;object-fit:cover;border-radius:6px;flex:none">'; }).join('') + '</div><div class="small muted">' + ph.length + ' photo(s) des pièces · ouvrez la réparation pour les envoyer</div>' : '') + '</a>';
         }).join('') + '</div></div>' : '') +
         (orders.length ? '<div class="card"><div class="card-h">Commandes sur le site</div><div class="list">' + orders.map(function (o) { return '<a class="item" href="#/commandes/' + encodeURIComponent(o.id) + '"><span class="grow"><b>' + esc(o.no) + '</b> · ' + a.fmt(o.total) + ' F</span><span class="badge grey">' + esc(o.status) + '</span></a>'; }).join('') + '</div></div>' : '');
+      /* Une facture touchée : sa fiche, avec les boutons PDF, Imprimer, WhatsApp et Partager. */
+      el.querySelectorAll('[data-sale]').forEach(function (n) { var go = function () { var k = n.dataset.sale, s = (k[0] === 'm' ? mine : sales)[+k.slice(1)], F = window.SU_FIND; if (!s || !F) return;
+        if (s.legacy) { var t = s.oldAt ? new Date(s.oldAt) : null; return t ? F.oldSheet(s.no, new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Africa/Dakar' }).format(t)) : a.toast('Détail indisponible'); }
+        F.saleSheet(s); }; n.onclick = go; n.onkeydown = function (e) { if (e.key === 'Enter') go(); }; });
       /* Une ancienne facture : on ouvre sa fiche complète (articles, paiements) telle qu'elle était dans l'ancien logiciel. */
       el.querySelectorAll('[data-oh]').forEach(function (b) { b.onclick = function () {
         var O = window.SU_OLD, d = String(b.dataset.od || '').split('/'), ref = b.dataset.oh; if (!O || d.length !== 3) return a.toast('Détail indisponible');

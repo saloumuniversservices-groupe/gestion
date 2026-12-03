@@ -25,7 +25,7 @@
     ['v', 'Véhicules', 'Matricule, modèle, VIN ou propriétaire', 'les véhicules : matricule, modèle, VIN, propriétaire, chauffeur.', GARAGE],
     ['ch', 'Chauffeurs', 'Nom ou téléphone du chauffeur', 'les chauffeurs : nom ou téléphone du chauffeur d\'un véhicule.', GARAGE],
     ['p', 'Pièces', 'Nom, référence ou code-barres', 'les pièces : nom, référence, code-barres, modèle de voiture.', ['magasinier', 'agro', 'comptable', 'vendeur', 'atelier']],
-    ['f', 'Factures', 'Numéro de facture, nom ou téléphone du client', 'les factures (nouveau et ancien logiciel) : numéro, nom ou téléphone du client.', ['comptable']],
+    ['f', 'Factures', 'Numéro de facture, nom ou téléphone du client', 'les factures : numéro, nom ou téléphone du client.', ['comptable']],
     ['d', 'Devis', 'Numéro du devis, client ou véhicule', 'les devis : numéro, client, véhicule.', ['comptable']],
     ['r', 'Réparations', 'Numéro, matricule ou client', 'les réparations de l\'atelier : numéro, matricule, client.', GARAGE],
     ['e', 'Personnel', 'Nom ou téléphone d\'une personne', 'le personnel : nom, téléphone, tâche.', 'perso'],
@@ -99,7 +99,7 @@
         var id = c0.mergedInto || c0.id; if (seen[id]) return; var c = c0.mergedInto ? D.c.filter(function (x) { return x.id === id; })[0] : c0; if (!c) return;
         if (!(has([c0.name, c0.lastName, c0.firstName].join(' ')) || (n.length >= 4 && norm(c0.name).indexOf(n) >= 0) || phoneHit(c0.phone) || phoneHit(c0.id))) return; seen[id] = 1;
         var nv = D.v.filter(function (v) { return v.clientKey === id; }).length, nh = (c.hist || []).length;
-        out.push([phoneHit(c0.phone) ? 0 : rank([c.name, c0.lastName, c0.firstName].join(' '), q), 0, row('c', esc(c.name || 'Client'), [pretty(c.phone || id), nv ? nv + ' véhicule' + (nv > 1 ? 's' : '') : '', nh ? nh + ' achat' + (nh > 1 ? 's' : '') + ' (ancien logiciel)' : ''].filter(Boolean).join(' · ')), cLink(id)]);
+        out.push([phoneHit(c0.phone) ? 0 : rank([c.name, c0.lastName, c0.firstName].join(' '), q), 0, row('c', esc(c.name || 'Client'), [pretty(c.phone || id), nv ? nv + ' véhicule' + (nv > 1 ? 's' : '') : '', nh ? nh + ' achat' + (nh > 1 ? 's' : '') : ''].filter(Boolean).join(' · ')), cLink(id)]);
       });
     }
     if (k === 'v') D.v.forEach(function (v) {
@@ -128,7 +128,7 @@
         var mine = byName && rank(c.name, q) < 2; (c.hist || []).forEach(function (h) {
           if (!((nums && n.length >= 3 && norm(h.n).indexOf(n) >= 0) || mine)) return;
           var p = String(h.d || '').split('/'), day = p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : '';
-          out.push([norm(h.n) === n ? 0 : 1, day, row('o', esc(h.n) + ' · ' + fmt(h.t || 0) + ' F', [h.d, c.name, h.r > 0 ? 'reste ' + fmt(h.r) + ' F' : 'payée', 'ancien logiciel'].filter(Boolean).join(' · ')), function () { oldSheet(h.n, h.d); }]);
+          out.push([norm(h.n) === n ? 0 : 1, day, row('o', esc(h.n) + ' · ' + fmt(h.t || 0) + ' F', [h.d, c.name, h.r > 0 ? 'reste ' + fmt(h.r) + ' F' : 'payée'].filter(Boolean).join(' · ')), function () { oldSheet(h.n, h.d); }]);
         });
       });
     }
@@ -202,6 +202,14 @@
     var f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; f.src = u; document.body.appendChild(f);
     f.onload = function () { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { window.open(u, '_blank'); } setTimeout(function () { f.remove(); URL.revokeObjectURL(u); }, 60e3); };
   }
+  /* PDF d'une facture de l'ancien logiciel (mêmes couleurs et même mise en page que les nouvelles). */
+  function oldPdf(r) {
+    var a = A(), L = r.L || [], d = new Date(String(r.date || '').replace(' ', 'T')), num = function (v) { return +v || 0; };
+    var rows = L.map(function (l) { var q = num(l.quantity), pu = num(l.pu), t = l.total != null ? num(l.total) : q * pu; return [l.name || 'Article', a.fmt(q) + ' × ' + a.fmt(pu), Math.round(t), l.code ? 'Réf. ' + l.code : '']; });
+    var secs = [{ title: 'Pièces', rows: rows }]; if (num(r.discount)) secs.push({ title: 'Remise', rows: [['Remise', '', -num(r.discount), '']] });
+    var tot = num(r.GrandTotal), paid = r.paid_amount != null ? num(r.paid_amount) : tot - num(r.due);
+    return window.SU_DOCS.invoice({ no: r.Ref || '', date: isNaN(d) ? null : d, client: { name: r.client_name || '', phone: r.client_tele || '' }, sections: secs, fee: num(r.shipping), total: tot, paid: Math.min(paid, tot), mode: '', left: Math.max(0, num(r.due)), previous: [] });
+  }
   function saleSheet(s) {
     var a = A(), esc = a.esc, F = function (v) { return a.fmt(Math.round(v || 0)) + ' F'; }, cl = s.client || {}, C = window.SU_COMPANY || {};
     var msg = 'Bonjour' + (cl.name ? ' ' + cl.name : '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe');
@@ -218,7 +226,7 @@
 
   /* ---------- La case du haut ---------- */
   function html() {
-    if (!cats().length) return ''; var f = catOf(cur());
+    if (!cats().length) return '<div class="gs"></div>'; var f = catOf(cur());
     return '<div class="gs"><div class="gs-in"><button type="button" class="gs-flt" id="gsf" aria-haspopup="true" aria-label="Choisir où chercher">' + f[1] + CHV + '</button>' + A().I.search + '<input id="gsq" type="search" autocomplete="off" placeholder="' + A().esc(f[2]) + '" aria-label="Chercher dans le logiciel"></div>' +
       '<div class="gs-menu" id="gsm" hidden></div><div class="gs-res" id="gsr" hidden></div></div>';
   }
@@ -274,12 +282,25 @@
     if (!outBound) { outBound = true; document.addEventListener('pointerdown', function (e) { var m = document.getElementById('gsm'); if (m && !m.hidden && !e.target.closest('.gs')) m.hidden = true; }, true); }
   }
 
+  /* ---------- La recherche d'une page monte dans la barre du haut (comme sur le tableau de bord) ----------
+     Elle ne cherche que dans la page ouverte. Les pages sans recherche gardent la recherche de tout le logiciel. */
+  var MOVE = ['pq', 'cq', 'rq', 'veQ', 'fQ', 'dvQ', 'oq', 'tq', 'lbQ', 'jq', 'oQ'];
+  function toTop() {
+    var gs = document.querySelector('.topbar .gs'), main = document.getElementById('main'), inp = null; if (!gs || !main) return;
+    MOVE.some(function (id) { var x = document.getElementById(id); if (x && main.contains(x) && !x.closest('.sheet')) { inp = x; return true; } return false; });
+    if (!inp) return;
+    var lab = inp.closest('.search');
+    if (!lab) { lab = document.createElement('label'); lab.innerHTML = A().I.search; inp.className = ''; inp.removeAttribute('style'); lab.appendChild(inp); }
+    lab.classList.remove('search'); lab.classList.add('gs-in', 'pg-in');
+    gs.innerHTML = ''; gs.appendChild(lab); gs.classList.add('pg');
+  }
+
   /* ---------- Le même petit filtre dans les recherches des pages ----------
      pageFilter('pq', 'stock', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la pièce'], …], draw) ajoute « Tout ▾ » dans la case.
      La page demande ensuite f.hay({ nom: …, ref: … }, [autres textes]) : tout ensemble avec « Tout », sinon seulement le champ choisi.
      Le choix reste pendant la session (une clé par page). */
   function pageFilter(id, key, opts, redraw) {
-    var a = A(), esc = a.esc, inp = document.getElementById(id), box = inp && inp.closest('.search'); if (!box || box.querySelector('.pf-flt')) return null;
+    var a = A(), esc = a.esc, inp = document.getElementById(id), box = inp && inp.closest('.search,.pg-in'); if (!box || box.querySelector('.pf-flt')) return null;
     var sk = 'su_pf_' + key, ph0 = inp.placeholder, menu = document.createElement('div'), b = document.createElement('button');
     var k = function () { var v = ''; try { v = sessionStorage.getItem(sk) || ''; } catch (e) {} return opts.some(function (o) { return o[0] === v; }) ? v : 'tout'; };
     var o = function () { var c = k(); return opts.filter(function (x) { return x[0] === c; })[0]; };
@@ -300,5 +321,5 @@
   }
   var pfBound = false;
 
-  window.SU_FIND = { html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter };
+  window.SU_FIND = { html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter, toTop: toTop, oldPdf: oldPdf };
 })();

@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '300'; window.SU_V = APP_V;
+  var APP_V = '301'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -616,7 +616,7 @@
       sd.addEventListener('scroll', function () { try { sessionStorage.setItem('su_side', sd.scrollTop); } catch (e) {} }, { passive: true });
     }
     bindTop();
-    if (window.SU_FIND) window.SU_FIND.bind();
+    if (window.SU_FIND) { window.SU_FIND.bind(); window.SU_FIND.toTop(); } /* la recherche de la page monte dans la barre du haut */
     banner();
     watchOrderCount(); if (window.SU_ECH) window.SU_ECH.paintCount(); if (window.SU_PUSH) window.SU_PUSH.paintTb();
     chipRows();

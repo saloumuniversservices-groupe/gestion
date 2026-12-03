@@ -299,8 +299,7 @@
       '<div class="db-row"><div class="card db-c"><div class="card-h">Argent reçu par mode de paiement</div><div id="dbPm" class="db-b"></div></div>' +
       '<div class="card db-c"><div class="card-h">Valeur du stock</div><div id="dbSv" class="db-b"></div></div></div>' +
       '<div class="db-row"><div class="card db-c"><div class="card-h">Alerte stock <a href="#/stock">Voir tout</a></div><div id="dbSa" class="db-b"></div></div>' +
-      '<div class="card db-c"><div class="card-h">D\'où viennent les chiffres</div><div id="dbSrc" class="db-b small muted"></div></div></div>' +
-      '<div class="card db-c"><div class="card-h">Ventes récentes <a href="#/caisse/jour">Voir tout</a></div><div id="dbRs" class="db-scroll"></div></div>' +
+      '<div class="card db-c"><div class="card-h">Ventes récentes <a href="#/caisse/jour">Voir tout</a></div><div id="dbRs" class="db-scroll"></div></div></div>' +
       '</div>';
     el.querySelector('.db-per').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; st.p = b.dataset.p; savePer(); render(el); };
     /* Le choix en cours reste visible dans la rangée (sur téléphone, la rangée défile de côté). */
@@ -359,9 +358,6 @@
         var bx = el.querySelector('#dbTp'); if (bx) bx.querySelectorAll('[data-tpm]').forEach(function (b) { b.onclick = function () { st.tp = b.dataset.tpm; drawTp(); }; });
       };
       drawTp();
-      set('dbSrc', (o.up ? 'Ancien logiciel recopié jour par jour jusqu\'au ' + fr(o.up) + ', puis le nouveau logiciel prend le relais.' : 'Nouveau logiciel.') +
-        ' Profit = ventes − prix d\'achat des pièces vendues (premier entré, premier sorti) − dépenses, comme l\'ancien logiciel. Les retours ne sont pas retirés du profit.' +
-        (st.site ? ' Entrepôt choisi : les chiffres de l\'ancien logiciel sont ceux de cet entrepôt ; son profit est additionné jour par jour.' : '') + ' Touchez une case pour voir chaque pièce.');
       var paid = {}; D.payments.forEach(function (p) { paid[p.saleId] = (paid[p.saleId] || 0) + (p.amount || 0); });
       var rs = D.sales.filter(siteOk).slice().sort(function (x, y) { return ms(y.at) - ms(x.at); }).slice(0, 5);
       set('dbRs', rs.length ? '<table class="db-tb"><thead><tr><th>Référence</th><th>Client</th><th>Entrepôt</th><th>Statut</th><th class="r">Total</th><th class="r">Payé</th><th class="r">Dû</th></tr></thead><tbody>' + rs.map(function (s) {
@@ -403,6 +399,7 @@
   /* Une vente touchée dans une tuile : ses articles, son paiement, et le chemin vers le client. */
   function saleSheet(id) {
     var a = A(), esc = a.esc, s = (D.sales || []).filter(function (x) { return x.id === id; })[0]; if (!s) return;
+    if (window.SU_FIND) return window.SU_FIND.saleSheet(s); /* la même fiche que partout, avec PDF, Imprimer, WhatsApp, Partager */
     var PAYL = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', virement: 'Virement', credit: 'À crédit', livraison: 'À la livraison' }, F = function (v) { return a.fmt(Math.round(v || 0)) + ' F'; };
     a.sheet('<h2>Vente ' + esc(s.no || '') + '</h2><div class="muted small">' + fr(s.day) + ' · ' + esc((s.client && s.client.name) || 'Client au comptoir') + ' · ' + esc(PAYL[s.pay] || s.pay || '') + (s.byName ? ' · par ' + esc(s.byName) : '') + '</div>' +
       '<div class="card list" style="margin-top:10px">' + (s.items || []).map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name || '') + '<div class="small muted">' + a.fmt(i.qty) + ' × ' + F(i.price) + '</div></span><b>' + F(i.qty * i.price) + '</b></div>'; }).join('') +
@@ -418,13 +415,12 @@
     var LDx = legacyDays(), oldExp = Object.keys(LDx).reduce(function (t, k) { return k >= x.rg[0] && k <= x.rg[1] ? t + (+LDx[k].x || 0) : t; }, 0);
     var html = '<div class="db-rp-h"><b class="grow">Bénéfice réel · le calcul</b><span class="small">du ' + fr(x.rg[0]) + ' au ' + fr(x.rg[1]) + '</span></div><div class="db-rp-b">' +
       '<div class="card list" style="margin-top:10px">' +
-      '<div class="item"><span class="grow">Profit (calcul de l\'ancien logiciel)<div class="small muted">ventes − prix d\'achat des pièces − dépenses notées (' + f(exp + oldExp) + ')' + (pay ? ' − salaires de la Paie (' + f(pay) + ')' : '') + '</div></span><b>' + f(R.p) + '</b></div>' +
-      (R.known ? '<div class="item"><span class="grow">− Prix d\'achat ajoutés après coup<div class="small muted">pièces que l\'ancien logiciel comptait à 0 F</div></span><b style="color:#c1502a">− ' + f(R.known) + '</b></div>' : '') +
+      '<div class="item"><span class="grow">Profit<div class="small muted">ventes − prix d\'achat des pièces − dépenses notées (' + f(exp + oldExp) + ')' + (pay ? ' − salaires de la Paie (' + f(pay) + ')' : '') + '</div></span><b>' + f(R.p) + '</b></div>' +
+      (R.known ? '<div class="item"><span class="grow">− Prix d\'achat ajoutés après coup<div class="small muted">pièces comptées à 0 F</div></span><b style="color:#c1502a">− ' + f(R.known) + '</b></div>' : '') +
       (R.est ? '<div class="item"><span class="grow">− Pièces vendues sans prix d\'achat (estimation)<div class="small muted">nouveau logiciel : ' + f(R.unkSales) + ' de ventes × coût moyen ' + Math.round(R.ratio * 100) + ' %</div></span><b style="color:#c1502a">− ' + f(R.est) + '</b></div>' : '') +
       '<div class="item"><span class="grow">− Marge rendue sur les retours<div class="small muted">' + f(x.o.rv) + ' rendus par les clients</div></span><b style="color:#c1502a">− ' + f(R.ret) + '</b></div>' +
       '<div class="item"><b class="grow">Bénéfice réel</b><b style="font-size:20px;color:' + (R.real < 0 ? '#c1502a' : '#1f6f2a') + '">' + f(R.real) + '</b></div></div>' +
       '<div class="card list"><div class="item"><span class="grow">Ventes de la période</span><b>' + f(x.o.v) + '</b></div><div class="item"><span class="grow">Déjà encaissé</span><b>' + f(R.paid) + '</b></div><div class="item"><span class="grow">Reste à encaisser (clients)</span><b style="color:#c1502a">' + f(R.due) + '</b></div></div>' +
-      (o0legacy(x) ? '<div class="note small">Ancien logiciel : les pièces sans prix d\'achat étaient des pièces reçues gratuitement (données par d\'autres garagistes). Elles restent comptées à 0 F.</div>' : '') +
       (R.est ? '<div class="note warn small">L\'estimation disparaît quand les prix d\'achat manquants sont remplis (carte « À corriger »).</div>' : '') +
       '<div class="note small">Le loyer, l\'électricité… ne sont retirés que s\'ils sont notés dans Dépenses ; les salaires, que si la fiche est faite dans Paie.</div>' +
       '</div>';
@@ -469,7 +465,7 @@
       };
       var more = Object.keys(rest).map(function (k) { var t = TK[k]; return '<a class="db-ali db-more" href="' + t[5] + '"><span class="grow"><b>Voir les ' + a.fmt(rest[k]) + ' autres : ' + t[1].toLowerCase() + '</b></span><span class="db-go">›</span></a>'; }).join('');
       /* La cloche ne garde que les pièces vendues ces 6 derniers mois ; ce lien mène à toutes les pièces à commander, et rappelle le comptage de l'ancien logiciel. */
-      var allStock = IT.stock ? '<a class="db-ali db-more" href="#/stock" data-stockf="commander"><span class="grow"><b>Voir toutes les pièces à commander</b><small>Ici : seulement les pièces vendues ces 6 derniers mois. L\'ancien logiciel affichait 3 959 alertes : il comptait chaque pièce dans chacun de ses 3 entrepôts, même vides.</small></span><span class="db-go">›</span></a>' : '';
+      var allStock = IT.stock ? '<a class="db-ali db-more" href="#/stock" data-stockf="commander"><span class="grow"><b>Voir toutes les pièces à commander</b></span><span class="db-go">›</span></a>' : '';
       el.querySelector('#dbAlL').innerHTML = (shown.length ? shown.map(row).join('') + more : '<div class="empty">Rien à signaler. Tout est à jour.</div>') + allStock;
       el.querySelector('#dbAlN').textContent = a.fmt(all.length);
       var top = all[0], tw = top ? when(top.t) : '';

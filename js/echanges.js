@@ -177,13 +177,15 @@
   }
 
   function saleSheet(s) {
-    var a = A(), esc = a.esc, paid = !(s.left > 0);
+    var a = A(), esc = a.esc, paid = !(s.left > 0), FD = window.SU_FIND && window.SU_DOCS && !s.legacy && (s.items || []).length ? window.SU_FIND : null;
     a.sheet('<h2>Facture ' + esc(s.no || '') + '</h2><div class="muted small">' + frDay(s.day) + ' · ' + esc((s.client && s.client.name) || 'Client au comptoir') + ' · ' + esc(PAYL[s.pay] || s.pay || '') + '</div>' +
+      (FD ? FD.docBar() : '') +
       '<div class="card list" style="margin-top:8px">' + (s.items || []).slice(0, 12).map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name || '') + ' <span class="small muted">× ' + a.fmt(i.qty) + '</span></span><b>' + a.fmt(Math.round(i.qty * i.price)) + ' F</b></div>'; }).join('') +
       '<div class="item"><b class="grow">Total</b><b>' + a.fmt(s.total || 0) + ' F</b></div><div class="item"><span class="grow">Déjà payé</span><b>' + a.fmt(s.paidSum || 0) + ' F</b></div>' +
       '<div class="item"><b class="grow">' + (paid ? 'Payée' : 'Reste à payer') + '</b><b style="color:' + (paid ? '#1f6f2a' : '#c1502a') + '">' + (paid ? '✓' : a.fmt(s.left) + ' F') + '</b></div></div>' +
       (A().S.ro && !paid ? '<button class="btn full" id="esMo">J\'ai reçu de l\'argent pour cette facture</button>' : '') + CHAT, function (el, close) {
         chatBox(el, 'sale:' + s.id, { saleId: s.id, saleNo: s.no || '' });
+        if (FD) { var nm = (s.client && s.client.name) || '', C = window.SU_COMPANY || {}; FD.bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', 'Bonjour' + (nm ? ' ' + nm : '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe'), s.client && s.client.phone); }
         var mo = el.querySelector('#esMo'); if (mo) mo.onclick = function () { close(); moneySheet(s); };
       });
   }

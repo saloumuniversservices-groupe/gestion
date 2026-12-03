@@ -100,6 +100,8 @@
         var msg = 'Bonjour ' + (o.name || '') + ', voici votre facture ' + o.no + ' (' + a.fmt(o.total) + ' F). Merci de votre confiance.\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe');
         D.pickCo(o.company || ((window.SU_IS_AGRO && window.SU_IS_AGRO(o.cat)) ? 'SUNUS' : 'SA'), function (co) {
           if (co !== o.company) a.db.collection('orders').doc(o.id).update({ company: co }).catch(function () {});
+          /* La facture : les quatre petits boutons PDF, Imprimer, WhatsApp, Partager. */
+          if (window.SU_FIND) return a.sheet('<h2>Facture ' + esc(o.no) + '</h2><div class="small muted">' + esc([o.name, o.phone, a.fmt(o.total) + ' F'].filter(Boolean).join(' · ')) + '</div>' + window.SU_FIND.docBar(), function (sh) { window.SU_FIND.bindDocBar(sh, function () { return D.orderInvoice(o, co); }, 'Facture-' + o.no + '.pdf', msg, o.phone); });
           D.busy(ib, function () { return D.orderInvoice(o, co).then(function (blob) { return D.share(blob, 'Facture-' + o.no + '.pdf', msg, o.phone); }); });
         }, 'Facture ' + o.no + ' : au nom de quelle société ?');
       };

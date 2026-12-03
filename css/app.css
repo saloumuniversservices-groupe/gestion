@@ -1375,3 +1375,7 @@ html[data-theme=dark] .content:has(.db-top) .topbar .gs-menu{filter:invert(1) hu
 .search .pf-flt{display:flex;margin-left:-6px}
 .search .pf-menu{position:absolute;top:48px;left:0;right:auto;width:220px;z-index:30}
 @media (max-width:900px){.search .pf-flt{display:flex}.search .pf-menu{position:absolute;top:48px;left:0;width:min(240px,calc(100vw - 32px))}}
+/* La recherche de la page, montée dans la barre du haut (elle ne cherche que dans cette page). */
+.gs:empty{display:none}
+.gs-in.pg-in .icon-btn{width:30px;height:30px;min-width:30px;margin:0 -4px 0 0;flex:none}
+.gs-in.pg-in .kbd{display:none}

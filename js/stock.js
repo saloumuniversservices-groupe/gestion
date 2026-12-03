@@ -111,7 +111,7 @@
       });
       document.querySelectorAll('#pChips .cnt').forEach(function (c) { var n = counts[c.dataset.c]; c.textContent = n ? ' · ' + a.fmt(n) : ''; });
       var f = st.filter;
-      var po = document.getElementById('pOld'); if (po) po.innerHTML = f === 'commander' || f === 'rupture' ? oldAlertNote() : '';
+      var po = document.getElementById('pOld'); if (po) po.innerHTML = '';
       var rows = match.filter(function (p) {
         var l = level(p, st.site), sh = catOf(p.cat).shop;
         if (st.fam && p.family !== st.fam) return false;
