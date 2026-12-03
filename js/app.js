@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '356'; window.SU_V = APP_V;
+  var APP_V = '357'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -479,6 +479,8 @@
         var g = h.parentNode, on = !g.classList.contains('open');
         menu.querySelectorAll('.mg.open').forEach(function (o) { if (o !== g) { var b = o.querySelector('.mg-b'); b.style.maxHeight = b.scrollHeight + 'px'; b.offsetHeight; setH(o, false); } });
         setH(g, on); try { localStorage.setItem('su_grp', on ? g.dataset.g : ''); } catch (er) {}
+        /* Une rubrique longue (Rayons, Entrepôts…) : le menu descend tout seul pour la montrer ; on peut ensuite le faire défiler. */
+        if (on) setTimeout(function () { var sd = document.getElementById('side'); if (!sd) return; var r = g.getBoundingClientRect(), rs = sd.getBoundingClientRect(); if (r.bottom > rs.bottom) sd.scrollBy({ top: Math.min(r.bottom - rs.bottom + 12, r.top - rs.top - 8), behavior: 'smooth' }); }, 260);
         return;
       }
       var a = e.target.closest('a'); if (!a) return;

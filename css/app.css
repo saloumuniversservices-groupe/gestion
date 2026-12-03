@@ -1504,3 +1504,9 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .at-warn{color:#c1502a;font-weight:600}.at-warn:empty{display:none}
 .at-tag{margin:8px 0}
 .chip.at-cov{height:auto;min-height:40px;white-space:normal;text-align:left}
+
+/* Le menu de gauche défile quand il devient long : barre de défilement bien visible, et le doigt peut le faire glisser. */
+.side{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#24561c #e8eee4}
+.side::-webkit-scrollbar{width:10px}
+.side::-webkit-scrollbar-track{background:#e8eee4}
+.side::-webkit-scrollbar-thumb{background:#24561c;border-radius:5px;border:2px solid #e8eee4}
