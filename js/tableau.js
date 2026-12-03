@@ -6,6 +6,7 @@
    Toucher une case montre d'où vient le chiffre (traçabilité). Réservé aux propriétaires. */
 (function () {
   'use strict';
+  var GROS = null, GROS_L = 0; /* prix de gros des fiches recopiées, par référence */
   function A() { return window.SU; }
   var DK = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' });
   function key(d) { return DK.format(d); }
@@ -72,7 +73,7 @@
         if (!Object.keys(days).length && r[1] && r[1].days) days = r[1].days; // ancienne copie (sans les détails)
         D = { meta: meta || (r[1] ? { upTo: r[1].upTo } : {}), days: days, sales: r[2].filter(function (s) { return !s.legacy && s.status !== 'annulee'; }), payments: r[3], returns: r[4],
           purchases: r[5].filter(function (p) { return !/^saau-/.test(p.id) && p.status !== 'annulee'; }), spay: r[6], expenses: r[7].filter(function (x) { return x.status !== 'annulee' && !x.legacy; }).concat(r[12] ? window.SU_CORP.expenses(r[12]) : []).concat(r[13] ? window.SU_PAY.expenses(r[13]) : []),
-          products: r[8].filter(function (p) { return !p.hasVariants; }), priv: r[9], opening: r[10], wh: r[11] || null, ld: {} };
+          products: r[8].filter(function (p) { return !p.hasVariants; }), allProducts: r[8], priv: r[9], opening: r[10], wh: r[11] || null, ld: {} };
         fifo(D); DAt = Date.now(); return D;
       });
     });
@@ -335,15 +336,24 @@
       /* Stock : valeur et alertes (aujourd'hui, nouveau logiciel). */
       var cost = {}; D.priv.forEach(function (p) { cost[p.id] = p.cost || 0; });
       var sv = { c: 0, r: 0, g: 0, hasG: false }, alerts = [];
-      D.products.forEach(function (p) {
+      /* Valeur du stock : toutes les fiches, comme l'ancien logiciel (terrains et parcelles compris), pour avoir le même chiffre. */
+      (D.allProducts || D.products).forEach(function (p) {
         if (p.unit === 'service') return; var q = st.site ? (p.stock || {})[st.site] : p.qty; if (typeof q !== 'number') return;
-        if (q > 0) { sv.c += q * (cost[p.id] || 0); sv.r += q * (p.price || 0); if (p.priceGros) { sv.hasG = true; sv.g += q * p.priceGros; } }
+        var pg = p.priceGros || (GROS && GROS[String(p.ref || '').toUpperCase()]) || 0;
+        if (q > 0) { sv.c += q * (cost[p.id] || 0); sv.r += q * (p.price || 0); if (pg) { sv.hasG = true; sv.g += q * pg; } }
+        if (p.hasVariants) return;
         var al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0);
         if (!window.SU_IS_RECENT(p)) return; Object.keys(p.stock || {}).forEach(function (s) { if (st.site && s !== st.site) return; var qq = p.stock[s]; if (typeof qq === 'number' && qq <= al && al > 0) alerts.push({ p: p, s: s, q: qq, al: al }); });
       });
       set('dbSv', '<div class="db-sv" style="--c:#6d4fd8;--b:#f3effd"><span class="db-i" style="background:#6d4fd8;color:#fff">' + (I.cash || '') + '</span><div><div class="small muted">Au prix d\'achat</div><b>' + cfa(sv.c) + '</b></div></div>' +
         '<div class="db-sv" style="--c:#2f6fc4;--b:#ecf3fc"><span class="db-i" style="background:#2f6fc4;color:#fff">' + (I.cart || '') + '</span><div><div class="small muted">Au prix de détail</div><b>' + cfa(sv.r) + '</b></div></div>' +
         (sv.hasG ? '<div class="db-sv" style="--c:#3e9b2f;--b:#eef7ea"><span class="db-i" style="background:#3e9b2f;color:#fff">' + (I.grid || '') + '</span><div><div class="small muted">Au prix de gros</div><b>' + cfa(sv.g) + '</b></div></div>' : ''));
+      /* Prix de gros des fiches recopiées (comme l'ancien logiciel) : lus une seule fois, puis la case se remet à jour. */
+      if (!GROS && !GROS_L) { GROS_L = 1; A().db.collection('ownerData').where(firebase.firestore.FieldPath.documentId(), '>=', 'old-ref-products-').where(firebase.firestore.FieldPath.documentId(), '<', 'old-ref-products-~').get().then(function (qq) {
+        var m = {}; qq.forEach(function (d) { (d.data().list || []).forEach(function (r) { if (r.code && +r.wholesale_price) m[String(r.code).toUpperCase()] = +r.wholesale_price; }); }); GROS = m;
+        var g = 0; (D.allProducts || D.products).forEach(function (p) { if (p.unit === 'service') return; var q2 = st.site ? (p.stock || {})[st.site] : p.qty; var w = p.priceGros || m[String(p.ref || '').toUpperCase()]; if (typeof q2 === 'number' && q2 > 0 && w) g += q2 * w; });
+        var box = document.getElementById('dbSv'); if (box && g && !box.querySelector('[data-gros]')) box.insertAdjacentHTML('beforeend', '<div class="db-sv" data-gros style="--c:#3e9b2f;--b:#eef7ea"><span class="db-i" style="background:#3e9b2f;color:#fff">' + (I.grid || '') + '</span><div><div class="small muted">Au prix de gros</div><b>' + cfa(g) + '</b></div></div>');
+      }).catch(function () { GROS = {}; }); }
       alerts.sort(function (x, y) { return x.q / x.al - y.q / y.al; });
       set('dbSa', alerts.length ? alerts.slice(0, 5).map(function (x) { var pc = Math.min(100, Math.round(x.q / x.al * 100)); return '<a class="db-al" href="#/stock/' + encodeURIComponent(x.p.id) + '"><span class="db-i" style="background:#fdeaea;color:#d33">' + (I.bell || '') + '</span><div class="grow"><div class="db-pmh"><b class="ellipsis">' + esc(x.p.name) + '</b><b style="color:#d33">' + a.fmt(x.q) + ' / ' + a.fmt(x.al) + '</b></div><div class="small muted">' + esc(x.p.ref || '') + ' · ' + esc(x.s) + '</div><div class="db-bar"><i style="width:' + pc + '%;background:#e5484d"></i></div></div></a>'; }).join('') : '<div class="empty">Aucun produit sous le seuil d\'alerte.</div>');
       /* Produits les plus vendus : les pièces seulement (pas la main d'œuvre ni les travaux), classées par argent rapporté sur la période. */
