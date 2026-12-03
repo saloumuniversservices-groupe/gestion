@@ -35,7 +35,12 @@
     a.sub(SU_DATA.products.onSnapshot(function (q) {
       var r = []; q.forEach(function (d) { if (d.data().hasVariants) return; if (!window.SU_IS_RECENT(Object.assign({ id: d.id }, d.data()))) return; var p = d.data(), al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0); if (typeof p.qty === 'number' && p.qty <= al) r.push('<a class="item" href="#/stock/' + d.id + '"><span class="grow">' + esc(p.name) + '</span><span class="badge ' + (p.qty <= 0 ? 'out' : 'warn') + '">' + (p.qty <= 0 ? 'rupture' : a.fmt(p.qty) + ' · seuil ' + al) + '</span></a>'); });
       card('stock', 'Stock à commander', r, '#/achats/commander');
+      /* Pour ne pas être surpris par la différence avec l'ancien logiciel (au 03/12/2026). */
+      box.stock += '<div class="note small">Ici : seulement les pièces vendues ces 6 derniers mois, et chaque pièce compte une seule fois. L\'ancien logiciel affichait 3 959 alertes : il comptait chaque pièce dans chacun de ses 3 entrepôts, même vides, et même les pièces qu\'on ne vend plus. ' +
+        '<a href="#/stock" data-stockf="commander">Voir toutes les pièces à commander ›</a></div>';
+      draw();
     }, function () { box.stock = ''; draw(); }));
+    var alL = document.getElementById('alL'); if (alL) alL.addEventListener('click', function (e) { var x = e.target.closest('[data-stockf]'); if (x) window.SU_STOCK_F = x.dataset.stockf; });
     if (window.SU_CLIENTS && (a.S.owner || can(['comptable'])))
       window.SU_CLIENTS.watchDebts(function (D) {
         var r = D.sales.filter(function (s) { var t = a.toDate(s.at); return s.status !== 'annulee' && s.left > 0 && t && Date.now() - t > 30 * 86400000; })
