@@ -304,6 +304,9 @@
     var draw = function () {
       var G = dupGroups(cl), el = document.getElementById('dL'); if (!el) return;
       var real = function (k) { return /^221\d{9}$/.test(k); };
+      /* Les plus probables d'abord : une seule fiche avec un téléphone, les autres sans téléphone. */
+      var prob = function (g) { var r = g.filter(real).length; return r === 1 && g.length > 1 ? 0 : r === 0 ? 1 : 2; };
+      G = G.slice().sort(function (x, y) { return prob(x) - prob(y); });
       el.innerHTML = G.length ? G.slice(0, 80).map(function (g, gi) {
         g = g.slice().sort(function (x, y) { return (real(y) - real(x)) || ((cl[y].histN || 0) - (cl[x].histN || 0)); });
         return '<div class="card" data-g="' + gi + '"><div class="card-h"><span>' + esc(personOf(cl[g[0]])) + '</span><span class="muted small">' + g.length + ' fiches</span></div><div class="list">' + g.map(function (k, i) {
