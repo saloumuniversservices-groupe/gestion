@@ -1,6 +1,6 @@
 /* Gestion SU — module Entrepôts.
    Les lieux de stock (Cité Keur Gorgui, SA BISNESS, Ngayen Daour…) rangés dans un seul menu.
-   #/entrepots : la valeur de tous les dépôts, puis un cadre par entrepôt (pièces, quantité, valeurs au prix d'achat, en gros et au détail, ruptures).
+   #/entrepots : la valeur de tous les dépôts, puis un cadre par entrepôt (pièces, quantité, valeurs au prix d'achat et au détail, ruptures).
    #/entrepots/<nom> : le stock de cet entrepôt, pièce par pièce, avec la recherche.
    Les propriétaires ajoutent ou retirent un entrepôt (même fenêtre que dans Produits et stock). */
 (function () {
@@ -10,14 +10,13 @@
   function S() { return window.SU_STOCK; }
   function qty(p, s) { var v = p.stock && p.stock[s]; return typeof v === 'number' ? v : 0; }
   function priceOf(p) { return p.promo > 0 && p.promo < p.price ? p.promo : (p.price || 0); }
-  /* Les trois valeurs d'un stock : prix d'achat (privé : gérant et comptable), prix en gros, prix au détail. */
+  /* Les valeurs d'un stock : prix d'achat (privé : gérant et comptable) et prix au détail. */
   function vals(l, s) {
-    var o = { n: 0, u: 0, det: 0, gros: 0, achat: 0, noGros: 0, noAchat: 0, out: 0 }, cc = S().canCost && S().canCost();
+    var o = { n: 0, u: 0, det: 0, achat: 0, noAchat: 0, out: 0 }, cc = S().canCost && S().canCost();
     (l || []).forEach(function (p) {
       var q = s ? qty(p, s) : S().SITES.reduce(function (t, x) { return t + Math.max(0, qty(p, x)); }, 0);
       if (q > 0) {
         o.n++; o.u += q; o.det += q * (p.price || 0);
-        if (p.priceGros > 0) o.gros += q * p.priceGros; else o.noGros++;
         if (cc) { var c = S().costOf(p.id); if (c > 0) o.achat += q * c; else o.noAchat++; }
       } else if (s && p.stock && typeof p.stock[s] === 'number') o.out++;
     });
@@ -26,9 +25,8 @@
   function valHtml(a, o) {
     return '<div class="card list" style="margin:2px 0">' +
       (o.cc ? '<div class="item"><span class="grow">Valeur au prix d\'achat</span><b>' + a.fmt(o.achat) + ' F</b></div>' : '') +
-      '<div class="item"><span class="grow">Valeur au prix en gros</span><b>' + a.fmt(o.gros) + ' F</b></div>' +
       '<div class="item"><span class="grow">Valeur au prix au détail</span><b>' + a.fmt(o.det) + ' F</b></div></div>' +
-      ((o.cc && o.noAchat) || o.noGros ? '<div class="small muted">' + [o.cc && o.noAchat ? a.fmt(o.noAchat) + ' pièce(s) sans prix d\'achat' : '', o.noGros ? a.fmt(o.noGros) + ' pièce(s) sans prix en gros' : ''].filter(Boolean).join(' · ') + ' : elles ne comptent pas dans cette valeur.</div>' : '');
+      (o.cc && o.noAchat ? '<div class="small muted">' + a.fmt(o.noAchat) + ' pièce(s) sans prix d\'achat : elles ne comptent pas dans cette valeur.</div>' : '');
   }
   var st = { q: '', shown: 60 };
 
@@ -81,7 +79,7 @@
       el.innerHTML = l.length ? l.slice(0, st.shown).map(function (p) {
         return '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '" style="text-decoration:none;color:inherit">' + S().thumb(p, 36) +
           '<span class="grow">' + esc(p.name) + (p.ref ? '<div class="small muted">' + esc(p.ref) + '</div>' : '') + '</span>' +
-          '<span class="muted small" style="text-align:right">' + a.fmt(p.price || 0) + ' F' + (p.priceGros > 0 ? '<br>gros ' + a.fmt(p.priceGros) + ' F' : '') + '</span><b style="min-width:48px;text-align:right">' + a.fmt(qty(p, site)) + '</b></a>';
+          '<span class="muted small" style="text-align:right">' + a.fmt(p.price || 0) + ' F' + '</span><b style="min-width:48px;text-align:right">' + a.fmt(qty(p, site)) + '</b></a>';
       }).join('') : '<div class="empty">' + (f === 'in' ? 'Aucune pièce dans cet entrepôt' + (q ? ' pour cette recherche' : '') + '.' : 'Aucune rupture.') + '</div>';
       /* Liste longue : on affiche par morceaux (« Afficher plus » se fait tout seul en descendant). */
       document.getElementById('eoMore').innerHTML = l.length > st.shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + a.fmt(l.length - st.shown) + ')</button>' : '';
