@@ -114,6 +114,8 @@
         var k = c.id + '|' + n; if (!ok || seen[k]) return false; seen[k] = 1; return true;
       });
       if (a.sortList) hit = a.sortList('clients', hit, nameOf, function (c) { return c.lastSale || c.updatedAt || c.createdAt; }, function (c) { return c.id; });
+      /* En cherchant : d'abord ceux dont le NOM correspond, ensuite ceux trouvés seulement par le téléphone. */
+      if (!empty && qn.length >= 2) { var byName = function (c) { return norm(nameOf(c)).indexOf(qn) >= 0; }; hit = hit.filter(byName).concat(hit.filter(function (c) { return !byName(c); })); }
       hit = hit.slice(0, empty ? 20 : 15);
       var nw = '<button type="button" class="item tv-row pk-new"><div class="grow"><b>➕ Nouveau client</b><div class="small muted">' + (empty ? 'Un client qui n\'est pas encore dans le logiciel' : hit.length ? 'Ce n\'est aucun de ceux-là' : 'Aucun client trouvé pour « ' + esc(q) + ' »') + '</div></div></button>';
       box.innerHTML = nw + hit.map(function (c, i) {
