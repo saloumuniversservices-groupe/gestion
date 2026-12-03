@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '362'; window.SU_V = APP_V;
+  var APP_V = '363'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -860,6 +860,9 @@
     var V = { accueil: viewHome, equipe: viewTeam, journal: viewJournal, compte: viewAccount };
     if (window.SU_VIEWS) Object.keys(window.SU_VIEWS).forEach(function (k) { V[k] = window.SU_VIEWS[k]; });
     /* Si une page ne s'ouvre pas (fichier mal chargé, erreur), on le dit et on propose de recharger, au lieu de rester sur « Chargement… ». */
+    /* Le fichier de la page arrive parfois juste après la connexion (téléphone lent, mise à jour) : on attend un peu avant de dire qu'elle ne s'ouvre pas. */
+    if (typeof V[id] !== 'function' && id !== 'accueil' && (route.wait = (route.wait || 0) + 1) <= 20) { var nav0 = S.nav; setTimeout(function () { if (S.nav === nav0) route(); }, 250); return; }
+    route.wait = 0;
     try { if (typeof V[id] !== 'function') throw new Error('page « ' + id + ' » non chargée'); V[id](arg); }
     catch (e) {
       if (window.console) console.error(e);
