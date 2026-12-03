@@ -1516,3 +1516,14 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .sheet>.sheet-head h2{margin:0;padding:0 0 0 10px!important;border-left:4px solid var(--vert);font-size:19px;line-height:1.25;flex:1;min-width:0}
 .sheet>.sheet-head .sheet-x{position:static!important;margin:0!important;box-shadow:none!important;flex:none}
 .sheet-head + *{margin-top:4px}
+
+/* Grand écran : les fenêtres avec une liste ou un formulaire s'ouvrent en panneau à droite, sur toute la hauteur. Les petites questions restent au centre. */
+@media (min-width:900px){
+  .sheet-bg:not(.sm-bg):not(.wz-bg):not(.at-pop-bg){justify-content:flex-end;align-items:stretch}
+  .sheet-bg:not(.sm-bg):not(.wz-bg):not(.at-pop-bg)>.sheet:not(.wz):not(.at-pop){max-width:560px;height:100vh;max-height:100vh;border-radius:14px 0 0 14px;animation:suRight .22s ease-out}
+}
+@keyframes suRight{from{transform:translateX(40px);opacity:.6}to{transform:none;opacity:1}}
+/* Le petit menu « Trier : A → Z ▾ », discret, à droite au-dessus de la liste. */
+.sort-bar{display:flex;justify-content:flex-end;margin:-4px 0 -6px}
+.sort-bar label{font-size:12px;color:var(--gris);display:flex;align-items:center;gap:4px}
+.sort-bar select{border:none;background:transparent;font:inherit;font-size:12px;color:var(--vert);font-weight:600;cursor:pointer;padding:2px 0}

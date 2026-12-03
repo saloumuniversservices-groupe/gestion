@@ -294,7 +294,7 @@
           }).catch(function () {});
         };
         var pickClient = function (c) {
-          picked = true;
+          picked = true; if (a.used) a.used('clients', c.id);
           $('nC').value = c.lastName || (C.personOf ? C.personOf(c) : c.name) || ''; $('nC2').value = c.lastName ? (c.firstName || '') : ''; $('nT').value = c.phone || ''; $('nE').value = c.email || ''; $('nA').value = c.address || '';
           var cs = $('nCS'); if (cs) cs.hidden = true;
           $('nCsel').hidden = false; $('nCsel').innerHTML = '<b>Client : ' + esc((C.personOf ? C.personOf(c) : c.name) || '') + '</b>' + (c.phone ? ' · ' + esc(c.phone) : '') + ' <button type="button" class="btn sm ghost" id="nCch">Changer</button>';
@@ -318,7 +318,9 @@
             var on = function (f) { return !cpf || cpf.on(f); }, qp = qn.replace(/ /g, '');
             if (on('veh') && qp.length >= 3 && !allV) { box.innerHTML = '<div class="empty">Recherche…</div>'; return list('vehicles').then(function (l) { allV = l || []; drawC(); }, function () { allV = []; drawC(); }); }
             var byV = {}; if (on('veh') && qp.length >= 3) (allV || []).forEach(function (v) { if (String(v.plate || v.id || '').toUpperCase().replace(/[^A-Z0-9]/g, '').indexOf(qp) >= 0 && v.clientKey) byV[v.clientKey] = v.plate || v.id; });
-            var hit = allC.filter(function (c) { var n = nq(C.personOf ? C.personOf(c) : c.name); return (on('nom') && qn.length >= 2 && n.indexOf(qn) >= 0) || (on('tel') && qd.length >= 3 && String(c.phone || c.id).replace(/\D/g, '').indexOf(qd) >= 0) || !!byV[c.id] || (on('veh') && qp.length >= 3 && nq(c.name).replace(/ /g, '').indexOf(qp) >= 0); }).slice(0, 8);
+            var hit = allC.filter(function (c) { var n = nq(C.personOf ? C.personOf(c) : c.name); return (on('nom') && qn.length >= 2 && n.indexOf(qn) >= 0) || (on('tel') && qd.length >= 3 && String(c.phone || c.id).replace(/\D/g, '').indexOf(qd) >= 0) || !!byV[c.id] || (on('veh') && qp.length >= 3 && nq(c.name).replace(/ /g, '').indexOf(qp) >= 0); });
+            if (a.sortList) hit = a.sortList('clients', hit, function (c) { return C.personOf ? C.personOf(c) : c.name; }, function (c) { return c.lastSale || c.updatedAt || c.createdAt; }, function (c) { return c.id; });
+            hit = hit.slice(0, 8);
             box.innerHTML = hit.map(function (c, i) { return '<button type="button" class="item tv-row" data-ci="' + i + '"><div class="grow"><b>' + esc((C.personOf ? C.personOf(c) : c.name) || '') + '</b><div class="small muted">' + esc(c.phone || '') + (byV[c.id] ? ' · ' + esc(byV[c.id]) : '') + '</div></div><span class="badge">Choisir</span></button>'; }).join('') +
               '<button type="button" class="item tv-row nc-new" id="nCn"><div class="grow"><b>➕ Nouveau client</b><div class="small muted">' + (hit.length ? 'Ce n\'est aucun de ceux-là' : 'Aucun client trouvé pour « ' + esc(q) + ' »') + '</div></div></button>';
             box.querySelectorAll('[data-ci]').forEach(function (b) { b.onclick = function () { pickClient(hit[+b.dataset.ci]); }; });
@@ -776,14 +778,15 @@
   function shortNote(l, site) { var a = A(); return '<div class="note warn small"><div><b>Stock insuffisant à « ' + a.esc(site) + ' »</b><br>' + l.map(function (x) { return a.esc(x.name) + ' : il faut ' + a.fmt(x.need) + ', il y a ' + a.fmt(x.have); }).join('<br>') + '<br>On ne vend pas ce qu\'on n\'a pas : retirez la pièce, changez la quantité, ou attendez l\'achat.</div></div>'; }
   function partSheet(r) {
     var a = A(), esc = a.esc, S = window.SU_STOCK, plist = [], M = money();
-    a.sheet('<h2>Ajouter une pièce</h2><label class="field"><span>Pièce du stock</span><input class="input" id="pQ" list="pDL" placeholder="Nom, référence ou code-barres"><datalist id="pDL"></datalist></label>' +
+    a.sheet('<h2>Ajouter une pièce</h2><label class="field"><span>Pièce du stock</span><input class="input" id="pQ" list="pDL" placeholder="Nom, référence ou code-barres"><datalist id="pDL"></datalist></label>' + (a.sortBar ? a.sortBar('pieces') : '') +
       '<div class="small muted" id="pInfo"></div><div class="grid2f"><label class="field"><span>Quantité</span><input class="input" id="pN" type="number" inputmode="decimal" step="any" min="0" value="1"></label><label class="field"' + (M ? '' : ' hidden') + '><span>Prix unitaire HT (F)</span><input class="input" id="pP" type="number" inputmode="numeric" min="0"></label></div>' +
       '<div class="field"><span>Intervenants</span><div class="chips" id="xMe"></div></div>' + extraFields({}) +
       '<button class="btn full" id="pGo">Ajouter</button><div class="small muted center">Le stock ne sort qu\'à la facture.</div>',
       function (el, close) {
         var $ = function (i) { return el.querySelector('#' + i); }, sel = null, getM = mechChips(el, []);
-        SU_DATA.products.get().then(function (q) { q.forEach(function (d) { var p = d.data(); if (p.unit !== 'service' && !p.hasVariants) plist.push(Object.assign({ id: d.id }, p)); }); $('pDL').innerHTML = plist.map(function (p) { return '<option value="' + esc(p.name + (p.ref ? ' · ' + p.ref : '')) + '">'; }).join(''); });
-        $('pQ').onchange = function () { var v = this.value; sel = plist.filter(function (x) { return (x.name + (x.ref ? ' · ' + x.ref : '')) === v || x.barcode === v || x.ref === v; })[0]; if (sel) { $('pP').value = sel.promo || sel.price || 0; var q = S.qtyAt(sel, r.site || 'Tous les lieux'); $('pInfo').textContent = q === null ? 'Stock non compté' : a.fmt(q) + ' en stock à ' + (r.site || 'tous les lieux'); } };
+        SU_DATA.products.get().then(function (q) { q.forEach(function (d) { var p = d.data(); if (p.unit !== 'service' && !p.hasVariants) plist.push(Object.assign({ id: d.id }, p)); }); if (a.sortList) plist = a.sortList('pieces', plist, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; }); $('pDL').innerHTML = plist.map(function (p) { return '<option value="' + esc(p.name + (p.ref ? ' · ' + p.ref : '')) + '">'; }).join(''); });
+        el.addEventListener('su-sort', function () { if (a.sortList) { plist = a.sortList('pieces', plist, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; }); $('pDL').innerHTML = plist.map(function (p) { return '<option value="' + esc(p.name + (p.ref ? ' · ' + p.ref : '')) + '">'; }).join(''); } });
+        $('pQ').onchange = function () { var v = this.value; sel = plist.filter(function (x) { return (x.name + (x.ref ? ' · ' + x.ref : '')) === v || x.barcode === v || x.ref === v; })[0]; if (sel && a.used) a.used('pieces', sel.id); if (sel) { $('pP').value = sel.promo || sel.price || 0; var q = S.qtyAt(sel, r.site || 'Tous les lieux'); $('pInfo').textContent = q === null ? 'Stock non compté' : a.fmt(q) + ' en stock à ' + (r.site || 'tous les lieux'); } };
         $('pGo').onclick = function () {
           if (!sel) return a.toast('Choisissez une pièce de la liste');
           var n = parseFloat(String($('pN').value).replace(',', '.')) || 0; if (!(n > 0)) return a.toast('Écrivez la quantité');
@@ -801,17 +804,18 @@
   function laborSheet(r) {
     var a = A(), esc = a.esc, M = money(), cat = '', q = '', L = [];
     a.sheet('<h2>Ajouter de la main d\'œuvre</h2><div class="chips" id="lC"><button type="button" class="chip on" data-c="">Toutes</button>' + CATS.map(function (c) { return '<button type="button" class="chip" data-c="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' +
-      '<label class="search">' + a.I.search + '<input id="lQ" type="search" placeholder="Chercher une prestation" aria-label="Chercher une prestation"></label><div class="card list at-pick" id="lL"><div class="empty">Chargement…</div></div>' +
+      '<label class="search">' + a.I.search + '<input id="lQ" type="search" placeholder="Chercher une prestation" aria-label="Chercher une prestation"></label>' + (a.sortBar ? a.sortBar('mo') : '') + '<div class="card list at-pick" id="lL"><div class="empty">Chargement…</div></div>' +
       '<label class="field"><span>Désignation</span><input class="input" id="lN" maxlength="120" placeholder="Touchez une prestation ou écrivez-la"></label>' +
       '<div class="grid2f"><label class="field"><span>Quantité</span><input class="input" id="lQt" type="number" inputmode="decimal" step="any" min="0" value="1"></label><label class="field"' + (M ? '' : ' hidden') + '><span>Prix unitaire HT (F)</span><input class="input" id="lP" type="number" inputmode="numeric" min="0"></label></div>' +
       '<div class="field"><span>Intervenants</span><div class="chips" id="xMe"></div></div>' + extraFields({}) + '<button class="btn full" id="lGo">Ajouter</button>',
       function (el, close) {
         var $ = function (i) { return el.querySelector('#' + i); }, pick = null, getM = mechChips(el, []);
-        var draw = function () { var qq = q.toLowerCase(), l = L.filter(function (x) { return (!cat || x.cat === cat) && (!qq || x.name.toLowerCase().indexOf(qq) >= 0); }).slice(0, 60); $('lL').innerHTML = l.length ? l.map(function (x) { return '<button type="button" class="item" data-l="' + esc(x.id) + '"><span class="grow">' + esc(x.name) + '<div class="small muted">' + esc(x.cat || '') + '</div></span>' + (M ? '<b>' + a.fmt(x.price) + ' F</b>' : '') + '</button>'; }).join('') : '<div class="empty">Aucune prestation. Écrivez-la en dessous.</div>'; };
+        var draw = function () { var qq = q.toLowerCase(), l = L.filter(function (x) { return (!cat || x.cat === cat) && (!qq || x.name.toLowerCase().indexOf(qq) >= 0); }); if (a.sortList) l = a.sortList('mo', l, function (x) { return x.name; }, function (x) { return x.createdAt || x.updatedAt; }, function (x) { return x.id; }); l = l.slice(0, 60); $('lL').innerHTML = l.length ? l.map(function (x) { return '<button type="button" class="item" data-l="' + esc(x.id) + '"><span class="grow">' + esc(x.name) + '<div class="small muted">' + esc(x.cat || '') + '</div></span>' + (M ? '<b>' + a.fmt(x.price) + ' F</b>' : '') + '</button>'; }).join('') : '<div class="empty">Aucune prestation. Écrivez-la en dessous.</div>'; };
         labors().then(function (l) { L = l; draw(); });
         $('lC').onclick = function (e) { var b = e.target.closest('[data-c]'); if (!b) return; cat = b.dataset.c; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
         $('lQ').oninput = function () { q = this.value; draw(); };
-        $('lL').onclick = function (e) { var b = e.target.closest('[data-l]'); if (!b) return; pick = L.filter(function (x) { return x.id === b.dataset.l; })[0]; $('lN').value = pick.name; $('lP').value = pick.price || 0; };
+        el.addEventListener('su-sort', function () { draw(); });
+        $('lL').onclick = function (e) { var b = e.target.closest('[data-l]'); if (!b) return; pick = L.filter(function (x) { return x.id === b.dataset.l; })[0]; if (a.used && pick) a.used('mo', pick.id); $('lN').value = pick.name; $('lP').value = pick.price || 0; };
         $('lGo').onclick = function () {
           var name = $('lN').value.trim(); if (name.length < 2) return a.toast('Choisissez ou écrivez la prestation');
           var n = parseFloat(String($('lQt').value).replace(',', '.')) || 0; if (!(n > 0)) return a.toast('Écrivez la quantité');

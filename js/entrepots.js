@@ -159,14 +159,15 @@
     };
     /* Ajouter une pièce à ce rayon : on la cherche par son nom, sa référence ou son code-barres. */
     var ab = document.getElementById('raAdd'); if (ab) ab.onclick = function () {
-      a.sheet('<h2>Ajouter une pièce à « ' + esc(fam) + ' »</h2><label class="search">' + a.I.search + '<input id="adQ" type="search" autocomplete="off" placeholder="Nom, référence ou code-barres"></label><div class="card list" id="adL"><div class="empty">Écrivez au moins 2 lettres.</div></div>', function (el, close) {
+      a.sheet('<h2>Ajouter une pièce à « ' + esc(fam) + ' »</h2><label class="search">' + a.I.search + '<input id="adQ" type="search" autocomplete="off" placeholder="Nom, référence ou code-barres"></label>' + (a.sortBar ? a.sortBar('pieces') : '') + '<div class="card list" id="adL"><div class="empty">Écrivez au moins 2 lettres.</div></div>', function (el, close) {
         var q = el.querySelector('#adQ'), L = el.querySelector('#adL');
         q.oninput = function () {
           var t = q.value.trim().toLowerCase(); if (t.length < 2) { L.innerHTML = '<div class="empty">Écrivez au moins 2 lettres.</div>'; return; }
-          var m = all.filter(function (p) { return p.family !== fam && [p.name, p.ref, p.barcode].join(' ').toLowerCase().indexOf(t) >= 0; }).slice(0, 30);
+          var m = all.filter(function (p) { return p.family !== fam && [p.name, p.ref, p.barcode].join(' ').toLowerCase().indexOf(t) >= 0; }); if (a.sortList) m = a.sortList('pieces', m, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; }); m = m.slice(0, 30);
           L.innerHTML = m.length ? m.map(function (p) { return '<button type="button" class="item" data-ad="' + esc(p.id) + '" style="width:100%;text-align:left"><span class="grow">' + esc(p.name) + '<div class="small muted">' + esc([p.ref, p.family ? 'rayon actuel : ' + p.family : 'sans rayon'].filter(Boolean).join(' · ')) + '</div></span><span class="badge">Ajouter</span></button>'; }).join('') : '<div class="empty">Aucune pièce trouvée.</div>';
         };
         L.onclick = function (e) { var b = e.target.closest('[data-ad]'); if (!b) return; var p = all.filter(function (x) { return x.id === b.dataset.ad; })[0]; if (!p) return; b.disabled = true; setFam(p, fam).then(function () { b.remove(); }); };
+        el.addEventListener('su-sort', function () { q.oninput(); });
         setTimeout(function () { q.focus(); }, 200);
       });
     };

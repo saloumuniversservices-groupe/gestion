@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '359'; window.SU_V = APP_V;
+  var APP_V = '360'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -1106,6 +1106,23 @@
     }
   }
   /* Questions dans une fenêtre du logiciel (jamais les fenêtres grises du navigateur, qui bloquent tout). */
+  /* ---------- Tri des listes de choix (clients, pièces, fournisseurs…) ----------
+     Trois façons : A → Z (par défaut), Plus récents, Plus utilisés. Le choix est retenu sur l'appareil, une clé par liste.
+     sortBar(clé) donne le petit « Trier : A → Z ▾ » ; sortList(clé, liste, nom, date, id) range la liste ; used(clé, id) compte un choix. */
+  var SORTS = [['az', 'A → Z'], ['recent', 'Plus récents'], ['used', 'Plus utilisés']];
+  function sortMode(k) { var v = ''; try { v = localStorage.getItem('su_sort_' + k) || ''; } catch (e) {} return SORTS.some(function (x) { return x[0] === v; }) ? v : 'az'; }
+  function usedMap(k) { try { return JSON.parse(localStorage.getItem('su_use_' + k) || '{}'); } catch (e) { return {}; } }
+  function used(k, id) { if (!id) return; var m = usedMap(k); m[id] = (m[id] || 0) + 1; var ks = Object.keys(m); if (ks.length > 600) ks.sort(function (a, b) { return m[a] - m[b]; }).slice(0, ks.length - 600).forEach(function (x) { delete m[x]; }); try { localStorage.setItem('su_use_' + k, JSON.stringify(m)); } catch (e) {} }
+  function tsOf(v) { if (!v) return 0; if (typeof v === 'number') return v; if (v.toMillis) return v.toMillis(); if (v.seconds) return v.seconds * 1000; var t = Date.parse(v); return isNaN(t) ? 0 : t; }
+  function sortList(k, list, nameOf, dateOf, idOf) {
+    var m = sortMode(k), u = m === 'used' ? usedMap(k) : null, nm = function (x) { return String(nameOf(x) || '').toLowerCase(); };
+    var az = function (a, b) { return nm(a).localeCompare(nm(b), 'fr', { sensitivity: 'base', numeric: true }); };
+    return list.slice().sort(m === 'recent' ? function (a, b) { return tsOf(dateOf ? dateOf(b) : 0) - tsOf(dateOf ? dateOf(a) : 0) || az(a, b); }
+      : m === 'used' ? function (a, b) { return ((u[idOf(b)] || 0) - (u[idOf(a)] || 0)) || az(a, b); } : az);
+  }
+  function sortBar(k) { var m = sortMode(k); return '<div class="sort-bar"><label>Trier : <select data-sort="' + esc(k) + '">' + SORTS.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === m ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label></div>'; }
+  /* Toucher le petit menu : on retient le choix, et la liste se redessine (événement « su-sort »). */
+  document.addEventListener('change', function (e) { var t = e.target; if (!t || !t.dataset || !t.dataset.sort) return; try { localStorage.setItem('su_sort_' + t.dataset.sort, t.value); } catch (er) {} t.dispatchEvent(new CustomEvent('su-sort', { bubbles: true, detail: { key: t.dataset.sort, mode: t.value } })); });
   function ask(msg, okLabel, danger) {
     return new Promise(function (res) {
       var done = false;
@@ -1113,6 +1130,7 @@
         var fin = function (v) { if (done) return; done = true; close(); res(v); };
         el.querySelector('#qOk').onclick = function () { fin(true); };
         el.querySelector('#qNo').onclick = function () { fin(false); };
+        el.classList.add('sheet-sm'); el.parentElement.classList.add('sm-bg'); /* petite question : au centre */
         el.parentElement.addEventListener('click', function (e) { if (e.target === el.parentElement) fin(false); });
         el.querySelector('.sheet-x').addEventListener('click', function () { fin(false); });
       });
@@ -1123,7 +1141,7 @@
       var done = false;
       sheet('<h2>' + esc(title) + '</h2><label class="field"><input class="input" id="qT" maxlength="120" placeholder="' + esc(placeholder || '') + '"></label><button class="btn full" id="qOk">' + esc(okLabel || 'Ajouter') + '</button>', function (el, close) {
         var fin = function (v) { if (done) return; done = true; close(); res(v); };
-        var t = el.querySelector('#qT'); t.focus();
+        var t = el.querySelector('#qT'); t.focus(); el.classList.add('sheet-sm'); el.parentElement.classList.add('sm-bg');
         el.querySelector('#qOk').onclick = function () { var v = t.value.trim(); if (v.length < 2) return toast('Écrivez la désignation'); fin(v); };
         t.addEventListener('keydown', function (e) { if (e.key === 'Enter') el.querySelector('#qOk').click(); });
         el.parentElement.addEventListener('click', function (e) { if (e.target === el.parentElement) fin(null); });
@@ -1473,7 +1491,7 @@
     }).catch(function (e) { toast('Non envoyé : ' + ((e && e.error) || 'erreur')); throw e; });
   }
   window.SU = {
-    canContact: canContact, notifyClient: notifyClient, applyContact: applyContact,
+    canContact: canContact, notifyClient: notifyClient, sortBar: sortBar, sortList: sortList, sortMode: sortMode, used: used, applyContact: applyContact,
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
     toast: toast, log: log, sheet: sheet, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
     sub: function (u) { viewSubs.push(u); },

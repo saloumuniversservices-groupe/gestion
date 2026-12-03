@@ -100,7 +100,7 @@
         '<label class="choice"><input type="checkbox" id="vDx"' + (RP.diagDue ? ' checked' : '') + '><span>Le diagnostic reste dû même si le client refuse le devis</span></label>' : '') +
       '<div class="small" style="margin:6px 0"><b>' + (rep ? '3' : '2') + '. Pièces et main-d\'œuvre</b></div>' +
       '<div class="field"><span>Société *</span><div class="seg co-seg" id="vCo">' + ['SA', 'SUNUS'].map(function (k) { return '<button type="button" data-co="' + k + '" class="' + ((d && d.company || 'SA') === k ? 'on' : '') + '">' + (k === 'SA' ? 'Saloum Automobile<br><small>sans TVA</small>' : 'SUNS Groupe<br><small>TVA 18 %</small>') + '</button>'; }).join('') + '</div></div>' +
-      '<label class="search">' + a.I.search + '<input id="vQ" type="search" autocomplete="off" placeholder="Ajouter une pièce ou un service"></label><div class="list card" id="vR" hidden></div>' +
+      '<label class="search">' + a.I.search + '<input id="vQ" type="search" autocomplete="off" placeholder="Ajouter une pièce ou un service"></label>' + (a.sortBar ? a.sortBar('pieces') : '') + '<div class="list card" id="vR" hidden></div>' +
       '<button type="button" class="btn ghost sm" id="vFree" style="width:max-content">' + a.I.plus + 'Ligne libre (main d\'œuvre, diagnostic…)</button>' +
       '<div class="card list" id="vL"></div><div class="card kpi" style="text-align:center"><div class="t">Total du devis</div><div class="v" id="vT">0 F</div></div>' +
       '<label class="field"><span>Valable (jours)</span><input class="input" id="vD" type="number" min="1" max="90" value="' + (d && d.validDays || 40) + '"></label>' +
@@ -125,11 +125,15 @@
         window.SU_STOCK.watchProducts(function (l) { products = l || []; });
         $('vQ').oninput = function () {
           var q = this.value.trim().toLowerCase(), r = $('vR'); if (q.length < 2) { r.hidden = true; return; }
-          var m = products.filter(function (p) { return String(p.name).toLowerCase().indexOf(q) >= 0 || String(p.ref || '').toLowerCase().indexOf(q) >= 0; }).slice(0, 8);
+          var m = products.filter(function (p) { return String(p.name).toLowerCase().indexOf(q) >= 0 || String(p.ref || '').toLowerCase().indexOf(q) >= 0; });
+          if (a.sortList) m = a.sortList('pieces', m, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; });
+          m = m.slice(0, 12);
           r.hidden = !m.length; r.innerHTML = m.map(function (p) { return '<button type="button" class="item" data-add="' + esc(p.id) + '" style="width:100%;text-align:left"><span class="grow">' + esc(p.name) + '<div class="small muted">' + esc(p.ref || '') + (p.unit === 'service' ? ' · service' : '') + '</div></span><b>' + a.fmt(p.promo || p.price || 0) + ' F</b></button>'; }).join('');
         };
+        el.addEventListener('su-sort', function (e) { if (e.detail.key === 'pieces' && $('vQ').value.trim().length >= 2) $('vQ').oninput.call($('vQ')); });
         $('vR').onclick = function (e) {
           var b = e.target.closest('[data-add]'); if (!b) return; var p = products.filter(function (x) { return x.id === b.dataset.add; })[0]; if (!p) return;
+          if (a.used) a.used('pieces', p.id);
           lines.push({ pid: p.id, name: p.name, ref: p.ref || '', unit: p.unit || 'piece', qty: 1, price: p.promo || p.price || 0, cat: p.cat || 'bmw', kind: p.unit === 'service' ? 'mo' : 'piece' });
           $('vQ').value = ''; $('vR').hidden = true; drawL();
         };

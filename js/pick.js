@@ -33,7 +33,7 @@
     var vmode = opts.vehicle || 'optional';
     var inp = function (id, label, extra) { return '<label class="field"><span>' + label + '</span><input class="input" data-k="' + id + '"' + (extra || '') + '></label>'; };
     root.innerHTML = '<div class="pk">' +
-      '<div class="pk-s"><label class="search">' + a.I.search + '<input class="pk-q" type="search" autocomplete="off" placeholder="Chercher le client : nom ou téléphone"></label><div class="card list pk-r"><div class="empty">Écrivez le nom ou le numéro du client.</div></div></div>' +
+      '<div class="pk-s"><label class="search">' + a.I.search + '<input class="pk-q" type="search" autocomplete="off" placeholder="Chercher le client : nom ou téléphone"></label>' + (a.sortBar ? a.sortBar('clients') : '') + '<div class="card list pk-r"><div class="empty">Chargement…</div></div></div>' +
       '<div class="note pk-sel" hidden></div>' +
       '<div class="pk-cf" hidden><div class="grid2f">' + inp('lastName', 'Nom *', ' maxlength="60" style="text-transform:uppercase"') + inp('firstName', 'Prénom', ' maxlength="40"') + '</div>' +
       '<div class="grid2f">' + inp('phone', opts.phone ? 'Téléphone *' : 'Téléphone', ' type="tel" inputmode="tel" maxlength="25" placeholder="77 000 00 00"') + inp('email', 'E-mail', ' type="email" maxlength="80"') + '</div>' + inp('address', 'Adresse', ' maxlength="120"') + '</div>' +
@@ -80,7 +80,7 @@
       if (!L.length && vmode === 'required') pickV('new');
     };
     var choose = function (c) {
-      st.client = c; st.isNew = false;
+      st.client = c; st.isNew = false; if (a.used) a.used('clients', c.id);
       setF({ lastName: c.lastName || nameOf(c), firstName: c.lastName ? (c.firstName || '') : '', phone: c.phone || '', email: c.email || '', address: c.address || '' });
       $('.pk-s').hidden = true; $('.pk-cf').hidden = true;
       var s = $('.pk-sel'); s.hidden = false;
@@ -105,21 +105,26 @@
     };
     var draw = function () {
       var q = $('.pk-q').value.trim(), qn = norm(q), qd = q.replace(/\D/g, ''), box = $('.pk-r');
-      if (qn.length < 2 && qd.length < 3) { box.innerHTML = '<div class="empty">Écrivez le nom ou le numéro du client.</div>'; return; }
       if (!CACHE.c) { box.innerHTML = '<div class="empty">Recherche…</div>'; return load().then(draw); }
+      /* Sans recherche : les clients rangés selon « Trier » (A → Z, plus récents, plus utilisés). */
+      var empty = qn.length < 2 && qd.length < 3;
       var seen = {}, hit = CACHE.c.filter(function (c) {
         var n = norm(nameOf(c)), ph = String(c.phone || c.id).replace(/\D/g, '');
-        var ok = (qn.length >= 2 && n.indexOf(qn) >= 0) || (qd.length >= 3 && ph.indexOf(qd) >= 0);
+        var ok = empty ? !!n : (qn.length >= 2 && n.indexOf(qn) >= 0) || (qd.length >= 3 && ph.indexOf(qd) >= 0);
         var k = c.id + '|' + n; if (!ok || seen[k]) return false; seen[k] = 1; return true;
-      }).slice(0, 10);
-      box.innerHTML = hit.map(function (c, i) {
+      });
+      if (a.sortList) hit = a.sortList('clients', hit, nameOf, function (c) { return c.lastSale || c.updatedAt || c.createdAt; }, function (c) { return c.id; });
+      hit = hit.slice(0, empty ? 20 : 15);
+      var nw = '<button type="button" class="item tv-row pk-new"><div class="grow"><b>➕ Nouveau client</b><div class="small muted">' + (empty ? 'Un client qui n\'est pas encore dans le logiciel' : hit.length ? 'Ce n\'est aucun de ceux-là' : 'Aucun client trouvé pour « ' + esc(q) + ' »') + '</div></div></button>';
+      box.innerHTML = nw + hit.map(function (c, i) {
         var nv = vehsOf(/^221\d{9}$/.test(c.id) ? c.id : keyOf(c.phone), nameOf(c)).length;
         return '<button type="button" class="item tv-row" data-i="' + i + '"><div class="grow"><b>' + esc(nameOf(c)) + '</b><div class="small muted">' + esc([c.phone, nv ? nv + ' véhicule' + (nv > 1 ? 's' : '') : ''].filter(Boolean).join(' · ')) + '</div></div><span class="badge">Choisir</span></button>';
-      }).join('') + '<button type="button" class="item tv-row pk-new"><div class="grow"><b>➕ Nouveau client</b><div class="small muted">' + (hit.length ? 'Ce n\'est aucun de ceux-là' : 'Aucun client trouvé pour « ' + esc(q) + ' »') + '</div></div></button>';
+      }).join('');
       box.querySelectorAll('[data-i]').forEach(function (b) { b.onclick = function () { choose(hit[+b.dataset.i]); }; });
       box.querySelector('.pk-new').onclick = function () { fresh(q); };
     };
     $('.pk-q').oninput = draw;
+    root.addEventListener('su-sort', function () { draw(); }); draw();
     if (F('plate')) F('plate').addEventListener('input', function () { if (opts.onChange) opts.onChange(get()); });
     if (F('lastName')) F('lastName').addEventListener('input', function () { if (opts.onChange) opts.onChange(get()); });
     load();
