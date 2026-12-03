@@ -21,7 +21,7 @@
     var neuf = arg === 'nouveau'; if (neuf) arg = null;
     if (arg) return viewOne(arg);
     var a = A(), esc = a.esc, dpf = null;
-    a.shell('devis', '<div class="stack"><div class="head"><div><h1>Devis</h1><div class="muted" id="dvCount">Chargement…</div></div>' + (canMake() ? '<button class="btn" id="dvNew">' + a.I.plus + 'Nouveau devis</button>' : '') + '</div>' +
+    a.shell('devis', '<div class="stack"><div class="head"><div><h1>Devis</h1><div class="muted" id="dvCount">Chargement…</div></div>' + (canMake() ? '<button class="btn" id="dvNew">Nouveau devis</button>' : '') + '</div>' +
       '<label class="search">' + a.I.search + '<input id="dvQ" type="search" placeholder="Client, numéro, véhicule" value="' + esc(st.q) + '"></label>' +
       '<div class="chips" id="dvF">' + [['ouverts', 'En attente'], ['tri', 'À trier'], ['late', 'Dépassés'], ['vendus', 'Transformés'], ['classes', 'Classés'], ['tous', 'Tous']].map(function (c) { return '<button class="chip' + (st.f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       '<div class="grid4" id="dvK"></div><div class="card list" id="dvL"><div class="empty">Chargement…</div></div></div>');

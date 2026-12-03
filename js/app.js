@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '322'; window.SU_V = APP_V;
+  var APP_V = '323'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -380,11 +380,11 @@
     var grp = function (id, label, ico, list) { list = list.filter(function (x) { return x.show !== false; }); if (!list.length) return; if (list.length === 1 && !list[0].keep) { m.push(Object.assign({}, list[0], { label: list[0].solo || list[0].label, ico: ico })); return; } m.push({ grp: id, label: label, ico: ico, items: list }); };
     var ouv = S.staff && S.staff.role === 'ouvrier' && !S.manager;
     grp('ventes', 'Ventes', I.cart, [
+      { label: 'Nouveau devis', href: 'devis/nouveau', show: ok('devis') },
       { label: 'Nouvelle vente', href: 'caisse', show: ok('caisse') },
       { label: 'Ventes du jour', href: 'caisse/jour', show: ok('caisse') },
       { label: 'Toutes les ventes', href: 'ventes', show: ok('ventes') },
       { label: 'Commandes boutiques', href: 'commandes', count: 'mOrders', show: ok('commandes') },
-      { label: 'Nouveau devis', href: 'devis/nouveau', show: ok('devis') },
       { label: 'Tous les devis', href: 'devis', show: ok('devis') }]);
     grp('compta', 'Comptabilité', I.grid, [
       { label: 'Comptabilité', href: 'compta', show: ok('compta') },
