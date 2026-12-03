@@ -144,7 +144,7 @@
     /* Faire la fiche du mois : le logiciel propose le salaire, retire les avances et calcule le net. */
     var slipSheet = function (st) {
       var oa = openAdv(st), adv = sum(oa, function (x) { return x.amount; }), tasks = st.type === 'tache' ? [{ label: '', amount: 0 }] : [];
-      a.sheet('<h2>Paie de ' + esc(st.name) + '</h2><div class="small muted">' + frM(month) + ' · ' + TYPES[st.type || 'mois'] + '</div>' +
+      a.sheet('<h2>Paie de ' + esc(st.name) + '</h2><div class="small muted">' + esc(frM(month)) + ' · ' + TYPES[st.type || 'mois'] + '</div>' +
         (st.type === 'tache' ? '<div class="field"><span>Travaux faits</span><div id="sT"></div><button type="button" class="btn sm ghost" id="sAdd">' + a.I.plus + 'Ajouter un travail</button></div>' : inp('sB', 'Salaire du mois (F)', st.salary || 0, 'type="number" inputmode="numeric" min="0"')) +
         '<div class="grid2f">' + inp('sP', 'Prime (F)', '', 'type="number" inputmode="numeric" min="0" placeholder="0"') + inp('sR', 'Retenue (F)', '', 'type="number" inputmode="numeric" min="0" placeholder="0 · absence, casse…"') + '</div>' +
         inp('sN', 'Note', '', 'maxlength="120"') + '<div class="card list" id="sC"></div><button class="btn full" id="sOk" style="margin-top:10px">Enregistrer la fiche</button>', function (el, close) {
@@ -198,7 +198,7 @@
         });
     };
     $('pyEmp').onclick = function () { empSheet(); }; $('pyAdv').onclick = advSheet;
-    $('pyM').onchange = function () { month = this.value || today().slice(0, 7); draw(); };
+    $('pyM').onchange = function () { month = /^\d{4}-\d{2}$/.test(this.value) ? this.value : today().slice(0, 7); draw(); };
     $('pyT').querySelectorAll('[data-t]').forEach(function (b) { b.onclick = function () { tab = b.dataset.t; $('pyT').querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('on', c === b); }); draw(); }; });
     if ($('pyOpt')) $('pyOpt').onchange = function () { var v = this.checked, box = this; db.collection('settings').doc('options').set({ payComptable: v, updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true }).then(function () { a.log('equipe', a.myName() + (v ? ' a ouvert la paie au comptable' : ' a fermé la paie au comptable')); a.toast(v ? 'Le comptable peut voir la paie' : 'Paie réservée au gérant'); }).catch(function (e) { box.checked = !v; fail(e); }); };
     var sub = function (col, set) { a.sub(db.collection(col).onSnapshot(function (q) { var l = []; q.forEach(function (d) { l.push(Object.assign({ id: d.id }, d.data())); }); set(l); draw(); }, function () { var el = $('pyL'); if (el) el.innerHTML = '<div class="empty">Accès refusé.</div>'; })); };
