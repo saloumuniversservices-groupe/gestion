@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '295'; window.SU_V = APP_V;
+  var APP_V = '296'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -1032,6 +1032,9 @@
       /* Sinon : noms, prénoms, numéros, matricules et VIN qui contiennent ce qui est écrit */
       if (canC) GS.raw.forEach(function (c0) { var c = c0.mergedInto ? GS.c.filter(function (x) { return x.id === c0.mergedInto; })[0] : GS.c.filter(function (x) { return x.id === c0.id; })[0]; if (!c || hits.some(function (h) { return h[1] === c; })) return; if (low([c0.name, c0.lastName, c0.firstName].join(' ')).indexOf(q) >= 0 || (n.length >= 4 && norm(c0.name).indexOf(n) >= 0) || (d.length >= 4 && digits(c0.phone).indexOf(d) >= 0)) hits.push(['c', c]); });
       GS.v.forEach(function (v) { if ((n.length >= 3 && (norm(v.plate || v.id).indexOf(n) >= 0 || norm(v.vin).indexOf(n) >= 0)) || low([v.clientName, v.brand, v.model].join(' ')).indexOf(q) >= 0) hits.push(['v', v]); });
+      /* Les plus proches d'abord : le nom qui commence par ce qui est écrit (« Ou » → Ousmane), puis un mot qui commence ainsi, puis le reste. */
+      var rank = function (h) { var x = h[1], t = low(h[0] === 'c' ? [x.name, x.lastName, x.firstName].join(' ') : [x.plate || x.id, x.clientName, x.brand, x.model].join(' ')).trim(); return t.indexOf(q) === 0 ? 0 : t.split(/[\s\/,.()-]+/).some(function (w) { return w.indexOf(q) === 0; }) ? 1 : 2; };
+      hits = hits.map(function (h, i) { return [rank(h), i, h]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (r) { return r[2]; });
       return { list: hits };
     };
     var draw = function () {

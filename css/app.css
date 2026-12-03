@@ -1321,3 +1321,7 @@ html,body{overscroll-behavior-y:none}
   .content:has(.db-top) .gs:focus-within .gs-in input{color:var(--encre)}
   .gs-res{position:fixed;top:calc(env(safe-area-inset-top) + 56px);left:8px;right:8px;max-height:60vh;z-index:22;-webkit-overflow-scrolling:touch}
 }
+/* Boutons en haut d'une page (ex. fiche client : Relancer, Lien de paiement, Envoyer le relevé, Modifier) :
+   sur téléphone ils passent à la ligne au lieu d'être coupés. */
+.head>.row{flex-wrap:wrap}
+.head>.row>.btn{flex:none;white-space:nowrap}
