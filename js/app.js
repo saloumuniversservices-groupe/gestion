@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '369'; window.SU_V = APP_V;
+  var APP_V = '370'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -580,6 +580,14 @@
     var main = document.getElementById('main'), root = main && main.querySelector(':scope>.stack'); if (!root) return;
     var kids = [].slice.call(root.children), hi = -1;
     kids.some(function (k, i) { if (k.classList.contains('head')) { hi = i; return true; } return false; }); if (hi < 0) return;
+    /* Les boutons seuls sous le titre montent à droite du titre (on gagne une ligne). */
+    var nb = kids[hi + 1], hd = kids[hi];
+    if (nb && /\brow\b/.test(nb.className) && nb.children.length && [].every.call(nb.children, function (c) { return /\bbtn\b/.test(c.className) && !/\bgrow\b/.test(c.className); })) {
+      var tgt = hd.children.length > 1 ? hd.lastElementChild : null;
+      if (tgt && /\brow\b/.test(tgt.className)) { while (nb.firstChild) tgt.appendChild(nb.firstChild); nb.remove(); }
+      else if (!tgt || hd.children.length === 1) { nb.classList.add('head-act'); hd.appendChild(nb); }
+      kids = [].slice.call(root.children);
+    }
     var ki = -1; kids.some(function (k, i) { if (i <= hi) return false; if (/\bgrid[234]\b/.test(k.className) && (k.querySelector(':scope>.kpi') || /K$/.test(k.id || ''))) { ki = i; return true; } return k.classList.contains('card') || k.classList.contains('list') || k.classList.contains('tiles') || !!k.querySelector('.card,.list,.tiles,table'); });
     if (ki > hi + 1) { root.insertBefore(kids[ki], kids[hi + 1]); kids[ki].classList.add('top-kpis'); }
   }
