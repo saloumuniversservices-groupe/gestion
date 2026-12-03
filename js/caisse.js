@@ -26,7 +26,7 @@
     try { var pc = sessionStorage.getItem('su_cart'); if (pc) { cart = JSON.parse(pc); fromQuote = { id: sessionStorage.getItem('su_cartQuote') || '', client: JSON.parse(sessionStorage.getItem('su_cartClient') || '{}') }; if (sessionStorage.getItem('su_cartCo')) payCo = sessionStorage.getItem('su_cartCo'); ['su_cart', 'su_cartQuote', 'su_cartClient', 'su_cartCo'].forEach(function (k) { sessionStorage.removeItem(k); }); } } catch (e) {}
     a.shell('caisse', '<div class="pos"><div class="pos-main stack">' +
       (window.SU_ASKFOR ? '<div class="note"><b>Facture demandée par ' + esc(window.SU_ASKFOR.byName || 'Abdoulaye') + '</b> pour ' + esc((window.SU_ASKFOR.client || {}).name || '') + ' : ' + esc(window.SU_ASKFOR.text || '') + (window.SU_ASKFOR.amount ? ' · prix convenu ' + a.fmt(window.SU_ASKFOR.amount) + ' F' : '') + ' <button class="btn sm ghost" id="afX" type="button">Annuler</button></div>' : '') +
-      '<div class="head"><div><h1>Caisse</h1><div class="muted small">' + esc(site()) + ' · ' + esc(a.myName()) + '</div></div><a class="btn ghost" href="#/caisse/jour">Ventes du jour</a></div>' +
+      '<div class="head"><div><h1>Caisse</h1><div class="muted small" id="cWhere">' + esc(site()) + ' · ' + esc(a.myName()) + '</div></div><a class="btn ghost" href="#/caisse/jour">Ventes du jour</a></div>' +
       /* Même ordre que l'atelier et le devis : 1. le client (ou nouveau client, avec son téléphone), 2. la boutique (son stock), 3. les produits. */
       '<div class="card pad stack" style="gap:8px"><b>1. Le client *</b><div id="cPick"></div></div>' +
       '<div class="card pad stack" id="cStep2" style="gap:8px" hidden><b>2. La boutique</b><div class="chips" id="cSite">' + S().SITES.map(function (x) { return '<button type="button" class="chip' + (x === curSite ? ' on' : '') + '" data-site="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div></div>' +
@@ -43,6 +43,7 @@
     var steps = function () {
       drawSites(); var g = mainPK ? mainPK.get() : {}, s2 = document.getElementById('cStep2'), s3 = document.getElementById('cStep3'); if (!s2) return;
       s2.hidden = !g.picked; s3.hidden = !(g.picked && curSite);
+      var wh = document.getElementById('cWhere'); if (wh) wh.textContent = site() + ' · ' + a.myName();
       var t3 = s3.querySelector('b'); if (t3) t3.textContent = '3. Les produits' + (curSite ? ' · stock de ' + curSite : '');
     };
     var init0 = fromQuote && fromQuote.client && (fromQuote.client.name || fromQuote.client.phone) ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || (function () { var g0 = mainPK && mainPK.get(); return g0 && g0.client ? { name: g0.client.name, phone: g0.client.phone, plate: g0.vehicle && g0.vehicle.plate } : null; })();
