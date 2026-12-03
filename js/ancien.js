@@ -142,10 +142,12 @@
       '<div id="oS" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px"></div>' +
       '<div class="row" style="gap:8px;flex-wrap:wrap">' + (isRef ? '' : '<label class="row small muted" style="gap:6px">Mois : <select class="input sm-input" id="oM" style="width:auto;min-width:190px"></select></label>') + '<input class="input grow" id="oQ" type="search" placeholder="Chercher : numéro, nom, téléphone, article" value="' + esc(cur.q) + '" style="min-width:220px"></div>' +
       '<div class="card" id="oL"><div class="empty">Chargement…</div></div></div>');
-    var list = [], cols = COLS[cur.kind];
+    var list = [], cols = COLS[cur.kind], opf = null;
     var draw = function () {
       var el = document.getElementById('oL'); if (!el) return; var q = cur.q.trim().toLowerCase();
-      var l = !q ? list : list.filter(function (r) { return JSON.stringify(r).toLowerCase().indexOf(q) >= 0; }), c = cols || autoCols(list);
+      /* Filtre « Tout ▾ » : on cherche dans les colonnes qui ressemblent au choix (numéro, nom, téléphone, article). */
+      var part = function (r, rx) { return Object.keys(r).filter(function (k) { return rx.test(k); }).map(function (k) { return typeof r[k] === 'object' ? JSON.stringify(r[k]) : r[k]; }).join(' '); };
+      var l = !q ? list : list.filter(function (r) { return (opf ? opf.hay({ no: part(r, /^(no|num|numero|ref|facture|invoice|code)/i), nom: part(r, /(nom|name|client|fourn|supplier)/i), tel: part(r, /(tel|phone|mobile|contact)/i), art: part(r, /(art|produit|product|item|lign|line|desig|libel)/i) }, [JSON.stringify(r)]) : JSON.stringify(r)).toLowerCase().indexOf(q) >= 0; }), c = cols || autoCols(list);
       el.innerHTML = l.length ? table(c, l, cur.max) + '<div class="o-ft"><span>' + a.fmt(Math.min(l.length, cur.max)) + ' sur ' + a.fmt(l.length) + ' ligne(s)</span>' + (l.length > cur.max ? '<button class="btn ghost sm" id="oMore">Afficher 200 de plus</button>' : '') + '</div>' : '<div class="empty">' + (list.length ? 'Rien ne correspond à la recherche.' : 'Cette liste est vide.') + '</div>';
       el.querySelectorAll('tr[data-o]').forEach(function (n) { var go = function () { var r = l[+n.dataset.o]; if (isRef) refSheet(cur.kind, r); else sheet(cur.kind, r); }; n.onclick = go; n.onkeydown = function (e) { if (e.key === 'Enter') go(); }; });
       var more = document.getElementById('oMore'); if (more) more.onclick = function () { cur.max += 200; draw(); };
@@ -167,6 +169,7 @@
       M.onchange = function () { cur.ym = this.value; cur.max = 200; loadM(); };
       if (cur.ym) loadM(); else el.innerHTML = '<div class="empty">Aucune pièce.</div>';
     });
+    opf = window.SU_FIND ? window.SU_FIND.pageFilter('oQ', 'ancien', [['tout', 'Tout'], ['no', 'Numéro', 'Numéro de la facture ou du document'], ['nom', 'Nom', 'Nom du client ou du fournisseur'], ['tel', 'Téléphone', 'Numéro de téléphone'], ['art', 'Article', 'Article ou produit']], function () { cur.max = 200; draw(); }) : null;
     document.getElementById('oQ').oninput = function () { cur.q = this.value; cur.max = 200; draw(); };
   };
 

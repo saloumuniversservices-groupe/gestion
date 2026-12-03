@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '351'; window.SU_V = APP_V;
+  var APP_V = '352'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -1249,11 +1249,11 @@
       '<label class="search">' + I.search + '<input id="jq" type="search" placeholder="Chercher une personne, un numéro, un produit" aria-label="Chercher dans le journal"></label>' +
       '<div id="jList"><div class="card"><div class="empty">Chargement…</div></div></div>' +
       '<div class="note">' + I.log + '<span>Rien ne s\'efface : chaque action garde qui, quand et quoi. Seuls les propriétaires voient ce journal.</span></div></div>');
-    var rows = [], query = '';
+    var rows = [], query = '', jpf = null;
     var draw = function () {
       var el = document.getElementById('jList'); if (!el) return;
       var f = S.journalFilter, q = query.trim().toLowerCase();
-      var list = rows.filter(function (r) { return (f === 'tout' || r.type === f) && (!q || (r.text + ' ' + r.by).toLowerCase().indexOf(q) >= 0); });
+      var list = rows.filter(function (r) { return (f === 'tout' || r.type === f) && (!q || (jpf ? jpf.hay({ qui: [r.byName, r.by].join(' '), quoi: r.text }) : r.text + ' ' + r.by + ' ' + (r.byName || '')).toLowerCase().indexOf(q) >= 0); });
       if (!list.length) { el.innerHTML = '<div class="card"><div class="empty">Aucune action' + (rows.length ? ' pour ce filtre.' : ' enregistrée pour le moment.') + '</div></div>'; return; }
       var html = '', day = '';
       list.forEach(function (r) {
@@ -1275,6 +1275,8 @@
       this.querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('on', c === b); });
       draw();
     };
+    /* Filtre « Tout ▾ » choisi avant d'écrire, comme les autres recherches. */
+    jpf = window.SU_FIND ? window.SU_FIND.pageFilter('jq', 'journal', [['tout', 'Tout'], ['qui', 'Personne', 'Nom de la personne'], ['quoi', 'Action', 'Ce qui a été fait (vente, numéro, produit…)']], function () { draw(); }) : null;
     document.getElementById('jq').oninput = function (e) { query = e.target.value; draw(); };
     var un = db.collection('journal').orderBy('at', 'desc').limit(300).onSnapshot(function (q) {
       rows = []; q.forEach(function (d) { rows.push(d.data()); }); draw();
