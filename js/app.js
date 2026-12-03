@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '290'; window.SU_V = APP_V;
+  var APP_V = '291'; window.SU_V = APP_V;
   function checkUpdate() {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.v && j.v !== APP_V) { var u = location.pathname + '?v=' + j.v + location.hash; if (location.search !== '?v=' + j.v) location.replace(u); else { var rk = 'su_rl' + j.v; if (!sessionStorage.getItem(rk)) { sessionStorage.setItem(rk, '1'); location.replace(location.pathname + '?v=' + j.v + '&r=' + Date.now() + location.hash); } } }
@@ -306,7 +306,7 @@
       renderLogin('Connexion impossible (' + esc(e && e.code || 'erreur') + '). Réessayez.');
     });
   }
-  function signOut(msg) { clearSubs(); auth.signOut().then(function () { renderLogin(msg); }); }
+  function signOut(msg) { if (window.SU_LOCK) window.SU_LOCK.stop(); clearSubs(); auth.signOut().then(function () { renderLogin(msg); }); }
 
   auth.getRedirectResult().catch(function () {});
   auth.onAuthStateChanged(function (u) {
@@ -336,6 +336,8 @@
   function firstLogin() {
     var pending = false; try { pending = localStorage.getItem('su_login') === '1'; localStorage.removeItem('su_login'); } catch (e) {}
     if (pending) log('connexion', myName() + ' s\'est connecté');
+    /* Verrouillage de l'écran après 30 minutes sans activité (js/verrou.js). */
+    if (window.SU_LOCK) window.SU_LOCK.start();
     if (window.SU_PUSH) setTimeout(function () { window.SU_PUSH.ensure(); }, 3000);
     if (!S.manager && S.staff && S.staff.status !== 'actif' && window.SU_PUSH) setTimeout(function () { window.SU_PUSH.welcome(); }, 1500);
     if (!S.manager && S.staff) {
@@ -1305,9 +1307,11 @@
       '<div class="card list"><div class="item"><div class="grow"><b>Ce que vous voyez</b><div class="small muted">' + (S.owner ? 'Tout le logiciel : ventes, stock, atelier, comptabilité, équipe et journal. Vous invitez et retirez le personnel.' : esc((ROLES[S.staff.role] || {}).desc || '') + (S.staff.site ? ' · ' + esc(S.staff.site) : '')) + '</div></div></div>' +
       '<div class="item"><div class="grow"><b>Installer sur le téléphone</b><div class="small muted">Dans Chrome : menu ⋮ puis « Ajouter à l\'écran d\'accueil ». Le logiciel s\'ouvre alors comme une application.</div></div></div></div>' +
       (S.owner ? '' : '<div class="note">' + I.shield + '<span>Votre accès a été donné par le gérant. Lui seul peut le modifier ou le retirer.</span></div>') +
+      (window.SU_LOCK ? '<button class="btn ghost full" id="lkSet">Verrouillage de l\'écran (après 30 minutes)</button>' : '') +
       '<button class="btn ghost full" id="outBtn">Se déconnecter</button>' +
       '<p class="small muted" style="text-align:center">' + esc(SU_COMPANY.name) + ' · ' + esc(SU_COMPANY.motto) + '</p></div>');
     document.getElementById('outBtn').onclick = function () { signOut(); };
+    var lk = document.getElementById('lkSet'); if (lk) lk.onclick = function () { window.SU_LOCK.setup(); };
   }
 
 
@@ -1473,7 +1477,7 @@
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
     toast: toast, log: log, sheet: sheet, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
     sub: function (u) { viewSubs.push(u); },
-    live: live, reportErr: reportErr, phoneId: phoneId, prettyId: prettyId,
+    live: live, reportErr: reportErr, phoneId: phoneId, prettyId: prettyId, signOut: signOut,
     can: function (roles) { return roleIn(roles); }, hasPerm: hasPerm
   };
 })();

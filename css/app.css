@@ -1302,3 +1302,11 @@ body.su-ro .tb-pos{display:none!important}
 .wa-k{margin:6px 10px;padding:8px 12px;border-radius:12px;background:#eef8f0;border:1px solid #bfe3c8;font-size:14px}
 .wa-k summary{cursor:pointer}
 .wa-k-t{margin-top:6px;line-height:1.45}
+/* Verrouillage de l'écran (js/verrou.js) : couvre tout, la page reste derrière à sa hauteur. */
+#suLock{position:fixed;inset:0;z-index:2147483000;background:var(--fond,#f3f4ef);display:flex;align-items:center;justify-content:center;padding:24px;overflow-y:auto;overscroll-behavior:contain}
+#suLock .lk-box{width:100%;max-width:360px;text-align:center}
+#suLock .lk-box img{width:84px;height:auto;display:block;margin:0 auto 12px}
+#suLock .lk-box h2{margin:0 0 4px}
+#suLock .lk-who{font-weight:600;margin:2px 0 18px}
+#suLock .field{text-align:left}
+.lk-code{font-size:26px;letter-spacing:14px;text-align:center;-webkit-text-security:disc}
