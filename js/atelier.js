@@ -204,7 +204,7 @@
     var f = function (id, label, v, extra) { return '<label class="field"><span>' + label + '</span><input class="input" id="' + id + '" value="' + esc(v == null ? '' : v) + '"' + (extra || '') + '></label>'; };
     var ta = function (id, label, v, ph) { return '<label class="field"><span>' + label + '</span><textarea class="input" id="' + id + '" rows="3" maxlength="1500" placeholder="' + esc(ph || '') + '" style="height:auto;padding:10px 12px">' + esc(v || '') + '</textarea></label>'; };
     /* Accueil d'un client en étapes (toute la page) : en-tête vert, barre des étapes, Retour et Suivant en bas. */
-    var WZT = ['Client', 'Véhicule', 'Que fait-on', 'Le travail', 'Vérifier'];
+    var WZT = ['Client', 'Véhicule', 'Que fait-on', 'Le travail', 'Vérifier'], WL = []; /* WL : main d'œuvre prévue dès la réception */
     a.sheet((WZ ? '<div class="wz-head"><h2>Fiche de réception</h2><div class="wz-sub" id="wzSub">Étape 1 sur 5 · Le client</div><div class="wz-st">' + WZT.map(function (t) { return '<div><i></i>' + t + '</div>'; }).join('') + '</div></div>' : '<h2>' + (isNew ? 'Nouvelle réparation' : 'Modifier ' + esc(r.no)) + '</h2>') +
       '<div class="wz-body"><div class="wz-step" data-s="1">' + (WZ ? '<p class="wz-q">Qui est le client ?<small>Cherchez-le, ou ajoutez un nouveau client.</small></p>' : '<div class="at-sec">Client</div>') +
       (isNew && !(r.clientName || r.lastName) ? '<div id="nCS"><label class="search">' + a.I.search + '<input id="nCq" type="search" autocomplete="off" placeholder="Chercher le client : nom ou téléphone"></label><div class="card list nc-res" id="nCr"><div class="empty">Écrivez le nom ou le numéro du client.</div></div></div>' : '') +
@@ -220,7 +220,8 @@
       '<div class="grid2f">' + f('nY', 'Année', r.year || '', ' type="number" inputmode="numeric" min="1950" max="2100"') + '<label class="field"><span>Carburant</span><select class="input" id="nF">' + FUELS.map(function (x) { return '<option value="' + x + '"' + (x === (r.fuel || '') ? ' selected' : '') + '>' + (x || 'Non précisé') + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="grid2f">' + f('nV', 'N° de châssis (VIN)', r.vin, ' maxlength="17" style="text-transform:uppercase"') + f('nG', 'Motorisation', r.engine, ' maxlength="40" placeholder="N20, B48…"') + '</div>' +
       '</div></div>' +
-      '</div><div class="wz-step" data-s="4">' + (WZ ? '<p class="wz-q">Le travail<small>Les dates, qui fait quoi, et la société qui facture.</small></p>' : '') + '<div class="at-sec">Atelier</div>' +
+      '</div><div class="wz-step" data-s="4">' + (WZ ? '<p class="wz-q">Le travail<small>La main d\'œuvre prévue, les dates, qui fait quoi, et la société qui facture.</small></p>' +
+        '<div class="at-sec">Main d\'œuvre prévue <span class="muted small">(facultatif)</span></div><div class="wz-lab" id="wzLs"></div><label class="search">' + a.I.search + '<input id="wzLq" type="search" autocomplete="off" placeholder="Chercher une prestation : vidange, diagnostic…"></label><div class="card list" id="wzLr" hidden></div>' : '') + '<div class="at-sec">Atelier</div>' +
       '<div class="grid2f">' + f('nD', 'Date d\'entrée *', r.dateIn || today(), ' type="date"') + f('nO', 'Sortie prévue', r.plannedOut || (isNew ? addDays(today(), 1) : ''), ' type="date"') + '</div>' +
       '<div class="at-sec">Qui fait quoi</div><div class="small muted" style="margin:-4px 0 6px">Rempli tout seul ; changez si besoin. Chaque étape sera faite par la bonne personne.</div>' +
       '<div class="grid2f"><label class="field"><span>Réception, pièces, contrôle, sortie</span><select class="input" id="nR"><option value="">Non désigné</option></select></label>' +
@@ -340,7 +341,7 @@
             $('wzSum').innerHTML = card('Client', 1, [[[v('nC').toUpperCase(), v('nC2')].filter(Boolean).join(' '), v('nT')]]) +
               card('Véhicule', 2, [[[v('nP').toUpperCase(), v('nB'), v('nM')].filter(Boolean).join(' '), v('nK') ? a.fmt(+v('nK')) + ' km' : '']]) +
               card('Ce que dit le client', 3, [[v('nI') || 'Rien d\'écrit', '']]) +
-              card('Le travail', 4, [['Entrée le', fr(v('nD'))], ['Sortie prévue', v('nO') ? fr(v('nO')) : '—'], ['Réception', sel('nR')], ['Mécanicien', sel('nMe')], ['Devis et facture', sel('nGe')], ['Pièces prises sur', sel('nS')]].concat(co ? [['Facture au nom de', co.textContent.replace(/·.*$/, '').trim()]] : []));
+              card('Le travail', 4, [['Entrée le', fr(v('nD'))], ['Sortie prévue', v('nO') ? fr(v('nO')) : '—'], ['Réception', sel('nR')], ['Mécanicien', sel('nMe')], ['Devis et facture', sel('nGe')], ['Pièces prises sur', sel('nS')], ['Main d\'œuvre prévue', WL.map(function (x) { return x.name; }).join(', ') || '—']].concat(co ? [['Facture au nom de', co.textContent.replace(/·.*$/, '').trim()]] : []));
             $('wzSum').querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { var k = +b.dataset.go; while (ovs.length > k - 1) { var o = ovs.pop(); if (O) O.done(o); } go(k); }; });
           };
           var paint = function () {
@@ -359,6 +360,20 @@
             if (cur === 4 && !v('nD')) return 'Choisissez la date d\'entrée.';
             return '';
           };
+          /* Main d'œuvre prévue : choisie dans la liste des prestations (Main d'œuvre), ou écrite. */
+          var LAB = null, lq = $('wzLq'), lr = $('wzLr'), ls = $('wzLs');
+          var drawSel = function () { ls.innerHTML = WL.map(function (x, i) { return '<span class="wz-lab-it"><b>' + esc(x.name) + '</b>' + (money() && x.price ? ' · ' + a.fmt(x.price) + ' F' : '') + '<button type="button" data-rm="' + i + '" aria-label="Retirer">×</button></span>'; }).join(''); ls.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { WL.splice(+b.dataset.rm, 1); drawSel(); }; }); };
+          var drawL = function () {
+            var qq = lq.value.trim().toLowerCase(); if (qq.length < 2) { lr.hidden = true; return; }
+            if (!LAB) { lr.hidden = false; lr.innerHTML = '<div class="empty">Recherche…</div>'; labors().then(function (l) { LAB = l || []; drawL(); }); return; }
+            var l = LAB.filter(function (x) { return String(x.name || '').toLowerCase().indexOf(qq) >= 0; }).slice(0, 8); lr.hidden = false;
+            lr.innerHTML = l.map(function (x, i) { return '<button type="button" class="item" data-li="' + i + '"><span class="grow">' + esc(x.name) + '<div class="small muted">' + esc(x.cat || '') + '</div></span>' + (money() && x.price ? '<b>' + a.fmt(x.price) + ' F</b>' : '') + '</button>'; }).join('') +
+              '<button type="button" class="item" data-free="1"><span class="grow">➕ « ' + esc(lq.value.trim()) + ' »<div class="small muted">Ajouter cette prestation telle quelle</div></span></button>';
+            var add = function (x) { WL.push(x); lq.value = ''; lr.hidden = true; drawSel(); };
+            lr.querySelectorAll('[data-li]').forEach(function (b) { b.onclick = function () { var x = l[+b.dataset.li]; add(clean({ k: uid(), lid: x.id, name: x.name, cat: x.cat || '', qty: 1, price: x.price || 0, mech: [] })); }; });
+            lr.querySelector('[data-free]').onclick = function () { add({ k: uid(), name: lq.value.trim(), qty: 1, price: 0, mech: [] }); };
+          };
+          if (lq) lq.oninput = drawL;
           var go = function (n) { cur = n; paint(); };
           var stop = function () { while (ovs.length) { var o = ovs.pop(); if (O) O.done(o); } };
           var next = function () {
@@ -410,7 +425,7 @@
             return b0.commit().then(function () { a.log('atelier', a.myName() + ' a modifié ' + r.no); done(r.id); }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
           }
           window.SU_NEXTNO('OR-', 'or-' + new Date().getFullYear()).then(function (no) {
-            var d = Object.assign(up, { no: no, status: 'attente', flow: 1, steps: { accueil: { at: Date.now(), by: a.S.email, byName: a.myName() } }, parts: [], labor: [], company: up.company || 'SA', createdAt: Date.now(), by: a.S.email, byName: a.myName(), history: [{ st: 'attente', at: Date.now(), by: a.S.email }] });
+            var d = Object.assign(up, { no: no, status: 'attente', flow: 1, steps: { accueil: { at: Date.now(), by: a.S.email, byName: a.myName() } }, parts: [], labor: WL.slice(), company: up.company || 'SA', createdAt: Date.now(), by: a.S.email, byName: a.myName(), history: [{ st: 'attente', at: Date.now(), by: a.S.email }] });
             if (r.rdvId) d.rdvId = r.rdvId;
             var b = a.db.batch(), ref = a.db.collection('repairs').doc();
             b.set(ref, d); b.set(a.db.collection('vehicles').doc(pk), veh, { merge: true }); b.set(a.db.collection('jobs').doc(ref.id), jobOf(d));

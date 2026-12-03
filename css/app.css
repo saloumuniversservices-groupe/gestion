@@ -1412,3 +1412,7 @@ html[data-theme=dark] .content .topbar{filter:invert(1) hue-rotate(180deg)}
 .wz-bar .btn{flex:1;height:50px;font-size:16px;max-width:360px;margin:0 auto}
 .wz-bar .wz-back{background:#fff;border:1.5px solid #cfd6ca;color:var(--vert)}
 html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
+.wz-lab{display:flex;flex-wrap:wrap;gap:8px}
+.wz-lab:empty{display:none}
+.wz-lab-it{display:inline-flex;align-items:center;gap:6px;padding:6px 6px 6px 12px;border-radius:20px;background:#eef6ea;border:1px solid #cfe3c7;font-size:14px}
+.wz-lab-it button{border:0;background:#fff;border-radius:50%;width:24px;height:24px;font-size:16px;line-height:1;cursor:pointer;color:#c1502a}
