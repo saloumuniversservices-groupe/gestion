@@ -1096,13 +1096,13 @@
   function viewVehicles(openId) {
     var a = A(), esc = a.esc, q = '';
     a.shell('atelier', '<div class="stack">' + nav('vehicules') + '<div class="head"><div><h1>Véhicules</h1><div class="muted">Les véhicules des clients, avec leurs passages à l\'atelier.</div></div>' + (canWork() || money() ? '<button class="btn" id="veN">' + a.I.plus + 'Ajouter un véhicule</button>' : '') + '</div>' +
-      '<label class="search">' + a.I.search + '<input id="veQ" type="search" placeholder="Immatriculation, modèle, propriétaire" aria-label="Rechercher un véhicule"></label><div class="card" id="veL"><div class="empty">Chargement…</div></div></div>');
+      '<label class="search">' + a.I.search + '<input id="veQ" type="search" placeholder="Immatriculation, modèle, propriétaire, chauffeur" aria-label="Rechercher un véhicule"></label><div class="card" id="veL"><div class="empty">Chargement…</div></div></div>');
     var V = [], R = [];
     var draw = function () {
       var pass = {}, last = {}; R.forEach(function (r) { var k = r.vehicleId || plateN(r.plate); pass[k] = (pass[k] || 0) + 1; var d = r.dateIn || (r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 10) : ''); if (!last[k] || d > last[k]) last[k] = d; });
-      var qq = q.toLowerCase(), l = V.filter(function (v) { return !qq || [v.plate, v.brand, v.model, v.clientName, v.phone].join(' ').toLowerCase().indexOf(qq) >= 0; });
+      var qq = q.toLowerCase(), l = V.filter(function (v) { return !qq || [v.plate, v.brand, v.model, v.clientName, v.phone, v.driverName, v.driverPhone].join(' ').toLowerCase().indexOf(qq) >= 0; });
       document.getElementById('veL').innerHTML = l.length ? '<div class="at-scroll"><table class="at-tb"><thead><tr><th>Immatriculation</th><th>Véhicule</th><th>Propriétaire</th><th class="r">Kilométrage</th><th class="r">Passages</th><th>Dernière visite</th></tr></thead><tbody>' + l.map(function (v) {
-        return '<tr data-v="' + esc(v.id) + '" class="at-click"><td><span class="plate">' + esc(v.plate || v.id) + '</span></td><td>' + esc([v.brand, v.model].filter(Boolean).join(' ') + (v.year ? ' (' + v.year + ')' : '')) + '<div class="small muted">' + esc([v.fuel, v.engine].filter(Boolean).join(' · ')) + '</div></td><td>' + esc(v.clientName || '') + '<div class="small muted">' + esc(v.phone || '') + '</div></td><td class="r">' + (v.km ? a.fmt(v.km) + ' km' : '—') + '</td><td class="r">' + (pass[v.id] || 0) + '</td><td>' + (last[v.id] ? fr(last[v.id]) : '—') + '</td></tr>';
+        return '<tr data-v="' + esc(v.id) + '" class="at-click"><td><span class="plate">' + esc(v.plate || v.id) + '</span></td><td>' + esc([v.brand, v.model].filter(Boolean).join(' ') + (v.year ? ' (' + v.year + ')' : '')) + '<div class="small muted">' + esc([v.fuel, v.engine].filter(Boolean).join(' · ')) + '</div></td><td>' + esc(v.clientName || '') + '<div class="small muted">' + esc(v.phone || '') + '</div>' + (v.driverName ? '<div class="small muted">Chauffeur : ' + esc(v.driverName + (v.driverPhone ? ' ' + v.driverPhone : '')) + '</div>' : '') + '</td><td class="r">' + (v.km ? a.fmt(v.km) + ' km' : '—') + '</td><td class="r">' + (pass[v.id] || 0) + '</td><td>' + (last[v.id] ? fr(last[v.id]) : '—') + '</td></tr>';
       }).join('') + '</tbody></table></div>' : '<div class="empty">Aucun véhicule.</div>';
       document.querySelectorAll('#veL [data-v]').forEach(function (t) { t.onclick = function () { vehicleSheet(V.filter(function (v) { return v.id === t.dataset.v; })[0], R); }; });
     };
@@ -1124,6 +1124,7 @@
       '<div class="grid2f">' + f('wY', 'Année', v.year || '', ' type="number" inputmode="numeric"') + '<label class="field"><span>Carburant</span><select class="input" id="wF">' + FUELS.map(function (x) { return '<option value="' + x + '"' + (x === (v.fuel || '') ? ' selected' : '') + '>' + (x || 'Non précisé') + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="grid2f">' + f('wV', 'Numéro de châssis (VIN)', v.vin, ' maxlength="17" style="text-transform:uppercase"') + f('wG', 'Motorisation', v.engine, ' maxlength="40"') + '</div>' +
       '<div class="at-sec">Propriétaire</div><div class="grid2f">' + f('wC', 'Nom *', v.clientName, ' maxlength="80"') + f('wT', 'Téléphone', v.phone, ' type="tel" maxlength="25"') + '</div>' +
+      '<div class="at-sec">Chauffeur <span class="muted small">(s\'il conduit la voiture à la place du propriétaire)</span></div><div class="grid2f">' + f('wDn', 'Nom du chauffeur', v.driverName, ' maxlength="60"') + f('wDp', 'Téléphone du chauffeur', v.driverPhone, ' type="tel" maxlength="25"') + '</div>' +
       ((canWork() || money()) ? '<button class="btn full" id="wGo">Enregistrer</button>' : '') +
       (hist.length ? '<div class="card"><div class="card-h">Passages à l\'atelier <span class="muted small">' + hist.length + '</span></div><div class="list">' + hist.map(function (r) { return '<a class="item" href="#/atelier/' + esc(r.id) + '"><span class="grow"><b>' + esc(r.no || '') + '</b> · ' + fr(r.dateIn || new Date(r.createdAt || 0).toISOString().slice(0, 10)) + '<div class="small muted ellipsis">' + esc(r.complaint || r.works || '') + '</div></span><span class="badge st-' + stOf(r) + '">' + STL[stOf(r)] + '</span></a>'; }).join('') + '</div></div>' : '') +
       '<button class="btn ghost full" id="wOk">Fermer</button>',
@@ -1133,6 +1134,7 @@
           var $ = function (i) { return el.querySelector('#' + i).value.trim(); }, plate = (isNew ? $('wP') : (v.plate || v.id)).toUpperCase(), pk = plateN(plate), vin = $('wV').toUpperCase().replace(/[^A-Z0-9]/g, '');
           if (pk.length < 4) return a.toast('Écrivez l\'immatriculation'); if ($('wC').length < 2) return a.toast('Écrivez le propriétaire'); if (vin && vin.length !== 17) return a.toast('Le VIN doit avoir 17 caractères (ou laissez vide)');
           var d = clean({ plate: plate, brand: $('wB'), model: $('wM'), year: +$('wY') || '', fuel: el.querySelector('#wF').value, vin: vin, engine: $('wG'), km: +$('wK') || '', clientName: $('wC'), phone: $('wT'), clientKey: keyOf($('wT')), updatedAt: Date.now() });
+          d.driverName = $('wDn'); d.driverPhone = $('wDp'); /* gardés même vides : on peut effacer le chauffeur */
           a.db.collection('vehicles').doc(pk).set(d, { merge: true }).then(function () { close(); a.toast('Véhicule enregistré'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });

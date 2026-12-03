@@ -1325,3 +1325,45 @@ html,body{overscroll-behavior-y:none}
    sur téléphone ils passent à la ligne au lieu d'être coupés. */
 .head>.row{flex-wrap:wrap}
 .head>.row>.btn{flex:none;white-space:nowrap}
+/* Recherche de tout le logiciel (js/recherche.js) : petit filtre « Tout ▾ » choisi avant d'écrire,
+   résultats rangés par rubrique, et les quatre petits boutons d'une facture (PDF, Imprimer, WhatsApp, Partager). */
+.gs-in{cursor:text}
+.gs-flt{display:flex;align-items:center;gap:3px;flex:none;height:26px;margin-left:-4px;padding:0 7px 0 9px;border:1px solid #d5e4cd;border-radius:7px;background:#eef4ea;color:var(--vert);font:600 13px/1 inherit;font-family:inherit;white-space:nowrap;cursor:pointer}
+.gs-flt svg{width:12px!important;height:12px!important;color:currentColor!important}
+.gs-flt.on{background:var(--vert);border-color:var(--vert);color:#fff}
+.content:has(.db-top) .gs-flt:not(.on){background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.35);color:#fff}
+.content:has(.db-top) .gs:focus-within .gs-flt:not(.on){background:#eef4ea;border-color:#d5e4cd;color:var(--vert)}
+.gs-menu{position:absolute;top:44px;left:0;width:220px;background:#fff;border:1px solid var(--trait);border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.14);overflow:hidden;z-index:51;color:var(--encre)}
+.gs-menu button{display:flex;justify-content:space-between;align-items:center;width:100%;padding:10px 14px;border:0;border-bottom:1px solid var(--trait2);background:#fff;font:inherit;font-size:15px;color:var(--encre);text-align:left;cursor:pointer}
+.gs-menu button:last-child{border-bottom:0}
+.gs-menu button:hover{background:var(--vert-clair)}
+.gs-menu button.on{background:#eef6ea;color:var(--vert);font-weight:700}
+.gs-grp{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px 4px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#5a6156;border-top:1px solid var(--trait2)}
+.gs-grp:first-child{border-top:0}
+.gs-res .gs-grp span{color:#5a6156;font-weight:700}
+.gs-grp b{font-weight:700;opacity:.75;margin-left:2px}
+.gs-grp button,.gs-hint button,.gs-link{border:0;background:none;color:var(--vert);font:inherit;font-size:13px;font-weight:700;letter-spacing:0;text-transform:none;cursor:pointer;padding:4px 0}
+.gs-res a .gs-ic{width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex:none;background:#e8f3e4}
+.gs-res a .gs-ic svg{width:17px;height:17px}
+.gs-res a .gs-v,.gs-res a .gs-r,.gs-res a .gs-m{background:#e7eefb}.gs-res a .gs-v svg,.gs-res a .gs-r svg,.gs-res a .gs-m svg{color:#2f5fa8}
+.gs-res a .gs-p{background:#f3ecfb}.gs-res a .gs-p svg{color:#6b3fa0}
+.gs-res a .gs-f,.gs-res a .gs-o,.gs-res a .gs-d{background:#fdf1e4}.gs-res a .gs-f svg,.gs-res a .gs-o svg,.gs-res a .gs-d svg{color:#9a4b0b}
+.gs-res a .gs-e,.gs-res a .gs-s,.gs-res a .gs-ch{background:#eef0ea}.gs-res a .gs-e svg,.gs-res a .gs-s svg,.gs-res a .gs-ch svg{color:#4b5546}
+.gs-res .gs-pl{font-size:11px;padding:2px 5px;margin-right:6px;vertical-align:1px}
+.gs-res .grow{min-width:0}
+.gs-hint{padding:12px 14px;font-size:14px;color:#3d4a3a;line-height:1.45}
+.gs-plus{display:block;width:100%;padding:12px;border:0;border-top:1px solid var(--trait2);background:#f7faf5;color:var(--vert);font:inherit;font-weight:700;cursor:pointer}
+.doc-bar{display:grid;grid-template-columns:repeat(4,max-content);gap:8px;margin:12px 0 6px}
+.doc-bar button{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:34px;padding:0 12px;border-radius:20px;border:1px solid #cfe3c7;background:#f4faf1;color:var(--vert);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+@media (max-width:480px){.doc-bar{grid-template-columns:repeat(4,1fr);gap:6px}.doc-bar button{flex-direction:column;gap:3px;height:52px;padding:0 4px;border-radius:12px;font-size:12px}}
+.doc-bar button:hover{background:#e8f3e2}
+.doc-bar button.doc-wa{background:#e9f8ee;border-color:#bfe8cc;color:#128c4a}
+.doc-bar button.wait{opacity:.55;cursor:progress}
+html[data-theme=dark] .content:has(.db-top) .topbar .gs-menu{filter:invert(1) hue-rotate(180deg)}
+@media (max-width:900px){
+  .gs-flt{display:none}
+  .gs:focus-within .gs-flt{display:flex}
+  .gs:focus-within .gs-in>svg{display:none}
+  .gs-menu{position:fixed;top:calc(env(safe-area-inset-top) + 56px);left:8px;width:min(240px,calc(100vw - 16px));z-index:23}
+  .gs-menu button{padding:12px 16px}
+}

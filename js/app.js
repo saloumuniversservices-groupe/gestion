@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '296'; window.SU_V = APP_V;
+  var APP_V = '297'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -572,7 +572,7 @@
       '<span class="m-brand"><img src="img/logo-su.png" alt="Logo SU"><b>SUNS Groupe</b></span>' +
       ((location.hash.replace(/^#\/?/, '') || 'accueil') !== 'accueil' ? '<button type="button" class="go-back" id="goBack" aria-label="Retour à la page d\'avant"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Retour</span></button>' : '') +
       '<div class="crumb">' + crumb + '</div>' +
-      (roleIn(['comptable', 'atelier']) ? '<div class="gs"><label class="gs-in">' + I.search + '<input id="gsq" type="search" autocomplete="off" placeholder="Client ou véhicule : nom, téléphone, matricule, VIN" aria-label="Chercher un client ou un véhicule"></label><div class="gs-res" id="gsr" hidden></div></div>' : '') +
+      (window.SU_FIND ? window.SU_FIND.html() : '') + /* recherche de tout le logiciel, avec son filtre (js/recherche.js) */
       '<div class="top-right">' +
       (window.SU_PUSH ? window.SU_PUSH.tbHtml() : '') +
       (roleIn(MENU_ROLES.caisse) ? '<a class="tb-pos" href="#/caisse" title="Ouvrir la caisse pour vendre">' + TB.calc + '<span>Caisse</span></a>' : '') +
@@ -616,7 +616,7 @@
       sd.addEventListener('scroll', function () { try { sessionStorage.setItem('su_side', sd.scrollTop); } catch (e) {} }, { passive: true });
     }
     bindTop();
-    bindGlobalSearch();
+    if (window.SU_FIND) window.SU_FIND.bind();
     banner();
     watchOrderCount(); if (window.SU_ECH) window.SU_ECH.paintCount(); if (window.SU_PUSH) window.SU_PUSH.paintTb();
     chipRows();
@@ -999,63 +999,6 @@
       el.innerHTML = rows.join('') || '<div class="empty">Aucune action pour le moment.</div>';
     }, function () {}));
     if (window.SU_PURCH) window.SU_PURCH.watch(function (D) { var t = 0, n = 0; D.pur.forEach(function (x) { if (x.left > 0) { t += x.left; n++; } }); Object.keys(D.sup).forEach(function (k) { t -= D.sup[k].oldCredit || 0; }); t = Math.max(0, t); setTxt('kSupp', fmt(t) + ' F'); setTxt('kSuppSub', n + ' achat(s) non soldé(s) · Voir ›'); });
-  }
-  /* Recherche client ou véhicule (barre du haut) :
-     nom ou prénom → le client ; téléphone → directement le client ; matricule ou VIN → directement le véhicule. */
-  var GS = { t: 0, c: [], v: [] };
-  function gsLoad() {
-    if (Date.now() - GS.t < 120e3) return Promise.resolve();
-    var get = function (col) { return db.collection(col).get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
-    return Promise.all([roleIn(['comptable']) ? get('clients') : Promise.resolve([]), get('vehicles')]).then(function (r) { var C = window.SU_CLIENTS || {}; GS = { t: Date.now(), c: r[0].filter(function (c) { return !c.mergedInto; }).map(function (c) { c.name = C.personOf ? C.personOf(c) || c.name : c.name; return c; }), raw: r[0], v: r[1] }; });
-  }
-  function bindGlobalSearch() {
-    var inp = document.getElementById('gsq'), res = document.getElementById('gsr'); if (!inp) return;
-    var canC = roleIn(['comptable']), norm = function (x) { return String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
-    var digits = function (x) { var d = String(x || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; };
-    var low = function (x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
-    var cLink = function (c) { return '#/clients/' + encodeURIComponent(c.id); }, vLink = function (v) { return '#/atelier/vehicules/' + encodeURIComponent(v.id); };
-    var go = function (h) { res.hidden = true; inp.value = ''; inp.blur(); location.hash = h; };
-    var find = function () {
-      var raw = inp.value.trim(); if (raw.length < 2) return { list: [] };
-      var n = norm(raw), d = raw.replace(/\D/g, ''), q = low(raw), hits = [];
-      /* VIN : 17 caractères → directement le véhicule */
-      if (n.length === 17) { var vv = GS.v.filter(function (v) { return norm(v.vin) === n; }); if (vv.length === 1) return { direct: vLink(vv[0]), list: vv.map(function (v) { return ['v', v]; }) }; }
-      /* Téléphone → directement le client */
-      if (d.length >= 9 && d.length === raw.replace(/[\s.+-]/g, '').length) {
-        var k = digits(raw), cc = canC ? GS.raw.filter(function (c) { return c.id === k || digits(c.phone) === k; }).map(function (c) { var m = c.mergedInto || c.id; return GS.c.filter(function (x) { return x.id === m; })[0] || c; }).filter(function (c, i, l) { return l.indexOf(c) === i; }) : [], vp = GS.v.filter(function (v) { return digits(v.phone) === k; });
-        if (cc.length === 1) return { direct: cLink(cc[0]), list: [['c', cc[0]]].concat(vp.map(function (v) { return ['v', v]; })) };
-        if (!canC && vp.length === 1) return { direct: vLink(vp[0]), list: [['v', vp[0]]] };
-      }
-      /* Matricule exact → directement le véhicule */
-      var ex = GS.v.filter(function (v) { return v.id === n || norm(v.plate) === n; });
-      if (ex.length === 1 && n.length >= 4) return { direct: vLink(ex[0]), list: [['v', ex[0]]] };
-      /* Sinon : noms, prénoms, numéros, matricules et VIN qui contiennent ce qui est écrit */
-      if (canC) GS.raw.forEach(function (c0) { var c = c0.mergedInto ? GS.c.filter(function (x) { return x.id === c0.mergedInto; })[0] : GS.c.filter(function (x) { return x.id === c0.id; })[0]; if (!c || hits.some(function (h) { return h[1] === c; })) return; if (low([c0.name, c0.lastName, c0.firstName].join(' ')).indexOf(q) >= 0 || (n.length >= 4 && norm(c0.name).indexOf(n) >= 0) || (d.length >= 4 && digits(c0.phone).indexOf(d) >= 0)) hits.push(['c', c]); });
-      GS.v.forEach(function (v) { if ((n.length >= 3 && (norm(v.plate || v.id).indexOf(n) >= 0 || norm(v.vin).indexOf(n) >= 0)) || low([v.clientName, v.brand, v.model].join(' ')).indexOf(q) >= 0) hits.push(['v', v]); });
-      /* Les plus proches d'abord : le nom qui commence par ce qui est écrit (« Ou » → Ousmane), puis un mot qui commence ainsi, puis le reste. */
-      var rank = function (h) { var x = h[1], t = low(h[0] === 'c' ? [x.name, x.lastName, x.firstName].join(' ') : [x.plate || x.id, x.clientName, x.brand, x.model].join(' ')).trim(); return t.indexOf(q) === 0 ? 0 : t.split(/[\s\/,.()-]+/).some(function (w) { return w.indexOf(q) === 0; }) ? 1 : 2; };
-      hits = hits.map(function (h, i) { return [rank(h), i, h]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (r) { return r[2]; });
-      return { list: hits };
-    };
-    var draw = function () {
-      var r = find(), l = r.list.slice(0, 12);
-      if (inp.value.trim().length < 2) { res.hidden = true; return; }
-      res.innerHTML = (l.length ? l.map(function (h) {
-        var x = h[1];
-        return h[0] === 'c' ? '<a href="' + cLink(x) + '">' + I.user + '<span class="grow"><b>' + esc(x.name || '') + '</b><small>Client · ' + esc(x.phone || '') + '</small></span></a>'
-          : '<a href="' + vLink(x) + '">' + I.wrench + '<span class="grow"><b>' + esc(x.plate || x.id) + '</b> · ' + esc([x.brand, x.model].filter(Boolean).join(' ')) + '<small>Véhicule · ' + esc([x.clientName, x.vin ? 'VIN ' + x.vin : ''].filter(Boolean).join(' · ')) + '</small></span></a>';
-      }).join('') : '<div class="empty">Aucun client ni véhicule pour « ' + esc(inp.value.trim()) + ' ».</div>') + (r.direct ? '<div class="small muted gs-tip">Entrée : ouvrir directement</div>' : '');
-      res.hidden = false;
-      res.querySelectorAll('a').forEach(function (a) { a.onmousedown = function (e) { e.preventDefault(); go(a.getAttribute('href')); }; });
-    };
-    inp.onfocus = function () { gsLoad().then(draw); };
-    inp.oninput = function () { gsLoad().then(draw); };
-    inp.onkeydown = function (e) {
-      if (e.key === 'Escape') { inp.value = ''; res.hidden = true; return; }
-      if (e.key !== 'Enter') return; e.preventDefault();
-      gsLoad().then(function () { var r = find(); if (r.direct) return go(r.direct); if (r.list.length === 1) return go(r.list[0][0] === 'c' ? cLink(r.list[0][1]) : vLink(r.list[0][1])); draw(); });
-    };
-    inp.onblur = function () { setTimeout(function () { res.hidden = true; }, 200); };
   }
   function bindSearch() {
     var inp = document.getElementById('bigSearch'), res = document.getElementById('sRes'); if (!inp) return;

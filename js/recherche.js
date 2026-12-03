@@ -1,0 +1,274 @@
+/* Gestion SU — module recherche : la case du haut trouve tout dans le logiciel.
+   Clients, véhicules, chauffeurs, pièces, factures (nouvelles et de l'ancien logiciel), devis, réparations, personnel, fournisseurs.
+   Un petit filtre « Tout ▾ » se choisit AVANT d'écrire (comme chez MikroTik) ; il reste choisi pendant la session.
+   Chacun ne voit que ce que son rôle permet (mêmes droits que le menu et les règles de la base).
+   Une facture trouvée s'ouvre avec quatre petits boutons : PDF, Imprimer, WhatsApp, Partager. */
+(function () {
+  'use strict';
+  var A = function () { return window.SU; };
+  var CHV = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  var CAR = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14M3 13l2-6h14l2 6v4h-2.5M5.5 17H3v-4h18"/><circle cx="7.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/></svg>';
+  var DOC = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>';
+  /* Petits dessins des boutons d'une facture */
+  var B = {
+    pdf: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+    print: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7z"/></svg>',
+    wa: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2s.2-1.1.2-1.2-.2-.2-.4-.3z"/></svg>',
+    share: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>'
+  };
+
+  /* Les rubriques du filtre : clé, nom, texte de la case, ce qu'on cherche, qui peut. */
+  var GARAGE = ['atelier', 'comptable'];
+  var CATS = [
+    ['tout', 'Tout', 'Client, véhicule, pièce, facture…', ''],
+    ['c', 'Clients', 'Nom ou téléphone du client', 'les clients : nom, prénom, téléphone.', ['comptable']],
+    ['v', 'Véhicules', 'Matricule, modèle, VIN ou propriétaire', 'les véhicules : matricule, modèle, VIN, propriétaire, chauffeur.', GARAGE],
+    ['ch', 'Chauffeurs', 'Nom ou téléphone du chauffeur', 'les chauffeurs : nom ou téléphone du chauffeur d\'un véhicule.', GARAGE],
+    ['p', 'Pièces', 'Nom, référence ou code-barres', 'les pièces : nom, référence, code-barres, modèle de voiture.', ['magasinier', 'agro', 'comptable', 'vendeur', 'atelier']],
+    ['f', 'Factures', 'Numéro de facture, nom ou téléphone du client', 'les factures (nouveau et ancien logiciel) : numéro, nom ou téléphone du client.', ['comptable']],
+    ['d', 'Devis', 'Numéro du devis, client ou véhicule', 'les devis : numéro, client, véhicule.', ['comptable']],
+    ['r', 'Réparations', 'Numéro, matricule ou client', 'les réparations de l\'atelier : numéro, matricule, client.', GARAGE],
+    ['e', 'Personnel', 'Nom ou téléphone d\'une personne', 'le personnel : nom, téléphone, tâche.', 'perso'],
+    ['s', 'Fournisseurs', 'Nom ou téléphone du fournisseur', 'les fournisseurs : nom, téléphone.', ['comptable']]
+  ];
+  var catOf = function (k) { return CATS.filter(function (c) { return c[0] === k; })[0]; };
+  function allowed(c) { var a = A(); if (!c[4]) return true; if (c[4] === 'perso') return a.S.owner || a.can(GARAGE); return a.can(c[4]); }
+  function cats() { return CATS.filter(function (c) { return c[0] !== 'tout' && allowed(c); }); }
+  function cur() { var f = ''; try { f = sessionStorage.getItem('su_gs_f') || ''; } catch (e) {} var c = catOf(f); return c && (f === 'tout' || allowed(c)) ? f : 'tout'; }
+  function setCur(f) { try { sessionStorage.setItem('su_gs_f', f); } catch (e) {} }
+
+  /* ---------- Outils de texte ---------- */
+  var low = function (x) { return String(x == null ? '' : x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+  var norm = function (x) { return String(x == null ? '' : x).toUpperCase().normalize('NFD').replace(/[^A-Z0-9]/g, ''); };
+  var dig = function (x) { return String(x == null ? '' : x).replace(/\D/g, ''); };
+  var full = function (x) { var d = dig(x); if (d.length === 9) d = '221' + d; return d; };
+  var pretty = function (p) { var d = dig(p); if (d.length === 12 && d.indexOf('221') === 0) d = d.slice(3); return d.length === 9 ? d.replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4') : String(p || ''); };
+  var frDay = function (k) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(k || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+  var frMs = function (t) { if (!t) return ''; var d = t instanceof Date ? t : new Date(t); return isNaN(d) ? '' : new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Africa/Dakar' }).format(d); };
+  /* Le plus proche d'abord : le texte commence par ce qui est écrit (0), un mot commence ainsi (1), sinon (2). */
+  var rank = function (t, q) { t = low(t).trim(); return t.indexOf(q) === 0 ? 0 : t.split(/[\s\/,.()_-]+/).some(function (w) { return w.indexOf(q) === 0; }) ? 1 : 2; };
+
+  /* ---------- Les données : lues une seule fois, puis gardées ---------- */
+  var D = { who: null }, T = {}, subs = {}, asked = {}, onData = null;
+  var changed = function () { if (onData) onData(); };
+  function getCol(q) { return q.get().then(function (s) { var l = []; s.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); }
+  function fresh(k, ms) { if (Date.now() - (T[k] || 0) < ms) return false; T[k] = Date.now(); return true; }
+  function keep(k, mk, put) { if (subs[k]) return; subs[k] = 1; mk().onSnapshot(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); put(l); changed(); }, function () { subs[k] = 0; }); }
+  function load() {
+    var a = A(), db = a.db, ok = function (k) { return allowed(catOf(k)); }, jobs = [];
+    /* Autre personne connectée sur le même appareil : on oublie tout ce qui a été lu pour la précédente. */
+    if (D.who !== a.S.email) { D = { who: a.S.email, c: [], craw: [], v: [], p: [], q: [], s: [], m: [], st: [], r: [], sales: [], byNo: {} }; T = {}; subs = {}; asked = {}; }
+    if ((ok('c') || ok('v') || ok('f')) && fresh('cv', 120e3)) jobs.push(Promise.all([ok('c') ? getCol(db.collection('clients')) : Promise.resolve([]), ok('v') ? getCol(db.collection('vehicles')) : Promise.resolve([])]).then(function (r) {
+      var C = window.SU_CLIENTS || {}; D.craw = r[0]; D.c = r[0].filter(function (c) { return !c.mergedInto; }).map(function (c) { c.name = C.personOf ? C.personOf(c) || c.name : c.name; return c; }); D.v = r[1];
+    }));
+    if (ok('p') && window.SU_DATA) keep('p', function () { return window.SU_DATA.products; }, function (l) { D.p = l.filter(function (p) { return !p.hasVariants; }); });
+    if (ok('d')) keep('d', function () { return a.live('quotes'); }, function (l) { D.q = l; });
+    if (ok('s')) keep('s', function () { return a.live('suppliers'); }, function (l) { D.s = l; });
+    if (a.can(GARAGE)) keep('m', function () { return a.live('mechanics'); }, function (l) { D.m = l; });
+    if (a.S.owner && fresh('st', 300e3)) jobs.push(getCol(db.collection('staff')).then(function (l) { D.st = l; }));
+    if (ok('r') && fresh('r', 120e3)) jobs.push(getCol(db.collection('repairs').orderBy('createdAt', 'desc').limit(600)).then(function (l) { D.r = l; }));
+    if (ok('f') && fresh('f', 120e3)) jobs.push(getCol(db.collection('sales').orderBy('day', 'desc').limit(400)).then(function (l) { D.sales = l; }));
+    return jobs.length ? Promise.all(jobs).then(changed) : Promise.resolve();
+  }
+  /* Une facture plus ancienne que les 400 dernières : on la cherche par le début de son numéro. */
+  function byNumber(raw) {
+    var u = String(raw || '').toUpperCase().replace(/\s+/g, ''); if (u.length < 4 || !/\d{2}/.test(u) || asked[u] || !allowed(catOf('f'))) return;
+    asked[u] = 1; getCol(A().db.collection('sales').where('no', '>=', u).where('no', '<=', u + '\uf8ff').limit(10)).then(function (l) { if (!l.length) return; l.forEach(function (s) { D.byNo[s.id] = s; }); changed(); });
+  }
+
+  /* ---------- Chercher ---------- */
+  var ico = function (k) { var I = A().I; return { c: I.user, v: CAR, ch: I.user, p: I.cube, f: DOC, o: DOC, d: DOC, r: I.wrench, e: I.team, m: I.wrench, s: I.truck }[k] || I.search; };
+  var row = function (k, b, small, extra) { var e = A().esc; return '<span class="gs-ic gs-' + k + '">' + ico(k) + '</span><span class="grow"><b>' + b + '</b><small>' + e(small) + '</small></span>' + (extra || ''); };
+  var plateTag = function (p) { return '<span class="plate gs-pl">' + A().esc(p) + '</span>'; };
+  var stockTxt = function (p) { var S = window.SU_STOCK, sites = (S && S.SITES) || []; return sites.map(function (s) { var n = p.stock && typeof p.stock[s] === 'number' ? p.stock[s] : null; return n === null ? '' : s + ' ' + A().fmt(n); }).filter(Boolean).join(' · '); };
+  var QST = { attente: 'en attente', accepte: 'accepté', vendu: 'transformé en vente', refuse: 'refusé', ancien: 'à trier', nonexec: 'non exécuté' };
+  var RST = { attente: 'en attente', encours: 'en cours', terminee: 'terminée', facturee: 'facturée', annulee: 'annulée', reception: 'en attente', diagnostic: 'en cours', reparation: 'en cours', prete: 'terminée', livree: 'facturée' };
+  var PAYL = { especes: 'espèces', wave: 'Wave', om: 'Orange Money', credit: 'à crédit', virement: 'virement', cheque: 'chèque', echange: 'échange', livraison: 'à la livraison' };
+
+  /* Renvoie les résultats d'une rubrique : [rang, date, html, action]. */
+  function hitsOf(k, raw, wide) {
+    var a = A(), esc = a.esc, fmt = a.fmt, q = low(raw), n = norm(raw), d = dig(raw), out = [], has = function (t) { return low(t).indexOf(q) >= 0; };
+    var phoneHit = function (p) { return d.length >= 4 && d.length >= raw.replace(/[\s.+-]/g, '').length - 1 && dig(p).indexOf(d) >= 0; };
+    var cLink = function (id) { return '#/clients/' + encodeURIComponent(id); }, vLink = function (id) { return '#/atelier/vehicules/' + encodeURIComponent(id); };
+    if (k === 'c') {
+      var seen = {};
+      D.craw.forEach(function (c0) {
+        var id = c0.mergedInto || c0.id; if (seen[id]) return; var c = c0.mergedInto ? D.c.filter(function (x) { return x.id === id; })[0] : c0; if (!c) return;
+        if (!(has([c0.name, c0.lastName, c0.firstName].join(' ')) || (n.length >= 4 && norm(c0.name).indexOf(n) >= 0) || phoneHit(c0.phone) || phoneHit(c0.id))) return; seen[id] = 1;
+        var nv = D.v.filter(function (v) { return v.clientKey === id; }).length, nh = (c.hist || []).length;
+        out.push([phoneHit(c0.phone) ? 0 : rank([c.name, c0.lastName, c0.firstName].join(' '), q), 0, row('c', esc(c.name || 'Client'), [pretty(c.phone || id), nv ? nv + ' véhicule' + (nv > 1 ? 's' : '') : '', nh ? nh + ' achat' + (nh > 1 ? 's' : '') + ' (ancien logiciel)' : ''].filter(Boolean).join(' · ')), cLink(id)]);
+      });
+    }
+    if (k === 'v') D.v.forEach(function (v) {
+      if (!((n.length >= 3 && (norm(v.plate || v.id).indexOf(n) >= 0 || norm(v.vin).indexOf(n) >= 0)) || has([v.clientName, v.brand, v.model, v.driverName].join(' ')) || phoneHit(v.phone) || phoneHit(v.driverPhone))) return;
+      out.push([norm(v.plate || v.id) === n ? 0 : rank([v.plate || v.id, v.clientName, v.brand, v.model].join(' '), q), v.updatedAt || 0, row('v', plateTag(v.plate || v.id) + esc([v.brand, v.model].filter(Boolean).join(' ') || 'Véhicule'), [v.clientName ? 'Propriétaire : ' + v.clientName : '', v.driverName ? 'Chauffeur : ' + v.driverName + (v.driverPhone ? ' ' + pretty(v.driverPhone) : '') : '', v.vin ? 'VIN ' + v.vin : ''].filter(Boolean).join(' · ')), vLink(v.id)]);
+    });
+    if (k === 'ch') D.v.forEach(function (v) {
+      if (!v.driverName && !v.driverPhone) return; if (!(has(v.driverName) || phoneHit(v.driverPhone))) return;
+      out.push([rank(v.driverName, q), 0, row('ch', esc(v.driverName || 'Chauffeur'), ['Chauffeur' + (v.driverPhone ? ' · ' + pretty(v.driverPhone) : ''), (v.plate || v.id) + ' ' + [v.brand, v.model].filter(Boolean).join(' '), v.clientName ? 'propriétaire ' + v.clientName : ''].filter(Boolean).join(' · ')), vLink(v.id)]);
+    });
+    if (k === 'p') D.p.forEach(function (p) {
+      if (!(has([p.name, p.ref, p.barcode, p.family, (p.models || []).join(' ')].join(' ')) || (n.length >= 3 && norm(p.ref).indexOf(n) >= 0) || (p.barcode && String(p.barcode) === raw))) return;
+      out.push([String(p.barcode || '') === raw || norm(p.ref) === n ? 0 : rank(p.name, q), 0, row('p', esc(p.name || 'Pièce'), [p.ref ? 'Réf. ' + p.ref : '', stockTxt(p), p.price ? fmt(p.price) + ' F' : ''].filter(Boolean).join(' · ')), function () { openProduct(p); }]);
+    });
+    if (k === 'f') {
+      var seenS = {}, nums = n.length >= 2 && /\d/.test(n);
+      D.sales.concat(Object.keys(D.byNo).map(function (id) { return D.byNo[id]; })).forEach(function (s) {
+        if (seenS[s.id]) return; seenS[s.id] = 1; var cl = s.client || {};
+        if (!((nums && norm(s.no).indexOf(n) >= 0) || (q.length >= 3 && has(cl.name)) || (d.length >= 6 && phoneHit(cl.phone)))) return;
+        var st = s.status === 'annulee' ? 'annulée' : PAYL[s.pay] || s.pay || '';
+        out.push([norm(s.no) === n ? 0 : 1, s.day || '', row('f', esc(s.no || 'Vente') + ' · ' + fmt(s.total || 0) + ' F', [frDay(s.day), cl.name || 'Client au comptoir', st].filter(Boolean).join(' · ')), function () { saleSheet(s); }]);
+      });
+      /* Factures de l'ancien logiciel (gardées dans la fiche de chaque client) */
+      var byName = wide && q.length >= 3;
+      D.c.forEach(function (c) {
+        var mine = byName && rank(c.name, q) < 2; (c.hist || []).forEach(function (h) {
+          if (!((nums && n.length >= 3 && norm(h.n).indexOf(n) >= 0) || mine)) return;
+          var p = String(h.d || '').split('/'), day = p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : '';
+          out.push([norm(h.n) === n ? 0 : 1, day, row('o', esc(h.n) + ' · ' + fmt(h.t || 0) + ' F', [h.d, c.name, h.r > 0 ? 'reste ' + fmt(h.r) + ' F' : 'payée', 'ancien logiciel'].filter(Boolean).join(' · ')), function () { oldSheet(h.n, h.d); }]);
+        });
+      });
+    }
+    if (k === 'd') D.q.forEach(function (x) {
+      var cl = x.client || {}; if (!((n.length >= 2 && /\d/.test(n) && norm(x.no).indexOf(n) >= 0) || has([cl.name, x.vehicle].join(' ')) || phoneHit(cl.phone))) return;
+      var t = x.oldAt || (a.toDate(x.at) || 0);
+      out.push([norm(x.no) === n ? 0 : rank(cl.name, q), t ? +t : 0, row('d', esc(x.no || 'Devis') + ' · ' + fmt(x.total || 0) + ' F', [frMs(t), cl.name, x.vehicle, QST[x.status] || ''].filter(Boolean).join(' · ')), '#/devis/' + encodeURIComponent(x.id)]);
+    });
+    if (k === 'r') D.r.forEach(function (r) {
+      if (!((n.length >= 3 && (norm(r.no).indexOf(n) >= 0 || norm(r.plate).indexOf(n) >= 0)) || has([r.clientName, r.brand, r.model].join(' ')) || phoneHit(r.phone))) return;
+      out.push([norm(r.plate) === n || norm(r.no) === n ? 0 : rank([r.plate, r.clientName].join(' '), q), r.createdAt || 0, row('r', (r.plate ? plateTag(r.plate) : '') + esc(r.no || 'Réparation'), [r.dateIn ? frDay(r.dateIn) : frMs(r.createdAt), r.clientName, [r.brand, r.model].filter(Boolean).join(' '), RST[r.status] || ''].filter(Boolean).join(' · ')), '#/atelier/' + encodeURIComponent(r.id)]);
+    });
+    if (k === 'e') {
+      var R = a.ROLES || {};
+      D.st.forEach(function (s) { if (!(has([s.name, s.email, (R[s.role] || {}).label].join(' ')) || phoneHit(s.email) || phoneHit(s.phone))) return; out.push([rank(s.name || s.email, q), 0, row('e', esc(s.name || s.email || ''), [(R[s.role] || {}).label, /^\+?\d+$/.test(s.email || '') ? pretty(s.email) : s.email, s.status !== 'actif' ? 'invitation en attente' : ''].filter(Boolean).join(' · ')), '#/equipe']); });
+      D.m.forEach(function (m) { if (!(has([m.name, m.specialty].join(' ')) || phoneHit(m.phone))) return; out.push([rank(m.name, q), 0, row('m', esc(m.name || ''), ['Intervenant de l\'atelier', m.specialty, m.phone ? pretty(m.phone) : '', m.active === false ? 'inactif' : ''].filter(Boolean).join(' · ')), '#/atelier/intervenants']); });
+    }
+    if (k === 's') D.s.forEach(function (s) { if (!(has([s.name, s.city, s.contact].join(' ')) || phoneHit(s.phone))) return; out.push([rank(s.name, q), 0, row('s', esc(s.name || 'Fournisseur'), ['Fournisseur', s.phone ? pretty(s.phone) : 'pas de téléphone'].join(' · ')), '#/achats/f/' + encodeURIComponent(s.id)]); });
+    return out.map(function (h, i) { return [h[0], h[1], i, h[2], h[3]]; }).sort(function (x, y) { return x[0] - y[0] || (x[1] > y[1] ? -1 : x[1] < y[1] ? 1 : 0) || x[2] - y[2]; }).map(function (h) { return [h[3], h[4]]; });
+  }
+  /* Entrée : ouvrir directement quand il n'y a pas de doute (téléphone, matricule, VIN, numéro de facture). */
+  function direct(f, raw) {
+    var n = norm(raw), d = dig(raw), on = function (k) { return (f === 'tout' || f === k) && allowed(catOf(k)); };
+    if (on('v') && n.length === 17) { var vv = D.v.filter(function (v) { return norm(v.vin) === n; }); if (vv.length === 1) return '#/atelier/vehicules/' + encodeURIComponent(vv[0].id); }
+    if (d.length >= 9 && d.length === raw.replace(/[\s.+-]/g, '').length) {
+      var k = full(raw);
+      if (on('c')) { var cc = D.craw.filter(function (c) { return c.id === k || full(c.phone) === k; }).map(function (c) { return c.mergedInto || c.id; }).filter(function (x, i, l) { return l.indexOf(x) === i; }); if (cc.length === 1) return '#/clients/' + encodeURIComponent(cc[0]); }
+      if (on('v') && !on('c')) { var vp = D.v.filter(function (v) { return full(v.phone) === k || full(v.driverPhone) === k; }); if (vp.length === 1) return '#/atelier/vehicules/' + encodeURIComponent(vp[0].id); }
+    }
+    if (on('v') && n.length >= 4) { var ex = D.v.filter(function (v) { return v.id === n || norm(v.plate) === n; }); if (ex.length === 1) return '#/atelier/vehicules/' + encodeURIComponent(ex[0].id); }
+    if (on('f') && n.length >= 4) { var s = D.sales.concat(Object.keys(D.byNo).map(function (id) { return D.byNo[id]; })).filter(function (x) { return norm(x.no) === n; })[0]; if (s) return function () { saleSheet(s); }; }
+    return null;
+  }
+
+  /* ---------- Ouvrir ---------- */
+  function openProduct(p) {
+    var a = A(); if (a.can(['magasinier', 'agro', 'comptable'])) { location.hash = '#/stock/' + encodeURIComponent(p.id); return; }
+    var esc = a.esc, S = window.SU_STOCK, sites = (S && S.SITES) || [];
+    a.sheet('<h2>' + esc(p.name || 'Pièce') + '</h2><div class="small muted">' + esc([p.ref ? 'Réf. ' + p.ref : '', p.barcode ? 'code ' + p.barcode : ''].filter(Boolean).join(' · ')) + '</div>' +
+      '<div class="card list" style="margin-top:10px">' + (p.price ? '<div class="item"><span class="grow">Prix de vente</span><b>' + a.fmt(p.price) + ' F</b></div>' : '') +
+      sites.map(function (s) { var n = p.stock && typeof p.stock[s] === 'number' ? p.stock[s] : null; return '<div class="item"><span class="grow">' + esc(s) + '</span><b>' + (n === null ? '—' : a.fmt(n)) + '</b></div>'; }).join('') + '</div>' +
+      ((p.models || []).length ? '<div class="small muted">Pour : ' + esc(p.models.join(', ')) + '</div>' : ''), function () {});
+  }
+  function oldSheet(ref, dd) {
+    var a = A(), O = window.SU_OLD, p = String(dd || '').split('/'); if (!O || p.length !== 3) return a.toast('Détail indisponible');
+    var ym = p[2] + '-' + p[1], prev = function (m) { var y = +m.slice(0, 4), k = +m.slice(5, 7) - 1; if (k < 1) { k = 12; y--; } return y + '-' + (k < 10 ? '0' : '') + k; };
+    var find = function (l) { return (l || []).filter(function (r) { return r.Ref === ref; })[0]; };
+    O.month('sales', ym).then(function (l) { var r = find(l); return r || O.month('sales', prev(ym)).then(find); })
+      .then(function (r) { if (r) O.sheet('sales', r); else a.toast('Détail de cette facture introuvable'); }).catch(function () { a.toast('Détail réservé au gérant'); });
+  }
+  /* Les quatre petits boutons d'un document : PDF, Imprimer, WhatsApp, Partager. mk() fabrique le PDF. */
+  function docBar() { return '<div class="doc-bar"><button type="button" data-doc="pdf">' + B.pdf + 'PDF</button><button type="button" data-doc="print">' + B.print + 'Imprimer</button><button type="button" class="doc-wa" data-doc="wa">' + B.wa + 'WhatsApp</button><button type="button" data-doc="share">' + B.share + 'Partager</button></div>'; }
+  function bindDocBar(el, mk, fname, msg, phone) {
+    var a = A(), D2 = window.SU_DOCS, blob = null;
+    var get = function () { return blob ? Promise.resolve(blob) : mk().then(function (b) { blob = b; return b; }); };
+    el.querySelectorAll('[data-doc]').forEach(function (b) { b.onclick = function () {
+      if (!D2) return a.toast('Mettez le logiciel à jour'); if (b.disabled) return; var w = b.dataset.doc, lab = b.innerHTML; b.disabled = true; b.classList.add('wait');
+      var end = function () { b.disabled = false; b.classList.remove('wait'); b.innerHTML = lab; };
+      get().then(function (pdf) {
+        if (w === 'pdf') { D2.saveBlob(pdf, fname); a.toast('PDF enregistré dans le téléphone'); }
+        else if (w === 'print') printPdf(pdf, fname);
+        else if (w === 'wa') return D2.share(pdf, fname, msg, phone);
+        else { var file = new File([pdf], fname, { type: 'application/pdf' }); if (navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: fname.replace(/\.pdf$/, '') }).catch(function () {}); D2.saveBlob(pdf, fname); a.toast('Ce téléphone ne sait pas partager : PDF enregistré'); }
+      }).then(end, function () { end(); a.toast('PDF impossible pour le moment, réessayez'); });
+    }; });
+  }
+  /* Imprimer : sur ordinateur, la fenêtre d'impression s'ouvre ; sur téléphone, le PDF s'ouvre (menu ⋮ › Imprimer). */
+  function printPdf(pdf, fname) {
+    var u = URL.createObjectURL(pdf), phone = /Android|iPhone|iPad/i.test(navigator.userAgent);
+    if (phone) { var w = window.open(u, '_blank'); if (!w) window.SU_DOCS.saveBlob(pdf, fname); A().toast('Le PDF s\'ouvre : menu ⋮ puis Imprimer'); setTimeout(function () { URL.revokeObjectURL(u); }, 60e3); return; }
+    var f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; f.src = u; document.body.appendChild(f);
+    f.onload = function () { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { window.open(u, '_blank'); } setTimeout(function () { f.remove(); URL.revokeObjectURL(u); }, 60e3); };
+  }
+  function saleSheet(s) {
+    var a = A(), esc = a.esc, F = function (v) { return a.fmt(Math.round(v || 0)) + ' F'; }, cl = s.client || {}, C = window.SU_COMPANY || {};
+    var msg = 'Bonjour' + (cl.name ? ' ' + cl.name : '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe');
+    a.sheet('<h2>Facture ' + esc(s.no || '') + '</h2><div class="small muted">' + esc([frDay(s.day), cl.name || 'Client au comptoir', cl.phone ? pretty(cl.phone) : '', s.byName ? 'vendu par ' + s.byName : ''].filter(Boolean).join(' · ')) + '</div>' +
+      (s.status === 'annulee' ? '<div class="note warn" style="margin-top:10px">Vente annulée' + (s.cancelReason ? ' : ' + esc(s.cancelReason) : '') + '</div>' : docBar()) +
+      '<div class="card list" style="margin-top:6px">' + (s.items || []).map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name || '') + '<div class="small muted">' + esc([i.ref, a.fmt(i.qty) + ' × ' + F(i.price)].filter(Boolean).join(' · ')) + '</div></span><b>' + F(i.qty * i.price) + '</b></div>'; }).join('') +
+      '<div class="item"><b class="grow">Total</b><b style="font-size:18px">' + F(s.total) + '</b></div><div class="item"><span class="grow">Paiement</span><span>' + esc(PAYL[s.pay] || s.pay || '') + '</span></div></div>' +
+      (s.clientKey ? '<a class="btn ghost full" id="fsC" href="#/clients/' + encodeURIComponent(s.clientKey) + '">Voir la fiche du client</a>' : ''),
+      function (el, close) {
+        var c = el.querySelector('#fsC'); if (c) c.addEventListener('click', close);
+        bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', msg, cl.phone);
+      });
+  }
+
+  /* ---------- La case du haut ---------- */
+  function html() {
+    if (!cats().length) return ''; var f = catOf(cur());
+    return '<div class="gs"><div class="gs-in"><button type="button" class="gs-flt" id="gsf" aria-haspopup="true" aria-label="Choisir où chercher">' + f[1] + CHV + '</button>' + A().I.search + '<input id="gsq" type="search" autocomplete="off" placeholder="' + A().esc(f[2]) + '" aria-label="Chercher dans le logiciel"></div>' +
+      '<div class="gs-menu" id="gsm" hidden></div><div class="gs-res" id="gsr" hidden></div></div>';
+  }
+  var outBound = false;
+  function bind() {
+    var a = A(), esc = a.esc, inp = document.getElementById('gsq'), res = document.getElementById('gsr'), fb = document.getElementById('gsf'), menu = document.getElementById('gsm'); if (!inp) return;
+    var box = inp.closest('.gs'), lim = 30, list = [], tm = null;
+    var f = function () { return cur(); };
+    var paintFlt = function () { var c = catOf(f()); fb.innerHTML = esc(c[1]) + CHV; fb.classList.toggle('on', c[0] !== 'tout'); inp.placeholder = c[2]; };
+    var go = function (h) { res.hidden = true; menu.hidden = true; if (typeof h === 'function') { inp.blur(); h(); return; } inp.value = ''; inp.blur(); location.hash = h; };
+    var draw = function () {
+      if (!menu.hidden) return; var raw = inp.value.trim(), k = f(), c = catOf(k);
+      if (raw.length < 2) { if (k !== 'tout' && document.activeElement === inp) { res.innerHTML = '<div class="gs-hint">Recherche dans ' + esc(c[3]) + '<br><button type="button" data-f="tout">Chercher partout</button></div>'; res.hidden = false; } else res.hidden = true; return; }
+      list = []; var h = '';
+      if (k === 'tout') {
+        cats().forEach(function (c2) { var l = hitsOf(c2[0], raw, false); if (!l.length) return; h += '<div class="gs-grp"><span>' + esc(c2[1]) + ' <b>' + l.length + '</b></span>' + (l.length > 3 ? '<button type="button" data-f="' + c2[0] + '">Voir les ' + l.length + ' ›</button>' : '') + '</div>' + l.slice(0, 3).map(function (x) { list.push(x); return '<a href="#" data-i="' + (list.length - 1) + '">' + x[0] + '</a>'; }).join(''); });
+      } else {
+        var l = hitsOf(k, raw, true); h = '<div class="gs-grp"><span>' + esc(c[1]) + ' <b>' + l.length + '</b></span><button type="button" data-f="tout">Chercher partout</button></div>' + l.slice(0, lim).map(function (x) { list.push(x); return '<a href="#" data-i="' + (list.length - 1) + '">' + x[0] + '</a>'; }).join('') + (l.length > lim ? '<button type="button" class="gs-plus" data-plus="1">Afficher plus (' + (l.length - lim) + ' de plus)</button>' : '');
+      }
+      var dr = direct(k, raw);
+      res.innerHTML = (list.length ? h : '<div class="empty">Rien trouvé pour « ' + esc(raw) + ' »' + (k !== 'tout' ? ' dans ' + esc(c[1].toLowerCase()) + '.<br><button type="button" class="gs-link" data-f="tout">Chercher partout</button>' : '.') + '</div>') + (dr ? '<div class="small muted gs-tip">Entrée : ouvrir directement</div>' : '');
+      res.hidden = false;
+    };
+    var soon = function () { clearTimeout(tm); tm = setTimeout(function () { byNumber(inp.value.trim()); load().then(draw); draw(); }, 170); };
+    onData = function () { if (document.getElementById('gsq') === inp && (document.activeElement === inp || !res.hidden)) draw(); };
+    var pick = function (k) { setCur(k); lim = 30; paintFlt(); menu.hidden = true; inp.focus(); load(); draw(); };
+    var openMenu = function () {
+      var k = f(); menu.innerHTML = [catOf('tout')].concat(cats()).map(function (c) { return '<button type="button" data-f="' + c[0] + '"' + (c[0] === k ? ' class="on"' : '') + '>' + esc(c[1]) + (c[0] === k ? '<span>✓</span>' : '') + '</button>'; }).join('');
+      menu.hidden = false; res.hidden = true;
+    };
+    paintFlt();
+    fb.onmousedown = function (e) { e.preventDefault(); };
+    fb.onclick = function () { if (menu.hidden) openMenu(); else { menu.hidden = true; draw(); } };
+    menu.onmousedown = function (e) { e.preventDefault(); };
+    menu.onclick = function (e) { var b = e.target.closest('[data-f]'); if (b) pick(b.dataset.f); };
+    res.onmousedown = function (e) { if (e.target.closest('a,button')) e.preventDefault(); };
+    res.onclick = function (e) {
+      var t = e.target.closest('[data-i],[data-f],[data-plus]'); if (!t) return; e.preventDefault();
+      if (t.dataset.f) { setCur(t.dataset.f); lim = 30; paintFlt(); inp.focus(); load(); draw(); return; }
+      if (t.dataset.plus) { lim += 30; draw(); return; }
+      var x = list[+t.dataset.i]; if (x) go(x[1]);
+    };
+    box.querySelector('.gs-in').onclick = function (e) { if (e.target !== fb && !fb.contains(e.target)) inp.focus(); };
+    inp.onfocus = function () { load().then(draw); draw(); };
+    inp.oninput = soon;
+    inp.onkeydown = function (e) {
+      if (e.key === 'Escape') { if (!menu.hidden) { menu.hidden = true; draw(); return; } inp.value = ''; res.hidden = true; return; }
+      if (e.key !== 'Enter') return; e.preventDefault(); clearTimeout(tm);
+      load().then(function () { var raw = inp.value.trim(), dr = direct(f(), raw); if (dr) return go(dr); draw(); if (list.length === 1) go(list[0][1]); });
+    };
+    inp.onblur = function () { setTimeout(function () { if (document.activeElement !== inp) { res.hidden = true; menu.hidden = true; } }, 200); };
+    if (!outBound) { outBound = true; document.addEventListener('pointerdown', function (e) { var m = document.getElementById('gsm'); if (m && !m.hidden && !e.target.closest('.gs')) m.hidden = true; }, true); }
+  }
+
+  window.SU_FIND = { html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar };
+})();
