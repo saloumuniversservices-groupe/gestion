@@ -1546,3 +1546,5 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .top-kpis>.kpi{padding:11px 14px}
 .top-kpis>.kpi .v{margin-top:0}
 @media (max-width:899px){.head>.head-act{margin-left:0;justify-content:flex-start}.top-kpis>.kpi{padding:10px 12px}}
+/* Le titre (et sa phrase) laisse la place aux boutons à droite sur grand écran. */
+@media (min-width:900px){.head:has(>.head-act,>.row,>.btn)>:first-child{flex:1 1 260px;min-width:0}.head>.head-act,.head>.row{flex:0 0 auto}}
