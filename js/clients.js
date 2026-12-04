@@ -360,12 +360,19 @@
         '<div class="head"><div><h1 style="font-size:22px">' + esc(name) + '</h1><div class="muted small">' + esc([prettyPhone(key), info && info.email, info && info.address].filter(Boolean).join(' · ')) + (info && info.note ? ' · ' + esc(info.note) : '') + '</div></div><div class="row">' +
         (due > 0 ? '<button class="btn sm wa" id="cRel">Relancer</button>' : '<a class="btn sm wa" href="#/wamsg">Messages</a>') +
         (due > 0 ? '<button class="btn sm ghost" data-paylink data-co="' + esc(coOne) + '" data-amount="' + due + '" data-ref="' + esc(open.map(function (s) { return s.no; }).join(', ').slice(0, 60)) + '" data-name="' + esc(name) + '" data-phone="' + esc(key) + '">Lien de paiement</button>' : '') +
-        (due > 0 ? '<button class="btn sm" id="cSt">Envoyer le relevé</button>' : '') +
         (canPay() ? '<button class="btn sm ghost" id="cEd">Modifier</button>' : '') + '</div></div>' +
         '<div class="grid4"><div class="card kpi"><div class="t">Me doit</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div><div class="small muted">' + open.length + ' facture(s) ouverte(s)' + (advOf(info) > 0.5 ? ' · net ' + a.fmt(Math.round(due - advOf(info))) + ' F' : '') + '</div></div>' +
         (advOf(info) > 0.5 ? '<div class="card kpi"><div class="t">Avance (payé en trop)</div><div class="v" style="color:#1f63c4">' + a.fmt(Math.round(advOf(info))) + ' F</div><div class="small muted">dans l\'ancien logiciel</div></div>' : '') +
         '<div class="card kpi"><div class="t">Achats au comptoir</div><div class="v">' + a.fmt(bought) + ' F</div><div class="small muted">' + sales.length + ' vente(s)</div></div>' +
         '<div class="card kpi"><div class="t">Commandes sur le site</div><div class="v">' + orders.length + '</div><div class="small muted">' + a.fmt(orders.reduce(function (t, o) { return t + (o.total || 0); }, 0)) + ' F</div></div></div>' +
+        /* Relevé de compte : toutes les factures qui restent à payer, de la plus ancienne à la plus récente, avec le total dû.
+           Deux petits boutons : voir le PDF, ou l'envoyer au client sur WhatsApp depuis le numéro de l'entreprise (par le logiciel). */
+        (due > 0 ? (function () {
+          var rows = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); });
+          return '<div class="card"><div class="card-h"><span>Relevé de compte <span class="muted small">au ' + esc(a.D_DAY.format(new Date())) + '</span></span><span class="row" style="gap:6px"><button type="button" class="btn sm ghost" id="cStP" title="Voir le relevé en PDF" style="height:28px;padding:0 10px;font-size:12.5px">PDF</button><button type="button" class="btn sm ghost" id="cSt" title="Envoyer le relevé au client sur WhatsApp, depuis le numéro de l\'entreprise" style="height:28px;padding:0 10px;font-size:12.5px">Envoyer ›</button></span></div><div class="list">' +
+            rows.map(function (s) { var tot = s.legacy ? (s.oldTotal || s.total) : s.total, d = dateOf(s); return '<div class="item" data-sale="m' + mine.indexOf(s) + '" role="button" tabindex="0" style="cursor:pointer"><div class="grow"><b>' + esc(s.no) + '</b> <span class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: 'numeric' }).format(d)) + '</span><div class="small muted">montant ' + a.fmt(Math.round(tot)) + ' F · payé ' + a.fmt(Math.round(tot - s.left)) + ' F · ' + Math.floor((Date.now() - d) / 864e5) + ' jour(s)</div></div><b style="color:#c1502a">' + a.fmt(Math.round(s.left)) + ' F</b></div>'; }).join('') +
+            '<div class="item"><b class="grow">Total à payer · ' + rows.length + ' facture(s)</b><b style="font-size:17px;color:#c1502a">' + a.fmt(Math.round(due)) + ' F</b></div></div></div>';
+        })() : '') +
         '<div class="card"><div class="card-h">Véhicules <span class="muted small">' + cars.length + '</span>' + (a.can(['atelier', 'comptable']) ? '<button class="btn sm ghost" id="cVAdd" type="button">Ajouter un véhicule</button>' : '') + '</div><div class="list">' + (cars.length ? cars.map(function (c) { var V = c.id ? vehs.filter(function (v) { return v.id === c.id; })[0] || {} : {}; var inner = '<span class="plate">' + esc(c.plate || '—') + '</span><span class="grow">' + esc(c.desc || '') + ([V.fuel, V.vin ? 'VIN ' + V.vin : '', V.driverName ? 'Chauffeur : ' + V.driverName + (V.driverPhone ? ' ' + V.driverPhone : '') : ''].filter(Boolean).length ? '<div class="small muted">' + esc([V.fuel, V.vin ? 'VIN ' + V.vin : '', V.driverName ? 'Chauffeur : ' + V.driverName + (V.driverPhone ? ' ' + V.driverPhone : '') : ''].filter(Boolean).join(' · ')) + '</div>' : '') + '</span>'; return c.id ? '<a class="item" href="#/atelier/vehicules/' + encodeURIComponent(c.id) + '">' + inner + '<span class="small">Voir ›</span></a>' : '<div class="item">' + inner + '</div>'; }).join('') : '<div class="empty">Aucun véhicule noté.</div>') + '</div>' +
           (docs.length > 1 ? '<div class="small muted" style="padding:0 14px 12px">Fiches réunies : ' + esc(docs.map(function (c) { return c.name; }).join(' · ')) + '</div>' : '') + '</div>' +
         (a.S.owner ? habits(mine, pays, info, sales) : '') +
@@ -421,8 +428,8 @@
       var p = el.querySelector('#cPay'); if (p) p.onclick = function () { paySheet(key, name, open); };
       /* Relancer : le rappel part du numéro de l'entreprise (par le logiciel). */
       var rl = el.querySelector('#cRel'); if (rl) rl.onclick = function () { rl.disabled = true; waSendOne({ key: key, name: name, due: due, n: info && info.reminders }, 'whatsapp').then(function () { a.log('relance', a.myName() + ' a relancé ' + name + ' (' + a.fmt(due) + ' F)'); a.toast('Rappel envoyé depuis le numéro de l\'entreprise'); }, function (e) { a.toast('Non envoyé : ' + ((e && e.error) || 'erreur')); }).then(function () { rl.disabled = false; }); };
-      var st = el.querySelector('#cSt'); if (st) st.onclick = function () {
-        var b = this, D = window.SU_DOCS; if (!D) return a.toast('Mettez le logiciel à jour');
+      var stRun = function (b, pdfOnly) {
+        var D = window.SU_DOCS; if (!D) return a.toast('Mettez le logiciel à jour');
         var items = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); }).map(function (s) {
           var mp = pays.filter(function (p) { return p.saleId === s.id; }).sort(function (x, y) { return (a.toDate(x.at) || 0) - (a.toDate(y.at) || 0); });
           var od = s.legacy && info && info.oldDet && info.oldDet[s.no], lines;
@@ -438,8 +445,15 @@
         });
         var phone = (info && info.phone) || prettyPhone(key), veh = '';
         var msg = 'Bonjour ' + name + ', voici le relevé de vos factures à payer : il reste ' + a.fmt(due) + ' F au ' + a.cap(a.D_DAY.format(new Date())) + '. Vous pouvez payer par Wave ou Orange Money au ' + ((((window.SU_SHOP || {}).pay || {}).wave || {}).number || '77 948 36 90') + '. Merci de votre confiance.\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe');
-        D.busy(b, function () { return D.statements({ client: { name: name, phone: /^ancien-/.test(key) ? '' : phone, vehicle: veh }, items: items }, 'Releve-' + name.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30), function (co, d2) { return coMsg(msg, co, d2); }, /^ancien-/.test(key) ? '' : key); });
+        var fname = 'Releve-' + name.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30), cl = { name: name, phone: /^ancien-/.test(key) ? '' : phone, vehicle: veh };
+        /* PDF seulement : un fichier par société (SA, SUNS Groupe), téléchargé pour le voir ou l'imprimer. */
+        if (pdfOnly) return D.busy(b, function () { var by = {}; items.forEach(function (x) { if (x.left > 0) { var k = x.company === 'SUNUS' ? 'SUNUS' : 'SA'; (by[k] = by[k] || []).push(x); } }); var cos = Object.keys(by);
+          return cos.reduce(function (pr, k) { return pr.then(function () { return D.statement({ client: cl, items: by[k], company: k }).then(function (blob) { D.saveBlob(blob, fname + (cos.length > 1 ? '-' + k : '') + '.pdf'); }); }); }, Promise.resolve()); });
+        if (/^ancien-/.test(key) || String(key).replace(/\D/g, '').length < 11) return a.toast('Pas de numéro WhatsApp pour ce client : utilisez « PDF », ou ajoutez son numéro avec « Modifier ».');
+        D.busy(b, function () { return D.statements({ client: cl, items: items }, fname, function (co, d2) { return coMsg(msg, co, d2); }, key).then(function () { a.log('vente', a.myName() + ' a envoyé le relevé de compte à ' + name + ' (' + a.fmt(due) + ' F)'); }); });
       };
+      var st = el.querySelector('#cSt'); if (st) st.onclick = function () { stRun(this, false); };
+      var stp = el.querySelector('#cStP'); if (stp) stp.onclick = function () { stRun(this, true); };
       el.querySelectorAll('[data-ret]').forEach(function (b) { b.onclick = function () { returnSheet(sales.filter(function (s) { return s.id === b.dataset.ret; })[0], debts); }; });
     };
     /* Le client et ses fiches réunies (doublons fusionnés) ; une fiche réunie renvoie vers la fiche principale. */
