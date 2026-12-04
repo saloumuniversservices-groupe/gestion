@@ -255,11 +255,11 @@
       document.getElementById('cK').innerHTML =
         '<div class="card kpi"><div class="t">Les clients me doivent</div><div class="v warn">' + a.fmt(totalDue) + ' F</div><div class="small muted">' + all.filter(function (m) { return m.due > 0; }).length + ' client(s)' + (totalAdv > 0.5 ? ' · avances ' + a.fmt(Math.round(totalAdv)) + ' F · net ' + a.fmt(Math.round(totalDue - totalAdv)) + ' F' : '') + '</div></div>' +
         '<div class="card kpi"><div class="t">En retard (+30 jours)</div><div class="v' + (totalLate ? ' warn' : ' ok') + '">' + a.fmt(totalLate) + ' F</div><div class="small muted">à relancer</div></div>';
-      var q = st.q.trim().toLowerCase(), qd = q.replace(/\D/g, '');
+      var q = st.q.trim().toLowerCase(), QR = window.SU_FIND && window.SU_FIND.qDate ? window.SU_FIND.qDate(q) : null; if (QR) q = ''; var qd = q.replace(/\D/g, '');
       /* Filtre par date : le client a acheté, payé ou été ajouté pendant la période choisie. */
       var dOk = window.SU_FIND && window.SU_FIND.dateOk, datesOf = function (m) { var l = (m.sd || []).slice(); (docsOf[m.key] || []).forEach(function (c) { l.push(c.createdAt, c.updatedAt); (c.hist || []).forEach(function (h) { l.push(h.d); }); }); return l; };
       var rows = all.filter(function (m) {
-        if (dOk && !dOk('clients', datesOf(m))) return false;
+        if (dOk && !dOk('clients', datesOf(m), QR)) return false;
         if (st.f === 'doivent' && !(m.due > 0)) return false;
         if (st.f === 'retard' && !(m.late > 0)) return false;
         var on = function (f) { return !cpf || cpf.on(f); };

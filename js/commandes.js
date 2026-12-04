@@ -42,8 +42,8 @@
     var all = [];
     var draw = function () {
       var el = document.getElementById('oList'); if (!el) return;
-      var q = st.q.trim().toLowerCase(), qd = q.replace(/\D/g, '');
-      var base = all.filter(function (o) { return mine(o) && (!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('commandes', o.createdAt)) && (st.shop === 'toutes' || shopOf(o) === st.shop) && (!q || ((!opf || opf.on('no')) && String(o.no).toLowerCase().indexOf(q) >= 0) || ((!opf || opf.on('nom')) && String(o.name || '').toLowerCase().indexOf(q) >= 0) || ((!opf || opf.on('tel')) && qd.length >= 3 && String(o.phone || '').replace(/\D/g, '').indexOf(qd) >= 0)); });
+      var q = st.q.trim().toLowerCase(), QR = window.SU_FIND && window.SU_FIND.qDate ? window.SU_FIND.qDate(q) : null; if (QR) q = ''; var qd = q.replace(/\D/g, '');
+      var base = all.filter(function (o) { return mine(o) && (!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('commandes', o.createdAt, QR)) && (st.shop === 'toutes' || shopOf(o) === st.shop) && (!q || ((!opf || opf.on('no')) && String(o.no).toLowerCase().indexOf(q) >= 0) || ((!opf || opf.on('nom')) && String(o.name || '').toLowerCase().indexOf(q) >= 0) || ((!opf || opf.on('tel')) && qd.length >= 3 && String(o.phone || '').replace(/\D/g, '').indexOf(qd) >= 0)); });
       var cnt = {}; base.forEach(function (o) { cnt[o.status] = (cnt[o.status] || 0) + 1; }); cnt.toutes = base.length;
       document.querySelectorAll('#oSt .cnt').forEach(function (c) { var n = cnt[c.dataset.c]; c.textContent = n ? ' · ' + n : ''; });
       var rows = base.filter(function (o) { return st.status === 'toutes' || o.status === st.status; });

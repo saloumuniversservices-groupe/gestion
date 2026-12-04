@@ -69,10 +69,10 @@
     var f = 'in', tq = null, pf = null;
     var draw = function () {
       var el = document.getElementById('eoL'); if (!el) return;
-      var q = st.q.trim().toLowerCase();
+      var q = st.q.trim().toLowerCase(), QR = window.SU_FIND && window.SU_FIND.qDate ? window.SU_FIND.qDate(q) : null; if (QR) q = '';
       var l = all.filter(function (p) {
         var n = qty(p, site); if (f === 'in' ? n <= 0 : !(p.stock && typeof p.stock[site] === 'number' && n <= 0)) return false;
-        if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('entrepot', [p.createdAt, p.updatedAt]))) return false;
+        if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('entrepot', [p.createdAt, p.updatedAt], QR))) return false;
         return !q || (pf ? pf.hay({ nom: p.name, ref: p.ref, code: p.barcode }) : [p.name, p.ref, p.barcode].join(' ')).toLowerCase().indexOf(q) >= 0;
       }).sort(function (x, y) { return qty(y, site) - qty(x, site) || String(x.name).localeCompare(String(y.name)); });
       document.getElementById('eoN').textContent = 'Entrepôt · ' + a.fmt(l.length) + ' pièce' + (l.length > 1 ? 's' : '') + (f === 'in' ? ' en stock' : ' en rupture') + (q ? ' pour cette recherche' : '');
@@ -131,11 +131,12 @@
     var tot = function (p) { return site ? qty(p, site) : S().SITES.reduce(function (t, x) { return t + Math.max(0, qty(p, x)); }, 0); };
     var draw = function () {
       var el = document.getElementById('raL'); if (!el) return;
-      var q = (document.getElementById('raQ').value || '').trim().toLowerCase(), mine = famOf(all, fam);
+      var q = (document.getElementById('raQ').value || '').trim().toLowerCase(), QR = window.SU_FIND && window.SU_FIND.qDate ? window.SU_FIND.qDate(q) : null, mine = famOf(all, fam);
+      if (QR) q = '';
       var kh = kpis(a, vals(mine, site)), ev = document.getElementById('raV'); if (ev._h !== kh) { ev.innerHTML = kh; ev._h = kh; }
       var l = mine.filter(function (p) {
         var n = tot(p); if (f === 'in' ? n <= 0 : n > 0) return false;
-        if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('rayon', [p.createdAt, p.updatedAt]))) return false;
+        if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('rayon', [p.createdAt, p.updatedAt], QR))) return false;
         return !q || (pf ? pf.hay({ nom: p.name, ref: p.ref, code: p.barcode }) : [p.name, p.ref, p.barcode].join(' ')).toLowerCase().indexOf(q) >= 0;
       }).sort(function (x, y) { return tot(y) - tot(x) || String(x.name).localeCompare(String(y.name)); });
       document.getElementById('raN').textContent = 'Rayon · ' + (site || 'tous les entrepôts') + ' · ' + a.fmt(l.length) + ' pièce' + (l.length > 1 ? 's' : '') + (f === 'in' ? ' en stock' : ' en rupture');

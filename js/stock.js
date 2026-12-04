@@ -96,10 +96,10 @@
     var draw = function () {
       var el = document.getElementById('pList'); if (!el) return;
       if (list === null) { el.innerHTML = '<div class="empty">Lecture refusée.</div>'; return; }
-      var q = norm(st.q), qc = q.replace(/ /g, ''), pf = st.pf;
+      var QR = window.SU_FIND && window.SU_FIND.qDate ? window.SU_FIND.qDate(st.q) : null, q = QR ? '' : norm(st.q), qc = q.replace(/ /g, ''), pf = st.pf;
       var counts = { tous: 0, auto: 0, fruits: 0, legumes: 0, poissons: 0, commander: 0, rupture: 0, horsligne: 0 };
       var match = list.filter(function (p) {
-        if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('stock', [p.createdAt, p.updatedAt]))) return false;
+        if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('stock', [p.createdAt, p.updatedAt], QR))) return false;
         if (q) {
           var F = { nom: [p.name, (p.models || []).join(' ')].join(' '), ref: p.ref, code: p.barcode }, hay = norm(pf ? pf.hay(F, [p.family, catOf(p.cat).label, p.partBrand]) : [F.nom, p.ref, p.barcode, p.family, catOf(p.cat).label].join(' '));
           if (hay.indexOf(q) < 0 && !((!pf || pf.on('ref')) && norm(p.ref).replace(/ /g, '').indexOf(qc) >= 0) && !((!pf || pf.on('code')) && String(p.barcode || '') === st.q.trim())) return false;

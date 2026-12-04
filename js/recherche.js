@@ -95,6 +95,9 @@
   }
   /* Une facture plus ancienne que les 400 dernières : on la cherche par le début de son numéro. */
   function byNumber(raw) {
+    var r = qDate(raw);
+    if (r) { var kk = 'd:' + r.join(); if (asked[kk] || !allowed(catOf('f'))) return; asked[kk] = 1;
+      getCol(A().db.collection('sales').where('day', '>=', r[0]).where('day', '<=', r[1]).limit(500)).then(function (l) { l.forEach(function (s) { D.byNo[s.id] = s; }); changed(); }); return; }
     var u = String(raw || '').toUpperCase().replace(/\s+/g, ''); if (u.length < 4 || !/\d{2}/.test(u) || asked[u] || !allowed(catOf('f'))) return;
     asked[u] = 1; getCol(A().db.collection('sales').where('no', '>=', u).where('no', '<=', u + '\uf8ff').limit(10)).then(function (l) { if (!l.length) return; l.forEach(function (s) { D.byNo[s.id] = s; }); changed(); });
   }
@@ -111,6 +114,8 @@
   /* Renvoie les résultats d'une rubrique : [rang, date, html, action]. */
   function hitsOf(k, raw, wide) {
     var a = A(), esc = a.esc, fmt = a.fmt, q = low(raw), n = norm(raw), d = dig(raw), out = [], has = function (t) { return low(t).indexOf(q) >= 0; };
+    /* Une date écrite (ex. 04/12/2026, décembre 2026) : tout ce qui a une date ce jour-là ou ce mois-là. */
+    var qr = qDate(raw); if (qr) { has = function () { return true; }; wide = true; }
     var phoneHit = function (p) { return d.length >= 4 && d.length >= raw.replace(/[\s.+-]/g, '').length - 1 && dig(p).indexOf(d) >= 0; };
     var cLink = function (id) { return '#/clients/' + encodeURIComponent(id); }, vLink = function (id) { return '#/atelier/vehicules/' + encodeURIComponent(id); };
     if (k === 'c') {
@@ -145,7 +150,7 @@
       /* Factures de l'ancien logiciel (gardées dans la fiche de chaque client) */
       var byName = wide && q.length >= 3;
       D.c.forEach(function (c) {
-        var mine = byName && rank(c.name, q) < 2; (c.hist || []).forEach(function (h) {
+        var mine = qr || (byName && rank(c.name, q) < 2); (c.hist || []).forEach(function (h) {
           if (!((nums && n.length >= 3 && norm(h.n).indexOf(n) >= 0) || mine)) return;
           var p = String(h.d || '').split('/'), day = p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : '';
           out.push([norm(h.n) === n ? 0 : 1, day, row('o', esc(h.n) + ' · ' + fmt(h.t || 0) + ' F', [h.d, c.name, h.r > 0 ? 'reste ' + fmt(h.r) + ' F' : 'payée'].filter(Boolean).join(' · ')), function () { oldSheet(h.n, h.d); }]);
@@ -168,6 +173,7 @@
     }
     if (k === 's') D.s.forEach(function (s) { if (!(has([s.name, s.city, s.contact].join(' ')) || phoneHit(s.phone))) return; out.push([rank(s.name, q), 0, row('s', esc(s.name || 'Fournisseur'), ['Fournisseur', s.phone ? pretty(s.phone) : 'pas de téléphone'].join(' · ')), '#/achats/f/' + encodeURIComponent(s.id)]); });
     /* Avec une période choisie (calendrier de la case) : seulement ce qui a une date dans la période (factures, devis, réparations, véhicules). */
+    if (qr) out = out.filter(function (h) { return h[1] && inR(qr, typeof h[1] === 'string' ? h[1] : +h[1]); });
     if (dateOk('gs', '') !== true) out = out.filter(function (h) { return h[1] && dateOk('gs', typeof h[1] === 'string' ? h[1] : +h[1]); });
     return out.map(function (h, i) { return [h[0], h[1], i, h[2], h[3]]; }).sort(function (x, y) { return x[0] - y[0] || (x[1] > y[1] ? -1 : x[1] < y[1] ? 1 : 0) || x[2] - y[2]; }).map(function (h) { return [h[3], h[4]]; });
   }
@@ -379,11 +385,35 @@
   }
   var frK = function (k) { return k ? k.slice(8, 10) + '/' + k.slice(5, 7) + (k.slice(0, 4) !== DK.format(new Date()).slice(0, 4) ? '/' + k.slice(2, 4) : '') : '…'; };
   /* Même réponse que df.ok(v), sans la case (pour les pages qui redessinent la case à chaque fois). */
-  function dateOk(key, v) {
+  function inR(r, v) { var one = function (y) { var k = dkey(y); return !!k && (!r[0] || k >= r[0]) && (!r[1] || k <= r[1]); }; return Array.isArray(v) ? v.some(one) : one(v); }
+  /* qr (facultatif) : la date écrite dans la case (voir qDate) ; elle doit aussi tomber dedans. */
+  function dateOk(key, v, qr) {
+    if (qr && !inR(qr, v)) return false;
     var x = null; try { x = JSON.parse(sessionStorage.getItem('su_df_' + key) || 'null'); } catch (e) {}
-    if (!x || !x.p || x.p === 'tout' || (x.p === 'perso' && !x.a && !x.b)) return true; var r = dRange(x);
-    var one = function (y) { var k = dkey(y); return !!k && (!r[0] || k >= r[0]) && (!r[1] || k <= r[1]); };
-    return Array.isArray(v) ? v.some(one) : one(v);
+    if (!x || !x.p || x.p === 'tout' || (x.p === 'perso' && !x.a && !x.b)) return true;
+    return inR(dRange(x), v);
+  }
+  /* Chercher en écrivant une date : « 04/12/2026 », « 4/12 », « 04-12-26 », « 2026-12-04 », « 12/2026 », « décembre 2026 »,
+     « décembre », « aujourd'hui », « hier ». Rend [du, au] (AAAA-MM-JJ), ou null si ce n'est pas une date. */
+  var MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
+  function qDate(t) {
+    t = String(t || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' '); if (!t) return null;
+    var now = DK.format(new Date()), Y = now.slice(0, 4), p2 = function (n) { return ('0' + n).slice(-2); }, m;
+    var day = function (y, mo, d) { if (mo < 1 || mo > 12 || d < 1 || d > 31) return null; var k = y + '-' + p2(mo) + '-' + p2(d); return [k, k]; };
+    var month = function (y, mo) { if (mo < 1 || mo > 12) return null; var a = y + '-' + p2(mo) + '-01', e = new Date(Date.UTC(+y, mo, 0)).toISOString().slice(0, 10); return [a, e]; };
+    var yy = function (y) { return y.length === 2 ? '20' + y : y; };
+    if (/^(aujourd'?hui|auj)$/.test(t)) return [now, now];
+    if (t === 'hier') { var h = addD(now, -1); return [h, h]; }
+    if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t))) return day(m[1], +m[2], +m[3]);
+    if ((m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d{2})$/.exec(t))) return day(yy(m[3]), +m[2], +m[1]);
+    if ((m = /^(\d{1,2})\/(\d{1,2})$/.exec(t))) return day(Y, +m[2], +m[1]);
+    if ((m = /^(\d{1,2})[\/.-](\d{4})$/.exec(t))) return month(m[2], +m[1]);
+    if ((m = /^(\d{1,2} )?([a-z]{3,9})\.?( \d{4})?$/.exec(t))) {
+      var i = -1; MOIS.forEach(function (x, k) { if (i < 0 && x.indexOf(m[2]) === 0 && (m[2].length >= 3 || x === m[2])) i = k; });
+      if (i < 0 || (m[2].length < 4 && !m[1] && !m[3] && ['dec', 'fev', 'oct', 'nov', 'jan', 'avr', 'aou', 'sep', 'mai'].indexOf(m[2]) < 0)) return null; var y2 = m[3] ? m[3].trim() : Y;
+      return m[1] ? day(y2, i + 1, +m[1]) : month(y2, i + 1);
+    }
+    return null;
   }
   function dateFilter(id, key, redraw) {
     var a = A(), esc = a.esc, inp = document.getElementById(id), box = inp && inp.closest('.search,.pg-in,.gs-in'); if (!box) return { on: function () { return false; }, ok: function () { return true; } };
@@ -405,7 +435,8 @@
     var open = function () {
       var x = get(), r = dRange(x);
       menu.innerHTML = DP.map(function (d) { return '<button type="button" data-dp="' + d[0] + '"' + (d[0] === x.p ? ' class="on"' : '') + '>' + esc(d[1]) + (d[0] === x.p ? '<span>✓</span>' : '') + '</button>'; }).join('') +
-        '<div class="df-perso"' + (x.p === 'perso' ? '' : ' hidden') + '><label>Du <input type="date" class="input" data-da value="' + esc(r[0]) + '"></label><label>Au <input type="date" class="input" data-db value="' + esc(r[1]) + '"></label><button type="button" class="btn sm" data-dok>Voir</button></div>';
+        '<div class="df-perso"' + (x.p === 'perso' ? '' : ' hidden') + '><label>Du <input type="date" class="input" data-da value="' + esc(r[0]) + '"></label><label>Au <input type="date" class="input" data-db value="' + esc(r[1]) + '"></label><button type="button" class="btn sm" data-dok>Voir</button></div>' +
+        '<div class="df-tip">Vous pouvez aussi écrire une date dans la case : 04/12/2026, 4/12, 12/2026, décembre 2026, hier…</div>';
       menu.hidden = false;
     };
     b.onmousedown = function (e) { e.preventDefault(); };
@@ -427,5 +458,5 @@
     b._df = api; return api;
   }
 
-  window.SU_FIND = { html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter, dateFilter: dateFilter, dateOk: dateOk, dkey: dkey, toTop: toTop, oldPdf: oldPdf };
+  window.SU_FIND = { html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter, dateFilter: dateFilter, dateOk: dateOk, qDate: qDate, inR: inR, dkey: dkey, toTop: toTop, oldPdf: oldPdf };
 })();

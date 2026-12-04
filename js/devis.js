@@ -28,7 +28,7 @@
     var all = [];
     var draw = function () {
       var el = document.getElementById('dvL'); if (!el) return;
-      var q = st.q.trim().toLowerCase();
+      var q = st.q.trim().toLowerCase(), QR = window.SU_FIND && window.SU_FIND.qDate ? window.SU_FIND.qDate(q) : null; if (QR) q = '';
       var l = all.filter(function (d) {
         if (st.f === 'ouverts' && !isOpen(d)) return false;
         if (st.f === 'vendus' && d.status !== 'vendu') return false;
@@ -37,7 +37,7 @@
         if (st.f === 'classes' && !(d.status === 'nonexec' || d.status === 'refuse')) return false;
         if (st.f === 'tous' && (d.status === 'nonexec')) return false;
         var cl = d.client || {};
-        if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('devis', d.oldAt || d.at || d.createdAt))) return false;
+        if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('devis', d.oldAt || d.at || d.createdAt, QR))) return false;
         return !q || (dpf ? dpf.hay({ cli: [cl.name, cl.phone].join(' '), no: d.no, veh: d.vehicle }) : [d.no, cl.name, cl.phone, d.vehicle].join(' ')).toLowerCase().indexOf(q) >= 0;
       });
       var open = all.filter(isOpen), sold = all.filter(function (d) { return d.status === 'vendu'; });

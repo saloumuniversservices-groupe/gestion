@@ -127,7 +127,7 @@
     var dayKey = function (ms) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(ms)); };
     var dayLab = function (ms) { var k = dayKey(ms); return k === dayKey(Date.now()) ? 'Aujourd\'hui' : k === dayKey(Date.now() - 864e5) ? 'Hier' : new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(ms)); };
     var short = function (ms) { var k = dayKey(ms); return k === dayKey(Date.now()) ? hour(ms) : k === dayKey(Date.now() - 864e5) ? 'hier' : k.slice(8, 10) + '/' + k.slice(5, 7); };
-    var match = function (k, n) { if (!q) return true; var s = (String(n || '') + ' ' + k + ' ' + C.prettyPhone(k)).toLowerCase(); return s.indexOf(q) > -1 || s.replace(/\s/g, '').indexOf(q.replace(/\s/g, '')) > -1; };
+    var QR = null, match = function (k, n) { if (!q || QR) return true; var s = (String(n || '') + ' ' + k + ' ' + C.prettyPhone(k)).toLowerCase(); return s.indexOf(q) > -1 || s.replace(/\s/g, '').indexOf(q.replace(/\s/g, '')) > -1; };
 
     /* Demandes de l'équipe : le gérant les fait partir d'un geste, ou les envoie de son téléphone, puis les marque faites. */
     var drawAsks = function () {
@@ -169,7 +169,7 @@
         html = cl.slice(0, 300).map(function (k) { return row(k, names[k].name || C.prettyPhone(k), esc(C.prettyPhone(k)) + (dues[k] ? ' · doit ' + a.fmt(dues[k]) + ' F' : ''), '', 0); }).join('') + (cl.length > 300 ? '<div class="empty">Plus de 300 contacts : écrivez un nom dans la recherche.</div>' : '');
         if (!cl.length) html = '<div class="empty">' + (q ? 'Aucun contact ne correspond.' : 'Aucun client avec un numéro de téléphone.') + '</div>';
       } else {
-        var dOk = window.SU_FIND && window.SU_FIND.dateOk, l = (tab === 'inconnus' ? strangers : chats).filter(function (t) { return (!dOk || dOk('wamsg', t.lines.map(function (x) { return x.t; }))) && (tab !== 'nonlu' || unread(t) > 0) && (tab !== 'echec' || t.fail) && match(t.key, nameOf(t.key, t.name)); });
+        var dOk = window.SU_FIND && window.SU_FIND.dateOk, l = (tab === 'inconnus' ? strangers : chats).filter(function (t) { return (!dOk || dOk('wamsg', t.lines.map(function (x) { return x.t; }), QR)) && (tab !== 'nonlu' || unread(t) > 0) && (tab !== 'echec' || t.fail) && match(t.key, nameOf(t.key, t.name)); });
         html = l.map(function (t) { var x = t.lines[t.lines.length - 1] || {}, u = unread(t); return row(t.key, nameOf(t.key, t.name), (blocked[t.key] ? 'Bloqué · ' : '') + (x.me ? (x.status === 'failed' ? 'Non parti · ' : tick(x) + ' ') : '') + esc(String(kind(x)).replace(/\s+/g, ' ').slice(0, 70)), short(t.last), u, x.me && x.status === 'failed'); }).join('');
         if (!l.length) html = '<div class="empty">' + (q ? 'Aucune discussion ne correspond.' : tab === 'nonlu' ? 'Tout est lu.' : tab === 'echec' ? 'Aucun échec.' : tab === 'inconnus' ? 'Aucun inconnu n\'a écrit.' : 'Aucun message ces 30 derniers jours.') + '</div>';
       }
@@ -314,7 +314,7 @@
     };
     document.getElementById('waT').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; tab = b.dataset.t; drawList(); };
     document.getElementById('waL').onclick = function (e) { var b = e.target.closest('[data-k]'); if (b) openChat(b.dataset.k); };
-    document.getElementById('waQ').oninput = function () { q = this.value.trim().toLowerCase(); drawList(); };
+    document.getElementById('waQ').oninput = function () { q = this.value.trim().toLowerCase(); QR = window.SU_FIND && window.SU_FIND.qDate ? window.SU_FIND.qDate(q) : null; drawList(); };
     if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('waQ', 'wamsg', function () { drawList(); });
     document.getElementById('wmR').onclick = function () { load(); };
     var ai = document.getElementById('wmAI'); if (ai) ai.onclick = aiSheet;

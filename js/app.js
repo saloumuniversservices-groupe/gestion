@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '396'; window.SU_V = APP_V;
+  var APP_V = '397'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -1083,8 +1083,8 @@
     var staff = [], tpf = null, tdf = null;
     var draw = function () {
       var el = document.getElementById('staffList'); if (!el) return;
-      var q = S.teamQuery.trim().toLowerCase();
-      var list = staff.filter(function (s) { return (!tdf || tdf.ok([s.invitedAt, s.createdAt, s.lastSeen, s.updatedAt])) && (!q || (tpf ? tpf.hay({ nom: s.name, mail: s.email, role: [(ROLES[s.role] || {}).label, s.site].join(' ') }) : [s.name, s.email, (ROLES[s.role] || {}).label, s.site].join(' ')).toLowerCase().indexOf(q) >= 0); });
+      var q = S.teamQuery.trim().toLowerCase(), QR = window.SU_FIND && window.SU_FIND.qDate ? window.SU_FIND.qDate(q) : null; if (QR) q = '';
+      var list = staff.filter(function (s) { return (!tdf || tdf.ok([s.invitedAt, s.createdAt, s.lastSeen, s.updatedAt])) && (!QR || window.SU_FIND.inR(QR, [s.invitedAt, s.createdAt, s.lastSeen, s.updatedAt])) && (!q || (tpf ? tpf.hay({ nom: s.name, mail: s.email, role: [(ROLES[s.role] || {}).label, s.site].join(' ') }) : [s.name, s.email, (ROLES[s.role] || {}).label, s.site].join(' ')).toLowerCase().indexOf(q) >= 0); });
       el.innerHTML = list.length ? list.map(function (s, i) {
         var wait = s.status !== 'actif';
         var r = (ROLES[s.role] || {}).label || s.role;
@@ -1317,8 +1317,8 @@
     var rows = [], query = '', jpf = null, jdf = null;
     var draw = function () {
       var el = document.getElementById('jList'); if (!el) return;
-      var f = S.journalFilter, q = query.trim().toLowerCase();
-      var list = rows.filter(function (r) { return (f === 'tout' || r.type === f) && (!jdf || jdf.ok(r.at)) && (!q || (jpf ? jpf.hay({ qui: [r.byName, r.by].join(' '), quoi: r.text }) : r.text + ' ' + r.by + ' ' + (r.byName || '')).toLowerCase().indexOf(q) >= 0); });
+      var f = S.journalFilter, q = query.trim().toLowerCase(), QR = window.SU_FIND && window.SU_FIND.qDate ? window.SU_FIND.qDate(q) : null; if (QR) q = '';
+      var list = rows.filter(function (r) { return (f === 'tout' || r.type === f) && (!jdf || jdf.ok(r.at)) && (!QR || window.SU_FIND.inR(QR, r.at)) && (!q || (jpf ? jpf.hay({ qui: [r.byName, r.by].join(' '), quoi: r.text }) : r.text + ' ' + r.by + ' ' + (r.byName || '')).toLowerCase().indexOf(q) >= 0); });
       if (!list.length) { el.innerHTML = '<div class="card"><div class="empty">Aucune action' + (rows.length ? ' pour ce filtre.' : ' enregistrée pour le moment.') + '</div></div>'; return; }
       var html = '', day = '';
       list.forEach(function (r) {
