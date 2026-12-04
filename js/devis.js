@@ -91,6 +91,9 @@
   function editSheet(d, kind) {
     var rep = kind === 'rep' || !!(d && d.kind === 'rep'), RP = (d && d.repair) || {};
     var a = A(), esc = a.esc, lines = d ? JSON.parse(JSON.stringify(d.items || [])) : [], products = [];
+    var FE = window.SU_FACTEDIT, TR = !!(d && FE && FE.can()), needWhy = TR && (!isOpen(d) || !!d.legacy);
+    var dayOf = function (x) { var t = x.oldAt ? new Date(x.oldAt) : a.toDate(x.at); return t ? new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(t) : ''; };
+    var disc = function () { var e = document.getElementById('vRm'); return e ? Math.max(0, Math.round(+e.value || 0)) : Math.round(+(d && d.discount) || 0); };
     a.sheet('<h2>' + (d ? 'Modifier ' + esc(d.no) : rep ? 'Devis réparation' : 'Nouveau devis') + '</h2>' +
       /* Comme une réparation à l'atelier : 1. le client (connu, ou « Nouveau client »), puis son véhicule ; 2. les pièces et la main-d'œuvre. */
       '<div class="field"><span><b>1. Le client *</b></span><div id="vPick"></div></div>' +
@@ -106,6 +109,9 @@
       '<button type="button" class="btn ghost sm" id="vFree" style="width:max-content">' + 'Ajouter main d\'œuvre ou diagnostic</button>' +
       '<div class="card list" id="vL"></div><div class="card kpi" style="text-align:center"><div class="t">Total du devis</div><div class="v" id="vT">0 F</div></div>' +
       '<label class="field"><span>Valable (jours)</span><input class="input" id="vD" type="number" min="1" max="90" value="' + (d && d.validDays || 40) + '"></label>' +
+      /* Gérant ou personne de confiance : un devis (ancien ou nouveau, quel que soit son état) se modifie entièrement, avec la date, la remise et un motif gardé. */
+      (TR ? '<div class="grid2f"><label class="field"><span>Date du devis</span><input class="input" id="vDt" type="date" value="' + esc(dayOf(d)) + '"></label><label class="field"><span>Remise (F)</span><input class="input" id="vRm" type="number" inputmode="numeric" min="0" value="' + Math.round(+d.discount || 0) + '"></label></div>' +
+        '<label class="field"><span>Pourquoi cette modification ?' + (needWhy ? ' *' : '') + '</span><input class="input" id="vWhy" maxlength="200" placeholder="ex. erreur de prix, mauvais client…"></label>' : '') +
       '<button class="btn full" id="vGo">Enregistrer le devis</button></div>',
       function (el, close) {
         var $ = function (id) { return el.querySelector('#' + id); }, co = (d && d.company) || 'SA';
@@ -118,10 +124,10 @@
               '<input class="input" style="width:110px" type="number" min="0" data-p="' + i + '" value="' + l.price + '" aria-label="Prix">' +
               '<b style="min-width:90px;text-align:right">' + a.fmt(Math.round(l.qty * l.price)) + ' F</b><button type="button" class="icon-btn btn-retirer" data-x="' + i + '" aria-label="Retirer">Retirer</button></div>';
           }).join('') : '<div class="empty">Ajoutez des pièces ou des services.</div>';
-          $('vT').textContent = a.fmt(totalOf(lines)) + ' F';
+          $('vT').textContent = a.fmt(totalOf(lines) - disc()) + ' F';
         };
-        drawL();
-        $('vL').oninput = function (e) { var q = e.target.dataset.q, p = e.target.dataset.p; if (q != null) lines[+q].qty = Math.max(0, +e.target.value || 0); if (p != null) lines[+p].price = Math.max(0, +e.target.value || 0); $('vT').textContent = a.fmt(totalOf(lines)) + ' F'; };
+        drawL(); if ($('vRm')) $('vRm').oninput = drawL;
+        $('vL').oninput = function (e) { var q = e.target.dataset.q, p = e.target.dataset.p; if (q != null) lines[+q].qty = Math.max(0, +e.target.value || 0); if (p != null) lines[+p].price = Math.max(0, +e.target.value || 0); $('vT').textContent = a.fmt(totalOf(lines) - disc()) + ' F'; };
         $('vL').onchange = drawL;
         $('vL').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x) { lines.splice(+x.dataset.x, 1); drawL(); } };
         window.SU_STOCK.watchProducts(function (l) { products = l || []; });
@@ -142,19 +148,26 @@
         $('vFree').onclick = function () { a.askText('Ligne libre', 'Ex. Main d\'œuvre : remplacement plaquettes').then(function (n) { if (!n) return; lines.push({ pid: '', name: n.slice(0, 120), ref: '', unit: 'service', qty: 1, price: 0, cat: 'bmw', kind: /diag/i.test(n) ? 'diag' : 'mo' }); drawL(); }); };
         $('vGo').onclick = function () {
           var b = this; lines = lines.filter(function (l) { return l.qty > 0; });
-          var ck = PK.check({ client: true, phone: true }); if (ck) return a.toast(ck === 'Écrivez le téléphone du client.' ? 'Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.' : ck);
+          var why = $('vWhy') ? $('vWhy').value.trim() : ''; if (needWhy && why.length < 3) return a.toast('Écrivez pourquoi vous modifiez ce devis');
+          var ck = PK.check({ client: true, phone: !(d && d.legacy) }); if (ck) return a.toast(ck === 'Écrivez le téléphone du client.' ? 'Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.' : ck);
           var g = PK.get(), cl = g.client, ve = g.vehicle;
           var pan = rep ? $('vPan').value.trim() : '', work = rep ? $('vW').value.trim() : '';
           if (rep && pan.length < 3) return a.toast('Écrivez la panne expliquée par le client');
           if (rep && work.length < 3) return a.toast('Écrivez les travaux à effectuer');
           if (!lines.length) return a.toast('Ajoutez au moins une ligne');
           var z = lines.filter(function (l) { return !(l.price > 0); }); if (z.length) return a.toast('Écrivez le prix de : ' + z[0].name);
-          var X = window.SU_DOCS.coTax(co, totalOf(lines));
+          var X = window.SU_DOCS.coTax(co, totalOf(lines) - disc());
           var data = { company: co, sub: { ht: X.ht, tva: X.tva, rate: X.rate }, client: { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25) }, vehicle: ve ? [ve.brand, ve.model, ve.plate].filter(Boolean).join(' · ').slice(0, 80) : '', items: lines, total: X.ttc, validDays: Math.max(1, +$('vD').value || 15), updatedAt: Date.now(), updatedBy: a.S.email };
+          if (d && (TR || d.discount)) data.discount = disc();
+          if (TR) {
+            var nd = $('vDt').value; if (nd && nd !== dayOf(d)) { if (d.oldAt || d.legacy) data.oldAt = new Date(nd + 'T12:00:00Z').getTime(); else data.at = firebase.firestore.Timestamp.fromDate(new Date(nd + 'T12:00:00Z')); }
+            data.editedAt = Date.now(); data.editedBy = a.S.email;
+            data.edits = firebase.firestore.FieldValue.arrayUnion({ at: Date.now(), by: a.S.email, byName: a.myName(), why: why || 'Modification', before: { total: Math.round(+d.total || 0), client: (d.client && d.client.name) || '', n: (d.items || []).length, day: dayOf(d) } });
+          }
           if (rep) { data.kind = 'rep'; data.repair = { complaint: pan.slice(0, 400), work: work.slice(0, 600), delay: $('vDl').value || '', diagDue: $('vDx').checked }; data.veh = { plate: ve.plate || '', brand: ve.brand || '', model: ve.model || '', vin: ve.vin || '', fuel: ve.fuel || '' }; }
           var ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(data.client.phone) : ''; if (ck.length >= 11) data.clientKey = ck;
           b.disabled = true;
-          var p = PK.save().then(function () { return d ? a.db.collection('quotes').doc(d.id).update(data).then(function () { return d.id; }) :
+          var p = PK.save().then(function () { return d ? a.db.collection('quotes').doc(d.id).update(data).then(function () { if (TR) a.log('vente', a.myName() + ' a modifié le devis ' + d.no + ' : ' + a.fmt(Math.round(+d.total || 0)) + ' F → ' + a.fmt(data.total) + ' F' + (why ? ' · ' + why : '')); return d.id; }) :
             window.SU_NEXTNO('D', 'devis-' + new Date().getFullYear()).then(function (no) { return a.db.collection('quotes').add(Object.assign(data, { no: no, status: 'attente', by: a.S.email, byName: a.myName(), at: a.TS() })).then(function (r) { a.log('devis', a.myName() + ' a fait le devis ' + no + ' · ' + a.fmt(data.total) + ' F'); return r.id; }); }); });
           p.then(function (id) { close(); location.hash = '#/devis/' + id; }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
@@ -176,6 +189,8 @@
         ((d.items || []).length ? '<button class="btn full wa" id="dPdf">Envoyer le devis en PDF</button>' : '') +
         (open && canMake() && (d.items || []).some(function (i) { return i.pid; }) && a.can(['vendeur', 'magasinier', 'agro']) ? '<button class="btn full" id="dSell">Transformer en vente (caisse)</button>' : '') +
         (open && canMake() ? '<div class="row" style="gap:8px"><button class="btn ghost grow" id="dEd">Modifier</button><button class="btn ghost grow" id="dNo">Refusé par le client</button></div>' : '') +
+        (!open && window.SU_FACTEDIT && window.SU_FACTEDIT.can() ? '<button class="btn ghost full" id="dEd">Modifier le devis</button>' : '') +
+        ((d.edits || []).length ? '<div class="small muted">Modifié ' + d.edits.length + ' fois · dernière : ' + esc(d.edits[d.edits.length - 1].byName || '') + ' (' + esc(d.edits[d.edits.length - 1].why || '') + ')</div>' : '') +
         (isLate(d) && canMake() ? '<div class="note small">Ce devis a dépassé ses ' + (d.validDays || 15) + ' jours. Décidez : le vendre, le prolonger ou le classer.</div><button class="btn ghost full" id="dKeep">Prolonger de ' + (d.validDays || 15) + ' jours</button>' : '') +
         ((open || d.status === 'ancien') && canMake() ? '<button class="btn ghost danger full" id="dCls">Classer non exécuté</button>' : '') +
         ((d.status === 'nonexec' || d.status === 'refuse') && canMake() ? '<button class="btn ghost full" id="dBack">Remettre en attente</button>' : '') +
