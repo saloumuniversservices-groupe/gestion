@@ -154,7 +154,9 @@
     Promise.all([O.doc('old-sales-' + ym0).get(), db.collection('sales').doc('saau-' + ref).get(), db.collection('payments').where('saleId', '==', 'saau-' + ref).get()]).then(function (res) {
       var raw = ((res[0].exists && res[0].data().list) || []).filter(function (x) { return x.Ref === ref; })[0]; if (!raw) return a.toast('Facture introuvable dans l\'archive');
       var sd = res[1].exists ? res[1].data() : null, pays = []; res[2].forEach(function (d) { var p = d.data(); p.id = d.id; pays.push(p); });
-      var lines = (raw.L || []).map(function (l) { return { code: l.code || '', name: l.name || '', unit: l.unit || '', quantity: num(l.quantity), pu: Math.round(num(l.pu)), pid: l.pid || '' }; });
+      /* Le total d'une ligne : celui de l'ancien logiciel (il compte les remises sur la ligne) tant que la quantité et le prix ne changent pas. */
+      var lines = (raw.L || []).map(function (l) { var q = num(l.quantity), pu = Math.round(num(l.pu)); return { code: l.code || '', name: l.name || '', unit: l.unit || '', quantity: q, pu: pu, pid: l.pid || '', q0: q, pu0: pu, t0: l.total != null ? num(l.total) : null }; });
+      var lineTot = function (l) { return l.t0 != null && l.quantity === l.q0 && l.pu === l.pu0 ? l.t0 : l.quantity * l.pu; };
       var day0 = String(raw.date || '').slice(0, 10), time0 = String(raw.date || '').slice(10);
       a.sheet('<h2>Modifier la facture ' + esc(ref) + '</h2><div class="small muted">Facture de l\'ancien logiciel. La modification corrige ensemble : Toutes les ventes, le tableau de bord, les dettes des Clients, la fiche du client et le stock. L\'avant et l\'après sont gardés.</div>' +
         '<div class="label">Client</div><div class="grid2f"><label class="field"><span>Nom</span><input class="input" id="oCn" maxlength="80" value="' + esc(raw.client_name || '') + '"></label><label class="field"><span>Téléphone</span><input class="input" id="oCp" inputmode="tel" maxlength="25" value="' + esc(raw.client_tele || '') + '"></label></div>' +
@@ -168,7 +170,7 @@
         '<label class="field"><span>Pourquoi cette modification ? *</span><input class="input" id="oW" maxlength="200" placeholder="ex. erreur de prix, mauvais client…"></label>' +
         '<button class="btn full" id="oOk2">Enregistrer les modifications</button>', function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); }, busy = false;
-          var sum = function () { return Math.round(lines.reduce(function (t, l) { return t + l.quantity * l.pu; }, 0) - num($('oDi').value) + num($('oSh').value) + num(raw.TaxNet)); };
+          var sum = function () { return Math.round(lines.reduce(function (t, l) { return t + lineTot(l); }, 0) - num($('oDi').value) + num($('oSh').value) + num(raw.TaxNet)); };
           var drawT = function () { var t = sum(), pd = Math.round(num($('oPd').value)); $('oT').innerHTML = '<div class="item"><b class="grow">Nouveau total</b><b style="font-size:18px">' + a.fmt(t) + ' F</b></div>' + (t !== Math.round(rowTot(raw)) ? '<div class="item"><span class="grow small muted">Avant</span><span class="small muted">' + a.fmt(Math.round(rowTot(raw))) + ' F</span></div>' : '') + '<div class="item"><span class="grow muted">Reste à payer (ancien logiciel)</span><b' + (t - pd > 0 ? ' style="color:#c1502a"' : '') + '>' + a.fmt(t - pd) + ' F</b></div>'; };
           var drawL = function () {
             $('oL').innerHTML = lines.length ? lines.map(function (l, k) { return '<div class="item" style="flex-wrap:wrap;gap:6px"><span class="grow" style="min-width:150px">' + esc(l.name) + (l.code ? '<div class="small muted">' + esc(l.code) + '</div>' : '') + '</span><input class="input" data-q="' + k + '" type="number" inputmode="decimal" min="0" step="any" value="' + esc(String(l.quantity)) + '" style="width:80px" aria-label="Quantité"><span class="muted">×</span><input class="input" data-pr="' + k + '" type="number" inputmode="numeric" min="0" value="' + l.pu + '" style="width:110px" aria-label="Prix"><button type="button" class="x-btn" data-rm="' + k + '" aria-label="Enlever cette ligne">✕</button></div>'; }).join('') : '<div class="empty small">Aucun article.</div>';
@@ -197,7 +199,7 @@
             var ym1 = day1.slice(0, 7), y0 = day0.slice(0, 4), y1 = day1.slice(0, 4), tot1 = sum(), paid1 = Math.min(tot1, Math.max(0, Math.round(num($('oPd').value)))), dPaid = paid1 - Math.round(num(raw.paid_amount)), method = $('oPm').value;
             var row1 = {}; Object.keys(raw).forEach(function (k) { row1[k] = raw[k]; });
             row1.client_name = $('oCn').value.trim().slice(0, 80); row1.client_tele = $('oCp').value.trim().slice(0, 25); row1.date = day1 + time0; row1.discount = Math.round(num($('oDi').value)); row1.shipping = Math.round(num($('oSh').value));
-            row1.L = lines.map(function (l) { var x = { code: l.code, name: l.name, quantity: r3(l.quantity), pu: l.pu, total: Math.round(l.quantity * l.pu), unit: l.unit }; if (l.pid) x.pid = l.pid; return x; });
+            row1.L = lines.map(function (l) { var x = { code: l.code, name: l.name, quantity: r3(l.quantity), pu: l.pu, total: Math.round(lineTot(l)), unit: l.unit }; if (l.pid) x.pid = l.pid; return x; });
             row1.GrandTotal = tot1; row1.paid_amount = paid1; row1.due = tot1 - paid1; row1.payment_status = row1.due <= 0 ? 'paid' : paid1 > 0 ? 'partial' : 'unpaid';
             if (dPaid) { row1.P = (raw.P || []).concat([{ date: day1 + time0, amount: dPaid, payment_method: OLDPM[method] || method, note: 'Correction : ' + why.slice(0, 60) }]); }
             var edit = { at: Date.now(), by: a.S.email, byName: a.myName(), why: why, before: { total: rowTot(raw), paid: num(raw.paid_amount), client: raw.client_name || '', date: day0, n: (raw.L || []).length } };
