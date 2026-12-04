@@ -1586,3 +1586,8 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .content .gs-in:not(:focus-within) input::-webkit-search-cancel-button{filter:invert(1)}
 /* Sur ordinateur, la case prend la place libre de la barre (elle n'est plus serrée à 240 px). */
 @media (min-width:901px){.topbar .gs{flex:1 1 380px;min-width:320px;max-width:520px}}
+/* Le texte prend la place qui reste : les petits boutons (Tout, micro, calendrier) restent toujours dans la case. */
+.search>input,.gs-in>input{flex:1 1 0;width:auto!important}
+.search>*:not(input):not(.gs-menu),.gs-in>*:not(input):not(.gs-menu){flex-shrink:0}
+.search .icon-btn.mic,.gs-in .icon-btn.mic{width:30px;height:30px;min-width:30px}
+.search{padding:0 6px 0 12px;gap:8px}
