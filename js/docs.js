@@ -276,7 +276,7 @@
     var open = o.items.filter(function (x) { return x.left > 0; });
     var totalLeft = open.reduce(function (t, x) { return t + x.left; }, 0);
     var ref = 'Relevé ' + new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()).replace(/-/g, '');
-    return base({ company: o.company && window.SU_COS ? window.SU_COS()[o.company] : undefined, title: 'RELEVÉ DE CRÉANCES', no: null, dateLabel: 'au ' + LONG(new Date()), badge: open.length ? [open.length + ' facture' + (open.length > 1 ? 's' : '') + ' à payer', RED] : ['À JOUR', GREEN] }).then(function (g) {
+    return base({ company: o.company && window.SU_COS ? window.SU_COS()[o.company] : undefined, title: o.detail ? 'RELEVÉ DÉTAILLÉ' : 'RELEVÉ DE CRÉANCES', no: null, dateLabel: 'au ' + LONG(new Date()), badge: open.length ? [open.length + ' facture' + (open.length > 1 ? 's' : '') + ' à payer', RED] : ['À JOUR', GREEN] }).then(function (g) {
       var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a;
       g.card(L, W, 'Client', [[o.client.name || 'Client', true], [o.client.phone ? 'Tél. ' + o.client.phone : ''], [o.client.vehicle || '']]);
       g.y += 36;
@@ -284,8 +284,11 @@
         g.font('bold', 13, GREEN); g.txt('Aucun reste à payer. Merci de votre confiance !', L, g.y); g.y += 10;
         return g.finish(ref);
       }
-      /* Une ligne par facture, sans les articles (demande de Mandiaye) : numéro, date, retard, total, déjà payé, reste. */
-      var cM = R - 3, cD = 62, cJ = 92, cT = 132, cP = 163;
+      /* Deux modèles : le relevé court (une ligne par facture, envoyé avec les rappels) et le relevé détaillé (o.detail : chaque article
+         et chaque paiement, pour le client qui conteste). */
+      var cQ = 140, cM = R - 3, cD = 62, cJ = 92, cT = 132, cP = 163;
+      if (o.detail) open.forEach(function (x) { g.openBlock(x); });
+      else {
       var th = function () { g.col('setFillColor', INK); doc.roundedRect(L, g.y - 5, W, 8, 1.5, 1.5, 'F'); g.font('bold', 8.5, WHITE); g.txt('Facture', L + 4, g.y); g.txt('Date', cD, g.y); g.txt('Retard', cJ, g.y); g.txt('Total', cT, g.y, { align: 'right' }); g.txt('Déjà payé', cP, g.y, { align: 'right' }); g.txt('Reste à payer', cM, g.y, { align: 'right' }); g.y += 8; };
       th();
       open.forEach(function (x, k) {
@@ -296,6 +299,7 @@
         g.y += 7;
       });
       g.y += 4;
+      }
       // Récapitulatif
       var totalInv = open.reduce(function (t, x) { return t + x.total; }, 0), paidSum = totalInv - totalLeft;
       var ag = [[0, 30, 'Moins de 30 jours'], [31, 90, '1 à 3 mois'], [91, 99999, 'Plus de 3 mois']].map(function (b) { return [b[2], open.filter(function (x) { return x.days >= b[0] && x.days <= b[1]; }).reduce(function (t, x) { return t + x.left; }, 0)]; }).filter(function (b) { return b[1] > 0; });

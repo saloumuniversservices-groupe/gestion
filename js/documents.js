@@ -138,12 +138,14 @@
               D.openFor(k).then(function (items) {
                 var g = {}; items.forEach(function (x) { if (x.left > 0) { var c = x.company === 'SUNUS' ? 'SUNUS' : 'SA'; (g[c] = g[c] || []).push(x); } });
                 var cos = ['SA', 'SUNUS'].filter(function (c) { return g[c]; }); if (!cos.length) return a.toast('Ce client ne doit plus rien');
-                var one = function (c) { var d2 = g[c].reduce(function (t, x) { return t + x.left; }, 0), nm = c === 'SUNUS' ? 'SUNS Groupe' : 'Saloum Automobile';
-                  view(function () { return D.statement({ client: { name: name, phone: phone }, items: g[c], company: c }); }, 'Relevé-' + name.replace(/[^\wÀ-ÿ]+/g, '-') + (cos.length > 1 ? '-' + nm.replace(/\s+/g, '-') : '') + '.pdf',
+                var one = function (c, det) { var d2 = g[c].reduce(function (t, x) { return t + x.left; }, 0), nm = c === 'SUNUS' ? 'SUNS Groupe' : 'Saloum Automobile';
+                  view(function () { return D.statement({ client: { name: name, phone: phone }, items: g[c], company: c, detail: det }); }, 'Relevé' + (det ? '-détaillé' : '') + '-' + name.replace(/[^\wÀ-ÿ]+/g, '-') + (cos.length > 1 ? '-' + nm.replace(/\s+/g, '-') : '') + '.pdf',
                     'Bonjour ' + name + ',\nVoici votre relevé de compte ' + nm + ' : il reste ' + a.fmt(d2) + ' F à payer.' + sign, /^221\d{9}$/.test(k) ? k : ''); };
-                if (cos.length === 1) return one(cos[0]);
-                a.sheet('<h2>Relevé de ' + esc(name) + '</h2><div class="muted small">Ce client doit aux deux sociétés : un relevé pour chacune.</div><div class="grid2f" style="margin-top:10px">' + cos.map(function (c) { return '<button class="btn' + (c === 'SA' ? '' : ' ghost') + '" data-co="' + c + '">' + (c === 'SA' ? 'Saloum Automobile' : 'SUNS Groupe') + '<br><small>' + a.fmt(g[c].reduce(function (t, x) { return t + x.left; }, 0)) + ' F</small></button>'; }).join('') + '</div>', function (el, close) {
-                  el.querySelectorAll('[data-co]').forEach(function (b) { b.onclick = function () { close(); one(b.dataset.co); }; });
+                /* Deux modèles : le court (une ligne par facture, celui des rappels) et le détaillé (chaque article et chaque paiement, pour un client qui conteste). */
+                a.sheet('<h2>Relevé de ' + esc(name) + '</h2>' + (cos.length > 1 ? '<div class="muted small">Ce client doit aux deux sociétés : un relevé pour chacune.</div>' : '') +
+                  cos.map(function (c) { return (cos.length > 1 ? '<div class="small" style="margin-top:8px"><b>' + (c === 'SA' ? 'Saloum Automobile' : 'SUNS Groupe') + '</b> · ' + a.fmt(g[c].reduce(function (t, x) { return t + x.left; }, 0)) + ' F</div>' : '') +
+                    '<div class="grid2f" style="margin-top:8px"><button class="btn" data-co="' + c + '" data-d="0">Relevé court<br><small>une ligne par facture</small></button><button class="btn ghost" data-co="' + c + '" data-d="1">Relevé détaillé<br><small>chaque article et chaque paiement</small></button></div>'; }).join(''), function (el, close) {
+                  el.querySelectorAll('[data-co]').forEach(function (b) { b.onclick = function () { close(); one(b.dataset.co, b.dataset.d === '1'); }; });
                 });
               }).catch(function () { a.toast('Relevé impossible pour le moment'); });
             } };
