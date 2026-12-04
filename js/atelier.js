@@ -220,10 +220,10 @@
       (isNew && !(r.clientName || r.lastName) ? '<div id="nCS"><label class="search">' + a.I.search + '<input id="nCq" type="search" autocomplete="off" placeholder="Chercher le client : nom ou téléphone"></label><div class="card list nc-res" id="nCr"><div class="empty">Écrivez le nom ou le numéro du client.</div></div></div>' : '') +
       '<div class="note nc-sel" id="nCsel" hidden></div>' +
       '<div id="nCF"' + (isNew && !(r.clientName || r.lastName) ? ' hidden' : '') + '>' +
-      '<div class="grid2f">' + f('nC', 'Nom *', r.lastName || r.clientName, ' maxlength="60" style="text-transform:uppercase"') + f('nC2', 'Prénom', r.firstName, ' maxlength="40"') + '</div>' +
-      '<div class="grid2f">' + f('nT', 'Téléphone *', r.phone, ' type="tel" maxlength="25"') + f('nE', 'E-mail', r.email, ' type="email" maxlength="80"') + '</div>' + f('nA', 'Adresse', r.address, ' maxlength="120"') + '</div>' +
+      '<div class="grid2f">' + f('nC', 'Nom', r.lastName || r.clientName, ' maxlength="60" style="text-transform:uppercase"') + f('nC2', 'Prénom', r.firstName, ' maxlength="40"') + '</div>' +
+      '<div class="grid2f">' + f('nT', 'Téléphone', r.phone, ' type="tel" maxlength="25"') + f('nE', 'E-mail', r.email, ' type="email" maxlength="80"') + '</div>' + f('nA', 'Adresse', r.address, ' maxlength="120"') + '</div>' +
       '</div><div class="wz-step" data-s="2">' + (WZ ? '<p class="wz-q">Quelle voiture ?<small>Choisissez-la, ou écrivez sa plaque.</small></p>' : '<div class="at-sec">Véhicule</div>') + '<div id="nCv"></div><div id="nVsum" hidden></div><div id="nVblk">' +
-      '<div class="grid2f">' + f('nP', 'Immatriculation *', r.plate, ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + f('nK', 'Kilométrage à l\'entrée', r.km || '', ' type="number" inputmode="numeric"') + '</div>' +
+      '<div class="grid2f">' + f('nP', 'Immatriculation', r.plate, ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + f('nK', 'Kilométrage à l\'entrée', r.km || '', ' type="number" inputmode="numeric"') + '</div>' +
       '<div class="small muted" id="nFound"></div>' +
       '<div id="nVx">' +
       '<div class="grid2f">' + f('nB', 'Marque', r.brand, ' maxlength="30" placeholder="BMW"') + f('nM', 'Modèle', r.model, ' maxlength="60" placeholder="X5"') + '</div>' +
@@ -232,7 +232,7 @@
       '</div></div>' +
       '</div><div class="wz-step" data-s="8">' + (WZ ? '<p class="wz-q">Le travail<small>La main d\'œuvre prévue, les dates, qui fait quoi, et la société qui facture.</small></p>' +
         '<div class="at-sec">Main d\'œuvre prévue <span class="muted small">(facultatif)</span></div><div class="wz-lab" id="wzLs"></div><label class="search">' + a.I.search + '<input id="wzLq" type="search" autocomplete="off" placeholder="Chercher une prestation : vidange, diagnostic…"></label><div class="card list" id="wzLr" hidden></div>' : '') + '<div class="at-sec">Atelier</div>' +
-      '<div class="grid2f">' + f('nD', 'Date d\'entrée *', r.dateIn || today(), ' type="date"') + f('nO', 'Sortie prévue', r.plannedOut || (isNew ? addDays(today(), 1) : ''), ' type="date"') + '</div>' +
+      '<div class="grid2f">' + f('nD', 'Date d\'entrée', r.dateIn || today(), ' type="date"') + f('nO', 'Sortie prévue', r.plannedOut || (isNew ? addDays(today(), 1) : ''), ' type="date"') + '</div>' +
       '<div class="at-sec">Qui fait quoi</div><div class="small muted" style="margin:-4px 0 6px">Rempli tout seul ; changez si besoin. Chaque étape sera faite par la bonne personne.</div>' +
       '<div class="grid2f"><label class="field"><span>Réception, pièces, contrôle, sortie</span><select class="input" id="nR"><option value="">Non désigné</option></select></label>' +
       '<label class="field"><span>Diagnostic et travaux (mécanicien)</span><select class="input" id="nMe"><option value="">Choisi au diagnostic</option></select></label></div>' +
@@ -439,12 +439,10 @@
             if (cur === WN) summary();
             var b = el.querySelector('.wz-body'); if (b) b.scrollTop = 0;
           };
+          /* Rien n'est obligatoire (demande du gérant) : on garde l'ordre des étapes, mais on peut passer une étape vide
+             (ex. seulement le client sans la voiture, ou la voiture sans le client). Seules les erreurs d'écriture sont signalées. */
           var check = function () {
-            if (cur === 1) { if (!picked) return 'Choisissez le client, ou « Nouveau client ».'; if (v('nC').length < 2) return 'Écrivez le nom du client.'; if (v('nT').replace(/\D/g, '').length < 9) return 'Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.'; }
-            if (cur === 2 && plateN(v('nP')).length < 4) return 'Écrivez la plaque du véhicule.';
-            if (cur === 4 && !EF.atLocal) return 'Choisissez la date et l\'heure d\'arrivée.';
-            if (cur === 7) { var am = accordMissing(EF); if (am) return am; }
-            if (cur === 8 && !v('nD')) return 'Choisissez la date d\'entrée.';
+            if (cur === 2 && v('nV') && v('nV').replace(/[^A-Za-z0-9]/g, '').length !== 17) return 'Le VIN doit avoir 17 caractères (ou laissez vide).';
             return '';
           };
           /* Main d'œuvre prévue : choisie dans la liste des prestations (Main d'œuvre), ou écrite. */
@@ -485,13 +483,11 @@
         $('nGo').onclick = function () {
           var plate = $('nP').value.trim().toUpperCase(), pk = plateN(plate), ln = $('nC').value.trim().toUpperCase(), fn = $('nC2').value.trim(), cn = [ln, fn].filter(Boolean).join(' '), ph = $('nT').value.trim(), btn = this;
           var vin = $('nV').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), em = $('nE').value.trim();
-          if (!picked) return a.toast('Choisissez d\'abord le client, ou « Nouveau client »');
-          if (pk.length < 4) return a.toast('Écrivez l\'immatriculation');
-          if (cn.length < 2) return a.toast('Écrivez le nom du client');
-          if (String(ph).replace(/\D/g, '').length < 9) return a.toast('Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.');
+          /* Rien d'obligatoire : il faut seulement de quoi reconnaître la fiche (un nom, un téléphone ou une plaque). */
+          if (cn.length < 2 && pk.length < 2 && String(ph).replace(/\D/g, '').length < 6) return a.toast('Écrivez au moins le nom du client, son téléphone ou la plaque du véhicule');
           if (vin && vin.length !== 17) return a.toast('Le VIN doit avoir 17 caractères (ou laissez vide)');
           if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return a.toast('E-mail incorrect (ou laissez vide)');
-          if (!$('nD').value) return a.toast('Choisissez la date d\'entrée');
+          if (!$('nD').value) $('nD').value = today();
           var ms = $('nR'), coB = el.querySelector('#nCo .on'), MM = el._mechs || [];
           var pick = function (sel) { var x = MM.filter(function (y) { return y.id === sel.value; })[0]; return x ? clean({ id: x.id, name: x.name, email: (x.email || '').toLowerCase() }) : null; };
           var ge = $('nGe').value, team = { acc: pick($('nR')), mec: pick($('nMe')), ger: ge === 'gerant' || !ge ? { id: 'gerant', name: 'Mandiaye MBOW' } : pick($('nGe')) };
@@ -508,7 +504,7 @@
             close(); var rec = $('nRec'); location.hash = '#/atelier/' + id + (isNew && rec && rec.checked ? '/reception' : '');
           };
           if (!isNew) {
-            var b0 = a.db.batch(); b0.update(a.db.collection('repairs').doc(r.id), up); b0.set(a.db.collection('vehicles').doc(pk), veh, { merge: true });
+            var b0 = a.db.batch(); b0.update(a.db.collection('repairs').doc(r.id), up); if (pk.length >= 2) b0.set(a.db.collection('vehicles').doc(pk), veh, { merge: true });
             b0.set(a.db.collection('jobs').doc(r.id), jobOf(Object.assign({}, r, up)), { merge: true });
             return b0.commit().then(function () { a.log('atelier', a.myName() + ' a modifié ' + r.no); done(r.id); }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
           }
@@ -518,10 +514,10 @@
             /* Fiche de réception en étapes : l'état du véhicule à l'arrivée est enregistré avec la réparation (l'étape « Réception » est faite). */
             if (EF) { var rc = stateData(EF); rc.keyTag = no; if (!rc.km && d.km) rc.km = d.km; if (!d.km && rc.km) d.km = +rc.km; d.reception = rc; d.steps.reception = { at: rc.savedAt, by: rc.by, byName: rc.byName }; d.stateLog = [{ k: 'reception', at: rc.savedAt, by: rc.by, byName: rc.byName, edit: false }]; }
             var b = a.db.batch(), ref = a.db.collection('repairs').doc();
-            b.set(ref, d); b.set(a.db.collection('vehicles').doc(pk), veh, { merge: true }); b.set(a.db.collection('jobs').doc(ref.id), jobOf(d));
+            b.set(ref, d); if (pk.length >= 2) b.set(a.db.collection('vehicles').doc(pk), veh, { merge: true }); b.set(a.db.collection('jobs').doc(ref.id), jobOf(d));
             if (r.rdvId) b.update(a.db.collection('appointments').doc(r.rdvId), { status: 'arrive', repairId: ref.id });
             return b.commit().then(function () {
-              a.log('atelier', a.myName() + ' a ouvert ' + no + ' · ' + plate + ' (' + cn + ')' + (EF ? ', avec la fiche de réception' : ''));
+              a.log('atelier', a.myName() + ' a ouvert ' + no + ' · ' + (plate || 'sans plaque') + ' (' + (cn || 'client non noté') + ')' + (EF ? ', avec la fiche de réception' : ''));
               /* Les photos choisies pendant la fiche partent maintenant que la réparation existe. */
               var fl = EF ? EF._files.slice() : []; if (!fl.length) return ref.id;
               a.toast('Envoi de ' + fl.length + ' photo(s)…'); var P = { photos: [] };
@@ -1239,7 +1235,7 @@
         '<div class="small muted">Pour l\'atelier : <b>' + esc(f.byName || a.myName()) + '</b></div></div>';
     };
     parts.forEach(function (p) {
-      if (p === 'releve') H += sec('Relevé', '', '<div class="grid2f at-pad"><label class="field"><span>' + (OUT ? 'Sortie' : 'Arrivée') + ' le *</span><input class="input" type="datetime-local" data-s="at" value="' + esc(f.atLocal || '') + '">' + (R && R.at ? '<small class="muted">Entré le ' + esc(dtx(R.at)) + '</small>' : '') + '</label>' +
+      if (p === 'releve') H += sec('Relevé', '', '<div class="grid2f at-pad"><label class="field"><span>' + (OUT ? 'Sortie le *' : 'Arrivée le') + '</span><input class="input" type="datetime-local" data-s="at" value="' + esc(f.atLocal || '') + '">' + (R && R.at ? '<small class="muted">Entré le ' + esc(dtx(R.at)) + '</small>' : '') + '</label>' +
         '<label class="field"><span>Kilométrage au compteur</span><span class="at-km"><input class="input" data-s="km" type="number" inputmode="numeric" min="0" placeholder="Ex. 125 000" value="' + esc(f.km || '') + '"><em>km</em></span>' + (R && R.km ? '<small class="muted">À l\'entrée : ' + a.fmt(R.km) + ' km</small>' : '') + '<small class="at-warn" data-s="kmw"></small></label></div>' +
         '<div class="at-pad at-fw"><div class="at-fh"><span>Carburant</span><button type="button" class="at-link" data-s="fx">Effacer</button></div><div class="at-fuel">' + FUEL5.map(function (x, i) { return '<button type="button" data-f="' + i + '"' + (f.fuel === i ? ' class="on"' : '') + '><i style="--lv:' + (i * 25) + '%"></i>' + x + '</button>'; }).join('') + '</div>' + (R && R.fuel >= 0 ? '<small class="muted">À l\'entrée : ' + FUEL5[R.fuel] + '</small>' : '') + '</div>');
       if (p === 'carrosserie') H += sec('Carrosserie', 'Touchez une zone du schéma pour noter un dégât, avec sa photo.' + (OUT && R ? ' Les dégâts de l\'entrée sont déjà notés : ajoutez seulement ce qui a changé.' : ''),
@@ -1275,13 +1271,13 @@
         var Ac = f.accord;
         H += sec('Accord du client', 'À voir avec le client, puis il signe avec le doigt. C\'est ce qui protège l\'atelier et le client.',
           '<div class="at-pad"><div class="field"><span>La voiture est déposée par</span>' + seg('par', [['client', 'Le client'], ['autre', 'Une autre personne']], Ac.par || 'client') + '</div>' +
-          (Ac.par === 'autre' ? '<div class="grid2f"><label class="field"><span>Son nom *</span><input class="input" data-a="parNom" maxlength="60" value="' + esc(Ac.parNom || '') + '"></label><label class="field"><span>Son téléphone</span><input class="input" data-a="parTel" type="tel" maxlength="25" value="' + esc(Ac.parTel || '') + '"></label></div>' : '') +
-          '<div class="field"><span>Essai sur la route *</span>' + seg('essai', [['oui', 'Autorisé'], ['non', 'Pas autorisé']], Ac.essai) + '</div>' +
+          (Ac.par === 'autre' ? '<div class="grid2f"><label class="field"><span>Son nom</span><input class="input" data-a="parNom" maxlength="60" value="' + esc(Ac.parNom || '') + '"></label><label class="field"><span>Son téléphone</span><input class="input" data-a="parTel" type="tel" maxlength="25" value="' + esc(Ac.parTel || '') + '"></label></div>' : '') +
+          '<div class="field"><span>Essai sur la route</span>' + seg('essai', [['oui', 'Autorisé'], ['non', 'Pas autorisé']], Ac.essai) + '</div>' +
           '<div class="field"><span>Diagnostic</span>' + seg('diag', [['gratuit', 'Gratuit'], ['payant', 'Payant']], Ac.diag) + '</div>' +
           (Ac.diag === 'payant' ? '<label class="field"><span>Prix du diagnostic annoncé au client (F)</span><input class="input" data-a="diagPrix" type="number" inputmode="numeric" min="0" value="' + esc(Ac.diagPrix || '') + '"></label>' : '') +
           '<div class="field"><span>Travaux en plus</span><div class="note small">On appelle toujours le client avant tout travail en plus : rien n\'est fait sans son accord.</div></div>' +
           '<label class="field"><span>Sans appel jusqu\'à (F) <span class="muted small">(facultatif, si le client le veut)</span></span><input class="input" data-a="plafond" type="number" inputmode="numeric" min="0" placeholder="Laisser vide : on appelle toujours" value="' + esc(Ac.plafond || '') + '"></label>' +
-          '<div class="field"><span>Anciennes pièces *</span>' + seg('pieces', [['rendre', 'Rendues au client'], ['laisser', 'Laissées à l\'atelier']], Ac.pieces) + '</div>' +
+          '<div class="field"><span>Anciennes pièces</span>' + seg('pieces', [['rendre', 'Rendues au client'], ['laisser', 'Laissées à l\'atelier']], Ac.pieces) + '</div>' +
           '<div class="at-cls"><b>En signant, le client reconnaît :</b><ul><li>l\'état du véhicule noté sur cette fiche (dégâts, équipements, clés, objets de valeur) ;</li><li>qu\'aucun travail en plus ne sera fait sans son accord ;</li><li>que le véhicule reste à l\'atelier jusqu\'au paiement complet de la facture.</li></ul><small>Ses informations servent seulement à sa réparation et à le contacter.</small></div>' +
           signBox(ABS_IN) + '</div>');
       }
@@ -1426,7 +1422,8 @@
         onChange: function () { var c = el.querySelector('#sCmp'); if (c && which === 'sortie' && r.reception) c.innerHTML = stateDiff(r.reception, f); }
       });
       el.querySelector('#sGo').onclick = function () {
-        if (!f.atLocal) return a.toast('Choisissez la date et l\'heure');
+        /* À l'arrivée rien n'est obligatoire : sans heure choisie, on met maintenant. La sortie garde la date et la signature. */
+        if (!f.atLocal) { if (which === 'sortie') return a.toast('Choisissez la date et l\'heure'); f.atLocal = nowLocal(); }
         /* À la sortie, le client signe (ou on note pourquoi il n'est pas là) : c'est la preuve qu'il a repris son véhicule. */
         if (which === 'sortie') { var mi = accordMissing(f, true); if (mi) return a.toast(mi); }
         var btn = this; btn.disabled = true;
