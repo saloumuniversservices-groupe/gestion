@@ -1,6 +1,6 @@
 /* Gestion SU — module Commandes boutiques (commandes passées sur le site).
    Statuts : nouvelle → confirmee (le stock sort) → prete → livree → payee ; annulee (le stock revient).
-   Livreur : voit seulement les commandes prêtes et livrées, et peut seulement marquer « Livrée » (même chose dans les règles de la base). */
+   « Confier à un livreur » crée une mission dans Livraisons ; quand le livreur a livré, la commande passe « Livrée ». */
 (function () {
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
@@ -14,8 +14,7 @@
   function shopOf(o) { return o.cat === 'bmw' ? 'auto' : (SU_IS_AGRO(o.cat)) ? 'agro' : 'transport'; }
   function shopBadge(o) { var s = shopOf(o); return s === 'auto' ? '<span class="badge auto">Boutique Auto</span>' : s === 'agro' ? '<span class="badge">Boutique Agro</span>' : '<span class="badge grey">' + (o.type === 'devis' ? 'Devis' : 'Transport') + '</span>'; }
   function stBadge(s) { return '<span class="badge' + (s === 'nouvelle' ? '' : s === 'annulee' ? ' warn' : ' grey') + '">' + (STL[s] || s) + '</span>'; }
-  function isLivreur() { var a = A(); return !a.S.owner && !!a.S.staff && a.S.staff.role === 'livreur'; }
-  function mine(o) { var a = A(); if (a.S.owner || a.can(['comptable'])) return true; if (isLivreur()) return o.status === 'prete' || o.status === 'livree'; return a.can(['agro']) && shopOf(o) === 'agro'; }
+  function mine(o) { var a = A(); if (a.S.owner || a.can(['comptable'])) return true; return a.can(['agro']) && shopOf(o) === 'agro'; }
   function canAct() { return A().can(['agro']); }
   function when(o) { var a = A(), t = o.createdAt ? new Date(o.createdAt) : null; if (!t) return ''; var d = Math.round((Date.now() - t) / 60000); return d < 60 ? 'il y a ' + Math.max(1, d) + ' min' : d < 1440 ? 'il y a ' + Math.round(d / 60) + ' h' : a.cap(a.D_DAY.format(t)); }
   function phoneWa(p) { var d = String(p || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
@@ -35,10 +34,10 @@
   // ---------- Liste ----------
   window.SU_VIEWS.commandes = function (arg) {
     if (arg) return viewOrder(arg);
-    var a = A(), esc = a.esc, opf = null, LV = isLivreur(); if (LV && st.status !== 'livree') st.status = 'prete';
+    var a = A(), esc = a.esc, opf = null;
     a.shell('commandes', '<div class="stack"><div class="head"><div><h1>Commandes boutiques</h1><div class="muted">Les commandes des deux boutiques du site, au même endroit.</div></div></div>' +
       '<label class="search">' + a.I.search + '<input id="oq" type="search" placeholder="Numéro, nom, téléphone…" aria-label="Chercher une commande" value="' + esc(st.q) + '"></label>' +
-      '<div class="chips" id="oSt">' + (LV ? [['prete', 'À livrer'], ['livree', 'Livrées']] : [['toutes', 'Toutes']].concat(ST)).map(function (s) { return '<button class="chip' + (st.status === s[0] ? ' on' : '') + '" data-s="' + s[0] + '">' + s[1] + '<span class="cnt" data-c="' + s[0] + '"></span></button>'; }).join('') + '</div>' +
+      '<div class="chips" id="oSt">' + [['toutes', 'Toutes']].concat(ST).map(function (s) { return '<button class="chip' + (st.status === s[0] ? ' on' : '') + '" data-s="' + s[0] + '">' + s[1] + '<span class="cnt" data-c="' + s[0] + '"></span></button>'; }).join('') + '</div>' +
       '<div class="chips" id="oSh">' + [['toutes', 'Les deux boutiques'], ['auto', 'Auto'], ['agro', 'Agro'], ['transport', 'Transport et devis']].map(function (s) { return '<button class="chip' + (st.shop === s[0] ? ' on' : '') + '" data-h="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' +
       '<div class="card list" id="oList"><div class="empty">Chargement…</div></div></div>');
     var all = [];
@@ -60,8 +59,7 @@
     opf = window.SU_FIND ? window.SU_FIND.pageFilter('oq', 'commandes', [['tout', 'Tout'], ['no', 'Numéro', 'Numéro de la commande'], ['nom', 'Nom', 'Nom du client'], ['tel', 'Téléphone', 'Téléphone du client']], function () { draw(); }) : null;
     document.getElementById('oSt').onclick = function (e) { var b = e.target.closest('[data-s]'); if (!b) return; st.status = b.dataset.s; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     document.getElementById('oSh').onclick = function (e) { var b = e.target.closest('[data-h]'); if (!b) return; st.shop = b.dataset.h; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
-    /* Le livreur ne peut lire que les commandes prêtes ou livrées : on ne demande que celles-là. */
-    a.sub((isLivreur() ? a.db.collection('orders').where('status', 'in', ['prete', 'livree']).limit(500) : a.db.collection('orders').orderBy('createdAt', 'desc').limit(500)).onSnapshot(function (q) {
+    a.sub(a.db.collection('orders').orderBy('createdAt', 'desc').limit(500).onSnapshot(function (q) {
       all = []; q.forEach(function (d) { var o = d.data(); o.id = d.id; all.push(o); }); all.sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); }); draw();
     }, function () { var el = document.getElementById('oList'); if (el) el.innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   };
@@ -96,7 +94,7 @@
         (o.status === 'annulee' ? '<div class="note warn">Annulée' + (o.cancelReason ? ' : ' + esc(o.cancelReason) : '') + (o.stockBack ? ' · le stock a été remis' : '') + '</div>'
           : '<div class="card steps">' + FLOW.map(function (s, i) { var done = i <= idx; return '<div class="step' + (done ? ' done' : '') + '"><span class="dot2"></span><span class="grow">' + STL[s] + '</span><span class="small muted">' + (done ? esc(stepAt(s)) : '') + '</span></div>'; }).join('') + '</div>') +
         (o.paidWith ? '<div class="small muted">Payée par ' + esc(PAY[o.paidWith] || o.paidWith) + (o.paidAmount ? ' · ' + a.fmt(o.paidAmount) + ' F' : '') + '</div>' : '') +
-        (canAct() ? actions(o) : isLivreur() && o.status === 'prete' ? '<button class="btn full" data-go="livree">Marquer comme livrée</button>' : '');
+        (canAct() ? actions(o) : '');
       el.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { go(o, b.dataset.go); }; });
       waveCheck(o, el);
       var ib = el.querySelector('#oInv'); if (ib) ib.onclick = function () {
@@ -110,6 +108,7 @@
         }, 'Facture ' + o.no + ' : au nom de quelle société ?');
       };
       var cb = el.querySelector('#oCancel'); if (cb) cb.onclick = function () { cancelSheet(o); };
+      var lb = el.querySelector('#oLiv'); if (lb) lb.onclick = function () { window.SU_LIV.newMission({ order: o }); };
     };
     a.sub(a.db.collection('orders').doc(id).onSnapshot(function (d) {
       o = d.exists ? Object.assign({ id: d.id }, d.data()) : null; draw();
@@ -120,6 +119,7 @@
     var s = o.status, b = '';
     if (s === 'nouvelle') b += '<button class="btn full" data-go="confirmee">Confirmer la commande</button><div class="small muted" style="text-align:center;margin-top:-6px">Confirmer fait sortir les articles du stock.</div>';
     if (s === 'confirmee') b += '<button class="btn full" data-go="prete">Marquer comme prête</button>';
+    if ((s === 'confirmee' || s === 'prete') && window.SU_LIV && A().S.manager && !(o.zone && /retrait/i.test(o.zone))) b += '<button class="btn ghost full" id="oLiv">Confier à un livreur</button>';
     if (s === 'prete') b += '<button class="btn full" data-go="livree">Marquer comme livrée</button>';
     if (s === 'livree' || (s === 'prete' && o.zone && /retrait/i.test(o.zone))) b += '<button class="btn ' + (s === 'livree' ? '' : 'ghost ') + 'full" data-go="payee">Encaisser le paiement</button>';
     if (s !== 'annulee' && s !== 'payee') b += '<button class="btn danger full" id="oCancel">Annuler la commande</button>';
