@@ -56,17 +56,15 @@
     var init0 = fromQuote && fromQuote.client && (fromQuote.client.name || fromQuote.client.phone) ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || (function () { var g0 = mainPK && mainPK.get(); return g0 && g0.client ? { name: g0.client.name, phone: g0.client.phone, plate: g0.vehicle && g0.vehicle.plate } : null; })();
     /* À la caisse : le client, et son véhicule si on veut (facultatif, jamais obligatoire). */
     mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: 'optional', init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '' } : null, onChange: function () { steps(); } });
-    if (S().SITES.length === 1 && !curSite) curSite = S().SITES[0];
     document.getElementById('cCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; payCo = b.dataset.co; coChosen = true; keepCo(); this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); steps(); };
-    /* Vente terminée ou fermée : tout revient à zéro (client, véhicule, recherche, panier), sauf l'entreprise et la boutique. */
+    /* Vente terminée : tout revient à zéro (client, véhicule, entreprise, boutique, recherche, panier). Le vendeur choisit tout lui-même. */
     resetSale = function () {
-      cart = []; st.q = ''; var q = document.getElementById('cq'); if (q) q.value = '';
-      try { var c1 = localStorage.getItem('su_caisse_co'); if (c1 === 'SA' || c1 === 'SUNUS') payCo = c1; } catch (e) {}
-      [].forEach.call(document.querySelectorAll('#cCo [data-co]'), function (x) { x.classList.toggle('on', coChosen && x.dataset.co === payCo); });
+      zero(); var q = document.getElementById('cq'); if (q) q.value = '';
+      [].forEach.call(document.querySelectorAll('#cCo [data-co]'), function (x) { x.classList.remove('on'); });
       try { if (mainPK) mainPK.reset(); } catch (e) {}
       steps(); drawTiles(); drawCart(); var sh = document.querySelector('.sheet.pos-sheet'); if (sh) sh.scrollTop = 0; else window.scrollTo(0, 0);
     };
-    document.getElementById('cSite').onclick = function (e) { var b = e.target.closest('[data-site]'); if (!b) return; curSite = b.dataset.site; try { localStorage.setItem('su_caisse_site', curSite); } catch (e) {} steps(); drawTiles(); drawCart(); };
+    document.getElementById('cSite').onclick = function (e) { var b = e.target.closest('[data-site]'); if (!b) return; curSite = b.dataset.site; steps(); drawTiles(); drawCart(); };
     var drawTiles = function () {
       var el = document.getElementById('cTiles'); if (!el) return;
       var q = st.q.trim().toLowerCase();
@@ -105,10 +103,10 @@
   var posSh = null;
   function posOpen(el, close) {
     el.classList.add('pos-sheet'); el.parentNode.classList.add('pos-bg');
-    var bg = el.parentNode, mo = new MutationObserver(function () { if (document.body.contains(bg)) return; mo.disconnect(); if (posSh && posSh.bg === bg) posSh = null; if (/^#\/caisse\/?$/.test(location.hash)) location.replace('#/caisse/jour'); });
+    var bg = el.parentNode, mo = new MutationObserver(function () { if (document.body.contains(bg)) return; mo.disconnect(); if (posSh && posSh.bg === bg) posSh = null; zero(); mainPK = null; if (/^#\/caisse\/?$/.test(location.hash)) location.replace('#/caisse/jour'); });
     mo.observe(document.body, { childList: true }); posSh = { bg: bg, close: close, mo: mo };
   }
-  function closePos() { if (!posSh) return; var p = posSh; posSh = null; p.mo.disconnect(); try { p.close(); } catch (e) {} }
+  function closePos() { if (!posSh) return; var p = posSh; posSh = null; p.mo.disconnect(); try { p.close(); } catch (e) {} zero(); mainPK = null; }
   function scanOnce(cb) { if (window.SU_SCAN) window.SU_SCAN(cb); }
   function add(id, n) {
     if (A().used) A().used('pieces', id);
@@ -193,11 +191,11 @@
   /* Société qui facture, choisie au comptoir : Saloum Auto (sans TVA) ou SUNS Groupe (TVA 18 % ajoutée au prix).
      Fruits, légumes, poisson (MAP) : SUNS Groupe, sans TVA. */
   var payCo = 'SA';
-  /* L'entreprise choisie reste choisie (même après une vente ou si on rouvre le logiciel) : on ne la remet pas à zéro. */
-  try { var co0 = localStorage.getItem('su_caisse_co'); if (co0 === 'SA' || co0 === 'SUNUS') { payCo = co0; coChosen = true; } } catch (e) {}
-  /* La boutique aussi reste choisie. */
-  try { var si0 = localStorage.getItem('su_caisse_site'); if (si0) curSite = si0; } catch (e) {}
-  function keepCo() { try { localStorage.setItem('su_caisse_co', payCo); } catch (e) {} }
+  /* Chaque vente commence à zéro : l'entreprise et la boutique ne sont jamais choisies d'avance (demande du propriétaire, 04/12/2026). */
+  try { localStorage.removeItem('su_caisse_co'); localStorage.removeItem('su_caisse_site'); } catch (e) {}
+  function keepCo() {}
+  /* Remise à zéro complète de la vente (fermée ou terminée). */
+  function zero() { cart = []; st.q = ''; fromQuote = null; coChosen = false; curSite = ''; payCo = 'SA'; try { if (mainPK) mainPK.reset(); } catch (e) {} }
   function coInfo(co, act) {
     var C = (window.SU_COS ? window.SU_COS() : {})[co] || {}, rate = act === 'agro' ? 0 : (co === 'SUNUS' ? (C.tva != null ? +C.tva : 18) : 0), ht = total(), tva = Math.round(ht * rate / 100);
     return { co: co, rate: rate, ht: ht, tva: tva, ttc: ht + tva, name: co === 'SUNUS' ? 'SUNS Groupe' : 'Saloum Auto' };
@@ -332,7 +330,7 @@
       '<button class="btn full" id="dNew">Nouvelle vente</button>',
       function (el, close) {
         el.querySelector('#dNew').onclick = close;
-        /* Quand cette fenêtre se ferme (Nouvelle vente, Fermer ou à côté), la caisse repart de zéro, sauf l'entreprise. */
+        /* Quand cette fenêtre se ferme (Nouvelle vente, Fermer ou à côté), la caisse repart de zéro. */
         var bg = el.parentNode, mo = new MutationObserver(function () { if (!bg.isConnected) { mo.disconnect(); if (resetSale && document.getElementById('cPick')) resetSale(); } }); mo.observe(document.body, { childList: true }); /* nouvelle vente : on recommence par le client */
         var ds = el.querySelector('#dSay'); if (ds) ds.onclick = function () { a.say('Monnaie à rendre : ' + a.fmt(s.change) + ' F'); };
         var di = el.querySelector('#dInv'); if (di) di.onclick = function () { sendInvoice(this, s); };
