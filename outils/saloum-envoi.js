@@ -1543,7 +1543,7 @@ async function aiData(env, n) {
   const tok = await saToken(env), D = { client: null, cars: [], repairs: [], rdv: [], due: [], dueTotal: 0 };
   const g = async p => { const r = await fetch(FS + '/' + p, { headers: { Authorization: 'Bearer ' + tok } }); if (!r.ok) return null; const j = await r.json(), o = {}; Object.keys(j.fields || {}).forEach(k => { o[k] = fsVal(j.fields[k]); }); return o; };
   const q = (c, f) => fsQuery(tok, c, f, ['clientKey', n]).catch(() => []);
-  const [cl, veh, rep, apt, sal, pay] = await Promise.all([g('clients/' + n), q('vehicles', ['plate', 'brand', 'model', 'year']), q('repairs', ['no', 'plate', 'brand', 'model', 'vehicle', 'status', 'steps', 'flow', 'reception', 'exit', 'plannedOut', 'createdAt', 'complaint', 'motif', 'company']), q('appointments', ['date', 'time', 'status', 'items', 'motif', 'plate']), q('sales', ['no', 'total', 'pay', 'status', 'company', 'createdAt']), q('payments', ['saleId', 'amount'])]);
+  const [cl, veh, rep, apt, sal, pay, ret] = await Promise.all([g('clients/' + n), q('vehicles', ['plate', 'brand', 'model', 'year']), q('repairs', ['no', 'plate', 'brand', 'model', 'vehicle', 'status', 'steps', 'flow', 'reception', 'exit', 'plannedOut', 'createdAt', 'complaint', 'motif', 'company']), q('appointments', ['date', 'time', 'status', 'items', 'motif', 'plate']), q('sales', ['no', 'total', 'pay', 'status', 'company', 'createdAt', 'items', 'at', 'oldAt', 'oldTotal', 'legacy']), q('payments', ['saleId', 'amount']), q('returns', ['saleId', 'amount', 'refundMode'])]);
   if (cl) D.client = { nom: [cl.firstName, cl.lastName || cl.name].filter(Boolean).join(' ') || cl.name || '' };
   D.cars = veh.map(v => [v.plate, v.brand, v.model, v.year].filter(Boolean).join(' ')).slice(0, 8);
   D.repairs = rep.filter(r => r.status !== 'annulee').map(r => ({ r, s: aiStep(r), t: r.createdAt || 0 })).filter(x => !x.s.done || Date.now() - x.t < 20 * 864e5).sort((a, b) => b.t - a.t).slice(0, 4).map(x => ({
@@ -1552,7 +1552,16 @@ async function aiData(env, n) {
   const today = new Date().toISOString().slice(0, 10);
   D.rdv = apt.filter(a => a.status !== 'annule' && a.status !== 'arrive' && (!a.date || a.date >= today)).slice(0, 4).map(a => ({ date: a.date ? aiDay(Date.parse(a.date + 'T12:00:00Z')) : 'liste d\'attente (date à fixer)', heure: a.time || '', pour: (a.items || []).join(', ') || a.motif || '', vehicule: a.plate || '' }));
   const paid = {}; pay.forEach(p => { paid[p.saleId] = (paid[p.saleId] || 0) + (+p.amount || 0); });
-  sal.filter(s => s.pay === 'credit' && s.status !== 'annulee').forEach(s => { const left = Math.max(0, (+s.total || 0) - (paid[s.id] || 0)); if (left > 0) { D.due.push({ facture: s.no || '', reste: fmtF(left) + ' F', societe: s.company === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Automobile' }); D.dueTotal += left; } });
+  /* Ce qui reste à payer, calculé comme partout (paiements et avoirs déduits), avec le détail de chaque facture : date, articles, payé, reste. */
+  const back = {}; (ret || []).forEach(x => { if (x.refundMode === 'avoir') back[x.saleId] = (back[x.saleId] || 0) + (+x.amount || 0); });
+  const oldDet = (cl && cl.oldDet) || {};
+  sal.filter(s => s.pay === 'credit' && s.status !== 'annulee').sort((x, y) => (+x.oldAt || +x.at || +x.createdAt || 0) - (+y.oldAt || +y.at || +y.createdAt || 0)).forEach(s => {
+    const left = Math.max(0, (+s.total || 0) - (paid[s.id] || 0) - (back[s.id] || 0)); if (!(left > 0)) return;
+    const tot = Math.max(+s.oldTotal || 0, +s.total || 0), od = s.legacy && oldDet[s.no];
+    const arts = (od ? od.map(i => String(i.n || '') + ' (' + String(i.q || '').replace(/\s+Par défaut$/i, '') + ') : ' + fmtF(+i.t || 0) + ' F') : (s.items || []).map(i => String(i.name || '') + ' ×' + (+i.qty || 1) + ' : ' + fmtF(Math.round((+i.qty || 0) * (+i.price || 0))) + ' F')).slice(0, 8);
+    D.due.push({ facture: s.no || '', date: aiDay(+s.oldAt || +s.at || +s.createdAt || Date.now()), societe: s.company === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Automobile', montant_facture: fmtF(tot) + ' F', deja_paye: fmtF(Math.max(0, tot - left)) + ' F', reste: fmtF(left) + ' F', articles: arts });
+    D.dueTotal += left;
+  });
   D.due = D.due.slice(0, 10); D.dueTotal = fmtF(D.dueTotal) + ' F';
   /* La « richesse » du client pour l'entreprise : ce qu'il a déjà apporté (pour l'équipe seulement, jamais dit au client). */
   const ok = sal.filter(s => s.status !== 'annulee'), first = Math.min(...ok.map(s => +s.createdAt || Date.now()), ...rep.map(r => +r.createdAt || Date.now()));
@@ -1583,7 +1592,7 @@ function aiSystem(D, known, st, C, EX) {
     'CE QUE TU FAIS TOI-MÊME (réponds toujours) : où en est son véhicule (étape actuelle), ses rendez-vous, ce qui reste à payer et les moyens de paiement (Wave ou Orange Money au 77 948 36 90 avec son nom en motif, ou en espèces à l\'atelier), l\'adresse, les heures d\'ouverture.\n' +
     'CE QUE TU NE PROMETS JAMAIS : un prix, une remise, un devis, un délai ou une date de sortie précise (tu peux dire la « sortie prévue » des données en précisant que c\'est prévu), l\'accord pour des travaux, un remboursement.\n' +
     'RENDEZ-VOUS : si le client veut un rendez-vous, propose-lui 2 ou 3 créneaux de la liste CRENEAUX_LIBRES (en jours et heures clairs, par exemple « jeudi 4 décembre à 10 h »), et demande pour quel travail. Quand il choisit un créneau précis de la liste, mets rdv_choisi au format AAAA-MM-JJ HH:MM et rdv_motif, réponds que c\'est noté et que Mandiaye le confirme très vite (handoff=false). Ne confirme jamais toi-même un rendez-vous.\n' +
-    'DOCUMENTS : si le client demande sa facture, son devis ou son relevé, mets document (facture, devis ou releve) et dis-lui que Mandiaye le lui envoie (handoff=false).\n' +
+    'DOCUMENTS : si le client demande sa facture, son relevé, ce qu\'il doit ou ce qu\'il a acheté : réponds-lui toi-même avec TOUS les détails de ses données (pour chaque facture : numéro, date, société, articles, montant, déjà payé, reste ; puis le total qui reste) et mets document=releve : son relevé de compte en PDF lui est envoyé automatiquement juste après ton message (dis-le-lui). S\'il demande un devis, mets document=devis et dis-lui que Mandiaye le lui envoie (handoff=false).\n' +
     'PASSER LA MAIN (handoff=true) seulement quand le client a une VRAIE demande qui demande une décision : prix, remise, devis, délai, changement ou annulation de rendez-vous, travaux, réclamation, montant contesté, envie de parler à quelqu\'un, question dont la réponse n\'est pas dans les données. Dans ce cas, dis-lui simplement que Mandiaye, le gérant, lui répond ' + (st.open ? 'dans l\'heure' : st.next) + ', sans promettre plus vite.\n' +
     (known ? '' : 'Ce numéro n\'est pas encore enregistré chez nous : salue et aide normalement, mais ne donne aucune donnée personnelle. S\'il demande des nouvelles de son véhicule ou de son compte, demande-lui gentiment son nom et la plaque du véhicule, puis passe la main (handoff=true).\n') +
     (st.waiting ? 'Une demande de ce client a déjà été transmise à Mandiaye MBOW (message : « ' + String(st.wtext || '').slice(0, 200) + ' »). Si ce message n\'était en réalité qu\'une salutation ou un remerciement, sans vraie demande, mets cancel=true. S\'il relance la même demande, rassure-le en une phrase (handoff=false). handoff=true seulement pour une demande vraiment nouvelle.\n' : '') +
@@ -1598,7 +1607,7 @@ const AI_TOOL = { name: 'repondre', description: 'Donner la réponse au client e
   langue: { type: 'string', description: 'la langue du DERNIER message du client : francais, wolof, anglais, wolof+francais, ou autre (nomme-la). Exemples wolof : nanga def, nkm, ani, sama, pregoul, dama, bëgg, oto.' },
   send: { type: 'boolean', description: 'false seulement si mieux vaut ne rien envoyer maintenant' }, reply: { type: 'string', description: 'le message pour le client, écrit dans la langue du champ langue (wolof si le client écrit en wolof, même si la discussion était en français avant)' },
   mood: { type: 'string', description: 'content, pressé, inquiet, fâché ou neutre' }, handoff: { type: 'boolean' }, urgent: { type: 'boolean' }, cancel: { type: 'boolean' },
-  devis: { type: 'boolean', description: 'true si le client demande le prix de pièces ou de travaux précis (un devis)' }, rdv_choisi: { type: 'string', description: 'AAAA-MM-JJ HH:MM si le client vient de choisir un créneau de la liste, sinon vide' }, rdv_motif: { type: 'string' }, document: { type: 'string', description: 'facture, devis ou releve si le client demande ce document, sinon vide' }, summary: { type: 'string', description: 'pour Mandiaye, 1 ou 2 phrases' }, suggest: { type: 'string', description: 'réponse proposée à Mandiaye si handoff' } }, required: ['langue', 'reply', 'handoff'] } };
+  devis: { type: 'boolean', description: 'true si le client demande le prix de pièces ou de travaux précis (un devis)' }, rdv_choisi: { type: 'string', description: 'AAAA-MM-JJ HH:MM si le client vient de choisir un créneau de la liste, sinon vide' }, rdv_motif: { type: 'string' }, document: { type: 'string', description: 'facture, devis ou releve si le client demande ce document, ou demande ce qu\'il doit, ce qu\'il a acheté ou le détail de son compte (alors releve) ; sinon vide' }, summary: { type: 'string', description: 'pour Mandiaye, 1 ou 2 phrases' }, suggest: { type: 'string', description: 'réponse proposée à Mandiaye si handoff' } }, required: ['langue', 'reply', 'handoff'] } };
 async function aiAsk(env, sys, user, again) {
   /* L'assistant remplit toujours une « fiche » (outil repondre) : la réponse est donc toujours lisible. On lit aussi une réponse abîmée, au cas où. */
   const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -1690,7 +1699,17 @@ async function aiHandle(env, m, phoneId) {
       c.rdvAsk = res.rdv; const who = c.name || (D && D.client && D.client.nom) || ('+' + n);
       try { await aiTaskNew(env, C, { kind: 'rdv', title: 'Rendez-vous pour ' + who, preview: 'Client : ' + who + ' (+' + n + ')\nDate : ' + aiDay(Date.parse(res.rdv.slice(0, 10) + 'T12:00:00Z')) + ' à ' + res.rdv.slice(11) + '\nPour : ' + (res.rdvMotif || 'à préciser') + (D && D.cars && D.cars.length ? '\nVéhicule : ' + D.cars[0] : ''), ok: 'enregistrer le rendez-vous et le confirmer au client', payload: { to: n, name: who, date: res.rdv.slice(0, 10), time: res.rdv.slice(11), motif: res.rdvMotif || '', car: D && D.cars && D.cars[0] || '' } }); } catch (e) {}
     }
-    if (res.doc && /^(facture|devis|releve)$/.test(res.doc)) {
+    /* Facture ou relevé demandé : le relevé de compte en PDF (un par société, comme les rappels) part tout de suite, après la réponse. */
+    let stSent = 0;
+    if (res.doc && /^(facture|releve)$/.test(res.doc) && D && D.due && D.due.length && /^221\d{9}$/.test(n)) {
+      try {
+        const W = waConf(await fsGet('settings/options', await saToken(env))), q = await autoQueue(env, Object.assign({}, W, { scope: 'tous', maxWeek: 99, skip: 0 })), cq = q.find(x => x.key === n);
+        if (cq) { let pay = null; try { const tk = await saToken(env), sh = await fsGet('settings/shop', tk), pv = sh && sh.pay ? fsVal(sh.pay) : {}; pay = { wave: (pv.wave && pv.wave.number) || '', om: pv.om && pv.om.number }; } catch (e) {}
+          stSent = await sendStatements(env, phoneId, cq, clean(cq.name, 60) || c.name || 'cher client', contact(W.reply), pay); }
+      } catch (e) {}
+      if (stSent) { c.msgs.push({ r: 'assistant', t: Date.now(), text: '[relevé de compte en PDF envoyé]' }); await aiJournal(env, { n, name: c.name || '', text: 'Relevé de compte envoyé par l\'assistant (' + stSent + ' PDF)', t: Date.now() }); }
+    }
+    if (res.doc && /^(facture|devis|releve)$/.test(res.doc) && !stSent) {
       const who = c.name || (D && D.client && D.client.nom) || ('+' + n);
       try { await aiTaskNew(env, C, { kind: 'doc', title: 'Document demandé par ' + who, preview: 'Le client demande : ' + ({ facture: 'sa facture', devis: 'son devis', releve: 'son relevé de compte' })[res.doc] + (D && D.due && D.due.length ? '\nCe qu\'il doit : ' + D.dueTotal : '') + '\nPour lui envoyer le PDF : ouvrez sa fiche dans le logiciel, https://gestion.saloumuniversservices-groupe.com/#/clients/' + n, ok: 'marquer comme envoyé', payload: { to: n } }); } catch (e) {}
     }
