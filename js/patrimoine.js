@@ -342,6 +342,11 @@
      comment, de quel compte), ce qui a été payé depuis dans le nouveau logiciel, ce qui reste, les dépenses notées pour ce bien
      et les références des papiers. Tout vient de ce qui est enregistré ; rien n'est recalculé autrement. */
   var OLDD = {};
+  /* Réponses de Mandiaye (04/12/2026), gardées ici car elles ne changent plus :
+     notes des anciens paiements (ce qui a vraiment été donné) et dépenses de l'ancien logiciel rangées par bien. */
+  var OLDNOTES = { 'INV/PR_1517': 'Payé avec un véhicule FORD (équivalent)', 'INV/PR_1518': 'Payé avec un véhicule BMW X3 F25 N47 (équivalent)', 'INV/PR_1237': 'Mutation au nom de ABDOULAYE MBOW · compte SA BISINESS' };
+  var OLDEXP = { hAQrEvv2GtdWXxtylrel: ['EXP_1437', 'EXP_1522', 'EXP_1710'], YFVmiok5BjqWTNgMydsG: ['EXP_1773', 'EXP_1774', 'EXP_1778', 'EXP_1779'], djN3RGkTwIH37eq1QsDp: [], '1adB7PiG7LAtDXa10GEg': [], sOojV1i1FQ0J1qPSy6QB: [] };
+  var OLDEXP_TXT = /CELLOU/i; /* argent des terrains perdus (Cellou Diallo) : jamais rangé avec un autre terrain */
   var PLACES = /SANGALK|KAOLACK|GUEDIAW|MLK|RUFISQUE/i;
   var OMETH = { Cash: 'Espèces', cash: 'Espèces', 'bank transfer': 'Virement', 'Bank transfer': 'Virement', Check: 'Chèque', cheque: 'Chèque', '---': 'non précisé' };
   function oldDossier(x) {
@@ -355,7 +360,8 @@
       return Promise.all([code ? load('purchases') : Promise.resolve([]), place ? load('expenses') : Promise.resolve([])]).then(function (r) {
         var buys = r[0].filter(function (p) { return (p.L || []).some(function (l) { return String(l.code || '').trim() === code; }); });
         /* Dépenses du bien : la liste choisie pour ce bien (oldExpRefs) si elle existe, sinon celles qui citent son lieu. */
-        var exps = x.oldExpRefs ? r[1].filter(function (e) { return x.oldExpRefs.indexOf(e.Ref) >= 0; }) : r[1].filter(function (e) { return PLACES.test((e.details || '') + ' ' + (e.category_name || '')) && ((e.details || '') + ' ' + (e.category_name || '')).toUpperCase().indexOf(place) >= 0; });
+        var want = x.oldExpRefs || OLDEXP[x.id] || (OLDEXP_TXT.test(x.name || '') ? ['EXP_1501', 'EXP_1569', 'EXP_1584', 'EXP_1675'] : null);
+        var exps = want ? r[1].filter(function (e) { return want.indexOf(e.Ref) >= 0; }) : r[1].filter(function (e) { return !OLDEXP_TXT.test(e.details || '') && PLACES.test((e.details || '') + ' ' + (e.category_name || '')) && ((e.details || '') + ' ' + (e.category_name || '')).toUpperCase().indexOf(place) >= 0; });
         if (!buys.length && !exps.length) return '';
         var ids = buys.map(function (p) { return 'saau-' + p.Ref; });
         var live = ids.length ? Promise.all([Promise.all(ids.map(function (id) { return a.db.collection('purchases').doc(id).get().then(function (d) { return d.exists ? d.data() : null; }).catch(function () { return null; }); })),
@@ -371,7 +377,7 @@
             tot += t; paid += pd; left += lf;
             h += '<div class="item"><div class="grow"><b>Achat ' + esc(p.Ref) + ' · ' + esc(oldD(p.date)) + '</b><div class="small muted">Vendeur : ' + esc(p.provider_name || '') + (p.provider_tele ? ' · ' + esc(p.provider_tele) : '') + '</div>' +
               lines.map(function (l) { return '<div class="small">' + esc(l.name || '') + ' · ' + a.fmt(+l.quantity || 0) + ' × ' + F(l.pu) + ' = ' + F(l.total) + '</div>'; }).join('') + '</div><b>' + F(t) + '</b></div>';
-            (p.P || []).forEach(function (y) { var nt = (x.oldNotes || {})[y.Ref]; h += row('Payé le ' + esc(oldD(y.date)) + ' · ' + esc(nt || OMETH[y.payment_method] || y.payment_method || '') + (y.account_name && y.account_name !== 'N/D' ? ' · compte ' + esc(y.account_name) : '') + (y.Ref ? ' · ' + esc(y.Ref) : ''), F(y.montant)); });
+            (p.P || []).forEach(function (y) { var nt = (x.oldNotes || {})[y.Ref] || OLDNOTES[y.Ref]; h += row('Payé le ' + esc(oldD(y.date)) + ' · ' + esc(nt || OMETH[y.payment_method] || y.payment_method || '') + (y.account_name && y.account_name !== 'N/D' ? ' · compte ' + esc(y.account_name) : '') + (y.Ref ? ' · ' + esc(y.Ref) : ''), F(y.montant)); });
             newP.forEach(function (y) { var d = a.toDate(y.at); h += row('Payé le ' + (d ? esc(new Intl.DateTimeFormat('fr-FR').format(d)) : '') + ' · ' + esc(y.mode || '') + ' (nouveau logiciel)', F(y.amount)); });
             h += row('Reste à payer sur ' + esc(p.Ref), lf ? '<b style="color:#c1502a">' + F(lf) + '</b>' : 'soldé') +
               (lf ? '<a class="item" href="#/achats/' + esc(ids[i]) + '"><span class="grow">Payer ce vendeur (l\'argent sort de la caisse)</span><span class="db-go">›</span></a>' : '');
