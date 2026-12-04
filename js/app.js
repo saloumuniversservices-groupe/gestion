@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '386'; window.SU_V = APP_V;
+  var APP_V = '387'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -1197,9 +1197,12 @@
   function mechLink(mail, name, role) {
     if (role !== 'ouvrier' && role !== 'atelier') return;
     var col = db.collection('mechanics');
-    col.where('email', '==', mail).limit(1).get().then(function (q) {
-      var d = { email: mail, active: true, updatedAt: Date.now(), updatedBy: S.email };
-      if (!q.empty) return q.docs[0].ref.update(d);
+    /* Jamais de doublon : on cherche d'abord la même personne (même compte, ou même numéro de téléphone déjà noté à la main). */
+    var nine = function (v) { return String(v || '').replace(/\D/g, '').slice(-9); }, k = nine(mail);
+    col.get().then(function (q) {
+      var d = { email: mail, active: true, updatedAt: Date.now(), updatedBy: S.email }, hit = null;
+      q.forEach(function (x) { var m = x.data(); if (!hit && (m.email === mail || (k.length === 9 && (nine(m.phone) === k || nine(m.email) === k)))) hit = x; });
+      if (hit) return hit.ref.update(d);
       d.name = name || prettyId(mail); d.phone = mail.charAt(0) === '+' ? prettyId(mail) : ''; d.specialty = role === 'atelier' ? 'Chef d\'atelier' : 'Mécanicien'; d.notes = ''; d.fromTeam = true;
       return col.add(d);
     }).catch(function () { toast('À ajouter à la main dans Atelier › Intervenants'); });

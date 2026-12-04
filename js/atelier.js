@@ -1661,7 +1661,7 @@
     };
     document.getElementById('mF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; fl = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var n = document.getElementById('mN'); if (n) n.onclick = function () { mechSheet(null); };
-    a.sub(a.live('mechanics').onSnapshot(function (s) { Mx = []; s.forEach(function (d) { var x = d.data(); x.id = d.id; Mx.push(x); }); Mx.sort(function (x, y) { return String(x.name).localeCompare(y.name); }); cache.mechanics = null; draw(); }, function () { document.getElementById('mL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
+    a.sub(a.live('mechanics').onSnapshot(function (s) { Mx = []; s.forEach(function (d) { var x = d.data(); x.id = d.id; Mx.push(x); }); Mx.sort(function (x, y) { return String(x.name).localeCompare(y.name); }); cache.mechanics = null; cache.mechList = Mx; draw(); }, function () { document.getElementById('mL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
     a.sub(a.db.collection('repairs').orderBy('createdAt', 'desc').limit(1000).onSnapshot(function (s) { R = []; s.forEach(function (d) { R.push(d.data()); }); draw(); }, function () {}));
   }
   function mechSheet(m) {
@@ -1688,6 +1688,10 @@
           if (raw && !acct) return a.toast('Écrivez son numéro (77 123 45 67) ou son e-mail');
           var d = { email: acct, name: el.querySelector('#hN').value.trim(), phone: el.querySelector('#hT').value.trim(), specialty: el.querySelector('#hS').value.trim(), notes: el.querySelector('#hO').value.trim(), active: el.querySelector('#hA').checked, updatedAt: Date.now(), updatedBy: a.S.email };
           if (d.name.length < 2) return a.toast('Écrivez le nom');
+          /* Jamais de doublon : même numéro de téléphone, même compte ou même nom = la même personne. */
+          var nine = function (v) { return String(v || '').replace(/\D/g, '').slice(-9); }, nm = function (v) { return String(v || '').toUpperCase().replace(/[^A-Z]/g, ''); };
+          var twin = (cache.mechList || []).filter(function (o) { return o.id !== m.id && ((nine(d.phone) && (nine(o.phone) === nine(d.phone) || nine(o.email) === nine(d.phone))) || (d.email && (o.email === d.email || nine(o.phone) === nine(d.email))) || nm(o.name) === nm(d.name)); })[0];
+          if (twin) return a.toast(twin.name + ' existe déjà dans la liste : ouvrez sa fiche pour la modifier');
           (isNew ? a.db.collection('mechanics').add(d) : a.db.collection('mechanics').doc(m.id).update(d)).then(function () { cache.mechanics = null; close(); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
