@@ -1667,3 +1667,13 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 /* Le nom complet « Saloum Univers Services Groupe » passe sur deux lignes dans le menu au lieu d'être coupé. */
 .side-head .acct-s{white-space:normal;font-size:12.5px;line-height:1.15;font-weight:800}
 .m-brand b{font-size:14px}
+
+/* Messages WhatsApp : plus de place pour la liste (on voit beaucoup plus de discussions d'un coup). */
+.wa:not(.btn){height:calc(100dvh - 96px);min-height:520px}
+.wa-top{padding:8px 12px}
+.wa-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding:2px 12px 8px}
+.wa-it{padding:8px 12px;gap:10px}
+.wa-av{width:40px;height:40px;font-size:15px}
+.wa-sep{position:sticky;top:0;z-index:1;background:#f1f5ee;color:var(--gris);font-size:12.5px;font-weight:700;padding:6px 14px;border-bottom:1px solid var(--trait2)}
+.wa-list #moreBtn{margin:10px 12px;width:calc(100% - 24px)}
+@media (max-width:860px){.wa:not(.btn){height:calc(100dvh - 90px)}}

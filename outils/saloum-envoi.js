@@ -143,7 +143,7 @@ async function hookKey(env) {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('hook:' + (env.WA_TOKEN || '')));
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
 }
-/* Vocaux et photos des clients : on en garde une copie 30 jours (l'identifiant de Meta s'éteint après 7 jours), pour les écouter et les voir dans le logiciel. */
+/* Vocaux et photos des clients : on en garde une copie pour toujours (l'identifiant de Meta s'éteint après 7 jours), pour les écouter et les voir dans le logiciel. */
 async function saveMedia(env, key, mid) {
   try {
     const a = await fetch('https://graph.facebook.com/v21.0/' + mid, { headers: { Authorization: 'Bearer ' + env.WA_TOKEN } }); const j = await a.json().catch(() => ({}));
@@ -223,18 +223,35 @@ async function waRole(email, tok) {
   const ok = !!(f && !(f.active && f.active.booleanValue === false) && f.waReply && f.waReply.booleanValue === true);
   return { read: ok, reply: ok };
 }
-// Les 400 derniers rapports de 30 jours ; les plus vieux sont effacés.
+// Tous les messages sont gardés (demande du propriétaire, 04/12/2026 : plus rien n'est effacé après 30 jours).
+// Chaque message arrive dans son petit fichier ; après un jour, il est rangé dans le fichier de son mois (wa-arch/<clé>/AAAA-MM.json),
+// puis le petit fichier est retiré (son contenu est déjà dans le mois). Les vocaux et photos sont gardés aussi.
+async function waArchive(env, key, objs) {
+  const old = objs.filter(o => Date.now() - new Date(o.uploaded).getTime() > 864e5).slice(0, 300); if (!old.length) return;
+  const by = {};
+  for (let i = 0; i < old.length; i += 25) {
+    const part = await Promise.all(old.slice(i, i + 25).map(o => env.MEDIA.get(o.key).then(x => x ? x.text() : '').then(t => ({ o, t })).catch(() => ({ o, t: null }))));
+    part.forEach(({ o, t }) => { if (t === null) return; let it = null; try { it = JSON.parse(t); } catch (e) {} const m = new Date((it && it.at) || new Date(o.uploaded).getTime()).toISOString().slice(0, 7); (by[m] = by[m] || { items: [], keys: [] }); if (it) by[m].items.push(it); by[m].keys.push(o.key); });
+  }
+  for (const m of Object.keys(by)) {
+    const ak = 'wa-arch/' + key + '/' + m + '.json'; let arch = [];
+    try { const a0 = await env.MEDIA.get(ak); if (a0) arch = JSON.parse(await a0.text()); } catch (e) { continue; } // archive illisible : on ne touche à rien
+    arch = arch.concat(by[m].items).sort((x, y) => (+x.at || 0) - (+y.at || 0));
+    await env.MEDIA.put(ak, JSON.stringify(arch), { httpMetadata: { contentType: 'application/json' } });
+    const chk = await env.MEDIA.head(ak); if (chk) await env.MEDIA.delete(by[m].keys); // retiré seulement si le mois est bien écrit
+  }
+}
 async function waLog(env) {
-  const prefix = 'wa-log/' + (await hookKey(env)) + '/', l = await env.MEDIA.list({ prefix, limit: 1000 });
-  const objs = l.objects.sort((x, y) => (x.key < y.key ? 1 : -1)), old = objs.filter(o => Date.now() - new Date(o.uploaded).getTime() > 30 * 864e5).map(o => o.key);
-  if (old.length) await env.MEDIA.delete(old.slice(0, 500));
-  /* Les vocaux et photos gardés plus de 30 jours partent aussi. */
-  try { const ml = await env.MEDIA.list({ prefix: 'wa-media/' + (await hookKey(env)) + '/', limit: 1000 }), mo = ml.objects.filter(o => Date.now() - new Date(o.uploaded).getTime() > 30 * 864e5).map(o => o.key); if (mo.length) await env.MEDIA.delete(mo.slice(0, 500)); } catch (e) {}
-  const items = [], pick = objs.filter(o => Date.now() - new Date(o.uploaded).getTime() <= 30 * 864e5).slice(0, 400);
+  const key = await hookKey(env), prefix = 'wa-log/' + key + '/', l = await env.MEDIA.list({ prefix, limit: 1000 });
+  const objs = l.objects.sort((x, y) => (x.key < y.key ? 1 : -1));
+  try { await waArchive(env, key, objs); } catch (e) {}
+  const l2 = await env.MEDIA.list({ prefix, limit: 1000 }), items = [], pick = l2.objects.sort((x, y) => (x.key < y.key ? 1 : -1)).slice(0, 600);
   for (let i = 0; i < pick.length; i += 25) {
     const part = await Promise.all(pick.slice(i, i + 25).map(o => env.MEDIA.get(o.key).then(x => x ? x.text() : '').catch(() => '')));
     part.forEach(t => { if (t) { try { items.push(JSON.parse(t)); } catch (e) {} } });
   }
+  /* Les mois rangés : tous, du plus ancien au plus récent. */
+  try { const al = await env.MEDIA.list({ prefix: 'wa-arch/' + key + '/', limit: 1000 }); for (const o of al.objects) { try { const x = await env.MEDIA.get(o.key); if (x) JSON.parse(await x.text()).forEach(it => items.push(it)); } catch (e) {} } } catch (e) {}
   return { n: objs.length, items };
 }
 const clean = (v, n) => String(v || '').replace(/[\n\r\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, n);
@@ -293,7 +310,7 @@ async function waNote(env, ev) {
    Le stockage sert les photos au public (medias.saloumuniversservices-groupe.com). Tout ce qui est privé (discussions, tâches, abonnés,
    journaux WhatsApp, vocaux et photos des clients) est rangé sous un dossier au nom secret, impossible à deviner, dérivé d'une clé secrète.
    Seuls « spins/ », « photos/ » et « models/ » restent à leur place publique. */
-const PRIV = /^(ai|wa-log|wa-media|wa-auto|push)\//;
+const PRIV = /^(ai|wa-log|wa-arch|wa-media|wa-auto|push)\//;
 let PRIV_ROOT = null;
 /* Le nom du coffre est tiré au hasard une seule fois, puis retrouvé en lisant le stockage (la liste n'est jamais visible depuis l'extérieur). */
 async function privRoot(env) {

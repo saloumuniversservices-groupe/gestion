@@ -1,7 +1,7 @@
 /* Messages WhatsApp : la messagerie du numéro de l'entreprise, rangée comme une application de discussion.
    À gauche la liste des discussions et les contacts ; à droite la discussion, avec ce que le client a écrit,
    ce que l'entreprise a envoyé (réponses, rappels, rendez-vous) et l'état de chaque message (envoyé, livré, lu, échec).
-   Les messages viennent de Meta, gardés par le relais pendant 30 jours.
+   Les messages viennent de Meta, et le relais les garde tous (rangés par mois).
    Accès : le gérant, et ceux qu'il a autorisés un par un (case dans la fiche de l'équipe). Les autres membres du personnel peuvent écrire
    au numéro depuis leur propre WhatsApp, comme un client, mais ils n'entrent pas dans cette page. Les inconnus : le gérant seul. */
 (function () {
@@ -103,12 +103,12 @@
   window.SU_VIEWS.wamsg = function () {
     var a = A(), esc = a.esc, C = window.SU_CLIENTS;
     if (!allowed()) { a.shell('clients', '<div class="card"><div class="empty">Cette page est réservée au gérant et aux personnes qu\'il a autorisées.</div></div>'); return; }
-    a.shell('clients', '<div class="wa" id="waRoot"><div class="wa-l"><div class="wa-top"><img class="wa-logo" src="img/wa-profil-96.png" alt="" width="44" height="44"><div class="grow"><b>Messages WhatsApp</b><div class="small">Numéro de l\'entreprise · 30 derniers jours</div></div><button class="wa-ib" id="wmR" title="Actualiser" aria-label="Actualiser"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>' + (a.S.manager ? '<button class="wa-ib wa-ai" id="wmAI" title="Assistant WhatsApp" aria-label="Assistant WhatsApp">IA</button>' : '') + '</div>' +
+    a.shell('clients', '<div class="wa" id="waRoot"><div class="wa-l"><div class="wa-top"><img class="wa-logo" src="img/wa-profil-96.png" alt="" width="44" height="44"><div class="grow"><b>Messages WhatsApp</b><div class="small">Numéro de l\'entreprise · tous les messages</div></div><button class="wa-ib" id="wmR" title="Actualiser" aria-label="Actualiser"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.5L3 21l1.9-5.4A8.4 8.4 0 1 1 21 11.5z"/><path d="M8 11h8M8 14h5"/></svg></button>' + (a.S.manager ? '<button class="wa-ib wa-ai" id="wmAI" title="Assistant WhatsApp" aria-label="Assistant WhatsApp">IA</button>' : '') + '</div>' +
       '<div id="waK"></div>' +
       '<div id="waAsk"></div>' + '<div class="wa-se"><label class="search">' + a.I.search + '<input id="waQ" type="search" inputmode="search" enterkeyhint="search" placeholder="Chercher un client ou un numéro" autocomplete="off"></label></div><div class="wa-tabs" id="waT"></div><div class="wa-list" id="waL"><div class="empty">Chargement…</div></div></div>' +
       '<div class="wa-c" id="waC"><div class="wa-none">Choisissez une discussion dans la liste.</div></div></div>');
     var names = {}, data = null, failed = '', canReply = allowed(), canSend = !!a.S.manager;
-    var tab = 'tout', cur = '', q = '', dues = {}, drafts = {}, unk = {}, blocked = {};
+    var tab = 'tout', shown = 150, cur = '', q = '', dues = {}, drafts = {}, unk = {}, blocked = {};
     /* Inconnus : ceux qui écrivent sans être clients, ni du personnel, et à qui l'entreprise n'a pas écrit en premier. Le gérant seul les voit. */
     var SEEN = {}; try { SEEN = JSON.parse(localStorage.getItem('su-wa-vu') || '{}') || {}; } catch (e) { SEEN = {}; }
     var saveSeen = function () { try { localStorage.setItem('su-wa-vu', JSON.stringify(SEEN)); } catch (e) {} };
@@ -159,20 +159,28 @@
       var T = document.getElementById('waT'), L = document.getElementById('waL'); if (!T || !L) return;
       var every = data ? data.chats : [], chats = every.filter(function (t) { return !unk[t.key]; }), strangers = every.filter(function (t) { return unk[t.key]; }), nU = chats.filter(function (t) { return unread(t) > 0; }).length, nF = chats.filter(function (t) { return t.fail; }).length, nI = strangers.filter(function (t) { return unread(t) > 0 && !blocked[t.key]; }).length;
       if (tab === 'inconnus' && !a.S.manager) tab = 'tout';
-      T.innerHTML = [['tout', 'Toutes'], ['nonlu', 'Non lues' + (nU ? ' ' + nU : '')], ['echec', 'Échecs' + (nF ? ' ' + nF : '')], ['contacts', 'Contacts']].concat(a.S.manager ? [['inconnus', 'Inconnus' + (nI ? ' ' + nI : '')]] : []).map(function (x) { return '<button class="chip' + (tab === x[0] ? ' on' : '') + '" data-t="' + x[0] + '">' + x[1] + '</button>'; }).join('');
+      T.innerHTML = [['tout', 'Toutes'], ['nonlu', 'Non lues' + (nU ? ' ' + nU : '')], ['echec', 'Échecs' + (nF ? ' ' + nF : '')], ['sans', 'Sans discussion'], ['contacts', 'Contacts']].concat(a.S.manager ? [['inconnus', 'Inconnus' + (nI ? ' ' + nI : '')]] : []).map(function (x) { return '<button class="chip' + (tab === x[0] ? ' on' : '') + '" data-t="' + x[0] + '">' + x[1] + '</button>'; }).join('');
       if (failed) { L.innerHTML = '<div class="empty">' + esc(failed) + '</div>'; return; }
       if (!data) { L.innerHTML = '<div class="empty">Chargement…</div>'; return; }
       var row = function (k, n, sub, right, badge, warn) { return '<button class="wa-it' + (k === cur ? ' sel' : '') + '" data-k="' + esc(k) + '"><span class="wa-av">' + ini(n) + '</span><span class="wa-g"><b>' + esc(n) + '</b><span class="wa-p' + (warn ? ' bad' : '') + '">' + sub + '</span></span><span class="wa-r">' + esc(right || '') + (badge ? '<i>' + badge + '</i>' : '') + '</span></button>'; };
-      var html = '';
-      if (tab === 'contacts') {
-        var cl = Object.keys(names).filter(function (k) { return /^\d{11,15}$/.test(k) && match(k, names[k].name); }).sort(function (x, y) { return String(names[x].name || '').localeCompare(String(names[y].name || ''), 'fr'); });
-        html = cl.slice(0, 300).map(function (k) { return row(k, names[k].name || C.prettyPhone(k), esc(C.prettyPhone(k)) + (dues[k] ? ' · doit ' + a.fmt(dues[k]) + ' F' : ''), '', 0); }).join('') + (cl.length > 300 ? '<div class="empty">Plus de 300 contacts : écrivez un nom dans la recherche.</div>' : '');
-        if (!cl.length) html = '<div class="empty">' + (q ? 'Aucun contact ne correspond.' : 'Aucun client avec un numéro de téléphone.') + '</div>';
+      /* Tous les clients s'affichent (demande du propriétaire, 04/12/2026) : d'abord les discussions, puis les clients sans discussion.
+         Filtres : Toutes, Non lues, Échecs, Sans discussion, Contacts, Inconnus. Les longues listes s'affichent par morceaux (Afficher plus). */
+      var withChat = {}; every.forEach(function (t) { withChat[t.key] = 1; });
+      var clientRows = function (onlyNew) {
+        var cl = Object.keys(names).filter(function (k) { return /^\d{11,15}$/.test(k) && (!onlyNew || !withChat[k]) && match(k, names[k].name); }).sort(function (x, y) { return String(names[x].name || '').localeCompare(String(names[y].name || ''), 'fr'); });
+        return cl.map(function (k) { return row(k, names[k].name || C.prettyPhone(k), esc(C.prettyPhone(k)) + (dues[k] ? ' · doit ' + a.fmt(dues[k]) + ' F' : ''), '', 0); });
+      };
+      var parts = [];
+      if (tab === 'contacts' || tab === 'sans') {
+        parts = clientRows(tab === 'sans');
+        if (!parts.length) parts = ['<div class="empty">' + (q ? 'Aucun client ne correspond.' : tab === 'sans' ? 'Tous les clients ont déjà une discussion.' : 'Aucun client avec un numéro de téléphone.') + '</div>'];
       } else {
         var dOk = window.SU_FIND && window.SU_FIND.dateOk, l = (tab === 'inconnus' ? strangers : chats).filter(function (t) { return (!dOk || dOk('wamsg', t.lines.map(function (x) { return x.t; }), QR)) && (tab !== 'nonlu' || unread(t) > 0) && (tab !== 'echec' || t.fail) && match(t.key, nameOf(t.key, t.name)); });
-        html = l.map(function (t) { var x = t.lines[t.lines.length - 1] || {}, u = unread(t); return row(t.key, nameOf(t.key, t.name), (blocked[t.key] ? 'Bloqué · ' : '') + (x.me ? (x.status === 'failed' ? 'Non parti · ' : tick(x) + ' ') : '') + esc(String(kind(x)).replace(/\s+/g, ' ').slice(0, 70)), short(t.last), u, x.me && x.status === 'failed'); }).join('');
-        if (!l.length) html = '<div class="empty">' + (q ? 'Aucune discussion ne correspond.' : tab === 'nonlu' ? 'Tout est lu.' : tab === 'echec' ? 'Aucun échec.' : tab === 'inconnus' ? 'Aucun inconnu n\'a écrit.' : 'Aucun message ces 30 derniers jours.') + '</div>';
+        parts = l.map(function (t) { var x = t.lines[t.lines.length - 1] || {}, u = unread(t); return row(t.key, nameOf(t.key, t.name), (blocked[t.key] ? 'Bloqué · ' : '') + (x.me ? (x.status === 'failed' ? 'Non parti · ' : tick(x) + ' ') : '') + esc(String(kind(x)).replace(/\s+/g, ' ').slice(0, 70)), short(t.last), u, x.me && x.status === 'failed'); });
+        if (!l.length) parts = ['<div class="empty">' + (q ? 'Aucune discussion ne correspond.' : tab === 'nonlu' ? 'Tout est lu.' : tab === 'echec' ? 'Aucun échec.' : tab === 'inconnus' ? 'Aucun inconnu n\'a écrit.' : 'Aucun message pour le moment.') + '</div>'];
+        if (tab === 'tout') { var rest = clientRows(true); if (rest.length) parts = parts.concat(['<div class="wa-sep">Clients sans discussion · ' + rest.length + '</div>'], rest); }
       }
+      var html = parts.slice(0, shown).join('') + (parts.length > shown ? '<button type="button" class="btn ghost full" id="moreBtn">Afficher plus (' + (parts.length - shown) + ')</button>' : '');
       L.innerHTML = html;
     };
     var aiW = {};
@@ -186,7 +194,7 @@
         var d = dayLab(l.t), sep = d !== last ? '<div class="wa-day">' + esc(d) + '</div>' : ''; last = d;
         var w = l.me ? who(l) : '';
         return sep + '<div class="wa-b ' + (l.me ? 'out' : 'in') + (l.me && l.status === 'failed' ? ' ko' : '') + '">' + (w ? '<div class="wa-w">' + esc(w) + '</div>' : '') + mediaBtn(l) + (mediaBtn(l) && !l.text ? '' : '<div class="wa-x' + (l.text ? '' : ' it') + '">' + esc(kind(l)) + '</div>') + '<div class="wa-h">' + esc(hour(l.t)) + (l.me ? ' ' + tick(l) : '') + '</div>' + (l.me && l.status === 'failed' ? '<div class="wa-e">Non parti : ' + esc(why(l.err)) + '</div>' : '') + '</div>';
-      }).join('') || '<div class="wa-day">Aucun message avec ce client ces 30 derniers jours.</div>';
+      }).join('') || '<div class="wa-day">Aucun message avec ce client pour le moment.</div>';
       var quick = (known ? '<a class="chip" href="#/clients/' + encodeURIComponent(cur) + '">Fiche du client</a>' : '') + (canSend && due > 0 && /^221\d{9}$/.test(cur) ? '<button class="chip" id="waRem">Rappel de solde</button>' : '') + (a.can(['atelier']) ? '<a class="chip" href="#/atelier/rdv">Rendez-vous</a>' : '') + '<a class="chip" href="tel:+' + esc(cur.replace(/\D/g, '')) + '">Appeler</a>';
       var foot = '<div class="wa-q">' + quick + '</div>' + (!canReply ? '<div class="wa-lock">Vous pouvez lire les messages. Seul le gérant et les personnes qu\'il a choisies peuvent répondre.</div>'
         : open ? '<div class="wa-sg" id="waSg" hidden></div><div class="wa-in" id="waIn"><textarea class="input" id="waTx" rows="1" maxlength="1000" placeholder="Écrire un message…"></textarea><button class="wa-send alt" id="waMic" aria-label="Enregistrer un message vocal" title="Message vocal"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button><button class="wa-send" id="waGo" aria-label="Envoyer"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3 20v-6l10-2-10-2V4l19 8z"/></svg></button></div>'
@@ -225,7 +233,7 @@
             var u = URL.createObjectURL(bl), n = b.dataset.ty === 'audio' ? document.createElement('audio') : document.createElement('img');
             n.src = u; n.className = 'wa-' + (b.dataset.ty === 'audio' ? 'au' : 'im'); if (b.dataset.ty === 'audio') { n.controls = true; n.autoplay = true; } else { n.alt = 'Photo envoyée dans la discussion'; n.onclick = function () { window.open(u, '_blank'); }; }
             b.replaceWith(n);
-          }).catch(function (e) { b.disabled = false; if (lab) lab.textContent = e && e.status === 404 ? 'Plus disponible (gardé 30 jours)' : 'Impossible à ouvrir, réessayer'; });
+          }).catch(function (e) { b.disabled = false; if (lab) lab.textContent = e && e.status === 404 ? 'Plus disponible' : 'Impossible à ouvrir, réessayer'; });
         };
       });
       var W0 = ((window.SU_OPTS || {}).wa || {}), reg = el.querySelector('#waReg'), bl = el.querySelector('#waBl'), ub = el.querySelector('#waUb');
@@ -312,7 +320,8 @@
       C.waCall('/wa/log').then(function (r) { canReply = !!r.reply; failed = ''; data = sort(r.items); setTimeout(drawAsks, 0); unk = {}; (r.unknown || []).forEach(function (n) { if (!names[n]) unk[n] = 1; }); if (cur) { var t = chatOf(cur); if (t.lastIn) { SEEN[cur] = Math.max(SEEN[cur] || 0, t.lastIn); saveSeen(); } } drawList(); if (!document.getElementById('waRoot')) return; drawChat(quiet && !!document.getElementById('waTx') && document.activeElement === document.getElementById('waTx')); })
         .catch(function (e) { if (quiet) return; failed = e && e.status === 403 ? 'Accès réservé au gérant et aux personnes qu\'il a choisies.' : 'Impossible de lire les messages pour le moment. Vérifiez la connexion puis appuyez sur Actualiser.'; drawList(); });
     };
-    document.getElementById('waT').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; tab = b.dataset.t; drawList(); };
+    document.getElementById('waT').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; tab = b.dataset.t; shown = 150; drawList(); };
+    document.getElementById('waL').addEventListener('click', function (e) { if (e.target.closest('#moreBtn')) { shown += 150; drawList(); } });
     document.getElementById('waL').onclick = function (e) { var b = e.target.closest('[data-k]'); if (b) openChat(b.dataset.k); };
     document.getElementById('waQ').oninput = function () { q = this.value.trim().toLowerCase(); QR = window.SU_FIND && window.SU_FIND.qDate ? window.SU_FIND.qDate(q) : null; drawList(); };
     if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('waQ', 'wamsg', function () { drawList(); });
