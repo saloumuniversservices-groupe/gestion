@@ -28,9 +28,35 @@
     return idxP;
   }
   function month(kind, ym) {
-    var k = kind + '-' + ym; if (cache[k]) return cache[k];
-    cache[k] = A().db.collection('ownerData').doc('old-' + k).get().then(function (d) { return d.exists ? (d.data().list || []) : []; }).catch(function () { delete cache[k]; return []; });
-    return cache[k];
+    var k = kind + '-' + ym;
+    if (!cache[k]) cache[k] = A().db.collection('ownerData').doc('old-' + k).get().then(function (d) { return d.exists ? (d.data().list || []) : []; }).catch(function () { delete cache[k]; return []; });
+    return kind === 'sales' ? cache[k].then(withNewPays) : cache[k];
+  }
+  /* Règle : on respecte ce qui est enregistré. Une facture de l'ancien logiciel payée ensuite dans le nouveau
+     (paiement ou avoir enregistré par le gérant) n'est plus « due » : la copie de l'ancien logiciel ne bouge pas,
+     on ajoute seulement par-dessus ce qui a été encaissé depuis. Même calcul que la page Clients. */
+  var npP = null, npAt = 0;
+  function newPays() {
+    if (npP && Date.now() - npAt < 60e3) return npP;
+    var db = A().db, rg = function (c) { return db.collection(c).where('saleId', '>=', 'saau-').where('saleId', '<', 'saau-~').get(); };
+    npAt = Date.now();
+    npP = Promise.all([rg('payments'), rg('returns')]).then(function (r) {
+      var m = {};
+      r[0].forEach(function (d) { var p = d.data(); m[p.saleId] = (m[p.saleId] || 0) + (+p.amount || 0); });
+      r[1].forEach(function (d) { var x = d.data(); if (x.refundMode === 'avoir') m[x.saleId] = (m[x.saleId] || 0) + (+x.amount || 0); });
+      return m;
+    }).catch(function () { npP = null; return {}; });
+    return npP;
+  }
+  function withNewPays(list) {
+    return newPays().then(function (m) {
+      return list.map(function (r) {
+        var got = m['saau-' + r.Ref] || 0, due = +r.due || 0; if (!(got > 0) || !(due > 0)) return r;
+        var cut = Math.min(got, due), x = {}; Object.keys(r).forEach(function (k) { x[k] = r[k]; });
+        x.paid_amount = (+r.paid_amount || 0) + cut; x.due = due - cut; x.payment_status = x.due > 0 ? 'partial' : 'paid'; x._newPaid = cut;
+        return x;
+      });
+    });
   }
   /* Les pièces d'une sorte entre deux dates (AAAA-MM-JJ). On ne lit que les mois qui existent dans la période. */
   function rows(kind, from, to) {
@@ -64,7 +90,7 @@
     }).join('') + '</div>';
     if (kind === 'expenses') h += '<div class="card list" style="margin-top:10px">' + line('Catégorie', esc(r.category_name || '')) + (r.details ? line('Détail', esc(r.details)) : '') + line('Payé par', esc(METH[r.payment_method] || r.payment_method || '')) + (r.account_name && r.account_name !== 'N/D' ? line('Compte', esc(r.account_name)) : '') + line('Montant', F(r.amount), true) + '</div>';
     else if (kind !== 'adjustments') h += '<div class="card list" style="margin-top:10px">' + (+r.discount ? line('Remise', '− ' + F(r.discount)) : '') + (+r.shipping ? line('Livraison', F(r.shipping)) : '') + (+r.TaxNet ? line('Taxe', F(r.TaxNet)) : '') +
-      line('Total', F(r.GrandTotal), true) + (r.paid_amount != null ? line('Payé', F(r.paid_amount)) : '') + (+r.due ? line('Reste à payer', '<b style="color:#c1502a">' + F(r.due) + '</b>') : '') + '</div>';
+      line('Total', F(r.GrandTotal), true) + (r.paid_amount != null ? line('Payé', F(r.paid_amount)) : '') + (r._newPaid ? line('dont payé dans le nouveau logiciel', F(r._newPaid)) : '') + (+r.due ? line('Reste à payer', '<b style="color:#c1502a">' + F(r.due) + '</b>') : '') + '</div>';
     var P = r.P || [];
     if (P.length) h += '<div class="card"><div class="card-h">Paiements <span class="muted small">' + P.length + '</span></div><div class="list">' + P.map(function (p) { return '<div class="item"><span class="grow">' + esc(fr(p.date)) + ' · ' + esc(METH[p.payment_method] || p.payment_method || '') + '<div class="small muted">' + esc(p.Ref || '') + (p.account_name && p.account_name !== 'N/D' ? ' · ' + esc(p.account_name) : '') + (p.user_name ? ' · ' + esc(p.user_name) : '') + '</div></span><b>' + F(p.montant) + '</b></div>'; }).join('') + '</div></div>';
     if (r.note || r.notes) h += '<div class="note small" style="margin-top:10px">Note : ' + esc(r.note || r.notes) + '</div>';
@@ -79,7 +105,7 @@
   }
   function L(r) { return (r.L || []).length; }
 
-  window.SU_OLD = { index: index, month: month, rows: rows, sheet: sheet, rowHTML: rowHTML, KIND: KIND, F: F };
+  window.SU_OLD = { index: index, month: month, newPays: newPays, rows: rows, sheet: sheet, rowHTML: rowHTML, KIND: KIND, F: F };
 
   // ---------- La page « Ancien logiciel » : les mêmes listes et les mêmes colonnes que dans l'ancien ----------
   var st = function (v) { return STAT[v] || v || ''; }, M$ = function (v) { return v == null || v === '' ? '' : F(v); }, D$ = function (r) { return fr(r.date) + (String(r.date || '').length > 10 ? ' ' + String(r.date).slice(11, 16) : ''); };

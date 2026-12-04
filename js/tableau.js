@@ -71,7 +71,7 @@
         var days = {};
         r[0].forEach(function (y) { if (y && y.days) Object.keys(y.days).forEach(function (k) { days[k] = y.days[k]; }); });
         if (!Object.keys(days).length && r[1] && r[1].days) days = r[1].days; // ancienne copie (sans les détails)
-        D = { meta: meta || (r[1] ? { upTo: r[1].upTo } : {}), days: days, sales: r[2].filter(function (s) { return !s.legacy && s.status !== 'annulee'; }), payments: r[3], returns: r[4],
+        D = { meta: meta || (r[1] ? { upTo: r[1].upTo } : {}), days: days, sales: r[2].filter(function (s) { return !s.legacy && s.status !== 'annulee'; }), legacy: r[2].filter(function (s) { return s.legacy && s.status !== 'annulee' && s.pay === 'credit'; }), payments: r[3], returns: r[4],
           purchases: r[5].filter(function (p) { return !/^saau-/.test(p.id) && p.status !== 'annulee'; }), spay: r[6], expenses: r[7].filter(function (x) { return x.status !== 'annulee' && !x.legacy; }).concat(r[12] ? window.SU_CORP.expenses(r[12]) : []).concat(r[13] ? window.SU_PAY.expenses(r[13]) : []),
           products: r[8].filter(function (p) { return !p.hasVariants; }), allProducts: r[8], priv: r[9], opening: r[10], wh: r[11] || null, ld: {} };
         fifo(D); DAt = Date.now(); return D;
@@ -162,6 +162,13 @@
     var paid = {}, avoir = {};
     D.payments.forEach(function (p) { paid[p.saleId] = (paid[p.saleId] || 0) + (p.amount || 0); });
     D.returns.forEach(function (x) { if (x.refundMode === 'avoir') avoir[x.saleId] = (avoir[x.saleId] || 0) + (x.amount || 0); });
+    /* Règle : on respecte ce qui est enregistré. Une facture de l'ancien logiciel payée ensuite dans le nouveau
+       n'est plus due : on retire de « Ventes dues » ce qui a été encaissé depuis (même calcul que la page Clients). */
+    (D.legacy || []).forEach(function (s) {
+      if (!inR(s.day) || (st.site && !siteOk(s))) return;
+      var cut = Math.min((paid[s.id] || 0) + (avoir[s.id] || 0), s.total || 0); if (!(cut > 0)) return;
+      o.O.dv -= cut; var M = o.M[String(s.day).slice(0, 7)]; if (M) M.dv -= cut;
+    });
     var N = { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0 };
     D.sales.forEach(function (s) {
       if (!inR(s.day) || !siteOk(s)) return;
