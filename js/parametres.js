@@ -155,6 +155,15 @@
           }).catch(function () { if ($('waExL')) $('waExL').textContent = 'Liste illisible pour le moment.'; });
         };
         exList();
+        /* Factures sans numéro WhatsApp (ancien logiciel) : les seules que le relais ne peut pas relancer. Mandiaye ajoute le numéro sur la fiche. */
+        $('waExc').insertAdjacentHTML('afterend', '<div class="card pad" id="waNoNum"><b>Clients sans numéro WhatsApp</b><div class="small muted">Leurs factures viennent de l\'ancien logiciel, sans téléphone : impossible de les relancer. Ouvrez la fiche › Modifier › écrivez le numéro : le client entre tout de suite dans les relances.</div><div id="waNoL" class="small" style="margin-top:6px">Lecture…</div></div>');
+        Promise.all([window.SU_CLIENTS.debts(), a.db.collection('clients').get()]).then(function (r) {
+          var cm = {}; r[1].forEach(function (d) { cm[d.id] = d.data(); }); var by = {};
+          r[0].sales.forEach(function (s) { if (s.status === 'annulee' || !(s.left > 0)) return; var k = s.clientKey || window.SU_CLIENTS.keyOf(s.client && s.client.phone) || ''; if (!(/^ancien-/.test(k) || k.length < 11)) return; if (/^221\d{9}$/.test(window.SU_CLIENTS.keyOf((cm[k] || {}).waPhone))) return; var g = by[k] = by[k] || { name: (cm[k] || {}).name || (s.client && s.client.name) || 'Client', due: 0, n: 0 }; g.due += s.left; g.n++; });
+          var L = Object.keys(by).map(function (k) { return Object.assign({ key: k }, by[k]); }).sort(function (x, y) { return y.due - x.due; }), tot = L.reduce(function (t, g) { return t + g.due; }, 0);
+          if (!$('waNoL')) return;
+          $('waNoL').innerHTML = !L.length ? 'Tous les clients qui doivent ont un numéro. ✓' : '<b>' + L.length + ' client(s) · ' + a.fmt(tot) + ' F</b><div style="max-height:300px;overflow:auto;margin-top:4px">' + L.map(function (g) { return '<div><a href="#/clients/' + encodeURIComponent(g.key) + '">' + esc(g.name) + '</a> · ' + g.n + ' facture(s) · ' + a.fmt(g.due) + ' F</div>'; }).join('') + '</div>';
+        }).catch(function () { if ($('waNoL')) $('waNoL').textContent = 'Liste illisible pour le moment.'; });
         $('waExc').onclick = function (e) {
           var b = e.target.closest('[data-ex]'); if (b && allCl) { var c = allCl.filter(function (x) { return x.id === b.dataset.ex; })[0]; if (c) window.SU_CLIENTS.relExcept(c.id, c.name || c.id, c, exList); return; }
           if (e.target.id === 'waExAdd') {

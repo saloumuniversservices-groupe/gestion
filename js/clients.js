@@ -50,7 +50,8 @@
   /* Liste des clients à relancer : un client par numéro, avec tout ce qu'il doit (calcul automatique depuis les factures). */
   function relQueue(debts, cl, f, skip) {
     var map = {};
-    debts.sales.forEach(function (s) { if (s.status === 'annulee' || !(s.left > 0)) return; var k = s.clientKey || keyOf(s.client && s.client.phone); if (!k || /^ancien-/.test(k) || k.length < 11) return; (map[k] = map[k] || []).push(s); });
+    /* Même règle que le relais : un client de l'ancien logiciel entre dans les relances dès qu'il a un numéro WhatsApp (waPhone). */
+    debts.sales.forEach(function (s) { if (s.status === 'annulee' || !(s.left > 0)) return; var k = s.clientKey || keyOf(s.client && s.client.phone); if (!k) return; if (/^ancien-/.test(k) || k.length < 11) { k = keyOf(cl[k] && cl[k].waPhone); if (!/^221\d{9}$/.test(k)) return; } (map[k] = map[k] || []).push(s); });
     return Object.keys(map).map(function (k) {
       var open = map[k], info = cl[k] || {}, due = open.reduce(function (t, s) { return t + s.left; }, 0), late = Math.max.apply(null, open.map(function (s) { return Math.floor((Date.now() - dateOf(s)) / 86400000); }));
       return { key: k, name: info.name || (open[0].client && open[0].client.name) || 'Client', due: due, late: late, open: open, last: info.lastReminder || 0, n: info.reminders || 0, log: (info.remindLog || []).map(Number), stop: !!info.relanceStop, until: +info.relanceUntil || 0, every: +info.relanceEvery || 0 };
@@ -75,7 +76,7 @@
   }
   function waSendOne(c, how) {
     var a = A(), W = waCfg();
-    return waCall('/wa/send', { phoneId: W.phoneId, to: c.key, name: c.name, amount: c.due, reply: W.reply }).then(function () {
+    return waCall('/wa/send', { phoneId: W.phoneId, to: c.to || c.key, name: c.name, amount: c.due, reply: W.reply }).then(function () {
       return a.db.collection('clients').doc(c.key).set({ lastReminder: Date.now(), reminders: (c.n || 0) + 1, lastReminderBy: a.S.email, lastReminderDue: c.due, lastReminderHow: how || 'whatsapp-auto', remindLog: (c.log || []).concat([Date.now()]).slice(-6) }, { merge: true }).catch(function () {});
     });
   }
@@ -438,7 +439,7 @@
       /* Relancer : le rappel part du numéro de l'entreprise (par le logiciel). */
       var ce = el.querySelector('#cExc'); if (ce) ce.onclick = function () { relExcept(key, name, info); };
       var rg = el.querySelector('#cRelGo'); if (rg) rg.onclick = function () { rg.disabled = true; a.db.collection('clients').doc(key).set({ relanceStop: false, relanceCheckedBy: a.S.email, relanceCheckedAt: Date.now() }, { merge: true }).then(function () { a.log('relance', a.myName() + ' a vérifié la contestation de ' + name + ' et repris ses relances'); a.toast('Relances reprises'); }).catch(function () { rg.disabled = false; a.toast('Non enregistré'); }); };
-      var rl = el.querySelector('#cRel'); if (rl) rl.onclick = function () { rl.disabled = true; waSendOne({ key: key, name: name, due: due, n: info && info.reminders, log: (info && info.remindLog) || [] }, 'whatsapp').then(function () { a.log('relance', a.myName() + ' a relancé ' + name + ' (' + a.fmt(due) + ' F)'); a.toast('Rappel envoyé depuis le numéro de l\'entreprise'); }, function (e) { a.toast('Non envoyé : ' + ((e && e.error) || 'erreur')); }).then(function () { rl.disabled = false; }); };
+      var rl = el.querySelector('#cRel'); if (rl) rl.onclick = function () { rl.disabled = true; waSendOne({ key: key, to: /^ancien-/.test(key) ? keyOf(info && info.waPhone) : key, name: name, due: due, n: info && info.reminders, log: (info && info.remindLog) || [] }, 'whatsapp').then(function () { a.log('relance', a.myName() + ' a relancé ' + name + ' (' + a.fmt(due) + ' F)'); a.toast('Rappel envoyé depuis le numéro de l\'entreprise'); }, function (e) { a.toast('Non envoyé : ' + ((e && e.error) || 'erreur')); }).then(function () { rl.disabled = false; }); };
       var stRun = function (b, pdfOnly) {
         var D = window.SU_DOCS; if (!D) return a.toast('Mettez le logiciel à jour');
         var items = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); }).map(function (s) {
@@ -460,8 +461,9 @@
         /* PDF seulement : un fichier par société (SA, SUNS Groupe), téléchargé pour le voir ou l'imprimer. */
         if (pdfOnly) return D.busy(b, function () { var by = {}; items.forEach(function (x) { if (x.left > 0) { var k = x.company === 'SUNUS' ? 'SUNUS' : 'SA'; (by[k] = by[k] || []).push(x); } }); var cos = Object.keys(by);
           return cos.reduce(function (pr, k) { return pr.then(function () { return D.statement({ client: cl, items: by[k], company: k }).then(function (blob) { D.saveBlob(blob, fname + (cos.length > 1 ? '-' + k : '') + '.pdf'); }); }); }, Promise.resolve()); });
-        if (/^ancien-/.test(key) || String(key).replace(/\D/g, '').length < 11) return a.toast('Pas de numéro WhatsApp pour ce client : utilisez « PDF », ou ajoutez son numéro avec « Modifier ».');
-        D.busy(b, function () { return D.statements({ client: cl, items: items }, fname, function (co, d2) { return coMsg(msg, co, d2); }, key).then(function () { a.log('vente', a.myName() + ' a envoyé le relevé de compte à ' + name + ' (' + a.fmt(due) + ' F)'); }); });
+        var to = /^ancien-/.test(key) || String(key).length < 11 ? keyOf(info && info.waPhone) : key;
+        if (!/^221\d{9}$/.test(to)) return a.toast('Pas de numéro WhatsApp pour ce client : utilisez « PDF », ou ajoutez son numéro avec « Modifier ».');
+        D.busy(b, function () { return D.statements({ client: cl, items: items }, fname, function (co, d2) { return coMsg(msg, co, d2); }, to).then(function () { a.log('vente', a.myName() + ' a envoyé le relevé de compte à ' + name + ' (' + a.fmt(due) + ' F)'); }); });
       };
       var st = el.querySelector('#cSt'); if (st) st.onclick = function () { stRun(this, false); };
       var stp = el.querySelector('#cStP'); if (stp) stp.onclick = function () { stRun(this, true); };
@@ -486,11 +488,13 @@
 
   function editClient(c) {
     var a = A(), esc = a.esc, isNew = !c; c = c || {};
-    a.sheet('<h2>' + (isNew ? 'Nouveau client' : 'Modifier le client') + '</h2>' +
+    /* Client de l'ancien logiciel sans téléphone : on peut ajouter son numéro WhatsApp, il entre alors dans les relances. */
+    var anc = !isNew && /^ancien-/.test(c.key || '');
+    a.sheet('<h2>' + (isNew ? 'Nouveau client' : 'Modifier le client') + '</h2>' + (anc ? '<div class="note">Ce client vient de l\'ancien logiciel sans téléphone. Écrivez son numéro WhatsApp : les rappels et le relevé de compte lui seront envoyés.</div>' : '') +
       '<div class="grid2f"><label class="field"><span>Nom *</span><input class="input" id="kN" maxlength="60" style="text-transform:uppercase" value="' + esc(c.lastName || (c.firstName ? '' : c.name) || '') + '"></label>' +
       '<label class="field"><span>Prénom</span><input class="input" id="kF" maxlength="40" value="' + esc(c.firstName || '') + '"></label></div>' +
       '<label class="field"><span>Adresse</span><input class="input" id="kA" maxlength="120" value="' + esc(c.address || '') + '"></label>' +
-      '<div class="grid2f"><label class="field"><span>Téléphone *</span><input class="input" id="kP" type="tel" inputmode="tel" maxlength="25" value="' + esc(c.phone || '') + '"' + (isNew ? '' : ' disabled') + '></label>' +
+      '<div class="grid2f"><label class="field"><span>Téléphone *</span><input class="input" id="kP" type="tel" inputmode="tel" maxlength="25" value="' + esc(anc ? (c.waPhone ? prettyPhone(c.waPhone) : '') : (c.phone || '')) + '"' + (isNew || anc ? '' : ' disabled') + '></label>' +
       '<label class="field"><span>E-mail</span><input class="input" id="kE" type="email" maxlength="80" value="' + esc(c.email || '') + '"></label></div>' +
       '<label class="field"><span>Note (remarque)</span><input class="input" id="kT" maxlength="200" value="' + esc(c.note || '') + '"></label>' +
       '<button class="btn full" id="kGo">Enregistrer</button>',
@@ -499,8 +503,9 @@
           var ln = el.querySelector('#kN').value.trim().toUpperCase(), fn = el.querySelector('#kF').value.trim(), n = [ln, fn].filter(Boolean).join(' '), ph = el.querySelector('#kP').value.trim(), k = isNew ? keyOf(ph) : c.key, em = el.querySelector('#kE').value.trim();
           if (ln.length < 2) return a.toast('Écrivez le nom');
           if (!k || k.length < 11) return a.toast('Écrivez un téléphone valable');
+          if (anc && ph && !/^221\d{9}$/.test(keyOf(ph))) return a.toast('Écrivez un numéro du Sénégal à 9 chiffres (ex. 77 123 45 67)');
           if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return a.toast('E-mail incorrect (ou laissez vide)');
-          a.db.collection('clients').doc(k).set({ name: n, lastName: ln, firstName: fn, address: el.querySelector('#kA').value.trim(), email: em, phone: isNew ? ph : (c.phone || ph), note: el.querySelector('#kT').value.trim(), updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true })
+          a.db.collection('clients').doc(k).set({ name: n, lastName: ln, firstName: fn, address: el.querySelector('#kA').value.trim(), email: em, phone: isNew || anc ? ph : (c.phone || ph), waPhone: anc ? keyOf(ph) : (c.waPhone || ''), note: el.querySelector('#kT').value.trim(), updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true })
             .then(function () { close(); a.toast('Client enregistré'); if (isNew) location.hash = '#/clients/' + k; }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });

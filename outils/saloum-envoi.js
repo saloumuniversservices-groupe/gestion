@@ -571,10 +571,10 @@ async function makeStatements(env, c, name, pay) {
   const tok = await saToken(env), P = FS.replace('https://firestore.googleapis.com/v1/', '');
   /* Une seule lecture pour toutes les factures du client et sa fiche (détail des anciennes factures). */
   const ids = (c.rows || []).map(r => r.id).filter(Boolean);
-  const r0 = await fetch(FS + ':batchGet', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ documents: ids.map(i => P + '/sales/' + i).concat([P + '/clients/' + c.key]) }) });
+  const r0 = await fetch(FS + ':batchGet', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ documents: ids.map(i => P + '/sales/' + i).concat([c.key].concat(c.src || []).map(k => P + '/clients/' + k)) }) });
   if (!r0.ok) throw new Error('lecture des factures ' + r0.status);
   const sales = [], info = {};
-  (await r0.json()).forEach(x => { if (!x.found) return; const o = { id: x.found.name.split('/').pop() }; Object.keys(x.found.fields || {}).forEach(k => { o[k] = fsVal(x.found.fields[k]); }); if (/\/clients\//.test(x.found.name)) Object.assign(info, o); else sales.push(o); });
+  (await r0.json()).forEach(x => { if (!x.found) return; const o = { id: x.found.name.split('/').pop() }; Object.keys(x.found.fields || {}).forEach(k => { o[k] = fsVal(x.found.fields[k]); }); if (/\/clients\//.test(x.found.name)) { const od = Object.assign({}, info.oldDet || {}, o.oldDet || {}); Object.assign(info, o); info.oldDet = od; } else sales.push(o); });
   const items = buildOpenW(sales, c.pays || [], c.rets || [], info), by = {};
   items.forEach(x => { (by[x.company] = by[x.company] || []).push(x); });
   const phone = c.key.replace(/^221(\d{2})(\d{3})(\d{2})(\d{2})$/, '$1 $2 $3 $4');
@@ -609,21 +609,26 @@ async function autoQueue(env, W) {
   const tok = await saToken(env);
   const [sales, pays, rets, cls] = await Promise.all([
     fsQuery(tok, 'sales', ['total', 'status', 'clientKey', 'client', 'at', 'oldAt', 'no', 'company', 'oldTotal'], ['pay', 'credit']),
-    fsQuery(tok, 'payments', ['saleId', 'amount', 'at', 'mode']), fsQuery(tok, 'returns', ['saleId', 'amount', 'refundMode']), fsQuery(tok, 'clients', ['name', 'lastReminder', 'reminders', 'remindLog', 'relanceStop', 'relanceUntil', 'relanceEvery'])]);
-  const paid = {}, back = {}, cl = {}, map = {}, now = Date.now();
+    fsQuery(tok, 'payments', ['saleId', 'amount', 'at', 'mode']), fsQuery(tok, 'returns', ['saleId', 'amount', 'refundMode']), fsQuery(tok, 'clients', ['name', 'lastReminder', 'reminders', 'remindLog', 'relanceStop', 'relanceUntil', 'relanceEvery', 'waPhone'])]);
+  const paid = {}, back = {}, cl = {}, map = {}, src = {}, noNum = { n: 0, due: 0, cl: {} }, now = Date.now();
   pays.forEach(p => { paid[p.saleId] = (paid[p.saleId] || 0) + (+p.amount || 0); });
   rets.forEach(x => { if (x.refundMode === 'avoir') back[x.saleId] = (back[x.saleId] || 0) + (+x.amount || 0); });
   cls.forEach(c => { cl[c.id] = c; });
   sales.forEach(s => {
     s.left = Math.max(0, (+s.total || 0) - (paid[s.id] || 0) - (back[s.id] || 0));
     if (s.status === 'annulee' || !(s.left > 0)) return;
-    const k = s.clientKey || keyOfPhone(s.client && s.client.phone); if (!k || /^ancien-/.test(k) || k.length < 11) return;
+    let k = s.clientKey || keyOfPhone(s.client && s.client.phone); if (!k) return;
+    /* Client de l'ancien logiciel sans téléphone : relancé dès que Mandiaye ajoute son numéro WhatsApp (waPhone) sur sa fiche,
+       avec ses autres factures s'il a déjà une fiche à ce numéro (un seul rappel, un seul relevé). */
+    if (/^ancien-/.test(k) || k.length < 11) { const wp = keyOfPhone(cl[k] && cl[k].waPhone); if (!/^221\d{9}$/.test(wp)) { noNum.n++; noNum.due += s.left; noNum.cl[k] = 1; return; } (src[wp] = src[wp] || []).indexOf(k) < 0 && src[wp].push(k); k = wp; }
     (map[k] = map[k] || []).push(s);
   });
   const dateOf = s => (s.oldAt ? new Date(s.oldAt).getTime() : (s.at || now));
-  return Object.keys(map).map(k => {
-    const open = map[k], info = cl[k] || {};
-    return { key: k, name: info.name || (open[0].client && open[0].client.name) || 'Client', due: open.reduce((t, s) => t + s.left, 0), late: Math.max.apply(null, open.map(s => Math.floor((now - dateOf(s)) / 86400000))), n: open.length, last: +info.lastReminder || 0, count: +info.reminders || 0,
+  const out = Object.keys(map).map(k => {
+    const open = map[k], S = (src[k] || []).map(x => cl[x] || {}), info = Object.assign({}, S[0] || {}, cl[k] || {});
+    /* Les exceptions de Mandiaye et les contestations comptent aussi sur la fiche de l'ancien client. */
+    S.forEach(x => { if (x.relanceStop) info.relanceStop = true; if (+x.relanceUntil > (+info.relanceUntil || 0)) info.relanceUntil = x.relanceUntil; if (+x.relanceEvery > (+info.relanceEvery || 0)) info.relanceEvery = x.relanceEvery; if (+x.lastReminder > (+info.lastReminder || 0)) { info.lastReminder = x.lastReminder; info.remindLog = (info.remindLog || []).concat(x.remindLog || []); } });
+    return { key: k, src: src[k] || [], name: info.name || (open[0].client && open[0].client.name) || 'Client', due: open.reduce((t, s) => t + s.left, 0), late: Math.max.apply(null, open.map(s => Math.floor((now - dateOf(s)) / 86400000))), n: open.length, last: +info.lastReminder || 0, count: +info.reminders || 0,
       log: (Array.isArray(info.remindLog) ? info.remindLog : []).map(Number).filter(Boolean), stop: !!info.relanceStop, until: +info.relanceUntil || 0, every: +info.relanceEvery || 0,
       /* Les factures du relevé : montant d'origine, déjà payé, reste (une facture reprise de l'ancien logiciel garde son montant d'origine). */
       rows: open.slice().sort((x, y) => dateOf(x) - dateOf(y)).map(s => { const m = Math.max(+s.oldTotal || 0, +s.total || 0); return { id: s.id, no: String(s.no || '').slice(0, 24), d: dateOf(s), co: s.company === 'SUNUS' ? 'SUNUS' : 'SA', m, p: Math.max(0, m - s.left), r: s.left }; }),
@@ -631,6 +636,8 @@ async function autoQueue(env, W) {
       pays: pays.filter(p => open.some(s => s.id === p.saleId)).map(p => ({ saleId: p.saleId, amount: +p.amount || 0, at: +p.at || 0, mode: p.mode || '' })),
       rets: rets.filter(x => x.refundMode === 'avoir' && open.some(s => s.id === x.saleId)).map(x => ({ saleId: x.saleId, amount: +x.amount || 0, refundMode: 'avoir' })) };
   }).filter(c => (W.scope === 'tous' || (W.scope === 'retard' ? c.late > 30 : c.late >= (+W.lateDays || 10))) && remindOk(W, c, now)).sort((x, y) => y.due - x.due);
+  out.noNum = { clients: Object.keys(noNum.cl).length, n: noNum.n, due: Math.round(noNum.due) };
+  return out;
 }
 const AUTO_KEY = 'wa-auto/etat.json';
 async function autoState(env) { const o = await env.MEDIA.get(AUTO_KEY); if (!o) return {}; try { return JSON.parse(await o.text()); } catch (e) { return {}; } }
@@ -643,7 +650,8 @@ async function autoBatch(env, W, st, manual) {
   const t = dakarNow();
   if (st.day !== t.day || st.finished) st = { day: t.day, startedAt: Date.now(), ok: 0, fail: 0, sent: 0, errs: [], done: [], tries: {}, verify: [], manual: !!manual };
   st.tries = st.tries || {}; st.verify = st.verify || [];
-  const queue = (await autoQueue(env, W)).filter(c => /^221\d{9}$/.test(c.key) && st.done.indexOf(c.key) < 0);
+  const all = await autoQueue(env, W), queue = all.filter(c => /^221\d{9}$/.test(c.key) && st.done.indexOf(c.key) < 0);
+  if (all.noNum) st.noNum = all.noNum;
   /* 40 clients par passage (plan payant du relais depuis le 04/12/2026) : les 105 clients partent en 3 passages, vers 10 h 10 (réglable : W.perPass). */
   const pdf = W.pdf !== false, part = queue.slice(0, Math.max(1, Math.min(40, +W.perPass || 40))), writes = [], nowTs = new Date().toISOString();
   let pay = null;
@@ -674,7 +682,7 @@ async function autoBatch(env, W, st, manual) {
   if (st.finished) {
     st.finishedAt = Date.now();
     /* Rapport au gérant sur son téléphone : combien sont partis, combien refusés, et s'il faut agir. */
-    if (st.ok || st.fail || st.stopped) { try { await aiBoss(env, { boss: true }, st.stopped ? 'Relances arrêtées : WhatsApp refuse les envois' : 'Relances du jour : ' + st.ok + ' client(s) relancé(s)', (st.stopped ? 'WhatsApp bloque les envois (crédit Meta, compte ou clé). Ouvrez Paramètres › Rappels. ' : '') + fmtF(st.sent) + ' F réclamés' + (st.pdf ? ', ' + st.pdf + ' relevé(s) PDF joints' : '') + (st.pdfFail ? ' (' + st.pdfFail + ' relevé(s) non partis)' : '') + (st.fail ? ' · ' + st.fail + ' refusé(s) à vérifier : ' + st.verify.slice(0, 3).map(v => v.name).join(', ') : ' · aucun refus') + '.'); } catch (e) {} }
+    if (st.ok || st.fail || st.stopped) { try { await aiBoss(env, { boss: true }, st.stopped ? 'Relances arrêtées : WhatsApp refuse les envois' : 'Relances du jour : ' + st.ok + ' client(s) relancé(s)', (st.stopped ? 'WhatsApp bloque les envois (crédit Meta, compte ou clé). Ouvrez Paramètres › Rappels. ' : '') + fmtF(st.sent) + ' F réclamés' + (st.pdf ? ', ' + st.pdf + ' relevé(s) PDF joints' : '') + (st.pdfFail ? ' (' + st.pdfFail + ' relevé(s) non partis)' : '') + (st.fail ? ' · ' + st.fail + ' refusé(s) à vérifier : ' + st.verify.slice(0, 3).map(v => v.name).join(', ') : ' · aucun refus') + '.' + (st.noNum && st.noNum.clients ? ' Sans numéro WhatsApp (à compléter sur la fiche) : ' + st.noNum.clients + ' client(s), ' + fmtF(st.noNum.due) + ' F.' : '')); } catch (e) {} }
     if (st.ok || st.fail) writes.push({ update: { name: FS.replace('https://firestore.googleapis.com/v1/', '') + '/journal/auto-' + st.day + '-' + st.startedAt, fields: { type: { stringValue: 'relance' }, text: { stringValue: ('Rappels WhatsApp automatiques' + (st.manual ? ' (lancés à la main)' : '') + ' : ' + st.ok + ' client(s), ' + fmtF(st.sent) + ' F' + (st.fail ? ' · ' + st.fail + ' échec(s)' : '')).slice(0, 300) }, by: { stringValue: 'envoi automatique' }, byName: { stringValue: 'Envoi automatique' }, at: { timestampValue: nowTs } } } });
   }
   if (writes.length) { const tok = await saToken(env); await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes }) }); }
