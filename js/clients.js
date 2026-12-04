@@ -379,7 +379,7 @@
            Deux petits boutons : voir le PDF, ou l'envoyer au client sur WhatsApp depuis le numéro de l'entreprise (par le logiciel). */
         (due > 0 ? (function () {
           var rows = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); });
-          return '<div class="card"><div class="card-h"><span>Relevé de compte <span class="muted small">au ' + esc(a.D_DAY.format(new Date())) + '</span></span><span class="row" style="gap:6px"><button type="button" class="btn sm ghost" id="cStP" title="Voir le relevé en PDF" style="height:28px;padding:0 10px;font-size:12.5px">PDF</button><button type="button" class="btn sm ghost" id="cSt" title="Envoyer le relevé au client sur WhatsApp, depuis le numéro de l\'entreprise" style="height:28px;padding:0 10px;font-size:12.5px">Envoyer ›</button></span></div><div class="list">' +
+          return '<div class="card"><div class="card-h"><span>Relevé de compte <span class="muted small">au ' + esc(a.D_DAY.format(new Date())) + '</span></span><span class="row" style="gap:6px"><button type="button" class="btn sm ghost" id="cStV" title="Voir le relevé en PDF dans le logiciel (format A4)" style="height:28px;padding:0 10px;font-size:12.5px">Voir</button><button type="button" class="btn sm ghost" id="cStP" title="Télécharger le relevé en PDF" style="height:28px;padding:0 10px;font-size:12.5px">PDF</button><button type="button" class="btn sm ghost" id="cSt" title="Envoyer le relevé au client sur WhatsApp, depuis le numéro de l\'entreprise" style="height:28px;padding:0 10px;font-size:12.5px">Envoyer ›</button></span></div><div class="list">' +
             rows.map(function (s) { var tot = s.legacy ? (s.oldTotal || s.total) : s.total, d = dateOf(s); return '<div class="item" data-sale="m' + mine.indexOf(s) + '" role="button" tabindex="0" style="cursor:pointer"><div class="grow"><b>' + esc(s.no) + '</b> <span class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: 'numeric' }).format(d)) + '</span><div class="small muted">montant ' + a.fmt(Math.round(tot)) + ' F · payé ' + a.fmt(Math.round(tot - s.left)) + ' F · ' + Math.floor((Date.now() - d) / 864e5) + ' jour(s)</div></div><b style="color:#c1502a">' + a.fmt(Math.round(s.left)) + ' F</b></div>'; }).join('') +
             '<div class="item"><b class="grow">Total à payer · ' + rows.length + ' facture(s)</b><b style="font-size:17px;color:#c1502a">' + a.fmt(Math.round(due)) + ' F</b></div></div></div>';
         })() : '') +
@@ -458,6 +458,19 @@
         var phone = (info && info.phone) || prettyPhone(key), veh = '';
         var msg = 'Bonjour ' + name + ', voici le relevé de vos factures à payer : il reste ' + a.fmt(due) + ' F au ' + a.cap(a.D_DAY.format(new Date())) + '. Vous pouvez payer par Wave ou Orange Money au ' + ((((window.SU_SHOP || {}).pay || {}).wave || {}).number || '77 948 36 90') + '. Merci de votre confiance.\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe');
         var fname = 'Releve-' + name.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30), cl = { name: name, phone: /^ancien-/.test(key) ? '' : phone, vehicle: veh };
+        /* Voir : le relevé s'ouvre dans le logiciel (A4, comme les factures), un par société ; on le ferme et la fiche est restée telle quelle.
+           Dans l'aperçu : Télécharger, Imprimer, WhatsApp (envoi par le numéro de l'entreprise) et Partager. */
+        if (pdfOnly === 'view') {
+          if (!window.SU_FIND || !window.SU_FIND.viewPdf) return a.toast('Mettez le logiciel à jour');
+          var byV = {}; items.forEach(function (x) { if (x.left > 0) { var k = x.company === 'SUNUS' ? 'SUNUS' : 'SA'; (byV[k] = byV[k] || []).push(x); } });
+          var cosV = ['SA', 'SUNUS'].filter(function (k) { return byV[k]; }), toV = /^ancien-/.test(key) || String(key).length < 11 ? keyOf(info && info.waPhone) : key;
+          if (!cosV.length) return a.toast('Ce client ne doit rien');
+          var showV = function (k) { var dk = byV[k].reduce(function (t, x) { return t + x.left; }, 0);
+            window.SU_FIND.viewPdf(function () { return D.statement({ client: cl, items: byV[k], company: k }); }, fname + (cosV.length > 1 ? '-' + (k === 'SA' ? 'Saloum-Automobile' : 'Saloum-Univers-Services-Groupe') : '') + '.pdf', coMsg(msg, k, dk), /^221\d{9}$/.test(toV) ? toV : ''); };
+          if (cosV.length === 1) return showV(cosV[0]);
+          return a.sheet('<h2>Relevé de ' + esc(name) + '</h2><div class="muted small">Ce client doit aux deux sociétés : un relevé pour chacune.</div><div class="grid2f" style="margin-top:10px">' + cosV.map(function (k) { return '<button class="btn ghost" data-co="' + k + '">' + (k === 'SA' ? 'Saloum Automobile' : 'Saloum Univers Services Groupe') + '<br><small>' + a.fmt(byV[k].reduce(function (t, x) { return t + x.left; }, 0)) + ' F</small></button>'; }).join('') + '</div>', function (e2, close) {
+            e2.querySelectorAll('[data-co]').forEach(function (x) { x.onclick = function () { close(); showV(x.dataset.co); }; }); });
+        }
         /* PDF seulement : un fichier par société (SA, Saloum Univers Services Groupe), téléchargé pour le voir ou l'imprimer. */
         if (pdfOnly) return D.busy(b, function () { var by = {}; items.forEach(function (x) { if (x.left > 0) { var k = x.company === 'SUNUS' ? 'SUNUS' : 'SA'; (by[k] = by[k] || []).push(x); } }); var cos = Object.keys(by);
           return cos.reduce(function (pr, k) { return pr.then(function () { return D.statement({ client: cl, items: by[k], company: k }).then(function (blob) { D.saveBlob(blob, fname + (cos.length > 1 ? '-' + k : '') + '.pdf'); }); }); }, Promise.resolve()); });
@@ -467,6 +480,7 @@
       };
       var st = el.querySelector('#cSt'); if (st) st.onclick = function () { stRun(this, false); };
       var stp = el.querySelector('#cStP'); if (stp) stp.onclick = function () { stRun(this, true); };
+      var stv = el.querySelector('#cStV'); if (stv) stv.onclick = function () { stRun(this, 'view'); };
       el.querySelectorAll('[data-ret]').forEach(function (b) { b.onclick = function () { returnSheet(sales.filter(function (s) { return s.id === b.dataset.ret; })[0], debts); }; });
     };
     /* Le client et ses fiches réunies (doublons fusionnés) ; une fiche réunie renvoie vers la fiche principale. */
