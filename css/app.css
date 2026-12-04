@@ -1637,3 +1637,11 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .tot-bar.grand{background:linear-gradient(90deg,#1a1a1c,#3a3a3e)}
 .tot-sum{display:grid;gap:8px;margin-top:10px}
 .tot-sum .tot-bar{position:static;border-radius:12px}
+
+/* Nouvelle vente dans une fenêtre à droite (comme Nouveau devis) : une seule colonne, le total et « Encaisser » toujours visibles en bas. */
+.sheet.pos-sheet .pos{grid-template-columns:minmax(0,1fr);gap:12px}
+.sheet.pos-sheet .pos-cart{position:static;margin-bottom:0}
+.sheet.pos-sheet .pos-bar{display:flex;position:sticky;bottom:calc(-1 * var(--sp));z-index:7;margin:0 calc(-1 * var(--sp)) calc(-1 * var(--sp));background:#fff;border-top:1px solid var(--trait);padding:10px var(--sp) max(12px,env(safe-area-inset-bottom));gap:10px;align-items:center;box-shadow:0 -4px 12px rgba(0,0,0,.06)}
+.sheet.pos-sheet .pos-bar[hidden]{display:none!important}
+.sheet.pos-sheet .head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+@media (min-width:900px){.sheet-bg.pos-bg>.sheet.pos-sheet{max-width:max(560px,50vw)!important}}

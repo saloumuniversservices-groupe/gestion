@@ -20,13 +20,17 @@
 
   // ---------- Écran de vente ----------
   window.SU_VIEWS.caisse = function (arg) {
+    closePos();
     if (arg === 'jour') return viewDay();
     var a = A(), esc = a.esc;
     if (!a.can(['vendeur', 'agro'])) return viewDay();
     try { var pc = sessionStorage.getItem('su_cart'); if (pc) { cart = JSON.parse(pc); fromQuote = { id: sessionStorage.getItem('su_cartQuote') || '', client: JSON.parse(sessionStorage.getItem('su_cartClient') || '{}') }; if (sessionStorage.getItem('su_cartCo')) { payCo = sessionStorage.getItem('su_cartCo'); coChosen = true; } ['su_cart', 'su_cartQuote', 'su_cartClient', 'su_cartCo'].forEach(function (k) { sessionStorage.removeItem(k); }); } } catch (e) {}
-    a.shell('caisse', '<div class="pos"><div class="pos-main stack">' +
+    /* Nouvelle vente : une fenêtre à droite, comme Nouveau devis (la moitié de l'écran sur ordinateur, tout l'écran sur téléphone).
+       Derrière, la page des ventes du jour. Fermer la fenêtre ramène aux ventes du jour ; le panier reste gardé. */
+    viewDay();
+    a.sheet('<h2>Nouvelle vente</h2><div class="pos"><div class="pos-main stack">' +
       (window.SU_ASKFOR ? '<div class="note"><b>Facture demandée par ' + esc(window.SU_ASKFOR.byName || 'Abdoulaye') + '</b> pour ' + esc((window.SU_ASKFOR.client || {}).name || '') + ' : ' + esc(window.SU_ASKFOR.text || '') + (window.SU_ASKFOR.amount ? ' · prix convenu ' + a.fmt(window.SU_ASKFOR.amount) + ' F' : '') + ' <button class="btn sm ghost" id="afX" type="button">Annuler</button></div>' : '') +
-      '<div class="head"><div><h1>Caisse</h1><div class="muted small" id="cWhere">' + esc(site()) + ' · ' + esc(a.myName()) + '</div></div><a class="btn ghost" href="#/caisse/jour">Ventes du jour</a></div>' +
+      '<div class="head"><div class="muted small" id="cWhere">' + esc(site()) + ' · ' + esc(a.myName()) + '</div><a class="btn ghost sm" href="#/caisse/jour">Ventes du jour</a></div>' +
       /* Même ordre que l'atelier et le devis : 1. le client (ou nouveau client, avec son téléphone), 2. la boutique (son stock), 3. les produits. */
       '<div class="card pad stack" style="gap:8px"><b>1. Le client *</b><div id="cPick"></div></div>' +
       '<div class="card pad stack" id="cStepCo" style="gap:8px" hidden><b>2. L\'entreprise qui vend</b><div class="seg co-seg" id="cCo">' + [['SA', 'Saloum Automobile', 'sans TVA'], ['SUNUS', 'SUNS Groupe', 'TVA 18 %']].map(function (c) { return '<button type="button" data-co="' + c[0] + '" class="' + (coChosen && payCo === c[0] ? 'on' : '') + '">' + c[1] + '<br><small>' + c[2] + '</small></button>'; }).join('') + '</div></div>' +
@@ -37,7 +41,7 @@
       '<div class="chips" id="cSh">' + [['tout', 'Tout'], ['auto', 'Auto'], ['agro', 'Fruits'], ['legumes', 'Légumes'], ['tilapia', 'Poissons']].map(function (s) { return '<button class="chip' + (st.shop === s[0] ? ' on' : '') + '" data-h="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' +
       (a.sortBar ? a.sortBar('pieces') : '') + '<div class="tiles" id="cTiles"><div class="empty">Chargement…</div></div></div></div>' +
       '<aside class="pos-cart card" id="cCart"></aside></div>' +
-      '<div class="pos-bar" id="cBar"></div>');
+      '<div class="pos-bar" id="cBar"></div>', function (el, close) { posOpen(el, close); });
     var cpf = null;
     /* La liste des boutiques arrive parfois après l'écran (Paramètres) : on la redessine. */
     var drawSites = function () { var el = document.getElementById('cSite'); if (!el) return; var L = S().SITES, h = L.map(function (x) { return '<button type="button" class="chip' + (x === curSite ? ' on' : '') + '" data-site="' + esc(x) + '">' + esc(x) + '</button>'; }).join(''); if (el._h !== h) { el.innerHTML = h; el._h = h; } };
@@ -60,7 +64,7 @@
       try { var c1 = localStorage.getItem('su_caisse_co'); if (c1 === 'SA' || c1 === 'SUNUS') payCo = c1; } catch (e) {}
       [].forEach.call(document.querySelectorAll('#cCo [data-co]'), function (x) { x.classList.toggle('on', coChosen && x.dataset.co === payCo); });
       try { if (mainPK) mainPK.reset(); } catch (e) {}
-      steps(); drawTiles(); drawCart(); window.scrollTo(0, 0);
+      steps(); drawTiles(); drawCart(); var sh = document.querySelector('.sheet.pos-sheet'); if (sh) sh.scrollTop = 0; else window.scrollTo(0, 0);
     };
     document.getElementById('cSite').onclick = function (e) { var b = e.target.closest('[data-site]'); if (!b) return; curSite = b.dataset.site; try { localStorage.setItem('su_caisse_site', curSite); } catch (e) {} steps(); drawTiles(); drawCart(); };
     var drawTiles = function () {
@@ -97,6 +101,14 @@
     steps(); setTimeout(drawSites, 2500);
     drawCart();
   };
+  /* La fenêtre de vente : une seule à la fois. Si on la ferme (Fermer, Échap, touche Retour), on reste sur les ventes du jour. */
+  var posSh = null;
+  function posOpen(el, close) {
+    el.classList.add('pos-sheet'); el.parentNode.classList.add('pos-bg');
+    var bg = el.parentNode, mo = new MutationObserver(function () { if (document.body.contains(bg)) return; mo.disconnect(); if (posSh && posSh.bg === bg) posSh = null; if (/^#\/caisse\/?$/.test(location.hash)) location.replace('#/caisse/jour'); });
+    mo.observe(document.body, { childList: true }); posSh = { bg: bg, close: close, mo: mo };
+  }
+  function closePos() { if (!posSh) return; var p = posSh; posSh = null; p.mo.disconnect(); try { p.close(); } catch (e) {} }
   function scanOnce(cb) { if (window.SU_SCAN) window.SU_SCAN(cb); }
   function add(id, n) {
     if (A().used) A().used('pieces', id);
