@@ -344,7 +344,7 @@
   var OLDD = {};
   /* Réponses de Mandiaye (04/12/2026), gardées ici car elles ne changent plus :
      notes des anciens paiements (ce qui a vraiment été donné) et dépenses de l'ancien logiciel rangées par bien. */
-  var OLDNOTES = { 'INV/PR_1517': 'Payé avec un véhicule FORD (équivalent)', 'INV/PR_1518': 'Payé avec un véhicule BMW X3 F25 N47 (équivalent)', 'INV/PR_1237': 'Mutation au nom de ABDOULAYE MBOW · compte SA BISINESS' };
+  var OLDNOTES = { 'INV/PR_1517': 'Payé avec un véhicule FORD (équivalent)', 'INV/PR_1518': 'Payé avec un véhicule BMW X3 F25 N47 (équivalent)', 'INV/PR_1237': 'Mutation au nom de ABDOULAYE MBOW' };
   var OLDEXP = { hAQrEvv2GtdWXxtylrel: ['EXP_1437', 'EXP_1522', 'EXP_1710'], YFVmiok5BjqWTNgMydsG: ['EXP_1773', 'EXP_1774', 'EXP_1778', 'EXP_1779'], djN3RGkTwIH37eq1QsDp: [], '1adB7PiG7LAtDXa10GEg': [], sOojV1i1FQ0J1qPSy6QB: [] };
   var OLDEXP_TXT = /CELLOU/i; /* argent des terrains perdus (Cellou Diallo) : jamais rangé avec un autre terrain */
   var PLACES = /SANGALK|KAOLACK|GUEDIAW|MLK|RUFISQUE/i;
