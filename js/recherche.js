@@ -314,7 +314,7 @@
 
   /* ---------- La recherche d'une page monte dans la barre du haut (comme sur le tableau de bord) ----------
      Elle ne cherche que dans la page ouverte. Les pages sans recherche gardent la recherche de tout le logiciel. */
-  var MOVE = ['pq', 'cq', 'rq', 'veQ', 'fQ', 'dvQ', 'oq', 'tq', 'lbQ', 'jq', 'oQ', 'eoQ', 'raQ'];
+  var MOVE = ['pq', 'cq', 'rq', 'veQ', 'fQ', 'dvQ', 'oq', 'tq', 'lbQ', 'jq', 'oQ', 'eoQ', 'raQ', 'nQ'];
   function toTop() {
     var gs = document.querySelector('.topbar .gs'), main = document.getElementById('main'), inp = null; if (!gs || !main) return;
     MOVE.some(function (id) { var x = document.getElementById(id); if (x && main.contains(x) && !x.closest('.sheet')) { inp = x; return true; } return false; });
