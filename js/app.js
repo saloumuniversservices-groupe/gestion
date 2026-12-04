@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '409'; window.SU_V = APP_V;
+  var APP_V = '410'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -1188,6 +1188,7 @@
   /* Chef d'entreprise : c'est le gérant qui coche ce qu'il peut voir et faire. */
   var PERMS = [['chiffres', 'Chiffres de l\'entreprise', 'Tableau de bord, bénéfice, journal, créances, achats, dépenses, comptabilité'], ['vendeur', 'Caisse et ventes', 'Faire des ventes et voir les ventes'],
     ['atelier', 'Atelier', 'Réparations, rendez-vous, confier une voiture à un ouvrier'], ['magasinier', 'Stock', 'Entrées et sorties de stock'], ['agro', 'Boutique Agro', 'Ventes et commandes Agro'],
+    ['factures', 'Modifier les factures', 'Changer le client, les articles, les prix, la date, la société et les paiements d\'une facture (ancienne ou nouvelle)'],
     ['patron', 'Tout, comme le gérant', 'Tout voir et tout modifier (prix, produits, annulations), sauf l\'équipe et les paramètres'],
     ['lecture', 'Lecture seule (tout voir)', 'Voit tout le logiciel mais ne change rien. Discute avec le gérant, signale l\'argent reçu, demande des factures. Cochez aussi « Contact avec les clients » pour qu\'il parle aux clients']];
   function permBox(cur) { cur = cur || []; return '<div class="field" id="pBox"><span>Ce qu\'il peut voir et faire (vous choisissez)</span><div class="roles">' + PERMS.map(function (p) { return '<label class="choice"><input type="checkbox" name="perm" value="' + p[0] + '"' + (cur.indexOf(p[0]) >= 0 ? ' checked' : '') + '><span><b style="font-size:14px">' + esc(p[1]) + '</b><br><span class="small muted">' + esc(p[2]) + '</span></span></label>'; }).join('') + '</div></div>'; }
