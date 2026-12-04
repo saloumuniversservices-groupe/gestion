@@ -1564,3 +1564,25 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 @media (max-width:899px){.head>.head-act{margin-left:0;justify-content:flex-start}.top-kpis>.kpi{padding:10px 12px}}
 /* Le titre (et sa phrase) laisse la place aux boutons à droite sur grand écran. */
 @media (min-width:900px){.head:has(>.head-act,>.row,>.btn)>:first-child{flex:1 1 260px;min-width:0}.head>.head-act,.head>.row{flex:0 0 auto}}
+
+/* ---------- Case de recherche : plus belle et bien rangée (v400) ----------
+   Les deux petits boutons (« Tout ▾ » et le calendrier) sont plus petits et tiennent dans la case ; le texte écrit garde la place. */
+.gs-in,.search{border-radius:12px}
+.gs-in{gap:6px;padding:0 5px 0 6px;box-shadow:inset 0 1px 2px rgba(0,0,0,.06)}
+.content .gs-in{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.38);box-shadow:inset 0 1px 3px rgba(0,0,0,.12)}
+.content .gs-in:focus-within{box-shadow:0 0 0 3px rgba(245,192,67,.35)}
+.gs-in>svg,.search>svg{width:15px!important;height:15px!important}
+.gs-flt{height:24px;margin-left:0;padding:0 5px 0 7px;gap:2px;border-radius:7px;font:600 12px/1 inherit;font-family:inherit;letter-spacing:.1px}
+.gs-flt svg{width:10px!important;height:10px!important}
+.search .pf-flt{margin-left:-4px}
+/* Le calendrier : un petit carré avec son dessin ; la période choisie s'écrit en petit à côté, le bouton devient vert. */
+.df-flt{min-width:26px;justify-content:center;padding:0 5px;margin-right:0}
+.df-flt>svg:last-child{display:none!important}
+.df-flt svg:first-child{width:14px!important;height:14px!important}
+.df-flt span{font-size:11.5px;max-width:92px;overflow:hidden;text-overflow:ellipsis}
+.gs-in input,.search input{min-width:70px!important;font-size:14px;text-overflow:ellipsis}
+.gs-in input::-webkit-search-cancel-button,.search input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none;width:14px;height:14px;cursor:pointer;opacity:.55;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23556' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E") center/12px no-repeat}
+.content .gs-in:not(:focus-within) input::-webkit-search-cancel-button{filter:invert(1)}
+/* Sur ordinateur, la case prend la place libre de la barre (elle n'est plus serrée à 240 px). */
+@media (min-width:901px){.topbar .gs{flex:1 1 380px;min-width:320px;max-width:520px}}
