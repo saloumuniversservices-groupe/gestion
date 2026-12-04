@@ -382,9 +382,83 @@ async function fsQuery(tok, coll, fields, where) {
    de plus de 10 jours, jamais plus de 2 rappels par client sur 7 jours (et au moins 3 jours entre deux rappels).
    Un client qui conteste est retiré des relances (relanceStop) jusqu'à ce que Mandiaye vérifie et les reprenne. */
 function waConf(f) { const w = (f && f.wa && fsVal(f.wa)) || {}; return Object.assign({ on: false, days: [1, 2, 3, 4, 5, 6], dates: [], hour: 10, scope: 'j10', lateDays: 10, skip: 3, maxWeek: 2, phoneId: '', reply: CONTACT }, w); }
+/* ---------- Relevé de compte en PDF, fabriqué par le relais (sans le logiciel ouvert) ---------- */
+const RCOS = {
+  SA: { name: 'SALOUM AUTOMOBILE', line: 'Cité Keur Gorgui, en face ANASER, Dakar · 77 948 36 90 · saloumautomobilesn@gmail.com', ids: 'NINEA 008150584 1C1 · RCCM SN.DKR.2020.A.26454', bank: 'BANK OF AFRICA SÉNÉGAL · SN100 01025 003283590004 93', rgb: '0.839 0.196 0.173', file: 'Saloum-Automobile' },
+  SUNUS: { name: 'SALOUM UNIVERS SERVICES GROUPE SARL', line: 'PAU4 Villa N°186, Dakar · 77 234 68 78 · sunsgroupesarl@gmail.com', ids: 'NINEA 012911922 · RCCM SN.DKR.2026.B.10704', bank: 'CBAO SÉNÉGAL · SN08SN0 120122803621706940197', rgb: '0.075 0.365 0.055', file: 'SUNS-Groupe' }
+};
+/* Petit fabricant de PDF (police Helvetica, accents français) : une page A4 tous les 30 lignes. */
+function pdfMake(pages) {
+  const enc = t => String(t).replace(/[’‘]/g, "'").replace(/[–—]/g, '-').replace(/\u202f|\u00a0/g, ' ').replace(/[^\x20-\xff]/g, '?').replace(/[\\()]/g, m => '\\' + m);
+  const objs = [], add = o => { objs.push(o); return objs.length; };
+  add('<< /Type /Catalog /Pages 2 0 R >>'); add('');
+  add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const kids = pages.map(ops => {
+    const str = ops.map(o => o.t !== undefined ? 'BT /F' + (o.b ? 2 : 1) + ' ' + o.s + ' Tf ' + (o.c || '0.1 0.1 0.1') + ' rg ' + o.x.toFixed(1) + ' ' + o.y.toFixed(1) + ' Td (' + enc(o.t) + ') Tj ET' : (o.c || '0.9 0.9 0.9') + ' rg ' + [o.x, o.y, o.w, o.h].map(v => v.toFixed(1)).join(' ') + ' re f').join('\n');
+    const c = add('<< /Length ' + str.length + ' >>\nstream\n' + str + '\nendstream');
+    return add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + c + ' 0 R >>');
+  });
+  objs[1] = '<< /Type /Pages /Kids [' + kids.map(k => k + ' 0 R').join(' ') + '] /Count ' + kids.length + ' >>';
+  let out = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n'; const off = [];
+  objs.forEach((o, i) => { off.push(out.length); out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
+  const x = out.length; out += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + off.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + x + '\n%%EOF';
+  const b = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) b[i] = out.charCodeAt(i) & 255; return b;
+}
+/* Largeur approximative d'un texte Helvetica (pour aligner les montants à droite). */
+const pdfW = (t, s) => String(t).split('').reduce((w, ch) => w + (/[0-9]/.test(ch) ? 556 : ch === ' ' ? 278 : /[A-Z]/.test(ch) ? 667 : /[.,:'il]/.test(ch) ? 278 : 556), 0) * s / 1000;
+function pdfStatement(co, name, phone, rows, payTxt) {
+  const C = RCOS[co] || RCOS.SA, day = t => new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Africa/Dakar' }), F = n => fmtF(Math.round(n)) + ' F';
+  const pages = [], per = 30, tot = rows.reduce((a, r) => a + r.r, 0), totM = rows.reduce((a, r) => a + r.m, 0);
+  for (let i = 0; i < Math.max(1, rows.length); i += per) {
+    const P = [], first = i === 0; let y = 800; pages.push(P);
+    const T = (t, x, yy, s, b, c) => P.push({ t, x, y: yy, s, b, c }), Rt = (t, x, yy, s, b, c) => T(t, x - pdfW(t, s) - (b ? pdfW(t, s) * 0.06 : 0), yy, s, b, c);
+    P.push({ x: 0, y: 812, w: 595, h: 30, c: C.rgb });
+    T(C.name, 40, 822, 14, true, '1 1 1');
+    T(C.line, 40, 796, 8.5); T(C.ids, 40, 784, 8.5);
+    y = 752; T('RELEVÉ DE COMPTE' + (first ? '' : ' (suite)'), 40, y, 16, true); Rt('au ' + day(Date.now()), 555, y, 10);
+    y -= 24; T('Client : ' + name, 40, y, 11, true); Rt('Tél. +' + phone, 555, y, 10);
+    y -= 22; P.push({ x: 36, y: y - 5, w: 523, h: 18, c: '0.93 0.93 0.93' });
+    T('Facture', 40, y, 9, true); T('Date', 160, y, 9, true); Rt('Montant', 375, y, 9, true); Rt('Déjà payé', 465, y, 9, true); Rt('Reste à payer', 555, y, 9, true);
+    rows.slice(i, i + per).forEach(r => { y -= 18; T(r.no || '-', 40, y, 9.5); T(day(r.d), 160, y, 9.5); T(Math.floor((Date.now() - r.d) / 864e5) + ' j', 225, y, 8, false, '0.45 0.45 0.45'); Rt(F(r.m), 375, y, 9.5); Rt(F(r.p), 465, y, 9.5, false, '0.1 0.45 0.1'); Rt(F(r.r), 555, y, 9.5, true); });
+    if (i + per >= rows.length) {
+      y -= 52; P.push({ x: 300, y: y - 8, w: 259, h: 46, c: '0.96 0.96 0.96' });
+      T('Total des factures', 308, y + 22, 9.5); Rt(F(totM), 551, y + 22, 9.5);
+      T('Déjà payé', 308, y + 8, 9.5, false, '0.1 0.45 0.1'); Rt('- ' + F(totM - tot), 551, y + 8, 9.5, false, '0.1 0.45 0.1');
+      y -= 26; P.push({ x: 300, y: y - 8, w: 259, h: 24, c: C.rgb });
+      T('Total à payer', 308, y, 11, true, '1 1 1'); Rt(F(tot), 551, y, 13, true, '1 1 1');
+      y -= 40; T('Merci de votre confiance !', 40, y, 12, true);
+      const words = payTxt.split(' '); let line = ''; y -= 18;
+      words.forEach(w => { if (pdfW(line + ' ' + w, 9) > 515) { T(line, 40, y, 9, false, '0.35 0.35 0.35'); y -= 13; line = w; } else line = line ? line + ' ' + w : w; });
+      if (line) { T(line, 40, y, 9, false, '0.35 0.35 0.35'); y -= 13; }
+      T('Compte en banque : ' + C.bank, 40, y, 9, false, '0.35 0.35 0.35');
+      T('Si vous avez déjà payé, merci de ne pas tenir compte de ce relevé et de nous envoyer votre reçu.', 40, y - 13, 9, false, '0.35 0.35 0.35');
+    }
+  }
+  return pdfMake(pages);
+}
+/* Envoie le relevé (un PDF par société) avec le modèle « document_client » accepté par Meta. Renvoie le nombre de PDF partis. */
+async function sendStatements(env, phoneId, c, name, reply) {
+  const by = {}; (c.rows || []).forEach(r => { (by[r.co] = by[r.co] || []).push(r); });
+  let n = 0;
+  for (const co of Object.keys(by)) {
+    const buf = pdfStatement(co, name, c.key, by[co], 'Paiement en espèces, ou à distance par Wave ou Orange Money au 77 948 36 90, avec votre nom en motif. Pour toute question : ' + reply + '.');
+    const title = 'Relevé de compte ' + (co === 'SUNUS' ? 'SUNS Groupe' : 'Saloum Automobile'), fn = 'Releve-' + RCOS[co].file + '.pdf';
+    const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'application/pdf'); fd.append('file', new Blob([buf], { type: 'application/pdf' }), fn);
+    const up = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd });
+    const mid = ((await up.json().catch(() => ({}))).id) || ''; if (!mid) continue;
+    const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to: c.key, type: 'template', template: { name: 'document_client', language: { code: 'fr' }, components: [{ type: 'header', parameters: [{ type: 'document', document: { id: mid, filename: fn } }] }, { type: 'body', parameters: [name, title, reply].map(t => ({ type: 'text', text: t })) }] } }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { n++; const id = (d.messages && d.messages[0] && d.messages[0].id) || ''; if (id) await waNote(env, { k: 'out', id, to: c.key, text: fill(DOC_TEXT, [name, title, reply]), type: 'document', by: 'auto', tpl: 'doc', t: Math.floor(Date.now() / 1000) }); }
+  }
+  return n;
+}
 /* Le client peut-il recevoir un rappel maintenant ? (règles de la semaine) */
 function remindOk(W, c, now) {
   if (c.stop) return false;
+  /* Exception choisie par Mandiaye : pause jusqu'à une date (ex. « il paie dans 20 jours »), ou rythme à lui. */
+  if (c.until && now < c.until) return false;
+  if (c.every && c.last && now - c.last < c.every * 864e5) return false;
   const week = (c.log || []).filter(t => now - t < 7 * 864e5).length;
   if (week >= (+W.maxWeek || 2)) return false;
   if (+W.skip && c.last && now - c.last < (+W.skip) * 864e5) return false;
@@ -395,8 +469,8 @@ function keyOfPhone(p) { let d = String(p || '').replace(/\D/g, ''); if (d.lengt
 async function autoQueue(env, W) {
   const tok = await saToken(env);
   const [sales, pays, rets, cls] = await Promise.all([
-    fsQuery(tok, 'sales', ['total', 'status', 'clientKey', 'client', 'at', 'oldAt'], ['pay', 'credit']),
-    fsQuery(tok, 'payments', ['saleId', 'amount']), fsQuery(tok, 'returns', ['saleId', 'amount', 'refundMode']), fsQuery(tok, 'clients', ['name', 'lastReminder', 'reminders', 'remindLog', 'relanceStop'])]);
+    fsQuery(tok, 'sales', ['total', 'status', 'clientKey', 'client', 'at', 'oldAt', 'no', 'company', 'oldTotal'], ['pay', 'credit']),
+    fsQuery(tok, 'payments', ['saleId', 'amount']), fsQuery(tok, 'returns', ['saleId', 'amount', 'refundMode']), fsQuery(tok, 'clients', ['name', 'lastReminder', 'reminders', 'remindLog', 'relanceStop', 'relanceUntil', 'relanceEvery'])]);
   const paid = {}, back = {}, cl = {}, map = {}, now = Date.now();
   pays.forEach(p => { paid[p.saleId] = (paid[p.saleId] || 0) + (+p.amount || 0); });
   rets.forEach(x => { if (x.refundMode === 'avoir') back[x.saleId] = (back[x.saleId] || 0) + (+x.amount || 0); });
@@ -411,7 +485,9 @@ async function autoQueue(env, W) {
   return Object.keys(map).map(k => {
     const open = map[k], info = cl[k] || {};
     return { key: k, name: info.name || (open[0].client && open[0].client.name) || 'Client', due: open.reduce((t, s) => t + s.left, 0), late: Math.max.apply(null, open.map(s => Math.floor((now - dateOf(s)) / 86400000))), n: open.length, last: +info.lastReminder || 0, count: +info.reminders || 0,
-      log: (Array.isArray(info.remindLog) ? info.remindLog : []).map(Number).filter(Boolean), stop: !!info.relanceStop };
+      log: (Array.isArray(info.remindLog) ? info.remindLog : []).map(Number).filter(Boolean), stop: !!info.relanceStop, until: +info.relanceUntil || 0, every: +info.relanceEvery || 0,
+      /* Les factures du relevé : montant d'origine, déjà payé, reste (une facture reprise de l'ancien logiciel garde son montant d'origine). */
+      rows: open.slice().sort((x, y) => dateOf(x) - dateOf(y)).map(s => { const m = Math.max(+s.oldTotal || 0, +s.total || 0); return { no: String(s.no || '').slice(0, 24), d: dateOf(s), co: s.company === 'SUNUS' ? 'SUNUS' : 'SA', m, p: Math.max(0, m - s.left), r: s.left }; }) };
   }).filter(c => (W.scope === 'tous' || (W.scope === 'retard' ? c.late > 30 : c.late >= (+W.lateDays || 10))) && remindOk(W, c, now)).sort((x, y) => y.due - x.due);
 }
 const AUTO_KEY = 'wa-auto/etat.json';
@@ -424,7 +500,7 @@ async function autoBatch(env, W, st, manual) {
   if (st.day !== t.day || st.finished) st = { day: t.day, startedAt: Date.now(), ok: 0, fail: 0, sent: 0, errs: [], done: [], tries: {}, verify: [], manual: !!manual };
   st.tries = st.tries || {}; st.verify = st.verify || [];
   const queue = (await autoQueue(env, W)).filter(c => /^221\d{9}$/.test(c.key) && st.done.indexOf(c.key) < 0);
-  const part = queue.slice(0, 40), writes = [], nowTs = new Date().toISOString();
+  const pdf = W.pdf !== false, part = queue.slice(0, pdf ? 12 : 40), writes = [], nowTs = new Date().toISOString();
   let stop = false;
   for (const c of part) {
     if (stop) break;
@@ -433,6 +509,8 @@ async function autoBatch(env, W, st, manual) {
     /* Un envoi refusé est réessayé 2 fois (aux passages suivants, 5 minutes plus tard), puis noté « à vérifier ». */
     if (!x.ok && !(+x.code === 131042 || +x.code === 190 || +x.code === 131031) && (st.tries[c.key] || 0) < 2) { st.tries[c.key] = (st.tries[c.key] || 0) + 1; continue; }
     st.done.push(c.key);
+    /* Avec chaque rappel : le relevé de compte en PDF (un par société), envoyé juste après le message. */
+    if (x.ok && pdf) { try { const n = await sendStatements(env, String(W.phoneId).replace(/\D/g, ''), c, name, reply); st.pdf = (st.pdf || 0) + n; } catch (e) { st.pdfFail = (st.pdfFail || 0) + 1; } }
     if (x.ok) {
       st.ok++; st.sent += Math.round(c.due);
       writes.push({ update: { name: FS.replace('https://firestore.googleapis.com/v1/', '') + '/clients/' + c.key, fields: { lastReminder: { integerValue: String(Date.now()) }, reminders: { integerValue: String(c.count + 1) }, lastReminderBy: { stringValue: 'envoi automatique' }, lastReminderDue: { integerValue: String(Math.round(c.due)) }, lastReminderHow: { stringValue: 'whatsapp-auto' }, remindLog: { arrayValue: { values: c.log.concat([Date.now()]).slice(-6).map(t => ({ integerValue: String(t) })) } } } }, updateMask: { fieldPaths: ['lastReminder', 'reminders', 'lastReminderBy', 'lastReminderDue', 'lastReminderHow', 'remindLog'] } });
@@ -446,7 +524,7 @@ async function autoBatch(env, W, st, manual) {
   if (st.finished) {
     st.finishedAt = Date.now();
     /* Rapport au gérant sur son téléphone : combien sont partis, combien refusés, et s'il faut agir. */
-    if (st.ok || st.fail || st.stopped) { try { await aiBoss(env, { boss: true }, st.stopped ? 'Relances arrêtées : WhatsApp refuse les envois' : 'Relances du jour : ' + st.ok + ' client(s) relancé(s)', (st.stopped ? 'WhatsApp bloque les envois (crédit Meta, compte ou clé). Ouvrez Paramètres › Rappels. ' : '') + fmtF(st.sent) + ' F réclamés' + (st.fail ? ' · ' + st.fail + ' refusé(s) à vérifier : ' + st.verify.slice(0, 3).map(v => v.name).join(', ') : ' · aucun refus') + '.'); } catch (e) {} }
+    if (st.ok || st.fail || st.stopped) { try { await aiBoss(env, { boss: true }, st.stopped ? 'Relances arrêtées : WhatsApp refuse les envois' : 'Relances du jour : ' + st.ok + ' client(s) relancé(s)', (st.stopped ? 'WhatsApp bloque les envois (crédit Meta, compte ou clé). Ouvrez Paramètres › Rappels. ' : '') + fmtF(st.sent) + ' F réclamés' + (st.pdf ? ', ' + st.pdf + ' relevé(s) PDF joints' : '') + (st.pdfFail ? ' (' + st.pdfFail + ' relevé(s) non partis)' : '') + (st.fail ? ' · ' + st.fail + ' refusé(s) à vérifier : ' + st.verify.slice(0, 3).map(v => v.name).join(', ') : ' · aucun refus') + '.'); } catch (e) {} }
     if (st.ok || st.fail) writes.push({ update: { name: FS.replace('https://firestore.googleapis.com/v1/', '') + '/journal/auto-' + st.day + '-' + st.startedAt, fields: { type: { stringValue: 'relance' }, text: { stringValue: ('Rappels WhatsApp automatiques' + (st.manual ? ' (lancés à la main)' : '') + ' : ' + st.ok + ' client(s), ' + fmtF(st.sent) + ' F' + (st.fail ? ' · ' + st.fail + ' échec(s)' : '')).slice(0, 300) }, by: { stringValue: 'envoi automatique' }, byName: { stringValue: 'Envoi automatique' }, at: { timestampValue: nowTs } } } });
   }
   if (writes.length) { const tok = await saToken(env); await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes }) }); }

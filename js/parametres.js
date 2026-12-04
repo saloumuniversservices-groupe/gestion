@@ -75,7 +75,7 @@
         var W = Object.assign({ on: false, days: [1, 2, 3, 4, 5, 6], dates: [], hour: 10, scope: 'j10', lateDays: 10, skip: 3, maxWeek: 2, phoneId: '', reply: 'Mandiaye MBOW 77 948 36 90 ou Abdoulaye MBOW 77 537 40 30' }, opts.wa || {});
         html = '<div class="note">' + a.I.shield + '<span>Le logiciel calcule tout seul ce que chaque client doit, puis envoie ce message court depuis le <b>numéro des rappels</b>. Chaque envoi est noté dans la fiche du client et dans le Journal. Les habitudes de paiement ne sont jamais envoyées.</span></div>' +
           '<div class="card pad"><div class="small muted" style="margin-bottom:4px">Message envoyé (modèle validé par Meta)</div><div class="note" style="display:block;white-space:pre-line">Bonjour <b>Nom du client</b>,\nPetit rappel amical : il reste <b>montant</b> F à régler sur votre compte chez nous. Votre paiement nous aide à continuer à bien vous servir.\nPour toute question : <b>' + esc(W.reply) + '</b>.\nMerci pour votre confiance.\n<span class="muted">Saloum Univers Services Groupe</span></div></div>' +
-          '<div class="card list"><div class="item"><div class="grow"><b>Envoi automatique</b><div class="small muted" id="waHow">Les jours, les dates et l\'heure choisis.</div></div>' + sw('waOn', W.on) + '</div><div class="item" style="display:block"><div id="waAuto" class="small muted">Lecture de l\'état de l\'envoi automatique…</div></div></div>' +
+          '<div class="card list"><div class="item"><div class="grow"><b>Joindre le relevé de compte en PDF</b><div class="small muted">Avec chaque rappel, le client reçoit aussi son relevé : chaque facture, ce qui est payé et ce qui reste (un relevé par société).</div></div>' + sw('waPdf', W.pdf !== false) + '</div><div class="item"><div class="grow"><b>Envoi automatique</b><div class="small muted" id="waHow">Les jours, les dates et l\'heure choisis.</div></div>' + sw('waOn', W.on) + '</div><div class="item" style="display:block"><div id="waAuto" class="small muted">Lecture de l\'état de l\'envoi automatique…</div></div></div>' +
           '<div class="card pad stack"><div class="field"><span>Jours d\'envoi</span><div class="row" style="gap:6px;flex-wrap:wrap">' + DAYS.map(function (d, i) { var on = (W.days || []).indexOf(i) >= 0; return '<label class="chip' + (on ? ' on' : '') + '" style="cursor:pointer"><input type="checkbox" data-wd="' + i + '"' + (on ? ' checked' : '') + ' hidden>' + d + '</label>'; }).join('') + '</div></div>' +
           '<div class="field"><span>Dates du mois (en plus des jours, si vous voulez)</span><div class="row" style="gap:6px;flex-wrap:wrap">' + Array.apply(null, Array(28)).map(function (_, i) { var n = i + 1, on = (W.dates || []).indexOf(n) >= 0; return '<label class="chip' + (on ? ' on' : '') + '" style="cursor:pointer;min-width:38px;justify-content:center"><input type="checkbox" data-wm="' + n + '"' + (on ? ' checked' : '') + ' hidden>' + n + '</label>'; }).join('') + '</div><div class="small muted">Exemple : cochez 5 et 20 pour envoyer le 5 et le 20 de chaque mois.</div></div>' +
           '<div class="grid2f">' + field('waHour', 'À partir de (heure)', W.hour, ' type="number" min="6" max="21" inputmode="numeric"') +
@@ -109,7 +109,7 @@
             el.dataset.waServer = r.key ? '1' : '';
             if ($('waHow')) $('waHow').textContent = r.key ? 'Les jours, les dates et l\'heure choisis. L\'envoi part tout seul, même si le logiciel est fermé.' : 'Les jours, les dates et l\'heure choisis. Pour l\'instant, l\'envoi part quand le gérant ouvre le logiciel ce jour-là.';
             h += r.key ? '<span class="badge">Envoi sans ouvrir le logiciel : prêt</span>' : '<span class="badge warn">Clé Google pas encore installée</span> <span>Tant qu\'elle manque, l\'envoi part seulement quand le gérant ouvre le logiciel.</span>';
-            if (st.startedAt) h += '<div style="margin-top:6px">Dernier envoi : ' + esc(dt(st.startedAt)) + (st.manual ? ' (lancé à la main)' : '') + ' · ' + (st.ok || 0) + ' message(s)' + (st.fail ? ' · ' + st.fail + ' échec(s)' : '') + (st.finished ? '' : ' · en cours, reste ' + (st.left || 0)) + '</div>';
+            if (st.startedAt) h += '<div style="margin-top:6px">Dernier envoi : ' + esc(dt(st.startedAt)) + (st.manual ? ' (lancé à la main)' : '') + ' · ' + (st.ok || 0) + ' message(s)' + (st.pdf ? ' · ' + st.pdf + ' relevé(s) PDF' : '') + (st.fail ? ' · ' + st.fail + ' échec(s)' : '') + (st.pdfFail ? ' · ' + st.pdfFail + ' relevé(s) non partis' : '') + (st.finished ? '' : ' · en cours, reste ' + (st.left || 0)) + '</div>';
             if (st.error) h += '<div style="margin-top:4px;color:#a8261d">Dernier problème : ' + esc(st.error) + (st.errorAt ? ' (' + esc(dt(st.errorAt)) + ')' : '') + '</div>';
             if ((st.verify || []).length) h += '<div style="margin-top:6px"><b>Pas parti après 3 essais, à vérifier :</b><br>' + st.verify.slice(0, 15).map(function (x) { return '<a href="#/clients/' + esc(x.key) + '">' + esc(x.name) + '</a> · ' + a.fmt(x.due) + ' F · ' + esc(x.why || ''); }).join('<br>') + '</div>';
             else if ((st.errs || []).length) h += '<div style="margin-top:4px">' + st.errs.slice(0, 5).map(function (x) { return esc(x); }).join('<br>') + '</div>';
@@ -121,7 +121,7 @@
               var b = this; b.disabled = true; b.textContent = 'Calcul…';
               window.SU_CLIENTS.waCall('/wa/auto/preview', {}).then(function (x) {
                 b.disabled = false; b.textContent = 'Voir qui sera relancé'; var L = x.list || [], tot = L.reduce(function (t, c) { return t + c.due; }, 0);
-                $('waQ').innerHTML = '<div style="margin-top:8px"><b>' + L.length + ' client(s) · ' + a.fmt(tot) + ' F</b> (factures de plus de 10 jours, 2 rappels au plus par semaine, sans les clients en vérification)</div>' +
+                $('waQ').innerHTML = '<div style="margin-top:8px"><b>' + L.length + ' client(s) · ' + a.fmt(tot) + ' F</b> (factures de plus de 10 jours, 2 rappels au plus par semaine, sans les clients en vérification ni ceux en exception)</div>' +
                   '<div style="max-height:320px;overflow:auto;margin-top:4px">' + L.map(function (c) { return '<div><a href="#/clients/' + esc(c.key) + '">' + esc(c.name) + '</a> · ' + a.fmt(c.due) + ' F · ' + c.late + ' j · ' + ((c.log || []).length ? (c.log || []).filter(function (t) { return Date.now() - t < 7 * 864e5; }).length + ' rappel(s) cette semaine' : 'jamais relancé') + '</div>'; }).join('') + '</div>';
               }).catch(function (e) { b.disabled = false; b.textContent = 'Voir qui sera relancé'; a.toast('Liste illisible : ' + ((e && e.error) || 'erreur')); });
             };
@@ -137,6 +137,29 @@
       /* Clients qui ont contesté après un rappel : plus aucune relance tant que Mandiaye n'a pas vérifié. */
       if (tab === 'rappels' && $('waAuto')) {
         $('waAuto').closest('.card').insertAdjacentHTML('afterend', '<div class="card pad" id="waStop"><b>Clients en vérification</b><div class="small muted">Ils ont contesté après un rappel. Le logiciel ne les relance plus jusqu\'à ce que vous repreniez leurs relances.</div><div id="waStopL" class="small" style="margin-top:6px">Lecture…</div></div>');
+        $('waStop').insertAdjacentHTML('afterend', '<div class="card pad" id="waExc"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>Exceptions de relance</b><div class="small muted">Un client fidèle qui promet de payer à une date : pas de relance jusque-là, ou un rythme plus lent. À la date dite, les relances reprennent toutes seules.</div></div>' + (window.SU_CLIENTS.relCan() ? '<button type="button" class="btn sm" id="waExAdd">Ajouter une exception</button>' : '') + '</div><div id="waExF"></div><div id="waExL" class="small" style="margin-top:6px">Lecture…</div></div>');
+        var allCl = null, exList = function () {
+          a.db.collection('clients').get().then(function (q) {
+            allCl = q.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+            var L = allCl.filter(function (c) { return +c.relanceUntil > Date.now() || +c.relanceEvery; });
+            if (!$('waExL')) return;
+            $('waExL').innerHTML = L.length ? L.map(function (c) { return '<div class="row" style="justify-content:space-between;gap:8px;margin-bottom:6px"><span><a href="#/clients/' + esc(c.id) + '"><b>' + esc(c.name || c.id) + '</b></a> · ' + esc(window.SU_CLIENTS.relExceptText(c)) + (c.relanceNote ? '<br><span class="muted">' + esc(c.relanceNote) + '</span>' : '') + '</span>' + (window.SU_CLIENTS.relCan() ? '<button type="button" class="btn sm ghost" data-ex="' + esc(c.id) + '">Changer</button>' : '') + '</div>'; }).join('') : 'Aucune exception pour le moment.';
+          }).catch(function () { if ($('waExL')) $('waExL').textContent = 'Liste illisible pour le moment.'; });
+        };
+        exList();
+        $('waExc').onclick = function (e) {
+          var b = e.target.closest('[data-ex]'); if (b && allCl) { var c = allCl.filter(function (x) { return x.id === b.dataset.ex; })[0]; if (c) window.SU_CLIENTS.relExcept(c.id, c.name || c.id, c, exList); return; }
+          if (e.target.id === 'waExAdd') {
+            $('waExF').innerHTML = '<input class="input" id="waExQ" placeholder="Nom ou téléphone du client" style="margin-top:8px"><div id="waExR" class="small" style="margin-top:4px"></div>';
+            var q = $('waExQ'); q.focus();
+            q.oninput = function () {
+              var t = q.value.trim().toLowerCase(), d = t.replace(/\D/g, ''); if (t.length < 2 || !allCl) { $('waExR').innerHTML = ''; return; }
+              $('waExR').innerHTML = allCl.filter(function (c) { return String(c.name || '').toLowerCase().indexOf(t) >= 0 || (d.length >= 4 && c.id.indexOf(d) >= 0); }).slice(0, 8)
+                .map(function (c) { return '<div><a href="javascript:void 0" data-pick="' + esc(c.id) + '">' + esc(c.name || c.id) + '</a> <span class="muted">· ' + esc(window.SU_CLIENTS.prettyPhone ? window.SU_CLIENTS.prettyPhone(c.id) : c.id) + '</span></div>'; }).join('') || 'Aucun client trouvé.';
+            };
+          }
+          var pk = e.target.closest('[data-pick]'); if (pk && allCl) { var c2 = allCl.filter(function (x) { return x.id === pk.dataset.pick; })[0]; if (c2) window.SU_CLIENTS.relExcept(c2.id, c2.name || c2.id, c2, function () { $('waExF').innerHTML = ''; exList(); }); }
+        };
         a.db.collection('clients').where('relanceStop', '==', true).get().then(function (q) {
           if (!$('waStopL')) return;
           $('waStopL').innerHTML = q.empty ? 'Aucun pour le moment.' : q.docs.map(function (d) { var c = d.data(); return '<div style="margin-bottom:6px"><a href="#/clients/' + esc(d.id) + '"><b>' + esc(c.name || d.id) + '</b></a> · ' + esc(c.contestSummary || 'contestation') + '<br><span class="muted">« ' + esc(String(c.contestText || '').slice(0, 160)) + ' »</span></div>'; }).join('');
@@ -189,7 +212,7 @@
           if ($('waOn').checked && !days.length && !dates.length) return a.toast('Choisissez au moins un jour ou une date');
           if ($('waReply').value.replace(/\D/g, '').length < 9) return a.toast('Entrez le numéro que les clients peuvent appeler');
           var sc = el.querySelector('[data-seg="waScope"] .on');
-          var docWa = { wa: Object.assign({}, opts.wa || {}, { on: $('waOn').checked, days: days, dates: dates, server: el.dataset.waServer === '1', hour: Math.min(21, Math.max(6, Math.round(+$('waHour').value || 10))), skip: +$('waSkip').value || 3, maxWeek: 2, lateDays: 10, scope: sc ? sc.dataset.m : 'j10', phoneId: pid, reply: $('waReply').value.trim() }) };
+          var docWa = { wa: Object.assign({}, opts.wa || {}, { on: $('waOn').checked, days: days, dates: dates, server: el.dataset.waServer === '1', hour: Math.min(21, Math.max(6, Math.round(+$('waHour').value || 10))), skip: +$('waSkip').value || 3, maxWeek: 2, pdf: $('waPdf').checked, lateDays: 10, scope: sc ? sc.dataset.m : 'j10', phoneId: pid, reply: $('waReply').value.trim() }) };
         } else {
           var wa = {}; el.querySelectorAll('[data-wa]').forEach(function (i) { var d = i.value.replace(/\D/g, ''); if (d.length === 9) d = '221' + d; if (d) wa[i.dataset.wa] = d; });
           docShop = { notice: $('bNote').value.trim(), wa: Object.assign({}, shop.wa, wa) };

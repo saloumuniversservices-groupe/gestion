@@ -53,11 +53,11 @@
     debts.sales.forEach(function (s) { if (s.status === 'annulee' || !(s.left > 0)) return; var k = s.clientKey || keyOf(s.client && s.client.phone); if (!k || /^ancien-/.test(k) || k.length < 11) return; (map[k] = map[k] || []).push(s); });
     return Object.keys(map).map(function (k) {
       var open = map[k], info = cl[k] || {}, due = open.reduce(function (t, s) { return t + s.left; }, 0), late = Math.max.apply(null, open.map(function (s) { return Math.floor((Date.now() - dateOf(s)) / 86400000); }));
-      return { key: k, name: info.name || (open[0].client && open[0].client.name) || 'Client', due: due, late: late, open: open, last: info.lastReminder || 0, n: info.reminders || 0, log: (info.remindLog || []).map(Number), stop: !!info.relanceStop };
+      return { key: k, name: info.name || (open[0].client && open[0].client.name) || 'Client', due: due, late: late, open: open, last: info.lastReminder || 0, n: info.reminders || 0, log: (info.remindLog || []).map(Number), stop: !!info.relanceStop, until: +info.relanceUntil || 0, every: +info.relanceEvery || 0 };
     }).filter(function (c) {
       /* Mêmes règles que l'envoi automatique : jamais un client en vérification, jamais plus de 2 rappels sur 7 jours. */
       var wk = c.log.filter(function (t) { return Date.now() - t < 7 * 86400000; }).length;
-      return (f === 'tous' || (f === 'retard' ? c.late > 30 : c.late >= 10)) && !c.stop && wk < 2 && (!skip || !c.last || Date.now() - c.last > skip * 86400000);
+      return (f === 'tous' || (f === 'retard' ? c.late > 30 : c.late >= 10)) && !c.stop && wk < 2 && !(c.until > Date.now()) && !(c.every && c.last && Date.now() - c.last < c.every * 86400000) && (!skip || !c.last || Date.now() - c.last > skip * 86400000);
     })
       .sort(function (x, y) { return y.due - x.due; });
   }
@@ -365,6 +365,8 @@
         (due > 0 && !(info && info.relanceStop) ? '<button class="btn sm wa" id="cRel">Relancer</button>' : due > 0 ? '' : '<a class="btn sm wa" href="#/wamsg">Messages</a>') +
         (due > 0 ? '<button class="btn sm ghost" data-paylink data-co="' + esc(coOne) + '" data-amount="' + due + '" data-ref="' + esc(open.map(function (s) { return s.no; }).join(', ').slice(0, 60)) + '" data-name="' + esc(name) + '" data-phone="' + esc(key) + '">Lien de paiement</button>' : '') +
         (canPay() ? '<button class="btn sm ghost" id="cEd">Modifier</button>' : '') + '</div></div>' +
+        /* Exception de relance choisie par Mandiaye (pause ou rythme à part). */
+        (due > 0 && (relExceptText(info) || relCan()) ? '<div class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="grow">' + (relExceptText(info) ? '<b>Exception de relance :</b> ' + esc(relExceptText(info)) + (info.relanceNote ? ' — ' + esc(info.relanceNote) : '') : 'Relances automatiques normales pour ce client.') + '</span>' + (relCan() ? '<button class="btn sm ghost" id="cExc">' + (relExceptText(info) ? 'Changer' : 'Exception de relance') + '</button>' : '') + '</div>' : '') +
         /* Client qui a contesté après un rappel : plus de relance jusqu'à la vérification de Mandiaye. */
         (info && info.relanceStop ? '<div class="note" style="display:block;border-color:#e0a23a"><b>Relances arrêtées : le client conteste</b> (' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Dakar' }).format(new Date(+info.relanceStopAt || Date.now()))) + ')<br>' + esc(info.contestSummary || '') + (info.contestText ? '<br><span class="muted">Son message : « ' + esc(String(info.contestText).slice(0, 300)) + ' »</span>' : '') +
           ((a.S.owner || (a.S.staff && a.S.staff.role === 'direction')) ? '<div class="small muted" style="margin:6px 0">Vérifiez le relevé ci-dessous. Si tout est juste, reprenez les relances.</div><button class="btn sm" id="cRelGo">Reprendre les relances</button>' : '') + '</div>' : '') +
@@ -434,6 +436,7 @@
       var av = el.querySelector('#cVAdd'); if (av) av.onclick = function () { vehSheet(key, name, (info && info.phone) || prettyPhone(key)); };
       var p = el.querySelector('#cPay'); if (p) p.onclick = function () { paySheet(key, name, open); };
       /* Relancer : le rappel part du numéro de l'entreprise (par le logiciel). */
+      var ce = el.querySelector('#cExc'); if (ce) ce.onclick = function () { relExcept(key, name, info); };
       var rg = el.querySelector('#cRelGo'); if (rg) rg.onclick = function () { rg.disabled = true; a.db.collection('clients').doc(key).set({ relanceStop: false, relanceCheckedBy: a.S.email, relanceCheckedAt: Date.now() }, { merge: true }).then(function () { a.log('relance', a.myName() + ' a vérifié la contestation de ' + name + ' et repris ses relances'); a.toast('Relances reprises'); }).catch(function () { rg.disabled = false; a.toast('Non enregistré'); }); };
       var rl = el.querySelector('#cRel'); if (rl) rl.onclick = function () { rl.disabled = true; waSendOne({ key: key, name: name, due: due, n: info && info.reminders, log: (info && info.remindLog) || [] }, 'whatsapp').then(function () { a.log('relance', a.myName() + ' a relancé ' + name + ' (' + a.fmt(due) + ' F)'); a.toast('Rappel envoyé depuis le numéro de l\'entreprise'); }, function (e) { a.toast('Non envoyé : ' + ((e && e.error) || 'erreur')); }).then(function () { rl.disabled = false; }); };
       var stRun = function (b, pdfOnly) {
@@ -581,5 +584,38 @@
         };
       });
   }
-  window.SU_CLIENTS = { parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone };
+  /* Exception de relance pour un client (choisie par Mandiaye) : pause jusqu'à une date (« il paie dans 20 jours »), ou un rythme plus lent.
+     L'envoi automatique et la relance en série respectent l'exception ; à la date dite, les relances reprennent toutes seules. */
+  function relCan() { var a = A(); return a.S.owner || !!(a.S.staff && a.S.staff.role === 'direction'); }
+  function relExceptText(info) {
+    var t = [], now = Date.now(), D = function (ms) { return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeZone: 'Africa/Dakar' }).format(new Date(ms)); };
+    if (info && +info.relanceUntil > now) t.push('Pas de relance jusqu\'au ' + D(+info.relanceUntil));
+    if (info && +info.relanceEvery) t.push('Relance au plus tous les ' + info.relanceEvery + ' jours');
+    return t.join(' · ');
+  }
+  function relExcept(key, name, info, done) {
+    var a = A(), esc = a.esc; info = info || {}; if (!relCan()) return a.toast('Réservé au gérant');
+    var dayIso = function (ms) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(ms)); };
+    var until = +info.relanceUntil > Date.now() ? dayIso(+info.relanceUntil) : '';
+    a.sheet('<h2>Exception de relance</h2><div class="muted small">' + esc(name) + '</div>' +
+      '<div class="field"><span>Ne plus le relancer pendant</span><div class="chips" id="exP">' + [[0, 'Normal'], [7, '7 jours'], [14, '14 jours'], [21, '21 jours'], [30, '30 jours'], [60, '60 jours']].map(function (o) { return '<button type="button" class="chip" data-d="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div></div>' +
+      '<label class="field"><span>… ou jusqu\'au (date précise)</span><input class="input" type="date" id="exU" value="' + esc(until) + '"></label>' +
+      '<label class="field"><span>Rythme des relances pour ce client</span><select class="input" id="exE">' + [[0, 'Comme tout le monde (2 par semaine au plus)'], [7, 'Une fois par semaine au plus'], [14, 'Une fois toutes les 2 semaines'], [30, 'Une fois par mois']].map(function (o) { return '<option value="' + o[0] + '"' + ((+info.relanceEvery || 0) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>Pourquoi (ex. client fidèle, promet de payer dans 20 jours)</span><input class="input" id="exN" maxlength="140" value="' + esc(info.relanceNote || '') + '"></label>' +
+      '<div class="row" style="gap:8px"><button class="btn" id="exGo">Enregistrer</button>' + (until || +info.relanceEvery ? '<button class="btn ghost" id="exDel">Enlever l\'exception</button>' : '') + '</div>', function (el, close) {
+        el.querySelector('#exP').onclick = function (e) { var b = e.target.closest('[data-d]'); if (!b) return; var d = +b.dataset.d; el.querySelectorAll('#exP .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); el.querySelector('#exU').value = d ? dayIso(Date.now() + d * 86400000) : ''; };
+        var save = function (o, msg) {
+          return a.db.collection('clients').doc(key).set(Object.assign({ relanceExceptBy: a.S.email, relanceExceptAt: Date.now() }, o), { merge: true })
+            .then(function () { a.log('relance', a.myName() + ' · ' + name + ' : ' + msg); a.toast('Enregistré'); close(); if (done) done(); }).catch(function () { a.toast('Non enregistré'); });
+        };
+        el.querySelector('#exGo').onclick = function () {
+          var u = el.querySelector('#exU').value, ms = u ? Date.parse(u + 'T23:59:00Z') : 0, ev = +el.querySelector('#exE').value || 0, note = el.querySelector('#exN').value.trim();
+          if (u && !(ms > Date.now())) return a.toast('Choisissez une date à venir');
+          this.disabled = true;
+          save({ relanceUntil: ms || 0, relanceEvery: ev, relanceNote: note }, (ms ? 'pas de relance jusqu\'au ' + new Intl.DateTimeFormat('fr-FR').format(new Date(ms)) : 'relances normales') + (ev ? ', au plus tous les ' + ev + ' jours' : '') + (note ? ' (' + note + ')' : ''));
+        };
+        var dl = el.querySelector('#exDel'); if (dl) dl.onclick = function () { dl.disabled = true; save({ relanceUntil: 0, relanceEvery: 0, relanceNote: '' }, 'exception de relance enlevée'); };
+      });
+  }
+  window.SU_CLIENTS = { relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone };
 })();
