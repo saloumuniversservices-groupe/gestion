@@ -273,8 +273,11 @@
         var picked = !!(r.clientName || r.lastName) || !isNew, C = window.SU_CLIENTS || {};
         var showVeh = function (key) {
           var box = $('nCv'); if (!box || !key || key.length < 11) return;
+          /* Ses véhicules : d'abord la liste déjà chargée ; si elle n'a rien (pas encore à jour), on demande à la base. */
           window.SU_PICK.load().then(function () {
-            var L = window.SU_PICK.vehiclesOf(key, '');
+            var L0 = window.SU_PICK.vehiclesOf(key, '');
+            return L0.length ? L0 : a.db.collection('vehicles').where('clientKey', '==', key).limit(20).get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; });
+          }).then(function (L) {
             if (!L.length) { box.innerHTML = '<div class="small muted" style="margin:4px 0 8px">Aucun véhicule connu pour ce client : écrivez le véhicule ci-dessous.</div>'; return; }
             /* Ses véhicules, une ligne chacun ; on touche la ligne et c'est rempli. */
             box.innerHTML = '<div class="small" style="margin:2px 0 6px"><b>Ses véhicules</b> : touchez le bon</div><div class="card list vh-list">' + L.map(function (v, i) {
@@ -299,7 +302,7 @@
           $('nC').value = c.lastName || (C.personOf ? C.personOf(c) : c.name) || ''; $('nC2').value = c.lastName ? (c.firstName || '') : ''; $('nT').value = c.phone || ''; $('nE').value = c.email || ''; $('nA').value = c.address || '';
           var cs = $('nCS'); if (cs) cs.hidden = true;
           $('nCsel').hidden = false; $('nCsel').innerHTML = '<b>Client : ' + esc((C.personOf ? C.personOf(c) : c.name) || '') + '</b>' + (c.phone ? ' · ' + esc(c.phone) : '') + ' <button type="button" class="btn sm ghost" id="nCch">Changer</button>';
-          $('nCch').onclick = function () { picked = false; $('nCsel').hidden = true; $('nCF').hidden = true; $('nCv').innerHTML = ''; ['nC', 'nC2', 'nT', 'nE', 'nA'].forEach(function (i) { $(i).value = ''; }); if (cs) { cs.hidden = false; $('nCq').focus(); } };
+          $('nCch').onclick = function () { picked = false; $('nCsel').hidden = true; $('nCF').hidden = true; $('nCv').innerHTML = ''; ['nC', 'nC2', 'nT', 'nE', 'nA', 'nP', 'nB', 'nM', 'nY', 'nV', 'nG', 'nK'].forEach(function (i) { if ($(i)) $(i).value = ''; }); if ($('nVsum')) { $('nVsum').hidden = true; $('nVx').hidden = false; } if (cs) { cs.hidden = false; $('nCq').focus(); } };
           showVeh(c.id && /^221\d{9}$/.test(c.id) ? c.id : keyOf(c.phone));
         };
         var newClient = function (txt) {
