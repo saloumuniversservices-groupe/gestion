@@ -354,7 +354,8 @@
       var load = function (k) { return Promise.all(Object.keys((ix.kinds[k] || {}).months || {}).map(function (m) { return O.month(k, m); })).then(function (ls) { return [].concat.apply([], ls); }); };
       return Promise.all([code ? load('purchases') : Promise.resolve([]), place ? load('expenses') : Promise.resolve([])]).then(function (r) {
         var buys = r[0].filter(function (p) { return (p.L || []).some(function (l) { return String(l.code || '').trim() === code; }); });
-        var exps = r[1].filter(function (e) { return PLACES.test((e.details || '') + ' ' + (e.category_name || '')) && ((e.details || '') + ' ' + (e.category_name || '')).toUpperCase().indexOf(place) >= 0; });
+        /* Dépenses du bien : la liste choisie pour ce bien (oldExpRefs) si elle existe, sinon celles qui citent son lieu. */
+        var exps = x.oldExpRefs ? r[1].filter(function (e) { return x.oldExpRefs.indexOf(e.Ref) >= 0; }) : r[1].filter(function (e) { return PLACES.test((e.details || '') + ' ' + (e.category_name || '')) && ((e.details || '') + ' ' + (e.category_name || '')).toUpperCase().indexOf(place) >= 0; });
         if (!buys.length && !exps.length) return '';
         var ids = buys.map(function (p) { return 'saau-' + p.Ref; });
         var live = ids.length ? Promise.all([Promise.all(ids.map(function (id) { return a.db.collection('purchases').doc(id).get().then(function (d) { return d.exists ? d.data() : null; }).catch(function () { return null; }); })),
@@ -366,11 +367,11 @@
           buys.forEach(function (p, i) {
             var cur = L[0][i] || {}, lines = (p.L || []).filter(function (l) { return String(l.code || '').trim() === code; });
             var newP = L[1].filter(function (y) { return y.purchaseId === ids[i]; }), np = newP.reduce(function (t, y) { return t + (+y.amount || 0); }, 0);
-            var t = +p.GrandTotal || 0, pd = (+p.paid_amount || 0) + np, lf = Math.max(0, t - (+cur.avoir || 0) - pd);
+            var t = +p.GrandTotal || 0, pd = (cur.oldPaid != null ? +cur.oldPaid : (+p.paid_amount || 0)) + np, lf = Math.max(0, t - (+cur.avoir || 0) - pd);
             tot += t; paid += pd; left += lf;
             h += '<div class="item"><div class="grow"><b>Achat ' + esc(p.Ref) + ' · ' + esc(oldD(p.date)) + '</b><div class="small muted">Vendeur : ' + esc(p.provider_name || '') + (p.provider_tele ? ' · ' + esc(p.provider_tele) : '') + '</div>' +
               lines.map(function (l) { return '<div class="small">' + esc(l.name || '') + ' · ' + a.fmt(+l.quantity || 0) + ' × ' + F(l.pu) + ' = ' + F(l.total) + '</div>'; }).join('') + '</div><b>' + F(t) + '</b></div>';
-            (p.P || []).forEach(function (y) { h += row('Payé le ' + esc(oldD(y.date)) + ' · ' + esc(OMETH[y.payment_method] || y.payment_method || '') + (y.account_name && y.account_name !== 'N/D' ? ' · compte ' + esc(y.account_name) : '') + (y.Ref ? ' · ' + esc(y.Ref) : ''), F(y.montant)); });
+            (p.P || []).forEach(function (y) { var nt = (x.oldNotes || {})[y.Ref]; h += row('Payé le ' + esc(oldD(y.date)) + ' · ' + esc(nt || OMETH[y.payment_method] || y.payment_method || '') + (y.account_name && y.account_name !== 'N/D' ? ' · compte ' + esc(y.account_name) : '') + (y.Ref ? ' · ' + esc(y.Ref) : ''), F(y.montant)); });
             newP.forEach(function (y) { var d = a.toDate(y.at); h += row('Payé le ' + (d ? esc(new Intl.DateTimeFormat('fr-FR').format(d)) : '') + ' · ' + esc(y.mode || '') + ' (nouveau logiciel)', F(y.amount)); });
             h += row('Reste à payer sur ' + esc(p.Ref), lf ? '<b style="color:#c1502a">' + F(lf) + '</b>' : 'soldé') +
               (lf ? '<a class="item" href="#/achats/' + esc(ids[i]) + '"><span class="grow">Payer ce vendeur (l\'argent sort de la caisse)</span><span class="db-go">›</span></a>' : '');
