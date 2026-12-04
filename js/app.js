@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '392'; window.SU_V = APP_V;
+  var APP_V = '393'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -430,6 +430,7 @@
     grp('biens', 'Biens de l\'entreprise', LAND, [
       { label: 'Liste des biens', href: 'patrimoine', show: ok('patrimoine') },
       { label: 'Ajouter un bien', href: 'patrimoine', go: 'pN', show: ok('patrimoine') },
+      { label: 'Notes de l\'entreprise', href: 'notes', show: !!S.owner || !!S.manager || !!S.ro },
       { label: 'Véhicules à revendre', href: 'revente', show: !ouv && ok('revente') },
       { label: 'Achats pour l\'entreprise', href: 'achatsent', show: ok('achatsent') }]);
     grp('messages', 'Messages', I.bell, [
@@ -437,7 +438,6 @@
       { label: 'Échanges gérant · chef d\'entreprise', href: 'echanges', count: 'mEch', show: !!OWNERS[S.email] || !!S.ro }]);
     grp('controle', 'Contrôle', I.shield, [
       { label: 'Journal', href: 'journal', show: hasPerm('chiffres') },
-      { label: 'Notes de l\'entreprise', href: 'notes', show: !!S.owner || !!S.manager || !!S.ro },
       { label: 'Doublons à vérifier', href: 'clients/doublons', show: ok('clients') && S.owner },
       { label: 'Toutes les listes (ancien logiciel)', href: 'ancien', show: ok('ancien') },
       { label: 'Équipe', href: 'equipe', show: !!S.manager },

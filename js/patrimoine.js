@@ -418,11 +418,12 @@
         (DEBT ? '' : row(s.gain < 0 ? 'Perte sur la vente' : 'Gain sur la vente', '<span style="color:' + (s.gain < 0 ? '#c1502a' : '#1f6f2a') + '">' + (s.gain < 0 ? '− ' : '+ ') + F(Math.abs(s.gain)) + '</span>', true)) + '</div>' +
         (s.saleLeft ? '<div style="padding:10px 14px"><button class="btn full" id="pCash">Encaisser</button></div>' : '') + '<div style="padding:0 14px 12px"><button class="btn ghost danger full" id="pUnsell">Annuler la vente</button></div></div>';
       if ((x.cancelledSales || []).length) h += '<div class="card"><div class="card-h">Ventes annulées</div><div class="list">' + x.cancelledSales.map(function (c) { var sl = c.sale || {}; return '<div class="item"><div class="grow"><b>' + F(sl.price || 0) + ' · ' + esc(sl.buyer || '—') + '</b><div class="small muted">vendu le ' + frD(sl.date) + ' · annulé par ' + esc(c.byName || '') + ' · ' + esc(c.reason || '') + '</div></div></div>'; }).join('') + '</div></div>';
-      h += '<div id="pOld">' + (OLDD[x.id] || '') + '</div>';
+      h += '<div id="pNotes"></div><div id="pOld">' + (OLDD[x.id] || '') + '</div>';
       if (!off) h += photoCard(x.photos, 'Aucune photo. Ajoutez l\'acte de vente, le titre, le plan, la facture.');
       if (!off && !sold) h += '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="pSell">Vendre ce bien</button>' + (a.S.owner ? '<button class="btn ghost danger" id="pX">Retirer du patrimoine</button>' : '') + '</div>';
       if (off) h += '<div class="small muted">Retiré : ' + esc(x.cancelReason || '') + '</div>';
       el.innerHTML = h + '</div>';
+      if (window.SU_NOTES) window.SU_NOTES.mount(document.getElementById('pNotes'), { t: 'bien', id: x.id, label: 'Bien ' + (x.no || '') + ' · ' + (x.name || '') });
       if (OLDD[x.id] === undefined) { OLDD[x.id] = ''; oldDossier(x).then(function (html) { OLDD[x.id] = html; var o = document.getElementById('pOld'); if (o) o.innerHTML = html; }).catch(function () {}); }
       var on = function (i, f) { var n = el.querySelector('#' + i); if (n) n.onclick = f; }, up = function (d) { d.updatedAt = Date.now(); d.updatedBy = a.S.email; return ref.update(d); };
       on('pE', function () { assetSheet(x); });
@@ -509,4 +510,5 @@
       };
     });
   }
+  window.SU_PAT = { shrink: shrink, UP: UP, PUB: PUB };
 })();
