@@ -86,7 +86,7 @@
   function items(l, pays) {
     var S = state(l, pays), PAYL = (window.SU_DOCS && window.SU_DOCS.PAYL) || {};
     var d = new Date((l.date || today()) + 'T12:00:00Z');
-    return [{ company: l.co === 'SUNUS' ? 'SUNUS' : 'SA', no: l.no, date: d, days: Math.max(0, days(l.dueDate || l.date || today(), today())), legacy: false,
+    return [{ pret: true, company: l.co === 'SUNUS' ? 'SUNUS' : 'SA', no: l.no, date: d, days: Math.max(0, days(l.dueDate || l.date || today(), today())), legacy: false,
       lines: [['Prêt' + (l.reason ? ' : ' + l.reason : '') + (l.dueDate ? ' · à rembourser le ' + frD(l.dueDate) : ''), '', Math.round(+l.amount || 0)]],
       total: Math.round(+l.amount || 0), paidBefore: Math.round(+l.startPaid || 0), pays: S.list.map(function (p) { return [new Date(p.date + 'T12:00:00Z'), PAYL[p.mode] || p.mode || '', +p.amount || 0]; }), left: S.left }];
   }

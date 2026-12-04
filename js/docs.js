@@ -89,7 +89,7 @@
         g.room(Math.min(need, 34), null, g.deep ? 266 : 268);
         // Bandeau de la facture : date, numéro, ancienneté
         g.col('setFillColor', INK); doc.roundedRect(L, g.y - 5.5, W, 9, 1.5, 1.5, 'F');
-        g.font('bold', 9, WHITE); g.txt('Facture ' + x.no + '  ·  ' + SHORT(x.date), L + 4, g.y);
+        g.font('bold', 9, WHITE); g.txt((x.pret ? 'Prêt ' : 'Facture ') + x.no + '  ·  ' + SHORT(x.date), L + 4, g.y);
         var dl = x.days <= 0 ? "aujourd'hui" : x.days === 1 ? '1 jour' : x.days + ' jours';
         g.font('bold', 8, WHITE); var bw = doc.getTextWidth(g.T(dl)) + 7; g.col('setFillColor', x.days > 30 ? g.ACC : [110, 112, 118]); doc.roundedRect(R - bw - 2, g.y - 4, bw, 6, 3, 3, 'F'); g.txt(dl, R - 2 - bw / 2, g.y, { align: 'center' });
         g.y += 8;
@@ -104,12 +104,12 @@
         }); }
         g.room(12 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5, null, g.deep ? 266 : 268);
         g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.line(L, g.y - 1.5, R, g.y - 1.5); g.y += 3;
-        g.font('normal', 9.3, MID); g.txt('Total de la facture', L + 4, g.y); g.font('bold', 9.8, INK); g.txt(g.F(x.total), cM, g.y, { align: 'right' }); g.y += 4.5;
+        g.font('normal', 9.3, MID); g.txt(x.pret ? 'Montant prêté' : 'Total de la facture', L + 4, g.y); g.font('bold', 9.8, INK); g.txt(g.F(x.total), cM, g.y, { align: 'right' }); g.y += 4.5;
         g.font('normal', 9, GREEN);
         if (x.paidBefore) { g.txt('Déjà payé', L + 4, g.y); g.txt('- ' + g.F(x.paidBefore), cM, g.y, { align: 'right' }); g.y += 4.5; }
         x.pays.forEach(function (p) { g.txt('Payé le ' + SHORT(p[0]) + (p[1] ? ' · ' + p[1] : ''), L + 4, g.y); g.txt('- ' + g.F(p[2]), cM, g.y, { align: 'right' }); g.y += 4.5; });
         g.col('setFillColor', g.ACC.map(function (c) { return Math.round(255 - (255 - c) * 0.1); })); doc.rect(L, g.y - 4, W, 7, 'F');
-        g.font('bold', 9.8, g.ACC); g.txt('Reste sur cette facture', L + 4, g.y + 0.6); g.txt(g.F(x.left), cM, g.y + 0.6, { align: 'right' });
+        g.font('bold', 9.8, g.ACC); g.txt(x.pret ? 'Reste sur ce prêt' : 'Reste sur cette facture', L + 4, g.y + 0.6); g.txt(g.F(x.left), cM, g.y + 0.6, { align: 'right' });
         g.y += 8.5;
       };
       g.finish = function (ref) {

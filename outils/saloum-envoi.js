@@ -500,7 +500,7 @@ function pdfStatement(co, client, items, pay) {
     const cQ = 140, cM = R - 3;
     open.forEach(x => {
       const need = 18 + (x.lines.length || 1) * 6 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5 + 14; room(Math.min(need, 34));
-      doc.rrect(L, g.y - 5.5, W, 9, 1.5, INK); doc.font('bold', 9, WHITE); doc.text('Facture ' + x.no + '  ·  ' + SHORT(x.date), L + 4, g.y);
+      doc.rrect(L, g.y - 5.5, W, 9, 1.5, INK); doc.font('bold', 9, WHITE); doc.text((x.pret ? 'Prêt ' : 'Facture ') + x.no + '  ·  ' + SHORT(x.date), L + 4, g.y);
       const dl = x.days <= 0 ? "aujourd'hui" : x.days === 1 ? '1 jour' : x.days + ' jours';
       doc.font('bold', 8, WHITE); const bw = doc.width(dl) + 7; doc.rrect(R - bw - 2, g.y - 4, bw, 6, 3, x.days > 30 ? ACC : [110, 112, 118]); doc.text(dl, R - 2 - bw / 2, g.y, { align: 'center' });
       g.y += 8;
@@ -514,12 +514,12 @@ function pdfStatement(co, client, items, pay) {
       }); }
       room(12 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5);
       doc.line(L, g.y - 1.5, R, g.y - 1.5, LINE, 0.3); g.y += 3;
-      doc.font('normal', 9.3, MID); doc.text('Total de la facture', L + 4, g.y); doc.font('bold', 9.8, INK); doc.text(F(x.total), cM, g.y, { align: 'right' }); g.y += 4.5;
+      doc.font('normal', 9.3, MID); doc.text(x.pret ? 'Montant prêté' : 'Total de la facture', L + 4, g.y); doc.font('bold', 9.8, INK); doc.text(F(x.total), cM, g.y, { align: 'right' }); g.y += 4.5;
       doc.font('normal', 9, GREEN);
       if (x.paidBefore) { doc.text('Déjà payé', L + 4, g.y); doc.text('- ' + F(x.paidBefore), cM, g.y, { align: 'right' }); g.y += 4.5; }
       x.pays.forEach(p => { doc.text('Payé le ' + SHORT(p[0]) + (p[1] ? ' · ' + p[1] : ''), L + 4, g.y); doc.text('- ' + F(p[2]), cM, g.y, { align: 'right' }); g.y += 4.5; });
       doc.rect(L, g.y - 4, W, 7, ACC.map(c => Math.round(255 - (255 - c) * 0.1)));
-      doc.font('bold', 9.8, ACC); doc.text('Reste sur cette facture', L + 4, g.y + 0.6); doc.text(F(x.left), cM, g.y + 0.6, { align: 'right' });
+      doc.font('bold', 9.8, ACC); doc.text(x.pret ? 'Reste sur ce prêt' : 'Reste sur cette facture', L + 4, g.y + 0.6); doc.text(F(x.left), cM, g.y + 0.6, { align: 'right' });
       g.y += 8.5;
     });
     // Récapitulatif
@@ -570,12 +570,13 @@ function pdfStatement(co, client, items, pay) {
 async function makeStatements(env, c, name, pay) {
   const tok = await saToken(env), P = FS.replace('https://firestore.googleapis.com/v1/', '');
   /* Une seule lecture pour toutes les factures du client et sa fiche (détail des anciennes factures). */
-  const ids = (c.rows || []).map(r => r.id).filter(Boolean);
+  const ids = (c.rows || []).map(r => r.id).filter(i => i && !/^loan:/.test(i));
   const r0 = await fetch(FS + ':batchGet', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ documents: ids.map(i => P + '/sales/' + i).concat([c.key].concat(c.src || []).map(k => P + '/clients/' + k)) }) });
   if (!r0.ok) throw new Error('lecture des factures ' + r0.status);
   const sales = [], info = {};
   (await r0.json()).forEach(x => { if (!x.found) return; const o = { id: x.found.name.split('/').pop() }; Object.keys(x.found.fields || {}).forEach(k => { o[k] = fsVal(x.found.fields[k]); }); if (/\/clients\//.test(x.found.name)) { const od = Object.assign({}, info.oldDet || {}, o.oldDet || {}); Object.assign(info, o); info.oldDet = od; } else sales.push(o); });
-  const items = buildOpenW(sales, c.pays || [], c.rets || [], info), by = {};
+  const items = buildOpenW(sales, c.pays || [], c.rets || [], info).concat((c.loans || []).map(l => { const dd = l.due ? Date.parse(l.due + 'T12:00:00Z') : l.d;
+    return { pret: true, company: l.co, no: l.no, date: new Date(l.d), days: Math.max(0, Math.floor((Date.now() - dd) / 864e5)), legacy: false, lines: [['Prêt' + (l.reason ? ' : ' + l.reason : '') + (l.due ? ' · à rembourser le ' + l.due.slice(8, 10) + '/' + l.due.slice(5, 7) + '/' + l.due.slice(0, 4) : ''), '', l.m]], total: l.m, paidBefore: l.before, pays: l.pays.map(p => [new Date(p[0]), PAYL[p[1]] || p[1], p[2]]), left: l.r }; })).sort((x, y) => x.date - y.date), by = {};
   items.forEach(x => { (by[x.company] = by[x.company] || []).push(x); });
   const phone = c.key.replace(/^221(\d{2})(\d{3})(\d{2})(\d{2})$/, '$1 $2 $3 $4');
   return ['SA', 'SUNUS'].filter(k => by[k]).map(co => ({ co, buf: pdfStatement(co, { name, phone }, by[co], pay), title: 'Relevé de compte ' + (co === 'SUNUS' ? 'SUNS Groupe' : 'Saloum Automobile'), fn: 'Releve-' + RCOS[co].file + '.pdf' }));
@@ -610,6 +611,9 @@ async function autoQueue(env, W) {
   const [sales, pays, rets, cls] = await Promise.all([
     fsQuery(tok, 'sales', ['total', 'status', 'clientKey', 'client', 'at', 'oldAt', 'no', 'company', 'oldTotal'], ['pay', 'credit']),
     fsQuery(tok, 'payments', ['saleId', 'amount', 'at', 'mode']), fsQuery(tok, 'returns', ['saleId', 'amount', 'refundMode']), fsQuery(tok, 'clients', ['name', 'lastReminder', 'reminders', 'remindLog', 'relanceStop', 'relanceUntil', 'relanceEvery', 'waPhone'])]);
+  /* Emprunts et prêts (prets.js du logiciel) : lus à part, une erreur ici n'arrête jamais les relances des clients. */
+  let loans = [], lpays = [];
+  try { [loans, lpays] = await Promise.all([fsQuery(tok, 'loans', ['kind', 'name', 'phone', 'amount', 'date', 'dueDate', 'co', 'startPaid', 'status', 'no', 'reason', 'remindLog', 'lastReminder', 'reminders', 'relanceStop', 'months', 'rate', 'monthly', 'firstDue', 'startN']), fsQuery(tok, 'loanPays', ['loanId', 'amount', 'date', 'mode', 'interest'])]); } catch (e) {}
   const paid = {}, back = {}, cl = {}, map = {}, src = {}, noNum = { n: 0, due: 0, cl: {} }, now = Date.now();
   pays.forEach(p => { paid[p.saleId] = (paid[p.saleId] || 0) + (+p.amount || 0); });
   rets.forEach(x => { if (x.refundMode === 'avoir') back[x.saleId] = (back[x.saleId] || 0) + (+x.amount || 0); });
@@ -623,9 +627,30 @@ async function autoQueue(env, W) {
     if (/^ancien-/.test(k) || k.length < 11) { const wp = keyOfPhone(cl[k] && cl[k].waPhone); if (!/^221\d{9}$/.test(wp)) { noNum.n++; noNum.due += s.left; noNum.cl[k] = 1; return; } (src[wp] = src[wp] || []).indexOf(k) < 0 && src[wp].push(k); k = wp; }
     (map[k] = map[k] || []).push(s);
   });
+  /* Les personnes qui doivent un prêt ou une avance sont relancées comme les clients : même règle de retard (compté depuis la date
+     promise), même relevé. Si elles sont aussi clientes (même numéro), un seul rappel pour tout. */
+  const dayMs = k => Date.parse(String(k || '').slice(0, 10) + 'T12:00:00Z') || now, loanOnly = {}, bank = [];
+  loans.forEach(l => {
+    if (l.status === 'annule') return;
+    const lp = lpays.filter(p => p.loanId === l.id).sort((x, y) => String(x.date).localeCompare(String(y.date)));
+    if (l.kind === 'emprunt') {
+      /* Emprunt à la banque : prochaine échéance, pour prévenir Mandiaye. */
+      let rest = Math.max(0, (+l.amount || 0) - (+l.startPaid || 0)); const i = (+l.rate || 0) / 1200;
+      lp.forEach(p => { const a = +p.amount || 0, it = p.interest != null ? +p.interest : Math.min(a, Math.round(rest * i)); rest -= Math.min(rest, a - it); });
+      if (!(rest > 0)) return;
+      const P = +l.amount || 0, n = +l.months || 0, mo = +l.monthly > 0 ? +l.monthly : !n ? 0 : !i ? Math.round(P / n) : Math.round(P * i / (1 - Math.pow(1 + i, -n)));
+      const f = new Date(dayMs(l.firstDue || l.date)); if (!l.firstDue) f.setUTCMonth(f.getUTCMonth() + 1);
+      f.setUTCMonth(f.getUTCMonth() + (+l.startN || 0) + lp.length);
+      bank.push({ name: String(l.name || ''), no: l.no || '', monthly: mo, next: f.getTime(), left: rest }); return;
+    }
+    const left = Math.max(0, (+l.amount || 0) - (+l.startPaid || 0) - lp.reduce((t, p) => t + (+p.amount || 0), 0)); if (!(left > 0)) return;
+    const k = keyOfPhone(l.phone); if (!/^221\d{9}$/.test(k)) { noNum.n++; noNum.due += left; noNum.cl['loan-' + l.id] = 1; return; }
+    if (!cl[k]) (loanOnly[k] = loanOnly[k] || []).push(l);
+    (map[k] = map[k] || []).push({ id: 'loan:' + l.id, loan: l, lp, left, total: +l.amount || 0, no: l.no || 'Prêt', company: l.co, oldAt: dayMs(l.dueDate || l.date), client: { name: l.name } });
+  });
   const dateOf = s => (s.oldAt ? new Date(s.oldAt).getTime() : (s.at || now));
   const out = Object.keys(map).map(k => {
-    const open = map[k], S = (src[k] || []).map(x => cl[x] || {}), info = Object.assign({}, S[0] || {}, cl[k] || {});
+    const open = map[k], S = (src[k] || []).map(x => cl[x] || {}).concat(loanOnly[k] || []), info = Object.assign({}, S[0] || {}, cl[k] || {});
     /* Les exceptions de Mandiaye et les contestations comptent aussi sur la fiche de l'ancien client. */
     S.forEach(x => { if (x.relanceStop) info.relanceStop = true; if (+x.relanceUntil > (+info.relanceUntil || 0)) info.relanceUntil = x.relanceUntil; if (+x.relanceEvery > (+info.relanceEvery || 0)) info.relanceEvery = x.relanceEvery; if (+x.lastReminder > (+info.lastReminder || 0)) { info.lastReminder = x.lastReminder; info.remindLog = (info.remindLog || []).concat(x.remindLog || []); } });
     return { key: k, src: src[k] || [], name: info.name || (open[0].client && open[0].client.name) || 'Client', due: open.reduce((t, s) => t + s.left, 0), late: Math.max.apply(null, open.map(s => Math.floor((now - dateOf(s)) / 86400000))), n: open.length, last: +info.lastReminder || 0, count: +info.reminders || 0,
@@ -634,9 +659,13 @@ async function autoQueue(env, W) {
       rows: open.slice().sort((x, y) => dateOf(x) - dateOf(y)).map(s => { const m = Math.max(+s.oldTotal || 0, +s.total || 0); return { id: s.id, no: String(s.no || '').slice(0, 24), d: dateOf(s), co: s.company === 'SUNUS' ? 'SUNUS' : 'SA', m, p: Math.max(0, m - s.left), r: s.left }; }),
       /* Les paiements et avoirs de ses factures ouvertes : pour le détail du relevé (« Payé le … »). */
       pays: pays.filter(p => open.some(s => s.id === p.saleId)).map(p => ({ saleId: p.saleId, amount: +p.amount || 0, at: +p.at || 0, mode: p.mode || '' })),
-      rets: rets.filter(x => x.refundMode === 'avoir' && open.some(s => s.id === x.saleId)).map(x => ({ saleId: x.saleId, amount: +x.amount || 0, refundMode: 'avoir' })) };
+      rets: rets.filter(x => x.refundMode === 'avoir' && open.some(s => s.id === x.saleId)).map(x => ({ saleId: x.saleId, amount: +x.amount || 0, refundMode: 'avoir' })),
+      /* Ses prêts (relevé) ; s'il n'est pas client, ses rappels sont notés sur ses prêts et pas dans la liste des clients. */
+      loans: open.filter(s => s.loan).map(s => ({ id: s.loan.id, co: s.company === 'SUNUS' ? 'SUNUS' : 'SA', no: s.no, d: dayMs(s.loan.date), due: s.loan.dueDate || '', reason: String(s.loan.reason || '').slice(0, 80), m: s.total, before: +s.loan.startPaid || 0, pays: s.lp.map(p => [dayMs(p.date), p.mode || '', +p.amount || 0]), r: s.left })),
+      loanOnly: !cl[k] && !(src[k] || []).length };
   }).filter(c => (W.scope === 'tous' || (W.scope === 'retard' ? c.late > 30 : c.late >= (+W.lateDays || 10))) && remindOk(W, c, now)).sort((x, y) => y.due - x.due);
   out.noNum = { clients: Object.keys(noNum.cl).length, n: noNum.n, due: Math.round(noNum.due) };
+  out.bank = bank.sort((x, y) => x.next - y.next);
   return out;
 }
 const AUTO_KEY = 'wa-auto/etat.json';
@@ -652,6 +681,8 @@ async function autoBatch(env, W, st, manual) {
   st.tries = st.tries || {}; st.verify = st.verify || [];
   const all = await autoQueue(env, W), queue = all.filter(c => /^221\d{9}$/.test(c.key) && st.done.indexOf(c.key) < 0);
   if (all.noNum) st.noNum = all.noNum;
+  /* Échéances des emprunts à la banque dans les 5 jours (ou en retard) : rappelées à Mandiaye dans le rapport. */
+  st.bank = (all.bank || []).filter(b => b.next - Date.now() < 5 * 864e5).slice(0, 5).map(b => ({ name: b.name, no: b.no, monthly: b.monthly, next: b.next }));
   /* 40 clients par passage (plan payant du relais depuis le 04/12/2026) : les 105 clients partent en 3 passages, vers 10 h 10 (réglable : W.perPass). */
   const pdf = W.pdf !== false, part = queue.slice(0, Math.max(1, Math.min(40, +W.perPass || 40))), writes = [], nowTs = new Date().toISOString();
   let pay = null;
@@ -668,7 +699,10 @@ async function autoBatch(env, W, st, manual) {
       st.ok++; st.sent += Math.round(c.due);
       /* Noté tout de suite (fiche du client + état du jour), avant le PDF : même si le relais s'arrête, ce client ne sera jamais relancé deux fois. */
       const w1 = [{ update: { name: FS.replace('https://firestore.googleapis.com/v1/', '') + '/clients/' + c.key, fields: { lastReminder: { integerValue: String(Date.now()) }, reminders: { integerValue: String(c.count + 1) }, lastReminderBy: { stringValue: 'envoi automatique' }, lastReminderDue: { integerValue: String(Math.round(c.due)) }, lastReminderHow: { stringValue: 'whatsapp-auto' }, remindLog: { arrayValue: { values: c.log.concat([Date.now()]).slice(-6).map(t => ({ integerValue: String(t) })) } } } }, updateMask: { fieldPaths: ['lastReminder', 'reminders', 'lastReminderBy', 'lastReminderDue', 'lastReminderHow', 'remindLog'] } }];
-      try { const tk = await saToken(env); await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: w1 }) }); } catch (e) { writes.push(w1[0]); }
+      /* Une personne qui doit seulement un prêt (pas cliente) : noté sur ses prêts, pour ne pas créer de fiche client. */
+      if (c.loanOnly) { const f = w1[0].update.fields, m = w1[0].updateMask; w1.length = 0; (c.loans || []).forEach(l => w1.push({ update: { name: FS.replace('https://firestore.googleapis.com/v1/', '') + '/loans/' + l.id, fields: f }, updateMask: m, currentDocument: { exists: true } })); }
+      else if ((c.loans || []).length) (c.loans || []).forEach(l => w1.push({ update: { name: FS.replace('https://firestore.googleapis.com/v1/', '') + '/loans/' + l.id, fields: w1[0].update.fields }, updateMask: w1[0].updateMask, currentDocument: { exists: true } }));
+      try { const tk = await saToken(env); await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: w1 }) }); } catch (e) { w1.forEach(w => writes.push(w)); }
       await env.MEDIA.put(AUTO_KEY, JSON.stringify(st), { httpMetadata: { contentType: 'application/json' } });
       /* Puis le relevé de compte en PDF (un par société), juste après le message. */
       if (pdf) { try { const n = await sendStatements(env, String(W.phoneId).replace(/\D/g, ''), c, name, reply, pay); st.pdf = (st.pdf || 0) + n; } catch (e) { st.pdfFail = (st.pdfFail || 0) + 1; } }
@@ -682,7 +716,7 @@ async function autoBatch(env, W, st, manual) {
   if (st.finished) {
     st.finishedAt = Date.now();
     /* Rapport au gérant sur son téléphone : combien sont partis, combien refusés, et s'il faut agir. */
-    if (st.ok || st.fail || st.stopped) { try { await aiBoss(env, { boss: true }, st.stopped ? 'Relances arrêtées : WhatsApp refuse les envois' : 'Relances du jour : ' + st.ok + ' client(s) relancé(s)', (st.stopped ? 'WhatsApp bloque les envois (crédit Meta, compte ou clé). Ouvrez Paramètres › Rappels. ' : '') + fmtF(st.sent) + ' F réclamés' + (st.pdf ? ', ' + st.pdf + ' relevé(s) PDF joints' : '') + (st.pdfFail ? ' (' + st.pdfFail + ' relevé(s) non partis)' : '') + (st.fail ? ' · ' + st.fail + ' refusé(s) à vérifier : ' + st.verify.slice(0, 3).map(v => v.name).join(', ') : ' · aucun refus') + '.' + (st.noNum && st.noNum.clients ? ' Sans numéro WhatsApp (à compléter sur la fiche) : ' + st.noNum.clients + ' client(s), ' + fmtF(st.noNum.due) + ' F.' : '')); } catch (e) {} }
+    if (st.ok || st.fail || st.stopped) { try { await aiBoss(env, { boss: true }, st.stopped ? 'Relances arrêtées : WhatsApp refuse les envois' : 'Relances du jour : ' + st.ok + ' client(s) relancé(s)', (st.stopped ? 'WhatsApp bloque les envois (crédit Meta, compte ou clé). Ouvrez Paramètres › Rappels. ' : '') + fmtF(st.sent) + ' F réclamés' + (st.pdf ? ', ' + st.pdf + ' relevé(s) PDF joints' : '') + (st.pdfFail ? ' (' + st.pdfFail + ' relevé(s) non partis)' : '') + (st.fail ? ' · ' + st.fail + ' refusé(s) à vérifier : ' + st.verify.slice(0, 3).map(v => v.name).join(', ') : ' · aucun refus') + '.' + (st.noNum && st.noNum.clients ? ' Sans numéro WhatsApp (à compléter sur la fiche) : ' + st.noNum.clients + ' client(s), ' + fmtF(st.noNum.due) + ' F.' : '') + ((st.bank || []).length ? ' Banque : ' + st.bank.map(b => b.name + ' ' + fmtF(b.monthly) + ' F ' + (b.next < Date.now() ? 'en retard depuis le ' : 'le ') + new Date(b.next).toISOString().slice(0, 10).split('-').reverse().join('/')).join(' ; ') + '.' : '')); } catch (e) {} }
     if (st.ok || st.fail) writes.push({ update: { name: FS.replace('https://firestore.googleapis.com/v1/', '') + '/journal/auto-' + st.day + '-' + st.startedAt, fields: { type: { stringValue: 'relance' }, text: { stringValue: ('Rappels WhatsApp automatiques' + (st.manual ? ' (lancés à la main)' : '') + ' : ' + st.ok + ' client(s), ' + fmtF(st.sent) + ' F' + (st.fail ? ' · ' + st.fail + ' échec(s)' : '')).slice(0, 300) }, by: { stringValue: 'envoi automatique' }, byName: { stringValue: 'Envoi automatique' }, at: { timestampValue: nowTs } } } });
   }
   if (writes.length) { const tok = await saToken(env); await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes }) }); }
