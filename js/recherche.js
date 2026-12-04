@@ -336,7 +336,7 @@
      La page demande ensuite f.hay({ nom: …, ref: … }, [autres textes]) : tout ensemble avec « Tout », sinon seulement le champ choisi.
      Le choix reste pendant la session (une clé par page). */
   function pageFilter(id, key, opts, redraw) {
-    var a = A(), esc = a.esc, inp = document.getElementById(id), box = inp && inp.closest('.search,.pg-in'); if (!box || box.querySelector('.pf-flt')) return null;
+    var a = A(), esc = a.esc, inp = document.getElementById(id), box = inp && inp.closest('.search,.pg-in'); if (!box || box.querySelector('.pf-flt:not(.df-flt)')) return null;
     var sk = 'su_pf_' + key, ph0 = inp.placeholder, menu = document.createElement('div'), b = document.createElement('button');
     var k = function () { var v = ''; try { v = sessionStorage.getItem(sk) || ''; } catch (e) {} return opts.some(function (o) { return o[0] === v; }) ? v : 'tout'; };
     var o = function () { var c = k(); return opts.filter(function (x) { return x[0] === c; })[0]; };
