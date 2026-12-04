@@ -72,15 +72,15 @@
         html = '<div class="card list">' + F.map(function (f) { return '<div class="item" style="align-items:flex-start"><div class="grow"><b>' + f[1] + '</b><div class="small muted">' + f[2] + '</div></div>' + sw('op_' + f[0], opts[f[0]] !== false) + '</div>'; }).join('') + '</div>' +
           '<div class="card pad">' + field('op_cap', 'Voitures reçues en même temps à l\'atelier (rendez-vous à la même heure)', opts.rdvCap || 0, ' type="number" min="0" max="50" inputmode="numeric"') + '<div class="small muted">0 = pas de limite. Si vous écrivez par exemple 3, le logiciel prévient seulement quand un 4e rendez-vous est pris à la même heure ; on peut quand même confirmer.</div></div>';
       } else if (tab === 'rappels') {
-        var W = Object.assign({ on: false, days: [1], dates: [], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: 'Mandiaye MBOW 77 948 36 90 ou Abdoulaye MBOW 77 537 40 30' }, opts.wa || {});
+        var W = Object.assign({ on: false, days: [1, 2, 3, 4, 5, 6], dates: [], hour: 10, scope: 'j10', lateDays: 10, skip: 3, maxWeek: 2, phoneId: '', reply: 'Mandiaye MBOW 77 948 36 90 ou Abdoulaye MBOW 77 537 40 30' }, opts.wa || {});
         html = '<div class="note">' + a.I.shield + '<span>Le logiciel calcule tout seul ce que chaque client doit, puis envoie ce message court depuis le <b>numéro des rappels</b>. Chaque envoi est noté dans la fiche du client et dans le Journal. Les habitudes de paiement ne sont jamais envoyées.</span></div>' +
           '<div class="card pad"><div class="small muted" style="margin-bottom:4px">Message envoyé (modèle validé par Meta)</div><div class="note" style="display:block;white-space:pre-line">Bonjour <b>Nom du client</b>,\nPetit rappel amical : il reste <b>montant</b> F à régler sur votre compte chez nous. Votre paiement nous aide à continuer à bien vous servir.\nPour toute question : <b>' + esc(W.reply) + '</b>.\nMerci pour votre confiance.\n<span class="muted">Saloum Univers Services Groupe</span></div></div>' +
           '<div class="card list"><div class="item"><div class="grow"><b>Envoi automatique</b><div class="small muted" id="waHow">Les jours, les dates et l\'heure choisis.</div></div>' + sw('waOn', W.on) + '</div><div class="item" style="display:block"><div id="waAuto" class="small muted">Lecture de l\'état de l\'envoi automatique…</div></div></div>' +
           '<div class="card pad stack"><div class="field"><span>Jours d\'envoi</span><div class="row" style="gap:6px;flex-wrap:wrap">' + DAYS.map(function (d, i) { var on = (W.days || []).indexOf(i) >= 0; return '<label class="chip' + (on ? ' on' : '') + '" style="cursor:pointer"><input type="checkbox" data-wd="' + i + '"' + (on ? ' checked' : '') + ' hidden>' + d + '</label>'; }).join('') + '</div></div>' +
           '<div class="field"><span>Dates du mois (en plus des jours, si vous voulez)</span><div class="row" style="gap:6px;flex-wrap:wrap">' + Array.apply(null, Array(28)).map(function (_, i) { var n = i + 1, on = (W.dates || []).indexOf(n) >= 0; return '<label class="chip' + (on ? ' on' : '') + '" style="cursor:pointer;min-width:38px;justify-content:center"><input type="checkbox" data-wm="' + n + '"' + (on ? ' checked' : '') + ' hidden>' + n + '</label>'; }).join('') + '</div><div class="small muted">Exemple : cochez 5 et 20 pour envoyer le 5 et le 20 de chaque mois.</div></div>' +
           '<div class="grid2f">' + field('waHour', 'À partir de (heure)', W.hour, ' type="number" min="6" max="21" inputmode="numeric"') +
-          '<label class="field"><span>Ne pas relancer un client relancé depuis moins de</span><select class="input" id="waSkip">' + [[3, '3 jours'], [7, '7 jours'], [14, '14 jours'], [30, '30 jours']].map(function (o) { return '<option value="' + o[0] + '"' + (+W.skip === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div>' +
-          '<div class="field"><span>Clients concernés</span><div class="seg" data-seg="waScope"><button type="button" data-m="retard" class="' + (W.scope !== 'tous' ? 'on' : '') + '">En retard (+30 jours)</button><button type="button" data-m="tous" class="' + (W.scope === 'tous' ? 'on' : '') + '">Tous ceux qui doivent</button></div></div></div>' +
+          '<label class="field"><span>Au plus 2 rappels par client sur 7 jours, et entre deux rappels au moins</span><select class="input" id="waSkip">' + [[3, '3 jours'], [7, '7 jours'], [14, '14 jours'], [30, '30 jours']].map(function (o) { return '<option value="' + o[0] + '"' + (+W.skip === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div>' +
+          '<div class="field"><span>Clients concernés</span><div class="seg" data-seg="waScope"><button type="button" data-m="j10" class="' + (W.scope !== 'tous' && W.scope !== 'retard' ? 'on' : '') + '">En retard (+10 jours)</button><button type="button" data-m="retard" class="' + (W.scope === 'retard' ? 'on' : '') + '">+30 jours</button><button type="button" data-m="tous" class="' + (W.scope === 'tous' ? 'on' : '') + '">Tous ceux qui doivent</button></div></div></div>' +
           '<div class="card pad stack">' + field('waReply', 'Qui appeler : noms et numéros écrits dans les messages aux clients', W.reply, ' type="text" maxlength="80"') +
           field('waPid', 'Identifiant du numéro d\'envoi chez Meta (Phone number ID)', W.phoneId, ' inputmode="numeric" placeholder="ex. 1419529554582452"') +
           '<div class="small muted">Pour changer de numéro d\'envoi : ajoutez d\'abord le nouveau numéro chez Meta (code par SMS), puis collez ici son identifiant.</div>' +
@@ -111,9 +111,20 @@
             h += r.key ? '<span class="badge">Envoi sans ouvrir le logiciel : prêt</span>' : '<span class="badge warn">Clé Google pas encore installée</span> <span>Tant qu\'elle manque, l\'envoi part seulement quand le gérant ouvre le logiciel.</span>';
             if (st.startedAt) h += '<div style="margin-top:6px">Dernier envoi : ' + esc(dt(st.startedAt)) + (st.manual ? ' (lancé à la main)' : '') + ' · ' + (st.ok || 0) + ' message(s)' + (st.fail ? ' · ' + st.fail + ' échec(s)' : '') + (st.finished ? '' : ' · en cours, reste ' + (st.left || 0)) + '</div>';
             if (st.error) h += '<div style="margin-top:4px;color:#a8261d">Dernier problème : ' + esc(st.error) + (st.errorAt ? ' (' + esc(dt(st.errorAt)) + ')' : '') + '</div>';
-            if ((st.errs || []).length) h += '<div style="margin-top:4px">' + st.errs.slice(0, 5).map(function (x) { return esc(x); }).join('<br>') + '</div>';
-            if (r.key && a.S.owner) h += '<div style="margin-top:8px"><button type="button" class="btn sm ghost" id="waNow">Envoyer maintenant</button></div>';
+            if ((st.verify || []).length) h += '<div style="margin-top:6px"><b>Pas parti après 3 essais, à vérifier :</b><br>' + st.verify.slice(0, 15).map(function (x) { return '<a href="#/clients/' + esc(x.key) + '">' + esc(x.name) + '</a> · ' + a.fmt(x.due) + ' F · ' + esc(x.why || ''); }).join('<br>') + '</div>';
+            else if ((st.errs || []).length) h += '<div style="margin-top:4px">' + st.errs.slice(0, 5).map(function (x) { return esc(x); }).join('<br>') + '</div>';
+            if (st.stopped) h += '<div style="margin-top:4px;color:#a8261d">WhatsApp a bloqué les envois : la suite est arrêtée pour ne rien envoyer de travers.</div>';
+            if (r.key && a.S.owner) h += '<div style="margin-top:8px" class="row"><button type="button" class="btn sm ghost" id="waList">Voir qui sera relancé</button><button type="button" class="btn sm ghost" id="waNow">Envoyer maintenant</button></div><div id="waQ"></div>';
             $('waAuto').innerHTML = h;
+            /* La liste exacte calculée par le relais, avant tout envoi : Mandiaye la vérifie. */
+            if ($('waList')) $('waList').onclick = function () {
+              var b = this; b.disabled = true; b.textContent = 'Calcul…';
+              window.SU_CLIENTS.waCall('/wa/auto/preview', {}).then(function (x) {
+                b.disabled = false; b.textContent = 'Voir qui sera relancé'; var L = x.list || [], tot = L.reduce(function (t, c) { return t + c.due; }, 0);
+                $('waQ').innerHTML = '<div style="margin-top:8px"><b>' + L.length + ' client(s) · ' + a.fmt(tot) + ' F</b> (factures de plus de 10 jours, 2 rappels au plus par semaine, sans les clients en vérification)</div>' +
+                  '<div style="max-height:320px;overflow:auto;margin-top:4px">' + L.map(function (c) { return '<div><a href="#/clients/' + esc(c.key) + '">' + esc(c.name) + '</a> · ' + a.fmt(c.due) + ' F · ' + c.late + ' j · ' + ((c.log || []).length ? (c.log || []).filter(function (t) { return Date.now() - t < 7 * 864e5; }).length + ' rappel(s) cette semaine' : 'jamais relancé') + '</div>'; }).join('') + '</div>';
+              }).catch(function (e) { b.disabled = false; b.textContent = 'Voir qui sera relancé'; a.toast('Liste illisible : ' + ((e && e.error) || 'erreur')); });
+            };
             if ($('waNow')) $('waNow').onclick = function () {
               var b = this; b.disabled = true; b.textContent = 'Envoi…';
               window.SU_CLIENTS.waCall('/wa/auto/run', {}).then(function (x) { var s2 = x.state || {}; a.toast('Rappels envoyés : ' + (s2.ok || 0) + (s2.fail ? ', ' + s2.fail + ' échec(s)' : '') + (s2.finished ? '' : ' · la suite part dans quelques minutes')); showAuto(); })
@@ -122,6 +133,14 @@
           }).catch(function () { if ($('waAuto')) $('waAuto').textContent = 'État de l\'envoi automatique illisible pour le moment.'; });
         };
         showAuto();
+      }
+      /* Clients qui ont contesté après un rappel : plus aucune relance tant que Mandiaye n'a pas vérifié. */
+      if (tab === 'rappels' && $('waAuto')) {
+        $('waAuto').closest('.card').insertAdjacentHTML('afterend', '<div class="card pad" id="waStop"><b>Clients en vérification</b><div class="small muted">Ils ont contesté après un rappel. Le logiciel ne les relance plus jusqu\'à ce que vous repreniez leurs relances.</div><div id="waStopL" class="small" style="margin-top:6px">Lecture…</div></div>');
+        a.db.collection('clients').where('relanceStop', '==', true).get().then(function (q) {
+          if (!$('waStopL')) return;
+          $('waStopL').innerHTML = q.empty ? 'Aucun pour le moment.' : q.docs.map(function (d) { var c = d.data(); return '<div style="margin-bottom:6px"><a href="#/clients/' + esc(d.id) + '"><b>' + esc(c.name || d.id) + '</b></a> · ' + esc(c.contestSummary || 'contestation') + '<br><span class="muted">« ' + esc(String(c.contestText || '').slice(0, 160)) + ' »</span></div>'; }).join('');
+        }).catch(function () { if ($('waStopL')) $('waStopL').textContent = 'Liste illisible pour le moment.'; });
       }
       if (tab === 'rappels' && window.SU_CLIENTS && window.SU_CLIENTS.waCall) {
         window.SU_CLIENTS.waCall('/wa/status').then(function (j) { var b = $('waSt'); if (!b) return; b.className = j.ready ? 'badge' : 'badge warn'; b.textContent = j.ready ? 'Relais WhatsApp branché ✓' : 'Clé WhatsApp pas encore entrée dans le relais'; })
@@ -170,7 +189,7 @@
           if ($('waOn').checked && !days.length && !dates.length) return a.toast('Choisissez au moins un jour ou une date');
           if ($('waReply').value.replace(/\D/g, '').length < 9) return a.toast('Entrez le numéro que les clients peuvent appeler');
           var sc = el.querySelector('[data-seg="waScope"] .on');
-          var docWa = { wa: Object.assign({}, opts.wa || {}, { on: $('waOn').checked, days: days, dates: dates, server: el.dataset.waServer === '1', hour: Math.min(21, Math.max(6, Math.round(+$('waHour').value || 10))), skip: +$('waSkip').value || 7, scope: sc ? sc.dataset.m : 'retard', phoneId: pid, reply: $('waReply').value.trim() }) };
+          var docWa = { wa: Object.assign({}, opts.wa || {}, { on: $('waOn').checked, days: days, dates: dates, server: el.dataset.waServer === '1', hour: Math.min(21, Math.max(6, Math.round(+$('waHour').value || 10))), skip: +$('waSkip').value || 3, maxWeek: 2, lateDays: 10, scope: sc ? sc.dataset.m : 'j10', phoneId: pid, reply: $('waReply').value.trim() }) };
         } else {
           var wa = {}; el.querySelectorAll('[data-wa]').forEach(function (i) { var d = i.value.replace(/\D/g, ''); if (d.length === 9) d = '221' + d; if (d) wa[i.dataset.wa] = d; });
           docShop = { notice: $('bNote').value.trim(), wa: Object.assign({}, shop.wa, wa) };

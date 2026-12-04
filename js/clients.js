@@ -40,7 +40,7 @@
     });
   }
   /* Relance en série : le logiciel prépare la liste et chaque message ; on appuie seulement sur Envoyer dans WhatsApp, puis Suivant. */
-  var rel = { f: 'retard', skip: 7 };
+  var rel = { f: 'j10', skip: 3 };
   function relMsg(name, due, open) {
     var a = A(), C = window.SU_COMPANY || {}, P = (window.SU_SHOP || {}).pay || {}, w = (P.wave && P.wave.number) || '77 948 36 90', o = P.om && P.om.number;
     var lst = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); }).slice(0, 8).map(function (s) { return '• ' + s.no + ' du ' + new Intl.DateTimeFormat('fr-FR').format(dateOf(s)) + ' : reste ' + a.fmt(s.left) + ' F'; }).join('\n');
@@ -53,13 +53,17 @@
     debts.sales.forEach(function (s) { if (s.status === 'annulee' || !(s.left > 0)) return; var k = s.clientKey || keyOf(s.client && s.client.phone); if (!k || /^ancien-/.test(k) || k.length < 11) return; (map[k] = map[k] || []).push(s); });
     return Object.keys(map).map(function (k) {
       var open = map[k], info = cl[k] || {}, due = open.reduce(function (t, s) { return t + s.left; }, 0), late = Math.max.apply(null, open.map(function (s) { return Math.floor((Date.now() - dateOf(s)) / 86400000); }));
-      return { key: k, name: info.name || (open[0].client && open[0].client.name) || 'Client', due: due, late: late, open: open, last: info.lastReminder || 0, n: info.reminders || 0 };
-    }).filter(function (c) { return (f === 'tous' || c.late > 30) && (!skip || !c.last || Date.now() - c.last > skip * 86400000); })
+      return { key: k, name: info.name || (open[0].client && open[0].client.name) || 'Client', due: due, late: late, open: open, last: info.lastReminder || 0, n: info.reminders || 0, log: (info.remindLog || []).map(Number), stop: !!info.relanceStop };
+    }).filter(function (c) {
+      /* Mêmes règles que l'envoi automatique : jamais un client en vérification, jamais plus de 2 rappels sur 7 jours. */
+      var wk = c.log.filter(function (t) { return Date.now() - t < 7 * 86400000; }).length;
+      return (f === 'tous' || (f === 'retard' ? c.late > 30 : c.late >= 10)) && !c.stop && wk < 2 && (!skip || !c.last || Date.now() - c.last > skip * 86400000);
+    })
       .sort(function (x, y) { return y.due - x.due; });
   }
   /* Rappels WhatsApp automatiques : envoyés par le relais avec le numéro d'envoi choisi dans Paramètres. */
   var RELAY = 'https://saloum-envoi.mbow72816.workers.dev';
-  function waCfg() { return Object.assign({ on: false, days: [1], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: 'Mandiaye MBOW 77 948 36 90 ou Abdoulaye MBOW 77 537 40 30' }, (window.SU_OPTS || {}).wa || {}); }
+  function waCfg() { return Object.assign({ on: false, days: [1, 2, 3, 4, 5, 6], hour: 10, scope: 'j10', skip: 3, phoneId: '', reply: 'Mandiaye MBOW 77 948 36 90 ou Abdoulaye MBOW 77 537 40 30' }, (window.SU_OPTS || {}).wa || {}); }
   function waCall(path, body) {
     return firebase.auth().currentUser.getIdToken().then(function (tok) {
       return fetch(RELAY + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify(body) } : { headers: { Authorization: 'Bearer ' + tok } });
@@ -72,7 +76,7 @@
   function waSendOne(c, how) {
     var a = A(), W = waCfg();
     return waCall('/wa/send', { phoneId: W.phoneId, to: c.key, name: c.name, amount: c.due, reply: W.reply }).then(function () {
-      return a.db.collection('clients').doc(c.key).set({ lastReminder: Date.now(), reminders: (c.n || 0) + 1, lastReminderBy: a.S.email, lastReminderDue: c.due, lastReminderHow: how || 'whatsapp-auto' }, { merge: true }).catch(function () {});
+      return a.db.collection('clients').doc(c.key).set({ lastReminder: Date.now(), reminders: (c.n || 0) + 1, lastReminderBy: a.S.email, lastReminderDue: c.due, lastReminderHow: how || 'whatsapp-auto', remindLog: (c.log || []).concat([Date.now()]).slice(-6) }, { merge: true }).catch(function () {});
     });
   }
   /* Envoie à toute la liste, un message toutes les 1,5 seconde. Renvoie { ok, fail, total }. */
@@ -109,7 +113,7 @@
     var a = A(), esc = a.esc;
     if (!canPay()) { a.shell('clients', '<div class="card"><div class="empty">Accès réservé.</div></div>'); return; }
     a.shell('clients', '<div class="stack"><a href="#/clients" class="small">‹ Clients</a><div class="head"><div><h1>Relancer en série</h1><div class="muted">Le message et le montant sont prêts. Appuyez sur WhatsApp, envoyez, puis revenez : le client suivant s\'affiche.</div></div></div>' +
-      '<div class="chips" id="rlF">' + [['retard', 'En retard (+30 jours)'], ['tous', 'Tous ceux qui doivent']].map(function (c) { return '<button class="chip' + (rel.f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="chips" id="rlF">' + [['j10', 'En retard (+10 jours)'], ['retard', '+30 jours'], ['tous', 'Tous ceux qui doivent']].map(function (c) { return '<button class="chip' + (rel.f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       '<label class="row small muted" style="gap:8px">Ne pas relancer ceux déjà relancés depuis <select class="input sm-input" id="rlS">' + [[3, '3 jours'], [7, '7 jours'], [14, '14 jours'], [30, '30 jours'], [0, 'jamais (relancer tout le monde)']].map(function (o) { return '<option value="' + o[0] + '"' + (rel.skip === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
       '<div id="rlBox"><div class="card"><div class="empty">Préparation de la liste…</div></div></div></div>');
     var cl = {}, clOk = false, debts = null, queue = null, i = 0, done = 0;
@@ -358,9 +362,12 @@
       var msg = a.payMessage(due, open.map(function (s) { return s.no; }).join(', '), name, null, coOne);
       el.innerHTML = '<a href="#/clients" class="small">‹ Clients</a>' +
         '<div class="head"><div><h1 style="font-size:22px">' + esc(name) + '</h1><div class="muted small">' + esc([prettyPhone(key), info && info.email, info && info.address].filter(Boolean).join(' · ')) + (info && info.note ? ' · ' + esc(info.note) : '') + '</div></div><div class="row">' +
-        (due > 0 ? '<button class="btn sm wa" id="cRel">Relancer</button>' : '<a class="btn sm wa" href="#/wamsg">Messages</a>') +
+        (due > 0 && !(info && info.relanceStop) ? '<button class="btn sm wa" id="cRel">Relancer</button>' : due > 0 ? '' : '<a class="btn sm wa" href="#/wamsg">Messages</a>') +
         (due > 0 ? '<button class="btn sm ghost" data-paylink data-co="' + esc(coOne) + '" data-amount="' + due + '" data-ref="' + esc(open.map(function (s) { return s.no; }).join(', ').slice(0, 60)) + '" data-name="' + esc(name) + '" data-phone="' + esc(key) + '">Lien de paiement</button>' : '') +
         (canPay() ? '<button class="btn sm ghost" id="cEd">Modifier</button>' : '') + '</div></div>' +
+        /* Client qui a contesté après un rappel : plus de relance jusqu'à la vérification de Mandiaye. */
+        (info && info.relanceStop ? '<div class="note" style="display:block;border-color:#e0a23a"><b>Relances arrêtées : le client conteste</b> (' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Dakar' }).format(new Date(+info.relanceStopAt || Date.now()))) + ')<br>' + esc(info.contestSummary || '') + (info.contestText ? '<br><span class="muted">Son message : « ' + esc(String(info.contestText).slice(0, 300)) + ' »</span>' : '') +
+          ((a.S.owner || (a.S.staff && a.S.staff.role === 'direction')) ? '<div class="small muted" style="margin:6px 0">Vérifiez le relevé ci-dessous. Si tout est juste, reprenez les relances.</div><button class="btn sm" id="cRelGo">Reprendre les relances</button>' : '') + '</div>' : '') +
         '<div class="grid4"><div class="card kpi"><div class="t">Me doit</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div><div class="small muted">' + open.length + ' facture(s) ouverte(s)' + (advOf(info) > 0.5 ? ' · net ' + a.fmt(Math.round(due - advOf(info))) + ' F' : '') + '</div></div>' +
         (advOf(info) > 0.5 ? '<div class="card kpi"><div class="t">Avance (payé en trop)</div><div class="v" style="color:#1f63c4">' + a.fmt(Math.round(advOf(info))) + ' F</div><div class="small muted">dans l\'ancien logiciel</div></div>' : '') +
         '<div class="card kpi"><div class="t">Achats au comptoir</div><div class="v">' + a.fmt(bought) + ' F</div><div class="small muted">' + sales.length + ' vente(s)</div></div>' +
@@ -427,7 +434,8 @@
       var av = el.querySelector('#cVAdd'); if (av) av.onclick = function () { vehSheet(key, name, (info && info.phone) || prettyPhone(key)); };
       var p = el.querySelector('#cPay'); if (p) p.onclick = function () { paySheet(key, name, open); };
       /* Relancer : le rappel part du numéro de l'entreprise (par le logiciel). */
-      var rl = el.querySelector('#cRel'); if (rl) rl.onclick = function () { rl.disabled = true; waSendOne({ key: key, name: name, due: due, n: info && info.reminders }, 'whatsapp').then(function () { a.log('relance', a.myName() + ' a relancé ' + name + ' (' + a.fmt(due) + ' F)'); a.toast('Rappel envoyé depuis le numéro de l\'entreprise'); }, function (e) { a.toast('Non envoyé : ' + ((e && e.error) || 'erreur')); }).then(function () { rl.disabled = false; }); };
+      var rg = el.querySelector('#cRelGo'); if (rg) rg.onclick = function () { rg.disabled = true; a.db.collection('clients').doc(key).set({ relanceStop: false, relanceCheckedBy: a.S.email, relanceCheckedAt: Date.now() }, { merge: true }).then(function () { a.log('relance', a.myName() + ' a vérifié la contestation de ' + name + ' et repris ses relances'); a.toast('Relances reprises'); }).catch(function () { rg.disabled = false; a.toast('Non enregistré'); }); };
+      var rl = el.querySelector('#cRel'); if (rl) rl.onclick = function () { rl.disabled = true; waSendOne({ key: key, name: name, due: due, n: info && info.reminders, log: (info && info.remindLog) || [] }, 'whatsapp').then(function () { a.log('relance', a.myName() + ' a relancé ' + name + ' (' + a.fmt(due) + ' F)'); a.toast('Rappel envoyé depuis le numéro de l\'entreprise'); }, function (e) { a.toast('Non envoyé : ' + ((e && e.error) || 'erreur')); }).then(function () { rl.disabled = false; }); };
       var stRun = function (b, pdfOnly) {
         var D = window.SU_DOCS; if (!D) return a.toast('Mettez le logiciel à jour');
         var items = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); }).map(function (s) {

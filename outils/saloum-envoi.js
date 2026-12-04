@@ -378,14 +378,25 @@ async function fsQuery(tok, coll, fields, where) {
   if (!r.ok) throw new Error('lecture ' + coll + ' ' + r.status);
   return (await r.json()).filter(x => x.document).map(x => { const o = { id: x.document.name.split('/').pop() }; Object.keys(x.document.fields || {}).forEach(k => { o[k] = fsVal(x.document.fields[k]); }); return o; });
 }
-function waConf(f) { const w = (f && f.wa && fsVal(f.wa)) || {}; return Object.assign({ on: false, days: [1], dates: [], hour: 10, scope: 'retard', skip: 7, phoneId: '', reply: CONTACT }, w); }
+/* Relances voulues par le propriétaire (déc. 2026) : tous les jours à 10 h sauf le dimanche, chaque client qui a une facture à crédit
+   de plus de 10 jours, jamais plus de 2 rappels par client sur 7 jours (et au moins 3 jours entre deux rappels).
+   Un client qui conteste est retiré des relances (relanceStop) jusqu'à ce que Mandiaye vérifie et les reprenne. */
+function waConf(f) { const w = (f && f.wa && fsVal(f.wa)) || {}; return Object.assign({ on: false, days: [1, 2, 3, 4, 5, 6], dates: [], hour: 10, scope: 'j10', lateDays: 10, skip: 3, maxWeek: 2, phoneId: '', reply: CONTACT }, w); }
+/* Le client peut-il recevoir un rappel maintenant ? (règles de la semaine) */
+function remindOk(W, c, now) {
+  if (c.stop) return false;
+  const week = (c.log || []).filter(t => now - t < 7 * 864e5).length;
+  if (week >= (+W.maxWeek || 2)) return false;
+  if (+W.skip && c.last && now - c.last < (+W.skip) * 864e5) return false;
+  return true;
+}
 function keyOfPhone(p) { let d = String(p || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
 /* Même calcul que le logiciel (clients.js : debtsOnce + relQueue). */
 async function autoQueue(env, W) {
   const tok = await saToken(env);
   const [sales, pays, rets, cls] = await Promise.all([
     fsQuery(tok, 'sales', ['total', 'status', 'clientKey', 'client', 'at', 'oldAt'], ['pay', 'credit']),
-    fsQuery(tok, 'payments', ['saleId', 'amount']), fsQuery(tok, 'returns', ['saleId', 'amount', 'refundMode']), fsQuery(tok, 'clients', ['name', 'lastReminder', 'reminders'])]);
+    fsQuery(tok, 'payments', ['saleId', 'amount']), fsQuery(tok, 'returns', ['saleId', 'amount', 'refundMode']), fsQuery(tok, 'clients', ['name', 'lastReminder', 'reminders', 'remindLog', 'relanceStop'])]);
   const paid = {}, back = {}, cl = {}, map = {}, now = Date.now();
   pays.forEach(p => { paid[p.saleId] = (paid[p.saleId] || 0) + (+p.amount || 0); });
   rets.forEach(x => { if (x.refundMode === 'avoir') back[x.saleId] = (back[x.saleId] || 0) + (+x.amount || 0); });
@@ -399,8 +410,9 @@ async function autoQueue(env, W) {
   const dateOf = s => (s.oldAt ? new Date(s.oldAt).getTime() : (s.at || now));
   return Object.keys(map).map(k => {
     const open = map[k], info = cl[k] || {};
-    return { key: k, name: info.name || (open[0].client && open[0].client.name) || 'Client', due: open.reduce((t, s) => t + s.left, 0), late: Math.max.apply(null, open.map(s => Math.floor((now - dateOf(s)) / 86400000))), n: open.length, last: +info.lastReminder || 0, count: +info.reminders || 0 };
-  }).filter(c => (W.scope === 'tous' || c.late > 30) && (!(+W.skip) || !c.last || now - c.last > (+W.skip) * 86400000)).sort((x, y) => y.due - x.due);
+    return { key: k, name: info.name || (open[0].client && open[0].client.name) || 'Client', due: open.reduce((t, s) => t + s.left, 0), late: Math.max.apply(null, open.map(s => Math.floor((now - dateOf(s)) / 86400000))), n: open.length, last: +info.lastReminder || 0, count: +info.reminders || 0,
+      log: (Array.isArray(info.remindLog) ? info.remindLog : []).map(Number).filter(Boolean), stop: !!info.relanceStop };
+  }).filter(c => (W.scope === 'tous' || (W.scope === 'retard' ? c.late > 30 : c.late >= (+W.lateDays || 10))) && remindOk(W, c, now)).sort((x, y) => y.due - x.due);
 }
 const AUTO_KEY = 'wa-auto/etat.json';
 async function autoState(env) { const o = await env.MEDIA.get(AUTO_KEY); if (!o) return {}; try { return JSON.parse(await o.text()); } catch (e) { return {}; } }
@@ -409,7 +421,8 @@ function autoDue(W, t) { return !!W.on && !!W.phoneId && ((W.days || []).indexOf
 /* Un paquet d'envois (40 au plus par passage, pour rester sous les limites du relais). Le passage suivant, 5 minutes après, continue. */
 async function autoBatch(env, W, st, manual) {
   const t = dakarNow();
-  if (st.day !== t.day || st.finished) st = { day: t.day, startedAt: Date.now(), ok: 0, fail: 0, sent: 0, errs: [], done: [], manual: !!manual };
+  if (st.day !== t.day || st.finished) st = { day: t.day, startedAt: Date.now(), ok: 0, fail: 0, sent: 0, errs: [], done: [], tries: {}, verify: [], manual: !!manual };
+  st.tries = st.tries || {}; st.verify = st.verify || [];
   const queue = (await autoQueue(env, W)).filter(c => /^221\d{9}$/.test(c.key) && st.done.indexOf(c.key) < 0);
   const part = queue.slice(0, 40), writes = [], nowTs = new Date().toISOString();
   let stop = false;
@@ -417,18 +430,23 @@ async function autoBatch(env, W, st, manual) {
     if (stop) break;
     const name = clean(c.name, 60) || 'cher client', reply = contact(W.reply);
     const x = await sendReminder(env, String(W.phoneId).replace(/\D/g, ''), c.key, name, Math.round(c.due), reply);
+    /* Un envoi refusé est réessayé 2 fois (aux passages suivants, 5 minutes plus tard), puis noté « à vérifier ». */
+    if (!x.ok && !(+x.code === 131042 || +x.code === 190 || +x.code === 131031) && (st.tries[c.key] || 0) < 2) { st.tries[c.key] = (st.tries[c.key] || 0) + 1; continue; }
     st.done.push(c.key);
     if (x.ok) {
       st.ok++; st.sent += Math.round(c.due);
-      writes.push({ update: { name: FS.replace('https://firestore.googleapis.com/v1/', '') + '/clients/' + c.key, fields: { lastReminder: { integerValue: String(Date.now()) }, reminders: { integerValue: String(c.count + 1) }, lastReminderBy: { stringValue: 'envoi automatique' }, lastReminderDue: { integerValue: String(Math.round(c.due)) }, lastReminderHow: { stringValue: 'whatsapp-auto' } } }, updateMask: { fieldPaths: ['lastReminder', 'reminders', 'lastReminderBy', 'lastReminderDue', 'lastReminderHow'] } });
+      writes.push({ update: { name: FS.replace('https://firestore.googleapis.com/v1/', '') + '/clients/' + c.key, fields: { lastReminder: { integerValue: String(Date.now()) }, reminders: { integerValue: String(c.count + 1) }, lastReminderBy: { stringValue: 'envoi automatique' }, lastReminderDue: { integerValue: String(Math.round(c.due)) }, lastReminderHow: { stringValue: 'whatsapp-auto' }, remindLog: { arrayValue: { values: c.log.concat([Date.now()]).slice(-6).map(t => ({ integerValue: String(t) })) } } } }, updateMask: { fieldPaths: ['lastReminder', 'reminders', 'lastReminderBy', 'lastReminderDue', 'lastReminderHow', 'remindLog'] } });
     } else {
-      st.fail++; if (st.errs.length < 20) st.errs.push(c.name + ' : ' + x.error);
+      st.fail++; if (st.errs.length < 20) st.errs.push(c.name + ' : ' + x.error); if (st.verify.length < 60) st.verify.push({ key: c.key, name: c.name, due: Math.round(c.due), why: String(x.error || '').slice(0, 120) });
       if (+x.code === 131042 || +x.code === 190 || +x.code === 131031) stop = true; // paiement Meta, jeton ou compte bloqué : inutile d'insister
     }
   }
-  st.finished = stop || queue.length <= part.length; st.left = stop ? queue.length - st.done.length : Math.max(0, queue.length - part.length);
+  if (stop) st.stopped = true;
+  st.finished = stop || !queue.some(c => st.done.indexOf(c.key) < 0); st.left = stop ? queue.length - st.done.length : Math.max(0, queue.length - part.length);
   if (st.finished) {
     st.finishedAt = Date.now();
+    /* Rapport au gérant sur son téléphone : combien sont partis, combien refusés, et s'il faut agir. */
+    if (st.ok || st.fail || st.stopped) { try { await aiBoss(env, { boss: true }, st.stopped ? 'Relances arrêtées : WhatsApp refuse les envois' : 'Relances du jour : ' + st.ok + ' client(s) relancé(s)', (st.stopped ? 'WhatsApp bloque les envois (crédit Meta, compte ou clé). Ouvrez Paramètres › Rappels. ' : '') + fmtF(st.sent) + ' F réclamés' + (st.fail ? ' · ' + st.fail + ' refusé(s) à vérifier : ' + st.verify.slice(0, 3).map(v => v.name).join(', ') : ' · aucun refus') + '.'); } catch (e) {} }
     if (st.ok || st.fail) writes.push({ update: { name: FS.replace('https://firestore.googleapis.com/v1/', '') + '/journal/auto-' + st.day + '-' + st.startedAt, fields: { type: { stringValue: 'relance' }, text: { stringValue: ('Rappels WhatsApp automatiques' + (st.manual ? ' (lancés à la main)' : '') + ' : ' + st.ok + ' client(s), ' + fmtF(st.sent) + ' F' + (st.fail ? ' · ' + st.fail + ' échec(s)' : '')).slice(0, 300) }, by: { stringValue: 'envoi automatique' }, byName: { stringValue: 'Envoi automatique' }, at: { timestampValue: nowTs } } } });
   }
   if (writes.length) { const tok = await saToken(env); await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes }) }); }
@@ -1332,7 +1350,11 @@ async function aiHandle(env, m, phoneId) {
       /* Numéro étranger inconnu (pas un client) : sûrement un fournisseur ou un contact d'affaires → Mandiaye reçoit la traduction, rien ne part sans lui. */
       if (!S && !n.startsWith('221') && !(await aiIsClient(env, n))) S = { id: '', name: (m.name ? m.name + ' ' : '') + '(+' + n + ', pas encore dans le logiciel)', nums: [n] };
       if (S) return await aiSupplierIn(env, m, phoneId, C, S, n); }
-    if (C.mode === 'test' && C.test.indexOf(n) < 0) return;
+    /* Réponse à un rappel de paiement : si le client conteste, Mandiaye reçoit tout de suite la contestation avec le détail du compte,
+       et les relances automatiques s'arrêtent pour ce client jusqu'à ce que Mandiaye vérifie (même si l'assistant n'est pas encore ouvert à tous). */
+    const covered = !(C.mode === 'test' && C.test.indexOf(n) < 0);
+    try { await contestCheck(env, m, n, phoneId, C, covered); } catch (e) {}
+    if (!covered) return;
     live = true;
     const c = await aiConv(env, n), now = Date.now(), day = new Date(now).toISOString().slice(0, 10);
     c.seen = c.seen || []; if (c.seen.indexOf(m.id) >= 0) return; c.seen.push(m.id); c.seen = c.seen.slice(-40);
@@ -1389,6 +1411,34 @@ async function aiHandle(env, m, phoneId) {
       try { if (open) await aiBoss(env, { boss: true }, title, body); await aiPend(env, n, { at: Date.now(), name: m.name || ('+' + n), title, body, open }); } catch (x) {}
     }
   }
+}
+async function contestCheck(env, m, n, phoneId, C, covered) {
+  if (!m.text || !/^221\d{9}$/.test(n) || !env.ANTHROPIC_KEY) return false;
+  const tok = await saToken(env), f = await fsGet('clients/' + n, tok); if (!f) return false;
+  const cl = {}; Object.keys(f).forEach(k => { cl[k] = fsVal(f[k]); });
+  const last = +cl.lastReminder || 0; if (!last || Date.now() - last > 7 * 864e5 || cl.relanceStop) return false;
+  /* Un petit avis de Claude : ce message conteste-t-il la dette ? (déjà payé, montant faux, ce n'est pas à moi, refus de payer) */
+  const tool = { name: 'avis', description: 'Dire si le client conteste ce qu\'on lui réclame.', input_schema: { type: 'object', properties: { conteste: { type: 'boolean', description: 'true si le client dit qu\'il a déjà payé, que le montant est faux, que la facture n\'est pas à lui, qu\'il refuse de payer, ou qu\'il n\'est pas d\'accord avec ce qu\'on lui réclame' }, resume: { type: 'string', description: 'en une phrase simple pour le gérant : ce que le client conteste exactement' } }, required: ['conteste', 'resume'] } };
+  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({ model: AI_MODEL, max_tokens: 300, system: 'Saloum Automobile (garage à Dakar) a envoyé à ce client un rappel : il reste ' + fmtF(+cl.lastReminderDue || 0) + ' F à payer sur son compte. Lis sa réponse (français, wolof ou autre langue) et dis seulement s\'il conteste ce qu\'on lui réclame. Une promesse de payer, une demande de délai, un merci ou une question ne sont pas une contestation.', messages: [{ role: 'user', content: 'Réponse du client : ' + String(m.text).slice(0, 800) }], tools: [tool], tool_choice: { type: 'tool', name: 'avis' } }) });
+  const j = await r.json().catch(() => ({})), tu = (j.content || []).find(c => c.type === 'tool_use'), o = (tu && tu.input) || {};
+  if (!o.conteste) return false;
+  /* Le détail pour vérifier : chaque facture qui reste, le total, les rappels déjà envoyés. */
+  const D = await aiData(env, n), who = cl.name || m.name || ('+' + n), now = Date.now(), resume = String(o.resume || '').slice(0, 200);
+  const lines = (D.due || []).map(d => d.facture + ' : reste ' + d.reste + ' (' + d.societe + ')').join(' ; ');
+  const detail = 'Total réclamé : ' + D.dueTotal + '. Factures : ' + (lines || 'aucune trouvée') + '. Rappels envoyés : ' + (+cl.reminders || 0) + ', le dernier le ' + aiDay(last) + '.';
+  const P = FS.replace('https://firestore.googleapis.com/v1/', ''), nowTs = new Date().toISOString();
+  await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [
+    { update: { name: P + '/clients/' + n, fields: { relanceStop: { booleanValue: true }, relanceStopAt: { integerValue: String(now) }, relanceStopWhy: { stringValue: 'contestation' }, contestText: { stringValue: String(m.text).slice(0, 500) }, contestSummary: { stringValue: resume } } }, updateMask: { fieldPaths: ['relanceStop', 'relanceStopAt', 'relanceStopWhy', 'contestText', 'contestSummary'] } },
+    { update: { name: P + '/journal/contest-' + n + '-' + now, fields: { type: { stringValue: 'relance' }, text: { stringValue: ('Contestation de ' + who + ' (+' + n + ') après un rappel : ' + resume + ' · ' + detail).slice(0, 300) }, by: { stringValue: 'assistant' }, byName: { stringValue: 'Assistant WhatsApp' }, at: { timestampValue: nowTs } } } }] }) });
+  const title = 'Contestation : ' + who + ' (' + D.dueTotal + ')', body = resume + ' — Message : « ' + String(m.text).slice(0, 120) + ' » — ' + detail + ' Relances arrêtées pour ce client jusqu\'à votre vérification (fiche du client).';
+  await aiBoss(env, { boss: true }, title, body.slice(0, 400));
+  await aiPend(env, n, { at: now, name: who, title, body: body.slice(0, 700), open: aiOpen(C), urgent: false });
+  /* Aussi sur le WhatsApp de Mandiaye, avec tout le détail. */
+  try { await aiTaskNew(env, C, { kind: 'conteste', title: 'Contestation de ' + who, preview: 'Client : ' + who + ' (+' + n + ')\nCe qu\'il conteste : ' + resume + '\nSon message : « ' + String(m.text).slice(0, 300) + ' »\n\n' + detail.replace(/\. /g, '.\n') + '\n\nLes relances automatiques sont arrêtées pour ce client. Vérifiez son compte, puis reprenez-les depuis sa fiche dans le logiciel.', ok: 'noter la contestation comme vue', payload: { key: n } }); } catch (e) {}
+  /* L'assistant n'est pas encore ouvert à ce client : il répond quand même une phrase polie, pour qu'il sache que c'est transmis. */
+  if (!covered && phoneId) await aiSend(env, phoneId, n, 'Merci pour votre message. Je le transmets tout de suite à Mandiaye, notre gérant : il vérifie votre compte et vous répond très vite.' + AI_SIGN);
+  return true;
 }
 /* Étapes annoncées au client (« Véhicule prêt » a déjà son propre message). */
 const AI_TELL = { reception: 'Réception du véhicule', diagnostic: 'Diagnostic fait', pieces: 'Pièces prêtes', travaux: 'Travaux faits', controle: 'Contrôle final fait' };
@@ -1904,6 +1954,7 @@ async function aiTaskDo(env, C, T, t) {
     return 'Enregistré : rendez-vous ' + aiDay(Date.parse(p.date + 'T12:00:00Z')) + ' à ' + p.time + sent + '.';
   }
   if (t.kind === 'doc') return 'Fait : noté comme envoyé.';
+  if (t.kind === 'conteste') return 'Noté comme vu. Les relances restent arrêtées pour ce client : reprenez-les depuis sa fiche dans le logiciel quand tout est vérifié.';
   if (t.kind === 'suivi' || t.kind === 'entretien' || t.kind === 'relance') {
     const W = waConf(await fsGet('settings/options', await saToken(CUR_ENV))), phoneId = W.phoneId || T.phoneId; let ok = 0, ko = 0; const writes = [], root = FS.replace('https://firestore.googleapis.com/v1/', '');
     for (const x of t.payload.items) {
