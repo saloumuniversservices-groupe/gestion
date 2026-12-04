@@ -77,7 +77,9 @@
             var K = co(), pay = $('eP').value, ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf($('eCp').value) : '';
             var up = { items: items.map(function (i) { var x = Object.assign({}, i, { qty: r3(num(i.qty)), price: Math.round(num(i.price)) }); return x; }), total: K.ttc, company: K.co, act: K.act || s.act || '', day: $('eD').value, pay: pay,
               client: { name: $('eCn').value.trim().slice(0, 80), phone: $('eCp').value.trim().slice(0, 25) }, editedAt: Date.now(), editedBy: a.S.email };
-            if (K.rate) up.sub = { ht: K.ht, tva: K.tva, rate: K.rate }; else if (s.sub) up.sub = firebase.firestore.FieldValue.delete();
+            /* Le détail hors taxe / TVA (et pièces / main d'œuvre pour l'atelier) est recalculé, jamais perdu. */
+            if (s.sub || K.rate) { up.sub = Object.assign({}, s.sub || {}, { ht: K.ht, tva: K.tva, rate: K.rate });
+              if (s.sub && ('parts' in s.sub || 'mo' in s.sub)) { var mo = Math.round(up.items.filter(function (i) { return i.kind === 'mo' || i.unit === 'service'; }).reduce(function (t, i) { return t + i.qty * i.price; }, 0)); up.sub.mo = mo; up.sub.parts = K.ht - mo; } }
             up.clientKey = ck.length >= 11 ? ck : firebase.firestore.FieldValue.delete();
             var vp = $('eVp').value.trim().toUpperCase(); if (vp || s.vehicle) up.vehicle = vp ? Object.assign({}, veh, { plate: vp, model: $('eVm').value.trim() || veh.model || '' }) : firebase.firestore.FieldValue.delete();
             if (pay === 'credit') { var pd = Math.max(0, Math.min(K.ttc, Math.round(num($('ePd').value)))); up.paid = pd; up.due = K.ttc - pd; }
