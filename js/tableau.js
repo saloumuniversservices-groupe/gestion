@@ -153,7 +153,7 @@
     var LD = legacyDays();
     Object.keys(LD).forEach(function (k) {
       if (!inR(k)) return; var x = LD[k], m = k.slice(0, 7), M = o.M[m] = o.M[m] || { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0, n: 0 }; o.legacyIn = true;
-      ['v', 'a', 'rv', 'ra', 'dv', 'da', 'f', 'p'].forEach(function (c) { var v = +x[c] || 0; o.O[c] += v; M[c] += v; }); M.n++;
+      ['v', 'a', 'rv', 'ra', 'dv', 'da', 'f', 'p'].forEach(function (c) { if (c === 'dv' && !st.site && D.legacy && D.legacy.length) return; var v = +x[c] || 0; o.O[c] += v; M[c] += v; }); M.n++;
       bump(k, 'v', +x.v || 0); bump(k, 'a', +x.a || 0); bump(k, 'ps', +x.ps || 0); bump(k, 'pr', +x.pr || 0);
       if (x.pm) Object.keys(x.pm).forEach(function (n) { var nn = pmName(n); o.pm[nn] = (o.pm[nn] || 0) + x.pm[n]; });
       if (x.cu) Object.keys(x.cu).forEach(function (n) { var nn = n === 'walk-in-customer' ? 'Client au comptoir' : n, c = o.cu[nn] = o.cu[nn] || [0, 0]; c[0] += x.cu[n][0]; c[1] += x.cu[n][1]; });
@@ -165,10 +165,14 @@
     D.returns.forEach(function (x) { if (x.refundMode === 'avoir') avoir[x.saleId] = (avoir[x.saleId] || 0) + (x.amount || 0); });
     /* Règle : on respecte ce qui est enregistré. Une facture de l'ancien logiciel payée ensuite dans le nouveau
        n'est plus due : on retire de « Ventes dues » ce qui a été encaissé depuis (même calcul que la page Clients). */
+    /* Sans filtre d'entrepôt : « Ventes dues » de l'ancien logiciel = facture par facture, exactement comme la page Clients
+       (reste = montant dû à la reprise − ce qui a été payé depuis ; jamais en dessous de 0). Les deux chiffres sont donc toujours les mêmes. */
     (D.legacy || []).forEach(function (s) {
-      if (!inR(s.day) || (st.site && !siteOk(s))) return;
-      var cut = Math.min((paid[s.id] || 0) + (avoir[s.id] || 0), s.total || 0); if (!(cut > 0)) return;
-      o.O.dv -= cut; var M = o.M[String(s.day).slice(0, 7)]; if (M) M.dv -= cut;
+      if (!inR(s.day)) return;
+      var got = (paid[s.id] || 0) + (avoir[s.id] || 0), M = o.M[String(s.day).slice(0, 7)];
+      if (!st.site) { var left = Math.max(0, (s.total || 0) - got); o.O.dv += left; if (M) M.dv += left; return; }
+      if (!siteOk(s)) return;
+      var cut = Math.min(got, s.total || 0); if (cut > 0) { o.O.dv -= cut; if (M) M.dv -= cut; }
     });
     var N = { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0 };
     D.sales.forEach(function (s) {
