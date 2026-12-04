@@ -131,6 +131,7 @@
   }
 
   // ---------- Fiche achat ----------
+  var OLDL = {};
   function viewPurchase(id) {
     var a = A(), esc = a.esc, D = null;
     a.shell('achats', '<div class="stack" id="av"><div class="card"><div class="empty">Chargement…</div></div></div>');
@@ -141,7 +142,7 @@
       var s = D.sup[p.supplierId] || {}, pays = D.pay.filter(function (x) { return x.purchaseId === id; });
       el.innerHTML = '<a href="#/achats" class="small">‹ Achats</a><div class="head"><div><h1 style="font-size:22px">' + esc(p.no) + '</h1><div class="muted small"><a href="#/achats/f/' + esc(p.supplierId) + '">' + esc(s.name || p.supplierName) + '</a>' + (p.invoiceRef ? ' · facture ' + esc(p.invoiceRef) : '') + ' · ' + esc(p.site) + '</div></div>' +
         (p.status === 'commandee' ? '<span class="badge warn">à recevoir</span>' : p.status === 'annulee' ? '<span class="badge grey">annulé</span>' : '<span class="badge">reçu</span>') + '</div>' +
-        '<div class="card list">' + p.items.map(function (it) { return '<div class="item"><span class="grow">' + esc(it.name) + ' × ' + a.fmt(it.qty) + '</span><span class="muted">' + a.fmt(it.cost) + ' F</span><b>' + a.fmt(Math.round(it.qty * it.cost)) + ' F</b></div>'; }).join('') +
+        '<div class="card list">' + (oldLines(p) || p.items).map(function (it) { return '<div class="item"><span class="grow">' + esc(it.name) + ' × ' + a.fmt(it.qty) + (it.code ? '<div class="small muted">' + esc(it.code) + '</div>' : '') + '</span><span class="muted">' + a.fmt(it.cost) + ' F</span><b>' + a.fmt(Math.round(it.qty * it.cost)) + ' F</b></div>'; }).join('') +
         '<div class="item"><b class="grow">Total</b><b>' + a.fmt(p.total) + ' F</b></div>' + (p.avoir ? '<div class="item"><span class="grow muted">Avoir (retours)</span><span>− ' + a.fmt(p.avoir) + ' F</span></div>' : '') +
         (p.oldPaid ? '<div class="item"><span class="grow muted">Déjà payé avant</span><span>' + a.fmt(p.oldPaid) + ' F</span></div>' : '') + '<div class="item"><span class="grow muted">Déjà payé</span><span>' + a.fmt(p.paidSum) + ' F</span></div><div class="item"><b class="grow">Reste à payer</b><b style="color:' + (p.left ? 'var(--orange)' : 'var(--vert)') + '">' + a.fmt(p.left) + ' F</b></div></div>' +
         (pays.length ? '<div class="card"><div class="card-h">Paiements</div><div class="list">' + pays.map(function (x) { var t = a.toDate(x.at); return '<div class="item"><span class="grow">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · ' + esc(PAY[x.mode] || x.mode) + '</span><b>' + a.fmt(x.amount) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
@@ -157,6 +158,26 @@
       on('aX', function () { var b = this; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Confirmer l\'annulation'; return; } a.db.collection('purchases').doc(p.id).update({ status: 'annulee' }).then(function () { a.log('annulation', a.myName() + ' a annulé l\'achat ' + p.no); }); });
     };
     watchPurchases(function (d) { D = d; draw(); });
+    /* Achat repris de l'ancien logiciel : on montre toutes ses pièces, ligne par ligne, comme dans l'ancien logiciel
+       (transport, remise et taxe compris). Les lignes viennent de la copie fidèle de l'ancien logiciel. */
+    function oldLines(p) {
+      if (!p.legacy || !window.SU_OLD) return null;
+      if (OLDL[p.id] !== undefined) return OLDL[p.id];
+      OLDL[p.id] = null;
+      var ref = String(p.no || '').replace('↩', ''), t = p.createdAt ? new Date(p.createdAt) : null; if (!t) return null;
+      var ym = function (d) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(d).slice(0, 7); };
+      var ms = [ym(t), ym(new Date(t.getTime() - 20 * 86400000)), ym(new Date(t.getTime() + 20 * 86400000))].filter(function (m, i, l) { return l.indexOf(m) === i; });
+      Promise.all(ms.map(function (m) { return window.SU_OLD.month('purchases', m); })).then(function (ls) {
+        var r = null; ls.forEach(function (l) { l.forEach(function (x) { if (x.Ref === ref) r = x; }); }); if (!r || !(r.L || []).length || r.L.length <= (p.items || []).length) return;
+        var L = r.L.map(function (l) { var q = +l.quantity || 0, tt = +l.total || 0; return { name: String(l.name || '').trim(), code: l.code || '', qty: q, cost: q ? Math.round(tt / q * 100) / 100 : tt }; });
+        var sum = function () { return L.reduce(function (z, i) { return z + i.qty * i.cost; }, 0); };
+        if (+r.shipping) L.push({ name: 'Frais de transport', qty: 1, cost: +r.shipping });
+        if (+r.discount) L.push({ name: 'Remise', qty: 1, cost: -(+r.discount) });
+        var rest = Math.round(((p.total || 0) - sum()) * 100) / 100; if (Math.abs(rest) >= 1) L.push({ name: rest > 0 ? 'Taxe et autres frais' : 'Ajustement', qty: 1, cost: rest });
+        OLDL[p.id] = L; draw();
+      }).catch(function () {});
+      return null;
+    }
   }
   function payPurchase(p) {
     var a = A();
@@ -308,7 +329,7 @@
     a.shell('achats', '<div class="stack"><a href="#/achats" class="small">‹ Achats</a><div class="head"><h1>Fournisseurs</h1>' + (canBuy() ? '<button class="btn" id="fN">' + 'Nouveau fournisseur</button>' : '') + '</div><div class="card list" id="fL"><div class="empty">Chargement…</div></div></div>');
     var b = document.getElementById('fN'); if (b) b.onclick = function () { supplierSheet(null); };
     watchPurchases(function (D) {
-      var due = {}; D.pur.forEach(function (p) { due[p.supplierId] = (due[p.supplierId] || 0) + p.left; });
+      var due = {}; D.pur.forEach(function (p) { due[p.supplierId] = (due[p.supplierId] || 0) + p.left - (p.over || 0); }); /* payé en trop = avance : déduite, comme l'ancien logiciel */
       Object.keys(D.sup).forEach(function (k) { if (D.sup[k].oldCredit) due[k] = (due[k] || 0) - D.sup[k].oldCredit; });
       var l = Object.keys(D.sup).map(function (k) { return D.sup[k]; }).sort(function (x, y) { return (due[y.id] || 0) - (due[x.id] || 0) || String(x.name).localeCompare(String(y.name), 'fr'); });
       var el = document.getElementById('fL'); if (!el) return;
@@ -321,11 +342,11 @@
     watchPurchases(function (D) {
       var el = document.getElementById('fv'); if (!el) return;
       var s = D.sup[id]; if (!s) { el.innerHTML = '<a href="#/achats/fournisseurs" class="small">‹ Fournisseurs</a><div class="card"><div class="empty">Fournisseur introuvable.</div></div>'; return; }
-      var l = D.pur.filter(function (p) { return p.supplierId === id; }), gross = l.reduce(function (t, p) { return t + p.left; }, 0), due = Math.max(0, gross - (s.oldCredit || 0)), owes = Math.max(0, (s.oldCredit || 0) - gross);
+      var l = D.pur.filter(function (p) { return p.supplierId === id; }), gross = l.reduce(function (t, p) { return t + p.left - (p.over || 0); }, 0), /* avance (payé en trop) déduite, comme l'ancien logiciel */ due = Math.max(0, gross - (s.oldCredit || 0)), owes = Math.max(0, (s.oldCredit || 0) - gross);
       el.innerHTML = '<a href="#/achats/fournisseurs" class="small">‹ Fournisseurs</a><div class="head"><div><h1 style="font-size:22px">' + esc(s.name) + '</h1><div class="muted small">' + esc(s.phone || '') + (s.note ? ' · ' + esc(s.note) : '') + '</div></div><div class="row">' +
         (s.phone ? '<a class="btn sm wa" data-sup="1" target="_blank" rel="noopener" href="https://wa.me/' + String(s.phone).replace(/\D/g, '').replace(/^(\d{9})$/, '221$1') + '">WhatsApp</a>' : '') + (canBuy() ? '<button class="btn sm ghost" id="fE">Modifier</button>' : '') + '</div></div>' +
-        (s.oldCredit ? '<div class="note">' + esc(s.oldCreditNote || '') + (owes ? ' · <b>Il me doit ' + a.fmt(owes) + ' F</b>' : ' · déduit de ce que je lui dois') + '</div>' : '') + '<div class="grid4"><div class="card kpi"><div class="t">Je lui dois</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div></div><div class="card kpi"><div class="t">Achats</div><div class="v">' + l.length + '</div><div class="small muted">' + a.fmt(l.reduce(function (t, p) { return t + (p.status === 'annulee' ? 0 : p.total); }, 0)) + ' F</div></div></div>' +
-        '<div class="card list">' + (l.length ? l.map(function (p) { return '<a class="item" href="#/achats/' + esc(p.id) + '"><span class="grow"><b>' + esc(p.no) + '</b> · ' + a.fmt(p.total) + ' F</span>' + (p.left ? '<span class="badge out">' + a.fmt(p.left) + ' F</span>' : '<span class="badge grey">' + (p.status === 'commandee' ? 'à recevoir' : 'soldé') + '</span>') + '</a>'; }).join('') : '<div class="empty">Aucun achat.</div>') + '</div>';
+        (s.oldCredit ? '<div class="note">' + esc(s.oldCreditNote || '') + (owes ? ' · <b>Il me doit ' + a.fmt(owes) + ' F</b>' : ' · déduit de ce que je lui dois') + '</div>' : '') + '<div class="grid4"><div class="card kpi"><div class="t">Je lui dois</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(Math.round(due)) + ' F</div></div>' + (owes > 0.5 ? '<div class="card kpi"><div class="t">Il me doit (avance)</div><div class="v" style="color:#1f63c4">' + a.fmt(Math.round(owes)) + ' F</div><div class="small muted">payé en trop</div></div>' : '') + '<div class="card kpi"><div class="t">Achats</div><div class="v">' + l.length + '</div><div class="small muted">' + a.fmt(l.reduce(function (t, p) { return t + (p.status === 'annulee' ? 0 : p.total); }, 0)) + ' F</div></div></div>' +
+        '<div class="card list">' + (l.length ? l.map(function (p) { return '<a class="item" href="#/achats/' + esc(p.id) + '"><span class="grow"><b>' + esc(p.no) + '</b> · ' + a.fmt(p.total) + ' F</span>' + (p.left ? '<span class="badge out">' + a.fmt(p.left) + ' F</span>' : p.over > 0.5 ? '<span class="badge">payé en trop ' + a.fmt(Math.round(p.over)) + ' F</span>' : '<span class="badge grey">' + (p.status === 'commandee' ? 'à recevoir' : 'soldé') + '</span>') + '</a>'; }).join('') : '<div class="empty">Aucun achat.</div>') + '</div>';
       var e = el.querySelector('#fE'); if (e) e.onclick = function () { supplierSheet(s); };
     });
   }
