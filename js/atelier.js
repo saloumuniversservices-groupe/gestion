@@ -360,6 +360,9 @@
         if (WZ) (function () {
           var bg = el.parentNode, cur = 1, ovs = [], what = 'rep', O = window.SU_OVER;
           el.classList.add('wz'); if (bg) bg.classList.add('wz-bg');
+          /* Comme les autres pages : sur ordinateur, la fiche se place à droite du menu et prend tout le reste de l'écran (le menu reste visible). */
+          var fitWz = function () { if (!bg || !bg.isConnected) { window.removeEventListener('resize', fitWz); return; } var sd = document.querySelector('.side'), w = window.innerWidth >= 901 && sd && sd.offsetParent !== null ? Math.round(sd.getBoundingClientRect().right) : 0; bg.style.left = w ? w + 'px' : ''; bg.classList.toggle('wz-side', !!w); };
+          fitWz(); window.addEventListener('resize', fitWz); setTimeout(fitWz, 300);
           var v = function (i) { var x = $(i); return x ? String(x.value || '').trim() : ''; };
           var sel = function (i) { var x = $(i); return x && x.selectedIndex >= 0 && x.options[x.selectedIndex] ? x.options[x.selectedIndex].text : ''; };
           /* Étape 3 : le motif détaillé, comme les grands garages (depuis quand, quand ça arrive) et si le client attend. */
@@ -486,6 +489,9 @@
           /* Le client choisi dans la liste : on passe tout seul à sa voiture. */
           var cs = $('nCsel'); if (cs && window.MutationObserver) new MutationObserver(function () { if (!cs.hidden && cur === 1 && picked) setTimeout(function () { if (cur === 1 && !check()) next(); }, 250); }).observe(cs, { attributes: true, attributeFilter: ['hidden'] });
           /* Fenêtre fermée (enregistrée ou Fermer en haut) : on oublie les étapes du bouton Retour. */
+          /* Le menu reste visible sur ordinateur : si on ouvre une autre page, la fiche se ferme ; son brouillon est gardé (on la retrouve en la rouvrant). */
+          var onNav = function () { window.removeEventListener('hashchange', onNav); if (!document.body.contains(el)) return; saveDraft(); stop(); close(); };
+          window.addEventListener('hashchange', onNav);
           var watch = setInterval(function () { if (!document.body.contains(el)) { clearInterval(watch); stop(); } }, 1000);
           paint();
         })();

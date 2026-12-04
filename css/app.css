@@ -1404,6 +1404,8 @@ html[data-theme=dark] .content .topbar .gs-menu{filter:invert(1) hue-rotate(180d
 html[data-theme=dark] .content .topbar{filter:invert(1) hue-rotate(180deg)}
 /* Fiche de réception en étapes (atelier) : toute la page, en-tête vert, barre des étapes, Retour et Suivant en bas. */
 .sheet-bg.wz-bg{align-items:stretch;justify-content:stretch;background:var(--fond)}
+/* Fiche de réception à droite du menu (ordinateur) : un trait sépare le menu de la fiche. */
+.sheet-bg.wz-bg.wz-side{right:0;width:auto;border-left:1px solid var(--trait);box-shadow:-6px 0 18px rgba(0,0,0,.06)}
 .sheet.wz{max-width:none!important;width:100%;height:100%;max-height:none;border-radius:0!important;padding:0;gap:0;overflow:hidden;display:flex;flex-direction:column;background:var(--fond)}
 .sheet.wz>.sheet-x{position:absolute!important;top:max(12px,env(safe-area-inset-top))!important;right:12px!important;margin:0;z-index:8;background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.35)}
 .wz-head{flex:none;background:linear-gradient(90deg,#12300e 0%,#24561c 55%,#3f8f2f 100%);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) 18px 12px;border-bottom:3px solid #f5c043}
