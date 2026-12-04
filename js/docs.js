@@ -53,16 +53,18 @@
       g.badge = function (t, xr, yy, c) { g.font('bold', 8, WHITE); var w = doc.getTextWidth(g.T(t)) + 8; g.col('setFillColor', c); doc.roundedRect(xr - w, yy, w, 6.2, 3.1, 3.1, 'F'); g.txt(t, xr - w / 2, yy + 4.3, { align: 'center' }); return w; };
       // En-tête
       g.band(); var y = 14, L = g.L, R = g.R;
-      if (logo) { var lw = 58, lh = lw * logo.h / logo.w; if (lh > 24) { lh = 24; lw = lh * logo.w / logo.h; } doc.addImage(logo.d, 'PNG', L, y - 2, lw, lh); }
+      /* En-tête compact (demande du propriétaire, 04/12/2026) : le même contenu (logo, site, titre, numéro, date, pastille), moins haut, pour laisser la place aux articles. */
+      if (logo) { var lw = 46, lh = lw * logo.h / logo.w; if (lh > 17) { lh = 17; lw = lh * logo.w / logo.h; } doc.addImage(logo.d, 'PNG', L, y - 4, lw, lh); }
       else { g.font('bold', 18, INK); g.txt('SALOUM', L, y + 8); g.font('bold', 18, RED); g.txt('AUTOMOBILE', L + 34, y + 8); }
-      g.font('bold', 9, ACC); g.txt(SITE, L, y + 26); doc.link(L, y + 22.5, doc.getTextWidth(SITE), 5, { url: 'https://' + SITE });
-      g.font('bold', opt.title.length > 10 ? 20 : 26, ACC); g.txt(opt.title, R, y + 8, { align: 'right' });
-      if (opt.no) { g.font('bold', 10.5, INK); var nw = doc.getTextWidth(g.T(opt.no)); g.txt(opt.no, R, y + 15, { align: 'right' }); g.font('normal', 9.5, MID); g.txt('N°', R - nw - 2, y + 15, { align: 'right' }); }
-      g.font('normal', 9, MID); g.txt(opt.dateLabel || LONG(new Date()), R, y + 20.5, { align: 'right' });
-      if (opt.badge) g.badge(opt.badge[0], R, y + 24, opt.badge[1] === RED ? ACC : opt.badge[1]);
-      g.y = 50;
+      g.font('bold', 8.5, ACC); g.txt(SITE, L, y + 17.5); doc.link(L, y + 14.5, doc.getTextWidth(SITE), 4.5, { url: 'https://' + SITE });
+      g.font('bold', opt.title.length > 10 ? 17 : 21, ACC); g.txt(opt.title, R, y + 4, { align: 'right' });
+      if (opt.no) { g.font('bold', 10, INK); var nw = doc.getTextWidth(g.T(opt.no)); g.txt(opt.no, R, y + 10, { align: 'right' }); g.font('normal', 9, MID); g.txt('N°', R - nw - 2, y + 10, { align: 'right' }); }
+      g.font('normal', 8.5, MID); g.txt(opt.dateLabel || LONG(new Date()), R, y + (opt.no ? 14.5 : 10), { align: 'right' });
+      if (opt.badge) g.badge(opt.badge[0], R, y + (opt.no ? 16.5 : 12.5), opt.badge[1] === RED ? ACC : opt.badge[1]);
+      g.y = 38;
       g.card = function (x, w, title, lines, plate, hh) {
-        var yy0 = g.y; g.col('setFillColor', SOFT); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(x, yy0, w, hh || 30, 2.5, 2.5, 'FD');
+        var yy0 = g.y; if (!hh) { hh = 12 + (plate ? 6.5 : 0); lines.filter(function (l) { return l[0]; }).forEach(function (l) { hh += l[1] ? 5.6 : 4.6; }); hh = Math.max(20, hh); } g.lastH = hh;
+        g.col('setFillColor', SOFT); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(x, yy0, w, hh, 2.5, 2.5, 'FD');
         g.col('setFillColor', g.ACC); doc.rect(x, yy0 + 4, 1.2, 9, 'F');
         g.font('bold', 7.5, MID); g.txt(title.toUpperCase(), x + 5, yy0 + 7);
         var yy = yy0 + 13.5;
@@ -164,12 +166,12 @@
       var cl = [[o.client.name || (o.vehicle ? 'Client' : 'Client au comptoir'), true], [o.client.address || ''], [o.client.phone ? 'Tél. ' + o.client.phone : ''], [o.client.email || '']].concat((o.info || []).map(function (x) { return [x]; }));
       var V = o.vehicle || {}, vl = [[[V.brand, V.model].filter(Boolean).join(' ')], [V.vin ? 'VIN : ' + V.vin : ''], [[V.fuel, V.km ? a.fmt(V.km) + ' km' : ''].filter(Boolean).join(' · ')]];
       var nCl = cl.filter(function (l) { return l[0]; }).length, nVl = vl.filter(function (l) { return l[0]; }).length + 1;
-      var hh = Math.max(30, 13.5 + 5.6 + (Math.max(nCl, nVl) - 1) * 4.6 + 3);
+      var hh = Math.max(22, 13.5 + 5.6 + (Math.max(nCl, nVl) - 1) * 4.6 + 2);
       if (V.plate || V.model || V.brand) {
         g.card(L, half, o.quote ? 'Devis pour' : 'Facturé à', cl, null, hh);
         g.card(L + half + 6, half, 'Véhicule', vl, V.plate || '—', hh);
       } else g.card(L, W, o.quote ? 'Devis pour' : 'Facturé à', cl, null, hh);
-      g.y += hh + 10;
+      g.y += hh + 6;
       // Photos des pièces (facture « avec photos ») : une page à la fin, deux photos par ligne.
       if (o.photos && o.photos.length) {
         var fin0 = g.finish;
@@ -296,7 +298,7 @@
     return base({ company: o.company && window.SU_COS ? window.SU_COS()[o.company] : undefined, title: 'RELEVÉ DE CRÉANCES', no: null, dateLabel: 'au ' + LONG(new Date()), badge: open.length ? [open.length + ' facture' + (open.length > 1 ? 's' : '') + ' à payer', RED] : ['À JOUR', GREEN] }).then(function (g) {
       var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a;
       g.card(L, W, 'Client', [[o.client.name || 'Client', true], [o.client.phone ? 'Tél. ' + o.client.phone : ''], [o.client.vehicle || '']]);
-      g.y += 36;
+      g.y += g.lastH + 6;
       if (!open.length) {
         g.font('bold', 13, GREEN); g.txt('Aucun reste à payer. Merci de votre confiance !', L, g.y); g.y += 10;
         return g.finish(ref);

@@ -525,18 +525,19 @@ function pdfStatement(co, client, items, pay) {
   const ref = 'Relevé ' + PDF_FMT.iso.format(new Date()).replace(/-/g, '');
   // En-tête
   band(); let y = 14;
-  const lg = PDF_LOGO[CO.logo]; if (lg) { let lw = 58, lh = lw * lg.h / lg.w; if (lh > 24) { lh = 24; lw = lh * lg.w / lg.h; } doc.image('Im' + CO.logo, lg.d, lg.w, lg.h, L, y - 2, lw, lh); }
-  doc.font('bold', 9, ACC); doc.text(PDF_SITE, L, y + 26);
-  doc.font('bold', 20, ACC); doc.text('RELEVÉ DE CRÉANCES', R, y + 8, { align: 'right' });
-  doc.font('normal', 9, MID); doc.text('au ' + LONG(new Date()), R, y + 20.5, { align: 'right' });
+  /* En-tête compact, comme dans js/docs.js (04/12/2026) : même contenu, moins haut. */
+  const lg = PDF_LOGO[CO.logo]; if (lg) { let lw = 46, lh = lw * lg.h / lg.w; if (lh > 17) { lh = 17; lw = lh * lg.w / lg.h; } doc.image('Im' + CO.logo, lg.d, lg.w, lg.h, L, y - 4, lw, lh); }
+  doc.font('bold', 8.5, ACC); doc.text(PDF_SITE, L, y + 17.5);
+  doc.font('bold', 17, ACC); doc.text('RELEVÉ DE CRÉANCES', R, y + 4, { align: 'right' });
+  doc.font('normal', 8.5, MID); doc.text('au ' + LONG(new Date()), R, y + 10, { align: 'right' });
   const bt = open.length ? open.length + ' facture' + (open.length > 1 ? 's' : '') + ' à payer' : 'À JOUR';
-  doc.font('bold', 8, WHITE); const bw0 = doc.width(bt) + 8; doc.rrect(R - bw0, y + 24, bw0, 6.2, 3.1, open.length ? ACC : GREEN); doc.text(bt, R - bw0 / 2, y + 28.3, { align: 'center' });
+  doc.font('bold', 8, WHITE); const bw0 = doc.width(bt) + 8; doc.rrect(R - bw0, y + 12.5, bw0, 6.2, 3.1, open.length ? ACC : GREEN); doc.text(bt, R - bw0 / 2, y + 16.8, { align: 'center' });
   // Client
-  g.y = 50; doc.rrect(L, g.y, W, 30, 2.5, SOFT, LINE, 0.3); doc.rect(L, g.y + 4, 1.2, 9, ACC);
+  const ch = client.phone ? 23 : 20; g.y = 38; doc.rrect(L, g.y, W, ch, 2.5, SOFT, LINE, 0.3); doc.rect(L, g.y + 4, 1.2, 9, ACC);
   doc.font('bold', 7.5, MID); doc.text('CLIENT', L + 5, g.y + 7);
   let yy = g.y + 13.5; doc.font('bold', 11.5, INK); doc.text(doc.split(client.name || 'Client', W - 10)[0], L + 5, yy); yy += 5.6;
   if (client.phone) { doc.font('normal', 9, MID); doc.text('Tél. ' + client.phone, L + 5, yy); }
-  g.y += 36;
+  g.y += ch + 6;
   if (!open.length) { doc.font('bold', 13, GREEN); doc.text('Aucun reste à payer. Merci de votre confiance !', L, g.y); g.y += 10; }
   else {
     const cQ = 140, cM = R - 3;
