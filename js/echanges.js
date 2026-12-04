@@ -215,7 +215,7 @@
       if (tab === 'gen') { el.innerHTML = CHAT; chatBox(el, 'gen'); return; }
       if (!sales) { el.innerHTML = '<div class="empty">Calcul des factures…</div>'; loadSales().then(function (l) { sales = l; draw(); }).catch(function () { el.innerHTML = '<div class="empty">Lecture impossible.</div>'; }); return; }
       var n = sales.filter(function (s) { return s.left > 0; }), qq = q.toLowerCase();
-      var L2 = sales.filter(function (s) { return (ff === 'tous' || (ff === 'paye' ? !(s.left > 0) : s.left > 0)) && (!qq || (xpf ? xpf.hay({ cli: (s.client && s.client.name) || '', tel: (s.client && s.client.phone) || '', no: s.no || '' }) : (s.no || '') + ' ' + ((s.client && s.client.name) || '') + ' ' + ((s.client && s.client.phone) || '')).toLowerCase().indexOf(qq) >= 0); });
+      var L2 = sales.filter(function (s) { return (!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('echanges', keyOfSale(s))) && (ff === 'tous' || (ff === 'paye' ? !(s.left > 0) : s.left > 0)) && (!qq || (xpf ? xpf.hay({ cli: (s.client && s.client.name) || '', tel: (s.client && s.client.phone) || '', no: s.no || '' }) : (s.no || '') + ' ' + ((s.client && s.client.name) || '') + ' ' + ((s.client && s.client.phone) || '')).toLowerCase().indexOf(qq) >= 0); });
       var due = n.reduce(function (t, s) { return t + s.left; }, 0), talk = {}; E.list.forEach(function (m) { if (m.k === 'msg' && /^sale:/.test(m.t || '')) talk[m.t.slice(5)] = (talk[m.t.slice(5)] || 0) + 1; });
       el.innerHTML = '<div class="card list"><div class="item"><span class="grow">Pas encore payé (toutes les factures à crédit)</span><b style="color:#c1502a">' + a.fmt(due) + ' F · ' + n.length + '</b></div></div>' +
         '<div class="chips" id="exF">' + [['nonpaye', 'Pas payées'], ['paye', 'Payées'], ['tous', 'Toutes']].map(function (t) { return '<button class="chip' + (t[0] === ff ? ' on' : '') + '" data-f="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' +
@@ -225,6 +225,7 @@
           return '<button class="item tv-row" data-s="' + s.id + '"><div class="grow"><b>' + esc(s.no || '') + '</b> · ' + esc((s.client && s.client.name) || 'Client au comptoir') + '<div class="small muted">' + dayOf(s) + ' · ' + a.fmt(s.total || 0) + ' F' + (talk[s.id] ? ' · 💬 ' + talk[s.id] : '') + '</div></div><span class="badge ' + (p ? 'tv-ok">Payée' : 'tv-late">Reste ' + a.fmt(s.left) + ' F') + '</span></button>';
         }).join('') || '<div class="empty">Aucune facture.</div>') + '</div>' + (L2.length > 150 ? '<div class="small muted">Les 150 premières. Cherchez un client pour voir les autres.</div>' : '');
       /* Petit filtre avant d'écrire : client, téléphone ou numéro de facture. */
+      if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('exQ', 'echanges', function () { draw(); });
       xpf = window.SU_FIND ? window.SU_FIND.pageFilter('exQ', 'echanges', [['tout', 'Tout'], ['cli', 'Client', 'Nom du client'], ['tel', 'Téléphone', 'Téléphone du client'], ['no', 'Numéro', 'Numéro de facture']], function () { draw(); var n3 = B().querySelector('#exQ'); if (n3) n3.focus(); }) : null;
       var qi = el.querySelector('#exQ'); qi.oninput = function () { q = qi.value; var p = qi.selectionStart; draw(); var n2 = B().querySelector('#exQ'); n2.focus(); try { n2.setSelectionRange(p, p); } catch (e) {} };
     };

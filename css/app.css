@@ -1008,7 +1008,7 @@ body::after{border:3px solid #24561c;box-shadow:inset 0 0 0 1px #f5c043,inset 0 
 .wa-logo{width:44px;height:44px;border-radius:50%;background:#fff;flex:none;object-fit:cover}
 .wa-ib{border:0;background:transparent;color:inherit;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
 .wa-ib:hover{background:rgba(127,127,127,.18)}
-.wa-se{padding:10px 12px 6px}.wa-se .input{border-radius:22px}
+.wa-se{padding:10px 12px 6px}.wa-se .input{border-radius:22px}.wa-se .search{border-radius:22px;height:42px}
 .wa-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:4px 12px 10px;flex:none}
 .wa-tabs .chip{white-space:nowrap}
 .wa-list{flex:1;overflow-y:auto;min-height:0}
@@ -1376,6 +1376,16 @@ html[data-theme=dark] .content .topbar .gs-menu{filter:invert(1) hue-rotate(180d
 .search .pf-flt{display:flex;margin-left:-6px}
 .search .pf-menu{position:absolute;top:48px;left:0;right:auto;width:220px;z-index:30}
 @media (max-width:900px){.search .pf-flt{display:flex}.search .pf-menu{position:absolute;top:48px;left:0;width:min(240px,calc(100vw - 32px))}}
+/* Le filtre par date (calendrier) au bout de la case de recherche des listes. */
+.df-flt{margin-left:auto!important;margin-right:-4px}
+.df-flt svg:first-child{width:15px!important;height:15px!important}
+.df-flt.on{display:flex!important}
+.search .df-menu,.gs-in .df-menu{left:auto!important;right:0;width:250px}
+.df-menu .df-perso{display:grid;grid-template-columns:1fr;gap:8px;padding:10px 14px;border-top:1px solid var(--trait2);background:#fafcf8}
+.df-menu .df-perso label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
+.df-menu .df-perso input{width:auto;height:36px;flex:1}
+.df-menu .df-perso .btn{width:100%;justify-content:center;border-bottom:0;background:var(--vert);color:#fff}
+@media (max-width:900px){.search .df-menu{right:0;left:auto!important;width:min(260px,calc(100vw - 32px))}.gs-menu.df-menu{left:auto!important;right:8px}}
 /* La recherche de la page, montée dans la barre du haut (elle ne cherche que dans cette page). */
 .gs:empty{display:none}
 .gs-in.pg-in .icon-btn{width:30px;height:30px;min-width:30px;margin:0 -4px 0 0;flex:none}

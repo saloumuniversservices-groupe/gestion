@@ -247,7 +247,7 @@
         if (s.status === 'annulee') return;
         var k = s.clientKey || keyOf(s.client && s.client.phone); if (!k) return; k = mainOf(cl, k);
         var m = map[k] = map[k] || { key: k, name: s.client && s.client.name, phone: s.client && s.client.phone, due: 0, late: 0, n: 0 };
-        m.due += s.left; m.n++; if (s.left > 0 && age(s) > 30) m.late += s.left;
+        m.due += s.left; m.n++; if (s.left > 0 && age(s) > 30) m.late += s.left; (m.sd = m.sd || []).push(s.oldAt || s.at || s.day);
       });
       Object.keys(map).forEach(function (k) { map[k].adv = (docsOf[k] || []).reduce(function (t, c) { return t + advOf(c); }, 0); });
       var all = Object.keys(map).map(function (k) { return map[k]; });
@@ -256,7 +256,10 @@
         '<div class="card kpi"><div class="t">Les clients me doivent</div><div class="v warn">' + a.fmt(totalDue) + ' F</div><div class="small muted">' + all.filter(function (m) { return m.due > 0; }).length + ' client(s)' + (totalAdv > 0.5 ? ' · avances ' + a.fmt(Math.round(totalAdv)) + ' F · net ' + a.fmt(Math.round(totalDue - totalAdv)) + ' F' : '') + '</div></div>' +
         '<div class="card kpi"><div class="t">En retard (+30 jours)</div><div class="v' + (totalLate ? ' warn' : ' ok') + '">' + a.fmt(totalLate) + ' F</div><div class="small muted">à relancer</div></div>';
       var q = st.q.trim().toLowerCase(), qd = q.replace(/\D/g, '');
+      /* Filtre par date : le client a acheté, payé ou été ajouté pendant la période choisie. */
+      var dOk = window.SU_FIND && window.SU_FIND.dateOk, datesOf = function (m) { var l = (m.sd || []).slice(); (docsOf[m.key] || []).forEach(function (c) { l.push(c.createdAt, c.updatedAt); (c.hist || []).forEach(function (h) { l.push(h.d); }); }); return l; };
       var rows = all.filter(function (m) {
+        if (dOk && !dOk('clients', datesOf(m))) return false;
         if (st.f === 'doivent' && !(m.due > 0)) return false;
         if (st.f === 'retard' && !(m.late > 0)) return false;
         var on = function (f) { return !cpf || cpf.on(f); };
@@ -271,6 +274,7 @@
     };
     document.getElementById('cq').oninput = function (e) { st.q = e.target.value; st.shown = 100; draw(); };
     /* Petit filtre avant d'écrire : nom, téléphone ou véhicule (matricule, modèle). */
+    if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('cq', 'clients', function () { st.shown = 100; draw(); });
     cpf = window.SU_FIND ? window.SU_FIND.pageFilter('cq', 'clients', [['tout', 'Tout'], ['nom', 'Nom', 'Nom ou prénom du client'], ['tel', 'Téléphone', 'Numéro de téléphone'], ['veh', 'Véhicule', 'Matricule ou modèle du véhicule']], function () { st.shown = 100; draw(); }) : null;
     document.getElementById('cF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; st.f = b.dataset.f; st.shown = 100; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var ad = document.getElementById('cAdd'); if (ad) ad.onclick = function () { editClient(null); };

@@ -37,6 +37,7 @@
         if (st.f === 'classes' && !(d.status === 'nonexec' || d.status === 'refuse')) return false;
         if (st.f === 'tous' && (d.status === 'nonexec')) return false;
         var cl = d.client || {};
+        if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('devis', d.oldAt || d.at || d.createdAt))) return false;
         return !q || (dpf ? dpf.hay({ cli: [cl.name, cl.phone].join(' '), no: d.no, veh: d.vehicle }) : [d.no, cl.name, cl.phone, d.vehicle].join(' ')).toLowerCase().indexOf(q) >= 0;
       });
       var open = all.filter(isOpen), sold = all.filter(function (d) { return d.status === 'vendu'; });
@@ -75,6 +76,7 @@
     };
     document.getElementById('dvQ').oninput = function (e) { st.q = e.target.value; draw(); };
     /* Petit filtre avant d'écrire : client, numéro ou véhicule. */
+    if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('dvQ', 'devis', function () { draw(); });
     dpf = window.SU_FIND ? window.SU_FIND.pageFilter('dvQ', 'devis', [['tout', 'Tout'], ['cli', 'Client', 'Nom ou téléphone du client'], ['no', 'Numéro', 'Numéro du devis'], ['veh', 'Véhicule', 'Véhicule (modèle, matricule)']], function () { draw(); }) : null;
     document.getElementById('dvF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; st.f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var nb = document.getElementById('dvNew'); if (nb) nb.onclick = function () { editSheet(null); };

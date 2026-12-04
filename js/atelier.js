@@ -1574,12 +1574,13 @@
     var draw = function () {
       var cnt = {}; L.forEach(function (x) { cnt[x.cat || 'À ranger'] = (cnt[x.cat || 'À ranger'] || 0) + 1; });
       document.getElementById('lbC').innerHTML = '<button class="chip' + (!LB.cat ? ' on' : '') + '" data-c="">Toutes <span class="cnt">' + L.length + '</span></button>' + CATS.map(function (c) { return '<button class="chip' + (LB.cat === c ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(c) + ' <span class="cnt">' + (cnt[c] || 0) + '</span></button>'; }).join('');
-      var qq = LB.q.toLowerCase(), l = L.filter(function (x) { return (!LB.cat || (x.cat || 'À ranger') === LB.cat) && (!qq || x.name.toLowerCase().indexOf(qq) >= 0); });
+      var qq = LB.q.toLowerCase(), l = L.filter(function (x) { return (!LB.cat || (x.cat || 'À ranger') === LB.cat) && (!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('mainoeuvre', [x.createdAt, x.updatedAt])) && (!qq || x.name.toLowerCase().indexOf(qq) >= 0); });
       document.getElementById('lbL').innerHTML = l.length ? l.slice(0, 400).map(function (x) { return '<' + (own ? 'button type="button"' : 'div') + ' class="item" data-e="' + esc(x.id) + '"><span class="grow"><b>' + esc(x.name) + '</b><div class="small muted">' + esc(x.cat || 'À ranger') + '</div></span>' + (M ? '<b>' + a.fmt(x.price) + ' F</b>' : '') + '<span class="badge' + (x.active === false ? ' grey' : '') + '">' + (x.active === false ? 'Inactif' : 'Actif') + '</span></' + (own ? 'button' : 'div') + '>'; }).join('') : '<div class="empty">Aucune prestation.</div>';
       document.querySelectorAll('#lbC [data-c]').forEach(function (b) { b.onclick = function () { LB.cat = b.dataset.c; draw(); }; });
       if (own) document.querySelectorAll('#lbL [data-e]').forEach(function (b) { b.onclick = function () { laborEdit(L.filter(function (x) { return x.id === b.dataset.e; })[0]); }; });
     };
     document.getElementById('lbQ').oninput = function () { LB.q = this.value; draw(); };
+    if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('lbQ', 'mainoeuvre', function () { draw(); });
     var n = document.getElementById('lbN'); if (n) n.onclick = function () { laborEdit(null); };
     a.sub(a.live('labor').onSnapshot(function (q) { L = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; L.push(x); }); L.sort(function (x, y) { return String(x.name).localeCompare(y.name); }); cache.labor = null; draw(); }, function () { document.getElementById('lbL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   }
@@ -1605,7 +1606,7 @@
     var V = [], R = [], vpf = null;
     var draw = function () {
       var pass = {}, last = {}; R.forEach(function (r) { var k = r.vehicleId || plateN(r.plate); pass[k] = (pass[k] || 0) + 1; var d = r.dateIn || (r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 10) : ''); if (!last[k] || d > last[k]) last[k] = d; });
-      var qq = q.toLowerCase(), l = V.filter(function (v) { return !qq || (vpf ? vpf.hay({ mat: v.plate, mod: [v.brand, v.model].join(' '), pro: [v.clientName, v.phone].join(' '), chf: [v.driverName, v.driverPhone].join(' '), vin: v.vin }) : [v.plate, v.brand, v.model, v.clientName, v.phone, v.driverName, v.driverPhone, v.vin].join(' ')).toLowerCase().indexOf(qq) >= 0; });
+      var qq = q.toLowerCase(), l = V.filter(function (v) { if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('vehicules', [last[v.id], last[plateN(v.plate)], v.createdAt, v.updatedAt]))) return false; return !qq || (vpf ? vpf.hay({ mat: v.plate, mod: [v.brand, v.model].join(' '), pro: [v.clientName, v.phone].join(' '), chf: [v.driverName, v.driverPhone].join(' '), vin: v.vin }) : [v.plate, v.brand, v.model, v.clientName, v.phone, v.driverName, v.driverPhone, v.vin].join(' ')).toLowerCase().indexOf(qq) >= 0; });
       document.getElementById('veL').innerHTML = l.length ? '<div class="at-scroll"><table class="at-tb"><thead><tr><th>Immatriculation</th><th>Véhicule</th><th>Propriétaire</th><th class="r">Kilométrage</th><th class="r">Passages</th><th>Dernière visite</th></tr></thead><tbody>' + l.map(function (v) {
         return '<tr data-v="' + esc(v.id) + '" class="at-click"><td><span class="plate">' + esc(v.plate || v.id) + '</span></td><td>' + esc([v.brand, v.model].filter(Boolean).join(' ') + (v.year ? ' (' + v.year + ')' : '')) + '<div class="small muted">' + esc([v.fuel, v.engine].filter(Boolean).join(' · ')) + '</div></td><td>' + esc(v.clientName || '') + '<div class="small muted">' + esc(v.phone || '') + '</div>' + (v.driverName ? '<div class="small muted">Chauffeur : ' + esc(v.driverName + (v.driverPhone ? ' ' + v.driverPhone : '')) + '</div>' : '') + '</td><td class="r">' + (v.km ? a.fmt(v.km) + ' km' : '—') + '</td><td class="r">' + (pass[v.id] || 0) + '</td><td>' + (last[v.id] ? fr(last[v.id]) : '—') + '</td></tr>';
       }).join('') + '</tbody></table></div>' : '<div class="empty">Aucun véhicule.</div>';
@@ -1613,6 +1614,7 @@
     };
     document.getElementById('veQ').oninput = function () { q = this.value; draw(); };
     /* Petit filtre avant d'écrire : matricule, modèle, propriétaire, chauffeur ou VIN. */
+    if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('veQ', 'vehicules', function () { draw(); });
     vpf = window.SU_FIND ? window.SU_FIND.pageFilter('veQ', 'vehicules', [['tout', 'Tout'], ['mat', 'Matricule', 'Matricule (ex. AA 508 CV)'], ['mod', 'Modèle', 'Marque ou modèle'], ['pro', 'Propriétaire', 'Nom ou téléphone du propriétaire'], ['chf', 'Chauffeur', 'Nom ou téléphone du chauffeur'], ['vin', 'VIN', 'Numéro de châssis (VIN)']], function () { draw(); }) : null;
     var n = document.getElementById('veN'); if (n) n.onclick = function () { vehicleSheet(null, R); };
     var opened = false;

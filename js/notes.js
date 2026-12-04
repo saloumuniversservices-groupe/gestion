@@ -137,7 +137,7 @@
       var cnt = function (f) { return L.filter(f).length; }, chips = [['', 'Toutes', L.length]].concat(CATS.map(function (c) { return [c, c, cnt(function (n) { return n.cat === c; })]; })).concat([['@todo', 'À faire', cnt(function (n) { return n.todo && !n.done; })]]);
       ch.innerHTML = chips.filter(function (c) { return !c[0] || c[2] || c[0] === st.cat; }).map(function (c) { return '<button class="chip' + (st.cat === c[0] ? ' on' : '') + '" data-c="' + esc(c[0]) + '">' + esc(c[1]) + (c[2] ? ' · ' + c[2] : '') + '</button>'; }).join('');
       var q = st.q.trim().toLowerCase();
-      var l = L.filter(function (n) { return (!st.cat || (st.cat === '@todo' ? n.todo && !n.done : n.cat === st.cat)) && (!q || [n.title, n.text, n.cat, n.who, n.byName].concat((n.links || []).map(function (x) { return x.label; })).join(' ').toLowerCase().indexOf(q) >= 0); })
+      var dOk = window.SU_FIND && window.SU_FIND.dateOk, l = L.filter(function (n) { return (!dOk || dOk('notes', [n.date, n.remind])) && (!st.cat || (st.cat === '@todo' ? n.todo && !n.done : n.cat === st.cat)) && (!q || [n.title, n.text, n.cat, n.who, n.byName].concat((n.links || []).map(function (x) { return x.label; })).join(' ').toLowerCase().indexOf(q) >= 0); })
         .sort(function (x, y) { return String(y.date || '').localeCompare(String(x.date || '')) || (y.at || 0) - (x.at || 0); });
       if (!l.length) { el.innerHTML = '<div class="card"><div class="empty">' + (L.length ? 'Aucune note pour ce choix.' : 'Aucune note pour le moment.' + (canWrite() ? ' Appuyez sur « + Note ».' : '')) + '</div></div>'; return; }
       var pins = l.filter(function (n) { return n.pin || (n.todo && !n.done); }), rest = l.filter(function (n) { return pins.indexOf(n) < 0; }), h = '', lastM = '';
@@ -147,6 +147,7 @@
     };
     var nb = document.getElementById('nNew'); if (nb) nb.onclick = function () { edit(null); };
     document.getElementById('nQ').oninput = function () { st.q = this.value; draw(); };
+    if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('nQ', 'notes', function () { draw(); });
     document.getElementById('nC').onclick = function (e) { var b = e.target.closest('[data-c]'); if (!b) return; st.cat = b.dataset.c; draw(); };
     a.sub(watch(function (l) { if (l === null) { var el = document.getElementById('nL'); if (el) el.innerHTML = '<div class="card"><div class="empty">Lecture refusée.</div></div>'; return; } draw(); }));
   };

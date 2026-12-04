@@ -105,7 +105,7 @@
     if (!allowed()) { a.shell('clients', '<div class="card"><div class="empty">Cette page est réservée au gérant et aux personnes qu\'il a autorisées.</div></div>'); return; }
     a.shell('clients', '<div class="wa" id="waRoot"><div class="wa-l"><div class="wa-top"><img class="wa-logo" src="img/wa-profil-96.png" alt="" width="44" height="44"><div class="grow"><b>Messages WhatsApp</b><div class="small">Numéro de l\'entreprise · 30 derniers jours</div></div><button class="wa-ib" id="wmR" title="Actualiser" aria-label="Actualiser"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>' + (a.S.manager ? '<button class="wa-ib wa-ai" id="wmAI" title="Assistant WhatsApp" aria-label="Assistant WhatsApp">IA</button>' : '') + '</div>' +
       '<div id="waK"></div>' +
-      '<div id="waAsk"></div>' + '<div class="wa-se"><input class="input" id="waQ" type="text" inputmode="search" enterkeyhint="search" placeholder="Chercher un client ou un numéro" autocomplete="off"></div><div class="wa-tabs" id="waT"></div><div class="wa-list" id="waL"><div class="empty">Chargement…</div></div></div>' +
+      '<div id="waAsk"></div>' + '<div class="wa-se"><label class="search">' + a.I.search + '<input id="waQ" type="search" inputmode="search" enterkeyhint="search" placeholder="Chercher un client ou un numéro" autocomplete="off"></label></div><div class="wa-tabs" id="waT"></div><div class="wa-list" id="waL"><div class="empty">Chargement…</div></div></div>' +
       '<div class="wa-c" id="waC"><div class="wa-none">Choisissez une discussion dans la liste.</div></div></div>');
     var names = {}, data = null, failed = '', canReply = allowed(), canSend = !!a.S.manager;
     var tab = 'tout', cur = '', q = '', dues = {}, drafts = {}, unk = {}, blocked = {};
@@ -169,7 +169,7 @@
         html = cl.slice(0, 300).map(function (k) { return row(k, names[k].name || C.prettyPhone(k), esc(C.prettyPhone(k)) + (dues[k] ? ' · doit ' + a.fmt(dues[k]) + ' F' : ''), '', 0); }).join('') + (cl.length > 300 ? '<div class="empty">Plus de 300 contacts : écrivez un nom dans la recherche.</div>' : '');
         if (!cl.length) html = '<div class="empty">' + (q ? 'Aucun contact ne correspond.' : 'Aucun client avec un numéro de téléphone.') + '</div>';
       } else {
-        var l = (tab === 'inconnus' ? strangers : chats).filter(function (t) { return (tab !== 'nonlu' || unread(t) > 0) && (tab !== 'echec' || t.fail) && match(t.key, nameOf(t.key, t.name)); });
+        var dOk = window.SU_FIND && window.SU_FIND.dateOk, l = (tab === 'inconnus' ? strangers : chats).filter(function (t) { return (!dOk || dOk('wamsg', t.lines.map(function (x) { return x.t; }))) && (tab !== 'nonlu' || unread(t) > 0) && (tab !== 'echec' || t.fail) && match(t.key, nameOf(t.key, t.name)); });
         html = l.map(function (t) { var x = t.lines[t.lines.length - 1] || {}, u = unread(t); return row(t.key, nameOf(t.key, t.name), (blocked[t.key] ? 'Bloqué · ' : '') + (x.me ? (x.status === 'failed' ? 'Non parti · ' : tick(x) + ' ') : '') + esc(String(kind(x)).replace(/\s+/g, ' ').slice(0, 70)), short(t.last), u, x.me && x.status === 'failed'); }).join('');
         if (!l.length) html = '<div class="empty">' + (q ? 'Aucune discussion ne correspond.' : tab === 'nonlu' ? 'Tout est lu.' : tab === 'echec' ? 'Aucun échec.' : tab === 'inconnus' ? 'Aucun inconnu n\'a écrit.' : 'Aucun message ces 30 derniers jours.') + '</div>';
       }
@@ -315,6 +315,7 @@
     document.getElementById('waT').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; tab = b.dataset.t; drawList(); };
     document.getElementById('waL').onclick = function (e) { var b = e.target.closest('[data-k]'); if (b) openChat(b.dataset.k); };
     document.getElementById('waQ').oninput = function () { q = this.value.trim().toLowerCase(); drawList(); };
+    if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('waQ', 'wamsg', function () { drawList(); });
     document.getElementById('wmR').onclick = function () { load(); };
     var ai = document.getElementById('wmAI'); if (ai) ai.onclick = aiSheet;
     /* Le conseil du soir de l'assistant (gérant et chef d'entreprise) : comment soigner les clients, tiré des discussions du jour. */

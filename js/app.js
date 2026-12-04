@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '394'; window.SU_V = APP_V;
+  var APP_V = '395'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -1080,11 +1080,11 @@
       '<div class="card list" id="staffList"><div class="empty">Chargement…</div></div>' +
       '<div class="note">' + I.shield + '<span>« Retirer » coupe l\'accès immédiatement, sur tous les appareils. Seuls les propriétaires peuvent inviter ou retirer.</span></div></div>');
     document.getElementById('invBtn').onclick = function () { inviteSheet(); };
-    var staff = [], tpf = null;
+    var staff = [], tpf = null, tdf = null;
     var draw = function () {
       var el = document.getElementById('staffList'); if (!el) return;
       var q = S.teamQuery.trim().toLowerCase();
-      var list = staff.filter(function (s) { return !q || (tpf ? tpf.hay({ nom: s.name, mail: s.email, role: [(ROLES[s.role] || {}).label, s.site].join(' ') }) : [s.name, s.email, (ROLES[s.role] || {}).label, s.site].join(' ')).toLowerCase().indexOf(q) >= 0; });
+      var list = staff.filter(function (s) { return (!tdf || tdf.ok([s.invitedAt, s.createdAt, s.lastSeen, s.updatedAt])) && (!q || (tpf ? tpf.hay({ nom: s.name, mail: s.email, role: [(ROLES[s.role] || {}).label, s.site].join(' ') }) : [s.name, s.email, (ROLES[s.role] || {}).label, s.site].join(' ')).toLowerCase().indexOf(q) >= 0); });
       el.innerHTML = list.length ? list.map(function (s, i) {
         var wait = s.status !== 'actif';
         var r = (ROLES[s.role] || {}).label || s.role;
@@ -1097,6 +1097,7 @@
     };
     document.getElementById('tq').oninput = function (e) { S.teamQuery = e.target.value; draw(); };
     /* Petit filtre avant d'écrire : nom, e-mail ou téléphone, tâche. */
+    tdf = window.SU_FIND && window.SU_FIND.dateFilter ? window.SU_FIND.dateFilter('tq', 'equipe', function () { draw(); }) : null;
     tpf = window.SU_FIND ? window.SU_FIND.pageFilter('tq', 'equipe', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la personne'], ['mail', 'E-mail ou téléphone', 'E-mail ou téléphone'], ['role', 'Tâche', 'Tâche ou lieu (ex. Magasinier)']], function () { draw(); }) : null;
     var un = db.collection('staff').onSnapshot(function (q) {
       staff = []; q.forEach(function (d) { staff.push(d.data()); });
@@ -1313,11 +1314,11 @@
       '<label class="search">' + I.search + '<input id="jq" type="search" placeholder="Chercher une personne, un numéro, un produit" aria-label="Chercher dans le journal"></label>' +
       '<div id="jList"><div class="card"><div class="empty">Chargement…</div></div></div>' +
       '<div class="note">' + I.log + '<span>Rien ne s\'efface : chaque action garde qui, quand et quoi. Seuls les propriétaires voient ce journal.</span></div></div>');
-    var rows = [], query = '', jpf = null;
+    var rows = [], query = '', jpf = null, jdf = null;
     var draw = function () {
       var el = document.getElementById('jList'); if (!el) return;
       var f = S.journalFilter, q = query.trim().toLowerCase();
-      var list = rows.filter(function (r) { return (f === 'tout' || r.type === f) && (!q || (jpf ? jpf.hay({ qui: [r.byName, r.by].join(' '), quoi: r.text }) : r.text + ' ' + r.by + ' ' + (r.byName || '')).toLowerCase().indexOf(q) >= 0); });
+      var list = rows.filter(function (r) { return (f === 'tout' || r.type === f) && (!jdf || jdf.ok(r.at)) && (!q || (jpf ? jpf.hay({ qui: [r.byName, r.by].join(' '), quoi: r.text }) : r.text + ' ' + r.by + ' ' + (r.byName || '')).toLowerCase().indexOf(q) >= 0); });
       if (!list.length) { el.innerHTML = '<div class="card"><div class="empty">Aucune action' + (rows.length ? ' pour ce filtre.' : ' enregistrée pour le moment.') + '</div></div>'; return; }
       var html = '', day = '';
       list.forEach(function (r) {
@@ -1340,12 +1341,21 @@
       draw();
     };
     /* Filtre « Tout ▾ » choisi avant d'écrire, comme les autres recherches. */
+    jdf = window.SU_FIND && window.SU_FIND.dateFilter ? window.SU_FIND.dateFilter('jq', 'journal', function () { listen(); }) : null;
     jpf = window.SU_FIND ? window.SU_FIND.pageFilter('jq', 'journal', [['tout', 'Tout'], ['qui', 'Personne', 'Nom de la personne'], ['quoi', 'Action', 'Ce qui a été fait (vente, numéro, produit…)']], function () { draw(); }) : null;
     document.getElementById('jq').oninput = function (e) { query = e.target.value; draw(); };
-    var un = db.collection('journal').orderBy('at', 'desc').limit(300).onSnapshot(function (q) {
-      rows = []; q.forEach(function (d) { rows.push(d.data()); }); draw();
-    }, function () { var el = document.getElementById('jList'); if (el) el.innerHTML = '<div class="card"><div class="empty">Lecture refusée. Publiez les nouvelles règles Firestore.</div></div>'; });
-    viewSubs.push(un);
+    /* Sans date : les 300 dernières actions. Avec une période : toutes les actions de la période (jusqu'à 2 000). */
+    var un = null, listen = function () {
+      if (un) un(); var r = jdf && jdf.on() ? jdf.range() : ['', ''], qy = db.collection('journal').orderBy('at', 'desc');
+      if (r[0]) qy = qy.where('at', '>=', firebase.firestore.Timestamp.fromDate(new Date(r[0] + 'T00:00:00Z')));
+      if (r[1]) qy = qy.where('at', '<', firebase.firestore.Timestamp.fromDate(new Date(new Date(r[1] + 'T00:00:00Z').getTime() + 864e5)));
+      var el0 = document.getElementById('jList'); if (el0 && (r[0] || r[1])) el0.innerHTML = '<div class="card"><div class="empty">Chargement…</div></div>';
+      un = qy.limit(r[0] || r[1] ? 2000 : 300).onSnapshot(function (q) {
+        rows = []; q.forEach(function (d) { rows.push(d.data()); }); draw();
+      }, function () { var el = document.getElementById('jList'); if (el) el.innerHTML = '<div class="card"><div class="empty">Lecture refusée. Publiez les nouvelles règles Firestore.</div></div>'; });
+    };
+    listen();
+    viewSubs.push(function () { if (un) un(); });
   }
 
   // ---------- Mon compte ----------

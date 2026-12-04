@@ -167,6 +167,8 @@
       D.m.forEach(function (m) { if (!(has([m.name, m.specialty].join(' ')) || phoneHit(m.phone))) return; out.push([rank(m.name, q), 0, row('m', esc(m.name || ''), ['Intervenant de l\'atelier', m.specialty, m.phone ? pretty(m.phone) : '', m.active === false ? 'inactif' : ''].filter(Boolean).join(' · ')), '#/atelier/intervenants']); });
     }
     if (k === 's') D.s.forEach(function (s) { if (!(has([s.name, s.city, s.contact].join(' ')) || phoneHit(s.phone))) return; out.push([rank(s.name, q), 0, row('s', esc(s.name || 'Fournisseur'), ['Fournisseur', s.phone ? pretty(s.phone) : 'pas de téléphone'].join(' · ')), '#/achats/f/' + encodeURIComponent(s.id)]); });
+    /* Avec une période choisie (calendrier de la case) : seulement ce qui a une date dans la période (factures, devis, réparations, véhicules). */
+    if (dateOk('gs', '') !== true) out = out.filter(function (h) { return h[1] && dateOk('gs', typeof h[1] === 'string' ? h[1] : +h[1]); });
     return out.map(function (h, i) { return [h[0], h[1], i, h[2], h[3]]; }).sort(function (x, y) { return x[0] - y[0] || (x[1] > y[1] ? -1 : x[1] < y[1] ? 1 : 0) || x[2] - y[2]; }).map(function (h) { return [h[3], h[4]]; });
   }
   /* Entrée : ouvrir directement quand il n'y a pas de doute (téléphone, matricule, VIN, numéro de facture). */
@@ -286,6 +288,7 @@
       menu.hidden = false; res.hidden = true;
     };
     paintFlt();
+    dateFilter('gsq', 'gs', function () { lim = 30; load(); inp.focus(); draw(); });
     fb.onmousedown = function (e) { e.preventDefault(); };
     fb.onclick = function () { if (menu.hidden) openMenu(); else { menu.hidden = true; draw(); } };
     menu.onmousedown = function (e) { e.preventDefault(); };
@@ -297,7 +300,7 @@
       if (t.dataset.plus) { lim += 30; draw(); return; }
       var x = list[+t.dataset.i]; if (x) go(x[1]);
     };
-    box.querySelector('.gs-in').onclick = function (e) { if (e.target !== fb && !fb.contains(e.target)) inp.focus(); };
+    box.querySelector('.gs-in').onclick = function (e) { if (e.target !== fb && !fb.contains(e.target) && !e.target.closest('.df-flt,.df-menu')) inp.focus(); };
     inp.onfocus = function () { load().then(draw); draw(); };
     inp.oninput = soon;
     inp.onkeydown = function (e) {
@@ -348,5 +351,81 @@
   }
   var pfBound = false;
 
-  window.SU_FIND = { html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter, toTop: toTop, oldPdf: oldPdf };
+  /* ---------- Le filtre par date, dans toutes les recherches des listes ----------
+     dateFilter('pq', 'stock', draw) ajoute un petit bouton calendrier dans la case :
+     Toutes les dates, Aujourd'hui, Hier, 7 jours, 30 jours, Ce mois, Mois dernier, Cette année, ou « Choisir des dates » (Du… Au…).
+     Le choix reste pendant la session. Dans la page : df.ok(date) dit si une date est dans la période
+     (date « AAAA-MM-JJ », « JJ/MM/AAAA », millisecondes, Date ou Timestamp ; une liste de dates = au moins une dedans). */
+  var CAL = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+  var DP = [['tout', 'Toutes les dates', ''], ['0', 'Aujourd\'hui', 'Aujourd\'hui'], ['1', 'Hier', 'Hier'], ['7', '7 derniers jours', '7 jours'], ['30', '30 derniers jours', '30 jours'], ['m', 'Ce mois', 'Ce mois'], ['pm', 'Mois dernier', 'Mois dernier'], ['y', 'Cette année', 'Cette année'], ['perso', 'Choisir des dates…', '']];
+  var DK = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' });
+  function dkey(v) {
+    if (v == null || v === '' || v === 0) return '';
+    if (typeof v === 'string') { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v); if (m) return m[1] === '0000' ? '' : m[0]; m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(v); return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : ''; }
+    if (typeof v.toDate === 'function') v = v.toDate(); else if (typeof v === 'object' && !(v instanceof Date) && v.seconds) v = new Date(v.seconds * 1000);
+    if (typeof v === 'number') v = new Date(v);
+    return v instanceof Date && !isNaN(v) ? DK.format(v) : '';
+  }
+  function addD(k, n) { var d = new Date(k + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function dRange(x) {
+    var t = DK.format(new Date()), p = x.p;
+    if (p === '0') return [t, t]; if (p === '1') { var y = addD(t, -1); return [y, y]; }
+    if (p === '7') return [addD(t, -6), t]; if (p === '30') return [addD(t, -29), t];
+    if (p === 'm') return [t.slice(0, 8) + '01', t];
+    if (p === 'pm') { var f = addD(t.slice(0, 8) + '01', -1); return [f.slice(0, 8) + '01', f]; }
+    if (p === 'y') return [t.slice(0, 4) + '-01-01', t];
+    if (p === 'perso') return [x.a || '', x.b || ''];
+    return ['', ''];
+  }
+  var frK = function (k) { return k ? k.slice(8, 10) + '/' + k.slice(5, 7) + (k.slice(0, 4) !== DK.format(new Date()).slice(0, 4) ? '/' + k.slice(2, 4) : '') : '…'; };
+  /* Même réponse que df.ok(v), sans la case (pour les pages qui redessinent la case à chaque fois). */
+  function dateOk(key, v) {
+    var x = null; try { x = JSON.parse(sessionStorage.getItem('su_df_' + key) || 'null'); } catch (e) {}
+    if (!x || !x.p || x.p === 'tout' || (x.p === 'perso' && !x.a && !x.b)) return true; var r = dRange(x);
+    var one = function (y) { var k = dkey(y); return !!k && (!r[0] || k >= r[0]) && (!r[1] || k <= r[1]); };
+    return Array.isArray(v) ? v.some(one) : one(v);
+  }
+  function dateFilter(id, key, redraw) {
+    var a = A(), esc = a.esc, inp = document.getElementById(id), box = inp && inp.closest('.search,.pg-in,.gs-in'); if (!box) return { on: function () { return false; }, ok: function () { return true; } };
+    var old = box.querySelector('.df-flt'); if (old && old._df) return old._df;
+    var sk = 'su_df_' + key, b = document.createElement('button'), menu = document.createElement('div');
+    var get = function () { var x = null; try { x = JSON.parse(sessionStorage.getItem(sk) || 'null'); } catch (e) {} return x && x.p ? x : { p: 'tout' }; };
+    var put = function (x) { try { sessionStorage.setItem(sk, JSON.stringify(x)); } catch (e) {} };
+    var active = function () { var x = get(); return x.p !== 'tout' && (x.p !== 'perso' || !!(x.a || x.b)); };
+    var paint = function () {
+      var x = get(), on = active(), o = DP.filter(function (d) { return d[0] === x.p; })[0] || DP[0];
+      var lab = !on ? '' : x.p === 'perso' ? frK(x.a) + ' → ' + frK(x.b) : o[2];
+      b.innerHTML = CAL + (lab ? '<span>' + esc(lab) + '</span>' : '') + CHV; b.classList.toggle('on', on);
+      b.setAttribute('aria-label', on ? 'Dates : ' + lab : 'Filtrer par date');
+    };
+    b.type = 'button'; b.className = 'gs-flt pf-flt df-flt'; b.setAttribute('aria-haspopup', 'true');
+    menu.className = 'gs-menu pf-menu df-menu'; menu.hidden = true;
+    box.appendChild(b); box.appendChild(menu); paint();
+    var done = function (x) { put(x); menu.hidden = true; paint(); if (redraw) redraw(); };
+    var open = function () {
+      var x = get(), r = dRange(x);
+      menu.innerHTML = DP.map(function (d) { return '<button type="button" data-dp="' + d[0] + '"' + (d[0] === x.p ? ' class="on"' : '') + '>' + esc(d[1]) + (d[0] === x.p ? '<span>✓</span>' : '') + '</button>'; }).join('') +
+        '<div class="df-perso"' + (x.p === 'perso' ? '' : ' hidden') + '><label>Du <input type="date" class="input" data-da value="' + esc(r[0]) + '"></label><label>Au <input type="date" class="input" data-db value="' + esc(r[1]) + '"></label><button type="button" class="btn sm" data-dok>Voir</button></div>';
+      menu.hidden = false;
+    };
+    b.onmousedown = function (e) { e.preventDefault(); };
+    b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); if (!menu.hidden) { menu.hidden = true; return; } open(); };
+    menu.onclick = function (e) {
+      e.stopPropagation(); var t = e.target.closest('[data-dp],[data-dok]'); if (!t) { if (e.target.closest('input')) return; e.preventDefault(); return; } e.preventDefault();
+      if (t.dataset.dp === 'perso') { var pp = menu.querySelector('.df-perso'); pp.hidden = false; var i1 = pp.querySelector('[data-da]'); if (!i1.value) { var r = dRange({ p: 'm' }); i1.value = r[0]; pp.querySelector('[data-db]').value = r[1]; } return; }
+      if (t.dataset.dp) return done({ p: t.dataset.dp });
+      var da = menu.querySelector('[data-da]').value, db = menu.querySelector('[data-db]').value;
+      if (da && db && da > db) { var z = da; da = db; db = z; }
+      done(da || db ? { p: 'perso', a: da, b: db } : { p: 'tout' });
+    };
+    if (!pfBound) { pfBound = true; document.addEventListener('pointerdown', function (e) { document.querySelectorAll('.pf-menu').forEach(function (m) { if (!m.hidden && !m.parentNode.contains(e.target)) m.hidden = true; }); }, true); }
+    var api = {
+      on: active,
+      range: function () { return active() ? dRange(get()) : ['', '']; },
+      ok: function (v) { return dateOk(key, v); }
+    };
+    b._df = api; return api;
+  }
+
+  window.SU_FIND = { html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter, dateFilter: dateFilter, dateOk: dateOk, dkey: dkey, toTop: toTop, oldPdf: oldPdf };
 })();
