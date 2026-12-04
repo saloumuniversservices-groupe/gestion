@@ -20,6 +20,8 @@
     return qrLib;
   }
   function imgData(src) {
+    /* Dans le relais (sans écran) : le logo est donné tout prêt. */
+    if (window.SU_IMG) return window.SU_IMG(src);
     return new Promise(function (ok) { var i = new Image(); i.onload = function () { var c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); try { ok({ d: c.toDataURL('image/png'), w: i.naturalWidth, h: i.naturalHeight }); } catch (e) { ok(null); } }; i.onerror = function () { ok(null); }; i.src = src; });
   }
   function saveBlob(blob, name) { var u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); }
@@ -365,26 +367,30 @@
   }
 
   /* Factures à crédit pas encore payées d'un client (sauf une), avec leurs articles et paiements. */
+  /* Les factures pas encore payées d'un client, avec le détail : le même calcul dans le logiciel et dans le relais (relevé envoyé avec les rappels). */
+  function buildOpen(sales, pays, rets, info, exceptId) {
+    var a = A(), out = []; info = info || {};
+    sales.forEach(function (s) {
+      if (s.pay !== 'credit' || s.status === 'annulee' || s.id === exceptId) return;
+      var mp = pays.filter(function (p) { return p.saleId === s.id; }).sort(function (x, y) { return (a.toDate(x.at) || 0) - (a.toDate(y.at) || 0); });
+      var av = rets.filter(function (x) { return x.saleId === s.id && x.refundMode === 'avoir'; }).reduce(function (t, x) { return t + (x.amount || 0); }, 0);
+      var left = Math.max(0, (s.total || 0) - mp.reduce(function (t, p) { return t + (p.amount || 0); }, 0) - av); if (!(left > 0)) return;
+      var d = s.oldAt ? new Date(s.oldAt) : (a.toDate(s.at) || new Date()), od = s.legacy && info.oldDet && info.oldDet[s.no], lines;
+      if (od) {
+        lines = od.map(function (i) { return [i.n, String(i.q || '').replace(/\s+Par défaut$/i, '') + ' × ' + a.fmt(i.p), i.t]; });
+        var diff = Math.round((s.oldTotal || s.total) - od.reduce(function (t, i) { return t + (i.t || 0); }, 0)); if (diff) lines.push([diff < 0 ? 'Remise sur la facture' : 'Frais sur la facture', '', diff]);
+      } else lines = (s.items || []).map(function (i) { return [i.name + (i.ref ? ' · ' + i.ref : ''), a.fmt(i.qty) + ' × ' + a.fmt(i.price), Math.round(i.qty * i.price)]; });
+      var pl = mp.map(function (p) { return [a.toDate(p.at) || new Date(), PAYL[p.mode] || p.mode || '', p.amount || 0]; });
+      if (av) pl.push([new Date(), 'avoir', av]);
+      out.push({ company: s.company || 'SA', no: s.no, date: d, days: Math.floor((Date.now() - d) / 86400000), legacy: !!s.legacy && !od, lines: lines, total: s.legacy ? (s.oldTotal || s.total) : s.total, paidBefore: s.legacy ? (s.oldPaid || 0) : 0, pays: pl, left: left });
+    });
+    return out.sort(function (x, y) { return x.date - y.date; });
+  }
   function openFor(key, exceptId) {
     var a = A(); if (!key || !a || !a.db) return Promise.resolve([]);
     var db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
     return Promise.all([get(db.collection('sales').where('clientKey', '==', key)), get(db.collection('payments').where('clientKey', '==', key)), get(db.collection('returns').where('clientKey', '==', key)), db.collection('clients').doc(key).get().then(function (d) { return d.exists ? d.data() : {}; }).catch(function () { return {}; })]).then(function (r) {
-      var sales = r[0], pays = r[1], rets = r[2], info = r[3], out = [];
-      sales.forEach(function (s) {
-        if (s.pay !== 'credit' || s.status === 'annulee' || s.id === exceptId) return;
-        var mp = pays.filter(function (p) { return p.saleId === s.id; }).sort(function (x, y) { return (a.toDate(x.at) || 0) - (a.toDate(y.at) || 0); });
-        var av = rets.filter(function (x) { return x.saleId === s.id && x.refundMode === 'avoir'; }).reduce(function (t, x) { return t + (x.amount || 0); }, 0);
-        var left = Math.max(0, (s.total || 0) - mp.reduce(function (t, p) { return t + (p.amount || 0); }, 0) - av); if (!(left > 0)) return;
-        var d = s.oldAt ? new Date(s.oldAt) : (a.toDate(s.at) || new Date()), od = s.legacy && info.oldDet && info.oldDet[s.no], lines;
-        if (od) {
-          lines = od.map(function (i) { return [i.n, String(i.q || '').replace(/\s+Par défaut$/i, '') + ' × ' + a.fmt(i.p), i.t]; });
-          var diff = Math.round((s.oldTotal || s.total) - od.reduce(function (t, i) { return t + (i.t || 0); }, 0)); if (diff) lines.push([diff < 0 ? 'Remise sur la facture' : 'Frais sur la facture', '', diff]);
-        } else lines = (s.items || []).map(function (i) { return [i.name + (i.ref ? ' · ' + i.ref : ''), a.fmt(i.qty) + ' × ' + a.fmt(i.price), Math.round(i.qty * i.price)]; });
-        var pl = mp.map(function (p) { return [a.toDate(p.at) || new Date(), PAYL[p.mode] || p.mode || '', p.amount || 0]; });
-        if (av) pl.push([new Date(), 'avoir', av]);
-        out.push({ company: s.company || 'SA', no: s.no, date: d, days: Math.floor((Date.now() - d) / 86400000), legacy: !!s.legacy && !od, lines: lines, total: s.legacy ? (s.oldTotal || s.total) : s.total, paidBefore: s.legacy ? (s.oldPaid || 0) : 0, pays: pl, left: left });
-      });
-      return out.sort(function (x, y) { return x.date - y.date; });
+      return buildOpen(r[0], r[1], r[2], r[3], exceptId);
     });
   }
 
@@ -467,5 +473,5 @@
       return g.finish(o.no || 'Fiche');
     });
   }
-  window.SU_DOCS = { reception: reception, report: report, statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, openFor: openFor, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
+  window.SU_DOCS = { reception: reception, report: report, statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, openFor: openFor, buildOpen: buildOpen, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
 })();

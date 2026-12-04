@@ -122,7 +122,15 @@
               window.SU_CLIENTS.waCall('/wa/auto/preview', {}).then(function (x) {
                 b.disabled = false; b.textContent = 'Voir qui sera relancé'; var L = x.list || [], tot = L.reduce(function (t, c) { return t + c.due; }, 0);
                 $('waQ').innerHTML = '<div style="margin-top:8px"><b>' + L.length + ' client(s) · ' + a.fmt(tot) + ' F</b> (factures de plus de 10 jours, 2 rappels au plus par semaine, sans les clients en vérification ni ceux en exception)</div>' +
-                  '<div style="max-height:320px;overflow:auto;margin-top:4px">' + L.map(function (c) { return '<div><a href="#/clients/' + esc(c.key) + '">' + esc(c.name) + '</a> · ' + a.fmt(c.due) + ' F · ' + c.late + ' j · ' + ((c.log || []).length ? (c.log || []).filter(function (t) { return Date.now() - t < 7 * 864e5; }).length + ' rappel(s) cette semaine' : 'jamais relancé') + '</div>'; }).join('') + '</div>';
+                  '<div style="max-height:320px;overflow:auto;margin-top:4px">' + L.map(function (c) { return '<div><a href="#/clients/' + esc(c.key) + '">' + esc(c.name) + '</a> · ' + a.fmt(c.due) + ' F · ' + c.late + ' j · ' + ((c.log || []).length ? (c.log || []).filter(function (t) { return Date.now() - t < 7 * 864e5; }).length + ' rappel(s) cette semaine' : 'jamais relancé') + ' · <a href="javascript:void 0" data-rel="' + esc(c.key) + '">voir son relevé</a></div>'; }).join('') + '</div>';
+                /* Le relevé PDF exact que le relais enverra avec le rappel (rien n'est envoyé ici). */
+                $('waQ').onclick = function (e) {
+                  var l = e.target.closest('[data-rel]'); if (!l) return; var t0 = l.textContent; l.textContent = 'préparation…';
+                  window.SU_CLIENTS.waRaw('/wa/auto/releve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: l.dataset.rel }) })
+                    .then(function (r) { if (!r.ok) throw r; return r.blob(); })
+                    .then(function (b) { l.textContent = t0; window.open(URL.createObjectURL(b), '_blank') || (window.SU_DOCS && window.SU_DOCS.saveBlob(b, 'Releve-' + l.dataset.rel + '.pdf')); })
+                    .catch(function () { l.textContent = t0; a.toast('Relevé illisible pour le moment'); });
+                };
               }).catch(function (e) { b.disabled = false; b.textContent = 'Voir qui sera relancé'; a.toast('Liste illisible : ' + ((e && e.error) || 'erreur')); });
             };
             if ($('waNow')) $('waNow').onclick = function () {
