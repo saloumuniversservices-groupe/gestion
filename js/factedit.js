@@ -11,6 +11,8 @@
   function can() { var a = A(); return !!a && (a.S.owner || (a.hasPerm && (a.hasPerm('factures') || a.hasPerm('patron')))); }
   function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : 0; }
   function r3(n) { return Math.round(n * 1000) / 1000; }
+  /* La base refuse les valeurs vides (undefined) : on les enlève avant d'écrire. */
+  function clean(o) { if (Array.isArray(o)) return o.map(clean); if (o && typeof o === 'object' && Object.getPrototypeOf(o) === Object.prototype) { var x = {}; Object.keys(o).forEach(function (k) { if (o[k] !== undefined) x[k] = clean(o[k]); }); return x; } return o; }
   var PRODS = null;
   function products() {
     if (PRODS) return Promise.resolve(PRODS);
@@ -211,7 +213,7 @@
             if (dPaid) { row1.P = (raw.P || []).concat([{ date: day1 + time0, amount: dPaid, payment_method: OLDPM[method] || method, note: 'Correction : ' + why.slice(0, 60) }]); }
             var edit = { at: Date.now(), by: a.S.email, byName: a.myName(), why: why, before: { total: rowTot(raw), paid: num(raw.paid_amount), client: raw.client_name || '', date: day0, n: (raw.L || []).length } };
             if (!raw._orig) row1._orig = { GrandTotal: raw.GrandTotal, paid_amount: raw.paid_amount, due: raw.due, client_name: raw.client_name, client_tele: raw.client_tele, date: raw.date, L: raw.L || [], discount: raw.discount || 0, shipping: raw.shipping || 0 };
-            row1._edits = (raw._edits || []).concat([edit]);
+            row1._edits = (raw._edits || []).concat([edit]); row1 = clean(row1);
             /* Coût des pièces (pour le bénéfice du tableau de bord) et stock : par code de l'ancien logiciel. */
             var codes = {}; (raw.L || []).concat(row1.L).forEach(function (l) { if (l.code) codes[l.code] = 1; });
             var dq = {}; (raw.L || []).forEach(function (l) { if (l.code) dq[l.code] = (dq[l.code] || 0) - num(l.quantity); }); row1.L.forEach(function (l) { if (l.code) dq[l.code] = (dq[l.code] || 0) + num(l.quantity); });
@@ -244,7 +246,7 @@
                   var C0 = contrib(raw, cost), C1 = contrib(row1, cost);
                   if (day1 === day0) applyDay(Y0.days, day0, netOf(C1, C0), 1); else { applyDay(Y0.days, day0, C0, -1); applyDay(Y1.days, day1, C1, 1); }
                   if (dPaid) payDay(Y1.days, day1, OLDPM[method] || method, dPaid);
-                  tx.set(refs.y0, Y0); if (y1 !== y0) { tx.set(refs.y1, Y1); var meta = G.meta.exists ? G.meta.data() : {}; if ((meta.years || []).indexOf(y1) < 0) tx.set(refs.meta, Object.assign({}, meta, { years: (meta.years || []).concat([y1]).sort() })); }
+                  Y0 = clean(Y0); if (y1 !== y0) Y1 = clean(Y1); tx.set(refs.y0, Y0); if (y1 !== y0) { tx.set(refs.y1, Y1); var meta = G.meta.exists ? G.meta.data() : {}; if ((meta.years || []).indexOf(y1) < 0) tx.set(refs.meta, Object.assign({}, meta, { years: (meta.years || []).concat([y1]).sort() })); }
                   var wid = String(raw.warehouse_id || ''); if (G.wh.exists && SITE_OF[wid]) { var W = G.wh.data(), wd = ((W.wh || {})[wid] || {}); if (wd.days) { if (day1 === day0) applyDay(wd.days, day0, netOf(C1, C0), 1); else { applyDay(wd.days, day0, C0, -1); applyDay(wd.days, day1, C1, 1); } if (dPaid) payDay(wd.days, day1, OLDPM[method] || method, dPaid); tx.set(refs.wh, W); } }
                   /* 3. Copie « à crédit » (dettes) */
                   var oldAt = new Date(day1 + 'T12:00:00Z').getTime(), cName = row1.client_name || 'Client', sItems = [{ pid: '', qty: 1, price: tot1, name: 'Reste à payer, ancienne facture ' + ref + ' du ' + frDay(day1), kind: 'piece', cat: 'bmw' }];
