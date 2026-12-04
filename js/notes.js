@@ -78,7 +78,7 @@
       '<label class="row" style="gap:10px;margin:6px 0"><input type="checkbox" id="ePv"' + (n.priv ? ' checked' : '') + ' style="width:20px;height:20px"> Visible seulement par le gérant et les propriétaires</label>' +
       '<button class="btn full" id="eOk">Enregistrer la note</button>' + (isNew ? '' : '<button class="btn ghost danger full" id="eX" style="margin-top:8px">Effacer cette note</button>'),
       function (el, close) {
-        var $ = function (i) { return el.querySelector('#' + i); }, busy = false, all = [];
+        var $ = function (i) { return el.querySelector('#' + i); }, busy = false, all = null;
         var drawLinks = function () { $('eLk').innerHTML = links.map(function (l, i) { return '<span class="badge" style="padding:6px 10px">' + esc(l.label) + ' <button type="button" class="x-btn" data-rm="' + i + '" aria-label="Enlever ce lien" style="margin-left:4px">✕</button></span>'; }).join(''); $('eLk').querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { links.splice(+b.dataset.rm, 1); drawLinks(); }; }); };
         var drawPh = function () {
           $('ePh').innerHTML = photos.map(function (p, i) { return '<span style="position:relative"><img src="' + esc(p.url) + '" alt="Papier" style="width:72px;height:72px;object-fit:cover;border-radius:10px;display:block"><button type="button" class="x-btn" data-px="' + i + '" aria-label="Enlever cette photo" style="position:absolute;top:2px;right:2px">✕</button></span>'; }).join('') +
@@ -88,10 +88,11 @@
         };
         drawLinks(); drawPh();
         $('eCa').onclick = function (e) { var b = e.target.closest('[data-c]'); if (!b) return; cat = b.dataset.c; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); };
-        linkables().then(function (l) { all = l; });
+        linkables().then(function (l) { all = l; var q = $('eLq'); if (q && q.value.trim().length > 1) q.oninput(); });
         $('eLq').oninput = function () {
           var q = this.value.trim().toLowerCase(), box = $('eLr');
           if (q.length < 2) { box.innerHTML = ''; return; }
+          if (!all) { box.innerHTML = '<div class="empty small">Chargement…</div>'; return; }
           var hits = all.filter(function (x) { return x.label.toLowerCase().indexOf(q) >= 0 && !links.some(function (l) { return l.t === x.t && l.id === x.id; }); }).slice(0, 8);
           box.innerHTML = hits.length ? hits.map(function (x, i) { return '<button type="button" class="item" data-h="' + i + '" style="width:100%;text-align:left;background:none;border:0;cursor:pointer">' + esc(x.label) + '</button>'; }).join('') : '<div class="empty small">Rien trouvé.</div>';
           box.querySelectorAll('[data-h]').forEach(function (b) { b.onclick = function () { links.push(hits[+b.dataset.h]); $('eLq').value = ''; box.innerHTML = ''; drawLinks(); }; });
