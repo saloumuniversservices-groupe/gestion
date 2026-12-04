@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '446'; window.SU_V = APP_V;
+  var APP_V = '447'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -1139,6 +1139,8 @@
     var ov = null, closed = false, close = function () { if (closed) return; closed = true; bg.remove(); unlockScroll(); document.removeEventListener('keydown', onKey); if (window.SU_OVER) window.SU_OVER.done(ov); };
     var onKey = function (e) { if (e.key === 'Escape') close(); };
     bg.addEventListener('click', function (e) { if (e.target === bg) close(); });
+    /* Toutes les fenêtres : la molette ou le pavé tactile fait défiler la fenêtre, même quand la souris est à côté (sur la partie grisée). */
+    bg.addEventListener('wheel', function (e) { var sh = bg.querySelector('.sheet'); if (!sh || sh.contains(e.target)) return; e.preventDefault(); sh.scrollTop += e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY; }, { passive: false });
     document.addEventListener('keydown', onKey);
     document.body.appendChild(bg); lockScroll();
     if (window.SU_OVER) ov = window.SU_OVER.open(close);

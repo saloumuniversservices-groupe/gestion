@@ -105,8 +105,6 @@
     el.classList.add('pos-sheet'); el.parentNode.classList.add('pos-bg');
     var bg = el.parentNode, mo = new MutationObserver(function () { if (document.body.contains(bg)) return; mo.disconnect(); if (posSh && posSh.bg === bg) posSh = null; zero(); mainPK = null; if (/^#\/caisse\/?$/.test(location.hash)) location.replace('#/caisse/jour'); });
     mo.observe(document.body, { childList: true }); posSh = { bg: bg, close: close, mo: mo };
-    /* La molette ou le pavé tactile fait défiler la vente même quand la souris est à côté de la fenêtre (sur la partie grisée). */
-    bg.addEventListener('wheel', function (e) { if (el.contains(e.target)) return; e.preventDefault(); el.scrollTop += e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY; }, { passive: false });
   }
   function closePos() { if (!posSh) return; var p = posSh; posSh = null; p.mo.disconnect(); try { p.close(); } catch (e) {} zero(); mainPK = null; }
   function scanOnce(cb) { if (window.SU_SCAN) window.SU_SCAN(cb); }

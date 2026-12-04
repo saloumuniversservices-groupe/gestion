@@ -112,6 +112,7 @@
       /* Gérant ou personne de confiance : un devis (ancien ou nouveau, quel que soit son état) se modifie entièrement, avec la date, la remise et un motif gardé. */
       (TR ? '<div class="grid2f"><label class="field"><span>Date du devis</span><input class="input" id="vDt" type="date" value="' + esc(dayOf(d)) + '"></label><label class="field"><span>Remise (F)</span><input class="input" id="vRm" type="number" inputmode="numeric" min="0" value="' + Math.round(+d.discount || 0) + '"></label></div>' +
         '<label class="field"><span>Pourquoi cette modification ?' + (needWhy ? ' *' : '') + '</span><input class="input" id="vWhy" maxlength="200" placeholder="ex. erreur de prix, mauvais client…"></label>' : '') +
+      '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost sm" id="vSee" title="Voir le devis en PDF (A4), sans rien enregistrer">Voir en PDF</button></div>' +
       '<button class="btn full" id="vGo">Enregistrer le devis</button></div>',
       function (el, close) {
         var $ = function (id) { return el.querySelector('#' + id); }, co = (d && d.company) || 'SA';
@@ -146,6 +147,14 @@
           $('vQ').value = ''; $('vR').hidden = true; drawL();
         };
         $('vFree').onclick = function () { a.askText('Ligne libre', 'Ex. Main d\'œuvre : remplacement plaquettes').then(function (n) { if (!n) return; lines.push({ pid: '', name: n.slice(0, 120), ref: '', unit: 'service', qty: 1, price: 0, cat: 'bmw', kind: /diag/i.test(n) ? 'diag' : 'mo' }); drawL(); }); };
+        /* Voir le devis en PDF A4 avant de l'enregistrer : rien n'est enregistré ; on ferme l'aperçu et le devis est resté tel qu'on l'a laissé. */
+        $('vSee').onclick = function () {
+          var L = lines.filter(function (l) { return l.qty > 0; }); if (!L.length) return a.toast('Ajoutez au moins une ligne');
+          var g = PK.get(), cl = g.client || {}, ve = g.vehicle, X = window.SU_DOCS.coTax(co, totalOf(L) - disc());
+          var q = { company: co, sub: { ht: X.ht, tva: X.tva, rate: X.rate }, client: { name: cl.name || '', phone: cl.phone || '' }, vehicle: ve ? [ve.brand, ve.model, ve.plate].filter(Boolean).join(' · ') : '', items: L, total: X.ttc, validDays: Math.max(1, +$('vD').value || 15), no: (d && d.no) || 'APERÇU', at: null };
+          if (rep) { q.kind = 'rep'; q.repair = { complaint: $('vPan').value.trim(), work: $('vW').value.trim(), delay: $('vDl').value || '', diagDue: $('vDx').checked }; q.veh = ve ? { plate: ve.plate || '', brand: ve.brand || '', model: ve.model || '', vin: ve.vin || '', fuel: ve.fuel || '' } : null; }
+          window.SU_FIND.viewPdf(function () { return window.SU_DOCS.quote(q); }, 'Apercu-devis.pdf', '', '');
+        };
         $('vGo').onclick = function () {
           var b = this; lines = lines.filter(function (l) { return l.qty > 0; });
           var why = $('vWhy') ? $('vWhy').value.trim() : ''; if (needWhy && why.length < 3) return a.toast('Écrivez pourquoi vous modifiez ce devis');

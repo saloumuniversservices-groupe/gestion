@@ -1538,7 +1538,7 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 /* Grand écran : les fenêtres avec une liste ou un formulaire s'ouvrent en panneau à droite, sur toute la hauteur. Les petites questions restent au centre. */
 @media (min-width:900px){
   .sheet-bg:not(.sm-bg):not(.wz-bg):not(.at-pop-bg){justify-content:flex-end;align-items:stretch}
-  .sheet-bg:not(.sm-bg):not(.wz-bg):not(.at-pop-bg)>.sheet:not(.wz):not(.at-pop){max-width:560px;height:100vh;max-height:100vh;border-radius:14px 0 0 14px;animation:suRight .22s ease-out}
+  .sheet-bg:not(.sm-bg):not(.wz-bg):not(.at-pop-bg)>.sheet:not(.wz):not(.at-pop){max-width:max(560px,50vw);height:100vh;max-height:100vh;border-radius:14px 0 0 14px;animation:suRight .22s ease-out}
 }
 @keyframes suRight{from{transform:translateX(40px);opacity:.6}to{transform:none;opacity:1}}
 /* Le petit menu « Trier : A → Z ▾ », discret, à droite au-dessus de la liste. */
