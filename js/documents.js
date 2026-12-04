@@ -25,6 +25,8 @@
     var a = A(), esc = a.esc, tabs = TABS.filter(okTab), key = (arg || '').split('/')[0];
     if (!tabs.length) { a.shell('documents', '<div class="card"><div class="empty">Réservé au gérant, à l\'entreprise et au comptable.</div></div>'); return; }
     var T = tabs.filter(function (t) { return t[0] === key; })[0] || tabs[0]; key = T[0];
+    /* Chaque rubrique garde sa propre recherche. */
+    if (st.key !== key) { st.key = key; st.q = ''; st.shown = 40; }
     if (!st.month) st.month = ymd(new Date()).slice(0, 7);
     var withList = ['factures', 'devis', 'releves', 'fiches'].indexOf(key) >= 0;
     a.shell('documents', '<div class="stack"><div class="head"><div><h1>Documents</h1><div class="muted">Toutes les pièces de l\'entreprise. Touchez une pièce : elle s\'ouvre ici, prête à imprimer ou à envoyer.</div></div></div>' +
@@ -116,7 +118,7 @@
             var t = S.at ? new Date(S.at) : (r.createdAt ? new Date(r.createdAt) : new Date());
             rows.push({ tag: w[1], color: w[3], no: r.no || r.plate || '', who: r.clientName || '', day: ymd(t), sub: [w[2], r.plate, [r.brand, r.model].filter(Boolean).join(' ')].filter(Boolean).join(' · '), amt: null,
               badge: S.img || S.sign ? ['Signée', ''] : ['À signer', 'warn'], hay: norm([r.no, r.plate, r.clientName, r.phone, r.brand, r.model, w[2]].join(' ')),
-              open: function () { view(function () { return window.SU_ATELIER.recPdf(r, w[0]); }, 'Fiche-' + w[0] + '-' + String(r.no || r.plate || '').replace(/[^\w-]+/g, '-') + '.pdf', 'Bonjour ' + (r.clientName || '') + ',\nVoici la ' + w[2].toLowerCase() + ' de votre véhicule ' + (r.plate || '') + '.' + sign, r.phone || ''); } });
+              open: function () { view(function () { return window.SU_ATELIER.recPdf(r, w[0]); }, w[2].replace(/\s+/g, '-') + '-' + String(r.no || r.plate || '').replace(/[^\w-]+/g, '-') + '.pdf', 'Bonjour ' + (r.clientName || '') + ',\nVoici la ' + w[2].toLowerCase() + ' de votre véhicule ' + (r.plate || '') + '.' + sign, r.phone || ''); } });
           });
         });
         rows.sort(function (x, y) { return y.day.localeCompare(x.day); }); draw();
@@ -137,7 +139,7 @@
                 var g = {}; items.forEach(function (x) { if (x.left > 0) { var c = x.company === 'SUNUS' ? 'SUNUS' : 'SA'; (g[c] = g[c] || []).push(x); } });
                 var cos = ['SA', 'SUNUS'].filter(function (c) { return g[c]; }); if (!cos.length) return a.toast('Ce client ne doit plus rien');
                 var one = function (c) { var d2 = g[c].reduce(function (t, x) { return t + x.left; }, 0), nm = c === 'SUNUS' ? 'SUNS Groupe' : 'Saloum Automobile';
-                  view(function () { return D.statement({ client: { name: name, phone: phone }, items: g[c], company: c }); }, 'Releve-' + name.replace(/[^\wÀ-ÿ]+/g, '-') + (cos.length > 1 ? '-' + nm.replace(/\s+/g, '-') : '') + '.pdf',
+                  view(function () { return D.statement({ client: { name: name, phone: phone }, items: g[c], company: c }); }, 'Relevé-' + name.replace(/[^\wÀ-ÿ]+/g, '-') + (cos.length > 1 ? '-' + nm.replace(/\s+/g, '-') : '') + '.pdf',
                     'Bonjour ' + name + ',\nVoici votre relevé de compte ' + nm + ' : il reste ' + a.fmt(d2) + ' F à payer.' + sign, /^221\d{9}$/.test(k) ? k : ''); };
                 if (cos.length === 1) return one(cos[0]);
                 a.sheet('<h2>Relevé de ' + esc(name) + '</h2><div class="muted small">Ce client doit aux deux sociétés : un relevé pour chacune.</div><div class="grid2f" style="margin-top:10px">' + cos.map(function (c) { return '<button class="btn' + (c === 'SA' ? '' : ' ghost') + '" data-co="' + c + '">' + (c === 'SA' ? 'Saloum Automobile' : 'SUNS Groupe') + '<br><small>' + a.fmt(g[c].reduce(function (t, x) { return t + x.left; }, 0)) + ' F</small></button>'; }).join('') + '</div>', function (el, close) {
