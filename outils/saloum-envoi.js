@@ -634,8 +634,8 @@ async function autoBatch(env, W, st, manual) {
   if (st.day !== t.day || st.finished) st = { day: t.day, startedAt: Date.now(), ok: 0, fail: 0, sent: 0, errs: [], done: [], tries: {}, verify: [], manual: !!manual };
   st.tries = st.tries || {}; st.verify = st.verify || [];
   const queue = (await autoQueue(env, W)).filter(c => /^221\d{9}$/.test(c.key) && st.done.indexOf(c.key) < 0);
-  /* Avec le relevé PDF : peu de clients par passage, car le plan gratuit du relais donne peu de calcul (réglable : W.perPass). */
-  const pdf = W.pdf !== false, part = queue.slice(0, Math.max(1, Math.min(40, +W.perPass || (pdf ? 3 : 40)))), writes = [], nowTs = new Date().toISOString();
+  /* 40 clients par passage (plan payant du relais depuis le 04/12/2026) : les 105 clients partent en 3 passages, vers 10 h 10 (réglable : W.perPass). */
+  const pdf = W.pdf !== false, part = queue.slice(0, Math.max(1, Math.min(40, +W.perPass || 40))), writes = [], nowTs = new Date().toISOString();
   let pay = null;
   if (pdf) { try { const tk = await saToken(env), sh = await fsGet('settings/shop', tk), pv = sh && sh.pay ? fsVal(sh.pay) : {}; pay = { wave: (pv.wave && pv.wave.number) || (sh && sh.wave && fsVal(sh.wave)) || '', om: pv.om && pv.om.number }; } catch (e) {} }
   let stop = false;
