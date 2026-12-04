@@ -1591,3 +1591,5 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .search>*:not(input):not(.gs-menu),.gs-in>*:not(input):not(.gs-menu){flex-shrink:0}
 .search .icon-btn.mic,.gs-in .icon-btn.mic{width:30px;height:30px;min-width:30px}
 .search{padding:0 6px 0 12px;gap:8px}
+/* Dans une page (case blanche), les petits boutons restent verts sur fond clair (le blanc est seulement pour la barre verte du haut). */
+.content .search .gs-flt:not(.on){background:#eef4ea;border-color:#d5e4cd;color:var(--vert)}
