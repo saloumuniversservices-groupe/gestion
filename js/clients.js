@@ -220,6 +220,8 @@
       return !g.every(function (k) { return g.every(function (j) { return j === k || (cl[k].dupOk || []).indexOf(j) >= 0; }); });
     });
   }
+  /* Payé en trop dans l'ancien logiciel (reste négatif) : c'est une avance du client, comme dans l'ancien logiciel. */
+  function advOf(c) { return ((c && c.hist) || []).reduce(function (t, h) { return t + Math.max(0, -(+h.r || 0)); }, 0); }
   function age(s) { var t = s.oldAt ? new Date(s.oldAt) : A().toDate(s.at); return t ? Math.floor((Date.now() - t) / 86400000) : 0; }
 
   // ---------- Liste des clients ----------
@@ -247,10 +249,11 @@
         var m = map[k] = map[k] || { key: k, name: s.client && s.client.name, phone: s.client && s.client.phone, due: 0, late: 0, n: 0 };
         m.due += s.left; m.n++; if (s.left > 0 && age(s) > 30) m.late += s.left;
       });
+      Object.keys(map).forEach(function (k) { map[k].adv = (docsOf[k] || []).reduce(function (t, c) { return t + advOf(c); }, 0); });
       var all = Object.keys(map).map(function (k) { return map[k]; });
-      var totalDue = all.reduce(function (t, m) { return t + m.due; }, 0), totalLate = all.reduce(function (t, m) { return t + m.late; }, 0);
+      var totalDue = all.reduce(function (t, m) { return t + m.due; }, 0), totalLate = all.reduce(function (t, m) { return t + m.late; }, 0), totalAdv = all.reduce(function (t, m) { return t + (m.adv || 0); }, 0);
       document.getElementById('cK').innerHTML =
-        '<div class="card kpi"><div class="t">Les clients me doivent</div><div class="v warn">' + a.fmt(totalDue) + ' F</div><div class="small muted">' + all.filter(function (m) { return m.due > 0; }).length + ' client(s)</div></div>' +
+        '<div class="card kpi"><div class="t">Les clients me doivent</div><div class="v warn">' + a.fmt(totalDue) + ' F</div><div class="small muted">' + all.filter(function (m) { return m.due > 0; }).length + ' client(s)' + (totalAdv > 0.5 ? ' · avances ' + a.fmt(Math.round(totalAdv)) + ' F · net ' + a.fmt(Math.round(totalDue - totalAdv)) + ' F' : '') + '</div></div>' +
         '<div class="card kpi"><div class="t">En retard (+30 jours)</div><div class="v' + (totalLate ? ' warn' : ' ok') + '">' + a.fmt(totalLate) + ' F</div><div class="small muted">à relancer</div></div>';
       var q = st.q.trim().toLowerCase(), qd = q.replace(/\D/g, '');
       var rows = all.filter(function (m) {
@@ -262,7 +265,7 @@
       document.getElementById('cCount').textContent = all.length + ' client' + (all.length > 1 ? 's' : '');
       el.innerHTML = rows.length ? rows.slice(0, st.shown).map(function (m) {
         return '<a class="item" href="#/clients/' + m.key + '"><span class="avatar">' + esc(String(m.name || '?').slice(0, 2).toUpperCase()) + '</span><div class="grow"><b class="ellipsis" style="display:block">' + esc(m.name || 'Sans nom') + '</b><span class="small muted">' + esc(prettyPhone(m.key)) + '</span>' + ((m.cars || []).length ? '<div class="cl-cars">' + m.cars.slice(0, 4).map(function (c) { return '<span>' + (c.plate ? '<b class="plate">' + esc(c.plate) + '</b> ' : '') + esc(c.desc || '') + '</span>'; }).join('') + (m.cars.length > 4 ? '<span>+' + (m.cars.length - 4) + '</span>' : '') + '</div>' : '') + '</div>' +
-          (m.due > 0 ? '<span class="badge ' + (m.late ? 'out' : 'warn') + '">doit ' + a.fmt(m.due) + ' F</span>' : '<span class="badge grey">à jour</span>') + '</a>';
+          (m.due - (m.adv || 0) > 0.5 ? '<span class="badge ' + (m.late ? 'out' : 'warn') + '">doit ' + a.fmt(Math.round(m.due - (m.adv || 0))) + ' F</span>' : (m.adv || 0) - m.due > 0.5 ? '<span class="badge">avance ' + a.fmt(Math.round(m.adv - m.due)) + ' F</span>' : '<span class="badge grey">à jour</span>') + '</a>';
       }).join('') : '<div class="empty">' + (all.length ? 'Aucun client pour ce choix.' : 'Aucun client pour le moment. Ils s\'ajoutent tout seuls avec les ventes à crédit, ou avec « Nouveau client ».') + '</div>';
       var mo = document.getElementById('cMore'); if (mo) { mo.innerHTML = rows.length > st.shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + a.fmt(rows.length - st.shown) + ' restants)</button>' : ''; var mb = document.getElementById('moreBtn'); if (mb) mb.onclick = function () { st.shown += 100; draw(); }; }
     };
@@ -355,7 +358,8 @@
         (due > 0 ? '<button class="btn sm ghost" data-paylink data-co="' + esc(coOne) + '" data-amount="' + due + '" data-ref="' + esc(open.map(function (s) { return s.no; }).join(', ').slice(0, 60)) + '" data-name="' + esc(name) + '" data-phone="' + esc(key) + '">Lien de paiement</button>' : '') +
         (due > 0 ? '<button class="btn sm" id="cSt">Envoyer le relevé</button>' : '') +
         (canPay() ? '<button class="btn sm ghost" id="cEd">Modifier</button>' : '') + '</div></div>' +
-        '<div class="grid4"><div class="card kpi"><div class="t">Me doit</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div><div class="small muted">' + open.length + ' facture(s) ouverte(s)</div></div>' +
+        '<div class="grid4"><div class="card kpi"><div class="t">Me doit</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div><div class="small muted">' + open.length + ' facture(s) ouverte(s)' + (advOf(info) > 0.5 ? ' · net ' + a.fmt(Math.round(due - advOf(info))) + ' F' : '') + '</div></div>' +
+        (advOf(info) > 0.5 ? '<div class="card kpi"><div class="t">Avance (payé en trop)</div><div class="v" style="color:#1f63c4">' + a.fmt(Math.round(advOf(info))) + ' F</div><div class="small muted">dans l\'ancien logiciel</div></div>' : '') +
         '<div class="card kpi"><div class="t">Achats au comptoir</div><div class="v">' + a.fmt(bought) + ' F</div><div class="small muted">' + sales.length + ' vente(s)</div></div>' +
         '<div class="card kpi"><div class="t">Commandes sur le site</div><div class="v">' + orders.length + '</div><div class="small muted">' + a.fmt(orders.reduce(function (t, o) { return t + (o.total || 0); }, 0)) + ' F</div></div></div>' +
         '<div class="card"><div class="card-h">Véhicules <span class="muted small">' + cars.length + '</span>' + (a.can(['atelier', 'comptable']) ? '<button class="btn sm ghost" id="cVAdd" type="button">Ajouter un véhicule</button>' : '') + '</div><div class="list">' + (cars.length ? cars.map(function (c) { var V = c.id ? vehs.filter(function (v) { return v.id === c.id; })[0] || {} : {}; var inner = '<span class="plate">' + esc(c.plate || '—') + '</span><span class="grow">' + esc(c.desc || '') + ([V.fuel, V.vin ? 'VIN ' + V.vin : '', V.driverName ? 'Chauffeur : ' + V.driverName + (V.driverPhone ? ' ' + V.driverPhone : '') : ''].filter(Boolean).length ? '<div class="small muted">' + esc([V.fuel, V.vin ? 'VIN ' + V.vin : '', V.driverName ? 'Chauffeur : ' + V.driverName + (V.driverPhone ? ' ' + V.driverPhone : '') : ''].filter(Boolean).join(' · ')) + '</div>' : '') + '</span>'; return c.id ? '<a class="item" href="#/atelier/vehicules/' + encodeURIComponent(c.id) + '">' + inner + '<span class="small">Voir ›</span></a>' : '<div class="item">' + inner + '</div>'; }).join('') : '<div class="empty">Aucun véhicule noté.</div>') + '</div>' +
