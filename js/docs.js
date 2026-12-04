@@ -158,7 +158,7 @@
 
   /* Facture : o = { no, title?, client:{name, phone}, info:[lignes], vehicle:{plate, model, km}?, sections:[{title, rows:[[désignation, qté×prix, montant, sous-ligne]]}], fee?, total, paid, mode, left } */
   function invoice(o) {
-    return base({ company: o.company, title: o.quote ? 'DEVIS' : 'FACTURE', no: o.no, dateLabel: o.date ? LONG(o.date) : null, badge: o.quote ? ['VALABLE ' + (o.validDays || 15) + ' JOURS', [110, 112, 118]] : o.left > 0 ? [o.paid > 0 ? 'ACOMPTE REÇU' : 'À PAYER', RED] : ['PAYÉE', GREEN] }).then(function (g) {
+    return base({ company: o.company, title: o.title || (o.quote ? 'DEVIS' : 'FACTURE'), no: o.no, dateLabel: o.date ? LONG(o.date) : null, badge: o.badge ? o.badge : o.quote ? ['VALABLE ' + (o.validDays || 15) + ' JOURS', [110, 112, 118]] : o.left > 0 ? [o.paid > 0 ? 'ACOMPTE REÇU' : 'À PAYER', RED] : ['PAYÉE', GREEN] }).then(function (g) {
       var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a, half = (W - 6) / 2;
       // Cadres du client et du véhicule : seules les lignes remplies s'affichent ; le cadre grandit s'il y a plus d'informations.
       var cl = [[o.client.name || (o.vehicle ? 'Client' : 'Client au comptoir'), true], [o.client.address || ''], [o.client.phone ? 'Tél. ' + o.client.phone : ''], [o.client.email || '']].concat((o.info || []).map(function (x) { return [x]; }));

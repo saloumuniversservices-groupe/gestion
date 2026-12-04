@@ -156,7 +156,7 @@
           '<div class="qty"><button class="icon-btn" data-m="' + i + '" aria-label="Moins">−</button><button class="qv" data-e="' + i + '" aria-label="Changer la quantité">' + a.fmt(it.qty) + '</button><button class="icon-btn" data-p="' + i + '" aria-label="Plus"' + (function () { var p = products.filter(function (x) { return x.id === it.pid; })[0], mx = p ? S().qtyAt(p, site()) : null; return mx !== null && it.qty + 1 > mx ? ' disabled title="Tout le stock est dans le panier"' : ''; })() + '>+</button></div>' +
           '<b class="lt">' + a.fmt(Math.round(it.qty * it.price)) + '</b><button type="button" class="x-btn btn-retirer" data-x="' + i + '" aria-label="Retirer ' + esc(it.name) + ' du panier" title="Retirer du panier">Retirer</button></div>';
       }).join('') : '<div class="empty">Touchez un produit pour l\'ajouter.</div>') + '</div>' +
-      (cart.length ? '<div class="item" style="display:flex;align-items:center;gap:10px"><b class="grow" style="flex:1">Total</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div><div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:8px"><button class="btn full" id="cPay">Encaisser</button><button class="btn ghost sm" id="cClear">Vider le panier</button></div>' : '');
+      (cart.length ? '<div class="item" style="display:flex;align-items:center;gap:10px"><b class="grow" style="flex:1">Total</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div><div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:8px"><button class="btn full" id="cPay">Encaisser</button><div class="row" style="gap:8px;justify-content:center"><button class="btn ghost sm" id="cSee" title="Voir la vente en PDF (A4), sans rien enregistrer">Voir en PDF</button><button class="btn ghost sm" id="cClear">Vider le panier</button></div></div>' : '');
     if (bar) bar.innerHTML = cart.length ? '<div class="grow"><div class="small muted">' + a.fmt(count()) + ' article' + (count() > 1 ? 's' : '') + '</div><b style="font-size:20px">' + a.fmt(t) + ' F</b></div><button class="btn ghost" id="cShow">Panier</button><button class="btn" id="cPay2">Encaisser</button>' : '';
     if (bar) bar.hidden = !cart.length;
     var on = function (sel, f) { el.querySelectorAll(sel).forEach(function (b) { b.onclick = f; }); };
@@ -167,8 +167,22 @@
     var pay = function () { paySheet(); };
     if (el.querySelector('#cPay')) el.querySelector('#cPay').onclick = pay;
     if (el.querySelector('#cClear')) el.querySelector('#cClear').onclick = function () { cart = []; drawCart(); };
+    /* Voir la vente en PDF A4 (comme la facture), sans rien enregistrer. On ferme l'aperçu et la vente est restée telle qu'on l'a laissée. */
+    if (el.querySelector('#cSee')) el.querySelector('#cSee').onclick = function () { previewPdf(); };
     if (bar && bar.querySelector('#cPay2')) bar.querySelector('#cPay2').onclick = pay;
     if (bar && bar.querySelector('#cShow')) bar.querySelector('#cShow').onclick = function () { document.getElementById('cCart').scrollIntoView({ behavior: 'smooth' }); };
+  }
+  function previewPdf() {
+    var a = A(), D = window.SU_DOCS; if (!D || !window.SU_FIND || !cart.length) return;
+    var act = SU_ACT_OF(cart.map(function (x) { return { cat: x.cat || '', qty: x.qty, price: x.price, kind: x.unit === 'service' ? 'mo' : '' }; }));
+    var K = coInfo(act === 'agro' ? 'SUNUS' : payCo, act), g = mainPK ? mainPK.get() : {}, c = g.client || {}, groups = {};
+    cart.forEach(function (it) { var k = it.unit === 'service' ? "Main d'œuvre" : (window.SU_IS_AGRO && window.SU_IS_AGRO(it.cat)) ? 'Produits' : 'Pièces'; (groups[k] = groups[k] || []).push([it.name, a.fmt(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), it.ref ? 'Réf. ' + it.ref : '']); });
+    var V = g.vehicle ? { plate: g.vehicle.plate, brand: g.vehicle.brand || '', model: g.vehicle.model || '', vin: g.vehicle.vin || '', fuel: g.vehicle.fuel || '' } : undefined;
+    window.SU_FIND.viewPdf(function () {
+      return D.invoice({ title: 'APERÇU DE LA VENTE', badge: ['PAS ENCORE PAYÉE', [110, 112, 118]], company: (window.SU_COS ? window.SU_COS()[K.co] : null) || undefined, tva: K.rate ? { rate: K.rate, amount: K.tva, ht: K.ht } : null, no: null, date: new Date(),
+        client: { name: c.name || '', phone: c.phone || '', address: c.address || '', email: c.email || '' }, vehicle: V,
+        sections: ['Pièces', 'Produits', "Main d'œuvre"].filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), fee: 0, total: K.ttc, paid: 0, left: K.ttc });
+    }, 'Apercu-vente.pdf', '', '');
   }
   function qtySheet(i) {
     var a = A(), it = cart[i];
