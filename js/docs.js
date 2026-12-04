@@ -247,17 +247,15 @@
       }
       // Anciennes factures pas encore payées, ajoutées toutes seules
       var pl = prev.reduce(function (t, x) { return t + x.left; }, 0);
-      g.font('bold', 9.5, INK); g.txt(doc.splitTextToSize(g.T('Vous avez aussi ' + prev.length + ' ancienne' + (prev.length > 1 ? 's' : '') + ' facture' + (prev.length > 1 ? 's' : '') + ' pas encore payée' + (prev.length > 1 ? 's' : '') + ' : ' + g.F(pl) + '. Le détail suit.'), bx - L - 10), L, y + 7);
+      g.font('bold', 9.5, INK); g.txt(doc.splitTextToSize(g.T('Vous avez aussi ' + prev.length + ' ancienne' + (prev.length > 1 ? 's' : '') + ' facture' + (prev.length > 1 ? 's' : '') + ' pas encore payée' + (prev.length > 1 ? 's' : '') + ' : ' + g.F(pl) + '. Le détail est dans votre relevé de compte.'), bx - L - 10), L, y + 7);
       // Le vrai total du jour, visible dès la première page
       g.col('setFillColor', INK); doc.roundedRect(L, y + 17, bx - L - 8, 15, 2.5, 2.5, 'F');
       g.font('normal', 8.5, [205, 205, 210]); g.txt('Total à payer aujourd\'hui, avec les anciennes factures', L + 4, y + 22.5);
       g.font('bold', 13, WHITE); g.txt(g.F(o.left + pl), L + 4, y + 29);
-      g.y = Math.max(yb + 26, y + 41); g.deep = true;
-      g.room(26, null, 268);
-      var t2 = 'ANCIENNES FACTURES PAS ENCORE PAYÉES'; g.font('bold', 10, g.ACC); g.txt(t2, L, g.y); g.col('setDrawColor', g.ACC); doc.setLineWidth(0.4); doc.line(L, g.y + 1.5, L + doc.getTextWidth(g.T(t2)), g.y + 1.5); g.y += 9;
-      prev.forEach(function (x) { g.openBlock(x); });
+      /* Sur la facture, seulement les totaux des anciennes factures (demande de Mandiaye) : le détail de chacune est dans le relevé de compte. */
+      g.y = Math.max(yb + 26, y + 41);
       // Total à payer ce jour-là
-      g.deep = false; g.room(36);
+      g.room(36);
       var y2 = g.y, bx2 = 112, bw2 = R - bx2, tot = o.left + pl;
       g.col('setFillColor', SOFT); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(bx2, y2, bw2, 14, 2.5, 2.5, 'FD');
       g.font('normal', 9.3, MID); g.txt('Reste sur la facture ' + o.no, bx2 + 5, y2 + 6); g.font('bold', 9.8, INK); g.txt(g.F(o.left), R - 5, y2 + 6, { align: 'right' });
@@ -276,7 +274,7 @@
     var open = o.items.filter(function (x) { return x.left > 0; });
     var totalLeft = open.reduce(function (t, x) { return t + x.left; }, 0);
     var ref = 'Relevé ' + new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()).replace(/-/g, '');
-    return base({ company: o.company && window.SU_COS ? window.SU_COS()[o.company] : undefined, title: o.detail ? 'RELEVÉ DÉTAILLÉ' : 'RELEVÉ DE CRÉANCES', no: null, dateLabel: 'au ' + LONG(new Date()), badge: open.length ? [open.length + ' facture' + (open.length > 1 ? 's' : '') + ' à payer', RED] : ['À JOUR', GREEN] }).then(function (g) {
+    return base({ company: o.company && window.SU_COS ? window.SU_COS()[o.company] : undefined, title: 'RELEVÉ DE CRÉANCES', no: null, dateLabel: 'au ' + LONG(new Date()), badge: open.length ? [open.length + ' facture' + (open.length > 1 ? 's' : '') + ' à payer', RED] : ['À JOUR', GREEN] }).then(function (g) {
       var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a;
       g.card(L, W, 'Client', [[o.client.name || 'Client', true], [o.client.phone ? 'Tél. ' + o.client.phone : ''], [o.client.vehicle || '']]);
       g.y += 36;
@@ -284,22 +282,8 @@
         g.font('bold', 13, GREEN); g.txt('Aucun reste à payer. Merci de votre confiance !', L, g.y); g.y += 10;
         return g.finish(ref);
       }
-      /* Deux modèles : le relevé court (une ligne par facture, envoyé avec les rappels) et le relevé détaillé (o.detail : chaque article
-         et chaque paiement, pour le client qui conteste). */
-      var cQ = 140, cM = R - 3, cD = 62, cJ = 92, cT = 132, cP = 163;
-      if (o.detail) open.forEach(function (x) { g.openBlock(x); });
-      else {
-      var th = function () { g.col('setFillColor', INK); doc.roundedRect(L, g.y - 5, W, 8, 1.5, 1.5, 'F'); g.font('bold', 8.5, WHITE); g.txt('Facture', L + 4, g.y); g.txt('Date', cD, g.y); g.txt('Retard', cJ, g.y); g.txt('Total', cT, g.y, { align: 'right' }); g.txt('Déjà payé', cP, g.y, { align: 'right' }); g.txt('Reste à payer', cM, g.y, { align: 'right' }); g.y += 8; };
-      th();
-      open.forEach(function (x, k) {
-        g.room(7, th); if (k % 2 === 0) { g.col('setFillColor', SOFT); doc.rect(L, g.y - 4.6, W, 7, 'F'); }
-        g.font('bold', 9.3, INK); g.txt(x.no || '-', L + 4, g.y); g.font('normal', 9.3, INK); g.txt(SHORT(x.date), cD, g.y);
-        g.font('normal', 8.5, x.days > 30 ? g.ACC : MID); g.txt(x.days <= 0 ? "aujourd'hui" : x.days + ' j', cJ, g.y);
-        g.font('normal', 9.3, INK); g.txt(g.F(x.total), cT, g.y, { align: 'right' }); g.font('normal', 9.3, GREEN); g.txt(g.F(x.total - x.left), cP, g.y, { align: 'right' }); g.font('bold', 9.5, g.ACC); g.txt(g.F(x.left), cM, g.y, { align: 'right' });
-        g.y += 7;
-      });
-      g.y += 4;
-      }
+      var cQ = 140, cM = R - 3;
+      open.forEach(function (x) { g.openBlock(x); });
       // Récapitulatif
       var totalInv = open.reduce(function (t, x) { return t + x.total; }, 0), paidSum = totalInv - totalLeft;
       var ag = [[0, 30, 'Moins de 30 jours'], [31, 90, '1 à 3 mois'], [91, 99999, 'Plus de 3 mois']].map(function (b) { return [b[2], open.filter(function (x) { return x.days >= b[0] && x.days <= b[1]; }).reduce(function (t, x) { return t + x.left; }, 0)]; }).filter(function (b) { return b[1] > 0; });
@@ -311,9 +295,8 @@
       g.col('setFillColor', g.ACC); doc.roundedRect(bx, y + 17, bw, 12, 2.5, 2.5, 'F');
       g.font('bold', 10.5, WHITE); g.txt('Total à payer aujourd\'hui', bx + 5, y + 24.6); g.font('bold', 13, WHITE); g.txt(g.F(totalLeft), R - 5, y + 24.8, { align: 'right' });
       g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 6);
-      g.font('bold', 10, INK); g.txt('Factures à payer : ' + open.length, L, y + 12.5);
-      g.font('normal', 8.8, MID); g.txt(doc.splitTextToSize(g.T('Ce relevé reprend vos factures pas encore réglées à ce jour.'), bx - L - 10), L, y + 18);
-      var ya = y + 18 + 2 * 3.8 + 3;
+      g.font('normal', 8.8, MID); g.txt(doc.splitTextToSize(g.T('Ce relevé reprend vos factures pas encore réglées à ce jour.'), bx - L - 10), L, y + 12);
+      var ya = y + 12 + 2 * 3.8 + 3;
       if (ag.length > 1) ag.forEach(function (b) { g.font('normal', 8.4, MID); g.txt(b[0], L, ya); g.font('bold', 8.6, INK); g.txt(g.F(b[1]), bx - 12, ya, { align: 'right' }); ya += 4.4; });
       /* Dessous, sur toute la largeur et aligné à gauche : comment payer. */
       g.font('normal', 8.8, MID); var pt = doc.splitTextToSize(g.T(g.payText()), W); g.y = Math.max(y + 33, ya + 1); g.txt(pt, L, g.y); g.y += pt.length * 3.9 + 1;

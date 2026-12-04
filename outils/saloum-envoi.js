@@ -490,19 +490,30 @@ function pdfStatement(co, client, items, pay) {
   g.y += 36;
   if (!open.length) { doc.font('bold', 13, GREEN); doc.text('Aucun reste à payer. Merci de votre confiance !', L, g.y); g.y += 10; }
   else {
-    /* Une ligne par facture, sans les articles (demande de Mandiaye) : même tableau que statement() dans js/docs.js. */
-    const cM = R - 3, cD = 62, cJ = 92, cT = 132, cP = 163;
-    const th = () => { doc.rrect(L, g.y - 5, W, 8, 1.5, INK); doc.font('bold', 8.5, WHITE); doc.text('Facture', L + 4, g.y); doc.text('Date', cD, g.y); doc.text('Retard', cJ, g.y); doc.text('Total', cT, g.y, { align: 'right' }); doc.text('Déjà payé', cP, g.y, { align: 'right' }); doc.text('Reste à payer', cM, g.y, { align: 'right' }); g.y += 8; };
-    th();
-    open.forEach((x, k) => {
-      if (g.y + 7 > 268) { doc.addPage(); band(); g.y = 18; th(); }
-      if (k % 2 === 0) doc.rect(L, g.y - 4.6, W, 7, SOFT);
-      doc.font('bold', 9.3, INK); doc.text(x.no || '-', L + 4, g.y); doc.font('normal', 9.3, INK); doc.text(SHORT(x.date), cD, g.y);
-      doc.font('normal', 8.5, x.days > 30 ? ACC : MID); doc.text(x.days <= 0 ? "aujourd'hui" : x.days + ' j', cJ, g.y);
-      doc.font('normal', 9.3, INK); doc.text(F(x.total), cT, g.y, { align: 'right' }); doc.font('normal', 9.3, GREEN); doc.text(F(x.total - x.left), cP, g.y, { align: 'right' }); doc.font('bold', 9.5, ACC); doc.text(F(x.left), cM, g.y, { align: 'right' });
-      g.y += 7;
+    const cQ = 140, cM = R - 3;
+    open.forEach(x => {
+      const need = 18 + (x.lines.length || 1) * 6 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5 + 14; room(Math.min(need, 34));
+      doc.rrect(L, g.y - 5.5, W, 9, 1.5, INK); doc.font('bold', 9, WHITE); doc.text('Facture ' + x.no + '  ·  ' + SHORT(x.date), L + 4, g.y);
+      const dl = x.days <= 0 ? "aujourd'hui" : x.days === 1 ? '1 jour' : x.days + ' jours';
+      doc.font('bold', 8, WHITE); const bw = doc.width(dl) + 7; doc.rrect(R - bw - 2, g.y - 4, bw, 6, 3, x.days > 30 ? ACC : [110, 112, 118]); doc.text(dl, R - 2 - bw / 2, g.y, { align: 'center' });
+      g.y += 8;
+      if (x.legacy) { doc.font('italic', 9, MID); doc.text('Aucun article enregistré pour cette facture', L + 4, g.y); g.y += 6; }
+      else x.lines.forEach((l, k2) => {
+        doc.font('normal', 9.3, INK); const ls = doc.split(l[0], cQ - L - 40), h = ls.length * 4.3 + 2;
+        room(h); if (k2 % 2 === 0) doc.rect(L, g.y - 4.2, W, h, SOFT);
+        doc.font('normal', 9.3, INK); doc.text(ls, L + 4, g.y); doc.font('normal', 8.8, MID); doc.text(l[1] || '', cQ, g.y, { align: 'right' }); doc.font('normal', 9.3, INK); doc.text((l[2] < 0 ? '- ' : '') + F(Math.abs(l[2])), cM, g.y, { align: 'right' });
+        g.y += h;
+      });
+      room(12 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5);
+      doc.line(L, g.y - 1.5, R, g.y - 1.5, LINE, 0.3); g.y += 3;
+      doc.font('normal', 9.3, MID); doc.text('Total de la facture', L + 4, g.y); doc.font('bold', 9.8, INK); doc.text(F(x.total), cM, g.y, { align: 'right' }); g.y += 4.5;
+      doc.font('normal', 9, GREEN);
+      if (x.paidBefore) { doc.text('Déjà payé', L + 4, g.y); doc.text('- ' + F(x.paidBefore), cM, g.y, { align: 'right' }); g.y += 4.5; }
+      x.pays.forEach(p => { doc.text('Payé le ' + SHORT(p[0]) + (p[1] ? ' · ' + p[1] : ''), L + 4, g.y); doc.text('- ' + F(p[2]), cM, g.y, { align: 'right' }); g.y += 4.5; });
+      doc.rect(L, g.y - 4, W, 7, ACC.map(c => Math.round(255 - (255 - c) * 0.1)));
+      doc.font('bold', 9.8, ACC); doc.text('Reste sur cette facture', L + 4, g.y + 0.6); doc.text(F(x.left), cM, g.y + 0.6, { align: 'right' });
+      g.y += 8.5;
     });
-    g.y += 4;
     // Récapitulatif
     const totalInv = open.reduce((t, x) => t + x.total, 0), paidSum = totalInv - totalLeft;
     const ag = [[0, 30, 'Moins de 30 jours'], [31, 90, '1 à 3 mois'], [91, 99999, 'Plus de 3 mois']].map(b => [b[2], open.filter(x => x.days >= b[0] && x.days <= b[1]).reduce((t, x) => t + x.left, 0)]).filter(b => b[1] > 0);
@@ -513,9 +524,8 @@ function pdfStatement(co, client, items, pay) {
     doc.rrect(bx, y0 + 17, bwr, 12, 2.5, ACC);
     doc.font('bold', 10.5, WHITE); doc.text('Total à payer aujourd\'hui', bx + 5, y0 + 24.6); doc.font('bold', 13, WHITE); doc.text(F(totalLeft), R - 5, y0 + 24.8, { align: 'right' });
     doc.font('bold', 12, INK); doc.text('Merci de votre confiance !', L, y0 + 6);
-    doc.font('bold', 10, INK); doc.text('Factures à payer : ' + open.length, L, y0 + 12.5);
-    doc.font('normal', 8.8, MID); doc.text(doc.split('Ce relevé reprend vos factures pas encore réglées à ce jour.', bx - L - 10), L, y0 + 18);
-    let ya = y0 + 18 + 2 * 3.8 + 3;
+    doc.font('normal', 8.8, MID); doc.text(doc.split('Ce relevé reprend vos factures pas encore réglées à ce jour.', bx - L - 10), L, y0 + 12);
+    let ya = y0 + 12 + 2 * 3.8 + 3;
     if (ag.length > 1) ag.forEach(b => { doc.font('normal', 8.4, MID); doc.text(b[0], L, ya); doc.font('bold', 8.6, INK); doc.text(F(b[1]), bx - 12, ya, { align: 'right' }); ya += 4.4; });
     const w = (pay && pay.wave) || '77 948 36 90', o = pay && pay.om;
     const pt = 'Paiement en espèces, ou à distance par Wave' + (o && o !== w ? ' au ' + w + ' ou Orange Money au ' + o : ' ou Orange Money au ' + w) + ', avec votre nom en motif. Pour toute question : ' + CO.contacts.map(c => c[0] + ' ' + c[1]).join(' ou ') + '. Sur WhatsApp : ' + PDF_WA + '.';
@@ -1648,11 +1658,11 @@ async function contestCheck(env, m, n, phoneId, C, covered) {
   await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [
     { update: { name: P + '/clients/' + n, fields: { relanceStop: { booleanValue: true }, relanceStopAt: { integerValue: String(now) }, relanceStopWhy: { stringValue: 'contestation' }, contestText: { stringValue: String(m.text).slice(0, 500) }, contestSummary: { stringValue: resume } } }, updateMask: { fieldPaths: ['relanceStop', 'relanceStopAt', 'relanceStopWhy', 'contestText', 'contestSummary'] } },
     { update: { name: P + '/journal/contest-' + n + '-' + now, fields: { type: { stringValue: 'relance' }, text: { stringValue: ('Contestation de ' + who + ' (+' + n + ') après un rappel : ' + resume + ' · ' + detail).slice(0, 300) }, by: { stringValue: 'assistant' }, byName: { stringValue: 'Assistant WhatsApp' }, at: { timestampValue: nowTs } } } }] }) });
-  const title = 'Contestation : ' + who + ' (' + D.dueTotal + ')', body = resume + ' — Message : « ' + String(m.text).slice(0, 120) + ' » — ' + detail + ' Relances arrêtées pour ce client jusqu\'à votre vérification. Pour lui répondre : sa fiche › Relevé de compte › Envoyer › Relevé détaillé.';
+  const title = 'Contestation : ' + who + ' (' + D.dueTotal + ')', body = resume + ' — Message : « ' + String(m.text).slice(0, 120) + ' » — ' + detail + ' Relances arrêtées pour ce client jusqu\'à votre vérification (fiche du client).';
   await aiBoss(env, { boss: true }, title, body.slice(0, 400));
   await aiPend(env, n, { at: now, name: who, title, body: body.slice(0, 700), open: aiOpen(C), urgent: false });
   /* Aussi sur le WhatsApp de Mandiaye, avec tout le détail. */
-  try { await aiTaskNew(env, C, { kind: 'conteste', title: 'Contestation de ' + who, preview: 'Client : ' + who + ' (+' + n + ')\nCe qu\'il conteste : ' + resume + '\nSon message : « ' + String(m.text).slice(0, 300) + ' »\n\n' + detail.replace(/\. /g, '.\n') + '\n\nLes relances automatiques sont arrêtées pour ce client. Vérifiez son compte, envoyez-lui le relevé détaillé (sa fiche › Relevé de compte › Envoyer › Relevé détaillé), puis reprenez les relances depuis sa fiche.', ok: 'noter la contestation comme vue', payload: { key: n } }); } catch (e) {}
+  try { await aiTaskNew(env, C, { kind: 'conteste', title: 'Contestation de ' + who, preview: 'Client : ' + who + ' (+' + n + ')\nCe qu\'il conteste : ' + resume + '\nSon message : « ' + String(m.text).slice(0, 300) + ' »\n\n' + detail.replace(/\. /g, '.\n') + '\n\nLes relances automatiques sont arrêtées pour ce client. Vérifiez son compte, puis reprenez-les depuis sa fiche dans le logiciel.', ok: 'noter la contestation comme vue', payload: { key: n } }); } catch (e) {}
   /* L'assistant n'est pas encore ouvert à ce client : il répond quand même une phrase polie, pour qu'il sache que c'est transmis. */
   if (!covered && phoneId) await aiSend(env, phoneId, n, 'Merci pour votre message. Je le transmets tout de suite à Mandiaye, notre gérant : il vérifie votre compte et vous répond très vite.' + AI_SIGN);
   return true;
