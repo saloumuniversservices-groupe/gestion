@@ -66,12 +66,13 @@
         Promise.all(years.map(function (y) { return one(O.doc('legacy-' + y)); })), one(O.doc('legacyStats')),
         all(db.collection('sales').where('day', '>=', '2020-01-01')), all(db.collection('payments')), all(db.collection('returns')),
         all(db.collection('purchases')), all(db.collection('supplierPayments')), all(db.collection('expenses')),
-        all(SU_DATA.products), all(SU_DATA.priv), all(SU_DATA.imports), one(O.doc('legacy-wh')).catch(function () { return null; }), window.SU_CORP ? window.SU_CORP.load().catch(function () { return null; }) : null, window.SU_PAY ? window.SU_PAY.load().catch(function () { return null; }) : null
+        all(SU_DATA.products), all(SU_DATA.priv), all(SU_DATA.imports), one(O.doc('legacy-wh')).catch(function () { return null; }), window.SU_CORP ? window.SU_CORP.load().catch(function () { return null; }) : null, window.SU_PAY ? window.SU_PAY.load().catch(function () { return null; }) : null,
+        all(db.collection('sales').where('pay', '==', 'credit'))
       ]).then(function (r) {
         var days = {};
         r[0].forEach(function (y) { if (y && y.days) Object.keys(y.days).forEach(function (k) { days[k] = y.days[k]; }); });
         if (!Object.keys(days).length && r[1] && r[1].days) days = r[1].days; // ancienne copie (sans les détails)
-        D = { meta: meta || (r[1] ? { upTo: r[1].upTo } : {}), days: days, sales: r[2].filter(function (s) { return !s.legacy && s.status !== 'annulee'; }), legacy: r[2].filter(function (s) { return s.legacy && s.status !== 'annulee' && s.pay === 'credit'; }), payments: r[3], returns: r[4],
+        D = { meta: meta || (r[1] ? { upTo: r[1].upTo } : {}), days: days, sales: r[2].filter(function (s) { return !s.legacy && s.status !== 'annulee'; }), legacy: (r[14] || []).filter(function (s) { return s.legacy && s.status !== 'annulee'; }).map(function (s) { s.day = s.oldAt ? key(new Date(s.oldAt)) : s.day; return s; }), payments: r[3], returns: r[4],
           purchases: r[5].filter(function (p) { return !/^saau-/.test(p.id) && p.status !== 'annulee'; }), spay: r[6], expenses: r[7].filter(function (x) { return x.status !== 'annulee' && !x.legacy; }).concat(r[12] ? window.SU_CORP.expenses(r[12]) : []).concat(r[13] ? window.SU_PAY.expenses(r[13]) : []),
           products: r[8].filter(function (p) { return !p.hasVariants; }), allProducts: r[8], priv: r[9], opening: r[10], wh: r[11] || null, ld: {} };
         fifo(D); DAt = Date.now(); return D;
