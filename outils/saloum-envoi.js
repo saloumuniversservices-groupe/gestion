@@ -635,7 +635,9 @@ async function autoQueue(env, W) {
 const AUTO_KEY = 'wa-auto/etat.json';
 async function autoState(env) { const o = await env.MEDIA.get(AUTO_KEY); if (!o) return {}; try { return JSON.parse(await o.text()); } catch (e) { return {}; } }
 function dakarNow() { const d = new Date(); return { day: d.toISOString().slice(0, 10), wd: d.getUTCDay(), dom: d.getUTCDate(), hour: d.getUTCHours() }; } // Dakar est à l'heure universelle, sans changement d'heure
-function autoDue(W, t) { return !!W.on && !!W.phoneId && ((W.days || []).indexOf(t.wd) >= 0 || (W.dates || []).indexOf(t.dom) >= 0) && t.hour >= (+W.hour || 0) && t.hour < 22; }
+/* L'envoi du jour ne démarre qu'entre l'heure choisie et 3 heures après (ex. 10 h – 13 h) : jamais de rappels le soir ;
+   un envoi déjà commencé continue jusqu'au bout. */
+function autoDue(W, t) { const h0 = +W.hour || 0; return !!W.on && !!W.phoneId && ((W.days || []).indexOf(t.wd) >= 0 || (W.dates || []).indexOf(t.dom) >= 0) && t.hour >= h0 && t.hour < Math.min(22, h0 + 3); }
 /* Un paquet d'envois (40 au plus par passage, pour rester sous les limites du relais). Le passage suivant, 5 minutes après, continue. */
 async function autoBatch(env, W, st, manual) {
   const t = dakarNow();
