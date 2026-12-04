@@ -115,7 +115,7 @@
   function hitsOf(k, raw, wide) {
     var a = A(), esc = a.esc, fmt = a.fmt, q = low(raw), n = norm(raw), d = dig(raw), out = [], has = function (t) { return low(t).indexOf(q) >= 0; };
     /* Une date écrite (ex. 04/12/2026, décembre 2026) : tout ce qui a une date ce jour-là ou ce mois-là. */
-    var qr = qDate(raw); if (qr) { has = function () { return true; }; wide = true; }
+    var qr = qDate(raw); if (qr) { if (['f', 'd', 'r'].indexOf(k) < 0) return []; has = function () { return true; }; wide = true; }
     var phoneHit = function (p) { return d.length >= 4 && d.length >= raw.replace(/[\s.+-]/g, '').length - 1 && dig(p).indexOf(d) >= 0; };
     var cLink = function (id) { return '#/clients/' + encodeURIComponent(id); }, vLink = function (id) { return '#/atelier/vehicules/' + encodeURIComponent(id); };
     if (k === 'c') {
