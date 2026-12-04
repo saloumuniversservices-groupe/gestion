@@ -94,7 +94,10 @@
     var P = r.P || [];
     if (P.length) h += '<div class="card"><div class="card-h">Paiements <span class="muted small">' + P.length + '</span></div><div class="list">' + P.map(function (p) { return '<div class="item"><span class="grow">' + esc(fr(p.date)) + ' · ' + esc(METH[p.payment_method] || p.payment_method || '') + '<div class="small muted">' + esc(p.Ref || '') + (p.account_name && p.account_name !== 'N/D' ? ' · ' + esc(p.account_name) : '') + (p.user_name ? ' · ' + esc(p.user_name) : '') + '</div></span><b>' + F(p.montant) + '</b></div>'; }).join('') + '</div></div>';
     if (r.note || r.notes) h += '<div class="note small" style="margin-top:10px">Note : ' + esc(r.note || r.notes) + '</div>';
-    a.sheet(h + '<button class="btn ghost full" id="oOk" style="margin-top:10px">Fermer</button>', function (el, close) { el.querySelector('#oOk').onclick = close;
+    var canE = kind === 'sales' && window.SU_FACTEDIT && window.SU_FACTEDIT.can() && r.Ref && !r._native;
+    if ((r._edits || []).length) h += '<div class="small muted" style="margin-top:6px">Modifiée ' + r._edits.length + ' fois · dernière : ' + esc(r._edits[r._edits.length - 1].byName || '') + ' (' + esc(r._edits[r._edits.length - 1].why || '') + ')</div>';
+    a.sheet(h + (canE ? '<button class="btn ghost full" id="oEd" style="margin-top:10px">Modifier la facture</button>' : '') + '<button class="btn ghost full" id="oOk" style="margin-top:10px">Fermer</button>', function (el, close) { el.querySelector('#oOk').onclick = close;
+      var ed = el.querySelector('#oEd'); if (ed) ed.onclick = function () { close(); window.SU_FACTEDIT.editOld(r); };
       if (FD) { var C = window.SU_COMPANY || {}; FD.bindDocBar(el, function () { return FD.oldPdf(r); }, 'Facture-' + String(r.Ref || 'vente').replace(/[^\w-]+/g, '_') + '.pdf', 'Bonjour' + (who ? ' ' + who : '') + ', voici votre facture ' + (r.Ref || '') + ' (' + a.fmt(+r.GrandTotal || 0) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe'), tel); }
     });
   }
@@ -105,7 +108,9 @@
   }
   function L(r) { return (r.L || []).length; }
 
-  window.SU_OLD = { index: index, month: month, newPays: newPays, rows: rows, sheet: sheet, rowHTML: rowHTML, KIND: KIND, F: F };
+  /* Après une modification d'une ancienne facture : on relit les mois et l'index. */
+  function clear() { cache = {}; idxP = null; npP = null; }
+  window.SU_OLD = { index: index, month: month, newPays: newPays, rows: rows, sheet: sheet, rowHTML: rowHTML, KIND: KIND, F: F, clear: clear };
 
   // ---------- La page « Ancien logiciel » : les mêmes listes et les mêmes colonnes que dans l'ancien ----------
   var st = function (v) { return STAT[v] || v || ''; }, M$ = function (v) { return v == null || v === '' ? '' : F(v); }, D$ = function (r) { return fr(r.date) + (String(r.date || '').length > 10 ? ' ' + String(r.date).slice(11, 16) : ''); };

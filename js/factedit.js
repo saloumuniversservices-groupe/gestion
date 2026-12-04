@@ -121,5 +121,156 @@
         });
     }).catch(function (e) { a.toast('Lecture impossible (' + (e.code || 'erreur') + ')'); });
   }
-  window.SU_FACTEDIT = { can: can, editSale: editSale };
+
+  /* ---------- Factures de l'ancien logiciel ----------
+     Une ancienne facture est rangée à plusieurs endroits ; la modification les corrige TOUS ensemble (une seule écriture) :
+     1. l'archive du mois (ownerData/old-sales-AAAA-MM) et son index (nombre et total du mois) ;
+     2. les chiffres par jour du tableau de bord (ownerData/legacy-AAAA, et legacy-wh pour les autres entrepôts) ;
+     3. la copie « à crédit » (sales/saau-<Ref>) qui sert aux dettes des Clients et du tableau de bord ;
+     4. l'historique du client (clients/<téléphone>.hist) ;
+     5. le stock des pièces (produit sa-<code>), avec un mouvement « correction ».
+     Ainsi la page Toutes les ventes, le tableau de bord, la page Clients et la fiche du client gardent le même chiffre. */
+  var SITE_OF = { '3': 'SA BISNESS', '4': 'SA-MBOW-BABACAR' };
+  var OLDPM = { especes: 'Cash', wave: 'WAVE', om: 'Orange Money', cheque: 'cheque', virement: 'bank transfer' };
+  function frDay(k) { return k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4); }
+  function rowTot(r) { return +r.GrandTotal || 0; }
+  /* Ce qu'une facture ajoute aux chiffres de son jour. */
+  function contrib(r, cost) {
+    var tot = rowTot(r), c = 0, pd = {}, cu = {};
+    (r.L || []).forEach(function (l) { var q = num(l.quantity), t = l.total != null ? num(l.total) : q * num(l.pu); if (l.code) { var x = pd[l.code] = pd[l.code] || [1, 0, 0]; x[1] += q; x[2] += t; c += q * (cost[l.code] || 0); } });
+    cu[r.client_name || 'walk-in-customer'] = [1, tot];
+    return { v: tot, f: 1, p: tot - c, c: c, dv: +r.due || 0, pd: pd, cu: cu };
+  }
+  function applyDay(days, k, x, sg) {
+    var d = days[k] = days[k] || {}; ['v', 'f', 'p', 'c', 'dv'].forEach(function (f) { d[f] = Math.round(((+d[f] || 0) + sg * x[f]) * 100) / 100; });
+    ['pd', 'cu'].forEach(function (g) { d[g] = d[g] || {}; Object.keys(x[g]).forEach(function (n) { var v = (d[g][n] || x[g][n].map(function () { return 0; })).map(function (a0, i) { return Math.round((a0 + sg * x[g][n][i]) * 1000) / 1000; }); if (v[0] > 0) d[g][n] = v; else delete d[g][n]; }); });
+  }
+  function payDay(days, k, method, amt) { if (!amt) return; var d = days[k] = days[k] || {}; d.pm = d.pm || {}; d.pm[method] = Math.round(((+d.pm[method] || 0) + amt) * 100) / 100; if (!(d.pm[method] > 0.01)) delete d.pm[method]; d.pr = (+d.pr || 0) + amt; }
+
+  function editOld(r0) {
+    var a = A(), esc = a.esc, db = a.db, O = db.collection('ownerData'); if (!can()) return a.toast('Seul le gérant (ou une personne de confiance) peut modifier une facture');
+    var ref = r0.Ref, ym0 = String(r0.date || '').slice(0, 7), C = window.SU_CLIENTS || {}, keyOf = C.keyOf || function (x) { return String(x || '').replace(/\D/g, ''); };
+    a.toast('Ouverture de la facture ' + ref + '…');
+    Promise.all([O.doc('old-sales-' + ym0).get(), db.collection('sales').doc('saau-' + ref).get(), db.collection('payments').where('saleId', '==', 'saau-' + ref).get()]).then(function (res) {
+      var raw = ((res[0].exists && res[0].data().list) || []).filter(function (x) { return x.Ref === ref; })[0]; if (!raw) return a.toast('Facture introuvable dans l\'archive');
+      var sd = res[1].exists ? res[1].data() : null, pays = []; res[2].forEach(function (d) { var p = d.data(); p.id = d.id; pays.push(p); });
+      var lines = (raw.L || []).map(function (l) { return { code: l.code || '', name: l.name || '', unit: l.unit || '', quantity: num(l.quantity), pu: Math.round(num(l.pu)), pid: l.pid || '' }; });
+      var day0 = String(raw.date || '').slice(0, 10), time0 = String(raw.date || '').slice(10);
+      a.sheet('<h2>Modifier la facture ' + esc(ref) + '</h2><div class="small muted">Facture de l\'ancien logiciel. La modification corrige ensemble : Toutes les ventes, le tableau de bord, les dettes des Clients, la fiche du client et le stock. L\'avant et l\'après sont gardés.</div>' +
+        '<div class="label">Client</div><div class="grid2f"><label class="field"><span>Nom</span><input class="input" id="oCn" maxlength="80" value="' + esc(raw.client_name || '') + '"></label><label class="field"><span>Téléphone</span><input class="input" id="oCp" inputmode="tel" maxlength="25" value="' + esc(raw.client_tele || '') + '"></label></div>' +
+        '<label class="field"><span>Date de la facture</span><input class="input" id="oD" type="date" value="' + esc(day0) + '"></label>' +
+        '<div class="label">Articles</div><div class="card list" id="oL"></div><label class="search" style="margin-top:6px">' + a.I.search + '<input id="oQ" type="search" autocomplete="off" placeholder="Ajouter une pièce ou un service"></label><div class="card list" id="oR" hidden></div>' +
+        '<div class="grid2f"><label class="field"><span>Remise (F)</span><input class="input" id="oDi" type="number" inputmode="numeric" min="0" value="' + Math.round(num(raw.discount)) + '"></label><label class="field"><span>Livraison (F)</span><input class="input" id="oSh" type="number" inputmode="numeric" min="0" value="' + Math.round(num(raw.shipping)) + '"></label></div>' +
+        '<div class="card list" id="oT"></div>' +
+        '<div class="label">Paiement</div><div class="grid2f"><label class="field"><span>Payé dans l\'ancien logiciel (F)</span><input class="input" id="oPd" type="number" inputmode="numeric" min="0" value="' + Math.round(num(raw.paid_amount)) + '"></label>' +
+        '<label class="field"><span>Mode (pour la différence)</span><select class="input" id="oPm">' + ['especes', 'wave', 'om', 'cheque', 'virement'].map(function (k) { return '<option value="' + k + '">' + PAYN[k] + '</option>'; }).join('') + '</select></label></div>' +
+        (pays.length ? '<div class="label">Payé ensuite dans le nouveau logiciel <span class="muted small">' + pays.length + '</span></div><div class="card list">' + pays.map(function (p, i) { return '<div class="item" style="flex-wrap:wrap;gap:6px"><input class="input" data-pa="' + i + '" type="number" inputmode="numeric" min="0" value="' + Math.round(+p.amount || 0) + '" style="width:120px"><select class="input" data-pm="' + i + '" style="width:auto">' + ['especes', 'wave', 'om', 'cheque', 'virement'].map(function (k) { return '<option value="' + k + '"' + (p.mode === k ? ' selected' : '') + '>' + PAYN[k] + '</option>'; }).join('') + '</select><span class="small muted grow">mettre 0 pour l\'annuler</span></div>'; }).join('') + '</div>' : '') +
+        '<label class="field"><span>Pourquoi cette modification ? *</span><input class="input" id="oW" maxlength="200" placeholder="ex. erreur de prix, mauvais client…"></label>' +
+        '<button class="btn full" id="oOk2">Enregistrer les modifications</button>', function (el, close) {
+          var $ = function (i) { return el.querySelector('#' + i); }, busy = false;
+          var sum = function () { return Math.round(lines.reduce(function (t, l) { return t + l.quantity * l.pu; }, 0) - num($('oDi').value) + num($('oSh').value) + num(raw.TaxNet)); };
+          var drawT = function () { var t = sum(), pd = Math.round(num($('oPd').value)); $('oT').innerHTML = '<div class="item"><b class="grow">Nouveau total</b><b style="font-size:18px">' + a.fmt(t) + ' F</b></div>' + (t !== Math.round(rowTot(raw)) ? '<div class="item"><span class="grow small muted">Avant</span><span class="small muted">' + a.fmt(Math.round(rowTot(raw))) + ' F</span></div>' : '') + '<div class="item"><span class="grow muted">Reste à payer (ancien logiciel)</span><b' + (t - pd > 0 ? ' style="color:#c1502a"' : '') + '>' + a.fmt(t - pd) + ' F</b></div>'; };
+          var drawL = function () {
+            $('oL').innerHTML = lines.length ? lines.map(function (l, k) { return '<div class="item" style="flex-wrap:wrap;gap:6px"><span class="grow" style="min-width:150px">' + esc(l.name) + (l.code ? '<div class="small muted">' + esc(l.code) + '</div>' : '') + '</span><input class="input" data-q="' + k + '" type="number" inputmode="decimal" min="0" step="any" value="' + esc(String(l.quantity)) + '" style="width:80px" aria-label="Quantité"><span class="muted">×</span><input class="input" data-pr="' + k + '" type="number" inputmode="numeric" min="0" value="' + l.pu + '" style="width:110px" aria-label="Prix"><button type="button" class="x-btn" data-rm="' + k + '" aria-label="Enlever cette ligne">✕</button></div>'; }).join('') : '<div class="empty small">Aucun article.</div>';
+            $('oL').querySelectorAll('[data-q]').forEach(function (x) { x.oninput = function () { lines[+x.dataset.q].quantity = num(x.value); drawT(); }; });
+            $('oL').querySelectorAll('[data-pr]').forEach(function (x) { x.oninput = function () { lines[+x.dataset.pr].pu = Math.round(num(x.value)); drawT(); }; });
+            $('oL').querySelectorAll('[data-rm]').forEach(function (x) { x.onclick = function () { lines.splice(+x.dataset.rm, 1); drawL(); }; });
+            drawT();
+          };
+          drawL(); ['oDi', 'oSh', 'oPd'].forEach(function (i) { $(i).oninput = drawT; });
+          $('oQ').oninput = function () {
+            var q = this.value.trim().toLowerCase(), box = $('oR'); if (q.length < 2) { box.hidden = true; return; }
+            products().then(function (P) {
+              var hit = P.filter(function (p) { return [p.name, p.ref, p.barcode].join(' ').toLowerCase().indexOf(q) >= 0; }).slice(0, 8); box.hidden = false;
+              box.innerHTML = hit.map(function (p, i) { return '<button type="button" class="item" data-h="' + i + '" style="width:100%;text-align:left;background:none;border:0;cursor:pointer"><span class="grow">' + esc(p.name || '') + '<div class="small muted">' + esc(p.ref || '') + '</div></span><b>' + a.fmt(p.promo || p.price || 0) + ' F</b></button>'; }).join('') +
+                '<button type="button" class="item" data-free="1" style="width:100%;text-align:left;background:none;border:0;cursor:pointer"><span class="grow">➕ « ' + esc($('oQ').value.trim()) + ' »<div class="small muted">Ligne libre : sans stock</div></span></button>';
+              box.querySelectorAll('[data-h]').forEach(function (b) { b.onclick = function () { var p = hit[+b.dataset.h], sa = /^sa-/.test(p.id); lines.push({ code: sa ? p.id.slice(3) : '', pid: sa ? '' : p.id, name: p.name || '', unit: p.unit || '', quantity: 1, pu: Math.round(+(p.promo || p.price) || 0) }); $('oQ').value = ''; box.hidden = true; drawL(); }; });
+              box.querySelector('[data-free]').onclick = function () { lines.push({ code: '', pid: '', name: $('oQ').value.trim().slice(0, 120), unit: '', quantity: 1, pu: 0 }); $('oQ').value = ''; box.hidden = true; drawL(); };
+            });
+          };
+          $('oOk2').onclick = function () {
+            var why = $('oW').value.trim(); if (why.length < 3) return a.toast('Écrivez pourquoi vous modifiez la facture');
+            if (!lines.length) return a.toast('Une facture doit garder au moins un article');
+            if (lines.some(function (l) { return !(l.quantity > 0); })) return a.toast('Chaque article doit avoir une quantité');
+            var day1 = $('oD').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(day1)) return a.toast('Choisissez la date de la facture');
+            if (busy) return; busy = true; var btn = this; btn.disabled = true;
+            var ym1 = day1.slice(0, 7), y0 = day0.slice(0, 4), y1 = day1.slice(0, 4), tot1 = sum(), paid1 = Math.min(tot1, Math.max(0, Math.round(num($('oPd').value)))), dPaid = paid1 - Math.round(num(raw.paid_amount)), method = $('oPm').value;
+            var row1 = {}; Object.keys(raw).forEach(function (k) { row1[k] = raw[k]; });
+            row1.client_name = $('oCn').value.trim().slice(0, 80); row1.client_tele = $('oCp').value.trim().slice(0, 25); row1.date = day1 + time0; row1.discount = Math.round(num($('oDi').value)); row1.shipping = Math.round(num($('oSh').value));
+            row1.L = lines.map(function (l) { var x = { code: l.code, name: l.name, quantity: r3(l.quantity), pu: l.pu, total: Math.round(l.quantity * l.pu), unit: l.unit }; if (l.pid) x.pid = l.pid; return x; });
+            row1.GrandTotal = tot1; row1.paid_amount = paid1; row1.due = tot1 - paid1; row1.payment_status = row1.due <= 0 ? 'paid' : paid1 > 0 ? 'partial' : 'unpaid';
+            if (dPaid) { row1.P = (raw.P || []).concat([{ date: day1 + time0, amount: dPaid, payment_method: OLDPM[method] || method, note: 'Correction : ' + why.slice(0, 60) }]); }
+            var edit = { at: Date.now(), by: a.S.email, byName: a.myName(), why: why, before: { total: rowTot(raw), paid: num(raw.paid_amount), client: raw.client_name || '', date: day0, n: (raw.L || []).length } };
+            if (!raw._orig) row1._orig = { GrandTotal: raw.GrandTotal, paid_amount: raw.paid_amount, due: raw.due, client_name: raw.client_name, client_tele: raw.client_tele, date: raw.date, L: raw.L || [], discount: raw.discount || 0, shipping: raw.shipping || 0 };
+            row1._edits = (raw._edits || []).concat([edit]);
+            /* Coût des pièces (pour le bénéfice du tableau de bord) et stock : par code de l'ancien logiciel. */
+            var codes = {}; (raw.L || []).concat(row1.L).forEach(function (l) { if (l.code) codes[l.code] = 1; });
+            var dq = {}; (raw.L || []).forEach(function (l) { if (l.code) dq[l.code] = (dq[l.code] || 0) - num(l.quantity); }); row1.L.forEach(function (l) { if (l.code) dq[l.code] = (dq[l.code] || 0) + num(l.quantity); });
+            var stockCodes = Object.keys(dq).filter(function (c) { return Math.abs(dq[c]) > 1e-9; }), site = SITE_OF[String(raw.warehouse_id)] || 'Cité Keur Gorgui';
+            Promise.all(Object.keys(codes).map(function (c) { return db.collection('productsPrivate').doc('sa-' + c).get().then(function (d) { return [c, d.exists ? (+d.data().cost || 0) : 0]; }).catch(function () { return [c, 0]; }); })).then(function (cl) {
+              var cost = {}; cl.forEach(function (x) { cost[x[0]] = x[1]; });
+              var k0 = keyOf(raw.client_tele), k1 = keyOf(row1.client_tele), ck0 = sd && sd.clientKey ? sd.clientKey : k0;
+              var refs = { m0: O.doc('old-sales-' + ym0), m1: O.doc('old-sales-' + ym1), ix: O.doc('old-index'), y0: O.doc('legacy-' + y0), y1: O.doc('legacy-' + y1), meta: O.doc('legacy-meta'), wh: O.doc('legacy-wh'), sale: db.collection('sales').doc('saau-' + ref) };
+              if (ck0 && ck0.length >= 11) refs.c0 = db.collection('clients').doc(ck0); if (k1 && k1.length >= 11 && k1 !== ck0) refs.c1 = db.collection('clients').doc(k1);
+              stockCodes.forEach(function (c) { refs['p_' + c] = db.collection('products').doc('sa-' + c); });
+              var names = Object.keys(refs).filter(function (n) { return !(n === 'm1' && ym1 === ym0) && !(n === 'y1' && y1 === y0); });
+              return db.runTransaction(function (tx) {
+                return Promise.all(names.map(function (n) { return tx.get(refs[n]); })).then(function (docs) {
+                  var G = {}; names.forEach(function (n, i) { G[n] = docs[i]; });
+                  /* 1. Archive du mois et index */
+                  var l0 = (G.m0.data().list || []).slice(), i0 = -1; l0.forEach(function (x, i) { if (x.Ref === ref) i0 = i; }); if (i0 < 0) throw new Error('facture introuvable');
+                  var ix = G.ix.exists ? G.ix.data() : {}, km = ((ix.kinds || {}).sales || {}).months || {};
+                  if (ym1 === ym0) { l0[i0] = row1; tx.update(refs.m0, { list: l0 }); km[ym0] = { n: (km[ym0] || {}).n || l0.length, g: Math.round(((km[ym0] || {}).g || 0) - rowTot(raw) + tot1) }; }
+                  else {
+                    l0.splice(i0, 1); tx.update(refs.m0, { list: l0 }); km[ym0] = { n: Math.max(0, ((km[ym0] || {}).n || 1) - 1), g: Math.round(((km[ym0] || {}).g || 0) - rowTot(raw)) };
+                    var l1 = G.m1.exists ? (G.m1.data().list || []).slice() : []; l1.push(row1); l1.sort(function (p, q) { return String(q.date).localeCompare(String(p.date)); });
+                    tx.set(refs.m1, G.m1.exists ? Object.assign({}, G.m1.data(), { list: l1 }) : { kind: 'sales', ym: ym1, list: l1, copiedAt: Date.now(), by: a.S.email });
+                    km[ym1] = { n: ((km[ym1] || {}).n || 0) + 1, g: Math.round(((km[ym1] || {}).g || 0) + tot1) };
+                  }
+                  if (G.ix.exists) tx.update(refs.ix, new firebase.firestore.FieldPath('kinds', 'sales', 'months'), km);
+                  /* 2. Chiffres par jour du tableau de bord (et entrepôt) */
+                  var Y0 = G.y0.exists ? G.y0.data() : { days: {} }, Y1 = y1 === y0 ? Y0 : (G.y1.exists ? G.y1.data() : { days: {} });
+                  Y0.days = Y0.days || {}; Y1.days = Y1.days || {};
+                  applyDay(Y0.days, day0, contrib(raw, cost), -1); applyDay(Y1.days, day1, contrib(row1, cost), 1);
+                  if (dPaid) payDay(Y1.days, day1, OLDPM[method] || method, dPaid);
+                  tx.set(refs.y0, Y0); if (y1 !== y0) { tx.set(refs.y1, Y1); var meta = G.meta.exists ? G.meta.data() : {}; if ((meta.years || []).indexOf(y1) < 0) tx.set(refs.meta, Object.assign({}, meta, { years: (meta.years || []).concat([y1]).sort() })); }
+                  var wid = String(raw.warehouse_id || ''); if (G.wh.exists && SITE_OF[wid]) { var W = G.wh.data(), wd = ((W.wh || {})[wid] || {}); if (wd.days) { applyDay(wd.days, day0, contrib(raw, cost), -1); applyDay(wd.days, day1, contrib(row1, cost), 1); if (dPaid) payDay(wd.days, day1, OLDPM[method] || method, dPaid); tx.set(refs.wh, W); } }
+                  /* 3. Copie « à crédit » (dettes) */
+                  var oldAt = new Date(day1 + 'T12:00:00Z').getTime(), cName = row1.client_name || 'Client', sItems = [{ pid: '', qty: 1, price: tot1, name: 'Reste à payer, ancienne facture ' + ref + ' du ' + frDay(day1), kind: 'piece', cat: 'bmw' }];
+                  if (G.sale.exists && G.sale.data().status === 'annulee') { /* copie annulée par le gérant : on n'y touche pas */ }
+                  else if (G.sale.exists) tx.update(refs.sale, { total: tot1, oldTotal: tot1, oldPaid: paid1, oldAt: oldAt, client: { name: cName, phone: row1.client_tele }, clientKey: k1.length >= 11 ? k1 : (G.sale.data().clientKey || ''), items: sItems, editedAt: Date.now(), editedBy: a.S.email, edits: firebase.firestore.FieldValue.arrayUnion(edit) });
+                  else if (row1.due > 0) tx.set(refs.sale, { legacy: 'saau', no: ref, day: '0000-00-00', pay: 'credit', status: 'validee', total: tot1, oldTotal: tot1, oldPaid: paid1, oldAt: oldAt, client: { name: cName, phone: row1.client_tele }, clientKey: k1.length >= 11 ? k1 : '', items: sItems, act: 'auto', by: a.S.email, byName: a.myName(), at: firebase.firestore.FieldValue.serverTimestamp() });
+                  /* 4. Historique du client */
+                  var h1 = { n: ref, t: tot1, p: paid1, r: tot1 - paid1, d: frDay(day1) };
+                  var fix = function (doc, rm, add) { if (!doc || !doc.exists) return null; var c = doc.data(), hist = (c.hist || []).slice(), j = -1; hist.forEach(function (h, i) { if (h.n === ref) j = i; }); var old = j >= 0 ? hist[j] : null;
+                    if (rm && j >= 0) hist.splice(j, 1); else if (j >= 0) hist[j] = Object.assign({}, hist[j], h1); else if (add) hist.push(h1); else return null;
+                    var dT = (j >= 0 && !rm ? tot1 - (+old.t || 0) : 0) + (rm && old ? -(+old.t || 0) : 0) + (j < 0 && add ? tot1 : 0);
+                    return { hist: hist, histTotal: Math.round((+c.histTotal || 0) + dT), histN: hist.length, updatedAt: Date.now() }; };
+                  if (refs.c1) { var u0 = fix(G.c0, true, false), u1 = fix(G.c1, false, true); if (u0) tx.update(refs.c0, u0); if (u1) tx.update(refs.c1, u1); else if (!G.c1.exists) tx.set(refs.c1, { name: cName, phone: row1.client_tele, hist: [h1], histTotal: tot1, histN: 1, createdAt: Date.now(), by: a.S.email }); }
+                  else if (refs.c0) { var u = fix(G.c0, false, true); if (u) tx.update(refs.c0, u); }
+                  /* 5. Stock */
+                  stockCodes.forEach(function (c) {
+                    var d = G['p_' + c]; if (!d || !d.exists) return; var p = d.data(), stock = Object.assign({}, p.stock || {}); if (typeof stock[site] !== 'number' && typeof p.qty !== 'number') return;
+                    var after = r3((+stock[site] || 0) - dq[c]); stock[site] = after; var tq = Object.keys(stock).reduce(function (t, k) { return t + (+stock[k] || 0); }, 0);
+                    tx.update(refs['p_' + c], { stock: stock, qty: tq, inStock: tq > 0, updatedAt: Date.now(), updatedBy: a.S.tag });
+                    tx.set(db.collection('stockMoves').doc(), { productId: 'sa-' + c, name: String(p.name || '').slice(0, 120), site: site, type: 'correction', delta: -dq[c], after: after, reason: 'Ancienne facture ' + ref + ' modifiée : ' + why.slice(0, 80), doc: ref, by: a.S.email, byName: a.myName(), at: a.TS() });
+                  });
+                  /* Paiements faits ensuite dans le nouveau logiciel */
+                  pays.forEach(function (p, i) {
+                    var am = Math.max(0, Math.round(num((el.querySelector('[data-pa="' + i + '"]') || {}).value))), md = (el.querySelector('[data-pm="' + i + '"]') || {}).value || p.mode;
+                    if (am === Math.round(+p.amount || 0) && md === p.mode) return;
+                    tx.update(db.collection('payments').doc(p.id), { amount: am, mode: md, editedAt: Date.now(), editedBy: a.S.email, edits: firebase.firestore.FieldValue.arrayUnion({ at: Date.now(), byName: a.myName(), why: why, before: { amount: Math.round(+p.amount || 0), mode: p.mode } }) });
+                  });
+                });
+              });
+            }).then(function () {
+              a.log('vente', a.myName() + ' a modifié l\'ancienne facture ' + ref + ' : ' + a.fmt(rowTot(raw)) + ' F → ' + a.fmt(tot1) + ' F · ' + why);
+              if (window.SU_OLD && window.SU_OLD.clear) window.SU_OLD.clear(); if (window.SU_DASH && window.SU_DASH.load) window.SU_DASH.load(true).catch(function () {});
+              a.toast('Facture ' + ref + ' modifiée partout'); close();
+            }).catch(function (e) { busy = false; btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
+          };
+        });
+    }).catch(function (e) { a.toast('Lecture impossible (' + (e.code || 'erreur') + ')'); });
+  }
+  window.SU_FACTEDIT = { can: can, editSale: editSale, editOld: editOld };
 })();
