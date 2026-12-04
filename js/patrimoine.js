@@ -403,7 +403,7 @@
       if (!x) { el.innerHTML = '<div class="card"><div class="empty">Ce bien n\'existe pas.</div></div>'; return; }
       var s = assetSum(x), sold = x.status === 'vendu', off = x.status === 'annule', F = function (n) { return a.fmt(n) + ' F'; };
       var h = '<div class="stack"><div class="head"><div><h1>' + esc(x.name || AK[x.kind]) + (x.qty > 1 ? ' × ' + a.fmt(x.qty) : '') + '</h1><div class="muted">' + esc(x.no || '') + ' · ' + AK[x.kind] + (x.place ? ' · ' + esc(x.place) : '') + (x.area ? ' · ' + esc(x.area) : '') + ' · ' + esc(x.site || '') + '</div></div>' +
-        '<div class="row"><span class="badge ' + (off ? 'out' : sold ? 'warn' : 'ok') + '">' + (off ? 'Annulé' : sold ? 'Vendu' : 'Gardé') + '</span>' + (off ? '' : '<button class="btn ghost sm" id="pE">Modifier</button>') + '</div></div>';
+        '<div class="row"><span class="badge ' + (off ? 'out' : sold ? 'warn' : 'ok') + '">' + (off ? 'Annulé' : sold ? (x.sale && x.sale.debt ? (s.saleLeft ? 'À rembourser' : 'Remboursé') : 'Vendu') : 'Gardé') + '</span>' + (off ? '' : '<button class="btn ghost sm" id="pE">Modifier</button>') + '</div></div>';
       if (x.note) h += '<div class="small muted">' + esc(x.note) + '</div>';
       h += '<div class="card"><div class="card-h"><span>Ce que le bien a coûté</span>' + (off || sold ? '' : '<button class="btn sm" id="pFee">' + 'Ajouter un frais</button>') + '</div><div class="list">' +
         row('Prix d\'achat' + (x.buyDate ? ' · ' + frD(x.buyDate) : '') + (x.seller ? ' · ' + esc(x.seller) : ''), F(s.buy)) +
@@ -412,9 +412,10 @@
         row('Coût total', F(s.cost), true) +
         (x.origin === 'achat' ? (x.pays || []).map(function (p) { return row('Payé le ' + frD(p.date) + ' · ' + (MODES[p.mode] || p.mode), F(p.amount)); }).join('') + (s.left ? row('Reste à payer au vendeur', '<b style="color:#c1502a">' + F(s.left) + '</b>') : '') : '') + '</div>' +
         (s.left && !off ? '<div style="padding:10px 14px"><button class="btn full" id="pPay">Payer le vendeur</button></div>' : '') + '</div>';
-      if (sold) h += '<div class="card"><div class="card-h"><span>Vente</span></div><div class="list">' + row('Vendu le ' + frD(x.sale.date) + (x.sale.buyer ? ' à ' + esc(x.sale.buyer) : '') + (x.sale.phone ? ' · ' + esc(x.sale.phone) : ''), F(s.sale)) +
+      var DEBT = sold && x.sale && x.sale.debt; /* argent perdu qu'une personne doit rembourser (pas une vente) */
+      if (sold) h += '<div class="card"><div class="card-h"><span>' + (DEBT ? 'Argent à rembourser' : 'Vente') + '</span></div><div class="list">' + row((DEBT ? esc(x.sale.buyer || '') + ' doit rembourser · depuis le ' : 'Vendu le ') + frD(x.sale.date) + (!DEBT && x.sale.buyer ? ' à ' + esc(x.sale.buyer) : '') + (x.sale.phone ? ' · ' + esc(x.sale.phone) : ''), F(s.sale)) + (DEBT && x.sale.why ? row(esc(x.sale.why), '') : '') +
         (x.salePays || []).map(function (p) { return row('Encaissé le ' + frD(p.date) + ' · ' + (MODES[p.mode] || p.mode), F(p.amount)); }).join('') + (s.saleLeft ? row('Reste à encaisser', '<b style="color:#c1502a">' + F(s.saleLeft) + '</b>') : '') +
-        row(s.gain < 0 ? 'Perte sur la vente' : 'Gain sur la vente', '<span style="color:' + (s.gain < 0 ? '#c1502a' : '#1f6f2a') + '">' + (s.gain < 0 ? '− ' : '+ ') + F(Math.abs(s.gain)) + '</span>', true) + '</div>' +
+        (DEBT ? '' : row(s.gain < 0 ? 'Perte sur la vente' : 'Gain sur la vente', '<span style="color:' + (s.gain < 0 ? '#c1502a' : '#1f6f2a') + '">' + (s.gain < 0 ? '− ' : '+ ') + F(Math.abs(s.gain)) + '</span>', true)) + '</div>' +
         (s.saleLeft ? '<div style="padding:10px 14px"><button class="btn full" id="pCash">Encaisser</button></div>' : '') + '<div style="padding:0 14px 12px"><button class="btn ghost danger full" id="pUnsell">Annuler la vente</button></div></div>';
       if ((x.cancelledSales || []).length) h += '<div class="card"><div class="card-h">Ventes annulées</div><div class="list">' + x.cancelledSales.map(function (c) { var sl = c.sale || {}; return '<div class="item"><div class="grow"><b>' + F(sl.price || 0) + ' · ' + esc(sl.buyer || '—') + '</b><div class="small muted">vendu le ' + frD(sl.date) + ' · annulé par ' + esc(c.byName || '') + ' · ' + esc(c.reason || '') + '</div></div></div>'; }).join('') + '</div></div>';
       h += '<div id="pOld">' + (OLDD[x.id] || '') + '</div>';
