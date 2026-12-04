@@ -458,7 +458,7 @@
         var phone = (info && info.phone) || prettyPhone(key), veh = '';
         var msg = 'Bonjour ' + name + ', voici le relevé de vos factures à payer : il reste ' + a.fmt(due) + ' F au ' + a.cap(a.D_DAY.format(new Date())) + '. Vous pouvez payer par Wave ou Orange Money au ' + ((((window.SU_SHOP || {}).pay || {}).wave || {}).number || '77 948 36 90') + '. Merci de votre confiance.\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe');
         var fname = 'Releve-' + name.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30), cl = { name: name, phone: /^ancien-/.test(key) ? '' : phone, vehicle: veh };
-        /* PDF seulement : un fichier par société (SA, SUNS Groupe), téléchargé pour le voir ou l'imprimer. */
+        /* PDF seulement : un fichier par société (SA, Saloum Univers Services Groupe), téléchargé pour le voir ou l'imprimer. */
         if (pdfOnly) return D.busy(b, function () { var by = {}; items.forEach(function (x) { if (x.left > 0) { var k = x.company === 'SUNUS' ? 'SUNUS' : 'SA'; (by[k] = by[k] || []).push(x); } }); var cos = Object.keys(by);
           return cos.reduce(function (pr, k) { return pr.then(function () { return D.statement({ client: cl, items: by[k], company: k }).then(function (blob) { D.saveBlob(blob, fname + (cos.length > 1 ? '-' + k : '') + '.pdf'); }); }); }, Promise.resolve()); });
         var to = /^ancien-/.test(key) || String(key).length < 11 ? keyOf(info && info.waPhone) : key;
@@ -532,7 +532,7 @@
   }
   /* Message du relevé d'une société : son nom et ce qui reste à lui payer. */
   function coMsg(msg, co, due) {
-    var a = A(), N = co === 'SUNUS' ? 'SUNS Groupe' : 'Saloum Automobile';
+    var a = A(), N = co === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Automobile';
     return String(msg || '').replace(/il reste [\d\s\u202f\u00a0]+ F/, 'il reste ' + a.fmt(due) + ' F à ' + N).replace(/\n[^\n]*$/, '\n' + (co === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Automobile'));
   }
   /* Encaisser : le montant est réparti sur les factures les plus anciennes d'abord. */

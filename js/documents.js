@@ -76,7 +76,7 @@
           if (st.month !== m) return;
           var out = r[0].map(function (s) {
             var cl = s.client || {}, left = s.pay === 'credit' ? null : 0;
-            return { tag: 'FAC', no: s.no || '', who: cl.name || '', day: s.day, sub: [cl.phone, s.company === 'SUNUS' ? 'SUNS Groupe' : 'Saloum Automobile'].filter(Boolean).join(' · '), amt: s.total || 0,
+            return { tag: 'FAC', no: s.no || '', who: cl.name || '', day: s.day, sub: [cl.phone, s.company === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Automobile'].filter(Boolean).join(' · '), amt: s.total || 0,
               badge: s.status === 'annulee' ? ['Annulée', 'grey'] : s.pay === 'credit' ? ['À crédit', 'warn'] : ['Payée', ''], hay: norm([s.no, cl.name, cl.phone, s.total, (s.items || []).map(function (i) { return i.name; }).join(' ')].join(' ')), left: left,
               open: function () { view(function () { return D.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', 'Bonjour ' + (cl.name || '') + ',\nVoici votre facture ' + s.no + '.' + sign, cl.phone || ''); } };
           }).concat(r[1].map(function (o) {
@@ -138,11 +138,11 @@
               D.openFor(k).then(function (items) {
                 var g = {}; items.forEach(function (x) { if (x.left > 0) { var c = x.company === 'SUNUS' ? 'SUNUS' : 'SA'; (g[c] = g[c] || []).push(x); } });
                 var cos = ['SA', 'SUNUS'].filter(function (c) { return g[c]; }); if (!cos.length) return a.toast('Ce client ne doit plus rien');
-                var one = function (c) { var d2 = g[c].reduce(function (t, x) { return t + x.left; }, 0), nm = c === 'SUNUS' ? 'SUNS Groupe' : 'Saloum Automobile';
+                var one = function (c) { var d2 = g[c].reduce(function (t, x) { return t + x.left; }, 0), nm = c === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Automobile';
                   view(function () { return D.statement({ client: { name: name, phone: phone }, items: g[c], company: c }); }, 'Relevé-' + name.replace(/[^\wÀ-ÿ]+/g, '-') + (cos.length > 1 ? '-' + nm.replace(/\s+/g, '-') : '') + '.pdf',
                     'Bonjour ' + name + ',\nVoici votre relevé de compte ' + nm + ' : il reste ' + a.fmt(d2) + ' F à payer.' + sign, /^221\d{9}$/.test(k) ? k : ''); };
                 if (cos.length === 1) return one(cos[0]);
-                a.sheet('<h2>Relevé de ' + esc(name) + '</h2><div class="muted small">Ce client doit aux deux sociétés : un relevé pour chacune.</div><div class="grid2f" style="margin-top:10px">' + cos.map(function (c) { return '<button class="btn' + (c === 'SA' ? '' : ' ghost') + '" data-co="' + c + '">' + (c === 'SA' ? 'Saloum Automobile' : 'SUNS Groupe') + '<br><small>' + a.fmt(g[c].reduce(function (t, x) { return t + x.left; }, 0)) + ' F</small></button>'; }).join('') + '</div>', function (el, close) {
+                a.sheet('<h2>Relevé de ' + esc(name) + '</h2><div class="muted small">Ce client doit aux deux sociétés : un relevé pour chacune.</div><div class="grid2f" style="margin-top:10px">' + cos.map(function (c) { return '<button class="btn' + (c === 'SA' ? '' : ' ghost') + '" data-co="' + c + '">' + (c === 'SA' ? 'Saloum Automobile' : 'Saloum Univers Services Groupe') + '<br><small>' + a.fmt(g[c].reduce(function (t, x) { return t + x.left; }, 0)) + ' F</small></button>'; }).join('') + '</div>', function (el, close) {
                   el.querySelectorAll('[data-co]').forEach(function (b) { b.onclick = function () { close(); one(b.dataset.co); }; });
                 });
               }).catch(function () { a.toast('Relevé impossible pour le moment'); });
@@ -161,7 +161,7 @@
         ['#/compta/resume', 'Bilan du mois ou de l\'année', 'Chiffre d\'affaires, charges et résultat, en PDF'],
         ['#/compta/balance', 'Balance des comptes', 'Tous les comptes SYSCOHADA de la période'],
         ['#/compta/journal', 'Journal comptable', 'Toutes les écritures, jour par jour'],
-        ['#/tva', 'TVA à verser', 'SUNS Groupe : TVA collectée et à payer']
+        ['#/tva', 'TVA à verser', 'Saloum Univers Services Groupe : TVA collectée et à payer']
       ];
       L.innerHTML = '<div class="card list dc-list">' + cards.map(function (c) { return '<a class="item" href="' + c[0] + '"><span class="dc-doc" style="background:' + color + '">' + (key === 'rapports' ? 'RAP' : 'BIL') + '</span><div class="grow"><b>' + esc(c[1]) + '</b><div class="small muted">' + esc(c[2]) + '</div></div><span class="muted">›</span></a>'; }).join('') + '</div>' +
         '<div class="note">' + a.I.shield + '<span>Sur chaque page, le bouton <b>Voir</b> ouvre le PDF ici même, au format des factures : à imprimer, télécharger ou envoyer sur WhatsApp.</span></div>';

@@ -33,7 +33,7 @@
       '<div class="head"><div class="muted small" id="cWhere">' + esc(site()) + ' · ' + esc(a.myName()) + '</div><a class="btn ghost sm" href="#/caisse/jour">Ventes du jour</a></div>' +
       /* Même ordre que l'atelier et le devis : 1. le client (ou nouveau client, avec son téléphone), 2. la boutique (son stock), 3. les produits. */
       '<div class="card pad stack" style="gap:8px"><b>1. Le client *</b><div id="cPick"></div></div>' +
-      '<div class="card pad stack" id="cStepCo" style="gap:8px" hidden><b>2. L\'entreprise qui vend</b><div class="seg co-seg" id="cCo">' + [['SA', 'Saloum Automobile', 'sans TVA'], ['SUNUS', 'SUNS Groupe', 'TVA 18 %']].map(function (c) { return '<button type="button" data-co="' + c[0] + '" class="' + (coChosen && payCo === c[0] ? 'on' : '') + '">' + c[1] + '<br><small>' + c[2] + '</small></button>'; }).join('') + '</div></div>' +
+      '<div class="card pad stack" id="cStepCo" style="gap:8px" hidden><b>2. L\'entreprise qui vend</b><div class="seg co-seg" id="cCo">' + [['SA', 'Saloum Automobile', 'sans TVA'], ['SUNUS', 'Saloum Univers Services Groupe', 'TVA 18 %']].map(function (c) { return '<button type="button" data-co="' + c[0] + '" class="' + (coChosen && payCo === c[0] ? 'on' : '') + '">' + c[1] + '<br><small>' + c[2] + '</small></button>'; }).join('') + '</div></div>' +
       '<div class="card pad stack" id="cStep2" style="gap:8px" hidden><b>3. La boutique</b><div class="chips" id="cSite">' + S().SITES.map(function (x) { return '<button type="button" class="chip' + (x === curSite ? ' on' : '') + '" data-site="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div></div>' +
       '<div class="stack" id="cStep3" hidden><b>4. Les produits' + (curSite ? ' · stock de ' + esc(curSite) : '') + '</b>' +
       '<label class="search">' + a.I.search + '<input id="cq" type="search" autocomplete="off" placeholder="Chercher ou scanner un produit" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
@@ -202,8 +202,8 @@
   }
 
   // ---------- Encaisser ----------
-  /* Société qui facture, choisie au comptoir : Saloum Auto (sans TVA) ou SUNS Groupe (TVA 18 % ajoutée au prix).
-     Fruits, légumes, poisson (MAP) : SUNS Groupe, sans TVA. */
+  /* Société qui facture, choisie au comptoir : Saloum Auto (sans TVA) ou Saloum Univers Services Groupe (TVA 18 % ajoutée au prix).
+     Fruits, légumes, poisson (MAP) : Saloum Univers Services Groupe, sans TVA. */
   var payCo = 'SA';
   /* Chaque vente commence à zéro : l'entreprise et la boutique ne sont jamais choisies d'avance (demande du propriétaire, 04/12/2026). */
   try { localStorage.removeItem('su_caisse_co'); localStorage.removeItem('su_caisse_site'); } catch (e) {}
@@ -212,7 +212,7 @@
   function zero() { cart = []; st.q = ''; fromQuote = null; coChosen = false; curSite = ''; payCo = 'SA'; try { if (mainPK) mainPK.reset(); } catch (e) {} }
   function coInfo(co, act) {
     var C = (window.SU_COS ? window.SU_COS() : {})[co] || {}, rate = act === 'agro' ? 0 : (co === 'SUNUS' ? (C.tva != null ? +C.tva : 18) : 0), ht = total(), tva = Math.round(ht * rate / 100);
-    return { co: co, rate: rate, ht: ht, tva: tva, ttc: ht + tva, name: co === 'SUNUS' ? 'SUNS Groupe' : 'Saloum Auto' };
+    return { co: co, rate: rate, ht: ht, tva: tva, ttc: ht + tva, name: co === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Auto' };
   }
   function paySheet() {
     var a = A(), esc = a.esc, cartAct0 = SU_ACT_OF(cart.map(function (x) { return { cat: x.cat || '', qty: x.qty, price: x.price, kind: x.unit === 'service' ? 'mo' : '' }; }));
@@ -220,8 +220,8 @@
     if (window.SU_ASKFOR && window.SU_ASKFOR.co && !paySheet.afSet) { payCo = window.SU_ASKFOR.co; paySheet.afSet = 1; }
     var K = coInfo(useCo(), cartAct0), t = K.ttc;
     a.sheet('<h2>Encaisser</h2><div class="card kpi" style="text-align:center"><div class="t">Total à payer</div><div class="v" style="font-size:32px">' + a.fmt(t) + ' F</div><button type="button" class="btn sm ghost say" id="pSay">' + a.I.sound + 'Écouter</button><div class="small muted ellipsis">' + esc(cart.map(function (x) { return x.name + ' ×' + a.fmt(x.qty); }).join(' · ')) + '</div></div>' +
-      (cartAct0 === 'agro' ? '<div class="note">Fruits, légumes, poisson : facture SUNS Groupe, sans TVA, argent dans MAP.</div>'
-        : '<div class="field"><span>Société qui facture</span><div class="seg" id="pCo"><button type="button" data-co="SA" class="' + (payCo === 'SA' ? 'on' : '') + '">Saloum Auto<br><small>sans TVA</small></button><button type="button" data-co="SUNUS" class="' + (payCo === 'SUNUS' ? 'on' : '') + '">SUNS Groupe<br><small>TVA 18 %</small></button></div></div><div class="card list" id="pTva"></div>') +
+      (cartAct0 === 'agro' ? '<div class="note">Fruits, légumes, poisson : facture Saloum Univers Services Groupe, sans TVA, argent dans MAP.</div>'
+        : '<div class="field"><span>Société qui facture</span><div class="seg" id="pCo"><button type="button" data-co="SA" class="' + (payCo === 'SA' ? 'on' : '') + '">Saloum Auto<br><small>sans TVA</small></button><button type="button" data-co="SUNUS" class="' + (payCo === 'SUNUS' ? 'on' : '') + '">Saloum Univers Services Groupe<br><small>TVA 18 %</small></button></div></div><div class="card list" id="pTva"></div>') +
       '<div class="field"><span>Mode de paiement</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="pm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<div id="pCash"><label class="field"><span>Montant reçu (F)</span><input class="input" id="pRec" type="number" inputmode="numeric" placeholder="' + t + '"></label>' +
       '<div class="bills" id="pBills">' + [1000, 2000, 5000, 10000].map(function (v) { return '<button type="button" class="chip" data-b="' + v + '">+ ' + a.fmt(v) + '</button>'; }).join('') + '<button type="button" class="chip" data-b="exact">Montant exact</button><button type="button" class="chip" data-b="0">Effacer</button></div>' +
@@ -280,7 +280,7 @@
     if (pay.vehicle) base.vehicle = { plate: pay.vehicle.plate, brand: pay.vehicle.brand || '', model: pay.vehicle.model || '', vin: pay.vehicle.vin || '', fuel: pay.vehicle.fuel || '' };
     if (pay.client) { base.client = pay.client; var ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(pay.client.phone) : ''; if (ck.length >= 11) base.clientKey = ck; }
     if (pay.pay === 'credit') { base.due = base.total; base.paid = 0; }
-    /* Numéros : SUNS Groupe a sa propre suite (FAC…), commune avec l'atelier ; Saloum Auto garde V… */
+    /* Numéros : Saloum Univers Services Groupe a sa propre suite (FAC…), commune avec l'atelier ; Saloum Auto garde V… */
     var suns = K.co === 'SUNUS', pre = suns ? (((window.SU_COS ? window.SU_COS() : {}).SUNUS || {}).prefix || 'FAC') : 'V';
     var saleRef = db.collection('sales').doc(), counter = db.collection('counters').doc(suns ? 'fac-SUNUS-' + new Date().getFullYear() : 'ventes-' + new Date().getFullYear());
     if (!navigator.onLine) return offlineSale(saleRef, base);

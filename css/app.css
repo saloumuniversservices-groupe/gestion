@@ -1263,7 +1263,7 @@ body.su-ro .tb-pos{display:none!important}
 .ac-b span{display:flex;flex-direction:column;font-size:15px;font-weight:700}.ac-b small{font-size:12px;font-weight:500;opacity:.85}
 .fl-who{color:#9a5b0e!important;font-weight:600}
 #nIc .chip.on{background:#1f6324;color:#fff;border-color:#1f6324}
-/* Choix de la société : Saloum Automobile / SUNS Groupe */
+/* Choix de la société : Saloum Automobile / Saloum Univers Services Groupe */
 .co-b{height:auto;padding:12px;display:flex;flex-direction:column;gap:2px}.co-b small{font-weight:500;opacity:.85}
 .co-seg button[data-co="SA"].on{background:#d6322c;color:#fff;border-color:#d6322c}
 .co-seg button[data-co="SUNUS"].on{background:#135d0e;color:#fff;border-color:#135d0e}
@@ -1664,3 +1664,6 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .sheet.pos-sheet .pos-cart>*:not(.list){flex:none}
 }
 .sheet.pos-sheet .pos-cart>.item{padding:10px 14px}
+/* Le nom complet « Saloum Univers Services Groupe » passe sur deux lignes dans le menu au lieu d'être coupé. */
+.side-head .acct-s{white-space:normal;font-size:12.5px;line-height:1.15;font-weight:800}
+.m-brand b{font-size:14px}

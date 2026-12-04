@@ -388,7 +388,7 @@ function waConf(f) { const w = (f && f.wa && fsVal(f.wa)) || {}; return Object.a
    Le plan gratuit du relais donne très peu de calcul par passage : ce petit fabricant de PDF est fait pour aller vite. */
 const RCOS = {
   SA: { name: 'SALOUM AUTOMOBILE', address: 'Cité Keur Gorgui, en face ANASER, Dakar', contacts: [['Mandiaye MBOW', '77 948 36 90'], ['Abdoulaye MBOW', '77 537 40 30']], email: 'saloumautomobilesn@gmail.com', ninea: '008150584 1C1', rccm: 'SN.DKR.2020.A.26454', bank: 'BANK OF AFRICA SÉNÉGAL · SN100 01025 003283590004 93', color: [214, 50, 44], logo: 'SA', file: 'Saloum-Automobile' },
-  SUNUS: { name: 'SALOUM UNIVERS SERVICES GROUPE SARL', address: 'PAU4 Villa N°186, Dakar', contacts: [['Contact', '77 234 68 78'], ['Contact', '70 897 24 26']], email: 'sunsgroupesarl@gmail.com', ninea: '012911922', rccm: 'SN.DKR.2026.B.10704', bank: 'CBAO SÉNÉGAL · SN08SN0 120122803621706940197', color: [19, 93, 14], logo: 'SUNUS', file: 'SUNS-Groupe' }
+  SUNUS: { name: 'SALOUM UNIVERS SERVICES GROUPE SARL', address: 'PAU4 Villa N°186, Dakar', contacts: [['Contact', '77 234 68 78'], ['Contact', '70 897 24 26']], email: 'sunsgroupesarl@gmail.com', ninea: '012911922', rccm: 'SN.DKR.2026.B.10704', bank: 'CBAO SÉNÉGAL · SN08SN0 120122803621706940197', color: [19, 93, 14], logo: 'SUNUS', file: 'Saloum-Univers-Services-Groupe' }
 };
 const PDF_SITE = 'saloumuniversservices-groupe.com', PDF_SHOP = 'https://' + PDF_SITE + '/boutique-auto.html', PDF_WA = '76 628 96 24';
 /* Formats de date préparés une seule fois (les fabriquer coûte du temps de calcul). */
@@ -579,7 +579,7 @@ async function makeStatements(env, c, name, pay) {
     return { pret: true, company: l.co, no: l.no, date: new Date(l.d), days: Math.max(0, Math.floor((Date.now() - dd) / 864e5)), legacy: false, lines: [['Prêt' + (l.reason ? ' : ' + l.reason : '') + (l.due ? ' · à rembourser le ' + l.due.slice(8, 10) + '/' + l.due.slice(5, 7) + '/' + l.due.slice(0, 4) : ''), '', l.m]], total: l.m, paidBefore: l.before, pays: l.pays.map(p => [new Date(p[0]), PAYL[p[1]] || p[1], p[2]]), left: l.r }; })).sort((x, y) => x.date - y.date), by = {};
   items.forEach(x => { (by[x.company] = by[x.company] || []).push(x); });
   const phone = c.key.replace(/^221(\d{2})(\d{3})(\d{2})(\d{2})$/, '$1 $2 $3 $4');
-  return ['SA', 'SUNUS'].filter(k => by[k]).map(co => ({ co, buf: pdfStatement(co, { name, phone }, by[co], pay), title: 'Relevé de compte ' + (co === 'SUNUS' ? 'SUNS Groupe' : 'Saloum Automobile'), fn: 'Releve-' + RCOS[co].file + '.pdf' }));
+  return ['SA', 'SUNUS'].filter(k => by[k]).map(co => ({ co, buf: pdfStatement(co, { name, phone }, by[co], pay), title: 'Relevé de compte ' + (co === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Automobile'), fn: 'Releve-' + RCOS[co].file + '.pdf' }));
 }
 async function sendStatements(env, phoneId, c, name, reply, pay) {
   let n = 0;
@@ -1121,7 +1121,7 @@ const MOTIV = {
     'Bonjour {n} ! Qu\'Allah fasse de cette journée une source de bien pour vous, votre famille et l\'entreprise.',
     'Bonjour {n}. Si un collègue a besoin d\'aide, tendez-lui la main : demain, ce sera peut-être votre tour.',
     'Bonjour {n} ! Un nouveau jour, une nouvelle chance de faire mieux qu\'hier. Bon courage !',
-    'Bonne matinée {n} ! Qu\'Allah accorde la réussite à toute l\'équipe de Saloum Automobile et de SUNS Groupe.',
+    'Bonne matinée {n} ! Qu\'Allah accorde la réussite à toute l\'équipe de Saloum Automobile et de Saloum Univers Services Groupe.',
     'Bonjour {n}. Le travail est une prière quand il est fait avec honnêteté. Bonne journée bénie.',
     'Bonjour {n} ! Écoutez bien le client : souvent, il nous dit lui-même comment le satisfaire.',
     'Bonjour {n} ! Que la paix soit sur vous et sur votre famille. Belle et bonne journée de travail.',
@@ -1245,7 +1245,7 @@ const MOTIV = {
     'Bonsoir {n}. Qu\'Allah unisse nos cœurs et fasse régner l\'entente dans notre équipe.',
     'Bonsoir {n} ! Vous avez bien travaillé. Rentrez prudemment et passez une belle soirée en famille.',
     'Bonsoir {n}. Qu\'Allah transforme chaque fatigue d\'aujourd\'hui en bénédiction pour demain.',
-    'Bonsoir {n} ! Merci d\'avoir porté haut les couleurs de Saloum Automobile et de SUNS Groupe.',
+    'Bonsoir {n} ! Merci d\'avoir porté haut les couleurs de Saloum Automobile et de Saloum Univers Services Groupe.',
     'Bonsoir {n}. Que votre famille vous accueille avec joie et que la paix soit dans votre foyer.',
     'Bonsoir {n} ! Qu\'Allah vous accorde la réussite dans ce monde et dans l\'au-delà. Bonne nuit.',
     'Bonsoir {n}. Le respect, la patience et l\'entraide : merci de les avoir vécus aujourd\'hui.',
@@ -1535,7 +1535,7 @@ async function aiData(env, n) {
   const today = new Date().toISOString().slice(0, 10);
   D.rdv = apt.filter(a => a.status !== 'annule' && a.status !== 'arrive' && (!a.date || a.date >= today)).slice(0, 4).map(a => ({ date: a.date ? aiDay(Date.parse(a.date + 'T12:00:00Z')) : 'liste d\'attente (date à fixer)', heure: a.time || '', pour: (a.items || []).join(', ') || a.motif || '', vehicule: a.plate || '' }));
   const paid = {}; pay.forEach(p => { paid[p.saleId] = (paid[p.saleId] || 0) + (+p.amount || 0); });
-  sal.filter(s => s.pay === 'credit' && s.status !== 'annulee').forEach(s => { const left = Math.max(0, (+s.total || 0) - (paid[s.id] || 0)); if (left > 0) { D.due.push({ facture: s.no || '', reste: fmtF(left) + ' F', societe: s.company === 'SUNUS' ? 'SUNS Groupe' : 'Saloum Automobile' }); D.dueTotal += left; } });
+  sal.filter(s => s.pay === 'credit' && s.status !== 'annulee').forEach(s => { const left = Math.max(0, (+s.total || 0) - (paid[s.id] || 0)); if (left > 0) { D.due.push({ facture: s.no || '', reste: fmtF(left) + ' F', societe: s.company === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Automobile' }); D.dueTotal += left; } });
   D.due = D.due.slice(0, 10); D.dueTotal = fmtF(D.dueTotal) + ' F';
   /* La « richesse » du client pour l'entreprise : ce qu'il a déjà apporté (pour l'équipe seulement, jamais dit au client). */
   const ok = sal.filter(s => s.status !== 'annulee'), first = Math.min(...ok.map(s => +s.createdAt || Date.now()), ...rep.map(r => +r.createdAt || Date.now()));

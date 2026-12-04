@@ -1,6 +1,6 @@
-/* TVA de SUNS Groupe : combien verser au Trésor chaque mois, sans faire de calcul.
+/* TVA de Saloum Univers Services Groupe : combien verser au Trésor chaque mois, sans faire de calcul.
    La TVA est comptée à la date de la facture (même si le client n'a pas encore payé).
-   Chaque mois : factures SUNS Groupe avec TVA, montant hors TVA, TVA, déjà payé au Trésor, reste, date limite (le 15 du mois suivant).
+   Chaque mois : factures Saloum Univers Services Groupe avec TVA, montant hors TVA, TVA, déjà payé au Trésor, reste, date limite (le 15 du mois suivant).
    Le gérant note le paiement au Trésor (montant, moyen, numéro de quittance) : le compte TVA redescend.
    PDF et fichier Excel du mois et de l'année, pour le comptable et le contrôle.
    Le logiciel prépare les chiffres ; la déclaration officielle se fait sur eTax (DGID). */
@@ -18,7 +18,7 @@
   function frDate(k) { return k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4); }
   function ms(t) { return t ? (typeof t === 'number' ? t : (t.toDate ? t.toDate().getTime() : +t)) : 0; }
 
-  /* Lecture : ventes SUNS Groupe et paiements de TVA. */
+  /* Lecture : ventes Saloum Univers Services Groupe et paiements de TVA. */
   var C = { p: null, at: 0 };
   function load(force) {
     if (C.p && !force && Date.now() - C.at < 60e3) return C.p;
@@ -72,7 +72,7 @@
       .concat([[], ['Total du mois', '', '', m.ht, m.tva, m.ttc, ''], ['Déjà versé au Trésor', '', '', '', m.paid, '', ''], ['Reste à verser', '', '', '', Math.max(0, m.tva - m.paid), '', '']]);
   }
 
-  /* PDF simple et lisible : en-tête de SUNS Groupe, tableau, totaux. */
+  /* PDF simple et lisible : en-tête de Saloum Univers Services Groupe, tableau, totaux. */
   function pdfLib() {
     if (window.jspdf) return Promise.resolve(window.jspdf.jsPDF);
     return new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'js/vendor/jspdf.umd.min.js?v=4.2.1'; sc.onload = function () { ok(window.jspdf.jsPDF); }; sc.onerror = ko; document.head.appendChild(sc); });
@@ -110,13 +110,13 @@
     var rows = m.rows.map(function (r) { return [frDate(r.day), r.no + (r.cancelled ? ' (annulée)' : ''), r.client, r.cancelled ? 0 : r.ht, r.cancelled ? 0 : r.tva, r.cancelled ? 0 : r.ttc]; });
     var s = stateOf(m, today());
     return pdf('TVA de ' + mLabel(m.ym) + ' · à verser avant le ' + frDate(deadline(m.ym)), head, rows,
-      [['Total du mois', m.n + ' facture(s)', '', m.ht, m.tva, m.ttc], ['Déjà versé au Trésor', '', '', '', m.paid, ''], ['Reste à verser', '', '', '', s.left, '']], 'TVA-SUNS-Groupe-' + m.ym + '.pdf');
+      [['Total du mois', m.n + ' facture(s)', '', m.ht, m.tva, m.ttc], ['Déjà versé au Trésor', '', '', '', m.paid, ''], ['Reste à verser', '', '', '', s.left, '']], 'TVA-Saloum-Univers-Services-Groupe-' + m.ym + '.pdf');
   }
   function yearPdf(y, list) {
     var head = [['Mois', 14], ['Factures', 56, 'right'], ['Hors TVA', 84, 'right'], ['TVA', 112, 'right'], ['Versé', 140, 'right'], ['Reste', 168, 'right'], ['État', 172]];
     var t = today(), rows = list.map(function (m) { var s = stateOf(m, t); return [mLabel(m.ym), m.n, m.ht, m.tva, m.paid, s.left, s.k === 'ok' ? 'payé' : s.k === 'late' ? 'en retard' : s.k === 'zero' ? '' : 'à verser']; });
     var sum = function (k) { return list.reduce(function (a0, m) { return a0 + (m[k] || 0); }, 0); };
-    return pdf('TVA de l\'année ' + y + ' · SUNS Groupe', head, rows, [['Total ' + y, sum('n'), sum('ht'), sum('tva'), sum('paid'), Math.max(0, sum('tva') - sum('paid')), '']], 'TVA-SUNS-Groupe-' + y + '.pdf');
+    return pdf('TVA de l\'année ' + y + ' · Saloum Univers Services Groupe', head, rows, [['Total ' + y, sum('n'), sum('ht'), sum('tva'), sum('paid'), Math.max(0, sum('tva') - sum('paid')), '']], 'TVA-Saloum-Univers-Services-Groupe-' + y + '.pdf');
   }
 
   var year = '';
@@ -124,7 +124,7 @@
     var a = A(), esc = a.esc, boss = !!a.S.manager;
     if (!a.can(['comptable'])) { a.shell('tva', '<div class="card"><div class="empty">Réservé au gérant et au comptable.</div></div>'); return; }
     var t = today(); if (!year) year = t.slice(0, 4);
-    a.shell('tva', '<div class="stack"><div class="head"><div><h1>TVA de SUNS Groupe</h1><div class="muted">Le logiciel compte la TVA de chaque facture SUNS Groupe. Chaque mois : ce qu\'il faut verser au Trésor, avant le 15 du mois suivant. La déclaration se fait sur eTax (DGID).</div></div></div>' +
+    a.shell('tva', '<div class="stack"><div class="head"><div><h1>TVA de Saloum Univers Services Groupe</h1><div class="muted">Le logiciel compte la TVA de chaque facture Saloum Univers Services Groupe. Chaque mois : ce qu\'il faut verser au Trésor, avant le 15 du mois suivant. La déclaration se fait sur eTax (DGID).</div></div></div>' +
       '<div id="tvNow"></div><div class="chips" id="tvY"></div><div class="card"><div class="card-h"><span>Mois par mois</span><span class="row" style="gap:6px"><button class="btn sm ghost" id="tvYP">PDF de l\'année</button><button class="btn sm ghost" id="tvYX">Excel de l\'année</button></span></div><div class="list" id="tvL"><div class="empty">Calcul…</div></div></div>' +
       '<div class="small muted">La TVA compte à la date de la facture, même si le client n\'a pas encore payé. Les factures annulées restent dans la liste, marquées « annulée ». Je ne remplace pas le comptable : qu\'il vérifie le premier mois.</div></div>');
     var M = {};
@@ -151,13 +151,13 @@
     var monthSheet = function (ym) {
       var m = M[ym] || { ym: ym, n: 0, ht: 0, tva: 0, ttc: 0, cancelled: 0, paid: 0, pays: [], rows: [] }, s = stateOf(m, t);
       a.sheet('<h2>TVA de ' + esc(mLabel(ym)) + '</h2>' +
-        '<div class="card list"><div class="item"><span class="grow">Factures SUNS Groupe</span><b>' + m.n + (m.cancelled ? ' <span class="small muted">(+' + m.cancelled + ' annulée' + (m.cancelled > 1 ? 's' : '') + ')</span>' : '') + '</b></div><div class="item"><span class="grow">Total hors TVA</span><b>' + a.fmt(m.ht) + ' F</b></div><div class="item"><span class="grow">TVA facturée</span><b>' + a.fmt(m.tva) + ' F</b></div><div class="item"><span class="grow">Déjà versé au Trésor</span><b>' + a.fmt(m.paid) + ' F</b></div><div class="item"><b class="grow">Reste à verser</b><b style="font-size:19px">' + a.fmt(s.left) + ' F</b></div><div class="item"><span class="grow muted">Date limite</span><span>' + frDate(s.dl) + '</span></div></div>' +
+        '<div class="card list"><div class="item"><span class="grow">Factures Saloum Univers Services Groupe</span><b>' + m.n + (m.cancelled ? ' <span class="small muted">(+' + m.cancelled + ' annulée' + (m.cancelled > 1 ? 's' : '') + ')</span>' : '') + '</b></div><div class="item"><span class="grow">Total hors TVA</span><b>' + a.fmt(m.ht) + ' F</b></div><div class="item"><span class="grow">TVA facturée</span><b>' + a.fmt(m.tva) + ' F</b></div><div class="item"><span class="grow">Déjà versé au Trésor</span><b>' + a.fmt(m.paid) + ' F</b></div><div class="item"><b class="grow">Reste à verser</b><b style="font-size:19px">' + a.fmt(s.left) + ' F</b></div><div class="item"><span class="grow muted">Date limite</span><span>' + frDate(s.dl) + '</span></div></div>' +
         (m.pays.length ? '<div class="card list"><div class="card-h">Paiements au Trésor</div>' + m.pays.map(function (p) { return '<div class="item"><div class="grow">' + a.fmt(p.amount) + ' F · ' + esc(PAYM[p.acc] || p.acc || '') + '<div class="small muted">quittance ' + esc(p.receipt || '') + ' · ' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeZone: 'Africa/Dakar' }).format(new Date(ms(p.at)))) + ' · ' + esc(p.byName || '') + '</div></div></div>'; }).join('') + '</div>' : '') +
         '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" id="tmP">PDF du mois</button><button class="btn ghost" id="tmX">Excel du mois</button>' + (boss && s.left > 0 && s.k !== 'cur' ? '<button class="btn" id="tmPay">J\'ai payé au Trésor</button>' : '') + '</div>' +
-        '<div class="card list"><div class="card-h">Le détail : chaque facture</div>' + (m.rows.length ? m.rows.map(function (r) { return '<div class="item' + (r.cancelled ? ' muted' : '') + '"><div class="grow"><b>' + esc(r.no) + '</b>' + (r.cancelled ? ' <span class="badge grey">annulée</span>' : '') + '<div class="small muted">' + frDate(r.day) + ' · ' + esc(r.client) + '</div></div><div style="text-align:right"><div class="small muted">HT ' + a.fmt(r.ht) + '</div><b>TVA ' + a.fmt(r.tva) + ' F</b></div></div>'; }).join('') : '<div class="empty">Aucune facture SUNS Groupe ce mois-ci.</div>') + '</div>',
+        '<div class="card list"><div class="card-h">Le détail : chaque facture</div>' + (m.rows.length ? m.rows.map(function (r) { return '<div class="item' + (r.cancelled ? ' muted' : '') + '"><div class="grow"><b>' + esc(r.no) + '</b>' + (r.cancelled ? ' <span class="badge grey">annulée</span>' : '') + '<div class="small muted">' + frDate(r.day) + ' · ' + esc(r.client) + '</div></div><div style="text-align:right"><div class="small muted">HT ' + a.fmt(r.ht) + '</div><b>TVA ' + a.fmt(r.tva) + ' F</b></div></div>'; }).join('') : '<div class="empty">Aucune facture Saloum Univers Services Groupe ce mois-ci.</div>') + '</div>',
         function (sh) {
           sh.querySelector('#tmP').onclick = function () { var b = this; b.disabled = true; monthPdf(m).then(function () { b.disabled = false; a.log('compta', a.myName() + ' a téléchargé le PDF de la TVA de ' + mLabel(ym)); }).catch(function () { b.disabled = false; a.toast('PDF impossible pour le moment'); }); };
-          sh.querySelector('#tmX').onclick = function () { csv(monthRows(m), 'TVA-SUNS-Groupe-' + ym + '.csv'); };
+          sh.querySelector('#tmX').onclick = function () { csv(monthRows(m), 'TVA-Saloum-Univers-Services-Groupe-' + ym + '.csv'); };
           var pb = sh.querySelector('#tmPay'); if (pb) pb.onclick = function () { paySheet(ym); };
         });
     };
@@ -186,7 +186,7 @@
       var p = e.target.closest('[data-pay]'); if (p) { paySheet(p.dataset.pay); return; }
       var r = e.target.closest('[data-m]'); if (r && r.closest('#tvL')) { monthSheet(r.dataset.m); return; }
       if (e.target.closest('#tvYP')) { var bt = e.target.closest('#tvYP'); bt.disabled = true; yearPdf(year, (window.__tvList || []).slice().reverse()).then(function () { bt.disabled = false; }).catch(function () { bt.disabled = false; a.toast('PDF impossible pour le moment'); }); return; }
-      if (e.target.closest('#tvYX')) { var L2 = (window.__tvList || []).slice().reverse(); csv([['Mois', 'Factures', 'Hors TVA (F)', 'TVA (F)', 'Versé au Trésor (F)', 'Reste (F)', 'Date limite']].concat(L2.map(function (m) { var s = stateOf(m, t); return [mLabel(m.ym), m.n, m.ht, m.tva, m.paid, s.left, frDate(s.dl)]; })), 'TVA-SUNS-Groupe-' + year + '.csv'); }
+      if (e.target.closest('#tvYX')) { var L2 = (window.__tvList || []).slice().reverse(); csv([['Mois', 'Factures', 'Hors TVA (F)', 'TVA (F)', 'Versé au Trésor (F)', 'Reste (F)', 'Date limite']].concat(L2.map(function (m) { var s = stateOf(m, t); return [mLabel(m.ym), m.n, m.ht, m.tva, m.paid, s.left, frDate(s.dl)]; })), 'TVA-Saloum-Univers-Services-Groupe-' + year + '.csv'); }
     });
     reload(false);
   };

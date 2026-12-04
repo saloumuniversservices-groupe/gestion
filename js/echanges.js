@@ -97,7 +97,7 @@
     a.sheet('<h2>Demander une facture</h2><div class="note small">Vous êtes tombés d\'accord avec un client. Mandiaye MBOW fait la facture dans la caisse.</div>' + clientFields() +
       '<label class="field"><span>Ce que le client prend *</span><textarea class="input" id="eT" rows="3" maxlength="600" placeholder="ex. 2 amortisseurs avant X5 E70 + pose"></textarea></label>' +
       '<label class="field"><span>Prix convenu (F, facultatif)</span><input class="input" id="eA" type="number" inputmode="numeric"></label>' +
-      '<div class="field"><span>Société qui facture</span><div class="seg" id="eCo"><button type="button" data-co="SA" class="on">Saloum Auto<br><small>sans TVA</small></button><button type="button" data-co="SUNUS">SUNS Groupe<br><small>TVA 18 %</small></button></div></div>' +
+      '<div class="field"><span>Société qui facture</span><div class="seg" id="eCo"><button type="button" data-co="SA" class="on">Saloum Auto<br><small>sans TVA</small></button><button type="button" data-co="SUNUS">Saloum Univers Services Groupe<br><small>TVA 18 %</small></button></div></div>' +
       '<button class="btn full" id="eGo">Envoyer à Mandiaye</button>', function (el, close) {
         fillClients(el); var co = 'SA';
         el.querySelector('#eCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; co = b.dataset.co; this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
@@ -137,7 +137,7 @@
       (x.saleNo ? '<div class="item"><span class="grow">Facture</span><b>' + esc(x.saleNo) + '</b></div>' : '') +
       (x.amount ? '<div class="item"><span class="grow">' + (x.k === 'argent' ? 'Montant reçu' : 'Prix convenu') + '</span><b>' + a.fmt(x.amount) + ' F</b></div>' : '') +
       (x.pay ? '<div class="item"><span class="grow">Reçu par</span><b>' + esc(PAYL[x.pay] || x.pay) + '</b></div>' : '') +
-      (x.co ? '<div class="item"><span class="grow">Société</span><b>' + (x.co === 'SUNUS' ? 'SUNS Groupe (TVA 18 %)' : 'Saloum Auto (sans TVA)') + '</b></div>' : '') +
+      (x.co ? '<div class="item"><span class="grow">Société</span><b>' + (x.co === 'SUNUS' ? 'Saloum Univers Services Groupe (TVA 18 %)' : 'Saloum Auto (sans TVA)') + '</b></div>' : '') +
       (x.text ? '<div class="item"><span class="grow">' + esc(x.text) + '</span></div>' : '') +
       '<div class="item"><span class="grow small muted">' + esc(when(x.at)) + '</span><span class="badge ' + st[1] + '">' + st[0] + '</span></div>' +
       (x.doneByName && x.status !== 'ouvert' ? '<div class="item small muted">' + esc(st[0]) + ' par ' + esc(x.doneByName) + (x.doneNo ? ' · ' + esc(x.doneNo) : '') + (x.why ? ' · ' + esc(x.why) : '') + '</div>' : '') + '</div>' +

@@ -123,7 +123,7 @@
           '<div style="text-align:right;white-space:nowrap"><b>' + F(s.left) + '</b><div class="small muted">reste</div>' + badge + '</div></div>';
       };
       document.getElementById('lnL').innerHTML = L.length ? '<div class="tot-box"><div class="tot-list card list" style="max-height:none;border:0;margin:0">' + L.map(row).join('') + '</div>' +
-        '<div class="tot-bar' + (E ? ' warn' : '') + '"><span class="tot-logo"><img src="img/logo-su.png" alt="SUNS Groupe"></span><span class="grow"><span class="tot-l">' + (E ? 'Total dû à la banque' : 'Total qu\'on nous doit') + '</span><span class="tot-n">' + open.length + ' en cours · ' + L.length + ' en tout</span></span><b class="tot-v">' + F(left) + '</b></div></div>'
+        '<div class="tot-bar' + (E ? ' warn' : '') + '"><span class="tot-logo"><img src="img/logo-su.png" alt="Saloum Univers Services Groupe"></span><span class="grow"><span class="tot-l">' + (E ? 'Total dû à la banque' : 'Total qu\'on nous doit') + '</span><span class="tot-n">' + open.length + ' en cours · ' + L.length + ' en tout</span></span><b class="tot-v">' + F(left) + '</b></div></div>'
         : '<div class="card"><div class="empty">' + (E ? 'Aucun emprunt pour le moment. Touchez « Nouvel emprunt ».' : 'Aucun prêt pour le moment. Touchez « Nouveau prêt ».') + '</div></div>';
       document.getElementById('lnL').onclick = function (e) { var it = e.target.closest('[data-l]'); if (it) detail(D.loans.filter(function (l) { return l.id === it.dataset.l; })[0]); };
     };

@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '447'; window.SU_V = APP_V;
+  var APP_V = '448'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -615,13 +615,13 @@
   }
   function shell(id, body) {
     var items = menuHTML();
-    var crumb = 'SUNS Groupe <span style="margin:0 6px">/</span> <b>' + esc(TITLES[id] || '') + '</b>';
+    var crumb = 'Saloum Univers Services Groupe <span style="margin:0 6px">/</span> <b>' + esc(TITLES[id] || '') + '</b>';
     /* Le menu reste là où on l'a laissé : on retient sa position avant de redessiner la page. */
     var oldSide = document.getElementById('side'), sideTop = oldSide ? oldSide.scrollTop : (+sessionStorage.getItem('su_side') || 0), oldHead = oldSide && oldSide.querySelector('.side-head'), headH = oldHead ? oldHead.offsetHeight : 0;
     $app.innerHTML =
       '<div id="offline" class="offline" hidden>Hors ligne : vous pouvez continuer, tout sera envoyé au retour du réseau.</div>' +
       '<div class="layout' + (folded() ? ' fold' : '') + '" id="lay"><aside class="side" id="side" aria-label="Menu">' +
-      '<div class="side-head"><img src="img/logo-su.png" alt="Logo SU"><span class="acct"><span class="acct-s">SUNS Groupe</span><span class="acct-l">Saloum Univers Services Groupe</span><small class="slog">L\'avenir nous inspire</small></span>' +
+      '<div class="side-head"><img src="img/logo-su.png" alt="Logo SU"><span class="acct"><span class="acct-s">Saloum Univers Services Groupe</span><span class="acct-l">Saloum Univers Services Groupe</span><small class="slog">L\'avenir nous inspire</small></span>' +
       '<button class="icon-btn mob btn-fermer" id="mClose" aria-label="Fermer le menu">Fermer</button></div>' +
       '<label class="qs">' + I.search + '<input id="qs" type="search" placeholder="Rechercher…" aria-label="Recherche rapide dans le menu"><span class="kbd">Ctrl K</span></label>' +
       '<nav class="menu" id="menu">' + items + '</nav>' +
@@ -630,7 +630,7 @@
       '<div class="content"><header class="topbar">' +
       '<button class="icon-btn mob" id="mOpen" aria-label="Ouvrir le menu">' + I.menu + '</button>' +
       '<button type="button" class="icon-btn tb-fold" id="tbFold" title="Plier ou déplier le menu" aria-label="Plier ou déplier le menu">' + TB.fold + '</button>' +
-      '<span class="m-brand"><img src="img/logo-su.png" alt="Logo SU"><b>SUNS Groupe</b></span>' +
+      '<span class="m-brand"><img src="img/logo-su.png" alt="Logo SU"><b>Saloum Univers Services Groupe</b></span>' +
       ((location.hash.replace(/^#\/?/, '') || 'accueil') !== 'accueil' ? '<button type="button" class="go-back" id="goBack" aria-label="Retour à la page d\'avant"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span>Retour</span></button>' : '') +
       '<div class="crumb">' + crumb + '</div>' +
       (window.SU_FIND ? window.SU_FIND.html() : '') + /* recherche de tout le logiciel, avec son filtre (js/recherche.js) */

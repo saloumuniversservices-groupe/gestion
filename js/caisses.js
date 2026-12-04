@@ -20,16 +20,16 @@
     AC.p = A().db.collection('accounts').get().then(function (q) { var l = []; q.forEach(function (d) { l.push(Object.assign({ id: d.id }, d.data())); }); l.sort(function (x, y) { return (x.order || 0) - (y.order || 0); }); AC.list = l; return l; }).catch(function () { AC.p = null; AC.list = []; return []; });
     return AC.p;
   }
-  /* Trois comptes : SUNS Groupe, Saloum Auto (le compte principal) et MAP (fruits, légumes, poisson).
+  /* Trois comptes : Saloum Univers Services Groupe, Saloum Auto (le compte principal) et MAP (fruits, légumes, poisson).
      Les anciens comptes sont fermés : on garde leur histoire, mais plus rien de nouveau n'y entre.
      Sans choix du gérant : ce qui vient de l'agro entre dans MAP, tout le reste va dans le compte principal. */
   function openList() { return AC.list.filter(function (c) { return !c.closed; }); }
   function mainAcct() { var o = openList(), m = o.filter(function (c) { return c.main; })[0] || o[0] || AC.list.filter(function (c) { return c.main; })[0] || AC.list[0]; return m ? m.id : ''; }
   function flagAcct(k) { var m = openList().filter(function (c) { return c[k]; })[0]; return m ? m.id : ''; }
   function moAcct() { return flagAcct('labor'); }
-  /* Compte TVA : la TVA encaissée par SUNS Groupe y est mise à part ; elle appartient à l'État jusqu'au paiement au Trésor. */
+  /* Compte TVA : la TVA encaissée par Saloum Univers Services Groupe y est mise à part ; elle appartient à l'État jusqu'au paiement au Trésor. */
   function tvaAcct() { return flagAcct('tva'); }
-  /* La société qui facture décide du compte : SUNS Groupe → son compte, Saloum Auto → le compte principal. */
+  /* La société qui facture décide du compte : Saloum Univers Services Groupe → son compte, Saloum Auto → le compte principal. */
   function sunsAcct() { var m = openList().filter(function (c) { return c.suns || c.id === 'acc-suns'; })[0]; return m ? m.id : ''; }
   function coAcct(co, act) { if (act === 'agro') return agroAcct() || 'acc-map'; if (co === 'SUNUS') return sunsAcct() || 'acc-suns'; return mainAcct() || 'acc-sauto'; }
   function diagAcct() { return flagAcct('diag'); }
@@ -85,12 +85,12 @@
         if (ad) { cur.acct = diagAcct(); push(t, acc, ad, label + ' · diagnostic et programmation', src); }
         cur.acct = keep;
       };
-      /* TVA d'une vente SUNS Groupe : elle part dans le compte TVA ; le reste (hors TVA) se partage comme avant. */
+      /* TVA d'une vente Saloum Univers Services Groupe : elle part dans le compte TVA ; le reste (hors TVA) se partage comme avant. */
       r[0].forEach(function (s) { if (s.status === 'annulee') return; var T = Math.round(+s.total || 0), v = Math.max(0, Math.round(+((s.sub || {}).tva) || 0)), H = T - v, sh = splitOf(s), m = Math.round(H * sh.m), d = Math.round(H * sh.d); Q[s.id] = { p: H - m - d, m: m, d: d, v: v, v0: v, T: T }; });
       r[0].forEach(function (s) { if (s.status === 'annulee' || s.legacy || s.pay === 'credit' || s.offline) return; at(s); var q = Q[s.id] || { m: 0, d: 0, v: 0 }; pushParts(ms(s.at), accOf(s.pay), s.total || 0, 'Vente ' + (s.no || ''), 'vente', q.m, q.d, q.v); });
       r[1].slice().sort(function (x, y) { return ms(x.at) - ms(y.at); }).forEach(function (p) {
         at(p); var amt = Math.round(+p.amount || 0), q = Q[p.saleId], am = 0, ad = 0, av = 0;
-        /* Paiement d'une vente SUNS Groupe : la part de TVA (au prorata) va au compte TVA ; le reste : pièces, diagnostic, main d'œuvre. */
+        /* Paiement d'une vente Saloum Univers Services Groupe : la part de TVA (au prorata) va au compte TVA ; le reste : pièces, diagnostic, main d'œuvre. */
         if (q && amt > 0 && q.v > 0) { av = Math.min(q.v, Math.round(amt * q.v0 / (q.T || amt))); q.v -= av; amt -= av; }
         if (q && amt > 0) { var ap = Math.min(amt, q.p), rest = amt - ap; q.p -= ap; ad = Math.min(rest, q.d); q.d -= ad; rest -= ad; am = Math.min(rest, q.m); q.m -= am; }
         pushParts(ms(p.at), accOf(p.mode), p.amount || 0, 'Paiement client ' + (p.clientName || '') + (p.saleNo ? ' · ' + p.saleNo : ''), 'client', am, ad, av);

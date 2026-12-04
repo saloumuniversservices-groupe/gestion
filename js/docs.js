@@ -33,7 +33,7 @@
   function base(opt) {
     var CO = opt.company;
     if (!CO && window.SU_COS) CO = window.SU_COS().SA; /* sans société choisie : Saloum Automobile */
-    var ACC = (CO && CO.color) || RED; /* la couleur de la société : rouge Saloum Automobile, vert SUNS Groupe */
+    var ACC = (CO && CO.color) || RED; /* la couleur de la société : rouge Saloum Automobile, vert Saloum Univers Services Groupe */
     return Promise.all([loadPdf(), imgData((CO && CO.logo) || 'img/saloum-automobile.png'), loadQr()]).then(function (res) {
       var J = res[0], logo = res[1], QR = res[2], doc = new J({ unit: 'mm', format: 'a4' }), a = A(), C = window.SU_COMPANY || {};
       /* Société qui facture (SA Saloum Automobile ou SUNUS) : ses coordonnées en pied de page. */
@@ -324,7 +324,7 @@
   }
 
   /* Partager un PDF : sur téléphone, la feuille de partage (WhatsApp) ; sur ordinateur, téléchargement puis WhatsApp. */
-  /* Relevés séparés par société : un pour Saloum Automobile, un pour SUNS Groupe, chacun avec ses factures, son logo et son compte en banque. */
+  /* Relevés séparés par société : un pour Saloum Automobile, un pour Saloum Univers Services Groupe, chacun avec ses factures, son logo et son compte en banque. */
   function statements(o, fname, msgFor, phone) {
     var a = A(), by = {};
     (o.items || []).forEach(function (x) { if (x.left > 0) { var k = x.company === 'SUNUS' ? 'SUNUS' : 'SA'; (by[k] = by[k] || []).push(x); } });
@@ -333,7 +333,7 @@
     return cos.reduce(function (p, k) {
       return p.then(function () {
         var due = by[k].reduce(function (t, x) { return t + x.left; }, 0);
-        return statement(Object.assign({}, o, { items: by[k], company: k })).then(function (blob) { return share(blob, fname + (cos.length > 1 ? '-' + (k === 'SA' ? 'Saloum-Automobile' : 'SUNS-Groupe') : '') + '.pdf', msgFor(k, due), phone); });
+        return statement(Object.assign({}, o, { items: by[k], company: k })).then(function (blob) { return share(blob, fname + (cos.length > 1 ? '-' + (k === 'SA' ? 'Saloum-Automobile' : 'Saloum-Univers-Services-Groupe') : '') + '.pdf', msgFor(k, due), phone); });
       });
     }, Promise.resolve());
   }
@@ -366,7 +366,7 @@
       });
       var order = ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'];
       var d = s.oldAt ? new Date(s.oldAt) : (a.toDate(s.at) || new Date());
-      /* Facture au nom de la société choisie au comptoir ; SUNS Groupe : montant hors TVA, TVA, total TVA comprise. */
+      /* Facture au nom de la société choisie au comptoir ; Saloum Univers Services Groupe : montant hors TVA, TVA, total TVA comprise. */
       var CO = s.company && window.SU_COS ? window.SU_COS()[s.company] : null, sub = s.sub || {};
       return invoice({ company: CO || undefined, tva: sub.tva ? { rate: sub.rate, amount: sub.tva, ht: sub.ht } : null, no: s.no, date: d, client: { name: (s.client && s.client.name) || '', phone: (s.client && s.client.phone) || '', address: (s.client && s.client.address) || '', email: (s.client && s.client.email) || '' }, vehicle: s.vehicle || undefined, info: [s.client && s.client.vehicle ? s.client.vehicle : ''],
         sections: order.filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), fee: 0,
@@ -411,10 +411,10 @@
     });
   }
 
-  /* Toujours choisir la société : Saloum Automobile (sans TVA) ou SUNS Groupe (TVA 18 %). */
+  /* Toujours choisir la société : Saloum Automobile (sans TVA) ou Saloum Univers Services Groupe (TVA 18 %). */
   function pickCo(def, cb, title) {
     var a = A();
-    a.sheet('<h2>' + (title || 'Au nom de quelle société ?') + '</h2><div class="grid2f"><button type="button" class="btn co-b' + (def === 'SA' ? '' : ' ghost') + '" data-co="SA"><b>Saloum Automobile</b><small>sans TVA</small></button><button type="button" class="btn co-b' + (def === 'SUNUS' ? '' : ' ghost') + '" data-co="SUNUS"><b>SUNS Groupe</b><small>TVA 18 %</small></button></div>', function (el, close) {
+    a.sheet('<h2>' + (title || 'Au nom de quelle société ?') + '</h2><div class="grid2f"><button type="button" class="btn co-b' + (def === 'SA' ? '' : ' ghost') + '" data-co="SA"><b>Saloum Automobile</b><small>sans TVA</small></button><button type="button" class="btn co-b' + (def === 'SUNUS' ? '' : ' ghost') + '" data-co="SUNUS"><b>Saloum Univers Services Groupe</b><small>TVA 18 %</small></button></div>', function (el, close) {
       el.querySelectorAll('[data-co]').forEach(function (b) { b.onclick = function () { close(); cb(b.dataset.co); }; });
     });
   }

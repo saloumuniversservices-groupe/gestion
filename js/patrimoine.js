@@ -346,7 +346,7 @@
      notes des anciens paiements (ce qui a vraiment été donné) et dépenses de l'ancien logiciel rangées par bien. */
   var OLDNOTES = { 'INV/PR_1517': 'Payé avec un véhicule FORD (équivalent)', 'INV/PR_1518': 'Payé avec un véhicule BMW X3 F25 N47 (équivalent)', 'INV/PR_1237': 'Mutation au nom de ABDOULAYE MBOW' };
   var OLDEXP = { hAQrEvv2GtdWXxtylrel: ['EXP_1437', 'EXP_1522', 'EXP_1710'], YFVmiok5BjqWTNgMydsG: ['EXP_1773', 'EXP_1774', 'EXP_1778', 'EXP_1779'], djN3RGkTwIH37eq1QsDp: [], '1adB7PiG7LAtDXa10GEg': [], sOojV1i1FQ0J1qPSy6QB: [] };
-  /* Sangalkam : 5 parcelles à SUNS Groupe (achat PR_1158), 2 parcelles au Docteur Momodou Lamine MBOW (achat PR_1159). */
+  /* Sangalkam : 5 parcelles à Saloum Univers Services Groupe (achat PR_1158), 2 parcelles au Docteur Momodou Lamine MBOW (achat PR_1159). */
   var OLDBUY = { hAQrEvv2GtdWXxtylrel: ['PR_1158'] }, OLDBUY_DOC = ['PR_1159'];
   /* Même argent noté 2 fois dans l'ancien logiciel (réponse de Mandiaye) : montré, mais pas compté une 2e fois. */
   var OLDDUP = { EXP_1437: 'déjà compté : c\'est le paiement INV/PR_1221 du 09/10/2024', EXP_1522: 'déjà compté : c\'est le paiement INV/PR_1237 du 02/12/2024' };

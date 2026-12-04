@@ -144,7 +144,7 @@
         showAuto();
       }
       /* Le total, toujours en bas de la liste (même en descendant), avec son icône, souligné et décoré. */
-      var totBar = function (label, n, amt, cls) { return '<div class="tot-bar' + (cls ? ' ' + cls : '') + '"><span class="tot-logo"><img src="img/logo-su.png" alt="SUNS Groupe"></span><span class="grow"><span class="tot-l">' + label + '</span><span class="tot-n">' + n + '</span></span><b class="tot-v">' + a.fmt(amt) + ' F</b></div>'; };
+      var totBar = function (label, n, amt, cls) { return '<div class="tot-bar' + (cls ? ' ' + cls : '') + '"><span class="tot-logo"><img src="img/logo-su.png" alt="Saloum Univers Services Groupe"></span><span class="grow"><span class="tot-l">' + label + '</span><span class="tot-n">' + n + '</span></span><b class="tot-v">' + a.fmt(amt) + ' F</b></div>'; };
       /* Clients qui ont contesté après un rappel : plus aucune relance tant que Mandiaye n'a pas vérifié. */
       if (tab === 'rappels' && $('waAuto')) {
         $('waAuto').closest('.card').insertAdjacentHTML('afterend', '<div class="card pad" id="waStop"><b>Clients en vérification</b><div class="small muted">Ils ont contesté après un rappel. Le logiciel ne les relance plus jusqu\'à ce que vous repreniez leurs relances.</div><div id="waStopL" class="small" style="margin-top:6px">Lecture…</div></div>');
