@@ -11,7 +11,7 @@
     '701': 'Ventes de marchandises (pièces, produits)', '7061': 'Main d\'œuvre atelier', '7062': 'Diagnostic', '706': 'Services vendus (transport, autres)', '7071': 'Frais de livraison facturés'
   };
   if (window.SU_CORP) Object.keys(window.SU_CORP.ACC).forEach(function (k) { ACC[k] = window.SU_CORP.ACC[k]; });
-  ACC['6013'] = 'Achats et frais des véhicules à revendre'; ACC['7013'] = 'Ventes de véhicules'; ACC['4113'] = 'Clients, véhicules vendus';
+  ACC['162'] = 'Emprunts auprès des banques'; ACC['671'] = 'Intérêts des emprunts'; ACC['274'] = 'Prêts et avances accordés'; ACC['6013'] = 'Achats et frais des véhicules à revendre'; ACC['7013'] = 'Ventes de véhicules'; ACC['4113'] = 'Clients, véhicules vendus';
   if (window.SU_PAY) Object.keys(window.SU_PAY.ACC).forEach(function (k) { ACC[k] = window.SU_PAY.ACC[k]; });
   var TRESO = { especes: '571', wave: '5221', om: '5222', virement: '521', cheque: '521', livraison: '571' };
   var EXPACC = { loyer: '622', salaires: '661', carburant: '605', electricite: '605', telephone: '628', entretien: '624', aliment: '602', taxes: '641', banque: '631', fournitures: '605', publicite: '627', autres: '658' };
@@ -50,7 +50,8 @@
         safe(db.collection('sales').where('pay', '==', 'credit').get()),
         window.SU_CORP ? window.SU_CORP.load() : null,
         window.SU_PAY ? window.SU_PAY.load() : null,
-        window.SU_RESALE ? window.SU_RESALE.load() : null
+        window.SU_RESALE ? window.SU_RESALE.load() : null,
+        window.SU_LOANS ? window.SU_LOANS.load() : null
       ]).then(function (r) {
         entries = [];
         var pcat = {}; r[7].forEach(function (d) { pcat[d.id] = d.data().cat; });
@@ -93,6 +94,8 @@
         if (r[9]) window.SU_CORP.entries(r[9], TRESO, inDay, E);
         if (r[10]) window.SU_PAY.entries(r[10], TRESO, inDay, E);
         if (r[11]) window.SU_RESALE.entries(r[11], TRESO, inDay, E);
+        /* Emprunts (162), intérêts (671) et prêts aux personnes (274) : prets.js. */
+        if (r[12]) window.SU_LOANS.entries(r[12], inDay, E, TRESO);
         entries.sort(function (x, y) { return x.date.localeCompare(y.date); });
         draw();
       });

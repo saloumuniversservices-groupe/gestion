@@ -73,7 +73,7 @@
   /* Tous les mouvements d'argent, calculés depuis les données du logiciel. */
   function load() {
     var a = A(), db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
-    return accounts().then(function () { return Promise.all([get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves')), window.SU_CORP ? window.SU_CORP.load() : null, window.SU_PAY ? window.SU_PAY.load() : null, window.SU_RESALE ? window.SU_RESALE.load() : null]).then(function (r) {
+    return accounts().then(function () { return Promise.all([get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves')), window.SU_CORP ? window.SU_CORP.load() : null, window.SU_PAY ? window.SU_PAY.load() : null, window.SU_RESALE ? window.SU_RESALE.load() : null, window.SU_LOANS ? window.SU_LOANS.load() : null]).then(function (r) {
       var mv = [], cur = { acct: '', site: '', act: '' }, push = function (t, acc, amt, label, src) { if (amt) mv.push({ t: t, acc: acc, amt: amt, label: label, src: src, acct: acctOf(cur.acct, cur.site, cur.act, amt, src), by: cur.by }); }, at = function (x) { cur = { by: (x && (x.byName || x.by)) || '', acct: (x && x.acct) || '', site: (x && x.site) || '', act: (x && (x.act || (x.items && window.SU_ACT_OF ? window.SU_ACT_OF(x.items) : ''))) || '' }; };
       /* L'argent d'une facture est partagé tout seul : la main d'œuvre dans son compte, le diagnostic et la programmation dans le leur,
          le reste (pièces) dans le compte de la vente. Si le client paie en plusieurs fois : on remplit d'abord les pièces, ensuite le diagnostic, et la main d'œuvre en dernier. */
@@ -112,6 +112,8 @@
       if (r[7]) window.SU_CORP.cash(r[7]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, 'entreprise'); });
       if (r[8]) window.SU_PAY.cash(r[8]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, m.labor ? 'paie-mo' : 'paie'); });
       if (r[9]) window.SU_RESALE.cash(r[9]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, 'revente'); });
+      /* Emprunts à la banque et prêts aux personnes (prets.js) : l'argent entre ou sort du compte choisi. */
+      if (r[10]) window.SU_LOANS.cash(r[10]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, 'pret'); });
       return mv.sort(function (x, y) { return y.t - x.t; });
     }); });
   }
@@ -120,11 +122,19 @@
     var a = A(), esc = a.esc;
     if (!a.can(['comptable'])) { a.shell('caisses', '<div class="card"><div class="empty">Réservé au gérant et au comptable.</div></div>'); return; }
     a.shell('caisses', '<div class="stack"><div class="head"><div><h1>Comptes de caisse</h1><div class="muted">Les comptes de l\'entreprise. La TVA encaissée par Saloum Univers Services Groupe est mise à part dans le compte TVA. Chaque vente, paiement et dépense va dans son compte, avec le nom de celui qui l\'a enregistré. La main d\'œuvre et le diagnostic se remplissent tout seuls à partir des factures.</div></div>' + (a.S.manager ? '<button class="btn" id="cmNew">' + 'Mettre ou retirer de l\'argent</button>' : '') + '</div>' +
-      '<div id="cmOld"></div>' +
+      '<div id="cmOld"></div><div id="cmLn"></div>' +
       '<div class="at-sec">Où est l\'argent</div><div id="cmW"></div>' +
       '<div class="cm-grid cm-means" id="cmK"><div class="card"><div class="empty">Calcul…</div></div></div><div id="cmSp"></div><div id="cmE"></div>' +
       '<div class="chips" id="cmP">' + [['jour', "Aujourd'hui"], ['7j', '7 jours'], ['mois', 'Ce mois'], ['tout', 'Tout']].map(function (p) { return '<button class="chip' + (per === p[0] ? ' on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
       '<div class="cm-ios" id="cmIO"></div><div class="card"><div class="card-h">Mouvements</div><div class="list" id="cmL"></div></div></div>');
+    /* Dettes à part (prets.js) : ce que nous devons à la banque et ce qu'on nous doit. Gérant et propriétaires seulement. */
+    if (window.SU_LOANS && window.SU_LOANS.canSee()) window.SU_LOANS.load().then(function (D) {
+      var box = document.getElementById('cmLn'); if (!box || !D) return; var t = { emprunt: 0, pret: 0 }, n = { emprunt: 0, pret: 0 };
+      D.loans.forEach(function (l) { if (l.status === 'annule') return; var s = window.SU_LOANS.state(l, D.pays); if (s.left > 0) { t[l.kind] += s.left; n[l.kind]++; } });
+      if (!n.emprunt && !n.pret) { box.innerHTML = '<div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0"><a class="chip" href="#/prets/emprunts">Emprunts (banque)</a><a class="chip" href="#/prets/prets">Prêts et avances</a></div>'; return; }
+      box.innerHTML = '<div class="grid2f" style="margin:8px 0"><a class="card kpi" href="#/prets/emprunts" style="text-decoration:none;color:inherit"><div class="t">Nous devons à la banque</div><div class="v warn">' + a.fmt(t.emprunt) + ' F</div><div class="small muted">' + n.emprunt + ' emprunt(s) · pas compté dans la caisse ›</div></a>' +
+        '<a class="card kpi" href="#/prets/prets" style="text-decoration:none;color:inherit"><div class="t">On nous doit (prêts et avances)</div><div class="v ok">' + a.fmt(t.pret) + ' F</div><div class="small muted">' + n.pret + ' personne(s) ›</div></a></div>';
+    });
     var MV = [];
     var MLOOK = { especes: ['#e3efdc', '#24561c', '<path d="M3 7h18v10H3z"/><circle cx="12" cy="12" r="2.6"/><path d="M6 10v4M18 10v4"/>'], wave: ['#e1edf9', '#17497f', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'], om: ['#fae9e2', '#7d3115', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'], banque: ['#ecebfc', '#3a3187', '<path d="M4 10l8-5 8 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'] };
     /* Une ligne d'aide sous chaque case : où regarder pour trouver le bon montant. */
