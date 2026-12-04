@@ -64,7 +64,7 @@
       var mv = [];
       D.buys.forEach(function (b) { (b.pays || []).forEach(function (p) { mv.push({ acct: p.acct, site: b.site, t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: (b.kind === 'perso' ? 'Usage personnel ' : 'Achat pour l\'entreprise ') + (b.no || '') + (b.supplier ? ' · ' + b.supplier : '') }); }); });
       D.assets.forEach(function (x) {
-        if (x.origin === 'achat') (x.pays || []).forEach(function (p) { mv.push({ acct: p.acct, site: x.site, t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: 'Achat ' + (AK[x.kind] || 'bien').toLowerCase() + ' ' + (x.no || '') + ' · ' + (x.name || '') }); });
+        if (x.origin === 'achat') (x.pays || []).forEach(function (p) { if (p.old) return; /* payé du temps de l'ancien logiciel : déjà compté là-bas */ mv.push({ acct: p.acct, site: x.site, t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: 'Achat ' + (AK[x.kind] || 'bien').toLowerCase() + ' ' + (x.no || '') + ' · ' + (x.name || '') }); });
         (x.fees || []).forEach(function (f) { if (f.mode) mv.push({ acct: f.acct, site: x.site, t: mid(f.date), mode: f.mode, amt: -(+f.amount || 0), label: 'Frais ' + (x.no || '') + ' · ' + (f.label || '') }); });
         (x.salePays || []).forEach(function (p) { mv.push({ acct: p.acct, site: x.site, t: mid(p.date), mode: p.mode, amt: +p.amount || 0, label: 'Vente du bien ' + (x.no || '') + ' · ' + (x.name || '') }); });
       });
@@ -88,7 +88,7 @@
         var acc = ASSETACC[x.kind] || '244', lab = (AK[x.kind] || 'Bien') + ' ' + (x.no || '') + ' · ' + (x.name || ''), s = assetSum(x);
         if (x.origin === 'achat') {
           if (inDay(x.buyDate)) E(x.buyDate, 'AC', x.no, 'Achat ' + lab, [{ acc: acc, d: s.buy, c: 0 }, { acc: '481', d: 0, c: s.buy }]);
-          (x.pays || []).forEach(function (p) { if (inDay(p.date)) E(p.date, 'CA', x.no, 'Paiement ' + lab, [{ acc: '481', d: +p.amount || 0, c: 0 }, { acc: tr(p.mode), d: 0, c: +p.amount || 0 }]); });
+          (x.pays || []).forEach(function (p) { if (!p.old && inDay(p.date)) E(p.date, 'CA', x.no, 'Paiement ' + lab, [{ acc: '481', d: +p.amount || 0, c: 0 }, { acc: tr(p.mode), d: 0, c: +p.amount || 0 }]); });
         }
         (x.fees || []).forEach(function (f) { if (f.mode && inDay(f.date)) E(f.date, 'CA', x.no, 'Frais ' + lab + ' · ' + (f.label || ''), [{ acc: acc, d: +f.amount || 0, c: 0 }, { acc: tr(f.mode), d: 0, c: +f.amount || 0 }]); });
         if (x.status === 'vendu' && x.sale) {
@@ -338,6 +338,51 @@
       });
   }
 
+  /* Dossier complet d'un bien repris de l'ancien logiciel : l'achat (vendeur, date, prix), chaque paiement (quand, combien,
+     comment, de quel compte), ce qui a été payé depuis dans le nouveau logiciel, ce qui reste, les dépenses notées pour ce bien
+     et les références des papiers. Tout vient de ce qui est enregistré ; rien n'est recalculé autrement. */
+  var OLDD = {};
+  var PLACES = /SANGALK|KAOLACK|GUEDIAW|MLK|RUFISQUE/i;
+  var OMETH = { Cash: 'Espèces', cash: 'Espèces', 'bank transfer': 'Virement', 'Bank transfer': 'Virement', Check: 'Chèque', cheque: 'Chèque', '---': 'non précisé' };
+  function oldDossier(x) {
+    var a = A(), esc = a.esc, O = window.SU_OLD, F = function (n) { return a.fmt(Math.round(+n || 0)) + ' F'; };
+    if (!O) return Promise.resolve('');
+    var code = String(x.srcProduct || '').replace(/^sa-/, ''), place = (String(x.name || '').match(PLACES) || [''])[0].toUpperCase();
+    var oldD = function (d) { d = String(d || ''); return d.length >= 10 ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : d; };
+    return O.index().then(function (ix) {
+      if (!ix || !ix.kinds) return '';
+      var load = function (k) { return Promise.all(Object.keys((ix.kinds[k] || {}).months || {}).map(function (m) { return O.month(k, m); })).then(function (ls) { return [].concat.apply([], ls); }); };
+      return Promise.all([code ? load('purchases') : Promise.resolve([]), place ? load('expenses') : Promise.resolve([])]).then(function (r) {
+        var buys = r[0].filter(function (p) { return (p.L || []).some(function (l) { return String(l.code || '').trim() === code; }); });
+        var exps = r[1].filter(function (e) { return PLACES.test((e.details || '') + ' ' + (e.category_name || '')) && ((e.details || '') + ' ' + (e.category_name || '')).toUpperCase().indexOf(place) >= 0; });
+        if (!buys.length && !exps.length) return '';
+        var ids = buys.map(function (p) { return 'saau-' + p.Ref; });
+        var live = ids.length ? Promise.all([Promise.all(ids.map(function (id) { return a.db.collection('purchases').doc(id).get().then(function (d) { return d.exists ? d.data() : null; }).catch(function () { return null; }); })),
+          a.db.collection('supplierPayments').where('purchaseId', 'in', ids.slice(0, 10)).get().then(function (q) { var l = []; q.forEach(function (d) { l.push(d.data()); }); return l; }).catch(function () { return []; })]) : Promise.resolve([[], []]);
+        return live.then(function (L) {
+          var tot = 0, paid = 0, left = 0, h = '<div class="card"><div class="card-h"><span>Dossier du bien · tout ce qui est enregistré</span></div><div class="list">';
+          var refs = String(x.name || '').match(/(NICAD|TF)\s*[\w\-]+/gi);
+          if (refs) h += row('Références des papiers', esc(refs.join(' · ')));
+          buys.forEach(function (p, i) {
+            var cur = L[0][i] || {}, lines = (p.L || []).filter(function (l) { return String(l.code || '').trim() === code; });
+            var newP = L[1].filter(function (y) { return y.purchaseId === ids[i]; }), np = newP.reduce(function (t, y) { return t + (+y.amount || 0); }, 0);
+            var t = +p.GrandTotal || 0, pd = (+p.paid_amount || 0) + np, lf = Math.max(0, t - (+cur.avoir || 0) - pd);
+            tot += t; paid += pd; left += lf;
+            h += '<div class="item"><div class="grow"><b>Achat ' + esc(p.Ref) + ' · ' + esc(oldD(p.date)) + '</b><div class="small muted">Vendeur : ' + esc(p.provider_name || '') + (p.provider_tele ? ' · ' + esc(p.provider_tele) : '') + '</div>' +
+              lines.map(function (l) { return '<div class="small">' + esc(l.name || '') + ' · ' + a.fmt(+l.quantity || 0) + ' × ' + F(l.pu) + ' = ' + F(l.total) + '</div>'; }).join('') + '</div><b>' + F(t) + '</b></div>';
+            (p.P || []).forEach(function (y) { h += row('Payé le ' + esc(oldD(y.date)) + ' · ' + esc(OMETH[y.payment_method] || y.payment_method || '') + (y.account_name && y.account_name !== 'N/D' ? ' · compte ' + esc(y.account_name) : '') + (y.Ref ? ' · ' + esc(y.Ref) : ''), F(y.montant)); });
+            newP.forEach(function (y) { var d = a.toDate(y.at); h += row('Payé le ' + (d ? esc(new Intl.DateTimeFormat('fr-FR').format(d)) : '') + ' · ' + esc(y.mode || '') + ' (nouveau logiciel)', F(y.amount)); });
+            h += row('Reste à payer sur ' + esc(p.Ref), lf ? '<b style="color:#c1502a">' + F(lf) + '</b>' : 'soldé') +
+              (lf ? '<a class="item" href="#/achats/' + esc(ids[i]) + '"><span class="grow">Payer ce vendeur (l\'argent sort de la caisse)</span><span class="db-go">›</span></a>' : '');
+          });
+          if (buys.length) h += row('Prix total', F(tot), true) + row('Déjà payé', F(paid)) + row('Reste à payer', left ? '<b style="color:#c1502a">' + F(left) + '</b>' : 'tout est payé', true);
+          if (exps.length) h += '<div class="item"><b class="grow">Dépenses notées pour ce bien</b><b>' + F(exps.reduce(function (t, e) { return t + (+e.amount || 0); }, 0)) + '</b></div>' +
+            exps.sort(function (p1, p2) { return String(p1.date).localeCompare(String(p2.date)); }).map(function (e) { return row(esc(oldD(e.date)) + ' · ' + esc(String(e.details || e.category_name || '').replace(/\s+/g, ' ')) + (e.Ref ? ' · ' + esc(e.Ref) : ''), F(e.amount)); }).join('');
+          return h + '</div></div>';
+        });
+      });
+    });
+  }
   function viewAsset(id) {
     var a = A(), esc = a.esc, x = null, ref = a.db.collection('assets').doc(id);
     a.shell('patrimoine', '<div class="stack"><a class="small" href="#/patrimoine">‹ Patrimoine de l\'entreprise</a><div id="pC"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
@@ -360,10 +405,12 @@
         row(s.gain < 0 ? 'Perte sur la vente' : 'Gain sur la vente', '<span style="color:' + (s.gain < 0 ? '#c1502a' : '#1f6f2a') + '">' + (s.gain < 0 ? '− ' : '+ ') + F(Math.abs(s.gain)) + '</span>', true) + '</div>' +
         (s.saleLeft ? '<div style="padding:10px 14px"><button class="btn full" id="pCash">Encaisser</button></div>' : '') + '<div style="padding:0 14px 12px"><button class="btn ghost danger full" id="pUnsell">Annuler la vente</button></div></div>';
       if ((x.cancelledSales || []).length) h += '<div class="card"><div class="card-h">Ventes annulées</div><div class="list">' + x.cancelledSales.map(function (c) { var sl = c.sale || {}; return '<div class="item"><div class="grow"><b>' + F(sl.price || 0) + ' · ' + esc(sl.buyer || '—') + '</b><div class="small muted">vendu le ' + frD(sl.date) + ' · annulé par ' + esc(c.byName || '') + ' · ' + esc(c.reason || '') + '</div></div></div>'; }).join('') + '</div></div>';
+      h += '<div id="pOld">' + (OLDD[x.id] || '') + '</div>';
       if (!off) h += photoCard(x.photos, 'Aucune photo. Ajoutez l\'acte de vente, le titre, le plan, la facture.');
       if (!off && !sold) h += '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="pSell">Vendre ce bien</button>' + (a.S.owner ? '<button class="btn ghost danger" id="pX">Retirer du patrimoine</button>' : '') + '</div>';
       if (off) h += '<div class="small muted">Retiré : ' + esc(x.cancelReason || '') + '</div>';
       el.innerHTML = h + '</div>';
+      if (OLDD[x.id] === undefined) { OLDD[x.id] = ''; oldDossier(x).then(function (html) { OLDD[x.id] = html; var o = document.getElementById('pOld'); if (o) o.innerHTML = html; }).catch(function () {}); }
       var on = function (i, f) { var n = el.querySelector('#' + i); if (n) n.onclick = f; }, up = function (d) { d.updatedAt = Date.now(); d.updatedBy = a.S.email; return ref.update(d); };
       on('pE', function () { assetSheet(x); });
       on('pFee', function () {
