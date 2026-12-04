@@ -329,7 +329,7 @@
     a.shell('achats', '<div class="stack"><a href="#/achats" class="small">‹ Achats</a><div class="head"><h1>Fournisseurs</h1>' + (canBuy() ? '<button class="btn" id="fN">' + 'Nouveau fournisseur</button>' : '') + '</div><div class="card list" id="fL"><div class="empty">Chargement…</div></div></div>');
     var b = document.getElementById('fN'); if (b) b.onclick = function () { supplierSheet(null); };
     watchPurchases(function (D) {
-      var due = {}; D.pur.forEach(function (p) { due[p.supplierId] = (due[p.supplierId] || 0) + p.left - (p.over || 0); }); /* payé en trop = avance : déduite, comme l'ancien logiciel */
+      var due = {}; D.pur.forEach(function (p) { due[p.supplierId] = (due[p.supplierId] || 0) + p.left; }); /* l'avance (payé en trop dans l'ancien logiciel) est déjà dans oldCredit, déduite juste après */
       Object.keys(D.sup).forEach(function (k) { if (D.sup[k].oldCredit) due[k] = (due[k] || 0) - D.sup[k].oldCredit; });
       var l = Object.keys(D.sup).map(function (k) { return D.sup[k]; }).sort(function (x, y) { return (due[y.id] || 0) - (due[x.id] || 0) || String(x.name).localeCompare(String(y.name), 'fr'); });
       var el = document.getElementById('fL'); if (!el) return;
@@ -342,7 +342,7 @@
     watchPurchases(function (D) {
       var el = document.getElementById('fv'); if (!el) return;
       var s = D.sup[id]; if (!s) { el.innerHTML = '<a href="#/achats/fournisseurs" class="small">‹ Fournisseurs</a><div class="card"><div class="empty">Fournisseur introuvable.</div></div>'; return; }
-      var l = D.pur.filter(function (p) { return p.supplierId === id; }), gross = l.reduce(function (t, p) { return t + p.left - (p.over || 0); }, 0), /* avance (payé en trop) déduite, comme l'ancien logiciel */ due = Math.max(0, gross - (s.oldCredit || 0)), owes = Math.max(0, (s.oldCredit || 0) - gross);
+      var l = D.pur.filter(function (p) { return p.supplierId === id; }), gross = l.reduce(function (t, p) { return t + p.left; }, 0), /* l'avance (oldCredit) est déduite ci-dessous */ due = Math.max(0, gross - (s.oldCredit || 0)), owes = Math.max(0, (s.oldCredit || 0) - gross);
       el.innerHTML = '<a href="#/achats/fournisseurs" class="small">‹ Fournisseurs</a><div class="head"><div><h1 style="font-size:22px">' + esc(s.name) + '</h1><div class="muted small">' + esc(s.phone || '') + (s.note ? ' · ' + esc(s.note) : '') + '</div></div><div class="row">' +
         (s.phone ? '<a class="btn sm wa" data-sup="1" target="_blank" rel="noopener" href="https://wa.me/' + String(s.phone).replace(/\D/g, '').replace(/^(\d{9})$/, '221$1') + '">WhatsApp</a>' : '') + (canBuy() ? '<button class="btn sm ghost" id="fE">Modifier</button>' : '') + '</div></div>' +
         (s.oldCredit ? '<div class="note">' + esc(s.oldCreditNote || '') + (owes ? ' · <b>Il me doit ' + a.fmt(owes) + ' F</b>' : ' · déduit de ce que je lui dois') + '</div>' : '') + '<div class="grid4"><div class="card kpi"><div class="t">Je lui dois</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(Math.round(due)) + ' F</div></div>' + (owes > 0.5 ? '<div class="card kpi"><div class="t">Il me doit (avance)</div><div class="v" style="color:#1f63c4">' + a.fmt(Math.round(owes)) + ' F</div><div class="small muted">payé en trop</div></div>' : '') + '<div class="card kpi"><div class="t">Achats</div><div class="v">' + l.length + '</div><div class="small muted">' + a.fmt(l.reduce(function (t, p) { return t + (p.status === 'annulee' ? 0 : p.total); }, 0)) + ' F</div></div></div>' +
