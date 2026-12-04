@@ -350,17 +350,42 @@ async function vaultMove(env) {
 /* Qui appeler, écrit dans les messages aux clients : les deux noms et numéros que les clients connaissent. */
 const CONTACT = 'Mandiaye MBOW 77 948 36 90 ou Abdoulaye MBOW 77 537 40 30';
 const contact = v => clean(String(v || '').replace(/[^\dA-Za-zÀ-ÿ ,.'-]/g, ' '), 80) || CONTACT;
-async function sendReminder(env, phoneId, to, name, amount, reply, by) {
+/* Le rappel est signé au nom de la société de la facture (demande du propriétaire, 04/12/2026) :
+   « Saloum Automobile » pour ses factures, « Saloum Univers Services Groupe » pour les siennes. Un client qui doit aux deux reçoit un rappel par société,
+   chacun avec son montant et sa signature. Tant que Meta n'a pas validé les deux modèles signés, l'ancien modèle part (sans signature) : aucun rappel n'est perdu. */
+const REM_TPL = { SA: 'rappel_solde_sa', SUNUS: 'rappel_solde_sunus' }, REM_SIGN = { SA: 'Saloum Automobile', SUNUS: 'Saloum Univers Services Groupe' };
+async function remTpl(env, phoneId, to, tname, name, amount, reply) {
   const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', {
     method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: env.WA_TEMPLATE || 'rappel_solde', language: { code: 'fr' },
+    body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: tname, language: { code: 'fr' },
       components: [{ type: 'body', parameters: [{ type: 'text', text: name }, { type: 'text', text: fmtF(amount) }, { type: 'text', text: reply }] }] } })
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) return { ok: false, error: (d.error && (d.error.error_user_msg || d.error.message)) || 'whatsapp ' + r.status, code: d.error && d.error.code };
-  const id = (d.messages && d.messages[0] && d.messages[0].id) || '';
-  if (id) await waNote(env, { k: 'out', id, to, text: fill(REM_TEXT, [name, fmtF(amount), reply]), by: by || 'auto', tpl: 'rappel', t: Math.floor(Date.now() / 1000) });
-  return { ok: true, id };
+  return { ok: true, id: (d.messages && d.messages[0] && d.messages[0].id) || '' };
+}
+/* Ce que le client doit à chaque société (paiements et avoirs déduits, comme partout). */
+async function dueByCo(env, key) {
+  const tok = await saToken(env), q = (c, f) => fsQuery(tok, c, f, ['clientKey', key]).catch(() => []);
+  const [sal, pay, ret] = await Promise.all([q('sales', ['total', 'pay', 'status', 'company']), q('payments', ['saleId', 'amount']), q('returns', ['saleId', 'amount', 'refundMode'])]);
+  const paid = {}, back = {}, out = {}; pay.forEach(p => { paid[p.saleId] = (paid[p.saleId] || 0) + (+p.amount || 0); }); ret.forEach(x => { if (x.refundMode === 'avoir') back[x.saleId] = (back[x.saleId] || 0) + (+x.amount || 0); });
+  sal.forEach(s => { if (s.pay !== 'credit' || s.status === 'annulee') return; const l = Math.max(0, (+s.total || 0) - (paid[s.id] || 0) - (back[s.id] || 0)); if (l > 0) { const k = s.company === 'SUNUS' ? 'SUNUS' : 'SA'; out[k] = (out[k] || 0) + l; } });
+  return out;
+}
+async function sendReminder(env, phoneId, to, name, amount, reply, by, byCo) {
+  let parts = byCo || null;
+  if (!parts) { try { const d = await dueByCo(env, to), ks = Object.keys(d); parts = ks.length === 1 ? { [ks[0]]: amount } : ks.length === 2 && Math.abs(d.SA + d.SUNUS - amount) < 2 ? d : null; } catch (e) { parts = null; } }
+  const list = parts ? ['SA', 'SUNUS'].filter(k => +parts[k] > 0).map(k => [k, Math.round(+parts[k])]) : [];
+  if (!list.length) list.push(['', Math.round(amount)]);
+  let first = null, fail = null;
+  for (const [co, amt] of list) {
+    let x = co ? await remTpl(env, phoneId, to, REM_TPL[co], name, amt, reply) : { ok: false, code: 132001 }, signed = !!(co && x.ok);
+    if (!x.ok && (+x.code === 132001 || +x.code === 132000 || +x.code === 132015 || /template/i.test(String(x.error || '')))) x = await remTpl(env, phoneId, to, env.WA_TEMPLATE || 'rappel_solde', name, amt, reply);
+    if (!x.ok) { fail = fail || x; continue; }
+    if (x.id) await waNote(env, { k: 'out', id: x.id, to, text: fill(REM_TEXT, [name, fmtF(amt), reply]) + (signed ? '\n' + REM_SIGN[co] : ''), by: by || 'auto', tpl: 'rappel', t: Math.floor(Date.now() / 1000) });
+    first = first || x;
+  }
+  return first ? { ok: true, id: first.id, parts: list.length } : fail || { ok: false, error: 'rien envoyé' };
 }
 let SA_TOK = null, SA_EXP = 0;
 async function saToken(env) {
@@ -708,7 +733,8 @@ async function autoBatch(env, W, st, manual) {
   for (const c of part) {
     if (stop) break;
     const name = clean(c.name, 60) || 'cher client', reply = contact(W.reply);
-    const x = await sendReminder(env, String(W.phoneId).replace(/\D/g, ''), c.key, name, Math.round(c.due), reply);
+    const byCo = {}; (c.rows || []).forEach(r => { byCo[r.co] = (byCo[r.co] || 0) + (+r.r || 0); });
+    const x = await sendReminder(env, String(W.phoneId).replace(/\D/g, ''), c.key, name, Math.round(c.due), reply, '', Object.keys(byCo).length ? byCo : null);
     /* Un envoi refusé est réessayé 2 fois (aux passages suivants, 5 minutes plus tard), puis noté « à vérifier ». */
     if (!x.ok && !(+x.code === 131042 || +x.code === 190 || +x.code === 131031) && (st.tries[c.key] || 0) < 2) { st.tries[c.key] = (st.tries[c.key] || 0) + 1; continue; }
     st.done.push(c.key);
@@ -1035,6 +1061,11 @@ async function waRoutes(req, env, url, origin) {
     }
     if (req.method === 'POST' && url.pathname === '/wa/setup/template') {
       const f = await findWaba(); if (!f.waba) return out({ error: 'numéro introuvable', ...f }, 404, origin);
+      if (b.which === 'rappel_sa' || b.which === 'rappel_sunus') {
+        const co = b.which === 'rappel_sa' ? 'SA' : 'SUNUS', rr = await g(f.waba.id + '/message_templates', 'POST', { name: REM_TPL[co], language: 'fr', category: 'UTILITY', components: [
+          { type: 'BODY', text: REM_TEXT, example: { body_text: [['Moussa Diop', '45 000', 'Mandiaye MBOW 77 948 36 90 ou Abdoulaye MBOW 77 537 40 30']] } }, { type: 'FOOTER', text: REM_SIGN[co] }] });
+        return out(rr.ok ? { ok: true, id: rr.data.id, status: rr.data.status } : { error: (rr.data.error && (rr.data.error.error_user_msg || rr.data.error.message)) || 'refusé' }, rr.ok ? 200 : 502, origin);
+      }
       if (b.which === 'pret') {
         const r3 = await g(f.waba.id + '/message_templates', 'POST', { name: 'vehicule_pret', language: 'fr', category: 'UTILITY', components: [
           { type: 'BODY', text: PRET_TEXT, example: { body_text: [['Moussa Diop', 'DK-1234-A', 'Cité Keur Gorgui rue 9 lot 14, Dakar. Pour appeler : Mandiaye MBOW 77 948 36 90']] } },
