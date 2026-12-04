@@ -141,9 +141,16 @@
     cu[r.client_name || 'walk-in-customer'] = [1, tot];
     return { v: tot, f: 1, p: tot - c, c: c, dv: +r.due || 0, pd: pd, cu: cu };
   }
+  /* Les pièces du tableau de bord sont rangées par le code du produit de l'ancien logiciel, qui n'est pas toujours celui de la ligne :
+     on ne retire que ce qui existe, et le même jour on n'applique que la différence (une ligne inchangée ne bouge rien). */
   function applyDay(days, k, x, sg) {
     var d = days[k] = days[k] || {}; ['v', 'f', 'p', 'c', 'dv'].forEach(function (f) { d[f] = Math.round(((+d[f] || 0) + sg * x[f]) * 100) / 100; });
-    ['pd', 'cu'].forEach(function (g) { d[g] = d[g] || {}; Object.keys(x[g]).forEach(function (n) { var v = (d[g][n] || x[g][n].map(function () { return 0; })).map(function (a0, i) { return Math.round((a0 + sg * x[g][n][i]) * 1000) / 1000; }); if (v[0] > 0) d[g][n] = v; else delete d[g][n]; }); });
+    ['pd', 'cu'].forEach(function (g) { d[g] = d[g] || {}; Object.keys(x[g]).forEach(function (n) { var dl = x[g][n].map(function (q) { return sg * q; }); if (!d[g][n] && dl.every(function (q) { return q <= 0; })) return; var v = (d[g][n] || dl.map(function () { return 0; })).map(function (a0, i) { return Math.round((a0 + dl[i]) * 1000) / 1000; }); if (v[0] > 0 || v[1] > 0) d[g][n] = v; else delete d[g][n]; }); });
+  }
+  function netOf(c1, c0) {
+    var o = { v: c1.v - c0.v, f: c1.f - c0.f, p: c1.p - c0.p, c: c1.c - c0.c, dv: c1.dv - c0.dv, pd: {}, cu: {} };
+    ['pd', 'cu'].forEach(function (g) { var ks = {}; Object.keys(c1[g]).concat(Object.keys(c0[g])).forEach(function (n) { ks[n] = 1; }); Object.keys(ks).forEach(function (n) { var a1 = c1[g][n] || [0, 0, 0], a0 = c0[g][n] || [0, 0, 0], dl = a1.map(function (q, i) { return q - (a0[i] || 0); }).slice(0, (c1[g][n] || c0[g][n]).length); if (dl.some(function (q) { return Math.abs(q) > 1e-9; })) o[g][n] = dl; }); });
+    return o;
   }
   function payDay(days, k, method, amt) { if (!amt) return; var d = days[k] = days[k] || {}; d.pm = d.pm || {}; d.pm[method] = Math.round(((+d.pm[method] || 0) + amt) * 100) / 100; if (!(d.pm[method] > 0.01)) delete d.pm[method]; d.pr = (+d.pr || 0) + amt; }
 
@@ -233,10 +240,11 @@
                   /* 2. Chiffres par jour du tableau de bord (et entrepôt) */
                   var Y0 = G.y0.exists ? G.y0.data() : { days: {} }, Y1 = y1 === y0 ? Y0 : (G.y1.exists ? G.y1.data() : { days: {} });
                   Y0.days = Y0.days || {}; Y1.days = Y1.days || {};
-                  applyDay(Y0.days, day0, contrib(raw, cost), -1); applyDay(Y1.days, day1, contrib(row1, cost), 1);
+                  var C0 = contrib(raw, cost), C1 = contrib(row1, cost);
+                  if (day1 === day0) applyDay(Y0.days, day0, netOf(C1, C0), 1); else { applyDay(Y0.days, day0, C0, -1); applyDay(Y1.days, day1, C1, 1); }
                   if (dPaid) payDay(Y1.days, day1, OLDPM[method] || method, dPaid);
                   tx.set(refs.y0, Y0); if (y1 !== y0) { tx.set(refs.y1, Y1); var meta = G.meta.exists ? G.meta.data() : {}; if ((meta.years || []).indexOf(y1) < 0) tx.set(refs.meta, Object.assign({}, meta, { years: (meta.years || []).concat([y1]).sort() })); }
-                  var wid = String(raw.warehouse_id || ''); if (G.wh.exists && SITE_OF[wid]) { var W = G.wh.data(), wd = ((W.wh || {})[wid] || {}); if (wd.days) { applyDay(wd.days, day0, contrib(raw, cost), -1); applyDay(wd.days, day1, contrib(row1, cost), 1); if (dPaid) payDay(wd.days, day1, OLDPM[method] || method, dPaid); tx.set(refs.wh, W); } }
+                  var wid = String(raw.warehouse_id || ''); if (G.wh.exists && SITE_OF[wid]) { var W = G.wh.data(), wd = ((W.wh || {})[wid] || {}); if (wd.days) { if (day1 === day0) applyDay(wd.days, day0, netOf(C1, C0), 1); else { applyDay(wd.days, day0, C0, -1); applyDay(wd.days, day1, C1, 1); } if (dPaid) payDay(wd.days, day1, OLDPM[method] || method, dPaid); tx.set(refs.wh, W); } }
                   /* 3. Copie « à crédit » (dettes) */
                   var oldAt = new Date(day1 + 'T12:00:00Z').getTime(), cName = row1.client_name || 'Client', sItems = [{ pid: '', qty: 1, price: tot1, name: 'Reste à payer, ancienne facture ' + ref + ' du ' + frDay(day1), kind: 'piece', cat: 'bmw' }];
                   if (G.sale.exists && G.sale.data().status === 'annulee') { /* copie annulée par le gérant : on n'y touche pas */ }
