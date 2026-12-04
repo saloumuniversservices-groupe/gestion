@@ -115,6 +115,17 @@
           '<div class="card"><div class="card-h">Trésorerie de la période</div><div class="list">' + treso + '</div></div>' +
           '<div class="card"><div class="card-h">Charges par compte</div><div class="list">' + (Object.keys(bal).filter(function (k) { return k[0] === '6'; }).sort().map(function (k) { return '<div class="item"><span class="grow">' + k + ' · ' + esc(ACC[k] || '') + '</span><b>' + F(bal[k].d - bal[k].c) + '</b></div>'; }).join('') || '<div class="empty">Aucune charge.</div>') + '</div></div>' +
           '<div class="note">Résultat simplifié : les achats comptent au moment de la réception, sans variation de stock. Pour la liasse fiscale, votre comptable ajoute l\'inventaire de fin d\'année.</div>';
+        /* Le bilan de la période en PDF (même modèle que les factures) : à voir dans le logiciel, imprimer ou envoyer. */
+        var FD = window.SU_FIND;
+        if (FD && window.SU_DOCS) {
+          var mv = document.getElementById('kM').value || m0, py = document.getElementById('kP').value === 'y', MO = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+          var perL = py ? 'Année ' + mv.slice(0, 4) : MO[+mv.slice(5, 7) - 1] + ' ' + mv.slice(0, 4), actL = cur === 'tout' ? 'Toute l\'entreprise' : (SU_ACTS[cur] || cur);
+          var rowsOf = function (c, side) { return Object.keys(bal).filter(function (k) { return k[0] === c; }).sort().map(function (k) { var v = side === 'c' ? bal[k].c - bal[k].d : bal[k].d - bal[k].c; return [k + ' · ' + (ACC[k] || ''), F(v)]; }).filter(function (x) { return x[1] !== '0 F'; }); };
+          var rep = { name: 'Bilan · ' + actL, period: perL + ' · plan SYSCOHADA (résultat simplifié)', kpis: [['Chiffre d\'affaires', F(ca)], ['Charges', F(ch)], ['Résultat', F(res)]], head: ['Compte', 'Montant'],
+            rows: [['RECETTES (classe 7)', '']].concat(rowsOf('7', 'c')).concat([['Total des recettes', F(ca)], ['CHARGES (classe 6)', '']]).concat(rowsOf('6', 'd')).concat([['Total des charges', F(ch)], ['RÉSULTAT DE LA PÉRIODE', F(res)]]) };
+          out.insertAdjacentHTML('afterbegin', '<div class="card pad"><b>Bilan de la période en PDF</b><div class="small muted">' + esc(perL + ' · ' + actL) + '</div>' + FD.docBar() + '</div>');
+          FD.bindDocBar(out.firstChild, function () { return window.SU_DOCS.report(rep); }, 'Bilan-' + perL.replace(/\s+/g, '-') + '.pdf', 'Bilan ' + perL + ' (' + actL + ') : chiffre d\'affaires ' + F(ca) + ', charges ' + F(ch) + ', résultat ' + F(res) + '.');
+        }
       } else if (tab === 'journal') {
         out.innerHTML = '<div class="card list">' + (entries.length ? entries.map(function (e) {
           return '<div class="item" style="display:block"><div class="row" style="justify-content:space-between"><span><b>' + esc(e.date.slice(8) + '/' + e.date.slice(5, 7)) + '</b> · <span class="badge grey">' + JNL[e.j] + '</span> ' + esc(e.label) + '</span><span class="muted small">' + esc(e.piece) + '</span></div>' +

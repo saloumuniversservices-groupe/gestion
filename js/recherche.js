@@ -11,6 +11,7 @@
   var DOC = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>';
   /* Petits dessins des boutons d'une facture */
   var B = {
+    eye: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
     pdf: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
     print: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7z"/></svg>',
     wa: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2s.2-1.1.2-1.2-.2-.2-.4-.3z"/></svg>',
@@ -210,8 +211,9 @@
   /* Les quatre petits boutons d'un document : PDF, Imprimer, WhatsApp, Partager. mk() fabrique le PDF. */
   /* only : garder seulement certains boutons (ex. après une vente : ['print', 'wa'] = Imprimer et Envoyer en PDF). */
   function docBar(only) {
-    var all = [['pdf', '', B.pdf + 'PDF'], ['print', '', B.print + 'Imprimer'], ['wa', ' class="doc-wa"', B.wa + (only ? 'Envoyer en PDF' : 'WhatsApp')], ['share', '', B.share + 'Partager']];
-    return '<div class="doc-bar">' + all.filter(function (x) { return !only || only.indexOf(x[0]) >= 0; }).map(function (x) { return '<button type="button"' + x[1] + ' data-doc="' + x[0] + '">' + x[2] + '</button>'; }).join('') + '</div>';
+    /* « Voir » : le document s'ouvre dans le logiciel même (visionneuse). « Télécharger » se trouve dans la visionneuse. */
+    var all = [['pdf', ' class="doc-see"', B.eye + 'Voir'], ['dl', '', B.pdf + 'Télécharger'], ['print', '', B.print + 'Imprimer'], ['wa', ' class="doc-wa"', B.wa + (only && only.length < 3 ? 'Envoyer en PDF' : 'WhatsApp')], ['share', '', B.share + 'Partager']];
+    return '<div class="doc-bar">' + all.filter(function (x) { return only ? only.indexOf(x[0]) >= 0 : x[0] !== 'dl'; }).map(function (x) { return '<button type="button"' + x[1] + ' data-doc="' + x[0] + '">' + x[2] + '</button>'; }).join('') + '</div>';
   }
   function bindDocBar(el, mk, fname, msg, phone) {
     var a = A(), D2 = window.SU_DOCS, blob = null;
@@ -220,7 +222,8 @@
       if (!D2) return a.toast('Mettez le logiciel à jour'); if (b.disabled) return; var w = b.dataset.doc, lab = b.innerHTML; b.disabled = true; b.classList.add('wait');
       var end = function () { b.disabled = false; b.classList.remove('wait'); b.innerHTML = lab; };
       get().then(function (pdf) {
-        if (w === 'pdf') { D2.saveBlob(pdf, fname); a.toast('PDF enregistré dans le téléphone'); }
+        if (w === 'pdf') viewPdf(pdf, fname, msg, phone);
+        else if (w === 'dl') { D2.saveBlob(pdf, fname); a.toast('PDF enregistré dans le téléphone'); }
         else if (w === 'print') printPdf(pdf, fname);
         else if (w === 'wa' && !phone) { /* un rapport : pas de client, on choisit soi-même à qui l'envoyer */
           var f0 = new File([pdf], fname, { type: 'application/pdf' }); if (navigator.canShare && navigator.canShare({ files: [f0] })) return navigator.share({ files: [f0], title: fname.replace(/\.pdf$/, ''), text: msg }).catch(function () {});
@@ -231,6 +234,46 @@
     }; });
   }
   /* Imprimer : sur ordinateur, la fenêtre d'impression s'ouvre ; sur téléphone, le PDF s'ouvre (menu ⋮ › Imprimer). */
+  /* Visionneuse : n'importe quel document (facture, devis, relevé, rapport, fiche, bilan) s'affiche dans le logiciel, page par page,
+     aussi sur Android (qui n'affiche pas les PDF tout seul). Les pages sont dessinées par pdf.js (js/vendor), chargé seulement la première fois. */
+  var PDFJS = null, PDFV = '3.11.174';
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (PDFJS) return PDFJS;
+    PDFJS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'js/vendor/pdf.min.js?v=' + PDFV; sc.onload = function () { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'js/vendor/pdf.worker.min.js?v=' + PDFV; ok(window.pdfjsLib); }; sc.onerror = function () { PDFJS = null; ko(); }; document.head.appendChild(sc); });
+    return PDFJS;
+  }
+  function viewPdf(blobOrMaker, fname, msg, phone) {
+    var a = A(), esc = a.esc, title = String(fname || 'Document').replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ');
+    var get = typeof blobOrMaker === 'function' ? blobOrMaker : function () { return Promise.resolve(blobOrMaker); };
+    a.sheet('<h2>' + esc(title) + '</h2><div id="pvBar">' + docBar(['dl', 'print', 'wa', 'share']) + '</div>' +
+      '<div class="pv-zoom"><button type="button" class="btn sm ghost" data-z="-1" aria-label="Plus petit">−</button><span id="pvZ">100 %</span><button type="button" class="btn sm ghost" data-z="1" aria-label="Plus grand">+</button><span class="grow"></span><span class="small muted" id="pvN"></span></div>' +
+      '<div class="pv-pages" id="pvP"><div class="empty">Ouverture du document…</div></div>', function (el) {
+        var sh = el.closest('.sheet'); if (sh) sh.classList.add('pv-sheet');
+        var box = el.querySelector('#pvP'), zoom = 1, blob = null;
+        el.querySelector('.pv-zoom').onclick = function (e) { var b = e.target.closest('[data-z]'); if (!b) return; zoom = Math.max(1, Math.min(3, zoom + (+b.dataset.z) * 0.5)); box.style.setProperty('--pvz', zoom); el.querySelector('#pvZ').textContent = Math.round(zoom * 100) + ' %'; };
+        bindDocBar(el.querySelector('#pvBar'), function () { return blob ? Promise.resolve(blob) : get(); }, fname, msg, phone);
+        Promise.all([get(), loadPdfJs()]).then(function (r) {
+          blob = r[0]; return blob.arrayBuffer().then(function (buf) { return r[1].getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise; });
+        }).then(function (doc) {
+          box.innerHTML = ''; el.querySelector('#pvN').textContent = doc.numPages + ' page' + (doc.numPages > 1 ? 's' : '');
+          var w = Math.max(320, Math.min(1100, box.clientWidth || 600)), dpr = Math.min(3, window.devicePixelRatio || 1) * 1.5, chain = Promise.resolve();
+          for (var i = 1; i <= doc.numPages; i++) (function (n) {
+            chain = chain.then(function () { return doc.getPage(n); }).then(function (pg) {
+              var v0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: w * dpr / v0.width }), c = document.createElement('canvas');
+              c.width = Math.floor(vp.width); c.height = Math.floor(vp.height); c.className = 'pv-page'; c.setAttribute('aria-label', 'Page ' + n);
+              if (!document.body.contains(box)) throw 0; box.appendChild(c);
+              return pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+            });
+          })(i);
+          return chain;
+        }).catch(function (e) {
+          if (e === 0 || !document.body.contains(box)) return;
+          box.innerHTML = '<div class="empty">Le document ne s\'affiche pas ici. <button type="button" class="btn sm" id="pvOpen">L\'ouvrir dans le téléphone</button></div>';
+          box.querySelector('#pvOpen').onclick = function () { get().then(function (b) { window.SU_DOCS.saveBlob(b, fname); }); };
+        });
+      });
+  }
   function printPdf(pdf, fname) {
     var u = URL.createObjectURL(pdf), phone = /Android|iPhone|iPad/i.test(navigator.userAgent);
     if (phone) { var w = window.open(u, '_blank'); if (!w) window.SU_DOCS.saveBlob(pdf, fname); A().toast('Le PDF s\'ouvre : menu ⋮ puis Imprimer'); setTimeout(function () { URL.revokeObjectURL(u); }, 60e3); return; }
@@ -461,5 +504,5 @@
     b._df = api; return api;
   }
 
-  window.SU_FIND = { html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter, dateFilter: dateFilter, dateOk: dateOk, qDate: qDate, inR: inR, dkey: dkey, toTop: toTop, oldPdf: oldPdf };
+  window.SU_FIND = { viewPdf: viewPdf, html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter, dateFilter: dateFilter, dateOk: dateOk, qDate: qDate, inR: inR, dkey: dkey, toTop: toTop, oldPdf: oldPdf };
 })();

@@ -56,6 +56,8 @@
   }
   function A() { return window.SU; }
   window.SU_COS = companies; /* la caisse s'en sert aussi : Saloum Auto (sans TVA) ou SUNS Groupe (TVA) */
+  /* La page Documents s'en sert : fiches de réception et de sortie, devis de réparation (mêmes PDF qu'ici). */
+  window.SU_ATELIER = { recPdf: function (r, w) { return recPdf(r, w); }, quoteDoc: function (r) { return quoteDoc(r); } };
   var canWork = function () { return A().can(['atelier']); };
   /* Les prix, la facture et les fiches clients : seulement les propriétaires et le comptable. */
   var money = function () { var a = A(); return a.S.owner || a.can(['comptable']); };
