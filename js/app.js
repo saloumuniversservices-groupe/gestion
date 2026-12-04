@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '403'; window.SU_V = APP_V;
+  var APP_V = '404'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -372,7 +372,7 @@
   var SOON = { caisse: 'Caisse et ventes', clients: 'Clients', stock: 'Produits', achats: 'Achats et fournisseurs', atelier: 'Atelier', compta: 'Comptabilité' };
   var MENU_ROLES = {
     /* Chacun ne voit que son travail (voir aussi les règles de la base, qui bloquent la même chose). */
-    caisse: ['vendeur', 'agro', 'comptable'], commandes: ['agro', 'comptable'], clients: ['comptable'],
+    caisse: ['vendeur', 'agro', 'comptable'], commandes: ['agro', 'comptable', 'livreur'], clients: ['comptable'],
     stock: ['magasinier', 'agro', 'comptable'], entrepots: ['magasinier', 'agro', 'comptable', 'vendeur'], rayons: ['magasinier', 'agro', 'comptable', 'vendeur'], achats: ['comptable'], depenses: ['comptable'],
     atelier: ['atelier', 'ouvrier', 'comptable'], revente: ['atelier', 'comptable'], patrimoine: ['patron'], achatsent: ['comptable'], compta: ['comptable'], ancien: ['chiffres'], ventes: ['chiffres'], ajustements: ['chiffres'], devis: ['comptable'], caisses: ['comptable'], tva: ['comptable'], rapports: ['comptable'],
     alertes: ['magasinier', 'atelier', 'comptable', 'agro']
@@ -936,7 +936,8 @@
     magasinier: ['find', 'scan'],
     atelier: ['rep', 'veh', 'rdv'],
     comptable: ['compta', 'dep', 'dette', 'jour', 'recv'],
-    agro: ['vente', 'cmd', 'jour']
+    agro: ['vente', 'cmd', 'jour'],
+    livreur: ['cmd']
   };
   /* Actions rapides : grandes icônes, quatre par ligne, nom court (jamais coupé). */
   var QA_SHORT = { vente: 'Vendre', dette: 'Encaisser', cmd: 'Commandes', dep: 'Dépense', find: 'Chercher', scan: 'Scanner', rep: 'Réparation', rdv: 'Rendez-vous', recv: 'Achat', prod: 'Produit', compta: 'Comptes', jour: 'Ventes du jour', reord: 'À commander', veh: 'Voitures' };
@@ -994,6 +995,7 @@
     var subs = [];
     var dk = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date());
     if (can(['agro'])) subs.push(db.collection('orders').where('status', '==', 'nouvelle').onSnapshot(function (q) { setT('cmd', q.size ? { c: 'warn', i: I.truck, t: q.size + ' commande' + (q.size > 1 ? 's' : '') + ' du site à confirmer', s: 'Appeler le client puis confirmer', h: '#/commandes' } : null); }, function () {}));
+    if (!S.owner && S.staff && S.staff.role === 'livreur') subs.push(db.collection('orders').where('status', '==', 'prete').onSnapshot(function (q) { setT('liv', q.size ? { c: 'warn', i: I.truck, t: q.size + ' commande' + (q.size > 1 ? 's' : '') + ' à livrer', s: 'Ouvrir la commande, appeler le client, puis « Marquer comme livrée »', h: '#/commandes' } : null); }, function () {}));
     if (can(['atelier'])) {
       subs.push(db.collection('appointments').where('date', '==', dk).onSnapshot(function (q) { var n = 0; q.forEach(function (d) { if (d.data().status === 'prevu') n++; }); setT('rdv', n ? { c: 'info', i: I.cal, t: n + ' rendez-vous à l\'atelier aujourd\'hui', s: '', h: '#/atelier/rdv' } : null); }, function () {}));
       subs.push(db.collection('repairs').where('status', '==', 'terminee').onSnapshot(function (q) { setT('ready', q.size ? { c: 'ok', i: I.wrench, t: q.size + ' véhicule' + (q.size > 1 ? 's' : '') + ' prêt' + (q.size > 1 ? 's' : '') + ' à livrer', s: 'Facturer et prévenir le client', h: '#/atelier' } : null); }, function () {}));

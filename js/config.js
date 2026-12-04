@@ -37,7 +37,8 @@ window.SU_ROLES = {
   atelier:    { label: "Chef d'atelier",    desc: "Réception des voitures, travaux, pièces, rendez-vous (sans les prix)" },
   magasinier: { label: "Magasinier",        desc: "Entrées et sorties de stock, réceptions (sans les prix)" },
   comptable:  { label: "Comptable",         desc: "Créances, achats, dépenses, factures, comptabilité" },
-  agro:       { label: "Responsable agro",  desc: "Ventes et commandes de la boutique Agro" }
+  agro:       { label: "Responsable agro",  desc: "Ventes et commandes de la boutique Agro" },
+  livreur:    { label: "Livreur",           desc: "Voit les commandes prêtes à livrer (client, téléphone, adresse) et marque « Livrée ». Pas de caisse ni de prix d'achat" }
 };
 
 /* Lieux de travail */
