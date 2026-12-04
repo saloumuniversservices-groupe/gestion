@@ -70,6 +70,20 @@
         lines.filter(function (l) { return l[0]; }).forEach(function (l) { g.font(l[1] ? 'bold' : 'normal', l[1] ? 11.5 : 9, l[1] ? INK : MID); g.txt(doc.splitTextToSize(g.T(l[0]), w - 10)[0], x + 5, yy); yy += l[1] ? 5.6 : 4.6; });
       };
       var W = g.W, cQ = 140, cM = g.R - 3;
+      /* Chaque article marqué « Payé » ou « Impayé » (demande de Mandiaye) : ce qui est payé couvre les articles dans l'ordre de la facture ;
+         l'article où l'argent s'arrête montre ce qui est payé et ce qui reste. rows : [[désignation, qté × prix, montant, …]]. */
+      g.payMarks = function (rows, paid, total) {
+        if (!(total > 0)) return rows.map(function () { return null; });
+        /* Ce qui reste à payer est mis sur les derniers articles : la somme des « reste » des articles = le reste de la facture (les remises comptent). */
+        var pos = rows.reduce(function (t, x) { return t + (x[2] > 0 ? x[2] : 0); }, 0), net = rows.reduce(function (t, x) { return t + (x[2] || 0); }, 0);
+        var left = Math.max(0, total - (paid || 0)), pool = Math.max(0, Math.round(pos - left * (net > 0 ? net : total) / total));
+        return rows.map(function (x) {
+          if (!(x[2] > 0)) return null;
+          if (pool >= x[2] - 0.5) { pool -= x[2]; return ['Payé', GREEN]; }
+          if (pool > 0) { var m = ['Payé ' + g.F(pool) + ' · reste ' + g.F(x[2] - pool), [196, 90, 15]]; pool = 0; return m; }
+          return ['Impayé', g.ACC];
+        });
+      };
       g.openBlock = function (x) {
         var nLines = x.lines.length || 1, need = 18 + nLines * 6 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5 + 14;
         g.room(Math.min(need, 34), null, g.deep ? 266 : 268);
@@ -81,12 +95,13 @@
         g.y += 8;
         // Détails
         if (x.legacy) { g.font('italic', 9, MID); g.txt('Aucun article enregistré pour cette facture', L + 4, g.y); g.y += 6; }
-        else x.lines.forEach(function (l, k) {
-          g.font('normal', 9.3, INK); var lines = doc.splitTextToSize(g.T(l[0]), cQ - L - 40), h = lines.length * 4.3 + 2;
+        else { var pm = g.payMarks(x.lines, x.total - x.left, x.total); x.lines.forEach(function (l, k) {
+          g.font('normal', 9.3, INK); var lines = doc.splitTextToSize(g.T(l[0]), cQ - L - 40), h = lines.length * 4.3 + 2 + (pm[k] ? 3.4 : 0);
           g.room(h, null, g.deep ? 266 : 268); if (k % 2 === 0) { g.col('setFillColor', SOFT); doc.rect(L, g.y - 4.2, W, h, 'F'); }
           g.txt(lines, L + 4, g.y); g.font('normal', 8.8, MID); g.txt(l[1] || '', cQ, g.y, { align: 'right' }); g.font('normal', 9.3, INK); g.txt((l[2] < 0 ? '- ' : '') + g.F(Math.abs(l[2])), cM, g.y, { align: 'right' });
+          if (pm[k]) { g.font('bold', 7.6, pm[k][1]); g.txt(pm[k][0], cM, g.y + lines.length * 4.3 - 0.4, { align: 'right' }); }
           g.y += h;
-        });
+        }); }
         g.room(12 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5, null, g.deep ? 266 : 268);
         g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.line(L, g.y - 1.5, R, g.y - 1.5); g.y += 3;
         g.font('normal', 9.3, MID); g.txt('Total de la facture', L + 4, g.y); g.font('bold', 9.8, INK); g.txt(g.F(x.total), cM, g.y, { align: 'right' }); g.y += 4.5;
@@ -179,16 +194,20 @@
       var cQ = 140, cM = R - 3;
       var head = function () { g.col('setFillColor', INK); doc.roundedRect(L, g.y - 5.5, W, 9, 1.5, 1.5, 'F'); g.font('bold', 8.5, WHITE); g.txt('DÉSIGNATION', L + 4, g.y); g.txt('QTÉ × PRIX', cQ, g.y, { align: 'right' }); g.txt('MONTANT', cM, g.y, { align: 'right' }); g.y += 9; };
       head();
-      var subs = [];
+      var subs = [], allRows = [];
+      o.sections.forEach(function (sec) { sec.rows.forEach(function (x) { allRows.push(x); }); });
+      var marks = o.quote ? [] : g.payMarks(allRows, o.paid, o.total), mi = 0;
       o.sections.forEach(function (sec) {
         if (!sec.rows.length) return; g.room(18, head);
         var t = sec.title.toUpperCase(); g.font('bold', 9.5, g.ACC); g.txt(t, L + 4, g.y); g.col('setDrawColor', g.ACC); doc.setLineWidth(0.4); doc.line(L + 4, g.y + 1.4, L + 4 + doc.getTextWidth(g.T(t)), g.y + 1.4); g.y += 6.5;
         var sub = 0;
         sec.rows.forEach(function (x, k) {
-          g.font('normal', 9.5, INK); var lines = doc.splitTextToSize(g.T(x[0]), cQ - L - 40), h = lines.length * 4.3 + 2.5 + (x[3] ? 3.5 : 0); g.room(h, head);
+          var pm = marks[mi++] || null;
+          g.font('normal', 9.5, INK); var lines = doc.splitTextToSize(g.T(x[0]), cQ - L - 40), h = lines.length * 4.3 + 2.5 + (x[3] || pm ? 3.5 : 0); g.room(h, head);
           if (k % 2 === 0) { g.col('setFillColor', SOFT); doc.rect(L, g.y - 4.4, W, h, 'F'); }
           g.txt(lines, L + 4, g.y); if (x[3]) { g.font('normal', 8, MID); g.txt(x[3], L + 4, g.y + lines.length * 4.4 - 0.2); }
           g.font('normal', 9, MID); g.txt(x[1] || '', cQ, g.y, { align: 'right' }); g.font('bold', 9.5, INK); g.txt(g.F(x[2]), cM, g.y, { align: 'right' });
+          if (pm) { g.font('bold', 7.8, pm[1]); g.txt(pm[0], cM, g.y + lines.length * 4.4 - 0.2, { align: 'right' }); }
           sub += x[2] || 0; g.y += h;
         });
         subs.push([sec.title, sub]);

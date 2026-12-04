@@ -472,6 +472,13 @@ function pdfStatement(co, client, items, pay) {
   const doc = pdfDoc(), L = 14, R = 196, W = 182, F = n => fmtF(Math.round(n || 0)) + ' F', g = { y: 0 };
   const band = () => { doc.rect(0, 0, 210, 4, ACC); doc.rect(0, 4, 210, 1.2, INK); };
   const room = h => { if (g.y + h > 268) { doc.addPage(); band(); g.y = 18; } };
+  /* Chaque article marqué « Payé » ou « Impayé » : même règle que g.payMarks dans js/docs.js. */
+  const payMarks = (rows, paid, total) => {
+    if (!(total > 0)) return rows.map(() => null);
+    const pos = rows.reduce((t, x) => t + (x[2] > 0 ? x[2] : 0), 0), net = rows.reduce((t, x) => t + (x[2] || 0), 0), left = Math.max(0, total - (paid || 0));
+    let pool = Math.max(0, Math.round(pos - left * (net > 0 ? net : total) / total));
+    return rows.map(x => { if (!(x[2] > 0)) return null; if (pool >= x[2] - 0.5) { pool -= x[2]; return ['Payé', GREEN]; } if (pool > 0) { const m = ['Payé ' + F(pool) + ' · reste ' + F(x[2] - pool), [196, 90, 15]]; pool = 0; return m; } return ['Impayé', ACC]; });
+  };
   const open = items.filter(x => x.left > 0), totalLeft = open.reduce((t, x) => t + x.left, 0);
   const ref = 'Relevé ' + PDF_FMT.iso.format(new Date()).replace(/-/g, '');
   // En-tête
@@ -498,12 +505,13 @@ function pdfStatement(co, client, items, pay) {
       doc.font('bold', 8, WHITE); const bw = doc.width(dl) + 7; doc.rrect(R - bw - 2, g.y - 4, bw, 6, 3, x.days > 30 ? ACC : [110, 112, 118]); doc.text(dl, R - 2 - bw / 2, g.y, { align: 'center' });
       g.y += 8;
       if (x.legacy) { doc.font('italic', 9, MID); doc.text('Aucun article enregistré pour cette facture', L + 4, g.y); g.y += 6; }
-      else x.lines.forEach((l, k2) => {
-        doc.font('normal', 9.3, INK); const ls = doc.split(l[0], cQ - L - 40), h = ls.length * 4.3 + 2;
+      else { const pm = payMarks(x.lines, x.total - x.left, x.total); x.lines.forEach((l, k2) => {
+        doc.font('normal', 9.3, INK); const ls = doc.split(l[0], cQ - L - 40), h = ls.length * 4.3 + 2 + (pm[k2] ? 3.4 : 0);
         room(h); if (k2 % 2 === 0) doc.rect(L, g.y - 4.2, W, h, SOFT);
         doc.font('normal', 9.3, INK); doc.text(ls, L + 4, g.y); doc.font('normal', 8.8, MID); doc.text(l[1] || '', cQ, g.y, { align: 'right' }); doc.font('normal', 9.3, INK); doc.text((l[2] < 0 ? '- ' : '') + F(Math.abs(l[2])), cM, g.y, { align: 'right' });
+        if (pm[k2]) { doc.font('bold', 7.6, pm[k2][1]); doc.text(pm[k2][0], cM, g.y + ls.length * 4.3 - 0.4, { align: 'right' }); }
         g.y += h;
-      });
+      }); }
       room(12 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5);
       doc.line(L, g.y - 1.5, R, g.y - 1.5, LINE, 0.3); g.y += 3;
       doc.font('normal', 9.3, MID); doc.text('Total de la facture', L + 4, g.y); doc.font('bold', 9.8, INK); doc.text(F(x.total), cM, g.y, { align: 'right' }); g.y += 4.5;
