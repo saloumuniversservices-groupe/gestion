@@ -220,10 +220,10 @@
       (isNew && !(r.clientName || r.lastName) ? '<div id="nCS"><label class="search">' + a.I.search + '<input id="nCq" type="search" autocomplete="off" placeholder="Chercher le client : nom ou téléphone"></label><div class="card list nc-res" id="nCr"><div class="empty">Écrivez le nom ou le numéro du client.</div></div></div>' : '') +
       '<div class="note nc-sel" id="nCsel" hidden></div>' +
       '<div id="nCF"' + (isNew && !(r.clientName || r.lastName) ? ' hidden' : '') + '>' +
-      '<div class="grid2f">' + f('nC', 'Nom', r.lastName || r.clientName, ' maxlength="60" style="text-transform:uppercase"') + f('nC2', 'Prénom', r.firstName, ' maxlength="40"') + '</div>' +
-      '<div class="grid2f">' + f('nT', 'Téléphone', r.phone, ' type="tel" maxlength="25"') + f('nE', 'E-mail', r.email, ' type="email" maxlength="80"') + '</div>' + f('nA', 'Adresse', r.address, ' maxlength="120"') + '</div>' +
+      '<div class="grid2f">' + f('nC', 'Nom *', r.lastName || r.clientName, ' maxlength="60" style="text-transform:uppercase"') + f('nC2', 'Prénom', r.firstName, ' maxlength="40"') + '</div>' +
+      '<div class="grid2f">' + f('nT', 'Téléphone *', r.phone, ' type="tel" maxlength="25"') + f('nE', 'E-mail', r.email, ' type="email" maxlength="80"') + '</div>' + f('nA', 'Adresse', r.address, ' maxlength="120"') + '</div>' +
       '</div><div class="wz-step" data-s="2">' + (WZ ? '<p class="wz-q">Quelle voiture ?<small>Choisissez-la, ou écrivez sa plaque.</small></p>' : '<div class="at-sec">Véhicule</div>') + '<div id="nCv"></div><div id="nVsum" hidden></div><div id="nVblk">' +
-      '<div class="grid2f">' + f('nP', 'Immatriculation', r.plate, ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + f('nK', 'Kilométrage à l\'entrée', r.km || '', ' type="number" inputmode="numeric"') + '</div>' +
+      '<div class="grid2f">' + f('nP', 'Immatriculation *', r.plate, ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + f('nK', 'Kilométrage à l\'entrée', r.km || '', ' type="number" inputmode="numeric"') + '</div>' +
       '<div class="small muted" id="nFound"></div>' +
       '<div id="nVx">' +
       '<div class="grid2f">' + f('nB', 'Marque', r.brand, ' maxlength="30" placeholder="BMW"') + f('nM', 'Modèle', r.model, ' maxlength="60" placeholder="X5"') + '</div>' +
@@ -290,7 +290,8 @@
               if (!x.plate) { $('nFound').textContent = 'Écrivez le matricule de ce véhicule.'; $('nP').focus(); } else $('nK').focus();
             };
             box.querySelectorAll('.vh-row').forEach(function (b) { b.onclick = function () { pickV(b.dataset.vh); }; });
-            /* Pas de choix automatique du véhicule : on le touche soi-même. */
+            /* Un seul véhicule connu : il est choisi tout seul (on peut toujours en toucher un autre, ou « Nouveau véhicule »). */
+            if (L.length === 1 && !plateN($('nP').value)) pickV(0);
           }).catch(function () {});
         };
         var pickClient = function (c) {
@@ -347,7 +348,11 @@
             $('nFound').querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { var c = hit.filter(function (x) { return x.id === b.dataset.use; })[0]; $('nC').value = C.personOf(c); $('nC2').value = ''; $('nT').value = c.phone || ''; $('nFound').textContent = 'Client existant choisi.'; }; });
           });
         };
-        $('nT').onchange = function () { var k = keyOf(this.value); if (k.length < 11) return; a.db.collection('clients').doc(k).get().then(function (d) { if (!d.exists) return; var c = d.data(); fill('nC', c.lastName || c.name); fill('nC2', c.firstName); fill('nE', c.email); fill('nA', c.address); }).catch(function () {}); };
+        $('nT').onchange = function () { var k = keyOf(this.value); if (k.length < 11) return; a.db.collection('clients').doc(k).get().then(function (d) { if (!d.exists) return; var c = d.data(); fill('nC', c.lastName || c.name); fill('nC2', c.firstName); fill('nE', c.email); fill('nA', c.address); $('nFound').textContent = 'Client connu : ses informations sont remplies.'; showVeh(k); }).catch(function () {}); };
+        /* Remplissage automatique pendant qu'on écrit : dès que le numéro (9 chiffres) ou la plaque est complet, on cherche sans attendre. */
+        var tmT = null, tmP = null;
+        $('nT').addEventListener('input', function () { var x = this; clearTimeout(tmT); if (keyOf(x.value).length >= 11) tmT = setTimeout(function () { x.onchange(); }, 450); });
+        $('nP').addEventListener('input', function () { var x = this; clearTimeout(tmP); if (plateN(x.value).length >= 5) tmP = setTimeout(function () { x.onchange(); }, 600); });
         /* Fiche de réception en étapes : on avance et on recule dans l'ordre ; le Retour du téléphone recule d'une étape. */
         if (WZ) (function () {
           var bg = el.parentNode, cur = 1, ovs = [], what = 'rep', O = window.SU_OVER;
@@ -439,10 +444,11 @@
             if (cur === WN) summary();
             var b = el.querySelector('.wz-body'); if (b) b.scrollTop = 0;
           };
-          /* Rien n'est obligatoire (demande du gérant) : on garde l'ordre des étapes, mais on peut passer une étape vide
-             (ex. seulement le client sans la voiture, ou la voiture sans le client). Seules les erreurs d'écriture sont signalées. */
+          /* Obligatoire (demande du gérant) : le nom et le téléphone du client, et le véhicule (sa plaque).
+             Tout le reste peut rester vide ; l'ordre des étapes ne change pas. Ils se remplissent tout seuls quand le client ou la voiture est connu. */
           var check = function () {
-            if (cur === 2 && v('nV') && v('nV').replace(/[^A-Za-z0-9]/g, '').length !== 17) return 'Le VIN doit avoir 17 caractères (ou laissez vide).';
+            if (cur === 1) { if (!picked) return 'Choisissez le client dans la liste, ou « Nouveau client ».'; if (v('nC').length < 2) return 'Écrivez le nom du client.'; if (v('nT').replace(/\D/g, '').length < 9) return 'Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.'; }
+            if (cur === 2) { if (plateN(v('nP')).length < 4) return 'Choisissez le véhicule, ou écrivez sa plaque.'; if (v('nV') && v('nV').replace(/[^A-Za-z0-9]/g, '').length !== 17) return 'Le VIN doit avoir 17 caractères (ou laissez vide).'; }
             return '';
           };
           /* Main d'œuvre prévue : choisie dans la liste des prestations (Main d'œuvre), ou écrite. */
@@ -483,8 +489,10 @@
         $('nGo').onclick = function () {
           var plate = $('nP').value.trim().toUpperCase(), pk = plateN(plate), ln = $('nC').value.trim().toUpperCase(), fn = $('nC2').value.trim(), cn = [ln, fn].filter(Boolean).join(' '), ph = $('nT').value.trim(), btn = this;
           var vin = $('nV').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), em = $('nE').value.trim();
-          /* Rien d'obligatoire : il faut seulement de quoi reconnaître la fiche (un nom, un téléphone ou une plaque). */
-          if (cn.length < 2 && pk.length < 2 && String(ph).replace(/\D/g, '').length < 6) return a.toast('Écrivez au moins le nom du client, son téléphone ou la plaque du véhicule');
+          /* Obligatoire : le nom, le téléphone et le véhicule. Le reste peut rester vide. */
+          if (cn.length < 2) return a.toast('Écrivez le nom du client');
+          if (String(ph).replace(/\D/g, '').length < 9) return a.toast('Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.');
+          if (pk.length < 4) return a.toast('Écrivez la plaque du véhicule');
           if (vin && vin.length !== 17) return a.toast('Le VIN doit avoir 17 caractères (ou laissez vide)');
           if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return a.toast('E-mail incorrect (ou laissez vide)');
           if (!$('nD').value) $('nD').value = today();
