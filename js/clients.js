@@ -383,7 +383,12 @@
             return [t ? +t : 0, '<div class="item"><div class="grow" data-sale="s' + i + '" role="button" tabindex="0" style="cursor:pointer"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F · ' + esc((window.SU_CAISSE || { PAY: {} }).PAY[s.pay] || s.pay) + '<div class="small muted ellipsis">' + (t ? esc(a.cap(a.D_DAY.format(t))) + ' · ' : '') + esc((s.items || []).map(function (i) { return i.name + ' ×' + a.fmt(i.qty); }).join(', ')) + '</div></div>' +
               (s.status === 'annulee' ? '<span class="badge grey">annulée</span>' : canReturn() ? '<button class="btn sm ghost" data-ret="' + esc(s.id) + '">Retour</button>' : '') + '</div>'];
           });
-          var A2 = hist.slice(0, 400).map(function (h) {
+          /* Règle : un même chiffre partout. Ce qui a été payé (ou rendu en avoir) dans le nouveau logiciel sur une ancienne facture
+             s'ajoute à son « payé » et se retire de son « dû », comme dans « Factures à crédit » et dans Toutes les ventes. */
+          var gotNew = {}; (debts.pays || []).forEach(function (p) { if (/^saau-/.test(p.saleId || '')) gotNew[p.saleId.slice(5)] = (gotNew[p.saleId.slice(5)] || 0) + (+p.amount || 0); });
+          (debts.rets || []).forEach(function (r0) { if (r0.refundMode === 'avoir' && /^saau-/.test(r0.saleId || '')) gotNew[r0.saleId.slice(5)] = (gotNew[r0.saleId.slice(5)] || 0) + (+r0.amount || 0); });
+          var A2 = hist.slice(0, 400).map(function (h0) {
+            var h = h0, cut = Math.min(gotNew[h0.n] || 0, Math.max(0, +h0.r || 0)); if (cut > 0) { h = Object.assign({}, h0, { p: (+h0.p || 0) + cut, r: (+h0.r || 0) - cut }); h.s = h.r > 0 ? 'Partiel' : 'Payé'; }
             var d = String(h.d || '').split('/'), t = d.length === 3 ? +new Date(+d[2], +d[1] - 1, +d[0], 12) : 0;
             return [t, '<button type="button" class="item" data-oh="' + esc(h.n) + '" data-od="' + esc(h.d) + '" style="width:100%;text-align:left;background:none;border:0;cursor:pointer"><div class="grow"><b>' + esc(h.n) + '</b> · ' + a.fmt(h.t) + ' F<div class="small muted">' + esc(h.d) + ' · payé ' + a.fmt(h.p) + ' F' + (h.s && !/compl/i.test(h.s) ? ' · ' + esc(h.s) : '') + '</div></div>' + (h.r > 0 ? '<span class="badge warn">dû ' + a.fmt(h.r) + ' F</span>' : '<span class="badge grey">payée</span>') + '<span class="db-go">›</span></button>'];
           });
