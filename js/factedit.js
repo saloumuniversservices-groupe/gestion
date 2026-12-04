@@ -218,9 +218,10 @@
             var stockCodes = Object.keys(dq).filter(function (c) { return Math.abs(dq[c]) > 1e-9; }), site = SITE_OF[String(raw.warehouse_id)] || 'Cité Keur Gorgui';
             Promise.all(Object.keys(codes).map(function (c) { return db.collection('productsPrivate').doc('sa-' + c).get().then(function (d) { return [c, d.exists ? (+d.data().cost || 0) : 0]; }).catch(function () { return [c, 0]; }); })).then(function (cl) {
               var cost = {}; cl.forEach(function (x) { cost[x[0]] = x[1]; });
-              var k0 = keyOf(raw.client_tele), k1 = keyOf(row1.client_tele), ck0 = sd && sd.clientKey ? sd.clientKey : k0;
+              /* Le client ne change de fiche que si son nom ou son téléphone a vraiment changé (les anciennes fiches ont parfois une clé « ancien-… »). */
+              var k0 = keyOf(raw.client_tele), k1 = keyOf(row1.client_tele), ck0 = sd && sd.clientKey ? sd.clientKey : k0, moved = (row1.client_tele || '') !== (raw.client_tele || '') && k1.length >= 11 && k1 !== ck0;
               var refs = { m0: O.doc('old-sales-' + ym0), m1: O.doc('old-sales-' + ym1), ix: O.doc('old-index'), y0: O.doc('legacy-' + y0), y1: O.doc('legacy-' + y1), meta: O.doc('legacy-meta'), wh: O.doc('legacy-wh'), sale: db.collection('sales').doc('saau-' + ref) };
-              if (ck0 && ck0.length >= 11) refs.c0 = db.collection('clients').doc(ck0); if (k1 && k1.length >= 11 && k1 !== ck0) refs.c1 = db.collection('clients').doc(k1);
+              if (ck0 && ck0.length >= 3) refs.c0 = db.collection('clients').doc(ck0); if (moved) refs.c1 = db.collection('clients').doc(k1);
               stockCodes.forEach(function (c) { refs['p_' + c] = db.collection('products').doc('sa-' + c); });
               var names = Object.keys(refs).filter(function (n) { return !(n === 'm1' && ym1 === ym0) && !(n === 'y1' && y1 === y0); });
               return db.runTransaction(function (tx) {
@@ -248,10 +249,10 @@
                   /* 3. Copie « à crédit » (dettes) */
                   var oldAt = new Date(day1 + 'T12:00:00Z').getTime(), cName = row1.client_name || 'Client', sItems = [{ pid: '', qty: 1, price: tot1, name: 'Reste à payer, ancienne facture ' + ref + ' du ' + frDay(day1), kind: 'piece', cat: 'bmw' }];
                   if (G.sale.exists && G.sale.data().status === 'annulee') { /* copie annulée par le gérant : on n'y touche pas */ }
-                  else if (G.sale.exists) tx.update(refs.sale, { total: tot1, oldTotal: tot1, oldPaid: paid1, oldAt: oldAt, client: { name: cName, phone: row1.client_tele }, clientKey: k1.length >= 11 ? k1 : (G.sale.data().clientKey || ''), items: sItems, editedAt: Date.now(), editedBy: a.S.email, edits: firebase.firestore.FieldValue.arrayUnion(edit) });
-                  else if (row1.due > 0) tx.set(refs.sale, { legacy: 'saau', no: ref, day: '0000-00-00', pay: 'credit', status: 'validee', total: tot1, oldTotal: tot1, oldPaid: paid1, oldAt: oldAt, client: { name: cName, phone: row1.client_tele }, clientKey: k1.length >= 11 ? k1 : '', items: sItems, act: 'auto', by: a.S.email, byName: a.myName(), at: firebase.firestore.FieldValue.serverTimestamp() });
+                  else if (G.sale.exists) tx.update(refs.sale, { total: tot1, oldTotal: tot1, oldPaid: paid1, oldAt: oldAt, client: { name: cName, phone: row1.client_tele }, clientKey: moved ? k1 : (G.sale.data().clientKey || ''), items: sItems, editedAt: Date.now(), editedBy: a.S.email, edits: firebase.firestore.FieldValue.arrayUnion(edit) });
+                  else if (row1.due > 0) tx.set(refs.sale, { legacy: 'saau', no: ref, day: '0000-00-00', pay: 'credit', status: 'validee', total: tot1, oldTotal: tot1, oldPaid: paid1, oldAt: oldAt, client: { name: cName, phone: row1.client_tele }, clientKey: moved ? k1 : (ck0 || ''), items: sItems, act: 'auto', by: a.S.email, byName: a.myName(), at: firebase.firestore.FieldValue.serverTimestamp() });
                   /* 4. Historique du client */
-                  var h1 = { n: ref, t: tot1, p: paid1, r: tot1 - paid1, d: frDay(day1) };
+                  var h1 = { n: ref, t: tot1, p: paid1, r: tot1 - paid1, d: frDay(day1), s: tot1 - paid1 <= 0 ? 'Payé' : paid1 > 0 ? 'Partiel' : 'Non payé' };
                   var fix = function (doc, rm, add) { if (!doc || !doc.exists) return null; var c = doc.data(), hist = (c.hist || []).slice(), j = -1; hist.forEach(function (h, i) { if (h.n === ref) j = i; }); var old = j >= 0 ? hist[j] : null;
                     if (rm && j >= 0) hist.splice(j, 1); else if (j >= 0) hist[j] = Object.assign({}, hist[j], h1); else if (add) hist.push(h1); else return null;
                     var dT = (j >= 0 && !rm ? tot1 - (+old.t || 0) : 0) + (rm && old ? -(+old.t || 0) : 0) + (j < 0 && add ? tot1 : 0);
