@@ -1645,8 +1645,14 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .sheet.pos-sheet .pos-bar[hidden]{display:none!important}
 .sheet.pos-sheet .head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 @media (min-width:900px){.sheet-bg.pos-bg>.sheet.pos-sheet{max-width:max(640px,55vw)!important}
-/* Ordinateur : le panier est une bande flottante à droite de la fenêtre, toujours visible pendant qu'on choisit les produits. */
+/* Ordinateur moyen : le panier est une colonne collée dans la fenêtre, toujours visible pendant qu'on choisit les produits. */
 .sheet.pos-sheet .pos{grid-template-columns:minmax(0,1fr) 250px}
 .sheet.pos-sheet .pos-cart{position:sticky;top:64px;max-height:calc(100vh - 90px);overflow:auto;border-left:4px solid var(--vert);box-shadow:0 6px 18px rgba(0,0,0,.10)}
 .sheet.pos-sheet .pos-bar{display:none!important}
 .sheet.pos-sheet .tiles{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}}
+
+/* Grand écran : le panier sort de la fenêtre et flotte à gauche, dans l'espace libre à côté de « Nouvelle vente ». */
+@media (min-width:1100px){
+.sheet.pos-sheet .pos{grid-template-columns:minmax(0,1fr)}
+.sheet.pos-sheet .pos-cart{position:fixed;top:16px;right:calc(max(640px,55vw) + 18px);width:min(340px,calc(45vw - 36px));max-height:calc(100vh - 32px);overflow:auto;z-index:2;border-left:4px solid var(--vert);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+}
