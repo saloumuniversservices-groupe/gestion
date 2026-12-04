@@ -14,6 +14,12 @@
   Toute nouvelle liste longue : afficher par morceaux avec un bouton `#moreBtn`.
 - Le bouton « Fermer » (texte, pas de croix) reste toujours visible en haut de chaque fenêtre, même quand on a descendu : en-tête collé `.sheet>.sheet-head` (titre à gauche, « Fermer » à droite), fabriqué par `sheet()` dans `app.js`.
 
+- **Les données de l'ancien logiciel sont nos propres données** (demande du propriétaire, à protéger pour toujours) :
+  le logiciel respecte ce qui est enregistré et calcule les factures, achats et paiements repris de l'ancien logiciel
+  exactement comme les siens. Un paiement ou un avoir saisi aujourd'hui sur une ancienne pièce compte partout
+  (tableau de bord, Clients, Achats, Toutes les ventes, fiches). Un même chiffre (ex. « Ventes dues ») se calcule
+  d'une seule façon, pièce par pièce : deux pages ne doivent jamais afficher deux montants différents.
+
 # Guide du projet
 
 Logiciel interne de SALOUM UNIVERS SERVICES GROUPE SARL (Dakar) : ventes, caisse, stock, atelier auto,

@@ -73,7 +73,7 @@
         r[0].forEach(function (y) { if (y && y.days) Object.keys(y.days).forEach(function (k) { days[k] = y.days[k]; }); });
         if (!Object.keys(days).length && r[1] && r[1].days) days = r[1].days; // ancienne copie (sans les détails)
         D = { meta: meta || (r[1] ? { upTo: r[1].upTo } : {}), days: days, sales: r[2].filter(function (s) { return !s.legacy && s.status !== 'annulee'; }), legacy: (r[14] || []).filter(function (s) { return s.legacy && s.status !== 'annulee'; }).map(function (s) { s.day = s.oldAt ? key(new Date(s.oldAt)) : s.day; return s; }), payments: r[3], returns: r[4],
-          purchases: r[5].filter(function (p) { return !/^saau-/.test(p.id) && p.status !== 'annulee'; }), spay: r[6], expenses: r[7].filter(function (x) { return x.status !== 'annulee' && !x.legacy; }).concat(r[12] ? window.SU_CORP.expenses(r[12]) : []).concat(r[13] ? window.SU_PAY.expenses(r[13]) : []),
+          purchases: r[5].filter(function (p) { return !/^saau-/.test(p.id) && p.status !== 'annulee'; }), legacyPur: r[5].filter(function (p) { return /^saau-/.test(p.id) && p.status !== 'annulee'; }), spay: r[6], expenses: r[7].filter(function (x) { return x.status !== 'annulee' && !x.legacy; }).concat(r[12] ? window.SU_CORP.expenses(r[12]) : []).concat(r[13] ? window.SU_PAY.expenses(r[13]) : []),
           products: r[8].filter(function (p) { return !p.hasVariants; }), allProducts: r[8], priv: r[9], opening: r[10], wh: r[11] || null, ld: {} };
         fifo(D); DAt = Date.now(); return D;
       });
@@ -153,7 +153,7 @@
     var LD = legacyDays();
     Object.keys(LD).forEach(function (k) {
       if (!inR(k)) return; var x = LD[k], m = k.slice(0, 7), M = o.M[m] = o.M[m] || { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0, n: 0 }; o.legacyIn = true;
-      ['v', 'a', 'rv', 'ra', 'dv', 'da', 'f', 'p'].forEach(function (c) { if (c === 'dv' && !st.site && D.legacy && D.legacy.length) return; var v = +x[c] || 0; o.O[c] += v; M[c] += v; }); M.n++;
+      ['v', 'a', 'rv', 'ra', 'dv', 'da', 'f', 'p'].forEach(function (c) { if (!st.site && ((c === 'dv' && D.legacy && D.legacy.length) || (c === 'da' && D.legacyPur && D.legacyPur.length))) return; var v = +x[c] || 0; o.O[c] += v; M[c] += v; }); M.n++;
       bump(k, 'v', +x.v || 0); bump(k, 'a', +x.a || 0); bump(k, 'ps', +x.ps || 0); bump(k, 'pr', +x.pr || 0);
       if (x.pm) Object.keys(x.pm).forEach(function (n) { var nn = pmName(n); o.pm[nn] = (o.pm[nn] || 0) + x.pm[n]; });
       if (x.cu) Object.keys(x.cu).forEach(function (n) { var nn = n === 'walk-in-customer' ? 'Client au comptoir' : n, c = o.cu[nn] = o.cu[nn] || [0, 0]; c[0] += x.cu[n][0]; c[1] += x.cu[n][1]; });
@@ -197,6 +197,13 @@
       N.p -= x.amount || 0; o.L.p.push({ no: 'Dépense', d: k, who: (((window.SU_PURCH || {}).EXP || {})[x.cat] || x.cat || '') + (x.note ? ' · ' + x.note : ''), m: -(x.amount || 0) });
     });
     var spaid = {}; D.spay.forEach(function (p) { spaid[p.purchaseId] = (spaid[p.purchaseId] || 0) + (p.amount || 0); var k = key(new Date(ms(p.at))); if (inR(k)) bump(k, 'ps', p.amount || 0); });
+    /* Même règle pour les achats de l'ancien logiciel : « Restant dû sur achats » = achat par achat, comme la page Achats
+       (montant − avoir − déjà payé avant − payé depuis dans le nouveau logiciel). */
+    if (!st.site) (D.legacyPur || []).forEach(function (p) {
+      var d = p.date || (p.createdAt ? key(new Date(p.createdAt)) : ''); if (!inR(d)) return;
+      var left = Math.max(0, (p.total || 0) - (p.avoir || 0) - (spaid[p.id] || 0) - (p.oldPaid || 0)), M = o.M[d.slice(0, 7)];
+      o.O.da += left; if (M) M.da += left;
+    });
     D.purchases.forEach(function (p) {
       var d = p.date || (p.createdAt ? key(new Date(p.createdAt)) : ''); if (!inR(d) || !siteOk(p)) return;
       var row = { no: p.no, d: d, who: p.supplierName || '', pid: p.id };
