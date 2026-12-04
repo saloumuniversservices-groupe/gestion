@@ -1617,3 +1617,17 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .dc-list .item{gap:12px;cursor:pointer}
 .dc-list .dc-doc{width:36px;height:44px;flex:0 0 36px;border-radius:6px;display:grid;place-items:center;color:#fff;font-size:10px;font-weight:700;letter-spacing:.3px;box-shadow:inset 0 -6px 0 rgba(0,0,0,.12)}
 .dc-list .dc-amt{text-align:right;white-space:nowrap}
+/* Listes avec leur total toujours visible en bas (icône, souligné, décoré). */
+.tot-box{margin-top:8px;border:1px solid var(--ligne,#e3e7e1);border-radius:14px;overflow:hidden;background:var(--carte,#fff)}
+.tot-list{max-height:340px;overflow:auto}
+.tot-row{display:flex;gap:10px;align-items:baseline;padding:7px 12px;border-bottom:1px solid #f0f2ee}
+.tot-row:nth-child(even){background:#f8faf7}
+.tot-row>a:first-child{flex:1;min-width:0}
+.tot-row>.muted{font-size:12px;flex:0 1 auto;text-align:right}
+.tot-row>b{white-space:nowrap;min-width:92px;text-align:right}
+.tot-bar{position:sticky;bottom:0;display:flex;align-items:center;gap:10px;padding:10px 12px;background:linear-gradient(90deg,var(--vert,#1b5e20),#2e7d32);color:#fff;box-shadow:0 -4px 12px rgba(0,0,0,.08)}
+.tot-bar .tot-ico{width:34px;height:34px;flex:0 0 34px;border-radius:10px;background:rgba(255,255,255,.18);display:grid;place-items:center}
+.tot-bar .tot-l{display:block;font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;text-decoration-color:#f9c74f}
+.tot-bar .tot-n{display:block;font-size:12px;opacity:.85}
+.tot-bar .tot-v{font-size:18px;white-space:nowrap;border-bottom:3px solid #f9c74f;padding-bottom:1px}
+@media (max-width:600px){.tot-row{flex-wrap:wrap}.tot-row>.muted{order:3;width:100%;text-align:left}}
