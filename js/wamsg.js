@@ -188,7 +188,7 @@
       var el = document.getElementById('waC'), root = document.getElementById('waRoot'); if (!el) return;
       root.classList.toggle('open', !!cur);
       if (!cur) { el.innerHTML = '<div class="wa-none">Choisissez une discussion dans la liste.</div>'; return; }
-      var old = el.querySelector('#waTx'); if (old) drafts[cur] = old.value;
+      var old = el.querySelector('#waTx'), wasTyping = !!old && document.activeElement === old; if (old) drafts[cur] = old.value;
       var T = chatOf(cur), n = nameOf(cur, T.name), known = !!names[cur], open = T.lastIn && Date.now() - T.lastIn < 24 * 3600e3, due = dues[cur] || 0, last = '';
       var body = T.lines.map(function (l) {
         var d = dayLab(l.t), sep = d !== last ? '<div class="wa-day">' + esc(d) + '</div>' : ''; last = d;
@@ -199,8 +199,13 @@
       var foot = '<div class="wa-q">' + quick + '</div>' + (!canReply ? '<div class="wa-lock">Vous pouvez lire les messages. Seul le gérant et les personnes qu\'il a choisies peuvent répondre.</div>'
         : open ? '<div class="wa-sg" id="waSg" hidden></div><div class="wa-in" id="waIn"><textarea class="input" id="waTx" rows="1" maxlength="1000" placeholder="Écrire un message…"></textarea><button class="wa-send alt" id="waMic" aria-label="Enregistrer un message vocal" title="Message vocal"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button><button class="wa-send" id="waGo" aria-label="Envoyer"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3 20v-6l10-2-10-2V4l19 8z"/></svg></button></div>'
         : '<div class="wa-lock">' + (T.lastIn ? 'Ce client n\'a pas écrit depuis plus de 24 heures.' : 'Ce client n\'a pas encore écrit à l\'entreprise.') + ' WhatsApp permet seulement de lui envoyer un message déjà accepté par Meta (rappel de solde, rendez-vous). Dès qu\'il répond, vous pourrez lui écrire librement pendant 24 heures.</div>');
-      el.innerHTML = '<div class="wa-ch"><button class="wa-ib" id="waBk" aria-label="Retour à la liste"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="wa-av">' + ini(n) + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(n) + '</b><div class="small muted">' + esc(C.prettyPhone(cur)) + (due ? ' · doit ' + a.fmt(due) + ' F' : '') + '</div></div></div>' + (unk[cur] && a.S.manager ? '<div class="wa-unk"><div>' + (blocked[cur] ? 'Ce numéro est bloqué : il ne peut plus écrire à l\'entreprise.' : 'Ce numéro n\'est pas un client enregistré. Vous seul voyez ses messages.') + '</div><div class="row" style="gap:6px;flex-wrap:wrap">' + (blocked[cur] ? '<button class="btn sm ghost" id="waUb">Débloquer</button>' : '<button class="btn sm" id="waReg">Enregistrer comme client</button><button class="btn sm danger" id="waBl">Bloquer</button>') + '</div></div>' : '') + '<div class="wa-m" id="waM">' + body + '</div>' + foot;
-      var M = el.querySelector('#waM'); if (M && !keep) M.scrollTop = M.scrollHeight;
+      /* La discussion ne redescend plus toute seule (demande du propriétaire, 04/12/2026) : à chaque actualisation (toutes les quelques secondes),
+         si rien n'a changé on ne touche à rien ; si un message arrive, on garde l'endroit où on lit, et on ne descend en bas que si on y était déjà. */
+      var M0 = el.querySelector('#waM'), same = !!M0 && el.dataset.k === cur, top0 = M0 ? M0.scrollTop : 0, atEnd = !M0 || M0.scrollHeight - M0.scrollTop - M0.clientHeight < 60;
+      var html = '<div class="wa-ch"><button class="wa-ib" id="waBk" aria-label="Retour à la liste"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="wa-av">' + ini(n) + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(n) + '</b><div class="small muted">' + esc(C.prettyPhone(cur)) + (due ? ' · doit ' + a.fmt(due) + ' F' : '') + '</div></div></div>' + (unk[cur] && a.S.manager ? '<div class="wa-unk"><div>' + (blocked[cur] ? 'Ce numéro est bloqué : il ne peut plus écrire à l\'entreprise.' : 'Ce numéro n\'est pas un client enregistré. Vous seul voyez ses messages.') + '</div><div class="row" style="gap:6px;flex-wrap:wrap">' + (blocked[cur] ? '<button class="btn sm ghost" id="waUb">Débloquer</button>' : '<button class="btn sm" id="waReg">Enregistrer comme client</button><button class="btn sm danger" id="waBl">Bloquer</button>') + '</div></div>' : '') + '<div class="wa-m" id="waM">' + body + '</div>' + foot;
+      if (same && el.dataset.sig === html) return;
+      el.innerHTML = html; el.dataset.sig = html; el.dataset.k = cur;
+      var M = el.querySelector('#waM'); if (M) { if (same && (keep || !atEnd)) M.scrollTop = top0; else M.scrollTop = M.scrollHeight; }
       el.querySelector('#waBk').onclick = function () { if (pushed) history.back(); else { cur = ''; drawChat(); drawList(); } };
       var tx = el.querySelector('#waTx'), go = el.querySelector('#waGo');
       /* Ce que l'assistant a préparé : la demande qui attend, son résumé, et une réponse proposée à reprendre. */
@@ -211,7 +216,7 @@
         var u = sg.querySelector('#waSgU'); if (u && tx) u.onclick = function () { tx.value = w.suggest; tx.oninput && tx.oninput(); tx.focus(); };
       };
       if (sg) { var kk = cur, hit = aiW[kk]; if (hit && Date.now() - hit.t < 60e3) showSg(kk, hit.w); else C.waCall('/wa/ai/wait', { to: kk }).then(function (r) { aiW[kk] = { t: Date.now(), w: r.wait }; showSg(kk, r.wait); }).catch(function () {}); }
-      if (tx) { tx.value = drafts[cur] || ''; var grow = function () { tx.style.height = 'auto'; tx.style.height = Math.min(140, tx.scrollHeight) + 'px'; }; tx.oninput = grow; grow(); }
+      if (tx) { tx.value = drafts[cur] || ''; var grow = function () { tx.style.height = 'auto'; tx.style.height = Math.min(140, tx.scrollHeight) + 'px'; }; tx.oninput = grow; grow(); if (wasTyping) try { tx.focus({ preventScroll: true }); } catch (e) {} }
       if (go) go.onclick = function () {
         var k = cur, txt = tx.value.trim(); if (!txt) return a.toast('Écrivez le message d\'abord');
         var W = ((window.SU_OPTS || {}).wa || {}); if (!W.phoneId) return a.toast('Le numéro d\'envoi n\'est pas réglé dans Paramètres');
