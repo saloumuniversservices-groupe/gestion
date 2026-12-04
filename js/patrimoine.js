@@ -346,6 +346,10 @@
      notes des anciens paiements (ce qui a vraiment été donné) et dépenses de l'ancien logiciel rangées par bien. */
   var OLDNOTES = { 'INV/PR_1517': 'Payé avec un véhicule FORD (équivalent)', 'INV/PR_1518': 'Payé avec un véhicule BMW X3 F25 N47 (équivalent)', 'INV/PR_1237': 'Mutation au nom de ABDOULAYE MBOW' };
   var OLDEXP = { hAQrEvv2GtdWXxtylrel: ['EXP_1437', 'EXP_1522', 'EXP_1710'], YFVmiok5BjqWTNgMydsG: ['EXP_1773', 'EXP_1774', 'EXP_1778', 'EXP_1779'], djN3RGkTwIH37eq1QsDp: [], '1adB7PiG7LAtDXa10GEg': [], sOojV1i1FQ0J1qPSy6QB: [] };
+  /* Sangalkam : 5 parcelles à SUNS Groupe (achat PR_1158), 2 parcelles au Docteur Momodou Lamine MBOW (achat PR_1159). */
+  var OLDBUY = { hAQrEvv2GtdWXxtylrel: ['PR_1158'] }, OLDBUY_DOC = ['PR_1159'];
+  /* Même argent noté 2 fois dans l'ancien logiciel (réponse de Mandiaye) : montré, mais pas compté une 2e fois. */
+  var OLDDUP = { EXP_1437: 'déjà compté : c\'est le paiement INV/PR_1221 du 09/10/2024', EXP_1522: 'déjà compté : c\'est le paiement INV/PR_1237 du 02/12/2024' };
   var OLDEXP_TXT = /CELLOU/i; /* argent des terrains perdus (Cellou Diallo) : jamais rangé avec un autre terrain */
   var PLACES = /SANGALK|KAOLACK|GUEDIAW|MLK|RUFISQUE/i;
   var OMETH = { Cash: 'Espèces', cash: 'Espèces', 'bank transfer': 'Virement', 'Bank transfer': 'Virement', Check: 'Chèque', cheque: 'Chèque', '---': 'non précisé' };
@@ -358,7 +362,8 @@
       if (!ix || !ix.kinds) return '';
       var load = function (k) { return Promise.all(Object.keys((ix.kinds[k] || {}).months || {}).map(function (m) { return O.month(k, m); })).then(function (ls) { return [].concat.apply([], ls); }); };
       return Promise.all([code ? load('purchases') : Promise.resolve([]), place ? load('expenses') : Promise.resolve([])]).then(function (r) {
-        var buys = r[0].filter(function (p) { return (p.L || []).some(function (l) { return String(l.code || '').trim() === code; }); });
+        var onlyBuy = OLDBUY[x.id] || (/DOCTEUR/i.test(x.name || '') ? OLDBUY_DOC : null);
+        var buys = r[0].filter(function (p) { return (p.L || []).some(function (l) { return String(l.code || '').trim() === code; }) && (!onlyBuy || onlyBuy.indexOf(p.Ref) >= 0) && (onlyBuy || OLDBUY_DOC.indexOf(p.Ref) < 0); });
         /* Dépenses du bien : la liste choisie pour ce bien (oldExpRefs) si elle existe, sinon celles qui citent son lieu. */
         var want = x.oldExpRefs || OLDEXP[x.id] || (OLDEXP_TXT.test(x.name || '') ? ['EXP_1501', 'EXP_1569', 'EXP_1584', 'EXP_1675'] : null);
         var exps = want ? r[1].filter(function (e) { return want.indexOf(e.Ref) >= 0; }) : r[1].filter(function (e) { return !OLDEXP_TXT.test(e.details || '') && PLACES.test((e.details || '') + ' ' + (e.category_name || '')) && ((e.details || '') + ' ' + (e.category_name || '')).toUpperCase().indexOf(place) >= 0; });
@@ -383,8 +388,8 @@
               (lf ? '<a class="item" href="#/achats/' + esc(ids[i]) + '"><span class="grow">Payer ce vendeur (l\'argent sort de la caisse)</span><span class="db-go">›</span></a>' : '');
           });
           if (buys.length) h += row('Prix total', F(tot), true) + row('Déjà payé', F(paid)) + row('Reste à payer', left ? '<b style="color:#c1502a">' + F(left) + '</b>' : 'tout est payé', true);
-          if (exps.length) h += '<div class="item"><b class="grow">Dépenses notées pour ce bien</b><b>' + F(exps.reduce(function (t, e) { return t + (+e.amount || 0); }, 0)) + '</b></div>' +
-            exps.sort(function (p1, p2) { return String(p1.date).localeCompare(String(p2.date)); }).map(function (e) { return row(esc(oldD(e.date)) + ' · ' + esc(String(e.details || e.category_name || '').replace(/\s+/g, ' ')) + (e.Ref ? ' · ' + esc(e.Ref) : ''), F(e.amount)); }).join('');
+          if (exps.length) h += '<div class="item"><b class="grow">Dépenses notées pour ce bien</b><b>' + F(exps.reduce(function (t, e) { return t + (OLDDUP[e.Ref] ? 0 : (+e.amount || 0)); }, 0)) + '</b></div>' +
+            exps.sort(function (p1, p2) { return String(p1.date).localeCompare(String(p2.date)); }).map(function (e) { var dup = OLDDUP[e.Ref]; return row(esc(oldD(e.date)) + ' · ' + esc(String(e.details || e.category_name || '').replace(/\s+/g, ' ')) + (e.Ref ? ' · ' + esc(e.Ref) : '') + (dup ? ' · <b>noté 2 fois</b> (' + esc(dup) + ')' : ''), dup ? '<s>' + F(e.amount) + '</s>' : F(e.amount)); }).join('');
           return h + '</div></div>';
         });
       });

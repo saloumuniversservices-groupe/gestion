@@ -90,7 +90,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '390'; window.SU_V = APP_V;
+  var APP_V = '391'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -437,6 +437,7 @@
       { label: 'Échanges gérant · chef d\'entreprise', href: 'echanges', count: 'mEch', show: !!OWNERS[S.email] || !!S.ro }]);
     grp('controle', 'Contrôle', I.shield, [
       { label: 'Journal', href: 'journal', show: hasPerm('chiffres') },
+      { label: 'Notes de l\'entreprise', href: 'notes', show: !!S.owner || !!S.manager || !!S.ro },
       { label: 'Doublons à vérifier', href: 'clients/doublons', show: ok('clients') && S.owner },
       { label: 'Toutes les listes (ancien logiciel)', href: 'ancien', show: ok('ancien') },
       { label: 'Équipe', href: 'equipe', show: !!S.manager },
@@ -491,7 +492,7 @@
     });
   }
 
-  var TITLES = { accueil: 'Accueil', stock: 'Produits', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
+  var TITLES = { notes: 'Notes', accueil: 'Accueil', stock: 'Produits', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
   /* Réglages de Mandiaye (Paramètres) : entreprise, paiements, boutique. Lus au démarrage et tenus à jour. */
   window.SU_SHOP = window.SU_SHOP || {}; window.SU_OPTS = window.SU_OPTS || {};
   function watchSettings() {
@@ -875,7 +876,7 @@
     clearViewSubs();
     var parts = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0].split('/');
     var id = parts[0], arg = decodeURIComponent(parts.slice(1).join('/'));
-    if (!TITLES[id] || (id === 'echanges' && !OWNERS[S.email] && !S.ro) || (!S.manager && (id === 'equipe' || id === 'parametres')) || (!hasPerm('chiffres') && id === 'journal') || (MENU_ROLES[id] && !roleIn(MENU_ROLES[id]))) id = 'accueil';
+    if (!TITLES[id] || (id === 'echanges' && !OWNERS[S.email] && !S.ro) || (!S.manager && (id === 'equipe' || id === 'parametres')) || (id === 'notes' && !S.owner && !S.manager && !S.ro) || (!hasPerm('chiffres') && id === 'journal') || (MENU_ROLES[id] && !roleIn(MENU_ROLES[id]))) id = 'accueil';
     S.route = id; S.nav = (S.nav || 0) + 1;
     var V = { accueil: viewHome, equipe: viewTeam, journal: viewJournal, compte: viewAccount };
     if (window.SU_VIEWS) Object.keys(window.SU_VIEWS).forEach(function (k) { V[k] = window.SU_VIEWS[k]; });
