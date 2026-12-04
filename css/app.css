@@ -1631,3 +1631,9 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .tot-bar .tot-n{display:block;font-size:12px;opacity:.85}
 .tot-bar .tot-v{font-size:18px;white-space:nowrap;border-bottom:3px solid #f9c74f;padding-bottom:1px}
 @media (max-width:600px){.tot-row{flex-wrap:wrap}.tot-row>.muted{order:3;width:100%;text-align:left}}
+.tot-bar .tot-logo{height:36px;flex:0 0 auto;padding:3px 8px;border-radius:10px;background:#fff;display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.tot-bar .tot-logo img{height:28px;width:auto;display:block}
+.tot-bar.warn{background:linear-gradient(90deg,#b3261e,#d84315)}
+.tot-bar.grand{background:linear-gradient(90deg,#1a1a1c,#3a3a3e)}
+.tot-sum{display:grid;gap:8px;margin-top:10px}
+.tot-sum .tot-bar{position:static;border-radius:12px}

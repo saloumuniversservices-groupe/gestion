@@ -144,8 +144,7 @@
         showAuto();
       }
       /* Le total, toujours en bas de la liste (même en descendant), avec son icône, souligné et décoré. */
-      var SUM = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 4H6l6 8-6 8h12"/></svg>';
-      var totBar = function (label, n, amt) { return '<div class="tot-bar"><span class="tot-ico">' + SUM + '</span><span class="grow"><span class="tot-l">' + label + '</span><span class="tot-n">' + n + '</span></span><b class="tot-v">' + a.fmt(amt) + ' F</b></div>'; };
+      var totBar = function (label, n, amt, cls) { return '<div class="tot-bar' + (cls ? ' ' + cls : '') + '"><span class="tot-logo"><img src="img/logo-su.png" alt="SUNS Groupe"></span><span class="grow"><span class="tot-l">' + label + '</span><span class="tot-n">' + n + '</span></span><b class="tot-v">' + a.fmt(amt) + ' F</b></div>'; };
       /* Clients qui ont contesté après un rappel : plus aucune relance tant que Mandiaye n'a pas vérifié. */
       if (tab === 'rappels' && $('waAuto')) {
         $('waAuto').closest('.card').insertAdjacentHTML('afterend', '<div class="card pad" id="waStop"><b>Clients en vérification</b><div class="small muted">Ils ont contesté après un rappel. Le logiciel ne les relance plus jusqu\'à ce que vous repreniez leurs relances.</div><div id="waStopL" class="small" style="margin-top:6px">Lecture…</div></div>');
@@ -163,11 +162,16 @@
         $('waExc').insertAdjacentHTML('afterend', '<div class="card pad" id="waNoNum"><b>Clients sans numéro WhatsApp</b><div class="small muted">Leurs factures viennent de l\'ancien logiciel, sans téléphone : impossible de les relancer. Ouvrez la fiche › Modifier › écrivez le numéro : le client entre tout de suite dans les relances.</div><div id="waNoL" class="small" style="margin-top:6px">Lecture…</div></div>');
         Promise.all([window.SU_CLIENTS.debts(), a.db.collection('clients').get()]).then(function (r) {
           var cm = {}; r[1].forEach(function (d) { cm[d.id] = d.data(); }); var by = {};
-          r[0].sales.forEach(function (s) { if (s.status === 'annulee' || !(s.left > 0)) return; var k = s.clientKey || window.SU_CLIENTS.keyOf(s.client && s.client.phone) || ''; if (!(/^ancien-/.test(k) || k.length < 11)) return; if (/^221\d{9}$/.test(window.SU_CLIENTS.keyOf((cm[k] || {}).waPhone))) return; var g = by[k] = by[k] || { name: (cm[k] || {}).name || (s.client && s.client.name) || 'Client', due: 0, n: 0 }; g.due += s.left; g.n++; });
+          var wN = {}, wAmt = 0, wF = 0;
+          r[0].sales.forEach(function (s) { if (s.status === 'annulee' || !(s.left > 0)) return; var k = s.clientKey || window.SU_CLIENTS.keyOf(s.client && s.client.phone) || '';
+            /* Avec numéro : un téléphone sur la facture, ou un numéro WhatsApp ajouté sur la fiche. */
+            var wk = !(/^ancien-/.test(k) || k.length < 11) ? k : window.SU_CLIENTS.keyOf((cm[k] || {}).waPhone);
+            if (/^\d{11,}$/.test(wk)) { wN[wk] = 1; wAmt += s.left; wF++; return; } var g = by[k] = by[k] || { name: (cm[k] || {}).name || (s.client && s.client.name) || 'Client', due: 0, n: 0 }; g.due += s.left; g.n++; });
           var L = Object.keys(by).map(function (k) { return Object.assign({ key: k }, by[k]); }).sort(function (x, y) { return y.due - x.due; }), tot = L.reduce(function (t, g) { return t + g.due; }, 0);
           if (!$('waNoL')) return;
-          $('waNoL').innerHTML = !L.length ? 'Tous les clients qui doivent ont un numéro. ✓' : '<div class="tot-box"><div class="tot-list">' + L.map(function (g) { return '<div class="tot-row"><a href="#/clients/' + encodeURIComponent(g.key) + '">' + esc(g.name) + '</a><span class="muted">' + g.n + ' facture(s)</span><b>' + a.fmt(g.due) + ' F</b></div>'; }).join('') + '</div>' +
-            totBar('Total sans numéro', L.length + ' client(s) · ' + L.reduce(function (t, g) { return t + g.n; }, 0) + ' facture(s)', tot) + '</div>';
+          var sum = '<div class="tot-sum">' + totBar('Total avec numéro', Object.keys(wN).length + ' client(s) · ' + wF + ' facture(s)', wAmt) + totBar('Total sans numéro', L.length + ' client(s)', tot, 'warn') + totBar('Total de toutes les créances', (Object.keys(wN).length + L.length) + ' client(s)', wAmt + tot, 'grand') + '</div>';
+          $('waNoL').innerHTML = (!L.length ? 'Tous les clients qui doivent ont un numéro. ✓' : '<div class="tot-box"><div class="tot-list">' + L.map(function (g) { return '<div class="tot-row"><a href="#/clients/' + encodeURIComponent(g.key) + '">' + esc(g.name) + '</a><span class="muted">' + g.n + ' facture(s)</span><b>' + a.fmt(g.due) + ' F</b></div>'; }).join('') + '</div>' +
+            totBar('Total sans numéro', L.length + ' client(s) · ' + L.reduce(function (t, g) { return t + g.n; }, 0) + ' facture(s)', tot, 'warn') + '</div>') + sum;
         }).catch(function () { if ($('waNoL')) $('waNoL').textContent = 'Liste illisible pour le moment.'; });
         $('waExc').onclick = function (e) {
           var b = e.target.closest('[data-ex]'); if (b && allCl) { var c = allCl.filter(function (x) { return x.id === b.dataset.ex; })[0]; if (c) window.SU_CLIENTS.relExcept(c.id, c.name || c.id, c, exList); return; }
