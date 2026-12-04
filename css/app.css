@@ -1656,3 +1656,10 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .sheet.pos-sheet .pos{grid-template-columns:minmax(0,1fr)}
 .sheet.pos-sheet .pos-cart{position:fixed;top:16px;right:calc(max(640px,55vw) + 18px);width:min(340px,calc(45vw - 36px));max-height:calc(100vh - 32px);overflow:auto;z-index:2;border-left:4px solid var(--vert);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 }
+
+/* Le panier flottant défile : seule la liste des articles bouge ; « Panier », le total et « Encaisser » restent visibles. */
+@media (min-width:900px){
+.sheet.pos-sheet .pos-cart{display:flex;flex-direction:column;overflow:hidden}
+.sheet.pos-sheet .pos-cart>.list{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.sheet.pos-sheet .pos-cart>*:not(.list){flex:none}
+}
