@@ -1644,4 +1644,9 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .sheet.pos-sheet .pos-bar{display:flex;position:sticky;bottom:calc(-1 * var(--sp));z-index:7;margin:0 calc(-1 * var(--sp)) calc(-1 * var(--sp));background:#fff;border-top:1px solid var(--trait);padding:10px var(--sp) max(12px,env(safe-area-inset-bottom));gap:10px;align-items:center;box-shadow:0 -4px 12px rgba(0,0,0,.06)}
 .sheet.pos-sheet .pos-bar[hidden]{display:none!important}
 .sheet.pos-sheet .head{display:flex;align-items:center;justify-content:space-between;gap:10px}
-@media (min-width:900px){.sheet-bg.pos-bg>.sheet.pos-sheet{max-width:max(560px,50vw)!important}}
+@media (min-width:900px){.sheet-bg.pos-bg>.sheet.pos-sheet{max-width:max(640px,55vw)!important}
+/* Ordinateur : le panier est une bande flottante à droite de la fenêtre, toujours visible pendant qu'on choisit les produits. */
+.sheet.pos-sheet .pos{grid-template-columns:minmax(0,1fr) 250px}
+.sheet.pos-sheet .pos-cart{position:sticky;top:64px;max-height:calc(100vh - 90px);overflow:auto;border-left:4px solid var(--vert);box-shadow:0 6px 18px rgba(0,0,0,.10)}
+.sheet.pos-sheet .pos-bar{display:none!important}
+.sheet.pos-sheet .tiles{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}}
