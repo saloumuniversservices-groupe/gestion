@@ -164,6 +164,9 @@
       /* Si on se déconnecte, WhatsApp se ferme avec le logiciel. */
       if (!authHook && window.firebase && firebase.auth) { authHook = true; firebase.auth().onAuthStateChanged(function (u) { if (!u) dockClose(); }); }
     } else { if (dockBox()) dockClose(); a.shell('clients', html0); }
+    /* Une seule ouverture vivante à la fois : si on ferme WhatsApp puis qu'on le rouvre, l'ancienne ouverture s'arrête pour de bon.
+       Sans cela, les deux dessinaient chacune leur tour dans la même liste, et l'écran bougeait tout seul (corrigé le 05/12/2026). */
+    var myRoot = document.getElementById('waRoot'), alive = function () { return !!myRoot && myRoot.isConnected && document.getElementById('waRoot') === myRoot; };
     { var ex = document.getElementById('waExit'); if (ex) { if (dock) { ex.title = 'Fermer WhatsApp'; ex.setAttribute('aria-label', 'Fermer WhatsApp'); } ex.onclick = function () { if (dock) return dockClose(); try { sessionStorage.removeItem('su_df_wamsg'); } catch (e) {} if (a.S.nav > 1) history.back(); else location.hash = '#/accueil'; }; } }
     var names = {}, data = null, failed = '', canReply = allowed(), canSend = !!a.S.manager;
     var tab = 'tout', shown = 150, cur = '', q = '', dues = {}, drafts = {}, unk = {}, blocked = {};
@@ -193,7 +196,7 @@
 
     /* Demandes de l'équipe : le gérant les fait partir d'un geste, ou les envoie de son téléphone, puis les marque faites. */
     var drawAsks = function () {
-      var box = document.getElementById('waAsk'); if (!box) return;
+      var box = document.getElementById('waAsk'); if (!box || !alive()) return;
       var l = (data && a.S.manager) ? data.asks : [];
       box.innerHTML = l.length ? '<button class="wa-askb" id="waAskB"><b>' + l.length + '</b> demande' + (l.length > 1 ? 's' : '') + ' de l\'équipe à faire partir</button>' : '';
       var b = document.getElementById('waAskB'); if (b) b.onclick = askSheet;
@@ -218,12 +221,12 @@
       });
     };
     var drawList = function () {
-      var T = document.getElementById('waT'), L = document.getElementById('waL'); if (!T || !L) return;
+      var T = document.getElementById('waT'), L = document.getElementById('waL'); if (!T || !L || !alive()) return;
       var every = data ? data.chats : [], chats = every.filter(function (t) { return !unk[t.key]; }), strangers = every.filter(function (t) { return unk[t.key]; }), nU = chats.filter(function (t) { return unread(t) > 0; }).length, nF = chats.filter(function (t) { return t.fail; }).length, nI = strangers.filter(function (t) { return unread(t) > 0 && !blocked[t.key]; }).length;
       if (tab === 'inconnus' && !a.S.manager) tab = 'tout';
-      T.innerHTML = [['tout', 'Toutes'], ['nonlu', 'Non lues' + (nU ? ' ' + nU : '')], ['echec', 'Échecs' + (nF ? ' ' + nF : '')], ['sans', 'Sans discussion'], ['contacts', 'Contacts']].concat(a.S.manager ? [['inconnus', 'Inconnus' + (nI ? ' ' + nI : '')]] : []).map(function (x) { return '<button class="chip' + (tab === x[0] ? ' on' : '') + '" data-t="' + x[0] + '">' + x[1] + '</button>'; }).join('');
-      if (failed) { L.innerHTML = '<div class="empty">' + esc(failed) + '</div>'; return; }
-      if (!data) { L.innerHTML = '<div class="empty">Chargement…</div>'; return; }
+      var th = [['tout', 'Toutes'], ['nonlu', 'Non lues' + (nU ? ' ' + nU : '')], ['echec', 'Échecs' + (nF ? ' ' + nF : '')], ['sans', 'Sans discussion'], ['contacts', 'Contacts']].concat(a.S.manager ? [['inconnus', 'Inconnus' + (nI ? ' ' + nI : '')]] : []).map(function (x) { return '<button class="chip' + (tab === x[0] ? ' on' : '') + '" data-t="' + x[0] + '">' + x[1] + '</button>'; }).join(''); if (T._h !== th) { T._h = th; T.innerHTML = th; }
+      if (failed) { L._h = ''; L.innerHTML = '<div class="empty">' + esc(failed) + '</div>'; return; }
+      if (!data) { L._h = ''; L.innerHTML = '<div class="empty">Chargement…</div>'; return; }
       var row = function (k, n, sub, right, badge, warn) { return '<button class="wa-it' + (k === cur ? ' sel' : '') + '" data-k="' + esc(k) + '"><span class="wa-av' + avc(n) + '">' + ini(n) + '</span><span class="wa-g"><b>' + esc(n) + '</b><span class="wa-p' + (warn ? ' bad' : '') + '">' + sub + '</span></span><span class="wa-r">' + esc(right || '') + (badge ? '<i>' + badge + '</i>' : '') + '</span></button>'; };
       /* Tous les clients s'affichent (demande du propriétaire, 04/12/2026) : d'abord les discussions, puis les clients sans discussion.
          Filtres : Toutes, Non lues, Échecs, Sans discussion, Contacts, Inconnus. Les longues listes s'affichent par morceaux (Afficher plus). */
@@ -243,6 +246,7 @@
         if (tab === 'tout') { var rest = clientRows(true); if (rest.length) parts = parts.concat(['<div class="wa-sep">Clients sans discussion · ' + rest.length + '</div>'], rest); }
       }
       var html = parts.slice(0, shown).join('') + (parts.length > shown ? '<button type="button" class="btn ghost full" id="moreBtn">Afficher plus (' + (parts.length - shown) + ')</button>' : '');
+      if (L._h === html) return; L._h = html;
       L.innerHTML = html;
     };
     var aiW = {};
@@ -256,9 +260,9 @@
       return hits;
     };
     var drawChat = function (keep) {
-      var el = document.getElementById('waC'), root = document.getElementById('waRoot'); if (!el) return;
+      var el = document.getElementById('waC'), root = document.getElementById('waRoot'); if (!el || !alive()) return;
       root.classList.toggle('open', !!cur && !closing);
-      if (!cur) { el.innerHTML = WA_NONE; delete el.dataset.k; delete el.dataset.sig; return; }
+      if (!cur) { if (el.dataset.k || el.dataset.sig || !el.querySelector('.wa-none')) { el.innerHTML = WA_NONE; delete el.dataset.k; delete el.dataset.sig; } return; }
       var old = el.querySelector('#waTx'), wasTyping = !!old && document.activeElement === old; if (old) drafts[cur] = old.value;
       var oldF = el.querySelector('#waFq'), wasFind = !!oldF && document.activeElement === oldF; if (el.dataset.k && el.dataset.k !== cur) find = { on: false, q: '' };
       var T = chatOf(cur), n = nameOf(cur, T.name), known = !!names[cur], open = T.lastIn && Date.now() - T.lastIn < 24 * 3600e3, due = dues[cur] || 0, last = '', prev = null;
@@ -458,6 +462,7 @@
     var firstKey = function () { var b = document.querySelector('#waL .wa-it[data-k]'); return b ? b.dataset.k : ''; };
     var openChat = function (k) { if (!pushed && !dock) { try { if (window.SU_KEEP) window.SU_KEEP(); history.pushState({ waChat: k }, ''); pushed = true; } catch (e) {} } { var dc = document.getElementById('waDoc'); if (dc && dc._pvClose) dc._pvClose(); } cur = k; lastKey = k; var t = chatOf(k); if (t.lastIn) { SEEN[k] = Math.max(SEEN[k] || 0, t.lastIn); saveSeen(); } drawChat(); drawList(); };
     var load = function (quiet) {
+      if (!alive()) return;
       if (!quiet) { failed = ''; data = null; drawList(); }
       C.waCall('/wa/log').then(function (r) { canReply = !!r.reply; failed = ''; data = sort(r.items); setTimeout(drawAsks, 0); unk = {}; (r.unknown || []).forEach(function (n) { if (!names[n]) unk[n] = 1; }); if (cur) { var t = chatOf(cur); if (t.lastIn) { SEEN[cur] = Math.max(SEEN[cur] || 0, t.lastIn); saveSeen(); } } drawList(); if (!document.getElementById('waRoot')) return; drawChat(quiet && !!document.getElementById('waTx') && document.activeElement === document.getElementById('waTx')); })
         .catch(function (e) { if (quiet) return; failed = e && e.status === 403 ? 'Accès réservé au gérant et aux personnes qu\'il a choisies.' : 'Impossible de lire les messages pour le moment. Vérifiez la connexion puis appuyez sur Actualiser.'; drawList(); });
@@ -488,7 +493,7 @@
     var ai = document.getElementById('wmAI'); if (ai) ai.onclick = aiSheet;
     /* Le conseil du soir de l'assistant (gérant et chef d'entreprise) : comment soigner les clients, tiré des discussions du jour. */
     C.waCall('/wa/ai/conseil').then(function (r) {
-      var k = r && r.conseil, el = document.getElementById('waK'); if (!k || !el || Date.now() - (k.at || 0) > 36 * 3600e3) return;
+      var k = r && r.conseil, el = document.getElementById('waK'); if (!k || !el || !alive() || Date.now() - (k.at || 0) > 36 * 3600e3) return;
       el.innerHTML = '<details class="wa-k"><summary><b>' + a.esc(k.title || 'Le conseil du soir') + '</b></summary><div class="wa-k-t">' + a.esc(k.text).replace(/\n/g, '<br>') + '</div></details>';
     }).catch(function () {});
     a.db.collection('clients').get().then(function (qs) { qs.forEach(function (d) { names[d.id] = d.data(); }); drawList(); if (cur) drawChat(true); }).catch(function () {});
@@ -497,6 +502,6 @@
     if (a.S.manager) { var Wb = ((window.SU_OPTS || {}).wa || {}); if (Wb.phoneId) C.waCall('/wa/setup/blocked?phoneId=' + encodeURIComponent(Wb.phoneId)).then(function (r) { (r.list || []).forEach(function (n) { blocked[n] = 1; }); drawList(); if (cur) drawChat(true); }).catch(function () {}); }
     load();
     /* Les nouveaux messages arrivent tout seuls, sans appuyer sur Actualiser. */
-    var iv = setInterval(function () { if (!document.getElementById('waRoot')) return clearInterval(iv); if (!document.hidden) load(true); }, 30000);
+    var iv = setInterval(function () { if (!alive()) return clearInterval(iv); if (!document.hidden) load(true); }, 30000);
   };
 })();
