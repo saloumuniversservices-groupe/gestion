@@ -101,7 +101,7 @@
   function labors() { return list('labor').then(function (l) { return l.filter(function (m) { return m.active !== false; }).sort(function (x, y) { return String(x.name).localeCompare(y.name); }); }); }
   /* Barre de l'atelier : les mêmes rubriques que l'autre logiciel. */
   function nav(cur) {
-    var a = A(), L = [['', 'Réparations']].concat(canWork() || money() ? [['fiche', 'Fiche de réception']] : []).concat([['rdv', 'Rendez-vous'], ['main-oeuvre', 'Main d\'œuvre'], ['vehicules', 'Véhicules'], ['intervenants', 'Intervenants']]);
+    var a = A(), L = [['', 'Réparations']].concat(canWork() || money() ? [['fiche', 'Fiche de réception' + (keptNow() ? '<span class="at-kept">en cours</span>' : '')]] : []).concat([['rdv', 'Rendez-vous'], ['main-oeuvre', 'Main d\'œuvre'], ['vehicules', 'Véhicules'], ['intervenants', 'Intervenants']]);
     if (money()) L.push(['vente', 'Vente de services'], ['factures', 'Factures de services']);
     return '<div class="chips toptabs at-nav">' + L.map(function (x) { return '<a class="chip' + (cur === x[0] ? ' on' : '') + '" href="#/atelier' + (x[0] ? '/' + x[0] : '') + '">' + x[1] + '</a>'; }).join('') + '</div>';
   }
@@ -209,6 +209,26 @@
   }
   /* Ne remplace pas une information déjà connue par une case laissée vide. */
 
+  /* Une fiche de réception commencée et gardée (moins de 24 heures) : l'onglet le dit, pour qu'on pense à la finir. */
+  function keptNow() { try { var d = JSON.parse(localStorage.getItem('su_fiche_' + (A().S.email || '')) || 'null'); return !!(d && d.f && Date.now() - d.at <= 864e5); } catch (e) { return false; } }
+  function navKept() { var l = document.querySelector('.at-nav a[href="#/atelier/fiche"]'); if (l) l.innerHTML = 'Fiche de réception' + (keptNow() ? '<span class="at-kept">en cours</span>' : ''); }
+  /* Photos d'une fiche de réception commencée : gardées dans l'appareil (IndexedDB) tant que la fiche n'est pas enregistrée.
+     Si l'appareil refuse ce stockage, la fiche marche quand même : seules les photos seront à reprendre. */
+  var FDB = (function () {
+    var dbp = null, no = function () { return Promise.reject(new Error('stockage')); };
+    var open = function () {
+      if (dbp) return dbp; if (!window.indexedDB) return no();
+      dbp = new Promise(function (ok, ko) { try { var rq = indexedDB.open('su-fiche', 1); rq.onupgradeneeded = function () { rq.result.createObjectStore('p', { keyPath: 'id' }); }; rq.onsuccess = function () { ok(rq.result); }; rq.onerror = function () { ko(rq.error); }; rq.onblocked = function () { ko(new Error('stockage')); }; } catch (e) { ko(e); } });
+      dbp.catch(function () { dbp = null; }); return dbp;
+    };
+    var tx = function (fn) { return open().then(function (db) { return new Promise(function (ok, ko) { var t = db.transaction('p', 'readwrite'); t.oncomplete = function () { ok(); }; t.onerror = t.onabort = function () { ko(t.error); }; fn(t.objectStore('p')); }); }); };
+    var all = function (dk) { return open().then(function (db) { return new Promise(function (ok, ko) { var rq = db.transaction('p', 'readonly').objectStore('p').getAll(); rq.onsuccess = function () { ok((rq.result || []).filter(function (x) { return x.dk === dk; })); }; rq.onerror = function () { ko(rq.error); }; }); }); };
+    return {
+      put: function (rec) { return tx(function (s) { s.put(rec); }); }, del: function (id) { return tx(function (s) { s.delete(id); }).catch(function () {}); }, all: all,
+      clear: function (dk) { return all(dk).then(function (l) { if (!l.length) return; return tx(function (s) { l.forEach(function (x) { s.delete(x.id); }); }); }).catch(function () {}); }
+    };
+  })();
+
   // ---------- Nouvelle réparation / modifier ----------
   function repairForm(r, opt) {
     var a = A(), esc = a.esc, isNew = !r.id, WZ = !!(opt && opt.wizard) && !r.id, sites = (window.SU_STOCK && window.SU_STOCK.SITES.length ? window.SU_STOCK.SITES : ['Cité Keur Gorgui']), CO = companies();
@@ -216,8 +236,9 @@
     var ta = function (id, label, v, ph) { return '<label class="field"><span>' + label + '</span><textarea class="input" id="' + id + '" rows="3" maxlength="1500" placeholder="' + esc(ph || '') + '" style="height:auto;padding:10px 12px">' + esc(v || '') + '</textarea></label>'; };
     /* Accueil d'un client en étapes (toute la page) : en-tête vert, barre des étapes, Retour et Suivant en bas. */
     var WZT = ['Client', 'Véhicule', 'Que fait-on', 'État', 'Tour', 'Équipements', 'Accord', 'Le travail', 'Vérifier'], WN = WZT.length, WL = []; /* WL : main d'œuvre prévue dès la réception */
+    var WZS = { off: false }; /* fiche enregistrée ou remise à zéro : on ne garde plus rien */
     var EF = WZ ? newState(r.km || '') : null; /* EF : l'état du véhicule à l'arrivée (carrosserie, équipements…), comme la fiche de réception d'appsiga */
-    a.sheet((WZ ? '<div class="wz-head"><h2>Fiche de réception</h2><div class="wz-sub" id="wzSub">Étape 1 sur ' + WN + ' · Le client</div><div class="wz-st">' + WZT.map(function (t) { return '<div><i></i>' + t + '</div>'; }).join('') + '</div></div>' : '<h2>' + (isNew ? 'Nouvelle réparation' : 'Modifier ' + esc(r.no)) + '</h2>') +
+    a.sheet((WZ ? '<div class="wz-head"><h2>Fiche de réception</h2><div class="wz-sub" id="wzSub">Étape 1 sur ' + WN + ' · Le client</div><div class="wz-st">' + WZT.map(function (t) { return '<div><i></i>' + t + '</div>'; }).join('') + '</div><div class="wz-tools"><span>Touchez une étape pour y aller</span><button type="button" class="wz-zero" id="wzZero">Remettre à zéro</button></div></div>' : '<h2>' + (isNew ? 'Nouvelle réparation' : 'Modifier ' + esc(r.no)) + '</h2>') +
       '<div class="wz-body"><div class="wz-step" data-s="1">' + (WZ ? '<p class="wz-q">Qui est le client ?<small>Cherchez-le, ou ajoutez un nouveau client.</small></p>' : '<div class="at-sec">Client</div>') +
       (isNew && !(r.clientName || r.lastName) ? '<div id="nCS"><label class="search">' + a.I.search + '<input id="nCq" type="search" autocomplete="off" placeholder="Chercher le client : nom ou téléphone"></label><div class="card list nc-res" id="nCr"><div class="empty">Écrivez le nom ou le numéro du client.</div></div></div>' : '') +
       '<div class="note nc-sel" id="nCsel" hidden></div>' +
@@ -266,6 +287,8 @@
           var G = [{ id: 'gerant', name: 'Mandiaye MBOW (gérant)' }].concat(m.filter(function (x) { return /compt/i.test(x.specialty || ''); }));
           $('nGe').innerHTML = G.map(function (x) { return '<option value="' + esc(x.id) + '"' + (T0.ger && T0.ger.id === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
           el._mechs = m;
+          /* Fiche gardée rouverte avant que cette liste soit prête : ses choix (réception, mécanicien, devis et facture) sont remis maintenant. */
+          if (WZS.sel) { ['nR', 'nMe', 'nGe'].forEach(function (i) { var x = $(i); if (x && WZS.sel[i]) x.value = WZS.sel[i]; }); WZS.sel = null; }
         });
         $('nIc').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b) return; b.classList.toggle('on'); var on = [].map.call(this.querySelectorAll('.on'), function (x) { return x.dataset.m; }); var free = $('nI').value.split(' · ').filter(function (x) { return x && MOTIFS.indexOf(x) < 0; }); $('nI').value = on.concat(free).join(' · '); };
         if (r.complaint) [].forEach.call(el.querySelectorAll('#nIc [data-m]'), function (b) { if (r.complaint.split(' · ').indexOf(b.dataset.m) >= 0) b.classList.add('on'); });
@@ -400,29 +423,67 @@
               var w = el.querySelector('#wzE1 [data-s="kmw"]'); if (w) w.textContent = kmWarn(EF.km) || '';
             }).catch(function () {});
           };
-          /* Brouillon : la fiche reste sur le téléphone si on est coupé (appel, réseau, batterie) ; on la reprend à la prochaine ouverture. */
+          /* Fiche gardée (demande du gérant, 05/12/2026) : la fiche commencée reste intacte sur l'appareil, avec ses photos et sa signature,
+             même si on ouvre une autre page ou si on ferme le logiciel. Elle se rouvre toute seule là où on l'a laissée, sans question.
+             24 heures après la dernière modification elle repart de zéro ; « Remettre à zéro » l'efface tout de suite. */
           var DK = 'su_fiche_' + (a.S.email || ''), DF = ['nC', 'nC2', 'nT', 'nE', 'nA', 'nP', 'nK', 'nB', 'nM', 'nY', 'nV', 'nG', 'nF', 'nI', 'nD', 'nO', 'nR', 'nMe', 'nGe', 'nS'];
-          var saveDraft = function () { if (!isNew) return; try { var d = { at: Date.now(), cur: cur, what: what, f: {}, EF: JSON.parse(JSON.stringify(EF, function (k, x) { return k === '_files' ? undefined : x; })), WL: WL }; DF.forEach(function (i) { var x = $(i); if (x) d.f[i] = x.value; }); if (!d.f.nC && !d.f.nT && !d.f.nP) return; localStorage.setItem(DK, JSON.stringify(d)); } catch (e) {} };
-          var dropDraft = function () { try { localStorage.removeItem(DK); } catch (e) {} };
-          var dt0 = null, later = function () { clearTimeout(dt0); dt0 = setTimeout(saveDraft, 800); };
+          var maxR = 1, t0 = 0, at0 = 0, dirty = false, phReady = true;
+          /* Une fiche ouverte depuis un rendez-vous (client déjà connu) n'est pas gardée et ne touche pas à la fiche gardée. */
+          var KEPT = !(r.clientName || r.rdvId); WZS.dk = KEPT ? DK : '';
+          /* Les photos pas encore envoyées sont gardées dans l'appareil (réduites), et retirées quand on les enlève de la fiche. */
+          var syncPh = function () {
+            if (!phReady) return; /* les photos gardées ne sont pas encore relues : on ne touche à rien */
+            var me = t0;
+            EF._files.forEach(function (it) {
+              if (it.sid || it._sv) return; it._sv = 1; it.sid = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+              shrink(it.file, 1600).catch(function () { return it.file; }).then(function (bl) { return FDB.put({ id: DK + ':' + it.sid, dk: DK, t0: me, at: Date.now(), kind: it.kind || '', z: it.z || '', blob: bl }); }).catch(function () { it.sid = ''; }).then(function () { it._sv = 0; });
+            });
+            /* Une photo retirée de la fiche, ou restée d'une autre fiche, est retirée de l'appareil. */
+            FDB.all(DK).then(function (l) { var keep = {}; EF._files.forEach(function (it) { if (it.sid) keep[DK + ':' + it.sid] = 1; }); l.forEach(function (x) { if (x.t0 !== me || !keep[x.id]) FDB.del(x.id); }); }).catch(function () {});
+          };
+          var saveDraft = function () {
+            if (!isNew || !KEPT || WZS.off || !document.body.contains(el)) return;
+            try {
+              /* L'heure ne bouge que si on a touché la fiche : la rouvrir pour la regarder ne rallonge pas les 24 heures. */
+              var d = { at: dirty || !at0 ? Date.now() : at0, t0: t0 || (t0 = Date.now()), cur: cur, max: maxR, what: what, f: {}, EF: JSON.parse(JSON.stringify(EF, function (k, x) { return k === '_files' ? undefined : x; })), WL: WL };
+              DF.forEach(function (i) { var x = $(i); if (x) d.f[i] = x.value || (WZS.sel && WZS.sel[i]) || ''; });
+              if (!d.f.nC && !d.f.nT && !d.f.nP) return;
+              dirty = false; at0 = d.at; localStorage.setItem(DK, JSON.stringify(d)); syncPh();
+            } catch (e) {}
+          };
+          var dropDraft = function () { try { localStorage.removeItem(DK); } catch (e) {} FDB.clear(DK); };
+          var dt0 = null, later = function () { dirty = true; clearTimeout(dt0); dt0 = setTimeout(saveDraft, 800); };
           el.addEventListener('input', later); el.addEventListener('click', later);
-          (function () {
+          /* Rouvrir la fiche gardée : tout est remis (cases, état du véhicule, main d'œuvre, étape), puis les photos. */
+          var resume = function () {
             var d = null; try { d = JSON.parse(localStorage.getItem(DK) || 'null'); } catch (e) {}
-            if (!d || !d.f || !isNew || r.clientName || r.rdvId || Date.now() - d.at > 864e5) return;
-            var who = [d.f.nC, d.f.nP].filter(Boolean).join(' · '), st1 = el.querySelector('.wz-step[data-s="1"]'); if (!st1) return;
-            st1.insertAdjacentHTML('afterbegin', '<div class="note at-draft" id="wzDraft"><b>Une fiche commencée n\'est pas finie</b> (' + esc(dtx(d.at)) + (who ? ' · ' + esc(who) : '') + '). Les photos sont à reprendre.<div class="row" style="gap:8px;margin-top:8px"><button type="button" class="btn sm" id="wzDrY">Reprendre</button><button type="button" class="btn sm ghost" id="wzDrN">Effacer</button></div></div>');
-            $('wzDrN').onclick = function () { dropDraft(); $('wzDraft').remove(); };
-            $('wzDrY').onclick = function () {
-              DF.forEach(function (i) { var x = $(i); if (x && d.f[i] != null) x.value = d.f[i]; });
-              Object.keys(d.EF || {}).forEach(function (k) { EF[k] = d.EF[k]; }); EF._files = []; M = EF.motif = EF.motif || { since: '', when: [], wait: '' }; if (bindM.mark) bindM.mark();
-              [].forEach.call(el.querySelectorAll('#nIc [data-m]'), function (b) { b.classList.toggle('on', String(d.f.nI || '').split(' · ').indexOf(b.dataset.m) >= 0); });
-              WL.splice.apply(WL, [0, WL.length].concat(d.WL || [])); if (typeof drawSel === 'function') drawSel();
-              what = d.what || 'rep'; el.querySelectorAll('.wz-what [data-w]').forEach(function (x) { x.classList.toggle('on', x.dataset.w === what); });
-              picked = true; var cs = $('nCS'); if (cs) cs.hidden = true; $('nCF').hidden = false; $('nVx').hidden = false;
-              $('nCsel').innerHTML = '<b>Client : ' + esc([d.f.nC, d.f.nC2].filter(Boolean).join(' ')) + '</b>' + (d.f.nT ? ' · ' + esc(d.f.nT) : '');
-              $('wzDraft').remove(); go(Math.min(WN, Math.max(1, d.cur || 1))); $('nCsel').hidden = false;
+            if (!isNew || !KEPT) return false;
+            if (!d || !d.f || Date.now() - d.at > 864e5) { dropDraft(); return false; } /* plus de 24 heures : on repart de zéro */
+            phReady = false;
+            DF.forEach(function (i) { var x = $(i); if (x && d.f[i] != null) x.value = d.f[i]; });
+            Object.keys(d.EF || {}).forEach(function (k) { EF[k] = d.EF[k]; }); EF._files = []; M = EF.motif = EF.motif || { since: '', when: [], wait: '' }; if (bindM.mark) bindM.mark();
+            [].forEach.call(el.querySelectorAll('#nIc [data-m]'), function (b) { b.classList.toggle('on', String(d.f.nI || '').split(' · ').indexOf(b.dataset.m) >= 0); });
+            WL.splice.apply(WL, [0, WL.length].concat(d.WL || [])); if (typeof drawSel === 'function') drawSel();
+            what = d.what || 'rep'; el.querySelectorAll('.wz-what [data-w]').forEach(function (x) { x.classList.toggle('on', x.dataset.w === what); });
+            picked = true; var cs = $('nCS'); if (cs) cs.hidden = true; $('nCF').hidden = false; $('nVx').hidden = false;
+            $('nCsel').innerHTML = '<b>Client : ' + esc([d.f.nC, d.f.nC2].filter(Boolean).join(' ')) + '</b>' + (d.f.nT ? ' · ' + esc(d.f.nT) : '');
+            WZS.sel = el._mechs ? null : { nR: d.f.nR, nMe: d.f.nMe, nGe: d.f.nGe };
+            t0 = d.t0 || d.at; var t = Math.min(WN, Math.max(1, d.cur || 1)); maxR = Math.min(WN, Math.max(t, d.max || 1));
+            at0 = d.at; var until = d.at + 864e5;
+            /* On revient à l'étape laissée, si le client et le véhicule sont toujours complets. */
+            cur = 1; if (t > 1 && check()) t = 1; if (t > 2) { cur = 2; if (check()) t = 2; } cur = 1;
+            stack(t); go(t); $('nCsel').hidden = false;
+            var keep = function (n) {
+              if (!document.body.contains(el) || WZS.off) return; var b = el.querySelector('.wz-body'), o0 = el.querySelector('#wzKeep'); if (o0) o0.remove(); if (!b) return;
+              b.insertAdjacentHTML('afterbegin', '<div class="wz-keep" id="wzKeep"><span><b>Fiche reprise là où vous l\'avez laissée.</b> Commencée le ' + esc(dtx(t0)) + (n ? ' · ' + n + ' photo' + (n > 1 ? 's' : '') + ' gardée' + (n > 1 ? 's' : '') : '') + '. Elle reste gardée jusqu\'au ' + esc(dtx(until)) + '.</span></div>');
             };
-          })();
+            FDB.all(DK).then(function (l) {
+              l = l.filter(function (x) { if (x.t0 === t0 && x.blob) return true; FDB.del(x.id); return false; }); /* seulement les photos de cette fiche */
+              l.sort(function (x, y) { return (x.at || 0) - (y.at || 0); }).forEach(function (x) { EF._files.push({ file: x.blob, kind: x.kind || '', z: x.z || '', url: URL.createObjectURL(x.blob), sid: String(x.id).slice(DK.length + 1) }); });
+              phReady = true; if (l.length && (cur === 4 || cur === 6 || cur === WN) && document.body.contains(el)) paint(); return l.length;
+            }).catch(function () { phReady = true; return 0; }).then(function (n) { setTimeout(function () { keep(n); }, 450); });
+            return true;
+          };
           var card = function (t, k, rows) { return '<div class="card list wz-sum"><div class="card-h">' + t + '<button type="button" class="wz-ch" data-go="' + k + '">Changer</button></div>' + rows.map(function (x) { return '<div class="item"><span class="grow">' + esc(x[0]) + '</span><b>' + esc(x[1] || '') + '</b></div>'; }).join('') + '</div>'; };
           var summary = function () {
             var co = el.querySelector('#nCo .on');
@@ -434,15 +495,16 @@
               card('Équipements, clés et photos', 6, [['Équipements', EF.equip.join(', ') || 'Aucun coché'], ['Papiers', EF.papers.join(', ') || 'Aucun coché'], ['Clés', EF.keys === '' || EF.keys == null ? 'Non relevé' : String(EF.keys)], ['Place au parking', EF.park || '—'], ['Intérieur', EF.interior || 'Non relevé'], ['Objets de valeur', EF.valuables || 'Aucun noté'], ['Photos', String(EF.photos.length + EF._files.length) + ' / ' + PMAX + ((EF.photos.concat(EF._files)).some(function (x) { return x.kind === 'dash'; }) ? '' : ' · sans le tableau de bord')]]) +
               card('Accord du client', 7, [['Déposé par', EF.accord.par === 'autre' ? EF.accord.parNom || 'Autre personne' : 'Le client'], ['Essai sur la route', EF.accord.essai === 'oui' ? 'Autorisé' : EF.accord.essai === 'non' ? 'Pas autorisé' : '—'], ['Diagnostic', EF.accord.diag === 'payant' ? 'Payant' + (EF.accord.diagPrix ? ' : ' + a.fmt(EF.accord.diagPrix) + ' F' : '') : EF.accord.diag === 'gratuit' ? 'Gratuit' : '—'], ['Anciennes pièces', EF.accord.pieces === 'rendre' ? 'Rendues au client' : EF.accord.pieces === 'laisser' ? 'Laissées à l\'atelier' : '—'], ['Signature', EF.sign.img ? 'Signée par ' + (EF.sign.name || 'le client') : EF.sign.absent ? 'À faire : ' + EF.sign.absent : 'Sans signature']]) +
               card('Le travail', 8, [['Entrée le', fr(v('nD'))], ['Sortie prévue', v('nO') ? fr(v('nO')) : '—'], ['Réception', sel('nR')], ['Mécanicien', sel('nMe')], ['Devis et facture', sel('nGe')], ['Pièces prises sur', sel('nS')], ['Main d\'œuvre prévue', WL.map(function (x) { return x.name; }).join(', ') || '—']].concat(co ? [['Facture au nom de', co.textContent.replace(/·.*$/, '').trim()]] : []));
-            $('wzSum').querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { var k = +b.dataset.go; while (ovs.length > k - 1) { var o = ovs.pop(); if (O) O.done(o); } go(k); }; });
+            $('wzSum').querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { jump(+b.dataset.go); }; });
           };
           var paint = function () {
             el.querySelectorAll('.wz-step').forEach(function (x) { x.hidden = +x.dataset.s !== cur; });
-            el.querySelectorAll('.wz-st > div').forEach(function (d, i) { d.className = i + 1 < cur ? 'ok' : i + 1 === cur ? 'on' : ''; });
+            if (cur > maxR) maxR = cur;
+            el.querySelectorAll('.wz-st > div').forEach(function (d, i) { d.className = i + 1 === cur ? 'on' : i + 1 <= maxR ? 'ok' : ''; });
             var who = [[v('nC').toUpperCase(), v('nC2')].filter(Boolean).join(' '), v('nP').toUpperCase(), [v('nB'), v('nM')].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
             $('wzSub').textContent = 'Étape ' + cur + ' sur ' + WN + ' · ' + WZT[cur - 1] + (cur > 1 && who ? ' — ' + who : '');
             $('wzB').textContent = cur === 1 ? '✕ Fermer' : '← Retour';
-            $('wzN').textContent = cur === WN ? '✓ Enregistrer' : (cur === 3 && what === 'rdv' ? 'Choisir la date →' : 'Suivant →');
+            $('wzN').textContent = cur === WN ? '✓ Enregistrer' : (cur === 3 && what === 'rdv' ? 'Choisir la date →' : toEnd() ? '✓ Retour à la fin' : 'Suivant →');
             /* L'état du véhicule : le kilométrage écrit à l'étape du véhicule est repris, et inversement. */
             if (cur === 4) { if (!EF.km && v('nK')) EF.km = +v('nK') || ''; prevVisit(); stateUI($('wzE1'), EF, ['releve', 'carrosserie'], eo(1)); }
             if (cur === 5) stateUI($('wzE2'), EF, ['tour'], eo(3));
@@ -473,19 +535,28 @@
             lr.querySelector('[data-free]').onclick = function () { add({ k: uid(), name: lq.value.trim(), qty: 1, price: 0, mech: [] }); };
           };
           if (lq) lq.oninput = drawL;
-          var go = function (n) { cur = n; paint(); };
+          var go = function (n) { var kp = el.querySelector('#wzKeep'); if (kp) kp.remove(); cur = n; paint(); };
+          /* Modifier sans tout refaire (demande du gérant, 05/12/2026) : on va droit à une étape déjà faite (barre du haut, ou « Changer »),
+             on corrige, puis « Retour à la fin » ramène à la vérification. Rien de ce qui est déjà rempli n'est touché. */
+          var toEnd = function () { return maxR === WN && cur < WN; };
+          var stack = function (k) { while (ovs.length > k - 1) { var o = ovs.pop(); if (O) O.done(o); } while (O && ovs.length < k - 1) { var o2 = (function (from) { var x = O.open(function () { var i = ovs.indexOf(x); if (i >= 0) ovs.splice(i, 1); go(from); }); return x; })(ovs.length + 1); if (!o2) break; ovs.push(o2); } };
+          var jump = function (k) { if (k === cur) return; if (k > cur) { var e = check(); if (e) return a.toast(e); } stack(k); go(k); };
           var stop = function () { while (ovs.length) { var o = ovs.pop(); if (O) O.done(o); } };
           var next = function () {
             var e = check(); if (e) return a.toast(e);
             if (cur === WN) { var g = $('nGo'); if (g) g.click(); return; }
             if (cur === 3 && what === 'rdv') {
               var pref = { clientName: [v('nC').toUpperCase(), v('nC2')].filter(Boolean).join(' '), lastName: v('nC').toUpperCase(), firstName: v('nC2'), phone: v('nT'), email: v('nE'), address: v('nA'), plate: v('nP').toUpperCase(), brand: v('nB'), model: v('nM'), vin: v('nV'), fuel: ($('nF') || {}).value || '', fromAccueil: true };
-              dropDraft(); stop(); close(); rdvSheet(null, today(), false, pref); return;
+              WZS.off = true; if (KEPT) dropDraft(); stop(); close(); rdvSheet(null, today(), false, pref); return;
             }
             var from = cur, o = O ? O.open(function () { var i = ovs.indexOf(o); if (i >= 0) ovs.splice(i, 1); go(from); }) : null; if (o) ovs.push(o);
             go(cur + 1);
           };
-          $('wzN').onclick = next;
+          $('wzN').onclick = function () { if (toEnd() && !(cur === 3 && what === 'rdv')) return jump(WN); next(); };
+          [].forEach.call(el.querySelectorAll('.wz-st > div'), function (d, i) { d.onclick = function () { var k = i + 1; if (k === cur) return; if (k <= maxR) return jump(k); if (k === cur + 1) return next(); a.toast('Faites d\'abord l\'étape « ' + WZT[Math.min(WN - 1, maxR)] + ' ».'); }; });
+          /* Bouton discret : tout remettre à zéro (on demande avant d'effacer). */
+          var zero = $('wzZero'); if (zero && !KEPT) zero.hidden = true;
+          if (zero) zero.onclick = function () { a.ask('Tout remettre à zéro ? La fiche commencée sera effacée.', 'Oui, tout effacer', true).then(function (y) { if (!y) return; clearTimeout(dt0); WZS.off = true; dropDraft(); stop(); close(); setTimeout(function () { repairForm({}, { wizard: true }); }, 80); }); };
           $('wzB').onclick = function () { if (cur === 1) { stop(); close(); return; } if (ovs.length) history.back(); else go(cur - 1); };
           el.querySelectorAll('.wz-what [data-w]').forEach(function (b) { b.onclick = function () { what = b.dataset.w; el.querySelectorAll('.wz-what [data-w]').forEach(function (x) { x.classList.toggle('on', x === b); }); paint(); }; });
           /* Le client choisi dans la liste : on passe tout seul à sa voiture. */
@@ -494,8 +565,8 @@
           /* Le menu reste visible sur ordinateur : si on ouvre une autre page, la fiche se ferme ; son brouillon est gardé (on la retrouve en la rouvrant). */
           var onNav = function () { window.removeEventListener('hashchange', onNav); if (!document.body.contains(el)) return; saveDraft(); stop(); close(); };
           window.addEventListener('hashchange', onNav);
-          var watch = setInterval(function () { if (!document.body.contains(el)) { clearInterval(watch); stop(); } }, 1000);
-          paint();
+          var watch = setInterval(function () { if (!document.body.contains(el)) { clearInterval(watch); stop(); navKept(); } }, 1000);
+          if (!resume()) paint();
         })();
         $('nGo').onclick = function () {
           var plate = $('nP').value.trim().toUpperCase(), pk = plateN(plate), ln = $('nC').value.trim().toUpperCase(), fn = $('nC2').value.trim(), cn = [ln, fn].filter(Boolean).join(' '), ph = $('nT').value.trim(), btn = this;
@@ -518,7 +589,7 @@
           btn.disabled = true;
           var veh = clean({ plate: plate, brand: up.brand, model: up.model, year: up.year || '', vin: vin, engine: up.engine, fuel: up.fuel, clientName: cn, lastName: ln, firstName: fn, phone: ph, clientKey: up.clientKey, km: up.km || '', updatedAt: Date.now() });
           var done = function (id) {
-            if (WZ) try { localStorage.removeItem('su_fiche_' + (a.S.email || '')); } catch (e) {} /* la fiche est enregistrée : plus de brouillon */
+            if (WZ) { WZS.off = true; if (WZS.dk) { try { localStorage.removeItem(WZS.dk); } catch (e) {} FDB.clear(WZS.dk); } } /* la fiche est enregistrée : plus rien de gardé */
             if (up.clientKey.length >= 11 && window.SU_SAVECLIENT) window.SU_SAVECLIENT(a.db, up.clientKey, clean({ name: cn, lastName: ln, firstName: fn, address: up.address, email: em, phone: ph }));
             close(); var rec = $('nRec'); location.hash = '#/atelier/' + id + (isNew && rec && rec.checked ? '/reception' : '');
           };

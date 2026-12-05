@@ -120,6 +120,11 @@ Un commit = une version.
 - Fiches de réception et de sortie de l'atelier (demande du propriétaire, 05/12/2026) : la signature n'est jamais obligatoire ;
   « Faire signer (facultatif) » reste possible. À la réception on note qui dépose la voiture (`reception.accord.par`). À la sortie il faut
   seulement noter qui prend le véhicule (`exit.remis` : `who` = client, chauffeur ou ouvrier, et `name`).
+- **Fiche de réception en étapes** (`repairForm(…, { wizard: true })` dans `js/atelier.js`, demandes du gérant du 05/12/2026) :
+  on va droit à une étape déjà faite (barre du haut ou « Changer »), puis « Retour à la fin » ramène à la vérification (`jump()`, `maxR`).
+  La fiche commencée est gardée sur l'appareil : cases et signature dans `localStorage` (`su_fiche_<compte>`), photos dans IndexedDB (`FDB`,
+  base `su-fiche`). Elle se rouvre toute seule où on l'a laissée (`resume()`), repart de zéro 24 heures après la dernière action,
+  et « Remettre à zéro » l'efface. Une fiche ouverte depuis un rendez-vous n'est pas gardée et ne touche pas à la fiche gardée.
 - Prix d'achat dans `productsPrivate` (jamais visibles du vendeur ni du magasinier).
   Les mouvements de stock (`stockMoves`) et le journal ne sont jamais modifiés ni effacés.
 - Le dépôt est public, et GitHub Pages publie tous ses fichiers : n'y mettez aucun mot de passe ni aucune clé secrète.
