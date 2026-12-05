@@ -174,6 +174,7 @@ async function waHook(req, env, url, ctx) {
   if (!env.WA_TOKEN || url.pathname !== '/wa/hook/' + key) return new Response('introuvable', { status: 404 });
   if (req.method === 'GET') return new Response(url.searchParams.get('hub.mode') === 'subscribe' ? (url.searchParams.get('hub.challenge') || '') : 'ok', { status: 200 });
   if (req.method !== 'POST') return new Response('ok');
+  env.T0 = Date.now(); /* le travail lancé par ce message doit finir dans les 30 secondes (voir aiCall) */
   const body = await req.text(); if (body.length > 200000) return new Response('ok');
   // Signature de Meta (X-Hub-Signature-256) : prouve que le message vient vraiment de Meta.
   // Avec la clé secrète META_SECRET : on vérifie et on note le résultat ; avec META_STRICT = 1, un faux message est refusé.
@@ -996,9 +997,16 @@ async function waRoutes(req, env, url, origin) {
       const r = await g(p); return out(r.data, r.ok ? 200 : 502, origin);
     }
     if (req.method === 'POST' && url.pathname === '/wa/setup/boss-essai') {
-      const C = await aiConf(), trace = []; let reply = '', err = '';
-      try { reply = await aiBossAgent(env, C, clean(b.text, 600), [], false, (Array.isArray(b.chat) ? b.chat : []).slice(-12).map(x => ({ r: x.r === 'M' ? 'M' : 'A', text: String(x.text || '').slice(0, 700) })).concat([{ r: 'M', text: '' }]), trace); } catch (e) { err = String(e && e.message || e).slice(0, 300); }
-      return out({ reply, outils: trace, error: err || undefined }, 200, origin);
+      const C = await aiConf(), trace = []; let reply = '', err = ''; env.CALLS = []; if (b.chrono) env.T0 = Date.now();
+      const chat = (Array.isArray(b.chat) ? b.chat : []).slice(-12).map(x => ({ r: x.r === 'M' ? 'M' : 'A', text: String(x.text || '').slice(0, 700) }));
+      try {
+        /* « client » : ce que l'assistant répondrait à ce client (rien n'est envoyé ni noté) ; sinon, l'agent de Mandiaye à blanc. */
+        if (b.client) { const n = keyOfPhone(b.client), [D, EX, SL] = await Promise.all([aiData(env, n), aiLearn(env), aiSlots(env, C).catch(() => [])]); D.CRENEAUX_LIBRES = SL;
+          const res = await aiAsk(env, aiSystem(D, !!D.client, { open: true, next: aiNextOpen(C) }, C, EX), (chat.length ? 'Discussion récente :\n' + chat.map(x => (x.r === 'M' ? 'Client : ' : 'Assistant : ') + x.text).join('\n') + '\n\n' : '') + 'Nouveau message du client : ' + clean(b.text, 600));
+          reply = String(res.reply || ''); trace.push({ outil: 'fiche', demande: {}, resultat: JSON.stringify(Object.assign({}, res, { reply: undefined })).slice(0, 500) }); }
+        else reply = await aiBossAgent(env, C, clean(b.text, 600), [], false, chat.concat([{ r: 'M', text: '' }]), trace);
+      } catch (e) { err = String(e && e.message || e).slice(0, 300); }
+      return out({ reply, outils: trace, appels: env.CALLS, error: err || undefined }, 200, origin);
     }
     if (url.pathname === '/wa/setup/lecons') { const Ls = await aiConv(env, '_lecons'); return out({ day: Ls.day || '', at: Ls.at || 0, lecons: Ls.l || [] }, 200, origin); }
     if (url.pathname === '/wa/setup/sig') { const o = await env.MEDIA.get('wa-log/_signature.json'); return out({ cle: !!env.META_SECRET, strict: env.META_STRICT === '1', compte: o ? await o.json() : null }, 200, origin); }
@@ -1528,7 +1536,46 @@ async function pushRoutes(req, env, url, origin) {
 //  - une seule alerte par client tant que la demande attend ; la nuit (hors heures d'ouverture), aucune alerte : elles partent à l'ouverture ;
 //  - le client est prévenu d'un délai prudent, puis rassuré si personne n'a encore répondu ;
 //  - quand quelqu'un de l'équipe répond lui-même, l'assistant se tait 30 minutes sur cette discussion.
-const AI_MODEL = 'claude-haiku-5-5';
+/* ===== Parler à Claude : un seul endroit =====
+   Le modèle fort (Claude Opus 5.5) répond d'abord. S'il ne peut pas (panne, quota, refus, trop lent, pas la fiche demandée),
+   le petit modèle (Claude Haiku 5.5) prend le relais tout de suite : l'assistant ne reste jamais muet. Mêmes consignes pour les deux.
+   Après un message WhatsApp, le relais n'a que 30 secondes pour tout finir (règle de Cloudflare) : env.T0 note l'heure d'arrivée,
+   et quand le temps manque on passe au petit modèle, plus rapide. Sans T0 (tâches de fond, demandes du logiciel), pas de limite. */
+const AI_MODEL = 'claude-opus-5-5', AI_SMALL = 'claude-haiku-5-5', AI_EFFORT = 'low', AI_BUDGET = 26000;
+async function aiPost(env, body, ms) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  try { const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal }); const j = await r.json().catch(() => ({})); return { ok: r.ok, status: r.status, j }; }
+  catch (e) { return { ok: false, status: 0, j: { error: { message: 'pas de réponse à temps (' + String(e && e.message || e).slice(0, 80) + ')' } } }; }
+  finally { clearTimeout(t); }
+}
+/* o.force : nom de la fiche (outil) que la réponse doit remplir ; o.small : petit modèle seulement ; o.calls : tableau où noter modèle, temps et jetons (essais). */
+async function aiCall(env, body, o) {
+  o = o || {};
+  const left = () => env && env.T0 ? AI_BUDGET - (Date.now() - env.T0) : 1e9;
+  const note = (model, t0, r, why) => { if (o.calls) o.calls.push({ modele: model, ms: Date.now() - t0, entree: (r.j.usage || {}).input_tokens || 0, sortie: (r.j.usage || {}).output_tokens || 0, pourquoi: why || undefined }); };
+  const has = (j, name) => (j.content || []).some(c => c.type === 'tool_use' && (!name || c.name === name));
+  let why = o.small ? 'petit modèle demandé' : '';
+  if (!o.small && left() > 14000) {
+    const big = Object.assign({}, body, { model: AI_MODEL, max_tokens: (+body.max_tokens || 1000) + 3000, output_config: { effort: o.effort || AI_EFFORT } });
+    /* Le modèle fort n'accepte pas qu'on lui impose une fiche : on le lui demande dans les consignes, et on vérifie qu'il l'a remplie. */
+    if (o.force) { delete big.tool_choice; big.system = String(body.system || '') + '\n\nFORME DE TA RÉPONSE : appelle une seule fois l\'outil « ' + o.force + ' » et n\'écris rien d\'autre.'; }
+    const t0 = Date.now(), r = await aiPost(env, big, left() < 1e8 ? Math.min(20000, left() - 8000) : 50000);
+    const good = r.ok && r.j.stop_reason !== 'refusal' && (o.force ? has(r.j, o.force) : (has(r.j) || (r.j.stop_reason !== 'max_tokens' && (r.j.content || []).some(c => c.type === 'text' && c.text))));
+    if (good) { note(AI_MODEL, t0, r); r.j._model = AI_MODEL; return r; }
+    why = r.ok ? 'réponse inutilisable (' + (r.j.stop_reason || '') + ')' : r.status + ' ' + String((r.j.error && r.j.error.message) || '').slice(0, 160);
+    note(AI_MODEL, t0, r, why);
+    try { await waNote(env, { k: 'ai-modele', text: 'Le modèle fort n\'a pas répondu, le petit a pris le relais : ' + why, t: Math.floor(Date.now() / 1000) }); } catch (e) {}
+  } else if (!o.small) why = 'plus assez de temps';
+  const small = Object.assign({}, body, { model: AI_SMALL }), wait = () => left() < 1e8 ? Math.max(4000, left() - 1500) : 40000;
+  let t0 = Date.now(), r = await aiPost(env, small, wait());
+  /* Les notes de réflexion du modèle fort ne se relisent pas toujours avec le petit : si la demande est refusée, on les enlève et on recommence. */
+  const think = c => c && (c.type === 'thinking' || c.type === 'redacted_thinking');
+  if (!r.ok && r.status === 400 && (small.messages || []).some(m => Array.isArray(m.content) && m.content.some(think))) {
+    small.messages = small.messages.map(m => Array.isArray(m.content) ? Object.assign({}, m, { content: m.content.filter(c => !think(c)) }) : m);
+    note(AI_SMALL, t0, r, 'notes de réflexion refusées, on recommence sans'); t0 = Date.now(); r = await aiPost(env, small, wait());
+  }
+  note(AI_SMALL, t0, r, why); r.j._model = AI_SMALL; return r;
+}
 const AI_ADDR = 'Cité Keur Gorgui, en face ANASER, Dakar';
 const AI_FLOW = [['accueil', 'Accueil'], ['reception', 'Réception du véhicule'], ['diagnostic', 'Diagnostic en cours'], ['devis', 'Devis et accord du client'], ['pieces', 'Pièces (commande ou préparation)'], ['travaux', 'Travaux en cours'], ['controle', 'Contrôle final'], ['prete', 'Véhicule prêt'], ['facture', 'Facture et paiement'], ['sortie', 'Sorti de l\'atelier']];
 /* Ce qui reste à faire, dit sans ambiguïté : « Sorti de l'atelier » ne se dit que quand la fiche de sortie est faite. */
@@ -1670,9 +1717,7 @@ const AI_TOOL = { name: 'repondre', description: 'Donner la réponse au client e
   devis: { type: 'boolean', description: 'true si le client demande le prix de pièces ou de travaux précis (un devis)' }, rdv_choisi: { type: 'string', description: 'AAAA-MM-JJ HH:MM si le client vient de choisir un créneau de la liste, sinon vide' }, rdv_motif: { type: 'string' }, document: { type: 'string', description: 'facture, devis ou releve si le client demande ce document, ou demande ce qu\'il doit, ce qu\'il a acheté ou le détail de son compte (alors releve) ; sinon vide' }, summary: { type: 'string', description: 'pour Mandiaye, 1 ou 2 phrases' }, suggest: { type: 'string', description: 'réponse proposée à Mandiaye si handoff' } }, required: ['langue', 'reply', 'handoff'] } };
 async function aiAsk(env, sys, user, again) {
   /* L'assistant remplit toujours une « fiche » (outil repondre) : la réponse est donc toujours lisible. On lit aussi une réponse abîmée, au cas où. */
-  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: AI_MODEL, max_tokens: 1200, system: sys, messages: [{ role: 'user', content: user }], tools: [AI_TOOL], tool_choice: { type: 'tool', name: 'repondre' } }) });
-  const j = await r.json().catch(() => ({}));
+  const r = await aiCall(env, { max_tokens: 1200, system: sys, messages: [{ role: 'user', content: user }], tools: [AI_TOOL], tool_choice: { type: 'tool', name: 'repondre' } }, { force: 'repondre', calls: env && env.CALLS }), j = r.j;
   if (!r.ok) throw new Error('claude ' + r.status + ' ' + ((j.error && j.error.message) || ''));
   const tu = (j.content || []).find(c => c.type === 'tool_use');
   const raw = (j.content || []).map(c => c.text || '').join(''), m = raw.match(/\{[\s\S]*\}/);
@@ -1794,9 +1839,8 @@ async function contestCheck(env, m, n, phoneId, C, covered) {
   const last = +cl.lastReminder || 0; if (!last || Date.now() - last > 7 * 864e5 || cl.relanceStop) return false;
   /* Un petit avis de Claude : ce message conteste-t-il la dette ? (déjà payé, montant faux, ce n'est pas à moi, refus de payer) */
   const tool = { name: 'avis', description: 'Dire si le client conteste ce qu\'on lui réclame.', input_schema: { type: 'object', properties: { conteste: { type: 'boolean', description: 'true si le client dit qu\'il a déjà payé, que le montant est faux, que la facture n\'est pas à lui, qu\'il refuse de payer, ou qu\'il n\'est pas d\'accord avec ce qu\'on lui réclame' }, resume: { type: 'string', description: 'en une phrase simple pour le gérant : ce que le client conteste exactement' } }, required: ['conteste', 'resume'] } };
-  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: AI_MODEL, max_tokens: 300, system: 'Saloum Automobile (garage à Dakar) a envoyé à ce client un rappel : il reste ' + fmtF(+cl.lastReminderDue || 0) + ' F à payer sur son compte. Lis sa réponse (français, wolof ou autre langue) et dis seulement s\'il conteste ce qu\'on lui réclame. Une promesse de payer, une demande de délai, un merci ou une question ne sont pas une contestation.', messages: [{ role: 'user', content: 'Réponse du client : ' + String(m.text).slice(0, 800) }], tools: [tool], tool_choice: { type: 'tool', name: 'avis' } }) });
-  const j = await r.json().catch(() => ({})), tu = (j.content || []).find(c => c.type === 'tool_use'), o = (tu && tu.input) || {};
+  const r = await aiCall(env, { max_tokens: 300, system: 'Saloum Automobile (garage à Dakar) a envoyé à ce client un rappel : il reste ' + fmtF(+cl.lastReminderDue || 0) + ' F à payer sur son compte. Lis sa réponse (français, wolof ou autre langue) et dis seulement s\'il conteste ce qu\'on lui réclame. Une promesse de payer, une demande de délai, un merci ou une question ne sont pas une contestation.', messages: [{ role: 'user', content: 'Réponse du client : ' + String(m.text).slice(0, 800) }], tools: [tool], tool_choice: { type: 'tool', name: 'avis' } }, { force: 'avis' });
+  const j = r.j || {}, tu = (j.content || []).find(c => c.type === 'tool_use'), o = (tu && tu.input) || {};
   if (!o.conteste) return false;
   /* Le détail pour vérifier : chaque facture qui reste, le total, les rappels déjà envoyés. */
   const D = await aiData(env, n), who = cl.name || m.name || ('+' + n), now = Date.now(), resume = String(o.resume || '').slice(0, 200);
@@ -1867,8 +1911,8 @@ async function aiCoach(env, C) {
     'Principe : un client est une richesse ; perdre un client, c\'est perdre une richesse. Garder un client coûte bien moins cher que d\'en trouver un nouveau, et un problème bien réparé rend souvent le client plus fidèle qu\'avant.\n' +
     'À partir des FAITS du jour : 1) une phrase sur ce qui s\'est bien passé ; 2) le ou les clients à soigner en priorité (mécontent, inquiet, toujours sans réponse, réponse lente) avec une action concrète (appeler, s\'excuser, donner des nouvelles) ; 3) UN conseil de comportement simple et pratique pour gagner la confiance des clients, lié à ce qui s\'est passé aujourd\'hui. Français simple, chaleureux, respectueux, 6 à 9 lignes courtes, sans jugement ni reproche. N\'invente aucun fait. Pas de numéros de téléphone complets.\n' +
     'Réponds UNIQUEMENT en JSON : {"reply": "le message", "titre": "titre court (moins de 40 caractères)"}';
-  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify({ model: AI_MODEL, max_tokens: 700, system: sys, messages: [{ role: 'user', content: 'FAITS DU JOUR : ' + JSON.stringify(facts) }] }) });
-  const j = await r.json().catch(() => ({})), t = (j.content || []).map(x => x.text || '').join(''), mm = t.match(/\{[\s\S]*\}/);
+  const r = await aiCall(env, { max_tokens: 700, system: sys, messages: [{ role: 'user', content: 'FAITS DU JOUR : ' + JSON.stringify(facts) }] });
+  const j = r.j || {}, t = (j.content || []).map(x => x.text || '').join(''), mm = t.match(/\{[\s\S]*\}/);
   let o = null; try { o = JSON.parse(mm ? mm[0] : t); } catch (e) {}
   if (!o || !o.reply) { await aiSave(env, '_conseil', K); return; }
   K.text = String(o.reply).slice(0, 1500); K.title = String(o.titre || 'Le conseil du soir').slice(0, 60); K.at = Date.now();
@@ -2016,10 +2060,9 @@ async function aiImage(env, m) {
   let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
   return { type: 'image', source: { type: 'base64', media_type: m.mime.split(';')[0], data: btoa(s) } };
 }
-async function aiTool(env, sys, content, tool, maxT) {
-  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: AI_MODEL, max_tokens: maxT || 1500, system: sys, messages: [{ role: 'user', content }], tools: [tool], tool_choice: { type: 'tool', name: tool.name } }) });
-  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error('claude ' + r.status + ' ' + ((j.error && j.error.message) || ''));
+async function aiTool(env, sys, content, tool, maxT, small) {
+  const r = await aiCall(env, { max_tokens: maxT || 1500, system: sys, messages: [{ role: 'user', content }], tools: [tool], tool_choice: { type: 'tool', name: tool.name } }, { force: tool.name, small: !!small, calls: env && env.CALLS }), j = r.j;
+  if (!r.ok) throw new Error('claude ' + r.status + ' ' + ((j.error && j.error.message) || ''));
   const tu = (j.content || []).find(c => c.type === 'tool_use'); if (!tu || !tu.input) throw new Error('réponse illisible'); return tu.input;
 }
 const AI_EXTRACT = { name: 'lire', description: 'Comprendre la demande.', input_schema: { type: 'object', properties: {
@@ -2430,11 +2473,11 @@ const AI_BOSSI = { name: 'comprendre', description: 'Ce que veut Mandiaye.', inp
    Ce qui part vers un client (relevé, rappel, message) est préparé puis montré : rien ne part sans son « oui ».
    Ce qui reste dans la maison (pause ou reprise des rappels d'un client) est fait tout de suite, par écrit seulement, et noté au journal. */
 async function aiLoop(env, sys, content, tools, run, turns, trace) {
-  const msgs = [{ role: 'user', content }];
+  const msgs = [{ role: 'user', content }]; let small = false;
   for (let i = 0; i < (turns || 6); i++) {
-    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: AI_MODEL, max_tokens: 1200, system: sys, messages: msgs, tools }) });
-    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error('claude ' + r.status + ' ' + ((j.error && j.error.message) || ''));
+    const r = await aiCall(env, { max_tokens: 1200, system: sys, messages: msgs, tools }, { small, calls: env && env.CALLS }), j = r.j;
+    if (!r.ok) throw new Error('claude ' + r.status + ' ' + ((j.error && j.error.message) || ''));
+    if (j._model === AI_SMALL) small = true;
     const uses = (j.content || []).filter(c => c.type === 'tool_use'), said = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
     if (j.stop_reason !== 'tool_use' || !uses.length) return said;
     msgs.push({ role: 'assistant', content: j.content });
@@ -2604,7 +2647,7 @@ async function aiBossTalk(env, T, wait, focus, txt) {
     'valider, annuler et corriger ne concernent QUE les tâches en attente ci-dessous : « envoie le relevé à Diawara » n\'est pas valider, c\'est donnees.\n' +
     'Les TÂCHES EN ATTENTE sont préparées par toi et attendent son accord. sur=true seulement si c\'est clair (il nomme le client ou le fournisseur, ou la discussion ne laisse aucun doute). En cas de doute, sur=false. ' +
     'Pour parler : réponds comme un bon collègue, respectueux et chaleureux, court et utile, dans la langue où il t\'écrit (français, wolof, ou mélange), sans inventer de chiffres ni d\'informations : tu ne connais que les tâches ci-dessous. C\'est un échange interne à l\'équipe : tu peux, de temps en temps et sans excès, une courte bénédiction (« Que Dieu facilite », « Inch\'Allah »).',
-    [{ type: 'text', text: 'TÂCHES EN ATTENTE :\n' + tl + (focus ? '\nDernière tâche que je lui ai montrée : [' + focus.id + ']' : '') + (hist ? '\n\nDISCUSSION RÉCENTE :\n' + hist : '') + '\n\nNOUVEAU MESSAGE DE MANDIAYE : ' + txt }], AI_BOSSI, 700);
+    [{ type: 'text', text: 'TÂCHES EN ATTENTE :\n' + tl + (focus ? '\nDernière tâche que je lui ai montrée : [' + focus.id + ']' : '') + (hist ? '\n\nDISCUSSION RÉCENTE :\n' + hist : '') + '\n\nNOUVEAU MESSAGE DE MANDIAYE : ' + txt }], AI_BOSSI, 700, true);
 }
 async function aiBossIn(env, m, phoneId, C) {
   let T = await aiTasks(env); const prevIn = T.bossIn || 0; T.bossIn = Date.now(); T.phoneId = phoneId;
@@ -2672,7 +2715,7 @@ async function aiBossIn(env, m, phoneId, C) {
     try {
       await aiSend(env, phoneId, C.boss, 'Bien reçu, je regarde.');
       const img = BM && BM.blocks.length ? BM.blocks[0] : null, what = txt || (BM && BM.kind === 'pdf' ? '(document PDF' + (m.file ? ' ' + m.file : '') + ')' : '(photo)');
-      const G = await aiTool(env, 'Tu dis seulement de quel genre est ce message, ce document ou cette photo transmis par Mandiaye, gérant d\'un garage BMW à Dakar.', [].concat(img ? [img] : [], [{ type: 'text', text: what }]), { name: 'genre', description: 'Le genre du message.', input_schema: { type: 'object', properties: { genre: { type: 'string', enum: ['devis', 'fournisseur', 'document', 'autre'], description: 'devis = un client demande des pièces ou travaux et leur prix ; fournisseur = un fournisseur local parle de prix en F CFA, livraison, facture ou disponibilité ; document = facture ou proforma étrangère (dollars, yuans, euros), catalogue, connaissement, papier de douane, contrat, lettre, message en langue étrangère, tout document à expliquer ; autre' } }, required: ['genre'] } }, 200);
+      const G = await aiTool(env, 'Tu dis seulement de quel genre est ce message, ce document ou cette photo transmis par Mandiaye, gérant d\'un garage BMW à Dakar.', [].concat(img ? [img] : [], [{ type: 'text', text: what }]), { name: 'genre', description: 'Le genre du message.', input_schema: { type: 'object', properties: { genre: { type: 'string', enum: ['devis', 'fournisseur', 'document', 'autre'], description: 'devis = un client demande des pièces ou travaux et leur prix ; fournisseur = un fournisseur local parle de prix en F CFA, livraison, facture ou disponibilité ; document = facture ou proforma étrangère (dollars, yuans, euros), catalogue, connaissement, papier de douane, contrat, lettre, message en langue étrangère, tout document à expliquer ; autre' } }, required: ['genre'] } }, 200, true);
       let id = null;
       if (G.genre === 'fournisseur') id = await aiSupplierTask(env, C, txt, img); else if (G.genre === 'devis') id = await aiDevisTask(env, C, txt, img, null);
       T = await aiTasks(env);
