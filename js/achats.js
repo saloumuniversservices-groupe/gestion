@@ -180,9 +180,10 @@
   // ---------- À commander : liste préparée toute seule d'après les ventes et le stock ----------
   function viewReorder() {
     var a = A(), esc = a.esc, S = window.SU_STOCK, SITES = S && S.SITES.length ? S.SITES : ['Principal'];
-    a.shell('achats', '<div class="stack"><a href="#/achats" class="small">‹ Achats</a><div class="head"><div><h1>À commander</h1><div class="muted">Préparé tout seul : produits sous le seuil d\'alerte ou qui vont manquer, d\'après les ventes des 30 derniers jours.</div></div></div>' +
+    a.shell('achats', '<div class="stack"><a href="#/achats" class="small">‹ Achats</a><div class="head"><div><h1>À commander</h1><div class="muted">Préparé tout seul : produits sous le seuil d\'alerte ou qui vont manquer, d\'après les ventes des 30 derniers jours.</div></div>' + (a.S.owner && S && S.addSheet ? '<button class="btn" id="rNew">Nouveau produit</button>' : '') + '</div>' +
       '<div id="rL"><div class="card"><div class="empty">Calcul…</div></div></div></div>');
     var since = firebase.firestore.Timestamp.fromMillis(Date.now() - 30 * 86400000), sold = {}, last = {}, D = null, prods = null, cost = {};
+    var rn = document.getElementById('rNew'); if (rn) rn.onclick = function () { S.addSheet({ done: function (np) { a.toast('« ' + np.name + ' » est créé : il est connu partout'); } }); };
     var drawn = false, ready, gate0 = function () {
       if (!D || !prods || drawn) return; drawn = true;
       D.pur.forEach(function (p) { if (p.status === 'annulee') return; (p.items || []).forEach(function (it) { if (!last[it.pid] || (last[it.pid].at || 0) < (p.createdAt || 0)) last[it.pid] = { sup: p.supplierId, supName: p.supplierName, cost: it.cost, at: p.createdAt }; }); });

@@ -231,6 +231,7 @@
             $('pOk').textContent = M && !(pc > 0) ? 'Remplissez d\'abord le prix d\'achat de cette pièce' : 'Sortir du stock';
           };
           res(); $('pQ').oninput = res; $('pNo').onclick = close;
+          if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn($('pQ'), function (np) { list.push(np); $('pQ').value = np.ref || np.name; res(); });
           $('pR').onclick = function (e) { var b = e.target.closest('[data-id]'); if (!b) return; sel = list.filter(function (x) { return x.id === b.dataset.id; })[0]; $('pName').textContent = sel.name; $('pSel').hidden = false; $('pR').hidden = true; $('pN').value = 1; sync(); };
           $('pM').onclick = function () { $('pN').value = Math.max(1, val() - 1); sync(); };
           $('pP').onclick = function () { $('pN').value = val() + 1; sync(true); };

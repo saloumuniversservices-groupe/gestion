@@ -172,7 +172,7 @@ Un commit = une version.
 - **« Nouveau produit » partout où l'on choisit un produit** (demande du propriétaire, 05/12/2026) : `SU_STOCK.addBtn(caseDeRecherche, done)` dans `js/stock.js`
   met la touche « + Nouveau produit » sous la case (gérant) et ouvre la fenêtre complète de Produits (`editSheet(null, { name, done })` : nom, référence,
   stock de départ, lieu, prix d'achat, prix de vente). Branché dans : Nouvelle vente, devis, Nouvel achat, remplacement d'une ligne de commande,
-  pièce d'une réparation, « Modifier la facture ». Toute nouvelle page où l'on choisit un produit appelle `addBtn()`.
+  pièce d'une réparation, « Modifier la facture », Entrepôts, Rayons (et « Ajouter une pièce à ce rayon »), véhicules à revendre, À commander. Toute nouvelle page où l'on choisit un produit appelle `addBtn()`.
 - Prix d'achat dans `productsPrivate` (jamais visibles du vendeur ni du magasinier).
   Les mouvements de stock (`stockMoves`) et le journal ne sont jamais modifiés ni effacés.
 - Le dépôt est public, et GitHub Pages publie tous ses fichiers : n'y mettez aucun mot de passe ni aucune clé secrète.

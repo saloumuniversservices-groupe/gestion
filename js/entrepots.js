@@ -89,6 +89,7 @@
     /* Même règle que les autres recherches : elle monte dans la barre du haut, avec le filtre « Tout ▾ » choisi avant d'écrire. */
     if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('eoQ', 'entrepot', function () { st.shown = 60; draw(); });
     pf = window.SU_FIND ? window.SU_FIND.pageFilter('eoQ', 'entrepot', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la pièce'], ['ref', 'Référence', 'Référence de la pièce'], ['code', 'Code-barres', 'Code-barres de la pièce']], function () { st.shown = 60; draw(); }) : null;
+    if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn(document.getElementById('eoQ'));
     document.getElementById('eoQ').oninput = function () { st.q = this.value; clearTimeout(tq); tq = setTimeout(function () { st.shown = 60; draw(); }, 170); };
     document.getElementById('eoF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); st.shown = 60; draw(); };
     S().watchProducts(function (l) { all = l || []; draw(); });
@@ -165,6 +166,7 @@
     var ab = document.getElementById('raAdd'); if (ab) ab.onclick = function () {
       a.sheet('<h2>Ajouter une pièce à « ' + esc(fam) + ' »</h2><label class="search">' + a.I.search + '<input id="adQ" type="search" autocomplete="off" placeholder="Nom, référence ou code-barres"></label>' + (a.sortBar ? a.sortBar('pieces') : '') + '<div class="card list" id="adL"><div class="empty">Écrivez au moins 2 lettres.</div></div>', function (el, close) {
         var q = el.querySelector('#adQ'), L = el.querySelector('#adL');
+        if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn(q);
         q.oninput = function () {
           var t = q.value.trim().toLowerCase(); if (t.length < 2) { L.innerHTML = '<div class="empty">Écrivez au moins 2 lettres.</div>'; return; }
           var m = all.filter(function (p) { return p.family !== fam && [p.name, p.ref, p.barcode].join(' ').toLowerCase().indexOf(t) >= 0; }); if (a.sortList) m = a.sortList('pieces', m, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; }); m = m.slice(0, 30);
@@ -177,6 +179,7 @@
     };
     if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('raQ', 'rayon', function () { shown = 60; draw(); });
     pf = window.SU_FIND ? window.SU_FIND.pageFilter('raQ', 'rayon', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la pièce'], ['ref', 'Référence', 'Référence de la pièce'], ['code', 'Code-barres', 'Code-barres de la pièce']], function () { shown = 60; draw(); }) : null;
+    if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn(document.getElementById('raQ'));
     document.getElementById('raQ').oninput = function () { clearTimeout(tq); tq = setTimeout(function () { shown = 60; draw(); }, 170); };
     document.getElementById('raF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); shown = 60; draw(); };
     document.getElementById('raS').onchange = function () { site = this.value; shown = 60; draw(); };
