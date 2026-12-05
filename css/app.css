@@ -2139,3 +2139,5 @@ body.db-rp-on .db-rw:has(>.db-rp:not([hidden])),body.db-al-on .db-alw{z-index:80
 /* Nom du compte dans la barre du haut (v535) : replié sur deux lignes, il laisse de la place. */
 .tb-un{white-space:normal;font-size:11px;line-height:1.15;max-width:112px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-align:left}
 @media (max-width:1180px){.tb-un{display:none}}
+/* Barre du haut (v536) : tout tient sur la largeur, l'heure comprise. La recherche se resserre un peu. */
+@media (min-width:1181px){.topbar .gs{min-width:240px}.tb-un{max-width:96px;font-size:10.5px}.tb-ub{gap:6px}}
