@@ -1525,6 +1525,8 @@ async function pushRoutes(req, env, url, origin) {
 const AI_MODEL = 'claude-haiku-5-5';
 const AI_ADDR = 'Cité Keur Gorgui, en face ANASER, Dakar';
 const AI_FLOW = [['accueil', 'Accueil'], ['reception', 'Réception du véhicule'], ['diagnostic', 'Diagnostic en cours'], ['devis', 'Devis et accord du client'], ['pieces', 'Pièces (commande ou préparation)'], ['travaux', 'Travaux en cours'], ['controle', 'Contrôle final'], ['prete', 'Véhicule prêt'], ['facture', 'Facture et paiement'], ['sortie', 'Sorti de l\'atelier']];
+/* Ce qui reste à faire, dit sans ambiguïté : « Sorti de l'atelier » ne se dit que quand la fiche de sortie est faite. */
+const AI_NOW = { prete: 'Contrôle final fait, le véhicule n\'est pas encore déclaré prêt', sortie: 'Facture faite : véhicule à rendre au client (il est encore à l\'atelier)' };
 function aiStep(r) {
   const OLD = { reception: 'attente', diagnostic: 'encours', reparation: 'encours', prete: 'terminee', livree: 'facturee' };
   const st = OLD[r.status] || r.status || 'attente', S = r.steps || {}, d = {};
@@ -1532,7 +1534,8 @@ function aiStep(r) {
   AI_FLOW.forEach(f => { if (S[f[0]]) d[f[0]] = 1; });
   d.accueil = 1; if (r.reception) d.reception = 1; if (st === 'terminee' || st === 'facturee') d.prete = 1; if (st === 'facturee') d.facture = 1; if (r.exit) d.sortie = 1;
   let i = 0; while (i < AI_FLOW.length && d[AI_FLOW[i][0]]) i++;
-  return { st, done: i >= AI_FLOW.length, now: i < AI_FLOW.length ? AI_FLOW[i][1] : 'Terminé', last: i > 0 ? AI_FLOW[i - 1][1] : '' };
+  const k = i < AI_FLOW.length ? AI_FLOW[i][0] : '';
+  return { st, k, done: i >= AI_FLOW.length, now: k ? AI_NOW[k] || AI_FLOW[i][1] : 'Terminé', last: i > 0 ? AI_FLOW[i - 1][1] : '' };
 }
 const aiDay = ts => ts ? new Date(ts).toLocaleDateString('fr-FR', { timeZone: 'Africa/Dakar', weekday: 'long', day: 'numeric', month: 'long' }) : '';
 async function aiConf() { const f = await fsGet('settings/options', await saToken(CUR_ENV)); const a = (f && f.ai && fsVal(f.ai)) || {}; return { on: !!a.on, mode: a.mode === 'tous' ? 'tous' : 'test', test: (a.test || []).map(keyOfPhone).filter(Boolean), open: a.open != null ? +a.open : 8, close: a.close != null ? +a.close : 19, days: Array.isArray(a.days) && a.days.length ? a.days.map(Number) : [1, 2, 3, 4, 5, 6], rules: String(a.rules || '').slice(0, 1500), boss: keyOfPhone(a.boss || AI_BOSS_NUM) }; }
@@ -2197,7 +2200,7 @@ async function aiMorning(env, C) {
   const day = new Date().toISOString().slice(0, 10), K = await aiConv(env, '_matin'); if (K.day === day || new Date().getUTCHours() > C.open + 2) return; K.day = day; await aiSave(env, '_matin', K);
   const tok = await saToken(env);
   const [apts, reps, sales, pays] = await Promise.all([fsQueryCmp(tok, 'appointments', ['clientName', 'time', 'status', 'motif', 'vehicle'], 'date', 'EQUAL', day), fsQuery(tok, 'repairs', ['no', 'plate', 'brand', 'model', 'status', 'steps', 'flow', 'reception', 'exit', 'clientName', 'createdAt']), fsQuery(tok, 'sales', ['total', 'status'], ['pay', 'credit']), fsQuery(tok, 'payments', ['saleId', 'amount'])]);
-  const ready = reps.filter(r => r.status !== 'annulee' && !r.exit).filter(r => { const s = aiStep(r); return !s.done && /Facture|Sorti/.test(s.now); });
+  const ready = reps.filter(r => r.status !== 'annulee' && !r.exit).filter(r => { const s = aiStep(r); return !s.done && (s.k === 'facture' || s.k === 'sortie'); });
   const paid = {}; pays.forEach(p => { paid[p.saleId] = (paid[p.saleId] || 0) + (+p.amount || 0); }); let due = 0, nd = 0; sales.forEach(x => { if (x.status === 'annulee') return; const l = Math.max(0, (+x.total || 0) - (paid[x.id] || 0)); if (l > 0) { due += l; nd++; } });
   const P = (await aiConv(env, '_attente')).l || {}, T = await aiTasks(env), wait = Object.values(T.l).filter(t => t.status === 'attente'), w = Object.keys(P);
   const today = apts.filter(a => a.status !== 'annule').sort((a, b) => String(a.time).localeCompare(String(b.time)));
@@ -2505,7 +2508,7 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry) {
     if (name === 'reparations') {
       const reps = await fsQuery(tok, 'repairs', ['no', 'plate', 'brand', 'model', 'vehicle', 'status', 'steps', 'flow', 'reception', 'exit', 'clientName', 'createdAt']);
       const act = reps.filter(r => r.status !== 'annulee').map(r => ({ r, s: aiStep(r) })).filter(x => !x.s.done).sort((x, y) => (+y.r.createdAt || 0) - (+x.r.createdAt || 0));
-      return { en_cours: act.length, liste: act.slice(0, 25).map(x => ({ fiche: x.r.no || '', client: x.r.clientName || '', vehicule: [x.r.plate, x.r.brand, x.r.model || x.r.vehicle].filter(Boolean).join(' '), etape_actuelle: x.s.now, entree: aiDay(+x.r.createdAt || 0) })) };
+      return { en_cours: act.length, liste: act.slice(0, 25).map(x => ({ fiche: x.r.no || '', client: x.r.clientName || '', vehicule: [x.r.plate, x.r.brand, x.r.model || x.r.vehicle].filter(Boolean).join(' '), etape_a_faire_maintenant: x.s.now, derniere_etape_faite: x.s.last, entree: aiDay(+x.r.createdAt || 0) })), note: 'toutes ces voitures sont encore à l\'atelier' };
     }
     if (name === 'rendez_vous') {
       const jour = bossDay(a.jour), l = await fsQuery(tok, 'appointments', ['date', 'time', 'status', 'items', 'motif', 'plate', 'clientName', 'phone'], ['date', jour]);
@@ -2546,7 +2549,7 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry) {
     'ORDRES. Quand il te demande de faire quelque chose, fais-le avec le bon outil, sans lui redemander ce qu\'il a déjà dit. S\'il manque UNE information indispensable (quel client parmi plusieurs, combien de jours), pose UNE seule question courte. Si plusieurs clients correspondent, ne choisis JAMAIS à sa place : donne la courte liste (nom, numéro, ce qu\'il doit) et demande lequel.\n' +
     '- Envoyer un relevé : preparer_releve. Envoyer un rappel : preparer_rappel. Faire passer un message : ecrire_message. Ces trois-là PRÉPARENT l\'envoi : la fiche est montrée à Mandiaye juste après ta réponse et part quand il écrit « oui ». Dis-le en une phrase, sans recopier la fiche, et ne dis jamais que c\'est déjà envoyé.\n' +
     '- Mettre les rappels d\'un client en pause, ou les reprendre : pause_rappels, reprendre_rappels. C\'est fait tout de suite : confirme ce qui est enregistré (client, date).\n' +
-    '- Ce que tu ne peux pas faire d\'ici (encaisser un paiement, modifier une facture, un prix ou le stock, créer un client) : dis-le simplement et indique où le faire dans le logiciel.\n' +
+    '- Ce que tu ne peux pas faire d\'ici (encaisser un paiement, modifier ou annuler une facture, changer un prix ou le stock, créer un client) : dis-le simplement, en une phrase, et dis que cela se fait dans le logiciel : un paiement s\'encaisse sur la fiche du client (« Encaisser un paiement »), une vente ne se supprime jamais, elle s\'annule sur la vente elle-même (« Annuler la vente »). N\'invente aucun autre chemin ni aucun bouton.\n' +
     'FORME. WhatsApp : phrases courtes, retours à la ligne, pas de titres ni de tableaux, aucun astérisque ni autre signe de mise en forme. Pour une liste, une ligne par élément. C\'est un échange interne à l\'équipe : de temps en temps, sans excès, une courte bénédiction est bienvenue (« Que Dieu facilite », « Inch\'Allah »).';
   const user = 'Nous sommes le ' + aiDay(now.getTime()) + ' ' + now.getUTCFullYear() + ', il est ' + String(now.getUTCHours()).padStart(2, '0') + ' h ' + String(now.getUTCMinutes()).padStart(2, '0') + ' à Dakar (aujourd\'hui = ' + now.toISOString().slice(0, 10) + ' ; hier = ' + new Date(now.getTime() - 864e5).toISOString().slice(0, 10) + ', ' + aiDay(now.getTime() - 864e5) + ').\n' +
     'Tâches qui attendent déjà son « oui » : ' + tl + '.' + (hist ? '\n\nDISCUSSION RÉCENTE :\n' + hist : '') + '\n\nNOUVEAU MESSAGE DE MANDIAYE' + (voice ? ' (message vocal, transcription automatique : elle peut contenir des erreurs)' : '') + ' : ' + txt;
