@@ -1815,3 +1815,28 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
   .pv-in-b .pv-pages{border-radius:0;padding:4px 3px}
   .pv-in-b .pv-page{margin-bottom:6px}
 }
+
+/* ===== Messages : sur ordinateur aussi, les mêmes en-têtes fins et les mêmes petits boutons que sur téléphone (demande du propriétaire, 05/12/2026) :
+   la recherche de la liste derrière la petite loupe, et les options de la discussion dans le menu ⋮. */
+@media (min-width:861px){
+  .wa-sb,.wa-mn{display:flex}
+  .wa-ch #waFd,.wa-q{display:none}
+  .wa-top{min-height:52px;padding:6px 8px;gap:6px}
+  .wa-top .small{display:none}
+  .wa-top .grow{min-width:0;margin-left:4px}
+  .wa-top b{font-size:16.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .wa-logo{width:34px;height:34px}
+  .wa-top .wa-ib{width:36px;height:36px}
+  .wa-exit{margin-left:0}
+  .wa-se{display:none;padding:6px 10px 2px}
+  .wa.se .wa-se{display:block}
+  .wa-se .search{height:38px}
+  .wa-tabs{padding:6px 10px}
+  .wa-tabs .chip{height:30px;min-height:0;padding:0 12px;font-size:13px;display:inline-flex;align-items:center}
+  .wa-ch{min-height:52px;padding:5px 8px;gap:10px}
+  .wa-ch .wa-ib{width:36px;height:36px}
+  .wa-ch .wa-av{width:38px;height:38px;font-size:14px}
+  .wa-ch b{font-size:16px}
+  .wa-ch .small{font-size:12.5px}
+  .wa-menu{right:10px}
+}
