@@ -134,7 +134,7 @@ Un commit = une version.
   puis la réparation reprend les lignes et le total de la facture.
 - **Une seule façon d'acheter** (demandes du propriétaire, 05/12/2026, `js/achats.js`) : `buySheet()`, comme « Nouvelle vente ». On choisit le fournisseur,
   les produits arrivent dans l'ordre des alertes (`buyRows()` : rupture, sous le seuil, bientôt en manque, puis les autres, les anciens à la fin),
-  on cherche par nom ou référence, on ajoute et on retire librement. **Le prix est facultatif** : la commande s'enregistre avec ou sans prix.
+  on cherche par nom ou référence, on ajoute et on retire librement. **Un seul choix pour toute la commande** (`setPx()`) : « Avec les prix actuels » (dernier prix d'achat de chaque produit, `known()`) ou « Sans prix » ; dans les deux cas elle reste toujours modifiable.
   Il n'y a plus d'autre fenêtre d'achat : « À commander » crée la même commande. Ne pas rajouter une deuxième façon.
   1. *Commande* : gardée sur la fiche du fournisseur (`suppliers/<id>.orders.<numéro>` ; lignes : `qty` commandé, `got` reçu, `bil` déjà passé en achat,
      `cost` prix du fournisseur). Elle ne compte dans aucun chiffre et reste modifiable. Sa page : `viewOrder()` (`#/achats/c/<fournisseur>/<numéro>`).

@@ -1994,3 +1994,4 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .ach-rec input{width:20px;height:20px;accent-color:var(--vert);flex:none}
 .ach-px{margin-left:auto}
 .ach-amt{padding-top:0}
+.ach-seg button{height:auto;min-height:40px;padding:6px 8px;line-height:1.2}

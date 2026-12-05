@@ -266,7 +266,8 @@
   // ---------- Nouvel achat, comme « Nouvelle vente » (demande du propriétaire, 05/12/2026) ----------
   /* UNE SEULE FAÇON D'ACHETER. On choisit le fournisseur, les produits arrivent dans l'ordre des alertes (rupture, sous le seuil,
      bientôt en manque, puis les autres), on cherche par nom ou référence, on ajoute et on retire librement, tout se calcule tout seul.
-     Le prix est facultatif : avec ou sans prix, la commande s'enregistre (sans prix, c'est le fournisseur qui les donne ensuite).
+     Un seul choix pour toute la commande : « Avec les prix actuels » (le dernier prix d'achat de chaque produit) ou « Sans prix »
+     (c'est le fournisseur qui les donne ensuite). Dans les deux cas elle reste toujours modifiable.
      1. Commande : gardée sur la fiche du fournisseur (suppliers/<id>.orders.<numéro>), modifiable à tout moment, elle ne compte dans aucun chiffre.
      2. Réception : en une ou plusieurs fois, le stock monte. On trie encore : produit en rupture chez le fournisseur, produit remplacé,
         quantité reçue corrigée (une partie repart : le stock suit).
@@ -366,6 +367,7 @@
     if (!ed && cur.sid && !D.sup[cur.sid]) cur.sid = '';
     if (ed) { var o0 = ordOf(D, ed.sid, ed.oid) || { items: [] }; cur.cart = (o0.items || []).map(function (i) { return { pid: i.pid, name: i.name, ref: i.ref || '', cat: i.cat || '', qty: i.qty || 0, got: i.got || 0, bil: i.bil || 0, cost: i.cost || 0, q0: i.q0 }; }); cur.site = o0.site || ''; }
     if (!cur.site || sites.indexOf(cur.site) < 0) cur.site = sites[0];
+    if (ed) cur.px = cur.cart.some(function (l) { return l.cost > 0; }) ? 'avec' : 'sans'; else if (cur.px !== 'avec') cur.px = 'sans';
     a.sheet('<h2>' + (ed ? 'Modifier la commande ' + esc(ed.oid) : 'Nouvel achat') + '</h2><div class="pos"><div class="pos-main stack">' +
       '<div class="card pad stack" style="gap:8px"><b>1. Le fournisseur *</b><div id="bSup"></div></div>' +
       '<div class="stack" id="bStep2" hidden><b>2. Les produits · dans l\'ordre des alertes</b>' +
@@ -376,6 +378,9 @@
       var $ = function (id) { return el.querySelector('#' + id); }, alive = function () { return document.body.contains(el); };
       var inCart = function (pid) { return cur.cart.filter(function (x) { return x.pid === pid; })[0]; };
       var count = function () { return r3(cur.cart.reduce(function (t, l) { return t + (l.qty || 0); }, 0)); };
+      /* Le prix actuel d'un produit : le dernier prix chez ce fournisseur, sinon le dernier prix d'achat connu. */
+      var known = function (pid) { var lp = lastPriceMap(D, cur.sid)[pid]; return (lp && lp.cost) || (S.costOf ? S.costOf(pid) : 0) || 0; };
+      var setPx = function (m) { cur.px = m; cur.cart.forEach(function (l) { if (m === 'sans') l.cost = 0; else if (!(l.cost > 0)) l.cost = known(l.pid); }); drawCart(); };
       var calc = function () { var s = D.sup[cur.sid] || {}; rows = buyRows(prods, sold, onOrderMap(D, ed && ed.oid), +s.delay || 0); byId = {}; rows.forEach(function (r) { byId[r.p.id] = r; }); mine = supPids(D, cur.sid); Object.keys(OLDP[cur.sid] || {}).forEach(function (k) { mine[k] = 1; }); };
       var supUse = function () { var n = {}; D.pur.forEach(function (p) { n[p.supplierId] = (n[p.supplierId] || 0) + 1; }); return n; };
       var drawSup = function () {
@@ -422,7 +427,7 @@
         if (c && c.got && n < c.got) { n = c.got; a.toast('Déjà reçu ' + qf(c.got) + ' : on ne peut pas mettre moins'); }
         if (!(n > 0)) { if (c) cur.cart.splice(cur.cart.indexOf(c), 1); }
         else if (c) c.qty = n;
-        else if (r) cur.cart.push({ pid: pid, name: r.p.name, ref: r.p.ref || '', cat: r.p.cat || '', qty: n, got: 0, bil: 0, cost: 0 });
+        else if (r) cur.cart.push({ pid: pid, name: r.p.name, ref: r.p.ref || '', cat: r.p.cat || '', qty: n, got: 0, bil: 0, cost: cur.px === 'avec' ? known(pid) : 0 });
         c = inCart(pid); if (c && cost !== undefined) c.cost = cost;
         drawCart(); drawTiles();
       };
@@ -432,7 +437,7 @@
         a.sheet('<h2>' + esc(name) + '</h2>' + (p && p.ref ? '<div class="small muted">Réf. ' + esc(p.ref) + '</div>' : '') + (info ? '<div class="ach-np">' + esc(info) + (r && r.want > 0 ? ' · <b>conseillé : ' + qf(r.want) + '</b>' : '') + '</div>' : '') +
           (canBuy() && (lp || cost) ? '<div class="small muted">' + (lp ? 'Dernier prix chez ce fournisseur : ' + a.fmt(lp.cost) + ' F' : 'Dernier prix d\'achat : ' + a.fmt(cost) + ' F') + '</div>' : '') +
           '<label class="field"><span>Quantité à commander</span><input class="input" id="qN" type="number" inputmode="decimal" step="any" min="0" value="' + (c ? c.qty : (r && r.want) || 1) + '"></label>' +
-          (canBuy() ? '<label class="field"><span>Prix du fournisseur pour 1 (facultatif)</span><input class="input" id="qP" type="number" inputmode="numeric" min="0" placeholder="Si vous le connaissez déjà" value="' + (c && c.cost ? c.cost : '') + '"></label>' : '') +
+          (canBuy() && cur.px === 'avec' ? '<label class="field"><span>Prix pour 1 (le prix actuel, à corriger si besoin)</span><input class="input" id="qP" type="number" inputmode="numeric" min="0" placeholder="Pas de prix connu" value="' + (c && c.cost ? c.cost : '') + '"></label>' : '') +
           '<button class="btn full" id="qOk">' + (c ? 'Valider' : 'Mettre dans la commande') + '</button>' + (c && !c.got ? '<button class="btn danger full" id="qDel">Retirer de la commande</button>' : ''),
           function (e2, close2) {
             e2.querySelector('#qOk').onclick = function () { var qp = e2.querySelector('#qP'); setQty(pid, num(e2.querySelector('#qN').value), qp ? Math.max(0, Math.round(num(qp.value))) : undefined); close2(); };
@@ -447,11 +452,12 @@
           return '<div class="item cart-it ach-ci"><div class="grow"><div class="ellipsis"><b>' + esc(l.name) + '</b></div><div class="small muted">' + esc(info) + '</div></div>' +
             '<div class="qty"><button type="button" class="icon-btn" data-m="' + i + '" aria-label="Moins">−</button><button type="button" class="qv" data-e="' + i + '" aria-label="Changer la quantité">' + qf(l.qty) + '</button><button type="button" class="icon-btn" data-p="' + i + '" aria-label="Plus">+</button></div>' +
             (l.got ? '' : '<button type="button" class="x-btn btn-retirer" data-x="' + i + '" aria-label="Retirer ' + esc(l.name) + ' de la commande" title="Retirer de la commande">Retirer</button>') +
-            (canBuy() ? '<button type="button" class="ach-mini ach-px" data-e="' + i + '">' + (l.cost ? a.fmt(l.cost) + ' F' : 'Mettre le prix') + '</button>' : '') + '</div>';
+            (canBuy() && cur.px === 'avec' ? '<button type="button" class="ach-mini ach-px" data-e="' + i + '">' + (l.cost ? a.fmt(l.cost) + ' F' : 'pas de prix connu') + '</button>' : '') + '</div>';
         }).join('') : '<div class="empty">Touchez « + » sur un produit pour l\'ajouter.</div>') + '</div>' +
           (n ? '<div class="item ach-tot"><b class="grow">Total</b><b style="font-size:20px">' + plural(pcs, 'pièce') + '</b></div>' +
             (np ? '<div class="item ach-tot ach-amt"><span class="grow muted">Montant (' + np + ' prix sur ' + n + ')</span><b>' + a.fmt(amt) + ' F</b></div>' : '') + '<div class="ach-foot">' +
-            '<div class="ach-np"><b>Le prix est facultatif.</b> Avec ou sans prix, la commande s\'enregistre. Sans prix, le fournisseur donne les siens et vous les mettez ensuite.</div>' +
+            (canBuy() && !ed ? '<div class="small muted">Enregistrer toute la commande</div><div class="seg ach-seg" id="bPx"><button type="button" data-px="avec" class="' + (cur.px === 'avec' ? 'on' : '') + '">Avec les prix actuels</button><button type="button" data-px="sans" class="' + (cur.px === 'avec' ? '' : 'on') + '">Sans prix</button></div>' : '') +
+            '<div class="ach-np">' + (cur.px === 'avec' ? '<b>Avec les prix actuels</b> : le dernier prix d\'achat de chaque produit. Vous les corrigez quand vous voulez, avant ou après la réponse du fournisseur.' : '<b>Sans prix</b> : le fournisseur donne les siens et vous les mettez ensuite. La commande reste toujours modifiable.') + '</div>' +
             (sites.length > 1 ? '<div class="small muted">Livré à</div><div class="chips" id="bSite">' + sites.map(function (x) { return '<button type="button" class="chip' + (x === cur.site ? ' on' : '') + '" data-site="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' : '') +
             (ed ? '' : '<label class="row ach-rec"><input type="checkbox" id="bRec"' + (cur.rec ? ' checked' : '') + '> Déjà reçu : le stock monte tout de suite</label>') +
             '<button type="button" class="btn full" id="bGo">' + (ed ? 'Enregistrer les changements' : 'Enregistrer la commande') + '</button>' +
@@ -464,6 +470,7 @@
         on('[data-e]', function () { var l = cur.cart[+this.dataset.e]; if (l) qtySheet(l.pid); });
         on('[data-x]', function () { var l = cur.cart[+this.dataset.x]; if (l) setQty(l.pid, 0); });
         on('[data-site]', function () { cur.site = this.dataset.site; drawCart(); });
+        on('[data-px]', function () { setPx(this.dataset.px); });
         var b1 = $('bGo'), b2 = $('bGo2'), bw = $('bGoW'), bs = $('bSee'), bc = $('bClr'), sh = $('bShow'), br = $('bRec');
         if (br) br.onchange = function () { cur.rec = br.checked; };
         if (b1) b1.onclick = function () { save(false); }; if (b2) b2.onclick = function () { save(false); }; if (bw) bw.onclick = function () { save(true); };
@@ -660,7 +667,7 @@
           '<div class="item ach-fr"><span class="grow">Remise du fournisseur</span><input class="input ach-pi" id="oDisc" type="number" inputmode="numeric" min="0" placeholder="0" value="' + esc(ED.disc) + '" aria-label="Remise du fournisseur"></div>' +
           '<div class="item ach-fr"><span class="grow">N° de sa facture</span><input class="input" id="oRef" style="width:150px" maxlength="40" value="' + esc(ED.ref) + '" aria-label="Numéro de la facture du fournisseur"></div>' : '') +
         (canBuy() && open ? '<div class="item"><b class="grow">Total (calculé tout seul)</b><b id="oTot" style="font-size:18px">—</b></div>' : '') + '</div></div>' +
-        (canB ? '<div class="ach-np" id="oNote"></div><button class="btn full" id="oSave">Enregistrer les prix</button>' : '') +
+        (canB ? '<div class="ach-np" id="oNote"></div>' + (o.items.some(function (i) { return !(costOf(i) > 0) && ((LP[i.pid] && LP[i.pid].cost) || (S && S.costOf && S.costOf(i.pid))); }) ? '<button type="button" class="btn ghost full" id="oFill">Mettre les prix actuels là où il n\'y en a pas</button>' : '') + '<button class="btn full" id="oSave">Enregistrer les prix</button>' : '') +
         (canRecv() && open && st.rest > 0 ? '<button class="btn ghost full" id="oRec">Réceptionner (le stock monte)</button>' : '') +
         (open ? (waNum(sup.phone) ? '<button class="btn ghost full wa" id="oWa">Envoyer au fournisseur (WhatsApp)</button>' : (canBuy() ? '<div class="small muted">Pas de numéro WhatsApp pour ce fournisseur. <button type="button" class="ach-mini" id="oTel">Ajouter son numéro</button></div>' : '')) +
           '<div class="small muted">Bon de commande en PDF, sans prix :</div><div id="oDoc">' + (window.SU_FIND ? window.SU_FIND.docBar(['pdf', 'print', 'wa']) : '') + '</div>' : '') +
@@ -688,6 +695,7 @@
       [].forEach.call(el.querySelectorAll('[data-e]'), function (b) { b.onclick = function () { var k = +b.dataset.e, i = o.items[k]; if (!i) return;
         a.sheet('<h2>' + esc(i.name) + '</h2><label class="field"><span>Quantité commandée</span><input class="input" id="qN" type="number" inputmode="decimal" step="any" min="0" value="' + i.qty + '"></label><button class="btn full" id="qOk">Valider</button>', function (e2, c2) { e2.querySelector('#qOk').onclick = function () { setQ(k, num(e2.querySelector('#qN').value)); c2(); }; }); }; });
       on('oAdd', function () { buySheet(D, { edit: { sid: sid, oid: oid } }); });
+      on('oFill', function () { o.items.forEach(function (i) { if (costOf(i) > 0) return; var c = (LP[i.pid] && LP[i.pid].cost) || (S && S.costOf ? S.costOf(i.pid) : 0); if (c > 0) ED.c[i.pid] = String(c); }); ED.dirty = true; draw(); a.toast('Prix actuels mis : vérifiez, puis « Enregistrer les prix »'); });
       on('oRec', function () { recvSheet(D, sid, oid, prods, function (o3) { ED = null; draw(); if (o3 && ordReady(o3)) validSheet(); }); });
       on('oVal', function () { if (ED && ED.dirty) return a.toast('Enregistrez d\'abord les prix que vous venez de changer'); validSheet(); });
       /* Trier une ligne : le fournisseur n'en a plus, un autre produit à la place, ou une quantité reçue à corriger (une partie repart). */
