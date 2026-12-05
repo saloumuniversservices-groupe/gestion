@@ -1952,4 +1952,7 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .at-ch2 .ic{font-size:24px;flex:none}.at-ch2 b{display:block;font-size:15px}.at-ch2 small{display:block;color:#5a6156;font-size:12.5px;margin-top:2px}
 @media (max-width:520px){.at-ch2{grid-template-columns:1fr}}
 .at-mini{border:0;background:none;color:var(--vert);font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:2px 4px;margin-left:4px;text-decoration:underline;text-underline-offset:3px}
+/* Choix de la société : le nom et sa ligne « TVA » tiennent en entier dans le bouton (v495) */
+.co-seg button{height:auto;min-height:46px;padding:7px 8px;line-height:1.25}
+.co-seg button small{display:block;font-size:11px;font-weight:500;opacity:.85;margin-top:1px}
 
