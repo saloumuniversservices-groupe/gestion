@@ -20,6 +20,11 @@
   `reportErr()` + `error`/`unhandledrejection` (une erreur ne casse rien), garde du double appui (900 ms), recherche qui attend 170 ms,
   « Chargement… » remplacé par « Réessayer » après 12 s, `watchMore()` (Afficher plus automatique), et `sw.js` qui garde les fichiers (démarrage instantané).
   Toute nouvelle liste longue : afficher par morceaux avec un bouton `#moreBtn`.
+- **Les touches parlent clairement** (demande du propriétaire, 05/12/2026) : chaque touche a un texte simple et **l'icône de sa tâche**, posée toute seule
+  par `iconize()` dans `js/app.js` d'après son texte (`BTN_IC` ; icônes dans `I`). Couleurs des touches : **seulement celles des deux sociétés**
+  (Saloum Univers Services Groupe : vert et blanc, pas de noir ; Saloum Automobile : rouge), bloc « Touches (v510) » de `css/app.css`
+  (`--vert`, `--rouge`). Ne pas agrandir les touches. Chaque fenêtre a « Retour » (flèche, à gauche du titre, `.sheet-back`) et chaque page le
+  « Retour » de la barre du haut. Un choix entre les deux sociétés montre pour chacune son logo, sa couleur et son nom.
 - Le bouton « Fermer » (texte, pas de croix) reste toujours visible en haut de chaque fenêtre, même quand on a descendu : en-tête collé `.sheet>.sheet-head` (titre à gauche, « Fermer » à droite), fabriqué par `sheet()` dans `app.js`.
 - **Messages WhatsApp : un seul mode d'utilisation, celui du téléphone** (demande du propriétaire, 05/12/2026), dans `js/wamsg.js` :
   une seule colonne (la liste, puis la discussion qui glisse), en-têtes fins, loupe, menu ⋮, PDF qui s'ouvre à l'intérieur.

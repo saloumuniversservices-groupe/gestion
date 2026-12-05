@@ -2032,3 +2032,32 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 /* « Nouveau produit » sous une case de recherche (v507) */
 .btn.su-newp{display:block;width:100%;margin:6px 0 8px;border:2px dashed var(--vert);color:var(--vert);font-weight:700;background:#fff}
 .btn.su-newp.su-newp-h{display:inline-flex;width:auto;margin:0;border-style:solid}
+/* ---------- Touches (v510) : visibles, avec leur icône, aux couleurs des deux sociétés seulement ----------
+   Saloum Univers Services Groupe : vert et blanc. Saloum Automobile : rouge. Pas d'autre couleur sur une touche (demande du propriétaire, 05/12/2026).
+   La taille des touches ne change pas. */
+:root{--rouge:#d6322c;--rouge-fonce:#b3261f;--rouge-clair:#fdf0ef;--rouge-trait:#efbdb9;--orange:#c62f29;--orange-clair:#fdf1f0;--orange-trait:#efbdb9;--accent:#d6322c}
+.btn svg.bi,.btn-retirer svg.bi,.btn-fermer svg.bi,.at-mini svg.bi,.ach-mini svg.bi{flex:none;width:16px;height:16px;vertical-align:-3px}
+.btn.su-newp svg.bi,.at-mini svg.bi,.ach-mini svg.bi{margin-right:6px}
+.btn-retirer,.btn-fermer{display:inline-flex!important;gap:5px}
+.btn-retirer svg.bi,.btn-fermer svg.bi{width:13px;height:13px}
+.btn{box-shadow:0 1px 0 rgba(0,0,0,.08)}
+.btn.ghost{color:var(--vert);border:1.5px solid var(--vert);background:#fff}
+.btn.ghost:hover{background:var(--vert-clair)}
+.btn.danger{color:var(--rouge);border:1.5px solid var(--rouge);background:#fff}
+.btn.danger:hover{background:var(--rouge-clair)}
+.btn.warn{background:var(--rouge);color:#fff}
+.btn.warn:hover{background:var(--rouge-fonce)}
+.btn.wa{background:var(--vert)}
+.btn.wa:hover{background:var(--vert-fonce)}
+.btn.ach-retb{border:1.5px solid var(--rouge);color:var(--rouge);background:#fff}
+.btn.ach-retb:active{background:var(--rouge-clair)}
+.btn-retirer{background:var(--rouge-clair)!important;color:var(--rouge-fonce)!important;border:1px solid var(--rouge-trait)!important}
+.btn-fermer{background:#fff!important;color:var(--rouge)!important;border:1.5px solid var(--rouge)!important}
+.btn-fermer:hover{background:var(--rouge-clair)!important}
+.chip{border:1.5px solid #b9cdb3;color:var(--vert-fonce)}
+.chip.on{background:var(--vert);color:#fff;border-color:var(--vert)}
+/* « Retour » dans chaque fenêtre : la flèche et le mot, en vert. */
+.sheet-back{flex:none;display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;border:1.5px solid var(--vert);background:#fff;color:var(--vert);font:600 13px/1.2 inherit;cursor:pointer}
+.sheet-back:hover{background:var(--vert-clair)}
+.sheet-back svg{width:15px;height:15px}
+@media (max-width:520px){.sheet-back span{display:none}.sheet-back{padding:6px 8px}}
