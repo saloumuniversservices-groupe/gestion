@@ -465,7 +465,7 @@
           var A1 = sales.slice(0, 50).map(function (s, i) {
             var t = s.oldAt ? new Date(s.oldAt) : a.toDate(s.at);
             return [t ? +t : 0, '<div class="item"><div class="grow" data-sale="s' + i + '" role="button" tabindex="0" style="cursor:pointer"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F · ' + esc((window.SU_CAISSE || { PAY: {} }).PAY[s.pay] || s.pay) + '<div class="small muted ellipsis">' + (t ? esc(a.cap(a.D_DAY.format(t))) + ' · ' : '') + esc((s.items || []).map(function (i) { return i.name + ' ×' + a.fmt(i.qty); }).join(', ')) + '</div></div>' +
-              (s.status === 'annulee' ? '<span class="badge grey">annulée</span>' : canReturn() ? '<button class="btn sm ghost" data-ret="' + esc(s.id) + '">Retour</button>' : '') + '</div>'];
+              (s.status === 'annulee' ? '<span class="badge grey">annulée</span>' : canReturn() ? '<button class="btn sm ghost" data-ret="' + esc(s.id) + '">Retour d\'articles</button>' : '') + '</div>'];
           });
           /* Règle : un même chiffre partout. Ce qui a été payé (ou rendu en avoir) dans le nouveau logiciel sur une ancienne facture
              s'ajoute à son « payé » et se retire de son « dû », comme dans « Factures à crédit » et dans Toutes les ventes. */

@@ -117,7 +117,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '523'; window.SU_V = APP_V;
+  var APP_V = '524'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -914,7 +914,7 @@
   document.addEventListener('scroll', function (e) { if (e.target && e.target.classList && e.target.classList.contains('content')) onScrollHold(); }, { passive: true, capture: true });
   /* Chaque touche a son icône, celle de sa tâche (demande du propriétaire, 05/12/2026). Posée toute seule d'après le texte de la touche :
      aucune page n'a à y penser, et une nouvelle touche est servie aussi. Une touche qui a déjà son icône (ou `data-noic`) n'est pas touchée. */
-  var BTN_IC = [[/repas/i, 'meal'], [/retour au fournisseur|rendre|rembours/i, 'undo'], [/^retour|revenir|précédent/i, 'back'], [/fermer/i, 'no'], [/supprim|effac|vider|retir|enlever/i, 'trash'], [/non trait|à traiter|à faire|à trier/i, 'inbox'], [/^non\b|refus|annul|arrêt/i, 'no'],
+  var BTN_IC = [[/repas/i, 'meal'], [/retour au fournisseur|retour d.articles|rendre|rembours/i, 'undo'], [/^retour|revenir|précédent/i, 'back'], [/fermer/i, 'no'], [/supprim|effac|vider|retir|enlever/i, 'trash'], [/non trait|à traiter|à faire|à trier/i, 'inbox'], [/^non\b|refus|annul|arrêt/i, 'no'],
     [/imprim/i, 'print'], [/télécharg|pdf|export/i, 'download'], [/partag/i, 'share'], [/whatsapp|envoy|prévenir|relanc|message/i, 'send'], [/appel|téléphon/i, 'phone'], [/photo|scann|caméra/i, 'camera'],
     [/espèce/i, 'cash'], [/wave|orange money|mobile money/i, 'phone'], [/chèque/i, 'doc'], [/virement|banque/i, 'bank'], [/crédit/i, 'clock'], [/a payé|pay|encaiss|versement|argent|monnaie/i, 'cash'], [/récep|recevoir/i, 'inbox'], [/enregistr|valider|confirm|^oui\b|créer|terminer|accept|^ok\b|marquer|noter/i, 'check'], [/modifi|corrig|changer|remplacer|renommer/i, 'edit'],
     [/nouveau|nouvelle|ajouter|^\s*[+➕]/i, 'plus'], [/cherch|recherch|trouver/i, 'search'], [/réessay|actualis|recharg|mettre à jour|remettre/i, 'refresh'], [/voir|ouvrir|afficher|détail|fiche|lire/i, 'eye'],
