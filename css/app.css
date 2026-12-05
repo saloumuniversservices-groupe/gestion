@@ -2125,3 +2125,14 @@ body.db-rp-on .db-rw:has(>.db-rp:not([hidden])),body.db-al-on .db-alw{z-index:80
 .chips>.chip.site-pick.on{background:var(--vert);border-color:var(--vert);color:#fff}
 .sheet #sgAll{margin-top:10px}
 .sg-sheet .sheet-head h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:17px}
+/* L'heure dans la barre du haut (v534) : pastille verte et blanche, liseré rouge comme la touche Caisse, deux points qui clignotent. */
+.tb-clock{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 12px 0 8px;margin-right:6px;border-radius:19px;color:#fff;background:rgba(255,255,255,.1);border:1.5px solid rgba(255,255,255,.35);border-bottom:2px solid #d6322c;white-space:nowrap;flex:none;user-select:none}
+.tb-ck-i{width:26px;height:26px;border-radius:50%;background:#fff;color:#166534;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.tb-ck-i svg{width:16px;height:16px}
+.tb-ck-t{display:flex;flex-direction:column;line-height:1.05}
+.tb-ck-t b{font-size:16px;font-weight:800;letter-spacing:.5px;font-variant-numeric:tabular-nums}
+.tb-ck-t small{font-size:10.5px;opacity:.9;text-transform:capitalize}
+.tb-ck-s{font-style:normal;animation:suBlink 1s steps(1) infinite}
+@keyframes suBlink{50%{opacity:.25}}
+@media (max-width:899px){.tb-clock{height:34px;padding:0 8px 0 4px;margin-right:2px;gap:5px}.tb-ck-i{width:22px;height:22px}.tb-ck-t small{display:none}.tb-ck-t b{font-size:14px}}
+@media (max-width:420px){.tb-ck-i{display:none}.tb-clock{padding:0 7px}}

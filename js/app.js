@@ -118,7 +118,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '533'; window.SU_V = APP_V;
+  var APP_V = '534'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -650,6 +650,11 @@
     if (ki > hi + 1) root.insertBefore(kids[ki], kids[hi + 1]);
     if (ki > hi) kids[ki].classList.add('top-kpis');
   }
+  /* L'heure dans la barre du haut : grande heure, petite date, à l'heure de Dakar. Une seule minuterie pour tout le logiciel. */
+  var CLK_H = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }), CLK_D = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: '2-digit', month: 'short', timeZone: 'Africa/Dakar' });
+  function clockTxt() { var n = new Date(), h = CLK_H.format(n).replace(':', '<i class="tb-ck-s">:</i>'); return '<b>' + h + '</b><small>' + CLK_D.format(n).replace(/\./g, '') + '</small>'; }
+  function clockHTML() { return '<div class="tb-clock" id="tbClock" title="Heure de Dakar"><span class="tb-ck-i">' + (I.clock || '') + '</span><span class="tb-ck-t">' + clockTxt() + '</span></div>'; }
+  setInterval(function () { var c = document.querySelector('#tbClock .tb-ck-t'); if (c) { var h = clockTxt(); if (c.innerHTML !== h) c.innerHTML = h; } }, 10000);
   function shell(id, body) {
     var items = menuHTML();
     var crumb = 'Saloum Univers Services Groupe <span style="margin:0 6px">/</span> <b>' + esc(TITLES[id] || '') + '</b>';
@@ -678,6 +683,7 @@
       (roleIn(['comptable']) ? '<button type="button" class="icon-btn tb-x" id="tbSum" title="Résumé du jour" aria-label="Résumé du jour">' + TB.pie + '</button>' : '') +
       '<button type="button" class="icon-btn tb-x" id="tbTheme" title="Mode sombre" aria-label="Mode sombre">' + TB.bulb + '</button>' +
       '<button type="button" class="icon-btn tb-x" id="tbFull" title="Plein écran" aria-label="Plein écran">' + TB.full + '</button>' +
+      clockHTML() + /* l'heure et la date, décorées (demande du propriétaire, 05/12/2026) */
       '<div class="tb-user"><button type="button" class="tb-ub" id="tbUser" aria-haspopup="true" aria-expanded="false"><span class="me">' + esc(initials(myName())) + '</span><b class="tb-un">' + esc(myName()) + '</b>' + TB.chev + '</button>' +
       '<div class="tb-menu" id="tbMenu" hidden><div class="tb-mh"><span class="me">' + esc(initials(myName())) + '</span><div><b>' + esc(myName()) + '</b><small>' + esc(roleLabel()) + '</small></div></div>' +
       '<a href="#/compte">' + I.user + 'Mon compte</a>' +
