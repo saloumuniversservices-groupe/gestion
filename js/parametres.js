@@ -54,7 +54,7 @@
           '<div class="card pm"><div class="pm-h"><span class="pm-l wave">Wave</span><div class="grow"><b>Wave</b><div>' + state(P.wave, P.wave.number) + '</div></div>' + sw('wOn', P.wave.on) + '</div>' +
           '<div class="pm-b">' + mode('wave', P.wave.mode) + field('wNum', 'Numéro Wave qui reçoit les transferts', P.wave.number, ' type="tel"') + '</div></div>' +
           '<div class="card pm"><div class="pm-h"><span class="pm-l om">OM</span><div class="grow"><b>Orange Money</b><div>' + state(P.om, P.om.number) + '</div></div>' + sw('oOn', P.om.on) + '</div>' +
-          '<div class="pm-b">' + mode('om', 'simple', true) + field('oNum', 'Numéro Orange Money qui reçoit les transferts', P.om.number, ' type="tel"') + '</div></div>' +
+          '<div class="pm-b">' + field('oNum', 'Numéro Orange Money qui reçoit les transferts', P.om.number, ' type="tel"') + '</div></div>' +
           '<div class="card pad">' + field('nWa', 'WhatsApp qui reçoit les paiements', P.notifyWa || '77 948 36 90', ' type="tel"') + '<div class="small muted">Chaque client qui a payé envoie ici son numéro de commande, le montant et le moyen utilisé.</div></div>' +
           '<div class="card pad"><div class="card-h" style="padding:0 0 8px;border:0">Paiement automatique Wave</div><button type="button" class="btn ghost" id="keysHelp">' + a.I.lock + 'Comment le brancher</button><div class="small muted" style="margin-top:6px">La clé n\'est jamais enregistrée dans le logiciel ni sur la boutique.</div></div>';
       } else if (tab === 'livraison') {

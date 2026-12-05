@@ -2082,3 +2082,6 @@ button svg.bi{width:15px;height:15px;vertical-align:-2px;margin-right:5px;flex:n
 .bi-w svg.bi{margin-right:0;width:13px;height:13px}
 /* Vue dégagée (v516) : ce qui ne peut pas servir pour le moment est caché par tidy(). */
 .su-hid{display:none!important}
+/* Choix serrés (ex. 5 modes de paiement dans une colonne étroite) : ils passent à la ligne au lieu d'être coupés (v518). */
+.seg{flex-wrap:wrap}
+.seg button{min-width:max-content}
