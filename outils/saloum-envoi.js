@@ -625,7 +625,7 @@ async function makeStatements(env, c, name, pay) {
   const phone = c.key.replace(/^221(\d{2})(\d{3})(\d{2})(\d{2})$/, '$1 $2 $3 $4');
   return ['SA', 'SUNUS'].filter(k => by[k]).map(co => ({ co, buf: pdfStatement(co, { name, phone }, by[co], pay), title: 'Relevé de compte ' + (co === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Automobile'), fn: 'Releve-' + RCOS[co].file + '.pdf' }));
 }
-/* Règle du propriétaire : le relevé de compte part TOUJOURS avec une relance, et avec un message de rendez-vous quand le client doit de l'argent.
+/* Règle du propriétaire : le relevé de compte part TOUJOURS avec une relance. Jamais avec un message de rendez-vous.
    Renvoie le nombre de relevés partis (0 s'il ne doit rien, ou si l'envoi ne passe pas : le message principal, lui, est déjà parti).
    La liste des comptes est gardée une minute en mémoire : une relance en série ne la recalcule pas pour chaque client. */
 let STMT_MEM = null;
@@ -984,8 +984,8 @@ async function waRoutes(req, env, url, origin) {
     if (!r.ok) return out({ error: (d.error && (d.error.error_user_msg || d.error.message)) || 'whatsapp ' + r.status, code: d.error && d.error.code }, 502, origin);
     const rid = (d.messages && d.messages[0] && d.messages[0].id) || '';
     if (rid) await waNote(env, { k: 'out', id: rid, to, text: fill(used === 'rdv_confirmation' ? RDV2_TEXT : RDV_TEXT, [name, when, what, addr]), by: who.email.toLowerCase(), tpl: 'rdv', t: Math.floor(Date.now() / 1000) });
-    const rel = await stmtAfter(env, phoneId, to, name === 'cher client' ? '' : name); /* s'il doit de l'argent, son relevé part avec le message de rendez-vous */
-    return out({ ok: true, id: rid, tpl: used, releves: rel }, 200, origin);
+    /* Le message de rendez-vous part toujours seul : jamais de relevé de compte avec (choix du propriétaire). */
+    return out({ ok: true, id: rid, tpl: used }, 200, origin);
   }
   if (!(await waAllowed(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
   if (req.method === 'GET' && url.pathname === '/wa/status') return out({ ready: !!env.WA_TOKEN, template: env.WA_TEMPLATE || 'rappel_solde' }, 200, origin);
@@ -2423,7 +2423,7 @@ async function aiTaskDo(env, C, T, t) {
     const p = t.payload; await aiRdvSave(env, p);
     const c = await aiConv(env, p.to), lastIn = Math.max(0, ...(c.msgs || []).filter(x => x.r === 'client').map(x => x.t));
     const text = 'C\'est confirmé : nous vous attendons ' + aiDay(Date.parse(p.date + 'T12:00:00Z')) + ' à ' + p.time.replace(':00', ' h') + ' à l\'atelier' + (p.motif ? ', pour ' + p.motif : '') + '.\nAdresse : ' + AI_ADDR + '.\nMandiaye, Saloum Automobile';
-    let sent = ''; if (Date.now() - lastIn < 23.5 * 3600e3 && await aiSend(env, c.phoneId || T.phoneId, p.to, text)) { sent = ' et confirmé au client'; await aiHuman(env, p.to, text); const rel = await stmtAfter(env, c.phoneId || T.phoneId, p.to, p.name); if (rel) sent += ' (avec son relevé de compte)'; } else sent = '. Le client n\'a pas écrit depuis 24 heures : confirmez-le-lui depuis le logiciel (Atelier, Rendez-vous)';
+    let sent = ''; if (Date.now() - lastIn < 23.5 * 3600e3 && await aiSend(env, c.phoneId || T.phoneId, p.to, text)) { sent = ' et confirmé au client'; await aiHuman(env, p.to, text); } else sent = '. Le client n\'a pas écrit depuis 24 heures : confirmez-le-lui depuis le logiciel (Atelier, Rendez-vous)';
     return 'Enregistré : rendez-vous ' + aiDay(Date.parse(p.date + 'T12:00:00Z')) + ' à ' + p.time + sent + '.';
   }
   if (t.kind === 'releve') {
