@@ -1601,7 +1601,7 @@ async function aiData(env, n) {
     const left = Math.max(0, (+s.total || 0) - (paid[s.id] || 0) - (back[s.id] || 0)); if (!(left > 0)) return;
     const tot = Math.max(+s.oldTotal || 0, +s.total || 0), od = s.legacy && oldDet[s.no];
     const arts = (od ? od.map(i => String(i.n || '') + ' (' + String(i.q || '').replace(/\s+Par défaut$/i, '') + ') : ' + fmtF(+i.t || 0) + ' F') : (s.items || []).map(i => String(i.name || '') + ' ×' + (+i.qty || 1) + ' : ' + fmtF(Math.round((+i.qty || 0) * (+i.price || 0))) + ' F')).slice(0, 8);
-    D.due.push({ facture: s.no || '', date: aiDay(+s.oldAt || +s.at || +s.createdAt || Date.now()), societe: s.company === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Automobile', montant_facture: fmtF(tot) + ' F', deja_paye: fmtF(Math.max(0, tot - left)) + ' F', reste: fmtF(left) + ' F', articles: arts });
+    D.due.push({ facture: s.no || '', date: (t => aiDay(t) + ' ' + new Date(t).getUTCFullYear())(+s.oldAt || +s.at || +s.createdAt || Date.now()), societe: s.company === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Automobile', montant_facture: fmtF(tot) + ' F', deja_paye: fmtF(Math.max(0, tot - left)) + ' F', reste: fmtF(left) + ' F', articles: arts });
     D.dueTotal += left;
   });
   D.due = D.due.slice(0, 10); D.dueTotal = fmtF(D.dueTotal) + ' F';
@@ -2439,10 +2439,14 @@ function bossFind(list, q) {
   const dg = String(q || '').replace(/\D/g, ''), ws = aiNorm(q).split(' ').filter(w => w.length > 1 && !/^(mr|mme|m|monsieur|madame|le|la|de|du|client)$/.test(w));
   if (dg.length >= 6) { const t9 = dg.slice(-9), h = list.filter(x => x.id.indexOf(dg) >= 0 || (x.tel && (x.tel.indexOf(dg) >= 0 || x.tel.slice(-9) === t9))); if (h.length) return { exact: true, l: h.slice(0, 8) }; }
   if (!ws.length) return { exact: false, l: [] };
-  const sc = list.map(x => { const nw = aiNorm(x.name).split(' '); let s = 0, all = true; ws.forEach(w => { if (nw.indexOf(w) >= 0) s += 3; else if (nw.some(n => n.indexOf(w) >= 0 || (w.length >= 4 && w.indexOf(n) >= 0 && n.length >= 4))) s += 2; else if (w.length >= 4 && nw.some(n => bossDist(n, w) <= (w.length >= 7 ? 2 : 1))) s += 1; else all = false; }); return { x, s, all }; });
-  const full = sc.filter(o => o.all).sort((a, b) => b.s - a.s || a.x.name.length - b.x.name.length);
-  if (full.length) return { exact: true, l: full.slice(0, 8).map(o => o.x) };
-  return { exact: false, l: sc.filter(o => o.s > 0).sort((a, b) => b.s - a.s).slice(0, 6).map(o => o.x) };
+  /* Trois niveaux, du plus sûr au moins sûr : tous les mots tels quels ; tous les mots au début d'un mot du nom (« nguiran » → NGUIRANE) ; noms proches (faute de frappe). */
+  const rank = fn => list.map(x => { const nw = aiNorm(x.name).split(' '); return { x, n: ws.filter(w => fn(w, nw)).length }; });
+  const A = rank((w, nw) => nw.indexOf(w) >= 0).filter(o => o.n === ws.length);
+  if (A.length) return { exact: true, l: A.sort((a, b) => a.x.name.length - b.x.name.length).slice(0, 8).map(o => o.x) };
+  const B = rank((w, nw) => nw.some(n => n === w || (w.length >= 4 && n.indexOf(w) === 0))).filter(o => o.n === ws.length);
+  if (B.length) return { exact: true, l: B.sort((a, b) => a.x.name.length - b.x.name.length).slice(0, 8).map(o => o.x) };
+  const Cc = rank((w, nw) => nw.some(n => n === w || (w.length >= 4 && n.indexOf(w) >= 0) || (w.length >= 5 && bossDist(n, w) <= (w.length >= 8 ? 2 : 1)))).filter(o => o.n > 0).sort((a, b) => b.n - a.n || a.x.name.length - b.x.name.length);
+  return { exact: false, l: Cc.slice(0, 6).map(o => o.x) };
 }
 const BOSS_TOOLS = [
   { name: 'chercher_client', description: 'Cherche un client par son nom (même approximatif), son numéro de téléphone ou une partie du numéro. Donne pour chacun : nom, téléphone, ce qu\'il reste à payer. À utiliser dès que Mandiaye cite un client.', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'le nom ou le numéro, tel que Mandiaye l\'a dit' } }, required: ['texte'] } },
@@ -2536,17 +2540,17 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry) {
   };
   const now = new Date(), tl = wait.slice(0, 8).map(t => '[' + t.id + '] ' + aiTaskName(t)).join(' ; ') || 'aucune';
   const hist = (chat || []).slice(0, -1).map(x => (x.r === 'M' ? 'Mandiaye : ' : 'Assistant : ') + x.text).join('\n');
-  const sys = 'Tu es l\'assistant de Mandiaye MBOW, gérant de Saloum Automobile et de Saloum Univers Services Groupe (pièces et atelier BMW, Dakar). Il te parle sur WhatsApp comme à un collègue de confiance : en français, en wolof ou les deux mélangés, souvent en quelques mots, parfois avec des fautes. Tu lui réponds dans sa langue, naturellement, court et utile, avec respect et chaleur, sans phrases toutes faites.\n' +
+  const sys = 'Tu es l\'assistant de Mandiaye MBOW, gérant de Saloum Automobile et de Saloum Univers Services Groupe (pièces et atelier BMW, Dakar). Il te parle sur WhatsApp comme à un collègue de confiance : en français, en wolof ou les deux mélangés, souvent en quelques mots, parfois avec des fautes. Tu lui réponds dans sa langue, naturellement, court et utile, avec respect et chaleur, sans phrases toutes faites. Tu le vouvoies toujours (« vous », « dites-moi »), jamais « tu ».\n' +
     'COMPRENDRE. Cherche ce qu\'il veut vraiment. Un nom seul (« Nguiran », « Norou Ba »), une plaque ou un numéro : il parle de ce client, cherche-le tout de suite avec chercher_client. Un nom écrit autrement : cherche quand même. S\'il répond à ta question d\'avant (« le deuxième », « oui celui-là », un numéro), relie-le à la discussion récente.\n' +
-    'VÉRITÉ. Tu ne dis QUE ce que les outils te donnent : jamais un chiffre, un nom, une date ou une facture inventés. Si rien n\'est trouvé, dis-le simplement et propose une autre piste (autre orthographe, téléphone, plaque). Les montants sont en F CFA, recopiés exactement. Une correspondance « approchante » n\'est pas sûre : montre les noms proches et demande lequel.\n' +
+    'VÉRITÉ. Tu ne dis QUE ce que les outils te donnent : jamais un chiffre, un nom, une date ou une facture inventés. Si rien n\'est trouvé, dis-le simplement et propose une autre piste (autre orthographe, téléphone, plaque). Les montants sont en F CFA, recopiés exactement. Les dates et les jours de la semaine : recopie-les tels que les outils les écrivent, ne les calcule jamais toi-même. Quand un outil donne plusieurs éléments, n\'en oublie aucun (ou dis combien tu n\'as pas listés). Pour les créances, dis aussi ce que doivent les clients sans numéro WhatsApp. Une correspondance « approchante » n\'est pas sûre : montre les noms proches et demande lequel.\n' +
     'ORDRES. Quand il te demande de faire quelque chose, fais-le avec le bon outil, sans lui redemander ce qu\'il a déjà dit. S\'il manque UNE information indispensable (quel client parmi plusieurs, combien de jours), pose UNE seule question courte. Si plusieurs clients correspondent, ne choisis JAMAIS à sa place : donne la courte liste (nom, numéro, ce qu\'il doit) et demande lequel.\n' +
     '- Envoyer un relevé : preparer_releve. Envoyer un rappel : preparer_rappel. Faire passer un message : ecrire_message. Ces trois-là PRÉPARENT l\'envoi : la fiche est montrée à Mandiaye juste après ta réponse et part quand il écrit « oui ». Dis-le en une phrase, sans recopier la fiche, et ne dis jamais que c\'est déjà envoyé.\n' +
     '- Mettre les rappels d\'un client en pause, ou les reprendre : pause_rappels, reprendre_rappels. C\'est fait tout de suite : confirme ce qui est enregistré (client, date).\n' +
     '- Ce que tu ne peux pas faire d\'ici (encaisser un paiement, modifier une facture, un prix ou le stock, créer un client) : dis-le simplement et indique où le faire dans le logiciel.\n' +
-    'FORME. WhatsApp : phrases courtes, retours à la ligne, pas de titres ni de tableaux. Pour une liste, une ligne par élément. C\'est un échange interne à l\'équipe : de temps en temps, sans excès, une courte bénédiction est bienvenue (« Que Dieu facilite », « Inch\'Allah »).';
-  const user = 'Nous sommes le ' + aiDay(now.getTime()) + ' ' + now.getUTCFullYear() + ', il est ' + String(now.getUTCHours()).padStart(2, '0') + ' h ' + String(now.getUTCMinutes()).padStart(2, '0') + ' à Dakar (aujourd\'hui = ' + now.toISOString().slice(0, 10) + ').\n' +
+    'FORME. WhatsApp : phrases courtes, retours à la ligne, pas de titres ni de tableaux, aucun astérisque ni autre signe de mise en forme. Pour une liste, une ligne par élément. C\'est un échange interne à l\'équipe : de temps en temps, sans excès, une courte bénédiction est bienvenue (« Que Dieu facilite », « Inch\'Allah »).';
+  const user = 'Nous sommes le ' + aiDay(now.getTime()) + ' ' + now.getUTCFullYear() + ', il est ' + String(now.getUTCHours()).padStart(2, '0') + ' h ' + String(now.getUTCMinutes()).padStart(2, '0') + ' à Dakar (aujourd\'hui = ' + now.toISOString().slice(0, 10) + ' ; hier = ' + new Date(now.getTime() - 864e5).toISOString().slice(0, 10) + ', ' + aiDay(now.getTime() - 864e5) + ').\n' +
     'Tâches qui attendent déjà son « oui » : ' + tl + '.' + (hist ? '\n\nDISCUSSION RÉCENTE :\n' + hist : '') + '\n\nNOUVEAU MESSAGE DE MANDIAYE' + (voice ? ' (message vocal, transcription automatique : elle peut contenir des erreurs)' : '') + ' : ' + txt;
-  return String(await aiLoop(env, sys, user, BOSS_TOOLS, run, 7, dry && Array.isArray(dry) ? dry : null) || '').slice(0, 3500);
+  return String(await aiLoop(env, sys, user, BOSS_TOOLS, run, 7, dry && Array.isArray(dry) ? dry : null) || '').replace(/\*\*/g, '').slice(0, 3500);
 }
 async function aiBossTalk(env, T, wait, focus, txt) {
   const tl = wait.slice(0, 12).map(t => '[' + t.id + '] ' + aiTaskName(t) + ' — ' + String(t.preview || '').replace(/\s+/g, ' ').slice(0, 160)).join('\n') || '(aucune)';
