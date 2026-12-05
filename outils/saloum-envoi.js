@@ -1002,7 +1002,7 @@ async function waRoutes(req, env, url, origin) {
       try {
         /* « client » : ce que l'assistant répondrait à ce client (rien n'est envoyé ni noté) ; sinon, l'agent de Mandiaye à blanc. */
         if (b.client) { const n = keyOfPhone(b.client), [D, EX, SL] = await Promise.all([aiData(env, n), aiLearn(env), aiSlots(env, C).catch(() => [])]); D.CRENEAUX_LIBRES = SL;
-          const res = await aiAsk(env, aiSystem(D, !!D.client, { open: true, next: aiNextOpen(C) }, C, EX), (chat.length ? 'Discussion récente :\n' + chat.map(x => (x.r === 'M' ? 'Client : ' : 'Assistant : ') + x.text).join('\n') + '\n\n' : '') + 'Nouveau message du client : ' + clean(b.text, 600));
+          const res = await aiAsk(env, aiSystem(D, !!D.client, { open: true, next: aiNextOpen(C) }, C, EX), (chat.length ? 'Discussion récente :\n' + chat.map(x => (x.r === 'M' ? 'Client : ' : 'Assistant : ') + x.text).join('\n') + '\n\n' : '') + 'Nouveau message du client : ' + clean(b.text, 600) + (b.dernier ? AI_LAST_NOTE : ''));
           reply = String(res.reply || ''); trace.push({ outil: 'fiche', demande: {}, resultat: JSON.stringify(Object.assign({}, res, { reply: undefined })).slice(0, 500) }); }
         else reply = await aiBossAgent(env, C, clean(b.text, 600), [], false, chat.concat([{ r: 'M', text: '' }]), trace);
       } catch (e) { err = String(e && e.message || e).slice(0, 300); }
@@ -1635,6 +1635,10 @@ async function aiTrain(env, C) {
   await aiSave(env, '_lecons', Ls);
 }
 /* Les demandes qui attendent une réponse de l'équipe (pour relancer Abdoulaye après 30 minutes, rassurer le client, et prévenir à l'ouverture). */
+/* L'assistant répond au plus 7 fois par jour à un même client (choix du propriétaire). La 7e réponse est toujours complète et détaillée,
+   puis l'équipe prend la suite : si le client écrit encore, l'assistant se tait et l'équipe est prévenue (une fois par jour et par client). */
+const AI_DAY_MAX = 7;
+const AI_LAST_NOTE = '\n\n[DERNIÈRE RÉPONSE DU JOUR : c\'est ta dernière réponse à ce client aujourd\'hui (' + AI_DAY_MAX + ' par jour au plus). Elle doit être complète et détaillée : réponds en une seule fois à tout ce qu\'il a demandé dans la discussion, avec tous les détails utiles des DONNÉES selon ce qui le concerne (ce qu\'il reste à payer facture par facture, le total et les moyens de paiement ; où en est son véhicule ; son rendez-vous ; l\'adresse et les heures d\'ouverture). Les règles ne changent pas : tu n\'inventes rien, et un prix ou un diagnostic reste pour l\'équipe. Termine en lui disant poliment que, pour la suite aujourd\'hui, l\'équipe lui répondra directement ici. S\'il attend encore quelque chose de l\'équipe, handoff=true.]';
 async function aiPend(env, n, v) { const P = await aiConv(env, '_attente'); P.l = P.l || {}; if (v) P.l[n] = v; else delete P.l[n]; await aiSave(env, '_attente', P); }
 /* Ce que l'assistant sait de CE client seulement (lu dans le logiciel avec la clé de service). */
 async function aiData(env, n) {
@@ -1772,7 +1776,14 @@ async function aiHandle(env, m, phoneId) {
     c.phoneId = phoneId; c.name = m.name || c.name || '';
     /* Quelqu'un de l'équipe vient d'écrire lui-même : on ne lui coupe pas la parole (30 minutes). */
     if (c.human && now - c.human < 30 * 60e3) { await aiSave(env, n, c); return; }
-    if (c.day !== day) { c.day = day; c.count = 0; } if ((c.count || 0) >= 25) { await aiSave(env, n, c); return; }
+    if (c.day !== day) { c.day = day; c.count = 0; }
+    if ((c.count || 0) >= AI_DAY_MAX) {
+      /* Ses réponses du jour sont données : l'assistant se tait, rien ne part au client, et l'équipe est prévenue une fois (follow: 2 = pas de petit mot de patience). */
+      if (c.overDay !== day) { c.overDay = day; const who = c.name || ('+' + n), title = 'Un client attend votre réponse : ' + who, body = 'L\'assistant lui a déjà répondu ' + AI_DAY_MAX + ' fois aujourd\'hui : c\'est à l\'équipe de répondre. Message : « ' + String(m.text || '[' + (m.type || 'message') + ']').slice(0, 90) + ' »';
+        try { const op = aiOpen(C); if (op) await aiBoss(env, { boss: true }, title, body); await aiPend(env, n, { at: now, name: who, title, body, open: op, urgent: false, b2: false, follow: 2 }); } catch (e) {} }
+      await aiSave(env, n, c); return;
+    }
+    const last = (c.count || 0) === AI_DAY_MAX - 1;
     const G = await aiConv(env, '_jour'); if (G.day !== day) { G.day = day; G.count = 0; } if ((G.count || 0) >= 400) { await aiSave(env, n, c); return; }
     const open = aiOpen(C), st = { open, next: aiNextOpen(C), waiting: !!(c.wait && now - c.wait.at < 2 * 864e5), wtext: c.wait && c.wait.text };
     let res, D = null;
@@ -1782,7 +1793,7 @@ async function aiHandle(env, m, phoneId) {
       const what = m.text && !seen ? m.text : (m.text ? m.text + '\n' : '') + (M && M.heard ? '[Message vocal du client, transcription automatique (elle peut être fausse : si elle n\'a pas de sens, dis gentiment que l\'équipe va l\'écouter, handoff=true) : « ' + M.heard + ' »]' : M && M.blocks.length ? '[Le client a envoyé ' + (M.kind === 'pdf' ? 'un document PDF' : 'une photo') + ' (ci-dessus). Regarde-le et réponds à ce qu\'il demande avec les DONNÉES ; si tu ne sais pas ce qu\'il attend, demande-le poliment ; pour un prix ou un diagnostic, handoff=true]' : '')
         || ('[Le client a envoyé ' + (m.type === 'audio' ? 'un message vocal' : m.type === 'image' ? 'une photo' : m.type === 'document' ? 'un document' : 'un message spécial') + ' que tu ne peux ni écouter ni voir : dis-lui gentiment que tu l\'as bien reçu et que l\'équipe va le regarder ; handoff=true sauf si une demande attend déjà]');
       let EX, SL; [D, EX, SL] = await Promise.all([aiData(env, n), aiLearn(env), aiSlots(env, C).catch(() => [])]); D.CRENEAUX_LIBRES = SL; const hist = aiHist(c.msgs.slice(0, -1));
-      const ask = (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + 'Nouveau message du client' + (m.name ? ' (' + m.name + ')' : '') + ' : ' + what;
+      const ask = (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + 'Nouveau message du client' + (m.name ? ' (' + m.name + ')' : '') + ' : ' + what + (last ? AI_LAST_NOTE : '');
       res = await aiAsk(env, aiSystem(D, !!D.client, st, C, EX), M && M.blocks.length ? M.blocks.concat([{ type: 'text', text: ask }]) : ask);
       if (!m.text && !seen && !st.waiting) res.handoff = true;
     }
@@ -2774,10 +2785,11 @@ async function aiTick(env) {
     if ((x.follow || 0) < 2 && now - (x.lastFollow || x.at) > 30 * 60e3 && env.ANTHROPIC_KEY) {
       x.follow = (x.follow || 0) + 1; x.lastFollow = now;
       const c = await aiConv(env, k); if (!c.phoneId || (c.human && c.human > x.at)) continue;
+      const dayK = new Date(now).toISOString().slice(0, 10); if (c.day === dayK && (c.count || 0) >= AI_DAY_MAX - 1) continue; /* la dernière réponse du jour est gardée pour une vraie réponse détaillée */
       try {
         const [D, EX] = await Promise.all([aiData(env, k), aiLearn(env)]), st = { open: true, next: aiNextOpen(C), waiting: true };
         const res = await aiAsk(env, aiSystem(D, !!D.client, st, C, EX), 'Discussion récente :\n' + aiHist(c.msgs || []) + '\n\nSITUATION : la demande du client attend une réponse de l\'équipe depuis ' + Math.round((now - x.at) / 60e3) + ' minutes, et personne ne lui a encore répondu. Décide toi-même si c\'est le bon moment pour lui écrire un petit mot poli pour le faire patienter (sans répéter ce qui a déjà été dit, sans promettre de délai précis). Si ce n\'est pas utile ou si cela risque de le déranger, réponds {"send": false}. Sinon {"send": true, "reply": "…", "handoff": false}.');
-        if (res.send && await aiSend(env, c.phoneId, k, res.reply)) { c.msgs = (c.msgs || []).concat([{ r: 'assistant', t: Date.now(), text: res.reply }]).slice(-14); await aiSave(env, k, c); }
+        if (res.send && await aiSend(env, c.phoneId, k, res.reply)) { c.msgs = (c.msgs || []).concat([{ r: 'assistant', t: Date.now(), text: res.reply }]).slice(-14); if (c.day !== dayK) { c.day = dayK; c.count = 0; } c.count = (c.count || 0) + 1; await aiSave(env, k, c); }
       } catch (e) {}
     }
   }
