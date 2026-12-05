@@ -2061,3 +2061,15 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .sheet-back:hover{background:var(--vert-clair)}
 .sheet-back svg{width:15px;height:15px}
 @media (max-width:520px){.sheet-back span{display:none}.sheet-back{padding:6px 8px}}
+/* Choix entre les deux sociétés (v511) : chacune avec son logo, sa couleur, son nom. Rouge : Saloum Automobile. Vert : Saloum Univers Services Groupe. */
+.co-wrap{display:flex!important;gap:8px;border:0!important;overflow:visible!important;background:none!important;flex-wrap:wrap}
+button.co-pick{flex:1 1 150px;display:flex!important;flex-direction:row!important;align-items:center;justify-content:center;gap:8px;height:auto!important;min-height:44px;padding:5px 8px!important;border-radius:9px!important;background:#fff!important;font-weight:600;font-size:13px;line-height:1.2;cursor:pointer;text-align:left}
+button.co-pick .co-lg{height:26px;width:auto;max-width:74px;object-fit:contain;background:#fff;border-radius:5px;padding:2px 4px;flex:none}
+button.co-pick .co-tx{display:block;min-width:0}
+button.co-pick .co-tx small{display:block;font-size:11px;font-weight:500;opacity:.9}
+button.co-pick .co-tx br{display:none}
+button.co-SA{border:2px solid var(--rouge)!important;color:var(--rouge-fonce)!important}
+button.co-SUNUS{border:2px solid var(--vert)!important;color:var(--vert)!important}
+button.co-SA.on,button.btn.co-SA:not(.ghost){background:var(--rouge)!important;color:#fff!important}
+button.co-SUNUS.on,button.btn.co-SUNUS:not(.ghost){background:var(--vert)!important;color:#fff!important}
+button.co-pick:not(.on):hover{filter:brightness(.97)}

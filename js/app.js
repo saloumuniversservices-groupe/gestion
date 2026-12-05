@@ -110,7 +110,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '510'; window.SU_V = APP_V;
+  var APP_V = '511'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -913,7 +913,29 @@
     [/nouveau|nouvelle|ajouter|^\s*[+➕]/i, 'plus'], [/cherch|recherch|trouver/i, 'search'], [/réessay|actualis|recharg|mettre à jour|remettre/i, 'refresh'], [/voir|ouvrir|afficher|détail|fiche|lire/i, 'eye'],
     [/command|achat|fournisseur|livr/i, 'truck'], [/factur|devis|document|relevé/i, 'doc'], [/client|personne|équipe/i, 'user'], [/produit|pièce|stock|rayon|entrepôt/i, 'box'], [/vente|vendre|panier|caisse/i, 'cart'],
     [/rendez|date|jour|agenda/i, 'cal'], [/atelier|répar|diagnos/i, 'wrench'], [/liste|tout|tous/i, 'list']];
+  /* Choisir entre les deux sociétés : chaque touche porte le logo, la couleur et le nom de sa société, sans exception
+     (demande du propriétaire, 05/12/2026). Toute touche `data-co="SA|SUNUS"` est habillée ici ; une liste déroulante qui ne propose
+     que les deux sociétés devient deux touches (la liste reste en dessous, cachée, et garde sa valeur). */
+  var CO_LG = { SA: 'img/saloum-automobile.png', SUNUS: 'img/logo-su.png' }, CO_NM = { SA: 'Saloum Automobile', SUNUS: 'Saloum Univers Services Groupe' };
+  function coDress() {
+    var l = document.querySelectorAll('select:not([data-cod])'), i, b, c;
+    for (i = 0; i < l.length; i++) { (function (se) {
+      se.setAttribute('data-cod', '1'); var o = se.options; if (o.length !== 2 || o[0].value !== 'SA' || o[1].value !== 'SUNUS') return;
+      var box = document.createElement('div'); box.className = 'seg co-wrap co-sel';
+      box.innerHTML = ['SA', 'SUNUS'].map(function (k) { return '<button type="button" data-co="' + k + '" class="' + (se.value === k ? 'on' : '') + '">' + CO_NM[k] + '</button>'; }).join('');
+      box.onclick = function (e) { var x = e.target.closest('[data-co]'); if (!x) return; e.preventDefault(); se.value = x.getAttribute('data-co'); [].forEach.call(box.children, function (y) { y.classList.toggle('on', y === x); }); se.dispatchEvent(new Event('change', { bubbles: true })); };
+      se.style.display = 'none'; se.parentNode.insertBefore(box, se.nextSibling);
+    })(l[i]); }
+    l = document.querySelectorAll('button[data-co]:not([data-paylink]):not(.co-pick)');
+    for (i = 0; i < l.length; i++) {
+      b = l[i]; c = b.getAttribute('data-co'); if (!CO_LG[c]) continue;
+      var tx = document.createElement('span'); tx.className = 'co-tx'; while (b.firstChild) tx.appendChild(b.firstChild);
+      var im = document.createElement('img'); im.className = 'co-lg'; im.alt = ''; im.src = CO_LG[c]; b.appendChild(im); b.appendChild(tx);
+      b.classList.add('co-pick'); b.classList.add('co-' + c); if (b.parentNode && b.parentNode.classList) b.parentNode.classList.add('co-wrap');
+    }
+  }
   function iconize() {
+    coDress();
     var l = document.querySelectorAll('.btn,.btn-retirer,.btn-fermer,.at-mini,.ach-mini'), i, b, t, k, j;
     for (i = 0; i < l.length; i++) {
       b = l[i]; if (b.hasAttribute('data-noic') || b.classList.contains('btn-google') || b.querySelector('svg,img')) continue;
