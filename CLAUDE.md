@@ -147,7 +147,7 @@ Un commit = une version.
   revient sur la commande, le stock ne bouge pas, les prix d'achat reviennent à ceux d'avant grâce à `bills[].prev`).
   `productsPrivate` : `cost` = dernier prix du fournisseur (comme avant), `rev` = prix de revient (frais partagés selon la valeur), `avg` = coût moyen pondéré.
   L'ancienne réception `receive()` sert encore aux achats « à recevoir » créés avant (ou par l'assistant WhatsApp).
-  Page « Commandes » (menu Achats › Commandes, `viewOrders()`, `#/achats/commandes`) : Non traitées, En cours, Reçues (`ordState()`), chaque commande
+  Page « Commandes » (menu Achats › Commandes, `viewOrders()`, `#/achats/commandes`) : Non traitées, En cours, Reçues, **Retours** (`ordState()` ; le 4e onglet montre les commandes dont une partie est repartie chez le fournisseur), chaque commande
   avec son détail, « Ouvrir et modifier » et les touches Voir, Télécharger (PDF), WhatsApp, Partager (`docBar`). L'envoi au fournisseur reste dans le logiciel
   (`ordSend()` → `notifyClient()` : le bon de commande part du numéro de l'entreprise). **Le logiciel envoie à tout le monde** (demande du propriétaire,
   05/12/2026) : numéro du Sénégal (9 chiffres) ou de l'étranger avec l'indicatif du pays (`notifyClient()` dans `app.js`, `/wa/notify` dans le relais).
