@@ -105,13 +105,14 @@
   }
   window.SU_WAMSG = { sort: sort, why: why, allowed: allowed };
 
+  var WA_NONE = '<div class="wa-none"><svg viewBox="0 0 64 64" width="84" height="84" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M54 30a21 21 0 0 1-31 18.5L10 52l4-11.5A21 21 0 1 1 54 30z"/><path d="M23 27h18M23 34h11"/></svg><b>Messages de l\'entreprise</b><span>Choisissez une discussion dans la liste pour lire et répondre.</span></div>';
   window.SU_VIEWS.wamsg = function () {
     var a = A(), esc = a.esc, C = window.SU_CLIENTS;
     if (!allowed()) { a.shell('clients', '<div class="card"><div class="empty">Cette page est réservée au gérant et aux personnes qu\'il a autorisées.</div></div>'); return; }
     a.shell('clients', '<div class="wa" id="waRoot"><div class="wa-l"><div class="wa-top"><img class="wa-logo" src="img/wa-profil-96.png" alt="" width="44" height="44"><div class="grow"><b>Messages WhatsApp</b><div class="small">Numéro de l\'entreprise · tous les messages</div></div><button class="wa-ib" id="wmR" title="Actualiser" aria-label="Actualiser"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.5L3 21l1.9-5.4A8.4 8.4 0 1 1 21 11.5z"/><path d="M8 11h8M8 14h5"/></svg></button>' + (a.S.manager ? '<button class="wa-ib wa-ai" id="wmAI" title="Assistant WhatsApp" aria-label="Assistant WhatsApp">IA</button>' : '') + '</div>' +
       '<div id="waK"></div>' +
       '<div id="waAsk"></div>' + '<div class="wa-se"><label class="search">' + a.I.search + '<input id="waQ" type="search" inputmode="search" enterkeyhint="search" placeholder="Chercher un client ou un numéro" autocomplete="off"></label></div><div class="wa-tabs" id="waT"></div><div class="wa-list" id="waL"><div class="empty">Chargement…</div></div></div>' +
-      '<div class="wa-c" id="waC"><div class="wa-none">Choisissez une discussion dans la liste.</div></div></div>');
+      '<div class="wa-c" id="waC">' + WA_NONE + '</div></div>');
     var names = {}, data = null, failed = '', canReply = allowed(), canSend = !!a.S.manager;
     var tab = 'tout', shown = 150, cur = '', q = '', dues = {}, drafts = {}, unk = {}, blocked = {};
     /* Inconnus : ceux qui écrivent sans être clients, ni du personnel, et à qui l'entreprise n'a pas écrit en premier. Le gérant seul les voit. */
@@ -121,6 +122,9 @@
     var PERS = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.5 20c1-3.6 4-5.4 7.5-5.4s6.5 1.8 7.5 5.4"/></svg>';
     /* Le rond : les initiales du client ; un petit bonhomme quand on ne connaît que son numéro. Déjà prêt à afficher. */
     var ini = function (n) { var w = String(n || '').replace(/[^A-Za-zÀ-ÿ ]/g, ' ').trim().split(/\s+/).filter(Boolean); return w.length ? esc((w[0].charAt(0) + (w[1] ? w[1].charAt(0) : w[0].charAt(1) || '')).toUpperCase()) : PERS; };
+    /* La couleur du rond : toujours la même pour un même nom (6 teintes douces), comme dans les applications de messagerie. */
+    var avc = function (n) { var s = String(n || ''), h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 997; return ' c' + (h % 6); };
+    var MOB = function () { return !!(window.matchMedia && window.matchMedia('(max-width:860px)').matches); };
     var chatOf = function (k) { var l = (data ? data.chats : []).filter(function (t) { return t.key === k; })[0]; return l || { key: k, name: '', lines: [], lastIn: 0, last: 0 }; };
     var unread = function (t) { var s = SEEN[t.key] || 0; return t.lines.filter(function (l) { return !l.me && l.t > s; }).length; };
     var tick = function (l) { return l.status === 'failed' ? '' : '<span class="wa-tk' + (l.status === 'read' ? ' rd' : '') + '" title="' + (LABEL[l.status] || ['Envoyé'])[0] + '">' + (l.status === 'sent' ? '✓' : '✓✓') + '</span>'; };
@@ -167,7 +171,7 @@
       T.innerHTML = [['tout', 'Toutes'], ['nonlu', 'Non lues' + (nU ? ' ' + nU : '')], ['echec', 'Échecs' + (nF ? ' ' + nF : '')], ['sans', 'Sans discussion'], ['contacts', 'Contacts']].concat(a.S.manager ? [['inconnus', 'Inconnus' + (nI ? ' ' + nI : '')]] : []).map(function (x) { return '<button class="chip' + (tab === x[0] ? ' on' : '') + '" data-t="' + x[0] + '">' + x[1] + '</button>'; }).join('');
       if (failed) { L.innerHTML = '<div class="empty">' + esc(failed) + '</div>'; return; }
       if (!data) { L.innerHTML = '<div class="empty">Chargement…</div>'; return; }
-      var row = function (k, n, sub, right, badge, warn) { return '<button class="wa-it' + (k === cur ? ' sel' : '') + '" data-k="' + esc(k) + '"><span class="wa-av">' + ini(n) + '</span><span class="wa-g"><b>' + esc(n) + '</b><span class="wa-p' + (warn ? ' bad' : '') + '">' + sub + '</span></span><span class="wa-r">' + esc(right || '') + (badge ? '<i>' + badge + '</i>' : '') + '</span></button>'; };
+      var row = function (k, n, sub, right, badge, warn) { return '<button class="wa-it' + (k === cur ? ' sel' : '') + '" data-k="' + esc(k) + '"><span class="wa-av' + avc(n) + '">' + ini(n) + '</span><span class="wa-g"><b>' + esc(n) + '</b><span class="wa-p' + (warn ? ' bad' : '') + '">' + sub + '</span></span><span class="wa-r">' + esc(right || '') + (badge ? '<i>' + badge + '</i>' : '') + '</span></button>'; };
       /* Tous les clients s'affichent (demande du propriétaire, 04/12/2026) : d'abord les discussions, puis les clients sans discussion.
          Filtres : Toutes, Non lues, Échecs, Sans discussion, Contacts, Inconnus. Les longues listes s'affichent par morceaux (Afficher plus). */
       var withChat = {}; every.forEach(function (t) { withChat[t.key] = 1; });
@@ -191,14 +195,14 @@
     var aiW = {};
     var drawChat = function (keep) {
       var el = document.getElementById('waC'), root = document.getElementById('waRoot'); if (!el) return;
-      root.classList.toggle('open', !!cur);
-      if (!cur) { el.innerHTML = '<div class="wa-none">Choisissez une discussion dans la liste.</div>'; return; }
+      root.classList.toggle('open', !!cur && !closing);
+      if (!cur) { el.innerHTML = WA_NONE; delete el.dataset.k; delete el.dataset.sig; return; }
       var old = el.querySelector('#waTx'), wasTyping = !!old && document.activeElement === old; if (old) drafts[cur] = old.value;
-      var T = chatOf(cur), n = nameOf(cur, T.name), known = !!names[cur], open = T.lastIn && Date.now() - T.lastIn < 24 * 3600e3, due = dues[cur] || 0, last = '';
+      var T = chatOf(cur), n = nameOf(cur, T.name), known = !!names[cur], open = T.lastIn && Date.now() - T.lastIn < 24 * 3600e3, due = dues[cur] || 0, last = '', prev = null;
       var body = T.lines.map(function (l) {
         var d = dayLab(l.t), sep = d !== last ? '<div class="wa-day">' + esc(d) + '</div>' : ''; last = d;
-        var w = l.me ? who(l) : '';
-        return sep + '<div class="wa-b ' + (l.me ? 'out' : 'in') + (l.me && l.status === 'failed' ? ' ko' : '') + '">' + (w ? '<div class="wa-w">' + esc(w) + '</div>' : '') + mediaBtn(l) + (mediaBtn(l) && !l.text ? '' : '<div class="wa-x' + (l.text ? '' : ' it') + '">' + esc(kind(l)) + '</div>') + '<div class="wa-h">' + esc(hour(l.t)) + (l.me ? ' ' + tick(l) : '') + '</div>' + (l.me && l.status === 'failed' ? '<div class="wa-e">Non parti : ' + esc(why(l.err)) + '</div>' : '') + '</div>';
+        var w = l.me ? who(l) : '', nx = !sep && prev === !!l.me; prev = !!l.me;
+        return sep + '<div class="wa-b ' + (l.me ? 'out' : 'in') + (nx ? ' nx' : '') + (l.me && l.status === 'failed' ? ' ko' : '') + '">' + (w ? '<div class="wa-w">' + esc(w) + '</div>' : '') + mediaBtn(l) + (mediaBtn(l) && !l.text ? '' : '<div class="wa-x' + (l.text ? '' : ' it') + '">' + esc(kind(l)) + '</div>') + '<div class="wa-h">' + esc(hour(l.t)) + (l.me ? ' ' + tick(l) : '') + '</div>' + (l.me && l.status === 'failed' ? '<div class="wa-e">Non parti : ' + esc(why(l.err)) + '</div>' : '') + '</div>';
       }).join('') || '<div class="wa-day">Aucun message avec ce client pour le moment.</div>';
       var quick = (known ? '<a class="chip" href="#/clients/' + encodeURIComponent(cur) + '">Fiche du client</a>' : '') + (canSend && due > 0 && /^221\d{9}$/.test(cur) ? '<button class="chip" id="waRem">Rappel de solde</button>' : '') + (known && /^221\d{9}$/.test(cur) ? '<button class="chip" id="waSt" title="Voir le relevé de compte en PDF ; le bouton WhatsApp de l\'aperçu l\'envoie au client">Relevé de compte</button>' : '') + (a.can(['atelier']) ? '<a class="chip" href="#/atelier/rdv">Rendez-vous</a>' : '') + '<a class="chip" href="tel:+' + esc(cur.replace(/\D/g, '')) + '">Appeler</a>';
       var foot = '<div class="wa-q">' + quick + '</div>' + (!canReply ? '<div class="wa-lock">Vous pouvez lire les messages. Seul le gérant et les personnes qu\'il a choisies peuvent répondre.</div>'
@@ -207,11 +211,11 @@
       /* La discussion ne redescend plus toute seule (demande du propriétaire, 04/12/2026) : à chaque actualisation (toutes les quelques secondes),
          si rien n'a changé on ne touche à rien ; si un message arrive, on garde l'endroit où on lit, et on ne descend en bas que si on y était déjà. */
       var M0 = el.querySelector('#waM'), same = !!M0 && el.dataset.k === cur, top0 = M0 ? M0.scrollTop : 0, atEnd = !M0 || M0.scrollHeight - M0.scrollTop - M0.clientHeight < 60;
-      var html = '<div class="wa-ch"><button class="wa-ib" id="waBk" aria-label="Retour à la liste"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="wa-av">' + ini(n) + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(n) + '</b><div class="small muted">' + esc(C.prettyPhone(cur)) + (due ? ' · doit ' + a.fmt(due) + ' F' : '') + '</div></div></div>' + (unk[cur] && a.S.manager ? '<div class="wa-unk"><div>' + (blocked[cur] ? 'Ce numéro est bloqué : il ne peut plus écrire à l\'entreprise.' : 'Ce numéro n\'est pas un client enregistré. Vous seul voyez ses messages.') + '</div><div class="row" style="gap:6px;flex-wrap:wrap">' + (blocked[cur] ? '<button class="btn sm ghost" id="waUb">Débloquer</button>' : '<button class="btn sm" id="waReg">Enregistrer comme client</button><button class="btn sm danger" id="waBl">Bloquer</button>') + '</div></div>' : '') + '<div class="wa-m" id="waM">' + body + '</div>' + foot;
+      var html = '<div class="wa-ch"><button class="wa-ib" id="waBk" aria-label="Retour à la liste"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="wa-av' + avc(n) + '">' + ini(n) + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(n) + '</b><div class="small muted">' + esc(C.prettyPhone(cur)) + (due ? ' · doit ' + a.fmt(due) + ' F' : '') + '</div></div></div>' + (unk[cur] && a.S.manager ? '<div class="wa-unk"><div>' + (blocked[cur] ? 'Ce numéro est bloqué : il ne peut plus écrire à l\'entreprise.' : 'Ce numéro n\'est pas un client enregistré. Vous seul voyez ses messages.') + '</div><div class="row" style="gap:6px;flex-wrap:wrap">' + (blocked[cur] ? '<button class="btn sm ghost" id="waUb">Débloquer</button>' : '<button class="btn sm" id="waReg">Enregistrer comme client</button><button class="btn sm danger" id="waBl">Bloquer</button>') + '</div></div>' : '') + '<div class="wa-m" id="waM">' + body + '</div>' + foot;
       if (same && el.dataset.sig === html) return;
       el.innerHTML = html; el.dataset.sig = html; el.dataset.k = cur;
       var M = el.querySelector('#waM'); if (M) { if (same && (keep || !atEnd)) M.scrollTop = top0; else M.scrollTop = M.scrollHeight; }
-      el.querySelector('#waBk').onclick = function () { if (pushed) history.back(); else { cur = ''; drawChat(); drawList(); } };
+      el.querySelector('#waBk').onclick = closeChat;
       var tx = el.querySelector('#waTx'), go = el.querySelector('#waGo');
       /* Ce que l'assistant a préparé : la demande qui attend, son résumé, et une réponse proposée à reprendre. */
       var sg = el.querySelector('#waSg'), showSg = function (k, w) {
@@ -335,10 +339,46 @@
       }).catch(function () { a.toast('Impossible de préparer le micro. Vérifiez la connexion.'); });
     };
     /* Sur téléphone, la touche Retour du téléphone ferme la discussion et revient à la liste (au lieu de quitter la page). */
-    var pushed = false, myRoot = document.getElementById('waRoot'), onPop = function () { if (!myRoot || !myRoot.isConnected) { window.removeEventListener('popstate', onPop); return; } if (pushed) { pushed = false; cur = ''; drawChat(); drawList(); } };
+    var pushed = false, myRoot = document.getElementById('waRoot'), onPop = function () { if (!myRoot || !myRoot.isConnected) { window.removeEventListener('popstate', onPop); return; } if (pushed) { pushed = false; if (cur) lastKey = cur; var r0 = document.getElementById('waRoot'), fin = function () { closing = 0; cur = ''; drawChat(); drawList(); }; if (r0 && MOB() && r0.classList.contains('open')) { r0.classList.remove('open'); clearTimeout(closing); closing = setTimeout(fin, 230); } else fin(); } };
     window.addEventListener('popstate', onPop);
     var reopen = history.state && history.state.waChat; if (reopen) { pushed = true; cur = String(reopen); }
-    var openChat = function (k) { if (!pushed && window.matchMedia && window.matchMedia('(max-width:860px)').matches) { try { if (window.SU_KEEP) window.SU_KEEP(); history.pushState({ waChat: k }, ''); pushed = true; } catch (e) {} } cur = k; var t = chatOf(k); if (t.lastIn) { SEEN[k] = Math.max(SEEN[k] || 0, t.lastIn); saveSeen(); } drawChat(); drawList(); };
+    /* Sur téléphone, la discussion glisse : elle sort vers la droite, puis la liste revient (comme dans une application de messagerie). */
+    var lastKey = '', closing = 0;
+    var closeChat = function () {
+      var root = document.getElementById('waRoot'), end = function () { closing = 0; if (pushed) history.back(); else { cur = ''; drawChat(); drawList(); } };
+      if (cur) lastKey = cur;
+      if (root && MOB() && root.classList.contains('open')) { root.classList.remove('open'); clearTimeout(closing); closing = setTimeout(end, 230); } else end();
+    };
+    /* Le geste du doigt, sur téléphone : de gauche à droite dans une discussion, on revient à la liste (la page suit le doigt) ;
+       de droite à gauche sur la liste, on rouvre la dernière discussion. Les zones qui défilent déjà de côté gardent leur geste. */
+    (function () {
+      var root = myRoot; if (!root) return;
+      var x0 = 0, y0 = 0, dx = 0, t0 = 0, w = 1, ok = false, horiz = null, wasOpen = false;
+      var panes = function () { return [root.querySelector('.wa-l'), root.querySelector('.wa-c')]; };
+      var sideScroll = function (n) { for (; n && n !== root; n = n.parentElement) { if (n.scrollWidth > n.clientWidth + 2) { var ox = getComputedStyle(n).overflowX; if (ox === 'auto' || ox === 'scroll') return true; } } return false; };
+      var put = function (v) { panes().forEach(function (p) { if (p) p.style.transform = v; }); };
+      root.addEventListener('touchstart', function (e) {
+        var t = e.target; ok = MOB() && e.touches.length === 1 && !closing && !t.closest('textarea,input,select,audio,.wa-tabs,.wa-q,.sheet') && !sideScroll(t);
+        x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; t0 = Date.now(); w = root.clientWidth || 1; horiz = null; wasOpen = root.classList.contains('open');
+      }, { passive: true });
+      root.addEventListener('touchmove', function (e) {
+        if (!ok) return; var p = e.touches[0]; dx = p.clientX - x0; var dy = p.clientY - y0;
+        if (horiz === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) { horiz = Math.abs(dx) > Math.abs(dy) * 1.4; if (!horiz) ok = false; }
+        if (!horiz || !wasOpen) return; /* la liste ne bouge pas sous le doigt : on ouvre seulement à la fin du geste */
+        root.classList.add('drag'); put('translateX(' + (-w + Math.max(0, Math.min(w, dx))) + 'px)');
+      }, { passive: true });
+      var end = function () {
+        if (!ok || !horiz) { ok = false; return; } ok = false;
+        var fast = Math.abs(dx) > 40 && Date.now() - t0 < 300, far = Math.abs(dx) > w * 0.3;
+        root.classList.remove('drag'); put('');
+        if (wasOpen && dx > 0 && (far || fast)) closeChat();
+        else if (!wasOpen && dx < 0 && (far || fast) && (lastKey || firstKey())) openChat(lastKey || firstKey());
+      };
+      root.addEventListener('touchend', end, { passive: true });
+      root.addEventListener('touchcancel', function () { ok = false; root.classList.remove('drag'); put(''); }, { passive: true });
+    })();
+    var firstKey = function () { var b = document.querySelector('#waL .wa-it[data-k]'); return b ? b.dataset.k : ''; };
+    var openChat = function (k) { if (!pushed && window.matchMedia && window.matchMedia('(max-width:860px)').matches) { try { if (window.SU_KEEP) window.SU_KEEP(); history.pushState({ waChat: k }, ''); pushed = true; } catch (e) {} } cur = k; lastKey = k; var t = chatOf(k); if (t.lastIn) { SEEN[k] = Math.max(SEEN[k] || 0, t.lastIn); saveSeen(); } drawChat(); drawList(); };
     var load = function (quiet) {
       if (!quiet) { failed = ''; data = null; drawList(); }
       C.waCall('/wa/log').then(function (r) { canReply = !!r.reply; failed = ''; data = sort(r.items); setTimeout(drawAsks, 0); unk = {}; (r.unknown || []).forEach(function (n) { if (!names[n]) unk[n] = 1; }); if (cur) { var t = chatOf(cur); if (t.lastIn) { SEEN[cur] = Math.max(SEEN[cur] || 0, t.lastIn); saveSeen(); } } drawList(); if (!document.getElementById('waRoot')) return; drawChat(quiet && !!document.getElementById('waTx') && document.activeElement === document.getElementById('waTx')); })

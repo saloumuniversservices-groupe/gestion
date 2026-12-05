@@ -1677,3 +1677,54 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .wa-sep{position:sticky;top:0;z-index:1;background:#f1f5ee;color:var(--gris);font-size:12.5px;font-weight:700;padding:6px 14px;border-bottom:1px solid var(--trait2)}
 .wa-list #moreBtn{margin:10px 12px;width:calc(100% - 24px)}
 @media (max-width:860px){.wa:not(.btn){height:calc(100dvh - 90px)}}
+
+
+/* ===== Messages : une vraie application de messagerie, sur ordinateur comme sur téléphone (demande du propriétaire, 05/12/2026) =====
+   Les couleurs restent celles du logiciel. Sur téléphone, la liste et la discussion glissent de côté et suivent le doigt. */
+.wa:not(.btn){grid-template-columns:minmax(300px,400px) 1fr;border-radius:16px;box-shadow:0 10px 30px rgba(20,60,30,.10)}
+.wa-top{min-height:62px;padding:10px 14px;background:linear-gradient(135deg,var(--vert),#17733e)}
+.wa-se .search{background:#f1f5ee;border-color:transparent}
+.wa-list,.wa-m{scrollbar-width:thin;scrollbar-color:#b7c8ad transparent}
+.wa-it{padding:10px 14px;border-bottom:0;position:relative}
+.wa-it::after{content:"";position:absolute;left:74px;right:0;bottom:0;height:1px;background:var(--trait2)}
+.wa-it.sel{background:#e7f1e1}
+.wa-av{width:48px;height:48px;font-size:17px}
+.wa-av.c1{background:#dbe9f7;color:#1c5a92}.wa-av.c2{background:#f7e6d3;color:#8a4b00}.wa-av.c3{background:#eadcf5;color:#5c2d91}.wa-av.c4{background:#d6efe9;color:#0f6b5c}.wa-av.c5{background:#f8dfe3;color:#9a2940}
+.wa-g b{font-size:16.5px}
+.wa-r i{min-width:22px;height:22px;line-height:20px;border-radius:11px}
+/* La discussion : un fond doux à petits points, des bulles avec une pointe, l'heure discrète. */
+.wa-c{background-color:#e7eee1;background-image:radial-gradient(rgba(31,99,48,.075) 1.3px,transparent 1.7px),radial-gradient(rgba(31,99,48,.05) 1.3px,transparent 1.7px);background-size:26px 26px;background-position:0 0,13px 13px}
+.wa-ch{background:#fff;min-height:62px;padding:8px 14px;border-bottom:0;box-shadow:0 1px 0 var(--trait),0 2px 6px rgba(0,0,0,.04);position:relative;z-index:1}
+.wa-m{padding:12px 6% 10px;gap:0}
+.wa-b{position:relative;max-width:min(66%,620px);padding:7px 10px 5px;border-radius:12px;box-shadow:0 1px 1.5px rgba(0,0,0,.12);margin-top:8px}
+.wa-b.nx{margin-top:3px}
+.wa-b.in,.wa-b.out{border-radius:12px}
+.wa-b.in:not(.nx){border-top-left-radius:2px}.wa-b.out:not(.nx){border-top-right-radius:2px}
+.wa-b:not(.nx)::before{content:"";position:absolute;top:0;width:0;height:0;border-top:9px solid #fff}
+.wa-b.in:not(.nx)::before{left:-7px;border-left:8px solid transparent}
+.wa-b.out:not(.nx)::before{right:-7px;border-top-color:#d5ecca;border-right:8px solid transparent}
+.wa-b.out.ko:not(.nx)::before{border-top-color:#fbe6e3}
+.wa-h{font-size:11.5px;color:#66705f;margin-top:1px}
+.wa-day{background:#fff;color:#4a5745;box-shadow:0 1px 1.5px rgba(0,0,0,.10);border-radius:9px;padding:5px 12px;margin:12px 0 4px}
+.wa-q{background:transparent;border-top:0;padding:6px 12px 4px}
+.wa-q .chip{background:#fff;box-shadow:0 1px 1.5px rgba(0,0,0,.10);border-color:transparent}
+.wa-in{background:transparent;padding:4px 10px 10px;gap:8px}
+.wa-in .input{border:0;box-shadow:0 1px 2px rgba(0,0,0,.14);padding:11px 16px;font-size:16px;background:#fff}
+.wa-send{width:48px;height:48px;box-shadow:0 1px 2px rgba(0,0,0,.18)}
+.wa-lock{margin:6px 10px 10px;border-radius:12px;box-shadow:0 1px 1.5px rgba(0,0,0,.08)}
+.wa-none{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:360px;color:#5a6a54}
+.wa-none svg{color:#9db592}.wa-none b{font-size:20px;color:#2f4a2a}.wa-none span{font-size:15px;line-height:1.4}
+@media (max-width:860px){
+  /* Téléphone : toute la largeur de l'écran, et deux pages côte à côte (la liste, la discussion) qui glissent. */
+  .wa:not(.btn){display:flex;height:calc(100dvh - 78px);min-height:0;margin:-12px -16px -40px;border:0;border-radius:0;box-shadow:none}
+  .wa .wa-l,.wa .wa-c,.wa.open .wa-l,.wa.open .wa-c{display:flex;flex:0 0 100%;max-width:100%;transition:transform .24s cubic-bezier(.2,.8,.2,1);will-change:transform}
+  .wa.open .wa-l,.wa.open .wa-c{transform:translateX(-100%)}
+  .wa.drag .wa-l,.wa.drag .wa-c{transition:none}
+  .wa-l{border-right:0}
+  .wa-m{padding:10px 12px 8px}
+  .wa-b{max-width:84%}
+  .wa-ch{padding:6px 8px 6px 4px}
+  .wa-av{width:44px;height:44px;font-size:16px}
+  .wa-it::after{left:68px}
+}
+@media (prefers-reduced-motion:reduce){.wa .wa-l,.wa .wa-c{transition:none!important}}
