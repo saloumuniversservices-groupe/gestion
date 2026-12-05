@@ -706,7 +706,7 @@ async function autoQueue(env, W) {
       /* Ses prêts (relevé) ; s'il n'est pas client, ses rappels sont notés sur ses prêts et pas dans la liste des clients. */
       loans: open.filter(s => s.loan).map(s => ({ id: s.loan.id, co: s.company === 'SUNUS' ? 'SUNUS' : 'SA', no: s.no, d: dayMs(s.loan.date), due: s.loan.dueDate || '', reason: String(s.loan.reason || '').slice(0, 80), m: s.total, before: +s.loan.startPaid || 0, pays: s.lp.map(p => [dayMs(p.date), p.mode || '', +p.amount || 0]), r: s.left })),
       loanOnly: !cl[k] && !(src[k] || []).length };
-  }).filter(c => (W.scope === 'tous' || (W.scope === 'retard' ? c.late > 30 : c.late >= (+W.lateDays || 10))) && remindOk(W, c, now)).sort((x, y) => y.due - x.due);
+  }).filter(c => W.all || ((W.scope === 'tous' || (W.scope === 'retard' ? c.late > 30 : c.late >= (+W.lateDays || 10))) && remindOk(W, c, now))).sort((x, y) => y.due - x.due);
   out.noNum = { clients: Object.keys(noNum.cl).length, n: noNum.n, due: Math.round(noNum.due) };
   out.bank = bank.sort((x, y) => x.next - y.next);
   return out;
@@ -988,6 +988,11 @@ async function waRoutes(req, env, url, origin) {
       // Lecture seule, pour vérifier la configuration chez Meta (jamais d'écriture ici).
       const p = String(url.searchParams.get('path') || ''); if (!/^[A-Za-z0-9_\/?=&,.{}()-]{1,300}$/.test(p) || /access_token/i.test(p)) return out({ error: 'chemin' }, 400, origin);
       const r = await g(p); return out(r.data, r.ok ? 200 : 502, origin);
+    }
+    if (req.method === 'POST' && url.pathname === '/wa/setup/boss-essai') {
+      const C = await aiConf(), trace = []; let reply = '', err = '';
+      try { reply = await aiBossAgent(env, C, clean(b.text, 600), [], false, (Array.isArray(b.chat) ? b.chat : []).slice(-12).map(x => ({ r: x.r === 'M' ? 'M' : 'A', text: String(x.text || '').slice(0, 700) })).concat([{ r: 'M', text: '' }]), trace); } catch (e) { err = String(e && e.message || e).slice(0, 300); }
+      return out({ reply, outils: trace, error: err || undefined }, 200, origin);
     }
     if (url.pathname === '/wa/setup/lecons') { const Ls = await aiConv(env, '_lecons'); return out({ day: Ls.day || '', at: Ls.at || 0, lecons: Ls.l || [] }, 200, origin); }
     if (url.pathname === '/wa/setup/sig') { const o = await env.MEDIA.get('wa-log/_signature.json'); return out({ cle: !!env.META_SECRET, strict: env.META_STRICT === '1', compte: o ? await o.json() : null }, 200, origin); }
@@ -1740,7 +1745,7 @@ async function aiHandle(env, m, phoneId) {
     let stSent = 0;
     if (res.doc && /^(facture|releve)$/.test(res.doc) && D && D.due && D.due.length && /^221\d{9}$/.test(n)) {
       try {
-        const W = waConf(await fsGet('settings/options', await saToken(env))), q = await autoQueue(env, Object.assign({}, W, { scope: 'tous', maxWeek: 99, skip: 0 })), cq = q.find(x => x.key === n);
+        const W = waConf(await fsGet('settings/options', await saToken(env))), q = await autoQueue(env, Object.assign({}, W, { scope: 'tous', all: true })), cq = q.find(x => x.key === n);
         if (cq) { let pay = null; try { const tk = await saToken(env), sh = await fsGet('settings/shop', tk), pv = sh && sh.pay ? fsVal(sh.pay) : {}; pay = { wave: (pv.wave && pv.wave.number) || '', om: pv.om && pv.om.number }; } catch (e) {}
           stSent = await sendStatements(env, phoneId, cq, clean(cq.name, 60) || c.name || 'cher client', contact(W.reply), pay); }
       } catch (e) {}
@@ -2263,7 +2268,7 @@ async function aiTaskNew(env, C, t) {
   T.l[t.id] = t; const ids = Object.keys(T.l).map(Number).sort((a, b) => a - b); ids.slice(0, Math.max(0, ids.length - 60)).forEach(i => delete T.l[i]);
   /* Ce qui peut attendre (commandes, relances, suivis, rappels) part en paquet 3 fois par jour ; ce qui concerne un client qui attend, ou l'urgent, part tout de suite. */
   t.batch = AI_BATCH.indexOf(t.kind) >= 0 && !/^URGENT/.test(t.title) && !t.asked; delete t.asked;
-  if (!t.batch && aiOpen(C)) t.shown = await aiToBoss(env, C, T, aiTaskText(t)); t.later = !t.shown; if (t.shown) { T.focus = t.id; T.focusAt = t.shownAt = Date.now(); }
+  if (!t.batch && !C.hold && aiOpen(C)) t.shown = await aiToBoss(env, C, T, aiTaskText(t)); t.later = !t.shown; if (t.shown) { T.focus = t.id; T.focusAt = t.shownAt = Date.now(); }
   await aiSave(env, '_taches', T); return t.id;
 }
 /* Faire la tâche après le « OK » de Mandiaye. */
@@ -2308,6 +2313,15 @@ async function aiTaskDo(env, C, T, t) {
     const text = 'C\'est confirmé : nous vous attendons ' + aiDay(Date.parse(p.date + 'T12:00:00Z')) + ' à ' + p.time.replace(':00', ' h') + ' à l\'atelier' + (p.motif ? ', pour ' + p.motif : '') + '.\nAdresse : ' + AI_ADDR + '.\nMandiaye, Saloum Automobile';
     let sent = ''; if (Date.now() - lastIn < 23.5 * 3600e3 && await aiSend(env, c.phoneId || T.phoneId, p.to, text)) { sent = ' et confirmé au client'; await aiHuman(env, p.to, text); } else sent = '. Le client n\'a pas écrit depuis 24 heures : confirmez-le-lui depuis le logiciel (Atelier, Rendez-vous)';
     return 'Enregistré : rendez-vous ' + aiDay(Date.parse(p.date + 'T12:00:00Z')) + ' à ' + p.time + sent + '.';
+  }
+  if (t.kind === 'releve') {
+    const W = waConf(await fsGet('settings/options', await saToken(CUR_ENV))), phoneId = String(W.phoneId || T.phoneId || '').replace(/\D/g, '');
+    const q = await autoQueue(env, Object.assign({}, W, { scope: 'tous', all: true })), c = q.find(x => x.key === t.payload.key);
+    if (!c) return 'Fait : ce client ne doit plus rien, il n\'y a pas de relevé à envoyer.';
+    let pay = null; try { const tk = await saToken(env), sh = await fsGet('settings/shop', tk), pv = sh && sh.pay ? fsVal(sh.pay) : {}; pay = { wave: (pv.wave && pv.wave.number) || '', om: pv.om && pv.om.number }; } catch (e) {}
+    let n = 0; try { n = await sendStatements(env, phoneId, c, clean(c.name, 60) || 'cher client', contact(W.reply), pay); } catch (e) { n = 0; }
+    if (!n) return 'L\'envoi du relevé n\'a pas marché. Réessayez avec « oui », ou envoyez-le depuis la fiche du client dans le logiciel.';
+    return 'Envoyé : relevé de compte à ' + c.name + ' (' + n + ' PDF, reste ' + fmtF(c.due) + ' F).';
   }
   if (t.kind === 'doc') return 'Fait : noté comme envoyé.';
   if (t.kind === 'conteste') return 'Noté comme vu. Les relances restent arrêtées pour ce client : reprenez-les depuis sa fiche dans le logiciel quand tout est vérifié.';
@@ -2385,19 +2399,163 @@ async function aiTaskFix(env, C, T, t, fix) {
 }
 function aiTaskName(t) { return String(t.title || '').replace(/^URGENT – /, '').replace(/ \(mis à jour\)$/, ''); }
 const AI_BOSSI = { name: 'comprendre', description: 'Ce que veut Mandiaye.', input_schema: { type: 'object', properties: {
-  action: { type: 'string', enum: ['valider', 'annuler', 'corriger', 'liste', 'ecrire_fournisseur', 'nouvelle_demande', 'parler'] },
+  action: { type: 'string', enum: ['valider', 'annuler', 'corriger', 'liste', 'ecrire_fournisseur', 'nouvelle_demande', 'donnees', 'parler'] },
   tache: { type: 'integer', description: 'numéro de la tâche visée, 0 si aucune' },
   sur: { type: 'boolean', description: 'true SEULEMENT si le message ou la discussion désigne clairement une seule tâche' },
   correction: { type: 'string', description: 'pour corriger : le changement demandé, en clair' },
   fournisseur: { type: 'string', description: 'pour ecrire_fournisseur : le nom du fournisseur ou du client, ou le numéro, tel que Mandiaye l\'a dit' },
   message: { type: 'string', description: 'pour ecrire_fournisseur : ce que Mandiaye veut lui dire, en français' },
   reponse: { type: 'string', description: 'pour parler : ta réponse courte et naturelle à Mandiaye' } }, required: ['action', 'tache', 'sur'] } };
+/* ---------- Mandiaye parle à l'assistant comme à un collègue (demande du propriétaire, 05/12/2026) ----------
+   Il pose une question ou donne un ordre en quelques mots (français, wolof, mélange) : l'assistant cherche lui-même dans les vraies données
+   du logiciel (clients, comptes, créances, ventes, pièces, réparations, rendez-vous) et ne dit que ce qu'il y trouve.
+   Ce qui part vers un client (relevé, rappel, message) est préparé puis montré : rien ne part sans son « oui ».
+   Ce qui reste dans la maison (pause ou reprise des rappels d'un client) est fait tout de suite, par écrit seulement, et noté au journal. */
+async function aiLoop(env, sys, content, tools, run, turns, trace) {
+  const msgs = [{ role: 'user', content }];
+  for (let i = 0; i < (turns || 6); i++) {
+    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: AI_MODEL, max_tokens: 1200, system: sys, messages: msgs, tools }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error('claude ' + r.status + ' ' + ((j.error && j.error.message) || ''));
+    const uses = (j.content || []).filter(c => c.type === 'tool_use'), said = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
+    if (j.stop_reason !== 'tool_use' || !uses.length) return said;
+    msgs.push({ role: 'assistant', content: j.content });
+    const res = [];
+    for (const u of uses) { let o; try { o = await run(u.name, u.input || {}); } catch (e) { o = { erreur: 'outil en panne : ' + String(e && e.message || e).slice(0, 160) }; } if (trace) trace.push({ outil: u.name, demande: u.input, resultat: JSON.stringify(o).slice(0, 500) }); res.push({ type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(o).slice(0, 7000) }); }
+    msgs.push({ role: 'user', content: res });
+  }
+  return '';
+}
+/* Tous les clients (avec ceux de l'ancien logiciel sans téléphone), gardés 30 minutes. */
+async function bossClients(env) {
+  const K = await aiConv(env, '_clientsTous'); if (K.at && Date.now() - K.at < 1800e3 && Array.isArray(K.l)) return K.l;
+  const l = (await fsQuery(await saToken(env), 'clients', ['name', 'firstName', 'lastName', 'phone', 'waPhone'])).map(x => ({ id: x.id, name: ([x.firstName, x.lastName].filter(Boolean).join(' ') || x.name || '').slice(0, 80), tel: /^\d{11,15}$/.test(x.id) ? x.id : keyOfPhone(x.waPhone || x.phone || '') })).filter(x => x.name);
+  await aiSave(env, '_clientsTous', { at: Date.now(), l }); return l;
+}
+/* Distance entre deux mots (fautes de frappe : « Nguiran » / « Nguirane »). */
+function bossDist(a, b) { if (Math.abs(a.length - b.length) > 2) return 9; let p = []; for (let j = 0; j <= b.length; j++) p[j] = j; for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length]; }
+/* Chercher un client : par numéro (même partiel), par nom (tous les mots), sinon par nom approchant. */
+function bossFind(list, q) {
+  const dg = String(q || '').replace(/\D/g, ''), ws = aiNorm(q).split(' ').filter(w => w.length > 1 && !/^(mr|mme|m|monsieur|madame|le|la|de|du|client)$/.test(w));
+  if (dg.length >= 6) { const t9 = dg.slice(-9), h = list.filter(x => x.id.indexOf(dg) >= 0 || (x.tel && (x.tel.indexOf(dg) >= 0 || x.tel.slice(-9) === t9))); if (h.length) return { exact: true, l: h.slice(0, 8) }; }
+  if (!ws.length) return { exact: false, l: [] };
+  const sc = list.map(x => { const nw = aiNorm(x.name).split(' '); let s = 0, all = true; ws.forEach(w => { if (nw.indexOf(w) >= 0) s += 3; else if (nw.some(n => n.indexOf(w) >= 0 || (w.length >= 4 && w.indexOf(n) >= 0 && n.length >= 4))) s += 2; else if (w.length >= 4 && nw.some(n => bossDist(n, w) <= (w.length >= 7 ? 2 : 1))) s += 1; else all = false; }); return { x, s, all }; });
+  const full = sc.filter(o => o.all).sort((a, b) => b.s - a.s || a.x.name.length - b.x.name.length);
+  if (full.length) return { exact: true, l: full.slice(0, 8).map(o => o.x) };
+  return { exact: false, l: sc.filter(o => o.s > 0).sort((a, b) => b.s - a.s).slice(0, 6).map(o => o.x) };
+}
+const BOSS_TOOLS = [
+  { name: 'chercher_client', description: 'Cherche un client par son nom (même approximatif), son numéro de téléphone ou une partie du numéro. Donne pour chacun : nom, téléphone, ce qu\'il reste à payer. À utiliser dès que Mandiaye cite un client.', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'le nom ou le numéro, tel que Mandiaye l\'a dit' } }, required: ['texte'] } },
+  { name: 'compte_client', description: 'Tout sur UN client trouvé avec chercher_client : ses factures pas encore payées (numéro, date, société, articles, montant, déjà payé, reste), le total à payer, ses véhicules, ses réparations en cours, ses rendez-vous, ses rappels (combien, le dernier, en pause ou arrêtés).', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' } }, required: ['id'] } },
+  { name: 'creances', description: 'L\'argent que les clients doivent à l\'entreprise : total, nombre de clients, les plus gros montants avec le retard en jours, et les clients sans numéro WhatsApp.', input_schema: { type: 'object', properties: {} } },
+  { name: 'ventes', description: 'Les ventes d\'une journée : nombre, total, par moyen de paiement, à crédit, annulées, la liste ; les paiements reçus ce jour-là sur d\'anciennes factures ; les dépenses du jour.', input_schema: { type: 'object', properties: { jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } } } },
+  { name: 'chercher_piece', description: 'Cherche une pièce ou un produit dans le stock : nom, référence, prix de vente, quantité en stock (par lieu).', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'nom, mots-clés ou référence' } }, required: ['texte'] } },
+  { name: 'reparations', description: 'Les véhicules en ce moment à l\'atelier : numéro de la fiche, client, véhicule, étape actuelle, date d\'entrée.', input_schema: { type: 'object', properties: {} } },
+  { name: 'rendez_vous', description: 'Les rendez-vous de l\'atelier d\'une journée.', input_schema: { type: 'object', properties: { jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } } } },
+  { name: 'preparer_releve', description: 'Prépare l\'envoi du relevé de compte en PDF à un client (sur son WhatsApp). La fiche est montrée à Mandiaye et le relevé part quand il écrit « oui ».', input_schema: { type: 'object', properties: { telephone: { type: 'string', description: 'le téléphone du client donné par chercher_client' } }, required: ['telephone'] } },
+  { name: 'preparer_rappel', description: 'Prépare l\'envoi d\'un rappel de solde (message amical) à un client qui doit de l\'argent. Part quand Mandiaye écrit « oui ».', input_schema: { type: 'object', properties: { telephone: { type: 'string' } }, required: ['telephone'] } },
+  { name: 'ecrire_message', description: 'Prépare un message que Mandiaye veut faire passer à un client ou à un fournisseur (son texte est mis au propre). Part quand il écrit « oui ».', input_schema: { type: 'object', properties: { destinataire: { type: 'string', description: 'nom du client ou du fournisseur, ou numéro' }, message: { type: 'string', description: 'ce que Mandiaye veut dire, en français' } }, required: ['destinataire', 'message'] } },
+  { name: 'pause_rappels', description: 'Met en pause les rappels automatiques d\'UN client pendant un nombre de jours (ex. « il paie dans 20 jours » → 21). Fait tout de suite.', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, jours: { type: 'integer', description: 'nombre de jours de pause, de 1 à 180' }, note: { type: 'string', description: 'la raison, en quelques mots' } }, required: ['id', 'jours'] } },
+  { name: 'reprendre_rappels', description: 'Reprend les rappels automatiques d\'UN client (enlève la pause, et l\'arrêt après une contestation). Fait tout de suite.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } }
+];
+const bossDay = j => /^\d{4}-\d{2}-\d{2}$/.test(String(j || '')) ? j : new Date().toISOString().slice(0, 10);
+async function aiBossAgent(env, C, txt, wait, voice, chat, dry) {
+  /* dry : essai à blanc (page de réglage, propriétaires seulement) : les outils lisent les vraies données mais rien n'est préparé, écrit ni envoyé. */
+  const C2 = Object.assign({}, C, { hold: true }), tok = await saToken(env), P = FS.replace('https://firestore.googleapis.com/v1/', '');
+  const WA = async () => waConf(await fsGet('settings/options', await saToken(CUR_ENV)));
+  let queue = null; const Q = async () => queue || (queue = await autoQueue(env, Object.assign({}, await WA(), { scope: 'tous', all: true })));
+  const log = async text => { try { await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ update: { name: P + '/journal/boss-' + Date.now(), fields: { type: { stringValue: 'relance' }, text: { stringValue: String(text).slice(0, 300) }, by: { stringValue: 'assistant' }, byName: { stringValue: 'Assistant WhatsApp (ordre de Mandiaye)' }, at: { timestampValue: new Date().toISOString() } } } }] }) }); } catch (e) {} };
+  const one = async id => { const l = await bossClients(env), c = l.find(x => x.id === String(id || '')) || l.find(x => x.tel && x.tel === keyOfPhone(id)); return c || null; };
+  const run = async (name, a) => {
+    if (name === 'chercher_client') {
+      const f = bossFind(await bossClients(env), a.texte), out = [];
+      for (const c of f.l.slice(0, 6)) { let du = {}; try { du = await dueByCo(env, c.id); } catch (e) {} const tot = (du.SA || 0) + (du.SUNUS || 0); out.push({ id: c.id, nom: c.name, telephone: c.tel ? '+' + c.tel : 'pas de numéro', reste_a_payer: fmtF(tot) + ' F' }); }
+      return { trouve: out.length, correspondance: f.exact ? 'exacte' : 'approchante (noms proches, à confirmer avec Mandiaye)', clients: out, autres: Math.max(0, f.l.length - 6) };
+    }
+    if (name === 'compte_client') {
+      const c = await one(a.id); if (!c) return { erreur: 'client introuvable : utilise d\'abord chercher_client' };
+      const D = await aiData(env, c.id), f = (await fsGet('clients/' + encodeURIComponent(c.id), tok)) || {}, v = k => fsVal(f[k]);
+      return { nom: c.name, telephone: c.tel ? '+' + c.tel : 'pas de numéro', vehicules: D.cars, factures_a_payer: D.due, total_a_payer: D.dueTotal, reparations: D.repairs, rendez_vous: D.rdv,
+        rappels: { envoyes: +v('reminders') || 0, dernier: v('lastReminder') ? aiDay(+v('lastReminder')) : 'aucun', arretes_apres_contestation: !!v('relanceStop'), ce_qu_il_conteste: v('relanceStop') ? String(v('contestSummary') || '') : '', en_pause_jusqu_au: +v('relanceUntil') > Date.now() ? aiDay(+v('relanceUntil')) : '', note: String(v('relanceNote') || '') },
+        historique: D._valeur ? { client_depuis: D._valeur.depuis, total_achete: fmtF(D._valeur.total) + ' F', factures: D._valeur.factures, reparations: D._valeur.reparations } : null };
+    }
+    if (name === 'creances') {
+      const q = await Q(), tot = q.reduce((t, c) => t + c.due, 0);
+      return { total: fmtF(tot) + ' F', clients: q.length, plus_gros: q.slice(0, 12).map(c => ({ nom: c.name, telephone: '+' + c.key, reste: fmtF(c.due) + ' F', factures: c.n, retard_jours: c.late, rappels: c.stop ? 'arrêtés (contestation)' : c.until > Date.now() ? 'en pause' : 'normaux' })), sans_numero_whatsapp: q.noNum ? { clients: q.noNum.clients, montant: fmtF(q.noNum.due) + ' F' } : null };
+    }
+    if (name === 'ventes') {
+      const jour = bossDay(a.jour), t0 = Date.parse(jour + 'T00:00:00Z');
+      const [sal, exp, pay] = await Promise.all([fsQuery(tok, 'sales', ['no', 'total', 'pay', 'status', 'byName', 'client', 'company'], ['day', jour]), fsQuery(tok, 'expenses', ['amount', 'cat', 'note', 'status'], ['date', jour]).catch(() => []), fsQueryGt(tok, 'payments', ['amount', 'mode', 'at'], 'at', jour + 'T00:00:00Z').catch(() => [])]);
+      const ok = sal.filter(x => x.status !== 'annulee'), by = {}; ok.forEach(x => { by[x.pay || 'autre'] = (by[x.pay || 'autre'] || 0) + (+x.total || 0); });
+      const pp = pay.filter(x => +x.at < t0 + 864e5), ex = exp.filter(x => x.status !== 'annulee');
+      return { jour: aiDay(t0 + 432e5), ventes: ok.length, total: fmtF(ok.reduce((t, x) => t + (+x.total || 0), 0)) + ' F', par_paiement: Object.keys(by).map(k => (PAYL[k] || k) + ' : ' + fmtF(by[k]) + ' F'), annulees: sal.length - ok.length,
+        liste: ok.slice(0, 20).map(x => ({ facture: x.no || '', client: (x.client && x.client.name) || 'comptoir', total: fmtF(+x.total || 0) + ' F', paiement: PAYL[x.pay] || x.pay || '', vendeur: x.byName || '', societe: x.company === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Automobile' })),
+        paiements_recus_sur_factures: { nombre: pp.length, total: fmtF(pp.reduce((t, x) => t + (+x.amount || 0), 0)) + ' F' }, depenses: { nombre: ex.length, total: fmtF(ex.reduce((t, x) => t + (+x.amount || 0), 0)) + ' F', liste: ex.slice(0, 10).map(x => (x.cat || '') + (x.note ? ' (' + String(x.note).slice(0, 40) + ')' : '') + ' : ' + fmtF(+x.amount || 0) + ' F') } };
+    }
+    if (name === 'chercher_piece') {
+      const hits = aiFind(await aiCatalogue(env), { besoin: String(a.texte || ''), mots: aiNorm(a.texte).split(' '), ref: String(a.texte || '') }).slice(0, 6), out = [];
+      for (const h of hits) { const f = await fsGet('products/' + h.id, tok); if (!f) continue; const st = fsVal(f.stock) || {}, lieux = Object.keys(st).filter(k => typeof st[k] === 'number' && st[k]).map(k => k + ' : ' + st[k]);
+        out.push({ nom: fsVal(f.name) || h.n, reference: fsVal(f.ref) || '', prix_vente: fmtF(+(fsVal(f.promo) || fsVal(f.price)) || 0) + ' F', stock_total: fsVal(f.qty) != null ? +fsVal(f.qty) : lieux.length ? Object.keys(st).reduce((t, k) => t + (+st[k] || 0), 0) : 0, stock_par_lieu: lieux }); }
+      return { trouve: out.length, pieces: out };
+    }
+    if (name === 'reparations') {
+      const reps = await fsQuery(tok, 'repairs', ['no', 'plate', 'brand', 'model', 'vehicle', 'status', 'steps', 'flow', 'reception', 'exit', 'clientName', 'createdAt']);
+      const act = reps.filter(r => r.status !== 'annulee').map(r => ({ r, s: aiStep(r) })).filter(x => !x.s.done).sort((x, y) => (+y.r.createdAt || 0) - (+x.r.createdAt || 0));
+      return { en_cours: act.length, liste: act.slice(0, 25).map(x => ({ fiche: x.r.no || '', client: x.r.clientName || '', vehicule: [x.r.plate, x.r.brand, x.r.model || x.r.vehicle].filter(Boolean).join(' '), etape_actuelle: x.s.now, entree: aiDay(+x.r.createdAt || 0) })) };
+    }
+    if (name === 'rendez_vous') {
+      const jour = bossDay(a.jour), l = await fsQuery(tok, 'appointments', ['date', 'time', 'status', 'items', 'motif', 'plate', 'clientName', 'phone'], ['date', jour]);
+      return { jour: aiDay(Date.parse(jour + 'T12:00:00Z')), nombre: l.filter(x => x.status !== 'annule').length, liste: l.filter(x => x.status !== 'annule').sort((x, y) => String(x.time || '').localeCompare(String(y.time || ''))).map(x => ({ heure: x.time || '', client: x.clientName || '', vehicule: x.plate || '', pour: (x.items || []).join(', ') || x.motif || '', etat: x.status || '' })) };
+    }
+    if (name === 'preparer_releve' || name === 'preparer_rappel') {
+      const key = keyOfPhone(a.telephone), c = (await Q()).find(x => x.key === key);
+      if (!/^221\d{9}$/.test(key)) return { impossible: 'il faut le numéro WhatsApp du client (9 chiffres). S\'il n\'en a pas, Mandiaye peut l\'ajouter sur sa fiche (Modifier).' };
+      if (!c) return { impossible: 'ce client ne doit rien pour le moment : pas de relevé ni de rappel à envoyer.' };
+      const by = {}; c.rows.forEach(r => { by[r.co] = (by[r.co] || 0) + r.r; }); const parts = Object.keys(by).length > 1 ? ' (Saloum Automobile : ' + fmtF(by.SA || 0) + ' F ; Saloum Univers Services Groupe : ' + fmtF(by.SUNUS || 0) + ' F)' : '';
+      const rel = name === 'preparer_releve';
+      if (dry) return { prepare: true, essai: 'à blanc', client: c.name, reste: fmtF(c.due) + ' F', suite: 'la fiche est montrée à Mandiaye juste après ta réponse ; rien ne part sans son « oui »' };
+      const id = await aiTaskNew(env, C2, rel ? { kind: 'releve', title: 'Relevé de compte pour ' + c.name, preview: 'À : ' + c.name + ' (+' + key + ')\nRelevé de compte en PDF : ' + c.n + ' facture' + (c.n > 1 ? 's' : '') + ', reste ' + fmtF(c.due) + ' F' + parts + '.', ok: 'l\'envoyer à ' + c.name, payload: { key, name: c.name }, asked: true }
+        : { kind: 'relance', title: 'Rappel de solde pour ' + c.name, preview: 'À : ' + c.name + ' (+' + key + ')\nRappel amical : il reste ' + fmtF(c.due) + ' F à régler' + parts + '.' + (c.last ? '\nDernier rappel : ' + aiDay(c.last) + '.' : ''), ok: 'lui envoyer le rappel', payload: { items: [{ key, name: c.name, due: Math.round(c.due), count: c.count }] }, asked: true });
+      return { prepare: true, tache: id, client: c.name, reste: fmtF(c.due) + ' F', suite: 'la fiche est montrée à Mandiaye juste après ta réponse ; rien ne part sans son « oui »' };
+    }
+    if (name === 'ecrire_message') { if (dry) return { prepare: true, essai: 'à blanc', suite: 'la fiche du message est montrée à Mandiaye juste après ta réponse ; il part quand il écrit « oui »' }; const r = await aiWriteTo(env, C2, a.destinataire, a.message); return r ? { pas_encore: r } : { prepare: true, suite: 'la fiche du message est montrée à Mandiaye juste après ta réponse ; il part quand il écrit « oui »' }; }
+    if (name === 'pause_rappels' || name === 'reprendre_rappels') {
+      if (voice) return { refus: 'ordre reçu par message vocal : par sécurité, demande à Mandiaye de l\'écrire en quelques mots' };
+      const c = await one(a.id); if (!c) return { erreur: 'client introuvable : utilise d\'abord chercher_client' };
+      const now = Date.now(), pause = name === 'pause_rappels', jours = Math.max(1, Math.min(180, Math.round(+a.jours || 0)));
+      if (pause && !(+a.jours > 0)) return { erreur: 'il manque le nombre de jours de pause' };
+      const fields = pause ? { relanceUntil: toFs(now + jours * 864e5), relanceNote: toFs(String(a.note || '').slice(0, 120)), relanceExceptBy: toFs('Mandiaye (par WhatsApp)'), relanceExceptAt: toFs(now) }
+        : { relanceStop: toFs(false), relanceUntil: toFs(0), relanceEvery: toFs(0), relanceCheckedBy: toFs('Mandiaye (par WhatsApp)'), relanceCheckedAt: toFs(now) };
+      if (dry) return pause ? { fait: true, essai: 'à blanc', client: c.name, pas_de_rappel_jusqu_au: aiDay(now + jours * 864e5) } : { fait: true, essai: 'à blanc', client: c.name, rappels: 'repris' };
+      const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ update: { name: P + '/clients/' + c.id, fields }, updateMask: { fieldPaths: Object.keys(fields) }, currentDocument: { exists: true } }] }) });
+      if (!r.ok) return { erreur: 'non enregistré (' + r.status + ') : à faire depuis la fiche du client dans le logiciel' };
+      await log(pause ? 'Mandiaye a mis en pause les rappels de ' + c.name + ' pendant ' + jours + ' jours (jusqu\'au ' + aiDay(now + jours * 864e5) + ')' + (a.note ? ' · ' + String(a.note).slice(0, 80) : '') : 'Mandiaye a repris les rappels de ' + c.name);
+      return pause ? { fait: true, client: c.name, pas_de_rappel_jusqu_au: aiDay(now + jours * 864e5) } : { fait: true, client: c.name, rappels: 'repris' };
+    }
+    return { erreur: 'outil inconnu' };
+  };
+  const now = new Date(), tl = wait.slice(0, 8).map(t => '[' + t.id + '] ' + aiTaskName(t)).join(' ; ') || 'aucune';
+  const hist = (chat || []).slice(0, -1).map(x => (x.r === 'M' ? 'Mandiaye : ' : 'Assistant : ') + x.text).join('\n');
+  const sys = 'Tu es l\'assistant de Mandiaye MBOW, gérant de Saloum Automobile et de Saloum Univers Services Groupe (pièces et atelier BMW, Dakar). Il te parle sur WhatsApp comme à un collègue de confiance : en français, en wolof ou les deux mélangés, souvent en quelques mots, parfois avec des fautes. Tu lui réponds dans sa langue, naturellement, court et utile, avec respect et chaleur, sans phrases toutes faites.\n' +
+    'COMPRENDRE. Cherche ce qu\'il veut vraiment. Un nom seul (« Nguiran », « Norou Ba »), une plaque ou un numéro : il parle de ce client, cherche-le tout de suite avec chercher_client. Un nom écrit autrement : cherche quand même. S\'il répond à ta question d\'avant (« le deuxième », « oui celui-là », un numéro), relie-le à la discussion récente.\n' +
+    'VÉRITÉ. Tu ne dis QUE ce que les outils te donnent : jamais un chiffre, un nom, une date ou une facture inventés. Si rien n\'est trouvé, dis-le simplement et propose une autre piste (autre orthographe, téléphone, plaque). Les montants sont en F CFA, recopiés exactement. Une correspondance « approchante » n\'est pas sûre : montre les noms proches et demande lequel.\n' +
+    'ORDRES. Quand il te demande de faire quelque chose, fais-le avec le bon outil, sans lui redemander ce qu\'il a déjà dit. S\'il manque UNE information indispensable (quel client parmi plusieurs, combien de jours), pose UNE seule question courte. Si plusieurs clients correspondent, ne choisis JAMAIS à sa place : donne la courte liste (nom, numéro, ce qu\'il doit) et demande lequel.\n' +
+    '- Envoyer un relevé : preparer_releve. Envoyer un rappel : preparer_rappel. Faire passer un message : ecrire_message. Ces trois-là PRÉPARENT l\'envoi : la fiche est montrée à Mandiaye juste après ta réponse et part quand il écrit « oui ». Dis-le en une phrase, sans recopier la fiche, et ne dis jamais que c\'est déjà envoyé.\n' +
+    '- Mettre les rappels d\'un client en pause, ou les reprendre : pause_rappels, reprendre_rappels. C\'est fait tout de suite : confirme ce qui est enregistré (client, date).\n' +
+    '- Ce que tu ne peux pas faire d\'ici (encaisser un paiement, modifier une facture, un prix ou le stock, créer un client) : dis-le simplement et indique où le faire dans le logiciel.\n' +
+    'FORME. WhatsApp : phrases courtes, retours à la ligne, pas de titres ni de tableaux. Pour une liste, une ligne par élément. C\'est un échange interne à l\'équipe : de temps en temps, sans excès, une courte bénédiction est bienvenue (« Que Dieu facilite », « Inch\'Allah »).';
+  const user = 'Nous sommes le ' + aiDay(now.getTime()) + ' ' + now.getUTCFullYear() + ', il est ' + String(now.getUTCHours()).padStart(2, '0') + ' h ' + String(now.getUTCMinutes()).padStart(2, '0') + ' à Dakar (aujourd\'hui = ' + now.toISOString().slice(0, 10) + ').\n' +
+    'Tâches qui attendent déjà son « oui » : ' + tl + '.' + (hist ? '\n\nDISCUSSION RÉCENTE :\n' + hist : '') + '\n\nNOUVEAU MESSAGE DE MANDIAYE' + (voice ? ' (message vocal, transcription automatique : elle peut contenir des erreurs)' : '') + ' : ' + txt;
+  return String(await aiLoop(env, sys, user, BOSS_TOOLS, run, 7, dry && Array.isArray(dry) ? dry : null) || '').slice(0, 3500);
+}
 async function aiBossTalk(env, T, wait, focus, txt) {
   const tl = wait.slice(0, 12).map(t => '[' + t.id + '] ' + aiTaskName(t) + ' — ' + String(t.preview || '').replace(/\s+/g, ' ').slice(0, 160)).join('\n') || '(aucune)';
   const hist = (T.chat || []).slice(0, -1).map(x => (x.r === 'M' ? 'Mandiaye : ' : 'Assistant : ') + x.text).join('\n');
   return aiTool(env, 'Tu es l\'assistant de Mandiaye MBOW, gérant de Saloum Automobile (Dakar). Il te parle naturellement sur WhatsApp, comme à un collègue. Tu comprends ce qu\'il veut :\n' +
     'valider = il dit d\'envoyer, de faire, que c\'est bon (« oui envoie-lui », « c\'est bon pour FREY », « vas-y ») ; annuler = laisser tomber ; corriger = il demande un changement (mets-le dans correction) ; liste = il demande ce qui attend ; ' +
-    'ecrire_fournisseur = il veut écrire ou demander quelque chose à quelqu\'un (fournisseur, client, ou un numéro) ; nouvelle_demande = il te transmet un message de client ou de fournisseur, ou te demande de préparer un devis ou une commande ; parler = salut, merci, question, autre.\n' +
+    'ecrire_fournisseur = il te dicte un message à faire passer à quelqu\'un (« dis à X que… », « écris à FREY : … ») ; nouvelle_demande = il te transmet un message de client ou de fournisseur, ou te demande de préparer un devis ou une commande ; ' +
+    'donnees = il pose une question ou donne un ordre sur l\'entreprise : un client (ce qu\'il doit, son relevé, son véhicule, lui envoyer son relevé ou un rappel, mettre ses rappels en pause ou les reprendre), une facture, une pièce ou le stock, les ventes ou l\'argent du jour, les créances, les rendez-vous, les réparations ; aussi quand il donne seulement un nom de client, une plaque ou un numéro, ou qu\'il répond à une question que tu lui as posée ; parler = salut, merci, autre.\n' +
+    'valider, annuler et corriger ne concernent QUE les tâches en attente ci-dessous : « envoie le relevé à Diawara » n\'est pas valider, c\'est donnees.\n' +
     'Les TÂCHES EN ATTENTE sont préparées par toi et attendent son accord. sur=true seulement si c\'est clair (il nomme le client ou le fournisseur, ou la discussion ne laisse aucun doute). En cas de doute, sur=false. ' +
     'Pour parler : réponds comme un bon collègue, respectueux et chaleureux, court et utile, dans la langue où il t\'écrit (français, wolof, ou mélange), sans inventer de chiffres ni d\'informations : tu ne connais que les tâches ci-dessous. C\'est un échange interne à l\'équipe : tu peux, de temps en temps et sans excès, une courte bénédiction (« Que Dieu facilite », « Inch\'Allah »).',
     [{ type: 'text', text: 'TÂCHES EN ATTENTE :\n' + tl + (focus ? '\nDernière tâche que je lui ai montrée : [' + focus.id + ']' : '') + (hist ? '\n\nDISCUSSION RÉCENTE :\n' + hist : '') + '\n\nNOUVEAU MESSAGE DE MANDIAYE : ' + txt }], AI_BOSSI, 700);
@@ -2414,7 +2572,7 @@ async function aiBossIn(env, m, phoneId, C) {
   const fresh = wait.filter(t => (t.shownAt || 0) > prevIn), focus = T.focus && T.l[T.focus] && T.l[T.focus].status === 'attente' && (T.focusAt || 0) > prevIn && fresh.every(t => t.id === T.focus) ? T.l[T.focus] : null;
   const pick = id => id ? T.l[id] : (wait.length === 1 ? wait[0] : focus);
   const which = verb => 'Lequel voulez-vous que j\'' + verb + ' ?\n' + wait.slice(0, 6).map(t => '• ' + aiTaskName(t)).join('\n') + '\nDites-moi simplement lequel.';
-  T.chat = (T.chat || []).concat([{ r: 'M', text: (voice ? '[vocal] ' : '') + txt.slice(0, 300) }]).slice(-10);
+  T.chat = (T.chat || []).concat([{ r: 'M', text: (voice ? '[vocal] ' : '') + txt.slice(0, 700) }]).slice(-14);
   let ans = '', mm, list = false, I = null;
   if (!voice && (mm = txt.match(/^(ok|oui|d'accord|daccord|signe|valide|go|vas-y|vas y|envoie|envoie-le|envoie le)\s*(\d+)?[\s!.]*$/i))) {
     const t = pick(mm[2]);
@@ -2435,7 +2593,20 @@ async function aiBossIn(env, m, phoneId, C) {
   } else if (!(m.media && !voice) && (I = await aiBossTalk(env, T, wait, focus, txt).catch(() => null)) && I.action !== 'nouvelle_demande') {
     const named = I.tache && T.l[I.tache] && T.l[I.tache].status === 'attente' ? T.l[I.tache] : null;
     const t = (named && I.sur) ? named : wait.length === 1 ? wait[0] : (focus && (!named || named === focus) ? focus : null);
-    if (I.action === 'valider') {
+    /* Question ou ordre sur l'entreprise (ou simple discussion) : l'assistant cherche dans les vraies données et agit.
+       Un « envoie… » alors que rien n'attend son accord est un ordre nouveau, pas une validation. */
+    const hello = /^(bonjour|bonsoir|salut|salam|assalam|nanga def|na nga def|jamm|jàmm)/i.test(txt) && txt.length < 40;
+    const agent = I.action === 'donnees' || ((I.action === 'valider' || I.action === 'corriger') && !wait.length) || (I.action === 'parler' && !hello);
+    if (agent) {
+      await aiSave(env, '_taches', T); const seq0 = T.seq || 0; let said = '';
+      try { said = await aiBossAgent(env, C, txt, wait, voice, T.chat); } catch (e) { said = ''; try { await waNote(env, { k: 'ai-erreur', to: C.boss, text: 'agent : ' + String(e && e.message || e).slice(0, 250), t: Math.floor(Date.now() / 1000) }); } catch (x) {} }
+      T = await aiTasks(env);
+      /* S'il n'a pas pu chercher, il le dit : jamais une réponse écrite sans les données. */
+      if (!said) said = 'Je n\'ai pas réussi à chercher dans le logiciel pour le moment. Redites-le-moi dans un instant, s\'il vous plaît.';
+      await aiSend(env, phoneId, C.boss, said); T.chat = (T.chat || []).concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-14);
+      /* Ce qu'il vient de faire préparer lui est montré juste après la réponse : un « oui » suffit pour l'envoyer. */
+      for (const t of Object.values(T.l).sort((a, b) => a.id - b.id)) { if (t.id > seq0 && t.status === 'attente' && !t.shown && await aiSend(env, phoneId, C.boss, aiTaskText(t))) { t.shown = true; t.later = false; T.focus = t.id; T.focusAt = t.shownAt = Date.now(); } }
+    } else if (I.action === 'valider') {
       if (!wait.length) ans = 'Rien n\'attend votre accord pour le moment.';
       else if (!t) ans = which('envoie');
       else if (voice) { ans = 'Pour « ' + aiTaskName(t) + ' », écrivez-moi simplement « oui » : par sécurité, je n\'envoie rien sur un vocal.'; T.focus = t.id; T.focusAt = t.shownAt = Date.now(); }
@@ -2469,7 +2640,7 @@ async function aiBossIn(env, m, phoneId, C) {
     list = true;
     ans = wait.length ? 'Bonjour Mandiaye. ' + (wait.length > 1 ? wait.length + ' tâches attendent' : 'Une tâche attend') + ' votre accord :' : 'Bonjour Mandiaye. Aucune tâche n\'attend votre accord pour le moment.';
   }
-  if (ans) T.chat = (T.chat || []).concat([{ r: 'A', text: ans.slice(0, 300) }]).slice(-10);
+  if (ans) T.chat = (T.chat || []).concat([{ r: 'A', text: ans.slice(0, 700) }]).slice(-14);
   await aiSave(env, '_taches', T);
   if (ans) await aiSend(env, phoneId, C.boss, ans);
   if (list) for (const t of wait.slice(0, 5)) { if (t.status === 'attente') await aiSend(env, phoneId, C.boss, aiTaskText(t)); }
