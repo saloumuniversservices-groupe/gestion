@@ -625,6 +625,19 @@ async function makeStatements(env, c, name, pay) {
   const phone = c.key.replace(/^221(\d{2})(\d{3})(\d{2})(\d{2})$/, '$1 $2 $3 $4');
   return ['SA', 'SUNUS'].filter(k => by[k]).map(co => ({ co, buf: pdfStatement(co, { name, phone }, by[co], pay), title: 'Relevé de compte ' + (co === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Automobile'), fn: 'Releve-' + RCOS[co].file + '.pdf' }));
 }
+/* Règle du propriétaire : le relevé de compte part TOUJOURS avec une relance, et avec un message de rendez-vous quand le client doit de l'argent.
+   Renvoie le nombre de relevés partis (0 s'il ne doit rien, ou si l'envoi ne passe pas : le message principal, lui, est déjà parti).
+   La liste des comptes est gardée une minute en mémoire : une relance en série ne la recalcule pas pour chaque client. */
+let STMT_MEM = null;
+async function stmtAfter(env, phoneId, key, name, W) {
+  try {
+    W = W || waConf(await fsGet('settings/options', await saToken(env)));
+    if (!STMT_MEM || Date.now() - STMT_MEM.at > 60e3) STMT_MEM = { at: Date.now(), q: await autoQueue(env, Object.assign({}, W, { scope: 'tous', all: true })) };
+    const c = STMT_MEM.q.find(x => x.key === String(key)); if (!c) return 0;
+    let pay = null; try { const tk = await saToken(env), sh = await fsGet('settings/shop', tk), pv = sh && sh.pay ? fsVal(sh.pay) : {}; pay = { wave: (pv.wave && pv.wave.number) || '', om: pv.om && pv.om.number }; } catch (e) {}
+    return await sendStatements(env, String(phoneId).replace(/\D/g, ''), c, clean(name || c.name, 60) || 'cher client', contact(W.reply), pay);
+  } catch (e) { return 0; }
+}
 async function sendStatements(env, phoneId, c, name, reply, pay) {
   let n = 0;
   for (const { buf, title, fn } of await makeStatements(env, c, name, pay)) {
@@ -734,7 +747,7 @@ async function autoBatch(env, W, st, manual) {
   /* Échéances des emprunts à la banque dans les 5 jours (ou en retard) : rappelées à Mandiaye dans le rapport. */
   st.bank = (all.bank || []).filter(b => b.next - Date.now() < 5 * 864e5).slice(0, 5).map(b => ({ name: b.name, no: b.no, monthly: b.monthly, next: b.next }));
   /* 40 clients par passage (plan payant du relais depuis le 04/12/2026) : les 105 clients partent en 3 passages, vers 10 h 10 (réglable : W.perPass). */
-  const pdf = W.pdf !== false, part = queue.slice(0, Math.max(1, Math.min(40, +W.perPass || 40))), writes = [], nowTs = new Date().toISOString();
+  const pdf = true /* le relevé part toujours avec le rappel (règle du propriétaire) */, part = queue.slice(0, Math.max(1, Math.min(40, +W.perPass || 40))), writes = [], nowTs = new Date().toISOString();
   let pay = null;
   if (pdf) { try { const tk = await saToken(env), sh = await fsGet('settings/shop', tk), pv = sh && sh.pay ? fsVal(sh.pay) : {}; pay = { wave: (pv.wave && pv.wave.number) || (sh && sh.wave && fsVal(sh.wave)) || '', om: pv.om && pv.om.number }; } catch (e) {} }
   let stop = false;
@@ -971,7 +984,8 @@ async function waRoutes(req, env, url, origin) {
     if (!r.ok) return out({ error: (d.error && (d.error.error_user_msg || d.error.message)) || 'whatsapp ' + r.status, code: d.error && d.error.code }, 502, origin);
     const rid = (d.messages && d.messages[0] && d.messages[0].id) || '';
     if (rid) await waNote(env, { k: 'out', id: rid, to, text: fill(used === 'rdv_confirmation' ? RDV2_TEXT : RDV_TEXT, [name, when, what, addr]), by: who.email.toLowerCase(), tpl: 'rdv', t: Math.floor(Date.now() / 1000) });
-    return out({ ok: true, id: rid, tpl: used }, 200, origin);
+    const rel = await stmtAfter(env, phoneId, to, name === 'cher client' ? '' : name); /* s'il doit de l'argent, son relevé part avec le message de rendez-vous */
+    return out({ ok: true, id: rid, tpl: used, releves: rel }, 200, origin);
   }
   if (!(await waAllowed(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
   if (req.method === 'GET' && url.pathname === '/wa/status') return out({ ready: !!env.WA_TOKEN, template: env.WA_TEMPLATE || 'rappel_solde' }, 200, origin);
@@ -1002,7 +1016,7 @@ async function waRoutes(req, env, url, origin) {
       try {
         /* « client » : ce que l'assistant répondrait à ce client (rien n'est envoyé ni noté) ; sinon, l'agent de Mandiaye à blanc. */
         if (b.client) { const n = keyOfPhone(b.client), [D, EX, SL] = await Promise.all([aiData(env, n), aiLearn(env), aiSlots(env, C).catch(() => [])]); D.CRENEAUX_LIBRES = SL;
-          const res = await aiAsk(env, aiSystem(D, !!D.client, { open: true, next: aiNextOpen(C) }, C, EX), (chat.length ? 'Discussion récente :\n' + chat.map(x => (x.r === 'M' ? 'Client : ' : 'Assistant : ') + x.text).join('\n') + '\n\n' : '') + 'Nouveau message du client : ' + clean(b.text, 600) + (b.dernier ? AI_LAST_NOTE : ''));
+          const res = await aiAsk(env, aiSystem(D, !!D.client, { open: true, next: aiNextOpen(C) }, C, EX), (chat.length ? 'Discussion récente :\n' + chat.map(x => (x.r === 'M' ? 'Client : ' : 'Assistant : ') + x.text).join('\n') + '\n\n' : '') + 'Nouveau message du client : ' + clean(b.text, 600) + (b.conteste ? aiContestNote(clean(b.conteste, 200)) : '') + (b.dernier ? AI_LAST_NOTE : ''));
           reply = String(res.reply || ''); trace.push({ outil: 'fiche', demande: {}, resultat: JSON.stringify(Object.assign({}, res, { reply: undefined })).slice(0, 500) }); }
         else reply = await aiBossAgent(env, C, clean(b.text, 600), [], false, chat.concat([{ r: 'M', text: '' }]), trace);
       } catch (e) { err = String(e && e.message || e).slice(0, 300); }
@@ -1150,7 +1164,8 @@ async function waRoutes(req, env, url, origin) {
     if (!(amount > 0) || amount > 1e9) return out({ error: 'montant' }, 400, origin);
     const x = await sendReminder(env, phoneId, to, name, amount, reply, who.email.toLowerCase());
     if (!x.ok) return out({ error: x.error, code: x.code }, 502, origin);
-    return out({ ok: true, id: x.id }, 200, origin);
+    const rel = await stmtAfter(env, phoneId, to, name === 'cher client' ? '' : name); /* le relevé part avec la relance */
+    return out({ ok: true, id: x.id, releves: rel }, 200, origin);
   }
   return out({ error: 'chemin' }, 404, origin);
 }
@@ -1637,6 +1652,21 @@ async function aiTrain(env, C) {
 /* Les demandes qui attendent une réponse de l'équipe (pour relancer Abdoulaye après 30 minutes, rassurer le client, et prévenir à l'ouverture). */
 /* L'assistant répond au plus 7 fois par jour à un même client (choix du propriétaire). La 7e réponse est toujours complète et détaillée,
    puis l'équipe prend la suite : si le client écrit encore, l'assistant se tait et l'équipe est prévenue (une fois par jour et par client). */
+/* Un client qui conteste : l'assistant lui donne tout le détail et son relevé. Les relances restent arrêtées pour lui (Mandiaye est prévenu).
+   S'il reconnaît la créance, elles reprennent toutes seules après AI_ACK_DAYS jours, le temps de payer (choix du propriétaire). */
+const AI_ACK_DAYS = 3;
+function aiContestNote(why) { return '\n\n[CE CLIENT CONTESTE ce qu\'on lui réclame' + (why ? ' (« ' + why + ' »)' : '') + ' : applique la règle CONTESTATION. Donne-lui tout le détail de ses factures et document=releve, sauf si tu viens déjà de le lui donner dans la discussion. S\'il reconnaît maintenant la créance : reconnait=true.]'; }
+async function contestResume(env, C, n, who) {
+  const tok = await saToken(env), P = FS.replace('https://firestore.googleapis.com/v1/', ''), now = Date.now(), until = now + AI_ACK_DAYS * 864e5;
+  const f = (await fsGet('clients/' + n, tok)) || {}; if (!fsVal(f.relanceStop)) return false;
+  const fields = { relanceStop: toFs(false), relanceStopWhy: toFs('créance reconnue'), relanceUntil: toFs(Math.max(+fsVal(f.relanceUntil) || 0, until)), relanceNote: toFs('A reconnu la créance le ' + aiDay(now) + ' : les rappels reprennent s\'il ne paie pas'), relanceCheckedBy: toFs('assistant (le client a reconnu la créance)'), relanceCheckedAt: toFs(now) };
+  const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [
+    { update: { name: P + '/clients/' + n, fields }, updateMask: { fieldPaths: Object.keys(fields) }, currentDocument: { exists: true } },
+    { update: { name: P + '/journal/reconnu-' + n + '-' + now, fields: { type: { stringValue: 'relance' }, text: { stringValue: (who + ' (+' + n + ') a reconnu la créance : les rappels reprennent le ' + aiDay(until) + ' s\'il n\'a pas payé').slice(0, 300) }, by: { stringValue: 'assistant' }, byName: { stringValue: 'Assistant WhatsApp' }, at: { timestampValue: new Date().toISOString() } } } }] }) });
+  if (!r.ok) return false;
+  try { await aiPend(env, n, null); await aiBoss(env, { boss: true }, 'Créance reconnue : ' + who, 'Le client a eu le détail de son compte et reconnaît ce qu\'il doit. Les rappels reprennent le ' + aiDay(until) + ' s\'il n\'a pas payé.'); } catch (e) {}
+  return true;
+}
 const AI_DAY_MAX = 7;
 /* Et au plus 200 réponses par jour pour tous les clients ensemble (choix du propriétaire) : la sécurité contre une grosse facture. */
 const AI_ALL_MAX = 200;
@@ -1674,6 +1704,7 @@ async function aiData(env, n) {
   D.due = D.due.slice(0, 10); D.dueTotal = fmtF(D.dueTotal) + ' F';
   /* La « richesse » du client pour l'entreprise : ce qu'il a déjà apporté (pour l'équipe seulement, jamais dit au client). */
   const ok = sal.filter(s => s.status !== 'annulee'), first = Math.min(...ok.map(s => +s.createdAt || Date.now()), ...rep.map(r => +r.createdAt || Date.now()));
+  D._stop = cl && cl.relanceStop && cl.relanceStopWhy === 'contestation' ? { conteste: String(cl.contestSummary || '').slice(0, 200) } : null;
   D._valeur = ok.length || rep.length ? { depuis: new Date(first).getUTCFullYear(), total: ok.reduce((t, s) => t + (+s.total || 0), 0), factures: ok.length, reparations: rep.length } : null;
   /* Ses derniers achats, avec les articles (pour l'équipe seulement) : « qu'est-ce qu'il a acheté ? ». */
   const when = s => +s.oldAt || +s.at || +s.createdAt || 0;
@@ -1706,7 +1737,8 @@ function aiSystem(D, known, st, C, EX) {
     'CE QUE TU NE PROMETS JAMAIS : un prix, une remise, un devis, un délai ou une date de sortie précise (tu peux dire la « sortie prévue » des données en précisant que c\'est prévu), l\'accord pour des travaux, un remboursement.\n' +
     'RENDEZ-VOUS : si le client veut un rendez-vous, propose-lui 2 ou 3 créneaux de la liste CRENEAUX_LIBRES (en jours et heures clairs, par exemple « jeudi 4 décembre à 10 h »), et demande pour quel travail. Quand il choisit un créneau précis de la liste, mets rdv_choisi au format AAAA-MM-JJ HH:MM et rdv_motif, réponds que c\'est noté et que Mandiaye le confirme très vite (handoff=false). Ne confirme jamais toi-même un rendez-vous.\n' +
     'DOCUMENTS : si le client demande sa facture, son relevé, ce qu\'il doit ou ce qu\'il a acheté : réponds-lui toi-même avec TOUS les détails de ses données (pour chaque facture : numéro, date, société, articles, montant, déjà payé, reste ; puis le total qui reste) et mets document=releve : son relevé de compte en PDF lui est envoyé automatiquement juste après ton message (dis-le-lui). S\'il demande un devis, mets document=devis et dis-lui que Mandiaye le lui envoie (handoff=false).\n' +
-    'PASSER LA MAIN (handoff=true) seulement quand le client a une VRAIE demande qui demande une décision : prix, remise, devis, délai, changement ou annulation de rendez-vous, travaux, réclamation, montant contesté, envie de parler à quelqu\'un, question dont la réponse n\'est pas dans les données. Dans ce cas, dis-lui simplement que Mandiaye, le gérant, lui répond ' + (st.open ? 'dans l\'heure' : st.next) + ', sans promettre plus vite.\n' +
+    'CONTESTATION : si le client conteste ce qu\'on lui réclame (il dit avoir déjà payé, que le montant est faux, que ce n\'est pas à lui, qu\'il ne sait pas ce qu\'il a acheté) : réponds-lui toi-même, calmement et avec respect, avec TOUS les détails de ses données (pour chaque facture : numéro, date, société, articles, montant, déjà payé, reste ; puis le total qui reste), mets document=releve (son relevé part juste après ton message) et demande-lui de regarder et de te dire ce qui ne correspond pas. Tu n\'accuses jamais et tu ne discutes pas. S\'il parle d\'un paiement qui n\'apparaît pas dans les données, ou s\'il n\'est toujours pas d\'accord après avoir eu le détail : handoff=true, Mandiaye vérifie son compte. S\'il reconnaît qu\'il doit ce montant (« d\'accord », « c\'est vrai », « je vais payer ») : reconnait=true, et remercie-le simplement.\n' +
+    'PASSER LA MAIN (handoff=true) seulement quand le client a une VRAIE demande qui demande une décision : prix, remise, devis, délai, changement ou annulation de rendez-vous, travaux, réclamation, envie de parler à quelqu\'un, question dont la réponse n\'est pas dans les données. Dans ce cas, dis-lui simplement que Mandiaye, le gérant, lui répond ' + (st.open ? 'dans l\'heure' : st.next) + ', sans promettre plus vite.\n' +
     (known ? '' : 'Ce numéro n\'est pas encore enregistré chez nous : salue et aide normalement, mais ne donne aucune donnée personnelle. S\'il demande des nouvelles de son véhicule ou de son compte, demande-lui gentiment son nom et la plaque du véhicule, puis passe la main (handoff=true).\n') +
     (st.waiting ? 'Une demande de ce client a déjà été transmise à Mandiaye MBOW (message : « ' + String(st.wtext || '').slice(0, 200) + ' »). Si ce message n\'était en réalité qu\'une salutation ou un remerciement, sans vraie demande, mets cancel=true. S\'il relance la même demande, rassure-le en une phrase (handoff=false). handoff=true seulement pour une demande vraiment nouvelle.\n' : '') +
     (C && C.rules ? '\nCONSIGNES DU GÉRANT (à suivre en priorité, sauf si elles demandent de promettre un prix, une remise ou un délai) :\n' + C.rules + '\n' : '') +
@@ -1720,7 +1752,7 @@ const AI_TOOL = { name: 'repondre', description: 'Donner la réponse au client e
   langue: { type: 'string', description: 'la langue du DERNIER message du client : francais, wolof, anglais, wolof+francais, ou autre (nomme-la). Exemples wolof : nanga def, nkm, ani, sama, pregoul, dama, bëgg, oto.' },
   send: { type: 'boolean', description: 'false seulement si mieux vaut ne rien envoyer maintenant' }, reply: { type: 'string', description: 'le message pour le client, écrit dans la langue du champ langue (wolof si le client écrit en wolof, même si la discussion était en français avant)' },
   mood: { type: 'string', description: 'content, pressé, inquiet, fâché ou neutre' }, handoff: { type: 'boolean' }, urgent: { type: 'boolean' }, cancel: { type: 'boolean' },
-  devis: { type: 'boolean', description: 'true si le client demande le prix de pièces ou de travaux précis (un devis)' }, rdv_choisi: { type: 'string', description: 'AAAA-MM-JJ HH:MM si le client vient de choisir un créneau de la liste, sinon vide' }, rdv_motif: { type: 'string' }, document: { type: 'string', description: 'facture, devis ou releve si le client demande ce document, ou demande ce qu\'il doit, ce qu\'il a acheté ou le détail de son compte (alors releve) ; sinon vide' }, summary: { type: 'string', description: 'pour Mandiaye, 1 ou 2 phrases' }, suggest: { type: 'string', description: 'réponse proposée à Mandiaye si handoff' } }, required: ['langue', 'reply', 'handoff'] } };
+  devis: { type: 'boolean', description: 'true si le client demande le prix de pièces ou de travaux précis (un devis)' }, rdv_choisi: { type: 'string', description: 'AAAA-MM-JJ HH:MM si le client vient de choisir un créneau de la liste, sinon vide' }, rdv_motif: { type: 'string' }, document: { type: 'string', description: 'facture, devis ou releve si le client demande ce document, ou demande ce qu\'il doit, ce qu\'il a acheté ou le détail de son compte (alors releve) ; sinon vide' }, reconnait: { type: 'boolean', description: 'true seulement si le client, qui contestait ce qu\'on lui réclame, reconnaît maintenant qu\'il doit ce montant (d\'accord, c\'est vrai, je vais payer)' }, summary: { type: 'string', description: 'pour Mandiaye, 1 ou 2 phrases' }, suggest: { type: 'string', description: 'réponse proposée à Mandiaye si handoff' } }, required: ['langue', 'reply', 'handoff'] } };
 async function aiAsk(env, sys, user, again) {
   /* L'assistant remplit toujours une « fiche » (outil repondre) : la réponse est donc toujours lisible. On lit aussi une réponse abîmée, au cas où. */
   const r = await aiCall(env, { max_tokens: 1200, system: sys, messages: [{ role: 'user', content: user }], tools: [AI_TOOL], tool_choice: { type: 'tool', name: 'repondre' } }, { force: 'repondre', calls: env && env.CALLS }), j = r.j;
@@ -1738,7 +1770,7 @@ async function aiAsk(env, sys, user, again) {
   /* La signature est ajoutée ici, une seule fois, et pas si l'assistant s'est déjà présenté dans le message. */
   let rp = String(o.reply || '').replace(/[\s.,—-]*L['’]assistant de Saloum Automobile\.?\s*$/i, '').trim();
   if (rp && !/assistant de Saloum Automobile/i.test(rp)) rp += '\nL\'assistant de Saloum Automobile';
-  return { send: o.send !== false && !!rp, reply: rp.slice(0, 900), devis: !!o.devis, rdv: String(o.rdv_choisi || '').slice(0, 16), rdvMotif: String(o.rdv_motif || '').slice(0, 120), doc: String(o.document || '').slice(0, 10), mood: String(o.mood || '').slice(0, 20), handoff: !!o.handoff, urgent: !!o.urgent, cancel: !!o.cancel, summary: String(o.summary || o.reason || '').slice(0, 300), suggest: String(o.suggest || '').slice(0, 600) };
+  return { send: o.send !== false && !!rp, reply: rp.slice(0, 3500), ack: !!o.reconnait, devis: !!o.devis, rdv: String(o.rdv_choisi || '').slice(0, 16), rdvMotif: String(o.rdv_motif || '').slice(0, 120), doc: String(o.document || '').slice(0, 10), mood: String(o.mood || '').slice(0, 20), handoff: !!o.handoff, urgent: !!o.urgent, cancel: !!o.cancel, summary: String(o.summary || o.reason || '').slice(0, 300), suggest: String(o.suggest || '').slice(0, 600) };
 }
 async function aiSend(env, phoneId, to, text) {
   const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
@@ -1800,12 +1832,13 @@ async function aiHandle(env, m, phoneId) {
       const what = m.text && !seen ? m.text : (m.text ? m.text + '\n' : '') + (M && M.heard ? '[Message vocal du client, transcription automatique (elle peut être fausse : si elle n\'a pas de sens, dis gentiment que l\'équipe va l\'écouter, handoff=true) : « ' + M.heard + ' »]' : M && M.blocks.length ? '[Le client a envoyé ' + (M.kind === 'pdf' ? 'un document PDF' : 'une photo') + ' (ci-dessus). Regarde-le et réponds à ce qu\'il demande avec les DONNÉES ; si tu ne sais pas ce qu\'il attend, demande-le poliment ; pour un prix ou un diagnostic, handoff=true]' : '')
         || ('[Le client a envoyé ' + (m.type === 'audio' ? 'un message vocal' : m.type === 'image' ? 'une photo' : m.type === 'document' ? 'un document' : 'un message spécial') + ' que tu ne peux ni écouter ni voir : dis-lui gentiment que tu l\'as bien reçu et que l\'équipe va le regarder ; handoff=true sauf si une demande attend déjà]');
       let EX, SL; [D, EX, SL] = await Promise.all([aiData(env, n), aiLearn(env), aiSlots(env, C).catch(() => [])]); D.CRENEAUX_LIBRES = SL; const hist = aiHist(c.msgs.slice(0, -1));
-      const ask = (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + 'Nouveau message du client' + (m.name ? ' (' + m.name + ')' : '') + ' : ' + what + (last ? AI_LAST_NOTE : '');
+      const ask = (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + 'Nouveau message du client' + (m.name ? ' (' + m.name + ')' : '') + ' : ' + what + (D._stop ? aiContestNote(D._stop.conteste) : '') + (last ? AI_LAST_NOTE : '');
       res = await aiAsk(env, aiSystem(D, !!D.client, st, C, EX), M && M.blocks.length ? M.blocks.concat([{ type: 'text', text: ask }]) : ask);
       if (!m.text && !seen && !st.waiting) res.handoff = true;
     }
     await aiWeek(env, { q: 1, h: res.handoff ? 1 : 0, bad: res.mood === 'fâché' ? 1 : 0 });
     if (res.send && await aiSend(env, phoneId, n, res.reply)) { replied = true; c.msgs.push({ r: 'assistant', t: Date.now(), text: res.reply }); c.count = (c.count || 0) + 1; G.count = (G.count || 0) + 1; await aiSave(env, '_jour', G); }
+    if (res.ack && D && D._stop) { try { await contestResume(env, C, n, c.name || (D.client && D.client.nom) || ('+' + n)); } catch (e) {} }
     if (res.cancel && st.waiting && !res.handoff) { c.wait = null; st.waiting = false; await aiPend(env, n, null); }
     const fresh = st.waiting && now - c.wait.at < 30 * 60e3;
     if ((res.handoff && !fresh) || (res.urgent && !(st.waiting && c.wait.urgent))) {
@@ -1868,11 +1901,11 @@ async function contestCheck(env, m, n, phoneId, C, covered) {
   await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [
     { update: { name: P + '/clients/' + n, fields: { relanceStop: { booleanValue: true }, relanceStopAt: { integerValue: String(now) }, relanceStopWhy: { stringValue: 'contestation' }, contestText: { stringValue: String(m.text).slice(0, 500) }, contestSummary: { stringValue: resume } } }, updateMask: { fieldPaths: ['relanceStop', 'relanceStopAt', 'relanceStopWhy', 'contestText', 'contestSummary'] } },
     { update: { name: P + '/journal/contest-' + n + '-' + now, fields: { type: { stringValue: 'relance' }, text: { stringValue: ('Contestation de ' + who + ' (+' + n + ') après un rappel : ' + resume + ' · ' + detail).slice(0, 300) }, by: { stringValue: 'assistant' }, byName: { stringValue: 'Assistant WhatsApp' }, at: { timestampValue: nowTs } } } }] }) });
-  const title = 'Contestation : ' + who + ' (' + D.dueTotal + ')', body = resume + ' — Message : « ' + String(m.text).slice(0, 120) + ' » — ' + detail + ' Relances arrêtées pour ce client jusqu\'à votre vérification (fiche du client).';
+  const title = 'Contestation : ' + who + ' (' + D.dueTotal + ')', body = resume + ' — Message : « ' + String(m.text).slice(0, 120) + ' » — ' + detail + ' L\'assistant lui donne le détail de son compte et son relevé. Relances arrêtées pour ce client : elles reprennent toutes seules s\'il reconnaît la créance, ou quand vous les reprenez depuis sa fiche.';
   await aiBoss(env, { boss: true }, title, body.slice(0, 400));
   await aiPend(env, n, { at: now, name: who, title, body: body.slice(0, 700), open: aiOpen(C), urgent: false });
   /* Aussi sur le WhatsApp de Mandiaye, avec tout le détail. */
-  try { await aiTaskNew(env, C, { kind: 'conteste', title: 'Contestation de ' + who, preview: 'Client : ' + who + ' (+' + n + ')\nCe qu\'il conteste : ' + resume + '\nSon message : « ' + String(m.text).slice(0, 300) + ' »\n\n' + detail.replace(/\. /g, '.\n') + '\n\nLes relances automatiques sont arrêtées pour ce client. Vérifiez son compte, puis reprenez-les depuis sa fiche dans le logiciel.', ok: 'noter la contestation comme vue', payload: { key: n } }); } catch (e) {}
+  try { await aiTaskNew(env, C, { kind: 'conteste', title: 'Contestation de ' + who, preview: 'Client : ' + who + ' (+' + n + ')\nCe qu\'il conteste : ' + resume + '\nSon message : « ' + String(m.text).slice(0, 300) + ' »\n\n' + detail.replace(/\. /g, '.\n') + '\n\nL\'assistant lui donne le détail de son compte et son relevé. Les relances automatiques sont arrêtées pour ce client : elles reprennent toutes seules s\'il reconnaît la créance. Sinon, vérifiez son compte, puis reprenez-les depuis sa fiche dans le logiciel.', ok: 'noter la contestation comme vue', payload: { key: n } }); } catch (e) {}
   /* L'assistant n'est pas encore ouvert à ce client : il répond quand même une phrase polie, pour qu'il sache que c'est transmis. */
   if (!covered && phoneId) await aiSend(env, phoneId, n, 'Merci pour votre message. Je le transmets tout de suite à Mandiaye, notre gérant : il vérifie votre compte et vous répond très vite.' + AI_SIGN);
   return true;
@@ -2390,7 +2423,7 @@ async function aiTaskDo(env, C, T, t) {
     const p = t.payload; await aiRdvSave(env, p);
     const c = await aiConv(env, p.to), lastIn = Math.max(0, ...(c.msgs || []).filter(x => x.r === 'client').map(x => x.t));
     const text = 'C\'est confirmé : nous vous attendons ' + aiDay(Date.parse(p.date + 'T12:00:00Z')) + ' à ' + p.time.replace(':00', ' h') + ' à l\'atelier' + (p.motif ? ', pour ' + p.motif : '') + '.\nAdresse : ' + AI_ADDR + '.\nMandiaye, Saloum Automobile';
-    let sent = ''; if (Date.now() - lastIn < 23.5 * 3600e3 && await aiSend(env, c.phoneId || T.phoneId, p.to, text)) { sent = ' et confirmé au client'; await aiHuman(env, p.to, text); } else sent = '. Le client n\'a pas écrit depuis 24 heures : confirmez-le-lui depuis le logiciel (Atelier, Rendez-vous)';
+    let sent = ''; if (Date.now() - lastIn < 23.5 * 3600e3 && await aiSend(env, c.phoneId || T.phoneId, p.to, text)) { sent = ' et confirmé au client'; await aiHuman(env, p.to, text); const rel = await stmtAfter(env, c.phoneId || T.phoneId, p.to, p.name); if (rel) sent += ' (avec son relevé de compte)'; } else sent = '. Le client n\'a pas écrit depuis 24 heures : confirmez-le-lui depuis le logiciel (Atelier, Rendez-vous)';
     return 'Enregistré : rendez-vous ' + aiDay(Date.parse(p.date + 'T12:00:00Z')) + ' à ' + p.time + sent + '.';
   }
   if (t.kind === 'releve') {
@@ -2408,7 +2441,7 @@ async function aiTaskDo(env, C, T, t) {
     const W = waConf(await fsGet('settings/options', await saToken(CUR_ENV))), phoneId = W.phoneId || T.phoneId; let ok = 0, ko = 0; const writes = [], root = FS.replace('https://firestore.googleapis.com/v1/', '');
     for (const x of t.payload.items) {
       let good = false;
-      if (t.kind === 'relance') { const r = await sendReminder(env, phoneId, x.key, x.name, x.due, W.reply || CONTACT, 'assistant'); good = r.ok; if (good) writes.push({ update: { name: root + '/clients/' + x.key, fields: { lastReminder: toFs(Date.now()), reminders: toFs((x.count || 0) + 1), lastReminderBy: toFs('assistant (validé par Mandiaye)') } }, updateMask: { fieldPaths: ['lastReminder', 'reminders', 'lastReminderBy'] } }); }
+      if (t.kind === 'relance') { const r = await sendReminder(env, phoneId, x.key, x.name, x.due, W.reply || CONTACT, 'assistant'); good = r.ok; if (good) await stmtAfter(env, phoneId, x.key, x.name, W); if (good) writes.push({ update: { name: root + '/clients/' + x.key, fields: { lastReminder: toFs(Date.now()), reminders: toFs((x.count || 0) + 1), lastReminderBy: toFs('assistant (validé par Mandiaye)') } }, updateMask: { fieldPaths: ['lastReminder', 'reminders', 'lastReminderBy'] } }); }
       else good = await aiTpl(env, phoneId, x.key, t.kind === 'suivi' ? 'suivi_reparation' : 'rappel_entretien', [x.name, x.car], t.kind === 'suivi' ? SUIVI_TEXT : ENTR_TEXT);
       if (good) ok++; else ko++;
     }
