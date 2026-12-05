@@ -11,6 +11,9 @@
   Le menu suit toujours la page : seule la rubrique de la page ouverte est dépliée (`menuPick` dans `menuHTML()`), les autres sont fermées.
   WhatsApp fermé puis rouvert repart de la liste (discussion, recherche, filtre de date et PDF fermés).
   `outils/verif-ecran.js` le vérifie à chaque envoi (GitHub Actions) : il doit rester vert.
+- **Le glissement du doigt marche partout sur téléphone** (demande du propriétaire, 05/12/2026), dans `chipRows()` de `js/app.js` :
+  avec des onglets en haut, on glisse d'un onglet à l'autre ; sans onglets, ou au premier et au dernier onglet, on glisse vers la page
+  d'à côté dans la même rubrique du menu (`pages()`). WhatsApp, les fenêtres et les zones qui défilent de côté gardent leur propre geste.
 - Sur téléphone, un lien du menu doit ouvrir sa page (ne pas revenir au tableau de bord) : garde `ovHash` dans `popstate`.
 - **Résistant et fluide** (demande du propriétaire, à protéger pour toujours), dans `js/app.js` :
   `live()` charge une seule fois les grandes listes pour tout le logiciel (utiliser `a.live('collection')` au lieu de `a.db.collection('collection').onSnapshot`),

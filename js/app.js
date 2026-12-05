@@ -92,7 +92,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '486'; window.SU_V = APP_V;
+  var APP_V = '487'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -728,8 +728,19 @@
     var v = speechSynthesis.getVoices().filter(function (x) { return /^fr/i.test(x.lang); })[0]; if (v) u.voice = v;
     speechSynthesis.speak(u);
   }
+  /* Le glissement du doigt, de gauche à droite, marche partout sur téléphone (demande du propriétaire, 05/12/2026) :
+     – la page a des onglets en haut : on glisse d'un onglet à l'autre ;
+     – pas d'onglets, ou on est au premier ou au dernier onglet : on glisse vers la page d'à côté dans la même rubrique du menu.
+     Les zones qui ont déjà leur propre geste (WhatsApp, fenêtres, tableaux qui défilent de côté, cases à écrire) gardent le leur. */
+  var slideIn = null;
   function chipRows() {
     var m = document.getElementById('main'); if (!m) return;
+    if (slideIn && Date.now() - slideIn.t < 2500) { (function (dir) {
+      var q = [].slice.call(m.children).filter(function (x) { return !x.classList.contains('chips') && !x.classList.contains('page-crumb'); })[0]; if (!q) return;
+      q.style.transition = 'none'; q.style.transform = 'translateX(' + (-dir * m.clientWidth * 0.35) + 'px)';
+      requestAnimationFrame(function () { requestAnimationFrame(function () { q.style.transition = 'transform .2s ease-out'; q.style.transform = ''; setTimeout(function () { q.style.transition = ''; }, 260); }); });
+    })(slideIn.dir); }
+    slideIn = null;
     var first = m.querySelector('.chips');
     if (first && TABLET.matches && !first.classList.contains('toptabs')) {
       first.classList.add('toptabs');
@@ -752,11 +763,25 @@
     if (m.dataset.sw) return; m.dataset.sw = 1;
     var x0 = 0, y0 = 0, t0 = 0, ok = false, horiz = null, pane = null, dx = 0;
     var tabs = function () { var row = m.querySelector('.chips'); if (!row) return null; var c = [].slice.call(row.querySelectorAll('.chip')); return { c: c, i: c.indexOf(row.querySelector('.chip.on')) }; };
+    /* Les pages de la rubrique du menu où l'on est, dans l'ordre du menu (sans les raccourcis comme « Ajouter… »). Seulement sur une vraie page du menu, pas sur une fiche. */
+    var dec = function (h) { try { return decodeURIComponent(h); } catch (e) { return h; } };
+    var pages = function () {
+      var on = document.querySelector('#menu .mg a.on'); if (!on || dec(on.getAttribute('href')) !== dec(location.hash.split('?')[0])) return null;
+      var seen = {}, c = [].filter.call(on.closest('.mg').querySelectorAll('a[href]'), function (x) { var h = x.getAttribute('href'); if (x.dataset.go || seen[h]) return false; seen[h] = 1; return true; });
+      return c.length > 1 && c.indexOf(on) >= 0 ? { c: c, i: c.indexOf(on) } : null;
+    };
+    /* Où mène le geste : l'onglet d'à côté s'il y en a un, sinon la page d'à côté. dir < 0 : le doigt va vers la gauche (suivant). */
+    var target = function (dir) {
+      var step = dir < 0 ? 1 : -1, tb = tabs(); if (tb && tb.c.length > 1 && tb.c[tb.i + step]) return tb.c[tb.i + step];
+      var pg = pages(); return pg ? pg.c[pg.i + step] || null : null;
+    };
+    var nextEl = null, prevEl = null;
     /* Une zone qui défile de côté garde le geste pour elle : la page ne bouge pas. */
     var sideScroll = function (n) { for (; n && n !== m; n = n.parentElement) { if (n.scrollWidth > n.clientWidth + 2) { var ox = getComputedStyle(n).overflowX; if (ox === 'auto' || ox === 'scroll') return true; } } return false; };
     var paneOf = function () { return [].slice.call(m.children).filter(function (x) { return !x.classList.contains('chips') && !x.classList.contains('page-crumb'); })[0]; };
     m.addEventListener('touchstart', function (e) {
-      var t = e.target; ok = TABLET.matches && !t.closest('.chips,input,textarea,select,.tw,.sheet,.pos-cart,.db-per,#suLock') && !sideScroll(t) && e.touches.length === 1 && !!tabs();
+      var t = e.target; ok = TABLET.matches && !t.closest('.chips,input,textarea,select,.tw,.sheet,.pos-cart,.db-per,.wa,#suLock') && !sideScroll(t) && e.touches.length === 1;
+      if (ok) { nextEl = target(-1); prevEl = target(1); ok = !!(nextEl || prevEl); }
       x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); horiz = null; dx = 0; pane = null;
     }, { passive: true });
     m.addEventListener('touchmove', function (e) {
@@ -764,18 +789,20 @@
       if (horiz === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) horiz = Math.abs(dx) > Math.abs(dy) * 1.3;
       if (!horiz) return;
       if (!pane) { pane = paneOf(); if (!pane) { ok = false; return; } pane.style.transition = 'none'; }
-      var tb = tabs(), edge = (dx > 0 && tb.i <= 0) || (dx < 0 && tb.i >= tb.c.length - 1);
+      var edge = !(dx < 0 ? nextEl : prevEl);
       pane.style.transform = 'translateX(' + (edge ? dx * 0.25 : dx) + 'px)';
     }, { passive: true });
     var done = function () {
       if (!ok || !horiz || !pane) return; var p = pane; pane = null;
-      var tb = tabs(), fast = Math.abs(dx) > 40 && Date.now() - t0 < 300;
-      var n = (Math.abs(dx) > m.clientWidth * 0.28 || fast) ? tb.c[tb.i + (dx < 0 ? 1 : -1)] : null;
+      var fast = Math.abs(dx) > 40 && Date.now() - t0 < 300;
+      var n = (Math.abs(dx) > m.clientWidth * 0.28 || fast) ? (dx < 0 ? nextEl : prevEl) : null;
       p.style.transition = 'transform .18s ease-out';
       if (!n) { p.style.transform = ''; return; }
       var w = m.clientWidth, dir = dx < 0 ? -1 : 1;
       p.style.transform = 'translateX(' + (dir * w) + 'px)';
       setTimeout(function () {
+        /* Un lien (page du menu, ou onglet qui ouvre une autre page) : la nouvelle page entrera du bon côté quand elle sera dessinée. */
+        if (n.tagName === 'A' && n.getAttribute('href') && n.getAttribute('href') !== location.hash) { slideIn = { dir: dir, t: Date.now() }; n.click(); return; }
         n.click();
         var q = paneOf() || p; q.style.transition = 'none'; q.style.transform = 'translateX(' + (-dir * w * 0.35) + 'px)';
         if (q !== p) { p.style.transition = ''; p.style.transform = ''; }
