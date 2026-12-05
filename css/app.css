@@ -1896,3 +1896,9 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
   body.wa-dk #suFloat{right:calc(var(--wa-w,420px) + 16px)}
   body.wa-dk #toast{left:calc((100vw - var(--wa-w,420px)) / 2)}
 }
+
+/* Messages, sur ordinateur (souris) : barres de défilement larges et bien visibles, aux couleurs du logiciel, faciles à attraper (demande du propriétaire, 05/12/2026).
+   Sur téléphone on fait défiler au doigt : rien ne change. */
+@media (hover:hover) and (pointer:fine){
+  .wa-list,.wa-m,.pv-in-b,.pv-in .pv-pages{scrollbar-width:auto;scrollbar-color:#24561c #e8eee4}
+}
