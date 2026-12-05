@@ -1699,6 +1699,9 @@ async function contestResume(env, C, n, who) {
   try { await aiPend(env, n, null); await aiBoss(env, { boss: true }, 'Créance reconnue : ' + who, 'Le client a eu le détail de son compte et reconnaît ce qu\'il doit. Les rappels reprennent le ' + aiDay(until) + ' s\'il n\'a pas payé.'); } catch (e) {}
   return true;
 }
+/* IMPORTANT (choix du propriétaire) : ces limites ne comptent que les réponses que l'assistant donne de lui-même aux clients.
+   Ce que Mandiaye lui demande d'envoyer à un client (message, relevé, rappel, rendez-vous) part TOUJOURS, même quand les 7 ou les 200 sont atteints,
+   et ne compte pas dans ces limites. Ne jamais mettre de limite dans aiTaskDo. */
 const AI_DAY_MAX = 7;
 /* Et au plus 200 réponses par jour pour tous les clients ensemble (choix du propriétaire) : la sécurité contre une grosse facture. */
 const AI_ALL_MAX = 200;
