@@ -366,7 +366,7 @@ async function remTpl(env, phoneId, to, tname, name, amount, reply) {
 }
 /* Ce que le client doit à chaque société (paiements et avoirs déduits, comme partout). */
 async function dueByCo(env, key) {
-  const tok = await saToken(env), q = (c, f) => fsQuery(tok, c, f, ['clientKey', key]).catch(() => []);
+  const tok = await saToken(env), keys = [key].concat(await alsoKeys(env, key)), q = (c, f) => Promise.all(keys.map(k => fsQuery(tok, c, f, ['clientKey', k]).catch(() => []))).then(a => [].concat.apply([], a));
   const [sal, pay, ret] = await Promise.all([q('sales', ['total', 'pay', 'status', 'company']), q('payments', ['saleId', 'amount']), q('returns', ['saleId', 'amount', 'refundMode'])]);
   const paid = {}, back = {}, out = {}; pay.forEach(p => { paid[p.saleId] = (paid[p.saleId] || 0) + (+p.amount || 0); }); ret.forEach(x => { if (x.refundMode === 'avoir') back[x.saleId] = (back[x.saleId] || 0) + (+x.amount || 0); });
   sal.forEach(s => { if (s.pay !== 'credit' || s.status === 'annulee') return; const l = Math.max(0, (+s.total || 0) - (paid[s.id] || 0) - (back[s.id] || 0)); if (l > 0) { const k = s.company === 'SUNUS' ? 'SUNUS' : 'SA'; out[k] = (out[k] || 0) + l; } });
@@ -653,7 +653,7 @@ async function autoQueue(env, W) {
   const tok = await saToken(env);
   const [sales, pays, rets, cls] = await Promise.all([
     fsQuery(tok, 'sales', ['total', 'status', 'clientKey', 'client', 'at', 'oldAt', 'no', 'company', 'oldTotal'], ['pay', 'credit']),
-    fsQuery(tok, 'payments', ['saleId', 'amount', 'at', 'mode']), fsQuery(tok, 'returns', ['saleId', 'amount', 'refundMode']), fsQuery(tok, 'clients', ['name', 'lastReminder', 'reminders', 'remindLog', 'relanceStop', 'relanceUntil', 'relanceEvery', 'waPhone'])]);
+    fsQuery(tok, 'payments', ['saleId', 'amount', 'at', 'mode']), fsQuery(tok, 'returns', ['saleId', 'amount', 'refundMode']), fsQuery(tok, 'clients', ['name', 'lastReminder', 'reminders', 'remindLog', 'relanceStop', 'relanceUntil', 'relanceEvery', 'waPhone', 'mergedInto'])]);
   /* Emprunts et prêts (prets.js du logiciel) : lus à part, une erreur ici n'arrête jamais les relances des clients. */
   let loans = [], lpays = [];
   try { [loans, lpays] = await Promise.all([fsQuery(tok, 'loans', ['kind', 'name', 'phone', 'amount', 'date', 'dueDate', 'co', 'startPaid', 'status', 'no', 'reason', 'remindLog', 'lastReminder', 'reminders', 'relanceStop', 'months', 'rate', 'monthly', 'firstDue', 'startN']), fsQuery(tok, 'loanPays', ['loanId', 'amount', 'date', 'mode', 'interest'])]); } catch (e) {}
@@ -667,9 +667,12 @@ async function autoQueue(env, W) {
     s.left = Math.max(0, (+s.total || 0) - (paid[s.id] || 0) - (back[s.id] || 0));
     if (s.status === 'annulee' || !(s.left > 0)) return;
     let k = s.clientKey || keyOfPhone(s.client && s.client.phone); if (!k) return;
+    /* Doublon fusionné dans le logiciel (mergedInto) : ses factures comptent avec la fiche gardée, comme sur la page Clients. */
+    const chain = []; { let g = 0; while (cl[k] && cl[k].mergedInto && cl[cl[k].mergedInto] && g++ < 5) { chain.push(k); k = cl[k].mergedInto; } }
     /* Client de l'ancien logiciel sans téléphone : relancé dès que Mandiaye ajoute son numéro WhatsApp (waPhone) sur sa fiche,
        avec ses autres factures s'il a déjà une fiche à ce numéro (un seul rappel, un seul relevé). */
-    if (/^ancien-/.test(k) || k.length < 11) { const wp = keyOfPhone(cl[k] && cl[k].waPhone); if (!/^221\d{9}$/.test(wp)) { nn(k, s.left, s.oldAt ? new Date(s.oldAt).getTime() : +s.at || 0, (cl[k] && cl[k].name) || (s.client && s.client.name)); return; } (src[wp] = src[wp] || []).indexOf(k) < 0 && src[wp].push(k); k = wp; }
+    if (/^ancien-/.test(k) || k.length < 11) { const wp = keyOfPhone(cl[k] && cl[k].waPhone); if (!/^221\d{9}$/.test(wp)) { nn(k, s.left, s.oldAt ? new Date(s.oldAt).getTime() : +s.at || 0, (cl[k] && cl[k].name) || (s.client && s.client.name)); return; } chain.push(k); k = wp; }
+    chain.forEach(x => { (src[k] = src[k] || []).indexOf(x) < 0 && src[k].push(x); });
     (map[k] = map[k] || []).push(s);
   });
   /* Les personnes qui doivent un prêt ou une avance sont relancées comme les clients : même règle de retard (compté depuis la date
@@ -1590,7 +1593,9 @@ async function aiPend(env, n, v) { const P = await aiConv(env, '_attente'); P.l 
 async function aiData(env, n) {
   const tok = await saToken(env), D = { client: null, cars: [], repairs: [], rdv: [], due: [], dueTotal: 0 };
   const g = async p => { const r = await fetch(FS + '/' + p, { headers: { Authorization: 'Bearer ' + tok } }); if (!r.ok) return null; const j = await r.json(), o = {}; Object.keys(j.fields || {}).forEach(k => { o[k] = fsVal(j.fields[k]); }); return o; };
-  const q = (c, f) => fsQuery(tok, c, f, ['clientKey', n]).catch(() => []);
+  /* Les factures de ses doublons fusionnés (ancien logiciel) comptent avec lui, comme sur sa fiche dans le logiciel. */
+  const also = await alsoKeys(env, n), keys = [n].concat(also), q = (c, f) => Promise.all(keys.map(k => fsQuery(tok, c, f, ['clientKey', k]).catch(() => []))).then(a => [].concat.apply([], a));
+  const extra = (await Promise.all(also.map(k => g('clients/' + encodeURIComponent(k)).catch(() => null)))).filter(Boolean);
   const [cl, veh, rep, apt, sal, pay, ret] = await Promise.all([g('clients/' + n), q('vehicles', ['plate', 'brand', 'model', 'year']), q('repairs', ['no', 'plate', 'brand', 'model', 'vehicle', 'status', 'steps', 'flow', 'reception', 'exit', 'plannedOut', 'createdAt', 'complaint', 'motif', 'company']), q('appointments', ['date', 'time', 'status', 'items', 'motif', 'plate']), q('sales', ['no', 'total', 'pay', 'status', 'company', 'createdAt', 'items', 'at', 'oldAt', 'oldTotal', 'legacy']), q('payments', ['saleId', 'amount']), q('returns', ['saleId', 'amount', 'refundMode'])]);
   if (cl) D.client = { nom: [cl.firstName, cl.lastName || cl.name].filter(Boolean).join(' ') || cl.name || '' };
   D.cars = veh.map(v => [v.plate, v.brand, v.model, v.year].filter(Boolean).join(' ')).slice(0, 8);
@@ -1602,7 +1607,7 @@ async function aiData(env, n) {
   const paid = {}; pay.forEach(p => { paid[p.saleId] = (paid[p.saleId] || 0) + (+p.amount || 0); });
   /* Ce qui reste à payer, calculé comme partout (paiements et avoirs déduits), avec le détail de chaque facture : date, articles, payé, reste. */
   const back = {}; (ret || []).forEach(x => { if (x.refundMode === 'avoir') back[x.saleId] = (back[x.saleId] || 0) + (+x.amount || 0); });
-  const oldDet = (cl && cl.oldDet) || {};
+  const oldDet = Object.assign.apply(null, [{}].concat(extra.map(x => x.oldDet || {}), [(cl && cl.oldDet) || {}]));
   const artsOf = s => { const od = s.legacy && oldDet[s.no]; return (od ? od.map(i => String(i.n || '') + ' (' + String(i.q || '').replace(/\s+Par défaut$/i, '') + ') : ' + fmtF(+i.t || 0) + ' F') : (s.items || []).map(i => String(i.name || '') + ' ×' + (+i.qty || 1) + ' : ' + fmtF(Math.round((+i.qty || 0) * (+i.price || 0))) + ' F')).slice(0, 8); };
   sal.filter(s => s.pay === 'credit' && s.status !== 'annulee').sort((x, y) => (+x.oldAt || +x.at || +x.createdAt || 0) - (+y.oldAt || +y.at || +y.createdAt || 0)).forEach(s => {
     const left = Math.max(0, (+s.total || 0) - (paid[s.id] || 0) - (back[s.id] || 0)); if (!(left > 0)) return;
@@ -1610,6 +1615,9 @@ async function aiData(env, n) {
     D.due.push({ facture: s.no || '', date: (t => aiDay(t) + ' ' + new Date(t).getUTCFullYear())(+s.oldAt || +s.at || +s.createdAt || Date.now()), societe: s.company === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Automobile', montant_facture: fmtF(tot) + ' F', deja_paye: fmtF(Math.max(0, tot - left)) + ' F', reste: fmtF(left) + ' F', articles: arts });
     D.dueTotal += left;
   });
+  /* Payé en trop dans l'ancien logiciel (reste négatif) : une avance du client, comme sur sa fiche (pour l'équipe seulement). */
+  const adv = Math.round([cl || {}].concat(extra).reduce((t, x) => t + (Array.isArray(x.hist) ? x.hist : []).reduce((u, h) => u + Math.max(0, -(+(h && h.r) || 0)), 0), 0));
+  if (adv > 0) D._avance = { avance: fmtF(adv) + ' F', net_a_payer: fmtF(Math.max(0, Math.round(D.dueTotal - adv))) + ' F' };
   D.due = D.due.slice(0, 10); D.dueTotal = fmtF(D.dueTotal) + ' F';
   /* La « richesse » du client pour l'entreprise : ce qu'il a déjà apporté (pour l'équipe seulement, jamais dit au client). */
   const ok = sal.filter(s => s.status !== 'annulee'), first = Math.min(...ok.map(s => +s.createdAt || Date.now()), ...rep.map(r => +r.createdAt || Date.now()));
@@ -1653,7 +1661,7 @@ function aiSystem(D, known, st, C, EX) {
     (EX && EX.length ? '\nEXEMPLES DE RÉPONSES DE L\'ÉQUIPE (imite leur ton, leur politesse et leur façon de dire les choses ; ne recopie jamais leurs montants ni leurs dates, qui concernaient d\'autres clients) :\n' + EX.map(e => '- Client : ' + e.q + '\n  Équipe : ' + e.a + (e.s && e.s !== e.a ? '\n  (l\'assistant avait proposé : ' + e.s + ' — l\'équipe a préféré sa version)' : '')).join('\n') + '\n' : '') +
     '\nNe signe pas tes messages : la signature est ajoutée toute seule.\n' +
     'Réponds TOUJOURS avec l\'outil « repondre », avec ces informations : {"reply": "le message pour le client", "mood": "content, pressé, inquiet, fâché ou neutre", "handoff": true ou false, "urgent": true ou false, "cancel": true ou false, "summary": "pour Mandiaye, en 1 ou 2 phrases : qui est le client, son véhicule, ce qu\'il demande, ce qu\'il doit", "suggest": "si handoff : une réponse courte et polie que Mandiaye pourrait envoyer (sans inventer de prix), sinon vide"}.\n' +
-    'DONNÉES DU CLIENT : ' + JSON.stringify(Object.assign({}, D, { _valeur: undefined, _achats: undefined }));
+    'DONNÉES DU CLIENT : ' + JSON.stringify(D, (k, v) => k[0] === '_' ? undefined : v);
 }
 const AI_TOOL = { name: 'repondre', description: 'Donner la réponse au client et les informations pour l\'équipe.', input_schema: { type: 'object', properties: {
   langue: { type: 'string', description: 'la langue du DERNIER message du client : francais, wolof, anglais, wolof+francais, ou autre (nomme-la). Exemples wolof : nanga def, nkm, ani, sama, pregoul, dama, bëgg, oto.' },
@@ -2437,11 +2445,22 @@ async function aiLoop(env, sys, content, tools, run, turns, trace) {
   return '';
 }
 /* Tous les clients (avec ceux de l'ancien logiciel sans téléphone), gardés 30 minutes. */
+let BOSS_MEM = null;
 async function bossClients(env) {
-  const K = await aiConv(env, '_clientsTous'); if (K.at && Date.now() - K.at < 1800e3 && Array.isArray(K.l)) return K.l;
-  const l = (await fsQuery(await saToken(env), 'clients', ['name', 'firstName', 'lastName', 'phone', 'waPhone'])).map(x => ({ id: x.id, name: ([x.firstName, x.lastName].filter(Boolean).join(' ') || x.name || '').slice(0, 80), tel: /^\d{11,15}$/.test(x.id) ? x.id : keyOfPhone(x.waPhone || x.phone || '') })).filter(x => x.name);
-  await aiSave(env, '_clientsTous', { at: Date.now(), l }); return l;
+  if (BOSS_MEM && Date.now() - BOSS_MEM.at < 300e3) return BOSS_MEM.l;
+  const K = await aiConv(env, '_clientsTous'); if (K.v === 2 && K.at && Date.now() - K.at < 1800e3 && Array.isArray(K.l)) { BOSS_MEM = { at: Date.now(), l: K.l }; return K.l; }
+  const tok = await saToken(env), [raw, veh] = await Promise.all([fsQuery(tok, 'clients', ['name', 'firstName', 'lastName', 'phone', 'waPhone', 'mergedInto']), fsQuery(tok, 'vehicles', ['plate', 'clientKey']).catch(() => [])]);
+  /* Un doublon fusionné dans le logiciel (mergedInto) n'est plus un client à part : ses factures comptent avec la fiche gardée. */
+  const by = {}; raw.forEach(x => { by[x.id] = x; });
+  const main = k => { let g = 0; while (by[k] && by[k].mergedInto && by[by[k].mergedInto] && g++ < 5) k = by[k].mergedInto; return k; };
+  const nameOf = x => ([x.firstName, x.lastName].filter(Boolean).join(' ') || x.name || '').slice(0, 80), also = {}, alt = {};
+  raw.forEach(x => { const m = main(x.id); if (m !== x.id) { (also[m] = also[m] || []).push(x.id); (alt[m] = alt[m] || []).push(nameOf(x)); } });
+  veh.forEach(v => { const pl = String(v.plate || '').trim(); if (!pl || !v.clientKey) return; const m = main(v.clientKey); (alt[m] = alt[m] || []).push(pl, pl.replace(/\s+/g, '')); });
+  const l = raw.filter(x => main(x.id) === x.id).map(x => { const o = { id: x.id, name: nameOf(x), tel: /^\d{11,15}$/.test(x.id) ? x.id : keyOfPhone(x.waPhone || x.phone || '') }; if (also[x.id]) o.also = also[x.id].slice(0, 12); if (alt[x.id]) o.alt = alt[x.id].join(' ').slice(0, 200); return o; }).filter(x => x.name);
+  await aiSave(env, '_clientsTous', { v: 2, at: Date.now(), l }); BOSS_MEM = { at: Date.now(), l }; return l;
 }
+/* Les autres fiches qui comptent pour ce client (doublons fusionnés). Une panne ici ne bloque jamais une réponse. */
+async function alsoKeys(env, key) { try { const c = (await bossClients(env)).find(x => x.id === key); return (c && c.also) || []; } catch (e) { return []; } }
 /* Distance entre deux mots (fautes de frappe : « Nguiran » / « Nguirane »). */
 function bossDist(a, b) { if (Math.abs(a.length - b.length) > 2) return 9; let p = []; for (let j = 0; j <= b.length; j++) p[j] = j; for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length]; }
 /* Chercher un client : par numéro (même partiel), par nom (tous les mots), sinon par nom approchant. */
@@ -2450,7 +2469,7 @@ function bossFind(list, q) {
   if (dg.length >= 6) { const t9 = dg.slice(-9), h = list.filter(x => x.id.indexOf(dg) >= 0 || (x.tel && (x.tel.indexOf(dg) >= 0 || x.tel.slice(-9) === t9))); if (h.length) return { exact: true, l: h.slice(0, 8) }; }
   if (!ws.length) return { exact: false, l: [] };
   /* Trois niveaux, du plus sûr au moins sûr : tous les mots tels quels ; tous les mots au début d'un mot du nom (« nguiran » → NGUIRANE) ; noms proches (faute de frappe). */
-  const rank = fn => list.map(x => { const nw = aiNorm(x.name).split(' '); return { x, n: ws.filter(w => fn(w, nw)).length }; });
+  const rank = fn => list.map(x => { const nw = aiNorm(x.name + (x.alt ? ' ' + x.alt : '')).split(' '); return { x, n: ws.filter(w => fn(w, nw)).length }; });
   const A = rank((w, nw) => nw.indexOf(w) >= 0).filter(o => o.n === ws.length);
   if (A.length) return { exact: true, l: A.sort((a, b) => a.x.name.length - b.x.name.length).slice(0, 8).map(o => o.x) };
   const B = rank((w, nw) => nw.some(n => n === w || (w.length >= 4 && n.indexOf(w) === 0))).filter(o => o.n === ws.length);
@@ -2459,8 +2478,8 @@ function bossFind(list, q) {
   return { exact: false, l: Cc.slice(0, 6).map(o => o.x) };
 }
 const BOSS_TOOLS = [
-  { name: 'chercher_client', description: 'Cherche un client par son nom (même approximatif), son numéro de téléphone ou une partie du numéro. Donne pour chacun : nom, téléphone, ce qu\'il reste à payer. À utiliser dès que Mandiaye cite un client.', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'le nom ou le numéro, tel que Mandiaye l\'a dit' } }, required: ['texte'] } },
-  { name: 'compte_client', description: 'Tout sur UN client trouvé avec chercher_client : ses factures pas encore payées (numéro, date, société, articles, montant, déjà payé, reste), le total à payer, ses véhicules, ses réparations en cours, ses rendez-vous, ses rappels (combien, le dernier, en pause ou arrêtés), et ses 6 derniers achats avec les articles (ce qu\'il a acheté, payé ou non).', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' } }, required: ['id'] } },
+  { name: 'chercher_client', description: 'Cherche un client par son nom (même approximatif), son numéro de téléphone ou une partie du numéro, ou la plaque de sa voiture. Donne pour chacun : nom, téléphone, ce qu\'il reste à payer. À utiliser dès que Mandiaye cite un client.', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'le nom ou le numéro, tel que Mandiaye l\'a dit' } }, required: ['texte'] } },
+  { name: 'compte_client', description: 'Tout sur UN client trouvé avec chercher_client : ses factures pas encore payées (numéro, date, société, articles, montant, déjà payé, reste), le total à payer, ses véhicules, ses réparations en cours, ses rendez-vous, ses rappels (combien, le dernier, en pause ou arrêtés), ses 6 derniers achats avec les articles (ce qu\'il a acheté, payé ou non), et son avance s\'il a payé en trop dans l\'ancien logiciel (alors donne le total à payer ET le net après avance).', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' } }, required: ['id'] } },
   { name: 'creances', description: 'L\'argent que les clients doivent à l\'entreprise (le même total que la page Clients du logiciel) : total, nombre de clients, les 12 plus gros montants avec le retard en jours, et la part des clients avec et sans numéro WhatsApp.', input_schema: { type: 'object', properties: {} } },
   { name: 'ventes', description: 'Les ventes d\'une journée : nombre, total, par moyen de paiement, à crédit, annulées, la liste ; les paiements reçus ce jour-là sur d\'anciennes factures ; les dépenses du jour.', input_schema: { type: 'object', properties: { jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } } } },
   { name: 'chercher_piece', description: 'Cherche une pièce ou un produit dans le stock : nom, référence, prix de vente, quantité en stock (par lieu).', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'nom, mots-clés ou référence' } }, required: ['texte'] } },
@@ -2491,7 +2510,7 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry) {
       const D = await aiData(env, c.id), f = (await fsGet('clients/' + encodeURIComponent(c.id), tok)) || {}, v = k => fsVal(f[k]);
       return { nom: c.name, telephone: c.tel ? '+' + c.tel : 'pas de numéro', vehicules: D.cars, factures_a_payer: D.due, total_a_payer: D.dueTotal, reparations: D.repairs, rendez_vous: D.rdv,
         rappels: { envoyes: +v('reminders') || 0, dernier: v('lastReminder') ? aiDay(+v('lastReminder')) : 'aucun', arretes_apres_contestation: !!v('relanceStop'), ce_qu_il_conteste: v('relanceStop') ? String(v('contestSummary') || '') : '', en_pause_jusqu_au: +v('relanceUntil') > Date.now() ? aiDay(+v('relanceUntil')) : '', note: String(v('relanceNote') || '') },
-        historique: D._valeur ? { client_depuis: D._valeur.depuis, total_achete: fmtF(D._valeur.total) + ' F', factures: D._valeur.factures, reparations: D._valeur.reparations } : null, derniers_achats: D._achats || [] };
+        historique: D._valeur ? { client_depuis: D._valeur.depuis, total_achete: fmtF(D._valeur.total) + ' F', factures: D._valeur.factures, reparations: D._valeur.reparations } : null, derniers_achats: D._achats || [], avance_payee_en_trop_ancien_logiciel: D._avance || null };
     }
     if (name === 'creances') {
       /* Le même total que la page Clients (« Les clients me doivent ») : tous les clients, avec ou sans numéro WhatsApp. */
