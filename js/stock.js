@@ -15,7 +15,7 @@
   var OLD_AL = { n: 3959, out: 3612, wh: 3, site: 781, siteOut: 434 };
   function oldAlertNote() {
     var f = A().fmt;
-    return '<div class="note small">Ici, chaque pièce compte une seule fois. L\'ancien logiciel affichait ' + f(OLD_AL.n) + ' alertes (dont ' + f(OLD_AL.out) + ' ruptures) : il comptait chaque pièce dans chacun de ses ' + OLD_AL.wh +
+    return '<div class="note small">Ici, chaque pièce compte une seule fois. Avant, le compte affichait ' + f(OLD_AL.n) + ' alertes (dont ' + f(OLD_AL.out) + ' ruptures) : il comptait chaque pièce dans chacun de ses ' + OLD_AL.wh +
       ' entrepôts, même vides, et même les pièces qu\'on ne vend plus. Pour Cité Keur Gorgui seul, il en comptait ' + f(OLD_AL.site) + ' (dont ' + f(OLD_AL.siteOut) + ' ruptures). La cloche du tableau de bord montre seulement les pièces vendues ces 6 derniers mois.</div>';
   }
   function families(list) { var m = {}; (list || cache.products || []).forEach(function (p) { if (p.family) m[p.family] = 1; }); return Object.keys(m).sort(function (x, y) { return x.localeCompare(y, 'fr'); }); }
@@ -605,7 +605,7 @@
   function importSheet() {
     var a = A(), esc = a.esc, rows = [];
     a.sheet('<h2>Importer des produits</h2>' +
-      '<p class="muted small" style="margin:0">Exportez la liste des produits de l\'ancien logiciel en fichier CSV (ou Excel enregistré en CSV), puis choisissez-le ici. Colonnes reconnues : nom, référence, code-barres, prix, prix d\'achat, stock, seuil, catégorie.</p>' +
+      '<p class="muted small" style="margin:0">Préparez la liste des produits en fichier CSV (ou Excel enregistré en CSV), puis choisissez-le ici. Colonnes reconnues : nom, référence, code-barres, prix, prix d\'achat, stock, seuil, catégorie.</p>' +
       '<label class="btn ghost" style="width:max-content">Choisir le fichier CSV<input type="file" id="iFile" accept=".csv,text/csv,text/plain" hidden></label>' +
       '<div class="grid2f"><label class="field"><span>Catégorie par défaut</span><select class="input" id="iCat">' + CATS.filter(function (c) { return canEdit(c.id) && (!FC[st.filter] || SU_IS_AGRO(c.id)) && (st.filter !== 'auto' || c.id === 'bmw'); }).map(function (c) { return '<option value="' + c.id + '">' + esc(c.label) + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>Lieu du stock</span><select class="input" id="iSite">' + (SITES.length ? SITES : ['Principal']).map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') + '</select></label></div>' +

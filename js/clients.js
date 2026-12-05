@@ -439,7 +439,7 @@
         (info && info.relanceStop ? '<div class="note" style="display:block;border-color:#e0a23a"><b>Relances arrêtées : le client conteste</b> (' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Dakar' }).format(new Date(+info.relanceStopAt || Date.now()))) + ')<br>' + esc(info.contestSummary || '') + (info.contestText ? '<br><span class="muted">Son message : « ' + esc(String(info.contestText).slice(0, 300)) + ' »</span>' : '') +
           ((a.S.owner || (a.S.staff && a.S.staff.role === 'direction')) ? '<div class="small muted" style="margin:6px 0">Vérifiez le relevé ci-dessous. Si tout est juste, reprenez les relances.</div><button class="btn sm" id="cRelGo">Reprendre les relances</button>' : '') + '</div>' : '') +
         '<div class="grid4"><div class="card kpi"><div class="t">Me doit</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div><div class="small muted">' + open.length + ' facture(s) ouverte(s)' + (advOf(info) > 0.5 ? ' · net ' + a.fmt(Math.round(due - advOf(info))) + ' F' : '') + '</div></div>' +
-        (advOf(info) > 0.5 ? '<div class="card kpi"><div class="t">Avance (payé en trop)</div><div class="v" style="color:#1f63c4">' + a.fmt(Math.round(advOf(info))) + ' F</div><div class="small muted">dans l\'ancien logiciel</div></div>' : '') +
+        (advOf(info) > 0.5 ? '<div class="card kpi"><div class="t">Avance (payé en trop)</div><div class="v" style="color:#1f63c4">' + a.fmt(Math.round(advOf(info))) + ' F</div><div class="small muted">déjà versé avant</div></div>' : '') +
         '<div class="card kpi"><div class="t">Achats au comptoir</div><div class="v">' + a.fmt(bought) + ' F</div><div class="small muted">' + sales.length + ' vente(s)</div></div>' +
         '<div class="card kpi"><div class="t">Commandes sur le site</div><div class="v">' + orders.length + '</div><div class="small muted">' + a.fmt(orders.reduce(function (t, o) { return t + (o.total || 0); }, 0)) + ' F</div></div></div>' +
         /* Relevé de compte : toutes les factures qui restent à payer, de la plus ancienne à la plus récente, avec le total dû.
@@ -587,7 +587,21 @@
       return Promise.all(jobs); }, function () {}); })); };
     var sub = function (x) { var c = x.client || {}, u = {}; if (c.name !== name) u['client.name'] = name; if (phone && !same(c.phone, phone)) u['client.phone'] = phone; return Object.keys(u).length ? u : null; };
     var flat = function (x) { var u = {}; if (x.clientName !== name) u.clientName = name; if (phone && !same(x.phone, phone)) u.phone = phone; return Object.keys(u).length ? u : null; };
-    return Promise.all([run('sales', sub), run('quotes', sub), run('repairs', flat), run('appointments', flat), run('vehicles', flat)]).then(function () { return n; }, function () { return n; });
+    /* Les factures d'avant décembre 2026 sont rangées par mois (`ownerData/old-sales-AAAA-MM`) : ce sont nos propres données, le client corrigé y est
+       écrit aussi. On les retrouve par l'historique de la fiche (`hist` : numéro et date). La voiture écrite dans le nom d'origine reste affichée. */
+    var arch = function () {
+      return Promise.all(keys.map(function (k) { return CL[k] ? Promise.resolve(CL[k]) : db.collection('clients').doc(k).get().then(function (d) { return d.exists ? d.data() : null; }, function () { return null; }); })).then(function (docs) {
+        var by = {}; docs.forEach(function (c) { ((c && c.hist) || []).forEach(function (h) { var p = String(h.d || '').split('/'); if (p.length === 3 && h.n) { var ym = p[2] + '-' + ('0' + p[1]).slice(-2); (by[ym] = by[ym] || {})[h.n] = 1; } }); });
+        var O = db.collection('ownerData'), hasCar = !!parseName(name).car;
+        return Object.keys(by).reduce(function (pr, ym) { return pr.then(function () { var ref = O.doc('old-sales-' + ym);
+          return db.runTransaction(function (tx) { return tx.get(ref).then(function (d) { if (!d.exists) return 0; var ch = 0;
+            var l = (d.data().list || []).map(function (r) { if (!by[ym][r.Ref]) return r; var car = hasCar ? '' : parseName(r._name0 || r.client_name || '').car, nn = name + (car ? ' ' + car : ''), u = {};
+              if (r.client_name !== nn) { u.client_name = nn; if (!r._name0 && r.client_name) u._name0 = r.client_name; } if (phone && !same(r.client_tele, phone)) u.client_tele = phone;
+              if (!Object.keys(u).length) return r; ch++; return Object.assign({}, r, u); });
+            if (ch) tx.update(ref, { list: l }); return ch; }); }).then(function (c) { n += c || 0; }, function () {}); }); }, Promise.resolve());
+      }).catch(function () {});
+    };
+    return Promise.all([run('sales', sub), run('quotes', sub), run('repairs', flat), run('appointments', flat), run('vehicles', flat), arch()]).then(function () { return n; }, function () { return n; });
   }
   /* « Modifier le client » depuis n'importe quelle page (facture, réparation…) : la même fenêtre que sur la fiche du client. */
   function editKey(key, fb) {
@@ -600,7 +614,7 @@
   function editClient(c, focusTel) {
     var a = A(), esc = a.esc, isNew = !c, dupAsk = ''; c = c || {};
     var anc = !isNew && /^ancien-/.test(c.key || ''), cur = isNew ? '' : waOf(c.key, c), okNum = isNew || canEdit();
-    a.sheet('<h2>' + (isNew ? 'Nouveau client' : 'Modifier le client') + '</h2>' + (anc && !cur ? '<div class="note">Ce client vient de l\'ancien logiciel sans téléphone. Écrivez son numéro WhatsApp : les rappels et le relevé de compte lui seront envoyés.</div>' : '') +
+    a.sheet('<h2>' + (isNew ? 'Nouveau client' : 'Modifier le client') + '</h2>' + (anc && !cur ? '<div class="note">Ce client n\'a pas encore de téléphone. Écrivez son numéro WhatsApp : les rappels et le relevé de compte lui seront envoyés.</div>' : '') +
       '<div class="grid2f"><label class="field"><span>Nom *</span><input class="input" id="kN" maxlength="60" style="text-transform:uppercase" value="' + esc(c.lastName || (c.firstName ? '' : c.name) || '') + '"></label>' +
       '<label class="field"><span>Prénom</span><input class="input" id="kF" maxlength="40" value="' + esc(c.firstName || '') + '"></label></div>' +
       '<label class="field"><span>Adresse</span><input class="input" id="kA" maxlength="120" value="' + esc(c.address || '') + '"></label>' +
@@ -674,7 +688,7 @@
     var a = A(), esc = a.esc, ed = !!(v && v.id), old = !!(v && !v.id); v = v || {};
     var inp = function (id, l, val, x) { return '<label class="field"><span>' + l + '</span><input class="input" id="' + id + '" value="' + esc(val || '') + '"' + (x || '') + '></label>'; };
     a.sheet('<h2>' + (ed ? 'Modifier le véhicule' : old ? 'Enregistrer ce véhicule' : 'Nouveau véhicule') + '</h2><div class="muted small">Pour ' + esc(name) + '</div>' +
-      (old ? '<div class="note">Ce véhicule vient du nom écrit dans l\'ancien logiciel. Complétez, puis enregistrez : il aura sa fiche.</div>' : '') +
+      (old ? '<div class="note">Ce véhicule vient du nom du client. Complétez, puis enregistrez : il aura sa fiche.</div>' : '') +
       '<div class="grid2f">' + inp('vP', ed ? 'Matricule (ne se change pas)' : 'Matricule *', ed ? (v.plate || v.id) : v.plate, ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"' + (ed ? ' disabled' : '')) + inp('vB', 'Marque', v.brand, ' maxlength="30" placeholder="BMW"') + '</div>' +
       '<div class="grid2f">' + inp('vM', 'Modèle', ed ? v.model : (v.model || v.desc), ' maxlength="60" placeholder="X5"') + '<label class="field"><span>Carburant</span><select class="input" id="vF"><option value="">Non précisé</option>' + ['Essence', 'Diesel', 'Hybride', 'Électrique'].map(function (f) { return '<option' + (v.fuel === f ? ' selected' : '') + '>' + f + '</option>'; }).join('') + '</select></label></div>' +
       inp('vV', 'N° de châssis (VIN)', v.vin, ' maxlength="17" style="text-transform:uppercase"') +

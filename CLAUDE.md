@@ -119,6 +119,10 @@ Un commit = une version.
   recopie le nom (et le numéro quand il change) sur ses factures, devis, réparations, rendez-vous et véhicules (`clientKey`). Elle est appelée par
   `editClient()`, par « Modifier la facture », par la fiche de la réparation, le devis et le rendez-vous quand le nom change. `SU_CLIENTS.editKey(clé)`
   ouvre « Modifier le client » depuis n'importe quelle page (touche sur la fiche d'une facture). Toute nouvelle page qui modifie un client appelle `spread()`.
+  Les factures d'avant décembre 2026 (archives `ownerData/old-sales-AAAA-MM`) suivent aussi : ce sont nos propres données.
+- **On ne dit plus « l'ancien logiciel » à l'écran ni à l'utilisateur** (rappel du propriétaire, 05/12/2026) : tout se gère ici, toutes les données
+  appartiennent à ce logiciel et à l'entreprise. Dans les textes affichés, écrire « avant », « déjà payé », « avant décembre 2026 » si une date aide.
+  (Les commentaires du code peuvent garder le mot pour expliquer d'où vient une donnée.)
 - Liste des clients : lignes discrètes avec de petits liens (`chip()` : numéro, véhicules, factures, « depuis »). Le nombre de factures se
   calcule d'une seule façon, dans la liste et dans la fiche : `histCount()` (ancien logiciel) + factures du nouveau logiciel non annulées.
 - Fiches de réception et de sortie de l'atelier (demande du propriétaire, 05/12/2026) : la signature n'est jamais obligatoire ;

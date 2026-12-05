@@ -8,7 +8,7 @@
   var SVG = function (p) { return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>'; };
   /* clé, nom, explication, couleur, icône, qui peut voir */
   var TABS = [
-    ['factures', 'Factures', 'Nouveau et ancien logiciel', '#2e7d32', SVG('<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/>'), ['comptable']],
+    ['factures', 'Factures', 'Toutes les factures', '#2e7d32', SVG('<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/>'), ['comptable']],
     ['devis', 'Devis', 'Ventes et réparations', '#1565c0', SVG('<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>'), ['comptable']],
     ['releves', 'Relevés de compte', 'Clients qui doivent', '#c62828', SVG('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>'), ['comptable']],
     ['fiches', 'Fiches atelier', 'Réception et sortie', '#ef6c00', SVG('<circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M5 17H3v-5l2-5h10l4 5h2v5h-2M9 17h6"/>'), ['atelier', 'comptable']],
@@ -81,7 +81,7 @@
               open: function () { view(function () { return D.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', 'Bonjour ' + (cl.name || '') + ',\nVoici votre facture ' + s.no + '.' + sign, cl.phone || ''); } };
           }).concat(r[1].map(function (o) {
             var day = String(o.date || '').slice(0, 10), due = +o.due || 0;
-            return { tag: 'ANC', color: '#5d6b5a', no: o.Ref || '', who: o.client_name || '', day: day, sub: [o.client_tele, 'Ancien logiciel'].filter(Boolean).join(' · '), amt: +o.GrandTotal || 0,
+            return { tag: 'ANC', color: '#5d6b5a', no: o.Ref || '', who: o.client_name || '', day: day, sub: [o.client_tele, 'Avant décembre 2026'].filter(Boolean).join(' · '), amt: +o.GrandTotal || 0,
               badge: due > 0 ? ['Reste ' + a.fmt(due) + ' F', 'warn'] : ['Payée', ''], hay: norm([o.Ref, o.client_name, o.client_tele, o.GrandTotal, (o.L || []).map(function (l) { return l.name; }).join(' ')].join(' ')),
               open: function () { view(function () { return window.SU_FIND.oldPdf(o); }, 'Facture-' + String(o.Ref || 'vente').replace(/[^\w-]+/g, '-') + '.pdf', 'Bonjour ' + (o.client_name || '') + ',\nVoici votre facture ' + (o.Ref || '') + '.' + sign, o.client_tele || ''); } };
           }));

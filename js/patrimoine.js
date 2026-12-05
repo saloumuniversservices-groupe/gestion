@@ -383,7 +383,7 @@
             h += '<div class="item"><div class="grow"><b>Achat ' + esc(p.Ref) + ' · ' + esc(oldD(p.date)) + '</b><div class="small muted">Vendeur : ' + esc(p.provider_name || '') + (p.provider_tele ? ' · ' + esc(p.provider_tele) : '') + '</div>' +
               lines.map(function (l) { return '<div class="small">' + esc(l.name || '') + ' · ' + a.fmt(+l.quantity || 0) + ' × ' + F(l.pu) + ' = ' + F(l.total) + '</div>'; }).join('') + '</div><b>' + F(t) + '</b></div>';
             (p.P || []).forEach(function (y) { var nt = (x.oldNotes || {})[y.Ref] || OLDNOTES[y.Ref]; h += row('Payé le ' + esc(oldD(y.date)) + ' · ' + esc(nt || OMETH[y.payment_method] || y.payment_method || '') + (y.account_name && y.account_name !== 'N/D' ? ' · compte ' + esc(y.account_name) : '') + (y.Ref ? ' · ' + esc(y.Ref) : ''), F(y.montant)); });
-            newP.forEach(function (y) { var d = a.toDate(y.at); h += row('Payé le ' + (d ? esc(new Intl.DateTimeFormat('fr-FR').format(d)) : '') + ' · ' + esc(y.mode || '') + ' (nouveau logiciel)', F(y.amount)); });
+            newP.forEach(function (y) { var d = a.toDate(y.at); h += row('Payé le ' + (d ? esc(new Intl.DateTimeFormat('fr-FR').format(d)) : '') + ' · ' + esc(y.mode || '') + '', F(y.amount)); });
             h += row('Reste à payer sur ' + esc(p.Ref), lf ? '<b style="color:#c1502a">' + F(lf) + '</b>' : 'soldé') +
               (lf ? '<a class="item" href="#/achats/' + esc(ids[i]) + '"><span class="grow">Payer ce vendeur (l\'argent sort de la caisse)</span><span class="db-go">›</span></a>' : '');
           });

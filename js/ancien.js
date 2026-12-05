@@ -90,7 +90,7 @@
     }).join('') + '</div>';
     if (kind === 'expenses') h += '<div class="card list" style="margin-top:10px">' + line('Catégorie', esc(r.category_name || '')) + (r.details ? line('Détail', esc(r.details)) : '') + line('Payé par', esc(METH[r.payment_method] || r.payment_method || '')) + (r.account_name && r.account_name !== 'N/D' ? line('Compte', esc(r.account_name)) : '') + line('Montant', F(r.amount), true) + '</div>';
     else if (kind !== 'adjustments') h += '<div class="card list" style="margin-top:10px">' + (+r.discount ? line('Remise', '− ' + F(r.discount)) : '') + (+r.shipping ? line('Livraison', F(r.shipping)) : '') + (+r.TaxNet ? line('Taxe', F(r.TaxNet)) : '') +
-      line('Total', F(r.GrandTotal), true) + (r.paid_amount != null ? line('Payé', F(r.paid_amount)) : '') + (r._newPaid ? line('dont payé dans le nouveau logiciel', F(r._newPaid)) : '') + (+r.due ? line('Reste à payer', '<b style="color:#c1502a">' + F(r.due) + '</b>') : '') + '</div>';
+      line('Total', F(r.GrandTotal), true) + (r.paid_amount != null ? line('Payé', F(r.paid_amount)) : '') + (r._newPaid ? line('dont payé depuis', F(r._newPaid)) : '') + (+r.due ? line('Reste à payer', '<b style="color:#c1502a">' + F(r.due) + '</b>') : '') + '</div>';
     var P = r.P || [];
     if (P.length) h += '<div class="card"><div class="card-h">Paiements <span class="muted small">' + P.length + '</span></div><div class="list">' + P.map(function (p) { return '<div class="item"><span class="grow">' + esc(fr(p.date)) + ' · ' + esc(METH[p.payment_method] || p.payment_method || '') + '<div class="small muted">' + esc(p.Ref || '') + (p.account_name && p.account_name !== 'N/D' ? ' · ' + esc(p.account_name) : '') + (p.user_name ? ' · ' + esc(p.user_name) : '') + '</div></span><b>' + F(p.montant) + '</b></div>'; }).join('') + '</div></div>';
     if (r.note || r.notes) h += '<div class="note small" style="margin-top:10px">Note : ' + esc(r.note || r.notes) + '</div>';
@@ -191,7 +191,7 @@
       var K = ix && ix.kinds && ix.kinds[cur.kind];
       if (!K) { S.innerHTML = ''; el.innerHTML = '<div class="empty">Rien à afficher pour le moment.</div>'; return; }
       var months = Object.keys(K.months || {}).sort().reverse(); if (cur.ym !== 'tout' && (!cur.ym || months.indexOf(cur.ym) < 0)) cur.ym = months[0] || '';
-      S.innerHTML = kpi(KIND[cur.kind][0], a.fmt(K.n), 'du ' + fr(K.first) + ' au ' + fr(K.last)) + (cur.kind === 'adjustments' ? '' : kpi('Total', F(K.g), 'toutes les pièces')) + (K.due ? kpi('Reste à payer', F(K.due), 'au jour de la copie') : '') + kpi('Copie faite le', fr(ix.at || ''), 'ancien logiciel : ' + a.fmt(K.src) + ' pièces');
+      S.innerHTML = kpi(KIND[cur.kind][0], a.fmt(K.n), 'du ' + fr(K.first) + ' au ' + fr(K.last)) + (cur.kind === 'adjustments' ? '' : kpi('Total', F(K.g), 'toutes les pièces')) + (K.due ? kpi('Reste à payer', F(K.due), 'au jour de la copie') : '') + kpi('Données reprises le', fr(ix.at || ''), a.fmt(K.src) + ' pièces');
       M.innerHTML = months.map(function (m) { var x = K.months[m]; return '<option value="' + m + '"' + (m === cur.ym ? ' selected' : '') + '>' + esc(a.cap(ymLabel(m))) + ' · ' + x.n + '</option>'; }).join('') + '<option value="tout"' + (cur.ym === 'tout' ? ' selected' : '') + '>Tous les mois · ' + K.n + '</option>';
       var loadM = function () {
         el.innerHTML = '<div class="empty">Chargement…</div>';

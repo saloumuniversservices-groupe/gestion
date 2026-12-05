@@ -159,7 +159,7 @@
         };
         exList();
         /* Factures sans numéro WhatsApp (ancien logiciel) : les seules que le relais ne peut pas relancer. Mandiaye ajoute le numéro sur la fiche. */
-        $('waExc').insertAdjacentHTML('afterend', '<div class="card pad" id="waNoNum"><b>Clients sans numéro WhatsApp</b><div class="small muted">Leurs factures viennent de l\'ancien logiciel, sans téléphone : impossible de les relancer. Ouvrez la fiche › Modifier › écrivez le numéro : le client entre tout de suite dans les relances.</div><div id="waNoL" class="small" style="margin-top:6px">Lecture…</div></div>');
+        $('waExc').insertAdjacentHTML('afterend', '<div class="card pad" id="waNoNum"><b>Clients sans numéro WhatsApp</b><div class="small muted">Ces clients n\'ont pas de téléphone : impossible de les relancer. Ouvrez la fiche › Modifier › écrivez le numéro : le client entre tout de suite dans les relances.</div><div id="waNoL" class="small" style="margin-top:6px">Lecture…</div></div>');
         Promise.all([window.SU_CLIENTS.debts(), a.db.collection('clients').get()]).then(function (r) {
           var cm = {}; r[1].forEach(function (d) { cm[d.id] = d.data(); }); var by = {};
           var wN = {}, wAmt = 0, wF = 0;

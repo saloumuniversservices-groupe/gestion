@@ -92,7 +92,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '505'; window.SU_V = APP_V;
+  var APP_V = '506'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -465,7 +465,7 @@
     grp('controle', 'Contrôle', I.shield, [
       { label: 'Journal', href: 'journal', show: hasPerm('chiffres') },
       { label: 'Doublons à vérifier', href: 'clients/doublons', show: ok('clients') && S.owner },
-      { label: 'Toutes les listes (ancien logiciel)', href: 'ancien', show: ok('ancien') },
+      { label: 'Toutes les listes', href: 'ancien', show: ok('ancien') },
       { label: 'Équipe', href: 'equipe', show: !!S.manager },
       { label: 'Paramètres', href: 'parametres', show: !!S.manager }]);
     m.push({ label: 'Mon compte', href: 'compte', ico: I.user });
