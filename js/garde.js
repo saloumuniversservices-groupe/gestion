@@ -116,8 +116,8 @@
     }
     return null;
   }
-  document.addEventListener('input', function (ev) { var t = ev.target; if (!ev.isTrusted || !t || !t.closest) return; t.setAttribute('data-gu', '1'); if (t.closest('#main,.sheet-bg,.topbar')) { hideBanner(); clearTimeout(savePage.t); savePage.t = setTimeout(function () { savePage(); }, 350); } }, true);
-  document.addEventListener('change', function (ev) { var t = ev.target; if (!ev.isTrusted || !t || !t.closest) return; t.setAttribute('data-gu', '1'); if (t.closest('#main,.sheet-bg,.topbar')) { clearTimeout(savePage.t); savePage.t = setTimeout(function () { savePage(); }, 350); } }, true);
+  document.addEventListener('input', function (ev) { var t = ev.target; if (!t || !t.closest || (!ev.isTrusted && t !== document.activeElement)) return; /* la personne écrit dans cette case */ t.setAttribute('data-gu', '1'); if (t.closest('#main,.sheet-bg,.topbar')) { hideBanner(); clearTimeout(savePage.t); savePage.t = setTimeout(function () { savePage(); }, 350); } }, true);
+  document.addEventListener('change', function (ev) { var t = ev.target; if (!t || !t.closest || (!ev.isTrusted && t !== document.activeElement)) return; /* la personne écrit dans cette case */ t.setAttribute('data-gu', '1'); if (t.closest('#main,.sheet-bg,.topbar')) { clearTimeout(savePage.t); savePage.t = setTimeout(function () { savePage(); }, 350); } }, true);
   document.addEventListener('click', function (ev) {
     if (!ev.isTrusted || !ev.target.closest) return;
     var b = ev.target.closest('button,a,[role=button],[data-id],.item,.tile,tr'), m = main(); if (!b) return;
