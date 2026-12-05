@@ -27,6 +27,9 @@
   dans `css/app.css` comme dans les couleurs écrites dans `js/` (sauf la page WhatsApp, les PDF et le logo Google). Une nouvelle couleur se prend dans ces deux familles.
   Ne pas agrandir les touches. Chaque fenêtre a « Retour » (flèche, à gauche du titre, `.sheet-back`) et chaque page le
   « Retour » de la barre du haut. Un choix entre les deux sociétés montre pour chacune son logo, sa couleur et son nom.
+- **Vue dégagée** (demande du propriétaire, 05/12/2026) : ce qui ne peut pas servir là où il est ne s'affiche pas ; ce qui est utilisable n'est jamais retiré.
+  `tidy()` dans `js/app.js` cache les filtres au repos d'une liste vide (dates, liste « Tous… », recherche) et les compteurs d'étapes de l'atelier
+  quand ils sont tous à zéro ; tout revient dès qu'une ligne arrive (`.su-hid`, `data-tidy`). Un filtre déjà réglé reste visible.
 - Le bouton « Fermer » (texte, pas de croix) reste toujours visible en haut de chaque fenêtre, même quand on a descendu : en-tête collé `.sheet>.sheet-head` (titre à gauche, « Fermer » à droite), fabriqué par `sheet()` dans `app.js`.
 - **Messages WhatsApp : un seul mode d'utilisation, celui du téléphone** (demande du propriétaire, 05/12/2026), dans `js/wamsg.js` :
   une seule colonne (la liste, puis la discussion qui glisse), en-têtes fins, loupe, menu ⋮, PDF qui s'ouvre à l'intérieur.

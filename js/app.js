@@ -117,7 +117,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '515'; window.SU_V = APP_V;
+  var APP_V = '516'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -968,6 +968,30 @@
       else tn.parentNode.insertBefore(tmp.firstChild, tn);
     }
   }
+  /* Vue dégagée (demande du propriétaire, 05/12/2026) : ce qui ne peut pas servir là où il est ne s'affiche pas, et revient dès qu'il peut servir.
+     1. Une liste vide n'a rien à filtrer : ses filtres encore au repos (dates vides, liste sur « Tous… », recherche vide) sont cachés.
+        Un filtre déjà réglé reste visible, pour pouvoir le défaire.
+     2. Les compteurs d'étapes de l'atelier sont cachés quand ils sont tous à zéro.
+     Rien n'est retiré du logiciel : dès qu'une ligne arrive, tout réapparaît. */
+  function tidy() {
+    var m = document.getElementById('main'); if (!m) return;
+    var vis = function (e) { return !!(e.offsetParent || e.getClientRects().length); }, i, e, w;
+    var back = m.querySelectorAll('[data-tidy]'); for (i = 0; i < back.length; i++) { back[i].classList.remove('su-hid'); back[i].removeAttribute('data-tidy'); }
+    var hide = function (x) { if (x && !x.hasAttribute('data-tidy')) { x.setAttribute('data-tidy', '1'); x.classList.add('su-hid'); } };
+    var fl = m.querySelectorAll('.fl-b'); if (fl.length && [].every.call(fl, function (b) { return b.classList.contains('zero') && !b.classList.contains('on'); })) hide(fl[0].parentNode);
+    var em = [].filter.call(m.querySelectorAll('.empty'), function (x) { return vis(x) && !/chargement|calcul|un instant/i.test(x.textContent); });
+    if (!em.length) return;
+    var rows = m.querySelectorAll('.item, tbody tr, .tile, .cl-row, .ach-oc, .tv-row'); for (i = 0; i < rows.length; i++) if (vis(rows[i])) return;
+    var fs = m.querySelectorAll('input[type=date], input[type=search], select'), cards = [];
+    for (i = 0; i < fs.length; i++) {
+      e = fs[i]; if (!vis(e) && !(e.tagName === 'SELECT' && e.hasAttribute('data-cod'))) continue;
+      if (e.type === 'date' || e.type === 'search') { if (e.value) continue; }
+      else { if (e.selectedIndex > 0 || !/^(tou[st]|toutes)\b/i.test(((e.options[0] || {}).text || '').trim())) continue; }
+      w = e.closest('label') || e; hide(w); if (w.parentNode && w.parentNode !== m && cards.indexOf(w.parentNode) < 0) cards.push(w.parentNode);
+    }
+    /* Une carte qui ne contenait que des filtres cachés disparaît aussi. */
+    cards.forEach(function (c) { if (c.classList.contains('stack') || c.id === 'main') return; if (![].some.call(c.children, function (k) { return !k.classList.contains('su-hid') && vis(k); })) hide(c); });
+  }
   function holdCheck() {
     holdT = 0;
     if (restoreT || holdKey !== curKey || !(holdY > 0) || Date.now() - lastTouch < 3000) return;
@@ -979,7 +1003,7 @@
   /* 6. Longues listes par morceaux : le bouton « Afficher plus » se déclenche tout seul quand on arrive en bas. */
   var moreIO = window.IntersectionObserver ? new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting && !x.target.disabled) { moreIO.unobserve(x.target); x.target.click(); } }); }, { rootMargin: '600px' }) : null;
   function watchMore() { if (!moreIO) return; [].forEach.call(document.querySelectorAll('#moreBtn:not([data-io]), [data-more]:not([data-io])'), function (b) { b.setAttribute('data-io', '1'); moreIO.observe(b); }); }
-  if (window.MutationObserver) new MutationObserver(function () { if (!holdT) holdT = setTimeout(function () { holdCheck(); watchMore(); iconize(); }, 60); }).observe(document.documentElement, { childList: true, subtree: true });
+  if (window.MutationObserver) new MutationObserver(function () { if (!holdT) holdT = setTimeout(function () { holdCheck(); watchMore(); iconize(); tidy(); }, 60); }).observe(document.documentElement, { childList: true, subtree: true });
   /* Si on touche l'écran pendant que la page revient à sa place, on laisse la main : l'écran ne saute plus tout seul. */
   ['touchstart', 'wheel', 'mousedown', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { if (restoreT) { clearInterval(restoreT); restoreT = 0; endSnap(); } }, { passive: true }); });
   /* Fenêtres par-dessus la page (fiches, détails, alertes) sur téléphone : elles prennent tout l'écran,

@@ -2080,3 +2080,5 @@ button svg.bi{width:15px;height:15px;vertical-align:-2px;margin-right:5px;flex:n
 .btn.su-newp svg.bi{margin-right:6px}
 .bi-w{display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;max-width:100%}
 .bi-w svg.bi{margin-right:0;width:13px;height:13px}
+/* Vue dégagée (v516) : ce qui ne peut pas servir pour le moment est caché par tidy(). */
+.su-hid{display:none!important}
