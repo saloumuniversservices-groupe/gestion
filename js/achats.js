@@ -38,11 +38,12 @@
     if (arg === 'fournisseurs') return viewSuppliers();
     if (arg === 'commander') return viewReorder();
     if (arg && arg.indexOf('f/') === 0) return viewSupplier(arg.slice(2));
+    if (arg === 'commandes') return viewOrders();
     if (arg && arg.indexOf('c/') === 0) return viewOrder(arg.slice(2));
     if (arg) return viewPurchase(arg);
     var a = A(), esc = a.esc, f = 'ouverts';
     a.shell('achats', '<div class="stack"><div class="head"><div><h1>Achats et fournisseurs</h1><div class="muted">Commandes aux fournisseurs, réceptions, dettes et paiements.</div></div><div class="row">' +
-      '<a class="btn ghost" href="#/achats/fournisseurs">Fournisseurs</a>' + ((window.SU_OPTS || {}).reorder !== false ? '<a class="btn ghost" href="#/achats/commander">À commander</a>' : '') + (canBuy() ? '<button class="btn" id="aNew">' + 'Nouvel achat</button>' : '') + '</div></div>' +
+      '<a class="btn ghost" href="#/achats/commandes">Commandes</a><a class="btn ghost" href="#/achats/fournisseurs">Fournisseurs</a>' + ((window.SU_OPTS || {}).reorder !== false ? '<a class="btn ghost" href="#/achats/commander">À commander</a>' : '') + (canBuy() ? '<button class="btn" id="aNew">' + 'Nouvel achat</button>' : '') + '</div></div>' +
       '<div class="grid4" id="aK"></div>' +
       '<div class="chips" id="aF">' + [['ouverts', 'À recevoir ou à payer'], ['commandee', 'À recevoir'], ['prix', 'À valider, prix à mettre'], ['dette', 'À payer'], ['tous', 'Tous']].map(function (c) { return '<button class="chip' + (f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       '<div class="card list" id="aList"><div class="empty">Chargement…</div></div></div>');
@@ -282,11 +283,26 @@
   function plural(n, w) { return qf(n) + ' ' + w + (n > 1 ? 's' : ''); }
   function waNum(p) { var d = String(p || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d.length >= 11 ? d : ''; }
   function sitesL() { var S = window.SU_STOCK; return S && S.SITES.length ? S.SITES : ['Principal']; }
-  function ordList(D) { var l = []; Object.keys(D ? D.sup : {}).forEach(function (sid) { var m = D.sup[sid].orders || {}; Object.keys(m).forEach(function (oid) { var o = m[oid]; if (o && !o.closed) l.push({ sid: sid, oid: oid, o: o, sup: D.sup[sid] }); }); }); return l.sort(function (x, y) { return (y.o.createdAt || 0) - (x.o.createdAt || 0); }); }
+  function ordList(D, all) { var l = []; Object.keys(D ? D.sup : {}).forEach(function (sid) { var m = D.sup[sid].orders || {}; Object.keys(m).forEach(function (oid) { var o = m[oid]; if (o && (all || !o.closed)) l.push({ sid: sid, oid: oid, o: o, sup: D.sup[sid] }); }); }); return l.sort(function (x, y) { return (y.o.createdAt || 0) - (x.o.createdAt || 0); }); }
   function ordOf(D, sid, oid) { var s = D && D.sup[sid]; return s && s.orders && s.orders[oid] ? JSON.parse(JSON.stringify(s.orders[oid])) : null; }
   function ordSt(o) { var it = o.items || [], s = { rest: 0, wait: 0, got: 0, noP: 0, n: it.length, pcs: 0 }; it.forEach(function (i) { s.rest += Math.max(0, (i.qty || 0) - (i.got || 0)); s.wait += Math.max(0, (i.got || 0) - (i.bil || 0)); s.got += i.got || 0; s.pcs += i.qty || 0; if (!(i.cost > 0)) s.noP++; }); s.rest = r3(s.rest); s.wait = r3(s.wait); s.got = r3(s.got); s.pcs = r3(s.pcs); return s; }
   function ordDone(o) { return (o.items || []).every(function (i) { return (i.got || 0) >= (i.qty || 0) && (i.bil || 0) >= (i.got || 0); }); }
   function ordBadges(o) { var s = ordSt(o); if (o.cancelled) return '<span class="badge grey">annulée</span>'; if (o.closed) return '<span class="badge grey">terminée</span>'; return (s.rest > 0 ? '<span class="badge warn">' + (s.got > 0 ? 'reçu en partie' : 'à recevoir') + '</span>' : '') + (ordReady(o) ? '<span class="badge out">à valider</span>' : s.wait > 0 || s.noP ? '<span class="badge out">prix à mettre</span>' : ''); }
+  /* Où en est une commande : pas encore traitée (ni envoyée ni reçue), en cours (envoyée, ou reçue en partie), reçue (tout est arrivé), annulée. */
+  function ordState(o) { var s = ordSt(o); return o.cancelled ? 'annulee' : o.closed || (s.rest <= 0 && s.got > 0) ? 'recue' : o.sentAt || s.got > 0 ? 'encours' : 'nouvelle'; }
+  function ordAmt(o) { return (o.items || []).reduce(function (t, i) { return t + Math.round((i.qty || 0) * (i.cost || 0)); }, 0); }
+  /* Numéro du Sénégal : le bon de commande part du numéro de l'entreprise, dans le logiciel (comme pour les clients). */
+  function supIn(sup) { var d = String((sup || {}).phone || '').replace(/\D/g, '').replace(/^(\d{9})$/, '221$1'); return /^221\d{9}$/.test(d) ? d : ''; }
+  function markSent(D, sid, oid) { var o = ordOf(D, sid, oid); if (!o || o.sentAt || o.closed) return Promise.resolve(); o.sentAt = Date.now(); o.sentBy = A().S.email; return saveOrd(sid, oid, o).catch(function () {}); }
+  function ordSend(D, sid, oid, btn) {
+    var a = A(), o = ordOf(D, sid, oid), sup = (D && D.sup[sid]) || {}, tel = supIn(sup); if (!o) return;
+    if (tel && a.notifyClient && window.SU_DOCS) { var lab = btn.textContent; btn.disabled = true; btn.textContent = 'Envoi du bon de commande…';
+      return ordPdf(o, sup).then(function (pdf) { return a.notifyClient({ phone: tel, name: sup.name || '', title: 'Bon de commande ' + (o.no || oid) }, pdf); })
+        .then(function () { a.log('achat', a.myName() + ' a envoyé le bon de commande ' + (o.no || oid) + ' à ' + (sup.name || '') + ', depuis le logiciel'); return markSent(D, sid, oid); })
+        .catch(function () {}).then(function () { btn.disabled = false; btn.textContent = lab; }); }
+    if (waNum(sup.phone)) { ordWa(o, sup); return markSent(D, sid, oid); } /* numéro étranger : le logiciel n'envoie qu'aux numéros du Sénégal, WhatsApp s'ouvre */
+    a.toast('Ce fournisseur n\'a pas de numéro : ajoutez-le sur sa fiche, ou touchez « Partager »');
+  }
   function saveOrd(sid, oid, o) { var up = {}; o.upAt = Date.now(); o.upBy = A().S.email; up['orders.' + oid] = o; return A().db.collection('suppliers').doc(sid).update(up); }
   function ordRows(D, f, only) {
     var a = A(), esc = a.esc;
@@ -614,16 +630,44 @@
     });
   }
 
+  // ---------- Commandes : non traitées, en cours, reçues (demande du propriétaire, 05/12/2026) ----------
+  var ordTab = 'nouvelle';
+  function viewOrders() {
+    var a = A(), esc = a.esc, D = null, shown = 30;
+    var TABS = [['nouvelle', 'Non traitées', 'Aucune commande à traiter. Touchez « Nouvelle commande » pour en préparer une.'], ['encours', 'En cours', 'Aucune commande en cours : rien d\'envoyé ni de reçu en partie.'], ['recue', 'Reçues', 'Aucune commande reçue pour le moment.'], ['annulee', 'Annulées', 'Aucune commande annulée.']];
+    a.shell('achats', '<div class="stack"><div class="head"><div><h1>Commandes</h1><div class="muted">Les commandes aux fournisseurs : à traiter, en cours, reçues. On les ouvre pour tout voir et tout modifier.</div></div>' + (canBuy() ? '<button class="btn ach-go" id="cNew">Nouvelle commande</button>' : '') + '</div><div class="chips ach-tabs" id="cF"></div><div class="stack" id="cL"><div class="card"><div class="empty">Chargement…</div></div></div><div id="cMore"></div></div>');
+    var draw = function () {
+      var box = document.getElementById('cL'), cf = document.getElementById('cF'); if (!box || !D) return;
+      var all = ordList(D, true), n = {}; all.forEach(function (x) { var st = ordState(x.o); n[st] = (n[st] || 0) + 1; });
+      cf.innerHTML = TABS.filter(function (t) { return t[0] !== 'annulee' || n.annulee; }).map(function (t) { return '<button type="button" class="chip' + (ordTab === t[0] ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + ' · ' + (n[t[0]] || 0) + '</button>'; }).join('');
+      var l = all.filter(function (x) { return ordState(x.o) === ordTab; }), tab = TABS.filter(function (t) { return t[0] === ordTab; })[0];
+      box.innerHTML = l.length ? l.slice(0, shown).map(function (x, k) {
+        var o = x.o, st = ordSt(o), amt = ordAmt(o), href = '#/achats/c/' + encodeURIComponent(x.sid) + '/' + encodeURIComponent(x.oid), its = o.items || [];
+        return '<div class="card ach-oc" data-oc="' + k + '"><a class="ach-och" href="' + href + '"><div class="grow"><b>' + esc(o.no || x.oid) + '</b> · ' + esc(x.sup.name || 'Fournisseur') + '<div class="small muted">' + (o.createdAt ? esc(a.cap(a.D_DAY.format(new Date(o.createdAt)))) + ' · ' : '') + plural(st.n, 'produit') + ' · ' + plural(st.pcs, 'pièce') + ' · ' + (amt ? a.fmt(amt) + ' F' : 'sans prix') + (o.sentAt ? ' · envoyée' : '') + '</div></div><div class="row ach-bd">' + ordBadges(o) + '</div></a>' +
+          '<div class="ach-oi">' + its.slice(0, 4).map(function (i) { return '<div><b>' + qf(i.qty) + ' ×</b> ' + esc(i.name) + (i.ref ? ' <span class="muted">· ' + esc(i.ref) + '</span>' : '') + (i.got ? ' <span class="ach-got">reçu ' + qf(i.got) + '</span>' : '') + (i.cost ? ' <span class="muted">· ' + a.fmt(i.cost) + ' F</span>' : '') + '</div>'; }).join('') + (its.length > 4 ? '<div class="muted">… et ' + (its.length - 4) + ' autre' + (its.length - 4 > 1 ? 's' : '') + '</div>' : '') + '</div>' +
+          '<div class="ach-act"><a class="btn sm ach-open" href="' + href + '">' + (o.closed || !canBuy() ? 'Ouvrir' : 'Ouvrir et modifier') + '</a>' + (window.SU_FIND ? window.SU_FIND.docBar(['pdf', 'dl', 'wa', 'share']) : '') + '</div></div>';
+      }).join('') : '<div class="card"><div class="empty">' + tab[2] + '</div></div>';
+      document.getElementById('cMore').innerHTML = l.length > shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + a.fmt(l.length - shown) + ' restantes)</button>' : '';
+      var mb = document.getElementById('moreBtn'); if (mb) mb.onclick = function () { shown += 30; draw(); };
+      [].forEach.call(box.querySelectorAll('[data-oc]'), function (c) { var x = l[+c.dataset.oc], bar = c.querySelector('.doc-bar'); if (!x || !bar || !window.SU_FIND) return;
+        window.SU_FIND.bindDocBar(bar, function () { return ordPdf(x.o, x.sup); }, 'Bon-de-commande-' + (x.o.no || x.oid) + '.pdf', ordMsg(x.o, x.sup), supIn(x.sup));
+        bar.addEventListener('click', function (e) { var b = e.target.closest('[data-doc="wa"],[data-doc="share"]'); if (b && canBuy()) markSent(D, x.sid, x.oid); }); });
+    };
+    document.getElementById('cF').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; ordTab = b.dataset.t; shown = 30; draw(); };
+    var nb = document.getElementById('cNew'); if (nb) nb.onclick = function () { buySheet(D); };
+    watchPurchases(function (d) { D = d; draw(); });
+  }
+
   // ---------- Page d'une commande : produits, prix du fournisseur, réception ----------
   function viewOrder(arg) {
     var a = A(), esc = a.esc, S = window.SU_STOCK, pp = String(arg).split('/'), sid = decodeURIComponent(pp[0] || ''), oid = decodeURIComponent(pp.slice(1).join('/')), D = null, prods = [], ED = null, busy = false;
     a.shell('achats', '<div class="stack" id="ov"><div class="card"><div class="empty">Chargement…</div></div></div>');
     var sendSheet = function (o, sup) {
       a.sheet('<h2>Commande enregistrée</h2><div class="small muted">' + esc(o.no || oid) + ' · ' + esc(sup.name || '') + ' · ' + plural(ordSt(o).n, 'produit') + '</div>' +
-        (waNum(sup.phone) ? '<button class="btn full wa" id="sW">Ouvrir WhatsApp et envoyer la liste</button>' : '<div class="ach-np">Ce fournisseur n\'a pas de numéro WhatsApp. Envoyez-lui le bon de commande en PDF, ou ajoutez son numéro sur sa fiche.</div>') +
+        (waNum(sup.phone) ? '<button class="btn full wa" id="sW">Envoyer au fournisseur</button><div class="small muted">' + (supIn(sup) ? 'Le bon de commande part du numéro de l\'entreprise, sans sortir du logiciel.' : 'Numéro étranger : WhatsApp s\'ouvre avec la liste.') + '</div>' : '<div class="ach-np">Ce fournisseur n\'a pas de numéro WhatsApp. Envoyez-lui le bon de commande en PDF, ou ajoutez son numéro sur sa fiche.</div>') +
         '<div class="small muted">Ou le bon de commande en PDF :</div><div id="sDoc">' + (window.SU_FIND ? window.SU_FIND.docBar(['pdf', 'print', 'wa']) : '') + '</div>', function (el) {
-        var w = el.querySelector('#sW'); if (w) w.onclick = function () { ordWa(o, sup); };
-        if (window.SU_FIND) window.SU_FIND.bindDocBar(el.querySelector('#sDoc'), function () { return ordPdf(o, sup); }, 'Bon-de-commande-' + (o.no || oid) + '.pdf', ordMsg(o, sup), '');
+        var w = el.querySelector('#sW'); if (w) w.onclick = function () { ordSend(D, sid, oid, w); };
+        if (window.SU_FIND) window.SU_FIND.bindDocBar(el.querySelector('#sDoc'), function () { return ordPdf(o, sup); }, 'Bon-de-commande-' + (o.no || oid) + '.pdf', ordMsg(o, sup), supIn(sup));
       });
     };
     /* Valider l'achat : on montre le détail (reçu × prix, frais, remise, total), puis un seul bouton. */
@@ -669,8 +713,9 @@
         (canBuy() && open ? '<div class="item"><b class="grow">Total (calculé tout seul)</b><b id="oTot" style="font-size:18px">—</b></div>' : '') + '</div></div>' +
         (canB ? '<div class="ach-np" id="oNote"></div>' + (o.items.some(function (i) { return !(costOf(i) > 0) && ((LP[i.pid] && LP[i.pid].cost) || (S && S.costOf && S.costOf(i.pid))); }) ? '<button type="button" class="btn ghost full" id="oFill">Mettre les prix actuels là où il n\'y en a pas</button>' : '') + '<button class="btn full" id="oSave">Enregistrer les prix</button>' : '') +
         (canRecv() && open && st.rest > 0 ? '<button class="btn ghost full" id="oRec">Réceptionner (le stock monte)</button>' : '') +
-        (open ? (waNum(sup.phone) ? '<button class="btn ghost full wa" id="oWa">Envoyer au fournisseur (WhatsApp)</button>' : (canBuy() ? '<div class="small muted">Pas de numéro WhatsApp pour ce fournisseur. <button type="button" class="ach-mini" id="oTel">Ajouter son numéro</button></div>' : '')) +
-          '<div class="small muted">Bon de commande en PDF, sans prix :</div><div id="oDoc">' + (window.SU_FIND ? window.SU_FIND.docBar(['pdf', 'print', 'wa']) : '') + '</div>' : '') +
+        (open ? (waNum(sup.phone) ? '<button class="btn full wa" id="oWa">Envoyer au fournisseur</button><div class="small muted">' + (supIn(sup) ? 'Le bon de commande part du numéro de l\'entreprise, sans sortir du logiciel.' : 'Numéro étranger : WhatsApp s\'ouvre avec la liste.') + (o.sentAt ? ' Déjà envoyée le ' + esc(a.cap(a.D_DAY.format(new Date(o.sentAt)))) + '.' : '') + '</div>' : (canBuy() ? '<div class="small muted">Pas de numéro WhatsApp pour ce fournisseur. <button type="button" class="ach-mini" id="oTel">Ajouter son numéro</button></div>' : '')) +
+          '<div class="small muted">Bon de commande, sans prix : voir, PDF, envoyer, partager</div><div id="oDoc">' + (window.SU_FIND ? window.SU_FIND.docBar(['pdf', 'dl', 'wa', 'share']) : '') + '</div>' +
+          (canBuy() && !o.sentAt ? '<button type="button" class="ach-mini" id="oSent">Noter : déjà envoyée au fournisseur</button>' : '') : '') +
         ((o.bills || []).length ? '<div class="card"><div class="card-h">Achats créés avec cette commande</div><div class="list">' + o.bills.map(function (b) { return '<a class="item" href="#/achats/' + encodeURIComponent(b.id) + '"><span class="grow"><b>' + esc(b.no) + '</b>' + (b.at ? ' · ' + esc(a.cap(a.D_DAY.format(new Date(b.at)))) : '') + '</span>' + (b.cancelled ? '<span class="badge grey">annulé pour correction</span>' : '<b>' + a.fmt(b.total) + ' F</b>') + '</a>'; }).join('') + '</div></div>' : '') +
         (canB && !(st.got > 0) ? '<button class="btn danger full" id="oX">Annuler la commande</button>' : '');
       var on = function (id, f) { var b = el.querySelector('#' + id); if (b) b.onclick = f; };
@@ -732,7 +777,8 @@
           });
       };
       [].forEach.call(el.querySelectorAll('[data-o]'), function (b) { b.onclick = function () { lineSheet(+b.dataset.o); }; });
-      on('oWa', function () { ordWa(o, sup); });
+      on('oWa', function () { ordSend(D, sid, oid, this); });
+      on('oSent', function () { markSent(D, sid, oid).then(function () { a.toast('Noté : commande envoyée'); }); });
       on('oTel', function () { supplierSheet(sup); });
       on('oSave', function () {
         var btn = this, o2 = ordOf(D, sid, oid); if (!o2 || busy) return;
@@ -746,7 +792,7 @@
           .catch(function (e) { busy = false; btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
       });
       on('oX', function () { var b = this; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Confirmer l\'annulation de la commande'; return; } mut(function (o2) { if (ordSt(o2).got > 0) { a.toast('Une partie est déjà reçue : on ne peut plus annuler'); return false; } o2.closed = true; o2.cancelled = true; a.log('annulation', a.myName() + ' a annulé la commande ' + (o2.no || oid) + ' (' + (sup.name || '') + ')'); }, 'Commande annulée'); });
-      var dc = el.querySelector('#oDoc'); if (dc && window.SU_FIND) window.SU_FIND.bindDocBar(dc, function () { return ordPdf(o, sup); }, 'Bon-de-commande-' + (o.no || oid) + '.pdf', ordMsg(o, sup), '');
+      var dc = el.querySelector('#oDoc'); if (dc && window.SU_FIND) { window.SU_FIND.bindDocBar(dc, function () { return ordPdf(o, sup); }, 'Bon-de-commande-' + (o.no || oid) + '.pdf', ordMsg(o, sup), supIn(sup)); dc.addEventListener('click', function (e) { var b = e.target.closest('[data-doc="wa"],[data-doc="share"]'); if (b && canBuy()) markSent(D, sid, oid); }); }
       if (SEND && SEND === oid) { SEND = ''; sendSheet(o, sup); }
       if (VALID && VALID === oid) { VALID = ''; if (ordReady(o)) validSheet(); }
     };

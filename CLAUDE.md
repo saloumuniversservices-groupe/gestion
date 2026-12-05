@@ -147,6 +147,10 @@ Un commit = une version.
   revient sur la commande, le stock ne bouge pas, les prix d'achat reviennent à ceux d'avant grâce à `bills[].prev`).
   `productsPrivate` : `cost` = dernier prix du fournisseur (comme avant), `rev` = prix de revient (frais partagés selon la valeur), `avg` = coût moyen pondéré.
   L'ancienne réception `receive()` sert encore aux achats « à recevoir » créés avant (ou par l'assistant WhatsApp).
+  Page « Commandes » (menu Achats › Commandes, `viewOrders()`, `#/achats/commandes`) : Non traitées, En cours, Reçues (`ordState()`), chaque commande
+  avec son détail, « Ouvrir et modifier » et les touches Voir, Télécharger (PDF), WhatsApp, Partager (`docBar`). L'envoi au fournisseur reste dans le logiciel
+  (`ordSend()` → `notifyClient()` : le bon de commande part du numéro de l'entreprise) pour un numéro du Sénégal ; pour un numéro étranger, WhatsApp s'ouvre.
+  Les touches des achats sont volontairement grandes et décorées (bloc « Achats (v500) » de `css/app.css`) : garder ce soin.
 - Prix d'achat dans `productsPrivate` (jamais visibles du vendeur ni du magasinier).
   Les mouvements de stock (`stockMoves`) et le journal ne sont jamais modifiés ni effacés.
 - Le dépôt est public, et GitHub Pages publie tous ses fichiers : n'y mettez aucun mot de passe ni aucune clé secrète.

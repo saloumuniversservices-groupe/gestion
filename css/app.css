@@ -1995,3 +1995,33 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .ach-px{margin-left:auto}
 .ach-amt{padding-top:0}
 .ach-seg button{height:auto;min-height:40px;padding:6px 8px;line-height:1.2}
+/* Achats (v500) : des touches bien visibles, soignées ; page « Commandes » */
+#bCart .btn.full,#ov .btn.full,.ach-val .btn.full{height:52px;border-radius:14px;font-size:16px;font-weight:700;letter-spacing:.1px;background:linear-gradient(180deg,#2f7a24,#1f5a18);box-shadow:0 2px 0 #143d10,0 8px 16px rgba(31,90,24,.22)}
+#bCart .btn.full:active,#ov .btn.full:active{transform:translateY(1px);box-shadow:0 1px 0 #143d10,0 4px 8px rgba(31,90,24,.2)}
+#bCart .btn.full.wa,#ov .btn.full.wa,.sheet .btn.full.wa{background:linear-gradient(180deg,#25b05f,#178a47);box-shadow:0 2px 0 #0f6332,0 8px 16px rgba(23,138,71,.24);color:#fff}
+#ov .btn.ghost.full,#bCart .btn.ghost{background:#fff;color:#1b4a16;border:2px solid #2f7a24;box-shadow:0 2px 0 #cfe3c8;font-weight:700}
+#ov .btn.danger.full{background:#fff;color:#b4491f;border:2px solid #d9895f;box-shadow:0 2px 0 #f1d3c2;height:46px;font-size:15px}
+#bCart .btn.ghost.sm{height:40px;border-radius:12px;padding:0 14px}
+.pos-bar .btn{height:46px;border-radius:12px;font-weight:700}
+.ach-mini{display:inline-flex;align-items:center;gap:4px;border:1.5px solid #9cc58f;background:#f1f8ed;color:#1b4a16;border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700;text-decoration:none;box-shadow:0 1px 0 #cfe3c8}
+.ach-mini:hover{background:#e3f1dc}
+.ach-seg{border:2px solid #2f7a24;border-radius:14px;padding:3px;gap:3px;background:#fff}
+.ach-seg button{min-height:44px;border-radius:10px;font-size:14px;font-weight:700;color:#1b4a16}
+.ach-seg button.on{background:linear-gradient(180deg,#2f7a24,#1f5a18);color:#fff;box-shadow:0 2px 6px rgba(31,90,24,.3)}
+#bCart .qty,#ov .qty{border:2px solid #2f7a24;border-radius:12px;overflow:hidden;background:#fff}
+#bCart .qty .icon-btn,#ov .qty .icon-btn{width:40px;height:40px;font-size:22px;font-weight:700;color:#1b4a16;background:#f1f8ed}
+#bCart .qv,#ov .qv{min-width:42px;font-size:16px;font-weight:700}
+.tile.ach-t .tile-add{width:40px;height:40px;font-size:24px;box-shadow:0 0 0 3px #fff,0 3px 8px rgba(0,0,0,.22)}
+.tile.ach-t .tile-add.ach-n{font-size:16px}
+#bF .chip,.ach-tabs .chip{height:42px;padding:0 16px;font-weight:700;border-width:2px}
+.ach-rec{border:2px dashed #9cc58f;border-radius:12px;padding:9px 12px;background:#f8fcf6;font-weight:600}
+.ach-pi{border:2px solid #9cc58f;border-radius:10px;font-weight:700}
+.ach-go{height:46px;border-radius:12px;font-weight:700;background:linear-gradient(180deg,#2f7a24,#1f5a18);box-shadow:0 2px 0 #143d10,0 6px 12px rgba(31,90,24,.2)}
+.ach-oc{padding:0;overflow:hidden;border-left:5px solid #2f7a24}
+.ach-och{display:flex;align-items:flex-start;gap:10px;padding:12px 14px 6px;text-decoration:none;color:inherit;flex-wrap:wrap}
+.ach-och b{font-size:16px}
+.ach-oi{padding:2px 14px 8px;font-size:13.5px;line-height:1.5}
+.ach-got{background:#e7f3e2;color:#1b4a16;border-radius:8px;padding:0 6px;font-size:12px;font-weight:700}
+.ach-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 14px 12px;border-top:1px solid var(--trait2);background:#fafcf9}
+.ach-act .doc-bar{margin:0}
+.ach-open{height:38px;border-radius:20px;font-weight:700;padding:0 16px;background:linear-gradient(180deg,#2f7a24,#1f5a18);box-shadow:0 2px 0 #143d10}

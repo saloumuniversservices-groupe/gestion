@@ -92,7 +92,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '499'; window.SU_V = APP_V;
+  var APP_V = '500'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -440,6 +440,7 @@
     grp('achats', 'Achats', I.truck, [
       { label: 'Liste des achats', solo: 'Achats', href: 'achats', show: ok('achats') },
       { label: 'Ajouter achat', href: 'achats', go: 'aNew', show: ok('achats') },
+      { label: 'Commandes', href: 'achats/commandes', show: ok('achats') },
       { label: 'À commander', href: 'achats/commander', show: ok('achats') && (window.SU_OPTS || {}).reorder !== false },
       { label: 'Fournisseurs', href: 'achats/fournisseurs', show: ok('achats') }]);
     grp('argent', 'Argent', I.cash, [
