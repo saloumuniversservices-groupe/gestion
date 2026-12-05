@@ -132,17 +132,21 @@ Un commit = une version.
   qui monte demande toujours l'avenant. Le gérant peut facturer à tout moment : les étapes pas faites sont notées « passée »
   (`skipSteps()`, `steps.<étape>.skip`). Le stock ne sort qu'à la facture. « Modifier la facture » (`invEdit()`) ouvre `SU_FACTEDIT`,
   puis la réparation reprend les lignes et le total de la facture.
-- **Nouvel achat, comme « Nouvelle vente »** (demande du propriétaire, 05/12/2026, `js/achats.js`) : `buySheet()`. On choisit le fournisseur,
+- **Une seule façon d'acheter** (demandes du propriétaire, 05/12/2026, `js/achats.js`) : `buySheet()`, comme « Nouvelle vente ». On choisit le fournisseur,
   les produits arrivent dans l'ordre des alertes (`buyRows()` : rupture, sous le seuil, bientôt en manque, puis les autres, les anciens à la fin),
-  on cherche par nom ou référence, on ajoute et on retire librement, **sans prix d'achat** : c'est le fournisseur qui donne ses prix.
-  La commande sans prix est gardée sur la fiche du fournisseur (`suppliers/<id>.orders.<numéro>` ; lignes : `qty` commandé, `got` reçu,
-  `bil` déjà passé en achat, `cost` prix du fournisseur). Elle ne compte dans aucun chiffre. Sa page : `viewOrder()` (`#/achats/c/<fournisseur>/<numéro>`) :
-  prix du fournisseur, frais (transport, douane) et remise, réception en plusieurs fois (`recvSheet()` : le stock monte même sans prix).
-  Chaque livraison reçue dont tous les prix sont connus devient un achat normal (`billIfReady()` → `purchases`, statut `recue`, `flow: 2`) :
-  la dette, le tableau de bord et la comptabilité ne changent pas. Les règles Firestore n'acceptent sur un achat que le statut, la réception,
-  les retours et l'avoir : ne jamais essayer de modifier `items` ou `total` d'un achat enregistré.
+  on cherche par nom ou référence, on ajoute et on retire librement. **Le prix est facultatif** : la commande s'enregistre avec ou sans prix.
+  Il n'y a plus d'autre fenêtre d'achat : « À commander » crée la même commande. Ne pas rajouter une deuxième façon.
+  1. *Commande* : gardée sur la fiche du fournisseur (`suppliers/<id>.orders.<numéro>` ; lignes : `qty` commandé, `got` reçu, `bil` déjà passé en achat,
+     `cost` prix du fournisseur). Elle ne compte dans aucun chiffre et reste modifiable. Sa page : `viewOrder()` (`#/achats/c/<fournisseur>/<numéro>`).
+  2. *Réception* (`recvSheet()`, ou la case « Déjà reçu » → `receiveNow()`) : en une ou plusieurs fois, le stock monte même sans prix. On trie encore
+     chaque ligne (`lineSheet()`) : le fournisseur n'en a plus, remplacer par un autre produit (`pickProduct()`), corriger la quantité reçue (le stock suit).
+  3. *Validation* (`validSheet()` → `validateBuy()`, un geste voulu, avec le détail) : ce qui est reçu avec ses prix devient un achat normal
+     (`purchases`, statut `recue`, `flow: 2`) : la dette, le tableau de bord et la comptabilité ne changent pas de calcul.
+  Les règles Firestore n'acceptent sur un achat que le statut, la réception, les retours et l'avoir : ne jamais essayer de modifier `items` ou `total`.
+  Après validation : « Retour au fournisseur » (avoir), ou le gérant l'annule pour le corriger (`reopenBuy()` : l'achat passe « annulé », sa marchandise
+  revient sur la commande, le stock ne bouge pas, les prix d'achat reviennent à ceux d'avant grâce à `bills[].prev`).
   `productsPrivate` : `cost` = dernier prix du fournisseur (comme avant), `rev` = prix de revient (frais partagés selon la valeur), `avg` = coût moyen pondéré.
-  L'ancienne fenêtre (`purchaseSheet()`, achat avec les prix) et la page « À commander » restent.
+  L'ancienne réception `receive()` sert encore aux achats « à recevoir » créés avant (ou par l'assistant WhatsApp).
 - Prix d'achat dans `productsPrivate` (jamais visibles du vendeur ni du magasinier).
   Les mouvements de stock (`stockMoves`) et le journal ne sont jamais modifiés ni effacés.
 - Le dépôt est public, et GitHub Pages publie tous ses fichiers : n'y mettez aucun mot de passe ni aucune clé secrète.
