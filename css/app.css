@@ -2091,4 +2091,5 @@ button svg.bi{width:15px;height:15px;vertical-align:-2px;margin-right:5px;flex:n
 .db-rp.db-rp-side.db-rp-g{border-color:#24561c}
 .db-alw .db-alp.db-alp-side{position:fixed;top:0;bottom:0;right:0;left:auto;height:100vh;max-height:none;max-width:calc(100vw - 24px);border-radius:14px 0 0 14px;z-index:80;box-shadow:-12px 0 34px rgba(18,22,15,.22);animation:suAlIn .22s ease-out}
 body.db-rp-on .db-rw:has(>.db-rp:not([hidden])),body.db-al-on .db-alw{z-index:80}
+.db-alw .db-alp.db-alp-side .db-alp-h{display:flex;position:sticky;top:0;z-index:2;background:linear-gradient(120deg,#173d12,#24561c 60%,#2f7326);border-bottom:3px solid #d6322c}
 }
