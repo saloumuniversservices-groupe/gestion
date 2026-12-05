@@ -85,6 +85,7 @@
     document.getElementById('cTiles').onkeydown = function (e) { if (e.key !== 'Enter' && e.key !== ' ') return; var b = e.target.closest('.tile'); if (b && e.target === b) { e.preventDefault(); detailSheet(b.dataset.id); } };
     /* Petit filtre avant d'écrire : nom, référence ou code-barres. */
     cpf = window.SU_FIND ? window.SU_FIND.pageFilter('cq', 'caisse', [['tout', 'Tout'], ['nom', 'Nom', 'Nom du produit'], ['ref', 'Référence', 'Référence du produit'], ['code', 'Code-barres', 'Code-barres (ou scanner)']], function () { drawTiles(); }) : null;
+    if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn(document.getElementById('cq'));
     document.getElementById('cq').oninput = function (e) {
       st.q = e.target.value; drawTiles();
       var exact = products.filter(function (p) { return p.barcode && p.barcode === st.q.trim(); })[0];

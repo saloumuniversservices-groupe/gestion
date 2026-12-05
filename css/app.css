@@ -2029,3 +2029,5 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .ach-rt{background:#fdeee4;color:#8a3d12}
 .btn.ach-retb{border:2px solid #d9895f;color:#8a3d12;font-weight:700;background:#fff}
 .btn.ach-retb:active{background:#fdeee4}
+/* « Nouveau produit » sous une case de recherche (v507) */
+.btn.su-newp{display:block;width:100%;margin:6px 0 8px;border:2px dashed var(--vert);color:var(--vert);font-weight:700;background:#fff}

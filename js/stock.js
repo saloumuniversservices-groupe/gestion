@@ -399,7 +399,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; } };
+  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; } };
 
 
   // ---------- Vue 360° : filmer la pièce, le logiciel fait le reste ----------
@@ -449,8 +449,9 @@
       });
   }
   // ---------- Ajouter / modifier un produit ----------
-  function editSheet(p) {
-    var a = A(), esc = a.esc, isNew = !p; var fc = FC[st.filter]; p = p || { cat: fc || (a.can(['magasinier']) ? 'bmw' : 'agro'), unit: (fc || !a.can(['magasinier'])) ? 'kg' : 'piece', visible: true };
+  function editSheet(p, opt) {
+    opt = opt || {};
+    var a = A(), esc = a.esc, isNew = !p; var fc = FC[st.filter]; p = p || { name: opt.name || '', cat: fc || (a.can(['magasinier']) ? 'bmw' : 'agro'), unit: (fc || !a.can(['magasinier'])) ? 'kg' : 'piece', visible: true };
     var priv = cache.priv[p.id] || {};
     var photos = (p.photos && p.photos.length ? p.photos.slice() : (p.photo ? [p.photo] : []));
     var cats = CATS.filter(function (c) { return canEdit(c.id) && (!isNew || !FC[st.filter] || SU_IS_AGRO(c.id)) && (!isNew || st.filter !== 'auto' || c.id === 'bmw'); });
@@ -511,7 +512,10 @@
             if (isNew && q0 > 0) jobs.push(applyMove(ref.id, site, 'entree', q0, 'Stock de départ'));
             a.log('stock', a.myName() + (isNew ? ' a créé le produit « ' : ' a modifié le produit « ') + name + ' »' + (!isNew && p.price !== price ? ' (prix ' + a.fmt(p.price) + ' → ' + a.fmt(price) + ' F)' : ''));
             return Promise.all(jobs);
-          }).then(function () { close(); a.toast(isNew ? 'Produit créé' : 'Produit enregistré'); if (isNew) location.hash = '#/stock/' + ref.id; })
+          }).then(function () { close(); a.toast(isNew ? 'Produit créé' : 'Produit enregistré');
+            /* Créé depuis une autre page (vente, achat, facture, réparation…) : on reste sur cette page et le produit lui est rendu. */
+            if (isNew && opt.done) { var np = Object.assign({ id: ref.id }, d); np.qty = q0; np.stock = {}; np.stock[site] = q0; np.inStock = q0 > 0; opt.done(np); }
+            else if (isNew) location.hash = '#/stock/' + ref.id; })
             .catch(function (e) { btn.disabled = false; fail('Enregistrement refusé (' + (e.code || e.message || 'erreur') + ').'); });
         };
         if ($('eDel')) $('eDel').onclick = function () {
@@ -521,6 +525,26 @@
             .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
+  }
+  /* « Nouveau produit » partout où l'on choisit un produit (demande du propriétaire, 05/12/2026) : la même fenêtre complète que dans Produits
+     (nom, référence, quantité, lieu, prix d'achat, prix de vente). La touche se met sous la case de recherche ; ce qui est écrit dans la case
+     devient le nom. Une fois créé, le produit est connu partout (la liste des produits est la même pour tout le logiciel).
+     `done(produit)` : ce que la page fait du nouveau produit ; sans `done`, il est cherché tout seul dans la case. */
+  function addBtn(input, done) {
+    var a = A(); if (!input || !a.S.owner) return null;
+    var host = (input.closest && input.closest('label')) || input, nx = host.nextElementSibling; if (nx && nx.classList && nx.classList.contains('su-newp')) return nx;
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost su-newp'; b.textContent = '+ Nouveau produit';
+    host.parentNode.insertBefore(b, host.nextSibling);
+    b.onclick = function () {
+      var open = function () { editSheet(null, { name: String(input.value || '').trim().slice(0, 120), done: function (np) {
+        if (done) return done(np);
+        input.value = np.ref || np.name; var fire = function () { try { input.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {} }; fire(); setTimeout(fire, 900);
+      } }); };
+      /* La liste des produits sert à refuser une référence déjà prise : on la charge si la page ne l'a pas encore fait. */
+      if (cache.products && cache.products.length) return open();
+      SU_DATA.products.get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); if (x.hasVariants) return; x.id = d.id; l.push(x); }); cache.products = l; open(); }, open);
+    };
+    return b;
   }
   function shrink(file, cb) {
     var img = new Image(), url = URL.createObjectURL(file);

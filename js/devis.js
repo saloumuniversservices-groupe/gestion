@@ -132,6 +132,7 @@
         $('vL').onchange = drawL;
         $('vL').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x) { lines.splice(+x.dataset.x, 1); drawL(); } };
         window.SU_STOCK.watchProducts(function (l) { products = l || []; });
+        if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn($('vQ'));
         $('vQ').oninput = function () {
           var q = this.value.trim().toLowerCase(), r = $('vR'); if (q.length < 2) { r.hidden = true; return; }
           var m = products.filter(function (p) { return String(p.name).toLowerCase().indexOf(q) >= 0 || String(p.ref || '').toLowerCase().indexOf(q) >= 0; });

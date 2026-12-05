@@ -70,6 +70,7 @@
           drawL(); $('eCo').onchange = drawT;
           var payV = function () { $('ePdW').hidden = $('eP').value !== 'credit'; drawUp(); }; payV(); $('eP').onchange = payV;
           /* Ajouter une pièce du stock, ou une ligne libre (service). */
+          if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn($('eQ'), function (np) { items.push({ pid: np.id, name: np.name || '', ref: np.ref || '', qty: 1, price: Math.round(+(np.promo || np.price) || 0), cat: np.cat || '', unit: np.unit || '', kind: 'piece' }); $('eQ').value = ''; $('eR').hidden = true; drawL(); });
           $('eQ').oninput = function () {
             var q = this.value.trim().toLowerCase(), box = $('eR'); if (q.length < 2) { box.hidden = true; return; }
             products().then(function (P) {

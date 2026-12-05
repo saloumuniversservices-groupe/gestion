@@ -519,6 +519,7 @@
       $('bTiles').onclick = function (e) { var p = e.target.closest('[data-add]'); if (p) { var r = byId[p.dataset.add], c = inCart(p.dataset.add); if (a.used) a.used('pieces', p.dataset.add); setQty(p.dataset.add, c ? c.qty + 1 : (r && r.want) || 1); return; } var b = e.target.closest('[data-id]'); if (b) qtySheet(b.dataset.id); };
       $('bTiles').onkeydown = function (e) { if (e.key !== 'Enter' && e.key !== ' ') return; var b = e.target.closest('.tile'); if (b && e.target === b) { e.preventDefault(); qtySheet(b.dataset.id); } };
       $('bF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; st.f = b.dataset.f; st.shown = 60; if (st.q) { st.q = ''; $('bq').value = ''; } drawTiles(); };
+      if (S.addBtn) S.addBtn($('bq'));
       $('bq').oninput = function () { var v = this.value; clearTimeout(tq); tq = setTimeout(function () { st.q = v; st.shown = 60; drawTiles(); }, 170); };
       bpf = window.SU_FIND && window.SU_FIND.pageFilter ? window.SU_FIND.pageFilter('bq', 'achat', [['tout', 'Tout'], ['nom', 'Nom', 'Nom du produit'], ['ref', 'Référence', 'Référence du produit'], ['code', 'Code-barres', 'Code-barres']], function () { drawTiles(); }) : null;
       S.watchProducts(function (l) { if (!alive()) return; prods = l || []; if (D.sup[cur.sid]) { calc(); drawTiles(); drawCart(); oldTry(); } });
@@ -667,6 +668,7 @@
         el.querySelector('#kL').innerHTML = l.length ? l.slice(0, 40).map(function (p) { var qy = S.qtyAt(p, ALLS); return '<button type="button" class="item ach-row" data-k="' + esc(p.id) + '"><span class="grow"><b>' + esc(p.name) + '</b><span class="small muted" style="display:block">' + esc([p.ref ? 'Réf. ' + p.ref : '', qy === null ? '' : qy <= 0 ? 'en rupture' : 'en stock ' + qf(qy)].filter(Boolean).join(' · ')) + '</span></span></button>'; }).join('') + (l.length > 40 ? '<div class="item small muted">Écrivez le nom ou la référence pour voir les autres.</div>' : '') : '<div class="empty">Aucun produit à ce nom.</div>';
       };
       el.querySelector('#kQ').oninput = function () { clearTimeout(tq); tq = setTimeout(draw, 170); };
+      if (S.addBtn) S.addBtn(el.querySelector('#kQ'), function (np) { close(); done(np); });
       el.querySelector('#kL').onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; var p = (prods || []).filter(function (x) { return x.id === b.dataset.k; })[0]; close(); if (p) done(p); };
       draw();
     });
