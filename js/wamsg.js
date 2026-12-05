@@ -113,7 +113,7 @@
       '<div id="waK"></div>' +
       '<div id="waAsk"></div>' + '<div class="wa-se"><label class="search">' + a.I.search + '<input id="waQ" type="search" inputmode="search" enterkeyhint="search" placeholder="Chercher un client ou un numéro" autocomplete="off"></label></div><div class="wa-tabs" id="waT"></div><div class="wa-list" id="waL"><div class="empty">Chargement…</div></div></div>' +
       '<div class="wa-c" id="waC">' + WA_NONE + '</div><div class="wa-doc" id="waDoc" hidden></div></div>');
-    { var ex = document.getElementById('waExit'); if (ex) ex.onclick = function () { if (history.length > 1) history.back(); else location.hash = '#/tableau'; }; }
+    { var ex = document.getElementById('waExit'); if (ex) ex.onclick = function () { if (a.S.nav > 1) history.back(); else location.hash = '#/accueil'; }; }
     var names = {}, data = null, failed = '', canReply = allowed(), canSend = !!a.S.manager;
     var tab = 'tout', shown = 150, cur = '', q = '', dues = {}, drafts = {}, unk = {}, blocked = {};
     /* Inconnus : ceux qui écrivent sans être clients, ni du personnel, et à qui l'entreprise n'a pas écrit en premier. Le gérant seul les voit. */
@@ -354,7 +354,7 @@
       }).catch(function () { a.toast('Impossible de préparer le micro. Vérifiez la connexion.'); });
     };
     /* Sur téléphone, la touche Retour du téléphone ferme la discussion et revient à la liste (au lieu de quitter la page). */
-    var pushed = false, myRoot = document.getElementById('waRoot'), onPop = function () { if (!myRoot || !myRoot.isConnected) { window.removeEventListener('popstate', onPop); return; } if (pushed) { pushed = false; if (cur) lastKey = cur; var r0 = document.getElementById('waRoot'), fin = function () { closing = 0; cur = ''; drawChat(); drawList(); }; if (r0 && MOB() && r0.classList.contains('open')) { r0.classList.remove('open'); clearTimeout(closing); closing = setTimeout(fin, 230); } else fin(); } };
+    var pushed = false, myRoot = document.getElementById('waRoot'), onPop = function () { if (!myRoot || !myRoot.isConnected) { window.removeEventListener('popstate', onPop); return; } if (pushed && history.state && history.state.waChat) return; if (pushed) { pushed = false; if (cur) lastKey = cur; var r0 = document.getElementById('waRoot'), fin = function () { closing = 0; cur = ''; drawChat(); drawList(); }; if (r0 && MOB() && r0.classList.contains('open')) { r0.classList.remove('open'); clearTimeout(closing); closing = setTimeout(fin, 230); } else fin(); } };
     window.addEventListener('popstate', onPop);
     var reopen = history.state && history.state.waChat; if (reopen) { pushed = true; cur = String(reopen); }
     /* Sur téléphone, la discussion glisse : elle sort vers la droite, puis la liste revient (comme dans une application de messagerie). */
@@ -373,7 +373,7 @@
       var sideScroll = function (n) { for (; n && n !== root; n = n.parentElement) { if (n.scrollWidth > n.clientWidth + 2) { var ox = getComputedStyle(n).overflowX; if (ox === 'auto' || ox === 'scroll') return true; } } return false; };
       var put = function (v) { panes().forEach(function (p) { if (p) p.style.transform = v; }); };
       root.addEventListener('touchstart', function (e) {
-        var t = e.target; ok = MOB() && e.touches.length === 1 && !closing && !t.closest('textarea,input,select,audio,.wa-tabs,.wa-q,.sheet') && !sideScroll(t);
+        var t = e.target; ok = MOB() && e.touches.length === 1 && !closing && !t.closest('textarea,input,select,audio,.wa-tabs,.wa-q,.wa-doc,.sheet') && !sideScroll(t);
         x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; t0 = Date.now(); w = root.clientWidth || 1; horiz = null; wasOpen = root.classList.contains('open');
       }, { passive: true });
       root.addEventListener('touchmove', function (e) {
@@ -393,7 +393,7 @@
       root.addEventListener('touchcancel', function () { ok = false; root.classList.remove('drag'); put(''); }, { passive: true });
     })();
     var firstKey = function () { var b = document.querySelector('#waL .wa-it[data-k]'); return b ? b.dataset.k : ''; };
-    var openChat = function (k) { if (!pushed && window.matchMedia && window.matchMedia('(max-width:860px)').matches) { try { if (window.SU_KEEP) window.SU_KEEP(); history.pushState({ waChat: k }, ''); pushed = true; } catch (e) {} } { var dc = document.getElementById('waDoc'); if (dc && !dc.hidden) { dc.hidden = true; dc.innerHTML = ''; } } cur = k; lastKey = k; var t = chatOf(k); if (t.lastIn) { SEEN[k] = Math.max(SEEN[k] || 0, t.lastIn); saveSeen(); } drawChat(); drawList(); };
+    var openChat = function (k) { if (!pushed && window.matchMedia && window.matchMedia('(max-width:860px)').matches) { try { if (window.SU_KEEP) window.SU_KEEP(); history.pushState({ waChat: k }, ''); pushed = true; } catch (e) {} } { var dc = document.getElementById('waDoc'); if (dc && dc._pvClose) dc._pvClose(); } cur = k; lastKey = k; var t = chatOf(k); if (t.lastIn) { SEEN[k] = Math.max(SEEN[k] || 0, t.lastIn); saveSeen(); } drawChat(); drawList(); };
     var load = function (quiet) {
       if (!quiet) { failed = ''; data = null; drawList(); }
       C.waCall('/wa/log').then(function (r) { canReply = !!r.reply; failed = ''; data = sort(r.items); setTimeout(drawAsks, 0); unk = {}; (r.unknown || []).forEach(function (n) { if (!names[n]) unk[n] = 1; }); if (cur) { var t = chatOf(cur); if (t.lastIn) { SEEN[cur] = Math.max(SEEN[cur] || 0, t.lastIn); saveSeen(); } } drawList(); if (!document.getElementById('waRoot')) return; drawChat(quiet && !!document.getElementById('waTx') && document.activeElement === document.getElementById('waTx')); })

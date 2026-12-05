@@ -275,8 +275,13 @@
         });
     };
     if (host) {
+      /* La flèche, la touche Échap et le Retour du téléphone ferment le document et rendent la discussion telle qu'elle était. */
+      if (host._pvClose) host._pvClose();
+      var ov = null, closed = false, onKey = function (e) { if (e.key === 'Escape' && !document.querySelector('.sheet-bg')) shut(); },
+        shut = function () { if (closed) return; closed = true; document.removeEventListener('keydown', onKey); if (host._pvClose === shut) { host._pvClose = null; host.hidden = true; host.innerHTML = ''; } if (window.SU_OVER) window.SU_OVER.done(ov); };
       host.innerHTML = '<div class="pv-in"><div class="pv-in-h"><button type="button" class="wa-ib" id="pvBack" aria-label="Revenir à la discussion" title="Revenir à la discussion"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><b class="ellipsis">' + esc(title) + '</b></div><div class="pv-in-b">' + body + '</div></div>';
-      host.hidden = false; host.querySelector('#pvBack').onclick = function () { host.hidden = true; host.innerHTML = ''; };
+      host.hidden = false; host._pvClose = shut; host.querySelector('#pvBack').onclick = shut; document.addEventListener('keydown', onKey);
+      if (window.SU_OVER) ov = window.SU_OVER.open(shut);
       mount(host.querySelector('.pv-in-b')); return;
     }
     a.sheet('<h2>' + esc(title) + '</h2>' + body, function (el) { var sh = el.closest('.sheet'); if (sh) sh.classList.add('pv-sheet'); mount(el); });
