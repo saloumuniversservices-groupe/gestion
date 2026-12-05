@@ -1789,7 +1789,7 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
   .wa-exit{margin-left:0}
   .wa-ch #waFd,.wa-q{display:none}
   .wa-top{min-height:50px;padding:5px 4px;padding-top:calc(5px + env(safe-area-inset-top));gap:4px}
-  .wa-top .small{display:none}
+  .wa-top .small,.wa-tw{display:none}
   .wa-top .grow{min-width:0;margin-left:4px}
   .wa-top b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .wa-logo{width:32px;height:32px}
