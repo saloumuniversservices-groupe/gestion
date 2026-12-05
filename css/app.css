@@ -1756,3 +1756,62 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
   .wa:not(.btn){position:relative}
   .wa .wa-doc:not([hidden]){position:absolute;inset:0}
 }
+
+/* ===== Messages : tout l'écran sur téléphone aussi, en-têtes fins, et les options rangées dans de tout petits boutons (demande du propriétaire, 05/12/2026).
+   Sur téléphone : la recherche de la liste est derrière la petite loupe du haut ; dans une discussion, le menu ⋮ contient la fiche, la recherche, le rappel, le relevé, le rendez-vous et l'appel.
+   Le document ouvert à l'intérieur n'a qu'une ligne fine en haut (flèche, titre, petits boutons) : tout le reste est pour le PDF. */
+.wa-sb,.wa-mn{display:none}
+.wa-list,.wa-m,.pv-in-b,.pv-in .pv-pages{overscroll-behavior:contain}
+.wa-q .chip{display:inline-flex;align-items:center;line-height:1.1}
+.wa-menu{position:absolute;top:calc(100% - 6px);right:6px;z-index:8;min-width:236px;background:#fff;border-radius:14px;box-shadow:0 12px 34px rgba(0,0,0,.24),0 0 0 1px rgba(0,0,0,.05);padding:6px;display:flex;flex-direction:column}
+.wa-menu button{border:0;background:transparent;text-align:left;font:inherit;font-size:15.5px;padding:12px 14px;border-radius:10px;color:var(--encre);cursor:pointer}
+.wa-menu button:hover,.wa-menu button:active{background:#f1f5ee}
+.pv-in-h{min-height:48px;padding:4px 8px 4px 4px;gap:2px}
+.pv-in-h b{font-size:15px;flex:1;margin:0 6px 0 2px}
+.pv-in-h #pvBar{flex:none}
+.pv-in-h .doc-bar{display:flex;gap:0;margin:0}
+.pv-in-h .doc-bar button{width:34px;height:34px;padding:0;border:0;background:transparent;font-size:0;gap:0;border-radius:50%;color:var(--vert)}
+.pv-in-h .doc-bar button.doc-wa{background:transparent;color:#128c4a}
+.pv-in-h .doc-bar button svg{width:18px;height:18px;flex:none}
+.pv-in-h .doc-bar button:hover{background:rgba(127,127,127,.16)}
+.pv-in-h .pv-zoom{margin:0 0 0 4px;gap:0;flex:none;padding-left:4px;border-left:1px solid var(--trait)}
+.pv-in-h .pv-zoom .btn{width:30px;height:30px;min-height:0;padding:0;border:0;background:transparent;border-radius:50%;font-size:19px;line-height:1;color:var(--encre)}
+.pv-in-h .pv-zoom #pvZ{min-width:44px;font-size:12px;font-weight:600;color:var(--gris)}
+.pv-in-h #pvN{font-size:11.5px;margin-left:6px;white-space:nowrap}
+.pv-in-b{padding:8px 12px 12px}
+@media (min-width:861px){
+  .wa-q{padding:4px 12px 2px}
+  .wa-q .chip{height:30px;min-height:0;padding:0 12px;font-size:13px}
+}
+@media (max-width:860px){
+  .wa:not(.btn){position:fixed;inset:0;z-index:100;height:auto;margin:0}
+  .wa-exit,.wa-sb,.wa-mn{display:flex}
+  .wa-exit{margin-left:0}
+  .wa-ch #waFd,.wa-q{display:none}
+  .wa-top{min-height:50px;padding:5px 4px;padding-top:calc(5px + env(safe-area-inset-top));gap:4px}
+  .wa-top .small{display:none}
+  .wa-top .grow{min-width:0;margin-left:4px}
+  .wa-top b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .wa-logo{width:32px;height:32px}
+  .wa-top .wa-ib{width:36px;height:36px}
+  .wa-se{display:none;padding:6px 10px 2px}
+  .wa.se .wa-se{display:block}
+  .wa-se .search{height:38px}
+  .wa-tabs{padding:6px 10px}
+  .wa-tabs .chip{height:30px;min-height:0;padding:0 12px;font-size:13px;display:inline-flex;align-items:center}
+  .wa-ch{min-height:50px;padding:4px 2px;padding-top:calc(4px + env(safe-area-inset-top));gap:8px}
+  .wa-ch .wa-ib{width:36px;height:36px}
+  .wa-ch .wa-av{width:36px;height:36px;font-size:13.5px}
+  .wa-ch b{font-size:16px}
+  .wa-ch .small{font-size:12px}
+  .wa-find{padding:6px 8px}
+  .wa-in{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+  .pv-in-h{min-height:46px;padding:3px 2px;padding-top:calc(3px + env(safe-area-inset-top))}
+  .pv-in-h .wa-ib{width:36px;height:36px}
+  .pv-in-h b{font-size:14.5px;margin:0 2px}
+  .pv-in-h #pvZ,.pv-in-h #pvN{display:none}
+  .pv-in-h .pv-zoom{margin-left:0;padding-left:0;border-left:0}
+  .pv-in-b{padding:0}
+  .pv-in-b .pv-pages{border-radius:0;padding:4px 3px}
+  .pv-in-b .pv-page{margin-bottom:6px}
+}
