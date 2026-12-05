@@ -459,10 +459,10 @@
   }
   /* Fiche de réception (ou de sortie) du véhicule : même modèle que les factures, avec le schéma des dégâts, l'accord du client et sa signature.
      o : company, title, no, date, client {name, phone}, dropBy, vehicle {plate, brand, model, vin, km, fuel}, car (image du schéma), dmg [[n°, zone, dégâts]],
-         sections [[titre, [[libellé, valeur], …]]], clauses [texte], signTitle, sign {img, name, at} ou null, signNote, rec (réceptionnaire), notice. */
+         sections [[titre, [[libellé, valeur], …]]], clauses [texte], signTitle, sign {img, name, at} ou null, signNote, given (sortie : véhicule remis, signature facultative), rec (réceptionnaire), notice. */
   function reception(o) {
     var ORANGE = [196, 90, 15];
-    return base({ company: o.company, title: o.title || 'FICHE DE RÉCEPTION', no: o.no, dateLabel: o.date ? LONG(o.date) : null, badge: o.sign ? ['SIGNÉE', GREEN] : ['À SIGNER', ORANGE] }).then(function (g) {
+    return base({ company: o.company, title: o.title || 'FICHE DE RÉCEPTION', no: o.no, dateLabel: o.date ? LONG(o.date) : null, badge: o.sign ? ['SIGNÉE', GREEN] : o.given ? ['VÉHICULE REMIS', GREEN] : ['À SIGNER', ORANGE] }).then(function (g) {
       var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a, half = (W - 6) / 2, V = o.vehicle || {};
       var cl = [[o.client.name || 'Client', true], [o.client.phone ? 'Tél. ' + o.client.phone : ''], [o.dropBy ? 'Déposé par ' + o.dropBy : '']];
       var vl = [[[V.brand, V.model].filter(Boolean).join(' ')], [V.vin ? 'VIN : ' + V.vin : ''], [[V.fuel, V.km ? a.fmt(V.km) + ' km' : ''].filter(Boolean).join(' · ')]];
@@ -485,7 +485,7 @@
       g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(L, g.y, half, 32, 2, 2, 'S'); doc.roundedRect(L + half + 6, g.y, half, 32, 2, 2, 'S');
       g.font('bold', 7.5, MID); g.txt('SIGNATURE DU CLIENT', L + 4, g.y + 5); g.txt('POUR L\'ATELIER', L + half + 10, g.y + 5);
       if (o.sign && o.sign.img) { try { doc.addImage(o.sign.img, 'PNG', L + 4, g.y + 7, 54, 18); } catch (e) {} g.font('normal', 7.8, MID); g.txt([o.sign.name, o.sign.at].filter(Boolean).join(' · '), L + 4, g.y + 29.5); }
-      else { g.font('normal', 9, ORANGE); g.txt(doc.splitTextToSize(g.T(o.signNote || 'À signer'), half - 8), L + 4, g.y + 14); }
+      else { g.font('normal', 9, o.given ? MID : ORANGE); g.txt(doc.splitTextToSize(g.T(o.signNote || 'À signer'), half - 8), L + 4, g.y + 14); } /* sortie sans signature : on écrit à qui le véhicule a été remis */
       g.font('bold', 9.5, INK); g.txt(o.rec || '', L + half + 10, g.y + 15); g.font('normal', 8, MID); g.txt('Réceptionnaire', L + half + 10, g.y + 20);
       g.y += 38;
       if (o.notice) { var nt = doc.splitTextToSize(g.T(o.notice), W); g.room(nt.length * 3.7 + 2); g.font('normal', 7.5, MID); g.txt(nt, L, g.y); g.y += nt.length * 3.7 + 2; }
