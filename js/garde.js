@@ -243,6 +243,7 @@
     var list = rows(), a = A();
     a.sheet('<h2>Travail en cours</h2>' + (list.length ? '<div class="su-encours sg-in">' + rowsHTML(list) + '</div><button type="button" class="btn ghost danger full" id="sgAll">Tout remettre à zéro</button>' : '<div class="empty">Rien en attente : tout est terminé.</div>'), function (el, close) {
       /* Sur ordinateur, la fenêtre commence au bord gauche de la boîte des alertes (même alignement). */
+      el.classList.add('sg-sheet');
       var w = document.querySelector('.db-alw'); if (w && window.innerWidth >= 900) { var L = w.getBoundingClientRect().left; if (L > 0) { el.style.setProperty('max-width', (document.documentElement.clientWidth - L) + 'px', 'important'); el.style.width = (document.documentElement.clientWidth - L) + 'px'; } }
       var refresh = function () { var c = document.getElementById('suTcB'); if (c) c.outerHTML = tcBtn(); };
       var box = el.querySelector('.sg-in'); if (!box) return;

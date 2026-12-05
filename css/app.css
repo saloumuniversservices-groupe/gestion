@@ -2124,3 +2124,4 @@ body.db-rp-on .db-rw:has(>.db-rp:not([hidden])),body.db-al-on .db-alw{z-index:80
 .chips>.chip.site-pick{border-radius:9px;background:#fff;border:1.5px solid #bfe3cb;color:#166534;font-weight:600}
 .chips>.chip.site-pick.on{background:var(--vert);border-color:var(--vert);color:#fff}
 .sheet #sgAll{margin-top:10px}
+.sg-sheet .sheet-head h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:17px}
