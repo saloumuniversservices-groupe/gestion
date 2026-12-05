@@ -11,6 +11,38 @@
 
   function A() { return window.SU; }
   function S() { return window.SU_STOCK; }
+  /* ---------- 4 ventes ouvertes en même temps (demande du propriétaire, 05/12/2026) ----------
+     Comme 4 comptoirs : chaque onglet garde son client, son panier, sa société, sa boutique. Un client réfléchit ? On sert le suivant,
+     sa vente reste intacte. Gardé sur l'appareil (localStorage), même si le logiciel se ferme. Le stock ne bouge qu'à l'encaissement. */
+  var NSLOT = 4, SLOTS = null, CUR = 0, slotInit = null, slotMute = false; /* slotMute : on vide l'écran sans toucher à la vente gardée */
+  function slotKey() { var a = A(); return 'su_pos_' + ((a && a.S && a.S.email) || 'x'); }
+  function slotsLoad() { if (SLOTS) return; try { var o = JSON.parse(localStorage.getItem(slotKey()) || 'null'); if (o && o.s && o.s.length === NSLOT) { SLOTS = o.s; CUR = Math.min(NSLOT - 1, Math.max(0, +o.c || 0)); } } catch (e) {} if (!SLOTS) { SLOTS = []; for (var i = 0; i < NSLOT; i++) SLOTS.push({}); } }
+  function slotsKeep() { try { localStorage.setItem(slotKey(), JSON.stringify({ s: SLOTS, c: CUR })); } catch (e) {} }
+  function slotFull(x) { return !!(x && ((x.cart && x.cart.length) || (x.client && (x.client.name || x.client.phone)))); }
+  /* L'onglet ouvert reprend ce qui est à l'écran (appelé à chaque changement). */
+  function slotSave() {
+    if (!SLOTS || !mainPK || slotMute) return; var g = {}; try { g = mainPK.get() || {}; } catch (e) {}
+    var c = g.picked && g.client ? { name: g.client.name || '', phone: g.client.phone || '', plate: (g.vehicle && g.vehicle.plate) || '' } : null;
+    var x = { cart: cart.slice(), client: c, co: coChosen ? payCo : '', site: curSite || '', quote: fromQuote && fromQuote.id ? fromQuote.id : '' };
+    var old = SLOTS[CUR] || {}; x.since = slotFull(x) ? (old.since || Date.now()) : 0;
+    SLOTS[CUR] = x; slotsKeep(); drawSlots();
+  }
+  function slotApply(i) {
+    var x = SLOTS[i] || {}; cart = (x.cart || []).slice(); coChosen = !!x.co; payCo = x.co || 'SA'; curSite = x.site || '';
+    fromQuote = x.quote ? { id: x.quote, client: x.client || {} } : null; slotInit = x.client || null;
+  }
+  function drawSlots() {
+    var el = document.getElementById('cSlots'); if (!el || !SLOTS) return; var a = A(), esc = a.esc, now = Date.now();
+    el.innerHTML = SLOTS.map(function (x, i) {
+      var full = slotFull(x), t = (x.cart || []).reduce(function (s2, it) { return s2 + Math.round(it.qty * it.price); }, 0), long = full && i !== CUR && x.since && now - x.since > 15 * 60000;
+      return '<button type="button" class="pos-slot' + (i === CUR ? ' on' : '') + (full ? ' full' : '') + '" data-slot="' + i + '" data-noic title="' + (full ? 'Vente en attente' : 'Vente libre') + '">' + (long ? '<i class="pos-dot" title="Attend depuis plus de 15 minutes"></i>' : '') +
+        '<b>' + (full && x.client && x.client.name ? esc(String(x.client.name).slice(0, 18)) : 'Vente ' + (i + 1)) + '</b><small>' + (full ? (t ? a.fmt(t) + ' F' : 'client choisi') : 'libre') + '</small></button>';
+    }).join('');
+  }
+  function slotGo(i) {
+    if (i === CUR) return; slotSave(); CUR = i; slotsKeep();
+    window.SU_VIEWS.caisse();
+  }
   function site() { var s = curSite || (A().S.staff && A().S.staff.site); var list = S().SITES; return s && s !== ALL && list.indexOf(s) >= 0 ? s : (list[0] || 'Principal'); }
   function priceOf(p) { return p.promo > 0 && p.promo < p.price ? p.promo : (p.price || 0); }
   function total() { return cart.reduce(function (t, it) { return t + Math.round(it.qty * it.price); }, 0); }
@@ -24,6 +56,8 @@
     if (arg === 'jour') return viewDay();
     var a = A(), esc = a.esc;
     if (!a.can(['vendeur', 'agro'])) return viewDay();
+    slotsLoad(); slotApply(CUR);
+    if (sessionStorage.getItem('su_cart') && slotFull(SLOTS[CUR])) { for (var fi = 0; fi < NSLOT; fi++) if (!slotFull(SLOTS[fi])) { CUR = fi; slotApply(CUR); break; } }
     try { var pc = sessionStorage.getItem('su_cart'); if (pc) { cart = JSON.parse(pc); fromQuote = { id: sessionStorage.getItem('su_cartQuote') || '', client: JSON.parse(sessionStorage.getItem('su_cartClient') || '{}') }; if (sessionStorage.getItem('su_cartCo')) { payCo = sessionStorage.getItem('su_cartCo'); coChosen = true; } ['su_cart', 'su_cartQuote', 'su_cartClient', 'su_cartCo'].forEach(function (k) { sessionStorage.removeItem(k); }); } } catch (e) {}
     /* Nouvelle vente : une fenêtre à droite, comme Nouveau devis (la moitié de l'écran sur ordinateur, tout l'écran sur téléphone).
        Derrière, la page des ventes du jour. Fermer la fenêtre ramène aux ventes du jour ; le panier reste gardé. */
@@ -31,6 +65,7 @@
     a.sheet('<h2>Nouvelle vente</h2><div class="pos"><div class="pos-main stack">' +
       (window.SU_ASKFOR ? '<div class="note"><b>Facture demandée par ' + esc(window.SU_ASKFOR.byName || 'Abdoulaye') + '</b> pour ' + esc((window.SU_ASKFOR.client || {}).name || '') + ' : ' + esc(window.SU_ASKFOR.text || '') + (window.SU_ASKFOR.amount ? ' · prix convenu ' + a.fmt(window.SU_ASKFOR.amount) + ' F' : '') + ' <button class="btn sm ghost" id="afX" type="button">Annuler</button></div>' : '') +
       '<div class="head"><div class="muted small" id="cWhere">' + esc(site()) + ' · ' + esc(a.myName()) + '</div><a class="btn ghost sm" href="#/caisse/jour">Ventes du jour</a></div>' +
+      '<div class="pos-slots" id="cSlots" role="tablist" aria-label="Ventes en cours"></div>' +
       /* Même ordre que l'atelier et le devis : 1. le client (ou nouveau client, avec son téléphone), 2. la boutique (son stock), 3. les produits. */
       '<div class="card pad stack" style="gap:8px"><b>1. Le client *</b><div id="cPick"></div></div>' +
       '<div class="card pad stack" id="cStepCo" style="gap:8px" hidden><b>2. L\'entreprise qui vend</b><div class="seg co-seg" id="cCo">' + [['SA', 'Saloum Automobile', 'sans TVA'], ['SUNUS', 'Saloum Univers Services Groupe', 'TVA 18 %']].map(function (c) { return '<button type="button" data-co="' + c[0] + '" class="' + (coChosen && payCo === c[0] ? 'on' : '') + '">' + c[1] + '<br><small>' + c[2] + '</small></button>'; }).join('') + '</div></div>' +
@@ -53,10 +88,12 @@
       var wh = document.getElementById('cWhere'); if (wh) wh.textContent = site() + ' · ' + a.myName();
       var t3 = s3.querySelector('b'); if (t3) t3.textContent = '4. Les produits' + (curSite ? ' · stock de ' + curSite : '');
     };
-    var init0 = fromQuote && fromQuote.client && (fromQuote.client.name || fromQuote.client.phone) ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || (function () { var g0 = mainPK && mainPK.get(); return g0 && g0.client ? { name: g0.client.name, phone: g0.client.phone, plate: g0.vehicle && g0.vehicle.plate } : null; })();
+    var init0 = slotInit && (slotInit.name || slotInit.phone) ? slotInit : fromQuote && fromQuote.client && (fromQuote.client.name || fromQuote.client.phone) ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || (function () { var g0 = mainPK && mainPK.get(); return g0 && g0.client ? { name: g0.client.name, phone: g0.client.phone, plate: g0.vehicle && g0.vehicle.plate } : null; })();
     /* À la caisse : le client, et son véhicule si on veut (facultatif, jamais obligatoire). */
-    mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: 'optional', init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '' } : null, onChange: function () { steps(); } });
-    document.getElementById('cCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; payCo = b.dataset.co; coChosen = true; keepCo(); this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); steps(); };
+    mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: 'optional', init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '' } : null, onChange: function () { steps(); slotSave(); } });
+    slotInit = null; drawSlots();
+    document.getElementById('cSlots').onclick = function (e) { var b = e.target.closest('[data-slot]'); if (b) slotGo(+b.dataset.slot); };
+    document.getElementById('cCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; payCo = b.dataset.co; coChosen = true; keepCo(); slotSave(); this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); steps(); };
     /* Vente terminée : tout revient à zéro (client, véhicule, entreprise, boutique, recherche, panier). Le vendeur choisit tout lui-même. */
     resetSale = function () {
       zero(); var q = document.getElementById('cq'); if (q) q.value = '';
@@ -64,7 +101,7 @@
       try { if (mainPK) mainPK.reset(); } catch (e) {}
       steps(); drawTiles(); drawCart(); var sh = document.querySelector('.sheet.pos-sheet'); if (sh) sh.scrollTop = 0; else window.scrollTo(0, 0);
     };
-    document.getElementById('cSite').onclick = function (e) { var b = e.target.closest('[data-site]'); if (!b) return; curSite = b.dataset.site; steps(); drawTiles(); drawCart(); };
+    document.getElementById('cSite').onclick = function (e) { var b = e.target.closest('[data-site]'); if (!b) return; curSite = b.dataset.site; steps(); drawTiles(); drawCart(); slotSave(); };
     var drawTiles = function () {
       var el = document.getElementById('cTiles'); if (!el) return;
       var q = st.q.trim().toLowerCase();
@@ -150,6 +187,7 @@
   }
   function drawCart() {
     var a = A(), esc = a.esc, el = document.getElementById('cCart'), bar = document.getElementById('cBar'); if (!el) return;
+    if (mainPK) setTimeout(slotSave, 0);
     var t = total();
     el.innerHTML = '<div class="card-h">Panier <span class="muted small">' + a.fmt(count()) + ' article' + (count() > 1 ? 's' : '') + '</span></div>' +
       '<div class="list">' + (cart.length ? cart.map(function (it, i) {
@@ -210,7 +248,7 @@
   try { localStorage.removeItem('su_caisse_co'); localStorage.removeItem('su_caisse_site'); } catch (e) {}
   function keepCo() {}
   /* Remise à zéro complète de la vente (fermée ou terminée). */
-  function zero() { cart = []; st.q = ''; fromQuote = null; coChosen = false; curSite = ''; payCo = 'SA'; try { if (mainPK) mainPK.reset(); } catch (e) {} }
+  function zero() { slotMute = true; cart = []; st.q = ''; fromQuote = null; coChosen = false; curSite = ''; payCo = 'SA'; try { if (mainPK) mainPK.reset(); } catch (e) {} slotMute = false; }
   function coInfo(co, act) {
     var C = (window.SU_COS ? window.SU_COS() : {})[co] || {}, rate = act === 'agro' ? 0 : (co === 'SUNUS' ? (C.tva != null ? +C.tva : 18) : 0), ht = total(), tva = Math.round(ht * rate / 100);
     return { co: co, rate: rate, ht: ht, tva: tva, ttc: ht + tva, name: co === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Auto' };
