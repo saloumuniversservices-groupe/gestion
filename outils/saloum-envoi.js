@@ -960,10 +960,10 @@ async function waRoutes(req, env, url, origin) {
       b = Object.assign({}, A, { ask: A.id });
       if (A.kind === 'doc' && A.media) { const o = await env.MEDIA.get('wa-media/' + key + '/' + A.media); if (!o) return out({ error: 'document plus disponible' }, 404, origin); buf = await o.arrayBuffer(); }
     }
-    const kind = b.kind === 'doc' ? 'doc' : 'pret', phoneId = String(b.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''), to = String(b.to || '').replace(/\D/g, '').replace(/^(\d{9})$/, '221$1');
+    const kind = b.kind === 'doc' ? 'doc' : 'pret', phoneId = String(b.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''), to = String(b.to || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1');
     const name = clean(b.name, 60) || 'cher client', plate = clean(b.plate, 40) || 'votre véhicule', title = clean(b.title, 60) || 'votre document', addr = 'Cité Keur Gorgui rue 9 lot 14, Dakar. Pour appeler : ' + contact(b.contact);
     if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
-    if (!/^221\d{9}$/.test(to)) return out({ error: 'numéro client' }, 400, origin);
+    if (!/^\d{10,15}$/.test(to)) return out({ error: 'numéro client' }, 400, origin); /* le logiciel envoie à tout le monde : Sénégal ou étranger, avec l'indicatif du pays (demande du propriétaire, 05/12/2026) */
     if (kind === 'doc' && !buf) return out({ error: 'document manquant' }, 400, origin);
     let comps, tname, text, mid = '';
     if (kind === 'pret') { tname = 'vehicule_pret'; comps = [{ type: 'body', parameters: [name, plate, addr].map(t => ({ type: 'text', text: t })) }]; text = fill(PRET_TEXT, [name, plate, addr]); }

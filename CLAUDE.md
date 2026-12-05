@@ -149,7 +149,11 @@ Un commit = une version.
   L'ancienne réception `receive()` sert encore aux achats « à recevoir » créés avant (ou par l'assistant WhatsApp).
   Page « Commandes » (menu Achats › Commandes, `viewOrders()`, `#/achats/commandes`) : Non traitées, En cours, Reçues (`ordState()`), chaque commande
   avec son détail, « Ouvrir et modifier » et les touches Voir, Télécharger (PDF), WhatsApp, Partager (`docBar`). L'envoi au fournisseur reste dans le logiciel
-  (`ordSend()` → `notifyClient()` : le bon de commande part du numéro de l'entreprise) pour un numéro du Sénégal ; pour un numéro étranger, WhatsApp s'ouvre.
+  (`ordSend()` → `notifyClient()` : le bon de commande part du numéro de l'entreprise). **Le logiciel envoie à tout le monde** (demande du propriétaire,
+  05/12/2026) : numéro du Sénégal (9 chiffres) ou de l'étranger avec l'indicatif du pays (`notifyClient()` dans `app.js`, `/wa/notify` dans le relais).
+  **Retour depuis la commande** (`retSheet()`, touche « Retour au fournisseur » sur la commande et « Retour » sur la page Commandes, dès qu'une chose est reçue) :
+  la partie pas encore validée sort du stock et baisse sur la ligne ; la partie déjà passée en achat sort du stock et l'achat reçoit `returns` + `avoir`
+  (même calcul que `returnSupplier()`). La ligne garde ce qui est rendu (`ret`).
   Les touches des achats sont volontairement grandes et décorées (bloc « Achats (v500) » de `css/app.css`) : garder ce soin.
 - Prix d'achat dans `productsPrivate` (jamais visibles du vendeur ni du magasinier).
   Les mouvements de stock (`stockMoves`) et le journal ne sont jamais modifiés ni effacés.

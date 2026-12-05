@@ -2025,3 +2025,7 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .ach-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 14px 12px;border-top:1px solid var(--trait2);background:#fafcf9}
 .ach-act .doc-bar{margin:0}
 .ach-open{height:38px;border-radius:20px;font-weight:700;padding:0 16px;background:linear-gradient(180deg,#2f7a24,#1f5a18);box-shadow:0 2px 0 #143d10}
+/* Retour au fournisseur depuis la commande (v501) */
+.ach-rt{background:#fdeee4;color:#8a3d12}
+.btn.ach-retb{border:2px solid #d9895f;color:#8a3d12;font-weight:700;background:#fff}
+.btn.ach-retb:active{background:#fdeee4}

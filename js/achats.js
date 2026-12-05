@@ -275,7 +275,7 @@
      3. Validation : ce qui est reçu, avec ses prix, devient un achat normal (purchases, statut « recue ») : dette, tableau de bord, comptabilité.
         Un achat validé ne se modifie plus (règles de la base) : retour au fournisseur (avoir), ou le gérant l'annule pour le refaire (reopenBuy).
      Ligne d'une commande : qty (commandé), got (reçu), bil (déjà passé en achat), cost (prix du fournisseur, 0 tant qu'il n'est pas connu). */
-  var ALLS = 'Tous les lieux', BUY = { sid: '', cart: [], site: '' }, SEND = '', VALID = '', OLDP = {};
+  var ALLS = 'Tous les lieux', BUY = { sid: '', cart: [], site: '' }, SEND = '', VALID = '', RET = '', OLDP = {};
   function nrm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
   function num(v) { return parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')) || 0; }
   function r3(n) { return Math.round(n * 1000) / 1000; }
@@ -291,8 +291,8 @@
   /* Où en est une commande : pas encore traitée (ni envoyée ni reçue), en cours (envoyée, ou reçue en partie), reçue (tout est arrivé), annulée. */
   function ordState(o) { var s = ordSt(o); return o.cancelled ? 'annulee' : o.closed || (s.rest <= 0 && s.got > 0) ? 'recue' : o.sentAt || s.got > 0 ? 'encours' : 'nouvelle'; }
   function ordAmt(o) { return (o.items || []).reduce(function (t, i) { return t + Math.round((i.qty || 0) * (i.cost || 0)); }, 0); }
-  /* Numéro du Sénégal : le bon de commande part du numéro de l'entreprise, dans le logiciel (comme pour les clients). */
-  function supIn(sup) { var d = String((sup || {}).phone || '').replace(/\D/g, '').replace(/^(\d{9})$/, '221$1'); return /^221\d{9}$/.test(d) ? d : ''; }
+  /* Le bon de commande part du numéro de l'entreprise, dans le logiciel, pour tout le monde (Sénégal ou étranger, avec l'indicatif du pays). */
+  function supIn(sup) { var d = String((sup || {}).phone || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1'); return /^\d{10,15}$/.test(d) ? d : ''; }
   function markSent(D, sid, oid) { var o = ordOf(D, sid, oid); if (!o || o.sentAt || o.closed) return Promise.resolve(); o.sentAt = Date.now(); o.sentBy = A().S.email; return saveOrd(sid, oid, o).catch(function () {}); }
   function ordSend(D, sid, oid, btn) {
     var a = A(), o = ordOf(D, sid, oid), sup = (D && D.sup[sid]) || {}, tel = supIn(sup); if (!o) return;
@@ -300,8 +300,7 @@
       return ordPdf(o, sup).then(function (pdf) { return a.notifyClient({ phone: tel, name: sup.name || '', title: 'Bon de commande ' + (o.no || oid) }, pdf); })
         .then(function () { a.log('achat', a.myName() + ' a envoyé le bon de commande ' + (o.no || oid) + ' à ' + (sup.name || '') + ', depuis le logiciel'); return markSent(D, sid, oid); })
         .catch(function () {}).then(function () { btn.disabled = false; btn.textContent = lab; }); }
-    if (waNum(sup.phone)) { ordWa(o, sup); return markSent(D, sid, oid); } /* numéro étranger : le logiciel n'envoie qu'aux numéros du Sénégal, WhatsApp s'ouvre */
-    a.toast('Ce fournisseur n\'a pas de numéro : ajoutez-le sur sa fiche, ou touchez « Partager »');
+    a.toast('Ce fournisseur n\'a pas de numéro WhatsApp valable : ajoutez-le sur sa fiche (avec l\'indicatif du pays), ou touchez « Partager »');
   }
   function saveOrd(sid, oid, o) { var up = {}; o.upAt = Date.now(); o.upBy = A().S.email; up['orders.' + oid] = o; return A().db.collection('suppliers').doc(sid).update(up); }
   function ordRows(D, f, only) {
@@ -616,6 +615,49 @@
         };
       });
   }
+  /* Retour au fournisseur, depuis la commande, une fois la marchandise reçue (demande du propriétaire, 05/12/2026).
+     Ce qui n'est pas encore validé : le stock sort et la ligne baisse. Ce qui est déjà passé en achat : le stock sort et l'achat reçoit un avoir
+     (la dette baisse), exactement comme « Retour au fournisseur » sur la fiche de l'achat. La ligne garde ce qui est rendu (`ret`). */
+  function retSheet(D, sid, oid, after) {
+    var a = A(), esc = a.esc, S = window.SU_STOCK, o = ordOf(D, sid, oid), sup = D.sup[sid] || {}; if (!o) return;
+    var no = o.no || oid, purs = D.pur.filter(function (p) { return p.flow === 2 && p.order === no && p.supplierId === sid && p.status === 'recue'; });
+    var back = function (p, pid) { return (p.returns || []).reduce(function (t, r) { return t + (r.pid === pid ? r.qty : 0); }, 0); };
+    var L = o.items.map(function (i, k) { var unb = Math.max(0, r3((i.got || 0) - (i.bil || 0))), bil = 0; purs.forEach(function (p) { (p.items || []).forEach(function (it) { if (it.pid === i.pid) bil += Math.max(0, it.qty - back(p, i.pid)); }); }); return { i: i, k: k, unb: unb, bil: r3(bil), max: r3(unb + bil) }; }).filter(function (x) { return x.max > 0; });
+    if (!L.length) return a.toast('Rien à rendre : rien n\'est reçu, ou tout est déjà rendu');
+    a.sheet('<h2>Retour au fournisseur</h2><div class="small muted">' + esc(no) + ' · ' + esc(sup.name || '') + ' · écrivez ce qui repart chez lui. Le stock sort tout de suite.</div>' +
+      '<div class="card list">' + L.map(function (x) { return '<div class="item"><div class="grow"><div class="ellipsis"><b>' + esc(x.i.name) + '</b></div><div class="small muted">' + (x.i.ref ? 'Réf. ' + esc(x.i.ref) + ' · ' : '') + 'on peut rendre ' + qf(x.max) + (x.i.ret ? ' · déjà rendu ' + qf(x.i.ret) : '') + '</div></div><input class="input ach-pi" style="width:84px" type="number" inputmode="decimal" step="any" min="0" max="' + x.max + '" value="0" data-b="' + x.k + '" aria-label="Quantité rendue de ' + esc(x.i.name) + '"></div>'; }).join('') + '</div>' +
+      '<label class="field"><span>Motif</span><select class="input" id="bW"><option>Article défectueux</option><option>Mauvaise référence</option><option>En trop</option><option>Autre</option></select></label>' +
+      '<div class="ach-np">Si l\'achat est déjà validé, la dette baisse du montant rendu (avoir). Si le fournisseur remplace la pièce, ajoutez-la de nouveau à la commande.</div>' +
+      '<button class="btn full" id="bGoR">Enregistrer le retour</button>', function (el, close) {
+      el.querySelector('#bGoR').onclick = function () {
+        var btn = this, why = el.querySelector('#bW').value, list = [], over = false, fail = 0, okQ = 0, amt = 0, site0 = o.gotSite || o.site || sitesL()[0], recs = {};
+        [].forEach.call(el.querySelectorAll('[data-b]'), function (inp) { var x = L.filter(function (y) { return y.k === +inp.dataset.b; })[0], n = r3(num(inp.value)); if (n > x.max) over = true; if (n > 0) list.push({ x: x, n: n }); });
+        if (over) return a.toast('Pas plus que ce qui est reçu');
+        if (!list.length) return a.toast('Écrivez au moins une quantité rendue');
+        btn.disabled = true;
+        var jobs = []; /* d'abord ce qui n'est pas encore validé, puis ce qui est déjà dans un achat */
+        list.forEach(function (y) { var i = y.x.i, u = Math.min(y.n, y.x.unb), b = r3(y.n - u);
+          if (u > 0) jobs.push({ i: i, n: u, site: site0, doc: no });
+          purs.forEach(function (p) { (p.items || []).forEach(function (it) { if (it.pid !== i.pid || !(b > 0)) return; var t = Math.min(b, Math.max(0, it.qty - back(p, i.pid))); if (t > 0) { jobs.push({ i: i, n: t, site: p.site || site0, doc: p.no, p: p, cost: it.cost || 0 }); b = r3(b - t); } }); }); });
+        jobs.reduce(function (pr, j) { return pr.then(function () {
+          return S.applyMove(j.i.pid, j.site, 'sortie', j.n, 'Retour fournisseur ' + j.doc + ' · ' + why, j.doc).then(function () {
+            okQ = r3(okQ + j.n); j.i.ret = r3((j.i.ret || 0) + j.n);
+            if (j.p) { (recs[j.p.id] = recs[j.p.id] || { p: j.p, l: [] }).l.push({ pid: j.i.pid, name: j.i.name, qty: j.n, cost: j.cost, reason: why }); amt += Math.round(j.n * j.cost); }
+            else { j.i.got = r3((j.i.got || 0) - j.n); j.i.qty = Math.max(j.i.got, r3((j.i.qty || 0) - j.n)); }
+          }, function () { fail++; });
+        }); }, Promise.resolve()).then(function () {
+          return Object.keys(recs).reduce(function (pr, id) { return pr.then(function () { var r = recs[id], sum = r.l.reduce(function (t, x) { return t + Math.round(x.qty * x.cost); }, 0); return a.db.collection('purchases').doc(id).update({ returns: firebase.firestore.FieldValue.arrayUnion.apply(null, r.l), avoir: (r.p.avoir || 0) + sum }); }); }, Promise.resolve());
+        }).then(function () {
+          if (!okQ) return;
+          if (!o.closed && ordDone(o)) { o.closed = true; o.closedAt = Date.now(); }
+          return saveOrd(sid, oid, o);
+        }).then(function () {
+          if (okQ) a.log('achat', a.myName() + ' : retour au fournisseur ' + (sup.name || '') + ' sur la commande ' + no + ' · ' + plural(okQ, 'pièce') + (amt ? ' · avoir ' + a.fmt(amt) + ' F' : '') + ' (' + why + ')');
+          close(); a.toast(!okQ ? 'Stock insuffisant pour ce retour (déjà vendu ?)' : fail ? 'Une partie n\'a pas pu sortir du stock (déjà vendue ?) : vérifiez' : 'Retour enregistré : le stock a baissé' + (amt ? ', avoir de ' + a.fmt(amt) + ' F' : '')); if (after) after();
+        }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + ((e && (e.code || e.message)) || 'erreur') + ')'); });
+      };
+    });
+  }
   /* Choisir un produit (pour remplacer une ligne) : recherche par nom ou référence. */
   function pickProduct(prods, title, done) {
     var a = A(), esc = a.esc, S = window.SU_STOCK, tq = 0;
@@ -644,8 +686,8 @@
       box.innerHTML = l.length ? l.slice(0, shown).map(function (x, k) {
         var o = x.o, st = ordSt(o), amt = ordAmt(o), href = '#/achats/c/' + encodeURIComponent(x.sid) + '/' + encodeURIComponent(x.oid), its = o.items || [];
         return '<div class="card ach-oc" data-oc="' + k + '"><a class="ach-och" href="' + href + '"><div class="grow"><b>' + esc(o.no || x.oid) + '</b> · ' + esc(x.sup.name || 'Fournisseur') + '<div class="small muted">' + (o.createdAt ? esc(a.cap(a.D_DAY.format(new Date(o.createdAt)))) + ' · ' : '') + plural(st.n, 'produit') + ' · ' + plural(st.pcs, 'pièce') + ' · ' + (amt ? a.fmt(amt) + ' F' : 'sans prix') + (o.sentAt ? ' · envoyée' : '') + '</div></div><div class="row ach-bd">' + ordBadges(o) + '</div></a>' +
-          '<div class="ach-oi">' + its.slice(0, 4).map(function (i) { return '<div><b>' + qf(i.qty) + ' ×</b> ' + esc(i.name) + (i.ref ? ' <span class="muted">· ' + esc(i.ref) + '</span>' : '') + (i.got ? ' <span class="ach-got">reçu ' + qf(i.got) + '</span>' : '') + (i.cost ? ' <span class="muted">· ' + a.fmt(i.cost) + ' F</span>' : '') + '</div>'; }).join('') + (its.length > 4 ? '<div class="muted">… et ' + (its.length - 4) + ' autre' + (its.length - 4 > 1 ? 's' : '') + '</div>' : '') + '</div>' +
-          '<div class="ach-act"><a class="btn sm ach-open" href="' + href + '">' + (o.closed || !canBuy() ? 'Ouvrir' : 'Ouvrir et modifier') + '</a>' + (window.SU_FIND ? window.SU_FIND.docBar(['pdf', 'dl', 'wa', 'share']) : '') + '</div></div>';
+          '<div class="ach-oi">' + its.slice(0, 4).map(function (i) { return '<div><b>' + qf(i.qty) + ' ×</b> ' + esc(i.name) + (i.ref ? ' <span class="muted">· ' + esc(i.ref) + '</span>' : '') + (i.got ? ' <span class="ach-got">reçu ' + qf(i.got) + '</span>' : '') + (i.ret ? ' <span class="ach-got ach-rt">rendu ' + qf(i.ret) + '</span>' : '') + (i.cost ? ' <span class="muted">· ' + a.fmt(i.cost) + ' F</span>' : '') + '</div>'; }).join('') + (its.length > 4 ? '<div class="muted">… et ' + (its.length - 4) + ' autre' + (its.length - 4 > 1 ? 's' : '') + '</div>' : '') + '</div>' +
+          '<div class="ach-act"><a class="btn sm ach-open" href="' + href + '">' + (o.closed || !canBuy() ? 'Ouvrir' : 'Ouvrir et modifier') + '</a>' + (canBuy() && !o.cancelled && st.got > 0 ? '<a class="btn sm ghost ach-retb" href="' + href + '" data-ret="' + esc(x.oid) + '">Retour</a>' : '') + (window.SU_FIND ? window.SU_FIND.docBar(['pdf', 'dl', 'wa', 'share']) : '') + '</div></div>';
       }).join('') : '<div class="card"><div class="empty">' + tab[2] + '</div></div>';
       document.getElementById('cMore').innerHTML = l.length > shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + a.fmt(l.length - shown) + ' restantes)</button>' : '';
       var mb = document.getElementById('moreBtn'); if (mb) mb.onclick = function () { shown += 30; draw(); };
@@ -654,6 +696,7 @@
         bar.addEventListener('click', function (e) { var b = e.target.closest('[data-doc="wa"],[data-doc="share"]'); if (b && canBuy()) markSent(D, x.sid, x.oid); }); });
     };
     document.getElementById('cF').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; ordTab = b.dataset.t; shown = 30; draw(); };
+    document.getElementById('cL').addEventListener('click', function (e) { var b = e.target.closest('[data-ret]'); if (b) RET = b.dataset.ret; });
     var nb = document.getElementById('cNew'); if (nb) nb.onclick = function () { buySheet(D); };
     watchPurchases(function (d) { D = d; draw(); });
   }
@@ -664,7 +707,7 @@
     a.shell('achats', '<div class="stack" id="ov"><div class="card"><div class="empty">Chargement…</div></div></div>');
     var sendSheet = function (o, sup) {
       a.sheet('<h2>Commande enregistrée</h2><div class="small muted">' + esc(o.no || oid) + ' · ' + esc(sup.name || '') + ' · ' + plural(ordSt(o).n, 'produit') + '</div>' +
-        (waNum(sup.phone) ? '<button class="btn full wa" id="sW">Envoyer au fournisseur</button><div class="small muted">' + (supIn(sup) ? 'Le bon de commande part du numéro de l\'entreprise, sans sortir du logiciel.' : 'Numéro étranger : WhatsApp s\'ouvre avec la liste.') + '</div>' : '<div class="ach-np">Ce fournisseur n\'a pas de numéro WhatsApp. Envoyez-lui le bon de commande en PDF, ou ajoutez son numéro sur sa fiche.</div>') +
+        (supIn(sup) ? '<button class="btn full wa" id="sW">Envoyer au fournisseur</button><div class="small muted">' + 'Le bon de commande part du numéro de l\'entreprise, sans sortir du logiciel.' + '</div>' : '<div class="ach-np">Ce fournisseur n\'a pas de numéro WhatsApp. Envoyez-lui le bon de commande en PDF, ou ajoutez son numéro sur sa fiche.</div>') +
         '<div class="small muted">Ou le bon de commande en PDF :</div><div id="sDoc">' + (window.SU_FIND ? window.SU_FIND.docBar(['pdf', 'print', 'wa']) : '') + '</div>', function (el) {
         var w = el.querySelector('#sW'); if (w) w.onclick = function () { ordSend(D, sid, oid, w); };
         if (window.SU_FIND) window.SU_FIND.bindDocBar(el.querySelector('#sDoc'), function () { return ordPdf(o, sup); }, 'Bon-de-commande-' + (o.no || oid) + '.pdf', ordMsg(o, sup), supIn(sup));
@@ -702,7 +745,7 @@
         '<div class="card"><div class="card-h"><span>Produits commandés<span class="muted small" style="display:block;font-weight:500">' + plural(st.n, 'produit') + ' · ' + plural(st.pcs, 'pièce') + '</span></span>' + (canB ? '<button type="button" class="ach-mini" id="oAdd">Ajouter un produit</button>' : '') + '</div><div class="list">' +
         o.items.map(function (i, k) {
           var c = costOf(i);
-          return '<div class="item ach-ol"><div class="grow">' + (canB && !i.got ? '<button type="button" class="x-btn btn-retirer ach-rx" data-x="' + k + '" aria-label="Retirer ' + esc(i.name) + ' de la commande">Retirer</button>' : '') + '<div class="ellipsis"><b>' + esc(i.name) + '</b></div><div class="small muted">' + esc([i.ref ? 'Réf. ' + i.ref : '', i.got ? 'reçu ' + qf(i.got) + ' sur ' + qf(i.qty) : ''].filter(Boolean).join(' · ')) + '</div>' + (canBuy() ? '<div class="ach-hint" data-h="' + k + '"></div>' : '') + (canB ? '<button type="button" class="ach-mini" data-o="' + k + '">Rupture, changement, retour</button>' : '') + '</div>' +
+          return '<div class="item ach-ol"><div class="grow">' + (canB && !i.got ? '<button type="button" class="x-btn btn-retirer ach-rx" data-x="' + k + '" aria-label="Retirer ' + esc(i.name) + ' de la commande">Retirer</button>' : '') + '<div class="ellipsis"><b>' + esc(i.name) + '</b></div><div class="small muted">' + esc([i.ref ? 'Réf. ' + i.ref : '', i.got ? 'reçu ' + qf(i.got) + ' sur ' + qf(i.qty) : '', i.ret ? 'rendu au fournisseur ' + qf(i.ret) : ''].filter(Boolean).join(' · ')) + '</div>' + (canBuy() ? '<div class="ach-hint" data-h="' + k + '"></div>' : '') + (canB ? '<button type="button" class="ach-mini" data-o="' + k + '">Rupture, changement, retour</button>' : '') + '</div>' +
             (canB ? '<div class="qty"><button type="button" class="icon-btn" data-m="' + k + '" aria-label="Moins">−</button><button type="button" class="qv" data-e="' + k + '" aria-label="Changer la quantité">' + qf(i.qty) + '</button><button type="button" class="icon-btn" data-p="' + k + '" aria-label="Plus">+</button></div>' : '<b>× ' + qf(i.qty) + '</b>') +
             (canBuy() ? (canB ? '<input class="input ach-pi" type="number" inputmode="numeric" min="0" placeholder="Prix" value="' + (ED.c[i.pid] !== undefined ? esc(ED.c[i.pid]) : (i.cost || '')) + '" data-c="' + esc(i.pid) + '" aria-label="Prix du fournisseur pour ' + esc(i.name) + '">' : '<span class="muted">' + (i.cost ? a.fmt(i.cost) + ' F' : '—') + '</span>') + '<b class="ach-lt" data-t="' + k + '">' + (c ? a.fmt(Math.round(i.qty * c)) + ' F' : '—') + '</b>' : '') +
             '</div>';
@@ -713,7 +756,8 @@
         (canBuy() && open ? '<div class="item"><b class="grow">Total (calculé tout seul)</b><b id="oTot" style="font-size:18px">—</b></div>' : '') + '</div></div>' +
         (canB ? '<div class="ach-np" id="oNote"></div>' + (o.items.some(function (i) { return !(costOf(i) > 0) && ((LP[i.pid] && LP[i.pid].cost) || (S && S.costOf && S.costOf(i.pid))); }) ? '<button type="button" class="btn ghost full" id="oFill">Mettre les prix actuels là où il n\'y en a pas</button>' : '') + '<button class="btn full" id="oSave">Enregistrer les prix</button>' : '') +
         (canRecv() && open && st.rest > 0 ? '<button class="btn ghost full" id="oRec">Réceptionner (le stock monte)</button>' : '') +
-        (open ? (waNum(sup.phone) ? '<button class="btn full wa" id="oWa">Envoyer au fournisseur</button><div class="small muted">' + (supIn(sup) ? 'Le bon de commande part du numéro de l\'entreprise, sans sortir du logiciel.' : 'Numéro étranger : WhatsApp s\'ouvre avec la liste.') + (o.sentAt ? ' Déjà envoyée le ' + esc(a.cap(a.D_DAY.format(new Date(o.sentAt)))) + '.' : '') + '</div>' : (canBuy() ? '<div class="small muted">Pas de numéro WhatsApp pour ce fournisseur. <button type="button" class="ach-mini" id="oTel">Ajouter son numéro</button></div>' : '')) +
+        (canBuy() && !o.cancelled && st.got > 0 ? '<button class="btn ghost full ach-retb" id="oRet">Retour au fournisseur</button>' : '') +
+        (open ? (supIn(sup) ? '<button class="btn full wa" id="oWa">Envoyer au fournisseur</button><div class="small muted">' + 'Le bon de commande part du numéro de l\'entreprise, sans sortir du logiciel.' + (o.sentAt ? ' Déjà envoyée le ' + esc(a.cap(a.D_DAY.format(new Date(o.sentAt)))) + '.' : '') + '</div>' : (canBuy() ? '<div class="small muted">Pas de numéro WhatsApp pour ce fournisseur. <button type="button" class="ach-mini" id="oTel">Ajouter son numéro</button></div>' : '')) +
           '<div class="small muted">Bon de commande, sans prix : voir, PDF, envoyer, partager</div><div id="oDoc">' + (window.SU_FIND ? window.SU_FIND.docBar(['pdf', 'dl', 'wa', 'share']) : '') + '</div>' +
           (canBuy() && !o.sentAt ? '<button type="button" class="ach-mini" id="oSent">Noter : déjà envoyée au fournisseur</button>' : '') : '') +
         ((o.bills || []).length ? '<div class="card"><div class="card-h">Achats créés avec cette commande</div><div class="list">' + o.bills.map(function (b) { return '<a class="item" href="#/achats/' + encodeURIComponent(b.id) + '"><span class="grow"><b>' + esc(b.no) + '</b>' + (b.at ? ' · ' + esc(a.cap(a.D_DAY.format(new Date(b.at)))) : '') + '</span>' + (b.cancelled ? '<span class="badge grey">annulé pour correction</span>' : '<b>' + a.fmt(b.total) + ' F</b>') + '</a>'; }).join('') + '</div></div>' : '') +
@@ -778,6 +822,7 @@
       };
       [].forEach.call(el.querySelectorAll('[data-o]'), function (b) { b.onclick = function () { lineSheet(+b.dataset.o); }; });
       on('oWa', function () { ordSend(D, sid, oid, this); });
+      on('oRet', function () { retSheet(D, sid, oid, function () { ED = null; draw(); }); });
       on('oSent', function () { markSent(D, sid, oid).then(function () { a.toast('Noté : commande envoyée'); }); });
       on('oTel', function () { supplierSheet(sup); });
       on('oSave', function () {
@@ -795,6 +840,7 @@
       var dc = el.querySelector('#oDoc'); if (dc && window.SU_FIND) { window.SU_FIND.bindDocBar(dc, function () { return ordPdf(o, sup); }, 'Bon-de-commande-' + (o.no || oid) + '.pdf', ordMsg(o, sup), supIn(sup)); dc.addEventListener('click', function (e) { var b = e.target.closest('[data-doc="wa"],[data-doc="share"]'); if (b && canBuy()) markSent(D, sid, oid); }); }
       if (SEND && SEND === oid) { SEND = ''; sendSheet(o, sup); }
       if (VALID && VALID === oid) { VALID = ''; if (ordReady(o)) validSheet(); }
+      if (RET && RET === oid) { RET = ''; if (canBuy() && !o.cancelled && st.got > 0) retSheet(D, sid, oid, function () { ED = null; draw(); }); }
     };
     if (S && S.watchProducts) S.watchProducts(function (l) { prods = l || []; });
     watchPurchases(function (d) { D = d; draw(); });

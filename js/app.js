@@ -92,7 +92,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '500'; window.SU_V = APP_V;
+  var APP_V = '501'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1579,15 +1579,16 @@
   }, true);
   /* « Prévenir le client » : le message part du numéro de l'entreprise (texte fixe). Si Meta ne l'a pas encore accepté, la demande attend chez le gérant. */
   function notifyClient(x, pdf) {
-    var W = ((window.SU_OPTS || {}).wa || {}), to = String(x.phone || '').replace(/\D/g, '').replace(/^(\d{9})$/, '221$1');
-    if (!/^221\d{9}$/.test(to)) { toast('Pas de numéro WhatsApp valable pour ce client'); return Promise.reject({ error: 'numéro' }); }
+    var W = ((window.SU_OPTS || {}).wa || {}), to = String(x.phone || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1');
+    /* Le logiciel envoie à tout le monde (demande du propriétaire, 05/12/2026) : Sénégal (9 chiffres) ou étranger, avec l'indicatif du pays. */
+    if (!/^\d{10,15}$/.test(to)) { toast('Pas de numéro WhatsApp valable (pour l\'étranger, mettez l\'indicatif du pays)'); return Promise.reject({ error: 'numéro' }); }
     if (!W.phoneId) { toast('Le numéro de l\'entreprise n\'est pas réglé dans Paramètres'); return Promise.reject({ error: 'réglage' }); }
     var q = 'phoneId=' + encodeURIComponent(W.phoneId) + '&to=' + to + '&kind=' + (pdf ? 'doc' : 'pret') + '&name=' + encodeURIComponent(x.name || '') + '&title=' + encodeURIComponent(x.title || '') + '&plate=' + encodeURIComponent(x.plate || '') + '&byName=' + encodeURIComponent(myName()) + '&contact=' + encodeURIComponent(W.reply || '');
     return firebase.auth().currentUser.getIdToken().then(function (tok) {
       return fetch(RELAY + '/wa/notify' + (pdf ? '?' + q : ''), { method: 'POST', headers: { 'Content-Type': pdf ? 'application/pdf' : 'application/json', Authorization: 'Bearer ' + tok }, body: pdf || JSON.stringify({ phoneId: W.phoneId, to: to, kind: 'pret', name: x.name, plate: x.plate, byName: myName(), contact: W.reply || '' }) });
     }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { j.status = r.status; throw j; } return j; }); }).then(function (j) {
       log('relance', myName() + (pdf ? ' a fait envoyer « ' + (x.title || 'un document') + ' » à ' : ' a fait prévenir que le véhicule ' + (x.plate || '') + ' est prêt : ') + (x.name || 'client') + (j.queued ? ' (en attente chez le gérant)' : ' (parti du numéro de l\'entreprise)'));
-      toast(j.queued ? 'Demande envoyée au gérant : il fera partir le message.' : 'Message envoyé au client depuis le numéro de l\'entreprise.');
+      toast(j.queued ? 'Demande envoyée au gérant : il fera partir le message.' : 'Message envoyé depuis le numéro de l\'entreprise.');
       return j;
     }).catch(function (e) { toast('Non envoyé : ' + ((e && e.error) || 'erreur')); throw e; });
   }
