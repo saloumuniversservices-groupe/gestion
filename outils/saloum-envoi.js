@@ -1621,7 +1621,17 @@ async function aiCall(env, body, o) {
     small.messages = small.messages.map(m => Array.isArray(m.content) ? Object.assign({}, m, { content: m.content.filter(c => !think(c)) }) : m);
     note(AI_SMALL, t0, r, 'notes de réflexion refusées, on recommence sans'); t0 = Date.now(); r = await aiPost(env, small, wait());
   }
-  note(AI_SMALL, t0, r, why); r.j._model = AI_SMALL; return r;
+  note(AI_SMALL, t0, r, why); r.j._model = AI_SMALL;
+  /* Crédit Claude épuisé : l'assistant ne peut plus répondre du tout. L'équipe est prévenue dans le logiciel (au plus une fois toutes les 6 heures). */
+  if (!r.ok && /credit balance|billing|insufficient/i.test(String((r.j.error && r.j.error.message) || ''))) { try { await aiCreditAlert(env); } catch (e) {} }
+  return r;
+}
+async function aiCreditAlert(env) {
+  const K = await aiConv(env, '_credit'); if (K.at && Date.now() - K.at < 6 * 3600e3) return false;
+  K.at = Date.now(); await aiSave(env, '_credit', K);
+  await aiBoss(env, { boss: true, ro: true }, 'Crédit Claude épuisé', 'L\'assistant WhatsApp ne peut plus répondre : il n\'y a plus de crédit chez Claude. Achetez des crédits sur platform.claude.com (Facturation). En attendant, les messages des clients sont dans Messages WhatsApp.');
+  try { await waNote(env, { k: 'ai-modele', text: 'Crédit Claude épuisé : l\'assistant ne répond plus', t: Math.floor(Date.now() / 1000) }); } catch (e) {}
+  return true;
 }
 const AI_ADDR = 'Cité Keur Gorgui, en face ANASER, Dakar';
 const AI_FLOW = [['accueil', 'Accueil'], ['reception', 'Réception du véhicule'], ['diagnostic', 'Diagnostic en cours'], ['devis', 'Devis et accord du client'], ['pieces', 'Pièces (commande ou préparation)'], ['travaux', 'Travaux en cours'], ['controle', 'Contrôle final'], ['prete', 'Véhicule prêt'], ['facture', 'Facture et paiement'], ['sortie', 'Sorti de l\'atelier']];
