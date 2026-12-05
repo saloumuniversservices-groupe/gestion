@@ -309,13 +309,26 @@
     a.sheet('<h2>Facture ' + esc(s.no || '') + '</h2><div class="small muted">' + esc([frDay(s.day), cl.name || 'Client au comptoir', cl.phone ? pretty(cl.phone) : '', s.byName ? 'vendu par ' + s.byName : ''].filter(Boolean).join(' · ')) + '</div>' +
       (s.status === 'annulee' ? '<div class="note warn" style="margin-top:10px">Vente annulée' + (s.cancelReason ? ' : ' + esc(s.cancelReason) : '') + '</div>' : docBar()) +
       '<div class="card list" style="margin-top:6px">' + (s.items || []).map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name || '') + '<div class="small muted">' + esc([i.ref, a.fmt(i.qty) + ' × ' + F(i.price)].filter(Boolean).join(' · ')) + '</div></span><b>' + F(i.qty * i.price) + '</b></div>'; }).join('') +
-      '<div class="item"><b class="grow">Total</b><b style="font-size:18px">' + F(s.total) + '</b></div><div class="item"><span class="grow">Paiement</span><span>' + esc(PAYL[s.pay] || s.pay || '') + '</span></div></div>' +
+      '<div class="item"><b class="grow">Total</b><b style="font-size:18px">' + F(s.total) + '</b></div><div class="item"><span class="grow">Paiement</span><span>' + esc(PAYL[s.pay] || s.pay || '') + '</span></div></div><div id="fsP"></div>' +
       (s.clientKey ? '<a class="btn ghost full" id="fsC" href="#/clients/' + encodeURIComponent(s.clientKey) + '">Voir la fiche du client</a>' : '') +
       ((s.edits || []).length ? '<div class="small muted" style="margin-top:6px">Modifiée ' + s.edits.length + ' fois · dernière : ' + esc(s.edits[s.edits.length - 1].byName || '') + ' (' + esc(s.edits[s.edits.length - 1].why || '') + ')</div>' : '') +
       (window.SU_FACTEDIT && window.SU_FACTEDIT.can() && s.id && s.status !== 'annulee' && !/^saau-/.test(s.id) ? '<button class="btn ghost full" id="fsE">Modifier la facture</button>' : ''),
       function (el, close) {
         var c = el.querySelector('#fsC'); if (c) c.addEventListener('click', close);
         var e = el.querySelector('#fsE'); if (e) e.onclick = function () { close(); window.SU_FACTEDIT.editSale(s); };
+        /* Facture à crédit : ce qui est déjà payé, ce qui reste, et la touche « Le client a payé » (demande du propriétaire, 05/12/2026) :
+           on note un paiement, entier ou en partie, sans passer par « Modifier la facture ». C'est le même encaissement que sur la fiche du client. */
+        var pb = el.querySelector('#fsP'), CL = window.SU_CLIENTS;
+        if (pb && s.id && s.pay === 'credit' && s.status !== 'annulee') {
+          var sum = function (q, f) { var t = 0; if (q) q.forEach(function (d) { t += f(d.data()) || 0; }); return t; };
+          Promise.all([a.db.collection('payments').where('saleId', '==', s.id).get(), a.db.collection('returns').where('saleId', '==', s.id).get().catch(function () { return null; })]).then(function (r) {
+            var paid = sum(r[0], function (x) { return x.amount; }), av = sum(r[1], function (x) { return x.refundMode === 'avoir' ? x.amount : 0; }), left = Math.max(0, Math.round((s.total || 0) - paid - av));
+            pb.innerHTML = '<div class="card list" style="margin-top:6px"><div class="item"><span class="grow">Déjà payé</span><b>' + F(paid) + '</b></div>' + (av ? '<div class="item"><span class="grow">Avoir (retour)</span><b>' + F(av) + '</b></div>' : '') +
+              '<div class="item"><b class="grow">Reste à payer</b><b style="font-size:18px;color:' + (left > 0 ? '#b3261e' : 'inherit') + '">' + F(left) + '</b></div></div>' +
+              (left > 0 && CL && CL.paySheet && a.can(['vendeur', 'comptable', 'magasinier', 'agro', 'atelier']) ? '<button class="btn full" id="fsPay" style="margin-top:8px">Le client a payé</button>' : left <= 0 ? '<div class="note" style="margin-top:8px">Cette facture est payée en entier.</div>' : '');
+            var pg = pb.querySelector('#fsPay'); if (pg) pg.onclick = function () { close(); CL.paySheet(s.clientKey || CL.keyOf(cl.phone) || '', cl.name || 'Client', [Object.assign({}, s, { left: left })]); };
+          }).catch(function () {});
+        }
         bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', msg, cl.phone);
       });
   }

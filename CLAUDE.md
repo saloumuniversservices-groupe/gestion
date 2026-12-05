@@ -159,6 +159,8 @@ Un commit = une version.
   que le supplément est payé. Il demande « Oui, il a payé » / « Non, pas encore » (`needUp()`, `#eUp`), et sans réponse rien ne s'enregistre.
   « Non » : la facture passe « à crédit », ce qui était payé devient un vrai paiement (`payments`, même mode, même jour que la vente) et le reste
   s'ajoute à la dette du client. Ce qui est payé sur une facture à crédit se lit toujours dans `payments`, jamais dans `sales.paid`.
+  La fiche d'une facture à crédit (`saleSheet()` dans `js/recherche.js`) montre « Déjà payé », « Reste à payer » et la touche **« Le client a payé »**
+  (somme entière ou en partie, mode), qui ouvre le même encaissement que la fiche du client (`SU_CLIENTS.paySheet()`).
 - Prix d'achat dans `productsPrivate` (jamais visibles du vendeur ni du magasinier).
   Les mouvements de stock (`stockMoves`) et le journal ne sont jamais modifiés ni effacés.
 - Le dépôt est public, et GitHub Pages publie tous ses fichiers : n'y mettez aucun mot de passe ni aucune clé secrète.
