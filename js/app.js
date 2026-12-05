@@ -73,6 +73,12 @@
     eye: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
     undo: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6L4 11l5 5"/><path d="M4 11h9a6 6 0 0 1 6 6v2"/></svg>',
     inbox: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/></svg>',
+    meal: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 2-3 4-3 7h3v11"/></svg>',
+    tag: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg>',
+    chart: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+    car: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l2-6h14l2 6v5H3z"/><circle cx="7.5" cy="16" r="1.5"/><circle cx="16.5" cy="16" r="1.5"/></svg>',
+    leaf: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19c0-9 5-14 15-14 0 10-5 15-14 15"/><path d="M5 19c3-4 6-7 10-9"/></svg>',
+    bank: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>',
     clock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     go: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
     no: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -111,7 +117,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '513'; window.SU_V = APP_V;
+  var APP_V = '514'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -908,13 +914,14 @@
   document.addEventListener('scroll', function (e) { if (e.target && e.target.classList && e.target.classList.contains('content')) onScrollHold(); }, { passive: true, capture: true });
   /* Chaque touche a son icône, celle de sa tâche (demande du propriétaire, 05/12/2026). Posée toute seule d'après le texte de la touche :
      aucune page n'a à y penser, et une nouvelle touche est servie aussi. Une touche qui a déjà son icône (ou `data-noic`) n'est pas touchée. */
-  var BTN_IC = [[/retour au fournisseur|rendre|rembours/i, 'undo'], [/^retour|revenir|précédent/i, 'back'], [/fermer/i, 'no'], [/supprim|effac|vider|retir|enlever/i, 'trash'], [/non trait|à traiter|à faire|à trier/i, 'inbox'], [/^non\b|refus|annul|arrêt/i, 'no'],
+  var BTN_IC = [[/repas/i, 'meal'], [/retour au fournisseur|rendre|rembours/i, 'undo'], [/^retour|revenir|précédent/i, 'back'], [/fermer/i, 'no'], [/supprim|effac|vider|retir|enlever/i, 'trash'], [/non trait|à traiter|à faire|à trier/i, 'inbox'], [/^non\b|refus|annul|arrêt/i, 'no'],
     [/imprim/i, 'print'], [/télécharg|pdf|export/i, 'download'], [/partag/i, 'share'], [/whatsapp|envoy|prévenir|relanc|message/i, 'send'], [/appel|téléphon/i, 'phone'], [/photo|scann|caméra/i, 'camera'],
-    [/a payé|pay|encaiss|versement|argent|monnaie/i, 'cash'], [/récep|recevoir/i, 'inbox'], [/enregistr|valider|confirm|^oui\b|créer|terminer|accept|^ok\b|marquer|noter/i, 'check'], [/modifi|corrig|changer|remplacer|renommer/i, 'edit'],
+    [/espèce/i, 'cash'], [/wave|orange money|mobile money/i, 'phone'], [/chèque/i, 'doc'], [/virement|banque/i, 'bank'], [/crédit/i, 'clock'], [/a payé|pay|encaiss|versement|argent|monnaie/i, 'cash'], [/récep|recevoir/i, 'inbox'], [/enregistr|valider|confirm|^oui\b|créer|terminer|accept|^ok\b|marquer|noter/i, 'check'], [/modifi|corrig|changer|remplacer|renommer/i, 'edit'],
     [/nouveau|nouvelle|ajouter|^\s*[+➕]/i, 'plus'], [/cherch|recherch|trouver/i, 'search'], [/réessay|actualis|recharg|mettre à jour|remettre/i, 'refresh'], [/voir|ouvrir|afficher|détail|fiche|lire/i, 'eye'],
     [/command|achat|fournisseur|livr/i, 'truck'], [/factur|devis|document|relevé/i, 'doc'], [/client|personne|équipe/i, 'user'], [/produit|pièce|stock|rayon|entrepôt/i, 'box'], [/vente|vendre|panier|caisse/i, 'cart'],
     [/alerte|rupture|seuil|manque/i, 'bell'], [/en cours|attente|bientôt|prévu/i, 'clock'], [/reçu|terminé|payé|exécuté|fait/i, 'check'],
-    [/rendez|date|jour|agenda|semaine|mois|année/i, 'cal'], [/atelier|répar|diagnos/i, 'wrench'], [/liste|tout|tous/i, 'list']];
+    [/rendez|date|jour|agenda|semaine|mois|année|^\d{4}$/i, 'cal'], [/atelier|répar|diagnos/i, 'wrench'], [/\bauto\b|véhicule|voiture/i, 'car'], [/agro|fruit|légume|poisson/i, 'leaf'], [/boutique/i, 'cart'],
+    [/demandé|rapport|statist|chiffre|bénéfice/i, 'chart'], [/accueil/i, 'home'], [/liste|tout|tous/i, 'list']];
   /* Choisir entre les deux sociétés : chaque touche porte le logo, la couleur et le nom de sa société, sans exception
      (demande du propriétaire, 05/12/2026). Toute touche `data-co="SA|SUNUS"` est habillée ici ; une liste déroulante qui ne propose
      que les deux sociétés devient deux touches (la liste reste en dessous, cachée, et garde sa valeur). */
@@ -936,18 +943,27 @@
       b.classList.add('co-pick'); b.classList.add('co-' + c); if (b.parentNode && b.parentNode.classList) b.parentNode.classList.add('co-wrap');
     }
   }
+  /* Petits dessins de couleur (émojis) utilisés comme icônes : remplacés par l'icône du logiciel, à la couleur de la touche. */
+  var EMO = { '➕': 'plus', '🔧': 'wrench', '📅': 'cal', '🧾': 'doc', '💳': 'cash', '💬': 'chat', '📌': 'tag', '✏': 'edit', '🍽': 'meal' }, EMO_RE = /^\s*(➕|🔧|📅|🧾|💳|💬|📌|✏|🍽)️?\s*/;
+  function firstText(el) { var w = document.createTreeWalker(el, 4, null, false), n; while ((n = w.nextNode())) if (n.nodeValue && n.nodeValue.trim()) return n; return null; }
   function iconize() {
     coDress();
-    var l = document.querySelectorAll('.btn,.btn-retirer,.btn-fermer,.at-mini,.ach-mini,.chip'), i, b, t, k, j, chip;
+    var l = document.querySelectorAll('button,a.btn,.chip,.at-mini,.ach-mini'), i, b, t, k, j, tn, m, row, soft, tmp;
     for (i = 0; i < l.length; i++) {
-      b = l[i]; if (b.hasAttribute('data-noic') || b.classList.contains('btn-google') || b.querySelector('svg,img')) continue;
-      t = (b.textContent || '').trim(); if (!t) continue;
-      chip = b.classList.contains('chip'); /* un onglet ou un petit lien : une icône seulement quand sa tâche est claire */
-      k = b.classList.contains('ach-retb') ? 'undo' : 'go'; if (k === 'go') for (j = 0; j < BTN_IC.length; j++) if (BTN_IC[j][0].test(t)) { k = BTN_IC[j][1]; break; }
-      if (chip && /^retours?\b/i.test(t)) k = 'undo';
-      if (!I[k] || (chip && k === 'go')) continue;
-      if (k === 'plus' && b.firstChild && b.firstChild.nodeType === 3) b.firstChild.nodeValue = b.firstChild.nodeValue.replace(/^\s*[+➕]\s*/, '');
-      b.insertAdjacentHTML('afterbegin', I[k].replace('<svg ', '<svg class="bi" '));
+      b = l[i]; if (b.hasAttribute('data-noic') || b.querySelector('svg,img')) continue;
+      if (b.classList.contains('btn-google') || b.classList.contains('co-pick') || b.classList.contains('at-day') || (b.closest && b.closest('[class*="wa-"],#waDockBox'))) continue;
+      tn = firstText(b); if (!tn) continue; t = (b.textContent || '').trim();
+      row = /(^|\s)(item|tile|tv-row|ach-row|cl-row)(\s|$)/.test(b.className); /* une ligne de liste n'est pas une touche : seulement son émoji */
+      m = EMO_RE.exec(tn.nodeValue); k = '';
+      if (m) { k = EMO[m[1]]; tn.nodeValue = tn.nodeValue.replace(EMO_RE, ''); }
+      else if (row || t.length < 3 || /^[\d\s.,+\-−×:/]+$/.test(t)) continue;
+      soft = !b.classList.contains('btn'); /* onglet, choix, petite touche : icône plus discrète */
+      if (!k) { k = b.classList.contains('ach-retb') || (soft && /^retours?\b/i.test(t)) ? 'undo' : ''; if (!k) for (j = 0; j < BTN_IC.length; j++) if (BTN_IC[j][0].test(t)) { k = BTN_IC[j][1]; break; } }
+      if (!k) k = soft ? 'tag' : 'go';
+      if (!I[k]) continue;
+      if (k === 'plus') tn.nodeValue = tn.nodeValue.replace(/^\s*\+\s*/, '');
+      tmp = document.createElement('span'); tmp.innerHTML = I[k].replace('<svg ', '<svg class="bi" ');
+      tn.parentNode.insertBefore(tmp.firstChild, tn);
     }
   }
   function holdCheck() {

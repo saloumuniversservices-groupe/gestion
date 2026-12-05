@@ -2074,3 +2074,7 @@ button.co-SA.on,button.btn.co-SA:not(.ghost){background:var(--rouge)!important;c
 button.co-SUNUS.on,button.btn.co-SUNUS:not(.ghost){background:var(--vert)!important;color:#fff!important}
 button.co-pick:not(.on):hover{filter:brightness(.97)}
 .chip svg.bi{width:14px;height:14px;vertical-align:-2px;margin-right:5px;flex:none}
+/* Icônes des autres touches (onglets de dates, choix, étapes de l'atelier, barre du haut) : discrètes, à la couleur du texte (v514). */
+button svg.bi{width:15px;height:15px;vertical-align:-2px;margin-right:5px;flex:none}
+.btn svg.bi{margin-right:0}
+.btn.su-newp svg.bi{margin-right:6px}
