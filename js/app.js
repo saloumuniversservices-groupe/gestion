@@ -117,7 +117,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '516'; window.SU_V = APP_V;
+  var APP_V = '517'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -978,7 +978,8 @@
     var vis = function (e) { return !!(e.offsetParent || e.getClientRects().length); }, i, e, w;
     var back = m.querySelectorAll('[data-tidy]'); for (i = 0; i < back.length; i++) { back[i].classList.remove('su-hid'); back[i].removeAttribute('data-tidy'); }
     var hide = function (x) { if (x && !x.hasAttribute('data-tidy')) { x.setAttribute('data-tidy', '1'); x.classList.add('su-hid'); } };
-    var fl = m.querySelectorAll('.fl-b'); if (fl.length && [].every.call(fl, function (b) { return b.classList.contains('zero') && !b.classList.contains('on'); })) hide(fl[0].parentNode);
+    /* Seulement les compteurs eux-mêmes : les touches d'à côté (« Sortis », « Annulés ») restent, elles servent. */
+    var fl = m.querySelectorAll('.fl-b'); if (fl.length && [].every.call(fl, function (b) { return b.classList.contains('zero') && !b.classList.contains('on'); })) for (i = 0; i < fl.length; i++) hide(fl[i]);
     var em = [].filter.call(m.querySelectorAll('.empty'), function (x) { return vis(x) && !/chargement|calcul|un instant/i.test(x.textContent); });
     if (!em.length) return;
     var rows = m.querySelectorAll('.item, tbody tr, .tile, .cl-row, .ach-oc, .tv-row'); for (i = 0; i < rows.length; i++) if (vis(rows[i])) return;
