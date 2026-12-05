@@ -33,7 +33,8 @@
     var write = function (pos) {
       var up = { who: S.email, day: day, name: a.myName(), role: S.staff.role || '', last: now, geo: ok, n: firebase.firestore.FieldValue.increment(1) }; if (pos) up.pos = pos;
       ref.update(up).catch(function (e) {
-        if (!e || e.code !== 'not-found') return;
+        /* La fiche du jour n'existe pas encore : on la crée (la première heure de la journée est notée une seule fois). */
+        if (!e || (e.code !== 'not-found' && e.code !== 'permission-denied')) return;
         var d = { who: S.email, day: day, name: up.name, role: up.role, first: now, last: now, geo: ok, n: 1 }; if (pos) d.pos = pos;
         return ref.set(d);
       }).catch(function () {});
