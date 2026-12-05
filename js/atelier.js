@@ -1484,7 +1484,7 @@
   function viewRdv() {
     var a = A(), esc = a.esc, W = canWork() || money();
     if (!RW.week) { RW.day = today(); RW.week = monday(RW.day); }
-    a.shell('atelier', '<div class="stack">' + nav('rdv') + '<div class="head"><div><h1>Rendez-vous</h1><div class="muted">L\'agenda de l\'atelier. Chaque rendez-vous s\'envoie au client sur WhatsApp.</div></div>' + (W ? '<button class="btn" id="vN">' + 'Nouveau rendez-vous</button>' : '') + '</div>' +
+    a.shell('atelier', '<div class="stack">' + nav('rdv') + '<div class="head"><div><h1>Rendez-vous</h1><div class="muted">L\'agenda de l\'atelier. Chaque rendez-vous s\'envoie au client sur WhatsApp, et un rappel part tout seul la veille à 17 h.</div></div>' + (W ? '<button class="btn" id="vN">' + 'Nouveau rendez-vous</button>' : '') + '</div>' +
       '<div class="card"><div class="row" style="justify-content:space-between;align-items:center;padding:10px 14px"><button class="btn sm ghost" id="vP" aria-label="Semaine précédente">‹</button><b id="vW"></b><button class="btn sm ghost" id="vX" aria-label="Semaine suivante">›</button></div><div class="at-week" id="vD"></div></div>' +
       '<div class="card"><div class="card-h" id="vH"></div><div class="list" id="vL"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card"><div class="card-h"><span>Liste d\'attente <span class="badge grey" id="vAn">0</span></span>' + (W ? '<button class="btn sm ghost" id="vAa">Ajouter un client</button>' : '') + '</div><div class="small muted" style="padding:0 14px">Clients à recevoir dès qu\'il y a de la place. Ils ne reçoivent aucun message tant que leur rendez-vous n\'est pas fixé.</div><div class="list" id="vA"></div></div></div>');

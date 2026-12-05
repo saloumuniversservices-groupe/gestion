@@ -199,6 +199,37 @@ async function waHook(req, env, url, ctx) {
   if (ev.length) await env.MEDIA.put('wa-log/' + key + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev }), { httpMetadata: { contentType: 'application/json' } });
   return new Response('ok');
 }
+/* ---------- Rappel de rendez-vous, la veille (choix du propriétaire) ----------
+   La veille, à partir de 17 h, chaque client qui a rendez-vous demain reçoit un rappel du numéro de l'entreprise (modèles déjà acceptés par Meta).
+   Le rappel part toujours seul : jamais de relevé de compte avec. Un seul rappel par rendez-vous (remindSent), et rien pour un rendez-vous
+   pris le jour même (le client vient de recevoir le message de rendez-vous). Réglage : wa.rdvVeille = false pour l'arrêter. */
+async function rdvTick(env, force) {
+  if (!env.GCP_SA || !env.WA_TOKEN) return { sent: 0 };
+  const now = new Date(), h = now.getUTCHours(); if (!force && (h < 17 || h > 19)) return { sent: 0 };
+  const tok = await saToken(env), W = waConf(await fsGet('settings/options', tok)); if (W.rdvVeille === false) return { sent: 0 };
+  const phoneId = String(W.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); if (!/^\d{6,20}$/.test(phoneId)) return { sent: 0 };
+  const today = now.toISOString().slice(0, 10), tom = new Date(now.getTime() + 864e5).toISOString().slice(0, 10);
+  const apts = (await fsQuery(tok, 'appointments', ['date', 'time', 'status', 'clientName', 'phone', 'plate', 'items', 'motif', 'remindSent', 'createdAt'], ['date', tom]))
+    .filter(a => (a.status || 'prevu') === 'prevu' && !a.remindSent && new Date(+a.createdAt || 0).toISOString().slice(0, 10) !== today).slice(0, 30);
+  const root = FS.replace('https://firestore.googleapis.com/v1/', ''), day = aiDay(Date.parse(tom + 'T12:00:00Z')); let sent = 0; const list = [];
+  for (const a of apts) {
+    const to = keyOfPhone(a.phone); if (!/^221\d{9}$/.test(to)) continue;
+    const name = clean(a.clientName, 60) || 'cher client', when = 'demain ' + day + (a.time ? ' à ' + a.time : ''), what = clean('votre véhicule' + (a.plate ? ' ' + a.plate : '') + ((a.items || []).length ? ' (' + a.items.join(', ') + ')' : a.motif ? ' (' + a.motif + ')' : ''), 120), addr = AI_ADDR + '. Pour appeler : ' + contact(W.reply);
+    list.push({ to, name, when, what }); if (force === 'voir') continue;
+    let r, d, used = '';
+    for (const tn of ['rdv_confirmation', 'rdv_accueil']) {
+      r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: tn, language: { code: 'fr' }, components: [{ type: 'body', parameters: [name, when, what, addr].map(t => ({ type: 'text', text: t })) }] } }) });
+      d = await r.json().catch(() => ({})); if (r.ok) { used = tn; break; }
+    }
+    if (!used) continue;
+    const rid = (d.messages && d.messages[0] && d.messages[0].id) || '';
+    await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ update: { name: root + '/appointments/' + a.id, fields: { remindSent: toFs(Date.now()), remindId: toFs(rid) } }, updateMask: { fieldPaths: ['remindSent', 'remindId'] }, currentDocument: { exists: true } }] }) });
+    if (rid) await waNote(env, { k: 'out', id: rid, to, text: fill(used === 'rdv_confirmation' ? RDV2_TEXT : RDV_TEXT, [name, when, what, addr]), by: 'auto', tpl: 'rdv', t: Math.floor(Date.now() / 1000) });
+    sent++;
+  }
+  return { sent, list };
+}
 /* Deuxième texte, plus court : envoyé à Meta en plus du premier. Le premier des deux qui est accepté sert. */
 const RDV2_TEXT = 'Bonjour {{1}},\nNous vous confirmons votre rendez-vous à l\'atelier {{2}}, pour {{3}}.\nNous serons prêts à vous recevoir.\nAdresse : {{4}}.\nEn cas d\'empêchement, écrivez-nous ici et nous trouverons un autre moment.\nMerci pour votre confiance.';
 const RDV_NAMES = ['rdv_accueil', 'rdv_confirmation'];
@@ -1022,6 +1053,7 @@ async function waRoutes(req, env, url, origin) {
       } catch (e) { err = String(e && e.message || e).slice(0, 300); }
       return out({ reply, outils: trace, appels: env.CALLS, error: err || undefined }, 200, origin);
     }
+    if (url.pathname === '/wa/setup/rdv-veille') return out(await rdvTick(env, 'voir'), 200, origin);
     if (url.pathname === '/wa/setup/lecons') { const Ls = await aiConv(env, '_lecons'); return out({ day: Ls.day || '', at: Ls.at || 0, lecons: Ls.l || [] }, 200, origin); }
     if (url.pathname === '/wa/setup/sig') { const o = await env.MEDIA.get('wa-log/_signature.json'); return out({ cle: !!env.META_SECRET, strict: env.META_STRICT === '1', compte: o ? await o.json() : null }, 200, origin); }
     if (url.pathname === '/wa/setup/hook') return out({ url: url.origin + '/wa/hook/' + (await hookKey(env)), verify: 'saloum' }, 200, origin);
@@ -2837,7 +2869,7 @@ async function aiTick(env) {
 }
 
 export default {
-  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
+  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
   async fetch(req, env, ctx) {
     env = vault(env);
     const origin = req.headers.get('Origin') || '';
