@@ -170,7 +170,7 @@
         (canEdit(p.cat) ? '<button class="btn ghost" id="edBtn">Modifier</button>' : '') + '</div>' +
         '<div class="grid4">' +
         '<div class="card kpi"><div class="t">Prix de vente</div><div class="v">' + price + '</div><div class="small muted">par ' + esc(unitOf(p)) + '</div></div>' +
-        (canCost() ? '<div class="card kpi"><div class="t">Prix d\'achat</div><div class="v">' + (priv.cost ? a.fmt(priv.cost) + ' F' : '—') + '</div><div class="small muted">' + (margin !== null ? 'Marge ' + margin + ' %' : 'Non renseigné') + '</div></div>' : '') +
+        (canCost() ? '<div class="card kpi"><div class="t">Prix d\'achat</div><div class="v">' + (priv.cost ? a.fmt(priv.cost) + ' F' : '—') + '</div><div class="small muted">' + (margin !== null ? 'Marge ' + margin + ' %' : 'Non renseigné') + (priv.avg ? ' · coût moyen ' + a.fmt(priv.avg) + ' F' : '') + '</div></div>' : '') +
         '<div class="card kpi"><div class="t">En stock</div><div class="v ' + (l === 'ok' ? 'ok' : l === 'unknown' ? '' : 'warn') + '">' + (q === null ? '—' : a.fmt(q)) + '</div><div class="small muted">Seuil d\'alerte : ' + alertOf(p) + '</div></div>' +
         (p.barcode ? '<div class="card kpi"><div class="t">Code-barres</div><div class="v" style="font-size:16px">' + esc(p.barcode) + '</div></div>' : '') + '</div>' +
         (l === 'low' ? '<div class="note warn">Sous le seuil d\'alerte (' + alertOf(p) + '). Il faut en commander.</div>' : l === 'out' ? '<div class="note warn">En rupture : la boutique affiche « indisponible ».</div>' : l === 'unknown' ? '<div class="note">Ce produit n\'a pas encore été compté. Faites une « Entrée » ou « Corriger » pour enregistrer le stock réel.</div>' : '') +

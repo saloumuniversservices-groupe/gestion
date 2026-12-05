@@ -438,7 +438,7 @@
   /* Rapport en PDF (Rapports, tableau de bord…) : titre, période, chiffres clés, puis un tableau sur plusieurs pages si besoin.
      o = { name, period, kpis: [[nom, valeur]], head: [colonnes], rows: [[cellules]] } ; la 1re colonne est le texte, les autres sont alignées à droite. */
   function report(o) {
-    return base({ title: 'RAPPORT', no: '' }).then(function (g) {
+    return base({ title: o.title || 'RAPPORT', no: o.no || '', company: o.company }).then(function (g) {
       var doc = g.doc, L = g.L, R = g.R, W = g.W, n = (o.head || []).length, cw = n > 1 ? Math.min(30, (W - 70) / (n - 1)) : 0, x1 = R - cw * (n - 1);
       g.font('bold', 14, INK); g.txt(o.name || 'Rapport', L, g.y); g.y += 6;
       if (o.period) { g.font('normal', 9.5, MID); g.txt(o.period, L, g.y); g.y += 7; } else g.y += 2;

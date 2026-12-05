@@ -1956,3 +1956,28 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .co-seg button{height:auto;min-height:46px;padding:7px 8px;line-height:1.25}
 .co-seg button small{display:block;font-size:11px;font-weight:500;opacity:.85;margin-top:1px}
 
+/* Nouvel achat (v496) : comme Nouvelle vente, produits dans l'ordre des alertes, commande sans prix */
+.ach-gh{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;margin:6px 0 -2px}
+.ach-gh i{width:10px;height:10px;border-radius:50%;flex:none}
+.ach-st{font-size:12px;font-weight:700;border-radius:9px;padding:1px 8px;white-space:nowrap}
+.ach-st.r{background:#b4491f;color:#fff}.ach-st.w{background:#faeeda;color:#8a4b00}.ach-st.o{background:#e7f3e2;color:#12160f}
+.ach-cs{font-size:11.5px;color:#5b6157;line-height:1.25}
+.tile.card.ach-t.on{border-color:#1f63c4;box-shadow:0 2px 0 #1f63c4,0 6px 14px rgba(31,99,196,.14)}
+.tile-add.ach-n{background:#1f63c4;font-size:15px}
+.tile-add.ach-n:hover{background:#174d99}
+.ach-sup{display:flex;align-items:center;gap:10px}
+.ach-supl{max-height:320px;overflow:auto;border:1px solid var(--trait);border-radius:12px}
+.ach-supl .ach-row{display:flex;align-items:center;gap:10px;padding:9px 12px}
+.ach-np{background:#f3f6f1;border:1px dashed #b9c4b3;border-radius:10px;padding:8px 10px;font-size:13px;color:#3c4438;line-height:1.35}
+.ach-foot{padding:0 14px 14px;display:flex;flex-direction:column;gap:8px}
+.ach-old{padding:0 14px 12px;text-align:center}
+.ach-mini{border:0;background:none;color:var(--vert);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;padding:2px 4px;text-decoration:underline;text-underline-offset:3px}
+.list>.item.ach-ci{flex-wrap:wrap;row-gap:6px}
+.list>.item.ach-ci>.grow{flex:1 1 100%;min-width:0}
+.list>.item.ach-ol{flex-wrap:wrap;row-gap:6px}
+.list>.item.ach-ol>.grow{flex:1 1 100%;min-width:0}
+.ach-pi{width:104px;text-align:right}
+.ach-lt{min-width:80px;text-align:right;margin-left:auto}
+.ach-hint{font-size:12px;color:#5b6157}
+.ach-hint.up{color:#b4491f;font-weight:600}
+.ach-hint:empty{display:none}
