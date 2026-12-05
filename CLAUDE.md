@@ -110,8 +110,13 @@ Un commit = une version.
 - Rôles (`SU_ROLES` dans `config.js`) : `direction`, `vendeur`, `ouvrier`, `atelier`, `magasinier`, `comptable`, `agro`.
   La liste des propriétaires (`SU_OWNERS`) doit être la même dans `config.js`, dans les règles Firestore (`isOwner()`) et dans `outils/saloum-envoi.js`.
 - Clients de l'ancien logiciel sans téléphone : leur fiche s'appelle `ancien-…` (souvent moins de 11 caractères, ce n'est pas un numéro).
-  Leur numéro WhatsApp est dans `waPhone` (ajouté par le gérant ou le comptable avec « Modifier » ou « Ajouter le numéro » dans la liste des clients) ;
-  dès qu'il est là, le client entre dans les rappels. Quand le nom est corrigé, le nom d'origine reste dans `oldName` (la voiture y est écrite).
+- **Changer ou ajouter le numéro d'un client** (`editClient()` dans `js/clients.js`, gérant et comptable) : la fiche passe au nouveau numéro
+  (fiche `clients/221…`) et les fiches d'avant lui sont réunies avec `mergedInto`, comme les doublons. Rien n'est effacé ni recopié :
+  factures, paiements, véhicules et historique restent sur leurs fiches et se lisent avec `mainOf()` ; le relais suit `mergedInto`,
+  donc les rappels partent au nouveau numéro. Toute page qui regroupe par client doit passer par `mainOf()`.
+  Quand seul le nom est corrigé, le nom d'origine reste dans `oldName` (la voiture y est écrite). L'ancien champ `waPhone` est encore lu.
+- Liste des clients : lignes discrètes avec de petits liens (`chip()` : numéro, véhicules, factures, « depuis »). Le nombre de factures se
+  calcule d'une seule façon, dans la liste et dans la fiche : `histCount()` (ancien logiciel) + factures du nouveau logiciel non annulées.
 - Prix d'achat dans `productsPrivate` (jamais visibles du vendeur ni du magasinier).
   Les mouvements de stock (`stockMoves`) et le journal ne sont jamais modifiés ni effacés.
 - Le dépôt est public, et GitHub Pages publie tous ses fichiers : n'y mettez aucun mot de passe ni aucune clé secrète.

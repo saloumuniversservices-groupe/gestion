@@ -163,7 +163,7 @@
         Promise.all([window.SU_CLIENTS.debts(), a.db.collection('clients').get()]).then(function (r) {
           var cm = {}; r[1].forEach(function (d) { cm[d.id] = d.data(); }); var by = {};
           var wN = {}, wAmt = 0, wF = 0;
-          r[0].sales.forEach(function (s) { if (s.status === 'annulee' || !(s.left > 0)) return; var k = s.clientKey || window.SU_CLIENTS.keyOf(s.client && s.client.phone) || '';
+          r[0].sales.forEach(function (s) { if (s.status === 'annulee' || !(s.left > 0)) return; var k = s.clientKey || window.SU_CLIENTS.keyOf(s.client && s.client.phone) || ''; k = window.SU_CLIENTS.mainOf(cm, k);
             /* Avec numéro : un téléphone sur la facture, ou un numéro WhatsApp ajouté sur la fiche. */
             var wk = !(/^ancien-/.test(k) || k.length < 11) ? k : window.SU_CLIENTS.keyOf((cm[k] || {}).waPhone);
             if (/^\d{11,}$/.test(wk)) { wN[wk] = 1; wAmt += s.left; wF++; return; } var g = by[k] = by[k] || { name: (cm[k] || {}).name || (s.client && s.client.name) || 'Client', due: 0, n: 0 }; g.due += s.left; g.n++; });

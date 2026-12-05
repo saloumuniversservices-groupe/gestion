@@ -21,7 +21,7 @@
     var add = function (v) { var k = plateN(v.plate) || norm(v.model); if (!k || seen[k]) return; seen[k] = 1; out.push(v); };
     (C.v || []).forEach(function (v) { if ((key && v.clientKey === key) || (!key && n && norm(v.clientName) === n)) add(v); });
     var P = window.SU_CLIENTS && window.SU_CLIENTS.parseName;
-    if (P && key) (C.all || C.c || []).forEach(function (c) { if (c.id !== key && c.mergedInto !== key) return; var car = P(c.name).car; if (car && (car.plate || car.desc)) add({ id: '', plate: car.plate || '', model: car.desc || '', fromName: true }); });
+    if (P && key) (C.all || C.c || []).forEach(function (c) { if (c.id !== key && c.mergedInto !== key) return; var car = window.SU_CLIENTS.carOfDoc ? window.SU_CLIENTS.carOfDoc(c) : P(c.name).car; if (car && (car.plate || car.desc)) add({ id: '', plate: car.plate || '', model: car.desc || '', fromName: true }); });
     return out;
   }
   function norm(x) { return String(x || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }

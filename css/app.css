@@ -1918,3 +1918,20 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .cl-ed{display:inline-block;margin:-6px 0 -6px 4px;padding:6px 8px;font-size:13px;font-weight:600;color:var(--vert);cursor:pointer;border-radius:8px;white-space:nowrap}
 .cl-ed:hover,.cl-ed:focus-visible{background:var(--vert-clair);outline:0}
 .cl-ed.add{margin:0 0 0 6px;padding:3px 10px;background:var(--vert-clair);color:var(--vert-fonce)}
+
+/* Clients : lignes discrètes, avec de petits liens décorés (numéro, véhicules, factures, client depuis, Modifier) — v490 */
+.list>.item.cl-row{padding:8px 12px;gap:10px}
+.cl-row .avatar{width:30px;height:30px;border-radius:15px;font-size:11px}
+.cl-top{display:flex;align-items:center;gap:8px}
+.cl-top b.ellipsis{flex:1 1 auto;min-width:0;font-size:14.5px;font-weight:600}
+.cl-top .badge{font-size:11px;flex:none}
+@media (max-width:520px){.cl-row .avatar{display:none}}
+.cl-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:4px}
+.cl-i{position:relative;display:inline-flex;align-items:center;gap:3px;font-size:11px;line-height:1;color:var(--gris);border:1px solid var(--trait2);border-radius:10px;padding:3px 6px;white-space:nowrap;background:rgba(255,255,255,.55)}
+.cl-i svg{flex:none;color:var(--vert);opacity:.8}
+.cl-i .plate{font-size:10.5px;padding:1px 4px;border-width:1.5px;letter-spacing:.02em}
+.cl-i.cl-ed{margin:0;padding:3px 6px;font-size:11px;font-weight:600;color:var(--vert);border-color:transparent;background:none;cursor:pointer}
+.cl-i.cl-ed.add{margin:0;padding:3px 7px;background:var(--vert-clair);color:var(--vert-fonce)}
+.cl-i.cl-ed::after{content:"";position:absolute;inset:-8px -4px}
+.cl-i.cl-ed:hover,.cl-i.cl-ed:focus-visible{background:var(--vert-clair);outline:0}
+
