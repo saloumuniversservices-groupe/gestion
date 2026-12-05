@@ -155,6 +155,10 @@ Un commit = une version.
   la partie pas encore validée sort du stock et baisse sur la ligne ; la partie déjà passée en achat sort du stock et l'achat reçoit `returns` + `avoir`
   (même calcul que `returnSupplier()`). La ligne garde ce qui est rendu (`ret`).
   Les touches des achats sont volontairement grandes et décorées (bloc « Achats (v500) » de `css/app.css`) : garder ce soin.
+- **Facture payée dont le total monte** (signalé par le gérant, 05/12/2026, `editSale()` dans `js/factedit.js`) : le logiciel ne décide jamais tout seul
+  que le supplément est payé. Il demande « Oui, il a payé » / « Non, pas encore » (`needUp()`, `#eUp`), et sans réponse rien ne s'enregistre.
+  « Non » : la facture passe « à crédit », ce qui était payé devient un vrai paiement (`payments`, même mode, même jour que la vente) et le reste
+  s'ajoute à la dette du client. Ce qui est payé sur une facture à crédit se lit toujours dans `payments`, jamais dans `sales.paid`.
 - Prix d'achat dans `productsPrivate` (jamais visibles du vendeur ni du magasinier).
   Les mouvements de stock (`stockMoves`) et le journal ne sont jamais modifiés ni effacés.
 - Le dépôt est public, et GitHub Pages publie tous ses fichiers : n'y mettez aucun mot de passe ni aucune clé secrète.

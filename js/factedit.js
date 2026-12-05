@@ -37,7 +37,7 @@
         '<div class="label">Date et société</div><div class="grid2f"><label class="field"><span>Date de la facture</span><input class="input" id="eD" type="date" value="' + esc(/^\d{4}-\d{2}-\d{2}$/.test(s.day || '') && s.day !== '0000-00-00' ? s.day : '') + '"></label>' +
         '<label class="field"><span>Société</span><select class="input" id="eCo"><option value="SA"' + (s.company !== 'SUNUS' ? ' selected' : '') + '>Saloum Auto (SA)</option><option value="SUNUS"' + (s.company === 'SUNUS' ? ' selected' : '') + '>Saloum Univers Services Groupe (SUNUS)</option></select></label></div>' +
         '<div class="label">Articles</div><div class="card list" id="eL"></div><label class="search" style="margin-top:6px">' + a.I.search + '<input id="eQ" type="search" autocomplete="off" placeholder="Ajouter une pièce ou un service"></label><div class="card list" id="eR" hidden></div>' +
-        '<div class="card list" id="eT" style="margin-top:8px"></div>' +
+        '<div class="card list" id="eT" style="margin-top:8px"></div><div class="card" id="eUp" style="margin-top:8px;border:2px solid #d9895f" hidden></div>' +
         '<div class="label">Paiement</div><div class="grid2f"><label class="field"><span>Mode</span><select class="input" id="eP">' + Object.keys(PAYN).map(function (k) { return '<option value="' + k + '"' + (s.pay === k ? ' selected' : '') + '>' + PAYN[k] + '</option>'; }).join('') + (PAYN[s.pay] ? '' : '<option value="' + esc(s.pay || '') + '" selected>' + esc(s.pay || '') + '</option>') + '</select></label>' +
         '<label class="field" id="ePdW"><span>Payé le jour de la vente (F)</span><input class="input" id="ePd" type="number" inputmode="numeric" min="0" value="' + Math.round(+s.paid || 0) + '"></label></div>' +
         (pays.length ? '<div class="label">Paiements notés ensuite <span class="muted small">' + pays.length + '</span></div><div class="card list">' + pays.map(function (p, i) {
@@ -48,7 +48,18 @@
           var $ = function (i) { return el.querySelector('#' + i); }, busy = false;
           var total = function () { return Math.round(items.reduce(function (t, i) { return t + num(i.qty) * num(i.price); }, 0)); };
           var co = function () { var c = $('eCo').value, act = window.SU_ACT_OF ? window.SU_ACT_OF(items) : '', C = (window.SU_COS ? window.SU_COS() : {})[c] || {}; var rate = act === 'agro' ? 0 : (c === 'SUNUS' ? (C.tva != null ? +C.tva : 18) : 0), ht = total(), tva = Math.round(ht * rate / 100); return { co: c, rate: rate, ht: ht, tva: tva, ttc: ht + tva, act: act }; };
-          var drawT = function () { var K = co(); $('eT').innerHTML = (K.rate ? '<div class="item"><span class="grow muted">Hors taxe</span><span>' + a.fmt(K.ht) + ' F</span></div><div class="item"><span class="grow muted">TVA ' + K.rate + ' %</span><span>' + a.fmt(K.tva) + ' F</span></div>' : '') + '<div class="item"><b class="grow">Nouveau total</b><b style="font-size:18px">' + a.fmt(K.ttc) + ' F</b></div>' + (K.ttc !== Math.round(+s.total || 0) ? '<div class="item"><span class="grow small muted">Avant</span><span class="small muted">' + a.fmt(Math.round(+s.total || 0)) + ' F</span></div>' : ''); };
+          var drawT = function () { var K = co(); $('eT').innerHTML = (K.rate ? '<div class="item"><span class="grow muted">Hors taxe</span><span>' + a.fmt(K.ht) + ' F</span></div><div class="item"><span class="grow muted">TVA ' + K.rate + ' %</span><span>' + a.fmt(K.tva) + ' F</span></div>' : '') + '<div class="item"><b class="grow">Nouveau total</b><b style="font-size:18px">' + a.fmt(K.ttc) + ' F</b></div>' + (K.ttc !== Math.round(+s.total || 0) ? '<div class="item"><span class="grow small muted">Avant</span><span class="small muted">' + a.fmt(Math.round(+s.total || 0)) + ' F</span></div>' : ''); if (drawUp) drawUp(); };
+          /* Facture déjà payée dont le total monte (le client revient ajouter des produits) : le logiciel ne décide jamais tout seul que le supplément
+             est payé (signalé par le gérant, 05/12/2026). On le demande, et sans réponse rien ne s'enregistre. */
+          var T0 = Math.round(+s.total || 0), upPaid = '';
+          var needUp = function () { return s.pay !== 'credit' && $('eP').value !== 'credit' && co().ttc > T0; };
+          var drawUp = function () {
+            var box = $('eUp'), d = co().ttc - T0; if (!needUp()) { box.hidden = true; return; } box.hidden = false;
+            box.innerHTML = '<div class="card-h">Le total monte de ' + a.fmt(d) + ' F</div><div style="padding:0 12px 12px"><div>Le client a déjà payé <b>' + a.fmt(T0) + ' F</b>. A-t-il payé aussi ces <b>' + a.fmt(d) + ' F</b> ?</div>' +
+              '<div class="grid2f" style="margin-top:8px"><button type="button" class="btn' + (upPaid === 'oui' ? '' : ' ghost') + '" data-up="oui">Oui, il a payé</button><button type="button" class="btn' + (upPaid === 'non' ? '' : ' ghost') + '" data-up="non">Non, pas encore</button></div>' +
+              (upPaid === 'non' ? '<div class="small" style="margin-top:8px"><b>Reste à payer : ' + a.fmt(d) + ' F.</b> Les ' + a.fmt(T0) + ' F déjà payés (' + esc(PAYN[s.pay] || s.pay || '') + ') sont gardés. Le reste s\'ajoute à ce que le client doit.</div>' : upPaid === 'oui' ? '<div class="small muted" style="margin-top:8px">La facture reste payée en entier : ' + a.fmt(co().ttc) + ' F.</div>' : '<div class="small muted" style="margin-top:8px">Choisissez une réponse pour pouvoir enregistrer.</div>') + '</div>';
+          };
+          $('eUp').onclick = function (e) { var b = e.target.closest('[data-up]'); if (!b) return; upPaid = b.dataset.up; drawUp(); };
           var drawL = function () {
             $('eL').innerHTML = items.length ? items.map(function (i, k) { return '<div class="item" style="flex-wrap:wrap;gap:6px"><span class="grow" style="min-width:150px">' + esc(i.name || '') + (i.ref ? '<div class="small muted">' + esc(i.ref) + '</div>' : '') + '</span><input class="input" data-q="' + k + '" type="number" inputmode="decimal" min="0" step="any" value="' + esc(String(i.qty)) + '" style="width:80px" aria-label="Quantité"><span class="muted">×</span><input class="input" data-pr="' + k + '" type="number" inputmode="numeric" min="0" value="' + Math.round(num(i.price)) + '" style="width:110px" aria-label="Prix"><button type="button" class="x-btn" data-rm="' + k + '" aria-label="Enlever cette ligne">✕</button></div>'; }).join('') : '<div class="empty small">Aucun article.</div>';
             $('eL').querySelectorAll('[data-q]').forEach(function (x) { x.oninput = function () { items[+x.dataset.q].qty = num(x.value); drawT(); }; });
@@ -57,7 +68,7 @@
             drawT();
           };
           drawL(); $('eCo').onchange = drawT;
-          var payV = function () { $('ePdW').hidden = $('eP').value !== 'credit'; }; payV(); $('eP').onchange = payV;
+          var payV = function () { $('ePdW').hidden = $('eP').value !== 'credit'; drawUp(); }; payV(); $('eP').onchange = payV;
           /* Ajouter une pièce du stock, ou une ligne libre (service). */
           $('eQ').oninput = function () {
             var q = this.value.trim().toLowerCase(), box = $('eR'); if (q.length < 2) { box.hidden = true; return; }
@@ -75,8 +86,12 @@
             if (!items.length) return a.toast('Une facture doit garder au moins un article. Pour tout retirer, annulez la facture.');
             if (items.some(function (i) { return !(num(i.qty) > 0); })) return a.toast('Chaque article doit avoir une quantité');
             if (!$('eD').value) return a.toast('Choisissez la date de la facture');
-            if (busy) return; busy = true; var btn = this; btn.disabled = true;
             var K = co(), pay = $('eP').value, ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf($('eCp').value) : '';
+            var rest = needUp() && upPaid === 'non', conv = 0; /* conv : ce qui était déjà payé et qu'on garde comme un paiement */
+            if (needUp() && !upPaid) { $('eUp').scrollIntoView({ block: 'center' }); return a.toast('Dites d\'abord si le client a payé les ' + a.fmt(K.ttc - T0) + ' F en plus'); }
+            if (rest && !(ck.length >= 11 && $('eCn').value.trim())) return a.toast('Pour laisser un reste à payer, écrivez le nom et le téléphone du client (en haut)');
+            if (rest) pay = 'credit';
+            if (busy) return; busy = true; var btn = this; btn.disabled = true;
             var up = { items: items.map(function (i) { var x = Object.assign({}, i, { qty: r3(num(i.qty)), price: Math.round(num(i.price)) }); return x; }), total: K.ttc, company: K.co, act: K.act || s.act || '', day: $('eD').value, pay: pay,
               client: { name: $('eCn').value.trim().slice(0, 80), phone: $('eCp').value.trim().slice(0, 25) }, editedAt: Date.now(), editedBy: a.S.email };
             /* Le détail hors taxe / TVA (et pièces / main d'œuvre pour l'atelier) est recalculé, jamais perdu. */
@@ -84,7 +99,10 @@
               if (s.sub && ('parts' in s.sub || 'mo' in s.sub)) { var mo = Math.round(up.items.filter(function (i) { return i.kind === 'mo' || i.unit === 'service'; }).reduce(function (t, i) { return t + i.qty * i.price; }, 0)); up.sub.mo = mo; up.sub.parts = K.ht - mo; } }
             up.clientKey = ck.length >= 11 ? ck : firebase.firestore.FieldValue.delete();
             var vp = $('eVp').value.trim().toUpperCase(); if (vp || s.vehicle) up.vehicle = vp ? Object.assign({}, veh, { plate: vp, model: $('eVm').value.trim() || veh.model || '' }) : firebase.firestore.FieldValue.delete();
-            if (pay === 'credit') { var pd = Math.max(0, Math.min(K.ttc, Math.round(num($('ePd').value)))); up.paid = pd; up.due = K.ttc - pd; }
+            if (rest) { conv = T0; up.paid = 0; up.due = K.ttc; up.received = firebase.firestore.FieldValue.delete(); up.change = firebase.firestore.FieldValue.delete(); }
+            else if (pay === 'credit') { var pd = Math.max(0, Math.min(K.ttc, Math.round(num($('ePd').value))));
+              /* Vente payée qui passe « à crédit » avec une somme déjà payée : la somme devient un vrai paiement, sinon aucune page ne la compterait. */
+              if (s.pay !== 'credit' && pd > 0) { conv = pd; up.paid = 0; up.due = K.ttc; } else { up.paid = pd; up.due = K.ttc - pd; } }
             else { if (s.pay === 'credit') { up.paid = firebase.firestore.FieldValue.delete(); up.due = firebase.firestore.FieldValue.delete(); } up.received = Math.max(+s.received || 0, K.ttc); up.change = Math.max(0, up.received - K.ttc); }
             var before = { total: Math.round(+s.total || 0), n: (s.items || []).length, client: cl.name || '', day: s.day || '', pay: s.pay || '', company: s.company || 'SA' };
             up.edits = firebase.firestore.FieldValue.arrayUnion({ at: Date.now(), by: a.S.email, byName: a.myName(), why: why, before: before, after: { total: K.ttc, n: items.length, client: up.client.name, day: up.day, pay: pay, company: K.co } });
@@ -93,7 +111,7 @@
             (s.items || []).forEach(function (i) { if (i.pid) d[i.pid] = (d[i.pid] || 0) - num(i.qty); });
             up.items.forEach(function (i) { if (i.pid) d[i.pid] = (d[i.pid] || 0) + num(i.qty); });
             var pids = Object.keys(d).filter(function (k) { return Math.abs(d[k]) > 1e-9; }), nameOf = function (pid) { var x = up.items.concat(s.items || []).filter(function (i) { return i.pid === pid; })[0]; return (x && x.name) || ''; };
-            var sref = db.collection('sales').doc(s.id);
+            var sref = db.collection('sales').doc(s.id), pref = null;
             db.runTransaction(function (tx) {
               var refs = pids.map(function (p) { return db.collection('products').doc(p); });
               return Promise.all(refs.map(function (r) { return tx.get(r); })).then(function (docs) {
@@ -105,6 +123,7 @@
                   tx.set(db.collection('stockMoves').doc(), { productId: pids[i], name: nameOf(pids[i]).slice(0, 120), site: site, type: 'correction', delta: -d[pids[i]], after: after, reason: 'Facture ' + (s.no || '') + ' modifiée : ' + why.slice(0, 80), doc: s.no || '', by: a.S.email, byName: a.myName(), at: a.TS() });
                 });
                 tx.update(sref, up);
+                if (conv > 0) { pref = db.collection('payments').doc(); var actP = K.act || s.act || '', pdoc = { saleId: s.id, saleNo: s.no || '', clientName: up.client.name, amount: conv, mode: s.pay, acct: s.acct || (actP === 'agro' ? (window.SU_ACCT ? window.SU_ACCT.auto('agro') : 'acc-map') : (window.SU_ACCT ? window.SU_ACCT.auto('') : 'acc-sauto')), act: actP, by: a.S.email, byName: a.myName(), at: a.TS() }; if (ck.length >= 11) pdoc.clientKey = ck; tx.set(pref, pdoc); }
                 /* Paiements notés ensuite : montant, mode, date. */
                 pays.forEach(function (p, i) {
                   var am = Math.max(0, Math.round(num((el.querySelector('[data-pa="' + i + '"]') || {}).value))), md = (el.querySelector('[data-pm="' + i + '"]') || {}).value || p.mode, dd = (el.querySelector('[data-pd="' + i + '"]') || {}).value;
@@ -115,9 +134,11 @@
                 });
               });
             }).then(function () {
-              a.log('vente', a.myName() + ' a modifié la facture ' + (s.no || '') + ' : ' + a.fmt(before.total) + ' F → ' + a.fmt(K.ttc) + ' F · ' + why);
+              a.log('vente', a.myName() + ' a modifié la facture ' + (s.no || '') + ' : ' + a.fmt(before.total) + ' F → ' + a.fmt(K.ttc) + ' F · ' + why + (conv > 0 ? ' · déjà payé ' + a.fmt(conv) + ' F, reste à payer ' + a.fmt(K.ttc - conv) + ' F' : ''));
+              /* Le paiement gardé reste au jour de la vente (pas à aujourd'hui) dans les comptes d'argent. */
+              if (pref) { var t0 = a.toDate ? a.toDate(s.at) : null, today = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()); if (!t0 && /^\d{4}-\d{2}-\d{2}$/.test(s.day || '')) t0 = new Date(s.day + 'T12:00:00Z'); if (t0 && s.day !== today) pref.update({ at: firebase.firestore.Timestamp.fromDate(t0) }).catch(function () {}); }
               if (ck.length >= 11 && up.client.name && window.SU_SAVECLIENT) window.SU_SAVECLIENT(db, ck, { name: up.client.name, phone: up.client.phone });
-              a.toast('Facture modifiée'); close(); if (after) after();
+              a.toast(conv > 0 ? 'Facture modifiée : il reste ' + a.fmt(K.ttc - conv) + ' F à payer' : 'Facture modifiée'); close(); if (after) after();
             }).catch(function (e) { busy = false; btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
           };
         });

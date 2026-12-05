@@ -1123,6 +1123,8 @@
           });
           var up = { parts: P, labor: L, diag: [], total: +s.total || 0, company: s.company === 'SUNUS' ? 'SUNUS' : 'SA' };
           if (s.client && s.client.name) up.clientName = s.client.name; if (s.client && s.client.phone) up.phone = s.client.phone;
+          /* La facture payée a reçu des lignes en plus et il reste à payer : la réparation le montre aussi (plus « tout payé »). */
+          if (s.pay === 'credit' && r.paidWith && r.paidWith !== 'credit') return a.db.collection('payments').where('saleId', '==', r.saleId).get().then(function (q) { var t = 0; q.forEach(function (x) { t += x.data().amount || 0; }); up.paidWith = 'credit'; up.paidNow = t; up.payMode = r.payMode || r.paidWith; return a.db.collection('repairs').doc(r.id).update(up); });
           return a.db.collection('repairs').doc(r.id).update(up);
         }).catch(function () {});
       });
