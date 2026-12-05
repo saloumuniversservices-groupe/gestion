@@ -84,6 +84,10 @@ Un commit = une version.
   (première et dernière heure d'utilisation) et sa position **seulement s'il l'a acceptée** et quand le logiciel est ouvert ; collection `presence`.
   Ne sont jamais suivis : le gérant, les propriétaires, les chefs d'entreprise (`direction`) et les responsables agro.
   Le gérant voit le suivi dans le lieu d'activité de chacun : `#/suivi/atelier`, `/livraisons`, `/ventes`, `/stock`, `/argent`.
+- `js/verrou.js` : verrouillage de l'écran sur ordinateur après 30 minutes sans activité (sur téléphone, c'est le verrouillage du téléphone qui protège).
+  Déverrouillage (demande du propriétaire, 05/12/2026) : avec l'appareil (empreinte, visage, code de l'appareil) ; ou, pour les personnes qui entrent
+  avec leur numéro, un code secret d'au moins 8 caractères (lettres et chiffres) dont seule l'empreinte est gardée dans Firebase (collection `locks`) ;
+  ou, pour les comptes Gmail, le compte Google (pas de code secret). Code oublié : on se reconnecte (code SMS) puis on en choisit un nouveau.
 - `css/app.css` : un seul fichier, couleurs en variables dans `:root` (`--vert`, `--fond`, `--carte`, `--encre`…).
 - `outils/saloum-envoi.js` : relais Cloudflare (Worker) : photos vers R2, paiements Wave, WhatsApp et son assistant, notifications.
   Il n'est **pas** publié par GitHub : il faut le recopier à la main dans Cloudflare.
