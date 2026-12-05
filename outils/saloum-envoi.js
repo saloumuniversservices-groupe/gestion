@@ -1532,7 +1532,7 @@ const AI_MODEL = 'claude-haiku-5-5';
 const AI_ADDR = 'Cité Keur Gorgui, en face ANASER, Dakar';
 const AI_FLOW = [['accueil', 'Accueil'], ['reception', 'Réception du véhicule'], ['diagnostic', 'Diagnostic en cours'], ['devis', 'Devis et accord du client'], ['pieces', 'Pièces (commande ou préparation)'], ['travaux', 'Travaux en cours'], ['controle', 'Contrôle final'], ['prete', 'Véhicule prêt'], ['facture', 'Facture et paiement'], ['sortie', 'Sorti de l\'atelier']];
 /* Ce qui reste à faire, dit sans ambiguïté : « Sorti de l'atelier » ne se dit que quand la fiche de sortie est faite. */
-const AI_NOW = { prete: 'Contrôle final fait, le véhicule n\'est pas encore déclaré prêt', sortie: 'Étape « Facture et paiement » faite : véhicule à rendre au client (il est encore à l\'atelier)' };
+const AI_NOW = { prete: 'Contrôle final fait, le véhicule n\'est pas encore déclaré prêt', sortie: 'Facture faite (payée ou à crédit) : véhicule à rendre au client, il est encore à l\'atelier' };
 function aiStep(r) {
   const OLD = { reception: 'attente', diagnostic: 'encours', reparation: 'encours', prete: 'terminee', livree: 'facturee' };
   const st = OLD[r.status] || r.status || 'attente', S = r.steps || {}, d = {};
@@ -2459,6 +2459,11 @@ async function bossClients(env) {
   const l = raw.filter(x => main(x.id) === x.id).map(x => { const o = { id: x.id, name: nameOf(x), tel: /^\d{11,15}$/.test(x.id) ? x.id : keyOfPhone(x.waPhone || x.phone || '') }; if (also[x.id]) o.also = also[x.id].slice(0, 12); if (alt[x.id]) o.alt = alt[x.id].join(' ').slice(0, 200); return o; }).filter(x => x.name);
   await aiSave(env, '_clientsTous', { v: 2, at: Date.now(), l }); BOSS_MEM = { at: Date.now(), l }; return l;
 }
+/* Payé en trop dans l'ancien logiciel (reste négatif dans l'historique) : l'avance du client, comme sur la page Clients. */
+async function clientAdv(env, key) {
+  try { const tok = await saToken(env), ds = await Promise.all([key].concat(await alsoKeys(env, key)).map(k => fsGet('clients/' + encodeURIComponent(k), tok).catch(() => null)));
+    return Math.round(ds.reduce((t, f) => t + ((f && fsVal(f.hist)) || []).reduce((u, h) => u + Math.max(0, -(+(h && h.r) || 0)), 0), 0)); } catch (e) { return 0; }
+}
 /* Les autres fiches qui comptent pour ce client (doublons fusionnés). Une panne ici ne bloque jamais une réponse. */
 async function alsoKeys(env, key) { try { const c = (await bossClients(env)).find(x => x.id === key); return (c && c.also) || []; } catch (e) { return []; } }
 /* Distance entre deux mots (fautes de frappe : « Nguiran » / « Nguirane »). */
@@ -2478,7 +2483,7 @@ function bossFind(list, q) {
   return { exact: false, l: Cc.slice(0, 6).map(o => o.x) };
 }
 const BOSS_TOOLS = [
-  { name: 'chercher_client', description: 'Cherche un client par son nom (même approximatif), son numéro de téléphone ou une partie du numéro, ou la plaque de sa voiture. Donne pour chacun : nom, téléphone, ce qu\'il reste à payer. À utiliser dès que Mandiaye cite un client.', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'le nom ou le numéro, tel que Mandiaye l\'a dit' } }, required: ['texte'] } },
+  { name: 'chercher_client', description: 'Cherche un client par son nom (même approximatif), son numéro de téléphone ou une partie du numéro, ou la plaque de sa voiture. Donne pour chacun : nom, téléphone, ce qu\'il reste à payer (et, s\'il a payé en trop dans l\'ancien logiciel, son avance et le net après avance : dis alors les deux montants). À utiliser dès que Mandiaye cite un client.', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'le nom ou le numéro, tel que Mandiaye l\'a dit' } }, required: ['texte'] } },
   { name: 'compte_client', description: 'Tout sur UN client trouvé avec chercher_client : ses factures pas encore payées (numéro, date, société, articles, montant, déjà payé, reste), le total à payer, ses véhicules, ses réparations en cours, ses rendez-vous, ses rappels (combien, le dernier, en pause ou arrêtés), ses 6 derniers achats avec les articles (ce qu\'il a acheté, payé ou non), et son avance s\'il a payé en trop dans l\'ancien logiciel (alors donne le total à payer ET le net après avance).', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' } }, required: ['id'] } },
   { name: 'creances', description: 'L\'argent que les clients doivent à l\'entreprise (le même total que la page Clients du logiciel) : total, nombre de clients, les 12 plus gros montants avec le retard en jours, et la part des clients avec et sans numéro WhatsApp.', input_schema: { type: 'object', properties: {} } },
   { name: 'ventes', description: 'Les ventes d\'une journée : nombre, total, par moyen de paiement, à crédit, annulées, la liste ; les paiements reçus ce jour-là sur d\'anciennes factures ; les dépenses du jour.', input_schema: { type: 'object', properties: { jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } } } },
@@ -2502,7 +2507,7 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry) {
   const run = async (name, a) => {
     if (name === 'chercher_client') {
       const f = bossFind(await bossClients(env), a.texte), out = [];
-      for (const c of f.l.slice(0, 6)) { let du = {}; try { du = await dueByCo(env, c.id); } catch (e) {} const tot = (du.SA || 0) + (du.SUNUS || 0); out.push({ id: c.id, nom: c.name, telephone: c.tel ? '+' + c.tel : 'pas de numéro', reste_a_payer: fmtF(tot) + ' F' }); }
+      for (const c of f.l.slice(0, 6)) { let du = {}; try { du = await dueByCo(env, c.id); } catch (e) {} const tot = (du.SA || 0) + (du.SUNUS || 0), adv = tot > 0 ? await clientAdv(env, c.id) : 0, o = { id: c.id, nom: c.name, telephone: c.tel ? '+' + c.tel : 'pas de numéro', reste_a_payer: fmtF(tot) + ' F' }; if (adv > 0) { o.avance_payee_en_trop = fmtF(adv) + ' F'; o.net_apres_avance = fmtF(Math.max(0, tot - adv)) + ' F'; } out.push(o); }
       return { trouve: out.length, correspondance: f.exact ? 'exacte' : 'approchante (noms proches, à confirmer avec Mandiaye)', clients: out, autres: Math.max(0, f.l.length - 6) };
     }
     if (name === 'compte_client') {
