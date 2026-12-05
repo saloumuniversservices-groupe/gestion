@@ -354,7 +354,7 @@
   /* « Ses produits » : les achats repris de l'ancien logiciel ne sont pas reliés aux produits ; on les relie par la référence. */
   function oldPids(D, sid, prods) {
     if (OLDP[sid]) return Promise.resolve(OLDP[sid]);
-    if (!window.SU_OLD || !D) return Promise.resolve({});
+    if (!window.SU_OLD || !D || !prods || !prods.length) return Promise.resolve({}); /* produits pas encore chargés : on réessaiera, sans rien retenir */
     var refs = {}, months = {}, ym = function (t) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(t)).slice(0, 7); };
     D.pur.forEach(function (p) { if (p.supplierId !== sid || !p.legacy || !p.createdAt) return; refs[String(p.no || '').replace('↩', '')] = 1; months[ym(p.createdAt)] = 1; months[ym(p.createdAt - 20 * 86400000)] = 1; });
     var ms = Object.keys(months).sort().reverse().slice(0, 14); if (!ms.length) return Promise.resolve(OLDP[sid] = {});
@@ -513,7 +513,8 @@
         if (bo) bo.onclick = function () { close(); purchaseSheet(D); };
         if (bs) bs.onclick = function () { var s = D.sup[cur.sid]; if (!s || !window.SU_FIND || !window.SU_DOCS) return; var o = { no: '', site: cur.site, createdAt: Date.now(), items: cur.cart.filter(function (l) { return l.qty > 0; }) }; window.SU_FIND.viewPdf(function () { return ordPdf(o, s); }, 'Bon-de-commande.pdf', ordMsg(o, s), ''); };
       };
-      var steps = function () { if (!alive()) return; var ok = !!D.sup[cur.sid]; drawSup(); $('bStep2').hidden = !ok; if (ok) { calc(); drawTiles(); if (!OLDP[cur.sid]) { var sid = cur.sid; oldPids(D, sid, prods).then(function (m) { if (alive() && cur.sid === sid && Object.keys(m).length) { calc(); drawTiles(); } }); } } drawCart(); };
+      var steps = function () { if (!alive()) return; var ok = !!D.sup[cur.sid]; drawSup(); $('bStep2').hidden = !ok; if (ok) { calc(); drawTiles(); oldTry(); } drawCart(); };
+      var oldBusy = '', oldTry = function () { var sid = cur.sid; if (!sid || OLDP[sid] || !prods.length || oldBusy === sid) return; oldBusy = sid; oldPids(D, sid, prods).then(function (m) { if (oldBusy === sid) oldBusy = ''; if (alive() && cur.sid === sid && Object.keys(m).length) { calc(); drawTiles(); } }); };
       var lock = function (v) { ['bGo', 'bGo2', 'bGoW'].forEach(function (k) { var b = $(k); if (b) b.disabled = v; }); };
       var save = function (send) {
         var s = D.sup[cur.sid]; if (!s) return a.toast('Choisissez le fournisseur');
@@ -536,7 +537,7 @@
       $('bF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; st.f = b.dataset.f; st.shown = 60; if (st.q) { st.q = ''; $('bq').value = ''; } drawTiles(); };
       $('bq').oninput = function () { var v = this.value; clearTimeout(tq); tq = setTimeout(function () { st.q = v; st.shown = 60; drawTiles(); }, 170); };
       bpf = window.SU_FIND && window.SU_FIND.pageFilter ? window.SU_FIND.pageFilter('bq', 'achat', [['tout', 'Tout'], ['nom', 'Nom', 'Nom du produit'], ['ref', 'Référence', 'Référence du produit'], ['code', 'Code-barres', 'Code-barres']], function () { drawTiles(); }) : null;
-      S.watchProducts(function (l) { if (!alive()) return; prods = l || []; if (D.sup[cur.sid]) { calc(); drawTiles(); drawCart(); } });
+      S.watchProducts(function (l) { if (!alive()) return; prods = l || []; if (D.sup[cur.sid]) { calc(); drawTiles(); drawCart(); oldTry(); } });
       sold30(function (m) { if (!alive()) return; sold = m; if (D.sup[cur.sid]) { calc(); drawTiles(); } });
       steps();
     });
