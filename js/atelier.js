@@ -1312,12 +1312,12 @@
   function dmgTxt(x) { var s = lc(x.ts); return s + (x.n ? (s ? ' · ' : '') + x.n : ''); }
   function dtx(ms) { if (!ms) return ''; var d = new Date(ms), p = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).formatToParts(d), g = {}; p.forEach(function (x) { g[x.type] = x.value; }); return g.day + '/' + g.month + '/' + g.year + ' à ' + g.hour + ':' + g.minute; }
   /* Le schéma. inter : on peut toucher les zones. flat : couleurs écrites dans le dessin (pour le PDF). */
-  var ZCOL = { c: '#e3e9dd', ph: '#f3eed2', f: '#f2d9d3', v: '#d6e2ea', r: '#3b4237' };
+  var ZCOL = { c: '#e3e9dd', ph: '#f3d3d2', f: '#f2d9d3', v: '#d9ead6', r: '#3b4237' };
   function carSvg(dm, inter, flat) {
     var esc = A().esc, L = dmgList(dm), byZ = {}; L.forEach(function (x, i) { byZ[x.z] = { x: x, n: i + 1 }; });
     var shape = function (z) {
       var h = byZ[z[0]], lab = z[1] + ' : ' + (h ? dmgTxt(h.x) || 'dégât' : 'aucun dégât'), g = z[2];
-      var at = flat ? ' fill="' + (h ? '#fff1e6' : ZCOL[z[5]]) + '" stroke="' + (h ? '#e8711c' : '#fff') + '" stroke-width="2.5"' : ' data-z="' + z[0] + '" class="at-z k-' + z[5] + (h ? ' hit' : '') + '"' + (inter ? ' role="button" tabindex="0" aria-label="' + esc(lab) + '"' : '');
+      var at = flat ? ' fill="' + (h ? '#fbeaea' : ZCOL[z[5]]) + '" stroke="' + (h ? '#dc2e28' : '#fff') + '" stroke-width="2.5"' : ' data-z="' + z[0] + '" class="at-z k-' + z[5] + (h ? ' hit' : '') + '"' + (inter ? ' role="button" tabindex="0" aria-label="' + esc(lab) + '"' : '');
       var t = flat ? '' : '<title>' + esc(lab) + '</title>';
       if (g[0] === 'P') return '<path d="' + g.slice(1) + '"' + at + '>' + t + '</path>';
       var n = g.slice(1).split(','); return '<rect x="' + n[0] + '" y="' + n[1] + '" width="' + n[2] + '" height="' + n[3] + '" rx="' + n[4] + '"' + at + '>' + t + '</rect>';
@@ -1325,7 +1325,7 @@
     var tx = flat ? ' fill="#949c8b" font-family="Arial" font-size="11" font-weight="700" letter-spacing="1.3"' : ' class="at-cl"';
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 610"' + (flat ? ' width="640" height="1220"' : ' class="at-car' + (inter ? ' inter' : '') + '" role="' + (inter ? 'group' : 'img') + '" aria-label="Schéma du véhicule vu de dessus, avant en haut' + (inter ? ' : touchez une zone pour noter un dégât' : '') + '"') + '>' +
       '<text x="160" y="13" text-anchor="middle"' + tx + '>AVANT</text><rect x="38" y="18" width="244" height="572" rx="44"' + (flat ? ' fill="#f6f8f3" stroke="#dde3d7" stroke-width="1.5"' : ' class="at-body"') + '/>' + ZONES.map(shape).join('') +
-      '<g' + (flat ? '' : ' class="at-rep"') + '>' + ZONES.filter(function (z) { return byZ[z[0]]; }).map(function (z) { return '<circle cx="' + z[3] + '" cy="' + z[4] + '" r="11"' + (flat ? ' fill="#c45a0f" stroke="#fff" stroke-width="2"' : '') + '/><text x="' + z[3] + '" y="' + z[4] + '" dy=".36em" text-anchor="middle"' + (flat ? ' fill="#fff" font-family="Arial" font-size="12" font-weight="800"' : '') + '>' + byZ[z[0]].n + '</text>'; }).join('') + '</g>' +
+      '<g' + (flat ? '' : ' class="at-rep"') + '>' + ZONES.filter(function (z) { return byZ[z[0]]; }).map(function (z) { return '<circle cx="' + z[3] + '" cy="' + z[4] + '" r="11"' + (flat ? ' fill="#b5231e" stroke="#fff" stroke-width="2"' : '') + '/><text x="' + z[3] + '" y="' + z[4] + '" dy=".36em" text-anchor="middle"' + (flat ? ' fill="#fff" font-family="Arial" font-size="12" font-weight="800"' : '') + '>' + byZ[z[0]].n + '</text>'; }).join('') + '</g>' +
       '<text x="160" y="604" text-anchor="middle"' + tx + '>ARRIÈRE</text></svg>';
   }
   function carPng(dm) {

@@ -9,11 +9,11 @@
   /* clé, nom, explication, couleur, icône, qui peut voir */
   var TABS = [
     ['factures', 'Factures', 'Toutes les factures', '#2e7d32', SVG('<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/>'), ['comptable']],
-    ['devis', 'Devis', 'Ventes et réparations', '#1565c0', SVG('<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>'), ['comptable']],
+    ['devis', 'Devis', 'Ventes et réparations', '#42a233', SVG('<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>'), ['comptable']],
     ['releves', 'Relevés de compte', 'Clients qui doivent', '#c62828', SVG('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>'), ['comptable']],
-    ['fiches', 'Fiches atelier', 'Réception et sortie', '#ef6c00', SVG('<circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M5 17H3v-5l2-5h10l4 5h2v5h-2M9 17h6"/>'), ['atelier', 'comptable']],
-    ['rapports', 'Rapports', 'Bénéfices et produits', '#6a1b9a', SVG('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'), ['comptable']],
-    ['bilans', 'Bilans', 'Résultat, balance, TVA', '#00838f', SVG('<path d="M12 3v18M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z"/>'), ['comptable']]
+    ['fiches', 'Fiches atelier', 'Réception et sortie', '#ce2721', SVG('<circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M5 17H3v-5l2-5h10l4 5h2v5h-2M9 17h6"/>'), ['atelier', 'comptable']],
+    ['rapports', 'Rapports', 'Bénéfices et produits', '#388a2b', SVG('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'), ['comptable']],
+    ['bilans', 'Bilans', 'Résultat, balance, TVA', '#2c6d22', SVG('<path d="M12 3v18M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z"/>'), ['comptable']]
   ];
   var st = { q: '', shown: 40, month: '' };
   var ymd = function (d) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(d); };
@@ -100,7 +100,7 @@
             open: function () { view(function () { return D.quote(d); }, 'Devis-' + d.no + '.pdf', 'Bonjour ' + (cl.name || '') + ',\nVoici votre devis ' + d.no + '.' + sign, cl.phone || ''); } };
         }).concat(reps.filter(function (r) { return r.quote && r.quote.no && window.SU_ATELIER; }).map(function (r) {
           var q = r.quote, t = q.at ? new Date(q.at) : (r.createdAt ? new Date(r.createdAt) : new Date());
-          return { tag: 'DEV', color: '#0d47a1', no: q.no, who: r.clientName || '', day: ymd(t), sub: [r.plate, 'Atelier'].filter(Boolean).join(' · '), amt: q.total || null, badge: q.accord ? ['Accepté', ''] : ['Atelier', 'grey'],
+          return { tag: 'DEV', color: '#36842a', no: q.no, who: r.clientName || '', day: ymd(t), sub: [r.plate, 'Atelier'].filter(Boolean).join(' · '), amt: q.total || null, badge: q.accord ? ['Accepté', ''] : ['Atelier', 'grey'],
             hay: norm([q.no, r.clientName, r.phone, r.plate, r.model].join(' ')),
             open: function () { view(function () { return window.SU_ATELIER.quoteDoc(r); }, 'Devis-' + q.no + '.pdf', 'Bonjour ' + (r.clientName || '') + ',\nVoici le devis ' + q.no + (r.plate ? ' pour ' + r.plate : '') + '.' + sign, r.phone || ''); } };
         })).sort(function (x, y) { return y.day.localeCompare(x.day); });
@@ -113,7 +113,7 @@
         rows = [];
         q.forEach(function (d) {
           var r = d.data(); r.id = d.id;
-          [['reception', 'REC', 'Fiche de réception', '#ef6c00'], ['sortie', 'SOR', 'Fiche de sortie', '#8d4b00']].forEach(function (w) {
+          [['reception', 'REC', 'Fiche de réception', '#ce2721'], ['sortie', 'SOR', 'Fiche de sortie', '#791714']].forEach(function (w) {
             var S = r[w[0] === 'sortie' ? 'exit' : 'reception']; if (!S) return;
             var t = S.at ? new Date(S.at) : (r.createdAt ? new Date(r.createdAt) : new Date());
             rows.push({ tag: w[1], color: w[3], no: r.no || r.plate || '', who: r.clientName || '', day: ymd(t), sub: [w[2], r.plate, [r.brand, r.model].filter(Boolean).join(' ')].filter(Boolean).join(' · '), amt: null,

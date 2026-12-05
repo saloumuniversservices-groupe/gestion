@@ -136,7 +136,7 @@
         '<a class="card kpi" href="#/prets/prets" style="text-decoration:none;color:inherit"><div class="t">On nous doit (prêts et avances)</div><div class="v ok">' + a.fmt(t.pret) + ' F</div><div class="small muted">' + n.pret + ' personne(s) ›</div></a></div>';
     });
     var MV = [];
-    var MLOOK = { especes: ['#e3efdc', '#24561c', '<path d="M3 7h18v10H3z"/><circle cx="12" cy="12" r="2.6"/><path d="M6 10v4M18 10v4"/>'], wave: ['#e1edf9', '#17497f', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'], om: ['#fae9e2', '#7d3115', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'], banque: ['#ecebfc', '#3a3187', '<path d="M4 10l8-5 8 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'] };
+    var MLOOK = { especes: ['#e3efdc', '#24561c', '<path d="M3 7h18v10H3z"/><circle cx="12" cy="12" r="2.6"/><path d="M6 10v4M18 10v4"/>'], wave: ['#e6f6e4', '#2e7224', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'], om: ['#fae9e2', '#7d3115', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'], banque: ['#eff9ee', '#3c8731', '<path d="M4 10l8-5 8 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'] };
     /* Une ligne d'aide sous chaque case : où regarder pour trouver le bon montant. */
     var SPH = { especes: 'Les billets et les pièces comptés à la main : caisses, coffre, tiroirs.', wave: 'Le solde affiché dans l\'application Wave de l\'entreprise.', om: 'Le solde affiché dans Orange Money de l\'entreprise.', banque: 'Le solde du compte en banque : dernier relevé ou application de la banque.' };
     var splitSheet = function (M, expect) {
@@ -221,10 +221,10 @@
       var svg = function (d) { return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
       var LOOK = {
         main: ['#e3efdc', '#24561c', '#4f8a2b', svg('<path d="M4 13l1.8-5a2 2 0 0 1 1.9-1.3h8.6A2 2 0 0 1 18.2 8L20 13v4h-2.5M4 13v4h2.5M4 13h16"/><circle cx="7.8" cy="17" r="1.6"/><circle cx="16.2" cy="17" r="1.6"/>')],
-        suns: ['#e1edf9', '#17497f', '#3d7fc4', svg('<path d="M5 20V6l7-2v16M12 9l7 2v9M3 20h18M8 9h1M8 12.5h1M8 16h1M15.5 13.5h1M15.5 16.5h1"/>')],
-        agro: ['#fbefd9', '#7a4a06', '#d39a2c', svg('<path d="M12 20v-8M12 12c0-3.5-2.5-6-6.5-6 0 4 2.5 6.5 6.5 6zM12 14c0-3 2.3-5.2 6-5.2 0 3.6-2.3 5.7-6 5.2z"/><path d="M6 20h12"/>')],
-        labor: ['#fae9e2', '#7d3115', '#cf6a3c', svg('<path d="M14.5 6.5a4 4 0 0 0-5.2 5.2L4 17l3 3 5.3-5.3a4 4 0 0 0 5.2-5.2l-2.6 2.6-2.4-.6-.6-2.4z"/>')],
-        diag: ['#ecebfc', '#3a3187', '#766dd6', svg('<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2.5 19.5h19M7.5 12.5l2-3 2 4 1.5-2.500h3"/>')],
+        suns: ['#e6f6e4', '#2e7224', '#50c23f', svg('<path d="M5 20V6l7-2v16M12 9l7 2v9M3 20h18M8 9h1M8 12.5h1M8 16h1M15.5 13.5h1M15.5 16.5h1"/>')],
+        agro: ['#f9dcdb', '#6e1512', '#d3322c', svg('<path d="M12 20v-8M12 12c0-3.5-2.5-6-6.5-6 0 4 2.5 6.5 6.5 6zM12 14c0-3 2.3-5.2 6-5.2 0 3.6-2.3 5.7-6 5.2z"/><path d="M6 20h12"/>')],
+        labor: ['#fae9e2', '#7d3115', '#cf413c', svg('<path d="M14.5 6.5a4 4 0 0 0-5.2 5.2L4 17l3 3 5.3-5.3a4 4 0 0 0 5.2-5.2l-2.6 2.6-2.4-.6-.6-2.4z"/>')],
+        diag: ['#eff9ee', '#3c8731', '#7ed271', svg('<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2.5 19.5h19M7.5 12.5l2-3 2 4 1.5-2.500h3"/>')],
         tva: ['#fdeaea', '#9b1c1c', '#d0504a', svg('<path d="M4 20h16M5 10h14M6 10v7M10 10v7M14 10v7M18 10v7M12 3l8 4H4z"/>')],
         old: ['#eef0ec', '#565d52', '#9aa196', svg('<rect x="4" y="6" width="16" height="13" rx="1.5"/><path d="M4 10h16M9.5 14h5"/>')]
       };

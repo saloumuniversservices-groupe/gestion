@@ -162,13 +162,13 @@
       if (M) {
         h += '<div class="card"><div class="card-h">Prix de revient <span class="muted small">calculé tout seul</span></div><div class="list">' + row('Achat du véhicule', a.fmt(s.buy) + ' F') + row('Frais (transport, douane, mutation…)', a.fmt(s.fees) + ' F') + row('Pièces sorties du stock, au prix d\'achat', a.fmt(s.parts) + ' F') + row('Travaux faits dehors', a.fmt(s.out) + ' F') + row('Total', a.fmt(s.total) + ' F', 'b') +
           row('Travail de l\'atelier (pour information, déjà payé par les salaires)', a.fmt(s.hours) + ' h') + '</div>' +
-          (s.missing ? '<div class="note" style="margin:0 14px 14px;background:#fdf6f1;color:#b3541e">' + s.missing + ' pièce(s) n\'ont pas de prix d\'achat : elles ne sont pas encore comptées. Remplissez le prix dans la fiche du produit, il sera repris ici tout seul.</div>' : '') + '</div>';
+          (s.missing ? '<div class="note" style="margin:0 14px 14px;background:#fdf6f1;color:#b3231e">' + s.missing + ' pièce(s) n\'ont pas de prix d\'achat : elles ne sont pas encore comptées. Remplissez le prix dans la fiche du produit, il sera repris ici tout seul.</div>' : '') + '</div>';
       }
       h += '<div class="card"><div class="card-h"><span>Pièces sorties du stock <span class="muted small">' + (c.parts || []).length + '</span></span>' + (W && live ? '<button class="btn sm" id="vPart">' + 'Sortir une pièce</button>' : '') + '</div><div class="list">' +
         ((c.parts || []).length ? c.parts.map(function (l) {
           var k = costs[l.id];
           return '<div class="item"><div class="grow"><b>' + a.fmt(l.qty) + ' × ' + esc(l.name) + '</b><div class="small muted">' + (l.ref ? 'Réf. ' + esc(l.ref) + ' · ' : '') + frD(new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(l.at || Date.now()))) + (l.byName ? ' · ' + esc(l.byName) : '') +
-            (M ? (k && k.cost > 0 ? ' · prix d\'achat ' + a.fmt(k.cost) + ' F' + (k.price ? ' (en boutique : ' + a.fmt(k.price) + ' F)' : '') : ' · <a href="#/stock/' + encodeURIComponent(l.pid) + '" style="color:#b3541e">prix d\'achat manquant</a>') : '') + '</div></div>' +
+            (M ? (k && k.cost > 0 ? ' · prix d\'achat ' + a.fmt(k.cost) + ' F' + (k.price ? ' (en boutique : ' + a.fmt(k.price) + ' F)' : '') : ' · <a href="#/stock/' + encodeURIComponent(l.pid) + '" style="color:#b3231e">prix d\'achat manquant</a>') : '') + '</div></div>' +
             (M && k && k.cost > 0 ? '<b>' + a.fmt(l.qty * k.cost) + ' F</b>' : '') + (W && live ? '<button type="button" class="x-btn btn-retirer" data-back="' + esc(l.id) + '" title="Remettre en stock" aria-label="Remettre ' + esc(l.name) + ' en stock">Remettre</button>' : '') + '</div>';
         }).join('') : '<div class="empty">Aucune pièce sortie pour ce véhicule.</div>') + '</div></div>';
       if (M) h += '<div class="card"><div class="card-h"><span>Frais et travaux faits dehors</span>' + (live ? '<button class="btn sm" id="vFee">' + 'Ajouter un frais</button>' : '') + '</div><div class="list">' +

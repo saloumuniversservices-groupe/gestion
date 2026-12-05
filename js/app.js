@@ -73,6 +73,7 @@
     eye: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
     undo: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6L4 11l5 5"/><path d="M4 11h9a6 6 0 0 1 6 6v2"/></svg>',
     inbox: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/></svg>',
+    clock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     go: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
     no: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     phone: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>',
@@ -110,7 +111,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '511'; window.SU_V = APP_V;
+  var APP_V = '512'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -148,7 +149,7 @@
       /* Message discret : une fois par session, il disparaît seul après 10 secondes (ne cache jamais les boutons). */
       try { if (sessionStorage.getItem('su_clk')) return; sessionStorage.setItem('su_clk', '1'); } catch (e) {}
       setTimeout(function () { var x = document.getElementById('suClock'); if (x) x.remove(); }, 10000);
-      if (!b) { b = document.createElement('div'); b.id = 'suClock'; b.setAttribute('role', 'status'); b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:10px;z-index:9999;max-width:min(560px,94vw);background:#fbefd9;color:#6b4204;border:1px solid #efd9a8;border-radius:10px;font-size:13px;line-height:1.35;padding:7px 12px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:pointer'; b.title = 'Toucher pour fermer'; b.onclick = function () { b.remove(); }; document.body.appendChild(b); }
+      if (!b) { b = document.createElement('div'); b.id = 'suClock'; b.setAttribute('role', 'status'); b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:10px;z-index:9999;max-width:min(560px,94vw);background:#f9dcdb;color:#5f1210;border:1px solid #efaaa8;border-radius:10px;font-size:13px;line-height:1.35;padding:7px 12px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:pointer'; b.title = 'Toucher pour fermer'; b.onclick = function () { b.remove(); }; document.body.appendChild(b); }
       var txt = m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min';
       b.textContent = 'L\'horloge de cet appareil est fausse (' + txt + (skew > 0 ? ' de retard' : ' d\'avance') + ') : le logiciel utilise l\'heure exacte de Dakar. Vous pouvez quand même régler l\'appareil sur « heure automatique ».';
     }).catch(function () {});
@@ -912,7 +913,8 @@
     [/a payé|pay|encaiss|versement|argent|monnaie/i, 'cash'], [/récep|recevoir/i, 'inbox'], [/enregistr|valider|confirm|^oui\b|créer|terminer|accept|^ok\b|marquer|noter/i, 'check'], [/modifi|corrig|changer|remplacer|renommer/i, 'edit'],
     [/nouveau|nouvelle|ajouter|^\s*[+➕]/i, 'plus'], [/cherch|recherch|trouver/i, 'search'], [/réessay|actualis|recharg|mettre à jour|remettre/i, 'refresh'], [/voir|ouvrir|afficher|détail|fiche|lire/i, 'eye'],
     [/command|achat|fournisseur|livr/i, 'truck'], [/factur|devis|document|relevé/i, 'doc'], [/client|personne|équipe/i, 'user'], [/produit|pièce|stock|rayon|entrepôt/i, 'box'], [/vente|vendre|panier|caisse/i, 'cart'],
-    [/rendez|date|jour|agenda/i, 'cal'], [/atelier|répar|diagnos/i, 'wrench'], [/liste|tout|tous/i, 'list']];
+    [/alerte|rupture|seuil|manque/i, 'bell'], [/non trait|à traiter|à faire|à trier/i, 'inbox'], [/en cours|attente|bientôt|prévu/i, 'clock'], [/reçu|terminé|payé|exécuté|fait/i, 'check'],
+    [/rendez|date|jour|agenda|semaine|mois|année/i, 'cal'], [/atelier|répar|diagnos/i, 'wrench'], [/liste|tout|tous/i, 'list']];
   /* Choisir entre les deux sociétés : chaque touche porte le logo, la couleur et le nom de sa société, sans exception
      (demande du propriétaire, 05/12/2026). Toute touche `data-co="SA|SUNUS"` est habillée ici ; une liste déroulante qui ne propose
      que les deux sociétés devient deux touches (la liste reste en dessous, cachée, et garde sa valeur). */
@@ -936,12 +938,14 @@
   }
   function iconize() {
     coDress();
-    var l = document.querySelectorAll('.btn,.btn-retirer,.btn-fermer,.at-mini,.ach-mini'), i, b, t, k, j;
+    var l = document.querySelectorAll('.btn,.btn-retirer,.btn-fermer,.at-mini,.ach-mini,.chip'), i, b, t, k, j, chip;
     for (i = 0; i < l.length; i++) {
       b = l[i]; if (b.hasAttribute('data-noic') || b.classList.contains('btn-google') || b.querySelector('svg,img')) continue;
       t = (b.textContent || '').trim(); if (!t) continue;
+      chip = b.classList.contains('chip'); /* un onglet ou un petit lien : une icône seulement quand sa tâche est claire */
       k = b.classList.contains('ach-retb') ? 'undo' : 'go'; if (k === 'go') for (j = 0; j < BTN_IC.length; j++) if (BTN_IC[j][0].test(t)) { k = BTN_IC[j][1]; break; }
-      if (!I[k]) continue;
+      if (chip && /^retours?\b/i.test(t)) k = 'undo';
+      if (!I[k] || (chip && k === 'go')) continue;
       if (k === 'plus' && b.firstChild && b.firstChild.nodeType === 3) b.firstChild.nodeValue = b.firstChild.nodeValue.replace(/^\s*[+➕]\s*/, '');
       b.insertAdjacentHTML('afterbegin', I[k].replace('<svg ', '<svg class="bi" '));
     }

@@ -32,10 +32,10 @@
     trend: SV('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>')
   };
   var TILES = [
-    ['v', 'Ventes', 'cart', '#ede7fd', '#6d28d9'], ['a', 'Achats', 'bag', '#e3eefc', '#1f63c4'],
-    ['rv', 'Retour des ventes', 'back', '#fdeedd', '#c2620f'], ['ra', 'Retour des achats', 'loop', '#fce5ee', '#be2d68'],
-    ['dv', 'Ventes dues', 'coin', '#fdeedd', '#c2620f'], ['da', 'Restant dû sur achats', 'wallet', '#e3eefc', '#1f63c4'],
-    ['f', 'Factures', 'file', '#eceef1', '#4b5563'], ['p', 'Profit', 'trend', '#e2f4e0', '#23812a']
+    ['v', 'Ventes', 'cart', '#edf9eb', '#50c23f'], ['a', 'Achats', 'bag', '#eaf8e7', '#46ad36'],
+    ['rv', 'Retour des ventes', 'back', '#fae1e0', '#b4221d'], ['ra', 'Retour des achats', 'loop', '#ebf8e9', '#49b338'],
+    ['dv', 'Ventes dues', 'coin', '#fae1e0', '#b4221d'], ['da', 'Restant dû sur achats', 'wallet', '#eaf8e7', '#46ad36'],
+    ['f', 'Factures', 'file', '#edf1ec', '#4b5563'], ['p', 'Profit', 'trend', '#e2f4e0', '#23812a']
   ];
   var PAYN = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', echange: 'Échange', Cash: 'Espèces', 'Credit Card': 'Carte bancaire', Check: 'Chèque', TPE: 'TPE', 'Western Union': 'Western Union', 'bank transfer': 'Virement', other: 'Autre', Wallet: 'Wallet' };
   /* Un seul nom par moyen de paiement, quelle que soit l'écriture (WAVE, Wave, wave…). */
@@ -283,7 +283,7 @@
     B.forEach(function (b, i) { if (B.length <= 12 || i % Math.ceil(B.length / 10) === 0) g += '<text x="' + (P + 5 + i * w) + '" y="' + (H - 14) + '" class="db-ax" text-anchor="middle">' + b.l + '</text>'; });
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="db-svg" role="img" aria-label="' + n1 + ' et ' + n2 + '">' + g + '</svg><div class="db-lg"><span><i style="background:' + c1 + '"></i>' + n1 + '</span><span><i style="background:' + c2 + '"></i>' + n2 + '</span></div>';
   }
-  var PIE = ['#6d63e8', '#22c4dd', '#f2a51a', '#e8508f', '#18b47b'];
+  var PIE = ['#24561c', '#d6322c', '#5f9a53', '#e8857f', '#a9c9a0']; /* nuances des deux couleurs des sociétés */
   function donut(list, lab, pct) {
     var tot = list.reduce(function (s, x) { return s + x[1]; }, 0) || 1, a0 = -Math.PI / 2, g = '';
     list.forEach(function (x, i) {
@@ -331,7 +331,7 @@
     el.querySelector('#dbW').onchange = function () { st.site = this.value; render(el); };
     var wa = el.querySelector('#dbWAll'); if (wa) wa.onclick = function () { st.site = ''; render(el); };
     el.querySelector('#dbU').onclick = function () { render(el, true); };
-    var fi = el.querySelector('#dbF'), ti = el.querySelector('#dbT');
+    var fi = el.querySelector('#d0efcb'), ti = el.querySelector('#dbT');
     if (fi) fi.onchange = ti.onchange = function () { st.from = fi.value; st.to = ti.value; savePer(); render(el); };
     var set = function (id, h) { var x = el.querySelector('#' + id); if (x) x.innerHTML = h; };
     load(force).then(function () {
@@ -349,13 +349,13 @@
       fixCard(el.querySelector('#dbFix'), o);
       alertBox(el);
       var B = buckets(rg[0], rg[1], o.day);
-      set('dbVA', bars(B, 'v', 'a', '#6d63e8', '#22c4c4', 'Ventes', 'Achats'));
+      set('dbVA', bars(B, 'v', 'a', '#24561c', '#d6322c', 'Ventes', 'Achats'));
       set('dbPay', lines(B, 'ps', 'pr', '#e5484d', '#18a971', 'Envoyé', 'Reçu'));
       /* Meilleurs clients : ceux qui ont acheté pour le plus d'argent sur la période (le client au comptoir n'est pas un client). */
       var cu = Object.keys(o.cu).filter(function (n) { return n !== 'Client au comptoir' && o.cu[n][1] > 0; }).map(function (n) { return [n, Math.round(o.cu[n][1])]; }).sort(function (x, y) { return y[1] - x[1]; }).slice(0, 5);
       set('dbCu', cu.length ? donut(cu, 'Meilleurs clients', false) : '<div class="empty">Aucune vente à un client nommé sur la période.</div>');
       var pmL = ['Espèces', 'Wave', 'Orange Money'].concat(Object.keys(o.pm).filter(function (n) { return ['Espèces', 'Wave', 'Orange Money'].indexOf(n) < 0; })), pmT = Object.keys(o.pm).reduce(function (s, n) { return s + o.pm[n]; }, 0) || 1;
-      var PMC = { 'Espèces': '#2f6fc4', Wave: '#1aa3e8', 'Orange Money': '#f07c1b' };
+      var PMC = { 'Espèces': '#4bb93a', Wave: '#51c33f', 'Orange Money': '#dd342e' };
       set('dbPm', pmL.map(function (n) { var v = o.pm[n] || 0, pc = Math.round(v / pmT * 100); return '<div class="db-pm"><span class="db-i" style="background:' + (PMC[n] || '#8a8f96') + ';color:#fff">' + (I.cash || '') + '</span><div class="grow"><div class="db-pmh"><span>' + esc(n) + '</span><b>' + cfa(v) + '</b></div><div class="db-bar"><i style="width:' + pc + '%;background:' + (PMC[n] || '#8a8f96') + '"></i></div></div><span class="muted small db-pc">' + pc + ' %</span></div>'; }).join(''));
       /* Stock : valeur et alertes (aujourd'hui, nouveau logiciel). */
       var cost = {}; D.priv.forEach(function (p) { cost[p.id] = p.cost || 0; });
@@ -369,8 +369,8 @@
         var al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0);
         if (!window.SU_IS_RECENT(p)) return; Object.keys(p.stock || {}).forEach(function (s) { if (st.site && s !== st.site) return; var qq = p.stock[s]; if (typeof qq === 'number' && qq <= al && al > 0) alerts.push({ p: p, s: s, q: qq, al: al }); });
       });
-      set('dbSv', '<div class="db-sv" style="--c:#6d4fd8;--b:#f3effd"><span class="db-i" style="background:#6d4fd8;color:#fff">' + (I.cash || '') + '</span><div><div class="small muted">Au prix d\'achat</div><b>' + cfa(sv.c) + '</b></div></div>' +
-        '<div class="db-sv" style="--c:#2f6fc4;--b:#ecf3fc"><span class="db-i" style="background:#2f6fc4;color:#fff">' + (I.cart || '') + '</span><div><div class="small muted">Au prix de détail</div><b>' + cfa(sv.r) + '</b></div></div>' +
+      set('dbSv', '<div class="db-sv" style="--c:#6bcb5c;--b:#f3effd"><span class="db-i" style="background:#6bcb5c;color:#fff">' + (I.cash || '') + '</span><div><div class="small muted">Au prix d\'achat</div><b>' + cfa(sv.c) + '</b></div></div>' +
+        '<div class="db-sv" style="--c:#4bb93a;--b:#f0faee"><span class="db-i" style="background:#4bb93a;color:#fff">' + (I.cart || '') + '</span><div><div class="small muted">Au prix de détail</div><b>' + cfa(sv.r) + '</b></div></div>' +
         (sv.hasG ? '<div class="db-sv" style="--c:#3e9b2f;--b:#eef7ea"><span class="db-i" style="background:#3e9b2f;color:#fff">' + (I.grid || '') + '</span><div><div class="small muted">Au prix de gros</div><b>' + cfa(sv.g) + '</b></div></div>' : ''));
       /* Prix de gros des fiches recopiées (comme l'ancien logiciel) : lus une seule fois, puis la case se remet à jour. */
       if (!GROS && !GROS_L) { GROS_L = 1; var odb = A().db.collection('ownerData'); Promise.all([odb.where(firebase.firestore.FieldPath.documentId(), '>=', 'old-ref-products-').where(firebase.firestore.FieldPath.documentId(), '<', 'old-ref-products-~').get(), odb.doc('old-ref-gros').get()]).then(function (rr) {
@@ -478,13 +478,13 @@
     document.addEventListener('keydown', function k(e) { if (!document.body.contains(p)) return document.removeEventListener('keydown', k); if (e.key === 'Escape') open(false); });
     var T = [
       ['stock', 'Stock bas', 'cube', '#fdeaea', '#c62828', '#/stock', 'pièce(s) à commander'],
-      ['rdv', 'Rendez-vous aujourd\'hui', 'cal', '#ede7fd', '#6d28d9', '#/atelier/rdv', 'client(s) attendu(s)'],
-      ['rep', 'Voitures prêtes à facturer', 'wrench', '#e3eefc', '#1f63c4', '#/atelier', 'réparation(s) terminée(s)'],
-      ['debt', 'Dettes clients en retard', 'cash', '#fdeedd', '#c2620f', '#/clients', 'vente(s) à crédit de plus de 30 jours'],
+      ['rdv', 'Rendez-vous aujourd\'hui', 'cal', '#edf9eb', '#50c23f', '#/atelier/rdv', 'client(s) attendu(s)'],
+      ['rep', 'Voitures prêtes à facturer', 'wrench', '#eaf8e7', '#46ad36', '#/atelier', 'réparation(s) terminée(s)'],
+      ['debt', 'Dettes clients en retard', 'cash', '#fae1e0', '#b4221d', '#/clients', 'vente(s) à crédit de plus de 30 jours'],
       ['cmd', 'Nouvelles commandes du site', 'truck', '#e2f4e0', '#23812a', '#/commandes', 'commande(s) à traiter'],
-      ['ech', 'Échanges avec Abdoulaye MBOW', 'doc', '#e3eefc', '#1f4f9a', '#/echanges', 'demande(s) à traiter'],
-      ['tva', 'TVA à verser au Trésor', 'cash', '#fdf3d6', '#9a6b00', '#/tva', 'mois à payer'],
-      ['fix', 'À corriger pour des chiffres justes', 'doc', '#eceef1', '#4b5563', '#dbFix', 'point(s) à régler']
+      ['ech', 'Échanges avec Abdoulaye MBOW', 'doc', '#eaf8e7', '#398d2c', '#/echanges', 'demande(s) à traiter'],
+      ['tva', 'TVA à verser au Trésor', 'cash', '#f9dbda', '#841916', '#/tva', 'mois à payer'],
+      ['fix', 'À corriger pour des chiffres justes', 'doc', '#edf1ec', '#4b5563', '#dbFix', 'point(s) à régler']
     ];
     /* Comme les notifications d'un téléphone : une ligne par chose à faire, la plus récente en haut,
        et toucher une ligne mène tout droit à la fiche (la pièce, la commande, la voiture, le client). */
