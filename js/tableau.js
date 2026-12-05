@@ -426,6 +426,8 @@
       /* Le panneau s'aligne du côté où il a de la place. */
       var g = B.closest('.db-tiles'), gr = g ? g.getBoundingClientRect() : { left: 0, right: window.innerWidth }, br = B.getBoundingClientRect(), w = Math.max(br.width, 440);
       var toRight = br.left + w <= gr.right + 2; P.style.left = toRight ? '0' : 'auto'; P.style.right = toRight ? 'auto' : '0'; P.classList.toggle('db-rp-l', toRight);
+      /* Sur ordinateur : le détail prend toute la hauteur de l'écran, à droite, avec la même largeur qu'avant (demande du propriétaire, 05/12/2026). */
+      if (window.innerWidth >= 900) { P.style.width = Math.round(w) + 'px'; P.style.left = 'auto'; P.style.right = '0'; P.classList.remove('db-rp-l'); P.classList.add('db-rp-side'); }
     }
     if (!togglePanel.bound) {
       togglePanel.bound = true;
@@ -470,6 +472,7 @@
     var a = A(), esc = a.esc, I = a.I || {}, can = a.can || function () { return false; }, S = a.S || {}, R = {};
     var b = el.querySelector('#dbAlB'), p = el.querySelector('#dbAlP'), v = el.querySelector('#dbAlV'); if (!b) return;
     var alOv = null, open = function (on, fromBack) {
+      if (on && window.innerWidth >= 900) { var wr = p.parentNode.getBoundingClientRect(); p.style.width = Math.round(wr.width) + 'px'; p.classList.add('db-alp-side'); } /* toute la hauteur, à droite, même largeur */
       p.hidden = v.hidden = !on; b.setAttribute('aria-expanded', on); document.body.classList.toggle('db-al-on', on);
       if (on && !alOv && window.SU_OVER) alOv = window.SU_OVER.open(function () { alOv = null; open(false, true); });
       if (!on && alOv && window.SU_OVER) { var o = alOv; alOv = null; if (!fromBack) window.SU_OVER.done(o); }

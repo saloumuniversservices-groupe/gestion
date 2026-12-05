@@ -2085,3 +2085,10 @@ button svg.bi{width:15px;height:15px;vertical-align:-2px;margin-right:5px;flex:n
 /* Choix serrés (ex. 5 modes de paiement dans une colonne étroite) : ils passent à la ligne au lieu d'être coupés (v518). */
 .seg{flex-wrap:wrap}
 .seg button{min-width:max-content}
+/* Tableau de bord sur ordinateur (v519) : le détail d'une carte prend toute la hauteur de l'écran, à droite, en gardant sa largeur. */
+@media (min-width:900px){
+.db-rp.db-rp-side{position:fixed!important;top:0!important;bottom:0;right:0!important;left:auto!important;height:100vh;max-height:none;max-width:calc(100vw - 24px);border:2px solid #d6322c;border-right:0;border-radius:14px 0 0 14px;z-index:80;box-shadow:-12px 0 34px rgba(18,22,15,.22);animation:suAlIn .22s ease-out}
+.db-rp.db-rp-side.db-rp-g{border-color:#24561c}
+.db-alw .db-alp.db-alp-side{position:fixed;top:0;bottom:0;right:0;left:auto;height:100vh;max-height:none;max-width:calc(100vw - 24px);border-radius:14px 0 0 14px;z-index:80;box-shadow:-12px 0 34px rgba(18,22,15,.22);animation:suAlIn .22s ease-out}
+body.db-rp-on .db-rw:has(>.db-rp:not([hidden])),body.db-al-on .db-alw{z-index:80}
+}
