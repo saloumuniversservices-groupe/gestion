@@ -1053,6 +1053,12 @@ async function waRoutes(req, env, url, origin) {
       } catch (e) { err = String(e && e.message || e).slice(0, 300); }
       return out({ reply, outils: trace, appels: env.CALLS, error: err || undefined }, 200, origin);
     }
+    if (url.pathname === '/wa/setup/credit') {
+      const K = await aiConv(env, '_credit');
+      if (req.method === 'POST') { const v = +String(b.solde).replace(',', '.'); if (!(v >= 0 && v < 100000)) return out({ error: 'montant' }, 400, origin); K.base = Math.round(v * 100) / 100; K.spent = 0; K.warned = 0; K.baseAt = Date.now(); K.at = 0; CREDIT_ADD = 0; await aiSave(env, '_credit', K); }
+      const left = (+K.base || 0) - (+K.spent || 0);
+      return out({ connu: K.base > 0, base: +K.base || 0, depense: Math.round((+K.spent || 0) * 100) / 100, reste: Math.round(Math.max(0, left) * 100) / 100, reponses: Math.max(0, Math.round(left / 0.04)), depuis: +K.baseAt || 0 }, 200, origin);
+    }
     if (url.pathname === '/wa/setup/rdv-veille') return out(await rdvTick(env, 'voir'), 200, origin);
     if (url.pathname === '/wa/setup/lecons') { const Ls = await aiConv(env, '_lecons'); return out({ day: Ls.day || '', at: Ls.at || 0, lecons: Ls.l || [] }, 200, origin); }
     if (url.pathname === '/wa/setup/sig') { const o = await env.MEDIA.get('wa-log/_signature.json'); return out({ cle: !!env.META_SECRET, strict: env.META_STRICT === '1', compte: o ? await o.json() : null }, 200, origin); }
@@ -1607,6 +1613,7 @@ async function aiCall(env, body, o) {
     /* Le modèle fort n'accepte pas qu'on lui impose une fiche : on le lui demande dans les consignes, et on vérifie qu'il l'a remplie. */
     if (o.force) { delete big.tool_choice; big.system = String(body.system || '') + '\n\nFORME DE TA RÉPONSE : appelle une seule fois l\'outil « ' + o.force + ' » et n\'écris rien d\'autre.'; }
     const t0 = Date.now(), r = await aiPost(env, big, left() < 1e8 ? Math.min(20000, left() - 8000) : 50000);
+    await aiSpend(env, AI_MODEL, r.j.usage);
     const good = r.ok && r.j.stop_reason !== 'refusal' && (o.force ? has(r.j, o.force) : (has(r.j) || (r.j.stop_reason !== 'max_tokens' && (r.j.content || []).some(c => c.type === 'text' && c.text))));
     if (good) { note(AI_MODEL, t0, r); r.j._model = AI_MODEL; return r; }
     why = r.ok ? 'réponse inutilisable (' + (r.j.stop_reason || '') + ')' : r.status + ' ' + String((r.j.error && r.j.error.message) || '').slice(0, 160);
@@ -1621,10 +1628,28 @@ async function aiCall(env, body, o) {
     small.messages = small.messages.map(m => Array.isArray(m.content) ? Object.assign({}, m, { content: m.content.filter(c => !think(c)) }) : m);
     note(AI_SMALL, t0, r, 'notes de réflexion refusées, on recommence sans'); t0 = Date.now(); r = await aiPost(env, small, wait());
   }
+  await aiSpend(env, AI_SMALL, r.j.usage);
   note(AI_SMALL, t0, r, why); r.j._model = AI_SMALL;
   /* Crédit Claude épuisé : l'assistant ne peut plus répondre du tout. L'équipe est prévenue dans le logiciel (au plus une fois toutes les 6 heures). */
   if (!r.ok && /credit balance|billing|insufficient/i.test(String((r.j.error && r.j.error.message) || ''))) { try { await aiCreditAlert(env); } catch (e) {} }
   return r;
+}
+/* ---------- Le crédit Claude (estimation) ----------
+   Le relais ne peut pas lire le vrai solde chez Claude. Il part du solde noté par le propriétaire après un achat (K.base) et enlève le coût
+   de chaque appel (jetons × tarif officiel, en dollars par million de jetons). L'équipe est prévenue quand il reste moins de 10 $, puis moins de 3 $. */
+const AI_PRICE = { 'claude-opus-5-5': [4, 20], 'claude-haiku-5-5': [0.1, 0.5] };
+let CREDIT_ADD = 0;
+async function aiSpend(env, model, usage) {
+  const p = AI_PRICE[model]; if (!p || !usage) return;
+  CREDIT_ADD += ((+usage.input_tokens || 0) * p[0] + (+usage.output_tokens || 0) * p[1]) / 1e6;
+  if (CREDIT_ADD < 0.01) return; /* les tout petits appels s'additionnent en mémoire avant d'être notés */
+  const add = CREDIT_ADD; CREDIT_ADD = 0;
+  try {
+    const K = await aiConv(env, '_credit'); K.spent = (+K.spent || 0) + add;
+    const left = (+K.base || 0) - K.spent, lvl = !(K.base > 0) ? 0 : left < 3 ? 2 : left < 10 ? 1 : 0, warn = lvl > (+K.warned || 0); if (warn) K.warned = lvl;
+    await aiSave(env, '_credit', K);
+    if (warn) await aiBoss(env, { boss: true, ro: true }, 'Crédit Claude bas', 'Il reste environ ' + Math.max(0, left).toFixed(2).replace('.', ',') + ' $ de crédit chez Claude, soit à peu près ' + Math.max(0, Math.round(left / 0.04)) + ' réponses de l\'assistant. Pensez à en racheter sur platform.claude.com (Facturation).');
+  } catch (e) {}
 }
 async function aiCreditAlert(env) {
   const K = await aiConv(env, '_credit'); if (K.at && Date.now() - K.at < 6 * 3600e3) return false;
