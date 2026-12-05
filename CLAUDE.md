@@ -125,6 +125,13 @@ Un commit = une version.
   La fiche commencée est gardée sur l'appareil : cases et signature dans `localStorage` (`su_fiche_<compte>`), photos dans IndexedDB (`FDB`,
   base `su-fiche`). Elle se rouvre toute seule où on l'a laissée (`resume()`), repart de zéro 24 heures après la dernière action,
   et « Remettre à zéro » l'efface. Une fiche ouverte depuis un rendez-vous n'est pas gardée et ne touche pas à la fiche gardée.
+- **Après la fiche de réception** (demande du propriétaire, 05/12/2026, `js/atelier.js`) : la page de la réparation propose les deux choix,
+  « Un devis » ou « Une facture », et « Qui facture ? » (`choiceCard()`), sans choix imposé. Tout reste modifiable sans rien refaire :
+  société (`setCo()`), client, véhicule, date de sortie, pièces, prix, main d'œuvre, « Remplacer par une autre pièce » (`partSheet(r, old)`).
+  Tant que le client n'a pas donné son accord, le devis se met à jour tout seul avec le même numéro (`autoQuote()`) ; après l'accord, un prix
+  qui monte demande toujours l'avenant. Le gérant peut facturer à tout moment : les étapes pas faites sont notées « passée »
+  (`skipSteps()`, `steps.<étape>.skip`). Le stock ne sort qu'à la facture. « Modifier la facture » (`invEdit()`) ouvre `SU_FACTEDIT`,
+  puis la réparation reprend les lignes et le total de la facture.
 - Prix d'achat dans `productsPrivate` (jamais visibles du vendeur ni du magasinier).
   Les mouvements de stock (`stockMoves`) et le journal ne sont jamais modifiés ni effacés.
 - Le dépôt est public, et GitHub Pages publie tous ses fichiers : n'y mettez aucun mot de passe ni aucune clé secrète.

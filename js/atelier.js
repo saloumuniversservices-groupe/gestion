@@ -90,6 +90,35 @@
   function accepted(r) { var d = (r.steps || {}).devis; if (!d || !d.accord) return null; return r.quote && r.quote.accord ? r.quote.total : d.amount; }
   /* Le prix a monté depuis l'accord : il faut l'accord du client sur un avenant avant de facturer. */
   function overQuote(r) { var acc = accepted(r); return !!(r.quote && acc != null && total(r) > acc); }
+  /* Après la fiche de réception (demande du propriétaire, 05/12/2026) : on choisit ce qu'on veut, un devis ou une facture, les deux sont toujours là,
+     puis qui facture. Rien n'est figé : la société, le client, le véhicule, la date de sortie, les pièces, les prix et la main d'œuvre se changent
+     à tout moment, sans rien refaire. Les étapes sautées sont notées « passée » dans le parcours (qui et quand). */
+  var SKIPPABLE = ['diagnostic', 'devis', 'pieces', 'travaux', 'controle', 'prete'];
+  function skipSteps(r, keys) { var a = A(), d = flowDone(r), up = {}; keys.forEach(function (k) { if (!d[k]) up['steps.' + k] = { at: Date.now(), by: a.S.email, byName: a.myName(), skip: true }; }); return up; }
+  function canChoose(r) { var i = flowStep(r), k = i < FLOW.length ? FLOW[i][0] : ''; return ACTIVE.indexOf(stOf(r)) >= 0 && (k === 'diagnostic' || k === 'devis') && !r.quote && !r.saleNo && money() && canDo(r, 'devis'); }
+  function coSeg(r, id) { return '<div class="seg co-seg" id="' + id + '">' + ['SA', 'SUNUS'].map(function (k) { return '<button type="button" data-co="' + k + '" class="' + ((r.company || 'SA') === k ? 'on' : '') + '">' + (k === 'SA' ? 'Saloum Automobile<br><small>sans TVA</small>' : 'Saloum Univers Services Groupe<br><small>TVA 18 %</small>') + '</button>'; }).join('') + '</div>'; }
+  function setCo(r, co) { var a = A(); if (co === (r.company || 'SA')) return Promise.resolve(); return a.db.collection('repairs').doc(r.id).update({ company: co }).then(function () { a.log('atelier', a.myName() + ' : ' + r.no + ' · facturé par ' + ((companies()[co] || {}).name || co)); a.toast('Société : ' + ((companies()[co] || {}).name || co)); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); }
+  function choiceCard(r) {
+    if (!canChoose(r)) return '';
+    return '<div class="card pad at-choix" id="rCh"><b class="at-chT">Que fait-on maintenant ?</b><div class="small muted">Un devis ou une facture : les deux sont possibles, prenez celui que vous voulez.</div>' +
+      '<div class="at-ch2"><button type="button" id="rChQ"><span class="ic">🧾</span><span><b>Un devis</b><small>Le client reçoit le prix et donne son accord. Le stock ne bouge pas.</small></span></button>' +
+      '<button type="button" id="rChF"><span class="ic">💳</span><span><b>Une facture</b><small>On facture tout de suite, sans devis. Les pièces sortent du stock.</small></span></button></div>' +
+      '<div class="field" style="margin-top:12px"><span>Qui facture ?</span>' + coSeg(r, 'rChCo') + '</div><div class="small muted">La société se change plus tard aussi, sans rien refaire.</div></div>';
+  }
+  /* Le devis suit tout seul : tant que le client n'a pas donné son accord, une pièce, un prix, la main d'œuvre, la société ou la date de sortie
+     qui change met le devis à jour, avec le même numéro. Après l'accord rien ne change tout seul : si le prix monte, il faut l'avenant accepté. */
+  var AUTOQ = {};
+  function autoQuote(r) {
+    var a = A(), q = r && r.quote; if (!q || q.accord || accepted(r) != null || ACTIVE.indexOf(stOf(r)) < 0 || r.saleNo || !money() || !canDo(r, 'devis')) return;
+    var s = sums(r), sig = quoteSig(r), delay = r.plannedOut || q.delay || '';
+    if (q.sig === sig && (q.delay || '') === delay) return;
+    if (!(s.total > 0) || partsOf(r).some(function (x) { return !(x.price > 0); }) || laborOf(r).some(function (x) { return !(x.price > 0); })) return; /* une ligne sans prix : on attend */
+    var key = sig + '|' + delay; if (AUTOQ[r.id] === key) return; AUTOQ[r.id] = key;
+    var sub = function (x) { return clean({ name: x.name, ref: x.ref || '', pid: x.pid || '', qty: x.qty, price: x.price, warranty: x.warranty || '' }); };
+    var up = { 'quote.sig': sig, 'quote.ht': s.ht, 'quote.tva': s.tva, 'quote.rate': s.rate, 'quote.total': s.total, 'quote.parts': partsOf(r).map(sub), 'quote.labor': laborOf(r).map(function (x) { return { name: x.name, qty: x.qty, price: x.price }; }), 'quote.delay': delay, 'quote.upAt': Date.now(), 'quote.upBy': a.myName() };
+    if (q.sentAt) up['quote.stale'] = true; /* le client a reçu l'ancienne version : à renvoyer */
+    a.db.collection('repairs').doc(r.id).update(up).then(function () { if (q.total !== s.total) a.log('atelier', a.myName() + ' : ' + r.no + ' · devis ' + q.no + ' mis à jour : ' + a.fmt(q.total) + ' F → ' + a.fmt(s.total) + ' F'); a.toast('Devis ' + q.no + ' mis à jour'); }).catch(function () { AUTOQ[r.id] = ''; });
+  }
   /* Catalogues gardés en mémoire quelques minutes. */
   var cache = {};
   function pId(id) { var a = A(); return a.prettyId ? a.prettyId(id || '') : (id || ''); }
@@ -659,10 +688,11 @@
       el.innerHTML = '<a href="#/atelier" class="small">‹ Réparations</a>' +
         '<div class="head"><div><h1 style="font-size:22px">Réparation ' + esc(r.no) + '</h1><div class="row" style="gap:6px;flex-wrap:wrap">' + (st === 'annulee' ? '<span class="badge st-annulee">Annulée</span>' : '<span class="badge st-encours">' + (flowStep(r) >= FLOW.length ? 'Sorti ✓' : 'Étape ' + (flowStep(r) + 1) + '/10 · ' + FLOW[flowStep(r)][1]) + '</span>') + '<span class="badge grey">Entrée le ' + fr(d) + '</span>' + (r.plannedOut ? '<span class="badge grey">Sortie prévue le ' + fr(r.plannedOut) + '</span>' : '') + '<span class="badge grey">Saisie par ' + esc(r.byName || '') + '</span></div></div>' +
         '<div class="row" style="gap:6px;flex-wrap:wrap">' + (W && st !== 'annulee' ? '<button class="btn sm ghost" id="rEd">Modifier les informations</button>' : '') + (r.saleNo && M ? '<button class="btn sm" id="rSee">Facture ' + esc(r.saleNo) + '</button>' : '') + '</div></div>' +
-        flowCard(r) +
+        choiceCard(r) + flowCard(r) +
         '<div class="at-grid"><div class="stack">' +
-        '<div class="grid2f"><div class="card list"><div class="card-h">Véhicule</div><div class="item"><span class="muted grow">Immatriculation</span><span class="plate">' + esc(r.plate || '—') + '</span></div><div class="item"><span class="muted grow">Modèle</span><b>' + esc([r.brand, r.model].filter(Boolean).join(' ') + (r.year ? ' (' + r.year + ')' : '')) + '</b></div><div class="item"><span class="muted grow">Kilométrage</span><span>' + (r.km ? a.fmt(r.km) + ' km' : 'Non relevé') + '</span></div>' + (r.vin ? '<div class="item"><span class="muted grow">VIN</span><span class="small">' + esc(r.vin) + '</span></div>' : '') + '<div class="item"><span class="muted grow">Client</span><span style="text-align:right">' + esc(r.clientName || '') + (r.phone ? '<div class="small muted">' + esc(r.phone) + '</div>' : '') + '</span></div></div>' +
-        '<div class="card list"><div class="card-h">Atelier</div><div class="item"><span class="muted grow">Responsable</span><span>' + esc((r.lead && r.lead.name) || 'Non désigné') + '</span></div><div class="item"><span class="muted grow">Confié à</span><span>' + esc(r.assigneeName || 'Personne') + '</span>' + ((a.S.owner || canWork()) && open ? '<button class="btn sm ghost" id="rDel">' + (r.assignee ? 'Changer' : 'Confier à un ouvrier') + '</button>' : '') + '</div><div class="item"><span class="muted grow">Pièces prises sur</span><span>' + esc(r.site || '') + '</span></div><div class="item"><span class="muted grow">Société qui facture</span><span style="text-align:right"><b>' + esc(CO.sigle) + '</b><div class="small muted">' + esc(CO.name) + '</div></span></div></div></div>' +
+        '<div class="grid2f"><div class="card list"><div class="card-h">Véhicule' + (W && open ? ' <button type="button" class="at-mini" data-ed="nP">Modifier</button>' : '') + '</div><div class="item"><span class="muted grow">Immatriculation</span><span class="plate">' + esc(r.plate || '—') + '</span></div><div class="item"><span class="muted grow">Modèle</span><b>' + esc([r.brand, r.model].filter(Boolean).join(' ') + (r.year ? ' (' + r.year + ')' : '')) + '</b></div><div class="item"><span class="muted grow">Kilométrage</span><span>' + (r.km ? a.fmt(r.km) + ' km' : 'Non relevé') + '</span></div>' + (r.vin ? '<div class="item"><span class="muted grow">VIN</span><span class="small">' + esc(r.vin) + '</span></div>' : '') + '<div class="item"><span class="muted grow">Client' + (W && open ? ' <button type="button" class="at-mini" data-ed="nC">Modifier</button>' : '') + '</span><span style="text-align:right">' + esc(r.clientName || '') + (r.phone ? '<div class="small muted">' + esc(r.phone) + '</div>' : '') + '</span></div></div>' +
+        '<div class="card list"><div class="card-h">Atelier</div><div class="item"><span class="muted grow">Responsable</span><span>' + esc((r.lead && r.lead.name) || 'Non désigné') + '</span></div><div class="item"><span class="muted grow">Confié à</span><span>' + esc(r.assigneeName || 'Personne') + '</span>' + ((a.S.owner || canWork()) && open ? '<button class="btn sm ghost" id="rDel">' + (r.assignee ? 'Changer' : 'Confier à un ouvrier') + '</button>' : '') + '</div><div class="item"><span class="muted grow">Pièces prises sur</span><span>' + esc(r.site || '') + '</span></div><div class="item"><span class="muted grow">Société qui facture' + (M && open && !r.saleNo ? ' <button type="button" class="at-mini" id="rCoEd">Changer</button>' : '') + '</span><span style="text-align:right"><b>' + esc(CO.sigle) + '</b><div class="small muted">' + esc(CO.name) + '</div></span></div>' +
+          '<div class="item"><span class="muted grow">Sortie prévue' + (W && open ? ' <button type="button" class="at-mini" id="rOutEd">Modifier</button>' : '') + '</span><span>' + (r.plannedOut ? fr(r.plannedOut) : 'Pas de date') + '</span></div></div></div>' +
         (debt && debt.length ? '<div class="note warn">Ce client doit déjà ' + a.fmt(debt.reduce(function (t, x) { return t + x.left; }, 0)) + ' F (' + debt.length + ' facture(s) : ' + esc(debt.map(function (x) { return x.no; }).slice(0, 6).join(', ')) + '). Elles seront ajoutées sur sa facture.</div>' : '') +
         '<div class="card list"><div class="card-h">Intervention' + (W && st !== 'annulee' ? ' <button class="btn sm ghost" id="rTx">Écrire</button>' : '') + '</div>' + [['Motif, plainte du client', r.complaint], ['Diagnostic', r.diagnosis], ['Travaux effectués', r.works], ['Recommandations pour la prochaine visite', r.advice]].map(function (x) { return '<div class="item" style="display:block"><div class="small muted">' + x[0] + '</div><div style="white-space:pre-line">' + esc(x[1] || '—') + '</div></div>'; }).join('') + '</div>' +
         '<div class="card"><div class="card-h">Pièces et main d\'œuvre' + (open && W ? '<span class="row" style="gap:6px"><button class="btn sm ghost" id="rAP">Ajouter une pièce</button><button class="btn sm ghost" id="rAL">Ajouter la main d\'œuvre</button></span>' : '') + '</div>' +
@@ -673,10 +703,19 @@
         '</div><div class="stack">' +
         '<div class="card list"><div class="card-h">État du véhicule</div>' + stateRow('reception', 'Réception') + stateRow('sortie', 'Sortie') + '</div>' +
         (M ? '<div class="card list"><div class="card-h">Montant</div><div class="item"><span class="grow">Pièces HT</span><span>' + a.fmt(s.parts) + ' F</span></div><div class="item"><span class="grow">Main d\'œuvre HT</span><span>' + a.fmt(s.mo) + ' F</span></div><div class="item"><span class="grow">TVA</span><span>' + (s.rate ? s.rate + ' % · ' + a.fmt(s.tva) + ' F' : 'Sans TVA') + '</span></div><div class="item"><b class="grow">Total TTC</b><b style="font-size:20px">' + a.fmt(s.total) + ' F</b></div></div>' : '') +
-        (M && r.saleNo ? '<div class="card list"><div class="card-h">Facturation</div><div class="item"><span class="grow muted">Facture</span><b>' + esc(r.saleNo) + '</b></div>' + (r.closedAt ? '<div class="item"><span class="grow muted">Clôturée le</span><span>' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(r.closedAt))) + '</span></div>' : '') + '<div class="item"><span class="grow muted">Payé</span><span id="rPd">' + a.fmt(r.paidNow != null ? r.paidNow : s.total) + ' F</span></div><button class="btn full" id="rSee2" style="margin:8px 0">Voir la facture</button></div>' : '') +
+        (M && r.saleNo ? '<div class="card list"><div class="card-h">Facturation</div><div class="item"><span class="grow muted">Facture</span><b>' + esc(r.saleNo) + '</b></div>' + (r.closedAt ? '<div class="item"><span class="grow muted">Clôturée le</span><span>' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(r.closedAt))) + '</span></div>' : '') + '<div class="item"><span class="grow muted">Payé</span><span id="rPd">' + a.fmt(r.paidNow != null ? r.paidNow : s.total) + ' F</span></div><button class="btn full" id="rSee2" style="margin:8px 0">Voir la facture</button>' + (window.SU_FACTEDIT && window.SU_FACTEDIT.can() ? '<button class="btn ghost full" id="rInvEd" style="margin:0 0 8px">Modifier la facture</button>' : '') + '</div>' : '') +
         actions(r) + '</div></div>';
       var on = function (i, f) { var b = el.querySelector('#' + i); if (b) b.onclick = f; };
       on('rEd', function () { repairForm(r); });
+      /* Petits « Modifier » : la même fenêtre s'ouvre, déjà sur la bonne case. */
+      [].forEach.call(el.querySelectorAll('[data-ed]'), function (b) { b.onclick = function () { repairForm(r); var id = b.dataset.ed; setTimeout(function () { var l = document.querySelectorAll('.sheet #' + id), i = l[l.length - 1]; if (i) { try { i.scrollIntoView({ block: 'center' }); i.focus(); } catch (e) {} } }, 350); }; });
+      on('rCoEd', function () { a.sheet('<h2>Qui facture ?</h2>' + coSeg(r, 'xCo') + '<div class="small muted" style="margin-top:8px">Le devis et le total se mettent à jour tout seuls.</div>', function (el2, close) { el2.querySelector('#xCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; setCo(r, b.dataset.co).then(close); }; }); });
+      on('rOutEd', function () { a.sheet('<h2>Sortie prévue</h2><label class="field"><span>Date de sortie prévue</span><input class="input" id="xD" type="date" value="' + esc(r.plannedOut || '') + '"></label><button class="btn full" id="xGo">Enregistrer</button>', function (el2, close) { el2.querySelector('#xGo').onclick = function () { var v = el2.querySelector('#xD').value; a.db.collection('repairs').doc(r.id).update({ plannedOut: v || firebase.firestore.FieldValue.delete() }).then(function () { a.log('atelier', a.myName() + ' : ' + r.no + ' · sortie prévue ' + (v ? 'le ' + fr(v) : 'sans date')); a.toast('Sortie prévue enregistrée'); close(); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); }; }); });
+      /* Le choix après la fiche : devis ou facture, et la société. */
+      on('rChQ', function () { if (!(sums(r).total > 0)) { a.toast('Ajoutez d\'abord les pièces et la main d\'œuvre, juste en dessous.'); var c = el.querySelector('#rAP'); if (c) { try { c.closest('.card').scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} } return; } quoteSheet(r); });
+      on('rChF', function () { if (!(sums(r).total > 0)) { a.toast('Ajoutez d\'abord les pièces et la main d\'œuvre, juste en dessous.'); var c = el.querySelector('#rAP'); if (c) { try { c.closest('.card').scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} } return; } invoiceSheet(r); });
+      var cc = el.querySelector('#rChCo'); if (cc) cc.onclick = function (e) { var b = e.target.closest('[data-co]'); if (b) setCo(r, b.dataset.co); };
+      on('rInvNow', function () { invoiceSheet(r); }); on('rInvEd', function () { invEdit(r); });
       on('rTx', function () { textsSheet(r); });
       on('rDel', function () { delegateSheet(r); });
       on('rAP', function () { partSheet(r); });
@@ -692,7 +731,7 @@
       el.querySelectorAll('[data-fl]').forEach(function (b) { b.onclick = function () { flowAct(r, b.dataset.fl); }; });
       on('rDel2', function () { delegateSheet(r); });
     };
-    a.sub(a.db.collection('repairs').doc(id).onSnapshot(function (d) { r = d.exists ? Object.assign({ id: d.id }, d.data()) : null; draw(); loadDebt(); if (r) syncJobs([r]); }, function () { r = null; draw(); }));
+    a.sub(a.db.collection('repairs').doc(id).onSnapshot(function (d) { r = d.exists ? Object.assign({ id: d.id }, d.data()) : null; draw(); loadDebt(); if (r) { syncJobs([r]); autoQuote(r); } }, function () { r = null; draw(); }));
   }
   function actions(r) {
     var b = '', st = stOf(r), M = money(), W = canWork() || M;
@@ -703,7 +742,7 @@
     if (who && who.name) b += '<div class="small muted">Étape « ' + FLOW[i][1] + ' » · par <b>' + A().esc(who.name) + '</b></div>';
     if (k === 'reception' && W) b += '<a class="btn full" href="#/atelier/' + r.id + '/reception">Faire la fiche de réception</a>';
     if (k === 'diagnostic' && W) b += (r.assigneeName ? '' : '<button class="btn ghost full" id="rDel2">Confier à un mécanicien</button>') + '<button class="btn full" data-fl="diagnostic">Diagnostic terminé</button>';
-    if (k === 'devis' && W) b += !quoteOk(r) ? (r.quote ? '<div class="note warn small"><div>Les pièces ou la main d\'œuvre ont changé depuis le devis ' + A().esc(r.quote.no) + ' : refaites le devis.</div></div>' : '<div class="note small"><div>Faites le devis : le client le reçoit sur WhatsApp ou imprimé, puis donne son accord.</div></div>') + '<button class="btn full" id="rQuote">Faire le devis</button>' :
+    if (k === 'devis' && W) b += !quoteOk(r) ? (r.quote ? '<div class="note warn small"><div>Les pièces ou la main d\'œuvre ont changé depuis le devis ' + A().esc(r.quote.no) + '. Dès que chaque ligne a son prix, il se met à jour tout seul.</div></div>' : '<div class="note small"><div>Faites le devis : le client le reçoit sur WhatsApp ou imprimé, puis donne son accord.</div></div>') + '<button class="btn full" id="rQuote">Faire le devis</button>' :
       '<button class="btn ghost full" id="rQv">Devis ' + A().esc(r.quote.no) + ' · PDF, imprimer, WhatsApp</button><button class="btn full" data-fl="devis">Le client est d\'accord</button><button class="btn ghost full" data-fl="refus">Le client refuse</button>';
     /* Après l'accord : si le prix monte, il faut un avenant accepté par le client. */
     if (k && k !== 'devis' && overQuote(r) && W) {
@@ -713,12 +752,15 @@
       if (k !== 'pieces') return '<div class="stack" style="gap:8px">' + b + (money() && ACTIVE.indexOf(st) >= 0 ? '<button class="btn danger full" id="rX">Annuler la réparation</button>' : '') + '</div>';
     }
     else if (k !== 'devis' && r.quote && quoteOk(r)) b += '<button class="btn ghost full" id="rQv">' + (r.quote.avenantOf ? 'Avenant ' : 'Devis ') + A().esc(r.quote.no) + ' · PDF, imprimer, WhatsApp</button>';
+    if (k === 'devis' && r.quote && r.quote.stale && quoteOk(r)) b += '<div class="note warn small"><div>Le devis a changé depuis son envoi : renvoyez-le au client.</div></div>';
     if (k === 'pieces' && W) b += '<button class="btn full" data-fl="pieces">Les pièces sont là</button>' + (r.waitParts ? '<div class="note warn small">En attente de pièces' + (r.waitParts.note ? ' : ' + A().esc(r.waitParts.note) : '') + '</div>' : '<button class="btn ghost full" data-fl="attpieces">En attente de pièces</button>');
     if (k === 'travaux' && W) b += '<button class="btn full" data-fl="travaux">Travaux terminés</button>';
     if (k === 'controle' && W) b += '<button class="btn full" data-fl="controle">Faire le contrôle</button>';
     if (k === 'prete' && W) b += '<button class="btn full" data-fl="prete">Véhicule prêt : prévenir le client</button>';
     if (k === 'facture') b += M ? '<button class="btn full" id="rInv">Facturer et encaisser</button>' : '<div class="note small">En attente de la facture (gérant ou comptable).</div>';
     if (k === 'sortie' && W) b += '<a class="btn full" href="#/atelier/' + r.id + '/sortie">Fiche de sortie : rendre le véhicule</a>';
+    /* Le gérant peut facturer à tout moment (les étapes pas faites sont notées « passée ») : on choisit ce qu'on veut. */
+    if (M && !r.saleNo && SKIPPABLE.indexOf(k) >= 0 && !canChoose(r) && total(r) > 0 && !overQuote(r)) b += '<button class="btn ghost full" id="rInvNow">Facturer maintenant</button>';
     if (!k) b += '<div class="note">Parcours terminé : le véhicule est sorti.</div>';
     if (M && ACTIVE.indexOf(st) >= 0) b += '<button class="btn danger full" id="rX">Annuler la réparation</button>';
     return b ? '<div class="stack" style="gap:8px">' + b + '</div>' : '';
@@ -728,7 +770,7 @@
     var a = A(), esc = a.esc, d = flowDone(r), cur = stOf(r) === 'annulee' ? -1 : flowStep(r);
     var when = function (x) { return x && x.at ? new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(new Date(x.at)) : ''; };
     return '<div class="card fl-card"><div class="card-h">Parcours du véhicule <span class="small muted">' + (cur < 0 ? 'annulé' : cur >= FLOW.length ? 'terminé' : 'étape ' + (cur + 1) + ' sur 10 : ' + FLOW[cur][1]) + '</span></div><div class="fl">' +
-      FLOW.map(function (f, i) { var x = d[f[0]], c = x ? 'done' : i === cur ? 'cur' : ''; return '<div class="fl-s ' + c + '" title="' + esc(x && !x.legacy ? (x.byName ? x.byName + ' · ' : '') + when(x) : '') + '"><span class="fl-n">' + (x ? '✓' : i + 1) + '</span><span class="fl-l">' + f[1] + '</span>' + (x && !x.legacy && (x.byName || x.at) ? '<small>' + esc([x.forName ? x.forName + ' (noté par ' + x.byName + ')' : x.byName, when(x)].filter(Boolean).join(' · ')) + '</small>' : (!x && whoFor(r, f[0]) && whoFor(r, f[0]).name ? '<small class="fl-who">' + esc(whoFor(r, f[0]).name) + '</small>' : '')) + '</div>'; }).join('') + '</div>' +
+      FLOW.map(function (f, i) { var x = d[f[0]], c = x ? 'done' : i === cur ? 'cur' : ''; return '<div class="fl-s ' + c + '" title="' + esc(x && !x.legacy ? (x.byName ? x.byName + ' · ' : '') + when(x) : '') + '"><span class="fl-n">' + (x ? '✓' : i + 1) + '</span><span class="fl-l">' + f[1] + '</span>' + (x && !x.legacy && (x.byName || x.at) ? '<small>' + esc([x.skip ? 'passée' : '', x.forName ? x.forName + ' (noté par ' + x.byName + ')' : x.byName, when(x)].filter(Boolean).join(' · ')) + '</small>' : (!x && whoFor(r, f[0]) && whoFor(r, f[0]).name ? '<small class="fl-who">' + esc(whoFor(r, f[0]).name) + '</small>' : '')) + '</div>'; }).join('') + '</div>' +
       /* Les fiches de l'état du véhicule (entrée et sortie) se revoient et se corrigent d'ici. */
       ((canWork() || money()) && (r.reception || r.exit) ? '<div class="fl-docs">' + (r.reception ? '<a class="btn sm ghost" href="#/atelier/' + esc(r.id) + '/reception">Fiche de réception' + (dmgList(r.reception.dmg).length ? ' · ' + dmgList(r.reception.dmg).length + ' dégât(s)' : '') + (r.reception.sign && !r.reception.sign.img && r.reception.sign.absent ? ' · à signer' : '') + (a.OWNERS && a.OWNERS[a.S.email] && r.reception.sign && !r.reception.sentAt ? ' · copie à envoyer' : '') + '</a>' : '') + (r.exit ? '<a class="btn sm ghost" href="#/atelier/' + esc(r.id) + '/sortie">Fiche de sortie</a>' : '') + '</div>' : '') + '</div>';
   }
@@ -862,14 +904,15 @@
   }
   function shortMsg(l, site) { var a = A(); return 'Stock insuffisant à « ' + site + ' » : ' + l.map(function (x) { return x.name + ' (il faut ' + a.fmt(x.need) + ', il y a ' + a.fmt(x.have) + ')'; }).join(' ; '); }
   function shortNote(l, site) { var a = A(); return '<div class="note warn small"><div><b>Stock insuffisant à « ' + a.esc(site) + ' »</b><br>' + l.map(function (x) { return a.esc(x.name) + ' : il faut ' + a.fmt(x.need) + ', il y a ' + a.fmt(x.have); }).join('<br>') + '<br>On ne vend pas ce qu\'on n\'a pas : retirez la pièce, changez la quantité, ou attendez l\'achat.</div></div>'; }
-  function partSheet(r) {
+  /* old : la ligne à remplacer (même place, même quantité et mêmes intervenants au départ). Sans old : une pièce en plus. */
+  function partSheet(r, old) {
     var a = A(), esc = a.esc, S = window.SU_STOCK, plist = [], M = money();
-    a.sheet('<h2>Ajouter une pièce</h2><label class="field"><span>Pièce du stock</span><input class="input" id="pQ" list="pDL" placeholder="Nom, référence ou code-barres"><datalist id="pDL"></datalist></label>' + (a.sortBar ? a.sortBar('pieces') : '') +
-      '<div class="small muted" id="pInfo"></div><div class="grid2f"><label class="field"><span>Quantité</span><input class="input" id="pN" type="number" inputmode="decimal" step="any" min="0" value="1"></label><label class="field"' + (M ? '' : ' hidden') + '><span>Prix unitaire HT (F)</span><input class="input" id="pP" type="number" inputmode="numeric" min="0"></label></div>' +
+    a.sheet('<h2>' + (old ? 'Remplacer la pièce' : 'Ajouter une pièce') + '</h2>' + (old ? '<div class="note small"><div>À la place de <b>' + esc(old.name) + '</b>. Le stock ne bouge pas : il ne sort qu\'à la facture.</div></div>' : '') + '<label class="field"><span>Pièce du stock</span><input class="input" id="pQ" list="pDL" placeholder="Nom, référence ou code-barres"><datalist id="pDL"></datalist></label>' + (a.sortBar ? a.sortBar('pieces') : '') +
+      '<div class="small muted" id="pInfo"></div><div class="grid2f"><label class="field"><span>Quantité</span><input class="input" id="pN" type="number" inputmode="decimal" step="any" min="0" value="' + (old ? old.qty : 1) + '"></label><label class="field"' + (M ? '' : ' hidden') + '><span>Prix unitaire HT (F)</span><input class="input" id="pP" type="number" inputmode="numeric" min="0"></label></div>' +
       '<div class="field"><span>Intervenants</span><div class="chips" id="xMe"></div></div>' + extraFields({}) +
-      '<button class="btn full" id="pGo">Ajouter</button><div class="small muted center">Le stock ne sort qu\'à la facture.</div>',
+      '<button class="btn full" id="pGo">' + (old ? 'Remplacer' : 'Ajouter') + '</button><div class="small muted center">Le stock ne sort qu\'à la facture.</div>',
       function (el, close) {
-        var $ = function (i) { return el.querySelector('#' + i); }, sel = null, getM = mechChips(el, []);
+        var $ = function (i) { return el.querySelector('#' + i); }, sel = null, getM = mechChips(el, old ? old.mech || [] : []);
         SU_DATA.products.get().then(function (q) { q.forEach(function (d) { var p = d.data(); if (p.unit !== 'service' && !p.hasVariants) plist.push(Object.assign({ id: d.id }, p)); }); if (a.sortList) plist = a.sortList('pieces', plist, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; }); $('pDL').innerHTML = plist.map(function (p) { return '<option value="' + esc(p.name + (p.ref ? ' · ' + p.ref : '')) + '">'; }).join(''); });
         el.addEventListener('su-sort', function () { if (a.sortList) { plist = a.sortList('pieces', plist, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; }); $('pDL').innerHTML = plist.map(function (p) { return '<option value="' + esc(p.name + (p.ref ? ' · ' + p.ref : '')) + '">'; }).join(''); } });
         $('pQ').onchange = function () { var v = this.value; sel = plist.filter(function (x) { return (x.name + (x.ref ? ' · ' + x.ref : '')) === v || x.barcode === v || x.ref === v; })[0]; if (sel && a.used) a.used('pieces', sel.id); if (sel) { $('pP').value = sel.promo || sel.price || 0; var q = S.qtyAt(sel, r.site || 'Tous les lieux'); $('pInfo').textContent = q === null ? 'Stock non compté' : a.fmt(q) + ' en stock à ' + (r.site || 'tous les lieux'); } };
@@ -879,10 +922,10 @@
           var x = clean({ k: uid(), pid: sel.id, name: sel.name, ref: sel.ref || '', qty: n, price: +$('pP').value || 0, mech: getM(), serial: $('xSe').value.trim(), warranty: $('xGa').value.trim() });
           if (!x.mech) x.mech = [];
           var btn = this; btn.disabled = true;
-          var list = partsOf(r).concat([x]);
+          var list = partsOf(r), at = old ? list.map(function (y) { return y.k; }).indexOf(old.k) : -1; if (at >= 0) list[at] = x; else list = list.concat([x]);
           shortOf(r, list.filter(function (y) { return y.pid === sel.id; })).then(function (sh) {
             if (sh.length) { btn.disabled = false; return a.toast(shortMsg(sh, siteOf(r))); }
-            return a.db.collection('repairs').doc(r.id).update({ parts: list }).then(close);
+            return a.db.collection('repairs').doc(r.id).update({ parts: list }).then(function () { if (old) a.log('atelier', a.myName() + ' : ' + r.no + ' · pièce remplacée : ' + old.name + ' → ' + x.name); close(); });
           }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
@@ -916,11 +959,12 @@
     var a = A(), esc = a.esc, M = money(), arr = kind === 'p' ? partsOf(r) : laborOf(r), i = arr.map(function (x) { return x.k; }).indexOf(k), x = arr[i]; if (!x) return;
     a.sheet('<h2>' + esc(x.name) + '</h2><div class="grid2f"><label class="field"><span>Quantité</span><input class="input" id="eQ" type="number" inputmode="decimal" step="any" min="0" value="' + x.qty + '"></label><label class="field"' + (M ? '' : ' hidden') + '><span>Prix unitaire HT (F)</span><input class="input" id="eP" type="number" inputmode="numeric" min="0" value="' + x.price + '"></label></div>' +
       '<div class="field"><span>Intervenants</span><div class="chips" id="xMe"></div></div>' + extraFields(x) +
-      '<button class="btn full" id="eGo">Enregistrer</button><button class="btn danger full" id="eX">Retirer la ligne</button>',
+      '<button class="btn full" id="eGo">Enregistrer</button>' + (kind === 'p' ? '<button class="btn ghost full" id="eR">Remplacer par une autre pièce</button>' : '') + '<button class="btn danger full" id="eX">Retirer la ligne</button>',
       function (el, close) {
         var getM = mechChips(el, x.mech || []), save = function (list) { var up = {}; up[kind === 'p' ? 'parts' : 'labor'] = list; if (kind === 'l') up.diag = []; (kind === 'p' && x.pid ? shortOf(r, list.filter(function (y) { return y.pid === x.pid; })) : Promise.resolve([])).then(function (sh) { if (sh.length) return a.toast(shortMsg(sh, siteOf(r))); return a.db.collection('repairs').doc(r.id).update(up).then(close); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
         el.querySelector('#eGo').onclick = function () { var n = parseFloat(String(el.querySelector('#eQ').value).replace(',', '.')) || 0; if (!(n > 0)) return a.toast('Écrivez la quantité'); arr[i] = Object.assign({}, x, { qty: n, price: +el.querySelector('#eP').value || 0, mech: getM(), serial: el.querySelector('#xSe').value.trim(), warranty: el.querySelector('#xGa').value.trim() }); save(arr); };
         el.querySelector('#eX').onclick = function () { arr.splice(i, 1); save(arr); };
+        var er = el.querySelector('#eR'); if (er) er.onclick = function () { close(); partSheet(r, x); };
       });
   }
   /* Facturer : la facture part au nom de la société choisie (avec ou sans TVA), le stock des pièces sort maintenant.
@@ -951,7 +995,7 @@
       '<label class="field"><span>Travaux à effectuer *</span><textarea class="input" id="qW" rows="3" maxlength="600" placeholder="Ce que l\'atelier va faire">' + esc((old && old.work) || r.diagnosis || r.complaint || '') + '</textarea></label>' +
       '<div class="grid2f"><label class="field"><span>Délai : sortie prévue le</span><input class="input" id="qD" type="date" value="' + esc(r.plannedOut || '') + '"></label><label class="field"><span>Valable (jours)</span><input class="input" id="qV" type="number" min="1" inputmode="numeric" value="' + ((old && old.validDays) || QVALID) + '"></label></div>' +
       '<label class="choice"><input type="checkbox" id="qX"' + (old && old.diagDue ? ' checked' : '') + '><span>Le diagnostic reste dû même si le client refuse le devis</span></label>' +
-      '<div class="small muted">Pour changer une pièce ou un prix, fermez et modifiez la réparation, puis refaites le devis.</div>' +
+      '<div class="small muted">Pour changer une pièce ou un prix, fermez et modifiez la réparation : le devis se mettra à jour tout seul.</div>' +
       '<button class="btn full" id="qGo">' + (av ? 'Créer l\'avenant' : 'Créer le devis') + '</button>', function (el, close) {
         el.querySelector('#qGo').onclick = function () {
           var b = this, work = el.querySelector('#qW').value.trim(); if (work.length < 3) return a.toast('Écrivez les travaux à effectuer');
@@ -963,6 +1007,8 @@
               diagDue: el.querySelector('#qX').checked, sig: quoteSig(r), ht: s.ht, tva: s.tva, rate: s.rate, total: s.total, parts: partsOf(r).map(sub), labor: laborOf(r).map(function (x) { return { name: x.name, qty: x.qty, price: x.price }; }) };
             if (av && old) q.avenantOf = old.no;
             var up = { quote: q }; if (old) up.quoteHist = firebase.firestore.FieldValue.arrayUnion(clean({ no: old.no, at: old.at, total: old.total, accord: old.accord || null }));
+            /* Devis choisi tout de suite après la fiche : le diagnostic est noté « passé », la réparation est en cours. */
+            var sk = skipSteps(r, ['diagnostic']); if (Object.keys(sk).length) { Object.keys(sk).forEach(function (k) { up[k] = sk[k]; }); up.flow = 1; if (stOf(r) === 'attente') { up.status = 'encours'; up.history = firebase.firestore.FieldValue.arrayUnion({ st: 'encours', at: Date.now(), by: a.S.email }); } }
             if (q.delay && q.delay !== r.plannedOut) up.plannedOut = q.delay;
             return a.db.collection('repairs').doc(r.id).update(up).then(function () {
               a.log('atelier', a.myName() + ' : ' + r.no + ' · ' + (av ? 'avenant ' : 'devis ') + no + ' · ' + a.fmt(q.total) + ' F');
@@ -990,12 +1036,13 @@
     var msg = 'Bonjour ' + (r.clientName || '') + ', voici ' + (q.avenantOf ? 'l\'avenant ' : 'le devis ') + q.no + ' pour votre véhicule ' + (r.plate || '') + ' : ' + a.fmt(q.total) + ' FCFA, valable ' + q.validDays + ' jours. Répondez « OK » pour donner votre accord. Merci de votre confiance.\n' + (CO.name || '');
     a.sheet('<h2>' + (q.avenantOf ? 'Avenant ' : 'Devis ') + esc(q.no) + '</h2><div class="small muted">' + esc(r.clientName || '') + ' · ' + esc(r.plate || '') + ' · ' + a.fmt(q.total) + ' F · valable ' + q.validDays + ' jours</div>' +
       (q.accord ? '<div class="note small">Accepté par le client (' + esc(q.accord.how || '') + ') · noté par ' + esc(q.accord.byName || '') + '</div>' : '') +
+      (q.stale && !q.accord ? '<div class="note warn small"><div>Ce devis a changé depuis son envoi : renvoyez-le au client.</div></div>' : '') +
       (r.phone && a.notifyClient ? '<button class="btn full" id="qSend">Envoyer au client sur WhatsApp (numéro de l\'entreprise)</button>' : '') + (F ? F.docBar() : ''), function (el) {
         if (F) F.bindDocBar(el, function () { return quoteDoc(r); }, (q.avenantOf ? 'Avenant-' : 'Devis-') + q.no + '.pdf', msg, r.phone || '');
         /* Le devis part du numéro WhatsApp de l'entreprise : le client le reçoit tout seul, sans téléchargement. */
         var sb = el.querySelector('#qSend'); if (sb) sb.onclick = function () { var b = this; b.disabled = true; b.textContent = 'Préparation du devis…';
           quoteDoc(r).then(function (pdf) { return a.notifyClient({ phone: r.phone, name: r.clientName || '', title: (q.avenantOf ? 'Avenant ' : 'Devis ') + q.no, plate: r.plate || '' }, pdf); })
-            .then(function () { b.textContent = 'Envoyé ✓'; return a.db.collection('repairs').doc(r.id).update({ 'quote.sentAt': Date.now(), 'quote.sentBy': a.myName() }).catch(function () {}); }, function () { b.disabled = false; b.textContent = 'Envoyer au client sur WhatsApp (numéro de l\'entreprise)'; }); };
+            .then(function () { b.textContent = 'Envoyé ✓'; return a.db.collection('repairs').doc(r.id).update({ 'quote.sentAt': Date.now(), 'quote.sentBy': a.myName(), 'quote.stale': false }).catch(function () {}); }, function () { b.disabled = false; b.textContent = 'Envoyer au client sur WhatsApp (numéro de l\'entreprise)'; }); };
       });
   }
   function avenantOk(r) {
@@ -1041,7 +1088,7 @@
             var b = a.db.batch(), sref = a.db.collection('sales').doc();
             b.set(sref, sale);
             if (pay === 'credit' && p.paid > 0) b.set(a.db.collection('payments').doc(), clean({ saleId: sref.id, saleNo: no, clientKey: r.clientKey, clientName: r.clientName, amount: p.paid, mode: p.m, cheque: p.cheque, act: 'auto', by: a.S.email, byName: a.myName(), at: a.TS() }));
-            b.update(a.db.collection('repairs').doc(r.id), { status: 'facturee', saleId: sref.id, saleNo: no, paidWith: pay, payMode: p.m, paidNow: p.paid, total: t, stockOut: true, closedAt: Date.now(), history: firebase.firestore.FieldValue.arrayUnion({ st: 'facturee', at: Date.now(), by: a.S.email }) });
+            b.update(a.db.collection('repairs').doc(r.id), Object.assign({ status: 'facturee', flow: 1, saleId: sref.id, saleNo: no, paidWith: pay, payMode: p.m, paidNow: p.paid, total: t, stockOut: true, closedAt: Date.now(), history: firebase.firestore.FieldValue.arrayUnion({ st: 'facturee', at: Date.now(), by: a.S.email }) }, skipSteps(r, SKIPPABLE)));
             return b.commit().then(function () {
               a.log(p.left > 0 ? 'vente' : 'argent', a.myName() + ' a facturé ' + r.no + ' (' + r.plate + ') : ' + no + ' · ' + a.fmt(t) + ' F, payé ' + a.fmt(p.paid) + ' F (' + MODES[p.m] + ')' + (p.left > 0 ? ', reste ' + a.fmt(p.left) + ' F' : ''));
               syncJobs([Object.assign({}, r, { status: 'facturee' })]);
@@ -1057,6 +1104,30 @@
       });
   }
   /* Facture du client en PDF : envoi WhatsApp, téléchargement. */
+  /* Modifier la facture depuis la réparation (gérant ou personne autorisée) : la même fenêtre que dans « Toutes les ventes »
+     (le stock, les dettes et les comptes suivent tout seuls). Ensuite la réparation reprend les lignes, le total, la société
+     et le client de la facture : les deux pages disent la même chose. */
+  function invEdit(r) {
+    var a = A(), FE = window.SU_FACTEDIT; if (!FE || !FE.can() || !r.saleId) return;
+    var ref = a.db.collection('sales').doc(r.saleId);
+    ref.get().then(function (d) {
+      if (!d.exists) return a.toast('Facture introuvable');
+      FE.editSale(Object.assign({ id: d.id }, d.data()), function () {
+        ref.get().then(function (d2) {
+          var s = d2.data() || {}, oldP = partsOf(r), oldL = laborOf(r), P = [], L = [];
+          var keep = function (list, x) { return list.filter(function (y) { return (x.pid && y.pid === x.pid) || (!x.pid && y.name === x.name); })[0] || {}; };
+          (s.items || []).forEach(function (i) {
+            var mo = i.kind === 'mo' || i.unit === 'service' || !i.pid, o = keep(mo ? oldL : oldP, i), x;
+            if (mo) { x = clean({ k: o.k || uid(), name: i.name, cat: i.cat || o.cat || '', qty: i.qty, price: i.price, serial: i.serial || '', warranty: i.warranty || '' }); x.mech = i.mech || o.mech || []; L.push(x); }
+            else { x = clean({ k: o.k || uid(), pid: i.pid, name: i.name, ref: i.ref || '', qty: i.qty, price: i.price, serial: i.serial || '', warranty: i.warranty || '' }); x.mech = o.mech || []; P.push(x); }
+          });
+          var up = { parts: P, labor: L, diag: [], total: +s.total || 0, company: s.company === 'SUNUS' ? 'SUNUS' : 'SA' };
+          if (s.client && s.client.name) up.clientName = s.client.name; if (s.client && s.client.phone) up.phone = s.client.phone;
+          return a.db.collection('repairs').doc(r.id).update(up);
+        }).catch(function () {});
+      });
+    }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+  }
   function invDoc(r, withPhotos, paid, left) {
     var D = window.SU_DOCS, a = A(), s = sums(r), CO = companies()[r.company || 'SA'] || companies().SA;
     var sub = function (x) { return [x.ref ? 'Réf. ' + x.ref : '', x.serial ? 'N° de série : ' + x.serial : '', x.warranty ? 'Garantie : ' + x.warranty : '', (x.mech || []).length ? 'Intervenant : ' + x.mech.join(', ') : ''].filter(Boolean).join(' · '); };
