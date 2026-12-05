@@ -2031,3 +2031,4 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .btn.ach-retb:active{background:#fdeee4}
 /* « Nouveau produit » sous une case de recherche (v507) */
 .btn.su-newp{display:block;width:100%;margin:6px 0 8px;border:2px dashed var(--vert);color:var(--vert);font-weight:700;background:#fff}
+.btn.su-newp.su-newp-h{display:inline-flex;width:auto;margin:0;border-style:solid}

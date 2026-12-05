@@ -534,7 +534,12 @@
     var a = A(); if (!input || !a.S.owner) return null;
     var host = (input.closest && input.closest('label')) || input, nx = host.nextElementSibling; if (nx && nx.classList && nx.classList.contains('su-newp')) return nx;
     var b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost su-newp'; b.textContent = '+ Nouveau produit';
-    host.parentNode.insertBefore(b, host.nextSibling);
+    /* Sur certaines pages la case de recherche est dans la barre du haut : la touche va alors dans l'en-tête de la page, pas dans la barre. */
+    if (input.closest && input.closest('.topbar')) {
+      var hd = document.querySelector('#main .head') || document.querySelector('#main .stack') || document.getElementById('main'); if (!hd) return null;
+      var old = hd.querySelector('.su-newp'); if (old) return old;
+      b.className += ' su-newp-h'; if (hd.classList.contains('head')) hd.appendChild(b); else hd.insertBefore(b, hd.firstChild);
+    } else host.parentNode.insertBefore(b, host.nextSibling);
     b.onclick = function () {
       var open = function () { editSheet(null, { name: String(input.value || '').trim().slice(0, 120), done: function (np) {
         if (done) return done(np);
