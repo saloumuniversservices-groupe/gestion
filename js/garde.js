@@ -202,25 +202,32 @@
       ((o && o.s) || []).forEach(function (s, i) {
         var full = s && ((s.cart && s.cart.length) || (s.client && (s.client.name || s.client.phone))); if (!full) return;
         var tot = (s.cart || []).reduce(function (z, it) { return z + Math.round(it.qty * it.price); }, 0);
-        out.push({ t: s.since || now, h: '#/caisse', slot: i, n: 'Nouvelle vente · comptoir ' + (i + 1), w: [(s.client && s.client.name) || '', (s.cart || []).length ? (s.cart.length + ' article' + (s.cart.length > 1 ? 's' : '')) : '', tot ? a.fmt(tot) + ' F' : ''].filter(Boolean).join(' · ') });
+        out.push({ t: s.since || now, h: '#/caisse', slot: i, del: 1, n: 'Nouvelle vente · comptoir ' + (i + 1), w: [(s.client && s.client.name) || '', (s.cart || []).length ? (s.cart.length + ' article' + (s.cart.length > 1 ? 's' : '')) : '', tot ? a.fmt(tot) + ' F' : ''].filter(Boolean).join(' · ') });
       });
     } catch (e) {}
     try {
       var fi = JSON.parse(localStorage.getItem('su_fiche_' + email()) || 'null');
-      if (fi && fi.f && now - fi.at <= KEEP) { var fv = fi.f; out.push({ t: fi.at, h: '#/atelier/fiche', n: 'Fiche de réception', w: [fv.nC, fv.nT || fv.nP].filter(Boolean).join(' · ') || 'commencée' }); }
+      if (fi && fi.f && now - fi.at <= KEEP) { var fv = fi.f; out.push({ t: fi.at, h: '#/atelier/fiche', fiche: 1, del: 1, n: 'Fiche de réception', w: [fv.nC, fv.nT || fv.nP].filter(Boolean).join(' · ') || 'commencée' }); }
     } catch (e) {}
     return out.sort(function (x, y) { return y.t - x.t; });
   }
   function rowsHTML(list) {
     var esc = A().esc;
     return list.map(function (r, i) {
-      return '<div class="sg-r"><a href="' + esc(r.h) + '" data-sgo="' + i + '" data-noic><b>' + esc(r.n) + '</b><small>' + esc(r.w) + ' · ' + ago(r.t) + '</small></a>' + (r.del ? '<button type="button" class="sg-x" data-sgx="' + esc(r.h) + '" data-noic>Effacer</button>' : '') + '</div>';
+      return '<div class="sg-r"><a href="' + esc(r.h) + '" data-sgo="' + i + '" data-noic><b>' + esc(r.n) + '</b><small>' + esc(r.w) + ' · ' + ago(r.t) + '</small></a>' + (r.del ? '<button type="button" class="sg-x" data-sgx="' + i + '" data-noic>Effacer</button>' : '') + '</div>';
     }).join('');
+  }
+  /* Effacer une ligne : la page gardée, le comptoir de Nouvelle vente ou la fiche de réception. */
+  function drop(r) {
+    if (!r) return;
+    if (r.slot != null) { if (window.SU_CAISSE && window.SU_CAISSE.slotClear) window.SU_CAISSE.slotClear(r.slot); else try { var o = JSON.parse(localStorage.getItem('su_pos_' + email()) || 'null'); if (o && o.s) { o.s[r.slot] = {}; localStorage.setItem('su_pos_' + email(), JSON.stringify(o)); } } catch (e) {} return; }
+    if (r.fiche) { if (window.SU_FICHE_DROP) window.SU_FICHE_DROP(); else try { localStorage.removeItem('su_fiche_' + email()); } catch (e) {} return; }
+    delete load()[r.h]; keep();
   }
   function rowsClick(box, list, done) {
     box.addEventListener('click', function (ev) {
       var x = ev.target.closest('[data-sgx]');
-      if (x) { ev.preventDefault(); delete load()[x.dataset.sgx]; keep(); x.parentNode.remove(); if (done) done(); return; }
+      if (x) { ev.preventDefault(); drop(list[+x.dataset.sgx]); x.parentNode.remove(); if (done) done(); return; }
       var g = ev.target.closest('[data-sgo]'); if (!g) return; var r = list[+g.dataset.sgo];
       try { sessionStorage.setItem('su_garde_go', r.h); if (r.slot != null) sessionStorage.setItem('su_slot_go', String(r.slot)); } catch (e) {}
       if (done) { ev.preventDefault(); done(true); location.hash = r.h; }
@@ -234,9 +241,17 @@
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest && ev.target.closest('#suTcB'); if (!b) return;
     var list = rows(), a = A();
-    a.sheet('<h2>Travail en cours</h2>' + (list.length ? '<div class="su-encours sg-in">' + rowsHTML(list) + '</div>' : '<div class="empty">Rien en attente : tout est terminé.</div>'), function (el, close) {
+    a.sheet('<h2>Travail en cours</h2>' + (list.length ? '<div class="su-encours sg-in">' + rowsHTML(list) + '</div><button type="button" class="btn ghost danger full" id="sgAll">Tout remettre à zéro</button>' : '<div class="empty">Rien en attente : tout est terminé.</div>'), function (el, close) {
+      /* Sur ordinateur, la fenêtre commence au bord gauche de la boîte des alertes (même alignement). */
+      var w = document.querySelector('.db-alw'); if (w && window.innerWidth >= 900) { var L = w.getBoundingClientRect().left; if (L > 0) { el.style.setProperty('max-width', (document.documentElement.clientWidth - L) + 'px', 'important'); el.style.width = (document.documentElement.clientWidth - L) + 'px'; } }
+      var refresh = function () { var c = document.getElementById('suTcB'); if (c) c.outerHTML = tcBtn(); };
       var box = el.querySelector('.sg-in'); if (!box) return;
-      rowsClick(box, list, function (go) { if (go) { close(); return; } var c = document.getElementById('suTcB'); if (c) c.outerHTML = tcBtn(); if (!box.querySelector('.sg-r')) close(); });
+      rowsClick(box, list, function (go) { if (go) { close(); return; } refresh(); if (!box.querySelector('.sg-r')) close(); });
+      el.querySelector('#sgAll').onclick = function () {
+        a.ask('Tout remettre à zéro ? Les pages gardées, les ventes en attente et la fiche commencée seront effacées.', 'Oui, tout effacer', true).then(function (ok) {
+          if (!ok) return; rows().forEach(drop); data = {}; keep(); refresh(); close(); a.toast('Travail en cours remis à zéro');
+        });
+      };
     });
   });
   function home() {

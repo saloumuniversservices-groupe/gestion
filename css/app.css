@@ -2120,3 +2120,7 @@ body.db-rp-on .db-rw:has(>.db-rp:not([hidden])),body.db-al-on .db-alw{z-index:80
 .db-al2 .su-tcb{background:linear-gradient(135deg,#22c55e 0%,#15803d 55%,#14532d 100%)}
 .db-al2 .su-tcb.calm{background:linear-gradient(135deg,#bbf7d0 0%,#4ade80 60%,#16a34a 100%)}
 .su-encours.sg-in{border:0;padding:0;margin:0}
+/* Choix de la boutique (v532) : comme le choix de la société, avec l'icône du magasin ; vert quand il est choisi. */
+.chips>.chip.site-pick{border-radius:9px;background:#fff;border:1.5px solid #bfe3cb;color:#166534;font-weight:600}
+.chips>.chip.site-pick.on{background:var(--vert);border-color:var(--vert);color:#fff}
+.sheet #sgAll{margin-top:10px}

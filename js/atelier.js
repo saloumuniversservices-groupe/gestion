@@ -257,6 +257,8 @@
       clear: function (dk) { return all(dk).then(function (l) { if (!l.length) return; return tx(function (s) { l.forEach(function (x) { s.delete(x.id); }); }); }).catch(function () {}); }
     };
   })();
+  /* « Travail en cours » du tableau de bord : effacer la fiche de réception gardée (cases et photos). */
+  window.SU_FICHE_DROP = function () { var dk = 'su_fiche_' + (A().S.email || ''); try { localStorage.removeItem(dk); } catch (e) {} return FDB.clear(dk); };
 
   // ---------- Nouvelle réparation / modifier ----------
   function repairForm(r, opt) {
