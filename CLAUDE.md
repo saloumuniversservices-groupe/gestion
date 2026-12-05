@@ -77,6 +77,10 @@ Un commit = une version.
   - s'enregistre avec `window.SU_VIEWS.<nom> = function (arg) { … }`. La route est `#/<nom>`.
 - `js/recherche.js` : la case de recherche du haut (tout le logiciel, filtre « Tout ▾ » choisi avant d'écrire, droits selon le rôle)
   et les petits boutons des documents (`SU_FIND.docBar()` + `bindDocBar()` : PDF, Imprimer, WhatsApp, Partager), à réutiliser partout.
+- `js/suivi.js` : suivi des employés (demande du propriétaire, 05/12/2026). Entre 9 h et 20 h, le logiciel note la présence de chaque employé
+  (première et dernière heure d'utilisation) et sa position **seulement s'il l'a acceptée** et quand le logiciel est ouvert ; collection `presence`.
+  Ne sont jamais suivis : le gérant, les propriétaires, les chefs d'entreprise (`direction`) et les responsables agro.
+  Le gérant voit le suivi dans le lieu d'activité de chacun : `#/suivi/atelier`, `/livraisons`, `/ventes`, `/stock`, `/argent`.
 - `css/app.css` : un seul fichier, couleurs en variables dans `:root` (`--vert`, `--fond`, `--carte`, `--encre`…).
 - `outils/saloum-envoi.js` : relais Cloudflare (Worker) : photos vers R2, paiements Wave, WhatsApp et son assistant, notifications.
   Il n'est **pas** publié par GitHub : il faut le recopier à la main dans Cloudflare.

@@ -92,7 +92,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '484'; window.SU_V = APP_V;
+  var APP_V = '485'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -390,13 +390,15 @@
       { label: 'Nouvelle vente', href: 'caisse', show: ok('caisse') },
       { label: 'Ventes du jour', href: 'caisse/jour', show: ok('caisse') },
       { label: 'Toutes les ventes', href: 'ventes', show: ok('ventes') },
-      { label: 'Commandes boutiques', href: 'commandes', count: 'mOrders', show: ok('commandes') }]);
+      { label: 'Commandes boutiques', href: 'commandes', count: 'mOrders', show: ok('commandes') },
+      { label: 'Suivi des vendeurs', href: 'suivi/ventes', show: !!S.manager }]);
     /* Livraisons : le gérant confie des missions (livrer ou récupérer) et suit ses livreurs ; le livreur voit les siennes. */
     grp('livraisons', 'Livraisons', I.truck, [
       { label: 'Mes livraisons', solo: 'Mes livraisons', href: 'livraisons', show: !S.manager && ok('livraisons') },
       { label: 'Missions en cours', href: 'livraisons', show: !!S.manager },
       { label: 'Nouvelle mission', href: 'livraisons', go: 'lvNew', show: !!S.manager },
-      { label: 'Livreurs', href: 'livraisons/livreurs', show: !!S.manager }]);
+      { label: 'Livreurs', href: 'livraisons/livreurs', show: !!S.manager },
+      { label: 'Suivi des livreurs', href: 'suivi/livraisons', show: !!S.manager }]);
     grp('devis', 'Devis', I.doc, [
       { label: 'Nouveau devis', href: 'devis/nouveau', show: ok('devis') },
       { label: 'Devis réparation', href: 'devis/reparation', show: ok('devis') },
@@ -423,12 +425,14 @@
       { label: 'Véhicules des clients', href: 'atelier/vehicules', show: ok('atelier') },
       { label: 'Main d\'œuvre', href: 'atelier/main-oeuvre', show: ok('atelier') },
       { label: 'Mécaniciens', href: 'atelier/intervenants', show: ok('atelier') },
+      { label: 'Suivi des ouvriers', href: 'suivi/atelier', show: !!S.manager },
       { label: 'Vente de services', href: 'atelier/vente', show: roleIn(['comptable']) },
       { label: 'Factures de services', href: 'atelier/factures', show: roleIn(['comptable']) }]);
     grp('stock', 'Produits', I.cube, [
       { label: 'Liste des produits', solo: 'Produits', href: 'stock', show: ok('stock') },
       { label: 'Ajouter produit', href: 'stock', go: 'addBtn', show: ok('stock') && S.owner },
-      { label: 'Ajustements', href: 'ajustements', show: ok('ajustements') }]);
+      { label: 'Ajustements', href: 'ajustements', show: ok('ajustements') },
+      { label: 'Suivi des magasiniers', href: 'suivi/stock', show: !!S.manager }]);
     /* Entrepôts : les lieux de stock (Cité Keur Gorgui, Ngayen Daour…), un par ligne. */
     grp('entrepots', 'Entrepôts', I.box, [{ label: 'Tous les entrepôts', href: 'entrepots', show: ok('entrepots'), keep: true }].concat((window.SU_SITES || []).filter(function (n) { return n && n !== 'Tous les lieux'; }).map(function (n) { return { label: n, href: 'entrepots/' + encodeURIComponent(n), show: ok('entrepots') }; })).concat([{ label: 'Ajouter ou retirer', href: 'entrepots', go: 'epSites', show: ok('entrepots') && !!OWNERS[S.email] }]));
     /* Rayons : une ligne par rayon, comme les entrepôts. */
@@ -442,6 +446,7 @@
       { label: 'Comptabilité', href: 'compta', show: ok('compta') },
       { label: 'Comptes de caisse', href: 'caisses', show: ok('caisses') },
       { label: 'Dépenses', href: 'depenses', show: ok('depenses') },
+      { label: 'Suivi du comptable', href: 'suivi/argent', show: !!S.manager },
       { label: 'Emprunts (banque)', href: 'prets/emprunts', show: !!S.owner },
       { label: 'Prêts et avances', href: 'prets/prets', show: !!S.owner },
       { label: 'Salaires', href: 'paie', show: roleIn(['patron']) || (roleIn(['comptable']) && (window.SU_OPTS || {}).payComptable === true) },
@@ -515,7 +520,7 @@
     });
   }
 
-  var TITLES = { prets: 'Emprunts et prêts', documents: 'Documents', livraisons: 'Livraisons', notes: 'Notes', accueil: 'Accueil', stock: 'Produits', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
+  var TITLES = { suivi: 'Suivi des employés', prets: 'Emprunts et prêts', documents: 'Documents', livraisons: 'Livraisons', notes: 'Notes', accueil: 'Accueil', stock: 'Produits', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
   /* Réglages de Mandiaye (Paramètres) : entreprise, paiements, boutique. Lus au démarrage et tenus à jour. */
   window.SU_SHOP = window.SU_SHOP || {}; window.SU_OPTS = window.SU_OPTS || {};
   function watchSettings() {

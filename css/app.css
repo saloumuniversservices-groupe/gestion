@@ -1902,3 +1902,14 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 @media (hover:hover) and (pointer:fine){
   .wa-list,.wa-m,.pv-in-b,.pv-in .pv-pages{scrollbar-width:auto;scrollbar-color:#24561c #e8eee4}
 }
+
+/* ===== Suivi des employés (js/suivi.js) : une carte par personne, avec sa présence, sa position et son travail. */
+.sv-c>.item{display:flex;gap:12px;align-items:center;padding:12px 14px}
+.sv-g{padding:0 12px 4px}
+.sv-k{box-shadow:none;border:1px solid var(--trait2)}
+.sv-k .v{font-size:18px;line-height:1.25;word-break:break-word}
+.sv-k .v a{color:var(--vert);font-weight:700}
+.sv-f{padding:8px 12px 12px}
+.sv-s{margin:2px 2px 10px}
+.sv-t{font-size:14px;margin:14px 0 6px}
+.sv-h{flex:none;min-width:52px}
