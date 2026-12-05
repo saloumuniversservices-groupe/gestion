@@ -22,12 +22,14 @@
   function later() { if (!saveT) saveT = setTimeout(keep, 400); }
   function page() { return (location.hash || '#/accueil').split('?')[0]; }
   function main() { return document.getElementById('main'); }
+  function area() { return document.getElementById('lay') || main(); } /* la page, avec sa case de recherche posée dans la barre du haut */
   function txt(e) { return String((e && e.textContent) || '').replace(/\s+/g, ' ').trim(); }
   function empty(x) { return !x || (!Object.keys(x.f || {}).length && !Object.keys(x.tabs || {}).length && !x.sh); }
   /* ---- Les cases ---- */
   function ctrls(root, inSheet) {
     return [].filter.call(root.querySelectorAll('input,select,textarea'), function (e) {
-      if (e.closest('[data-nogarde],#suSnap,#waDockBox,.su-garde,.pos-slots')) return false;
+      if (e.closest('[data-nogarde],#suSnap,#waDockBox,.su-garde,.pos-slots,#side')) return false;
+      if (e.tagName === 'SELECT' && e.closest('.topbar')) return false;
       if (!inSheet && e.closest('.sheet-bg')) return false;
       if (/^(hidden|file|password|button|submit|reset|image)$/i.test(e.type || '')) return false;
       return !(e.id === 'bigSearch' || e.id === 'qs' || e.autocomplete === 'one-time-code' || e.dataset.sort);
@@ -91,7 +93,7 @@
   /* ---- Garder ---- */
   function entry(p, make) { var d = load(); if (!d[p] && make) d[p] = { t: Date.now(), f: {}, tabs: {} }; return d[p]; }
   function savePage(full) {
-    var p = cur || page(), m = main(); if (!m || SKIP.test(p) || !email()) return;
+    var p = cur || page(), m = area(); if (!m || SKIP.test(p) || !email()) return;
     var x = entry(p, true); x.f = grab(m, false, full ? {} : x.f); x.title = title() || x.title; x.at = p;
     sheetOf(function (sh) { if (sh._g && !sh._fin) { sh._g.f = grab(sh, true, sh._g.f); sh._g.title = txt(sh.querySelector('.sheet-head h2, h2')) || sh._g.title; x.sh = sh._g; } });
     if (empty(x)) delete load()[p]; else x.t = Date.now();
@@ -114,8 +116,8 @@
     }
     return null;
   }
-  document.addEventListener('input', function (ev) { var t = ev.target; if (!ev.isTrusted || !t || !t.closest) return; t.setAttribute('data-gu', '1'); if (t.closest('#main,.sheet-bg')) { hideBanner(); clearTimeout(savePage.t); savePage.t = setTimeout(function () { savePage(); }, 350); } }, true);
-  document.addEventListener('change', function (ev) { var t = ev.target; if (!ev.isTrusted || !t || !t.closest) return; t.setAttribute('data-gu', '1'); if (t.closest('#main,.sheet-bg')) { clearTimeout(savePage.t); savePage.t = setTimeout(function () { savePage(); }, 350); } }, true);
+  document.addEventListener('input', function (ev) { var t = ev.target; if (!ev.isTrusted || !t || !t.closest) return; t.setAttribute('data-gu', '1'); if (t.closest('#main,.sheet-bg,.topbar')) { hideBanner(); clearTimeout(savePage.t); savePage.t = setTimeout(function () { savePage(); }, 350); } }, true);
+  document.addEventListener('change', function (ev) { var t = ev.target; if (!ev.isTrusted || !t || !t.closest) return; t.setAttribute('data-gu', '1'); if (t.closest('#main,.sheet-bg,.topbar')) { clearTimeout(savePage.t); savePage.t = setTimeout(function () { savePage(); }, 350); } }, true);
   document.addEventListener('click', function (ev) {
     if (!ev.isTrusted || !ev.target.closest) return;
     var b = ev.target.closest('button,a,[role=button],[data-id],.item,.tile,tr'), m = main(); if (!b) return;
@@ -179,7 +181,7 @@
       var m = main(); if (!m) return;
       var all = [].slice.call(m.querySelectorAll('.chips,.seg')).filter(function (c) { return !c.closest('.sheet-bg,#suSnap'); });
       Object.keys(x.tabs || {}).forEach(function (i) { if (tabsDone[i]) return; var c = all[+i]; if (!c) return; var b = [].filter.call(c.children, function (k) { return txt(k).slice(0, 40) === x.tabs[i]; })[0]; tabsDone[i] = 1; if (b && !b.classList.contains('on')) b.click(); });
-      put(m, false, x.f);
+      put(area() || m, false, x.f);
       if (n === 3 && x.sh && !opened1) {
         opened1 = true; var op = opFind(x.sh.op);
         if (op && !document.querySelector('.sheet-bg')) { opener = x.sh.op; openerT = Date.now(); pending = x.sh.f; op.click(); }
