@@ -1096,6 +1096,11 @@ async function waRoutes(req, env, url, origin) {
           { type: 'BODY', text: TACHE_TEXT, example: { body_text: [['Mandiaye', '2']] } }, { type: 'FOOTER', text: 'Saloum Automobile' }] });
         return out(r6.ok ? { ok: true, id: r6.data.id, status: r6.data.status } : { error: err(r6) }, r6.ok ? 200 : 502, origin);
       }
+      if (b.which === 'etape') {
+        const r8 = await g(f.waba.id + '/message_templates', 'POST', { name: 'etape_vehicule', language: 'fr', category: 'UTILITY', components: [
+          { type: 'BODY', text: ETAPE_TEXT, example: { body_text: [['Moussa Diop', 'DK-1234-A', 'Diagnostic fait']] } }, { type: 'FOOTER', text: 'Saloum Automobile' }] });
+        return out(r8.ok ? { ok: true, id: r8.data.id, status: r8.data.status } : { error: err(r8) }, r8.ok ? 200 : 502, origin);
+      }
       if (b.which === 'info') {
         const r5 = await g(f.waba.id + '/message_templates', 'POST', { name: 'nouvelle_info', language: 'fr', category: 'UTILITY', components: [
           { type: 'BODY', text: INFO_TEXT, example: { body_text: [['Moussa Diop', 'DK-1234-A']] } },
@@ -1789,6 +1794,7 @@ async function contestCheck(env, m, n, phoneId, C, covered) {
 }
 /* Étapes annoncées au client (« Véhicule prêt » a déjà son propre message). */
 const AI_TELL = { reception: 'Réception du véhicule', diagnostic: 'Diagnostic fait', pieces: 'Pièces prêtes', travaux: 'Travaux faits', controle: 'Contrôle final fait' };
+const ETAPE_TEXT = 'Bonjour {{1}},\nSuivi de votre véhicule {{2}} à l\'atelier : {{3}}.\nPour toute question sur votre véhicule, répondez à ce message.';
 const INFO_TEXT = 'Bonjour {{1}},\nNous avons une nouvelle information sur votre véhicule {{2}}.\nRépondez simplement à ce message et nous vous donnons tous les détails.';
 async function aiStepGo(env, id, step, queued) {
   if (!env.GCP_SA || !env.ANTHROPIC_KEY) return { ok: true, skip: 'clé' };
@@ -1812,10 +1818,13 @@ async function aiStepGo(env, id, step, queued) {
   /* Plus de 24 heures : WhatsApp exige un message accepté par Meta. Un seul, toujours le même ; dès que le client répond, l'assistant lui explique tout. */
   if (c.tplAt && now - c.tplAt < 20 * 3600e3) return { ok: true, skip: 'déjà prévenu aujourd\'hui' };
   const name = String([R.firstName, R.lastName].filter(Boolean).join(' ') || R.clientName || '').slice(0, 60) || 'cher client';
-  const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to: n, type: 'template', template: { name: 'nouvelle_info', language: { code: 'fr' }, components: [{ type: 'body', parameters: [name, R.plate || car].map(t => ({ type: 'text', text: String(t) })) }] } }) });
-  const d = await r.json().catch(() => ({}));
+  /* Le message dit l'étape directement (« Diagnostic fait ») : c'est une information de service, moins chère chez Meta que l'ancien
+     « nouvelle information » (classé marketing). Tant que Meta n'a pas validé le nouveau modèle, l'ancien part : aucun client n'est oublié. */
+  const send = (tname, params) => fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to: n, type: 'template', template: { name: tname, language: { code: 'fr' }, components: [{ type: 'body', parameters: params.map(t => ({ type: 'text', text: String(t) })) }] } }) });
+  let P = [name, R.plate || car, AI_TELL[step] || 'Nouvelle étape validée'], text = ETAPE_TEXT, r = await send('etape_vehicule', P), d = await r.json().catch(() => ({}));
+  if (!r.ok && (+(d.error && d.error.code) === 132001 || +(d.error && d.error.code) === 132000 || +(d.error && d.error.code) === 132015 || /template/i.test(String(d.error && d.error.message || '')))) { P = [name, R.plate || car]; text = INFO_TEXT; r = await send('nouvelle_info', P); d = await r.json().catch(() => ({})); }
   if (!r.ok) return { ok: true, skip: (d.error && (d.error.error_user_msg || d.error.message)) || 'refusé par Meta' };
-  await waNote(env, { k: 'out', id: (d.messages && d.messages[0] && d.messages[0].id) || '', to: n, text: fill(INFO_TEXT, [name, R.plate || car]), by: 'assistant', tpl: 'info', t: Math.floor(now / 1000) });
+  await waNote(env, { k: 'out', id: (d.messages && d.messages[0] && d.messages[0].id) || '', to: n, text: fill(text, P), by: 'assistant', tpl: 'info', t: Math.floor(now / 1000) });
   c.tplAt = now; c.phoneId = phoneId; await aiSave(env, n, c);
   return { ok: true, sent: true, tpl: true };
 }
