@@ -92,10 +92,10 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '482'; window.SU_V = APP_V;
+  var APP_V = '483'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
-     Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
+     Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
   var upTo = null, upT0 = Date.now(), upTouch = Date.now();
   ['touchstart', 'pointerdown', 'keydown', 'wheel'].forEach(function (ev) { window.addEventListener(ev, function () { upTouch = Date.now(); }, { passive: true, capture: true }); });
   function upGo() {
@@ -473,19 +473,21 @@
   function refreshMenu() { var mn = document.getElementById('menu'); if (!mn) return; var h = menuHTML(); if (mn._h === h) return; mn._h = h; mn.innerHTML = h; mn.querySelectorAll('.mg').forEach(function (g) { g.querySelector('.mg-b').style.maxHeight = g.classList.contains('open') ? 'none' : '0'; }); }
   /* Les rayons (familles des pièces), un par ligne dans le menu « Rayons ». */
   function setFams(list) { var m = {}; (list || []).forEach(function (p) { if (p.family && !p.hasVariants) m[p.family] = 1; }); var f = Object.keys(m).sort(function (x, y) { return x.localeCompare(y, 'fr'); }); if (JSON.stringify(f) === JSON.stringify(window.SU_FAMS || [])) return; window.SU_FAMS = f; refreshMenu(); }
+  var menuPick = null;
   function menuHTML() {
     var path = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0], all = [], best = null;
     var M = menus(); M.forEach(function (x) { (x.items || [x]).forEach(function (y) { if (!y.go) all.push(y); }); });
     all.forEach(function (y) { if ((path === y.href || path.indexOf(y.href + '/') === 0) && (!best || y.href.length > best.href.length)) best = y; });
-    var last = ''; try { last = localStorage.getItem('su_grp') || ''; } catch (e) {}
+    /* Le menu suit toujours la page (demande du propriétaire, 05/12/2026) : seule la rubrique de la page ouverte est dépliée, les autres sont fermées.
+       Une rubrique dépliée à la main reste ouverte tant qu'on est sur la même page (menuPick) ; dès qu'on ouvre une page, tout revient à zéro. */
+    var pk = menuPick && menuPick.p === path ? menuPick : null;
     var link = function (y, sub) {
       return '<a href="#/' + y.href + '"' + (y.go ? ' data-go="' + y.go + '"' : '') + ' data-label="' + esc(y.label.toLowerCase()) + '" class="' + (sub ? 'mi-sub' : '') + (y === best ? ' on' : '') + '">' + (sub ? '' : y.ico) + '<span>' + y.label + '</span>' +
         (y.count ? '<span class="count" id="' + y.count + '" hidden></span>' : '') + '</a>';
     };
-    var inGrp = M.some(function (g) { return g.items && g.items.indexOf(best) >= 0; });
     var html = M.map(function (x) {
       if (!x.items) return link(x);
-      var open = inGrp ? x.items.indexOf(best) >= 0 : last === x.grp;
+      var open = pk ? pk.g === x.grp : x.items.indexOf(best) >= 0;
       return '<div class="mg' + (open ? ' open' : '') + '" data-g="' + x.grp + '"><button type="button" class="mg-h' + (x.items.indexOf(best) >= 0 ? ' has' : '') + '" aria-expanded="' + open + '">' + x.ico + '<span>' + x.label + '</span>' + CHEV + '</button>' +
         '<div class="mg-b">' + x.items.map(function (y) { return link(y, true); }).join('') + '</div></div>';
     }).join('');
@@ -500,13 +502,13 @@
       if (h) {
         var g = h.parentNode, on = !g.classList.contains('open');
         menu.querySelectorAll('.mg.open').forEach(function (o) { if (o !== g) { var b = o.querySelector('.mg-b'); b.style.maxHeight = b.scrollHeight + 'px'; b.offsetHeight; setH(o, false); } });
-        setH(g, on); try { localStorage.setItem('su_grp', on ? g.dataset.g : ''); } catch (er) {}
+        setH(g, on); menuPick = { p: (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0], g: on ? g.dataset.g : '' };
         /* Une rubrique longue (Rayons, Entrepôts…) : le menu descend tout seul pour la montrer ; on peut ensuite le faire défiler. */
         if (on) setTimeout(function () { var sd = document.getElementById('side'); if (!sd) return; var r = g.getBoundingClientRect(), rs = sd.getBoundingClientRect(); if (r.bottom > rs.bottom) sd.scrollBy({ top: Math.min(r.bottom - rs.bottom + 12, r.top - rs.top - 8), behavior: 'smooth' }); }, 260);
         return;
       }
       var a = e.target.closest('a'); if (!a) return;
-      var g2 = a.closest('.mg'); try { localStorage.setItem('su_grp', g2 ? g2.dataset.g : ''); } catch (er) {}
+      menuPick = null;
       if (a.dataset.go) try { sessionStorage.setItem('su_do', a.dataset.go); } catch (er) {}
       openMenu(false);
       if (a.getAttribute('href') === location.hash) { e.preventDefault(); route(); }
@@ -576,9 +578,10 @@
     try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {}); } catch (e) {}
     watchSettings();
     if (OWNERS[S.email] || S.ro) setTimeout(function () { if (window.SU_ECH) window.SU_ECH.watch(); }, 2500);
-    /* On rouvre le logiciel : on revient sur la page et à la hauteur où on l'avait laissé (si c'était il y a moins de 12 heures). */
-    if (!location.hash) { var LS = null; try { LS = JSON.parse(localStorage.getItem('su_last') || 'null'); } catch (e) {}
-      if (LS && LS.h && /^#\/[a-z]/.test(LS.h) && Date.now() - (LS.t || 0) < 12 * 3600e3) { reopen = LS; history.replaceState(null, '', LS.h); } else location.hash = '#/accueil'; }
+    /* On rouvre le logiciel après l'avoir fermé : tout repart de zéro, sur le tableau de bord, tout en haut, menu refermé (demande du propriétaire, 05/12/2026).
+       Une mise à jour ou un rechargement garde la page (son adresse reste). Le Retour garde toujours la hauteur (restorePos). */
+    if (!location.hash) location.hash = '#/accueil';
+    try { localStorage.removeItem('su_last'); localStorage.removeItem('su_grp'); } catch (e) {}
     window.onhashchange = route;
     window.addEventListener('online', banner); window.addEventListener('offline', banner);
     document.addEventListener('keydown', function (e) {
@@ -674,6 +677,8 @@
       var nh = sd.querySelector('.side-head'), diff = headH && nh ? nh.offsetHeight - headH : 0;
       sd.scrollTop = Math.max(0, sideTop + (sideTop > 0 ? diff : 0));
       if (!oldSide) { var act = sd.querySelector('.menu a.on'); if (act) { var r = act.getBoundingClientRect(), b = sd.getBoundingClientRect(); if (r.top < b.top || r.bottom > b.bottom) act.scrollIntoView({ block: 'nearest' }); } }
+      /* Le menu suit la page : si la page ouverte n'est pas visible dans le menu, il se déplace juste assez pour la montrer (sans toucher à la hauteur de la page). */
+      else { var ac2 = sd.querySelector('.menu a.on') || sd.querySelector('.menu .mg-h.has'); if (ac2) { var r2 = ac2.getBoundingClientRect(), b2 = sd.getBoundingClientRect(), tp = b2.top + (nh && getComputedStyle(nh).position === 'sticky' ? nh.offsetHeight : 0); if (r2.height && r2.top < tp) sd.scrollTop -= tp - r2.top + 8; else if (r2.height && r2.bottom > b2.bottom) sd.scrollTop += r2.bottom - b2.bottom + 8; } }
       /* Le haut du menu grandit sur le tableau de bord : on décale d'autant pour que les rubriques ne bougent pas sous le doigt. */
       if (nh && window.ResizeObserver) { var lastH = nh.offsetHeight; new ResizeObserver(function () { var h = nh.offsetHeight; if (h !== lastH) { if (sd.scrollTop > 0) sd.scrollTop += h - lastH; lastH = h; } }).observe(nh); }
       sd.addEventListener('scroll', function () { try { sessionStorage.setItem('su_side', sd.scrollTop); } catch (e) {} }, { passive: true });
@@ -841,13 +846,11 @@
   /* Pendant qu'on est sur une page, elle se redessine souvent (nouvelles données, filtre, fenêtre fermée…).
      On retient la hauteur choisie par la personne ; si la page la perd toute seule (sans qu'on ait touché l'écran),
      on la remet aussitôt. Et on note la page et la hauteur pour la prochaine ouverture du logiciel. */
-  var reopen = null, lastTouch = 0, holdY = 0, holdKey = '', holdT = 0, lastSave = 0;
+  var lastTouch = 0, holdY = 0, holdKey = '', holdT = 0;
   ['touchstart', 'touchmove', 'wheel', 'mousedown', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { lastTouch = Date.now(); }, { passive: true, capture: true }); });
-  function noteLast() { try { localStorage.setItem('su_last', JSON.stringify({ h: location.hash, y: holdKey === curKey ? holdY : scrollNow(), t: Date.now() })); } catch (e) {} }
   function onScrollHold() {
     if (restoreT || document.body.style.position === 'fixed') return;
     if (Date.now() - lastTouch < 3000 || !holdKey) { holdY = scrollNow(); holdKey = curKey; }
-    if (Date.now() - lastSave > 700) { lastSave = Date.now(); noteLast(); }
   }
   window.addEventListener('scroll', onScrollHold, { passive: true });
   document.addEventListener('scroll', function (e) { if (e.target && e.target.classList && e.target.classList.contains('content')) onScrollHold(); }, { passive: true, capture: true });
@@ -891,7 +894,7 @@
   });
   function route() {
     route.at = Date.now();
-    savePos(); snapPage(); onDead = false;
+    savePos(); snapPage(); onDead = false; menuPick = null;
     while (OV.length) { var ov = OV.pop(); try { ov.close(true); } catch (x) {} }
     var kh = keyHere(); curKey = kh.k;
     clearViewSubs();
@@ -914,8 +917,6 @@
     clearInterval(restoreT); restoreT = 0; window.scrollTo(0, 0);
     holdKey = curKey; holdY = kh.back ? (POS[kh.k] || 0) : 0;
     if (kh.back) restorePos(POS[kh.k], kh.k);
-    else if (reopen && reopen.h === location.hash && reopen.y > 0) { holdY = reopen.y; restorePos(reopen.y); }
-    reopen = null; noteLast();
     /* 5. Plus de « Chargement… » sans fin : au bout de 12 secondes, on propose de réessayer. */
     clearTimeout(route.wd); var rk = curKey;
     route.wd = setTimeout(function () {

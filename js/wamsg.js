@@ -117,7 +117,8 @@
     document.body.classList.remove('wa-dk', 'wa-fold');
     var lay = document.getElementById('lay'), f = false; try { f = localStorage.getItem('su_fold') === '1'; } catch (e) {}
     if (lay) lay.classList.toggle('fold', f);
-    try { sessionStorage.removeItem('su_wa_dock'); } catch (e) {}
+    /* WhatsApp fermé : tout revient à zéro (discussion, recherche, filtre de date, document). */
+    try { sessionStorage.removeItem('su_wa_dock'); sessionStorage.removeItem('su_df_wamsg'); } catch (e) {}
   }
   var authHook = false;
   window.SU_VIEWS.wamsg = function () {
@@ -163,7 +164,7 @@
       /* Si on se déconnecte, WhatsApp se ferme avec le logiciel. */
       if (!authHook && window.firebase && firebase.auth) { authHook = true; firebase.auth().onAuthStateChanged(function (u) { if (!u) dockClose(); }); }
     } else { if (dockBox()) dockClose(); a.shell('clients', html0); }
-    { var ex = document.getElementById('waExit'); if (ex) { if (dock) { ex.title = 'Fermer WhatsApp'; ex.setAttribute('aria-label', 'Fermer WhatsApp'); } ex.onclick = function () { if (dock) return dockClose(); if (a.S.nav > 1) history.back(); else location.hash = '#/accueil'; }; } }
+    { var ex = document.getElementById('waExit'); if (ex) { if (dock) { ex.title = 'Fermer WhatsApp'; ex.setAttribute('aria-label', 'Fermer WhatsApp'); } ex.onclick = function () { if (dock) return dockClose(); try { sessionStorage.removeItem('su_df_wamsg'); } catch (e) {} if (a.S.nav > 1) history.back(); else location.hash = '#/accueil'; }; } }
     var names = {}, data = null, failed = '', canReply = allowed(), canSend = !!a.S.manager;
     var tab = 'tout', shown = 150, cur = '', q = '', dues = {}, drafts = {}, unk = {}, blocked = {};
     /* Inconnus : ceux qui écrivent sans être clients, ni du personnel, et à qui l'entreprise n'a pas écrit en premier. Le gérant seul les voit. */

@@ -4,7 +4,12 @@
   Le mécanisme est central, dans `js/app.js` : `savePos()` + `snapPage()` en quittant une page, `restorePos(y, clé)` au Retour
   (photo `#suSnap` affichée à la même hauteur pendant le rechargement), et arrêt immédiat dès qu'on touche l'écran.
   Ne jamais l'enlever ni le contourner. Une nouvelle page doit passer par `shell()` / `route()` pour en profiter.
-  Aussi : `holdCheck()` remet la hauteur si la page se redessine toute seule, et `su_last` rouvre le logiciel sur la même page et la même hauteur.
+  Aussi : `holdCheck()` remet la hauteur si la page se redessine toute seule.
+- **Tout repart de zéro, sauf au Retour** (demande du propriétaire, 05/12/2026, qui remplace l'ancien `su_last`) :
+  une page ouverte par le menu commence tout en haut ; le Retour remet où l'on était (règle ci-dessus) ;
+  quand on ferme le logiciel puis qu'on le rouvre, il repart du tableau de bord, tout en haut (`if (!location.hash) …` dans `app.js`).
+  Le menu suit toujours la page : seule la rubrique de la page ouverte est dépliée (`menuPick` dans `menuHTML()`), les autres sont fermées.
+  WhatsApp fermé puis rouvert repart de la liste (discussion, recherche, filtre de date et PDF fermés).
   `outils/verif-ecran.js` le vérifie à chaque envoi (GitHub Actions) : il doit rester vert.
 - Sur téléphone, un lien du menu doit ouvrir sa page (ne pas revenir au tableau de bord) : garde `ovHash` dans `popstate`.
 - **Résistant et fluide** (demande du propriétaire, à protéger pour toujours), dans `js/app.js` :
