@@ -124,7 +124,7 @@
     var b = ev.target.closest('button,a,[role=button],[data-id],.item,.tile,tr'), m = main(); if (!b) return;
     var sh = b.closest('.sheet-bg>.sheet');
     if (sh) { if (FIN.test(txt(b))) { sh._fin = true; setTimeout(function () { if (document.contains(sh)) sh._fin = false; }, 4000); } return; }
-    if (!m || !m.contains(b) || b.closest('.su-garde')) { opener = null; return; }
+    if (!m || !m.contains(b) || b.closest('.su-garde,[data-nogarde]')) { opener = null; return; }
     /* Un onglet de la page : on le retient. */
     var tb = b.closest('.chips>*,.seg>*');
     if (tb && !(b.tagName === 'A' && /^#/.test(b.getAttribute('href') || '')) && !SKIP.test(page())) {
@@ -191,41 +191,64 @@
       if (++n > 9) clearInterval(t);
     }, 300);
   }
-  /* ---- Tableau de bord : « Travail en cours » ---- */
-  function home() {
-    var m = main(), hm = m && m.querySelector('.home'); if (!hm || page() !== '#/accueil' || document.getElementById('suEnCours')) return;
-    var a = A(), esc = a.esc, rows = [], d = load(), now = Date.now();
-    Object.keys(d).forEach(function (p) {
-      var x = d[p]; if (p === '#/accueil' || !(x.sh || said(x.f))) return;
-      rows.push({ t: x.t, h: p, n: x.title || p.slice(2), w: what(x) });
-    });
+  /* ---- Tableau de bord : « Travail en cours » ----
+     Gérant : la boîte verte des alertes est partagée en deux, Alertes à gauche, Travail en cours à droite (demande du propriétaire, 05/12/2026).
+     Les autres (sans boîte d'alertes) : une carte en haut du tableau de bord. */
+  function rows() {
+    var a = A(), out = [], d = load(), now = Date.now();
+    Object.keys(d).forEach(function (p) { var x = d[p]; if (p === '#/accueil' || !(x.sh || said(x.f))) return; out.push({ t: x.t, h: p, n: x.title || p.slice(2), w: what(x), del: 1 }); });
     try {
       var o = JSON.parse(localStorage.getItem('su_pos_' + email()) || 'null');
       ((o && o.s) || []).forEach(function (s, i) {
         var full = s && ((s.cart && s.cart.length) || (s.client && (s.client.name || s.client.phone))); if (!full) return;
         var tot = (s.cart || []).reduce(function (z, it) { return z + Math.round(it.qty * it.price); }, 0);
-        rows.push({ t: s.since || now, h: '#/caisse', slot: i, n: 'Nouvelle vente · comptoir ' + (i + 1), w: [(s.client && s.client.name) || '', (s.cart || []).length ? (s.cart.length + ' article' + (s.cart.length > 1 ? 's' : '')) : '', tot ? a.fmt(tot) + ' F' : ''].filter(Boolean).join(' · ') });
+        out.push({ t: s.since || now, h: '#/caisse', slot: i, n: 'Nouvelle vente · comptoir ' + (i + 1), w: [(s.client && s.client.name) || '', (s.cart || []).length ? (s.cart.length + ' article' + (s.cart.length > 1 ? 's' : '')) : '', tot ? a.fmt(tot) + ' F' : ''].filter(Boolean).join(' · ') });
       });
     } catch (e) {}
     try {
       var fi = JSON.parse(localStorage.getItem('su_fiche_' + email()) || 'null');
-      if (fi && fi.f && now - fi.at <= KEEP) { var fv = fi.f; rows.push({ t: fi.at, h: '#/atelier/fiche', n: 'Fiche de réception', w: [fv.nC, fv.nT || fv.nP].filter(Boolean).join(' · ') || 'commencée' }); }
+      if (fi && fi.f && now - fi.at <= KEEP) { var fv = fi.f; out.push({ t: fi.at, h: '#/atelier/fiche', n: 'Fiche de réception', w: [fv.nC, fv.nT || fv.nP].filter(Boolean).join(' · ') || 'commencée' }); }
     } catch (e) {}
-    if (!rows.length) return;
-    rows.sort(function (x, y) { return y.t - x.t; });
-    var box = document.createElement('div'); box.id = 'suEnCours'; box.className = 'card su-encours';
-    box.innerHTML = '<div class="sg-h"><b>Travail en cours</b><span class="pill">' + rows.length + '</span></div>' + rows.map(function (r, i) {
-      return '<div class="sg-r"><a href="' + esc(r.h) + '" data-sgo="' + i + '" data-noic><b>' + esc(r.n) + '</b><small>' + esc(r.w) + ' · ' + ago(r.t) + '</small></a>' + (r.slot == null && r.h !== '#/atelier/fiche' ? '<button type="button" class="sg-x" data-sgx="' + esc(r.h) + '" data-noic>Effacer</button>' : '') + '</div>';
+    return out.sort(function (x, y) { return y.t - x.t; });
+  }
+  function rowsHTML(list) {
+    var esc = A().esc;
+    return list.map(function (r, i) {
+      return '<div class="sg-r"><a href="' + esc(r.h) + '" data-sgo="' + i + '" data-noic><b>' + esc(r.n) + '</b><small>' + esc(r.w) + ' · ' + ago(r.t) + '</small></a>' + (r.del ? '<button type="button" class="sg-x" data-sgx="' + esc(r.h) + '" data-noic>Effacer</button>' : '') + '</div>';
     }).join('');
-    hm.insertBefore(box, hm.firstChild);
+  }
+  function rowsClick(box, list, done) {
     box.addEventListener('click', function (ev) {
       var x = ev.target.closest('[data-sgx]');
-      if (x) { ev.preventDefault(); delete load()[x.dataset.sgx]; keep(); x.parentNode.remove(); if (!box.querySelector('.sg-r')) box.remove(); return; }
-      var g = ev.target.closest('[data-sgo]'); if (!g) return; var r = rows[+g.dataset.sgo];
+      if (x) { ev.preventDefault(); delete load()[x.dataset.sgx]; keep(); x.parentNode.remove(); if (done) done(); return; }
+      var g = ev.target.closest('[data-sgo]'); if (!g) return; var r = list[+g.dataset.sgo];
       try { sessionStorage.setItem('su_garde_go', r.h); if (r.slot != null) sessionStorage.setItem('su_slot_go', String(r.slot)); } catch (e) {}
+      if (done) { ev.preventDefault(); done(true); location.hash = r.h; }
     });
+  }
+  /* La moitié droite de la boîte des alertes (appelée par js/tableau.js). */
+  function tcBtn() {
+    var I = A().I, l = rows(), n = l.length;
+    return '<button type="button" class="db-alb su-tcb' + (n ? '' : ' calm') + '" id="suTcB" data-nogarde data-noic><span class="db-alb-i">' + (I.clock || I.list || '') + '</span><span class="db-alb-t"><b>' + n + '</b><span>En cours</span><small>' + (n ? A().esc(l[0].n) : 'Rien en attente') + '</small></span></button>';
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('#suTcB'); if (!b) return;
+    var list = rows(), a = A();
+    a.sheet('<h2>Travail en cours</h2>' + (list.length ? '<div class="su-encours sg-in">' + rowsHTML(list) + '</div>' : '<div class="empty">Rien en attente : tout est terminé.</div>'), function (el, close) {
+      var box = el.querySelector('.sg-in'); if (!box) return;
+      rowsClick(box, list, function (go) { if (go) { close(); return; } var c = document.getElementById('suTcB'); if (c) c.outerHTML = tcBtn(); if (!box.querySelector('.sg-r')) close(); });
+    });
+  });
+  function home() {
+    var m = main(), hm = m && m.querySelector('.home'); if (!hm || page() !== '#/accueil' || document.getElementById('suEnCours')) return;
+    if (document.getElementById('suTcB') || document.getElementById('tbd')) return; /* gérant : c'est dans la boîte des alertes */
+    var list = rows(); if (!list.length) return;
+    var box = document.createElement('div'); box.id = 'suEnCours'; box.className = 'card su-encours';
+    box.innerHTML = '<div class="sg-h"><b>Travail en cours</b><span class="pill">' + list.length + '</span></div>' + rowsHTML(list);
+    hm.insertBefore(box, hm.firstChild);
+    rowsClick(box, list, null);
   }
   window.addEventListener('pagehide', function () { savePage(); keep(); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) { savePage(); keep(); } });
-  window.SU_GARDE = { leave: leave, arrive: arrive, opened: opened, closed: closed };
+  window.SU_GARDE = { leave: leave, arrive: arrive, opened: opened, closed: closed, tcBtn: tcBtn };
 })();

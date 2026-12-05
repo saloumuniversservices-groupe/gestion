@@ -11,7 +11,8 @@
   quand on ferme la fenêtre (Fermer, Retour) ou par « Recommencer ». En revenant, le rappel « Vous étiez en train de faire : … » (`.su-garde`).
   `route()` appelle `SU_GARDE.leave()` puis `arrive()`, `sheet()` appelle `opened()` et `closed()`. Les 5 comptoirs de Nouvelle vente et la fiche de
   réception ont leur propre garde (aussi 7 jours) ; ils sont dans la liste. Une case qui ne doit pas être gardée : `data-nogarde`.
-- **Le logiciel rouvert repart du tableau de bord** (`if (!location.hash) …` dans `app.js`), avec en haut « Travail en cours » (`#suEnCours`) :
+- **Le logiciel rouvert repart du tableau de bord** (`if (!location.hash) …` dans `app.js`), avec « Travail en cours » : pour le gérant, la boîte verte des alertes est partagée en deux, Alertes à gauche et Travail en cours à droite
+  (`.db-al2`, `SU_GARDE.tcBtn()`, liste dans une fenêtre) ; pour les autres, une carte en haut (`#suEnCours`) :
   tout ce qui a été laissé en route, chaque ligne ramène à sa page. Une page ouverte par le menu commence tout en haut ; le Retour remet où l'on était.
   Le menu suit toujours la page : seule la rubrique de la page ouverte est dépliée (`menuPick` dans `menuHTML()`), les autres sont fermées.
   WhatsApp fermé puis rouvert repart de la liste (discussion, recherche, filtre de date et PDF fermés).
