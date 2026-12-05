@@ -117,7 +117,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '514'; window.SU_V = APP_V;
+  var APP_V = '515'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -963,7 +963,9 @@
       if (!I[k]) continue;
       if (k === 'plus') tn.nodeValue = tn.nodeValue.replace(/^\s*\+\s*/, '');
       tmp = document.createElement('span'); tmp.innerHTML = I[k].replace('<svg ', '<svg class="bi" ');
-      tn.parentNode.insertBefore(tmp.firstChild, tn);
+      /* Onglet ou choix sur plusieurs lignes : l'icône reste sur la ligne du mot (la touche ne grandit pas). */
+      if (soft && tn.parentNode === b && b.children.length) { tmp.className = 'bi-w'; b.insertBefore(tmp, tn); tmp.appendChild(tn); }
+      else tn.parentNode.insertBefore(tmp.firstChild, tn);
     }
   }
   function holdCheck() {
