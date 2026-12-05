@@ -138,6 +138,8 @@
               /* Le paiement gardé reste au jour de la vente (pas à aujourd'hui) dans les comptes d'argent. */
               if (pref) { var t0 = a.toDate ? a.toDate(s.at) : null, today = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()); if (!t0 && /^\d{4}-\d{2}-\d{2}$/.test(s.day || '')) t0 = new Date(s.day + 'T12:00:00Z'); if (t0 && s.day !== today) pref.update({ at: firebase.firestore.Timestamp.fromDate(t0) }).catch(function () {}); }
               if (ck.length >= 11 && up.client.name && window.SU_SAVECLIENT) window.SU_SAVECLIENT(db, ck, { name: up.client.name, phone: up.client.phone });
+              /* Le nom corrigé ici suit le client partout (autres factures, réparations, devis, rendez-vous). */
+              if (ck.length >= 11 && up.client.name && up.client.name !== (cl.name || '') && window.SU_CLIENTS && window.SU_CLIENTS.spread) window.SU_CLIENTS.spread(ck, up.client.name, '');
               a.toast(conv > 0 ? 'Facture modifiée : il reste ' + a.fmt(K.ttc - conv) + ' F à payer' : 'Facture modifiée'); close(); if (after) after();
             }).catch(function (e) { busy = false; btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
           };

@@ -311,10 +311,12 @@
       '<div class="card list" style="margin-top:6px">' + (s.items || []).map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name || '') + '<div class="small muted">' + esc([i.ref, a.fmt(i.qty) + ' × ' + F(i.price)].filter(Boolean).join(' · ')) + '</div></span><b>' + F(i.qty * i.price) + '</b></div>'; }).join('') +
       '<div class="item"><b class="grow">Total</b><b style="font-size:18px">' + F(s.total) + '</b></div><div class="item"><span class="grow">Paiement</span><span>' + esc(PAYL[s.pay] || s.pay || '') + '</span></div></div><div id="fsP"></div>' +
       (s.clientKey ? '<a class="btn ghost full" id="fsC" href="#/clients/' + encodeURIComponent(s.clientKey) + '">Voir la fiche du client</a>' : '') +
+      (s.clientKey && window.SU_CLIENTS && window.SU_CLIENTS.editKey && (a.S.owner || a.can(['comptable'])) ? '<button class="btn ghost full" id="fsM">Modifier le client</button>' : '') +
       ((s.edits || []).length ? '<div class="small muted" style="margin-top:6px">Modifiée ' + s.edits.length + ' fois · dernière : ' + esc(s.edits[s.edits.length - 1].byName || '') + ' (' + esc(s.edits[s.edits.length - 1].why || '') + ')</div>' : '') +
       (window.SU_FACTEDIT && window.SU_FACTEDIT.can() && s.id && s.status !== 'annulee' && !/^saau-/.test(s.id) ? '<button class="btn ghost full" id="fsE">Modifier la facture</button>' : ''),
       function (el, close) {
         var c = el.querySelector('#fsC'); if (c) c.addEventListener('click', close);
+        var mc = el.querySelector('#fsM'); if (mc) mc.onclick = function () { close(); window.SU_CLIENTS.editKey(s.clientKey, { name: cl.name, phone: cl.phone }); };
         var e = el.querySelector('#fsE'); if (e) e.onclick = function () { close(); window.SU_FACTEDIT.editSale(s); };
         /* Facture à crédit : ce qui est déjà payé, ce qui reste, et la touche « Le client a payé » (demande du propriétaire, 05/12/2026) :
            on note un paiement, entier ou en partie, sans passer par « Modifier la facture ». C'est le même encaissement que sur la fiche du client. */

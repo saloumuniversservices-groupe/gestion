@@ -625,7 +625,7 @@
           if (!isNew) {
             var b0 = a.db.batch(); b0.update(a.db.collection('repairs').doc(r.id), up); if (pk.length >= 2) b0.set(a.db.collection('vehicles').doc(pk), veh, { merge: true });
             b0.set(a.db.collection('jobs').doc(r.id), jobOf(Object.assign({}, r, up)), { merge: true });
-            return b0.commit().then(function () { a.log('atelier', a.myName() + ' a modifié ' + r.no); done(r.id); }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+            return b0.commit().then(function () { a.log('atelier', a.myName() + ' a modifié ' + r.no); if (up.clientKey.length >= 11 && cn && cn !== (r.clientName || '') && window.SU_CLIENTS && window.SU_CLIENTS.spread) window.SU_CLIENTS.spread(up.clientKey, cn, ''); done(r.id); }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
           }
           window.SU_NEXTNO('OR-', 'or-' + new Date().getFullYear()).then(function (no) {
             var d = Object.assign(up, { no: no, status: 'attente', flow: 1, steps: { accueil: { at: Date.now(), by: a.S.email, byName: a.myName() } }, parts: [], labor: WL.slice(), company: up.company || 'SA', createdAt: Date.now(), by: a.S.email, byName: a.myName(), history: [{ st: 'attente', at: Date.now(), by: a.S.email }] });
@@ -1733,6 +1733,7 @@
           var btn = this; btn.disabled = true;
           var w = edit ? a.db.collection('appointments').doc(x.id).update(d) : a.db.collection('appointments').add(Object.assign(d, { by: a.S.email, createdAt: Date.now() }));
           w.then(function (ref) {
+            if (edit && d.clientKey && String(d.clientKey).length >= 11 && d.clientName && d.clientName !== (x.clientName || '') && window.SU_CLIENTS && window.SU_CLIENTS.spread) window.SU_CLIENTS.spread(d.clientKey, d.clientName, '');
             var rid = edit ? x.id : (ref && ref.id);
             a.log('atelier', a.myName() + (d.status === 'prevu' ? ' a fixé un rendez-vous le ' + fr(d.date) + ' pour ' : ' a mis sur la liste d\'attente ') + c);
             var wa = keyOf(d.phone);

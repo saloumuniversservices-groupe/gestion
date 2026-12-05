@@ -178,7 +178,7 @@
           b.disabled = true;
           var p = PK.save().then(function () { return d ? a.db.collection('quotes').doc(d.id).update(data).then(function () { if (TR) a.log('vente', a.myName() + ' a modifié le devis ' + d.no + ' : ' + a.fmt(Math.round(+d.total || 0)) + ' F → ' + a.fmt(data.total) + ' F' + (why ? ' · ' + why : '')); return d.id; }) :
             window.SU_NEXTNO('D', 'devis-' + new Date().getFullYear()).then(function (no) { return a.db.collection('quotes').add(Object.assign(data, { no: no, status: 'attente', by: a.S.email, byName: a.myName(), at: a.TS() })).then(function (r) { a.log('devis', a.myName() + ' a fait le devis ' + no + ' · ' + a.fmt(data.total) + ' F'); return r.id; }); }); });
-          p.then(function (id) { close(); location.hash = '#/devis/' + id; }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+          p.then(function (id) { if (d && ck.length >= 11 && data.client.name && data.client.name !== ((d.client || {}).name || '') && window.SU_CLIENTS.spread) window.SU_CLIENTS.spread(ck, data.client.name, ''); close(); location.hash = '#/devis/' + id; }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
   }

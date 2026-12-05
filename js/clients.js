@@ -574,6 +574,29 @@
      Changer le numéro (ou en donner un à un client de l'ancien logiciel) : la fiche passe au nouveau numéro et l'ancienne fiche
      lui est réunie, comme pour les doublons. Rien n'est effacé : factures, dettes, paiements et véhicules suivent le client,
      et les rappels partent au nouveau numéro (le relais suit les fiches réunies). */
+  /* Une correction du client s'applique partout où il figure (demande du propriétaire, 05/12/2026) : factures, réparations, devis,
+     rendez-vous, véhicules. `keys` : toutes les fiches de la même personne (numéro d'avant, doublons réunis). Le numéro n'est recopié que s'il est donné.
+     Chaque rubrique s'écrit à part : un refus dans l'une ne bloque pas les autres. */
+  function spread(key, name, phone, more) {
+    var a = A(), db = a.db, CL = LC.cl || {}, m = mainOf(CL, key) || key; name = String(name || '').trim(); if (!key || !name) return Promise.resolve(0);
+    var keys = [key, m].concat(more || []).concat(Object.keys(CL).filter(function (k) { return mainOf(CL, k) === m; })).filter(function (k, i, l) { return k && l.indexOf(k) === i; }), n = 0;
+    var same = function (x, y) { return keyOf(x) === keyOf(y); };
+    var run = function (col, up) { return Promise.all(keys.map(function (k) { return db.collection(col).where('clientKey', '==', k).get().then(function (q) {
+      var ops = []; q.forEach(function (d) { var u = up(d.data()); if (u) ops.push([d.ref, u]); }); var jobs = [];
+      for (var i = 0; i < ops.length; i += 400) (function (part) { var b = db.batch(); part.forEach(function (o) { b.update(o[0], o[1]); }); jobs.push(b.commit().then(function () { n += part.length; }, function () {})); })(ops.slice(i, i + 400));
+      return Promise.all(jobs); }, function () {}); })); };
+    var sub = function (x) { var c = x.client || {}, u = {}; if (c.name !== name) u['client.name'] = name; if (phone && !same(c.phone, phone)) u['client.phone'] = phone; return Object.keys(u).length ? u : null; };
+    var flat = function (x) { var u = {}; if (x.clientName !== name) u.clientName = name; if (phone && !same(x.phone, phone)) u.phone = phone; return Object.keys(u).length ? u : null; };
+    return Promise.all([run('sales', sub), run('quotes', sub), run('repairs', flat), run('appointments', flat), run('vehicles', flat)]).then(function () { return n; }, function () { return n; });
+  }
+  /* « Modifier le client » depuis n'importe quelle page (facture, réparation…) : la même fenêtre que sur la fiche du client. */
+  function editKey(key, fb) {
+    var a = A(); key = String(key || ''); fb = fb || {}; if (!key) return a.toast('Ce client n\'a pas encore de fiche : ajoutez son téléphone');
+    var go = function () { var CL = LC.cl || {}, m = mainOf(CL, key) || key, c = CL[m] || CL[key]; if (!c) return a.toast('Fiche du client introuvable');
+      editClient(Object.assign({}, c, { key: m, full: c.name || '', name: personOf(c) || fb.name || '', phone: c.phone || prettyPhone(m) })); };
+    if (LC.cl && LC.cl[key]) return go();
+    var done = false, un = a.live('clients').onSnapshot(function (q) { if (done) return; done = true; var cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); LC.cl = cl; setTimeout(function () { try { if (un) un(); } catch (e) {} }, 0); go(); }, function () { a.toast('Lecture impossible'); });
+  }
   function editClient(c, focusTel) {
     var a = A(), esc = a.esc, isNew = !c, dupAsk = ''; c = c || {};
     var anc = !isNew && /^ancien-/.test(c.key || ''), cur = isNew ? '' : waOf(c.key, c), okNum = isNew || canEdit();
@@ -612,7 +635,7 @@
             /* Une fiche réunie (doublons) garde le nom de la personne à part : il suit la correction, sinon l'ancien nom resterait affiché. */
             if (c.person) base.person = n;
             btn.disabled = true;
-            return col.doc(c.key).set(base, { merge: true }).then(function () { close(); a.toast('Client enregistré'); }).catch(fail);
+            return col.doc(c.key).set(base, { merge: true }).then(function () { close(); a.toast('Client enregistré'); spread(c.key, n, '').then(function (k) { if (k) a.toast('Client corrigé partout : ' + k + ' document' + (k > 1 ? 's' : '') + ' mis à jour'); }); }).catch(fail);
           }
           /* 3. Nouveau numéro : la fiche passe à ce numéro, et les fiches d'avant lui sont réunies. */
           if (nk.length < 11) return a.toast('Écrivez un numéro à 9 chiffres (ex. 77 123 45 67)');
@@ -639,6 +662,7 @@
           bt.commit().then(function () {
             close(); a.toast(cur ? 'Numéro changé : les rappels iront au nouveau numéro' : 'Numéro enregistré : ce client entre dans les rappels');
             a.log('client', a.myName() + (cur ? ' a changé le numéro de ' + n + ' : ' + prettyPhone(cur) + ' → ' + prettyPhone(nk) : ' a ajouté le numéro de ' + n + ' : ' + prettyPhone(nk)) + (tgt && !same ? ' (fiches réunies)' : ''));
+            spread(nk, n, prettyPhone(nk), others);
           }).catch(fail);
         };
       });
@@ -758,5 +782,5 @@
         var dl = el.querySelector('#exDel'); if (dl) dl.onclick = function () { dl.disabled = true; save({ relanceUntil: 0, relanceEvery: 0, relanceNote: '' }, 'exception de relance enlevée'); };
       });
   }
-  window.SU_CLIENTS = { relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
+  window.SU_CLIENTS = { relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
 })();

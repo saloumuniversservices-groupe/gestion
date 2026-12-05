@@ -115,6 +115,10 @@ Un commit = une version.
   factures, paiements, véhicules et historique restent sur leurs fiches et se lisent avec `mainOf()` ; le relais suit `mergedInto`,
   donc les rappels partent au nouveau numéro. Toute page qui regroupe par client doit passer par `mainOf()`.
   Quand seul le nom est corrigé, le nom d'origine reste dans `oldName` (la voiture y est écrite). L'ancien champ `waPhone` est encore lu.
+- **Le client se corrige partout d'un seul geste** (demande du propriétaire, 05/12/2026) : `spread()` dans `js/clients.js` (`SU_CLIENTS.spread(clé, nom, numéro)`)
+  recopie le nom (et le numéro quand il change) sur ses factures, devis, réparations, rendez-vous et véhicules (`clientKey`). Elle est appelée par
+  `editClient()`, par « Modifier la facture », par la fiche de la réparation, le devis et le rendez-vous quand le nom change. `SU_CLIENTS.editKey(clé)`
+  ouvre « Modifier le client » depuis n'importe quelle page (touche sur la fiche d'une facture). Toute nouvelle page qui modifie un client appelle `spread()`.
 - Liste des clients : lignes discrètes avec de petits liens (`chip()` : numéro, véhicules, factures, « depuis »). Le nombre de factures se
   calcule d'une seule façon, dans la liste et dans la fiche : `histCount()` (ancien logiciel) + factures du nouveau logiciel non annulées.
 - Fiches de réception et de sortie de l'atelier (demande du propriétaire, 05/12/2026) : la signature n'est jamais obligatoire ;
