@@ -109,6 +109,9 @@ Un commit = une version.
   Un nouveau champ ou une nouvelle collection demande presque toujours de modifier les règles aussi, sinon l'écriture est refusée.
 - Rôles (`SU_ROLES` dans `config.js`) : `direction`, `vendeur`, `ouvrier`, `atelier`, `magasinier`, `comptable`, `agro`.
   La liste des propriétaires (`SU_OWNERS`) doit être la même dans `config.js`, dans les règles Firestore (`isOwner()`) et dans `outils/saloum-envoi.js`.
+- Clients de l'ancien logiciel sans téléphone : leur fiche s'appelle `ancien-…` (souvent moins de 11 caractères, ce n'est pas un numéro).
+  Leur numéro WhatsApp est dans `waPhone` (ajouté par le gérant ou le comptable avec « Modifier » ou « Ajouter le numéro » dans la liste des clients) ;
+  dès qu'il est là, le client entre dans les rappels. Quand le nom est corrigé, le nom d'origine reste dans `oldName` (la voiture y est écrite).
 - Prix d'achat dans `productsPrivate` (jamais visibles du vendeur ni du magasinier).
   Les mouvements de stock (`stockMoves`) et le journal ne sont jamais modifiés ni effacés.
 - Le dépôt est public, et GitHub Pages publie tous ses fichiers : n'y mettez aucun mot de passe ni aucune clé secrète.

@@ -1913,3 +1913,8 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .sv-s{margin:2px 2px 10px}
 .sv-t{font-size:14px;margin:14px 0 6px}
 .sv-h{flex:none;min-width:52px}
+
+/* Clients : « Modifier » et « Ajouter le numéro » dans chaque ligne de la liste (v489) */
+.cl-ed{display:inline-block;margin:-6px 0 -6px 4px;padding:6px 8px;font-size:13px;font-weight:600;color:var(--vert);cursor:pointer;border-radius:8px;white-space:nowrap}
+.cl-ed:hover,.cl-ed:focus-visible{background:var(--vert-clair);outline:0}
+.cl-ed.add{margin:0 0 0 6px;padding:3px 10px;background:var(--vert-clair);color:var(--vert-fonce)}

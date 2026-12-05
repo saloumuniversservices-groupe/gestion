@@ -8,7 +8,14 @@
   function A() { return window.SU; }
   function keyOf(phone) { var d = String(phone || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
   function prettyPhone(k) { var d = String(k || ''); if (d.indexOf('ancien-') === 0) return 'pas de téléphone'; if (d.indexOf('221') === 0 && d.length === 12) d = d.slice(3); return d.replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4'); }
+  /* Le numéro WhatsApp d'une fiche : le sien, ou celui que le gérant a ajouté sur un client de l'ancien logiciel (waPhone).
+     Vide = pas de numéro : ce client ne reçoit pas les rappels (même règle que le relais). */
+  function waOf(k, c) { k = String(k || ''); if (!(/^ancien-/.test(k) || k.length < 11)) return k; var w = keyOf(c && c.waPhone); return /^221\d{9}$/.test(w) ? w : ''; }
+  /* À qui est déjà ce numéro (une autre fiche) ? Pour prévenir avant d'enregistrer un chiffre mal tapé. */
+  function whoHas(w, me) { var cl = LC.cl || {}, ks = Object.keys(cl), i, x; for (i = 0; i < ks.length; i++) { x = ks[i]; if (x !== me && mainOf(cl, x) !== me && (x === w || keyOf(cl[x].waPhone) === w)) return personOf(cl[x]) || cl[x].name || 'un autre client'; } return ''; }
   var canPay = function () { return A().can(['vendeur', 'comptable', 'magasinier', 'agro', 'atelier']); };
+  /* Modifier une fiche client : le gérant, les propriétaires et le comptable (même règle que la base de données). */
+  var canEdit = function () { return A().can(['comptable', 'factures']); };
   var canReturn = function () { return A().can(['vendeur', 'magasinier', 'agro']); };
 
   /* Charge ventes à crédit + paiements + retours et calcule ce que chaque vente doit encore. */
@@ -202,10 +209,13 @@
   }
   function personKey(p) { return String(p || '').toUpperCase().replace(/\b(MR|MME|MLLE|M|DR|DOCTEUR|EL|HADJI|EL HADJI)\b\.?/g, ' ').replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim(); }
   function personOf(c) { return (c && (c.person || parseName(c.name).person)) || (c && c.name) || ''; }
+  /* La voiture écrite dans le nom d'une fiche. Quand le nom a été corrigé avec « Modifier », le nom de l'ancien logiciel
+     est gardé dans oldName : la voiture reste affichée et rien n'est perdu. */
+  function carOfDoc(c) { return parseName(c && c.name).car || (c && c.oldName ? parseName(c.oldName).car : null); }
   /* Les voitures d'un client : celles écrites dans le nom de ses fiches, et celles enregistrées à l'atelier. */
   function carsOf(docs, vehs) {
     var out = [], seen = {};
-    docs.forEach(function (c) { var p = parseName(c.name).car; if (p) { var k = p.plate ? p.plate.replace(/\s/g, '') : p.desc; if (!seen[k]) { seen[k] = 1; out.push(p); } } });
+    docs.forEach(function (c) { var p = carOfDoc(c); if (p) { var k = p.plate ? p.plate.replace(/\s/g, '') : p.desc; if (!seen[k]) { seen[k] = 1; out.push(p); } } });
     (vehs || []).forEach(function (v) { var k = String(v.plate || v.id).replace(/[^A-Z0-9]/gi, '').toUpperCase(); if (!seen[k]) { seen[k] = 1; out.push({ plate: v.plate || v.id, desc: [v.brand, v.model].filter(Boolean).join(' '), id: v.id }); } else out.forEach(function (o) { if (o.plate && o.plate.replace(/\s/g, '') === k) o.id = v.id; }); });
     return out;
   }
@@ -216,7 +226,7 @@
     var keys = Object.keys(cl).filter(function (k) { return !cl[k].mergedInto; }), par = {}, find = function (x) { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
     keys.forEach(function (k) { par[k] = k; });
     var by = {};
-    keys.forEach(function (k) { var c = cl[k], pk = personKey(personOf(c)), car = parseName(c.name).car; if (pk.length >= 4) (by['p:' + pk] = by['p:' + pk] || []).push(k); if (car && car.plate) (by['v:' + car.plate] = by['v:' + car.plate] || []).push(k); });
+    keys.forEach(function (k) { var c = cl[k], pk = personKey(personOf(c)), car = carOfDoc(c); if (pk.length >= 4) (by['p:' + pk] = by['p:' + pk] || []).push(k); if (car && car.plate) (by['v:' + car.plate] = by['v:' + car.plate] || []).push(k); });
     Object.keys(by).forEach(function (b) { var l = by[b]; for (var i = 1; i < l.length; i++) { var x = find(l[0]), y = find(l[i]); if (x !== y) par[y] = x; } });
     var grp = {}; keys.forEach(function (k) { (grp[find(k)] = grp[find(k)] || []).push(k); });
     return Object.keys(grp).map(function (r) { return grp[r]; }).filter(function (g) {
@@ -239,7 +249,7 @@
       '<div class="row" style="gap:8px">' + (a.S.owner ? '<a class="btn warn" id="cDup" href="#/clients/doublons" hidden></a>' : '') + (canPay() ? '<a class="btn ghost" href="#/clients/relance">Relancer en série</a><button class="btn" id="cAdd">' + 'Nouveau client</button>' : '') + '</div></div>' +
       '<div class="grid4" id="cK"></div>' +
       '<label class="search">' + a.I.search + '<input id="cq" type="search" placeholder="Nom ou téléphone" aria-label="Chercher un client" value="' + esc(st.q) + '"></label>' +
-      '<div class="chips" id="cF">' + [['tous', 'Tous'], ['doivent', 'Me doivent'], ['retard', 'En retard (+30 jours)']].map(function (c) { return '<button class="chip' + (st.f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="chips" id="cF">' + [['tous', 'Tous'], ['doivent', 'Me doivent'], ['retard', 'En retard (+30 jours)'], ['sansnum', 'Sans numéro']].map(function (c) { return '<button class="chip' + (st.f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       '<div class="card list" id="cList"><div class="empty">Chargement…</div></div><div id="cMore"></div></div>');
     /* On garde les données de la dernière visite : au Retour, la liste s'affiche tout de suite à l'endroit où on l'avait laissée. */
     var cl = LC.cl || {}, debts = LC.debts || null, vehs = LC.vehs || [];
@@ -247,7 +257,9 @@
       var el = document.getElementById('cList'); if (!el || !debts) return;
       var map = {}, docsOf = {};
       Object.keys(cl).forEach(function (k) { var m = mainOf(cl, k); (docsOf[m] = docsOf[m] || []).push(cl[k]); });
-      Object.keys(cl).forEach(function (k) { if (mainOf(cl, k) !== k) return; map[k] = { key: k, name: personOf(cl[k]), phone: cl[k].phone, due: 0, late: 0, n: 0, cars: carsOf(docsOf[k] || [], vehs.filter(function (v) { return v.clientKey && mainOf(cl, v.clientKey) === k; })), raw: (docsOf[k] || []).map(function (c) { return c.name; }).join(' ') }; });
+      /* Le relais note ses rappels au numéro WhatsApp ajouté sur un ancien client : cette fiche sans nom n'est pas un autre client. */
+      var stub = {}; Object.keys(cl).forEach(function (k) { var w = /^ancien-/.test(k) ? keyOf(cl[k].waPhone) : ''; if (w && cl[w] && !cl[w].name && !cl[w].lastName) stub[w] = 1; });
+      Object.keys(cl).forEach(function (k) { if (mainOf(cl, k) !== k || stub[k]) return; map[k] = { key: k, name: personOf(cl[k]), phone: cl[k].phone, due: 0, late: 0, n: 0, cars: carsOf(docsOf[k] || [], vehs.filter(function (v) { return v.clientKey && mainOf(cl, v.clientKey) === k; })), raw: (docsOf[k] || []).map(function (c) { return c.name + (c.oldName ? ' ' + c.oldName : ''); }).join(' ') }; });
       debts.sales.forEach(function (s) {
         if (s.status === 'annulee') return;
         var k = s.clientKey || keyOf(s.client && s.client.phone); if (!k) return; k = mainOf(cl, k);
@@ -256,10 +268,15 @@
       });
       Object.keys(map).forEach(function (k) { map[k].adv = (docsOf[k] || []).reduce(function (t, c) { return t + advOf(c); }, 0); });
       var all = Object.keys(map).map(function (k) { return map[k]; });
+      /* Sans numéro WhatsApp : pas de rappel possible. Même compte que le relais (clients qui doivent, sans numéro). */
+      all.forEach(function (m) { m.wa = waOf(m.key, cl[m.key]); });
+      var noNum = all.filter(function (m) { return !m.wa && m.due > 0; }), noNumDue = noNum.reduce(function (t, m) { return t + m.due; }, 0), canEd = canEdit();
       var totalDue = all.reduce(function (t, m) { return t + m.due; }, 0), totalLate = all.reduce(function (t, m) { return t + m.late; }, 0), totalAdv = all.reduce(function (t, m) { return t + (m.adv || 0); }, 0);
       document.getElementById('cK').innerHTML =
         '<div class="card kpi"><div class="t">Les clients me doivent</div><div class="v warn">' + a.fmt(totalDue) + ' F</div><div class="small muted">' + all.filter(function (m) { return m.due > 0; }).length + ' client(s)' + (totalAdv > 0.5 ? ' · avances ' + a.fmt(Math.round(totalAdv)) + ' F · net ' + a.fmt(Math.round(totalDue - totalAdv)) + ' F' : '') + '</div></div>' +
-        '<div class="card kpi"><div class="t">En retard (+30 jours)</div><div class="v' + (totalLate ? ' warn' : ' ok') + '">' + a.fmt(totalLate) + ' F</div><div class="small muted">à relancer</div></div>';
+        '<div class="card kpi"><div class="t">En retard (+30 jours)</div><div class="v' + (totalLate ? ' warn' : ' ok') + '">' + a.fmt(totalLate) + ' F</div><div class="small muted">à relancer</div></div>' +
+        (noNum.length ? '<div class="card kpi" id="cNoNum" role="button" tabindex="0" style="cursor:pointer"><div class="t">Sans numéro WhatsApp</div><div class="v warn">' + a.fmt(Math.round(noNumDue)) + ' F</div><div class="small muted">' + noNum.length + ' client(s) sans rappel · voir la liste</div></div>' : '');
+      var nb = document.getElementById('cNoNum'); if (nb) nb.onclick = function () { var c = document.querySelector('#cF [data-f="sansnum"]'); if (c) c.click(); };
       var q = st.q.trim().toLowerCase(), QR = window.SU_FIND && window.SU_FIND.qDate ? window.SU_FIND.qDate(q) : null; if (QR) q = ''; var qd = q.replace(/\D/g, '');
       /* Filtre par date : le client a acheté, payé ou été ajouté pendant la période choisie. */
       var dOk = window.SU_FIND && window.SU_FIND.dateOk, datesOf = function (m) { var l = (m.sd || []).slice(); (docsOf[m.key] || []).forEach(function (c) { l.push(c.createdAt, c.updatedAt); (c.hist || []).forEach(function (h) { l.push(h.d); }); }); return l; };
@@ -267,12 +284,15 @@
         if (dOk && !dOk('clients', datesOf(m), QR)) return false;
         if (st.f === 'doivent' && !(m.due > 0)) return false;
         if (st.f === 'retard' && !(m.late > 0)) return false;
+        if (st.f === 'sansnum' && m.wa) return false;
         var on = function (f) { return !cpf || cpf.on(f); };
-        return !q || (on('nom') && (String(m.name || '').toLowerCase().indexOf(q) >= 0 || String(m.raw || '').toLowerCase().indexOf(q) >= 0)) || (on('veh') && (m.cars || []).some(function (c) { return (c.plate + ' ' + c.desc).toLowerCase().indexOf(q) >= 0; })) || (on('tel') && qd.length >= 3 && m.key.indexOf(qd) >= 0);
+        return !q || (on('nom') && (String(m.name || '').toLowerCase().indexOf(q) >= 0 || String(m.raw || '').toLowerCase().indexOf(q) >= 0)) || (on('veh') && (m.cars || []).some(function (c) { return (c.plate + ' ' + c.desc).toLowerCase().indexOf(q) >= 0; })) || (on('tel') && qd.length >= 3 && (m.key.indexOf(qd) >= 0 || (m.wa || '').indexOf(qd) >= 0));
       }).sort(function (x, y) { return y.due - x.due || String(x.name || '').localeCompare(String(y.name || ''), 'fr'); });
       document.getElementById('cCount').textContent = all.length + ' client' + (all.length > 1 ? 's' : '');
       el.innerHTML = rows.length ? rows.slice(0, st.shown).map(function (m) {
-        return '<a class="item" href="#/clients/' + m.key + '"><span class="avatar">' + esc(String(m.name || '?').slice(0, 2).toUpperCase()) + '</span><div class="grow"><b class="ellipsis" style="display:block">' + esc(m.name || 'Sans nom') + '</b><span class="small muted">' + esc(prettyPhone(m.key)) + '</span>' + ((m.cars || []).length ? '<div class="cl-cars">' + m.cars.slice(0, 4).map(function (c) { return '<span>' + (c.plate ? '<b class="plate">' + esc(c.plate) + '</b> ' : '') + esc(c.desc || '') + '</span>'; }).join('') + (m.cars.length > 4 ? '<span>+' + (m.cars.length - 4) + '</span>' : '') + '</div>' : '') + '</div>' +
+        return '<a class="item" href="#/clients/' + m.key + '"><span class="avatar">' + esc(String(m.name || '?').slice(0, 2).toUpperCase()) + '</span><div class="grow"><b class="ellipsis" style="display:block">' + esc(m.name || 'Sans nom') + '</b><span class="small muted">' + esc(prettyPhone(m.wa || m.key)) + '</span>' +
+          /* Modifier la fiche sans quitter la liste ; « Ajouter le numéro » pour un client de l'ancien logiciel sans téléphone. */
+          (canEd ? '<span class="cl-ed' + (m.wa ? '' : ' add') + '" role="button" tabindex="0" data-ed="' + esc(m.key) + '" data-n="' + esc(m.name || '') + '">' + (m.wa ? 'Modifier' : 'Ajouter le numéro') + '</span>' : '') + ((m.cars || []).length ? '<div class="cl-cars">' + m.cars.slice(0, 4).map(function (c) { return '<span>' + (c.plate ? '<b class="plate">' + esc(c.plate) + '</b> ' : '') + esc(c.desc || '') + '</span>'; }).join('') + (m.cars.length > 4 ? '<span>+' + (m.cars.length - 4) + '</span>' : '') + '</div>' : '') + '</div>' +
           (m.due - (m.adv || 0) > 0.5 ? '<span class="badge ' + (m.late ? 'out' : 'warn') + '">doit ' + a.fmt(Math.round(m.due - (m.adv || 0))) + ' F</span>' : (m.adv || 0) - m.due > 0.5 ? '<span class="badge">avance ' + a.fmt(Math.round(m.adv - m.due)) + ' F</span>' : '<span class="badge grey">à jour</span>') + '</a>';
       }).join('') : '<div class="empty">' + (all.length ? 'Aucun client pour ce choix.' : 'Aucun client pour le moment. Ils s\'ajoutent tout seuls avec les ventes à crédit, ou avec « Nouveau client ».') + '</div>';
       var mo = document.getElementById('cMore'); if (mo) { mo.innerHTML = rows.length > st.shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + a.fmt(rows.length - st.shown) + ' restants)</button>' : ''; var mb = document.getElementById('moreBtn'); if (mb) mb.onclick = function () { st.shown += 100; draw(); }; }
@@ -283,6 +303,9 @@
     cpf = window.SU_FIND ? window.SU_FIND.pageFilter('cq', 'clients', [['tout', 'Tout'], ['nom', 'Nom', 'Nom ou prénom du client'], ['tel', 'Téléphone', 'Numéro de téléphone'], ['veh', 'Véhicule', 'Matricule ou modèle du véhicule']], function () { st.shown = 100; draw(); }) : null;
     document.getElementById('cF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; st.f = b.dataset.f; st.shown = 100; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var ad = document.getElementById('cAdd'); if (ad) ad.onclick = function () { editClient(null); };
+    /* « Modifier » ou « Ajouter le numéro » dans une ligne : la fenêtre s'ouvre sur la liste, la fiche ne s'ouvre pas. */
+    var edRow = function (e) { var b = e.target && e.target.closest && e.target.closest('[data-ed]'); if (!b) return; e.preventDefault(); var k = b.dataset.ed, c = cl[k] || {}; editClient(Object.assign({}, c, { key: k, full: c.name || '', name: personOf(c) || b.dataset.n || '', phone: c.phone || prettyPhone(k) }), b.classList.contains('add')); };
+    var cL = document.getElementById('cList'); cL.onclick = edRow; cL.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') edRow(e); };
     if (LC.cl && LC.debts) draw();
     /* Fluidité : plusieurs mises à jour qui arrivent ensemble = un seul dessin ; rien n'est recalculé si les données n'ont pas changé. */
     var dT = 0, drawSoon = function () { if (!dT) dT = setTimeout(function () { dT = 0; draw(); }, 40); };
@@ -322,7 +345,7 @@
       el.innerHTML = G.length ? G.slice(0, 80).map(function (g, gi) {
         g = g.slice().sort(function (x, y) { return (real(y) - real(x)) || ((cl[y].histN || 0) - (cl[x].histN || 0)); });
         return '<div class="card" data-g="' + gi + '"><div class="card-h"><span>' + esc(personOf(cl[g[0]])) + '</span><span class="muted small">' + g.length + ' fiches</span></div><div class="list">' + g.map(function (k, i) {
-          var c = cl[k], car = parseName(c.name).car;
+          var c = cl[k], car = carOfDoc(c);
           return '<label class="item" style="gap:10px;align-items:flex-start"><input type="checkbox" data-k="' + esc(k) + '" checked style="margin-top:3px"><div class="grow"><b>' + esc(c.name) + '</b><div class="small muted">' + esc(real(k) ? prettyPhone(k) : 'sans téléphone') + (car ? ' · ' + esc([car.plate, car.desc].filter(Boolean).join(' ')) : '') + (c.histN ? ' · ' + c.histN + ' facture(s), ' + a.fmt(c.histTotal || 0) + ' F' : '') + '</div></div><span class="small"><input type="radio" name="main' + gi + '" value="' + esc(k) + '"' + (i === 0 ? ' checked' : '') + '> principale</span></label>';
         }).join('') + '</div><div class="row" style="gap:8px;padding:10px 14px;flex-wrap:wrap"><button class="btn sm" data-merge="' + gi + '">Fusionner : même client</button><button class="btn sm ghost" data-diff="' + gi + '">Ce sont des personnes différentes</button></div></div>';
       }).join('') + (G.length > 80 ? '<div class="note small">… et ' + (G.length - 80) + ' autre(s) groupe(s) : ils apparaîtront ensuite.</div>' : '') : '<div class="card"><div class="empty">Aucun doublon à vérifier.</div></div>';
@@ -362,7 +385,7 @@
       var coOne = open.length && open.every(function (s) { return (s.company || 'SA') === (open[0].company || 'SA'); }) ? (open[0].company || 'SA') : ''; /* sans société notée = Saloum Automobile, comme partout */
       var msg = a.payMessage(due, open.map(function (s) { return s.no; }).join(', '), name, null, coOne);
       el.innerHTML = '<a href="#/clients" class="small">‹ Clients</a>' +
-        '<div class="head"><div><h1 style="font-size:22px">' + esc(name) + '</h1><div class="muted small">' + esc([prettyPhone(key), info && info.email, info && info.address].filter(Boolean).join(' · ')) + (info && info.note ? ' · ' + esc(info.note) : '') + '</div></div><div class="row">' +
+        '<div class="head"><div><h1 style="font-size:22px">' + esc(name) + '</h1><div class="muted small">' + esc([prettyPhone(waOf(key, info) || key), info && info.email, info && info.address].filter(Boolean).join(' · ')) + (info && info.note ? ' · ' + esc(info.note) : '') + '</div></div><div class="row">' +
         (due > 0 && !(info && info.relanceStop) ? '<button class="btn sm wa" id="cRel">Relancer</button>' : due > 0 ? '' : '<a class="btn sm wa" href="#/wamsg">Messages</a>') +
         (due > 0 ? '<button class="btn sm ghost" data-paylink data-co="' + esc(coOne) + '" data-amount="' + due + '" data-ref="' + esc(open.map(function (s) { return s.no; }).join(', ').slice(0, 60)) + '" data-name="' + esc(name) + '" data-phone="' + esc(key) + '">Lien de paiement</button>' : '') +
         (canPay() ? '<button class="btn sm ghost" id="cEd">Modifier</button>' : '') + '</div></div>' +
@@ -433,7 +456,7 @@
         O.month('sales', ym).then(function (l) { var r = find(l); return r || O.month('sales', prev(ym)).then(find); })
           .then(function (r) { if (r) O.sheet('sales', r); else a.toast('Détail de cette facture introuvable'); }).catch(function () { a.toast('Détail réservé au gérant'); });
       }; });
-      var e = el.querySelector('#cEd'); if (e) e.onclick = function () { editClient(Object.assign({}, info || {}, { key: key, name: name, phone: (info && info.phone) || prettyPhone(key) })); };
+      var e = el.querySelector('#cEd'); if (e) e.onclick = function () { editClient(Object.assign({}, info || {}, { key: key, full: (info && info.name) || '', name: name, phone: (info && info.phone) || prettyPhone(key) })); };
       var av = el.querySelector('#cVAdd'); if (av) av.onclick = function () { vehSheet(key, name, (info && info.phone) || prettyPhone(key)); };
       var p = el.querySelector('#cPay'); if (p) p.onclick = function () { paySheet(key, name, open); };
       /* Relancer : le rappel part du numéro de l'entreprise (par le logiciel). */
@@ -500,27 +523,37 @@
     watchDebts(function (d) { debts = d; draw(); });
   }
 
-  function editClient(c) {
-    var a = A(), esc = a.esc, isNew = !c; c = c || {};
+  function editClient(c, focusTel) {
+    var a = A(), esc = a.esc, isNew = !c, dupAsk = ''; c = c || {};
     /* Client de l'ancien logiciel sans téléphone : on peut ajouter son numéro WhatsApp, il entre alors dans les relances. */
     var anc = !isNew && /^ancien-/.test(c.key || '');
     a.sheet('<h2>' + (isNew ? 'Nouveau client' : 'Modifier le client') + '</h2>' + (anc ? '<div class="note">Ce client vient de l\'ancien logiciel sans téléphone. Écrivez son numéro WhatsApp : les rappels et le relevé de compte lui seront envoyés.</div>' : '') +
       '<div class="grid2f"><label class="field"><span>Nom *</span><input class="input" id="kN" maxlength="60" style="text-transform:uppercase" value="' + esc(c.lastName || (c.firstName ? '' : c.name) || '') + '"></label>' +
       '<label class="field"><span>Prénom</span><input class="input" id="kF" maxlength="40" value="' + esc(c.firstName || '') + '"></label></div>' +
       '<label class="field"><span>Adresse</span><input class="input" id="kA" maxlength="120" value="' + esc(c.address || '') + '"></label>' +
-      '<div class="grid2f"><label class="field"><span>Téléphone *</span><input class="input" id="kP" type="tel" inputmode="tel" maxlength="25" value="' + esc(anc ? (c.waPhone ? prettyPhone(c.waPhone) : '') : (c.phone || '')) + '"' + (isNew || anc ? '' : ' disabled') + '></label>' +
+      '<div class="grid2f"><label class="field"><span>' + (anc ? 'Numéro WhatsApp' : 'Téléphone *') + '</span><input class="input" id="kP" type="tel" inputmode="tel" maxlength="25" value="' + esc(anc ? (c.waPhone ? prettyPhone(c.waPhone) : '') : (c.phone || '')) + '"' + (isNew || anc ? '' : ' disabled') + '></label>' +
       '<label class="field"><span>E-mail</span><input class="input" id="kE" type="email" maxlength="80" value="' + esc(c.email || '') + '"></label></div>' +
       '<label class="field"><span>Note (remarque)</span><input class="input" id="kT" maxlength="200" value="' + esc(c.note || '') + '"></label>' +
-      '<button class="btn full" id="kGo">Enregistrer</button>',
+      '<div class="note" id="kW" hidden></div><button class="btn full" id="kGo">Enregistrer</button>',
       function (el, close) {
+        if (focusTel) setTimeout(function () { var i = el.querySelector('#kP'); if (i) { try { i.focus(); } catch (e) {} } }, 250);
         el.querySelector('#kGo').onclick = function () {
           var ln = el.querySelector('#kN').value.trim().toUpperCase(), fn = el.querySelector('#kF').value.trim(), n = [ln, fn].filter(Boolean).join(' '), ph = el.querySelector('#kP').value.trim(), k = isNew ? keyOf(ph) : c.key, em = el.querySelector('#kE').value.trim();
           if (ln.length < 2) return a.toast('Écrivez le nom');
-          if (!k || k.length < 11) return a.toast('Écrivez un téléphone valable');
+          /* Un client de l'ancien logiciel n'a pas de téléphone dans sa fiche (« ancien-123 ») : on ne lui demande pas, sinon sa fiche ne pouvait jamais être modifiée. */
+          if (!k || (!anc && k.length < 11)) return a.toast('Écrivez un téléphone valable');
           if (anc && ph && !/^221\d{9}$/.test(keyOf(ph))) return a.toast('Écrivez un numéro du Sénégal à 9 chiffres (ex. 77 123 45 67)');
           if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return a.toast('E-mail incorrect (ou laissez vide)');
-          a.db.collection('clients').doc(k).set({ name: n, lastName: ln, firstName: fn, address: el.querySelector('#kA').value.trim(), email: em, phone: isNew || anc ? ph : (c.phone || ph), waPhone: anc ? keyOf(ph) : (c.waPhone || ''), note: el.querySelector('#kT').value.trim(), updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true })
-            .then(function () { close(); a.toast('Client enregistré'); if (isNew) location.hash = '#/clients/' + k; }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+          /* Nouveau numéro WhatsApp d'un ancien client : s'il est déjà sur une autre fiche, on prévient une fois (un chiffre mal tapé enverrait le rappel à une autre personne). */
+          var wp = anc ? keyOf(ph) : '', added = !!wp && wp !== keyOf(c.waPhone);
+          if (added && dupAsk !== wp) { var o = whoHas(wp, k); if (o) { dupAsk = wp; var w = el.querySelector('#kW'); w.hidden = false; w.textContent = 'Attention : ce numéro est déjà celui de ' + o + '. Si c\'est bien la même personne, appuyez encore sur Enregistrer. Sinon, corrigez le numéro.'; return; } }
+          var data = { name: n, lastName: ln, firstName: fn, address: el.querySelector('#kA').value.trim(), email: em, phone: isNew || anc ? ph : (c.phone || ph), waPhone: anc ? keyOf(ph) : (c.waPhone || ''), note: el.querySelector('#kT').value.trim(), updatedAt: Date.now(), updatedBy: a.S.email };
+          /* Le nom de l'ancien logiciel portait la voiture (« DIOP X4 AA 552 MZ ») : il est gardé dans oldName, la voiture reste affichée. */
+          if (!isNew && c.full && !c.oldName && c.full !== n && parseName(c.full).car) data.oldName = c.full;
+          /* Une fiche réunie (doublons) garde le nom de la personne à part : il suit la correction, sinon l'ancien nom resterait affiché. */
+          if (!isNew && c.person) data.person = n;
+          a.db.collection('clients').doc(k).set(data, { merge: true })
+            .then(function () { close(); a.toast(added ? 'Numéro enregistré : ce client entre dans les rappels' : 'Client enregistré'); if (added) a.log('client', a.myName() + ' a ajouté le numéro WhatsApp de ' + n + ' (' + prettyPhone(wp) + ') : il entre dans les rappels'); if (isNew) location.hash = '#/clients/' + k; }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
   }
