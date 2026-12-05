@@ -2094,11 +2094,11 @@ body.db-rp-on .db-rw:has(>.db-rp:not([hidden])),body.db-al-on .db-alw{z-index:80
 .db-alw .db-alp.db-alp-side .db-alp-h{display:flex;position:sticky;top:0;z-index:2;background:linear-gradient(120deg,#173d12,#24561c 60%,#2f7326);border-bottom:3px solid #d6322c}
 }
 /* 4 ventes en même temps (v525) : un onglet par client, comme 4 comptoirs. */
-.pos-slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:2px 0 4px}
+.pos-slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:2px 0 4px}
 .pos-slot{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:0;padding:6px 9px;border:1.5px dashed #b9cdb3;border-radius:10px;background:#fff;color:var(--vert-fonce);font:inherit;cursor:pointer;text-align:left}
 .pos-slot b{font-size:12.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pos-slot small{font-size:11px;opacity:.8}
 .pos-slot.full{border-style:solid;border-color:var(--vert)}
 .pos-slot.on{background:var(--vert);border-color:var(--vert);color:#fff}
 .pos-dot{position:absolute;top:-4px;right:-4px;width:11px;height:11px;border-radius:50%;background:var(--rouge);border:2px solid #fff}
-@media (max-width:520px){.pos-slots{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.pos-slots{grid-template-columns:repeat(3,minmax(0,1fr))}}

@@ -11,12 +11,12 @@
 
   function A() { return window.SU; }
   function S() { return window.SU_STOCK; }
-  /* ---------- 4 ventes ouvertes en même temps (demande du propriétaire, 05/12/2026) ----------
+  /* ---------- 5 ventes ouvertes en même temps (4 au début, 5 à sa demande) (demande du propriétaire, 05/12/2026) ----------
      Comme 4 comptoirs : chaque onglet garde son client, son panier, sa société, sa boutique. Un client réfléchit ? On sert le suivant,
      sa vente reste intacte. Gardé sur l'appareil (localStorage), même si le logiciel se ferme. Le stock ne bouge qu'à l'encaissement. */
-  var NSLOT = 4, SLOTS = null, CUR = 0, slotInit = null, slotMute = false; /* slotMute : on vide l'écran sans toucher à la vente gardée */
+  var NSLOT = 5, SLOTS = null, CUR = 0, slotInit = null, slotMute = false; /* slotMute : on vide l'écran sans toucher à la vente gardée */
   function slotKey() { var a = A(); return 'su_pos_' + ((a && a.S && a.S.email) || 'x'); }
-  function slotsLoad() { if (SLOTS) return; try { var o = JSON.parse(localStorage.getItem(slotKey()) || 'null'); if (o && o.s && o.s.length === NSLOT) { SLOTS = o.s; CUR = Math.min(NSLOT - 1, Math.max(0, +o.c || 0)); } } catch (e) {} if (!SLOTS) { SLOTS = []; for (var i = 0; i < NSLOT; i++) SLOTS.push({}); } }
+  function slotsLoad() { if (SLOTS) return; try { var o = JSON.parse(localStorage.getItem(slotKey()) || 'null'); if (o && o.s && o.s.length) { SLOTS = o.s.slice(0, NSLOT); while (SLOTS.length < NSLOT) SLOTS.push({}); CUR = Math.min(NSLOT - 1, Math.max(0, +o.c || 0)); } } catch (e) {} if (!SLOTS) { SLOTS = []; for (var i = 0; i < NSLOT; i++) SLOTS.push({}); } }
   function slotsKeep() { try { localStorage.setItem(slotKey(), JSON.stringify({ s: SLOTS, c: CUR })); } catch (e) {} }
   function slotFull(x) { return !!(x && ((x.cart && x.cart.length) || (x.client && (x.client.name || x.client.phone)))); }
   /* L'onglet ouvert reprend ce qui est à l'écran (appelé à chaque changement). */
