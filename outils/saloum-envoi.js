@@ -1638,6 +1638,8 @@ async function aiTrain(env, C) {
 /* L'assistant répond au plus 7 fois par jour à un même client (choix du propriétaire). La 7e réponse est toujours complète et détaillée,
    puis l'équipe prend la suite : si le client écrit encore, l'assistant se tait et l'équipe est prévenue (une fois par jour et par client). */
 const AI_DAY_MAX = 7;
+/* Et au plus 200 réponses par jour pour tous les clients ensemble (choix du propriétaire) : la sécurité contre une grosse facture. */
+const AI_ALL_MAX = 200;
 const AI_LAST_NOTE = '\n\n[DERNIÈRE RÉPONSE DU JOUR : c\'est ta dernière réponse à ce client aujourd\'hui (' + AI_DAY_MAX + ' par jour au plus). Elle doit être complète et détaillée : réponds en une seule fois à tout ce qu\'il a demandé dans la discussion, avec tous les détails utiles des DONNÉES selon ce qui le concerne (ce qu\'il reste à payer facture par facture, le total et les moyens de paiement ; où en est son véhicule ; son rendez-vous ; l\'adresse et les heures d\'ouverture). Les règles ne changent pas : tu n\'inventes rien, et un prix ou un diagnostic reste pour l\'équipe. Termine en lui disant poliment que, pour la suite aujourd\'hui, l\'équipe lui répondra directement ici. S\'il attend encore quelque chose de l\'équipe, handoff=true.]';
 async function aiPend(env, n, v) { const P = await aiConv(env, '_attente'); P.l = P.l || {}; if (v) P.l[n] = v; else delete P.l[n]; await aiSave(env, '_attente', P); }
 /* Ce que l'assistant sait de CE client seulement (lu dans le logiciel avec la clé de service). */
@@ -1784,7 +1786,12 @@ async function aiHandle(env, m, phoneId) {
       await aiSave(env, n, c); return;
     }
     const last = (c.count || 0) === AI_DAY_MAX - 1;
-    const G = await aiConv(env, '_jour'); if (G.day !== day) { G.day = day; G.count = 0; } if ((G.count || 0) >= 400) { await aiSave(env, n, c); return; }
+    const G = await aiConv(env, '_jour'); if (G.day !== day) { G.day = day; G.count = 0; }
+    if ((G.count || 0) >= AI_ALL_MAX) {
+      /* La limite du jour pour tous les clients est atteinte : l'assistant se tait jusqu'à demain, et l'équipe est prévenue une seule fois. */
+      if (G.capDay !== day) { G.capDay = day; await aiSave(env, '_jour', G); try { await aiBoss(env, { boss: true }, 'L\'assistant a atteint sa limite du jour', 'Il a donné ' + AI_ALL_MAX + ' réponses aujourd\'hui : il ne répond plus aux clients jusqu\'à demain. Les nouveaux messages sont dans Messages WhatsApp.'); } catch (e) {} }
+      await aiSave(env, n, c); return;
+    }
     const open = aiOpen(C), st = { open, next: aiNextOpen(C), waiting: !!(c.wait && now - c.wait.at < 2 * 864e5), wtext: c.wait && c.wait.text };
     let res, D = null;
     {
