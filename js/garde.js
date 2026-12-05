@@ -36,6 +36,7 @@
     });
   }
   function label(e) {
+    if (e.closest('.topbar')) return 'Recherche'; /* la case de recherche de la page, posée dans la barre du haut */
     var l = e.closest('label'), t = '';
     if (l) { var c = l.cloneNode(true); [].forEach.call(c.querySelectorAll('input,select,textarea,option'), function (x) { x.remove(); }); t = txt(c); }
     if (!t && e.id) { var f = document.querySelector('label[for="' + e.id + '"]'); if (f) t = txt(f); }
