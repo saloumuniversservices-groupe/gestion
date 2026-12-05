@@ -117,8 +117,9 @@ Un commit = une version.
   Quand seul le nom est corrigé, le nom d'origine reste dans `oldName` (la voiture y est écrite). L'ancien champ `waPhone` est encore lu.
 - Liste des clients : lignes discrètes avec de petits liens (`chip()` : numéro, véhicules, factures, « depuis »). Le nombre de factures se
   calcule d'une seule façon, dans la liste et dans la fiche : `histCount()` (ancien logiciel) + factures du nouveau logiciel non annulées.
-- Fiche de sortie de l'atelier (demande du propriétaire, 05/12/2026) : la signature n'est pas obligatoire. Il faut seulement noter qui prend
-  le véhicule (`exit.remis` : `who` = client, chauffeur ou ouvrier, et `name`). « Faire signer (facultatif) » reste possible.
+- Fiches de réception et de sortie de l'atelier (demande du propriétaire, 05/12/2026) : la signature n'est jamais obligatoire ;
+  « Faire signer (facultatif) » reste possible. À la réception on note qui dépose la voiture (`reception.accord.par`). À la sortie il faut
+  seulement noter qui prend le véhicule (`exit.remis` : `who` = client, chauffeur ou ouvrier, et `name`).
 - Prix d'achat dans `productsPrivate` (jamais visibles du vendeur ni du magasinier).
   Les mouvements de stock (`stockMoves`) et le journal ne sont jamais modifiés ni effacés.
 - Le dépôt est public, et GitHub Pages publie tous ses fichiers : n'y mettez aucun mot de passe ni aucune clé secrète.

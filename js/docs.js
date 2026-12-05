@@ -459,10 +459,10 @@
   }
   /* Fiche de réception (ou de sortie) du véhicule : même modèle que les factures, avec le schéma des dégâts, l'accord du client et sa signature.
      o : company, title, no, date, client {name, phone}, dropBy, vehicle {plate, brand, model, vin, km, fuel}, car (image du schéma), dmg [[n°, zone, dégâts]],
-         sections [[titre, [[libellé, valeur], …]]], clauses [texte], signTitle, sign {img, name, at} ou null, signNote, given (sortie : véhicule remis, signature facultative), rec (réceptionnaire), notice. */
+         sections [[titre, [[libellé, valeur], …]]], clauses [texte], signTitle, sign {img, name, at} ou null, signNote, given + givenLabel (sans signature : « VÉHICULE REÇU » ou « VÉHICULE REMIS », la signature est facultative), rec (réceptionnaire), notice. */
   function reception(o) {
     var ORANGE = [196, 90, 15];
-    return base({ company: o.company, title: o.title || 'FICHE DE RÉCEPTION', no: o.no, dateLabel: o.date ? LONG(o.date) : null, badge: o.sign ? ['SIGNÉE', GREEN] : o.given ? ['VÉHICULE REMIS', GREEN] : ['À SIGNER', ORANGE] }).then(function (g) {
+    return base({ company: o.company, title: o.title || 'FICHE DE RÉCEPTION', no: o.no, dateLabel: o.date ? LONG(o.date) : null, badge: o.sign ? ['SIGNÉE', GREEN] : o.given ? [o.givenLabel || 'VÉHICULE REMIS', GREEN] : ['À SIGNER', ORANGE] }).then(function (g) {
       var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a, half = (W - 6) / 2, V = o.vehicle || {};
       var cl = [[o.client.name || 'Client', true], [o.client.phone ? 'Tél. ' + o.client.phone : ''], [o.dropBy ? 'Déposé par ' + o.dropBy : '']];
       var vl = [[[V.brand, V.model].filter(Boolean).join(' ')], [V.vin ? 'VIN : ' + V.vin : ''], [[V.fuel, V.km ? a.fmt(V.km) + ' km' : ''].filter(Boolean).join(' · ')]];

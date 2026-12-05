@@ -250,7 +250,7 @@
       '</div>' + (WZ ? '<div class="wz-step" data-s="4"><p class="wz-q">État du véhicule à l\'arrivée<small>Posez les housses, puis le relevé et la carrosserie : touchez chaque zone abîmée sur le schéma.</small></p><div id="wzPrev"></div><div id="wzE1" class="stack"></div></div>' +
         '<div class="wz-step" data-s="5"><p class="wz-q">Tour de la voiture<small>Faites le tour avec le client : pneus, lumières, niveaux, voyants.</small></p><div id="wzE2" class="stack"></div></div>' +
         '<div class="wz-step" data-s="6"><p class="wz-q">Équipements, clés et photos<small>Cochez ce qui est dans le véhicule, puis prenez les photos guidées.</small></p><div id="wzE3" class="stack"></div></div>' +
-        '<div class="wz-step" data-s="7"><p class="wz-q">Accord du client<small>Voyez les choix avec le client, puis il signe avec le doigt.</small></p><div id="wzE4" class="stack"></div></div>' : '') +
+        '<div class="wz-step" data-s="7"><p class="wz-q">Accord du client<small>Voyez les choix avec le client. La signature n\'est pas obligatoire.</small></p><div id="wzE4" class="stack"></div></div>' : '') +
       '<div class="wz-step" data-s="9">' + (WZ ? '<p class="wz-q">Vérifier et enregistrer</p><div id="wzSum"></div>' : '') +
       (isNew && !WZ ? '<label class="row small" style="gap:8px;margin:6px 0 10px;cursor:pointer"><input type="checkbox" id="nRec" checked> Continuer avec l\'état du véhicule (carrosserie, photos) juste après</label>' : '') +
       '<button class="btn full" id="nGo"' + (WZ ? ' hidden' : '') + '>' + (isNew ? 'Enregistrer la réparation' : 'Enregistrer') + '</button></div></div>' +
@@ -432,7 +432,7 @@
               card('État du véhicule', 4, [['Arrivée le', EF.atLocal ? dtx(new Date(EF.atLocal).getTime()) : '—'], ['Kilométrage', EF.km ? a.fmt(+EF.km) + ' km' : 'Non relevé'], ['Carburant', EF.fuel >= 0 ? FUEL5[EF.fuel] : 'Non relevé'], ['Housses posées', EF.covers ? 'Oui' : 'Non']].concat(EF.dmg.length ? EF.dmg.map(function (x, i) { return [(i + 1) + '. ' + (ZN[x.z] || x.z), dmgTxt(x)]; }) : [['Carrosserie', 'Aucun dégât noté']])) +
               card('Tour de la voiture', 5, (function () { var l = []; TOUR.forEach(function (g) { g[1].forEach(function (t) { if (EF.tour[t[0]]) l.push([(g[0] === 'Pneus' ? 'Pneu ' + t[1].toLowerCase() : t[1]), tourTxt(t[0], EF.tour[t[0]])]); }); }); if (EF.lights.length) l.push(['Voyants allumés', EF.lights.join(', ')]); return l.length ? l : [['Rien noté', '']]; })()) +
               card('Équipements, clés et photos', 6, [['Équipements', EF.equip.join(', ') || 'Aucun coché'], ['Papiers', EF.papers.join(', ') || 'Aucun coché'], ['Clés', EF.keys === '' || EF.keys == null ? 'Non relevé' : String(EF.keys)], ['Place au parking', EF.park || '—'], ['Intérieur', EF.interior || 'Non relevé'], ['Objets de valeur', EF.valuables || 'Aucun noté'], ['Photos', String(EF.photos.length + EF._files.length) + ' / ' + PMAX + ((EF.photos.concat(EF._files)).some(function (x) { return x.kind === 'dash'; }) ? '' : ' · sans le tableau de bord')]]) +
-              card('Accord du client', 7, [['Déposé par', EF.accord.par === 'autre' ? EF.accord.parNom || 'Autre personne' : 'Le client'], ['Essai sur la route', EF.accord.essai === 'oui' ? 'Autorisé' : EF.accord.essai === 'non' ? 'Pas autorisé' : '—'], ['Diagnostic', EF.accord.diag === 'payant' ? 'Payant' + (EF.accord.diagPrix ? ' : ' + a.fmt(EF.accord.diagPrix) + ' F' : '') : EF.accord.diag === 'gratuit' ? 'Gratuit' : '—'], ['Anciennes pièces', EF.accord.pieces === 'rendre' ? 'Rendues au client' : EF.accord.pieces === 'laisser' ? 'Laissées à l\'atelier' : '—'], ['Signature', EF.sign.img ? 'Signée par ' + (EF.sign.name || 'le client') : EF.sign.absent ? 'À faire : ' + EF.sign.absent : '—']]) +
+              card('Accord du client', 7, [['Déposé par', EF.accord.par === 'autre' ? EF.accord.parNom || 'Autre personne' : 'Le client'], ['Essai sur la route', EF.accord.essai === 'oui' ? 'Autorisé' : EF.accord.essai === 'non' ? 'Pas autorisé' : '—'], ['Diagnostic', EF.accord.diag === 'payant' ? 'Payant' + (EF.accord.diagPrix ? ' : ' + a.fmt(EF.accord.diagPrix) + ' F' : '') : EF.accord.diag === 'gratuit' ? 'Gratuit' : '—'], ['Anciennes pièces', EF.accord.pieces === 'rendre' ? 'Rendues au client' : EF.accord.pieces === 'laisser' ? 'Laissées à l\'atelier' : '—'], ['Signature', EF.sign.img ? 'Signée par ' + (EF.sign.name || 'le client') : EF.sign.absent ? 'À faire : ' + EF.sign.absent : 'Sans signature']]) +
               card('Le travail', 8, [['Entrée le', fr(v('nD'))], ['Sortie prévue', v('nO') ? fr(v('nO')) : '—'], ['Réception', sel('nR')], ['Mécanicien', sel('nMe')], ['Devis et facture', sel('nGe')], ['Pièces prises sur', sel('nS')], ['Main d\'œuvre prévue', WL.map(function (x) { return x.name; }).join(', ') || '—']].concat(co ? [['Facture au nom de', co.textContent.replace(/·.*$/, '').trim()]] : []));
             $('wzSum').querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { var k = +b.dataset.go; while (ovs.length > k - 1) { var o = ovs.pop(); if (O) O.done(o); } go(k); }; });
           };
@@ -1243,7 +1243,7 @@
   function stateUI(box, f, parts, o) {
     var a = A(), esc = a.esc, R = o.entry || null, n = o.n0 || 1, H = '', OUT = o.which === 'sortie';
     f.dmg = dmgList(f.dmg); f.equip = f.equip || []; f.papers = f.papers || []; f.lights = f.lights || []; f.photos = f.photos || []; f._files = f._files || [];
-    f.tour = f.tour || {}; f.accord = f.accord || { par: 'client' }; f.sign = f.sign || {}; f.remise = f.remise || []; f.remis = f.remis || {};
+    f.tour = f.tour || {}; f.accord = f.accord || { par: 'client' }; f.sign = f.sign || {}; f.remise = f.remise || []; if (OUT) f.remis = f.remis || {};
     var sec = function (title, sub, body) { return '<div class="card at-st"><div class="card-h"><span><span class="at-n">' + (n++) + '</span> ' + title + '</span></div>' + (sub ? '<div class="small muted at-sub">' + sub + '</div>' : '') + body + '</div>'; };
     var chk = function (k, all) { return '<div class="chips at-chk">' + all.map(function (x) { return '<button type="button" class="chip' + (f[k].indexOf(x) >= 0 ? ' on' : '') + '" data-c="' + k + '" data-v="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>'; };
     var seg = function (k, opts, cur) { return '<div class="seg at-seg" data-g="' + k + '">' + opts.map(function (x) { return '<button type="button" data-v="' + x[0] + '"' + (cur === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>'; };
@@ -1252,7 +1252,7 @@
     var signBox = function (abs) {
       var S = f.sign;
       return '<div class="at-sgw"><div class="at-sgh"><b>' + (abs ? 'Signature du client' : 'Signature (facultative)') + '</b><button type="button" class="at-link" data-s="sgx">Effacer</button></div><canvas class="at-sg" data-s="sg" aria-label="Cadre de signature : le client signe avec le doigt"></canvas>' +
-        '<label class="field"><span>Nom de la personne qui signe</span><input class="input" data-s="sgn" maxlength="60" value="' + esc(S.name || (!abs && f.remis.name) || o.client || '') + '"></label>' +
+        '<label class="field"><span>Nom de la personne qui signe</span><input class="input" data-s="sgn" maxlength="60" value="' + esc(S.name || (!abs && f.remis && f.remis.name) || o.client || '') + '"></label>' +
         (abs ? '<div class="at-sec">Le client n\'est pas là ?</div><div class="chips at-chk" data-s="abs">' + abs.map(function (x) { return '<button type="button" class="chip' + (S.absent === x ? ' on' : '') + '" data-v="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>' : '') +
         '<div class="small muted" data-s="sgs">' + (S.img ? 'Signée' + (S.at ? ' le ' + esc(dtx(S.at)) : '') + '.' : S.absent ? 'Signature à faire plus tard : ' + esc(S.absent) + '.' : 'Pas encore signée.') + '</div>' +
         '<div class="small muted">Pour l\'atelier : <b>' + esc(f.byName || a.myName()) + '</b></div></div>';
@@ -1292,7 +1292,8 @@
       }
       if (p === 'accord') {
         var Ac = f.accord;
-        H += sec('Accord du client', 'À voir avec le client, puis il signe avec le doigt. C\'est ce qui protège l\'atelier et le client.',
+        /* Réception simple (demande du propriétaire, 05/12/2026) : la signature n'est pas obligatoire. On note qui dépose la voiture ; « Faire signer » reste possible. */
+        H += sec('Accord du client', 'À voir avec le client. La signature n\'est pas obligatoire.',
           '<div class="at-pad"><div class="field"><span>La voiture est déposée par</span>' + seg('par', [['client', 'Le client'], ['autre', 'Une autre personne']], Ac.par || 'client') + '</div>' +
           (Ac.par === 'autre' ? '<div class="grid2f"><label class="field"><span>Son nom</span><input class="input" data-a="parNom" maxlength="60" value="' + esc(Ac.parNom || '') + '"></label><label class="field"><span>Son téléphone</span><input class="input" data-a="parTel" type="tel" maxlength="25" value="' + esc(Ac.parTel || '') + '"></label></div>' : '') +
           '<div class="field"><span>Essai sur la route</span>' + seg('essai', [['oui', 'Autorisé'], ['non', 'Pas autorisé']], Ac.essai) + '</div>' +
@@ -1301,8 +1302,9 @@
           '<div class="field"><span>Travaux en plus</span><div class="note small">On appelle toujours le client avant tout travail en plus : rien n\'est fait sans son accord.</div></div>' +
           '<label class="field"><span>Sans appel jusqu\'à (F) <span class="muted small">(facultatif, si le client le veut)</span></span><input class="input" data-a="plafond" type="number" inputmode="numeric" min="0" placeholder="Laisser vide : on appelle toujours" value="' + esc(Ac.plafond || '') + '"></label>' +
           '<div class="field"><span>Anciennes pièces</span>' + seg('pieces', [['rendre', 'Rendues au client'], ['laisser', 'Laissées à l\'atelier']], Ac.pieces) + '</div>' +
-          '<div class="at-cls"><b>En signant, le client reconnaît :</b><ul><li>l\'état du véhicule noté sur cette fiche (dégâts, équipements, clés, objets de valeur) ;</li><li>qu\'aucun travail en plus ne sera fait sans son accord ;</li><li>que le véhicule reste à l\'atelier jusqu\'au paiement complet de la facture.</li></ul><small>Ses informations servent seulement à sa réparation et à le contacter.</small></div>' +
-          signBox(ABS_IN) + '</div>');
+          (f.sign.img || f.sign.absent || o.sgOpen ? '<div class="at-cls"><b>En signant, le client reconnaît :</b><ul><li>l\'état du véhicule noté sur cette fiche (dégâts, équipements, clés, objets de valeur) ;</li><li>qu\'aucun travail en plus ne sera fait sans son accord ;</li><li>que le véhicule reste à l\'atelier jusqu\'au paiement complet de la facture.</li></ul><small>Ses informations servent seulement à sa réparation et à le contacter.</small></div>' +
+            signBox(f.sign.absent ? ABS_IN : null) :
+            '<button type="button" class="at-link" data-s="sgo" style="align-self:flex-start">Faire signer (facultatif)</button><div class="small muted">Pour l\'atelier : <b>' + esc(f.byName || a.myName()) + '</b></div>') + '</div>');
       }
       /* Sortie simple (demande du propriétaire, 05/12/2026) : on note seulement qui prend le véhicule (le client, le chauffeur ou un ouvrier) et son nom.
          La signature n'est plus obligatoire : elle reste possible avec « Faire signer ». */
@@ -1400,8 +1402,7 @@
     /* À la sortie, la signature n'est pas obligatoire : il faut seulement dire qui prend le véhicule, et son nom.
        (Une ancienne fiche de sortie déjà signée, faite avant ce changement, reste valable telle quelle.) */
     if (out) { var Rm = f.remis || {}; if (!Rm.who && (S.img || S.absent)) return ''; if (!Rm.who) return 'Touchez qui prend le véhicule : le client, le chauffeur ou un ouvrier.'; if (String(Rm.name || '').trim().length < 2) return 'Écrivez le nom de la personne qui prend le véhicule.'; return ''; }
-    if (!S.img && !S.absent) return 'Faites signer le client avec le doigt, ou touchez la raison de son absence.';
-    return '';
+    return ''; /* la signature n'est pas obligatoire, ni à l'arrivée ni à la sortie */
   }
   /* La fiche en PDF (même modèle que les factures) : à imprimer, ou à envoyer au client par le gérant. */
   function recPdf(r, which) {
@@ -1421,7 +1422,8 @@
       return D.reception({ company: CO, title: OUT ? 'FICHE DE SORTIE' : 'FICHE DE RÉCEPTION', no: r.no, date: S.at ? new Date(S.at) : null, client: { name: r.clientName || '', phone: r.phone || '' }, dropBy: !OUT && Ac.par === 'autre' ? [Ac.parNom, Ac.parTel].filter(Boolean).join(' · ') : '',
         vehicle: { plate: r.plate || '', brand: r.brand || '', model: [r.model, r.year ? '(' + r.year + ')' : ''].filter(Boolean).join(' '), vin: r.vin || '', km: S.km || r.km || 0, fuel: r.fuel || '' },
         car: car, dmg: L.map(function (x, i) { return [i + 1, ZN[x.z] || x.z, dmgTxt(x)]; }), sections: sec, clauses: cl, signTitle: 'Ce que le client reconnaît en signant',
-        sign: S.sign && S.sign.img ? { img: S.sign.img, name: S.sign.name || '', at: S.sign.at ? dtx(S.sign.at) : '' } : null, signNote: OUT && remisA(S.remis) ? 'Véhicule remis ' + remisA(S.remis) + ', sans signature.' : S.sign && S.sign.absent ? 'À signer : ' + S.sign.absent : 'À signer', given: OUT && !!remisTxt(S.remis), rec: S.byName || '',
+        sign: S.sign && S.sign.img ? { img: S.sign.img, name: S.sign.name || '', at: S.sign.at ? dtx(S.sign.at) : '' } : null, signNote: OUT && remisA(S.remis) ? 'Véhicule remis ' + remisA(S.remis) + ', sans signature.' : S.sign && S.sign.absent ? 'À signer : ' + S.sign.absent : OUT ? 'À signer' : 'Véhicule déposé par ' + (Ac.par === 'autre' ? (Ac.parNom || 'une autre personne') : 'le client') + ', sans signature.',
+        given: OUT ? !!remisTxt(S.remis) : !(S.sign && S.sign.absent), givenLabel: OUT ? 'VÉHICULE REMIS' : 'VÉHICULE REÇU', rec: S.byName || '',
         notice: 'Vos informations (nom, téléphone, véhicule, photos) servent seulement à votre réparation et à vous contacter. Elles restent dans l\'entreprise. Pour les voir ou les corriger, écrivez-nous sur WhatsApp au 76 628 96 24.' });
     });
   }
@@ -1444,7 +1446,7 @@
       var el = document.getElementById('sv'); if (!el) return; var S = r[key], FD = window.SU_FIND, own = !!(a.OWNERS && a.OWNERS[a.S.email]);
       el.innerHTML = '<a href="#/atelier/' + esc(id) + '" class="small">‹ Réparation ' + esc(r.no) + '</a><div class="head"><div><h1>Fiche de ' + (which === 'reception' ? 'réception' : 'sortie') + '</h1><div class="muted"><span class="plate">' + esc(r.plate || '') + '</span> · ' + esc([r.brand, r.model].filter(Boolean).join(' ')) + ' · ' + esc(r.clientName || '') + '</div></div></div>' +
         (S && FD ? '<div id="sDoc">' + FD.docBar() + '</div>' + (own ? '' : '<div class="small muted">La copie au client est envoyée par le gérant.</div>') : '') +
-        '<div class="note small">' + (which === 'sortie' ? 'Document de l\'atelier. Il note qui a pris le véhicule et sert à comparer l\'entrée et la sortie.' : 'Document de l\'atelier, signé par le client. Il sert à comparer l\'entrée et la sortie du véhicule.') + '</div>' +
+        '<div class="note small">' + (which === 'sortie' ? 'Document de l\'atelier. Il note qui a pris le véhicule et sert à comparer l\'entrée et la sortie.' : 'Document de l\'atelier. Il sert à comparer l\'entrée et la sortie du véhicule.') + '</div>' +
         (S && S.byName ? '<div class="note small at-saved">Fiche enregistrée le ' + esc(dtx(S.savedAt || S.at)) + ' par ' + esc(S.byName) + '. Chaque modification est gardée dans l\'historique, avec son auteur et sa date.' + (S.sentAt ? ' Copie envoyée au client le ' + esc(dtx(S.sentAt)) + '.' : '') + '</div>' : '') +
         '<div id="sCmp">' + (which === 'sortie' ? (r.reception ? stateDiff(r.reception, f) : '<div class="note warn">Pas de fiche de réception : l\'entrée et la sortie ne pourront pas être comparées.</div>') : '') + '</div><div id="sBox" class="stack"></div>' +
         '<div class="at-bar"><span class="small muted">' + a.I.lock + (S ? ' La modification sera gardée dans l\'historique.' : ' Document de l\'atelier.') + '</span><a class="btn ghost" href="#/atelier/' + esc(id) + '">Annuler</a><button class="btn" id="sGo">' + (S ? 'Enregistrer les modifications' : 'Enregistrer la ' + (which === 'reception' ? 'réception' : 'sortie')) + '</button></div>';
@@ -1461,7 +1463,7 @@
         onChange: function () { var c = el.querySelector('#sCmp'); if (c && which === 'sortie' && r.reception) c.innerHTML = stateDiff(r.reception, f); }
       });
       el.querySelector('#sGo').onclick = function () {
-        /* À l'arrivée rien n'est obligatoire : sans heure choisie, on met maintenant. La sortie garde la date et la signature. */
+        /* À l'arrivée rien n'est obligatoire : sans heure choisie, on met maintenant. La sortie garde la date. */
         if (!f.atLocal) { if (which === 'sortie') return a.toast('Choisissez la date et l\'heure'); f.atLocal = nowLocal(); }
         /* À la sortie, on note qui prend le véhicule et son nom (la signature est facultative). */
         if (which === 'sortie') { var mi = accordMissing(f, true); if (mi) return a.toast(mi); }
