@@ -13,6 +13,10 @@
   « Chargement… » remplacé par « Réessayer » après 12 s, `watchMore()` (Afficher plus automatique), et `sw.js` qui garde les fichiers (démarrage instantané).
   Toute nouvelle liste longue : afficher par morceaux avec un bouton `#moreBtn`.
 - Le bouton « Fermer » (texte, pas de croix) reste toujours visible en haut de chaque fenêtre, même quand on a descendu : en-tête collé `.sheet>.sheet-head` (titre à gauche, « Fermer » à droite), fabriqué par `sheet()` dans `app.js`.
+- **Messages WhatsApp : un seul mode d'utilisation, celui du téléphone** (demande du propriétaire, 05/12/2026), dans `js/wamsg.js` :
+  une seule colonne (la liste, puis la discussion qui glisse), en-têtes fins, loupe, menu ⋮, PDF qui s'ouvre à l'intérieur.
+  Sur téléphone il prend tout l'écran. Sur grand écran (1100 px et plus) c'est une colonne étroite à droite (`#waDockBox`, hors de la page) :
+  elle reste ouverte pendant qu'on change de page, et une fois fermée le logiciel reprend tout l'écran (`body.wa-dk`, `body.wa-fold`).
 
 - **Les données de l'ancien logiciel sont nos propres données** (demande du propriétaire, à protéger pour toujours) :
   le logiciel respecte ce qui est enregistré et calcule les factures, achats et paiements repris de l'ancien logiciel

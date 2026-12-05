@@ -92,7 +92,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '480'; window.SU_V = APP_V;
+  var APP_V = '481'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. La page et sa hauteur sont gardées (su_last). */
@@ -1414,7 +1414,8 @@
     fold: SV('<path d="M4 6h16"/><path d="M10 12h10"/><path d="M4 18h16"/><path d="M7 9.500L4.500 12 7 14.500"/>'),
     out: SV('<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M16 8l4 4-4 4"/><path d="M20 12H10"/>')
   };
-  function folded() { try { return localStorage.getItem('su_fold') === '1'; } catch (e) { return false; } }
+  /* wa-fold : WhatsApp est ouvert à côté sur un écran pas très large, le menu reste plié pour laisser la place aux pages (js/wamsg.js). */
+  function folded() { try { return localStorage.getItem('su_fold') === '1' || document.body.classList.contains('wa-fold'); } catch (e) { return false; } }
   var installEvt = null;
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; });
   function theme() { try { return localStorage.getItem('su_theme') === 'dark' ? 'dark' : 'light'; } catch (e) { return 'light'; } }

@@ -106,14 +106,64 @@
   window.SU_WAMSG = { sort: sort, why: why, allowed: allowed };
 
   var WA_NONE = '<div class="wa-none"><svg viewBox="0 0 64 64" width="84" height="84" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M54 30a21 21 0 0 1-31 18.5L10 52l4-11.5A21 21 0 1 1 54 30z"/><path d="M23 27h18M23 34h11"/></svg><b>Messages de l\'entreprise</b><span>Choisissez une discussion dans la liste pour lire et répondre.</span></div>';
+  /* Sur un grand écran d'ordinateur, WhatsApp s'ouvre à droite, étroit comme un téléphone posé à côté du logiciel (choix du propriétaire, 05/12/2026) :
+     il reste ouvert pendant qu'on travaille dans les autres pages, jusqu'à ce qu'on le ferme ; le logiciel reprend alors tout l'écran.
+     Il vit dans #waDockBox, en dehors de la page, pour ne pas être effacé quand on change de page.
+     Sur téléphone et petit écran, il prend tout l'écran. Le mode d'utilisation est le même partout (celui du téléphone). */
+  function wide() { return !!(window.matchMedia && window.matchMedia('(min-width:1100px)').matches); }
+  function dockBox() { return document.getElementById('waDockBox'); }
+  function dockClose() {
+    var b = dockBox(); if (b) b.remove();
+    document.body.classList.remove('wa-dk', 'wa-fold');
+    var lay = document.getElementById('lay'), f = false; try { f = localStorage.getItem('su_fold') === '1'; } catch (e) {}
+    if (lay) lay.classList.toggle('fold', f);
+    try { sessionStorage.removeItem('su_wa_dock'); } catch (e) {}
+  }
+  var authHook = false;
   window.SU_VIEWS.wamsg = function () {
+    var a = A();
+    if (allowed() && wide()) {
+      if (!document.getElementById('waRoot') || !dockBox()) view(true);
+      /* Sur grand écran, « Messages » n'est plus une page à part : on rend la place à la page d'avant (ou au tableau de bord). */
+      if (a.S.nav > 1) history.back(); else location.replace('#/accueil');
+      return;
+    }
+    view(false);
+  };
+  /* Un lien vers les messages (menu, fiche du client) ouvre WhatsApp à côté, sans quitter la page où l'on travaille. */
+  document.addEventListener('click', function (e) {
+    var l = e.target && e.target.closest ? e.target.closest('a[href="#/wamsg"]') : null;
+    if (!l || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || !window.SU || !window.SU.S || !wide() || !allowed()) return;
+    e.preventDefault();
+    if (!document.getElementById('waRoot') || !dockBox()) view(true);
+  }, true);
+  /* Après un rechargement (mise à jour du logiciel), WhatsApp se rouvre à côté s'il était ouvert. */
+  (function () {
+    var on = false; try { on = sessionStorage.getItem('su_wa_dock') === '1'; } catch (e) {} if (!on) return;
+    var n = 0, iv = setInterval(function () {
+      if (++n > 240) return clearInterval(iv);
+      if (!window.SU || !window.SU.S || !window.SU_CLIENTS || !document.getElementById('lay')) return;
+      clearInterval(iv); if (wide() && allowed() && !document.getElementById('waRoot')) view(true);
+    }, 500);
+  })();
+  function view(dock) {
     var a = A(), esc = a.esc, C = window.SU_CLIENTS;
     if (!allowed()) { a.shell('clients', '<div class="card"><div class="empty">Cette page est réservée au gérant et aux personnes qu\'il a autorisées.</div></div>'); return; }
-    a.shell('clients', '<div class="wa" id="waRoot"><div class="wa-l"><div class="wa-top"><button class="wa-ib wa-exit" id="waExit" title="Retour au logiciel" aria-label="Retour au logiciel"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><img class="wa-logo" src="img/wa-profil-96.png" alt="" width="44" height="44"><div class="grow"><b>Messages<span class="wa-tw"> WhatsApp</span></b><div class="small">Numéro de l\'entreprise · tous les messages</div></div><button class="wa-ib wa-sb" id="waSb" title="Chercher" aria-label="Chercher un client ou un numéro">' + a.I.search + '</button><button class="wa-ib" id="wmR" title="Actualiser" aria-label="Actualiser"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.5L3 21l1.9-5.4A8.4 8.4 0 1 1 21 11.5z"/><path d="M8 11h8M8 14h5"/></svg></button>' + (a.S.manager ? '<button class="wa-ib wa-ai" id="wmAI" title="Assistant WhatsApp" aria-label="Assistant WhatsApp">IA</button>' : '') + '</div>' +
+    var html0 = ('<div class="wa' + (dock ? ' dk' : '') + '" id="waRoot"><div class="wa-l"><div class="wa-top"><button class="wa-ib wa-exit" id="waExit" title="Retour au logiciel" aria-label="Retour au logiciel"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><img class="wa-logo" src="img/wa-profil-96.png" alt="" width="44" height="44"><div class="grow"><b>Messages<span class="wa-tw"> WhatsApp</span></b><div class="small">Numéro de l\'entreprise · tous les messages</div></div><button class="wa-ib wa-sb" id="waSb" title="Chercher" aria-label="Chercher un client ou un numéro">' + a.I.search + '</button><button class="wa-ib" id="wmR" title="Actualiser" aria-label="Actualiser"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.5L3 21l1.9-5.4A8.4 8.4 0 1 1 21 11.5z"/><path d="M8 11h8M8 14h5"/></svg></button>' + (a.S.manager ? '<button class="wa-ib wa-ai" id="wmAI" title="Assistant WhatsApp" aria-label="Assistant WhatsApp">IA</button>' : '') + '</div>' +
       '<div id="waK"></div>' +
       '<div id="waAsk"></div>' + '<div class="wa-se"><label class="search">' + a.I.search + '<input id="waQ" type="search" inputmode="search" enterkeyhint="search" placeholder="Chercher un client ou un numéro" autocomplete="off"></label></div><div class="wa-tabs" id="waT"></div><div class="wa-list" id="waL"><div class="empty">Chargement…</div></div></div>' +
       '<div class="wa-c" id="waC">' + WA_NONE + '</div><div class="wa-doc" id="waDoc" hidden></div></div>');
-    { var ex = document.getElementById('waExit'); if (ex) ex.onclick = function () { if (a.S.nav > 1) history.back(); else location.hash = '#/accueil'; }; }
+    if (dock) {
+      var bx = dockBox(); if (bx) bx.remove();
+      bx = document.createElement('div'); bx.id = 'waDockBox'; bx.innerHTML = html0; document.body.appendChild(bx);
+      document.body.classList.add('wa-dk');
+      /* Écran pas très large : le menu du logiciel se plie pour laisser de la place aux pages (il se déplie quand on touche une rubrique). */
+      if (window.innerWidth < 1700) { document.body.classList.add('wa-fold'); var ly = document.getElementById('lay'); if (ly) ly.classList.add('fold'); }
+      try { sessionStorage.setItem('su_wa_dock', '1'); } catch (e) {}
+      /* Si on se déconnecte, WhatsApp se ferme avec le logiciel. */
+      if (!authHook && window.firebase && firebase.auth) { authHook = true; firebase.auth().onAuthStateChanged(function (u) { if (!u) dockClose(); }); }
+    } else { if (dockBox()) dockClose(); a.shell('clients', html0); }
+    { var ex = document.getElementById('waExit'); if (ex) { if (dock) { ex.title = 'Fermer WhatsApp'; ex.setAttribute('aria-label', 'Fermer WhatsApp'); } ex.onclick = function () { if (dock) return dockClose(); if (a.S.nav > 1) history.back(); else location.hash = '#/accueil'; }; } }
     var names = {}, data = null, failed = '', canReply = allowed(), canSend = !!a.S.manager;
     var tab = 'tout', shown = 150, cur = '', q = '', dues = {}, drafts = {}, unk = {}, blocked = {};
     /* Inconnus : ceux qui écrivent sans être clients, ni du personnel, et à qui l'entreprise n'a pas écrit en premier. Le gérant seul les voit. */
@@ -125,7 +175,8 @@
     var ini = function (n) { var w = String(n || '').replace(/[^A-Za-zÀ-ÿ ]/g, ' ').trim().split(/\s+/).filter(Boolean); return w.length ? esc((w[0].charAt(0) + (w[1] ? w[1].charAt(0) : w[0].charAt(1) || '')).toUpperCase()) : PERS; };
     /* La couleur du rond : toujours la même pour un même nom (6 teintes douces), comme dans les applications de messagerie. */
     var avc = function (n) { var s = String(n || ''), h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 997; return ' c' + (h % 6); };
-    var MOB = function () { return !!(window.matchMedia && window.matchMedia('(max-width:860px)').matches); };
+    /* Un seul mode d'utilisation partout, celui du téléphone : la liste, puis la discussion qui glisse. NARROW : vrai petit écran (clavier du téléphone). */
+    var MOB = function () { return true; }, NARROW = function () { return !!(window.matchMedia && window.matchMedia('(max-width:860px)').matches); };
     var chatOf = function (k) { var l = (data ? data.chats : []).filter(function (t) { return t.key === k; })[0]; return l || { key: k, name: '', lines: [], lastIn: 0, last: 0 }; };
     var unread = function (t) { var s = SEEN[t.key] || 0; return t.lines.filter(function (l) { return !l.me && l.t > s; }).length; };
     var tick = function (l) { return l.status === 'failed' ? '' : '<span class="wa-tk' + (l.status === 'read' ? ' rd' : '') + '" title="' + (LABEL[l.status] || ['Envoyé'])[0] + '">' + (l.status === 'sent' ? '✓' : '✓✓') + '</span>'; };
@@ -365,13 +416,13 @@
       }).catch(function () { a.toast('Impossible de préparer le micro. Vérifiez la connexion.'); });
     };
     /* Sur téléphone, la touche Retour du téléphone ferme la discussion et revient à la liste (au lieu de quitter la page). */
-    var pushed = false, myRoot = document.getElementById('waRoot'), onPop = function () { if (!myRoot || !myRoot.isConnected) { window.removeEventListener('popstate', onPop); return; } if (pushed && history.state && history.state.waChat) return; if (pushed) { pushed = false; if (cur) lastKey = cur; var r0 = document.getElementById('waRoot'), fin = function () { closing = 0; cur = ''; drawChat(); drawList(); }; if (r0 && MOB() && r0.classList.contains('open')) { r0.classList.remove('open'); clearTimeout(closing); closing = setTimeout(fin, 230); } else fin(); } };
+    var pushed = false, myRoot = document.getElementById('waRoot'), onPop = function () { if (!myRoot || !myRoot.isConnected) { window.removeEventListener('popstate', onPop); return; } if (pushed && history.state && history.state.waChat) return; if (pushed) { pushed = false; if (cur) lastKey = cur; var r0 = document.getElementById('waRoot'), fin = function () { closing = 0; var dc = document.getElementById('waDoc'); if (dc && dc._pvClose) dc._pvClose(); cur = ''; drawChat(); drawList(); }; if (r0 && MOB() && r0.classList.contains('open')) { r0.classList.remove('open'); clearTimeout(closing); closing = setTimeout(fin, 230); } else fin(); } };
     window.addEventListener('popstate', onPop);
     var reopen = history.state && history.state.waChat; if (reopen) { pushed = true; cur = String(reopen); }
     /* Sur téléphone, la discussion glisse : elle sort vers la droite, puis la liste revient (comme dans une application de messagerie). */
     var lastKey = '', closing = 0;
     var closeChat = function () {
-      var root = document.getElementById('waRoot'), end = function () { closing = 0; if (pushed) history.back(); else { cur = ''; drawChat(); drawList(); } };
+      var root = document.getElementById('waRoot'), end = function () { closing = 0; if (pushed) history.back(); else { var dc = document.getElementById('waDoc'); if (dc && dc._pvClose) dc._pvClose(); cur = ''; drawChat(); drawList(); } };
       if (cur) lastKey = cur;
       if (root && MOB() && root.classList.contains('open')) { root.classList.remove('open'); clearTimeout(closing); closing = setTimeout(end, 230); } else end();
     };
@@ -404,7 +455,7 @@
       root.addEventListener('touchcancel', function () { ok = false; root.classList.remove('drag'); put(''); }, { passive: true });
     })();
     var firstKey = function () { var b = document.querySelector('#waL .wa-it[data-k]'); return b ? b.dataset.k : ''; };
-    var openChat = function (k) { if (!pushed && window.matchMedia && window.matchMedia('(max-width:860px)').matches) { try { if (window.SU_KEEP) window.SU_KEEP(); history.pushState({ waChat: k }, ''); pushed = true; } catch (e) {} } { var dc = document.getElementById('waDoc'); if (dc && dc._pvClose) dc._pvClose(); } cur = k; lastKey = k; var t = chatOf(k); if (t.lastIn) { SEEN[k] = Math.max(SEEN[k] || 0, t.lastIn); saveSeen(); } drawChat(); drawList(); };
+    var openChat = function (k) { if (!pushed && !dock) { try { if (window.SU_KEEP) window.SU_KEEP(); history.pushState({ waChat: k }, ''); pushed = true; } catch (e) {} } { var dc = document.getElementById('waDoc'); if (dc && dc._pvClose) dc._pvClose(); } cur = k; lastKey = k; var t = chatOf(k); if (t.lastIn) { SEEN[k] = Math.max(SEEN[k] || 0, t.lastIn); saveSeen(); } drawChat(); drawList(); };
     var load = function (quiet) {
       if (!quiet) { failed = ''; data = null; drawList(); }
       C.waCall('/wa/log').then(function (r) { canReply = !!r.reply; failed = ''; data = sort(r.items); setTimeout(drawAsks, 0); unk = {}; (r.unknown || []).forEach(function (n) { if (!names[n]) unk[n] = 1; }); if (cur) { var t = chatOf(cur); if (t.lastIn) { SEEN[cur] = Math.max(SEEN[cur] || 0, t.lastIn); saveSeen(); } } drawList(); if (!document.getElementById('waRoot')) return; drawChat(quiet && !!document.getElementById('waTx') && document.activeElement === document.getElementById('waTx')); })
@@ -424,7 +475,7 @@
       var vv = window.visualViewport, root = document.getElementById('waRoot'); if (!vv || !root) return;
       var fit = function () {
         if (!root.isConnected) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); return; }
-        var kb = MOB() && (vv.scale || 1) < 1.05 && window.innerHeight - vv.height > 80;
+        var kb = NARROW() && (vv.scale || 1) < 1.05 && window.innerHeight - vv.height > 80;
         if (!kb) { if (root.style.height) { root.style.height = ''; root.style.top = ''; root.style.bottom = ''; } return; }
         var M = root.querySelector('#waM'), atEnd = M && M.scrollHeight - M.scrollTop - M.clientHeight < 80;
         root.style.top = Math.round(vv.offsetTop) + 'px'; root.style.bottom = 'auto'; root.style.height = Math.round(vv.height) + 'px';
