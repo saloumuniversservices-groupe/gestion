@@ -23,6 +23,8 @@ const need = [
   [css, 'content-visibility:auto', 'les lignes hors écran ne ralentissent pas'],
   [css, '.sheet>.sheet-head{position:sticky', 'le bouton Fermer reste toujours en haut des fenêtres (en-tête collé)'],
   [css, '#suSnap{', 'la photo est affichée à sa place'],
+  [app, 'window.SU_GARDE.leave()', 'chaque page reste gardée 7 jours (js/garde.js)'],
+  [fs.readFileSync('js/garde.js', 'utf8'), 'Vous étiez en train de faire', 'le petit rappel en revenant sur une page'],
 ];
 let bad = need.filter(([t, s]) => !t.includes(s));
 bad.forEach(([, s, why]) => console.error('MANQUE : ' + why + '  (' + s + ')'));

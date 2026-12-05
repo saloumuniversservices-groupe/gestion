@@ -56,7 +56,10 @@
     if (arg === 'jour') return viewDay();
     var a = A(), esc = a.esc;
     if (!a.can(['vendeur', 'agro'])) return viewDay();
-    slotsLoad(); slotApply(CUR);
+    slotsLoad();
+    /* Touché depuis « Travail en cours » du tableau de bord : on ouvre ce comptoir-là. */
+    var sg = null; try { sg = sessionStorage.getItem('su_slot_go'); sessionStorage.removeItem('su_slot_go'); } catch (e) {} if (sg != null && +sg >= 0 && +sg < NSLOT) { CUR = +sg; slotsKeep(); }
+    slotApply(CUR);
     if (sessionStorage.getItem('su_cart') && slotFull(SLOTS[CUR])) { for (var fi = 0; fi < NSLOT; fi++) if (!slotFull(SLOTS[fi])) { CUR = fi; slotApply(CUR); break; } }
     try { var pc = sessionStorage.getItem('su_cart'); if (pc) { cart = JSON.parse(pc); fromQuote = { id: sessionStorage.getItem('su_cartQuote') || '', client: JSON.parse(sessionStorage.getItem('su_cartClient') || '{}') }; if (sessionStorage.getItem('su_cartCo')) { payCo = sessionStorage.getItem('su_cartCo'); coChosen = true; } ['su_cart', 'su_cartQuote', 'su_cartClient', 'su_cartCo'].forEach(function (k) { sessionStorage.removeItem(k); }); } } catch (e) {}
     /* Nouvelle vente : une fenêtre à droite, comme Nouveau devis (la moitié de l'écran sur ordinateur, tout l'écran sur téléphone).

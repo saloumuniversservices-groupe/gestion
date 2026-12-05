@@ -117,7 +117,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '526'; window.SU_V = APP_V;
+  var APP_V = '527'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -609,8 +609,8 @@
     try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {}); } catch (e) {}
     watchSettings();
     if (OWNERS[S.email] || S.ro) setTimeout(function () { if (window.SU_ECH) window.SU_ECH.watch(); }, 2500);
-    /* On rouvre le logiciel après l'avoir fermé : tout repart de zéro, sur le tableau de bord, tout en haut, menu refermé (demande du propriétaire, 05/12/2026).
-       Une mise à jour ou un rechargement garde la page (son adresse reste). Le Retour garde toujours la hauteur (restorePos). */
+    /* On rouvre le logiciel après l'avoir fermé : il repart du tableau de bord, tout en haut, menu refermé (demande du propriétaire, 05/12/2026),
+       avec en haut « Travail en cours » : tout ce qui a été laissé en route, gardé 7 jours (js/garde.js). Une mise à jour ou un rechargement garde la page (son adresse reste). Le Retour garde toujours la hauteur (restorePos). */
     if (!location.hash) location.hash = '#/accueil';
     try { localStorage.removeItem('su_last'); localStorage.removeItem('su_grp'); } catch (e) {}
     window.onhashchange = route;
@@ -1033,6 +1033,7 @@
   });
   function route() {
     route.at = Date.now();
+    if (window.SU_GARDE) window.SU_GARDE.leave(); /* la page qu'on quitte reste gardée 7 jours (js/garde.js) */
     savePos(); snapPage(); onDead = false; menuPick = null;
     while (OV.length) { var ov = OV.pop(); try { ov.close(true); } catch (x) {} }
     var kh = keyHere(); curKey = kh.k;
@@ -1053,6 +1054,7 @@
       var box = document.querySelector('main') || document.getElementById('app');
       if (box) { box.innerHTML = '<div class="card" style="max-width:520px;margin:40px auto;padding:18px;text-align:center"><b>Cette page ne s\'est pas ouverte.</b><div class="small muted" style="margin:8px 0 14px">' + String((e && e.message) || 'erreur').replace(/[<>&]/g, '') + '</div><button class="btn" id="suReload">Recharger</button> <a class="btn ghost" href="#/accueil">Tableau de bord</a></div>'; var rb = document.getElementById('suReload'); if (rb) rb.onclick = function () { location.reload(); }; }
     }
+    if (window.SU_GARDE) window.SU_GARDE.arrive(); /* on retrouve ce qu'on faisait, avec un petit rappel */
     clearInterval(restoreT); restoreT = 0; window.scrollTo(0, 0);
     holdKey = curKey; holdY = kh.back ? (POS[kh.k] || 0) : 0;
     if (kh.back) restorePos(POS[kh.k], kh.k);
@@ -1278,7 +1280,7 @@
   function sheet(html, onReady) {
     var bg = document.createElement('div'); bg.className = 'sheet-bg';
     bg.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><button class="icon-btn sheet-x btn-fermer" aria-label="Fermer">Fermer</button>' + html + '</div>';
-    var ov = null, closed = false, close = function () { if (closed) return; closed = true; bg.remove(); unlockScroll(); document.removeEventListener('keydown', onKey); if (window.SU_OVER) window.SU_OVER.done(ov); };
+    var ov = null, closed = false, close = function () { if (closed) return; closed = true; if (window.SU_GARDE) window.SU_GARDE.closed(bg.querySelector('.sheet')); bg.remove(); unlockScroll(); document.removeEventListener('keydown', onKey); if (window.SU_OVER) window.SU_OVER.done(ov); };
     var onKey = function (e) { if (e.key === 'Escape') close(); };
     bg.addEventListener('click', function (e) { if (e.target === bg) close(); });
     /* Toutes les fenêtres : la molette ou le pavé tactile fait défiler la fenêtre, même quand la souris est à côté (sur la partie grisée). */
@@ -1289,6 +1291,7 @@
     bg.querySelector('.sheet-x').onclick = close;
     var first = bg.querySelector('input,select,.sheet .btn'); if (first) try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); } /* la fenêtre s'ouvre en haut, même si le premier bouton est en bas */
     onReady(bg.querySelector('.sheet'), close);
+    if (window.SU_GARDE) window.SU_GARDE.opened(bg.querySelector('.sheet')); /* une fenêtre commencée reste gardée 7 jours */
     /* En-tête propre de chaque fenêtre : le titre à gauche, « Fermer » à droite, toujours visibles en haut (même en descendant). */
     var shx = bg.querySelector('.sheet'); if (shx && !shx.classList.contains('wz') && !shx.querySelector(':scope>.sheet-head')) {
       var hd = document.createElement('div'), x0 = shx.querySelector(':scope>.sheet-x'), h0 = shx.querySelector(':scope>h2'); hd.className = 'sheet-head';

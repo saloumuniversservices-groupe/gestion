@@ -239,7 +239,7 @@
   /* Ne remplace pas une information déjà connue par une case laissée vide. */
 
   /* Une fiche de réception commencée et gardée (moins de 24 heures) : l'onglet le dit, pour qu'on pense à la finir. */
-  function keptNow() { try { var d = JSON.parse(localStorage.getItem('su_fiche_' + (A().S.email || '')) || 'null'); return !!(d && d.f && Date.now() - d.at <= 864e5); } catch (e) { return false; } }
+  function keptNow() { try { var d = JSON.parse(localStorage.getItem('su_fiche_' + (A().S.email || '')) || 'null'); return !!(d && d.f && Date.now() - d.at <= 6048e5); } catch (e) { return false; } }
   function navKept() { var l = document.querySelector('.at-nav a[href="#/atelier/fiche"]'); if (l) l.innerHTML = 'Fiche de réception' + (keptNow() ? '<span class="at-kept">en cours</span>' : ''); }
   /* Photos d'une fiche de réception commencée : gardées dans l'appareil (IndexedDB) tant que la fiche n'est pas enregistrée.
      Si l'appareil refuse ce stockage, la fiche marche quand même : seules les photos seront à reprendre. */
@@ -487,7 +487,7 @@
           var resume = function () {
             var d = null; try { d = JSON.parse(localStorage.getItem(DK) || 'null'); } catch (e) {}
             if (!isNew || !KEPT) return false;
-            if (!d || !d.f || Date.now() - d.at > 864e5) { dropDraft(); return false; } /* plus de 24 heures : on repart de zéro */
+            if (!d || !d.f || Date.now() - d.at > 6048e5) { dropDraft(); return false; } /* plus de 7 jours : on repart de zéro */
             phReady = false;
             DF.forEach(function (i) { var x = $(i); if (x && d.f[i] != null) x.value = d.f[i]; });
             Object.keys(d.EF || {}).forEach(function (k) { EF[k] = d.EF[k]; }); EF._files = []; M = EF.motif = EF.motif || { since: '', when: [], wait: '' }; if (bindM.mark) bindM.mark();
@@ -498,7 +498,7 @@
             $('nCsel').innerHTML = '<b>Client : ' + esc([d.f.nC, d.f.nC2].filter(Boolean).join(' ')) + '</b>' + (d.f.nT ? ' · ' + esc(d.f.nT) : '');
             WZS.sel = el._mechs ? null : { nR: d.f.nR, nMe: d.f.nMe, nGe: d.f.nGe };
             t0 = d.t0 || d.at; var t = Math.min(WN, Math.max(1, d.cur || 1)); maxR = Math.min(WN, Math.max(t, d.max || 1));
-            at0 = d.at; var until = d.at + 864e5;
+            at0 = d.at; var until = d.at + 6048e5;
             /* On revient à l'étape laissée, si le client et le véhicule sont toujours complets. */
             cur = 1; if (t > 1 && check()) t = 1; if (t > 2) { cur = 2; if (check()) t = 2; } cur = 1;
             stack(t); go(t); $('nCsel').hidden = false;

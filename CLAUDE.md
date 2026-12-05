@@ -5,9 +5,14 @@
   (photo `#suSnap` affichée à la même hauteur pendant le rechargement), et arrêt immédiat dès qu'on touche l'écran.
   Ne jamais l'enlever ni le contourner. Une nouvelle page doit passer par `shell()` / `route()` pour en profiter.
   Aussi : `holdCheck()` remet la hauteur si la page se redessine toute seule.
-- **Tout repart de zéro, sauf au Retour** (demande du propriétaire, 05/12/2026, qui remplace l'ancien `su_last`) :
-  une page ouverte par le menu commence tout en haut ; le Retour remet où l'on était (règle ci-dessus) ;
-  quand on ferme le logiciel puis qu'on le rouvre, il repart du tableau de bord, tout en haut (`if (!location.hash) …` dans `app.js`).
+- **Chaque page reste comme on l'a laissée, 7 jours** (demande du propriétaire, 05/12/2026, choix « B », sans exception), dans `js/garde.js` :
+  ce qu'on a écrit (seulement les cases touchées, `data-gu`), les onglets choisis et la fenêtre ouverte depuis la page (rouverte en touchant la même touche,
+  puis remplie) sont gardés sur l'appareil (`su_garde_<compte>`). Tout s'efface quand on termine (Enregistrer, Encaisser, Valider… : `FIN`),
+  quand on ferme la fenêtre (Fermer, Retour) ou par « Recommencer ». En revenant, le rappel « Vous étiez en train de faire : … » (`.su-garde`).
+  `route()` appelle `SU_GARDE.leave()` puis `arrive()`, `sheet()` appelle `opened()` et `closed()`. Les 5 comptoirs de Nouvelle vente et la fiche de
+  réception ont leur propre garde (aussi 7 jours) ; ils sont dans la liste. Une case qui ne doit pas être gardée : `data-nogarde`.
+- **Le logiciel rouvert repart du tableau de bord** (`if (!location.hash) …` dans `app.js`), avec en haut « Travail en cours » (`#suEnCours`) :
+  tout ce qui a été laissé en route, chaque ligne ramène à sa page. Une page ouverte par le menu commence tout en haut ; le Retour remet où l'on était.
   Le menu suit toujours la page : seule la rubrique de la page ouverte est dépliée (`menuPick` dans `menuHTML()`), les autres sont fermées.
   WhatsApp fermé puis rouvert repart de la liste (discussion, recherche, filtre de date et PDF fermés).
   `outils/verif-ecran.js` le vérifie à chaque envoi (GitHub Actions) : il doit rester vert.
@@ -141,7 +146,7 @@ Un commit = une version.
 - **Fiche de réception en étapes** (`repairForm(…, { wizard: true })` dans `js/atelier.js`, demandes du gérant du 05/12/2026) :
   on va droit à une étape déjà faite (barre du haut ou « Changer »), puis « Retour à la fin » ramène à la vérification (`jump()`, `maxR`).
   La fiche commencée est gardée sur l'appareil : cases et signature dans `localStorage` (`su_fiche_<compte>`), photos dans IndexedDB (`FDB`,
-  base `su-fiche`). Elle se rouvre toute seule où on l'a laissée (`resume()`), repart de zéro 24 heures après la dernière action,
+  base `su-fiche`). Elle se rouvre toute seule où on l'a laissée (`resume()`), repart de zéro 7 jours après la dernière action,
   et « Remettre à zéro » l'efface. Une fiche ouverte depuis un rendez-vous n'est pas gardée et ne touche pas à la fiche gardée.
 - **Après la fiche de réception** (demande du propriétaire, 05/12/2026, `js/atelier.js`) : la page de la réparation propose les deux choix,
   « Un devis » ou « Une facture », et « Qui facture ? » (`choiceCard()`), sans choix imposé. Tout reste modifiable sans rien refaire :

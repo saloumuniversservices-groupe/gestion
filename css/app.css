@@ -2102,3 +2102,13 @@ body.db-rp-on .db-rw:has(>.db-rp:not([hidden])),body.db-al-on .db-alw{z-index:80
 .pos-slot.on{background:var(--vert);border-color:var(--vert);color:#fff}
 .pos-dot{position:absolute;top:-4px;right:-4px;width:11px;height:11px;border-radius:50%;background:var(--rouge);border:2px solid #fff}
 @media (max-width:520px){.pos-slots{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* Garde des pages 7 jours (v527) : petit rappel en haut de la page, et « Travail en cours » au tableau de bord. */
+.su-garde{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 10px;padding:9px 12px;border-radius:12px;background:#eef8f1;border:1px solid #bfe3cb;color:#14532d;font-size:13.5px;line-height:1.35}
+.su-garde .sg-t{flex:1 1 240px;min-width:0}.su-garde .sg-a{color:#4b7a5c;white-space:nowrap}.su-garde .sg-b{display:flex;gap:6px;flex-wrap:wrap}
+.su-encours{padding:10px 12px;margin-bottom:12px;border-left:4px solid var(--vert)}
+.su-encours .sg-h{display:flex;align-items:center;gap:8px;margin-bottom:4px;color:#14532d}
+.su-encours .sg-r{display:flex;align-items:center;gap:8px;border-top:1px solid #edf2ee;padding:7px 0}
+.su-encours .sg-r:first-of-type{border-top:0}
+.su-encours .sg-r a{flex:1;min-width:0;text-decoration:none;color:inherit;display:flex;flex-direction:column}
+.su-encours .sg-r a b{color:#166534;font-size:14px}.su-encours .sg-r small{color:#5f6f64;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.su-encours .sg-x{background:none;border:0;color:#b91c1c;font-size:12.5px;padding:4px 6px;cursor:pointer}
