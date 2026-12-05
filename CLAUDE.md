@@ -183,6 +183,8 @@ Un commit = une version.
   met la touche « + Nouveau produit » sous la case (gérant) et ouvre la fenêtre complète de Produits (`editSheet(null, { name, done })` : nom, référence,
   stock de départ, lieu, prix d'achat, prix de vente). Branché dans : Nouvelle vente, devis, Nouvel achat, remplacement d'une ligne de commande,
   pièce d'une réparation, « Modifier la facture », Entrepôts, Rayons (et « Ajouter une pièce à ce rayon »), véhicules à revendre, À commander. Toute nouvelle page où l'on choisit un produit appelle `addBtn()`.
+- **Factures et devis en PDF : la date et l'heure ensemble** (demande du propriétaire, 05/12/2026), dans un petit cadre à la couleur de la société,
+  en haut à droite (`opt.when` dans `base()` de `js/docs.js`). Une date sans vraie heure (jour seul, rangé à midi pile) n'affiche pas d'heure inventée (`HASTIME`).
 - Prix d'achat dans `productsPrivate` (jamais visibles du vendeur ni du magasinier).
   Les mouvements de stock (`stockMoves`) et le journal ne sont jamais modifiés ni effacés.
 - Le dépôt est public, et GitHub Pages publie tous ses fichiers : n'y mettez aucun mot de passe ni aucune clé secrète.

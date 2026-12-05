@@ -27,6 +27,9 @@
   function saveBlob(blob, name) { var u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); }
   function waKey(p) { var d = String(p || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d.length >= 11 ? d : ''; }
   var LONG = function (d) { return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'Africa/Dakar' }).format(d); };
+  var HOUR = function (d) { return new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(d).replace(':', ' h '); };
+  /* Une date sans vraie heure (jour seul, rangé à midi pile) n'affiche pas d'heure inventée. */
+  var HASTIME = function (d) { return d instanceof Date && !isNaN(d) && !(d.getUTCHours() === 12 && !d.getUTCMinutes() && !d.getUTCSeconds() && !d.getUTCMilliseconds()); };
   var SHORT = function (d) { return new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Africa/Dakar' }).format(d); };
 
   /* Base commune : en-tête, publicité, pied de page noir. */
@@ -59,8 +62,20 @@
       g.font('bold', 8.5, ACC); g.txt(SITE, L, y + 17.5); doc.link(L, y + 14.5, doc.getTextWidth(SITE), 4.5, { url: 'https://' + SITE });
       g.font('bold', opt.title.length > 10 ? 17 : 21, ACC); g.txt(opt.title, R, y + 4, { align: 'right' });
       if (opt.no) { g.font('bold', 10, INK); var nw = doc.getTextWidth(g.T(opt.no)); g.txt(opt.no, R, y + 10, { align: 'right' }); g.font('normal', 9, MID); g.txt('N°', R - nw - 2, y + 10, { align: 'right' }); }
-      g.font('normal', 8.5, MID); g.txt(opt.dateLabel || LONG(new Date()), R, y + (opt.no ? 14.5 : 10), { align: 'right' });
-      if (opt.badge) g.badge(opt.badge[0], R, y + (opt.no ? 16.5 : 12.5), opt.badge[1] === RED ? ACC : opt.badge[1]);
+      /* Factures et devis : la date ET l'heure, dans un petit cadre à la couleur de la société (demande du propriétaire, 05/12/2026). */
+      if (opt.when) {
+        var dTx = LONG(opt.when), hTx = HASTIME(opt.when) ? HOUR(opt.when) : '', yb = y + (opt.no ? 11.6 : 7.2);
+        g.font('bold', 8.5, INK); var dw = doc.getTextWidth(g.T(dTx)); g.font('bold', 8.5, ACC); var hw = hTx ? doc.getTextWidth(g.T(hTx)) : 0;
+        var pw = 6 + dw + (hTx ? 7 + hw : 0) + 3, px = R - pw;
+        g.col('setFillColor', SOFT); g.col('setDrawColor', ACC); doc.setLineWidth(0.35); doc.roundedRect(px, yb, pw, 5.6, 2.8, 2.8, 'FD');
+        g.col('setFillColor', ACC); doc.circle(px + 3, yb + 2.8, 0.9, 'F');
+        g.font('bold', 8.5, INK); g.txt(dTx, px + 5.6, yb + 3.95);
+        if (hTx) { g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.line(px + 6 + dw + 2, yb + 1.2, px + 6 + dw + 2, yb + 4.4); g.font('bold', 8.5, ACC); g.txt(hTx, R - 3, yb + 3.95, { align: 'right' }); }
+        if (opt.badge) g.badge(opt.badge[0], R, yb + 6.6, opt.badge[1] === RED ? ACC : opt.badge[1]);
+      } else {
+        g.font('normal', 8.5, MID); g.txt(opt.dateLabel || LONG(new Date()), R, y + (opt.no ? 14.5 : 10), { align: 'right' });
+        if (opt.badge) g.badge(opt.badge[0], R, y + (opt.no ? 16.5 : 12.5), opt.badge[1] === RED ? ACC : opt.badge[1]);
+      }
       g.y = 38;
       g.card = function (x, w, title, lines, plate, hh) {
         var yy0 = g.y; if (!hh) { hh = 12 + (plate ? 6.5 : 0); lines.filter(function (l) { return l[0]; }).forEach(function (l) { hh += l[1] ? 5.6 : 4.6; }); hh = Math.max(20, hh); } g.lastH = hh;
@@ -160,7 +175,7 @@
 
   /* Facture : o = { no, title?, client:{name, phone}, info:[lignes], vehicle:{plate, model, km}?, sections:[{title, rows:[[désignation, qté×prix, montant, sous-ligne]]}], fee?, total, paid, mode, left } */
   function invoice(o) {
-    return base({ company: o.company, title: o.title || (o.quote ? 'DEVIS' : 'FACTURE'), no: o.no, dateLabel: o.date ? LONG(o.date) : null, badge: o.badge ? o.badge : o.quote ? ['VALABLE ' + (o.validDays || 15) + ' JOURS', [110, 112, 118]] : o.left > 0 ? [o.paid > 0 ? 'ACOMPTE REÇU' : 'À PAYER', RED] : ['PAYÉE', GREEN] }).then(function (g) {
+    return base({ company: o.company, title: o.title || (o.quote ? 'DEVIS' : 'FACTURE'), no: o.no, dateLabel: o.date ? LONG(o.date) : null, when: o.date instanceof Date && !isNaN(o.date) ? o.date : new Date(), badge: o.badge ? o.badge : o.quote ? ['VALABLE ' + (o.validDays || 15) + ' JOURS', [110, 112, 118]] : o.left > 0 ? [o.paid > 0 ? 'ACOMPTE REÇU' : 'À PAYER', RED] : ['PAYÉE', GREEN] }).then(function (g) {
       var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a, half = (W - 6) / 2;
       // Cadres du client et du véhicule : seules les lignes remplies s'affichent ; le cadre grandit s'il y a plus d'informations.
       var cl = [[o.client.name || (o.vehicle ? 'Client' : 'Client au comptoir'), true], [o.client.address || ''], [o.client.phone ? 'Tél. ' + o.client.phone : ''], [o.client.email || '']].concat((o.info || []).map(function (x) { return [x]; }));

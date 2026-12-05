@@ -297,7 +297,7 @@
   }
   /* PDF d'une facture de l'ancien logiciel (mêmes couleurs et même mise en page que les nouvelles). */
   function oldPdf(r) {
-    var a = A(), L = r.L || [], m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(r.date || '')), d = m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : null, num = function (v) { return +v || 0; };
+    var a = A(), L = r.L || [], m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?/.exec(String(r.date || '')), d = m ? (m[4] != null ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])) : new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12))) : null, num = function (v) { return +v || 0; };
     var rows = L.map(function (l) { var q = num(l.quantity), pu = num(l.pu), t = l.total != null ? num(l.total) : q * pu; return [l.name || 'Article', a.fmt(q) + ' × ' + a.fmt(pu), Math.round(t), l.code ? 'Réf. ' + l.code : '']; });
     var secs = [{ title: 'Pièces', rows: rows }]; if (num(r.discount)) secs.push({ title: 'Remise', rows: [['Remise', '', -num(r.discount), '']] });
     var tot = num(r.GrandTotal), paid = r.paid_amount != null ? num(r.paid_amount) : tot - num(r.due);
