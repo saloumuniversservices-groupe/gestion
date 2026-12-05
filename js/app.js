@@ -111,7 +111,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '512'; window.SU_V = APP_V;
+  var APP_V = '513'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -908,12 +908,12 @@
   document.addEventListener('scroll', function (e) { if (e.target && e.target.classList && e.target.classList.contains('content')) onScrollHold(); }, { passive: true, capture: true });
   /* Chaque touche a son icône, celle de sa tâche (demande du propriétaire, 05/12/2026). Posée toute seule d'après le texte de la touche :
      aucune page n'a à y penser, et une nouvelle touche est servie aussi. Une touche qui a déjà son icône (ou `data-noic`) n'est pas touchée. */
-  var BTN_IC = [[/retour au fournisseur|rendre|rembours/i, 'undo'], [/^retour|revenir|précédent/i, 'back'], [/fermer/i, 'no'], [/supprim|effac|vider|retir|enlever/i, 'trash'], [/^non\b|refus|annul|arrêt/i, 'no'],
+  var BTN_IC = [[/retour au fournisseur|rendre|rembours/i, 'undo'], [/^retour|revenir|précédent/i, 'back'], [/fermer/i, 'no'], [/supprim|effac|vider|retir|enlever/i, 'trash'], [/non trait|à traiter|à faire|à trier/i, 'inbox'], [/^non\b|refus|annul|arrêt/i, 'no'],
     [/imprim/i, 'print'], [/télécharg|pdf|export/i, 'download'], [/partag/i, 'share'], [/whatsapp|envoy|prévenir|relanc|message/i, 'send'], [/appel|téléphon/i, 'phone'], [/photo|scann|caméra/i, 'camera'],
     [/a payé|pay|encaiss|versement|argent|monnaie/i, 'cash'], [/récep|recevoir/i, 'inbox'], [/enregistr|valider|confirm|^oui\b|créer|terminer|accept|^ok\b|marquer|noter/i, 'check'], [/modifi|corrig|changer|remplacer|renommer/i, 'edit'],
     [/nouveau|nouvelle|ajouter|^\s*[+➕]/i, 'plus'], [/cherch|recherch|trouver/i, 'search'], [/réessay|actualis|recharg|mettre à jour|remettre/i, 'refresh'], [/voir|ouvrir|afficher|détail|fiche|lire/i, 'eye'],
     [/command|achat|fournisseur|livr/i, 'truck'], [/factur|devis|document|relevé/i, 'doc'], [/client|personne|équipe/i, 'user'], [/produit|pièce|stock|rayon|entrepôt/i, 'box'], [/vente|vendre|panier|caisse/i, 'cart'],
-    [/alerte|rupture|seuil|manque/i, 'bell'], [/non trait|à traiter|à faire|à trier/i, 'inbox'], [/en cours|attente|bientôt|prévu/i, 'clock'], [/reçu|terminé|payé|exécuté|fait/i, 'check'],
+    [/alerte|rupture|seuil|manque/i, 'bell'], [/en cours|attente|bientôt|prévu/i, 'clock'], [/reçu|terminé|payé|exécuté|fait/i, 'check'],
     [/rendez|date|jour|agenda|semaine|mois|année/i, 'cal'], [/atelier|répar|diagnos/i, 'wrench'], [/liste|tout|tous/i, 'list']];
   /* Choisir entre les deux sociétés : chaque touche porte le logo, la couleur et le nom de sa société, sans exception
      (demande du propriétaire, 05/12/2026). Toute touche `data-co="SA|SUNUS"` est habillée ici ; une liste déroulante qui ne propose
