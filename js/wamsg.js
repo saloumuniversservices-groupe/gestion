@@ -109,10 +109,11 @@
   window.SU_VIEWS.wamsg = function () {
     var a = A(), esc = a.esc, C = window.SU_CLIENTS;
     if (!allowed()) { a.shell('clients', '<div class="card"><div class="empty">Cette page est réservée au gérant et aux personnes qu\'il a autorisées.</div></div>'); return; }
-    a.shell('clients', '<div class="wa" id="waRoot"><div class="wa-l"><div class="wa-top"><img class="wa-logo" src="img/wa-profil-96.png" alt="" width="44" height="44"><div class="grow"><b>Messages WhatsApp</b><div class="small">Numéro de l\'entreprise · tous les messages</div></div><button class="wa-ib" id="wmR" title="Actualiser" aria-label="Actualiser"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.5L3 21l1.9-5.4A8.4 8.4 0 1 1 21 11.5z"/><path d="M8 11h8M8 14h5"/></svg></button>' + (a.S.manager ? '<button class="wa-ib wa-ai" id="wmAI" title="Assistant WhatsApp" aria-label="Assistant WhatsApp">IA</button>' : '') + '</div>' +
+    a.shell('clients', '<div class="wa" id="waRoot"><div class="wa-l"><div class="wa-top"><button class="wa-ib wa-exit" id="waExit" title="Retour au logiciel" aria-label="Retour au logiciel"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><img class="wa-logo" src="img/wa-profil-96.png" alt="" width="44" height="44"><div class="grow"><b>Messages WhatsApp</b><div class="small">Numéro de l\'entreprise · tous les messages</div></div><button class="wa-ib" id="wmR" title="Actualiser" aria-label="Actualiser"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.5L3 21l1.9-5.4A8.4 8.4 0 1 1 21 11.5z"/><path d="M8 11h8M8 14h5"/></svg></button>' + (a.S.manager ? '<button class="wa-ib wa-ai" id="wmAI" title="Assistant WhatsApp" aria-label="Assistant WhatsApp">IA</button>' : '') + '</div>' +
       '<div id="waK"></div>' +
       '<div id="waAsk"></div>' + '<div class="wa-se"><label class="search">' + a.I.search + '<input id="waQ" type="search" inputmode="search" enterkeyhint="search" placeholder="Chercher un client ou un numéro" autocomplete="off"></label></div><div class="wa-tabs" id="waT"></div><div class="wa-list" id="waL"><div class="empty">Chargement…</div></div></div>' +
-      '<div class="wa-c" id="waC">' + WA_NONE + '</div></div>');
+      '<div class="wa-c" id="waC">' + WA_NONE + '</div><div class="wa-doc" id="waDoc" hidden></div></div>');
+    { var ex = document.getElementById('waExit'); if (ex) ex.onclick = function () { if (history.length > 1) history.back(); else location.hash = '#/tableau'; }; }
     var names = {}, data = null, failed = '', canReply = allowed(), canSend = !!a.S.manager;
     var tab = 'tout', shown = 150, cur = '', q = '', dues = {}, drafts = {}, unk = {}, blocked = {};
     /* Inconnus : ceux qui écrivent sans être clients, ni du personnel, et à qui l'entreprise n'a pas écrit en premier. Le gérant seul les voit. */
@@ -193,11 +194,21 @@
       L.innerHTML = html;
     };
     var aiW = {};
+    /* Chercher dans la discussion ouverte : les bulles trouvées sont entourées, les autres pâlissent, et on va à la dernière trouvée. */
+    var find = { on: false, q: '' };
+    var applyFind = function () {
+      var el = document.getElementById('waC'), M = el && el.querySelector('#waM'); if (!M) return [];
+      var q = find.on ? find.q.trim().toLowerCase() : '', hits = [], nEl = el.querySelector('#waFn');
+      [].forEach.call(M.querySelectorAll('.wa-b'), function (b) { var ok = !!q && (b.textContent || '').toLowerCase().indexOf(q) >= 0; b.classList.toggle('hit', ok); b.classList.toggle('dim', !!q && !ok); if (ok) hits.push(b); });
+      if (nEl) nEl.textContent = !q ? '' : hits.length ? hits.length + ' message' + (hits.length > 1 ? 's' : '') : 'Aucun message';
+      return hits;
+    };
     var drawChat = function (keep) {
       var el = document.getElementById('waC'), root = document.getElementById('waRoot'); if (!el) return;
       root.classList.toggle('open', !!cur && !closing);
       if (!cur) { el.innerHTML = WA_NONE; delete el.dataset.k; delete el.dataset.sig; return; }
       var old = el.querySelector('#waTx'), wasTyping = !!old && document.activeElement === old; if (old) drafts[cur] = old.value;
+      var oldF = el.querySelector('#waFq'), wasFind = !!oldF && document.activeElement === oldF; if (el.dataset.k && el.dataset.k !== cur) find = { on: false, q: '' };
       var T = chatOf(cur), n = nameOf(cur, T.name), known = !!names[cur], open = T.lastIn && Date.now() - T.lastIn < 24 * 3600e3, due = dues[cur] || 0, last = '', prev = null;
       var body = T.lines.map(function (l) {
         var d = dayLab(l.t), sep = d !== last ? '<div class="wa-day">' + esc(d) + '</div>' : ''; last = d;
@@ -211,9 +222,13 @@
       /* La discussion ne redescend plus toute seule (demande du propriétaire, 04/12/2026) : à chaque actualisation (toutes les quelques secondes),
          si rien n'a changé on ne touche à rien ; si un message arrive, on garde l'endroit où on lit, et on ne descend en bas que si on y était déjà. */
       var M0 = el.querySelector('#waM'), same = !!M0 && el.dataset.k === cur, top0 = M0 ? M0.scrollTop : 0, atEnd = !M0 || M0.scrollHeight - M0.scrollTop - M0.clientHeight < 60;
-      var html = '<div class="wa-ch"><button class="wa-ib" id="waBk" aria-label="Retour à la liste"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="wa-av' + avc(n) + '">' + ini(n) + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(n) + '</b><div class="small muted">' + esc(C.prettyPhone(cur)) + (due ? ' · doit ' + a.fmt(due) + ' F' : '') + '</div></div></div>' + (unk[cur] && a.S.manager ? '<div class="wa-unk"><div>' + (blocked[cur] ? 'Ce numéro est bloqué : il ne peut plus écrire à l\'entreprise.' : 'Ce numéro n\'est pas un client enregistré. Vous seul voyez ses messages.') + '</div><div class="row" style="gap:6px;flex-wrap:wrap">' + (blocked[cur] ? '<button class="btn sm ghost" id="waUb">Débloquer</button>' : '<button class="btn sm" id="waReg">Enregistrer comme client</button><button class="btn sm danger" id="waBl">Bloquer</button>') + '</div></div>' : '') + '<div class="wa-m" id="waM">' + body + '</div>' + foot;
+      var html = '<div class="wa-ch"><button class="wa-ib" id="waBk" aria-label="Retour à la liste"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="wa-av' + avc(n) + '">' + ini(n) + '</span><div class="grow" style="min-width:0"><b class="ellipsis" style="display:block">' + esc(n) + '</b><div class="small muted">' + esc(C.prettyPhone(cur)) + (due ? ' · doit ' + a.fmt(due) + ' F' : '') + '</div></div><button class="wa-ib" id="waFd" title="Chercher dans la discussion" aria-label="Chercher dans la discussion">' + a.I.search + '</button></div>' + (find.on ? '<div class="wa-find"><label class="search">' + a.I.search + '<input id="waFq" type="search" inputmode="search" placeholder="Chercher dans la discussion" autocomplete="off"></label><span class="small muted" id="waFn"></span><button type="button" class="btn sm ghost" id="waFx">Fermer</button></div>' : '') + (unk[cur] && a.S.manager ? '<div class="wa-unk"><div>' + (blocked[cur] ? 'Ce numéro est bloqué : il ne peut plus écrire à l\'entreprise.' : 'Ce numéro n\'est pas un client enregistré. Vous seul voyez ses messages.') + '</div><div class="row" style="gap:6px;flex-wrap:wrap">' + (blocked[cur] ? '<button class="btn sm ghost" id="waUb">Débloquer</button>' : '<button class="btn sm" id="waReg">Enregistrer comme client</button><button class="btn sm danger" id="waBl">Bloquer</button>') + '</div></div>' : '') + '<div class="wa-m" id="waM">' + body + '</div>' + foot;
       if (same && el.dataset.sig === html) return;
       el.innerHTML = html; el.dataset.sig = html; el.dataset.k = cur;
+      { var fd = el.querySelector('#waFd'), fq = el.querySelector('#waFq'), fx = el.querySelector('#waFx');
+        if (fd) fd.onclick = function () { find.on = !find.on; if (!find.on) find.q = ''; drawChat(true); var i2 = document.getElementById('waFq'); if (i2) i2.focus(); };
+        if (fx) fx.onclick = function () { find = { on: false, q: '' }; drawChat(true); };
+        if (fq) { fq.value = find.q; fq.oninput = function () { find.q = fq.value; var h = applyFind(); if (h.length) h[h.length - 1].scrollIntoView({ block: 'center' }); }; if (wasFind) { fq.focus(); try { fq.setSelectionRange(fq.value.length, fq.value.length); } catch (e) {} } applyFind(); } }
       var M = el.querySelector('#waM'); if (M) { if (same && (keep || !atEnd)) M.scrollTop = top0; else M.scrollTop = M.scrollHeight; }
       el.querySelector('#waBk').onclick = closeChat;
       var tx = el.querySelector('#waTx'), go = el.querySelector('#waGo');
@@ -288,7 +303,7 @@
           var cos = ['SA', 'SUNUS'].filter(function (k) { return by[k]; }); if (!cos.length) cos = ['SA'];
           var show = function (co) { var it = by[co] || [], due = it.reduce(function (t, x) { return t + x.left; }, 0);
             window.SU_FIND.viewPdf(function () { return D.statement({ client: { name: nm, phone: C.prettyPhone(key) }, items: it, company: co }); }, 'Relevé-' + nm.replace(/[^\wÀ-ÿ]+/g, '-').slice(0, 30) + (cos.length > 1 ? '-' + (co === 'SA' ? 'Saloum-Automobile' : 'Saloum-Univers-Services-Groupe') : '') + '.pdf',
-              'Bonjour ' + nm + ', voici votre relevé de compte : il reste ' + a.fmt(due) + ' F à payer. Merci de votre confiance.', key); };
+              'Bonjour ' + nm + ', voici votre relevé de compte : il reste ' + a.fmt(due) + ' F à payer. Merci de votre confiance.', key, document.getElementById('waDoc')); };
           if (cos.length === 1) return show(cos[0]);
           a.sheet('<h2>Relevé de ' + esc(nm) + '</h2><div class="muted small">Ce client doit aux deux sociétés : un relevé pour chacune.</div><div class="grid2f" style="margin-top:10px">' + cos.map(function (k) { return '<button class="btn ghost" data-co="' + k + '">' + (k === 'SA' ? 'Saloum Automobile' : 'Saloum Univers Services Groupe') + '<br><small>' + a.fmt(by[k].reduce(function (t, x) { return t + x.left; }, 0)) + ' F</small></button>'; }).join('') + '</div>', function (e2, close) {
             e2.querySelectorAll('[data-co]').forEach(function (x) { x.onclick = function () { close(); show(x.dataset.co); }; }); });
@@ -378,7 +393,7 @@
       root.addEventListener('touchcancel', function () { ok = false; root.classList.remove('drag'); put(''); }, { passive: true });
     })();
     var firstKey = function () { var b = document.querySelector('#waL .wa-it[data-k]'); return b ? b.dataset.k : ''; };
-    var openChat = function (k) { if (!pushed && window.matchMedia && window.matchMedia('(max-width:860px)').matches) { try { if (window.SU_KEEP) window.SU_KEEP(); history.pushState({ waChat: k }, ''); pushed = true; } catch (e) {} } cur = k; lastKey = k; var t = chatOf(k); if (t.lastIn) { SEEN[k] = Math.max(SEEN[k] || 0, t.lastIn); saveSeen(); } drawChat(); drawList(); };
+    var openChat = function (k) { if (!pushed && window.matchMedia && window.matchMedia('(max-width:860px)').matches) { try { if (window.SU_KEEP) window.SU_KEEP(); history.pushState({ waChat: k }, ''); pushed = true; } catch (e) {} } { var dc = document.getElementById('waDoc'); if (dc && !dc.hidden) { dc.hidden = true; dc.innerHTML = ''; } } cur = k; lastKey = k; var t = chatOf(k); if (t.lastIn) { SEEN[k] = Math.max(SEEN[k] || 0, t.lastIn); saveSeen(); } drawChat(); drawList(); };
     var load = function (quiet) {
       if (!quiet) { failed = ''; data = null; drawList(); }
       C.waCall('/wa/log').then(function (r) { canReply = !!r.reply; failed = ''; data = sort(r.items); setTimeout(drawAsks, 0); unk = {}; (r.unknown || []).forEach(function (n) { if (!names[n]) unk[n] = 1; }); if (cur) { var t = chatOf(cur); if (t.lastIn) { SEEN[cur] = Math.max(SEEN[cur] || 0, t.lastIn); saveSeen(); } } drawList(); if (!document.getElementById('waRoot')) return; drawChat(quiet && !!document.getElementById('waTx') && document.activeElement === document.getElementById('waTx')); })

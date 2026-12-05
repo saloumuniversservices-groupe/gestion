@@ -243,13 +243,14 @@
     PDFJS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'js/vendor/pdf.min.js?v=' + PDFV; sc.onload = function () { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'js/vendor/pdf.worker.min.js?v=' + PDFV; ok(window.pdfjsLib); }; sc.onerror = function () { PDFJS = null; ko(); }; document.head.appendChild(sc); });
     return PDFJS;
   }
-  function viewPdf(blobOrMaker, fname, msg, phone) {
+  /* host (facultatif) : un élément de la page. Le document s'ouvre alors dedans (ex. dans Messages), avec une flèche discrète pour revenir. */
+  function viewPdf(blobOrMaker, fname, msg, phone, host) {
     var a = A(), esc = a.esc, title = String(fname || 'Document').replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ');
     var get = typeof blobOrMaker === 'function' ? blobOrMaker : function () { return Promise.resolve(blobOrMaker); };
-    a.sheet('<h2>' + esc(title) + '</h2><div id="pvBar">' + docBar(['dl', 'print', 'wa', 'share']) + '</div>' +
+    var body = '<div id="pvBar">' + docBar(['dl', 'print', 'wa', 'share']) + '</div>' +
       '<div class="pv-zoom"><button type="button" class="btn sm ghost" data-z="-1" aria-label="Plus petit">−</button><span id="pvZ">100 %</span><button type="button" class="btn sm ghost" data-z="1" aria-label="Plus grand">+</button><span class="grow"></span><span class="small muted" id="pvN"></span></div>' +
-      '<div class="pv-pages" id="pvP"><div class="empty">Ouverture du document…</div></div>', function (el) {
-        var sh = el.closest('.sheet'); if (sh) sh.classList.add('pv-sheet');
+      '<div class="pv-pages" id="pvP"><div class="empty">Ouverture du document…</div></div>';
+    var mount = function (el) {
         var box = el.querySelector('#pvP'), zoom = 1, blob = null;
         el.querySelector('.pv-zoom').onclick = function (e) { var b = e.target.closest('[data-z]'); if (!b) return; zoom = Math.max(1, Math.min(3, zoom + (+b.dataset.z) * 0.5)); box.style.setProperty('--pvz', zoom); el.querySelector('#pvZ').textContent = Math.round(zoom * 100) + ' %'; };
         bindDocBar(el.querySelector('#pvBar'), function () { return blob ? Promise.resolve(blob) : get(); }, fname, msg, phone);
@@ -272,7 +273,13 @@
           box.innerHTML = '<div class="empty">Le document ne s\'affiche pas ici. <button type="button" class="btn sm" id="pvOpen">L\'ouvrir dans le téléphone</button></div>';
           box.querySelector('#pvOpen').onclick = function () { get().then(function (b) { window.SU_DOCS.saveBlob(b, fname); }); };
         });
-      });
+    };
+    if (host) {
+      host.innerHTML = '<div class="pv-in"><div class="pv-in-h"><button type="button" class="wa-ib" id="pvBack" aria-label="Revenir à la discussion" title="Revenir à la discussion"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><b class="ellipsis">' + esc(title) + '</b></div><div class="pv-in-b">' + body + '</div></div>';
+      host.hidden = false; host.querySelector('#pvBack').onclick = function () { host.hidden = true; host.innerHTML = ''; };
+      mount(host.querySelector('.pv-in-b')); return;
+    }
+    a.sheet('<h2>' + esc(title) + '</h2>' + body, function (el) { var sh = el.closest('.sheet'); if (sh) sh.classList.add('pv-sheet'); mount(el); });
   }
   function printPdf(pdf, fname) {
     var u = URL.createObjectURL(pdf), phone = /Android|iPhone|iPad/i.test(navigator.userAgent);
