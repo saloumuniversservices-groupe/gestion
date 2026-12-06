@@ -1097,8 +1097,9 @@ async function waRoutes(req, env, url, origin) {
       /* Essai de la voix (propriétaires) : fabrique un vocal, puis le réécoute avec Scribe. Rien n'est envoyé à personne. */
       if (!env.ELEVEN_KEY) return out({ cle: false }, 200, origin);
       EL_CACHE = null; const C = await elSetup(env), lang = b.lang === 'wo' ? 'wo' : 'fr', dbg = {};
+      if (b.deja != null) { const K2 = await aiConv(env, '_voixCompte'); K2.m = new Date().toISOString().slice(0, 7); K2.used = Math.max(0, Math.round(+b.deja || 0)); await aiSave(env, '_voixCompte', K2); return out({ ok: true, compte: K2 }, 200, origin); }
       if (b.media) { const f = /^[A-Za-z0-9_-]{4,80}$/.test(String(b.media)) && await aiFetchMedia(env, String(b.media)); return out(f ? { entendu: await elHear(env, f.buf, f.mime) } : { error: 'vocal introuvable' }, 200, origin); }
-      if (req.method !== 'POST' || !b.text) return out({ cle: true, voix: C.voice, credit: await elCredit(env), modeles: C.models.map(m => m.id) }, 200, origin);
+      if (req.method !== 'POST' || !b.text) return out({ cle: true, voix: C.voice, credit: await elCredit(env), compte: await aiConv(env, '_voixCompte'), limite: +env.ELEVEN_LIMIT || 10000, modeles: C.models.map(m => m.id) }, 200, origin);
       const mp3 = await elSay(env, String(b.text).slice(0, 600), lang, dbg);
       if (!mp3) return out({ cle: true, voix: C.voice, modeles: C.models.map(m => m.id), error: dbg.err || 'pas de voix' }, 200, origin);
       const u8 = new Uint8Array(mp3), back = await elHear(env, u8, 'audio/mpeg'); let envoi;
@@ -2192,8 +2193,10 @@ async function elSay(env, text, lang, dbg) {
   if (t.length > 1400) { const k = t.slice(0, 1400), cut = Math.max(k.lastIndexOf('. '), k.lastIndexOf('\n')); t = (cut > 600 ? k.slice(0, cut + 1) : k) + ' La suite est écrite juste en dessous.'; }
   const body = { text: t, model_id: model, voice_settings: { stability: 0.35, similarity_boost: 0.8, style: 0.35, use_speaker_boost: true } }; if (!/multilingual_v2/.test(model)) body.language_code = lang;
   try { const tts = b => fetch(EL + '/text-to-speech/' + encodeURIComponent(C.voice) + '?output_format=mp3_44100_64', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
-    let r = await tts(body); if (r.status === 400 || r.status === 422) { delete body.voice_settings; r = await tts(body); } /* réglages refusés par ce modèle : voix par défaut */ if (!r.ok) { if (dbg) dbg.err = r.status + ' ' + (await r.text().catch(() => '')).slice(0, 300); return null; } return await r.arrayBuffer(); } catch (e) { if (dbg) dbg.err = String(e).slice(0, 200); return null; }
+    let r = await tts(body); if (r.status === 400 || r.status === 422) { delete body.voice_settings; r = await tts(body); } /* réglages refusés par ce modèle : voix par défaut */ if (!r.ok) { if (dbg) dbg.err = r.status + ' ' + (await r.text().catch(() => '')).slice(0, 300); return null; } try { await elCount(env, body.text.length); } catch (e) {} return await r.arrayBuffer(); } catch (e) { if (dbg) dbg.err = String(e).slice(0, 200); return null; }
 }
+/* Compteur de la voix tenu par le relais (quand la clé ne permet pas de lire le solde) : caractères lus ce mois-ci. */
+async function elCount(env, n) { const m = new Date().toISOString().slice(0, 7), K = await aiConv(env, '_voixCompte'); if (K.m !== m) { K.m = m; K.used = 0; } K.used = (+K.used || 0) + n; await aiSave(env, '_voixCompte', K); }
 /* Envoie un vocal (mp3) par WhatsApp et le note dans Messages (réussi ou refusé). */
 async function waAudio(env, phoneId, to, mp3, lang) {
   const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'audio/mpeg'); fd.append('file', new Blob([mp3], { type: 'audio/mpeg' }), 'reponse.mp3');
@@ -3626,7 +3629,10 @@ async function aiHealth(env, force) {
   catch (e) { bad.push('la recherche dans le logiciel : ' + String(e && e.message || e).slice(0, 160)); }
   if (env.ELEVEN_KEY) { try { const r = await fetch(EL + '/models', { headers: { 'xi-api-key': env.ELEVEN_KEY } }); if (!r.ok) bad.push('la voix (ElevenLabs) refuse la clé : ' + r.status); } catch (e) { bad.push('la voix (ElevenLabs) ne répond pas'); } }
   /* Crédit de la voix : prévenir à temps quand il reste moins de 20 % (une fois par période). */
-  const cr = await elCredit(env); if (cr && cr.lim) { K.voix = cr; const per = String(cr.reset || ''); if (cr.left < cr.lim * 0.2 && K.voixWarn !== per) { K.voixWarn = per; const msg = 'La voix de l\'assistant (ElevenLabs) arrive au bout : il reste ' + fmtF(cr.left) + ' caractères sur ' + fmtF(cr.lim) + '. Ensuite il répondra seulement par écrit. Pensez à prendre une formule plus grande.'; try { await aiBoss(env, { boss: true, ro: true }, '🔊 Crédit de la voix bientôt fini', msg); } catch (e) {} try { const tk = await saToken(env), pid = String(waConf(await fsGet('settings/options', tk)).phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); if (pid) await aiSend(env, pid, HEALTH_TO, '🔊 ' + msg); } catch (e) {} } }
+  let cr = await elCredit(env);
+  /* Sans le droit « Utilisateur » sur la clé : estimation par le compteur du relais (ELEVEN_LIMIT = crédits du mois de la formule, 10 000 en gratuit). */
+  if ((!cr || !cr.lim) && env.ELEVEN_KEY) { const V = await aiConv(env, '_voixCompte'), lim = +env.ELEVEN_LIMIT || 10000, m = new Date().toISOString().slice(0, 7), used = V.m === m ? (+V.used || 0) : 0; cr = { lim, used, left: Math.max(0, lim - used), reset: m, estime: true }; }
+  if (cr && cr.lim) { K.voix = cr; const per = String(cr.reset || ''); if (cr.left < cr.lim * 0.2 && K.voixWarn !== per) { K.voixWarn = per; const msg = 'La voix de l\'assistant (ElevenLabs) arrive au bout : il reste ' + fmtF(cr.left) + ' caractères sur ' + fmtF(cr.lim) + '. Ensuite il répondra seulement par écrit. Pensez à prendre une formule plus grande.'; try { await aiBoss(env, { boss: true, ro: true }, '🔊 Crédit de la voix bientôt fini', msg); } catch (e) {} try { const tk = await saToken(env), pid = String(waConf(await fsGet('settings/options', tk)).phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); if (pid) await aiSend(env, pid, HEALTH_TO, '🔊 ' + msg); } catch (e) {} } }
   const was = !!K.bad; K.bad = bad.length ? bad : null; K.last = { at: now, ok: !bad.length, bad };
   await aiSave(env, '_sante', K);
   if (bad.length && !was || !bad.length && was) {
