@@ -2129,7 +2129,7 @@ function b64of(buf) { let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s
 /* Ce qu'on donne à l'assistant quand un vocal est mal entendu (bruit, voix pas claire) : les deux écoutes, et la consigne de retrouver le sens. */
 const HEAR_NOTE = alt => '\n[Le même vocal entendu une 2e fois, dans l\'autre langue : « ' + alt + ' »]\n[CONSIGNE : les transcriptions d\'un vocal font des erreurs (bruit, voix pas claire, wolof et français mélangés). Compare les deux écoutes et retrouve ce que la personne a voulu dire, d\'après le son des mots et ce qu\'on sait du logiciel (noms des clients, produits, Mandiaye, Cheikh, Saloum Agro, Ngayen Daour…). Ne dis pas « je n\'ai pas compris » si un sens est probable : réponds à ce sens. Si deux sens sont possibles, dis en une phrase ce que tu as compris et demande juste « c\'est bien ça ? ».]';
 /* Réponse à un vocal : parler comme une vraie personne au téléphone (demande du propriétaire, 06/12/2026 : « plus naturelle »). */
-const VOICE_NOTE = ' — TA RÉPONSE SERA ÉCOUTÉE EN VOCAL : parle comme une vraie personne de l\'équipe au téléphone, chaleureuse et détendue. Réponds dans sa langue : en wolof, le wolof de tous les jours à Dakar (avec les mots français que les gens disent vraiment : facture, dépense, stock, client…), jamais un wolof de livre ; en français, un français simple et parlé. Phrases courtes, comme à l\'oral. Pas de liste, pas de titres, pas de tirets, pas de deux-points, pas d\'émojis : relie les idées par « et », « puis », « donc ». Va droit à l\'essentiel (3 à 5 phrases) ; pour beaucoup de chiffres, dis le total et les deux ou trois plus importants, et propose d\'envoyer le détail par écrit. Ne répète pas sa question. Ne commence pas toujours par la même formule. La voix lit exactement ce que tu écris : en wolof, écris avec l\'orthographe officielle (ë, é, à, ñ, ŋ, x, voyelles et consonnes doubles : « jàmm », « xaalis », « ñetti », « dëkk ») pour que chaque mot soit bien prononcé ; écris les noms comme ils se disent (Mandiaye, Cheikh, Ngayen Daour, Saloum).';
+const VOICE_NOTE = ' — TA RÉPONSE SERA ÉCOUTÉE EN VOCAL : parle comme une vraie personne de l\'équipe au téléphone, chaleureuse et détendue. Réponds dans sa langue : en wolof, le wolof de tous les jours à Dakar (avec les mots français que les gens disent vraiment : facture, dépense, stock, client…), jamais un wolof de livre, jamais un wolof traduit mot à mot ou artificiel comme celui des vidéos d\'IA sur TikTok : le wolof normal et naturel des Sénégalais de tous les jours ; en français, un français simple et parlé. Phrases courtes, comme à l\'oral. Pas de liste, pas de titres, pas de tirets, pas de deux-points, pas d\'émojis : relie les idées par « et », « puis », « donc ». Va droit à l\'essentiel (3 à 5 phrases) ; pour beaucoup de chiffres, dis le total et les deux ou trois plus importants, et propose d\'envoyer le détail par écrit. Ne répète pas sa question. Ne commence pas toujours par la même formule. La voix lit exactement ce que tu écris : en wolof, écris avec l\'orthographe officielle (ë, é, à, ñ, ŋ, x, voyelles et consonnes doubles : « jàmm », « xaalis », « ñetti », « dëkk ») pour que chaque mot soit bien prononcé ; écris les noms comme ils se disent (Mandiaye, Cheikh, Ngayen Daour, Saloum).';
 /* ===== La voix de l'assistant (demande du propriétaire, 06/12/2026) : il écoute et répond en vocal, en wolof et en français =====
    Oreille : ElevenLabs Scribe (le meilleur en wolof), sinon Whisper. Bouche : ElevenLabs (modèle qui parle la langue du vocal reçu).
    Tout marche seulement si le secret ELEVEN_KEY est mis dans Cloudflare ; sans lui, rien ne change (texte seulement).
@@ -2611,6 +2611,7 @@ async function aiTaskNew(env, C, t) {
 }
 /* Faire la tâche après le « OK » de Mandiaye. */
 async function aiTaskDo(env, C, T, t) {
+  if (['vente', 'factedit', 'prix', 'stock', 'client', 'cmdfourn'].indexOf(t.kind) >= 0) { try { const r = await aiTaskDo2(env, t); if (r) return r; } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel.'; } }
   if (['paie', 'depense', 'vehoff', 'recolte'].indexOf(t.kind) >= 0) try {
     const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), p = t.payload, rid = () => 'ia' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), BY = t.who ? { by: t.who.email, byName: t.who.name + ' (par WhatsApp)' } : { by: 'assistant', byName: 'Mandiaye (par WhatsApp)' };
     const commit = async (writes, what) => { const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: writes.concat([bossDoc(root, 'journal', 'boss-' + rid(), { type: 'argent', text: (t.who ? t.who.name : 'Mandiaye') + ' (par WhatsApp, avec l\'assistant) : ' + what, by: BY.by, byName: BY.byName })]) }) }); if (!r.ok) throw new Error('écriture refusée (' + r.status + ')'); };
@@ -2855,6 +2856,12 @@ const BOSS_TOOLS = [
   { name: 'prendre_rendez_vous', description: 'Prépare un rendez-vous à l\'atelier pour UN client (avec son numéro). Le client reçoit la confirmation si WhatsApp le permet. Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, jour: { type: 'string', description: 'AAAA-MM-JJ' }, heure: { type: 'string', description: 'HH:MM' }, motif: { type: 'string', description: 'vidange, diagnostic, freins…' }, vehicule: { type: 'string', description: 'plaque ou modèle, si connu' } }, required: ['id', 'jour', 'heure'] } },
   { name: 'desactiver_vehicule', description: 'Prépare la désactivation d\'un véhicule vendu, offert ou autre : il ne sera plus proposé nulle part, sauf sur la fiche du client ; rien n\'est effacé, aucun chiffre ne change. Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { plaque: { type: 'string' }, raison: { type: 'string', enum: ['vendu', 'offert', 'autre'] }, a_qui: { type: 'string', description: 'le nouveau propriétaire, si Mandiaye le dit' } }, required: ['plaque', 'raison'] } },
   { name: 'noter_recolte', description: 'Prépare une récolte de notre production (papayes, mangues, oignons… : page Notre production, « Nouvelle récolte ») : la quantité entre dans le stock. Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { produit: { type: 'string' }, quantite: { type: 'number', description: 'dans l\'unité du produit (souvent le kg)' }, qualite: { type: 'string', enum: ['Extra', 'Catégorie I', 'Catégorie II'] }, champ: { type: 'string' }, jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } }, required: ['produit', 'quantite'] } },
+  { name: 'faire_vente', description: 'Prépare une vente au comptoir (comme Caisse › « Nouvelle vente » puis « Encaisser ») : client (id de chercher_client, ou nom et numéro, ou rien pour un client de passage), articles (produit + quantité, prix seulement s\'il change), société qui facture (SA = Saloum Automobile sans TVA, SUNUS = Saloum Univers Services Groupe TVA 18 % ; les fruits et légumes vont tout seuls à Saloum Agro sans TVA), boutique, moyen de paiement. Le stock sort et la facture est numérotée comme dans le logiciel. Fait après le « oui ».', input_schema: { type: 'object', properties: { id: { type: 'string' }, client_nom: { type: 'string' }, client_tel: { type: 'string' }, lignes: { type: 'array', items: { type: 'object', properties: { produit: { type: 'string', description: 'nom ou référence' }, quantite: { type: 'number' }, prix: { type: 'number', description: 'seulement si le prix n\'est pas celui du logiciel' } }, required: ['produit', 'quantite'] } }, societe: { type: 'string', enum: ['SA', 'SUNUS'] }, boutique: { type: 'string', description: 'Cité Keur Gorgui (par défaut), SA BISNESS ou SA-MBOW-BABACAR' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'cheque', 'credit'] } }, required: ['lignes', 'moyen'] } },
+  { name: 'modifier_facture', description: 'Prépare la modification d\'une facture (comme « Modifier la facture ») : nouvelle liste complète des articles (quantités, prix, ajout, retrait), nom ou numéro du client. Le stock suit la différence. Si le total monte sur une facture déjà payée, il faut savoir si le client a payé le supplément (supplement_paye oui/non) : ne devine jamais. Fait après le « oui ».', input_schema: { type: 'object', properties: { numero: { type: 'string', description: 'ex. V2026-00021 ou FAC2026-00012' }, lignes: { type: 'array', description: 'la liste COMPLÈTE après modification (vide = articles inchangés)', items: { type: 'object', properties: { produit: { type: 'string' }, quantite: { type: 'number' }, prix: { type: 'number' } }, required: ['produit', 'quantite'] } }, client_nom: { type: 'string' }, client_tel: { type: 'string' }, raison: { type: 'string' }, supplement_paye: { type: 'string', enum: ['oui', 'non'] } }, required: ['numero', 'raison'] } },
+  { name: 'changer_prix', description: 'Prépare le changement du prix de vente d\'un produit. Fait après le « oui ».', input_schema: { type: 'object', properties: { produit: { type: 'string' }, prix: { type: 'number' } }, required: ['produit', 'prix'] } },
+  { name: 'corriger_stock', description: 'Prépare la correction du stock d\'un produit après un comptage (comme « Corriger le stock ») : la quantité réelle comptée dans une boutique. Fait après le « oui ».', input_schema: { type: 'object', properties: { produit: { type: 'string' }, quantite_reelle: { type: 'number' }, boutique: { type: 'string' }, raison: { type: 'string', description: 'Inventaire (comptage), Erreur de saisie, ou autre' } }, required: ['produit', 'quantite_reelle'] } },
+  { name: 'creer_client', description: 'Prépare la création d\'un nouveau client (nom et numéro). Fait après le « oui ».', input_schema: { type: 'object', properties: { nom: { type: 'string' }, telephone: { type: 'string' }, adresse: { type: 'string' } }, required: ['nom', 'telephone'] } },
+  { name: 'commande_fournisseur', description: 'Prépare une commande chez un fournisseur (comme Achats › « Nouvel achat ») : produits et quantités, avec les prix actuels ou sans prix. Elle reste modifiable et ne compte dans aucun chiffre avant « Valider l\'achat ». Fait après le « oui ».', input_schema: { type: 'object', properties: { fournisseur: { type: 'string' }, lignes: { type: 'array', items: { type: 'object', properties: { produit: { type: 'string' }, quantite: { type: 'number' } }, required: ['produit', 'quantite'] } }, avec_prix: { type: 'boolean' } }, required: ['fournisseur', 'lignes'] } },
   { name: 'reprendre_rappels', description: 'Reprend les rappels automatiques d\'UN client (enlève la pause, et l\'arrêt après une contestation). Fait tout de suite.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } }
 ];
 /* La carte du logiciel, avec les mots exacts des touches : l'assistant explique à Mandiaye où se fait chaque chose (demande du propriétaire, 06/12/2026). */
@@ -2895,6 +2902,224 @@ async function bossRead(env, a) {
   const docs = (await r.json()).filter(x => x.document).map(x => Object.assign({ id: x.document.name.split('/').pop() }, cut(Object.fromEntries(Object.entries(x.document.fields || {}).map(([k, v]) => [k, fsVal(v)])))));
   let out = JSON.stringify(docs); if (out.length > 9000) out = out.slice(0, 9000) + '…(coupé : demande moins de lignes)';
   return { lignes: docs.length, donnees: out };
+}
+/* ===== Les actions de Mandiaye par WhatsApp, comme dans le logiciel (demande du propriétaire, 06/12/2026 : « il doit savoir tout faire, comme Mandiaye ») =====
+   faire_vente, modifier_facture, changer_prix, corriger_stock, creer_client, commande_fournisseur. Chacune est préparée (bossOrder), montrée,
+   puis faite après le « oui » (aiTaskDo), avec les mêmes règles que les pages du logiciel. Tout est noté au journal. */
+const BOSS_NEW = ['faire_vente', 'modifier_facture', 'changer_prix', 'corriger_stock', 'creer_client', 'commande_fournisseur'];
+const SALE_SITES = ['Cité Keur Gorgui', 'SA BISNESS', 'SA-MBOW-BABACAR'];
+const PAY_N = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', credit: 'À crédit' };
+const isAgroCat = c => c === 'agro' || c === 'legumes' || c === 'tilapia';
+const actOfItems = items => { const m = {}; items.forEach(i => { const k = i.cat ? (i.cat === 'bmw' ? 'auto' : isAgroCat(i.cat) ? 'agro' : 'commun') : (i.kind === 'mo' || i.kind === 'diag' ? 'auto' : ''); if (k) m[k] = (m[k] || 0) + Math.round((i.qty || 0) * (i.price || 0)); }); const ks = Object.keys(m); return ks.length ? ks.sort((x, y) => m[y] - m[x])[0] : 'commun'; };
+const r3 = x => Math.round(x * 1000) / 1000;
+async function fsTx(tok) { const r = await fetch(FS + ':beginTransaction', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: '{}' }); return (await r.json()).transaction; }
+async function fsGetTx(tok, path, tx) { const r = await fetch(FS + '/' + path + '?transaction=' + encodeURIComponent(tx), { headers: { Authorization: 'Bearer ' + tok } }); return r.ok ? ((await r.json()).fields || {}) : null; }
+async function fsCommitTx(tok, tx, writes) { const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify(tx ? { transaction: tx, writes } : { writes }) }); if (!r.ok) throw new Error('écriture refusée (' + r.status + ')'); }
+function fsUpd(root, path, obj) { const f = toFs(obj).mapValue.fields; return { update: { name: root + '/' + path, fields: f }, updateMask: { fieldPaths: Object.keys(obj).filter(k => obj[k] !== undefined) }, currentDocument: { exists: true } }; }
+/* Les produits du logiciel (cache 10 minutes) et la recherche d'un produit par son nom ou sa référence. */
+let PROD_CACHE = null;
+async function prodAll(env, fresh) {
+  if (!fresh && PROD_CACHE && Date.now() - PROD_CACHE.at < 600e3) return PROD_CACHE.l;
+  const l = await fsQuery(await saToken(env), 'products', ['name', 'ref', 'price', 'promo', 'cat', 'unit', 'stock', 'qty', 'own', 'min', 'active', 'archived']);
+  PROD_CACHE = { at: Date.now(), l }; return l;
+}
+function prodFind(list, text) {
+  const t = aiNorm(text); if (!t) return [];
+  const live = list.filter(p => p.active !== false && !p.archived);
+  const byRef = live.filter(p => p.ref && aiNorm(p.ref) === t); if (byRef.length) return byRef;
+  const exact = live.filter(p => aiNorm(p.name) === t); if (exact.length) return exact;
+  const words = t.split(' ').filter(w => w.length > 1);
+  return live.filter(p => { const n = aiNorm(p.name + ' ' + (p.ref || '')); return words.every(w => n.indexOf(w) >= 0); }).slice(0, 8);
+}
+const priceOfP = p => (+p.promo > 0 && +p.promo < +p.price ? +p.promo : (+p.price || 0));
+const stockAt = (p, site) => p.stock && typeof p.stock[site] === 'number' ? p.stock[site] : (p.stock && Object.keys(p.stock).length ? 0 : (typeof p.qty === 'number' ? p.qty : null));
+async function coConf(tok) { let O = {}; try { const o = await fsGet('settings/options', tok); O = (o && fsVal(o.companies)) || {}; } catch (e) {} const S = O.SUNUS || {}; return { tva: S.tva != null ? +S.tva : 18, prefix: S.prefix || 'FAC' }; }
+/* Le compte où va l'argent (comme SU_ACCT.co du logiciel) : l'agro → Saloum Agro, Saloum Univers Services Groupe → son compte, sinon le compte principal. */
+async function coAcctOf(tok, co, act) {
+  const all = await fsQuery(tok, 'accounts', ['main', 'agro', 'suns', 'closed', 'holder', 'order']), open = all.filter(c => !c.closed);
+  if (act === 'agro') { const m = open.find(c => c.agro); return m ? m.id : 'acc-map'; }
+  if (co === 'SUNUS') { const m = open.find(c => c.suns || c.id === 'acc-suns'); return m ? m.id : 'acc-suns'; }
+  const o = open.filter(c => !c.holder), m = o.find(c => c.main) || o[0]; return m ? m.id : 'acc-sauto';
+}
+function siteOf(txt) { const n = aiNorm(txt); if (!n) return SALE_SITES[0]; return SALE_SITES.find(s => aiNorm(s) === n || aiNorm(s).indexOf(n) >= 0 || n.indexOf(aiNorm(s)) >= 0) || null; }
+/* Lignes demandées → articles du logiciel. Erreur claire si un produit n'est pas trouvé ou si plusieurs se ressemblent. */
+async function bossLines(env, lignes, opts) {
+  opts = opts || {}; const all = await prodAll(env), items = [];
+  if (!Array.isArray(lignes) || !lignes.length) return { erreur: 'il manque les articles (produit et quantité)' };
+  for (const l of lignes.slice(0, 40)) {
+    const q = r3(+String(l.quantite != null ? l.quantite : 1).replace(',', '.') || 0); if (!(q > 0)) return { erreur: 'quantité manquante pour « ' + l.produit + ' »' };
+    const keep = opts.keep && opts.keep.find(i => aiNorm(i.name) === aiNorm(l.produit) || aiNorm(i.name).indexOf(aiNorm(l.produit)) >= 0);
+    if (keep) { items.push(Object.assign({}, keep, { qty: q, price: l.prix != null && l.prix !== '' ? Math.round(+l.prix) : keep.price })); continue; }
+    if (opts.free && l.prix != null && l.prix !== '' && /main|travail|pose|diagnostic|programmation|service/i.test(l.produit)) { items.push({ pid: '', name: String(l.produit).slice(0, 120), ref: '', unit: 'service', qty: q, price: Math.round(+l.prix), cat: '', kind: /diagnostic|programmation/i.test(l.produit) ? 'diag' : 'mo' }); continue; }
+    const hits = prodFind(all, l.produit).filter(p => !opts.agro || isAgroCat(p.cat) || p.own);
+    if (!hits.length) return { impossible: 'aucun produit « ' + l.produit + ' » dans le logiciel' + (opts.agro ? ' (produits agro seulement)' : '') + ' ; il faut d\'abord le créer (« + Nouveau produit »), ou dis le nom exact' };
+    if (hits.length > 1 && !hits.every(h => h.id === hits[0].id)) return { erreur: 'plusieurs produits pour « ' + l.produit + ' » : ' + hits.slice(0, 6).map(h => h.name + (h.ref ? ' (' + h.ref + ')' : '') + ' ' + fmtF(priceOfP(h)) + ' F').join(' ; ') + '. Demande lequel.' };
+    const p = hits[0], price = l.prix != null && l.prix !== '' ? Math.round(+l.prix) : priceOfP(p);
+    if (!(price > 0)) return { erreur: p.name + ' n\'a pas de prix de vente : demande le prix' };
+    items.push({ pid: p.id, name: p.name, ref: p.ref || '', unit: p.unit || '', qty: q, price, cat: p.cat || '', kind: p.unit === 'service' ? 'mo' : (p.cat === 'bmw' ? 'piece' : 'produit'), _p: p });
+  }
+  return { items };
+}
+const linesTxt = items => items.map(i => '• ' + i.name + ' × ' + i.qty + ' à ' + fmtF(i.price) + ' F = ' + fmtF(Math.round(i.qty * i.price)) + ' F').join('\n');
+const clean0 = items => items.map(i => { const x = Object.assign({}, i); delete x._p; return x; });
+
+async function bossOrder2(env, name, a, one, who) {
+  const tok = await saToken(env), today = new Date().toISOString().slice(0, 10);
+  if (name === 'faire_vente') {
+    let cl = null; if (a.id) { const c = await one(a.id); if (c) cl = { name: c.name, phone: c.tel || '' }; }
+    if (!cl && (a.client_nom || a.client_tel)) cl = { name: String(a.client_nom || '').slice(0, 80), phone: String(a.client_tel || '').slice(0, 25) };
+    const site = siteOf(a.boutique); if (!site) return { erreur: 'boutique inconnue ; possibles : ' + SALE_SITES.join(', ') };
+    const L = await bossLines(env, a.lignes, { agro: !!who, free: !who }); if (!L.items) return L;
+    for (const i of L.items) { if (!i._p || i._p.own) continue; const s = stockAt(i._p, site); if (s !== null && s < i.qty) return { impossible: 'stock insuffisant pour ' + i.name + ' à ' + site + ' : il en reste ' + s + ' (demandé ' + i.qty + ')' }; }
+    const act = actOfItems(L.items), co = act === 'agro' ? 'SUNUS' : (a.societe === 'SUNUS' ? 'SUNUS' : 'SA'), K = await coConf(tok), rate = act === 'agro' ? 0 : (co === 'SUNUS' ? K.tva : 0);
+    const ht = L.items.reduce((t, i) => t + Math.round(i.qty * i.price), 0), tva = Math.round(ht * rate / 100), ttc = ht + tva;
+    const pay = PAY_N[a.moyen] ? a.moyen : 'especes', ck = cl && cl.phone ? keyOfPhone(cl.phone) : '';
+    if (pay === 'credit' && !(ck.length >= 11 && cl.name)) return { erreur: 'vente à crédit : il faut le nom et le numéro du client (cherche-le avec chercher_client)' };
+    let acct = await coAcctOf(tok, co, act); if (who && who.agro && act === 'agro' && who.hold) acct = who.hold;
+    const coN = act === 'agro' ? 'Saloum Univers Services Groupe (Saloum Agro, sans TVA)' : co === 'SUNUS' ? 'Saloum Univers Services Groupe (TVA ' + rate + ' %)' : 'Saloum Automobile (sans TVA)';
+    return { kind: 'vente', title: 'Vente' + (cl && cl.name ? ' à ' + cl.name : ''), preview: 'Vente au comptoir · ' + site + '\nClient : ' + (cl && cl.name ? cl.name + (cl.phone ? ' (' + cl.phone + ')' : '') : 'client de passage') + '\nFacture : ' + coN + '\n' + linesTxt(L.items) + (rate ? '\nHors taxe : ' + fmtF(ht) + ' F · TVA : ' + fmtF(tva) + ' F' : '') + '\nTotal : ' + fmtF(ttc) + ' F\nPaiement : ' + PAY_N[pay], ok: 'enregistrer cette vente', payload: { items: clean0(L.items), co, rate, ht, tva, ttc, act, acct, site, pay, client: cl && (cl.name || cl.phone) ? cl : null, clientKey: ck.length >= 11 ? ck : '', prefix: co === 'SUNUS' ? K.prefix : 'V' } };
+  }
+  if (name === 'modifier_facture') {
+    const no = String(a.numero || '').trim().toUpperCase(); if (!no) return { erreur: 'il manque le numéro de la facture' };
+    const ss = await fsQueryCmp(tok, 'sales', ['no', 'items', 'total', 'company', 'pay', 'status', 'client', 'clientKey', 'sub', 'act', 'site', 'received', 'paid', 'due', 'acct', 'day', 'legacy'], 'no', 'EQUAL', no);
+    const s = ss[0]; if (!s) return { impossible: 'aucune facture ' + no + ' (vérifie le numéro avec lire_donnees sales)' };
+    if (s.legacy) return { impossible: 'cette facture date d\'avant décembre 2026 : elle se modifie dans le logiciel (« Modifier la facture »)' };
+    if (s.status === 'annulee') return { impossible: 'cette facture est annulée' };
+    if (!String(a.raison || '').trim()) return { erreur: 'il faut la raison de la modification (elle est gardée dans l\'historique)' };
+    let items = s.items || [];
+    if (Array.isArray(a.lignes) && a.lignes.length) { const L = await bossLines(env, a.lignes, { keep: items, free: true }); if (!L.items) return L; items = clean0(L.items); }
+    const rate = s.sub && s.sub.rate != null ? +s.sub.rate : (s.company === 'SUNUS' && s.act !== 'agro' ? (await coConf(tok)).tva : 0);
+    const ht = items.reduce((t, i) => t + Math.round(i.qty * i.price), 0), tva = Math.round(ht * rate / 100), ttc = ht + tva, T0 = Math.round(+s.total || 0);
+    const cl = { name: String(a.client_nom || (s.client && s.client.name) || '').slice(0, 80), phone: String(a.client_tel || (s.client && s.client.phone) || '').slice(0, 25) }, ck = keyOfPhone(cl.phone);
+    const needUp = s.pay !== 'credit' && ttc > T0, sup = String(a.supplement_paye || '').toLowerCase();
+    if (needUp && sup !== 'oui' && sup !== 'non') return { erreur: 'le total monte de ' + fmtF(ttc - T0) + ' F sur une facture déjà payée : demande à Mandiaye si le client a déjà payé ce supplément (supplement_paye = oui ou non). Le logiciel ne décide jamais tout seul.' };
+    if (needUp && sup === 'non' && !(ck.length >= 11 && cl.name)) return { erreur: 'pour laisser un reste à payer, il faut le nom et le numéro du client' };
+    return { kind: 'factedit', title: 'Modifier la facture ' + no, preview: 'Facture ' + no + (cl.name ? ' · ' + cl.name : '') + '\nAvant : ' + fmtF(T0) + ' F\nAprès :\n' + linesTxt(items) + '\nNouveau total : ' + fmtF(ttc) + ' F' + (needUp ? (sup === 'oui' ? '\nLe client a payé le supplément.' : '\nLe client n\'a pas payé le supplément : ' + fmtF(ttc - T0) + ' F restent à payer.') : '') + '\nRaison : ' + String(a.raison).slice(0, 120), ok: 'modifier cette facture', payload: { id: s.id, no, before: { total: T0, items: s.items || [], pay: s.pay, client: (s.client && s.client.name) || '' }, items, rate, ht, tva, ttc, cl, ck: ck.length >= 11 ? ck : '', rest: needUp && sup === 'non', why: String(a.raison).slice(0, 160), site: s.site || SALE_SITES[0] } };
+  }
+  if (name === 'changer_prix') {
+    const hits = prodFind(await prodAll(env, true), a.produit); if (!hits.length) return { impossible: 'aucun produit « ' + a.produit + ' »' };
+    if (hits.length > 1) return { erreur: 'plusieurs produits : ' + hits.slice(0, 6).map(h => h.name + (h.ref ? ' (' + h.ref + ')' : '')).join(' ; ') + '. Demande lequel.' };
+    const p = hits[0], np = Math.round(+a.prix || 0); if (!(np > 0)) return { erreur: 'il manque le nouveau prix' };
+    return { kind: 'prix', title: 'Prix de ' + p.name, preview: 'Produit : ' + p.name + (p.ref ? ' (' + p.ref + ')' : '') + '\nPrix de vente : ' + fmtF(+p.price || 0) + ' F → ' + fmtF(np) + ' F', ok: 'changer ce prix', payload: { pid: p.id, name: p.name, old: +p.price || 0, price: np } };
+  }
+  if (name === 'corriger_stock') {
+    const hits = prodFind(await prodAll(env, true), a.produit).filter(p => !who || isAgroCat(p.cat) || p.own); if (!hits.length) return { impossible: 'aucun produit « ' + a.produit + ' »' };
+    if (hits.length > 1) return { erreur: 'plusieurs produits : ' + hits.slice(0, 6).map(h => h.name + (h.ref ? ' (' + h.ref + ')' : '')).join(' ; ') + '. Demande lequel.' };
+    const p = hits[0], site = siteOf(a.boutique) || Object.keys(p.stock || {})[0] || SALE_SITES[0], n = r3(+String(a.quantite_reelle).replace(',', '.'));
+    if (!(n >= 0)) return { erreur: 'il manque la quantité réelle comptée' };
+    const cur = stockAt(p, site) || 0;
+    return { kind: 'stock', title: 'Stock de ' + p.name, preview: 'Produit : ' + p.name + '\nLieu : ' + site + '\nStock dans le logiciel : ' + cur + ' → compté : ' + n + ' (' + (n - cur >= 0 ? '+' : '') + r3(n - cur) + ')\nRaison : ' + (a.raison || 'Inventaire (comptage)'), ok: 'corriger ce stock', payload: { pid: p.id, name: p.name, site, n, why: String(a.raison || 'Inventaire (comptage)').slice(0, 120) } };
+  }
+  if (name === 'creer_client') {
+    const nm = String(a.nom || '').trim().slice(0, 80), k = keyOfPhone(a.telephone || ''); if (nm.length < 2) return { erreur: 'il manque le nom' }; if (!/^\d{11,15}$/.test(k)) return { erreur: 'il manque un bon numéro (9 chiffres au Sénégal, ou avec l\'indicatif du pays)' };
+    const ex = await fsGet('clients/' + k, tok); if (ex) return { impossible: 'ce numéro existe déjà : ' + (fsVal(ex.name) || 'client') + '. Pour changer son nom : « Modifier le client » sur sa fiche.' };
+    return { kind: 'client', title: 'Nouveau client : ' + nm, preview: 'Nouveau client\nNom : ' + nm + '\nNuméro : +' + k + (a.adresse ? '\nAdresse : ' + String(a.adresse).slice(0, 100) : ''), ok: 'créer ce client', payload: { key: k, name: nm, phone: String(a.telephone).trim().slice(0, 25), address: String(a.adresse || '').slice(0, 120) } };
+  }
+  if (name === 'commande_fournisseur') {
+    const sups = await fsQuery(tok, 'suppliers', ['name', 'phone']), n = aiNorm(a.fournisseur), hit = sups.filter(s => aiNorm(s.name) === n).concat(sups.filter(s => aiNorm(s.name) !== n && (aiNorm(s.name).indexOf(n) >= 0 || n.indexOf(aiNorm(s.name)) >= 0)));
+    if (!hit.length) return { impossible: 'aucun fournisseur « ' + a.fournisseur + ' » ; fournisseurs : ' + sups.slice(0, 15).map(s => s.name).join(', ') };
+    if (hit.length > 1 && aiNorm(hit[0].name) !== n) return { erreur: 'plusieurs fournisseurs : ' + hit.slice(0, 6).map(s => s.name).join(' ; ') + '. Demande lequel.' };
+    const S = hit[0], all = await prodAll(env), items = [];
+    for (const l of (a.lignes || []).slice(0, 40)) { const q = r3(+l.quantite || 0); if (!(q > 0)) return { erreur: 'quantité manquante pour « ' + l.produit + ' »' }; const h = prodFind(all, l.produit).filter(p => !p.own); if (!h.length) return { impossible: 'aucun produit « ' + l.produit + ' » ; il faut d\'abord le créer (« + Nouveau produit »)' }; if (h.length > 1) return { erreur: 'plusieurs produits pour « ' + l.produit + ' » : ' + h.slice(0, 6).map(x => x.name).join(' ; ') + '. Demande lequel.' }; items.push({ pid: h[0].id, name: h[0].name, ref: h[0].ref || '', cat: h[0].cat || '', qty: q, got: 0, bil: 0, cost: 0 }); }
+    if (!items.length) return { erreur: 'il manque les produits et les quantités' };
+    if (a.avec_prix) for (const i of items) { try { const pv = await fsGet('productsPrivate/' + i.pid, tok); i.cost = Math.max(0, Math.round(+(pv && fsVal(pv.cost)) || 0)); } catch (e) {} }
+    return { kind: 'cmdfourn', title: 'Commande chez ' + S.name, preview: 'Commande chez ' + S.name + (a.avec_prix ? ' (avec les prix actuels)' : ' (sans prix : le fournisseur les donnera)') + '\n' + items.map(i => '• ' + i.name + ' × ' + i.qty + (i.cost ? ' à ' + fmtF(i.cost) + ' F' : '')).join('\n') + '\nElle reste modifiable dans Achats › Commandes ; elle ne compte dans aucun chiffre avant « Valider l\'achat ».', ok: 'créer cette commande', payload: { sid: S.id, sname: S.name, items } };
+  }
+  return { erreur: 'outil inconnu' };
+}
+/* Fait l'action après le « oui » (mêmes règles que les pages du logiciel). */
+async function aiTaskDo2(env, t) {
+  const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), p = t.payload, rid = () => 'ia' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const BY = t.who ? { by: t.who.email, byName: t.who.name + ' (par WhatsApp)' } : { by: 'assistant', byName: 'Mandiaye (par WhatsApp)' }, WHO = t.who ? t.who.name : 'Mandiaye';
+  const jr = (type, text) => bossDoc(root, 'journal', 'boss-' + rid(), Object.assign({ type, text: WHO + ' (par WhatsApp, avec l\'assistant) : ' + text }, BY));
+  const now = Date.now(), year = new Date().getFullYear(), day = new Date().toISOString().slice(0, 10);
+  if (t.kind === 'vente') {
+    for (let tries = 0; tries < 3; tries++) {
+      const tx = await fsTx(tok), cid = p.co === 'SUNUS' ? 'fac-SUNUS-' + year : 'ventes-' + year, cf = await fsGetTx(tok, 'counters/' + cid, tx), n = ((cf && fsVal(cf.n)) || 0) + 1, no = p.prefix + year + '-' + ('0000' + n).slice(-5);
+      const writes = [], low = [];
+      for (const it of p.items.filter(i => i.pid)) {
+        const f = await fsGetTx(tok, 'products/' + it.pid, tx); if (!f) continue;
+        const own = fsVal(f.own), stock = Object.assign({}, fsVal(f.stock) || {}), qty0 = fsVal(f.qty); let before = typeof stock[p.site] === 'number' ? stock[p.site] : null;
+        if (before === null && typeof qty0 !== 'number' && !own) continue; before = before || 0; let after = r3(before - it.qty);
+        if (after < 0 && own) { const got = r3(-after); before = r3(before + got); after = 0; writes.push(bossDoc(root, 'stockMoves', rid(), Object.assign({ productId: it.pid, name: it.name.slice(0, 120), site: p.site, type: 'entree', delta: got, after: before, reason: 'Production (récolte, pêche) · d\'après la vente', doc: 'recolte:' + day }, BY))); }
+        if (after < 0) return 'Pas enregistré : stock insuffisant pour ' + it.name + ' à ' + p.site + ' (il en reste ' + before + '). Corrigez la vente.';
+        stock[p.site] = after; const tot = Object.keys(stock).reduce((s, k) => s + (+stock[k] || 0), 0), min = +fsVal(f.min) || 0;
+        if (!own && (after <= 0 || (min && after <= min))) low.push(it.name + ' : ' + after + ' à ' + p.site);
+        writes.push(fsUpd(root, 'products/' + it.pid, { stock, qty: tot, inStock: tot > 0, updatedAt: now, updatedBy: 'assistant' }));
+        writes.push(bossDoc(root, 'stockMoves', rid(), Object.assign({ productId: it.pid, name: it.name.slice(0, 120), site: p.site, type: 'vente', delta: -it.qty, after, reason: 'Vente au comptoir', doc: no }, BY)));
+      }
+      const base = Object.assign({ no, items: p.items, total: p.ttc, company: p.co, pay: p.pay, received: p.pay === 'credit' ? 0 : p.ttc, change: 0, site: p.site, status: 'validee', day, act: p.act, acct: p.acct }, BY);
+      if (p.rate) base.sub = { ht: p.ht, tva: p.tva, rate: p.rate };
+      if (p.client) base.client = p.client; if (p.clientKey) base.clientKey = p.clientKey;
+      if (p.pay === 'credit') { base.due = p.ttc; base.paid = 0; }
+      writes.push({ update: { name: root + '/counters/' + cid, fields: { n: { integerValue: String(n) } } } });
+      writes.push(bossDoc(root, 'sales', rid(), base));
+      writes.push(jr(p.pay === 'credit' ? 'vente' : 'argent', 'vente ' + no + ' · ' + fmtF(p.ttc) + ' F (' + PAY_N[p.pay] + ')' + (p.client && p.client.name ? ' · ' + p.client.name : '')));
+      try { await fsCommitTx(tok, tx, writes); } catch (e) { if (tries < 2) continue; throw e; }
+      PROD_CACHE = null;
+      if (p.clientKey && p.client && p.client.name) { try { await fsCommitTx(tok, null, [{ update: { name: root + '/clients/' + p.clientKey, fields: toFs({ name: p.client.name, phone: p.client.phone, updatedAt: now, updatedBy: 'assistant' }).mapValue.fields }, currentDocument: { exists: false } }]); } catch (e) {} }
+      return 'Fait : vente ' + no + ' de ' + fmtF(p.ttc) + ' F enregistrée (' + PAY_N[p.pay] + ').' + (low.length ? '\n⚠️ Stock bas après cette vente : ' + low.join(' ; ') + '. Pensez à commander.' : '') + '\nPour envoyer la facture en PDF : Caisse › Ventes du jour › ' + no + '.';
+    }
+  }
+  if (t.kind === 'factedit') {
+    const tx = await fsTx(tok), sf = await fsGetTx(tok, 'sales/' + p.id, tx); if (!sf) return 'Cette facture n\'existe plus.';
+    const s = {}; Object.keys(sf).forEach(k => { s[k] = fsVal(sf[k]); }); if (s.status === 'annulee') return 'Cette facture a été annulée entre-temps : rien n\'est changé.';
+    if (Math.round(+s.total || 0) !== p.before.total) return 'La facture a changé depuis (total ' + fmtF(+s.total || 0) + ' F) : redemandez la modification.';
+    const d = {}; (s.items || []).forEach(i => { if (i.pid) d[i.pid] = (d[i.pid] || 0) - (+i.qty || 0); }); p.items.forEach(i => { if (i.pid) d[i.pid] = (d[i.pid] || 0) + (+i.qty || 0); });
+    const writes = [], nameOf = pid => ((p.items.concat(s.items || []).find(i => i.pid === pid)) || {}).name || '';
+    for (const pid of Object.keys(d).filter(k => Math.abs(d[k]) > 1e-9)) {
+      const f = await fsGetTx(tok, 'products/' + pid, tx); if (!f) continue; const stock = Object.assign({}, fsVal(f.stock) || {}); if (typeof stock[p.site] !== 'number' && typeof fsVal(f.qty) !== 'number') continue;
+      const after = r3((+stock[p.site] || 0) - d[pid]); stock[p.site] = after; const tot = Object.keys(stock).reduce((x, k) => x + (+stock[k] || 0), 0);
+      writes.push(fsUpd(root, 'products/' + pid, { stock, qty: tot, inStock: tot > 0, updatedAt: now, updatedBy: 'assistant' }));
+      writes.push(bossDoc(root, 'stockMoves', rid(), Object.assign({ productId: pid, name: nameOf(pid).slice(0, 120), site: p.site, type: 'correction', delta: -d[pid], after, reason: 'Facture ' + p.no + ' modifiée : ' + p.why.slice(0, 80), doc: p.no }, BY)));
+    }
+    const up = { items: p.items, total: p.ttc, client: p.cl, editedAt: now, editedBy: BY.by }, del = [];
+    if (s.sub || p.rate) up.sub = Object.assign({}, s.sub || {}, { ht: p.ht, tva: p.tva, rate: p.rate });
+    if (p.ck) up.clientKey = p.ck;
+    let conv = 0;
+    if (p.rest) { conv = p.before.total; up.pay = 'credit'; up.paid = 0; up.due = p.ttc; del.push('received', 'change'); }
+    else if (s.pay === 'credit') { const paid = +s.paid || 0; up.due = Math.max(0, p.ttc - paid); }
+    else { up.received = Math.max(+s.received || 0, p.ttc); up.change = Math.max(0, up.received - p.ttc); }
+    up.edits = (s.edits || []).concat([{ at: now, by: BY.by, byName: BY.byName, why: p.why, before: { total: p.before.total, n: p.before.items.length, client: p.before.client, pay: p.before.pay }, after: { total: p.ttc, n: p.items.length, client: p.cl.name, pay: up.pay || s.pay } }]);
+    const w = fsUpd(root, 'sales/' + p.id, up); w.updateMask.fieldPaths = w.updateMask.fieldPaths.concat(del); writes.push(w);
+    if (conv > 0) { const pd = Object.assign({ saleId: p.id, saleNo: p.no, clientName: p.cl.name, amount: conv, mode: s.pay, acct: s.acct || '', act: s.act || '' }, BY); if (p.ck) pd.clientKey = p.ck; const pw = bossDoc(root, 'payments', rid(), pd); if (s.at) pw.update.fields.at = { timestampValue: new Date(s.at).toISOString() }; writes.push(pw); }
+    writes.push(jr('vente', 'facture ' + p.no + ' modifiée : ' + fmtF(p.before.total) + ' F → ' + fmtF(p.ttc) + ' F · ' + p.why + (conv ? ' · déjà payé ' + fmtF(conv) + ' F, reste ' + fmtF(p.ttc - conv) + ' F' : '')));
+    await fsCommitTx(tok, tx, writes); PROD_CACHE = null;
+    return 'Fait : facture ' + p.no + ' modifiée (' + fmtF(p.before.total) + ' F → ' + fmtF(p.ttc) + ' F)' + (conv ? ', il reste ' + fmtF(p.ttc - conv) + ' F à payer' : '') + '.';
+  }
+  if (t.kind === 'prix') {
+    await fsCommitTx(tok, null, [fsUpd(root, 'products/' + p.pid, { price: p.price, updatedAt: now, updatedBy: 'assistant' }), jr('stock', 'prix de ' + p.name + ' : ' + fmtF(p.old) + ' F → ' + fmtF(p.price) + ' F')]); PROD_CACHE = null;
+    return 'Fait : ' + p.name + ' est maintenant à ' + fmtF(p.price) + ' F.';
+  }
+  if (t.kind === 'stock') {
+    const tx = await fsTx(tok), f = await fsGetTx(tok, 'products/' + p.pid, tx); if (!f) return 'Le produit n\'existe plus.';
+    const stock = Object.assign({}, fsVal(f.stock) || {}), before = +stock[p.site] || 0; stock[p.site] = p.n; const tot = Object.keys(stock).reduce((x, k) => x + (+stock[k] || 0), 0);
+    await fsCommitTx(tok, tx, [fsUpd(root, 'products/' + p.pid, { stock, qty: tot, inStock: tot > 0, updatedAt: now, updatedBy: 'assistant' }), bossDoc(root, 'stockMoves', rid(), Object.assign({ productId: p.pid, name: p.name.slice(0, 120), site: p.site, type: 'correction', delta: r3(p.n - before), after: p.n, reason: p.why }, BY)), jr('stock', 'stock de ' + p.name + ' à ' + p.site + ' : ' + before + ' → ' + p.n + ' (' + p.why + ')')]); PROD_CACHE = null;
+    return 'Fait : stock de ' + p.name + ' à ' + p.site + ' corrigé (' + before + ' → ' + p.n + ').';
+  }
+  if (t.kind === 'client') {
+    try { await fsCommitTx(tok, null, [{ update: { name: root + '/clients/' + p.key, fields: toFs({ name: p.name, phone: p.phone, address: p.address || undefined, createdAt: now, updatedAt: now, updatedBy: BY.by }).mapValue.fields }, currentDocument: { exists: false } }, jr('client', 'nouveau client ' + p.name + ' (+' + p.key + ')')]); }
+    catch (e) { return 'Pas créé : ce numéro existe peut-être déjà dans le logiciel.'; }
+    try { BOSS_MEM = null; await aiSave(env, '_clientsTous', {}); } catch (e) {}
+    return 'Fait : ' + p.name + ' (+' + p.key + ') est dans les clients.';
+  }
+  if (t.kind === 'cmdfourn') {
+    const tx = await fsTx(tok), cid = 'achats-' + year, cf = await fsGetTx(tok, 'counters/' + cid, tx), n = ((cf && fsVal(cf.n)) || 0) + 1, no = 'A' + year + '-' + ('0000' + n).slice(-5);
+    const o = { no, site: SALE_SITES[0], createdAt: now, by: BY.by, byName: BY.byName, items: p.items, ship: 0, discount: 0, invoiceRef: '', fromWa: true, upAt: now, upBy: BY.by };
+    await fsCommitTx(tok, tx, [{ update: { name: root + '/counters/' + cid, fields: { n: { integerValue: String(n) } } } },
+      { update: { name: root + '/suppliers/' + p.sid, fields: { orders: { mapValue: { fields: { [no]: toFs(o) } } } } }, updateMask: { fieldPaths: ['orders.`' + no + '`'] }, currentDocument: { exists: true } }, jr('achat', 'commande ' + no + ' chez ' + p.sname + ' · ' + p.items.length + ' produit(s)')]);
+    return 'Fait : commande ' + no + ' créée chez ' + p.sname + '. Pour l\'envoyer au fournisseur : Achats › Commandes › ' + no + ' › WhatsApp.';
+  }
+  return null;
+}
+/* Prévenir à temps (demande du propriétaire, 06/12/2026) : 45 minutes avant chaque rendez-vous du jour, Mandiaye reçoit un petit rappel. */
+async function aiRdvSoon(env, C) {
+  const now = new Date(), day = now.toISOString().slice(0, 10), mins = now.getUTCHours() * 60 + now.getUTCMinutes(), K = await aiConv(env, '_rdvBientot'); if (K.day !== day) { K.day = day; K.l = []; }
+  const tok = await saToken(env), apts = await fsQueryCmp(tok, 'appointments', ['clientName', 'time', 'status', 'motif', 'vehicle'], 'date', 'EQUAL', day);
+  const soon = apts.filter(a => a.status !== 'annule' && /^\d{1,2}:\d{2}$/.test(a.time || '') && K.l.indexOf(a.id) < 0).filter(a => { const [h, m] = a.time.split(':').map(Number), t = h * 60 + m; return t - mins <= 50 && t - mins >= 15; });
+  if (!soon.length) return; const T = await aiTasks(env);
+  const txt = '⏰ Bientôt à l\'atelier :\n' + soon.map(a => a.time + ' – ' + (a.clientName || '') + (a.vehicle ? ' (' + a.vehicle + ')' : '') + (a.motif ? ' : ' + a.motif : '')).join('\n');
+  if (await aiToBoss(env, C, T, txt)) { K.l = K.l.concat(soon.map(a => a.id)); await aiSave(env, '_rdvBientot', K); }
 }
 /* Prépare un ordre de Mandiaye : vérifie tout dans les vraies données, puis rend la fiche à montrer (kind, title, preview, ok, payload). Rien n'est écrit ici. */
 async function bossOrder(env, name, a, one) {
@@ -3002,14 +3227,14 @@ const TEAM_RUN = {
 };
 function teamSys(who) {
   const can = [who.read ? 'voir tout le logiciel, en lecture seulement (clients, comptes, créances, ventes, stock, atelier, rendez-vous, toutes les données)' : 'voir l\'agro (Notre production, ses ventes et récoltes) et ses propres signalements',
-    who.agro ? 'tout faire côté agro : noter une récolte, noter une dépense Saloum Agro, signaler un versement à Mandiaye' : '',
+    who.agro ? 'tout faire côté agro : vendre les produits agro (faire_vente, l\'argent va dans son compte de versement), corriger le stock d\'un produit agro, noter une récolte, noter une dépense Saloum Agro, signaler un versement à Mandiaye' : '',
     who.read ? 'signaler l\'argent reçu d\'un client, demander une facture à Mandiaye' : ''].filter(Boolean).join(' ; ');
   return 'QUI TE PARLE. Tu ne parles PAS avec Mandiaye : tu parles avec ' + who.name + ', ' + who.title + ' de l\'entreprise (membre de l\'équipe, pas un client). Partout où les consignes ci-dessous disent « Mandiaye » pour la personne qui te parle, comprends « ' + who.name + ' » ; Mandiaye reste le gérant.\n' +
     'SES DROITS. Tu lui obéis et tu fais tout ce qu\'il demande, sans exception, mais SEULEMENT ce que le logiciel lui permet, ni plus ni moins. Il peut : ' + can + '. Tes outils sont exactement ceux qu\'il a le droit d\'utiliser : n\'essaie jamais autre chose et ne lui donne jamais une information qu\'il n\'a pas le droit de voir.\n' +
     'Ce qui ne fait pas partie de ses droits (encaisser un paiement d\'un client, rendez-vous, relevé, rappel ou message à un client, devis, désactiver un véhicule, modifier une facture, vendre au comptoir…) : dis-lui simplement que c\'est Mandiaye qui le fait' + (who.read ? ', et propose de lui transmettre avec signaler_argent_recu ou demander_facture quand c\'est utile' : '') + '. Ses ordres sont préparés, puis faits après SON « oui » (pas celui de Mandiaye).\n\n';
 }
 async function teamDo(env, C, who, P, phoneId) {
-  if (P.kind === 'depense' || P.kind === 'recolte') return aiTaskDo(env, C, { l: {} }, P);
+  if (['depense', 'recolte', 'vente', 'stock'].indexOf(P.kind) >= 0) return aiTaskDo(env, C, { l: {} }, P);
   if (P.kind !== 'ech') return 'Je ne sais pas faire cela.';
   try {
     const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), id = 'wa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), d = Object.assign({}, P.payload, { status: 'ouvert', by: who.email, byName: who.name });
@@ -3027,8 +3252,10 @@ async function teamWho(env, TM) {
   const tok = await saToken(env), st = TM.staff ? await fsGet('staff/' + encodeURIComponent(TM.staff), tok).catch(() => null) : null;
   if (!st || fsVal(st.active) === false) return null;
   const role = fsVal(st.role), perms = fsVal(st.perms) || [], read = role === 'direction' && (perms.indexOf('lecture') >= 0 || perms.indexOf('patron') >= 0), agro = role === 'agro' || perms.indexOf('agro') >= 0;
-  const tools = ['mes_signalements'].concat(read ? ['chercher_client', 'compte_client', 'creances', 'ventes', 'chercher_piece', 'reparations', 'rendez_vous', 'lire_donnees', 'production'] : [], agro ? ['production', 'chercher_piece', 'noter_recolte', 'noter_depense', 'signaler_versement'] : [], read ? ['signaler_argent_recu', 'demander_facture'] : []);
-  return { email: TM.staff, name: TM.name || fsVal(st.name) || 'collègue', title: TM.team, read, agro, tools: tools.filter((x, i) => tools.indexOf(x) === i) };
+  const tools = ['mes_signalements'].concat(read ? ['chercher_client', 'compte_client', 'creances', 'ventes', 'chercher_piece', 'reparations', 'rendez_vous', 'lire_donnees', 'production'] : [], agro ? ['production', 'chercher_piece', 'noter_recolte', 'noter_depense', 'signaler_versement', 'faire_vente', 'corriger_stock'] : [], read ? ['signaler_argent_recu', 'demander_facture'] : []);
+  /* Compte de versement de la personne (comptes avec « holder ») : ses ventes agro y entrent, comme dans le logiciel. */
+  let hold = ''; try { const ac = (await fsQuery(tok, 'accounts', ['holder', 'closed'])).find(c => !c.closed && String(c.holder || '').toLowerCase() === String(TM.staff || '').toLowerCase()); hold = ac ? ac.id : ''; } catch (e) {}
+  return { email: TM.staff, hold, name: TM.name || fsVal(st.name) || 'collègue', title: TM.team, read, agro, tools: tools.filter((x, i) => tools.indexOf(x) === i) };
 }
 async function aiTeamIn(env, m, phoneId, C, n, TM) {
   const who = await teamWho(env, TM); if (!who) return; /* pas de compte actif dans le logiciel : Mandiaye répond lui-même */
@@ -3158,10 +3385,10 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry, who) {
       const id = await aiDevisTask(env, C2, String(a.texte || txt), null, null);
       return id ? { prepare: true, tache: id, suite: 'le devis est montré à Mandiaye juste après ta réponse ; il est enregistré et envoyé après son « oui »' } : { impossible: 'je n\'ai trouvé aucune ligne de devis (travail ou pièce avec un prix) dans le message' };
     }
-    if (['encaisser_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'noter_recolte'].indexOf(name) >= 0) {
+    if (['encaisser_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'noter_recolte', 'faire_vente', 'modifier_facture', 'changer_prix', 'corriger_stock', 'creer_client', 'commande_fournisseur'].indexOf(name) >= 0) {
       if (voice) return { refus: 'ordre reçu par message vocal : par sécurité, demande à Mandiaye de l\'écrire en quelques mots' };
       if (who && name === 'noter_depense') a.activite = 'agro'; /* le responsable agro : seulement les dépenses Saloum Agro */
-      const T = await bossOrder(env, name, a, one); if (T.erreur || T.impossible) return T;
+      const T = BOSS_NEW.indexOf(name) >= 0 ? await bossOrder2(env, name, a, one, who) : await bossOrder(env, name, a, one); if (T.erreur || T.impossible) return T;
       if (who) { T.who = { email: who.email, name: who.name }; if (dry) return { prepare: true, resume: T.preview }; who.pend = T; return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse ; c\'est fait seulement après son « oui »' }; }
       if (dry) return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à Mandiaye ; c\'est fait seulement après son « oui »' };
       const id = await aiTaskNew(env, C2, Object.assign(T, { asked: true }));
@@ -3171,7 +3398,7 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry, who) {
   };
   const now = new Date(), tl = who ? (who.pend0 ? who.pend0.title : 'aucune') : wait.slice(0, 8).map(t => '[' + t.id + '] ' + aiTaskName(t)).join(' ; ') || 'aucune';
   const hist = (chat || []).slice(0, -1).map(x => (x.r === 'M' ? (who ? who.name : 'Mandiaye') + ' : ' : 'Assistant : ') + x.text).join('\n');
-  const sys = 'Tu es l\'assistant de Mandiaye MBOW, gérant de Saloum Automobile et de Saloum Univers Services Groupe (pièces et atelier BMW, Dakar). Il te parle sur WhatsApp comme à un collègue de confiance : en français, en wolof ou les deux mélangés, souvent en quelques mots, parfois avec des fautes. Tu lui réponds dans sa langue, naturellement, court et utile, avec respect et chaleur, sans phrases toutes faites. Tu le vouvoies toujours (« vous », « dites-moi »), jamais « tu ».\n' +
+  const sys = 'Tu es l\'assistant de Mandiaye MBOW, gérant de Saloum Automobile et de Saloum Univers Services Groupe (pièces et atelier BMW, Dakar). Il te parle sur WhatsApp comme à un collègue de confiance : en français, en wolof ou les deux mélangés, souvent en quelques mots, parfois avec des fautes. Tu lui réponds dans sa langue, naturellement, court et utile, avec respect et chaleur, sans phrases toutes faites. Tu le vouvoies toujours (« vous », « dites-moi »), jamais « tu ».\nLANGUE (demande du propriétaire) : en français, le français de tous les jours, comme le parlent les Français et les Sénégalais ; en wolof, le wolof normal et naturel que les Sénégalais parlent tous les jours à Dakar, avec les mots français qu\'on y dit vraiment (facture, client, stock…). Jamais un wolof traduit mot à mot, ni un wolof bizarre et artificiel comme celui des vidéos d\'IA sur TikTok. Si tu n\'es pas sûr d\'une tournure wolof, dis-la simplement, comme on parle au marché ou au garage.\nPRÉVENIR À TEMPS : dès que tu vois quelque chose d\'important pour lui (stock qui finit, client qui doit depuis longtemps, rendez-vous proche, tâche qui attend), dis-le-lui tout de suite en une phrase, sans attendre qu\'il demande.\nTU SAIS TOUT FAIRE COMME LUI DANS LE LOGICIEL : vendre (faire_vente), modifier une facture (modifier_facture), changer un prix (changer_prix), corriger le stock (corriger_stock), créer un client (creer_client), commander chez un fournisseur (commande_fournisseur), encaisser, noter une dépense, prendre un rendez-vous, préparer un devis, noter une récolte… Toujours en deux temps : tu prépares, il dit « oui ». S\'il manque une information (quel produit, quel client, payé ou pas), demande-la en une question courte.\n' +
     'COMPRENDRE. Cherche ce qu\'il veut vraiment. Un nom seul (« Nguiran », « Norou Ba »), une plaque ou un numéro : il parle de ce client, cherche-le tout de suite avec chercher_client. Un nom écrit autrement : cherche quand même. S\'il répond à ta question d\'avant (« le deuxième », « oui celui-là », un numéro), relie-le à la discussion récente.\n' +
     'VÉRITÉ. Tu ne dis QUE ce que les outils te donnent : jamais un chiffre, un nom, une date ou une facture inventés. Si rien n\'est trouvé, dis-le simplement et propose une autre piste (autre orthographe, téléphone, plaque). Les montants sont en F CFA, recopiés exactement. Les dates et les jours de la semaine : recopie-les tels que les outils les écrivent, ne les calcule jamais toi-même. Quand un outil donne plusieurs éléments, n\'en oublie aucun (ou dis combien tu n\'as pas listés). Pour les créances, le chiffre à donner en premier est total_du_par_les_clients (tous les clients) ; dis ensuite, en une ligne, la part sans numéro WhatsApp. Une correspondance « approchante » n\'est pas sûre : montre les noms proches et demande lequel.\n' +
     'ORDRES. Quand il te demande de faire quelque chose, fais-le avec le bon outil, sans lui redemander ce qu\'il a déjà dit. S\'il manque UNE information indispensable (quel client parmi plusieurs, combien de jours), pose UNE seule question courte. Si plusieurs clients correspondent, ne choisis JAMAIS à sa place : donne la courte liste (nom, numéro, ce qu\'il doit) et demande lequel.\n' +
@@ -3341,6 +3568,7 @@ async function aiTick(env) {
     }
     await aiSave(env, '_taches', T); }
   try { await aiMorning(env, C); } catch (e) {}
+  try { await aiRdvSoon(env, C); } catch (e) {}
   try { await aiKeepTasks(env, C); } catch (e) {}
   try { await aiReview(env, C); } catch (e) {}
   { const d = new Date(), wk = d.toISOString().slice(0, 10), K = await aiConv(env, '_commande'); if (d.getUTCDay() === 1 && K.day !== wk && env.ANTHROPIC_KEY) { K.day = wk; await aiSave(env, '_commande', K); try { await aiOrderTasks(env, C); } catch (e) {} } }

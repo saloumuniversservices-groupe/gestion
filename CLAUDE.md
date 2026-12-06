@@ -48,7 +48,17 @@
 - **L'assistant exécute les ordres de Mandiaye** (demande du propriétaire, 06/12/2026, `aiBossAgent()` du relais) : il lit tout (clients, comptes,
   créances, ventes, pièces, réparations, rendez-vous) et prépare puis fait, après le « oui » de Mandiaye : relevé, rappel, message, pause des rappels,
   **encaisser un paiement** (factures les plus anciennes d'abord, échange compris), **noter une dépense**, **prendre un rendez-vous**, **désactiver un véhicule**,
-  **noter une récolte** (`bossOrder()` prépare, `aiTaskDo()` écrit, kinds `paie`, `depense`, `rdv`, `vehoff`, `recolte`, tout noté au journal). Un ordre
+  **noter une récolte** (`bossOrder()` prépare, `aiTaskDo()` écrit, kinds `paie`, `depense`, `rdv`, `vehoff`, `recolte`, tout noté au journal).
+  **Il sait tout faire comme Mandiaye** (demande du propriétaire, 06/12/2026, `bossOrder2()` prépare, `aiTaskDo2()` écrit) : **faire_vente** (kind `vente` :
+  mêmes règles que la caisse : numéro V… ou FAC… du même compteur, stock qui sort par boutique, récolte « d'après la vente » pour notre production, TVA SUNUS,
+  agro → Saloum Agro, compte de l'argent comme `SU_ACCT.co`, crédit seulement avec nom et numéro ; alerte « stock bas » après la vente),
+  **modifier_facture** (kind `factedit`, comme `editSale()` : liste complète des articles, stock à la différence, supplément sur facture payée → toujours demander
+  « oui il a payé / non » ; « non » = à crédit + vrai paiement de ce qui était payé ; factures d'avant décembre 2026 : seulement dans le logiciel),
+  **changer_prix** (`prix`), **corriger_stock** (`stock`, comptage), **creer_client** (`client`), **commande_fournisseur** (`cmdfourn` : `suppliers/<id>.orders.<A…>`,
+  avec ou sans prix, à envoyer depuis Achats › Commandes). L'équipe agro (Cheikh, El Hadji) peut aussi `faire_vente` (produits agro seulement, l'argent
+  va dans son compte de versement) et `corriger_stock` (agro). **Prévenir à temps** : `aiRdvSoon()` envoie à Mandiaye un rappel 15 à 50 minutes avant chaque
+  rendez-vous du jour. **Langue** : français de tous les jours (Français et Sénégalais), wolof normal et naturel des Sénégalais de tous les jours, jamais
+  le wolof artificiel des vidéos d'IA (TikTok). Un ordre
   reçu en message vocal doit être réécrit. `BOSS_MAP` donne à l'assistant la carte du logiciel avec les mots exacts des touches : toute nouvelle touche
   ou page importante s'y ajoute. Une nouvelle action se fait toujours en deux temps (préparer, puis « oui »).
   Aiguillage (`aiBossIn()`) : seuls « oui », « non », « N correction » et un long message transmis (client, fournisseur, photo) restent directs ;
