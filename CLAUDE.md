@@ -218,6 +218,9 @@ Un commit = une version.
   quoi (Véhicule, Terrain, Marchandise, Autre), lequel (obligatoire, `SU.mpBad()`), et sa valeur. Choix « Échange » à la caisse (gérant, comptable), à la facture
   de réparation, à la vente de services et au paiement d'une dette. Il devient un paiement `mode: 'echange'` avec `detail` (et `d` dans `split`).
   Ce n'est pas de l'argent : `caisses.js` le met à part (« Biens reçus en échange », `GOODS`), la comptabilité le passe au compte 4718 (à classer).
+- **Dépenses** (demande du propriétaire, 06/12/2026, `expenseSheet()` dans `js/achats.js`) : le gérant ajoute ses propres catégories (« Nouvelle catégorie »,
+  `settings/options.expCats`, la dépense garde le nom comme `cat`). L'activité `agro` s'affiche « Saloum Univers Services Groupe » (`SU_ACTS` dans `config.js`) ;
+  le code reste `agro`, aucun calcul ne change.
 - **Main d'œuvre modifiable** (demande du propriétaire, 06/12/2026) : « Modifier la facture » (`factedit.js`) sépare les pièces et la main d'œuvre
   (texte, quantité, prix, « Ajouter de la main d'œuvre », totaux Pièces / Main d'œuvre) et recalcule `sub.mo` ; à la facturation de l'atelier,
   « Modifier » à côté de « Main d'œuvre HT » ouvre `moEdit()` (après l'accord, un prix qui monte demande toujours l'avenant).

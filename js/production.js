@@ -3,7 +3,7 @@
    Ils ne s'achètent pas : pas de fournisseur ni de prix d'achat, jamais dans « À commander » (champ `own` du produit).
    « Nouvelle récolte » fait monter le stock (mouvement « Production (récolte, pêche) »), « Perte » le fait baisser (pourri, abîmé, donné).
    Ils se vendent comme les autres produits ; la vente est faite par Saloum Univers Services Groupe, sans TVA (règle de la caisse pour l'agro).
-   Les chiffres de la page : récolté, perdu, vendu, frais de production (dépenses notées « Agro ») et bénéfice = ventes − frais. */
+   Les chiffres de la page : récolté, perdu, vendu, frais de production (dépenses notées « Saloum Univers Services Groupe », code agro) et bénéfice = ventes − frais. */
 (function () {
   'use strict';
   var A = function () { return window.SU; };
@@ -44,7 +44,7 @@
       var fr = exps ? exps.filter(function (e) { return e.status !== 'annulee' && String(e.date || '') >= s0; }).reduce(function (t, e) { return t + (+e.amount || 0); }, 0) : null;
       var kpi = function (t, v, s) { return '<div class="card kpi"><div class="t">' + t + '</div><div class="v">' + v + '</div>' + (s ? '<div class="small muted">' + s + '</div>' : '') + '</div>'; };
       document.getElementById('prK').innerHTML = kpi('Ventes', a.fmt(money) + ' F', 'fruits, légumes, poissons') +
-        (fr === null ? '' : kpi('Frais de production', a.fmt(fr) + ' F', 'dépenses « Agro »') + kpi('Bénéfice', a.fmt(money - fr) + ' F', 'ventes − frais')) +
+        (fr === null ? '' : kpi('Frais de production', a.fmt(fr) + ' F', 'dépenses Saloum Univers Services Groupe') + kpi('Bénéfice', a.fmt(money - fr) + ' F', 'ventes − frais')) +
         (function () { /* Le poids récolté, en kilos ou en tonnes (les produits comptés autrement sont dits à part). */
           var kg = 0, other = 0; Object.keys(got).forEach(function (id) { var u = (ids[id] || {}).unit; if (u === 'kg') kg += got[id]; else if (u === 'tonne') kg += got[id] * 1000; else other++; });
           return kpi('Récolté', kg >= 1000 ? a.fmt(Math.round(kg / 10) / 100) + ' t' : a.fmt(Math.round(kg)) + ' kg', PER[per].toLowerCase() + (other ? ' · + ' + other + ' produit' + (other > 1 ? 's' : '') + ' comptés autrement' : ''));

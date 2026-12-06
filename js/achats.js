@@ -940,7 +940,10 @@
     var act0 = expAct !== 'tout' ? expAct : (myAct() || 'auto');
     a.sheet('<h2>Nouvelle dépense</h2>' +
       '<div class="field"><span>Pour quelle activité</span><div class="roles">' + Object.keys(SU_ACTS).map(function (k) { return '<label class="choice"><input type="radio" name="xa" value="' + k + '"' + (k === act0 ? ' checked' : '') + '><b>' + SU_ACTS[k] + '</b></label>'; }).join('') + '</div></div>' +
-      '<label class="field"><span>Catégorie</span><select class="input" id="xC">' + Object.keys(EXP).filter(function (k) { return k !== 'salaires'; }).map(function (k) { return '<option value="' + k + '">' + EXP[k] + '</option>'; }).join('') + '</select></label><div class="small muted" style="margin:-4px 0 8px">Les salaires et les avances se notent dans la rubrique Paie.</div>' +
+      '<label class="field"><span>Catégorie</span><select class="input" id="xC">' + Object.keys(EXP).filter(function (k) { return k !== 'salaires'; }).map(function (k) { return '<option value="' + k + '">' + EXP[k] + '</option>'; }).join('') +
+        /* Catégories ajoutées par le gérant (demande du propriétaire, 06/12/2026) : gardées dans settings/options.expCats ; la dépense garde le nom. */
+        ((window.SU_OPTS || {}).expCats || []).map(function (n) { return '<option value="' + a.esc(n) + '">' + a.esc(n) + '</option>'; }).join('') + '</select></label>' +
+        (a.S.manager ? '<div id="xNcW" class="row" style="gap:6px;margin:-4px 0 8px" hidden><input class="input grow" id="xNc" maxlength="60" placeholder="Nom de la catégorie, ex. Gardiennage"><button type="button" class="btn sm" id="xNcOk">Ajouter</button></div><button type="button" class="btn sm ghost" id="xNcB" style="margin:-4px 0 8px">Nouvelle catégorie</button>' : '') + '<div class="small muted" style="margin:-4px 0 8px">Les salaires et les avances se notent dans la rubrique Paie.</div>' +
       '<div class="grid2f"><label class="field"><span>Montant (F)</span><input class="input" id="xA" type="number" inputmode="numeric" min="0"></label><label class="field"><span>Date</span><input class="input" id="xD" type="date" value="' + today + '"></label></div>' +
       '<div class="field"><span>Payé par</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="xm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<div data-acct></div>' +
@@ -949,6 +952,18 @@
       '<button class="btn full" id="xGo">Enregistrer</button>',
       function (el, close) {
         if (window.SU_ACCT) window.SU_ACCT.mount(el, '');
+        var nb = el.querySelector('#xNcB'); if (nb) {
+          nb.onclick = function () { el.querySelector('#xNcW').hidden = false; nb.hidden = true; el.querySelector('#xNc').focus(); };
+          el.querySelector('#xNcOk').onclick = function () {
+            var n = el.querySelector('#xNc').value.trim().replace(/\s+/g, ' '), sel = el.querySelector('#xC'), b = this; if (n.length < 2) return a.toast('Écrivez le nom de la catégorie');
+            var have = [].filter.call(sel.options, function (o) { return o.text.toLowerCase() === n.toLowerCase(); })[0]; if (have) { sel.value = have.value; el.querySelector('#xNcW').hidden = true; nb.hidden = false; return a.toast('Cette catégorie existe déjà : elle est choisie'); }
+            b.disabled = true;
+            a.db.collection('settings').doc('options').set({ expCats: firebase.firestore.FieldValue.arrayUnion(n), updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true }).then(function () {
+              sel.insertAdjacentHTML('beforeend', '<option value="' + a.esc(n) + '">' + a.esc(n) + '</option>'); sel.value = n; el.querySelector('#xNc').value = ''; el.querySelector('#xNcW').hidden = true; nb.hidden = false; b.disabled = false;
+              a.log('argent', a.myName() + ' a ajouté la catégorie de dépense « ' + n + ' »'); a.toast('Catégorie ajoutée');
+            }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+          };
+        }
         el.querySelector('#xF').onchange = function () {
           var f = this.files[0]; if (!f) return; var img = new Image(), url = URL.createObjectURL(f);
           img.onload = function () { var k = Math.min(1, 900 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); photo = c.toDataURL('image/jpeg', 0.6); URL.revokeObjectURL(url); el.querySelector('#xPh').innerHTML = '<img src="' + photo + '" alt="Reçu" style="width:56px;height:56px;object-fit:cover;border-radius:8px">'; };
@@ -959,7 +974,7 @@
           if (!(amt > 0)) return a.toast('Écrivez le montant');
           btn.disabled = true;
           a.db.collection('expenses').add({ cat: cat, act: el.querySelector('input[name=xa]:checked').value, amount: amt, date: el.querySelector('#xD').value || today, mode: el.querySelector('input[name=xm]:checked').value, note: el.querySelector('#xN').value.trim(), photo: photo, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', status: 'ok', by: a.S.email, byName: a.myName(), at: a.TS() })
-            .then(function () { a.log('argent', a.myName() + ' a noté une dépense (' + SU_ACTS[el.querySelector('input[name=xa]:checked').value] + ') : ' + EXP[cat] + ' · ' + a.fmt(amt) + ' F'); close(); a.toast('Dépense enregistrée'); })
+            .then(function () { a.log('argent', a.myName() + ' a noté une dépense (' + SU_ACTS[el.querySelector('input[name=xa]:checked').value] + ') : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F'); close(); a.toast('Dépense enregistrée'); })
             .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
