@@ -1097,9 +1097,9 @@ async function waRoutes(req, env, url, origin) {
       /* Essai de la voix (propriétaires) : fabrique un vocal, puis le réécoute avec Scribe. Rien n'est envoyé à personne. */
       if (!env.ELEVEN_KEY) return out({ cle: false }, 200, origin);
       EL_CACHE = null; const C = await elSetup(env), lang = b.lang === 'wo' ? 'wo' : 'fr', dbg = {};
-      if (b.deja != null) { const K2 = await aiConv(env, '_voixCompte'); K2.m = new Date().toISOString().slice(0, 7); K2.used = Math.max(0, Math.round(+b.deja || 0)); await aiSave(env, '_voixCompte', K2); return out({ ok: true, compte: K2 }, 200, origin); }
+      if (b.deja != null) { const K2 = await aiConv(env, '_voixCompte'); K2.m = new Date().toISOString().slice(0, 7); K2.used = Math.max(0, Math.round(+b.deja || 0)); if (+b.limite > 0) K2.lim = Math.round(+b.limite); await aiSave(env, '_voixCompte', K2); return out({ ok: true, compte: K2 }, 200, origin); }
       if (b.media) { const f = /^[A-Za-z0-9_-]{4,80}$/.test(String(b.media)) && await aiFetchMedia(env, String(b.media)); return out(f ? { entendu: await elHear(env, f.buf, f.mime) } : { error: 'vocal introuvable' }, 200, origin); }
-      if (req.method !== 'POST' || !b.text) return out({ cle: true, voix: C.voice, credit: await elCredit(env), compte: await aiConv(env, '_voixCompte'), limite: +env.ELEVEN_LIMIT || 10000, modeles: C.models.map(m => m.id) }, 200, origin);
+      if (req.method !== 'POST' || !b.text) return out({ cle: true, voix: C.voice, credit: await elCredit(env), compte: await aiConv(env, '_voixCompte'), limite: +env.ELEVEN_LIMIT || 0, modeles: C.models.map(m => m.id) }, 200, origin);
       const mp3 = await elSay(env, String(b.text).slice(0, 600), lang, dbg);
       if (!mp3) return out({ cle: true, voix: C.voice, modeles: C.models.map(m => m.id), error: dbg.err || 'pas de voix' }, 200, origin);
       const u8 = new Uint8Array(mp3), back = await elHear(env, u8, 'audio/mpeg'); let envoi;
@@ -3631,7 +3631,7 @@ async function aiHealth(env, force) {
   /* Crédit de la voix : prévenir à temps quand il reste moins de 20 % (une fois par période). */
   let cr = await elCredit(env);
   /* Sans le droit « Utilisateur » sur la clé : estimation par le compteur du relais (ELEVEN_LIMIT = crédits du mois de la formule, 10 000 en gratuit). */
-  if ((!cr || !cr.lim) && env.ELEVEN_KEY) { const V = await aiConv(env, '_voixCompte'), lim = +env.ELEVEN_LIMIT || 10000, m = new Date().toISOString().slice(0, 7), used = V.m === m ? (+V.used || 0) : 0; cr = { lim, used, left: Math.max(0, lim - used), reset: m, estime: true }; }
+  if ((!cr || !cr.lim) && env.ELEVEN_KEY) { const V = await aiConv(env, '_voixCompte'), lim = +V.lim || +env.ELEVEN_LIMIT || 10000, m = new Date().toISOString().slice(0, 7), used = V.m === m ? (+V.used || 0) : 0; cr = { lim, used, left: Math.max(0, lim - used), reset: m, estime: true }; }
   if (cr && cr.lim) { K.voix = cr; const per = String(cr.reset || ''); if (cr.left < cr.lim * 0.2 && K.voixWarn !== per) { K.voixWarn = per; const msg = 'La voix de l\'assistant (ElevenLabs) arrive au bout : il reste ' + fmtF(cr.left) + ' caractères sur ' + fmtF(cr.lim) + '. Ensuite il répondra seulement par écrit. Pensez à prendre une formule plus grande.'; try { await aiBoss(env, { boss: true, ro: true }, '🔊 Crédit de la voix bientôt fini', msg); } catch (e) {} try { const tk = await saToken(env), pid = String(waConf(await fsGet('settings/options', tk)).phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); if (pid) await aiSend(env, pid, HEALTH_TO, '🔊 ' + msg); } catch (e) {} } }
   const was = !!K.bad; K.bad = bad.length ? bad : null; K.last = { at: now, ok: !bad.length, bad };
   await aiSave(env, '_sante', K);

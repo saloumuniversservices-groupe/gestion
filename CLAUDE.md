@@ -62,7 +62,7 @@
   Les **commandes de la semaine** (« À commander » du lundi, kind `commande`) se créent maintenant à la nouvelle façon (`ordCreate()` : commande sur la fiche
   du fournisseur, avec ou sans prix), plus comme achat « commandé ». **Crédit de la voix** : `elCredit()` (si la clé ElevenLabs a le droit « Utilisateur ») ;
   sinon le relais compte lui-même les caractères lus ce mois-ci (`elCount()`, `ai/conv/_voixCompte`, départ réglé par `/wa/setup/voix` avec `deja`), sur
-  `ELEVEN_LIMIT` crédits (10 000 en gratuit ; à mettre à 30 000 en Starter, 121 000 en Creator) ; `aiHealth()` prévient sous 20 %. **Prévenir à temps** : `aiRdvSoon()` envoie à Mandiaye un rappel 15 à 50 minutes avant chaque
+  `ELEVEN_LIMIT` crédits (ou `limite` donné à `/wa/setup/voix` ; formule Creator prise le 06/12/2026 : 127 113 crédits) ; `aiHealth()` prévient sous 20 %. **Prévenir à temps** : `aiRdvSoon()` envoie à Mandiaye un rappel 15 à 50 minutes avant chaque
   rendez-vous du jour. **Langue** : français de tous les jours (Français et Sénégalais), wolof normal et naturel des Sénégalais de tous les jours, jamais
   le wolof artificiel des vidéos d'IA (TikTok). Un ordre
   reçu en message vocal doit être réécrit. `BOSS_MAP` donne à l'assistant la carte du logiciel avec les mots exacts des touches : toute nouvelle touche
