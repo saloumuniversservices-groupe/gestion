@@ -1081,6 +1081,7 @@ async function waRoutes(req, env, url, origin) {
         if (b.client) { const n = keyOfPhone(b.client), [D, EX, SL] = await Promise.all([aiData(env, n), aiLearn(env), aiSlots(env, C).catch(() => [])]); D.CRENEAUX_LIBRES = SL;
           const res = await aiAsk(env, aiSystem(D, !!D.client, { open: true, next: aiNextOpen(C) }, C, EX), (chat.length ? 'Discussion récente :\n' + chat.map(x => (x.r === 'M' ? 'Client : ' : 'Assistant : ') + x.text).join('\n') + '\n\n' : '') + 'Nouveau message du client : ' + clean(b.text, 600) + (b.conteste ? aiContestNote(clean(b.conteste, 200)) : '') + (b.dernier ? AI_LAST_NOTE : ''));
           reply = String(res.reply || ''); trace.push({ outil: 'fiche', demande: {}, resultat: JSON.stringify(Object.assign({}, res, { reply: undefined })).slice(0, 500) }); }
+        else if (b.team) { const TM = await aiTeamOf(env, keyOfPhone(b.team)), who = TM && await teamWho(env, TM); reply = who ? await aiBossAgent(env, C, clean(b.text, 600), [], false, chat.concat([{ r: 'M', text: '' }]), trace, who) : 'pas de compte d\'équipe actif pour ce numéro'; if (who) trace.push({ outil: 'droits', demande: {}, resultat: who.tools.join(', ') }); }
         else reply = await aiBossAgent(env, C, clean(b.text, 600), [], false, chat.concat([{ r: 'M', text: '' }]), trace);
       } catch (e) { err = String(e && e.message || e).slice(0, 300); }
       return out({ reply, outils: trace, appels: env.CALLS, error: err || undefined }, 200, origin);
@@ -1901,7 +1902,7 @@ async function aiHandle(env, m, phoneId) {
     const n = keyOfPhone(m.from); if (!/^\d{11,15}$/.test(n)) return;
     C = await aiConf(); if (!C.on) return;
     if (n === C.boss) return await aiBossIn(env, m, phoneId, C);
-    if (await aiIsTeam(env, n)) return;
+    { const TM = await aiTeamOf(env, n); if (TM) return await aiTeamIn(env, m, phoneId, C, n, TM); }
     { let S = await aiSupplierOf(env, n).catch(() => null);
       /* Numéro étranger inconnu (pas un client) : sûrement un fournisseur ou un contact d'affaires → Mandiaye reçoit la traduction, rien ne part sans lui. */
       if (!S && !n.startsWith('221') && !(await aiIsClient(env, n))) S = { id: '', name: (m.name ? m.name + ' ' : '') + '(+' + n + ', pas encore dans le logiciel)', nums: [n] };
@@ -2138,7 +2139,7 @@ async function aiSupplierNamed(env, name) {
 }
 /* Une personne de l'équipe (fiche client marquée team, ex. le responsable agro et technique) : l'assistant ne lui répond pas comme à un client.
    Son message reste dans Messages ; Mandiaye répond lui-même (demande du propriétaire, 06/12/2026). */
-async function aiIsTeam(env, n) { try { const r = await fetch(FS + '/clients/' + encodeURIComponent(n) + '?mask.fieldPaths=team', { headers: { Authorization: 'Bearer ' + await saToken(env) } }); if (r.status !== 200) return false; const f = (await r.json()).fields || {}; return !!(f.team && f.team.stringValue); } catch (e) { return false; } }
+async function aiTeamOf(env, n) { try { const r = await fetch(FS + '/clients/' + encodeURIComponent(n) + '?mask.fieldPaths=team&mask.fieldPaths=staff&mask.fieldPaths=name', { headers: { Authorization: 'Bearer ' + await saToken(env) } }); if (r.status !== 200) return null; const f = (await r.json()).fields || {}; const st = (f.staff && f.staff.stringValue) || ''; /* staff sans team : il reste aussi un vrai client (ex. Abdoulaye MBOW), mais parle à l'assistant comme membre de l'équipe */ return (f.team && f.team.stringValue) || st ? { team: (f.team && f.team.stringValue) || 'Chef d\'entreprise', staff: st, name: (f.name && f.name.stringValue) || '' } : null; } catch (e) { return null; } }
 async function aiIsClient(env, n) { try { const r = await fetch(FS + '/clients/' + encodeURIComponent(n) + '?mask.fieldPaths=name', { headers: { Authorization: 'Bearer ' + await saToken(env) } }); return r.status === 200; } catch (e) { return true; } }
 async function aiClients(env) {
   const K = await aiConv(env, '_clients'); if (K.at && Date.now() - K.at < 3600e3 && Array.isArray(K.l)) return K.l;
@@ -2507,8 +2508,8 @@ async function aiTaskNew(env, C, t) {
 /* Faire la tâche après le « OK » de Mandiaye. */
 async function aiTaskDo(env, C, T, t) {
   if (['paie', 'depense', 'vehoff', 'recolte'].indexOf(t.kind) >= 0) try {
-    const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), p = t.payload, rid = () => 'ia' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), BY = { by: 'assistant', byName: 'Mandiaye (par WhatsApp)' };
-    const commit = async (writes, what) => { const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: writes.concat([bossDoc(root, 'journal', 'boss-' + rid(), { type: 'argent', text: 'Mandiaye (par WhatsApp, avec l\'assistant) : ' + what, by: 'assistant', byName: 'Mandiaye (par WhatsApp)' })]) }) }); if (!r.ok) throw new Error('écriture refusée (' + r.status + ')'); };
+    const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), p = t.payload, rid = () => 'ia' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), BY = t.who ? { by: t.who.email, byName: t.who.name + ' (par WhatsApp)' } : { by: 'assistant', byName: 'Mandiaye (par WhatsApp)' };
+    const commit = async (writes, what) => { const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: writes.concat([bossDoc(root, 'journal', 'boss-' + rid(), { type: 'argent', text: (t.who ? t.who.name : 'Mandiaye') + ' (par WhatsApp, avec l\'assistant) : ' + what, by: BY.by, byName: BY.byName })]) }) }); if (!r.ok) throw new Error('écriture refusée (' + r.status + ')'); };
     if (t.kind === 'paie') {
       const open = await bossOpen(env, p.key); let left = p.amount; const writes = [];
       if (!open.length) return 'Fait : ' + p.name + ' ne doit plus rien, aucun paiement enregistré.';
@@ -2852,7 +2853,102 @@ async function bossOpen(env, key) {
 /* Écrit un document neuf ; « at » devient une vraie date Firestore, comme les écritures du logiciel. */
 function bossDoc(root, coll, id, doc) { const f = toFs(doc).mapValue.fields; f.at = { timestampValue: new Date().toISOString() }; return { update: { name: root + '/' + coll + '/' + id, fields: f }, currentDocument: { exists: false } }; }
 const bossDay = j => /^\d{4}-\d{2}-\d{2}$/.test(String(j || '')) ? j : new Date().toISOString().slice(0, 10);
-async function aiBossAgent(env, C, txt, wait, voice, chat, dry) {
+/* ===== L'équipe parle à l'assistant (demande du propriétaire, 06/12/2026) =====
+   Cheikh Tidjane MBOW, El Hadji MBOW, Abdoulaye MBOW… : une fiche clients/<numéro> marquée team, avec staff = l'adresse de son compte.
+   Il parle librement à l'assistant et lui fait faire ses tâches, mais SEULEMENT ce que le logiciel lui permet (sa fiche staff : rôle et cases),
+   ni plus ni moins. Chaque ordre est préparé, puis fait après SON « oui ». Mandiaye est prévenu de ce qui le concerne (versement, argent reçu, facture demandée). */
+const TEAM_TOOLS = [
+  { name: 'production', description: 'Notre production (agro) : chaque produit avec son stock et son prix de vente, et pour un jour : les ventes Saloum Agro et les récoltes notées.', input_schema: { type: 'object', properties: { jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } } } },
+  { name: 'mes_signalements', description: 'Ses derniers signalements (versements à Mandiaye, argent reçu, factures demandées) et s\'ils sont confirmés.', input_schema: { type: 'object', properties: {} } },
+  { name: 'signaler_versement', description: 'Prépare « J\'ai versé de l\'argent à Mandiaye » (argent des ventes Saloum Agro remis à Mandiaye). Fait après son « oui » ; Mandiaye confirme ensuite dans le logiciel, puis le virement vers Saloum Agro se fait tout seul.', input_schema: { type: 'object', properties: { montant: { type: 'number' }, moyen: { type: 'string', description: 'especes, wave, om ou virement' }, precision: { type: 'string' } }, required: ['montant'] } },
+  { name: 'signaler_argent_recu', description: 'Prépare « J\'ai reçu de l\'argent » : il a reçu un paiement d\'un client. Mandiaye confirme ensuite et le paiement compte sur la facture. Fait après son « oui ».', input_schema: { type: 'object', properties: { client: { type: 'string' }, telephone: { type: 'string' }, facture: { type: 'string', description: 'numéro de facture s\'il le donne' }, montant: { type: 'number' }, moyen: { type: 'string', description: 'wave, om, especes ou virement' }, precision: { type: 'string' } }, required: ['client', 'montant'] } },
+  { name: 'demander_facture', description: 'Prépare « Demander une facture » : il est tombé d\'accord avec un client ; Mandiaye fait la facture dans la caisse. Fait après son « oui ».', input_schema: { type: 'object', properties: { client: { type: 'string' }, telephone: { type: 'string' }, texte: { type: 'string', description: 'ce que le client prend' }, prix: { type: 'number' }, societe: { type: 'string', description: 'SA (Saloum Automobile, sans TVA) ou SUNUS (Saloum Univers Services Groupe, TVA 18 %)' } }, required: ['client', 'texte'] } }
+];
+const TEAM_M = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement' };
+const TEAM_RUN = {
+  production: async (env, a) => {
+    const tok = await saToken(env), jour = bossDay(a.jour);
+    const [pr, sal, mv] = await Promise.all([fsQuery(tok, 'products', ['name', 'own', 'unit', 'stock', 'qty', 'price', 'promo']), fsQuery(tok, 'sales', ['no', 'total', 'pay', 'status', 'act', 'company', 'co', 'client', 'byName', 'items'], ['day', jour]).catch(() => []), fsQuery(tok, 'stockMoves', ['name', 'delta', 'reason', 'byName'], ['doc', 'recolte:' + jour]).catch(() => [])]);
+    const own = pr.filter(p => p.own), ag = sal.filter(x => x.status !== 'annulee' && (x.act === 'agro' || x.co === 'AGRO' || x.company === 'AGRO'));
+    return { jour: aiDay(Date.parse(jour + 'T12:00:00Z')), produits: own.map(p => ({ nom: p.name, stock: (+p.qty || 0) + ' ' + (p.unit || 'kg'), prix: fmtF(+(p.promo || p.price) || 0) + ' F' })),
+      ventes_agro: { nombre: ag.length, total: fmtF(ag.reduce((t, x) => t + (+x.total || 0), 0)) + ' F', liste: ag.slice(0, 15).map(x => ({ facture: x.no || '', client: (x.client && x.client.name) || 'comptoir', total: fmtF(+x.total || 0) + ' F', vendeur: x.byName || '' })) },
+      recoltes: mv.map(x => ({ produit: x.name, quantite: x.delta, comment: x.reason, par: x.byName || '' })) };
+  },
+  mes_signalements: async (env, a, who) => {
+    const l = (await fsQuery(await saToken(env), 'echanges', ['k', 'vers', 'amount', 'pay', 'status', 'client', 'saleNo', 'at', 'doneByName'], ['by', who.email]).catch(() => [])).filter(x => x.k !== 'msg');
+    const ST = { ouvert: 'en attente de Mandiaye', confirme: 'confirmé', fait: 'facture faite', refuse: 'refusé' };
+    return { nombre: l.length, liste: l.sort((x, y) => (+y.at || 0) - (+x.at || 0)).slice(0, 10).map(x => ({ quoi: x.vers ? 'versement à Mandiaye' : x.k === 'argent' ? 'argent reçu' : 'facture demandée', client: x.vers ? '' : ((x.client && x.client.name) || ''), montant: x.amount ? fmtF(x.amount) + ' F' : '', etat: ST[x.status] || x.status, par: x.doneByName || '' })) };
+  },
+  signaler_versement: async (env, a, who) => {
+    const amt = Math.round(+a.montant || 0); if (!(amt > 0)) return { erreur: 'il manque le montant' };
+    const mo = TEAM_M[a.moyen] ? a.moyen : 'especes';
+    return { pend: { kind: 'ech', title: 'Versement à Mandiaye', preview: 'Versement à Mandiaye : ' + fmtF(amt) + ' F (' + TEAM_M[mo] + ')' + (a.precision ? '\nPrécision : ' + String(a.precision).slice(0, 160) : '') + '\nL\'argent reste dans votre compte de versement jusqu\'à la confirmation de Mandiaye ; ensuite il passe tout seul dans Saloum Agro.', payload: { k: 'argent', vers: true, client: { name: who.name }, amount: amt, pay: mo, text: String(a.precision || '').slice(0, 300) } } };
+  },
+  signaler_argent_recu: async (env, a, who) => {
+    const amt = Math.round(+a.montant || 0), nm = String(a.client || '').trim().slice(0, 80); if (!(amt > 0)) return { erreur: 'il manque le montant' }; if (nm.length < 2) return { erreur: 'il manque le nom du client' };
+    const mo = TEAM_M[a.moyen] ? a.moyen : 'wave', key = a.telephone ? keyOfPhone(a.telephone) : '', d = { k: 'argent', client: { name: nm, phone: String(a.telephone || '').slice(0, 25) }, clientKey: /^\d{11,15}$/.test(key) ? key : '', amount: amt, pay: mo, text: String(a.precision || '').slice(0, 300), saleId: '', saleNo: '' };
+    if (a.facture) { const no = String(a.facture).trim().toUpperCase(), l = await fsQuery(await saToken(env), 'sales', ['no', 'clientKey'], ['no', no]).catch(() => []); if (l.length) { d.saleId = l[0].id; d.saleNo = l[0].no; if (!d.clientKey && l[0].clientKey) d.clientKey = l[0].clientKey; } else return { erreur: 'facture ' + no + ' introuvable : vérifie le numéro' }; }
+    return { pend: { kind: 'ech', title: 'Argent reçu de ' + nm, preview: 'Argent reçu de ' + nm + (d.saleNo ? ' (facture ' + d.saleNo + ')' : '') + ' : ' + fmtF(amt) + ' F (' + TEAM_M[mo] + ')' + (d.text ? '\nPrécision : ' + d.text : '') + '\nMandiaye confirme ensuite ; le paiement compte sur la facture seulement après sa confirmation.', payload: d } };
+  },
+  demander_facture: async (env, a, who) => {
+    const nm = String(a.client || '').trim().slice(0, 80), t = String(a.texte || '').trim().slice(0, 600); if (nm.length < 2) return { erreur: 'il manque le nom du client' }; if (t.length < 3) return { erreur: 'il manque ce que le client prend' };
+    const co = a.societe === 'SUNUS' ? 'SUNUS' : 'SA', key = a.telephone ? keyOfPhone(a.telephone) : '';
+    return { pend: { kind: 'ech', title: 'Facture demandée pour ' + nm, preview: 'Facture demandée pour ' + nm + '\nCe qu\'il prend : ' + t + (a.prix ? '\nPrix convenu : ' + fmtF(Math.round(+a.prix)) + ' F' : '') + '\nSociété : ' + (co === 'SUNUS' ? 'Saloum Univers Services Groupe (TVA 18 %)' : 'Saloum Automobile (sans TVA)') + '\nMandiaye fait la facture dans la caisse.', payload: { k: 'facture', client: { name: nm, phone: String(a.telephone || '').slice(0, 25) }, clientKey: /^\d{11,15}$/.test(key) ? key : '', text: t, amount: Math.round(+a.prix || 0), co } } };
+  }
+};
+function teamSys(who) {
+  const can = [who.read ? 'voir tout le logiciel, en lecture seulement (clients, comptes, créances, ventes, stock, atelier, rendez-vous, toutes les données)' : 'voir l\'agro (Notre production, ses ventes et récoltes) et ses propres signalements',
+    who.agro ? 'tout faire côté agro : noter une récolte, noter une dépense Saloum Agro, signaler un versement à Mandiaye' : '',
+    who.read ? 'signaler l\'argent reçu d\'un client, demander une facture à Mandiaye' : ''].filter(Boolean).join(' ; ');
+  return 'QUI TE PARLE. Tu ne parles PAS avec Mandiaye : tu parles avec ' + who.name + ', ' + who.title + ' de l\'entreprise (membre de l\'équipe, pas un client). Partout où les consignes ci-dessous disent « Mandiaye » pour la personne qui te parle, comprends « ' + who.name + ' » ; Mandiaye reste le gérant.\n' +
+    'SES DROITS. Tu lui obéis et tu fais tout ce qu\'il demande, sans exception, mais SEULEMENT ce que le logiciel lui permet, ni plus ni moins. Il peut : ' + can + '. Tes outils sont exactement ceux qu\'il a le droit d\'utiliser : n\'essaie jamais autre chose et ne lui donne jamais une information qu\'il n\'a pas le droit de voir.\n' +
+    'Ce qui ne fait pas partie de ses droits (encaisser un paiement d\'un client, rendez-vous, relevé, rappel ou message à un client, devis, désactiver un véhicule, modifier une facture, vendre au comptoir…) : dis-lui simplement que c\'est Mandiaye qui le fait' + (who.read ? ', et propose de lui transmettre avec signaler_argent_recu ou demander_facture quand c\'est utile' : '') + '. Ses ordres sont préparés, puis faits après SON « oui » (pas celui de Mandiaye).\n\n';
+}
+async function teamDo(env, C, who, P, phoneId) {
+  if (P.kind === 'depense' || P.kind === 'recolte') return aiTaskDo(env, C, { l: {} }, P);
+  if (P.kind !== 'ech') return 'Je ne sais pas faire cela.';
+  try {
+    const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), id = 'wa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), d = Object.assign({}, P.payload, { status: 'ouvert', by: who.email, byName: who.name });
+    const what = d.vers ? 'versement de ' + fmtF(d.amount) + ' F à Mandiaye' : d.k === 'argent' ? fmtF(d.amount) + ' F reçus de ' + d.client.name + ' (à confirmer par le gérant)' : 'facture demandée pour ' + d.client.name;
+    const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [bossDoc(root, 'echanges', id, d), bossDoc(root, 'journal', 'team-' + id, { type: 'argent', text: who.name + ' (par WhatsApp, avec l\'assistant) : ' + what, by: who.email, byName: who.name + ' (par WhatsApp)' })] }) });
+    if (!r.ok) throw new Error('écriture refusée (' + r.status + ')');
+    const msg = who.name + ' (par WhatsApp) : ' + (d.vers ? 'versement de ' + fmtF(d.amount) + ' F (' + (TEAM_M[d.pay] || d.pay) + ')' : d.k === 'argent' ? fmtF(d.amount) + ' F reçus de ' + d.client.name + (d.saleNo ? ', facture ' + d.saleNo : '') + ' (' + (TEAM_M[d.pay] || d.pay) + ')' : 'facture demandée pour ' + d.client.name + ' : ' + d.text) + '. À confirmer dans le logiciel (Échanges).';
+    try { await aiBoss(env, { boss: true }, d.vers ? 'Versement à confirmer' : d.k === 'argent' ? 'Argent reçu à confirmer' : 'Facture demandée', msg); } catch (e) {}
+    try { const T = await aiTasks(env); if (T.bossIn && Date.now() - T.bossIn < 23.5 * 3600e3) await aiSend(env, phoneId, C.boss, msg); } catch (e) {}
+    return 'Fait : ' + (d.vers ? 'votre versement est signalé à Mandiaye. Il reste dans votre compte jusqu\'à sa confirmation, puis le virement vers Saloum Agro se fait tout seul.' : d.k === 'argent' ? 'c\'est signalé à Mandiaye ; il confirme et le paiement compte sur la facture.' : 'la demande de facture est envoyée à Mandiaye.');
+  } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel (Échanges).'; }
+}
+/* Ses droits, lus sur sa fiche staff (rôle et cases cochées par le gérant), exactement comme dans le logiciel. null : pas de compte actif. */
+async function teamWho(env, TM) {
+  const tok = await saToken(env), st = TM.staff ? await fsGet('staff/' + encodeURIComponent(TM.staff), tok).catch(() => null) : null;
+  if (!st || fsVal(st.active) === false) return null;
+  const role = fsVal(st.role), perms = fsVal(st.perms) || [], read = role === 'direction' && (perms.indexOf('lecture') >= 0 || perms.indexOf('patron') >= 0), agro = role === 'agro' || perms.indexOf('agro') >= 0;
+  const tools = ['mes_signalements'].concat(read ? ['chercher_client', 'compte_client', 'creances', 'ventes', 'chercher_piece', 'reparations', 'rendez_vous', 'lire_donnees', 'production'] : [], agro ? ['production', 'chercher_piece', 'noter_recolte', 'noter_depense', 'signaler_versement'] : [], read ? ['signaler_argent_recu', 'demander_facture'] : []);
+  return { email: TM.staff, name: TM.name || fsVal(st.name) || 'collègue', title: TM.team, read, agro, tools: tools.filter((x, i) => tools.indexOf(x) === i) };
+}
+async function aiTeamIn(env, m, phoneId, C, n, TM) {
+  const who = await teamWho(env, TM); if (!who) return; /* pas de compte actif dans le logiciel : Mandiaye répond lui-même */
+  const K = 'team-' + n, c = await aiConv(env, K); c.seen = c.seen || []; if (c.seen.indexOf(m.id) >= 0) return; c.seen = c.seen.concat([m.id]).slice(-40);
+  const voice = m.type === 'audio'; let txt = String(m.text || '').trim();
+  if (voice) { const BM = await aiMedia(env, m).catch(() => null); if (!BM || !BM.heard) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } txt = BM.heard; await aiSend(env, phoneId, n, '🎤 J\'ai compris : « ' + txt.slice(0, 300) + ' »'); }
+  else if (m.media && !txt) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Bien reçu. Pour joindre une facture ou une photo à une dépense ou à un versement, faites-le dans le logiciel (la case « Factures, documents et photos ») ; ici, écrivez-moi ce que vous voulez faire.'); return; }
+  if (!txt) { await aiSave(env, K, c); return; }
+  c.chat = (c.chat || []).concat([{ r: 'M', text: (voice ? '[vocal] ' : '') + txt.slice(0, 700) }]).slice(-40);
+  let said = '';
+  if (c.pend && Date.now() - (c.pend.at || 0) > 864e5) c.pend = null; /* une fiche de plus d'un jour ne se valide plus */
+  if (!voice && c.pend && /^(ok|oui|d'accord|daccord|valide|go|vas-y|vas y|fais-le|fais le|waaw|waw)[\s!.]*$/i.test(txt)) { said = await teamDo(env, C, who, c.pend, phoneId); if (/^Fait/.test(said)) c.pend = null; }
+  else if (c.pend && /^(non|annule|annuler|stop|laisse tomber|deedeet|dedet)[\s!.]*$/i.test(txt)) { c.pend = null; said = 'C\'est annulé. Rien n\'a été fait.'; }
+  else {
+    who.pend0 = c.pend;
+    try { said = await aiBossAgent(env, C, txt, [], voice, c.chat, null, who); } catch (e) { said = ''; }
+    if (!said) said = 'Je n\'ai pas réussi à chercher dans le logiciel pour le moment. Redites-le-moi dans un instant, s\'il vous plaît.';
+    if (who.pend) { c.pend = Object.assign(who.pend, { at: Date.now() }); said += '\n\nÀ faire :\n' + who.pend.preview + '\n\nRépondez « oui » pour le faire, ou « non » pour laisser tomber.'; }
+  }
+  await aiSend(env, phoneId, n, said); c.chat = c.chat.concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40);
+  await aiSave(env, K, c);
+}
+async function aiBossAgent(env, C, txt, wait, voice, chat, dry, who) {
+  /* who : une personne de l'équipe (aiTeamIn) : seulement les outils que le logiciel lui permet (who.tools) ; ses ordres attendent SON « oui » (who.pend). */
   /* dry : essai à blanc (page de réglage, propriétaires seulement) : les outils lisent les vraies données mais rien n'est préparé, écrit ni envoyé. */
   const C2 = Object.assign({}, C, { hold: true }), tok = await saToken(env), P = FS.replace('https://firestore.googleapis.com/v1/', '');
   const WA = async () => waConf(await fsGet('settings/options', await saToken(CUR_ENV)));
@@ -2860,6 +2956,10 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry) {
   const log = async text => { try { await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ update: { name: P + '/journal/boss-' + Date.now(), fields: { type: { stringValue: 'relance' }, text: { stringValue: String(text).slice(0, 300) }, by: { stringValue: 'assistant' }, byName: { stringValue: 'Assistant WhatsApp (ordre de Mandiaye)' }, at: { timestampValue: new Date().toISOString() } } } }] }) }); } catch (e) {} };
   const one = async id => { const l = await bossClients(env), c = l.find(x => x.id === String(id || '')) || l.find(x => x.tel && x.tel === keyOfPhone(id)); return c || null; };
   const run = async (name, a) => {
+    if (who) {
+      if (who.tools.indexOf(name) < 0) return { refus: 'pas permis à ' + who.name + ' dans le logiciel : seul Mandiaye peut le faire' };
+      if (TEAM_RUN[name]) { if (voice && /^signaler|^demander/.test(name)) return { refus: 'demande reçue par message vocal : par sécurité, demande-lui de l\'écrire en quelques mots' }; const r = await TEAM_RUN[name](env, a, who); if (r && r.pend) { if (dry) return { prepare: true, resume: r.pend.preview }; who.pend = r.pend; return { prepare: true, resume: r.pend.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse ; c\'est fait seulement après son « oui »' }; } return r; }
+    }
     if (name === 'chercher_client') {
       const f = bossFind(await bossClients(env), a.texte), out = [];
       for (const c of f.l.slice(0, 6)) { let du = {}; try { du = await dueByCo(env, c.id); } catch (e) {} const tot = (du.SA || 0) + (du.SUNUS || 0), adv = tot > 0 ? await clientAdv(env, c.id) : 0, o = { id: c.id, nom: c.name, telephone: c.tel ? '+' + c.tel : 'pas de numéro', reste_a_payer: fmtF(tot) + ' F' }; if (adv > 0) { o.avance_payee_en_trop = fmtF(adv) + ' F'; o.net_apres_avance = fmtF(Math.max(0, tot - adv)) + ' F'; } out.push(o); }
@@ -2956,15 +3056,17 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry) {
     }
     if (['encaisser_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'noter_recolte'].indexOf(name) >= 0) {
       if (voice) return { refus: 'ordre reçu par message vocal : par sécurité, demande à Mandiaye de l\'écrire en quelques mots' };
+      if (who && name === 'noter_depense') a.activite = 'agro'; /* le responsable agro : seulement les dépenses Saloum Agro */
       const T = await bossOrder(env, name, a, one); if (T.erreur || T.impossible) return T;
+      if (who) { T.who = { email: who.email, name: who.name }; if (dry) return { prepare: true, resume: T.preview }; who.pend = T; return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse ; c\'est fait seulement après son « oui »' }; }
       if (dry) return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à Mandiaye ; c\'est fait seulement après son « oui »' };
       const id = await aiTaskNew(env, C2, Object.assign(T, { asked: true }));
       return { prepare: true, tache: id, resume: T.preview, suite: 'la fiche est montrée à Mandiaye juste après ta réponse ; c\'est fait seulement après son « oui »' };
     }
     return { erreur: 'outil inconnu' };
   };
-  const now = new Date(), tl = wait.slice(0, 8).map(t => '[' + t.id + '] ' + aiTaskName(t)).join(' ; ') || 'aucune';
-  const hist = (chat || []).slice(0, -1).map(x => (x.r === 'M' ? 'Mandiaye : ' : 'Assistant : ') + x.text).join('\n');
+  const now = new Date(), tl = who ? (who.pend0 ? who.pend0.title : 'aucune') : wait.slice(0, 8).map(t => '[' + t.id + '] ' + aiTaskName(t)).join(' ; ') || 'aucune';
+  const hist = (chat || []).slice(0, -1).map(x => (x.r === 'M' ? (who ? who.name : 'Mandiaye') + ' : ' : 'Assistant : ') + x.text).join('\n');
   const sys = 'Tu es l\'assistant de Mandiaye MBOW, gérant de Saloum Automobile et de Saloum Univers Services Groupe (pièces et atelier BMW, Dakar). Il te parle sur WhatsApp comme à un collègue de confiance : en français, en wolof ou les deux mélangés, souvent en quelques mots, parfois avec des fautes. Tu lui réponds dans sa langue, naturellement, court et utile, avec respect et chaleur, sans phrases toutes faites. Tu le vouvoies toujours (« vous », « dites-moi »), jamais « tu ».\n' +
     'COMPRENDRE. Cherche ce qu\'il veut vraiment. Un nom seul (« Nguiran », « Norou Ba »), une plaque ou un numéro : il parle de ce client, cherche-le tout de suite avec chercher_client. Un nom écrit autrement : cherche quand même. S\'il répond à ta question d\'avant (« le deuxième », « oui celui-là », un numéro), relie-le à la discussion récente.\n' +
     'VÉRITÉ. Tu ne dis QUE ce que les outils te donnent : jamais un chiffre, un nom, une date ou une facture inventés. Si rien n\'est trouvé, dis-le simplement et propose une autre piste (autre orthographe, téléphone, plaque). Les montants sont en F CFA, recopiés exactement. Les dates et les jours de la semaine : recopie-les tels que les outils les écrivent, ne les calcule jamais toi-même. Quand un outil donne plusieurs éléments, n\'en oublie aucun (ou dis combien tu n\'as pas listés). Pour les créances, le chiffre à donner en premier est total_du_par_les_clients (tous les clients) ; dis ensuite, en une ligne, la part sans numéro WhatsApp. Une correspondance « approchante » n\'est pas sûre : montre les noms proches et demande lequel.\n' +
@@ -2984,9 +3086,10 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry) {
   /* Le gros texte qui ne change pas (consignes + guide) est mis de côté chez Claude (cache) : il coûte dix fois moins à chaque message. */
   const [GUIDE, MEM, TT] = await Promise.all([bossGuide(env).catch(() => ''), aiConv(env, '_memoire'), aiTasks(env).catch(() => ({ l: {} }))]);
   const last = Object.values(TT.l || {}).sort((a, b) => b.id - a.id).slice(0, 15).map(t => '[' + t.id + '] ' + ({ attente: 'attend', faite: 'faite', annulee: 'annulée' }[t.status] || t.status) + ' · ' + aiTaskName(t) + ' — ' + String(t.preview || '').replace(/\s+/g, ' ').slice(0, 140)).join('\n');
-  const sysA = [{ type: 'text', text: sys + (GUIDE ? '\n\nGUIDE COMPLET DU LOGICIEL (écrit pour les développeurs, mis à jour à chaque version) :\n' + GUIDE.slice(0, 60000) : ''), cache_control: { type: 'ephemeral' } },
-    { type: 'text', text: 'TA MÉMOIRE (ce que tu as appris, à respecter) :\n' + ((MEM.l || []).map(x => '- ' + x.x).join('\n') || '(vide pour le moment)') + '\n\nDERNIÈRES TÂCHES :\n' + (last || '(aucune)') }];
-  return aiClean(String(await aiLoop(env, sysA, user, BOSS_TOOLS, run, 8, dry && Array.isArray(dry) ? dry : null) || '').replace(/\*\*/g, '')).slice(0, 3500);
+  const sysA = [{ type: 'text', text: (who ? teamSys(who) : '') + sys + (GUIDE ? '\n\nGUIDE COMPLET DU LOGICIEL (écrit pour les développeurs, mis à jour à chaque version) :\n' + GUIDE.slice(0, 60000) : ''), cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: 'TA MÉMOIRE (ce que tu as appris, à respecter) :\n' + ((MEM.l || []).map(x => '- ' + x.x).join('\n') || '(vide pour le moment)') + '\n\nDERNIÈRES TÂCHES :\n' + ((who && !who.read ? '' : last) || '(aucune)') }];
+  const TOOLS = who ? BOSS_TOOLS.concat(TEAM_TOOLS).filter(t => who.tools.indexOf(t.name) >= 0) : BOSS_TOOLS;
+  return aiClean(String(await aiLoop(env, sysA, who ? user.replace('NOUVEAU MESSAGE DE MANDIAYE', 'NOUVEAU MESSAGE DE ' + who.name.toUpperCase()).replace('Tâches qui attendent déjà son « oui »', 'Ce qui attend son « oui »') : user, TOOLS, run, 8, dry && Array.isArray(dry) ? dry : null) || '').replace(/\*\*/g, '')).slice(0, 3500);
 }
 async function aiBossTalk(env, T, wait, focus, txt) {
   const tl = wait.slice(0, 12).map(t => '[' + t.id + '] ' + aiTaskName(t) + ' — ' + String(t.preview || '').replace(/\s+/g, ' ').slice(0, 160)).join('\n') || '(aucune)';

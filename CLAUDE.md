@@ -145,6 +145,14 @@ Un commit = une version.
 - **Fiche d'une personne de l'équipe** (demande du propriétaire, 06/12/2026) : une fiche `clients/<numéro>` avec `team` (ex. « Responsable agro et technique »
   sur la fiche 221777281699 de Cheikh Tidjane Mbow, « Responsable agro » sur la fiche 221775929199 d'El Hadji MBOW) n'est pas un client : elle n'est pas dans la liste des clients, la recherche ni le choix du client (`pick.js`),
   et l'assistant WhatsApp ne lui répond pas comme à un client (`aiIsTeam()` du relais). Rien n'est effacé ; ses messages restent dans Messages.
+- **L'équipe parle à l'assistant WhatsApp** (demande du propriétaire, 06/12/2026, `aiTeamIn()` du relais) : une fiche `clients/<numéro>` avec `staff`
+  (l'adresse de son compte ; avec `team` si ce n'est pas aussi un client) : 221777281699 Cheikh Tidjane MBOW, 221775929199 El Hadji MBOW, 221775374030 Abdoulaye MBOW
+  (staff seulement : il reste un vrai client). Il parle librement à l'assistant, qui lui obéit mais **seulement dans ses droits du logiciel** (`teamWho()` lit sa fiche
+  `staff` : rôle et cases) : lecture (`lecture`/`patron`) → tous les outils de lecture ; agro → `production`, `noter_recolte`, `noter_depense` (Saloum Agro seulement),
+  `signaler_versement` ; lecture → aussi `signaler_argent_recu`, `demander_facture` ; tous → `mes_signalements`. Jamais : encaisser, rendez-vous, relevé, rappel,
+  message à un client, devis, désactiver un véhicule. Chaque ordre est préparé puis fait après **son** « oui » (`teamDo()`, écrit à son nom `by`/`byName`,
+  donc dans son compte de versement) ; Mandiaye est prévenu (notification, WhatsApp si sa fenêtre est ouverte) et confirme dans Échanges.
+  Essai à blanc : `/wa/setup/boss-essai` avec `team` = numéro.
 - `js/verrou.js` : verrouillage de l'écran sur ordinateur après 30 minutes sans activité (sur téléphone, c'est le verrouillage du téléphone qui protège).
   Déverrouillage (demande du propriétaire, 05/12/2026) : avec l'appareil (empreinte, visage, code de l'appareil) ; ou, pour les personnes qui entrent
   avec leur numéro, un code secret d'au moins 8 caractères (lettres et chiffres) dont seule l'empreinte est gardée dans Firebase (collection `locks`) ;
