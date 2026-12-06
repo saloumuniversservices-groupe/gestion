@@ -1100,7 +1100,7 @@ async function waRoutes(req, env, url, origin) {
       const mp3 = await elSay(env, String(b.text).slice(0, 600), lang, dbg);
       if (!mp3) return out({ cle: true, voix: C.voice, modeles: C.models.map(m => m.id), error: dbg.err || 'pas de voix' }, 200, origin);
       const u8 = new Uint8Array(mp3), back = await elHear(env, u8, 'audio/mpeg'); let envoi;
-      if (b.to) { const to = keyOfPhone(b.to), pid = String(env.WA_PHONE_ID || '').replace(/\D/g, ''); envoi = (await aiTeamOf(env, to)) && pid ? await waAudio(env, pid, to, mp3, lang) : { ok: false, err: 'seulement à un numéro de l\'équipe' }; }
+      if (b.to) { const to = keyOfPhone(b.to), pid = String(b.phoneId || (await aiConv(env, to)).phoneId || waConf(await fsGet('settings/options', await saToken(env))).phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); envoi = (await aiTeamOf(env, to)) && pid ? await waAudio(env, pid, to, mp3, lang) : { ok: false, err: 'seulement à un numéro de l\'équipe' }; }
       return out({ cle: true, voix: C.voice, modele: dbg.model, octets: u8.length, audio: b.to ? undefined : b64of(u8), entendu: back, envoi }, 200, origin);
     }
     if (url.pathname === '/wa/setup/rdv-veille') return out(await rdvTick(env, 'voir'), 200, origin);
