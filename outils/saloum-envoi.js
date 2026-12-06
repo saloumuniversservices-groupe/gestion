@@ -1105,6 +1105,7 @@ async function waRoutes(req, env, url, origin) {
       if (b.to) { const to = keyOfPhone(b.to), pid = String(b.phoneId || (await aiConv(env, to)).phoneId || waConf(await fsGet('settings/options', await saToken(env))).phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); envoi = (await aiTeamOf(env, to)) && pid ? await waAudio(env, pid, to, mp3, lang) : { ok: false, err: 'seulement à un numéro de l\'équipe' }; }
       return out({ cle: true, voix: C.voice, modele: dbg.model, octets: u8.length, audio: b.to ? undefined : b64of(u8), entendu: back, envoi }, 200, origin);
     }
+    if (url.pathname === '/wa/setup/sante') return out(await aiHealth(env, req.method === 'POST'), 200, origin);
     if (url.pathname === '/wa/setup/rdv-veille') return out(await rdvTick(env, 'voir'), 200, origin);
     if (url.pathname === '/wa/setup/lecons') { const Ls = await aiConv(env, '_lecons'); return out({ day: Ls.day || '', at: Ls.at || 0, lecons: Ls.l || [] }, 200, origin); }
     if (url.pathname === '/wa/setup/sig') { const o = await env.MEDIA.get('wa-log/_signature.json'); return out({ cle: !!env.META_SECRET, strict: env.META_STRICT === '1', compte: o ? await o.json() : null }, 200, origin); }
@@ -3296,6 +3297,32 @@ async function aiBossIn(env, m, phoneId, C) {
   if (wait.length) { wait.forEach(t => { t.shown = true; t.later = false; }); await aiSave(env, '_taches', T); }
 }
 /* Toutes les 5 minutes : relance douce. 30 minutes sans réponse → Abdoulaye est prévenu et le client est rassuré ; à l'ouverture → les demandes de la nuit partent à Mandiaye. */
+/* ===== Vérification automatique de l'assistant (demande du propriétaire, 06/12/2026) =====
+   Toutes les 4 heures, de 8 h à 21 h : le relais pose lui-même une question test à l'assistant (tri des messages + une vraie recherche dans le logiciel)
+   et vérifie la clé de la voix. Si quelque chose ne marche pas, les propriétaires et Cheikh sont prévenus tout de suite (notification + WhatsApp),
+   une seule fois par panne ; quand ça remarche, ils reçoivent « réparé ». Rien n'est écrit dans les données. */
+const HEALTH_TO = '221777281699';
+async function aiHealth(env, force) {
+  if (!env.ANTHROPIC_KEY) return { skip: 'pas de clé Claude' };
+  const K = await aiConv(env, '_sante'), now = Date.now(), h = new Date(now).getUTCHours();
+  if (!force && ((h < 8 || h > 21) || now - (+K.at || 0) < 4 * 3600e3)) return { skip: 'pas encore l\'heure' };
+  K.at = now; const bad = [];
+  try { const I = await aiBossTalk(env, { chat: [] }, [], null, 'Qu\'est-ce que tu peux faire ?'); if (!I || !I.action) bad.push('le tri des messages ne répond pas'); }
+  catch (e) { bad.push('le tri des messages : ' + String(e && e.message || e).slice(0, 160)); }
+  try { const C = await aiConf(), r = await aiBossAgent(env, C, 'Combien de rendez-vous sont prévus aujourd\'hui ? Réponds en une phrase.', [], false, [{ r: 'M', text: '' }], []); if (!String(r || '').trim()) bad.push('l\'assistant ne cherche plus dans le logiciel'); }
+  catch (e) { bad.push('la recherche dans le logiciel : ' + String(e && e.message || e).slice(0, 160)); }
+  if (env.ELEVEN_KEY) { try { const r = await fetch(EL + '/models', { headers: { 'xi-api-key': env.ELEVEN_KEY } }); if (!r.ok) bad.push('la voix (ElevenLabs) refuse la clé : ' + r.status); } catch (e) { bad.push('la voix (ElevenLabs) ne répond pas'); } }
+  const was = !!K.bad; K.bad = bad.length ? bad : null; K.last = { at: now, ok: !bad.length, bad };
+  await aiSave(env, '_sante', K);
+  if (bad.length && !was || !bad.length && was) {
+    const title = bad.length ? '⚠️ L\'assistant WhatsApp a un problème' : '✅ L\'assistant WhatsApp remarche',
+      body = bad.length ? 'Vérification automatique : ' + bad.join(' ; ') + '. Claude doit regarder.' : 'La vérification automatique est de nouveau bonne.';
+    try { await aiBoss(env, { boss: true, ro: true }, title, body); } catch (e) {}
+    try { const tok = await saToken(env), pid = String(waConf(await fsGet('settings/options', tok)).phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); if (pid) await aiSend(env, pid, HEALTH_TO, title + '\n' + body); } catch (e) {}
+    try { await waNote(env, { k: 'ai-sante', text: title + ' — ' + body, t: Math.floor(now / 1000) }); } catch (e) {}
+  }
+  return K.last;
+}
 async function aiTick(env) {
   if (!env.GCP_SA) return;
   const C = await aiConf(); if (!C.on || !aiOpen(C)) return;
@@ -3346,7 +3373,7 @@ async function aiTick(env) {
 }
 
 export default {
-  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
+  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
   async fetch(req, env, ctx) {
     env = vault(env);
     const origin = req.headers.get('Origin') || '';
