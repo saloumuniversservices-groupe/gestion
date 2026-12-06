@@ -225,6 +225,7 @@
       if (q.empty) return title + (plain ? ' · ' + plain : '') + by;
       var s = q.docs[0].data(), id = q.docs[0].id, c = s.client || {}, CO = s.co === 'SUNUS' ? 'Saloum Univers Services Groupe' : s.co === 'AGRO' || s.act === 'agro' ? 'Saloum Agro' : 'Saloum Automobile';
       var head = 'Facture ' + (s.no || m[1]) + ' · ' + CO + ' · client ' + (c.name || 'au comptoir') + (c.phone ? ' (' + c.phone + ')' : '') + (dayFr(s.day) ? ' · du ' + dayFr(s.day) : '') + ' · ' + (s.items || []).length + ' ligne' + ((s.items || []).length > 1 ? 's' : '') + ' · total ' + F(s.total) + (s.status === 'annulee' ? ' · ANNULÉE' : '');
+      if (s.status === 'annulee') return head + by;
       if (s.pay !== 'credit') return head + ' · payée (' + (PAYW[s.pay] || s.pay || '') + ')' + by;
       return a.db.collection('payments').where('saleId', '==', id).get().then(function (pq) { var p = 0; pq.forEach(function (d) { p += +d.data().amount || 0; }); var left = Math.max(0, Math.round((+s.total || 0) - p)); return head + ' · déjà payé ' + F(p) + ' · ' + (left ? 'reste à payer ' + F(left) : 'tout est payé') + by; }, function () { return head + ' · à crédit' + by; });
     }).catch(function () { return title + (plain ? ' · ' + plain : '') + by; }).then(function (t) { return String(t).slice(0, 680); });
