@@ -289,17 +289,24 @@ async function waArchive(env, key, objs) {
     const chk = await env.MEDIA.head(ak); if (chk) await env.MEDIA.delete(by[m].keys); // retiré seulement si le mois est bien écrit
   }
 }
+/* Toute la liste d'un dossier du stockage, page par page : R2 rend parfois moins de 1000 lignes par page (« truncated » + « cursor »).
+   Avant, seule la 1re page était lue : le journal des messages s'arrêtait le 05/12/2026 à 10 h 07 (signalé par le propriétaire le 06/12). */
+async function r2All(env, prefix, max = 30000) {
+  const out = []; let cursor;
+  do { const l = await env.MEDIA.list({ prefix, limit: 1000, cursor }); out.push(...l.objects); cursor = l.truncated ? l.cursor : undefined; } while (cursor && out.length < max);
+  return out;
+}
 async function waLog(env) {
-  const key = await hookKey(env), prefix = 'wa-log/' + key + '/', l = await env.MEDIA.list({ prefix, limit: 1000 });
-  const objs = l.objects.sort((x, y) => (x.key < y.key ? 1 : -1));
+  const key = await hookKey(env), prefix = 'wa-log/' + key + '/';
+  const objs = (await r2All(env, prefix)).sort((x, y) => (x.key < y.key ? 1 : -1));
   try { await waArchive(env, key, objs); } catch (e) {}
-  const l2 = await env.MEDIA.list({ prefix, limit: 1000 }), items = [], pick = l2.objects.sort((x, y) => (x.key < y.key ? 1 : -1)).slice(0, 600);
+  const items = [], pick = (await r2All(env, prefix)).sort((x, y) => (x.key < y.key ? 1 : -1)).slice(0, 600);
   for (let i = 0; i < pick.length; i += 25) {
     const part = await Promise.all(pick.slice(i, i + 25).map(o => env.MEDIA.get(o.key).then(x => x ? x.text() : '').catch(() => '')));
     part.forEach(t => { if (t) { try { items.push(JSON.parse(t)); } catch (e) {} } });
   }
   /* Les mois rangés : tous, du plus ancien au plus récent. */
-  try { const al = await env.MEDIA.list({ prefix: 'wa-arch/' + key + '/', limit: 1000 }); for (const o of al.objects) { try { const x = await env.MEDIA.get(o.key); if (x) JSON.parse(await x.text()).forEach(it => items.push(it)); } catch (e) {} } } catch (e) {}
+  try { const al = await r2All(env, 'wa-arch/' + key + '/'); for (const o of al) { try { const x = await env.MEDIA.get(o.key); if (x) JSON.parse(await x.text()).forEach(it => items.push(it)); } catch (e) {} } } catch (e) {}
   return { n: objs.length, items };
 }
 const clean = (v, n) => String(v || '').replace(/[\n\r\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, n);
