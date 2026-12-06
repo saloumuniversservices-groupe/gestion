@@ -23,12 +23,12 @@
   function slotSave() {
     if (!SLOTS || !mainPK || slotMute) return; var g = {}; try { g = mainPK.get() || {}; } catch (e) {}
     var c = g.picked && g.client ? { name: g.client.name || '', phone: g.client.phone || '', plate: (g.vehicle && g.vehicle.plate) || '' } : null;
-    var x = { cart: cart.slice(), client: c, co: coChosen ? payCo : '', site: curSite || '', quote: fromQuote && fromQuote.id ? fromQuote.id : '' };
+    var x = { cart: cart.slice(), client: c, co: coChosen ? (agroOn ? 'AGRO' : payCo) : '', site: curSite || '', quote: fromQuote && fromQuote.id ? fromQuote.id : '' };
     var old = SLOTS[CUR] || {}; x.since = slotFull(x) ? (old.since || Date.now()) : 0;
     SLOTS[CUR] = x; slotsKeep(); drawSlots();
   }
   function slotApply(i) {
-    var x = SLOTS[i] || {}; cart = (x.cart || []).slice(); coChosen = !!x.co; payCo = x.co || 'SA'; curSite = x.site || '';
+    var x = SLOTS[i] || {}; cart = (x.cart || []).slice(); coChosen = !!x.co; agroOn = x.co === 'AGRO'; payCo = x.co === 'AGRO' ? 'SUNUS' : (x.co || 'SA'); curSite = x.site || '';
     fromQuote = x.quote ? { id: x.quote, client: x.client || {} } : null; slotInit = x.client || null;
   }
   function drawSlots() {
@@ -71,7 +71,10 @@
       '<div class="pos-slots" id="cSlots" role="tablist" aria-label="Ventes en cours"></div>' +
       /* Même ordre que l'atelier et le devis : 1. le client (ou nouveau client, avec son téléphone), 2. la boutique (son stock), 3. les produits. */
       '<div class="card pad stack" style="gap:8px"><b>1. Le client *</b><div id="cPick"></div></div>' +
-      '<div class="card pad stack" id="cStepCo" style="gap:8px" hidden><b>2. L\'entreprise qui vend</b><div class="seg co-seg" id="cCo">' + [['SA', 'Saloum Automobile', 'sans TVA'], ['SUNUS', 'Saloum Univers Services Groupe', 'TVA 18 %']].map(function (c) { return '<button type="button" data-co="' + c[0] + '" class="' + (coChosen && payCo === c[0] ? 'on' : '') + '">' + c[1] + '<br><small>' + c[2] + '</small></button>'; }).join('') + '</div></div>' +
+      '<div class="card pad stack" id="cStepCo" style="gap:8px" hidden><b>2. L\'entreprise qui vend</b><div class="seg co-seg" id="cCo">' + [['SA', 'Saloum Automobile', 'sans TVA'], ['SUNUS', 'Saloum Univers Services Groupe', 'TVA 18 %']].map(function (c) { return '<button type="button" data-co="' + c[0] + '" class="' + (coChosen && !agroOn && payCo === c[0] ? 'on' : '') + '">' + c[1] + '<br><small>' + c[2] + '</small></button>'; }).join('') +
+        /* Agro (demande du propriétaire, 06/12/2026) : fruits, légumes, poissons de notre production. Facture Saloum Univers Services Groupe, sans TVA,
+           argent dans le compte Saloum Agro, pas de véhicule, seulement les produits agro. */
+        '<button type="button" data-co="AGRO" class="co-pick co-AGRO' + (coChosen && agroOn ? ' on' : '') + '" data-noic><img class="co-lg" src="img/logo-su.png" alt=""><span class="co-tx">Saloum Agro<small>fruits, légumes · sans TVA</small></span></button>' + '</div></div>' +
       '<div class="card pad stack" id="cStep2" style="gap:8px" hidden><b>3. La boutique</b><div class="chips" id="cSite">' + S().SITES.map(function (x) { return '<button type="button" class="chip' + (x === curSite ? ' on' : '') + '" data-site="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div></div>' +
       '<div class="stack" id="cStep3" hidden><b>4. Les produits' + (curSite ? ' · stock de ' + esc(curSite) : '') + '</b>' +
       '<label class="search">' + a.I.search + '<input id="cq" type="search" autocomplete="off" placeholder="Chercher ou scanner un produit" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
@@ -96,7 +99,7 @@
     mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: 'optional', init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '' } : null, onChange: function () { steps(); slotSave(); } });
     slotInit = null; drawSlots();
     document.getElementById('cSlots').onclick = function (e) { var b = e.target.closest('[data-slot]'); if (b) slotGo(+b.dataset.slot); };
-    document.getElementById('cCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; payCo = b.dataset.co; coChosen = true; keepCo(); slotSave(); this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); steps(); };
+    document.getElementById('cCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; agroOn = b.dataset.co === 'AGRO'; payCo = agroOn ? 'SUNUS' : b.dataset.co; coChosen = true; agroLook(); drawTiles(); keepCo(); slotSave(); this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); steps(); };
     /* Vente terminée : tout revient à zéro (client, véhicule, entreprise, boutique, recherche, panier). Le vendeur choisit tout lui-même. */
     resetSale = function () {
       zero(); var q = document.getElementById('cq'); if (q) q.value = '';
@@ -111,6 +114,7 @@
       var l = products.filter(function (p) {
         var sh = S().catOf(p.cat).shop;
         if (!canSell(p)) return false;
+        if (agroOn && !SU_IS_AGRO(p.cat)) return false; /* vente agro : seulement fruits, légumes, poissons */
         if (st.shop === 'auto' ? sh !== 'auto' : (st.shop !== 'tout' && p.cat !== st.shop)) return false;
         return !q || (cpf ? cpf.hay({ nom: p.name, ref: p.ref, code: p.barcode }) : [p.name, p.ref, p.barcode].join(' ')).toLowerCase().indexOf(q) >= 0;
       });
@@ -143,7 +147,7 @@
   /* La fenêtre de vente : une seule à la fois. Si on la ferme (Fermer, Échap, touche Retour), on reste sur les ventes du jour. */
   var posSh = null;
   function posOpen(el, close) {
-    el.classList.add('pos-sheet'); el.parentNode.classList.add('pos-bg');
+    el.classList.add('pos-sheet'); el.parentNode.classList.add('pos-bg'); el.classList.toggle('pos-agro', !!agroOn);
     var bg = el.parentNode, mo = new MutationObserver(function () { if (document.body.contains(bg)) return; mo.disconnect(); if (posSh && posSh.bg === bg) posSh = null; zero(); mainPK = null; if (/^#\/caisse\/?$/.test(location.hash)) location.replace('#/caisse/jour'); });
     mo.observe(document.body, { childList: true }); posSh = { bg: bg, close: close, mo: mo };
   }
@@ -246,12 +250,14 @@
   // ---------- Encaisser ----------
   /* Société qui facture, choisie au comptoir : Saloum Auto (sans TVA) ou Saloum Univers Services Groupe (TVA 18 % ajoutée au prix).
      Fruits, légumes, poisson (MAP) : Saloum Univers Services Groupe, sans TVA. */
-  var payCo = 'SA';
+  var payCo = 'SA', agroOn = false;
+  /* Vente agro : la fenêtre se met aux couleurs de l'agro (pas de véhicule, pas d'onglet « Auto »). */
+  function agroLook() { var sh = document.querySelector('.sheet.pos-sheet'); if (sh) sh.classList.toggle('pos-agro', !!agroOn); }
   /* Chaque vente commence à zéro : l'entreprise et la boutique ne sont jamais choisies d'avance (demande du propriétaire, 04/12/2026). */
   try { localStorage.removeItem('su_caisse_co'); localStorage.removeItem('su_caisse_site'); } catch (e) {}
   function keepCo() {}
   /* Remise à zéro complète de la vente (fermée ou terminée). */
-  function zero() { slotMute = true; cart = []; st.q = ''; fromQuote = null; coChosen = false; curSite = ''; payCo = 'SA'; try { if (mainPK) mainPK.reset(); } catch (e) {} slotMute = false; }
+  function zero() { slotMute = true; cart = []; st.q = ''; fromQuote = null; coChosen = false; agroOn = false; agroLook(); curSite = ''; payCo = 'SA'; try { if (mainPK) mainPK.reset(); } catch (e) {} slotMute = false; }
   function coInfo(co, act) {
     var C = (window.SU_COS ? window.SU_COS() : {})[co] || {}, rate = act === 'agro' ? 0 : (co === 'SUNUS' ? (C.tva != null ? +C.tva : 18) : 0), ht = total(), tva = Math.round(ht * rate / 100);
     return { co: co, rate: rate, ht: ht, tva: tva, ttc: ht + tva, name: co === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Auto' };
@@ -293,7 +299,7 @@
         el.querySelectorAll('input[name=pm]').forEach(function (r) { r.onchange = upd; }); $('pRec').oninput = upd; upd(); tv();
         /* Le client vient de l'étape 1 de la caisse (on peut encore le changer ici). */
         var g1 = mainPK ? mainPK.get() : null, init = g1 && g1.client && (g1.client.name || g1.client.phone) ? { name: g1.client.name, phone: g1.client.phone, plate: g1.vehicle && g1.vehicle.plate } : fromQuote && fromQuote.client ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || null;
-        var PK = window.SU_PICK.mount($('pPick'), { vehicle: 'optional', init: init && (init.name || init.phone) ? { name: init.name, phone: init.phone, plate: init.plate || '' } : null });
+        var PK = window.SU_PICK.mount($('pPick'), { vehicle: cartAct0 === 'agro' ? 'none' : 'optional', init: init && (init.name || init.phone) ? { name: init.name, phone: init.phone, plate: init.plate || '' } : null });
         $('pBills').onclick = function (e) { var b = e.target.closest('[data-b]'); if (!b) return; var v = b.dataset.b, cur = +$('pRec').value || 0; $('pRec').value = v === 'exact' ? t : v === '0' ? '' : cur + +v; upd(); };
         $('pSay').onclick = function () { var r = +$('pRec').value || 0, m = mode(); a.say('Total à payer : ' + a.fmt(t) + ' F' + (m === 'especes' && r >= t && r ? '. Reçu ' + a.fmt(r) + ' F. Monnaie à rendre : ' + a.fmt(r - t) + ' F' : '')); };
         $('pGo').onclick = function () {
@@ -319,7 +325,7 @@
   function saveSale(pay) {
     var a = A(), db = a.db, where = site(), items = cart.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref, unit: x.unit, qty: x.qty, price: x.price, cat: x.cat || '', kind: x.kind || (x.unit === 'service' ? 'mo' : x.cat === 'bmw' ? 'piece' : 'produit') }; });
     var K = pay.co || coInfo('SA', ''), base = { items: items, total: K.ttc, company: K.co, pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) }; base.act = SU_ACT_OF(items); if (K.rate) base.sub = { ht: K.ht, tva: K.tva, rate: K.rate }; /* Chaque vente porte son compte : celui de la société qui facture (MAP pour l'agro). */ base.acct = window.SU_ACCT && window.SU_ACCT.co ? window.SU_ACCT.co(K.co, base.act) : (window.SU_ACCT ? window.SU_ACCT.auto(base.act) : (base.act === 'agro' ? 'acc-map' : 'acc-sauto'));
-    if (pay.vehicle) base.vehicle = { plate: pay.vehicle.plate, brand: pay.vehicle.brand || '', model: pay.vehicle.model || '', vin: pay.vehicle.vin || '', fuel: pay.vehicle.fuel || '' };
+    if (pay.vehicle && base.act !== 'agro') base.vehicle = { plate: pay.vehicle.plate, brand: pay.vehicle.brand || '', model: pay.vehicle.model || '', vin: pay.vehicle.vin || '', fuel: pay.vehicle.fuel || '' };
     if (pay.client) { base.client = pay.client; var ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(pay.client.phone) : ''; if (ck.length >= 11) base.clientKey = ck; }
     if (pay.pay === 'credit') { base.due = base.total; base.paid = 0; }
     /* Numéros : Saloum Univers Services Groupe a sa propre suite (FAC…), commune avec l'atelier ; Saloum Auto garde V… */

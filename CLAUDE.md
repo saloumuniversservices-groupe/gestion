@@ -205,6 +205,8 @@ Un commit = une version.
   **Récolte continue : la vente décide de la récolte** (demande du propriétaire, 06/12/2026) : un produit `own` n'est jamais « épuisé » à la caisse ;
   à l'encaissement, ce qui manque en stock est noté dans la même transaction comme récolte du jour « Production (récolte, pêche) · d'après la vente »
   (`doc` = `recolte:AAAA-MM-JJ`), puis la vente le sort. Une récolte déjà pesée est prise d'abord : rien n'est compté deux fois.
+  **Vente agro** (06/12/2026) : à l'étape 2 de Nouvelle vente, 3e choix « Saloum Agro » (`agroOn`, gardé dans le comptoir comme `co: 'AGRO'`) :
+  facture Saloum Univers Services Groupe sans TVA, argent dans Saloum Agro, seulement les produits agro, pas de véhicule (`.pos-agro`).
   Vendus par Saloum Univers Services Groupe, **sans TVA** (règle déjà dans `coInfo()` de la caisse pour l'agro) ; **l'argent va toujours
   dans le compte Saloum Agro** (`acc-map`, compte marqué `agro`, `SU_ACCT.co()` / `auto()` dans `js/caisses.js`), ventes comme paiements de dettes. Chiffres : ventes agro, frais (dépenses « Agro »), bénéfice.
 - **5 ventes ouvertes en même temps** (demande du propriétaire, 05/12/2026, `js/caisse.js`, `NSLOT`) : en haut de « Nouvelle vente », 5 onglets (`#cSlots`) comme
