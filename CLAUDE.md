@@ -170,6 +170,7 @@ Un commit = une version.
   message à un client, devis, désactiver un véhicule. Chaque ordre est préparé puis fait après **son** « oui » (`teamDo()`, écrit à son nom `by`/`byName`,
   donc dans son compte de versement) ; Mandiaye est prévenu (notification, WhatsApp si sa fenêtre est ouverte) et confirme dans Échanges.
   Essai à blanc : `/wa/setup/boss-essai` avec `team` = numéro.
+- **Réponse rapide et sûre de l'assistant** (demande du propriétaire, 06/12/2026 : un vocal restait sans réponse) : la réponse dépasse souvent 30 secondes (écoute, recherche, voix), limite du travail fait après la réponse à Meta. Le webhook met donc chaque message dans la file Cloudflare `AI_Q` (`aiLater()`), traitée par `queue()` du relais (jusqu'à 15 minutes) ; sans la file, comme avant. File « saloum-ia », lots de 1, sans attente. La 2e écoute d'un vocal part en même temps que la 1re (`altP`).
 - **Vérification automatique de l'assistant** (demande du propriétaire, 06/12/2026, `aiHealth()` du relais, lancée par `scheduled`) : toutes les 4 heures,
   de 8 h à 21 h, le relais pose une question test (tri `aiBossTalk()` + une vraie recherche `aiBossAgent()`) et vérifie la clé ElevenLabs. Une panne prévient
   tout de suite les propriétaires et les comptes en lecture (notification) et Cheikh par WhatsApp (`HEALTH_TO`), une seule fois ; « remarche » quand c'est réparé.

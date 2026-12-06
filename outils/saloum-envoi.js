@@ -215,7 +215,7 @@ async function waHook(req, env, url, ctx) {
       const md = m.audio || m.image || m.document || null, mid = md && /^[A-Za-z0-9_-]{4,80}$/.test(String(md.id || '')) ? String(md.id) : '';
       ev.push({ k: 'msg', id: m.id, from: m.from, t: +m.timestamp || 0, type: m.type, text: msgText(m), media: mid || undefined, name: (((v.contacts || [])[0] || {}).profile || {}).name || '' });
       if (mid && ctx) ctx.waitUntil(saveMedia(env, key, mid));
-      if (ctx && m.from && ['text', 'audio', 'image', 'document', 'video', 'button', 'interactive'].indexOf(m.type) >= 0 && v.metadata && v.metadata.phone_number_id) ctx.waitUntil(aiHandle(env, { id: m.id, from: String(m.from), type: m.type === 'button' || m.type === 'interactive' ? 'text' : m.type, text: m.text || m.button || m.interactive ? String(msgText(m) || '').slice(0, 1000) : ((m.image || m.document || {}).caption ? String((m.image || m.document).caption).slice(0, 500) : ''), name: (((v.contacts || [])[0] || {}).profile || {}).name || '', media: (m.image || m.document || m.audio || {}).id || '', mime: (m.image || m.document || m.audio || {}).mime_type || '', file: m.document ? String(m.document.filename || '').slice(0, 120) : '' }, String(v.metadata.phone_number_id)));
+      if (ctx && m.from && ['text', 'audio', 'image', 'document', 'video', 'button', 'interactive'].indexOf(m.type) >= 0 && v.metadata && v.metadata.phone_number_id) ctx.waitUntil(aiLater(env, { id: m.id, from: String(m.from), type: m.type === 'button' || m.type === 'interactive' ? 'text' : m.type, text: m.text || m.button || m.interactive ? String(msgText(m) || '').slice(0, 1000) : ((m.image || m.document || {}).caption ? String((m.image || m.document).caption).slice(0, 500) : ''), name: (((v.contacts || [])[0] || {}).profile || {}).name || '', media: (m.image || m.document || m.audio || {}).id || '', mime: (m.image || m.document || m.audio || {}).mime_type || '', file: m.document ? String(m.document.filename || '').slice(0, 120) : '' }, String(v.metadata.phone_number_id)));
     });
     if (!v.statuses && !v.messages) ev.push({ k: String(c.field || 'autre'), v: JSON.stringify(v).slice(0, 600) });
   }));
@@ -2161,13 +2161,13 @@ async function elHear(env, buf, mime) {
     try {
       let R = await run(model); if (R === 'suivant') continue;
       const arab = X => /[\u0600-\u06FF]/.test(X.text) || /^ar/i.test(X.code), fixAr = async X => { if (X && X.text && arab(X)) for (const c of ['wol', 'wo']) { const W = await run(model, c); if (W && W !== 'suivant' && W.text && !/[\u0600-\u06FF]/.test(W.text)) return { text: W.text, code: 'wol' }; } return X; };
-      R = await fixAr(R);
+      R = await fixAr(R); const altP = R && R.text ? run(model, (/^wo/i.test(R.code) || elWolof(R.text)) ? 'fra' : 'wol').catch(() => null) : null; /* 2e écoute lancée tout de suite (plus rapide) */
       /* Vocal pas compris (rien, 1 ou 2 mots, ou encore en lettres arabes) : on enlève le bruit (Isolation audio d'ElevenLabs) et on réécoute. Seulement dans ce cas : ça coûte du crédit. */
       if (!cleaned && (!R || !R.text || R.text.split(/\s+/).length < 3 || arab(R))) { cleaned = true; const c2 = await elClean(env, buf, mime); if (c2) { buf = c2; mime = 'audio/mpeg'; const R2 = await fixAr(await run(model)); if (R2 && R2 !== 'suivant' && R2.text && (!R || !R.text || R2.text.length > R.text.length || arab(R))) R = R2; } }
       if (!R || !R.text) return null;
       const lang = /^wo/i.test(R.code) || elWolof(R.text) ? 'wo' : 'fr'; let alt = '';
       /* Deuxième écoute dans l'autre langue (wolof ↔ français) : avec du bruit ou une voix pas claire, l'assistant compare les deux et retrouve le sens. */
-      try { const A = await run(model, lang === 'wo' ? 'fra' : 'wol'); if (A && A !== 'suivant' && A.text && !/[\u0600-\u06FF]/.test(A.text) && A.text.toLowerCase() !== R.text.toLowerCase()) alt = A.text.slice(0, 1500); } catch (e) {}
+      try { const A = altP && R.code !== 'wol' ? await altP : await run(model, lang === 'wo' ? 'fra' : 'wol'); if (A && A !== 'suivant' && A.text && !/[\u0600-\u06FF]/.test(A.text) && A.text.toLowerCase() !== R.text.toLowerCase()) alt = A.text.slice(0, 1500); } catch (e) {}
       return { text: R.text.slice(0, 3000), lang, alt };
     } catch (e) { return null; }
   }
@@ -3369,6 +3369,12 @@ async function teamWho(env, TM) {
   let hold = ''; try { const ac = (await fsQuery(tok, 'accounts', ['holder', 'closed'])).find(c => !c.closed && String(c.holder || '').toLowerCase() === String(TM.staff || '').toLowerCase()); hold = ac ? ac.id : ''; } catch (e) {}
   return { email: TM.staff, hold, name: TM.name || fsVal(st.name) || 'collègue', title: TM.team, read, agro, tools: tools.filter((x, i) => tools.indexOf(x) === i) };
 }
+/* La réponse de l'assistant prend souvent plus de 30 secondes (écoute du vocal, recherche, voix) : la file d'attente Cloudflare « AI_Q »
+   lui donne jusqu'à 15 minutes. Sans la file, on répond tout de suite comme avant (limite de 30 s). Demande du propriétaire, 06/12/2026. */
+async function aiLater(env, m, phoneId) {
+  if (env.AI_Q) { try { await env.AI_Q.send({ m, phoneId }); return; } catch (e) {} }
+  return aiHandle(env, m, phoneId);
+}
 async function aiTeamIn(env, m, phoneId, C, n, TM) {
   const who = await teamWho(env, TM); if (!who) return; /* pas de compte actif dans le logiciel : Mandiaye répond lui-même */
   const K = 'team-' + n, c = await aiConv(env, K); c.seen = c.seen || []; if (c.seen.indexOf(m.id) >= 0) return; c.seen = c.seen.concat([m.id]).slice(-40);
@@ -3719,6 +3725,7 @@ async function aiTick(env) {
 
 export default {
   async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
+  async queue(batch, env, ctx) { env = vault(env); for (const msg of batch.messages) { try { const b = msg.body || {}; if (b.m && b.phoneId) await aiHandle(env, b.m, b.phoneId); } catch (e) {} msg.ack(); } },
   async fetch(req, env, ctx) {
     env = vault(env);
     const origin = req.headers.get('Origin') || '';
