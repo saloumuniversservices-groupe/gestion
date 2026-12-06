@@ -191,6 +191,9 @@ Un commit = une version.
   met la touche « + Nouveau produit » sous la case (gérant) et ouvre la fenêtre complète de Produits (`editSheet(null, { name, done })` : nom, référence,
   stock de départ, lieu, prix d'achat, prix de vente). Branché dans : Nouvelle vente, devis, Nouvel achat, remplacement d'une ligne de commande,
   pièce d'une réparation, « Modifier la facture », Entrepôts, Rayons (et « Ajouter une pièce à ce rayon »), véhicules à revendre, À commander. Toute nouvelle page où l'on choisit un produit appelle `addBtn()`.
+- **Rendez-vous modifiables partout** (demande du propriétaire, 06/12/2026, `rdvSheet()` dans `js/atelier.js`) : touche « Modifier » sur chaque rendez-vous ;
+  client, véhicule, prestations, remarque, date et heure se changent. `#/atelier/rdv/<numéro>` ouvre un rendez-vous pour le modifier (alertes, tableau de bord).
+  Date ou heure changée : le client reçoit le nouveau message et le rappel de la veille repart (`remindSent` remis à 0). Rien de changé : aucun message.
 - **5 ventes ouvertes en même temps** (demande du propriétaire, 05/12/2026, `js/caisse.js`, `NSLOT`) : en haut de « Nouvelle vente », 5 onglets (`#cSlots`) comme
   5 comptoirs. Chaque onglet garde son client, son panier, sa société et sa boutique (`SLOTS`, `slotSave()`, `slotApply()`, `slotGo()`), sur l'appareil
   (`localStorage` `su_pos_<compte>`), même si le logiciel se ferme. Un point rouge signale une vente qui attend depuis plus de 15 minutes.

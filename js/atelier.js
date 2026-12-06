@@ -139,7 +139,7 @@
     if (isOuvrier()) return arg ? viewJob(arg) : viewJobs();
     var p = String(arg || '').split('/');
     if (p[0] === 'fiche') { viewList(); if (canWork() || money()) { try { history.replaceState(history.state, '', '#/atelier'); } catch (e) {} setTimeout(function () { accueilSheet(); }, 50); } return; }
-    if (p[0] === 'rdv') return viewRdv();
+    if (p[0] === 'rdv') return viewRdv(p[1]); /* #/atelier/rdv/<numéro> : ouvre ce rendez-vous pour le modifier */
     if (p[0] === 'main-oeuvre') return viewLabor();
     if (p[0] === 'vehicules') return viewVehicles(p[1]);
     if (p[0] === 'intervenants') return viewMechs();
@@ -1650,9 +1650,10 @@
       return r;
     });
   }
-  function viewRdv() {
+  function viewRdv(openId) {
     var a = A(), esc = a.esc, W = canWork() || money();
     if (!RW.week) { RW.day = today(); RW.week = monday(RW.day); }
+    if (openId && W) a.db.collection('appointments').doc(openId).get().then(function (d) { if (!d.exists) return; var x = d.data(); x.id = d.id; if (x.date) { RW.day = x.date; RW.week = monday(x.date); } try { history.replaceState(history.state, '', '#/atelier/rdv'); } catch (e) {} rdvSheet(x); }).catch(function () {});
     a.shell('atelier', '<div class="stack">' + nav('rdv') + '<div class="head"><div><h1>Rendez-vous</h1><div class="muted">L\'agenda de l\'atelier. Chaque rendez-vous s\'envoie au client sur WhatsApp, et un rappel part tout seul la veille à 17 h.</div></div>' + (W ? '<button class="btn" id="vN">' + 'Nouveau rendez-vous</button>' : '') + '</div>' +
       '<div class="card"><div class="row" style="justify-content:space-between;align-items:center;padding:10px 14px"><button class="btn sm ghost" id="vP" aria-label="Semaine précédente">‹</button><b id="vW"></b><button class="btn sm ghost" id="vX" aria-label="Semaine suivante">›</button></div><div class="at-week" id="vD"></div></div>' +
       '<div class="card"><div class="card-h" id="vH"></div><div class="list" id="vL"><div class="empty">Chargement…</div></div></div>' +
@@ -1668,7 +1669,7 @@
       document.getElementById('vL').innerHTML = l.length ? l.map(function (x) {
         var wa = keyOf(x.phone);
         return '<div class="item" style="flex-wrap:wrap"><span class="time">' + esc(x.time || '—') + '</span><div class="grow"><b>' + esc(x.clientName) + '</b>' + (x.plate ? ' · <span class="plate">' + esc(x.plate) + '</span>' : '') + '<div class="small muted">' + esc((x.items || []).join(', ') || x.motif || '') + (x.phone ? ' · ' + esc(x.phone) : '') + '</div></div>' +
-          (x.status === 'arrive' ? '<span class="badge grey">arrivé</span>' : W ? (wa.length >= 11 ? '<button class="btn sm wa" data-rw="' + esc(x.id) + '">WhatsApp</button>' : '') + '<button class="btn sm" data-in="' + esc(x.id) + '">Arrivé</button><button class="btn sm ghost" data-mv="' + esc(x.id) + '">Liste d\'attente</button><button class="icon-btn btn-retirer" data-x="' + esc(x.id) + '" aria-label="Annuler le rendez-vous">Annuler</button>' : '') + '</div>';
+          (x.status === 'arrive' ? '<span class="badge grey">arrivé</span>' : W ? (wa.length >= 11 ? '<button class="btn sm wa" data-rw="' + esc(x.id) + '">WhatsApp</button>' : '') + '<button class="btn sm ghost" data-fx="' + esc(x.id) + '">Modifier</button><button class="btn sm" data-in="' + esc(x.id) + '">Arrivé</button><button class="btn sm ghost" data-mv="' + esc(x.id) + '">Liste d\'attente</button><button class="icon-btn btn-retirer" data-x="' + esc(x.id) + '" aria-label="Annuler le rendez-vous">Annuler</button>' : '') + '</div>';
       }).join('') : '<div class="empty">Aucun rendez-vous ce jour-là.' + (W ? ' <button class="btn sm ghost" id="vN2">Prendre un rendez-vous</button>' : '') + '</div>';
       document.getElementById('vAn').textContent = wait.length;
       document.getElementById('vA').innerHTML = wait.length ? wait.map(function (x) { return '<div class="item" style="flex-wrap:wrap"><div class="grow"><b>' + esc(x.clientName) + '</b>' + (x.plate ? ' · <span class="plate">' + esc(x.plate) + '</span>' : '') + '<div class="small muted">' + esc((x.items || []).join(', ') || x.motif || '') + (x.phone ? ' · ' + esc(x.phone) : '') + ' · en attente depuis le ' + fr(new Date(x.createdAt || Date.now()).toISOString().slice(0, 10)) + '</div></div>' + (W ? '<button class="btn sm" data-fx="' + esc(x.id) + '">Fixer la date</button><button class="icon-btn btn-retirer" data-x="' + esc(x.id) + '" aria-label="Retirer de la liste">Retirer</button>' : '') + '</div>'; }).join('') : '<div class="empty">Personne en attente.</div>';
@@ -1693,14 +1694,15 @@
   }
   /* Nouveau rendez-vous, ou mise sur la liste d'attente, ou fixer la date d'un client en attente. */
   function rdvSheet(x, day, waitOnly, pref) {
-    var a = A(), esc = a.esc, edit = !!x; x = x || {}; var P0 = pref || x;
+    var a = A(), esc = a.esc, edit = !!x; x = x || {}; var P0 = pref || x, had = edit && x.status === 'prevu' && x.date;
     var mode = waitOnly ? 'attente' : 'prevu';
-    a.sheet('<h2>' + (edit ? 'Fixer le rendez-vous' : waitOnly ? 'Liste d\'attente' : 'Nouveau rendez-vous') + '</h2>' +
+    if (had) day = x.date < today() ? today() : x.date; /* on modifie : la date et l'heure du rendez-vous sont déjà là */
+    a.sheet('<h2>' + (had ? 'Modifier le rendez-vous' : edit ? 'Fixer le rendez-vous' : waitOnly ? 'Liste d\'attente' : 'Nouveau rendez-vous') + '</h2>' +
       (edit ? '' : '<div class="seg" id="dK"><button type="button" data-k="prevu"' + (mode === 'prevu' ? ' class="on"' : '') + '>Avec une date</button><button type="button" data-k="attente"' + (mode === 'attente' ? ' class="on"' : '') + '>Liste d\'attente (sans date)</button></div>') +
       '<div class="field"><span>Client *</span><div id="dPick"></div></div>' +
       '<div class="field"><span>Prestations</span><div class="chips" id="dI">' + (x.items || []).map(function (i) { return '<button type="button" class="chip on" data-v="' + esc(i) + '">' + esc(i) + '</button>'; }).join('') + '</div><input class="input" id="dIq" autocomplete="off" placeholder="Touchez ici puis choisissez une prestation"><div class="list pr-list" id="dIr" hidden></div></div>' +
       '<label class="field"><span>Motif / remarque</span><input class="input" id="dM" maxlength="160" value="' + esc(x.motif || '') + '" placeholder="Vidange, bruit au freinage…"></label>' +
-      '<div id="dDt" class="grid2f"' + (mode === 'attente' && !edit ? ' hidden' : '') + '><label class="field"><span>Date</span><input class="input" id="dD" type="date" value="' + (day && day >= today() ? day : today()) + '"></label><label class="field"><span>Heure</span><input class="input" id="dH" type="time" value="09:00"></label></div>' +
+      '<div id="dDt" class="grid2f"' + (mode === 'attente' && !edit ? ' hidden' : '') + '><label class="field"><span>Date</span><input class="input" id="dD" type="date" value="' + (day && day >= today() ? day : today()) + '"></label><label class="field"><span>Heure</span><input class="input" id="dH" type="time" value="' + esc(had && x.time ? x.time : '09:00') + '"></label></div>' +
       '<button class="btn full" id="dGo">Enregistrer</button>',
       function (el, close) {
         var $ = function (i) { return el.querySelector('#' + i); }, clients = [], vehs = [];
@@ -1733,18 +1735,23 @@
           if (g.vehicle) d.vehicle = [g.vehicle.brand, g.vehicle.model].filter(Boolean).join(' ');
           if (mode === 'prevu') { d.date = $('dD').value; d.time = $('dH').value; if (!d.date || d.date < today()) return a.toast('Choisissez une date à partir d\'aujourd\'hui'); d.status = 'prevu'; }
           else { d.status = 'attente'; d.date = ''; d.time = ''; }
+          /* Date, heure, véhicule ou prestations changés : le client reçoit le nouveau message, et le rappel de la veille repart pour la nouvelle date. */
+          var moved = !edit || d.date !== (x.date || '') || d.time !== (x.time || '');
+          var same = edit && !moved && d.plate === (x.plate || '') && d.items.join('|') === (x.items || []).join('|') && d.motif === (x.motif || '');
+          if (edit && moved && x.remindSent) d.remindSent = 0;
           var btn = this; btn.disabled = true;
-          var w = edit ? a.db.collection('appointments').doc(x.id).update(d) : a.db.collection('appointments').add(Object.assign(d, { by: a.S.email, createdAt: Date.now() }));
+          var w = edit ? a.db.collection('appointments').doc(x.id).update(d).catch(function (e) { if (!('remindSent' in d)) throw e; delete d.remindSent; return a.db.collection('appointments').doc(x.id).update(d); }) : a.db.collection('appointments').add(Object.assign(d, { by: a.S.email, createdAt: Date.now() }));
           w.then(function (ref) {
             if (edit && d.clientKey && String(d.clientKey).length >= 11 && d.clientName && d.clientName !== (x.clientName || '') && window.SU_CLIENTS && window.SU_CLIENTS.spread) window.SU_CLIENTS.spread(d.clientKey, d.clientName, '');
             var rid = edit ? x.id : (ref && ref.id);
-            a.log('atelier', a.myName() + (d.status === 'prevu' ? ' a fixé un rendez-vous le ' + fr(d.date) + ' pour ' : ' a mis sur la liste d\'attente ') + c);
+            a.log('atelier', a.myName() + (d.status === 'prevu' ? (had ? ' a modifié le rendez-vous : le ' : ' a fixé un rendez-vous le ') + fr(d.date) + ' pour ' : ' a mis sur la liste d\'attente ') + c);
             var wa = keyOf(d.phone);
+            if (same) { close(); a.toast('Rendez-vous modifié'); return; }
             if (d.status === 'prevu' && wa.length >= 11) {
               /* Tous les envois passent par le logiciel : pas de WhatsApp du téléphone. */
               var manual = function (e) { close(); a.toast('Rendez-vous enregistré. Message non envoyé (' + ((e && e.error) || 'erreur') + ') : réessayez avec le bouton WhatsApp du rendez-vous.'); };
-              rdvAuto(d, rid).then(function () { close(); a.toast('Rendez-vous enregistré. Message d\'accueil envoyé au client sur WhatsApp.'); }).catch(manual);
-            } else { close(); a.toast(d.status === 'prevu' ? 'Rendez-vous enregistré' : 'Ajouté à la liste d\'attente'); }
+              rdvAuto(d, rid).then(function () { close(); a.toast(had ? 'Rendez-vous modifié. Le client a reçu la nouvelle date sur WhatsApp.' : 'Rendez-vous enregistré. Message d\'accueil envoyé au client sur WhatsApp.'); }).catch(manual);
+            } else { close(); a.toast(d.status === 'prevu' ? (had ? 'Rendez-vous modifié' : 'Rendez-vous enregistré') : 'Ajouté à la liste d\'attente'); }
           }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });

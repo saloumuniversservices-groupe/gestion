@@ -534,7 +534,7 @@
     if (S.owner || can(['atelier', 'comptable'])) get('rep', db.collection('repairs').where('status', '==', 'terminee'), function (x, id) { return { title: [x.plate, x.brand, x.model].filter(Boolean).join(' ') || 'Véhicule', sub: x.clientName || (x.client && x.client.name) || '', href: '#/atelier/' + encodeURIComponent(id) }; });
     if (a.OWNERS && a.OWNERS[S.email] && window.SU_ECH) window.SU_ECH.alert().then(function (L) { IT.ech = L; draw(); });
     if ((S.manager || can(['comptable'])) && window.SU_TVA) window.SU_TVA.alert().then(function (x) { IT.tva = x ? [x] : []; draw(); });
-    if (S.owner || can(['atelier'])) get('rdv', db.collection('appointments').where('date', '==', dk), function (x) { if (x.status && x.status !== 'prevu') return null; return { title: (x.time ? x.time + ' · ' : '') + (x.name || x.clientName || 'Client'), sub: [x.plate, x.phone].filter(Boolean).join(' · '), href: '#/atelier/rdv' }; });
+    if (S.owner || can(['atelier'])) get('rdv', db.collection('appointments').where('date', '==', dk), function (x, id) { if (x.status && x.status !== 'prevu') return null; return { title: (x.time ? x.time + ' · ' : '') + (x.name || x.clientName || 'Client'), sub: [x.plate, x.phone].filter(Boolean).join(' · '), href: '#/atelier/rdv/' + encodeURIComponent(id) }; }); /* le rendez-vous s'ouvre pour être modifié */
   }
   function fixCard(el, o) {
     var a = A(), esc = a.esc, rows = [];
