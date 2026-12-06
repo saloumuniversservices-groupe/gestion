@@ -7,6 +7,7 @@
 (function () {
   'use strict';
   var A = function () { return window.SU; };
+  window.SU_VIEWS = window.SU_VIEWS || {};
   var PER = { mois: 'Ce mois', annee: 'Cette année' }, per = 'mois';
   var PROD = 'Production (récolte, pêche)', LOSS = 'Casse ou perte';
   function day(d) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(d || new Date()); }
