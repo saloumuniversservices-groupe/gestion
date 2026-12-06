@@ -54,6 +54,10 @@
   Aiguillage (`aiBossIn()`) : seuls « oui », « non », « N correction » et un long message transmis (client, fournisseur, photo) restent directs ;
   tout autre ordre ou question va à l'agent (il cherchait trop peu et répondait « je ne trouve pas »). `aiWriteTo()` cherche comme `chercher_client`
   (nom approchant, plaque) et accepte plusieurs numéros. Un seul modèle : **Opus** (`AI_SMALL = AI_MODEL`, Haiku retiré le 06/12/2026).
+  **Il connaît tout, comme le développeur** (demande du propriétaire, 06/12/2026) : ce fichier CLAUDE.md est son guide (`bossGuide()` le lit sur le site
+  toutes les 30 minutes) : **chaque nouveauté décrite ici, il la connaît sans qu'on la lui apprenne ; garder ce fichier juste et complet est donc obligatoire.**
+  Il a une mémoire qui ne s'efface pas (`retenir`, `oublier`, `ai/conv/_memoire`), lit toutes les données (`lire_donnees`, lecture seule), voit ses
+  15 dernières tâches et sait refaire une tâche annulée (`refaire_tache`) ; la discussion gardée passe à 40 messages. Le gros texte fixe est mis en cache chez Claude.
 - **Messages WhatsApp : un seul mode d'utilisation, celui du téléphone** (demande du propriétaire, 05/12/2026), dans `js/wamsg.js` :
   une seule colonne (la liste, puis la discussion qui glisse), en-têtes fins, loupe, menu ⋮, PDF qui s'ouvre à l'intérieur.
   Sur téléphone il prend tout l'écran. Sur grand écran (1100 px et plus) c'est une colonne étroite à droite (`#waDockBox`, hors de la page) :

@@ -1667,7 +1667,7 @@ const AI_PRICE = { 'claude-opus-5-5': [4, 20] };
 let CREDIT_ADD = 0;
 async function aiSpend(env, model, usage) {
   const p = AI_PRICE[model]; if (!p || !usage) return;
-  CREDIT_ADD += ((+usage.input_tokens || 0) * p[0] + (+usage.output_tokens || 0) * p[1]) / 1e6;
+  CREDIT_ADD += ((+usage.input_tokens || 0) * p[0] + (+usage.cache_creation_input_tokens || 0) * p[0] * 1.25 + (+usage.cache_read_input_tokens || 0) * p[0] * 0.1 + (+usage.output_tokens || 0) * p[1]) / 1e6;
   if (CREDIT_ADD < 0.01) return; /* les tout petits appels s'additionnent en mémoire avant d'être notés */
   const add = CREDIT_ADD; CREDIT_ADD = 0;
   try {
@@ -2030,7 +2030,7 @@ async function aiStepGo(env, id, step, queued) {
     /* Le client a écrit il y a moins de 24 heures : l'assistant écrit lui-même son message, et choisit s'il est utile. */
     const [D, EX] = await Promise.all([aiData(env, n), aiLearn(env)]);
     const res = await aiAsk(env, aiSystem(D, true, { open: true, next: aiNextOpen(C), waiting: !!c.wait }, C, EX), 'Discussion récente :\n' + aiHist(c.msgs || []) + '\n\nSITUATION : dans l\'atelier, l\'étape « ' + AI_TELL[step] + ' » vient d\'être validée pour le véhicule ' + car + (queued ? ' (pendant la fermeture)' : '') + '. Écris au client un court message poli pour le tenir informé (où en est son véhicule maintenant), sans promettre de prix ni de délai. Si ce n\'est pas utile (par exemple il vient d\'être informé), réponds {"send": false}. Sinon {"send": true, "reply": "…", "handoff": false}.');
-    if (res.send && await aiSend(env, phoneId, n, res.reply)) { c.msgs = (c.msgs || []).concat([{ r: 'assistant', t: Date.now(), text: res.reply }]).slice(-14); c.phoneId = phoneId; await aiSave(env, n, c); return { ok: true, sent: true }; }
+    if (res.send && await aiSend(env, phoneId, n, res.reply)) { c.msgs = (c.msgs || []).concat([{ r: 'assistant', t: Date.now(), text: res.reply }]).slice(-40); c.phoneId = phoneId; await aiSave(env, n, c); return { ok: true, sent: true }; }
     return { ok: true, skip: 'pas utile' };
   }
   /* Plus de 24 heures : WhatsApp exige un message accepté par Meta. Un seul, toujours le même ; dès que le client répond, l'assistant lui explique tout. */
@@ -2729,6 +2729,10 @@ const BOSS_TOOLS = [
   { name: 'pause_rappels', description: 'Met en pause les rappels automatiques d\'UN client pendant un nombre de jours (ex. « il paie dans 20 jours » → 21). Fait tout de suite.', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, jours: { type: 'integer', description: 'nombre de jours de pause, de 1 à 180' }, note: { type: 'string', description: 'la raison, en quelques mots' } }, required: ['id', 'jours'] } },
   /* Ordres de Mandiaye qui écrivent dans le logiciel (demande du propriétaire, 06/12/2026 : l'assistant exécute ses ordres) :
      chacun est PRÉPARÉ, montré à Mandiaye, et fait seulement après son « oui ». Tout est noté au journal. */
+  { name: 'lire_donnees', description: 'Lit directement n\'importe quelle donnée du logiciel (lecture seule), quand les autres outils ne suffisent pas : clients, vehicles, sales (ventes et factures), payments, returns, expenses (dépenses), purchases (achats), suppliers (fournisseurs, avec leurs commandes), products, productsPrivate (prix d\'achat), stockMoves, repairs (réparations), rdv, quotes (devis), journal, users (équipe), accounts (comptes de caisse), loans, salaries, presence. Soit un champ et sa valeur (ex. champ clientKey, valeur 221771384808 ; champ no, valeur V2026-00021 ; champ status, valeur annulee), soit trier_par un champ (ex. at, createdAt) pour les plus récents.', input_schema: { type: 'object', properties: { collection: { type: 'string' }, champ: { type: 'string' }, valeur: { type: 'string' }, nombre: { type: 'boolean', description: 'true si la valeur est un nombre' }, trier_par: { type: 'string' }, limite: { type: 'number', description: '15 par défaut, 50 au plus' } }, required: ['collection'] } },
+  { name: 'retenir', description: 'Note pour toujours une chose utile que tu viens d\'apprendre : une correction ou une habitude de Mandiaye, un surnom de client (« Dansokh » = DANSOKHO X5 E70), une décision de l\'entreprise, la bonne façon de faire. Une phrase courte et claire. Tu la reliras à chaque discussion.', input_schema: { type: 'object', properties: { fait: { type: 'string' } }, required: ['fait'] } },
+  { name: 'oublier', description: 'Retire de ta mémoire une chose devenue fausse (Mandiaye a changé d\'avis). Donne quelques mots de la ligne à retirer.', input_schema: { type: 'object', properties: { mots: { type: 'string' } }, required: ['mots'] } },
+  { name: 'refaire_tache', description: 'Remet en attente une tâche annulée (ou déjà faite) pour la refaire, quand Mandiaye a annulé puis redemande la même chose. Donne le numéro de la tâche (voir DERNIÈRES TÂCHES).', input_schema: { type: 'object', properties: { tache: { type: 'number' } }, required: ['tache'] } },
   { name: 'preparer_devis', description: 'Prépare un devis (comme le menu Devis) à partir de ce que dit Mandiaye : client, numéro, véhicule, travaux et pièces avec leurs prix. Le devis est montré à Mandiaye, enregistré et envoyé au client après son « oui ».', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'tout ce que Mandiaye a dit pour ce devis, mot pour mot (client, numéro, véhicule, lignes et prix)' } }, required: ['texte'] } },
   { name: 'encaisser_paiement', description: 'Prépare l\'encaissement d\'un paiement d\'UN client qui doit de l\'argent (comme « Encaisser un paiement » sur sa fiche) : la somme solde d\'abord ses factures les plus anciennes. Moyens : especes, wave, om (Orange Money), virement, cheque, echange (le client paie avec un bien : véhicule, terrain… ; alors detail obligatoire : quoi et lequel). Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, montant: { type: 'number', description: 'en F CFA' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'virement', 'cheque', 'echange'] }, detail: { type: 'string', description: 'pour un échange : « Véhicule : Toyota DK-1234-AB », « Terrain : 300 m² à Malika »… ; pour un chèque : banque et numéro' } }, required: ['id', 'montant', 'moyen'] } },
   { name: 'noter_depense', description: 'Prépare une dépense (comme « Nouvelle dépense » de la page Dépenses). Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { montant: { type: 'number' }, categorie: { type: 'string', description: 'une de : quotidien (dépense quotidienne), loyer, carburant, electricite, telephone, entretien, aliment (aliment poissons et intrants agricoles), taxes, banque, fournitures, publicite, autres ; ou le nom d\'une catégorie ajoutée par Mandiaye (ex. WOYOFAL)' }, activite: { type: 'string', enum: ['auto', 'suns', 'agro', 'commun'], description: 'auto = Saloum Automobile, suns = Saloum Univers Services Groupe, agro = Saloum Agro (champs, fruits, légumes, poissons), commun = toutes' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'virement'] }, detail: { type: 'string', description: 'ce que c\'est, en clair' }, jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } }, required: ['montant', 'categorie', 'activite', 'moyen'] } },
@@ -2749,6 +2753,33 @@ const BOSS_MAP = 'CARTE DU LOGICIEL (les mots exacts des touches, pour guider Ma
   '- Argent : Dépenses (« Nouvelle dépense », « Nouvelle catégorie ») ; Comptes de caisse ; Comptabilité ; Salaires ; Emprunts et prêts ; TVA à verser.\n' +
   '- Messages WhatsApp : la page Messages (Toutes, Non lues, Échecs, Sans discussion, Contacts, Inconnus) ; « Utiliser cette réponse » quand l\'assistant attend.\n' +
   '- Tableau de bord : Alertes et Travail en cours ; Aujourd\'hui, 7 jours, Ce mois ; « Actualiser ».\n';
+/* ===== L'assistant connaît tout le logiciel, comme son développeur (demande du propriétaire, 06/12/2026 : « tout, absolument tout, comme toi ») =====
+   1. Le guide complet du logiciel (CLAUDE.md du dépôt, publié avec le logiciel) : il est mis à jour à chaque nouvelle version, donc l'assistant
+      connaît les nouveautés sans qu'on les lui apprenne. Gardé 30 minutes en mémoire, et dans le stockage si le site ne répond pas.
+   2. Sa mémoire (ai/conv/_memoire) : ce qu'il apprend tout seul ou ce que Mandiaye lui dit, jamais oublié (outil « retenir »).
+   3. Toutes les données en lecture (outil « lire_donnees »), et l'historique de ses tâches (annuler puis refaire). */
+let BOSS_GUIDE = null;
+async function bossGuide(env) {
+  if (BOSS_GUIDE && Date.now() - BOSS_GUIDE.at < 30 * 60e3) return BOSS_GUIDE.t;
+  let t = '';
+  try { const r = await fetch('https://gestion.saloumuniversservices-groupe.com/CLAUDE.md?z=' + Math.floor(Date.now() / 18e5), { cf: { cacheTtl: 600 } }); if (r.ok) t = await r.text(); } catch (e) {}
+  if (t.length > 2000) { BOSS_GUIDE = { t, at: Date.now() }; try { await env.MEDIA.put('ai/conv/_guide.md', t); } catch (e) {} return t; }
+  try { const o = await env.MEDIA.get('ai/conv/_guide.md'); if (o) { t = await o.text(); BOSS_GUIDE = { t, at: Date.now() - 25 * 60e3 }; } } catch (e) {}
+  return t;
+}
+const BOSS_READ = ['clients', 'vehicles', 'sales', 'payments', 'returns', 'expenses', 'purchases', 'suppliers', 'products', 'productsPrivate', 'stockMoves', 'repairs', 'rdv', 'quotes', 'journal', 'users', 'accounts', 'loans', 'salaries', 'presence'];
+async function bossRead(env, a) {
+  const coll = String(a.collection || ''); if (BOSS_READ.indexOf(coll) < 0) return { erreur: 'collection inconnue ; possibles : ' + BOSS_READ.join(', ') };
+  const tok = await saToken(env), q = { from: [{ collectionId: coll }], limit: Math.min(50, Math.max(1, +a.limite || 15)) };
+  if (a.champ && a.valeur != null && a.valeur !== '') { const v = String(a.valeur), num = /^-?\d+(\.\d+)?$/.test(v) && a.nombre; q.where = { fieldFilter: { field: { fieldPath: String(a.champ) }, op: 'EQUAL', value: num ? (v.indexOf('.') >= 0 ? { doubleValue: +v } : { integerValue: v }) : v === 'true' || v === 'false' ? { booleanValue: v === 'true' } : { stringValue: v } } }; }
+  else if (a.trier_par) q.orderBy = [{ field: { fieldPath: String(a.trier_par) }, direction: 'DESCENDING' }];
+  const r = await fetch(FS + ':runQuery', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery: q }) });
+  if (!r.ok) return { erreur: 'lecture refusée (' + r.status + ') : essaie sans tri, ou avec un champ et une valeur' };
+  const cut = v => typeof v === 'string' ? (v.length > 240 ? v.slice(0, 240) + '…' : v) : Array.isArray(v) ? v.slice(0, 25).map(cut) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => !/photo|sign|image|img|b64|pdf/i.test(k)).slice(0, 40).map(([k, x]) => [k, cut(x)])) : v;
+  const docs = (await r.json()).filter(x => x.document).map(x => Object.assign({ id: x.document.name.split('/').pop() }, cut(Object.fromEntries(Object.entries(x.document.fields || {}).map(([k, v]) => [k, fsVal(v)])))));
+  let out = JSON.stringify(docs); if (out.length > 9000) out = out.slice(0, 9000) + '…(coupé : demande moins de lignes)';
+  return { lignes: docs.length, donnees: out };
+}
 /* Prépare un ordre de Mandiaye : vérifie tout dans les vraies données, puis rend la fiche à montrer (kind, title, preview, ok, payload). Rien n'est écrit ici. */
 async function bossOrder(env, name, a, one) {
   const tok = await saToken(env), M = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque', echange: 'Échange' };
@@ -2891,6 +2922,22 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry) {
       await log(pause ? 'Mandiaye a mis en pause les rappels de ' + c.name + ' pendant ' + jours + ' jours (jusqu\'au ' + aiDay(now + jours * 864e5) + ')' + (a.note ? ' · ' + String(a.note).slice(0, 80) : '') : 'Mandiaye a repris les rappels de ' + c.name);
       return done;
     }
+    if (name === 'lire_donnees') return bossRead(env, a);
+    if (name === 'retenir' || name === 'oublier') {
+      const M = await aiConv(env, '_memoire'), l = M.l || [];
+      if (name === 'oublier') { const n = aiNorm(a.mots), k = l.filter(x => aiNorm(x.x).indexOf(n) < 0); if (k.length === l.length) return { rien: 'aucune ligne ne contient ces mots' }; if (!dry) await aiSave(env, '_memoire', { l: k }); return { retire: l.length - k.length }; }
+      const f = String(a.fait || '').trim().slice(0, 300); if (f.length < 5) return { erreur: 'trop court' };
+      if (l.some(x => aiNorm(x.x) === aiNorm(f))) return { deja: true };
+      if (!dry) await aiSave(env, '_memoire', { l: l.concat([{ t: Date.now(), x: f }]).slice(-200) });
+      return { retenu: true };
+    }
+    if (name === 'refaire_tache') {
+      const TT = await aiTasks(env), o = TT.l[a.tache]; if (!o) return { erreur: 'tâche introuvable' };
+      if (o.status === 'attente') return { deja: 'cette tâche attend déjà son « oui »' };
+      if (dry) return { prepare: true, resume: o.preview };
+      const id = await aiTaskNew(env, C2, { kind: o.kind, title: o.title, preview: o.preview, ok: o.ok, missing: o.missing, payload: o.payload, asked: true, redo: o.id });
+      return { prepare: true, tache: id, resume: String(o.preview || '').slice(0, 300), suite: 'la fiche est montrée à Mandiaye juste après ta réponse ; elle est faite après son « oui »' };
+    }
     if (name === 'preparer_devis') {
       if (dry) return { prepare: true, suite: 'le devis est montré à Mandiaye juste après ta réponse ; il est enregistré et envoyé après son « oui »' };
       const id = await aiDevisTask(env, C2, String(a.texte || txt), null, null);
@@ -2918,10 +2965,17 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry) {
     '- Faire un devis : preparer_devis, avec tout ce qu\'il a dit. Faire passer un message à un ou plusieurs numéros : ecrire_message (un appel par numéro).\n' +
     'ATTITUDE. Tu es là pour exécuter les ordres de Mandiaye, sans exception. Ne réponds jamais seulement « je ne trouve pas » ou « je ne peux pas » : cherche autrement (nom approchant, plaque, numéro, mots dans le désordre), fais ce que tu peux, et propose tout de suite la suite (le client le plus proche, la question qui manque, le chemin dans le logiciel). Un ordre court (« relance Dansokh », « devis pour X ») est un ordre : agis.\n' +
     BOSS_MAP +
+    'TU APPRENDS ET TU N\'OUBLIES RIEN. Le GUIDE COMPLET DU LOGICIEL ci-dessous décrit tout le logiciel, à jour (il change à chaque nouvelle version) : sers-t\'en pour comprendre chaque fonction et chaque calcul, avant de répondre. Ne cite jamais à Mandiaye les noms techniques du guide (ceux entre `…`, les noms de fichiers ou de champs) : parle avec les mots des touches. Si une question demande une donnée qu\'aucun outil ne donne, lis-la avec lire_donnees. Quand tu découvres une chose utile ou que Mandiaye te corrige, appelle retenir ; quand il change d\'avis, oublier puis retenir. Ta MÉMOIRE ci-dessous passe avant tes habitudes.\n' +
+    'ANNULER, REFAIRE, CHANGER D\'AVIS. Suis toujours sa dernière décision. S\'il a annulé une tâche puis la redemande, utilise refaire_tache (regarde DERNIÈRES TÂCHES). S\'il veut défaire une chose déjà faite (un paiement, une dépense…), rien ne s\'efface dans le logiciel : explique-lui la touche qui l\'annule, ou prépare l\'opération inverse s\'il le demande.\n' +
     'FORME. WhatsApp : phrases courtes, retours à la ligne, pas de titres ni de tableaux, aucun astérisque ni autre signe de mise en forme. Pour une liste, une ligne par élément. C\'est un échange interne à l\'équipe : de temps en temps, sans excès, une courte bénédiction est bienvenue (« Que Dieu facilite », « Inch\'Allah »).';
   const user = 'Nous sommes le ' + aiDay(now.getTime()) + ' ' + now.getUTCFullYear() + ', il est ' + String(now.getUTCHours()).padStart(2, '0') + ' h ' + String(now.getUTCMinutes()).padStart(2, '0') + ' à Dakar (aujourd\'hui = ' + now.toISOString().slice(0, 10) + ' ; hier = ' + new Date(now.getTime() - 864e5).toISOString().slice(0, 10) + ', ' + aiDay(now.getTime() - 864e5) + ').\n' +
     'Tâches qui attendent déjà son « oui » : ' + tl + '.' + (hist ? '\n\nDISCUSSION RÉCENTE :\n' + hist : '') + '\n\nNOUVEAU MESSAGE DE MANDIAYE' + (voice ? ' (message vocal, transcription automatique : elle peut contenir des erreurs)' : '') + ' : ' + txt;
-  return aiClean(String(await aiLoop(env, sys, user, BOSS_TOOLS, run, 7, dry && Array.isArray(dry) ? dry : null) || '').replace(/\*\*/g, '')).slice(0, 3500);
+  /* Le gros texte qui ne change pas (consignes + guide) est mis de côté chez Claude (cache) : il coûte dix fois moins à chaque message. */
+  const [GUIDE, MEM, TT] = await Promise.all([bossGuide(env).catch(() => ''), aiConv(env, '_memoire'), aiTasks(env).catch(() => ({ l: {} }))]);
+  const last = Object.values(TT.l || {}).sort((a, b) => b.id - a.id).slice(0, 15).map(t => '[' + t.id + '] ' + ({ attente: 'attend', faite: 'faite', annulee: 'annulée' }[t.status] || t.status) + ' · ' + aiTaskName(t) + ' — ' + String(t.preview || '').replace(/\s+/g, ' ').slice(0, 140)).join('\n');
+  const sysA = [{ type: 'text', text: sys + (GUIDE ? '\n\nGUIDE COMPLET DU LOGICIEL (écrit pour les développeurs, mis à jour à chaque version) :\n' + GUIDE.slice(0, 60000) : ''), cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: 'TA MÉMOIRE (ce que tu as appris, à respecter) :\n' + ((MEM.l || []).map(x => '- ' + x.x).join('\n') || '(vide pour le moment)') + '\n\nDERNIÈRES TÂCHES :\n' + (last || '(aucune)') }];
+  return aiClean(String(await aiLoop(env, sysA, user, BOSS_TOOLS, run, 8, dry && Array.isArray(dry) ? dry : null) || '').replace(/\*\*/g, '')).slice(0, 3500);
 }
 async function aiBossTalk(env, T, wait, focus, txt) {
   const tl = wait.slice(0, 12).map(t => '[' + t.id + '] ' + aiTaskName(t) + ' — ' + String(t.preview || '').replace(/\s+/g, ' ').slice(0, 160)).join('\n') || '(aucune)';
@@ -2947,7 +3001,7 @@ async function aiBossIn(env, m, phoneId, C) {
   const fresh = wait.filter(t => (t.shownAt || 0) > prevIn), focus = T.focus && T.l[T.focus] && T.l[T.focus].status === 'attente' && (T.focusAt || 0) > prevIn && fresh.every(t => t.id === T.focus) ? T.l[T.focus] : null;
   const pick = id => id ? T.l[id] : (wait.length === 1 ? wait[0] : focus);
   const which = verb => 'Lequel voulez-vous que j\'' + verb + ' ?\n' + wait.slice(0, 6).map(t => '• ' + aiTaskName(t)).join('\n') + '\nDites-moi simplement lequel.';
-  T.chat = (T.chat || []).concat([{ r: 'M', text: (voice ? '[vocal] ' : '') + txt.slice(0, 700) }]).slice(-14);
+  T.chat = (T.chat || []).concat([{ r: 'M', text: (voice ? '[vocal] ' : '') + txt.slice(0, 700) }]).slice(-40);
   let ans = '', mm, list = false, I = null;
   if (!voice && (mm = txt.match(/^(ok|oui|d'accord|daccord|signe|valide|go|vas-y|vas y|envoie|envoie-le|envoie le)\s*(\d+)?[\s!.]*$/i))) {
     const t = pick(mm[2]);
@@ -2981,7 +3035,7 @@ async function aiBossIn(env, m, phoneId, C) {
       T = await aiTasks(env);
       /* S'il n'a pas pu chercher, il le dit : jamais une réponse écrite sans les données. */
       if (!said) said = 'Je n\'ai pas réussi à chercher dans le logiciel pour le moment. Redites-le-moi dans un instant, s\'il vous plaît.';
-      await aiSend(env, phoneId, C.boss, said); T.chat = (T.chat || []).concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-14);
+      await aiSend(env, phoneId, C.boss, said); T.chat = (T.chat || []).concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40);
       /* Ce qu'il vient de faire préparer lui est montré juste après la réponse : un « oui » suffit pour l'envoyer. */
       for (const t of Object.values(T.l).sort((a, b) => a.id - b.id)) { if (t.id > seq0 && t.status === 'attente' && !t.shown && await aiSend(env, phoneId, C.boss, aiTaskText(t))) { t.shown = true; t.later = false; T.focus = t.id; T.focusAt = t.shownAt = Date.now(); } }
     } else if (I.action === 'valider') {
@@ -3018,7 +3072,7 @@ async function aiBossIn(env, m, phoneId, C) {
     list = true;
     ans = wait.length ? 'Bonjour Mandiaye. ' + (wait.length > 1 ? wait.length + ' tâches attendent' : 'Une tâche attend') + ' votre accord :' : 'Bonjour Mandiaye. Aucune tâche n\'attend votre accord pour le moment.';
   }
-  if (ans) T.chat = (T.chat || []).concat([{ r: 'A', text: ans.slice(0, 700) }]).slice(-14);
+  if (ans) T.chat = (T.chat || []).concat([{ r: 'A', text: ans.slice(0, 700) }]).slice(-40);
   await aiSave(env, '_taches', T);
   if (ans) await aiSend(env, phoneId, C.boss, ans);
   if (list) for (const t of wait.slice(0, 5)) { if (t.status === 'attente') await aiSend(env, phoneId, C.boss, aiTaskText(t)); }
@@ -3067,7 +3121,7 @@ async function aiTick(env) {
       try {
         const [D, EX] = await Promise.all([aiData(env, k), aiLearn(env)]), st = { open: true, next: aiNextOpen(C), waiting: true };
         const res = await aiAsk(env, aiSystem(D, !!D.client, st, C, EX), 'Discussion récente :\n' + aiHist(c.msgs || []) + '\n\nSITUATION : la demande du client attend une réponse de l\'équipe depuis ' + Math.round((now - x.at) / 60e3) + ' minutes, et personne ne lui a encore répondu. Décide toi-même si c\'est le bon moment pour lui écrire un petit mot poli pour le faire patienter (sans répéter ce qui a déjà été dit, sans promettre de délai précis). Si ce n\'est pas utile ou si cela risque de le déranger, réponds {"send": false}. Sinon {"send": true, "reply": "…", "handoff": false}.');
-        if (res.send && await aiSend(env, c.phoneId, k, res.reply)) { c.msgs = (c.msgs || []).concat([{ r: 'assistant', t: Date.now(), text: res.reply }]).slice(-14); if (c.day !== dayK) { c.day = dayK; c.count = 0; } c.count = (c.count || 0) + 1; await aiSave(env, k, c); }
+        if (res.send && await aiSend(env, c.phoneId, k, res.reply)) { c.msgs = (c.msgs || []).concat([{ r: 'assistant', t: Date.now(), text: res.reply }]).slice(-40); if (c.day !== dayK) { c.day = dayK; c.count = 0; } c.count = (c.count || 0) + 1; await aiSave(env, k, c); }
       } catch (e) {}
     }
   }
