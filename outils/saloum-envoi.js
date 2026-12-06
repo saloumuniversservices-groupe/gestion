@@ -977,27 +977,22 @@ async function waRoutes(req, env, url, origin) {
   /* L'équipe fait prévenir un client depuis le numéro de l'entreprise : « véhicule prêt », ou un document (facture, devis, relevé).
      Elle ne choisit pas le texte. Si Meta n'a pas encore accepté le message, la demande attend chez le gérant (Messages WhatsApp). */
   /* Lire un reçu (demande du propriétaire, 06/12/2026) : photo ou PDF d'un reçu → montant, date, catégorie, détail, moyen de paiement.
-     Rien n'est écrit ici : le logiciel remplit « Nouvelle dépense » et l'enregistre lui-même si la lecture est sûre. */
+     Avec confirm : la fiche part sur le WhatsApp de la personne qui a importé le reçu, et la dépense s'enregistre après son « oui ».
+     Si on ne peut pas la joindre sur WhatsApp (sent = false), le logiciel continue à l'écran. */
   if (req.method === 'POST' && url.pathname === '/wa/recu') {
     if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
     const b = await req.json().catch(() => ({})), t = String(b.type || ''), d = String(b.data || '');
     if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(t) || !d || d.length > 15e6) return out({ error: 'fichier' }, 400, origin);
-    const cats = (b.cats || []).slice(0, 80).map(c => '- ' + String(c.k || '').slice(0, 60) + ' : ' + String(c.n || '').slice(0, 60)).join('\n');
     const src = { type: 'base64', media_type: t, data: d }, part = t === 'application/pdf' ? { type: 'document', source: src } : { type: 'image', source: src };
-    const tool = { name: 'depense', description: 'Ce que dit le reçu.', input_schema: { type: 'object', properties: {
-      lisible: { type: 'boolean', description: 'false si ce n\'est pas un reçu, une facture ou un bon, ou s\'il est illisible' },
-      montant: { type: 'number', description: 'Total payé, en francs CFA (nombre entier, sans espace). 0 si introuvable.' },
-      date: { type: 'string', description: 'Date du reçu, AAAA-MM-JJ (les reçus du Sénégal écrivent le jour avant le mois). Vide si absente.' },
-      categorie: { type: 'string', description: 'La clé de la catégorie qui convient le mieux, prise dans la liste.' },
-      detail: { type: 'string', description: 'Ce qui a été acheté ou payé, court et clair, en français (ex. « Pelle et 2 râteaux · Quincaillerie Diop »), 90 caractères au plus.' },
-      mode: { type: 'string', enum: ['especes', 'wave', 'om', 'virement', ''], description: 'Seulement si le reçu le dit (Wave, Orange Money, virement, espèces).' },
-      sur: { type: 'boolean', description: 'true seulement si le total et la date se lisent sans aucun doute.' } }, required: ['lisible', 'montant', 'sur'] } };
-    const sys = 'Tu lis des reçus, factures et bons d\'achat de Saloum Univers Services Groupe (Sénégal : garage BMW Saloum Automobile, champs et poissons Saloum Agro). Les montants sont en francs CFA. Lis le TOTAL réellement payé (pas un sous-total ni un prix unitaire). N\'invente rien : ce qui ne se lit pas reste vide et sur = false.\nCATÉGORIES (clé : nom) :\n' + cats;
-    let r; try { r = await aiCall(Object.assign({}, env, { FAST: true }), { max_tokens: 700, system: sys, messages: [{ role: 'user', content: [part, { type: 'text', text: 'Lis ce reçu et remplis la fiche « depense ».' }] }], tools: [tool], tool_choice: { type: 'tool', name: 'depense' } }, { force: 'depense' }); }
-    catch (e) { return out({ error: 'lecture impossible' }, 502, origin); }
-    const u = ((r && r.j && r.j.content) || []).find(c => c.type === 'tool_use' && c.name === 'depense');
-    if (!u) return out({ error: 'lecture impossible' }, 502, origin);
-    return out({ ok: true, r: u.input }, 200, origin);
+    const cats = Array.isArray(b.cats) && b.cats.length ? b.cats : await recuCats(env);
+    const R = await recuRead(env, part, cats); if (!R) return out({ error: 'lecture impossible' }, 502, origin);
+    let sent = false;
+    if (b.confirm && R.lisible && Math.round(+R.montant || 0) > 0) {
+      const f0 = Array.isArray(b.files) ? b.files.find(f => f && /^https:\/\/medias\.saloumuniversservices-groupe\.com\/pieces\//.test(String(f.u || ''))) : null;
+      const file = f0 ? { u: String(f0.u).slice(0, 300), n: String(f0.n || 'Reçu').slice(0, 80), t: f0.t === 'pdf' ? 'pdf' : 'img' } : null;
+      try { sent = await recuConfirm(env, who.email.toLowerCase(), R, file, b.act); } catch (e) { sent = false; }
+    }
+    return out({ ok: true, r: R, sent }, 200, origin);
   }
   if (req.method === 'POST' && url.pathname === '/wa/notify') {
     if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
@@ -2681,6 +2676,62 @@ async function aiToBoss(env, C, T, text) {
 }
 const AI_BATCH = ['commande', 'suivi', 'entretien', 'relance'];
 function aiSlots3(C) { return [C.open, 13, Math.max(C.open + 1, C.close - 2)].filter((h, i, a) => a.indexOf(h) === i); }
+/* ---------- Reçus de dépenses (demande du propriétaire, 06/12/2026) ----------
+   Une photo ou un PDF de reçu, importé dans le logiciel ou envoyé sur WhatsApp : l'assistant le lit et prépare la dépense,
+   qui s'enregistre (avec le reçu joint) seulement après le « oui » de la personne sur WhatsApp. */
+const RECU_CAT = { quotidien: 'Dépense quotidienne', loyer: 'Loyer', carburant: 'Carburant et transport', electricite: 'Électricité et eau', telephone: 'Téléphone et internet', entretien: 'Entretien et réparations', aliment: 'Aliment poissons et intrants agricoles', taxes: 'Impôts et taxes', banque: 'Frais bancaires et mobile money', fournitures: 'Fournitures de bureau', publicite: 'Publicité', autres: 'Autres' };
+async function recuCats(env) { let ex = []; try { const o = await fsGet('settings/options', await saToken(env)); ex = (o && fsVal(o.expCats)) || []; } catch (e) {} return Object.keys(RECU_CAT).map(k => ({ k, n: RECU_CAT[k] })).concat(ex.map(n => ({ k: n, n }))); }
+async function recuRead(env, part, cats) {
+  const list = (cats || []).slice(0, 80).map(c => '- ' + String(c.k || '').slice(0, 60) + ' : ' + String(c.n || '').slice(0, 60)).join('\n');
+  const tool = { name: 'depense', description: 'Ce que dit le reçu.', input_schema: { type: 'object', properties: {
+    lisible: { type: 'boolean', description: 'true seulement si c\'est un reçu, un ticket, un bon ou une facture d\'une dépense payée par l\'entreprise, et qu\'il se lit. false pour une photo de véhicule ou de pièce, un devis, une proforma, une facture faite par Saloum à un client, un document illisible.' },
+    montant: { type: 'number', description: 'Total payé, en francs CFA (nombre entier, sans espace). 0 si introuvable.' },
+    date: { type: 'string', description: 'Date du reçu, AAAA-MM-JJ (les reçus du Sénégal écrivent le jour avant le mois). Vide si absente.' },
+    categorie: { type: 'string', description: 'La clé de la catégorie qui convient le mieux, prise dans la liste.' },
+    activite: { type: 'string', enum: ['auto', 'suns', 'agro', 'commun', ''], description: 'auto = garage Saloum Automobile (pièces, outillage auto, BMW) ; agro = champs, semences, engrais, matériel agricole, poissons ; suns = boutique et groupe ; commun ou vide si on ne sait pas.' },
+    detail: { type: 'string', description: 'Ce qui a été acheté ou payé, court et clair, en français, avec le nom du vendeur s\'il est écrit. 90 caractères au plus.' },
+    mode: { type: 'string', enum: ['especes', 'wave', 'om', 'virement', ''], description: 'Seulement si le reçu le dit (Wave, Orange Money, virement, espèces).' },
+    sur: { type: 'boolean', description: 'true seulement si le total et la date se lisent sans aucun doute.' } }, required: ['lisible', 'montant', 'sur'] } };
+  const sys = 'Tu lis des reçus, factures et bons d\'achat de Saloum Univers Services Groupe (Sénégal : garage BMW Saloum Automobile, champs et poissons Saloum Agro). Les montants sont en francs CFA. Lis le TOTAL réellement payé (pas un sous-total ni un prix unitaire). N\'invente rien : ce qui ne se lit pas reste vide et sur = false.\nCATÉGORIES (clé : nom) :\n' + list;
+  try {
+    const r = await aiCall(Object.assign({}, env, { FAST: true }), { max_tokens: 700, system: sys, messages: [{ role: 'user', content: [part, { type: 'text', text: 'Lis ce reçu et remplis la fiche « depense ».' }] }], tools: [tool], tool_choice: { type: 'tool', name: 'depense' } }, { force: 'depense' });
+    const u = ((r && r.j && r.j.content) || []).find(c => c.type === 'tool_use' && c.name === 'depense'); return u ? u.input : null;
+  } catch (e) { return null; }
+}
+/* Garder le reçu reçu sur WhatsApp avec les pièces jointes du logiciel (pieces/depenses/). */
+async function recuKeep(env, b64, mime) {
+  const bin = atob(b64), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  const ext = { 'application/pdf': '.pdf', 'image/png': '.png', 'image/webp': '.webp' }[mime] || '.jpg', k = 'pieces/depenses/' + Date.now() + '-' + Math.random().toString(36).slice(2, 10) + ext;
+  await env.MEDIA.put(k, buf, { httpMetadata: { contentType: mime } }); return { u: 'https://medias.saloumuniversservices-groupe.com/' + k, n: 'Reçu WhatsApp', t: mime === 'application/pdf' ? 'pdf' : 'img' };
+}
+/* La fiche de la dépense lue, au format des tâches (même calcul que « noter_depense »). L'équipe agro ne note que des dépenses Saloum Agro. */
+async function recuTask(env, R, file, teamWhoObj, act) {
+  const today = new Date().toISOString().slice(0, 10), day = /^\d{4}-\d{2}-\d{2}$/.test(R.date || '') && R.date <= today ? R.date : today;
+  const a = { montant: Math.round(+R.montant || 0), categorie: R.categorie || 'autres', activite: teamWhoObj ? 'agro' : (['auto', 'suns', 'agro', 'commun'].indexOf(act) >= 0 ? act : R.activite || 'commun'), moyen: R.mode || 'especes', jour: day, detail: String(R.detail || '').slice(0, 160) };
+  const T = await bossOrder(env, 'noter_depense', a); if (!T || T.erreur || T.impossible) return null;
+  T.payload.files = file ? [file] : [];
+  T.preview += (file ? '\nReçu joint.' : '') + (R.mode ? '' : '\nMoyen de paiement pas écrit sur le reçu : espèces par défaut.') + (R.sur ? '' : '\n⚠️ Lecture pas sûre : vérifiez le montant et la date.') + (R.date && day !== R.date ? '\nDate du reçu pas claire : mise à aujourd\'hui.' : '');
+  if (teamWhoObj) T.who = { email: teamWhoObj.email, name: teamWhoObj.name };
+  return T;
+}
+/* Envoyer la fiche à la personne sur WhatsApp. Mandiaye : comme ses autres tâches. L'équipe (fiche client avec staff) : fiche en attente de son « oui ». */
+async function recuConfirm(env, email, R, file, act) {
+  const C = await aiConf(), tok = await saToken(env), W = waConf(await fsGet('settings/options', tok)), phoneId = String(W.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, '');
+  if (!/^\d{6,20}$/.test(phoneId)) return false;
+  if (email === 'mandiayembow4@gmail.com' && C.boss) {
+    const T = await recuTask(env, R, file, null, act); if (!T) return false;
+    const id = await aiTaskNew(env, C, T), TT = await aiTasks(env), t = TT.l[id];
+    if (t && t.shown) return 'whatsapp';
+    if (t) { t.status = 'annulee'; t.done = Date.now(); t.how = 'pas joint'; await aiSave(env, '_taches', TT); } return false;
+  }
+  const tm = (await fsQuery(tok, 'clients', ['staff', 'team', 'name'], ['staff', email]).catch(() => []))[0]; if (!tm || !/^\d{11,15}$/.test(tm.id)) return false;
+  const W2 = await teamWho(env, Object.assign({}, tm, { staff: email })); if (!W2 || W2.tools.indexOf('noter_depense') < 0) return false;
+  const T = await recuTask(env, R, file, W2, act); if (!T) return false;
+  const K = 'team-' + tm.id, c = await aiConv(env, K);
+  const said = 'J\'ai lu le reçu que vous avez mis dans le logiciel.\n\nÀ faire :\n' + T.preview + '\n\nRépondez « oui » pour l\'enregistrer, ou « non » pour laisser tomber.';
+  if (!(await aiSend(env, phoneId, tm.id, said))) return false;
+  c.pend = Object.assign(T, { at: Date.now() }); c.chat = (c.chat || []).concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40); await aiSave(env, K, c); return 'whatsapp';
+}
 async function aiTaskNew(env, C, t) {
   const T = await aiTasks(env); T.seq = (T.seq || 0) + 1; t.id = T.seq; t.at = Date.now(); t.status = 'attente';
   T.l[t.id] = t; const ids = Object.keys(T.l).map(Number).sort((a, b) => a - b); ids.slice(0, Math.max(0, ids.length - 60)).forEach(i => delete T.l[i]);
@@ -2703,7 +2754,7 @@ async function aiTaskDo(env, C, T, t) {
       return 'Fait : paiement de ' + fmtF(p.amount - Math.max(0, left)) + ' F enregistré pour ' + p.name + ' (' + writes.length + ' facture' + (writes.length > 1 ? 's' : '') + ').';
     }
     if (t.kind === 'depense') {
-      await commit([bossDoc(root, 'expenses', rid(), Object.assign({ cat: p.cat, act: p.act, amount: p.amount, date: p.date, mode: p.mode, note: p.note, photo: '', acct: '', status: 'ok' }, BY))], 'dépense ' + p.cat + ' de ' + fmtF(p.amount) + ' F');
+      await commit([bossDoc(root, 'expenses', rid(), Object.assign({ cat: p.cat, act: p.act, amount: p.amount, date: p.date, mode: p.mode, note: p.note, photo: '', files: p.files || [], acct: '', status: 'ok' }, BY))], 'dépense ' + p.cat + ' de ' + fmtF(p.amount) + ' F');
       return 'Fait : dépense de ' + fmtF(p.amount) + ' F notée.';
     }
     if (t.kind === 'vehoff') {
@@ -3464,6 +3515,18 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   const K = 'team-' + n, c = await aiConv(env, K); c.seen = c.seen || []; if (c.seen.indexOf(m.id) >= 0) return; c.seen = c.seen.concat([m.id]).slice(-40);
   const voice = m.type === 'audio'; let txt = String(m.text || '').trim(), lang = null;
   if (voice) { const BM = await aiMedia(env, m).catch(() => null); lang = BM && BM.lang || 'fr'; if (!BM || !BM.heard) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } txt = BM.heard; await aiSend(env, phoneId, n, '🎤 J\'ai compris : « ' + txt.slice(0, 300) + ' »'); if (BM.alt) txt += HEAR_NOTE(BM.alt); }
+  else if (m.media && who.tools.indexOf('noter_depense') >= 0) {
+    const BM = await aiMedia(env, m).catch(() => null);
+    if (BM && (BM.kind === 'photo' || BM.kind === 'pdf')) {
+      const R = await recuRead(env, BM.blocks[0], await recuCats(env));
+      if (R && R.lisible && Math.round(+R.montant || 0) > 0) {
+        let file = null; try { file = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
+        const RT = await recuTask(env, R, file, who, 'agro');
+        if (RT) { const said = 'J\'ai lu votre reçu.\n\nÀ faire :\n' + RT.preview + '\n\nRépondez « oui » pour l\'enregistrer, ou « non » pour laisser tomber.'; c.pend = Object.assign(RT, { at: Date.now() }); await aiReply(env, phoneId, n, said, null); c.chat = (c.chat || []).concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40); await aiSave(env, K, c); return; }
+      }
+    }
+    if (!txt) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Bien reçu. Je n\'y vois pas de reçu de dépense à noter. Dites-moi en quelques mots ce que vous voulez que j\'en fasse.'); return; }
+  }
   else if (m.media && !txt) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Bien reçu. Pour joindre une facture ou une photo à une dépense ou à un versement, faites-le dans le logiciel (la case « Factures, documents et photos ») ; ici, écrivez-moi ce que vous voulez faire.'); return; }
   if (!txt) { await aiSave(env, K, c); return; }
   who.lastTxt = txt.split('\n[Le même vocal')[0];
@@ -3668,6 +3731,14 @@ async function aiBossIn(env, m, phoneId, C) {
   const voice = m.type === 'audio'; let BM = null;
   if (m.media) BM = await aiMedia(env, m).catch(() => null);
   if (voice) { if (!BM || !BM.heard) { await aiSend(env, phoneId, C.boss, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } await aiSend(env, phoneId, C.boss, '🎤 J\'ai compris : « ' + BM.heard + ' »'); }
+  /* Un reçu (photo ou PDF) envoyé sur WhatsApp : l'assistant le lit et prépare la dépense ; elle s'enregistre après son « oui ». Sinon (photo de client, devis…), comme avant. */
+  if (!voice && BM && (BM.kind === 'photo' || BM.kind === 'pdf') && !/devis|client|fournisseur|proforma|commande/i.test(String(m.text || ''))) {
+    const R = await recuRead(env, BM.blocks[0], await recuCats(env));
+    if (R && R.lisible && Math.round(+R.montant || 0) > 0) {
+      let file = null; try { file = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
+      const RT = await recuTask(env, R, file, null, ''); if (RT) { await aiSave(env, '_taches', T); await aiTaskNew(env, C, RT); return; }
+    }
+  }
   const txt = String(voice ? BM.heard + (BM.alt ? HEAR_NOTE(BM.alt) : '') : m.text || '').trim(), wait = Object.values(T.l).filter(x => x.status === 'attente').sort((a, b) => a.id - b.id);
   /* La dernière tâche montrée après son message précédent : c'est d'elle qu'il parle s'il dit juste « oui ». */
   const fresh = wait.filter(t => (t.shownAt || 0) > prevIn), focus = T.focus && T.l[T.focus] && T.l[T.focus].status === 'attente' && (T.focusAt || 0) > prevIn && fresh.every(t => t.id === T.focus) ? T.l[T.focus] : null;

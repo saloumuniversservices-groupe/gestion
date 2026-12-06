@@ -992,9 +992,12 @@
             var up = AT ? AT.add(blob, type, f.name || (pdf ? 'reçu.pdf' : 'reçu.jpg')) : Promise.resolve();
             var b64 = new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { ok(String(fr.result).split(',')[1] || ''); }; fr.readAsDataURL(blob); });
             var cats = [].map.call(el.querySelector('#xC').options, function (op) { return { k: op.value, n: op.text }; });
-            var rd = b64.then(function (d) { return window.SU_CLIENTS.waCall('/wa/recu', { type: type, data: d, cats: cats }); });
-            return Promise.all([rd, up]).then(function (res) {
-              var r = (res[0] || {}).r || {}; lab.classList.remove('disabled');
+            /* Le reçu est d'abord joint, puis lu : la fiche part sur le WhatsApp de la personne, qui confirme par « oui » (demande du propriétaire, 06/12/2026).
+               Si on ne peut pas la joindre sur WhatsApp, on remplit ici et on enregistre comme avant. */
+            var act = (el.querySelector('input[name=xa]:checked') || {}).value || '';
+            return Promise.all([b64, up]).then(function (res) { return window.SU_CLIENTS.waCall('/wa/recu', { type: type, data: res[0], cats: cats, confirm: true, act: act, files: AT ? AT.get() : [] }); }).then(function (j) {
+              var r = (j || {}).r || {}; lab.classList.remove('disabled');
+              if (j && j.sent) { close(); a.toast('Reçu lu (' + a.fmt(Math.round(+r.montant || 0)) + ' F). Vérification envoyée sur votre WhatsApp : répondez « oui » pour l\'enregistrer.'); return; }
               if (!r.lisible) return say('Je n\'arrive pas à lire ce reçu. Le reçu est joint : remplissez la dépense à la main.');
               var amt = Math.round(+r.montant || 0); if (amt > 0) el.querySelector('#xA').value = amt;
               if (/^\d{4}-\d{2}-\d{2}$/.test(r.date || '') && r.date <= today) { var xd = el.querySelector('#xD'); xd.value = r.date; xd.dispatchEvent(new Event('change')); }
