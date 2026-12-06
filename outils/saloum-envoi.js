@@ -1105,7 +1105,8 @@ async function waRoutes(req, env, url, origin) {
       if (b.choisir) { const c = b.choisir; let id = String(c.id || '');
         if (c.pub) { const r = await fetch(EL + '/voices/add/' + encodeURIComponent(c.pub) + '/' + encodeURIComponent(id), { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ new_name: String(c.nom || 'Voix Saloum').slice(0, 60) }) }); const j = await r.json().catch(() => ({})); if (!r.ok && !/already/i.test(JSON.stringify(j))) return out({ error: r.status + ' ' + JSON.stringify(j).slice(0, 300) }, 200, origin); if (j.voice_id) id = j.voice_id; }
         await aiSave(env, '_voix', { id, nom: String(c.nom || ''), at: Date.now() }); EL_CACHE = null; return out({ ok: true, voix: id }, 200, origin); }
-      if (b.voix) dbg.voice = String(b.voix);
+      if (b.reglage) { const V = await aiConv(env, '_voix'); V.vs = {}; for (const k of ['stability', 'similarity_boost', 'style', 'speed']) if (b.reglage[k] != null) V.vs[k] = +b.reglage[k]; await aiSave(env, '_voix', V); EL_CACHE = null; return out({ ok: true, reglage: V.vs }, 200, origin); }
+      if (b.voix) dbg.voice = String(b.voix); if (b.vs) dbg.vs = b.vs;
       if (b.media) { const f = /^[A-Za-z0-9_-]{4,80}$/.test(String(b.media)) && await aiFetchMedia(env, String(b.media)); return out(f ? { entendu: await elHear(env, f.buf, f.mime) } : { error: 'vocal introuvable' }, 200, origin); }
       if (req.method !== 'POST' || !b.text) return out({ cle: true, voix: C.voice, credit: await elCredit(env), compte: await aiConv(env, '_voixCompte'), limite: +env.ELEVEN_LIMIT || 0, modeles: C.models.map(m => m.id) }, 200, origin);
       const mp3 = await elSay(env, String(b.text).slice(0, 600), lang, dbg);
@@ -2184,7 +2185,7 @@ async function elSetup(env) {
   if (EL_CACHE && Date.now() - EL_CACHE.at < 6 * 3600e3) return EL_CACHE;
   const h = { 'xi-api-key': env.ELEVEN_KEY }, C = { at: Date.now(), models: [], voice: env.ELEVEN_VOICE || '' };
   /* Voix choisie depuis /wa/setup/voix (voix sénégalaise de la bibliothèque ElevenLabs), gardée dans ai/conv/_voix. */
-  if (!C.voice) { try { C.voice = (await aiConv(env, '_voix')).id || ''; } catch (e) {} }
+  try { const V = await aiConv(env, '_voix'); if (!C.voice) C.voice = V.id || ''; C.vs = V.vs || null; } catch (e) {}
   try { const r = await fetch(EL + '/models', { headers: h }); const l = r.ok ? await r.json() : []; C.models = (Array.isArray(l) ? l : []).filter(m => m.can_do_text_to_speech !== false).map(m => ({ id: m.model_id, langs: (m.languages || []).map(x => String(x.language_id || '').toLowerCase()) })); } catch (e) {}
   if (!C.voice) { try { const r = await fetch(EL + '/voices', { headers: h }); const j = r.ok ? await r.json() : {}; const v = (j.voices || [])[0]; if (v) C.voice = v.voice_id; } catch (e) {} }
   EL_CACHE = C; return C;
@@ -2213,8 +2214,8 @@ async function elSay(env, text, lang, dbg) {
   let t = aiClean(text).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').replace(/https?:\/\/\S+/g, '').replace(/[•*_]/g, ' ').replace(/\s+\n/g, '\n').trim();
   t = elSpeak(t);
   if (t.length > 1400) { const k = t.slice(0, 1400), cut = Math.max(k.lastIndexOf('. '), k.lastIndexOf('\n')); t = (cut > 600 ? k.slice(0, cut + 1) : k) + ' La suite est écrite juste en dessous.'; }
-  const body = { text: t, model_id: model, voice_settings: { stability: 0.35, similarity_boost: 0.8, style: 0.35, use_speaker_boost: true } }; if (!/multilingual_v2/.test(model)) body.language_code = lang;
-  try { const tts = b => fetch(EL + '/text-to-speech/' + encodeURIComponent(VOICE) + '?output_format=mp3_44100_64', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+  const body = { text: t, model_id: model, voice_settings: Object.assign({ stability: 0.6, similarity_boost: 0.85, style: 0.1, use_speaker_boost: true, speed: 0.92 }, C.vs || {}, (dbg && dbg.vs) || {}) }; /* voix claire, posée et naturelle (demande du propriétaire, 06/12/2026) ; réglable par /wa/setup/voix { reglage } */ if (!/multilingual_v2/.test(model)) body.language_code = lang;
+  try { const tts = b => fetch(EL + '/text-to-speech/' + encodeURIComponent(VOICE) + '?output_format=mp3_44100_128', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
     let r = await tts(body); if (r.status === 400 || r.status === 422) { delete body.voice_settings; r = await tts(body); } /* réglages refusés par ce modèle : voix par défaut */ if (!r.ok) { if (dbg) dbg.err = r.status + ' ' + (await r.text().catch(() => '')).slice(0, 300); return null; } try { await elCount(env, body.text.length); } catch (e) {} return await r.arrayBuffer(); } catch (e) { if (dbg) dbg.err = String(e).slice(0, 200); return null; }
 }
 /* Compteur de la voix tenu par le relais (quand la clé ne permet pas de lire le solde) : caractères lus ce mois-ci. */
