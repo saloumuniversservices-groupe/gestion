@@ -2179,4 +2179,9 @@ button.co-AGRO .co-tx small{display:block;font-size:11px;font-weight:500;opacity
   .db-t:not(.db-real-t) .db-l{font-size:13px;line-height:1.2;padding-right:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .db-t .db-tc svg{width:14px;height:14px}
   .db-t b{font-size:clamp(15px,4.6vw,18px)}
+  /* La flèche reste dans sa colonne, à droite du titre (elle ne passe plus sur le texte), et une carte plus haute que sa voisine garde son contenu en haut. */
+  .db-t:not(.db-real-t) .db-tc{position:static}
+  .db-t{align-content:start}
+  /* La phrase « Chiffres réels… » passe sous le logo, sur toute la largeur. */
+  .db-top>.db-logo+div>.muted{clear:both;padding-top:4px}
 }
