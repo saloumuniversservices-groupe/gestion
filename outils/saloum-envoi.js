@@ -1867,7 +1867,10 @@ async function aiAsk(env, sys, user, again) {
   if (rp && !/assistant de Saloum Automobile/i.test(rp)) rp += '\nL\'assistant de Saloum Automobile';
   return { send: o.send !== false && !!rp, reply: rp.slice(0, 3500), ack: !!o.reconnait, devis: !!o.devis, rdv: String(o.rdv_choisi || '').slice(0, 16), rdvMotif: String(o.rdv_motif || '').slice(0, 120), doc: String(o.document || '').slice(0, 10), mood: String(o.mood || '').slice(0, 20), handoff: !!o.handoff, urgent: !!o.urgent, cancel: !!o.cancel, summary: String(o.summary || o.reason || '').slice(0, 300), suggest: String(o.suggest || '').slice(0, 600) };
 }
+/* Ce que le modèle écrit parfois pour lui-même (réflexion, balises) ne part jamais chez un client ni chez Mandiaye. */
+function aiClean(t) { return String(t || '').replace(/<?(?:antml:)?thinking>[\s\S]*?<\/(?:antml:)?thinking>/g, '').replace(/^.*(?:antml:|reasoning_effort|<\/?thinking>).*$/gm, '').replace(/\n{3,}/g, '\n\n').trim(); }
 async function aiSend(env, phoneId, to, text) {
+  text = aiClean(text);
   const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
     body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text, preview_url: false } }) });
   const d = await r.json().catch(() => ({})), id = (d.messages && d.messages[0] && d.messages[0].id) || '';
@@ -2900,7 +2903,7 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry) {
     'FORME. WhatsApp : phrases courtes, retours à la ligne, pas de titres ni de tableaux, aucun astérisque ni autre signe de mise en forme. Pour une liste, une ligne par élément. C\'est un échange interne à l\'équipe : de temps en temps, sans excès, une courte bénédiction est bienvenue (« Que Dieu facilite », « Inch\'Allah »).';
   const user = 'Nous sommes le ' + aiDay(now.getTime()) + ' ' + now.getUTCFullYear() + ', il est ' + String(now.getUTCHours()).padStart(2, '0') + ' h ' + String(now.getUTCMinutes()).padStart(2, '0') + ' à Dakar (aujourd\'hui = ' + now.toISOString().slice(0, 10) + ' ; hier = ' + new Date(now.getTime() - 864e5).toISOString().slice(0, 10) + ', ' + aiDay(now.getTime() - 864e5) + ').\n' +
     'Tâches qui attendent déjà son « oui » : ' + tl + '.' + (hist ? '\n\nDISCUSSION RÉCENTE :\n' + hist : '') + '\n\nNOUVEAU MESSAGE DE MANDIAYE' + (voice ? ' (message vocal, transcription automatique : elle peut contenir des erreurs)' : '') + ' : ' + txt;
-  return String(await aiLoop(env, sys, user, BOSS_TOOLS, run, 7, dry && Array.isArray(dry) ? dry : null) || '').replace(/\*\*/g, '').slice(0, 3500);
+  return aiClean(String(await aiLoop(env, sys, user, BOSS_TOOLS, run, 7, dry && Array.isArray(dry) ? dry : null) || '').replace(/\*\*/g, '')).slice(0, 3500);
 }
 async function aiBossTalk(env, T, wait, focus, txt) {
   const tl = wait.slice(0, 12).map(t => '[' + t.id + '] ' + aiTaskName(t) + ' — ' + String(t.preview || '').replace(/\s+/g, ' ').slice(0, 160)).join('\n') || '(aucune)';
