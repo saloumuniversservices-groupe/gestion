@@ -70,7 +70,7 @@
   ou page importante s'y ajoute. Une nouvelle action se fait toujours en deux temps (préparer, puis « oui »).
   Aiguillage (`aiBossIn()`) : seuls « oui », « non », « N correction » et un long message transmis (client, fournisseur, photo) restent directs ;
   tout autre ordre ou question va à l'agent (il cherchait trop peu et répondait « je ne trouve pas »). `aiWriteTo()` cherche comme `chercher_client`
-  (nom approchant, plaque) et accepte plusieurs numéros. Un seul modèle : **Opus** (`AI_SMALL = AI_MODEL`, Haiku retiré le 06/12/2026).
+  (nom approchant, plaque) et accepte plusieurs numéros. **Mélange des modèles** (accord du propriétaire, 06/12/2026, pour la vitesse et le coût) : **Sonnet** (`AI_FAST`, deux fois plus rapide et moins cher) pour les questions et demandes simples, le tri `aiBossTalk()` et les clients (sauf photo, document ou long message) ; **Opus** (`AI_MODEL`) pour les ordres qui touchent l'argent, les factures, le stock, les rendez-vous, les relevés et rappels (`AI_HEAVY`, `aiHeavy()`), les messages de plus de 280 caractères et les vocaux trop courts ou pas clairs. `env.FAST` choisit dans `aiCall()` ; si Sonnet répond mal, Opus reprend tout seul. Haiku n'est plus utilisé.
   **Il connaît tout, comme le développeur** (demande du propriétaire, 06/12/2026) : ce fichier CLAUDE.md est son guide (`bossGuide()` le lit sur le site
   toutes les 30 minutes) : **chaque nouveauté décrite ici, il la connaît sans qu'on la lui apprenne ; garder ce fichier juste et complet est donc obligatoire.**
   Il a une mémoire qui ne s'efface pas (`retenir`, `oublier`, `ai/conv/_memoire`), lit toutes les données (`lire_donnees`, lecture seule), voit ses

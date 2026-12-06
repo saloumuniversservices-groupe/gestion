@@ -1653,6 +1653,12 @@ async function pushRoutes(req, env, url, origin) {
    et quand le temps manque on passe au petit modèle, plus rapide. Sans T0 (tâches de fond, demandes du logiciel), pas de limite. */
 /* Un seul modèle, Opus (demande du propriétaire, 06/12/2026 : « supprimer Haiku et laisser la place à Opus ») : le « petit » essai de secours refait la demande avec Opus. */
 const AI_MODEL = 'claude-opus-5-5', AI_SMALL = AI_MODEL, AI_EFFORT = 'low', AI_BUDGET = 26000;
+/* Mélange des modèles (accord du propriétaire, 06/12/2026 : « je t'autorise de les mélanger ») : Sonnet, deux fois plus rapide et deux fois moins cher,
+   pour les questions et les demandes simples ; Opus pour les ordres qui touchent l'argent, les factures, le stock ou les rendez-vous, les longs messages
+   et les vocaux pas clairs. Si Sonnet ne répond pas bien, Opus reprend tout seul (aiCall). */
+const AI_FAST = 'claude-sonnet-5-5';
+const AI_HEAVY = /\b(encaiss\w*|vends?|vendre|vendu|vendez|factur\w*|modifi\w*|corrig\w*|chang\w*|annul\w*|rembours\w*|enregistr\w*|ajout\w*|cr[ée]e[rz]?|commande[rz]?|paie[rz]?|payé|payer|paiement|versement|verse[rz]?|désactiv\w*|desactiv\w*|rendez|rdv|récolt\w*|recolt\w*|dépense[rz]?|depense[rz]?|prix|stock|devis|relevé|releve|rappel\w*|envoie\w*|jaay|fey|soppi|bind|jënd|jend|yonnee|yónnee)\b/i;
+function aiHeavy(txt, unclear) { const t = String(txt || ''); return !!unclear || t.length > 280 || AI_HEAVY.test(t); }
 async function aiPost(env, body, ms) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
   try { const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ac.signal }); const j = await r.json().catch(() => ({})); return { ok: r.ok, status: r.status, j }; }
@@ -1667,15 +1673,15 @@ async function aiCall(env, body, o) {
   const has = (j, name) => (j.content || []).some(c => c.type === 'tool_use' && (!name || c.name === name));
   let why = o.small ? 'petit modèle demandé' : '';
   if (!o.small && left() > 14000) {
-    const big = Object.assign({}, body, { model: AI_MODEL, max_tokens: (+body.max_tokens || 1000) + 3000, output_config: { effort: o.effort || AI_EFFORT } });
+    const M1 = env && env.FAST ? AI_FAST : AI_MODEL, big = Object.assign({}, body, { model: M1, max_tokens: (+body.max_tokens || 1000) + 3000, output_config: { effort: o.effort || AI_EFFORT } });
     /* Le modèle fort n'accepte pas qu'on lui impose une fiche : on le lui demande dans les consignes, et on vérifie qu'il l'a remplie. */
     if (o.force) { delete big.tool_choice; big.system = String(body.system || '') + '\n\nFORME DE TA RÉPONSE : appelle une seule fois l\'outil « ' + o.force + ' » et n\'écris rien d\'autre.'; }
     const t0 = Date.now(), r = await aiPost(env, big, left() < 1e8 ? Math.min(env.QUEUED ? 45000 : 20000, left() - 8000) : 50000);
-    await aiSpend(env, AI_MODEL, r.j.usage);
+    await aiSpend(env, M1, r.j.usage);
     const good = r.ok && r.j.stop_reason !== 'refusal' && (o.force ? has(r.j, o.force) : (has(r.j) || (r.j.stop_reason !== 'max_tokens' && (r.j.content || []).some(c => c.type === 'text' && c.text))));
-    if (good) { note(AI_MODEL, t0, r); r.j._model = AI_MODEL; return r; }
+    if (good) { note(M1, t0, r); r.j._model = M1; return r; }
     why = r.ok ? 'réponse inutilisable (' + (r.j.stop_reason || '') + ')' : r.status + ' ' + String((r.j.error && r.j.error.message) || '').slice(0, 160);
-    note(AI_MODEL, t0, r, why);
+    note(M1, t0, r, why);
     try { await waNote(env, { k: 'ai-modele', text: 'Opus n\'a pas répondu du premier coup, nouvel essai avec Opus : ' + why, t: Math.floor(Date.now() / 1000) }); } catch (e) {}
   } else if (!o.small) why = 'plus assez de temps';
   const small = Object.assign({}, body, { model: AI_SMALL }), wait = () => left() < 1e8 ? Math.max(4000, left() - 1500) : 40000;
@@ -1697,7 +1703,7 @@ async function aiCall(env, body, o) {
 /* ---------- Le crédit Claude (estimation) ----------
    Le relais ne peut pas lire le vrai solde chez Claude. Il part du solde noté par le propriétaire après un achat (K.base) et enlève le coût
    de chaque appel (jetons × tarif officiel, en dollars par million de jetons). L'équipe est prévenue quand il reste moins de 10 $, puis moins de 3 $. */
-const AI_PRICE = { 'claude-opus-5-5': [4, 20] };
+const AI_PRICE = { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10] };
 let CREDIT_ADD = 0;
 async function aiSpend(env, model, usage) {
   const p = AI_PRICE[model]; if (!p || !usage) return;
@@ -1975,7 +1981,7 @@ async function aiHandle(env, m, phoneId) {
         || ('[Le client a envoyé ' + (m.type === 'audio' ? 'un message vocal' : m.type === 'image' ? 'une photo' : m.type === 'document' ? 'un document' : 'un message spécial') + ' que tu ne peux ni écouter ni voir : dis-lui gentiment que tu l\'as bien reçu et que l\'équipe va le regarder ; handoff=true sauf si une demande attend déjà]');
       let EX, SL; [D, EX, SL] = await Promise.all([aiData(env, n), aiLearn(env), aiSlots(env, C).catch(() => [])]); D.CRENEAUX_LIBRES = SL; const hist = aiHist(c.msgs.slice(0, -1));
       const ask = (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + 'Nouveau message du client' + (m.name ? ' (' + m.name + ')' : '') + ' : ' + what + (D._stop ? aiContestNote(D._stop.conteste) : '') + (last ? AI_LAST_NOTE : '');
-      res = await aiAsk(env, aiSystem(D, !!D.client, st, C, EX), M && M.blocks.length ? M.blocks.concat([{ type: 'text', text: ask }]) : ask);
+      res = await aiAsk(Object.assign({}, env, { FAST: !(M && M.blocks.length) && String(what || '').length < 280 }), aiSystem(D, !!D.client, st, C, EX), M && M.blocks.length ? M.blocks.concat([{ type: 'text', text: ask }]) : ask);
       if (!m.text && !seen && !st.waiting) res.handoff = true;
     }
     await aiWeek(env, { q: 1, h: res.handoff ? 1 : 0, bad: res.mood === 'fâché' ? 1 : 0 });
@@ -3401,6 +3407,7 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   await aiSave(env, K, c);
 }
 async function aiBossAgent(env, C, txt, wait, voice, chat, dry, who) {
+  { const base = String(txt || '').split('\n[Le même vocal')[0]; env = Object.assign({}, env, { FAST: !aiHeavy(base, voice && base.trim().split(/\s+/).length < 4) }); } /* mélange des modèles : voir AI_FAST */
   /* who : une personne de l'équipe (aiTeamIn) : seulement les outils que le logiciel lui permet (who.tools) ; ses ordres attendent SON « oui » (who.pend). */
   /* dry : essai à blanc (page de réglage, propriétaires seulement) : les outils lisent les vraies données mais rien n'est préparé, écrit ni envoyé. */
   const C2 = Object.assign({}, C, { hold: true }), tok = await saToken(env), P = FS.replace('https://firestore.googleapis.com/v1/', '');
@@ -3586,7 +3593,7 @@ async function aiBossIn(env, m, phoneId, C) {
     try { const k = await aiOrderTasks(env, C, true); T = await aiTasks(env); ans = k ? '' : 'Rien à commander pour le moment : le stock suit les ventes.'; } catch (e) { ans = 'Je n\'ai pas pu calculer les commandes. Réessayez plus tard.'; }
   } else if ((mm = txt.match(/^(?:écris|ecris|écrire|ecrire|écrivez|dis|dites|réponds|reponds|répondez|demande|demandez)\s+(?:à|a|au|aux)\s+([^:,\n]{2,40}?)\s*[:,\n]\s*([\s\S]{3,})$/i))) {
     try { ans = await aiWriteTo(env, C, mm[1], mm[2]); T = await aiTasks(env); } catch (e) { ans = 'Je n\'ai pas pu préparer ce message. Réessayez dans un instant.'; }
-  } else if (!(m.media && !voice) && (I = wait.length ? await aiBossTalk(env, T, wait, focus, txt).catch(() => null) : { action: 'donnees' }) && (I.action !== 'nouvelle_demande' || (txt.length < 160 && !/\n.*\n/.test(txt)))) {
+  } else if (!(m.media && !voice) && (I = wait.length ? await aiBossTalk(Object.assign({}, env, { FAST: true }), T, wait, focus, txt).catch(() => null) : { action: 'donnees' }) && (I.action !== 'nouvelle_demande' || (txt.length < 160 && !/\n.*\n/.test(txt)))) {
     if (I.action === 'nouvelle_demande') I.action = 'donnees'; /* un ordre court (« devis pour X », « relance Dansokh ») : l'agent s'en occupe */
     const named = I.tache && T.l[I.tache] && T.l[I.tache].status === 'attente' ? T.l[I.tache] : null;
     const t = (named && I.sur) ? named : wait.length === 1 ? wait[0] : (focus && (!named || named === focus) ? focus : null);
