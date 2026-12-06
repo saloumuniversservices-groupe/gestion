@@ -1081,6 +1081,7 @@ async function waRoutes(req, env, url, origin) {
         if (b.client) { const n = keyOfPhone(b.client), [D, EX, SL] = await Promise.all([aiData(env, n), aiLearn(env), aiSlots(env, C).catch(() => [])]); D.CRENEAUX_LIBRES = SL;
           const res = await aiAsk(env, aiSystem(D, !!D.client, { open: true, next: aiNextOpen(C) }, C, EX), (chat.length ? 'Discussion récente :\n' + chat.map(x => (x.r === 'M' ? 'Client : ' : 'Assistant : ') + x.text).join('\n') + '\n\n' : '') + 'Nouveau message du client : ' + clean(b.text, 600) + (b.conteste ? aiContestNote(clean(b.conteste, 200)) : '') + (b.dernier ? AI_LAST_NOTE : ''));
           reply = String(res.reply || ''); trace.push({ outil: 'fiche', demande: {}, resultat: JSON.stringify(Object.assign({}, res, { reply: undefined })).slice(0, 500) }); }
+        else if (b.talk) { const I = await aiBossTalk(env, { chat: [] }, [], null, clean(b.text, 600)); reply = JSON.stringify(I); }
         else if (b.team) { const TM = await aiTeamOf(env, keyOfPhone(b.team)), who = TM && await teamWho(env, TM); reply = who ? await aiBossAgent(env, C, clean(b.text, 600), [], false, chat.concat([{ r: 'M', text: '' }]), trace, who) : 'pas de compte d\'équipe actif pour ce numéro'; if (who) trace.push({ outil: 'droits', demande: {}, resultat: who.tools.join(', ') }); }
         else reply = await aiBossAgent(env, C, clean(b.text, 600), [], false, chat.concat([{ r: 'M', text: '' }]), trace);
       } catch (e) { err = String(e && e.message || e).slice(0, 300); }
@@ -1649,7 +1650,7 @@ async function aiPost(env, body, ms) {
 }
 /* o.force : nom de la fiche (outil) que la réponse doit remplir ; o.small : petit modèle seulement ; o.calls : tableau où noter modèle, temps et jetons (essais). */
 async function aiCall(env, body, o) {
-  o = o || {};
+  o = Object.assign({}, o || {}); if (AI_SMALL === AI_MODEL) o.small = false; /* un seul modèle : « petit » ne veut plus rien dire, on passe par la voie normale */
   const left = () => env && env.T0 ? AI_BUDGET - (Date.now() - env.T0) : 1e9;
   const note = (model, t0, r, why) => { if (o.calls) o.calls.push({ modele: model, ms: Date.now() - t0, entree: (r.j.usage || {}).input_tokens || 0, sortie: (r.j.usage || {}).output_tokens || 0, pourquoi: why || undefined }); };
   const has = (j, name) => (j.content || []).some(c => c.type === 'tool_use' && (!name || c.name === name));
@@ -1667,6 +1668,8 @@ async function aiCall(env, body, o) {
     try { await waNote(env, { k: 'ai-modele', text: 'Opus n\'a pas répondu du premier coup, nouvel essai avec Opus : ' + why, t: Math.floor(Date.now() / 1000) }); } catch (e) {}
   } else if (!o.small) why = 'plus assez de temps';
   const small = Object.assign({}, body, { model: AI_SMALL }), wait = () => left() < 1e8 ? Math.max(4000, left() - 1500) : 40000;
+  /* Opus refuse qu'on lui impose une fiche : comme au premier essai, on la demande dans les consignes. */
+  if (o.force && AI_SMALL === AI_MODEL) { delete small.tool_choice; small.system = String(body.system || '') + '\n\nFORME DE TA RÉPONSE : appelle une seule fois l\'outil « ' + o.force + ' » et n\'écris rien d\'autre.'; }
   let t0 = Date.now(), r = await aiPost(env, small, wait());
   /* Les notes de réflexion du modèle fort ne se relisent pas toujours avec le petit : si la demande est refusée, on les enlève et on recommence. */
   const think = c => c && (c.type === 'thinking' || c.type === 'redacted_thinking');
