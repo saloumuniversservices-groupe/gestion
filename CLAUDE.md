@@ -45,6 +45,12 @@
   Toutes les réponses des clients aussi : `msgText()` du relais lit chaque genre de message (texte, légende, touche de réponse rapide d'un modèle,
   choix d'une liste, réaction, position, contact…) ; les réponses par touche vont aussi à l'assistant. `TYPN` dans `wamsg.js` nomme les anciens messages sans texte.
   Le relais lit le journal (`wa-log/`, `wa-arch/`) page par page avec `r2All()` : R2 rend parfois moins de 1000 lignes par page ; ne jamais lire seulement la 1re page.
+- **L'assistant exécute les ordres de Mandiaye** (demande du propriétaire, 06/12/2026, `aiBossAgent()` du relais) : il lit tout (clients, comptes,
+  créances, ventes, pièces, réparations, rendez-vous) et prépare puis fait, après le « oui » de Mandiaye : relevé, rappel, message, pause des rappels,
+  **encaisser un paiement** (factures les plus anciennes d'abord, échange compris), **noter une dépense**, **prendre un rendez-vous**, **désactiver un véhicule**,
+  **noter une récolte** (`bossOrder()` prépare, `aiTaskDo()` écrit, kinds `paie`, `depense`, `rdv`, `vehoff`, `recolte`, tout noté au journal). Un ordre
+  reçu en message vocal doit être réécrit. `BOSS_MAP` donne à l'assistant la carte du logiciel avec les mots exacts des touches : toute nouvelle touche
+  ou page importante s'y ajoute. Une nouvelle action se fait toujours en deux temps (préparer, puis « oui »).
 - **Messages WhatsApp : un seul mode d'utilisation, celui du téléphone** (demande du propriétaire, 05/12/2026), dans `js/wamsg.js` :
   une seule colonne (la liste, puis la discussion qui glisse), en-têtes fins, loupe, menu ⋮, PDF qui s'ouvre à l'intérieur.
   Sur téléphone il prend tout l'écran. Sur grand écran (1100 px et plus) c'est une colonne étroite à droite (`#waDockBox`, hors de la page) :

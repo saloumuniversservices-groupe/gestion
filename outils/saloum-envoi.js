@@ -2482,6 +2482,35 @@ async function aiTaskNew(env, C, t) {
 }
 /* Faire la tâche après le « OK » de Mandiaye. */
 async function aiTaskDo(env, C, T, t) {
+  if (['paie', 'depense', 'vehoff', 'recolte'].indexOf(t.kind) >= 0) try {
+    const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), p = t.payload, rid = () => 'ia' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), BY = { by: 'assistant', byName: 'Mandiaye (par WhatsApp)' };
+    const commit = async (writes, what) => { const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: writes.concat([bossDoc(root, 'journal', 'boss-' + rid(), { type: 'argent', text: 'Mandiaye (par WhatsApp, avec l\'assistant) : ' + what, by: 'assistant', byName: 'Mandiaye (par WhatsApp)' })]) }) }); if (!r.ok) throw new Error('écriture refusée (' + r.status + ')'); };
+    if (t.kind === 'paie') {
+      const open = await bossOpen(env, p.key); let left = p.amount; const writes = [];
+      if (!open.length) return 'Fait : ' + p.name + ' ne doit plus rien, aucun paiement enregistré.';
+      for (const s of open) { if (left <= 0) break; const part = Math.min(left, s.left); left -= part; const d = Object.assign({ saleId: s.id, saleNo: s.no, clientKey: p.key, clientName: p.name, amount: part, mode: p.mode, act: s.act }, BY); if (p.detail) d.detail = p.detail; writes.push(bossDoc(root, 'payments', rid(), d)); }
+      await commit(writes, 'paiement de ' + p.name + ' : ' + fmtF(p.amount - Math.max(0, left)) + ' F en ' + p.mode + (p.detail ? ' (' + p.detail + ')' : ''));
+      return 'Fait : paiement de ' + fmtF(p.amount - Math.max(0, left)) + ' F enregistré pour ' + p.name + ' (' + writes.length + ' facture' + (writes.length > 1 ? 's' : '') + ').';
+    }
+    if (t.kind === 'depense') {
+      await commit([bossDoc(root, 'expenses', rid(), Object.assign({ cat: p.cat, act: p.act, amount: p.amount, date: p.date, mode: p.mode, note: p.note, photo: '', acct: '', status: 'ok' }, BY))], 'dépense ' + p.cat + ' de ' + fmtF(p.amount) + ' F');
+      return 'Fait : dépense de ' + fmtF(p.amount) + ' F notée.';
+    }
+    if (t.kind === 'vehoff') {
+      const f = { off: toFs(true), offWhy: toFs(p.why), offTo: toFs(p.to), offAt: toFs(Date.now()), offBy: toFs('Mandiaye (par WhatsApp)') };
+      await commit([{ update: { name: root + '/vehicles/' + p.id, fields: f }, updateMask: { fieldPaths: Object.keys(f) }, currentDocument: { exists: true } }], 'véhicule ' + p.plate + ' désactivé (' + p.why + ')');
+      try { BOSS_MEM = null; await aiSave(env, '_clientsTous', {}); } catch (e) {}
+      return 'Fait : le véhicule ' + p.plate + ' est désactivé. Il se réactive sur la fiche du client (« Réactiver »).';
+    }
+    if (t.kind === 'recolte') {
+      const f = await fsGet('products/' + p.pid, tok); if (!f) return 'Le produit n\'existe plus dans le logiciel.';
+      const stock = Object.assign({}, fsVal(f.stock) || {}), after = Math.round(((+stock[p.site] || 0) + p.qty) * 1000) / 1000; stock[p.site] = after;
+      const tot = Object.keys(stock).reduce((x, k) => x + (+stock[k] || 0), 0), up = { stock: toFs(stock), qty: toFs(tot), inStock: toFs(tot > 0), updatedAt: toFs(Date.now()), updatedBy: toFs('assistant') };
+      await commit([{ update: { name: root + '/products/' + p.pid, fields: up }, updateMask: { fieldPaths: Object.keys(up) }, currentDocument: { exists: true } },
+        bossDoc(root, 'stockMoves', rid(), Object.assign({ productId: p.pid, name: p.name, site: p.site, type: 'entree', delta: p.qty, after, reason: 'Production (récolte, pêche)' + (p.q ? ' · ' + p.q : '') + (p.champ ? ' · ' + p.champ : ''), doc: 'recolte:' + p.day }, BY))], 'récolte ' + p.name + ' : ' + p.qty);
+      return 'Fait : récolte de ' + p.qty + ' notée pour ' + p.name + ' (stock ' + p.site + ' : ' + after + ').';
+    }
+  } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel.'; }
   if (t.kind === 'fournrep') {
     const p = t.payload; if (!p.text) return 'Fait : message marqué comme lu.';
     const c = await aiConv(env, p.to), phoneId = c.phoneId || T.phoneId;
@@ -2685,8 +2714,87 @@ const BOSS_TOOLS = [
   { name: 'preparer_rappel', description: 'Prépare l\'envoi d\'un rappel de solde (message amical) à un client qui doit de l\'argent. Part quand Mandiaye écrit « oui ».', input_schema: { type: 'object', properties: { telephone: { type: 'string' } }, required: ['telephone'] } },
   { name: 'ecrire_message', description: 'Prépare un message que Mandiaye veut faire passer à un client ou à un fournisseur (son texte est mis au propre). Part quand il écrit « oui ».', input_schema: { type: 'object', properties: { destinataire: { type: 'string', description: 'nom du client ou du fournisseur, ou numéro' }, message: { type: 'string', description: 'ce que Mandiaye veut dire, en français' } }, required: ['destinataire', 'message'] } },
   { name: 'pause_rappels', description: 'Met en pause les rappels automatiques d\'UN client pendant un nombre de jours (ex. « il paie dans 20 jours » → 21). Fait tout de suite.', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, jours: { type: 'integer', description: 'nombre de jours de pause, de 1 à 180' }, note: { type: 'string', description: 'la raison, en quelques mots' } }, required: ['id', 'jours'] } },
+  /* Ordres de Mandiaye qui écrivent dans le logiciel (demande du propriétaire, 06/12/2026 : l'assistant exécute ses ordres) :
+     chacun est PRÉPARÉ, montré à Mandiaye, et fait seulement après son « oui ». Tout est noté au journal. */
+  { name: 'encaisser_paiement', description: 'Prépare l\'encaissement d\'un paiement d\'UN client qui doit de l\'argent (comme « Encaisser un paiement » sur sa fiche) : la somme solde d\'abord ses factures les plus anciennes. Moyens : especes, wave, om (Orange Money), virement, cheque, echange (le client paie avec un bien : véhicule, terrain… ; alors detail obligatoire : quoi et lequel). Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, montant: { type: 'number', description: 'en F CFA' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'virement', 'cheque', 'echange'] }, detail: { type: 'string', description: 'pour un échange : « Véhicule : Toyota DK-1234-AB », « Terrain : 300 m² à Malika »… ; pour un chèque : banque et numéro' } }, required: ['id', 'montant', 'moyen'] } },
+  { name: 'noter_depense', description: 'Prépare une dépense (comme « Nouvelle dépense » de la page Dépenses). Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { montant: { type: 'number' }, categorie: { type: 'string', description: 'une de : quotidien (dépense quotidienne), loyer, carburant, electricite, telephone, entretien, aliment (aliment poissons et intrants agricoles), taxes, banque, fournitures, publicite, autres ; ou le nom d\'une catégorie ajoutée par Mandiaye (ex. WOYOFAL)' }, activite: { type: 'string', enum: ['auto', 'suns', 'agro', 'commun'], description: 'auto = Saloum Automobile, suns = Saloum Univers Services Groupe, agro = Saloum Agro (champs, fruits, légumes, poissons), commun = toutes' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'virement'] }, detail: { type: 'string', description: 'ce que c\'est, en clair' }, jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } }, required: ['montant', 'categorie', 'activite', 'moyen'] } },
+  { name: 'prendre_rendez_vous', description: 'Prépare un rendez-vous à l\'atelier pour UN client (avec son numéro). Le client reçoit la confirmation si WhatsApp le permet. Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, jour: { type: 'string', description: 'AAAA-MM-JJ' }, heure: { type: 'string', description: 'HH:MM' }, motif: { type: 'string', description: 'vidange, diagnostic, freins…' }, vehicule: { type: 'string', description: 'plaque ou modèle, si connu' } }, required: ['id', 'jour', 'heure'] } },
+  { name: 'desactiver_vehicule', description: 'Prépare la désactivation d\'un véhicule vendu, offert ou autre : il ne sera plus proposé nulle part, sauf sur la fiche du client ; rien n\'est effacé, aucun chiffre ne change. Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { plaque: { type: 'string' }, raison: { type: 'string', enum: ['vendu', 'offert', 'autre'] }, a_qui: { type: 'string', description: 'le nouveau propriétaire, si Mandiaye le dit' } }, required: ['plaque', 'raison'] } },
+  { name: 'noter_recolte', description: 'Prépare une récolte de notre production (papayes, mangues, oignons… : page Notre production, « Nouvelle récolte ») : la quantité entre dans le stock. Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { produit: { type: 'string' }, quantite: { type: 'number', description: 'dans l\'unité du produit (souvent le kg)' }, qualite: { type: 'string', enum: ['Extra', 'Catégorie I', 'Catégorie II'] }, champ: { type: 'string' }, jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } }, required: ['produit', 'quantite'] } },
   { name: 'reprendre_rappels', description: 'Reprend les rappels automatiques d\'UN client (enlève la pause, et l\'arrêt après une contestation). Fait tout de suite.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } }
 ];
+/* La carte du logiciel, avec les mots exacts des touches : l'assistant explique à Mandiaye où se fait chaque chose (demande du propriétaire, 06/12/2026). */
+const BOSS_MAP = 'CARTE DU LOGICIEL (les mots exacts des touches, pour guider Mandiaye) :\n' +
+  '- Vendre : Caisse › « Nouvelle vente » : 5 ventes ouvertes en même temps (Vente 1 à 5), 1. le client, 2. l\'entreprise qui vend (Saloum Automobile sans TVA, Saloum Univers Services Groupe TVA 18 %, Saloum Agro fruits et légumes sans TVA), 3. la boutique, 4. les produits, puis « Encaisser » (Espèces, Wave, Orange Money, À crédit, Chèque, Échange, « Plusieurs moyens »).\n' +
+  '- Ventes du jour : Caisse › « Ventes du jour » (Facture, « Retour d\'articles », « Annuler »). Toutes les ventes : menu Ventes › Toutes les ventes.\n' +
+  '- Clients : Clients et créances › la fiche du client : « Encaisser un paiement », « Le client a payé », « Modifier le client » (nom, numéro), « Envoyer le relevé », « Relancer », véhicules (« Désactiver », « Réactiver »).\n' +
+  '- Corriger une facture : sur la facture, « Modifier la facture » (articles, main-d\'œuvre, client, date, société, paiement) ; un supplément demande « Oui, il a payé » ou « Non, pas encore ».\n' +
+  '- Atelier : « Nouvelle fiche de réception » (en étapes), puis sur la réparation « Un devis » ou « Une facture », « Qui facture ? », « Ajouter une pièce », « Ajouter la main d\'œuvre » ; à la facture, « Modifier » à côté de Main d\'œuvre HT. Rendez-vous : Atelier › Rendez-vous, « Modifier » sur chaque rendez-vous.\n' +
+  '- Devis : menu Devis › « Nouveau devis ». Achats : Achats › « Nouvel achat » (commande « Avec les prix actuels » ou « Sans prix »), puis Réception et « Valider l\'achat » ; Achats › Commandes (Non traitées, En cours, Reçues, Retours) ; « Retour au fournisseur ».\n' +
+  '- Produits : « + Nouveau produit » partout où l\'on choisit un produit ; Produits › Notre production (« Nouvelle récolte », « Perte ») ; Ajustements de stock ; Entrepôts ; Rayons.\n' +
+  '- Argent : Dépenses (« Nouvelle dépense », « Nouvelle catégorie ») ; Comptes de caisse ; Comptabilité ; Salaires ; Emprunts et prêts ; TVA à verser.\n' +
+  '- Messages WhatsApp : la page Messages (Toutes, Non lues, Échecs, Sans discussion, Contacts, Inconnus) ; « Utiliser cette réponse » quand l\'assistant attend.\n' +
+  '- Tableau de bord : Alertes et Travail en cours ; Aujourd\'hui, 7 jours, Ce mois ; « Actualiser ».\n';
+/* Prépare un ordre de Mandiaye : vérifie tout dans les vraies données, puis rend la fiche à montrer (kind, title, preview, ok, payload). Rien n'est écrit ici. */
+async function bossOrder(env, name, a, one) {
+  const tok = await saToken(env), M = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque', echange: 'Échange' };
+  const isDay = j => /^\d{4}-\d{2}-\d{2}$/.test(String(j || ''));
+  if (name === 'encaisser_paiement') {
+    const c = await one(a.id); if (!c) return { erreur: 'client introuvable : utilise d\'abord chercher_client' };
+    const amt = Math.round(+a.montant || 0); if (!(amt > 0)) return { erreur: 'il manque le montant' };
+    if (!M[a.moyen]) return { erreur: 'moyen de paiement inconnu' };
+    if (a.moyen === 'echange' && String(a.detail || '').trim().length < 3) return { erreur: 'pour un échange, il faut dire quel bien le client donne (véhicule et plaque, terrain et lieu…)' };
+    const open = await bossOpen(env, c.id), due = open.reduce((t, x) => t + x.left, 0);
+    if (!open.length) return { impossible: c.name + ' ne doit rien pour le moment.' };
+    if (amt > due) return { impossible: 'le montant dépasse ce que le client doit (' + fmtF(due) + ' F)' };
+    return { kind: 'paie', title: 'Paiement de ' + c.name, preview: 'Client : ' + c.name + '\nPaiement : ' + fmtF(amt) + ' F en ' + M[a.moyen] + (a.detail ? ' (' + String(a.detail).slice(0, 120) + ')' : '') + '\nIl doit ' + fmtF(due) + ' F ; après : ' + fmtF(due - amt) + ' F.' + (a.moyen === 'echange' ? '\nUn échange n\'est pas de l\'argent : il ne va dans aucune caisse.' : ''), ok: 'encaisser ce paiement', payload: { key: c.id, name: c.name, amount: amt, mode: a.moyen, detail: String(a.detail || '').slice(0, 140) } };
+  }
+  if (name === 'noter_depense') {
+    const amt = Math.round(+a.montant || 0); if (!(amt > 0)) return { erreur: 'il manque le montant' };
+    const CAT = { quotidien: 'Dépense quotidienne', loyer: 'Loyer', carburant: 'Carburant et transport', electricite: 'Électricité et eau', telephone: 'Téléphone et internet', entretien: 'Entretien et réparations', aliment: 'Aliment poissons et intrants agricoles', taxes: 'Impôts et taxes', banque: 'Frais bancaires et mobile money', fournitures: 'Fournitures de bureau', publicite: 'Publicité', autres: 'Autres' };
+    const ACT = { auto: 'Saloum Automobile', suns: 'Saloum Univers Services Groupe', agro: 'Saloum Agro', commun: 'Commun (toutes)' };
+    let cat = String(a.categorie || '').trim(); if (!CAT[cat]) { const n = aiNorm(cat), k = Object.keys(CAT).find(x => aiNorm(CAT[x]) === n || x === n); if (k) cat = k; else { let ex = []; try { const o = await fsGet('settings/options', tok); ex = (o && fsVal(o.expCats)) || []; } catch (e) {} const hit = ex.find(x => aiNorm(x) === n); cat = hit || 'autres'; } }
+    const act = ACT[a.activite] ? a.activite : 'commun', jour = isDay(a.jour) ? a.jour : new Date().toISOString().slice(0, 10);
+    if (!M[a.moyen] || a.moyen === 'cheque' || a.moyen === 'echange') return { erreur: 'moyen de paiement : especes, wave, om ou virement' };
+    return { kind: 'depense', title: 'Dépense : ' + (CAT[cat] || cat), preview: 'Dépense : ' + fmtF(amt) + ' F\nCatégorie : ' + (CAT[cat] || cat) + '\nActivité : ' + ACT[act] + '\nPayé en : ' + M[a.moyen] + '\nJour : ' + aiDay(Date.parse(jour + 'T12:00:00Z')) + (a.detail ? '\nDétail : ' + String(a.detail).slice(0, 160) : ''), ok: 'noter cette dépense', payload: { amount: amt, cat, act, mode: a.moyen, note: String(a.detail || '').slice(0, 160), date: jour } };
+  }
+  if (name === 'prendre_rendez_vous') {
+    const c = await one(a.id); if (!c) return { erreur: 'client introuvable : utilise d\'abord chercher_client' };
+    if (!/^\d{11,15}$/.test(c.tel || '')) return { impossible: 'ce client n\'a pas de numéro : ajoutez-le sur sa fiche (« Modifier le client »), puis redemandez.' };
+    if (!isDay(a.jour) || !/^\d{1,2}:\d{2}$/.test(String(a.heure || ''))) return { erreur: 'il faut le jour (AAAA-MM-JJ) et l\'heure (HH:MM)' };
+    if (a.jour < new Date().toISOString().slice(0, 10)) return { erreur: 'ce jour est déjà passé' };
+    const time = ('0' + a.heure).slice(-5);
+    return { kind: 'rdv', title: 'Rendez-vous de ' + c.name, preview: 'Client : ' + c.name + ' (+' + c.tel + ')\nRendez-vous : ' + aiDay(Date.parse(a.jour + 'T12:00:00Z')) + ' à ' + time + (a.motif ? '\nPour : ' + String(a.motif).slice(0, 120) : '') + (a.vehicule ? '\nVéhicule : ' + String(a.vehicule).slice(0, 60) : ''), ok: 'enregistrer ce rendez-vous', payload: { to: c.tel, name: c.name, date: a.jour, time, motif: String(a.motif || '').slice(0, 120), car: String(a.vehicule || '').slice(0, 60) } };
+  }
+  if (name === 'desactiver_vehicule') {
+    const pl = String(a.plaque || '').toUpperCase().replace(/\s+/g, ''); if (pl.length < 4) return { erreur: 'il manque la plaque' };
+    const vs = (await fsQuery(tok, 'vehicles', ['plate', 'clientKey', 'brand', 'model', 'off'])).filter(v => String(v.plate || '').toUpperCase().replace(/\s+/g, '') === pl);
+    if (!vs.length) return { impossible: 'aucun véhicule avec la plaque ' + a.plaque + ' dans le logiciel' };
+    const v = vs[0]; if (v.off) return { impossible: 'ce véhicule est déjà désactivé' };
+    const c = await one(v.clientKey); const why = { vendu: 'vendu', offert: 'offert', autre: 'autre raison' }[a.raison] || 'autre raison';
+    return { kind: 'vehoff', title: 'Véhicule ' + v.plate + ' désactivé', preview: 'Véhicule : ' + [v.plate, v.brand, v.model].filter(Boolean).join(' ') + '\nClient : ' + (c ? c.name : v.clientKey || '?') + '\nRaison : ' + why + (a.a_qui ? ' à ' + String(a.a_qui).slice(0, 80) : '') + '\nIl ne sera plus proposé nulle part, sauf sur la fiche du client (« Réactiver »). Rien n\'est effacé.', ok: 'désactiver ce véhicule', payload: { id: v.id, plate: v.plate, why: a.raison || 'autre', to: String(a.a_qui || '').slice(0, 80) } };
+  }
+  if (name === 'noter_recolte') {
+    const qty = Math.round((+a.quantite || 0) * 1000) / 1000; if (!(qty > 0)) return { erreur: 'il manque la quantité' };
+    const n = aiNorm(a.produit), own = (await fsQuery(tok, 'products', ['name', 'own', 'unit', 'stock', 'qty'])).filter(p => p.own), hits = own.filter(p => aiNorm(p.name).indexOf(n) >= 0 || n.indexOf(aiNorm(p.name)) >= 0);
+    if (!hits.length) return { impossible: 'aucun produit de notre production ne s\'appelle « ' + a.produit + ' ». Produits : ' + (own.map(p => p.name).join(', ') || 'aucun pour le moment') + '.' };
+    if (hits.length > 1) return { erreur: 'plusieurs produits correspondent : ' + hits.map(p => p.name).join(', ') + ' ; demande lequel' };
+    const p = hits[0], jour = isDay(a.jour) ? a.jour : new Date().toISOString().slice(0, 10), U = p.unit === 'kg' || !p.unit ? 'kg' : p.unit;
+    const site = Object.keys(p.stock || {})[0] || 'Ngayen Daour';
+    return { kind: 'recolte', title: 'Récolte : ' + p.name, preview: 'Produit : ' + p.name + '\nRécolte : ' + qty + ' ' + U + (a.qualite ? ' · ' + a.qualite : '') + (a.champ ? ' · champ ' + String(a.champ).slice(0, 60) : '') + '\nJour : ' + aiDay(Date.parse(jour + 'T12:00:00Z')) + '\nLieu du stock : ' + site, ok: 'noter cette récolte', payload: { pid: p.id, name: p.name, qty, site, day: jour, q: a.qualite || '', champ: String(a.champ || '').slice(0, 60) } };
+  }
+  return { erreur: 'ordre inconnu' };
+}
+/* Les factures pas encore payées d'un client (lui et ses fiches réunies), des plus anciennes aux plus récentes : même calcul que partout. */
+async function bossOpen(env, key) {
+  const tok = await saToken(env), keys = [key].concat(await alsoKeys(env, key)), q = (c, f) => Promise.all(keys.map(k => fsQuery(tok, c, f, ['clientKey', k]).catch(() => []))).then(x => [].concat.apply([], x));
+  const [sal, pay, ret] = await Promise.all([q('sales', ['no', 'total', 'pay', 'status', 'act', 'company', 'at', 'oldAt', 'createdAt']), q('payments', ['saleId', 'amount']), q('returns', ['saleId', 'amount', 'refundMode'])]);
+  const paid = {}, back = {}; pay.forEach(p => { paid[p.saleId] = (paid[p.saleId] || 0) + (+p.amount || 0); }); ret.forEach(x => { if (x.refundMode === 'avoir') back[x.saleId] = (back[x.saleId] || 0) + (+x.amount || 0); });
+  return sal.filter(s => s.pay === 'credit' && s.status !== 'annulee').sort((x, y) => (+x.oldAt || +x.at || +x.createdAt || 0) - (+y.oldAt || +y.at || +y.createdAt || 0))
+    .map(s => ({ id: s.id, no: s.no || '', act: s.act || '', left: Math.max(0, Math.round((+s.total || 0) - (paid[s.id] || 0) - (back[s.id] || 0))) })).filter(x => x.left > 0);
+}
+/* Écrit un document neuf ; « at » devient une vraie date Firestore, comme les écritures du logiciel. */
+function bossDoc(root, coll, id, doc) { const f = toFs(doc).mapValue.fields; f.at = { timestampValue: new Date().toISOString() }; return { update: { name: root + '/' + coll + '/' + id, fields: f }, currentDocument: { exists: false } }; }
 const bossDay = j => /^\d{4}-\d{2}-\d{2}$/.test(String(j || '')) ? j : new Date().toISOString().slice(0, 10);
 async function aiBossAgent(env, C, txt, wait, voice, chat, dry) {
   /* dry : essai à blanc (page de réglage, propriétaires seulement) : les outils lisent les vraies données mais rien n'est préparé, écrit ni envoyé. */
@@ -2769,6 +2877,13 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry) {
       await log(pause ? 'Mandiaye a mis en pause les rappels de ' + c.name + ' pendant ' + jours + ' jours (jusqu\'au ' + aiDay(now + jours * 864e5) + ')' + (a.note ? ' · ' + String(a.note).slice(0, 80) : '') : 'Mandiaye a repris les rappels de ' + c.name);
       return done;
     }
+    if (['encaisser_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'noter_recolte'].indexOf(name) >= 0) {
+      if (voice) return { refus: 'ordre reçu par message vocal : par sécurité, demande à Mandiaye de l\'écrire en quelques mots' };
+      const T = await bossOrder(env, name, a, one); if (T.erreur || T.impossible) return T;
+      if (dry) return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à Mandiaye ; c\'est fait seulement après son « oui »' };
+      const id = await aiTaskNew(env, C2, Object.assign(T, { asked: true }));
+      return { prepare: true, tache: id, resume: T.preview, suite: 'la fiche est montrée à Mandiaye juste après ta réponse ; c\'est fait seulement après son « oui »' };
+    }
     return { erreur: 'outil inconnu' };
   };
   const now = new Date(), tl = wait.slice(0, 8).map(t => '[' + t.id + '] ' + aiTaskName(t)).join(' ; ') || 'aucune';
@@ -2779,7 +2894,9 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry) {
     'ORDRES. Quand il te demande de faire quelque chose, fais-le avec le bon outil, sans lui redemander ce qu\'il a déjà dit. S\'il manque UNE information indispensable (quel client parmi plusieurs, combien de jours), pose UNE seule question courte. Si plusieurs clients correspondent, ne choisis JAMAIS à sa place : donne la courte liste (nom, numéro, ce qu\'il doit) et demande lequel.\n' +
     '- Envoyer un relevé : preparer_releve. Envoyer un rappel : preparer_rappel. Faire passer un message : ecrire_message. Ces trois-là PRÉPARENT l\'envoi : la fiche est montrée à Mandiaye juste après ta réponse et part quand il écrit « oui ». Dis-le en une phrase, sans recopier la fiche, et ne dis jamais que c\'est déjà envoyé.\n' +
     '- Mettre les rappels d\'un client en pause, ou les reprendre : pause_rappels, reprendre_rappels. C\'est fait tout de suite : confirme ce qui est enregistré (client, date), et s\'il y avait déjà une pause ou des rappels arrêtés (avant_ce_changement), dis en une ligne ce que cela remplace.\n' +
-    '- Ce que tu ne peux pas faire d\'ici (encaisser un paiement, modifier ou annuler une facture, changer un prix ou le stock, créer un client) : dis-le simplement, en une phrase, et dis que cela se fait dans le logiciel : un paiement s\'encaisse sur la fiche du client (« Encaisser un paiement »), une vente ne se supprime jamais, elle s\'annule sur la vente elle-même (« Annuler la vente »). N\'invente aucun autre chemin ni aucun bouton.\n' +
+    '- Encaisser un paiement d\'un client : encaisser_paiement. Noter une dépense : noter_depense. Prendre un rendez-vous : prendre_rendez_vous. Désactiver un véhicule vendu ou offert : desactiver_vehicule. Noter une récolte : noter_recolte. Ces cinq-là PRÉPARENT l\'ordre : la fiche est montrée à Mandiaye et c\'est fait seulement après son « oui ». Dis-le en une phrase, ne dis jamais que c\'est déjà fait.\n' +
+    '- Ce que tu ne peux pas encore faire d\'ici (vendre au comptoir, modifier ou annuler une facture, changer un prix ou le stock, créer ou modifier un client, faire un achat) : dis-le en une phrase et donne le chemin exact dans le logiciel, pris dans la CARTE DU LOGICIEL ci-dessous. Une vente ne se supprime jamais, elle s\'annule. N\'invente aucun autre chemin ni aucun bouton.\n' +
+    BOSS_MAP +
     'FORME. WhatsApp : phrases courtes, retours à la ligne, pas de titres ni de tableaux, aucun astérisque ni autre signe de mise en forme. Pour une liste, une ligne par élément. C\'est un échange interne à l\'équipe : de temps en temps, sans excès, une courte bénédiction est bienvenue (« Que Dieu facilite », « Inch\'Allah »).';
   const user = 'Nous sommes le ' + aiDay(now.getTime()) + ' ' + now.getUTCFullYear() + ', il est ' + String(now.getUTCHours()).padStart(2, '0') + ' h ' + String(now.getUTCMinutes()).padStart(2, '0') + ' à Dakar (aujourd\'hui = ' + now.toISOString().slice(0, 10) + ' ; hier = ' + new Date(now.getTime() - 864e5).toISOString().slice(0, 10) + ', ' + aiDay(now.getTime() - 864e5) + ').\n' +
     'Tâches qui attendent déjà son « oui » : ' + tl + '.' + (hist ? '\n\nDISCUSSION RÉCENTE :\n' + hist : '') + '\n\nNOUVEAU MESSAGE DE MANDIAYE' + (voice ? ' (message vocal, transcription automatique : elle peut contenir des erreurs)' : '') + ' : ' + txt;
