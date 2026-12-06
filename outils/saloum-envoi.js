@@ -1662,7 +1662,7 @@ async function aiPost(env, body, ms) {
 /* o.force : nom de la fiche (outil) que la réponse doit remplir ; o.small : petit modèle seulement ; o.calls : tableau où noter modèle, temps et jetons (essais). */
 async function aiCall(env, body, o) {
   o = Object.assign({}, o || {}); if (AI_SMALL === AI_MODEL) o.small = false; /* un seul modèle : « petit » ne veut plus rien dire, on passe par la voie normale */
-  const left = () => env && env.T0 ? AI_BUDGET - (Date.now() - env.T0) : 1e9;
+  const left = () => env && env.T0 ? (env.QUEUED ? 240000 : AI_BUDGET) - (Date.now() - env.T0) : 1e9; /* dans la file d'attente : jusqu'à 4 minutes */
   const note = (model, t0, r, why) => { if (o.calls) o.calls.push({ modele: model, ms: Date.now() - t0, entree: (r.j.usage || {}).input_tokens || 0, sortie: (r.j.usage || {}).output_tokens || 0, pourquoi: why || undefined }); };
   const has = (j, name) => (j.content || []).some(c => c.type === 'tool_use' && (!name || c.name === name));
   let why = o.small ? 'petit modèle demandé' : '';
@@ -1670,7 +1670,7 @@ async function aiCall(env, body, o) {
     const big = Object.assign({}, body, { model: AI_MODEL, max_tokens: (+body.max_tokens || 1000) + 3000, output_config: { effort: o.effort || AI_EFFORT } });
     /* Le modèle fort n'accepte pas qu'on lui impose une fiche : on le lui demande dans les consignes, et on vérifie qu'il l'a remplie. */
     if (o.force) { delete big.tool_choice; big.system = String(body.system || '') + '\n\nFORME DE TA RÉPONSE : appelle une seule fois l\'outil « ' + o.force + ' » et n\'écris rien d\'autre.'; }
-    const t0 = Date.now(), r = await aiPost(env, big, left() < 1e8 ? Math.min(20000, left() - 8000) : 50000);
+    const t0 = Date.now(), r = await aiPost(env, big, left() < 1e8 ? Math.min(env.QUEUED ? 45000 : 20000, left() - 8000) : 50000);
     await aiSpend(env, AI_MODEL, r.j.usage);
     const good = r.ok && r.j.stop_reason !== 'refusal' && (o.force ? has(r.j, o.force) : (has(r.j) || (r.j.stop_reason !== 'max_tokens' && (r.j.content || []).some(c => c.type === 'text' && c.text))));
     if (good) { note(AI_MODEL, t0, r); r.j._model = AI_MODEL; return r; }
@@ -1922,10 +1922,16 @@ async function aiBoss(env, who, title, body) {
 function aiHist(l) { return (l || []).map(x => (x.r === 'client' ? 'Client : ' : x.r === 'equipe' ? 'Équipe (humain) : ' : 'Assistant : ') + x.text).join('\n'); }
 /* Nom de l'assistant (demande du propriétaire, 06/12/2026) : il signe ses messages ainsi. */
 const AI_NAME = 'Modou Khayri Ndiaye', AI_SIGN = '\n' + AI_NAME + ', l\'assistant de Saloum Automobile';
+/* « En train d'écrire… » chez la personne dès que son message arrive (WhatsApp l'affiche jusqu'à 25 s ou jusqu'à la réponse) : elle sait qu'on s'occupe d'elle. */
+async function waTyping(env, phoneId, id) {
+  if (!env.WA_TOKEN || !phoneId || !id) return;
+  try { await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: id, typing_indicator: { type: 'text' } }) }); } catch (e) {}
+}
 async function aiHandle(env, m, phoneId) {
   let replied = false, live = false, C = null;
   try {
     if (!env.ANTHROPIC_KEY || !env.GCP_SA || !phoneId) return;
+    waTyping(env, phoneId, m.id);
     const n = keyOfPhone(m.from); if (!/^\d{11,15}$/.test(n)) return;
     C = await aiConf(); if (!C.on) return;
     if (n === C.boss) return await aiBossIn(env, m, phoneId, C);
@@ -2232,13 +2238,11 @@ async function waAudio(env, phoneId, to, mp3, lang) {
 }
 /* Répond : d'abord le vocal (si la personne a parlé en vocal et que la voix est réglée), puis toujours le texte, pour garder la trace dans Messages. */
 async function aiReply(env, phoneId, to, text, lang) {
-  if (lang && env.ELEVEN_KEY && env.WA_TOKEN) try {
-    const mp3 = await elSay(env, text, lang);
-    if (mp3 && mp3.byteLength > 1000) {
-    await waAudio(env, phoneId, to, mp3, lang);
-    }
-  } catch (e) {}
-  return aiSend(env, phoneId, to, text);
+  /* Plus rapide (demande du propriétaire, 06/12/2026) : la voix se prépare pendant que le texte part ; le texte arrive tout de suite, le vocal juste après. */
+  const V = lang && env.ELEVEN_KEY && env.WA_TOKEN ? elSay(env, text, lang).catch(() => null) : null;
+  const r = await aiSend(env, phoneId, to, text);
+  if (V) try { const mp3 = await V; if (mp3 && mp3.byteLength > 1000) await waAudio(env, phoneId, to, mp3, lang); } catch (e) {}
+  return r;
 }
 async function aiHear(env, buf) {
   if (!env.AI) return '';
@@ -3582,7 +3586,7 @@ async function aiBossIn(env, m, phoneId, C) {
     try { const k = await aiOrderTasks(env, C, true); T = await aiTasks(env); ans = k ? '' : 'Rien à commander pour le moment : le stock suit les ventes.'; } catch (e) { ans = 'Je n\'ai pas pu calculer les commandes. Réessayez plus tard.'; }
   } else if ((mm = txt.match(/^(?:écris|ecris|écrire|ecrire|écrivez|dis|dites|réponds|reponds|répondez|demande|demandez)\s+(?:à|a|au|aux)\s+([^:,\n]{2,40}?)\s*[:,\n]\s*([\s\S]{3,})$/i))) {
     try { ans = await aiWriteTo(env, C, mm[1], mm[2]); T = await aiTasks(env); } catch (e) { ans = 'Je n\'ai pas pu préparer ce message. Réessayez dans un instant.'; }
-  } else if (!(m.media && !voice) && (I = await aiBossTalk(env, T, wait, focus, txt).catch(() => null)) && (I.action !== 'nouvelle_demande' || (txt.length < 160 && !/\n.*\n/.test(txt)))) {
+  } else if (!(m.media && !voice) && (I = wait.length ? await aiBossTalk(env, T, wait, focus, txt).catch(() => null) : { action: 'donnees' }) && (I.action !== 'nouvelle_demande' || (txt.length < 160 && !/\n.*\n/.test(txt)))) {
     if (I.action === 'nouvelle_demande') I.action = 'donnees'; /* un ordre court (« devis pour X », « relance Dansokh ») : l'agent s'en occupe */
     const named = I.tache && T.l[I.tache] && T.l[I.tache].status === 'attente' ? T.l[I.tache] : null;
     const t = (named && I.sur) ? named : wait.length === 1 ? wait[0] : (focus && (!named || named === focus) ? focus : null);
@@ -3725,7 +3729,7 @@ async function aiTick(env) {
 
 export default {
   async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
-  async queue(batch, env, ctx) { env = vault(env); for (const msg of batch.messages) { try { const b = msg.body || {}; if (b.m && b.phoneId) await aiHandle(env, b.m, b.phoneId); } catch (e) {} msg.ack(); } },
+  async queue(batch, env, ctx) { env = vault(env); env.QUEUED = true; for (const msg of batch.messages) { try { const b = msg.body || {}; if (b.m && b.phoneId) await aiHandle(env, b.m, b.phoneId); } catch (e) {} msg.ack(); } },
   async fetch(req, env, ctx) {
     env = vault(env);
     const origin = req.headers.get('Origin') || '';
