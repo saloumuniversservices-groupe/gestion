@@ -82,7 +82,7 @@
         } else if (e.k === 'ask' && e.id) { asks[e.id] = e;
         } else if (e.k === 'askdone' && e.id) { askDone[e.id] = 1;
         } else if (e.k === 'out' && e.id && !sent[e.id]) {
-          sent[e.id] = { id: e.id, to: e.to, text: e.text, by: e.by, tpl: e.tpl, type: e.type, media: e.media, t: (e.t ? e.t * 1000 : it.at) || 0 };
+          sent[e.id] = { id: e.id, to: e.to, text: e.text, by: e.by, tpl: e.tpl, type: e.type, media: e.media, fail: e.fail, t: (e.t ? e.t * 1000 : it.at) || 0 };
         }
       });
     });
@@ -91,12 +91,12 @@
     /* Discussions : par client, ce qu'il a écrit et ce que l'entreprise a répondu, du plus ancien au plus récent. */
     var th = {};
     inc.forEach(function (r) { var k = String(r.from); (th[k] || (th[k] = { key: k, name: '', lines: [], lastIn: 0 })).lines.push({ me: false, text: r.text, type: r.type, t: r.t }); if (r.name) th[k].name = r.name; if (r.t > th[k].lastIn) th[k].lastIn = r.t; });
-    Object.keys(sent).forEach(function (id) { var o = sent[id], k = String(o.to); if (!th[k]) return; th[k].lines.push({ me: true, text: o.text, by: o.by, t: o.t, status: (out[id] || {}).status || 'sent', err: (out[id] || {}).err }); });
+    Object.keys(sent).forEach(function (id) { var o = sent[id], k = String(o.to); if (!th[k]) return; th[k].lines.push({ me: true, text: o.text, by: o.by, t: o.t, status: (out[id] || {}).status || (o.fail ? 'failed' : 'sent'), err: (out[id] || {}).err || (o.fail ? [{ code: 0, title: o.fail, msg: o.fail }] : null) }); });
     var threads = Object.keys(th).map(function (k) { th[k].lines.sort(function (x, y) { return x.t - y.t; }); return th[k]; }).sort(function (x, y) { return y.lastIn - x.lastIn; });
     /* Toutes les discussions, comme dans une messagerie : par numéro, ce qui est reçu et tout ce qui est parti (réponses, rappels, rendez-vous). */
     var all = {}, T2 = function (k) { return all[k] || (all[k] = { key: k, name: '', lines: [], lastIn: 0, last: 0, fail: false }); };
     inc.forEach(function (r) { var t = T2(String(r.from)); t.lines.push({ me: false, text: r.text, type: r.type, media: r.media, t: r.t }); if (r.name) t.name = r.name; if (r.t > t.lastIn) t.lastIn = r.t; });
-    Object.keys(sent).forEach(function (id) { var o = sent[id], st = out[id] || {}; T2(String(o.to)).lines.push({ me: true, text: o.text, by: o.by, tpl: o.tpl, type: o.type, media: o.media, t: o.t, status: st.status || 'sent', err: st.err }); });
+    Object.keys(sent).forEach(function (id) { var o = sent[id], st = out[id] || {}; T2(String(o.to)).lines.push({ me: true, text: o.text, by: o.by, tpl: o.tpl, type: o.type, media: o.media, t: o.t, status: st.status || (o.fail ? 'failed' : 'sent'), err: st.err || (o.fail ? [{ code: 0, title: o.fail, msg: o.fail }] : null) }); }); /* un envoi refusé par Meta est noté avec « fail » : il s'affiche comme un échec */
     Object.keys(out).forEach(function (id) { var m = out[id]; if (sent[id] || !m.status || !m.to) return; T2(String(m.to)).lines.push({ me: true, text: '', tpl: 'ancien', t: m.first, status: m.status, err: m.err }); });
     var chats = Object.keys(all).map(function (k) { var t = all[k]; t.lines.sort(function (x, y) { return x.t - y.t; }); var l = t.lines[t.lines.length - 1]; t.last = l ? l.t : 0; t.fail = !!(l && l.me && l.status === 'failed'); return t; }).sort(function (x, y) { return y.last - x.last; });
     /* Demandes de l'équipe (« Prévenir le client ») en attente : Meta n'avait pas encore accepté le message. */

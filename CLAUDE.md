@@ -39,6 +39,9 @@
 - **L'heure dans la barre du haut** (demande du propriétaire, 05/12/2026) : `clockHTML()` dans `app.js` (`#tbClock`, heure de Dakar, date en petit,
   deux points qui clignotent), juste avant le compte ; le nom du compte est replié sur deux lignes (`.tb-un`) pour laisser la place.
 - Le bouton « Fermer » (texte, pas de croix) reste toujours visible en haut de chaque fenêtre, même quand on a descendu : en-tête collé `.sheet>.sheet-head` (titre à gauche, « Fermer » à droite), fabriqué par `sheet()` dans `app.js`.
+- **Tous les messages envoyés s'affichent dans Messages** (demande du propriétaire, 06/12/2026) : chaque envoi du relais (réponses, rappels, rendez-vous,
+  assistant, message « tache_attente » à Mandiaye) passe par `waNote()` dans `outils/saloum-envoi.js`, **même refusé par Meta** (`fail` : le texte de l'erreur,
+  numéro `x-…` donné par `waNote()`). `sort()` de `js/wamsg.js` l'affiche alors comme un échec. Un nouvel envoi doit toujours appeler `waNote()`.
 - **Messages WhatsApp : un seul mode d'utilisation, celui du téléphone** (demande du propriétaire, 05/12/2026), dans `js/wamsg.js` :
   une seule colonne (la liste, puis la discussion qui glisse), en-têtes fins, loupe, menu ⋮, PDF qui s'ouvre à l'intérieur.
   Sur téléphone il prend tout l'écran. Sur grand écran (1100 px et plus) c'est une colonne étroite à droite (`#waDockBox`, hors de la page) :

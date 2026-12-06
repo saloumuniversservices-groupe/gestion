@@ -222,10 +222,10 @@ async function rdvTick(env, force) {
         body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: tn, language: { code: 'fr' }, components: [{ type: 'body', parameters: [name, when, what, addr].map(t => ({ type: 'text', text: t })) }] } }) });
       d = await r.json().catch(() => ({})); if (r.ok) { used = tn; break; }
     }
-    if (!used) continue;
+    if (!used) { await waNote(env, { k: 'out', to, text: fill(RDV_TEXT, [name, when, what, addr]), by: 'auto', tpl: 'rdv', fail: clean((d && d.error && (d.error.error_user_msg || d.error.message)) || 'refusé par Meta', 200), t: Math.floor(Date.now() / 1000) }); continue; }
     const rid = (d.messages && d.messages[0] && d.messages[0].id) || '';
     await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ update: { name: root + '/appointments/' + a.id, fields: { remindSent: toFs(Date.now()), remindId: toFs(rid) } }, updateMask: { fieldPaths: ['remindSent', 'remindId'] }, currentDocument: { exists: true } }] }) });
-    if (rid) await waNote(env, { k: 'out', id: rid, to, text: fill(used === 'rdv_confirmation' ? RDV2_TEXT : RDV_TEXT, [name, when, what, addr]), by: 'auto', tpl: 'rdv', t: Math.floor(Date.now() / 1000) });
+    await waNote(env, { k: 'out', id: rid, to, text: fill(used === 'rdv_confirmation' ? RDV2_TEXT : RDV_TEXT, [name, when, what, addr]), by: 'auto', tpl: 'rdv', t: Math.floor(Date.now() / 1000) });
     sent++;
   }
   return { sent, list };
@@ -336,6 +336,8 @@ async function mayWrite(env, email, to) {
 const REM_TEXT = 'Bonjour {{1}},\nPetit rappel amical : il reste {{2}} F à régler sur votre compte chez nous. Votre paiement nous aide à continuer à bien vous servir.\nPour toute question : {{3}}.\nMerci pour votre confiance.';
 const fill = (t, a) => t.replace(/\{\{(\d)\}\}/g, (m, i) => a[+i - 1] || '');
 async function waNote(env, ev) {
+  /* Tout message parti (ou essayé) a sa ligne dans la page Messages, même sans numéro de Meta (envoi refusé) : demande du propriétaire, 06/12/2026. */
+  if (ev && ev.k === 'out' && !ev.id) ev.id = 'x-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
   try { await env.MEDIA.put('wa-log/' + (await hookKey(env)) + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [ev] }), { httpMetadata: { contentType: 'application/json' } }); } catch (e) {}
 }
 /* ---------- Coffre privé dans le stockage R2 ----------
@@ -413,8 +415,8 @@ async function sendReminder(env, phoneId, to, name, amount, reply, by, byCo) {
   for (const [co, amt] of list) {
     let x = co ? await remTpl(env, phoneId, to, REM_TPL[co], name, amt, reply) : { ok: false, code: 132001 }, signed = !!(co && x.ok);
     if (!x.ok && (+x.code === 132001 || +x.code === 132000 || +x.code === 132015 || /template/i.test(String(x.error || '')))) x = await remTpl(env, phoneId, to, env.WA_TEMPLATE || 'rappel_solde', name, amt, reply);
-    if (!x.ok) { fail = fail || x; continue; }
-    if (x.id) await waNote(env, { k: 'out', id: x.id, to, text: fill(REM_TEXT, [name, fmtF(amt), reply]) + (signed ? '\n' + REM_SIGN[co] : ''), by: by || 'auto', tpl: 'rappel', t: Math.floor(Date.now() / 1000) });
+    if (!x.ok) { fail = fail || x; await waNote(env, { k: 'out', to, text: fill(REM_TEXT, [name, fmtF(amt), reply]), by: by || 'auto', tpl: 'rappel', fail: clean(x.error || 'refusé par Meta', 200), t: Math.floor(Date.now() / 1000) }); continue; }
+    await waNote(env, { k: 'out', id: x.id, to, text: fill(REM_TEXT, [name, fmtF(amt), reply]) + (signed ? '\n' + REM_SIGN[co] : ''), by: by || 'auto', tpl: 'rappel', t: Math.floor(Date.now() / 1000) });
     first = first || x;
   }
   return first ? { ok: true, id: first.id, parts: list.length } : fail || { ok: false, error: 'rien envoyé' };
@@ -1847,6 +1849,7 @@ async function aiSend(env, phoneId, to, text) {
     body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text, preview_url: false } }) });
   const d = await r.json().catch(() => ({})), id = (d.messages && d.messages[0] && d.messages[0].id) || '';
   if (r.ok && id) await waNote(env, { k: 'out', id, to, text, by: 'assistant', t: Math.floor(Date.now() / 1000) });
+  else await waNote(env, { k: 'out', to, text, by: 'assistant', fail: clean((d.error && (d.error.error_user_msg || d.error.message)) || 'refusé par Meta', 200), t: Math.floor(Date.now() / 1000) });
   return r.ok;
 }
 /* Alerte sur le téléphone : « boss » = Mandiaye (et le compte de l'entreprise) ; « ro » = Abdoulaye (chef d'entreprise, lecture). */
@@ -2011,7 +2014,7 @@ async function aiStepGo(env, id, step, queued) {
   const send = (tname, params) => fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to: n, type: 'template', template: { name: tname, language: { code: 'fr' }, components: [{ type: 'body', parameters: params.map(t => ({ type: 'text', text: String(t) })) }] } }) });
   let P = [name, R.plate || car, AI_TELL[step] || 'Nouvelle étape validée'], text = ETAPE_TEXT, r = await send('etape_vehicule', P), d = await r.json().catch(() => ({}));
   if (!r.ok && (+(d.error && d.error.code) === 132001 || +(d.error && d.error.code) === 132000 || +(d.error && d.error.code) === 132015 || /template/i.test(String(d.error && d.error.message || '')))) { P = [name, R.plate || car]; text = INFO_TEXT; r = await send('nouvelle_info', P); d = await r.json().catch(() => ({})); }
-  if (!r.ok) return { ok: true, skip: (d.error && (d.error.error_user_msg || d.error.message)) || 'refusé par Meta' };
+  if (!r.ok) { await waNote(env, { k: 'out', to: n, text: fill(text, P), by: 'assistant', tpl: 'info', fail: clean((d.error && (d.error.error_user_msg || d.error.message)) || 'refusé par Meta', 200), t: Math.floor(now / 1000) }); return { ok: true, skip: (d.error && (d.error.error_user_msg || d.error.message)) || 'refusé par Meta' }; }
   await waNote(env, { k: 'out', id: (d.messages && d.messages[0] && d.messages[0].id) || '', to: n, text: fill(text, P), by: 'assistant', tpl: 'info', t: Math.floor(now / 1000) });
   c.tplAt = now; c.phoneId = phoneId; await aiSave(env, n, c);
   return { ok: true, sent: true, tpl: true };
@@ -2398,12 +2401,12 @@ const SUIVI_TEXT = 'Bonjour {{1}},\nVotre véhicule {{2}} est sorti de notre ate
 const ENTR_TEXT = 'Bonjour {{1}},\nCela fait un moment que votre {{2}} n\'est pas passé chez nous. Un petit contrôle (vidange, freins, niveaux) protège votre véhicule et évite les grosses pannes.\nRépondez à ce message pour prendre rendez-vous.';
 async function aiImg(env, phoneId, to, link, caption) {
   const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'image', image: Object.assign({ link }, caption ? { caption } : {}) }) });
-  const d = await r.json().catch(() => ({})); if (!r.ok) return false;
+  const d = await r.json().catch(() => ({})); if (!r.ok) { await waNote(env, { k: 'out', to, text: '[photo] ' + (caption || ''), by: 'assistant', fail: clean((d.error && (d.error.error_user_msg || d.error.message)) || 'refusé par Meta', 200), t: Math.floor(Date.now() / 1000) }); return false; }
   await waNote(env, { k: 'out', id: (d.messages && d.messages[0] && d.messages[0].id) || '', to, text: '[photo] ' + (caption || ''), by: 'assistant', t: Math.floor(Date.now() / 1000) }); return true;
 }
 async function aiTpl(env, phoneId, to, name, params, text) {
   const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name, language: { code: 'fr' }, components: [{ type: 'body', parameters: params.map(t => ({ type: 'text', text: String(t) })) }] } }) });
-  const d = await r.json().catch(() => ({})); if (!r.ok) return false;
+  const d = await r.json().catch(() => ({})); if (!r.ok) { await waNote(env, { k: 'out', to, text: fill(text, params), by: 'assistant', tpl: name, fail: clean((d.error && (d.error.error_user_msg || d.error.message)) || 'refusé par Meta', 200), t: Math.floor(Date.now() / 1000) }); return false; }
   await waNote(env, { k: 'out', id: (d.messages && d.messages[0] && d.messages[0].id) || '', to, text: fill(text, params), by: 'assistant', tpl: name, t: Math.floor(Date.now() / 1000) }); return true;
 }
 function aiListPreview(intro, l) { return intro + '\n\n' + l.slice(0, 40).map(x => '• ' + x.name + (x.car ? ' – ' + x.car : '') + (x.due ? ' – doit ' + fmtF(x.due) + ' F' + (x.late ? ' (depuis ' + x.late + ' j)' : '') : '')).join('\n') + (l.length > 40 ? '\n… et ' + (l.length - 40) + ' autres (ils seront faits la fois suivante)' : ''); }
@@ -2441,6 +2444,7 @@ async function aiToBoss(env, C, T, text) {
   const n = Object.values(T.l).filter(x => x.status === 'attente').length || 1;
   const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to: C.boss, type: 'template', template: { name: 'tache_attente', language: { code: 'fr' }, components: [{ type: 'body', parameters: ['Mandiaye', String(n)].map(t => ({ type: 'text', text: t })) }] } }) });
   if (r.ok) T.tplAt = Date.now();
+  { const d = await r.json().catch(() => ({})); await waNote(env, { k: 'out', id: (d.messages && d.messages[0] && d.messages[0].id) || '', to: C.boss, text: 'Mandiaye, ' + n + ' demande' + (n > 1 ? 's' : '') + ' de l\'assistant attend' + (n > 1 ? 'ent' : '') + ' votre réponse.', by: 'assistant', tpl: 'tache_attente', fail: r.ok ? undefined : clean((d.error && (d.error.error_user_msg || d.error.message)) || 'refusé par Meta', 200), t: Math.floor(Date.now() / 1000) }); }
   return r.ok;
 }
 const AI_BATCH = ['commande', 'suivi', 'entretien', 'relance'];
