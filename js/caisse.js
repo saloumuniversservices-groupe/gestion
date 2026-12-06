@@ -116,7 +116,7 @@
       });
       if (a.sortList) l = a.sortList('pieces', l, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; });
       el.innerHTML = l.length ? l.slice(0, 120).map(function (p) {
-        var qty = S().qtyAt(p, site()), out = qty !== null && qty <= 0;
+        var qty = S().qtyAt(p, site()), out = !p.own && qty !== null && qty <= 0; /* notre production : jamais « épuisé », on cueille selon la vente */
         return '<div class="tile card' + (out ? ' out' : '') + '" role="button" tabindex="0" data-id="' + esc(p.id) + '" aria-label="Voir ' + esc(p.name) + '">' + S().thumb(p, 40) + (out ? '' : '<button type="button" class="tile-add" data-add="' + esc(p.id) + '" aria-label="Ajouter ' + esc(p.name) + ' au panier" title="Ajouter au panier">+</button>') + '<span class="tn">' + esc(p.name) + '</span><span class="tp"><b>' + a.fmt(priceOf(p)) + ' F</b><span class="muted small">' + (qty === null ? '' : out ? 'rupture' : a.fmt(qty)) + '</span></span></div>';
       }).join('') : '<div class="empty">' + (products.length ? 'Aucun produit.' : 'Aucun produit dans le stock. Ajoutez-les d\'abord dans Produits.') + '</div>';
     };
@@ -154,7 +154,7 @@
     n = n > 0 ? n : 1;
     var p = products.filter(function (x) { return x.id === id; })[0]; if (!p) return false;
     var it = cart.filter(function (x) { return x.pid === id; })[0];
-    var max = S().qtyAt(p, site());
+    var max = p.own ? null : S().qtyAt(p, site()); /* notre production : la vente décide de la récolte */
     if (max !== null && (it ? it.qty : 0) + n > max) { A().toast('Stock insuffisant : ' + A().fmt(max) + ' disponible'); return false; }
     if (it) it.qty = Math.round((it.qty + n) * 1000) / 1000;
     else cart.push({ pid: id, name: p.name, ref: p.ref || '', unit: p.unit || 'piece', qty: n, price: priceOf(p), cat: p.cat || '' });
@@ -163,7 +163,7 @@
   /* Fiche d'un article à la caisse : détails, quantité, « Ajouter au panier » et « Fermer ». Jamais le prix d'achat. */
   function detailSheet(id) {
     var a = A(), esc = a.esc, p = products.filter(function (x) { return x.id === id; })[0]; if (!p) return;
-    var qty = S().qtyAt(p, site()), out = qty !== null && qty <= 0, U = (window.SU_UNITS || {})[p.unit] || p.unit || 'pièce', inCart = (cart.filter(function (x) { return x.pid === id; })[0] || {}).qty || 0;
+    var qty = S().qtyAt(p, site()), out = !p.own && qty !== null && qty <= 0, U = (window.SU_UNITS || {})[p.unit] || p.unit || 'pièce', inCart = (cart.filter(function (x) { return x.pid === id; })[0] || {}).qty || 0;
     var left = qty === null ? null : Math.max(0, Math.round((qty - inCart) * 1000) / 1000), full = left !== null && left <= 0 && !out;
     var places = Object.keys(p.stock || {}).filter(function (k) { return typeof p.stock[k] === 'number'; });
     a.sheet('<div class="cd-top"><div class="cd-ph">' + S().thumb(p, 96) + '</div><div class="grow"><h2 style="margin:0">' + esc(p.name) + '</h2><div class="small muted">' + (p.ref ? 'Réf. ' + esc(p.ref) : '') + (p.barcode ? ' · code ' + esc(p.barcode) : '') + '</div><div class="cd-pr">' + a.fmt(priceOf(p)) + ' F <span class="small muted">/ ' + esc(U) + '</span></div></div></div>' +
@@ -203,7 +203,7 @@
     if (bar) bar.hidden = !cart.length;
     var on = function (sel, f) { el.querySelectorAll(sel).forEach(function (b) { b.onclick = f; }); };
     on('[data-m]', function () { var it = cart[+this.dataset.m]; it.qty -= 1; if (it.qty <= 0) cart.splice(+this.dataset.m, 1); drawCart(); });
-    on('[data-p]', function () { var it = cart[+this.dataset.p]; var p = products.filter(function (x) { return x.id === it.pid; })[0], max = p ? S().qtyAt(p, site()) : null; if (max !== null && it.qty + 1 > max) return a.toast('Stock insuffisant'); it.qty += 1; drawCart(); });
+    on('[data-p]', function () { var it = cart[+this.dataset.p]; var p = products.filter(function (x) { return x.id === it.pid; })[0], max = p && !p.own ? S().qtyAt(p, site()) : null; if (max !== null && it.qty + 1 > max) return a.toast('Stock insuffisant'); it.qty += 1; drawCart(); });
     on('[data-e]', function () { qtySheet(+this.dataset.e); });
     on('[data-x]', function () { cart.splice(+this.dataset.x, 1); drawCart(); });
     var pay = function () { paySheet(); };
@@ -234,7 +234,7 @@
       function (el, close) {
         el.querySelector('#qOk').onclick = function () {
           var n = parseFloat(String(el.querySelector('#qN').value).replace(',', '.')) || 0;
-          var p = products.filter(function (x) { return x.id === it.pid; })[0], max = p ? S().qtyAt(p, site()) : null;
+          var p = products.filter(function (x) { return x.id === it.pid; })[0], max = p && !p.own ? S().qtyAt(p, site()) : null;
           if (max !== null && n > max) return a.toast('Stock insuffisant : ' + a.fmt(max) + ' disponible');
           if (n <= 0) cart.splice(i, 1); else { it.qty = Math.round(n * 1000) / 1000; if (el.querySelector('#qP')) it.price = Math.max(0, +el.querySelector('#qP').value || 0); }
           close(); drawCart();
@@ -333,9 +333,16 @@
         docs.slice(1).forEach(function (d, i) {
           var it = stockItems[i]; if (!d.exists) return;
           var p = d.data(), stock = Object.assign({}, p.stock || {}), before = typeof stock[where] === 'number' ? stock[where] : null;
-          if (before === null && typeof p.qty !== 'number') return; // stock jamais compté : on ne bloque pas la vente
+          if (before === null && typeof p.qty !== 'number' && !p.own) return; // stock jamais compté : on ne bloque pas la vente
           before = before || 0;
           var after = Math.round((before - it.qty) * 1000) / 1000;
+          /* Notre production (champs en récolte continue, demande du propriétaire, 06/12/2026) : c'est la vente qui dit combien on a récolté.
+             Ce qui manque en stock est noté comme la récolte du jour, « d'après la vente », puis la vente le fait sortir. On ne compte jamais deux fois :
+             une récolte déjà pesée et entrée en stock est prise d'abord. */
+          if (after < 0 && p.own) {
+            var got = Math.round(-after * 1000) / 1000; before = Math.round((before + got) * 1000) / 1000; after = 0;
+            tx.set(db.collection('stockMoves').doc(), { productId: it.pid, name: it.name.slice(0, 120), site: where, type: 'entree', delta: got, after: before, reason: 'Production (récolte, pêche) · d\'après la vente', doc: 'recolte:' + dayKey(new Date()), by: a.S.email, byName: a.myName(), at: a.TS() });
+          }
           if (after < 0) { var e = new Error('NEG'); e.item = it.name; throw e; }
           stock[where] = after;
           var tot = Object.keys(stock).reduce(function (s, k) { return s + (+stock[k] || 0); }, 0);

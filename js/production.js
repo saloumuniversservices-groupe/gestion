@@ -27,7 +27,7 @@
 
   window.SU_VIEWS.production = function () {
     var a = A(), esc = a.esc, S = window.SU_STOCK, can = a.S.owner || a.can(['agro', 'comptable']);
-    a.shell('production', '<div class="stack"><div class="head"><div><h1>Notre production</h1><div class="muted">Fruits, légumes et poissons que nous produisons nous-mêmes. Vendus par Saloum Univers Services Groupe, sans TVA. L\'argent va toujours dans le compte Saloum Agro.</div></div>' +
+    a.shell('production', '<div class="stack"><div class="head"><div><h1>Notre production</h1><div class="muted">Fruits, légumes et poissons que nous produisons nous-mêmes. Vendus par Saloum Univers Services Groupe, sans TVA. L\'argent va toujours dans le compte Saloum Agro. Champs en récolte continue : chaque vente note toute seule la récolte du jour (ce qui manquait en stock) ; « Nouvelle récolte » sert pour une récolte pesée.</div></div>' +
       (can ? '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="prR">Nouvelle récolte</button><button class="btn ghost" id="prN">Nouveau produit de notre production</button></div>' : '') + '</div>' +
       '<div class="chips" id="prP">' + Object.keys(PER).map(function (k) { return '<button type="button" class="chip' + (k === per ? ' on' : '') + '" data-p="' + k + '">' + PER[k] + '</button>'; }).join('') + '</div>' +
       '<div class="grid4" id="prK"></div>' +
@@ -117,7 +117,7 @@
       if (!SITES.length) return a.toast('Ce produit n\'a pas de stock');
       var why = 'Pourri ou abîmé';
       a.sheet('<h2>Perte</h2><div class="muted small">' + esc(p.name) + '</div>' +
-        '<div class="chips" id="lW">' + ['Pourri ou abîmé', 'Donné', 'Autre'].map(function (w) { return '<button type="button" class="chip' + (w === why ? ' on' : '') + '" data-w="' + w + '">' + w + '</button>'; }).join('') + '</div>' +
+        '<div class="chips" id="lW">' + ['Pourri ou abîmé', 'Donné', 'Mangé (personnel, famille)', 'Volé', 'Autre'].map(function (w) { return '<button type="button" class="chip' + (w === why ? ' on' : '') + '" data-w="' + w + '">' + w + '</button>'; }).join('') + '</div>' +
         (SITES.length > 1 ? '<label class="field"><span>Lieu</span><select class="input" id="lS">' + SITES.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></label>' : '') +
         '<label class="field"><span>Quantité perdue (' + esc(S.unitOf(p)) + ')</span><input class="input" id="lQ" type="number" inputmode="decimal" min="0" step="any"></label>' +
         '<div id="lE" class="small" style="color:var(--rouge)" hidden></div><button class="btn full" id="lGo">Enregistrer la perte</button>', function (el, close) {
