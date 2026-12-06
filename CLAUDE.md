@@ -157,6 +157,8 @@ Un commit = une version.
   les vocaux avec Scribe (`elHear()`, meilleur en wolof ; sinon Whisper) et, quand Mandiaye ou un membre de l'équipe parle en vocal, **répond en vocal**
   dans la même langue (wolof ou français, `elSay()` choisit un modèle ElevenLabs qui parle cette langue), puis le texte en dessous (`aiReply()`).
   Réglages facultatifs : `ELEVEN_VOICE` (la voix), `ELEVEN_MODEL`. Sans la clé : texte seulement, comme avant. Les ordres en vocal attendent toujours un « oui » écrit.
+  La clé est en place depuis le 06/12/2026 (compte ElevenLabs de mbow72816@gmail.com) ; le modèle choisi est `eleven_v4` (il parle wolof). Le wolof est aussi reconnu
+  par ses mots (`elWolof()`). Essai (propriétaires) : `/wa/setup/voix` avec `text`, `lang` (`wo`/`fr`) et, si on veut l'entendre, `to` = un numéro de l'équipe (`waAudio()`).
 - `js/verrou.js` : verrouillage de l'écran sur ordinateur après 30 minutes sans activité (sur téléphone, c'est le verrouillage du téléphone qui protège).
   Déverrouillage (demande du propriétaire, 05/12/2026) : avec l'appareil (empreinte, visage, code de l'appareil) ; ou, pour les personnes qui entrent
   avec leur numéro, un code secret d'au moins 8 caractères (lettres et chiffres) dont seule l'empreinte est gardée dans Firebase (collection `locks`) ;
