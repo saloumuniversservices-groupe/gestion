@@ -6,7 +6,7 @@
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
   var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque' };
-  var EXP = { loyer: 'Loyer', salaires: 'Salaires', carburant: 'Carburant et transport', electricite: 'Électricité et eau', telephone: 'Téléphone et internet', entretien: 'Entretien et réparations', aliment: 'Aliment poissons et intrants agricoles', taxes: 'Impôts et taxes', banque: 'Frais bancaires et mobile money', fournitures: 'Fournitures de bureau', publicite: 'Publicité', autres: 'Autres' };
+  var EXP = { quotidien: 'Dépense quotidienne', loyer: 'Loyer', salaires: 'Salaires', carburant: 'Carburant et transport', electricite: 'Électricité et eau', telephone: 'Téléphone et internet', entretien: 'Entretien et réparations', aliment: 'Aliment poissons et intrants agricoles', taxes: 'Impôts et taxes', banque: 'Frais bancaires et mobile money', fournitures: 'Fournitures de bureau', publicite: 'Publicité', autres: 'Autres' };
   function A() { return window.SU; }
   var canBuy = function () { return A().can(['comptable']); };
   var canRecv = function () { return A().can(['comptable']); };

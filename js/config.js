@@ -58,8 +58,9 @@ window.SU_DEFAULT_ALERT = 3; /* seuil d'alerte par défaut */
 
 window.SU_IS_AGRO = function (cat) { return cat === "agro" || cat === "legumes" || cat === "tilapia"; };
 /* Activités : chaque opération appartient à une activité, pour tenir des comptes séparés. */
-/* « agro » s'affiche « Saloum Univers Services Groupe » (demande du propriétaire, 06/12/2026) : c'est elle qui vend les fruits et légumes. Le code reste « agro », les calculs ne changent pas. */
-window.SU_ACTS = { auto: "Saloum Automobile", agro: "Saloum Univers Services Groupe", commun: "Commun (les deux)" };
+/* Activités (demande du propriétaire, 06/12/2026) : Saloum Automobile, Saloum Univers Services Groupe (« suns »), Saloum Agro (« agro » : fruits, légumes,
+   poissons, l'argent du compte Saloum Agro) et Commun. Le code « agro » ne change pas : ventes agro, frais de Notre production et comptabilité suivent. */
+window.SU_ACTS = { auto: "Saloum Automobile", suns: "Saloum Univers Services Groupe", agro: "Saloum Agro", commun: "Commun (toutes)" };
 window.SU_ACT = function (cat) { return cat === "bmw" ? "auto" : window.SU_IS_AGRO(cat) ? "agro" : "commun"; };
 /* Activité principale d'une liste d'articles (selon le montant). */
 window.SU_ACT_OF = function (items) { var m = {}; (items || []).forEach(function (i) { var k = i.cat ? window.SU_ACT(i.cat) : (i.kind === "mo" || i.kind === "diag" ? "auto" : ""); if (k) m[k] = (m[k] || 0) + Math.round((i.qty || 0) * (i.price || 0)); }); var ks = Object.keys(m); return ks.length ? ks.sort(function (x, y) { return m[y] - m[x]; })[0] : "commun"; };
