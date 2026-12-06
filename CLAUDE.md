@@ -50,7 +50,7 @@
   créances, ventes, pièces, réparations, rendez-vous) et prépare puis fait, après le « oui » de Mandiaye : relevé, rappel, message, pause des rappels,
   **encaisser un paiement** (factures les plus anciennes d'abord, échange compris), **noter une dépense**, **prendre un rendez-vous**, **désactiver un véhicule**,
   **noter une récolte** (`bossOrder()` prépare, `aiTaskDo()` écrit, kinds `paie`, `depense`, `rdv`, `vehoff`, `recolte`, tout noté au journal).
-  **Il sait tout faire comme Mandiaye** (demande du propriétaire, 06/12/2026, `bossOrder2()` prépare, `aiTaskDo2()` écrit) : **faire_vente** (kind `vente` :
+  **Il sait tout faire comme Mandiaye** (demande du propriétaire, 06/12/2026, `bossOrder2()` prépare, `aiTaskDo2()` écrit) : **faire_vente** (kind `vente` ; une ligne peut donner le **montant** au lieu de la quantité : « papaya 76 400 F » → quantité = montant ÷ prix, la ligne fait juste ce montant, sans demander le poids :
   mêmes règles que la caisse : numéro V… ou FAC… du même compteur, stock qui sort par boutique, récolte « d'après la vente » pour notre production, TVA SUNUS,
   agro → Saloum Agro, compte de l'argent comme `SU_ACCT.co`, crédit seulement avec nom et numéro ; alerte « stock bas » après la vente),
   **modifier_facture** (kind `factedit`, comme `editSale()` : liste complète des articles, stock à la différence, supplément sur facture payée → toujours demander
