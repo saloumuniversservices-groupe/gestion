@@ -2155,6 +2155,21 @@ async function elSetup(env) {
   if (!C.voice) { try { const r = await fetch(EL + '/voices', { headers: h }); const j = r.ok ? await r.json() : {}; const v = (j.voices || [])[0]; if (v) C.voice = v.voice_id; } catch (e) {} }
   EL_CACHE = C; return C;
 }
+/* Les chiffres sont dits en toutes lettres (en français, comme on dit les prix au Sénégal) : la voix ne coupe plus « 111 000 » en morceaux. */
+function nbFr(n) {
+  const U = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix', 'onze', 'douze', 'treize', 'quatorze', 'quinze', 'seize'], D = ['', '', 'vingt', 'trente', 'quarante', 'cinquante', 'soixante'];
+  const lt100 = x => { if (x <= 16) return U[x]; if (x < 20) return 'dix-' + U[x - 10]; if (x < 70) { const d = Math.floor(x / 10), u = x % 10; return D[d] + (u === 1 ? ' et un' : u ? '-' + U[u] : ''); } if (x < 80) return 'soixante' + (x === 71 ? ' et onze' : '-' + lt100(x - 60)); const u = x - 80; return 'quatre-vingt' + (u ? '-' + lt100(u) : 's'); };
+  const lt1000 = x => { const c = Math.floor(x / 100), r = x % 100; let t = c ? (c === 1 ? 'cent' : U[c] + ' cent' + (r ? '' : 's')) : ''; if (r) t += (t ? ' ' : '') + lt100(r); return t; };
+  if (!(n >= 0) || n >= 1e12) return String(n); if (n < 1000) return lt1000(n) || 'zéro';
+  const parts = [[1e9, 'milliard'], [1e6, 'million'], [1e3, 'mille']]; let out = [], r = n;
+  for (const [v, w] of parts) { const q = Math.floor(r / v); r %= v; if (!q) continue; if (w === 'mille') out.push(q === 1 ? 'mille' : lt1000(q).replace(/cents$/, 'cent') + ' mille'); else out.push(lt1000(q) + ' ' + w + (q > 1 ? 's' : '')); }
+  if (r) out.push(lt1000(r)); return out.join(' ');
+}
+function elSpeak(t) {
+  return String(t).replace(/(\d)[\s\u00a0\u202f.](?=\d{3}\b)/g, '$1').replace(/(\d)[\s\u00a0\u202f.](?=\d{3}\b)/g, '$1')
+    .replace(/(\d+)\s*(?:F\s*CFA|FCFA|CFA|F)\b/g, '$1 francs').replace(/(\d+)\s*kg\b/gi, '$1 kilos').replace(/\b\d{1,12}\b/g, m => nbFr(+m))
+    .replace(/\s*:\s*\n/g, '. ').replace(/\s*\n+\s*/g, '. ').replace(/\s:\s/g, ', ').replace(/\.\s*\./g, '.');
+}
 /* Le texte de la réponse devient un vocal (mp3). null : pas de voix possible (pas de clé, ou aucun modèle ne parle cette langue). */
 async function elSay(env, text, lang, dbg) {
   if (!env.ELEVEN_KEY) return null;
@@ -2162,6 +2177,7 @@ async function elSay(env, text, lang, dbg) {
   const rank = id => /v4/.test(id) ? 0 : /v3/.test(id) ? 1 : /multilingual/.test(id) ? 2 : 3, speaks = m => !m.langs.length || m.langs.some(x => x === lang || x.startsWith(lang + '-') || (lang === 'wo' && x === 'wol') || (lang === 'fr' && x === 'fra'));
   const model = env.ELEVEN_MODEL || ((C.models.filter(speaks).sort((a, b) => rank(a.id) - rank(b.id))[0]) || {}).id; if (dbg) dbg.model = model; if (!model) return null;
   let t = aiClean(text).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').replace(/https?:\/\/\S+/g, '').replace(/[•*_]/g, ' ').replace(/\s+\n/g, '\n').trim();
+  t = elSpeak(t);
   if (t.length > 1400) { const k = t.slice(0, 1400), cut = Math.max(k.lastIndexOf('. '), k.lastIndexOf('\n')); t = (cut > 600 ? k.slice(0, cut + 1) : k) + ' La suite est écrite juste en dessous.'; }
   const body = { text: t, model_id: model }; if (!/multilingual_v2/.test(model)) body.language_code = lang;
   try { const r = await fetch(EL + '/text-to-speech/' + encodeURIComponent(C.voice) + '?output_format=mp3_44100_64', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) { if (dbg) dbg.err = r.status + ' ' + (await r.text().catch(() => '')).slice(0, 300); return null; } return await r.arrayBuffer(); } catch (e) { if (dbg) dbg.err = String(e).slice(0, 200); return null; }
