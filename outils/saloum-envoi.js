@@ -3340,6 +3340,9 @@ const TEAM_M = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement
 const TEAM_RUN = {
   message_a_mandiaye: async (env, a, who) => {
     const t = String(a.texte || '').trim().slice(0, 900); if (t.length < 2) return { erreur: 'il manque le message' };
+    /* Seulement s'il demande vraiment de faire passer un message (le 06/12, une simple question « tu marches bien ? » est partie chez Mandiaye). */
+    const said = String(who.lastTxt || ''), toM = /mandiaye|mandiay|mandiaay|g[ée]rant/i.test(said), verb = /\b(dis|dit|dites|di|wax|waxal|waxe|yónnee|yonnee|yonne|yobbul|ne ko|ne leen|informe|pr[ée]viens|transmets?|fais(-| )lui savoir|fais passer|message|bataaxal)\b/i.test(said);
+    if (!(toM && verb)) return { refus: 'il n\'a PAS demandé de faire passer un message à Mandiaye : ne transmets rien et ne dis pas que tu l\'as transmis ; réponds-lui simplement' };
     /* Comme un collègue (demande du propriétaire, 06/12/2026) : pas de fiche ni de « oui », le message part juste après ta réponse. */
     who.relay = { text: t };
     return { ok: true, suite: 'le message part à Mandiaye tout seul, juste après ta réponse (pas besoin de « oui »). Dis-lui simplement, en une phrase naturelle et chaleureuse, que c\'est transmis à Mandiaye. Ne recopie pas le message.' };
@@ -3378,7 +3381,7 @@ function teamSys(who) {
   const can = [who.read ? 'voir tout le logiciel, en lecture seulement (clients, comptes, créances, ventes, stock, atelier, rendez-vous, toutes les données)' : 'voir l\'agro (Notre production, ses ventes et récoltes) et ses propres signalements',
     who.agro ? 'tout faire côté agro : vendre les produits agro (faire_vente, l\'argent va dans son compte de versement), corriger le stock d\'un produit agro, noter une récolte, noter une dépense Saloum Agro, signaler un versement à Mandiaye' : '',
     who.read ? 'signaler l\'argent reçu d\'un client, demander une facture à Mandiaye' : '', 'faire passer n\'importe quel message à Mandiaye (outil message_a_mandiaye : préparé, puis envoyé après son « oui »)'].filter(Boolean).join(' ; ');
-  return 'QUI TE PARLE. Tu ne parles PAS avec Mandiaye : tu parles avec ' + who.name + ', ' + who.title + ' de l\'entreprise (membre de l\'équipe, pas un client). Partout où les consignes ci-dessous disent « Mandiaye » pour la personne qui te parle, comprends « ' + who.name + ' » ; Mandiaye reste le gérant.\n' +
+  return 'COMME UN COLLÈGUE (demande du propriétaire, 06/12/2026). Réponds court et naturel, comme au téléphone entre collègues : une à trois phrases, pas de liste, pas de titres. Réponds seulement à ce qu\'il demande. Une salutation ou « tu marches bien ? » : réponds juste à ça, en une phrase. Ne récite jamais tout ce que tu sais faire ; s\'il le demande, donne deux ou trois exemples utiles et propose-lui de commencer. Ne parle jamais de « oui » ou de « waaw » à donner quand ce n\'est pas le moment. Ne fais passer un message à Mandiaye QUE s\'il te le demande clairement.\n' + 'QUI TE PARLE. Tu ne parles PAS avec Mandiaye : tu parles avec ' + who.name + ', ' + who.title + ' de l\'entreprise (membre de l\'équipe, pas un client). Partout où les consignes ci-dessous disent « Mandiaye » pour la personne qui te parle, comprends « ' + who.name + ' » ; Mandiaye reste le gérant.\n' +
     'SES DROITS. Tu lui obéis et tu fais tout ce qu\'il demande, sans exception, mais SEULEMENT ce que le logiciel lui permet, ni plus ni moins. Il peut : ' + can + '. Tes outils sont exactement ceux qu\'il a le droit d\'utiliser : n\'essaie jamais autre chose et ne lui donne jamais une information qu\'il n\'a pas le droit de voir.\n' +
     'Ce qui ne fait pas partie de ses droits (encaisser un paiement d\'un client, rendez-vous, relevé, rappel ou message à un client, devis, désactiver un véhicule, modifier une facture, vendre au comptoir…) : dis-lui simplement que c\'est Mandiaye qui le fait' + (who.read ? ', et propose de lui transmettre avec signaler_argent_recu ou demander_facture quand c\'est utile' : '') + '. Ses ordres sont préparés, puis faits après SON « oui » (pas celui de Mandiaye).\n\n';
 }
@@ -3439,6 +3442,7 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   if (voice) { const BM = await aiMedia(env, m).catch(() => null); lang = BM && BM.lang || 'fr'; if (!BM || !BM.heard) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } txt = BM.heard; await aiSend(env, phoneId, n, '🎤 J\'ai compris : « ' + txt.slice(0, 300) + ' »'); if (BM.alt) txt += HEAR_NOTE(BM.alt); }
   else if (m.media && !txt) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Bien reçu. Pour joindre une facture ou une photo à une dépense ou à un versement, faites-le dans le logiciel (la case « Factures, documents et photos ») ; ici, écrivez-moi ce que vous voulez faire.'); return; }
   if (!txt) { await aiSave(env, K, c); return; }
+  who.lastTxt = txt.split('\n[Le même vocal')[0];
   c.chat = (c.chat || []).concat([{ r: 'M', text: (voice ? '[vocal] ' : '') + txt.slice(0, 700) }]).slice(-40);
   let said = '';
   if (c.pend && Date.now() - (c.pend.at || 0) > 864e5) c.pend = null; /* une fiche de plus d'un jour ne se valide plus */
