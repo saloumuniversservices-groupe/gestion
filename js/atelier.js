@@ -974,19 +974,22 @@
      Ce qui n'est pas payé tout de suite reste à payer (créance du client). */
   function payFields(t) {
     return '<label class="field"><span>Montant payé maintenant (F)</span><input class="input" id="iP" type="number" inputmode="numeric" min="0" max="' + t + '" value="' + t + '"></label>' +
-      '<div class="field"><span>Mode de paiement</span><div class="seg" id="iM">' + Object.keys(MODES).map(function (k, i) { return '<button type="button" data-m="' + k + '"' + (i === 0 ? ' class="on"' : '') + '>' + MODES[k] + '</button>'; }).join('') + '</div></div>' +
+      '<div class="field"><span>Mode de paiement</span><div class="seg" id="iM">' + Object.keys(MODES).map(function (k, i) { return '<button type="button" data-m="' + k + '"' + (i === 0 ? ' class="on"' : '') + '>' + MODES[k] + '</button>'; }).join('') + '<button type="button" data-m="plus">Plusieurs moyens</button></div></div><div id="iMulti" hidden></div>' + /* répartir l'argent sur plusieurs moyens */
       '<div id="iCq" hidden><div class="grid2f"><label class="field"><span>N° du chèque *</span><input class="input" id="iCn" maxlength="30"></label><label class="field"><span>Date du chèque *</span><input class="input" id="iCd" type="date" value="' + today() + '"></label></div><label class="field"><span>Banque *</span><select class="input" id="iCb"><option value="">Choisir la banque</option>' + BANKS.map(function (b) { return '<option>' + b + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="note" id="iR"></div>';
   }
   function payRead(el, t, a) {
     var m = el.querySelector('#iM .on').dataset.m, paid = Math.max(0, Math.min(t, Math.round(+el.querySelector('#iP').value || 0)));
+    /* Plusieurs moyens : chaque moyen devient un paiement de la facture ; s'il reste, c'est à crédit. */
+    if (m === 'plus') { var L = el._mp ? el._mp.get() : [], sm = L.reduce(function (x, l) { return x + l.a; }, 0); if (!L.length) { a.toast('Écrivez le montant de chaque moyen de paiement'); return null; } if (sm > t) { a.toast('Les montants dépassent le total de ' + a.fmt(sm - t) + ' F'); return null; } return { m: L.length === 1 ? L[0].m : 'plus', paid: sm, left: t - sm, cheque: null, split: L }; }
     var cq = null; if (m === 'cheque' && paid > 0) { cq = { no: el.querySelector('#iCn').value.trim(), date: el.querySelector('#iCd').value, bank: el.querySelector('#iCb').value }; if (!cq.no || !cq.date || !cq.bank) { a.toast('Écrivez le numéro, la date et la banque du chèque'); return null; } }
     return { m: m, paid: paid, left: t - paid, cheque: cq };
   }
   function payBind(el, t, a) {
-    var show = function () { var T = +el.querySelector('#iP').max || t, p = Math.max(0, Math.min(T, Math.round(+el.querySelector('#iP').value || 0))), l = T - p; el.querySelector('#iR').innerHTML = l > 0 ? 'Reste à payer : <b>' + a.fmt(l) + ' F</b> (noté dans les créances du client)' : 'Facture payée en entier.'; };
+    var show = function () { var T = +el.querySelector('#iP').max || t; if (el._mp) el._mp.setTotal(T); var p = Math.max(0, Math.min(T, Math.round(+el.querySelector('#iP').value || 0))), l = T - p; el.querySelector('#iR').innerHTML = l > 0 ? 'Reste à payer : <b>' + a.fmt(l) + ' F</b> (noté dans les créances du client)' : 'Facture payée en entier.'; };
     el.querySelector('#iP').oninput = show; show();
-    el.querySelector('#iM').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b) return; this.querySelectorAll('[data-m]').forEach(function (x) { x.classList.toggle('on', x === b); }); el.querySelector('#iCq').hidden = b.dataset.m !== 'cheque'; };
+    el.querySelector('#iM').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b) return; this.querySelectorAll('[data-m]').forEach(function (x) { x.classList.toggle('on', x === b); }); el.querySelector('#iCq').hidden = b.dataset.m !== 'cheque';
+      var pl = b.dataset.m === 'plus'; el.querySelector('#iMulti').hidden = !pl; el.querySelector('#iP').closest('.field').hidden = pl; el.querySelector('#iR').hidden = pl; if (pl && !el._mp) el._mp = a.multiPay(el.querySelector('#iMulti'), +el.querySelector('#iP').max || t); };
   }
   /* Faire le devis (ou l'avenant) : il reprend les pièces et la main d'œuvre de la réparation, avec les mentions d'un devis de garage. */
   function quoteSheet(r) {
@@ -1083,17 +1086,18 @@
           moveAll.then(function () { return window.SU_NEXTNO(CO.prefix, 'fac-' + CO.sigle + '-' + new Date().getFullYear()); }).then(function (no) {
             var items = P.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref || '', unit: 'piece', qty: x.qty, price: x.price, cat: 'bmw', kind: 'piece', serial: x.serial || '', warranty: x.warranty || '' }; })
               .concat(L.map(function (x) { return { pid: '', name: x.name, ref: '', unit: 'service', qty: x.qty, price: x.price, kind: 'mo', cat: x.cat || '', serial: x.serial || '', warranty: x.warranty || '', mech: x.mech || [] }; }));
-            var pay = p.left > 0 ? 'credit' : p.m;
+            var pay = p.left > 0 || p.m === 'plus' ? 'credit' : p.m;
             var sale = { no: no, items: items, total: t, sub: { parts: s.parts, mo: s.mo, ht: s.ht, tva: s.tva, rate: s.rate }, company: CO.sigle, acct: window.SU_ACCT ? window.SU_ACCT.co(CO.sigle, 'auto') : '', act: 'auto', pay: pay, received: p.paid, change: 0, site: site, by: a.S.email, byName: a.myName(), status: 'validee', day: today(), at: a.TS(), source: 'atelier', repairId: r.id, repairNo: r.no, plate: r.plate || '', client: { name: r.clientName, phone: r.phone || '' } };
             if (p.cheque) sale.cheque = p.cheque;
+            if (p.split && pay === 'credit') sale.split = p.split; /* plusieurs moyens, écrits sur la facture */
             if (pay === 'credit') { sale.due = t; sale.paid = 0; }
             if (r.clientKey && r.clientKey.length >= 11) sale.clientKey = r.clientKey;
             var b = a.db.batch(), sref = a.db.collection('sales').doc();
             b.set(sref, sale);
-            if (pay === 'credit' && p.paid > 0) b.set(a.db.collection('payments').doc(), clean({ saleId: sref.id, saleNo: no, clientKey: r.clientKey, clientName: r.clientName, amount: p.paid, mode: p.m, cheque: p.cheque, act: 'auto', by: a.S.email, byName: a.myName(), at: a.TS() }));
+            if (pay === 'credit' && p.paid > 0) (p.split || [{ m: p.m, a: p.paid }]).forEach(function (l) { b.set(a.db.collection('payments').doc(), clean({ saleId: sref.id, saleNo: no, clientKey: r.clientKey, clientName: r.clientName, amount: l.a, mode: l.m, cheque: p.cheque, act: 'auto', by: a.S.email, byName: a.myName(), at: a.TS() })); });
             b.update(a.db.collection('repairs').doc(r.id), Object.assign({ status: 'facturee', flow: 1, saleId: sref.id, saleNo: no, paidWith: pay, payMode: p.m, paidNow: p.paid, total: t, stockOut: true, closedAt: Date.now(), history: firebase.firestore.FieldValue.arrayUnion({ st: 'facturee', at: Date.now(), by: a.S.email }) }, skipSteps(r, SKIPPABLE)));
             return b.commit().then(function () {
-              a.log(p.left > 0 ? 'vente' : 'argent', a.myName() + ' a facturé ' + r.no + ' (' + r.plate + ') : ' + no + ' · ' + a.fmt(t) + ' F, payé ' + a.fmt(p.paid) + ' F (' + MODES[p.m] + ')' + (p.left > 0 ? ', reste ' + a.fmt(p.left) + ' F' : ''));
+              a.log(p.left > 0 ? 'vente' : 'argent', a.myName() + ' a facturé ' + r.no + ' (' + r.plate + ') : ' + no + ' · ' + a.fmt(t) + ' F, payé ' + a.fmt(p.paid) + ' F (' + (p.split ? p.split.map(function (l) { return MODES[l.m] + ' ' + a.fmt(l.a) + ' F'; }).join(' + ') : MODES[p.m]) + ')' + (p.left > 0 ? ', reste ' + a.fmt(p.left) + ' F' : ''));
               syncJobs([Object.assign({}, r, { status: 'facturee' })]);
               return Object.assign({}, r, { saleId: sref.id, saleNo: no, paidNow: p.paid, payMode: p.m, paidWith: pay, status: 'facturee' });
             });
@@ -1937,11 +1941,11 @@
       if (p.left > 0 && ck.length < 11) return a.toast('Pour laisser un reste à payer, il faut le téléphone du client');
       var btn = this, C = CO[st.co]; btn.disabled = true;
       window.SU_NEXTNO(C.prefix, 'fac-' + C.sigle + '-' + new Date().getFullYear()).then(function (no) {
-        var pay = p.left > 0 ? 'credit' : p.m;
+        var pay = p.left > 0 || p.m === 'plus' ? 'credit' : p.m;
         var sale = { no: no, items: st.lines.map(function (x) { return { pid: '', name: x.name, ref: '', unit: 'service', qty: x.qty, price: x.price, kind: 'mo', cat: x.cat || '' }; }), total: t.total, sub: { ht: t.ht, tva: t.tva, rate: t.rate }, company: C.sigle, acct: window.SU_ACCT ? window.SU_ACCT.co(C.sigle, 'auto') : '', act: 'auto', pay: pay, received: p.paid, change: 0, site: (window.SU_STOCK && window.SU_STOCK.SITES[0]) || 'Cité Keur Gorgui', by: a.S.email, byName: a.myName(), status: 'validee', day: today(), at: a.TS(), source: 'service', plate: $('vP').value.trim().toUpperCase(), client: { name: name, phone: phone } };
-        if (p.cheque) sale.cheque = p.cheque; if (pay === 'credit') { sale.due = t.total; sale.paid = 0; } if (ck.length >= 11) sale.clientKey = ck;
+        if (p.cheque) sale.cheque = p.cheque; if (p.split && pay === 'credit') sale.split = p.split; if (pay === 'credit') { sale.due = t.total; sale.paid = 0; } if (ck.length >= 11) sale.clientKey = ck;
         var b = a.db.batch(), ref = a.db.collection('sales').doc(); b.set(ref, sale);
-        if (pay === 'credit' && p.paid > 0) b.set(a.db.collection('payments').doc(), clean({ saleId: ref.id, saleNo: no, clientKey: ck, clientName: name, amount: p.paid, mode: p.m, cheque: p.cheque, act: 'auto', by: a.S.email, byName: a.myName(), at: a.TS() }));
+        if (pay === 'credit' && p.paid > 0) (p.split || [{ m: p.m, a: p.paid }]).forEach(function (l) { b.set(a.db.collection('payments').doc(), clean({ saleId: ref.id, saleNo: no, clientKey: ck, clientName: name, amount: l.a, mode: l.m, cheque: p.cheque, act: 'auto', by: a.S.email, byName: a.myName(), at: a.TS() })); });
         return b.commit().then(function () { if (ck.length >= 11 && window.SU_SAVECLIENT) window.SU_SAVECLIENT(a.db, ck, { name: name, phone: phone }); a.log(p.left > 0 ? 'vente' : 'argent', a.myName() + ' : vente de services ' + no + ' · ' + a.fmt(t.total) + ' F (' + name + ')'); return Object.assign({ id: ref.id }, sale); });
       }).then(function (s) { a.toast('Facture ' + s.no + ' encaissée'); st.lines = []; drawLines(); $('vC').value = ''; $('vT').value = ''; $('vP').value = ''; btn.disabled = false; serviceInvoice(s); })
         .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });

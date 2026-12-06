@@ -251,6 +251,7 @@
   /* Société qui facture, choisie au comptoir : Saloum Auto (sans TVA) ou Saloum Univers Services Groupe (TVA 18 % ajoutée au prix).
      Fruits, légumes, poisson (MAP) : Saloum Univers Services Groupe, sans TVA. */
   var payCo = 'SA', agroOn = false;
+  function canSplit() { var a = A(); return !!(a.S.owner || a.can(['comptable'])); } /* les paiements d'une facture : gérant et comptable */
   /* Vente agro : la fenêtre se met aux couleurs de l'agro (pas de véhicule, pas d'onglet « Auto »). */
   function agroLook() { var sh = document.querySelector('.sheet.pos-sheet'); if (sh) sh.classList.toggle('pos-agro', !!agroOn); }
   /* Chaque vente commence à zéro : l'entreprise et la boutique ne sont jamais choisies d'avance (demande du propriétaire, 04/12/2026). */
@@ -270,7 +271,9 @@
     a.sheet('<h2>Encaisser</h2><div class="card kpi" style="text-align:center"><div class="t">Total à payer</div><div class="v" style="font-size:32px">' + a.fmt(t) + ' F</div><button type="button" class="btn sm ghost say" id="pSay">' + a.I.sound + 'Écouter</button><div class="small muted ellipsis">' + esc(cart.map(function (x) { return x.name + ' ×' + a.fmt(x.qty); }).join(' · ')) + '</div></div>' +
       (cartAct0 === 'agro' ? '<div class="note">Fruits, légumes, poisson : facture Saloum Univers Services Groupe, sans TVA, l\'argent va toujours dans le compte Saloum Agro.</div>'
         : '<div class="field"><span>Société qui facture</span><div class="seg" id="pCo"><button type="button" data-co="SA" class="' + (payCo === 'SA' ? 'on' : '') + '">Saloum Auto<br><small>sans TVA</small></button><button type="button" data-co="SUNUS" class="' + (payCo === 'SUNUS' ? 'on' : '') + '">Saloum Univers Services Groupe<br><small>TVA 18 %</small></button></div></div><div class="card list" id="pTva"></div>') +
-      '<div class="field"><span>Mode de paiement</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="pm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<div class="field"><span>Mode de paiement</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="pm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') +
+        /* Plusieurs moyens (gérant et comptable) : une partie en espèces, une partie par Wave… et, s'il reste, à crédit. */
+        (canSplit() ? '<label class="choice"><input type="radio" name="pm" value="plus"><b>Plusieurs moyens</b></label>' : '') + '</div></div><div id="pMulti" hidden></div>' +
       '<div id="pCash"><label class="field"><span>Montant reçu (F)</span><input class="input" id="pRec" type="number" inputmode="numeric" placeholder="' + t + '"></label>' +
       '<div class="bills" id="pBills">' + [1000, 2000, 5000, 10000].map(function (v) { return '<button type="button" class="chip" data-b="' + v + '">+ ' + a.fmt(v) + '</button>'; }).join('') + '<button type="button" class="chip" data-b="exact">Montant exact</button><button type="button" class="chip" data-b="0">Effacer</button></div>' +
       '<div class="note" id="pChg">Monnaie à rendre : 0 F</div></div>' +
@@ -288,12 +291,14 @@
         var tv = function () {
           K = coInfo(useCo(), cartAct); t = K.ttc;
           var box = $('pTva'); if (box) box.innerHTML = K.rate ? '<div class="item"><span class="grow">Prix hors TVA</span><span>' + a.fmt(K.ht) + ' F</span></div><div class="item"><span class="grow">TVA ' + K.rate + ' %</span><span>' + a.fmt(K.tva) + ' F</span></div><div class="item"><b class="grow">Total TVA comprise</b><b>' + a.fmt(K.ttc) + ' F</b></div>' : '<div class="item"><span class="grow muted">Sans TVA</span><b>' + a.fmt(K.ttc) + ' F</b></div>';
-          var v = el.querySelector('.kpi .v'); if (v) v.textContent = a.fmt(t) + ' F';
+          var v = el.querySelector('.kpi .v'); if (v) v.textContent = a.fmt(t) + ' F'; if (MP) MP.setTotal(t);
           $('pRec').placeholder = t; upd();
         };
         var cb = $('pCo'); if (cb) cb.onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; payCo = b.dataset.co; coChosen = true; keepCo(); [].forEach.call(document.querySelectorAll('#cCo [data-co]'), function (x) { x.classList.toggle('on', x.dataset.co === payCo); }); cb.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); tv(); };
+        var MP = null;
         var upd = function () {
           var m = mode(); $('pCash').hidden = m !== 'especes';
+          $('pMulti').hidden = m !== 'plus'; if (m === 'plus' && !MP) MP = a.multiPay($('pMulti'), t);
           var r = +$('pRec').value || 0; $('pChg').textContent = r >= t ? 'Monnaie à rendre : ' + a.fmt(r - t) + ' F' : (r ? 'Il manque ' + a.fmt(t - r) + ' F' : 'Monnaie à rendre : 0 F');
         };
         el.querySelectorAll('input[name=pm]').forEach(function (r) { r.onchange = upd; }); $('pRec').oninput = upd; upd(); tv();
@@ -305,11 +310,20 @@
         $('pGo').onclick = function () {
           var m = mode(), rec = +$('pRec').value || t, err = $('pErr');
           var fail = function (x) { err.textContent = x; err.hidden = false; };
+          /* Plusieurs moyens : chaque moyen devient un paiement de la facture ; ce qui reste est à crédit. */
+          var split = null;
+          if (m === 'plus') {
+            split = MP ? MP.get() : []; var sp = split.reduce(function (s0, l) { return s0 + l.a; }, 0);
+            if (!split.length) return fail('Écrivez le montant de chaque moyen de paiement.');
+            if (sp > t) return fail('Les montants dépassent le total de ' + a.fmt(sp - t) + ' F.');
+            if (!navigator.onLine) return fail('Plusieurs moyens : il faut le réseau. Réessayez dans un instant.');
+            if (split.length === 1 && sp === t) { m = split[0].m; split = null; } else m = 'credit';
+          }
           if (m === 'especes' && rec < t) return fail('Le montant reçu est inférieur au total.');
-          var ck = PK.check({ client: true, phone: m === 'credit' }); if (ck) return fail(ck === 'Écrivez le téléphone du client.' ? 'Vente à crédit : écrivez le téléphone du client (pour le rappel).' : ck);
+          var rest = split ? t - split.reduce(function (s0, l) { return s0 + l.a; }, 0) : (m === 'credit' ? t : 0), ck = PK.check({ client: true, phone: rest > 0 }); if (ck) return fail(ck === 'Écrivez le téléphone du client.' ? 'Vente à crédit : écrivez le téléphone du client (pour le rappel).' : ck);
           var g = PK.get(), cl = g.client;
           var btn = this; btn.disabled = true; btn.textContent = 'Enregistrement…';
-          PK.save().then(function () { return saveSale({ co: K, pay: m, received: m === 'especes' ? rec : (m === 'credit' ? 0 : t), change: m === 'especes' ? rec - t : 0, vehicle: g.vehicle, client: cl && (cl.name || cl.phone) ? { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25), lastName: cl.lastName, firstName: cl.firstName, email: cl.email, address: cl.address } : null }); })
+          PK.save().then(function () { return saveSale({ co: K, pay: m, split: split, received: m === 'especes' ? rec : (m === 'credit' ? 0 : t), change: m === 'especes' ? rec - t : 0, vehicle: g.vehicle, client: cl && (cl.name || cl.phone) ? { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25), lastName: cl.lastName, firstName: cl.firstName, email: cl.email, address: cl.address } : null }); })
             .then(function (sale) { close(); cart = []; drawCart(); if (fromQuote && fromQuote.id) { A().db.collection('quotes').doc(fromQuote.id).update({ status: 'vendu', saleNo: sale.no || '', saleId: sale.id || '', updatedAt: Date.now(), updatedBy: A().S.email }).catch(function () {}); } fromQuote = null; var AF = window.SU_ASKFOR; if (AF && window.SU_ECH) { window.SU_ECH.invoiceDone(AF, sale); window.SU_ASKFOR = null; paySheet.afSet = 0; } doneSheet(sale); })
             .catch(function (e) { btn.disabled = false; btn.textContent = 'Valider la vente'; fail(e && e.message === 'NEG' ? 'Stock insuffisant pour ' + (e.item || 'un article') + '. Corrigez le panier.' : 'Vente refusée (' + (e.code || e.message || 'erreur') + ').'); });
         };
@@ -328,6 +342,7 @@
     if (pay.vehicle && base.act !== 'agro') base.vehicle = { plate: pay.vehicle.plate, brand: pay.vehicle.brand || '', model: pay.vehicle.model || '', vin: pay.vehicle.vin || '', fuel: pay.vehicle.fuel || '' };
     if (pay.client) { base.client = pay.client; var ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(pay.client.phone) : ''; if (ck.length >= 11) base.clientKey = ck; }
     if (pay.pay === 'credit') { base.due = base.total; base.paid = 0; }
+    if (pay.split && pay.split.length) base.split = pay.split; /* plusieurs moyens : écrits sur la vente pour la facture et le ticket */
     /* Numéros : Saloum Univers Services Groupe a sa propre suite (FAC…), commune avec l'atelier ; Saloum Auto garde V… */
     var suns = K.co === 'SUNUS', pre = suns ? (((window.SU_COS ? window.SU_COS() : {}).SUNUS || {}).prefix || 'FAC') : 'V';
     var saleRef = db.collection('sales').doc(), counter = db.collection('counters').doc(suns ? 'fac-SUNUS-' + new Date().getFullYear() : 'ventes-' + new Date().getFullYear());
@@ -359,6 +374,8 @@
         base.no = pre + new Date().getFullYear() + '-' + pad(n);
         base.at = a.TS();
         tx.set(saleRef, base);
+        /* Plusieurs moyens : un paiement par moyen, dans la même transaction (la vente et ses paiements arrivent ensemble ou pas du tout). */
+        (base.split || []).forEach(function (l) { var pd = { saleId: saleRef.id, saleNo: base.no, clientName: (base.client && base.client.name) || '', amount: l.a, mode: l.m, act: base.act, by: a.S.email, byName: a.myName(), at: a.TS() }; if (base.acct) pd.acct = base.acct; if (base.clientKey) pd.clientKey = base.clientKey; tx.set(db.collection('payments').doc(), pd); });
       });
     }).then(function () {
       if (base.clientKey && base.client.name) saveClient(db, base.clientKey, { name: base.client.name, phone: base.client.phone });
@@ -387,7 +404,7 @@
     var a = A(), C = window.SU_COMPANY || {};
     return C.name + '\nTicket ' + s.no + ' · ' + a.cap(a.D_DAY.format(new Date())) + '\n\n' +
       s.items.map(function (it) { return it.name + ' × ' + a.fmt(it.qty) + ' : ' + a.fmt(Math.round(it.qty * it.price)) + ' F'; }).join('\n') +
-      '\n\nTotal : ' + a.fmt(s.total) + ' F\nPaiement : ' + PAY[s.pay] + (s.pay === 'especes' && s.change ? ' · rendu ' + a.fmt(s.change) + ' F' : '') + (s.pay === 'credit' ? '\nReste à payer : ' + a.fmt(s.total) + ' F' : '') + '\n\nMerci de votre confiance. ' + (C.motto || '');
+      '\n\nTotal : ' + a.fmt(s.total) + ' F\nPaiement : ' + (a.payTxt(s) || PAY[s.pay]) + (s.pay === 'especes' && s.change ? ' · rendu ' + a.fmt(s.change) + ' F' : '') + (s.pay === 'credit' ? (function () { var r = s.total - (s.split || []).reduce(function (x, l) { return x + l.a; }, 0); return r > 0 ? '\nReste à payer : ' + a.fmt(r) + ' F' : ''; })() : '') + '\n\nMerci de votre confiance. ' + (C.motto || '');
   }
   function doneSheet(s) {
     var a = A(), wa = s.client && s.client.phone ? phoneWa(s.client.phone) : '';
@@ -436,7 +453,7 @@
       }).join('');
       document.getElementById('dList').innerHTML = l.length ? l.map(function (x) {
         var t = a.toDate(x.at) || new Date();
-        return '<div class="item' + (x.status === 'annulee' ? ' alert' : '') + '" style="align-items:flex-start"><span class="time">' + a.D_TIME.format(t) + '</span><div class="grow"><b>' + esc(x.no) + '</b> · ' + a.fmt(x.total) + ' F · ' + PAY[x.pay] +
+        return '<div class="item' + (x.status === 'annulee' ? ' alert' : '') + '" style="align-items:flex-start"><span class="time">' + a.D_TIME.format(t) + '</span><div class="grow"><b>' + esc(x.no) + '</b> · ' + a.fmt(x.total) + ' F · ' + (a.payTxt(x) || PAY[x.pay]) +
           '<div class="small muted ellipsis">' + esc(x.items.map(function (i) { return i.name + ' ×' + a.fmt(i.qty); }).join(', ')) + (x.client && x.client.name ? ' · ' + esc(x.client.name) : '') + ' · ' + esc(x.byName || x.by) + '</div>' +
           (x.status === 'annulee' ? '<div class="small" style="color:var(--orange)">Annulée : ' + esc(x.cancelReason || '') + '</div>' : '') + '</div>' +
           '<div class="row" style="gap:6px">' + (x.status !== 'annulee' ? '<button class="btn sm ghost" data-inv="' + esc(x.id) + '">Facture</button>' : '') + (x.status !== 'annulee' && a.can(['vendeur', 'magasinier', 'agro']) && window.SU_CLIENTS ? '<button class="btn sm ghost" data-r="' + esc(x.id) + '" title="Le client rapporte des articles : ils rentrent en stock et on le rembourse ou on lui fait un avoir">Retour d\'articles</button>' : '') + (a.S.owner && x.status !== 'annulee' ? '<button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button>' : '') + '</div></div>';

@@ -209,6 +209,11 @@ Un commit = une version.
   facture Saloum Univers Services Groupe sans TVA, argent dans Saloum Agro, seulement les produits agro, pas de véhicule (`.pos-agro`).
   Vendus par Saloum Univers Services Groupe, **sans TVA** (règle déjà dans `coInfo()` de la caisse pour l'agro) ; **l'argent va toujours
   dans le compte Saloum Agro** (`acc-map`, compte marqué `agro`, `SU_ACCT.co()` / `auto()` dans `js/caisses.js`), ventes comme paiements de dettes. Chiffres : ventes agro, frais (dépenses « Agro »), bénéfice.
+- **Plusieurs moyens de paiement** (demande du propriétaire, 06/12/2026) : `SU.multiPay(boîte, total)` dans `app.js` (lignes « moyen + montant »,
+  « Ajouter un moyen de paiement », « Retirer », payé et reste). Choix « Plusieurs moyens » dans Encaisser (caisse, gérant et comptable : `canSplit()`),
+  la facture de réparation et la vente de services (`payFields()` / `payRead()` dans `atelier.js`), et le paiement d'une facture à crédit
+  (`paySheet()` de `clients.js`). Jamais dans les devis. La vente passe « à crédit » (`pay: 'credit'`) avec un vrai paiement (`payments`) par moyen,
+  écrits ensemble ; `split` sur la vente garde le détail pour le ticket et le PDF (`SU.payTxt()`). Ce qui n'est pas couvert reste à crédit.
 - **5 ventes ouvertes en même temps** (demande du propriétaire, 05/12/2026, `js/caisse.js`, `NSLOT`) : en haut de « Nouvelle vente », 5 onglets (`#cSlots`) comme
   5 comptoirs. Chaque onglet garde son client, son panier, sa société et sa boutique (`SLOTS`, `slotSave()`, `slotApply()`, `slotGo()`), sur l'appareil
   (`localStorage` `su_pos_<compte>`), même si le logiciel se ferme. Un point rouge signale une vente qui attend depuis plus de 15 minutes.

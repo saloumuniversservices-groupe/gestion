@@ -118,7 +118,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '546'; window.SU_V = APP_V;
+  var APP_V = '547'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1712,7 +1712,32 @@
       return j;
     }).catch(function (e) { toast('Non envoyé : ' + ((e && e.error) || 'erreur')); throw e; });
   }
+  /* Payer avec plusieurs moyens (demande du propriétaire, 06/12/2026) : des lignes « moyen + montant » qu'on ajoute et qu'on retire,
+     avec ce qui est payé et ce qui reste. Utilisé partout où l'on vend ou encaisse une facture (caisse, facture de l'atelier,
+     paiement d'une facture à crédit), jamais dans les devis. get() rend [{ m: moyen, a: montant }], les moyens identiques réunis. */
+  var MP_MODES = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque' };
+  function multiPay(box, total, modes) {
+    modes = modes || MP_MODES; var keys = Object.keys(modes), T = total;
+    var row = function (m, v) { return '<div class="mp-row"><select class="input mp-m">' + keys.map(function (k) { return '<option value="' + k + '"' + (k === m ? ' selected' : '') + '>' + esc(modes[k]) + '</option>'; }).join('') + '</select><input class="input mp-a" type="number" inputmode="numeric" min="0" placeholder="Montant" value="' + (v > 0 ? v : '') + '"><button type="button" class="btn sm ghost mp-x" data-noic>Retirer</button></div>'; };
+    box.innerHTML = '<div class="mp-rows"></div><button type="button" class="btn sm ghost mp-add">Ajouter un moyen de paiement</button><div class="note mp-sum"></div>';
+    var rows = box.querySelector('.mp-rows');
+    var sum = function () { return [].reduce.call(rows.querySelectorAll('.mp-a'), function (t, i) { return t + Math.max(0, Math.round(+i.value || 0)); }, 0); };
+    var show = function () { var s = sum(), r = T - s; box.querySelector('.mp-sum').innerHTML = 'Payé : <b>' + fmt(s) + ' F</b>' + (r > 0 ? ' · reste <b>' + fmt(r) + ' F</b>' : r < 0 ? ' · <b style="color:var(--rouge)">' + fmt(-r) + ' F de trop</b>' : ' · tout est payé'); };
+    var add = function (m, v) { rows.insertAdjacentHTML('beforeend', row(m, v)); show(); };
+    var free = function () { var used = [].map.call(rows.querySelectorAll('.mp-m'), function (x) { return x.value; }); return keys.filter(function (k) { return used.indexOf(k) < 0; })[0] || keys[0]; };
+    add(keys[0], T); add(keys[1] || keys[0], 0);
+    box.querySelector('.mp-add').onclick = function () { add(free(), Math.max(0, T - sum())); };
+    rows.addEventListener('input', show); rows.addEventListener('change', show);
+    rows.addEventListener('click', function (e) { var x = e.target.closest('.mp-x'); if (!x) return; if (rows.children.length <= 1) return toast('Il faut au moins un moyen de paiement'); x.closest('.mp-row').remove(); show(); });
+    return {
+      get: function () { var by = {}, out = []; [].forEach.call(rows.children, function (r) { var v = Math.round(+r.querySelector('.mp-a').value || 0), m = r.querySelector('.mp-m').value; if (v > 0) { if (!by[m]) { by[m] = { m: m, a: 0 }; out.push(by[m]); } by[m].a += v; } }); return out; },
+      sum: sum, setTotal: function (t) { T = t; show(); }
+    };
+  }
+  /* Le texte du paiement d'une vente : « Espèces 50 000 F + Wave 100 000 F » quand elle a été payée avec plusieurs moyens. */
+  function payTxt(s, labels) { labels = labels || MP_MODES; return s && s.split && s.split.length ? s.split.map(function (l) { return (labels[l.m] || l.m) + ' ' + fmt(l.a) + ' F'; }).join(' + ') : ''; }
   window.SU = {
+    multiPay: multiPay, payTxt: payTxt, MP_MODES: MP_MODES,
     canContact: canContact, notifyClient: notifyClient, sortBar: sortBar, sortList: sortList, sortMode: sortMode, used: used, applyContact: applyContact,
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
     toast: toast, log: log, sheet: sheet, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,

@@ -743,20 +743,27 @@
     opt = opt || {}; var a = A(), due = open.reduce(function (t, s) { return t + s.left; }, 0);
     a.sheet('<h2>Paiement de ' + a.esc(name) + '</h2><div class="card kpi" style="text-align:center"><div class="t">Reste à payer</div><div class="v warn">' + a.fmt(due) + ' F</div></div>' +
       '<label class="field"><span>Montant reçu (F)</span><input class="input" id="yA" type="number" inputmode="numeric" value="' + (opt.amount ? Math.min(opt.amount, due) : due) + '"></label>' + (opt.note ? '<div class="note">' + a.esc(opt.note) + '</div>' : '') +
-      '<div class="field"><span>Payé par</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="ym" value="' + k + '"' + ((opt.mode ? opt.mode === k : i === 0) ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<div class="field"><span>Payé par</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="ym" value="' + k + '"' + ((opt.mode ? opt.mode === k : i === 0) ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') +
+        '<label class="choice"><input type="radio" name="ym" value="plus"><b>Plusieurs moyens</b></label></div></div><div id="yMulti" hidden></div>' + /* répartir l'argent sur plusieurs moyens */
       '<div data-acct></div>' +
       '<div class="small muted">Le paiement solde d\'abord les factures les plus anciennes.</div><button class="btn full" id="yGo">Enregistrer le paiement</button>',
       function (el, close) {
         var actOf = function (x) { return x.act || SU_ACT_OF(x.items); }, allAgro = open.length && open.every(function (x) { return actOf(x) === 'agro'; });
         if (window.SU_ACCT) window.SU_ACCT.mount(el, (open[0] || {}).site, allAgro ? 'agro' : 'in');
+        /* Plusieurs moyens : on écrit le montant de chaque moyen (Espèces, Wave…) ; chacun devient un paiement. */
+        var MP = null, ymSel = function () { return el.querySelector('input[name=ym]:checked').value; };
+        el.addEventListener('change', function (e) { if (!e.target || e.target.name !== 'ym') return; var on = ymSel() === 'plus'; el.querySelector('#yMulti').hidden = !on; el.querySelector('#yA').closest('.field').hidden = on; if (on && !MP) MP = a.multiPay(el.querySelector('#yMulti'), Math.min(due, Math.round(+el.querySelector('#yA').value || due))); });
         el.querySelector('#yGo').onclick = function () {
-          var amt = Math.round(+el.querySelector('#yA').value || 0), mode = el.querySelector('input[name=ym]:checked').value;
+          var mode = ymSel(), lines = mode === 'plus' ? (MP ? MP.get() : []) : null, amt = lines ? lines.reduce(function (t, l) { return t + l.a; }, 0) : Math.round(+el.querySelector('#yA').value || 0);
           if (!(amt > 0)) return a.toast('Écrivez le montant');
           if (amt > due) return a.toast('Le montant dépasse ce que le client doit (' + a.fmt(due) + ' F)');
-          var b = a.db.batch(), left = amt, acct = window.SU_ACCT ? window.SU_ACCT.read(el) : '', list = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); });
-          list.forEach(function (s) { if (left <= 0) return; var part = Math.min(left, s.left); left -= part; b.set(a.db.collection('payments').doc(), { saleId: s.id, saleNo: s.no, clientKey: key, clientName: name, amount: part, mode: mode, acct: (s.act || SU_ACT_OF(s.items)) === 'agro' ? (window.SU_ACCT ? window.SU_ACCT.auto('agro') : 'acc-map') : (acct || (window.SU_ACCT ? window.SU_ACCT.auto('') : 'acc-sauto')), act: s.act || SU_ACT_OF(s.items), by: a.S.email, byName: a.myName(), at: a.TS() }); });
+          if (!lines) lines = [{ m: mode, a: amt }];
+          var b = a.db.batch(), acct = window.SU_ACCT ? window.SU_ACCT.read(el) : '', list = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); }), lefts = list.map(function (s) { return s.left; });
+          /* Chaque moyen solde d'abord les factures les plus anciennes, puis le moyen suivant continue où le précédent s'est arrêté. */
+          lines.forEach(function (ln) { var left = ln.a, mode = ln.m; list.forEach(function (s, si) { if (left <= 0 || lefts[si] <= 0) return; var part = Math.min(left, lefts[si]); left -= part; lefts[si] -= part; b.set(a.db.collection('payments').doc(), { saleId: s.id, saleNo: s.no, clientKey: key, clientName: name, amount: part, mode: mode, acct: (s.act || SU_ACT_OF(s.items)) === 'agro' ? (window.SU_ACCT ? window.SU_ACCT.auto('agro') : 'acc-map') : (acct || (window.SU_ACCT ? window.SU_ACCT.auto('') : 'acc-sauto')), act: s.act || SU_ACT_OF(s.items), by: a.S.email, byName: a.myName(), at: a.TS() }); }); });
+          var mode = lines.length > 1 ? 'plus' : lines[0].m;
           this.disabled = true;
-          b.commit().then(function () { a.log('argent', a.myName() + ' a encaissé ' + a.fmt(amt) + ' F de ' + name + ' (' + PAY[mode] + ', crédit)'); close(); a.toast('Paiement enregistré'); if (opt.done) opt.done(amt, mode); })
+          b.commit().then(function () { a.log('argent', a.myName() + ' a encaissé ' + a.fmt(amt) + ' F de ' + name + ' (' + (mode === 'plus' ? lines.map(function (l) { return PAY[l.m] + ' ' + a.fmt(l.a) + ' F'; }).join(' + ') : PAY[mode]) + ', crédit)'); close(); a.toast('Paiement enregistré'); if (opt.done) opt.done(amt, mode); })
             .catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });

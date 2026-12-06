@@ -2148,3 +2148,8 @@ button.co-AGRO{border:2px solid var(--vert)!important;color:var(--vert)!importan
 button.co-AGRO.on{background:var(--vert)!important;color:#fff!important}
 button.co-AGRO .co-tx small{display:block;font-size:11px;font-weight:500;opacity:.9}
 .pos-agro #cPick .pk-v,.pos-agro #cSh [data-h=auto]{display:none!important}
+/* Plusieurs moyens de paiement (v547) : une ligne par moyen, qu'on ajoute et qu'on retire. */
+.mp-rows{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}
+.mp-row{display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:center}
+.mp-row .mp-x{color:var(--rouge)}
+.mp-sum{margin-top:6px}
