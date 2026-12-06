@@ -2185,3 +2185,10 @@ button.co-AGRO .co-tx small{display:block;font-size:11px;font-weight:500;opacity
   /* La phrase « Chiffres réels… » passe sous le logo, sur toute la largeur. */
   .db-top>.db-logo+div>.muted{clear:both;padding-top:4px}
 }
+
+/* Dépenses : ligne lisible sur téléphone (v598) */
+.list>.item.exp-row{align-items:flex-start}
+.exp-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.exp-amt{white-space:nowrap}
+.exp-note{margin:2px 0;word-break:break-word}
+.exp-act{margin-top:6px;display:flex;justify-content:flex-end}

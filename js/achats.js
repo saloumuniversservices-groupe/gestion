@@ -902,11 +902,15 @@
   // ---------- Dépenses ----------
   var expAct = 'tout';
   function myAct() { var a = A(); return a.can(['atelier']) && !a.can(['agro']) ? 'auto' : a.can(['agro']) && !a.can(['atelier']) ? 'agro' : ''; }
+  /* Date et mois écrits en français, quelle que soit la langue du téléphone. */
+  var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  function dFr(d) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : (d || ''); }
+  function moisOpts(cur) { var y = +cur.slice(0, 4), mo = +cur.slice(5, 7) - 1, h = ''; for (var i = 0; i < 36; i++) { var v = y + '-' + ('0' + (mo + 1)).slice(-2); h += '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + MOIS[mo].charAt(0).toUpperCase() + MOIS[mo].slice(1) + ' ' + y + '</option>'; if (--mo < 0) { mo = 11; y--; } } return h; }
   window.SU_VIEWS.depenses = function () {
     var a = A(), esc = a.esc, month = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()).slice(0, 7);
     a.shell('depenses', '<div class="stack"><div class="head"><div><h1>Dépenses</h1><div class="muted">Loyer, carburant, électricité… avec la photo du reçu. Les salaires sont dans la rubrique Salaires.</div></div>' + (canExp() ? '<button class="btn" id="eN">' + 'Nouvelle dépense</button>' : '') + '</div>' +
       '<div class="chips" id="eA">' + [['tout', 'Toutes']].concat(Object.keys(SU_ACTS).map(function (k) { return [k, SU_ACTS[k]]; })).map(function (c) { return '<button class="chip' + (expAct === c[0] ? ' on' : '') + '" data-a="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
-      '<label class="row small muted">Mois : <input class="input sm-input" type="month" id="eM" value="' + month + '"></label>' +
+      '<label class="row small muted">Mois : <select class="input sm-input" id="eM">' + moisOpts(month) + '</select></label>' +
       '<div class="grid4" id="eK"></div><div class="card list" id="eL"><div class="empty">Chargement…</div></div></div>');
     var all = [];
     var draw = function () {
@@ -919,9 +923,13 @@
         (expAct === 'tout' ? Object.keys(SU_ACTS).map(function (k) { return '<div class="card kpi"><div class="t">' + esc(SU_ACTS[k]) + '</div><div class="v">' + a.fmt(byAct[k] || 0) + ' F</div></div>'; }).join('') : top.map(function (k) { return '<div class="card kpi"><div class="t">' + esc(EXP[k] || k) + '</div><div class="v">' + a.fmt(by[k]) + ' F</div></div>'; }).join(''));
       var rows = all.filter(function (x) { return String(x.date || '').slice(0, 7) === m && inAct(x); });
       document.getElementById('eL').innerHTML = rows.length ? rows.map(function (x) {
-        return '<div class="item' + (x.status === 'annulee' ? ' alert' : '') + '">' + (x.photo ? '<a href="' + esc(x.photo) + '" target="_blank" rel="noopener"><img class="thumb" src="' + esc(x.photo) + '" alt="Reçu" style="width:40px;height:40px"></a>' : '<span class="thumb ph" style="width:40px;height:40px">' + a.I.doc + '</span>') +
-          '<div class="grow"><b>' + esc(EXP[x.cat] || x.cat) + '</b> · ' + esc(x.date) + '<div class="small muted ellipsis">' + esc(SU_ACTS[x.act || 'commun']) + ' · ' + esc(x.note || '') + ' · ' + esc(PAY[x.mode] || x.mode) + ' · ' + esc(x.byName || x.by) + (x.status === 'annulee' ? ' · annulée : ' + esc(x.cancelReason || '') : '') + '</div>' + a.filesHTML(x.files) + '</div><b>' + a.fmt(x.amount) + ' F</b>' +
-          (a.S.owner && x.status !== 'annulee' ? '<button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button>' : '') + '</div>';
+        /* Ligne lisible sur téléphone (demande du propriétaire, 06/12/2026) : catégorie et montant en haut, le détail écrit en entier, puis date, activité, moyen et qui ; « Annuler » en bas. */
+        var off = x.status === 'annulee';
+        return '<div class="item exp-row' + (off ? ' alert' : '') + '">' + (x.photo ? '<a href="' + esc(x.photo) + '" target="_blank" rel="noopener"><img class="thumb" src="' + esc(x.photo) + '" alt="Reçu" style="width:40px;height:40px"></a>' : '<span class="thumb ph" style="width:40px;height:40px">' + a.I.doc + '</span>') +
+          '<div class="grow"><div class="exp-top"><b>' + esc(EXP[x.cat] || x.cat) + '</b><b class="exp-amt">' + a.fmt(x.amount) + ' F</b></div>' +
+          (x.note ? '<div class="exp-note">' + esc(x.note) + '</div>' : '') +
+          '<div class="small muted">' + esc(dFr(x.date)) + ' · ' + esc(SU_ACTS[x.act || 'commun']) + ' · ' + esc(PAY[x.mode] || x.mode) + ' · ' + esc(x.byName || x.by) + (off ? ' · annulée : ' + esc(x.cancelReason || '') : '') + '</div>' + a.filesHTML(x.files) +
+          (a.S.owner && !off ? '<div class="exp-act"><button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button></div>' : '') + '</div></div>';
       }).join('') : '<div class="empty">Aucune dépense ce mois-ci.</div>';
       document.querySelectorAll('#eL [data-x]').forEach(function (b) { b.onclick = function () {
         a.sheet('<h2>Annuler la dépense</h2><label class="field"><span>Motif</span><input class="input" id="zW" maxlength="120"></label><button class="btn danger full" id="zGo">Annuler la dépense</button>', function (el, close) {
@@ -946,7 +954,7 @@
         /* Catégories ajoutées par le gérant (demande du propriétaire, 06/12/2026) : gardées dans settings/options.expCats ; la dépense garde le nom. */
         ((window.SU_OPTS || {}).expCats || []).map(function (n) { return '<option value="' + a.esc(n) + '">' + a.esc(n) + '</option>'; }).join('') + '</select></label>' +
         (a.S.manager ? '<div id="xNcW" class="row" style="gap:6px;margin:-4px 0 8px" hidden><input class="input grow" id="xNc" maxlength="60" placeholder="Nom de la catégorie, ex. Gardiennage"><button type="button" class="btn sm" id="xNcOk">Ajouter</button></div><button type="button" class="btn sm ghost" id="xNcB" style="margin:-4px 0 8px">Nouvelle catégorie</button>' : '') + '<div class="small muted" style="margin:-4px 0 8px">Les salaires et les avances se notent dans la rubrique Paie.</div>' +
-      '<div class="grid2f"><label class="field"><span>Montant (F)</span><input class="input" id="xA" type="number" inputmode="numeric" min="0"></label><label class="field"><span>Date</span><input class="input" id="xD" type="date" value="' + today + '"></label></div>' +
+      '<div class="grid2f"><label class="field"><span>Montant (F)</span><input class="input" id="xA" type="number" inputmode="numeric" min="0"></label><label class="field"><span>Date</span><input class="input" id="xD" type="date" value="' + today + '"><small class="muted" id="xDf"></small></label></div>' +
       '<div class="field"><span>Payé par</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="xm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<div data-acct></div>' +
       '<label class="field"><span>Détail</span><input class="input" id="xN" maxlength="160" placeholder="ex. Gasoil camion, facture Senelec novembre"></label>' +
@@ -955,6 +963,8 @@
       '<button class="btn full" id="xGo">Enregistrer</button>',
       function (el, close) {
         if (window.SU_ACCT) window.SU_ACCT.mount(el, ''); AT = a.attach(el.querySelector('#xAtt'), 'depenses');
+        /* La date écrite en français sous la case (le téléphone peut l'afficher à l'anglaise : 12/06 pour le 6 décembre). */
+        var xD = el.querySelector('#xD'), xDf = function () { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(xD.value); el.querySelector('#xDf').textContent = m ? 'Le ' + (+m[3]) + ' ' + MOIS[+m[2] - 1] + ' ' + m[1] : ''; }; xD.addEventListener('change', xDf); xD.addEventListener('input', xDf); xDf();
         var nb = el.querySelector('#xNcB'); if (nb) {
           nb.onclick = function () { el.querySelector('#xNcW').hidden = false; nb.hidden = true; el.querySelector('#xNc').focus(); };
           el.querySelector('#xNcOk').onclick = function () {
