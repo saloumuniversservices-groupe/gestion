@@ -1096,6 +1096,7 @@ async function waRoutes(req, env, url, origin) {
       /* Essai de la voix (propriétaires) : fabrique un vocal, puis le réécoute avec Scribe. Rien n'est envoyé à personne. */
       if (!env.ELEVEN_KEY) return out({ cle: false }, 200, origin);
       EL_CACHE = null; const C = await elSetup(env), lang = b.lang === 'wo' ? 'wo' : 'fr', dbg = {};
+      if (b.media) { const f = /^[A-Za-z0-9_-]{4,80}$/.test(String(b.media)) && await aiFetchMedia(env, String(b.media)); return out(f ? { entendu: await elHear(env, f.buf, f.mime) } : { error: 'vocal introuvable' }, 200, origin); }
       if (req.method !== 'POST' || !b.text) return out({ cle: true, voix: C.voice, modeles: C.models }, 200, origin);
       const mp3 = await elSay(env, String(b.text).slice(0, 600), lang, dbg);
       if (!mp3) return out({ cle: true, voix: C.voice, modeles: C.models.map(m => m.id), error: dbg.err || 'pas de voix' }, 200, origin);
@@ -2129,14 +2130,18 @@ const EL = 'https://api.elevenlabs.io/v1';
 let EL_CACHE = null;
 async function elHear(env, buf, mime) {
   if (!env.ELEVEN_KEY) return null;
+  /* Scribe devine la langue ; il prend souvent le wolof pour de l'arabe (texte en lettres arabes) : on réécoute alors en wolof. */
+  const run = async (model, code) => {
+    const fd = new FormData(); fd.append('model_id', model); fd.append('tag_audio_events', 'false'); if (code) fd.append('language_code', code); fd.append('file', new Blob([buf], { type: mime || 'audio/ogg' }), 'vocal.ogg');
+    const r = await fetch(EL + '/speech-to-text', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY }, body: fd });
+    if (r.status === 400 || r.status === 422 || r.status === 404) return 'suivant';
+    if (!r.ok) return null; const j = await r.json().catch(() => ({})); return { text: String(j.text || '').trim(), code: String(j.language_code || '') };
+  };
   for (const model of ['scribe_v3', 'scribe_v2', 'scribe_v1']) {
     try {
-      const fd = new FormData(); fd.append('model_id', model); fd.append('tag_audio_events', 'false'); fd.append('file', new Blob([buf], { type: mime || 'audio/ogg' }), 'vocal.ogg');
-      const r = await fetch(EL + '/speech-to-text', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY }, body: fd });
-      if (r.status === 400 || r.status === 422 || r.status === 404) continue; /* ce modèle n'existe pas (ou plus) : on essaie le suivant */
-      if (!r.ok) return null;
-      const j = await r.json().catch(() => ({})); const text = String(j.text || '').trim(); if (!text) return null;
-      return { text: text.slice(0, 3000), lang: /^wo/i.test(String(j.language_code || '')) || elWolof(text) ? 'wo' : 'fr' };
+      let R = await run(model); if (R === 'suivant') continue; if (!R || !R.text) return null;
+      if (/[\u0600-\u06FF]/.test(R.text) || /^ar/i.test(R.code)) { const W = await run(model, 'wol'); if (W && W !== 'suivant' && W.text) R = { text: W.text, code: 'wol' }; }
+      return { text: R.text.slice(0, 3000), lang: /^wo/i.test(R.code) || elWolof(R.text) ? 'wo' : 'fr' };
     } catch (e) { return null; }
   }
   return null;
