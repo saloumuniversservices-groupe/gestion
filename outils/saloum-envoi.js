@@ -976,6 +976,29 @@ async function waRoutes(req, env, url, origin) {
   }
   /* L'équipe fait prévenir un client depuis le numéro de l'entreprise : « véhicule prêt », ou un document (facture, devis, relevé).
      Elle ne choisit pas le texte. Si Meta n'a pas encore accepté le message, la demande attend chez le gérant (Messages WhatsApp). */
+  /* Lire un reçu (demande du propriétaire, 06/12/2026) : photo ou PDF d'un reçu → montant, date, catégorie, détail, moyen de paiement.
+     Rien n'est écrit ici : le logiciel remplit « Nouvelle dépense » et l'enregistre lui-même si la lecture est sûre. */
+  if (req.method === 'POST' && url.pathname === '/wa/recu') {
+    if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
+    const b = await req.json().catch(() => ({})), t = String(b.type || ''), d = String(b.data || '');
+    if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(t) || !d || d.length > 15e6) return out({ error: 'fichier' }, 400, origin);
+    const cats = (b.cats || []).slice(0, 80).map(c => '- ' + String(c.k || '').slice(0, 60) + ' : ' + String(c.n || '').slice(0, 60)).join('\n');
+    const src = { type: 'base64', media_type: t, data: d }, part = t === 'application/pdf' ? { type: 'document', source: src } : { type: 'image', source: src };
+    const tool = { name: 'depense', description: 'Ce que dit le reçu.', input_schema: { type: 'object', properties: {
+      lisible: { type: 'boolean', description: 'false si ce n\'est pas un reçu, une facture ou un bon, ou s\'il est illisible' },
+      montant: { type: 'number', description: 'Total payé, en francs CFA (nombre entier, sans espace). 0 si introuvable.' },
+      date: { type: 'string', description: 'Date du reçu, AAAA-MM-JJ (les reçus du Sénégal écrivent le jour avant le mois). Vide si absente.' },
+      categorie: { type: 'string', description: 'La clé de la catégorie qui convient le mieux, prise dans la liste.' },
+      detail: { type: 'string', description: 'Ce qui a été acheté ou payé, court et clair, en français (ex. « Pelle et 2 râteaux · Quincaillerie Diop »), 90 caractères au plus.' },
+      mode: { type: 'string', enum: ['especes', 'wave', 'om', 'virement', ''], description: 'Seulement si le reçu le dit (Wave, Orange Money, virement, espèces).' },
+      sur: { type: 'boolean', description: 'true seulement si le total et la date se lisent sans aucun doute.' } }, required: ['lisible', 'montant', 'sur'] } };
+    const sys = 'Tu lis des reçus, factures et bons d\'achat de Saloum Univers Services Groupe (Sénégal : garage BMW Saloum Automobile, champs et poissons Saloum Agro). Les montants sont en francs CFA. Lis le TOTAL réellement payé (pas un sous-total ni un prix unitaire). N\'invente rien : ce qui ne se lit pas reste vide et sur = false.\nCATÉGORIES (clé : nom) :\n' + cats;
+    let r; try { r = await aiCall(Object.assign({}, env, { FAST: true }), { max_tokens: 700, system: sys, messages: [{ role: 'user', content: [part, { type: 'text', text: 'Lis ce reçu et remplis la fiche « depense ».' }] }], tools: [tool], tool_choice: { type: 'tool', name: 'depense' } }, { force: 'depense' }); }
+    catch (e) { return out({ error: 'lecture impossible' }, 502, origin); }
+    const u = ((r && r.j && r.j.content) || []).find(c => c.type === 'tool_use' && c.name === 'depense');
+    if (!u) return out({ error: 'lecture impossible' }, 502, origin);
+    return out({ ok: true, r: u.input }, 200, origin);
+  }
   if (req.method === 'POST' && url.pathname === '/wa/notify') {
     if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
     if (!env.WA_TOKEN) return out({ error: 'non configuré' }, 503, origin);

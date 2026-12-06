@@ -298,7 +298,7 @@ Un commit = une version.
   quoi (Véhicule, Terrain, Marchandise, Autre), lequel (obligatoire, `SU.mpBad()`), et sa valeur. Choix « Échange » à la caisse (gérant, comptable), à la facture
   de réparation, à la vente de services et au paiement d'une dette. Il devient un paiement `mode: 'echange'` avec `detail` (et `d` dans `split`).
   Ce n'est pas de l'argent : `caisses.js` le met à part (« Biens reçus en échange », `GOODS`), la comptabilité le passe au compte 4718 (à classer).
-- **Dépenses** (demande du propriétaire, 06/12/2026, `expenseSheet()` dans `js/achats.js`) : le gérant ajoute ses propres catégories (« Nouvelle catégorie »,
+- **Dépenses** (demande du propriétaire, 06/12/2026, `expenseSheet()` dans `js/achats.js`) : **Lire un reçu** (touche en haut de Nouvelle dépense) : photo prise ou choisie, ou PDF → joint à la dépense (`SU.attach().add()`) et lu par le relais (`/wa/recu`, Sonnet, rien n'est écrit par le relais) : montant, date, catégorie (liste du logiciel), détail, moyen de paiement ; si la lecture est sûre (`sur`), la dépense s'enregistre toute seule, sinon on vérifie puis « Enregistrer ». le gérant ajoute ses propres catégories (« Nouvelle catégorie »,
   `settings/options.expCats`, la dépense garde le nom comme `cat`). Catégorie « Dépense quotidienne » (`quotidien`). Activités (`SU_ACTS` dans `config.js`) : Saloum Automobile (`auto`),
   Saloum Univers Services Groupe (`suns`), Saloum Agro (`agro`, frais de Notre production) et Commun. Les règles Firestore ne limitent pas `act` ni `cat`.
 - **Main d'œuvre modifiable** (demande du propriétaire, 06/12/2026) : « Modifier la facture » (`factedit.js`) sépare les pièces et la main d'œuvre

@@ -949,6 +949,8 @@
     var a = A(), today = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()), photo = '', AT = null;
     var act0 = o.agro ? 'agro' : expAct !== 'tout' ? expAct : (myAct() || 'auto');
     a.sheet('<h2>Nouvelle dépense</h2>' +
+      /* Lire un reçu (demande du propriétaire, 06/12/2026) : une photo ou un PDF, l'assistant le lit, remplit la fiche et l'enregistre si la lecture est sûre. */
+      '<div class="field"><label class="btn full" id="xRd">Lire un reçu (photo ou PDF)<input type="file" id="xRf" accept="image/*,application/pdf" hidden></label><small class="muted" id="xRs">Prenez le reçu en photo ou choisissez-le : le logiciel le lit, remplit la dépense et l\'enregistre.</small></div>' +
       '<div class="field"><span>Pour quelle activité</span><div class="roles">' + Object.keys(SU_ACTS).filter(function (k) { return !o.agro || k === 'agro'; }).map(function (k) { return '<label class="choice"><input type="radio" name="xa" value="' + k + '"' + (k === act0 ? ' checked' : '') + '><b>' + SU_ACTS[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<label class="field"><span>Catégorie</span><select class="input" id="xC">' + Object.keys(EXP).filter(function (k) { return k !== 'salaires'; }).map(function (k) { return '<option value="' + k + '">' + EXP[k] + '</option>'; }).join('') +
         /* Catégories ajoutées par le gérant (demande du propriétaire, 06/12/2026) : gardées dans settings/options.expCats ; la dépense garde le nom. */
@@ -977,6 +979,33 @@
             }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
           };
         }
+        el.querySelector('#xRf').onchange = function () {
+          var f = this.files[0], st = el.querySelector('#xRs'), lab = el.querySelector('#xRd'); this.value = ''; if (!f) return;
+          var pdf = f.type === 'application/pdf'; if (!pdf && !/^image\//.test(f.type)) return a.toast('Seulement une photo ou un PDF');
+          if (pdf && f.size > 10e6) return a.toast('PDF trop lourd (10 Mo au plus)');
+          var say = function (t) { st.textContent = t; }; lab.classList.add('disabled'); say('Lecture du reçu…');
+          var blobP = pdf ? Promise.resolve(f) : new Promise(function (ok, ko) { var img = new Image(), url = URL.createObjectURL(f);
+            img.onload = function () { var k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(function (b) { b ? ok(b) : ko('photo'); }, 'image/jpeg', 0.8); };
+            img.onerror = function () { ko('photo'); }; img.src = url; });
+          blobP.then(function (blob) {
+            var type = pdf ? 'application/pdf' : 'image/jpeg';
+            var up = AT ? AT.add(blob, type, f.name || (pdf ? 'reçu.pdf' : 'reçu.jpg')) : Promise.resolve();
+            var b64 = new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { ok(String(fr.result).split(',')[1] || ''); }; fr.readAsDataURL(blob); });
+            var cats = [].map.call(el.querySelector('#xC').options, function (op) { return { k: op.value, n: op.text }; });
+            var rd = b64.then(function (d) { return window.SU_CLIENTS.waCall('/wa/recu', { type: type, data: d, cats: cats }); });
+            return Promise.all([rd, up]).then(function (res) {
+              var r = (res[0] || {}).r || {}; lab.classList.remove('disabled');
+              if (!r.lisible) return say('Je n\'arrive pas à lire ce reçu. Le reçu est joint : remplissez la dépense à la main.');
+              var amt = Math.round(+r.montant || 0); if (amt > 0) el.querySelector('#xA').value = amt;
+              if (/^\d{4}-\d{2}-\d{2}$/.test(r.date || '') && r.date <= today) { var xd = el.querySelector('#xD'); xd.value = r.date; xd.dispatchEvent(new Event('change')); }
+              var sel = el.querySelector('#xC'); if (r.categorie && [].some.call(sel.options, function (op) { return op.value === r.categorie; })) sel.value = r.categorie;
+              var nt = el.querySelector('#xN'); if (r.detail && !nt.value.trim()) nt.value = String(r.detail).slice(0, 160);
+              var md = r.mode && el.querySelector('input[name=xm][value="' + r.mode + '"]'); if (md) md.checked = true;
+              if (r.sur && amt > 0) { say('Reçu lu : ' + a.fmt(amt) + ' F. Enregistrement…'); el.querySelector('#xGo').click(); }
+              else say('Reçu lu en partie : vérifiez le montant et la date, puis touchez « Enregistrer ».');
+            });
+          }).catch(function (e) { lab.classList.remove('disabled'); say('Lecture impossible (' + ((e && (e.error || e.status)) || e || 'réseau') + '). Remplissez la dépense à la main.'); });
+        };
         el.querySelector('#xF').onchange = function () {
           var f = this.files[0]; if (!f) return; var img = new Image(), url = URL.createObjectURL(f);
           img.onload = function () { var k = Math.min(1, 900 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); photo = c.toDataURL('image/jpeg', 0.6); URL.revokeObjectURL(url); el.querySelector('#xPh').innerHTML = '<img src="' + photo + '" alt="Reçu" style="width:56px;height:56px;object-fit:cover;border-radius:8px">'; };
@@ -988,7 +1017,7 @@
           if (AT && AT.busy()) return a.toast('Attendez la fin de l\'envoi des pièces jointes');
           btn.disabled = true;
           a.db.collection('expenses').add({ files: AT ? AT.get() : [], cat: cat, act: el.querySelector('input[name=xa]:checked').value, amount: amt, date: el.querySelector('#xD').value || today, mode: el.querySelector('input[name=xm]:checked').value, note: el.querySelector('#xN').value.trim(), photo: photo, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', status: 'ok', by: a.S.email, byName: a.myName(), at: a.TS() })
-            .then(function () { a.log('argent', a.myName() + ' a noté une dépense (' + SU_ACTS[el.querySelector('input[name=xa]:checked').value] + ') : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F'); close(); a.toast('Dépense enregistrée'); })
+            .then(function () { a.log('argent', a.myName() + ' a noté une dépense (' + SU_ACTS[el.querySelector('input[name=xa]:checked').value] + ') : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F'); close(); a.toast('Dépense enregistrée : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F'); })
             .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });

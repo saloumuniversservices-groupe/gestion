@@ -118,7 +118,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '599'; window.SU_V = APP_V;
+  var APP_V = '600'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1776,7 +1776,7 @@
       this.value = '';
     };
     paint();
-    return { get: function () { return L.slice(); }, busy: function () { return busy > 0; } };
+    return { get: function () { return L.slice(); }, busy: function () { return busy > 0; }, add: function (blob, type, name) { return put(blob, type, name); } };
   }
   function filesHTML(l) { return (l || []).length ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">' + l.map(function (f) { return '<a class="btn sm ghost" href="' + esc(f.u) + '" target="_blank" rel="noopener">' + (f.t === 'img' ? 'Photo' : 'PDF') + ' · ' + esc(String(f.n || '').slice(0, 24)) + '</a>'; }).join('') + '</div>' : ''; }
   function mpBad(L) { var b = (L || []).filter(function (l) { return l.m === 'echange' && !l.ok; })[0]; (L || []).forEach(function (l) { delete l.ok; }); return b ? 'Échange : écrivez quel ' + (b.d.split(' :')[0] === 'Terrain' ? 'terrain' : 'bien') + ' le client donne (marque et plaque, lieu du terrain…)' : ''; }
