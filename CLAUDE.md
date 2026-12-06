@@ -42,6 +42,8 @@
 - **Tous les messages envoyés s'affichent dans Messages** (demande du propriétaire, 06/12/2026) : chaque envoi du relais (réponses, rappels, rendez-vous,
   assistant, message « tache_attente » à Mandiaye) passe par `waNote()` dans `outils/saloum-envoi.js`, **même refusé par Meta** (`fail` : le texte de l'erreur,
   numéro `x-…` donné par `waNote()`). `sort()` de `js/wamsg.js` l'affiche alors comme un échec. Un nouvel envoi doit toujours appeler `waNote()`.
+  Toutes les réponses des clients aussi : `msgText()` du relais lit chaque genre de message (texte, légende, touche de réponse rapide d'un modèle,
+  choix d'une liste, réaction, position, contact…) ; les réponses par touche vont aussi à l'assistant. `TYPN` dans `wamsg.js` nomme les anciens messages sans texte.
 - **Messages WhatsApp : un seul mode d'utilisation, celui du téléphone** (demande du propriétaire, 05/12/2026), dans `js/wamsg.js` :
   une seule colonne (la liste, puis la discussion qui glisse), en-têtes fins, loupe, menu ⋮, PDF qui s'ouvre à l'intérieur.
   Sur téléphone il prend tout l'écran. Sur grand écran (1100 px et plus) c'est une colonne étroite à droite (`#waDockBox`, hors de la page) :

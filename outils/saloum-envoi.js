@@ -169,6 +169,22 @@ async function sigNote(env, ok) {
     await env.MEDIA.put('wa-log/_signature.json', JSON.stringify(c), { httpMetadata: { contentType: 'application/json' } });
   } catch (e) {}
 }
+/* Le texte d'un message reçu, quel que soit son genre (demande du propriétaire, 06/12/2026 : toutes les réponses des clients s'affichent dans Messages) :
+   texte, légende d'une photo, vidéo ou document, touche de réponse rapide d'un modèle (« Oui », « OK »…), choix dans une liste, réaction, position, contact. */
+function msgText(m) {
+  const t = v => String(v || '').slice(0, 1000);
+  if (m.text) return t(m.text.body);
+  const md = m.image || m.video || m.document; if (md && (md.caption || md.filename)) return t(md.caption || md.filename);
+  if (m.button) return t(m.button.text || m.button.payload);
+  if (m.interactive) { const r = m.interactive.button_reply || m.interactive.list_reply || m.interactive.nfm_reply || {}; return t(r.title || r.body || r.description || 'Réponse'); }
+  if (m.reaction) return m.reaction.emoji ? 'Réaction ' + m.reaction.emoji : 'Réaction retirée';
+  if (m.location) { const l = m.location; return t('Position : ' + [l.name, l.address].filter(Boolean).join(', ') + (l.latitude != null ? ' (' + l.latitude + ', ' + l.longitude + ')' : '')); }
+  if (m.contacts) return t('Contact : ' + m.contacts.map(c => [((c.name || {}).formatted_name), ((c.phones || [])[0] || {}).phone].filter(Boolean).join(' ')).join(' ; '));
+  if (m.type === 'sticker') return 'Autocollant';
+  if (m.type === 'order') return 'Commande envoyée depuis le catalogue';
+  if (m.type === 'unsupported' || m.type === 'unknown') return 'Message que WhatsApp ne transmet pas';
+  return undefined;
+}
 async function waHook(req, env, url, ctx) {
   const key = await hookKey(env);
   if (!env.WA_TOKEN || url.pathname !== '/wa/hook/' + key) return new Response('introuvable', { status: 404 });
@@ -190,9 +206,9 @@ async function waHook(req, env, url, ctx) {
     (v.statuses || []).forEach(x => ev.push({ k: 'status', id: x.id, to: x.recipient_id, status: x.status, t: +x.timestamp || 0, err: (x.errors || []).map(y => ({ code: y.code, title: y.title, msg: y.message, det: y.error_data && y.error_data.details })) }));
     (v.messages || []).forEach(m => {
       const md = m.audio || m.image || m.document || null, mid = md && /^[A-Za-z0-9_-]{4,80}$/.test(String(md.id || '')) ? String(md.id) : '';
-      ev.push({ k: 'msg', id: m.id, from: m.from, t: +m.timestamp || 0, type: m.type, text: (m.text && String(m.text.body || '').slice(0, 1000)) || (m.image && m.image.caption ? String(m.image.caption).slice(0, 1000) : undefined), media: mid || undefined, name: (((v.contacts || [])[0] || {}).profile || {}).name || '' });
+      ev.push({ k: 'msg', id: m.id, from: m.from, t: +m.timestamp || 0, type: m.type, text: msgText(m), media: mid || undefined, name: (((v.contacts || [])[0] || {}).profile || {}).name || '' });
       if (mid && ctx) ctx.waitUntil(saveMedia(env, key, mid));
-      if (ctx && m.from && ['text', 'audio', 'image', 'document', 'video'].indexOf(m.type) >= 0 && v.metadata && v.metadata.phone_number_id) ctx.waitUntil(aiHandle(env, { id: m.id, from: String(m.from), type: m.type, text: m.text ? String(m.text.body || '').slice(0, 1000) : ((m.image || m.document || {}).caption ? String((m.image || m.document).caption).slice(0, 500) : ''), name: (((v.contacts || [])[0] || {}).profile || {}).name || '', media: (m.image || m.document || m.audio || {}).id || '', mime: (m.image || m.document || m.audio || {}).mime_type || '', file: m.document ? String(m.document.filename || '').slice(0, 120) : '' }, String(v.metadata.phone_number_id)));
+      if (ctx && m.from && ['text', 'audio', 'image', 'document', 'video', 'button', 'interactive'].indexOf(m.type) >= 0 && v.metadata && v.metadata.phone_number_id) ctx.waitUntil(aiHandle(env, { id: m.id, from: String(m.from), type: m.type === 'button' || m.type === 'interactive' ? 'text' : m.type, text: m.text || m.button || m.interactive ? String(msgText(m) || '').slice(0, 1000) : ((m.image || m.document || {}).caption ? String((m.image || m.document).caption).slice(0, 500) : ''), name: (((v.contacts || [])[0] || {}).profile || {}).name || '', media: (m.image || m.document || m.audio || {}).id || '', mime: (m.image || m.document || m.audio || {}).mime_type || '', file: m.document ? String(m.document.filename || '').slice(0, 120) : '' }, String(v.metadata.phone_number_id)));
     });
     if (!v.statuses && !v.messages) ev.push({ k: String(c.field || 'autre'), v: JSON.stringify(v).slice(0, 600) });
   }));

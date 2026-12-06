@@ -68,6 +68,8 @@
     return (k === today ? 'aujourd\'hui' : k === yest ? 'hier' : k.slice(8, 10) + '/' + k.slice(5, 7)) + ' ' + t;
   }
   /* Range les rapports : un message par identifiant, avec son état le plus avancé ; et les réponses reçues. */
+  /* Un message reçu sans texte (rangé avant v555) : on dit au moins ce que c'est. Photo, vocal et document gardent leur touche « Voir » / « Écouter ». */
+  var TYPN = { button: 'Réponse rapide', interactive: 'Réponse rapide', reaction: 'Réaction', location: 'Position envoyée', contacts: 'Contact envoyé', sticker: 'Autocollant', video: 'Vidéo', order: 'Commande', unsupported: 'Message que WhatsApp ne transmet pas', unknown: 'Message que WhatsApp ne transmet pas' };
   function sort(items) {
     var out = {}, inc = [], sent = {}, seen = {}, asks = {}, askDone = {};
     (items || []).forEach(function (it) {
@@ -78,7 +80,7 @@
           if (!m.first || ms < m.first) m.first = ms;
           if ((RANK[e.status] || 0) > (RANK[m.status] || 0)) { m.status = e.status; m.t = ms; if (e.status === 'failed') m.err = e.err; }
         } else if (e.k === 'msg' && e.id && !seen[e.id] && String(e.from) !== '16465894168') { /* pas les messages de WhatsApp lui-même */
-          seen[e.id] = 1; inc.push({ from: e.from, name: e.name, text: e.text, type: e.type, media: e.media, t: (e.t ? e.t * 1000 : it.at) || 0 });
+          seen[e.id] = 1; inc.push({ from: e.from, name: e.name, text: e.text || TYPN[e.type] || '', type: e.type, media: e.media, t: (e.t ? e.t * 1000 : it.at) || 0 });
         } else if (e.k === 'ask' && e.id) { asks[e.id] = e;
         } else if (e.k === 'askdone' && e.id) { askDone[e.id] = 1;
         } else if (e.k === 'out' && e.id && !sent[e.id]) {
