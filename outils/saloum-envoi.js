@@ -1098,6 +1098,14 @@ async function waRoutes(req, env, url, origin) {
       if (!env.ELEVEN_KEY) return out({ cle: false }, 200, origin);
       EL_CACHE = null; const C = await elSetup(env), lang = b.lang === 'wo' ? 'wo' : 'fr', dbg = {};
       if (b.deja != null) { const K2 = await aiConv(env, '_voixCompte'); K2.m = new Date().toISOString().slice(0, 7); K2.used = Math.max(0, Math.round(+b.deja || 0)); if (+b.limite > 0) K2.lim = Math.round(+b.limite); await aiSave(env, '_voixCompte', K2); return out({ ok: true, compte: K2 }, 200, origin); }
+      /* Choisir la voix : b.cherche = chercher dans la bibliothèque d'ElevenLabs ; b.choisir = { pub, id, nom } l'ajoute au compte et la garde ; b.voix = essayer une voix. */
+      if (b.cherche != null) { const q = new URLSearchParams({ page_size: '40' }); for (const k of ['search', 'language', 'accent', 'gender', 'age', 'use_cases', 'category']) if (b[k]) q.set(k, String(b[k])); if (b.cherche) q.set('search', String(b.cherche));
+        const r = await fetch(EL + '/shared-voices?' + q, { headers: { 'xi-api-key': env.ELEVEN_KEY } }); const j = r.ok ? await r.json() : { err: r.status + ' ' + (await r.text()).slice(0, 200) };
+        return out({ err: j.err, voix: (j.voices || []).map(v => ({ pub: v.public_owner_id, id: v.voice_id, nom: v.name, genre: v.gender, age: v.age, accent: v.accent, langue: v.language, desc: String(v.description || '').slice(0, 160), usage: v.cloned_by_count, ecoute: v.preview_url, verifie: (v.verified_languages || []).map(x => x.language + '/' + (x.accent || '')).join(',') })) }, 200, origin); }
+      if (b.choisir) { const c = b.choisir; let id = String(c.id || '');
+        if (c.pub) { const r = await fetch(EL + '/voices/add/' + encodeURIComponent(c.pub) + '/' + encodeURIComponent(id), { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ new_name: String(c.nom || 'Voix Saloum').slice(0, 60) }) }); const j = await r.json().catch(() => ({})); if (!r.ok && !/already/i.test(JSON.stringify(j))) return out({ error: r.status + ' ' + JSON.stringify(j).slice(0, 300) }, 200, origin); if (j.voice_id) id = j.voice_id; }
+        await aiSave(env, '_voix', { id, nom: String(c.nom || ''), at: Date.now() }); EL_CACHE = null; return out({ ok: true, voix: id }, 200, origin); }
+      if (b.voix) dbg.voice = String(b.voix);
       if (b.media) { const f = /^[A-Za-z0-9_-]{4,80}$/.test(String(b.media)) && await aiFetchMedia(env, String(b.media)); return out(f ? { entendu: await elHear(env, f.buf, f.mime) } : { error: 'vocal introuvable' }, 200, origin); }
       if (req.method !== 'POST' || !b.text) return out({ cle: true, voix: C.voice, credit: await elCredit(env), compte: await aiConv(env, '_voixCompte'), limite: +env.ELEVEN_LIMIT || 0, modeles: C.models.map(m => m.id) }, 200, origin);
       const mp3 = await elSay(env, String(b.text).slice(0, 600), lang, dbg);
@@ -2146,10 +2154,15 @@ async function elHear(env, buf, mime) {
     if (r.status === 400 || r.status === 422 || r.status === 404) return 'suivant';
     if (!r.ok) return null; const j = await r.json().catch(() => ({})); return { text: String(j.text || '').trim(), code: String(j.language_code || '') };
   };
+  let cleaned = false;
   for (const model of ['scribe_v3', 'scribe_v2', 'scribe_v1']) {
     try {
-      let R = await run(model); if (R === 'suivant') continue; if (!R || !R.text) return null;
-      if (/[\u0600-\u06FF]/.test(R.text) || /^ar/i.test(R.code)) for (const c of ['wol', 'wo']) { const W = await run(model, c); if (W && W !== 'suivant' && W.text && !/[\u0600-\u06FF]/.test(W.text)) { R = { text: W.text, code: 'wol' }; break; } }
+      let R = await run(model); if (R === 'suivant') continue;
+      const arab = X => /[\u0600-\u06FF]/.test(X.text) || /^ar/i.test(X.code), fixAr = async X => { if (X && X.text && arab(X)) for (const c of ['wol', 'wo']) { const W = await run(model, c); if (W && W !== 'suivant' && W.text && !/[\u0600-\u06FF]/.test(W.text)) return { text: W.text, code: 'wol' }; } return X; };
+      R = await fixAr(R);
+      /* Vocal pas compris (rien, 1 ou 2 mots, ou encore en lettres arabes) : on enlève le bruit (Isolation audio d'ElevenLabs) et on réécoute. Seulement dans ce cas : ça coûte du crédit. */
+      if (!cleaned && (!R || !R.text || R.text.split(/\s+/).length < 3 || arab(R))) { cleaned = true; const c2 = await elClean(env, buf, mime); if (c2) { buf = c2; mime = 'audio/mpeg'; const R2 = await fixAr(await run(model)); if (R2 && R2 !== 'suivant' && R2.text && (!R || !R.text || R2.text.length > R.text.length || arab(R))) R = R2; } }
+      if (!R || !R.text) return null;
       const lang = /^wo/i.test(R.code) || elWolof(R.text) ? 'wo' : 'fr'; let alt = '';
       /* Deuxième écoute dans l'autre langue (wolof ↔ français) : avec du bruit ou une voix pas claire, l'assistant compare les deux et retrouve le sens. */
       try { const A = await run(model, lang === 'wo' ? 'fra' : 'wol'); if (A && A !== 'suivant' && A.text && !/[\u0600-\u06FF]/.test(A.text) && A.text.toLowerCase() !== R.text.toLowerCase()) alt = A.text.slice(0, 1500); } catch (e) {}
@@ -2158,11 +2171,19 @@ async function elHear(env, buf, mime) {
   }
   return null;
 }
+/* Isolation audio (ElevenLabs) : enlève le bruit autour de la voix. Environ 1 000 crédits par minute de vocal (compté dans _voixCompte). */
+async function elClean(env, buf, mime) {
+  try { const fd = new FormData(); fd.append('audio', new Blob([buf], { type: mime || 'audio/ogg' }), 'vocal.ogg');
+    const r = await fetch(EL + '/audio-isolation', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY }, body: fd }); if (!r.ok) return null;
+    const out = new Uint8Array(await r.arrayBuffer()); try { await elCount(env, Math.ceil((buf.byteLength || buf.length || 0) / 2000 / 60 * 1000)); } catch (e) {} return out.length > 1000 ? out : null; } catch (e) { return null; }
+}
 /* Wolof reconnu aussi par ses mots (Scribe le prend parfois pour du français). */
 function elWolof(t) { const w = String(t).toLowerCase(); if (/[ñë]/.test(w) && !/noël/.test(w)) return true; return (w.match(/\b(dama|dafa|dañu|dañoo|nanu|naka|nanga|ndax|waaw|déedéet|deedeet|jërëjëf|jerejef|lan|lu|ci|bi|yi|ak|tey|léegi|leegi|ma|mu|nu|ñu|yow|man|moo|bëgg|begg|jaay|fey|xaalis|kiliyaan|ba)\b/g) || []).length >= 4; }
 async function elSetup(env) {
   if (EL_CACHE && Date.now() - EL_CACHE.at < 6 * 3600e3) return EL_CACHE;
   const h = { 'xi-api-key': env.ELEVEN_KEY }, C = { at: Date.now(), models: [], voice: env.ELEVEN_VOICE || '' };
+  /* Voix choisie depuis /wa/setup/voix (voix sénégalaise de la bibliothèque ElevenLabs), gardée dans ai/conv/_voix. */
+  if (!C.voice) { try { C.voice = (await aiConv(env, '_voix')).id || ''; } catch (e) {} }
   try { const r = await fetch(EL + '/models', { headers: h }); const l = r.ok ? await r.json() : []; C.models = (Array.isArray(l) ? l : []).filter(m => m.can_do_text_to_speech !== false).map(m => ({ id: m.model_id, langs: (m.languages || []).map(x => String(x.language_id || '').toLowerCase()) })); } catch (e) {}
   if (!C.voice) { try { const r = await fetch(EL + '/voices', { headers: h }); const j = r.ok ? await r.json() : {}; const v = (j.voices || [])[0]; if (v) C.voice = v.voice_id; } catch (e) {} }
   EL_CACHE = C; return C;
@@ -2185,14 +2206,14 @@ function elSpeak(t) {
 /* Le texte de la réponse devient un vocal (mp3). null : pas de voix possible (pas de clé, ou aucun modèle ne parle cette langue). */
 async function elSay(env, text, lang, dbg) {
   if (!env.ELEVEN_KEY) return null;
-  const C = await elSetup(env); if (!C.voice) return null;
+  const C = await elSetup(env), VOICE = (dbg && dbg.voice) || C.voice; if (!VOICE) return null;
   const rank = id => /v4/.test(id) ? 0 : /v3/.test(id) ? 1 : /multilingual/.test(id) ? 2 : 3, speaks = m => !m.langs.length || m.langs.some(x => x === lang || x.startsWith(lang + '-') || (lang === 'wo' && x === 'wol') || (lang === 'fr' && x === 'fra'));
   const model = env.ELEVEN_MODEL || ((C.models.filter(speaks).sort((a, b) => rank(a.id) - rank(b.id))[0]) || {}).id; if (dbg) dbg.model = model; if (!model) return null;
   let t = aiClean(text).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').replace(/https?:\/\/\S+/g, '').replace(/[•*_]/g, ' ').replace(/\s+\n/g, '\n').trim();
   t = elSpeak(t);
   if (t.length > 1400) { const k = t.slice(0, 1400), cut = Math.max(k.lastIndexOf('. '), k.lastIndexOf('\n')); t = (cut > 600 ? k.slice(0, cut + 1) : k) + ' La suite est écrite juste en dessous.'; }
   const body = { text: t, model_id: model, voice_settings: { stability: 0.35, similarity_boost: 0.8, style: 0.35, use_speaker_boost: true } }; if (!/multilingual_v2/.test(model)) body.language_code = lang;
-  try { const tts = b => fetch(EL + '/text-to-speech/' + encodeURIComponent(C.voice) + '?output_format=mp3_44100_64', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+  try { const tts = b => fetch(EL + '/text-to-speech/' + encodeURIComponent(VOICE) + '?output_format=mp3_44100_64', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
     let r = await tts(body); if (r.status === 400 || r.status === 422) { delete body.voice_settings; r = await tts(body); } /* réglages refusés par ce modèle : voix par défaut */ if (!r.ok) { if (dbg) dbg.err = r.status + ' ' + (await r.text().catch(() => '')).slice(0, 300); return null; } try { await elCount(env, body.text.length); } catch (e) {} return await r.arrayBuffer(); } catch (e) { if (dbg) dbg.err = String(e).slice(0, 200); return null; }
 }
 /* Compteur de la voix tenu par le relais (quand la clé ne permet pas de lire le solde) : caractères lus ce mois-ci. */
