@@ -684,7 +684,7 @@
       var st = stOf(r), s = sums(r), open = ACTIVE.indexOf(st) >= 0, M = money(), W = canWork() || M, CO = companies()[r.company || 'SA'] || companies().SA;
       var P = partsOf(r), L = laborOf(r), d = r.dateIn || (r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 10) : '');
       var line = function (x, kind) {
-        return '<tr' + (open && W ? ' data-ln="' + kind + ':' + esc(x.k) + '" class="at-click"' : '') + '><td><b>' + esc(x.name) + '</b><div class="small muted">' + esc([x.ref ? 'Réf. ' + x.ref : '', x.cat || '', x.serial ? 'N° de série : ' + x.serial : '', x.warranty ? 'Garantie : ' + x.warranty : ''].filter(Boolean).join(' · ')) + '</div></td><td>' + esc((x.mech || []).join(', ') || 'Personne') + '</td><td class="r">' + a.fmt(x.qty) + '</td>' + (M ? '<td class="r">' + a.fmt(x.price) + '</td><td class="r"><b>' + a.fmt(Math.round(x.qty * x.price)) + '</b></td>' : '') + '</tr>';
+        return '<tr' + (open && W ? ' data-ln="' + kind + ':' + esc(x.k) + '" class="at-click"' : '') + '><td><b>' + esc(x.name) + '</b><div class="small muted">' + esc([x.ref ? 'Réf. ' + x.ref : '', x.cat || '', x.serial ? 'N° de série : ' + x.serial : '', x.warranty ? 'Garantie : ' + x.warranty : ''].filter(Boolean).join(' · ')) + '</div></td><td>' + esc((x.mech || []).join(', ') || 'Personne') + '</td><td class="r">' + a.qty(x.qty) + '</td>' + (M ? '<td class="r">' + a.fmt(x.price) + '</td><td class="r"><b>' + a.fmt(Math.round(x.qty * x.price)) + '</b></td>' : '') + '</tr>';
       };
       var stateRow = function (k, label) { var x = r[k === 'reception' ? 'reception' : 'exit']; return '<div class="item"><span class="at-dot' + (x ? ' on' : '') + '"></span><div class="grow"><b>' + label + '</b><div class="small muted">' + (x ? 'Faite le ' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(x.at))) + (x.km ? ' · ' + a.fmt(x.km) + ' km' : '') : 'À faire') + '</div></div>' + (x ? '<a class="btn sm ghost" href="#/atelier/' + esc(r.id) + '/' + k + '">Voir</a>' : '') + '</div>'; };
       el.innerHTML = '<a href="#/atelier" class="small">‹ Réparations</a>' +
@@ -1034,8 +1034,8 @@
       return D.invoice({ quote: true, no: q.no, date: new Date(q.at), company: CO, validDays: q.validDays, tva: q.rate ? { rate: q.rate, amount: q.tva, ht: q.ht } : null,
         client: { name: r.clientName || 'Client', phone: r.phone || '', address: r.address || '', email: r.email || '' }, info: ['Réparation ' + r.no],
         vehicle: { plate: r.plate || '', brand: r.brand || '', model: [r.model, r.year ? '(' + r.year + ')' : ''].filter(Boolean).join(' '), km: r.km || 0, vin: r.vin || '', fuel: r.fuel || '' },
-        sections: [{ title: 'Pièces et fournitures', rows: (q.parts || []).map(function (x, i) { var p = P[i] || {}; return [x.name, a.fmt(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), [x.ref ? 'Réf. ' + x.ref : '', COND[p.cond] || '', p.partBrand ? 'Marque : ' + p.partBrand : '', x.warranty ? 'Garantie : ' + x.warranty : ''].filter(Boolean).join(' · ')]; }) },
-          { title: "Main d'œuvre", rows: (q.labor || []).map(function (x) { return [x.name, a.fmt(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), '']; }) }].filter(function (s) { return s.rows.length; }),
+        sections: [{ title: 'Pièces et fournitures', rows: (q.parts || []).map(function (x, i) { var p = P[i] || {}; return [x.name, a.qty(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), [x.ref ? 'Réf. ' + x.ref : '', COND[p.cond] || '', p.partBrand ? 'Marque : ' + p.partBrand : '', x.warranty ? 'Garantie : ' + x.warranty : ''].filter(Boolean).join(' · ')]; }) },
+          { title: "Main d'œuvre", rows: (q.labor || []).map(function (x) { return [x.name, a.qty(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), '']; }) }].filter(function (s) { return s.rows.length; }),
         total: q.total, paid: 0, left: q.total, repair: { work: q.work, delay: fr(q.delay), diagDue: q.diagDue, avenantOf: q.avenantOf || '' } });
     });
   }
@@ -1176,8 +1176,8 @@
         return D.invoice({ no: r.saleNo || r.no, date: new Date(r.closedAt || Date.now()), company: CO, tva: s.rate ? { rate: s.rate, amount: s.tva, ht: s.ht } : null,
           client: { name: r.clientName || 'Client', phone: r.phone || '', address: r.address || '', email: r.email || '' }, info: ['Réparation ' + r.no + (!withPhotos && (r.photos || []).length ? ' · photos des pièces sur demande' : '')],
           vehicle: { plate: r.plate || '', brand: r.brand || '', model: [r.model, r.year ? '(' + r.year + ')' : ''].filter(Boolean).join(' '), km: r.km || 0, vin: r.vin || '', fuel: r.fuel || '' }, photos: pics, repairNo: r.no,
-          sections: [{ title: 'Pièces et fournitures', rows: partsOf(r).map(function (x) { return [x.name, a.fmt(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), sub(x)]; }) },
-            { title: "Main d'œuvre", rows: laborOf(r).map(function (x) { return [x.name, a.fmt(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), sub(x)]; }) }],
+          sections: [{ title: 'Pièces et fournitures', rows: partsOf(r).map(function (x) { return [x.name, a.qty(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), sub(x)]; }) },
+            { title: "Main d'œuvre", rows: laborOf(r).map(function (x) { return [x.name, a.qty(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), sub(x)]; }) }],
           advice: r.advice || '', total: s.total, paid: paid, mode: MODES[r.payMode] || '', left: left, previous: prev });
       });
     });
@@ -1984,7 +1984,7 @@
   }
   function serviceInvoice(s) {
     var a = A(), D = window.SU_DOCS, CO = companies()[s.company || 'SA'] || companies().SA, sub = s.sub || {};
-    var make = function () { return D.invoice({ no: s.no, date: s.at && s.at.toDate ? s.at.toDate() : new Date(), company: CO, tva: sub.rate ? { rate: sub.rate, amount: sub.tva, ht: sub.ht } : null, client: { name: (s.client && s.client.name) || 'Client', phone: (s.client && s.client.phone) || '' }, info: s.plate ? ['Véhicule ' + s.plate] : [], sections: [{ title: 'Prestations', rows: s.items.map(function (x) { return [x.name, a.fmt(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), x.cat || '']; }) }], total: s.total, paid: s.pay === 'credit' ? (s.received || 0) : s.total, mode: MODES[s.pay] || '', left: s.pay === 'credit' ? Math.max(0, s.total - (s.received || 0)) : 0, previous: [] }); };
+    var make = function () { return D.invoice({ no: s.no, date: s.at && s.at.toDate ? s.at.toDate() : new Date(), company: CO, tva: sub.rate ? { rate: sub.rate, amount: sub.tva, ht: sub.ht } : null, client: { name: (s.client && s.client.name) || 'Client', phone: (s.client && s.client.phone) || '' }, info: s.plate ? ['Véhicule ' + s.plate] : [], sections: [{ title: 'Prestations', rows: s.items.map(function (x) { return [x.name, a.qty(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), x.cat || '']; }) }], total: s.total, paid: s.pay === 'credit' ? (s.received || 0) : s.total, mode: MODES[s.pay] || '', left: s.pay === 'credit' ? Math.max(0, s.total - (s.received || 0)) : 0, previous: [] }); };
     var fname = 'Facture-' + s.no + '.pdf';
     a.sheet('<h2>Facture ' + a.esc(s.no) + '</h2><div class="card list"><div class="item"><span class="grow muted">Client</span><b>' + a.esc((s.client && s.client.name) || '') + '</b></div><div class="item"><span class="grow muted">Émise par</span><span>' + a.esc(CO.sigle + ' · ' + CO.name) + '</span></div><div class="item"><b class="grow">Total TTC</b><b>' + a.fmt(s.total) + ' F</b></div></div>' + (window.SU_FIND ? window.SU_FIND.docBar() : '<button class="btn full wa" id="sW">Envoyer la facture en PDF par WhatsApp</button><button class="btn ghost full" id="sD">Télécharger le PDF</button>'),
       function (el) {

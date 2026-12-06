@@ -465,7 +465,7 @@
           var hist = (info && info.hist) || [];
           var A1 = sales.slice(0, 50).map(function (s, i) {
             var t = s.oldAt ? new Date(s.oldAt) : a.toDate(s.at);
-            return [t ? +t : 0, '<div class="item"><div class="grow" data-sale="s' + i + '" role="button" tabindex="0" style="cursor:pointer"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F · ' + esc((window.SU_CAISSE || { PAY: {} }).PAY[s.pay] || s.pay) + '<div class="small muted ellipsis">' + (t ? esc(a.cap(a.D_DAY.format(t))) + ' · ' : '') + esc((s.items || []).map(function (i) { return i.name + ' ×' + a.fmt(i.qty); }).join(', ')) + '</div></div>' +
+            return [t ? +t : 0, '<div class="item"><div class="grow" data-sale="s' + i + '" role="button" tabindex="0" style="cursor:pointer"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F · ' + esc((window.SU_CAISSE || { PAY: {} }).PAY[s.pay] || s.pay) + '<div class="small muted ellipsis">' + (t ? esc(a.cap(a.D_DAY.format(t))) + ' · ' : '') + esc((s.items || []).map(function (i) { return i.name + ' ×' + a.qty(i.qty); }).join(', ')) + '</div></div>' +
               (s.status === 'annulee' ? '<span class="badge grey">annulée</span>' : canReturn() ? '<button class="btn sm ghost" data-ret="' + esc(s.id) + '">Retour d\'articles</button>' : '') + '</div>'];
           });
           /* Règle : un même chiffre partout. Ce qui a été payé (ou rendu en avoir) dans le nouveau logiciel sur une ancienne facture
@@ -522,7 +522,7 @@
             lines = od.map(function (i) { return [i.n, String(i.q || '').replace(/\s+Par défaut$/i, '') + ' × ' + a.fmt(i.p), i.t]; });
             var diff = Math.round((s.oldTotal || s.total) - od.reduce(function (t, i) { return t + (i.t || 0); }, 0));
             if (diff) lines.push([diff < 0 ? 'Remise sur la facture' : 'Frais sur la facture', '', diff]);
-          } else lines = (s.items || []).map(function (i) { return [i.name + (i.ref ? ' · ' + i.ref : ''), a.fmt(i.qty) + ' × ' + a.fmt(i.price), Math.round(i.qty * i.price)]; });
+          } else lines = (s.items || []).map(function (i) { return [i.name + (i.ref ? ' · ' + i.ref : ''), a.qty(i.qty) + ' × ' + a.fmt(i.price), Math.round(i.qty * i.price)]; });
           return { no: s.no, date: dateOf(s), days: Math.floor((Date.now() - dateOf(s)) / 86400000), legacy: !!s.legacy && !od,
             lines: lines, company: s.company || 'SA',
             total: s.legacy ? (s.oldTotal || s.total) : s.total, paidBefore: s.legacy ? (s.oldPaid || 0) : 0,
@@ -780,7 +780,7 @@
     a.sheet('<h2>Retour sur ' + esc(s.no) + '</h2><div class="small muted">Choisissez ce que le client rapporte.</div>' +
       '<div class="card list">' + s.items.map(function (it, i) {
         var max = Math.max(0, it.qty - (done[it.pid] || 0));
-        return '<div class="item"><div class="grow">' + esc(it.name) + '<div class="small muted">vendu ' + a.fmt(it.qty) + ' · ' + a.fmt(it.price) + ' F' + (done[it.pid] ? ' · déjà rendu ' + a.fmt(done[it.pid]) : '') + '</div></div><input class="input" style="width:80px" type="number" inputmode="decimal" min="0" max="' + max + '" step="any" value="0" data-i="' + i + '"' + (max ? '' : ' disabled') + '></div>';
+        return '<div class="item"><div class="grow">' + esc(it.name) + '<div class="small muted">vendu ' + a.qty(it.qty) + ' · ' + a.fmt(it.price) + ' F' + (done[it.pid] ? ' · déjà rendu ' + a.fmt(done[it.pid]) : '') + '</div></div><input class="input" style="width:80px" type="number" inputmode="decimal" min="0" max="' + max + '" step="any" value="0" data-i="' + i + '"' + (max ? '' : ' disabled') + '></div>';
       }).join('') + '</div>' +
       '<div class="field"><span>Remboursement</span><div class="roles">' + (s.pay === 'credit' ? ['avoir', 'especes'] : ['especes', 'wave', 'om', 'avoir']).map(function (k, i) { return '<label class="choice"><input type="radio" name="rm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<label class="field"><span>Motif</span><select class="input" id="rW"><option>Article défectueux</option><option>Ne correspond pas au véhicule</option><option>Le client a changé d\'avis</option><option>Erreur de vente</option><option>Autre</option></select></label>' +

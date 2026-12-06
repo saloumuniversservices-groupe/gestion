@@ -290,7 +290,7 @@
       var rows = L.filter(function (x) { return x.status !== 'annule' && (af === 'vendu' ? x.status === 'vendu' : x.status !== 'vendu' && (af === 'tous' || x.kind === af)); });
       el.innerHTML = rows.length ? rows.map(function (x) {
         var s = assetSum(x);
-        return '<a class="item" href="#/patrimoine/' + esc(x.id) + '"><div class="grow"><b>' + esc(x.name || AK[x.kind]) + (x.qty > 1 ? ' × ' + a.fmt(x.qty) : '') + '</b><div class="small muted">' + esc(x.no || '') + ' · ' + AK[x.kind] + (x.place ? ' · ' + esc(x.place) : '') + (x.area ? ' · ' + esc(x.area) : '') + (x.buyDate ? ' · acheté le ' + frD(x.buyDate) : '') + '</div></div>' +
+        return '<a class="item" href="#/patrimoine/' + esc(x.id) + '"><div class="grow"><b>' + esc(x.name || AK[x.kind]) + (x.qty > 1 ? ' × ' + a.qty(x.qty) : '') + '</b><div class="small muted">' + esc(x.no || '') + ' · ' + AK[x.kind] + (x.place ? ' · ' + esc(x.place) : '') + (x.area ? ' · ' + esc(x.area) : '') + (x.buyDate ? ' · acheté le ' + frD(x.buyDate) : '') + '</div></div>' +
           '<b>' + a.fmt(x.status === 'vendu' ? s.sale : s.cost) + ' F</b>' + (x.status === 'vendu' ? '<span class="badge ' + (s.gain < 0 ? 'out' : 'ok') + '">' + (s.gain < 0 ? '− ' : '+ ') + a.fmt(Math.abs(s.gain)) + ' F</span><span class="badge warn">Vendu</span>' : '<span class="badge ok">Gardé</span>') + '</a>';
       }).join('') : '<div class="empty">' + (L.length ? 'Aucun bien pour ce choix.' : 'Aucun bien pour le moment. Touchez « Ajouter un bien » pour noter le premier.') + '</div>';
     };
@@ -402,7 +402,7 @@
       var el = document.getElementById('pC'); if (!el) return;
       if (!x) { el.innerHTML = '<div class="card"><div class="empty">Ce bien n\'existe pas.</div></div>'; return; }
       var s = assetSum(x), sold = x.status === 'vendu', off = x.status === 'annule', F = function (n) { return a.fmt(n) + ' F'; };
-      var h = '<div class="stack"><div class="head"><div><h1>' + esc(x.name || AK[x.kind]) + (x.qty > 1 ? ' × ' + a.fmt(x.qty) : '') + '</h1><div class="muted">' + esc(x.no || '') + ' · ' + AK[x.kind] + (x.place ? ' · ' + esc(x.place) : '') + (x.area ? ' · ' + esc(x.area) : '') + ' · ' + esc(x.site || '') + '</div></div>' +
+      var h = '<div class="stack"><div class="head"><div><h1>' + esc(x.name || AK[x.kind]) + (x.qty > 1 ? ' × ' + a.qty(x.qty) : '') + '</h1><div class="muted">' + esc(x.no || '') + ' · ' + AK[x.kind] + (x.place ? ' · ' + esc(x.place) : '') + (x.area ? ' · ' + esc(x.area) : '') + ' · ' + esc(x.site || '') + '</div></div>' +
         '<div class="row"><span class="badge ' + (off ? 'out' : sold ? 'warn' : 'ok') + '">' + (off ? 'Annulé' : sold ? (x.sale && x.sale.debt ? (s.saleLeft ? 'À rembourser' : 'Remboursé') : 'Vendu') : 'Gardé') + '</span>' + (off ? '' : '<button class="btn ghost sm" id="pE">Modifier</button>') + '</div></div>';
       if (x.note) h += '<div class="small muted">' + esc(x.note) + '</div>';
       h += '<div class="card"><div class="card-h"><span>Ce que le bien a coûté</span>' + (off || sold ? '' : '<button class="btn sm" id="pFee">' + 'Ajouter un frais</button>') + '</div><div class="list">' +

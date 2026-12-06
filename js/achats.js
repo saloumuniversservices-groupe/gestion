@@ -95,7 +95,7 @@
       var s = D.sup[p.supplierId] || {}, pays = D.pay.filter(function (x) { return x.purchaseId === id; });
       el.innerHTML = '<a href="#/achats" class="small">‹ Achats</a><div class="head"><div><h1 style="font-size:22px">' + esc(p.no) + '</h1><div class="muted small"><a href="#/achats/f/' + esc(p.supplierId) + '">' + esc(s.name || p.supplierName) + '</a>' + (p.invoiceRef ? ' · facture ' + esc(p.invoiceRef) : '') + ' · ' + esc(p.site) + (p.flow === 2 && p.order && p.order !== p.no ? ' · commande ' + esc(p.order) : '') + '</div></div>' +
         (p.status === 'commandee' ? '<span class="badge warn">à recevoir</span>' : p.status === 'annulee' ? '<span class="badge grey">annulé</span>' : '<span class="badge">reçu</span>') + '</div>' +
-        '<div class="card list">' + (oldLines(p) || p.items).map(function (it) { return '<div class="item"><span class="grow">' + esc(it.name) + ' × ' + a.fmt(it.qty) + (it.code ? '<div class="small muted">' + esc(it.code) + '</div>' : '') + '</span><span class="muted">' + a.fmt(it.cost) + ' F</span><b>' + a.fmt(Math.round(it.qty * it.cost)) + ' F</b></div>'; }).join('') +
+        '<div class="card list">' + (oldLines(p) || p.items).map(function (it) { return '<div class="item"><span class="grow">' + esc(it.name) + ' × ' + a.qty(it.qty) + (it.code ? '<div class="small muted">' + esc(it.code) + '</div>' : '') + '</span><span class="muted">' + a.fmt(it.cost) + ' F</span><b>' + a.fmt(Math.round(it.qty * it.cost)) + ' F</b></div>'; }).join('') +
         (p.flow === 2 && p.ship ? '<div class="item"><span class="grow muted">Transport, douane, autres frais</span><span>' + a.fmt(p.ship) + ' F</span></div>' : '') + (p.flow === 2 && p.discount ? '<div class="item"><span class="grow muted">Remise du fournisseur</span><span>− ' + a.fmt(p.discount) + ' F</span></div>' : '') +
         '<div class="item"><b class="grow">Total</b><b>' + a.fmt(p.total) + ' F</b></div>' + (p.avoir ? '<div class="item"><span class="grow muted">Avoir (retours)</span><span>− ' + a.fmt(p.avoir) + ' F</span></div>' : '') +
         (p.oldPaid ? '<div class="item"><span class="grow muted">Déjà payé avant</span><span>' + a.fmt(p.oldPaid) + ' F</span></div>' : '') + '<div class="item"><span class="grow muted">Déjà payé</span><span>' + a.fmt(p.paidSum) + ' F</span></div><div class="item"><b class="grow">Reste à payer</b><b style="color:' + (p.left ? 'var(--orange)' : 'var(--vert)') + '">' + a.fmt(p.left) + ' F</b></div></div>' +
@@ -159,7 +159,7 @@
     var a = A(), esc = a.esc, back = {};
     (p.returns || []).forEach(function (r) { back[r.pid] = (back[r.pid] || 0) + r.qty; });
     a.sheet('<h2>Retour au fournisseur</h2><div class="small muted">' + esc(p.no) + ' · les articles sortent du stock et la dette baisse.</div>' +
-      '<div class="card list">' + p.items.map(function (it, i) { var max = it.qty - (back[it.pid] || 0); return '<div class="item"><div class="grow">' + esc(it.name) + '<div class="small muted">reçu ' + a.fmt(it.qty) + (back[it.pid] ? ' · déjà rendu ' + a.fmt(back[it.pid]) : '') + '</div></div><input class="input" style="width:80px" type="number" inputmode="decimal" step="any" min="0" max="' + max + '" value="0" data-i="' + i + '"' + (max > 0 ? '' : ' disabled') + '></div>'; }).join('') + '</div>' +
+      '<div class="card list">' + p.items.map(function (it, i) { var max = it.qty - (back[it.pid] || 0); return '<div class="item"><div class="grow">' + esc(it.name) + '<div class="small muted">reçu ' + a.qty(it.qty) + (back[it.pid] ? ' · déjà rendu ' + a.fmt(back[it.pid]) : '') + '</div></div><input class="input" style="width:80px" type="number" inputmode="decimal" step="any" min="0" max="' + max + '" value="0" data-i="' + i + '"' + (max > 0 ? '' : ' disabled') + '></div>'; }).join('') + '</div>' +
       '<label class="field"><span>Motif</span><select class="input" id="tW"><option>Article défectueux</option><option>Mauvaise référence</option><option>En trop</option><option>Autre</option></select></label>' +
       '<button class="btn full" id="tGo">Enregistrer le retour</button>',
       function (el, close) {
@@ -218,7 +218,7 @@
       el.querySelectorAll('[data-wa]').forEach(function (b) { b.onclick = function () {
         var card = b.closest('[data-g]'), sup = D.sup[b.dataset.wa], l = lines(card), C = window.SU_COMPANY || {};
         if (!l.length) return a.toast('Mettez au moins une quantité');
-        var t = 'Bonjour ' + sup.name + ',\nNous souhaitons commander :\n' + l.map(function (x) { return '• ' + a.fmt(x.qty) + ' × ' + x.name + (x.ref ? ' (' + x.ref + ')' : ''); }).join('\n') + '\nMerci de nous confirmer les prix et le délai.\n' + (C.name || '');
+        var t = 'Bonjour ' + sup.name + ',\nNous souhaitons commander :\n' + l.map(function (x) { return '• ' + a.qty(x.qty) + ' × ' + x.name + (x.ref ? ' (' + x.ref + ')' : ''); }).join('\n') + '\nMerci de nous confirmer les prix et le délai.\n' + (C.name || '');
         var d = String(sup.phone).replace(/\D/g, ''); if (d.length === 9) d = '221' + d;
         window.SU_SUPPLIER = true; window.open('https://wa.me/' + d + '?text=' + encodeURIComponent(t), '_blank');
       }; });

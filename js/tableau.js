@@ -443,7 +443,7 @@
     if (window.SU_FIND) return window.SU_FIND.saleSheet(s); /* la même fiche que partout, avec PDF, Imprimer, WhatsApp, Partager */
     var PAYL = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', virement: 'Virement', credit: 'À crédit', livraison: 'À la livraison' }, F = function (v) { return a.fmt(Math.round(v || 0)) + ' F'; };
     a.sheet('<h2>Vente ' + esc(s.no || '') + '</h2><div class="muted small">' + fr(s.day) + ' · ' + esc((s.client && s.client.name) || 'Client au comptoir') + ' · ' + esc(PAYL[s.pay] || s.pay || '') + (s.byName ? ' · par ' + esc(s.byName) : '') + '</div>' +
-      '<div class="card list" style="margin-top:10px">' + (s.items || []).map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name || '') + '<div class="small muted">' + a.fmt(i.qty) + ' × ' + F(i.price) + '</div></span><b>' + F(i.qty * i.price) + '</b></div>'; }).join('') +
+      '<div class="card list" style="margin-top:10px">' + (s.items || []).map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name || '') + '<div class="small muted">' + a.qty(i.qty) + ' × ' + F(i.price) + '</div></span><b>' + F(i.qty * i.price) + '</b></div>'; }).join('') +
       '<div class="item"><b class="grow">Total</b><b style="font-size:18px">' + F(s.total) + '</b></div></div>' +
       (s.clientKey ? '<a class="btn full" id="ssC" href="#/clients/' + encodeURIComponent(s.clientKey) + '" style="margin-top:10px">Voir la fiche du client</a>' : '') +
       '<button class="btn ghost full" id="ssOk" style="margin-top:8px">Fermer</button>', function (el, close) { el.querySelector('#ssOk').onclick = close; var c = el.querySelector('#ssC'); if (c) c.onclick = close; });
@@ -521,7 +521,7 @@
     b.onclick = function () { open(p.hidden); }; v.onclick = el.querySelector('#dbAlX').onclick = function () { open(false); };
     /* Stock bas, dettes en retard et points à corriger : déjà chargés avec le tableau de bord. */
     IT.stock = D.products.filter(function (x) { if (!window.SU_IS_RECENT(x)) return false; var al = typeof x.alertAt === 'number' ? x.alertAt : (window.SU_DEFAULT_ALERT || 0); return x.unit !== 'service' && typeof x.qty === 'number' && al > 0 && x.qty <= al; })
-      .map(function (x) { var al = typeof x.alertAt === 'number' ? x.alertAt : (window.SU_DEFAULT_ALERT || 0); return { k: 'stock', t: ms(x.updatedAt), title: x.name || x.ref || 'Pièce', sub: 'reste ' + a.fmt(x.qty) + ' · seuil ' + a.fmt(al) + (x.ref ? ' · ' + x.ref : ''), href: '#/stock/' + encodeURIComponent(x.id) }; });
+      .map(function (x) { var al = typeof x.alertAt === 'number' ? x.alertAt : (window.SU_DEFAULT_ALERT || 0); return { k: 'stock', t: ms(x.updatedAt), title: x.name || x.ref || 'Pièce', sub: 'reste ' + a.qty(x.qty) + ' · seuil ' + a.fmt(al) + (x.ref ? ' · ' + x.ref : ''), href: '#/stock/' + encodeURIComponent(x.id) }; });
     IT.fix = [].map.call(el.querySelectorAll('#dbFix .item.td.warn b'), function (n) { return { k: 'fix', t: 0, title: n.textContent, sub: '', href: '#dbFix' }; });
     var lim = new Date(Date.now() - 30 * 864e5), lk = key(lim), paid = {};
     D.payments.forEach(function (x) { paid[x.saleId] = (paid[x.saleId] || 0) + (x.amount || 0); });

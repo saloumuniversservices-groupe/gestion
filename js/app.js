@@ -40,6 +40,8 @@
   var $app = document.getElementById('app');
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var fmt = function (n) { return Math.round(n || 0).toLocaleString('fr-FR').replace(/ | /g, ' '); };
+  /* Une quantité : entière comme avant, ou avec ses décimales (203,73 kg vendus « par montant ») au lieu d'être arrondie (« 204 »). */
+  var qtyF = function (n) { n = +n || 0; return n === Math.round(n) ? fmt(n) : n.toLocaleString('fr-FR', { maximumFractionDigits: 3 }).replace(/ | /g, ' '); };
   var D_LONG = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Dakar' });
   var D_DAY = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Dakar' });
   var D_TIME = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' });
@@ -118,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '605'; window.SU_V = APP_V;
+  var APP_V = '606'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1778,12 +1780,23 @@
     paint();
     return { get: function () { return L.slice(); }, busy: function () { return busy > 0; }, add: function (blob, type, name) { return put(blob, type, name); } };
   }
-  function filesHTML(l) { return (l || []).length ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">' + l.map(function (f) { return '<a class="btn sm ghost" href="' + esc(f.u) + '" target="_blank" rel="noopener">' + (f.t === 'img' ? 'Photo' : 'PDF') + ' · ' + esc(String(f.n || '').slice(0, 24)) + '</a>'; }).join('') + '</div>' : ''; }
+  /* Les pièces jointes ne sont jamais publiques : elles s'ouvrent dans le logiciel, lues par le relais avec la connexion (demande du propriétaire, 06/12/2026 :
+     le lien direct était bloqué par la protection Cloudflare). Photo : dans une fenêtre ; PDF : dans la visionneuse du logiciel. */
+  function filesHTML(l) { return (l || []).length ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">' + l.map(function (f) { return '<a class="btn sm ghost" href="#" data-piece="' + esc(f.u) + '" data-pt="' + esc(f.t || '') + '" data-pn="' + esc(String(f.n || '').slice(0, 60)) + '">' + (f.t === 'img' ? 'Photo' : 'PDF') + ' · ' + esc(String(f.n || '').slice(0, 24)) + '</a>'; }).join('') + '</div>' : ''; }
+  function pieceGet(u) { var path = String(u || '').replace(/^https:\/\/medias\.saloumuniversservices-groupe\.com\//, ''); return firebase.auth().currentUser.getIdToken().then(function (tok) { return fetch(RELAY + '/o/' + path, { headers: { Authorization: 'Bearer ' + tok } }); }).then(function (r) { if (!r.ok) throw r.status; return r.blob(); }); }
+  function openPiece(u, t, n) {
+    if (t === 'pdf' && window.SU_FIND && window.SU_FIND.viewPdf) return window.SU_FIND.viewPdf(function () { return pieceGet(u); }, (n || 'Piece jointe').replace(/\.pdf$/i, '') + '.pdf', '', '');
+    sheet('<h2>' + esc(n || 'Photo') + '</h2><div id="pcB" class="empty">Ouverture…</div>', function (el) {
+      pieceGet(u).then(function (b) { var x = el.querySelector('#pcB'); if (x) x.outerHTML = '<img src="' + URL.createObjectURL(b) + '" alt="Pièce jointe" style="width:100%;border-radius:10px">'; })
+        .catch(function (e) { var x = el.querySelector('#pcB'); if (x) x.textContent = 'Ouverture impossible (' + e + '). Vérifiez la connexion.'; });
+    });
+  }
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-piece]'); if (!b) return; e.preventDefault(); openPiece(b.getAttribute('data-piece'), b.getAttribute('data-pt'), b.getAttribute('data-pn')); });
   function mpBad(L) { var b = (L || []).filter(function (l) { return l.m === 'echange' && !l.ok; })[0]; (L || []).forEach(function (l) { delete l.ok; }); return b ? 'Échange : écrivez quel ' + (b.d.split(' :')[0] === 'Terrain' ? 'terrain' : 'bien') + ' le client donne (marque et plaque, lieu du terrain…)' : ''; }
   window.SU = {
     multiPay: multiPay, payTxt: payTxt, mpBad: mpBad, attach: attach, filesHTML: filesHTML, MP_MODES: MP_MODES,
     canContact: canContact, notifyClient: notifyClient, sortBar: sortBar, sortList: sortList, sortMode: sortMode, used: used, applyContact: applyContact,
-    db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
+    db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, qty: qtyF, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
     toast: toast, log: log, sheet: sheet, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
     sub: function (u) { viewSubs.push(u); },
     live: live, reportErr: reportErr, phoneId: phoneId, prettyId: prettyId, signOut: signOut,

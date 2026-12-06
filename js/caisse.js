@@ -200,7 +200,7 @@
     el.innerHTML = '<div class="card-h">Panier <span class="muted small">' + a.fmt(count()) + ' article' + (count() > 1 ? 's' : '') + '</span></div>' +
       '<div class="list">' + (cart.length ? cart.map(function (it, i) {
         return '<div class="item cart-it"><div class="grow"><div class="ellipsis"><b>' + esc(it.name) + '</b></div><div class="small muted">' + a.fmt(it.price) + ' F' + (it.unit !== 'piece' ? ' / ' + esc((window.SU_UNITS || {})[it.unit] || it.unit) : '') + '</div></div>' +
-          '<div class="qty"><button class="icon-btn" data-m="' + i + '" aria-label="Moins">−</button><button class="qv" data-e="' + i + '" aria-label="Changer la quantité">' + a.fmt(it.qty) + '</button><button class="icon-btn" data-p="' + i + '" aria-label="Plus"' + (function () { var p = products.filter(function (x) { return x.id === it.pid; })[0], mx = p && !p.own ? S().qtyAt(p, site()) : null; return mx !== null && it.qty + 1 > mx ? ' disabled title="Tout le stock est dans le panier"' : ''; })() + '>+</button></div>' +
+          '<div class="qty"><button class="icon-btn" data-m="' + i + '" aria-label="Moins">−</button><button class="qv" data-e="' + i + '" aria-label="Changer la quantité">' + a.qty(it.qty) + '</button><button class="icon-btn" data-p="' + i + '" aria-label="Plus"' + (function () { var p = products.filter(function (x) { return x.id === it.pid; })[0], mx = p && !p.own ? S().qtyAt(p, site()) : null; return mx !== null && it.qty + 1 > mx ? ' disabled title="Tout le stock est dans le panier"' : ''; })() + '>+</button></div>' +
           '<b class="lt">' + a.fmt(Math.round(it.qty * it.price)) + '</b><button type="button" class="x-btn btn-retirer" data-x="' + i + '" aria-label="Retirer ' + esc(it.name) + ' du panier" title="Retirer du panier">Retirer</button></div>';
       }).join('') : '<div class="empty">Touchez un produit pour l\'ajouter.</div>') + '</div>' +
       (cart.length ? '<div class="item" style="display:flex;align-items:center;gap:10px"><b class="grow" style="flex:1">Total</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div><div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:8px"><button class="btn full" id="cPay">Encaisser</button><div class="row" style="gap:8px;justify-content:center"><button class="btn ghost sm" id="cSee" title="Voir la vente en PDF (A4), sans rien enregistrer">Voir en PDF</button><button class="btn ghost sm" id="cClear">Vider le panier</button></div></div>' : '');
@@ -223,7 +223,7 @@
     var a = A(), D = window.SU_DOCS; if (!D || !window.SU_FIND || !cart.length) return;
     var act = SU_ACT_OF(cart.map(function (x) { return { cat: x.cat || '', qty: x.qty, price: x.price, kind: x.unit === 'service' ? 'mo' : '' }; }));
     var K = coInfo(act === 'agro' ? 'SUNUS' : payCo, act), g = mainPK ? mainPK.get() : {}, c = g.client || {}, groups = {};
-    cart.forEach(function (it) { var k = it.unit === 'service' ? "Main d'œuvre" : (window.SU_IS_AGRO && window.SU_IS_AGRO(it.cat)) ? 'Produits' : 'Pièces'; (groups[k] = groups[k] || []).push([it.name, a.fmt(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), it.ref ? 'Réf. ' + it.ref : '']); });
+    cart.forEach(function (it) { var k = it.unit === 'service' ? "Main d'œuvre" : (window.SU_IS_AGRO && window.SU_IS_AGRO(it.cat)) ? 'Produits' : 'Pièces'; (groups[k] = groups[k] || []).push([it.name, a.qty(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), it.ref ? 'Réf. ' + it.ref : '']); });
     var V = g.vehicle ? { plate: g.vehicle.plate, brand: g.vehicle.brand || '', model: g.vehicle.model || '', vin: g.vehicle.vin || '', fuel: g.vehicle.fuel || '' } : undefined;
     window.SU_FIND.viewPdf(function () {
       return D.invoice({ title: 'APERÇU DE LA VENTE', badge: ['PAS ENCORE PAYÉE', [110, 112, 118]], company: (window.SU_COS ? window.SU_COS()[K.co] : null) || undefined, tva: K.rate ? { rate: K.rate, amount: K.tva, ht: K.ht } : null, no: null, date: new Date(),
@@ -269,7 +269,7 @@
     var useCo = function () { return cartAct0 === 'agro' ? 'SUNUS' : payCo; };
     if (window.SU_ASKFOR && window.SU_ASKFOR.co && !paySheet.afSet) { payCo = window.SU_ASKFOR.co; paySheet.afSet = 1; }
     var K = coInfo(useCo(), cartAct0), t = K.ttc;
-    a.sheet('<h2>Encaisser</h2><div class="card kpi" style="text-align:center"><div class="t">Total à payer</div><div class="v" style="font-size:32px">' + a.fmt(t) + ' F</div><button type="button" class="btn sm ghost say" id="pSay">' + a.I.sound + 'Écouter</button><div class="small muted ellipsis">' + esc(cart.map(function (x) { return x.name + ' ×' + a.fmt(x.qty); }).join(' · ')) + '</div></div>' +
+    a.sheet('<h2>Encaisser</h2><div class="card kpi" style="text-align:center"><div class="t">Total à payer</div><div class="v" style="font-size:32px">' + a.fmt(t) + ' F</div><button type="button" class="btn sm ghost say" id="pSay">' + a.I.sound + 'Écouter</button><div class="small muted ellipsis">' + esc(cart.map(function (x) { return x.name + ' ×' + a.qty(x.qty); }).join(' · ')) + '</div></div>' +
       (cartAct0 === 'agro' ? '<div class="note">Fruits, légumes, poisson : facture Saloum Univers Services Groupe, sans TVA, l\'argent va toujours dans le compte Saloum Agro.</div>'
         : '<div class="field"><span>Société qui facture</span><div class="seg" id="pCo"><button type="button" data-co="SA" class="' + (payCo === 'SA' ? 'on' : '') + '">Saloum Auto<br><small>sans TVA</small></button><button type="button" data-co="SUNUS" class="' + (payCo === 'SUNUS' ? 'on' : '') + '">Saloum Univers Services Groupe<br><small>TVA 18 %</small></button></div></div><div class="card list" id="pTva"></div>') +
       '<div class="field"><span>Mode de paiement</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="pm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') +
@@ -406,7 +406,7 @@
   function ticketText(s) {
     var a = A(), C = window.SU_COMPANY || {};
     return C.name + '\nTicket ' + s.no + ' · ' + a.cap(a.D_DAY.format(new Date())) + '\n\n' +
-      s.items.map(function (it) { return it.name + ' × ' + a.fmt(it.qty) + ' : ' + a.fmt(Math.round(it.qty * it.price)) + ' F'; }).join('\n') +
+      s.items.map(function (it) { return it.name + ' × ' + a.qty(it.qty) + ' : ' + a.fmt(Math.round(it.qty * it.price)) + ' F'; }).join('\n') +
       '\n\nTotal : ' + a.fmt(s.total) + ' F\nPaiement : ' + (a.payTxt(s) || PAY[s.pay]) + (s.pay === 'especes' && s.change ? ' · rendu ' + a.fmt(s.change) + ' F' : '') + (s.pay === 'credit' ? (function () { var r = s.total - (s.split || []).reduce(function (x, l) { return x + l.a; }, 0); return r > 0 ? '\nReste à payer : ' + a.fmt(r) + ' F' : ''; })() : '') + '\n\nMerci de votre confiance. ' + (C.motto || '');
   }
   function doneSheet(s) {
@@ -457,7 +457,7 @@
       document.getElementById('dList').innerHTML = l.length ? l.map(function (x) {
         var t = a.toDate(x.at) || new Date();
         return '<div class="item' + (x.status === 'annulee' ? ' alert' : '') + '" style="align-items:flex-start"><span class="time">' + a.D_TIME.format(t) + '</span><div class="grow"><b>' + esc(x.no) + '</b> · ' + a.fmt(x.total) + ' F · ' + (a.payTxt(x) || PAY[x.pay]) +
-          '<div class="small muted ellipsis">' + esc(x.items.map(function (i) { return i.name + ' ×' + a.fmt(i.qty); }).join(', ')) + (x.client && x.client.name ? ' · ' + esc(x.client.name) : '') + ' · ' + esc(x.byName || x.by) + '</div>' +
+          '<div class="small muted ellipsis">' + esc(x.items.map(function (i) { return i.name + ' ×' + a.qty(i.qty); }).join(', ')) + (x.client && x.client.name ? ' · ' + esc(x.client.name) : '') + ' · ' + esc(x.byName || x.by) + '</div>' +
           (x.status === 'annulee' ? '<div class="small" style="color:var(--orange)">Annulée : ' + esc(x.cancelReason || '') + '</div>' : '') + '</div>' +
           '<div class="row" style="gap:6px">' + (x.status !== 'annulee' ? '<button class="btn sm ghost" data-inv="' + esc(x.id) + '">Facture</button>' : '') + (x.status !== 'annulee' && a.can(['vendeur', 'magasinier', 'agro']) && window.SU_CLIENTS ? '<button class="btn sm ghost" data-r="' + esc(x.id) + '" title="Le client rapporte des articles : ils rentrent en stock et on le rembourse ou on lui fait un avoir">Retour d\'articles</button>' : '') + (a.S.owner && x.status !== 'annulee' ? '<button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button>' : '') + '</div></div>';
       }).join('') : '<div class="empty">Aucune vente aujourd\'hui.</div>';

@@ -566,7 +566,7 @@ function buildOpenW(sales, pays, rets, info) {
     if (od) {
       lines = od.map(i => [i.n, String(i.q || '').replace(/\s+Par défaut$/i, '') + ' × ' + fmt(i.p), +i.t || 0]);
       const diff = Math.round((+s.oldTotal || +s.total) - od.reduce((t, i) => t + (+i.t || 0), 0)); if (diff) lines.push([diff < 0 ? 'Remise sur la facture' : 'Frais sur la facture', '', diff]);
-    } else lines = (s.items || []).map(i => [i.name + (i.ref ? ' · ' + i.ref : ''), fmt(i.qty) + ' × ' + fmt(i.price), Math.round(i.qty * i.price)]);
+    } else lines = (s.items || []).map(i => [i.name + (i.ref ? ' · ' + i.ref : ''), (+i.qty === Math.round(+i.qty) ? fmt(i.qty) : String(Math.round(+i.qty * 1000) / 1000).replace('.', ',')) + ' × ' + fmt(i.price), Math.round(i.qty * i.price)]);
     const pl = mp.map(p => [new Date(+p.at || now), PAYL[p.mode] || p.mode || '', +p.amount || 0]); if (av) pl.push([new Date(), 'avoir', av]);
     out.push({ company: s.company === 'SUNUS' ? 'SUNUS' : 'SA', no: s.no, date: d, days: Math.floor((now - d) / 864e5), legacy: !!s.legacy && !od, lines, total: s.legacy ? (+s.oldTotal || +s.total) : +s.total, paidBefore: s.legacy ? (+s.oldPaid || 0) : 0, pays: pl, left });
   });
@@ -3973,6 +3973,12 @@ export default {
     let who;
     try { who = await verify(tok); } catch (e) { return out({ error: 'connexion' }, 401, origin); }
     if (!(await allowed(who.email, tok, path))) return out({ error: 'refusé' }, 403, origin);
+    /* Lire une pièce jointe (reçu, facture) : jamais publique (la règle Cloudflare « Medias : seulement photos, spins et models » bloque pieces/),
+       elle se lit ici, avec la connexion et les mêmes droits que pour l'envoyer (demande du propriétaire, 06/12/2026 : le reçu ne s'ouvrait pas). */
+    if (req.method === 'GET' && /^pieces\//.test(path)) {
+      const o = await env.MEDIA.get(path); if (!o) return out({ error: 'introuvable' }, 404, origin);
+      return new Response(o.body, { headers: Object.assign({ 'Content-Type': (o.httpMetadata && o.httpMetadata.contentType) || 'application/octet-stream', 'Cache-Control': 'private, max-age=3600' }, cors(origin)) });
+    }
     if (req.method === 'PUT') {
       const type = (req.headers.get('Content-Type') || '').split(';')[0];
       if (!TYPES.includes(type) || (type === 'application/pdf' && !/^pieces\//.test(path))) return out({ error: 'type' }, 415, origin);

@@ -75,7 +75,7 @@
       var stepAt = function (s) { var h = hist.filter(function (x) { return x.st === s; }).pop(); return h ? a.D_TIME.format(new Date(h.at)) + ' · ' + a.cap(a.D_DAY.format(new Date(h.at))) : (s === 'nouvelle' && o.createdAt ? a.D_TIME.format(new Date(o.createdAt)) + ' · ' + a.cap(a.D_DAY.format(new Date(o.createdAt))) : ''); };
       var items = (o.items || []).map(function (it) {
         var p = prods[it.pid], q = p && S ? S.qtyAt(p, 'Tous les lieux') : null, short = o.status === 'nouvelle' && q !== null && q < it.qty;
-        return '<div class="item">' + (p && S ? S.thumb(p, 36) : '<span class="thumb ph" style="width:36px;height:36px">' + a.I.cube + '</span>') + '<div class="grow"><div>' + esc(it.name) + ' × ' + a.fmt(it.qty) + '</div><div class="small muted">' + (it.ref ? esc(it.ref) + ' · ' : '') + a.fmt(it.price) + ' F' +
+        return '<div class="item">' + (p && S ? S.thumb(p, 36) : '<span class="thumb ph" style="width:36px;height:36px">' + a.I.cube + '</span>') + '<div class="grow"><div>' + esc(it.name) + ' × ' + a.qty(it.qty) + '</div><div class="small muted">' + (it.ref ? esc(it.ref) + ' · ' : '') + a.fmt(it.price) + ' F' +
           (o.status === 'nouvelle' && q !== null ? ' · <span style="color:' + (short ? 'var(--orange)' : 'var(--vert)') + '">' + (short ? 'stock insuffisant (' + a.fmt(q) + ')' : a.fmt(q) + ' en stock') + '</span>' : '') +
           (o.status === 'nouvelle' && p && Math.round(p.promo || p.price || 0) !== Math.round(it.price) ? ' · <span style="color:var(--orange)">prix du catalogue : ' + a.fmt(p.promo || p.price || 0) + ' F</span>' : '') + '</div></div><b>' + a.fmt(it.qty * it.price) + ' F</b></div>';
       }).join('');

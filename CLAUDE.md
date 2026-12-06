@@ -154,7 +154,7 @@ Un commit = une version.
   et chaque confirmation part tout seul par WhatsApp (`tell()`, avec la facture ou un avis en PDF). Ces comptes ne sont jamais proposés ni pris comme compte principal.
 - **Pièces jointes** (demande du propriétaire, 06/12/2026) : `SU.attach(boîte, dossier)` dans `app.js` (factures en PDF jusqu'à 10 Mo, photos réduites à 1600 px)
   envoie dans R2 (`pieces/<dossier>/`, relais : PDF accepté seulement là ; agro, comptable, chef d'entreprise en lecture ou agro ; jamais effacée sauf propriétaires)
-  et rend `files` [{ u, n, t }] ; `SU.filesHTML()` les affiche. Branché dans : Nouvelle dépense (`files`), « J'ai reçu de l'argent » et « Demander une facture »
+  et rend `files` [{ u, n, t }] ; `SU.filesHTML()` les affiche. **Une pièce jointe n'est jamais publique** : la règle Cloudflare « Medias : seulement photos, spins et models » bloque `pieces/` sur medias.saloumuniversservices-groupe.com ; elle s'ouvre dans le logiciel (`data-piece` → `openPiece()` : photo dans une fenêtre, PDF dans la visionneuse `SU_FIND.viewPdf`), lue par le relais (GET `/o/pieces/…`, connexion et mêmes droits que l'envoi). Ne jamais mettre un lien direct vers `pieces/`. Branché dans : Nouvelle dépense (`files`), « J'ai reçu de l'argent » et « Demander une facture »
   (Ablaye), « J'ai versé de l'argent à Mandiaye » (Cheikh, El Hadji). Le responsable agro note aussi ses dépenses Saloum Agro depuis Échanges
   (`SU_PURCH.expense({ agro: true })`) : elles sortent de son compte de versement. Règles Firestore : `expenses` create accepte `hasRole(['agro'])` si `act == 'agro'` ;
   `echanges` : le responsable agro crée ses versements (`vers: true`) et ne lit que les siens. Numéros WhatsApp dans `SU_HOLDERS` (`phone`, `short`) : l'avis
@@ -186,6 +186,7 @@ Un commit = une version.
   Déverrouillage (demande du propriétaire, 05/12/2026) : avec l'appareil (empreinte, visage, code de l'appareil) ; ou, pour les personnes qui entrent
   avec leur numéro, un code secret d'au moins 8 caractères (lettres et chiffres) dont seule l'empreinte est gardée dans Firebase (collection `locks`) ;
   ou, pour les comptes Gmail, le compte Google (pas de code secret). Code oublié : on se reconnecte (code SMS) puis on en choisit un nouveau.
+- Quantités affichées avec `SU.qty()` (décimales gardées : 203,73 kg), montants avec `fmt()` (arrondi).
 - `css/app.css` : un seul fichier, couleurs en variables dans `:root` (`--vert`, `--fond`, `--carte`, `--encre`…).
 - `outils/saloum-envoi.js` : relais Cloudflare (Worker) : photos vers R2, paiements Wave, WhatsApp et son assistant, notifications.
   Il n'est **pas** publié par GitHub : il faut le recopier à la main dans Cloudflare.

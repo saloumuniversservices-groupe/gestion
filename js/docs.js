@@ -379,7 +379,7 @@
       var paid = rr[0], previous = rr[1], groups = {};
       (s.items || []).forEach(function (it) {
         var k = it.kind === 'mo' ? "Main d'œuvre" : it.kind === 'diag' ? 'Diagnostic' : (window.SU_IS_AGRO && window.SU_IS_AGRO(it.cat)) ? 'Produits' : 'Pièces';
-        (groups[k] = groups[k] || []).push([it.name, a.fmt(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), it.ref ? 'Réf. ' + it.ref : '']);
+        (groups[k] = groups[k] || []).push([it.name, a.qty(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), it.ref ? 'Réf. ' + it.ref : '']);
       });
       var order = ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'];
       var d = s.oldAt ? new Date(s.oldAt) : (a.toDate(s.at) || new Date());
@@ -393,7 +393,7 @@
   /* Facture d'une commande de la boutique en ligne. */
   function orderInvoice(o, co) {
     var a = A(), groups = {}, CO = window.SU_COS ? window.SU_COS()[co || o.company || ((window.SU_IS_AGRO && window.SU_IS_AGRO(o.cat)) ? 'SUNUS' : 'SA')] : null;
-    (o.items || []).forEach(function (it) { var k = (window.SU_IS_AGRO && window.SU_IS_AGRO(o.cat)) ? 'Produits' : 'Pièces'; (groups[k] = groups[k] || []).push([it.name, a.fmt(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), it.ref ? 'Réf. ' + it.ref : '']); });
+    (o.items || []).forEach(function (it) { var k = (window.SU_IS_AGRO && window.SU_IS_AGRO(o.cat)) ? 'Produits' : 'Pièces'; (groups[k] = groups[k] || []).push([it.name, a.qty(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), it.ref ? 'Réf. ' + it.ref : '']); });
     var paid = o.paidWith ? (o.paidAmount || o.total) : 0;
     return invoice({ company: CO || undefined, no: o.no, date: new Date(o.createdAt || Date.now()), client: { name: o.name, phone: o.phone }, info: [o.zone ? 'Livraison : ' + o.zone + (o.address ? ', ' + o.address : '') : ''],
       sections: Object.keys(groups).map(function (k) { return { title: k, rows: groups[k] }; }), fee: o.fee || 0,
@@ -413,7 +413,7 @@
       if (od) {
         lines = od.map(function (i) { return [i.n, String(i.q || '').replace(/\s+Par défaut$/i, '') + ' × ' + a.fmt(i.p), i.t]; });
         var diff = Math.round((s.oldTotal || s.total) - od.reduce(function (t, i) { return t + (i.t || 0); }, 0)); if (diff) lines.push([diff < 0 ? 'Remise sur la facture' : 'Frais sur la facture', '', diff]);
-      } else lines = (s.items || []).map(function (i) { return [i.name + (i.ref ? ' · ' + i.ref : ''), a.fmt(i.qty) + ' × ' + a.fmt(i.price), Math.round(i.qty * i.price)]; });
+      } else lines = (s.items || []).map(function (i) { return [i.name + (i.ref ? ' · ' + i.ref : ''), a.qty(i.qty) + ' × ' + a.fmt(i.price), Math.round(i.qty * i.price)]; });
       var pl = mp.map(function (p) { return [a.toDate(p.at) || new Date(), PAYL[p.mode] || p.mode || '', p.amount || 0]; });
       if (av) pl.push([new Date(), 'avoir', av]);
       out.push({ company: s.company || 'SA', no: s.no, date: d, days: Math.floor((Date.now() - d) / 86400000), legacy: !!s.legacy && !od, lines: lines, total: s.legacy ? (s.oldTotal || s.total) : s.total, paidBefore: s.legacy ? (s.oldPaid || 0) : 0, pays: pl, left: left });
@@ -441,7 +441,7 @@
     var a = A(), groups = {};
     (d.items || []).forEach(function (it) {
       var k = it.kind === 'mo' ? "Main d'œuvre" : it.kind === 'diag' ? 'Diagnostic' : (window.SU_IS_AGRO && window.SU_IS_AGRO(it.cat)) ? 'Produits' : 'Pièces';
-      (groups[k] = groups[k] || []).push([it.name, a.fmt(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), it.ref ? 'Réf. ' + it.ref : '']);
+      (groups[k] = groups[k] || []).push([it.name, a.qty(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), it.ref ? 'Réf. ' + it.ref : '']);
     });
     var t = d.oldAt ? new Date(d.oldAt) : (a.toDate(d.at) || new Date());
     var X = coTax(d.company || 'SA', d.sub && d.sub.ht != null ? d.sub.ht : d.total), RQ = d.kind === 'rep' && d.repair ? d.repair : null;
