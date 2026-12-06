@@ -56,7 +56,12 @@
   « oui il a payé / non » ; « non » = à crédit + vrai paiement de ce qui était payé ; factures d'avant décembre 2026 : seulement dans le logiciel),
   **changer_prix** (`prix`), **corriger_stock** (`stock`, comptage), **creer_client** (`client`), **commande_fournisseur** (`cmdfourn` : `suppliers/<id>.orders.<A…>`,
   avec ou sans prix, à envoyer depuis Achats › Commandes). L'équipe agro (Cheikh, El Hadji) peut aussi `faire_vente` (produits agro seulement, l'argent
-  va dans son compte de versement) et `corriger_stock` (agro). **Prévenir à temps** : `aiRdvSoon()` envoie à Mandiaye un rappel 15 à 50 minutes avant chaque
+  va dans son compte de versement) et `corriger_stock` (agro).
+  **Facture PDF par le relais** : `pdfInvoice()` (même style que les relevés) ; après `faire_vente`, la facture part au client (`envoyer_facture`, oui par défaut
+  s'il a un numéro) avec le modèle `document_client` (`sendDocPdf()`, marche hors des 24 heures) ; outil `envoyer_facture` (kind `envfac`) pour toute facture.
+  Les **commandes de la semaine** (« À commander » du lundi, kind `commande`) se créent maintenant à la nouvelle façon (`ordCreate()` : commande sur la fiche
+  du fournisseur, avec ou sans prix), plus comme achat « commandé ». **Crédit de la voix** : `elCredit()` (si la clé ElevenLabs a le droit « Utilisateur ») ;
+  `aiHealth()` prévient sous 20 %. **Prévenir à temps** : `aiRdvSoon()` envoie à Mandiaye un rappel 15 à 50 minutes avant chaque
   rendez-vous du jour. **Langue** : français de tous les jours (Français et Sénégalais), wolof normal et naturel des Sénégalais de tous les jours, jamais
   le wolof artificiel des vidéos d'IA (TikTok). Un ordre
   reçu en message vocal doit être réécrit. `BOSS_MAP` donne à l'assistant la carte du logiciel avec les mots exacts des touches : toute nouvelle touche
