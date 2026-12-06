@@ -275,7 +275,7 @@ async function waRole(email, tok) {
 // Chaque message arrive dans son petit fichier ; après un jour, il est rangé dans le fichier de son mois (wa-arch/<clé>/AAAA-MM.json),
 // puis le petit fichier est retiré (son contenu est déjà dans le mois). Les vocaux et photos sont gardés aussi.
 async function waArchive(env, key, objs) {
-  const old = objs.filter(o => Date.now() - new Date(o.uploaded).getTime() > 864e5).slice(0, 300); if (!old.length) return;
+  const old = objs.filter(o => Date.now() - new Date(o.uploaded).getTime() > 30 * 60e3).slice(-300); if (!old.length) return; /* rangés par mois après 30 minutes (avant : 1 jour), les plus anciens d'abord : le journal reste court et rien n'est oublié */
   const by = {};
   for (let i = 0; i < old.length; i += 25) {
     const part = await Promise.all(old.slice(i, i + 25).map(o => env.MEDIA.get(o.key).then(x => x ? x.text() : '').then(t => ({ o, t })).catch(() => ({ o, t: null }))));
@@ -300,7 +300,7 @@ async function waLog(env) {
   const key = await hookKey(env), prefix = 'wa-log/' + key + '/';
   const objs = (await r2All(env, prefix)).sort((x, y) => (x.key < y.key ? 1 : -1));
   try { await waArchive(env, key, objs); } catch (e) {}
-  const items = [], pick = (await r2All(env, prefix)).sort((x, y) => (x.key < y.key ? 1 : -1)).slice(0, 600);
+  const items = [], pick = (await r2All(env, prefix)).sort((x, y) => (x.key < y.key ? 1 : -1)).slice(0, 450);
   for (let i = 0; i < pick.length; i += 25) {
     const part = await Promise.all(pick.slice(i, i + 25).map(o => env.MEDIA.get(o.key).then(x => x ? x.text() : '').catch(() => '')));
     part.forEach(t => { if (t) { try { items.push(JSON.parse(t)); } catch (e) {} } });
