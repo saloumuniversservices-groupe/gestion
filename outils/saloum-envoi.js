@@ -2233,13 +2233,14 @@ async function elSay(env, text, lang, dbg) {
 /* Compteur de la voix tenu par le relais (quand la clé ne permet pas de lire le solde) : caractères lus ce mois-ci. */
 async function elCount(env, n) { const m = new Date().toISOString().slice(0, 7), K = await aiConv(env, '_voixCompte'); if (K.m !== m) { K.m = m; K.used = 0; } K.used = (+K.used || 0) + n; await aiSave(env, '_voixCompte', K); }
 /* Envoie un vocal (mp3) par WhatsApp et le note dans Messages (réussi ou refusé). */
-async function waAudio(env, phoneId, to, mp3, lang) {
-  const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'audio/mpeg'); fd.append('file', new Blob([mp3], { type: 'audio/mpeg' }), 'reponse.mp3');
+async function waAudio(env, phoneId, to, mp3, lang, o) {
+  o = o || {}; const mt = o.mime || 'audio/mpeg';
+  const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', mt); fd.append('file', new Blob([mp3], { type: mt }), /ogg|opus/.test(mt) ? 'vocal.ogg' : 'reponse.mp3');
   const up = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd }); const uj = await up.json().catch(() => ({}));
   if (!uj.id) return { ok: false, err: clean((uj.error && uj.error.message) || 'envoi du vocal refusé', 200) };
   const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'audio', audio: { id: uj.id } }) }); const d = await r.json().catch(() => ({}));
   const err = r.ok ? '' : clean((d.error && d.error.message) || 'vocal refusé', 200);
-  await waNote(env, Object.assign({ k: 'out', to, text: '🔊 Réponse en vocal (' + (lang === 'wo' ? 'wolof' : 'français') + ')', type: 'audio', by: 'assistant', t: Math.floor(Date.now() / 1000) }, r.ok ? { id: (d.messages && d.messages[0] && d.messages[0].id) || '' } : { fail: err }));
+  await waNote(env, Object.assign({ k: 'out', to, text: o.label || ('🔊 Réponse en vocal (' + (lang === 'wo' ? 'wolof' : 'français') + ')'), type: 'audio', by: 'assistant', t: Math.floor(Date.now() / 1000) }, r.ok ? { id: (d.messages && d.messages[0] && d.messages[0].id) || '' } : { fail: err }));
   return { ok: r.ok, err };
 }
 /* Répond : d'abord le vocal (si la personne a parlé en vocal et que la voix est réglée), puis toujours le texte, pour garder la trace dans Messages. */
@@ -3310,7 +3311,7 @@ const bossDay = j => /^\d{4}-\d{2}-\d{2}$/.test(String(j || '')) ? j : new Date(
    ni plus ni moins. Chaque ordre est préparé, puis fait après SON « oui ». Mandiaye est prévenu de ce qui le concerne (versement, argent reçu, facture demandée). */
 const TEAM_TOOLS = [
   { name: 'production', description: 'Notre production (agro) : chaque produit avec son stock et son prix de vente, et pour un jour : les ventes Saloum Agro et les récoltes notées.', input_schema: { type: 'object', properties: { jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } } } },
-  { name: 'message_a_mandiaye', description: 'Faire passer un message à Mandiaye (le gérant) de sa part : une information, une question, une demande. Préparé, puis envoyé après son « oui » : Mandiaye le reçoit sur WhatsApp (ou dès qu\'il ouvre sa discussion), dans Échanges › Général et en notification.', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'le message, mis au propre en français simple (ou dans la langue qu\'il a choisie), sans rien inventer' } }, required: ['texte'] } },
+  { name: 'message_a_mandiaye', description: 'Faire passer un message à Mandiaye (le gérant) de sa part : une information, une question, une demande. Transmis TEL QUEL (ses mots exacts ; son vocal original s\'il a parlé en vocal). Préparé, puis envoyé après son « oui » : Mandiaye le reçoit sur WhatsApp (ou dès qu\'il ouvre sa discussion), dans Échanges › Général et en notification.', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'ses mots EXACTS, tels qu\'il les a dits ou écrits, sans rien changer, corriger, traduire ni reformuler (enlève seulement « dis à Mandiaye que » ou « wax Mandiaye ne » au début). Un vocal est transmis tel quel, avec sa transcription.' } }, required: ['texte'] } },
   { name: 'mes_signalements', description: 'Ses derniers signalements (versements à Mandiaye, argent reçu, factures demandées) et s\'ils sont confirmés.', input_schema: { type: 'object', properties: {} } },
   { name: 'signaler_versement', description: 'Prépare « J\'ai versé de l\'argent à Mandiaye » (argent des ventes Saloum Agro remis à Mandiaye). Fait après son « oui » ; Mandiaye confirme ensuite dans le logiciel, puis le virement vers Saloum Agro se fait tout seul.', input_schema: { type: 'object', properties: { montant: { type: 'number' }, moyen: { type: 'string', description: 'especes, wave, om ou virement' }, precision: { type: 'string' } }, required: ['montant'] } },
   { name: 'signaler_argent_recu', description: 'Prépare « J\'ai reçu de l\'argent » : il a reçu un paiement d\'un client. Mandiaye confirme ensuite et le paiement compte sur la facture. Fait après son « oui ».', input_schema: { type: 'object', properties: { client: { type: 'string' }, telephone: { type: 'string' }, facture: { type: 'string', description: 'numéro de facture s\'il le donne' }, montant: { type: 'number' }, moyen: { type: 'string', description: 'wave, om, especes ou virement' }, precision: { type: 'string' } }, required: ['client', 'montant'] } },
@@ -3360,18 +3361,25 @@ function teamSys(who) {
     'SES DROITS. Tu lui obéis et tu fais tout ce qu\'il demande, sans exception, mais SEULEMENT ce que le logiciel lui permet, ni plus ni moins. Il peut : ' + can + '. Tes outils sont exactement ceux qu\'il a le droit d\'utiliser : n\'essaie jamais autre chose et ne lui donne jamais une information qu\'il n\'a pas le droit de voir.\n' +
     'Ce qui ne fait pas partie de ses droits (encaisser un paiement d\'un client, rendez-vous, relevé, rappel ou message à un client, devis, désactiver un véhicule, modifier une facture, vendre au comptoir…) : dis-lui simplement que c\'est Mandiaye qui le fait' + (who.read ? ', et propose de lui transmettre avec signaler_argent_recu ou demander_facture quand c\'est utile' : '') + '. Ses ordres sont préparés, puis faits après SON « oui » (pas celui de Mandiaye).\n\n';
 }
+/* Envoie à Mandiaye un message de l'équipe tel quel : le vocal original (gardé dans R2) puis le texte exact. */
+async function aiFwd(env, phoneId, to, x) {
+  if (typeof x === 'string') x = { text: x };
+  if (x.audioKey) { try { const o = await env.MEDIA.get(x.audioKey); if (o) { const buf = new Uint8Array(await o.arrayBuffer()); await waAudio(env, phoneId, to, buf, 'fr', { mime: x.mime || (o.httpMetadata && o.httpMetadata.contentType) || 'audio/ogg', label: '🎤 Vocal de ' + (x.who || 'l\'équipe') + ' (transmis tel quel)' }); } } catch (e) {} }
+  return !!(await aiSend(env, phoneId, to, x.text));
+}
 async function teamDo(env, C, who, P, phoneId) {
   if (['depense', 'recolte', 'vente', 'stock'].indexOf(P.kind) >= 0) return aiTaskDo(env, C, { l: {} }, P);
   if (P.kind === 'msgboss') { /* message libre à Mandiaye (demande du propriétaire, 06/12/2026) : Échanges › Général, notification, et WhatsApp */
     try {
       const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), id = 'wa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [bossDoc(root, 'echanges', id, { k: 'msg', t: 'gen', text: P.text, by: who.email, byName: who.name })] }) });
-      const msg = 'Message de ' + who.name + ' (par l\'assistant) :\n« ' + P.text + ' »';
-      try { await aiBoss(env, { boss: true }, 'Message de ' + who.name, P.text.slice(0, 200)); } catch (e) {}
+      /* Transmis TEL QUEL (demande du propriétaire, 06/12/2026) : ses mots exacts, et son vocal original s'il a parlé en vocal. */
+      const msg = (P.audioKey ? '🎤 Vocal de ' + who.name + ', transmis tel quel. Ce qu\'il dit :\n« ' : 'Message de ' + who.name + ' :\n« ') + P.text + ' »';
+      try { await aiBoss(env, { boss: true }, (P.audioKey ? 'Vocal de ' : 'Message de ') + who.name, P.text.slice(0, 200)); } catch (e) {}
       const T = await aiTasks(env); let sent = false;
-      if (T.bossIn && Date.now() - T.bossIn < 23.5 * 3600e3) { const r = await aiSend(env, phoneId, C.boss, msg); sent = !!r; }
-      if (!sent) { T.mbox = (T.mbox || []).concat([msg]).slice(-10); await aiSave(env, '_taches', T); }
-      return 'Fait : votre message est parti à Mandiaye' + (sent ? ' sur WhatsApp' : ' (il le reçoit sur WhatsApp dès qu\'il ouvre sa discussion avec l\'assistant)') + ', et il est aussi dans Échanges › Général.';
+      if (T.bossIn && Date.now() - T.bossIn < 23.5 * 3600e3) { sent = await aiFwd(env, phoneId, C.boss, { text: msg, audioKey: P.audioKey, mime: P.mime, who: who.name }); }
+      if (!sent) { T.mbox = (T.mbox || []).concat([{ text: msg, audioKey: P.audioKey || '', mime: P.mime || '', who: who.name }]).slice(-10); await aiSave(env, '_taches', T); }
+      return 'Fait : votre ' + (P.audioKey ? 'vocal est parti tel quel' : 'message est parti mot pour mot') + ' à Mandiaye' + (sent ? ' sur WhatsApp' : ' (il le reçoit sur WhatsApp dès qu\'il ouvre sa discussion avec l\'assistant)') + ', et il est aussi dans Échanges › Général.';
     } catch (e) { return 'Pas envoyé (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer.'; }
   }
   if (P.kind !== 'ech') return 'Je ne sais pas faire cela.';
@@ -3417,6 +3425,12 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   else {
     who.pend0 = c.pend;
     try { said = await aiBossAgent(env, C, txt, [], voice, c.chat, null, who); } catch (e) { said = ''; }
+    if (who.pend && who.pend.kind === 'msgboss') {
+      /* Mot pour mot : si l'assistant a changé ses mots, on reprend son message tel qu'il l'a donné. */
+      const norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9àâäçéèêëîïôöùûüñ]+/g, ' ').trim(), heard = txt.split('\n[Le même vocal')[0];
+      if (!norm(heard).includes(norm(who.pend.text))) { who.pend.text = heard.slice(0, 900); who.pend.preview = 'Message à Mandiaye, de la part de ' + who.name + ' :\n« ' + who.pend.text + ' »'; }
+      if (voice && m.media) { try { const f = await aiFetchMedia(env, m.media); if (f) { const k = 'wa-fwd/' + String(m.id).replace(/[^A-Za-z0-9_.-]/g, '') + '.ogg'; await env.MEDIA.put(k, f.buf, { httpMetadata: { contentType: f.mime || 'audio/ogg' } }); who.pend.audioKey = k; who.pend.mime = f.mime || 'audio/ogg'; who.pend.preview += '\n(Son vocal original sera transmis tel quel.)'; } } catch (e) {} }
+    }
     if (!said) said = 'Je n\'ai pas réussi à chercher dans le logiciel pour le moment. Redites-le-moi dans un instant, s\'il vous plaît.';
     if (who.pend) { c.pend = Object.assign(who.pend, { at: Date.now() }); said += '\n\nÀ faire :\n' + who.pend.preview + '\n\nRépondez « oui » pour le faire, ou « non » pour laisser tomber.'; }
   }
@@ -3598,7 +3612,7 @@ async function aiBossIn(env, m, phoneId, C) {
   T.seen = T.seen || []; if (T.seen.indexOf(m.id) >= 0) return; T.seen = T.seen.concat([m.id]).slice(-40);
   const box = T.mbox || []; T.mbox = [];
   await aiSave(env, '_taches', T);
-  for (const x of box) { try { await aiSend(env, phoneId, C.boss, x); } catch (e) {} } /* messages de l'équipe gardés pendant que sa fenêtre WhatsApp était fermée */
+  for (const x of box) { try { await aiFwd(env, phoneId, C.boss, x); } catch (e) {} } /* messages de l'équipe gardés pendant que sa fenêtre WhatsApp était fermée */
   const voice = m.type === 'audio'; let BM = null;
   if (m.media) BM = await aiMedia(env, m).catch(() => null);
   if (voice) { if (!BM || !BM.heard) { await aiSend(env, phoneId, C.boss, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } await aiSend(env, phoneId, C.boss, '🎤 J\'ai compris : « ' + BM.heard + ' »'); }
