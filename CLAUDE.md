@@ -135,6 +135,13 @@ Un commit = une version.
   d'Ablaye → son compte. Quand Mandiaye confirme (« J'ai reçu l'argent » / « Confirmer et enregistrer le paiement »), le **virement est automatique** :
   versement agro → Saloum Agro ; argent d'Ablaye → le paiement de la facture le met dans le compte de la facture. Refusé : rien ne bouge. Chaque signalement
   et chaque confirmation part tout seul par WhatsApp (`tell()`, avec la facture ou un avis en PDF). Ces comptes ne sont jamais proposés ni pris comme compte principal.
+- **Pièces jointes** (demande du propriétaire, 06/12/2026) : `SU.attach(boîte, dossier)` dans `app.js` (factures en PDF jusqu'à 10 Mo, photos réduites à 1600 px)
+  envoie dans R2 (`pieces/<dossier>/`, relais : PDF accepté seulement là ; agro, comptable, chef d'entreprise en lecture ou agro ; jamais effacée sauf propriétaires)
+  et rend `files` [{ u, n, t }] ; `SU.filesHTML()` les affiche. Branché dans : Nouvelle dépense (`files`), « J'ai reçu de l'argent » et « Demander une facture »
+  (Ablaye), « J'ai versé de l'argent à Mandiaye » (Cheikh, El Hadji). Le responsable agro note aussi ses dépenses Saloum Agro depuis Échanges
+  (`SU_PURCH.expense({ agro: true })`) : elles sortent de son compte de versement. Règles Firestore : `expenses` create accepte `hasRole(['agro'])` si `act == 'agro'` ;
+  `echanges` : le responsable agro crée ses versements (`vers: true`) et ne lit que les siens. Numéros WhatsApp dans `SU_HOLDERS` (`phone`, `short`) : l'avis
+  de confirmation leur part tout seul.
 - `js/verrou.js` : verrouillage de l'écran sur ordinateur après 30 minutes sans activité (sur téléphone, c'est le verrouillage du téléphone qui protège).
   Déverrouillage (demande du propriétaire, 05/12/2026) : avec l'appareil (empreinte, visage, code de l'appareil) ; ou, pour les personnes qui entrent
   avec leur numéro, un code secret d'au moins 8 caractères (lettres et chiffres) dont seule l'empreinte est gardée dans Firebase (collection `locks`) ;

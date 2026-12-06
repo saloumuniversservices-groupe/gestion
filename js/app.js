@@ -118,7 +118,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '565'; window.SU_V = APP_V;
+  var APP_V = '566'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -207,7 +207,7 @@
     var F = firebase.firestore, OK = { echanges: 1, journal: 1 };
     /* « Lecture + Agro » (demande du propriétaire, 06/12/2026, pour son compte mbow72816@gmail.com) : tout voir, et tout faire côté agro.
        Seules les écritures de l'agro passent (ventes, récoltes, pertes, stock, clients, commandes agro) ; la base refuse le reste. */
-    var AGRO_W = { stockMoves: 1, products: 1, sales: 1, clients: 1, counters: 1, orders: 1 };
+    var AGRO_W = { stockMoves: 1, products: 1, sales: 1, clients: 1, counters: 1, orders: 1, expenses: 1 }; /* dépenses : seulement Saloum Agro (la base le vérifie) */
     var ro = function (ref) { var S2 = window.SU && window.SU.S; if (!S2 || !S2.ro) return false; return !(S2.agroRw && (!ref || AGRO_W[top(ref)])); };
     var no = function () { try { window.SU.toast('Lecture seule : demandez à Mandiaye de le faire'); } catch (e) {} var e = new Error('lecture seule'); e.code = 'lecture-seule'; return Promise.reject(e); };
     var top = function (ref) { var p = String(ref.path || ''); return p.split('/')[0]; };
@@ -1747,9 +1747,39 @@
   /* Le texte du paiement d'une vente : « Espèces 50 000 F + Wave 100 000 F » quand elle a été payée avec plusieurs moyens. */
   function payTxt(s, labels) { labels = labels || MP_MODES; return s && s.split && s.split.length ? s.split.map(function (l) { return (l.d ? 'Échange (' + l.d + ')' : (labels[l.m] || l.m)) + ' ' + fmt(l.a) + ' F'; }).join(' + ') : ''; }
   /* Vérifie les lignes de paiement : un échange doit dire ce qu'on reçoit. Renvoie le message à montrer, ou ''. Retire « ok » avant d'écrire. */
+  /* Pièces jointes (demande du propriétaire, 06/12/2026) : factures en PDF et photos pour les dépenses, les versements et l'argent reçu.
+     Les photos sont réduites (1600 px), les PDF jusqu'à 10 Mo ; tout part dans R2 (dossier pieces/<dossier>/) par le relais.
+     attach(boîte, dossier) rend { get() : [{ u: adresse, n: nom, t: 'pdf' | 'img' }], busy() : envoi en cours }. filesHTML(liste) : les liens à afficher. */
+  function attach(box, folder) {
+    var L = [], busy = 0, PUB = 'https://medias.saloumuniversservices-groupe.com/';
+    box.innerHTML = '<div class="field"><span>Factures, documents et photos (facultatif)</span><div class="att-l small"></div>' +
+      '<label class="btn ghost sm">Ajouter un PDF ou une photo<input type="file" accept="image/*,application/pdf" multiple hidden></label></div>';
+    var list = box.querySelector('.att-l'), paint = function () { list.innerHTML = L.map(function (f, i) { return '<div class="row" style="gap:6px;align-items:center;margin:4px 0">' + (f.t === 'img' ? '<img src="' + esc(f.u) + '" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px">' : '<b>PDF</b>') + '<span class="grow ellipsis">' + esc(f.n) + '</span><button type="button" class="btn sm ghost" data-rm="' + i + '">Retirer</button></div>'; }).join('') + (busy ? '<div class="muted">Envoi en cours…</div>' : ''); };
+    list.onclick = function (e) { var b = e.target.closest('[data-rm]'); if (!b) return; L.splice(+b.dataset.rm, 1); paint(); };
+    var put = function (blob, type, name) {
+      var path = 'pieces/' + folder + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 10) + (type === 'application/pdf' ? '.pdf' : '.jpg');
+      busy++; paint();
+      return firebase.auth().currentUser.getIdToken().then(function (tok) { return fetch(RELAY + '/o/' + path, { method: 'PUT', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': type }, body: blob }); })
+        .then(function (r) { if (!r.ok) throw r.status; L.push({ u: PUB + path, n: String(name || 'document').slice(0, 80), t: type === 'application/pdf' ? 'pdf' : 'img' }); })
+        .catch(function (e) { toast('Envoi impossible (' + e + ')'); }).then(function () { busy--; paint(); });
+    };
+    box.querySelector('input[type=file]').onchange = function () {
+      [].forEach.call(this.files, function (f) {
+        if (f.type === 'application/pdf') { if (f.size > 10e6) return toast('PDF trop lourd (10 Mo au plus)'); put(f, 'application/pdf', f.name); return; }
+        if (!/^image\//.test(f.type)) return toast('Seulement des PDF ou des photos');
+        var img = new Image(), url = URL.createObjectURL(f);
+        img.onload = function () { var k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(function (b) { if (b) put(b, 'image/jpeg', f.name); }, 'image/jpeg', 0.75); };
+        img.onerror = function () { toast('Photo illisible'); }; img.src = url;
+      });
+      this.value = '';
+    };
+    paint();
+    return { get: function () { return L.slice(); }, busy: function () { return busy > 0; } };
+  }
+  function filesHTML(l) { return (l || []).length ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">' + l.map(function (f) { return '<a class="btn sm ghost" href="' + esc(f.u) + '" target="_blank" rel="noopener">' + (f.t === 'img' ? 'Photo' : 'PDF') + ' · ' + esc(String(f.n || '').slice(0, 24)) + '</a>'; }).join('') + '</div>' : ''; }
   function mpBad(L) { var b = (L || []).filter(function (l) { return l.m === 'echange' && !l.ok; })[0]; (L || []).forEach(function (l) { delete l.ok; }); return b ? 'Échange : écrivez quel ' + (b.d.split(' :')[0] === 'Terrain' ? 'terrain' : 'bien') + ' le client donne (marque et plaque, lieu du terrain…)' : ''; }
   window.SU = {
-    multiPay: multiPay, payTxt: payTxt, mpBad: mpBad, MP_MODES: MP_MODES,
+    multiPay: multiPay, payTxt: payTxt, mpBad: mpBad, attach: attach, filesHTML: filesHTML, MP_MODES: MP_MODES,
     canContact: canContact, notifyClient: notifyClient, sortBar: sortBar, sortList: sortList, sortMode: sortMode, used: used, applyContact: applyContact,
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
     toast: toast, log: log, sheet: sheet, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,

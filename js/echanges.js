@@ -21,8 +21,9 @@
   var E = { list: [], un: null, cbs: [] };
   function watch(cb) {
     var a = A(); if (cb) E.cbs.push(cb);
-    if (!E.un) E.un = a.db.collection('echanges').orderBy('at', 'desc').limit(400).onSnapshot(function (q) {
-      E.list = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; E.list.push(x); });
+    var own = !(a.OWNERS && a.OWNERS[a.S.email]) && !a.S.ro; /* responsable agro : seulement ses versements (la base ne lui montre que les siens) */
+    if (!E.un) E.un = (own ? a.db.collection('echanges').where('by', '==', a.S.email).limit(200) : a.db.collection('echanges').orderBy('at', 'desc').limit(400)).onSnapshot(function (q) {
+      E.list = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; E.list.push(x); }); E.list.sort(function (x, y) { return ms(y.at) - ms(x.at); });
       E.cbs.forEach(function (f) { try { f(E.list); } catch (e) {} }); paintCount();
     }, function () {});
     else if (cb) cb(E.list);
@@ -88,15 +89,16 @@
       '<label class="field"><span>Montant reçu (F) *</span><input class="input" id="eA" type="number" inputmode="numeric" value="' + (sale && sale.left ? sale.left : '') + '"></label>' +
       '<div class="field"><span>Reçu comment</span><div class="roles">' + ['wave', 'om', 'especes', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="eM" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAYL[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<label class="field"><span>Précision (facultatif)</span><input class="input" id="eT" maxlength="300" placeholder="ex. reçu hier soir, pour la boîte de vitesses"></label>' +
-      '<button class="btn full" id="eGo">Envoyer à Mandiaye</button>', function (el, close) {
-        if (!sale) fillClients(el);
+      '<div id="eAtt"></div><button class="btn full" id="eGo">Envoyer à Mandiaye</button>', function (el, close) {
+        if (!sale) fillClients(el); var AT = a.attach(el.querySelector('#eAtt'), 'echanges');
         el.querySelector('#eGo').onclick = function () {
           var amt = Math.round(+el.querySelector('#eA').value || 0), c = sale ? (sale.client || {}) : { name: el.querySelector('#eN').value.trim().slice(0, 80), phone: el.querySelector('#eP').value.trim().slice(0, 25) };
           if (!(amt > 0)) return a.toast('Écrivez le montant');
           if (!c.name) return a.toast('Écrivez le nom du client');
+          if (AT.busy()) return a.toast('Attendez la fin de l\'envoi des pièces jointes');
           var b = this; b.disabled = true;
           var key = sale ? (sale.clientKey || '') : (window.SU_CLIENTS && c.phone ? window.SU_CLIENTS.keyOf(c.phone) : '');
-          post({ k: 'argent', status: 'ouvert', client: c, clientKey: key || '', saleId: sale ? sale.id : '', saleNo: sale ? sale.no : '', amount: amt, pay: el.querySelector('input[name=eM]:checked').value, text: el.querySelector('#eT').value.trim().slice(0, 300) })
+          post({ k: 'argent', status: 'ouvert', files: AT.get(), client: c, clientKey: key || '', saleId: sale ? sale.id : '', saleNo: sale ? sale.no : '', amount: amt, pay: el.querySelector('input[name=eM]:checked').value, text: el.querySelector('#eT').value.trim().slice(0, 300) })
             .then(function () {
               var P = window.SU_PAIR || {}, mo = el.querySelector('input[name=eM]:checked').value, pr = el.querySelector('#eT').value.trim(), hn = hName();
               tell(P.boss, sale ? function () { return salePdf(sale.id); } : function () { return avis('AVIS', 'Argent reçu par ' + a.myName(), [['Client', c.name + (c.phone ? ' · ' + c.phone : '')], ['Montant reçu', a.fmt(amt) + ' F'], ['Reçu par', PAYL[mo] || mo], ['Précision', pr || '—'], ['État', 'À confirmer par Mandiaye']], 'SA'); },
@@ -115,12 +117,14 @@
       '<label class="field"><span>Montant versé (F) *</span><input class="input" id="vA" type="number" inputmode="numeric"></label>' +
       '<div class="field"><span>Versé comment</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="vM" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAYL[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<label class="field"><span>Précision (facultatif)</span><input class="input" id="vT" maxlength="300" placeholder="ex. ventes de papayes de la semaine"></label>' +
-      '<button class="btn full" id="vGo">Envoyer à Mandiaye</button>', function (el, close) {
+      '<div id="vAtt"></div><button class="btn full" id="vGo">Envoyer à Mandiaye</button>', function (el, close) {
+        var AT = a.attach(el.querySelector('#vAtt'), 'versements');
         el.querySelector('#vGo').onclick = function () {
           var amt = Math.round(+el.querySelector('#vA').value || 0), mo = el.querySelector('input[name=vM]:checked').value, pr = el.querySelector('#vT').value.trim().slice(0, 300);
           if (!(amt > 0)) return a.toast('Écrivez le montant');
+          if (AT.busy()) return a.toast('Attendez la fin de l\'envoi des pièces jointes');
           var b = this; b.disabled = true;
-          post({ k: 'argent', vers: true, status: 'ouvert', client: { name: a.myName() }, amount: amt, pay: mo, text: pr }).then(function () {
+          post({ k: 'argent', vers: true, status: 'ouvert', files: AT.get(), client: { name: a.myName() }, amount: amt, pay: mo, text: pr }).then(function () {
             var P = window.SU_PAIR || {};
             tell(P.boss, function () { return avis('AVIS DE VERSEMENT', 'Versement de ' + a.myName(), [['Montant versé', a.fmt(amt) + ' F'], ['Versé comment', PAYL[mo] || mo], ['Argent de', 'Ventes Saloum Agro'], ['Précision', pr || '—'], ['État', 'À confirmer par Mandiaye']]); }, 'Avis-versement.pdf',
               'Versement de ' + a.myName() + ' : ' + a.fmt(amt) + ' F (' + (PAYL[mo] || mo) + ') · argent des ventes Saloum Agro' + (pr ? ' · ' + pr : '') + ' · à confirmer dans le logiciel (Échanges) : il reste dans le compte « ' + hn + ' » jusqu\'à votre confirmation, puis le virement vers Saloum Agro se fait tout seul');
@@ -136,7 +140,10 @@
         el.querySelector('#cvOk').onclick = function () {
           var amt = Math.round(+el.querySelector('#cvA').value || 0); if (!(amt > 0)) return a.toast('Écrivez le montant reçu'); this.disabled = true;
           setStatus(x, 'confirme', { paidAmount: amt }).then(function () { return post({ k: 'msg', t: x.id, text: 'Confirmé : ' + a.fmt(amt) + ' F reçus. Virement automatique vers Saloum Agro.' }); })
-            .then(function () { a.log('argent', a.myName() + ' confirme le versement de ' + a.fmt(amt) + ' F de ' + (x.byName || '') + ' (virement automatique vers Saloum Agro)'); close(); a.toast('Confirmé : virement fait'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+            .then(function () {
+              var h = holder(x.by); if (h && h.phone) tell({ phone: h.phone, short: h.short || (x.byName || '') }, function () { return avis('AVIS DE VERSEMENT', 'Versement confirmé par ' + a.myName(), [['Versé par', x.byName || ''], ['Montant confirmé', a.fmt(amt) + ' F'], ['Versé comment', PAYL[x.pay] || x.pay || ''], ['État', 'Confirmé · virement automatique vers Saloum Agro']]); }, 'Avis-versement-confirme.pdf',
+                a.myName() + ' a confirmé votre versement : ' + a.fmt(amt) + ' F reçus (' + (PAYL[x.pay] || x.pay || '') + ') · virement automatique fait depuis votre compte « ' + h.name + ' » vers Saloum Agro');
+              a.log('argent', a.myName() + ' confirme le versement de ' + a.fmt(amt) + ' F de ' + (x.byName || '') + ' (virement automatique vers Saloum Agro)'); close(); a.toast('Confirmé : virement fait'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
   }
@@ -154,14 +161,15 @@
       '<label class="field"><span>Ce que le client prend *</span><textarea class="input" id="eT" rows="3" maxlength="600" placeholder="ex. 2 amortisseurs avant X5 E70 + pose"></textarea></label>' +
       '<label class="field"><span>Prix convenu (F, facultatif)</span><input class="input" id="eA" type="number" inputmode="numeric"></label>' +
       '<div class="field"><span>Société qui facture</span><div class="seg" id="eCo"><button type="button" data-co="SA" class="on">Saloum Auto<br><small>sans TVA</small></button><button type="button" data-co="SUNUS">Saloum Univers Services Groupe<br><small>TVA 18 %</small></button></div></div>' +
-      '<button class="btn full" id="eGo">Envoyer à Mandiaye</button>', function (el, close) {
-        fillClients(el); var co = 'SA';
+      '<div id="eAtt"></div><button class="btn full" id="eGo">Envoyer à Mandiaye</button>', function (el, close) {
+        fillClients(el); var co = 'SA', AT = a.attach(el.querySelector('#eAtt'), 'echanges');
         el.querySelector('#eCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; co = b.dataset.co; this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
         el.querySelector('#eGo').onclick = function () {
           var c = { name: el.querySelector('#eN').value.trim().slice(0, 80), phone: el.querySelector('#eP').value.trim().slice(0, 25) }, t = el.querySelector('#eT').value.trim().slice(0, 600);
           if (!c.name) return a.toast('Écrivez le nom du client'); if (t.length < 3) return a.toast('Écrivez ce que le client prend');
+          if (AT.busy()) return a.toast('Attendez la fin de l\'envoi des pièces jointes');
           var b = this; b.disabled = true;
-          post({ k: 'facture', status: 'ouvert', client: c, clientKey: window.SU_CLIENTS && c.phone ? window.SU_CLIENTS.keyOf(c.phone) : '', text: t, amount: Math.round(+el.querySelector('#eA').value || 0), co: co })
+          post({ k: 'facture', status: 'ouvert', files: AT.get(), client: c, clientKey: window.SU_CLIENTS && c.phone ? window.SU_CLIENTS.keyOf(c.phone) : '', text: t, amount: Math.round(+el.querySelector('#eA').value || 0), co: co })
             .then(function () { a.log('compta', a.myName() + ' demande une facture pour ' + c.name); if (window.SU_PUSH) window.SU_PUSH.send('boss', 'Facture demandée', a.myName() + ' demande une facture pour ' + c.name + ' : ' + t.slice(0, 120), '/#/echanges'); close(); a.toast('Demande envoyée à Mandiaye'); })
             .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
@@ -195,6 +203,7 @@
       (x.pay ? '<div class="item"><span class="grow">Reçu par</span><b>' + esc(PAYL[x.pay] || x.pay) + '</b></div>' : '') +
       (x.co ? '<div class="item"><span class="grow">Société</span><b>' + (x.co === 'SUNUS' ? 'Saloum Univers Services Groupe (TVA 18 %)' : 'Saloum Auto (sans TVA)') + '</b></div>' : '') +
       (x.text ? '<div class="item"><span class="grow">' + esc(x.text) + '</span></div>' : '') +
+      ((x.files || []).length ? '<div class="item"><span class="grow">Pièces jointes' + a.filesHTML(x.files) + '</span></div>' : '') +
       '<div class="item"><span class="grow small muted">' + esc(when(x.at)) + '</span><span class="badge ' + st[1] + '">' + st[0] + '</span></div>' +
       (x.doneByName && x.status !== 'ouvert' ? '<div class="item small muted">' + esc(st[0]) + ' par ' + esc(x.doneByName) + (x.doneNo ? ' · ' + esc(x.doneNo) : '') + (x.why ? ' · ' + esc(x.why) : '') + '</div>' : '') + '</div>' +
       (isB && x.status === 'ouvert' ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (x.vers ? '<button class="btn" id="exOk">J\'ai reçu l\'argent</button>' : x.k === 'argent' ? '<button class="btn" id="exOk">Confirmer et enregistrer le paiement</button>' : '<button class="btn" id="exInv">Faire la facture</button>') + '<button class="btn ghost" id="exNo">Refuser</button></div>' : '') +
@@ -253,7 +262,7 @@
     var hv = !!(holder() && holder().agro);
     if (!ro && !isB && !hv) { a.shell('echanges', '<div class="card"><div class="empty">Réservé au gérant et au chef d\'entreprise.</div></div>'); return; }
     a.shell('echanges', '<div class="stack"><div class="head"><div><h1>Échanges</h1><div class="muted">Mandiaye MBOW et Abdoulaye MBOW : l\'argent reçu, les factures demandées, et qui a payé ou pas.</div></div></div>' +
-      (ro || hv ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (ro ? '<button class="btn" id="exMoney">J\'ai reçu de l\'argent</button>' : '') + (hv ? '<button class="btn" id="exVers">J\'ai versé de l\'argent à Mandiaye</button>' : '') + (ro ? '<button class="btn ghost" id="exInvoice">Demander une facture</button>' : '') + '</div>' : '') +
+      (ro || hv ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (ro ? '<button class="btn" id="exMoney">J\'ai reçu de l\'argent</button>' : '') + (hv ? '<button class="btn" id="exVers">J\'ai versé de l\'argent à Mandiaye</button><button class="btn ghost" id="exDep">Noter une dépense agro</button>' : '') + (ro ? '<button class="btn ghost" id="exInvoice">Demander une facture</button>' : '') + '</div>' : '') +
       '<div class="chips" id="exTabs">' + [['todo', 'À traiter'], ['all', 'Tout l\'historique'], ['fac', 'Payées / pas payées'], ['gen', 'Discussion']].map(function (t) { return '<button class="chip' + (t[0] === tab ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' +
       '<div id="exB"><div class="empty">Chargement…</div></div></div>');
     markSeen();
@@ -296,6 +305,7 @@
       if (e.target.closest('#exMoney')) moneySheet(null);
       if (e.target.closest('#exInvoice')) invoiceSheet();
       if (e.target.closest('#exVers')) versSheet();
+      if (e.target.closest('#exDep') && window.SU_PURCH && window.SU_PURCH.expense) window.SU_PURCH.expense({ agro: true });
     });
   };
   /* Alerte du tableau de bord pour le gérant : demandes à traiter. */

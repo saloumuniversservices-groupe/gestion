@@ -6,9 +6,9 @@ const OWNERS = ['mandiayembow4@gmail.com', 'sunsgroupesarl@gmail.com'];
 const ROLES = []; // photos des produits : propriétaires seulement
 const ORIGINS = ['https://gestion.saloumuniversservices-groupe.com', 'https://saloumuniversservices-groupe.com'];
 const SITE = 'https://saloumuniversservices-groupe.com';
-const TYPES = ['image/jpeg', 'image/webp', 'image/png', 'model/gltf-binary', 'video/mp4'];
+const TYPES = ['image/jpeg', 'image/webp', 'image/png', 'model/gltf-binary', 'video/mp4', 'application/pdf']; // PDF : seulement les pièces jointes (pieces/)
 const MAX = 25 * 1024 * 1024;
-const PREFIX = /^(spins|photos|models)\/[A-Za-z0-9_-]{1,80}\/[A-Za-z0-9._\/-]{1,120}$/;
+const PREFIX = /^(spins|photos|models|pieces)\/[A-Za-z0-9_-]{1,80}\/[A-Za-z0-9._\/-]{1,120}$/;
 
 let JWKS = null, JWKS_AT = 0;
 async function keys() {
@@ -40,6 +40,13 @@ async function allowed(email, tok, path) {
   if (!r.ok) return false;
   const f = (await r.json()).fields || {};
   const role = f.role && f.role.stringValue;
+  /* Pièces jointes (factures en PDF, photos) des dépenses, versements et argent reçu (demande du propriétaire, 06/12/2026) :
+     responsable agro, comptable, et le chef d'entreprise en lecture (Ablaye) ou avec l'agro. */
+  if (/^pieces\//.test(path || '')) {
+    if (f.active && f.active.booleanValue === false) return false;
+    const P2 = ((f.perms && f.perms.arrayValue && f.perms.arrayValue.values) || []).map(v => v.stringValue);
+    return ['agro', 'comptable'].includes(role) || (role === 'direction' && P2.some(p => ['lecture', 'agro', 'patron', 'comptable'].includes(p)));
+  }
   if (role === 'direction') { // chef d'entreprise : ce que le gérant a coché
     if (f.active && f.active.booleanValue === false) return false;
     const P = ((f.perms && f.perms.arrayValue && f.perms.arrayValue.values) || []).map(function (v) { return v.stringValue; });
@@ -3154,13 +3161,14 @@ export default {
     if (!(await allowed(who.email, tok, path))) return out({ error: 'refusé' }, 403, origin);
     if (req.method === 'PUT') {
       const type = (req.headers.get('Content-Type') || '').split(';')[0];
-      if (!TYPES.includes(type)) return out({ error: 'type' }, 415, origin);
+      if (!TYPES.includes(type) || (type === 'application/pdf' && !/^pieces\//.test(path))) return out({ error: 'type' }, 415, origin);
       const len = +req.headers.get('Content-Length') || 0;
       if (len > MAX) return out({ error: 'trop lourd' }, 413, origin);
       await env.MEDIA.put(path, req.body, { httpMetadata: { contentType: type, cacheControl: 'public, max-age=31536000, immutable' }, customMetadata: { by: who.email } });
       return out({ ok: true, path }, 200, origin);
     }
     if (req.method === 'DELETE') {
+      if (/^pieces\//.test(path) && !OWNERS.includes(who.email.toLowerCase())) return out({ error: 'refusé' }, 403, origin); // une pièce jointe ne s'efface pas
       // Efface un fichier, ou tout un dossier si le chemin finit par « / ».
       if (path.endsWith('/')) {
         let n = 0, cursor;

@@ -31,7 +31,7 @@
     a.sub(a.live('supplierPayments').onSnapshot(function (q) { d.pay = []; q.forEach(function (x) { var p = x.data(); p.id = x.id; d.pay.push(p); }); r.pay = 1; emit(); }, function () { r.pay = 1; emit(); }));
     a.sub(a.live('suppliers').onSnapshot(function (q) { d.sup = {}; q.forEach(function (x) { d.sup[x.id] = Object.assign({ id: x.id }, x.data()); }); r.sup = 1; emit(); }, function () { r.sup = 1; emit(); }));
   }
-  window.SU_PURCH = { watch: watchPurchases, EXP: EXP };
+  window.SU_PURCH = { watch: watchPurchases, EXP: EXP, expense: function (o) { expenseSheet(o); } };
 
   // ---------- Achats : liste ----------
   window.SU_VIEWS.achats = function (arg) {
@@ -920,7 +920,7 @@
       var rows = all.filter(function (x) { return String(x.date || '').slice(0, 7) === m && inAct(x); });
       document.getElementById('eL').innerHTML = rows.length ? rows.map(function (x) {
         return '<div class="item' + (x.status === 'annulee' ? ' alert' : '') + '">' + (x.photo ? '<a href="' + esc(x.photo) + '" target="_blank" rel="noopener"><img class="thumb" src="' + esc(x.photo) + '" alt="Reçu" style="width:40px;height:40px"></a>' : '<span class="thumb ph" style="width:40px;height:40px">' + a.I.doc + '</span>') +
-          '<div class="grow"><b>' + esc(EXP[x.cat] || x.cat) + '</b> · ' + esc(x.date) + '<div class="small muted ellipsis">' + esc(SU_ACTS[x.act || 'commun']) + ' · ' + esc(x.note || '') + ' · ' + esc(PAY[x.mode] || x.mode) + ' · ' + esc(x.byName || x.by) + (x.status === 'annulee' ? ' · annulée : ' + esc(x.cancelReason || '') : '') + '</div></div><b>' + a.fmt(x.amount) + ' F</b>' +
+          '<div class="grow"><b>' + esc(EXP[x.cat] || x.cat) + '</b> · ' + esc(x.date) + '<div class="small muted ellipsis">' + esc(SU_ACTS[x.act || 'commun']) + ' · ' + esc(x.note || '') + ' · ' + esc(PAY[x.mode] || x.mode) + ' · ' + esc(x.byName || x.by) + (x.status === 'annulee' ? ' · annulée : ' + esc(x.cancelReason || '') : '') + '</div>' + a.filesHTML(x.files) + '</div><b>' + a.fmt(x.amount) + ' F</b>' +
           (a.S.owner && x.status !== 'annulee' ? '<button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button>' : '') + '</div>';
       }).join('') : '<div class="empty">Aucune dépense ce mois-ci.</div>';
       document.querySelectorAll('#eL [data-x]').forEach(function (b) { b.onclick = function () {
@@ -935,11 +935,13 @@
     var eq = a.can(['comptable']) ? a.db.collection('expenses').orderBy('date', 'desc').limit(1000) : a.db.collection('expenses').where('by', '==', a.S.email);
     a.sub(eq.onSnapshot(function (q) { all = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; all.push(x); }); all.sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); }); draw(); }, function () { document.getElementById('eL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   };
-  function expenseSheet() {
-    var a = A(), today = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()), photo = '';
-    var act0 = expAct !== 'tout' ? expAct : (myAct() || 'auto');
+  /* o.agro : dépense de l'agro seulement (responsable agro, depuis Échanges) : l'activité Saloum Agro est la seule proposée. */
+  function expenseSheet(o) {
+    o = o || {};
+    var a = A(), today = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()), photo = '', AT = null;
+    var act0 = o.agro ? 'agro' : expAct !== 'tout' ? expAct : (myAct() || 'auto');
     a.sheet('<h2>Nouvelle dépense</h2>' +
-      '<div class="field"><span>Pour quelle activité</span><div class="roles">' + Object.keys(SU_ACTS).map(function (k) { return '<label class="choice"><input type="radio" name="xa" value="' + k + '"' + (k === act0 ? ' checked' : '') + '><b>' + SU_ACTS[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<div class="field"><span>Pour quelle activité</span><div class="roles">' + Object.keys(SU_ACTS).filter(function (k) { return !o.agro || k === 'agro'; }).map(function (k) { return '<label class="choice"><input type="radio" name="xa" value="' + k + '"' + (k === act0 ? ' checked' : '') + '><b>' + SU_ACTS[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<label class="field"><span>Catégorie</span><select class="input" id="xC">' + Object.keys(EXP).filter(function (k) { return k !== 'salaires'; }).map(function (k) { return '<option value="' + k + '">' + EXP[k] + '</option>'; }).join('') +
         /* Catégories ajoutées par le gérant (demande du propriétaire, 06/12/2026) : gardées dans settings/options.expCats ; la dépense garde le nom. */
         ((window.SU_OPTS || {}).expCats || []).map(function (n) { return '<option value="' + a.esc(n) + '">' + a.esc(n) + '</option>'; }).join('') + '</select></label>' +
@@ -949,9 +951,10 @@
       '<div data-acct></div>' +
       '<label class="field"><span>Détail</span><input class="input" id="xN" maxlength="160" placeholder="ex. Gasoil camion, facture Senelec novembre"></label>' +
       '<div class="field"><span>Photo du reçu</span><div class="row"><span id="xPh" class="muted small">Aucune photo.</span><label class="btn ghost sm">Prendre ou choisir<input type="file" id="xF" accept="image/*" capture="environment" hidden></label></div></div>' +
+      '<div id="xAtt"></div>' +
       '<button class="btn full" id="xGo">Enregistrer</button>',
       function (el, close) {
-        if (window.SU_ACCT) window.SU_ACCT.mount(el, '');
+        if (window.SU_ACCT) window.SU_ACCT.mount(el, ''); AT = a.attach(el.querySelector('#xAtt'), 'depenses');
         var nb = el.querySelector('#xNcB'); if (nb) {
           nb.onclick = function () { el.querySelector('#xNcW').hidden = false; nb.hidden = true; el.querySelector('#xNc').focus(); };
           el.querySelector('#xNcOk').onclick = function () {
@@ -972,8 +975,9 @@
         el.querySelector('#xGo').onclick = function () {
           var amt = Math.round(+el.querySelector('#xA').value || 0), cat = el.querySelector('#xC').value, btn = this;
           if (!(amt > 0)) return a.toast('Écrivez le montant');
+          if (AT && AT.busy()) return a.toast('Attendez la fin de l\'envoi des pièces jointes');
           btn.disabled = true;
-          a.db.collection('expenses').add({ cat: cat, act: el.querySelector('input[name=xa]:checked').value, amount: amt, date: el.querySelector('#xD').value || today, mode: el.querySelector('input[name=xm]:checked').value, note: el.querySelector('#xN').value.trim(), photo: photo, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', status: 'ok', by: a.S.email, byName: a.myName(), at: a.TS() })
+          a.db.collection('expenses').add({ files: AT ? AT.get() : [], cat: cat, act: el.querySelector('input[name=xa]:checked').value, amount: amt, date: el.querySelector('#xD').value || today, mode: el.querySelector('input[name=xm]:checked').value, note: el.querySelector('#xN').value.trim(), photo: photo, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', status: 'ok', by: a.S.email, byName: a.myName(), at: a.TS() })
             .then(function () { a.log('argent', a.myName() + ' a noté une dépense (' + SU_ACTS[el.querySelector('input[name=xa]:checked').value] + ') : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F'); close(); a.toast('Dépense enregistrée'); })
             .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
