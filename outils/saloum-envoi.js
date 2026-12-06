@@ -2715,6 +2715,15 @@ async function recuTask(env, R, file, teamWhoObj, act) {
   return T;
 }
 /* Envoyer la fiche à la personne sur WhatsApp. Mandiaye : comme ses autres tâches. L'équipe (fiche client avec staff) : fiche en attente de son « oui ». */
+/* Ajoute un reçu lu à la liste de la personne (numéroté) et rend le message à lui envoyer. */
+function recuPush(c, T, head) {
+  const fresh = x => x && Date.now() - (x.at || 0) <= 864e5;
+  c.pends = (c.pends || []).filter(fresh); c.pno = (c.pno || 0) + 1; T.no = c.pno; T.at = Date.now(); c.pends = c.pends.concat([T]).slice(-10);
+  const k = c.pends.length + (fresh(c.pend) ? 1 : 0);
+  const said = (head || 'J\'ai lu votre reçu') + ' (n° ' + T.no + ').\n\nÀ faire :\n' + T.preview + '\n\n' +
+    (k > 1 ? 'Vous avez ' + k + ' choses en attente. Répondez « oui » pour tout enregistrer, « oui ' + T.no + ' » pour seulement celui-ci, ou « non ' + T.no + ' » pour le laisser tomber.' : 'Répondez « oui » pour l\'enregistrer, ou « non » pour laisser tomber.');
+  c.chat = (c.chat || []).concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40); return said;
+}
 async function recuConfirm(env, email, R, file, act) {
   const C = await aiConf(), tok = await saToken(env), W = waConf(await fsGet('settings/options', tok)), phoneId = String(W.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, '');
   if (!/^\d{6,20}$/.test(phoneId)) return false;
@@ -2728,9 +2737,9 @@ async function recuConfirm(env, email, R, file, act) {
   const W2 = await teamWho(env, Object.assign({}, tm, { staff: email })); if (!W2 || W2.tools.indexOf('noter_depense') < 0) return false;
   const T = await recuTask(env, R, file, W2, act); if (!T) return false;
   const K = 'team-' + tm.id, c = await aiConv(env, K);
-  const said = 'J\'ai lu le reçu que vous avez mis dans le logiciel.\n\nÀ faire :\n' + T.preview + '\n\nRépondez « oui » pour l\'enregistrer, ou « non » pour laisser tomber.';
+  const said = recuPush(c, T, 'J\'ai lu le reçu que vous avez mis dans le logiciel');
   if (!(await aiSend(env, phoneId, tm.id, said))) return false;
-  c.pend = Object.assign(T, { at: Date.now() }); c.chat = (c.chat || []).concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40); await aiSave(env, K, c); return 'whatsapp';
+  await aiSave(env, K, c); return 'whatsapp';
 }
 async function aiTaskNew(env, C, t) {
   const T = await aiTasks(env); T.seq = (T.seq || 0) + 1; t.id = T.seq; t.at = Date.now(); t.status = 'attente';
@@ -2755,7 +2764,7 @@ async function aiTaskDo(env, C, T, t) {
     }
     if (t.kind === 'depense') {
       await commit([bossDoc(root, 'expenses', rid(), Object.assign({ cat: p.cat, act: p.act, amount: p.amount, date: p.date, mode: p.mode, note: p.note, photo: '', files: p.files || [], acct: '', status: 'ok' }, BY))], 'dépense ' + p.cat + ' de ' + fmtF(p.amount) + ' F');
-      return 'Fait : dépense de ' + fmtF(p.amount) + ' F notée.';
+      return 'Fait : dépense de ' + fmtF(p.amount) + ' F notée' + (p.note ? ' (' + String(p.note).slice(0, 70) + ')' : '') + (p.files && p.files.length ? ', reçu joint' : '') + '.';
     }
     if (t.kind === 'vehoff') {
       const f = { off: toFs(true), offWhy: toFs(p.why), offTo: toFs(p.to), offAt: toFs(Date.now()), offBy: toFs('Mandiaye (par WhatsApp)') };
@@ -3522,7 +3531,11 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
       if (R && R.lisible && Math.round(+R.montant || 0) > 0) {
         let file = null; try { file = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
         const RT = await recuTask(env, R, file, who, 'agro');
-        if (RT) { const said = 'J\'ai lu votre reçu.\n\nÀ faire :\n' + RT.preview + '\n\nRépondez « oui » pour l\'enregistrer, ou « non » pour laisser tomber.'; c.pend = Object.assign(RT, { at: Date.now() }); await aiReply(env, phoneId, n, said, null); c.chat = (c.chat || []).concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40); await aiSave(env, K, c); return; }
+        if (RT) {
+          /* Plusieurs reçus envoyés à la suite (le 06/12, 2 reçus : le 2e avait remplacé le 1er) : on relit la discussion juste avant d'écrire et on les garde tous, numérotés. */
+          const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40);
+          const said = recuPush(c2, RT); await aiSave(env, K, c2); await aiReply(env, phoneId, n, said, null); return;
+        }
       }
     }
     if (!txt) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Bien reçu. Je n\'y vois pas de reçu de dépense à noter. Dites-moi en quelques mots ce que vous voulez que j\'en fasse.'); return; }
@@ -3532,9 +3545,15 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   who.lastTxt = txt.split('\n[Le même vocal')[0];
   c.chat = (c.chat || []).concat([{ r: 'M', text: (voice ? '[vocal] ' : '') + txt.slice(0, 700) }]).slice(-40);
   let said = '';
-  if (c.pend && Date.now() - (c.pend.at || 0) > 864e5) c.pend = null; /* une fiche de plus d'un jour ne se valide plus */
-  if (!voice && c.pend && /^(ok|oui|d'accord|daccord|valide|go|vas-y|vas y|fais-le|fais le|waaw|waw)[\s!.]*$/i.test(txt)) { said = await teamDo(env, C, who, c.pend, phoneId); if (/^Fait/.test(said)) c.pend = null; }
-  else if (c.pend && /^(non|annule|annuler|stop|laisse tomber|deedeet|dedet)[\s!.]*$/i.test(txt)) { c.pend = null; said = 'C\'est annulé. Rien n\'a été fait.'; }
+  const fresh = x => x && Date.now() - (x.at || 0) <= 864e5; /* une fiche de plus d'un jour ne se valide plus */
+  if (!fresh(c.pend)) c.pend = null; c.pends = (c.pends || []).filter(fresh);
+  const L = (c.pend ? [c.pend] : []).concat(c.pends), YES = /^(ok|oui|d'accord|daccord|valide|go|vas-y|vas y|fais-le|fais le|waaw|waw)\s*(?:n°|no|numéro|numero)?\s*(tout|tous|\d+)?[\s!.]*$/i, NO = /^(non|annule|annuler|stop|laisse tomber|deedeet|dedet)\s*(?:n°|no|numéro|numero)?\s*(tout|tous|\d+)?[\s!.]*$/i;
+  let mt; const pickL = v => v && /\d/.test(v) ? L.filter(x => String(x.no) === v) : L, drop = x => { if (x === c.pend) c.pend = null; c.pends = c.pends.filter(y => y !== x); };
+  if (!voice && L.length && (mt = txt.match(YES))) {
+    const P = pickL(mt[2]); if (!P.length) said = 'Je ne trouve pas le n° ' + mt[2] + ' parmi ce qui attend.';
+    else { const out = []; for (const x of P) { const r = await teamDo(env, C, who, x, phoneId); out.push((x.no && P.length > 1 ? 'N° ' + x.no + ' : ' : '') + r); if (/^Fait/.test(r)) drop(x); } said = out.join('\n'); }
+  }
+  else if (L.length && (mt = txt.match(NO))) { const P = pickL(mt[2]); P.forEach(drop); said = P.length ? (P.length > 1 ? 'C\'est annulé (' + P.length + ').' : 'C\'est annulé.') + ' Rien n\'a été fait.' : 'Je ne trouve pas le n° ' + mt[2] + '.'; }
   else {
     who.pend0 = c.pend;
     try { said = await aiBossAgent(env, C, txt, [], voice, c.chat, null, who); } catch (e) { said = ''; }
