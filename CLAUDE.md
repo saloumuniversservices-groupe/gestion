@@ -143,7 +143,7 @@ Un commit = une version.
   `echanges` : le responsable agro crée ses versements (`vers: true`) et ne lit que les siens. Numéros WhatsApp dans `SU_HOLDERS` (`phone`, `short`) : l'avis
   de confirmation leur part tout seul.
 - **Fiche d'une personne de l'équipe** (demande du propriétaire, 06/12/2026) : une fiche `clients/<numéro>` avec `team` (ex. « Responsable agro et technique »
-  sur la fiche 221777281699 de Cheikh Tidjane Mbow) n'est pas un client : elle n'est pas dans la liste des clients, la recherche ni le choix du client (`pick.js`),
+  sur la fiche 221777281699 de Cheikh Tidjane Mbow, « Responsable agro » sur la fiche 221775929199 d'El Hadji MBOW) n'est pas un client : elle n'est pas dans la liste des clients, la recherche ni le choix du client (`pick.js`),
   et l'assistant WhatsApp ne lui répond pas comme à un client (`aiIsTeam()` du relais). Rien n'est effacé ; ses messages restent dans Messages.
 - `js/verrou.js` : verrouillage de l'écran sur ordinateur après 30 minutes sans activité (sur téléphone, c'est le verrouillage du téléphone qui protège).
   Déverrouillage (demande du propriétaire, 05/12/2026) : avec l'appareil (empreinte, visage, code de l'appareil) ; ou, pour les personnes qui entrent
