@@ -1092,6 +1092,16 @@ async function waRoutes(req, env, url, origin) {
       const left = (+K.base || 0) - (+K.spent || 0);
       return out({ connu: K.base > 0, base: +K.base || 0, depense: Math.round((+K.spent || 0) * 100) / 100, reste: Math.round(Math.max(0, left) * 100) / 100, reponses: Math.max(0, Math.round(left / 0.04)), depuis: +K.baseAt || 0 }, 200, origin);
     }
+    if (url.pathname === '/wa/setup/voix') {
+      /* Essai de la voix (propriétaires) : fabrique un vocal, puis le réécoute avec Scribe. Rien n'est envoyé à personne. */
+      if (!env.ELEVEN_KEY) return out({ cle: false }, 200, origin);
+      EL_CACHE = null; const C = await elSetup(env), lang = b.lang === 'wo' ? 'wo' : 'fr', dbg = {};
+      if (req.method !== 'POST' || !b.text) return out({ cle: true, voix: C.voice, modeles: C.models }, 200, origin);
+      const mp3 = await elSay(env, String(b.text).slice(0, 600), lang, dbg);
+      if (!mp3) return out({ cle: true, voix: C.voice, modeles: C.models.map(m => m.id), error: dbg.err || 'pas de voix' }, 200, origin);
+      const u8 = new Uint8Array(mp3), back = await elHear(env, u8, 'audio/mpeg');
+      return out({ cle: true, voix: C.voice, modele: dbg.model, octets: u8.length, audio: b64of(u8), entendu: back }, 200, origin);
+    }
     if (url.pathname === '/wa/setup/rdv-veille') return out(await rdvTick(env, 'voir'), 200, origin);
     if (url.pathname === '/wa/setup/lecons') { const Ls = await aiConv(env, '_lecons'); return out({ day: Ls.day || '', at: Ls.at || 0, lecons: Ls.l || [] }, 200, origin); }
     if (url.pathname === '/wa/setup/sig') { const o = await env.MEDIA.get('wa-log/_signature.json'); return out({ cle: !!env.META_SECRET, strict: env.META_STRICT === '1', compte: o ? await o.json() : null }, 200, origin); }
@@ -2138,15 +2148,15 @@ async function elSetup(env) {
   EL_CACHE = C; return C;
 }
 /* Le texte de la réponse devient un vocal (mp3). null : pas de voix possible (pas de clé, ou aucun modèle ne parle cette langue). */
-async function elSay(env, text, lang) {
+async function elSay(env, text, lang, dbg) {
   if (!env.ELEVEN_KEY) return null;
   const C = await elSetup(env); if (!C.voice) return null;
   const rank = id => /v4/.test(id) ? 0 : /v3/.test(id) ? 1 : /multilingual/.test(id) ? 2 : 3, speaks = m => !m.langs.length || m.langs.some(x => x === lang || x.startsWith(lang + '-') || (lang === 'wo' && x === 'wol') || (lang === 'fr' && x === 'fra'));
-  const model = env.ELEVEN_MODEL || ((C.models.filter(speaks).sort((a, b) => rank(a.id) - rank(b.id))[0]) || {}).id; if (!model) return null;
+  const model = env.ELEVEN_MODEL || ((C.models.filter(speaks).sort((a, b) => rank(a.id) - rank(b.id))[0]) || {}).id; if (dbg) dbg.model = model; if (!model) return null;
   let t = aiClean(text).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').replace(/https?:\/\/\S+/g, '').replace(/[•*_]/g, ' ').replace(/\s+\n/g, '\n').trim();
   if (t.length > 1400) { const k = t.slice(0, 1400), cut = Math.max(k.lastIndexOf('. '), k.lastIndexOf('\n')); t = (cut > 600 ? k.slice(0, cut + 1) : k) + ' La suite est écrite juste en dessous.'; }
   const body = { text: t, model_id: model }; if (!/multilingual_v2/.test(model)) body.language_code = lang;
-  try { const r = await fetch(EL + '/text-to-speech/' + encodeURIComponent(C.voice) + '?output_format=mp3_44100_64', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) return null; return await r.arrayBuffer(); } catch (e) { return null; }
+  try { const r = await fetch(EL + '/text-to-speech/' + encodeURIComponent(C.voice) + '?output_format=mp3_44100_64', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) { if (dbg) dbg.err = r.status + ' ' + (await r.text().catch(() => '')).slice(0, 300); return null; } return await r.arrayBuffer(); } catch (e) { if (dbg) dbg.err = String(e).slice(0, 200); return null; }
 }
 /* Répond : d'abord le vocal (si la personne a parlé en vocal et que la voix est réglée), puis toujours le texte, pour garder la trace dans Messages. */
 async function aiReply(env, phoneId, to, text, lang) {
