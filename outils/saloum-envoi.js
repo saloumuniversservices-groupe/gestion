@@ -2718,8 +2718,9 @@ async function recuTask(env, R, file, teamWhoObj, act) {
 /* Ajoute un reçu lu à la liste de la personne (numéroté) et rend le message à lui envoyer. */
 function recuPush(c, T, head) {
   const fresh = x => x && Date.now() - (x.at || 0) <= 864e5;
-  c.pends = (c.pends || []).filter(fresh); c.pno = (c.pno || 0) + 1; T.no = c.pno; T.at = Date.now(); c.pends = c.pends.concat([T]).slice(-10);
-  const k = c.pends.length + (fresh(c.pend) ? 1 : 0);
+  c.pends = (c.pends || []).filter(fresh);
+  if (fresh(c.pend)) { if (!c.pend.no) { c.pno = (c.pno || 0) + 1; c.pend.no = c.pno; } c.pends = [c.pend].concat(c.pends); } c.pend = null;
+  c.pno = (c.pno || 0) + 1; T.no = c.pno; T.at = Date.now(); c.pends = c.pends.concat([T]).slice(-10); const k = c.pends.length;
   const said = (head || 'J\'ai lu votre reçu') + ' (n° ' + T.no + ').\n\nÀ faire :\n' + T.preview + '\n\n' +
     (k > 1 ? 'Vous avez ' + k + ' choses en attente. Répondez « oui » pour tout enregistrer, « oui ' + T.no + ' » pour seulement celui-ci, ou « non ' + T.no + ' » pour le laisser tomber.' : 'Répondez « oui » pour l\'enregistrer, ou « non » pour laisser tomber.');
   c.chat = (c.chat || []).concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40); return said;
@@ -3415,6 +3416,7 @@ const bossDay = j => /^\d{4}-\d{2}-\d{2}$/.test(String(j || '')) ? j : new Date(
 const TEAM_TOOLS = [
   { name: 'production', description: 'Notre production (agro) : chaque produit avec son stock et son prix de vente, et pour un jour : les ventes Saloum Agro et les récoltes notées.', input_schema: { type: 'object', properties: { jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } } } },
   { name: 'message_a_mandiaye', description: 'Faire passer un message à Mandiaye (le gérant) de sa part : une information, une question, une demande. Envoyé TOUT DE SUITE, sans « oui » (ses mots, orthographe corrigée ; son vocal original s\'il a parlé en vocal) : Mandiaye le reçoit sur WhatsApp (ou dès qu\'il ouvre sa discussion), dans Échanges › Général et en notification.', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'ce qu\'il veut dire à Mandiaye, avec SES mots et dans SA langue, l\'orthographe corrigée (accents, accords, ponctuation), sans changer le sens, sans ajouter ni enlever d\'idée, sans reformuler (enlève seulement « dis à Mandiaye que » ou « wax Mandiaye ne » au début). Pour un vocal : ce qu\'il a dit, proprement écrit ; son vocal part aussi tel quel.' } }, required: ['texte'] } },
+  { name: 'retirer_en_attente', description: 'Retirer une fiche qui attend son « oui » (par son numéro), par exemple pour la remplacer par une fiche corrigée ou pour regrouper deux dépenses en une. Rien n\'est enregistré.', input_schema: { type: 'object', properties: { numero: { type: 'integer' } }, required: ['numero'] } },
   { name: 'mes_signalements', description: 'Ses derniers signalements (versements à Mandiaye, argent reçu, factures demandées) et s\'ils sont confirmés.', input_schema: { type: 'object', properties: {} } },
   { name: 'signaler_versement', description: 'Prépare « J\'ai versé de l\'argent à Mandiaye » (argent des ventes Saloum Agro remis à Mandiaye). Fait après son « oui » ; Mandiaye confirme ensuite dans le logiciel, puis le virement vers Saloum Agro se fait tout seul.', input_schema: { type: 'object', properties: { montant: { type: 'number' }, moyen: { type: 'string', description: 'especes, wave, om ou virement' }, precision: { type: 'string' } }, required: ['montant'] } },
   { name: 'signaler_argent_recu', description: 'Prépare « J\'ai reçu de l\'argent » : il a reçu un paiement d\'un client. Mandiaye confirme ensuite et le paiement compte sur la facture. Fait après son « oui ».', input_schema: { type: 'object', properties: { client: { type: 'string' }, telephone: { type: 'string' }, facture: { type: 'string', description: 'numéro de facture s\'il le donne' }, montant: { type: 'number' }, moyen: { type: 'string', description: 'wave, om, especes ou virement' }, precision: { type: 'string' } }, required: ['client', 'montant'] } },
@@ -3508,7 +3510,7 @@ async function teamWho(env, TM) {
   const tok = await saToken(env), st = TM.staff ? await fsGet('staff/' + encodeURIComponent(TM.staff), tok).catch(() => null) : null;
   if (!st || fsVal(st.active) === false) return null;
   const role = fsVal(st.role), perms = fsVal(st.perms) || [], read = role === 'direction' && (perms.indexOf('lecture') >= 0 || perms.indexOf('patron') >= 0), agro = role === 'agro' || perms.indexOf('agro') >= 0;
-  const tools = ['mes_signalements', 'message_a_mandiaye'].concat(read ? ['chercher_client', 'compte_client', 'creances', 'ventes', 'chercher_piece', 'reparations', 'rendez_vous', 'lire_donnees', 'production'] : [], agro ? ['production', 'chercher_piece', 'noter_recolte', 'noter_depense', 'signaler_versement', 'faire_vente', 'corriger_stock'] : [], read ? ['signaler_argent_recu', 'demander_facture'] : []);
+  const tools = ['mes_signalements', 'message_a_mandiaye', 'retirer_en_attente'].concat(read ? ['chercher_client', 'compte_client', 'creances', 'ventes', 'chercher_piece', 'reparations', 'rendez_vous', 'lire_donnees', 'production'] : [], agro ? ['production', 'chercher_piece', 'noter_recolte', 'noter_depense', 'signaler_versement', 'faire_vente', 'corriger_stock'] : [], read ? ['signaler_argent_recu', 'demander_facture'] : []);
   /* Compte de versement de la personne (comptes avec « holder ») : ses ventes agro y entrent, comme dans le logiciel. */
   let hold = ''; try { const ac = (await fsQuery(tok, 'accounts', ['holder', 'closed'])).find(c => !c.closed && String(c.holder || '').toLowerCase() === String(TM.staff || '').toLowerCase()); hold = ac ? ac.id : ''; } catch (e) {}
   return { email: TM.staff, hold, name: TM.name || fsVal(st.name) || 'collègue', title: TM.team, read, agro, tools: tools.filter((x, i) => tools.indexOf(x) === i) };
@@ -3546,16 +3548,20 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   c.chat = (c.chat || []).concat([{ r: 'M', text: (voice ? '[vocal] ' : '') + txt.slice(0, 700) }]).slice(-40);
   let said = '';
   const fresh = x => x && Date.now() - (x.at || 0) <= 864e5; /* une fiche de plus d'un jour ne se valide plus */
-  if (!fresh(c.pend)) c.pend = null; c.pends = (c.pends || []).filter(fresh);
-  const L = (c.pend ? [c.pend] : []).concat(c.pends), YES = /^(ok|oui|d'accord|daccord|valide|go|vas-y|vas y|fais-le|fais le|waaw|waw)\s*(?:n°|no|numéro|numero)?\s*(tout|tous|\d+)?[\s!.]*$/i, NO = /^(non|annule|annuler|stop|laisse tomber|deedeet|dedet)\s*(?:n°|no|numéro|numero)?\s*(tout|tous|\d+)?[\s!.]*$/i;
+  /* Toutes les fiches en attente dans une seule liste numérotée (le 06/12, la fiche de 10 500 F avait remplacé celle de 8 000 F). */
+  if (fresh(c.pend)) { if (!c.pend.no) { c.pno = (c.pno || 0) + 1; c.pend.no = c.pno; } c.pends = [c.pend].concat(c.pends || []); } c.pend = null;
+  c.pends = (c.pends || []).filter(fresh);
+  const L = c.pends.slice(), YES = /^(ok|oui|d'accord|daccord|valide|go|vas-y|vas y|fais-le|fais le|waaw|waw)\s*(?:n°|no|numéro|numero)?\s*(tout|tous|\d+)?[\s!.]*$/i, NO = /^(non|annule|annuler|stop|laisse tomber|deedeet|dedet)\s*(?:n°|no|numéro|numero)?\s*(tout|tous|\d+)?[\s!.]*$/i;
   let mt; const pickL = v => v && /\d/.test(v) ? L.filter(x => String(x.no) === v) : L, drop = x => { if (x === c.pend) c.pend = null; c.pends = c.pends.filter(y => y !== x); };
-  if (!voice && L.length && (mt = txt.match(YES))) {
+  /* « oui » : écrit, ou un vocal qui ne dit que « oui / waaw » (demande du propriétaire, 06/12/2026 : El Hadji disait oui en vocal et devait l'écrire). */
+  const yesTxt = voice ? txt.split('\n[Le même vocal')[0].replace(/[«»"]/g, '').trim() : txt;
+  if (L.length && (mt = yesTxt.match(YES))) {
     const P = pickL(mt[2]); if (!P.length) said = 'Je ne trouve pas le n° ' + mt[2] + ' parmi ce qui attend.';
     else { const out = []; for (const x of P) { const r = await teamDo(env, C, who, x, phoneId); out.push((x.no && P.length > 1 ? 'N° ' + x.no + ' : ' : '') + r); if (/^Fait/.test(r)) drop(x); } said = out.join('\n'); }
   }
-  else if (L.length && (mt = txt.match(NO))) { const P = pickL(mt[2]); P.forEach(drop); said = P.length ? (P.length > 1 ? 'C\'est annulé (' + P.length + ').' : 'C\'est annulé.') + ' Rien n\'a été fait.' : 'Je ne trouve pas le n° ' + mt[2] + '.'; }
+  else if (L.length && (mt = yesTxt.match(NO))) { const P = pickL(mt[2]); P.forEach(drop); said = P.length ? (P.length > 1 ? 'C\'est annulé (' + P.length + ').' : 'C\'est annulé.') + ' Rien n\'a été fait.' : 'Je ne trouve pas le n° ' + mt[2] + '.'; }
   else {
-    who.pend0 = c.pend;
+    who.pendL = c.pends;
     try { said = await aiBossAgent(env, C, txt, [], voice, c.chat, null, who); } catch (e) { said = ''; }
     if (who.relay) {
       /* Message pour Mandiaye : il part tout de suite, comme un collègue qui fait passer le mot ; un vocal part en vocal original. */
@@ -3566,7 +3572,11 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
       else if (r !== 'ok') said = 'Je n\'ai pas pu le transmettre à Mandiaye pour le moment. Redites-le-moi dans un instant.';
     }
     if (!said) said = 'Je n\'ai pas réussi à chercher dans le logiciel pour le moment. Redites-le-moi dans un instant, s\'il vous plaît.';
-    if (who.pend) { c.pend = Object.assign(who.pend, { at: Date.now() }); said += '\n\nÀ faire :\n' + who.pend.preview + '\n\nRépondez « oui » pour le faire, ou « non » pour laisser tomber.'; }
+    if (who.drop) c.pends = c.pends.filter(x => who.drop.indexOf(x.no) < 0);
+    if (who.pend) {
+      const T = who.pend; c.pno = (c.pno || 0) + 1; T.no = c.pno; T.at = Date.now(); c.pends = c.pends.concat([T]).slice(-10);
+      said += '\n\nÀ faire (n° ' + T.no + ') :\n' + T.preview + '\n\n' + (c.pends.length > 1 ? 'En attente : ' + c.pends.map(x => 'n° ' + x.no + ' (' + String(x.title || '').slice(0, 40) + ')').join(', ') + '. Répondez « oui » pour tout faire, « oui ' + T.no + ' » pour seulement celle-ci, ou « non 2 » pour en retirer une.' : 'Répondez « oui » pour le faire, ou « non » pour laisser tomber.');
+    } else if (who.drop && c.pends.length) said += '\n\nEn attente : ' + c.pends.map(x => 'n° ' + x.no + ' (' + String(x.title || '').slice(0, 40) + ')').join(', ') + '.';
   }
   await aiReply(env, phoneId, n, said, lang); c.chat = c.chat.concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40);
   await aiSave(env, K, c);
@@ -3595,8 +3605,9 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
   const one = async id => { const l = await bossClients(env), c = l.find(x => x.id === String(id || '')) || l.find(x => x.tel && x.tel === keyOfPhone(id)); return c || null; };
   const run = async (name, a) => {
     if (who) {
+      if (name === 'retirer_en_attente') { const k = Math.round(+a.numero || 0), L = who.pendL || []; if (!L.some(x => x.no === k)) return { erreur: 'aucune fiche n° ' + k + ' en attente' }; who.drop = (who.drop || []).concat([k]); return { ok: true, suite: 'la fiche n° ' + k + ' est retirée juste après ta réponse' }; }
       if (who.tools.indexOf(name) < 0) return { refus: 'pas permis à ' + who.name + ' dans le logiciel : seul Mandiaye peut le faire' };
-      if (TEAM_RUN[name]) { if (voice && /^signaler|^demander/.test(name)) return { refus: 'demande reçue par message vocal : par sécurité, demande-lui de l\'écrire en quelques mots' }; const r = await TEAM_RUN[name](env, a, who); if (r && r.pend) { if (dry) return { prepare: true, resume: r.pend.preview }; who.pend = r.pend; return { prepare: true, resume: r.pend.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse ; c\'est fait seulement après son « oui »' }; } return r; }
+      if (TEAM_RUN[name]) { const r = await TEAM_RUN[name](env, a, who); if (r && r.pend) { if (dry) return { prepare: true, resume: r.pend.preview }; who.pend = r.pend; return { prepare: true, resume: r.pend.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse ; c\'est fait seulement après son « oui »' }; } return r; }
     }
     if (name === 'chercher_client') {
       const f = bossFind(await bossClients(env), a.texte), out = [];
@@ -3656,7 +3667,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
     }
     if (name === 'ecrire_message') { if (dry) return { prepare: true, suite: 'la fiche du message est montrée à Mandiaye juste après ta réponse ; il part quand il écrit « oui »' }; const r = await aiWriteTo(env, C2, a.destinataire, a.message); return r ? { pas_encore: r } : { prepare: true, suite: 'la fiche du message est montrée à Mandiaye juste après ta réponse ; il part quand il écrit « oui »' }; }
     if (name === 'pause_rappels' || name === 'reprendre_rappels') {
-      if (voice) return { refus: 'ordre reçu par message vocal : par sécurité, demande à Mandiaye de l\'écrire en quelques mots' };
+      if (voice) return { refus: 'pause ou reprise des rappels : faite tout de suite, sans fiche ; par sécurité, demande à Mandiaye de l\'écrire en quelques mots' };
       const c = await one(a.id); if (!c) return { erreur: 'client introuvable : utilise d\'abord chercher_client' };
       const now = Date.now(), pause = name === 'pause_rappels', jours = Math.max(1, Math.min(180, Math.round(+a.jours || 0)));
       if (pause && !(+a.jours > 0)) return { erreur: 'il manque le nombre de jours de pause' };
@@ -3693,7 +3704,6 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
       return id ? { prepare: true, tache: id, suite: 'le devis est montré à Mandiaye juste après ta réponse ; il est enregistré et envoyé après son « oui »' } : { impossible: 'je n\'ai trouvé aucune ligne de devis (travail ou pièce avec un prix) dans le message' };
     }
     if (['encaisser_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'noter_recolte', 'faire_vente', 'modifier_facture', 'changer_prix', 'corriger_stock', 'creer_client', 'commande_fournisseur', 'envoyer_facture'].indexOf(name) >= 0) {
-      if (voice) return { refus: 'ordre reçu par message vocal : par sécurité, demande à Mandiaye de l\'écrire en quelques mots' };
       if (who && name === 'noter_depense') a.activite = 'agro'; /* le responsable agro : seulement les dépenses Saloum Agro */
       const T = BOSS_NEW.indexOf(name) >= 0 ? await bossOrder2(env, name, a, one, who) : await bossOrder(env, name, a, one); if (T.erreur || T.impossible) return T;
       if (who) { T.who = { email: who.email, name: who.name }; if (dry) return { prepare: true, resume: T.preview }; who.pend = T; return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse ; c\'est fait seulement après son « oui »' }; }
@@ -3703,7 +3713,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
     }
     return { erreur: 'outil inconnu' };
   };
-  const now = new Date(), tl = who ? (who.pend0 ? who.pend0.title : 'aucune') : wait.slice(0, 8).map(t => '[' + t.id + '] ' + aiTaskName(t)).join(' ; ') || 'aucune';
+  const now = new Date(), tl = who ? ((who.pendL || []).map(x => 'n° ' + x.no + ' : ' + String(x.preview || x.title).split('\n').slice(0, 6).join(' / ')).join(' ; ') || 'aucune') : wait.slice(0, 8).map(t => '[' + t.id + '] ' + aiTaskName(t)).join(' ; ') || 'aucune';
   const hist = (chat || []).slice(0, -1).map(x => (x.r === 'M' ? (who ? who.name : 'Mandiaye') + ' : ' : 'Assistant : ') + x.text).join('\n');
   const sys = 'Tu t\'appelles '+AI_NAME+' (nom choisi par le propriétaire ; si on te demande ton nom, c\'est celui-là) : tu es l\'assistant de Mandiaye MBOW, gérant de Saloum Automobile et de Saloum Univers Services Groupe (pièces et atelier BMW, Dakar). Il te parle sur WhatsApp comme à un collègue de confiance : en français, en wolof ou les deux mélangés, souvent en quelques mots, parfois avec des fautes. Tu lui réponds dans sa langue, naturellement, court et utile, avec respect et chaleur, sans phrases toutes faites. Tu le vouvoies toujours (« vous », « dites-moi »), jamais « tu ».\nLANGUE (demande du propriétaire) : en français, le français de tous les jours, comme le parlent les Français et les Sénégalais ; en wolof, le wolof normal et naturel que les Sénégalais parlent tous les jours à Dakar, avec les mots français qu\'on y dit vraiment (facture, client, stock…). Jamais un wolof traduit mot à mot, ni un wolof bizarre et artificiel comme celui des vidéos d\'IA sur TikTok. Si tu n\'es pas sûr d\'une tournure wolof, dis-la simplement, comme on parle au marché ou au garage.\nPRÉVENIR À TEMPS : dès que tu vois quelque chose d\'important pour lui (stock qui finit, client qui doit depuis longtemps, rendez-vous proche, tâche qui attend), dis-le-lui tout de suite en une phrase, sans attendre qu\'il demande.\nTU SAIS TOUT FAIRE COMME LUI DANS LE LOGICIEL : vendre (faire_vente), modifier une facture (modifier_facture), changer un prix (changer_prix), corriger le stock (corriger_stock), créer un client (creer_client), commander chez un fournisseur (commande_fournisseur), encaisser, noter une dépense, prendre un rendez-vous, préparer un devis, noter une récolte… Toujours en deux temps : tu prépares, il dit « oui ». S\'il manque une information (quel produit, quel client, payé ou pas), demande-la en une question courte.\n' +
     'COMPRENDRE. Cherche ce qu\'il veut vraiment. Un nom seul (« Nguiran », « Norou Ba »), une plaque ou un numéro : il parle de ce client, cherche-le tout de suite avec chercher_client. Un nom écrit autrement : cherche quand même. S\'il répond à ta question d\'avant (« le deuxième », « oui celui-là », un numéro), relie-le à la discussion récente.\n' +
@@ -3765,12 +3775,13 @@ async function aiBossIn(env, m, phoneId, C) {
   const which = verb => 'Lequel voulez-vous que j\'' + verb + ' ?\n' + wait.slice(0, 6).map(t => '• ' + aiTaskName(t)).join('\n') + '\nDites-moi simplement lequel.';
   T.chat = (T.chat || []).concat([{ r: 'M', text: (voice ? '[vocal] ' : '') + txt.slice(0, 700) }]).slice(-40);
   let ans = '', mm, list = false, I = null;
-  if (!voice && (mm = txt.match(/^(ok|oui|d'accord|daccord|signe|valide|go|vas-y|vas y|envoie|envoie-le|envoie le)\s*(\d+)?[\s!.]*$/i))) {
+  const ytxt = voice ? String(BM.heard || '').replace(/[«»"]/g, '').trim() : txt; /* un vocal qui ne dit que « oui / waaw » vaut un « oui » */
+  if ((mm = ytxt.match(/^(ok|oui|d'accord|daccord|signe|valide|go|vas-y|vas y|envoie|envoie-le|envoie le|waaw|waw)\s*(\d+)?[\s!.]*$/i))) {
     const t = pick(mm[2]);
     if (!t) ans = wait.length ? which('envoie') : 'Rien n\'attend votre accord pour le moment.';
     else if (t.status !== 'attente') ans = 'La tâche ' + t.id + ' est déjà ' + (t.status === 'faite' ? 'faite' : 'annulée') + '.';
     else { ans = await aiTaskDo(env, C, T, t); if (/^Envoyé|^Fait|^Enregistré/.test(ans)) { t.status = 'faite'; t.done = Date.now(); t.how = t.fixN ? 'corrigee' : 'telle'; } }
-  } else if (!voice && (mm = txt.match(/^(non|annule|annuler|stop|laisse tomber)\s*(\d+)?[\s!.]*$/i))) {
+  } else if ((mm = ytxt.match(/^(non|annule|annuler|stop|laisse tomber|deedeet|dedet)\s*(\d+)?[\s!.]*$/i))) {
     const t = pick(mm[2]);
     if (!t || t.status !== 'attente') ans = wait.length ? which('annule') : 'Rien n\'attend votre accord.'; else { t.status = 'annulee'; t.done = Date.now(); t.how = 'refusee'; ans = 'Tâche ' + t.id + ' annulée. Rien n\'a été envoyé.'; }
   } else if (!voice && (mm = txt.match(/^(\d+)\s*[:\-–,.]?\s+([\s\S]{2,})$/)) && T.l[mm[1]] && T.l[mm[1]].status === 'attente') {
