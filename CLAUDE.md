@@ -59,7 +59,7 @@
   avec ou sans prix, à envoyer depuis Achats › Commandes). L'équipe agro (Cheikh, El Hadji) peut aussi `faire_vente` (produits agro seulement, l'argent
   va dans son compte de versement) et `corriger_stock` (agro).
   **Facture PDF par le relais** : `pdfInvoice()` (même style que les relevés) ; après `faire_vente`, la facture part au client (`envoyer_facture`, oui par défaut
-  s'il a un numéro) avec le modèle `document_client` (`sendDocPdf()`, marche hors des 24 heures) ; outil `envoyer_facture` (kind `envfac`) pour toute facture.
+  s'il a un numéro) avec le modèle `document_client` (`sendDocPdf()`, marche hors des 24 heures) ; outil `envoyer_facture` (kind `envfac`) pour toute facture. **« Envoie-moi la facture »** (`a_moi`, demande du propriétaire, 06/12/2026, pour Cheikh, Ablaye, El Hadji et Mandiaye) : le PDF part tout de suite sur le WhatsApp de celui qui demande (sans « oui ») ; l'équipe ne peut l'envoyer qu'à elle-même. Après une vente par WhatsApp, si le client n'a pas de numéro, la facture part en PDF à celui qui a vendu (`t.who.tel`, sinon Mandiaye).
   Les **commandes de la semaine** (« À commander » du lundi, kind `commande`) se créent maintenant à la nouvelle façon (`ordCreate()` : commande sur la fiche
   du fournisseur, avec ou sans prix), plus comme achat « commandé ». **Crédit de la voix** : `elCredit()` (si la clé ElevenLabs a le droit « Utilisateur ») ;
   sinon le relais compte lui-même les caractères lus ce mois-ci (`elCount()`, `ai/conv/_voixCompte`, départ réglé par `/wa/setup/voix` avec `deja`), sur
