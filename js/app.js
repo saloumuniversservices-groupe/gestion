@@ -118,7 +118,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '540'; window.SU_V = APP_V;
+  var APP_V = '541'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -403,7 +403,7 @@
     caisse: ['vendeur', 'agro', 'comptable'], commandes: ['agro', 'comptable'], livraisons: ['livreur'], clients: ['comptable'],
     stock: ['magasinier', 'agro', 'comptable'], entrepots: ['magasinier', 'agro', 'comptable', 'vendeur'], rayons: ['magasinier', 'agro', 'comptable', 'vendeur'], achats: ['comptable'], depenses: ['comptable'],
     atelier: ['atelier', 'ouvrier', 'comptable'], revente: ['atelier', 'comptable'], patrimoine: ['patron'], achatsent: ['comptable'], compta: ['comptable'], ancien: ['chiffres'], ventes: ['chiffres'], ajustements: ['chiffres'], devis: ['comptable'], caisses: ['comptable'], tva: ['comptable'], rapports: ['comptable'],
-    alertes: ['magasinier', 'atelier', 'comptable', 'agro'], documents: ['comptable', 'atelier']
+    alertes: ['magasinier', 'atelier', 'comptable', 'agro'], production: ['agro', 'comptable'], documents: ['comptable', 'atelier']
   };
   /* Menu en accordéon, comme l'ancien logiciel : une rubrique s'ouvre en dessous, une seule à la fois. */
   function menus() {
@@ -457,6 +457,7 @@
     grp('stock', 'Produits', I.cube, [
       { label: 'Liste des produits', solo: 'Produits', href: 'stock', show: ok('stock') },
       { label: 'Ajouter produit', href: 'stock', go: 'addBtn', show: ok('stock') && S.owner },
+      { label: 'Notre production', href: 'production', show: ok('production') }, /* fruits, légumes, poissons que nous produisons (js/production.js) */
       { label: 'Ajustements', href: 'ajustements', show: ok('ajustements') },
       { label: 'Suivi des magasiniers', href: 'suivi/stock', show: !!S.manager }]);
     /* Entrepôts : les lieux de stock (Cité Keur Gorgui, Ngayen Daour…), un par ligne. */
@@ -547,7 +548,7 @@
     });
   }
 
-  var TITLES = { suivi: 'Suivi des employés', prets: 'Emprunts et prêts', documents: 'Documents', livraisons: 'Livraisons', notes: 'Notes', accueil: 'Accueil', stock: 'Produits', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
+  var TITLES = { production: 'Notre production', suivi: 'Suivi des employés', prets: 'Emprunts et prêts', documents: 'Documents', livraisons: 'Livraisons', notes: 'Notes', accueil: 'Accueil', stock: 'Produits', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
   /* Réglages de Mandiaye (Paramètres) : entreprise, paiements, boutique. Lus au démarrage et tenus à jour. */
   window.SU_SHOP = window.SU_SHOP || {}; window.SU_OPTS = window.SU_OPTS || {};
   function watchSettings() {

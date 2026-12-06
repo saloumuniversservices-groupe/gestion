@@ -197,6 +197,10 @@ Un commit = une version.
 - **Véhicule désactivé** (demande du propriétaire, 06/12/2026, `vehOff()` dans `js/clients.js`) : vendu, offert ou autre (`off`, `offWhy`, `offTo`, `offAt`).
   Il n'est plus proposé ni affiché nulle part (choix du véhicule `SU_PICK`, Véhicules des clients, recherche, assistant WhatsApp), sauf sur la fiche du client
   (barré, « Réactiver »). Rien n'est effacé, aucun chiffre ne change. Le même matricule enregistré de nouveau (nouvelle réparation, vente) le réactive.
+- **Notre production** (demande du propriétaire, 06/12/2026, `js/production.js`, menu Produits › Notre production, `#/production`) : fruits, légumes, poissons
+  que l'entreprise produit (papayes, mangues, clémentines, oignons extra…). Produit marqué `own` : pas de fournisseur ni de prix d'achat, jamais dans « À commander »
+  ni dans Nouvel achat. « Nouvelle récolte » = entrée de stock « Production (récolte, pêche) · champ » ; « Perte » = sortie « Casse ou perte ».
+  Vendus par Saloum Univers Services Groupe, **sans TVA** (règle déjà dans `coInfo()` de la caisse pour l'agro). Chiffres : ventes agro, frais (dépenses « Agro »), bénéfice.
 - **5 ventes ouvertes en même temps** (demande du propriétaire, 05/12/2026, `js/caisse.js`, `NSLOT`) : en haut de « Nouvelle vente », 5 onglets (`#cSlots`) comme
   5 comptoirs. Chaque onglet garde son client, son panier, sa société et sa boutique (`SLOTS`, `slotSave()`, `slotApply()`, `slotGo()`), sur l'appareil
   (`localStorage` `su_pos_<compte>`), même si le logiciel se ferme. Un point rouge signale une vente qui attend depuis plus de 15 minutes.

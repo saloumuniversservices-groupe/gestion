@@ -189,7 +189,7 @@
       D.pur.forEach(function (p) { if (p.status === 'annulee') return; (p.items || []).forEach(function (it) { if (!last[it.pid] || (last[it.pid].at || 0) < (p.createdAt || 0)) last[it.pid] = { sup: p.supplierId, supName: p.supplierName, cost: it.cost, at: p.createdAt }; }); });
       var groups = {};
       prods.forEach(function (p) {
-        if (p.cat === 'transport') return;
+        if (p.cat === 'transport' || p.own) return; /* notre production ne se commande pas */
         var q = S.qtyAt(p, 'Tous les lieux'); if (q === null) return;
         var al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0), v = Math.round((sold[p.id] || 0) * 100) / 100;
         if (!(q <= al || (v > 0 && q < v / 2))) return;
@@ -354,7 +354,7 @@
   function buyRows(prods, sold, ord, delay) {
     var S = window.SU_STOCK, out = [];
     (prods || []).forEach(function (p) {
-      if (p.cat === 'transport' || p.unit === 'service') return;
+      if (p.cat === 'transport' || p.unit === 'service' || p.own) return; /* notre production (fruits, légumes…) ne s'achète pas */
       var q = S.qtyAt(p, ALLS), al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0), v = Math.round((sold[p.id] || 0) * 100) / 100, o = ord[p.id] || 0;
       var rec = v > 0 || !window.SU_IS_RECENT || window.SU_IS_RECENT(p), g = 'ok';
       if (q !== null) { if (q <= 0 && rec) g = 'rupt'; else if (q <= al && rec) g = 'low'; else if (v > 0 && q < v / 2) g = 'soon'; else if (q <= al) g = 'old'; }
