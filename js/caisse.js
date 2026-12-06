@@ -168,12 +168,13 @@
   function detailSheet(id) {
     var a = A(), esc = a.esc, p = products.filter(function (x) { return x.id === id; })[0]; if (!p) return;
     var qty = S().qtyAt(p, site()), out = !p.own && qty !== null && qty <= 0, U = (window.SU_UNITS || {})[p.unit] || p.unit || 'pièce', inCart = (cart.filter(function (x) { return x.pid === id; })[0] || {}).qty || 0;
-    var left = qty === null ? null : Math.max(0, Math.round((qty - inCart) * 1000) / 1000), full = left !== null && left <= 0 && !out;
+    var left = qty === null || p.own ? null : Math.max(0, Math.round((qty - inCart) * 1000) / 1000), full = left !== null && left <= 0 && !out;
     var places = Object.keys(p.stock || {}).filter(function (k) { return typeof p.stock[k] === 'number'; });
     a.sheet('<div class="cd-top"><div class="cd-ph">' + S().thumb(p, 96) + '</div><div class="grow"><h2 style="margin:0">' + esc(p.name) + '</h2><div class="small muted">' + (p.ref ? 'Réf. ' + esc(p.ref) : '') + (p.barcode ? ' · code ' + esc(p.barcode) : '') + '</div><div class="cd-pr">' + a.fmt(priceOf(p)) + ' F <span class="small muted">/ ' + esc(U) + '</span></div></div></div>' +
       (p.desc ? '<div class="small" style="margin:8px 0">' + esc(p.desc) + '</div>' : '') +
       '<div class="card list" style="margin:10px 0">' + (qty === null ? '<div class="item"><span class="grow">Stock</span><b>Service (pas de stock)</b></div>' :
         '<div class="item"><span class="grow">Disponible ici</span><b style="color:' + (out ? '#c62828' : '#23812a') + '">' + (out ? 'Rupture' : a.fmt(qty) + ' ' + esc(U)) + '</b></div>' +
+        (p.own ? '<div class="item small"><span class="grow muted">Notre production : on vend ce qu\'il faut, la récolte du jour suit la vente</span></div>' : '') +
         places.map(function (k) { return '<div class="item small"><span class="grow muted">' + esc(k) + '</span><span>' + a.fmt(p.stock[k]) + '</span></div>'; }).join('')) +
         (inCart ? '<div class="item small"><span class="grow muted">Déjà dans le panier</span><span>' + a.fmt(inCart) + '</span></div>' : '') + '</div>' +
       (full ? '<div class="cd-full">Tout le stock disponible est déjà dans le panier.</div>' : '') +
@@ -199,7 +200,7 @@
     el.innerHTML = '<div class="card-h">Panier <span class="muted small">' + a.fmt(count()) + ' article' + (count() > 1 ? 's' : '') + '</span></div>' +
       '<div class="list">' + (cart.length ? cart.map(function (it, i) {
         return '<div class="item cart-it"><div class="grow"><div class="ellipsis"><b>' + esc(it.name) + '</b></div><div class="small muted">' + a.fmt(it.price) + ' F' + (it.unit !== 'piece' ? ' / ' + esc((window.SU_UNITS || {})[it.unit] || it.unit) : '') + '</div></div>' +
-          '<div class="qty"><button class="icon-btn" data-m="' + i + '" aria-label="Moins">−</button><button class="qv" data-e="' + i + '" aria-label="Changer la quantité">' + a.fmt(it.qty) + '</button><button class="icon-btn" data-p="' + i + '" aria-label="Plus"' + (function () { var p = products.filter(function (x) { return x.id === it.pid; })[0], mx = p ? S().qtyAt(p, site()) : null; return mx !== null && it.qty + 1 > mx ? ' disabled title="Tout le stock est dans le panier"' : ''; })() + '>+</button></div>' +
+          '<div class="qty"><button class="icon-btn" data-m="' + i + '" aria-label="Moins">−</button><button class="qv" data-e="' + i + '" aria-label="Changer la quantité">' + a.fmt(it.qty) + '</button><button class="icon-btn" data-p="' + i + '" aria-label="Plus"' + (function () { var p = products.filter(function (x) { return x.id === it.pid; })[0], mx = p && !p.own ? S().qtyAt(p, site()) : null; return mx !== null && it.qty + 1 > mx ? ' disabled title="Tout le stock est dans le panier"' : ''; })() + '>+</button></div>' +
           '<b class="lt">' + a.fmt(Math.round(it.qty * it.price)) + '</b><button type="button" class="x-btn btn-retirer" data-x="' + i + '" aria-label="Retirer ' + esc(it.name) + ' du panier" title="Retirer du panier">Retirer</button></div>';
       }).join('') : '<div class="empty">Touchez un produit pour l\'ajouter.</div>') + '</div>' +
       (cart.length ? '<div class="item" style="display:flex;align-items:center;gap:10px"><b class="grow" style="flex:1">Total</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div><div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:8px"><button class="btn full" id="cPay">Encaisser</button><div class="row" style="gap:8px;justify-content:center"><button class="btn ghost sm" id="cSee" title="Voir la vente en PDF (A4), sans rien enregistrer">Voir en PDF</button><button class="btn ghost sm" id="cClear">Vider le panier</button></div></div>' : '');
