@@ -1098,7 +1098,7 @@ async function waRoutes(req, env, url, origin) {
       if (!env.ELEVEN_KEY) return out({ cle: false }, 200, origin);
       EL_CACHE = null; const C = await elSetup(env), lang = b.lang === 'wo' ? 'wo' : 'fr', dbg = {};
       if (b.media) { const f = /^[A-Za-z0-9_-]{4,80}$/.test(String(b.media)) && await aiFetchMedia(env, String(b.media)); return out(f ? { entendu: await elHear(env, f.buf, f.mime) } : { error: 'vocal introuvable' }, 200, origin); }
-      if (req.method !== 'POST' || !b.text) return out({ cle: true, voix: C.voice, modeles: C.models }, 200, origin);
+      if (req.method !== 'POST' || !b.text) return out({ cle: true, voix: C.voice, credit: await elCredit(env), modeles: C.models.map(m => m.id) }, 200, origin);
       const mp3 = await elSay(env, String(b.text).slice(0, 600), lang, dbg);
       if (!mp3) return out({ cle: true, voix: C.voice, modeles: C.models.map(m => m.id), error: dbg.err || 'pas de voix' }, 200, origin);
       const u8 = new Uint8Array(mp3), back = await elHear(env, u8, 'audio/mpeg'); let envoi;
@@ -2611,7 +2611,7 @@ async function aiTaskNew(env, C, t) {
 }
 /* Faire la tâche après le « OK » de Mandiaye. */
 async function aiTaskDo(env, C, T, t) {
-  if (['vente', 'factedit', 'prix', 'stock', 'client', 'cmdfourn'].indexOf(t.kind) >= 0) { try { const r = await aiTaskDo2(env, t); if (r) return r; } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel.'; } }
+  if (['vente', 'factedit', 'prix', 'stock', 'client', 'cmdfourn', 'envfac'].indexOf(t.kind) >= 0) { try { const r = await aiTaskDo2(env, t); if (r) return r; } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel.'; } }
   if (['paie', 'depense', 'vehoff', 'recolte'].indexOf(t.kind) >= 0) try {
     const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), p = t.payload, rid = () => 'ia' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), BY = t.who ? { by: t.who.email, byName: t.who.name + ' (par WhatsApp)' } : { by: 'assistant', byName: 'Mandiaye (par WhatsApp)' };
     const commit = async (writes, what) => { const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: writes.concat([bossDoc(root, 'journal', 'boss-' + rid(), { type: 'argent', text: (t.who ? t.who.name : 'Mandiaye') + ' (par WhatsApp, avec l\'assistant) : ' + what, by: BY.by, byName: BY.byName })]) }) }); if (!r.ok) throw new Error('écriture refusée (' + r.status + ')'); };
@@ -2708,11 +2708,11 @@ async function aiTaskDo(env, C, T, t) {
   if (t.kind === 'commande') {
     const o = t.payload; if (!o.supId) return 'Choisissez d\'abord le fournisseur : répondez « ' + t.id + ' fournisseur Nom ».';
     o.lines = o.lines.filter(l => l.qty > 0); if (!o.lines.length) return 'Aucune quantité à commander.';
-    if (o.lines.some(l => !(l.cost > 0))) return 'Il manque des prix d\'achat : répondez par exemple « ' + t.id + ' ' + o.lines.find(l => !(l.cost > 0)).name.split(' ')[0] + ' 12 000 ».';
-    const pu = await aiPurchase(env, o, 'Commande préparée par l\'assistant');
+    /* Nouvelle façon (comme Achats › Nouvel achat) : la commande est gardée sur la fiche du fournisseur, avec ou sans prix, et reste modifiable. */
+    const pu = { no: await ordCreate(env, o.supId, o.lines.filter(l => l.pid).map(l => ({ pid: l.pid, name: l.name, ref: l.ref || '', cat: l.cat || '', qty: l.qty, got: 0, bil: 0, cost: Math.max(0, Math.round(+l.cost || 0)) })), { by: 'assistant', byName: 'Assistant (validé par Mandiaye)' }, { fromReorder: true }), total: o.lines.reduce((x, l) => x + Math.round(l.qty * (+l.cost || 0)), 0) };
     const msg = 'Bonjour ' + o.supName + ',\nNous souhaitons commander :\n' + o.lines.map(l => '• ' + l.qty + ' × ' + l.name + (l.ref ? ' (' + l.ref + ')' : '')).join('\n') + '\nMerci de nous confirmer les prix et le délai.\nSaloum Automobile';
     const d = keyOfPhone(o.phone || '');
-    return 'Fait : achat ' + pu.no + ' créé (commandé, ' + fmtF(pu.total) + ' F).' + (d.length >= 11 ? ' Pour envoyer la commande à ' + o.supName + ' depuis votre WhatsApp, touchez ce lien : https://wa.me/' + d + '?text=' + encodeURIComponent(msg) : ' Le fournisseur n\'a pas de numéro dans le logiciel. Voici le message à lui envoyer :\n' + msg);
+    return 'Fait : commande ' + pu.no + ' créée dans Achats › Commandes' + (pu.total ? ' (' + fmtF(pu.total) + ' F avec les prix actuels)' : ' (sans prix)') + '. Elle compte dans la dette seulement après « Valider l\'achat ».' + (d.length >= 11 ? ' Pour envoyer la commande à ' + o.supName + ' depuis votre WhatsApp, touchez ce lien : https://wa.me/' + d + '?text=' + encodeURIComponent(msg) : ' Le fournisseur n\'a pas de numéro dans le logiciel. Voici le message à lui envoyer :\n' + msg);
   }
   if (t.kind === 'fourn') {
     const o = t.payload, priced = o.lines.filter(l => l.cost > 0), out = [];
@@ -2856,7 +2856,8 @@ const BOSS_TOOLS = [
   { name: 'prendre_rendez_vous', description: 'Prépare un rendez-vous à l\'atelier pour UN client (avec son numéro). Le client reçoit la confirmation si WhatsApp le permet. Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, jour: { type: 'string', description: 'AAAA-MM-JJ' }, heure: { type: 'string', description: 'HH:MM' }, motif: { type: 'string', description: 'vidange, diagnostic, freins…' }, vehicule: { type: 'string', description: 'plaque ou modèle, si connu' } }, required: ['id', 'jour', 'heure'] } },
   { name: 'desactiver_vehicule', description: 'Prépare la désactivation d\'un véhicule vendu, offert ou autre : il ne sera plus proposé nulle part, sauf sur la fiche du client ; rien n\'est effacé, aucun chiffre ne change. Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { plaque: { type: 'string' }, raison: { type: 'string', enum: ['vendu', 'offert', 'autre'] }, a_qui: { type: 'string', description: 'le nouveau propriétaire, si Mandiaye le dit' } }, required: ['plaque', 'raison'] } },
   { name: 'noter_recolte', description: 'Prépare une récolte de notre production (papayes, mangues, oignons… : page Notre production, « Nouvelle récolte ») : la quantité entre dans le stock. Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { produit: { type: 'string' }, quantite: { type: 'number', description: 'dans l\'unité du produit (souvent le kg)' }, qualite: { type: 'string', enum: ['Extra', 'Catégorie I', 'Catégorie II'] }, champ: { type: 'string' }, jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } }, required: ['produit', 'quantite'] } },
-  { name: 'faire_vente', description: 'Prépare une vente au comptoir (comme Caisse › « Nouvelle vente » puis « Encaisser ») : client (id de chercher_client, ou nom et numéro, ou rien pour un client de passage), articles (produit + quantité, prix seulement s\'il change), société qui facture (SA = Saloum Automobile sans TVA, SUNUS = Saloum Univers Services Groupe TVA 18 % ; les fruits et légumes vont tout seuls à Saloum Agro sans TVA), boutique, moyen de paiement. Le stock sort et la facture est numérotée comme dans le logiciel. Fait après le « oui ».', input_schema: { type: 'object', properties: { id: { type: 'string' }, client_nom: { type: 'string' }, client_tel: { type: 'string' }, lignes: { type: 'array', items: { type: 'object', properties: { produit: { type: 'string', description: 'nom ou référence' }, quantite: { type: 'number' }, prix: { type: 'number', description: 'seulement si le prix n\'est pas celui du logiciel' } }, required: ['produit', 'quantite'] } }, societe: { type: 'string', enum: ['SA', 'SUNUS'] }, boutique: { type: 'string', description: 'Cité Keur Gorgui (par défaut), SA BISNESS ou SA-MBOW-BABACAR' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'cheque', 'credit'] } }, required: ['lignes', 'moyen'] } },
+  { name: 'faire_vente', description: 'Prépare une vente au comptoir (comme Caisse › « Nouvelle vente » puis « Encaisser ») : client (id de chercher_client, ou nom et numéro, ou rien pour un client de passage), articles (produit + quantité, prix seulement s\'il change), société qui facture (SA = Saloum Automobile sans TVA, SUNUS = Saloum Univers Services Groupe TVA 18 % ; les fruits et légumes vont tout seuls à Saloum Agro sans TVA), boutique, moyen de paiement. Le stock sort et la facture est numérotée comme dans le logiciel. Fait après le « oui ».', input_schema: { type: 'object', properties: { id: { type: 'string' }, client_nom: { type: 'string' }, client_tel: { type: 'string' }, lignes: { type: 'array', items: { type: 'object', properties: { produit: { type: 'string', description: 'nom ou référence' }, quantite: { type: 'number' }, prix: { type: 'number', description: 'seulement si le prix n\'est pas celui du logiciel' } }, required: ['produit', 'quantite'] } }, societe: { type: 'string', enum: ['SA', 'SUNUS'] }, boutique: { type: 'string', description: 'Cité Keur Gorgui (par défaut), SA BISNESS ou SA-MBOW-BABACAR' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'cheque', 'credit'] }, envoyer_facture: { type: 'boolean', description: 'envoyer la facture PDF au client sur WhatsApp après la vente (oui par défaut si le client a un numéro)' } }, required: ['lignes', 'moyen'] } },
+  { name: 'envoyer_facture', description: 'Prépare l\'envoi d\'une facture en PDF au client sur son WhatsApp (du numéro de l\'entreprise, marche même s\'il n\'a pas écrit depuis 24 heures). Part après le « oui ».', input_schema: { type: 'object', properties: { numero: { type: 'string' }, telephone: { type: 'string', description: 'seulement si ce n\'est pas le numéro du client de la facture' } }, required: ['numero'] } },
   { name: 'modifier_facture', description: 'Prépare la modification d\'une facture (comme « Modifier la facture ») : nouvelle liste complète des articles (quantités, prix, ajout, retrait), nom ou numéro du client. Le stock suit la différence. Si le total monte sur une facture déjà payée, il faut savoir si le client a payé le supplément (supplement_paye oui/non) : ne devine jamais. Fait après le « oui ».', input_schema: { type: 'object', properties: { numero: { type: 'string', description: 'ex. V2026-00021 ou FAC2026-00012' }, lignes: { type: 'array', description: 'la liste COMPLÈTE après modification (vide = articles inchangés)', items: { type: 'object', properties: { produit: { type: 'string' }, quantite: { type: 'number' }, prix: { type: 'number' } }, required: ['produit', 'quantite'] } }, client_nom: { type: 'string' }, client_tel: { type: 'string' }, raison: { type: 'string' }, supplement_paye: { type: 'string', enum: ['oui', 'non'] } }, required: ['numero', 'raison'] } },
   { name: 'changer_prix', description: 'Prépare le changement du prix de vente d\'un produit. Fait après le « oui ».', input_schema: { type: 'object', properties: { produit: { type: 'string' }, prix: { type: 'number' } }, required: ['produit', 'prix'] } },
   { name: 'corriger_stock', description: 'Prépare la correction du stock d\'un produit après un comptage (comme « Corriger le stock ») : la quantité réelle comptée dans une boutique. Fait après le « oui ».', input_schema: { type: 'object', properties: { produit: { type: 'string' }, quantite_reelle: { type: 'number' }, boutique: { type: 'string' }, raison: { type: 'string', description: 'Inventaire (comptage), Erreur de saisie, ou autre' } }, required: ['produit', 'quantite_reelle'] } },
@@ -2903,10 +2904,90 @@ async function bossRead(env, a) {
   let out = JSON.stringify(docs); if (out.length > 9000) out = out.slice(0, 9000) + '…(coupé : demande moins de lignes)';
   return { lignes: docs.length, donnees: out };
 }
+/* ===== Facture en PDF fabriquée par le relais (demande du propriétaire, 06/12/2026) : après une vente faite par WhatsApp, ou sur demande
+   (« envoie la facture V2026-00021 à … »), la facture part au client en PDF, du numéro de l'entreprise (modèle « document_client »). ===== */
+function pdfInvoice(s) {
+  const co = s.company === 'SUNUS' ? 'SUNUS' : 'SA', CO = RCOS[co], ACC = CO.color, INK = [22, 22, 24], MID = [95, 98, 104], SOFT = [246, 246, 247], LINE = [226, 227, 230], WHITE = [255, 255, 255], GREEN = [22, 128, 61];
+  const doc = pdfDoc(), L = 14, R = 196, W = 182, F = n => fmtF(Math.round(n || 0)) + ' F', g = { y: 0 }, when = s.at ? new Date(s.at) : new Date();
+  const band = () => { doc.rect(0, 0, 210, 4, ACC); doc.rect(0, 4, 210, 1.2, INK); };
+  const room = h => { if (g.y + h > 262) { doc.addPage(); band(); g.y = 18; } };
+  band(); const y = 14;
+  const lg = PDF_LOGO[CO.logo]; if (lg) { let lw = 46, lh = lw * lg.h / lg.w; if (lh > 17) { lh = 17; lw = lh * lg.w / lg.h; } doc.image('Im' + CO.logo, lg.d, lg.w, lg.h, L, y - 4, lw, lh); }
+  doc.font('bold', 8.5, ACC); doc.text(PDF_SITE, L, y + 17.5);
+  doc.font('bold', 17, ACC); doc.text('FACTURE', R, y + 4, { align: 'right' });
+  doc.font('bold', 10, INK); doc.text('N° ' + (s.no || ''), R, y + 10, { align: 'right' });
+  const dt = PDF_FMT.short.format(when) + ' · ' + new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(when);
+  doc.font('bold', 8, WHITE); const bw = doc.width(dt) + 8; doc.rrect(R - bw, y + 12.5, bw, 6.2, 3.1, ACC); doc.text(dt, R - bw / 2, y + 16.8, { align: 'center' });
+  g.y = 38; const cl = s.client || {}, ch = cl.phone ? 23 : 20; doc.rrect(L, g.y, W, ch, 2.5, SOFT, LINE, 0.3); doc.rect(L, g.y + 4, 1.2, 9, ACC);
+  doc.font('bold', 7.5, MID); doc.text('CLIENT', L + 5, g.y + 7);
+  doc.font('bold', 11.5, INK); doc.text(doc.split(cl.name || 'Client de passage', W - 10)[0], L + 5, g.y + 13.5);
+  if (cl.phone) { doc.font('normal', 9, MID); doc.text('Tél. ' + cl.phone, L + 5, g.y + 19.1); }
+  g.y += ch + 7;
+  const cQ = 120, cP = 152, cM = R - 3;
+  doc.rrect(L, g.y - 5.5, W, 9, 1.5, INK); doc.font('bold', 8.6, WHITE); doc.text('Désignation', L + 4, g.y); doc.text('Qté', cQ, g.y, { align: 'right' }); doc.text('Prix unitaire', cP, g.y, { align: 'right' }); doc.text('Montant', cM, g.y, { align: 'right' }); g.y += 8;
+  (s.items || []).forEach((it, k) => {
+    doc.font('normal', 9.3, INK); const ls = doc.split((String(it.name || '') + (it.ref ? ' (' + it.ref + ')' : '')).replace(/œ/g, 'oe').replace(/Œ/g, 'OE'), cQ - L - 20), h = ls.length * 4.3 + 2;
+    room(h); if (k % 2 === 0) doc.rect(L, g.y - 4.2, W, h, SOFT);
+    doc.text(ls, L + 4, g.y); doc.text(String(it.qty), cQ, g.y, { align: 'right' }); doc.text(F(it.price), cP, g.y, { align: 'right' }); doc.text(F(it.qty * it.price), cM, g.y, { align: 'right' });
+    g.y += h;
+  });
+  room(36); doc.line(L, g.y - 1.5, R, g.y - 1.5, LINE, 0.3); g.y += 4; const bx = 112;
+  if (s.sub && s.sub.rate) { doc.font('normal', 9.3, MID); doc.text('Total hors taxe', bx, g.y); doc.text(F(s.sub.ht), cM, g.y, { align: 'right' }); g.y += 5; doc.text('TVA ' + s.sub.rate + ' %', bx, g.y); doc.text(F(s.sub.tva), cM, g.y, { align: 'right' }); g.y += 5; }
+  doc.rrect(bx - 3, g.y - 4.5, R - bx + 3, 10, 2.5, ACC); doc.font('bold', 10.5, WHITE); doc.text('Total à payer', bx + 2, g.y + 2); doc.font('bold', 12, WHITE); doc.text(F(s.total), cM, g.y + 2.2, { align: 'right' }); g.y += 12;
+  const PN = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', credit: 'À crédit', echange: 'Échange' };
+  doc.font('bold', 9.3, s.pay === 'credit' ? ACC : GREEN); doc.text(s.pay === 'credit' ? 'À crédit : reste à payer ' + F((+s.total || 0) - (+s.paid || 0)) : 'Payé : ' + (PN[s.pay] || s.pay || ''), bx, g.y); g.y += 8;
+  doc.font('bold', 12, INK); doc.text('Merci de votre confiance !', L, g.y);
+  const n = doc.pages.length, GR = [210, 210, 214];
+  for (let i = 0; i < n; i++) {
+    doc.setPage(i);
+    doc.rect(0, 272, 210, 25, INK); doc.rect(0, 270.8, 210, 1.2, ACC);
+    doc.font('bold', 9, WHITE); doc.text(CO.name, L, 278);
+    doc.font('normal', 7.6, GR); doc.text([CO.address].concat(CO.contacts.map(c => c[0] + ' ' + c[1])).concat([CO.email]).filter(Boolean).join('   ·   '), L, 283);
+    doc.text(['RC ' + CO.rccm, 'NINEA ' + CO.ninea].join('   ·   '), L, 287.5);
+    doc.font('bold', 9, WHITE); doc.text('WhatsApp : ' + PDF_WA, R, 278, { align: 'right' });
+    doc.font('normal', 7.6, GR); doc.text(['Banque : ' + CO.bank, PDF_SITE].join('   ·   '), L, 292);
+    doc.text('Facture ' + (s.no || '') + '  ·  page ' + (i + 1) + '/' + n, R, 292, { align: 'right' });
+  }
+  return doc.output();
+}
+/* Envoie un PDF au client avec le modèle « document_client » (marche même hors des 24 heures) et le note dans Messages. */
+async function sendDocPdf(env, to, buf, fn, name, title) {
+  const W = waConf(await fsGet('settings/options', await saToken(env))), phoneId = String(W.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); if (!phoneId) return false;
+  const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'application/pdf'); fd.append('file', new Blob([buf], { type: 'application/pdf' }), fn);
+  const up = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd });
+  const mid = ((await up.json().catch(() => ({}))).id) || ''; if (!mid) return false;
+  const reply = contact(W.reply);
+  const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: 'document_client', language: { code: 'fr' }, components: [{ type: 'header', parameters: [{ type: 'document', document: { id: mid, filename: fn } }] }, { type: 'body', parameters: [name, title, reply].map(t => ({ type: 'text', text: t })) }] } }) });
+  const d = await r.json().catch(() => ({}));
+  await waNote(env, Object.assign({ k: 'out', to, text: fill(DOC_TEXT, [name, title, reply]), type: 'document', by: 'assistant', tpl: 'doc', t: Math.floor(Date.now() / 1000) }, r.ok ? { id: (d.messages && d.messages[0] && d.messages[0].id) || '' } : { fail: clean((d.error && d.error.message) || 'envoi refusé', 200) }));
+  return r.ok;
+}
+async function sendSaleInvoice(env, saleId, toKey) {
+  const f = await fsGet('sales/' + saleId, await saToken(env)); if (!f) return 'facture introuvable';
+  const s = {}; Object.keys(f).forEach(k => { s[k] = fsVal(f[k]); });
+  const to = keyOfPhone(toKey || (s.client && s.client.phone) || s.clientKey || ''); if (!/^\d{11,15}$/.test(to)) return 'pas de numéro';
+  const ok = await sendDocPdf(env, to, pdfInvoice(s), 'Facture-' + s.no + '.pdf', clean((s.client && s.client.name) || 'cher client', 60), 'votre facture ' + s.no + ' (' + fmtF(s.total) + ' F)');
+  return ok ? '' : 'WhatsApp a refusé l\'envoi';
+}
+/* Une commande chez un fournisseur, à la nouvelle façon (comme Achats › Nouvel achat) : elle est gardée sur la fiche du fournisseur. */
+async function ordCreate(env, sid, items, BY, extra) {
+  const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), year = new Date().getFullYear(), now = Date.now();
+  for (let tries = 0; tries < 3; tries++) {
+    const tx = await fsTx(tok), cid = 'achats-' + year, cf = await fsGetTx(tok, 'counters/' + cid, tx), n = ((cf && fsVal(cf.n)) || 0) + 1, no = 'A' + year + '-' + ('0000' + n).slice(-5);
+    const o = Object.assign({ no, site: SALE_SITES[0], createdAt: now, by: BY.by, byName: BY.byName, items, ship: 0, discount: 0, invoiceRef: '', fromWa: true, upAt: now, upBy: BY.by }, extra || {});
+    try { await fsCommitTx(tok, tx, [{ update: { name: root + '/counters/' + cid, fields: { n: { integerValue: String(n) } } } }, { update: { name: root + '/suppliers/' + sid, fields: { orders: { mapValue: { fields: { [no]: toFs(o) } } } } }, updateMask: { fieldPaths: ['orders.`' + no + '`'] }, currentDocument: { exists: true } }]); return no; }
+    catch (e) { if (tries === 2) throw e; }
+  }
+}
+/* Crédit de la voix (ElevenLabs) : lu seulement si la clé a le droit « Utilisateur » ; sinon rien. */
+async function elCredit(env) {
+  if (!env.ELEVEN_KEY) return null;
+  try { const r = await fetch(EL + '/user/subscription', { headers: { 'xi-api-key': env.ELEVEN_KEY } }); if (!r.ok) return { err: r.status }; const j = await r.json(); const lim = +j.character_limit || 0, used = +j.character_count || 0; return { tier: j.tier || '', lim, used, left: Math.max(0, lim - used), reset: j.next_character_count_reset_unix ? j.next_character_count_reset_unix * 1000 : 0 }; } catch (e) { return null; }
+}
 /* ===== Les actions de Mandiaye par WhatsApp, comme dans le logiciel (demande du propriétaire, 06/12/2026 : « il doit savoir tout faire, comme Mandiaye ») =====
    faire_vente, modifier_facture, changer_prix, corriger_stock, creer_client, commande_fournisseur. Chacune est préparée (bossOrder), montrée,
    puis faite après le « oui » (aiTaskDo), avec les mêmes règles que les pages du logiciel. Tout est noté au journal. */
-const BOSS_NEW = ['faire_vente', 'modifier_facture', 'changer_prix', 'corriger_stock', 'creer_client', 'commande_fournisseur'];
+const BOSS_NEW = ['envoyer_facture', 'faire_vente', 'modifier_facture', 'changer_prix', 'corriger_stock', 'creer_client', 'commande_fournisseur'];
 const SALE_SITES = ['Cité Keur Gorgui', 'SA BISNESS', 'SA-MBOW-BABACAR'];
 const PAY_N = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', credit: 'À crédit' };
 const isAgroCat = c => c === 'agro' || c === 'legumes' || c === 'tilapia';
@@ -2977,7 +3058,13 @@ async function bossOrder2(env, name, a, one, who) {
     if (pay === 'credit' && !(ck.length >= 11 && cl.name)) return { erreur: 'vente à crédit : il faut le nom et le numéro du client (cherche-le avec chercher_client)' };
     let acct = await coAcctOf(tok, co, act); if (who && who.agro && act === 'agro' && who.hold) acct = who.hold;
     const coN = act === 'agro' ? 'Saloum Univers Services Groupe (Saloum Agro, sans TVA)' : co === 'SUNUS' ? 'Saloum Univers Services Groupe (TVA ' + rate + ' %)' : 'Saloum Automobile (sans TVA)';
-    return { kind: 'vente', title: 'Vente' + (cl && cl.name ? ' à ' + cl.name : ''), preview: 'Vente au comptoir · ' + site + '\nClient : ' + (cl && cl.name ? cl.name + (cl.phone ? ' (' + cl.phone + ')' : '') : 'client de passage') + '\nFacture : ' + coN + '\n' + linesTxt(L.items) + (rate ? '\nHors taxe : ' + fmtF(ht) + ' F · TVA : ' + fmtF(tva) + ' F' : '') + '\nTotal : ' + fmtF(ttc) + ' F\nPaiement : ' + PAY_N[pay], ok: 'enregistrer cette vente', payload: { items: clean0(L.items), co, rate, ht, tva, ttc, act, acct, site, pay, client: cl && (cl.name || cl.phone) ? cl : null, clientKey: ck.length >= 11 ? ck : '', prefix: co === 'SUNUS' ? K.prefix : 'V' } };
+    return { kind: 'vente', title: 'Vente' + (cl && cl.name ? ' à ' + cl.name : ''), preview: 'Vente au comptoir · ' + site + '\nClient : ' + (cl && cl.name ? cl.name + (cl.phone ? ' (' + cl.phone + ')' : '') : 'client de passage') + '\nFacture : ' + coN + '\n' + linesTxt(L.items) + (rate ? '\nHors taxe : ' + fmtF(ht) + ' F · TVA : ' + fmtF(tva) + ' F' : '') + '\nTotal : ' + fmtF(ttc) + ' F\nPaiement : ' + PAY_N[pay] + (a.envoyer_facture !== false && ck.length >= 11 ? '\nLa facture part en PDF sur son WhatsApp.' : ''), ok: 'enregistrer cette vente', payload: { items: clean0(L.items), co, rate, ht, tva, ttc, act, acct, site, pay, client: cl && (cl.name || cl.phone) ? cl : null, clientKey: ck.length >= 11 ? ck : '', prefix: co === 'SUNUS' ? K.prefix : 'V', send: a.envoyer_facture !== false && ck.length >= 11 } };
+  }
+  if (name === 'envoyer_facture') {
+    const no = String(a.numero || '').trim().toUpperCase(), ss = await fsQueryCmp(tok, 'sales', ['no', 'total', 'client', 'clientKey', 'status', 'legacy'], 'no', 'EQUAL', no), s = ss[0];
+    if (!s) return { impossible: 'aucune facture ' + no }; if (s.legacy) return { impossible: 'cette facture date d\'avant décembre 2026 : envoyez-la depuis le logiciel' }; if (s.status === 'annulee') return { impossible: 'cette facture est annulée' };
+    const to = keyOfPhone(a.telephone || (s.client && s.client.phone) || s.clientKey || ''); if (!/^\d{11,15}$/.test(to)) return { erreur: 'la facture n\'a pas de numéro de client : demande le numéro à qui l\'envoyer' };
+    return { kind: 'envfac', title: 'Envoyer la facture ' + no, preview: 'Facture ' + no + ' (' + fmtF(s.total) + ' F)\nÀ : ' + ((s.client && s.client.name) || 'client') + ' (+' + to + ')\nElle part en PDF sur son WhatsApp, du numéro de l\'entreprise.', ok: 'envoyer cette facture', payload: { id: s.id, no, to } };
   }
   if (name === 'modifier_facture') {
     const no = String(a.numero || '').trim().toUpperCase(); if (!no) return { erreur: 'il manque le numéro de la facture' };
@@ -3053,12 +3140,13 @@ async function aiTaskDo2(env, t) {
       if (p.client) base.client = p.client; if (p.clientKey) base.clientKey = p.clientKey;
       if (p.pay === 'credit') { base.due = p.ttc; base.paid = 0; }
       writes.push({ update: { name: root + '/counters/' + cid, fields: { n: { integerValue: String(n) } } } });
-      writes.push(bossDoc(root, 'sales', rid(), base));
+      const sid = rid(); writes.push(bossDoc(root, 'sales', sid, base));
       writes.push(jr(p.pay === 'credit' ? 'vente' : 'argent', 'vente ' + no + ' · ' + fmtF(p.ttc) + ' F (' + PAY_N[p.pay] + ')' + (p.client && p.client.name ? ' · ' + p.client.name : '')));
       try { await fsCommitTx(tok, tx, writes); } catch (e) { if (tries < 2) continue; throw e; }
       PROD_CACHE = null;
       if (p.clientKey && p.client && p.client.name) { try { await fsCommitTx(tok, null, [{ update: { name: root + '/clients/' + p.clientKey, fields: toFs({ name: p.client.name, phone: p.client.phone, updatedAt: now, updatedBy: 'assistant' }).mapValue.fields }, currentDocument: { exists: false } }]); } catch (e) {} }
-      return 'Fait : vente ' + no + ' de ' + fmtF(p.ttc) + ' F enregistrée (' + PAY_N[p.pay] + ').' + (low.length ? '\n⚠️ Stock bas après cette vente : ' + low.join(' ; ') + '. Pensez à commander.' : '') + '\nPour envoyer la facture en PDF : Caisse › Ventes du jour › ' + no + '.';
+      let sent = ''; if (p.send && p.clientKey) { const e = await sendSaleInvoice(env, sid, p.clientKey).catch(x => String(x && x.message || x)); sent = e ? '\nLa facture n\'est pas partie (' + e + ') : envoyez-la depuis Caisse › Ventes du jour.' : '\nLa facture est partie en PDF sur le WhatsApp du client.'; }
+      return 'Fait : vente ' + no + ' de ' + fmtF(p.ttc) + ' F enregistrée (' + PAY_N[p.pay] + ').' + sent + (low.length ? '\n⚠️ Stock bas après cette vente : ' + low.join(' ; ') + '. Pensez à commander.' : '') + (p.send ? '' : '\nPour envoyer la facture en PDF : Caisse › Ventes du jour › ' + no + '.');
     }
   }
   if (t.kind === 'factedit') {
@@ -3087,6 +3175,7 @@ async function aiTaskDo2(env, t) {
     await fsCommitTx(tok, tx, writes); PROD_CACHE = null;
     return 'Fait : facture ' + p.no + ' modifiée (' + fmtF(p.before.total) + ' F → ' + fmtF(p.ttc) + ' F)' + (conv ? ', il reste ' + fmtF(p.ttc - conv) + ' F à payer' : '') + '.';
   }
+  if (t.kind === 'envfac') { const e = await sendSaleInvoice(env, p.id, p.to); return e ? 'Pas envoyée (' + e + '). Envoyez-la depuis le logiciel.' : 'Envoyée : facture ' + p.no + ' partie en PDF sur le WhatsApp du client.'; }
   if (t.kind === 'prix') {
     await fsCommitTx(tok, null, [fsUpd(root, 'products/' + p.pid, { price: p.price, updatedAt: now, updatedBy: 'assistant' }), jr('stock', 'prix de ' + p.name + ' : ' + fmtF(p.old) + ' F → ' + fmtF(p.price) + ' F')]); PROD_CACHE = null;
     return 'Fait : ' + p.name + ' est maintenant à ' + fmtF(p.price) + ' F.';
@@ -3104,10 +3193,7 @@ async function aiTaskDo2(env, t) {
     return 'Fait : ' + p.name + ' (+' + p.key + ') est dans les clients.';
   }
   if (t.kind === 'cmdfourn') {
-    const tx = await fsTx(tok), cid = 'achats-' + year, cf = await fsGetTx(tok, 'counters/' + cid, tx), n = ((cf && fsVal(cf.n)) || 0) + 1, no = 'A' + year + '-' + ('0000' + n).slice(-5);
-    const o = { no, site: SALE_SITES[0], createdAt: now, by: BY.by, byName: BY.byName, items: p.items, ship: 0, discount: 0, invoiceRef: '', fromWa: true, upAt: now, upBy: BY.by };
-    await fsCommitTx(tok, tx, [{ update: { name: root + '/counters/' + cid, fields: { n: { integerValue: String(n) } } } },
-      { update: { name: root + '/suppliers/' + p.sid, fields: { orders: { mapValue: { fields: { [no]: toFs(o) } } } } }, updateMask: { fieldPaths: ['orders.`' + no + '`'] }, currentDocument: { exists: true } }, jr('achat', 'commande ' + no + ' chez ' + p.sname + ' · ' + p.items.length + ' produit(s)')]);
+    const no = await ordCreate(env, p.sid, p.items, BY); await fsCommitTx(tok, null, [jr('achat', 'commande ' + no + ' chez ' + p.sname + ' · ' + p.items.length + ' produit(s)')]);
     return 'Fait : commande ' + no + ' créée chez ' + p.sname + '. Pour l\'envoyer au fournisseur : Achats › Commandes › ' + no + ' › WhatsApp.';
   }
   return null;
@@ -3385,7 +3471,7 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry, who) {
       const id = await aiDevisTask(env, C2, String(a.texte || txt), null, null);
       return id ? { prepare: true, tache: id, suite: 'le devis est montré à Mandiaye juste après ta réponse ; il est enregistré et envoyé après son « oui »' } : { impossible: 'je n\'ai trouvé aucune ligne de devis (travail ou pièce avec un prix) dans le message' };
     }
-    if (['encaisser_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'noter_recolte', 'faire_vente', 'modifier_facture', 'changer_prix', 'corriger_stock', 'creer_client', 'commande_fournisseur'].indexOf(name) >= 0) {
+    if (['encaisser_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'noter_recolte', 'faire_vente', 'modifier_facture', 'changer_prix', 'corriger_stock', 'creer_client', 'commande_fournisseur', 'envoyer_facture'].indexOf(name) >= 0) {
       if (voice) return { refus: 'ordre reçu par message vocal : par sécurité, demande à Mandiaye de l\'écrire en quelques mots' };
       if (who && name === 'noter_depense') a.activite = 'agro'; /* le responsable agro : seulement les dépenses Saloum Agro */
       const T = BOSS_NEW.indexOf(name) >= 0 ? await bossOrder2(env, name, a, one, who) : await bossOrder(env, name, a, one); if (T.erreur || T.impossible) return T;
@@ -3539,6 +3625,8 @@ async function aiHealth(env, force) {
   try { const C = await aiConf(), r = await aiBossAgent(env, C, 'Combien de rendez-vous sont prévus aujourd\'hui ? Réponds en une phrase.', [], false, [{ r: 'M', text: '' }], []); if (!String(r || '').trim()) bad.push('l\'assistant ne cherche plus dans le logiciel'); }
   catch (e) { bad.push('la recherche dans le logiciel : ' + String(e && e.message || e).slice(0, 160)); }
   if (env.ELEVEN_KEY) { try { const r = await fetch(EL + '/models', { headers: { 'xi-api-key': env.ELEVEN_KEY } }); if (!r.ok) bad.push('la voix (ElevenLabs) refuse la clé : ' + r.status); } catch (e) { bad.push('la voix (ElevenLabs) ne répond pas'); } }
+  /* Crédit de la voix : prévenir à temps quand il reste moins de 20 % (une fois par période). */
+  const cr = await elCredit(env); if (cr && cr.lim) { K.voix = cr; const per = String(cr.reset || ''); if (cr.left < cr.lim * 0.2 && K.voixWarn !== per) { K.voixWarn = per; const msg = 'La voix de l\'assistant (ElevenLabs) arrive au bout : il reste ' + fmtF(cr.left) + ' caractères sur ' + fmtF(cr.lim) + '. Ensuite il répondra seulement par écrit. Pensez à prendre une formule plus grande.'; try { await aiBoss(env, { boss: true, ro: true }, '🔊 Crédit de la voix bientôt fini', msg); } catch (e) {} try { const tk = await saToken(env), pid = String(waConf(await fsGet('settings/options', tk)).phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); if (pid) await aiSend(env, pid, HEALTH_TO, '🔊 ' + msg); } catch (e) {} } }
   const was = !!K.bad; K.bad = bad.length ? bad : null; K.last = { at: now, ok: !bad.length, bad };
   await aiSave(env, '_sante', K);
   if (bad.length && !was || !bad.length && was) {
