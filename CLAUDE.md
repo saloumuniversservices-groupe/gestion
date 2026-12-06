@@ -199,7 +199,9 @@ Un commit = une version.
   (barré, « Réactiver »). Rien n'est effacé, aucun chiffre ne change. Le même matricule enregistré de nouveau (nouvelle réparation, vente) le réactive.
 - **Notre production** (demande du propriétaire, 06/12/2026, `js/production.js`, menu Produits › Notre production, `#/production`) : fruits, légumes, poissons
   que l'entreprise produit (papayes, mangues, clémentines, oignons extra…). Produit marqué `own` : pas de fournisseur ni de prix d'achat, jamais dans « À commander »
-  ni dans Nouvel achat. « Nouvelle récolte » = entrée de stock « Production (récolte, pêche) · champ » ; « Perte » = sortie « Casse ou perte ».
+  ni dans Nouvel achat. « Nouvelle récolte » = entrée de stock « Production (récolte, pêche) · qualité · champ » : jour de la récolte (`doc` = `recolte:AAAA-MM-JJ`),
+  quantité en kg, tonnes ou sacs de 25 / 50 kg (convertie dans l'unité du produit, `CONV`), qualité Extra / Catégorie I / Catégorie II (normes des fruits et légumes) ;
+  l'historique est rangé par jour avec le total récolté de chaque produit ; « Perte » = sortie « Casse ou perte ».
   Vendus par Saloum Univers Services Groupe, **sans TVA** (règle déjà dans `coInfo()` de la caisse pour l'agro) ; **l'argent va toujours
   dans le compte Saloum Agro** (`acc-map`, compte marqué `agro`, `SU_ACCT.co()` / `auto()` dans `js/caisses.js`), ventes comme paiements de dettes. Chiffres : ventes agro, frais (dépenses « Agro »), bénéfice.
 - **5 ventes ouvertes en même temps** (demande du propriétaire, 05/12/2026, `js/caisse.js`, `NSLOT`) : en haut de « Nouvelle vente », 5 onglets (`#cSlots`) comme

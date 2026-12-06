@@ -52,7 +52,7 @@ window.SU_CATS = [
   { id: "tilapia", label: "Poissons", shop: "agro" },
   { id: "transport", label: "Transport et services", shop: "transport" }
 ];
-window.SU_UNITS = { piece: "pièce", kg: "kg", sac: "sac", carton: "carton", caisse: "caisse", lot: "lot", litre: "litre" };
+window.SU_UNITS = { piece: "pièce", kg: "kg", tonne: "tonne", sac: "sac", carton: "carton", caisse: "caisse", lot: "lot", litre: "litre" };
 window.SU_COND = { origine: "Neuf d'origine", adaptable: "Neuf adaptable", occasion: "Occasion contrôlée" };
 window.SU_DEFAULT_ALERT = 3; /* seuil d'alerte par défaut */
 
