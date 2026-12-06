@@ -18,7 +18,7 @@
 
   window.SU_VIEWS.production = function () {
     var a = A(), esc = a.esc, S = window.SU_STOCK, can = a.S.owner || a.can(['agro', 'comptable']);
-    a.shell('production', '<div class="stack"><div class="head"><div><h1>Notre production</h1><div class="muted">Fruits, légumes et poissons que nous produisons nous-mêmes. Vendus par Saloum Univers Services Groupe, sans TVA.</div></div>' +
+    a.shell('production', '<div class="stack"><div class="head"><div><h1>Notre production</h1><div class="muted">Fruits, légumes et poissons que nous produisons nous-mêmes. Vendus par Saloum Univers Services Groupe, sans TVA. L\'argent va toujours dans le compte Saloum Agro.</div></div>' +
       (can ? '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="prR">Nouvelle récolte</button><button class="btn ghost" id="prN">Nouveau produit de notre production</button></div>' : '') + '</div>' +
       '<div class="chips" id="prP">' + Object.keys(PER).map(function (k) { return '<button type="button" class="chip' + (k === per ? ' on' : '') + '" data-p="' + k + '">' + PER[k] + '</button>'; }).join('') + '</div>' +
       '<div class="grid4" id="prK"></div>' +
