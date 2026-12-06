@@ -12,14 +12,18 @@
     var db = A().db, all = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
     return Promise.all([all(db.collection('clients')), all(db.collection('vehicles'))]).then(function (r) { CACHE = { all: r[0], c: r[0].filter(function (c) { return !c.mergedInto; }), v: r[1], t: Date.now() }; return CACHE; });
   }
+  /* Ce matricule appartient-il à un véhicule désactivé ? (il revient chez nous : on le réactive au nouvel enregistrement) */
+  function isOff(p) { var k = plateN(p); return !!k && (CACHE.v || []).some(function (v) { return v.off && plateN(v.plate || v.id) === k; }); }
   function keyOf(p) { return window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(p) : String(p || '').replace(/\D/g, ''); }
   function plateN(p) { return String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
   function nameOf(c) { return (window.SU_CLIENTS && window.SU_CLIENTS.personOf ? window.SU_CLIENTS.personOf(c) : '') || [c.lastName, c.firstName].filter(Boolean).join(' ') || c.name || ''; }
   /* Véhicules d'un client : fiches véhicule enregistrées + voitures écrites dans le nom de ses fiches (ancien logiciel). */
   function vehiclesOf(key, name, all) {
     var C = all || CACHE, n = norm(name), out = [], seen = {};
-    var add = function (v) { var k = plateN(v.plate) || norm(v.model); if (!k || seen[k]) return; seen[k] = 1; out.push(v); };
-    (C.v || []).forEach(function (v) { if ((key && v.clientKey === key) || (!key && n && norm(v.clientName) === n)) add(v); });
+    /* Un véhicule désactivé (vendu, offert) n'est plus proposé nulle part, même s'il est écrit dans le nom du client. */
+    var off = {}; (C.v || []).forEach(function (v) { if (v.off) off[plateN(v.plate || v.id)] = 1; });
+    var add = function (v) { var k = plateN(v.plate) || norm(v.model); if (!k || seen[k] || off[plateN(v.plate)]) return; seen[k] = 1; out.push(v); };
+    (C.v || []).forEach(function (v) { if (v.off) return; if ((key && v.clientKey === key) || (!key && n && norm(v.clientName) === n)) add(v); });
     var P = window.SU_CLIENTS && window.SU_CLIENTS.parseName;
     if (P && key) (C.all || C.c || []).forEach(function (c) { if (c.id !== key && c.mergedInto !== key) return; var car = window.SU_CLIENTS.carOfDoc ? window.SU_CLIENTS.carOfDoc(c) : P(c.name).car; if (car && (car.plate || car.desc)) add({ id: '', plate: car.plate || '', model: car.desc || '', fromName: true }); });
     return out;
@@ -162,11 +166,11 @@
       var g = get(), db = a.db, jobs = [], clean = function (o) { Object.keys(o).forEach(function (k) { if (o[k] === '' || o[k] == null) delete o[k]; }); return o; };
       if (!g.client) return Promise.resolve(g);
       if (g.client.key.length >= 11 && window.SU_SAVECLIENT) jobs.push(Promise.resolve(window.SU_SAVECLIENT(db, g.client.key, clean({ name: g.client.name, lastName: g.client.lastName, firstName: g.client.firstName, address: g.client.address, email: g.client.email, phone: g.client.phone }))).catch(function () {}));
-      if (g.vehicle) jobs.push(db.collection('vehicles').doc(plateN(g.vehicle.plate)).set(clean({ plate: g.vehicle.plate, brand: g.vehicle.brand, model: g.vehicle.model, vin: g.vehicle.vin, fuel: g.vehicle.fuel, clientName: g.client.name, lastName: g.client.lastName, firstName: g.client.firstName, phone: g.client.phone, clientKey: g.client.key, updatedAt: Date.now() }), { merge: true }).catch(function () {}));
+      if (g.vehicle) jobs.push(db.collection('vehicles').doc(plateN(g.vehicle.plate)).set(Object.assign(isOff(g.vehicle.plate) ? { off: false, onAt: Date.now() } : {}, clean({ plate: g.vehicle.plate, brand: g.vehicle.brand, model: g.vehicle.model, vin: g.vehicle.vin, fuel: g.vehicle.fuel, clientName: g.client.name, lastName: g.client.lastName, firstName: g.client.firstName, phone: g.client.phone, clientKey: g.client.key, updatedAt: Date.now() })), { merge: true }).catch(function () {}));
       CACHE.t = 0;
       return Promise.all(jobs).then(function () { return g; });
     }
     return { get: get, check: check, save: save, reset: reset };
   }
-  window.SU_PICK = { mount: mount, plateN: plateN, load: load, vehiclesOf: vehiclesOf };
+  window.SU_PICK = { mount: mount, plateN: plateN, load: load, vehiclesOf: vehiclesOf, isOff: isOff, reset: function () { CACHE.t = 0; } };
 })();

@@ -234,7 +234,7 @@
   function carsOf(docs, vehs) {
     var out = [], seen = {};
     docs.forEach(function (c) { var p = carOfDoc(c); if (p) { var k = p.plate ? p.plate.replace(/\s/g, '') : p.desc; if (!seen[k]) { seen[k] = 1; out.push(p); } } });
-    (vehs || []).forEach(function (v) { var k = String(v.plate || v.id).replace(/[^A-Z0-9]/gi, '').toUpperCase(); if (!seen[k]) { seen[k] = 1; out.push({ plate: v.plate || v.id, desc: [v.brand, v.model].filter(Boolean).join(' '), id: v.id }); } else out.forEach(function (o) { if (o.plate && o.plate.replace(/\s/g, '') === k) o.id = v.id; }); });
+    (vehs || []).forEach(function (v) { var k = String(v.plate || v.id).replace(/[^A-Z0-9]/gi, '').toUpperCase(); if (!seen[k]) { seen[k] = 1; out.push({ plate: v.plate || v.id, desc: [v.brand, v.model].filter(Boolean).join(' '), id: v.id, off: !!v.off, v: v }); } else out.forEach(function (o) { if (o.plate && o.plate.replace(/[^A-Z0-9]/gi, '').toUpperCase() === k) { o.id = v.id; o.off = !!v.off; o.v = v; } }); });
     return out;
   }
   /* Fiche principale d'un client (après fusion des doublons). */
@@ -450,7 +450,7 @@
             rows.map(function (s) { var tot = s.legacy ? (s.oldTotal || s.total) : s.total, d = dateOf(s); return '<div class="item" data-sale="m' + mine.indexOf(s) + '" role="button" tabindex="0" style="cursor:pointer"><div class="grow"><b>' + esc(s.no) + '</b> <span class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: 'numeric' }).format(d)) + '</span><div class="small muted">montant ' + a.fmt(Math.round(tot)) + ' F · payé ' + a.fmt(Math.round(tot - s.left)) + ' F · ' + Math.floor((Date.now() - d) / 864e5) + ' jour(s)</div></div><b style="color:#c1502a">' + a.fmt(Math.round(s.left)) + ' F</b></div>'; }).join('') +
             '<div class="item"><b class="grow">Total à payer · ' + rows.length + ' facture(s)</b><b style="font-size:17px;color:#c1502a">' + a.fmt(Math.round(due)) + ' F</b></div></div></div>';
         })() : '') +
-        '<div class="card"><div class="card-h">Véhicules <span class="muted small">' + cars.length + '</span>' + (a.can(['atelier', 'comptable']) ? '<button class="btn sm ghost" id="cVAdd" type="button">Ajouter un véhicule</button>' : '') + '</div><div class="list">' + (cars.length ? cars.map(function (c, ci) { var V = c.id ? vehs.filter(function (v) { return v.id === c.id; })[0] || {} : {}, edV = canVeh ? '<span class="cl-ed" role="button" tabindex="0" data-ve="' + ci + '">Modifier</span>' : ''; var inner = '<span class="plate">' + esc(c.plate || '—') + '</span><span class="grow">' + esc(c.desc || '') + ([V.fuel, V.vin ? 'VIN ' + V.vin : '', V.driverName ? 'Chauffeur : ' + V.driverName + (V.driverPhone ? ' ' + V.driverPhone : '') : ''].filter(Boolean).length ? '<div class="small muted">' + esc([V.fuel, V.vin ? 'VIN ' + V.vin : '', V.driverName ? 'Chauffeur : ' + V.driverName + (V.driverPhone ? ' ' + V.driverPhone : '') : ''].filter(Boolean).join(' · ')) + '</div>' : '') + '</span>'; return c.id ? '<a class="item" href="#/atelier/vehicules/' + encodeURIComponent(c.id) + '">' + inner + edV + '<span class="small">Voir ›</span></a>' : '<div class="item">' + inner + edV + '</div>'; }).join('') : '<div class="empty">Aucun véhicule noté.</div>') + '</div>' +
+        '<div class="card"><div class="card-h">Véhicules <span class="muted small">' + cars.length + '</span>' + (a.can(['atelier', 'comptable']) ? '<button class="btn sm ghost" id="cVAdd" type="button">Ajouter un véhicule</button>' : '') + '</div><div class="list">' + (cars.length ? cars.map(function (c, ci) { var V = c.id ? vehs.filter(function (v) { return v.id === c.id; })[0] || {} : {}, edV = canVeh ? (c.off ? '' : '<span class="cl-ed" role="button" tabindex="0" data-ve="' + ci + '">Modifier</span>') + '<span class="cl-ed" role="button" tabindex="0" data-voff="' + ci + '">' + (c.off ? 'Réactiver' : 'Désactiver') + '</span>' : ''; var inner = '<span class="plate">' + esc(c.plate || '—') + '</span><span class="grow">' + esc(c.desc || '') + (c.off ? ' <span class="badge grey">' + esc(offTxt(c.v)) + '</span>' : '') + ([V.fuel, V.vin ? 'VIN ' + V.vin : '', V.driverName ? 'Chauffeur : ' + V.driverName + (V.driverPhone ? ' ' + V.driverPhone : '') : ''].filter(Boolean).length ? '<div class="small muted">' + esc([V.fuel, V.vin ? 'VIN ' + V.vin : '', V.driverName ? 'Chauffeur : ' + V.driverName + (V.driverPhone ? ' ' + V.driverPhone : '') : ''].filter(Boolean).join(' · ')) + '</div>' : '') + '</span>'; return c.id && !c.off ? '<a class="item" href="#/atelier/vehicules/' + encodeURIComponent(c.id) + '">' + inner + edV + '<span class="small">Voir ›</span></a>' : '<div class="item' + (c.off ? ' veh-off' : '') + '">' + inner + edV + '</div>'; }).join('') : '<div class="empty">Aucun véhicule noté.</div>') + '</div>' +
           (docs.length > 1 ? '<div class="small muted" style="padding:0 14px 12px">Fiches réunies : ' + esc(docs.map(function (c) { return c.name; }).join(' · ')) + '</div>' : '') + '</div>' +
         (a.S.owner ? habits(mine, pays, info, sales) : '') +
         (due > 0 && canPay() ? '<button class="btn full" id="cPay">Encaisser un paiement</button>' : '') +
@@ -504,6 +504,8 @@
       var av = el.querySelector('#cVAdd'); if (av) av.onclick = function () { vehSheet(key, name, telV); };
       /* « Modifier » sur un véhicule : sa fiche, ou la voiture écrite dans le nom de l'ancien logiciel (elle aura alors sa fiche). */
       var veEd = function (e) { var b = e.currentTarget, c0 = cars[+b.dataset.ve]; e.preventDefault(); e.stopPropagation(); if (!c0) return; var V = c0.id ? vehs.filter(function (v) { return v.id === c0.id; })[0] : null; vehSheet(key, name, telV, V || { plate: c0.plate, desc: c0.desc }); };
+      var voff = function (e) { var b = e.currentTarget, c0 = cars[+b.dataset.voff]; e.preventDefault(); e.stopPropagation(); if (!c0) return; vehOff(c0.v || { plate: c0.plate, model: c0.desc, clientKey: key, clientName: name, phone: telV }); };
+      [].forEach.call(el.querySelectorAll('[data-voff]'), function (b) { b.onclick = voff; b.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') voff(e); }; });
       [].forEach.call(el.querySelectorAll('[data-ve]'), function (b) { b.onclick = veEd; b.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') veEd(e); }; });
       var p = el.querySelector('#cPay'); if (p) p.onclick = function () { paySheet(key, name, open); };
       /* Relancer : le rappel part du numéro de l'entreprise (par le logiciel). */
@@ -684,6 +686,33 @@
 
   /* Ajouter ou modifier un véhicule d'un client : matricule, marque, modèle, VIN, carburant, chauffeur.
      v = le véhicule à modifier : sa fiche (v.id), ou la voiture écrite dans le nom de l'ancien logiciel (pas encore de fiche). */
+  /* Désactiver un véhicule (vendu, offert à quelqu'un d'autre) : il n'est plus proposé ni affiché nulle part, sauf sur la fiche du client,
+     où il reste avec la mention « Désactivé » et la touche « Réactiver ». Rien n'est effacé : factures, réparations et chiffres ne changent pas. */
+  var OFFW = [['vendu', 'Vendu'], ['offert', 'Offert à quelqu\'un'], ['autre', 'Autre raison']];
+  function offTxt(v) { v = v || {}; var w = (OFFW.filter(function (x) { return x[0] === v.offWhy; })[0] || [0, 'Désactivé'])[1]; return 'Désactivé · ' + w.toLowerCase() + (v.offTo ? ' à ' + v.offTo : '') + (v.offAt ? ' le ' + new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Africa/Dakar' }).format(new Date(v.offAt)) : ''); }
+  function vehOff(v, done) {
+    var a = A(), esc = a.esc, plate = String(v.plate || v.id || '').toUpperCase(), id = v.id || plate.replace(/[^A-Z0-9]/g, '');
+    if (id.length < 2) return a.toast('Ce véhicule n\'a pas de matricule');
+    var fin = function () { if (window.SU_PICK && window.SU_PICK.reset) window.SU_PICK.reset(); if (done) done(); };
+    if (v.off) return a.ask('Réactiver le véhicule ' + plate + ' ? Il sera de nouveau proposé partout.', 'Oui, réactiver').then(function (ok) {
+      if (!ok) return; a.db.collection('vehicles').doc(id).set({ off: false, onAt: Date.now(), onBy: a.S.email }, { merge: true }).then(function () { a.log('atelier', a.myName() + ' a réactivé le véhicule ' + plate); a.toast('Véhicule réactivé'); fin(); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+    });
+    var why = 'vendu';
+    a.sheet('<h2>Désactiver le véhicule</h2><div class="muted small"><span class="plate">' + esc(plate) + '</span> ' + esc([v.brand, v.model].filter(Boolean).join(' ')) + (v.clientName ? ' · ' + esc(v.clientName) : '') + '</div>' +
+      '<div class="note">Il ne sera plus proposé ni affiché nulle part, sauf sur la fiche du client. Ses factures, ses réparations et les chiffres ne changent pas. On peut le réactiver à tout moment.</div>' +
+      '<div class="field"><span>Pourquoi ?</span><div class="chips" id="voW">' + OFFW.map(function (x) { return '<button type="button" class="chip' + (x[0] === why ? ' on' : '') + '" data-w="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
+      '<label class="field"><span>À qui ? (facultatif)</span><input class="input" id="voT" maxlength="80" placeholder="Nom du nouveau propriétaire"></label>' +
+      '<button class="btn full" id="voGo">Désactiver le véhicule</button>', function (el, close) {
+        el.querySelector('#voW').onclick = function (e) { var b = e.target.closest('[data-w]'); if (!b) return; why = b.dataset.w; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); };
+        el.querySelector('#voGo').onclick = function () {
+          var b = this, to = el.querySelector('#voT').value.trim(); b.disabled = true;
+          var d = { plate: plate, off: true, offWhy: why, offTo: to, offAt: Date.now(), offBy: a.S.email }; if (!v.id && v.clientKey) { d.clientKey = v.clientKey; d.clientName = v.clientName || ''; if (v.phone) d.phone = v.phone; if (v.model) d.model = v.model; } /* véhicule écrit seulement dans le nom du client : il reçoit sa fiche */
+          a.db.collection('vehicles').doc(id).set(d, { merge: true })
+            .then(function () { a.log('atelier', a.myName() + ' a désactivé le véhicule ' + plate + ' (' + why + (to ? ' à ' + to : '') + ')'); close(); a.toast('Véhicule désactivé'); fin(); })
+            .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
   function vehSheet(key, name, phone, v) {
     var a = A(), esc = a.esc, ed = !!(v && v.id), old = !!(v && !v.id); v = v || {};
     var inp = function (id, l, val, x) { return '<label class="field"><span>' + l + '</span><input class="input" id="' + id + '" value="' + esc(val || '') + '"' + (x || '') + '></label>'; };
@@ -796,5 +825,5 @@
         var dl = el.querySelector('#exDel'); if (dl) dl.onclick = function () { dl.disabled = true; save({ relanceUntil: 0, relanceEvery: 0, relanceNote: '' }, 'exception de relance enlevée'); };
       });
   }
-  window.SU_CLIENTS = { relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
+  window.SU_CLIENTS = { vehOff: vehOff, offTxt: offTxt, relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
 })();

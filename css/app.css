@@ -2142,3 +2142,4 @@ body.db-rp-on .db-rw:has(>.db-rp:not([hidden])),body.db-al-on .db-alw{z-index:80
 /* Barre du haut (v536) : tout tient sur la largeur, l'heure comprise. La recherche se resserre un peu. */
 @media (min-width:1181px){.topbar .gs{min-width:240px}.tb-un{max-width:96px;font-size:10.5px}.tb-ub{gap:6px}}
 @media (min-width:1181px){.topbar .gs{min-width:220px}.tb-un{max-width:110px;font-size:10px;letter-spacing:0}}
+.veh-off{opacity:.65}.veh-off .plate{text-decoration:line-through}

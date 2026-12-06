@@ -194,6 +194,9 @@ Un commit = une version.
 - **Rendez-vous modifiables partout** (demande du propriétaire, 06/12/2026, `rdvSheet()` dans `js/atelier.js`) : touche « Modifier » sur chaque rendez-vous ;
   client, véhicule, prestations, remarque, date et heure se changent. `#/atelier/rdv/<numéro>` ouvre un rendez-vous pour le modifier (alertes, tableau de bord).
   Date ou heure changée : le client reçoit le nouveau message et le rappel de la veille repart (`remindSent` remis à 0). Rien de changé : aucun message.
+- **Véhicule désactivé** (demande du propriétaire, 06/12/2026, `vehOff()` dans `js/clients.js`) : vendu, offert ou autre (`off`, `offWhy`, `offTo`, `offAt`).
+  Il n'est plus proposé ni affiché nulle part (choix du véhicule `SU_PICK`, Véhicules des clients, recherche, assistant WhatsApp), sauf sur la fiche du client
+  (barré, « Réactiver »). Rien n'est effacé, aucun chiffre ne change. Le même matricule enregistré de nouveau (nouvelle réparation, vente) le réactive.
 - **5 ventes ouvertes en même temps** (demande du propriétaire, 05/12/2026, `js/caisse.js`, `NSLOT`) : en haut de « Nouvelle vente », 5 onglets (`#cSlots`) comme
   5 comptoirs. Chaque onglet garde son client, son panier, sa société et sa boutique (`SLOTS`, `slotSave()`, `slotApply()`, `slotGo()`), sur l'appareil
   (`localStorage` `su_pos_<compte>`), même si le logiciel se ferme. Un point rouge signale une vente qui attend depuis plus de 15 minutes.

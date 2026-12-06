@@ -332,7 +332,7 @@
           /* Ses véhicules : d'abord la liste déjà chargée ; si elle n'a rien (pas encore à jour), on demande à la base. */
           window.SU_PICK.load().then(function () {
             var L0 = window.SU_PICK.vehiclesOf(key, '');
-            return L0.length ? L0 : a.db.collection('vehicles').where('clientKey', '==', key).limit(20).get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; });
+            return L0.length ? L0 : a.db.collection('vehicles').where('clientKey', '==', key).limit(20).get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; if (!x.off) l.push(x); }); return l; }).catch(function () { return []; });
           }).then(function (L) {
             if (!L.length) { box.innerHTML = '<div class="small muted" style="margin:4px 0 8px">Aucun véhicule connu pour ce client : écrivez le véhicule ci-dessous.</div>'; return; }
             /* Ses véhicules, une ligne chacun ; on touche la ligne et c'est rempli. */
@@ -376,7 +376,7 @@
             if (!allC) { box.innerHTML = '<div class="empty">Recherche…</div>'; return list('clients').then(function (l) { allC = l.filter(function (c) { return !c.mergedInto; }); drawC(); }); }
             /* Petit filtre avant d'écrire : nom, téléphone ou matricule du véhicule. */
             var on = function (f) { return !cpf || cpf.on(f); }, qp = qn.replace(/ /g, '');
-            if (on('veh') && qp.length >= 3 && !allV) { box.innerHTML = '<div class="empty">Recherche…</div>'; return list('vehicles').then(function (l) { allV = l || []; drawC(); }, function () { allV = []; drawC(); }); }
+            if (on('veh') && qp.length >= 3 && !allV) { box.innerHTML = '<div class="empty">Recherche…</div>'; return list('vehicles').then(function (l) { allV = (l || []).filter(function (v) { return !v.off; }); drawC(); }, function () { allV = []; drawC(); }); }
             var byV = {}; if (on('veh') && qp.length >= 3) (allV || []).forEach(function (v) { if (String(v.plate || v.id || '').toUpperCase().replace(/[^A-Z0-9]/g, '').indexOf(qp) >= 0 && v.clientKey) byV[v.clientKey] = v.plate || v.id; });
             var hit = allC.filter(function (c) { var n = nq(C.personOf ? C.personOf(c) : c.name); return (on('nom') && qn.length >= 2 && n.indexOf(qn) >= 0) || (on('tel') && qd.length >= 3 && String(c.phone || c.id).replace(/\D/g, '').indexOf(qd) >= 0) || !!byV[c.id] || (on('veh') && qp.length >= 3 && nq(c.name).replace(/ /g, '').indexOf(qp) >= 0); });
             if (a.sortList) hit = a.sortList('clients', hit, function (c) { return C.personOf ? C.personOf(c) : c.name; }, function (c) { return c.lastSale || c.updatedAt || c.createdAt; }, function (c) { return c.id; });
@@ -618,7 +618,7 @@
             complaint: $('nI').value.trim(), team: team };
           if (coB) up.company = coB.dataset.co;
           btn.disabled = true;
-          var veh = clean({ plate: plate, brand: up.brand, model: up.model, year: up.year || '', vin: vin, engine: up.engine, fuel: up.fuel, clientName: cn, lastName: ln, firstName: fn, phone: ph, clientKey: up.clientKey, km: up.km || '', updatedAt: Date.now() });
+          var veh = clean({ plate: plate, brand: up.brand, model: up.model, year: up.year || '', vin: vin, engine: up.engine, fuel: up.fuel, clientName: cn, lastName: ln, firstName: fn, phone: ph, clientKey: up.clientKey, km: up.km || '', updatedAt: Date.now() }); if (window.SU_PICK && window.SU_PICK.isOff && window.SU_PICK.isOff(plate)) { veh.off = false; veh.onAt = Date.now(); } /* il revient à l'atelier : le véhicule redevient actif */
           var done = function (id) {
             if (WZ) { WZS.off = true; if (WZS.dk) { try { localStorage.removeItem(WZS.dk); } catch (e) {} FDB.clear(WZS.dk); } } /* la fiche est enregistrée : plus rien de gardé */
             if (up.clientKey.length >= 11 && window.SU_SAVECLIENT) window.SU_SAVECLIENT(a.db, up.clientKey, clean({ name: cn, lastName: ln, firstName: fn, address: up.address, email: em, phone: ph }));
@@ -1811,9 +1811,10 @@
     vpf = window.SU_FIND ? window.SU_FIND.pageFilter('veQ', 'vehicules', [['tout', 'Tout'], ['mat', 'Matricule', 'Matricule (ex. AA 508 CV)'], ['mod', 'Modèle', 'Marque ou modèle'], ['pro', 'Propriétaire', 'Nom ou téléphone du propriétaire'], ['chf', 'Chauffeur', 'Nom ou téléphone du chauffeur'], ['vin', 'VIN', 'Numéro de châssis (VIN)']], function () { draw(); }) : null;
     var n = document.getElementById('veN'); if (n) n.onclick = function () { vehicleSheet(null, R); };
     var opened = false;
-    a.sub(a.live('vehicles').onSnapshot(function (s) { V = []; s.forEach(function (d) { var x = d.data(); x.id = d.id; V.push(x); }); V.sort(function (x, y) { return (y.updatedAt || 0) - (x.updatedAt || 0); }); cache.vehicles = null; draw();
+    var Voff = {}; /* les véhicules désactivés (vendus, offerts) ne sont pas dans la liste ; ils restent sur la fiche du client */
+    a.sub(a.live('vehicles').onSnapshot(function (s) { V = []; Voff = {}; s.forEach(function (d) { var x = d.data(); x.id = d.id; if (x.off) Voff[x.id] = x; else V.push(x); }); V.sort(function (x, y) { return (y.updatedAt || 0) - (x.updatedAt || 0); }); cache.vehicles = null; draw();
       /* Ouvert depuis la recherche : la fiche du véhicule s'affiche tout de suite, avec ses passages. */
-      if (openId && !opened) { var v = V.filter(function (x) { return x.id === openId; })[0]; if (v) { opened = true; setTimeout(function () { vehicleSheet(v, R); }, 600); } } }, function () { document.getElementById('veL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
+      if (openId && !opened) { var v = V.filter(function (x) { return x.id === openId; })[0] || Voff[openId]; if (v) { opened = true; setTimeout(function () { vehicleSheet(v, R); }, 600); } } }, function () { document.getElementById('veL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
     a.sub(a.db.collection('repairs').orderBy('createdAt', 'desc').limit(1000).onSnapshot(function (s) { R = []; s.forEach(function (d) { var x = d.data(); x.id = d.id; R.push(x); }); draw(); }, function () {}));
   }
   function vehicleSheet(v, R) {
@@ -1829,9 +1830,11 @@
       '<div class="at-sec">Chauffeur <span class="muted small">(s\'il conduit la voiture à la place du propriétaire)</span></div><div class="grid2f">' + f('wDn', 'Nom du chauffeur', v.driverName, ' maxlength="60"') + f('wDp', 'Téléphone du chauffeur', v.driverPhone, ' type="tel" maxlength="25"') + '</div>' +
       ((canWork() || money()) ? '<button class="btn full" id="wGo">Enregistrer</button>' : '') +
       (hist.length ? '<div class="card"><div class="card-h">Passages à l\'atelier <span class="muted small">' + hist.length + '</span></div><div class="list">' + hist.map(function (r) { return '<a class="item" href="#/atelier/' + esc(r.id) + '"><span class="grow"><b>' + esc(r.no || '') + '</b> · ' + fr(r.dateIn || new Date(r.createdAt || 0).toISOString().slice(0, 10)) + '<div class="small muted ellipsis">' + esc(r.complaint || r.works || '') + '</div></span><span class="badge st-' + stOf(r) + '">' + STL[stOf(r)] + '</span></a>'; }).join('') + '</div></div>' : '') +
+      (!isNew && (canWork() || money()) && window.SU_CLIENTS && window.SU_CLIENTS.vehOff ? '<button class="btn ghost full" id="wOff">' + (v.off ? 'Réactiver ce véhicule' : 'Désactiver ce véhicule (vendu, offert…)') + '</button>' : '') +
       '<button class="btn ghost full" id="wOk">Fermer</button>',
       function (el, close) {
-        el.querySelector('#wOk').onclick = close; el.querySelectorAll('a.item').forEach(function (l) { l.addEventListener('click', close); });
+        el.querySelector('#wOk').onclick = close;
+        var wo = el.querySelector('#wOff'); if (wo) wo.onclick = function () { close(); window.SU_CLIENTS.vehOff(v); }; el.querySelectorAll('a.item').forEach(function (l) { l.addEventListener('click', close); });
         var g = el.querySelector('#wGo'); if (g) g.onclick = function () {
           var $ = function (i) { return el.querySelector('#' + i).value.trim(); }, plate = (isNew ? $('wP') : (v.plate || v.id)).toUpperCase(), pk = plateN(plate), vin = $('wV').toUpperCase().replace(/[^A-Z0-9]/g, '');
           if (pk.length < 4) return a.toast('Écrivez l\'immatriculation'); if ($('wC').length < 2) return a.toast('Écrivez le propriétaire'); if (vin && vin.length !== 17) return a.toast('Le VIN doit avoir 17 caractères (ou laissez vide)');

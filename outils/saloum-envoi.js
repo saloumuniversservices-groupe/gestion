@@ -1749,9 +1749,9 @@ async function aiData(env, n) {
   /* Les factures de ses doublons fusionnés (ancien logiciel) comptent avec lui, comme sur sa fiche dans le logiciel. */
   const also = await alsoKeys(env, n), keys = [n].concat(also), q = (c, f) => Promise.all(keys.map(k => fsQuery(tok, c, f, ['clientKey', k]).catch(() => []))).then(a => [].concat.apply([], a));
   const extra = (await Promise.all(also.map(k => g('clients/' + encodeURIComponent(k)).catch(() => null)))).filter(Boolean);
-  const [cl, veh, rep, apt, sal, pay, ret] = await Promise.all([g('clients/' + n), q('vehicles', ['plate', 'brand', 'model', 'year']), q('repairs', ['no', 'plate', 'brand', 'model', 'vehicle', 'status', 'steps', 'flow', 'reception', 'exit', 'plannedOut', 'createdAt', 'complaint', 'motif', 'company']), q('appointments', ['date', 'time', 'status', 'items', 'motif', 'plate']), q('sales', ['no', 'total', 'pay', 'status', 'company', 'createdAt', 'items', 'at', 'oldAt', 'oldTotal', 'legacy']), q('payments', ['saleId', 'amount']), q('returns', ['saleId', 'amount', 'refundMode'])]);
+  const [cl, veh, rep, apt, sal, pay, ret] = await Promise.all([g('clients/' + n), q('vehicles', ['plate', 'brand', 'model', 'year', 'off']), q('repairs', ['no', 'plate', 'brand', 'model', 'vehicle', 'status', 'steps', 'flow', 'reception', 'exit', 'plannedOut', 'createdAt', 'complaint', 'motif', 'company']), q('appointments', ['date', 'time', 'status', 'items', 'motif', 'plate']), q('sales', ['no', 'total', 'pay', 'status', 'company', 'createdAt', 'items', 'at', 'oldAt', 'oldTotal', 'legacy']), q('payments', ['saleId', 'amount']), q('returns', ['saleId', 'amount', 'refundMode'])]);
   if (cl) D.client = { nom: [cl.firstName, cl.lastName || cl.name].filter(Boolean).join(' ') || cl.name || '' };
-  D.cars = veh.map(v => [v.plate, v.brand, v.model, v.year].filter(Boolean).join(' ')).slice(0, 8);
+  D.cars = veh.filter(v => !v.off).map(v => /* un véhicule désactivé (vendu, offert) n'est plus le sien */ [v.plate, v.brand, v.model, v.year].filter(Boolean).join(' ')).slice(0, 8);
   D.repairs = rep.filter(r => r.status !== 'annulee').map(r => ({ r, s: aiStep(r), t: r.createdAt || 0 })).filter(x => !x.s.done || Date.now() - x.t < 20 * 864e5).sort((a, b) => b.t - a.t).slice(0, 4).map(x => ({
     numero: x.r.no || '', vehicule: [x.r.plate, x.r.brand || '', x.r.model || x.r.vehicle || ''].filter(Boolean).join(' '), motif: String(x.r.complaint || x.r.motif || '').slice(0, 120),
     etape_actuelle: x.s.now, derniere_etape_faite: x.s.last, termine: x.s.done, entree: aiDay(x.t), sortie_prevue: x.r.plannedOut ? aiDay(typeof x.r.plannedOut === 'number' ? x.r.plannedOut : Date.parse(x.r.plannedOut)) : '' }));
@@ -2613,13 +2613,13 @@ let BOSS_MEM = null;
 async function bossClients(env) {
   if (BOSS_MEM && Date.now() - BOSS_MEM.at < 300e3) return BOSS_MEM.l;
   const K = await aiConv(env, '_clientsTous'); if (K.v === 2 && K.at && Date.now() - K.at < 1800e3 && Array.isArray(K.l)) { BOSS_MEM = { at: Date.now(), l: K.l }; return K.l; }
-  const tok = await saToken(env), [raw, veh] = await Promise.all([fsQuery(tok, 'clients', ['name', 'firstName', 'lastName', 'phone', 'waPhone', 'mergedInto']), fsQuery(tok, 'vehicles', ['plate', 'clientKey']).catch(() => [])]);
+  const tok = await saToken(env), [raw, veh] = await Promise.all([fsQuery(tok, 'clients', ['name', 'firstName', 'lastName', 'phone', 'waPhone', 'mergedInto']), fsQuery(tok, 'vehicles', ['plate', 'clientKey', 'off']).catch(() => [])]);
   /* Un doublon fusionné dans le logiciel (mergedInto) n'est plus un client à part : ses factures comptent avec la fiche gardée. */
   const by = {}; raw.forEach(x => { by[x.id] = x; });
   const main = k => { let g = 0; while (by[k] && by[k].mergedInto && by[by[k].mergedInto] && g++ < 5) k = by[k].mergedInto; return k; };
   const nameOf = x => ([x.firstName, x.lastName].filter(Boolean).join(' ') || x.name || '').slice(0, 80), also = {}, alt = {};
   raw.forEach(x => { const m = main(x.id); if (m !== x.id) { (also[m] = also[m] || []).push(x.id); (alt[m] = alt[m] || []).push(nameOf(x)); } });
-  veh.forEach(v => { const pl = String(v.plate || '').trim(); if (!pl || !v.clientKey) return; const m = main(v.clientKey); (alt[m] = alt[m] || []).push(pl, pl.replace(/\s+/g, '')); });
+  veh.forEach(v => { const pl = String(v.plate || '').trim(); if (!pl || !v.clientKey || v.off) return; const m = main(v.clientKey); (alt[m] = alt[m] || []).push(pl, pl.replace(/\s+/g, '')); });
   const l = raw.filter(x => main(x.id) === x.id).map(x => { const o = { id: x.id, name: nameOf(x), tel: /^\d{11,15}$/.test(x.id) ? x.id : keyOfPhone(x.waPhone || x.phone || '') }; if (also[x.id]) o.also = also[x.id].slice(0, 12); if (alt[x.id]) o.alt = alt[x.id].join(' ').slice(0, 200); return o; }).filter(x => x.name);
   await aiSave(env, '_clientsTous', { v: 2, at: Date.now(), l }); BOSS_MEM = { at: Date.now(), l }; return l;
 }
