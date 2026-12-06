@@ -232,8 +232,9 @@ async function rdvTick(env, force) {
   const tok = await saToken(env), W = waConf(await fsGet('settings/options', tok)); if (W.rdvVeille === false) return { sent: 0 };
   const phoneId = String(W.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); if (!/^\d{6,20}$/.test(phoneId)) return { sent: 0 };
   const today = now.toISOString().slice(0, 10), tom = new Date(now.getTime() + 864e5).toISOString().slice(0, 10);
-  const apts = (await fsQuery(tok, 'appointments', ['date', 'time', 'status', 'clientName', 'phone', 'plate', 'items', 'motif', 'remindSent', 'createdAt'], ['date', tom]))
-    .filter(a => (a.status || 'prevu') === 'prevu' && !a.remindSent && new Date(+a.createdAt || 0).toISOString().slice(0, 10) !== today).slice(0, 30);
+  const apts = (await fsQuery(tok, 'appointments', ['date', 'time', 'status', 'clientName', 'phone', 'plate', 'items', 'motif', 'remindSent', 'createdAt', 'waSent'], ['date', tom]))
+    /* Pas de rappel de la veille si le client a déjà reçu aujourd'hui la confirmation (rendez-vous pris ou modifié aujourd'hui) : le 06/12, M. DAF avait reçu les deux à 2 minutes d'écart. */
+    .filter(a => (a.status || 'prevu') === 'prevu' && !a.remindSent && new Date(+a.createdAt || 0).toISOString().slice(0, 10) !== today && new Date(+a.waSent || 0).toISOString().slice(0, 10) !== today).slice(0, 30);
   const root = FS.replace('https://firestore.googleapis.com/v1/', ''), day = aiDay(Date.parse(tom + 'T12:00:00Z')); let sent = 0; const list = [];
   for (const a of apts) {
     const to = keyOfPhone(a.phone); if (!/^221\d{9}$/.test(to)) continue;

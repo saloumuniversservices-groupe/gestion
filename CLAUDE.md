@@ -273,7 +273,7 @@ Un commit = une version.
   pièce d'une réparation, « Modifier la facture », Entrepôts, Rayons (et « Ajouter une pièce à ce rayon »), véhicules à revendre, À commander. Toute nouvelle page où l'on choisit un produit appelle `addBtn()`.
 - **Rendez-vous modifiables partout** (demande du propriétaire, 06/12/2026, `rdvSheet()` dans `js/atelier.js`) : touche « Modifier » sur chaque rendez-vous ;
   client, véhicule, prestations, remarque, date et heure se changent. `#/atelier/rdv/<numéro>` ouvre un rendez-vous pour le modifier (alertes, tableau de bord).
-  Date ou heure changée : le client reçoit le nouveau message et le rappel de la veille repart (`remindSent` remis à 0). Rien de changé : aucun message.
+  Date ou heure changée : le client reçoit le nouveau message et le rappel de la veille repart (`remindSent` remis à 0). Rien de changé : aucun message. Le rappel de la veille (`rdvTick()` du relais) ne part pas si le client a déjà reçu la confirmation le jour même (`waSent` d'aujourd'hui) : le 06/12, un client avait reçu les deux à 2 minutes d'écart.
 - **Véhicule désactivé** (demande du propriétaire, 06/12/2026, `vehOff()` dans `js/clients.js`) : vendu, offert ou autre (`off`, `offWhy`, `offTo`, `offAt`).
   Il n'est plus proposé ni affiché nulle part (choix du véhicule `SU_PICK`, Véhicules des clients, recherche, assistant WhatsApp), sauf sur la fiche du client
   (barré, « Réactiver »). Rien n'est effacé, aucun chiffre ne change. Le même matricule enregistré de nouveau (nouvelle réparation, vente) le réactive.
