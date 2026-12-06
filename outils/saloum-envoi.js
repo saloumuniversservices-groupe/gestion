@@ -1761,9 +1761,28 @@ async function aiLearn(env) { const [E, Ls] = await Promise.all([aiConv(env, '_e
 /* ---------- Entraînement automatique, en silence : chaque soir l'assistant relit sa journée et les corrections de l'équipe, et en tire des leçons courtes qu'il applique dès le lendemain. ---------- */
 const AI_LECONS = { name: 'lecons', description: 'La liste complète des leçons à garder.', input_schema: { type: 'object', properties: { lecons: { type: 'array', items: { type: 'string' }, description: 'au plus 20 leçons courtes (une phrase chacune), les plus utiles d\'abord' } }, required: ['lecons'] } };
 const AI_LECON_INTERDIT = /(remise|réduction|reduction|gratuit|rembours|promet|promesse|garanti|\d[\d\s.]*\s*(f\b|fcfa|cfa|%|\$|€|euros?|dollars?)|sans (l'accord|accord|demander)|envoie directement|ne (passe|transmets) pas)/i;
+/* L'assistant apprend aussi de Mandiaye et de l'équipe (demande du propriétaire, 06/12/2026 : « pour qu'il apprenne mieux de nous ») :
+   chaque soir il relit ses discussions avec eux et garde des leçons sur leur façon de parler et de travailler (_lecons_equipe), lues par l'agent. */
+async function aiTrainTeam(env) {
+  const day = new Date().toISOString().slice(0, 10), Ls = await aiConv(env, '_lecons_equipe'); if (Ls.day === day) return; Ls.day = day;
+  const T = await aiTasks(env), parts = [];
+  const fmt = (who, l) => (l || []).slice(-24).map(x => (x.r === 'M' ? who : 'Assistant') + ' : ' + String(x.text || '').slice(0, 400)).join('\n');
+  if ((T.chat || []).length) parts.push('AVEC MANDIAYE :\n' + fmt('Mandiaye', T.chat));
+  for (const n of ['221777281699', '221775929199', '221775374030']) { const c = await aiConv(env, 'team-' + n); if ((c.chat || []).length) parts.push('AVEC ' + (n === '221777281699' ? 'CHEIKH' : n === '221775929199' ? 'EL HADJI' : 'ABLAYE') + ' :\n' + fmt('Lui', c.chat)); }
+  if (!parts.length) { await aiSave(env, '_lecons_equipe', Ls); return; }
+  let R; try { R = await aiTool(env, 'Tu es ' + AI_NAME + ', l\'assistant de Mandiaye et de l\'équipe de Saloum Univers Services Groupe. Ce soir, tu relis tes discussions avec eux pour mieux les servir demain, comme un nouveau collègue qui apprend leurs habitudes. ' +
+    'Écris des leçons courtes et concrètes (une phrase) : leur façon de parler (wolof, français, mots qu\'ils emploient), ce qu\'ils veulent qu\'on fasse vite, ce qui les a agacés, les corrections qu\'ils t\'ont faites, comment être plus naturel et plus utile avec eux. ' +
+    'Jamais de montant, de date ni de chiffre du jour. Une leçon ne peut JAMAIS autoriser une écriture ou un envoi à un client sans le « oui » prévu, ni donner plus de droits à quelqu\'un. Garde les anciennes leçons encore vraies, fusionne, retire ce qui est contredit. Au plus 15.',
+    [{ type: 'text', text: 'LEÇONS ACTUELLES :\n' + ((Ls.l || []).map((x, i) => (i + 1) + '. ' + x).join('\n') || '(aucune)') + '\n\n' + parts.join('\n\n---\n\n').slice(0, 14000) }], AI_LECONS, 1500); }
+  catch (e) { await aiSave(env, '_lecons_equipe', Ls); return; }
+  const l = (R.lecons || []).map(x => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 220)).filter(x => x.length > 8 && !AI_LECON_INTERDIT.test(x)).slice(0, 15);
+  if (l.length) { Ls.prev = Ls.l || []; Ls.l = l; Ls.at = Date.now(); }
+  await aiSave(env, '_lecons_equipe', Ls);
+}
 async function aiTrain(env, C) {
   const d = new Date(), day = d.toISOString().slice(0, 10), h = d.getUTCHours() + d.getUTCMinutes() / 60;
   if (h < C.close + 0.5 || h > C.close + 4) return;
+  try { await aiTrainTeam(env); } catch (e) {}
   const Ls = await aiConv(env, '_lecons'); if (Ls.day === day) return; Ls.day = day;
   const J = await aiConv(env, '_journal'), L = J.day === day ? (J.l || []) : [], nums = [...new Set(L.map(x => x.n))].slice(0, 15);
   const convs = [];
@@ -3311,7 +3330,7 @@ const bossDay = j => /^\d{4}-\d{2}-\d{2}$/.test(String(j || '')) ? j : new Date(
    ni plus ni moins. Chaque ordre est préparé, puis fait après SON « oui ». Mandiaye est prévenu de ce qui le concerne (versement, argent reçu, facture demandée). */
 const TEAM_TOOLS = [
   { name: 'production', description: 'Notre production (agro) : chaque produit avec son stock et son prix de vente, et pour un jour : les ventes Saloum Agro et les récoltes notées.', input_schema: { type: 'object', properties: { jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } } } },
-  { name: 'message_a_mandiaye', description: 'Faire passer un message à Mandiaye (le gérant) de sa part : une information, une question, une demande. Transmis TEL QUEL (ses mots exacts ; son vocal original s\'il a parlé en vocal). Préparé, puis envoyé après son « oui » : Mandiaye le reçoit sur WhatsApp (ou dès qu\'il ouvre sa discussion), dans Échanges › Général et en notification.', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'ses mots EXACTS, tels qu\'il les a dits ou écrits, sans rien changer, corriger, traduire ni reformuler (enlève seulement « dis à Mandiaye que » ou « wax Mandiaye ne » au début). Un vocal est transmis tel quel, avec sa transcription.' } }, required: ['texte'] } },
+  { name: 'message_a_mandiaye', description: 'Faire passer un message à Mandiaye (le gérant) de sa part : une information, une question, une demande. Envoyé TOUT DE SUITE, sans « oui » (ses mots, orthographe corrigée ; son vocal original s\'il a parlé en vocal) : Mandiaye le reçoit sur WhatsApp (ou dès qu\'il ouvre sa discussion), dans Échanges › Général et en notification.', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'ce qu\'il veut dire à Mandiaye, avec SES mots et dans SA langue, l\'orthographe corrigée (accents, accords, ponctuation), sans changer le sens, sans ajouter ni enlever d\'idée, sans reformuler (enlève seulement « dis à Mandiaye que » ou « wax Mandiaye ne » au début). Pour un vocal : ce qu\'il a dit, proprement écrit ; son vocal part aussi tel quel.' } }, required: ['texte'] } },
   { name: 'mes_signalements', description: 'Ses derniers signalements (versements à Mandiaye, argent reçu, factures demandées) et s\'ils sont confirmés.', input_schema: { type: 'object', properties: {} } },
   { name: 'signaler_versement', description: 'Prépare « J\'ai versé de l\'argent à Mandiaye » (argent des ventes Saloum Agro remis à Mandiaye). Fait après son « oui » ; Mandiaye confirme ensuite dans le logiciel, puis le virement vers Saloum Agro se fait tout seul.', input_schema: { type: 'object', properties: { montant: { type: 'number' }, moyen: { type: 'string', description: 'especes, wave, om ou virement' }, precision: { type: 'string' } }, required: ['montant'] } },
   { name: 'signaler_argent_recu', description: 'Prépare « J\'ai reçu de l\'argent » : il a reçu un paiement d\'un client. Mandiaye confirme ensuite et le paiement compte sur la facture. Fait après son « oui ».', input_schema: { type: 'object', properties: { client: { type: 'string' }, telephone: { type: 'string' }, facture: { type: 'string', description: 'numéro de facture s\'il le donne' }, montant: { type: 'number' }, moyen: { type: 'string', description: 'wave, om, especes ou virement' }, precision: { type: 'string' } }, required: ['client', 'montant'] } },
@@ -3321,7 +3340,9 @@ const TEAM_M = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement
 const TEAM_RUN = {
   message_a_mandiaye: async (env, a, who) => {
     const t = String(a.texte || '').trim().slice(0, 900); if (t.length < 2) return { erreur: 'il manque le message' };
-    return { pend: { kind: 'msgboss', title: 'Message à Mandiaye', preview: 'Message à Mandiaye, de la part de ' + who.name + ' :\n« ' + t + ' »', text: t } };
+    /* Comme un collègue (demande du propriétaire, 06/12/2026) : pas de fiche ni de « oui », le message part juste après ta réponse. */
+    who.relay = { text: t };
+    return { ok: true, suite: 'le message part à Mandiaye tout seul, juste après ta réponse (pas besoin de « oui »). Dis-lui simplement, en une phrase naturelle et chaleureuse, que c\'est transmis à Mandiaye. Ne recopie pas le message.' };
   },
   production: async (env, a) => {
     const tok = await saToken(env), jour = bossDay(a.jour);
@@ -3364,7 +3385,7 @@ function teamSys(who) {
 /* Envoie à Mandiaye un message de l'équipe tel quel : le vocal original (gardé dans R2) puis le texte exact. */
 async function aiFwd(env, phoneId, to, x) {
   if (typeof x === 'string') x = { text: x };
-  if (x.audioKey) { try { const o = await env.MEDIA.get(x.audioKey); if (o) { const buf = new Uint8Array(await o.arrayBuffer()); await waAudio(env, phoneId, to, buf, 'fr', { mime: x.mime || (o.httpMetadata && o.httpMetadata.contentType) || 'audio/ogg', label: '🎤 Vocal de ' + (x.who || 'l\'équipe') + ' (transmis tel quel)' }); } } catch (e) {} }
+  if (x.audioKey) { try { const o = await env.MEDIA.get(x.audioKey); if (o) { const buf = new Uint8Array(await o.arrayBuffer()); await waAudio(env, phoneId, to, buf, 'fr', { mime: x.mime || (o.httpMetadata && o.httpMetadata.contentType) || 'audio/ogg', label: '🎤 Vocal de ' + (String(x.who || 'l\'équipe').split(/\s+/)[0]) }); } } catch (e) {} }
   return !!(await aiSend(env, phoneId, to, x.text));
 }
 async function teamDo(env, C, who, P, phoneId) {
@@ -3374,12 +3395,13 @@ async function teamDo(env, C, who, P, phoneId) {
       const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), id = 'wa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [bossDoc(root, 'echanges', id, { k: 'msg', t: 'gen', text: P.text, by: who.email, byName: who.name })] }) });
       /* Transmis TEL QUEL (demande du propriétaire, 06/12/2026) : ses mots exacts, et son vocal original s'il a parlé en vocal. */
-      const msg = (P.audioKey ? '🎤 Vocal de ' + who.name + ', transmis tel quel. Ce qu\'il dit :\n« ' : 'Message de ' + who.name + ' :\n« ') + P.text + ' »';
+      const first = String(who.name || '').split(/\s+/)[0] || 'Votre collègue';
+      const msg = P.audioKey ? 'C\'est ' + first + ' qui vous a envoyé ce vocal. Il dit : ' + P.text : first + ' vous fait dire : ' + P.text;
       try { await aiBoss(env, { boss: true }, (P.audioKey ? 'Vocal de ' : 'Message de ') + who.name, P.text.slice(0, 200)); } catch (e) {}
       const T = await aiTasks(env); let sent = false;
       if (T.bossIn && Date.now() - T.bossIn < 23.5 * 3600e3) { sent = await aiFwd(env, phoneId, C.boss, { text: msg, audioKey: P.audioKey, mime: P.mime, who: who.name }); }
       if (!sent) { T.mbox = (T.mbox || []).concat([{ text: msg, audioKey: P.audioKey || '', mime: P.mime || '', who: who.name }]).slice(-10); await aiSave(env, '_taches', T); }
-      return 'Fait : votre ' + (P.audioKey ? 'vocal est parti tel quel' : 'message est parti mot pour mot') + ' à Mandiaye' + (sent ? ' sur WhatsApp' : ' (il le reçoit sur WhatsApp dès qu\'il ouvre sa discussion avec l\'assistant)') + ', et il est aussi dans Échanges › Général.';
+      return sent ? 'ok' : 'plus tard';
     } catch (e) { return 'Pas envoyé (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer.'; }
   }
   if (P.kind !== 'ech') return 'Je ne sais pas faire cela.';
@@ -3425,11 +3447,13 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   else {
     who.pend0 = c.pend;
     try { said = await aiBossAgent(env, C, txt, [], voice, c.chat, null, who); } catch (e) { said = ''; }
-    if (who.pend && who.pend.kind === 'msgboss') {
-      /* Mot pour mot : si l'assistant a changé ses mots, on reprend son message tel qu'il l'a donné. */
-      const norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9àâäçéèêëîïôöùûüñ]+/g, ' ').trim(), heard = txt.split('\n[Le même vocal')[0];
-      if (!norm(heard).includes(norm(who.pend.text))) { who.pend.text = heard.slice(0, 900); who.pend.preview = 'Message à Mandiaye, de la part de ' + who.name + ' :\n« ' + who.pend.text + ' »'; }
-      if (voice && m.media) { try { const f = await aiFetchMedia(env, m.media); if (f) { const k = 'wa-fwd/' + String(m.id).replace(/[^A-Za-z0-9_.-]/g, '') + '.ogg'; await env.MEDIA.put(k, f.buf, { httpMetadata: { contentType: f.mime || 'audio/ogg' } }); who.pend.audioKey = k; who.pend.mime = f.mime || 'audio/ogg'; who.pend.preview += '\n(Son vocal original sera transmis tel quel.)'; } } catch (e) {} }
+    if (who.relay) {
+      /* Message pour Mandiaye : il part tout de suite, comme un collègue qui fait passer le mot ; un vocal part en vocal original. */
+      const P = { kind: 'msgboss', text: who.relay.text };
+      if (voice && m.media) { try { const f = await aiFetchMedia(env, m.media); if (f) { const k = 'wa-fwd/' + String(m.id).replace(/[^A-Za-z0-9_.-]/g, '') + '.ogg'; await env.MEDIA.put(k, f.buf, { httpMetadata: { contentType: f.mime || 'audio/ogg' } }); P.audioKey = k; P.mime = f.mime || 'audio/ogg'; } } catch (e) {} }
+      const r = await teamDo(env, C, who, P, phoneId);
+      if (r === 'plus tard') said += '\n\nSa discussion avec moi est fermée en ce moment : il le recevra dès qu\'il m\'écrira, et il le voit déjà dans le logiciel.';
+      else if (r !== 'ok') said = 'Je n\'ai pas pu le transmettre à Mandiaye pour le moment. Redites-le-moi dans un instant.';
     }
     if (!said) said = 'Je n\'ai pas réussi à chercher dans le logiciel pour le moment. Redites-le-moi dans un instant, s\'il vous plaît.';
     if (who.pend) { c.pend = Object.assign(who.pend, { at: Date.now() }); said += '\n\nÀ faire :\n' + who.pend.preview + '\n\nRépondez « oui » pour le faire, ou « non » pour laisser tomber.'; }
@@ -3588,10 +3612,10 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
   const user = 'Nous sommes le ' + aiDay(now.getTime()) + ' ' + now.getUTCFullYear() + ', il est ' + String(now.getUTCHours()).padStart(2, '0') + ' h ' + String(now.getUTCMinutes()).padStart(2, '0') + ' à Dakar (aujourd\'hui = ' + now.toISOString().slice(0, 10) + ' ; hier = ' + new Date(now.getTime() - 864e5).toISOString().slice(0, 10) + ', ' + aiDay(now.getTime() - 864e5) + ').\n' +
     'Tâches qui attendent déjà son « oui » : ' + tl + '.' + (hist ? '\n\nDISCUSSION RÉCENTE :\n' + hist : '') + '\n\nNOUVEAU MESSAGE DE MANDIAYE' + (voice ? ' (message vocal, transcription automatique : elle peut contenir des erreurs)' + VOICE_NOTE + '' : '') + ' : ' + txt;
   /* Le gros texte qui ne change pas (consignes + guide) est mis de côté chez Claude (cache) : il coûte dix fois moins à chaque message. */
-  const [GUIDE, MEM, TT] = await Promise.all([bossGuide(env).catch(() => ''), aiConv(env, '_memoire'), aiTasks(env).catch(() => ({ l: {} }))]);
+  const [GUIDE, MEM, TT, LQ] = await Promise.all([bossGuide(env).catch(() => ''), aiConv(env, '_memoire'), aiTasks(env).catch(() => ({ l: {} })), aiConv(env, '_lecons_equipe').catch(() => ({}))]);
   const last = Object.values(TT.l || {}).sort((a, b) => b.id - a.id).slice(0, 15).map(t => '[' + t.id + '] ' + ({ attente: 'attend', faite: 'faite', annulee: 'annulée' }[t.status] || t.status) + ' · ' + aiTaskName(t) + ' — ' + String(t.preview || '').replace(/\s+/g, ' ').slice(0, 140)).join('\n');
   const sysA = [{ type: 'text', text: (who ? teamSys(who) : '') + sys + (GUIDE ? '\n\nGUIDE COMPLET DU LOGICIEL (écrit pour les développeurs, mis à jour à chaque version) :\n' + GUIDE.slice(0, 60000) : ''), cache_control: { type: 'ephemeral' } },
-    { type: 'text', text: 'TA MÉMOIRE (ce que tu as appris, à respecter) :\n' + ((MEM.l || []).map(x => '- ' + x.x).join('\n') || '(vide pour le moment)') + '\n\nDERNIÈRES TÂCHES :\n' + ((who && !who.read ? '' : last) || '(aucune)') }];
+    { type: 'text', text: 'TA MÉMOIRE (ce que tu as appris, à respecter) :\n' + ((MEM.l || []).map(x => '- ' + x.x).join('\n') || '(vide pour le moment)') + ((LQ.l || []).length ? '\n\nCE QUE TU AS APPRIS DE MANDIAYE ET DE L\'ÉQUIPE (leurs habitudes, à suivre) :\n' + LQ.l.map(x => '- ' + x).join('\n') : '') + '\n\nDERNIÈRES TÂCHES :\n' + ((who && !who.read ? '' : last) || '(aucune)') }];
   const TOOLS = who ? BOSS_TOOLS.concat(TEAM_TOOLS).filter(t => who.tools.indexOf(t.name) >= 0) : BOSS_TOOLS;
   return aiClean(String(await aiLoop(env, sysA, who ? user.replace('NOUVEAU MESSAGE DE MANDIAYE', 'NOUVEAU MESSAGE DE ' + who.name.toUpperCase()).replace('Tâches qui attendent déjà son « oui »', 'Ce qui attend son « oui »') : user, TOOLS, run, 8, dry && Array.isArray(dry) ? dry : null) || '').replace(/\*\*/g, '')).slice(0, 3500);
 }
