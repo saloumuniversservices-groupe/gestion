@@ -214,6 +214,13 @@ Un commit = une version.
   la facture de réparation et la vente de services (`payFields()` / `payRead()` dans `atelier.js`), et le paiement d'une facture à crédit
   (`paySheet()` de `clients.js`). Jamais dans les devis. La vente passe « à crédit » (`pay: 'credit'`) avec un vrai paiement (`payments`) par moyen,
   écrits ensemble ; `split` sur la vente garde le détail pour le ticket et le PDF (`SU.payTxt()`). Ce qui n'est pas couvert reste à crédit.
+- **Paiement par échange** (demande du propriétaire, 06/12/2026) : moyen « Échange (véhicule, terrain…) » dans `SU.multiPay()` (`MP_MODES.echange`, `MP_GOODS`) :
+  quoi (Véhicule, Terrain, Marchandise, Autre), lequel (obligatoire, `SU.mpBad()`), et sa valeur. Choix « Échange » à la caisse (gérant, comptable), à la facture
+  de réparation, à la vente de services et au paiement d'une dette. Il devient un paiement `mode: 'echange'` avec `detail` (et `d` dans `split`).
+  Ce n'est pas de l'argent : `caisses.js` le met à part (« Biens reçus en échange », `GOODS`), la comptabilité le passe au compte 4718 (à classer).
+- **Main d'œuvre modifiable** (demande du propriétaire, 06/12/2026) : « Modifier la facture » (`factedit.js`) sépare les pièces et la main d'œuvre
+  (texte, quantité, prix, « Ajouter de la main d'œuvre », totaux Pièces / Main d'œuvre) et recalcule `sub.mo` ; à la facturation de l'atelier,
+  « Modifier » à côté de « Main d'œuvre HT » ouvre `moEdit()` (après l'accord, un prix qui monte demande toujours l'avenant).
 - **5 ventes ouvertes en même temps** (demande du propriétaire, 05/12/2026, `js/caisse.js`, `NSLOT`) : en haut de « Nouvelle vente », 5 onglets (`#cSlots`) comme
   5 comptoirs. Chaque onglet garde son client, son panier, sa société et sa boutique (`SLOTS`, `slotSave()`, `slotApply()`, `slotGo()`), sur l'appareil
   (`localStorage` `su_pos_<compte>`), même si le logiciel se ferme. Un point rouge signale une vente qui attend depuis plus de 15 minutes.

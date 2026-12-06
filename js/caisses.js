@@ -7,6 +7,7 @@
   function A() { return window.SU; }
   var ACC = [['especes', 'Espèces'], ['wave', 'Wave'], ['om', 'Orange Money'], ['banque', 'Banque']];
   var NAME = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', banque: 'Banque', virement: 'Banque' };
+  var GOODS = [];
   var MOVE = { ouverture: 'Solde de départ', apport: 'Apport', retrait: 'Retrait', banque: 'Dépôt en banque', transfert: 'Transfert', ecart: 'Écart de comptage' };
   var per = 'mois';
   function accOf(m) { return m === 'virement' ? 'banque' : (NAME[m] ? m : 'especes'); }
@@ -87,8 +88,11 @@
       };
       /* TVA d'une vente Saloum Univers Services Groupe : elle part dans le compte TVA ; le reste (hors TVA) se partage comme avant. */
       r[0].forEach(function (s) { if (s.status === 'annulee') return; var T = Math.round(+s.total || 0), v = Math.max(0, Math.round(+((s.sub || {}).tva) || 0)), H = T - v, sh = splitOf(s), m = Math.round(H * sh.m), d = Math.round(H * sh.d); Q[s.id] = { p: H - m - d, m: m, d: d, v: v, v0: v, T: T }; });
-      r[0].forEach(function (s) { if (s.status === 'annulee' || s.legacy || s.pay === 'credit' || s.offline) return; at(s); var q = Q[s.id] || { m: 0, d: 0, v: 0 }; pushParts(ms(s.at), accOf(s.pay), s.total || 0, 'Vente ' + (s.no || ''), 'vente', q.m, q.d, q.v); });
+      /* Échange (véhicule, terrain…) : ce n'est pas de l'argent, il ne va dans aucune caisse. On le montre à part : « Biens reçus en échange ». */
+      GOODS = [];
+      r[0].forEach(function (s) { if (s.status === 'annulee' || s.legacy || s.pay === 'credit' || s.offline) return; if (s.pay === 'echange') { GOODS.push({ t: ms(s.at), amt: Math.round(+s.total || 0), label: 'Vente ' + (s.no || '') + ((s.client || {}).name ? ' · ' + s.client.name : ''), d: '' }); return; } at(s); var q = Q[s.id] || { m: 0, d: 0, v: 0 }; pushParts(ms(s.at), accOf(s.pay), s.total || 0, 'Vente ' + (s.no || ''), 'vente', q.m, q.d, q.v); });
       r[1].slice().sort(function (x, y) { return ms(x.at) - ms(y.at); }).forEach(function (p) {
+        if (p.mode === 'echange') { GOODS.push({ t: ms(p.at), amt: Math.round(+p.amount || 0), label: (p.clientName || '') + (p.saleNo ? ' · ' + p.saleNo : ''), d: p.detail || '' }); return; }
         at(p); var amt = Math.round(+p.amount || 0), q = Q[p.saleId], am = 0, ad = 0, av = 0;
         /* Paiement d'une vente Saloum Univers Services Groupe : la part de TVA (au prorata) va au compte TVA ; le reste : pièces, diagnostic, main d'œuvre. */
         if (q && amt > 0 && q.v > 0) { av = Math.min(q.v, Math.round(amt * q.v0 / (q.T || amt))); q.v -= av; amt -= av; }
@@ -186,7 +190,8 @@
       document.getElementById('cmK').innerHTML = ACC.map(function (c) {
         var L = MLOOK[c[0]], v = (bal[c[0]] || 0) + (SP ? (+SP[c[0]] || 0) : 0), wait = M && !SP && Math.round(expect);
         return '<div class="cm-ac cm-mean"><span class="cm-ic" style="background:' + L[0] + ';color:' + L[1] + '"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + L[2] + '</svg></span><span class="cm-tx"><b>' + c[1] + '</b><span class="small muted">' + (wait ? (bal[c[0]] ? 'depuis le départ : ' + (bal[c[0]] < 0 ? '− ' : '+ ') + a.fmt(Math.abs(bal[c[0]])) + ' F' : '') : 'en ce moment') + '</span></span><span class="cm-am"><b class="' + (v < 0 ? 'neg' : '') + '">' + (wait ? 'à répartir' : (v < 0 ? '− ' : '') + a.fmt(Math.abs(v)) + ' F') + '</b></span></div>';
-      }).join('');
+      }).join('') + (GOODS.length ? '<div class="card list" style="grid-column:1/-1"><div class="card-h">Biens reçus en échange <span class="small muted">' + a.fmt(GOODS.reduce(function (t, g) { return t + g.amt; }, 0)) + ' F · pas dans la caisse</span></div>' +
+        GOODS.slice().sort(function (x, y) { return y.t - x.t; }).slice(0, 30).map(function (g) { return '<div class="item"><span class="grow">' + esc(g.d || 'Échange') + '<div class="small muted">' + esc(g.label) + ' · ' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short' }).format(new Date(g.t))) + '</div></span><b>' + a.fmt(g.amt) + ' F</b></div>'; }).join('') + '</div>' : '');
       var m0 = new Date(), mFrom = new Date(m0.getFullYear(), m0.getMonth(), 1).getTime(), ec = MV.filter(function (m) { return m.src === 'ecart' && m.t >= mFrom; }), ecM = ec.filter(function (m) { return m.amt < 0; }).reduce(function (t, m) { return t - m.amt; }, 0), ecP = ec.filter(function (m) { return m.amt > 0; }).reduce(function (t, m) { return t + m.amt; }, 0), eEl = document.getElementById('cmE');
       if (eEl) eEl.innerHTML = ec.length ? '<div class="cm-warn" style="margin:10px 0 0"><b>Écarts de comptage ce mois : ' + ec.length + (ec.length > 1 ? ' lignes' : ' ligne') + '</b><br>Argent qui manquait : ' + a.fmt(ecM) + ' F · Argent en trop : ' + a.fmt(ecP) + ' F. Le détail est dans les mouvements et dans le journal.</div>' : '<div class="small muted" style="margin:8px 2px 0">Aucun écart de comptage ce mois.</div>';
       var now = new Date(), from = per === 'jour' ? new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() : per === '7j' ? Date.now() - 7 * 864e5 : per === 'mois' ? new Date(now.getFullYear(), now.getMonth(), 1).getTime() : 0;

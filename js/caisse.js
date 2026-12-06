@@ -299,7 +299,9 @@
         var MP = null;
         var upd = function () {
           var m = mode(); $('pCash').hidden = m !== 'especes';
-          $('pMulti').hidden = m !== 'plus'; if (m === 'plus' && !MP) MP = a.multiPay($('pMulti'), t);
+          /* « Échange » (gérant, comptable) : la même liste, avec ce que le client donne (véhicule, terrain…) et sa valeur. */
+          var xg = m === 'echange' && canSplit(); if (xg && MP && MP.start !== 'echange') MP = null; if (m === 'plus' && MP && MP.start) MP = null;
+          $('pMulti').hidden = m !== 'plus' && !xg; if ((m === 'plus' || xg) && !MP) { MP = a.multiPay($('pMulti'), t, null, xg ? 'echange' : ''); MP.start = xg ? 'echange' : ''; }
           var r = +$('pRec').value || 0; $('pChg').textContent = r >= t ? 'Monnaie à rendre : ' + a.fmt(r - t) + ' F' : (r ? 'Il manque ' + a.fmt(t - r) + ' F' : 'Monnaie à rendre : 0 F');
         };
         el.querySelectorAll('input[name=pm]').forEach(function (r) { r.onchange = upd; }); $('pRec').oninput = upd; upd(); tv();
@@ -313,12 +315,12 @@
           var fail = function (x) { err.textContent = x; err.hidden = false; };
           /* Plusieurs moyens : chaque moyen devient un paiement de la facture ; ce qui reste est à crédit. */
           var split = null;
-          if (m === 'plus') {
-            split = MP ? MP.get() : []; var sp = split.reduce(function (s0, l) { return s0 + l.a; }, 0);
-            if (!split.length) return fail('Écrivez le montant de chaque moyen de paiement.');
+          if (m === 'plus' || (m === 'echange' && canSplit())) {
+            split = MP ? MP.get() : []; var sp = split.reduce(function (s0, l) { return s0 + l.a; }, 0), bad = a.mpBad(split);
+            if (!split.length) return fail('Écrivez le montant de chaque moyen de paiement.'); if (bad) return fail(bad + '.');
             if (sp > t) return fail('Les montants dépassent le total de ' + a.fmt(sp - t) + ' F.');
             if (!navigator.onLine) return fail('Plusieurs moyens : il faut le réseau. Réessayez dans un instant.');
-            if (split.length === 1 && sp === t) { m = split[0].m; split = null; } else m = 'credit';
+            if (split.length === 1 && sp === t && !split[0].d) { m = split[0].m; split = null; } else m = 'credit';
           }
           if (m === 'especes' && rec < t) return fail('Le montant reçu est inférieur au total.');
           var rest = split ? t - split.reduce(function (s0, l) { return s0 + l.a; }, 0) : (m === 'credit' ? t : 0), ck = PK.check({ client: true, phone: rest > 0 }); if (ck) return fail(ck === 'Écrivez le téléphone du client.' ? 'Vente à crédit : écrivez le téléphone du client (pour le rappel).' : ck);
@@ -376,7 +378,7 @@
         base.at = a.TS();
         tx.set(saleRef, base);
         /* Plusieurs moyens : un paiement par moyen, dans la même transaction (la vente et ses paiements arrivent ensemble ou pas du tout). */
-        (base.split || []).forEach(function (l) { var pd = { saleId: saleRef.id, saleNo: base.no, clientName: (base.client && base.client.name) || '', amount: l.a, mode: l.m, act: base.act, by: a.S.email, byName: a.myName(), at: a.TS() }; if (base.acct) pd.acct = base.acct; if (base.clientKey) pd.clientKey = base.clientKey; tx.set(db.collection('payments').doc(), pd); });
+        (base.split || []).forEach(function (l) { var pd = { saleId: saleRef.id, saleNo: base.no, clientName: (base.client && base.client.name) || '', amount: l.a, mode: l.m, act: base.act, by: a.S.email, byName: a.myName(), at: a.TS() }; if (l.d) pd.detail = l.d; if (base.acct) pd.acct = base.acct; if (base.clientKey) pd.clientKey = base.clientKey; tx.set(db.collection('payments').doc(), pd); });
       });
     }).then(function () {
       if (base.clientKey && base.client.name) saveClient(db, base.clientKey, { name: base.client.name, phone: base.client.phone });

@@ -4,7 +4,7 @@
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
   var ACC = {
-    '401': 'Fournisseurs', '411': 'Clients', '521': 'Banque', '5221': 'Wave', '5222': 'Orange Money', '571': 'Caisse (espèces)',
+    '401': 'Fournisseurs', '411': 'Clients', '521': 'Banque', '5221': 'Wave', '5222': 'Orange Money', '571': 'Caisse (espèces)', '4718': 'Biens reçus en paiement (à classer)',
     '601': 'Achats de marchandises', '602': 'Achats de matières (aliment, intrants)', '605': 'Autres achats (eau, électricité, carburant, fournitures)',
     '622': 'Locations (loyer)', '624': 'Entretien et réparations', '627': 'Publicité', '628': 'Télécommunications', '631': 'Frais bancaires et mobile money',
     '641': 'Impôts et taxes', '658': 'Charges diverses', '661': 'Rémunérations du personnel',
@@ -13,7 +13,7 @@
   if (window.SU_CORP) Object.keys(window.SU_CORP.ACC).forEach(function (k) { ACC[k] = window.SU_CORP.ACC[k]; });
   ACC['162'] = 'Emprunts auprès des banques'; ACC['671'] = 'Intérêts des emprunts'; ACC['274'] = 'Prêts et avances accordés'; ACC['6013'] = 'Achats et frais des véhicules à revendre'; ACC['7013'] = 'Ventes de véhicules'; ACC['4113'] = 'Clients, véhicules vendus';
   if (window.SU_PAY) Object.keys(window.SU_PAY.ACC).forEach(function (k) { ACC[k] = window.SU_PAY.ACC[k]; });
-  var TRESO = { especes: '571', wave: '5221', om: '5222', virement: '521', cheque: '521', livraison: '571' };
+  var TRESO = { especes: '571', wave: '5221', om: '5222', virement: '521', cheque: '521', livraison: '571', echange: '4718' }; /* échange : bien reçu (véhicule, terrain…), à classer */
   var EXPACC = { loyer: '622', salaires: '661', carburant: '605', electricite: '605', telephone: '628', entretien: '624', aliment: '602', taxes: '641', banque: '631', fournitures: '605', publicite: '627', autres: '658' };
   var JNL = { VT: 'Ventes', AC: 'Achats', CA: 'Trésorerie', OD: 'Opérations diverses' };
   function A() { return window.SU; }
