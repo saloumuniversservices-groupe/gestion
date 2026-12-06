@@ -118,7 +118,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '562'; window.SU_V = APP_V;
+  var APP_V = '563'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1266,7 +1266,7 @@
       var list = staff.filter(function (s) { return (!tdf || tdf.ok([s.invitedAt, s.createdAt, s.lastSeen, s.updatedAt])) && (!QR || window.SU_FIND.inR(QR, [s.invitedAt, s.createdAt, s.lastSeen, s.updatedAt])) && (!q || (tpf ? tpf.hay({ nom: s.name, mail: s.email, role: [(ROLES[s.role] || {}).label, s.site].join(' ') }) : [s.name, s.email, (ROLES[s.role] || {}).label, s.site].join(' ')).toLowerCase().indexOf(q) >= 0); });
       el.innerHTML = list.length ? list.map(function (s, i) {
         var wait = s.status !== 'actif';
-        var r = (ROLES[s.role] || {}).label || s.role;
+        var r = s.title || (ROLES[s.role] || {}).label || s.role; /* titre écrit sur la fiche (ex. Responsable agro et technique) */
         return '<div class="item"><div class="avatar' + (wait ? ' wait' : '') + '">' + esc(initials(s.name || s.email)) + '</div>' +
           '<div class="grow"><div class="ellipsis"><b>' + esc(s.name || s.email) + '</b></div><div class="small ellipsis" style="color:' + (wait ? 'var(--orange)' : 'var(--gris)') + '">' +
           esc(r) + (s.site ? ' · ' + esc(s.site) : '') + ' · ' + (wait ? 'Invitation en attente' : 'Actif') + '</div></div>' +
