@@ -25,7 +25,10 @@
      Les anciens comptes sont fermés : on garde leur histoire, mais plus rien de nouveau n'y entre.
      Sans choix du gérant : ce qui vient de l'agro entre dans MAP, tout le reste va dans le compte principal. */
   function openList() { return AC.list.filter(function (c) { return !c.closed; }); }
-  function mainAcct() { var o = openList(), m = o.filter(function (c) { return c.main; })[0] || o[0] || AC.list.filter(function (c) { return c.main; })[0] || AC.list[0]; return m ? m.id : ''; }
+  /* Comptes de versement (SU_HOLDERS dans config.js) : l'argent qu'une personne a reçu et que Mandiaye n'a pas encore reçu.
+     Ils ne sont jamais proposés comme compte ni pris comme compte principal. since : rien d'avant leur création n'y entre. */
+  function hold(email) { var h = (window.SU_HOLDERS || {})[String(email || '').toLowerCase()]; if (!h) return null; var c = AC.list.filter(function (x) { return x.id === h.acct; })[0]; return c && !c.closed ? { id: c.id, agro: !!h.agro, since: +c.since || 0, name: c.name } : null; }
+  function mainAcct() { var o = openList().filter(function (c) { return !c.holder; }), m = o.filter(function (c) { return c.main; })[0] || o[0] || AC.list.filter(function (c) { return c.main; })[0] || AC.list[0]; return m ? m.id : ''; }
   function flagAcct(k) { var m = openList().filter(function (c) { return c[k]; })[0]; return m ? m.id : ''; }
   function moAcct() { return flagAcct('labor'); }
   /* Compte TVA : la TVA encaissée par Saloum Univers Services Groupe y est mise à part ; elle appartient à l'État jusqu'au paiement au Trésor. */
@@ -49,7 +52,7 @@
     return mainAcct();
   }
   window.SU_ACCT = {
-    load: accounts, of: acctOf, co: coAcct, tva: tvaAcct,
+    load: accounts, of: acctOf, hold: hold, co: coAcct, tva: tvaAcct,
     /* Le compte d'une entrée d'argent quand personne ne choisit : MAP pour l'agro, Saloum Auto pour le reste. Écrit dans chaque vente. */
     auto: function (act) { return act === 'agro' ? (agroAcct() || 'acc-map') : (openList().length ? mainAcct() : 'acc-sauto'); }, name: function (id) { var c = AC.list.filter(function (x) { return x.id === id; })[0]; return c ? c.name : ''; },
     /* Dans une fiche de paiement : le compte est déjà choisi d'après le lieu ; seul le gérant peut le changer. */
@@ -59,7 +62,7 @@
       /* Seul le gérant décide dans quel compte va l'argent. Pour les autres, le logiciel range tout seul. */
       var me = A(); if (!me.S.manager) { box.innerHTML = ''; return; }
       accounts().then(function () {
-        var l = openList(); if (!l.length || !box.isConnected) return; var a = A();
+        var l = openList().filter(function (c) { return !c.holder; }); if (!l.length || !box.isConnected) return; var a = A();
         if (how === 'agro' && agroAcct()) { var g = l.filter(function (c) { return c.id === agroAcct(); })[0]; box.innerHTML = '<div class="field"><span>Dans quel compte</span><div class="note">' + a.esc(g.name) + ' : l\'argent des fruits, légumes et poissons va toujours dans ce compte.</div></div>'; return; }
         /* Main d'œuvre et Diagnostic se remplissent tout seuls depuis les factures : on ne les propose pas pour de l'argent qui entre. */
         if (how === 'in') l = l.filter(function (c) { return !c.agro && !c.labor && !c.diag && !c.tva; });
@@ -74,8 +77,10 @@
   /* Tous les mouvements d'argent, calculés depuis les données du logiciel. */
   function load() {
     var a = A(), db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
-    return accounts().then(function () { return Promise.all([get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves')), window.SU_CORP ? window.SU_CORP.load() : null, window.SU_PAY ? window.SU_PAY.load() : null, window.SU_RESALE ? window.SU_RESALE.load() : null, window.SU_LOANS ? window.SU_LOANS.load() : null]).then(function (r) {
-      var mv = [], cur = { acct: '', site: '', act: '' }, push = function (t, acc, amt, label, src) { if (amt) mv.push({ t: t, acc: acc, amt: amt, label: label, src: src, acct: acctOf(cur.acct, cur.site, cur.act, amt, src), by: cur.by }); }, at = function (x) { cur = { by: (x && (x.byName || x.by)) || '', acct: (x && x.acct) || '', site: (x && x.site) || '', act: (x && (x.act || (x.items && window.SU_ACT_OF ? window.SU_ACT_OF(x.items) : ''))) || '' }; };
+    return accounts().then(function () { return Promise.all([get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves')), window.SU_CORP ? window.SU_CORP.load() : null, window.SU_PAY ? window.SU_PAY.load() : null, window.SU_RESALE ? window.SU_RESALE.load() : null, window.SU_LOANS ? window.SU_LOANS.load() : null, get(db.collection('echanges').where('k', '==', 'argent'))]).then(function (r) {
+      var mv = [], cur = { acct: '', site: '', act: '' }, push = function (t, acc, amt, label, src) { if (amt) mv.push({ t: t, acc: acc, amt: amt, label: label, src: src, acct: acctOf(cur.acct, cur.site, cur.act, amt, src), by: cur.by }); }, at = function (x) { cur = { by: (x && (x.byName || x.by)) || '', acct: (x && x.acct) || '', site: (x && x.site) || '', act: (x && (x.act || (x.items && window.SU_ACT_OF ? window.SU_ACT_OF(x.items) : ''))) || '' };
+        /* Vente agro faite par une personne qui a un compte de versement : l'argent est chez elle, donc dans son compte, jusqu'au versement à Mandiaye. */
+        var h = x && hold(x.by); if (h && h.agro && cur.act === 'agro' && ms(x.at || x.createdAt) >= h.since) cur.acct = h.id; };
       /* L'argent d'une facture est partagé tout seul : la main d'œuvre dans son compte, le diagnostic et la programmation dans le leur,
          le reste (pièces) dans le compte de la vente. Si le client paie en plusieurs fois : on remplit d'abord les pièces, ensuite le diagnostic, et la main d'œuvre en dernier. */
       var Q = {}, pushParts = function (t, acc, amt, label, src, am, ad, av) {
@@ -118,6 +123,18 @@
       if (r[9]) window.SU_RESALE.cash(r[9]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, 'revente'); });
       /* Emprunts à la banque et prêts aux personnes (prets.js) : l'argent entre ou sort du compte choisi. */
       if (r[10]) window.SU_LOANS.cash(r[10]).forEach(function (m) { at(m); push(m.t, accOf(m.mode), m.amt, m.label, 'pret'); });
+      /* Comptes de versement : « J'ai reçu de l'argent » (Ablaye) entre dans son compte ; « J'ai versé à Mandiaye » (agro) attend.
+         Quand Mandiaye confirme, le virement se fait tout seul : l'argent sort du compte de la personne et va au bon compte
+         (Saloum Agro pour un versement agro ; pour Ablaye, le paiement enregistré sur la facture le met dans le compte de la facture). Refusé : rien ne bouge. */
+      (r[11] || []).forEach(function (x) {
+        var h = hold(x.by), t0 = ms(x.at), amt = Math.round(+x.amount || 0), got = Math.round(+x.paidAmount || 0) || amt, mo = accOf(x.pay), c = x.client || {};
+        if (!h || !amt || t0 < h.since || (x.status !== 'ouvert' && x.status !== 'confirme')) return;
+        var t1 = +x.doneAt || t0, lab = x.vers ? 'Versement à Mandiaye' : 'Argent reçu de ' + (c.name || 'un client') + (x.saleNo ? ' · ' + x.saleNo : '');
+        if (!x.vers) { cur = { by: x.byName || '', acct: h.id }; push(t0, mo, amt, lab + (x.status === 'ouvert' ? ' · en attente de Mandiaye' : ''), 'versement'); }
+        if (x.status !== 'confirme') return;
+        cur = { by: x.doneByName || '', acct: h.id }; push(t1, mo, -got, lab + ' · virement automatique vers ' + (x.vers ? (SU_ACCT.name(agroAcct()) || 'Saloum Agro') : 'le compte de la facture'), 'versement');
+        if (x.vers) { cur = { by: x.doneByName || '', acct: agroAcct() || 'acc-map' }; push(t1, mo, got, 'Versement de ' + (x.byName || '') + ' · virement automatique depuis ' + h.name, 'versement'); }
+      });
       return mv.sort(function (x, y) { return y.t - x.t; });
     }); });
   }

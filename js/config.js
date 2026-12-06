@@ -60,6 +60,19 @@ window.SU_IS_AGRO = function (cat) { return cat === "agro" || cat === "legumes" 
 /* Activités : chaque opération appartient à une activité, pour tenir des comptes séparés. */
 /* Activités (demande du propriétaire, 06/12/2026) : Saloum Automobile, Saloum Univers Services Groupe (« suns »), Saloum Agro (« agro » : fruits, légumes,
    poissons, l'argent du compte Saloum Agro) et Commun. Le code « agro » ne change pas : ventes agro, frais de Notre production et comptabilité suivent. */
+/* Mandiaye et Ablaye s'envoient les documents par le numéro WhatsApp de l'entreprise, vers leur WhatsApp personnel (demande du propriétaire, 06/12/2026). */
+window.SU_PAIR = {
+  boss: { name: "Mandiaye MBOW", short: "Mandiaye", phone: "779483690" },
+  chef: { email: "layebmw@gmail.com", name: "Abdoulaye MBOW", short: "Ablaye", phone: "775374030" }
+};
+/* Comptes de versement (demande du propriétaire, 06/12/2026) : l'argent qu'une personne a reçu et que Mandiaye n'a pas encore reçu.
+   Quand Mandiaye confirme l'avoir reçu, le virement vers le bon compte se fait tout seul (js/caisses.js).
+   agro : ses ventes agro entrent dans son compte (pas directement dans Saloum Agro) ; il les verse à Mandiaye. */
+window.SU_HOLDERS = {
+  "mbow72816@gmail.com": { acct: "acc-v-cheikh", name: "Versements Agro · Cheikh Tidiane MBOW", agro: true },
+  "elhadjihabibou775929199@gmail.com": { acct: "acc-v-elhadji", name: "Versements Agro · El Hadji MBOW", agro: true },
+  "layebmw@gmail.com": { acct: "acc-v-ablaye", name: "Argent reçu · Abdoulaye MBOW" }
+};
 window.SU_ACTS = { auto: "Saloum Automobile", suns: "Saloum Univers Services Groupe", agro: "Saloum Agro", commun: "Commun (toutes)" };
 window.SU_ACT = function (cat) { return cat === "bmw" ? "auto" : window.SU_IS_AGRO(cat) ? "agro" : "commun"; };
 /* Activité principale d'une liste d'articles (selon le montant). */

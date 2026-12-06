@@ -118,7 +118,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '563'; window.SU_V = APP_V;
+  var APP_V = '564'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -492,7 +492,7 @@
       { label: 'Achats pour l\'entreprise', href: 'achatsent', show: ok('achatsent') }]);
     grp('messages', 'Messages', I.chat, [
       { label: 'Messages WhatsApp', href: 'wamsg', show: !!S.manager || !!(S.staff && S.staff.waReply) }, /* le gérant, et seulement ceux qu'il a autorisés un par un */
-      { label: 'Échanges gérant · chef d\'entreprise', href: 'echanges', count: 'mEch', show: !!OWNERS[S.email] || !!S.ro }]);
+      { label: 'Échanges gérant · chef d\'entreprise', href: 'echanges', count: 'mEch', show: !!OWNERS[S.email] || !!S.ro || !!((window.SU_HOLDERS || {})[S.email] || {}).agro }]);
     grp('controle', 'Contrôle', I.shield, [
       { label: 'Journal', href: 'journal', show: hasPerm('chiffres') },
       { label: 'Doublons à vérifier', href: 'clients/doublons', show: ok('clients') && S.owner },
@@ -614,7 +614,7 @@
     /* Démarrage instantané : le téléphone garde les fichiers du logiciel (voir sw.js). */
     try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {}); } catch (e) {}
     watchSettings();
-    if (OWNERS[S.email] || S.ro) setTimeout(function () { if (window.SU_ECH) window.SU_ECH.watch(); }, 2500);
+    if (OWNERS[S.email] || S.ro || ((window.SU_HOLDERS || {})[S.email] || {}).agro) setTimeout(function () { if (window.SU_ECH) window.SU_ECH.watch(); }, 2500);
     /* On rouvre le logiciel après l'avoir fermé : il repart du tableau de bord, tout en haut, menu refermé (demande du propriétaire, 05/12/2026),
        avec en haut « Travail en cours » : tout ce qui a été laissé en route, gardé 7 jours (js/garde.js). Une mise à jour ou un rechargement garde la page (son adresse reste). Le Retour garde toujours la hauteur (restorePos). */
     if (!location.hash) location.hash = '#/accueil';
@@ -1053,7 +1053,7 @@
     clearViewSubs();
     var parts = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0].split('/');
     var id = parts[0], arg = decodeURIComponent(parts.slice(1).join('/'));
-    if (!TITLES[id] || (id === 'echanges' && !OWNERS[S.email] && !S.ro) || (!S.manager && (id === 'equipe' || id === 'parametres')) || (id === 'notes' && !S.owner && !S.manager && !S.ro) || (!hasPerm('chiffres') && id === 'journal') || (MENU_ROLES[id] && !roleIn(MENU_ROLES[id]))) id = 'accueil';
+    if (!TITLES[id] || (id === 'echanges' && !OWNERS[S.email] && !S.ro && !((window.SU_HOLDERS || {})[S.email] || {}).agro) || (!S.manager && (id === 'equipe' || id === 'parametres')) || (id === 'notes' && !S.owner && !S.manager && !S.ro) || (!hasPerm('chiffres') && id === 'journal') || (MENU_ROLES[id] && !roleIn(MENU_ROLES[id]))) id = 'accueil';
     S.route = id; S.nav = (S.nav || 0) + 1;
     var V = { accueil: viewHome, equipe: viewTeam, journal: viewJournal, compte: viewAccount };
     if (window.SU_VIEWS) Object.keys(window.SU_VIEWS).forEach(function (k) { V[k] = window.SU_VIEWS[k]; });
@@ -1707,7 +1707,7 @@
     /* Le logiciel envoie à tout le monde (demande du propriétaire, 05/12/2026) : Sénégal (9 chiffres) ou étranger, avec l'indicatif du pays. */
     if (!/^\d{10,15}$/.test(to)) { toast('Pas de numéro WhatsApp valable (pour l\'étranger, mettez l\'indicatif du pays)'); return Promise.reject({ error: 'numéro' }); }
     if (!W.phoneId) { toast('Le numéro de l\'entreprise n\'est pas réglé dans Paramètres'); return Promise.reject({ error: 'réglage' }); }
-    var q = 'phoneId=' + encodeURIComponent(W.phoneId) + '&to=' + to + '&kind=' + (pdf ? 'doc' : 'pret') + '&name=' + encodeURIComponent(x.name || '') + '&title=' + encodeURIComponent(x.title || '') + '&plate=' + encodeURIComponent(x.plate || '') + '&byName=' + encodeURIComponent(myName()) + '&contact=' + encodeURIComponent(W.reply || '');
+    var q = 'phoneId=' + encodeURIComponent(W.phoneId) + '&to=' + to + '&kind=' + (pdf ? 'doc' : 'pret') + '&name=' + encodeURIComponent(x.name || '') + '&title=' + encodeURIComponent(x.title || '') + '&plate=' + encodeURIComponent(x.plate || '') + '&byName=' + encodeURIComponent(myName()) + '&contact=' + encodeURIComponent(W.reply || '') + (x.file ? '&file=' + encodeURIComponent(x.file) : '') + (x.long ? '&long=1' : ''); /* long : détails du document (envois entre Mandiaye et Ablaye) */
     return firebase.auth().currentUser.getIdToken().then(function (tok) {
       return fetch(RELAY + '/wa/notify' + (pdf ? '?' + q : ''), { method: 'POST', headers: { 'Content-Type': pdf ? 'application/pdf' : 'application/json', Authorization: 'Bearer ' + tok }, body: pdf || JSON.stringify({ phoneId: W.phoneId, to: to, kind: 'pret', name: x.name, plate: x.plate, byName: myName(), contact: W.reply || '' }) });
     }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { j.status = r.status; throw j; } return j; }); }).then(function (j) {

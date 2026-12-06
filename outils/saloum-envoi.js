@@ -986,16 +986,16 @@ async function waRoutes(req, env, url, origin) {
       if (A.kind === 'doc' && A.media) { const o = await env.MEDIA.get('wa-media/' + key + '/' + A.media); if (!o) return out({ error: 'document plus disponible' }, 404, origin); buf = await o.arrayBuffer(); }
     }
     const kind = b.kind === 'doc' ? 'doc' : 'pret', phoneId = String(b.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''), to = String(b.to || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1');
-    const name = clean(b.name, 60) || 'cher client', plate = clean(b.plate, 40) || 'votre véhicule', title = clean(b.title, 60) || 'votre document', addr = 'Cité Keur Gorgui rue 9 lot 14, Dakar. Pour appeler : ' + contact(b.contact);
+    const name = clean(b.name, 60) || 'cher client', plate = clean(b.plate, 40) || 'votre véhicule', title = clean(b.title, b.long ? 700 : 60) || 'votre document', fileT = clean(b.file || '', 60).replace(/\.pdf$/i, '') || title.slice(0, 60), addr = 'Cité Keur Gorgui rue 9 lot 14, Dakar. Pour appeler : ' + contact(b.contact);
     if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
     if (!/^\d{10,15}$/.test(to)) return out({ error: 'numéro client' }, 400, origin); /* le logiciel envoie à tout le monde : Sénégal ou étranger, avec l'indicatif du pays (demande du propriétaire, 05/12/2026) */
     if (kind === 'doc' && !buf) return out({ error: 'document manquant' }, 400, origin);
     let comps, tname, text, mid = '';
     if (kind === 'pret') { tname = 'vehicule_pret'; comps = [{ type: 'body', parameters: [name, plate, addr].map(t => ({ type: 'text', text: t })) }]; text = fill(PRET_TEXT, [name, plate, addr]); }
     else {
-      const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'application/pdf'); fd.append('file', new Blob([buf], { type: 'application/pdf' }), (title.replace(/[^A-Za-z0-9_-]+/g, '-') || 'document') + '.pdf');
+      const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'application/pdf'); fd.append('file', new Blob([buf], { type: 'application/pdf' }), (fileT.replace(/[^A-Za-z0-9_-]+/g, '-') || 'document') + '.pdf');
       const up = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd }); const uj = await up.json().catch(() => ({})); mid = uj.id || '';
-      tname = 'document_client'; comps = [{ type: 'header', parameters: [{ type: 'document', document: { id: mid, filename: (title.replace(/[^A-Za-z0-9_-]+/g, '-') || 'document') + '.pdf' } }] }, { type: 'body', parameters: [name, title, contact(b.contact)].map(t => ({ type: 'text', text: t })) }];
+      tname = 'document_client'; comps = [{ type: 'header', parameters: [{ type: 'document', document: { id: mid, filename: (fileT.replace(/[^A-Za-z0-9_-]+/g, '-') || 'document') + '.pdf' } }] }, { type: 'body', parameters: [name, title, contact(b.contact)].map(t => ({ type: 'text', text: t })) }];
       text = fill(DOC_TEXT, [name, title, contact(b.contact)]);
     }
     let r = null, d = {};

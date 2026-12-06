@@ -125,6 +125,16 @@ Un commit = une version.
   `role: 'direction'`, `perms: ['lecture', 'agro']` et `title`. Il voit tout le logiciel comme le gérant (`S.ro`, `S.owner`) sans rien changer,
   sauf l'agro (`S.agroRw`, liste `AGRO_W` dans `app.js` : ventes, récoltes, pertes, stock, produits, clients, commandes). Les règles Firestore le permettent
   déjà (`hasRole(['agro'])` lit les cases du chef d'entreprise). Le titre de la fiche (`title`) s'affiche comme rôle (`roleLabel()`).
+- **Mandiaye ⇄ Ablaye par WhatsApp** (demande du propriétaire, 06/12/2026, `SU_PAIR` dans `config.js`) : chez eux, « Télécharger » des documents devient
+  « Envoyer à Ablaye » / « Envoyer à Mandiaye » (`pairTo()`, `pairSend()` dans `js/recherche.js`). Le PDF part tout seul du numéro de l'entreprise
+  (`notifyClient()`, modèle `document_client`) vers le WhatsApp personnel de l'autre, avec un message qui donne les détails (`pairInfo()` : facture,
+  société, client, date, lignes, total, déjà payé, reste ; `long=1` dans le relais, une seule ligne). Les autres gardent « Télécharger ».
+- **Comptes de versement** (demande du propriétaire, 06/12/2026, `SU_HOLDERS` dans `config.js`, comptes `acc-v-cheikh`, `acc-v-elhadji`, `acc-v-ablaye`
+  avec `holder` et `since`) : l'argent qu'une personne a reçu et que Mandiaye n'a pas encore reçu. Ventes agro de Cheikh Tidiane MBOW et d'El Hadji MBOW →
+  leur compte (`hold()` dans `caisses.js`) ; « J'ai versé de l'argent à Mandiaye » (`versSheet()` dans `echanges.js`, `vers: true`). « J'ai reçu de l'argent »
+  d'Ablaye → son compte. Quand Mandiaye confirme (« J'ai reçu l'argent » / « Confirmer et enregistrer le paiement »), le **virement est automatique** :
+  versement agro → Saloum Agro ; argent d'Ablaye → le paiement de la facture le met dans le compte de la facture. Refusé : rien ne bouge. Chaque signalement
+  et chaque confirmation part tout seul par WhatsApp (`tell()`, avec la facture ou un avis en PDF). Ces comptes ne sont jamais proposés ni pris comme compte principal.
 - `js/verrou.js` : verrouillage de l'écran sur ordinateur après 30 minutes sans activité (sur téléphone, c'est le verrouillage du téléphone qui protège).
   Déverrouillage (demande du propriétaire, 05/12/2026) : avec l'appareil (empreinte, visage, code de l'appareil) ; ou, pour les personnes qui entrent
   avec leur numéro, un code secret d'au moins 8 caractères (lettres et chiffres) dont seule l'empreinte est gardée dans Firebase (collection `locks`) ;

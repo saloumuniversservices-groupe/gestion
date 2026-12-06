@@ -210,9 +210,34 @@
   }
   /* Les quatre petits boutons d'un document : PDF, Imprimer, WhatsApp, Partager. mk() fabrique le PDF. */
   /* only : garder seulement certains boutons (ex. après une vente : ['print', 'wa'] = Imprimer et Envoyer en PDF). */
+  /* Mandiaye ⇄ Ablaye (demande du propriétaire, 06/12/2026) : chez eux, « Télécharger » devient « Envoyer à Ablaye » / « Envoyer à Mandiaye ».
+     Le PDF part tout seul du numéro WhatsApp de l'entreprise vers le WhatsApp personnel de l'autre, avec un message qui donne les détails du document. */
+  function pairTo() { var a = A(), P = window.SU_PAIR; if (!P || !a || !a.S) return null; if (a.S.email === P.chef.email) return P.boss; if (a.OWNERS && a.OWNERS[a.S.email]) return P.chef; return null; }
+  var PAYW = { especes: 'espèces', wave: 'Wave', om: 'Orange Money', virement: 'virement', cheque: 'chèque', credit: 'à crédit', echange: 'échange' };
+  function dayFr(k) { return /^\d{4}-\d{2}-\d{2}/.test(k || '') ? k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4) : ''; }
+  /* Les détails du document, sur une seule ligne (WhatsApp n'accepte pas les retours à la ligne dans un modèle). */
+  function pairInfo(fname, msg) {
+    var a = A(), F = function (v) { return a.fmt(Math.round(+v || 0)) + ' F'; }, title = String(fname || 'Document').replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ').trim();
+    var plain = String(msg || '').split('\n')[0].replace(/^Bonjour[^,]*,\s*/i, '').replace(/\s*Merci[^.]*\.?\s*$/i, '').trim();
+    var by = ' · envoyé par ' + a.myName() + ' depuis le logiciel', m = /^Facture-(.+)\.pdf$/i.exec(fname || '');
+    if (!m) return Promise.resolve((title + (plain ? ' · ' + plain : '') + by).slice(0, 680));
+    return a.db.collection('sales').where('no', '==', m[1]).limit(1).get().then(function (q) {
+      if (q.empty) return title + (plain ? ' · ' + plain : '') + by;
+      var s = q.docs[0].data(), id = q.docs[0].id, c = s.client || {}, CO = s.co === 'SUNUS' ? 'Saloum Univers Services Groupe' : s.co === 'AGRO' || s.act === 'agro' ? 'Saloum Agro' : 'Saloum Automobile';
+      var head = 'Facture ' + (s.no || m[1]) + ' · ' + CO + ' · client ' + (c.name || 'au comptoir') + (c.phone ? ' (' + c.phone + ')' : '') + (dayFr(s.day) ? ' · du ' + dayFr(s.day) : '') + ' · ' + (s.items || []).length + ' ligne' + ((s.items || []).length > 1 ? 's' : '') + ' · total ' + F(s.total) + (s.status === 'annulee' ? ' · ANNULÉE' : '');
+      if (s.pay !== 'credit') return head + ' · payée (' + (PAYW[s.pay] || s.pay || '') + ')' + by;
+      return a.db.collection('payments').where('saleId', '==', id).get().then(function (pq) { var p = 0; pq.forEach(function (d) { p += +d.data().amount || 0; }); var left = Math.max(0, Math.round((+s.total || 0) - p)); return head + ' · déjà payé ' + F(p) + ' · ' + (left ? 'reste à payer ' + F(left) : 'tout est payé') + by; }, function () { return head + ' · à crédit' + by; });
+    }).catch(function () { return title + (plain ? ' · ' + plain : '') + by; }).then(function (t) { return String(t).slice(0, 680); });
+  }
+  /* Envoi du PDF à l'autre (to : SU_PAIR.boss ou .chef), depuis le numéro de l'entreprise. info : les détails déjà écrits (sinon pairInfo). */
+  function pairSend(pdf, fname, msg, to, info) {
+    var a = A(); to = to || pairTo(); if (!to) return Promise.reject({ error: 'personne' });
+    return (info ? Promise.resolve(info) : pairInfo(fname, msg)).then(function (t) { return a.notifyClient({ phone: to.phone, name: to.short, title: t, file: fname, long: 1 }, pdf); });
+  }
   function docBar(only) {
     /* « Voir » : le document s'ouvre dans le logiciel même (visionneuse). « Télécharger » se trouve dans la visionneuse. */
-    var all = [['pdf', ' class="doc-see"', B.eye + 'Voir'], ['dl', '', B.pdf + 'Télécharger'], ['print', '', B.print + 'Imprimer'], ['wa', ' class="doc-wa"', B.wa + (only && only.length < 3 ? 'Envoyer en PDF' : 'WhatsApp')], ['share', '', B.share + 'Partager']];
+    var pt = pairTo();
+    var all = [['pdf', ' class="doc-see"', B.eye + 'Voir'], pt ? ['dl', ' class="doc-wa" data-pair="1"', B.wa + 'Envoyer à ' + pt.short] : ['dl', '', B.pdf + 'Télécharger'], ['print', '', B.print + 'Imprimer'], ['wa', ' class="doc-wa"', B.wa + (only && only.length < 3 ? 'Envoyer en PDF' : 'WhatsApp')], ['share', '', B.share + 'Partager']];
     return '<div class="doc-bar">' + all.filter(function (x) { return only ? only.indexOf(x[0]) >= 0 : x[0] !== 'dl'; }).map(function (x) { return '<button type="button"' + x[1] + ' data-doc="' + x[0] + '">' + x[2] + '</button>'; }).join('') + '</div>';
   }
   function bindDocBar(el, mk, fname, msg, phone) {
@@ -223,6 +248,7 @@
       var end = function () { b.disabled = false; b.classList.remove('wait'); b.innerHTML = lab; };
       get().then(function (pdf) {
         if (w === 'pdf') viewPdf(pdf, fname, msg, phone);
+        else if (w === 'dl' && b.dataset.pair && pairTo()) { b.innerHTML = 'Envoi…'; return pairSend(pdf, fname, msg).catch(function () {}); }
         else if (w === 'dl') { D2.saveBlob(pdf, fname); a.toast('PDF enregistré dans le téléphone'); }
         else if (w === 'print') printPdf(pdf, fname);
         else if (w === 'wa' && !phone) { /* un rapport : pas de client, on choisit soi-même à qui l'envoyer */
@@ -534,5 +560,5 @@
     b._df = api; return api;
   }
 
-  window.SU_FIND = { viewPdf: viewPdf, html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter, dateFilter: dateFilter, dateOk: dateOk, qDate: qDate, inR: inR, dkey: dkey, toTop: toTop, oldPdf: oldPdf };
+  window.SU_FIND = { pairTo: pairTo, pairInfo: pairInfo, pairSend: pairSend, viewPdf: viewPdf, html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter, dateFilter: dateFilter, dateOk: dateOk, qDate: qDate, inR: inR, dkey: dkey, toTop: toTop, oldPdf: oldPdf };
 })();

@@ -39,6 +39,16 @@
     var a = A();
     return a.db.collection('echanges').add(Object.assign({ by: a.S.email, byName: a.myName(), at: a.TS() }, d));
   }
+  /* Comptes de versement (SU_HOLDERS) et envois automatiques par le numéro WhatsApp de l'entreprise (demande du propriétaire, 06/12/2026).
+     Chaque signalement et chaque confirmation part tout seul au WhatsApp personnel de l'autre, avec le PDF et un message qui en donne les détails. */
+  function holder(em) { return (window.SU_HOLDERS || {})[String(em || (A().S || {}).email || '').toLowerCase()] || null; }
+  function hName(em) { var h = holder(em); return h ? h.name : ''; }
+  function avis(title, name, rows, co) { return window.SU_DOCS.report({ title: title, name: name, period: when(Date.now()), company: co || 'SUNUS', head: ['Détail', ''], rows: rows }); }
+  function salePdf(id) { return A().db.collection('sales').doc(id).get().then(function (d) { if (!d.exists) throw 0; return window.SU_DOCS.saleInvoice(Object.assign({ id: d.id }, d.data())); }); }
+  function tell(to, mk, fname, info) {
+    var F = window.SU_FIND; if (!to || !to.phone || !F || !F.pairSend || !window.SU_DOCS) return;
+    mk().then(function (pdf) { return F.pairSend(pdf, fname, '', to, String(info).replace(/\s+/g, ' ').slice(0, 680)); }).catch(function () {});
+  }
   function setStatus(x, status, extra) {
     var a = A();
     return a.db.collection('echanges').doc(x.id).update(Object.assign({ status: status, doneBy: a.S.email, doneByName: a.myName(), doneAt: Date.now() }, extra || {}));
@@ -87,10 +97,56 @@
           var b = this; b.disabled = true;
           var key = sale ? (sale.clientKey || '') : (window.SU_CLIENTS && c.phone ? window.SU_CLIENTS.keyOf(c.phone) : '');
           post({ k: 'argent', status: 'ouvert', client: c, clientKey: key || '', saleId: sale ? sale.id : '', saleNo: sale ? sale.no : '', amount: amt, pay: el.querySelector('input[name=eM]:checked').value, text: el.querySelector('#eT').value.trim().slice(0, 300) })
-            .then(function () { a.log('argent', a.myName() + ' signale ' + a.fmt(amt) + ' F reçus de ' + c.name + ' (à confirmer par le gérant)'); if (window.SU_PUSH) window.SU_PUSH.send('boss', 'Argent reçu : ' + a.fmt(amt) + ' F', a.myName() + ' a reçu ' + a.fmt(amt) + ' F de ' + c.name + '. À confirmer.', '/#/echanges'); close(); a.toast('Envoyé à Mandiaye'); })
+            .then(function () {
+              var P = window.SU_PAIR || {}, mo = el.querySelector('input[name=eM]:checked').value, pr = el.querySelector('#eT').value.trim(), hn = hName();
+              tell(P.boss, sale ? function () { return salePdf(sale.id); } : function () { return avis('AVIS', 'Argent reçu par ' + a.myName(), [['Client', c.name + (c.phone ? ' · ' + c.phone : '')], ['Montant reçu', a.fmt(amt) + ' F'], ['Reçu par', PAYL[mo] || mo], ['Précision', pr || '—'], ['État', 'À confirmer par Mandiaye']], 'SA'); },
+                sale ? 'Facture-' + sale.no + '.pdf' : 'Avis-argent-recu.pdf',
+                'Argent reçu par ' + a.myName() + ' : ' + a.fmt(amt) + ' F (' + (PAYL[mo] || mo) + ') · client ' + c.name + (c.phone ? ' (' + c.phone + ')' : '') + (sale ? ' · facture ' + sale.no + ' (reste ' + a.fmt(sale.left || 0) + ' F)' : '') + (pr ? ' · ' + pr : '') + ' · à confirmer dans le logiciel (Échanges)' + (hn ? ' : l\'argent reste dans le compte « ' + hn + ' » jusqu\'à votre confirmation, puis le virement se fait tout seul' : ''));
+              a.log('argent', a.myName() + ' signale ' + a.fmt(amt) + ' F reçus de ' + c.name + ' (à confirmer par le gérant)'); if (window.SU_PUSH) window.SU_PUSH.send('boss', 'Argent reçu : ' + a.fmt(amt) + ' F', a.myName() + ' a reçu ' + a.fmt(amt) + ' F de ' + c.name + '. À confirmer.', '/#/echanges'); close(); a.toast('Envoyé à Mandiaye'); })
             .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
+  }
+  /* Versement (personnes de l'agro qui ont un compte de versement) : « J'ai versé de l'argent à Mandiaye ». L'argent reste dans son compte
+     jusqu'à ce que Mandiaye confirme l'avoir reçu ; alors le virement vers le compte Saloum Agro se fait tout seul (js/caisses.js). */
+  function versSheet() {
+    var a = A(), hn = hName();
+    a.sheet('<h2>J\'ai versé de l\'argent à Mandiaye</h2><div class="note small">L\'argent reste dans votre compte « ' + a.esc(hn) + ' » jusqu\'à ce que Mandiaye confirme l\'avoir reçu. Ensuite il passe tout seul dans le compte Saloum Agro.</div>' +
+      '<label class="field"><span>Montant versé (F) *</span><input class="input" id="vA" type="number" inputmode="numeric"></label>' +
+      '<div class="field"><span>Versé comment</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="vM" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAYL[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<label class="field"><span>Précision (facultatif)</span><input class="input" id="vT" maxlength="300" placeholder="ex. ventes de papayes de la semaine"></label>' +
+      '<button class="btn full" id="vGo">Envoyer à Mandiaye</button>', function (el, close) {
+        el.querySelector('#vGo').onclick = function () {
+          var amt = Math.round(+el.querySelector('#vA').value || 0), mo = el.querySelector('input[name=vM]:checked').value, pr = el.querySelector('#vT').value.trim().slice(0, 300);
+          if (!(amt > 0)) return a.toast('Écrivez le montant');
+          var b = this; b.disabled = true;
+          post({ k: 'argent', vers: true, status: 'ouvert', client: { name: a.myName() }, amount: amt, pay: mo, text: pr }).then(function () {
+            var P = window.SU_PAIR || {};
+            tell(P.boss, function () { return avis('AVIS DE VERSEMENT', 'Versement de ' + a.myName(), [['Montant versé', a.fmt(amt) + ' F'], ['Versé comment', PAYL[mo] || mo], ['Argent de', 'Ventes Saloum Agro'], ['Précision', pr || '—'], ['État', 'À confirmer par Mandiaye']]); }, 'Avis-versement.pdf',
+              'Versement de ' + a.myName() + ' : ' + a.fmt(amt) + ' F (' + (PAYL[mo] || mo) + ') · argent des ventes Saloum Agro' + (pr ? ' · ' + pr : '') + ' · à confirmer dans le logiciel (Échanges) : il reste dans le compte « ' + hn + ' » jusqu\'à votre confirmation, puis le virement vers Saloum Agro se fait tout seul');
+            a.log('argent', a.myName() + ' signale un versement de ' + a.fmt(amt) + ' F à Mandiaye (à confirmer)'); if (window.SU_PUSH) window.SU_PUSH.send('boss', 'Versement : ' + a.fmt(amt) + ' F', a.myName() + ' dit avoir versé ' + a.fmt(amt) + ' F. À confirmer.', '/#/echanges'); close(); a.toast('Envoyé à Mandiaye');
+          }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
+  function confirmVers(x) {
+    var a = A();
+    a.sheet('<h2>J\'ai reçu le versement</h2><div class="note small">' + a.esc(x.byName || '') + ' dit avoir versé ' + a.fmt(x.amount) + ' F (' + a.esc(PAYL[x.pay] || x.pay || '') + '). En confirmant, le virement de son compte vers Saloum Agro se fait tout seul.</div>' +
+      '<label class="field"><span>Montant reçu (F)</span><input class="input" id="cvA" type="number" inputmode="numeric" value="' + (x.amount || '') + '"></label><button class="btn full" id="cvOk">Confirmer : j\'ai reçu l\'argent</button>', function (el, close) {
+        el.querySelector('#cvOk').onclick = function () {
+          var amt = Math.round(+el.querySelector('#cvA').value || 0); if (!(amt > 0)) return a.toast('Écrivez le montant reçu'); this.disabled = true;
+          setStatus(x, 'confirme', { paidAmount: amt }).then(function () { return post({ k: 'msg', t: x.id, text: 'Confirmé : ' + a.fmt(amt) + ' F reçus. Virement automatique vers Saloum Agro.' }); })
+            .then(function () { a.log('argent', a.myName() + ' confirme le versement de ' + a.fmt(amt) + ' F de ' + (x.byName || '') + ' (virement automatique vers Saloum Agro)'); close(); a.toast('Confirmé : virement fait'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
+  /* Après la confirmation de Mandiaye : Ablaye reçoit tout seul l'avis, avec le PDF. */
+  function told(x, amt, mode) {
+    var a = A(), P = window.SU_PAIR || {}, c = x.client || {}; if (!P.chef || x.by !== P.chef.email) return;
+    var hn = hName(x.by);
+    tell(P.chef, x.saleId ? function () { return salePdf(x.saleId); } : function () { return avis('AVIS', 'Argent confirmé par ' + a.myName(), [['Client', c.name || ''], ['Montant confirmé', a.fmt(amt) + ' F'], ['Reçu par', PAYL[mode] || mode || ''], ['État', 'Confirmé · virement automatique fait']], 'SA'); },
+      x.saleNo ? 'Facture-' + x.saleNo + '.pdf' : 'Avis-confirmation.pdf',
+      a.myName() + ' a confirmé : ' + a.fmt(amt) + ' F reçus (' + (PAYL[mode] || mode || '') + ') · client ' + (c.name || '') + (x.saleNo ? ' · facture ' + x.saleNo : '') + ' · virement automatique fait depuis votre compte « ' + hn + ' » vers le compte de la facture');
   }
   function invoiceSheet() {
     var a = A();
@@ -132,7 +188,7 @@
 
   function askSheet(x) {
     var a = A(), esc = a.esc, st = ST[x.status] || ST.ouvert, c = x.client || {}, isB = boss();
-    a.sheet('<h2>' + (x.k === 'argent' ? 'Argent reçu par ' : 'Facture demandée par ') + esc(x.byName || '') + '</h2>' +
+    a.sheet('<h2>' + (x.vers ? 'Versement de ' : x.k === 'argent' ? 'Argent reçu par ' : 'Facture demandée par ') + esc(x.byName || '') + '</h2>' +
       '<div class="card list"><div class="item"><span class="grow">Client</span><b>' + esc(c.name || '') + (c.phone ? ' · ' + esc(c.phone) : '') + '</b></div>' +
       (x.saleNo ? '<div class="item"><span class="grow">Facture</span><b>' + esc(x.saleNo) + '</b></div>' : '') +
       (x.amount ? '<div class="item"><span class="grow">' + (x.k === 'argent' ? 'Montant reçu' : 'Prix convenu') + '</span><b>' + a.fmt(x.amount) + ' F</b></div>' : '') +
@@ -141,11 +197,11 @@
       (x.text ? '<div class="item"><span class="grow">' + esc(x.text) + '</span></div>' : '') +
       '<div class="item"><span class="grow small muted">' + esc(when(x.at)) + '</span><span class="badge ' + st[1] + '">' + st[0] + '</span></div>' +
       (x.doneByName && x.status !== 'ouvert' ? '<div class="item small muted">' + esc(st[0]) + ' par ' + esc(x.doneByName) + (x.doneNo ? ' · ' + esc(x.doneNo) : '') + (x.why ? ' · ' + esc(x.why) : '') + '</div>' : '') + '</div>' +
-      (isB && x.status === 'ouvert' ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (x.k === 'argent' ? '<button class="btn" id="exOk">Confirmer et enregistrer le paiement</button>' : '<button class="btn" id="exInv">Faire la facture</button>') + '<button class="btn ghost" id="exNo">Refuser</button></div>' : '') +
+      (isB && x.status === 'ouvert' ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (x.vers ? '<button class="btn" id="exOk">J\'ai reçu l\'argent</button>' : x.k === 'argent' ? '<button class="btn" id="exOk">Confirmer et enregistrer le paiement</button>' : '<button class="btn" id="exInv">Faire la facture</button>') + '<button class="btn ghost" id="exNo">Refuser</button></div>' : '') +
       CHAT, function (el, close) {
         chatBox(el, x.id);
         var ok = el.querySelector('#exOk'), inv = el.querySelector('#exInv'), no = el.querySelector('#exNo');
-        if (ok) ok.onclick = function () { close(); confirmMoney(x); };
+        if (ok) ok.onclick = function () { close(); if (x.vers) confirmVers(x); else confirmMoney(x); };
         if (inv) inv.onclick = function () { close(); window.SU_ASKFOR = x; location.hash = '#/caisse'; a.toast('Ajoutez les articles, puis Encaisser : le client est déjà rempli'); };
         if (no) no.onclick = function () {
           a.sheet('<h2>Refuser</h2><label class="field"><span>Pourquoi (Abdoulaye le verra) *</span><input class="input" id="rW" maxlength="200"></label><button class="btn full" id="rGo">Refuser</button>', function (e2, c2) {
@@ -162,12 +218,12 @@
       var k = x.clientKey || (x.client && x.client.phone ? C.keyOf(x.client.phone) : ''), open = D.sales.filter(function (s) { return s.status !== 'annulee' && s.left > 0 && (x.saleId ? s.id === x.saleId : (k && (s.clientKey === k || C.keyOf((s.client || {}).phone) === k))); });
       if (!open.length) {
         a.sheet('<h2>Aucune facture à crédit trouvée</h2><div class="note">Ce client n\'a pas de facture à payer dans le logiciel' + (k ? '' : ' (pas de téléphone pour le retrouver)') + '. Si l\'argent correspond à une nouvelle vente, faites la vente dans la caisse. Sinon, notez simplement que c\'est vu.</div><button class="btn full" id="cfOk">C\'est vu, confirmé</button>', function (el, close) {
-          el.querySelector('#cfOk').onclick = function () { this.disabled = true; setStatus(x, 'confirme', { note: 'sans facture' }).then(function () { return post({ k: 'msg', t: x.id, text: 'Vu et confirmé (aucune facture à crédit pour ce client).' }); }).then(close).catch(function () { a.toast('Refusé'); }); };
+          el.querySelector('#cfOk').onclick = function () { this.disabled = true; setStatus(x, 'confirme', { note: 'sans facture' }).then(function () { told(x, x.amount, x.pay); return post({ k: 'msg', t: x.id, text: 'Vu et confirmé (aucune facture à crédit pour ce client).' }); }).then(close).catch(function () { a.toast('Refusé'); }); };
         });
         return;
       }
       C.paySheet(k || open[0].clientKey || '', (x.client && x.client.name) || 'Client', open, { amount: x.amount, mode: x.pay, note: 'Signalé par ' + (x.byName || 'Abdoulaye') + ' : ' + a.fmt(x.amount) + ' F', done: function (amt, mode) {
-        setStatus(x, 'confirme', { paidAmount: amt }).then(function () { return post({ k: 'msg', t: x.id, text: 'Confirmé : ' + a.fmt(amt) + ' F enregistrés (' + (PAYL[mode] || mode) + ').' }); }).catch(function () {});
+        setStatus(x, 'confirme', { paidAmount: amt }).then(function () { told(x, amt, mode); return post({ k: 'msg', t: x.id, text: 'Confirmé : ' + a.fmt(amt) + ' F enregistrés (' + (PAYL[mode] || mode) + ').' }); }).catch(function () {});
       } });
     }).catch(function () { a.toast('Lecture impossible pour le moment'); });
   }
@@ -194,16 +250,17 @@
   var tab = 'todo', ff = 'nonpaye', sales = null, q = '';
   window.SU_VIEWS.echanges = function () {
     var a = A(), esc = a.esc, ro = !!a.S.ro, isB = boss();
-    if (!ro && !isB) { a.shell('echanges', '<div class="card"><div class="empty">Réservé au gérant et au chef d\'entreprise.</div></div>'); return; }
+    var hv = !!(holder() && holder().agro);
+    if (!ro && !isB && !hv) { a.shell('echanges', '<div class="card"><div class="empty">Réservé au gérant et au chef d\'entreprise.</div></div>'); return; }
     a.shell('echanges', '<div class="stack"><div class="head"><div><h1>Échanges</h1><div class="muted">Mandiaye MBOW et Abdoulaye MBOW : l\'argent reçu, les factures demandées, et qui a payé ou pas.</div></div></div>' +
-      (ro ? '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="exMoney">J\'ai reçu de l\'argent</button><button class="btn ghost" id="exInvoice">Demander une facture</button></div>' : '') +
+      (ro || hv ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (ro ? '<button class="btn" id="exMoney">J\'ai reçu de l\'argent</button>' : '') + (hv ? '<button class="btn" id="exVers">J\'ai versé de l\'argent à Mandiaye</button>' : '') + (ro ? '<button class="btn ghost" id="exInvoice">Demander une facture</button>' : '') + '</div>' : '') +
       '<div class="chips" id="exTabs">' + [['todo', 'À traiter'], ['all', 'Tout l\'historique'], ['fac', 'Payées / pas payées'], ['gen', 'Discussion']].map(function (t) { return '<button class="chip' + (t[0] === tab ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' +
       '<div id="exB"><div class="empty">Chargement…</div></div></div>');
     markSeen();
     var B = function () { return document.getElementById('exB'); }, xpf = null;
     var row = function (x) {
       var st = ST[x.status] || ST.ouvert, c = x.client || {};
-      return '<button class="item tv-row" data-a="' + x.id + '"><div class="grow"><b>' + (x.k === 'argent' ? 'Argent reçu · ' + a.fmt(x.amount) + ' F' : 'Facture demandée') + '</b><div class="small muted">' + esc(c.name || '') + ' · ' + esc(x.byName || '') + ' · ' + esc(when(x.at)) + '</div>' + (x.text ? '<div class="small ellipsis">' + esc(x.text) + '</div>' : '') + '</div><span class="badge ' + st[1] + '">' + st[0] + '</span></button>';
+      return '<button class="item tv-row" data-a="' + x.id + '"><div class="grow"><b>' + (x.vers ? 'Versement · ' + a.fmt(x.amount) + ' F' : x.k === 'argent' ? 'Argent reçu · ' + a.fmt(x.amount) + ' F' : 'Facture demandée') + '</b><div class="small muted">' + esc(c.name || '') + ' · ' + esc(x.byName || '') + ' · ' + esc(when(x.at)) + '</div>' + (x.text ? '<div class="small ellipsis">' + esc(x.text) + '</div>' : '') + '</div><span class="badge ' + st[1] + '">' + st[0] + '</span></button>';
     };
     var draw = function () {
       var el = B(); if (!el) return;
@@ -238,11 +295,12 @@
       var s = e.target.closest('[data-s]'); if (s && sales) { var v = sales.filter(function (y) { return y.id === s.dataset.s; })[0]; if (v) saleSheet(v); return; }
       if (e.target.closest('#exMoney')) moneySheet(null);
       if (e.target.closest('#exInvoice')) invoiceSheet();
+      if (e.target.closest('#exVers')) versSheet();
     });
   };
   /* Alerte du tableau de bord pour le gérant : demandes à traiter. */
   function alert() {
-    return A().db.collection('echanges').where('status', '==', 'ouvert').get().then(function (qs) { var L = []; qs.forEach(function (d) { var x = d.data(); x.id = d.id; if (x.k === 'argent' || x.k === 'facture') L.push(x); }); return L.map(function (x) { return { k: 'ech', t: ms(x.at), title: (x.k === 'argent' ? 'Argent reçu : ' + A().fmt(x.amount) + ' F' : 'Facture demandée') + ' · ' + ((x.client || {}).name || ''), sub: 'par ' + (x.byName || ''), href: '#/echanges' }; }); }).catch(function () { return []; });
+    return A().db.collection('echanges').where('status', '==', 'ouvert').get().then(function (qs) { var L = []; qs.forEach(function (d) { var x = d.data(); x.id = d.id; if (x.k === 'argent' || x.k === 'facture') L.push(x); }); return L.map(function (x) { return { k: 'ech', t: ms(x.at), title: (x.vers ? 'Versement à confirmer : ' + A().fmt(x.amount) + ' F' : x.k === 'argent' ? 'Argent reçu : ' + A().fmt(x.amount) + ' F' : 'Facture demandée') + ' · ' + ((x.client || {}).name || ''), sub: 'par ' + (x.byName || ''), href: '#/echanges' }; }); }).catch(function () { return []; });
   }
   window.SU_ECH = { watch: watch, invoiceDone: invoiceDone, alert: alert, paintCount: paintCount };
 })();
