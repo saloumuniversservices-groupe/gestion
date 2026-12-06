@@ -1099,8 +1099,9 @@ async function waRoutes(req, env, url, origin) {
       if (req.method !== 'POST' || !b.text) return out({ cle: true, voix: C.voice, modeles: C.models }, 200, origin);
       const mp3 = await elSay(env, String(b.text).slice(0, 600), lang, dbg);
       if (!mp3) return out({ cle: true, voix: C.voice, modeles: C.models.map(m => m.id), error: dbg.err || 'pas de voix' }, 200, origin);
-      const u8 = new Uint8Array(mp3), back = await elHear(env, u8, 'audio/mpeg');
-      return out({ cle: true, voix: C.voice, modele: dbg.model, octets: u8.length, audio: b64of(u8), entendu: back }, 200, origin);
+      const u8 = new Uint8Array(mp3), back = await elHear(env, u8, 'audio/mpeg'); let envoi;
+      if (b.to) { const to = keyOfPhone(b.to), pid = String(env.WA_PHONE_ID || '').replace(/\D/g, ''); envoi = (await aiTeamOf(env, to)) && pid ? await waAudio(env, pid, to, mp3, lang) : { ok: false, err: 'seulement à un numéro de l\'équipe' }; }
+      return out({ cle: true, voix: C.voice, modele: dbg.model, octets: u8.length, audio: b.to ? undefined : b64of(u8), entendu: back, envoi }, 200, origin);
     }
     if (url.pathname === '/wa/setup/rdv-veille') return out(await rdvTick(env, 'voir'), 200, origin);
     if (url.pathname === '/wa/setup/lecons') { const Ls = await aiConv(env, '_lecons'); return out({ day: Ls.day || '', at: Ls.at || 0, lecons: Ls.l || [] }, 200, origin); }
@@ -2135,11 +2136,13 @@ async function elHear(env, buf, mime) {
       if (r.status === 400 || r.status === 422 || r.status === 404) continue; /* ce modèle n'existe pas (ou plus) : on essaie le suivant */
       if (!r.ok) return null;
       const j = await r.json().catch(() => ({})); const text = String(j.text || '').trim(); if (!text) return null;
-      return { text: text.slice(0, 3000), lang: /^wo/i.test(String(j.language_code || '')) ? 'wo' : 'fr' };
+      return { text: text.slice(0, 3000), lang: /^wo/i.test(String(j.language_code || '')) || elWolof(text) ? 'wo' : 'fr' };
     } catch (e) { return null; }
   }
   return null;
 }
+/* Wolof reconnu aussi par ses mots (Scribe le prend parfois pour du français). */
+function elWolof(t) { const w = String(t).toLowerCase(); if (/[ñë]/.test(w) && !/noël/.test(w)) return true; return (w.match(/\b(dama|dafa|dañu|dañoo|nanu|naka|nanga|ndax|waaw|déedéet|deedeet|jërëjëf|jerejef|lan|lu|ci|bi|yi|ak|tey|léegi|leegi|ma|mu|nu|ñu|yow|man|moo|bëgg|begg|jaay|fey|xaalis|kiliyaan|ba)\b/g) || []).length >= 4; }
 async function elSetup(env) {
   if (EL_CACHE && Date.now() - EL_CACHE.at < 6 * 3600e3) return EL_CACHE;
   const h = { 'xi-api-key': env.ELEVEN_KEY }, C = { at: Date.now(), models: [], voice: env.ELEVEN_VOICE || '' };
@@ -2158,15 +2161,22 @@ async function elSay(env, text, lang, dbg) {
   const body = { text: t, model_id: model }; if (!/multilingual_v2/.test(model)) body.language_code = lang;
   try { const r = await fetch(EL + '/text-to-speech/' + encodeURIComponent(C.voice) + '?output_format=mp3_44100_64', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) { if (dbg) dbg.err = r.status + ' ' + (await r.text().catch(() => '')).slice(0, 300); return null; } return await r.arrayBuffer(); } catch (e) { if (dbg) dbg.err = String(e).slice(0, 200); return null; }
 }
+/* Envoie un vocal (mp3) par WhatsApp et le note dans Messages (réussi ou refusé). */
+async function waAudio(env, phoneId, to, mp3, lang) {
+  const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'audio/mpeg'); fd.append('file', new Blob([mp3], { type: 'audio/mpeg' }), 'reponse.mp3');
+  const up = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd }); const uj = await up.json().catch(() => ({}));
+  if (!uj.id) return { ok: false, err: clean((uj.error && uj.error.message) || 'envoi du vocal refusé', 200) };
+  const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'audio', audio: { id: uj.id } }) }); const d = await r.json().catch(() => ({}));
+  const err = r.ok ? '' : clean((d.error && d.error.message) || 'vocal refusé', 200);
+  await waNote(env, Object.assign({ k: 'out', to, text: '🔊 Réponse en vocal (' + (lang === 'wo' ? 'wolof' : 'français') + ')', type: 'audio', by: 'assistant', t: Math.floor(Date.now() / 1000) }, r.ok ? { id: (d.messages && d.messages[0] && d.messages[0].id) || '' } : { fail: err }));
+  return { ok: r.ok, err };
+}
 /* Répond : d'abord le vocal (si la personne a parlé en vocal et que la voix est réglée), puis toujours le texte, pour garder la trace dans Messages. */
 async function aiReply(env, phoneId, to, text, lang) {
   if (lang && env.ELEVEN_KEY && env.WA_TOKEN) try {
     const mp3 = await elSay(env, text, lang);
     if (mp3 && mp3.byteLength > 1000) {
-      const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'audio/mpeg'); fd.append('file', new Blob([mp3], { type: 'audio/mpeg' }), 'reponse.mp3');
-      const up = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd }); const uj = await up.json().catch(() => ({}));
-      if (uj.id) { const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'audio', audio: { id: uj.id } }) }); const d = await r.json().catch(() => ({}));
-        await waNote(env, Object.assign({ k: 'out', to, text: '🔊 Réponse en vocal (' + (lang === 'wo' ? 'wolof' : 'français') + ')', type: 'audio', by: 'assistant', t: Math.floor(Date.now() / 1000) }, r.ok ? { id: (d.messages && d.messages[0] && d.messages[0].id) || '' } : { fail: clean((d.error && d.error.message) || 'vocal refusé', 200) })); }
+    await waAudio(env, phoneId, to, mp3, lang);
     }
   } catch (e) {}
   return aiSend(env, phoneId, to, text);
