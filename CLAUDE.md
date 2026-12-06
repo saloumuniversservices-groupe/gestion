@@ -121,6 +121,10 @@ Un commit = une version.
   (première et dernière heure d'utilisation) et sa position **seulement s'il l'a acceptée** et quand le logiciel est ouvert ; collection `presence`.
   Ne sont jamais suivis : le gérant, les propriétaires, les chefs d'entreprise (`direction`) et les responsables agro.
   Le gérant voit le suivi dans le lieu d'activité de chacun : `#/suivi/atelier`, `/livraisons`, `/ventes`, `/stock`, `/argent`.
+- **Lecture + Agro** (demande du propriétaire, 06/12/2026, son compte mbow72816@gmail.com, « Responsable agro et technique ») : fiche `staff` avec
+  `role: 'direction'`, `perms: ['lecture', 'agro']` et `title`. Il voit tout le logiciel comme le gérant (`S.ro`, `S.owner`) sans rien changer,
+  sauf l'agro (`S.agroRw`, liste `AGRO_W` dans `app.js` : ventes, récoltes, pertes, stock, produits, clients, commandes). Les règles Firestore le permettent
+  déjà (`hasRole(['agro'])` lit les cases du chef d'entreprise). Le titre de la fiche (`title`) s'affiche comme rôle (`roleLabel()`).
 - `js/verrou.js` : verrouillage de l'écran sur ordinateur après 30 minutes sans activité (sur téléphone, c'est le verrouillage du téléphone qui protège).
   Déverrouillage (demande du propriétaire, 05/12/2026) : avec l'appareil (empreinte, visage, code de l'appareil) ; ou, pour les personnes qui entrent
   avec leur numéro, un code secret d'au moins 8 caractères (lettres et chiffres) dont seule l'empreinte est gardée dans Firebase (collection `locks`) ;

@@ -118,7 +118,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '561'; window.SU_V = APP_V;
+  var APP_V = '562'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -205,12 +205,15 @@
      Seuls les échanges avec le gérant et le journal de connexion s'écrivent. La base refuse aussi le reste. */
   (function () {
     var F = firebase.firestore, OK = { echanges: 1, journal: 1 };
-    var ro = function () { return !!(window.SU && window.SU.S && window.SU.S.ro); };
+    /* « Lecture + Agro » (demande du propriétaire, 06/12/2026, pour son compte mbow72816@gmail.com) : tout voir, et tout faire côté agro.
+       Seules les écritures de l'agro passent (ventes, récoltes, pertes, stock, clients, commandes agro) ; la base refuse le reste. */
+    var AGRO_W = { stockMoves: 1, products: 1, sales: 1, clients: 1, counters: 1, orders: 1 };
+    var ro = function (ref) { var S2 = window.SU && window.SU.S; if (!S2 || !S2.ro) return false; return !(S2.agroRw && (!ref || AGRO_W[top(ref)])); };
     var no = function () { try { window.SU.toast('Lecture seule : demandez à Mandiaye de le faire'); } catch (e) {} var e = new Error('lecture seule'); e.code = 'lecture-seule'; return Promise.reject(e); };
     var top = function (ref) { var p = String(ref.path || ''); return p.split('/')[0]; };
     var self = function (ref) { return top(ref) === 'staff' && window.SU && ref.id === window.SU.S.email; };
-    ['set', 'update', 'delete'].forEach(function (m) { var f = F.DocumentReference.prototype[m]; F.DocumentReference.prototype[m] = function () { if (ro() && !OK[top(this)] && !self(this)) return no(); return f.apply(this, arguments); }; });
-    var add = F.CollectionReference.prototype.add; F.CollectionReference.prototype.add = function () { if (ro() && !OK[top(this)]) return no(); return add.apply(this, arguments); };
+    ['set', 'update', 'delete'].forEach(function (m) { var f = F.DocumentReference.prototype[m]; F.DocumentReference.prototype[m] = function () { if (ro(this) && !OK[top(this)] && !self(this)) return no(); return f.apply(this, arguments); }; });
+    var add = F.CollectionReference.prototype.add; F.CollectionReference.prototype.add = function () { if (ro(this) && !OK[top(this)]) return no(); return add.apply(this, arguments); };
     var cm = F.WriteBatch.prototype.commit; F.WriteBatch.prototype.commit = function () { if (ro()) return no(); return cm.apply(this, arguments); };
     var rt = F.Firestore.prototype.runTransaction; F.Firestore.prototype.runTransaction = function () { if (ro()) return no(); return rt.apply(this, arguments); };
   })();
@@ -293,7 +296,7 @@
     return S.staff.role === 'direction' && (S.staff.perms || []).some(function (p) { return list.indexOf(p) >= 0; });
   }
   function hasPerm(p) { return S.owner || (S.staff && S.staff.role === 'direction' && (S.staff.perms || []).indexOf(p) >= 0); }
-  function roleLabel() { return S.owner ? (OWNERS[S.email] ? OWNERS[S.email].title : 'Chef d\'entreprise') : (ROLES[S.staff && S.staff.role] || {}).label || ''; }
+  function roleLabel() { if (S.staff && S.staff.title && !OWNERS[S.email]) return S.staff.title; return S.owner ? (OWNERS[S.email] ? OWNERS[S.email].title : 'Chef d\'entreprise') : (ROLES[S.staff && S.staff.role] || {}).label || ''; }
   function clearSubs() { S.unsub.forEach(function (u) { try { u(); } catch (e) {} }); S.unsub = []; }
 
   // ---------- Connexion ----------
@@ -375,6 +378,7 @@
       /* Chef d'entreprise (ex. le grand frère) : mêmes droits que le gérant, sauf l'équipe et les paramètres. */
       S.ro = d.role === 'direction' && (d.perms || []).indexOf('lecture') >= 0;
       S.owner = (d.role === 'direction' && (d.perms || []).indexOf('patron') >= 0) || S.ro; /* lecture seule : voit tout comme le gérant */
+      S.agroRw = S.ro && (d.perms || []).indexOf('agro') >= 0; /* lecture + agro : tout voir, tout faire côté agro */
       document.body.classList.toggle('su-ro', S.ro);
       if (first) { first = false; firstLogin(); startApp(); }
       else if (!wasNull) route();
@@ -1361,9 +1365,9 @@
     ['atelier', 'Atelier', 'Réparations, rendez-vous, confier une voiture à un ouvrier'], ['magasinier', 'Stock', 'Entrées et sorties de stock'], ['agro', 'Boutique Agro', 'Ventes et commandes Agro'],
     ['factures', 'Modifier les factures', 'Changer le client, les articles, les prix, la date, la société et les paiements d\'une facture (ancienne ou nouvelle)'],
     ['patron', 'Tout, comme le gérant', 'Tout voir et tout modifier (prix, produits, annulations), sauf l\'équipe et les paramètres'],
-    ['lecture', 'Lecture seule (tout voir)', 'Voit tout le logiciel mais ne change rien. Discute avec le gérant, signale l\'argent reçu, demande des factures. Cochez aussi « Contact avec les clients » pour qu\'il parle aux clients']];
+    ['lecture', 'Lecture seule (tout voir)', 'Voit tout le logiciel mais ne change rien. Discute avec le gérant, signale l\'argent reçu, demande des factures. Cochez aussi « Contact avec les clients » pour qu\'il parle aux clients, et « Boutique Agro » pour qu\'il fasse tout l\'agro']];
   function permBox(cur) { cur = cur || []; return '<div class="field" id="pBox"><span>Ce qu\'il peut voir et faire (vous choisissez)</span><div class="roles">' + PERMS.map(function (p) { return '<label class="choice"><input type="checkbox" name="perm" value="' + p[0] + '"' + (cur.indexOf(p[0]) >= 0 ? ' checked' : '') + '><span><b style="font-size:14px">' + esc(p[1]) + '</b><br><span class="small muted">' + esc(p[2]) + '</span></span></label>'; }).join('') + '</div></div>'; }
-  function permRead(el) { var l = [].map.call(el.querySelectorAll('input[name=perm]:checked'), function (i) { return i.value; }); if (l.indexOf('lecture') >= 0) return ['lecture']; if (l.indexOf('chiffres') >= 0 && l.indexOf('comptable') < 0) l.push('comptable'); return l; }
+  function permRead(el) { var l = [].map.call(el.querySelectorAll('input[name=perm]:checked'), function (i) { return i.value; }); if (l.indexOf('lecture') >= 0) return ['lecture'].concat(l.indexOf('agro') >= 0 ? ['agro'] : []); /* lecture seule, avec ou sans tout l'agro */ if (l.indexOf('chiffres') >= 0 && l.indexOf('comptable') < 0) l.push('comptable'); return l; }
   function permToggle(el) { var b = el.querySelector('#pBox'), f = function () { b.hidden = ((el.querySelector('input[name=role]:checked') || {}).value !== 'direction'); }; el.querySelectorAll('input[name=role]').forEach(function (i) { i.addEventListener('change', f); }); f(); }
   function roleChoices(cur) {
     return Object.keys(ROLES).map(function (k) {
