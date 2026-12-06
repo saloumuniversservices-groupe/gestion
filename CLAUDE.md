@@ -51,6 +51,9 @@
   **noter une récolte** (`bossOrder()` prépare, `aiTaskDo()` écrit, kinds `paie`, `depense`, `rdv`, `vehoff`, `recolte`, tout noté au journal). Un ordre
   reçu en message vocal doit être réécrit. `BOSS_MAP` donne à l'assistant la carte du logiciel avec les mots exacts des touches : toute nouvelle touche
   ou page importante s'y ajoute. Une nouvelle action se fait toujours en deux temps (préparer, puis « oui »).
+  Aiguillage (`aiBossIn()`) : seuls « oui », « non », « N correction » et un long message transmis (client, fournisseur, photo) restent directs ;
+  tout autre ordre ou question va à l'agent (il cherchait trop peu et répondait « je ne trouve pas »). `aiWriteTo()` cherche comme `chercher_client`
+  (nom approchant, plaque) et accepte plusieurs numéros. Un seul modèle : **Opus** (`AI_SMALL = AI_MODEL`, Haiku retiré le 06/12/2026).
 - **Messages WhatsApp : un seul mode d'utilisation, celui du téléphone** (demande du propriétaire, 05/12/2026), dans `js/wamsg.js` :
   une seule colonne (la liste, puis la discussion qui glisse), en-têtes fins, loupe, menu ⋮, PDF qui s'ouvre à l'intérieur.
   Sur téléphone il prend tout l'écran. Sur grand écran (1100 px et plus) c'est une colonne étroite à droite (`#waDockBox`, hors de la page) :
