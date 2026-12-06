@@ -1877,7 +1877,7 @@ async function aiAsk(env, sys, user, again) {
   return { send: o.send !== false && !!rp, reply: rp.slice(0, 3500), ack: !!o.reconnait, devis: !!o.devis, rdv: String(o.rdv_choisi || '').slice(0, 16), rdvMotif: String(o.rdv_motif || '').slice(0, 120), doc: String(o.document || '').slice(0, 10), mood: String(o.mood || '').slice(0, 20), handoff: !!o.handoff, urgent: !!o.urgent, cancel: !!o.cancel, summary: String(o.summary || o.reason || '').slice(0, 300), suggest: String(o.suggest || '').slice(0, 600) };
 }
 /* Ce que le modèle écrit parfois pour lui-même (réflexion, balises) ne part jamais chez un client ni chez Mandiaye. */
-function aiClean(t) { return String(t || '').replace(/<?(?:antml:)?thinking>[\s\S]*?<\/(?:antml:)?thinking>/g, '').replace(/^.*(?:antml:|reasoning_effort|<\/?thinking>).*$/gm, '').replace(/\n{3,}/g, '\n\n').trim(); }
+function aiClean(t) { return String(t || '').replace(/<?(?:antml:)?thinking>[\s\S]*?<\/(?:antml:)?thinking>/g, '').replace(/^.*(?:antml:|reasoning_effort|<\/?thinking>).*$/gm, '').replace(/<\/?[a-z_]+>/g, '') /* balises parasites (ex. voice_note) : on garde le texte, sans les balises */.replace(/\n{3,}/g, '\n\n').trim(); }
 async function aiSend(env, phoneId, to, text) {
   text = aiClean(text);
   const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
