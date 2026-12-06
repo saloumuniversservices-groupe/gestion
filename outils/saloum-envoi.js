@@ -2122,8 +2122,10 @@ async function aiFetchMedia(env, id) {
   return { buf: new Uint8Array(await b.arrayBuffer()), mime: String(j.mime_type || '').split(';')[0] };
 }
 function b64of(buf) { let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000)); return btoa(s); }
+/* Ce qu'on donne à l'assistant quand un vocal est mal entendu (bruit, voix pas claire) : les deux écoutes, et la consigne de retrouver le sens. */
+const HEAR_NOTE = alt => '\n[Le même vocal entendu une 2e fois, dans l\'autre langue : « ' + alt + ' »]\n[CONSIGNE : les transcriptions d\'un vocal font des erreurs (bruit, voix pas claire, wolof et français mélangés). Compare les deux écoutes et retrouve ce que la personne a voulu dire, d\'après le son des mots et ce qu\'on sait du logiciel (noms des clients, produits, Mandiaye, Cheikh, Saloum Agro, Ngayen Daour…). Ne dis pas « je n\'ai pas compris » si un sens est probable : réponds à ce sens. Si deux sens sont possibles, dis en une phrase ce que tu as compris et demande juste « c\'est bien ça ? ».]';
 /* Réponse à un vocal : parler comme une vraie personne au téléphone (demande du propriétaire, 06/12/2026 : « plus naturelle »). */
-const VOICE_NOTE = ' — TA RÉPONSE SERA ÉCOUTÉE EN VOCAL : parle comme une vraie personne de l\'équipe au téléphone, chaleureuse et détendue. Réponds dans sa langue : en wolof, le wolof de tous les jours à Dakar (avec les mots français que les gens disent vraiment : facture, dépense, stock, client…), jamais un wolof de livre ; en français, un français simple et parlé. Phrases courtes, comme à l\'oral. Pas de liste, pas de titres, pas de tirets, pas de deux-points, pas d\'émojis : relie les idées par « et », « puis », « donc ». Va droit à l\'essentiel (3 à 5 phrases) ; pour beaucoup de chiffres, dis le total et les deux ou trois plus importants, et propose d\'envoyer le détail par écrit. Ne répète pas sa question. Ne commence pas toujours par la même formule.';
+const VOICE_NOTE = ' — TA RÉPONSE SERA ÉCOUTÉE EN VOCAL : parle comme une vraie personne de l\'équipe au téléphone, chaleureuse et détendue. Réponds dans sa langue : en wolof, le wolof de tous les jours à Dakar (avec les mots français que les gens disent vraiment : facture, dépense, stock, client…), jamais un wolof de livre ; en français, un français simple et parlé. Phrases courtes, comme à l\'oral. Pas de liste, pas de titres, pas de tirets, pas de deux-points, pas d\'émojis : relie les idées par « et », « puis », « donc ». Va droit à l\'essentiel (3 à 5 phrases) ; pour beaucoup de chiffres, dis le total et les deux ou trois plus importants, et propose d\'envoyer le détail par écrit. Ne répète pas sa question. Ne commence pas toujours par la même formule. La voix lit exactement ce que tu écris : en wolof, écris avec l\'orthographe officielle (ë, é, à, ñ, ŋ, x, voyelles et consonnes doubles : « jàmm », « xaalis », « ñetti », « dëkk ») pour que chaque mot soit bien prononcé ; écris les noms comme ils se disent (Mandiaye, Cheikh, Ngayen Daour, Saloum).';
 /* ===== La voix de l'assistant (demande du propriétaire, 06/12/2026) : il écoute et répond en vocal, en wolof et en français =====
    Oreille : ElevenLabs Scribe (le meilleur en wolof), sinon Whisper. Bouche : ElevenLabs (modèle qui parle la langue du vocal reçu).
    Tout marche seulement si le secret ELEVEN_KEY est mis dans Cloudflare ; sans lui, rien ne change (texte seulement).
@@ -2143,7 +2145,10 @@ async function elHear(env, buf, mime) {
     try {
       let R = await run(model); if (R === 'suivant') continue; if (!R || !R.text) return null;
       if (/[\u0600-\u06FF]/.test(R.text) || /^ar/i.test(R.code)) for (const c of ['wol', 'wo']) { const W = await run(model, c); if (W && W !== 'suivant' && W.text && !/[\u0600-\u06FF]/.test(W.text)) { R = { text: W.text, code: 'wol' }; break; } }
-      return { text: R.text.slice(0, 3000), lang: /^wo/i.test(R.code) || elWolof(R.text) ? 'wo' : 'fr' };
+      const lang = /^wo/i.test(R.code) || elWolof(R.text) ? 'wo' : 'fr'; let alt = '';
+      /* Deuxième écoute dans l'autre langue (wolof ↔ français) : avec du bruit ou une voix pas claire, l'assistant compare les deux et retrouve le sens. */
+      try { const A = await run(model, lang === 'wo' ? 'fra' : 'wol'); if (A && A !== 'suivant' && A.text && !/[\u0600-\u06FF]/.test(A.text) && A.text.toLowerCase() !== R.text.toLowerCase()) alt = A.text.slice(0, 1500); } catch (e) {}
+      return { text: R.text.slice(0, 3000), lang, alt };
     } catch (e) { return null; }
   }
   return null;
@@ -2218,7 +2223,7 @@ async function aiMedia(env, m) {
   const mime = (m.mime || f.mime || '').split(';')[0];
   if (/^image\/(jpeg|png|webp|gif)$/.test(mime) && f.buf.length <= 3.5e6) { out.kind = 'photo'; out.blocks.push({ type: 'image', source: { type: 'base64', media_type: mime, data: b64of(f.buf) } }); }
   else if (mime === 'application/pdf' && f.buf.length <= 4.5e6) { out.kind = 'pdf'; out.blocks.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64of(f.buf) } }); }
-  else if (/^audio\//.test(mime) && f.buf.length <= 20e6) { out.kind = 'vocal'; const E = await elHear(env, f.buf, mime); if (E) { out.heard = E.text; out.lang = E.lang; } else { out.heard = await aiHear(env, f.buf); out.lang = 'fr'; } }
+  else if (/^audio\//.test(mime) && f.buf.length <= 20e6) { out.kind = 'vocal'; const E = await elHear(env, f.buf, mime); if (E) { out.heard = E.text; out.lang = E.lang; out.alt = E.alt || ''; } else { out.heard = await aiHear(env, f.buf); out.lang = 'fr'; } }
   return out;
 }
 /* ---------- Fournisseurs (Chine et ailleurs) : l'assistant est l'interprète de Mandiaye. Il traduit, résume, prépare la réponse ; rien ne part sans le « OK » de Mandiaye. ---------- */
@@ -3025,7 +3030,7 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   const who = await teamWho(env, TM); if (!who) return; /* pas de compte actif dans le logiciel : Mandiaye répond lui-même */
   const K = 'team-' + n, c = await aiConv(env, K); c.seen = c.seen || []; if (c.seen.indexOf(m.id) >= 0) return; c.seen = c.seen.concat([m.id]).slice(-40);
   const voice = m.type === 'audio'; let txt = String(m.text || '').trim(), lang = null;
-  if (voice) { const BM = await aiMedia(env, m).catch(() => null); lang = BM && BM.lang || 'fr'; if (!BM || !BM.heard) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } txt = BM.heard; await aiSend(env, phoneId, n, '🎤 J\'ai compris : « ' + txt.slice(0, 300) + ' »'); }
+  if (voice) { const BM = await aiMedia(env, m).catch(() => null); lang = BM && BM.lang || 'fr'; if (!BM || !BM.heard) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } txt = BM.heard; await aiSend(env, phoneId, n, '🎤 J\'ai compris : « ' + txt.slice(0, 300) + ' »'); if (BM.alt) txt += HEAR_NOTE(BM.alt); }
   else if (m.media && !txt) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Bien reçu. Pour joindre une facture ou une photo à une dépense ou à un versement, faites-le dans le logiciel (la case « Factures, documents et photos ») ; ici, écrivez-moi ce que vous voulez faire.'); return; }
   if (!txt) { await aiSave(env, K, c); return; }
   c.chat = (c.chat || []).concat([{ r: 'M', text: (voice ? '[vocal] ' : '') + txt.slice(0, 700) }]).slice(-40);
@@ -3205,7 +3210,7 @@ async function aiBossIn(env, m, phoneId, C) {
   const voice = m.type === 'audio'; let BM = null;
   if (m.media) BM = await aiMedia(env, m).catch(() => null);
   if (voice) { if (!BM || !BM.heard) { await aiSend(env, phoneId, C.boss, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } await aiSend(env, phoneId, C.boss, '🎤 J\'ai compris : « ' + BM.heard + ' »'); }
-  const txt = String(voice ? BM.heard : m.text || '').trim(), wait = Object.values(T.l).filter(x => x.status === 'attente').sort((a, b) => a.id - b.id);
+  const txt = String(voice ? BM.heard + (BM.alt ? HEAR_NOTE(BM.alt) : '') : m.text || '').trim(), wait = Object.values(T.l).filter(x => x.status === 'attente').sort((a, b) => a.id - b.id);
   /* La dernière tâche montrée après son message précédent : c'est d'elle qu'il parle s'il dit juste « oui ». */
   const fresh = wait.filter(t => (t.shownAt || 0) > prevIn), focus = T.focus && T.l[T.focus] && T.l[T.focus].status === 'attente' && (T.focusAt || 0) > prevIn && fresh.every(t => t.id === T.focus) ? T.l[T.focus] : null;
   const pick = id => id ? T.l[id] : (wait.length === 1 ? wait[0] : focus);
