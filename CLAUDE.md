@@ -153,6 +153,10 @@ Un commit = une version.
   message à un client, devis, désactiver un véhicule. Chaque ordre est préparé puis fait après **son** « oui » (`teamDo()`, écrit à son nom `by`/`byName`,
   donc dans son compte de versement) ; Mandiaye est prévenu (notification, WhatsApp si sa fenêtre est ouverte) et confirme dans Échanges.
   Essai à blanc : `/wa/setup/boss-essai` avec `team` = numéro.
+- **La voix de l'assistant** (demande du propriétaire, 06/12/2026, relais) : avec le secret `ELEVEN_KEY` (ElevenLabs) dans Cloudflare, l'assistant écoute
+  les vocaux avec Scribe (`elHear()`, meilleur en wolof ; sinon Whisper) et, quand Mandiaye ou un membre de l'équipe parle en vocal, **répond en vocal**
+  dans la même langue (wolof ou français, `elSay()` choisit un modèle ElevenLabs qui parle cette langue), puis le texte en dessous (`aiReply()`).
+  Réglages facultatifs : `ELEVEN_VOICE` (la voix), `ELEVEN_MODEL`. Sans la clé : texte seulement, comme avant. Les ordres en vocal attendent toujours un « oui » écrit.
 - `js/verrou.js` : verrouillage de l'écran sur ordinateur après 30 minutes sans activité (sur téléphone, c'est le verrouillage du téléphone qui protège).
   Déverrouillage (demande du propriétaire, 05/12/2026) : avec l'appareil (empreinte, visage, code de l'appareil) ; ou, pour les personnes qui entrent
   avec leur numéro, un code secret d'au moins 8 caractères (lettres et chiffres) dont seule l'empreinte est gardée dans Firebase (collection `locks`) ;

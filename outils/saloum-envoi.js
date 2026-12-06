@@ -2110,6 +2110,57 @@ async function aiFetchMedia(env, id) {
   return { buf: new Uint8Array(await b.arrayBuffer()), mime: String(j.mime_type || '').split(';')[0] };
 }
 function b64of(buf) { let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000)); return btoa(s); }
+/* ===== La voix de l'assistant (demande du propriétaire, 06/12/2026) : il écoute et répond en vocal, en wolof et en français =====
+   Oreille : ElevenLabs Scribe (le meilleur en wolof), sinon Whisper. Bouche : ElevenLabs (modèle qui parle la langue du vocal reçu).
+   Tout marche seulement si le secret ELEVEN_KEY est mis dans Cloudflare ; sans lui, rien ne change (texte seulement).
+   Réglages facultatifs (secrets ou variables) : ELEVEN_VOICE (la voix choisie), ELEVEN_MODEL (le modèle de voix). */
+const EL = 'https://api.elevenlabs.io/v1';
+let EL_CACHE = null;
+async function elHear(env, buf, mime) {
+  if (!env.ELEVEN_KEY) return null;
+  for (const model of ['scribe_v3', 'scribe_v2', 'scribe_v1']) {
+    try {
+      const fd = new FormData(); fd.append('model_id', model); fd.append('tag_audio_events', 'false'); fd.append('file', new Blob([buf], { type: mime || 'audio/ogg' }), 'vocal.ogg');
+      const r = await fetch(EL + '/speech-to-text', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY }, body: fd });
+      if (r.status === 400 || r.status === 422 || r.status === 404) continue; /* ce modèle n'existe pas (ou plus) : on essaie le suivant */
+      if (!r.ok) return null;
+      const j = await r.json().catch(() => ({})); const text = String(j.text || '').trim(); if (!text) return null;
+      return { text: text.slice(0, 3000), lang: /^wo/i.test(String(j.language_code || '')) ? 'wo' : 'fr' };
+    } catch (e) { return null; }
+  }
+  return null;
+}
+async function elSetup(env) {
+  if (EL_CACHE && Date.now() - EL_CACHE.at < 6 * 3600e3) return EL_CACHE;
+  const h = { 'xi-api-key': env.ELEVEN_KEY }, C = { at: Date.now(), models: [], voice: env.ELEVEN_VOICE || '' };
+  try { const r = await fetch(EL + '/models', { headers: h }); const l = r.ok ? await r.json() : []; C.models = (Array.isArray(l) ? l : []).filter(m => m.can_do_text_to_speech !== false).map(m => ({ id: m.model_id, langs: (m.languages || []).map(x => String(x.language_id || '').toLowerCase()) })); } catch (e) {}
+  if (!C.voice) { try { const r = await fetch(EL + '/voices', { headers: h }); const j = r.ok ? await r.json() : {}; const v = (j.voices || [])[0]; if (v) C.voice = v.voice_id; } catch (e) {} }
+  EL_CACHE = C; return C;
+}
+/* Le texte de la réponse devient un vocal (mp3). null : pas de voix possible (pas de clé, ou aucun modèle ne parle cette langue). */
+async function elSay(env, text, lang) {
+  if (!env.ELEVEN_KEY) return null;
+  const C = await elSetup(env); if (!C.voice) return null;
+  const rank = id => /v4/.test(id) ? 0 : /v3/.test(id) ? 1 : /multilingual/.test(id) ? 2 : 3, speaks = m => !m.langs.length || m.langs.some(x => x === lang || x.startsWith(lang + '-') || (lang === 'wo' && x === 'wol') || (lang === 'fr' && x === 'fra'));
+  const model = env.ELEVEN_MODEL || ((C.models.filter(speaks).sort((a, b) => rank(a.id) - rank(b.id))[0]) || {}).id; if (!model) return null;
+  let t = aiClean(text).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').replace(/https?:\/\/\S+/g, '').replace(/[•*_]/g, ' ').replace(/\s+\n/g, '\n').trim();
+  if (t.length > 1400) { const k = t.slice(0, 1400), cut = Math.max(k.lastIndexOf('. '), k.lastIndexOf('\n')); t = (cut > 600 ? k.slice(0, cut + 1) : k) + ' La suite est écrite juste en dessous.'; }
+  const body = { text: t, model_id: model }; if (!/multilingual_v2/.test(model)) body.language_code = lang;
+  try { const r = await fetch(EL + '/text-to-speech/' + encodeURIComponent(C.voice) + '?output_format=mp3_44100_64', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) return null; return await r.arrayBuffer(); } catch (e) { return null; }
+}
+/* Répond : d'abord le vocal (si la personne a parlé en vocal et que la voix est réglée), puis toujours le texte, pour garder la trace dans Messages. */
+async function aiReply(env, phoneId, to, text, lang) {
+  if (lang && env.ELEVEN_KEY && env.WA_TOKEN) try {
+    const mp3 = await elSay(env, text, lang);
+    if (mp3 && mp3.byteLength > 1000) {
+      const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'audio/mpeg'); fd.append('file', new Blob([mp3], { type: 'audio/mpeg' }), 'reponse.mp3');
+      const up = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd }); const uj = await up.json().catch(() => ({}));
+      if (uj.id) { const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'audio', audio: { id: uj.id } }) }); const d = await r.json().catch(() => ({}));
+        await waNote(env, Object.assign({ k: 'out', to, text: '🔊 Réponse en vocal (' + (lang === 'wo' ? 'wolof' : 'français') + ')', type: 'audio', by: 'assistant', t: Math.floor(Date.now() / 1000) }, r.ok ? { id: (d.messages && d.messages[0] && d.messages[0].id) || '' } : { fail: clean((d.error && d.error.message) || 'vocal refusé', 200) })); }
+    }
+  } catch (e) {}
+  return aiSend(env, phoneId, to, text);
+}
 async function aiHear(env, buf) {
   if (!env.AI) return '';
   try { const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', { audio: b64of(buf) }); if (r && r.text) return String(r.text).trim().slice(0, 3000); } catch (e) {}
@@ -2123,7 +2174,7 @@ async function aiMedia(env, m) {
   const mime = (m.mime || f.mime || '').split(';')[0];
   if (/^image\/(jpeg|png|webp|gif)$/.test(mime) && f.buf.length <= 3.5e6) { out.kind = 'photo'; out.blocks.push({ type: 'image', source: { type: 'base64', media_type: mime, data: b64of(f.buf) } }); }
   else if (mime === 'application/pdf' && f.buf.length <= 4.5e6) { out.kind = 'pdf'; out.blocks.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64of(f.buf) } }); }
-  else if (/^audio\//.test(mime) && f.buf.length <= 20e6) { out.kind = 'vocal'; out.heard = await aiHear(env, f.buf); }
+  else if (/^audio\//.test(mime) && f.buf.length <= 20e6) { out.kind = 'vocal'; const E = await elHear(env, f.buf, mime); if (E) { out.heard = E.text; out.lang = E.lang; } else { out.heard = await aiHear(env, f.buf); out.lang = 'fr'; } }
   return out;
 }
 /* ---------- Fournisseurs (Chine et ailleurs) : l'assistant est l'interprète de Mandiaye. Il traduit, résume, prépare la réponse ; rien ne part sans le « OK » de Mandiaye. ---------- */
@@ -2929,8 +2980,8 @@ async function teamWho(env, TM) {
 async function aiTeamIn(env, m, phoneId, C, n, TM) {
   const who = await teamWho(env, TM); if (!who) return; /* pas de compte actif dans le logiciel : Mandiaye répond lui-même */
   const K = 'team-' + n, c = await aiConv(env, K); c.seen = c.seen || []; if (c.seen.indexOf(m.id) >= 0) return; c.seen = c.seen.concat([m.id]).slice(-40);
-  const voice = m.type === 'audio'; let txt = String(m.text || '').trim();
-  if (voice) { const BM = await aiMedia(env, m).catch(() => null); if (!BM || !BM.heard) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } txt = BM.heard; await aiSend(env, phoneId, n, '🎤 J\'ai compris : « ' + txt.slice(0, 300) + ' »'); }
+  const voice = m.type === 'audio'; let txt = String(m.text || '').trim(), lang = null;
+  if (voice) { const BM = await aiMedia(env, m).catch(() => null); lang = BM && BM.lang || 'fr'; if (!BM || !BM.heard) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } txt = BM.heard; await aiSend(env, phoneId, n, '🎤 J\'ai compris : « ' + txt.slice(0, 300) + ' »'); }
   else if (m.media && !txt) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Bien reçu. Pour joindre une facture ou une photo à une dépense ou à un versement, faites-le dans le logiciel (la case « Factures, documents et photos ») ; ici, écrivez-moi ce que vous voulez faire.'); return; }
   if (!txt) { await aiSave(env, K, c); return; }
   c.chat = (c.chat || []).concat([{ r: 'M', text: (voice ? '[vocal] ' : '') + txt.slice(0, 700) }]).slice(-40);
@@ -2944,7 +2995,7 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
     if (!said) said = 'Je n\'ai pas réussi à chercher dans le logiciel pour le moment. Redites-le-moi dans un instant, s\'il vous plaît.';
     if (who.pend) { c.pend = Object.assign(who.pend, { at: Date.now() }); said += '\n\nÀ faire :\n' + who.pend.preview + '\n\nRépondez « oui » pour le faire, ou « non » pour laisser tomber.'; }
   }
-  await aiSend(env, phoneId, n, said); c.chat = c.chat.concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40);
+  await aiReply(env, phoneId, n, said, lang); c.chat = c.chat.concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40);
   await aiSave(env, K, c);
 }
 async function aiBossAgent(env, C, txt, wait, voice, chat, dry, who) {
@@ -3082,7 +3133,7 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry, who) {
     'ANNULER, REFAIRE, CHANGER D\'AVIS. Suis toujours sa dernière décision. S\'il a annulé une tâche puis la redemande, utilise refaire_tache (regarde DERNIÈRES TÂCHES). S\'il veut défaire une chose déjà faite (un paiement, une dépense…), rien ne s\'efface dans le logiciel : explique-lui la touche qui l\'annule, ou prépare l\'opération inverse s\'il le demande.\n' +
     'FORME. WhatsApp : phrases courtes, retours à la ligne, pas de titres ni de tableaux, aucun astérisque ni autre signe de mise en forme. Pour une liste, une ligne par élément. C\'est un échange interne à l\'équipe : de temps en temps, sans excès, une courte bénédiction est bienvenue (« Que Dieu facilite », « Inch\'Allah »).';
   const user = 'Nous sommes le ' + aiDay(now.getTime()) + ' ' + now.getUTCFullYear() + ', il est ' + String(now.getUTCHours()).padStart(2, '0') + ' h ' + String(now.getUTCMinutes()).padStart(2, '0') + ' à Dakar (aujourd\'hui = ' + now.toISOString().slice(0, 10) + ' ; hier = ' + new Date(now.getTime() - 864e5).toISOString().slice(0, 10) + ', ' + aiDay(now.getTime() - 864e5) + ').\n' +
-    'Tâches qui attendent déjà son « oui » : ' + tl + '.' + (hist ? '\n\nDISCUSSION RÉCENTE :\n' + hist : '') + '\n\nNOUVEAU MESSAGE DE MANDIAYE' + (voice ? ' (message vocal, transcription automatique : elle peut contenir des erreurs)' : '') + ' : ' + txt;
+    'Tâches qui attendent déjà son « oui » : ' + tl + '.' + (hist ? '\n\nDISCUSSION RÉCENTE :\n' + hist : '') + '\n\nNOUVEAU MESSAGE DE MANDIAYE' + (voice ? ' (message vocal, transcription automatique : elle peut contenir des erreurs ; réponds dans la même langue que lui, wolof ou français, avec des phrases simples et naturelles faites pour être écoutées : ta réponse lui sera aussi envoyée en vocal)' : '') + ' : ' + txt;
   /* Le gros texte qui ne change pas (consignes + guide) est mis de côté chez Claude (cache) : il coûte dix fois moins à chaque message. */
   const [GUIDE, MEM, TT] = await Promise.all([bossGuide(env).catch(() => ''), aiConv(env, '_memoire'), aiTasks(env).catch(() => ({ l: {} }))]);
   const last = Object.values(TT.l || {}).sort((a, b) => b.id - a.id).slice(0, 15).map(t => '[' + t.id + '] ' + ({ attente: 'attend', faite: 'faite', annulee: 'annulée' }[t.status] || t.status) + ' · ' + aiTaskName(t) + ' — ' + String(t.preview || '').replace(/\s+/g, ' ').slice(0, 140)).join('\n');
@@ -3149,7 +3200,7 @@ async function aiBossIn(env, m, phoneId, C) {
       T = await aiTasks(env);
       /* S'il n'a pas pu chercher, il le dit : jamais une réponse écrite sans les données. */
       if (!said) said = 'Je n\'ai pas réussi à chercher dans le logiciel pour le moment. Redites-le-moi dans un instant, s\'il vous plaît.';
-      await aiSend(env, phoneId, C.boss, said); T.chat = (T.chat || []).concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40);
+      await aiReply(env, phoneId, C.boss, said, voice && BM ? BM.lang : null); T.chat = (T.chat || []).concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40);
       /* Ce qu'il vient de faire préparer lui est montré juste après la réponse : un « oui » suffit pour l'envoyer. */
       for (const t of Object.values(T.l).sort((a, b) => a.id - b.id)) { if (t.id > seq0 && t.status === 'attente' && !t.shown && await aiSend(env, phoneId, C.boss, aiTaskText(t))) { t.shown = true; t.later = false; T.focus = t.id; T.focusAt = t.shownAt = Date.now(); } }
     } else if (I.action === 'valider') {
@@ -3188,7 +3239,7 @@ async function aiBossIn(env, m, phoneId, C) {
   }
   if (ans) T.chat = (T.chat || []).concat([{ r: 'A', text: ans.slice(0, 700) }]).slice(-40);
   await aiSave(env, '_taches', T);
-  if (ans) await aiSend(env, phoneId, C.boss, ans);
+  if (ans) await aiReply(env, phoneId, C.boss, ans, voice && BM ? BM.lang : null);
   if (list) for (const t of wait.slice(0, 5)) { if (t.status === 'attente') await aiSend(env, phoneId, C.boss, aiTaskText(t)); }
   if (wait.length) { wait.forEach(t => { t.shown = true; t.later = false; }); await aiSave(env, '_taches', T); }
 }
