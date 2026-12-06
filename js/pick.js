@@ -10,7 +10,7 @@
   function load() {
     if (CACHE.c && Date.now() - CACHE.t < 120e3) return Promise.resolve(CACHE);
     var db = A().db, all = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
-    return Promise.all([all(db.collection('clients')), all(db.collection('vehicles'))]).then(function (r) { CACHE = { all: r[0], c: r[0].filter(function (c) { return !c.mergedInto; }), v: r[1], t: Date.now() }; return CACHE; });
+    return Promise.all([all(db.collection('clients')), all(db.collection('vehicles'))]).then(function (r) { CACHE = { all: r[0], c: r[0].filter(function (c) { return !c.mergedInto && !c.team; }) /* team : une personne de l'équipe, pas un client */, v: r[1], t: Date.now() }; return CACHE; });
   }
   /* Ce matricule appartient-il à un véhicule désactivé ? (il revient chez nous : on le réactive au nouvel enregistrement) */
   function isOff(p) { var k = plateN(p); return !!k && (CACHE.v || []).some(function (v) { return v.off && plateN(v.plate || v.id) === k; }); }

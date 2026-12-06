@@ -277,10 +277,11 @@
       Object.keys(cl).forEach(function (k) { var m = mainOf(cl, k); (docsOf[m] = docsOf[m] || []).push(cl[k]); });
       /* Le relais note ses rappels au numéro WhatsApp ajouté sur un ancien client : cette fiche sans nom n'est pas un autre client. */
       var stub = {}; Object.keys(cl).forEach(function (k) { var w = /^ancien-/.test(k) ? keyOf(cl[k].waPhone) : ''; if (w && cl[w] && !cl[w].name && !cl[w].lastName) stub[w] = 1; });
-      Object.keys(cl).forEach(function (k) { if (mainOf(cl, k) !== k || stub[k]) return; map[k] = { key: k, name: personOf(cl[k]), phone: cl[k].phone, due: 0, late: 0, n: 0, cars: carsOf(docsOf[k] || [], vehs.filter(function (v) { return v.clientKey && mainOf(cl, v.clientKey) === k; })), raw: (docsOf[k] || []).map(function (c) { return c.name + (c.oldName ? ' ' + c.oldName : ''); }).join(' ') }; });
+      /* team : fiche d'une personne de l'équipe (ex. le responsable agro et technique) : ce n'est pas un client, elle n'est pas dans la liste. */
+      Object.keys(cl).forEach(function (k) { if (mainOf(cl, k) !== k || stub[k] || cl[k].team) return; map[k] = { key: k, name: personOf(cl[k]), phone: cl[k].phone, due: 0, late: 0, n: 0, cars: carsOf(docsOf[k] || [], vehs.filter(function (v) { return v.clientKey && mainOf(cl, v.clientKey) === k; })), raw: (docsOf[k] || []).map(function (c) { return c.name + (c.oldName ? ' ' + c.oldName : ''); }).join(' ') }; });
       debts.sales.forEach(function (s) {
         if (s.status === 'annulee') return;
-        var k = s.clientKey || keyOf(s.client && s.client.phone); if (!k) return; k = mainOf(cl, k);
+        var k = s.clientKey || keyOf(s.client && s.client.phone); if (!k) return; k = mainOf(cl, k); if (cl[k] && cl[k].team && !(s.left > 0)) return;
         var m = map[k] = map[k] || { key: k, name: s.client && s.client.name, phone: s.client && s.client.phone, due: 0, late: 0, n: 0 };
         m.due += s.left; m.n++; if (s.left > 0 && age(s) > 30) m.late += s.left; (m.sd = m.sd || []).push(s.oldAt || s.at || s.day);
         if (s.oldAt) { var t1 = +new Date(s.oldAt); if (t1 && (!fst0[k] || t1 < fst0[k])) fst0[k] = t1; }

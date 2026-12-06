@@ -1901,6 +1901,7 @@ async function aiHandle(env, m, phoneId) {
     const n = keyOfPhone(m.from); if (!/^\d{11,15}$/.test(n)) return;
     C = await aiConf(); if (!C.on) return;
     if (n === C.boss) return await aiBossIn(env, m, phoneId, C);
+    if (await aiIsTeam(env, n)) return;
     { let S = await aiSupplierOf(env, n).catch(() => null);
       /* Numéro étranger inconnu (pas un client) : sûrement un fournisseur ou un contact d'affaires → Mandiaye reçoit la traduction, rien ne part sans lui. */
       if (!S && !n.startsWith('221') && !(await aiIsClient(env, n))) S = { id: '', name: (m.name ? m.name + ' ' : '') + '(+' + n + ', pas encore dans le logiciel)', nums: [n] };
@@ -2135,6 +2136,9 @@ async function aiSupplierNamed(env, name) {
   const nn = aiNorm(name); if (!nn) return null; const l = await aiSuppliers(env);
   return l.find(x => aiNorm(x.name) === nn) || l.find(x => aiNorm(x.name).indexOf(nn) >= 0 || nn.indexOf(aiNorm(x.name)) >= 0) || l.find(x => aiNorm(x.name).split(' ')[0] === nn.split(' ')[0]) || null;
 }
+/* Une personne de l'équipe (fiche client marquée team, ex. le responsable agro et technique) : l'assistant ne lui répond pas comme à un client.
+   Son message reste dans Messages ; Mandiaye répond lui-même (demande du propriétaire, 06/12/2026). */
+async function aiIsTeam(env, n) { try { const r = await fetch(FS + '/clients/' + encodeURIComponent(n) + '?mask.fieldPaths=team', { headers: { Authorization: 'Bearer ' + await saToken(env) } }); if (r.status !== 200) return false; const f = (await r.json()).fields || {}; return !!(f.team && f.team.stringValue); } catch (e) { return false; } }
 async function aiIsClient(env, n) { try { const r = await fetch(FS + '/clients/' + encodeURIComponent(n) + '?mask.fieldPaths=name', { headers: { Authorization: 'Bearer ' + await saToken(env) } }); return r.status === 200; } catch (e) { return true; } }
 async function aiClients(env) {
   const K = await aiConv(env, '_clients'); if (K.at && Date.now() - K.at < 3600e3 && Array.isArray(K.l)) return K.l;
