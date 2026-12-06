@@ -118,7 +118,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '598'; window.SU_V = APP_V;
+  var APP_V = '599'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -260,6 +260,8 @@
   var lastBtn = null, lastBtnT = 0;
   document.addEventListener('click', function (e) {
     var b = e.target && e.target.closest && e.target.closest('button, .btn, [role="button"]'); if (!b) return;
+    /* Une touche-étiquette (« Prendre ou choisir », « Ajouter un PDF ou une photo ») renvoie elle-même l'appui à sa case cachée : ce 2e appui n'est pas un double appui, sinon la photo ne s'ouvre jamais. */
+    if (b.tagName === 'LABEL' && e.target !== b && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
     if (b.disabled) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     var now = Date.now();
     if (b === lastBtn && now - lastBtnT < 900 && !b.classList.contains('chip') && !b.closest('.seg') && !b.matches('[data-m],[data-p],[data-add],[data-inc],[data-dec],.tile-add,.tile,.pk-row,.tv-row') && !/plus|moins|[+−-]$/i.test(b.textContent.trim())) { e.preventDefault(); e.stopImmediatePropagation(); return; }
