@@ -2140,7 +2140,7 @@ async function elHear(env, buf, mime) {
   for (const model of ['scribe_v3', 'scribe_v2', 'scribe_v1']) {
     try {
       let R = await run(model); if (R === 'suivant') continue; if (!R || !R.text) return null;
-      if (/[\u0600-\u06FF]/.test(R.text) || /^ar/i.test(R.code)) { const W = await run(model, 'wol'); if (W && W !== 'suivant' && W.text) R = { text: W.text, code: 'wol' }; }
+      if (/[\u0600-\u06FF]/.test(R.text) || /^ar/i.test(R.code)) for (const c of ['wol', 'wo']) { const W = await run(model, c); if (W && W !== 'suivant' && W.text && !/[\u0600-\u06FF]/.test(W.text)) { R = { text: W.text, code: 'wol' }; break; } }
       return { text: R.text.slice(0, 3000), lang: /^wo/i.test(R.code) || elWolof(R.text) ? 'wo' : 'fr' };
     } catch (e) { return null; }
   }
