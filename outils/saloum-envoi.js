@@ -2764,9 +2764,9 @@ function recuLinesTxt(D) {
 async function recuDup(env, D, amount, day, waiting) {
   const N = x => aiNorm(x).replace(/\s+/g, ''), sig = L => (L || []).map(l => N(l.d) + ':' + (+l.q || 0) + ':' + Math.round(+l.m || 0)).sort().join('|'), dd = (a, b) => Math.abs(Date.parse(a + 'T12:00:00Z') - Date.parse(b + 'T12:00:00Z')) / 864e5;
   const tok = await saToken(env), ex = (await fsQuery(tok, 'expenses', ['amount', 'date', 'supplier', 'ref', 'lines', 'note', 'status', 'byName', 'cat']).catch(() => [])).filter(x => x.status !== 'annulee');
-  const all = ex.map(x => ({ x, w: 'déjà notée' })).concat((waiting || []).map(p => ({ x: { amount: p.amount, date: p.date, supplier: p.supplier, ref: p.ref, lines: p.lines, note: p.note, byName: '' }, w: 'attend déjà un « oui »' })));
+  const all = ex.map(x => ({ x, w: 'est déjà notée' })).concat((waiting || []).map(p => ({ x: { amount: p.amount, date: p.date, supplier: p.supplier, ref: p.ref, lines: p.lines, note: p.note, byName: '' }, w: 'attend déjà un « oui »' })));
   const sup = N(D.supplier), ref = N(D.ref), ls = sig(D.lines), amt = Math.round(+amount || 0);
-  const txt = (y, why) => 'Ce reçu ' + y.w + ' : ' + fmtF(+y.x.amount || 0) + ' F du ' + aiDay(Date.parse(String(y.x.date || day) + 'T12:00:00Z')) + (y.x.supplier ? ' chez ' + y.x.supplier : '') + (y.x.ref ? ' (n° ' + y.x.ref + ')' : '') + (y.x.byName ? ', noté par ' + y.x.byName : '') + ' (' + why + ').';
+  const txt = (y, why) => 'Cette dépense ' + y.w + ' : ' + fmtF(+y.x.amount || 0) + ' F du ' + aiDay(Date.parse(String(y.x.date || day) + 'T12:00:00Z')) + (y.x.supplier ? ' chez ' + y.x.supplier : '') + (y.x.ref ? ' (n° ' + y.x.ref + ')' : '') + (y.x.byName ? ', noté par ' + y.x.byName : '') + ' (' + why + ').';
   for (const y of all) {
     const ys = N(y.x.supplier), yr = N(y.x.ref), ya = Math.round(+y.x.amount || 0);
     if (ref && yr && ref === yr && (!sup || !ys || sup === ys)) return { sure: true, txt: txt(y, 'même numéro de reçu') };
