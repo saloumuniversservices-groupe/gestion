@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '626'; window.SU_V = APP_V;
+  var APP_V = '627'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -629,13 +629,21 @@
     if (!location.hash) location.hash = '#/accueil';
     try { localStorage.removeItem('su_last'); localStorage.removeItem('su_grp'); } catch (e) {}
     window.onhashchange = route;
-    window.addEventListener('online', banner); window.addEventListener('offline', banner);
+    window.addEventListener('online', banner); window.addEventListener('offline', banner); document.addEventListener('visibilitychange', function () { if (!document.hidden) banner(); }); setTimeout(banner, 1500);
     document.addEventListener('keydown', function (e) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); var q = document.getElementById('bigSearch') || document.getElementById('qs'); if (window.innerWidth < 900 && !document.getElementById('bigSearch')) openMenu(true); if (q) q.focus(); }
     });
     route();
   }
-  function banner() { var b = document.getElementById('offline'); if (b) b.hidden = navigator.onLine; }
+  /* Bandeau « Hors ligne » : le téléphone dit parfois « hors ligne » alors que le réseau est revenu (application restée en arrière-plan, passage Wi-Fi / 4G).
+     On vérifie donc pour de vrai (version.json, jamais gardé par sw.js) avant de l'afficher, puis toutes les 15 s tant qu'il est là, et au retour dans l'application. */
+  var offT = 0;
+  function banner() {
+    var b = document.getElementById('offline'); if (!b) return; clearTimeout(offT);
+    if (navigator.onLine) { b.hidden = true; return; }
+    fetch('version.json?ping=' + Date.now(), { cache: 'no-store' }).then(function (res) { b.hidden = !!(res && res.ok); }, function () { b.hidden = false; })
+      .then(function () { if (!b.hidden) offT = setTimeout(banner, 15000); });
+  }
   /* Le menu du téléphone : la touche Retour le ferme (au lieu de quitter la page). */
   var menuOv = null;
   function openMenu(on, fromBack) {
