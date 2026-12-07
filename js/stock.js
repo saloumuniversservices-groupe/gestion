@@ -505,6 +505,9 @@
           if (dup) return fail('« ' + dup.name + ' » a déjà cette référence ou ce code-barres.');
           if (canCost() && $('eCost') && d.unit !== 'service' && !((+$('eCost').value || 0) > 0)) return fail('Écrivez le prix d\'achat : chaque pièce doit avoir son prix d\'achat pour que le bénéfice soit juste.');
           if (canCost() && $('eCost') && (+$('eCost').value || 0) > (d.promo || d.price || 0) && (d.promo || d.price) > 0 && !saveP.ok) { var me = this; a.ask('Attention : le prix de vente (' + a.fmt(d.promo || d.price) + ' F) est plus bas que le prix d\'achat (' + a.fmt(+$('eCost').value) + ' F). Vous perdez de l\'argent sur chaque vente. Enregistrer quand même ?', 'Enregistrer quand même', true).then(function (ok) { if (ok) { saveP.ok = 1; saveP.call(me); } }); return; } saveP.ok = 0;
+          /* Jamais de doublon : un produit avec le même nom existe déjà ? */
+          var nN = function (t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ''); };
+          if (isNew && a.dupGate(this, function () { return (cache.products || []).filter(function (x) { return !x.archived && nN(x.name) === nN(name); }).map(function (x) { return x.name + (x.ref ? ' (réf. ' + x.ref + ')' : '') + ' · ' + a.fmt(x.price || 0) + ' F'; }); }, 'Ce produit')) return;
           var btn = this; btn.disabled = true;
           var ref = isNew ? a.db.collection('products').doc() : a.db.collection('products').doc(p.id);
           var q0 = isNew ? parseFloat(String($('eQty').value).replace(',', '.')) || 0 : 0, site = isNew ? ($('eSite') ? $('eSite').value : (SITES[0] || 'Principal')) : '';

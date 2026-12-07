@@ -1021,7 +1021,10 @@ async function waRoutes(req, env, url, origin) {
       const file = f0 ? { u: String(f0.u).slice(0, 300), n: String(f0.n || 'Reçu').slice(0, 80), t: f0.t === 'pdf' ? 'pdf' : 'img' } : null;
       try { sent = await recuConfirm(env, who.email.toLowerCase(), R, file, b.act); } catch (e) { sent = false; }
     }
-    return out({ ok: true, r: R, d: recuDoc(R), sent }, 200, origin);
+    let dup = null;
+    if (typeof sent === 'string' && sent.indexOf('dup:') === 0) { dup = { sure: true, txt: sent.slice(4) }; sent = false; }
+    else if (!sent) { try { const D0 = recuDoc(R), td = new Date().toISOString().slice(0, 10); dup = await recuDup(env, D0, Math.round(+R.montant || 0), /^\d{4}-\d{2}-\d{2}$/.test(R.date || '') ? R.date : td); } catch (e) {} }
+    return out({ ok: true, r: R, d: recuDoc(R), sent, dup }, 200, origin);
   }
   if (req.method === 'POST' && url.pathname === '/wa/notify') {
     if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
@@ -2732,8 +2735,12 @@ async function recuRead(env, part, cats) {
     sur: { type: 'boolean', description: 'true seulement si le total et la date se lisent sans aucun doute.' } }, required: ['lisible', 'montant', 'sur'] } };
   const sys = 'Tu lis des reçus, factures et bons d\'achat de Saloum Univers Services Groupe (Sénégal : garage BMW Saloum Automobile, champs et poissons Saloum Agro). Les montants sont en francs CFA. Lis le TOTAL réellement payé (pas un sous-total ni un prix unitaire). Recopie le reçu EXACTEMENT, sans aucune différence : chaque ligne avec ses mots à lui, ses quantités, ses prix et ses montants tels qu\'ils sont écrits ; ne résume pas, ne corrige pas, ne regroupe pas, ne traduis pas. N\'invente rien : ce qui ne se lit pas reste vide et sur = false.\nCATÉGORIES (clé : nom) :\n' + list;
   try {
-    const r = await aiCall(Object.assign({}, env, { FAST: true }), { max_tokens: 3000, system: sys, messages: [{ role: 'user', content: [part, { type: 'text', text: 'Lis ce reçu et remplis la fiche « depense ».' }] }], tools: [tool], tool_choice: { type: 'tool', name: 'depense' } }, { force: 'depense' });
-    const u = ((r && r.j && r.j.content) || []).find(c => c.type === 'tool_use' && c.name === 'depense'); return u ? u.input : null;
+    const ask = async fast => { const r = await aiCall(Object.assign({}, env, fast ? { FAST: true } : {}), { max_tokens: 3000, system: sys + (fast ? '' : '\nPRENDS LE TEMPS : relis chaque ligne deux fois, vérifie que quantité × prix unitaire = montant de la ligne et que la somme des lignes = le total écrit. Compare chaque chiffre avec le reçu avant de répondre.'), messages: [{ role: 'user', content: [part, { type: 'text', text: 'Lis ce reçu et remplis la fiche « depense ».' }] }], tools: [tool], tool_choice: { type: 'tool', name: 'depense' } }, { force: 'depense' });
+      const u = ((r && r.j && r.j.content) || []).find(c => c.type === 'tool_use' && c.name === 'depense'); return u ? u.input : null; };
+    /* Ne pas se tromper (demande du propriétaire, 07/12/2026) : si la 1re lecture n'est pas sûre ou si les lignes ne donnent pas le total, une 2e lecture, plus attentive, recompare tout. */
+    const ok = x => { if (!x) return false; const L = Array.isArray(x.lignes) ? x.lignes : [], sum = L.reduce((t, l) => t + Math.round(+l.montant || 0), 0), tot = Math.round(+x.montant || 0); return !!x.sur && tot > 0 && (!L.length || sum === tot) && L.every(l => !(+l.pu) || !(+l.quantite) || Math.abs(Math.round(+l.quantite * +l.pu) - Math.round(+l.montant || 0)) <= 1); };
+    const a = await ask(true); if (ok(a)) return a;
+    const b = await ask(false).catch(() => null); if (ok(b)) return b; return b && b.lisible ? b : a;
   } catch (e) { return null; }
 }
 /* Le reçu tel qu'il est écrit (demande du propriétaire, 07/12/2026 : « exactement comme sur la facture, sans aucune différence ») :
@@ -2751,17 +2758,50 @@ function recuLinesTxt(D) {
   return (D.supplier ? '\nFournisseur : ' + D.supplier : '') + (D.ref ? '\nN° du reçu : ' + D.ref : '') + (D.time ? '\nHeure : ' + D.time : '') + (L.length ? '\nLignes du reçu :\n' + L.join('\n') : '') + (D.gap ? '\n⚠️ Le total écrit et la somme des lignes ne sont pas pareils (écart de ' + fmtF(D.gap) + ' F) : vérifiez.' : '');
 }
 /* Garder le reçu reçu sur WhatsApp avec les pièces jointes du logiciel (pieces/depenses/). */
+/* Jamais de doublon (demande du propriétaire, 07/12/2026) : avant de préparer une dépense, on compare avec toutes les dépenses déjà notées et celles qui attendent un « oui ».
+   Sûr (même fournisseur et même numéro de reçu, ou même montant avec les mêmes lignes, ou même montant, même jour et même fournisseur) : on refuse.
+   Possible (même montant, à 2 jours près) : on prévient dans la fiche. */
+async function recuDup(env, D, amount, day, waiting) {
+  const N = x => aiNorm(x).replace(/\s+/g, ''), sig = L => (L || []).map(l => N(l.d) + ':' + (+l.q || 0) + ':' + Math.round(+l.m || 0)).sort().join('|'), dd = (a, b) => Math.abs(Date.parse(a + 'T12:00:00Z') - Date.parse(b + 'T12:00:00Z')) / 864e5;
+  const tok = await saToken(env), ex = (await fsQuery(tok, 'expenses', ['amount', 'date', 'supplier', 'ref', 'lines', 'note', 'status', 'byName', 'cat']).catch(() => [])).filter(x => x.status !== 'annulee');
+  const all = ex.map(x => ({ x, w: 'déjà notée' })).concat((waiting || []).map(p => ({ x: { amount: p.amount, date: p.date, supplier: p.supplier, ref: p.ref, lines: p.lines, note: p.note, byName: '' }, w: 'attend déjà un « oui »' })));
+  const sup = N(D.supplier), ref = N(D.ref), ls = sig(D.lines), amt = Math.round(+amount || 0);
+  const txt = (y, why) => 'Ce reçu ' + y.w + ' : ' + fmtF(+y.x.amount || 0) + ' F du ' + aiDay(Date.parse(String(y.x.date || day) + 'T12:00:00Z')) + (y.x.supplier ? ' chez ' + y.x.supplier : '') + (y.x.ref ? ' (n° ' + y.x.ref + ')' : '') + (y.x.byName ? ', noté par ' + y.x.byName : '') + ' (' + why + ').';
+  for (const y of all) {
+    const ys = N(y.x.supplier), yr = N(y.x.ref), ya = Math.round(+y.x.amount || 0);
+    if (ref && yr && ref === yr && (!sup || !ys || sup === ys)) return { sure: true, txt: txt(y, 'même numéro de reçu') };
+    if (ls && ya === amt && sig(y.x.lines) === ls) return { sure: true, txt: txt(y, 'mêmes lignes, même montant') };
+    if (ya === amt && y.x.date && day && dd(y.x.date, day) < 1 && sup && (ys === sup || N(y.x.note).indexOf(sup) >= 0)) return { sure: true, txt: txt(y, 'même montant, même jour, même fournisseur') };
+  }
+  const maybe = all.find(y => Math.round(+y.x.amount || 0) === amt && y.x.date && day && dd(y.x.date, day) <= 2);
+  return maybe ? { sure: false, txt: txt(maybe, 'même montant, à 2 jours près : vérifiez que ce n\'est pas le même') } : null;
+}
+/* Jamais de doublon, dans tout le logiciel (demande du propriétaire, 07/12/2026) : pour les ventes, paiements, rendez-vous et commandes préparés par WhatsApp. */
+const dayOfTs = v => { const t = v && typeof v === 'object' && v.seconds ? v.seconds * 1000 : Date.parse(v || '') || +v || 0; return t; };
+async function dupPaie(tok, key, amt) {
+  const t0 = Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00Z'), g = {};
+  (await fsQuery(tok, 'payments', ['amount', 'at', 'clientKey'], ['clientKey', key]).catch(() => [])).forEach(x => { const t = dayOfTs(x.at); if (t >= t0) { const k = Math.floor(t / 6e4); g[k] = (g[k] || 0) + Math.round(+x.amount || 0); } });
+  const k = Object.keys(g).find(k => g[k] === amt); return k ? 'Un paiement de ' + fmtF(amt) + ' F est déjà enregistré aujourd\'hui pour ce client (vers ' + new Date(k * 6e4).toISOString().slice(11, 16) + ').' : '';
+}
+async function dupVente(tok, items, ttc) {
+  const day = new Date().toISOString().slice(0, 10), sig = L => (L || []).map(i => (i.pid || i.name) + ':' + i.qty).sort().join('|'), me = sig(items);
+  const l = (await fsQuery(tok, 'sales', ['no', 'total', 'items', 'at', 'status', 'client'], ['day', day]).catch(() => [])).filter(x => x.status !== 'annulee' && Math.round(+x.total || 0) === Math.round(ttc) && sig(x.items) === me && Date.now() - dayOfTs(x.at) < 3600e3);
+  return l.length ? 'La même vente (' + (l[0].no || '') + ', ' + fmtF(ttc) + ' F) a déjà été enregistrée il y a moins d\'une heure.' : '';
+}
 async function recuKeep(env, b64, mime) {
   const bin = atob(b64), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
   const ext = { 'application/pdf': '.pdf', 'image/png': '.png', 'image/webp': '.webp' }[mime] || '.jpg', k = 'pieces/depenses/' + Date.now() + '-' + Math.random().toString(36).slice(2, 10) + ext;
   await env.MEDIA.put(k, buf, { httpMetadata: { contentType: mime } }); return { u: 'https://medias.saloumuniversservices-groupe.com/' + k, n: 'Reçu WhatsApp', t: mime === 'application/pdf' ? 'pdf' : 'img' };
 }
 /* La fiche de la dépense lue, au format des tâches (même calcul que « noter_depense »). L'équipe agro ne note que des dépenses Saloum Agro. */
-async function recuTask(env, R, file, teamWhoObj, act) {
+async function recuTask(env, R, file, teamWhoObj, act, waiting) {
   const today = new Date().toISOString().slice(0, 10), day = /^\d{4}-\d{2}-\d{2}$/.test(R.date || '') && R.date <= today ? R.date : today;
   const a = { montant: Math.round(+R.montant || 0), categorie: R.categorie || 'autres', activite: teamWhoObj ? 'agro' : (['auto', 'suns', 'agro', 'commun'].indexOf(act) >= 0 ? act : R.activite || 'commun'), moyen: R.mode || 'especes', jour: day, detail: String(R.detail || '').slice(0, 160) };
   const T = await bossOrder(env, 'noter_depense', a); if (!T || T.erreur || T.impossible) return null;
   T.payload.files = file ? [file] : []; const D = recuDoc(R); Object.assign(T.payload, D);
+  const dup = await recuDup(env, D, T.payload.amount, T.payload.date, waiting).catch(() => null);
+  if (dup && dup.sure) return { dup: dup.txt + ' Je ne le note pas une 2e fois.' };
+  if (dup && !/^⚠️/.test(T.preview)) T.preview = '⚠️ ' + dup.txt + '\n\n' + T.preview;
   if (!T.payload.note && D.supplier) T.payload.note = (D.supplier + (D.ref ? ' · n° ' + D.ref : '')).slice(0, 160);
   T.preview += recuLinesTxt(D) + (file ? '\nReçu joint.' : '') + (R.mode ? '' : '\nMoyen de paiement pas écrit sur le reçu : espèces par défaut.') + (R.sur ? '' : '\n⚠️ Lecture pas sûre : vérifiez le montant et la date.') + (R.date && day !== R.date ? '\nDate du reçu pas claire : mise à aujourd\'hui.' : '');
   if (teamWhoObj) T.who = { email: teamWhoObj.email, name: teamWhoObj.name };
@@ -2782,15 +2822,16 @@ async function recuConfirm(env, email, R, file, act) {
   const C = await aiConf(), tok = await saToken(env), W = waConf(await fsGet('settings/options', tok)), phoneId = String(W.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, '');
   if (!/^\d{6,20}$/.test(phoneId)) return false;
   if (email === 'mandiayembow4@gmail.com' && C.boss) {
-    const T = await recuTask(env, R, file, null, act); if (!T) return false;
+    const TT0 = await aiTasks(env), wt = Object.values(TT0.l || {}).filter(x => x.status === 'attente' && x.kind === 'depense').map(x => x.payload || {});
+    const T = await recuTask(env, R, file, null, act, wt); if (!T) return false; if (T.dup) return 'dup:' + T.dup;
     const id = await aiTaskNew(env, C, T), TT = await aiTasks(env), t = TT.l[id];
     if (t && t.shown) return 'whatsapp';
     if (t) { t.status = 'annulee'; t.done = Date.now(); t.how = 'pas joint'; await aiSave(env, '_taches', TT); } return false;
   }
   const tm = (await fsQuery(tok, 'clients', ['staff', 'team', 'name'], ['staff', email]).catch(() => []))[0]; if (!tm || !/^\d{11,15}$/.test(tm.id)) return false;
   const W2 = await teamWho(env, Object.assign({}, tm, { staff: email })); if (!W2 || W2.tools.indexOf('noter_depense') < 0) return false;
-  const T = await recuTask(env, R, file, W2, act); if (!T) return false;
   const K = 'team-' + tm.id, c = await aiConv(env, K);
+  const T = await recuTask(env, R, file, W2, act, (c.pends || []).filter(x => x && x.kind === 'depense').map(x => x.payload || {})); if (!T) return false; if (T.dup) return 'dup:' + T.dup;
   const said = recuPush(c, T, 'J\'ai lu le reçu que vous avez mis dans le logiciel');
   if (!(await aiSend(env, phoneId, tm.id, said))) return false;
   await aiSave(env, K, c); return 'whatsapp';
@@ -2817,6 +2858,8 @@ async function aiTaskDo(env, C, T, t) {
       return 'Fait : paiement de ' + fmtF(p.amount - Math.max(0, left)) + ' F enregistré pour ' + p.name + ' (' + writes.length + ' facture' + (writes.length > 1 ? 's' : '') + ').';
     }
     if (t.kind === 'depense') {
+      /* Dernière vérification juste avant d'écrire : un doublon sûr n'est jamais enregistré (deux « oui » pour le même reçu). */
+      if (p.files && p.files.length || p.ref || (p.lines || []).length) { const dp = await recuDup(env, p, p.amount, p.date).catch(() => null); if (dp && dp.sure) return 'Pas noté : ' + dp.txt; }
       await commit([bossDoc(root, 'expenses', rid(), Object.assign({ cat: p.cat, act: p.act, amount: p.amount, date: p.date, mode: p.mode, note: p.note, photo: '', files: p.files || [], acct: '', status: 'ok' }, p.lines ? { lines: p.lines } : {}, p.supplier ? { supplier: p.supplier } : {}, p.ref ? { ref: p.ref } : {}, p.time ? { time: p.time } : {}, p.gap ? { gap: p.gap } : {}, BY))], 'dépense ' + p.cat + ' de ' + fmtF(p.amount) + ' F');
       return 'Fait : dépense de ' + fmtF(p.amount) + ' F notée' + (p.note ? ' (' + String(p.note).slice(0, 70) + ')' : '') + (p.files && p.files.length ? ', reçu joint' : '') + '.';
     }
@@ -3369,7 +3412,8 @@ async function bossOrder2(env, name, a, one, who) {
     if (pay === 'credit' && !(ck.length >= 11 && cl.name)) return { erreur: 'vente à crédit : il faut le nom et le numéro du client (cherche-le avec chercher_client)' };
     let acct = await coAcctOf(tok, co, act); if (who && who.agro && act === 'agro' && who.hold) acct = who.hold;
     const coN = act === 'agro' ? 'Saloum Univers Services Groupe (Saloum Agro, sans TVA)' : co === 'SUNUS' ? 'Saloum Univers Services Groupe (TVA ' + rate + ' %)' : 'Saloum Automobile (sans TVA)';
-    return { kind: 'vente', title: 'Vente' + (cl && cl.name ? ' à ' + cl.name : ''), preview: 'Vente au comptoir · ' + site + '\nClient : ' + (cl && cl.name ? cl.name + (cl.phone ? ' (' + cl.phone + ')' : '') : 'client de passage') + '\nFacture : ' + coN + '\n' + linesTxt(L.items) + (rate ? '\nHors taxe : ' + fmtF(ht) + ' F · TVA : ' + fmtF(tva) + ' F' : '') + '\nTotal : ' + fmtF(ttc) + ' F\nPaiement : ' + PAY_N[pay] + (a.envoyer_facture !== false && ck.length >= 11 ? '\nLa facture part en PDF sur son WhatsApp.' : ''), ok: 'enregistrer cette vente', payload: { items: clean0(L.items), co, rate, ht, tva, ttc, act, acct, site, pay, client: cl && (cl.name || cl.phone) ? cl : null, clientKey: ck.length >= 11 ? ck : '', prefix: co === 'SUNUS' ? K.prefix : 'V', send: a.envoyer_facture !== false && ck.length >= 11 } };
+    const dpv = await dupVente(tok, L.items, ttc).catch(() => '');
+    return { kind: 'vente', title: 'Vente' + (cl && cl.name ? ' à ' + cl.name : ''), preview: (dpv ? '⚠️ ' + dpv + ' Vérifiez que ce n\'est pas la même.\n\n' : '') + 'Vente au comptoir · ' + site + '\nClient : ' + (cl && cl.name ? cl.name + (cl.phone ? ' (' + cl.phone + ')' : '') : 'client de passage') + '\nFacture : ' + coN + '\n' + linesTxt(L.items) + (rate ? '\nHors taxe : ' + fmtF(ht) + ' F · TVA : ' + fmtF(tva) + ' F' : '') + '\nTotal : ' + fmtF(ttc) + ' F\nPaiement : ' + PAY_N[pay] + (a.envoyer_facture !== false && ck.length >= 11 ? '\nLa facture part en PDF sur son WhatsApp.' : ''), ok: 'enregistrer cette vente', payload: { items: clean0(L.items), co, rate, ht, tva, ttc, act, acct, site, pay, client: cl && (cl.name || cl.phone) ? cl : null, clientKey: ck.length >= 11 ? ck : '', prefix: co === 'SUNUS' ? K.prefix : 'V', send: a.envoyer_facture !== false && ck.length >= 11 } };
   }
   if (name === 'envoyer_facture' && a.a_moi) {
     /* « Envoie-moi la facture » (demande du propriétaire, 06/12/2026, pour Cheikh, Ablaye, El Hadji et Mandiaye) : à soi-même, tout de suite. */
@@ -3429,7 +3473,8 @@ async function bossOrder2(env, name, a, one, who) {
     for (const l of (a.lignes || []).slice(0, 40)) { const q = r3(+l.quantite || 0); if (!(q > 0)) return { erreur: 'quantité manquante pour « ' + l.produit + ' »' }; const h = prodFind(all, l.produit).filter(p => !p.own); if (!h.length) return { impossible: 'aucun produit « ' + l.produit + ' » ; il faut d\'abord le créer (« + Nouveau produit »)' }; if (h.length > 1) return { erreur: 'plusieurs produits pour « ' + l.produit + ' » : ' + h.slice(0, 6).map(x => x.name).join(' ; ') + '. Demande lequel.' }; items.push({ pid: h[0].id, name: h[0].name, ref: h[0].ref || '', cat: h[0].cat || '', qty: q, got: 0, bil: 0, cost: 0 }); }
     if (!items.length) return { erreur: 'il manque les produits et les quantités' };
     if (a.avec_prix) for (const i of items) { try { const pv = await fsGet('productsPrivate/' + i.pid, tok); i.cost = Math.max(0, Math.round(+(pv && fsVal(pv.cost)) || 0)); } catch (e) {} }
-    return { kind: 'cmdfourn', title: 'Commande chez ' + S.name, preview: 'Commande chez ' + S.name + (a.avec_prix ? ' (avec les prix actuels)' : ' (sans prix : le fournisseur les donnera)') + '\n' + items.map(i => '• ' + i.name + ' × ' + i.qty + (i.cost ? ' à ' + fmtF(i.cost) + ' F' : '')).join('\n') + '\nElle reste modifiable dans Achats › Commandes ; elle ne compte dans aucun chiffre avant « Valider l\'achat ».', ok: 'créer cette commande', payload: { sid: S.id, sname: S.name, items } };
+    let dpc = ''; try { const sf = await fsGet('suppliers/' + S.id, tok), OS = (sf && fsVal(sf.orders)) || {}, sg = L => (L || []).map(i => i.pid + ':' + i.qty).sort().join('|'), me = sg(items); const o = Object.values(OS).find(o => o && !o.closed && Date.now() - (+o.createdAt || 0) < 3 * 864e5 && sg(o.items) === me); if (o) dpc = '⚠️ La même commande (' + (o.no || '') + ') attend déjà chez ' + S.name + ' : vérifiez que ce n\'est pas un doublon.\n\n'; } catch (e) {}
+    return { kind: 'cmdfourn', title: 'Commande chez ' + S.name, preview: dpc + 'Commande chez ' + S.name + (a.avec_prix ? ' (avec les prix actuels)' : ' (sans prix : le fournisseur les donnera)') + '\n' + items.map(i => '• ' + i.name + ' × ' + i.qty + (i.cost ? ' à ' + fmtF(i.cost) + ' F' : '')).join('\n') + '\nElle reste modifiable dans Achats › Commandes ; elle ne compte dans aucun chiffre avant « Valider l\'achat ».', ok: 'créer cette commande', payload: { sid: S.id, sname: S.name, items } };
   }
   return { erreur: 'outil inconnu' };
 }
@@ -3612,7 +3657,8 @@ async function bossOrder(env, name, a, one) {
     const open = await bossOpen(env, c.id), due = open.reduce((t, x) => t + x.left, 0);
     if (!open.length) return { impossible: c.name + ' ne doit rien pour le moment.' };
     if (amt > due) return { impossible: 'le montant dépasse ce que le client doit (' + fmtF(due) + ' F)' };
-    return { kind: 'paie', title: 'Paiement de ' + c.name, preview: 'Client : ' + c.name + '\nPaiement : ' + fmtF(amt) + ' F en ' + M[a.moyen] + (a.detail ? ' (' + String(a.detail).slice(0, 120) + ')' : '') + '\nIl doit ' + fmtF(due) + ' F ; après : ' + fmtF(due - amt) + ' F.' + (a.moyen === 'echange' ? '\nUn échange n\'est pas de l\'argent : il ne va dans aucune caisse.' : ''), ok: 'encaisser ce paiement', payload: { key: c.id, name: c.name, amount: amt, mode: a.moyen, detail: String(a.detail || '').slice(0, 140) } };
+    const dpp = await dupPaie(tok, c.id, amt).catch(() => '');
+    return { kind: 'paie', title: 'Paiement de ' + c.name, preview: (dpp ? '⚠️ ' + dpp + ' Vérifiez que ce n\'est pas le même.\n\n' : '') + 'Client : ' + c.name + '\nPaiement : ' + fmtF(amt) + ' F en ' + M[a.moyen] + (a.detail ? ' (' + String(a.detail).slice(0, 120) + ')' : '') + '\nIl doit ' + fmtF(due) + ' F ; après : ' + fmtF(due - amt) + ' F.' + (a.moyen === 'echange' ? '\nUn échange n\'est pas de l\'argent : il ne va dans aucune caisse.' : ''), ok: 'encaisser ce paiement', payload: { key: c.id, name: c.name, amount: amt, mode: a.moyen, detail: String(a.detail || '').slice(0, 140) } };
   }
   if (name === 'noter_depense') {
     const amt = Math.round(+a.montant || 0); if (!(amt > 0)) return { erreur: 'il manque le montant' };
@@ -3621,7 +3667,8 @@ async function bossOrder(env, name, a, one) {
     let cat = String(a.categorie || '').trim(); if (!CAT[cat]) { const n = aiNorm(cat), k = Object.keys(CAT).find(x => aiNorm(CAT[x]) === n || x === n); if (k) cat = k; else { let ex = []; try { const o = await fsGet('settings/options', tok); ex = (o && fsVal(o.expCats)) || []; } catch (e) {} const hit = ex.find(x => aiNorm(x) === n); cat = hit || 'autres'; } }
     const act = ACT[a.activite] ? a.activite : 'commun', jour = isDay(a.jour) ? a.jour : new Date().toISOString().slice(0, 10);
     if (!M[a.moyen] || a.moyen === 'cheque' || a.moyen === 'echange') return { erreur: 'moyen de paiement : especes, wave, om ou virement' };
-    return { kind: 'depense', title: 'Dépense : ' + (CAT[cat] || cat), preview: 'Dépense : ' + fmtF(amt) + ' F\nCatégorie : ' + (CAT[cat] || cat) + '\nActivité : ' + ACT[act] + '\nPayé en : ' + M[a.moyen] + '\nJour : ' + aiDay(Date.parse(jour + 'T12:00:00Z')) + (a.detail ? '\nDétail : ' + String(a.detail).slice(0, 160) : ''), ok: 'noter cette dépense', payload: { amount: amt, cat, act, mode: a.moyen, note: String(a.detail || '').slice(0, 160), date: jour } };
+    const dp = await recuDup(env, {}, amt, jour).catch(() => null);
+    return { kind: 'depense', title: 'Dépense : ' + (CAT[cat] || cat), preview: (dp ? '⚠️ ' + dp.txt + '\n\n' : '') + 'Dépense : ' + fmtF(amt) + ' F\nCatégorie : ' + (CAT[cat] || cat) + '\nActivité : ' + ACT[act] + '\nPayé en : ' + M[a.moyen] + '\nJour : ' + aiDay(Date.parse(jour + 'T12:00:00Z')) + (a.detail ? '\nDétail : ' + String(a.detail).slice(0, 160) : ''), ok: 'noter cette dépense', payload: { amount: amt, cat, act, mode: a.moyen, note: String(a.detail || '').slice(0, 160), date: jour } };
   }
   if (name === 'prendre_rendez_vous') {
     const c = await one(a.id); if (!c) return { erreur: 'client introuvable : utilise d\'abord chercher_client' };
@@ -3629,6 +3676,8 @@ async function bossOrder(env, name, a, one) {
     if (!isDay(a.jour) || !/^\d{1,2}:\d{2}$/.test(String(a.heure || ''))) return { erreur: 'il faut le jour (AAAA-MM-JJ) et l\'heure (HH:MM)' };
     if (a.jour < new Date().toISOString().slice(0, 10)) return { erreur: 'ce jour est déjà passé' };
     const time = ('0' + a.heure).slice(-5);
+    const sameR = (await fsQuery(tok, 'appointments', ['date', 'time', 'status', 'clientKey'], ['clientKey', c.tel]).catch(() => [])).find(x => x.date === a.jour && ['annule', 'arrive', 'fini'].indexOf(x.status) < 0);
+    if (sameR) return { impossible: 'ce client a déjà un rendez-vous ce jour-là, à ' + (sameR.time || '?') + ' : pas de doublon. Pour changer l\'heure : Atelier › Rendez-vous › Modifier.' };
     return { kind: 'rdv', title: 'Rendez-vous de ' + c.name, preview: 'Client : ' + c.name + ' (+' + c.tel + ')\nRendez-vous : ' + aiDay(Date.parse(a.jour + 'T12:00:00Z')) + ' à ' + time + (a.motif ? '\nPour : ' + String(a.motif).slice(0, 120) : '') + (a.vehicule ? '\nVéhicule : ' + String(a.vehicule).slice(0, 60) : ''), ok: 'enregistrer ce rendez-vous', payload: { to: c.tel, name: c.name, date: a.jour, time, motif: String(a.motif || '').slice(0, 120), car: String(a.vehicule || '').slice(0, 60) } };
   }
   /* Changer le propriétaire d'un véhicule ou retirer un mauvais numéro (demande de Mandiaye, 06/12/2026 : « ce numéro n'est pas celui du propriétaire, enlève le numéro, garde la voiture »). */
@@ -3745,7 +3794,7 @@ function teamSys(who) {
     who.read ? 'signaler l\'argent reçu d\'un client, demander une facture à Mandiaye' : '', 'faire passer n\'importe quel message à Mandiaye (outil message_a_mandiaye : préparé, puis envoyé après son « oui »)'].filter(Boolean).join(' ; ');
   return 'COMME UN COLLÈGUE (demande du propriétaire, 06/12/2026). Réponds court et naturel, comme au téléphone entre collègues : une à trois phrases, pas de liste, pas de titres. Réponds seulement à ce qu\'il demande. Une salutation ou « tu marches bien ? » : réponds juste à ça, en une phrase. Ne récite jamais tout ce que tu sais faire ; s\'il le demande, donne deux ou trois exemples utiles et propose-lui de commencer. Ne parle jamais de « oui » ou de « waaw » à donner quand ce n\'est pas le moment. Ne fais passer un message à Mandiaye QUE s\'il te le demande clairement.\n' + 'QUI TE PARLE. Tu ne parles PAS avec Mandiaye : tu parles avec ' + who.name + ', ' + who.title + ' de l\'entreprise (membre de l\'équipe, pas un client). Partout où les consignes ci-dessous disent « Mandiaye » pour la personne qui te parle, comprends « ' + who.name + ' » ; Mandiaye reste le gérant.\n' +
     'SES DROITS. Tu lui obéis et tu fais tout ce qu\'il demande, sans exception, mais SEULEMENT ce que le logiciel lui permet, ni plus ni moins. Il peut : ' + can + '. Tes outils sont exactement ceux qu\'il a le droit d\'utiliser : n\'essaie jamais autre chose et ne lui donne jamais une information qu\'il n\'a pas le droit de voir.\n' +
-    'Ce qui ne fait pas partie de ses droits (' + (who.atelier ? 'relevé, rappel ou message à un client, désactiver un véhicule, modifier une facture, vendre au comptoir, tout ce qui n\'est pas l\'atelier' : 'encaisser un paiement d\'un client, rendez-vous, relevé, rappel ou message à un client, devis, désactiver un véhicule, modifier une facture, vendre au comptoir') + '…) : dis-lui simplement que c\'est Mandiaye qui le fait' + (who.read ? ', et propose de lui transmettre avec signaler_argent_recu ou demander_facture quand c\'est utile' : '') + '. Ses ordres sont préparés, puis faits après SON « oui » (pas celui de Mandiaye).\n\n';
+    'Ce qui ne fait pas partie de ses droits (' + (who.atelier ? 'relevé, rappel ou message à un client, désactiver un véhicule, modifier une facture, vendre au comptoir, tout ce qui n\'est pas l\'atelier' : 'encaisser un paiement d\'un client, rendez-vous, relevé, rappel ou message à un client, devis, désactiver un véhicule, modifier une facture, vendre au comptoir') + '…) : dis-lui simplement que c\'est Mandiaye qui le fait' + (who.read ? ', et propose de lui transmettre avec signaler_argent_recu ou demander_facture quand c\'est utile' : '') + '. Ses ordres sont préparés, puis faits après SON « oui » (pas celui de Mandiaye). JAMAIS DE DOUBLON : compare tous les détails avec ce qui existe déjà et ce qui attend déjà son « oui » ; une chose déjà notée ne se prépare pas une 2e fois.\n\n';
 }
 /* Envoie à Mandiaye un message de l'équipe tel quel : le vocal original (gardé dans R2) puis le texte exact. */
 async function aiFwd(env, phoneId, to, x) {
@@ -3810,7 +3859,8 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
       const R = await recuRead(env, BM.blocks[0], await recuCats(env));
       if (R && R.lisible && Math.round(+R.montant || 0) > 0) {
         let file = null; try { file = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
-        const RT = await recuTask(env, R, file, who, 'agro');
+        const RT = await recuTask(env, R, file, who, 'agro', (c.pends || []).filter(x => x && x.kind === 'depense').map(x => x.payload || {}));
+        if (RT && RT.dup) { await aiSave(env, K, c); await aiReply(env, phoneId, n, RT.dup, null); return; }
         if (RT) {
           /* Plusieurs reçus envoyés à la suite (le 06/12, 2 reçus : le 2e avait remplacé le 1er) : on relit la discussion juste avant d'écrire et on les garde tous, numérotés. */
           const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40);
@@ -4007,6 +4057,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
     '- Mettre les rappels d\'un client en pause, ou les reprendre : pause_rappels, reprendre_rappels. C\'est fait tout de suite : confirme ce qui est enregistré (client, date), et s\'il y avait déjà une pause ou des rappels arrêtés (avant_ce_changement), dis en une ligne ce que cela remplace.\n' +
     '- Encaisser un paiement d\'un client : encaisser_paiement. Noter une dépense : noter_depense. Prendre un rendez-vous : prendre_rendez_vous. Désactiver un véhicule vendu ou offert : desactiver_vehicule. Noter une récolte : noter_recolte. Ces cinq-là PRÉPARENT l\'ordre : la fiche est montrée à Mandiaye et c\'est fait seulement après son « oui ». Dis-le en une phrase, ne dis jamais que c\'est déjà fait.\n' +
     '- Ce que tu ne peux pas encore faire d\'ici (vendre au comptoir, modifier ou annuler une facture, changer un prix ou le stock, créer ou modifier un client, faire un achat) : dis-le en une phrase et donne le chemin exact dans le logiciel, pris dans la CARTE DU LOGICIEL ci-dessous. Une vente ne se supprime jamais, elle s\'annule. N\'invente aucun autre chemin ni aucun bouton.\n' +
+    '- JAMAIS DE DOUBLON (demande du propriétaire) : avant de préparer un ordre, prends le temps de comparer tous les détails avec ce qui existe déjà (lire_donnees, ventes, compte_client, rendez_vous, reparations) : même client, même montant, même jour, mêmes articles, même numéro de reçu. Si c\'est déjà fait, ne le prépare pas : dis ce qui existe déjà. Si une fiche commence par ⚠️, répète l\'avertissement en une phrase et demande de vérifier.\n' +
     '- L\'atelier : ouvrir une réparation avec sa fiche de réception (ouvrir_reparation), ajouter pièces et main d\'œuvre (travaux_reparation), choisir les intervenants (intervenants_reparation), facturer et clôturer (facturer_reparation), bon de sortie (bon_de_sortie). Ils PRÉPARENT : fait après le « oui ».\n' +
     '- Faire un devis : preparer_devis, avec tout ce qu\'il a dit. Faire passer un message à un ou plusieurs numéros : ecrire_message (un appel par numéro).\n' +
     'ATTITUDE. Tu es là pour exécuter les ordres de Mandiaye, sans exception. Ne réponds jamais seulement « je ne trouve pas » ou « je ne peux pas » : cherche autrement (nom approchant, plaque, numéro, mots dans le désordre), fais ce que tu peux, et propose tout de suite la suite (le client le plus proche, la question qui manque, le chemin dans le logiciel). Un ordre court (« relance Dansokh », « devis pour X ») est un ordre : agis.\n' +
@@ -4050,7 +4101,9 @@ async function aiBossIn(env, m, phoneId, C) {
     const R = await recuRead(env, BM.blocks[0], await recuCats(env));
     if (R && R.lisible && Math.round(+R.montant || 0) > 0) {
       let file = null; try { file = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
-      const RT = await recuTask(env, R, file, null, ''); if (RT) { await aiSave(env, '_taches', T); await aiTaskNew(env, C, RT); return; }
+      const RT = await recuTask(env, R, file, null, '', Object.values(T.l || {}).filter(x => x.status === 'attente' && x.kind === 'depense').map(x => x.payload || {}));
+      if (RT && RT.dup) { await aiSave(env, '_taches', T); await aiSend(env, phoneId, C.boss, RT.dup); return; }
+      if (RT) { await aiSave(env, '_taches', T); await aiTaskNew(env, C, RT); return; }
     }
   }
   const txt = String(voice ? BM.heard + (BM.alt ? HEAR_NOTE(BM.alt) : '') : m.text || '').trim(), wait = Object.values(T.l).filter(x => x.status === 'attente').sort((a, b) => a.id - b.id);

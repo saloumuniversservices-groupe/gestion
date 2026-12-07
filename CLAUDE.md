@@ -34,6 +34,15 @@
   Ne pas agrandir les touches. Chaque fenêtre a « Retour » (flèche, à gauche du titre, `.sheet-back`) et chaque page le
   « Retour » de la barre du haut. Un choix entre les deux sociétés montre pour chacune son logo, sa couleur et son nom.
 - **Barre de défilement visible dans les rubriques** (demande du propriétaire, 07/12/2026) : les rangées d'onglets (`.chips`, `.db-per`) et les tableaux qui défilent de côté (`.tw`, `.db-scroll`, `.at-scroll`, `.o-tw`) montrent une fine barre verte (fin de `css/app.css`), le menu aussi ; sur Chrome Android, ne pas imposer `scrollbar-width` (sinon la barre verte disparaît) : ne plus la cacher.
+- **Jamais de doublon, dans tout le logiciel** (demande du propriétaire, 07/12/2026 : « qu'il prenne le temps de comparer tous les détails pour ne pas se tromper de bonne foi ») :
+  avant d'enregistrer, chaque page cherche si la même chose existe déjà et le montre au-dessus de la touche (`SU.dupWarn(touche, lignes, quoi)` ; `SU.dupGate(touche, chercher, quoi)`
+  au début d'un `onclick`) ; il faut toucher une 2e fois pour enregistrer quand même. Branché : dépense (même montant à 2 jours près), paiement d'un client (même montant le même jour),
+  vente à la caisse (même total et mêmes articles en 30 min), nouveau produit (même nom ; même référence ou code-barres = refusé), nouveau client (même nom ; même numéro = refusé),
+  réparation (véhicule déjà à l'atelier), rendez-vous (même client le même jour), devis (même client et même total en 3 jours), commande fournisseur (mêmes produits en 3 jours).
+  **Reçus** (relais) : `recuDup()` compare avec toutes les dépenses et celles qui attendent un « oui » ; sûr (même fournisseur + même numéro, mêmes lignes + même montant,
+  ou même montant + même jour + même fournisseur) → refusé (« déjà noté »), aussi juste avant d'écrire ; possible (même montant à 2 jours près) → ⚠️ dans la fiche.
+  `recuRead()` relit le reçu avec Opus, plus attentif, si la 1re lecture n'est pas sûre ou si les lignes ne donnent pas le total. Par WhatsApp : rendez-vous du même client
+  le même jour refusé ; vente, paiement et commande pareils → ⚠️ dans la fiche (`dupVente()`, `dupPaie()`). Toute nouvelle page qui enregistre doit faire pareil.
 - **Vue dégagée** (demande du propriétaire, 05/12/2026) : ce qui ne peut pas servir là où il est ne s'affiche pas ; ce qui est utilisable n'est jamais retiré.
   `tidy()` dans `js/app.js` cache les filtres au repos d'une liste vide (dates, liste « Tous… », recherche) et les compteurs d'étapes de l'atelier
   quand ils sont tous à zéro ; tout revient dès qu'une ligne arrive (`.su-hid`, `data-tidy`). Un filtre déjà réglé reste visible.

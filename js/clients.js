@@ -640,6 +640,10 @@
           if (isNew) {
             if (!nk || nk.length < 11) return a.toast('Écrivez un téléphone valable');
             if (CL[nk]) return warn('Ce numéro est déjà celui de ' + (personOf(CL[mainOf(CL, nk)] || CL[nk]) || 'un autre client') + '. Ouvrez sa fiche dans la liste pour la modifier.');
+            /* Jamais de doublon : un client avec le même nom existe déjà (autre numéro, ou sans numéro) ? On le montre ; un 2e appui enregistre quand même. */
+            var nN = function (t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ''); };
+            var sameN = Object.keys(CL).filter(function (k) { var y = CL[k]; return y && !y.mergedInto && !y.team && nN(personOf(y) || y.name) === nN(n); }).map(function (k) { return (personOf(CL[k]) || CL[k].name || '') + (/^\d{11,15}$/.test(k) ? ' · ' + prettyPhone(k) : ' · sans numéro'); });
+            if (a.dupWarn(btn, sameN, 'Ce client')) return;
             base.phone = ph; base.createdAt = now; btn.disabled = true;
             return col.doc(nk).set(base, { merge: true }).then(function () { close(); a.toast('Client enregistré'); location.hash = '#/clients/' + nk; }).catch(fail);
           }
@@ -760,6 +764,8 @@
           if (!(amt > 0)) return a.toast('Écrivez le montant');
           if (amt > due) return a.toast('Le montant dépasse ce que le client doit (' + a.fmt(due) + ' F)');
           if (!lines) lines = [{ m: mode, a: amt }];
+          /* Jamais de doublon : le même client a-t-il déjà payé ce montant aujourd'hui ? */
+          if (a.dupGate(this, function () { var t0 = new Date(); t0.setHours(0, 0, 0, 0); return a.db.collection('payments').where('clientKey', '==', key).get().then(function (q) { var g = {}; q.forEach(function (d) { var x = d.data(), t = a.toDate(x.at); if (!t || t < t0) return; var k = Math.floor(t.getTime() / 6e4); g[k] = (g[k] || 0) + Math.round(+x.amount || 0); }); return Object.keys(g).filter(function (k) { return g[k] === amt; }).map(function (k) { return a.fmt(amt) + ' F déjà encaissés aujourd\'hui à ' + new Date(k * 6e4).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }) + ' pour ' + name; }); }); }, 'Ce paiement')) return;
           var b = a.db.batch(), acct = window.SU_ACCT ? window.SU_ACCT.read(el) : '', list = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); }), lefts = list.map(function (s) { return s.left; });
           /* Chaque moyen solde d'abord les factures les plus anciennes, puis le moyen suivant continue où le précédent s'est arrêté. */
           lines.forEach(function (ln) { var left = ln.a, mode = ln.m; list.forEach(function (s, si) { if (left <= 0 || lefts[si] <= 0) return; var part = Math.min(left, lefts[si]); left -= part; lefts[si] -= part; b.set(a.db.collection('payments').doc(), Object.assign(ln.d ? { detail: ln.d } : {}, { saleId: s.id, saleNo: s.no, clientKey: key, clientName: name, amount: part, mode: mode, acct: (s.act || SU_ACT_OF(s.items)) === 'agro' ? (window.SU_ACCT ? window.SU_ACCT.auto('agro') : 'acc-map') : (acct || (window.SU_ACCT ? window.SU_ACCT.auto('') : 'acc-sauto')), act: s.act || SU_ACT_OF(s.items), by: a.S.email, byName: a.myName(), at: a.TS() })); }); });

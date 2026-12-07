@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '612'; window.SU_V = APP_V;
+  var APP_V = '613'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1797,9 +1797,28 @@
     });
   }
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-piece]'); if (!b) return; e.preventDefault(); openPiece(b.getAttribute('data-piece'), b.getAttribute('data-pt'), b.getAttribute('data-pn')); });
+  /* Jamais de doublon, dans tout le logiciel (demande du propriétaire, 07/12/2026) : avant d'enregistrer, chaque page cherche si la même chose existe déjà.
+     Si oui, dupWarn() montre ce qui existe juste au-dessus de la touche, et il faut toucher la touche une 2e fois pour enregistrer quand même.
+     found : les lignes qui décrivent ce qui existe ; rend true quand il faut s'arrêter (1er appui). */
+  function dupWarn(btn, found, what) {
+    if (!btn || !found || !found.length || btn._dupOk) return false;
+    btn._dupOk = true; var box = document.createElement('div'); box.className = 'note warn su-dup';
+    box.innerHTML = '<div><b>' + esc(what || 'Cette opération') + ' existe peut-être déjà :</b><br>' + found.slice(0, 4).map(function (t) { return '• ' + esc(t); }).join('<br>') + '<br>Comparez bien tous les détails. Si c\'est bien autre chose, touchez de nouveau la touche.</div>';
+    btn.parentNode.insertBefore(box, btn); btn.disabled = false; try { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+    toast('Déjà enregistré ? Vérifiez avant de continuer'); return true;
+  }
+  /* dupGate : à mettre au début d'un onclick, après les vérifications. finder() rend (ou promet) la liste de ce qui existe déjà.
+     Rien de pareil : la touche continue toute seule. Quelque chose de pareil : dupWarn() le montre, et un 2e appui enregistre quand même. */
+  function dupGate(btn, finder, what) {
+    if (!btn || btn._dupOk) return false; if (btn._dupBusy) return true;
+    btn._dupBusy = true; var was = btn.disabled; btn.disabled = true;
+    var go = function () { btn._dupBusy = false; btn.disabled = was; btn._dupOk = true; if (btn.onclick) btn.onclick.call(btn); };
+    Promise.resolve().then(finder).then(function (found) { if (found && found.length) { btn._dupBusy = false; btn.disabled = was; dupWarn(btn, found, what); return; } go(); }, go);
+    return true;
+  }
   function mpBad(L) { var b = (L || []).filter(function (l) { return l.m === 'echange' && !l.ok; })[0]; (L || []).forEach(function (l) { delete l.ok; }); return b ? 'Échange : écrivez quel ' + (b.d.split(' :')[0] === 'Terrain' ? 'terrain' : 'bien') + ' le client donne (marque et plaque, lieu du terrain…)' : ''; }
   window.SU = {
-    multiPay: multiPay, payTxt: payTxt, mpBad: mpBad, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
+    multiPay: multiPay, payTxt: payTxt, mpBad: mpBad, dupWarn: dupWarn, dupGate: dupGate, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
     canContact: canContact, notifyClient: notifyClient, sortBar: sortBar, sortList: sortList, sortMode: sortMode, used: used, applyContact: applyContact,
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, qty: qtyF, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
     toast: toast, log: log, sheet: sheet, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,

@@ -617,6 +617,8 @@
             dateIn: $('nD').value, plannedOut: $('nO').value || '', lead: ms.value ? { id: ms.value, name: ms.selectedOptions[0].textContent } : null, site: $('nS').value,
             complaint: $('nI').value.trim(), team: team };
           if (coB) up.company = coB.dataset.co;
+          /* Jamais de doublon : ce véhicule est-il déjà à l'atelier (réparation ouverte) ? */
+          if (isNew && a.dupGate(btn, function () { return a.db.collection('repairs').where('vehicleId', '==', pk).get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); if (['facturee', 'annulee'].indexOf(stOf(x)) < 0 && !x.exit) l.push('Réparation ' + (x.no || '') + ' · ' + (x.plate || '') + ' · ' + (x.clientName || '') + ' (ouverte le ' + fr(String(x.dateIn || '')) + ')'); }); return l; }); }, 'Ce véhicule à l\'atelier')) return;
           btn.disabled = true;
           var veh = clean({ plate: plate, brand: up.brand, model: up.model, year: up.year || '', vin: vin, engine: up.engine, fuel: up.fuel, clientName: cn, lastName: ln, firstName: fn, phone: ph, clientKey: up.clientKey, km: up.km || '', updatedAt: Date.now() }); if (window.SU_PICK && window.SU_PICK.isOff && window.SU_PICK.isOff(plate)) { veh.off = false; veh.onAt = Date.now(); } /* il revient à l'atelier : le véhicule redevient actif */
           var done = function (id) {
@@ -1774,6 +1776,8 @@
           var moved = !edit || d.date !== (x.date || '') || d.time !== (x.time || '');
           var same = edit && !moved && d.plate === (x.plate || '') && d.items.join('|') === (x.items || []).join('|') && d.motif === (x.motif || '');
           if (edit && moved && x.remindSent) d.remindSent = 0;
+          /* Jamais de doublon : ce client a-t-il déjà un rendez-vous ce jour-là ? */
+          if (!edit && d.clientKey && a.dupGate(this, function () { return a.db.collection('appointments').where('clientKey', '==', d.clientKey).get().then(function (q) { var l = []; q.forEach(function (z) { var y = z.data(); if (['annule', 'arrive', 'fini'].indexOf(y.status) < 0 && (y.date || '') === (d.date || '')) l.push('Rendez-vous de ' + (y.clientName || '') + (y.date ? ' le ' + fr(y.date) + (y.time ? ' à ' + y.time : '') : ' (liste d\'attente)') + (y.plate ? ' · ' + y.plate : '')); }); return l; }); }, 'Ce rendez-vous')) return;
           var btn = this; btn.disabled = true;
           var w = edit ? a.db.collection('appointments').doc(x.id).update(d).catch(function (e) { if (!('remindSent' in d)) throw e; delete d.remindSent; return a.db.collection('appointments').doc(x.id).update(d); }) : a.db.collection('appointments').add(Object.assign(d, { by: a.S.email, createdAt: Date.now() }));
           w.then(function (ref) {

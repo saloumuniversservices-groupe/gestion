@@ -501,6 +501,11 @@
         var s = D.sup[cur.sid]; if (!s) return a.toast('Choisissez le fournisseur');
         var lines = cur.cart.filter(function (l) { return l.qty > 0; }); if (!lines.length) return a.toast('Ajoutez au moins un produit');
         var items = lines.map(function (l) { var it = { pid: l.pid, name: l.name, ref: l.ref || '', cat: l.cat || '', qty: l.qty, got: l.got || 0, bil: l.bil || 0, cost: l.cost || 0 }; if (l.q0 != null) it.q0 = l.q0; return it; });
+        /* Jamais de doublon : la même commande (mêmes produits, mêmes quantités) attend déjà chez ce fournisseur depuis moins de 3 jours ? */
+        var bb = $('bGo');
+        if (!ed && bb && !bb._dupOk) { var sg = function (L) { return (L || []).map(function (i) { return i.pid + ':' + i.qty; }).sort().join('|'); }, mine = sg(items), OS = s.orders || {};
+          var ex = Object.keys(OS).map(function (k) { return OS[k]; }).filter(function (o) { return o && !o.closed && Date.now() - (o.createdAt || 0) < 3 * 864e5 && sg(o.items) === mine; });
+          if (a.dupWarn(bb, ex.map(function (o) { return 'Commande ' + (o.no || '') + ' · ' + plural((o.items || []).length, 'produit') + ' (créée le ' + new Date(o.createdAt).toLocaleDateString('fr-FR', { timeZone: 'Africa/Dakar' }) + ')'; }), 'Cette commande')) return; }
         lock(true);
         if (ed) { var o = ordOf(D, ed.sid, ed.oid); if (!o || o.closed) { lock(false); return a.toast('Cette commande est fermée'); }
           o.items = items; o.site = cur.site;
@@ -1012,6 +1017,8 @@
             var act = (el.querySelector('input[name=xa]:checked') || {}).value || '';
             return Promise.all([b64, up]).then(function (res) { return window.SU_CLIENTS.waCall('/wa/recu', { type: type, data: res[0], cats: cats, confirm: true, act: act, files: AT ? AT.get() : [] }); }).then(function (j) {
               var r = (j || {}).r || {}; lab.classList.remove('disabled');
+              /* Jamais de doublon (demande du propriétaire, 07/12/2026) : un reçu déjà noté n'est pas enregistré une 2e fois. */
+              if (j && j.dup && j.dup.sure) { lab.classList.remove('disabled'); say(j.dup.txt + ' Rien n\'est enregistré.'); el.querySelector('#xGo').disabled = true; return; }
               if (j && j.sent) { close(); a.toast('Reçu lu (' + a.fmt(Math.round(+r.montant || 0)) + ' F). Vérification envoyée sur votre WhatsApp : répondez « oui » pour l\'enregistrer.'); return; }
               if (!r.lisible) return say('Je n\'arrive pas à lire ce reçu. Le reçu est joint : remplissez la dépense à la main.');
               var amt = Math.round(+r.montant || 0); if (amt > 0) el.querySelector('#xA').value = amt;
@@ -1021,7 +1028,8 @@
               var sel = el.querySelector('#xC'); if (r.categorie && [].some.call(sel.options, function (op) { return op.value === r.categorie; })) sel.value = r.categorie;
               var nt = el.querySelector('#xN'); if (r.detail && !nt.value.trim()) nt.value = String(r.detail).slice(0, 160);
               var md = r.mode && el.querySelector('input[name=xm][value="' + r.mode + '"]'); if (md) md.checked = true;
-              if (r.sur && amt > 0) { say('Reçu lu : ' + a.fmt(amt) + ' F. Enregistrement…'); el.querySelector('#xGo').click(); }
+              if (j && j.dup) say('⚠️ ' + j.dup.txt + ' Vérifiez, puis touchez « Enregistrer » si c\'est bien une autre dépense.');
+              else if (r.sur && amt > 0) { say('Reçu lu : ' + a.fmt(amt) + ' F. Enregistrement…'); el.querySelector('#xGo').click(); }
               else say('Reçu lu en partie : vérifiez le montant et la date, puis touchez « Enregistrer ».');
             });
           }).catch(function (e) { lab.classList.remove('disabled'); say('Lecture impossible (' + ((e && (e.error || e.status)) || e || 'réseau') + '). Remplissez la dépense à la main.'); });
@@ -1035,12 +1043,22 @@
           var amt = Math.round(+el.querySelector('#xA').value || 0), cat = el.querySelector('#xC').value, btn = this;
           if (!(amt > 0)) return a.toast('Écrivez le montant');
           if (AT && AT.busy()) return a.toast('Attendez la fin de l\'envoi des pièces jointes');
+          /* Jamais de doublon (demande du propriétaire, 07/12/2026) : une dépense du même montant à 2 jours près existe déjà ? On la montre ; il faut toucher une 2e fois pour enregistrer quand même. */
+          var day = el.querySelector('#xD').value || today;
+          var save = function () {
+            btn.disabled = true;
+            /* Les lignes du reçu lu sont gardées telles quelles ; l'écart avec le montant écrit est noté (gap). */
+            var rec = {}; if (RD) { ['lines', 'supplier', 'ref', 'time'].forEach(function (k) { if (RD[k]) rec[k] = RD[k]; }); if (RD.lines) { var sm = RD.lines.reduce(function (t, l) { return t + (+l.m || 0); }, 0); if (sm !== amt) rec.gap = amt - sm; } }
+            a.db.collection('expenses').add(Object.assign(rec, { files: AT ? AT.get() : [], cat: cat, act: el.querySelector('input[name=xa]:checked').value, amount: amt, date: day, mode: el.querySelector('input[name=xm]:checked').value, note: el.querySelector('#xN').value.trim(), photo: photo, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', status: 'ok', by: a.S.email, byName: a.myName(), at: a.TS() }))
+              .then(function () { a.log('argent', a.myName() + ' a noté une dépense (' + SU_ACTS[el.querySelector('input[name=xa]:checked').value] + ') : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F'); close(); a.toast('Dépense enregistrée : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F'); })
+              .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+          };
+          if (btn._dupOk) return save();
           btn.disabled = true;
-          /* Les lignes du reçu lu sont gardées telles quelles ; l'écart avec le montant écrit est noté (gap). */
-          var rec = {}; if (RD) { ['lines', 'supplier', 'ref', 'time'].forEach(function (k) { if (RD[k]) rec[k] = RD[k]; }); if (RD.lines) { var sm = RD.lines.reduce(function (t, l) { return t + (+l.m || 0); }, 0); if (sm !== amt) rec.gap = amt - sm; } }
-          a.db.collection('expenses').add(Object.assign(rec, { files: AT ? AT.get() : [], cat: cat, act: el.querySelector('input[name=xa]:checked').value, amount: amt, date: el.querySelector('#xD').value || today, mode: el.querySelector('input[name=xm]:checked').value, note: el.querySelector('#xN').value.trim(), photo: photo, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', status: 'ok', by: a.S.email, byName: a.myName(), at: a.TS() }))
-            .then(function () { a.log('argent', a.myName() + ' a noté une dépense (' + SU_ACTS[el.querySelector('input[name=xa]:checked').value] + ') : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F'); close(); a.toast('Dépense enregistrée : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F'); })
-            .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+          a.db.collection('expenses').where('amount', '==', amt).get().then(function (q) {
+            var same = []; q.forEach(function (d) { var x = d.data(); if (x.status !== 'annulee' && Math.abs(Date.parse(String(x.date) + 'T12:00:00Z') - Date.parse(day + 'T12:00:00Z')) <= 2 * 864e5) same.push(a.fmt(amt) + ' F le ' + dFr(x.date) + ' · ' + (EXP[x.cat] || x.cat || '') + (x.supplier ? ' · ' + x.supplier : '') + (x.note ? ' · ' + x.note : '') + (x.byName ? ' (' + x.byName + ')' : '')); });
+            btn.disabled = false; if (a.dupWarn(btn, same, 'Cette dépense')) return; save();
+          }).catch(function () { btn.disabled = false; save(); });
         };
       });
   }
