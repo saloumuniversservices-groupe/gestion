@@ -2246,3 +2246,7 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .war-b.on{border-style:solid;background:#eef5ea}
 /* Ventes du jour sur téléphone : les touches passent sous la vente, le texte garde toute la largeur (07/12/2026) */
 @media (max-width:699px){.sale-row{flex-wrap:wrap}.sale-row>.grow{flex:1 1 0;min-width:0}.sale-row>.sale-acts{flex-basis:100%;flex-wrap:wrap;justify-content:flex-end}}
+/* « Le véhicule sort » : les 4 choix (v626) */
+.out-o{display:block;width:100%;text-align:left;padding:12px 14px;border:1px solid #d6e3d0;border-left:4px solid var(--vert);border-radius:10px;background:#fff;cursor:pointer;font:inherit}
+.out-o:active{transform:scale(.99)}.out-o b{display:block;font-size:15px;color:var(--vert-fonce)}.out-o small{display:block;color:var(--gris);margin-top:3px;font-size:13px;line-height:1.35}
+.out-o.r{border-left-color:var(--rouge)}.out-o.r b{color:var(--rouge)}

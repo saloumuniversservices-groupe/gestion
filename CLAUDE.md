@@ -270,6 +270,12 @@ Un commit = une version.
   qui monte demande toujours l'avenant. Le gérant peut facturer à tout moment : les étapes pas faites sont notées « passée »
   (`skipSteps()`, `steps.<étape>.skip`). Le stock ne sort qu'à la facture. « Modifier la facture » (`invEdit()`) ouvre `SU_FACTEDIT`,
   puis la réparation reprend les lignes et le total de la facture.
+- **« Le véhicule sort » à toute étape** (demande du propriétaire, 07/12/2026 : « à la façon la plus adéquate pour Mandiaye », `outSheet()` dans `js/atelier.js`) : touche sur la réparation (après la réception, avant la sortie), 4 choix :
+  « Facturer et encaisser » (comme avant) ; « Il paiera après » (`laterSheet()` : date promise `release.due`, puis la facture avec 0 payé, tout à crédit) ;
+  « Sortie sans facture » (`freeSheet()` : devis refusé, rien à réparer, geste commercial ; étapes notées « passée », `release.mode: 'sans'`, stock intact, puis la fiche de sortie,
+  qui met le statut `rendue` « Rendue sans facture ») ; « Il revient plus tard » (`pauseSheet()` : pourquoi, jour et heure du retour ou liste d'attente, qui prend le véhicule ;
+  rendez-vous `appointments` avec `repairId` (message WhatsApp au client s'il a une date), `pause` + `pauses` sur la réparation, qui attend). Au retour : « Le véhicule est revenu »
+  (`backIn()`) ou « Arrivé » sur le rendez-vous : la même réparation reprend là où elle était (pas de nouvelle réparation). Les 3 premiers choix : gérant / argent (`money()`).
 - **Une seule façon d'acheter** (demandes du propriétaire, 05/12/2026, `js/achats.js`) : `buySheet()`, comme « Nouvelle vente ». On choisit le fournisseur,
   les produits arrivent dans l'ordre des alertes (`buyRows()` : rupture, sous le seuil, bientôt en manque, puis les autres, les anciens à la fin),
   on cherche par nom ou référence, on ajoute et on retire librement. **Un seul choix pour toute la commande** (`setPx()`) : « Avec les prix actuels » (dernier prix d'achat de chaque produit, `known()`) ou « Sans prix » ; dans les deux cas elle reste toujours modifiable.

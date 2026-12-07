@@ -6,7 +6,7 @@
 (function () {
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
-  var ST = [['attente', 'En attente'], ['encours', 'En cours'], ['terminee', 'Terminée'], ['facturee', 'Facturée'], ['annulee', 'Annulée']];
+  var ST = [['attente', 'En attente'], ['encours', 'En cours'], ['terminee', 'Terminée'], ['facturee', 'Facturée'], ['rendue', 'Rendue sans facture'], ['annulee', 'Annulée']];
   var STL = {}; ST.forEach(function (s) { STL[s[0]] = s[1]; });
   /* Le parcours d'une voiture, de l'entrée à la sortie : 10 étapes, toujours dans cet ordre. */
   var FLOW = [['accueil', 'Accueil'], ['reception', 'Réception'], ['diagnostic', 'Diagnostic'], ['devis', 'Devis et accord'], ['pieces', 'Pièces'], ['travaux', 'Travaux'], ['controle', 'Contrôle'], ['prete', 'Véhicule prêt'], ['facture', 'Facture et paiement'], ['sortie', 'Sortie']];
@@ -719,7 +719,7 @@
       on('rChQ', function () { if (!(sums(r).total > 0)) { a.toast('Ajoutez d\'abord les pièces et la main d\'œuvre, juste en dessous.'); var c = el.querySelector('#rAP'); if (c) { try { c.closest('.card').scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} } return; } quoteSheet(r); });
       on('rChF', function () { if (!(sums(r).total > 0)) { a.toast('Ajoutez d\'abord les pièces et la main d\'œuvre, juste en dessous.'); var c = el.querySelector('#rAP'); if (c) { try { c.closest('.card').scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} } return; } invoiceSheet(r); });
       var cc = el.querySelector('#rChCo'); if (cc) cc.onclick = function (e) { var b = e.target.closest('[data-co]'); if (b) setCo(r, b.dataset.co); };
-      on('rInvNow', function () { invoiceSheet(r); }); on('rInvEd', function () { invEdit(r); });
+      on('rInvNow', function () { invoiceSheet(r); }); on('rOut', function () { outSheet(r); }); on('rBack', function () { backIn(r); }); on('rInvEd', function () { invEdit(r); });
       on('rTx', function () { textsSheet(r); });
       on('rDel', function () { delegateSheet(r); });
       on('rAP', function () { partSheet(r); });
@@ -740,6 +740,8 @@
   function actions(r) {
     var b = '', st = stOf(r), M = money(), W = canWork() || M;
     if (st === 'annulee') return '';
+    /* Le véhicule est sorti en attendant son retour (pièces, argent…) : la réparation attend. */
+    if (r.pause && !r.pause.back) { var P0 = r.pause; return '<div class="stack" style="gap:8px"><div class="note warn small"><div>Véhicule sorti le ' + A().esc(new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(new Date(P0.at))) + (P0.why ? ' (' + A().esc(P0.why) + ')' : '') + '. ' + (P0.date ? 'Retour prévu le <b>' + fr(P0.date) + (P0.time ? ' à ' + A().esc(P0.time) : '') + '</b>' : 'Il est sur la <b>liste d\'attente</b> des rendez-vous') + '.' + (P0.remis && P0.remis.name ? ' Pris par ' + A().esc(P0.remis.name) + '.' : '') + '</div></div>' + (W ? '<button class="btn full" id="rBack">Le véhicule est revenu</button>' : '') + (M && ACTIVE.indexOf(st) >= 0 ? '<button class="btn danger full" id="rX">Annuler la réparation</button>' : '') + '</div>'; }
     var i = flowStep(r), k = i < FLOW.length ? FLOW[i][0] : '';
     var who = k ? whoFor(r, k) : null;
     if (k && !canDo(r, k)) return '<div class="note">Étape « ' + FLOW[i][1] + ' » : à faire par <b>' + A().esc((who && who.name) || 'la personne désignée') + '</b>.</div>' + (M && ACTIVE.indexOf(st) >= 0 ? '<button class="btn danger full" id="rX">Annuler la réparation</button>' : '');
@@ -762,7 +764,9 @@
     if (k === 'controle' && W) b += '<button class="btn full" data-fl="controle">Faire le contrôle</button>';
     if (k === 'prete' && W) b += '<button class="btn full" data-fl="prete">Véhicule prêt : prévenir le client</button>';
     if (k === 'facture') b += M ? '<button class="btn full" id="rInv">Facturer et encaisser</button>' : '<div class="note small">En attente de la facture (gérant ou comptable).</div>';
-    if (k === 'sortie' && W) b += '<a class="btn full" href="#/atelier/' + r.id + '/sortie">Fiche de sortie : rendre le véhicule</a>';
+    if (k === 'sortie' && W) b += (r.release && r.release.mode === 'sans' && !r.saleNo ? '<div class="note small"><div>Sortie <b>sans facture</b>' + (r.release.why ? ' : ' + A().esc(r.release.why) : '') + '. Rien à payer.</div></div>' : '') + (r.release && r.release.mode === 'credit' && r.saleNo ? '<div class="note small"><div>Le client paiera <b>après</b>' + (r.release.due ? ', avant le <b>' + fr(r.release.due) + '</b>' : '') + ' : facture ' + A().esc(r.saleNo) + ' à crédit.</div></div>' : '') + '<a class="btn full" href="#/atelier/' + r.id + '/sortie">Fiche de sortie : rendre le véhicule</a>';
+    /* Le véhicule peut sortir à toute étape : payé, payé plus tard, sans facture, ou il revient plus tard. */
+    if (k && i >= 2 && k !== 'sortie' && W && ACTIVE.indexOf(st) >= 0) b += '<button class="btn ghost full" id="rOut">Le véhicule sort</button>';
     /* Le gérant peut facturer à tout moment (les étapes pas faites sont notées « passée ») : on choisit ce qu'on veut. */
     if (M && !r.saleNo && SKIPPABLE.indexOf(k) >= 0 && !canChoose(r) && total(r) > 0 && !overQuote(r)) b += '<button class="btn ghost full" id="rInvNow">Facturer maintenant</button>';
     if (!k) b += '<div class="note">Parcours terminé : le véhicule est sorti.</div>';
@@ -806,7 +810,7 @@
       });
     }
     if (k === 'refus') {
-      return a.sheet('<h2>Le client refuse</h2><label class="field"><span>Pourquoi ?</span><input class="input" id="fW" maxlength="160" placeholder="Trop cher, il réfléchit…"></label><div class="small muted">La réparation reste en attente à l\'étape « Devis ». Le gérant peut l\'annuler.</div><button class="btn full" id="fGo">Noter le refus</button>', function (el, close) {
+      return a.sheet('<h2>Le client refuse</h2><label class="field"><span>Pourquoi ?</span><input class="input" id="fW" maxlength="160" placeholder="Trop cher, il réfléchit…"></label><div class="small muted">La réparation reste en attente à l\'étape « Devis ». Pour rendre le véhicule : « Le véhicule sort » (sans facture, ou il revient plus tard).</div><button class="btn full" id="fGo">Noter le refus</button>', function (el, close) {
         el.querySelector('#fGo').onclick = function () { var w = el.querySelector('#fW').value.trim(); a.db.collection('repairs').doc(r.id).update({ refus: { at: Date.now(), by: a.S.email, byName: a.myName(), why: w } }).then(function () { a.log('atelier', a.myName() + ' : ' + r.no + ' · le client refuse le devis' + (w ? ' (' + w + ')' : '')); close(); }); };
       });
     }
@@ -835,6 +839,72 @@
       });
     }
     if (k === 'prete') return flowSet(r, 'prete').then(function () { setSt(r, 'terminee'); });
+  }
+  /* « Le véhicule sort » (demande du propriétaire, 07/12/2026) : 4 façons de rendre le véhicule, comme le gérant le décide. */
+  function outSheet(r) {
+    var a = A(), esc = a.esc, M = money(), paid = !!r.saleNo;
+    var opt = function (id, t1, t2, red) { return '<button type="button" class="out-o' + (red ? ' r' : '') + '" id="' + id + '"><b>' + t1 + '</b><small>' + t2 + '</small></button>'; };
+    a.sheet('<h2>Le véhicule sort</h2><div class="small muted">Comment le véhicule ' + esc(r.plate || '') + ' quitte l\'atelier ?</div><div class="stack" style="gap:8px">' +
+      (paid ? '<a class="btn full" href="#/atelier/' + esc(r.id) + '/sortie">Fiche de sortie : rendre le véhicule</a>' : '') +
+      (M && !paid ? opt('oPay', 'Facturer et encaisser', 'Le client paie maintenant, puis la fiche de sortie.') + opt('oLater', 'Il paiera après', 'Facture à crédit, avec la date promise. Il part avec le véhicule.') + opt('oFree', 'Sortie sans facture', 'Devis refusé, rien de fait, geste commercial : rien à payer.', true) : '') +
+      opt('oBack', 'Il revient plus tard', 'Pièces pas arrivées, argent pas prêt… Le véhicule part et la réparation attend son retour, avec un rendez-vous.') + '</div>', function (el, close) {
+      var on = function (id, f) { var x = el.querySelector('#' + id); if (x) x.onclick = function () { close(); f(); }; };
+      on('oPay', function () { invoiceSheet(r); });
+      on('oLater', function () { laterSheet(r); });
+      on('oFree', function () { freeSheet(r); });
+      on('oBack', function () { pauseSheet(r); });
+    });
+  }
+  function laterSheet(r) {
+    var a = A();
+    a.sheet('<h2>Il paiera après</h2><div class="note small"><div>Montant : <b>' + a.fmt(total(r)) + ' F</b>. La facture est faite à crédit et la dette va sur la fiche du client.</div></div><label class="field"><span>Il paiera avant le</span><input class="input" id="lD" type="date" value="' + addDays(today(), 7) + '"></label><button class="btn full" id="lGo">Continuer vers la facture</button>', function (el, close) {
+      el.querySelector('#lGo').onclick = function () { var due = el.querySelector('#lD').value; a.db.collection('repairs').doc(r.id).update({ release: clean({ mode: 'credit', due: due, at: Date.now(), by: a.S.email, byName: a.myName() }) }).catch(function () {}); close(); invoiceSheet(r, { later: true, due: due }); };
+    });
+  }
+  function freeSheet(r) {
+    var a = A(), W0 = ['Devis refusé', 'Rien à réparer', 'Geste commercial', 'Autre'];
+    a.sheet('<h2>Sortie sans facture</h2><div class="field"><span>Pourquoi ?</span><div class="seg" id="fWh">' + W0.map(function (w, i) { return '<button type="button" data-w="' + w + '"' + (i === 0 ? ' class="on"' : '') + '>' + w + '</button>'; }).join('') + '</div></div><label class="field"><span>Détail (facultatif)</span><input class="input" id="fWt" maxlength="160"></label>' +
+      '<div class="small muted">Aucune facture, le stock ne bouge pas. Les travaux prévus restent notés sur la réparation pour relancer le client. Pour faire payer seulement le diagnostic, gardez seulement cette ligne et choisissez « Facturer et encaisser ».</div><button class="btn full" id="fGo">Rendre le véhicule sans facture</button>', function (el, close) {
+      el.querySelector('#fWh').onclick = function (e) { var b = e.target.closest('[data-w]'); if (!b) return; this.querySelectorAll('[data-w]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
+      el.querySelector('#fGo').onclick = function () {
+        var b0 = el.querySelector('#fWh .on'), why = [b0 ? b0.dataset.w : '', el.querySelector('#fWt').value.trim()].filter(Boolean).join(' : '), btn = this; btn.disabled = true;
+        var up = Object.assign(skipSteps(r, SKIPPABLE.concat(['facture'])), { release: { mode: 'sans', why: why, at: Date.now(), by: a.S.email, byName: a.myName() }, status: 'terminee', flow: 1 });
+        a.db.collection('repairs').doc(r.id).update(up).then(function () { a.log('atelier', a.myName() + ' : ' + r.no + ' (' + (r.plate || '') + ') sort sans facture' + (why ? ' (' + why + ')' : '')); close(); location.hash = '#/atelier/' + r.id + '/sortie'; })
+          .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+      };
+    });
+  }
+  function pauseSheet(r) {
+    var a = A(), esc = a.esc, R0 = ['Pièces pas encore arrivées', 'Le client n\'a pas encore l\'argent', 'Le client veut revenir plus tard', 'Autre'], P0 = [['client', 'Le client'], ['chauffeur', 'Un chauffeur'], ['autre', 'Autre personne']];
+    a.sheet('<h2>Il revient plus tard</h2><div class="field"><span>Pourquoi ?</span><div class="seg" id="pWh">' + R0.map(function (w, i) { return '<button type="button" data-w="' + esc(w) + '"' + (i === 0 ? ' class="on"' : '') + '>' + esc(w) + '</button>'; }).join('') + '</div></div><label class="field"><span>Détail (facultatif)</span><input class="input" id="pWt" maxlength="160"></label>' +
+      '<div class="grid2f"><label class="field"><span>Jour du retour</span><input class="input" id="pD" type="date"></label><label class="field"><span>Heure</span><input class="input" id="pT" type="time" value="09:00"></label></div><div class="small muted">Sans jour : le client va sur la liste d\'attente des rendez-vous.</div>' +
+      '<div class="field"><span>Qui prend le véhicule ?</span><div class="seg" id="pWho">' + P0.map(function (w, i) { return '<button type="button" data-w="' + w[0] + '"' + (i === 0 ? ' class="on"' : '') + '>' + w[1] + '</button>'; }).join('') + '</div></div><label class="field"><span>Son nom</span><input class="input" id="pN" maxlength="60" value="' + esc(r.clientName || '') + '"></label>' +
+      '<button class="btn full" id="pGo">Le véhicule sort, la réparation attend</button>', function (el, close) {
+      ['pWh', 'pWho'].forEach(function (id) { el.querySelector('#' + id).onclick = function (e) { var b = e.target.closest('[data-w]'); if (!b) return; this.querySelectorAll('[data-w]').forEach(function (x) { x.classList.toggle('on', x === b); }); if (id === 'pWho') el.querySelector('#pN').value = b.dataset.w === 'client' ? (r.clientName || '') : ''; }; });
+      el.querySelector('#pGo').onclick = function () {
+        var b0 = el.querySelector('#pWh .on'), why = [b0 ? b0.dataset.w : '', el.querySelector('#pWt').value.trim()].filter(Boolean).join(' : '), day = el.querySelector('#pD').value, tm = day ? el.querySelector('#pT').value : '', wh = el.querySelector('#pWho .on'), nm = el.querySelector('#pN').value.trim(), btn = this;
+        if (!nm) return a.toast('Écrivez le nom de la personne qui prend le véhicule');
+        btn.disabled = true;
+        var d = clean({ clientName: r.clientName || '', phone: r.phone || '', clientKey: r.clientKey || keyOf(r.phone), plate: r.plate || '', motif: 'Retour pour la réparation ' + (r.no || '') + (why ? ' : ' + why : ''), date: day, time: tm, status: day ? 'prevu' : 'attente', repairId: r.id, by: a.S.email, createdAt: Date.now() }); d.items = [];
+        a.db.collection('appointments').add(d).then(function (ref) {
+          var p = clean({ at: Date.now(), by: a.S.email, byName: a.myName(), why: why, date: day, time: tm, rdvId: ref.id }); p.remis = { who: wh ? wh.dataset.w : 'client', name: nm };
+          return a.db.collection('repairs').doc(r.id).update({ pause: p, pauses: firebase.firestore.FieldValue.arrayUnion(p) }).then(function () {
+            a.log('atelier', a.myName() + ' : ' + r.no + ' (' + (r.plate || '') + ') sort en attendant son retour' + (why ? ' (' + why + ')' : '') + (day ? ', retour le ' + fr(day) : ', liste d\'attente'));
+            close();
+            if (day && keyOf(d.phone).length >= 11) rdvAuto(d, ref.id).then(function () { a.toast('C\'est noté. Le client a reçu son rendez-vous sur WhatsApp.'); }, function () { a.toast('C\'est noté. Message non envoyé : réessayez depuis Rendez-vous.'); });
+            else a.toast(day ? 'C\'est noté, rendez-vous le ' + fr(day) : 'C\'est noté, le client est sur la liste d\'attente');
+          });
+        }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+      };
+    });
+  }
+  /* Retour du véhicule : la réparation reprend là où elle était. */
+  function backIn(r) {
+    var a = A(), P0 = r.pause || {};
+    a.db.collection('repairs').doc(r.id).update({ 'pause.back': { at: Date.now(), by: a.S.email, byName: a.myName() } }).then(function () {
+      if (P0.rdvId) a.db.collection('appointments').doc(P0.rdvId).update({ status: 'arrive', repairId: r.id }).catch(function () {});
+      a.log('atelier', a.myName() + ' : ' + r.no + ' (' + (r.plate || '') + ') est revenu à l\'atelier'); a.toast('Le véhicule est revenu : la réparation reprend');
+    }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
   }
   function setSt(r, s) {
     var a = A();
@@ -1064,7 +1134,7 @@
           .catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
     });
   }
-  function invoiceSheet(r) {
+  function invoiceSheet(r, o) {
     var a = A(), s = sums(r), t = s.total, CO = companies()[r.company || 'SA'] || companies().SA;
     if (!(t > 0)) return a.toast('Ajoutez des pièces ou de la main d\'œuvre avant de facturer');
     if (overQuote(r)) return a.toast('Le client a accepté ' + a.fmt(accepted(r)) + ' F : faites accepter l\'avenant avant de facturer ' + a.fmt(t) + ' F');
@@ -1074,6 +1144,8 @@
       payFields(t) + '<div class="small muted">Les pièces sortent du stock de « ' + a.esc(r.site || '') + ' » maintenant.</div><button class="btn full" id="iGo">Facturer et clôturer</button>',
       function (el, close) {
         payBind(el, t, a);
+        /* « Il paiera après » : rien payé maintenant, tout reste à payer à la date promise. */
+        if (o && o.later) { var ip = el.querySelector('#iP'); ip.value = 0; ip.oninput(); ip.insertAdjacentHTML('beforebegin', '<div class="note small"><div>Le client part avec le véhicule et paiera ' + (o.due ? 'avant le <b>' + fr(o.due) + '</b>' : 'plus tard') + '. Laissez 0 ou mettez l\'avance qu\'il donne.</div></div>'); }
         var goB = el.querySelector('#iGo'); goB.disabled = true; goB.textContent = 'Vérification du stock…';
         shortOf(r).then(function (sh) {
           if (sh.length) { goB.insertAdjacentHTML('beforebegin', shortNote(sh, siteOf(r))); goB.textContent = 'Stock insuffisant'; return; }
@@ -1654,6 +1726,7 @@
         var btn = this; btn.disabled = true;
         var data = stateData(f), up = {}; if (which === 'reception' && !data.keyTag) data.keyTag = r.no || ''; up[key] = data; if (which === 'reception' && data.km && !r.km) up.km = data.km;
         up.stateLog = firebase.firestore.FieldValue.arrayUnion({ k: key, at: data.savedAt, by: data.by, byName: data.byName, edit: !!S });
+        if (which === 'sortie' && !S && r.release && r.release.mode === 'sans' && !r.saleNo) { up.status = 'rendue'; up.closedAt = Date.now(); }
         a.db.collection('repairs').doc(id).update(up).then(function () { a.log('atelier', a.myName() + (S ? ' a modifié' : ' a fait') + ' la fiche de ' + (which === 'reception' ? 'réception' : 'sortie') + ' de ' + r.no + ' (' + r.plate + ')' + (which === 'sortie' && remisA(data.remis) ? ' : véhicule remis ' + remisA(data.remis) + (data.sign && data.sign.img ? ', signé' : ', sans signature') : '')); a.toast('Fiche enregistrée'); location.hash = '#/atelier/' + id; })
           .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
       };
@@ -1714,7 +1787,7 @@
       document.querySelectorAll('#vD [data-d]').forEach(function (b) { b.onclick = function () { RW.day = b.dataset.d; draw(); }; });
       /* Le message du rendez-vous part du numéro de l'entreprise, par le logiciel. */
       document.querySelectorAll('[data-rw]').forEach(function (b) { b.onclick = function () { var x = find(b.dataset.rw); if (!x) return; b.disabled = true; rdvAuto(x, x.id).then(function () { a.toast('Message du rendez-vous envoyé au client'); }, function (e) { a.toast('Non envoyé : ' + ((e && e.error) || 'erreur')); }).then(function () { b.disabled = false; }); }; });
-      document.querySelectorAll('[data-in]').forEach(function (b) { b.onclick = function () { var x = find(b.dataset.in); newRepair({ plate: x.plate, clientName: x.clientName, phone: x.phone, complaint: (x.items || []).join(', ') || x.motif, rdvId: x.id }); }; });
+      document.querySelectorAll('[data-in]').forEach(function (b) { b.onclick = function () { var x = find(b.dataset.in); if (x && x.repairId) { a.db.collection('appointments').doc(x.id).update({ status: 'arrive' }).catch(function () {}); a.db.collection('repairs').doc(x.repairId).update({ 'pause.back': { at: Date.now(), by: a.S.email, byName: a.myName() } }).catch(function () {}); location.hash = '#/atelier/' + x.repairId; return; } newRepair({ plate: x.plate, clientName: x.clientName, phone: x.phone, complaint: (x.items || []).join(', ') || x.motif, rdvId: x.id }); }; });
       document.querySelectorAll('[data-x]').forEach(function (b) { b.onclick = function () { a.db.collection('appointments').doc(b.dataset.x).update({ status: 'annule' }); }; });
       document.querySelectorAll('[data-mv]').forEach(function (b) { b.onclick = function () { a.db.collection('appointments').doc(b.dataset.mv).update({ status: 'attente', date: '', time: '' }).then(function () { a.toast('Remis sur la liste d\'attente'); }); }; });
       document.querySelectorAll('[data-fx]').forEach(function (b) { b.onclick = function () { rdvSheet(find(b.dataset.fx)); }; });
