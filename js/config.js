@@ -71,7 +71,7 @@ window.SU_PAIR = {
 window.SU_HOLDERS = {
   "mbow72816@gmail.com": { acct: "acc-v-cheikh", name: "Versements Agro · Cheikh Tidiane MBOW", agro: true, short: "Cheikh", phone: "777281699" },
   "elhadjihabibou775929199@gmail.com": { acct: "acc-v-elhadji", name: "Versements Agro · El Hadji MBOW", agro: true, short: "El Hadji", phone: "775929199" },
-  "layebmw@gmail.com": { acct: "acc-v-ablaye", name: "Argent reçu · Abdoulaye MBOW", short: "Ablaye", phone: "775374030" }
+  "layebmw@gmail.com": { acct: "acc-v-ablaye", name: "Argent reçu · Abdoulaye MBOW", atelier: true, short: "Ablaye", phone: "775374030" }
 };
 window.SU_ACTS = { auto: "Saloum Automobile", suns: "Saloum Univers Services Groupe", agro: "Saloum Agro", commun: "Commun (toutes)" };
 window.SU_ACT = function (cat) { return cat === "bmw" ? "auto" : window.SU_IS_AGRO(cat) ? "agro" : "commun"; };

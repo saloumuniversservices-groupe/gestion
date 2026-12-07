@@ -927,10 +927,15 @@
         var off = x.status === 'annulee';
         return '<div class="item exp-row' + (off ? ' alert' : '') + '">' + (x.photo ? '<a href="' + esc(x.photo) + '" target="_blank" rel="noopener"><img class="thumb" src="' + esc(x.photo) + '" alt="Reçu" style="width:40px;height:40px"></a>' : '<span class="thumb ph" style="width:40px;height:40px">' + a.I.doc + '</span>') +
           '<div class="grow"><div class="exp-top"><b>' + esc(EXP[x.cat] || x.cat) + '</b><b class="exp-amt">' + a.fmt(x.amount) + ' F</b></div>' +
-          (x.note ? '<div class="exp-note">' + esc(x.note) + '</div>' : '') +
+          (x.note ? '<div class="exp-note">' + esc(x.note) + '</div>' : '') + recuHTML(x) +
           '<div class="small muted">' + esc(dFr(x.date)) + ' · ' + esc(SU_ACTS[x.act || 'commun']) + ' · ' + esc(PAY[x.mode] || x.mode) + ' · ' + esc(x.byName || x.by) + (off ? ' · annulée : ' + esc(x.cancelReason || '') : '') + '</div>' + a.filesHTML(x.files) +
+          (!off && !x.lines && (x.files || []).length && (a.S.owner || x.by === a.S.email) ? '<div class="exp-act"><button class="btn sm ghost" data-rl="' + esc(x.id) + '">Ranger les lignes du reçu</button></div>' : '') +
           (a.S.owner && !off ? '<div class="exp-act"><button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button></div>' : '') + '</div></div>';
       }).join('') : '<div class="empty">Aucune dépense ce mois-ci.</div>';
+      /* Relire un reçu déjà joint et ranger ses lignes exactes (le montant ne change pas). */
+      document.querySelectorAll('#eL [data-rl]').forEach(function (b) { b.onclick = function () { b.disabled = true; b.textContent = 'Lecture du reçu…';
+        window.SU_CLIENTS.waCall('/wa/recu', { exp: b.dataset.rl }).then(function (j) { a.toast(j && j.ok ? 'Lignes du reçu rangées' + (j.d && j.d.gap ? ' (écart de ' + a.fmt(j.d.gap) + ' F avec le montant noté)' : '') : 'Lecture impossible'); })
+          .catch(function (e) { b.disabled = false; b.textContent = 'Ranger les lignes du reçu'; a.toast('Lecture impossible (' + ((e && (e.error || e.status)) || 'réseau') + ')'); }); }; });
       document.querySelectorAll('#eL [data-x]').forEach(function (b) { b.onclick = function () {
         a.sheet('<h2>Annuler la dépense</h2><label class="field"><span>Motif</span><input class="input" id="zW" maxlength="120"></label><button class="btn danger full" id="zGo">Annuler la dépense</button>', function (el, close) {
           el.querySelector('#zGo').onclick = function () { var why = el.querySelector('#zW').value.trim(); if (why.length < 3) return a.toast('Écrivez le motif');
@@ -943,10 +948,20 @@
     var eq = a.can(['comptable']) ? a.db.collection('expenses').orderBy('date', 'desc').limit(1000) : a.db.collection('expenses').where('by', '==', a.S.email);
     a.sub(eq.onSnapshot(function (q) { all = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; all.push(x); }); all.sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); }); draw(); }, function () { document.getElementById('eL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   };
+  /* Le reçu tel qu'il est écrit (demande du propriétaire, 07/12/2026) : fournisseur, numéro, heure et chaque ligne, sans aucune différence. */
+  function recuHTML(x) {
+    var a = A(), esc = a.esc, L = x.lines || [];
+    if (!L.length && !x.supplier && !x.ref) return '';
+    var q = function (v) { return String(v).replace('.', ','); };
+    return '<details class="exp-recu"><summary>' + esc([x.supplier, x.ref ? 'n° ' + x.ref : '', x.time || ''].filter(Boolean).join(' · ') || 'Reçu') + (L.length ? ' · ' + L.length + ' ligne' + (L.length > 1 ? 's' : '') : '') + '</summary>' +
+      (L.length ? '<table class="exp-lines"><tr><th>Désignation</th><th>Qté</th><th>P.U.</th><th>Montant</th></tr>' + L.map(function (l) { return '<tr><td>' + esc(l.d) + '</td><td>' + esc(q(l.q) + (l.u ? ' ' + l.u : '')) + '</td><td>' + (l.pu ? a.fmt(l.pu) : '') + '</td><td>' + a.fmt(l.m) + '</td></tr>'; }).join('') +
+        '<tr class="tot"><td colspan="3">Total</td><td>' + a.fmt(L.reduce(function (t, l) { return t + (+l.m || 0); }, 0)) + '</td></tr></table>' : '') +
+      (x.gap ? '<div class="small" style="color:var(--rouge)">Le montant noté et le total des lignes ne sont pas pareils (écart de ' + a.fmt(x.gap) + ' F).</div>' : '') + '</details>';
+  }
   /* o.agro : dépense de l'agro seulement (responsable agro, depuis Échanges) : l'activité Saloum Agro est la seule proposée. */
   function expenseSheet(o) {
     o = o || {};
-    var a = A(), today = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()), photo = '', AT = null;
+    var a = A(), today = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()), photo = '', AT = null, RD = null;
     var act0 = o.agro ? 'agro' : expAct !== 'tout' ? expAct : (myAct() || 'auto');
     a.sheet('<h2>Nouvelle dépense</h2>' +
       /* Lire un reçu (demande du propriétaire, 06/12/2026) : une photo ou un PDF, l'assistant le lit, remplit la fiche et l'enregistre si la lecture est sûre. */
@@ -1000,6 +1015,8 @@
               if (j && j.sent) { close(); a.toast('Reçu lu (' + a.fmt(Math.round(+r.montant || 0)) + ' F). Vérification envoyée sur votre WhatsApp : répondez « oui » pour l\'enregistrer.'); return; }
               if (!r.lisible) return say('Je n\'arrive pas à lire ce reçu. Le reçu est joint : remplissez la dépense à la main.');
               var amt = Math.round(+r.montant || 0); if (amt > 0) el.querySelector('#xA').value = amt;
+              RD = j.d && (j.d.lines || j.d.supplier || j.d.ref) ? j.d : null; if (RD) { delete RD.gap; el.querySelector('#xRs').insertAdjacentHTML('afterend', recuHTML(RD)); }
+              if (RD && RD.supplier && !r.detail) r.detail = RD.supplier + (RD.ref ? ' · n° ' + RD.ref : '');
               if (/^\d{4}-\d{2}-\d{2}$/.test(r.date || '') && r.date <= today) { var xd = el.querySelector('#xD'); xd.value = r.date; xd.dispatchEvent(new Event('change')); }
               var sel = el.querySelector('#xC'); if (r.categorie && [].some.call(sel.options, function (op) { return op.value === r.categorie; })) sel.value = r.categorie;
               var nt = el.querySelector('#xN'); if (r.detail && !nt.value.trim()) nt.value = String(r.detail).slice(0, 160);
@@ -1019,7 +1036,9 @@
           if (!(amt > 0)) return a.toast('Écrivez le montant');
           if (AT && AT.busy()) return a.toast('Attendez la fin de l\'envoi des pièces jointes');
           btn.disabled = true;
-          a.db.collection('expenses').add({ files: AT ? AT.get() : [], cat: cat, act: el.querySelector('input[name=xa]:checked').value, amount: amt, date: el.querySelector('#xD').value || today, mode: el.querySelector('input[name=xm]:checked').value, note: el.querySelector('#xN').value.trim(), photo: photo, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', status: 'ok', by: a.S.email, byName: a.myName(), at: a.TS() })
+          /* Les lignes du reçu lu sont gardées telles quelles ; l'écart avec le montant écrit est noté (gap). */
+          var rec = {}; if (RD) { ['lines', 'supplier', 'ref', 'time'].forEach(function (k) { if (RD[k]) rec[k] = RD[k]; }); if (RD.lines) { var sm = RD.lines.reduce(function (t, l) { return t + (+l.m || 0); }, 0); if (sm !== amt) rec.gap = amt - sm; } }
+          a.db.collection('expenses').add(Object.assign(rec, { files: AT ? AT.get() : [], cat: cat, act: el.querySelector('input[name=xa]:checked').value, amount: amt, date: el.querySelector('#xD').value || today, mode: el.querySelector('input[name=xm]:checked').value, note: el.querySelector('#xN').value.trim(), photo: photo, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', status: 'ok', by: a.S.email, byName: a.myName(), at: a.TS() }))
             .then(function () { a.log('argent', a.myName() + ' a noté une dépense (' + SU_ACTS[el.querySelector('input[name=xa]:checked').value] + ') : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F'); close(); a.toast('Dépense enregistrée : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F'); })
             .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };

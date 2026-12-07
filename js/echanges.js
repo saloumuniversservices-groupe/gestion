@@ -44,6 +44,8 @@
      Chaque signalement et chaque confirmation part tout seul au WhatsApp personnel de l'autre, avec le PDF et un message qui en donne les détails. */
   function holder(em) { return (window.SU_HOLDERS || {})[String(em || (A().S || {}).email || '').toLowerCase()] || null; }
   function hName(em) { var h = holder(em); return h ? h.name : ''; }
+  /* Où va l'argent versé : Saloum Agro pour l'agro, le compte Saloum Automobile pour l'atelier (Ablaye). */
+  function destN(em) { var h = holder(em); return h && !h.agro ? 'Saloum Automobile' : 'Saloum Agro'; }
   function avis(title, name, rows, co) { return window.SU_DOCS.report({ title: title, name: name, period: when(Date.now()), company: co || 'SUNUS', head: ['Détail', ''], rows: rows }); }
   function salePdf(id) { return A().db.collection('sales').doc(id).get().then(function (d) { if (!d.exists) throw 0; return window.SU_DOCS.saleInvoice(Object.assign({ id: d.id }, d.data())); }); }
   function tell(to, mk, fname, info) {
@@ -112,8 +114,8 @@
   /* Versement (personnes de l'agro qui ont un compte de versement) : « J'ai versé de l'argent à Mandiaye ». L'argent reste dans son compte
      jusqu'à ce que Mandiaye confirme l'avoir reçu ; alors le virement vers le compte Saloum Agro se fait tout seul (js/caisses.js). */
   function versSheet() {
-    var a = A(), hn = hName();
-    a.sheet('<h2>J\'ai versé de l\'argent à Mandiaye</h2><div class="note small">L\'argent reste dans votre compte « ' + a.esc(hn) + ' » jusqu\'à ce que Mandiaye confirme l\'avoir reçu. Ensuite il passe tout seul dans le compte Saloum Agro.</div>' +
+    var a = A(), hn = hName(), dn = destN(), src = (holder() || {}).agro ? 'Ventes Saloum Agro' : 'Factures de l\'atelier';
+    a.sheet('<h2>J\'ai versé de l\'argent à Mandiaye</h2><div class="note small">L\'argent reste dans votre compte « ' + a.esc(hn) + ' » jusqu\'à ce que Mandiaye confirme l\'avoir reçu. Ensuite il passe tout seul dans le compte ' + a.esc(dn) + '.</div>' +
       '<label class="field"><span>Montant versé (F) *</span><input class="input" id="vA" type="number" inputmode="numeric"></label>' +
       '<div class="field"><span>Versé comment</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="vM" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAYL[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<label class="field"><span>Précision (facultatif)</span><input class="input" id="vT" maxlength="300" placeholder="ex. ventes de papayes de la semaine"></label>' +
@@ -126,24 +128,24 @@
           var b = this; b.disabled = true;
           post({ k: 'argent', vers: true, status: 'ouvert', files: AT.get(), client: { name: a.myName() }, amount: amt, pay: mo, text: pr }).then(function () {
             var P = window.SU_PAIR || {};
-            tell(P.boss, function () { return avis('AVIS DE VERSEMENT', 'Versement de ' + a.myName(), [['Montant versé', a.fmt(amt) + ' F'], ['Versé comment', PAYL[mo] || mo], ['Argent de', 'Ventes Saloum Agro'], ['Précision', pr || '—'], ['État', 'À confirmer par Mandiaye']]); }, 'Avis-versement.pdf',
-              'Versement de ' + a.myName() + ' : ' + a.fmt(amt) + ' F (' + (PAYL[mo] || mo) + ') · argent des ventes Saloum Agro' + (pr ? ' · ' + pr : '') + ' · à confirmer dans le logiciel (Échanges) : il reste dans le compte « ' + hn + ' » jusqu\'à votre confirmation, puis le virement vers Saloum Agro se fait tout seul');
+            tell(P.boss, function () { return avis('AVIS DE VERSEMENT', 'Versement de ' + a.myName(), [['Montant versé', a.fmt(amt) + ' F'], ['Versé comment', PAYL[mo] || mo], ['Argent de', src], ['Précision', pr || '—'], ['État', 'À confirmer par Mandiaye']]); }, 'Avis-versement.pdf',
+              'Versement de ' + a.myName() + ' : ' + a.fmt(amt) + ' F (' + (PAYL[mo] || mo) + ') · argent des ventes Saloum Agro' + (pr ? ' · ' + pr : '') + ' · à confirmer dans le logiciel (Échanges) : il reste dans le compte « ' + hn + ' » jusqu\'à votre confirmation, puis le virement vers ' + dn + ' se fait tout seul');
             a.log('argent', a.myName() + ' signale un versement de ' + a.fmt(amt) + ' F à Mandiaye (à confirmer)'); if (window.SU_PUSH) window.SU_PUSH.send('boss', 'Versement : ' + a.fmt(amt) + ' F', a.myName() + ' dit avoir versé ' + a.fmt(amt) + ' F. À confirmer.', '/#/echanges'); close(); a.toast('Envoyé à Mandiaye');
           }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
   }
   function confirmVers(x) {
-    var a = A();
-    a.sheet('<h2>J\'ai reçu le versement</h2><div class="note small">' + a.esc(x.byName || '') + ' dit avoir versé ' + a.fmt(x.amount) + ' F (' + a.esc(PAYL[x.pay] || x.pay || '') + '). En confirmant, le virement de son compte vers Saloum Agro se fait tout seul.</div>' +
+    var a = A(), dn = destN(x.by);
+    a.sheet('<h2>J\'ai reçu le versement</h2><div class="note small">' + a.esc(x.byName || '') + ' dit avoir versé ' + a.fmt(x.amount) + ' F (' + a.esc(PAYL[x.pay] || x.pay || '') + '). En confirmant, le virement de son compte vers ' + dn + ' se fait tout seul.</div>' +
       '<label class="field"><span>Montant reçu (F)</span><input class="input" id="cvA" type="number" inputmode="numeric" value="' + (x.amount || '') + '"></label><button class="btn full" id="cvOk">Confirmer : j\'ai reçu l\'argent</button>', function (el, close) {
         el.querySelector('#cvOk').onclick = function () {
           var amt = Math.round(+el.querySelector('#cvA').value || 0); if (!(amt > 0)) return a.toast('Écrivez le montant reçu'); this.disabled = true;
-          setStatus(x, 'confirme', { paidAmount: amt }).then(function () { return post({ k: 'msg', t: x.id, text: 'Confirmé : ' + a.fmt(amt) + ' F reçus. Virement automatique vers Saloum Agro.' }); })
+          setStatus(x, 'confirme', { paidAmount: amt }).then(function () { return post({ k: 'msg', t: x.id, text: 'Confirmé : ' + a.fmt(amt) + ' F reçus. Virement automatique vers ' + dn + '.' }); })
             .then(function () {
-              var h = holder(x.by); if (h && h.phone) tell({ phone: h.phone, short: h.short || (x.byName || '') }, function () { return avis('AVIS DE VERSEMENT', 'Versement confirmé par ' + a.myName(), [['Versé par', x.byName || ''], ['Montant confirmé', a.fmt(amt) + ' F'], ['Versé comment', PAYL[x.pay] || x.pay || ''], ['État', 'Confirmé · virement automatique vers Saloum Agro']]); }, 'Avis-versement-confirme.pdf',
-                a.myName() + ' a confirmé votre versement : ' + a.fmt(amt) + ' F reçus (' + (PAYL[x.pay] || x.pay || '') + ') · virement automatique fait depuis votre compte « ' + h.name + ' » vers Saloum Agro');
-              a.log('argent', a.myName() + ' confirme le versement de ' + a.fmt(amt) + ' F de ' + (x.byName || '') + ' (virement automatique vers Saloum Agro)'); close(); a.toast('Confirmé : virement fait'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+              var h = holder(x.by); if (h && h.phone) tell({ phone: h.phone, short: h.short || (x.byName || '') }, function () { return avis('AVIS DE VERSEMENT', 'Versement confirmé par ' + a.myName(), [['Versé par', x.byName || ''], ['Montant confirmé', a.fmt(amt) + ' F'], ['Versé comment', PAYL[x.pay] || x.pay || ''], ['État', 'Confirmé · virement automatique vers ' + dn + '']]); }, 'Avis-versement-confirme.pdf',
+                a.myName() + ' a confirmé votre versement : ' + a.fmt(amt) + ' F reçus (' + (PAYL[x.pay] || x.pay || '') + ') · virement automatique fait depuis votre compte « ' + h.name + ' » vers ' + dn + '');
+              a.log('argent', a.myName() + ' confirme le versement de ' + a.fmt(amt) + ' F de ' + (x.byName || '') + ' (virement automatique vers ' + dn + ')'); close(); a.toast('Confirmé : virement fait'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
   }
@@ -259,10 +261,10 @@
   var tab = 'todo', ff = 'nonpaye', sales = null, q = '';
   window.SU_VIEWS.echanges = function () {
     var a = A(), esc = a.esc, ro = !!a.S.ro, isB = boss();
-    var hv = !!(holder() && holder().agro);
+    var hv = !!holder();
     if (!ro && !isB && !hv) { a.shell('echanges', '<div class="card"><div class="empty">Réservé au gérant et au chef d\'entreprise.</div></div>'); return; }
     a.shell('echanges', '<div class="stack"><div class="head"><div><h1>Échanges</h1><div class="muted">Mandiaye MBOW et Abdoulaye MBOW : l\'argent reçu, les factures demandées, et qui a payé ou pas.</div></div></div>' +
-      (ro || hv ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (ro ? '<button class="btn" id="exMoney">J\'ai reçu de l\'argent</button>' : '') + (hv ? '<button class="btn" id="exVers">J\'ai versé de l\'argent à Mandiaye</button><button class="btn ghost" id="exDep">Noter une dépense agro</button>' : '') + (ro ? '<button class="btn ghost" id="exInvoice">Demander une facture</button>' : '') + '</div>' : '') +
+      (ro || hv ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (ro ? '<button class="btn" id="exMoney">J\'ai reçu de l\'argent</button>' : '') + (hv ? '<button class="btn" id="exVers">J\'ai versé de l\'argent à Mandiaye</button>' + (holder().agro ? '<button class="btn ghost" id="exDep">Noter une dépense agro</button>' : '') : '') + (ro ? '<button class="btn ghost" id="exInvoice">Demander une facture</button>' : '') + '</div>' : '') +
       '<div class="chips" id="exTabs">' + [['todo', 'À traiter'], ['all', 'Tout l\'historique'], ['fac', 'Payées / pas payées'], ['gen', 'Discussion']].map(function (t) { return '<button class="chip' + (t[0] === tab ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' +
       '<div id="exB"><div class="empty">Chargement…</div></div></div>');
     markSeen();

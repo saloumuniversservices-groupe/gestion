@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '607'; window.SU_V = APP_V;
+  var APP_V = '608'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -210,7 +210,10 @@
     /* « Lecture + Agro » (demande du propriétaire, 06/12/2026, pour son compte mbow72816@gmail.com) : tout voir, et tout faire côté agro.
        Seules les écritures de l'agro passent (ventes, récoltes, pertes, stock, clients, commandes agro) ; la base refuse le reste. */
     var AGRO_W = { stockMoves: 1, products: 1, sales: 1, clients: 1, counters: 1, orders: 1, expenses: 1 }; /* dépenses : seulement Saloum Agro (la base le vérifie) */
-    var ro = function (ref) { var S2 = window.SU && window.SU.S; if (!S2 || !S2.ro) return false; return !(S2.agroRw && (!ref || AGRO_W[top(ref)])); };
+    /* « Lecture + Atelier » (demande du propriétaire, 07/12/2026, pour Ablaye) : tout voir, et tout faire côté atelier : fiche de réception, rendez-vous,
+       devis, facture et son paiement, bon de sortie, intervenants. L'argent qu'il encaisse va dans son compte de versement (js/caisses.js). */
+    var ATEL_W = { repairs: 1, appointments: 1, quotes: 1, jobs: 1, vehicles: 1, sales: 1, payments: 1, stockMoves: 1, products: 1, clients: 1, counters: 1, labor: 1, notifications: 1 };
+    var ro = function (ref) { var S2 = window.SU && window.SU.S; if (!S2 || !S2.ro) return false; return !((S2.agroRw && (!ref || AGRO_W[top(ref)])) || (S2.atRw && (!ref || ATEL_W[top(ref)]))); };
     var no = function () { try { window.SU.toast('Lecture seule : demandez à Mandiaye de le faire'); } catch (e) {} var e = new Error('lecture seule'); e.code = 'lecture-seule'; return Promise.reject(e); };
     var top = function (ref) { var p = String(ref.path || ''); return p.split('/')[0]; };
     var self = function (ref) { return top(ref) === 'staff' && window.SU && ref.id === window.SU.S.email; };
@@ -383,6 +386,7 @@
       S.ro = d.role === 'direction' && (d.perms || []).indexOf('lecture') >= 0;
       S.owner = (d.role === 'direction' && (d.perms || []).indexOf('patron') >= 0) || S.ro; /* lecture seule : voit tout comme le gérant */
       S.agroRw = S.ro && (d.perms || []).indexOf('agro') >= 0; /* lecture + agro : tout voir, tout faire côté agro */
+      S.atRw = S.ro && (d.perms || []).indexOf('atelier') >= 0; /* lecture + atelier : tout voir, tout faire côté atelier */
       document.body.classList.toggle('su-ro', S.ro);
       if (first) { first = false; firstLogin(); startApp(); }
       else if (!wasNull) route();

@@ -2192,3 +2192,8 @@ button.co-AGRO .co-tx small{display:block;font-size:11px;font-weight:500;opacity
 .exp-amt{white-space:nowrap}
 .exp-note{margin:2px 0;word-break:break-word}
 .exp-act{margin-top:6px;display:flex;justify-content:flex-end}
+
+/* Lignes du reçu d'une dépense (v608) */
+.exp-recu{margin:4px 0;font-size:.85rem}.exp-recu summary{cursor:pointer;color:var(--vert);font-weight:600}
+.exp-lines{width:100%;border-collapse:collapse;margin-top:4px;font-size:.8rem}.exp-lines th,.exp-lines td{padding:3px 4px;border-bottom:1px solid #e5e7eb;text-align:right;vertical-align:top}
+.exp-lines th:first-child,.exp-lines td:first-child{text-align:left;word-break:break-word}.exp-lines tr.tot td{font-weight:700;border-bottom:0}
