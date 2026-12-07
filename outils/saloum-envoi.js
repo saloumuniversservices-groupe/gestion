@@ -3410,7 +3410,13 @@ async function bossOrder2(env, name, a, one, who) {
     if (!cl && (a.client_nom || a.client_tel)) cl = { name: String(a.client_nom || '').slice(0, 80), phone: String(a.client_tel || '').slice(0, 25) };
     const SITES = await openSites(tok), L = await bossLines(env, a.lignes, { agro: !!who, free: !who }); if (!L.items) return L;
     /* Vente agro sans boutique dite : le lieu du produit (là où il a été créé, ex. Ngayen Daour), jamais Cité Keur Gorgui par défaut. */
-    const agroAll = L.items.every(i => i._p && (i._p.own || isAgroCat(i._p.cat))), home = agroAll && L.items[0]._p ? Object.keys(L.items[0]._p.stock || {}).find(k => SITES.indexOf(k) >= 0) : '';
+    const agroAll = L.items.every(i => i._p && (i._p.own || isAgroCat(i._p.cat)));
+    let home = '';
+    if (agroAll && L.items[0]._p && !String(a.boutique || '').trim()) {
+      /* le lieu du produit = celui de son premier mouvement de stock (là où il vit : Ngayen Daour pour la papaya) */
+      try { const mv = (await fsQuery(tok, 'stockMoves', ['site', 'at'], ['productId', L.items[0]._p.id])).filter(m => SITES.indexOf(m.site) >= 0).sort((x, y) => dayOfTs(x.at) - dayOfTs(y.at)); if (mv.length) home = mv[0].site; } catch (e) {}
+      if (!home) home = Object.keys(L.items[0]._p.stock || {}).filter(k => SITES.indexOf(k) >= 0).sort((x, y) => (x === SITES[0]) - (y === SITES[0]))[0] || '';
+    }
     const site = String(a.boutique || '').trim() ? siteOf(a.boutique, SITES) : (home || SITES[0]); if (!site) return { erreur: 'boutique inconnue ; lieux du logiciel : ' + SITES.join(', ') };
     for (const i of L.items) { if (!i._p || i._p.own) continue; const s = stockAt(i._p, site); if (s !== null && s < i.qty) return { impossible: 'stock insuffisant pour ' + i.name + ' à ' + site + ' : il en reste ' + s + ' (demandé ' + i.qty + ')' }; }
     const act = actOfItems(L.items), co = act === 'agro' ? 'SUNUS' : (a.societe === 'SUNUS' ? 'SUNUS' : 'SA'), K = await coConf(tok), rate = act === 'agro' ? 0 : (co === 'SUNUS' ? K.tva : 0);
