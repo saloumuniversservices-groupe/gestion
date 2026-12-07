@@ -2255,3 +2255,6 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .db-rp-h>b{grid-column:1;grid-row:1;min-width:0;overflow-wrap:anywhere}
 .db-rp-h>.small{grid-column:1;grid-row:2;min-width:0}
 .db-rp-h>.db-rp-x{grid-column:2;grid-row:1/span 2;margin:0}
+/* Bandeau « un seul entrepôt » (v629) : sur téléphone le texte prend toute la ligne et la touche passe dessous. */
+.db-whn>.grow{flex:1 1 230px;min-width:0}
+@media (max-width:600px){.db-whn>.btn{width:100%}}
