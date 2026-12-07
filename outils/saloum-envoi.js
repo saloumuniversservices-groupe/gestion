@@ -991,7 +991,7 @@ async function waRoutes(req, env, url, origin) {
       /* Un nouveau reçu (PDF ou photo) peut être donné : il est joint à la dépense, puis c'est lui qui est lu (demande du propriétaire, 07/12/2026). */
       let mt, data, nf = null;
       if (b.data && /^(image\/(jpeg|png|webp)|application\/pdf)$/.test(String(b.type || '')) && String(b.data).length <= 15e6) {
-        mt = String(b.type); data = String(b.data); nf = await recuKeep(env, data, mt); nf.n = String(b.name || (mt === 'application/pdf' ? 'Reçu.pdf' : 'Reçu')).slice(0, 80);
+        mt = String(b.type); data = String(b.data); nf = true;
       } else {
         const f = files.slice().reverse().find(x => x && /\/pieces\//.test(String(x.u || ''))); if (!f) return out({ error: 'pas de reçu joint' }, 400, origin);
         const obj = await env.MEDIA.get(String(f.u).replace(/^https:\/\/[^/]+\//, '')); if (!obj) return out({ error: 'reçu introuvable' }, 404, origin);
@@ -1000,7 +1000,9 @@ async function waRoutes(req, env, url, origin) {
       }
       const src = { type: 'base64', media_type: mt, data };
       const R = await recuRead(env, mt === 'application/pdf' ? { type: 'document', source: src } : { type: 'image', source: src }, await recuCats(env));
-      if (!R || !R.lisible) return out({ error: 'reçu illisible' }, 422, origin);
+      /* La personne dit que c'est le reçu de cette dépense : une proforma ou une note de prix payée compte aussi, dès que des lignes se lisent. */
+      if (!R || (!R.lisible && !(Array.isArray(R.lignes) && R.lignes.length))) return out({ error: 'reçu illisible' }, 422, origin);
+      if (nf) { nf = await recuKeep(env, data, mt); nf.n = String(b.name || (mt === 'application/pdf' ? 'Reçu.pdf' : 'Reçu')).slice(0, 80); }
       const D = recuDoc(Object.assign({}, R, { montant: Math.round(+fsVal(ex.amount) || 0) })); if (!D.lines && !D.supplier && !D.ref) return out({ error: 'rien à ranger' }, 422, origin);
       if (!D.gap) D.gap = 0; if (nf) D.files = files.concat([nf]); const ff = {}; Object.keys(D).forEach(k => { ff[k] = toFs(D[k]); });
       const root = FS.replace('https://firestore.googleapis.com/v1/', '');
