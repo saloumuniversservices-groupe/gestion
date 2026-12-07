@@ -277,10 +277,69 @@
   };
   /* Page « Ajustements de stock » : toutes les corrections de stock depuis 2024. */
   window.SU_VIEWS.ajustements = function () {
-    var a = A();
-    a.shell('ajustements', '<div class="stack"><div class="head"><div><h1>Ajustements de stock</h1><div class="muted">Les corrections de stock depuis avril 2024 : ce qui a été ajouté ou retiré à la main, et pourquoi.</div></div></div><div id="oldH"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
+    var a = A(), esc = a.esc, can = a.S.owner || a.can(['magasinier']);
+    a.shell('ajustements', '<div class="stack"><div class="head"><div><h1>Ajustements de stock</h1><div class="muted">Les corrections de stock depuis avril 2024 : ce qui a été ajouté ou retiré à la main, et pourquoi.</div></div>' + (can ? '<button class="btn" id="ajNew">Nouvel ajustement</button>' : '') + '</div><div id="ajNow"></div><div id="oldH"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
+    var nb = document.getElementById('ajNew'); if (nb) nb.onclick = function () { adjSheet(drawNow); };
+    /* Les ajustements faits ici, dans le logiciel (plusieurs produits d'un coup). */
+    var drawNow = function () {
+      a.db.collection('stockMoves').where('doc', '>=', 'ajust:').where('doc', '<', 'ajust;').limit(300).get().then(function (q) {
+        var box = document.getElementById('ajNow'); if (!box) return; var l = []; q.forEach(function (d) { l.push(d.data()); });
+        if (!l.length) { box.innerHTML = ''; return; }
+        var ms = function (x) { var t = a.toDate(x.at); return t ? t.getTime() : 0; }; l.sort(function (x, y) { return ms(y) - ms(x); });
+        box.innerHTML = '<div class="card"><div class="card-h">Faits dans le logiciel <span class="muted small">' + l.length + '</span></div><div class="list">' + l.slice(0, 120).map(function (m) {
+          return '<div class="item"><span class="grow"><b>' + esc(m.name || '') + '</b><div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(ms(m)))) + ' · ' + esc(m.site || '') + ' · ' + esc(m.reason || '') + (m.byName ? ' · par ' + esc(m.byName) : '') + '</div></span><b style="color:var(--' + (m.delta < 0 ? 'rouge' : 'vert') + ')">' + (m.delta > 0 ? '+ ' : '− ') + a.qty(Math.abs(m.delta)) + '</b></div>';
+        }).join('') + '</div></div>';
+      }).catch(function () {});
+    };
+    drawNow();
     history(document.getElementById('oldH'), [['adjustments', 'Ajustements']], { title: 'Ajustements de stock' });
   };
+  /* Nouvel ajustement (demande de Mandiaye, 07/12/2026) : ajouter ou retirer plusieurs produits d'un coup, dans une boutique, avec une raison.
+     Chaque ligne est un vrai mouvement de stock (SU_STOCK.applyMove), noté dans l'historique du produit et au journal. */
+  function adjSheet(done) {
+    var a = A(), esc = a.esc, S = window.SU_STOCK; if (!S) return a.toast('Le stock n\'est pas encore chargé');
+    var sites = S.SITES && S.SITES.length ? S.SITES : ['Principal'], prods = [], lines = [], WHY = ['Inventaire (comptage)', 'Casse ou perte', 'Erreur de saisie', 'Retour client', 'Usage atelier', 'Autre'];
+    a.sheet('<h2>Nouvel ajustement</h2><div class="small muted">Ajoutez ou retirez plusieurs produits d\'un coup. Chaque ligne va dans l\'historique du produit.</div>' +
+      (sites.length > 1 ? '<label class="field"><span>Boutique</span><select class="input" id="jS">' + sites.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></label>' : '') +
+      '<label class="search">' + a.I.search + '<input id="jQ" type="search" placeholder="Chercher un produit : nom ou référence" aria-label="Chercher un produit"></label><div class="list" id="jR"></div>' +
+      '<div class="card list" id="jL"></div>' +
+      '<label class="field"><span>Raison *</span><select class="input" id="jW">' + WHY.map(function (x) { return '<option>' + x + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>Précision (facultatif)</span><input class="input" id="jN" maxlength="120" placeholder="ex. comptage du soir"></label>' +
+      '<div id="jE" class="small" style="color:var(--rouge)" hidden></div><button class="btn full" id="jGo">Enregistrer l\'ajustement</button>', function (el, close) {
+      var $ = function (i) { return el.querySelector('#' + i); }, site = function () { return $('jS') ? $('jS').value : sites[0]; };
+      var have = function (p) { return S.qtyAt ? (+S.qtyAt(p, site()) || 0) : (+((p.stock || {})[site()]) || 0); };
+      var draw = function () {
+        $('jL').innerHTML = lines.length ? '<div class="card-h">Produits <span class="muted small">' + lines.length + '</span></div>' + lines.map(function (x, i) {
+          return '<div class="item" style="flex-wrap:wrap;gap:6px"><span class="grow" style="min-width:150px"><b>' + esc(x.p.name || '') + '</b><div class="small muted">' + (x.p.ref ? esc(x.p.ref) + ' · ' : '') + 'en stock : ' + a.qty(have(x.p)) + '</div></span>' +
+            '<div class="seg" data-s="' + i + '"><button type="button" data-v="plus"' + (x.sens === 'plus' ? ' class="on"' : '') + '>+ Ajouter</button><button type="button" data-v="moins"' + (x.sens === 'moins' ? ' class="on"' : '') + '>− Retirer</button></div>' +
+            '<input class="input" data-q="' + i + '" type="number" inputmode="decimal" min="0" step="any" placeholder="Quantité" value="' + (x.q || '') + '" style="width:110px"><button type="button" class="icon-btn btn-retirer" data-x="' + i + '">Retirer</button></div>';
+        }).join('') : '<div class="empty small">Cherchez un produit et touchez-le pour l\'ajouter.</div>';
+        el.querySelectorAll('[data-s]').forEach(function (g) { g.onclick = function (e) { var b = e.target.closest('[data-v]'); if (!b) return; lines[+g.dataset.s].sens = b.dataset.v; draw(); }; });
+        el.querySelectorAll('[data-q]').forEach(function (n) { n.oninput = function () { lines[+n.dataset.q].q = n.value; }; });
+        el.querySelectorAll('[data-x]').forEach(function (b) { b.onclick = function () { lines.splice(+b.dataset.x, 1); draw(); }; });
+      };
+      var find = function () {
+        var q = String($('jQ').value || '').trim().toLowerCase(); if (q.length < 2) { $('jR').innerHTML = ''; return; }
+        var l = prods.filter(function (p) { return !lines.some(function (x) { return x.p.id === p.id; }) && ((p.name || '').toLowerCase().indexOf(q) >= 0 || String(p.ref || '').toLowerCase().indexOf(q) >= 0 || String(p.barcode || '').indexOf(q) >= 0); }).slice(0, 12);
+        $('jR').innerHTML = l.length ? l.map(function (p) { return '<button type="button" class="item" data-p="' + esc(p.id) + '" style="width:100%;text-align:left;background:none;border:0;cursor:pointer"><span class="grow">' + esc(p.name || '') + '<div class="small muted">' + (p.ref ? esc(p.ref) + ' · ' : '') + 'en stock : ' + a.qty(have(p)) + '</div></span><b>+</b></button>'; }).join('') : '<div class="empty small">Aucun produit trouvé.</div>';
+        el.querySelectorAll('#jR [data-p]').forEach(function (b) { b.onclick = function () { var p = prods.filter(function (x) { return x.id === b.dataset.p; })[0]; if (!p) return; lines.push({ p: p, sens: 'plus', q: '' }); $('jQ').value = ''; $('jR').innerHTML = ''; draw(); var n = el.querySelector('[data-q="' + (lines.length - 1) + '"]'); if (n) n.focus(); }; });
+      };
+      var t0; $('jQ').oninput = function () { clearTimeout(t0); t0 = setTimeout(find, 170); };
+      if ($('jS')) $('jS').onchange = function () { draw(); find(); };
+      if (S.addBtn) S.addBtn($('jQ'));
+      S.watchProducts(function (l) { prods = l || []; find(); }); draw();
+      $('jGo').onclick = function () {
+        var err = $('jE'), fail = function (m) { err.textContent = m; err.hidden = false; };
+        if (!lines.length) return fail('Ajoutez au moins un produit.');
+        for (var i = 0; i < lines.length; i++) { var n = parseFloat(String(lines[i].q).replace(',', '.')); if (!(n > 0)) return fail('Écrivez la quantité de « ' + lines[i].p.name + ' ».'); if (lines[i].sens === 'moins' && n > have(lines[i].p)) return fail('« ' + lines[i].p.name + ' » : on ne peut pas retirer plus que le stock (' + a.qty(have(lines[i].p)) + ').'); lines[i].n = n; }
+        var why = $('jW').value + ($('jN').value.trim() ? ' · ' + $('jN').value.trim() : ''), id = 'ajust:' + new Date().toISOString().slice(0, 10) + ':' + Date.now().toString(36), btn = this, ok = 0, sv = site();
+        btn.disabled = true; err.hidden = true;
+        lines.reduce(function (pr, x) { return pr.then(function () { return S.applyMove(x.p.id, sv, x.sens === 'plus' ? 'entree' : 'sortie', x.n, 'Ajustement · ' + why, id).then(function () { ok++; }); }); }, Promise.resolve())
+          .then(function () { a.log('stock', a.myName() + ' : ajustement de ' + ok + ' produit' + (ok > 1 ? 's' : '') + ' (' + sv + ', ' + why + ')'); close(); a.toast('Ajustement enregistré : ' + ok + ' produit' + (ok > 1 ? 's' : '')); if (done) done(); })
+          .catch(function (e) { btn.disabled = false; lines.splice(0, ok); draw(); fail((ok ? ok + ' produit(s) déjà enregistré(s). ' : '') + 'Arrêté sur « ' + (lines[0] ? lines[0].p.name : '') + ' » : ' + (e && e.message === 'NEG' ? 'le stock ne peut pas devenir négatif.' : 'refusé (' + (e.code || e.message || 'erreur') + ').') + ' Corrigez puis enregistrez le reste.'); });
+      };
+    });
+  }
   /* Dans la page Achats : les retours faits aux fournisseurs depuis 2024. */
   function attach(view, kinds, title, when) {
     var orig = window.SU_VIEWS[view]; if (!orig || orig.__old) return;
