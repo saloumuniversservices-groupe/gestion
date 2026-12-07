@@ -166,6 +166,8 @@
           if (rep && work.length < 3) return a.toast('Écrivez les travaux à effectuer');
           if (!lines.length) return a.toast('Ajoutez au moins une ligne');
           var z = lines.filter(function (l) { return !(l.price > 0); }); if (z.length) return a.toast('Écrivez le prix de : ' + z[0].name);
+          /* Prix minimum (prix en gros, sinon plus que le prix d'achat) : seul Mandiaye descend plus bas. Les lignes déjà au même prix ne sont pas revues. */
+          var px0 = (d && d.items) || []; if (window.SU_STOCK.pxGate && window.SU_STOCK.pxGate(b, lines.filter(function (l) { return !px0.some(function (o) { return o.pid === l.pid && Math.round(+o.price) === Math.round(+l.price); }); }))) return;
           var X = window.SU_DOCS.coTax(co, totalOf(lines) - disc());
           var data = { company: co, sub: { ht: X.ht, tva: X.tva, rate: X.rate }, client: { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25) }, vehicle: ve ? [ve.brand, ve.model, ve.plate].filter(Boolean).join(' · ').slice(0, 80) : '', items: lines, total: X.ttc, validDays: Math.max(1, +$('vD').value || 15), updatedAt: Date.now(), updatedBy: a.S.email };
           if (d && (TR || d.discount)) data.discount = disc();

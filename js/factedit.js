@@ -97,6 +97,8 @@
             if (items.some(function (i) { return !(num(i.qty) > 0); })) return a.toast('Chaque article doit avoir une quantité');
             if (items.some(function (i) { return isMo(i) && !String(i.name || '').trim(); })) return a.toast('Écrivez le travail de chaque main d\'œuvre');
             if (!$('eD').value) return a.toast('Choisissez la date de la facture');
+            /* Prix minimum (prix en gros, sinon plus que le prix d'achat) : seul Mandiaye descend plus bas. Seules les lignes au prix changé sont revues. */
+            if (window.SU_STOCK && window.SU_STOCK.pxGate && window.SU_STOCK.pxGate(this, items.filter(function (i) { return !(s.items || []).some(function (o) { return o.pid === i.pid && num(o.price) === num(i.price); }); }))) return;
             var K = co(), pay = $('eP').value, ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf($('eCp').value) : '';
             var rest = needUp() && upPaid === 'non', conv = 0; /* conv : ce qui était déjà payé et qu'on garde comme un paiement */
             if (needUp() && !upPaid) { $('eUp').scrollIntoView({ block: 'center' }); return a.toast('Dites d\'abord si le client a payé les ' + a.fmt(K.ttc - T0) + ' F en plus'); }
@@ -238,6 +240,7 @@
             if (!lines.length) return a.toast('Une facture doit garder au moins un article');
             if (lines.some(function (l) { return !(l.quantity > 0); })) return a.toast('Chaque article doit avoir une quantité');
             var day1 = $('oD').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(day1)) return a.toast('Choisissez la date de la facture');
+            if (!busy && window.SU_STOCK && window.SU_STOCK.pxGate && window.SU_STOCK.pxGate(this, lines.filter(function (l) { return l.pu !== l.pu0; }).map(function (l) { return { pid: l.pid || (l.code ? 'sa-' + l.code : ''), name: l.name, price: l.pu, unit: l.unit === 'service' ? 'service' : '' }; }))) return;
             if (busy) return; busy = true; var btn = this; btn.disabled = true;
             var ym1 = day1.slice(0, 7), y0 = day0.slice(0, 4), y1 = day1.slice(0, 4), tot1 = sum(), paid1 = Math.min(tot1, Math.max(0, Math.round(num($('oPd').value)))), dPaid = paid1 - Math.round(num(raw.paid_amount)), method = $('oPm').value;
             var row1 = {}; Object.keys(raw).forEach(function (k) { row1[k] = raw[k]; });

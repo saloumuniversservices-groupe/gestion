@@ -730,7 +730,7 @@
       '<button class="btn full" id="vGo">Enregistrer le véhicule</button>', function (el, close) {
         el.querySelector('#vGo').onclick = function () {
           var $ = function (i) { return el.querySelector('#' + i).value.trim(); }, plate = (ed ? String(v.plate || v.id) : $('vP')).toUpperCase(), id = ed ? v.id : plate.replace(/[^A-Z0-9]/g, ''), vin = $('vV').toUpperCase().replace(/[^A-Z0-9]/g, '');
-          if (id.length < 4) return a.toast('Écrivez le matricule'); if (vin && vin.length !== 17) return a.toast('Le VIN doit avoir 17 caractères (ou laissez vide)');
+          if (id.length < 4) return a.toast('Écrivez le matricule'); if (vin && (vin.length < 7 || vin.length > 17)) return a.toast('Le VIN doit avoir de 7 à 17 lettres ou chiffres (ou laissez vide)');
           this.disabled = true; var b = this;
           a.db.collection('vehicles').doc(id).set({ plate: plate, brand: $('vB'), model: $('vM'), fuel: el.querySelector('#vF').value, vin: vin, driverName: $('vDn'), driverPhone: $('vDp'), clientKey: key, clientName: name, phone: phone || '', updatedAt: Date.now() }, { merge: true })
             .then(function () { a.log('atelier', a.myName() + (ed ? ' a modifié le véhicule ' + plate + ' de ' : ' a ajouté le véhicule ' + plate + ' à ') + name); close(); a.toast(ed ? 'Véhicule modifié' : 'Véhicule ajouté'); })

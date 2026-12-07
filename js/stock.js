@@ -399,7 +399,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; } };
+  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef };
 
 
   // ---------- Vue 360° : filmer la pièce, le logiciel fait le reste ----------
@@ -463,10 +463,16 @@
       '<div class="grid2f"><label class="field"><span>Catégorie</span><select class="input" id="eCat">' + cats.map(function (c) { return '<option value="' + c.id + '"' + (c.id === p.cat ? ' selected' : '') + '>' + esc(c.label) + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>Vendu par</span><select class="input" id="eUnit">' + Object.keys(UNITS).map(function (k) { return '<option value="' + k + '"' + (k === (p.unit || 'piece') ? ' selected' : '') + '>' + UNITS[k] + '</option>'; }).join('') + '</select></label></div>' +
       /* Le rayon se donne dans le menu Rayons (bouton « Ajouter une pièce à ce rayon »). */
-      '<div class="grid2f"><label class="field"><span>Référence</span><input class="input" id="eRef" maxlength="60" value="' + esc(p.ref || '') + '"></label>' +
+      /* Référence d'origine (demande du propriétaire, 07/12/2026) : scanner le code-barres de l'étiquette, ou la photographier (l'assistant lit le numéro).
+         Laissée vide : le numéro écrit dans le nom, sinon une référence à nous (SA-00001, AG-00001), donnée à l'enregistrement. */
+      '<div class="grid2f"><label class="field"><span>Référence d\'origine</span><div class="row"><input class="input" id="eRef" maxlength="60" placeholder="vide = donnée toute seule" value="' + esc(p.ref || '') + '">' +
+        ('BarcodeDetector' in window ? '<button class="icon-btn" type="button" id="eRScan" aria-label="Scanner la référence" title="Scanner le code-barres de l\'étiquette">' + SCAN + '</button>' : '') +
+        '<button class="icon-btn" type="button" id="eRPh" aria-label="Photo de l\'étiquette" title="Photographier l\'étiquette : l\'assistant lit la référence">' + a.I.camera + '</button></div><div class="small muted" id="eRInfo"></div></label>' +
       '<label class="field"><span>Code-barres</span><div class="row"><input class="input" id="eBar" maxlength="40" inputmode="numeric" value="' + esc(p.barcode || '') + '">' + ('BarcodeDetector' in window ? '<button class="icon-btn" type="button" id="eScan" aria-label="Scanner">' + SCAN + '</button>' : '') + '</div></label></div>' +
       '<div class="grid2f"><label class="field"><span>Prix de vente (F)</span><input class="input" id="ePrice" type="number" inputmode="numeric" min="0" value="' + (p.price || '') + '"></label>' +
       '<label class="field"><span>Prix promo (F, facultatif)</span><input class="input" id="ePromo" type="number" inputmode="numeric" min="0" value="' + (p.promo || '') + '"></label></div>' +
+      /* Prix en gros (demande du propriétaire, 07/12/2026) : le plus bas prix permis quand un client demande une réduction. Privé comme le prix d'achat. */
+      (canCost() ? '<label class="field"><span>Prix en gros (F) · minimum permis · privé</span><input class="input" id="eGros" type="number" inputmode="numeric" min="0" value="' + (priv.gros || '') + '"></label>' : '') +
       '<div class="grid2f">' + (canCost() && !own ? '<label class="field"><span>Prix d\'achat (F) · privé</span><input class="input" id="eCost" type="number" inputmode="numeric" min="0" value="' + (priv.cost || '') + '"></label>' : '') +
       '<label class="field"><span>Seuil d\'alerte</span><input class="input" id="eAlert" type="number" inputmode="numeric" min="0" value="' + alertOf(p) + '"></label></div>' +
       '<div id="eAuto"' + (p.cat === 'bmw' ? '' : ' hidden') + '><div class="grid2f"><label class="field"><span>État</span><select class="input" id="eCond">' + Object.keys(COND).map(function (k) { return '<option value="' + k + '"' + (k === p.cond ? ' selected' : '') + '>' + COND[k] + '</option>'; }).join('') + '</select></label>' +
@@ -491,16 +497,29 @@
         $('eFile').onchange = function () { [].slice.call(this.files, 0, Math.max(0, 4 - photos.length)).forEach(function (f) { shrink(f, function (d) { if (photos.length < 4) { photos.push(d); drawPh(); } }); }); this.value = ''; };
         $('eCat').onchange = function () { $('eAuto').hidden = this.value !== 'bmw'; };
         if ($('eScan')) $('eScan').onclick = function () { scan(function (c) { $('eBar').value = c; }); };
+        var rInfo = function (t) { $('eRInfo').textContent = t || ''; };
+        if ($('eRScan')) $('eRScan').onclick = function () { scan(function (c) { var r = refClean(c); $('eRef').value = r; if (!$('eBar').value) $('eBar').value = c; rInfo('Référence scannée : vérifiez qu\'elle est bien celle écrite sur l\'étiquette.'); }); };
+        $('eRPh').onclick = function () { refPhoto(rInfo, function (r) {
+          if (!r || !r.reference) return rInfo('Référence pas trouvée sur la photo. Reprenez-la de plus près, bien éclairée, ou écrivez-la.');
+          $('eRef').value = refClean(r.reference); if (!$('eName').value.trim() && r.designation) $('eName').value = String(r.designation).slice(0, 120);
+          rInfo('Lu sur l\'étiquette : ' + (r.ecrit || r.reference) + (r.marque ? ' (' + r.marque + ')' : '') + (r.sur ? '' : ' · pas sûr, comparez avec l\'étiquette'));
+        }); };
         $('eGo').onclick = function saveP() {
           var err = $('eErr'), fail = function (m) { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'center' }); };
           var name = $('eName').value.trim(), price = +$('ePrice').value || 0, promo = +$('ePromo').value || 0;
           if (name.length < 2) return fail('Écrivez le nom du produit.');
           if (!(price > 0)) return fail('Écrivez le prix de vente.');
+          var gros = $('eGros') ? Math.round(+$('eGros').value || 0) : 0, cst = $('eCost') ? Math.round(+$('eCost').value || 0) : 0;
+          if (gros > price) return fail('Le prix en gros doit être plus bas que le prix de vente.');
+          if (gros > 0 && promo > 0 && promo < price && promo < gros) return fail('Le prix promo ne peut pas être plus bas que le prix en gros (' + a.fmt(gros) + ' F).');
+          if (gros > 0 && cst > 0 && gros <= cst && !saveP.okG) { var me0 = this; a.ask('Le prix en gros (' + a.fmt(gros) + ' F) n\'est pas plus haut que le prix d\'achat (' + a.fmt(cst) + ' F). Enregistrer quand même ?', 'Enregistrer quand même', true).then(function (ok) { if (ok) { saveP.okG = 1; saveP.call(me0); } }); return; } saveP.okG = 0;
           var d = { name: name, cat: $('eCat').value, family: p.family || '', unit: $('eUnit').value, ref: $('eRef').value.trim(), barcode: $('eBar').value.trim(), price: price, promo: promo > 0 && promo < price ? promo : 0,
             alertAt: Math.max(0, +$('eAlert').value || 0), desc: $('eDesc').value.trim(), visible: $('eVis').checked, photo: photos[0] || '', photos: photos, updatedAt: Date.now(), updatedBy: a.S.tag };
           if (own) { d.own = true; if (!SU_IS_AGRO(d.cat)) d.cat = 'agro'; }
           if (d.cat === 'bmw') { d.cond = $('eCond').value; d.warranty = $('eWar').value.trim(); d.partBrand = $('ePB').value.trim().slice(0, 40); d.models = $('eModels').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 40); }
           if (JSON.stringify(d).length > 900000) return fail('Les photos sont trop lourdes : retirez-en une.');
+          /* Pas de référence : le numéro d'origine écrit dans le nom, sinon une référence à nous (SA- pièces, AG- agro). */
+          if (!d.ref) { var nr = refFromName(name); if (!nr || (cache.products || []).some(function (x) { return x.id !== p.id && x.ref === nr; })) nr = nextRef(SU_IS_AGRO(d.cat) || own); d.ref = nr; $('eRef').value = nr; }
           var dup = (cache.products || []).filter(function (x) { return x.id !== p.id && ((d.ref && x.ref === d.ref) || (d.barcode && x.barcode === d.barcode)); })[0];
           if (dup) return fail('« ' + dup.name + ' » a déjà cette référence ou ce code-barres.');
           if (canCost() && $('eCost') && d.unit !== 'service' && !((+$('eCost').value || 0) > 0)) return fail('Écrivez le prix d\'achat : chaque pièce doit avoir son prix d\'achat pour que le bénéfice soit juste.');
@@ -515,7 +534,8 @@
           var w = isNew ? ref.set(d) : ref.update(d);
           w.then(function () {
             var jobs = [];
-            if (canCost() && $('eCost')) { var cost = +$('eCost').value || 0; if (cost !== (priv.cost || 0)) jobs.push(a.db.collection('productsPrivate').doc(ref.id).set({ cost: cost, updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true })); }
+            if (canCost() && ($('eCost') || $('eGros'))) { var pv = {}; if ($('eCost')) { var cost = +$('eCost').value || 0; if (cost !== (priv.cost || 0)) pv.cost = cost; } if ($('eGros') && gros !== (priv.gros || 0)) pv.gros = gros;
+              if (Object.keys(pv).length) { pv.updatedAt = Date.now(); pv.updatedBy = a.S.email; jobs.push(a.db.collection('productsPrivate').doc(ref.id).set(pv, { merge: true })); } }
             if (isNew && q0 > 0) jobs.push(applyMove(ref.id, site, 'entree', q0, own ? 'Production (récolte, pêche) · stock de départ' : 'Stock de départ'));
             a.log('stock', a.myName() + (isNew ? ' a créé le produit « ' : ' a modifié le produit « ') + name + ' »' + (!isNew && p.price !== price ? ' (prix ' + a.fmt(p.price) + ' → ' + a.fmt(price) + ' F)' : ''));
             return Promise.all(jobs);
@@ -558,16 +578,147 @@
     };
     return b;
   }
-  function shrink(file, cb) {
-    var img = new Image(), url = URL.createObjectURL(file);
+  function shrink(file, cb, m, qu) {
+    var img = new Image(), url = URL.createObjectURL(file); m = m || 720;
     img.onload = function () {
-      var m = 720, k = Math.min(1, m / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      var k = Math.min(1, m / Math.max(img.width, img.height)), c = document.createElement('canvas');
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); cb(c.toDataURL('image/jpeg', 0.68));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); cb(c.toDataURL('image/jpeg', qu || 0.68));
     };
     img.onerror = function () { A().toast('Image illisible'); };
     img.src = url;
   }
+
+  /* ---------- Références (demande du propriétaire, 07/12/2026) ----------
+     D'abord la vraie référence d'origine : scan du code-barres de l'étiquette, photo de l'étiquette lue par l'assistant (relais /wa/ref),
+     ou le numéro déjà écrit dans le nom (ex. « APPAREILLE LEVE VITRE · 41714592 »). En dernier recours, une référence à nous : SA-00001 (pièces), AG-00001 (agro). */
+  function refClean(r) { var t = String(r || '').trim(); return /^[\d .\-]+$/.test(t) ? t.replace(/[^\d]/g, '') : t.replace(/\s+/g, ' ').slice(0, 60); }
+  function refFromName(name) { var m = String(name || '').match(/(?:^|\D)(\d{7,11})(?!\d)/); return m ? m[1] : ''; }
+  function nextRef(agro, taken) {
+    var pre = agro ? 'AG-' : 'SA-', n = 0, re = new RegExp('^' + pre + '(\\d+)$');
+    (cache.products || []).forEach(function (x) { var m = String(x.ref || '').match(re); if (m) n = Math.max(n, +m[1]); });
+    (taken || []).forEach(function (r) { var m = String(r || '').match(re); if (m) n = Math.max(n, +m[1]); });
+    return pre + ('0000' + (n + 1)).slice(-5);
+  }
+  function refPhoto(info, done) {
+    var a = A(), inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment');
+    inp.onchange = function () {
+      var f = inp.files && inp.files[0]; if (!f) return; if (info) info('Lecture de l\'étiquette…');
+      shrink(f, function (d) {
+        if (!window.SU_CLIENTS) { if (info) info(''); return done(null); }
+        window.SU_CLIENTS.waCall('/wa/ref', { type: 'image/jpeg', data: String(d).split(',')[1] || '' }).then(function (j) { done(j && j.r || null); }, function () { done(null); });
+      }, 1600, 0.85);
+    };
+    inp.click();
+  }
+  /* ---------- Prix minimum (demande du propriétaire, 07/12/2026) ----------
+     Le prix en gros (productsPrivate.gros, jamais vu du vendeur) est le plus bas prix permis quand un client demande une réduction.
+     Sans prix en gros : toujours plus que le prix d'achat (jamais au prix d'achat). Seul Mandiaye (et le compte de l'entreprise : SU_OWNERS, S.manager)
+     descend plus bas, en touchant une 2e fois la touche. Branché : caisse, devis, « Modifier la facture », pièce d'une réparation, et le relais. */
+  function minOf(pid) {
+    var a = A(); if (!pid || !canCost()) return Promise.resolve({ min: 0 });
+    var get = function (c) { return a.db.collection(c).doc(pid).get().then(function (d) { return d.exists ? d.data() : {}; }, function () { return {}; }); };
+    var pp = (cache.products || []).filter(function (x) { return x.id === pid; })[0];
+    return Promise.all([pp ? pp : get('products'), cache.priv && cache.priv[pid] ? cache.priv[pid] : get('productsPrivate')]).then(function (r) {
+      var p = r[0] || {}, c = r[1] || {}, g = Math.round(+c.gros || 0), k = Math.round(+c.cost || 0);
+      if (p.unit === 'service') return { min: 0 };
+      return g > 0 ? { min: g, src: 'gros' } : (!p.own && k > 0) ? { min: k + 1, src: 'achat' } : { min: 0 };
+    });
+  }
+  /* pxGate : au début d'un onclick (comme SU.dupGate). Prix bons : la touche continue toute seule. Prix trop bas : montré au-dessus de la touche ;
+     Mandiaye touche encore pour vendre quand même, les autres doivent remonter le prix. lines : [{ pid, name, price, unit?, kind? }]. */
+  function pxGate(btn, lines) {
+    var a = A(); if (!btn) return false;
+    if (btn._pxOk) { btn._pxOk = false; return false; }
+    if (btn._pxBusy) return true;
+    lines = (lines || []).filter(function (l) { return l && l.pid && l.unit !== 'service' && l.kind !== 'mo' && l.kind !== 'diag'; });
+    if (!lines.length || !canCost()) return false;
+    btn._pxBusy = true; var was = btn.disabled; btn.disabled = true;
+    var old = btn.parentNode && btn.parentNode.querySelector('.su-px'); if (old) old.remove();
+    var pass = function () { btn._pxBusy = false; btn.disabled = was; btn._pxOk = true; if (btn.onclick) btn.onclick.call(btn); };
+    Promise.all(lines.map(function (l) { return minOf(l.pid).then(function (m) { return m.min > 0 && Math.round(+l.price || 0) < m.min ? { l: l, m: m } : null; }); })).then(function (r) {
+      var bad = r.filter(Boolean); if (!bad.length) return pass();
+      btn._pxBusy = false; btn.disabled = was; var boss = !!a.S.manager;
+      var box = document.createElement('div'); box.className = 'note warn su-px';
+      box.innerHTML = '<div><b>Prix trop bas</b><br>' + bad.slice(0, 6).map(function (b) { return '• ' + a.esc(b.l.name || '') + ' : ' + a.fmt(b.l.price) + ' F, minimum ' + a.fmt(b.m.min) + ' F' + (b.m.src === 'gros' ? ' (prix en gros)' : ' (plus que le prix d\'achat)'); }).join('<br>') +
+        '<br>' + (boss ? 'Vous pouvez vendre plus bas : touchez de nouveau la touche pour confirmer.' : 'Seul Mandiaye peut vendre sous ce prix. Remontez le prix.') + '</div>';
+      if (btn.parentNode) btn.parentNode.insertBefore(box, btn); try { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+      if (boss) btn._pxOk = true;
+      a.toast(boss ? 'Prix sous le minimum : touchez encore pour confirmer' : 'Prix trop bas : seul Mandiaye peut vendre sous ce prix');
+    }, pass);
+    return true;
+  }
+  /* ---------- Prix et références à compléter (demande du propriétaire, 07/12/2026, menu Produits, #/prix) ----------
+     Les produits sans prix de vente, sans prix d'achat, sans prix en gros ou sans référence : on écrit ce qui manque ligne par ligne, sans ouvrir chaque fiche. */
+  window.SU_VIEWS.prix = function (tab) {
+    var a = A(), esc = a.esc;
+    if (!a.S.owner || !canCost()) { a.shell('prix', '<div class="stack"><div class="empty">Réservé au gérant.</div></div>'); return; }
+    var T = [['vente', 'Sans prix de vente'], ['achat', 'Sans prix d\'achat'], ['gros', 'Sans prix en gros'], ['ref', 'Sans référence']];
+    var cur = T.some(function (t) { return t[0] === tab; }) ? tab : 'vente', q = '', shown = 40, all = [], tmr = 0, RO = a.S.ro;
+    a.shell('prix', '<div class="stack"><div class="head"><div><h1>Prix et références à compléter</h1><div class="muted">Écrivez ce qui manque, ligne par ligne. Le prix en gros est le plus bas prix permis quand un client demande une réduction ; sans prix en gros, on vend toujours plus cher que le prix d\'achat.</div></div></div>' +
+      '<div class="chips" id="pxT"></div><label class="search">' + a.I.search + '<input id="pxQ" type="search" autocomplete="off" placeholder="Chercher : nom ou référence" aria-label="Chercher un produit"></label>' +
+      '<div id="pxB"></div><div class="card list" id="pxL"><div class="empty">Chargement…</div></div><div id="pxMore"></div></div>');
+    var $ = function (id) { return document.getElementById(id); };
+    var need = function (p, k) {
+      var pv = (cache.priv || {})[p.id] || {}, svc = p.unit === 'service';
+      if (k === 'vente') return !(+p.price > 0);
+      if (k === 'achat') return !svc && !p.own && !(+pv.cost > 0);
+      if (k === 'gros') return !svc && !(+pv.gros > 0);
+      return !String(p.ref || '').trim();
+    };
+    var rows = function () { var t = q.toLowerCase(); return all.filter(function (p) { return !p.archived && need(p, cur) && (!t || String(p.name || '').toLowerCase().indexOf(t) >= 0 || String(p.ref || '').toLowerCase().indexOf(t) >= 0); }); };
+    var propose = function (p, taken) { var r = refFromName(p.name); if (r && !all.some(function (x) { return x.id !== p.id && x.ref === r; }) && taken.indexOf(r) < 0) return r; return nextRef(SU_IS_AGRO(p.cat) || p.own, taken); };
+    var draw = function () {
+      if (!$('pxL')) return;
+      $('pxT').innerHTML = T.map(function (t) { var n = all.filter(function (p) { return !p.archived && need(p, t[0]); }).length; return '<button type="button" class="chip' + (t[0] === cur ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + ' (' + a.fmt(n) + ')</button>'; }).join('');
+      var l = rows(), taken = [];
+      $('pxB').innerHTML = cur === 'ref' && l.length && !RO ? '<button class="btn ghost" id="pxAll">Donner une référence à toutes (' + a.fmt(l.length) + ')</button>' : '';
+      $('pxL').innerHTML = l.length ? l.slice(0, shown).map(function (p) {
+        var pv = (cache.priv || {})[p.id] || {}, svc = p.unit === 'service', inp = function (k, v, ph) { return '<label class="field" style="flex:1 1 110px;margin:0"><span>' + ph + '</span><input class="input" type="number" inputmode="numeric" min="0" data-k="' + k + '" value="' + (v > 0 ? Math.round(v) : '') + '"' + (RO ? ' disabled' : '') + '></label>'; };
+        var body = cur === 'ref'
+          ? '<div class="row" style="gap:6px;flex-wrap:wrap"><input class="input" style="flex:1 1 150px" data-k="ref" maxlength="60" placeholder="' + esc(propose(p, taken)) + '"' + (RO ? ' disabled' : '') + '>' + (function () { taken.push(propose(p, taken)); return ''; })() +
+            ('BarcodeDetector' in window ? '<button type="button" class="icon-btn" data-sc="1" aria-label="Scanner la référence" title="Scanner le code-barres">' + SCAN + '</button>' : '') +
+            '<button type="button" class="icon-btn" data-ph="1" aria-label="Photo de l\'étiquette" title="Photographier l\'étiquette">' + a.I.camera + '</button></div><div class="small muted" data-inf="1">Vide : la référence grise est donnée.</div>'
+          : '<div class="row" style="gap:6px;flex-wrap:wrap">' + (svc || p.own ? '' : inp('cost', pv.cost, 'Prix d\'achat')) + (svc ? '' : inp('gros', pv.gros, 'Prix en gros')) + inp('price', p.price, 'Prix de vente') + '</div>';
+        return '<div class="item" data-id="' + esc(p.id) + '" style="display:block"><div class="row" style="gap:8px"><span class="grow"><b>' + esc(p.name || '') + '</b><div class="small muted">' + esc(p.ref ? 'Réf. ' + p.ref : 'Sans référence') + ' · ' + esc(catOf(p.cat).label || '') + '</div></span>' +
+          (RO ? '' : '<button type="button" class="btn sm" data-go="1">Enregistrer</button>') + '</div>' + body + '</div>';
+      }).join('') : '<div class="empty">Rien à compléter ici.</div>';
+      $('pxMore').innerHTML = l.length > shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + a.fmt(l.length - shown) + ' restants)</button>' : '';
+      var mb = $('moreBtn'); if (mb) mb.onclick = function () { shown += 40; draw(); };
+      var ab = $('pxAll'); if (ab) ab.onclick = function () {
+        if (!this.dataset.s) { this.dataset.s = 1; this.textContent = 'Confirmer : ' + a.fmt(l.length) + ' références (numéro du nom, sinon SA- / AG-)'; return; }
+        this.disabled = true; var tk = [], jobs = l.map(function (p) { var r = propose(p, tk); tk.push(r); return a.db.collection('products').doc(p.id).update({ ref: r, updatedAt: Date.now(), updatedBy: a.S.tag }); });
+        Promise.all(jobs).then(function () { a.log('stock', a.myName() + ' a donné une référence à ' + l.length + ' produit(s)'); a.toast('Références données'); }, function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+      };
+    };
+    $('pxT').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; cur = b.dataset.t; shown = 40; try { history.replaceState(null, '', '#/prix/' + cur); } catch (x) {} draw(); };
+    $('pxQ').oninput = function () { var v = this.value.trim(); clearTimeout(tmr); tmr = setTimeout(function () { q = v; shown = 40; draw(); }, 170); };
+    $('pxL').onclick = function (e) {
+      var it = e.target.closest('[data-id]'); if (!it) return; var p = all.filter(function (x) { return x.id === it.dataset.id; })[0]; if (!p) return;
+      var inf = function (t) { var x = it.querySelector('[data-inf]'); if (x) x.textContent = t; }, rf = it.querySelector('[data-k="ref"]');
+      if (e.target.closest('[data-sc]')) return scan(function (c) { rf.value = refClean(c); inf('Scannée : vérifiez avec l\'étiquette, puis Enregistrer.'); });
+      if (e.target.closest('[data-ph]')) return refPhoto(inf, function (r) { if (!r || !r.reference) return inf('Référence pas trouvée sur la photo : reprenez-la de plus près, ou écrivez-la.'); rf.value = refClean(r.reference); inf('Lu sur l\'étiquette : ' + (r.ecrit || r.reference) + (r.sur ? '' : ' · pas sûr, comparez') + '. Puis Enregistrer.'); });
+      var go = e.target.closest('[data-go]'); if (!go) return;
+      var v = function (k) { var x = it.querySelector('[data-k="' + k + '"]'); return x ? Math.round(+x.value || 0) : null; }, pv0 = (cache.priv || {})[p.id] || {};
+      if (cur === 'ref') {
+        var r = refClean(rf.value) || rf.placeholder; if (!r) return;
+        var dup = all.filter(function (x) { return x.id !== p.id && x.ref === r; })[0]; if (dup) return a.toast('« ' + dup.name + ' » a déjà la référence ' + r);
+        go.disabled = true; return a.db.collection('products').doc(p.id).update({ ref: r, updatedAt: Date.now(), updatedBy: a.S.tag }).then(function () { a.log('stock', a.myName() + ' a donné la référence ' + r + ' à « ' + p.name + ' »'); a.toast('Référence enregistrée'); }, function (er) { go.disabled = false; a.toast('Refusé (' + (er.code || 'erreur') + ')'); });
+      }
+      var price = v('price'), cost = v('cost'), gros = v('gros'), pr = price || +p.price || 0, ct = cost || +pv0.cost || 0, gr = gros || 0;
+      if (!(pr > 0)) return a.toast('Écrivez le prix de vente');
+      if (gr > pr) return a.toast('Le prix en gros doit être plus bas que le prix de vente');
+      if (ct > 0 && gr > 0 && gr <= ct && !go.dataset.ok) { go.dataset.ok = 1; return a.toast('Le prix en gros n\'est pas plus haut que le prix d\'achat : touchez encore pour enregistrer quand même'); }
+      if (ct > 0 && ct >= pr && !go.dataset.ok2) { go.dataset.ok2 = 1; return a.toast('Le prix de vente n\'est pas plus haut que le prix d\'achat : touchez encore pour enregistrer quand même'); }
+      var jobs = [], pv = {}; if (price && price !== +p.price) jobs.push(a.db.collection('products').doc(p.id).update({ price: price, updatedAt: Date.now(), updatedBy: a.S.tag }));
+      if (cost && cost !== +pv0.cost) pv.cost = cost; if (gros && gros !== +pv0.gros) pv.gros = gros;
+      if (Object.keys(pv).length) { pv.updatedAt = Date.now(); pv.updatedBy = a.S.email; jobs.push(a.db.collection('productsPrivate').doc(p.id).set(pv, { merge: true })); }
+      if (!jobs.length) return a.toast('Rien de nouveau à enregistrer');
+      go.disabled = true;
+      Promise.all(jobs).then(function () { a.log('stock', a.myName() + ' a complété les prix de « ' + p.name + ' »' + (price ? ' (vente ' + a.fmt(price) + ' F)' : '') + (gros ? ' (en gros ' + a.fmt(gros) + ' F)' : '')); a.toast('Prix enregistrés'); }, function (er) { go.disabled = false; a.toast('Refusé (' + (er.code || 'erreur') + ')'); });
+    };
+    watchProducts(function (l) { if (l) { all = l; draw(); } });
+  };
 
   // ---------- Scanner un code-barres avec l'appareil photo ----------
   var SCAN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2M8 9v6M11 9v6M14 9v6M17 9v6"/></svg>';

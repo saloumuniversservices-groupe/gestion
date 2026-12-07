@@ -549,7 +549,7 @@
              Tout le reste peut rester vide ; l'ordre des étapes ne change pas. Ils se remplissent tout seuls quand le client ou la voiture est connu. */
           var check = function () {
             if (cur === 1) { if (!picked) return 'Choisissez le client dans la liste, ou « Nouveau client ».'; if (v('nC').length < 2) return 'Écrivez le nom du client.'; if (v('nT').replace(/\D/g, '').length < 9) return 'Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.'; }
-            if (cur === 2) { if (plateN(v('nP')).length < 4) return 'Choisissez le véhicule, ou écrivez sa plaque.'; if (v('nV') && v('nV').replace(/[^A-Za-z0-9]/g, '').length !== 17) return 'Le VIN doit avoir 17 caractères (ou laissez vide).'; }
+            if (cur === 2) { if (plateN(v('nP')).length < 4) return 'Choisissez le véhicule, ou écrivez sa plaque.'; if (v('nV') && (v('nV').replace(/[^A-Za-z0-9]/g, '').length < 7 || v('nV').replace(/[^A-Za-z0-9]/g, '').length > 17)) return 'Le VIN doit avoir de 7 à 17 lettres ou chiffres (ou laissez vide).'; }
             return '';
           };
           /* Main d'œuvre prévue : choisie dans la liste des prestations (Main d'œuvre), ou écrite. */
@@ -606,7 +606,7 @@
           if (cn.length < 2) return a.toast('Écrivez le nom du client');
           if (String(ph).replace(/\D/g, '').length < 9) return a.toast('Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.');
           if (pk.length < 4) return a.toast('Écrivez la plaque du véhicule');
-          if (vin && vin.length !== 17) return a.toast('Le VIN doit avoir 17 caractères (ou laissez vide)');
+          if (vin && (vin.length < 7 || vin.length > 17)) return a.toast('Le VIN doit avoir de 7 à 17 lettres ou chiffres (ou laissez vide)');
           if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return a.toast('E-mail incorrect (ou laissez vide)');
           if (!$('nD').value) $('nD').value = today();
           var ms = $('nR'), coB = el.querySelector('#nCo .on'), MM = el._mechs || [];
@@ -996,6 +996,8 @@
           var n = parseFloat(String($('pN').value).replace(',', '.')) || 0; if (!(n > 0)) return a.toast('Écrivez la quantité');
           var x = clean({ k: uid(), pid: sel.id, name: sel.name, ref: sel.ref || '', qty: n, price: +$('pP').value || 0, mech: getM(), serial: $('xSe').value.trim(), warranty: $('xGa').value.trim() });
           if (!x.mech) x.mech = [];
+          /* Prix minimum (prix en gros, sinon plus que le prix d'achat) : seul Mandiaye descend plus bas. */
+          if (x.price < (+(sel.promo || sel.price) || 0) && (!old || x.price !== +old.price) && S.pxGate && S.pxGate(this, [{ pid: sel.id, name: sel.name, price: x.price, unit: sel.unit }])) return;
           var btn = this; btn.disabled = true;
           var list = partsOf(r), at = old ? list.map(function (y) { return y.k; }).indexOf(old.k) : -1; if (at >= 0) list[at] = x; else list = list.concat([x]);
           shortOf(r, list.filter(function (y) { return y.pid === sel.id; })).then(function (sh) {
@@ -1951,7 +1953,7 @@
         var wo = el.querySelector('#wOff'); if (wo) wo.onclick = function () { close(); window.SU_CLIENTS.vehOff(v); }; el.querySelectorAll('a.item').forEach(function (l) { l.addEventListener('click', close); });
         var g = el.querySelector('#wGo'); if (g) g.onclick = function () {
           var $ = function (i) { return el.querySelector('#' + i).value.trim(); }, plate = (isNew ? $('wP') : (v.plate || v.id)).toUpperCase(), pk = plateN(plate), vin = $('wV').toUpperCase().replace(/[^A-Z0-9]/g, '');
-          if (pk.length < 4) return a.toast('Écrivez l\'immatriculation'); if ($('wC').length < 2) return a.toast('Écrivez le propriétaire'); if (vin && vin.length !== 17) return a.toast('Le VIN doit avoir 17 caractères (ou laissez vide)');
+          if (pk.length < 4) return a.toast('Écrivez l\'immatriculation'); if ($('wC').length < 2) return a.toast('Écrivez le propriétaire'); if (vin && (vin.length < 7 || vin.length > 17)) return a.toast('Le VIN doit avoir de 7 à 17 lettres ou chiffres (ou laissez vide)');
           var d = clean({ plate: plate, brand: $('wB'), model: $('wM'), year: +$('wY') || '', fuel: el.querySelector('#wF').value, vin: vin, engine: $('wG'), km: +$('wK') || '', clientName: $('wC'), phone: $('wT'), clientKey: keyOf($('wT')), updatedAt: Date.now() });
           d.driverName = $('wDn'); d.driverPhone = $('wDp'); /* gardés même vides : on peut effacer le chauffeur */
           a.db.collection('vehicles').doc(pk).set(d, { merge: true }).then(function () { close(); a.toast('Véhicule enregistré'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });

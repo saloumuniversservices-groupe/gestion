@@ -242,6 +242,9 @@
           var n = parseFloat(String(el.querySelector('#qN').value).replace(',', '.')) || 0;
           var p = products.filter(function (x) { return x.id === it.pid; })[0], max = p && !p.own ? S().qtyAt(p, site()) : null;
           if (max !== null && n > max) return a.toast('Stock insuffisant : ' + a.fmt(max) + ' disponible');
+          /* Prix minimum : le prix en gros, sinon plus que le prix d'achat ; seul Mandiaye descend plus bas (SU_STOCK.pxGate). */
+          var np = el.querySelector('#qP') ? Math.max(0, +el.querySelector('#qP').value || 0) : it.price;
+          if (n > 0 && np < it.price && S().pxGate && S().pxGate(this, [{ pid: it.pid, name: it.name, price: np, unit: it.unit, kind: it.kind }])) return;
           if (n <= 0) cart.splice(i, 1); else { it.qty = Math.round(n * 1000) / 1000; if (el.querySelector('#qP')) it.price = Math.max(0, +el.querySelector('#qP').value || 0); }
           close(); drawCart();
         };

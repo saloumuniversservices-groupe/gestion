@@ -117,7 +117,8 @@
         if (isNew) { window.SU_ACCT.mount(el, $('cS').value); $('cS').onchange = function () { window.SU_ACCT.mount(el, this.value); }; }
         $('cOk').onclick = function () {
           if (busy) return;
-          var d = { brand: $('cB').value.trim().slice(0, 60), model: $('cM').value.trim().slice(0, 40), year: num($('cY').value) || '', plate: $('cP').value.trim().toUpperCase().slice(0, 15), vin: $('cV').value.trim().toUpperCase().slice(0, 17), km: num($('cK').value), color: $('cC').value.trim().slice(0, 30), site: $('cS').value, note: $('cN').value.trim().slice(0, 200), updatedAt: Date.now(), updatedBy: a.S.email };
+          var vn = $('cV').value.trim().replace(/[^A-Za-z0-9]/g, ''); if (vn && vn.length < 7) return a.toast('Le VIN doit avoir de 7 à 17 lettres ou chiffres (ou laissez vide)');
+          var d = { brand: $('cB').value.trim().slice(0, 60), model: $('cM').value.trim().slice(0, 40), year: num($('cY').value) || '', plate: $('cP').value.trim().toUpperCase().slice(0, 15), vin: $('cV').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 17), km: num($('cK').value), color: $('cC').value.trim().slice(0, 30), site: $('cS').value, note: $('cN').value.trim().slice(0, 200), updatedAt: Date.now(), updatedBy: a.S.email };
           var q = { seller: $('pS').value.trim().slice(0, 80), sellerPhone: $('pT').value.trim().slice(0, 20), buyDate: $('pD').value || today(), buyPrice: num($('pB').value), updatedAt: Date.now(), updatedBy: a.S.email };
           if (!d.brand || !d.model) return a.toast('Indiquez la marque et le modèle');
           if (!q.buyPrice) return a.toast('Indiquez le prix d\'achat');

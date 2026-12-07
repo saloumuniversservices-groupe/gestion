@@ -159,7 +159,7 @@
       if (g.client && g.client.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(g.client.email)) return 'E-mail incorrect (ou laissez vide).';
       if (vmode === 'required' && !g.vehicle) return 'Choisissez le véhicule, ou « Nouveau véhicule ».';
       if (g.vehicle && plateN(g.vehicle.plate).length < 4) return 'Écrivez le matricule du véhicule.';
-      if (g.vehicle && g.vehicle.vin && g.vehicle.vin.length !== 17) return 'Le VIN doit avoir 17 caractères (ou laissez vide).';
+      if (g.vehicle && g.vehicle.vin && (g.vehicle.vin.length < 7 || g.vehicle.vin.length > 17)) return 'Le VIN doit avoir de 7 à 17 lettres ou chiffres (ou laissez vide).';
       return '';
     }
     function save() {
