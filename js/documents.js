@@ -141,8 +141,20 @@
             open: function () {
               var rh = window.SU_PURCH && window.SU_PURCH.recuHTML ? window.SU_PURCH.recuHTML(x).replace('<details class="exp-recu">', '<details class="exp-recu" open>') : '';
               a.sheet('<h2>' + esc(x.supplier || cat || 'Dépense') + '</h2><div class="card list">' +
-                [['Montant', a.fmt(x.amount || 0) + ' F'], ['Date', frD(new Date(String(x.date).slice(0, 10) + 'T12:00:00Z')) + (x.time ? ' à ' + x.time : '')], ['N° du reçu', x.ref || ''], ['Catégorie', cat], ['Activité', ACT[x.act || 'commun'] || ''], ['Détail', x.note || ''], ['Noté par', x.byName || x.by || '']].filter(function (r) { return r[1]; }).map(function (r) { return '<div class="item"><span class="grow muted">' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>'; }).join('') + '</div>' +
-                rh + '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">' + F.map(function (f, i) { return '<button class="btn" data-f="' + i + '">' + (f.t === 'pdf' ? 'Voir le PDF' : 'Voir la photo') + (F.length > 1 ? ' ' + (i + 1) : '') + '</button>'; }).join('') + '</div>', function (el) {
+                [['Montant', a.fmt(x.amount || 0) + ' F'], ['Date', frD(new Date(String(x.date).slice(0, 10) + 'T12:00:00Z')) + (x.time ? ' à ' + x.time : '')], ['N° du reçu', x.ref || ''], ['Catégorie', cat], ['Activité', ACT[x.act || 'commun'] || ''], ['Détail', x.note || ''], ['Noté par', x.byName || x.by || '']].filter(function (r) { return r[1]; }).map(function (r) { return '<div class="item dc-kv"><span class="muted">' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>'; }).join('') + '</div>' +
+                rh + '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">' + F.map(function (f, i) { return '<button class="btn" data-f="' + i + '">' + (f.t === 'pdf' ? 'Voir le PDF' : 'Voir la photo') + (F.length > 1 ? ' ' + (i + 1) : '') + '</button>'; }).join('') + '</div>' +
+                /* Joindre le vrai reçu (PDF ou photo) et ranger ses lignes exactes : celui qui a noté la dépense ou le gérant (le relais vérifie). */
+                (a.S.manager || x.by === a.S.email ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><label class="btn ghost" id="dcAdd">Joindre le reçu (PDF ou photo)<input type="file" id="dcAddF" accept="image/*,application/pdf" hidden></label>' + (!(x.lines || []).length && (x.files || []).length ? '<button class="btn ghost" id="dcRl">Ranger les lignes du reçu</button>' : '') + '</div><div class="small muted" id="dcSt"></div>' : ''), function (el, close) {
+                var st2 = function (t) { var e = el.querySelector('#dcSt'); if (e) e.textContent = t; };
+                var done = function (j) { if (!j || !j.ok) { st2('Lecture impossible.'); return; } a.toast('Reçu rangé : ' + ((j.d && j.d.lines) || []).length + ' ligne(s)' + (j.d && j.d.gap ? ' · écart de ' + a.fmt(j.d.gap) + ' F avec le montant noté' : '')); close(); window.SU_VIEWS.documents('depenses'); };
+                var fail2 = function (e) { st2('Lecture impossible (' + ((e && (e.error || e.status)) || 'réseau') + ').'); };
+                var rl = el.querySelector('#dcRl'); if (rl) rl.onclick = function () { rl.disabled = true; st2('Lecture du reçu…'); window.SU_CLIENTS.waCall('/wa/recu', { exp: x.id }).then(done).catch(fail2); };
+                var af = el.querySelector('#dcAddF'); if (af) af.onchange = function () {
+                  var f = this.files[0]; this.value = ''; if (!f) return; var pdf = f.type === 'application/pdf';
+                  if (!pdf && !/^image\//.test(f.type)) return a.toast('Seulement une photo ou un PDF'); if (f.size > 10e6) return a.toast('Fichier trop lourd (10 Mo au plus)');
+                  st2('Envoi et lecture du reçu…');
+                  var fr = new FileReader(); fr.onload = function () { window.SU_CLIENTS.waCall('/wa/recu', { exp: x.id, type: f.type === 'image/jpg' ? 'image/jpeg' : f.type, data: String(fr.result).split(',')[1] || '', name: f.name || '' }).then(done).catch(fail2); }; fr.readAsDataURL(f);
+                };
                 el.querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { var f = F[+b.dataset.f]; if (f.img) return a.sheet('<h2>Photo du reçu</h2><img src="' + esc(f.img) + '" alt="Reçu" style="width:100%;border-radius:10px">'); a.openPiece(f.u, f.t, f.n || 'Reçu'); }; });
               });
             } });

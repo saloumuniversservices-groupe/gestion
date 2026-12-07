@@ -954,8 +954,8 @@
     if (!L.length && !x.supplier && !x.ref) return '';
     var q = function (v) { return String(v).replace('.', ','); };
     return '<details class="exp-recu"><summary>' + esc([x.supplier, x.ref ? 'n° ' + x.ref : '', x.time || ''].filter(Boolean).join(' · ') || 'Reçu') + (L.length ? ' · ' + L.length + ' ligne' + (L.length > 1 ? 's' : '') : '') + '</summary>' +
-      (L.length ? '<table class="exp-lines"><tr><th>Désignation</th><th>Qté</th><th>P.U.</th><th>Montant</th></tr>' + L.map(function (l) { return '<tr><td>' + esc(l.d) + '</td><td>' + esc(q(l.q) + (l.u ? ' ' + l.u : '')) + '</td><td>' + (l.pu ? a.fmt(l.pu) : '') + '</td><td>' + a.fmt(l.m) + '</td></tr>'; }).join('') +
-        '<tr class="tot"><td colspan="3">Total</td><td>' + a.fmt(L.reduce(function (t, l) { return t + (+l.m || 0); }, 0)) + '</td></tr></table>' : '') +
+      (L.length ? '<table class="exp-lines"><tr>' + (L.some(function (l) { return l.r; }) ? '<th>Réf.</th>' : '') + '<th>Désignation</th><th>Qté</th><th>P.U.</th><th>Montant</th></tr>' + L.map(function (l) { return '<tr>' + (L.some(function (y) { return y.r; }) ? '<td>' + esc(l.r || '') + '</td>' : '') + '<td>' + esc(l.d) + '</td><td>' + esc(q(l.q) + (l.u ? ' ' + l.u : '')) + '</td><td>' + (l.pu ? a.fmt(l.pu) : '') + '</td><td>' + a.fmt(l.m) + '</td></tr>'; }).join('') +
+        '<tr class="tot"><td colspan="' + (L.some(function (l) { return l.r; }) ? 4 : 3) + '">Total</td><td>' + a.fmt(L.reduce(function (t, l) { return t + (+l.m || 0); }, 0)) + '</td></tr></table>' : '') +
       (x.gap ? '<div class="small" style="color:var(--rouge)">Le montant noté et le total des lignes ne sont pas pareils (écart de ' + a.fmt(x.gap) + ' F).</div>' : '') + '</details>';
   }
   /* o.agro : dépense de l'agro seulement (responsable agro, depuis Échanges) : l'activité Saloum Agro est la seule proposée. */

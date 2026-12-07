@@ -2212,3 +2212,6 @@ button.co-AGRO .co-tx small{display:block;font-size:11px;font-weight:500;opacity
 .side::-webkit-scrollbar{display:block;width:8px}
 .side::-webkit-scrollbar-track{background:#e8eee4}
 .side::-webkit-scrollbar-thumb{background:#24561c;border-radius:4px}
+
+/* Fiche d'un document : le nom au-dessus, la valeur en dessous quand elle est longue (le « Détail » ne se chevauche plus). */
+.dc-kv{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.dc-kv>span{flex:0 0 auto}.dc-kv>b{flex:1 1 60%;text-align:right;word-break:break-word;min-width:0}

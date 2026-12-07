@@ -988,14 +988,21 @@ async function waRoutes(req, env, url, origin) {
       if (!ex) return out({ error: 'dépense introuvable' }, 404, origin);
       const by = String(fsVal(ex.by) || '').toLowerCase(), files = fsVal(ex.files) || [];
       if (by !== me && !OWNERS.includes(me)) return out({ error: 'refusé' }, 403, origin);
-      const f = files.find(x => x && /\/pieces\//.test(String(x.u || ''))); if (!f) return out({ error: 'pas de reçu joint' }, 400, origin);
-      const obj = await env.MEDIA.get(String(f.u).replace(/^https:\/\/[^/]+\//, '')); if (!obj) return out({ error: 'reçu introuvable' }, 404, origin);
-      const buf = new Uint8Array(await obj.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
-      const mt = (obj.httpMetadata && obj.httpMetadata.contentType) || (f.t === 'pdf' ? 'application/pdf' : 'image/jpeg'), src = { type: 'base64', media_type: mt, data: btoa(s) };
+      /* Un nouveau reçu (PDF ou photo) peut être donné : il est joint à la dépense, puis c'est lui qui est lu (demande du propriétaire, 07/12/2026). */
+      let mt, data, nf = null;
+      if (b.data && /^(image\/(jpeg|png|webp)|application\/pdf)$/.test(String(b.type || '')) && String(b.data).length <= 15e6) {
+        mt = String(b.type); data = String(b.data); nf = await recuKeep(env, data, mt); nf.n = String(b.name || (mt === 'application/pdf' ? 'Reçu.pdf' : 'Reçu')).slice(0, 80);
+      } else {
+        const f = files.slice().reverse().find(x => x && /\/pieces\//.test(String(x.u || ''))); if (!f) return out({ error: 'pas de reçu joint' }, 400, origin);
+        const obj = await env.MEDIA.get(String(f.u).replace(/^https:\/\/[^/]+\//, '')); if (!obj) return out({ error: 'reçu introuvable' }, 404, origin);
+        const buf = new Uint8Array(await obj.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+        mt = (obj.httpMetadata && obj.httpMetadata.contentType) || (f.t === 'pdf' ? 'application/pdf' : 'image/jpeg'); data = btoa(s);
+      }
+      const src = { type: 'base64', media_type: mt, data };
       const R = await recuRead(env, mt === 'application/pdf' ? { type: 'document', source: src } : { type: 'image', source: src }, await recuCats(env));
       if (!R || !R.lisible) return out({ error: 'reçu illisible' }, 422, origin);
       const D = recuDoc(Object.assign({}, R, { montant: Math.round(+fsVal(ex.amount) || 0) })); if (!D.lines && !D.supplier && !D.ref) return out({ error: 'rien à ranger' }, 422, origin);
-      if (!D.gap) D.gap = 0; const ff = {}; Object.keys(D).forEach(k => { ff[k] = toFs(D[k]); });
+      if (!D.gap) D.gap = 0; if (nf) D.files = files.concat([nf]); const ff = {}; Object.keys(D).forEach(k => { ff[k] = toFs(D[k]); });
       const root = FS.replace('https://firestore.googleapis.com/v1/', '');
       const st = await saToken(env), r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + st, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ update: { name: root + '/expenses/' + id, fields: ff }, updateMask: { fieldPaths: Object.keys(ff) }, currentDocument: { exists: true } }] }) });
       if (!r.ok) return out({ error: 'écriture refusée' }, 502, origin);
@@ -2719,7 +2726,7 @@ async function recuRead(env, part, cats) {
     numero: { type: 'string', description: 'Le numéro du reçu ou de la facture, écrit comme sur le reçu (ex. 000245, FA-2026-118). Vide s\'il n\'y en a pas.' },
     heure: { type: 'string', description: 'L\'heure écrite sur le reçu, HH:MM. Vide si absente.' },
     lignes: { type: 'array', description: 'TOUTES les lignes du reçu, dans le même ordre, recopiées exactement (mêmes mots, mêmes abréviations, même orthographe, majuscules gardées). Ajoute aussi en lignes la remise (montant négatif), la TVA, le transport, si elles sont écrites, pour que la somme des montants donne le total. Liste vide si le reçu n\'a pas de lignes.', items: { type: 'object', properties: {
-      designation: { type: 'string' }, quantite: { type: 'number', description: 'La quantité écrite (décimales gardées). 1 si rien n\'est écrit.' }, unite: { type: 'string', description: 'L\'unité écrite (m, kg, L, sac…), sinon vide.' }, pu: { type: 'number', description: 'Le prix unitaire écrit, en F. 0 s\'il n\'est pas écrit.' }, montant: { type: 'number', description: 'Le montant de la ligne écrit sur le reçu, en F.' } }, required: ['designation', 'montant'] } },
+      reference: { type: 'string', description: 'La référence ou le code de l\'article, écrit comme sur le reçu (ex. MRF80). Vide s\'il n\'y en a pas.' }, designation: { type: 'string' }, quantite: { type: 'number', description: 'La quantité écrite (décimales gardées). 1 si rien n\'est écrit.' }, unite: { type: 'string', description: 'L\'unité écrite (m, kg, L, sac…), sinon vide.' }, pu: { type: 'number', description: 'Le prix unitaire écrit, en F. 0 s\'il n\'est pas écrit.' }, montant: { type: 'number', description: 'Le montant de la ligne écrit sur le reçu, en F.' } }, required: ['designation', 'montant'] } },
     sur: { type: 'boolean', description: 'true seulement si le total et la date se lisent sans aucun doute.' } }, required: ['lisible', 'montant', 'sur'] } };
   const sys = 'Tu lis des reçus, factures et bons d\'achat de Saloum Univers Services Groupe (Sénégal : garage BMW Saloum Automobile, champs et poissons Saloum Agro). Les montants sont en francs CFA. Lis le TOTAL réellement payé (pas un sous-total ni un prix unitaire). Recopie le reçu EXACTEMENT, sans aucune différence : chaque ligne avec ses mots à lui, ses quantités, ses prix et ses montants tels qu\'ils sont écrits ; ne résume pas, ne corrige pas, ne regroupe pas, ne traduis pas. N\'invente rien : ce qui ne se lit pas reste vide et sur = false.\nCATÉGORIES (clé : nom) :\n' + list;
   try {
@@ -2731,14 +2738,14 @@ async function recuRead(env, part, cats) {
    fournisseur, numéro, heure et chaque ligne (d = désignation, q = quantité, u = unité, pu = prix unitaire, m = montant). Gardé sur la dépense. */
 function recuDoc(R) {
   const s = (x, n) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, n), N = x => { const v = +x; return isFinite(v) ? v : 0; };
-  const lines = (Array.isArray(R && R.lignes) ? R.lignes : []).slice(0, 80).map(l => ({ d: s(l.designation, 160), q: N(l.quantite) || 1, u: s(l.unite, 12), pu: Math.round(N(l.pu)), m: Math.round(N(l.montant)) })).filter(l => l.d || l.m);
+  const lines = (Array.isArray(R && R.lignes) ? R.lignes : []).slice(0, 80).map(l => Object.assign(s(l.reference, 40) ? { r: s(l.reference, 40) } : {}, { d: s(l.designation, 160), q: N(l.quantite) || 1, u: s(l.unite, 12), pu: Math.round(N(l.pu)), m: Math.round(N(l.montant)) })).filter(l => l.d || l.m);
   const o = {}; if (lines.length) o.lines = lines; const f = s(R && R.fournisseur, 120), n = s(R && R.numero, 60), h = s(R && R.heure, 5);
   if (f) o.supplier = f; if (n) o.ref = n; if (/^\d{1,2}:\d{2}$/.test(h)) o.time = h;
   if (lines.length) { const sum = lines.reduce((t, l) => t + l.m, 0), tot = Math.round(+(R && R.montant) || 0); if (tot && sum !== tot) o.gap = tot - sum; }
   return o;
 }
 function recuLinesTxt(D) {
-  const q = v => String(v).replace('.', ','), L = (D.lines || []).map(l => '- ' + l.d + ' : ' + (l.q !== 1 || l.pu ? q(l.q) + (l.u ? ' ' + l.u : '') + ' × ' + fmtF(l.pu) + ' = ' : '') + fmtF(l.m) + ' F');
+  const q = v => String(v).replace('.', ','), L = (D.lines || []).map(l => '- ' + (l.r ? l.r + ' ' : '') + l.d + ' : ' + (l.q !== 1 || l.pu ? q(l.q) + (l.u ? ' ' + l.u : '') + ' × ' + fmtF(l.pu) + ' = ' : '') + fmtF(l.m) + ' F');
   return (D.supplier ? '\nFournisseur : ' + D.supplier : '') + (D.ref ? '\nN° du reçu : ' + D.ref : '') + (D.time ? '\nHeure : ' + D.time : '') + (L.length ? '\nLignes du reçu :\n' + L.join('\n') : '') + (D.gap ? '\n⚠️ Le total écrit et la somme des lignes ne sont pas pareils (écart de ' + fmtF(D.gap) + ' F) : vérifiez.' : '');
 }
 /* Garder le reçu reçu sur WhatsApp avec les pièces jointes du logiciel (pieces/depenses/). */
