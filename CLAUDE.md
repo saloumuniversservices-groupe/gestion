@@ -336,6 +336,7 @@ Un commit = une version.
   `zero()` vide l'écran sans toucher à la vente gardée (`slotMute`) ; une vente encaissée libère son onglet. Le stock ne bouge qu'à l'encaissement.
 - **Factures et devis en PDF : la date et l'heure ensemble** (demande du propriétaire, 05/12/2026), dans un petit cadre à la couleur de la société,
   en haut à droite (`opt.when` dans `base()` de `js/docs.js`). Une date sans vraie heure (jour seul, rangé à midi pile) n'affiche pas d'heure inventée (`HASTIME`).
+- **Boutique d'une vente corrigée par un propriétaire** (accord du propriétaire, 07/12/2026) : règle Firestore `sales` update `isOwner()` avec seulement `site` et `siteFix` ({ from, by, at, why }) ; le stock ne bouge pas (fait pour FAC2026-00002 : Cité Keur Gorgui → Ngayen Daour).
 - Prix d'achat dans `productsPrivate` (jamais visibles du vendeur ni du magasinier).
   Les mouvements de stock (`stockMoves`) et le journal ne sont jamais modifiés ni effacés.
 - Le dépôt est public, et GitHub Pages publie tous ses fichiers : n'y mettez aucun mot de passe ni aucune clé secrète.
