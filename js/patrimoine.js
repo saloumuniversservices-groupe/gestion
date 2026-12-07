@@ -170,7 +170,7 @@
       var el = document.getElementById('bL'); if (!el) return;
       var y = today().slice(0, 4), T = { durable: 0, dep: 0, perso: 0, left: 0 };
       buys.forEach(function (b) { if (b.status === 'annulee') return; var s = buySum(b); T.left += s.left; if (String(b.date).slice(0, 4) !== y) return; if (b.kind === 'durable') T.durable += s.total; else if (b.kind === 'perso') T.perso += s.total; else T.dep += s.total; });
-      document.getElementById('bK').innerHTML = kpi('Matériel durable · ' + y, a.fmt(T.durable) + ' F', 'rangé dans le patrimoine') + kpi('Fournitures et aménagement · ' + y, a.fmt(T.dep) + ' F', 'compté dans les dépenses') +
+      var bKE = document.getElementById('bK'); if (bKE) bKE.innerHTML = kpi('Matériel durable · ' + y, a.fmt(T.durable) + ' F', 'rangé dans le patrimoine') + kpi('Fournitures et aménagement · ' + y, a.fmt(T.dep) + ' F', 'compté dans les dépenses') +
         kpi('Usage personnel · ' + y, a.fmt(T.perso) + ' F', 'à part, hors des dépenses', T.perso ? 'warn' : '') + (T.left ? kpi('Reste à payer', a.fmt(T.left) + ' F', 'achats à crédit', 'warn') : '');
       var rows = buys.filter(function (b) { return bf === 'tous' || b.kind === bf; });
       el.innerHTML = rows.length ? rows.map(function (b) {
@@ -283,7 +283,7 @@
       var el = document.getElementById('pL'); if (!el) return;
       var y = today().slice(0, 4), T = { val: 0, n: 0, gain: 0, sold: 0, left: 0, due: 0 }, by = {};
       L.forEach(function (x) { if (x.status === 'annule') return; var s = assetSum(x); T.left += s.left; T.due += s.saleLeft; if (x.status === 'vendu') { if (String((x.sale || {}).date).slice(0, 4) === y) { T.gain += s.gain; T.sold++; } } else { T.val += s.cost; T.n++; by[x.kind] = (by[x.kind] || 0) + s.cost; } });
-      document.getElementById('pK').innerHTML = kpi('Valeur d\'achat totale', a.fmt(T.val) + ' F', T.n + ' bien(s) gardé(s)') +
+      var pKE = document.getElementById('pK'); if (pKE) pKE.innerHTML = kpi('Valeur d\'achat totale', a.fmt(T.val) + ' F', T.n + ' bien(s) gardé(s)') +
         Object.keys(AKS).filter(function (k) { return by[k]; }).map(function (k) { return kpi(AKS[k], a.fmt(by[k]) + ' F', ''); }).join('') +
         (T.sold ? kpi('Gain sur les biens vendus · ' + y, (T.gain < 0 ? '− ' : '') + a.fmt(Math.abs(T.gain)) + ' F', T.sold + ' bien(s) vendu(s)', T.gain < 0 ? 'warn' : 'ok') : '') +
         (T.left ? kpi('Reste à payer', a.fmt(T.left) + ' F', 'sur les biens achetés', 'warn') : '') + (T.due ? kpi('Reste à encaisser', a.fmt(T.due) + ' F', 'sur les biens vendus', 'warn') : '');

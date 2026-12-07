@@ -2258,3 +2258,5 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 /* Bandeau « un seul entrepôt » (v629) : sur téléphone le texte prend toute la ligne et la touche passe dessous. */
 .db-whn>.grow{flex:1 1 230px;min-width:0}
 @media (max-width:600px){.db-whn>.btn{width:100%}}
+/* Vérification générale (v630) : sur téléphone, une case de recherche dans une rangée prend toute la ligne (sa touche de filtre ne dépasse plus). */
+@media (max-width:600px){.row:has(>.search){flex-wrap:wrap}.row>.search{flex:1 1 100%}}
