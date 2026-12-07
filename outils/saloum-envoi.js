@@ -997,7 +997,7 @@ async function waRoutes(req, env, url, origin) {
       const D = recuDoc(Object.assign({}, R, { montant: Math.round(+fsVal(ex.amount) || 0) })); if (!D.lines && !D.supplier && !D.ref) return out({ error: 'rien à ranger' }, 422, origin);
       if (!D.gap) D.gap = 0; const ff = {}; Object.keys(D).forEach(k => { ff[k] = toFs(D[k]); });
       const root = FS.replace('https://firestore.googleapis.com/v1/', '');
-      const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ update: { name: root + '/expenses/' + id, fields: ff }, updateMask: { fieldPaths: Object.keys(ff) }, currentDocument: { exists: true } }] }) });
+      const st = await saToken(env), r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + st, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ update: { name: root + '/expenses/' + id, fields: ff }, updateMask: { fieldPaths: Object.keys(ff) }, currentDocument: { exists: true } }] }) });
       if (!r.ok) return out({ error: 'écriture refusée' }, 502, origin);
       return out({ ok: true, d: D, total: Math.round(+R.montant || 0) }, 200, origin);
     }
