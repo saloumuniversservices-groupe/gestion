@@ -2315,13 +2315,24 @@ async function waAudio(env, phoneId, to, mp3, lang, o) {
   await waNote(env, Object.assign({ k: 'out', to, text: o.label || ('🔊 Réponse en vocal (' + (lang === 'wo' ? 'wolof' : 'français') + ')'), type: 'audio', by: 'assistant', t: Math.floor(Date.now() / 1000) }, r.ok ? { id: (d.messages && d.messages[0] && d.messages[0].id) || '' } : { fail: err }));
   return { ok: r.ok, err };
 }
-/* Répond : d'abord le vocal (si la personne a parlé en vocal et que la voix est réglée), puis toujours le texte, pour garder la trace dans Messages. */
+/* Répond : en vocal si la personne a parlé en vocal (le texte dit est gardé dans Messages), sinon en texte. */
 async function aiReply(env, phoneId, to, text, lang) {
-  /* Plus rapide (demande du propriétaire, 06/12/2026) : la voix se prépare pendant que le texte part ; le texte arrive tout de suite, le vocal juste après. */
-  const V = lang && env.ELEVEN_KEY && env.WA_TOKEN ? elSay(env, text, lang).catch(() => null) : null;
-  const r = await aiSend(env, phoneId, to, text);
-  if (V) try { const mp3 = await V; if (mp3 && mp3.byteLength > 1000) await waAudio(env, phoneId, to, mp3, lang); } catch (e) {}
-  return r;
+  /* Réponse à un vocal (demande du propriétaire, 07/12/2026 : « en vocal, le texte qui suit n'a d'importance que si c'est un résumé de travail à montrer ») :
+     le vocal seul ; le texte part en dessous seulement pour une fiche à vérifier (« À faire… », « En attente… ») ou un résumé de travail (liste, « Fait : … »).
+     Si la voix ne marche pas, tout le texte part, comme avant. */
+  if (lang && env.ELEVEN_KEY && env.WA_TOKEN) {
+    const t = String(text || ''), cut = t.search(/(^|\n)\s*(À faire \(n°|En attente :)/);
+    const talk = cut > 0 ? t.slice(0, cut).trim() : cut === 0 ? (lang === 'wo' ? 'Defar naa fiche bi. Xoolal ko, bu baaxee wax ma waaw.' : 'J\'ai préparé la fiche. Regardez-la, et si tout est juste, dites oui.') : t;
+    const work = s => (s.match(/^\s*([-•·*▪]|\d+[.)])\s+\S/gm) || []).length >= 2 || /(^|\n)\s*Fait\s*:/.test(s);
+    const show = cut >= 0 ? t.slice(cut).trim() : work(t) ? t : '';
+    let mp3 = null; try { mp3 = await elSay(env, talk, lang); } catch (e) {}
+    if (mp3 && mp3.byteLength > 1000) {
+      let ok = false; try { ok = !!(await waAudio(env, phoneId, to, mp3, lang, { label: '🔊 Vocal (' + (lang === 'wo' ? 'wolof' : 'français') + ') : ' + talk.slice(0, 1500) })).ok; } catch (e) {}
+      if (ok) return show ? aiSend(env, phoneId, to, show) : true;
+    }
+    return aiSend(env, phoneId, to, t);
+  }
+  return aiSend(env, phoneId, to, text);
 }
 async function aiHear(env, buf) {
   if (!env.AI) return '';
