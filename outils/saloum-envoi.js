@@ -1707,7 +1707,9 @@ const AI_MODEL = 'claude-opus-5-5', AI_SMALL = AI_MODEL, AI_EFFORT = 'low', AI_B
 /* Mélange des modèles (accord du propriétaire, 06/12/2026 : « je t'autorise de les mélanger ») : Sonnet, deux fois plus rapide et deux fois moins cher,
    pour les questions et les demandes simples ; Opus pour les ordres qui touchent l'argent, les factures, le stock ou les rendez-vous, les longs messages
    et les vocaux pas clairs. Si Sonnet ne répond pas bien, Opus reprend tout seul (aiCall). */
-const AI_FAST = 'claude-sonnet-5-5';
+/* Sonnet retiré (demande du propriétaire, 07/12/2026 : « il faut supprimer Sonnet si le mélange cause des problèmes ») : tout passe par Opus.
+   Pour le remettre un jour : AI_MIX = true. */
+const AI_MIX = false, AI_FAST = AI_MIX ? 'claude-sonnet-5-5' : AI_MODEL;
 const AI_HEAVY = /\b(encaiss\w*|vends?|vendre|vendu|vendez|factur\w*|modifi\w*|corrig\w*|chang\w*|annul\w*|rembours\w*|enregistr\w*|ajout\w*|cr[ée]e[rz]?|commande[rz]?|paie[rz]?|payé|payer|paiement|versement|verse[rz]?|désactiv\w*|desactiv\w*|rendez|rdv|récolt\w*|recolt\w*|dépense[rz]?|depense[rz]?|prix|stock|devis|relevé|releve|rappel\w*|envoie\w*|jaay|fey|soppi|bind|jënd|jend|yonnee|yónnee)\b/i;
 function aiHeavy(txt, unclear) { const t = String(txt || ''); return !!unclear || t.length > 280 || AI_HEAVY.test(t); }
 async function aiPost(env, body, ms) {
@@ -2739,7 +2741,7 @@ async function recuRead(env, part, cats) {
       const u = ((r && r.j && r.j.content) || []).find(c => c.type === 'tool_use' && c.name === 'depense'); return u ? u.input : null; };
     /* Ne pas se tromper (demande du propriétaire, 07/12/2026) : si la 1re lecture n'est pas sûre ou si les lignes ne donnent pas le total, une 2e lecture, plus attentive, recompare tout. */
     const ok = x => { if (!x) return false; const L = Array.isArray(x.lignes) ? x.lignes : [], sum = L.reduce((t, l) => t + Math.round(+l.montant || 0), 0), tot = Math.round(+x.montant || 0); return !!x.sur && tot > 0 && (!L.length || sum === tot) && L.every(l => !(+l.pu) || !(+l.quantite) || Math.abs(Math.round(+l.quantite * +l.pu) - Math.round(+l.montant || 0)) <= 1); };
-    const a = await ask(true); if (ok(a)) return a;
+    const a = await ask(AI_MIX); if (ok(a)) return a;
     const b = await ask(false).catch(() => null); if (ok(b)) return b; return b && b.lisible ? b : a;
   } catch (e) { return null; }
 }
@@ -3844,7 +3846,7 @@ async function aiFwd(env, phoneId, to, x) {
   return !!(await aiSend(env, phoneId, to, x.text));
 }
 async function teamDo(env, C, who, P, phoneId) {
-  if (['depense', 'recolte', 'vente', 'stock', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit', 'rdv', 'devis'].indexOf(P.kind) >= 0) return aiTaskDo(env, C, { l: {}, phoneId }, P);
+  if (['depense', 'recolte', 'vente', 'stock', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit', 'rdv', 'devis', 'client'].indexOf(P.kind) >= 0) return aiTaskDo(env, C, { l: {}, phoneId }, P);
   if (P.kind === 'msgboss') { /* message libre à Mandiaye (demande du propriétaire, 06/12/2026) : Échanges › Général, notification, et WhatsApp */
     try {
       const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), id = 'wa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -3859,7 +3861,7 @@ async function teamDo(env, C, who, P, phoneId) {
       return sent ? 'ok' : 'plus tard';
     } catch (e) { return 'Pas envoyé (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer.'; }
   }
-  if (P.kind !== 'ech') return 'Je ne sais pas faire cela.';
+  if (P.kind !== 'ech') return 'Je n\'ai pas pu le faire (genre de tâche « ' + P.kind + ' » inconnu pour l\'équipe) : Mandiaye est prévenu.';
   try {
     const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), id = 'wa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), d = Object.assign({}, P.payload, { status: 'ouvert', by: who.email, byName: who.name });
     const what = d.vers ? 'versement de ' + fmtF(d.amount) + ' F à Mandiaye' : d.k === 'argent' ? fmtF(d.amount) + ' F reçus de ' + d.client.name + ' (à confirmer par le gérant)' : 'facture demandée pour ' + d.client.name;
@@ -3954,7 +3956,7 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry, who) {
   /* Mélange des modèles sans gêne (demande du propriétaire, 06/12/2026) : si Sonnet répond « je ne peux pas », « je ne trouve pas »… sans rien préparer,
      Opus refait tout de suite la même demande ; la personne ne reçoit que la meilleure réponse. */
   const seq0 = (await aiTasks(env).catch(() => ({}))).seq || 0, pend0 = who ? who.pend : null;
-  const base = String(txt || '').split('\n[Le même vocal')[0], fast = !aiHeavy(base, voice && base.trim().split(/\s+/).length < 4);
+  const base = String(txt || '').split('\n[Le même vocal')[0], fast = AI_MIX && !aiHeavy(base, voice && base.trim().split(/\s+/).length < 4);
   let first = ''; try { first = await aiBossAgent1(Object.assign({}, env, { HEAVY: false }), C, txt, wait, voice, chat, dry, who); } catch (e) { if (!fast) throw e; }
   if (!fast) return first;
   const prepared = who ? who.pend !== pend0 : ((await aiTasks(env).catch(() => ({}))).seq || 0) !== seq0;
