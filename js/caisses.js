@@ -5,8 +5,9 @@
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
   function A() { return window.SU; }
-  var ACC = [['especes', 'Espèces'], ['wave', 'Wave'], ['om', 'Orange Money'], ['banque', 'Banque']];
-  var NAME = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', banque: 'Banque', virement: 'Banque' };
+  /* Deux comptes en banque (demande de Mandiaye, 07/12/2026) : BOA (« banque », comme avant) et CBAO. */
+  var ACC = [['especes', 'Espèces'], ['wave', 'Wave'], ['om', 'Orange Money'], ['banque', 'Banque BOA'], ['cbao', 'Banque CBAO']];
+  var NAME = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', banque: 'Banque BOA', cbao: 'Banque CBAO', virement: 'Banque BOA' };
   var GOODS = [];
   var MOVE = { ouverture: 'Solde de départ', apport: 'Apport', retrait: 'Retrait', banque: 'Dépôt en banque', transfert: 'Transfert', ecart: 'Écart de comptage' };
   var per = 'mois';
@@ -115,7 +116,7 @@
       r[6].forEach(function (m) {
         at(m); var t = ms(m.at), lab = (MOVE[m.type] || m.type) + (m.note ? ' · ' + m.note : '');
         if (m.type === 'retrait') push(t, m.acc, -m.amount, lab, 'main');
-        else if (m.type === 'banque') { push(t, m.acc, -m.amount, lab, 'main'); push(t, 'banque', m.amount, lab, 'main'); }
+        else if (m.type === 'banque') { push(t, m.acc, -m.amount, lab, 'main'); push(t, m.bank === 'cbao' ? 'cbao' : 'banque', m.amount, lab + (m.bank === 'cbao' ? ' (CBAO)' : ''), 'main'); }
         else if (m.type === 'transfert') { push(t, m.acc, -m.amount, lab + ' vers ' + NAME[m.to], 'main'); push(t, m.to, m.amount, lab + ' depuis ' + NAME[m.acc], 'main'); }
         /* Écart de comptage : il manque de l'argent (on retire) ou il y en a en trop (on ajoute). */
         else if (m.type === 'tva') { cur.acct = tvaAcct() || cur.acct; push(t, m.acc, -m.amount, 'Paiement TVA au Trésor' + (m.month ? ' · ' + m.month : '') + (m.receipt ? ' · quittance ' + m.receipt : ''), 'tva'); }
@@ -162,9 +163,9 @@
         '<a class="card kpi" href="#/prets/prets" style="text-decoration:none;color:inherit"><div class="t">On nous doit (prêts et avances)</div><div class="v ok">' + a.fmt(t.pret) + ' F</div><div class="small muted">' + n.pret + ' personne(s) ›</div></a></div>';
     });
     var MV = [];
-    var MLOOK = { especes: ['#e3efdc', '#24561c', '<path d="M3 7h18v10H3z"/><circle cx="12" cy="12" r="2.6"/><path d="M6 10v4M18 10v4"/>'], wave: ['#e6f6e4', '#2e7224', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'], om: ['#fae9e2', '#7d3115', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'], banque: ['#eff9ee', '#3c8731', '<path d="M4 10l8-5 8 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'] };
+    var MLOOK = { especes: ['#e3efdc', '#24561c', '<path d="M3 7h18v10H3z"/><circle cx="12" cy="12" r="2.6"/><path d="M6 10v4M18 10v4"/>'], wave: ['#e6f6e4', '#2e7224', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'], om: ['#fae9e2', '#7d3115', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'], banque: ['#eff9ee', '#3c8731', '<path d="M4 10l8-5 8 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'], cbao: ['#fbecea', '#a32a22', '<path d="M4 10l8-5 8 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'] };
     /* Une ligne d'aide sous chaque case : où regarder pour trouver le bon montant. */
-    var SPH = { especes: 'Les billets et les pièces comptés à la main : caisses, coffre, tiroirs.', wave: 'Le solde affiché dans l\'application Wave de l\'entreprise.', om: 'Le solde affiché dans Orange Money de l\'entreprise.', banque: 'Le solde du compte en banque : dernier relevé ou application de la banque.' };
+    var SPH = { especes: 'Les billets et les pièces comptés à la main : caisses, coffre, tiroirs.', wave: 'Le solde affiché dans l\'application Wave de l\'entreprise.', om: 'Le solde affiché dans Orange Money de l\'entreprise.', banque: 'Le solde du compte BOA : dernier relevé ou application de la banque.', cbao: 'Le solde du compte CBAO : dernier relevé ou application de la banque.' };
     var splitSheet = function (M, expect) {
       var F = function (v) { return (v < 0 ? '− ' : '') + a.fmt(Math.abs(Math.round(v))) + ' F'; };
       a.sheet('<h2>Répartir le solde de départ</h2><div class="note">À faire une seule fois, après avoir compté l\'argent réel. Écrivez combien il y a dans chaque endroit. Ensuite, ce ne sera plus modifiable.</div>' +
@@ -192,10 +193,10 @@
             if (!o.total) return a.toast('Écrivez les montants comptés');
             if (d && why.length < 4) return a.toast('Écrivez le motif de l\'écart');
             if (busy) return; busy = true;
-            var up = { startSplit: { especes: o.especes, wave: o.wave, om: o.om, banque: o.banque, total: o.total, expected: Math.round(expect), at: Date.now(), by: a.S.email, byName: a.myName() } };
+            var up = { startSplit: { especes: o.especes, wave: o.wave, om: o.om, banque: o.banque, cbao: o.cbao, total: o.total, expected: Math.round(expect), at: Date.now(), by: a.S.email, byName: a.myName() } };
             if (d) up.startAdjust = { amount: d, reason: why, at: Date.now(), by: a.S.email, byName: a.myName() };
             a.db.collection('accounts').doc(M.id).update(up).then(function () {
-              a.log('argent', a.myName() + ' a réparti le solde de départ : espèces ' + a.fmt(o.especes) + ' F, Wave ' + a.fmt(o.wave) + ' F, Orange Money ' + a.fmt(o.om) + ' F, banque ' + a.fmt(o.banque) + ' F' + (d ? ' · écart avec le logiciel ' + (d > 0 ? '+' : '−') + a.fmt(Math.abs(d)) + ' F (' + why + ')' : ''));
+              a.log('argent', a.myName() + ' a réparti le solde de départ : espèces ' + a.fmt(o.especes) + ' F, Wave ' + a.fmt(o.wave) + ' F, Orange Money ' + a.fmt(o.om) + ' F, BOA ' + a.fmt(o.banque) + ' F, CBAO ' + a.fmt(o.cbao) + ' F' + (d ? ' · écart avec le logiciel ' + (d > 0 ? '+' : '−') + a.fmt(Math.abs(d)) + ' F (' + why + ')' : ''));
               close(); a.toast('Répartition enregistrée');
             }).catch(function (e) { busy = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
           };
@@ -207,7 +208,7 @@
       var M = window.SU_ACCT.mainDoc ? window.SU_ACCT.mainDoc() : null, SP = M && M.startSplit, boss = !!a.S.manager;
       var st = window.SU_ACCT.state ? window.SU_ACCT.state() : [], tot = st.reduce(function (t, c) { return t + c.bal; }, 0), expect = tot - MV.reduce(function (t, m) { return t + m.amt; }, 0);
       var wEl = document.getElementById('cmW'), sEl = document.getElementById('cmSp');
-      if (wEl) wEl.innerHTML = M && !SP && Math.round(expect) ? '<div class="cm-warn">Le solde de départ (' + a.fmt(Math.round(expect)) + ' F) n\'est pas encore réparti entre les espèces, Wave, Orange Money et la banque. Le gérant le répartit une seule fois, après avoir compté.</div>' : '';
+      if (wEl) wEl.innerHTML = M && !SP && Math.round(expect) ? '<div class="cm-warn">Le solde de départ (' + a.fmt(Math.round(expect)) + ' F) n\'est pas encore réparti entre les espèces, Wave, Orange Money et les deux banques (BOA, CBAO). Le gérant le répartit une seule fois, après avoir compté.</div>' : '';
       if (sEl) { sEl.innerHTML = M && !SP && boss && Math.round(expect) ? '<button type="button" class="btn full" id="cmSpB" style="margin:10px 0 2px">Répartir le solde de départ</button>' : (SP ? '<div class="small muted" style="margin:8px 2px 0">Solde de départ réparti le ' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short' }).format(new Date(SP.at))) + ' par ' + esc(SP.byName || String(SP.by || '').split('@')[0]) + '.</div>' : ''); var sb = document.getElementById('cmSpB'); if (sb) sb.onclick = function () { splitSheet(M, expect); }; }
       document.getElementById('cmK').innerHTML = ACC.map(function (c) {
         var L = MLOOK[c[0]], v = (bal[c[0]] || 0) + (SP ? (+SP[c[0]] || 0) : 0), wait = M && !SP && Math.round(expect);
@@ -285,7 +286,7 @@
       if (!c) return; var cur = bal(c), mine = fixes.filter(function (f) { return f.accId === c.id; }).sort(function (x, y) { return (y.at || 0) - (x.at || 0); });
       a.sheet('<h2>' + esc(c.name) + '</h2><div class="muted small">' + (c.closed ? 'Compte fermé' : esc(c.full || 'Compte de l\'entreprise')) + (c.num ? ' · ' + esc(c.num) : '') + '</div>' +
         '<div class="card list" style="margin-top:10px"><div class="item"><span class="grow muted">' + 'Solde de départ' + (c.openingAt ? ' · ' + esc(c.openingAt.slice(8, 10) + '/' + c.openingAt.slice(5, 7) + '/' + c.openingAt.slice(0, 4)) : '') + '</span><span>' + F(+c.opening || 0) + '</span></div>' +
-        mine.map(function (f) { var undone = f.xfer && fixes.some(function (g) { return g.cancelOf === f.xfer; }); return '<div class="item"><span class="grow">' + (f.xfer ? '<b>' + (f.cancelOf ? 'Transfert annulé' : 'Transfert') + (f.amount < 0 ? ' vers ' : ' depuis ') + esc(f.peerName || '') + '</b> · ' : '') + esc(f.reason || '') + (false ? ' <button type="button" class="btn sm ghost danger" data-ux="' + esc(f.xfer) + '">Annuler</button>' : '') + (undone ? ' <span class="badge out">annulé</span>' : '') + '<div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(f.at || 0))) + ' · ' + esc(f.byName || f.by || '') + '</div></span><b style="color:var(--' + (f.amount < 0 ? 'orange' : 'vert') + ')">' + (f.amount < 0 ? '− ' : '+ ') + a.fmt(Math.abs(f.amount)) + ' F</b></div>'; }).join('') +
+        mine.map(function (f) { var undone = f.xfer && fixes.some(function (g) { return g.cancelOf === f.xfer; }); return '<div class="item"><span class="grow">' + (f.xfer ? '<b>' + (f.cancelOf ? 'Transfert annulé' : 'Transfert') + (f.amount < 0 ? ' vers ' : ' depuis ') + esc(f.peerName || '') + (f.mode && NAME[f.mode] ? ' (' + NAME[f.mode] + ')' : '') + '</b> · ' : '') + esc(f.reason || '') + (false ? ' <button type="button" class="btn sm ghost danger" data-ux="' + esc(f.xfer) + '">Annuler</button>' : '') + (undone ? ' <span class="badge out">annulé</span>' : '') + '<div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(f.at || 0))) + ' · ' + esc(f.byName || f.by || '') + '</div></span><b style="color:var(--' + (f.amount < 0 ? 'orange' : 'vert') + ')">' + (f.amount < 0 ? '− ' : '+ ') + a.fmt(Math.abs(f.amount)) + ' F</b></div>'; }).join('') +
         (c.startAdjust ? '<div class="item"><span class="grow">Écart au comptage de départ<div class="small muted">' + esc(c.startAdjust.reason || '') + ' · ' + esc(c.startAdjust.byName || '') + '</div></span><b>' + ((+c.startAdjust.amount || 0) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(+c.startAdjust.amount || 0)) + ' F</b></div>' : '') +
         (c.adjust ? '<div class="item"><span class="grow">' + esc(c.adjust.reason || 'Paiements sans compte rangés') + '<div class="small muted">' + esc(c.adjust.detail || '') + (c.adjust.on ? '' : ' · retiré, ne compte plus') + '</div></span><b style="' + (c.adjust.on ? '' : 'text-decoration:line-through;opacity:.6') + '">' + ((+c.adjust.amount || 0) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(+c.adjust.amount || 0)) + ' F</b>' + (false ? '<button type="button" class="btn sm ghost' + (c.adjust.on ? ' danger' : '') + '" id="fxAdj">' + (c.adjust.on ? 'Retirer' : 'Remettre') + '</button>' : '') + '</div>' : '') +
         MVs.filter(function (m) { return m.acct === c.id; }).slice(0, 60).map(function (m) { return '<div class="item"><span class="grow">' + esc(m.label) + '<div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(m.t))) + ' · ' + esc(NAME[m.acc] || m.acc) + (m.by ? ' · par ' + esc(String(m.by).split('@')[0]) : '') + '</div></span><b style="color:var(--' + (m.amt < 0 ? 'orange' : 'vert') + ')">' + (m.amt > 0 ? '+ ' : '− ') + a.fmt(Math.abs(m.amt)) + ' F</b></div>'; }).join('') +
@@ -317,8 +318,9 @@
         });
     };
     /* Transfert d'un compte à un autre (gérant seulement) : deux lignes liées, une sortie et une entrée. Rien ne s'efface : annuler ajoute les deux lignes inverses. */
-    var writeXfer = function (from, to, amt, why, cancelOf) {
+    var writeXfer = function (from, to, amt, why, cancelOf, mode) {
       var b = db.batch(), id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), now = Date.now(), base = { reason: why, at: now, by: a.S.email, byName: a.myName(), kind: 'transfert', xfer: id };
+      if (mode) base.mode = mode; /* le moyen du transfert : espèces, Wave, Orange Money, BOA, CBAO (demande de Mandiaye, 07/12/2026) */
       if (cancelOf) base.cancelOf = cancelOf;
       b.set(db.collection('accountFixes').doc(), Object.assign({ accId: from.id, accName: from.name, peer: to.id, peerName: to.name, amount: -amt, before: bal(from), after: bal(from) - amt }, base));
       b.set(db.collection('accountFixes').doc(), Object.assign({ accId: to.id, accName: to.name, peer: from.id, peerName: from.name, amount: amt, before: bal(to), after: bal(to) + amt }, base));
@@ -332,6 +334,7 @@
       var opt = function (sel) { return XL.map(function (c, i) { return '<option value="' + esc(c.id) + '"' + (i === sel ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join(''); };
       a.sheet('<h2>Transférer d\'un compte à un autre</h2><div class="small muted">L\'argent sort d\'un compte et entre dans l\'autre. Le total de l\'entreprise ne change pas.</div>' +
         '<label class="field"><span>Du compte</span><select class="input" id="xF">' + opt(0) + '</select></label><label class="field"><span>Vers le compte</span><select class="input" id="xT">' + opt(1) + '</select></label>' +
+        '<div class="field"><span>Moyen du transfert *</span><div class="seg" id="xM">' + ACC.map(function (c) { return '<button type="button" data-m="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div></div>' +
         '<label class="field"><span>Montant (F) *</span><input class="input" id="xA" type="number" inputmode="numeric" min="0"></label><label class="field"><span>Raison *</span><input class="input" id="xR" maxlength="160" placeholder="ex. versement de la semaine"></label>' +
         '<div class="card list" id="xP"></div><button class="btn full" id="xGo" style="margin-top:10px">Enregistrer le transfert</button><button class="btn ghost full" id="xC" style="margin-top:8px">Fermer</button>',
         function (sh, close) {
@@ -339,11 +342,13 @@
           var show = function () { var f = get($('xF').value), t = get($('xT').value), m = Math.max(0, Math.round(+$('xA').value || 0));
             $('xP').innerHTML = [[f, -m], [t, m]].map(function (r) { return '<div class="item"><span class="grow">' + esc(r[0].name) + '<div class="small muted">avant : ' + F(bal(r[0])) + '</div></span><b>après : ' + F(bal(r[0]) + r[1]) + '</b></div>'; }).join(''); };
           $('xF').onchange = $('xT').onchange = $('xA').oninput = show; show(); $('xC').onclick = close;
+          $('xM').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b) return; this.querySelectorAll('[data-m]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
           $('xGo').onclick = function () {
             var f = get($('xF').value), t = get($('xT').value), m = Math.max(0, Math.round(+$('xA').value || 0)), why = $('xR').value.trim();
-            if (f.id === t.id) return a.toast('Choisissez deux comptes différents'); if (!m) return a.toast('Écrivez le montant'); if (why.length < 4) return a.toast('Écrivez la raison');
+            var mb = sh.querySelector('#xM .on'), md = mb ? mb.dataset.m : '';
+            if (f.id === t.id) return a.toast('Choisissez deux comptes différents'); if (!md) return a.toast('Choisissez le moyen : espèces, Wave, Orange Money ou banque'); if (!m) return a.toast('Écrivez le montant'); if (why.length < 4) return a.toast('Écrivez la raison');
             if (busy) return; busy = true;
-            writeXfer(f, t, m, why).then(function () { a.log('argent', a.myName() + ' a transféré ' + a.fmt(m) + ' F du compte ' + f.name + ' vers ' + t.name + ' (' + why + ')'); close(); a.toast('Transfert enregistré'); })
+            writeXfer(f, t, m, why, '', md).then(function () { a.log('argent', a.myName() + ' a transféré ' + a.fmt(m) + ' F (' + NAME[md] + ') du compte ' + f.name + ' vers ' + t.name + ' (' + why + ')'); close(); a.toast('Transfert enregistré'); })
               .catch(function (e) { busy = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
           };
         });
@@ -374,20 +379,21 @@
       '<div class="field"><span>Quoi</span><div class="roles">' + opt([['banque', 'Dépôt à la banque', 'L\'argent sort de la caisse et entre à la banque. Le total ne change pas.'], ['apport', 'Apport', 'Le patron met de l\'argent dans l\'entreprise.'], ['retrait', 'Retrait', 'Le patron prend de l\'argent dans l\'entreprise.']].concat(a.S.manager ? [['ecart', 'Écart de comptage', 'L\'argent compté n\'est pas celui du logiciel. Réservé au gérant.']] : []), 'mt') + '</div></div>' +
       '<div class="field" id="mSens" hidden><span>Qu\'avez-vous trouvé en comptant</span><div class="roles">' + opt([['moins', 'Il manque de l\'argent', 'Le logiciel retire ce montant.'], ['plus', 'Il y a de l\'argent en trop', 'Le logiciel ajoute ce montant.']], 'ms') + '</div></div>' +
       '<div class="field"><span id="mAl">D\'où sort l\'argent</span><div class="roles">' + opt(ACC, 'ma') + '</div></div>' +
+      '<div class="field" id="mBk"><span>Dans quelle banque</span><div class="roles">' + opt([['banque', 'BOA'], ['cbao', 'CBAO']], 'mb') + '</div></div>' +
       '<div data-acct></div>' +
       '<label class="field"><span>Montant (F) *</span><input class="input" id="mA" type="number" inputmode="numeric" min="1"></label>' +
       '<label class="field"><span>Motif *</span><input class="input" id="mN" maxlength="120" placeholder="ex. dépôt des ventes de la semaine"></label><button class="btn full" id="mGo">Enregistrer</button>',
       function (el, close) {
         var v = function (n) { return el.querySelector('input[name=' + n + ']:checked').value; };
         window.SU_ACCT.mount(el, '');
-        var sync = function () { var t = v('mt'), bq = el.querySelector('input[name=ma][value=banque]'); el.querySelector('#mAl').textContent = t === 'ecart' ? 'À quel endroit' : t === 'apport' ? 'Où entre l\'argent' : 'D\'où sort l\'argent'; el.querySelector('#mSens').hidden = t !== 'ecart'; el.querySelector('#mN').placeholder = t === 'ecart' ? 'ex. comptage du soir, il manque un billet' : 'ex. dépôt des ventes de la semaine'; if (bq) { bq.closest('label').hidden = t === 'banque'; if (t === 'banque' && bq.checked) el.querySelector('input[name=ma]').checked = true; } };
+        var sync = function () { var t = v('mt'), bq = el.querySelector('input[name=ma][value=banque]'); el.querySelector('#mAl').textContent = t === 'ecart' ? 'À quel endroit' : t === 'apport' ? 'Où entre l\'argent' : 'D\'où sort l\'argent'; el.querySelector('#mSens').hidden = t !== 'ecart'; el.querySelector('#mN').placeholder = t === 'ecart' ? 'ex. comptage du soir, il manque un billet' : 'ex. dépôt des ventes de la semaine'; if (bq) { bq.closest('label').hidden = t === 'banque'; if (t === 'banque' && bq.checked) el.querySelector('input[name=ma]').checked = true; } var bq2 = el.querySelector('input[name=ma][value=cbao]'); if (bq2) { bq2.closest('label').hidden = t === 'banque'; if (t === 'banque' && bq2.checked) el.querySelector('input[name=ma]').checked = true; } el.querySelector('#mBk').hidden = t !== 'banque'; };
         el.querySelectorAll('input[name=mt]').forEach(function (r) { r.onchange = sync; }); sync();
         el.querySelector('#mGo').onclick = function () {
           var t = v('mt'), amt = Math.round(+el.querySelector('#mA').value || 0), why = el.querySelector('#mN').value.trim().slice(0, 120);
           if (!(amt > 0)) return a.toast('Écrivez le montant');
           if (why.length < 4) return a.toast('Écrivez le motif');
           var b = this; b.disabled = true; var sens = t === 'ecart' ? v('ms') : '';
-          a.db.collection('cashMoves').add(Object.assign(sens ? { sens: sens } : {}, { type: t, acc: v('ma'), to: '', amount: amt, acct: window.SU_ACCT.read(el) || window.SU_ACCT.auto(''), note: why, by: a.S.email, byName: a.myName(), at: a.TS() }))
+          a.db.collection('cashMoves').add(Object.assign(sens ? { sens: sens } : {}, t === 'banque' ? { bank: v('mb') } : {}, { type: t, acc: v('ma'), to: '', amount: amt, acct: window.SU_ACCT.read(el) || window.SU_ACCT.auto(''), note: why, by: a.S.email, byName: a.myName(), at: a.TS() }))
             .then(function () { a.log('argent', a.myName() + ' : ' + (sens === 'moins' ? 'écart de comptage, il manquait' : sens === 'plus' ? 'écart de comptage, il y avait en trop' : (MOVE[t] || t) + ' de') + ' ' + a.fmt(amt) + ' F (' + NAME[v('ma')] + (window.SU_ACCT.name(window.SU_ACCT.read(el)) ? ', compte ' + window.SU_ACCT.name(window.SU_ACCT.read(el)) : '') + ') · motif : ' + why); close(); a.toast('Enregistré'); done && done(); })
             .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
