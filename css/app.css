@@ -2250,3 +2250,8 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .out-o{display:block;width:100%;text-align:left;padding:12px 14px;border:1px solid #d6e3d0;border-left:4px solid var(--vert);border-radius:10px;background:#fff;cursor:pointer;font:inherit}
 .out-o:active{transform:scale(.99)}.out-o b{display:block;font-size:15px;color:var(--vert-fonce)}.out-o small{display:block;color:var(--gris);margin-top:3px;font-size:13px;line-height:1.35}
 .out-o.r{border-left-color:var(--rouge)}.out-o.r b{color:var(--rouge)}
+/* En-tête du détail d'une case (v628) : le titre et la période ne se chevauchent plus, « Fermer » à droite. */
+.db-rp-h{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:2px;align-items:center}
+.db-rp-h>b{grid-column:1;grid-row:1;min-width:0;overflow-wrap:anywhere}
+.db-rp-h>.small{grid-column:1;grid-row:2;min-width:0}
+.db-rp-h>.db-rp-x{grid-column:2;grid-row:1/span 2;margin:0}

@@ -179,7 +179,7 @@
       if (!inR(s.day) || !siteOk(s)) return;
       var tot = s.total || 0, who = (s.client && s.client.name) || 'Client au comptoir', row = { no: s.no, d: s.day, who: who, k: s.clientKey || '', sid: s.id };
       N.v += tot; N.f++; N.p += tot - (s._cost || 0);
-      o.L.v.push(Object.assign({ m: tot }, row)); o.L.f.push(Object.assign({ m: 1 }, row));
+      o.L.v.push(Object.assign({ m: tot }, row)); o.L.f.push(Object.assign({ m: 1, mt: tot }, row));
       o.L.p.push(Object.assign({ m: tot - (s._cost || 0), x: 'vente ' + a.fmt(tot) + ' F − achat ' + a.fmt(s._cost || 0) + ' F' + (s._costDet && s._costDet.length ? ' (' + s._costDet.join(', ') + ')' : '') }, row));
       bump(s.day, 'v', tot);
       if (s.pay === 'credit') { var left = Math.max(0, tot - (paid[s.id] || 0) - (avoir[s.id] || 0)); if (left > 0) { N.dv += left; o.L.dv.push(Object.assign({ m: left, x: 'payé ' + a.fmt(paid[s.id] || 0) + ' F' }, row)); } }
@@ -590,7 +590,7 @@
     var months = Object.keys(o.M).sort().reverse(), list = (o.L[t] || []).slice().sort(function (p, q) { return p.d < q.d ? 1 : -1; });
     var link = function (r) { return r.pid ? '#/achats/' + encodeURIComponent(r.pid) : r.sid ? '' : r.k ? '#/clients/' + encodeURIComponent(r.k) : r.no === 'Dépense' ? '#/depenses' : ''; };
     var rowH = function (r) {
-      var h = link(r), inner = '<span class="grow"><b>' + esc(r.no || '') + '</b> · ' + esc(r.who || '') + '<div class="small muted">' + fr(r.d) + (r.x ? ' · ' + esc(r.x) : '') + '</div></span><b>' + (t === 'f' ? '' : money(r.m)) + '</b><span class="db-go">›</span>';
+      var h = link(r), inner = '<span class="grow"><b>' + esc(r.no || '') + '</b> · ' + esc(r.who || '') + '<div class="small muted">' + fr(r.d) + (r.x ? ' · ' + esc(r.x) : '') + '</div></span><b>' + (t === 'f' ? (r.mt != null ? a.fmt(Math.round(r.mt)) + ' F' : '') : money(r.m)) + '</b><span class="db-go">›</span>';
       return r.sid ? '<button type="button" class="item" data-sale="' + esc(r.sid) + '">' + inner + '</button>' : h ? '<a class="item" href="' + h + '">' + inner + '</a>' : '<div class="item">' + inner.replace('<span class="db-go">›</span>', '') + '</div>';
     };
     var html = '<div class="db-rp-h"><b class="grow">' + esc(name) + '</b><span class="small">du ' + fr(x.rg[0]) + ' au ' + fr(x.rg[1]) + '</span></div><div class="db-rp-b">' +
