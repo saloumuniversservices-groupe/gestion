@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '614'; window.SU_V = APP_V;
+  var APP_V = '615'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1026,7 +1026,7 @@
   /* 6. Longues listes par morceaux : le bouton « Afficher plus » se déclenche tout seul quand on arrive en bas. */
   var moreIO = window.IntersectionObserver ? new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting && !x.target.disabled) { moreIO.unobserve(x.target); x.target.click(); } }); }, { rootMargin: '600px' }) : null;
   function watchMore() { if (!moreIO) return; [].forEach.call(document.querySelectorAll('#moreBtn:not([data-io]), [data-more]:not([data-io])'), function (b) { b.setAttribute('data-io', '1'); moreIO.observe(b); }); }
-  if (window.MutationObserver) new MutationObserver(function () { if (!holdT) holdT = setTimeout(function () { holdCheck(); watchMore(); iconize(); tidy(); }, 60); }).observe(document.documentElement, { childList: true, subtree: true });
+  if (window.MutationObserver) new MutationObserver(function () { if (!holdT) holdT = setTimeout(function () { holdCheck(); watchMore(); iconize(); tidy(); kpiWire(); }, 60); }).observe(document.documentElement, { childList: true, subtree: true });
   /* Si on touche l'écran pendant que la page revient à sa place, on laisse la main : l'écran ne saute plus tout seul. */
   ['touchstart', 'wheel', 'mousedown', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { if (restoreT) { clearInterval(restoreT); restoreT = 0; endSnap(); } }, { passive: true }); });
   /* Fenêtres par-dessus la page (fiches, détails, alertes) sur téléphone : elles prennent tout l'écran,
@@ -1299,8 +1299,13 @@
   var __lockY = 0, __locks = 0;
   function lockScroll() { if (__locks++) return; __lockY = window.scrollY; var b = document.body.style; b.position = 'fixed'; b.top = -__lockY + 'px'; b.left = '0'; b.right = '0'; b.width = '100%'; b.overflow = 'hidden'; }
   function unlockScroll() { if (!__locks || --__locks) return; var b = document.body.style; b.position = b.top = b.left = b.right = b.width = b.overflow = ''; window.scrollTo(0, __lockY); }
+  /* Le détail d'une case de chiffres s'ouvre à droite, comme les tuiles du tableau de bord (demande du propriétaire, 07/12/2026) :
+     une fenêtre ouverte juste après avoir touché une .kpi devient un panneau sur toute la hauteur, à droite (sur téléphone : tout l'écran). */
+  var kpiAt = 0; document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.kpi') && !e.target.closest('.sheet')) kpiAt = Date.now(); }, true);
+  function sideW(min) { var c = document.querySelector('.topbar .tb-pos'), W = document.documentElement.clientWidth, r = c && c.offsetParent ? c.getBoundingClientRect() : null; return Math.round(r && r.left > 0 ? Math.max(min || 0, W - r.left) : Math.min(W * 0.5, Math.max(min || 0, 620))); }
   function sheet(html, onReady) {
     var bg = document.createElement('div'); bg.className = 'sheet-bg';
+    if (Date.now() - kpiAt < 1500) { kpiAt = 0; bg.classList.add('kpi-side'); if (window.innerWidth >= 900) bg.style.setProperty('--kw', Math.min(sideW(440), window.innerWidth - 24) + 'px'); }
     bg.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><button class="icon-btn sheet-x btn-fermer" aria-label="Fermer">Fermer</button>' + html + '</div>';
     var ov = null, closed = false, close = function () { if (closed) return; closed = true; if (window.SU_GARDE) window.SU_GARDE.closed(bg.querySelector('.sheet')); bg.remove(); unlockScroll(); document.removeEventListener('keydown', onKey); if (window.SU_OVER) window.SU_OVER.done(ov); };
     var onKey = function (e) { if (e.key === 'Escape') close(); };
@@ -1787,6 +1792,43 @@
   }
   /* Les pièces jointes ne sont jamais publiques : elles s'ouvrent dans le logiciel, lues par le relais avec la connexion (demande du propriétaire, 06/12/2026 :
      le lien direct était bloqué par la protection Cloudflare). Photo : dans une fenêtre ; PDF : dans la visionneuse du logiciel. */
+  /* Toutes les cases de chiffres sont des touches, décorées comme les tuiles du tableau de bord (demande du propriétaire, 07/12/2026, « sans exception ») :
+     chaque .kpi reçoit le décor (fin de css/app.css) et « Voir le détail › ». Une page peut donner son propre détail (onclick, data-k, ou un lien) ;
+     sinon kpiGeneric() ouvre une fenêtre avec le chiffre et toutes les lignes de la liste de la page qu'il résume (filtrées sur son nom quand ça a un sens),
+     chaque ligne ramenant à la vraie ligne de la page. */
+  function kpiWire() {
+    var L = document.querySelectorAll('main .kpi:not([data-kw]), .sheet .kpi:not([data-kw])');
+    for (var i = 0; i < L.length; i++) (function (k) {
+      k.setAttribute('data-kw', '1'); k.classList.add('kpi-tap');
+      if (!k.querySelector('.kpi-more')) k.insertAdjacentHTML('beforeend', '<div class="kpi-more">' + (k.closest('.sheet') && !k.onclick && !k.dataset.k && !k.closest('a') ? '' : 'Voir le détail ›') + '</div>');
+      if (k.closest('.sheet') || k.closest('a') || k.tagName === 'A') return;
+      if (!k.getAttribute('role') && k.tagName !== 'BUTTON') { k.setAttribute('role', 'button'); k.tabIndex = 0; }
+      k.addEventListener('click', function (e) { if (k.onclick || k.dataset.k || e.defaultPrevented || e.target.closest('a,button:not(.kpi),input,select,label')) return; kpiGeneric(k); });
+    })(L[i]);
+  }
+  function kpiGeneric(k) {
+    var tx = function (sel) { var e = k.querySelector(sel); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; };
+    var title = tx('.t') || 'Détail', val = tx('.v'), sub = k.querySelector('.small') ? tx('.small') : '';
+    var grid = k.parentNode, src = null, all = document.querySelectorAll('main .card.list, main .tw, main table, main .list');
+    for (var i = 0; i < all.length && !src; i++) { var c = all[i]; if (grid.compareDocumentPosition(c) & 4 && !c.closest('.kpi') && (c.querySelector('.item') || c.querySelector('tr'))) src = c.matches('table') ? c : (c.querySelector('table') && !c.querySelector('.item') ? c.querySelector('table') : c); }
+    var rows = src ? [].slice.call(src.querySelectorAll(src.matches('table') ? 'tbody tr, tr' : ':scope > .item, .item')).filter(function (r, n, a) { return a.indexOf(r) === n && !r.querySelector('th') && r.textContent.trim(); }) : [];
+    var nrm = function (t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+    var key = nrm(title.split('·')[0]).replace(/\b(total|du|de|des|la|le|les|ce|cette|mois|jour|annee|semaine)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    var hit = key.length > 2 ? rows.filter(function (r) { return nrm(r.textContent).indexOf(key) >= 0; }) : [];
+    var pre = hit.length && hit.length < rows.length ? title.split('·')[0].trim() : '';
+    sheet('<h2>' + esc(title) + '</h2><div class="card kpi"><div class="t">' + esc(title) + '</div><div class="v">' + esc(val) + '</div>' + (sub ? '<div class="small muted">' + esc(sub) + '</div>' : '') + '</div>' +
+      (rows.length ? '<label class="field" style="margin-top:10px"><span>Chercher dans le détail</span><input class="input" id="kgQ" value="' + esc(pre) + '" placeholder="Nom, numéro, montant…"></label><div class="small muted" id="kgN"></div><div class="card list" id="kgL"></div>'
+        : '<div class="note" style="margin-top:10px">Ce chiffre est calculé à partir de tout ce qui est enregistré sur cette page.</div>'), function (el, close) {
+      var q = el.querySelector('#kgQ'); if (!q) return;
+      var draw = function () {
+        var w = nrm(q.value).trim(), on = rows.map(function (r, n) { return { r: r, n: n }; }).filter(function (o) { return !w || nrm(o.r.textContent).indexOf(w) >= 0; });
+        el.querySelector('#kgN').textContent = on.length + ' ligne' + (on.length > 1 ? 's' : '') + (w ? ' pour « ' + q.value.trim() + ' »' : '') + ' · touchez une ligne pour l\'ouvrir';
+        el.querySelector('#kgL').innerHTML = on.length ? on.map(function (o) { return '<div class="item kg-row" data-n="' + o.n + '"><div class="grow">' + esc(o.r.innerText || o.r.textContent).replace(/\n+/g, '<br>') + '</div></div>'; }).join('') : '<div class="empty">Rien pour cette recherche.</div>';
+      };
+      q.oninput = draw; draw();
+      el.querySelector('#kgL').onclick = function (e) { var r = e.target.closest('[data-n]'); if (!r) return; var o = rows[+r.dataset.n]; close(); setTimeout(function () { try { o.scrollIntoView({ block: 'center', behavior: 'smooth' }); o.classList.add('kg-flash'); setTimeout(function () { o.classList.remove('kg-flash'); }, 1600); } catch (x) {} if (o.onclick || o.tagName === 'A' || Object.keys(o.dataset || {}).length) o.click(); }, 250); };
+    });
+  }
   function filesHTML(l) { return (l || []).length ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px">' + l.map(function (f) { return '<a class="btn sm ghost" href="#" data-piece="' + esc(f.u) + '" data-pt="' + esc(f.t || '') + '" data-pn="' + esc(String(f.n || '').slice(0, 60)) + '">' + (f.t === 'img' ? 'Photo' : 'PDF') + ' · ' + esc(String(f.n || '').slice(0, 24)) + '</a>'; }).join('') + '</div>' : ''; }
   function pieceGet(u) { var path = String(u || '').replace(/^https:\/\/medias\.saloumuniversservices-groupe\.com\//, ''); return firebase.auth().currentUser.getIdToken().then(function (tok) { return fetch(RELAY + '/o/' + path, { headers: { Authorization: 'Bearer ' + tok } }); }).then(function (r) { if (!r.ok) throw r.status; return r.blob(); }); }
   function openPiece(u, t, n) {

@@ -2219,3 +2219,25 @@ button.co-AGRO .co-tx small{display:block;font-size:11px;font-weight:500;opacity
 /* Cases des dépenses qui s'ouvrent (v614) : une touche, avec « Voir le détail ». */
 .kpi-tap{text-align:left;cursor:pointer;font:inherit;color:inherit;width:100%;border:1px solid #e5e7eb}.kpi-tap:active{transform:scale(.98)}
 .kpi-more{margin-top:6px;font-size:.8rem;font-weight:600;color:var(--vert)}
+
+/* ---------- Toutes les cases de chiffres décorées comme les tuiles du tableau de bord, et touchables (demande du propriétaire, 07/12/2026) ---------- */
+.kpi.kpi-tap,a.kpi,.hk .kpi{position:relative;overflow:hidden;text-align:left;font:inherit;color:inherit;width:100%;border:1px solid #bfd3b6;border-radius:14px;background:linear-gradient(180deg,#f6faf3 0,#fff 55%);box-shadow:0 1px 2px rgba(23,61,18,.06);transition:transform .15s,box-shadow .15s,border-color .15s;cursor:pointer;padding-bottom:16px}
+.card.kpi.kpi-tap::before,a.kpi::before{content:"";position:absolute;top:0;right:0;left:auto;bottom:auto;width:0;height:0;background:none;border-style:solid;border-width:0 16px 16px 0;border-color:transparent #d6322c transparent transparent;opacity:.9}
+.kpi.kpi-tap::after,a.kpi::after{content:"";position:absolute;left:14px;right:14px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:linear-gradient(90deg,#24561c 0,#24561c 74%,#d6322c 74%,#d6322c 100%)}
+.kpi.kpi-tap:hover,a.kpi:hover{transform:translateY(-2px);border-color:#24561c;box-shadow:0 8px 18px rgba(23,61,18,.14)}
+.kpi.kpi-tap:active{transform:scale(.98)}
+.kpi.kpi-tap .t{font-weight:600;letter-spacing:.1px}
+.kpi-more:empty{display:none}
+.sheet .kpi.kpi-tap{cursor:default}.sheet .kpi.kpi-tap:hover{transform:none}
+main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
+.kg-row{cursor:pointer}.kg-row:active{background:#eef5ea}
+.kg-flash{outline:3px solid #d6322c;outline-offset:2px;border-radius:10px;transition:outline-color 1.4s}
+/* Détail d'une case de chiffres : panneau à droite, comme le tableau de bord */
+.sheet-bg.kpi-side .sheet>.sheet-head{background:linear-gradient(120deg,#173d12,#24561c 60%,#2f7326);border-bottom:3px solid #d6322c;color:#fff}
+.sheet-bg.kpi-side .sheet>.sheet-head h2{color:#fff;border-left-color:#d6322c}
+.sheet-bg.kpi-side .sheet>.sheet-head .sheet-back{color:#fff}
+.sheet-bg.kpi-side .sheet>.sheet-head .sheet-x{background:rgba(255,255,255,.92)!important;color:#1f4d22!important;border-color:transparent!important}
+@media (min-width:900px){
+.sheet-bg.kpi-side{justify-content:flex-end;align-items:stretch;background:rgba(20,26,18,.28)}
+.sheet-bg.kpi-side .sheet{width:var(--kw,560px);max-width:calc(100vw - 24px);height:100vh;max-height:none;border:2px solid #d6322c;border-right:0;border-radius:14px 0 0 14px;box-shadow:-12px 0 34px rgba(18,22,15,.22);animation:suAlIn .22s ease-out}
+}

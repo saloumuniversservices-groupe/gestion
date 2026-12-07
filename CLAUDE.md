@@ -43,6 +43,10 @@
   ou même montant + même jour + même fournisseur) → refusé (« déjà noté »), aussi juste avant d'écrire ; possible (même montant à 2 jours près) → ⚠️ dans la fiche.
   `recuRead()` relit le reçu avec Opus, plus attentif, si la 1re lecture n'est pas sûre ou si les lignes ne donnent pas le total. Par WhatsApp : rendez-vous du même client
   le même jour refusé ; vente, paiement et commande pareils → ⚠️ dans la fiche (`dupVente()`, `dupPaie()`). Toute nouvelle page qui enregistre doit faire pareil.
+- **Toutes les cases de chiffres sont des touches** (demande du propriétaire, 07/12/2026, « sans exception ») : chaque `.kpi` du logiciel est décorée comme les tuiles du tableau de bord
+  (contour vert pâle, coin rouge, filet vert et rouge en bas, fin de `css/app.css`) avec « Voir le détail › », posé tout seul par `kpiWire()` dans `js/app.js`.
+  Une page peut donner son propre détail (`onclick`, `data-k`, lien) ; sinon `kpiGeneric()` montre le chiffre et toutes les lignes de la liste qu'il résume (recherche, chaque ligne ramène à la vraie ligne).
+  **Le détail s'ouvre à droite comme au tableau de bord** : une fenêtre ouverte juste après avoir touché une `.kpi` devient un panneau à droite sur toute la hauteur (`kpi-side` dans `sheet()`), plein écran sur téléphone.
 - **Vue dégagée** (demande du propriétaire, 05/12/2026) : ce qui ne peut pas servir là où il est ne s'affiche pas ; ce qui est utilisable n'est jamais retiré.
   `tidy()` dans `js/app.js` cache les filtres au repos d'une liste vide (dates, liste « Tous… », recherche) et les compteurs d'étapes de l'atelier
   quand ils sont tous à zéro ; tout revient dès qu'une ligne arrive (`.su-hid`, `data-tidy`). Un filtre déjà réglé reste visible.
