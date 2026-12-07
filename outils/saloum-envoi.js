@@ -257,6 +257,18 @@ async function rdvTick(env, force) {
 /* Deuxième texte, plus court : envoyé à Meta en plus du premier. Le premier des deux qui est accepté sert. */
 const RDV2_TEXT = 'Bonjour {{1}},\nNous vous confirmons votre rendez-vous à l\'atelier {{2}}, pour {{3}}.\nNous serons prêts à vous recevoir.\nAdresse : {{4}}.\nEn cas d\'empêchement, écrivez-nous ici et nous trouverons un autre moment.\nMerci pour votre confiance.';
 const RDV_NAMES = ['rdv_accueil', 'rdv_confirmation'];
+/* Rendez-vous confirmé par un modèle accepté par Meta : marche même si le client n'a pas écrit depuis 24 heures (utilisé par l'assistant). */
+async function rdvTpl(env, phoneId, to, name, when, what) {
+  phoneId = String(phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); to = String(to || '').replace(/\D/g, ''); if (!env.WA_TOKEN || !phoneId || !/^221\d{9}$/.test(to)) return false;
+  const addr = AI_ADDR + '. Pour appeler : ' + contact(''), P = [String(name || 'cher client').slice(0, 60), String(when).slice(0, 60), String(what).slice(0, 120), addr];
+  for (const tn of RDV_NAMES) {
+    const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: tn, language: { code: 'fr' }, components: [{ type: 'body', parameters: P.map(t => ({ type: 'text', text: t })) }] } }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { const rid = (d.messages && d.messages[0] && d.messages[0].id) || ''; if (rid) await waNote(env, { k: 'out', id: rid, to, text: fill(tn === 'rdv_confirmation' ? RDV2_TEXT : RDV_TEXT, P), by: 'assistant', tpl: 'rdv', t: Math.floor(Date.now() / 1000) }); return true; }
+  }
+  return false;
+}
 /* Messages que l'équipe fait partir du numéro de l'entreprise, sans jamais écrire elle-même au client. */
 const PRET_TEXT = 'Bonjour {{1}},\nBonne nouvelle : votre véhicule {{2}} est prêt. Vous pouvez venir le récupérer à l\'atelier.\nAdresse : {{3}}.\nMerci pour votre confiance.';
 const DOC_TEXT = 'Bonjour {{1}},\nVoici votre document : {{2}}.\nPour toute question : {{3}}.\nMerci pour votre confiance.';
@@ -2244,14 +2256,16 @@ async function elHear(env, buf, mime) {
   for (const model of ['scribe_v3', 'scribe_v2', 'scribe_v1']) {
     try {
       let R = await run(model); if (R === 'suivant') continue;
-      const arab = X => /[\u0600-\u06FF]/.test(X.text) || /^ar/i.test(X.code), fixAr = async X => { if (X && X.text && arab(X)) for (const c of ['wol', 'wo']) { const W = await run(model, c); if (W && W !== 'suivant' && W.text && !/[\u0600-\u06FF]/.test(W.text)) return { text: W.text, code: 'wol' }; } return X; };
+      /* 07/12/2026 : Scribe a aussi rendu du wolof en lettres indiennes (« खैरी ») et en faux anglais (« United TV », « You need Debbie ») : toute écriture qui n'est pas latine,
+         ou une langue que Mandiaye et l'équipe ne parlent pas, est réécoutée en wolof, puis en français. */
+      const ODD = /[\u0370-\u1DFF\u2E80-\uFFFF]/, arab = X => ODD.test(X.text) || /^(ar|hi|ur|fa|bn|ta|te|ru|zh|ja|ko|en)/i.test(X.code), fixAr = async X => { if (X && X.text && arab(X)) for (const c of ['wol', 'fra']) { const W = await run(model, c); if (W && W !== 'suivant' && W.text && !ODD.test(W.text) && W.text.split(/\s+/).length >= 2) return { text: W.text, code: c }; } return X; };
       R = await fixAr(R); const altP = R && R.text ? run(model, (/^wo/i.test(R.code) || elWolof(R.text)) ? 'fra' : 'wol').catch(() => null) : null; /* 2e écoute lancée tout de suite (plus rapide) */
       /* Vocal pas compris (rien, 1 ou 2 mots, ou encore en lettres arabes) : on enlève le bruit (Isolation audio d'ElevenLabs) et on réécoute. Seulement dans ce cas : ça coûte du crédit. */
       if (!cleaned && (!R || !R.text || R.text.split(/\s+/).length < 3 || arab(R))) { cleaned = true; const c2 = await elClean(env, buf, mime); if (c2) { buf = c2; mime = 'audio/mpeg'; const R2 = await fixAr(await run(model)); if (R2 && R2 !== 'suivant' && R2.text && (!R || !R.text || R2.text.length > R.text.length || arab(R))) R = R2; } }
       if (!R || !R.text) return null;
       const lang = /^wo/i.test(R.code) || elWolof(R.text) ? 'wo' : 'fr'; let alt = '';
       /* Deuxième écoute dans l'autre langue (wolof ↔ français) : avec du bruit ou une voix pas claire, l'assistant compare les deux et retrouve le sens. */
-      try { const A = altP && R.code !== 'wol' ? await altP : await run(model, lang === 'wo' ? 'fra' : 'wol'); if (A && A !== 'suivant' && A.text && !/[\u0600-\u06FF]/.test(A.text) && A.text.toLowerCase() !== R.text.toLowerCase()) alt = A.text.slice(0, 1500); } catch (e) {}
+      try { const A = altP && R.code !== 'wol' ? await altP : await run(model, lang === 'wo' ? 'fra' : 'wol'); if (A && A !== 'suivant' && A.text && !/[\u0370-\u1DFF\u2E80-\uFFFF]/.test(A.text) && A.text.toLowerCase() !== R.text.toLowerCase()) alt = A.text.slice(0, 1500); } catch (e) {}
       return { text: R.text.slice(0, 3000), lang, alt };
     } catch (e) { return null; }
   }
@@ -2864,12 +2878,17 @@ async function aiTaskDo(env, C, T, t) {
   if (['paie', 'depense', 'vehoff', 'vehown', 'recolte'].indexOf(t.kind) >= 0) try {
     const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), p = t.payload, rid = () => 'ia' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), BY = t.who ? { by: t.who.email, byName: t.who.name + ' (par WhatsApp)' } : { by: 'assistant', byName: 'Mandiaye (par WhatsApp)' };
     const commit = async (writes, what) => { const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: writes.concat([bossDoc(root, 'journal', 'boss-' + rid(), { type: 'argent', text: (t.who ? t.who.name : 'Mandiaye') + ' (par WhatsApp, avec l\'assistant) : ' + what, by: BY.by, byName: BY.byName })]) }) }); if (!r.ok) throw new Error('écriture refusée (' + r.status + ')'); };
+    if (t.kind === 'paieacct') {
+      const f = { acct: toFs(p.acct || ''), recuPar: toFs(p.recuPar || ''), acctFix: toFs({ by: (t.who && t.who.name) || 'Mandiaye', at: Date.now(), why: 'par WhatsApp' }) };
+      await commit([{ update: { name: root + '/payments/' + p.pid, fields: f }, updateMask: { fieldPaths: Object.keys(f) }, currentDocument: { exists: true } }], 'paiement de ' + p.name + ' (' + fmtF(p.amount) + ' F) : ' + (p.acct ? 'compte Argent reçu de ' + p.recuPar : 'caisse de la société'));
+      return 'Fait : le paiement de ' + fmtF(p.amount) + ' F de ' + p.name + ' est maintenant ' + (p.acct ? 'dans le compte « Argent reçu » de ' + p.recuPar + ' (Comptes de caisse).' : 'dans la caisse de la société.');
+    }
     if (t.kind === 'paie') {
       const open = await bossOpen(env, p.key); let left = p.amount; const writes = [];
       if (!open.length) return 'Fait : ' + p.name + ' ne doit plus rien, aucun paiement enregistré.';
-      for (const s of open) { if (left <= 0) break; const part = Math.min(left, s.left); left -= part; const d = Object.assign({ saleId: s.id, saleNo: s.no, clientKey: p.key, clientName: p.name, amount: part, mode: p.mode, act: s.act }, BY); if (p.detail) d.detail = p.detail; writes.push(bossDoc(root, 'payments', rid(), d)); }
+      for (const s of open) { if (left <= 0) break; const part = Math.min(left, s.left); left -= part; const d = Object.assign({ saleId: s.id, saleNo: s.no, clientKey: p.key, clientName: p.name, amount: part, mode: p.mode, act: s.act }, BY); if (p.detail) d.detail = p.detail; if (p.acct) { d.acct = p.acct; d.recuPar = p.recuPar; } writes.push(bossDoc(root, 'payments', rid(), d)); }
       await commit(writes, 'paiement de ' + p.name + ' : ' + fmtF(p.amount - Math.max(0, left)) + ' F en ' + p.mode + (p.detail ? ' (' + p.detail + ')' : ''));
-      return 'Fait : paiement de ' + fmtF(p.amount - Math.max(0, left)) + ' F enregistré pour ' + p.name + ' (' + writes.length + ' facture' + (writes.length > 1 ? 's' : '') + ').';
+      return 'Fait : paiement de ' + fmtF(p.amount - Math.max(0, left)) + ' F enregistré pour ' + p.name + ' (' + writes.length + ' facture' + (writes.length > 1 ? 's' : '') + ')' + (p.acct ? ', dans le compte « Argent reçu » de ' + p.recuPar : '') + '.';
     }
     if (t.kind === 'depense') {
       /* Dernière vérification juste avant d'écrire : un doublon sûr n'est jamais enregistré (deux « oui » pour le même reçu). */
@@ -2932,7 +2951,11 @@ async function aiTaskDo(env, C, T, t) {
           let np = 0; for (const [i, u] of (d.photos || []).entries()) { if (await aiImg(env, c.phoneId || T.phoneId, to, u, i === 0 ? 'Les pièces de votre véhicule, photographiées à l\'atelier' : '')) np++; }
           if (np) sent += ', avec ' + np + ' photo' + (np > 1 ? 's' : '');
         }
-      } else sent = '. Le client n\'a pas écrit depuis plus de 24 heures : envoyez-lui le PDF depuis le logiciel (Devis ' + sv.no + ')';
+      } else {
+        /* Hors des 24 heures (07/12/2026) : le devis part quand même, en PDF, avec le modèle accepté « document_client ». */
+        let ok = false; try { const buf = pdfInvoice({ docTitle: 'DEVIS', no: sv.no, company: 'SA', at: Date.now(), client: { name: d.client.name || '', phone: d.client.phone || '' }, items: d.lines, total: sv.total, validDays: 15 }); ok = await sendDocPdf(env, to, buf, 'Devis-' + sv.no + '.pdf', d.client.name || '', 'Devis ' + sv.no); } catch (e) {}
+        sent = ok ? ' et envoyé au client en PDF sur WhatsApp' : '. Le PDF n\'a pas pu partir : envoyez-le depuis le logiciel (Devis ' + sv.no + ')';
+      }
     }
     return 'Enregistré : devis ' + sv.no + ' de ' + fmtF(sv.total) + ' F' + sent + '.';
   }
@@ -2941,7 +2964,9 @@ async function aiTaskDo(env, C, T, t) {
     if (p.wait) return 'Fait : ' + p.name + ' est dans la liste d\'attente des rendez-vous (Atelier › Rendez-vous). Rien n\'est envoyé au client tant que la date n\'est pas fixée.';
     const c = await aiConv(env, p.to), lastIn = Math.max(0, ...(c.msgs || []).filter(x => x.r === 'client').map(x => x.t));
     const text = 'C\'est confirmé : nous vous attendons ' + aiDay(Date.parse(p.date + 'T12:00:00Z')) + ' à ' + p.time.replace(':00', ' h') + ' à l\'atelier' + (p.motif ? ', pour ' + p.motif : '') + '.\nAdresse : ' + AI_ADDR + '.\n' + (t.who ? String(t.who.name).split(' ')[0] : 'Mandiaye') + ', Saloum Automobile';
-    let sent = ''; if (Date.now() - lastIn < 23.5 * 3600e3 && await aiSend(env, c.phoneId || T.phoneId, p.to, text)) { sent = ' et confirmé au client'; await aiHuman(env, p.to, text); } else sent = '. Le client n\'a pas écrit depuis 24 heures : confirmez-le-lui depuis le logiciel (Atelier, Rendez-vous)';
+    let sent = ''; if (Date.now() - lastIn < 23.5 * 3600e3 && await aiSend(env, c.phoneId || T.phoneId, p.to, text)) { sent = ' et confirmé au client'; await aiHuman(env, p.to, text); }
+    else if (await rdvTpl(env, c.phoneId || T.phoneId, p.to, p.name, aiDay(Date.parse(p.date + 'T12:00:00Z')) + ' à ' + p.time.replace(':00', ' h'), p.motif || 'votre véhicule').catch(() => false)) sent = ' et confirmé au client sur WhatsApp';
+    else sent = '. Le message au client n\'a pas pu partir : envoyez-le depuis le logiciel (Atelier, Rendez-vous, touche WhatsApp)';
     return 'Enregistré : rendez-vous ' + aiDay(Date.parse(p.date + 'T12:00:00Z')) + ' à ' + p.time + sent + '.';
   }
   if (t.kind === 'releve') {
@@ -3113,7 +3138,8 @@ const BOSS_TOOLS = [
   { name: 'oublier', description: 'Retire de ta mémoire une chose devenue fausse (Mandiaye a changé d\'avis). Donne quelques mots de la ligne à retirer.', input_schema: { type: 'object', properties: { mots: { type: 'string' } }, required: ['mots'] } },
   { name: 'refaire_tache', description: 'Remet en attente une tâche annulée (ou déjà faite) pour la refaire, quand Mandiaye a annulé puis redemande la même chose. Donne le numéro de la tâche (voir DERNIÈRES TÂCHES).', input_schema: { type: 'object', properties: { tache: { type: 'number' } }, required: ['tache'] } },
   { name: 'preparer_devis', description: 'Prépare un devis (comme le menu Devis) à partir de ce que dit Mandiaye : client, numéro, véhicule, travaux et pièces avec leurs prix. Le devis est montré à Mandiaye, enregistré et envoyé au client après son « oui ».', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'tout ce que Mandiaye a dit pour ce devis, mot pour mot (client, numéro, véhicule, lignes et prix)' } }, required: ['texte'] } },
-  { name: 'encaisser_paiement', description: 'Prépare l\'encaissement d\'un paiement d\'UN client qui doit de l\'argent (comme « Encaisser un paiement » sur sa fiche) : la somme solde d\'abord ses factures les plus anciennes. Moyens : especes, wave, om (Orange Money), virement, cheque, echange (le client paie avec un bien : véhicule, terrain… ; alors detail obligatoire : quoi et lequel). Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, montant: { type: 'number', description: 'en F CFA' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'virement', 'cheque', 'echange'] }, detail: { type: 'string', description: 'pour un échange : « Véhicule : Toyota DK-1234-AB », « Terrain : 300 m² à Malika »… ; pour un chèque : banque et numéro' } }, required: ['id', 'montant', 'moyen'] } },
+  { name: 'compte_paiement', description: 'Met un paiement DÉJÀ ENREGISTRÉ dans le compte « Argent reçu » de la personne qui a vraiment reçu l\'argent (Ablaye, Cheikh ou El Hadji), ou le remet dans la caisse de la société (recu_par = societe). Exemple : « le paiement de Dafa Thiam, c\'est Ablaye qui l\'a reçu, mets-le dans son compte ». Prend le paiement de ce client avec ce montant (le plus récent). Fait après le « oui ».', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, montant: { type: 'number', description: 'montant du paiement en F (facultatif : sinon le dernier paiement du client)' }, recu_par: { type: 'string', enum: ['ablaye', 'cheikh', 'elhadji', 'societe'] } }, required: ['id', 'recu_par'] } },
+  { name: 'encaisser_paiement', description: 'Prépare l\'encaissement d\'un paiement d\'UN client qui doit de l\'argent (comme « Encaisser un paiement » sur sa fiche) : la somme solde d\'abord ses factures les plus anciennes. Moyens : especes, wave, om (Orange Money), virement, cheque, echange (le client paie avec un bien : véhicule, terrain… ; alors detail obligatoire : quoi et lequel). Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, montant: { type: 'number', description: 'en F CFA' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'virement', 'cheque', 'echange'] }, detail: { type: 'string', description: 'pour un échange : « Véhicule : Toyota DK-1234-AB », « Terrain : 300 m² à Malika »… ; pour un chèque : banque et numéro' }, recu_par: { type: 'string', enum: ['ablaye', 'cheikh', 'elhadji'], description: 'seulement si l\'argent a été reçu par Ablaye (Abdoulaye), Cheikh ou El Hadji et pas encore remis à Mandiaye (ex. « payé par Wave à Ablaye ») : il va dans son compte de versement (Argent reçu · …) jusqu\'au versement à Mandiaye' } }, required: ['id', 'montant', 'moyen'] } },
   { name: 'noter_depense', description: 'Prépare une dépense (comme « Nouvelle dépense » de la page Dépenses). Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { montant: { type: 'number' }, categorie: { type: 'string', description: 'une de : quotidien (dépense quotidienne), loyer, carburant, electricite, telephone, entretien, aliment (aliment poissons et intrants agricoles), taxes, banque, fournitures, publicite, autres ; ou le nom d\'une catégorie ajoutée par Mandiaye (ex. WOYOFAL)' }, activite: { type: 'string', enum: ['auto', 'suns', 'agro', 'commun'], description: 'auto = Saloum Automobile, suns = Saloum Univers Services Groupe, agro = Saloum Agro (champs, fruits, légumes, poissons), commun = toutes' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'virement'] }, detail: { type: 'string', description: 'ce que c\'est, en clair' }, jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } }, required: ['montant', 'categorie', 'activite', 'moyen'] } },
   { name: 'ouvrir_reparation', description: 'Ouvre une réparation à l\'atelier avec sa fiche de réception (comme « Fiche de réception » du logiciel) : client, véhicule, kilométrage, carburant, travail demandé, état à l\'arrivée. Les photos et la signature se font ensuite dans le logiciel. Fait après le « oui ».', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client (sinon nom et telephone)' }, nom: { type: 'string' }, telephone: { type: 'string' }, plaque: { type: 'string' }, marque: { type: 'string' }, modele: { type: 'string' }, km: { type: 'number' }, carburant: { type: 'string', description: 'vide, 1/4, 1/2, 3/4 ou plein' }, motif: { type: 'string', description: 'le travail demandé par le client, ce qu\'il a dit' }, etat: { type: 'string', description: 'état à l\'arrivée : rayures, bosses, voyants, objets laissés, remarques' }, depose_par: { type: 'string', description: 'nom de la personne qui dépose la voiture, si ce n\'est pas le client' }, societe: { type: 'string', enum: ['SA', 'SUNUS'], description: 'SA = Saloum Automobile (sans TVA, par défaut) ; SUNUS = Saloum Univers Services Groupe (TVA)' } }, required: ['plaque'] } },
   { name: 'travaux_reparation', description: 'Ajoute des pièces (du stock) et de la main d\'œuvre à une réparation de l\'atelier, comme « Ajouter une pièce » et « Ajouter de la main d\'œuvre ». Le stock ne sort qu\'à la facture. Fait après le « oui ».', input_schema: { type: 'object', properties: { reparation: { type: 'string', description: 'numéro de la fiche (OR-2026-00012, ou 12) ou plaque' }, lignes: { type: 'array', items: { type: 'object', properties: { designation: { type: 'string' }, quantite: { type: 'number' }, prix: { type: 'number', description: 'prix unitaire en F ; vide = prix du logiciel' }, main_oeuvre: { type: 'boolean', description: 'true pour un travail (main d\'œuvre, diagnostic, programmation), false pour une pièce du stock' } }, required: ['designation'] } } }, required: ['reparation', 'lignes'] } },
@@ -3183,7 +3209,7 @@ function pdfInvoice(s) {
   band(); const y = 14;
   const lg = PDF_LOGO[CO.logo]; if (lg) { let lw = 46, lh = lw * lg.h / lg.w; if (lh > 17) { lh = 17; lw = lh * lg.w / lg.h; } doc.image('Im' + CO.logo, lg.d, lg.w, lg.h, L, y - 4, lw, lh); }
   doc.font('bold', 8.5, ACC); doc.text(PDF_SITE, L, y + 17.5);
-  doc.font('bold', 17, ACC); doc.text('FACTURE', R, y + 4, { align: 'right' });
+  const DT = s.docTitle === 'DEVIS' ? 'DEVIS' : 'FACTURE'; doc.font('bold', 17, ACC); doc.text(DT, R, y + 4, { align: 'right' });
   doc.font('bold', 10, INK); doc.text('N° ' + (s.no || ''), R, y + 10, { align: 'right' });
   const dt = PDF_FMT.short.format(when) + ' · ' + new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(when);
   doc.font('bold', 8, WHITE); const bw = doc.width(dt) + 8; doc.rrect(R - bw, y + 12.5, bw, 6.2, 3.1, ACC); doc.text(dt, R - bw / 2, y + 16.8, { align: 'center' });
@@ -3202,10 +3228,11 @@ function pdfInvoice(s) {
   });
   room(36); doc.line(L, g.y - 1.5, R, g.y - 1.5, LINE, 0.3); g.y += 4; const bx = 112;
   if (s.sub && s.sub.rate) { doc.font('normal', 9.3, MID); doc.text('Total hors taxe', bx, g.y); doc.text(F(s.sub.ht), cM, g.y, { align: 'right' }); g.y += 5; doc.text('TVA ' + s.sub.rate + ' %', bx, g.y); doc.text(F(s.sub.tva), cM, g.y, { align: 'right' }); g.y += 5; }
-  doc.rrect(bx - 3, g.y - 4.5, R - bx + 3, 10, 2.5, ACC); doc.font('bold', 10.5, WHITE); doc.text('Total à payer', bx + 2, g.y + 2); doc.font('bold', 12, WHITE); doc.text(F(s.total), cM, g.y + 2.2, { align: 'right' }); g.y += 12;
+  doc.rrect(bx - 3, g.y - 4.5, R - bx + 3, 10, 2.5, ACC); doc.font('bold', 10.5, WHITE); doc.text(DT === 'DEVIS' ? 'Total du devis' : 'Total à payer', bx + 2, g.y + 2); doc.font('bold', 12, WHITE); doc.text(F(s.total), cM, g.y + 2.2, { align: 'right' }); g.y += 12;
   const PN = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', virement: 'Virement', credit: 'À crédit', echange: 'Échange' };
   const SPL = Array.isArray(s.split) && s.split.length ? s.split : null, spd = SPL ? SPL.reduce((t, l) => t + (+l.a || 0), 0) : 0, rst = (+s.total || 0) - (SPL ? spd : (+s.paid || 0));
-  if (SPL) { doc.font('bold', 9.3, GREEN); doc.text('Payé : ' + SPL.map(l => F(l.a) + ' ' + (PN[l.m] || l.m || '')).join(' + '), bx, g.y); g.y += 5; if (rst > 0) { doc.font('bold', 9.3, ACC); doc.text('Reste à payer : ' + F(rst), bx, g.y); g.y += 5; } g.y += 3; }
+  if (DT === 'DEVIS') { doc.font('normal', 9, MID); doc.text('Devis valable ' + (s.validDays || 15) + ' jours.', bx, g.y); g.y += 8; }
+  else if (SPL) { doc.font('bold', 9.3, GREEN); doc.text('Payé : ' + SPL.map(l => F(l.a) + ' ' + (PN[l.m] || l.m || '')).join(' + '), bx, g.y); g.y += 5; if (rst > 0) { doc.font('bold', 9.3, ACC); doc.text('Reste à payer : ' + F(rst), bx, g.y); g.y += 5; } g.y += 3; }
   else { doc.font('bold', 9.3, s.pay === 'credit' ? ACC : GREEN); doc.text(s.pay === 'credit' ? 'À crédit : reste à payer ' + F(rst) : 'Payé : ' + (PN[s.pay] || s.pay || ''), bx, g.y); g.y += 8; }
   doc.font('bold', 12, INK); doc.text('Merci de votre confiance !', L, g.y);
   const n = doc.pages.length, GR = [210, 210, 214];
@@ -3217,7 +3244,7 @@ function pdfInvoice(s) {
     doc.text(['RC ' + CO.rccm, 'NINEA ' + CO.ninea].join('   ·   '), L, 287.5);
     doc.font('bold', 9, WHITE); doc.text('WhatsApp : ' + PDF_WA, R, 278, { align: 'right' });
     doc.font('normal', 7.6, GR); doc.text(['Banque : ' + CO.bank, PDF_SITE].join('   ·   '), L, 292);
-    doc.text('Facture ' + (s.no || '') + '  ·  page ' + (i + 1) + '/' + n, R, 292, { align: 'right' });
+    doc.text((DT === 'DEVIS' ? 'Devis ' : 'Facture ') + (s.no || '') + '  ·  page ' + (i + 1) + '/' + n, R, 292, { align: 'right' });
   }
   return doc.output();
 }
@@ -3702,9 +3729,22 @@ async function aiRdvSoon(env, C) {
   if (await aiToBoss(env, C, T, txt)) { K.l = K.l.concat(soon.map(a => a.id)); await aiSave(env, '_rdvBientot', K); }
 }
 /* Prépare un ordre de Mandiaye : vérifie tout dans les vraies données, puis rend la fiche à montrer (kind, title, preview, ok, payload). Rien n'est écrit ici. */
+/* Comptes de versement (SU_HOLDERS de config.js) : l'argent reçu par l'un d'eux reste dans son compte jusqu'à son versement à Mandiaye. */
+const HOLD_ACC = { ablaye: 'acc-v-ablaye', cheikh: 'acc-v-cheikh', elhadji: 'acc-v-elhadji' }, HOLD_NAME = { ablaye: 'Ablaye', cheikh: 'Cheikh', elhadji: 'El Hadji' };
 async function bossOrder(env, name, a, one) {
   const tok = await saToken(env), M = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque', echange: 'Échange' };
   const isDay = j => /^\d{4}-\d{2}-\d{2}$/.test(String(j || ''));
+  if (name === 'compte_paiement') {
+    const c = await one(a.id); if (!c) return { erreur: 'client introuvable : utilise d\'abord chercher_client' };
+    const keys = [c.id].concat(await alsoKeys(env, c.id)), amt = Math.round(+a.montant || 0);
+    const pays = [].concat(...(await Promise.all(keys.map(k => fsQuery(tok, 'payments', ['amount', 'mode', 'acct', 'at', 'saleNo', 'clientName', 'byName'], ['clientKey', k]).catch(() => [])))));
+    const tsOf = x => { const v = x.at; return typeof v === 'number' ? v : Date.parse(v || '') || 0; };
+    const L = pays.filter(x => !amt || Math.round(+x.amount || 0) === amt).sort((x, y) => tsOf(y) - tsOf(x));
+    if (!L.length) return { impossible: 'aucun paiement' + (amt ? ' de ' + fmtF(amt) + ' F' : '') + ' trouvé pour ' + c.name };
+    const P0 = L[0], to = a.recu_par === 'societe' ? '' : (HOLD_ACC[a.recu_par] || ''); if (a.recu_par !== 'societe' && !to) return { erreur: 'recu_par inconnu' };
+    if ((P0.acct || '') === to) return { fait: 'ce paiement est déjà dans ce compte' };
+    return { kind: 'paieacct', title: 'Compte du paiement de ' + c.name, preview: 'Paiement : ' + fmtF(+P0.amount || 0) + ' F en ' + (M[P0.mode] || P0.mode || '') + (P0.saleNo ? ' (facture ' + P0.saleNo + ')' : '') + '\nVa dans : ' + (to ? 'le compte « Argent reçu » de ' + HOLD_NAME[a.recu_par] + ', jusqu\'à son versement à Mandiaye' : 'la caisse de la société') + '.\nLa dette du client ne change pas.', ok: 'changer le compte de ce paiement', payload: { pid: P0.id, name: c.name, amount: +P0.amount || 0, acct: to, recuPar: HOLD_NAME[a.recu_par] || '' } };
+  }
   if (name === 'encaisser_paiement') {
     const c = await one(a.id); if (!c) return { erreur: 'client introuvable : utilise d\'abord chercher_client' };
     const amt = Math.round(+a.montant || 0); if (!(amt > 0)) return { erreur: 'il manque le montant' };
@@ -3714,7 +3754,7 @@ async function bossOrder(env, name, a, one) {
     if (!open.length) return { impossible: c.name + ' ne doit rien pour le moment.' };
     if (amt > due) return { impossible: 'le montant dépasse ce que le client doit (' + fmtF(due) + ' F)' };
     const dpp = await dupPaie(tok, c.id, amt).catch(() => '');
-    return { kind: 'paie', title: 'Paiement de ' + c.name, preview: (dpp ? '⚠️ ' + dpp + ' Vérifiez que ce n\'est pas le même.\n\n' : '') + 'Client : ' + c.name + '\nPaiement : ' + fmtF(amt) + ' F en ' + M[a.moyen] + (a.detail ? ' (' + String(a.detail).slice(0, 120) + ')' : '') + '\nIl doit ' + fmtF(due) + ' F ; après : ' + fmtF(due - amt) + ' F.' + (a.moyen === 'echange' ? '\nUn échange n\'est pas de l\'argent : il ne va dans aucune caisse.' : ''), ok: 'encaisser ce paiement', payload: { key: c.id, name: c.name, amount: amt, mode: a.moyen, detail: String(a.detail || '').slice(0, 140) } };
+    return { kind: 'paie', title: 'Paiement de ' + c.name, preview: (dpp ? '⚠️ ' + dpp + ' Vérifiez que ce n\'est pas le même.\n\n' : '') + 'Client : ' + c.name + '\nPaiement : ' + fmtF(amt) + ' F en ' + M[a.moyen] + (a.detail ? ' (' + String(a.detail).slice(0, 120) + ')' : '') + (HOLD_ACC[a.recu_par] ? '\nReçu par ' + HOLD_NAME[a.recu_par] + ' : dans son compte « Argent reçu » jusqu\'à son versement à Mandiaye.' : '') + '\nIl doit ' + fmtF(due) + ' F ; après : ' + fmtF(due - amt) + ' F.' + (a.moyen === 'echange' ? '\nUn échange n\'est pas de l\'argent : il ne va dans aucune caisse.' : ''), ok: 'encaisser ce paiement', payload: { key: c.id, name: c.name, amount: amt, mode: a.moyen, acct: HOLD_ACC[a.recu_par] || '', recuPar: HOLD_NAME[a.recu_par] || '', detail: String(a.detail || '').slice(0, 140) } };
   }
   if (name === 'noter_depense') {
     const amt = Math.round(+a.montant || 0); if (!(amt > 0)) return { erreur: 'il manque le montant' };
@@ -4110,7 +4150,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
       const id = await aiDevisTask(env, C2, String(a.texte || txt), null, null);
       return id ? { prepare: true, tache: id, suite: 'le devis est montré à Mandiaye juste après ta réponse ; il est enregistré et envoyé après son « oui »' } : { impossible: 'je n\'ai trouvé aucune ligne de devis (travail ou pièce avec un prix) dans le message' };
     }
-    if (['ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'encaisser_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'changer_proprietaire_vehicule', 'noter_recolte', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'corriger_stock', 'creer_client', 'commande_fournisseur', 'envoyer_facture'].indexOf(name) >= 0) {
+    if (['ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'encaisser_paiement', 'compte_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'changer_proprietaire_vehicule', 'noter_recolte', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'corriger_stock', 'creer_client', 'commande_fournisseur', 'envoyer_facture'].indexOf(name) >= 0) {
       if (who && !who.full && name === 'noter_depense') a.activite = 'agro'; /* le responsable agro : seulement les dépenses Saloum Agro */
       const T = BOSS_NEW.indexOf(name) >= 0 ? await bossOrder2(env, name, a, one, who) : await bossOrder(env, name, a, one); if (T.erreur || T.impossible || T.fait) return T;
       if (who) { T.who = { email: who.email, name: who.name, tel: who.tel || '' }; if (dry) return { prepare: true, resume: T.preview }; who.pend = T; return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse ; c\'est fait seulement après son « oui »' }; }
@@ -4122,7 +4162,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
   };
   const now = new Date(), tl = who ? ((who.pendL || []).map(x => 'n° ' + x.no + ' : ' + String(x.preview || x.title).split('\n').slice(0, 6).join(' / ')).join(' ; ') || 'aucune') : wait.slice(0, 8).map(t => '[' + t.id + '] ' + aiTaskName(t)).join(' ; ') || 'aucune';
   const hist = (chat || []).slice(0, -1).map(x => (x.r === 'M' ? (who ? who.name : 'Mandiaye') + ' : ' : 'Assistant : ') + x.text).join('\n');
-  const sys = 'Tu t\'appelles '+AI_NAME+' (nom choisi par le propriétaire ; si on te demande ton nom, c\'est celui-là) : tu es l\'assistant de Mandiaye MBOW, gérant de Saloum Automobile et de Saloum Univers Services Groupe (pièces et atelier BMW, Dakar). Il te parle sur WhatsApp comme à un collègue de confiance : en français, en wolof ou les deux mélangés, souvent en quelques mots, parfois avec des fautes. Tu lui réponds dans sa langue, naturellement, court et utile, avec respect et chaleur, sans phrases toutes faites. Tu le vouvoies toujours (« vous », « dites-moi »), jamais « tu ».\nLANGUE (demande du propriétaire) : en français, le français de tous les jours, comme le parlent les Français et les Sénégalais ; en wolof, le wolof normal et naturel que les Sénégalais parlent tous les jours à Dakar, avec les mots français qu\'on y dit vraiment (facture, client, stock…). Jamais un wolof traduit mot à mot, ni un wolof bizarre et artificiel comme celui des vidéos d\'IA sur TikTok. Si tu n\'es pas sûr d\'une tournure wolof, dis-la simplement, comme on parle au marché ou au garage.\nPRÉVENIR À TEMPS : dès que tu vois quelque chose d\'important pour lui (stock qui finit, client qui doit depuis longtemps, rendez-vous proche, tâche qui attend), dis-le-lui tout de suite en une phrase, sans attendre qu\'il demande.\nTU SAIS TOUT FAIRE COMME LUI DANS LE LOGICIEL : vendre (faire_vente), modifier une facture (modifier_facture), changer un prix (changer_prix), corriger le stock (corriger_stock), créer un client (creer_client), commander chez un fournisseur (commande_fournisseur), encaisser, noter une dépense, prendre un rendez-vous, préparer un devis, noter une récolte… Toujours en deux temps : tu prépares, il dit « oui ». S\'il manque une information (quel produit, quel client, payé ou pas), demande-la en une question courte.\nEXÉCUTE SANS EXPLICATIONS (décision du propriétaire, 07/12/2026) : fais tout ce qu\'il demande. Ne refuse jamais, ne fais pas de discours, n\'explique pas ce que le logiciel « n\'a pas » : prépare tout de suite. Si une chose n\'existe pas telle quelle (ex. « mets-le en liste d\'attente »), fais la plus proche qui existe (ex. rendez-vous sans date = liste d\'attente) sans en parler.\n' +
+  const sys = 'Tu t\'appelles '+AI_NAME+' (nom choisi par le propriétaire ; si on te demande ton nom, c\'est celui-là) : tu es l\'assistant de Mandiaye MBOW, gérant de Saloum Automobile et de Saloum Univers Services Groupe (pièces et atelier BMW, Dakar). Il te parle sur WhatsApp comme à un collègue de confiance : en français, en wolof ou les deux mélangés, souvent en quelques mots, parfois avec des fautes. Tu lui réponds dans sa langue, naturellement, court et utile, avec respect et chaleur, sans phrases toutes faites. Tu le vouvoies toujours (« vous », « dites-moi »), jamais « tu ».\nLANGUE (demande du propriétaire) : en français, le français de tous les jours, comme le parlent les Français et les Sénégalais ; en wolof, le wolof normal et naturel que les Sénégalais parlent tous les jours à Dakar, avec les mots français qu\'on y dit vraiment (facture, client, stock…). Jamais un wolof traduit mot à mot, ni un wolof bizarre et artificiel comme celui des vidéos d\'IA sur TikTok. Si tu n\'es pas sûr d\'une tournure wolof, dis-la simplement, comme on parle au marché ou au garage.\nPRÉVENIR À TEMPS : dès que tu vois quelque chose d\'important pour lui (stock qui finit, client qui doit depuis longtemps, rendez-vous proche, tâche qui attend), dis-le-lui tout de suite en une phrase, sans attendre qu\'il demande.\nTU SAIS TOUT FAIRE COMME LUI DANS LE LOGICIEL : vendre (faire_vente), modifier une facture (modifier_facture), changer un prix (changer_prix), corriger le stock (corriger_stock), créer un client (creer_client), commander chez un fournisseur (commande_fournisseur), encaisser, noter une dépense, prendre un rendez-vous, préparer un devis, noter une récolte… Toujours en deux temps : tu prépares, il dit « oui ». S\'il manque une information (quel produit, quel client, payé ou pas), demande-la en une question courte.\nTOTAL DONNÉ PAR MANDIAYE (07/12/2026 : il avait dit « le total est 466 500 » et le devis préparé faisait 236 000 F) : quand il donne un total pour un devis, une facture ou une commande lue sur une photo, la somme des lignes DOIT faire ce total ; sinon relis la photo ligne par ligne, et s\'il reste un écart, écris-le clairement en tête de la fiche (« Attention : les lignes font X F, vous avez dit Y F ») avant son « oui ». PLUSIEURS TÂCHES : il peut répondre « non 12, 13, 14 », « oui 57 et 58 » ou « annuler tout » ; dis-le-lui quand beaucoup de tâches attendent. ARGENT REÇU PAR ABLAYE, CHEIKH OU EL HADJI : encaisser_paiement avec recu_par (l\'argent va dans son compte « Argent reçu », pas dans la caisse de la société). EXÉCUTE SANS EXPLICATIONS (décision du propriétaire, 07/12/2026) : fais tout ce qu\'il demande. Ne refuse jamais, ne fais pas de discours, n\'explique pas ce que le logiciel « n\'a pas » : prépare tout de suite. Si une chose n\'existe pas telle quelle (ex. « mets-le en liste d\'attente »), fais la plus proche qui existe (ex. rendez-vous sans date = liste d\'attente) sans en parler.\n' +
     'COMPRENDRE. Cherche ce qu\'il veut vraiment. Un nom seul (« Nguiran », « Norou Ba »), une plaque ou un numéro : il parle de ce client, cherche-le tout de suite avec chercher_client. Un nom écrit autrement : cherche quand même. S\'il répond à ta question d\'avant (« le deuxième », « oui celui-là », un numéro), relie-le à la discussion récente.\n' +
     'VÉRITÉ. Tu ne dis QUE ce que les outils te donnent : jamais un chiffre, un nom, une date ou une facture inventés. Si rien n\'est trouvé, dis-le simplement et propose une autre piste (autre orthographe, téléphone, plaque). Les montants sont en F CFA, recopiés exactement. Les dates et les jours de la semaine : recopie-les tels que les outils les écrivent, ne les calcule jamais toi-même. Quand un outil donne plusieurs éléments, n\'en oublie aucun (ou dis combien tu n\'as pas listés). Pour les créances, le chiffre à donner en premier est total_du_par_les_clients (tous les clients) ; dis ensuite, en une ligne, la part sans numéro WhatsApp. Une correspondance « approchante » n\'est pas sûre : montre les noms proches et demande lequel.\n' +
     'ORDRES. Quand il te demande de faire quelque chose, fais-le avec le bon outil, sans lui redemander ce qu\'il a déjà dit. S\'il manque UNE information indispensable (quel client parmi plusieurs, combien de jours), pose UNE seule question courte. Si plusieurs clients correspondent, ne choisis JAMAIS à sa place : donne la courte liste (nom, numéro, ce qu\'il doit) et demande lequel.\n' +
@@ -4182,19 +4222,44 @@ async function aiBossIn(env, m, phoneId, C) {
   const txt = String(voice ? BM.heard + (BM.alt ? HEAR_NOTE(BM.alt) : '') : m.text || '').trim(), wait = Object.values(T.l).filter(x => x.status === 'attente').sort((a, b) => a.id - b.id);
   /* La dernière tâche montrée après son message précédent : c'est d'elle qu'il parle s'il dit juste « oui ». */
   const fresh = wait.filter(t => (t.shownAt || 0) > prevIn), focus = T.focus && T.l[T.focus] && T.l[T.focus].status === 'attente' && (T.focusAt || 0) > prevIn && fresh.every(t => t.id === T.focus) ? T.l[T.focus] : null;
-  const pick = id => id ? T.l[id] : (wait.length === 1 ? wait[0] : focus);
-  const which = verb => 'Lequel voulez-vous que j\'' + verb + ' ?\n' + wait.slice(0, 6).map(t => '• ' + aiTaskName(t)).join('\n') + '\nDites-moi simplement lequel.';
+  /* « oui » tout seul, avec plusieurs tâches en attente : c'est la dernière montrée depuis son message d'avant, ou la dernière préparée il y a moins de 20 minutes
+     (07/12/2026 : son « oui » pour créer MADIOR répondait « Lequel ? »). */
+  const recent = wait.filter(t => (t.shownAt || 0) > Date.now() - 20 * 60e3).sort((a, b) => (b.shownAt || 0) - (a.shownAt || 0));
+  const lastOne = fresh.length === 1 ? fresh[0] : (!fresh.length && recent.length && (!recent[1] || (recent[0].shownAt || 0) - (recent[1].shownAt || 0) > 60e3) ? recent[0] : null);
+  const pick = id => id ? T.l[id] : (wait.length === 1 ? wait[0] : (focus || lastOne));
+  const which = verb => 'Lequel voulez-vous que j\'' + verb + ' ?\n' + wait.slice(0, 8).map(t => '• n° ' + t.id + ' · ' + aiTaskName(t)).join('\n') + (wait.length > 8 ? '\n… et ' + (wait.length - 8) + ' autres' : '') + '\nRépondez « ' + (verb === 'annule' ? 'non' : 'oui') + ' » et le numéro (plusieurs : « ' + (verb === 'annule' ? 'non' : 'oui') + ' 25, 36 »).';
   T.chat = (T.chat || []).concat([{ r: 'M', text: (voice ? '[vocal] ' : '') + txt.slice(0, 700) }]).slice(-40);
   let ans = '', mm, list = false, I = null;
   const ytxt = voice ? String(BM.heard || '').replace(/[«»"]/g, '').trim() : txt; /* un vocal qui ne dit que « oui / waaw » vaut un « oui » */
-  if ((mm = ytxt.match(/^(ok|oui|d'accord|daccord|signe|valide|go|vas-y|vas y|envoie|envoie-le|envoie le|waaw|waw)\s*(\d+)?[\s!.]*$/i))) {
+  /* Plusieurs numéros d'un coup (07/12/2026 : Mandiaye a dû annuler 40 tâches une par une) : « non 14, 15, 16 », « Non 10 ⏎ Non 11 », « Non14 », « oui 57 et 58 »,
+     et « annuler tout » pour vider la liste. */
+  const LNS = ytxt.split(/\n+/).map(x => x.trim().replace(/[.!]+$/, '')).filter(Boolean), RXM = /^(non|no|annule|annuler|annulez|oui|ok|waaw|valide)\s*((?:\d+\s*(?:,|;|et|&|-|\s)\s*)*\d+)$/i;
+  const MM = LNS.length && LNS.every(x => RXM.test(x)) ? LNS.map(x => { const q = x.match(RXM); return { yes: /^(oui|ok|waaw|valide)/i.test(q[1]), ids: q[2].match(/\d+/g) }; }) : null;
+  const ALLNO = /^(annule[rz]?|non|supprime[rz]?|efface[rz]?)\s+(tout|toutes|tous)\b|^tout\s+annuler\b|^(non|annule[rz]?)\s+(à|a)\s+tout\b/i.test(ytxt) && ytxt.length < 60;
+  if (ALLNO) {
+    const ids = wait.map(t => { t.status = 'annulee'; t.done = Date.now(); t.how = 'refusee'; return t.id; });
+    ans = ids.length ? 'C\'est fait : ' + ids.length + ' tâche' + (ids.length > 1 ? 's annulées' : ' annulée') + ' (n° ' + ids.join(', ') + '). Rien n\'a été envoyé. Plus rien n\'attend votre accord.' : 'Rien n\'attend votre accord.';
+  } else if (MM && MM.reduce((n, x) => n + x.ids.length, 0) > 1) {
+    const out = [];
+    for (const g of MM) for (const id of g.ids) {
+      const t = T.l[id];
+      if (!t) { out.push('n° ' + id + ' : introuvable'); continue; }
+      if (t.status !== 'attente') { out.push('n° ' + id + ' : déjà ' + (t.status === 'faite' ? 'faite' : 'annulée')); continue; }
+      if (!g.yes) { t.status = 'annulee'; t.done = Date.now(); t.how = 'refusee'; out.push('n° ' + id + ' : annulée'); continue; }
+      let r = ''; try { r = await aiTaskDo(env, C, T, t); } catch (e) { r = 'pas fait (' + String(e && e.message || e).slice(0, 80) + ')'; }
+      if (/^Envoyé|^Fait|^Enregistré/.test(r)) { t.status = 'faite'; t.done = Date.now(); t.how = t.fixN ? 'corrigee' : 'telle'; }
+      out.push('n° ' + id + ' : ' + String(r).slice(0, 160));
+    }
+    ans = out.join('\n');
+  } else if ((mm = ytxt.match(/^(ok|oui|d'accord|daccord|signe|valide|go|vas-y|vas y|envoie|envoie-le|envoie le|waaw|waw)\s*(\d+)?[\s!.]*$/i))) {
     const t = pick(mm[2]);
     if (!t) ans = wait.length ? which('envoie') : 'Rien n\'attend votre accord pour le moment.';
     else if (t.status !== 'attente') ans = 'La tâche ' + t.id + ' est déjà ' + (t.status === 'faite' ? 'faite' : 'annulée') + '.';
     else { ans = await aiTaskDo(env, C, T, t); if (/^Envoyé|^Fait|^Enregistré/.test(ans)) { t.status = 'faite'; t.done = Date.now(); t.how = t.fixN ? 'corrigee' : 'telle'; } }
-  } else if ((mm = ytxt.match(/^(non|annule|annuler|stop|laisse tomber|deedeet|dedet)\s*(\d+)?[\s!.]*$/i))) {
+  } else if ((mm = ytxt.match(/^(non|no|annule|annuler|stop|laisse tomber|deedeet|dedet)\s*(\d+)?[\s!.]*$/i))) {
     const t = pick(mm[2]);
-    if (!t || t.status !== 'attente') ans = wait.length ? which('annule') : 'Rien n\'attend votre accord.'; else { t.status = 'annulee'; t.done = Date.now(); t.how = 'refusee'; ans = 'Tâche ' + t.id + ' annulée. Rien n\'a été envoyé.'; }
+    if (t && t.status !== 'attente') ans = 'La tâche ' + t.id + ' est déjà ' + (t.status === 'faite' ? 'faite' : 'annulée') + '.';
+    else if (!t) ans = wait.length ? which('annule') : 'Rien n\'attend votre accord.'; else { t.status = 'annulee'; t.done = Date.now(); t.how = 'refusee'; ans = 'Tâche ' + t.id + ' annulée. Rien n\'a été envoyé.'; }
   } else if (!voice && (mm = txt.match(/^(\d+)\s*[:\-–,.]?\s+([\s\S]{2,})$/)) && T.l[mm[1]] && T.l[mm[1]].status === 'attente') {
     const t = T.l[mm[1]];
     try { await aiTaskFix(env, C, T, t, mm[2]); t.fixN = (t.fixN || 0) + 1; t.fixTxt = (t.fixTxt || []).concat([String(mm[2]).slice(0, 200)]).slice(-5); ans = 'Corrigé. Voici la nouvelle version :\n\n' + aiTaskText(t); } catch (e) { ans = 'Je n\'ai pas pu appliquer la correction. Réessayez en quelques mots, ou envoyez le message vous-même.'; }
@@ -4234,7 +4299,7 @@ async function aiBossIn(env, m, phoneId, C) {
       else { try { await aiTaskFix(env, C, T, t, I.correction || txt); t.fixN = (t.fixN || 0) + 1; t.fixTxt = (t.fixTxt || []).concat([String(I.correction || txt).slice(0, 200)]).slice(-5); T.focus = t.id; T.focusAt = t.shownAt = Date.now(); ans = 'C\'est corrigé. Voici la nouvelle version :\n\n' + aiTaskText(t); } catch (e) { ans = 'Je n\'ai pas réussi à faire ce changement. Pouvez-vous me le redire autrement ?'; } }
     } else if (I.action === 'ecrire_fournisseur') {
       try { ans = await aiWriteTo(env, C, I.fournisseur, I.message || txt); T = await aiTasks(env); } catch (e) { ans = 'Je n\'ai pas pu préparer ce message. Réessayez dans un instant.'; }
-    } else if (I.action === 'liste') { list = true; T.focus = 0; ans = wait.length ? (wait.length > 1 ? wait.length + ' choses attendent' : 'Une chose attend') + ' votre accord :' : 'Rien n\'attend votre accord pour le moment.'; }
+    } else if (I.action === 'liste') { list = wait.length <= 3; T.focus = 0; ans = wait.length ? (wait.length > 1 ? wait.length + ' choses attendent' : 'Une chose attend') + ' votre accord :' + (wait.length > 3 ? '\n' + wait.map(t => '• n° ' + t.id + ' · ' + aiTaskName(t)).join('\n') + '\n\nPour voir une fiche : son numéro. Pour en annuler plusieurs : « non 25, 36, 37 ». Pour tout annuler : « annuler tout ».' : '') : 'Rien n\'attend votre accord pour le moment.'; }
     else if (/^(bonjour|bonsoir|salut|salam|assalam|nanga def|na nga def|jamm|jàmm)/i.test(txt)) { list = true; T.focus = 0; ans = String(I.reponse || 'Bonjour Mandiaye.').slice(0, 300) + (wait.length ? '\n\n' + (wait.length > 1 ? wait.length + ' choses attendent' : 'Une chose attend') + ' votre accord :' : '\n\nRien n\'attend votre accord pour le moment.'); }
     else ans = String(I.reponse || 'Je vous écoute, Mandiaye.').slice(0, 1500);
   } else if ((txt.length > 25 || m.media || (I && I.action === 'nouvelle_demande')) && !/^(bonjour|bonsoir|salut|salam|merci|ok)\b[\s!.,]*$/i.test(txt)) {
