@@ -312,7 +312,7 @@
         $('jL').innerHTML = lines.length ? '<div class="card-h">Produits <span class="muted small">' + lines.length + '</span></div>' + lines.map(function (x, i) {
           return '<div class="item" style="flex-wrap:wrap;gap:6px"><span class="grow" style="min-width:150px"><b>' + esc(x.p.name || '') + '</b><div class="small muted">' + (x.p.ref ? esc(x.p.ref) + ' · ' : '') + 'en stock : ' + a.qty(have(x.p)) + '</div></span>' +
             '<div class="seg" data-s="' + i + '"><button type="button" data-v="plus"' + (x.sens === 'plus' ? ' class="on"' : '') + '>+ Ajouter</button><button type="button" data-v="moins"' + (x.sens === 'moins' ? ' class="on"' : '') + '>− Retirer</button></div>' +
-            '<input class="input" data-q="' + i + '" type="number" inputmode="decimal" min="0" step="any" placeholder="Quantité" value="' + (x.q || '') + '" style="width:110px"><button type="button" class="icon-btn btn-retirer" data-x="' + i + '">Retirer</button></div>';
+            '<input class="input" data-q="' + i + '" type="number" inputmode="decimal" min="0" step="any" placeholder="Quantité" value="' + (x.q || '') + '" style="width:110px"><button type="button" class="icon-btn btn-retirer" data-x="' + i + '" aria-label="Enlever ce produit de la liste">Enlever</button></div>';
         }).join('') : '<div class="empty small">Cherchez un produit et touchez-le pour l\'ajouter.</div>';
         el.querySelectorAll('[data-s]').forEach(function (g) { g.onclick = function (e) { var b = e.target.closest('[data-v]'); if (!b) return; lines[+g.dataset.s].sens = b.dataset.v; draw(); }; });
         el.querySelectorAll('[data-q]').forEach(function (n) { n.oninput = function () { lines[+n.dataset.q].q = n.value; }; });
