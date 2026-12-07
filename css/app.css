@@ -2204,3 +2204,11 @@ button.co-AGRO .co-tx small{display:block;font-size:11px;font-weight:500;opacity
 .chips::-webkit-scrollbar-track,.db-per::-webkit-scrollbar-track,.tw::-webkit-scrollbar-track,.db-scroll::-webkit-scrollbar-track,.at-scroll::-webkit-scrollbar-track,.o-tw::-webkit-scrollbar-track{background:#e8eee4;border-radius:3px}
 .chips::-webkit-scrollbar-thumb,.db-per::-webkit-scrollbar-thumb,.tw::-webkit-scrollbar-thumb,.db-scroll::-webkit-scrollbar-thumb,.at-scroll::-webkit-scrollbar-thumb,.o-tw::-webkit-scrollbar-thumb{background:#24561c;border-radius:3px}
 .chips{padding-bottom:8px}
+/* Sur téléphone (Chrome Android), la barre ne se voit que si on n'impose pas « scrollbar-width » : on garde alors la barre verte dessinée ci-dessous,
+   y compris dans le menu (demande du propriétaire, 07/12/2026 : le menu est long, on doit voir qu'il défile). */
+@supports selector(::-webkit-scrollbar) {
+  .side,.chips,.db-per,.tw,.db-scroll,.at-scroll,.o-tw{scrollbar-width:auto;scrollbar-color:auto}
+}
+.side::-webkit-scrollbar{display:block;width:8px}
+.side::-webkit-scrollbar-track{background:#e8eee4}
+.side::-webkit-scrollbar-thumb{background:#24561c;border-radius:4px}

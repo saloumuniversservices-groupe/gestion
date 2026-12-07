@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '610'; window.SU_V = APP_V;
+  var APP_V = '611'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -453,6 +453,7 @@
       { label: 'Devis', href: 'documents/devis', show: dcp },
       { label: 'Relevés de compte', href: 'documents/releves', show: dcp },
       { label: 'Fiches atelier', href: 'documents/fiches', show: roleIn(['atelier', 'comptable']) },
+      { label: 'Dépenses (reçus)', href: 'documents/depenses', show: dcp },
       { label: 'Rapports', href: 'documents/rapports', show: dcp },
       { label: 'Bilans', href: 'documents/bilans', show: dcp }]);
     if (ouv) m.push({ label: 'Mes véhicules', href: 'atelier', ico: I.wrench });
