@@ -123,14 +123,14 @@
             return '<div class="item" style="gap:6px;flex-wrap:wrap"><span class="grow" style="min-width:140px">' + esc(l.name) + (l.ref ? '<div class="small muted">' + esc(l.ref) + '</div>' : '') + '</span>' +
               '<input class="input" style="width:64px" type="number" min="0" step="1" data-q="' + i + '" value="' + l.qty + '" aria-label="Quantité">' +
               '<input class="input" style="width:110px" type="number" min="0" data-p="' + i + '" value="' + l.price + '" aria-label="Prix">' +
-              '<b style="min-width:90px;text-align:right">' + a.fmt(Math.round(l.qty * l.price)) + ' F</b><button type="button" class="icon-btn btn-retirer" data-x="' + i + '" aria-label="Retirer">Retirer</button></div>';
+              '<b style="min-width:90px;text-align:right">' + a.fmt(Math.round(l.qty * l.price)) + ' F</b><button type="button" class="icon-btn btn-retirer" data-x="' + i + '" aria-label="Retirer">Retirer</button><div style="flex-basis:100%">' + a.warBtn(l.warranty, 'data-wa="' + i + '"') + '</div></div>';
           }).join('') : '<div class="empty">Ajoutez des pièces ou des services.</div>';
           $('vT').textContent = a.fmt(totalOf(lines) - disc()) + ' F';
         };
         drawL(); if ($('vRm')) $('vRm').oninput = drawL;
         $('vL').oninput = function (e) { var q = e.target.dataset.q, p = e.target.dataset.p; if (q != null) lines[+q].qty = Math.max(0, +e.target.value || 0); if (p != null) lines[+p].price = Math.max(0, +e.target.value || 0); $('vT').textContent = a.fmt(totalOf(lines) - disc()) + ' F'; };
         $('vL').onchange = drawL;
-        $('vL').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x) { lines.splice(+x.dataset.x, 1); drawL(); } };
+        $('vL').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x) { lines.splice(+x.dataset.x, 1); drawL(); return; } var w = e.target.closest('[data-wa]'); if (w) { var l = lines[+w.dataset.wa]; a.warSheet(l.warranty || '', function (v) { l.warranty = v; drawL(); }); } };
         window.SU_STOCK.watchProducts(function (l) { products = l || []; });
         if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn($('vQ'));
         $('vQ').oninput = function () {
@@ -144,7 +144,7 @@
         $('vR').onclick = function (e) {
           var b = e.target.closest('[data-add]'); if (!b) return; var p = products.filter(function (x) { return x.id === b.dataset.add; })[0]; if (!p) return;
           if (a.used) a.used('pieces', p.id);
-          lines.push({ pid: p.id, name: p.name, ref: p.ref || '', unit: p.unit || 'piece', qty: 1, price: p.promo || p.price || 0, cat: p.cat || 'bmw', kind: p.unit === 'service' ? 'mo' : 'piece' });
+          lines.push({ pid: p.id, name: p.name, ref: p.ref || '', unit: p.unit || 'piece', qty: 1, price: p.promo || p.price || 0, cat: p.cat || 'bmw', kind: p.unit === 'service' ? 'mo' : 'piece', warranty: p.warranty || '' });
           $('vQ').value = ''; $('vR').hidden = true; drawL();
         };
         $('vFree').onclick = function () { a.askText('Ligne libre', 'Ex. Main d\'œuvre : remplacement plaquettes').then(function (n) { if (!n) return; lines.push({ pid: '', name: n.slice(0, 120), ref: '', unit: 'service', qty: 1, price: 0, cat: 'bmw', kind: /diag/i.test(n) ? 'diag' : 'mo' }); drawL(); }); };
@@ -195,7 +195,7 @@
       var d = x.data(); d.id = x.id; var s = isLate(d) ? ['Dépassé', 'out'] : (ST[d.status] || ST.attente), t = d.oldAt ? new Date(d.oldAt) : a.toDate(d.at), open = isOpen(d);
       el.innerHTML = '<a href="#/devis" class="small">‹ Devis</a><div class="head"><div><h1 style="font-size:22px">' + esc(d.no) + '</h1><div class="muted small">' + esc((d.client && d.client.name) || 'Client') + (d.client && d.client.phone ? ' · ' + esc(d.client.phone) : '') + (d.vehicle ? ' · ' + esc(d.vehicle) : '') + (t ? ' · ' + esc(new Intl.DateTimeFormat('fr-FR').format(t)) : '') + '</div></div><span class="badge ' + s[1] + '">' + s[0] + '</span></div>' +
         (d.kind === 'rep' && d.repair ? '<div class="card"><div class="small muted">Devis réparation</div><div><b>Panne :</b> ' + esc(d.repair.complaint || '') + '</div><div><b>Travaux :</b> ' + esc(d.repair.work || '') + '</div>' + (d.repair.delay ? '<div class="small">Sortie prévue le ' + esc(d.repair.delay.split('-').reverse().join('/')) + '</div>' : '') + '</div>' : '') +
-        '<div class="card list">' + ((d.items || []).length ? d.items.map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name) + ' × ' + a.qty(i.qty) + '</span><span class="muted">' + a.fmt(i.price) + ' F</span><b>' + a.fmt(Math.round(i.qty * i.price)) + ' F</b></div>'; }).join('') : '<div class="item muted">Aucun article sur ce devis.</div>') + (d.discount > 0 ? '<div class="item"><span class="grow muted">Remise</span><span>− ' + a.fmt(d.discount) + ' F</span></div>' : '') +
+        '<div class="card list">' + ((d.items || []).length ? d.items.map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name) + ' × ' + a.qty(i.qty) + (i.warranty ? '<div class="small muted">Garantie : ' + esc(i.warranty) + '</div>' : '') + '</span><span class="muted">' + a.fmt(i.price) + ' F</span><b>' + a.fmt(Math.round(i.qty * i.price)) + ' F</b></div>'; }).join('') : '<div class="item muted">Aucun article sur ce devis.</div>') + (d.discount > 0 ? '<div class="item"><span class="grow muted">Remise</span><span>− ' + a.fmt(d.discount) + ' F</span></div>' : '') +
         '<div class="item"><b class="grow">Total</b><b>' + a.fmt(d.total) + ' F</b></div></div>' +
         (d.saleNo ? '<div class="note">Transformé en vente : ' + esc(d.saleNo) + '</div>' : '') +
         ((d.items || []).length ? '<button class="btn full wa" id="dPdf">Envoyer le devis en PDF</button>' : '') +
@@ -223,7 +223,7 @@
       on('dNo', function () { a.ask('Marquer ce devis comme refusé ?', 'Oui, refusé', true).then(function (ok) { if (!ok) return; a.db.collection('quotes').doc(d.id).update({ status: 'refuse', updatedAt: Date.now(), updatedBy: a.S.email }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); }); });
       on('dSell', function () {
         var pieces = d.items; /* pièces et lignes libres (main d'œuvre, diagnostic) : tout le devis passe à la caisse */
-        try { sessionStorage.setItem('su_cart', JSON.stringify(pieces.map(function (i) { return { pid: i.pid || '', name: i.name, ref: i.ref || '', unit: i.pid ? (i.unit || 'piece') : 'service', qty: i.qty, price: i.price, cat: i.cat || 'bmw', kind: i.pid ? '' : (i.kind || 'mo') }; }))); sessionStorage.setItem('su_cartClient', JSON.stringify(d.client || {})); sessionStorage.setItem('su_cartQuote', d.id); sessionStorage.setItem('su_cartCo', d.company || 'SA'); } catch (e) {}
+        try { sessionStorage.setItem('su_cart', JSON.stringify(pieces.map(function (i) { return { pid: i.pid || '', name: i.name, ref: i.ref || '', unit: i.pid ? (i.unit || 'piece') : 'service', qty: i.qty, price: i.price, cat: i.cat || 'bmw', kind: i.pid ? '' : (i.kind || 'mo'), warranty: i.warranty || '' }; }))); sessionStorage.setItem('su_cartClient', JSON.stringify(d.client || {})); sessionStorage.setItem('su_cartQuote', d.id); sessionStorage.setItem('su_cartCo', d.company || 'SA'); } catch (e) {}
         location.hash = '#/caisse';
       });
     }, function () { var el = document.getElementById('dv'); if (el) el.innerHTML = '<div class="card"><div class="empty">Lecture refusée.</div></div>'; }));

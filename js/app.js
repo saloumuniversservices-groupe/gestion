@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '619'; window.SU_V = APP_V;
+  var APP_V = '620'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1737,6 +1737,20 @@
   /* Échange (demande du propriétaire, 06/12/2026) : le client paie avec un bien (véhicule, terrain…). On note ce que c'est, le détail et sa valeur.
      Ce n'est pas de l'argent : il ne va dans aucune caisse, mais il compte comme payé sur la facture. */
   var MP_GOODS = ['Véhicule', 'Terrain', 'Marchandise', 'Autre'];
+  /* Garantie d'une ligne de facture ou de devis (demande du propriétaire, 07/12/2026 : « la garantie et sa durée partout où l'on fait une facture ou un devis ») :
+     warBtn(texte) = la petite touche sous la ligne ; warSheet(texte, fait) = la fenêtre pour la choisir ; warSub(ligne) = la sous-ligne du PDF. */
+  var WAR_Q = ['Sans garantie', '7 jours', '15 jours', '1 mois', '3 mois', '6 mois', '1 an', '2 ans'];
+  function warBtn(w, attr) { return '<button type="button" class="war-b' + (w ? ' on' : '') + '" ' + (attr || '') + '>' + (w ? '🛡 Garantie : ' + esc(w) + ' ✎' : '+ Garantie') + '</button>'; }
+  function warSheet(cur, done) {
+    sheet('<h2>Garantie</h2><div class="small muted">Elle s\'écrit sur la facture ou le devis, sous l\'article.</div><div class="chips" id="wQ" style="flex-wrap:wrap">' + WAR_Q.map(function (q) { return '<button type="button" class="chip' + (q === cur ? ' on' : '') + '" data-q="' + esc(q) + '">' + esc(q) + '</button>'; }).join('') + '</div>' +
+      '<label class="field"><span>Ou écrivez la durée (et les conditions)</span><input class="input" id="wT" maxlength="80" placeholder="ex. 3 mois, pièce d\'origine" value="' + esc(cur || '') + '"></label>' +
+      '<button class="btn full" id="wOk">Enregistrer la garantie</button>' + (cur ? '<button class="btn ghost full" id="wNo">Enlever la garantie</button>' : ''), function (el, close) {
+      el.querySelector('#wQ').onclick = function (e) { var b = e.target.closest('[data-q]'); if (!b) return; var v = b.dataset.q === 'Sans garantie' ? '' : b.dataset.q; close(); done(v); };
+      el.querySelector('#wOk').onclick = function () { var v = el.querySelector('#wT').value.trim().slice(0, 80); close(); done(v === 'Sans garantie' ? '' : v); };
+      if (el.querySelector('#wNo')) el.querySelector('#wNo').onclick = function () { close(); done(''); };
+    });
+  }
+  function warSub(it) { return [it.ref ? 'Réf. ' + it.ref : '', it.serial ? 'N° de série : ' + it.serial : '', it.warranty ? 'Garantie : ' + it.warranty : ''].filter(Boolean).join(' · '); }
   function multiPay(box, total, modes, start) {
     modes = modes || MP_MODES; var keys = Object.keys(modes), T = total;
     var row = function (m, v) { return '<div class="mp-row"><select class="input mp-m">' + keys.map(function (k) { return '<option value="' + k + '"' + (k === m ? ' selected' : '') + '>' + esc(modes[k]) + '</option>'; }).join('') + '</select><input class="input mp-a" type="number" inputmode="numeric" min="0" placeholder="' + (m === 'echange' ? 'Valeur (F)' : 'Montant') + '" value="' + (v > 0 ? v : '') + '"><button type="button" class="btn sm ghost mp-x" data-noic>Retirer</button>' +
@@ -1860,7 +1874,7 @@
   }
   function mpBad(L) { var b = (L || []).filter(function (l) { return l.m === 'echange' && !l.ok; })[0]; (L || []).forEach(function (l) { delete l.ok; }); return b ? 'Échange : écrivez quel ' + (b.d.split(' :')[0] === 'Terrain' ? 'terrain' : 'bien') + ' le client donne (marque et plaque, lieu du terrain…)' : ''; }
   window.SU = {
-    multiPay: multiPay, payTxt: payTxt, mpBad: mpBad, dupWarn: dupWarn, dupGate: dupGate, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
+    warBtn: warBtn, warSheet: warSheet, warSub: warSub, multiPay: multiPay, payTxt: payTxt, mpBad: mpBad, dupWarn: dupWarn, dupGate: dupGate, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
     canContact: canContact, notifyClient: notifyClient, sortBar: sortBar, sortList: sortList, sortMode: sortMode, used: used, applyContact: applyContact,
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, qty: qtyF, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
     toast: toast, log: log, sheet: sheet, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,

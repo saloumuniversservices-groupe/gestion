@@ -2241,3 +2241,8 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .sheet-bg.kpi-side{justify-content:flex-end;align-items:stretch;background:rgba(20,26,18,.28)}
 .sheet-bg.kpi-side .sheet{width:var(--kw,560px);max-width:calc(100vw - 24px);height:100vh;max-height:none;border:2px solid #d6322c;border-right:0;border-radius:14px 0 0 14px;box-shadow:-12px 0 34px rgba(18,22,15,.22);animation:suAlIn .22s ease-out}
 }
+/* Garantie sous une ligne de facture ou de devis */
+.war-b{display:inline-flex;align-items:center;gap:4px;margin-top:4px;padding:2px 9px;border:1px dashed #9fb596;border-radius:999px;background:#fff;color:#24561c;font:600 12px/1.6 inherit;cursor:pointer}
+.war-b.on{border-style:solid;background:#eef5ea}
+/* Ventes du jour sur téléphone : les touches passent sous la vente, le texte garde toute la largeur (07/12/2026) */
+@media (max-width:699px){.sale-row{flex-wrap:wrap}.sale-row>.grow{flex:1 1 0;min-width:0}.sale-row>.sale-acts{flex-basis:100%;flex-wrap:wrap;justify-content:flex-end}}

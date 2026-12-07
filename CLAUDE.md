@@ -336,6 +336,12 @@ Un commit = une version.
   `zero()` vide l'écran sans toucher à la vente gardée (`slotMute`) ; une vente encaissée libère son onglet. Le stock ne bouge qu'à l'encaissement.
 - **Factures et devis en PDF : la date et l'heure ensemble** (demande du propriétaire, 05/12/2026), dans un petit cadre à la couleur de la société,
   en haut à droite (`opt.when` dans `base()` de `js/docs.js`). Une date sans vraie heure (jour seul, rangé à midi pile) n'affiche pas d'heure inventée (`HASTIME`).
+- **Garantie partout où l'on fait une facture ou un devis** (demande du propriétaire, 07/12/2026) : chaque ligne garde `warranty` (texte : « 3 mois », « 1 an »…).
+  Outils partagés dans `app.js` : `SU.warBtn()` (petite touche « + Garantie » / « 🛡 Garantie : … ✎ » sous la ligne), `SU.warSheet()` (choix rapides ou texte libre), `SU.warSub()` (sous-ligne du PDF : réf., n° de série, garantie).
+  Branché : panier de Nouvelle vente (la garantie de la fiche du produit vient toute seule, modifiable ; aussi sur le ticket), « Modifier la facture », devis (et le passage du devis à la caisse),
+  réparations (déjà : `extraFields()`), PDF des factures, devis et aperçus (`docs.js`), fiche d'une facture (`saleSheet()`), facture PDF du relais (`pdfInvoice()`), et par WhatsApp
+  (`garantie` dans les lignes de `faire_vente` / `modifier_facture`). L'assistant corrige aussi la fiche d'un produit (nom, référence, garantie) : outil `modifier_produit` (kind `prodedit`).
+  Ventes du jour sur téléphone : les touches passent sous la vente (`.sale-row`, `.sale-acts`).
 - **Boutique d'une vente corrigée par un propriétaire** (accord du propriétaire, 07/12/2026) : règle Firestore `sales` update `isOwner()` avec seulement `site` et `siteFix` ({ from, by, at, why }) ; le stock ne bouge pas (fait pour FAC2026-00002 : Cité Keur Gorgui → Ngayen Daour).
 - Prix d'achat dans `productsPrivate` (jamais visibles du vendeur ni du magasinier).
   Les mouvements de stock (`stockMoves`) et le journal ne sont jamais modifiés ni effacés.
