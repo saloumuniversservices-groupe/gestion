@@ -911,6 +911,26 @@
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   function dFr(d) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : (d || ''); }
   function moisOpts(cur) { var y = +cur.slice(0, 4), mo = +cur.slice(5, 7) - 1, h = ''; for (var i = 0; i < 36; i++) { var v = y + '-' + ('0' + (mo + 1)).slice(-2); h += '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + MOIS[mo].charAt(0).toUpperCase() + MOIS[mo].slice(1) + ' ' + y + '</option>'; if (--mo < 0) { mo = 11; y--; } } return h; }
+  /* Le détail d'une case : le total, la part de chaque catégorie (touchez-la pour ne voir qu'elle), et chaque dépense avec son détail, son reçu et ses lignes. */
+  function expDetail(title, L, m) {
+    var a = A(), esc = a.esc, cat = '';
+    var mm = /^(\d{4})-(\d{2})/.exec(m || ''), mt = mm ? MOIS[+mm[2] - 1] + ' ' + mm[1] : '';
+    a.sheet('<h2>' + esc(title) + '</h2><div class="small muted" style="margin:-6px 0 8px">' + esc(mt) + '</div><div id="xdB"></div>', function (el) {
+      var draw = function () {
+        var by = {}; L.forEach(function (x) { by[x.cat] = (by[x.cat] || 0) + (+x.amount || 0); });
+        var cats = Object.keys(by).sort(function (x, y) { return by[y] - by[x]; }), V = cat ? L.filter(function (x) { return x.cat === cat; }) : L, tot = V.reduce(function (t, x) { return t + (+x.amount || 0); }, 0);
+        el.querySelector('#xdB').innerHTML = '<div class="card kpi"><div class="t">' + (cat ? esc(EXP[cat] || cat) : 'Total') + '</div><div class="v">' + a.fmt(tot) + ' F</div><div class="small muted">' + V.length + ' dépense(s)</div></div>' +
+          (cats.length > 1 ? '<div class="chips" style="margin:8px 0"><button class="chip' + (cat ? '' : ' on') + '" data-c="">Toutes</button>' + cats.map(function (c) { return '<button class="chip' + (cat === c ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(EXP[c] || c) + ' · ' + a.fmt(by[c]) + ' F</button>'; }).join('') + '</div>' : '') +
+          '<div class="card list">' + (V.length ? V.map(function (x) {
+            return '<div class="item exp-row"><div class="grow"><div class="exp-top"><b>' + esc(EXP[x.cat] || x.cat) + '</b><b class="exp-amt">' + a.fmt(x.amount) + ' F</b></div>' +
+              (x.note ? '<div class="exp-note">' + esc(x.note) + '</div>' : '') + recuHTML(x) +
+              '<div class="small muted">' + esc(dFr(x.date)) + (x.time ? ' à ' + esc(x.time) : '') + ' · ' + esc(SU_ACTS[x.act || 'commun'] || '') + ' · ' + esc(PAY[x.mode] || x.mode || '') + ' · ' + esc(x.byName || x.by || '') + '</div>' + a.filesHTML(x.files) + '</div></div>';
+          }).join('') : '<div class="empty">Aucune dépense.</div>') + '</div>';
+        el.querySelectorAll('#xdB [data-c]').forEach(function (c) { c.onclick = function () { cat = c.dataset.c; draw(); }; });
+      };
+      draw();
+    });
+  }
   window.SU_VIEWS.depenses = function () {
     var a = A(), esc = a.esc, month = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()).slice(0, 7);
     a.shell('depenses', '<div class="stack"><div class="head"><div><h1>Dépenses</h1><div class="muted">Loyer, carburant, électricité… avec la photo du reçu. Les salaires sont dans la rubrique Salaires.</div></div>' + (canExp() ? '<button class="btn" id="eN">' + 'Nouvelle dépense</button>' : '') + '</div>' +
@@ -924,8 +944,17 @@
       var by = {}; l.forEach(function (x) { by[x.cat] = (by[x.cat] || 0) + x.amount; });
       var tot = l.reduce(function (t, x) { return t + x.amount; }, 0), top = Object.keys(by).sort(function (x, y) { return by[y] - by[x]; }).slice(0, 3);
       var byAct = {}; all.forEach(function (x) { if (String(x.date || '').slice(0, 7) === m && x.status !== 'annulee') { var k = x.act || 'commun'; byAct[k] = (byAct[k] || 0) + x.amount; } });
-      document.getElementById('eK').innerHTML = '<div class="card kpi"><div class="t">Total du mois' + (expAct === 'tout' ? '' : ' · ' + esc(SU_ACTS[expAct])) + '</div><div class="v">' + a.fmt(tot) + ' F</div><div class="small muted">' + l.length + ' dépense(s)</div></div>' +
-        (expAct === 'tout' ? Object.keys(SU_ACTS).map(function (k) { return '<div class="card kpi"><div class="t">' + esc(SU_ACTS[k]) + '</div><div class="v">' + a.fmt(byAct[k] || 0) + ' F</div></div>'; }).join('') : top.map(function (k) { return '<div class="card kpi"><div class="t">' + esc(EXP[k] || k) + '</div><div class="v">' + a.fmt(by[k]) + ' F</div></div>'; }).join(''));
+      /* Les cases du haut sont des touches (demande du propriétaire, 07/12/2026) : une fois touchée, chacune montre tout ce qu'elle compte. */
+      var kp = function (k, t, v, sub) { return '<button type="button" class="card kpi kpi-tap" data-k="' + esc(k) + '"><div class="t">' + t + '</div><div class="v">' + a.fmt(v) + ' F</div>' + (sub ? '<div class="small muted">' + sub + '</div>' : '') + '<div class="kpi-more">Voir le détail ›</div></button>'; };
+      document.getElementById('eK').innerHTML = kp('tot', 'Total du mois' + (expAct === 'tout' ? '' : ' · ' + esc(SU_ACTS[expAct])), tot, l.length + ' dépense(s)') +
+        (expAct === 'tout' ? Object.keys(SU_ACTS).map(function (k) { return kp('act:' + k, esc(SU_ACTS[k]), byAct[k] || 0); }).join('') : top.map(function (k) { return kp('cat:' + k, esc(EXP[k] || k), by[k]); }).join(''));
+      document.querySelectorAll('#eK [data-k]').forEach(function (b) { b.onclick = function () {
+        var k = b.dataset.k, mo = all.filter(function (x) { return String(x.date || '').slice(0, 7) === m && x.status !== 'annulee'; }), L2, tt;
+        if (k === 'tot') { L2 = l; tt = 'Total du mois' + (expAct === 'tout' ? '' : ' · ' + SU_ACTS[expAct]); }
+        else if (k.indexOf('act:') === 0) { var ak = k.slice(4); L2 = mo.filter(function (x) { return (x.act || 'commun') === ak; }); tt = SU_ACTS[ak]; }
+        else { var ck = k.slice(4); L2 = l.filter(function (x) { return x.cat === ck; }); tt = EXP[ck] || ck; }
+        expDetail(tt, L2, m);
+      }; });
       var rows = all.filter(function (x) { return String(x.date || '').slice(0, 7) === m && inAct(x); });
       document.getElementById('eL').innerHTML = rows.length ? rows.map(function (x) {
         /* Ligne lisible sur téléphone (demande du propriétaire, 06/12/2026) : catégorie et montant en haut, le détail écrit en entier, puis date, activité, moyen et qui ; « Annuler » en bas. */
