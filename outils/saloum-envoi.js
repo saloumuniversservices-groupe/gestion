@@ -1707,9 +1707,9 @@ const AI_MODEL = 'claude-opus-5-5', AI_SMALL = AI_MODEL, AI_EFFORT = 'low', AI_B
 /* Mélange des modèles (accord du propriétaire, 06/12/2026 : « je t'autorise de les mélanger ») : Sonnet, deux fois plus rapide et deux fois moins cher,
    pour les questions et les demandes simples ; Opus pour les ordres qui touchent l'argent, les factures, le stock ou les rendez-vous, les longs messages
    et les vocaux pas clairs. Si Sonnet ne répond pas bien, Opus reprend tout seul (aiCall). */
-/* Sonnet retiré (demande du propriétaire, 07/12/2026 : « il faut supprimer Sonnet si le mélange cause des problèmes ») : tout passe par Opus.
-   Pour le remettre un jour : AI_MIX = true. */
-const AI_MIX = false, AI_FAST = AI_MIX ? 'claude-sonnet-5-5' : AI_MODEL;
+/* Sonnet retiré puis gardé (07/12/2026) : le propriétaire avait dit « supprimer Sonnet si le mélange cause des problèmes » ; la panne venait d'ailleurs
+   (l'équipe ne pouvait pas finir la création d'un client), donc « on peut le retenir » : le mélange reste. AI_MIX = false passe tout par Opus. */
+const AI_MIX = true, AI_FAST = AI_MIX ? 'claude-sonnet-5-5' : AI_MODEL;
 const AI_HEAVY = /\b(encaiss\w*|vends?|vendre|vendu|vendez|factur\w*|modifi\w*|corrig\w*|chang\w*|annul\w*|rembours\w*|enregistr\w*|ajout\w*|cr[ée]e[rz]?|commande[rz]?|paie[rz]?|payé|payer|paiement|versement|verse[rz]?|désactiv\w*|desactiv\w*|rendez|rdv|récolt\w*|recolt\w*|dépense[rz]?|depense[rz]?|prix|stock|devis|relevé|releve|rappel\w*|envoie\w*|jaay|fey|soppi|bind|jënd|jend|yonnee|yónnee)\b/i;
 function aiHeavy(txt, unclear) { const t = String(txt || ''); return !!unclear || t.length > 280 || AI_HEAVY.test(t); }
 async function aiPost(env, body, ms) {
