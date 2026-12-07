@@ -33,6 +33,7 @@
   dans `css/app.css` comme dans les couleurs écrites dans `js/` (sauf la page WhatsApp, les PDF et le logo Google). Une nouvelle couleur se prend dans ces deux familles.
   Ne pas agrandir les touches. Chaque fenêtre a « Retour » (flèche, à gauche du titre, `.sheet-back`) et chaque page le
   « Retour » de la barre du haut. Un choix entre les deux sociétés montre pour chacune son logo, sa couleur et son nom.
+- **Barre de défilement visible dans les rubriques** (demande du propriétaire, 07/12/2026) : les rangées d'onglets (`.chips`, `.db-per`) et les tableaux qui défilent de côté (`.tw`, `.db-scroll`, `.at-scroll`, `.o-tw`) montrent une fine barre verte (fin de `css/app.css`) : ne plus la cacher.
 - **Vue dégagée** (demande du propriétaire, 05/12/2026) : ce qui ne peut pas servir là où il est ne s'affiche pas ; ce qui est utilisable n'est jamais retiré.
   `tidy()` dans `js/app.js` cache les filtres au repos d'une liste vide (dates, liste « Tous… », recherche) et les compteurs d'étapes de l'atelier
   quand ils sont tous à zéro ; tout revient dès qu'une ligne arrive (`.su-hid`, `data-tidy`). Un filtre déjà réglé reste visible.

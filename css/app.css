@@ -2197,3 +2197,10 @@ button.co-AGRO .co-tx small{display:block;font-size:11px;font-weight:500;opacity
 .exp-recu{margin:4px 0;font-size:.85rem}.exp-recu summary{cursor:pointer;color:var(--vert);font-weight:600}
 .exp-lines{width:100%;border-collapse:collapse;margin-top:4px;font-size:.8rem}.exp-lines th,.exp-lines td{padding:3px 4px;border-bottom:1px solid #e5e7eb;text-align:right;vertical-align:top}
 .exp-lines th:first-child,.exp-lines td:first-child{text-align:left;word-break:break-word}.exp-lines tr.tot td{font-weight:700;border-bottom:0}
+/* Barre de défilement visible dans les rubriques (demande du propriétaire, 07/12/2026) : les onglets et les tableaux qui défilent de côté
+   montrent une fine barre verte, pour voir qu'il y a d'autres rubriques plus loin. */
+.chips,.db-per,.tw,.db-scroll,.at-scroll,.o-tw{scrollbar-width:thin;scrollbar-color:#24561c #e8eee4}
+.chips::-webkit-scrollbar,.db-per::-webkit-scrollbar,.tw::-webkit-scrollbar,.db-scroll::-webkit-scrollbar,.at-scroll::-webkit-scrollbar,.o-tw::-webkit-scrollbar{display:block;height:6px}
+.chips::-webkit-scrollbar-track,.db-per::-webkit-scrollbar-track,.tw::-webkit-scrollbar-track,.db-scroll::-webkit-scrollbar-track,.at-scroll::-webkit-scrollbar-track,.o-tw::-webkit-scrollbar-track{background:#e8eee4;border-radius:3px}
+.chips::-webkit-scrollbar-thumb,.db-per::-webkit-scrollbar-thumb,.tw::-webkit-scrollbar-thumb,.db-scroll::-webkit-scrollbar-thumb,.at-scroll::-webkit-scrollbar-thumb,.o-tw::-webkit-scrollbar-thumb{background:#24561c;border-radius:3px}
+.chips{padding-bottom:8px}
