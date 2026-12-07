@@ -12,6 +12,8 @@
     ['devis', 'Devis', 'Ventes et réparations', '#42a233', SVG('<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>'), ['comptable']],
     ['releves', 'Relevés de compte', 'Clients qui doivent', '#c62828', SVG('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>'), ['comptable']],
     ['fiches', 'Fiches atelier', 'Réception et sortie', '#ce2721', SVG('<circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M5 17H3v-5l2-5h10l4 5h2v5h-2M9 17h6"/>'), ['atelier', 'comptable']],
+    /* Reçus et factures des dépenses (demande du propriétaire, 07/12/2026 : « les ranger comme les documents ») : chaque reçu joint, avec ses lignes exactes. */
+    ['depenses', 'Dépenses', 'Reçus et factures payés', '#1b5e20', SVG('<path d="M5 2h14v20l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>'), ['comptable']],
     ['rapports', 'Rapports', 'Bénéfices et produits', '#388a2b', SVG('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'), ['comptable']],
     ['bilans', 'Bilans', 'Résultat, balance, TVA', '#2c6d22', SVG('<path d="M12 3v18M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z"/>'), ['comptable']]
   ];
@@ -28,11 +30,11 @@
     /* Chaque rubrique garde sa propre recherche. */
     if (st.key !== key) { st.key = key; st.q = ''; st.shown = 40; }
     if (!st.month) st.month = ymd(new Date()).slice(0, 7);
-    var withList = ['factures', 'devis', 'releves', 'fiches'].indexOf(key) >= 0;
+    var withList = ['factures', 'devis', 'releves', 'fiches', 'depenses'].indexOf(key) >= 0;
     a.shell('documents', '<div class="stack"><div class="head"><div><h1>Documents</h1><div class="muted">Toutes les pièces de l\'entreprise. Touchez une pièce : elle s\'ouvre ici, prête à imprimer ou à envoyer.</div></div></div>' +
       '<div class="dc-tiles">' + tabs.map(function (t) { return '<a class="dc-tile' + (t === T ? ' on' : '') + '" href="#/documents/' + t[0] + '"><span class="dc-ico" style="background:' + t[3] + '">' + t[4] + '</span><b>' + t[1] + '</b><small>' + t[2] + '</small>' + (t === T ? '<span class="dc-n" id="dcN"></span>' : '') + '</a>'; }).join('') + '</div>' +
       (withList ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (key === 'factures' ? '<label class="small muted row" style="gap:6px">Mois <input class="input sm-input" type="month" id="dcM" value="' + esc(st.month) + '"></label>' : '') +
-        '<label class="search grow">' + a.I.search + '<input id="dcQ" type="search" placeholder="' + ({ factures: 'Numéro, client, téléphone, montant', devis: 'Numéro, client, véhicule', releves: 'Nom ou téléphone du client', fiches: 'Matricule, client, numéro' })[key] + '" value="' + esc(st.q) + '"></label></div>' +
+        '<label class="search grow">' + a.I.search + '<input id="dcQ" type="search" placeholder="' + ({ factures: 'Numéro, client, téléphone, montant', devis: 'Numéro, client, véhicule', releves: 'Nom ou téléphone du client', depenses: 'Fournisseur, numéro, article, montant', fiches: 'Matricule, client, numéro' })[key] + '" value="' + esc(st.q) + '"></label></div>' +
         '<div class="card list dc-list" id="dcL"><div class="empty">Chargement…</div></div><div id="dcMore"></div>' : '<div id="dcL"></div>') + '</div>');
     var L = document.getElementById('dcL'), rows = null;
     var color = T[3];
@@ -122,6 +124,30 @@
           });
         });
         rows.sort(function (x, y) { return y.day.localeCompare(x.day); }); draw();
+      }).catch(fail);
+    } else if (key === 'depenses') {
+      /* Chaque dépense qui a un reçu ou une facture : on l'ouvre comme un document (fournisseur, numéro, lignes, et le reçu lui-même). */
+      var EXN = (window.SU_PURCH || {}).EXP || {}, ACT = window.SU_ACTS || {};
+      a.db.collection('expenses').orderBy('date', 'desc').limit(1000).get().then(function (q) {
+        rows = [];
+        q.forEach(function (d) {
+          var x = d.data(); x.id = d.id; if (x.status === 'annulee' || x.legacy) return;
+          var F = (x.files || []).slice(); if (x.photo) F.push({ u: '', img: x.photo, n: 'Photo du reçu', t: 'img' });
+          if (!F.length && !(x.lines || []).length) return;
+          var cat = EXN[x.cat] || x.cat || '';
+          rows.push({ tag: 'DEP', no: x.supplier || cat || 'Dépense', who: x.ref ? 'n° ' + x.ref : '', day: String(x.date || '').slice(0, 10), sub: [cat, ACT[x.act || 'commun'], (x.lines || []).length ? x.lines.length + ' ligne' + (x.lines.length > 1 ? 's' : '') : '', x.byName].filter(Boolean).join(' · '), amt: x.amount || 0,
+            badge: x.gap ? ['Écart ' + a.fmt(x.gap) + ' F', 'warn'] : (x.lines || []).length ? ['Lignes rangées', ''] : ['Reçu joint', 'grey'],
+            hay: norm([x.supplier, x.ref, cat, x.note, x.amount, x.byName, (x.lines || []).map(function (l) { return l.d; }).join(' ')].join(' ')),
+            open: function () {
+              var rh = window.SU_PURCH && window.SU_PURCH.recuHTML ? window.SU_PURCH.recuHTML(x).replace('<details class="exp-recu">', '<details class="exp-recu" open>') : '';
+              a.sheet('<h2>' + esc(x.supplier || cat || 'Dépense') + '</h2><div class="card list">' +
+                [['Montant', a.fmt(x.amount || 0) + ' F'], ['Date', frD(new Date(String(x.date).slice(0, 10) + 'T12:00:00Z')) + (x.time ? ' à ' + x.time : '')], ['N° du reçu', x.ref || ''], ['Catégorie', cat], ['Activité', ACT[x.act || 'commun'] || ''], ['Détail', x.note || ''], ['Noté par', x.byName || x.by || '']].filter(function (r) { return r[1]; }).map(function (r) { return '<div class="item"><span class="grow muted">' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>'; }).join('') + '</div>' +
+                rh + '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">' + F.map(function (f, i) { return '<button class="btn" data-f="' + i + '">' + (f.t === 'pdf' ? 'Voir le PDF' : 'Voir la photo') + (F.length > 1 ? ' ' + (i + 1) : '') + '</button>'; }).join('') + '</div>', function (el) {
+                el.querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { var f = F[+b.dataset.f]; if (f.img) return a.sheet('<h2>Photo du reçu</h2><img src="' + esc(f.img) + '" alt="Reçu" style="width:100%;border-radius:10px">'); a.openPiece(f.u, f.t, f.n || 'Reçu'); }; });
+              });
+            } });
+        });
+        draw();
       }).catch(fail);
     } else if (key === 'releves') {
       Promise.all([window.SU_CLIENTS.debts(), a.db.collection('clients').get().then(function (q) { var m = {}; q.forEach(function (d) { m[d.id] = d.data(); }); return m; }).catch(function () { return {}; })]).then(function (r) {
