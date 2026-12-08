@@ -66,10 +66,11 @@
         var L = S.filter(function (s) { return hit([s.no, (s.client || {}).name, (s.client || {}).phone, s.byName, s.site, (s.items || []).map(function (i) { return i.name; }).join(' ')].join(' ')); }).sort(function (x, y) { return ms(y.at) - ms(x.at); }); n = L.length;
         html = '<div class="card list">' + (L.length ? L.slice(0, st.shown).map(function (s) {
           var c = s.client || {}, pd = paidOf(s), rest = Math.max(0, Math.round((+s.total || 0) - pd));
-          return '<div class="item" style="display:block"><div class="row" style="gap:8px;align-items:baseline"><b class="grow">' + esc(s.no || '') + ' · ' + esc(c.name || 'Client au comptoir') + '</b><b>' + F(s.total) + '</b></div>' +
+          return '<div class="item" data-sale="' + esc(s.id || '') + '" style="display:block;cursor:pointer"><div class="row" style="gap:8px;align-items:baseline"><b class="grow">' + esc(s.no || '') + ' · ' + esc(c.name || 'Client au comptoir') + '</b><b>' + F(s.total) + '</b></div>' +
             '<div class="small muted">' + esc([day(ms(s.at)), s.site, s.byName ? 'vendu par ' + s.byName : '', c.phone || ''].filter(Boolean).join(' · ')) + '</div>' +
             '<div class="small">' + (s.items || []).map(function (i) { return esc(i.name || '') + ' × ' + esc(a.qty ? a.qty(+i.qty || 0) : i.qty) + (i.unit && i.unit !== 'piece' ? ' ' + esc(i.unit) : '') + ' à ' + a.fmt(+i.price || 0) + ' F'; }).join(' · ') + '</div>' +
-            '<div class="small" style="margin-top:2px;font-weight:600;color:var(' + (rest ? '--rouge' : '--vert') + ')">' + (s.pay === 'credit' ? (a.payTxt && s.split && s.split.length ? 'Payé : ' + esc(a.payTxt(s)) + ' · ' : 'Payé : ' + F(pd) + ' · ') + (rest ? 'reste à payer ' + F(rest) : 'tout payé') : 'Payé · ' + esc(MODE[s.pay] || s.pay || '')) + '</div></div>';
+            '<div class="small" style="margin-top:2px;font-weight:600;color:var(' + (rest ? '--rouge' : '--vert') + ')">' + (s.pay === 'credit' ? (a.payTxt && s.split && s.split.length ? 'Payé : ' + esc(a.payTxt(s)) + ' · ' : 'Payé : ' + F(pd) + ' · ') + (rest ? 'reste à payer ' + F(rest) : 'tout payé') : 'Payé · ' + esc(MODE[s.pay] || s.pay || '')) + '</div>' +
+            '<div class="small" style="color:var(--vert);margin-top:2px">' + (s.status === 'annulee' ? 'Annulée' : rest ? 'Encaisser, modifier ou annuler ›' : 'Voir, modifier ou annuler ›') + '</div></div>';
         }).join('') : '<div class="empty">Aucune vente agro sur cette période.</div>') + '</div>';
       } else if (st.tab === 'depenses') {
         var EXP = (window.SU_PURCH || {}).EXP || {}, L2 = E.filter(function (x) { return hit([EXP[x.cat] || x.cat, x.note, x.supplier, x.byName, x.ref, (x.lines || []).map(function (l) { return l.d; }).join(' ')].join(' ')); }).sort(function (x, y) { return (y.date || '').localeCompare(x.date || '') || ms(y.at) - ms(x.at); }); n = L2.length;
@@ -104,7 +105,7 @@
           };
         });
     };
-    document.getElementById('agB').onclick = function (e) { var rv = e.target.closest('[data-vrec]'); if (rv) { var vx = D.vers.filter(function (y) { return y.id === rv.dataset.vrec; })[0]; if (vx) recSheet(vx); return; } var b = e.target.closest('[data-acc]'); if (!b) return; st.acc = st.acc === b.dataset.acc ? '' : b.dataset.acc; st.shown = 60; draw(); };
+    document.getElementById('agB').onclick = function (e) { var sv = e.target.closest('[data-sale]'); if (sv) { var sx = D.sales.filter(function (y) { return y.id === sv.dataset.sale; })[0]; if (sx && window.SU_FIND && window.SU_FIND.saleSheet) window.SU_FIND.saleSheet(sx); return; } var rv = e.target.closest('[data-vrec]'); if (rv) { var vx = D.vers.filter(function (y) { return y.id === rv.dataset.vrec; })[0]; if (vx) recSheet(vx); return; } var b = e.target.closest('[data-acc]'); if (!b) return; st.acc = st.acc === b.dataset.acc ? '' : b.dataset.acc; st.shown = 60; draw(); };
     var tq; document.getElementById('agQ').oninput = function () { var v = this.value; clearTimeout(tq); tq = setTimeout(function () { st.q = v; st.shown = 60; draw(); }, 170); };
     /* Chaque lecture est limitée à l'agro : c'est ce que les règles de la base permettent au rôle « agro ». */
     var full = a.S.owner || a.can(['comptable']);

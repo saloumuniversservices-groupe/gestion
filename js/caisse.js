@@ -535,5 +535,5 @@
   }
   /* « Travail en cours » du tableau de bord : vider un comptoir (i) ou tous (sans i). Le stock n'a pas bougé : rien d'autre à défaire. */
   function slotClear(i) { slotsLoad(); for (var k = 0; k < NSLOT; k++) if (i == null || k === +i) SLOTS[k] = {}; if (i == null || +i === CUR) { cart = []; fromQuote = null; slotInit = null; } slotsKeep(); }
-  window.SU_CAISSE = { PAY: PAY, dayKey: dayKey, slotClear: slotClear };
+  window.SU_CAISSE = { PAY: PAY, dayKey: dayKey, slotClear: slotClear, cancelSale: cancelSale };
 })();

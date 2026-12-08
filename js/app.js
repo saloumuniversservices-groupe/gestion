@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '672'; window.SU_V = APP_V;
+  var APP_V = '673'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -209,7 +209,7 @@
     var F = firebase.firestore, OK = { echanges: 1, journal: 1 };
     /* « Lecture + Agro » (demande du propriétaire, 06/12/2026, pour son compte mbow72816@gmail.com) : tout voir, et tout faire côté agro.
        Seules les écritures de l'agro passent (ventes, récoltes, pertes, stock, clients, commandes agro) ; la base refuse le reste. */
-    var AGRO_W = { stockMoves: 1, products: 1, sales: 1, clients: 1, counters: 1, orders: 1, expenses: 1 }; /* dépenses : seulement Saloum Agro (la base le vérifie) */
+    var AGRO_W = { stockMoves: 1, products: 1, sales: 1, clients: 1, counters: 1, orders: 1, expenses: 1, payments: 1 }; /* paiements : seulement ceux de l'agro (la base le vérifie) */ /* dépenses : seulement Saloum Agro (la base le vérifie) */
     /* « Lecture + Atelier » (demande du propriétaire, 07/12/2026, pour Ablaye) : tout voir, et tout faire côté atelier : fiche de réception, rendez-vous,
        devis, facture et son paiement, bon de sortie, intervenants. L'argent qu'il encaisse va dans son compte de versement (js/caisses.js). */
     var ATEL_W = { repairs: 1, appointments: 1, quotes: 1, jobs: 1, vehicles: 1, sales: 1, payments: 1, stockMoves: 1, products: 1, clients: 1, counters: 1, labor: 1, notifications: 1 };

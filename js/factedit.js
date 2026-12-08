@@ -9,6 +9,9 @@
   function A() { return window.SU; }
   var PAYN = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', virement: 'Virement', credit: 'À crédit' };
   function can() { var a = A(); return !!a && (a.S.owner || (a.hasPerm && (a.hasPerm('factures') || a.hasPerm('patron')))); }
+  /* Le responsable agro (et le chef d'entreprise « lecture + agro ») modifie les ventes de Saloum Agro, et seulement elles (demande du propriétaire, 08/12/2026). */
+  function canSale(s) { var a = A(); return can() || (!!a && !!s && s.act === 'agro' && (a.S.agroRw || (a.S.staff && a.S.staff.role === 'agro'))); }
+  function agroQ(a, q, s) { return (s && s.act === 'agro' && !a.S.owner && !a.S.ro && !a.can(['comptable'])) ? q.where('act', '==', 'agro') : q; } /* la base ne laisse lire à l'agro que les paiements agro */
   function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : 0; }
   function r3(n) { return Math.round(n * 1000) / 1000; }
   /* La base refuse les valeurs vides (undefined) : on les enlève avant d'écrire. */
@@ -24,11 +27,11 @@
 
   /* s : la facture (document « sales » avec son id). */
   function editSale(s, after) {
-    var a = A(), esc = a.esc, db = a.db; if (!can()) return a.toast('Seul le gérant (ou une personne de confiance) peut modifier une facture');
+    var a = A(), esc = a.esc, db = a.db; if (!canSale(s)) return a.toast('Seul le gérant (ou une personne de confiance) peut modifier une facture');
     if (!s || !s.id) return; if (s.status === 'annulee') return a.toast('Facture annulée : elle ne se modifie plus');
     var cl = s.client || {}, veh = s.vehicle || {};
     var items = (s.items || []).map(function (i) { return Object.assign({}, i); });
-    db.collection('payments').where('saleId', '==', s.id).get().then(function (q) {
+    agroQ(a, db.collection('payments').where('saleId', '==', s.id), s).get().then(function (q) {
       var pays = []; q.forEach(function (d) { var p = d.data(); p.id = d.id; pays.push(p); });
       var dayOfP = function (p) { var t = p.at && p.at.toDate ? p.at.toDate() : p.at ? new Date(p.at) : null; return t ? new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(t) : ''; };
       a.sheet('<h2>Modifier la facture ' + esc(s.no || '') + '</h2><div class="small muted">Tout ce qui change est gardé dans la facture et dans le Journal (qui, quand, avant → après).</div>' +
@@ -324,5 +327,5 @@
         });
     }).catch(function (e) { a.toast('Lecture impossible (' + (e.code || 'erreur') + ')'); });
   }
-  window.SU_FACTEDIT = { can: can, editSale: editSale, editOld: editOld };
+  window.SU_FACTEDIT = { can: can, canSale: canSale, agroQ: agroQ, editSale: editSale, editOld: editOld };
 })();

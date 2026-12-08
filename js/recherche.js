@@ -340,17 +340,20 @@
       (s.clientKey ? '<a class="btn ghost full" id="fsC" href="#/clients/' + encodeURIComponent(s.clientKey) + '">Voir la fiche du client</a>' : '') +
       (s.clientKey && window.SU_CLIENTS && window.SU_CLIENTS.editKey && (a.S.owner || a.can(['comptable'])) ? '<button class="btn ghost full" id="fsM">Modifier le client</button>' : '') +
       ((s.edits || []).length ? '<div class="small muted" style="margin-top:6px">Modifiée ' + s.edits.length + ' fois · dernière : ' + esc(s.edits[s.edits.length - 1].byName || '') + ' (' + esc(s.edits[s.edits.length - 1].why || '') + ')</div>' : '') +
-      (window.SU_FACTEDIT && window.SU_FACTEDIT.can() && s.id && s.status !== 'annulee' && !/^saau-/.test(s.id) ? '<button class="btn ghost full" id="fsE">Modifier la facture</button>' : ''),
+      (window.SU_FACTEDIT && (window.SU_FACTEDIT.canSale ? window.SU_FACTEDIT.canSale(s) : window.SU_FACTEDIT.can()) && s.id && s.status !== 'annulee' && !/^saau-/.test(s.id) ? '<button class="btn ghost full" id="fsE">Modifier la facture</button>' : '') +
+      /* Annuler une vente agro : le responsable agro le fait lui-même (demande du propriétaire, 08/12/2026) ; le stock revient. */
+      (s.id && s.status !== 'annulee' && s.act === 'agro' && !a.S.owner && (a.S.agroRw || (a.S.staff && a.S.staff.role === 'agro')) && window.SU_CAISSE && window.SU_CAISSE.cancelSale ? '<button class="btn ghost full" id="fsX" style="color:var(--rouge)">Annuler la vente</button>' : ''),
       function (el, close) {
         var c = el.querySelector('#fsC'); if (c) c.addEventListener('click', close);
         var mc = el.querySelector('#fsM'); if (mc) mc.onclick = function () { close(); window.SU_CLIENTS.editKey(s.clientKey, { name: cl.name, phone: cl.phone }); };
         var e = el.querySelector('#fsE'); if (e) e.onclick = function () { close(); window.SU_FACTEDIT.editSale(s); };
+        var xb = el.querySelector('#fsX'); if (xb) xb.onclick = function () { close(); window.SU_CAISSE.cancelSale(s); };
         /* Facture à crédit : ce qui est déjà payé, ce qui reste, et la touche « Le client a payé » (demande du propriétaire, 05/12/2026) :
            on note un paiement, entier ou en partie, sans passer par « Modifier la facture ». C'est le même encaissement que sur la fiche du client. */
         var pb = el.querySelector('#fsP'), CL = window.SU_CLIENTS;
         if (pb && s.id && s.pay === 'credit' && s.status !== 'annulee') {
           var sum = function (q, f) { var t = 0; if (q) q.forEach(function (d) { t += f(d.data()) || 0; }); return t; };
-          Promise.all([a.db.collection('payments').where('saleId', '==', s.id).get(), a.db.collection('returns').where('saleId', '==', s.id).get().catch(function () { return null; })]).then(function (r) {
+          Promise.all([(window.SU_FACTEDIT && window.SU_FACTEDIT.agroQ ? window.SU_FACTEDIT.agroQ(a, a.db.collection('payments').where('saleId', '==', s.id), s) : a.db.collection('payments').where('saleId', '==', s.id)).get(), a.db.collection('returns').where('saleId', '==', s.id).get().catch(function () { return null; })]).then(function (r) {
             var paid = sum(r[0], function (x) { return x.amount; }), av = sum(r[1], function (x) { return x.refundMode === 'avoir' ? x.amount : 0; }), left = Math.max(0, Math.round((s.total || 0) - paid - av));
             pb.innerHTML = '<div class="card list" style="margin-top:6px"><div class="item"><span class="grow">Déjà payé</span><b>' + F(paid) + '</b></div>' + (av ? '<div class="item"><span class="grow">Avoir (retour)</span><b>' + F(av) + '</b></div>' : '') +
               '<div class="item"><b class="grow">Reste à payer</b><b style="font-size:18px;color:' + (left > 0 ? '#b3261e' : 'inherit') + '">' + F(left) + '</b></div></div>' +
