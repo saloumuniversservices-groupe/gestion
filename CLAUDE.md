@@ -50,6 +50,7 @@
 - **Vue dégagée** (demande du propriétaire, 05/12/2026) : ce qui ne peut pas servir là où il est ne s'affiche pas ; ce qui est utilisable n'est jamais retiré.
   `tidy()` dans `js/app.js` cache les filtres au repos d'une liste vide (dates, liste « Tous… », recherche) et les compteurs d'étapes de l'atelier
   quand ils sont tous à zéro ; tout revient dès qu'une ligne arrive (`.su-hid`, `data-tidy`). Un filtre déjà réglé reste visible.
+- **Le numéro de version en bas du menu** (demande du propriétaire, 08/12/2026) : « Version NN » (`.mi-ver`, fin de `menuHTML()`), pour voir si l'appareil a la dernière version.
 - **L'heure dans la barre du haut** (demande du propriétaire, 05/12/2026) : `clockHTML()` dans `app.js` (`#tbClock`, heure de Dakar, date en petit,
   deux points qui clignotent), juste avant le compte ; le nom du compte est replié sur deux lignes (`.tb-un`) pour laisser la place.
 - Le bouton « Fermer » (texte, pas de croix) reste toujours visible en haut de chaque fenêtre, même quand on a descendu : en-tête collé `.sheet>.sheet-head` (titre à gauche, « Fermer » à droite), fabriqué par `sheet()` dans `app.js`.

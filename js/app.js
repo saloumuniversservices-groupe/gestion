@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '646'; window.SU_V = APP_V;
+  var APP_V = '647'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -538,7 +538,7 @@
       var open = pk ? pk.g === x.grp : x.items.indexOf(best) >= 0;
       return '<div class="mg' + (open ? ' open' : '') + '" data-g="' + x.grp + '"><button type="button" class="mg-h' + (x.items.indexOf(best) >= 0 ? ' has' : '') + '" aria-expanded="' + open + '">' + x.ico + '<span>' + x.label + '</span>' + CHEV + '</button>' +
         '<div class="mg-b">' + x.items.map(function (y) { return link(y, true); }).join('') + '</div></div>';
-    }).join('');
+    }).join('') + '<div class="mi-ver">Version ' + APP_V + '</div>'; /* numéro de version en bas du menu (demande du propriétaire, 08/12/2026) */
     return html;
   }
   function bindMenu() {

@@ -2273,3 +2273,6 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .pl-add-ph{width:32px;flex:none}
 .pos-vue .chip{padding:4px 12px}
 @media (min-width:700px){#cTiles.as-list .pl-m{display:flex;align-items:center;gap:14px}#cTiles.as-list .pl-n{flex:0 0 32%}#cTiles.as-list .pl-d{flex:1;margin:0}}
+
+/* Version en bas du menu (v647) */
+.mi-ver{font-size:11px;color:var(--gris,#6b7a66);text-align:center;padding:14px 8px 10px;opacity:.8}
