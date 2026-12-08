@@ -1199,6 +1199,7 @@ async function waRoutes(req, env, url, origin) {
       return out({ cle: true, voix: C.voice, modele: dbg.model, octets: u8.length, audio: b.to ? undefined : b64of(u8), entendu: back, envoi }, 200, origin);
     }
     if (url.pathname === '/wa/setup/sante') return out(await aiHealth(env, req.method === 'POST'), 200, origin);
+    if (url.pathname === '/wa/setup/places') { try { return out(await placeTick(env, true), 200, origin); } catch (e) { return out({ error: String(e && e.message || e).slice(0, 300) }, 200, origin); } } /* essai à la main de la recherche des places */
     if (url.pathname === '/wa/setup/rdv-veille') return out(await rdvTick(env, 'voir'), 200, origin);
     if (url.pathname === '/wa/setup/lecons') { const Ls = await aiConv(env, '_lecons'); return out({ day: Ls.day || '', at: Ls.at || 0, lecons: Ls.l || [] }, 200, origin); }
     if (url.pathname === '/wa/setup/sig') { const o = await env.MEDIA.get('wa-log/_signature.json'); return out({ cle: !!env.META_SECRET, strict: env.META_STRICT === '1', compte: o ? await o.json() : null }, 200, origin); }
@@ -2813,15 +2814,15 @@ async function placesGuess(env, items, web) {
 }
 /* Toutes les 5 minutes, l'assistant précise la place de quelques pièces (16), en cherchant chez BMW : d'abord celles sans place écrite,
    puis celles trouvées avant sans recherche. Une place écrite à la main (sans placeSrc) n'est jamais touchée ; une pièce sans réponse attend 7 jours. */
-async function placeTick(env) {
-  if (!env.GCP_SA || !env.ANTHROPIC_KEY) return;
+async function placeTick(env, see) {
+  if (!env.GCP_SA || !env.ANTHROPIC_KEY) return { error: 'clé manquante' };
   const tok = await saToken(env), now = Date.now();
   const l = await fsQuery(tok, 'products', ['name', 'ref', 'cat', 'unit', 'place', 'placeSrc', 'placeV', 'placeTry', 'hasVariants', 'mergedInto', 'own']);
   const agro = c => /^(agro|legumes|tilapia|fruits|poissons?)$/.test(String(c || ''));
   const todo = l.filter(p => !p.hasVariants && !p.mergedInto && !p.own && !agro(p.cat) && p.unit !== 'service' && String(p.name || '').trim().length >= 3 &&
       (!String(p.place || '').trim() || (p.placeSrc === 'auto' && !(+p.placeV >= 2))) && !(+p.placeTry > now - 7 * 864e5))
     .sort((a, b) => (String(a.place || '') ? 1 : 0) - (String(b.place || '') ? 1 : 0)).slice(0, 16);
-  if (!todo.length) return;
+  if (!todo.length) return { total: l.length, todo: 0 };
   /* 16 pièces à chaque fois, en deux paquets de 8 en même temps (demande du propriétaire, 08/12/2026 : plus vite). */
   const it = todo.map((p, i) => ({ i, n: String(p.name).slice(0, 120), r: String(p.ref || '').slice(0, 40) }));
   const parts = await Promise.all([it.slice(0, 8), it.slice(8)].filter(x => x.length).map(x => placesGuess(env, x, true).then(r => r || [], () => [])));
@@ -2832,6 +2833,7 @@ async function placeTick(env) {
     writes.push(fsUpd(root, 'products/' + p.id, pl ? { place: pl, placeSrc: 'auto', placeV: x.web ? 2 : 1, placeWhy: String(x.source || x.nom_bmw || '').slice(0, 120), placeAt: now, placeTry: now } : { placeTry: now }));
   });
   if (writes.length) await fsCommitTx(tok, null, writes);
+  return { total: l.length, todo: todo.length, trouvees: L.filter(x => x && String(x.place || '').trim()).length, exemple: see ? L.slice(0, 2) : undefined };
 }
 async function catRead(env, part) {
   const tool = { name: 'catalogue', description: 'Les lignes de pièces visibles sur la capture.', input_schema: { type: 'object', properties: {
