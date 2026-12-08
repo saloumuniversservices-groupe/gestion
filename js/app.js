@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '660'; window.SU_V = APP_V;
+  var APP_V = '661'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1769,8 +1769,9 @@
   function vinBad(v) { var t = vinClean(v); return t && (t.length < 7 || t.length > 17) ? 'Le VIN doit avoir de 7 à 17 lettres ou chiffres (ou laissez vide).' : ''; }
   /* Code type BMW (4e à 7e caractère d'un VIN complet, ex. WBA3A5100… → 3A51) : il dit le modèle exact de la voiture. */
   function vinType(v) { var t = vinClean(v); return t.length === 17 && /^(WB|WM|4US|5UX|5UM|5YM|X4X|WBY)/.test(t) ? t.slice(3, 7) : ''; }
-  function cgPhoto(info, done) {
-    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment');
+  /* gal : choisir une photo déjà prise (galerie du téléphone, fichier de l'ordinateur) au lieu d'ouvrir l'appareil photo (demande du propriétaire, 08/12/2026) */
+  function cgPhoto(info, done, gal) {
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; if (!gal) inp.setAttribute('capture', 'environment');
     inp.onchange = function () {
       var f = inp.files && inp.files[0]; if (!f) return; if (info) info('Lecture de la photo…');
       var img = new Image(), url = URL.createObjectURL(f);
@@ -1802,7 +1803,10 @@
   /* Touche « Photo de la carte grise » : box = élément où la mettre, m = cases à remplir. */
   function cgWire(btn, m, infoEl) {
     if (!btn) return; var info = function (t) { if (infoEl) infoEl.textContent = t || ''; };
-    btn.onclick = function () { cgPhoto(info, function (r) { info(cgFill(r, typeof m === 'function' ? m() : m)); }); };
+    var go = function (gal) { cgPhoto(info, function (r) { info(cgFill(r, typeof m === 'function' ? m() : m)); }, gal); };
+    btn.onclick = function () { go(false); };
+    /* à côté : « Choisir une photo (galerie) », pour une photo déjà prise ou un fichier de l'ordinateur */
+    if (!btn.getAttribute('data-cgg') && btn.parentNode) { btn.setAttribute('data-cgg', '1'); var g = document.createElement('button'); g.type = 'button'; g.className = btn.className; g.textContent = 'Choisir une photo (galerie)'; g.onclick = function () { go(true); }; btn.parentNode.insertBefore(g, btn.nextSibling); }
   }
   function multiPay(box, total, modes, start) {
     modes = modes || MP_MODES; var keys = Object.keys(modes), T = total;

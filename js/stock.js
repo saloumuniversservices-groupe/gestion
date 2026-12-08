@@ -931,7 +931,7 @@
     a.shell('vin', '<div class="stack"><div class="head"><div><h1>Trouver une pièce par le VIN</h1><div class="muted">Le VIN, puis le catalogue BMW de la voiture : toutes ses pièces, leur dessin et leur place. Le logiciel cherche ensuite chaque pièce dans notre stock.</div></div></div>' +
       '<div class="card"><div class="card-h">1. Le VIN de la voiture</div><div class="row" style="gap:6px;flex-wrap:wrap"><input class="input" id="vnQ" style="flex:1 1 200px;text-transform:uppercase" maxlength="20" autocomplete="off" placeholder="VIN : 7 à 17 caractères" value="' + esc(vin) + '">' +
         ('BarcodeDetector' in window ? '<button type="button" class="icon-btn" id="vnSc" aria-label="Scanner le VIN" title="Scanner le code-barres du VIN">' + SCAN + '</button>' : '') + '</div>' +
-        '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn ghost sm" id="vnCG">Photo de la carte grise ou du VIN</button><button type="button" class="btn sm" id="vnGo">Voir cette voiture</button></div><div class="small muted" id="vnI"></div></div>' +
+        '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn ghost sm" id="vnCG">Photo de la carte grise ou du VIN</button><button type="button" class="btn ghost sm" id="vnCGg">Choisir une photo (galerie)</button><button type="button" class="btn sm" id="vnGo">Voir cette voiture</button></div><div class="small muted" id="vnI"></div></div>' +
       '<div id="vnR"></div></div>');
     var info = function (t) { $('vnI').textContent = t || ''; };
     var refit = null; /* la liste « Nos pièces pour cette voiture » se refait une fois si les produits arrivent après la voiture */
@@ -1039,7 +1039,8 @@
     $('vnGo').onclick = show;
     $('vnQ').onkeydown = function (e) { if (e.key === 'Enter') show(); };
     if ($('vnSc')) $('vnSc').onclick = function () { scan(function (c) { $('vnQ').value = a.vinClean(c); show(); }); };
-    $('vnCG').onclick = function () { a.cgPhoto(info, function (r) { if (!r || !r.vin) return info('VIN pas trouvé sur la photo : reprenez-la de plus près, bien éclairée.'); $('vnQ').value = a.vinClean(r.vin); info('Lu : ' + [r.plaque, r.marque, r.modele, r.annee].filter(Boolean).join(' · ') + (r.sur === false ? ' · pas sûr, comparez avec la carte' : '') + (r.doute ? ' · ' + r.doute : '')); show(); }); };
+    var cgGo = function (gal) { a.cgPhoto(info, function (r) { if (!r || !r.vin) return info('VIN pas trouvé sur la photo : reprenez-la de plus près, bien éclairée.'); $('vnQ').value = a.vinClean(r.vin); info('Lu : ' + [r.plaque, r.marque, r.modele, r.annee].filter(Boolean).join(' · ') + (r.sur === false ? ' · pas sûr, comparez avec la carte' : '') + (r.doute ? ' · ' + r.doute : '')); show(); }, gal); };
+    $('vnCG').onclick = function () { cgGo(false); }; $('vnCGg').onclick = function () { cgGo(true); };
     if (vin) show();
   };
 
