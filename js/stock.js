@@ -663,7 +663,7 @@
      mêmes 7 derniers chiffres qu'un autre produit = montré, il faut toucher une 2e fois. L'étiquette s'imprime ensuite pour la coller sur la pièce. */
   var GRP_KW = [[/FREIN|\bABS\b|DISQUE|PLAQUETTE|[EÉ]TRIER/, '34'], [/L[EÈ]VE.?VITRE|LEVE.?GLACE|PORTI[EÈ]RE|SERRURE|POIGN[EÉ]E|R[EÉ]TRO|PARE.?CHOC|CAPOT|\bAILE\b|CALANDRE|HAYON|COFFRE/, '51'],
     [/PHARE|\bFEUX?\b|OPTIQUE|ANTIBROUILLARD/, '63'], [/AMORTISSEUR|SUSPENSION|\bBRAS\b|ROTULE|TRIANGLE|SILENT|MOYEU/, '31'], [/DIRECTION|CR[EÉ]MAILL[EÈ]RE/, '32'],
-    [/BO[IÎ]TE|EMBRAYAGE/, '21'], [/RADIATEUR|THERMOSTAT|POMPE [AÀ] EAU|REFROID|VASE/, '17'], [/[EÉ]CHAPPEMENT|CATALY|SILENCIEUX|QUEUE/, '18'],
+    [/BO[IÎ]TE|EMBRAYAGE/, '21'], [/RADIATEUR|THERMOSTAT|POMPE [AÀ] EAU|REFROID|VASE/, '17'], [/[EÉ]CHAPPEMENT|CATALY|SILENCIEUX|QUEUE?\b/, '18'],
     [/CLIM|COMPRESSEUR|CONDENSEUR|[EÉ]VAPORATEUR|PULSEUR/, '64'], [/SI[EÈ]GE/, '52'], [/COMPTEUR|TABLEAU DE BORD/, '62'], [/ALTERNATEUR|D[EÉ]MARREUR|BOUGIE|BOBINE/, '12'],
     [/INJECT|POMPE [AÀ] (?:ESSENCE|CARBURANT|GASOIL)|ADMISSION|PAPILLON/, '13'], [/CAPTEUR|CALCULATEUR|MODULE|FAISCEAU|BATTERIE|FUSIBLE|RELAIS/, '61'], [/JANTE|\bROUE\b|PNEU/, '36'],
     [/MOTEUR|CULASSE|PISTON|TURBO|COURROIE|CARTER|FILTRE|DISTRIBUTION/, '11']];
@@ -697,9 +697,9 @@
     a.sheet('<h2>Donner une référence</h2><div class="muted small" style="margin-top:-6px">' + esc(p.name) + '</div>' +
       '<div class="grid2f" style="margin-top:10px">' +
       ('BarcodeDetector' in window ? '<button type="button" class="btn ghost" id="rgSc">' + SCAN + ' Scanner l\'étiquette</button>' : '') +
-      '<button type="button" class="btn ghost" id="rgPh">📷 Photo de l\'étiquette</button>' +
+      '<button type="button" class="btn ghost" id="rgPh">Photo de l\'étiquette</button>' +
       '<button type="button" class="btn ghost" id="rgBmw">Chercher chez BMW (par le VIN)</button>' +
-      '<button type="button" class="btn ghost" id="rgOcc">♻ Pièce d\'occasion : créer un numéro</button></div>' +
+      '<button type="button" class="btn ghost" id="rgOcc">Pièce d\'occasion : créer un numéro</button></div>' +
       (fromName ? '<button type="button" class="btn ghost full" id="rgNm" style="margin-top:8px">Prendre le numéro écrit dans le nom : <b>' + esc(fromName) + '</b></button>' : '') +
       '<div class="small muted" id="rgInfo" style="margin:8px 0 2px"></div>' +
       '<label class="field"><span>Référence</span><input class="input" id="rgR" maxlength="60" placeholder="ex. 34526771776" autocomplete="off"></label>' +
