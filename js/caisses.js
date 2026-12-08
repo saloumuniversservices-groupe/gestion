@@ -168,7 +168,9 @@
         M.sort(function (x, y) { return y.t - x.t; });
         return { id: c.id, name: c.name || c.id, closed: !!c.closed, holder: !!c.holder, agro: !!c.agro, bal: Math.round(M.reduce(function (t, m) { return t + m.amt; }, 0)), moves: M.slice(0, 1500) };
       });
-      return db.collection('agroView').doc('ledger').set({ at: Date.now(), by: a.S.email, byName: a.myName(), accs: accs }).then(function () { return accs; }, function () { return accs; });
+      /* Rangé en arrière-plan : la page n'attend pas l'enregistrement. */
+      db.collection('agroView').doc('ledger').set({ at: Date.now(), by: a.S.email, byName: a.myName(), accs: accs }).catch(function () {});
+      return accs;
     }).catch(function () { return null; });
   }
   window.SU_ACCT.agroSnap = agroSnap; window.SU_ACCT.AGRO = AGRO_ACC;
