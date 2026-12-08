@@ -166,7 +166,7 @@
       var price = p.promo ? a.fmt(p.promo) + ' F <s class="muted small">' + a.fmt(p.price) + '</s>' : a.fmt(p.price) + ' F';
       var margin = canCost() && priv.cost ? Math.round(((p.promo || p.price) - priv.cost) / (p.promo || p.price) * 100) : null;
       el.innerHTML = '<a href="#/stock" class="small">‹ Produits</a>' +
-        '<div class="head"><div class="row" style="align-items:center">' + thumb(p, 64) + '<div><h1 style="font-size:22px">' + esc(p.name) + '</h1><div class="muted small">' + (p.ref ? 'Réf. ' + esc(p.ref) + ' · ' : '') + esc(catOf(p.cat).label) + ' · ' + (p.visible === false ? 'hors ligne' : 'en ligne sur la boutique') + '</div></div></div>' +
+        '<div class="head"><div class="row" style="align-items:center">' + thumb(p, 64) + '<div><h1 style="font-size:22px">' + esc(p.name) + '</h1><div class="muted small">' + (p.ref ? 'Réf. ' + esc(p.ref) + ' · ' : '') + esc(catOf(p.cat).label) + ' · ' + (p.visible === false ? 'hors ligne' : 'en ligne sur la boutique') + '</div>' + placeHTML(p, true) + '</div></div>' +
         (canEdit(p.cat) ? '<button class="btn ghost" id="edBtn">Modifier</button>' : '') + '</div>' +
         '<div class="grid4">' +
         '<div class="card kpi"><div class="t">Prix de vente</div><div class="v">' + price + '</div><div class="small muted">par ' + esc(unitOf(p)) + '</div></div>' +
@@ -399,7 +399,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef };
+  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML };
 
 
   // ---------- Vue 360° : filmer la pièce, le logiciel fait le reste ----------
@@ -451,7 +451,7 @@
   // ---------- Ajouter / modifier un produit ----------
   function editSheet(p, opt) {
     opt = opt || {};
-    var a = A(), esc = a.esc, isNew = !p; var fc = FC[st.filter]; p = p || (opt.own ? { name: opt.name || '', cat: 'agro', unit: 'kg', visible: true, own: true } : { name: opt.name || '', cat: fc || (a.can(['magasinier']) ? 'bmw' : 'agro'), unit: (fc || !a.can(['magasinier'])) ? 'kg' : 'piece', visible: true }); if (isNew && opt.ref && !p.ref) p.ref = opt.ref;
+    var a = A(), esc = a.esc, isNew = !p; var fc = FC[st.filter]; p = p || (opt.own ? { name: opt.name || '', cat: 'agro', unit: 'kg', visible: true, own: true } : { name: opt.name || '', cat: fc || (a.can(['magasinier']) ? 'bmw' : 'agro'), unit: (fc || !a.can(['magasinier'])) ? 'kg' : 'piece', visible: true }); if (isNew && opt.ref && !p.ref) p.ref = opt.ref; if (isNew && opt.place && !p.place) p.place = opt.place;
     /* Notre production (fruits, légumes, poissons) : pas de fournisseur ni de prix d'achat ; vendue par Saloum Univers Services Groupe, sans TVA. */
     var own = !!p.own;
     var priv = cache.priv[p.id] || {};
@@ -460,6 +460,8 @@
     a.sheet('<h2>' + (own ? (isNew ? 'Nouveau produit de notre production' : 'Modifier notre produit') : isNew ? 'Nouveau produit' : 'Modifier le produit') + '</h2>' +
       (own ? '<div class="note">Notre propre production : pas de prix d\'achat. Vendu par Saloum Univers Services Groupe, sans TVA.</div>' : '') +
       '<label class="field"><span>Nom du produit</span><input class="input" id="eName" maxlength="120" value="' + esc(p.name || '') + '"></label>' +
+      /* Place dans la voiture : vide = trouvée toute seule (groupe BMW de la référence, ou le nom). */
+      '<label class="field"><span>Place dans la voiture</span><input class="input" id="ePlace" maxlength="80" placeholder="' + esc(placeOf(Object.assign({}, p, { place: '' })).t || 'ex. porte avant droite, sous le capot') + '" value="' + esc(p.place || '') + '"></label>' +
       '<div class="grid2f"><label class="field"><span>Catégorie</span><select class="input" id="eCat">' + cats.map(function (c) { return '<option value="' + c.id + '"' + (c.id === p.cat ? ' selected' : '') + '>' + esc(c.label) + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>Vendu par</span><select class="input" id="eUnit">' + Object.keys(UNITS).map(function (k) { return '<option value="' + k + '"' + (k === (p.unit || 'piece') ? ' selected' : '') + '>' + UNITS[k] + '</option>'; }).join('') + '</select></label></div>' +
       /* Le rayon se donne dans le menu Rayons (bouton « Ajouter une pièce à ce rayon »). */
@@ -513,7 +515,7 @@
           if (gros > price) return fail('Le prix en gros doit être plus bas que le prix de vente.');
           if (gros > 0 && promo > 0 && promo < price && promo < gros) return fail('Le prix promo ne peut pas être plus bas que le prix en gros (' + a.fmt(gros) + ' F).');
           if (gros > 0 && cst > 0 && gros <= cst && !saveP.okG) { var me0 = this; a.ask('Le prix en gros (' + a.fmt(gros) + ' F) n\'est pas plus haut que le prix d\'achat (' + a.fmt(cst) + ' F). Enregistrer quand même ?', 'Enregistrer quand même', true).then(function (ok) { if (ok) { saveP.okG = 1; saveP.call(me0); } }); return; } saveP.okG = 0;
-          var d = { name: name, cat: $('eCat').value, family: p.family || '', unit: $('eUnit').value, ref: $('eRef').value.trim(), barcode: $('eBar').value.trim(), price: price, promo: promo > 0 && promo < price ? promo : 0,
+          var d = { name: name, cat: $('eCat').value, family: p.family || '', unit: $('eUnit').value, ref: $('eRef').value.trim(), place: ($('ePlace') ? $('ePlace').value.trim() : p.place || ''), barcode: $('eBar').value.trim(), price: price, promo: promo > 0 && promo < price ? promo : 0,
             alertAt: Math.max(0, +$('eAlert').value || 0), desc: $('eDesc').value.trim(), visible: $('eVis').checked, photo: photos[0] || '', photos: photos, updatedAt: Date.now(), updatedBy: a.S.tag };
           if (own) { d.own = true; if (!SU_IS_AGRO(d.cat)) d.cat = 'agro'; }
           if (d.cat === 'bmw') { d.cond = $('eCond').value; d.warranty = $('eWar').value.trim(); d.partBrand = $('ePB').value.trim().slice(0, 40); d.models = $('eModels').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 40); }
@@ -588,6 +590,42 @@
     img.onerror = function () { A().toast('Image illisible'); };
     img.src = url;
   }
+
+  /* ---------- Place de la pièce dans la voiture (demande du propriétaire, 08/12/2026 : « leur place dans le véhicule ») ----------
+     1) écrite à la main sur la fiche du produit (p.place) ; sinon 2) le groupe BMW donné par les 2 premiers chiffres d'une référence complète
+     (ex. 51 33 7 182 133 → 51 = équipement de carrosserie) ; sinon 3) le nom de la pièce (lève-vitre → portière, phare → avant…).
+     Le côté (avant / arrière, droit / gauche) est lu dans le nom. */
+  var BMW_GRP = { '11': 'Moteur', '12': 'Électricité du moteur (sous le capot)', '13': 'Injection, alimentation (sous le capot)', '16': 'Réservoir et conduites de carburant (sous la voiture)', '17': 'Refroidissement (avant, sous le capot)', '18': 'Échappement (sous la voiture)',
+    '21': 'Embrayage (entre moteur et boîte)', '22': 'Supports du moteur et de la boîte', '23': 'Boîte de vitesses', '24': 'Boîte automatique', '25': 'Levier de vitesses (habitacle)', '26': 'Arbre de transmission (sous la voiture)', '27': 'Boîte de transfert 4x4 (sous la voiture)',
+    '31': 'Train avant, suspension avant (roues avant)', '32': 'Direction', '33': 'Train arrière, pont arrière (roues arrière)', '34': 'Freins (aux roues)', '35': 'Pédales (pieds du conducteur)', '36': 'Roues, jantes, pneus', '37': 'Suspension (ressorts, amortisseurs)',
+    '41': 'Carrosserie (caisse, portes, capot, coffre)', '51': 'Équipement de carrosserie (pare-chocs, garnitures, vitres, rétroviseurs)', '52': 'Sièges (habitacle)', '54': 'Toit ouvrant', '61': 'Électricité (faisceaux, modules, commandes)', '62': 'Tableau de bord, compteur (habitacle)',
+    '63': 'Éclairage (phares, feux)', '64': 'Chauffage, climatisation', '65': 'Radio, écran, navigation, caméras', '66': 'Radars et aides à la conduite', '67': 'Moteurs électriques (vérins, actionneurs)', '71': 'Outillage, roue de secours (coffre)', '72': 'Sécurité (airbags, ceintures)',
+    '82': 'Accessoires', '83': 'Huiles et liquides', '84': 'Téléphone, communication' };
+  var PLACE_KW = [[/L[EÈ]VE.?VITRE|LEVE.?GLACE|MECANISME DE VITRE/, 'Portière (lève-vitre, dans la porte)'], [/SI[EÈ]GE/, 'Sièges (habitacle)'], [/COMPTEUR|TABLEAU DE BORD/, 'Tableau de bord, compteur (habitacle)'],
+    [/ECRAN|ÉCRAN|RADIO|NAVIGATION|\bCIC\b|\bNBT\b|IDRIVE|HAUT.?PARLEUR|CAM[EÉ]RA|MODULE T[EÉ]L[EÉ]PHON|TELEPONIQUE|COMBOX/, 'Multimédia : écran, radio, caméras (habitacle)'], [/AIRBAG|CEINTURE/, 'Sécurité (airbags, ceintures)'],
+    [/PHARE|\bFEU\b|FEUX|CLIGNOTANT|AMPOULE|ANTI.?BROUILLARD|XENON|X[EÉ]NON/, 'Éclairage (phares, feux)'], [/R[EÉ]TRO/, 'Rétroviseur (portière)'], [/PARE.?BRISE|LUNETTE|\bVITRE\b|\bGLACE\b/, 'Vitres'],
+    [/PARE.?CHOC|CALANDRE|\bCAPOT\b|\bAILE\b|PORTI[EÈ]RE|\bPORTE\b|HAYON|COFFRE|GRILLE|SPOILER|BAGUETTE|GARNITURE|POIGN[EÉ]E/, 'Carrosserie'], [/CLIM|CHAUFFAGE|COMPRESSEUR|CONDENSEUR|[EÉ]VAPORATEUR|PULSEUR|VENTILATION/, 'Chauffage, climatisation'],
+    [/RADIATEUR|\bVASE\b|THERMOSTAT|POMPE [AÀ] EAU|DURITE|MOTO.?VENTILATEUR|VENTILATEUR/, 'Refroidissement (avant, sous le capot)'], [/[EÉ]CHAPPEMENT|QUEU+E? DE POIS|SILENCIEUX|CATALYSEUR|\bFAP\b|LAMBDA/, 'Échappement (sous la voiture)'],
+    [/FREIN|PLAQUETTE|\bDISQUE|[EÉ]TRIER|MA[IÎ]TRE.?CYLINDRE/, 'Freins (aux roues)'], [/AMORTISSEUR|RESSORT|TRIANGLE|\bBRAS\b|ROTULE|SILENT|BIELLETTE|BARRE STAB|MOYEU|ROULEMENT|BERCEAU|SUSPENSION/, 'Train roulant, suspension (aux roues)'],
+    [/DIRECTION|CR[EÉ]MAILL[EÈ]RE|COLONNE/, 'Direction'], [/BO[IÎ]TE DE VITESSE|EMBRAYAGE|VOLANT MOTEUR|CARDAN|TRANSMISSION|\bPONT\b|DIFF[EÉ]RENTIEL|CONVERTISSEUR/, 'Boîte et transmission'],
+    [/JANTE|PNEU|\bROUE\b/, 'Roues'], [/MODULE|CALCULATEUR|BO[IÎ]TIER|FAISCEAU|CAPTEUR|SONDE|COMMANDE|CONTACTEUR|BOUTON|INTERRUPTEUR|BATTERIE|ALTERNATEUR|D[EÉ]MARREUR|ACTIONNEUR/, 'Électricité, modules'],
+    [/MOTEUR|CULASSE|PISTON|BIELLE|VILEBREQUIN|TURBO|INJECTEUR|BOUGIE|COURROIE|DISTRIBUTION|CARTER|SOUPAPE|ARBRE [AÀ] CAME|ARRET D.HUILE|POMPE [AÀ] HUILE/, 'Moteur (sous le capot)'], [/HUILE|LIQUIDE|ADBLUE|FILTRE/, 'Entretien (huiles, filtres)']];
+  function sideOf(name) {
+    var n = ' ' + String(name || '').toUpperCase().replace(/[^A-ZÀ-Ü0-9]+/g, ' ') + ' ', f = '', s = '';
+    if (/ AVANT | AV | AVD | AVG /.test(n)) f = 'avant'; else if (/ ARRI[EÈ]RE | ARR | AR | ARD | ARG /.test(n)) f = 'arrière';
+    if (/ DROIT | DROITE | DROIE | DT | DR | AVD | ARD | (AV|AR|AVANT|ARRI[EÈ]RE) D /.test(n)) s = 'droit'; else if (/ GAUCHE | GCHE | GA | AVG | ARG | (AV|AR|AVANT|ARRI[EÈ]RE) G /.test(n)) s = 'gauche';
+    return [f, s].filter(Boolean).join(' ');
+  }
+  function placeOf(p) {
+    p = p || {}; if (String(p.place || '').trim()) return { t: String(p.place).trim(), src: 'fiche' };
+    var r = String(p.ref || '').toUpperCase().replace(/[^0-9A-Z]/g, ''), z = '', src = '', sd = sideOf(p.name);
+    if (/^\d{4}[0-9A-Z]{7}$/.test(r) && BMW_GRP[r.slice(0, 2)]) { z = BMW_GRP[r.slice(0, 2)]; src = 'groupe BMW ' + r.slice(0, 2); }
+    var nm = String(p.name || '').toUpperCase(), k = PLACE_KW.filter(function (x) { return x[0].test(nm); })[0];
+    if (k && (!z || ((/^Électricité \(faisceaux/.test(z) || /^Équipement de carrosserie/.test(z)) && !/^Électricité, modules/.test(k[1])))) { z = k[1]; src = 'nom'; }
+    if (!z) return { t: '', src: '' };
+    return { t: z + (sd ? ' · ' + sd : ''), src: src };
+  }
+  function placeHTML(p, small) { var a = A(), o = placeOf(p); return o.t ? '<div class="' + (small ? 'small ' : '') + 'muted">📍 Dans la voiture : <b>' + a.esc(o.t) + '</b>' + (o.src && o.src !== 'fiche' ? ' <span class="small">(d\'après ' + a.esc(o.src === 'nom' ? 'le nom' : 'la référence, ' + o.src) + ')</span>' : '') + '</div>' : ''; }
 
   /* ---------- Références (demande du propriétaire, 07/12/2026) ----------
      D'abord la vraie référence d'origine : scan du code-barres de l'étiquette, photo de l'étiquette lue par l'assistant (relais /wa/ref),
@@ -771,7 +809,7 @@
             '<button type="button" class="btn sm" id="vnCat" style="margin-top:8px">Lire la capture du catalogue</button><div class="small muted" id="vnCi"></div><div id="vnCL"></div></div>' +
           '<div class="card"><div class="card-h">Déjà utilisées <span class="muted small">' + U.length + '</span></div><div class="small muted">Pièces déjà vendues ou posées sur cette voiture et sur le même modèle.</div><div class="list">' +
             (U.length ? U.slice(0, 60).map(function (u) { var p = prods.filter(function (x) { return x.id === u.pid; })[0]; return '<div class="item" style="display:block"><b>' + esc(p ? p.name : u.name || '') + '</b>' + (p && p.ref ? ' <span class="small muted">Réf. ' + esc(p.ref) + '</span>' : '') +
-              '<div class="small muted">' + (u.car ? 'Cette voiture : ' + u.car + ' fois' : '') + (u.car && u.mod ? ' · ' : '') + (u.mod ? 'Même modèle : ' + u.mod + ' fois' : '') + '</div>' + (p ? stockLine(p) : '') + '</div>'; }).join('') : '<div class="empty">Rien encore : le logiciel apprend à chaque vente et réparation de cette voiture ou de ce modèle.</div>') + '</div></div>';
+              (p ? placeHTML(p, true) : '') + '<div class="small muted">' + (u.car ? 'Cette voiture : ' + u.car + ' fois' : '') + (u.car && u.mod ? ' · ' : '') + (u.mod ? 'Même modèle : ' + u.mod + ' fois' : '') + '</div>' + (p ? stockLine(p) : '') + '</div>'; }).join('') : '<div class="empty">Rien encore : le logiciel apprend à chaque vente et réparation de cette voiture ou de ce modèle.</div>') + '</div></div>';
         var cpv = function () { try { navigator.clipboard.writeText(full); a.toast('VIN copié : ' + full); } catch (e) {} };
         [].forEach.call($('vnR').querySelectorAll('[data-z]'), function (b) { b.onclick = function () { cpv(); $('vnZ').hidden = false; $('vnZf').src = b.dataset.z === 'vin' ? 'https://7zap.com/en/vin-decoder/bmw/' : 'https://7zap.com/en/catalog/cars/bmw/'; try { $('vnZ').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }; });
         $('vnCp').onclick = cpv; $('vnZx').onclick = function () { $('vnZ').hidden = true; $('vnZf').src = 'about:blank'; };
@@ -788,9 +826,9 @@
       var L = (cat && cat.lignes) || []; if (!L.length) { ci('Aucune pièce lue : la capture doit montrer la liste des pièces avec leurs références.'); $('vnCL').innerHTML = ''; return; }
       ci((cat.groupe ? cat.groupe + ' · ' : '') + L.length + ' pièce(s) lue(s)' + (cat.sur === false ? ' · lecture pas sûre : comparez avec la capture' : '') + '.');
       $('vnCL').innerHTML = '<div class="list">' + L.map(function (l, i) { var hit = findRef(l.reference), r = norm(l.reference);
-        return '<div class="item" style="display:block"><b>' + (l.pos ? esc(l.pos) + '. ' : '') + esc(l.nom || '') + '</b> <span class="small muted">Réf. ' + esc(r.replace(/^(\d{2})(\d{2})(\d)(\w{3})(\w{3})$/, '$1 $2 $3 $4 $5')) + (l.qte ? ' · qté ' + esc(l.qte) : '') + (l.note ? ' · ' + esc(l.note) : '') + '</span>' +
+        return '<div class="item" style="display:block"><b>' + (l.pos ? esc(l.pos) + '. ' : '') + esc(l.nom || '') + '</b> <span class="small muted">Réf. ' + esc(r.replace(/^(\d{2})(\d{2})(\d)(\w{3})(\w{3})$/, '$1 $2 $3 $4 $5')) + (l.qte ? ' · qté ' + esc(l.qte) : '') + (l.note ? ' · ' + esc(l.note) : '') + '</span>' + (l.place || cat.groupe ? '<div class="small muted">📍 Dans la voiture : <b>' + esc(l.place || cat.groupe) + '</b></div>' : '') +
           (hit.length ? hit.map(function (p) { return '<div>' + esc(p.name) + ' · ' + stockLine(p) + '</div>'; }).join('') : '<div class="small">Pas dans notre stock. ' + (a.S.owner && !a.S.ro ? '<button type="button" class="btn ghost sm" data-np="' + i + '">+ Nouveau produit</button>' : '') + '</div>') + '</div>'; }).join('') + '</div>';
-      [].forEach.call($('vnCL').querySelectorAll('[data-np]'), function (b) { b.onclick = function () { var l = L[+b.dataset.np]; editSheet(null, { name: String(l.nom || '').toUpperCase(), ref: norm(l.reference) }); }; });
+      [].forEach.call($('vnCL').querySelectorAll('[data-np]'), function (b) { b.onclick = function () { var l = L[+b.dataset.np]; editSheet(null, { name: String(l.nom || '').toUpperCase(), ref: norm(l.reference), place: l.place || cat.groupe || '' }); }; });
     };
     $('vnGo').onclick = show;
     $('vnQ').onkeydown = function (e) { if (e.key === 'Enter') show(); };
