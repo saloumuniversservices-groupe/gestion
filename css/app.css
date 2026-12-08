@@ -2262,7 +2262,7 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 @media (max-width:600px){.row:has(>.search){flex-wrap:wrap}.row>.search{flex:1 1 100%}}
 
 /* Nouvelle vente : produits en liste (v643, demande du propriétaire : horizontal, avec les détails, beaucoup de pièces à la fois) */
-#cTiles.as-list{grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:6px}
+#cTiles.as-list,.sheet.pos-sheet #cTiles.as-list{grid-template-columns:minmax(0,1fr);gap:5px}
 #cTiles.as-list .tile.pl{display:flex;flex-direction:row;align-items:center;min-height:0;padding:7px 10px;gap:10px}
 #cTiles.as-list .tile.pl .tile-add{position:static;flex:none;width:32px;height:32px}
 .pl-m{flex:1;min-width:0}
@@ -2272,4 +2272,4 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .pl-out{color:var(--rouge)}
 .pl-add-ph{width:32px;flex:none}
 .pos-vue .chip{padding:4px 12px}
-@media (max-width:600px){#cTiles.as-list{grid-template-columns:minmax(0,1fr)}}
+@media (min-width:700px){#cTiles.as-list .pl-m{display:flex;align-items:center;gap:14px}#cTiles.as-list .pl-n{flex:0 1 46%}#cTiles.as-list .pl-d{flex:1;-webkit-line-clamp:1}}
