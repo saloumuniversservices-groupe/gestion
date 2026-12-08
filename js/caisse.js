@@ -111,6 +111,14 @@
     document.getElementById('cSite').onclick = function (e) { var b = e.target.closest('[data-site]'); if (!b) return; curSite = b.dataset.site; steps(); drawTiles(); drawCart(); slotSave(); };
     /* Affichage en liste (demande du propriétaire, 08/12/2026 : « afficher horizontalement, avec les détails, pour voir beaucoup de pièces à la fois ») :
        une ligne par produit (photo, nom, référence, place dans la voiture, stock, prix, +). « Cases » garde l'affichage d'avant. Le choix reste sur l'appareil. */
+    /* Toutes les informations utiles à la vente, en entier (demande du propriétaire, 08/12/2026), jamais le prix d'achat ni le prix en gros (privés). */
+    var plInfo = function (p, pl) {
+      var c = window.SU_COND || {};
+      return [p.ref ? '<span>Réf. <b>' + esc(p.ref) + '</b></span>' : '<span class="muted">Sans référence</span>', pl ? '<span>📍 ' + esc(pl) + '</span>' : '',
+        p.barcode && p.barcode !== p.ref ? '<span>Code-barres ' + esc(p.barcode) + '</span>' : '', p.cond && c[p.cond] ? '<span>' + esc(c[p.cond]) + '</span>' : '',
+        p.partBrand ? '<span>Marque ' + esc(p.partBrand) + '</span>' : '', (p.models || []).length ? '<span>Pour : ' + esc(p.models.join(', ')) + '</span>' : '',
+        p.warranty ? '<span>🛡 Garantie ' + esc(p.warranty) + '</span>' : ''].filter(Boolean).join('');
+    };
     var vue = 'l'; try { vue = localStorage.getItem('su_caisse_vue') || 'l'; } catch (e) {}
     var drawTiles = function () {
       var el = document.getElementById('cTiles'); if (!el) return;
@@ -128,8 +136,8 @@
       el.innerHTML = l.length ? l.slice(0, 120).map(function (p) {
         var qty = S().qtyAt(p, site()), out = !p.own && qty !== null && qty <= 0; /* notre production : jamais « épuisé », on cueille selon la vente */
         if (lst) { var pl = S().placeTxt ? S().placeTxt(p) : ''; return '<div class="tile card pl' + (out ? ' out' : '') + '" role="button" tabindex="0" data-id="' + esc(p.id) + '" aria-label="Voir ' + esc(p.name) + '">' + S().thumb(p, 38) +
-          '<div class="pl-m"><div class="pl-n">' + esc(p.name) + '</div><div class="pl-d">' + [p.ref ? 'Réf. ' + esc(p.ref) : '', pl ? '📍 ' + esc(pl) : ''].filter(Boolean).join(' · ') + '</div></div>' +
-          '<div class="pl-p"><b>' + a.fmt(priceOf(p)) + ' F</b><span class="small' + (out ? ' pl-out' : ' muted') + '">' + (qty === null ? '' : out ? 'rupture' : 'stock ' + a.fmt(qty)) + '</span></div>' +
+          '<div class="pl-m"><div class="pl-n">' + esc(p.name) + '</div><div class="pl-d">' + plInfo(p, pl) + '</div></div>' +
+          '<div class="pl-p">' + (p.promo > 0 && p.promo < p.price ? '<s class="small muted">' + a.fmt(p.price) + ' F</s>' : '') + '<b>' + a.fmt(priceOf(p)) + ' F</b><span class="small' + (out ? ' pl-out' : ' muted') + '">' + (qty === null ? '' : out ? 'rupture' : 'stock ' + a.fmt(qty)) + '</span></div>' +
           (out ? '<span class="pl-add-ph"></span>' : '<button type="button" class="tile-add" data-add="' + esc(p.id) + '" aria-label="Ajouter ' + esc(p.name) + ' au panier" title="Ajouter au panier">+</button>') + '</div>'; }
         return '<div class="tile card' + (out ? ' out' : '') + '" role="button" tabindex="0" data-id="' + esc(p.id) + '" aria-label="Voir ' + esc(p.name) + '">' + S().thumb(p, 40) + (out ? '' : '<button type="button" class="tile-add" data-add="' + esc(p.id) + '" aria-label="Ajouter ' + esc(p.name) + ' au panier" title="Ajouter au panier">+</button>') + '<span class="tn">' + esc(p.name) + '</span><span class="tp"><b>' + a.fmt(priceOf(p)) + ' F</b><span class="muted small">' + (qty === null ? '' : out ? 'rupture' : a.fmt(qty)) + '</span></span></div>';
       }).join('') : '<div class="empty">' + (products.length ? 'Aucun produit.' : 'Aucun produit dans le stock. Ajoutez-les d\'abord dans Produits.') + '</div>';
