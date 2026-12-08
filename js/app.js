@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '667'; window.SU_V = APP_V;
+  var APP_V = '668'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -302,6 +302,8 @@
     if (list.indexOf(S.staff.role) >= 0) return true;
     return S.staff.role === 'direction' && (S.staff.perms || []).some(function (p) { return list.indexOf(p) >= 0; });
   }
+  /* Responsable agro (rôle « agro ») : il voit tout l'agro et rien d'autre (demande du propriétaire, 08/12/2026). */
+  function agroOnly() { return !S.owner && !!S.staff && S.staff.role === 'agro'; }
   function hasPerm(p) { return S.owner || (S.staff && S.staff.role === 'direction' && (S.staff.perms || []).indexOf(p) >= 0); }
   function roleLabel() { if (S.staff && S.staff.title && !OWNERS[S.email]) return S.staff.title; return S.owner ? (OWNERS[S.email] ? OWNERS[S.email].title : 'Chef d\'entreprise') : (ROLES[S.staff && S.staff.role] || {}).label || ''; }
   function clearSubs() { S.unsub.forEach(function (u) { try { u(); } catch (e) {} }); S.unsub = []; }
@@ -413,7 +415,7 @@
   var MENU_ROLES = {
     /* Chacun ne voit que son travail (voir aussi les règles de la base, qui bloquent la même chose). */
     caisse: ['vendeur', 'agro', 'comptable'], commandes: ['agro', 'comptable'], livraisons: ['livreur'], clients: ['comptable'],
-    stock: ['magasinier', 'agro', 'comptable'], entrepots: ['magasinier', 'agro', 'comptable', 'vendeur'], rayons: ['magasinier', 'agro', 'comptable', 'vendeur'], achats: ['comptable'], depenses: ['comptable'],
+    stock: ['magasinier', 'agro', 'comptable'], entrepots: ['magasinier', 'comptable', 'vendeur'], rayons: ['magasinier', 'comptable', 'vendeur'], agro: ['agro', 'comptable'], achats: ['comptable'], depenses: ['comptable'],
     atelier: ['atelier', 'ouvrier', 'comptable'], revente: ['atelier', 'comptable'], patrimoine: ['patron'], achatsent: ['comptable'], compta: ['comptable'], ancien: ['chiffres'], ventes: ['chiffres'], ajustements: ['chiffres'], devis: ['comptable'], caisses: ['comptable'], tva: ['comptable'], rapports: ['comptable'],
     alertes: ['magasinier', 'atelier', 'comptable', 'agro'], production: ['agro', 'comptable'], prix: ['comptable'], vin: ['atelier', 'magasinier', 'vendeur', 'comptable'], documents: ['comptable', 'atelier']
   };
@@ -424,6 +426,8 @@
     var ouv = S.staff && S.staff.role === 'ouvrier' && !S.manager;
     /* Rangement général : chaque chose à une seule place, dans l'ordre du travail de la journée. */
     if (ok('alertes')) m.push({ label: 'Alertes', href: 'alertes', ico: I.bell });
+    /* Saloum Agro : comptes, ventes, dépenses et versements de l'agro sur une page (demande du propriétaire, 08/12/2026). */
+    if (ok('agro')) m.push({ label: 'Saloum Agro', href: 'agro', ico: I.leaf });
     grp('ventes', 'Ventes', I.cart, [
       { label: 'Nouvelle vente', href: 'caisse', show: ok('caisse') },
       { label: 'Ventes du jour', href: 'caisse/jour', show: ok('caisse') },
@@ -563,7 +567,7 @@
     });
   }
 
-  var TITLES = { vin: 'Pièce par le VIN', partage: 'Photo reçue', prix: 'Prix et références', production: 'Notre production', suivi: 'Suivi des employés', prets: 'Emprunts et prêts', documents: 'Documents', livraisons: 'Livraisons', notes: 'Notes', accueil: 'Accueil', stock: 'Produits', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
+  var TITLES = { agro: 'Saloum Agro', vin: 'Pièce par le VIN', partage: 'Photo reçue', prix: 'Prix et références', production: 'Notre production', suivi: 'Suivi des employés', prets: 'Emprunts et prêts', documents: 'Documents', livraisons: 'Livraisons', notes: 'Notes', accueil: 'Accueil', stock: 'Produits', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
   /* Réglages de Mandiaye (Paramètres) : entreprise, paiements, boutique. Lus au démarrage et tenus à jour. */
   window.SU_SHOP = window.SU_SHOP || {}; window.SU_OPTS = window.SU_OPTS || {};
   function watchSettings() {
@@ -1190,7 +1194,7 @@
     var setT = function (k, v) { if (v) T[k] = v; else delete T[k]; drawTodo(); };
     var subs = [];
     var dk = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date());
-    if (can(['agro'])) subs.push(db.collection('orders').where('status', '==', 'nouvelle').onSnapshot(function (q) { setT('cmd', q.size ? { c: 'warn', i: I.truck, t: q.size + ' commande' + (q.size > 1 ? 's' : '') + ' du site à confirmer', s: 'Appeler le client puis confirmer', h: '#/commandes' } : null); }, function () {}));
+    if (can(['agro'])) subs.push(db.collection('orders').where('status', '==', 'nouvelle').onSnapshot(function (q0) { var q = { size: 0 }; q0.forEach(function (d) { if (!agroOnly() || SU_IS_AGRO(d.data().cat)) q.size++; }); setT('cmd', q.size ? { c: 'warn', i: I.truck, t: q.size + ' commande' + (q.size > 1 ? 's' : '') + ' du site à confirmer', s: 'Appeler le client puis confirmer', h: '#/commandes' } : null); }, function () {}));
     if (!S.owner && S.staff && S.staff.role === 'livreur') subs.push(db.collection('deliveries').where('driver', '==', S.email).onSnapshot(function (q) { var n = 0; q.forEach(function (d) { var s = d.data().status; if (s === 'confiee' || s === 'enroute' || s === 'probleme') n++; }); setT('liv', n ? { c: 'warn', i: I.truck, t: n + ' mission' + (n > 1 ? 's' : '') + ' à faire', s: 'Ouvrir « Mes livraisons » puis « Je pars »', h: '#/livraisons' } : null); }, function () {}));
     if (can(['atelier'])) {
       subs.push(db.collection('appointments').where('date', '==', dk).onSnapshot(function (q) { var n = 0; q.forEach(function (d) { if (d.data().status === 'prevu') n++; }); setT('rdv', n ? { c: 'info', i: I.cal, t: n + ' rendez-vous à l\'atelier aujourd\'hui', s: '', h: '#/atelier/rdv' } : null); }, function () {}));
@@ -1981,7 +1985,7 @@
   }
   function mpBad(L) { var b = (L || []).filter(function (l) { return l.m === 'echange' && !l.ok; })[0]; (L || []).forEach(function (l) { delete l.ok; }); return b ? 'Échange : écrivez quel ' + (b.d.split(' :')[0] === 'Terrain' ? 'terrain' : 'bien') + ' le client donne (marque et plaque, lieu du terrain…)' : ''; }
   window.SU = {
-    warBtn: warBtn, warSheet: warSheet, warSub: warSub, multiPay: multiPay, vinClean: vinClean, vinBad: vinBad, vinType: vinType, cgPhoto: cgPhoto, cgBlob: cgBlob, cgWa: cgWa, cgWaOk: cgWaOk, cgFill: cgFill, cgWire: cgWire, payTxt: payTxt, mpBad: mpBad, dupWarn: dupWarn, dupGate: dupGate, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
+    agroOnly: agroOnly, warBtn: warBtn, warSheet: warSheet, warSub: warSub, multiPay: multiPay, vinClean: vinClean, vinBad: vinBad, vinType: vinType, cgPhoto: cgPhoto, cgBlob: cgBlob, cgWa: cgWa, cgWaOk: cgWaOk, cgFill: cgFill, cgWire: cgWire, payTxt: payTxt, mpBad: mpBad, dupWarn: dupWarn, dupGate: dupGate, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
     canContact: canContact, notifyClient: notifyClient, sortBar: sortBar, sortList: sortList, sortMode: sortMode, used: used, applyContact: applyContact,
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, qty: qtyF, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
     toast: toast, log: log, sheet: sheet, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,

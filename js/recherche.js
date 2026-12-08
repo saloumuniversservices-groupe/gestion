@@ -84,7 +84,7 @@
     /* Clients et véhicules : la même lecture que les pages Clients et Atelier (une seule fois, puis seulement les changements). */
     if (ok('c') || ok('f')) keep('c', function () { return a.live('clients'); }, function (l) { var C = window.SU_CLIENTS || {}; D.craw = l; D.c = l.filter(function (c) { return !c.mergedInto && !c.team; }).map(function (c) { c.name = C.personOf ? C.personOf(c) || c.name : c.name; return c; }); });
     if (ok('v')) keep('v', function () { return a.live('vehicles'); }, function (l) { D.v = l.filter(function (v) { return !v.off; }); }); /* un véhicule désactivé ne se cherche plus */
-    if (ok('p') && window.SU_DATA) keep('p', function () { return window.SU_DATA.products; }, function (l) { D.p = l.filter(function (p) { return !p.hasVariants; }); });
+    if (ok('p') && window.SU_DATA) keep('p', function () { return window.SU_DATA.products; }, function (l) { D.p = l.filter(function (p) { return !p.hasVariants && !(A().agroOnly && A().agroOnly() && !SU_IS_AGRO(p.cat)); }); /* responsable agro : seulement les produits agro */ });
     if (ok('d')) keep('d', function () { return a.live('quotes'); }, function (l) { D.q = l; });
     if (ok('s')) keep('s', function () { return a.live('suppliers'); }, function (l) { D.s = l; });
     if (a.can(GARAGE)) keep('m', function () { return a.live('mechanics'); }, function (l) { D.m = l; });

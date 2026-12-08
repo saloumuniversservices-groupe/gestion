@@ -530,7 +530,7 @@
     draw();
     var db = a.db, dk = key(new Date()), tm = function (x) { return ms(x.doneAt) || ms(x.updatedAt) || ms(x.createdAt) || ms(x.at); };
     var get = function (k, q, mk) { q.get().then(function (r) { var L = []; r.forEach(function (d) { var x = d.data(), it = mk(x, d.id); if (it) { it.k = k; it.t = tm(x); L.push(it); } }); IT[k] = L; draw(); }, function () {}); };
-    if (S.owner || can(['agro', 'comptable'])) get('cmd', db.collection('orders').where('status', '==', 'nouvelle'), function (x, id) { return { title: (x.no || 'Commande') + (x.name ? ' · ' + x.name : ''), sub: x.total ? a.fmt(x.total) + ' F' : '', href: '#/commandes/' + encodeURIComponent(id) }; });
+    if (S.owner || can(['agro', 'comptable'])) get('cmd', db.collection('orders').where('status', '==', 'nouvelle'), function (x, id) { if (a.agroOnly && a.agroOnly() && !SU_IS_AGRO(x.cat)) return null; return { title: (x.no || 'Commande') + (x.name ? ' · ' + x.name : ''), sub: x.total ? a.fmt(x.total) + ' F' : '', href: '#/commandes/' + encodeURIComponent(id) }; });
     if (S.owner || can(['atelier', 'comptable'])) get('rep', db.collection('repairs').where('status', '==', 'terminee'), function (x, id) { return { title: [x.plate, x.brand, x.model].filter(Boolean).join(' ') || 'Véhicule', sub: x.clientName || (x.client && x.client.name) || '', href: '#/atelier/' + encodeURIComponent(id) }; });
     if (a.OWNERS && a.OWNERS[S.email] && window.SU_ECH) window.SU_ECH.alert().then(function (L) { IT.ech = L; draw(); });
     if ((S.manager || can(['comptable'])) && window.SU_TVA) window.SU_TVA.alert().then(function (x) { IT.tva = x ? [x] : []; draw(); });

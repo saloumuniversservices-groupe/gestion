@@ -4091,7 +4091,7 @@ async function teamDo(env, C, who, P, phoneId) {
   } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel (Échanges).'; }
 }
 /* Ses droits, lus sur sa fiche staff (rôle et cases cochées par le gérant), exactement comme dans le logiciel. null : pas de compte actif. */
-const TEAM_FULL = ['221777281699', '221775929199', '221775374030']; /* Cheikh, El Hadji, Abdoulaye : numéros WhatsApp de leur fiche équipe */
+const TEAM_FULL = ['221777281699', '221775374030']; /* Cheikh, Abdoulaye : numéros WhatsApp de leur fiche équipe. El Hadji (221775929199) retiré le 08/12/2026 (demande du propriétaire : il ne voit que l'agro) : il garde ses outils agro. */
 async function teamWho(env, TM) {
   const tok = await saToken(env), st = TM.staff ? await fsGet('staff/' + encodeURIComponent(TM.staff), tok).catch(() => null) : null;
   if (!st || fsVal(st.active) === false) return null;
