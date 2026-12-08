@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '661'; window.SU_V = APP_V;
+  var APP_V = '662'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1772,8 +1772,13 @@
   /* gal : choisir une photo déjà prise (galerie du téléphone, fichier de l'ordinateur) au lieu d'ouvrir l'appareil photo (demande du propriétaire, 08/12/2026) */
   function cgPhoto(info, done, gal) {
     var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; if (!gal) inp.setAttribute('capture', 'environment');
-    inp.onchange = function () {
-      var f = inp.files && inp.files[0]; if (!f) return; if (info) info('Lecture de la photo…');
+    inp.onchange = function () { var f = inp.files && inp.files[0]; if (f) cgBlob(f, info, done); };
+    inp.click();
+  }
+  /* Lit une photo (fichier ou photo reçue sur WhatsApp) : réduite à 1800 px, envoyée au relais /wa/cg qui rend ce qu'il a lu. */
+  function cgBlob(f, info, done) {
+    if (info) info('Lecture de la photo…');
+    {
       var img = new Image(), url = URL.createObjectURL(f);
       img.onload = function () {
         var m = 1800, k = Math.min(1, m / Math.max(img.width, img.height)), c = document.createElement('canvas');
@@ -1783,8 +1788,35 @@
       };
       img.onerror = function () { URL.revokeObjectURL(url); if (info) info('Photo illisible.'); done(null); };
       img.src = url;
-    };
-    inp.click();
+    }
+  }
+  /* « Photo reçue sur WhatsApp » (demande du propriétaire, 08/12/2026 : « pour ne pas télécharger toutes les photos des clients sur notre téléphone ») :
+     les photos reçues sur le WhatsApp de l'entreprise (Messages, /wa/log), les plus récentes d'abord, chargées par le relais (/wa/media/…) ;
+     on touche la bonne et elle est lue comme une photo prise. Seulement pour ceux qui voient Messages (SU_WAMSG.allowed()). */
+  function cgWaOk() { return !!(window.SU_WAMSG && window.SU_WAMSG.allowed && window.SU_WAMSG.allowed() && window.SU_CLIENTS); }
+  function cgWa(info, done) {
+    if (!cgWaOk()) { toast('Seules les personnes qui voient Messages peuvent prendre une photo reçue sur WhatsApp.'); return; }
+    var C = window.SU_CLIENTS, cache = {};
+    sheet('<h2>Photo reçue sur WhatsApp</h2><div class="muted small">Les photos que les clients ont envoyées au WhatsApp de l\'entreprise, les plus récentes d\'abord. Touchez la carte grise ou le VIN.</div><input class="input" id="cwQ" style="margin-top:8px" placeholder="Chercher un nom ou un numéro…" autocomplete="off"><div id="cwL" class="list" style="margin-top:8px"><div class="empty">Chargement…</div></div>', function (el, close) {
+      var L = [], N = 30, Q = '';
+      var get = function (m) { return cache[m] || (cache[m] = C.waRaw('/wa/media/' + encodeURIComponent(m)).then(function (r) { if (!r.ok) throw r; return r.blob(); })); };
+      var draw = function () {
+        var q = Q.toLowerCase().replace(/\s/g, ''), R = L.filter(function (x) { return !q || (x.name + x.key).toLowerCase().replace(/\s/g, '').indexOf(q) >= 0; });
+        el.querySelector('#cwL').innerHTML = (R.length ? R.slice(0, N).map(function (x, i) { return '<button type="button" class="item cw-it" data-i="' + L.indexOf(x) + '" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left"><span class="cw-th" data-m="' + esc(x.media) + '" style="width:64px;height:64px;flex:0 0 64px;border-radius:10px;background:#eef3ea center/cover no-repeat"></span><span><b>' + esc(x.name || C.prettyPhone(x.key)) + '</b><br><span class="small muted">' + esc(x.name ? C.prettyPhone(x.key) + ' · ' : '') + esc(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(x.t))) + '</span></span></button>'; }).join('') : '<div class="empty">Aucune photo reçue' + (q ? ' pour cette recherche' : '') + '.</div>') +
+          (R.length > N ? '<button type="button" class="btn ghost sm" id="moreBtn" style="margin-top:8px">Afficher plus (' + (R.length - N) + ')</button>' : '');
+        var mb = el.querySelector('#moreBtn'); if (mb) mb.onclick = function () { N += 30; draw(); };
+        /* les petites photos se chargent trois par trois */
+        var th = [].slice.call(el.querySelectorAll('.cw-th')), k = 0, next = function () { var t = th[k++]; if (!t) return; get(t.dataset.m).then(function (b) { t.style.backgroundImage = 'url(' + URL.createObjectURL(b) + ')'; }, function () { t.textContent = '—'; }).then(next, next); };
+        next(); next(); next();
+        [].forEach.call(el.querySelectorAll('.cw-it'), function (b) { b.onclick = function () { var x = L[+b.dataset.i]; b.disabled = true; get(x.media).then(function (bl) { close(); cgBlob(bl, info, done); }, function () { b.disabled = false; toast('Cette photo n\'est plus disponible.'); }); }; });
+      };
+      var tq; el.querySelector('#cwQ').oninput = function () { clearTimeout(tq); var v = this.value; tq = setTimeout(function () { Q = v.trim(); N = 30; draw(); }, 170); };
+      C.waCall('/wa/log').then(function (r) {
+        var D = window.SU_WAMSG.sort(r.items || []);
+        (D.chats || []).forEach(function (c) { (c.lines || []).forEach(function (l) { if (!l.me && l.type === 'image' && l.media) L.push({ key: c.key, name: c.name || '', media: l.media, t: l.t || 0 }); }); });
+        L.sort(function (x, y) { return y.t - x.t; }); draw();
+      }, function () { el.querySelector('#cwL').innerHTML = '<div class="empty">Les messages n\'ont pas pu être chargés. Réessayez.</div>'; });
+    });
   }
   /* Remplit une fiche avec ce qui est lu. m = { plate, brand, model, year, vin, fuel, engine, last, first } : les cases de la fiche (éléments).
      La plaque déjà écrite n'est jamais remplacée : si elle diffère, on le dit. Rend le texte à montrer sous la touche. */
@@ -1807,6 +1839,8 @@
     btn.onclick = function () { go(false); };
     /* à côté : « Choisir une photo (galerie) », pour une photo déjà prise ou un fichier de l'ordinateur */
     if (!btn.getAttribute('data-cgg') && btn.parentNode) { btn.setAttribute('data-cgg', '1'); var g = document.createElement('button'); g.type = 'button'; g.className = btn.className; g.textContent = 'Choisir une photo (galerie)'; g.onclick = function () { go(true); }; btn.parentNode.insertBefore(g, btn.nextSibling); }
+    /* et « Photo reçue sur WhatsApp » : sans l'enregistrer sur le téléphone */
+    if (!btn.getAttribute('data-cgw') && btn.parentNode && cgWaOk()) { btn.setAttribute('data-cgw', '1'); var w = document.createElement('button'); w.type = 'button'; w.className = btn.className; w.textContent = 'Photo reçue sur WhatsApp'; w.onclick = function () { cgWa(info, function (r) { info(cgFill(r, typeof m === 'function' ? m() : m)); }); }; var g0 = btn.nextSibling; btn.parentNode.insertBefore(w, g0 ? g0.nextSibling : null); }
   }
   function multiPay(box, total, modes, start) {
     modes = modes || MP_MODES; var keys = Object.keys(modes), T = total;
@@ -1931,7 +1965,7 @@
   }
   function mpBad(L) { var b = (L || []).filter(function (l) { return l.m === 'echange' && !l.ok; })[0]; (L || []).forEach(function (l) { delete l.ok; }); return b ? 'Échange : écrivez quel ' + (b.d.split(' :')[0] === 'Terrain' ? 'terrain' : 'bien') + ' le client donne (marque et plaque, lieu du terrain…)' : ''; }
   window.SU = {
-    warBtn: warBtn, warSheet: warSheet, warSub: warSub, multiPay: multiPay, vinClean: vinClean, vinBad: vinBad, vinType: vinType, cgPhoto: cgPhoto, cgFill: cgFill, cgWire: cgWire, payTxt: payTxt, mpBad: mpBad, dupWarn: dupWarn, dupGate: dupGate, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
+    warBtn: warBtn, warSheet: warSheet, warSub: warSub, multiPay: multiPay, vinClean: vinClean, vinBad: vinBad, vinType: vinType, cgPhoto: cgPhoto, cgWa: cgWa, cgWaOk: cgWaOk, cgFill: cgFill, cgWire: cgWire, payTxt: payTxt, mpBad: mpBad, dupWarn: dupWarn, dupGate: dupGate, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
     canContact: canContact, notifyClient: notifyClient, sortBar: sortBar, sortList: sortList, sortMode: sortMode, used: used, applyContact: applyContact,
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, qty: qtyF, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
     toast: toast, log: log, sheet: sheet, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
