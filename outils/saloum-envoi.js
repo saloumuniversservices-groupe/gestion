@@ -35,7 +35,7 @@ async function allowed(email, tok, path) {
   email = email.toLowerCase();
   if (OWNERS.includes(email)) return true;
   // Photos des pièces de l'atelier : aussi le chef d'atelier, les ouvriers et le comptable.
-  const roles = /^photos\/rep-/.test(path || '') ? ROLES.concat(['atelier', 'ouvrier', 'comptable']) : ROLES;
+  const roles = /^photos\/rep-/.test(path || '') ? ROLES.concat(['atelier', 'ouvrier', 'comptable']) : /^photos\/p-/.test(path || '') ? ROLES.concat(['magasinier', 'direction', 'comptable']) : ROLES; /* photos des fiches produit (demande du propriétaire, 08/12/2026) */
   const r = await fetch('https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/staff/' + encodeURIComponent(email), { headers: { Authorization: 'Bearer ' + tok } });
   if (!r.ok) return false;
   const f = (await r.json()).fields || {};
@@ -2811,7 +2811,7 @@ async function placesGuess(env, items, web) {
     return pick(r && r.j);
   } catch (e) { return null; }
 }
-/* Toutes les 5 minutes, l'assistant précise la place de quelques pièces (8), en cherchant chez BMW : d'abord celles sans place écrite,
+/* Toutes les 5 minutes, l'assistant précise la place de quelques pièces (16), en cherchant chez BMW : d'abord celles sans place écrite,
    puis celles trouvées avant sans recherche. Une place écrite à la main (sans placeSrc) n'est jamais touchée ; une pièce sans réponse attend 7 jours. */
 async function placeTick(env) {
   if (!env.GCP_SA || !env.ANTHROPIC_KEY) return;
@@ -2820,9 +2820,12 @@ async function placeTick(env) {
   const agro = c => /^(agro|legumes|tilapia|fruits|poissons?)$/.test(String(c || ''));
   const todo = l.filter(p => !p.hasVariants && !p.mergedInto && !p.own && !agro(p.cat) && p.unit !== 'service' && String(p.name || '').trim().length >= 3 &&
       (!String(p.place || '').trim() || (p.placeSrc === 'auto' && !(+p.placeV >= 2))) && !(+p.placeTry > now - 7 * 864e5))
-    .sort((a, b) => (String(a.place || '') ? 1 : 0) - (String(b.place || '') ? 1 : 0)).slice(0, 8);
+    .sort((a, b) => (String(a.place || '') ? 1 : 0) - (String(b.place || '') ? 1 : 0)).slice(0, 16);
   if (!todo.length) return;
-  const L = await placesGuess(env, todo.map((p, i) => ({ i, n: String(p.name).slice(0, 120), r: String(p.ref || '').slice(0, 40) })), true) || [];
+  /* 16 pièces à chaque fois, en deux paquets de 8 en même temps (demande du propriétaire, 08/12/2026 : plus vite). */
+  const it = todo.map((p, i) => ({ i, n: String(p.name).slice(0, 120), r: String(p.ref || '').slice(0, 40) }));
+  const parts = await Promise.all([it.slice(0, 8), it.slice(8)].filter(x => x.length).map(x => placesGuess(env, x, true).then(r => r || [], () => [])));
+  const L = [].concat(parts[0] || [], parts[1] || []); /* chaque pièce garde son numéro i (0 à 15) */
   const root = FS.replace('https://firestore.googleapis.com/v1/', ''), writes = [];
   todo.forEach((p, i) => {
     const x = L.find(y => y && +y.i === i), pl = x && String(x.place || '').trim().slice(0, 140);

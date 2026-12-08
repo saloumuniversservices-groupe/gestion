@@ -174,7 +174,6 @@
         '<div class="card kpi"><div class="t">En stock</div><div class="v ' + (l === 'ok' ? 'ok' : l === 'unknown' ? '' : 'warn') + '">' + (q === null ? '—' : a.fmt(q)) + '</div><div class="small muted">Seuil d\'alerte : ' + alertOf(p) + '</div></div>' +
         (p.barcode ? '<div class="card kpi"><div class="t">Code-barres</div><div class="v" style="font-size:16px">' + esc(p.barcode) + '</div></div>' : '') + '</div>' +
         (l === 'low' ? '<div class="note warn">Sous le seuil d\'alerte (' + alertOf(p) + '). Il faut en commander.</div>' : l === 'out' ? '<div class="note warn">En rupture : la boutique affiche « indisponible ».</div>' : l === 'unknown' ? '<div class="note">Ce produit n\'a pas encore été compté. Faites une « Entrée » ou « Corriger » pour enregistrer le stock réel.</div>' : '') +
-        '<div class="card"><div class="card-h">Vue 360° <span class="muted small">' + (p.spin ? (p.spin.rows > 1 ? 'tour et dessus' : 'un tour') + ' · visible sur la boutique' : 'pas encore filmée') + '</span>' + (canEdit(p.cat) ? '<button class="btn sm ' + (p.spin ? 'ghost' : '') + '" id="spBtn">' + (p.spin ? 'Refaire' : 'Filmer en 360°') + '</button>' : '') + '</div>' + (p.spin ? '<div id="spV" style="padding:12px"><div class="empty">Chargement…</div></div>' : '<div class="empty small">Filmez la pièce en tournant autour pendant 10 secondes : le logiciel fabrique la vue 360° tout seul.</div>') + '</div>' +
         '<div class="card"><div class="card-h">Stock par lieu</div><div class="list">' + sites.map(function (s) { var v = p.stock && typeof p.stock[s] === 'number' ? p.stock[s] : null; return '<div class="item"><span class="grow">' + esc(s) + '</span><b>' + (v === null ? '—' : a.fmt(v) + ' ' + esc(unitN(p, v))) + '</b></div>'; }).join('') + '</div></div>' +
         (canMove(p.cat) ? '<div class="grid3 btns"><button class="btn ghost" data-mv="entree">Entrée de stock</button><button class="btn ghost" data-mv="sortie">Sortie de stock</button><button class="btn ghost" data-mv="correction">Corriger</button></div>' + (SITES.length > 1 ? '<button class="btn ghost full" id="pXfer" style="margin-top:8px">⇄ Transférer vers un autre lieu</button>' : '') : '') +
         '<div class="card"><div class="card-h">Mouvements <span class="muted small">personne ne peut les effacer</span></div><div class="list" id="mvList">' +
@@ -189,9 +188,6 @@
       var eb = document.getElementById('edBtn'); if (eb) eb.onclick = function () { editSheet(p); };
       var gr = document.getElementById('pGenRef'); if (gr) gr.onclick = function () { refSheet(p); };
       var lb = document.getElementById('pLab'); if (lb) lb.onclick = function () { labelPrint(p, 1); };
-      var sp = document.getElementById('spBtn'); if (sp) sp.onclick = function () { spinSheet(p); };
-      var sv = document.getElementById('spV');
-      if (sv && window.SPIN && sv.dataset.v !== String(p.spin.v)) { sv.dataset.v = p.spin.v; SPIN.load(a.db, p.id).then(function (rows) { if (rows.length) SPIN.viewer(sv, rows, { alt: p.name, hint: 'Glissez pour tourner · double-touchez pour zoomer' }); else sv.innerHTML = '<div class="empty">Vue 360° introuvable.</div>'; }).catch(function () { sv.innerHTML = '<div class="empty">Lecture refusée.</div>'; }); }
       el.querySelectorAll('[data-mv]').forEach(function (b) { b.onclick = function () { moveSheet(p, b.dataset.mv); }; });
       var xf = el.querySelector('#pXfer'); if (xf) xf.onclick = function () { xferSheet(p); };
     };
@@ -401,55 +397,9 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); } };
+  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); } };
 
 
-  // ---------- Vue 360° : filmer la pièce, le logiciel fait le reste ----------
-  function spinSheet(p) {
-    var a = A(), esc = a.esc, rows = [null, null];
-    var pick = function (i) {
-      return '<div class="card" style="padding:12px"><b>' + (i ? 'Tour 2 : par-dessus (facultatif)' : 'Tour 1 : autour de la pièce') + '</b>' +
-        '<div class="small muted" style="margin:4px 0 8px">' + (i ? 'Tournez en tenant le téléphone plus haut, pour montrer le dessus.' : 'Posez la pièce sur une table claire et tournez autour d\'elle, doucement, pendant 10 secondes.') + '</div>' +
-        '<div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn' + (i ? ' ghost' : '') + '">Filmer<input type="file" accept="video/*" capture="environment" data-v="' + i + '" hidden></label><label class="btn ghost">Choisir une vidéo<input type="file" accept="video/*" data-v="' + i + '" hidden></label></div>' +
-        '<div class="small" id="spS' + i + '" style="margin-top:6px"></div></div>';
-    };
-    a.sheet('<h2>Vue 360° · ' + esc(p.name) + '</h2>' + pick(0) + pick(1) +
-      '<div id="spPrev"></div><button class="btn full" id="spGo" hidden>Enregistrer la vue 360°</button>' +
-      (p.spin ? '<button class="btn danger full" id="spDel">Retirer la vue 360°</button>' : ''),
-      function (el, close) {
-        var $ = function (id) { return el.querySelector('#' + id); };
-        var preview = function () {
-          var ok = rows.filter(Boolean);
-          $('spGo').hidden = !rows[0];
-          if (ok.length) { $('spPrev').innerHTML = '<div style="margin:6px 0 4px" class="small muted">Aperçu : glissez pour vérifier</div><div id="spPv"></div>'; SPIN.viewer($('spPv'), ok, { alt: p.name }); }
-        };
-        el.querySelectorAll('input[type=file]').forEach(function (inp) {
-          inp.onchange = function () {
-            var f = this.files[0], i = +this.dataset.v, st = $('spS' + i); if (!f) return;
-            st.textContent = 'Préparation des images…';
-            SPIN.framesFromVideo(f, function (k, n) { st.textContent = 'Préparation des images… ' + Math.round(k * 100 / n) + ' %'; }, true)
-              .then(function (fr) { rows[i] = fr; st.innerHTML = '✓ ' + fr.length + ' images prêtes'; preview(); })
-              .catch(function (e) { st.textContent = (e && e.message) || 'Vidéo illisible, réessayez'; });
-            this.value = '';
-          };
-        });
-        $('spGo').onclick = function () {
-          var b = this, ok = rows.filter(Boolean); b.disabled = true; b.textContent = 'Enregistrement…';
-          (SPIN.saveHQ ? SPIN.saveHQ(a.db, p.id, ok, a.S.email, function (k, n) { b.textContent = 'Envoi en haute qualité… ' + Math.round(k * 100 / n) + ' %'; })
-            .catch(function (e) { b.textContent = 'Enregistrement…'; a.toast('Haute qualité indisponible, enregistrement en qualité normale'); return SPIN.save(a.db, p.id, ok, a.S.email); }) : SPIN.save(a.db, p.id, ok, a.S.email)).then(function (info) {
-            return a.db.collection('products').doc(p.id).update({ spin: { n: info.n, rows: info.rows, v: info.v }, updatedAt: Date.now(), updatedBy: a.S.tag });
-          }).then(function () { a.log('stock', a.myName() + ' a ajouté la vue 360° de « ' + p.name + ' »'); close(); a.toast('Vue 360° enregistrée, visible sur la boutique'); })
-            .catch(function (e) { b.disabled = false; b.textContent = 'Enregistrer la vue 360°'; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
-        };
-        var d = $('spDel'); if (d) d.onclick = function () {
-          var b = this; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Confirmer : retirer la vue 360°'; return; }
-          b.disabled = true;
-          SPIN.remove(a.db, p.id).then(function () { return a.db.collection('products').doc(p.id).update({ spin: firebase.firestore.FieldValue.delete(), updatedAt: Date.now(), updatedBy: a.S.tag }); })
-            .then(function () { a.log('stock', a.myName() + ' a retiré la vue 360° de « ' + p.name + ' »'); close(); a.toast('Vue 360° retirée'); })
-            .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
-        };
-      });
-  }
   // ---------- Ajouter / modifier un produit ----------
   function editSheet(p, opt) {
     opt = opt || {};
@@ -498,7 +448,7 @@
         };
         drawPh();
         $('ePh').onclick = function (e) { var b = e.target.closest('[data-rm]'); if (b) { photos.splice(+b.dataset.rm, 1); drawPh(); } };
-        $('eFile').onchange = function () { [].slice.call(this.files, 0, Math.max(0, 4 - photos.length)).forEach(function (f) { shrink(f, function (d) { if (photos.length < 4) { photos.push(d); drawPh(); } }); }); this.value = ''; };
+        $('eFile').onchange = function () { [].slice.call(this.files, 0, Math.max(0, 4 - photos.length)).forEach(function (f) { shrink(f, function (d) { if (photos.length < 4) { photos.push(d); drawPh(); } }, 3840, 0.9); }); this.value = ''; }; /* photos en pleine qualité (jusqu'à 3840 px), gardées chez Cloudflare à l'enregistrement */
         $('eCat').onchange = function () { $('eAuto').hidden = this.value !== 'bmw'; };
         if ($('eScan')) $('eScan').onclick = function () { scan(function (c) { $('eBar').value = c; }); };
         var rInfo = function (t) { $('eRInfo').textContent = t || ''; };
@@ -524,7 +474,6 @@
             alertAt: Math.max(0, +$('eAlert').value || 0), desc: $('eDesc').value.trim(), visible: $('eVis').checked, photo: photos[0] || '', photos: photos, updatedAt: Date.now(), updatedBy: a.S.tag };
           if (own) { d.own = true; if (!SU_IS_AGRO(d.cat)) d.cat = 'agro'; }
           if (d.cat === 'bmw') { d.cond = $('eCond').value; d.warranty = $('eWar').value.trim(); d.partBrand = $('ePB').value.trim().slice(0, 40); d.models = $('eModels').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 40); }
-          if (JSON.stringify(d).length > 900000) return fail('Les photos sont trop lourdes : retirez-en une.');
           /* Pas de référence : le numéro d'origine écrit dans le nom, sinon une référence à nous (SA- pièces, AG- agro). */
           if (!d.ref) { var nr = refFromName(name); if (!nr || (cache.products || []).some(function (x) { return x.id !== p.id && x.ref === nr; })) nr = nextRef(SU_IS_AGRO(d.cat) || own); d.ref = nr; $('eRef').value = nr; }
           var dup = (cache.products || []).filter(function (x) { return x.id !== p.id && ((d.ref && x.ref === d.ref) || (d.barcode && x.barcode === d.barcode)); })[0];
@@ -538,7 +487,8 @@
           var ref = isNew ? a.db.collection('products').doc() : a.db.collection('products').doc(p.id);
           var q0 = isNew ? parseFloat(String($('eQty').value).replace(',', '.')) || 0 : 0, site = isNew ? ($('eSite') ? $('eSite').value : (SITES[0] || 'Principal')) : '';
           if (isNew) { d.stock = {}; d.stock[site] = 0; d.qty = 0; d.inStock = false; d.createdAt = Date.now(); d.createdBy = a.S.tag; }
-          var w = isNew ? ref.set(d) : ref.update(d);
+          if (d.photos.some(isData)) btn.textContent = 'Envoi des photos chez Cloudflare…';
+          var w = cloudPhotos(d.photos, ref.id).then(function (ph) { d.photos = ph; d.photo = ph[0] || ''; return isNew ? ref.set(d) : ref.update(d); });
           w.then(function () {
             var jobs = [];
             if (canCost() && ($('eCost') || $('eGros'))) { var pv = {}; if ($('eCost')) { var cost = +$('eCost').value || 0; if (cost !== (priv.cost || 0)) pv.cost = cost; } if ($('eGros') && gros !== (priv.gros || 0)) pv.gros = gros;
@@ -584,6 +534,42 @@
       SU_DATA.products.get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); if (x.hasVariants) return; x.id = d.id; l.push(x); }); cache.products = l; open(); }, open);
     };
     return b;
+  }
+  /* ---------- Photos des produits chez Cloudflare (demande du propriétaire, 08/12/2026 : « tout enregistrer à Cloudflare », photos nettes) ----------
+     Une photo prise ou choisie est gardée en pleine qualité (jusqu'à 3840 px, la qualité de l'appareil photo, sans rien inventer) dans R2
+     (relais PUT /o/photos/p-<produit>/…, publique sur medias.saloumuniversservices-groupe.com) ; la fiche du produit ne garde que l'adresse. */
+  var MEDIA = 'https://medias.saloumuniversservices-groupe.com/', RELAY_URL = 'https://saloum-envoi.mbow72816.workers.dev';
+  function isData(s) { return /^data:image\//.test(String(s || '')); }
+  function photoUp(src, pid) {
+    var path = 'photos/p-' + String(pid || 'x').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60) + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 7) + '.jpg';
+    return fetch(src).then(function (r) { return r.blob(); }).then(function (blob) {
+      return firebase.auth().currentUser.getIdToken().then(function (tok) { return fetch(RELAY_URL + '/o/' + path, { method: 'PUT', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'image/jpeg' }, body: blob }); });
+    }).then(function (r) { if (!r.ok) throw new Error('envoi ' + r.status); return MEDIA + path; });
+  }
+  function cloudPhotos(list, pid) { return Promise.all((list || []).map(function (s) { return isData(s) ? photoUp(s, pid) : s; })); }
+  /* Les photos déjà gardées dans la fiche (anciennes, en texte) passent chez Cloudflare, sans rien perdre. */
+  function photosToCloud(list, info) {
+    var a = A(), todo = (list || cache.products || []).filter(function (p) { return isData(p.photo) || (p.photos || []).some(isData); }), k = 0, ok = 0;
+    var next = function () {
+      if (k >= todo.length) return Promise.resolve(ok);
+      var p = todo[k++]; if (info) info('Photos chez Cloudflare… ' + k + ' / ' + todo.length);
+      var ph = (p.photos && p.photos.length ? p.photos : (p.photo ? [p.photo] : []));
+      return cloudPhotos(ph, p.id).then(function (L) { return a.db.collection('products').doc(p.id).update({ photos: L, photo: L[0] || '', updatedAt: Date.now(), updatedBy: a.S.tag }).then(function () { ok++; }); }).then(next, next);
+    };
+    return next().then(function (n) { if (n) a.log('stock', a.myName() + ' : ' + n + ' fiche(s) produit ont leurs photos chez Cloudflare'); return n; });
+  }
+  /* Photographier une pièce depuis une liste (touche 📷) : l'appareil photo s'ouvre, la photo part chez Cloudflare et devient la 1re photo de la fiche. */
+  function shoot(p, done) {
+    var a = A(), inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment');
+    inp.onchange = function () {
+      var f = inp.files && inp.files[0]; if (!f) return; a.toast('Envoi de la photo…');
+      shrink(f, function (d) {
+        photoUp(d, p.id).then(function (u) { var L = [u].concat((p.photos && p.photos.length ? p.photos : (p.photo ? [p.photo] : [])).filter(function (x) { return x !== u; })).slice(0, 4); p.photos = L; p.photo = u;
+          return a.db.collection('products').doc(p.id).update({ photos: L, photo: u, updatedAt: Date.now(), updatedBy: a.S.tag }); })
+          .then(function () { a.toast('Photo enregistrée'); if (done) done(); }, function () { a.toast('Envoi impossible, réessayez'); });
+      }, 3840, 0.9);
+    };
+    inp.click();
   }
   function shrink(file, cb, m, qu) {
     var img = new Image(), url = URL.createObjectURL(file); m = m || 720;

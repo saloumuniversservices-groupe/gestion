@@ -2303,3 +2303,6 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .cd2-fix>b{color:var(--rouge)}.cd2-fx{display:flex;gap:10px;align-items:center;margin-top:8px;font-size:13px}
 .cd2-bt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cd2-bt #cdAdd{grid-column:1/-1;order:-1}.cd2-bt #cdClose{grid-column:1/-1}
 @media (max-width:420px){.cd2-grid{grid-template-columns:minmax(0,1fr)}.cd2-bt{grid-template-columns:minmax(0,1fr)}}
+/* Photographier une pièce depuis la liste (v655) */
+.pl-shot{flex:none;width:34px;height:34px;border-radius:50%;border:1.5px solid var(--vert);background:#fff;font-size:16px;cursor:pointer}
+.pl-shot.pl-next{box-shadow:0 0 0 4px rgba(46,125,50,.25);background:#eef6ec}
