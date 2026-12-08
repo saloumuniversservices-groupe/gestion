@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '664'; window.SU_V = APP_V;
+  var APP_V = '665'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1797,25 +1797,40 @@
   function cgWa(info, done) {
     if (!cgWaOk()) { toast('Seules les personnes qui voient Messages peuvent prendre une photo reçue sur WhatsApp.'); return; }
     var C = window.SU_CLIENTS, cache = {};
-    sheet('<h2>Photo reçue sur WhatsApp</h2><div class="muted small">Les photos que les clients ont envoyées au WhatsApp de l\'entreprise, les plus récentes d\'abord. Touchez la carte grise ou le VIN.</div><div class="small" style="margin-top:6px;padding:8px 10px;border-radius:10px;background:#eef6ea">Photo dans le WhatsApp de votre téléphone : dans WhatsApp, appuyez longtemps sur la photo › <b>Partager</b> › <b>Gestion SU</b>. Sur l\'ordinateur : copiez la photo dans WhatsApp (clic droit › Copier) puis collez-la (Ctrl + V) sur la page « Pièce par le VIN », ou glissez-la dessus.<div style="margin-top:6px"><button type="button" class="btn ghost sm" id="cwGal">Choisir dans le téléphone ou l\'ordinateur</button></div></div><input class="input" id="cwQ" style="margin-top:8px" placeholder="Chercher un nom ou un numéro…" autocomplete="off"><div id="cwL" class="list" style="margin-top:8px"><div class="empty">Chargement…</div></div>', function (el, close) {
-      var L = [], N = 30, Q = '';
+    /* Comme dans WhatsApp (demande du propriétaire, 08/12/2026 : « l'ouvrir sans quitter le logiciel, chercher le client, choisir la photo, l'assistant lit la carte ») :
+       1) les clients qui ont envoyé des photos (recherche par nom ou numéro), 2) les photos du client choisi, 3) on touche la carte grise : elle est lue. */
+    sheet('<h2>WhatsApp : photo d\'un client</h2><div class="muted small">Cherchez le client, ouvrez ses photos, touchez la carte grise : l\'assistant la lit.</div><input class="input" id="cwQ" style="margin-top:8px" placeholder="Chercher un client (nom ou numéro)…" autocomplete="off"><div id="cwL" class="list" style="margin-top:8px"><div class="empty">Chargement…</div></div>' +
+      '<div class="small muted" style="margin-top:10px">Photo dans le WhatsApp de votre téléphone ? Transférez-la au numéro WhatsApp de l\'entreprise : elle apparaîtra ici. <button type="button" class="btn ghost sm" id="cwGal" style="margin-top:6px">Choisir dans le téléphone ou l\'ordinateur</button></div>', function (el, close) {
+      var P = [], G = [], cur = null, N = 40, Q = '';
       var get = function (m) { return cache[m] || (cache[m] = C.waRaw('/wa/media/' + encodeURIComponent(m)).then(function (r) { if (!r.ok) throw r; return r.blob(); })); };
+      var when = function (t) { return new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(t)); };
+      var thumbs = function () { var th = [].slice.call(el.querySelectorAll('[data-th]')), k = 0, next = function () { var t = th[k++]; if (!t) return; get(t.getAttribute('data-th')).then(function (b) { t.style.backgroundImage = 'url(' + URL.createObjectURL(b) + ')'; }, function () { t.textContent = '—'; }).then(next, next); }; next(); next(); next(); };
+      var box = 'flex:0 0 56px;width:56px;height:56px;border-radius:50%;background:#eef3ea center/cover no-repeat';
       var draw = function () {
-        var q = Q.toLowerCase().replace(/\s/g, ''), R = L.filter(function (x) { return !q || (x.name + x.key).toLowerCase().replace(/\s/g, '').indexOf(q) >= 0; });
-        el.querySelector('#cwL').innerHTML = (R.length ? R.slice(0, N).map(function (x, i) { return '<button type="button" class="item cw-it" data-i="' + L.indexOf(x) + '" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left"><span class="cw-th" data-m="' + esc(x.media) + '" style="width:64px;height:64px;flex:0 0 64px;border-radius:10px;background:#eef3ea center/cover no-repeat"></span><span><b>' + esc(x.name || C.prettyPhone(x.key)) + '</b><br><span class="small muted">' + esc(x.name ? C.prettyPhone(x.key) + ' · ' : '') + esc(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(x.t))) + '</span></span></button>'; }).join('') : '<div class="empty">Aucune photo reçue' + (q ? ' pour cette recherche' : '') + '.</div>') +
+        var L = el.querySelector('#cwL'), q = Q.toLowerCase().replace(/\s/g, '');
+        if (cur) {
+          var ph = P.filter(function (x) { return x.key === cur.key; });
+          L.innerHTML = '<button type="button" class="btn ghost sm" id="cwBk">‹ Tous les clients</button><div style="margin:8px 0"><b>' + esc(cur.name || C.prettyPhone(cur.key)) + '</b> <span class="small muted">' + esc(C.prettyPhone(cur.key)) + ' · ' + ph.length + ' photo' + (ph.length > 1 ? 's' : '') + '</span></div>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">' + ph.map(function (x) { return '<button type="button" class="cw-ph" data-m="' + esc(x.media) + '" style="border:1px solid #d6e3cf;border-radius:12px;padding:0;background:#fff;overflow:hidden;text-align:left"><span data-th="' + esc(x.media) + '" style="display:block;aspect-ratio:1;background:#eef3ea center/cover no-repeat"></span><span class="small muted" style="display:block;padding:4px 6px">' + esc(when(x.t)) + '</span></button>'; }).join('') + '</div>';
+          el.querySelector('#cwBk').onclick = function () { cur = null; draw(); };
+          [].forEach.call(L.querySelectorAll('.cw-ph'), function (b) { b.onclick = function () { b.disabled = true; b.style.opacity = '.5'; get(b.dataset.m).then(function (bl) { close(); cgBlob(bl, info, done); }, function () { b.disabled = false; b.style.opacity = ''; toast('Cette photo n\'est plus disponible.'); }); }; });
+          thumbs(); return;
+        }
+        var R = G.filter(function (g) { return !q || (g.name + g.key + C.prettyPhone(g.key)).toLowerCase().replace(/\s/g, '').indexOf(q) >= 0; });
+        L.innerHTML = (R.length ? R.slice(0, N).map(function (g) { return '<button type="button" class="item cw-cl" data-k="' + esc(g.key) + '" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left"><span data-th="' + esc(g.last) + '" style="' + box + '"></span><span class="grow"><b>' + esc(g.name || C.prettyPhone(g.key)) + '</b><br><span class="small muted">' + esc(g.name ? C.prettyPhone(g.key) + ' · ' : '') + g.n + ' photo' + (g.n > 1 ? 's' : '') + ' · ' + esc(when(g.t)) + '</span></span><span class="muted">›</span></button>'; }).join('') : '<div class="empty">Aucun client' + (q ? ' trouvé' : ' n\'a envoyé de photo') + '.</div>') +
           (R.length > N ? '<button type="button" class="btn ghost sm" id="moreBtn" style="margin-top:8px">Afficher plus (' + (R.length - N) + ')</button>' : '');
-        var mb = el.querySelector('#moreBtn'); if (mb) mb.onclick = function () { N += 30; draw(); };
-        /* les petites photos se chargent trois par trois */
-        var th = [].slice.call(el.querySelectorAll('.cw-th')), k = 0, next = function () { var t = th[k++]; if (!t) return; get(t.dataset.m).then(function (b) { t.style.backgroundImage = 'url(' + URL.createObjectURL(b) + ')'; }, function () { t.textContent = '—'; }).then(next, next); };
-        next(); next(); next();
-        [].forEach.call(el.querySelectorAll('.cw-it'), function (b) { b.onclick = function () { var x = L[+b.dataset.i]; b.disabled = true; get(x.media).then(function (bl) { close(); cgBlob(bl, info, done); }, function () { b.disabled = false; toast('Cette photo n\'est plus disponible.'); }); }; });
+        var mb = el.querySelector('#moreBtn'); if (mb) mb.onclick = function () { N += 40; draw(); };
+        [].forEach.call(L.querySelectorAll('.cw-cl'), function (b) { b.onclick = function () { cur = G.filter(function (g) { return g.key === b.dataset.k; })[0]; draw(); try { el.scrollTop = 0; } catch (e) {} }; });
+        thumbs();
       };
       el.querySelector('#cwGal').onclick = function () { close(); cgPhoto(info, done, true); };
-      var tq; el.querySelector('#cwQ').oninput = function () { clearTimeout(tq); var v = this.value; tq = setTimeout(function () { Q = v.trim(); N = 30; draw(); }, 170); };
+      var tq; el.querySelector('#cwQ').oninput = function () { clearTimeout(tq); var v = this.value; tq = setTimeout(function () { Q = v.trim(); N = 40; cur = null; draw(); }, 170); };
       C.waCall('/wa/log').then(function (r) {
-        var D = window.SU_WAMSG.sort(r.items || []);
-        (D.chats || []).forEach(function (c) { (c.lines || []).forEach(function (l) { if (!l.me && l.type === 'image' && l.media) L.push({ key: c.key, name: c.name || '', media: l.media, t: l.t || 0 }); }); });
-        L.sort(function (x, y) { return y.t - x.t; }); draw();
+        var D = window.SU_WAMSG.sort(r.items || []), by = {};
+        (D.chats || []).forEach(function (c) { (c.lines || []).forEach(function (l) { if (!l.me && l.type === 'image' && l.media) { P.push({ key: c.key, name: c.name || '', media: l.media, t: l.t || 0 }); } }); });
+        P.sort(function (x, y) { return y.t - x.t; });
+        P.forEach(function (x) { var g = by[x.key] || (by[x.key] = { key: x.key, name: x.name, n: 0, t: x.t, last: x.media }); g.n++; if (!g.name && x.name) g.name = x.name; });
+        G = Object.keys(by).map(function (k) { return by[k]; }).sort(function (x, y) { return y.t - x.t; }); draw();
       }, function () { el.querySelector('#cwL').innerHTML = '<div class="empty">Les messages n\'ont pas pu être chargés. Réessayez.</div>'; });
     });
   }

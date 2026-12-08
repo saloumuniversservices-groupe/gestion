@@ -188,7 +188,7 @@
     var tick = function (l) { return l.status === 'failed' ? '' : '<span class="wa-tk' + (l.status === 'read' ? ' rd' : '') + '" title="' + (LABEL[l.status] || ['Envoyé'])[0] + '">' + (l.status === 'sent' ? '✓' : '✓✓') + '</span>'; };
     var kind = function (l) { return l.text ? l.text : l.type === 'audio' ? 'Message vocal' : l.type === 'image' ? 'Photo' : l.me ? (l.tpl === 'ancien' ? 'Message de l\'entreprise (rappel ou rendez-vous)' : 'Message de l\'entreprise') : (l.type === 'video' ? 'Une vidéo' : l.type === 'document' ? 'Un document' : l.type === 'sticker' ? 'Un autocollant' : 'Un message') + ' (ne peut pas encore être ouvert ici)'; };
     /* Un vocal ou une photo : un bouton ; le son ou l'image est chargé seulement quand on appuie. */
-    var mediaBtn = function (l) { return l.media && (l.type === 'audio' || l.type === 'image') ? '<button class="wa-md" data-m="' + esc(l.media) + '" data-ty="' + l.type + '">' + (l.type === 'audio' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><span>Écouter le message vocal</span>' : '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/></svg><span>Voir la photo</span>') + '</button>' : ''; };
+    var mediaBtn = function (l) { return l.media && (l.type === 'audio' || l.type === 'image') ? '<button class="wa-md" data-m="' + esc(l.media) + '" data-ty="' + l.type + '">' + (l.type === 'audio' ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><span>Écouter le message vocal</span>' : '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/></svg><span>Voir la photo</span>') + '</button>' + (l.type === 'image' && !l.me && A().cgBlob ? '<button class="wa-md wa-cg" data-cg="' + esc(l.media) + '"><span>🪪 Lire la carte grise</span></button>' : '') : ''; };
     var who = function (l) { return l.tpl === 'rappel' ? 'Rappel de solde' + (l.by === 'auto' ? ' automatique' : '') : l.tpl === 'rdv' ? 'Rendez-vous' : l.tpl === 'ancien' ? '' : l.by === 'assistant' ? 'Assistant (IA)' : l.by ? String(l.by).split('@')[0] : ''; };
     var hour = function (ms) { return new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', hour: '2-digit', minute: '2-digit' }).format(new Date(ms)); };
     var dayKey = function (ms) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(ms)); };
@@ -324,7 +324,16 @@
           a.toast(e && e.status === 403 ? (e.error && /inconnu/.test(e.error) ? 'Ce numéro n\'est pas un client enregistré : seul le gérant peut lui écrire' : 'Vous n\'avez pas le droit de répondre') : e && +e.code === 131047 ? 'Plus de 24 heures : WhatsApp refuse d\'envoyer ce message.' : 'Non envoyé : ' + ((e && e.error) || 'erreur'));
         });
       };
-      [].forEach.call(el.querySelectorAll('.wa-md'), function (b) {
+      /* « Lire la carte grise » sur une photo reçue (demande du propriétaire, 08/12/2026) : l'assistant lit la photo et ouvre Pièce par le VIN de cette voiture. */
+      [].forEach.call(el.querySelectorAll('.wa-cg'), function (b) {
+        b.onclick = function () {
+          var lab = b.querySelector('span'), say = function (t) { if (lab) lab.textContent = t; }; b.disabled = true; say('Lecture…');
+          C.waRaw('/wa/media/' + encodeURIComponent(b.dataset.cg)).then(function (r) { if (!r.ok) throw r; return r.blob(); }).then(function (bl) {
+            A().cgBlob(bl, function () {}, function (r) { b.disabled = false; if (!r || !r.vin) return say('VIN pas trouvé sur cette photo'); say('🪪 Lu : ' + [r.plaque, r.marque, r.modele].filter(Boolean).join(' · ')); a.toast('Carte grise lue : ' + (r.plaque || r.vin)); location.hash = '#/vin/' + encodeURIComponent(A().vinClean(r.vin)); });
+          }).catch(function () { b.disabled = false; say('Photo plus disponible'); });
+        };
+      });
+      [].forEach.call(el.querySelectorAll('.wa-md:not(.wa-cg)'), function (b) {
         b.onclick = function () {
           b.disabled = true; var lab = b.querySelector('span'); if (lab) lab.textContent = 'Chargement…';
           C.waRaw('/wa/media/' + encodeURIComponent(b.dataset.m)).then(function (r) { if (!r.ok) throw r; return r.blob(); }).then(function (bl) {
