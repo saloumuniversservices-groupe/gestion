@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '662'; window.SU_V = APP_V;
+  var APP_V = '663'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1797,7 +1797,7 @@
   function cgWa(info, done) {
     if (!cgWaOk()) { toast('Seules les personnes qui voient Messages peuvent prendre une photo reçue sur WhatsApp.'); return; }
     var C = window.SU_CLIENTS, cache = {};
-    sheet('<h2>Photo reçue sur WhatsApp</h2><div class="muted small">Les photos que les clients ont envoyées au WhatsApp de l\'entreprise, les plus récentes d\'abord. Touchez la carte grise ou le VIN.</div><input class="input" id="cwQ" style="margin-top:8px" placeholder="Chercher un nom ou un numéro…" autocomplete="off"><div id="cwL" class="list" style="margin-top:8px"><div class="empty">Chargement…</div></div>', function (el, close) {
+    sheet('<h2>Photo reçue sur WhatsApp</h2><div class="muted small">Les photos que les clients ont envoyées au WhatsApp de l\'entreprise, les plus récentes d\'abord. Touchez la carte grise ou le VIN.</div><div class="small" style="margin-top:6px;padding:8px 10px;border-radius:10px;background:#eef6ea">Photo dans le WhatsApp de votre téléphone : dans WhatsApp, appuyez longtemps sur la photo › <b>Partager</b> › <b>Gestion SU</b>. Sur l\'ordinateur : copiez la photo dans WhatsApp (clic droit › Copier) puis collez-la (Ctrl + V) sur la page « Pièce par le VIN », ou glissez-la dessus.<div style="margin-top:6px"><button type="button" class="btn ghost sm" id="cwGal">Choisir dans le téléphone ou l\'ordinateur</button></div></div><input class="input" id="cwQ" style="margin-top:8px" placeholder="Chercher un nom ou un numéro…" autocomplete="off"><div id="cwL" class="list" style="margin-top:8px"><div class="empty">Chargement…</div></div>', function (el, close) {
       var L = [], N = 30, Q = '';
       var get = function (m) { return cache[m] || (cache[m] = C.waRaw('/wa/media/' + encodeURIComponent(m)).then(function (r) { if (!r.ok) throw r; return r.blob(); })); };
       var draw = function () {
@@ -1810,6 +1810,7 @@
         next(); next(); next();
         [].forEach.call(el.querySelectorAll('.cw-it'), function (b) { b.onclick = function () { var x = L[+b.dataset.i]; b.disabled = true; get(x.media).then(function (bl) { close(); cgBlob(bl, info, done); }, function () { b.disabled = false; toast('Cette photo n\'est plus disponible.'); }); }; });
       };
+      el.querySelector('#cwGal').onclick = function () { close(); cgPhoto(info, done, true); };
       var tq; el.querySelector('#cwQ').oninput = function () { clearTimeout(tq); var v = this.value; tq = setTimeout(function () { Q = v.trim(); N = 30; draw(); }, 170); };
       C.waCall('/wa/log').then(function (r) {
         var D = window.SU_WAMSG.sort(r.items || []);
@@ -1965,7 +1966,7 @@
   }
   function mpBad(L) { var b = (L || []).filter(function (l) { return l.m === 'echange' && !l.ok; })[0]; (L || []).forEach(function (l) { delete l.ok; }); return b ? 'Échange : écrivez quel ' + (b.d.split(' :')[0] === 'Terrain' ? 'terrain' : 'bien') + ' le client donne (marque et plaque, lieu du terrain…)' : ''; }
   window.SU = {
-    warBtn: warBtn, warSheet: warSheet, warSub: warSub, multiPay: multiPay, vinClean: vinClean, vinBad: vinBad, vinType: vinType, cgPhoto: cgPhoto, cgWa: cgWa, cgWaOk: cgWaOk, cgFill: cgFill, cgWire: cgWire, payTxt: payTxt, mpBad: mpBad, dupWarn: dupWarn, dupGate: dupGate, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
+    warBtn: warBtn, warSheet: warSheet, warSub: warSub, multiPay: multiPay, vinClean: vinClean, vinBad: vinBad, vinType: vinType, cgPhoto: cgPhoto, cgBlob: cgBlob, cgWa: cgWa, cgWaOk: cgWaOk, cgFill: cgFill, cgWire: cgWire, payTxt: payTxt, mpBad: mpBad, dupWarn: dupWarn, dupGate: dupGate, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
     canContact: canContact, notifyClient: notifyClient, sortBar: sortBar, sortList: sortList, sortMode: sortMode, used: used, applyContact: applyContact,
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, qty: qtyF, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
     toast: toast, log: log, sheet: sheet, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,

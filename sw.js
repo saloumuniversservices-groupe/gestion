@@ -9,11 +9,20 @@ self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (k) { return Promise.all(k.filter(function (n) { return n !== CACHE; }).map(function (n) { return caches.delete(n); })); }).then(function () { return self.clients.claim(); }));
 });
 self.addEventListener('fetch', function (e) {
-  var r = e.request; if (r.method !== 'GET') return;
-  var u = new URL(r.url);
+  var r = e.request, u = new URL(r.url);
+  /* Photo partagée depuis WhatsApp ou la galerie (« Partager › Gestion SU », manifest.json share_target) : gardée dans le téléphone, puis la page #/partage la lit. */
+  if (r.method === 'POST' && u.origin === self.location.origin && /\/partage$/.test(u.pathname)) {
+    e.respondWith(r.formData().then(function (fd) {
+      var f = fd.get('photo'); if (!f || typeof f === 'string') return null;
+      return caches.open(CACHE).then(function (ca) { return ca.put('/_partage/photo', new Response(f, { headers: { 'Content-Type': f.type || 'image/jpeg' } })); });
+    }).catch(function () { return null; }).then(function () { return Response.redirect('/#/partage', 303); }));
+    return;
+  }
+  if (r.method !== 'GET') return;
   var same = u.origin === self.location.origin, fb = u.hostname === 'www.gstatic.com' && /\/firebasejs\//.test(u.pathname);
   if (!same && !fb) return; /* Firestore, connexion, relais : jamais touchés */
   if (same && /version\.json$/.test(u.pathname)) return;
+  if (same && u.pathname === '/_partage/photo') return;
   if (r.mode === 'navigate' || (same && /\/(index\.html)?$/.test(u.pathname))) {
     /* Page d'accueil : réseau d'abord (nouvelle version), sinon la copie du téléphone (sans réseau). */
     e.respondWith(fetch(r.url, { cache: 'no-store', credentials: 'same-origin' }).then(function (res) { var c = res.clone(); if (res.ok) caches.open(CACHE).then(function (ca) { ca.put('/', c); }); return res; }).catch(function () { return caches.match('/').then(function (m) { return m || caches.match(r); }); }));

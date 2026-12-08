@@ -1039,9 +1039,35 @@
     $('vnGo').onclick = show;
     $('vnQ').onkeydown = function (e) { if (e.key === 'Enter') show(); };
     if ($('vnSc')) $('vnSc').onclick = function () { scan(function (c) { $('vnQ').value = a.vinClean(c); show(); }); };
-    var cgGo = function (gal) { (gal === 'wa' ? a.cgWa : a.cgPhoto)(info, function (r) { if (!r || !r.vin) return info('VIN pas trouvé sur la photo : reprenez-la de plus près, bien éclairée.'); $('vnQ').value = a.vinClean(r.vin); info('Lu : ' + [r.plaque, r.marque, r.modele, r.annee].filter(Boolean).join(' · ') + (r.sur === false ? ' · pas sûr, comparez avec la carte' : '') + (r.doute ? ' · ' + r.doute : '')); show(); }, gal); };
+    var onCg = function (r) { if (!r || !r.vin) return info('VIN pas trouvé sur la photo : reprenez-la de plus près, bien éclairée.'); $('vnQ').value = a.vinClean(r.vin); info('Lu : ' + [r.plaque, r.marque, r.modele, r.annee].filter(Boolean).join(' · ') + (r.sur === false ? ' · pas sûr, comparez avec la carte' : '') + (r.doute ? ' · ' + r.doute : '')); show(); };
+    var cgGo = function (gal) { (gal === 'wa' ? a.cgWa : a.cgPhoto)(info, onCg, gal); };
     $('vnCG').onclick = function () { cgGo(false); }; $('vnCGg').onclick = function () { cgGo(true); }; if ($('vnCGw')) $('vnCGw').onclick = function () { cgGo('wa'); };
+    /* Sur l'ordinateur : une photo copiée dans WhatsApp (clic droit › Copier) se colle ici (Ctrl + V), ou se glisse sur la page (demande du propriétaire, 08/12/2026). */
+    var pick = function (f) { if (f && /^image\//.test(f.type || '') && a.cgBlob) a.cgBlob(f, info, onCg); };
+    var root = $('vnQ').closest('.stack') || document.body;
+    root.addEventListener('dragover', function (e) { e.preventDefault(); });
+    root.addEventListener('drop', function (e) { var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) { e.preventDefault(); pick(f); } });
+    var onPaste = function (e) { if (!$('vnQ')) return document.removeEventListener('paste', onPaste); var it = [].slice.call((e.clipboardData && e.clipboardData.items) || []).filter(function (x) { return x.kind === 'file' && /^image\//.test(x.type); })[0]; if (it) { e.preventDefault(); pick(it.getAsFile()); } };
+    document.addEventListener('paste', onPaste);
     if (vin) show();
+  };
+
+  /* Photo partagée depuis l'application WhatsApp (ou la galerie) du téléphone : WhatsApp › appui long sur la photo › Partager › Gestion SU
+     (logiciel installé). sw.js la garde (« /_partage/photo ») et ouvre #/partage : on la lit comme une carte grise, puis Pièce par le VIN (demande du propriétaire, 08/12/2026). */
+  window.SU_VIEWS.partage = function () {
+    var a = A(), $ = function (id) { return document.getElementById(id); };
+    a.shell('vin', '<div class="stack"><div class="head"><div><h1>Photo reçue de WhatsApp</h1><div class="muted">La photo partagée depuis WhatsApp ou la galerie du téléphone. Elle n\'est pas enregistrée dans le téléphone.</div></div></div><div class="card" id="ptC"><div class="empty">Chargement…</div></div></div>');
+    var key = '/_partage/photo';
+    (window.caches ? caches.match(key) : Promise.resolve(null)).then(function (res) { return res ? res.blob() : null; }).then(function (bl) {
+      var C = $('ptC'); if (!C) return;
+      if (!bl) { C.innerHTML = '<div class="empty">Aucune photo reçue.</div><div class="small muted">Dans WhatsApp : appui long sur la photo › Partager › Gestion SU. Il faut que le logiciel soit installé sur le téléphone (menu de Chrome › « Installer l\'application »).</div>'; return; }
+      var u = URL.createObjectURL(bl);
+      C.innerHTML = '<img src="' + u + '" alt="Photo reçue" style="max-width:100%;max-height:50vh;border-radius:12px;display:block;margin:0 auto">' +
+        '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn sm" id="ptCg">Lire la carte grise ou le VIN</button><button type="button" class="btn ghost sm" id="ptNo">Laisser</button></div><div class="small muted" id="ptI"></div>';
+      var info = function (t) { if ($('ptI')) $('ptI').textContent = t || ''; }, drop = function () { if (window.caches) caches.keys().then(function (k) { k.forEach(function (n) { caches.open(n).then(function (ca) { ca.delete(key); }); }); }); };
+      $('ptNo').onclick = function () { drop(); location.hash = '#/vin'; };
+      $('ptCg').onclick = function () { var b = this; b.disabled = true; a.cgBlob(bl, info, function (r) { b.disabled = false; if (!r || !r.vin) return info('VIN pas trouvé sur la photo : il faut une photo nette de la carte grise ou du VIN.'); drop(); a.toast('Lu : ' + [r.plaque, r.marque, r.modele].filter(Boolean).join(' · ')); location.hash = '#/vin/' + encodeURIComponent(a.vinClean(r.vin)); }); };
+    });
   };
 
   // ---------- Scanner un code-barres avec l'appareil photo ----------
