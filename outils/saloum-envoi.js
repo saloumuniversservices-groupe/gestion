@@ -996,7 +996,7 @@ async function waRoutes(req, env, url, origin) {
     if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
     const b = await req.json().catch(() => ({}));
     /* Trouver la place de pièces dans la voiture d'après leur nom et leur référence (demande du propriétaire, 08/12/2026) : rien n'est écrit ici. */
-    if (b.mode === 'places') { const it = (Array.isArray(b.items) ? b.items : []).slice(0, 60).map((x, i) => ({ i: x && x.i != null ? x.i : i, n: String((x && x.n) || '').slice(0, 120), r: String((x && x.r) || '').slice(0, 40) })).filter(x => x.n); if (!it.length) return out({ error: 'liste vide' }, 400, origin); const L = await placesGuess(env, it); return out({ ok: !!L, r: L || [] }, 200, origin); }
+    if (b.mode === 'places') { const it = (Array.isArray(b.items) ? b.items : []).slice(0, b.web ? 10 : 60).map((x, i) => ({ i: x && x.i != null ? x.i : i, n: String((x && x.n) || '').slice(0, 120), r: String((x && x.r) || '').slice(0, 40) })).filter(x => x.n); if (!it.length) return out({ error: 'liste vide' }, 400, origin); const L = await placesGuess(env, it, !!b.web); return out({ ok: !!L, r: L || [] }, 200, origin); }
     if (!(b.data && /^image\/(jpeg|png|webp)$/.test(String(b.type || '')) && String(b.data).length <= 8e6)) return out({ error: 'photo manquante' }, 400, origin);
     const img = { type: 'image', source: { type: 'base64', media_type: String(b.type), data: String(b.data) } };
     if (b.mode === 'catalogue') { const L = await catRead(env, img); return out({ ok: !!(L && L.lignes && L.lignes.length), r: L || null }, 200, origin); }
@@ -2784,16 +2784,51 @@ async function cgRead(env, part) {
   } catch (e) { return null; }
 }
 /* Lire une capture d'écran d'un catalogue de pièces (RealOEM, 7zap, Leebmann24, ETK…) : chaque ligne avec son numéro sur le dessin, sa désignation et sa référence. */
-async function placesGuess(env, items) {
+/* La place des pièces dans la voiture (demande du propriétaire, 08/12/2026 : « l'assistant doit toujours faire des recherches chez BMW et corriger
+   automatiquement celles qui ne sont pas bien décrites »). web = true : l'assistant cherche chaque référence sur Internet (catalogues BMW : RealOEM, ETK…)
+   pour confirmer la pièce et son groupe, puis donne une place précise ; sans réponse, il répond de ce qu'il sait. Rien n'est recopié en masse. */
+async function placesGuess(env, items, web) {
   const tool = { name: 'places', description: 'La place de chaque pièce dans la voiture.', input_schema: { type: 'object', properties: { lignes: { type: 'array', items: { type: 'object', properties: {
     i: { type: 'number', description: 'le numéro i de la pièce' },
-    place: { type: 'string', description: 'où se trouve la pièce dans la voiture, en français simple et court : la zone puis la précision entre parenthèses, puis le côté après « · » s\'il est dit dans le nom (ex. « Freins : bloc ABS (sous le capot, côté gauche) », « Portière avant (lève-vitre, dans la porte) · droit », « Hayon arrière (vérin électrique) · gauche »). Vide si la pièce est inconnue.' },
+    place: { type: 'string', description: 'où se trouve la pièce dans la voiture, en français simple, précis et court : la zone puis la précision entre parenthèses, puis le côté après « · » s\'il est dit dans le nom (ex. « Freins : bloc ABS (sous le capot, côté gauche, près du maître-cylindre) », « Portière avant (lève-vitre, dans la porte) · droit », « Hayon arrière (vérin électrique, entre la caisse et le hayon) · gauche »). Vide si la pièce est inconnue.' },
+    nom_bmw: { type: 'string', description: 'le nom exact de la pièce chez BMW, traduit en français simple, si tu l\'as trouvé' },
+    source: { type: 'string', description: 'où tu l\'as vérifié (ex. « RealOEM, groupe 34 51 ») ; vide si de mémoire' },
     sur: { type: 'boolean', description: 'true si tu es sûr de la place' } }, required: ['i', 'place', 'sur'] } } }, required: ['lignes'] } };
-  const sys = 'Tu es un mécanicien BMW expérimenté du garage Saloum Automobile (Dakar). Pour chaque pièce (nom écrit par le magasin, souvent en abrégé : AV = avant, AR = arrière, D/DR = droit, G = gauche, F25/E70… = code du modèle BMW ; et sa référence : une référence BMW de 11 chiffres commence par le groupe, 34 = freins, 51 = carrosserie, 61 = électricité, 63 = éclairage…), dis où elle se trouve dans la voiture. Réponds en français simple, sans jargon. Ne devine pas une pièce inconnue : laisse la place vide.';
+  const sys = 'Tu es un mécanicien BMW expérimenté du garage Saloum Automobile (Dakar). Pour chaque pièce (nom écrit par le magasin, souvent en abrégé : AV = avant, AR = arrière, D/DR = droit, G = gauche, F25/E70… = code du modèle BMW ; et sa référence : une référence BMW de 11 chiffres commence par le groupe, 34 = freins, 51 = carrosserie, 61 = électricité, 63 = éclairage… ; 7 chiffres = les 7 derniers), dis précisément où elle se trouve dans la voiture. ' +
+    (web ? 'Cherche d\'abord chaque référence sur Internet, dans les catalogues de pièces BMW (RealOEM, ETK, catalogues des concessionnaires), pour confirmer de quelle pièce il s\'agit et dans quel groupe elle est ; une recherche par référence suffit. ' : '') +
+    'Réponds en français simple, sans jargon. Ne devine pas une pièce inconnue : laisse la place vide.\n\nFORME DE TA RÉPONSE : à la fin, appelle une seule fois l\'outil « places » et n\'écris rien d\'autre.';
+  const msg = [{ role: 'user', content: 'Pièces :\n' + items.map(x => x.i + '. ' + x.n + (x.r ? ' (réf. ' + x.r + ')' : '')).join('\n') + '\nRemplis la fiche « places ».' }];
+  const pick = j => { const u = ((j && j.content) || []).find(c => c.type === 'tool_use' && c.name === 'places'); return u && u.input && Array.isArray(u.input.lignes) ? u.input.lignes : null; };
+  if (web) {
+    try {
+      const body = { model: AI_MODEL, max_tokens: 6000, system: sys, messages: msg, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: Math.min(12, items.length * 2) }, tool], output_config: { effort: AI_EFFORT } };
+      const r = await aiPost(env, body, 150000); await aiSpend(env, AI_MODEL, r.j && r.j.usage);
+      const L = r.ok ? pick(r.j) : null; if (L) { L.forEach(x => { x.web = true; }); return L; }
+    } catch (e) {}
+  }
   try {
-    const r = await aiCall(env, { max_tokens: 4000, system: sys, messages: [{ role: 'user', content: 'Pièces :\n' + items.map(x => x.i + '. ' + x.n + (x.r ? ' (réf. ' + x.r + ')' : '')).join('\n') + '\nRemplis la fiche « places ».' }], tools: [tool], tool_choice: { type: 'tool', name: 'places' } }, { force: 'places' });
-    const u = ((r && r.j && r.j.content) || []).find(c => c.type === 'tool_use' && c.name === 'places'); return u && u.input && Array.isArray(u.input.lignes) ? u.input.lignes : null;
+    const r = await aiCall(env, { max_tokens: 4000, system: sys.replace(/Cherche d'abord[^.]*\.[^.]*\. /, ''), messages: msg, tools: [tool], tool_choice: { type: 'tool', name: 'places' } }, { force: 'places' });
+    return pick(r && r.j);
   } catch (e) { return null; }
+}
+/* Toutes les 5 minutes, l'assistant précise la place de quelques pièces (8), en cherchant chez BMW : d'abord celles sans place écrite,
+   puis celles trouvées avant sans recherche. Une place écrite à la main (sans placeSrc) n'est jamais touchée ; une pièce sans réponse attend 7 jours. */
+async function placeTick(env) {
+  if (!env.GCP_SA || !env.ANTHROPIC_KEY) return;
+  const tok = await saToken(env), now = Date.now();
+  const l = await fsQuery(tok, 'products', ['name', 'ref', 'cat', 'unit', 'place', 'placeSrc', 'placeV', 'placeTry', 'hasVariants', 'mergedInto', 'own']);
+  const agro = c => /^(agro|legumes|tilapia|fruits|poissons?)$/.test(String(c || ''));
+  const todo = l.filter(p => !p.hasVariants && !p.mergedInto && !p.own && !agro(p.cat) && p.unit !== 'service' && String(p.name || '').trim().length >= 3 &&
+      (!String(p.place || '').trim() || (p.placeSrc === 'auto' && !(+p.placeV >= 2))) && !(+p.placeTry > now - 7 * 864e5))
+    .sort((a, b) => (String(a.place || '') ? 1 : 0) - (String(b.place || '') ? 1 : 0)).slice(0, 8);
+  if (!todo.length) return;
+  const L = await placesGuess(env, todo.map((p, i) => ({ i, n: String(p.name).slice(0, 120), r: String(p.ref || '').slice(0, 40) })), true) || [];
+  const root = FS.replace('https://firestore.googleapis.com/v1/', ''), writes = [];
+  todo.forEach((p, i) => {
+    const x = L.find(y => y && +y.i === i), pl = x && String(x.place || '').trim().slice(0, 140);
+    writes.push(fsUpd(root, 'products/' + p.id, pl ? { place: pl, placeSrc: 'auto', placeV: x.web ? 2 : 1, placeWhy: String(x.source || x.nom_bmw || '').slice(0, 120), placeAt: now, placeTry: now } : { placeTry: now }));
+  });
+  if (writes.length) await fsCommitTx(tok, null, writes);
 }
 async function catRead(env, part) {
   const tool = { name: 'catalogue', description: 'Les lignes de pièces visibles sur la capture.', input_schema: { type: 'object', properties: {
@@ -4520,7 +4555,7 @@ async function aiTick(env) {
 }
 
 export default {
-  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
+  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); ctx.waitUntil(placeTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
   async queue(batch, env, ctx) { env = vault(env); env.QUEUED = true; for (const msg of batch.messages) { try { const b = msg.body || {}; if (b.m && b.phoneId) await aiHandle(env, b.m, b.phoneId); } catch (e) {} msg.ack(); } },
   async fetch(req, env, ctx) {
     env = vault(env);
