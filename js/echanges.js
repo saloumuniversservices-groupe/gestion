@@ -118,8 +118,8 @@
     a.sheet('<h2>J\'ai versé de l\'argent à Mandiaye</h2><div class="note small">L\'argent reste dans votre compte « ' + a.esc(hn) + ' » jusqu\'à ce que Mandiaye confirme l\'avoir reçu. Ensuite il passe tout seul dans le compte ' + a.esc(dn) + '.</div>' +
       '<label class="field"><span>Montant versé (F) *</span><input class="input" id="vA" type="number" inputmode="numeric"></label>' +
       '<div class="field"><span>Versé comment</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="vM" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAYL[k] + '</b></label>'; }).join('') + '</div></div>' +
-      '<label class="field"><span>Précision (facultatif)</span><input class="input" id="vT" maxlength="300" placeholder="ex. ventes de papayes de la semaine"></label>' +
-      '<div id="vAtt"></div><button class="btn full" id="vGo">Envoyer à Mandiaye</button>', function (el, close) {
+      '<label class="field"><span>Mention (facultatif)</span><input class="input" id="vT" maxlength="300" placeholder="ex. référence Wave, remis en main propre, ventes de papayes de la semaine"></label>' +
+      '<div class="small muted" style="margin:2px 2px 4px">Joignez le reçu (photo ou PDF) : il pourra aussi être ajouté plus tard, dans Saloum Agro › Versements.</div><div id="vAtt"></div><button class="btn full" id="vGo">Envoyer à Mandiaye</button>', function (el, close) {
         var AT = a.attach(el.querySelector('#vAtt'), 'versements');
         el.querySelector('#vGo').onclick = function () {
           var amt = Math.round(+el.querySelector('#vA').value || 0), mo = el.querySelector('input[name=vM]:checked').value, pr = el.querySelector('#vT').value.trim().slice(0, 300);

@@ -79,6 +79,12 @@
   };
 
   /* Tous les mouvements d'argent, calculés depuis les données du logiciel. */
+  /* Le détail d'un versement agro (demande du propriétaire, 08/12/2026 : « par qui, quand et comment ») : moyen, jour et heure de l'envoi,
+     confirmation de Mandiaye, mention (référence Wave…) et reçu joint. */
+  function vDet(x, mo) {
+    var d = function (t) { return t ? new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(t)) : ''; };
+    return [NAME[mo] || mo, 'envoyé le ' + d(ms(x.at)), x.doneAt ? 'reçu par ' + (x.doneByName || 'Mandiaye') + ' le ' + d(+x.doneAt) : '', x.text || '', (x.files || []).length ? 'reçu joint' : ''].filter(Boolean).join(' · ');
+  }
   function load() {
     var a = A(), db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
     return accounts().then(function () { return Promise.all([get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves')), window.SU_CORP ? window.SU_CORP.load() : null, window.SU_PAY ? window.SU_PAY.load() : null, window.SU_RESALE ? window.SU_RESALE.load() : null, window.SU_LOANS ? window.SU_LOANS.load() : null, get(db.collection('echanges').where('k', '==', 'argent'))]).then(function (r) {
@@ -141,8 +147,8 @@
         if (!x.vers) { cur = { by: x.byName || '', acct: h.id }; push(t0, mo, amt, lab + (x.status === 'ouvert' ? ' · en attente de Mandiaye' : ''), 'versement'); }
         if (x.status !== 'confirme') return;
         cur = { by: x.doneByName || '', acct: h.id }; var dest = h.agro ? (agroAcct() || 'acc-map') : mainAcct();
-        push(t1, mo, -got, lab + ' · virement automatique vers ' + (x.vers ? (SU_ACCT.name(dest) || (h.agro ? 'Saloum Agro' : 'le compte principal')) : 'le compte de la facture'), 'versement');
-        if (x.vers) { cur = { by: x.doneByName || '', acct: dest }; push(t1, mo, got, 'Versement de ' + (x.byName || '') + ' · virement automatique depuis ' + h.name, 'versement'); }
+        push(t1, mo, -got, lab + (x.vers ? ' · ' + vDet(x, mo) : '') + ' · virement automatique vers ' + (x.vers ? (SU_ACCT.name(dest) || (h.agro ? 'Saloum Agro' : 'le compte principal')) : 'le compte de la facture'), 'versement');
+        if (x.vers) { cur = { by: x.doneByName || '', acct: dest }; push(t1, mo, got, 'Versement de ' + (x.byName || '') + ' · ' + vDet(x, mo) + ' · virement automatique depuis ' + h.name, 'versement'); }
       });
       return mv.sort(function (x, y) { return y.t - x.t; });
     }); });
@@ -295,11 +301,17 @@
           '<span class="cm-tx"><b>' + esc(c.name) + '</b><span class="small muted">' + esc(sub) + (n ? ' · ' + n + ' correction' + (n > 1 ? 's' : '') : '') + '</span><span class="cm-bar"><i style="width:' + pc + '%;background:' + L[2] + '"></i></span></span>' +
           '<span class="cm-am"><b class="' + (v < 0 ? 'neg' : '') + '" data-n="' + Math.round(v) + '" data-k="' + esc(c.id) + '">' + F(v) + '</b><span class="cm-go" aria-hidden="true">›</span></span></button>';
       };
+      /* Versements Saloum Agro (demande du propriétaire, 08/12/2026) : un seul compte affiché ; ses deux sous-comptes (Cheikh, El Hadji)
+         ne se voient qu'en touchant ce compte. Les deux comptes restent dessous : rien ne change dans les soldes. */
+      var grpIn = function (list) { var g = list.filter(isAgh), out = []; list.forEach(function (c) { if (isAgh(c)) return; out.push(card(c)); if (c.agro && g.length) out.push(gcard(g)); }); if (g.length && !list.some(function (c) { return c.agro; })) out.push(gcard(g)); return out; };
+      var gcard = function (g) { var v = g.reduce(function (t, c) { return t + bal(c); }, 0), L = LOOK.agro;
+        return '<button type="button" class="cm-oa cm-ac" data-grp="agro"><span class="cm-ic" style="background:' + L[0] + ';color:' + L[1] + '">' + L[3] + '</span><span class="cm-tx"><b>Versements Saloum Agro</b><span class="small muted">argent des ventes agro pas encore reçu par Mandiaye · ' + g.length + ' sous-comptes</span></span>' +
+          '<span class="cm-am"><b class="' + (v < 0 ? 'neg' : '') + '" data-n="' + Math.round(v) + '" data-k="grp-agro">' + F(v) + '</b><span class="cm-go" aria-hidden="true">›</span></span></button>'; };
       /* Comptes fermés à 0 F : on ne les montre plus du tout (leur histoire reste gardée dans la base, jamais effacée).
          Un compte fermé qui garde de l'argent reste visible, pour qu'aucun franc ne disparaisse de la vue. */
       var op = accs.filter(function (c) { return !c.closed; }), cl = accs.filter(function (c) { return c.closed && Math.round(bal(c)) !== 0; }), tvaBal = accs.filter(function (c) { return c.tva; }).reduce(function (t, c) { return t + bal(c); }, 0), tot = accs.reduce(function (t, c) { return t + bal(c); }, 0) - tvaBal;
       el.innerHTML = '<div class="cm-hero"><div><div class="cm-hl">Argent de l\'entreprise</div><div class="cm-ht" data-n="' + Math.round(tot) + '" data-k="total">' + F(tot) + '</div><div class="cm-hs">' + (op.length || accs.length) + ' compte' + ((op.length || accs.length) > 1 ? 's' : '') + (Math.round(tvaBal) ? ' · sans la TVA à verser (' + F(tvaBal) + ')' : '') + '</div></div>' + (boss && accs.length > 1 ? '<button type="button" class="btn sm" id="cmXf">Transférer</button>' : '') + '</div>' +
-        '<div class="cm-grid">' + (op.length ? op : accs).map(card).join('') + '</div>' +
+        '<div class="cm-grid">' + grpIn(op.length ? op : accs).join('') + '</div>' +
         (op.length && cl.length ? '<details style="margin-top:8px"' + (cl.some(function (c) { return Math.round(bal(c)); }) ? ' open' : '') + '><summary class="small muted" style="cursor:pointer;padding:6px 2px">Comptes fermés (' + cl.length + ') : leur histoire reste lisible</summary><div class="cm-grid" style="margin-top:6px">' + cl.map(card).join('') + '</div></details>' : '');
       if (window.SU_ACCT.onDraw) { try { window.SU_ACCT.onDraw(); } catch (e) {} }
       /* Les chiffres glissent vers leur nouvelle valeur au lieu de sauter. */
@@ -310,7 +322,22 @@
         requestAnimationFrame(step);
       });
       var xb = el.querySelector('#cmXf'); if (xb) xb.onclick = function () { xferSheet(); };
+      var gb = el.querySelector('[data-grp]'); if (gb) gb.onclick = function () { grpSheet(); };
       el.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { fixSheet(accs.filter(function (c) { return c.id === b.dataset.a; })[0]); }; });
+    };
+    var AGH = Object.keys(window.SU_HOLDERS || {}).map(function (k) { return window.SU_HOLDERS[k]; }).filter(function (h) { return h && h.agro; }).map(function (h) { return h.acct; });
+    var isAgh = function (c) { return AGH.indexOf(c.id) >= 0; };
+    var grpSheet = function () {
+      var g = accs.filter(isAgh), tot = g.reduce(function (t, c) { return t + bal(c); }, 0), short = function (c) { return String(c.name || '').replace(/^Versements Agro · /, ''); };
+      var mv = MVs.filter(function (m) { return AGH.indexOf(m.acct) >= 0; }).slice(0, 80);
+      a.sheet('<h2>Versements Saloum Agro</h2><div class="muted small">L\'argent des ventes agro encore chez la personne, pas encore reçu par Mandiaye. Touchez un sous-compte pour voir tout son détail.</div>' +
+        '<div class="card list" style="margin-top:10px">' + g.map(function (c) { var v = bal(c); return '<button type="button" class="item" data-sub="' + esc(c.id) + '" style="width:100%;text-align:left"><span class="grow"><b>' + esc(short(c)) + '</b><div class="small muted">sous-compte</div></span><b' + (v < 0 ? ' style="color:#c1502a"' : '') + '>' + F(v) + '</b><span class="cm-go">›</span></button>'; }).join('') +
+        '<div class="item"><b class="grow">Total</b><b>' + F(tot) + '</b></div></div>' +
+        '<div class="at-sec">Derniers mouvements</div><div class="card list">' + (mv.length ? mv.map(function (m) { var c = g.filter(function (x) { return x.id === m.acct; })[0]; return '<div class="item"><span class="grow">' + esc(m.label) + '<div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(m.t))) + ' · ' + esc(c ? short(c) : '') + ' · ' + esc(NAME[m.acc] || m.acc) + '</div></span><b style="color:' + (m.amt < 0 ? '#c1502a' : 'var(--vert)') + '">' + (m.amt < 0 ? '− ' : '+ ') + a.fmt(Math.abs(Math.round(m.amt))) + ' F</b></div>'; }).join('') : '<div class="empty">Aucun mouvement.</div>') + '</div>' +
+        '<button class="btn ghost full" id="gsC" style="margin-top:8px">Fermer</button>', function (sh, close) {
+          sh.querySelector('#gsC').onclick = close;
+          sh.querySelectorAll('[data-sub]').forEach(function (b) { b.onclick = function () { var c = accs.filter(function (x) { return x.id === b.dataset.sub; })[0]; close(); setTimeout(function () { fixSheet(c); }, 50); }; });
+        });
     };
     var fixSheet = function (c) {
       if (!c) return; var cur = bal(c), mine = fixes.filter(function (f) { return f.accId === c.id; }).sort(function (x, y) { return (y.at || 0) - (x.at || 0); });
