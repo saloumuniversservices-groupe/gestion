@@ -80,7 +80,7 @@
       '<label class="search">' + a.I.search + '<input id="cq" type="search" autocomplete="off" placeholder="Chercher ou scanner un produit" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
       ('BarcodeDetector' in window ? '<button class="icon-btn" id="cScan" type="button" aria-label="Scanner un code-barres"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2M8 9v6M11 9v6M14 9v6M17 9v6"/></svg></button>' : '') + '</label>' +
       '<div class="chips" id="cSh">' + [['tout', 'Tout'], ['auto', 'Auto'], ['agro', 'Fruits'], ['legumes', 'Légumes'], ['tilapia', 'Poissons']].map(function (s) { return '<button class="chip' + (st.shop === s[0] ? ' on' : '') + '" data-h="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">' + (a.sortBar ? a.sortBar('pieces') : '') + '<span class="grow"></span><div class="chips pos-vue" id="cVue" role="group" aria-label="Affichage des produits"><button type="button" class="chip" data-v="l">Liste</button><button type="button" class="chip" data-v="c">Cases</button></div>' + (a.S.owner ? '<div class="chips pos-vue pos-fix" id="cFix" role="group" aria-label="Fiches à compléter">' + [['ref', 'Sans réf.'], ['prix', 'Sans prix'], ['nom', 'Sans nom'], ['dbl', 'En double']].map(function (f) { return '<button type="button" class="chip" data-f="' + f[0] + '">' + f[1] + ' <span class="fx-n"></span></button>'; }).join('') + '</div>' : '') + '</div>' +
+      '<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">' + (a.sortBar ? a.sortBar('pieces') : '') + '<span class="grow"></span><div class="chips pos-vue" id="cVue" role="group" aria-label="Affichage des produits"><button type="button" class="chip" data-v="l">Liste</button><button type="button" class="chip" data-v="c">Cases</button></div>' + (a.S.owner ? '<div class="chips pos-vue pos-fix" id="cFix" role="group" aria-label="Fiches à compléter">' + [['ref', 'Sans réf.'], ['prix', 'Sans prix'], ['nom', 'Sans nom'], ['place', 'Sans place'], ['dbl', 'En double']].map(function (f) { return '<button type="button" class="chip" data-f="' + f[0] + '">' + f[1] + ' <span class="fx-n"></span></button>'; }).join('') + '</div>' : '') + '</div>' +
       '<div class="tiles" id="cTiles"><div class="empty">Chargement…</div></div></div></div>' +
       '<aside class="pos-cart card" id="cCart"></aside></div>' +
       '<div class="pos-bar" id="cBar"></div>', function (el, close) { posOpen(el, close); });
@@ -119,7 +119,7 @@
         p.partBrand ? '<span>Marque ' + esc(p.partBrand) + '</span>' : '', (p.models || []).length ? '<span>Pour : ' + esc(p.models.join(', ')) + '</span>' : '',
         p.warranty ? '<span>🛡 Garantie ' + esc(p.warranty) + '</span>' : ''].filter(Boolean).join('');
     };
-    var vue = 'l', fix = '', lastGrps = []; try { vue = localStorage.getItem('su_caisse_vue') || 'l'; } catch (e) {}
+    var vue = 'l', fix = '', lastGrps = [], lastPl = []; try { vue = localStorage.getItem('su_caisse_vue') || 'l'; } catch (e) {}
     var tileOf = function (p) { var lst = vue !== 'c'; var _r = (function (p) {
         var qty = S().qtyAt(p, site()), out = !p.own && qty !== null && qty <= 0; /* notre production : jamais « épuisé », on cueille selon la vente */
         if (lst) { var pl = S().placeTxt ? S().placeTxt(p) : ''; return '<div class="tile card pl' + (out ? ' out' : '') + '" role="button" tabindex="0" data-id="' + esc(p.id) + '" aria-label="Voir ' + esc(p.name) + '">' + S().thumb(p, 38) +
@@ -145,18 +145,19 @@
       var grps = []; lastGrps = [];
       if (document.getElementById('cFix')) {
         var noNm = function (p) { var n = String(p.name || '').trim(); return n.length < 3 || /^[\d\s.\-]+$/.test(n); };
-        var F = { ref: function (p) { return !p.ref; }, prix: function (p) { return !(p.price > 0) && p.unit !== 'service'; }, nom: noNm };
+        var F = { place: function (p) { return !SU_IS_AGRO(p.cat) && !(S().placeTxt && S().placeTxt(p)); }, ref: function (p) { return !p.ref; }, prix: function (p) { return !(p.price > 0) && p.unit !== 'service'; }, nom: noNm };
         var dg = S().dupGroups ? S().dupGroups(l) : [];
         [].forEach.call(document.querySelectorAll('#cFix [data-f]'), function (b) { var k = b.dataset.f, n = k === 'dbl' ? dg.length : l.filter(F[k]).length; b.querySelector('.fx-n').textContent = n ? '(' + n + ')' : '(0)'; b.classList.toggle('on', fix === k); });
         if (fix === 'dbl') { grps = lastGrps = dg; l = []; dg.forEach(function (g) { l = l.concat(g.items); }); } else if (fix) l = l.filter(F[fix]);
       }
       var gHead = {}; grps.forEach(function (g, i) { gHead[g.items[0].id] = '<div class="pl-grp"><span><b>' + g.items.length + ' fiches</b> · ' + esc(g.why) + '</span><button type="button" class="btn sm" data-merge="' + i + '">Fusionner…</button></div>'; });
-      el.innerHTML = l.length ? l.slice(0, fix === 'dbl' ? 600 : 120).map(function (p) { return (gHead[p.id] || '') + tileOf(p); }).join('') : '<div class="empty">' + (fix ? 'Rien à compléter ici.' : products.length ? 'Aucun produit.' : 'Aucun produit dans le stock. Ajoutez-les d\'abord dans Produits.') + '</div>';
+      lastPl = fix === 'place' ? l.slice() : [];
+      el.innerHTML = (fix === 'place' && l.length && a.S.owner && !a.S.ro ? '<div class="pl-grp"><span><b>' + l.length + ' pièce(s)</b> sans place dans la voiture</span><button type="button" class="btn sm" id="cPlAll">Trouver toutes les places</button></div>' : '') + (l.length ? l.slice(0, fix === 'dbl' ? 600 : 120).map(function (p) { return (gHead[p.id] || '') + tileOf(p); }).join('') : '<div class="empty">' + (fix ? 'Rien à compléter ici.' : products.length ? 'Aucun produit.' : 'Aucun produit dans le stock. Ajoutez-les d\'abord dans Produits.') + '</div>');
     };
     /* Le « + » ajoute tout de suite ; toucher le reste de la case ouvre la fiche de l'article. */
     if (document.getElementById('cFix')) document.getElementById('cFix').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; fix = fix === b.dataset.f ? '' : b.dataset.f; drawTiles(); };
     document.getElementById('cVue').onclick = function (e) { var b = e.target.closest('[data-v]'); if (!b) return; vue = b.dataset.v; try { localStorage.setItem('su_caisse_vue', vue); } catch (x) {} drawTiles(); };
-    document.getElementById('cTiles').onclick = function (e) { var mg = e.target.closest('[data-merge]'); if (mg) { var want = lastGrps[+mg.dataset.merge]; if (want) S().mergeSheet(want, function () { drawTiles(); }); return; } var g = e.target.closest('[data-genref]'); if (g) { var gp = products.filter(function (x) { return x.id === g.dataset.genref; })[0]; if (gp) S().refSheet(gp, function () { drawTiles(); }); return; } var p = e.target.closest('[data-add]'); if (p) { add(p.dataset.add); a.toast('Ajouté au panier'); return; } var b = e.target.closest('[data-id]'); if (b) detailSheet(b.dataset.id); };
+    document.getElementById('cTiles').onclick = function (e) { if (e.target.closest('#cPlAll')) { var bt = e.target.closest('#cPlAll'); bt.disabled = true; S().placeFind(lastPl, function (m) { bt.textContent = m; }).then(function (n) { a.toast(n ? 'Place trouvée pour ' + n + ' pièce(s)' : 'Aucune place trouvée'); drawTiles(); }); return; } var mg = e.target.closest('[data-merge]'); if (mg) { var want = lastGrps[+mg.dataset.merge]; if (want) S().mergeSheet(want, function () { drawTiles(); }); return; } var g = e.target.closest('[data-genref]'); if (g) { var gp = products.filter(function (x) { return x.id === g.dataset.genref; })[0]; if (gp) S().refSheet(gp, function () { drawTiles(); }); return; } var p = e.target.closest('[data-add]'); if (p) { add(p.dataset.add); a.toast('Ajouté au panier'); return; } var b = e.target.closest('[data-id]'); if (b) detailSheet(b.dataset.id); };
     document.getElementById('cTiles').onkeydown = function (e) { if (e.key !== 'Enter' && e.key !== ' ') return; var b = e.target.closest('.tile'); if (b && e.target === b) { e.preventDefault(); detailSheet(b.dataset.id); } };
     /* Petit filtre avant d'écrire : nom, référence ou code-barres. */
     cpf = window.SU_FIND ? window.SU_FIND.pageFilter('cq', 'caisse', [['tout', 'Tout'], ['nom', 'Nom', 'Nom du produit'], ['ref', 'Référence', 'Référence du produit'], ['code', 'Code-barres', 'Code-barres (ou scanner)']], function () { drawTiles(); }) : null;
@@ -203,18 +204,19 @@
     var qty = S().qtyAt(p, site()), out = !p.own && qty !== null && qty <= 0, U = (window.SU_UNITS || {})[p.unit] || p.unit || 'pièce', inCart = (cart.filter(function (x) { return x.pid === id; })[0] || {}).qty || 0;
     var places = Object.keys(p.stock || {}).filter(function (k) { return typeof p.stock[k] === 'number'; }), C = window.SU_COND || {}, po = S().placeOf ? S().placeOf(p) : { t: '' };
     var row = function (k, v, cls) { return v ? '<div class="cd2-t' + (cls ? ' ' + cls : '') + '"><span>' + k + '</span><b>' + v + '</b></div>' : ''; };
-    var fixer = a.S.owner && !a.S.ro, nm = String(p.name || '').trim(), fx = [];
+    var fixer = a.S.owner && !a.S.ro, nm = String(p.name || '').trim(), fx = [], seek = !po.t && fixer && S().placeFind && !SU_IS_AGRO(p.cat);
     if (fixer) {
       if (!p.ref) fx.push(['ref', 'Pas de référence', 'Donner une réf.']);
       if (!(p.price > 0) && p.unit !== 'service') fx.push(['ed', 'Pas de prix de vente', 'Mettre le prix']);
       if (nm.length < 3 || /^[\d\s.\-]+$/.test(nm)) fx.push(['ed', 'Pas de vrai nom', 'Corriger le nom']);
-      if (!po.t && SU_IS_AGRO && !SU_IS_AGRO(p.cat)) fx.push(['ed', 'Place dans la voiture inconnue', 'Préciser la place']);
+
       var dg = S().dupGroups ? S().dupGroups(products).filter(function (g) { return g.items.some(function (x) { return x.id === id; }); })[0] : null;
       if (dg) fx.push(['mg', 'En double (' + dg.why + ') avec : ' + dg.items.filter(function (x) { return x.id !== id; }).map(function (x) { return x.name; }).join(', '), 'Fusionner…']);
     }
     var badges = [p.ref ? '<span class="cd2-b">Réf. ' + esc(S().refShow ? S().refShow(p.ref) : p.ref) + '</span>' : '<span class="cd2-b no">Sans référence</span>', p.cond && C[p.cond] ? '<span class="cd2-b alt">' + esc(C[p.cond]) + '</span>' : '', p.warranty ? '<span class="cd2-b alt">🛡 ' + esc(p.warranty) + '</span>' : ''].join('');
     a.sheet('<div class="cd2-head"><div class="cd2-ph">' + S().thumb(p, 104) + '</div><div class="grow" style="min-width:0"><h2 class="cd2-n">' + esc(p.name || '(sans nom)') + '</h2><div class="cd2-bs">' + badges + '</div></div></div>' +
-      (po.t ? '<div class="cd2-place"><span class="cd2-pin">📍</span><div><small>Dans la voiture</small><b>' + esc(po.t) + '</b>' + (po.src && po.src !== 'fiche' ? '<em>d\'après ' + esc(po.src === 'nom' ? 'le nom' : 'la référence, ' + po.src) + '</em>' : '') + '</div></div>' : '') +
+      (seek ? '<div class="cd2-place" id="cdSeek"><span class="cd2-pin">📍</span><div><small>Dans la voiture</small><b>L\'assistant cherche la place…</b></div></div>' : '') +
+      (po.t ? '<div class="cd2-place"><span class="cd2-pin">📍</span><div><small>Dans la voiture</small><b>' + esc(po.t) + '</b>' + (po.src && po.src !== 'fiche' ? '<em>' + (po.src === 'assistant' ? 'trouvée par l\'assistant' : 'd\'après ' + esc(po.src === 'nom' ? 'le nom' : 'la référence, ' + po.src)) + '</em>' : '') + '</div></div>' : '') +
       '<div class="cd2-grid">' +
         row('Référence', p.ref ? esc(S().refShow ? S().refShow(p.ref) : p.ref) : '<span class="muted">aucune</span>', 'big') + row('Code-barres', p.barcode && p.barcode !== p.ref ? esc(p.barcode) : '') +
         row('État', p.cond && C[p.cond] ? esc(C[p.cond]) : '') + row('Marque', esc(p.partBrand || '')) + row('Pour', esc((p.models || []).join(', '))) + row('Garantie', esc(p.warranty || '')) +
@@ -229,6 +231,7 @@
       function (el, close) {
         var $ = function (q) { return el.querySelector(q); };
         $('#cdClose').onclick = function () { close(); };
+        if (seek) S().placeFind([p]).then(function () { var bx = $('#cdSeek'); if (!bx) return; var o = S().placeOf(p); bx.querySelector('b').textContent = o.t || 'Pas trouvée : touchez « Modifier la fiche » pour l\'écrire'; if (o.t) bx.querySelector('div').insertAdjacentHTML('beforeend', '<em>trouvée par l\'assistant, enregistrée sur la fiche</em>'); });
         if ($('#cdAdd')) $('#cdAdd').onclick = function () { if (add(id, 1)) { close(); a.toast('Ajouté au panier'); } };
         if ($('#cdEd')) $('#cdEd').onclick = function () { close(); S().editSheet(p); };
         if ($('#cdLab')) $('#cdLab').onclick = function () { S().labelPrint(p, 1); };

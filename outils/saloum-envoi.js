@@ -995,6 +995,8 @@ async function waRoutes(req, env, url, origin) {
   if (req.method === 'POST' && url.pathname === '/wa/ref') {
     if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
     const b = await req.json().catch(() => ({}));
+    /* Trouver la place de pièces dans la voiture d'après leur nom et leur référence (demande du propriétaire, 08/12/2026) : rien n'est écrit ici. */
+    if (b.mode === 'places') { const it = (Array.isArray(b.items) ? b.items : []).slice(0, 60).map((x, i) => ({ i: x && x.i != null ? x.i : i, n: String((x && x.n) || '').slice(0, 120), r: String((x && x.r) || '').slice(0, 40) })).filter(x => x.n); if (!it.length) return out({ error: 'liste vide' }, 400, origin); const L = await placesGuess(env, it); return out({ ok: !!L, r: L || [] }, 200, origin); }
     if (!(b.data && /^image\/(jpeg|png|webp)$/.test(String(b.type || '')) && String(b.data).length <= 8e6)) return out({ error: 'photo manquante' }, 400, origin);
     const img = { type: 'image', source: { type: 'base64', media_type: String(b.type), data: String(b.data) } };
     if (b.mode === 'catalogue') { const L = await catRead(env, img); return out({ ok: !!(L && L.lignes && L.lignes.length), r: L || null }, 200, origin); }
@@ -2782,6 +2784,17 @@ async function cgRead(env, part) {
   } catch (e) { return null; }
 }
 /* Lire une capture d'écran d'un catalogue de pièces (RealOEM, 7zap, Leebmann24, ETK…) : chaque ligne avec son numéro sur le dessin, sa désignation et sa référence. */
+async function placesGuess(env, items) {
+  const tool = { name: 'places', description: 'La place de chaque pièce dans la voiture.', input_schema: { type: 'object', properties: { lignes: { type: 'array', items: { type: 'object', properties: {
+    i: { type: 'number', description: 'le numéro i de la pièce' },
+    place: { type: 'string', description: 'où se trouve la pièce dans la voiture, en français simple et court : la zone puis la précision entre parenthèses, puis le côté après « · » s\'il est dit dans le nom (ex. « Freins : bloc ABS (sous le capot, côté gauche) », « Portière avant (lève-vitre, dans la porte) · droit », « Hayon arrière (vérin électrique) · gauche »). Vide si la pièce est inconnue.' },
+    sur: { type: 'boolean', description: 'true si tu es sûr de la place' } }, required: ['i', 'place', 'sur'] } } }, required: ['lignes'] } };
+  const sys = 'Tu es un mécanicien BMW expérimenté du garage Saloum Automobile (Dakar). Pour chaque pièce (nom écrit par le magasin, souvent en abrégé : AV = avant, AR = arrière, D/DR = droit, G = gauche, F25/E70… = code du modèle BMW ; et sa référence : une référence BMW de 11 chiffres commence par le groupe, 34 = freins, 51 = carrosserie, 61 = électricité, 63 = éclairage…), dis où elle se trouve dans la voiture. Réponds en français simple, sans jargon. Ne devine pas une pièce inconnue : laisse la place vide.';
+  try {
+    const r = await aiCall(env, { max_tokens: 4000, system: sys, messages: [{ role: 'user', content: 'Pièces :\n' + items.map(x => x.i + '. ' + x.n + (x.r ? ' (réf. ' + x.r + ')' : '')).join('\n') + '\nRemplis la fiche « places ».' }], tools: [tool], tool_choice: { type: 'tool', name: 'places' } }, { force: 'places' });
+    const u = ((r && r.j && r.j.content) || []).find(c => c.type === 'tool_use' && c.name === 'places'); return u && u.input && Array.isArray(u.input.lignes) ? u.input.lignes : null;
+  } catch (e) { return null; }
+}
 async function catRead(env, part) {
   const tool = { name: 'catalogue', description: 'Les lignes de pièces visibles sur la capture.', input_schema: { type: 'object', properties: {
     groupe: { type: 'string', description: 'Le titre du groupe ou du dessin traduit en français simple (ex. « Lève-vitre avant »), s\'il est visible' },

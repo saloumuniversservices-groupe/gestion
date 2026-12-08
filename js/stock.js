@@ -401,7 +401,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, mergeSheet: function (g, d) { mergeSheet(g, d); } };
+  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, mergeSheet: function (g, d) { mergeSheet(g, d); } };
 
 
   // ---------- Vue 360° : filmer la pièce, le logiciel fait le reste ----------
@@ -520,7 +520,7 @@
           if (gros > price) return fail('Le prix en gros doit être plus bas que le prix de vente.');
           if (gros > 0 && promo > 0 && promo < price && promo < gros) return fail('Le prix promo ne peut pas être plus bas que le prix en gros (' + a.fmt(gros) + ' F).');
           if (gros > 0 && cst > 0 && gros <= cst && !saveP.okG) { var me0 = this; a.ask('Le prix en gros (' + a.fmt(gros) + ' F) n\'est pas plus haut que le prix d\'achat (' + a.fmt(cst) + ' F). Enregistrer quand même ?', 'Enregistrer quand même', true).then(function (ok) { if (ok) { saveP.okG = 1; saveP.call(me0); } }); return; } saveP.okG = 0;
-          var d = { name: name, cat: $('eCat').value, family: p.family || '', unit: $('eUnit').value, ref: $('eRef').value.trim(), place: ($('ePlace') ? $('ePlace').value.trim() : p.place || ''), barcode: $('eBar').value.trim(), price: price, promo: promo > 0 && promo < price ? promo : 0,
+          var d = { name: name, cat: $('eCat').value, family: p.family || '', unit: $('eUnit').value, ref: $('eRef').value.trim(), place: ($('ePlace') ? $('ePlace').value.trim() : p.place || ''), placeSrc: ($('ePlace') && $('ePlace').value.trim() !== String(p.place || '')) ? '' : (p.placeSrc || ''), barcode: $('eBar').value.trim(), price: price, promo: promo > 0 && promo < price ? promo : 0,
             alertAt: Math.max(0, +$('eAlert').value || 0), desc: $('eDesc').value.trim(), visible: $('eVis').checked, photo: photos[0] || '', photos: photos, updatedAt: Date.now(), updatedBy: a.S.tag };
           if (own) { d.own = true; if (!SU_IS_AGRO(d.cat)) d.cat = 'agro'; }
           if (d.cat === 'bmw') { d.cond = $('eCond').value; d.warranty = $('eWar').value.trim(); d.partBrand = $('ePB').value.trim().slice(0, 40); d.models = $('eModels').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 40); }
@@ -611,7 +611,7 @@
     [/PHARE|\bFEU\b|FEUX|CLIGNOTANT|AMPOULE|ANTI.?BROUILLARD|XENON|X[EÉ]NON/, 'Éclairage (phares, feux)'], [/R[EÉ]TRO/, 'Rétroviseur (portière)'], [/PARE.?BRISE|LUNETTE|\bVITRE\b|\bGLACE\b/, 'Vitres'],
     [/PARE.?CHOC|CALANDRE|\bCAPOT\b|\bAILE\b|PORTI[EÈ]RE|\bPORTE\b|HAYON|COFFRE|GRILLE|SPOILER|BAGUETTE|GARNITURE|POIGN[EÉ]E|\bLOGO\b|EMBL[EÈ]ME|SIGLE/, 'Carrosserie'], [/CLIM|CHAUFFAGE|COMPRESSEUR|CONDENSEUR|[EÉ]VAPORATEUR|PULSEUR|VENTILATION/, 'Chauffage, climatisation'],
     [/RADIATEUR|\bVASE\b|THERMOSTAT|POMPE.{0,3}EAU|DURITE|MOTO.?VENTILATEUR|VENTILATEUR/, 'Refroidissement (avant, sous le capot)'], [/[EÉ]CHAPPEMENT|QUEU+E? DE POIS|SILENCIEUX|CATALYSEUR|\bFAP\b|LAMBDA/, 'Échappement (sous la voiture)'],
-    [/FREIN|PLAQUETTE|\bDISQUE|[EÉ]TRIER|MA[IÎ]TRE.?CYLINDRE/, 'Freins (aux roues)'], [/AMORTISSEUR|RESSORT|TRIANGLE|\bBRAS\b|ROTULE|SILENT|BIELLETTE|BARRE STAB|MOYEU|ROULEMENT|BERCEAU|SUSPENSION/, 'Train roulant, suspension (aux roues)'],
+    [/\bABS\b|BLOC HYDRAULIQUE|GROUPE HYDRAULIQUE|\bDSC\b/, 'Freins : bloc ABS (sous le capot)'], [/FREIN|PLAQUETTE|\bDISQUE|[EÉ]TRIER|MA[IÎ]TRE.?CYLINDRE/, 'Freins (aux roues)'], [/AMORTISSEUR|RESSORT|TRIANGLE|\bBRAS\b|ROTULE|SILENT|BIELLETTE|BARRE STAB|MOYEU|ROULEMENT|BERCEAU|SUSPENSION/, 'Train roulant, suspension (aux roues)'],
     [/DIRECTION|CR[EÉ]MAILL[EÈ]RE|COLONNE/, 'Direction'], [/BO[IÎ]TE DE VITESSE|EMBRAYAGE|VOLANT MOTEUR|CARDAN|TRANSMISSION|\bPONT\b|DIFF[EÉ]RENTIEL|CONVERTISSEUR/, 'Boîte et transmission'],
     [/JANTE|PNEU|\bROUE\b/, 'Roues'], [/MODULE|CALCULATEUR|BO[IÎ]TIER|FAISCEAU|CAPTEUR|SONDE|COMMANDE|CONTACTEUR|BOUTON|INTERRUPTEUR|BATTERIE|ALTERNATEUR|D[EÉ]MARREUR|ACTIONNEUR/, 'Électricité, modules'],
     [/MOTEUR|CULASSE|PISTON|BIELLE|VILEBREQUIN|TURBO|INJECTEUR|BOUGIE|COURROIE|DISTRIBUTION|CARTER|SOUPAPE|ARBRE [AÀ] CAME|ARRET D.HUILE|POMPE.{0,3}HUILE|CULBUTEUR|RENIFLARD|COLLECTEUR|ADMISSION|PAPILLON|VANOS|BOBINE/, 'Moteur (sous le capot)'], [/HUILE|LIQUIDE|ADBLUE|FILTRE/, 'Entretien (huiles, filtres)']];
@@ -622,7 +622,7 @@
     return [f, s].filter(Boolean).join(' ');
   }
   function placeOf(p) {
-    p = p || {}; if (String(p.place || '').trim()) return { t: String(p.place).trim(), src: 'fiche' };
+    p = p || {}; if (String(p.place || '').trim()) return { t: String(p.place).trim(), src: p.placeSrc === 'auto' ? 'assistant' : 'fiche' };
     var r = String(p.ref || '').toUpperCase().replace(/[^0-9A-Z]/g, ''), z = '', src = '', sd = sideOf(p.name);
     if (/^\d{4}[0-9A-Z]{7}$/.test(r) && BMW_GRP[r.slice(0, 2)]) { z = BMW_GRP[r.slice(0, 2)]; src = 'groupe BMW ' + r.slice(0, 2); }
     var nm = String(p.name || '').toUpperCase(), k = PLACE_KW.filter(function (x) { return x[0].test(nm); })[0];
@@ -632,8 +632,28 @@
   }
   function placeTxt(p) { return placeOf(p).t; }
   function placeLine(p) { var t = placeTxt(p); return t ? '<div class="small muted ellipsis">📍 ' + A().esc(t) + '</div>' : ''; }
-  function placeHTML(p, small) { var a = A(), o = placeOf(p); return o.t ? '<div class="' + (small ? 'small ' : '') + 'muted">📍 Dans la voiture : <b>' + a.esc(o.t) + '</b>' + (o.src && o.src !== 'fiche' ? ' <span class="small">(d\'après ' + a.esc(o.src === 'nom' ? 'le nom' : 'la référence, ' + o.src) + ')</span>' : '') + '</div>' : ''; }
+  function placeHTML(p, small) { var a = A(), o = placeOf(p); return o.t ? '<div class="' + (small ? 'small ' : '') + 'muted">📍 Dans la voiture : <b>' + a.esc(o.t) + '</b>' + (o.src && o.src !== 'fiche' ? ' <span class="small">(' + (o.src === 'assistant' ? 'trouvée par l\'assistant' : 'd\'après ' + a.esc(o.src === 'nom' ? 'le nom' : 'la référence, ' + o.src)) + ')</span>' : '') + '</div>' : ''; }
 
+  /* ---------- Trouver la place tout seul (demande du propriétaire, 08/12/2026 : « que le logiciel trouve tout seul l'emplacement ») ----------
+     Les pièces sans place (ni case remplie, ni groupe BMW, ni mot connu du nom) sont envoyées à l'assistant (relais /wa/ref, mode « places », Opus),
+     par paquets de 40 : il répond où se trouve chaque pièce d'après son nom et sa référence. La place est enregistrée sur la fiche (products.place,
+     placeSrc « auto », affichée « trouvée par l'assistant ») ; une place écrite à la main n'est jamais remplacée. */
+  function placeFind(list, info) {
+    var a = A(); if (!window.SU_CLIENTS) return Promise.resolve(0);
+    var todo = (list || []).filter(function (p) { return p && p.id && !placeOf(p).t && String(p.name || '').trim().length >= 3; }), done = 0, k = 0;
+    var step = function () {
+      if (k >= todo.length) return Promise.resolve(done);
+      var part = todo.slice(k, k + 40); k += 40; if (info) info('Recherche des places… ' + Math.min(k, todo.length) + ' / ' + todo.length);
+      return window.SU_CLIENTS.waCall('/wa/ref', { mode: 'places', items: part.map(function (p, i) { return { i: i, n: p.name, r: p.ref || '' }; }) }).then(function (j) {
+        var jobs = (j && j.r || []).filter(function (x) { return x && part[x.i] && String(x.place || '').trim(); }).map(function (x) {
+          var p = part[x.i], pl = String(x.place).trim().slice(0, 120); p.place = pl; p.placeSrc = 'auto';
+          return canEdit(p.cat) && !a.S.ro ? a.db.collection('products').doc(p.id).update({ place: pl, placeSrc: 'auto', updatedAt: Date.now(), updatedBy: a.S.tag }).then(function () { done++; }, function () {}) : (done++, null);
+        });
+        return Promise.all(jobs);
+      }, function () {}).then(step);
+    };
+    return step().then(function (n) { if (n) a.log('stock', a.myName() + ' : l\'assistant a trouvé la place de ' + n + ' pièce(s)'); return n; });
+  }
   /* ---------- Références (demande du propriétaire, 07/12/2026) ----------
      D'abord la vraie référence d'origine : scan du code-barres de l'étiquette, photo de l'étiquette lue par l'assistant (relais /wa/ref),
      ou le numéro déjà écrit dans le nom (ex. « APPAREILLE LEVE VITRE · 41714592 »). En dernier recours, une référence à nous : SA-00001 (pièces), AG-00001 (agro). */
