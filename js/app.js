@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '636'; window.SU_V = APP_V;
+  var APP_V = '637'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -415,7 +415,7 @@
     caisse: ['vendeur', 'agro', 'comptable'], commandes: ['agro', 'comptable'], livraisons: ['livreur'], clients: ['comptable'],
     stock: ['magasinier', 'agro', 'comptable'], entrepots: ['magasinier', 'agro', 'comptable', 'vendeur'], rayons: ['magasinier', 'agro', 'comptable', 'vendeur'], achats: ['comptable'], depenses: ['comptable'],
     atelier: ['atelier', 'ouvrier', 'comptable'], revente: ['atelier', 'comptable'], patrimoine: ['patron'], achatsent: ['comptable'], compta: ['comptable'], ancien: ['chiffres'], ventes: ['chiffres'], ajustements: ['chiffres'], devis: ['comptable'], caisses: ['comptable'], tva: ['comptable'], rapports: ['comptable'],
-    alertes: ['magasinier', 'atelier', 'comptable', 'agro'], production: ['agro', 'comptable'], prix: ['comptable'], documents: ['comptable', 'atelier']
+    alertes: ['magasinier', 'atelier', 'comptable', 'agro'], production: ['agro', 'comptable'], prix: ['comptable'], vin: ['atelier', 'magasinier', 'vendeur', 'comptable'], documents: ['comptable', 'atelier']
   };
   /* Menu en accordéon, comme l'ancien logiciel : une rubrique s'ouvre en dessous, une seule à la fois. */
   function menus() {
@@ -473,6 +473,7 @@
       { label: 'Notre production', href: 'production', show: ok('production') }, /* fruits, légumes, poissons que nous produisons (js/production.js) */
       { label: 'Ajustements', href: 'ajustements', show: ok('ajustements') },
       { label: 'Prix et références à compléter', href: 'prix', show: ok('prix') && S.owner }, /* prix d'achat, en gros, de vente, références (js/stock.js) */
+      { label: 'Trouver une pièce par le VIN', href: 'vin', show: ok('vin') }, /* VIN, catalogue BMW, capture lue, pièces déjà utilisées (js/stock.js) */
       { label: 'Suivi des magasiniers', href: 'suivi/stock', show: !!S.manager }]);
     /* Entrepôts : les lieux de stock (Cité Keur Gorgui, Ngayen Daour…), un par ligne. */
     grp('entrepots', 'Entrepôts', I.box, [{ label: 'Tous les entrepôts', href: 'entrepots', show: ok('entrepots'), keep: true }].concat((window.SU_SITES || []).filter(function (n) { return n && n !== 'Tous les lieux'; }).map(function (n) { return { label: n, href: 'entrepots/' + encodeURIComponent(n), show: ok('entrepots') }; })).concat([{ label: 'Ajouter ou retirer', href: 'entrepots', go: 'epSites', show: ok('entrepots') && !!OWNERS[S.email] }]));
@@ -562,7 +563,7 @@
     });
   }
 
-  var TITLES = { prix: 'Prix et références', production: 'Notre production', suivi: 'Suivi des employés', prets: 'Emprunts et prêts', documents: 'Documents', livraisons: 'Livraisons', notes: 'Notes', accueil: 'Accueil', stock: 'Produits', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
+  var TITLES = { vin: 'Pièce par le VIN', prix: 'Prix et références', production: 'Notre production', suivi: 'Suivi des employés', prets: 'Emprunts et prêts', documents: 'Documents', livraisons: 'Livraisons', notes: 'Notes', accueil: 'Accueil', stock: 'Produits', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
   /* Réglages de Mandiaye (Paramètres) : entreprise, paiements, boutique. Lus au démarrage et tenus à jour. */
   window.SU_SHOP = window.SU_SHOP || {}; window.SU_OPTS = window.SU_OPTS || {};
   function watchSettings() {
@@ -1760,6 +1761,49 @@
     });
   }
   function warSub(it) { return [it.ref ? 'Réf. ' + it.ref : '', it.serial ? 'N° de série : ' + it.serial : '', it.warranty ? 'Garantie : ' + it.warranty : ''].filter(Boolean).join(' · '); }
+  /* ---------- Carte grise et VIN par photo (demande du propriétaire, 08/12/2026) ----------
+     Mandiaye photographie la carte grise (ou le VIN sous le pare-brise, sur la porte) : le relais (/wa/cg, Opus) lit l'immatriculation, le VIN, la marque,
+     le modèle, l'année, le carburant, la motorisation et le titulaire. Rien n'est écrit par le relais : la fiche se remplit et on vérifie avant d'enregistrer.
+     VIN : de 7 à 17 lettres ou chiffres (souvent seuls les 7 derniers sont notés) ; I, O et Q n'existent jamais dans un VIN : ils deviennent 1, 0 et 0. */
+  function vinClean(v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/[OQ]/g, '0').replace(/I/g, '1'); }
+  function vinBad(v) { var t = vinClean(v); return t && (t.length < 7 || t.length > 17) ? 'Le VIN doit avoir de 7 à 17 lettres ou chiffres (ou laissez vide).' : ''; }
+  /* Code type BMW (4e à 7e caractère d'un VIN complet, ex. WBA3A5100… → 3A51) : il dit le modèle exact de la voiture. */
+  function vinType(v) { var t = vinClean(v); return t.length === 17 && /^(WB|WM|4US|5UX|5UM|5YM|X4X|WBY)/.test(t) ? t.slice(3, 7) : ''; }
+  function cgPhoto(info, done) {
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment');
+    inp.onchange = function () {
+      var f = inp.files && inp.files[0]; if (!f) return; if (info) info('Lecture de la photo…');
+      var img = new Image(), url = URL.createObjectURL(f);
+      img.onload = function () {
+        var m = 1800, k = Math.min(1, m / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        if (!window.SU_CLIENTS) { if (info) info(''); return done(null); }
+        window.SU_CLIENTS.waCall('/wa/cg', { type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.88).split(',')[1] }).then(function (j) { done(j && j.r || null); }, function () { done(null); });
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); if (info) info('Photo illisible.'); done(null); };
+      img.src = url;
+    };
+    inp.click();
+  }
+  /* Remplit une fiche avec ce qui est lu. m = { plate, brand, model, year, vin, fuel, engine, last, first } : les cases de la fiche (éléments).
+     La plaque déjà écrite n'est jamais remplacée : si elle diffère, on le dit. Rend le texte à montrer sous la touche. */
+  function cgFill(r, m) {
+    if (!r) return 'Rien n\'a été lu : reprenez la photo de plus près, bien éclairée, toute la carte dans l\'image.';
+    var set = function (el, v, keep) { if (!el || v == null || v === '') return; if (keep && el.value.trim()) return; el.value = v; try { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {} };
+    var warn = [], pl = String(r.plaque || '').toUpperCase().trim(), vin = vinClean(r.vin);
+    if (m.plate && pl) { var cur = m.plate.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (cur && cur !== pl.replace(/[^A-Z0-9]/g, '')) warn.push('la plaque de la carte grise est ' + pl + ', pas ' + m.plate.value); else set(m.plate, pl); }
+    if (vin && (vin.length < 7 || vin.length > 17)) { warn.push('VIN lu « ' + vin + ' » : pas 7 à 17 caractères, vérifiez-le'); vin = ''; }
+    set(m.brand, r.marque); set(m.model, r.modele); set(m.year, r.annee); set(m.vin, vin); set(m.engine, r.motorisation);
+    if (m.fuel && r.energie) { var o = [].filter.call(m.fuel.options || [], function (x) { return x.value && x.value.toLowerCase() === String(r.energie).toLowerCase(); })[0]; if (o) set(m.fuel, o.value); }
+    set(m.last, r.nom ? String(r.nom).toUpperCase() : '', true); set(m.first, r.prenom, true);
+    if (r.doute) warn.push(r.doute);
+    return (r.document === 'plaque_vin' ? 'VIN lu sur la voiture' : 'Carte grise lue') + ' : vérifiez chaque case avant d\'enregistrer.' + (warn.length ? ' ⚠️ ' + warn.join(' ; ') + '.' : '') + (r.sur === false ? ' Lecture pas sûre : comparez avec la carte.' : '');
+  }
+  /* Touche « Photo de la carte grise » : box = élément où la mettre, m = cases à remplir. */
+  function cgWire(btn, m, infoEl) {
+    if (!btn) return; var info = function (t) { if (infoEl) infoEl.textContent = t || ''; };
+    btn.onclick = function () { cgPhoto(info, function (r) { info(cgFill(r, typeof m === 'function' ? m() : m)); }); };
+  }
   function multiPay(box, total, modes, start) {
     modes = modes || MP_MODES; var keys = Object.keys(modes), T = total;
     var row = function (m, v) { return '<div class="mp-row"><select class="input mp-m">' + keys.map(function (k) { return '<option value="' + k + '"' + (k === m ? ' selected' : '') + '>' + esc(modes[k]) + '</option>'; }).join('') + '</select><input class="input mp-a" type="number" inputmode="numeric" min="0" placeholder="' + (m === 'echange' ? 'Valeur (F)' : 'Montant') + '" value="' + (v > 0 ? v : '') + '"><button type="button" class="btn sm ghost mp-x" data-noic>Retirer</button>' +
@@ -1883,7 +1927,7 @@
   }
   function mpBad(L) { var b = (L || []).filter(function (l) { return l.m === 'echange' && !l.ok; })[0]; (L || []).forEach(function (l) { delete l.ok; }); return b ? 'Échange : écrivez quel ' + (b.d.split(' :')[0] === 'Terrain' ? 'terrain' : 'bien') + ' le client donne (marque et plaque, lieu du terrain…)' : ''; }
   window.SU = {
-    warBtn: warBtn, warSheet: warSheet, warSub: warSub, multiPay: multiPay, payTxt: payTxt, mpBad: mpBad, dupWarn: dupWarn, dupGate: dupGate, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
+    warBtn: warBtn, warSheet: warSheet, warSub: warSub, multiPay: multiPay, vinClean: vinClean, vinBad: vinBad, vinType: vinType, cgPhoto: cgPhoto, cgFill: cgFill, cgWire: cgWire, payTxt: payTxt, mpBad: mpBad, dupWarn: dupWarn, dupGate: dupGate, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
     canContact: canContact, notifyClient: notifyClient, sortBar: sortBar, sortList: sortList, sortMode: sortMode, used: used, applyContact: applyContact,
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, qty: qtyF, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
     toast: toast, log: log, sheet: sheet, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,

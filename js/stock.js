@@ -451,7 +451,7 @@
   // ---------- Ajouter / modifier un produit ----------
   function editSheet(p, opt) {
     opt = opt || {};
-    var a = A(), esc = a.esc, isNew = !p; var fc = FC[st.filter]; p = p || (opt.own ? { name: opt.name || '', cat: 'agro', unit: 'kg', visible: true, own: true } : { name: opt.name || '', cat: fc || (a.can(['magasinier']) ? 'bmw' : 'agro'), unit: (fc || !a.can(['magasinier'])) ? 'kg' : 'piece', visible: true });
+    var a = A(), esc = a.esc, isNew = !p; var fc = FC[st.filter]; p = p || (opt.own ? { name: opt.name || '', cat: 'agro', unit: 'kg', visible: true, own: true } : { name: opt.name || '', cat: fc || (a.can(['magasinier']) ? 'bmw' : 'agro'), unit: (fc || !a.can(['magasinier'])) ? 'kg' : 'piece', visible: true }); if (isNew && opt.ref && !p.ref) p.ref = opt.ref;
     /* Notre production (fruits, légumes, poissons) : pas de fournisseur ni de prix d'achat ; vendue par Saloum Univers Services Groupe, sans TVA. */
     var own = !!p.own;
     var priv = cache.priv[p.id] || {};
@@ -718,6 +718,76 @@
       Promise.all(jobs).then(function () { a.log('stock', a.myName() + ' a complété les prix de « ' + p.name + ' »' + (price ? ' (vente ' + a.fmt(price) + ' F)' : '') + (gros ? ' (en gros ' + a.fmt(gros) + ' F)' : '')); a.toast('Prix enregistrés'); }, function (er) { go.disabled = false; a.toast('Refusé (' + (er.code || 'erreur') + ')'); });
     };
     watchProducts(function (l) { if (l) { all = l; draw(); } });
+  };
+
+  /* ---------- Trouver une pièce par le VIN (demande du propriétaire, 08/12/2026, menu Produits, #/vin) ----------
+     Mandiaye ne retient pas toutes les références : tout se fait entre le téléphone, la pièce et le logiciel, sans écrire.
+     1. Le VIN (7 à 17 caractères) : écrit, scanné (code-barres) ou lu sur la photo de la carte grise / du pare-brise (relais /wa/cg).
+     2. Le catalogue BMW de cette voiture (RealOEM, 7zap, Leebmann24) s'ouvre avec le VIN copié : toutes les pièces, les dessins et leur place.
+     3. Une capture d'écran du catalogue est lue (relais /wa/ref, mode catalogue) : chaque pièce est cherchée dans notre stock, sinon « + Nouveau produit ».
+     4. Le logiciel apprend : les pièces déjà vendues ou posées sur cette voiture et sur le même modèle (code type du VIN, ou le modèle écrit). */
+  window.SU_VIEWS.vin = function (arg) {
+    var a = A(), esc = a.esc, vin = a.vinClean ? a.vinClean(decodeURIComponent(arg || '')) : '', prods = [], cat = null;
+    var $ = function (id) { return document.getElementById(id); };
+    a.shell('vin', '<div class="stack"><div class="head"><div><h1>Trouver une pièce par le VIN</h1><div class="muted">Le VIN, puis le catalogue BMW de la voiture : toutes ses pièces, leur dessin et leur place. Le logiciel cherche ensuite chaque pièce dans notre stock.</div></div></div>' +
+      '<div class="card"><div class="card-h">1. Le VIN de la voiture</div><div class="row" style="gap:6px;flex-wrap:wrap"><input class="input" id="vnQ" style="flex:1 1 200px;text-transform:uppercase" maxlength="20" autocomplete="off" placeholder="VIN : 7 à 17 caractères" value="' + esc(vin) + '">' +
+        ('BarcodeDetector' in window ? '<button type="button" class="icon-btn" id="vnSc" aria-label="Scanner le VIN" title="Scanner le code-barres du VIN">' + SCAN + '</button>' : '') + '</div>' +
+        '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn ghost sm" id="vnCG">Photo de la carte grise ou du VIN</button><button type="button" class="btn sm" id="vnGo">Voir cette voiture</button></div><div class="small muted" id="vnI"></div></div>' +
+      '<div id="vnR"></div></div>');
+    var info = function (t) { $('vnI').textContent = t || ''; };
+    watchProducts(function (l) { if (l) prods = l; });
+    var norm = function (r) { return String(r || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+    var findRef = function (r) { var n = norm(r); if (n.length < 7) return []; var s7 = n.slice(-7); return prods.filter(function (p) { var q = norm(p.ref); return q && !p.archived && (q === n || (q.length >= 7 && (n.slice(-q.length) === q || q.slice(-7) === s7))); }); };
+    var mkey = function (m) { return String(m || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+    var once = function (k) { return new Promise(function (ok) { var un = a.live(k).onSnapshot(function (q) { setTimeout(function () { un(); }, 0); ok(q.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); })); }, function () { ok([]); }); }); };
+    var stockLine = function (p) { var q = +qtyAt(p, ALL) || 0; return '<a class="small" href="#/stock/' + encodeURIComponent(p.id) + '">En stock : ' + a.qty(q) + ' · ' + a.fmt(p.promo || p.price || 0) + ' F</a>'; };
+    var show = function () {
+      var v = a.vinClean($('vnQ').value); $('vnQ').value = v; var bad = a.vinBad(v); if (!v) return info('Écrivez, scannez ou photographiez le VIN.'); if (bad) return info(bad);
+      try { history.replaceState(null, '', '#/vin/' + v); } catch (e) {}
+      var s7 = v.slice(-7), tc = a.vinType(v);
+      $('vnR').innerHTML = '<div class="empty">Chargement…</div>';
+      Promise.all([once('vehicles'), once('repairs'), once('sales')]).then(function (R) {
+        var vs = R[0].filter(function (x) { var w = a.vinClean(x.vin); return w && w.slice(-7) === s7; }), car = vs[0] || {};
+        var full = v.length === 17 ? v : (a.vinClean(car.vin).length === 17 ? a.vinClean(car.vin) : v); tc = a.vinType(full); var mk = mkey(car.model);
+        var same = function (w, model) { w = a.vinClean(w); if (w && w.slice(-7) === s7) return 'car'; if (tc && a.vinType(w) === tc) return 'mod'; if (mk && mkey(model) === mk) return 'mod'; return ''; };
+        var used = {};
+        var add = function (pid, name, k, at) { if (!pid) return; var u = used[pid] || (used[pid] = { pid: pid, name: name, car: 0, mod: 0, at: 0 }); u[k]++; u.at = Math.max(u.at, at || 0); };
+        R[1].forEach(function (r) { if (r.status === 'annulee') return; var k = same(r.vin, r.model); if (k) (r.parts || []).forEach(function (p) { add(p.pid, p.name, k, r.updatedAt || r.createdAt); }); });
+        R[2].forEach(function (s) { if (s.status === 'annulee' || !s.vehicle) return; var k = same(s.vehicle.vin, s.vehicle.model); if (k) (s.items || []).forEach(function (i) { add(i.pid, i.name, k, s.createdAt); }); });
+        var U = Object.keys(used).map(function (k) { return used[k]; }).sort(function (x, y) { return (y.car - x.car) || (y.mod - x.mod) || (y.at - x.at); });
+        var links = [['RealOEM', 'https://www.realoem.com/bmw/enUS/select?vin=' + s7], ['7zap', 'https://7zap.com/en/catalog/cars/bmw/'], ['Leebmann24', 'https://leebmann24.com/']];
+        $('vnR').innerHTML =
+          '<div class="card"><div class="card-h">La voiture</div>' + (vs.length ? vs.map(function (x) { return '<div><span class="plate">' + esc(x.plate || x.id) + '</span> <b>' + esc([x.brand, x.model, x.year].filter(Boolean).join(' ')) + '</b>' + (x.clientName ? ' · ' + esc(x.clientName) : '') + '</div>'; }).join('') : '<div class="muted">Pas encore enregistrée chez nous.</div>') +
+            '<div class="small muted">VIN ' + esc(full) + (full.length < 17 ? ' (7 derniers : ' + esc(s7) + ')' : '') + (tc ? ' · code type BMW ' + esc(tc) : '') + '</div></div>' +
+          '<div class="card"><div class="card-h">2. Le catalogue BMW de cette voiture</div><div class="small muted">Le VIN est copié en touchant un catalogue : collez-le s\'il est demandé. Choisissez le groupe (moteur, freins, carrosserie…), puis le dessin : chaque pièce a sa place et sa référence.</div>' +
+            '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">' + links.map(function (l) { return '<a class="btn ghost sm" target="_blank" rel="noopener" data-cp="1" href="' + l[1] + '">' + l[0] + '</a>'; }).join('') + '</div></div>' +
+          '<div class="card"><div class="card-h">3. La pièce trouvée dans le catalogue</div><div class="small muted">Faites une capture d\'écran de la page du catalogue (avec les références), puis touchez ici : chaque pièce est cherchée dans notre stock.</div>' +
+            '<button type="button" class="btn sm" id="vnCat" style="margin-top:8px">Lire la capture du catalogue</button><div class="small muted" id="vnCi"></div><div id="vnCL"></div></div>' +
+          '<div class="card"><div class="card-h">Déjà utilisées <span class="muted small">' + U.length + '</span></div><div class="small muted">Pièces déjà vendues ou posées sur cette voiture et sur le même modèle.</div><div class="list">' +
+            (U.length ? U.slice(0, 60).map(function (u) { var p = prods.filter(function (x) { return x.id === u.pid; })[0]; return '<div class="item" style="display:block"><b>' + esc(p ? p.name : u.name || '') + '</b>' + (p && p.ref ? ' <span class="small muted">Réf. ' + esc(p.ref) + '</span>' : '') +
+              '<div class="small muted">' + (u.car ? 'Cette voiture : ' + u.car + ' fois' : '') + (u.car && u.mod ? ' · ' : '') + (u.mod ? 'Même modèle : ' + u.mod + ' fois' : '') + '</div>' + (p ? stockLine(p) : '') + '</div>'; }).join('') : '<div class="empty">Rien encore : le logiciel apprend à chaque vente et réparation de cette voiture ou de ce modèle.</div>') + '</div></div>';
+        [].forEach.call($('vnR').querySelectorAll('[data-cp]'), function (b) { b.onclick = function () { try { navigator.clipboard.writeText(full); a.toast('VIN copié : ' + full); } catch (e) {} }; });
+        $('vnCat').onclick = function () {
+          var ci = function (t) { $('vnCi').textContent = t || ''; }, inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+          inp.onchange = function () { var f = inp.files && inp.files[0]; if (!f) return; ci('Lecture de la capture…');
+            shrink(f, function (d) { window.SU_CLIENTS.waCall('/wa/ref', { mode: 'catalogue', type: 'image/jpeg', data: String(d).split(',')[1] || '' }).then(function (j) { cat = j && j.r; drawCat(ci); }, function () { ci('Lecture impossible : réessayez.'); }); }, 2000, 0.9); };
+          inp.click();
+        };
+      });
+    };
+    var drawCat = function (ci) {
+      var L = (cat && cat.lignes) || []; if (!L.length) { ci('Aucune pièce lue : la capture doit montrer la liste des pièces avec leurs références.'); $('vnCL').innerHTML = ''; return; }
+      ci((cat.groupe ? cat.groupe + ' · ' : '') + L.length + ' pièce(s) lue(s)' + (cat.sur === false ? ' · lecture pas sûre : comparez avec la capture' : '') + '.');
+      $('vnCL').innerHTML = '<div class="list">' + L.map(function (l, i) { var hit = findRef(l.reference), r = norm(l.reference);
+        return '<div class="item" style="display:block"><b>' + (l.pos ? esc(l.pos) + '. ' : '') + esc(l.nom || '') + '</b> <span class="small muted">Réf. ' + esc(r.replace(/^(\d{2})(\d{2})(\d)(\w{3})(\w{3})$/, '$1 $2 $3 $4 $5')) + (l.qte ? ' · qté ' + esc(l.qte) : '') + (l.note ? ' · ' + esc(l.note) : '') + '</span>' +
+          (hit.length ? hit.map(function (p) { return '<div>' + esc(p.name) + ' · ' + stockLine(p) + '</div>'; }).join('') : '<div class="small">Pas dans notre stock. ' + (a.S.owner && !a.S.ro ? '<button type="button" class="btn ghost sm" data-np="' + i + '">+ Nouveau produit</button>' : '') + '</div>') + '</div>'; }).join('') + '</div>';
+      [].forEach.call($('vnCL').querySelectorAll('[data-np]'), function (b) { b.onclick = function () { var l = L[+b.dataset.np]; editSheet(null, { name: String(l.nom || '').toUpperCase(), ref: norm(l.reference) }); }; });
+    };
+    $('vnGo').onclick = show;
+    $('vnQ').onkeydown = function (e) { if (e.key === 'Enter') show(); };
+    if ($('vnSc')) $('vnSc').onclick = function () { scan(function (c) { $('vnQ').value = a.vinClean(c); show(); }); };
+    $('vnCG').onclick = function () { a.cgPhoto(info, function (r) { if (!r || !r.vin) return info('VIN pas trouvé sur la photo : reprenez-la de plus près, bien éclairée.'); $('vnQ').value = a.vinClean(r.vin); info('Lu : ' + [r.plaque, r.marque, r.modele, r.annee].filter(Boolean).join(' · ') + (r.sur === false ? ' · pas sûr, comparez avec la carte' : '') + (r.doute ? ' · ' + r.doute : '')); show(); }); };
+    if (vin) show();
   };
 
   // ---------- Scanner un code-barres avec l'appareil photo ----------

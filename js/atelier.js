@@ -277,6 +277,7 @@
       '<div class="grid2f">' + f('nC', 'Nom *', r.lastName || r.clientName, ' maxlength="60" style="text-transform:uppercase"') + f('nC2', 'Prénom', r.firstName, ' maxlength="40"') + '</div>' +
       '<div class="grid2f">' + f('nT', 'Téléphone *', r.phone, ' type="tel" maxlength="25"') + f('nE', 'E-mail', r.email, ' type="email" maxlength="80"') + '</div>' + f('nA', 'Adresse', r.address, ' maxlength="120"') + '</div>' +
       '</div><div class="wz-step" data-s="2">' + (WZ ? '<p class="wz-q">Quelle voiture ?<small>Choisissez-la, ou écrivez sa plaque.</small></p>' : '<div class="at-sec">Véhicule</div>') + '<div id="nCv"></div><div id="nVsum" hidden></div><div id="nVblk">' +
+      '<div class="row" style="gap:8px;align-items:center;margin:4px 0 8px"><button type="button" class="btn ghost sm" id="nCG">Photo de la carte grise</button><span class="small muted" id="nCGi">Remplit la plaque, le VIN, la marque, le modèle… tout seul.</span></div>' +
       '<div class="grid2f">' + f('nP', 'Immatriculation *', r.plate, ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + f('nK', 'Kilométrage à l\'entrée', r.km || '', ' type="number" inputmode="numeric"') + '</div>' +
       '<div class="small muted" id="nFound"></div>' +
       '<div id="nVx">' +
@@ -353,6 +354,8 @@
             if (L.length === 1 && !plateN($('nP').value)) pickV(0);
           }).catch(function () {});
         };
+        /* Photo de la carte grise (demande du propriétaire, 08/12/2026) : remplit plaque, marque, modèle, année, VIN, carburant, motorisation, et le nom s'il est vide. */
+        if ($('nCG') && a.cgWire) a.cgWire($('nCG'), function () { if ($('nVx')) $('nVx').hidden = false; if ($('nVsum')) $('nVsum').hidden = true; return { plate: $('nP'), brand: $('nB'), model: $('nM'), year: $('nY'), vin: $('nV'), fuel: $('nF'), engine: $('nG'), last: $('nC'), first: $('nC2') }; }, $('nCGi'));
         var pickClient = function (c) {
           picked = true; if (a.used) a.used('clients', c.id);
           $('nC').value = c.lastName || (C.personOf ? C.personOf(c) : c.name) || ''; $('nC2').value = c.lastName ? (c.firstName || '') : ''; $('nT').value = c.phone || ''; $('nE').value = c.email || ''; $('nA').value = c.address || '';
@@ -601,7 +604,7 @@
         })();
         $('nGo').onclick = function () {
           var plate = $('nP').value.trim().toUpperCase(), pk = plateN(plate), ln = $('nC').value.trim().toUpperCase(), fn = $('nC2').value.trim(), cn = [ln, fn].filter(Boolean).join(' '), ph = $('nT').value.trim(), btn = this;
-          var vin = $('nV').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), em = $('nE').value.trim();
+          var vin = a.vinClean ? a.vinClean($('nV').value) : $('nV').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), em = $('nE').value.trim();
           /* Obligatoire : le nom, le téléphone et le véhicule. Le reste peut rester vide. */
           if (cn.length < 2) return a.toast('Écrivez le nom du client');
           if (String(ph).replace(/\D/g, '').length < 9) return a.toast('Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.');

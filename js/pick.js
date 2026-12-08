@@ -42,12 +42,14 @@
       '<div class="pk-cf" hidden><div class="grid2f">' + inp('lastName', 'Nom *', ' maxlength="60" style="text-transform:uppercase"') + inp('firstName', 'Prénom', ' maxlength="40"') + '</div>' +
       '<div class="grid2f">' + inp('phone', opts.phone ? 'Téléphone *' : 'Téléphone', ' type="tel" inputmode="tel" maxlength="25" placeholder="77 000 00 00"') + inp('email', 'E-mail', ' type="email" maxlength="80"') + '</div>' + inp('address', 'Adresse', ' maxlength="120"') + '</div>' +
       (vmode === 'none' ? '' : '<div class="pk-v" hidden><div class="field pk-vlw"><span>Véhicule' + (vmode === 'required' ? ' *' : ' (facultatif)') + '</span><div class="card list vh-list pk-vl"></div></div><div class="pk-vsum" hidden></div>' +
-        '<div class="pk-vf" hidden><div class="grid2f">' + inp('plate', 'Matricule' + (vmode === 'required' ? ' *' : ''), ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + inp('brand', 'Marque', ' maxlength="30" placeholder="BMW"') + '</div>' +
+        '<div class="pk-vf" hidden><div class="row" style="gap:8px;align-items:center;margin:4px 0 8px"><button type="button" class="btn ghost sm pk-cg">Photo de la carte grise</button><span class="small muted pk-cgi">Remplit tout seul.</span></div><div class="grid2f">' + inp('plate', 'Matricule' + (vmode === 'required' ? ' *' : ''), ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + inp('brand', 'Marque', ' maxlength="30" placeholder="BMW"') + '</div>' +
         '<div class="grid2f">' + inp('model', 'Modèle', ' maxlength="60" placeholder="X5"') + '<label class="field"><span>Carburant</span><select class="input" data-k="fuel">' + FUELS.map(function (f) { return '<option value="' + f + '">' + (f || 'Non précisé') + '</option>'; }).join('') + '</select></label></div>' +
         inp('vin', 'N° de châssis (VIN)', ' maxlength="17" style="text-transform:uppercase"') + '</div></div>') + '</div>';
     var $ = function (s) { return root.querySelector(s); }, F = function (k) { return root.querySelector('[data-k="' + k + '"]'); };
     var setF = function (o) { Object.keys(o).forEach(function (k) { var e = F(k); if (e && o[k] != null) e.value = o[k]; }); };
     var vehsOf = function (key, name) { return vehiclesOf(key, name); };
+    /* Photo de la carte grise (demande du propriétaire, 08/12/2026) : remplit le véhicule (et le nom du client s'il est vide). */
+    if (a.cgWire && $('.pk-cg')) a.cgWire($('.pk-cg'), function () { return { plate: F('plate'), brand: F('brand'), model: F('model'), vin: F('vin'), fuel: F('fuel'), last: F('lastName'), first: F('firstName') }; }, $('.pk-cgi'));
     var showVeh = function () {
       if (vmode === 'none') return;
       var box = $('.pk-v'), key = st.client ? (st.client.id && /^221\d{9}$/.test(st.client.id) ? st.client.id : keyOf(st.client.phone)) : '';

@@ -996,8 +996,18 @@ async function waRoutes(req, env, url, origin) {
     if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
     const b = await req.json().catch(() => ({}));
     if (!(b.data && /^image\/(jpeg|png|webp)$/.test(String(b.type || '')) && String(b.data).length <= 8e6)) return out({ error: 'photo manquante' }, 400, origin);
-    const R = await refRead(env, { type: 'image', source: { type: 'base64', media_type: String(b.type), data: String(b.data) } });
+    const img = { type: 'image', source: { type: 'base64', media_type: String(b.type), data: String(b.data) } };
+    if (b.mode === 'catalogue') { const L = await catRead(env, img); return out({ ok: !!(L && L.lignes && L.lignes.length), r: L || null }, 200, origin); }
+    const R = await refRead(env, img);
     return R && R.lisible && R.reference ? out({ ok: true, r: R }, 200, origin) : out({ ok: false, r: R || null }, 200, origin);
+  }
+  /* Lire une carte grise ou le VIN d'une voiture sur photo (demande du propriétaire, 08/12/2026) : rien n'est écrit, la fiche du véhicule se remplit. */
+  if (req.method === 'POST' && url.pathname === '/wa/cg') {
+    if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
+    const b = await req.json().catch(() => ({}));
+    if (!(b.data && /^image\/(jpeg|png|webp)$/.test(String(b.type || '')) && String(b.data).length <= 9e6)) return out({ error: 'photo manquante' }, 400, origin);
+    const R = await cgRead(env, { type: 'image', source: { type: 'base64', media_type: String(b.type), data: String(b.data) } });
+    return out({ ok: !!(R && (R.vin || R.plaque)), r: R || null }, 200, origin);
   }
   if (req.method === 'POST' && url.pathname === '/wa/recu') {
     if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
@@ -2752,6 +2762,38 @@ function aiSlots3(C) { return [C.open, 13, Math.max(C.open + 1, C.close - 2)].fi
    qui s'enregistre (avec le reçu joint) seulement après le « oui » de la personne sur WhatsApp. */
 const RECU_CAT = { quotidien: 'Dépense quotidienne', loyer: 'Loyer', carburant: 'Carburant et transport', electricite: 'Électricité et eau', telephone: 'Téléphone et internet', entretien: 'Entretien et réparations', aliment: 'Aliment poissons et intrants agricoles', taxes: 'Impôts et taxes', banque: 'Frais bancaires et mobile money', fournitures: 'Fournitures de bureau', publicite: 'Publicité', autres: 'Autres' };
 async function recuCats(env) { let ex = []; try { const o = await fsGet('settings/options', await saToken(env)); ex = (o && fsVal(o.expCats)) || []; } catch (e) {} return Object.keys(RECU_CAT).map(k => ({ k, n: RECU_CAT[k] })).concat(ex.map(n => ({ k: n, n }))); }
+async function cgRead(env, part) {
+  const tool = { name: 'vehicule', description: 'Ce qui est écrit sur la carte grise ou la plaque du VIN.', input_schema: { type: 'object', properties: {
+    document: { type: 'string', enum: ['carte_grise', 'plaque_vin', 'autre'], description: 'carte_grise = certificat d\'immatriculation ; plaque_vin = VIN lu sur la voiture (pare-brise, porte, étiquette) ; autre = ni l\'un ni l\'autre' },
+    plaque: { type: 'string', description: 'Le numéro d\'immatriculation tel qu\'écrit (ex. DK-1234-AB, AA-086-HN). Vide si absent.' },
+    vin: { type: 'string', description: 'Le numéro de série / châssis (VIN), recopié caractère par caractère, sans espaces. Il peut avoir moins de 17 caractères. Vide si absent.' },
+    marque: { type: 'string' }, modele: { type: 'string', description: 'Le modèle ou type commercial (ex. X5 XDRIVE30D, 320D)' },
+    annee: { type: 'string', description: 'L\'année de la 1re mise en circulation (4 chiffres)' },
+    energie: { type: 'string', enum: ['', 'Essence', 'Diesel', 'Hybride', 'Électrique', 'GPL'] },
+    motorisation: { type: 'string', description: 'cylindrée ou code moteur si écrit (ex. 2993 cm3)' },
+    nom: { type: 'string', description: 'Nom de famille du titulaire' }, prenom: { type: 'string', description: 'Prénom(s) du titulaire' },
+    couleur: { type: 'string' },
+    sur: { type: 'boolean', description: 'true seulement si la plaque et le VIN se lisent sans aucun doute' },
+    doute: { type: 'string', description: 'les caractères ou cases dont tu n\'es pas sûr, en français simple (vide si tout est sûr)' } }, required: ['document', 'plaque', 'vin', 'sur'] } };
+  const sys = 'Tu lis une photo prise au garage Saloum Automobile à Dakar (Sénégal) : une carte grise sénégalaise (certificat d\'immatriculation) ou le VIN d\'une voiture (sous le pare-brise, sur le montant de porte, sur une étiquette). Recopie exactement ce qui est écrit, caractère par caractère : immatriculation, numéro de série (VIN, parfois incomplet : garde ce qui est écrit), marque, type, date de 1re mise en circulation, énergie, cylindrée, nom et prénom du titulaire. Un VIN ne contient jamais les lettres I, O, Q. Ne devine jamais : si un caractère n\'est pas lisible, dis-le dans « doute » et mets sur = false.';
+  try {
+    const r = await aiCall(env, { max_tokens: 900, system: sys, messages: [{ role: 'user', content: [part, { type: 'text', text: 'Lis cette photo et remplis la fiche « vehicule ».' }] }], tools: [tool], tool_choice: { type: 'tool', name: 'vehicule' } }, { force: 'vehicule' });
+    const u = ((r && r.j && r.j.content) || []).find(c => c.type === 'tool_use' && c.name === 'vehicule'); return u ? u.input : null;
+  } catch (e) { return null; }
+}
+/* Lire une capture d'écran d'un catalogue de pièces (RealOEM, 7zap, Leebmann24, ETK…) : chaque ligne avec son numéro sur le dessin, sa désignation et sa référence. */
+async function catRead(env, part) {
+  const tool = { name: 'catalogue', description: 'Les lignes de pièces visibles sur la capture.', input_schema: { type: 'object', properties: {
+    groupe: { type: 'string', description: 'Le titre du groupe ou du dessin (ex. « Lève-vitre avant »), s\'il est visible' },
+    vehicule: { type: 'string', description: 'Le véhicule montré par la page (modèle, code), s\'il est visible' },
+    lignes: { type: 'array', items: { type: 'object', properties: { pos: { type: 'string', description: 'numéro sur le dessin' }, nom: { type: 'string', description: 'désignation telle qu\'écrite' }, reference: { type: 'string', description: 'référence d\'origine sans espaces (11 caractères BMW, ex. 51337182133)' }, qte: { type: 'string' }, note: { type: 'string', description: 'remarque écrite (côté, dates, remplacé par…)' } }, required: ['nom', 'reference'] } },
+    sur: { type: 'boolean' } }, required: ['lignes', 'sur'] } };
+  const sys = 'Tu lis une capture d\'écran d\'un catalogue de pièces BMW (RealOEM, 7zap, Leebmann24, ETK…) envoyée par le garage Saloum Automobile. Recopie chaque ligne de pièce visible : numéro sur le dessin, désignation, référence d\'origine (sans espaces), quantité et remarque. Recopie les références caractère par caractère, ne devine jamais : une ligne illisible est laissée de côté et sur = false.';
+  try {
+    const r = await aiCall(env, { max_tokens: 3000, system: sys, messages: [{ role: 'user', content: [part, { type: 'text', text: 'Lis cette capture et remplis la fiche « catalogue ».' }] }], tools: [tool], tool_choice: { type: 'tool', name: 'catalogue' } }, { force: 'catalogue' });
+    const u = ((r && r.j && r.j.content) || []).find(c => c.type === 'tool_use' && c.name === 'catalogue'); return u ? u.input : null;
+  } catch (e) { return null; }
+}
 async function refRead(env, part) {
   const tool = { name: 'etiquette', description: 'Ce qui est écrit sur l\'étiquette ou la pièce.', input_schema: { type: 'object', properties: {
     lisible: { type: 'boolean', description: 'true si une étiquette ou un numéro de pièce se lit sur la photo' },
@@ -3191,7 +3233,7 @@ const BOSS_MAP = 'CARTE DU LOGICIEL (les mots exacts des touches, pour guider Ma
   '- Corriger une facture : sur la facture, « Modifier la facture » (articles, main-d\'œuvre, client, date, société, paiement) ; un supplément demande « Oui, il a payé » ou « Non, pas encore ».\n' +
   '- Atelier : « Nouvelle fiche de réception » (en étapes), puis sur la réparation « Un devis » ou « Une facture », « Qui facture ? », « Ajouter une pièce », « Ajouter la main d\'œuvre » ; à la facture, « Modifier » à côté de Main d\'œuvre HT. Rendez-vous : Atelier › Rendez-vous, « Modifier » sur chaque rendez-vous.\n' +
   '- Devis : menu Devis › « Nouveau devis ». Achats : Achats › « Nouvel achat » (commande « Avec les prix actuels » ou « Sans prix »), puis Réception et « Valider l\'achat » ; Achats › Commandes (Non traitées, En cours, Reçues, Retours) ; « Retour au fournisseur ».\n' +
-  '- Produits : « + Nouveau produit » partout où l\'on choisit un produit ; Produits › Notre production (« Nouvelle récolte », « Perte ») ; Ajustements de stock (« Nouvel ajustement », plusieurs produits) ; Produits › « Prix et références à compléter » ; Entrepôts ; Rayons. Chaque produit a 3 prix : achat, en gros (le plus bas prix permis quand un client demande une réduction ; sans prix en gros, toujours plus que le prix d\'achat ; seul Mandiaye vend plus bas) et vente (changer_prix change les trois). Référence d\'origine : touche scanner ou photo de l\'étiquette sur la fiche ; vide = le numéro du nom, sinon SA-00001 / AG-00001. VIN : 7 à 17 lettres ou chiffres.\n' +
+  '- Produits : « + Nouveau produit » partout où l\'on choisit un produit ; Produits › Notre production (« Nouvelle récolte », « Perte ») ; Ajustements de stock (« Nouvel ajustement », plusieurs produits) ; Produits › « Prix et références à compléter » ; Produits › « Trouver une pièce par le VIN » (VIN écrit, scanné ou lu sur la photo de la carte grise ; catalogue BMW de la voiture ; capture du catalogue lue et cherchée dans le stock ; pièces déjà utilisées sur ce modèle) ; « Photo de la carte grise » remplit la fiche du véhicule (réception, véhicules, choix du véhicule) ; Entrepôts ; Rayons. Chaque produit a 3 prix : achat, en gros (le plus bas prix permis quand un client demande une réduction ; sans prix en gros, toujours plus que le prix d\'achat ; seul Mandiaye vend plus bas) et vente (changer_prix change les trois). Référence d\'origine : touche scanner ou photo de l\'étiquette sur la fiche ; vide = le numéro du nom, sinon SA-00001 / AG-00001. VIN : 7 à 17 lettres ou chiffres.\n' +
   '- Argent : Dépenses (« Nouvelle dépense », « Nouvelle catégorie ») ; Comptes de caisse ; Comptabilité ; Salaires ; Emprunts et prêts ; TVA à verser.\n' +
   '- Messages WhatsApp : la page Messages (Toutes, Non lues, Échecs, Sans discussion, Contacts, Inconnus) ; « Utiliser cette réponse » quand l\'assistant attend.\n' +
   '- Tableau de bord : Alertes et Travail en cours ; Aujourd\'hui, 7 jours, Ce mois ; « Actualiser ».\n';
