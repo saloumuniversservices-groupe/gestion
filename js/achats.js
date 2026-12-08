@@ -416,7 +416,7 @@
         var cs = r.ord > 0 ? 'déjà commandé ' + qf(r.ord) : r.want > 0 ? 'conseillé ' + qf(r.want) : '';
         return '<div class="tile card ach-t' + (c ? ' on' : '') + '" role="button" tabindex="0" data-id="' + esc(p.id) + '" aria-label="Choisir la quantité de ' + esc(p.name) + '">' + S.thumb(p, 40) +
           '<button type="button" class="tile-add' + (c ? ' ach-n' : '') + '" data-add="' + esc(p.id) + '" aria-label="Ajouter ' + esc(p.name) + ' à la commande" title="Ajouter à la commande">' + (c ? qf(c.qty) : '+') + '</button>' +
-          '<span class="tn">' + esc(p.name) + '</span>' + (p.ref ? '<span class="ach-cs">Réf. ' + esc(p.ref) + '</span>' : '') +
+          '<span class="tn">' + esc(p.name) + '</span>' + (p.ref ? '<span class="ach-cs">Réf. ' + esc(p.ref) + '</span>' : '') + (window.SU_STOCK && window.SU_STOCK.placeTxt && window.SU_STOCK.placeTxt(p) ? '<span class="ach-cs">📍 ' + esc(window.SU_STOCK.placeTxt(p)) + '</span>' : '') +
           '<span class="tp"><span class="ach-st ' + stt[0] + '">' + stt[1] + '</span><span class="ach-cs">' + cs + '</span></span></div>';
       };
       var drawTiles = function () {
@@ -450,7 +450,7 @@
       var qtySheet = function (pid) {
         var r = byId[pid], c = inCart(pid), p = r ? r.p : null, name = p ? p.name : (c ? c.name : ''), lp = lastPriceMap(D, cur.sid)[pid], cost = canBuy() && S.costOf ? S.costOf(pid) : 0;
         var info = r ? [r.q === null ? 'Stock non compté' : 'En stock : ' + qf(r.q), 'seuil d\'alerte : ' + qf(r.al), 'vendu en 30 jours : ' + qf(r.v), r.ord > 0 ? 'déjà commandé : ' + qf(r.ord) : ''].filter(Boolean).join(' · ') : '';
-        a.sheet('<h2>' + esc(name) + '</h2>' + (p && p.ref ? '<div class="small muted">Réf. ' + esc(p.ref) + '</div>' : '') + (info ? '<div class="ach-np">' + esc(info) + (r && r.want > 0 ? ' · <b>conseillé : ' + qf(r.want) + '</b>' : '') + '</div>' : '') +
+        a.sheet('<h2>' + esc(name) + '</h2>' + (p && p.ref ? '<div class="small muted">Réf. ' + esc(p.ref) + '</div>' : '') + (p && window.SU_STOCK && window.SU_STOCK.placeLine ? window.SU_STOCK.placeLine(p) : '') + (info ? '<div class="ach-np">' + esc(info) + (r && r.want > 0 ? ' · <b>conseillé : ' + qf(r.want) + '</b>' : '') + '</div>' : '') +
           (canBuy() && (lp || cost) ? '<div class="small muted">' + (lp ? 'Dernier prix chez ce fournisseur : ' + a.fmt(lp.cost) + ' F' : 'Dernier prix d\'achat : ' + a.fmt(cost) + ' F') + '</div>' : '') +
           '<label class="field"><span>Quantité à commander</span><input class="input" id="qN" type="number" inputmode="decimal" step="any" min="0" value="' + (c ? c.qty : (r && r.want) || 1) + '"></label>' +
           (canBuy() && cur.px === 'avec' ? '<label class="field"><span>Prix pour 1 (le prix actuel, à corriger si besoin)</span><input class="input" id="qP" type="number" inputmode="numeric" min="0" placeholder="Pas de prix connu" value="' + (c && c.cost ? c.cost : '') + '"></label>' : '') +

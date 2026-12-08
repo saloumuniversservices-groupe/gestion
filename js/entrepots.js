@@ -79,7 +79,7 @@
       var ev = document.getElementById('eoV'), kh = kpis(a, vals(all, site)); if (ev._h !== kh) { ev.innerHTML = kh; ev._h = kh; }
       el.innerHTML = l.length ? l.slice(0, st.shown).map(function (p) {
         return '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '" style="text-decoration:none;color:inherit">' + S().thumb(p, 36) +
-          '<span class="grow">' + esc(p.name) + (p.ref ? '<div class="small muted">' + esc(p.ref) + '</div>' : '') + '</span>' +
+          '<span class="grow">' + esc(p.name) + (p.ref ? '<div class="small muted">' + esc(p.ref) + '</div>' : '') + (S().placeLine ? S().placeLine(p) : '') + '</span>' +
           '<span class="muted small" style="text-align:right">' + a.fmt(p.price || 0) + ' F' + '</span><b style="min-width:48px;text-align:right">' + a.fmt(qty(p, site)) + '</b></a>';
       }).join('') : '<div class="empty">' + (f === 'in' ? 'Aucune pièce dans cet entrepôt' + (q ? ' pour cette recherche' : '') + '.' : 'Aucune rupture.') + '</div>';
       /* Liste longue : on affiche par morceaux (« Afficher plus » se fait tout seul en descendant). */

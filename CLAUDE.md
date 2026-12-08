@@ -302,6 +302,10 @@ Un commit = une version.
   (`SU_STOCK.placeOf`) : « 📍 Dans la voiture : … » sur la page du produit, dans « Déjà utilisées » et les lignes lues du catalogue. Ordre : case « Place dans la voiture » de la fiche (`products.place`) ;
   sinon le groupe BMW des 2 premiers chiffres d'une référence complète (`BMW_GRP` : 11 moteur, 34 freins, 51 équipement de carrosserie, 61 électricité, 63 éclairage…) ; sinon des mots du nom (`PLACE_KW` : lève-vitre → portière…) ;
   le côté (avant/arrière, droit/gauche, AVD, AR G…) lu dans le nom (`sideOf()`). La capture du catalogue rend aussi la place de chaque pièce (`place` dans `catRead()`), reprise par « + Nouveau produit ».
+  **Partout où les pièces s'affichent** (demande du propriétaire, 08/12/2026, « automatique ») : `SU_STOCK.placeLine(p)` (📍 …) dans la liste des produits, la fiche produit de la caisse, Entrepôts,
+  Nouvel achat (tuile et fiche), les lignes du devis et les pièces d'une réparation (calculée aussi sur une ligne : nom + référence). **Enregistré tout seul** : une capture du catalogue lue
+  met la place sur nos produits reconnus qui n'en ont pas (`products.place`) ; la photo de l'étiquette (touche photo de la fiche) devient la photo du produit s'il n'en a pas.
+  On ne recopie jamais en masse les catalogues des autres (RealOEM, 7zap, partslink24 l'interdisent) : pour tout recevoir tout seul (dessins, références, places), il faut l'accès payant BMW AOS (aos-api@bmwgroup.com).
   **Photo de la carte grise** (`SU.cgPhoto()`, `SU.cgFill()`, `SU.cgWire()` dans `app.js`, relais `/wa/cg`, `cgRead()`, Opus, rien n'est écrit) : touche dans la fiche de réception, « Nouveau véhicule » / « Modifier le véhicule » (clients) et le choix du véhicule (`pick.js`) :
   remplit plaque (jamais remplacée si déjà écrite : différence signalée), VIN, marque, modèle, année, carburant, motorisation, et le nom du titulaire s'il est vide. `SU.vinClean()` : I, O, Q → 1, 0, 0 (jamais dans un VIN) ; `SU.vinBad()` : 7 à 17.
 - **Une seule façon d'acheter** (demandes du propriétaire, 05/12/2026, `js/achats.js`) : `buySheet()`, comme « Nouvelle vente ». On choisit le fournisseur,

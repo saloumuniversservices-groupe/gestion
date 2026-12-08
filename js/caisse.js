@@ -170,7 +170,7 @@
     var qty = S().qtyAt(p, site()), out = !p.own && qty !== null && qty <= 0, U = (window.SU_UNITS || {})[p.unit] || p.unit || 'pièce', inCart = (cart.filter(function (x) { return x.pid === id; })[0] || {}).qty || 0;
     var left = qty === null || p.own ? null : Math.max(0, Math.round((qty - inCart) * 1000) / 1000), full = left !== null && left <= 0 && !out;
     var places = Object.keys(p.stock || {}).filter(function (k) { return typeof p.stock[k] === 'number'; });
-    a.sheet('<div class="cd-top"><div class="cd-ph">' + S().thumb(p, 96) + '</div><div class="grow"><h2 style="margin:0">' + esc(p.name) + '</h2><div class="small muted">' + (p.ref ? 'Réf. ' + esc(p.ref) : '') + (p.barcode ? ' · code ' + esc(p.barcode) : '') + '</div><div class="cd-pr">' + a.fmt(priceOf(p)) + ' F <span class="small muted">/ ' + esc(U) + '</span></div></div></div>' +
+    a.sheet('<div class="cd-top"><div class="cd-ph">' + S().thumb(p, 96) + '</div><div class="grow"><h2 style="margin:0">' + esc(p.name) + '</h2><div class="small muted">' + (p.ref ? 'Réf. ' + esc(p.ref) : '') + (p.barcode ? ' · code ' + esc(p.barcode) : '') + '</div>' + (S().placeLine ? S().placeLine(p) : '') + '<div class="cd-pr">' + a.fmt(priceOf(p)) + ' F <span class="small muted">/ ' + esc(U) + '</span></div></div></div>' +
       (p.desc ? '<div class="small" style="margin:8px 0">' + esc(p.desc) + '</div>' : '') +
       '<div class="card list" style="margin:10px 0">' + (qty === null ? '<div class="item"><span class="grow">Stock</span><b>Service (pas de stock)</b></div>' :
         '<div class="item"><span class="grow">Disponible ici</span><b style="color:' + (out ? '#c62828' : '#23812a') + '">' + (out ? 'Rupture' : a.fmt(qty) + ' ' + esc(U)) + '</b></div>' +

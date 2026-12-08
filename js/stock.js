@@ -126,7 +126,7 @@
       el.innerHTML = rows.length ? rows.slice(0, st.shown).map(function (p) {
         var price = p.promo ? '<s class="muted">' + a.fmt(p.price) + '</s> ' + a.fmt(p.promo) : a.fmt(p.price);
         return '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '">' + thumb(p) + '<div class="grow"><div class="ellipsis"><b>' + esc(p.name || 'Sans nom') + '</b></div>' +
-          '<div class="small muted ellipsis">' + (p.ref ? esc(p.ref) + ' · ' : '') + esc(catOf(p.cat).shop === 'auto' ? 'Pièce auto' : catOf(p.cat).label) + ' · ' + price + ' F' + (p.unit && p.unit !== 'piece' ? '/' + esc(unitOf(p)) : '') + (p.visible === false ? ' · hors ligne' : '') + '</div></div>' + stockBadge(p, st.site) + '</a>';
+          '<div class="small muted ellipsis">' + (p.ref ? esc(p.ref) + ' · ' : '') + esc(catOf(p.cat).shop === 'auto' ? 'Pièce auto' : catOf(p.cat).label) + ' · ' + price + ' F' + (p.unit && p.unit !== 'piece' ? '/' + esc(unitOf(p)) : '') + (p.visible === false ? ' · hors ligne' : '') + '</div>' + placeLine(p) + '</div>' + stockBadge(p, st.site) + '</a>';
       }).join('') : '<div class="empty">' + (list.length ? 'Aucun produit pour cette recherche.' : 'Aucun produit pour le moment.' + (a.can(['magasinier', 'agro']) ? ' Ajoutez-en un ou importez votre liste.' : '')) + '</div>';
       var more = document.getElementById('pMore');
       if (more) {
@@ -399,7 +399,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML };
+  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine };
 
 
   // ---------- Vue 360° : filmer la pièce, le logiciel fait le reste ----------
@@ -501,8 +501,11 @@
         if ($('eScan')) $('eScan').onclick = function () { scan(function (c) { $('eBar').value = c; }); };
         var rInfo = function (t) { $('eRInfo').textContent = t || ''; };
         if ($('eRScan')) $('eRScan').onclick = function () { scan(function (c) { var r = refClean(c); $('eRef').value = r; if (!$('eBar').value) $('eBar').value = c; rInfo('Référence scannée : vérifiez qu\'elle est bien celle écrite sur l\'étiquette.'); }); };
-        $('eRPh').onclick = function () { refPhoto(rInfo, function (r) {
+        $('eRPh').onclick = function () { refPhoto(rInfo, function (r, sm) {
+          /* La photo de la pièce (son étiquette) devient la photo du produit s'il n'en a pas (demande du propriétaire, 08/12/2026 : tout automatique). */
+          if (sm && !photos.length) { photos.push(sm); drawPh(); }
           if (!r || !r.reference) return rInfo('Référence pas trouvée sur la photo. Reprenez-la de plus près, bien éclairée, ou écrivez-la.');
+          if (!$('ePlace').value.trim() && r.designation) { var pl = placeOf({ name: r.designation, ref: r.reference }).t; if (pl) $('ePlace').placeholder = pl; }
           $('eRef').value = refClean(r.reference); if (!$('eName').value.trim() && r.designation) $('eName').value = String(r.designation).slice(0, 120);
           rInfo('Lu sur l\'étiquette : ' + (r.ecrit || r.reference) + (r.marque ? ' (' + r.marque + ')' : '') + (r.sur ? '' : ' · pas sûr, comparez avec l\'étiquette'));
         }); };
@@ -625,6 +628,8 @@
     if (!z) return { t: '', src: '' };
     return { t: z + (sd ? ' · ' + sd : ''), src: src };
   }
+  function placeTxt(p) { return placeOf(p).t; }
+  function placeLine(p) { var t = placeTxt(p); return t ? '<div class="small muted ellipsis">📍 ' + A().esc(t) + '</div>' : ''; }
   function placeHTML(p, small) { var a = A(), o = placeOf(p); return o.t ? '<div class="' + (small ? 'small ' : '') + 'muted">📍 Dans la voiture : <b>' + a.esc(o.t) + '</b>' + (o.src && o.src !== 'fiche' ? ' <span class="small">(d\'après ' + a.esc(o.src === 'nom' ? 'le nom' : 'la référence, ' + o.src) + ')</span>' : '') + '</div>' : ''; }
 
   /* ---------- Références (demande du propriétaire, 07/12/2026) ----------
@@ -644,7 +649,7 @@
       var f = inp.files && inp.files[0]; if (!f) return; if (info) info('Lecture de l\'étiquette…');
       shrink(f, function (d) {
         if (!window.SU_CLIENTS) { if (info) info(''); return done(null); }
-        window.SU_CLIENTS.waCall('/wa/ref', { type: 'image/jpeg', data: String(d).split(',')[1] || '' }).then(function (j) { done(j && j.r || null); }, function () { done(null); });
+        shrink(f, function (sm) { window.SU_CLIENTS.waCall('/wa/ref', { type: 'image/jpeg', data: String(d).split(',')[1] || '' }).then(function (j) { done(j && j.r || null, sm); }, function () { done(null, sm); }); });
       }, 1600, 0.85);
     };
     inp.click();
@@ -828,6 +833,8 @@
       $('vnCL').innerHTML = '<div class="list">' + L.map(function (l, i) { var hit = findRef(l.reference), r = norm(l.reference);
         return '<div class="item" style="display:block"><b>' + (l.pos ? esc(l.pos) + '. ' : '') + esc(l.nom || '') + '</b> <span class="small muted">Réf. ' + esc(r.replace(/^(\d{2})(\d{2})(\d)(\w{3})(\w{3})$/, '$1 $2 $3 $4 $5')) + (l.qte ? ' · qté ' + esc(l.qte) : '') + (l.note ? ' · ' + esc(l.note) : '') + '</span>' + (l.place || cat.groupe ? '<div class="small muted">📍 Dans la voiture : <b>' + esc(l.place || cat.groupe) + '</b></div>' : '') +
           (hit.length ? hit.map(function (p) { return '<div>' + esc(p.name) + ' · ' + stockLine(p) + '</div>'; }).join('') : '<div class="small">Pas dans notre stock. ' + (a.S.owner && !a.S.ro ? '<button type="button" class="btn ghost sm" data-np="' + i + '">+ Nouveau produit</button>' : '') + '</div>') + '</div>'; }).join('') + '</div>';
+      /* Enregistré tout seul : la place dans la voiture lue sur le catalogue va sur nos produits qui n'en ont pas encore. */
+      if (a.S.owner && !a.S.ro) { var up = 0; L.forEach(function (l) { var pl = l.place || cat.groupe; if (!pl) return; findRef(l.reference).forEach(function (p) { if (!String(p.place || '').trim() && canEdit(p.cat)) { up++; p.place = pl; a.db.collection('products').doc(p.id).update({ place: String(pl).slice(0, 80), updatedAt: Date.now(), updatedBy: a.S.tag }).catch(function () {}); } }); }); if (up) a.toast('Place dans la voiture enregistrée sur ' + up + ' produit(s)'); }
       [].forEach.call($('vnCL').querySelectorAll('[data-np]'), function (b) { b.onclick = function () { var l = L[+b.dataset.np]; editSheet(null, { name: String(l.nom || '').toUpperCase(), ref: norm(l.reference), place: l.place || cat.groupe || '' }); }; });
     };
     $('vnGo').onclick = show;
