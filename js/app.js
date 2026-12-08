@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '637'; window.SU_V = APP_V;
+  var APP_V = '638'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -472,8 +472,8 @@
       { label: 'Ajouter produit', href: 'stock', go: 'addBtn', show: ok('stock') && S.owner },
       { label: 'Notre production', href: 'production', show: ok('production') }, /* fruits, légumes, poissons que nous produisons (js/production.js) */
       { label: 'Ajustements', href: 'ajustements', show: ok('ajustements') },
-      { label: 'Prix et références à compléter', href: 'prix', show: ok('prix') && S.owner }, /* prix d'achat, en gros, de vente, références (js/stock.js) */
-      { label: 'Trouver une pièce par le VIN', href: 'vin', show: ok('vin') }, /* VIN, catalogue BMW, capture lue, pièces déjà utilisées (js/stock.js) */
+      { label: 'Prix et références', href: 'prix', show: ok('prix') && S.owner }, /* prix d'achat, en gros, de vente, références (js/stock.js) */
+      { label: 'Pièce par le VIN', href: 'vin', show: ok('vin') }, /* VIN, catalogue BMW, capture lue, pièces déjà utilisées (js/stock.js) */
       { label: 'Suivi des magasiniers', href: 'suivi/stock', show: !!S.manager }]);
     /* Entrepôts : les lieux de stock (Cité Keur Gorgui, Ngayen Daour…), un par ligne. */
     grp('entrepots', 'Entrepôts', I.box, [{ label: 'Tous les entrepôts', href: 'entrepots', show: ok('entrepots'), keep: true }].concat((window.SU_SITES || []).filter(function (n) { return n && n !== 'Tous les lieux'; }).map(function (n) { return { label: n, href: 'entrepots/' + encodeURIComponent(n), show: ok('entrepots') }; })).concat([{ label: 'Ajouter ou retirer', href: 'entrepots', go: 'epSites', show: ok('entrepots') && !!OWNERS[S.email] }]));
