@@ -166,7 +166,7 @@
       var price = p.promo ? a.fmt(p.promo) + ' F <s class="muted small">' + a.fmt(p.price) + '</s>' : a.fmt(p.price) + ' F';
       var margin = canCost() && priv.cost ? Math.round(((p.promo || p.price) - priv.cost) / (p.promo || p.price) * 100) : null;
       el.innerHTML = '<a href="#/stock" class="small">‹ Produits</a>' +
-        '<div class="head"><div class="row" style="align-items:center">' + thumb(p, 64) + '<div><h1 style="font-size:22px">' + esc(p.name) + '</h1><div class="muted small">' + (p.ref ? 'Réf. ' + esc(p.ref) + ' · ' : '') + esc(catOf(p.cat).label) + ' · ' + (p.visible === false ? 'hors ligne' : 'en ligne sur la boutique') + '</div>' + placeHTML(p, true) + '</div></div>' +
+        '<div class="head"><div class="row" style="align-items:center">' + thumb(p, 64) + '<div><h1 style="font-size:22px">' + esc(p.name) + '</h1><div class="muted small">' + (p.ref ? 'Réf. ' + esc(refShow(p.ref)) + ' · ' : '') + esc(catOf(p.cat).label) + ' · ' + (p.visible === false ? 'hors ligne' : 'en ligne sur la boutique') + '</div>' + placeHTML(p, true) + (canEdit(p.cat) && !A().S.ro ? '<div class="row" style="gap:6px;margin-top:4px">' + (p.ref ? '<button type="button" class="btn sm ghost" id="pLab">Imprimer l\'étiquette</button>' : '<button type="button" class="btn sm ghost" id="pGenRef">Donner une réf.</button>') + '</div>' : '') + '</div></div>' +
         (canEdit(p.cat) ? '<button class="btn ghost" id="edBtn">Modifier</button>' : '') + '</div>' +
         '<div class="grid4">' +
         '<div class="card kpi"><div class="t">Prix de vente</div><div class="v">' + price + '</div><div class="small muted">par ' + esc(unitOf(p)) + '</div></div>' +
@@ -187,6 +187,8 @@
       if (a.S.owner || a.hasPerm('chiffres')) a.db.collection('ownerData').doc('old-ref-serials').get().then(function (d) { var x = d.exists && (d.data().list || {})[p.id], b = document.getElementById('pSer'); if (!x || !b) return;
         b.innerHTML = '<div class="card"><div class="card-h">Numéros de série <span class="muted small">' + x.serials.length + '</span></div><div class="list">' + x.serials.map(function (z) { return '<div class="item"><span class="grow"><b>' + esc(z.no) + '</b><div class="small muted">' + esc([z.site, z.supplier].filter(Boolean).join(' · ')) + '</div></span><span class="badge">' + esc(z.status || '') + '</span></div>'; }).join('') + '</div></div>'; }).catch(function () {});
       var eb = document.getElementById('edBtn'); if (eb) eb.onclick = function () { editSheet(p); };
+      var gr = document.getElementById('pGenRef'); if (gr) gr.onclick = function () { refSheet(p); };
+      var lb = document.getElementById('pLab'); if (lb) lb.onclick = function () { labelPrint(p, 1); };
       var sp = document.getElementById('spBtn'); if (sp) sp.onclick = function () { spinSheet(p); };
       var sv = document.getElementById('spV');
       if (sv && window.SPIN && sv.dataset.v !== String(p.spin.v)) { sv.dataset.v = p.spin.v; SPIN.load(a.db, p.id).then(function (rows) { if (rows.length) SPIN.viewer(sv, rows, { alt: p.name, hint: 'Glissez pour tourner · double-touchez pour zoomer' }); else sv.innerHTML = '<div class="empty">Vue 360° introuvable.</div>'; }).catch(function () { sv.innerHTML = '<div class="empty">Lecture refusée.</div>'; }); }
@@ -399,7 +401,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine };
+  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit };
 
 
   // ---------- Vue 360° : filmer la pièce, le logiciel fait le reste ----------
@@ -653,6 +655,88 @@
       }, 1600, 0.85);
     };
     inp.click();
+  }
+  /* ---------- Donner une référence à une pièce (demande du propriétaire, 08/12/2026) ----------
+     Petite touche « Donner une réf. » là où la référence manque : scanner l'étiquette, photo de l'étiquette, numéro écrit dans le nom,
+     catalogue BMW (page Pièce par le VIN), ou, pour une pièce d'occasion sans étiquette, un numéro créé ici, du même genre que ceux de BMW
+     (11 chiffres, groupe de la pièce en tête : 34 = freins, 51 = carrosserie…, puis 99 et un compteur). Jamais deux produits avec la même référence ;
+     mêmes 7 derniers chiffres qu'un autre produit = montré, il faut toucher une 2e fois. L'étiquette s'imprime ensuite pour la coller sur la pièce. */
+  var GRP_KW = [[/FREIN|\bABS\b|DISQUE|PLAQUETTE|[EÉ]TRIER/, '34'], [/L[EÈ]VE.?VITRE|LEVE.?GLACE|PORTI[EÈ]RE|SERRURE|POIGN[EÉ]E|R[EÉ]TRO|PARE.?CHOC|CAPOT|\bAILE\b|CALANDRE|HAYON|COFFRE/, '51'],
+    [/PHARE|\bFEUX?\b|OPTIQUE|ANTIBROUILLARD/, '63'], [/AMORTISSEUR|SUSPENSION|\bBRAS\b|ROTULE|TRIANGLE|SILENT|MOYEU/, '31'], [/DIRECTION|CR[EÉ]MAILL[EÈ]RE/, '32'],
+    [/BO[IÎ]TE|EMBRAYAGE/, '21'], [/RADIATEUR|THERMOSTAT|POMPE [AÀ] EAU|REFROID|VASE/, '17'], [/[EÉ]CHAPPEMENT|CATALY|SILENCIEUX|QUEUE/, '18'],
+    [/CLIM|COMPRESSEUR|CONDENSEUR|[EÉ]VAPORATEUR|PULSEUR/, '64'], [/SI[EÈ]GE/, '52'], [/COMPTEUR|TABLEAU DE BORD/, '62'], [/ALTERNATEUR|D[EÉ]MARREUR|BOUGIE|BOBINE/, '12'],
+    [/INJECT|POMPE [AÀ] (?:ESSENCE|CARBURANT|GASOIL)|ADMISSION|PAPILLON/, '13'], [/CAPTEUR|CALCULATEUR|MODULE|FAISCEAU|BATTERIE|FUSIBLE|RELAIS/, '61'], [/JANTE|\bROUE\b|PNEU/, '36'],
+    [/MOTEUR|CULASSE|PISTON|TURBO|COURROIE|CARTER|FILTRE|DISTRIBUTION/, '11']];
+  function grpOf(p) {
+    var r = String(p.ref || '').replace(/\D/g, ''); if (r.length === 11) return r.slice(0, 2);
+    var n = String(p.name || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, ''), m = refFromName(p.name);
+    if (m && m.length === 11) return m.slice(0, 2);
+    for (var i = 0; i < GRP_KW.length; i++) if (GRP_KW[i][0].test(n) || GRP_KW[i][0].test(String(p.name || '').toUpperCase())) return GRP_KW[i][1];
+    return '00';
+  }
+  function ownRef(p) {
+    var g = grpOf(p), n = 0, re = /^\d{2}99(\d{7})$/;
+    (cache.products || []).forEach(function (x) { var m = String(x.ref || '').match(re); if (m) n = Math.max(n, +m[1]); });
+    var r; do { n++; r = g + '99' + ('000000' + n).slice(-7); } while (refHit(r).same);
+    return r;
+  }
+  function refShow(r) { r = String(r || ''); return /^\d{11}$/.test(r) ? r.replace(/^(\d\d)(\d\d)(\d)(\d{3})(\d{3})$/, '$1 $2 $3 $4 $5') : r; }
+  function refHit(r, pid) {
+    var c = String(r || '').replace(/\s/g, '').toUpperCase(), d = c.replace(/\D/g, ''), same = null, near = null;
+    if (!c) return {};
+    (cache.products || []).forEach(function (x) {
+      if (x.id === pid || x.deleted) return;
+      var xr = String(x.ref || '').replace(/\s/g, '').toUpperCase(), xb = String(x.barcode || '').replace(/\s/g, '').toUpperCase(), xd = xr.replace(/\D/g, '');
+      if (xr === c || xb === c) { same = same || x; return; }
+      if (d.length >= 7 && xd.length >= 7 && d === c && xd === xr && d.slice(-7) === xd.slice(-7)) near = near || x;
+    });
+    return { same: same, near: near };
+  }
+  function refSheet(p, done) {
+    var a = A(), esc = a.esc, fromName = refFromName(p.name), occ = p.cond === 'occasion';
+    a.sheet('<h2>Donner une référence</h2><div class="muted small" style="margin-top:-6px">' + esc(p.name) + '</div>' +
+      '<div class="grid2f" style="margin-top:10px">' +
+      ('BarcodeDetector' in window ? '<button type="button" class="btn ghost" id="rgSc">' + SCAN + ' Scanner l\'étiquette</button>' : '') +
+      '<button type="button" class="btn ghost" id="rgPh">📷 Photo de l\'étiquette</button>' +
+      '<button type="button" class="btn ghost" id="rgBmw">Chercher chez BMW (par le VIN)</button>' +
+      '<button type="button" class="btn ghost" id="rgOcc">♻ Pièce d\'occasion : créer un numéro</button></div>' +
+      (fromName ? '<button type="button" class="btn ghost full" id="rgNm" style="margin-top:8px">Prendre le numéro écrit dans le nom : <b>' + esc(fromName) + '</b></button>' : '') +
+      '<div class="small muted" id="rgInfo" style="margin:8px 0 2px"></div>' +
+      '<label class="field"><span>Référence</span><input class="input" id="rgR" maxlength="60" placeholder="ex. 34526771776" autocomplete="off"></label>' +
+      '<label class="row" style="gap:8px;margin:4px 0 10px"><input type="checkbox" id="rgPr"' + (occ ? ' checked' : '') + ' style="width:20px;height:20px;accent-color:var(--vert)"> Imprimer l\'étiquette à coller sur la pièce</label>' +
+      '<button class="btn full" id="rgOk">Enregistrer la référence</button>', function (el, close) {
+        var $ = function (id) { return el.querySelector('#' + id); }, info = function (t) { $('rgInfo').textContent = t || ''; }, made = false;
+        var put = function (r, t) { $('rgR').value = refClean(r); info(t || ''); var w = $('rgOk').parentNode.querySelector('.su-dup'); if (w) w.remove(); $('rgOk')._ok = false; };
+        if ($('rgSc')) $('rgSc').onclick = function () { scan(function (c) { put(c, 'Lu sur le code-barres.'); }); };
+        $('rgPh').onclick = function () { refPhoto(info, function (r) { if (!r || !(r.reference || r.ecrit)) return info('Référence pas trouvée sur la photo : reprenez-la de plus près.'); put(r.reference || r.ecrit, 'Lu sur l\'étiquette : ' + (r.ecrit || r.reference) + (r.sur ? '' : ' · pas sûr, comparez avec l\'étiquette')); }); };
+        $('rgBmw').onclick = function () { close(); location.hash = '#/vin'; a.toast('Trouvez la pièce dans le catalogue, puis revenez donner sa référence'); };
+        $('rgOcc').onclick = function () { made = true; $('rgPr').checked = true; put(ownRef(p), 'Numéro créé pour cette pièce d\'occasion (même forme que BMW, groupe ' + grpOf(p) + '). Collez l\'étiquette sur la pièce.'); };
+        if ($('rgNm')) $('rgNm').onclick = function () { put(fromName, 'Numéro pris dans le nom.'); };
+        $('rgOk').onclick = function () {
+          var b = this, r = refClean($('rgR').value); if (!r) return a.toast('Écrivez, scannez ou créez la référence');
+          var h = refHit(r, p.id);
+          if (h.same) return a.toast('Déjà prise par : ' + h.same.name + ' (jamais deux produits avec la même référence)');
+          if (h.near && !b._ok) { b._ok = true; var box = document.createElement('div'); box.className = 'note warn su-dup'; box.innerHTML = '<b>Peut-être la même pièce</b><br>« ' + esc(h.near.name) + ' » a la référence ' + esc(h.near.ref) + ' (mêmes 7 derniers chiffres). Vérifiez ; touchez encore pour enregistrer quand même.'; b.parentNode.insertBefore(box, b); return; }
+          b.disabled = true; var d = { ref: r, updatedAt: Date.now(), updatedBy: a.S.tag }; if (made && !p.cond && p.cat === 'bmw') d.cond = 'occasion';
+          a.db.collection('products').doc(p.id).update(d).then(function () {
+            p.ref = r; if (d.cond) p.cond = d.cond; a.log('stock', a.myName() + ' a donné la référence ' + r + ' à « ' + p.name + ' »' + (made ? ' (numéro créé, pièce d\'occasion)' : ''));
+            a.toast('Référence enregistrée'); var pr = $('rgPr').checked; close(); if (pr) labelPrint(p, 1); if (done) done(r);
+          }, function () { b.disabled = false; a.toast('Enregistrement refusé, réessayez'); });
+        };
+      });
+  }
+  /* Étiquette à coller sur la pièce : nom, référence en gros (groupée comme BMW), état, code QR qui contient la référence (le scanner du logiciel la retrouve). */
+  function labelPrint(p, n) {
+    var a = A(), esc = a.esc, w = window.open('', '_blank'); if (!w) return a.toast('Autorisez les fenêtres pour imprimer');
+    w.document.write('<p style="font:14px sans-serif;padding:20px">Préparation de l\'étiquette…</p>');
+    loadQr().then(function (Q) {
+      var C = window.SU_COND || {}, cell = '<div class="lab"><div class="t"><b>' + esc(p.name || '') + '</b><i>' + esc(refShow(p.ref)) + '</i>' + (p.cond ? '<span>' + esc(C[p.cond] || p.cond) + '</span>' : '') + '<small>Saloum Automobile</small></div>' + qrSvg(Q, String(p.ref)) + '</div>', cells = '';
+      for (var i = 0; i < Math.max(1, Math.min(60, n || 1)); i++) cells += cell;
+      w.document.open();
+      w.document.write('<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Étiquette ' + esc(p.ref) + '</title><style>@page{size:A4;margin:8mm}body{margin:0;font-family:Arial,sans-serif}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm}.lab{border:0.3mm dashed #bbb;border-radius:2mm;height:30mm;padding:2mm 2.5mm;display:flex;gap:2mm;align-items:center;break-inside:avoid;overflow:hidden}.t{flex:1;min-width:0;display:flex;flex-direction:column;gap:0.7mm;font-size:8pt;line-height:1.15}.t b{font-size:8pt;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.t i{font-style:normal;font-weight:700;font-size:12pt;letter-spacing:.3px}.t span{color:#444}.t small{color:#c8101e;font-size:6.5pt;font-weight:700}svg{width:22mm;height:22mm;flex:0 0 22mm}.bar{font:13px Arial;padding:8px 0 10px}@media print{.bar{display:none}}</style></head><body><div class="bar">Étiquette de ' + esc(p.name || '') + ' · <button onclick="print()">Imprimer</button></div><div class="grid">' + cells + '</div><script>setTimeout(function(){print()},500)<\/script></body></html>');
+      w.document.close();
+      a.log('stock', a.myName() + ' a imprimé l\'étiquette de « ' + p.name + ' » (' + p.ref + ')');
+    }).catch(function () { w.close(); a.toast('Impossible de préparer l\'étiquette, réessayez'); });
   }
   /* ---------- Prix minimum (demande du propriétaire, 07/12/2026) ----------
      Le prix en gros (productsPrivate.gros, jamais vu du vendeur) est le plus bas prix permis quand un client demande une réduction.

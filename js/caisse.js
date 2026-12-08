@@ -114,7 +114,7 @@
     /* Toutes les informations utiles à la vente, en entier (demande du propriétaire, 08/12/2026), jamais le prix d'achat ni le prix en gros (privés). */
     var plInfo = function (p, pl) {
       var c = window.SU_COND || {};
-      return [p.ref ? '<span>Réf. <b>' + esc(p.ref) + '</b></span>' : '<span class="muted">Sans référence</span>', pl ? '<span>📍 ' + esc(pl) + '</span>' : '',
+      return [p.ref ? '<span>Réf. <b>' + esc(S().refShow ? S().refShow(p.ref) : p.ref) + '</b></span>' : (a.S.owner && !a.S.ro && S().refSheet ? '<button type="button" class="pl-gen" data-genref="' + esc(p.id) + '">+ Donner une réf.</button>' : '<span class="muted">Sans référence</span>'), pl ? '<span>📍 ' + esc(pl) + '</span>' : '',
         p.barcode && p.barcode !== p.ref ? '<span>Code-barres ' + esc(p.barcode) + '</span>' : '', p.cond && c[p.cond] ? '<span>' + esc(c[p.cond]) + '</span>' : '',
         p.partBrand ? '<span>Marque ' + esc(p.partBrand) + '</span>' : '', (p.models || []).length ? '<span>Pour : ' + esc(p.models.join(', ')) + '</span>' : '',
         p.warranty ? '<span>🛡 Garantie ' + esc(p.warranty) + '</span>' : ''].filter(Boolean).join('');
@@ -144,7 +144,7 @@
     };
     /* Le « + » ajoute tout de suite ; toucher le reste de la case ouvre la fiche de l'article. */
     document.getElementById('cVue').onclick = function (e) { var b = e.target.closest('[data-v]'); if (!b) return; vue = b.dataset.v; try { localStorage.setItem('su_caisse_vue', vue); } catch (x) {} drawTiles(); };
-    document.getElementById('cTiles').onclick = function (e) { var p = e.target.closest('[data-add]'); if (p) { add(p.dataset.add); a.toast('Ajouté au panier'); return; } var b = e.target.closest('[data-id]'); if (b) detailSheet(b.dataset.id); };
+    document.getElementById('cTiles').onclick = function (e) { var g = e.target.closest('[data-genref]'); if (g) { var gp = products.filter(function (x) { return x.id === g.dataset.genref; })[0]; if (gp) S().refSheet(gp, function () { drawTiles(); }); return; } var p = e.target.closest('[data-add]'); if (p) { add(p.dataset.add); a.toast('Ajouté au panier'); return; } var b = e.target.closest('[data-id]'); if (b) detailSheet(b.dataset.id); };
     document.getElementById('cTiles').onkeydown = function (e) { if (e.key !== 'Enter' && e.key !== ' ') return; var b = e.target.closest('.tile'); if (b && e.target === b) { e.preventDefault(); detailSheet(b.dataset.id); } };
     /* Petit filtre avant d'écrire : nom, référence ou code-barres. */
     cpf = window.SU_FIND ? window.SU_FIND.pageFilter('cq', 'caisse', [['tout', 'Tout'], ['nom', 'Nom', 'Nom du produit'], ['ref', 'Référence', 'Référence du produit'], ['code', 'Code-barres', 'Code-barres (ou scanner)']], function () { drawTiles(); }) : null;
