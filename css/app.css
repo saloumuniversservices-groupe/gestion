@@ -2281,3 +2281,25 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 /* Fiches à compléter et doublons (v650) */
 .pos-fix .chip{font-size:12.5px}.fx-n{opacity:.75;font-weight:400}
 #cTiles .pl-grp{grid-column:1/-1;display:flex;align-items:center;gap:10px;justify-content:space-between;padding:8px 4px 2px;border-top:2px solid var(--rouge);margin-top:6px;font-size:13px}
+
+/* Fiche d'une pièce dans Nouvelle vente (v652, « bien décoré ») */
+.cd2-head{display:flex;gap:14px;align-items:center;padding:4px 0 12px;border-bottom:3px solid var(--vert);position:relative;margin-bottom:12px}
+.cd2-head::after{content:"";position:absolute;left:0;bottom:-3px;width:70px;height:3px;background:var(--rouge)}
+.cd2-ph{flex:none;border:2px solid #d5e6d3;border-radius:14px;padding:3px;background:#fff}
+.cd2-n{margin:0 0 6px;font-size:20px;line-height:1.2;overflow-wrap:anywhere}
+.cd2-bs{display:flex;flex-wrap:wrap;gap:6px}
+.cd2-b{display:inline-block;font-size:12.5px;font-weight:700;color:#fff;background:var(--vert);border-radius:999px;padding:3px 11px;letter-spacing:.2px}
+.cd2-b.alt{background:#eef6ec;color:var(--vert);border:1px solid #cfe3cc}
+.cd2-b.no{background:#fdecec;color:var(--rouge);border:1px solid #f3c7c7}
+.cd2-place{display:flex;gap:10px;align-items:flex-start;background:linear-gradient(90deg,#eef6ec,#fff);border:1px solid #d5e6d3;border-left:4px solid var(--vert);border-radius:12px;padding:10px 12px;margin-bottom:12px}
+.cd2-pin{font-size:22px;line-height:1}.cd2-place small{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#6b7a66}.cd2-place b{display:block;font-size:14.5px}.cd2-place em{display:block;font-size:11.5px;color:#6b7a66;font-style:normal}
+.cd2-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.cd2-t{background:#fff;border:1px solid #dfe9dd;border-radius:12px;padding:9px 12px;position:relative;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.cd2-t::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,var(--vert) 70%,var(--rouge) 70%)}
+.cd2-t span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#6b7a66;margin-bottom:2px}
+.cd2-t b{display:block;font-size:15px;overflow-wrap:anywhere}.cd2-t b small{font-weight:400;color:#6b7a66}
+.cd2-t.big b{font-size:17px;letter-spacing:.5px}.cd2-t.ok b{color:var(--vert)}.cd2-t.bad b{color:var(--rouge)}.cd2-t.wide{grid-column:1/-1}.cd2-t.wide b{font-size:13.5px;font-weight:600}
+.cd2-fix{background:#fff6f6;border:1px solid #f3c7c7;border-left:4px solid var(--rouge);border-radius:12px;padding:10px 12px;margin-bottom:12px}
+.cd2-fix>b{color:var(--rouge)}.cd2-fx{display:flex;gap:10px;align-items:center;margin-top:8px;font-size:13px}
+.cd2-bt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.cd2-bt #cdAdd{grid-column:1/-1;order:-1}.cd2-bt #cdClose{grid-column:1/-1}
+@media (max-width:420px){.cd2-grid{grid-template-columns:minmax(0,1fr)}.cd2-bt{grid-template-columns:minmax(0,1fr)}}
