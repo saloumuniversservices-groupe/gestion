@@ -16,6 +16,9 @@
 
   /* Les comptes de l'entreprise (repris de l'ancien logiciel). Chaque mouvement d'argent va dans un compte :
      celui qu'on a choisi, sinon celui du lieu de la vente, sinon le compte principal. Jamais « sans compte ». */
+  /* Les comptes de Saloum Agro (demande du propriétaire, 08/12/2026 : le responsable agro voit tout l'agro et rien d'autre) :
+     Saloum Agro, les comptes de versement agro et l'ancien compte MAP. Les règles de la base n'ouvrent que ceux-là au rôle « agro ». */
+  var AGRO_ACC = ['acc-map', 'acc-v-cheikh', 'acc-v-elhadji', 'old-12'];
   var AC = { p: null, list: [] };
   function accounts(force) {
     if (AC.p && !force) return AC.p;
@@ -25,12 +28,6 @@
   /* Trois comptes : Saloum Univers Services Groupe, Saloum Auto (le compte principal) et MAP (fruits, légumes, poisson).
      Les anciens comptes sont fermés : on garde leur histoire, mais plus rien de nouveau n'y entre.
      Sans choix du gérant : ce qui vient de l'agro entre dans MAP, tout le reste va dans le compte principal. */
-  /* Pour le rôle agro : seulement les comptes agro, lus un par un (la liste entière lui est fermée). */
-  function accountsAgro() {
-    if (AC.list.length && AC.agro) return Promise.resolve(AC.list);
-    return Promise.all(AGRO_ACC.map(function (id) { return A().db.collection('accounts').doc(id).get().then(function (d) { return d.exists ? Object.assign({ id: d.id }, d.data()) : null; }, function () { return null; }); })).then(function (l) {
-      if (AC.list.length) return AC.list; AC.agro = 1; AC.list = l.filter(Boolean); AC.p = Promise.resolve(AC.list); return AC.list; });
-  }
   function openList() { return AC.list.filter(function (c) { return !c.closed; }); }
   /* Comptes de versement (SU_HOLDERS dans config.js) : l'argent qu'une personne a reçu et que Mandiaye n'a pas encore reçu.
      Ils ne sont jamais proposés comme compte ni pris comme compte principal. since : rien d'avant leur création n'y entre. */
@@ -59,7 +56,7 @@
     return mainAcct();
   }
   window.SU_ACCT = {
-    load: accounts, all: load, AGRO: AGRO_ACC, of: acctOf, hold: hold, co: coAcct, tva: tvaAcct,
+    load: accounts, of: acctOf, hold: hold, co: coAcct, tva: tvaAcct,
     /* Le compte d'une entrée d'argent quand personne ne choisit : MAP pour l'agro, Saloum Auto pour le reste. Écrit dans chaque vente. */
     auto: function (act) { return act === 'agro' ? (agroAcct() || 'acc-map') : (openList().length ? mainAcct() : 'acc-sauto'); }, name: function (id) { var c = AC.list.filter(function (x) { return x.id === id; })[0]; return c ? c.name : ''; },
     /* Dans une fiche de paiement : le compte est déjà choisi d'après le lieu ; seul le gérant peut le changer. */
@@ -82,15 +79,9 @@
   };
 
   /* Tous les mouvements d'argent, calculés depuis les données du logiciel. */
-  /* Les comptes de Saloum Agro (demande du propriétaire, 08/12/2026 : le responsable agro voit tout l'agro et rien d'autre) :
-     Saloum Agro, les comptes de versement agro et l'ancien compte MAP. Les règles de la base n'ouvrent que ceux-là au rôle « agro ». */
-  var AGRO_ACC = ['acc-map', 'acc-v-cheikh', 'acc-v-elhadji', 'old-12'];
-  function load(scope) {
-    var a = A(), db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); }, ag = scope === 'agro', none = Promise.resolve([]);
-    /* scope « agro » : seulement ce qui touche l'agro (ventes, paiements, dépenses marqués agro, mouvements des comptes agro, versements). */
-    var Q = ag ? [get(db.collection('sales').where('act', '==', 'agro')).then(function (l) { return l.filter(function (s) { return s.day >= '2020-01-01'; }); }), get(db.collection('payments').where('act', '==', 'agro')), get(db.collection('orders').where('status', '==', 'payee')).then(function (l) { return l.filter(function (o) { return (window.SU_ACT_OF ? window.SU_ACT_OF(o.items || []) : '') === 'agro'; }); }), none, none, get(db.collection('expenses').where('act', '==', 'agro')), get(db.collection('cashMoves').where('acct', 'in', AGRO_ACC)), null, null, null, null, get(db.collection('echanges').where('vers', '==', true))]
-      : [get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves')), window.SU_CORP ? window.SU_CORP.load() : null, window.SU_PAY ? window.SU_PAY.load() : null, window.SU_RESALE ? window.SU_RESALE.load() : null, window.SU_LOANS ? window.SU_LOANS.load() : null, get(db.collection('echanges').where('k', '==', 'argent'))];
-    return (ag ? accountsAgro() : accounts()).then(function () { return Promise.all(Q).then(function (r) {
+  function load() {
+    var a = A(), db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
+    return accounts().then(function () { return Promise.all([get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves')), window.SU_CORP ? window.SU_CORP.load() : null, window.SU_PAY ? window.SU_PAY.load() : null, window.SU_RESALE ? window.SU_RESALE.load() : null, window.SU_LOANS ? window.SU_LOANS.load() : null, get(db.collection('echanges').where('k', '==', 'argent'))]).then(function (r) {
       var mv = [], cur = { acct: '', site: '', act: '' }, push = function (t, acc, amt, label, src) { if (amt) mv.push({ t: t, acc: acc, amt: amt, label: label, src: src, acct: acctOf(cur.acct, cur.site, cur.act, amt, src), by: cur.by }); }, at = function (x) { cur = { by: (x && (x.byName || x.by)) || '', acct: (x && x.acct) || '', site: (x && x.site) || '', act: (x && (x.act || (x.items && window.SU_ACT_OF ? window.SU_ACT_OF(x.items) : ''))) || '' };
         /* Vente agro faite par une personne qui a un compte de versement : l'argent est chez elle, donc dans son compte, jusqu'au versement à Mandiaye. */
         var h = x && hold(x.by); if (h && h.agro && cur.act === 'agro' && ms(x.at || x.createdAt) >= h.since) cur.acct = h.id;
@@ -156,6 +147,31 @@
       return mv.sort(function (x, y) { return y.t - x.t; });
     }); });
   }
+
+  /* Comptes de Saloum Agro pour le responsable agro (demande du propriétaire, 08/12/2026 : il voit tout l'agro et rien d'autre).
+     Il ne peut pas lire toutes les données : une personne qui voit tout (gérant, propriétaires, comptable, chef d'entreprise) calcule les comptes agro
+     exactement comme « Comptes de caisse » (même calcul, mêmes montants) et range le résultat dans agroView/ledger : solde et chaque mouvement
+     de Saloum Agro, des comptes de versement agro et de l'ancien MAP. Rafraîchi à l'ouverture de Comptes de caisse, de la page Saloum Agro et du tableau de bord (au plus toutes les 20 minutes). */
+  function agroSnap(mvIn, force) {
+    var a = A(), db = a.db;
+    if (!(a.S.owner || a.can(['comptable']))) return Promise.resolve(null);
+    var last = 0; try { last = +localStorage.getItem('su_agro_snap') || 0; } catch (e) {}
+    if (!force && !mvIn && Date.now() - last < 20 * 60e3) return Promise.resolve(null);
+    try { localStorage.setItem('su_agro_snap', String(Date.now())); } catch (e) {}
+    return Promise.all([mvIn ? Promise.resolve(mvIn) : load(), accounts(true), db.collection('accountFixes').get().then(function (q) { var l = []; q.forEach(function (d) { l.push(d.data()); }); return l; })]).then(function (r) {
+      var mv = r[0] || [], fixes = r[2];
+      var accs = AC.list.filter(function (c) { return AGRO_ACC.indexOf(c.id) >= 0; }).map(function (c) {
+        var base = (+c.opening || 0) + (c.adjust && c.adjust.on ? (+c.adjust.amount || 0) : 0) + (c.startAdjust ? (+c.startAdjust.amount || 0) : 0);
+        var M = mv.filter(function (m) { return m.acct === c.id; }).map(function (m) { return { t: m.t, amt: Math.round(m.amt), label: String(m.label || '').slice(0, 160), by: String(m.by || '').slice(0, 60), acc: m.acc || '', src: m.src || '' }; });
+        fixes.filter(function (f) { return f.accId === c.id; }).forEach(function (f) { M.push({ t: +f.at || 0, amt: Math.round(+f.amount || 0), label: ((f.xfer ? 'Transfert' + (f.amount < 0 ? ' vers ' : ' depuis ') + (f.peerName || '') : 'Correction du solde') + (f.reason ? ' · ' + f.reason : '')).slice(0, 160), by: String(f.byName || '').slice(0, 60), acc: f.mode || '', src: 'fix' }); });
+        if (base) M.push({ t: 0, amt: Math.round(base), label: 'Solde de départ', by: '', acc: '', src: 'base' });
+        M.sort(function (x, y) { return y.t - x.t; });
+        return { id: c.id, name: c.name || c.id, closed: !!c.closed, holder: !!c.holder, agro: !!c.agro, bal: Math.round(M.reduce(function (t, m) { return t + m.amt; }, 0)), moves: M.slice(0, 1500) };
+      });
+      return db.collection('agroView').doc('ledger').set({ at: Date.now(), by: a.S.email, byName: a.myName(), accs: accs }).then(function () { return accs; }, function () { return accs; });
+    }).catch(function () { return null; });
+  }
+  window.SU_ACCT.agroSnap = agroSnap; window.SU_ACCT.AGRO = AGRO_ACC;
 
   window.SU_VIEWS.caisses = function () {
     var a = A(), esc = a.esc;
@@ -235,7 +251,7 @@
       document.getElementById('cmL').innerHTML = l.length ? l.slice(0, 200).map(function (m) { return '<div class="item"><div class="grow"><span class="ellipsis" style="display:block">' + esc(m.label) + '</span><div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(m.t))) + ' · ' + esc(NAME[m.acc] || m.acc) + (m.acct && window.SU_ACCT.name(m.acct) ? ' · compte ' + esc(window.SU_ACCT.name(m.acct)) : '') + (m.by ? ' · par ' + esc(String(m.by).split('@')[0]) : '') + '</div></div><b style="color:var(--' + (m.amt < 0 ? 'orange' : 'vert') + ')">' + (m.amt > 0 ? '+' : '−') + ' ' + a.fmt(Math.abs(m.amt)) + ' F</b></div>'; }).join('') : '<div class="empty">Aucun mouvement sur cette période.</div>';
     };
     var setMV = function () {};
-    var reload = function () { load().then(function (m) { MV = m; draw(); setMV(m); }); };
+    var reload = function () { load().then(function (m) { MV = m; draw(); setMV(m); agroSnap(m); }); };
     reload();
     setMV = oldAccounts(document.getElementById('cmOld'), function () { return MV; });
     window.SU_ACCT.onDraw = function () { if (document.getElementById('cmK')) draw(); };

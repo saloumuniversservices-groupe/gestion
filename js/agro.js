@@ -2,7 +2,8 @@
    « El Hadji MBOW doit voir tout ce qui concerne l'agro : les dépenses, les comptes de versement, le compte principal Saloum Agro,
    les ventes, bref tous les détails » et « tout ce qui ne touche pas Saloum Agro, il ne doit pas le voir »).
    Onglets : Comptes (Saloum Agro, versements de Cheikh et d'El Hadji, avec chaque mouvement), Ventes, Dépenses, Versements à Mandiaye.
-   Tout est lu avec des recherches limitées à l'agro (act == 'agro', comptes agro), les seules que les règles ouvrent au rôle « agro ».
+   Ventes, dépenses et versements sont lus avec des recherches limitées à l'agro (act == 'agro', vers == true), les seules que les règles ouvrent au rôle « agro » ;
+   les soldes et mouvements des comptes viennent de agroView/ledger (même calcul que « Comptes de caisse », fait par ceux qui voient tout).
    Lecture seule : rien ne s'écrit ici. */
 (function () {
   'use strict';
@@ -27,10 +28,8 @@
       '<div id="agK" class="grid3"></div>' +
       '<label class="search">' + a.I.search + '<input id="agQ" type="search" autocomplete="off" placeholder="Chercher : client, numéro, article, dépense…" aria-label="Chercher" value="' + esc(st.q) + '"></label>' +
       '<div id="agB"><div class="card"><div class="empty">Chargement…</div></div></div><div id="agMore"></div></div>');
-    var D = { sales: [], pays: [], exps: [], vers: [], accs: [], fixes: [], mv: [], ok: false, err: false };
+    var D = { sales: [], pays: [], exps: [], vers: [], accs: [], at: 0, ok: false, err: false };
     var db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }); };
-    var AG = (window.SU_ACCT && window.SU_ACCT.AGRO) || ['acc-map', 'acc-v-cheikh', 'acc-v-elhadji', 'old-12'];
-    var bal = function (c) { return (+c.opening || 0) + (c.adjust && c.adjust.on ? (+c.adjust.amount || 0) : 0) + (c.startAdjust ? (+c.startAdjust.amount || 0) : 0) + D.fixes.filter(function (f) { return f.accId === c.id; }).reduce(function (t, f) { return t + (+f.amount || 0); }, 0) + D.mv.filter(function (m) { return m.acct === c.id; }).reduce(function (t, m) { return t + m.amt; }, 0); };
     var paidOf = function (s) { var p = D.pays.filter(function (x) { return x.saleId === s.id && x.mode !== 'echange'; }).reduce(function (t, x) { return t + (+x.amount || 0); }, 0); return s.pay === 'credit' ? p : Math.round(+s.total || 0); };
     var hit = function (txt) { var q = nrm(st.q).trim(); return !q || nrm(txt).indexOf(q) >= 0; };
     var kpi = function (t, v, sub, cls) { return '<div class="card kpi"><div class="t">' + t + '</div><div class="v' + (cls ? ' ' + cls : '') + '">' + v + '</div>' + (sub ? '<div class="small muted">' + sub + '</div>' : '') + '</div>'; };
@@ -46,10 +45,11 @@
       K.innerHTML = kpi('Ventes agro', F(vt), S.length + ' vente' + (S.length > 1 ? 's' : '')) + kpi('Dépenses agro', F(et), E.length + ' dépense' + (E.length > 1 ? 's' : '')) + kpi('Ventes − dépenses', F(vt - et), du ? 'reste à encaisser : ' + F(du) : 'tout est encaissé', vt - et >= 0 ? 'ok' : 'warn');
       var html = '', n = 0;
       if (st.tab === 'comptes') {
-        var accs = D.accs.filter(function (c) { return !c.closed || Math.round(bal(c)); });
-        html = '<div class="cm-grid">' + accs.map(function (c) { var v = bal(c); return '<button type="button" class="card kpi ag-acc' + (st.acc === c.id ? ' on' : '') + '" data-acc="' + esc(c.id) + '" style="text-align:left"><div class="t">' + esc(c.name || c.id) + (c.closed ? ' · fermé' : '') + '</div><div class="v ' + (v >= 0 ? 'ok' : 'warn') + '">' + F(v) + '</div><div class="small muted">' + (c.holder ? 'Argent encore chez la personne, pas encore versé à Mandiaye' : c.agro ? 'Compte principal de Saloum Agro' : 'Ancien compte') + '</div></button>'; }).join('') + '</div>';
-        var M = D.mv.filter(function (m) { return AG.indexOf(m.acct) >= 0 && (!st.acc || m.acct === st.acc) && m.t >= t0 && hit(m.label + ' ' + (m.by || '')); });
-        D.fixes.forEach(function (f) { if ((st.acc && f.accId !== st.acc) || ms(f.at) < t0) return; var l = (f.xfer ? 'Transfert' + (f.amount < 0 ? ' vers ' : ' depuis ') + (f.peerName || '') : 'Correction du solde') + (f.reason ? ' · ' + f.reason : ''); if (hit(l + ' ' + (f.byName || ''))) M.push({ t: ms(f.at), amt: +f.amount || 0, label: l, acct: f.accId, by: f.byName || '', acc: f.mode || '' }); });
+        /* Soldes et mouvements : le même calcul que « Comptes de caisse », rangé dans agroView/ledger (voir agroSnap() dans caisses.js). */
+        var accs = D.accs.filter(function (c) { return !c.closed || c.bal; });
+        html = (D.at ? '<div class="small muted" style="margin:0 2px 6px">Comptes calculés le ' + esc(day(D.at)) + ' (tout l\'argent de chaque compte, comme dans Comptes de caisse).</div>' : '<div class="note">Les comptes ne sont pas encore calculés : ils le seront dès que le gérant ouvre le logiciel.</div>') +
+          '<div class="cm-grid">' + accs.map(function (c) { return '<button type="button" class="card kpi ag-acc' + (st.acc === c.id ? ' on' : '') + '" data-acc="' + esc(c.id) + '" style="text-align:left"><div class="t">' + esc(c.name || c.id) + (c.closed ? ' · fermé' : '') + '</div><div class="v ' + (c.bal >= 0 ? 'ok' : 'warn') + '">' + F(c.bal) + '</div><div class="small muted">' + (c.holder ? 'Argent encore chez la personne, pas encore versé à Mandiaye' : c.agro ? 'Compte principal de Saloum Agro' : 'Ancien compte') + '</div></button>'; }).join('') + '</div>';
+        var M = []; accs.forEach(function (c) { if (st.acc && c.id !== st.acc) return; (c.moves || []).forEach(function (m) { if (m.src === 'base' || m.t < t0 || !hit(m.label + ' ' + (m.by || ''))) return; M.push(Object.assign({ acct: c.id }, m)); }); });
         M.sort(function (x, y) { return y.t - x.t; }); n = M.length;
         var inn = M.filter(function (m) { return m.amt > 0; }).reduce(function (t, m) { return t + m.amt; }, 0), out = M.filter(function (m) { return m.amt < 0; }).reduce(function (t, m) { return t - m.amt; }, 0);
         var nm = function (id) { var c = D.accs.filter(function (x) { return x.id === id; })[0]; return c ? c.name : id; };
@@ -87,13 +87,14 @@
     document.getElementById('agB').onclick = function (e) { var b = e.target.closest('[data-acc]'); if (!b) return; st.acc = st.acc === b.dataset.acc ? '' : b.dataset.acc; st.shown = 60; draw(); };
     var tq; document.getElementById('agQ').oninput = function () { var v = this.value; clearTimeout(tq); tq = setTimeout(function () { st.q = v; st.shown = 60; draw(); }, 170); };
     /* Chaque lecture est limitée à l'agro : c'est ce que les règles de la base permettent au rôle « agro ». */
+    var full = a.S.owner || a.can(['comptable']);
     Promise.all([
       get(db.collection('sales').where('act', '==', 'agro')), get(db.collection('payments').where('act', '==', 'agro')), get(db.collection('expenses').where('act', '==', 'agro')),
-      get(db.collection('echanges').where('vers', '==', true)), get(db.collection('accountFixes').where('accId', 'in', AG)),
-      Promise.all(AG.map(function (id) { return db.collection('accounts').doc(id).get().then(function (d) { return d.exists ? Object.assign({ id: d.id }, d.data()) : null; }); })),
-      window.SU_ACCT && window.SU_ACCT.all ? window.SU_ACCT.all('agro') : Promise.resolve([])
+      get(db.collection('echanges').where('vers', '==', true)),
+      /* Ceux qui voient tout recalculent les comptes tout de suite ; le responsable agro lit le dernier calcul. */
+      full && window.SU_ACCT && window.SU_ACCT.agroSnap ? window.SU_ACCT.agroSnap(null, true).then(function (l) { return l ? { at: Date.now(), accs: l } : null; }) : db.collection('agroView').doc('ledger').get().then(function (d) { return d.exists ? d.data() : null; }, function () { return null; })
     ]).then(function (r) {
-      D.sales = r[0]; D.pays = r[1]; D.exps = r[2]; D.vers = r[3]; D.fixes = r[4]; D.accs = r[5].filter(Boolean); D.mv = r[6] || []; D.ok = true; draw();
+      D.sales = r[0]; D.pays = r[1]; D.exps = r[2]; D.vers = r[3]; D.accs = (r[4] && r[4].accs) || []; D.at = (r[4] && r[4].at) || 0; D.ok = true; draw();
     }, function () { D.err = true; draw(); });
   };
 })();

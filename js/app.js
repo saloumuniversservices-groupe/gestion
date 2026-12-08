@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '668'; window.SU_V = APP_V;
+  var APP_V = '669'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1157,6 +1157,8 @@
   }
   /* Accueil : bandeau de l'entreprise, « À faire aujourd'hui » (toutes les alertes au même endroit), actions, chiffres, ventes de la semaine. */
   function viewHome() {
+    /* Comptes de Saloum Agro pour le responsable agro : recalculés en arrière-plan (au plus toutes les 20 minutes) par ceux qui voient tout. */
+    if (S.owner || can(['comptable'])) setTimeout(function () { if (window.SU_ACCT && window.SU_ACCT.agroSnap) window.SU_ACCT.agroSnap(); }, 20000);
     /* Gérant et entreprise : la page d'accueil est la copie du tableau de bord de l'ancien logiciel. */
     if (hasPerm('chiffres') && window.SU_DASH) { shell('accueil', '<div class="stack home"><div id="tbd"></div></div>'); window.SU_DASH.render(document.getElementById('tbd')); return; }
     var today = cap(D_LONG.format(new Date()));
