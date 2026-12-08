@@ -64,7 +64,7 @@
   function watchProducts(cb) {
     var a = A();
     a.sub(SU_DATA.products.onSnapshot(function (q) {
-      var l = []; q.forEach(function (d) { var p = d.data(); if (p.hasVariants) return; /* famille de l'ancien logiciel, remplacée par ses pièces */ p.id = d.id; l.push(p); });
+      var l = []; q.forEach(function (d) { var p = d.data(); if (p.hasVariants || p.mergedInto) return; /* fiche fusionnée dans une autre : cachée, rien n'est effacé */ /* famille de l'ancien logiciel, remplacée par ses pièces */ p.id = d.id; l.push(p); });
       l.sort(function (x, y) { return String(x.name || '').localeCompare(String(y.name || ''), 'fr'); });
       cache.products = l; cb(l);
     }, function () { cb(null); }));
@@ -101,7 +101,7 @@
       var match = list.filter(function (p) {
         if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('stock', [p.createdAt, p.updatedAt], QR))) return false;
         if (q) {
-          var F = { nom: [p.name, (p.models || []).join(' ')].join(' '), ref: p.ref, code: p.barcode }, hay = norm(pf ? pf.hay(F, [p.family, catOf(p.cat).label, p.partBrand]) : [F.nom, p.ref, p.barcode, p.family, catOf(p.cat).label].join(' '));
+          var F = { nom: [p.name, (p.models || []).join(' '), (p.aka || []).join(' ')].join(' '), ref: p.ref, code: p.barcode }, hay = norm(pf ? pf.hay(F, [p.family, catOf(p.cat).label, p.partBrand]) : [F.nom, p.ref, p.barcode, p.family, catOf(p.cat).label].join(' '));
           if (hay.indexOf(q) < 0 && !((!pf || pf.on('ref')) && norm(p.ref).replace(/ /g, '').indexOf(qc) >= 0) && !((!pf || pf.on('code')) && String(p.barcode || '') === st.q.trim())) return false;
         }
         return true;
@@ -401,7 +401,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit };
+  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, mergeSheet: function (g, d) { mergeSheet(g, d); } };
 
 
   // ---------- Vue 360° : filmer la pièce, le logiciel fait le reste ----------
@@ -737,6 +737,69 @@
       w.document.close();
       a.log('stock', a.myName() + ' a imprimé l\'étiquette de « ' + p.name + ' » (' + p.ref + ')');
     }).catch(function () { w.close(); a.toast('Impossible de préparer l\'étiquette, réessayez'); });
+  }
+  /* ---------- Fiches en double et fusion (demande du propriétaire, 08/12/2026 : « jamais de doublons ») ----------
+     Deux fiches sont en double si elles ont le même nom (sans tenir compte des accents, espaces, tirets) ou la même référence (mêmes 7 derniers chiffres).
+     Fusionner : on garde une fiche ; le stock des autres y passe par de vrais mouvements (sortie / entrée « Fusion »), ce qui lui manque est repris
+     (référence, code-barres, photo, place, prix, prix d'achat…), les anciens noms et références restent cherchables (aka). Les autres fiches sont
+     cachées (mergedInto), jamais effacées : factures, mouvements et historique ne bougent pas. */
+  function normN(t) { return String(t || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9]/g, ''); }
+  function dupGroups(list) {
+    var par = {}, find = function (x) { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; }, why = {}, byN = {}, byR = {};
+    (list || []).forEach(function (p) { par[p.id] = p.id; });
+    var join = function (x, y, w) { var r1 = find(x), r2 = find(y), ws = (why[r1] || '').split(' · ').concat((why[r2] || '').split(' · '), [w]).filter(function (v, k, arr) { return v && arr.indexOf(v) === k; }); if (r1 !== r2) par[r2] = r1; why[r1] = ws.join(' · '); };
+    (list || []).forEach(function (p) {
+      var n = normN(p.name); if (n.length >= 3) { if (byN[n]) join(byN[n], p.id, 'même nom'); else byN[n] = p.id; }
+      var r = String(p.ref || '').replace(/\s/g, '').toUpperCase(), d = r.replace(/\D/g, ''), k = d.length >= 7 && d === r ? 'd' + d.slice(-7) : r ? 'r' + r : '';
+      if (k) { if (byR[k]) join(byR[k], p.id, 'même référence'); else byR[k] = p.id; }
+    });
+    var g = {}; (list || []).forEach(function (p) { var r = find(p.id); (g[r] = g[r] || []).push(p); });
+    return Object.keys(g).filter(function (k) { return g[k].length > 1; }).map(function (k) { return { items: g[k], why: why[k] || 'même nom' }; });
+  }
+  function mergeSheet(grp, done) {
+    var a = A(), esc = a.esc, tot = function (p) { return Object.keys(p.stock || {}).reduce(function (s, k) { return s + (+p.stock[k] || 0); }, 0); };
+    var score = function (p) { return (p.ref ? 4 : 0) + (p.price > 0 ? 2 : 0) + (p.photo ? 1 : 0) + tot(p) / 1000; };
+    var items = grp.items.slice().sort(function (x, y) { return score(y) - score(x); });
+    if (!a.S.manager && !(a.S.owner && !a.S.ro)) return a.toast('Seul le gérant peut fusionner des fiches');
+    a.sheet('<h2>Fusionner les fiches en double</h2><div class="muted small" style="margin-top:-6px">' + esc(grp.why) + ' · ' + items.length + ' fiches. Choisissez celle à garder ; les autres y seront réunies.</div>' +
+      '<div class="list" style="margin-top:8px">' + items.map(function (p, i) {
+        return '<label class="item" style="gap:10px;align-items:center"><input type="radio" name="mk" value="' + esc(p.id) + '"' + (i ? '' : ' checked') + ' style="width:20px;height:20px;accent-color:var(--vert)">' + thumb(p, 40) +
+          '<span class="grow"><b>' + esc(p.name || '(sans nom)') + '</b><br><span class="small muted">' + (p.ref ? 'Réf. ' + esc(refShow(p.ref)) : 'Sans référence') + ' · ' + (p.price > 0 ? a.fmt(p.price) + ' F' : 'sans prix') + ' · stock ' + a.fmt(tot(p)) + '</span></span></label>';
+      }).join('') + '</div>' +
+      '<div class="note small" style="margin:8px 0">Le stock des autres fiches passe dans la fiche gardée (mouvements « Fusion »). Ce qui manque à la fiche gardée (référence, photo, place, prix…) est repris. Rien n\'est effacé : les factures d\'avant restent.</div>' +
+      '<button class="btn full" id="mgOk">Fusionner</button>', function (el, close) {
+        el.querySelector('#mgOk').onclick = function () {
+          var b = this, keep = (el.querySelector('input[name=mk]:checked') || {}).value, A1 = items.filter(function (x) { return x.id === keep; })[0], rest = items.filter(function (x) { return x.id !== keep; });
+          if (!A1) return;
+          var neg = rest.filter(function (x) { return Object.keys(x.stock || {}).some(function (k) { return +x.stock[k] < 0; }); })[0];
+          if (neg) return a.toast('« ' + neg.name + ' » a un stock négatif : corrigez-le d\'abord');
+          if (!b._ok) { b._ok = true; b.textContent = 'Touchez encore pour fusionner ' + rest.length + ' fiche(s) dans « ' + (A1.name || '') + ' »'; return; }
+          b.disabled = true; b.textContent = 'Fusion en cours…';
+          var mv = [], up = { updatedAt: Date.now(), updatedBy: a.S.tag }, aka = (A1.aka || []).slice(), cur = Object.assign({}, A1), privJobs = [];
+          rest.forEach(function (x) {
+            Object.keys(x.stock || {}).forEach(function (k) { var q = +x.stock[k] || 0; if (q > 0) mv.push([x, k, q]); });
+            ['ref', 'barcode', 'photo', 'place', 'cond', 'warranty', 'partBrand', 'desc', 'family'].forEach(function (f) { if (!cur[f] && x[f]) { up[f] = cur[f] = x[f]; } });
+            if (!(cur.price > 0) && x.price > 0) up.price = cur.price = x.price;
+            if ((x.photos || []).length && !(cur.photos || []).length) up.photos = cur.photos = x.photos;
+            if ((x.models || []).length) { var m = (cur.models || []).slice(); x.models.forEach(function (y) { if (m.indexOf(y) < 0) m.push(y); }); up.models = cur.models = m.slice(0, 40); }
+            [x.name, x.ref, x.barcode].forEach(function (t) { if (t && t !== cur.name && t !== cur.ref && aka.indexOf(t) < 0) aka.push(t); });
+          });
+          if (aka.length) up.aka = aka.slice(0, 30);
+          if (canCost()) privJobs = [keep].concat(rest.map(function (x) { return x.id; })).map(function (id) { return a.db.collection('productsPrivate').doc(id).get().then(function (d) { return d.exists ? d.data() : {}; }, function () { return {}; }); });
+          var why = 'Fusion · ' + String(A1.name || '').slice(0, 60);
+          mv.reduce(function (pr, m) { return pr.then(function () { return applyMove(m[0].id, m[1], 'sortie', m[2], why, 'fusion:' + keep).then(function () { return applyMove(keep, m[1], 'entree', m[2], 'Fusion · ' + String(m[0].name || '').slice(0, 60), 'fusion:' + keep); }); }); }, Promise.resolve())
+            .then(function () { return a.db.collection('products').doc(keep).update(up); })
+            .then(function () { return Promise.all(privJobs); })
+            .then(function (pv) {
+              var jobs = [];
+              if (pv && pv.length) { var k0 = pv[0] || {}, add = {}; pv.slice(1).forEach(function (o) { ['cost', 'gros', 'rev', 'avg'].forEach(function (f) { if (!(k0[f] > 0) && o[f] > 0 && !(add[f] > 0)) add[f] = o[f]; }); }); if (Object.keys(add).length) { add.updatedAt = Date.now(); add.updatedBy = a.S.email; jobs.push(a.db.collection('productsPrivate').doc(keep).set(add, { merge: true })); } }
+              rest.forEach(function (x) { jobs.push(a.db.collection('products').doc(x.id).update({ mergedInto: keep, visible: false, mergedAt: Date.now(), mergedBy: a.S.tag, updatedAt: Date.now(), updatedBy: a.S.tag })); });
+              return Promise.all(jobs);
+            })
+            .then(function () { a.log('stock', a.myName() + ' a fusionné ' + rest.map(function (x) { return '« ' + x.name + ' »'; }).join(', ') + ' dans « ' + A1.name + ' »'); a.toast('Fiches fusionnées'); close(); if (done) done(keep); },
+              function (e) { b.disabled = false; b._ok = false; b.textContent = 'Fusionner'; a.toast('Fusion arrêtée : ' + (e && e.message === 'NEG' ? 'stock insuffisant' : 'réessayez') + '. Ce qui est fait reste noté.'); });
+        };
+      });
   }
   /* ---------- Prix minimum (demande du propriétaire, 07/12/2026) ----------
      Le prix en gros (productsPrivate.gros, jamais vu du vendeur) est le plus bas prix permis quand un client demande une réduction.

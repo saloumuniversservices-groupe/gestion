@@ -2278,3 +2278,6 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .mi-ver{font-size:11px;color:var(--gris,#6b7a66);text-align:center;padding:14px 8px 10px;opacity:.8}
 /* Petite touche « Donner une réf. » (v648) */
 .pl-gen{font:inherit;font-size:11.5px;font-weight:600;color:var(--vert);background:none;border:1px dashed var(--vert);border-radius:999px;padding:1px 9px;cursor:pointer}
+/* Fiches à compléter et doublons (v650) */
+.pos-fix .chip{font-size:12.5px}.fx-n{opacity:.75;font-weight:400}
+#cTiles .pl-grp{grid-column:1/-1;display:flex;align-items:center;gap:10px;justify-content:space-between;padding:8px 4px 2px;border-top:2px solid var(--rouge);margin-top:6px;font-size:13px}
