@@ -374,6 +374,8 @@ Un commit = une version.
 - **Main d'œuvre modifiable** (demande du propriétaire, 06/12/2026) : « Modifier la facture » (`factedit.js`) sépare les pièces et la main d'œuvre
   (texte, quantité, prix, « Ajouter de la main d'œuvre », totaux Pièces / Main d'œuvre) et recalcule `sub.mo` ; à la facturation de l'atelier,
   « Modifier » à côté de « Main d'œuvre HT » ouvre `moEdit()` (après l'accord, un prix qui monte demande toujours l'avenant).
+- **Nouvelle vente : produits en liste** (demande du propriétaire, 08/12/2026 : « horizontalement, avec les détails, pour afficher beaucoup de pièces à la fois », `drawTiles()` dans `js/caisse.js`) :
+  une ligne par produit (photo, nom, référence, 📍 place dans la voiture, stock, prix, « + »), deux colonnes sur ordinateur ; touches « Liste » / « Cases » (`#cVue`, choix gardé sur l'appareil `su_caisse_vue`) : « Cases » garde l'affichage d'avant.
 - **5 ventes ouvertes en même temps** (demande du propriétaire, 05/12/2026, `js/caisse.js`, `NSLOT`) : en haut de « Nouvelle vente », 5 onglets (`#cSlots`) comme
   5 comptoirs. Chaque onglet garde son client, son panier, sa société et sa boutique (`SLOTS`, `slotSave()`, `slotApply()`, `slotGo()`), sur l'appareil
   (`localStorage` `su_pos_<compte>`), même si le logiciel se ferme. Un point rouge signale une vente qui attend depuis plus de 15 minutes.
