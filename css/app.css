@@ -2314,3 +2314,7 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 #cTiles.as-list .pl-add-ph{width:auto;min-width:20px}
 /* Fiches à compléter partout (fixKit) : même rangée de touches que Nouvelle vente. */
 .pos-fix .chip.on{background:var(--vert);color:#fff}.fx-grp{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:8px 10px 4px;border-top:2px solid var(--rouge);margin-top:6px;font-size:13px;grid-column:1/-1}
+/* Nouveau produit : « Photo de l'étiquette » en haut, tout se remplit (demande du propriétaire, 08/12/2026). */
+.lab-auto{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 12px;margin-bottom:6px;border:1.5px solid rgba(46,125,50,.35);border-bottom:3px solid var(--rouge);border-radius:12px;background:linear-gradient(#f6faf4,#fff)}
+.lab-auto .btn{flex:none}.lab-auto>.small{flex:1 1 200px;line-height:1.35}
+.lab-auto #eLabI{flex-basis:100%;font-weight:600}

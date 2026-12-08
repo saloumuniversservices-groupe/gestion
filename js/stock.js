@@ -414,6 +414,8 @@
     var cats = CATS.filter(function (c) { return own ? SU_IS_AGRO(c.id) : canEdit(c.id) && (!isNew || !FC[st.filter] || SU_IS_AGRO(c.id)) && (!isNew || st.filter !== 'auto' || c.id === 'bmw'); });
     a.sheet('<h2>' + (own ? (isNew ? 'Nouveau produit de notre production' : 'Modifier notre produit') : isNew ? 'Nouveau produit' : 'Modifier le produit') + '</h2>' +
       (own ? '<div class="note">Notre propre production : pas de prix d\'achat. Vendu par Saloum Univers Services Groupe, sans TVA.</div>' : '') +
+      /* Une seule photo de l'étiquette remplit la fiche (demande du propriétaire, 08/12/2026) : nom, référence, marque, catégorie, place exacte (cherchée chez BMW) et photo. */
+      (own || a.S.ro ? '' : '<div class="lab-auto"><button type="button" class="btn" id="eLab">' + a.I.camera + ' Photo de l\'étiquette</button><div class="small"><b>Tout se remplit :</b> nom, référence, marque, place dans la voiture et photo. Il reste les prix.</div><div class="small" id="eLabI" hidden></div></div>') +
       '<label class="field"><span>Nom du produit</span><input class="input" id="eName" maxlength="120" value="' + esc(p.name || '') + '"></label>' +
       /* Place dans la voiture : vide = trouvée toute seule (groupe BMW de la référence, ou le nom). */
       '<label class="field"><span>Place dans la voiture</span><input class="input" id="ePlace" maxlength="80" placeholder="' + esc(placeOf(Object.assign({}, p, { place: '' })).t || 'ex. porte avant droite, sous le capot') + '" value="' + esc(p.place || '') + '"></label>' +
@@ -456,6 +458,29 @@
         if ($('eScan')) $('eScan').onclick = function () { scan(function (c) { $('eBar').value = c; }); };
         var rInfo = function (t) { $('eRInfo').textContent = t || ''; };
         if ($('eRScan')) $('eRScan').onclick = function () { scan(function (c) { var r = refClean(c); $('eRef').value = r; if (!$('eBar').value) $('eBar').value = c; rInfo('Référence scannée : vérifiez qu\'elle est bien celle écrite sur l\'étiquette.'); }); };
+        var AP = null, lab = $('eLab');
+        if (lab) lab.onclick = function () {
+          var li = $('eLabI'), say = function (t, bad) { li.hidden = !t; li.textContent = t; li.style.color = bad ? 'var(--rouge)' : 'var(--vert)'; };
+          refPhoto(function (t) { say(t); }, function (r, sm) {
+            if (sm && !photos.length) { photos.push(sm); drawPh(); }
+            if (!r || !(r.reference || r.designation)) return say('L\'étiquette ne se lit pas. Reprenez la photo de plus près, bien éclairée, sans reflet.', true);
+            var ref = refClean(r.reference || ''), nm = String(r.designation || '').trim().slice(0, 120);
+            if (ref) $('eRef').value = ref;
+            if (nm && !$('eName').value.trim()) $('eName').value = nm;
+            if (/^\d{11}$/.test(ref) || /BMW|MINI/i.test(r.marque || '')) { var cs = $('eCat'); if (cs && [].some.call(cs.options, function (o) { return o.value === 'bmw'; })) { cs.value = 'bmw'; $('eAuto').hidden = false; } }
+            if (r.marque && $('ePB') && !$('ePB').value.trim()) $('ePB').value = String(r.marque).slice(0, 40);
+            var other = ref && (cache.products || []).filter(function (x) { return x.id !== p.id && x.ref === ref; })[0];
+            if (other) say('⚠ « ' + other.name + ' » a déjà cette référence : ouvrez plutôt cette fiche.', true);
+            else say('Lu : ' + [nm, r.ecrit || ref, r.marque].filter(Boolean).join(' · ') + (r.sur === false ? ' · pas sûr, comparez avec l\'étiquette' : '') + '. Recherche de la place chez BMW…');
+            var n = $('eName').value.trim() || nm; if (!n || !window.SU_CLIENTS || $('ePlace').value.trim()) return;
+            window.SU_CLIENTS.waCall('/wa/ref', { mode: 'places', web: true, items: [{ i: 0, n: n, r: ref }] }).then(function (j) {
+              var x = (j && j.r || [])[0], pl = x && String(x.place || '').trim().slice(0, 320); if (!document.body.contains(lab)) return;
+              if (!pl) { if (!other) say(li.textContent.replace(/ Recherche de la place chez BMW…$/, ' La place sera cherchée toute seule après l\'enregistrement.')); return; }
+              if (!$('ePlace').value.trim()) { $('ePlace').value = pl; AP = { place: pl, v: x.web ? 3 : 1, why: String(x.source || x.nom_bmw || '').slice(0, 120) }; }
+              if (!other) say(li.textContent.replace(/ Recherche de la place chez BMW…$/, ' Place trouvée' + (x.web ? ' chez BMW' : '') + '. Écrivez les prix, puis « Créer le produit ».'));
+            }, function () {});
+          });
+        };
         $('eRPh').onclick = function () { refPhoto(rInfo, function (r, sm) {
           /* La photo de la pièce (son étiquette) devient la photo du produit s'il n'en a pas (demande du propriétaire, 08/12/2026 : tout automatique). */
           if (sm && !photos.length) { photos.push(sm); drawPh(); }
@@ -496,6 +521,7 @@
             var jobs = [];
             if (canCost() && ($('eCost') || $('eGros'))) { var pv = {}; if ($('eCost')) { var cost = +$('eCost').value || 0; if (cost !== (priv.cost || 0)) pv.cost = cost; } if ($('eGros') && gros !== (priv.gros || 0)) pv.gros = gros;
               if (Object.keys(pv).length) { pv.updatedAt = Date.now(); pv.updatedBy = a.S.email; jobs.push(a.db.collection('productsPrivate').doc(ref.id).set(pv, { merge: true })); } }
+            if (AP && d.place === AP.place) jobs.push(ref.update({ placeSrc: 'auto', placeV: AP.v, placeWhy: AP.why, placeAt: Date.now() }));
             if (isNew && q0 > 0) jobs.push(applyMove(ref.id, site, 'entree', q0, own ? 'Production (récolte, pêche) · stock de départ' : 'Stock de départ'));
             a.log('stock', a.myName() + (isNew ? ' a créé le produit « ' : ' a modifié le produit « ') + name + ' »' + (!isNew && p.price !== price ? ' (prix ' + a.fmt(p.price) + ' → ' + a.fmt(price) + ' F)' : ''));
             return Promise.all(jobs);
