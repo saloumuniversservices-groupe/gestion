@@ -934,7 +934,8 @@
         '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn ghost sm" id="vnCG">Photo de la carte grise ou du VIN</button><button type="button" class="btn sm" id="vnGo">Voir cette voiture</button></div><div class="small muted" id="vnI"></div></div>' +
       '<div id="vnR"></div></div>');
     var info = function (t) { $('vnI').textContent = t || ''; };
-    watchProducts(function (l) { if (l) prods = l; });
+    var refit = null; /* la liste « Nos pièces pour cette voiture » se refait une fois si les produits arrivent après la voiture */
+    watchProducts(function (l) { if (l) { prods = l; if (refit) { var f = refit; refit = null; f(); } } });
     var norm = function (r) { return String(r || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
     var findRef = function (r) { var n = norm(r); if (n.length < 7) return []; var s7 = n.slice(-7); return prods.filter(function (p) { var q = norm(p.ref); return q && !p.archived && (q === n || (q.length >= 7 && (n.slice(-q.length) === q || q.slice(-7) === s7))); }); };
     var mkey = function (m) { return String(m || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
@@ -958,6 +959,7 @@
         $('vnR').innerHTML =
           '<div class="card"><div class="card-h">La voiture</div>' + (vs.length ? vs.map(function (x) { return '<div><span class="plate">' + esc(x.plate || x.id) + '</span> <b>' + esc([x.brand, x.model, x.year].filter(Boolean).join(' ')) + '</b>' + (x.clientName ? ' · ' + esc(x.clientName) : '') + '</div>'; }).join('') : '<div class="muted">Pas encore enregistrée chez nous.</div>') +
             '<div class="small muted">VIN ' + esc(full) + (full.length < 17 ? ' (7 derniers : ' + esc(s7) + ')' : '') + (tc ? ' · code type BMW ' + esc(tc) : '') + '</div></div>' +
+          '<div class="card" id="vnFit"></div>' +
           /* Toutes les pièces de la voiture (demande du propriétaire, 08/12/2026) : RealOEM d'abord (gratuit, la voiture déjà choisie par le VIN, s'ouvre à côté :
              il refuse d'être dans un cadre) ; 7zap reste dans la page mais demande maintenant une inscription gratuite pour les dessins (vu le 08/12/2026). */
           '<div class="card"><div class="card-h">2. Toutes les pièces de cette voiture</div><div class="small muted">Touchez « Ouvrir le catalogue BMW » : il s\'ouvre à côté, la voiture déjà choisie par le VIN. Touchez « Browse Parts », puis le groupe (moteur, freins, carrosserie…), puis le dessin : chaque pièce a son numéro sur le dessin et sa référence.</div>' +
@@ -972,6 +974,46 @@
           '<div class="card"><div class="card-h">Déjà utilisées <span class="muted small">' + U.length + '</span></div><div class="small muted">Pièces déjà vendues ou posées sur cette voiture et sur le même modèle.</div><div class="list">' +
             (U.length ? U.slice(0, 60).map(function (u) { var p = prods.filter(function (x) { return x.id === u.pid; })[0]; return '<div class="item" style="display:block"><b>' + esc(p ? p.name : u.name || '') + '</b>' + (p && p.ref ? ' <span class="small muted">Réf. ' + esc(p.ref) + '</span>' : '') +
               (p ? placeHTML(p, true) : '') + '<div class="small muted">' + (u.car ? 'Cette voiture : ' + u.car + ' fois' : '') + (u.car && u.mod ? ' · ' : '') + (u.mod ? 'Même modèle : ' + u.mod + ' fois' : '') + '</div>' + (p ? stockLine(p) : '') + '</div>'; }).join('') : '<div class="empty">Rien encore : le logiciel apprend à chaque vente et réparation de cette voiture ou de ce modèle.</div>') + '</div></div>';
+        /* Nos pièces pour cette voiture (demande du propriétaire, 08/12/2026 : « toutes les pièces adaptées à cette voiture doivent s'afficher, dire si c'est disponible ou pas et leur prix ») :
+           code du châssis (F30…) et du moteur (B48…) tirés de la fiche de la voiture, cherchés dans le nom, les véhicules compatibles et les autres noms de chaque pièce ;
+           les modèles voisins (même plateforme, ex. F30 / F31) sont montrés à part, « à vérifier ». */
+        var fitDraw = function () {
+          var bx = $('vnFit'); if (!bx) return;
+          if (!prods.length) { refit = fitDraw; bx.innerHTML = '<div class="card-h">Nos pièces pour cette voiture</div><div class="empty">Chargement…</div>'; return; }
+          var txt = vs.map(function (x) { return [x.model, x.engine, x.motor, x.brand].join(' '); }).join(' ').toUpperCase();
+          var CH = {}, EN = {}; (txt.match(/\b[EFGIU]\d{2}\b/g) || []).forEach(function (c) { CH[c] = 1; }); (txt.match(/\b[BNMS]\d{2}\b/g) || []).forEach(function (c) { if (!CH[c]) EN[c] = 1; });
+          var FAM = ['F30 F31 F34 F35 F80', 'F32 F33 F36 F82 F83', 'F20 F21 F22 F23 F87', 'F10 F11 F18 F07', 'G30 G31 G38 G32', 'G20 G21 G28 G80 G81', 'G22 G23 G26 G82 G83', 'G11 G12', 'F01 F02 F03 F04', 'E90 E91 E92 E93', 'E60 E61', 'F15 F85', 'F16 F86', 'E70 E71 E72', 'G05 G06 G07', 'F25 F26', 'G01 G02 G08', 'F48 F49 F39', 'E81 E82 E87 E88'];
+          var NB = {}; Object.keys(CH).forEach(function (c) { FAM.forEach(function (f) { var l = f.split(' '); if (l.indexOf(c) >= 0) l.forEach(function (y) { if (!CH[y]) NB[y] = 1; }); }); });
+          var ck = Object.keys(CH), ek = Object.keys(EN), nk = Object.keys(NB);
+          if (!ck.length && !ek.length) { bx.innerHTML = '<div class="card-h">Nos pièces pour cette voiture</div><div class="small muted">Le modèle de la voiture n\'a pas de code BMW (F30, G05…). Écrivez-le sur la fiche du véhicule (Clients › Véhicules), ou prenez la carte grise en photo : la liste se fera toute seule.</div>'; return; }
+          var has = function (h, k) { return k.filter(function (c) { return new RegExp('(^|[^A-Z0-9])' + c + '([^A-Z0-9]|$)').test(h); }); };
+          var L = [];
+          prods.forEach(function (p) {
+            if (!p || p.archived || p.mergedInto || p.own || p.unit === 'service' || SU_IS_AGRO(p.cat)) return;
+            var h = [p.name, (p.models || []).join(' '), (p.aka || []).join(' ')].join(' ').toUpperCase(), c = has(h, ck), e = has(h, ek), n = c.length ? [] : has(h, nk);
+            if (!c.length && !e.length && !n.length) return;
+            L.push({ p: p, q: +qtyAt(p, ALL) || 0, k: c.length ? 0 : e.length ? 1 : 2, why: c.length ? c.join(', ') + ' dans la fiche' : e.length ? 'même moteur ' + e.join(', ') : 'modèle voisin ' + n.join(', ') + ' (à vérifier)' });
+          });
+          L.sort(function (x, y) { return (x.k - y.k) || ((y.q > 0) - (x.q > 0)) || String(x.p.name).localeCompare(String(y.p.name)); });
+          var dispo = L.filter(function (x) { return x.q > 0; }).length, F = 'all', Q = '', N = 60;
+          bx.innerHTML = '<div class="card-h">Nos pièces pour cette voiture <span class="muted small">' + L.length + '</span></div>' +
+            '<div class="small muted">Pièces de notre stock faites pour ' + esc(ck.concat(ek).join(', ')) + (nk.length ? ' (et les modèles voisins ' + esc(nk.join(', ')) + ', à vérifier)' : '') + ' : disponibles d\'abord, avec leur prix.</div>' +
+            '<div class="chips" style="margin-top:8px"><button type="button" class="chip on" data-f="all">Toutes · ' + L.length + '</button><button type="button" class="chip" data-f="ok">Disponibles · ' + dispo + '</button><button type="button" class="chip" data-f="no">Pas en stock · ' + (L.length - dispo) + '</button></div>' +
+            '<input class="input" id="vnFq" style="margin-top:8px" placeholder="Chercher dans ces pièces (nom, référence)…" autocomplete="off"><div class="list" id="vnFl"></div>';
+          var draw = function () {
+            var q = Q.toUpperCase(), R = L.filter(function (x) { return (F === 'all' || (F === 'ok') === (x.q > 0)) && (!q || [x.p.name, x.p.ref, (x.p.aka || []).join(' ')].join(' ').toUpperCase().indexOf(q) >= 0); });
+            $('vnFl').innerHTML = (R.length ? R.slice(0, N).map(function (x) { var p = x.p, ok = x.q > 0;
+              return '<a class="item" style="display:block;text-decoration:none;color:inherit" href="#/stock/' + encodeURIComponent(p.id) + '"><b>' + esc(p.name || '') + '</b>' + (p.ref ? ' <span class="small muted">Réf. ' + esc(refShow(p.ref)) + '</span>' : '') + placeHTML(p, true) +
+                '<div style="margin-top:4px;font-weight:700;color:var(' + (ok ? '--vert' : '--rouge') + ')">' + (ok ? '✔ Disponible : ' + a.qty(x.q) : '✖ Pas en stock') + ' · ' + a.fmt(p.promo || p.price || 0) + ' F' + (p.promo && p.price > p.promo ? ' <s class="muted small">' + a.fmt(p.price) + ' F</s>' : '') + '</div>' +
+                '<div class="small muted">' + esc(x.why) + '</div></a>'; }).join('') : '<div class="empty">Aucune pièce ici.</div>') +
+              (R.length > N ? '<button type="button" class="btn ghost sm" id="moreBtn" style="margin-top:8px">Afficher plus (' + (R.length - N) + ')</button>' : '');
+            var mb = $('moreBtn'); if (mb) mb.onclick = function () { N += 60; draw(); };
+          };
+          [].forEach.call(bx.querySelectorAll('[data-f]'), function (b) { b.onclick = function () { F = b.dataset.f; [].forEach.call(bx.querySelectorAll('[data-f]'), function (x) { x.classList.toggle('on', x === b); }); N = 60; draw(); }; });
+          var tq; $('vnFq').oninput = function () { clearTimeout(tq); var v = this.value; tq = setTimeout(function () { Q = v.trim(); N = 60; draw(); }, 170); };
+          draw();
+        };
+        fitDraw();
         var cpv = function () { try { navigator.clipboard.writeText(full); a.toast('VIN copié : ' + full); } catch (e) {} };
         [].forEach.call($('vnR').querySelectorAll('[data-z]'), function (b) { b.onclick = function () { cpv(); $('vnZ').hidden = false; $('vnZf').src = b.dataset.z === 'vin' ? 'https://7zap.com/en/vin-decoder/bmw/' : 'https://7zap.com/en/catalog/cars/bmw/'; try { $('vnZ').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }; });
         $('vnCp').onclick = cpv; $('vnZx').onclick = function () { $('vnZ').hidden = true; $('vnZf').src = 'about:blank'; };
