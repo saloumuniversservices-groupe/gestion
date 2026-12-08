@@ -618,14 +618,14 @@
   }
   function placeTxt(p) { return placeOf(p).t; }
   function placeLine(p) { var t = placeTxt(p); return t ? '<div class="small muted ellipsis">📍 ' + A().esc(t) + '</div>' : ''; }
-  function placeHTML(p, small) { var a = A(), o = placeOf(p); return o.t ? '<div class="' + (small ? 'small ' : '') + 'muted">📍 Dans la voiture : <b>' + a.esc(o.t) + '</b>' + (o.src && o.src !== 'fiche' ? ' <span class="small">(' + (o.src === 'assistant' ? (+p.placeV >= 2 ? 'vérifiée chez BMW par l\'assistant' + (p.placeWhy ? ' · ' + a.esc(p.placeWhy) : '') : 'trouvée par l\'assistant') : 'd\'après ' + a.esc(o.src === 'nom' ? 'le nom' : 'la référence, ' + o.src)) + ')</span>' : '') + '</div>' : ''; }
+  function placeHTML(p, small) { var a = A(), o = placeOf(p); return o.t ? '<div class="' + (small ? 'small ' : '') + 'muted">📍 Dans la voiture : <b>' + a.esc(o.t) + '</b>' + (o.src && o.src !== 'fiche' ? ' <span class="small">(' + (o.src === 'assistant' ? (+p.placeV >= 3 ? 'endroit exact vérifié chez BMW par l\'assistant' : +p.placeV >= 2 ? 'vérifiée chez BMW par l\'assistant' + (p.placeWhy ? ' · ' + a.esc(p.placeWhy) : '') : 'trouvée par l\'assistant') : 'd\'après ' + a.esc(o.src === 'nom' ? 'le nom' : 'la référence, ' + o.src)) + ')</span>' : '') + '</div>' : ''; }
 
   /* ---------- Trouver la place tout seul (demande du propriétaire, 08/12/2026 : « que le logiciel trouve tout seul l'emplacement ») ----------
      Les pièces sans place (ni case remplie, ni groupe BMW, ni mot connu du nom) sont envoyées à l'assistant (relais /wa/ref, mode « places », Opus),
      par paquets de 40 : il répond où se trouve chaque pièce d'après son nom et sa référence. La place est enregistrée sur la fiche (products.place,
      placeSrc « auto », affichée « trouvée par l'assistant ») ; une place écrite à la main n'est jamais remplacée. */
   /* Place « à préciser » : pas de place écrite (déduite seulement du groupe ou du nom), ou trouvée par l'assistant sans recherche chez BMW. */
-  function placeVague(p) { p = p || {}; var o = placeOf(p); return !o.t || o.src === 'nom' || /^groupe BMW/.test(o.src) || (p.placeSrc === 'auto' && !(+p.placeV >= 2)); }
+  function placeVague(p) { p = p || {}; var o = placeOf(p); return !o.t || o.src === 'nom' || /^groupe BMW/.test(o.src) || (p.placeSrc === 'auto' && !(+p.placeV >= 3)); }
   function placeFind(list, info) {
     var a = A(); if (!window.SU_CLIENTS) return Promise.resolve(0);
     var todo = (list || []).filter(function (p) { return p && p.id && placeVague(p) && !SU_IS_AGRO(p.cat) && String(p.name || '').trim().length >= 3; }), done = 0, k = 0;
@@ -634,7 +634,7 @@
       var part = todo.slice(k, k + 8); k += 8; if (info) info('Recherche chez BMW… ' + Math.min(k, todo.length) + ' / ' + todo.length);
       return window.SU_CLIENTS.waCall('/wa/ref', { mode: 'places', web: true, items: part.map(function (p, i) { return { i: i, n: p.name, r: p.ref || '' }; }) }).then(function (j) {
         var jobs = (j && j.r || []).filter(function (x) { return x && part[x.i] && String(x.place || '').trim(); }).map(function (x) {
-          var p = part[x.i], pl = String(x.place).trim().slice(0, 140), d = { place: pl, placeSrc: 'auto', placeV: x.web ? 2 : 1, placeWhy: String(x.source || x.nom_bmw || '').slice(0, 120), placeAt: Date.now(), updatedAt: Date.now(), updatedBy: a.S.tag };
+          var p = part[x.i], pl = String(x.place).trim().slice(0, 220), d = { place: pl, placeSrc: 'auto', placeV: x.web ? 3 : 1, placeWhy: String(x.source || x.nom_bmw || '').slice(0, 120), placeAt: Date.now(), updatedAt: Date.now(), updatedBy: a.S.tag };
           p.place = pl; p.placeSrc = 'auto'; p.placeV = d.placeV; p.placeWhy = d.placeWhy;
           return canEdit(p.cat) && !a.S.ro ? a.db.collection('products').doc(p.id).update(d).then(function () { done++; }, function () {}) : (done++, null);
         });

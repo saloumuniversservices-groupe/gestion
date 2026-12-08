@@ -2791,12 +2791,12 @@ async function cgRead(env, part) {
 async function placesGuess(env, items, web) {
   const tool = { name: 'places', description: 'La place de chaque pièce dans la voiture.', input_schema: { type: 'object', properties: { lignes: { type: 'array', items: { type: 'object', properties: {
     i: { type: 'number', description: 'le numéro i de la pièce' },
-    place: { type: 'string', description: 'où se trouve la pièce dans la voiture, en français simple, précis et court : la zone puis la précision entre parenthèses, puis le côté après « · » s\'il est dit dans le nom (ex. « Freins : bloc ABS (sous le capot, côté gauche, près du maître-cylindre) », « Portière avant (lève-vitre, dans la porte) · droit », « Hayon arrière (vérin électrique, entre la caisse et le hayon) · gauche »). Vide si la pièce est inconnue.' },
+    place: { type: 'string', description: 'l\'endroit EXACT où la pièce est montée, en français simple : la zone, puis entre parenthèses l\'endroit précis avec des repères qu\'un mécanicien voit (derrière le phare, sous la batterie, contre la boîte de vitesses, dans le passage de roue…), puis le côté après « · ». Le côté est obligatoire : « gauche (côté conducteur) », « droit (côté passager) », « au milieu », ou « une de chaque côté » ; avant/arrière, haut/bas si utile. Jamais seulement « sous le capot » ou « moteur ». Ex. « Freins : bloc ABS (sous le capot, contre la cloison du fond, derrière la batterie) · gauche (côté conducteur) », « Moteur : turbo, actionneur (fixé sur le turbo, à l\'arrière du moteur, sous le collecteur d\'échappement) · droit (côté passager) », « Freins : capteur d\'usure des plaquettes (sur l\'étrier de la roue arrière) · gauche (côté conducteur) ». Vide si la pièce est inconnue.' },
     nom_bmw: { type: 'string', description: 'le nom exact de la pièce chez BMW, traduit en français simple, si tu l\'as trouvé' },
     source: { type: 'string', description: 'où tu l\'as vérifié (ex. « RealOEM, groupe 34 51 ») ; vide si de mémoire' },
     sur: { type: 'boolean', description: 'true si tu es sûr de la place' } }, required: ['i', 'place', 'sur'] } } }, required: ['lignes'] } };
-  const sys = 'Tu es un mécanicien BMW expérimenté du garage Saloum Automobile (Dakar). Pour chaque pièce (nom écrit par le magasin, souvent en abrégé : AV = avant, AR = arrière, D/DR = droit, G = gauche, F25/E70… = code du modèle BMW ; et sa référence : une référence BMW de 11 chiffres commence par le groupe, 34 = freins, 51 = carrosserie, 61 = électricité, 63 = éclairage… ; 7 chiffres = les 7 derniers), dis précisément où elle se trouve dans la voiture. ' +
-    (web ? 'Cherche d\'abord chaque référence sur Internet, dans les catalogues de pièces BMW (RealOEM, ETK, catalogues des concessionnaires), pour confirmer de quelle pièce il s\'agit et dans quel groupe elle est ; une recherche par référence suffit. ' : '') +
+  const sys = 'Tu es un mécanicien BMW expérimenté du garage Saloum Automobile (Dakar). Pour chaque pièce (nom écrit par le magasin, souvent en abrégé : AV = avant, AR = arrière, D/DR = droit, G = gauche, F25/E70… = code du modèle BMW ; et sa référence : une référence BMW de 11 chiffres commence par le groupe, 34 = freins, 51 = carrosserie, 61 = électricité, 63 = éclairage… ; 7 chiffres = les 7 derniers ; un numéro de 8 chiffres ou d\'une autre forme est souvent un code du magasin, pas BMW : fie-toi alors au nom et aux modèles), dis l\'endroit EXACT où elle est montée : la zone, l\'endroit précis avec des repères, et toujours le côté (sur nos BMW, conduite à gauche, « gauche » = côté conducteur ; si le nom ne dit pas le côté et que la pièce existe des deux côtés, écris « une de chaque côté » ou le côté le plus courant selon le catalogue). ' +
+    (web ? 'Cherche d\'abord chaque pièce sur Internet (par sa référence BMW, sinon par son nom et son modèle), dans les catalogues de pièces BMW (RealOEM, ETK, catalogues des concessionnaires) et les guides de réparation, pour confirmer de quelle pièce il s\'agit et où elle est montée ; une ou deux recherches par pièce. ' : '') +
     'Réponds en français simple, sans jargon. Ne devine pas une pièce inconnue : laisse la place vide.\n\nFORME DE TA RÉPONSE : à la fin, appelle une seule fois l\'outil « places » et n\'écris rien d\'autre.';
   const msg = [{ role: 'user', content: 'Pièces :\n' + items.map(x => x.i + '. ' + x.n + (x.r ? ' (réf. ' + x.r + ')' : '')).join('\n') + '\nRemplis la fiche « places ».' }];
   const pick = j => { const u = ((j && j.content) || []).find(c => c.type === 'tool_use' && c.name === 'places'); return u && u.input && Array.isArray(u.input.lignes) ? u.input.lignes : null; };
@@ -2814,13 +2814,16 @@ async function placesGuess(env, items, web) {
 }
 /* Toutes les 5 minutes, l'assistant précise la place de quelques pièces (16), en cherchant chez BMW : d'abord celles sans place écrite,
    puis celles trouvées avant sans recherche. Une place écrite à la main (sans placeSrc) n'est jamais touchée ; une pièce sans réponse attend 7 jours. */
+/* Niveau 3 = endroit exact avec le côté (demande du propriétaire, 08/12/2026 : « pas seulement sous le capot, à gauche ou à droite, là où la pièce est montée exactement ») :
+   tout ce qui a été trouvé avant ce jour est refait, même essayé il y a moins de 7 jours. */
+const PLACE_V3 = Date.UTC(2026, 11, 8, 14, 0);
 async function placeTick(env, see) {
   if (!env.GCP_SA || !env.ANTHROPIC_KEY) return { error: 'clé manquante' };
   const tok = await saToken(env), now = Date.now();
   const l = await fsQuery(tok, 'products', ['name', 'ref', 'cat', 'unit', 'place', 'placeSrc', 'placeV', 'placeTry', 'hasVariants', 'mergedInto', 'own']);
   const agro = c => /^(agro|legumes|tilapia|fruits|poissons?)$/.test(String(c || ''));
   const todo = l.filter(p => !p.hasVariants && !p.mergedInto && !p.own && !agro(p.cat) && p.unit !== 'service' && String(p.name || '').trim().length >= 3 &&
-      (!String(p.place || '').trim() || (p.placeSrc === 'auto' && !(+p.placeV >= 2))) && !(+p.placeTry > now - 7 * 864e5))
+      (!String(p.place || '').trim() || (p.placeSrc === 'auto' && !(+p.placeV >= 3))) && !(+p.placeTry > now - 7 * 864e5 && +p.placeTry > PLACE_V3))
     .sort((a, b) => (String(a.place || '') ? 1 : 0) - (String(b.place || '') ? 1 : 0)).slice(0, 16);
   if (!todo.length) return { total: l.length, todo: 0 };
   /* 16 pièces à chaque fois, en deux paquets de 8 en même temps (demande du propriétaire, 08/12/2026 : plus vite). */
@@ -2829,8 +2832,8 @@ async function placeTick(env, see) {
   const L = [].concat(parts[0] || [], parts[1] || []); /* chaque pièce garde son numéro i (0 à 15) */
   const root = FS.replace('https://firestore.googleapis.com/v1/', ''), writes = [];
   todo.forEach((p, i) => {
-    const x = L.find(y => y && +y.i === i), pl = x && String(x.place || '').trim().slice(0, 140);
-    writes.push(fsUpd(root, 'products/' + p.id, pl ? { place: pl, placeSrc: 'auto', placeV: x.web ? 2 : 1, placeWhy: String(x.source || x.nom_bmw || '').slice(0, 120), placeAt: now, placeTry: now } : { placeTry: now }));
+    const x = L.find(y => y && +y.i === i), pl = x && String(x.place || '').trim().slice(0, 220);
+    writes.push(fsUpd(root, 'products/' + p.id, pl ? { place: pl, placeSrc: 'auto', placeV: x.web ? 3 : 1, placeWhy: String(x.source || x.nom_bmw || '').slice(0, 120), placeAt: now, placeTry: now } : { placeTry: now }));
   });
   if (writes.length) await fsCommitTx(tok, null, writes);
   return { total: l.length, todo: todo.length, trouvees: L.filter(x => x && String(x.place || '').trim()).length, exemple: see ? L.slice(0, 2) : undefined };
