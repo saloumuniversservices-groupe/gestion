@@ -2791,7 +2791,7 @@ async function cgRead(env, part) {
 async function placesGuess(env, items, web) {
   const tool = { name: 'places', description: 'La place de chaque pièce dans la voiture.', input_schema: { type: 'object', properties: { lignes: { type: 'array', items: { type: 'object', properties: {
     i: { type: 'number', description: 'le numéro i de la pièce' },
-    place: { type: 'string', description: 'l\'endroit EXACT où la pièce est montée, en français simple : la zone, puis entre parenthèses l\'endroit précis avec des repères qu\'un mécanicien voit (derrière le phare, sous la batterie, contre la boîte de vitesses, dans le passage de roue…), puis le côté après « · ». Le côté est obligatoire : « gauche (côté conducteur) », « droit (côté passager) », « au milieu », ou « une de chaque côté » ; avant/arrière, haut/bas si utile. Jamais seulement « sous le capot » ou « moteur ». Ex. « Freins : bloc ABS (sous le capot, contre la cloison du fond, derrière la batterie) · gauche (côté conducteur) », « Moteur : turbo, actionneur (fixé sur le turbo, à l\'arrière du moteur, sous le collecteur d\'échappement) · droit (côté passager) », « Freins : capteur d\'usure des plaquettes (sur l\'étrier de la roue arrière) · gauche (côté conducteur) ». Vide si la pièce est inconnue.' },
+    place: { type: 'string', description: 'l\'endroit EXACT où la pièce est montée, en français simple : la zone, puis entre parenthèses l\'endroit précis avec des repères qu\'un mécanicien voit (derrière le phare, sous la batterie, contre la boîte de vitesses, dans le passage de roue…), puis le côté après « · ». Le côté est obligatoire : « gauche (côté conducteur) », « droit (côté passager) », « au milieu », ou « une de chaque côté » ; avant/arrière, haut/bas si utile. Jamais seulement « sous le capot » ou « moteur ». 200 caractères au plus. Ex. « Freins : bloc ABS (sous le capot, contre la cloison du fond, derrière la batterie) · gauche (côté conducteur) », « Moteur : turbo, actionneur (fixé sur le turbo, à l\'arrière du moteur, sous le collecteur d\'échappement) · droit (côté passager) », « Freins : capteur d\'usure des plaquettes (sur l\'étrier de la roue arrière) · gauche (côté conducteur) ». Vide si la pièce est inconnue.' },
     nom_bmw: { type: 'string', description: 'le nom exact de la pièce chez BMW, traduit en français simple, si tu l\'as trouvé' },
     source: { type: 'string', description: 'où tu l\'as vérifié (ex. « RealOEM, groupe 34 51 ») ; vide si de mémoire' },
     sur: { type: 'boolean', description: 'true si tu es sûr de la place' } }, required: ['i', 'place', 'sur'] } } }, required: ['lignes'] } };
@@ -2832,7 +2832,7 @@ async function placeTick(env, see) {
   const L = [].concat(parts[0] || [], parts[1] || []); /* chaque pièce garde son numéro i (0 à 15) */
   const root = FS.replace('https://firestore.googleapis.com/v1/', ''), writes = [];
   todo.forEach((p, i) => {
-    const x = L.find(y => y && +y.i === i), pl = x && String(x.place || '').trim().slice(0, 220);
+    const x = L.find(y => y && +y.i === i), pl = x && String(x.place || '').trim().slice(0, 320);
     writes.push(fsUpd(root, 'products/' + p.id, pl ? { place: pl, placeSrc: 'auto', placeV: x.web ? 3 : 1, placeWhy: String(x.source || x.nom_bmw || '').slice(0, 120), placeAt: now, placeTry: now } : { placeTry: now }));
   });
   if (writes.length) await fsCommitTx(tok, null, writes);

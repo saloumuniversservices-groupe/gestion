@@ -634,7 +634,7 @@
       var part = todo.slice(k, k + 8); k += 8; if (info) info('Recherche chez BMW… ' + Math.min(k, todo.length) + ' / ' + todo.length);
       return window.SU_CLIENTS.waCall('/wa/ref', { mode: 'places', web: true, items: part.map(function (p, i) { return { i: i, n: p.name, r: p.ref || '' }; }) }).then(function (j) {
         var jobs = (j && j.r || []).filter(function (x) { return x && part[x.i] && String(x.place || '').trim(); }).map(function (x) {
-          var p = part[x.i], pl = String(x.place).trim().slice(0, 220), d = { place: pl, placeSrc: 'auto', placeV: x.web ? 3 : 1, placeWhy: String(x.source || x.nom_bmw || '').slice(0, 120), placeAt: Date.now(), updatedAt: Date.now(), updatedBy: a.S.tag };
+          var p = part[x.i], pl = String(x.place).trim().slice(0, 320), d = { place: pl, placeSrc: 'auto', placeV: x.web ? 3 : 1, placeWhy: String(x.source || x.nom_bmw || '').slice(0, 120), placeAt: Date.now(), updatedAt: Date.now(), updatedBy: a.S.tag };
           p.place = pl; p.placeSrc = 'auto'; p.placeV = d.placeV; p.placeWhy = d.placeWhy;
           return canEdit(p.cat) && !a.S.ro ? a.db.collection('products').doc(p.id).update(d).then(function () { done++; }, function () {}) : (done++, null);
         });
