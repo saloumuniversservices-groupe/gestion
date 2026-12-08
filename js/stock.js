@@ -79,6 +79,7 @@
     /* Arrivée depuis la cloche (« Voir toutes les pièces à commander ») : le bon filtre est déjà choisi. */
     if (window.SU_STOCK_F) { st.filter = window.SU_STOCK_F; st.shown = 60; window.SU_STOCK_F = null; }
     var a = A(), esc = a.esc;
+    var FX = fixKit(function () { st.shown = 60; draw(); });
     var chips = [['tous', 'Tous'], ['auto', 'Auto'], ['fruits', 'Fruits'], ['legumes', 'Légumes'], ['poissons', 'Poissons'], ['commander', 'À commander'], ['rupture', 'Rupture'], ['horsligne', 'Hors ligne']];
     a.shell('stock',
       '<div class="stack"><div class="head"><div><h1>Produits</h1><div class="muted" id="pCount">Chargement…</div></div><div class="row">' +
@@ -88,7 +89,7 @@
       (a.S.owner ? '<button class="btn" id="addBtn">Nouveau produit</button>' : '') + '</div></div>' +
       '<label class="search">' + a.I.search + '<input id="pq" type="search" autocomplete="off" placeholder="Nom, référence, code-barres, modèle…" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
       ('BarcodeDetector' in window ? '<button class="icon-btn" id="scanBtn" type="button" aria-label="Scanner un code-barres">' + SCAN + '</button>' : '') + '</label>' +
-      '<div class="chips" id="pChips">' + chips.map(function (c) { return '<button class="chip' + (st.filter === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '<span class="cnt" data-c="' + c[0] + '"></span></button>'; }).join('') + '</div>' + '<div id="pOld"></div>' +
+      '<div class="chips" id="pChips">' + chips.map(function (c) { return '<button class="chip' + (st.filter === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + '<span class="cnt" data-c="' + c[0] + '"></span></button>'; }).join('') + '</div>' + FX.bar() + '<div id="pOld"></div>' +
       /* Le rayon et le lieu se trouvent dans les menus Rayons et Entrepôts (une seule place pour chaque chose). */
       '<div class="card list" id="pList"><div class="empty">Chargement…</div></div>' +
       '<div id="pMore"></div></div>');
@@ -121,13 +122,14 @@
       });
       var fs = document.getElementById('pFam');
       if (fs) { var fams = families(list.filter(function (p) { var sh = catOf(p.cat).shop; return f === 'auto' ? sh === 'auto' : FC[f] ? p.cat === FC[f] : true; })); if (st.fam && fams.indexOf(st.fam) < 0) fams.push(st.fam); var html = '<option value="">Tous les rayons</option>' + fams.map(function (x) { return '<option' + (x === st.fam ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); if (fs.dataset.h !== html) { fs.innerHTML = html; fs.dataset.h = html; } fs.parentNode.hidden = !fams.length; }
+      rows = FX.apply(rows);
       var c = document.getElementById('pCount'); if (c) c.textContent = a.fmt(list.length) + ' produit' + (list.length > 1 ? 's' : '') + (rows.length !== list.length ? ' · ' + a.fmt(rows.length) + ' affiché' + (rows.length > 1 ? 's' : '') : '');
       st.rows = rows;
-      el.innerHTML = rows.length ? rows.slice(0, st.shown).map(function (p) {
+      el.innerHTML = FX.banner() + (rows.length ? rows.slice(0, st.shown).map(function (p) {
         var price = p.promo ? '<s class="muted">' + a.fmt(p.price) + '</s> ' + a.fmt(p.promo) : a.fmt(p.price);
         return '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '">' + thumb(p) + '<div class="grow"><div class="ellipsis"><b>' + esc(p.name || 'Sans nom') + '</b></div>' +
-          '<div class="small muted ellipsis">' + (p.ref ? esc(p.ref) + ' · ' : '') + esc(catOf(p.cat).shop === 'auto' ? 'Pièce auto' : catOf(p.cat).label) + ' · ' + price + ' F' + (p.unit && p.unit !== 'piece' ? '/' + esc(unitOf(p)) : '') + (p.visible === false ? ' · hors ligne' : '') + '</div>' + placeLine(p) + '</div>' + stockBadge(p, st.site) + '</a>';
-      }).join('') : '<div class="empty">' + (list.length ? 'Aucun produit pour cette recherche.' : 'Aucun produit pour le moment.' + (a.can(['magasinier', 'agro']) ? ' Ajoutez-en un ou importez votre liste.' : '')) + '</div>';
+          '<div class="small muted ellipsis">' + (p.ref ? esc(p.ref) + ' · ' : '') + esc(catOf(p.cat).shop === 'auto' ? 'Pièce auto' : catOf(p.cat).label) + ' · ' + price + ' F' + (p.unit && p.unit !== 'piece' ? '/' + esc(unitOf(p)) : '') + (p.visible === false ? ' · hors ligne' : '') + '</div>' + placeLine(p) + '</div>' + FX.shot(p) + stockBadge(p, st.site) + '</a>';
+      }).map(function (h, i) { return FX.head(rows[i]) + h; }).join('') : '<div class="empty">' + (FX.on ? 'Rien à compléter ici.' : list.length ? 'Aucun produit pour cette recherche.' : 'Aucun produit pour le moment.' + (a.can(['magasinier', 'agro']) ? ' Ajoutez-en un ou importez votre liste.' : '')) + '</div>');
       var more = document.getElementById('pMore');
       if (more) {
         more.innerHTML = rows.length > st.shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + a.fmt(rows.length - st.shown) + ' restants)</button>' : '';
@@ -135,6 +137,7 @@
       }
     };
     document.getElementById('pq').oninput = function (e) { st.q = e.target.value; st.shown = 60; draw(); };
+    FX.wire(document.getElementById('pList'));
     /* Petit filtre avant d'écrire : chercher seulement dans le nom (les modèles de voiture y sont écrits), la référence ou le code-barres. */
     if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('pq', 'stock', function () { st.shown = 60; draw(); });
     st.pf = window.SU_FIND ? window.SU_FIND.pageFilter('pq', 'stock', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la pièce'], ['ref', 'Référence', 'Référence de la pièce'], ['code', 'Code-barres', 'Code-barres']], function () { st.shown = 60; draw(); }) : null;
@@ -397,7 +400,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); } };
+  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
 
 
   // ---------- Ajouter / modifier un produit ----------
@@ -753,6 +756,54 @@
      (référence, code-barres, photo, place, prix, prix d'achat…), les anciens noms et références restent cherchables (aka). Les autres fiches sont
      cachées (mergedInto), jamais effacées : factures, mouvements et historique ne bougent pas. */
   function normN(t) { return String(t || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9]/g, ''); }
+  /* Fiches à compléter partout où les produits s'affichent (demande du propriétaire, 08/12/2026 : « sans exceptions ») :
+     fixKit(redraw) = la rangée de touches (bar), le filtre (apply), l'en-tête « Fusionner… » des doublons (head), la bannière (banner),
+     la touche 📷 (shot) et les gestes (wire). Branché : Nouvelle vente, Produits, Entrepôts, Rayons, Nouvel achat, Pièce par le VIN. */
+  var FIXK = [['ref', 'Sans réf.'], ['prix', 'Sans prix'], ['nom', 'Sans nom'], ['place', 'Place à préciser'], ['photo', 'Sans photo'], ['dbl', 'En double']], fixN = 0;
+  function fixTest(k, p) {
+    if (k === 'ref') return !String(p.ref || '').trim();
+    if (k === 'prix') return !(+p.price > 0) && p.unit !== 'service';
+    if (k === 'nom') { var n = String(p.name || '').trim(); return n.length < 3 || /^[\d\s.\-]+$/.test(n); }
+    if (k === 'photo') return !(p.photo || (p.photos || []).length);
+    if (k === 'place') return !SU_IS_AGRO(p.cat) && p.unit !== 'service' && !!placeVague(p);
+    return false;
+  }
+  function fixKit(redraw) {
+    var a = A(), esc = a.esc, rw = a.S.owner && !a.S.ro, k = { on: '', id: 'fx' + (++fixN), grps: [], pl: [], ps: [], n: 0 }, heads = {};
+    var P = function (x) { return x && x.p && x.p.id ? x.p : x; };
+    var bar = function () { return document.querySelector('[data-fixbar="' + k.id + '"]'); };
+    k.bar = function () { return a.S.owner ? '<div class="chips pos-fix" data-fixbar="' + k.id + '" role="group" aria-label="Fiches à compléter">' + FIXK.map(function (f) { return '<button type="button" class="chip" data-f="' + f[0] + '">' + f[1] + ' <span class="fx-n"></span></button>'; }).join('') + '</div>' : ''; };
+    k.apply = function (l) {
+      heads = {}; k.grps = []; k.pl = []; var b = bar(); if (!b) return l;
+      var ps = k.ps = (l || []).map(P), dg = dupGroups(ps);
+      [].forEach.call(b.querySelectorAll('[data-f]'), function (x) { var f = x.dataset.f, n = f === 'dbl' ? dg.length : ps.filter(function (p) { return fixTest(f, p); }).length; x.querySelector('.fx-n').textContent = '(' + a.fmt(n) + ')'; x.classList.toggle('on', k.on === f); });
+      if (!k.on) return l;
+      if (k.on === 'dbl') { var by = {}, out = []; (l || []).forEach(function (x) { by[P(x).id] = x; }); k.grps = dg; dg.forEach(function (g, i) { heads[g.items[0].id] = i; g.items.forEach(function (p) { if (by[p.id]) out.push(by[p.id]); }); }); k.n = dg.length; return out; }
+      var r = (l || []).filter(function (x) { return fixTest(k.on, P(x)); }); if (k.on === 'place') k.pl = r.map(P); k.n = r.length; return r;
+    };
+    k.head = function (x) { var p = P(x), i = p && heads[p.id]; if (i === undefined) return ''; var g = k.grps[i]; return '<div class="pl-grp fx-grp"><span><b>' + g.items.length + ' fiches</b> · ' + esc(g.why) + '</span>' + (rw ? '<button type="button" class="btn sm" data-fxmerge="' + i + '">Fusionner…</button>' : '') + '</div>'; };
+    k.banner = function () {
+      if (!rw || !k.on || k.on === 'dbl') return '';
+      if (k.on === 'photo') { var old = k.ps.filter(function (p) { return isData(p.photo) || (p.photos || []).some(isData); }).length; return '<div class="pl-grp fx-grp"><span><b>' + a.fmt(k.n) + ' pièce(s)</b> sans photo · touchez 📷 : l\'appareil photo s\'ouvre, la photo part chez Cloudflare' + (old ? ' · ' + old + ' fiche(s) gardent encore leurs photos à l\'ancienne' : '') + '</span>' + (old ? '<button type="button" class="btn sm" data-fxcloud="1">Ranger chez Cloudflare</button>' : '') + '</div>'; }
+      if (k.on === 'place' && k.n) return '<div class="pl-grp fx-grp"><span><b>' + a.fmt(k.n) + ' pièce(s)</b> dont la place est à préciser · l\'assistant les fait aussi tout seul</span><button type="button" class="btn sm" data-fxplace="1">Chercher chez BMW maintenant</button></div>';
+      return '';
+    };
+    k.shot = function (x) { var p = P(x); return k.on === 'photo' && rw && p ? '<button type="button" class="pl-shot" data-fxshot="' + esc(p.id) + '" aria-label="Photographier ' + esc(p.name) + '">📷</button>' : ''; };
+    k.empty = function () { return k.on ? 'Rien à compléter ici.' : ''; };
+    k.wire = function (list) {
+      var b = bar(); if (b) b.onclick = function (e) { var x = e.target.closest('[data-f]'); if (!x) return; k.on = k.on === x.dataset.f ? '' : x.dataset.f; redraw(); };
+      if (!list || list._fx) return; list._fx = 1;
+      list.addEventListener('click', function (e) {
+        var t = e.target, s = t.closest('[data-fxshot]'), m = t.closest('[data-fxmerge]'), c = t.closest('[data-fxcloud]'), pb = t.closest('[data-fxplace]');
+        if (!s && !m && !c && !pb) return; e.preventDefault(); e.stopImmediatePropagation();
+        if (s) { var sp = k.ps.filter(function (p) { return p.id === s.dataset.fxshot; })[0]; if (sp) shoot(sp, function () { redraw(); var nx = list.querySelector('[data-fxshot]'); if (nx) { nx.classList.add('pl-next'); try { nx.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (z) {} } }); return; }
+        if (m) { var g = k.grps[+m.dataset.fxmerge]; if (g) mergeSheet(g, redraw); return; }
+        if (c) { c.disabled = true; photosToCloud(k.ps, function (txt) { c.textContent = txt; }).then(function (n) { a.toast(n + ' fiche(s) : photos chez Cloudflare'); redraw(); }); return; }
+        pb.disabled = true; placeFind(k.pl, function (txt) { pb.textContent = txt; }).then(function (n) { a.toast(n ? 'Place trouvée pour ' + n + ' pièce(s)' : 'Aucune place trouvée'); redraw(); });
+      }, true);
+    };
+    return k;
+  }
   function dupGroups(list) {
     var par = {}, find = function (x) { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; }, why = {}, byN = {}, byR = {};
     (list || []).forEach(function (p) { par[p.id] = p.id; });
@@ -995,21 +1046,23 @@
             L.push({ p: p, q: +qtyAt(p, ALL) || 0, k: c.length ? 0 : e.length ? 1 : 2, why: c.length ? c.join(', ') + ' dans la fiche' : e.length ? 'même moteur ' + e.join(', ') : 'modèle voisin ' + n.join(', ') + ' (à vérifier)' });
           });
           L.sort(function (x, y) { return (x.k - y.k) || ((y.q > 0) - (x.q > 0)) || String(x.p.name).localeCompare(String(y.p.name)); });
-          var dispo = L.filter(function (x) { return x.q > 0; }).length, F = 'all', Q = '', N = 60;
+          var dispo = L.filter(function (x) { return x.q > 0; }).length, F = 'all', Q = '', N = 60, FX = fixKit(function () { N = 60; draw(); });
           bx.innerHTML = '<div class="card-h">Nos pièces pour cette voiture <span class="muted small">' + L.length + '</span></div>' +
             '<div class="small muted">Pièces de notre stock faites pour ' + esc(ck.concat(ek).join(', ')) + (nk.length ? ' (et les modèles voisins ' + esc(nk.join(', ')) + ', à vérifier)' : '') + ' : disponibles d\'abord, avec leur prix.</div>' +
-            '<div class="chips" style="margin-top:8px"><button type="button" class="chip on" data-f="all">Toutes · ' + L.length + '</button><button type="button" class="chip" data-f="ok">Disponibles · ' + dispo + '</button><button type="button" class="chip" data-f="no">Pas en stock · ' + (L.length - dispo) + '</button></div>' +
-            '<input class="input" id="vnFq" style="margin-top:8px" placeholder="Chercher dans ces pièces (nom, référence)…" autocomplete="off"><div class="list" id="vnFl"></div>';
+            '<div class="chips" id="vnFc" style="margin-top:8px"><button type="button" class="chip on" data-f="all">Toutes · ' + L.length + '</button><button type="button" class="chip" data-f="ok">Disponibles · ' + dispo + '</button><button type="button" class="chip" data-f="no">Pas en stock · ' + (L.length - dispo) + '</button></div>' +
+            FX.bar() + '<input class="input" id="vnFq" style="margin-top:8px" placeholder="Chercher dans ces pièces (nom, référence)…" autocomplete="off"><div class="list" id="vnFl"></div>';
           var draw = function () {
             var q = Q.toUpperCase(), R = L.filter(function (x) { return (F === 'all' || (F === 'ok') === (x.q > 0)) && (!q || [x.p.name, x.p.ref, (x.p.aka || []).join(' ')].join(' ').toUpperCase().indexOf(q) >= 0); });
-            $('vnFl').innerHTML = (R.length ? R.slice(0, N).map(function (x) { var p = x.p, ok = x.q > 0;
-              return '<a class="item" style="display:block;text-decoration:none;color:inherit" href="#/stock/' + encodeURIComponent(p.id) + '"><b>' + esc(p.name || '') + '</b>' + (p.ref ? ' <span class="small muted">Réf. ' + esc(refShow(p.ref)) + '</span>' : '') + placeHTML(p, true) +
+            R = FX.apply(R);
+            $('vnFl').innerHTML = FX.banner() + (R.length ? R.slice(0, N).map(function (x) { var p = x.p, ok = x.q > 0;
+              return FX.head(x) + '<a class="item" style="display:block;text-decoration:none;color:inherit" href="#/stock/' + encodeURIComponent(p.id) + '"><b>' + esc(p.name || '') + '</b>' + (p.ref ? ' <span class="small muted">Réf. ' + esc(refShow(p.ref)) + '</span>' : '') + placeHTML(p, true) +
                 '<div style="margin-top:4px;font-weight:700;color:var(' + (ok ? '--vert' : '--rouge') + ')">' + (ok ? '✔ Disponible : ' + a.qty(x.q) : '✖ Pas en stock') + ' · ' + a.fmt(p.promo || p.price || 0) + ' F' + (p.promo && p.price > p.promo ? ' <s class="muted small">' + a.fmt(p.price) + ' F</s>' : '') + '</div>' +
-                '<div class="small muted">' + esc(x.why) + '</div></a>'; }).join('') : '<div class="empty">Aucune pièce ici.</div>') +
+                '<div class="small muted">' + esc(x.why) + '</div>' + FX.shot(x) + '</a>'; }).join('') : '<div class="empty">' + (FX.on ? 'Rien à compléter ici.' : 'Aucune pièce ici.') + '</div>') +
               (R.length > N ? '<button type="button" class="btn ghost sm" id="moreBtn" style="margin-top:8px">Afficher plus (' + (R.length - N) + ')</button>' : '');
             var mb = $('moreBtn'); if (mb) mb.onclick = function () { N += 60; draw(); };
           };
-          [].forEach.call(bx.querySelectorAll('[data-f]'), function (b) { b.onclick = function () { F = b.dataset.f; [].forEach.call(bx.querySelectorAll('[data-f]'), function (x) { x.classList.toggle('on', x === b); }); N = 60; draw(); }; });
+          FX.wire($('vnFl'));
+          [].forEach.call(bx.querySelectorAll('#vnFc [data-f]'), function (b) { b.onclick = function () { F = b.dataset.f; [].forEach.call(bx.querySelectorAll('#vnFc [data-f]'), function (x) { x.classList.toggle('on', x === b); }); N = 60; draw(); }; });
           var tq; $('vnFq').oninput = function () { clearTimeout(tq); var v = this.value; tq = setTimeout(function () { Q = v.trim(); N = 60; draw(); }, 170); };
           draw();
         };

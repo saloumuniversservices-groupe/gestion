@@ -181,7 +181,14 @@
   function viewReorder() {
     var a = A(), esc = a.esc, S = window.SU_STOCK, SITES = S && S.SITES.length ? S.SITES : ['Principal'];
     a.shell('achats', '<div class="stack"><a href="#/achats" class="small">‹ Achats</a><div class="head"><div><h1>À commander</h1><div class="muted">Préparé tout seul : produits sous le seuil d\'alerte ou qui vont manquer, d\'après les ventes des 30 derniers jours.</div></div>' + (a.S.owner && S && S.addSheet ? '<button class="btn" id="rNew">Nouveau produit</button>' : '') + '</div>' +
-      '<div id="rL"><div class="card"><div class="empty">Calcul…</div></div></div></div>');
+      '<div id="rFx"></div><div id="rFb"></div><div id="rL"><div class="card"><div class="empty">Calcul…</div></div></div></div>');
+    /* Fiches à compléter ici aussi : le filtre cache seulement les lignes, la commande garde toutes ses lignes. */
+    var rAll = [], FX = S && S.fixKit ? S.fixKit(function () { rFix(); }) : null, rFix = function () {
+      if (!FX) return; var vis = {}; FX.apply(rAll).forEach(function (p) { vis[p.id] = 1; });
+      document.getElementById('rFb').innerHTML = FX.banner() + (FX.on === 'dbl' ? FX.grps.map(function (g, i) { return FX.head(g.items[0]); }).join('') : '');
+      [].forEach.call(document.querySelectorAll('#rL [data-pid]'), function (it) { it.hidden = !!FX.on && !vis[it.dataset.pid]; });
+    };
+    if (FX) { document.getElementById('rFx').innerHTML = FX.bar(); FX.wire(document.getElementById('rFb')); }
     var since = firebase.firestore.Timestamp.fromMillis(Date.now() - 30 * 86400000), sold = {}, last = {}, D = null, prods = null, cost = {};
     var rn = document.getElementById('rNew'); if (rn) rn.onclick = function () { S.addSheet({ done: function (np) { a.toast('« ' + np.name + ' » est créé : il est connu partout'); } }); };
     var drawn = false, ready, gate0 = function () {
@@ -198,6 +205,7 @@
         (groups[k] = groups[k] || []).push({ p: p, q: q, v: v, want: want, cost: L.cost || cost[p.id] || 0 });
       });
       var keys = Object.keys(groups).sort(function (x, y) { return (x ? 0 : 1) - (y ? 0 : 1) || groups[y].length - groups[x].length; });
+      rAll = []; Object.keys(groups).forEach(function (k) { groups[k].forEach(function (x) { rAll.push(x.p); }); });
       var el = document.getElementById('rL'); if (!el) return;
       if (!keys.length) { el.innerHTML = '<div class="card"><div class="empty">Rien à commander pour le moment : le stock suit les ventes.</div></div>'; return; }
       el.innerHTML = keys.map(function (k) {
@@ -206,11 +214,12 @@
           (sup && sup.phone ? '<button class="btn sm wa" data-wa="' + esc(k) + '">Envoyer au fournisseur</button>' : '') + '</div>' +
           (sup ? '' : '<div class="item"><label class="field grow" style="margin:0"><span class="small muted">Fournisseur pour cette commande</span><select class="input" data-sel="1"><option value="">— Choisir —</option>' + Object.keys(D.sup).map(function (id) { return '<option value="' + esc(id) + '">' + esc(D.sup[id].name) + '</option>'; }).join('') + '</select></label></div>') +
           '<div class="list">' + list.map(function (x) {
-            return '<div class="item"><div class="grow"><div class="ellipsis"><b>' + esc(x.p.name) + '</b></div><div class="small muted">' + (x.p.ref ? esc(x.p.ref) + ' · ' : '') + 'en stock ' + a.fmt(x.q) + ' · vendu 30 j : ' + a.fmt(x.v) + '</div></div>' +
+            return '<div class="item" data-pid="' + esc(x.p.id) + '"><div class="grow"><div class="ellipsis"><b>' + esc(x.p.name) + '</b></div><div class="small muted">' + (x.p.ref ? esc(x.p.ref) + ' · ' : '') + 'en stock ' + a.fmt(x.q) + ' · vendu 30 j : ' + a.fmt(x.v) + '</div></div>' +
               '<input class="input" style="width:70px" type="number" min="0" inputmode="decimal" value="' + x.want + '" data-q="' + esc(x.p.id) + '" aria-label="Quantité à commander">' +
               '<input class="input" style="width:96px" type="number" min="0" inputmode="numeric" value="' + (x.cost || '') + '" placeholder="Prix (facultatif)" data-c="' + esc(x.p.id) + '" aria-label="Prix d\'achat"></div>';
           }).join('') + '</div><div class="item" style="justify-content:flex-end">' + (canBuy() ? '<button class="btn sm" data-mk="' + esc(k) + '">Créer la commande</button>' : '') + '</div></div>';
       }).join('');
+      rFix();
       var lines = function (card) {
         var out = []; card.querySelectorAll('[data-q]').forEach(function (i) { var id = i.dataset.q, n = parseFloat(String(i.value).replace(',', '.')) || 0, c = +card.querySelector('[data-c="' + id + '"]').value || 0, p = prods.filter(function (x) { return x.id === id; })[0]; if (n > 0 && p) out.push({ pid: id, name: p.name, cat: p.cat || '', qty: n, cost: c, ref: p.ref || '' }); });
         return out;
@@ -384,11 +393,12 @@
     if (ed) { var o0 = ordOf(D, ed.sid, ed.oid) || { items: [] }; cur.cart = (o0.items || []).map(function (i) { return { pid: i.pid, name: i.name, ref: i.ref || '', cat: i.cat || '', qty: i.qty || 0, got: i.got || 0, bil: i.bil || 0, cost: i.cost || 0, q0: i.q0 }; }); cur.site = o0.site || ''; }
     if (!cur.site || sites.indexOf(cur.site) < 0) cur.site = sites[0];
     if (ed) cur.px = cur.cart.some(function (l) { return l.cost > 0; }) ? 'avec' : 'sans'; else if (cur.px !== 'avec') cur.px = 'sans';
+    var FX = S.fixKit ? S.fixKit(function () { st.shown = 60; drawTiles(); }) : null, drawTiles = function () {};
     a.sheet('<h2>' + (ed ? 'Modifier la commande ' + esc(ed.oid) : 'Nouvel achat') + '</h2><div class="pos"><div class="pos-main stack">' +
       '<div class="card pad stack" style="gap:8px"><b>1. Le fournisseur *</b><div id="bSup"></div></div>' +
       '<div class="stack" id="bStep2" hidden><b>2. Les produits · dans l\'ordre des alertes</b>' +
       '<label class="search">' + a.I.search + '<input id="bq" type="search" autocomplete="off" placeholder="Nom ou référence du produit" aria-label="Chercher un produit"></label>' +
-      '<div class="chips" id="bF"></div><div class="tiles" id="bTiles"><div class="empty">Chargement des produits…</div></div><div id="bMore"></div></div></div>' +
+      '<div class="chips" id="bF"></div>' + (FX ? FX.bar() : '') + '<div class="tiles" id="bTiles"><div class="empty">Chargement des produits…</div></div><div id="bMore"></div></div></div>' +
       '<aside class="pos-cart card" id="bCart"></aside></div><div class="pos-bar" id="bBar" hidden></div>', function (el, close) {
       el.classList.add('pos-sheet'); el.parentNode.classList.add('pos-bg');
       var $ = function (id) { return el.querySelector('#' + id); }, alive = function () { return document.body.contains(el); };
@@ -417,9 +427,9 @@
         return '<div class="tile card ach-t' + (c ? ' on' : '') + '" role="button" tabindex="0" data-id="' + esc(p.id) + '" aria-label="Choisir la quantité de ' + esc(p.name) + '">' + S.thumb(p, 40) +
           '<button type="button" class="tile-add' + (c ? ' ach-n' : '') + '" data-add="' + esc(p.id) + '" aria-label="Ajouter ' + esc(p.name) + ' à la commande" title="Ajouter à la commande">' + (c ? qf(c.qty) : '+') + '</button>' +
           '<span class="tn">' + esc(p.name) + '</span>' + (p.ref ? '<span class="ach-cs">Réf. ' + esc(p.ref) + '</span>' : '') + (window.SU_STOCK && window.SU_STOCK.placeTxt && window.SU_STOCK.placeTxt(p) ? '<span class="ach-cs">📍 ' + esc(window.SU_STOCK.placeTxt(p)) + '</span>' : '') +
-          '<span class="tp"><span class="ach-st ' + stt[0] + '">' + stt[1] + '</span><span class="ach-cs">' + cs + '</span></span></div>';
+          '<span class="tp"><span class="ach-st ' + stt[0] + '">' + stt[1] + '</span><span class="ach-cs">' + cs + '</span></span>' + (FX ? FX.shot(p) : '') + '</div>';
       };
-      var drawTiles = function () {
+      drawTiles = function () {
         var box = $('bTiles'); if (!box) return;
         var q = nrm(st.q), qc = q.replace(/ /g, ''), raw = st.q.trim(), rank = {}, n = {}, html = '', last = '';
         BG.forEach(function (g, i) { rank[g[0]] = i; });
@@ -432,8 +442,10 @@
           return st.f === 'tout' || (st.f === 'alerte' && rank[r.g] < 3) || (st.f === 'siens' && !!mine[p.id]);
         });
         l.sort(function (x, y) { return rank[x.g] - rank[y.g] || (rank[x.g] < 3 ? y.v - x.v : 0) || String(x.p.name || '').localeCompare(String(y.p.name || ''), 'fr'); });
+        if (FX) l = FX.apply(l);
         l.forEach(function (r) { n[r.g] = (n[r.g] || 0) + 1; });
-        l.slice(0, st.shown).forEach(function (r) { if (r.g !== last) { last = r.g; var g = BG[rank[r.g]]; html += '<div class="ach-gh"><i style="background:' + g[2] + '"></i>' + g[1] + ' · ' + n[r.g] + '</div>'; } html += tile(r); });
+        if (FX && FX.on) html += FX.banner();
+        l.slice(0, st.shown).forEach(function (r) { if (FX && FX.on) { html += FX.head(r) + tile(r); return; } if (r.g !== last) { last = r.g; var g = BG[rank[r.g]]; html += '<div class="ach-gh"><i style="background:' + g[2] + '"></i>' + g[1] + ' · ' + n[r.g] + '</div>'; } html += tile(r); });
         box.innerHTML = html || '<div class="empty">' + (!prods.length ? 'Chargement des produits…' : q ? 'Aucun produit pour « ' + esc(st.q) + ' ».' : st.f === 'alerte' ? 'Aucun produit en alerte. Touchez « Tout » pour voir tous les produits.' : st.f === 'siens' ? 'Pas encore de produit acheté chez ce fournisseur. Touchez « Tout ».' : 'Aucun produit.') + '</div>';
         $('bMore').innerHTML = l.length > st.shown ? '<button type="button" class="btn ghost full" data-more="1" id="bMoreB">Afficher plus (' + a.fmt(l.length - st.shown) + ' restants)</button>' : '';
         var mb = $('bMoreB'); if (mb) mb.onclick = function () { st.shown += 60; drawTiles(); };
@@ -522,6 +534,7 @@
           });
         }).catch(function (e) { lock(false); a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
       };
+      if (FX) FX.wire($('bTiles'));
       $('bTiles').onclick = function (e) { var p = e.target.closest('[data-add]'); if (p) { var r = byId[p.dataset.add], c = inCart(p.dataset.add); if (a.used) a.used('pieces', p.dataset.add); setQty(p.dataset.add, c ? c.qty + 1 : (r && r.want) || 1); return; } var b = e.target.closest('[data-id]'); if (b) qtySheet(b.dataset.id); };
       $('bTiles').onkeydown = function (e) { if (e.key !== 'Enter' && e.key !== ' ') return; var b = e.target.closest('.tile'); if (b && e.target === b) { e.preventDefault(); qtySheet(b.dataset.id); } };
       $('bF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; st.f = b.dataset.f; st.shown = 60; if (st.q) { st.q = ''; $('bq').value = ''; } drawTiles(); };

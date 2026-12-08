@@ -62,9 +62,10 @@
   function one(site) {
     var a = A(), esc = a.esc, all = [];
     st.shown = 60; st.fam = '';
+    var FX = S().fixKit ? S().fixKit(function () { st.shown = 60; draw(); }) : null;
     a.shell('entrepots', '<div class="stack"><a href="#/entrepots" class="small">‹ Entrepôts</a><div class="head"><div><h1>' + esc(site) + '</h1><div class="muted small" id="eoN">Chargement…</div></div></div><div id="eoV"></div><h2 style="margin:6px 0 0">Les pièces</h2>' +
       '<label class="search">' + a.I.search + '<input id="eoQ" type="search" autocomplete="off" placeholder="Chercher une pièce (nom ou référence)" value="' + esc(st.q) + '"></label>' +
-      '<div class="chips" id="eoF"><button class="chip on" data-f="in">En stock</button><button class="chip" data-f="out">En rupture</button></div>' +
+      '<div class="chips" id="eoF"><button class="chip on" data-f="in">En stock</button><button class="chip" data-f="out">En rupture</button></div>' + (FX ? FX.bar() : '') +
       '<div class="card list" id="eoL"><div class="empty">Chargement…</div></div><div id="eoMore"></div></div>');
     var f = 'in', tq = null, pf = null;
     var draw = function () {
@@ -75,18 +76,20 @@
         if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('entrepot', [p.createdAt, p.updatedAt], QR))) return false;
         return !q || (pf ? pf.hay({ nom: p.name, ref: p.ref, code: p.barcode }) : [p.name, p.ref, p.barcode].join(' ')).toLowerCase().indexOf(q) >= 0;
       }).sort(function (x, y) { return qty(y, site) - qty(x, site) || String(x.name).localeCompare(String(y.name)); });
+      if (FX) l = FX.apply(l);
       document.getElementById('eoN').textContent = 'Entrepôt · ' + a.fmt(l.length) + ' pièce' + (l.length > 1 ? 's' : '') + (f === 'in' ? ' en stock' : ' en rupture') + (q ? ' pour cette recherche' : '');
       var ev = document.getElementById('eoV'), kh = kpis(a, vals(all, site)); if (ev._h !== kh) { ev.innerHTML = kh; ev._h = kh; }
-      el.innerHTML = l.length ? l.slice(0, st.shown).map(function (p) {
-        return '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '" style="text-decoration:none;color:inherit">' + S().thumb(p, 36) +
-          '<span class="grow">' + esc(p.name) + (p.ref ? '<div class="small muted">' + esc(p.ref) + '</div>' : '') + (S().placeLine ? S().placeLine(p) : '') + '</span>' +
+      el.innerHTML = (FX ? FX.banner() : '') + (l.length ? l.slice(0, st.shown).map(function (p) {
+        return (FX ? FX.head(p) : '') + '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '" style="text-decoration:none;color:inherit">' + S().thumb(p, 36) +
+          '<span class="grow">' + esc(p.name) + (p.ref ? '<div class="small muted">' + esc(p.ref) + '</div>' : '') + (S().placeLine ? S().placeLine(p) : '') + '</span>' + (FX ? FX.shot(p) : '') +
           '<span class="muted small" style="text-align:right">' + a.fmt(p.price || 0) + ' F' + '</span><b style="min-width:48px;text-align:right">' + a.fmt(qty(p, site)) + '</b></a>';
-      }).join('') : '<div class="empty">' + (f === 'in' ? 'Aucune pièce dans cet entrepôt' + (q ? ' pour cette recherche' : '') + '.' : 'Aucune rupture.') + '</div>';
+      }).join('') : '<div class="empty">' + (FX && FX.on ? 'Rien à compléter ici.' : f === 'in' ? 'Aucune pièce dans cet entrepôt' + (q ? ' pour cette recherche' : '') + '.' : 'Aucune rupture.') + '</div>');
       /* Liste longue : on affiche par morceaux (« Afficher plus » se fait tout seul en descendant). */
       document.getElementById('eoMore').innerHTML = l.length > st.shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + a.fmt(l.length - st.shown) + ')</button>' : '';
       var mb = document.getElementById('moreBtn'); if (mb) mb.onclick = function () { st.shown += 60; draw(); };
     };
     /* Même règle que les autres recherches : elle monte dans la barre du haut, avec le filtre « Tout ▾ » choisi avant d'écrire. */
+    if (FX) FX.wire(document.getElementById('eoL'));
     if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('eoQ', 'entrepot', function () { st.shown = 60; draw(); });
     pf = window.SU_FIND ? window.SU_FIND.pageFilter('eoQ', 'entrepot', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la pièce'], ['ref', 'Référence', 'Référence de la pièce'], ['code', 'Code-barres', 'Code-barres de la pièce']], function () { st.shown = 60; draw(); }) : null;
     if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn(document.getElementById('eoQ'));
@@ -124,10 +127,11 @@
   };
   function oneFam(fam) {
     var a = A(), esc = a.esc, all = [], f = 'in', site = '', tq = null, pf = null, shown = 60;
+    var FX = S().fixKit ? S().fixKit(function () { shown = 60; draw(); }) : null;
     a.shell('rayons', '<div class="stack"><a href="#/rayons" class="small">‹ Rayons</a><div class="head"><div><h1>' + (fam === '-' ? 'Sans rayon' : esc(fam)) + '</h1><div class="muted small" id="raN">Chargement…</div></div></div><div id="raV"></div><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px"><h2 style="margin:0">Les pièces</h2>' + (a.S.owner && fam !== '-' ? '<button class="btn" id="raAdd">Ajouter une pièce à ce rayon</button>' : '') + '</div>' +
       '<label class="search">' + a.I.search + '<input id="raQ" type="search" autocomplete="off" placeholder="Chercher une pièce (nom ou référence)"></label>' +
       '<div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><div class="chips" id="raF" style="margin:0"><button class="chip on" data-f="in">En stock</button><button class="chip" data-f="out">En rupture</button></div>' +
-      '<label class="row small muted" style="gap:6px">Entrepôt : <select class="input sm-input" id="raS"><option value="">Tous les entrepôts</option>' + S().SITES.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></label></div>' +
+      '<label class="row small muted" style="gap:6px">Entrepôt : <select class="input sm-input" id="raS"><option value="">Tous les entrepôts</option>' + S().SITES.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></label></div>' + (FX ? FX.bar() : '') +
       '<div class="card list" id="raL"><div class="empty">Chargement…</div></div><div id="raMore"></div></div>');
     var tot = function (p) { return site ? qty(p, site) : S().SITES.reduce(function (t, x) { return t + Math.max(0, qty(p, x)); }, 0); };
     var draw = function () {
@@ -140,14 +144,15 @@
         if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('rayon', [p.createdAt, p.updatedAt], QR))) return false;
         return !q || (pf ? pf.hay({ nom: p.name, ref: p.ref, code: p.barcode }) : [p.name, p.ref, p.barcode].join(' ')).toLowerCase().indexOf(q) >= 0;
       }).sort(function (x, y) { return tot(y) - tot(x) || String(x.name).localeCompare(String(y.name)); });
+      if (FX) l = FX.apply(l);
       document.getElementById('raN').textContent = 'Rayon · ' + (site || 'tous les entrepôts') + ' · ' + a.fmt(l.length) + ' pièce' + (l.length > 1 ? 's' : '') + (f === 'in' ? ' en stock' : ' en rupture');
-      el.innerHTML = l.length ? l.slice(0, shown).map(function (p) {
+      el.innerHTML = (FX ? FX.banner() : '') + (l.length ? l.slice(0, shown).map(function (p) {
         var where = S().SITES.filter(function (x) { return qty(p, x) > 0; }).map(function (x) { return x + ' : ' + a.fmt(qty(p, x)); }).join(' · ');
-        return '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '" style="text-decoration:none;color:inherit">' + S().thumb(p, 36) +
-          '<span class="grow">' + esc(p.name) + '<div class="small muted">' + esc([p.ref, site ? '' : where].filter(Boolean).join(' · ')) + '</div></span>' +
+        return (FX ? FX.head(p) : '') + '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '" style="text-decoration:none;color:inherit">' + S().thumb(p, 36) +
+          '<span class="grow">' + esc(p.name) + '<div class="small muted">' + esc([p.ref, site ? '' : where].filter(Boolean).join(' · ')) + '</div>' + (S().placeLine ? S().placeLine(p) : '') + '</span>' + (FX ? FX.shot(p) : '') +
           '<span class="muted small">' + a.fmt(p.price || 0) + ' F</span><b style="min-width:48px;text-align:right">' + a.fmt(tot(p)) + '</b>' +
           (a.S.owner ? '<button type="button" class="btn sm ghost" data-mv="' + esc(p.id) + '">' + (fam === '-' ? 'Ranger' : 'Changer') + '</button>' : '') + '</a>';
-      }).join('') : '<div class="empty">Aucune pièce' + (q ? ' pour cette recherche' : (mine.length ? '' : ' dans ce rayon pour le moment' + (a.S.owner && fam !== '-' ? ' : touchez « Ajouter une pièce à ce rayon »' : ''))) + '.</div>';
+      }).join('') : '<div class="empty">' + (FX && FX.on ? 'Rien à compléter ici' : 'Aucune pièce' + (q ? ' pour cette recherche' : (mine.length ? '' : ' dans ce rayon pour le moment' + (a.S.owner && fam !== '-' ? ' : touchez « Ajouter une pièce à ce rayon »' : '')))) + '.</div>');
       document.getElementById('raMore').innerHTML = l.length > shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + a.fmt(l.length - shown) + ')</button>' : '';
       var mb = document.getElementById('moreBtn'); if (mb) mb.onclick = function () { shown += 60; draw(); };
       el.querySelectorAll('[data-mv]').forEach(function (b) { b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); var p = all.filter(function (x) { return x.id === b.dataset.mv; })[0]; if (p) moveSheet(p); }; });
@@ -180,6 +185,7 @@
     if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('raQ', 'rayon', function () { shown = 60; draw(); });
     pf = window.SU_FIND ? window.SU_FIND.pageFilter('raQ', 'rayon', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la pièce'], ['ref', 'Référence', 'Référence de la pièce'], ['code', 'Code-barres', 'Code-barres de la pièce']], function () { shown = 60; draw(); }) : null;
     if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn(document.getElementById('raQ'));
+    if (FX) FX.wire(document.getElementById('raL'));
     document.getElementById('raQ').oninput = function () { clearTimeout(tq); tq = setTimeout(function () { shown = 60; draw(); }, 170); };
     document.getElementById('raF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); shown = 60; draw(); };
     document.getElementById('raS').onchange = function () { site = this.value; shown = 60; draw(); };

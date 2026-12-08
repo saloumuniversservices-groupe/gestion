@@ -2306,3 +2306,11 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 /* Photographier une pièce depuis la liste (v655) */
 .pl-shot{flex:none;width:34px;height:34px;border-radius:50%;border:1.5px solid var(--vert);background:#fff;font-size:16px;cursor:pointer}
 .pl-shot.pl-next{box-shadow:0 0 0 4px rgba(46,125,50,.25);background:#eef6ec}
+/* Nouvelle vente : « Ajouter au panier » discret, minuscule et décoré (demande du propriétaire, 08/12/2026), à la place du gros « + ». */
+.pl-cart{flex:none;display:inline-flex;align-items:center;gap:4px;font:inherit;font-size:10.5px;font-weight:700;line-height:1;color:var(--vert);background:linear-gradient(#fff,#f1f7ef);border:1px solid rgba(46,125,50,.45);border-bottom:2px solid var(--rouge);border-radius:999px;padding:4px 8px 3px 6px;cursor:pointer;white-space:nowrap;box-shadow:0 1px 2px rgba(23,61,18,.08);transition:background .15s,transform .1s}
+.pl-cart:hover{background:#e6f1e3}.pl-cart:active{transform:scale(.95)}
+.pl-cart svg{flex:none}
+@media (max-width:520px){.pl-cart{font-size:10px;padding:4px 7px 3px 5px}}
+#cTiles.as-list .pl-add-ph{width:auto;min-width:20px}
+/* Fiches à compléter partout (fixKit) : même rangée de touches que Nouvelle vente. */
+.pos-fix .chip.on{background:var(--vert);color:#fff}.fx-grp{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:8px 10px 4px;border-top:2px solid var(--rouge);margin-top:6px;font-size:13px;grid-column:1/-1}
