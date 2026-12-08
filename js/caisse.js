@@ -196,32 +196,44 @@
     drawCart(); return true;
   }
   /* Fiche d'un article à la caisse : détails, quantité, « Ajouter au panier » et « Fermer ». Jamais le prix d'achat. */
+  /* Toucher une pièce de la liste : tous ses détails et ce qu'il faut corriger (demande du propriétaire, 08/12/2026).
+     Plus de quantité ni de gros prix ici : le « + » de la ligne ajoute au panier, la quantité se change dans le panier. */
   function detailSheet(id) {
     var a = A(), esc = a.esc, p = products.filter(function (x) { return x.id === id; })[0]; if (!p) return;
     var qty = S().qtyAt(p, site()), out = !p.own && qty !== null && qty <= 0, U = (window.SU_UNITS || {})[p.unit] || p.unit || 'pièce', inCart = (cart.filter(function (x) { return x.pid === id; })[0] || {}).qty || 0;
-    var left = qty === null || p.own ? null : Math.max(0, Math.round((qty - inCart) * 1000) / 1000), full = left !== null && left <= 0 && !out;
-    var places = Object.keys(p.stock || {}).filter(function (k) { return typeof p.stock[k] === 'number'; });
-    a.sheet('<div class="cd-top"><div class="cd-ph">' + S().thumb(p, 96) + '</div><div class="grow"><h2 style="margin:0">' + esc(p.name) + '</h2><div class="small muted">' + (p.ref ? 'Réf. ' + esc(p.ref) : '') + (p.barcode ? ' · code ' + esc(p.barcode) : '') + '</div>' + (S().placeLine ? S().placeLine(p) : '') + '<div class="cd-pr">' + a.fmt(priceOf(p)) + ' F <span class="small muted">/ ' + esc(U) + '</span></div></div></div>' +
-      (p.desc ? '<div class="small" style="margin:8px 0">' + esc(p.desc) + '</div>' : '') +
-      '<div class="card list" style="margin:10px 0">' + (qty === null ? '<div class="item"><span class="grow">Stock</span><b>Service (pas de stock)</b></div>' :
-        '<div class="item"><span class="grow">Disponible ici</span><b style="color:' + (out ? '#c62828' : '#23812a') + '">' + (out ? 'Rupture' : a.fmt(qty) + ' ' + esc(U)) + '</b></div>' +
-        (p.own ? '<div class="item small"><span class="grow muted">Notre production : on vend ce qu\'il faut, la récolte du jour suit la vente</span></div>' : '') +
-        places.map(function (k) { return '<div class="item small"><span class="grow muted">' + esc(k) + '</span><span>' + a.fmt(p.stock[k]) + '</span></div>'; }).join('')) +
-        (inCart ? '<div class="item small"><span class="grow muted">Déjà dans le panier</span><span>' + a.fmt(inCart) + '</span></div>' : '') + '</div>' +
-      (full ? '<div class="cd-full">Tout le stock disponible est déjà dans le panier.</div>' : '') +
-      (out || full ? '' : '<div class="cd-q"><span class="grow">Quantité</span><div class="qty"><button type="button" class="icon-btn" id="cdM" aria-label="Moins">−</button><input class="qv" id="cdN" type="number" inputmode="decimal" step="any" min="0"' + (left !== null ? ' max="' + left + '"' : '') + ' value="' + (left !== null && left < 1 ? left : 1) + '" aria-label="Quantité" style="width:64px;text-align:center;border:0;background:none;font:inherit"><button type="button" class="icon-btn" id="cdP" aria-label="Plus">+</button></div></div>' + (left !== null ? '<div class="small muted" id="cdMax" style="text-align:right;margin-top:-6px">maximum ' + a.fmt(left) + '</div>' : '')) +
-      '<div class="cd-bt">' + (out || full ? '' : '<button class="btn full" id="cdAdd">' + 'Ajouter au panier</button>') + '<button class="btn ghost full" id="cdClose">Fermer</button></div>',
+    var places = Object.keys(p.stock || {}).filter(function (k) { return typeof p.stock[k] === 'number'; }), C = window.SU_COND || {}, po = S().placeOf ? S().placeOf(p) : { t: '' };
+    var row = function (k, v) { return v ? '<div class="item"><span class="grow muted">' + k + '</span><b style="text-align:right">' + v + '</b></div>' : ''; };
+    var fixer = a.S.owner && !a.S.ro, nm = String(p.name || '').trim(), fx = [];
+    if (fixer) {
+      if (!p.ref) fx.push(['ref', 'Pas de référence', 'Donner une réf.']);
+      if (!(p.price > 0) && p.unit !== 'service') fx.push(['ed', 'Pas de prix de vente', 'Mettre le prix']);
+      if (nm.length < 3 || /^[\d\s.\-]+$/.test(nm)) fx.push(['ed', 'Pas de vrai nom', 'Corriger le nom']);
+      if (!po.t && SU_IS_AGRO && !SU_IS_AGRO(p.cat)) fx.push(['ed', 'Place dans la voiture inconnue', 'Préciser la place']);
+      var dg = S().dupGroups ? S().dupGroups(products).filter(function (g) { return g.items.some(function (x) { return x.id === id; }); })[0] : null;
+      if (dg) fx.push(['mg', 'En double (' + dg.why + ') avec : ' + dg.items.filter(function (x) { return x.id !== id; }).map(function (x) { return x.name; }).join(', '), 'Fusionner…']);
+    }
+    a.sheet('<div class="cd-top"><div class="cd-ph">' + S().thumb(p, 96) + '</div><div class="grow"><h2 style="margin:0">' + esc(p.name || '(sans nom)') + '</h2>' + (S().placeHTML ? S().placeHTML(p, true) : '') + '</div></div>' +
+      '<div class="card list" style="margin:10px 0">' +
+        row('Référence', p.ref ? esc(S().refShow ? S().refShow(p.ref) : p.ref) : '<span class="muted">aucune</span>') + row('Code-barres', p.barcode && p.barcode !== p.ref ? esc(p.barcode) : '') +
+        row('État', p.cond && C[p.cond] ? esc(C[p.cond]) : '') + row('Marque', esc(p.partBrand || '')) + row('Pour', esc((p.models || []).join(', '))) + row('Garantie', esc(p.warranty || '')) +
+        row('Prix de vente', p.price > 0 ? a.fmt(priceOf(p)) + ' F / ' + esc(U) + (p.promo > 0 && p.promo < p.price ? ' <s class="muted small">' + a.fmt(p.price) + ' F</s>' : '') : '<span class="muted">pas de prix</span>') +
+        (qty === null ? row('Stock', 'Service (pas de stock)') : row('Disponible ici', '<span style="color:' + (out ? 'var(--rouge)' : 'var(--vert)') + '">' + (out ? 'Rupture' : a.fmt(qty) + ' ' + esc(U)) + '</span>') +
+          places.map(function (k) { return row(esc(k), a.fmt(p.stock[k])); }).join('')) +
+        (inCart ? row('Déjà dans le panier', a.fmt(inCart)) : '') + (p.aka && p.aka.length ? row('Aussi appelée', esc(p.aka.join(', '))) : '') + '</div>' +
+      (p.desc ? '<div class="small" style="margin:0 0 10px">' + esc(p.desc) + '</div>' : '') +
+      (fx.length ? '<div class="card" style="margin:0 0 10px;padding:10px 12px;border-left:3px solid var(--rouge)"><b>À corriger</b>' + fx.map(function (f, i) { return '<div class="row" style="gap:8px;align-items:center;margin-top:6px"><span class="grow small">' + esc(f[1]) + '</span><button type="button" class="btn sm ghost" data-fx="' + i + '">' + f[2] + '</button></div>'; }).join('') + '</div>' : '') +
+      '<div class="cd-bt">' + (fixer ? '<button class="btn ghost full" id="cdEd">Modifier la fiche</button>' + (p.ref ? '<button class="btn ghost full" id="cdLab">Imprimer l\'étiquette</button>' : '') : '') +
+        (out ? '' : '<button class="btn full" id="cdAdd">+ Ajouter au panier</button>') + '<button class="btn ghost full" id="cdClose">Fermer</button></div>',
       function (el, close) {
-        el.querySelector('#cdClose').onclick = function () { close(); };
-        var n = el.querySelector('#cdN'); if (!n) return;
-        var val = function () { return parseFloat(String(n.value).replace(',', '.')) || 0; };
-        var P = el.querySelector('#cdP'), M = el.querySelector('#cdM'), mx = el.querySelector('#cdMax');
-        /* Jamais plus que le stock : le « + » se bloque et un nombre tapé trop grand est ramené au maximum. */
-        var sync = function (fix) { var q = val(); if (left !== null && q > left) { if (fix) { n.value = left; q = left; a.toast('Stock : seulement ' + a.fmt(left) + ' disponible'); } } P.disabled = left !== null && q >= left; M.disabled = q <= 1; if (mx) mx.style.color = P.disabled ? '#c62828' : ''; };
-        M.onclick = function () { n.value = Math.max(1, val() - 1); sync(); };
-        P.onclick = function () { if (left !== null && val() + 1 > left) return sync(true); n.value = val() + 1; sync(); };
-        n.oninput = function () { sync(true); }; sync();
-        el.querySelector('#cdAdd').onclick = function () { var q = val(); if (q <= 0) return a.toast('Indiquez une quantité'); if (add(id, q)) { close(); a.toast('Ajouté au panier'); } };
+        var $ = function (q) { return el.querySelector(q); };
+        $('#cdClose').onclick = function () { close(); };
+        if ($('#cdAdd')) $('#cdAdd').onclick = function () { if (add(id, 1)) { close(); a.toast('Ajouté au panier'); } };
+        if ($('#cdEd')) $('#cdEd').onclick = function () { close(); S().editSheet(p); };
+        if ($('#cdLab')) $('#cdLab').onclick = function () { S().labelPrint(p, 1); };
+        [].forEach.call(el.querySelectorAll('[data-fx]'), function (b) { b.onclick = function () {
+          var f = fx[+b.dataset.fx]; close();
+          if (f[0] === 'ref') S().refSheet(p); else if (f[0] === 'mg') S().mergeSheet(dg); else S().editSheet(p); /* la liste se redessine toute seule quand la fiche change */
+        }; });
       });
   }
   function drawCart() {
