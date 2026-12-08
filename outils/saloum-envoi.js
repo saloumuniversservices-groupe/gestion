@@ -2796,13 +2796,13 @@ async function placesGuess(env, items, web) {
     source: { type: 'string', description: 'où tu l\'as vérifié (ex. « RealOEM, groupe 34 51 ») ; vide si de mémoire' },
     sur: { type: 'boolean', description: 'true si tu es sûr de la place' } }, required: ['i', 'place', 'sur'] } } }, required: ['lignes'] } };
   const sys = 'Tu es un mécanicien BMW expérimenté du garage Saloum Automobile (Dakar). Pour chaque pièce (nom écrit par le magasin, souvent en abrégé : AV = avant, AR = arrière, D/DR = droit, G = gauche, F25/E70… = code du modèle BMW ; et sa référence : une référence BMW de 11 chiffres commence par le groupe, 34 = freins, 51 = carrosserie, 61 = électricité, 63 = éclairage… ; 7 chiffres = les 7 derniers ; un numéro de 8 chiffres ou d\'une autre forme est souvent un code du magasin, pas BMW : fie-toi alors au nom et aux modèles), dis l\'endroit EXACT où elle est montée : la zone, l\'endroit précis avec des repères, et toujours le côté (sur nos BMW, conduite à gauche, « gauche » = côté conducteur ; si le nom ne dit pas le côté et que la pièce existe des deux côtés, écris « une de chaque côté » ou le côté le plus courant selon le catalogue). ' +
-    (web ? 'Cherche d\'abord chaque pièce sur Internet (par sa référence BMW, sinon par son nom et son modèle), dans les catalogues de pièces BMW (RealOEM, ETK, catalogues des concessionnaires) et les guides de réparation, pour confirmer de quelle pièce il s\'agit et où elle est montée ; une ou deux recherches par pièce. ' : '') +
+    (web ? 'Cherche d\'abord chaque pièce sur Internet (par sa référence BMW, sinon par son nom et son modèle), dans les catalogues de pièces BMW (RealOEM, ETK, catalogues des concessionnaires) et les guides de réparation, pour confirmer de quelle pièce il s\'agit et où elle est montée ; jusqu\'à trois recherches par pièce : la référence, puis l\'endroit de montage (schéma du catalogue, guide de réparation) ; quand deux sources ne disent pas la même chose, prends celle du catalogue BMW. ' : '') +
     'Réponds en français simple, sans jargon. Ne devine pas une pièce inconnue : laisse la place vide.\n\nFORME DE TA RÉPONSE : à la fin, appelle une seule fois l\'outil « places » et n\'écris rien d\'autre.';
   const msg = [{ role: 'user', content: 'Pièces :\n' + items.map(x => x.i + '. ' + x.n + (x.r ? ' (réf. ' + x.r + ')' : '')).join('\n') + '\nRemplis la fiche « places ».' }];
   const pick = j => { const u = ((j && j.content) || []).find(c => c.type === 'tool_use' && c.name === 'places'); return u && u.input && Array.isArray(u.input.lignes) ? u.input.lignes : null; };
   if (web) {
     try {
-      const body = { model: AI_MODEL, max_tokens: 6000, system: sys, messages: msg, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: Math.min(12, items.length * 2) }, tool], output_config: { effort: AI_EFFORT } };
+      const body = { model: AI_MODEL, max_tokens: 6000, system: sys, messages: msg, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: Math.min(24, items.length * 3) }, tool], output_config: { effort: AI_EFFORT } };
       const r = await aiPost(env, body, 150000); await aiSpend(env, AI_MODEL, r.j && r.j.usage);
       const L = r.ok ? pick(r.j) : null; if (L) { L.forEach(x => { x.web = true; }); return L; }
     } catch (e) {}
@@ -2824,12 +2824,12 @@ async function placeTick(env, see) {
   const agro = c => /^(agro|legumes|tilapia|fruits|poissons?)$/.test(String(c || ''));
   const todo = l.filter(p => !p.hasVariants && !p.mergedInto && !p.own && !agro(p.cat) && p.unit !== 'service' && String(p.name || '').trim().length >= 3 &&
       (!String(p.place || '').trim() || (p.placeSrc === 'auto' && !(+p.placeV >= 3))) && !(+p.placeTry > now - 7 * 864e5 && +p.placeTry > PLACE_V3))
-    .sort((a, b) => (String(a.place || '') ? 1 : 0) - (String(b.place || '') ? 1 : 0)).slice(0, 16);
+    .sort((a, b) => (String(a.place || '') ? 1 : 0) - (String(b.place || '') ? 1 : 0)).slice(0, 24);
   if (!todo.length) return { total: l.length, todo: 0 };
-  /* 16 pièces à chaque fois, en deux paquets de 8 en même temps (demande du propriétaire, 08/12/2026 : plus vite). */
+  /* 24 pièces à chaque fois, en trois paquets de 8 en même temps (demande du propriétaire, 08/12/2026 : « pas grave de payer pour un travail parfait »). */
   const it = todo.map((p, i) => ({ i, n: String(p.name).slice(0, 120), r: String(p.ref || '').slice(0, 40) }));
-  const parts = await Promise.all([it.slice(0, 8), it.slice(8)].filter(x => x.length).map(x => placesGuess(env, x, true).then(r => r || [], () => [])));
-  const L = [].concat(parts[0] || [], parts[1] || []); /* chaque pièce garde son numéro i (0 à 15) */
+  const parts = await Promise.all([it.slice(0, 8), it.slice(8, 16), it.slice(16)].filter(x => x.length).map(x => placesGuess(env, x, true).then(r => r || [], () => [])));
+  const L = [].concat(...parts.map(x => x || [])); /* chaque pièce garde son numéro i (0 à 23) */
   const root = FS.replace('https://firestore.googleapis.com/v1/', ''), writes = [];
   todo.forEach((p, i) => {
     const x = L.find(y => y && +y.i === i), pl = x && String(x.place || '').trim().slice(0, 320);
