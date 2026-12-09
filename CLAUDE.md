@@ -51,6 +51,7 @@
   `tidy()` dans `js/app.js` cache les filtres au repos d'une liste vide (dates, liste « Tous… », recherche) et les compteurs d'étapes de l'atelier
   quand ils sont tous à zéro ; tout revient dès qu'une ligne arrive (`.su-hid`, `data-tidy`). Un filtre déjà réglé reste visible.
 - **Le numéro de version en bas du menu** (demande du propriétaire, 08/12/2026) : « Version NN » (`.mi-ver`, fin de `menuHTML()`), pour voir si l'appareil a la dernière version.
+- **Dates en jj/mm/aa partout** (demande du propriétaire, 09/12/2026 : « la date doit être comme ça jj/mm/aa » ; le téléphone montrait mm/jj/aaaa) : `dateFix()` dans `js/app.js` (appelée par le MutationObserver, à chaque saisie et chaque seconde) entoure chaque `input[type=date]` d'un `.su-dt` : la valeur du téléphone est cachée et réécrite par-dessus en jj/mm/aa (`.su-dtv`, « jj/mm/aa » en gris si vide) ; le calendrier du téléphone s'ouvre toujours. La valeur enregistrée ne change pas (AAAA-MM-JJ). Suivi des cultures : `fr()` affiche aussi jj/mm/aa.
 - **L'heure dans la barre du haut** (demande du propriétaire, 05/12/2026) : `clockHTML()` dans `app.js` (`#tbClock`, heure de Dakar, date en petit,
   deux points qui clignotent), juste avant le compte ; le nom du compte est replié sur deux lignes (`.tb-un`) pour laisser la place.
 - Le bouton « Fermer » (texte, pas de croix) reste toujours visible en haut de chaque fenêtre, même quand on a descendu : en-tête collé `.sheet>.sheet-head` (titre à gauche, « Fermer » à droite), fabriqué par `sheet()` dans `app.js`.

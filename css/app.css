@@ -2352,3 +2352,10 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .cbx-o.on{background:#e8f3e8;color:var(--vert);font-weight:600}
 .cbx-add{color:var(--vert);font-weight:700;background:#f4faf4}
 .cbx-hint{color:#6b756b;font-size:13px;cursor:default}
+/* Dates jj/mm/aa (v684) : la valeur du téléphone est cachée, le texte jj/mm/aa est posé par-dessus */
+.su-dt{position:relative}
+.su-dt>input[type=date]{color:transparent}
+.su-dt>input[type=date]::-webkit-datetime-edit{color:transparent}
+.su-dt>input[type=date]:focus::-webkit-datetime-edit{color:transparent}
+.su-dtv{position:absolute;left:14px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--encre,#1d2a1d);font-size:inherit}
+.su-dtv.su-dte{color:#9aa39a}

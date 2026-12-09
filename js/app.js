@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '683'; window.SU_V = APP_V;
+  var APP_V = '684'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -982,6 +982,19 @@
   /* Petits dessins de couleur (émojis) utilisés comme icônes : remplacés par l'icône du logiciel, à la couleur de la touche. */
   var EMO = { '➕': 'plus', '🔧': 'wrench', '📅': 'cal', '🧾': 'doc', '💳': 'cash', '💬': 'chat', '📌': 'tag', '✏': 'edit', '🍽': 'meal' }, EMO_RE = /^\s*(➕|🔧|📅|🧾|💳|💬|📌|✏|🍽)️?\s*/;
   function firstText(el) { var w = document.createTreeWalker(el, 4, null, false), n; while ((n = w.nextNode())) if (n.nodeValue && n.nodeValue.trim()) return n; return null; }
+  /* Dates affichées jj/mm/aa partout (demande du propriétaire, 09/12/2026 : « la date doit être comme ça jj/mm/aa ») : le téléphone montrait mm/jj/aaaa
+     dans les cases de date. Chaque input[type=date] garde son calendrier, mais sa valeur est cachée et réécrite par-dessus en jj/mm/aa (`.su-dt`, `.su-dtv`). */
+  function dateTxt(v) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); return m ? m[3] + '/' + m[2] + '/' + m[1].slice(2) : ''; }
+  function dateFix() {
+    [].forEach.call(document.querySelectorAll('input[type=date]:not([data-dt])'), function (i) {
+      i.setAttribute('data-dt', '1'); var cs = getComputedStyle(i), w = document.createElement('span'); w.className = 'su-dt'; w.style.display = cs.display === 'block' ? 'block' : 'inline-block'; w.style.flex = cs.flex; if (cs.display !== 'block') w.style.verticalAlign = 'middle'; if (i.style.width) w.style.width = i.style.width; if (/%$/.test(i.style.width || '')) i.style.width = '100%';
+      i.parentNode.insertBefore(w, i); w.appendChild(i); var t = document.createElement('span'); t.className = 'su-dtv'; w.appendChild(t);
+    });
+    [].forEach.call(document.querySelectorAll('.su-dtv'), function (t) { var i = t.previousSibling; if (!i) return; var x = dateTxt(i.value); if (t.textContent !== (x || 'jj/mm/aa')) t.textContent = x || 'jj/mm/aa'; t.classList.toggle('su-dte', !x); });
+  }
+  document.addEventListener('input', function (e) { if (e.target && e.target.type === 'date') dateFix(); }, true);
+  document.addEventListener('change', function (e) { if (e.target && e.target.type === 'date') dateFix(); }, true);
+  setInterval(dateFix, 1000);
   function iconize() {
     coDress();
     var l = document.querySelectorAll('button,a.btn,.chip,.at-mini,.ach-mini'), i, b, t, k, j, tn, m, row, soft, tmp;
@@ -1041,7 +1054,7 @@
   /* 6. Longues listes par morceaux : le bouton « Afficher plus » se déclenche tout seul quand on arrive en bas. */
   var moreIO = window.IntersectionObserver ? new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting && !x.target.disabled) { moreIO.unobserve(x.target); x.target.click(); } }); }, { rootMargin: '600px' }) : null;
   function watchMore() { if (!moreIO) return; [].forEach.call(document.querySelectorAll('#moreBtn:not([data-io]), [data-more]:not([data-io])'), function (b) { b.setAttribute('data-io', '1'); moreIO.observe(b); }); }
-  if (window.MutationObserver) new MutationObserver(function () { if (!holdT) holdT = setTimeout(function () { holdCheck(); watchMore(); iconize(); tidy(); kpiWire(); }, 60); }).observe(document.documentElement, { childList: true, subtree: true });
+  if (window.MutationObserver) new MutationObserver(function () { if (!holdT) holdT = setTimeout(function () { holdCheck(); watchMore(); iconize(); tidy(); kpiWire(); dateFix(); }, 60); }).observe(document.documentElement, { childList: true, subtree: true });
   /* Si on touche l'écran pendant que la page revient à sa place, on laisse la main : l'écran ne saute plus tout seul. */
   ['touchstart', 'wheel', 'mousedown', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { if (restoreT) { clearInterval(restoreT); restoreT = 0; endSnap(); } }, { passive: true }); });
   /* Fenêtres par-dessus la page (fiches, détails, alertes) sur téléphone : elles prennent tout l'écran,

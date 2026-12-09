@@ -12,7 +12,7 @@
   function day(d) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(d || new Date()); }
   function add(d, n) { var x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
   function diff(a, b) { return Math.round((Date.parse(a + 'T12:00:00Z') - Date.parse(b + 'T12:00:00Z')) / 864e5); }
-  function fr(d) { return d ? d.split('-').reverse().join('/') : ''; }
+  function fr(d) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? m[3] + '/' + m[2] + '/' + m[1].slice(2) : ''; } /* jj/mm/aa (demande du propriétaire, 09/12/2026) */
   /* Fiches techniques. mode : pep = pépinière puis repiquage ; dir = semis direct ; plant = plantation (boutures, plants, arbres).
      Étapes : [jours, texte, depuis ('s' semis, 'r' repiquage ou plantation), sûr (true = vérifié)]. cyc = jours du repiquage (ou semis) à la récolte. */
   var X = true, V = false;
