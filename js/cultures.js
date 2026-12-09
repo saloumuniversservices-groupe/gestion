@@ -137,7 +137,7 @@
       c = c || {}; var crop = c.crop || 'oignon';
       a.sheet('<h2>' + (c.id ? 'Modifier la culture' : 'Nouvelle culture') + '</h2>' +
         '<label class="field"><span>Culture *</span><select class="input" id="kC">' + ['Légume', 'Plein champ', 'Fruit', 'Autre'].map(function (f) { return '<optgroup label="' + f + '">' + Object.keys(CROPS).filter(function (k) { return CROPS[k].f === f; }).map(function (k) { return '<option value="' + k + '"' + (k === crop ? ' selected' : '') + '>' + esc(CROPS[k].l) + '</option>'; }).join('') + '</optgroup>'; }).join('') + '</select></label>' +
-        '<div class="grid2f"><label class="field"><span>Variété</span><input class="input" id="kV" list="kVL" maxlength="60" value="' + esc(c.variety || '') + '"><datalist id="kVL"></datalist></label>' +
+        '<div class="grid2f"><div class="field"><label class="field" style="margin:0"><span>Variété</span><input class="input" id="kV" maxlength="60" placeholder="Touchez une variété ou écrivez son nom" autocomplete="off" value="' + esc(c.variety || '') + '"></label><div class="chips" id="kVL" style="flex-wrap:wrap;margin-top:8px"></div></div>' +
         '<label class="field"><span>Champ *</span><select class="input" id="kP">' + champs().map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === c.champ ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label></div>' +
         '<div class="grid2f"><label class="field"><span id="kSl">Date du semis *</span><input class="input" id="kS" type="date" value="' + esc(c.sow || day()) + '"></label>' +
         '<label class="field" id="kRw"><span>Date du repiquage (si déjà faite)</span><input class="input" id="kR" type="date" value="' + esc(c.rep || '') + '"></label></div>' +
@@ -148,7 +148,9 @@
         '<label class="field"><span>Produit vendu (Notre production, facultatif)</span><select class="input" id="kL"><option value="">— aucun —</option>' + prods.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === c.pid ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></label>' +
         '<div class="note" id="kI"></div><button class="btn full" id="kGo">Enregistrer</button>', function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); };
-          var info = function () { var T = CROPS[$('kC').value] || CROPS.autre; $('kVL').innerHTML = T.vars.map(function (v) { return '<option value="' + esc(v) + '">'; }).join('');
+          var info = function () { var T = CROPS[$('kC').value] || CROPS.autre; var vb = function () { var cur = $('kV').value.trim(); [].forEach.call($('kVL').children, function (b) { b.classList.toggle('on', b.textContent === cur); }); };
+            $('kVL').innerHTML = T.vars.map(function (v) { return '<button type="button" class="chip">' + esc(v) + '</button>'; }).join('');
+            [].forEach.call($('kVL').children, function (b) { b.onclick = function () { $('kV').value = b.textContent; vb(); }; }); $('kV').oninput = vb; vb();
             $('kRw').hidden = T.mode !== 'pep'; $('kSl').textContent = T.mode === 'pep' ? 'Date du semis en pépinière *' : T.mode === 'dir' ? 'Date du semis *' : 'Date de plantation *';
             $('kI').innerHTML = '<b>Fiche technique · ' + esc(T.l) + '</b><br>' + esc([T.seed ? 'Semence : ' + T.seed : '', T.mode === 'pep' ? 'Pépinière : environ ' + T.pep + ' jours' : '', T.cyc ? 'Récolte : environ ' + T.cyc + ' jours après ' + (T.mode === 'pep' ? 'le repiquage' : T.mode === 'dir' ? 'le semis' : 'la plantation') : '', T.rdt ? 'Rendement : ' + T.rdt : '', T.q.length ? 'Qualités : ' + T.q.join(', ') : ''].filter(Boolean).join(' · ')) + (T.note ? '<br>' + esc(T.note) : '') + '<br><span class="small muted">Les étapes et les rappels se calculent tout seuls. « À valider » = à confirmer par l\'ANCAR ou l\'ISRA.</span>'; };
           $('kC').onchange = info; info();
