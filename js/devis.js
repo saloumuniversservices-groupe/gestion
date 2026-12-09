@@ -107,7 +107,7 @@
       '<div class="field"><span>Société *</span><div class="seg co-seg" id="vCo">' + ['SA', 'SUNUS'].map(function (k) { return '<button type="button" data-co="' + k + '" class="' + ((d && d.company || 'SA') === k ? 'on' : '') + '">' + (k === 'SA' ? 'Saloum Automobile<br><small>sans TVA</small>' : 'Saloum Univers Services Groupe<br><small>TVA 18 %</small>') + '</button>'; }).join('') + '</div></div>' +
       '<label class="search">' + a.I.search + '<input id="vQ" type="search" autocomplete="off" placeholder="Ajouter une pièce ou un service"></label>' + (a.sortBar ? a.sortBar('pieces') : '') + '<div class="list card" id="vR" hidden></div>' +
       '<button type="button" class="btn ghost sm" id="vFree" style="width:max-content">' + 'Ajouter main d\'œuvre ou diagnostic</button>' +
-      '<div class="card list" id="vL"></div><div class="card kpi" style="text-align:center"><div class="t">Total du devis</div><div class="v" id="vT">0 F</div></div>' +
+      '<div class="card list" id="vL"></div><div class="card kpi" style="text-align:center"><div class="t">Total du devis</div><div class="v" id="vT">0 F</div><div class="small muted" id="vTx"></div></div>' +
       '<label class="field"><span>Valable (jours)</span><input class="input" id="vD" type="number" min="1" max="90" value="' + (d && d.validDays || 40) + '"></label>' +
       /* Gérant ou personne de confiance : un devis (ancien ou nouveau, quel que soit son état) se modifie entièrement, avec la date, la remise et un motif gardé. */
       (TR ? '<div class="grid2f"><label class="field"><span>Date du devis</span><input class="input" id="vDt" type="date" value="' + esc(dayOf(d)) + '"></label><label class="field"><span>Remise (F)</span><input class="input" id="vRm" type="number" inputmode="numeric" min="0" value="' + Math.round(+d.discount || 0) + '"></label></div>' +
@@ -117,7 +117,9 @@
       function (el, close) {
         var $ = function (id) { return el.querySelector('#' + id); }, co = (d && d.company) || 'SA';
         var dc = d && d.client || {}, PK = window.SU_PICK.mount($('vPick'), { vehicle: rep ? 'required' : 'optional', phone: true, init: dc.name || dc.phone ? { name: dc.name, phone: dc.phone, plate: String(d.vehicle || '').split(' · ').pop() } : null, onChange: function (g) { if (g.picked) $('vRest').hidden = false; } });
-        $('vCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; co = b.dataset.co; this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
+        /* TVA sur le devis (demande du propriétaire, 09/12/2026) : le total montre toujours le HT, la TVA et le TTC de la société choisie. */
+        var showT = function () { var X = window.SU_DOCS.coTax(co, totalOf(lines) - disc()); $('vT').textContent = a.fmt(X.ttc) + ' F'; $('vTx').innerHTML = X.rate ? 'Total HT ' + a.fmt(X.ht) + ' F · TVA ' + X.rate + ' % ' + a.fmt(X.tva) + ' F · <b>TTC ' + a.fmt(X.ttc) + ' F</b>' : 'Sans TVA (Saloum Automobile)'; };
+        $('vCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; co = b.dataset.co; this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); showT(); };
         var drawL = function () {
           $('vL').innerHTML = lines.length ? lines.map(function (l, i) {
             var pp = l.pid && products.filter(function (x) { return x.id === l.pid; })[0];
@@ -126,10 +128,10 @@
               '<input class="input" style="width:110px" type="number" min="0" data-p="' + i + '" value="' + l.price + '" aria-label="Prix">' +
               '<b style="min-width:90px;text-align:right">' + a.fmt(Math.round(l.qty * l.price)) + ' F</b><button type="button" class="icon-btn btn-retirer" data-x="' + i + '" aria-label="Retirer">Retirer</button><div style="flex-basis:100%">' + a.warBtn(l.warranty, 'data-wa="' + i + '"') + '</div></div>';
           }).join('') : '<div class="empty">Ajoutez des pièces ou des services.</div>';
-          $('vT').textContent = a.fmt(totalOf(lines) - disc()) + ' F';
+          showT();
         };
         drawL(); if ($('vRm')) $('vRm').oninput = drawL;
-        $('vL').oninput = function (e) { var q = e.target.dataset.q, p = e.target.dataset.p; if (q != null) lines[+q].qty = Math.max(0, +e.target.value || 0); if (p != null) lines[+p].price = Math.max(0, +e.target.value || 0); $('vT').textContent = a.fmt(totalOf(lines) - disc()) + ' F'; };
+        $('vL').oninput = function (e) { var q = e.target.dataset.q, p = e.target.dataset.p; if (q != null) lines[+q].qty = Math.max(0, +e.target.value || 0); if (p != null) lines[+p].price = Math.max(0, +e.target.value || 0); showT(); };
         $('vL').onchange = drawL;
         $('vL').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x) { lines.splice(+x.dataset.x, 1); drawL(); return; } var w = e.target.closest('[data-wa]'); if (w) { var l = lines[+w.dataset.wa]; a.warSheet(l.warranty || '', function (v) { l.warranty = v; drawL(); }); } };
         window.SU_STOCK.watchProducts(function (l) { products = l || []; });
@@ -199,7 +201,7 @@
       el.innerHTML = '<a href="#/devis" class="small">‹ Devis</a><div class="head"><div><h1 style="font-size:22px">' + esc(d.no) + '</h1><div class="muted small">' + esc((d.client && d.client.name) || 'Client') + (d.client && d.client.phone ? ' · ' + esc(d.client.phone) : '') + (d.vehicle ? ' · ' + esc(d.vehicle) : '') + (t ? ' · ' + esc(new Intl.DateTimeFormat('fr-FR').format(t)) : '') + '</div></div><span class="badge ' + s[1] + '">' + s[0] + '</span></div>' +
         (d.kind === 'rep' && d.repair ? '<div class="card"><div class="small muted">Devis réparation</div><div><b>Panne :</b> ' + esc(d.repair.complaint || '') + '</div><div><b>Travaux :</b> ' + esc(d.repair.work || '') + '</div>' + (d.repair.delay ? '<div class="small">Sortie prévue le ' + esc(d.repair.delay.split('-').reverse().join('/')) + '</div>' : '') + '</div>' : '') +
         '<div class="card list">' + ((d.items || []).length ? d.items.map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name) + ' × ' + a.qty(i.qty) + (i.warranty ? '<div class="small muted">Garantie : ' + esc(i.warranty) + '</div>' : '') + '</span><span class="muted">' + a.fmt(i.price) + ' F</span><b>' + a.fmt(Math.round(i.qty * i.price)) + ' F</b></div>'; }).join('') : '<div class="item muted">Aucun article sur ce devis.</div>') + (d.discount > 0 ? '<div class="item"><span class="grow muted">Remise</span><span>− ' + a.fmt(d.discount) + ' F</span></div>' : '') +
-        '<div class="item"><b class="grow">Total</b><b>' + a.fmt(d.total) + ' F</b></div></div>' +
+        (function () { var X = window.SU_DOCS.coTax(d.company || 'SA', d.sub && d.sub.ht != null ? d.sub.ht : d.total); return X.rate ? '<div class="item"><span class="grow">Total HT</span><span>' + a.fmt(X.ht) + ' F</span></div><div class="item"><span class="grow">TVA ' + X.rate + ' %</span><span>' + a.fmt(X.tva) + ' F</span></div><div class="item"><b class="grow">Total TTC</b><b>' + a.fmt(X.ttc) + ' F</b></div>' : '<div class="item"><b class="grow">Total</b><b>' + a.fmt(X.ttc) + ' F</b><span class="small muted" style="margin-left:6px">sans TVA</span></div>'; })() + '</div>' +
         (d.saleNo ? '<div class="note">Transformé en vente : ' + esc(d.saleNo) + '</div>' : '') +
         ((d.items || []).length ? '<button class="btn full wa" id="dPdf">Envoyer le devis en PDF</button>' : '') +
         (open && canMake() && (d.items || []).some(function (i) { return i.pid; }) && a.can(['vendeur', 'magasinier', 'agro']) ? '<button class="btn full" id="dSell">Transformer en vente (caisse)</button>' : '') +
