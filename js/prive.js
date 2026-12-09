@@ -173,6 +173,17 @@
           $('oDel').onclick = function () { var b = this; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Touchez encore pour retirer'; return; } col().doc(x.id).delete().then(function () { close(); a.toast('Retiré'); }); };
         });
     }
+    /* Reprise des fiches de novembre 2026 (préparées le 09/12/2026 dans `cultures/eau-import`, seul endroit que le compte de l'entreprise pouvait écrire) :
+       à la 1re ouverture de cette page, chaque client devient un robinet avec son relevé de novembre (hist : pas compté comme impayé), puis le document est effacé. */
+    a.db.collection('cultures').doc('eau-import').get().then(function (g) {
+      var D = g.exists && g.data(); if (!D || !(D.rows || []).length) return; var B = a.db.batch(), n = 0, now = Date.now();
+      D.rows.forEach(function (x, i) { var rr = col().doc(); B.set(rr, { owner: PRIVE_OWNER, t: 'eau', k: 'robinet', name: x.name, phone: '', num: String(x.no || ''), place: '', idx0: null, at: now + i }); n++;
+        if (x.new == null) return; var rl = col().doc();
+        if (x.old == null) B.set(rl, { owner: PRIVE_OWNER, t: 'eau', k: 'releve', rid: rr.id, name: x.name, phone: '', num: String(x.no || ''), first: true, prev: null, cur: x.new, conso: 0, amount: 0, paid: true, unit: 'm³', d: D.d, period: D.period, at: now + i });
+        else { var c = x.new - x.old; B.set(rl, { owner: PRIVE_OWNER, t: 'eau', k: 'releve', rid: rr.id, name: x.name, phone: '', num: String(x.no || ''), prev: x.old, dPrev: D.dPrev, cur: x.new, conso: c, prix: D.prix, fixe: 0, amount: c * D.prix, delai: D.delai, due: D.due, unit: 'm³', d: D.d, period: D.period, paid: false, hist: true, at: now + i }); } });
+      B.delete(a.db.collection('cultures').doc('eau-import'));
+      return B.commit().then(function () { a.toast(n + ' clients repris avec leurs relevés de novembre'); });
+    }).catch(function () {});
     a.sub(col().onSnapshot(function (s) { all = []; s.forEach(function (d) { all.push(Object.assign({ id: d.id }, d.data())); }); draw(); },
       function (e) { document.getElementById('pvL').innerHTML = '<div class="empty">La base refuse encore cette page (' + esc(e.code || 'erreur') + ').</div>'; }));
     document.getElementById('pvT').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; tab = b.dataset.t; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); history.replaceState(null, '', '#/prive/' + tab); draw(); };
