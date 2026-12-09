@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '678'; window.SU_V = APP_V;
+  var APP_V = '679'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -209,7 +209,7 @@
     var F = firebase.firestore, OK = { echanges: 1, journal: 1 };
     /* « Lecture + Agro » (demande du propriétaire, 06/12/2026, pour son compte mbow72816@gmail.com) : tout voir, et tout faire côté agro.
        Seules les écritures de l'agro passent (ventes, récoltes, pertes, stock, clients, commandes agro) ; la base refuse le reste. */
-    var AGRO_W = { stockMoves: 1, products: 1, sales: 1, clients: 1, counters: 1, orders: 1, expenses: 1, payments: 1 }; /* paiements : seulement ceux de l'agro (la base le vérifie) */ /* dépenses : seulement Saloum Agro (la base le vérifie) */
+    var AGRO_W = { cultures: 1, stockMoves: 1, products: 1, sales: 1, clients: 1, counters: 1, orders: 1, expenses: 1, payments: 1 }; /* paiements : seulement ceux de l'agro (la base le vérifie) */ /* dépenses : seulement Saloum Agro (la base le vérifie) */
     /* « Lecture + Atelier » (demande du propriétaire, 07/12/2026, pour Ablaye) : tout voir, et tout faire côté atelier : fiche de réception, rendez-vous,
        devis, facture et son paiement, bon de sortie, intervenants. L'argent qu'il encaisse va dans son compte de versement (js/caisses.js). */
     var ATEL_W = { repairs: 1, appointments: 1, quotes: 1, jobs: 1, vehicles: 1, sales: 1, payments: 1, stockMoves: 1, products: 1, clients: 1, counters: 1, labor: 1, notifications: 1 };
@@ -417,7 +417,7 @@
     caisse: ['vendeur', 'agro', 'comptable'], commandes: ['agro', 'comptable'], livraisons: ['livreur'], clients: ['comptable'],
     stock: ['magasinier', 'agro', 'comptable'], entrepots: ['magasinier', 'comptable', 'vendeur'], rayons: ['magasinier', 'comptable', 'vendeur'], agro: ['agro', 'comptable'], achats: ['comptable'], depenses: ['comptable'],
     atelier: ['atelier', 'ouvrier', 'comptable'], revente: ['atelier', 'comptable'], patrimoine: ['patron'], achatsent: ['comptable'], compta: ['comptable'], ancien: ['chiffres'], ventes: ['chiffres'], ajustements: ['chiffres'], devis: ['comptable'], caisses: ['comptable'], tva: ['comptable'], rapports: ['comptable'],
-    alertes: ['magasinier', 'atelier', 'comptable', 'agro'], production: ['agro', 'comptable'], prix: ['comptable'], vin: ['atelier', 'magasinier', 'vendeur', 'comptable'], documents: ['comptable', 'atelier']
+    alertes: ['magasinier', 'atelier', 'comptable', 'agro'], production: ['agro', 'comptable'], cultures: ['agro', 'comptable'], prix: ['comptable'], vin: ['atelier', 'magasinier', 'vendeur', 'comptable'], documents: ['comptable', 'atelier']
   };
   /* Menu en accordéon, comme l'ancien logiciel : une rubrique s'ouvre en dessous, une seule à la fois. */
   function menus() {
@@ -475,6 +475,7 @@
       { label: 'Liste des produits', solo: 'Produits', href: 'stock', show: ok('stock') },
       { label: 'Ajouter produit', href: 'stock', go: 'addBtn', show: ok('stock') && S.owner },
       { label: 'Notre production', href: 'production', show: ok('production') }, /* fruits, légumes, poissons que nous produisons (js/production.js) */
+      { label: 'Suivi des cultures', href: 'cultures', show: ok('cultures') }, /* champs, semis, travaux, rappels, bénéfice (js/cultures.js) */
       { label: 'Ajustements', href: 'ajustements', show: ok('ajustements') },
       { label: 'Prix et références', href: 'prix', show: ok('prix') && S.owner }, /* prix d'achat, en gros, de vente, références (js/stock.js) */
       { label: 'Pièce par le VIN', href: 'vin', show: ok('vin') }, /* VIN, catalogue BMW, capture lue, pièces déjà utilisées (js/stock.js) */
@@ -567,7 +568,7 @@
     });
   }
 
-  var TITLES = { agro: 'Saloum Agro', vin: 'Pièce par le VIN', partage: 'Photo reçue', prix: 'Prix et références', production: 'Notre production', suivi: 'Suivi des employés', prets: 'Emprunts et prêts', documents: 'Documents', livraisons: 'Livraisons', notes: 'Notes', accueil: 'Accueil', stock: 'Produits', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
+  var TITLES = { agro: 'Saloum Agro', vin: 'Pièce par le VIN', partage: 'Photo reçue', prix: 'Prix et références', production: 'Notre production', cultures: 'Suivi des cultures', suivi: 'Suivi des employés', prets: 'Emprunts et prêts', documents: 'Documents', livraisons: 'Livraisons', notes: 'Notes', accueil: 'Accueil', stock: 'Produits', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
   /* Réglages de Mandiaye (Paramètres) : entreprise, paiements, boutique. Lus au démarrage et tenus à jour. */
   window.SU_SHOP = window.SU_SHOP || {}; window.SU_OPTS = window.SU_OPTS || {};
   function watchSettings() {

@@ -3936,6 +3936,19 @@ async function aiTaskDo2(env, t) {
   return null;
 }
 /* Prévenir à temps (demande du propriétaire, 06/12/2026) : 45 minutes avant chaque rendez-vous du jour, Mandiaye reçoit un petit rappel. */
+/* Rappels du Suivi des cultures (demande du propriétaire, 09/12/2026) : chaque matin après 7 h, une fois par jour, les étapes en retard,
+   du jour et des 3 jours suivants (plan daté par js/cultures.js) partent sur le WhatsApp de Cheikh et d'El Hadji. Rien n'est écrit dans les données. */
+const CULT_TO = ['221777281699', '221775929199'];
+async function cultTick(env) {
+  const now = new Date(), day = now.toISOString().slice(0, 10); if (now.getUTCHours() < 7) return;
+  const K = await aiConv(env, '_cultures'); if (K.day === day) return; K.day = day; await aiSave(env, '_cultures', K);
+  const tok = await saToken(env), L = (await fsQuery(tok, 'cultures', ['kind', 'status', 'cropL', 'variety', 'champName', 'plan', 'done']).catch(() => [])).filter(c => c.kind === 'culture' && c.status !== 'fin');
+  const dd = d => Math.round((Date.parse(d + 'T12:00:00Z') - Date.parse(day + 'T12:00:00Z')) / 864e5), lines = [];
+  L.forEach(c => (c.plan || []).forEach(p => { if ((c.done || {})[p.k]) return; const n = dd(p.d); if (n < -7 || n > 3) return; lines.push({ n, t: (n < 0 ? '⚠️ en retard de ' + (-n) + ' j' : n === 0 ? '👉 aujourd\'hui' : 'dans ' + n + ' j') + ' : ' + p.t + ' (' + [c.cropL, c.variety, c.champName].filter(Boolean).join(', ') + ')' }); }));
+  if (!lines.length) return; lines.sort((x, y) => x.n - y.n);
+  const txt = '🌱 Suivi des cultures, ce matin :\n' + lines.slice(0, 15).map(x => '• ' + x.t).join('\n') + '\nQuand c\'est fait, touchez « Fait » dans Produits › Suivi des cultures. Bon travail, qu\'Allah bénisse les récoltes.';
+  try { const pid = String(waConf(await fsGet('settings/options', tok)).phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); if (pid) for (const to of CULT_TO) await aiSend(env, pid, to, txt).catch(() => {}); } catch (e) {}
+}
 async function aiRdvSoon(env, C) {
   const now = new Date(), day = now.toISOString().slice(0, 10), mins = now.getUTCHours() * 60 + now.getUTCMinutes(), K = await aiConv(env, '_rdvBientot'); if (K.day !== day) { K.day = day; K.l = []; }
   const tok = await saToken(env), apts = await fsQueryCmp(tok, 'appointments', ['clientName', 'time', 'status', 'motif', 'vehicle'], 'date', 'EQUAL', day);
@@ -4633,7 +4646,7 @@ async function aiTick(env) {
 }
 
 export default {
-  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); ctx.waitUntil(placeTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
+  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); ctx.waitUntil(placeTick(env).catch(() => {})); ctx.waitUntil(cultTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
   async queue(batch, env, ctx) { env = vault(env); env.QUEUED = true; for (const msg of batch.messages) { try { const b = msg.body || {}; if (b.m && b.phoneId) await aiHandle(env, b.m, b.phoneId); } catch (e) {} msg.ack(); } },
   async fetch(req, env, ctx) {
     env = vault(env);
