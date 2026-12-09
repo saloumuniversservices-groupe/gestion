@@ -647,33 +647,33 @@
     var anc = !isNew && /^ancien-/.test(c.key || ''), cur = isNew ? '' : waOf(c.key, c), okNum = isNew || canEdit();
     var kc = isNew ? 'particulier' : catOf({ cat: c.cat, name: c.full || c.name, oldName: c.oldName }), kTouch = false;
     a.sheet('<h2>' + (isNew ? 'Nouveau client' : 'Modifier le client') + '</h2>' + (anc && !cur ? '<div class="note">Ce client n\'a pas encore de téléphone. Écrivez son numéro WhatsApp : les rappels et le relevé de compte lui seront envoyés.</div>' : '') +
-      '<div class="grid2f"><label class="field"><span>Nom *</span><input class="input" id="kN" maxlength="60" style="text-transform:uppercase" value="' + esc(c.lastName || (c.firstName ? '' : c.name) || '') + '"></label>' +
-      '<label class="field"><span>Prénom</span><input class="input" id="kF" maxlength="40" value="' + esc(c.firstName || '') + '"></label></div>' +
-      '<label class="field"><span>Adresse</span><input class="input" id="kA" maxlength="120" value="' + esc(c.address || '') + '"></label>' +
-      '<div class="grid2f"><label class="field"><span>' + (anc && !cur ? 'Numéro WhatsApp' : 'Téléphone *') + '</span><input class="input" id="kP" type="tel" inputmode="tel" maxlength="25" value="' + esc(cur ? prettyPhone(cur) : '') + '"' + (okNum ? '' : ' disabled') + '></label>' +
-      '<label class="field"><span>E-mail</span><input class="input" id="kE" type="email" maxlength="80" value="' + esc(c.email || '') + '"></label></div>' +
-      (!isNew && cur && okNum ? '<div class="small muted" style="margin:-2px 0 8px">Si vous changez le numéro, les factures, les paiements et les rappels suivent le client.</div>' : '') +
       '<div class="field"><span>Catégorie</span><div class="chips" id="kC">' + CATS.map(function (x) { return '<button type="button" class="chip' + (x[0] === kc ? ' on' : '') + '" data-c="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       (!isNew && !c.cat ? '<div class="small muted" style="margin-top:4px">Devinée d\'après le nom : touchez la bonne catégorie si ce n\'est pas celle-là.</div>' : '') + '</div>' +
-      /* Ce qu'on note en plus selon la catégorie (demande du propriétaire, 09/12/2026). */
-      '<div data-pro="entreprise"' + (kc === 'entreprise' ? '' : ' hidden') + '><div class="grid2f"><label class="field"><span>Nom de la société</span><input class="input" id="kSo" maxlength="100" value="' + esc(c.company || '') + '"></label>' +
-      '<label class="field"><span>Personne à contacter</span><input class="input" id="kCt" maxlength="80" value="' + esc(c.contact || '') + '"></label></div>' +
+      /* Catégorie en premier (demande de Mandiaye, 09/12/2026 : « la partie entreprise doit être en haut ; à la place de nom, c'est raison sociale ») ; ce qu'on note en plus selon la catégorie. */
+      '<div class="grid2f"><label class="field"><span id="kNl">' + (kc === 'entreprise' ? 'Raison sociale *' : 'Nom *') + '</span><input class="input" id="kN" maxlength="100" style="text-transform:uppercase" value="' + esc((kc === 'entreprise' ? c.company || c.name : c.lastName || (c.firstName ? '' : c.name)) || '') + '"></label>' +
+      '<label class="field" data-nopro="entreprise"' + (kc === 'entreprise' ? ' hidden' : '') + '><span>Prénom</span><input class="input" id="kF" maxlength="40" value="' + esc(c.firstName || '') + '"></label></div>' +
+      '<div data-pro="entreprise"' + (kc === 'entreprise' ? '' : ' hidden') + '>' +
       '<div class="grid2f"><label class="field"><span>NINEA</span><input class="input" id="kNi" maxlength="30" value="' + esc(c.ninea || '') + '"></label>' +
       '<label class="field"><span>RCCM</span><input class="input" id="kRc" maxlength="40" placeholder="SN.DKR.…" value="' + esc(c.rccm || '') + '"></label></div>' +
-      '<label class="field"><span>Adresse de facturation (si différente)</span><input class="input" id="kBa" maxlength="120" value="' + esc(c.billAddr || '') + '"></label>' +
+      '<div class="grid2f"><label class="field"><span>Personne à contacter</span><input class="input" id="kCt" maxlength="80" value="' + esc(c.contact || '') + '"></label>' +
+      '<label class="field"><span>Adresse de facturation (si différente)</span><input class="input" id="kBa" maxlength="120" value="' + esc(c.billAddr || '') + '"></label></div>' +
       '<div class="small muted" style="margin:-2px 0 8px">Le NINEA et le RCCM s\'écrivent tout seuls sur ses factures et ses devis.</div></div>' +
       '<div data-pro="garagiste"' + (kc === 'garagiste' ? '' : ' hidden') + '><div class="grid2f"><label class="field"><span>Nom du garage</span><input class="input" id="kGa" maxlength="80" value="' + esc(c.garage || '') + '"></label>' +
       '<label class="field"><span>Quartier</span><input class="input" id="kQu" maxlength="60" value="' + esc(c.quartier || '') + '"></label></div>' +
       '<label class="field"><span>Remise habituelle sur les pièces (%)</span><input class="input" id="kRe" type="number" inputmode="numeric" min="0" max="50" step="1" value="' + esc(c.remise > 0 ? String(c.remise) : '') + '" placeholder="ex. 10"></label>' +
       '<div class="small muted" style="margin:-2px 0 8px">Proposée toute seule à la caisse, jamais sous le prix en gros.</div></div>' +
+      '<label class="field"><span>Adresse</span><input class="input" id="kA" maxlength="120" value="' + esc(c.address || '') + '"></label>' +
+      '<div class="grid2f"><label class="field"><span>' + (anc && !cur ? 'Numéro WhatsApp' : 'Téléphone *') + '</span><input class="input" id="kP" type="tel" inputmode="tel" maxlength="25" value="' + esc(cur ? prettyPhone(cur) : '') + '"' + (okNum ? '' : ' disabled') + '></label>' +
+      '<label class="field"><span>E-mail</span><input class="input" id="kE" type="email" maxlength="80" value="' + esc(c.email || '') + '"></label></div>' +
+      (!isNew && cur && okNum ? '<div class="small muted" style="margin:-2px 0 8px">Si vous changez le numéro, les factures, les paiements et les rappels suivent le client.</div>' : '') +
       '<label class="field"><span>Note (remarque)</span><input class="input" id="kT" maxlength="200" value="' + esc(c.note || '') + '"></label>' +
       '<div class="note" id="kW" hidden></div><button class="btn full" id="kGo">Enregistrer</button>',
       function (el, close) {
         if (focusTel) setTimeout(function () { var i = el.querySelector('#kP'); if (i) { try { i.focus(); } catch (e) {} } }, 250);
         var warn = function (t) { var w = el.querySelector('#kW'); w.hidden = false; w.textContent = t; };
-        el.querySelector('#kC').onclick = function (e) { var b = e.target.closest('[data-c]'); if (!b) return; kc = b.dataset.c; kTouch = true; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); el.querySelectorAll('[data-pro]').forEach(function (x) { x.hidden = x.dataset.pro !== kc; }); };
+        el.querySelector('#kC').onclick = function (e) { var b = e.target.closest('[data-c]'); if (!b) return; kc = b.dataset.c; kTouch = true; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); el.querySelectorAll('[data-pro]').forEach(function (x) { x.hidden = x.dataset.pro !== kc; }); el.querySelectorAll('[data-nopro]').forEach(function (x) { x.hidden = x.dataset.nopro === kc; }); el.querySelector('#kNl').textContent = kc === 'entreprise' ? 'Raison sociale *' : 'Nom *'; };
         el.querySelector('#kGo').onclick = function () {
-          var btn = this, ln = el.querySelector('#kN').value.trim().toUpperCase(), fn = el.querySelector('#kF').value.trim(), n = [ln, fn].filter(Boolean).join(' '), ph = el.querySelector('#kP').value.trim(), nk = keyOf(ph), em = el.querySelector('#kE').value.trim();
+          var btn = this, ln = el.querySelector('#kN').value.trim().toUpperCase(), fn = kc === 'entreprise' ? '' : el.querySelector('#kF').value.trim(), n = [ln, fn].filter(Boolean).join(' '), ph = el.querySelector('#kP').value.trim(), nk = keyOf(ph), em = el.querySelector('#kE').value.trim();
           if (ln.length < 2) return a.toast('Écrivez le nom');
           if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return a.toast('E-mail incorrect (ou laissez vide)');
           var CL = LC.cl || {}, col = a.db.collection('clients'), now = Date.now();
@@ -682,7 +682,7 @@
           base.cat = isNew && !kTouch ? catGuess(n) : kc; if (base.cat !== c.cat) { base.catAt = now; base.catBy = a.S.email; }
           var gv = function (id) { var i = el.querySelector(id); return i ? i.value.trim() : ''; }, rm = Math.round(+gv('#kRe') || 0);
           if (rm < 0 || rm > 50) return a.toast('Remise : entre 0 et 50 %');
-          base.company = gv('#kSo'); base.contact = gv('#kCt'); base.ninea = gv('#kNi').toUpperCase(); base.rccm = gv('#kRc').toUpperCase(); base.billAddr = gv('#kBa');
+          base.company = kc === 'entreprise' ? ln : ''; base.contact = gv('#kCt'); base.ninea = gv('#kNi').toUpperCase(); base.rccm = gv('#kRc').toUpperCase(); base.billAddr = gv('#kBa');
           base.garage = gv('#kGa'); base.quartier = gv('#kQu'); base.remise = rm;
           var fail = function (e) { btn.disabled = false; a.toast('Refusé (' + ((e && e.code) || 'erreur') + ')'); };
           /* 1. Nouveau client. Si le numéro est déjà celui de quelqu'un, on n'écrase pas sa fiche : on le dit. */
