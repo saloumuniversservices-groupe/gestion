@@ -4264,7 +4264,7 @@ function eauPdf(x, R) {
   const rows = [['Client', x.name]]; if (x.num) rows.push(['Robinet', x.num]);
   if (x.first) rows.push(['Ancien releve', 'Non disponible'], ['Nouveau releve - ' + eauD(x.d), x.cur + ' ' + U], ['MONTANT A PAYER', 'Non facture']);
   else { rows.push(['Ancien releve' + (x.dPrev ? ' - ' + eauD(x.dPrev) : ''), x.prev + ' ' + U], ['Nouveau releve - ' + eauD(x.d), x.cur + ' ' + U], ['Consommation', x.conso + ' ' + U], ['Tarif unitaire', F(x.prix) + ' / ' + U]);
-    if (x.fixe) rows.push(['Frais fixes', F(x.fixe)]); rows.push(['MONTANT A PAYER', F(x.amount)], ['Delai de paiement', x.delai + ' jours'], ['Date limite de paiement', eauD(x.due)]); }
+    if (x.fixe) rows.push(['Frais fixes', F(x.fixe)]); rows.push(['MONTANT A PAYER', F(x.amount)], ['Delai de paiement', 'le ' + x.delai + ' de chaque mois'], ['Date limite de paiement', eauD(x.due)]); }
   rows.forEach(rw => { const big = rw[0] === 'MONTANT A PAYER'; if (big) D.rect(22, y - 6.5, 166, 10, [232, 243, 232]); D.font(big ? 'bold' : 'normal', 12); D.text(rw[0], 25, y); D.text(String(rw[1]), 185, y, { align: 'right' }); D.line(25, y + 4, 185, y + 4, [225, 225, 225], 0.3); y += 14; });
   y += 12; D.font('normal', 11); D.text('Signature / Cachet : ______________________________', 25, y);
   return D.output();
@@ -4288,7 +4288,7 @@ function eauPrep(E, r0, idx, how, sure) {
   if (last && idx < last.v) return { err: 'Le relevé ' + how + ' (' + idx + ') est plus petit que l\'ancien relevé de ' + r0.name + ' (' + last.v + ' le ' + eauD(last.d) + '). Vérifiez, puis renvoyez la photo ou écrivez : « relevé ' + r0.name + ' ' + last.v + ' ».' };
   let x;
   if (!last) x = Object.assign(base, { first: true, prev: null, conso: 0, amount: 0, paid: true });
-  else { const conso = Math.max(0, Math.round((idx - last.v) * 1000) / 1000), due = new Date(dk + 'T12:00:00Z'); due.setUTCDate(due.getUTCDate() + (+R.delai || 0));
+  else { const conso = Math.max(0, Math.round((idx - last.v) * 1000) / 1000), dn = Math.min(28, Math.max(1, +R.delai || 15)), due = new Date(Date.UTC(+dk.slice(0, 4), +dk.slice(5, 7) - 1 + (+dk.slice(8, 10) >= dn ? 1 : 0), dn, 12)); /* le 15 de chaque mois */
     x = Object.assign(base, { prev: last.v, dPrev: last.d || '', conso, prix: +R.prix, fixe: +R.fixe || 0, amount: Math.round(conso * (+R.prix || 0) + (+R.fixe || 0)), delai: +R.delai || 0, due: due.toISOString().slice(0, 10), paid: false }); }
   const avg = L.filter(z => +z.conso > 0).slice(0, 6).map(z => +z.conso), m = avg.length ? avg.reduce((s, v) => s + v, 0) / avg.length : 0, odd = !x.first && (avg.length ? x.conso > Math.max(3 * m, m + 30) : x.conso > 100);
   const preview = '💧 ' + r0.name + (r0.num ? ' (robinet ' + r0.num + ')' : '') + '\n' + (x.first ? 'Premier relevé : ' + idx + ' ' + R.unit + ' (' + how + ') : non facturé.' :

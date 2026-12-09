@@ -44,13 +44,15 @@
     /* ---- Robinets d'eau : relevé des compteurs, calcul et reçu envoyé au client (demandes du 09/12/2026 : « faire le relevé à partir du logiciel,
        tout se calcule automatiquement, envoie la facture aux clients » ; « le relevé doit se calculer comme ceci et respecter les mêmes règles » :
        fiches de novembre 2026 = REÇU — Relevé du …, ancien relevé (date) et nouveau relevé en m³, consommation, tarif 175 FCFA / m³, montant,
-       délai de paiement 15 jours, date limite ; sans ancien relevé : « Non facturé » ; sans nouveau relevé : rien n'est facturé). ---- */
+       à payer avant le 15 de chaque mois, date limite ; sans ancien relevé : « Non facturé » ; sans nouveau relevé : rien n'est facturé). ---- */
     var robs = function () { return all.filter(function (x) { return x.t === 'eau' && x.k === 'robinet' && !x.off; }).sort(function (x, y) { return String(x.name).localeCompare(String(y.name)); }); };
     var reg = function () { var R = all.filter(function (x) { return x.t === 'eau' && x.k === 'reglage'; })[0] || {}; return Object.assign({ prix: 175, delai: 15, unit: 'm³', nom: 'Service de distribution d\'eau', fixe: 0 }, R); };
     var rels = function (r) { return all.filter(function (x) { return x.k === 'releve' && x.rid === r.id; }).sort(function (x, y) { return (y.d || '') + (y.at || 0) > (x.d || '') + (x.at || 0) ? 1 : -1; }); };
     /* Dernier index connu : le dernier relevé, sinon l'index de départ (vide = premier relevé, non facturé). */
     var lastOf = function (r) { var L = rels(r); if (L.length) return { v: +L[0].cur, d: L[0].d }; return r.idx0 != null && r.idx0 !== '' ? { v: +r.idx0, d: r.d0 || '' } : null; };
     var calc = function (prev, cur) { var R = reg(), c = Math.max(0, Math.round((cur - prev) * 1000) / 1000); return { conso: c, amount: Math.round(c * (+R.prix || 0) + (+R.fixe || 0)) }; };
+    /* Date limite : le jour n de chaque mois (le 15) ; relevé fait ce jour-là ou après → le n du mois suivant (demande du propriétaire, 09/12/2026). */
+    var dueOf = function (d, n) { n = Math.min(28, Math.max(1, +n || 15)); var y = +d.slice(0, 4), m = +d.slice(5, 7); if (+d.slice(8, 10) >= n) { m++; if (m > 12) { m = 1; y++; } } return y + '-' + (m < 10 ? '0' : '') + m + '-' + (n < 10 ? '0' : '') + n; };
     var addDays = function (d, n) { var x = new Date((d || day()) + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
     var acct = function (r) { var L = rels(r), f = 0, p = 0; L.forEach(function (x) { if (x.hist) return; f += +x.amount || 0; if (x.paid) p += +x.amount || 0; }); return { f: f, p: p, rest: f - p }; };
     /* Consommation anormale : plus de 3 fois la moyenne de ses relevés d'avant (ex. 283 m³ quand les autres font 10 à 30). */
@@ -61,7 +63,7 @@
         '<label class="field"><span>Nom sur le reçu</span><input class="input" id="gN" maxlength="80" value="' + esc(R.nom) + '"></label>' +
         '<div class="grid2f"><label class="field"><span>Tarif unitaire (FCFA)</span><input class="input" id="gP" type="number" inputmode="decimal" min="0" step="any" value="' + esc(R.prix) + '"></label>' +
         '<label class="field"><span>Unité du compteur</span><select class="input" id="gU">' + ['m³', 'litre'].map(function (u) { return '<option' + (u === R.unit ? ' selected' : '') + '>' + u + '</option>'; }).join('') + '</select></label></div>' +
-        '<div class="grid2f"><label class="field"><span>Délai de paiement (jours)</span><input class="input" id="gD" type="number" inputmode="numeric" min="0" value="' + esc(R.delai) + '"></label>' +
+        '<div class="grid2f"><label class="field"><span>Payer avant le (jour de chaque mois)</span><input class="input" id="gD" type="number" inputmode="numeric" min="0" value="' + esc(R.delai) + '"></label>' +
         '<label class="field"><span>Frais fixes par reçu (F, facultatif)</span><input class="input" id="gF" type="number" inputmode="numeric" min="0" value="' + esc(R.fixe || '') + '"></label></div>' +
         '<label class="field"><span>Numéro à appeler (sur le message WhatsApp)</span><input class="input" id="gC" maxlength="40" placeholder="ex. 77 000 00 00" value="' + esc(R.tel || '') + '"></label>' +
         '<button class="btn full" id="gGo">Enregistrer</button>', function (el, close) {
@@ -103,12 +105,12 @@
     /* Fait le relevé d'un robinet (aussi utilisé pour un relevé reçu sur WhatsApp, côté relais). */
     var relDoc = function (r, cur, dk, per) { var R = reg(), l = lastOf(r), base = { owner: PRIVE_OWNER, t: 'eau', k: 'releve', rid: r.id, name: r.name, phone: r.phone || '', num: r.num || '', cur: cur, unit: R.unit, d: dk, period: per, at: Date.now() };
       if (!l) return Object.assign(base, { first: true, prev: null, conso: 0, amount: 0, paid: true });
-      var x = calc(l.v, cur); return Object.assign(base, { prev: l.v, dPrev: l.d || '', conso: x.conso, prix: +R.prix, fixe: +R.fixe || 0, amount: x.amount, delai: +R.delai || 0, due: addDays(dk, +R.delai || 0), paid: false }); };
+      var x = calc(l.v, cur); return Object.assign(base, { prev: l.v, dPrev: l.d || '', conso: x.conso, prix: +R.prix, fixe: +R.fixe || 0, amount: x.amount, delai: +R.delai || 0, due: dueOf(dk, R.delai), paid: false }); };
     function relSheet() {
       var R = reg(), L = robs();
       if (!L.length) return robSheet(null);
       var mo = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'Africa/Dakar' }).format(new Date());
-      a.sheet('<h2>Relevé des compteurs</h2><div class="small muted">Écrivez le nouveau relevé de chaque robinet : la consommation et le montant se calculent tout seuls (tarif ' + a.fmt(R.prix) + ' FCFA / ' + esc(R.unit) + ', délai ' + esc(String(R.delai)) + ' jours). Laissez vide un robinet pas relevé : rien n\'est facturé.</div>' +
+      a.sheet('<h2>Relevé des compteurs</h2><div class="small muted">Écrivez le nouveau relevé de chaque robinet : la consommation et le montant se calculent tout seuls (tarif ' + a.fmt(R.prix) + ' FCFA / ' + esc(R.unit) + ', à payer avant le ' + esc(String(R.delai)) + ' de chaque mois). Laissez vide un robinet pas relevé : rien n\'est facturé.</div>' +
         '<div class="grid2f"><label class="field"><span>Date du relevé</span><input class="input" id="lD" type="date" value="' + day() + '"></label><label class="field"><span>Période</span><input class="input" id="lM" maxlength="40" value="' + esc(mo.charAt(0).toUpperCase() + mo.slice(1)) + '"></label></div>' +
         '<div class="list">' + L.map(function (r, i) { var l = lastOf(r); return '<div class="item" style="flex-wrap:wrap"><div class="grow"><b>' + esc(r.name) + '</b><div class="small muted">' + (l ? 'ancien relevé : <b>' + esc(String(l.v)) + ' ' + esc(R.unit) + '</b>' + (l.d ? ' (' + fr(l.d) + ')' : '') : 'pas d\'ancien relevé : non facturé cette fois') + (r.phone ? '' : ' · pas de numéro') + '</div><div class="small" id="lC' + i + '"></div></div>' +
           '<input class="input" data-i="' + i + '" type="number" inputmode="decimal" min="0" step="any" placeholder="Nouveau relevé" style="max-width:150px"></div>'; }).join('') + '</div>' +
@@ -144,7 +146,7 @@
         if (x.first) rows.push(['Ancien releve', 'Non disponible'], ['Nouveau releve - ' + D(x.d), T(x.cur) + ' ' + U], ['MONTANT A PAYER', 'Non facture']);
         else rows.push(['Ancien releve' + (x.dPrev ? ' - ' + D(x.dPrev) : ''), T(x.prev) + ' ' + U], ['Nouveau releve - ' + D(x.d), T(x.cur) + ' ' + U], ['Consommation', T(x.conso) + ' ' + U], ['Tarif unitaire', F(x.prix) + ' / ' + U]);
         if (!x.first && x.fixe) rows.push(['Frais fixes', F(x.fixe)]);
-        if (!x.first) rows.push(['MONTANT A PAYER', F(x.amount)], ['Delai de paiement', T(x.delai) + ' jours'], ['Date limite de paiement', D(x.due)]);
+        if (!x.first) rows.push(['MONTANT A PAYER', F(x.amount)], ['Delai de paiement', 'le ' + T(x.delai) + ' de chaque mois'], ['Date limite de paiement', D(x.due)]);
         rows.forEach(function (rw) { var big = rw[0] === 'MONTANT A PAYER'; if (big) { doc.setFillColor(232, 243, 232); doc.rect(L - 3, y - 6, Rx - L + 6, 10, 'F'); doc.setFont('helvetica', 'bold'); } doc.text(rw[0], L, y); doc.text(rw[1], Rx, y, { align: 'right' }); doc.setFont('helvetica', 'normal'); doc.setDrawColor(225); doc.line(L, y + 3.5, Rx, y + 3.5); y += 12; });
         y += 6; doc.text('Signature / Cachet : ______________________________', L, y);
         return doc.output('blob');
