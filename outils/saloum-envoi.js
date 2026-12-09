@@ -1105,13 +1105,15 @@ async function waRoutes(req, env, url, origin) {
     }
     if (r && r.ok) {
       const id = (d.messages && d.messages[0] && d.messages[0].id) || '';
-      await waNote(env, { k: 'out', id, to, text, type: kind === 'doc' ? 'document' : 'text', by: who.email.toLowerCase(), tpl: kind, t: Math.floor(Date.now() / 1000) });
+      /* Factures de l'espace privé de Cheikh (robinets d'eau, demande du 09/12/2026 : « personne d'autre ne doit les voir ») : pas notées dans Messages. */
+      const priv = b.priv === '1'; /* seule la page « Mon espace privé » le demande */
+      if (!priv) await waNote(env, { k: 'out', id, to, text, type: kind === 'doc' ? 'document' : 'text', by: who.email.toLowerCase(), tpl: kind, t: Math.floor(Date.now() / 1000) });
       if (b.ask) await waNote(env, { k: 'askdone', id: b.ask, by: who.email.toLowerCase(), t: Math.floor(Date.now() / 1000) });
       return out({ ok: true, sent: true }, 200, origin);
     }
     /* Pas encore possible (Meta n'a pas accepté le message, ou autre refus) : la demande attend chez le gérant. */
     const why = (d.error && (d.error.error_user_msg || d.error.message)) || (kind === 'doc' && !mid ? 'envoi du document refusé' : 'refusé');
-    if (b.ask) return out({ error: why, code: d.error && d.error.code }, 502, origin);
+    if (b.ask || b.priv === '1') return out({ error: why, code: d.error && d.error.code }, 502, origin); /* espace privé : jamais en attente chez le gérant */
     const askId = 'ask-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6); let media = '';
     if (kind === 'doc') { media = askId; await env.MEDIA.put('wa-media/' + key + '/' + askId, buf, { httpMetadata: { contentType: 'application/pdf' } }); }
     await waNote(env, { k: 'ask', id: askId, kind, to, name, plate: kind === 'pret' ? plate : undefined, title: kind === 'doc' ? title : undefined, media: media || undefined, text, why: String(why).slice(0, 160), by: who.email.toLowerCase(), byName: clean(b.byName, 60), t: Math.floor(Date.now() / 1000) });
