@@ -224,7 +224,11 @@
   function onAct() { mark(false); }
   function onShow() { if (document.visibilityState !== 'visible') return; if (PHONE) mark(true); else check(); }
   function onKey(e) { if (locked && el && !el.contains(e.target)) { e.stopPropagation(); e.preventDefault(); } }
+  /* Verrouillage du logiciel retiré partout (décision du propriétaire, 09/12/2026 : « supprimer les verrouillages et utiliser ceux des appareils connectés ») :
+     c'est le verrouillage de l'ordinateur ou du téléphone (session Windows, empreinte, code) qui protège. Le code reste ici, éteint : OFF = false le rallume. */
+  var OFF = true;
   function start() {
+    if (OFF) { if (el && el.parentNode) el.parentNode.removeChild(el); locked = false; return; }
     if (on) return; on = true;
     var a = A(), u = a.S && a.S.user, l = lastAct();
     var fresh = !!(u && u.metadata && u.metadata.lastSignInTime && Date.now() - Date.parse(u.metadata.lastSignInTime) < 5 * 60e3);
@@ -254,5 +258,5 @@
     window.removeEventListener('focus', check);
     window.removeEventListener('pageshow', check);
   }
-  window.SU_LOCK = { start: start, stop: stop, setup: setup, lock: lock, phone: PHONE };
+  window.SU_LOCK = { start: start, stop: stop, setup: setup, lock: lock, phone: PHONE || OFF };
 })();
