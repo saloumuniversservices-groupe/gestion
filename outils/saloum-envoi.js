@@ -449,7 +449,24 @@ async function dueByCo(env, key) {
   sal.forEach(s => { if (s.pay !== 'credit' || s.status === 'annulee') return; const l = Math.max(0, (+s.total || 0) - (paid[s.id] || 0) - (back[s.id] || 0)); if (l > 0) { const k = s.company === 'SUNUS' ? 'SUNUS' : 'SA'; out[k] = (out[k] || 0) + l; } });
   return out;
 }
+/* Jamais de rappel à un client qui vient de payer (demande du propriétaire, 09/12/2026 : « ça ne doit jamais arriver pour une entreprise qui aspire à être sérieuse »).
+   Avant CHAQUE rappel (automatique, à la main, par l'assistant), on bloque si : un paiement de ce client a été noté ces 7 derniers jours ;
+   un « J'ai reçu de l'argent » (Ablaye, Cheikh…) attend encore la confirmation de Mandiaye ; ou le client a écrit qu'il a payé ces 7 derniers jours.
+   Dans le doute (lecture impossible), on ne relance pas. */
+async function payGuard(env, to) {
+  try {
+    const tok = await saToken(env), keys = [to].concat(await alsoKeys(env, to)), t9 = String(to).slice(-9), since = Date.now() - 7 * 864e5;
+    const pays = [].concat.apply([], await Promise.all(keys.map(k => fsQuery(tok, 'payments', ['amount', 'at', 'clientKey'], ['clientKey', k]).catch(() => { throw new Error('lecture'); }))));
+    const p = pays.filter(x => +x.at > since); if (p.length) return 'paiement de ' + fmtF(p.reduce((t, x) => t + (+x.amount || 0), 0)) + ' F noté ces 7 derniers jours';
+    const ech = await fsQuery(tok, 'echanges', ['k', 'clientKey', 'client', 'amount', 'vers'], ['status', 'ouvert']);
+    const e = ech.filter(x => x.k === 'argent' && !x.vers && (keys.indexOf(x.clientKey) >= 0 || (x.client && String(x.client.phone || '').replace(/\D/g, '').slice(-9) === t9)));
+    if (e.length) return 'paiement de ' + fmtF(e[0].amount) + ' F signalé, en attente de la confirmation de Mandiaye';
+    try { const conv = await aiConv(env, to), RX = /(j'?ai (d[eé]j[aà] )?(pay[eé]|r[eé]gl[eé]|sold[eé]|vers[eé]|envoy[eé])|d[eé]j[aà] (pay[eé]|r[eé]gl[eé])|c'?est pay[eé]|par wave|sur wave|fey naa|fay naa|feyy naa|yonnee naa)/i; if ((conv.msgs || []).some(m => m.r === 'client' && +m.t > since && RX.test(String(m.text || '')))) return 'le client a écrit qu\'il a payé (à vérifier)'; } catch (e2) {}
+    return '';
+  } catch (e) { return 'vérification des paiements impossible, rappel retenu par prudence'; }
+}
 async function sendReminder(env, phoneId, to, name, amount, reply, by, byCo) {
+  const guard = await payGuard(env, to); if (guard) return { ok: false, skip: true, error: 'Pas de rappel : ' + guard };
   let parts = byCo || null;
   if (!parts) { try { const d = await dueByCo(env, to), ks = Object.keys(d); parts = ks.length === 1 ? { [ks[0]]: amount } : ks.length === 2 && Math.abs(d.SA + d.SUNUS - amount) < 2 ? d : null; } catch (e) { parts = null; } }
   const list = parts ? ['SA', 'SUNUS'].filter(k => +parts[k] > 0).map(k => [k, Math.round(+parts[k])]) : [];
@@ -832,6 +849,8 @@ async function autoBatch(env, W, st, manual) {
     const name = clean(c.name, 60) || 'cher client', reply = contact(W.reply);
     const byCo = {}; (c.rows || []).forEach(r => { byCo[r.co] = (byCo[r.co] || 0) + (+r.r || 0); });
     const x = await sendReminder(env, String(W.phoneId).replace(/\D/g, ''), c.key, name, Math.round(c.due), reply, '', Object.keys(byCo).length ? byCo : null);
+    /* Client qui vient de payer (payGuard) : pas de rappel, ni erreur ni nouvel essai ; Mandiaye le voit dans le rapport. */
+    if (x.skip) { st.done.push(c.key); st.skipped = (st.skipped || []).concat([{ key: c.key, name: c.name, due: Math.round(c.due), why: String(x.error || '').slice(0, 140) }]).slice(-60); continue; }
     /* Un envoi refusé est réessayé 2 fois (aux passages suivants, 5 minutes plus tard), puis noté « à vérifier ». */
     if (!x.ok && !(+x.code === 131042 || +x.code === 190 || +x.code === 131031) && (st.tries[c.key] || 0) < 2) { st.tries[c.key] = (st.tries[c.key] || 0) + 1; continue; }
     st.done.push(c.key);
@@ -856,7 +875,7 @@ async function autoBatch(env, W, st, manual) {
   if (st.finished) {
     st.finishedAt = Date.now();
     /* Rapport au gérant sur son téléphone : combien sont partis, combien refusés, et s'il faut agir. */
-    if (st.ok || st.fail || st.stopped) { try { await aiBoss(env, { boss: true }, st.stopped ? 'Relances arrêtées : WhatsApp refuse les envois' : 'Relances du jour : ' + st.ok + ' client(s) relancé(s)', (st.stopped ? 'WhatsApp bloque les envois (crédit Meta, compte ou clé). Ouvrez Paramètres › Rappels. ' : '') + fmtF(st.sent) + ' F réclamés' + (st.pdf ? ', ' + st.pdf + ' relevé(s) PDF joints' : '') + (st.pdfFail ? ' (' + st.pdfFail + ' relevé(s) non partis)' : '') + (st.fail ? ' · ' + st.fail + ' refusé(s) à vérifier : ' + st.verify.slice(0, 3).map(v => v.name).join(', ') : ' · aucun refus') + '.' + (st.noNum && st.noNum.clients ? ' Sans numéro WhatsApp (à compléter sur la fiche) : ' + st.noNum.clients + ' client(s), ' + fmtF(st.noNum.due) + ' F.' : '') + ((st.bank || []).length ? ' Banque : ' + st.bank.map(b => b.name + ' ' + fmtF(b.monthly) + ' F ' + (b.next < Date.now() ? 'en retard depuis le ' : 'le ') + new Date(b.next).toISOString().slice(0, 10).split('-').reverse().join('/')).join(' ; ') + '.' : '')); } catch (e) {} }
+    if (st.ok || st.fail || st.stopped || (st.skipped || []).length) { try { await aiBoss(env, { boss: true }, st.stopped ? 'Relances arrêtées : WhatsApp refuse les envois' : 'Relances du jour : ' + st.ok + ' client(s) relancé(s)', (st.stopped ? 'WhatsApp bloque les envois (crédit Meta, compte ou clé). Ouvrez Paramètres › Rappels. ' : '') + fmtF(st.sent) + ' F réclamés' + (st.pdf ? ', ' + st.pdf + ' relevé(s) PDF joints' : '') + (st.pdfFail ? ' (' + st.pdfFail + ' relevé(s) non partis)' : '') + ((st.skipped || []).length ? ' · ' + st.skipped.length + ' pas relancé(s) car ils viennent de payer ou l\'ont signalé : ' + st.skipped.slice(0, 4).map(v => v.name).join(', ') : '') + (st.fail ? ' · ' + st.fail + ' refusé(s) à vérifier : ' + st.verify.slice(0, 3).map(v => v.name).join(', ') : ' · aucun refus') + '.' + (st.noNum && st.noNum.clients ? ' Sans numéro WhatsApp (à compléter sur la fiche) : ' + st.noNum.clients + ' client(s), ' + fmtF(st.noNum.due) + ' F.' : '') + ((st.bank || []).length ? ' Banque : ' + st.bank.map(b => b.name + ' ' + fmtF(b.monthly) + ' F ' + (b.next < Date.now() ? 'en retard depuis le ' : 'le ') + new Date(b.next).toISOString().slice(0, 10).split('-').reverse().join('/')).join(' ; ') + '.' : '')); } catch (e) {} }
     if (st.ok || st.fail) writes.push({ update: { name: FS.replace('https://firestore.googleapis.com/v1/', '') + '/journal/auto-' + st.day + '-' + st.startedAt, fields: { type: { stringValue: 'relance' }, text: { stringValue: ('Rappels WhatsApp automatiques' + (st.manual ? ' (lancés à la main)' : '') + ' : ' + st.ok + ' client(s), ' + fmtF(st.sent) + ' F' + (st.fail ? ' · ' + st.fail + ' échec(s)' : '')).slice(0, 300) }, by: { stringValue: 'envoi automatique' }, byName: { stringValue: 'Envoi automatique' }, at: { timestampValue: nowTs } } } });
   }
   if (writes.length) { const tok = await saToken(env); await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes }) }); }

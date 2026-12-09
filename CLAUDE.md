@@ -96,6 +96,12 @@
   Sur téléphone il prend tout l'écran. Sur grand écran (1100 px et plus) c'est une colonne étroite à droite (`#waDockBox`, hors de la page) :
   elle reste ouverte pendant qu'on change de page, et une fois fermée le logiciel reprend tout l'écran (`body.wa-dk`, `body.wa-fold`).
 
+- **Jamais de rappel de créance à un client qui a payé** (demande du propriétaire, 09/12/2026 : « ça ne doit jamais arriver pour une entreprise qui aspire à être sérieuse ») :
+  `payGuard()` du relais, appelé au début de `sendReminder()` (donc pour l'envoi automatique, le rappel à la main et celui de l'assistant) : pas de rappel si un paiement de ce client
+  (`payments.clientKey`, et ses autres fiches `alsoKeys()`) a été noté ces 7 derniers jours, si un « J'ai reçu de l'argent » (`echanges` `k: 'argent'`, `status: 'ouvert'`) attend la confirmation de Mandiaye,
+  ou si le client a écrit ces derniers jours qu'il a payé (« j'ai payé », « déjà réglé », « fey naa »…) ; lecture impossible = pas de rappel. Ces clients ne comptent ni comme envoyés ni comme refusés :
+  `st.skipped`, cités dans le rapport du gérant (« pas relancé(s) car ils viennent de payer… »). **Toutes les ventes** (`nativeSales()` de `js/ancien.js`) : le « Payé » d'une vente à crédit
+  se lit dans ses paiements et avoirs (`creditPaid()`, comme la fiche de la facture), plus dans `sales.paid` (il restait à 0 F alors que le client avait payé).
 - **Les données de l'ancien logiciel sont nos propres données** (demande du propriétaire, à protéger pour toujours) :
   le logiciel respecte ce qui est enregistré et calcule les factures, achats et paiements repris de l'ancien logiciel
   exactement comme les siens. Un paiement ou un avoir saisi aujourd'hui sur une ancienne pièce compte partout

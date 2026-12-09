@@ -250,14 +250,26 @@
 
   /* Les ventes du nouveau logiciel, au même format que celles de l'ancien, pour la même liste. */
   var PAYN = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', virement: 'Virement', credit: 'À crédit', livraison: 'À la livraison' };
+  /* Ventes à crédit : ce qui est payé se lit toujours dans les paiements (et les avoirs), comme la fiche de la facture, la page Clients et les rappels
+     (demande du propriétaire, 09/12/2026 : des clients avaient payé, et la liste montrait encore 0 F payé). Lus par paquets de 30. */
+  function creditPaid(l) {
+    var a = A(), ids = l.filter(function (r) { return r._credit; }).map(function (r) { return r._id; }), parts = [];
+    for (var i = 0; i < ids.length; i += 30) parts.push(ids.slice(i, i + 30));
+    if (!parts.length) return l;
+    var get = function (c, f) { return Promise.all(parts.map(function (p) { return a.db.collection(c).where('saleId', 'in', p).get().then(function (q) { var o = []; q.forEach(function (d) { o.push(d.data()); }); return o; }); })).then(function (x) { var m = {}; [].concat.apply([], x).forEach(function (y) { var v = f(y); if (v) m[y.saleId] = (m[y.saleId] || 0) + v; }); return m; }); };
+    return Promise.all([get('payments', function (y) { return +y.amount || 0; }), get('returns', function (y) { return y.refundMode === 'avoir' ? +y.amount || 0 : 0; }).catch(function () { return {}; })]).then(function (r) {
+      l.forEach(function (x) { if (!x._credit) return; var p = Math.min(+x.GrandTotal || 0, (r[0][x._id] || 0) + (r[1][x._id] || 0)); x.paid_amount = p; x.due = Math.max(0, (+x.GrandTotal || 0) - p); x.payment_status = x.due <= 0 ? 'paid' : p > 0 ? 'partial' : 'unpaid'; });
+      return l;
+    }).catch(function () { l.forEach(function (x) { if (x._credit) { x.paid_amount = null; x.payment_status = ''; } }); return l; });
+  }
   function nativeSales(kind, ym) {
     if (kind !== 'sales') return [];
     var a = A();
     return a.db.collection('sales').where('day', '>=', ym + '-01').where('day', '<=', ym + '-31').get().then(function (q) {
       var l = []; q.forEach(function (d) {
-        var s = d.data(); if (s.legacy) return; var t = a.toDate(s.at), paid = s.pay === 'credit' ? (+s.paid || 0) : (+s.total || 0), off = s.status === 'annulee';
+        var s = d.data(); if (s.legacy) return; var t = a.toDate(s.at), paid = s.pay === 'credit' ? 0 : (+s.total || 0), off = s.status === 'annulee'; /* à crédit : payé = ses vrais paiements et avoirs, ajoutés plus bas (jamais sales.paid) */
         l.push({ date: s.day + (t ? ' ' + ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2) : ''), Ref: s.no, created_by: s.byName || '', client_name: (s.client && s.client.name) || 'Client au comptoir', warehouse_name: s.site || '', client_tele: (s.client && s.client.phone) || '', vehicule: [s.plate, s.veh && (s.veh.plate || s.veh.model), s.vehicle && (s.vehicle.plate || s.vehicle.model)].filter(Boolean).join(' '), chauffeur: [s.driver, s.veh && s.veh.driver, s.vehicle && s.vehicle.driver].filter(function (x) { return typeof x === 'string' && x; }).join(' '),
-          statut: off ? 'canceled' : 'completed', GrandTotal: off ? 0 : s.total, paid_amount: off ? 0 : paid, due: off ? 0 : Math.max(0, (+s.total || 0) - paid), payment_status: off ? '' : (paid >= (+s.total || 0) ? 'paid' : paid > 0 ? 'partial' : 'unpaid'),
+          _id: d.id, _credit: s.pay === 'credit' && !off, statut: off ? 'canceled' : 'completed', GrandTotal: off ? 0 : s.total, paid_amount: off ? 0 : paid, due: off ? 0 : Math.max(0, (+s.total || 0) - paid), payment_status: off ? '' : (paid >= (+s.total || 0) ? 'paid' : paid > 0 ? 'partial' : 'unpaid'),
           _open: function () {
             /* La même fiche que partout : PDF, Imprimer, WhatsApp, et « Modifier la facture » pour le gérant. */
             if (window.SU_FIND && window.SU_FIND.saleSheet) return window.SU_FIND.saleSheet(Object.assign({ id: d.id }, s));
@@ -266,7 +278,7 @@
               (s.clientKey ? '<a class="btn full" id="nC" href="#/clients/' + encodeURIComponent(s.clientKey) + '" style="margin-top:10px">Voir la fiche du client</a>' : '') + '<button class="btn ghost full" id="nOk" style="margin-top:8px">Fermer</button>',
               function (el, close) { el.querySelector('#nOk').onclick = close; var c = el.querySelector('#nC'); if (c) c.onclick = close; });
           } });
-      }); return l;
+      }); return creditPaid(l);
     });
   }
   /* Page « Toutes les ventes » : chaque facture depuis 2024, avec les retours. */
