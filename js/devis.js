@@ -120,7 +120,8 @@
         $('vCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; co = b.dataset.co; this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
         var drawL = function () {
           $('vL').innerHTML = lines.length ? lines.map(function (l, i) {
-            return '<div class="item" style="gap:6px;flex-wrap:wrap"><span class="grow" style="min-width:140px">' + esc(l.name) + (l.ref ? '<div class="small muted">' + esc(l.ref) + '</div>' : '') + (l.unit !== 'service' && window.SU_STOCK && window.SU_STOCK.placeLine ? window.SU_STOCK.placeLine(l) : '') + '</span>' +
+            var pp = l.pid && products.filter(function (x) { return x.id === l.pid; })[0];
+            return '<div class="item ln-row">' + (pp && window.SU_STOCK.thumb ? window.SU_STOCK.thumb(pp, 34) : '') + '<span class="grow">' + esc(l.name) + (l.ref ? '<div class="small muted">' + esc(l.ref) + '</div>' : '') + (l.unit !== 'service' && window.SU_STOCK && window.SU_STOCK.placeLine ? window.SU_STOCK.placeLine(l) : '') + '</span>' +
               '<input class="input" style="width:64px" type="number" min="0" step="1" data-q="' + i + '" value="' + l.qty + '" aria-label="Quantité">' +
               '<input class="input" style="width:110px" type="number" min="0" data-p="' + i + '" value="' + l.price + '" aria-label="Prix">' +
               '<b style="min-width:90px;text-align:right">' + a.fmt(Math.round(l.qty * l.price)) + ' F</b><button type="button" class="icon-btn btn-retirer" data-x="' + i + '" aria-label="Retirer">Retirer</button><div style="flex-basis:100%">' + a.warBtn(l.warranty, 'data-wa="' + i + '"') + '</div></div>';
@@ -138,7 +139,7 @@
           var m = products.filter(function (p) { return String(p.name).toLowerCase().indexOf(q) >= 0 || String(p.ref || '').toLowerCase().indexOf(q) >= 0; });
           if (a.sortList) m = a.sortList('pieces', m, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; });
           m = m.slice(0, 12);
-          r.hidden = !m.length; r.innerHTML = m.map(function (p) { return '<button type="button" class="item" data-add="' + esc(p.id) + '" style="width:100%;text-align:left"><span class="grow">' + esc(p.name) + '<div class="small muted">' + esc(p.ref || '') + (p.unit === 'service' ? ' · service' : '') + '</div></span><b>' + a.fmt(p.promo || p.price || 0) + ' F</b></button>'; }).join('');
+          r.hidden = !m.length; r.innerHTML = m.map(function (p) { return window.SU_STOCK.pickRow(p, 'data-add="' + esc(p.id) + '"'); }).join('');
         };
         el.addEventListener('su-sort', function (e) { if (e.detail.key === 'pieces' && $('vQ').value.trim().length >= 2) $('vQ').oninput.call($('vQ')); });
         $('vR').onclick = function (e) {

@@ -401,7 +401,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
+  window.SU_STOCK = { pickRow: pickRow, applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
 
 
   // ---------- Ajouter / modifier un produit ----------
@@ -647,6 +647,15 @@
     return { t: z + (sd ? ' · ' + sd : ''), src: src };
   }
   function placeTxt(p) { return placeOf(p).t; }
+  /* Une ligne de produit à choisir (devis, facture, ajustement…), comme la liste de Nouvelle vente (demande du propriétaire, 09/12/2026 :
+     « horizontal partout, comme Nouvelle vente, sans exceptions ») : photo, nom, référence, 📍 place, prix, stock, « Ajouter ». */
+  function pickRow(p, attr, o) {
+    o = o || {}; var a = A(), esc = a.esc, pl = p.unit === 'service' ? '' : placeTxt(p), q = p.unit === 'service' ? null : qtyAt(p, o.site || ALL);
+    return '<button type="button" class="pl-row" ' + (attr || '') + '>' + thumb(p, 36) + '<span class="pl-m"><span class="pl-n">' + esc(p.name || '') + '</span><span class="pl-d">' +
+      (p.ref ? '<span>Réf. <b>' + esc(refShow(p.ref)) + '</b></span>' : '') + (pl ? '<span>📍 ' + esc(pl) + '</span>' : '') + (p.unit === 'service' ? '<span>Service</span>' : '') + (p.warranty ? '<span>🛡 ' + esc(p.warranty) + '</span>' : '') + (o.extra || '') + '</span></span>' +
+      (o.noPrice ? '' : '<span class="pl-p"><b>' + a.fmt(p.promo || p.price || 0) + ' F</b><span class="small ' + (q !== null && q <= 0 ? 'pl-out' : 'muted') + '">' + (q === null ? '' : q <= 0 ? 'rupture' : 'stock ' + a.qty(q)) + '</span></span>') +
+      '<span class="pl-cart"><span>' + esc(o.btn || '+ Ajouter') + '</span></span></button>';
+  }
   function placeLine(p) { var t = placeTxt(p); return t ? '<div class="small muted ellipsis">📍 ' + A().esc(t) + '</div>' : ''; }
   function placeHTML(p, small) { var a = A(), o = placeOf(p); return o.t ? '<div class="' + (small ? 'small ' : '') + 'muted">📍 Dans la voiture : <b>' + a.esc(o.t) + '</b>' + (o.src && o.src !== 'fiche' ? ' <span class="small">(' + (o.src === 'assistant' ? (+p.placeV >= 3 ? 'endroit exact vérifié chez BMW par l\'assistant' : +p.placeV >= 2 ? 'vérifiée chez BMW par l\'assistant' + (p.placeWhy ? ' · ' + a.esc(p.placeWhy) : '') : 'trouvée par l\'assistant') : 'd\'après ' + a.esc(o.src === 'nom' ? 'le nom' : 'la référence, ' + o.src)) + ')</span>' : '') + '</div>' : ''; }
 

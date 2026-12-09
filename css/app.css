@@ -2318,3 +2318,26 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .lab-auto{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 12px;margin-bottom:6px;border:1.5px solid rgba(46,125,50,.35);border-bottom:3px solid var(--rouge);border-radius:12px;background:linear-gradient(#f6faf4,#fff)}
 .lab-auto .btn{flex:none}.lab-auto>.small{flex:1 1 200px;line-height:1.35}
 .lab-auto #eLabI{flex-basis:100%;font-weight:600}
+
+/* Affichage horizontal partout, comme Nouvelle vente (v680, demande du propriétaire, 09/12/2026 : « sans exceptions, bien aligné et décoré »). */
+/* 1. Une ligne avec plusieurs touches (Notre production…) : sur téléphone, le texte garde toute la largeur et les touches passent dessous, alignées. */
+@media (max-width:640px){
+  .list>.item:has(>.grow):has(>.btn~.btn){flex-wrap:wrap;row-gap:8px}
+  .list>.item:has(>.grow):has(>.btn~.btn)>.grow{flex:1 1 calc(100% - 64px)}
+  .list>.item:has(>.grow):has(>.btn~.btn)>.btn{flex:1 1 0;min-width:0}
+}
+/* 2. Produit à choisir (devis, facture, ajustement) : la même ligne que la liste de Nouvelle vente. */
+.pl-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;color:inherit;background:#fff;border:0;border-top:1px solid var(--trait2);padding:8px 10px;cursor:pointer}
+.pl-row:first-child{border-top:0}
+.pl-row:hover,.pl-row:active{background:var(--vert-clair)}
+.pl-row .pl-m,.pl-row .pl-n{display:block}
+.pl-row>.pl-cart{pointer-events:none}
+/* 3. Lignes d'un devis ou d'une facture : une carte par ligne, nom en entier, puis quantité, prix, total et Retirer alignés. */
+.list>.item.ln-row{flex-wrap:wrap;gap:6px 8px;align-items:center;margin:6px 8px;padding:8px 10px;border:1px solid rgba(46,125,50,.28);border-left:3px solid var(--vert);border-bottom:2px solid rgba(198,40,40,.35);border-radius:10px;background:linear-gradient(#fff,#f6faf4)}
+.list>.item.ln-row:first-child{border-top:1px solid rgba(46,125,50,.28)}
+.ln-row>.grow{flex:1 1 calc(100% - 50px);min-width:0;font-weight:600;overflow-wrap:anywhere}
+.ln-row>.grow .small,.ln-row>.grow div{font-weight:400}
+.ln-row>input.grow{font-weight:400}
+.ln-row>.input{height:36px}
+.ln-row>b{margin-left:auto}
+@media (min-width:760px){.ln-row>.grow{flex:1 1 220px}}
