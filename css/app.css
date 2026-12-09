@@ -2341,3 +2341,14 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .ln-row>.input{height:36px}
 .ln-row>b{margin-left:auto}
 @media (min-width:760px){.ln-row>.grow{flex:1 1 220px}}
+/* Liste qui s'ouvre sous la case, dans la fenêtre (Suivi des cultures, v682) */
+.cbx{position:relative}
+.cbx .input{padding-right:46px}
+.cbx-arr{position:absolute;right:6px;top:6px;width:38px;height:38px;border:0;background:none;color:var(--vert);font-size:20px;cursor:pointer}
+.cbx-list{margin-top:6px;border:1px solid #cfe0cf;border-radius:12px;background:#fff;max-height:300px;overflow-y:auto;box-shadow:0 6px 18px rgba(0,0,0,.08)}
+.cbx-o{padding:12px 14px;border-bottom:1px solid #eef2ee;font-size:15px;cursor:pointer}
+.cbx-o:last-child{border-bottom:0}
+.cbx-o small{color:#6b756b;margin-left:8px;font-size:12px}
+.cbx-o.on{background:#e8f3e8;color:var(--vert);font-weight:600}
+.cbx-add{color:var(--vert);font-weight:700;background:#f4faf4}
+.cbx-hint{color:#6b756b;font-size:13px;cursor:default}

@@ -60,6 +60,40 @@
       mois: [[1, 'Nettoyer sous les arbres avant la chute des noix'], [2, 'Ramasser les noix tombées, sécher'], [10, 'Choisir les noix de semence (plus de 8 g)']], note: 'Pépinière de 45 à 75 jours (vérifié).' },
     autre: { l: 'Autre culture', f: 'Autre', mode: 'dir', cyc: 90, vars: [], u: 'kg', rdt: '', q: ['Extra', 'Catégorie I', 'Catégorie II'], seed: '', steps: [[0, 'Semis ou plantation', 's', V], [90, 'Récolte', 's', V]], note: '' }
   };
+  /* Cultures et variétés ajoutées par l'équipe (demande du propriétaire, 09/12/2026 : « on doit pouvoir ajouter d'autres cultures et d'autres variétés ») :
+     un seul document `cultures/ref` (kind 'ref') : crops.<clé> = fiche préparée par l'assistant (relais /wa/culture, mode « fiche »), vars.<culture> = variétés en plus. */
+  var BASEV = {}; Object.keys(CROPS).forEach(function (k) { BASEV[k] = CROPS[k].vars.slice(); });
+  function applyRef(R) {
+    R = R || {}; var C = R.crops || {}, Vx = R.vars || {};
+    Object.keys(C).forEach(function (k) { if (BASEV[k] && !C[k].own) return; var F = C[k] || {}; CROPS[k] = { l: F.l || k, f: F.f || 'Autre', mode: F.mode || 'dir', pep: +F.pep || 30, cyc: +F.cyc || 90, vars: (F.vars || []).slice(), u: F.u || 'kg', rdt: F.rdt || '', q: F.q && F.q.length ? F.q : ['Extra', 'Catégorie I', 'Catégorie II'], seed: F.seed || '',
+      steps: (F.steps || []).map(function (x) { return [+x.j || 0, String(x.t || ''), x.r ? 'r' : 's', x.ok === true]; }), mois: (F.mois || []).map(function (x) { return [+x.m || 1, String(x.t || '')]; }), note: F.note || '', own: true }; if (!CROPS[k].steps.length) CROPS[k].steps = CROPS.autre.steps; BASEV[k] = CROPS[k].vars.slice(); });
+    Object.keys(CROPS).forEach(function (k) { var b = BASEV[k] || [], x = Vx[k] || []; CROPS[k].vars = b.concat(x.filter(function (v) { return b.indexOf(v) < 0; })); });
+  }
+  function keyOf(n) { return 'x-' + String(n).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); }
+  /* Liste qui s'ouvre à l'intérieur de la fenêtre, juste sous la case (demande du propriétaire, 09/12/2026 : « la liste doit s'ouvrir à l'intérieur de la case ») :
+     on touche la case ou ▾, la liste s'ouvre dessous ; on écrit pour chercher ; « + Ajouter « … » » quand le nom n'existe pas. o : { input, items(), pick(v, l), add(texte) }. */
+  function combo(root, o) {
+    var esc = A().esc, inp = o.input, box = document.createElement('div'); box.className = 'cbx-list'; box.hidden = true; inp.parentNode.appendChild(box);
+    var arr = document.createElement('button'); arr.type = 'button'; arr.className = 'cbx-arr'; arr.setAttribute('aria-label', 'Ouvrir la liste'); arr.textContent = '▾'; inp.parentNode.classList.add('cbx'); inp.parentNode.insertBefore(arr, box);
+    var typed = false, L = [];
+    var draw = function () {
+      var q = typed ? inp.value.trim().toLowerCase() : '', it = o.items(), cur = (o.cur ? o.cur() : inp.value.trim()).toLowerCase();
+      L = it.filter(function (x) { return !q || (x.l + ' ' + (x.s || '')).toLowerCase().indexOf(q) >= 0; });
+      var ex = it.some(function (x) { return x.l.toLowerCase() === inp.value.trim().toLowerCase(); }), t = inp.value.trim();
+      box.innerHTML = L.map(function (x, i) { return '<div class="cbx-o' + (x.l.toLowerCase() === cur || x.v === cur ? ' on' : '') + '" data-i="' + i + '">' + esc(x.l) + (x.s ? '<small>' + esc(x.s) + '</small>' : '') + '</div>'; }).join('') +
+        (o.add ? (typed && t.length >= 2 && !ex ? '<div class="cbx-o cbx-add" data-add="1">+ Ajouter « ' + esc(t) + ' »</div>' : '<div class="cbx-o cbx-hint">✎ ' + esc(o.hint || 'Pour en ajouter un autre, écrivez son nom dans la case') + '</div>') : '') ||
+        '<div class="cbx-o cbx-hint">Rien dans la liste</div>';
+    };
+    var show = function () { draw(); box.hidden = false; arr.textContent = '▴'; };
+    var hide = function () { box.hidden = true; arr.textContent = '▾'; typed = false; };
+    inp.addEventListener('focus', show); inp.addEventListener('click', show);
+    inp.addEventListener('input', function () { typed = true; show(); if (o.typing) o.typing(); });
+    arr.onclick = function () { if (box.hidden) show(); else hide(); };
+    box.onmousedown = function (e) { e.preventDefault(); };
+    box.onclick = function (e) { var r = e.target.closest('[data-i],[data-add]'); if (!r) return; if (r.dataset.add) { var t = inp.value.trim(); hide(); o.add(t); return; } var x = L[+r.dataset.i]; inp.value = x.l; hide(); o.pick(x.v, x.l); };
+    root.addEventListener('click', function (e) { if (!box.hidden && !inp.parentNode.contains(e.target)) hide(); });
+    return { draw: draw, hide: hide };
+  }
   var WORK = ['Engrais', 'Traitement', 'Arrosage', 'Sarclage', 'Main-d\'œuvre', 'Semence', 'Transport', 'Autre'];
   var WATER = { pluie: 'Pluie (hivernage)', arrosage: 'Arrosage', goutte: 'Goutte-à-goutte' };
   /* Le plan daté d'une culture : chaque étape avec son jour. Les arbres : les rappels du mois, de cette année et de la suivante. */
@@ -106,7 +140,7 @@
       [].forEach.call(document.querySelectorAll('#cuP [data-p]'), function (b) { b.onclick = function () { if (ed) champSheet(champs().filter(function (x) { return x.id === b.dataset.p; })[0]); }; });
     };
     var col = function () { return a.db.collection('cultures'); };
-    a.sub(col().onSnapshot(function (q) { all = []; q.forEach(function (d) { all.push(Object.assign({ id: d.id }, d.data())); }); draw(); }, function (e) {
+    a.sub(col().onSnapshot(function (q) { all = []; q.forEach(function (d) { if (d.id === 'ref') return applyRef(d.data()); all.push(Object.assign({ id: d.id }, d.data())); }); draw(); }, function (e) {
       document.getElementById('cuT').innerHTML = '<div class="empty">La base refuse encore cette page (' + esc(e.code || 'erreur') + ') : les règles de la base doivent être mises à jour.</div>'; }));
     if (window.SU_STOCK) window.SU_STOCK.watchProducts(function (l) { if (l) prods = l.filter(function (p) { return p.own || (window.SU_IS_AGRO && SU_IS_AGRO(p.cat)); }); });
     document.getElementById('cuF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; flt = b.dataset.f; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); draw(); };
@@ -136,8 +170,8 @@
     function cultSheet(c) {
       c = c || {}; var crop = c.crop || 'oignon';
       a.sheet('<h2>' + (c.id ? 'Modifier la culture' : 'Nouvelle culture') + '</h2>' +
-        '<label class="field"><span>Culture *</span><select class="input" id="kC">' + ['Légume', 'Plein champ', 'Fruit', 'Autre'].map(function (f) { return '<optgroup label="' + f + '">' + Object.keys(CROPS).filter(function (k) { return CROPS[k].f === f; }).map(function (k) { return '<option value="' + k + '"' + (k === crop ? ' selected' : '') + '>' + esc(CROPS[k].l) + '</option>'; }).join('') + '</optgroup>'; }).join('') + '</select></label>' +
-        '<div class="grid2f"><div class="field"><label class="field" style="margin:0"><span>Variété</span><input class="input" id="kV" maxlength="60" placeholder="Touchez une variété ou écrivez son nom" autocomplete="off" value="' + esc(c.variety || '') + '"></label><div class="chips" id="kVL" style="flex-wrap:wrap;margin-top:8px"></div></div>' +
+        '<div class="field"><span>Culture *</span><div><input class="input" id="kCt" maxlength="60" autocomplete="off" data-nogarde value="' + esc((CROPS[crop] || CROPS.autre).l) + '"></div><input type="hidden" id="kC" value="' + esc(crop) + '"><div class="small muted" id="kCw" hidden></div></div>' +
+        '<div class="grid2f"><div class="field"><span>Variété</span><div><input class="input" id="kV" maxlength="60" placeholder="Touchez pour choisir" autocomplete="off" value="' + esc(c.variety || '') + '"></div></div>' +
         '<label class="field"><span>Champ *</span><select class="input" id="kP">' + champs().map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === c.champ ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label></div>' +
         '<div class="grid2f"><label class="field"><span id="kSl">Date du semis *</span><input class="input" id="kS" type="date" value="' + esc(c.sow || day()) + '"></label>' +
         '<label class="field" id="kRw"><span>Date du repiquage (si déjà faite)</span><input class="input" id="kR" type="date" value="' + esc(c.rep || '') + '"></label></div>' +
@@ -148,12 +182,20 @@
         '<label class="field"><span>Produit vendu (Notre production, facultatif)</span><select class="input" id="kL"><option value="">— aucun —</option>' + prods.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === c.pid ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></label>' +
         '<div class="note" id="kI"></div><button class="btn full" id="kGo">Enregistrer</button>', function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); };
-          var info = function () { var T = CROPS[$('kC').value] || CROPS.autre; var vb = function () { var cur = $('kV').value.trim(); [].forEach.call($('kVL').children, function (b) { b.classList.toggle('on', b.textContent === cur); }); };
-            $('kVL').innerHTML = T.vars.map(function (v) { return '<button type="button" class="chip">' + esc(v) + '</button>'; }).join('');
-            [].forEach.call($('kVL').children, function (b) { b.onclick = function () { $('kV').value = b.textContent; vb(); }; }); $('kV').oninput = vb; vb();
+          var info = function () { var T = CROPS[$('kC').value] || CROPS.autre;
             $('kRw').hidden = T.mode !== 'pep'; $('kSl').textContent = T.mode === 'pep' ? 'Date du semis en pépinière *' : T.mode === 'dir' ? 'Date du semis *' : 'Date de plantation *';
             $('kI').innerHTML = '<b>Fiche technique · ' + esc(T.l) + '</b><br>' + esc([T.seed ? 'Semence : ' + T.seed : '', T.mode === 'pep' ? 'Pépinière : environ ' + T.pep + ' jours' : '', T.cyc ? 'Récolte : environ ' + T.cyc + ' jours après ' + (T.mode === 'pep' ? 'le repiquage' : T.mode === 'dir' ? 'le semis' : 'la plantation') : '', T.rdt ? 'Rendement : ' + T.rdt : '', T.q.length ? 'Qualités : ' + T.q.join(', ') : ''].filter(Boolean).join(' · ')) + (T.note ? '<br>' + esc(T.note) : '') + '<br><span class="small muted">Les étapes et les rappels se calculent tout seuls. « À valider » = à confirmer par l\'ANCAR ou l\'ISRA.</span>'; };
-          $('kC').onchange = info; info();
+          var FAM = { 'Légume': 'légume', 'Plein champ': 'plein champ', 'Fruit': 'fruit', 'Autre': '' };
+          combo(el, { input: $('kCt'), hint: 'Pour une autre culture, écrivez son nom dans la case', cur: function () { return $('kC').value; },
+            items: function () { return Object.keys(CROPS).map(function (k) { return { v: k, l: CROPS[k].l, s: (FAM[CROPS[k].f] || '') + (CROPS[k].own ? ' · ajoutée' : '') }; }); },
+            pick: function (k) { if ($('kC').value !== k) $('kV').value = ''; $('kC').value = k; info(); },
+            add: function (t) { newCrop(t, function (k) { $('kC').value = k; $('kCt').value = CROPS[k].l; $('kV').value = ''; info(); }, $('kCw')); } });
+          combo(el, { input: $('kV'), hint: 'Pour une autre variété, écrivez son nom dans la case',
+            items: function () { return ((CROPS[$('kC').value] || CROPS.autre).vars || []).map(function (v) { return { v: v, l: v }; }); },
+            pick: function () {},
+            add: function (t) { var k = $('kC').value, u = {}; $('kV').value = t; u['vars.' + k] = firebase.firestore.FieldValue.arrayUnion(t);
+              col().doc('ref').set({ kind: 'ref' }, { merge: true }).then(function () { return col().doc('ref').update(u); }).then(function () { a.toast('Variété « ' + t + ' » ajoutée pour toujours'); }).catch(function (e) { a.toast('Variété gardée pour cette culture seulement (' + (e.code || 'erreur') + ')'); }); } });
+          info();
           $('kGo').onclick = function () { var b = this, d = { kind: 'culture', crop: $('kC').value, variety: $('kV').value.trim(), champ: $('kP').value, sow: $('kS').value, rep: $('kRw').hidden ? '' : $('kR').value, area: +String($('kA').value).replace(',', '.') || 0, units: +$('kN').value || 0, seed: $('kQ').value.trim(), seedCost: Math.round(+$('kK').value || 0), pid: $('kL').value };
             if (!d.champ) return a.toast('Choisissez le champ'); if (!d.sow) return a.toast('Écrivez la date');
             /* Arachide : le cycle de la variété (90, 110 ou 125 jours) décale la récolte. */
@@ -164,6 +206,33 @@
         });
     }
 
+    /* Nouvelle culture : l'assistant prépare sa fiche technique (étapes, intrants, doses) ; sans réponse, une fiche simple (semis puis récolte à 90 jours) à compléter. */
+    function newCrop(t, done, w) {
+      var k = keyOf(t); if (CROPS[k]) return done(k);
+      w.hidden = false; w.innerHTML = '⏳ L\'assistant prépare la fiche technique de « ' + esc(t) + ' » (étapes, engrais, traitements)… jusqu\'à 2 minutes.';
+      var keep = function (F) { var u = {}; u['crops.' + k] = F; return col().doc('ref').set({ kind: 'ref' }, { merge: true }).then(function () { return col().doc('ref').update(u); }).then(function () { var R = {}; R.crops = {}; R.crops[k] = F; applyRef(R); done(k); }); };
+      var basic = { l: t, f: 'Autre', mode: 'dir', cyc: 90, vars: [], steps: [{ j: 0, t: 'Semis ou plantation', r: false, ok: false }, { j: 90, t: 'Récolte', r: false, ok: false }], note: 'Fiche simple : demandez conseil à l\'assistant dans la culture.', own: true, by: a.myName(), at: Date.now() };
+      window.SU_CLIENTS.waCall('/wa/culture', { mode: 'fiche', nom: t }).then(function (j) { var r = j && j.r; if (!r || !r.etapes) throw 0;
+        return keep({ l: t, f: r.famille || 'Autre', mode: r.mode || 'dir', pep: +r.pepiniere || 30, cyc: +r.cycle || 90, vars: (r.varietes || []).slice(0, 12), seed: r.semence || '', rdt: r.rendement || '', u: r.unite || 'kg', q: r.qualites || [], note: r.note || '',
+          steps: (r.etapes || []).slice(0, 25).map(function (x) { return { j: +x.jour || 0, t: String(x.texte || '').slice(0, 160), r: x.depuis === 'r', ok: !!x.sur }; }), mois: (r.mois || []).slice(0, 12).map(function (x) { return { m: +x.mois || 1, t: String(x.texte || '').slice(0, 160) }; }), own: true, ai: true, by: a.myName(), at: Date.now() })
+          .then(function () { w.innerHTML = '✅ Fiche technique de « ' + esc(t) + ' » préparée par l\'assistant et gardée pour toujours.'; }); })
+        .catch(function () { return keep(basic).then(function () { w.innerHTML = 'Culture « ' + esc(t) + ' » ajoutée avec une fiche simple (l\'assistant n\'a pas répondu).'; }).catch(function (e) { w.innerHTML = 'Refusé (' + esc(e.code || 'erreur') + ')'; }); });
+    }
+    var QS = ['Engrais et urée : quoi, combien, quand ?', 'Traitements contre les ravageurs et maladies', 'Arrosage', 'Récolte et qualité Extra', 'Conservation après la récolte'];
+    function ask(c, el) {
+      var $ = function (i) { return el.querySelector('#' + i); };
+      $('oQ').onclick = function (e) { var b = e.target.closest('[data-q]'); if (b) { $('oQt').value = QS[+b.dataset.q]; $('oQt').focus(); } };
+      $('oAsk').onclick = function () { var q = $('oQt').value.trim(), b = this; if (q.length < 3) return a.toast('Écrivez votre question');
+        var T = CROPS[c.crop] || CROPS.autre, ch = champs().filter(function (x) { return x.id === c.champ; })[0] || {};
+        var ctx = { cropL: T.l, variety: c.variety || '', champName: ch.name || '', place: ch.place || '', ha: ch.ha || '', water: WATER[ch.water] || '', soil: ch.soil || '', area: c.area || 0, units: c.units || 0, sow: c.sow || '', rep: c.rep || '',
+          faites: (c.plan || []).filter(function (p) { return (c.done || {})[p.k]; }).map(function (p) { return p.t; }).join(' ; '), travaux: (c.works || []).map(function (w) { return [w.d, w.t, w.x].filter(Boolean).join(' '); }).join(' ; ') };
+        b.disabled = true; $('oAns').innerHTML = '<div class="note">⏳ L\'assistant réfléchit et vérifie (jusqu\'à 1 minute)…</div>';
+        window.SU_CLIENTS.waCall('/wa/culture', { mode: 'conseil', c: ctx, q: q }).then(function (j) { b.disabled = false; if (!j || !j.r) throw 0;
+          $('oAns').innerHTML = '<div class="note" style="white-space:pre-wrap">' + esc(j.r) + '</div>'; $('oQt').value = '';
+          save(c.id, { advice: firebase.firestore.FieldValue.arrayUnion({ q: q, r: String(j.r).slice(0, 4000), at: Date.now(), by: a.myName() }) }).catch(function () {}); })
+          .catch(function (e) { b.disabled = false; $('oAns').innerHTML = '<div class="note">L\'assistant n\'a pas pu répondre (' + esc((e && (e.error || e.status)) || 'pas de réponse') + '). Réessayez dans un instant.</div>'; });
+      };
+    }
     function open(id) {
       var c = cults().filter(function (x) { return x.id === id; })[0]; if (!c) return; var T = CROPS[c.crop] || CROPS.autre, t = day(), h = harv(c), co = cost(c), p = prods.filter(function (x) { return x.id === c.pid; })[0], val = p ? Math.round(h * (+p.price || 0)) : 0;
       a.sheet('<h2>' + esc(T.l) + (c.variety ? ' · ' + esc(c.variety) : '') + '</h2><div class="muted small">' + esc([chName(c.champ), c.area ? a.fmt(c.area) + ' m²' : '', 'depuis le ' + fr(c.sow)].filter(Boolean).join(' · ')) + '</div>' +
@@ -174,8 +243,15 @@
         '<div class="card"><div class="card-h"><span>Travaux et dépenses</span></div><div class="list">' + ((c.works || []).length ? c.works.map(function (w) { return '<div class="item"><div class="grow"><b>' + esc(w.t) + '</b>' + (w.x ? ' · ' + esc(w.x) : '') + '<div class="small muted">' + fr(w.d) + ' · ' + esc(w.by || '') + '</div></div><b>' + (w.cost ? a.fmt(w.cost) + ' F' : '') + '</b></div>'; }).join('') : '<div class="empty">Aucun travail noté.</div>') + '</div></div>' +
         '<div class="card"><div class="card-h"><span>Récoltes</span></div><div class="list">' + ((c.harvests || []).length ? c.harvests.map(function (r) { return '<div class="item"><div class="grow">' + fr(r.d) + (r.qual ? ' · ' + esc(r.qual) : '') + '</div><b>' + a.fmt(r.q) + ' ' + esc(T.u) + '</b></div>'; }).join('') : '<div class="empty">Pas encore de récolte.</div>') + '</div></div>' +
         (T.note ? '<div class="note small">' + esc(T.note) + '</div>' : '') +
+        '<div class="card"><div class="card-h"><span>Conseils de l\'assistant : techniques et intrants</span></div><div style="padding:10px 12px">' +
+          '<div class="chips" id="oQ" style="flex-wrap:wrap">' + QS.map(function (q, i) { return '<button type="button" class="chip" data-q="' + i + '">' + esc(q) + '</button>'; }).join('') + '</div>' +
+          '<textarea class="input" id="oQt" rows="2" maxlength="600" style="margin-top:8px" placeholder="Votre question : urée, NPK, traitement, conservation…"></textarea>' +
+          '<button class="btn full" id="oAsk" style="margin-top:8px">Demander à l\'assistant</button><div id="oAns"></div>' +
+          ((c.advice || []).length ? '<div class="list" style="margin-top:8px">' + c.advice.slice().reverse().map(function (v) { return '<div class="item"><div class="grow"><b>' + esc(v.q) + '</b><div class="small" style="white-space:pre-wrap">' + esc(v.r) + '</div><div class="small muted">' + new Date(v.at).toLocaleDateString('fr-FR') + ' · ' + esc(v.by || '') + '</div></div></div>'; }).join('') + '</div>' : '') +
+        '</div></div>' +
         (ed ? '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="oW">+ Travail ou dépense</button><button class="btn" id="oH">+ Récolte</button><button class="btn ghost" id="oE">Modifier</button><button class="btn ghost" id="oF">' + (c.status === 'fin' ? 'Remettre en cours' : 'Terminer la culture') + '</button></div>' : ''), function (el, close) {
           [].forEach.call(el.querySelectorAll('[data-k]'), function (b) { b.onclick = function () { mark(c, b.dataset.k, !(c.done || {})[b.dataset.k]); close(); }; });
+          ask(c, el);
           if (!ed) return;
           el.querySelector('#oE').onclick = function () { close(); setTimeout(function () { cultSheet(c); }, 250); };
           el.querySelector('#oF').onclick = function () { save(c.id, { status: c.status === 'fin' ? 'cours' : 'fin' }).then(function () { close(); a.toast('Enregistré'); }); };

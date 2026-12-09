@@ -1003,6 +1003,15 @@ async function waRoutes(req, env, url, origin) {
     const R = await refRead(env, img);
     return R && R.lisible && R.reference ? out({ ok: true, r: R }, 200, origin) : out({ ok: false, r: R || null }, 200, origin);
   }
+  /* Suivi des cultures (demande du propriétaire, 09/12/2026 : « l'assistant doit accompagner sur les techniques et les intrants ») :
+     mode « fiche » = fiche technique d'une nouvelle culture ; mode « conseil » = réponse à une question sur une culture. Rien n'est écrit ici. */
+  if (req.method === 'POST' && url.pathname === '/wa/culture') {
+    if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
+    const b = await req.json().catch(() => ({}));
+    if (b.mode === 'fiche') { const n = String(b.nom || '').trim().slice(0, 60); if (n.length < 2) return out({ error: 'nom manquant' }, 400, origin); const F = await cultFiche(env, n, String(b.type || '').slice(0, 30)); return out({ ok: !!F, r: F || null }, 200, origin); }
+    if (b.mode === 'conseil') { const q = String(b.q || '').trim().slice(0, 600); if (q.length < 2) return out({ error: 'question manquante' }, 400, origin); const R = await cultConseil(env, b.c || {}, q); return out({ ok: !!R, r: R || '' }, 200, origin); }
+    return out({ error: 'mode inconnu' }, 400, origin);
+  }
   /* Lire une carte grise ou le VIN d'une voiture sur photo (demande du propriétaire, 08/12/2026) : rien n'est écrit, la fiche du véhicule se remplit. */
   if (req.method === 'POST' && url.pathname === '/wa/cg') {
     if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
@@ -3254,7 +3263,7 @@ const BOSS_TOOLS = [
   { name: 'pause_rappels', description: 'Met en pause les rappels automatiques d\'UN client pendant un nombre de jours (ex. « il paie dans 20 jours » → 21). Fait tout de suite.', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, jours: { type: 'integer', description: 'nombre de jours de pause, de 1 à 180' }, note: { type: 'string', description: 'la raison, en quelques mots' } }, required: ['id', 'jours'] } },
   /* Ordres de Mandiaye qui écrivent dans le logiciel (demande du propriétaire, 06/12/2026 : l'assistant exécute ses ordres) :
      chacun est PRÉPARÉ, montré à Mandiaye, et fait seulement après son « oui ». Tout est noté au journal. */
-  { name: 'lire_donnees', description: 'Lit directement n\'importe quelle donnée du logiciel (lecture seule), quand les autres outils ne suffisent pas : clients, vehicles, sales (ventes et factures), payments, returns, expenses (dépenses), purchases (achats), suppliers (fournisseurs, avec leurs commandes), products, productsPrivate (prix d\'achat), stockMoves, repairs (réparations), rdv, quotes (devis), journal, users (équipe), accounts (comptes de caisse), loans, salaries, presence. Soit un champ et sa valeur (ex. champ clientKey, valeur 221771384808 ; champ no, valeur V2026-00021 ; champ status, valeur annulee), soit trier_par un champ (ex. at, createdAt) pour les plus récents.', input_schema: { type: 'object', properties: { collection: { type: 'string' }, champ: { type: 'string' }, valeur: { type: 'string' }, nombre: { type: 'boolean', description: 'true si la valeur est un nombre' }, trier_par: { type: 'string' }, limite: { type: 'number', description: '15 par défaut, 50 au plus' } }, required: ['collection'] } },
+  { name: 'lire_donnees', description: 'Lit directement n\'importe quelle donnée du logiciel (lecture seule), quand les autres outils ne suffisent pas : cultures (suivi des cultures agro : champs et cultures), clients, vehicles, sales (ventes et factures), payments, returns, expenses (dépenses), purchases (achats), suppliers (fournisseurs, avec leurs commandes), products, productsPrivate (prix d\'achat), stockMoves, repairs (réparations), rdv, quotes (devis), journal, users (équipe), accounts (comptes de caisse), loans, salaries, presence. Soit un champ et sa valeur (ex. champ clientKey, valeur 221771384808 ; champ no, valeur V2026-00021 ; champ status, valeur annulee), soit trier_par un champ (ex. at, createdAt) pour les plus récents.', input_schema: { type: 'object', properties: { collection: { type: 'string' }, champ: { type: 'string' }, valeur: { type: 'string' }, nombre: { type: 'boolean', description: 'true si la valeur est un nombre' }, trier_par: { type: 'string' }, limite: { type: 'number', description: '15 par défaut, 50 au plus' } }, required: ['collection'] } },
   { name: 'retenir', description: 'Note pour toujours une chose utile que tu viens d\'apprendre : une correction ou une habitude de Mandiaye, un surnom de client (« Dansokh » = DANSOKHO X5 E70), une décision de l\'entreprise, la bonne façon de faire. Une phrase courte et claire. Tu la reliras à chaque discussion.', input_schema: { type: 'object', properties: { fait: { type: 'string' } }, required: ['fait'] } },
   { name: 'oublier', description: 'Retire de ta mémoire une chose devenue fausse (Mandiaye a changé d\'avis). Donne quelques mots de la ligne à retirer.', input_schema: { type: 'object', properties: { mots: { type: 'string' } }, required: ['mots'] } },
   { name: 'refaire_tache', description: 'Remet en attente une tâche annulée (ou déjà faite) pour la refaire, quand Mandiaye a annulé puis redemande la même chose. Donne le numéro de la tâche (voir DERNIÈRES TÂCHES).', input_schema: { type: 'object', properties: { tache: { type: 'number' } }, required: ['tache'] } },
@@ -3309,7 +3318,7 @@ async function bossGuide(env) {
   try { const o = await env.MEDIA.get('ai/conv/_guide.md'); if (o) { t = await o.text(); BOSS_GUIDE = { t, at: Date.now() - 25 * 60e3 }; } } catch (e) {}
   return t;
 }
-const BOSS_READ = ['clients', 'vehicles', 'sales', 'payments', 'returns', 'expenses', 'purchases', 'suppliers', 'products', 'productsPrivate', 'stockMoves', 'repairs', 'rdv', 'quotes', 'journal', 'users', 'accounts', 'loans', 'salaries', 'presence'];
+const BOSS_READ = ['cultures', 'clients', 'vehicles', 'sales', 'payments', 'returns', 'expenses', 'purchases', 'suppliers', 'products', 'productsPrivate', 'stockMoves', 'repairs', 'rdv', 'quotes', 'journal', 'users', 'accounts', 'loans', 'salaries', 'presence'];
 async function bossRead(env, a) {
   const coll = String(a.collection || ''); if (BOSS_READ.indexOf(coll) < 0) return { erreur: 'collection inconnue ; possibles : ' + BOSS_READ.join(', ') };
   const tok = await saToken(env), q = { from: [{ collectionId: coll }], limit: Math.min(50, Math.max(1, +a.limite || 15)) };
@@ -3938,6 +3947,34 @@ async function aiTaskDo2(env, t) {
 /* Prévenir à temps (demande du propriétaire, 06/12/2026) : 45 minutes avant chaque rendez-vous du jour, Mandiaye reçoit un petit rappel. */
 /* Rappels du Suivi des cultures (demande du propriétaire, 09/12/2026) : chaque matin après 7 h, une fois par jour, les étapes en retard,
    du jour et des 3 jours suivants (plan daté par js/cultures.js) partent sur le WhatsApp de Cheikh et d'El Hadji. Rien n'est écrit dans les données. */
+/* L'agronome de Saloum Agro (demande du propriétaire, 09/12/2026) : techniques et intrants (engrais, urée, NPK, traitements, conservation, qualité). */
+const AGRO_NOTE = 'Tu es l\'agronome de Saloum Agro (Saloum Univers Services Groupe, Sénégal ; champs à Ngayen Daour, région de Kaolack, sol souvent sableux, goutte-à-goutte, arrosage ou pluie d\'hivernage). ' +
+  'Tu accompagnes Cheikh et El Hadji sur les techniques de culture et les intrants : semences, engrais de fond (NPK, fumier, compost), urée (dose, moment, fractionnement), autres engrais, traitements contre les ravageurs et maladies (produits homologués au Sénégal, dose, délai avant récolte, protection), arrosage, désherbage, récolte, séchage, tri par qualité (Extra, Catégorie I, Catégorie II) et conservation (hangar, aération, durée, pertes). ' +
+  'Donne des chiffres concrets et calcule les quantités pour LA surface de la culture (m² ou ha donnés) : kg d\'engrais, nombre de sacs de 50 kg, litres, doses par pulvérisateur de 15 L. Appuie-toi sur les guides de l\'ISRA, de l\'ANCAR, de la FAO et des fournisseurs sénégalais ; dis « à faire confirmer par l\'ANCAR » quand tu n\'es pas sûr. ' +
+  'Français simple, phrases courtes, pas de jargon : ce sont des gens du terrain. Jamais de dose dangereuse ; rappelle les gants et le délai avant récolte pour un produit de traitement.';
+async function cultConseil(env, c, q) {
+  const t = (k, n) => String((c && c[k]) || '').slice(0, n || 200);
+  const ctx = 'Culture : ' + [t('cropL', 60), t('variety', 60)].filter(Boolean).join(' · ') + '\nChamp : ' + [t('champName', 80), t('place', 60), c && c.ha ? c.ha + ' ha' : '', t('water', 40), t('soil', 60)].filter(Boolean).join(' · ') +
+    '\nSurface de la culture : ' + (c && +c.area ? +c.area + ' m²' : 'non écrite') + (c && +c.units ? ' · ' + +c.units + ' planches ou arbres' : '') + '\nSemis : ' + t('sow', 10) + (t('rep', 10) ? ' · repiquage : ' + t('rep', 10) : '') + ' · aujourd\'hui : ' + new Date().toISOString().slice(0, 10) +
+    '\nÉtapes déjà faites : ' + t('faites', 600) + '\nTravaux notés : ' + t('travaux', 900);
+  const body = { model: AI_MODEL, max_tokens: 2500, system: AGRO_NOTE + ' Réponds directement à la question, en 4 à 12 lignes courtes (des tirets permis), avec les quantités calculées pour cette culture. Pas de titre, pas de salutation.', messages: [{ role: 'user', content: ctx + '\n\nQuestion : ' + q }],
+    tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4 }], output_config: { effort: AI_EFFORT } };
+  try { const r = await aiPost(env, body, 120000); await aiSpend(env, AI_MODEL, r.j && r.j.usage); if (!r.ok) return null; return ((r.j && r.j.content) || []).filter(x => x.type === 'text').map(x => x.text).join('').replace(/<\/?cite[^>]*>/g, '').trim() || null; } catch (e) { return null; }
+}
+async function cultFiche(env, nom, type) {
+  const tool = { name: 'fiche', description: 'Fiche technique de la culture.', input_schema: { type: 'object', properties: {
+    famille: { type: 'string', enum: ['Légume', 'Plein champ', 'Fruit', 'Autre'] }, mode: { type: 'string', enum: ['pep', 'dir', 'plant', 'arbre'], description: 'pep = pépinière puis repiquage ; dir = semis direct ; plant = plantation (boutures, plants) ; arbre = arbre fruitier' },
+    pepiniere: { type: 'number', description: 'jours de pépinière (mode pep)' }, cycle: { type: 'number', description: 'jours du repiquage, du semis ou de la plantation à la (première) récolte' },
+    varietes: { type: 'array', items: { type: 'string' }, description: 'variétés cultivées au Sénégal' }, semence: { type: 'string' }, rendement: { type: 'string' }, unite: { type: 'string', description: 'kg, pièce, botte…' },
+    qualites: { type: 'array', items: { type: 'string' } }, note: { type: 'string', description: 'conseils importants : marché, conservation, pièges' },
+    etapes: { type: 'array', items: { type: 'object', properties: { jour: { type: 'number' }, texte: { type: 'string', description: 'travail à faire, avec l\'intrant et sa dose par m² ou par ha' }, depuis: { type: 'string', enum: ['s', 'r'], description: 's = depuis le semis ; r = depuis le repiquage ou la plantation' }, sur: { type: 'boolean' } }, required: ['jour', 'texte', 'depuis', 'sur'] } },
+    mois: { type: 'array', items: { type: 'object', properties: { mois: { type: 'number' }, texte: { type: 'string' } }, required: ['mois', 'texte'] }, description: 'arbres : rappels par mois (1 à 12)' } }, required: ['famille', 'mode', 'cycle', 'etapes'] } };
+  const body = { model: AI_MODEL, max_tokens: 5000, system: AGRO_NOTE + ' Prépare la fiche technique d\'une culture pour le logiciel : les étapes datées de la pépinière ou du semis à la récolte, avec engrais de fond, urée, traitements, arrosage, désherbage, récolte et conservation. Cherche sur Internet pour vérifier. À la fin, appelle une seule fois l\'outil « fiche » et n\'écris rien d\'autre.',
+    messages: [{ role: 'user', content: 'Culture : ' + nom + (type ? ' (' + type + ')' : '') }], tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 5 }, tool], output_config: { effort: AI_EFFORT } };
+  const pick = j => { const u = ((j && j.content) || []).find(x => x.type === 'tool_use' && x.name === 'fiche'); return u && u.input && u.input.etapes ? u.input : null; };
+  try { const r = await aiPost(env, body, 150000); await aiSpend(env, AI_MODEL, r.j && r.j.usage); const F = r.ok ? pick(r.j) : null; if (F) return F; } catch (e) {}
+  try { const r = await aiCall(env, { max_tokens: 4000, system: body.system.replace('Cherche sur Internet pour vérifier. ', ''), messages: body.messages, tools: [tool], tool_choice: { type: 'tool', name: 'fiche' } }, { force: 'fiche' }); return pick(r && r.j); } catch (e) { return null; }
+}
 const CULT_TO = ['221777281699', '221775929199'];
 async function cultTick(env) {
   const now = new Date(), day = now.toISOString().slice(0, 10); if (now.getUTCHours() < 7) return;
@@ -4066,6 +4103,7 @@ const bossDay = j => /^\d{4}-\d{2}-\d{2}$/.test(String(j || '')) ? j : new Date(
    Il parle librement à l'assistant et lui fait faire ses tâches, mais SEULEMENT ce que le logiciel lui permet (sa fiche staff : rôle et cases),
    ni plus ni moins. Chaque ordre est préparé, puis fait après SON « oui ». Mandiaye est prévenu de ce qui le concerne (versement, argent reçu, facture demandée). */
 const TEAM_TOOLS = [
+  { name: 'cultures', description: 'Suivi des cultures de Saloum Agro : les champs, chaque culture en cours (variété, surface, semis, repiquage), les étapes faites et à venir, les travaux et intrants notés, les récoltes. Sers-t\'en pour conseiller sur les techniques et les intrants (engrais, urée, NPK, traitements, conservation) avec les doses calculées pour la surface.', input_schema: { type: 'object', properties: { terminees: { type: 'boolean', description: 'true pour voir aussi les cultures terminées' } } } },
   { name: 'production', description: 'Notre production (agro) : chaque produit avec son stock et son prix de vente, et pour un jour : les ventes Saloum Agro et les récoltes notées.', input_schema: { type: 'object', properties: { jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } } } },
   { name: 'message_a_mandiaye', description: 'Faire passer un message à Mandiaye (le gérant) de sa part : une information, une question, une demande. Envoyé TOUT DE SUITE, sans « oui » (ses mots, orthographe corrigée ; son vocal original s\'il a parlé en vocal) : Mandiaye le reçoit sur WhatsApp (ou dès qu\'il ouvre sa discussion), dans Échanges › Général et en notification.', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'ce qu\'il veut dire à Mandiaye, avec SES mots et dans SA langue, l\'orthographe corrigée (accents, accords, ponctuation), sans changer le sens, sans ajouter ni enlever d\'idée, sans reformuler (enlève seulement « dis à Mandiaye que » ou « wax Mandiaye ne » au début). Pour un vocal : ce qu\'il a dit, proprement écrit ; son vocal part aussi tel quel.' } }, required: ['texte'] } },
   { name: 'retirer_en_attente', description: 'Retirer une fiche qui attend son « oui » (par son numéro), par exemple pour la remplacer par une fiche corrigée ou pour regrouper deux dépenses en une. Rien n\'est enregistré.', input_schema: { type: 'object', properties: { numero: { type: 'integer' } }, required: ['numero'] } },
@@ -4084,6 +4122,12 @@ const TEAM_RUN = {
     /* Comme un collègue (demande du propriétaire, 06/12/2026) : pas de fiche ni de « oui », le message part juste après ta réponse. */
     who.relay = { text: t };
     return { ok: true, suite: 'le message part à Mandiaye tout seul, juste après ta réponse (pas besoin de « oui »). Dis-lui simplement, en une phrase naturelle et chaleureuse, que c\'est transmis à Mandiaye. Ne recopie pas le message.' };
+  },
+  cultures: async (env, a) => {
+    const L = await fsQuery(await saToken(env), 'cultures', ['kind', 'status', 'name', 'place', 'ha', 'water', 'soil', 'cropL', 'variety', 'champName', 'area', 'units', 'sow', 'rep', 'plan', 'done', 'works', 'harvests']).catch(() => []), day = new Date().toISOString().slice(0, 10);
+    return { aujourdhui: day, champs: L.filter(x => x.kind === 'champ').map(x => ({ nom: x.name, lieu: x.place || '', hectares: x.ha || '', eau: x.water || '', sol: x.soil || '' })),
+      cultures: L.filter(x => x.kind === 'culture' && (a.terminees || x.status !== 'fin')).map(x => ({ culture: x.cropL, variete: x.variety || '', champ: x.champName || '', surface_m2: x.area || '', planches: x.units || '', semis: x.sow || '', repiquage: x.rep || '', terminee: x.status === 'fin',
+        etapes: (x.plan || []).map(p => ({ jour: p.d, travail: p.t, fait: !!(x.done || {})[p.k] })), travaux: (x.works || []).map(w => [w.d, w.t, w.x, w.cost ? w.cost + ' F' : ''].filter(Boolean).join(' · ')), recoltes: (x.harvests || []).map(h => h.d + ' : ' + h.q + (h.qual ? ' (' + h.qual + ')' : '')) })) };
   },
   production: async (env, a) => {
     const tok = await saToken(env), jour = bossDay(a.jour);
@@ -4121,7 +4165,7 @@ const TEAM_RUN = {
 };
 function teamSys(who) {
   const can = [who.read ? 'voir tout le logiciel, en lecture seulement (clients, comptes, créances, ventes, stock, atelier, rendez-vous, toutes les données)' : 'voir l\'agro (Notre production, ses ventes et récoltes) et ses propres signalements',
-    who.agro ? 'tout faire côté agro : vendre les produits agro (faire_vente, l\'argent va dans son compte de versement), corriger le stock d\'un produit agro, noter une récolte, noter une dépense Saloum Agro, signaler un versement à Mandiaye' : '',
+    who.agro ? 'tout faire côté agro : vendre les produits agro (faire_vente, l\'argent va dans son compte de versement), corriger le stock d\'un produit agro, noter une récolte, noter une dépense Saloum Agro, signaler un versement à Mandiaye ; et l\'ACCOMPAGNER COMME AGRONOME sur les techniques de culture et les intrants (engrais de fond, urée, NPK, traitements, arrosage, récolte, qualité Extra, conservation) : regarde ses cultures avec l\'outil cultures et donne les doses calculées pour la surface, en français simple ou en wolof' : '',
     who.atelier ? 'tout faire côté atelier, comme dans le logiciel : ouvrir une réparation avec sa fiche de réception (ouvrir_reparation), ajouter pièces et main d\'œuvre (travaux_reparation), choisir les intervenants (intervenants_reparation), prendre un rendez-vous, préparer un devis, facturer la réparation et encaisser (facturer_reparation : l\'argent va dans son compte « Argent reçu » jusqu\'au versement à Mandiaye), faire le bon de sortie (bon_de_sortie), créer un client' : '',
     who.read ? 'signaler l\'argent reçu d\'un client, demander une facture à Mandiaye' : '', 'faire passer n\'importe quel message à Mandiaye (outil message_a_mandiaye : préparé, puis envoyé après son « oui »)'].filter(Boolean).join(' ; ');
   return 'COMME UN COLLÈGUE (demande du propriétaire, 06/12/2026). Réponds court et naturel, comme au téléphone entre collègues : une à trois phrases, pas de liste, pas de titres. Réponds seulement à ce qu\'il demande. Une salutation ou « tu marches bien ? » : réponds juste à ça, en une phrase. Ne récite jamais tout ce que tu sais faire ; s\'il le demande, donne deux ou trois exemples utiles et propose-lui de commencer. Ne parle jamais de « oui » ou de « waaw » à donner quand ce n\'est pas le moment. Ne fais passer un message à Mandiaye QUE s\'il te le demande clairement.\n' + 'QUI TE PARLE. Tu ne parles PAS avec Mandiaye : tu parles avec ' + who.name + ', ' + who.title + ' de l\'entreprise (membre de l\'équipe, pas un client). Partout où les consignes ci-dessous disent « Mandiaye » pour la personne qui te parle, comprends « ' + who.name + ' » ; Mandiaye reste le gérant.\n' +
@@ -4172,7 +4216,7 @@ async function teamWho(env, TM) {
   const tok = await saToken(env), st = TM.staff ? await fsGet('staff/' + encodeURIComponent(TM.staff), tok).catch(() => null) : null;
   if (!st || fsVal(st.active) === false) return null;
   const role = fsVal(st.role), perms = fsVal(st.perms) || [], read = role === 'direction' && (perms.indexOf('lecture') >= 0 || perms.indexOf('patron') >= 0), agro = role === 'agro' || perms.indexOf('agro') >= 0, atelier = read && perms.indexOf('atelier') >= 0;
-  const tools = ['mes_signalements', 'message_a_mandiaye', 'retirer_en_attente', 'envoyer_facture'].concat(read ? ['chercher_client', 'compte_client', 'creances', 'ventes', 'chercher_piece', 'reparations', 'rendez_vous', 'lire_donnees', 'production'] : [], agro ? ['production', 'chercher_piece', 'noter_recolte', 'noter_depense', 'signaler_versement', 'faire_vente', 'corriger_stock', 'creer_produit'] : [], read ? ['signaler_argent_recu', 'demander_facture'] : [],
+  const tools = ['mes_signalements', 'message_a_mandiaye', 'retirer_en_attente', 'envoyer_facture'].concat(read ? ['chercher_client', 'compte_client', 'creances', 'ventes', 'chercher_piece', 'reparations', 'rendez_vous', 'lire_donnees', 'production', 'cultures'] : [], agro ? ['production', 'cultures', 'chercher_piece', 'noter_recolte', 'noter_depense', 'signaler_versement', 'faire_vente', 'corriger_stock', 'creer_produit'] : [], read ? ['signaler_argent_recu', 'demander_facture'] : [],
     /* Lecture + atelier (Ablaye, 07/12/2026) : tout l'atelier par WhatsApp, comme dans le logiciel. */
     atelier ? ['chercher_client', 'reparations', 'rendez_vous', 'chercher_piece', 'creer_client', 'modifier_client', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'prendre_rendez_vous', 'preparer_devis', 'facturer_reparation', 'bon_de_sortie'] : []);
   /* Compte de versement de la personne (comptes avec « holder ») : ses ventes agro y entrent, comme dans le logiciel. */
@@ -4180,7 +4224,7 @@ async function teamWho(env, TM) {
   /* Tous les pouvoirs par WhatsApp (demande du propriétaire, 07/12/2026 : « autoriser l'assistant à tout faire et exécuter toutes les demandes, sans explications »,
      pour El Hadji, Abdoulaye et Cheikh ; Mandiaye a déjà tout) : tous les outils de Mandiaye ; chaque action reste préparée puis faite après SON « oui ». */
   const full = TEAM_FULL.indexOf(String(TM.n || '')) >= 0;
-  const all = full ? BOSS_TOOLS.map(t => t.name).filter(x => ['retenir', 'oublier', 'refaire_tache'].indexOf(x) < 0).concat(['production', 'message_a_mandiaye', 'retirer_en_attente', 'mes_signalements', 'signaler_versement', 'signaler_argent_recu']) : [];
+  const all = full ? BOSS_TOOLS.map(t => t.name).filter(x => ['retenir', 'oublier', 'refaire_tache'].indexOf(x) < 0).concat(['production', 'cultures', 'message_a_mandiaye', 'retirer_en_attente', 'mes_signalements', 'signaler_versement', 'signaler_argent_recu']) : [];
   const T2 = tools.concat(all);
   return { email: TM.staff, tel: TM.n || '', hold, name: TM.name || fsVal(st.name) || 'collègue', title: TM.team, read: read || full, agro: agro || full, atelier: atelier || full, full, tools: T2.filter((x, i) => T2.indexOf(x) === i) };
 }
