@@ -14,6 +14,15 @@ window.SU_OWNERS = {
   "sunsgroupesarl@gmail.com": { name: "Saloum Univers Services Groupe", title: "Entreprise", hello: "Saloum Univers Services Groupe" }
 };
 
+/* Les 4 responsables (demande du propriétaire, 09/12/2026) : ils entrent librement avec leur compte Google OU leur numéro de téléphone
+   (le numéro est relié une fois à leur compte Google, js/app.js : chiefLink()), et personne ne peut leur retirer l'accès depuis la page Équipe. */
+window.SU_CHIEFS = {
+  "mandiayembow4@gmail.com": { name: "Mandiaye MBOW", phone: "779483690" },
+  "mbow72816@gmail.com": { name: "Cheikh Tidjane MBOW", phone: "777281699" },
+  "layebmw@gmail.com": { name: "Abdoulaye MBOW", phone: "775374030" },
+  "elhadjihabibou775929199@gmail.com": { name: "El Hadji MBOW", phone: "775929199" }
+};
+
 window.SU_COMPANY = {
   name: "SALOUM UNIVERS SERVICES GROUPE SARL",
   motto: "L'avenir nous inspire",

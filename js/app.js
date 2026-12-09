@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '694'; window.SU_V = APP_V;
+  var APP_V = '695'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -628,6 +628,33 @@
     var b = e.target.closest && e.target.closest('[data-paylink]'); if (!b) return;
     e.preventDefault(); sendPayLink({ amount: +b.dataset.amount, ref: b.dataset.ref, name: b.dataset.name, phone: b.dataset.phone, order: b.dataset.order, sale: b.dataset.sale, co: b.dataset.co });
   });
+  /* Les 4 responsables entrent aussi avec leur numéro (demande du propriétaire, 09/12/2026) : connecté avec Google, le responsable relie une seule fois
+     son numéro à son compte (code SMS, linkWithPhoneNumber). Ensuite « Avec mon numéro de téléphone » ouvre le même compte, avec les mêmes droits. */
+  function chiefLink() {
+    var C = (window.SU_CHIEFS || {})[S.email], u = auth.currentUser; if (!C || !u || u.phoneNumber) return;
+    try { if (+localStorage.getItem('su_link_later') > Date.now()) return; } catch (e) {}
+    var pid = phoneId(C.phone);
+    sheet('<h2>Entrer aussi avec votre numéro</h2><div class="muted">Reliez votre numéro ' + esc(C.phone.replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4')) + ' à votre compte : ensuite vous pourrez entrer avec Google ou avec ce numéro, au choix.</div>' +
+      '<button class="btn full" id="lkGo">Recevoir le code par SMS</button><div id="lkC" hidden><label class="field"><span>Code reçu par SMS</span><input class="input" id="lkK" inputmode="numeric" maxlength="6" placeholder="6 chiffres"></label><button class="btn full" id="lkOk">Relier mon numéro</button></div>' +
+      '<div class="small" id="lkE" style="color:var(--rouge)" hidden></div><div id="lkCap"></div><button class="btn ghost full" id="lkNo">Plus tard</button>', function (el, close) {
+        var cf = null, cap = null, err = function (m) { var e = el.querySelector('#lkE'); e.textContent = m || ''; e.hidden = !m; };
+        el.querySelector('#lkNo').onclick = function () { try { localStorage.setItem('su_link_later', Date.now() + 3 * 864e5); } catch (e) {} close(); };
+        el.querySelector('#lkGo').onclick = function () {
+          var b = this; b.disabled = true; err(''); el.querySelector('#lkCap').innerHTML = '<div id="lkCapIn"></div>';
+          try { cap = new firebase.auth.RecaptchaVerifier('lkCapIn', { size: 'invisible' }); } catch (e) {}
+          u.linkWithPhoneNumber(pid, cap).then(function (c) { cf = c; b.hidden = true; el.querySelector('#lkC').hidden = false; el.querySelector('#lkK').focus(); }).catch(function (e) {
+            b.disabled = false; var c = e && e.code || '';
+            err(c === 'auth/credential-already-in-use' || c === 'auth/account-exists-with-different-credential' || c === 'auth/provider-already-linked' ? 'Ce numéro est déjà relié à un autre compte : prévenez Cheikh pour qu\'il le règle.' : c === 'auth/too-many-requests' ? 'Trop d\'essais. Réessayez plus tard.' : 'Envoi impossible (' + c + ').');
+          });
+        };
+        el.querySelector('#lkOk').onclick = function () {
+          var k = el.querySelector('#lkK').value.replace(/\D/g, ''); if (k.length !== 6 || !cf) return err('Écrivez les 6 chiffres reçus par SMS.');
+          var b = this; b.disabled = true;
+          cf.confirm(k).then(function () { log('connexion', myName() + ' a relié son numéro ' + C.phone + ' : il peut entrer avec Google ou avec son numéro'); close(); toast('Numéro relié : vous pouvez entrer avec lui'); })
+            .catch(function (e) { b.disabled = false; var c = e && e.code || ''; err(c === 'auth/invalid-verification-code' ? 'Code faux. Vérifiez le SMS.' : c === 'auth/credential-already-in-use' ? 'Ce numéro est déjà relié à un autre compte : prévenez Cheikh.' : 'Impossible (' + c + ').'); });
+        };
+      });
+  }
   function startApp() {
     /* Démarrage instantané : le téléphone garde les fichiers du logiciel (voir sw.js). */
     try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {}); } catch (e) {}
@@ -636,6 +663,7 @@
     /* On rouvre le logiciel après l'avoir fermé : il repart du tableau de bord, tout en haut, menu refermé (demande du propriétaire, 05/12/2026),
        avec en haut « Travail en cours » : tout ce qui a été laissé en route, gardé 7 jours (js/garde.js). Une mise à jour ou un rechargement garde la page (son adresse reste). Le Retour garde toujours la hauteur (restorePos). */
     if (!location.hash) location.hash = '#/accueil';
+    setTimeout(chiefLink, 4000);
     try { localStorage.removeItem('su_last'); localStorage.removeItem('su_grp'); } catch (e) {}
     window.onhashchange = route;
     window.addEventListener('online', banner); window.addEventListener('offline', banner); document.addEventListener('visibilitychange', function () { if (!document.hidden) banner(); }); setTimeout(banner, 1500);
@@ -1504,7 +1532,7 @@
       '<label class="choice"><input type="checkbox" id="mWa"' + (s.waReply ? ' checked' : '') + '><span><b style="font-size:14px">Contact avec les clients</b><br><span class="small muted">Sans cette case : numéros des clients masqués, pas de bouton WhatsApp ni Appeler, pas de Messages WhatsApp ; les messages au client partent du numéro de l\'entreprise. Avec : elle voit les numéros, appelle, écrit et lit les Messages WhatsApp au nom de l\'entreprise</span></span></label>' +
       '<button class="btn full" id="mSave">Enregistrer</button>' +
       (s.status !== 'actif' ? '<button class="btn ghost full" id="mShare">Renvoyer le lien d\'invitation</button>' : '') +
-      '<button class="btn danger full" id="mDel">' + (s.status === 'actif' ? 'Retirer l\'accès' : 'Annuler l\'invitation') + '</button>' +
+      ((window.SU_CHIEFS || {})[s.email] ? '<div class="note small">Responsable : son accès est protégé, personne ne peut le retirer.</div>' : '<button class="btn danger full" id="mDel">' + (s.status === 'actif' ? 'Retirer l\'accès' : 'Annuler l\'invitation') + '</button>') +
       '<button class="btn ghost full" id="mNo">Fermer</button>',
       function (el, close) {
         el.querySelector('#mNo').onclick = close;
@@ -1524,9 +1552,10 @@
             close(); toast('Modifications enregistrées');
           }).catch(function (e) { toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
-        el.querySelector('#mDel').onclick = function () {
+        if (el.querySelector('#mDel')) el.querySelector('#mDel').onclick = function () {
           var b = this;
           if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Confirmer : couper l\'accès de ' + (s.name || s.email); return; }
+          if ((window.SU_CHIEFS || {})[s.email]) return toast('Accès protégé : c\'est l\'un des 4 responsables.');
           b.disabled = true;
           db.collection('staff').doc(s.email).delete().then(function () {
             log('equipe', myName() + (s.status === 'actif' ? ' a retiré l\'accès de ' : ' a annulé l\'invitation de ') + (s.name || s.email), { email: s.email });
