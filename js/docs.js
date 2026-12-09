@@ -385,7 +385,7 @@
       var d = s.oldAt ? new Date(s.oldAt) : (a.toDate(s.at) || new Date());
       /* Facture au nom de la société choisie au comptoir ; Saloum Univers Services Groupe : montant hors TVA, TVA, total TVA comprise. */
       var CO = s.company && window.SU_COS ? window.SU_COS()[s.company] : null, sub = s.sub || {};
-      return invoice({ company: CO || undefined, tva: sub.tva ? { rate: sub.rate, amount: sub.tva, ht: sub.ht } : null, no: s.no, date: d, client: { name: (s.client && s.client.name) || '', phone: (s.client && s.client.phone) || '', address: (s.client && s.client.address) || '', email: (s.client && s.client.email) || '' }, vehicle: s.vehicle || undefined, info: [s.client && s.client.vehicle ? s.client.vehicle : ''],
+      return invoice({ company: CO || undefined, tva: sub.tva ? { rate: sub.rate, amount: sub.tva, ht: sub.ht } : null, no: s.no, date: d, client: { name: (s.client && s.client.name) || '', phone: (s.client && s.client.phone) || '', address: (s.client && s.client.address) || '', email: (s.client && s.client.email) || '' }, vehicle: s.vehicle || undefined, info: [s.client && s.client.vehicle ? s.client.vehicle : '', s.driver ? 'Chauffeur : ' + s.driver : ''],
         sections: order.filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), fee: 0,
         total: s.total, paid: Math.min(paid, s.total), mode: s.split && s.split.length ? s.split.map(function (l) { return (l.d ? 'échange (' + l.d + ')' : (PAYL[l.m] || l.m)) + ' ' + a.fmt(l.a) + ' F'; }).join(' + ') : s.pay === 'credit' ? '' : PAYL[s.pay] || '', left: Math.max(0, s.total - paid), previous: previous });
     });

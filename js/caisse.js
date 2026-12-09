@@ -384,7 +384,7 @@
           var sig = cart.map(function (x) { return (x.pid || x.name) + ':' + x.qty; }).sort().join('|');
           if (a.dupGate(this, function () { var d0 = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()); return a.db.collection('sales').where('day', '==', d0).get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(), at = a.toDate(x.at); if (x.status === 'annulee' || Math.round(+x.total || 0) !== Math.round(t) || !at || Date.now() - at.getTime() > 30 * 6e4) return; if ((x.items || []).map(function (i) { return (i.pid || i.name) + ':' + i.qty; }).sort().join('|') === sig) l.push('Vente ' + (x.no || '') + ' · ' + a.fmt(x.total) + ' F à ' + at.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }) + ((x.client || {}).name ? ' · ' + x.client.name : '')); }); return l; }); }, 'Cette vente')) return;
           var btn = this; btn.disabled = true; btn.textContent = 'Enregistrement…';
-          PK.save().then(function () { return saveSale({ co: K, pay: m, split: split, received: m === 'especes' ? rec : (m === 'credit' ? 0 : t), change: m === 'especes' ? rec - t : 0, vehicle: g.vehicle, client: cl && (cl.name || cl.phone) ? { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25), lastName: cl.lastName, firstName: cl.firstName, email: cl.email, address: cl.address } : null }); })
+          PK.save().then(function () { return saveSale({ co: K, pay: m, split: split, received: m === 'especes' ? rec : (m === 'credit' ? 0 : t), change: m === 'especes' ? rec - t : 0, vehicle: g.vehicle, driver: g.driver, client: cl && (cl.name || cl.phone) ? { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25), lastName: cl.lastName, firstName: cl.firstName, email: cl.email, address: cl.address } : null }); })
             .then(function (sale) { close(); cart = []; drawCart(); if (fromQuote && fromQuote.id) { A().db.collection('quotes').doc(fromQuote.id).update({ status: 'vendu', saleNo: sale.no || '', saleId: sale.id || '', updatedAt: Date.now(), updatedBy: A().S.email }).catch(function () {}); } fromQuote = null; var AF = window.SU_ASKFOR; if (AF && window.SU_ECH) { window.SU_ECH.invoiceDone(AF, sale); window.SU_ASKFOR = null; paySheet.afSet = 0; } doneSheet(sale); })
             .catch(function (e) { btn.disabled = false; btn.textContent = 'Valider la vente'; fail(e && e.message === 'NEG' ? 'Stock insuffisant pour ' + (e.item || 'un article') + '. Corrigez le panier.' : 'Vente refusée (' + (e.code || e.message || 'erreur') + ').'); });
         };
@@ -397,11 +397,15 @@
     return ref.set(o).catch(function () {});
   }
   window.SU_SAVECLIENT = saveClient;
-  function saveSale(pay) {
+  /* Si la base refusait le chauffeur (règle), la vente passe quand même sans lui : on ne bloque jamais le comptoir. */
+  function saveSale(pay) { return saveSale0(pay).catch(function (e) { if (pay && pay.driver && /permission/i.test(String(e && (e.code || e.message)))) { var p2 = Object.assign({}, pay); delete p2.driver; return saveSale0(p2); } throw e; }); }
+  function saveSale0(pay) {
     var a = A(), db = a.db, where = site(), items = cart.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref, unit: x.unit, qty: x.qty, price: x.price, cat: x.cat || '', kind: x.kind || (x.unit === 'service' ? 'mo' : x.cat === 'bmw' ? 'piece' : 'produit'), warranty: x.warranty || '' }; });
     var K = pay.co || coInfo('SA', ''), base = { items: items, total: K.ttc, company: K.co, pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) }; base.act = SU_ACT_OF(items); if (K.rate) base.sub = { ht: K.ht, tva: K.tva, rate: K.rate }; /* Chaque vente porte son compte : celui de la société qui facture (MAP pour l'agro). */ base.acct = window.SU_ACCT && window.SU_ACCT.co ? window.SU_ACCT.co(K.co, base.act) : (window.SU_ACCT ? window.SU_ACCT.auto(base.act) : (base.act === 'agro' ? 'acc-map' : 'acc-sauto'));
     if (pay.vehicle && base.act !== 'agro') base.vehicle = { plate: pay.vehicle.plate, brand: pay.vehicle.brand || '', model: pay.vehicle.model || '', vin: pay.vehicle.vin || '', fuel: pay.vehicle.fuel || '' };
     if (pay.client) { base.client = pay.client; var ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(pay.client.phone) : ''; if (ck.length >= 11) base.clientKey = ck; }
+    /* Chauffeur (comme avant décembre 2026 : champ « driver » des ventes), écrit sur la facture. */
+    if (pay.driver && (pay.driver.name || pay.driver.phone)) base.driver = [pay.driver.name, pay.driver.phone].filter(Boolean).join(' · ').slice(0, 90);
     if (pay.pay === 'credit') { base.due = base.total; base.paid = 0; }
     if (pay.split && pay.split.length) base.split = pay.split; /* plusieurs moyens : écrits sur la vente pour la facture et le ticket */
     /* Numéros : Saloum Univers Services Groupe a sa propre suite (FAC…), commune avec l'atelier ; Saloum Auto garde V… */

@@ -37,14 +37,16 @@
     var vmode = opts.vehicle || 'optional';
     var inp = function (id, label, extra) { return '<label class="field"><span>' + label + '</span><input class="input" data-k="' + id + '"' + (extra || '') + '></label>'; };
     root.innerHTML = '<div class="pk">' +
-      '<div class="pk-s"><label class="search">' + a.I.search + '<input class="pk-q" type="search" autocomplete="off" placeholder="Chercher le client : nom ou téléphone"></label>' + (a.sortBar ? a.sortBar('clients') : '') + '<div class="card list pk-r"><div class="empty">Chargement…</div></div></div>' +
+      '<div class="pk-s"><label class="search">' + a.I.search + '<input class="pk-q" type="search" autocomplete="off" placeholder="Chercher le client : nom, téléphone ou matricule"></label>' + (a.sortBar ? a.sortBar('clients') : '') + '<div class="card list pk-r"><div class="empty">Chargement…</div></div></div>' +
       '<div class="note pk-sel" hidden></div>' +
       '<div class="pk-cf" hidden><div class="grid2f">' + inp('lastName', 'Nom *', ' maxlength="60" style="text-transform:uppercase"') + inp('firstName', 'Prénom', ' maxlength="40"') + '</div>' +
       '<div class="grid2f">' + inp('phone', opts.phone ? 'Téléphone *' : 'Téléphone', ' type="tel" inputmode="tel" maxlength="25" placeholder="77 000 00 00"') + inp('email', 'E-mail', ' type="email" maxlength="80"') + '</div>' + inp('address', 'Adresse', ' maxlength="120"') + '</div>' +
       (vmode === 'none' ? '' : '<div class="pk-v" hidden><div class="field pk-vlw"><span>Véhicule' + (vmode === 'required' ? ' *' : ' (facultatif)') + '</span><div class="card list vh-list pk-vl"></div></div><div class="pk-vsum" hidden></div>' +
         '<div class="pk-vf" hidden><div class="row" style="gap:8px;align-items:center;margin:4px 0 8px"><button type="button" class="btn ghost sm pk-cg">Photo de la carte grise</button><span class="small muted pk-cgi">Remplit tout seul.</span></div><div class="grid2f">' + inp('plate', 'Matricule' + (vmode === 'required' ? ' *' : ''), ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + inp('brand', 'Marque', ' maxlength="30" placeholder="BMW"') + '</div>' +
         '<div class="grid2f">' + inp('model', 'Modèle', ' maxlength="60" placeholder="X5"') + '<label class="field"><span>Carburant</span><select class="input" data-k="fuel">' + FUELS.map(function (f) { return '<option value="' + f + '">' + (f || 'Non précisé') + '</option>'; }).join('') + '</select></label></div>' +
-        inp('vin', 'N° de châssis (VIN)', ' maxlength="17" style="text-transform:uppercase"') + '</div></div>') + '</div>';
+        inp('vin', 'N° de châssis (VIN)', ' maxlength="17" style="text-transform:uppercase"') + '</div>' +
+        /* Chauffeur (demande de Mandiaye, 09/12/2026 : « la partie chauffeur n'est plus disponible sur la vente ») : facultatif, repris de la fiche du véhicule. */
+        '<div class="pk-dr"><div class="small muted" style="margin:6px 0 2px">Chauffeur (facultatif : s\'il vient à la place du propriétaire)</div><div class="grid2f">' + inp('drName', 'Nom du chauffeur', ' maxlength="60"') + inp('drPhone', 'Téléphone du chauffeur', ' type="tel" inputmode="tel" maxlength="25" placeholder="77 000 00 00"') + '</div></div></div>') + '</div>';
     var $ = function (s) { return root.querySelector(s); }, F = function (k) { return root.querySelector('[data-k="' + k + '"]'); };
     var setF = function (o) { Object.keys(o).forEach(function (k) { var e = F(k); if (e && o[k] != null) e.value = o[k]; }); };
     var vehsOf = function (key, name) { return vehiclesOf(key, name); };
@@ -72,6 +74,7 @@
         if (k === 'new') { st.vehNew = true; $('.pk-vf').hidden = false; $('.pk-vsum').hidden = true; setF({ plate: '', brand: '', model: '', vin: '', fuel: '' }); F('plate').focus(); }
         else {
           var x = L[+k]; st.veh = x; setF({ plate: x.plate || x.id, brand: x.brand || '', model: x.model || '', vin: x.vin || '', fuel: x.fuel || '' });
+          if (F('drName') && !F('drName').value && !F('drPhone').value) setF({ drName: x.driverName || '', drPhone: x.driverPhone || '' });
           $('.pk-vf').hidden = true; /* la liste reste visible : on peut toujours choisir « Nouveau véhicule » */
           var sm = $('.pk-vsum'); sm.hidden = false;
           sm.innerHTML = '<button type="button" class="btn sm ghost pk-vmod">✏️ Modifier les informations de ce véhicule</button>';
@@ -114,9 +117,13 @@
       if (!CACHE.c) { box.innerHTML = '<div class="empty">Recherche…</div>'; return load().then(draw); }
       /* Sans recherche : les clients rangés selon « Trier » (A → Z, plus récents, plus utilisés). */
       var empty = qn.length < 2 && qd.length < 3;
+      /* Chercher par le matricule ou le modèle de la voiture (demande de Mandiaye, 09/12/2026 : « DK 7190 ») : la voiture mène à son propriétaire. */
+      var qp = plateN(q), byCar = {};
+      if (!empty && qp.length >= 3) (CACHE.v || []).forEach(function (v) { if (v.off || !v.clientKey) return; var pl = plateN(v.plate || v.id), md = plateN([v.brand, v.model].join(' ')); if ((/\d/.test(qp) && pl.indexOf(qp) >= 0) || (qp.length >= 3 && !/^\d+$/.test(qp) && md.indexOf(qp) >= 0)) byCar[v.clientKey] = v.plate || v.id; });
+      var carHit = function (c) { if (byCar[c.id]) return byCar[c.id]; if (qp.length >= 4 && /\d/.test(qp) && /[A-Z]/.test(qp)) { var t = plateN(nameOf(c) + ' ' + (c.oldName || '')); if (t.indexOf(qp) >= 0) return q.toUpperCase(); } return ''; };
       var seen = {}, hit = CACHE.c.filter(function (c) {
         var n = norm(nameOf(c)), ph = String(c.phone || c.id).replace(/\D/g, '');
-        var ok = empty ? !!n : (qn.length >= 2 && n.indexOf(qn) >= 0) || (qd.length >= 3 && ph.indexOf(qd) >= 0);
+        var ok = empty ? !!n : (qn.length >= 2 && n.indexOf(qn) >= 0) || (qd.length >= 3 && ph.indexOf(qd) >= 0) || !!carHit(c);
         var k = c.id + '|' + n; if (!ok || seen[k]) return false; seen[k] = 1; return true;
       });
       if (a.sortList) hit = a.sortList('clients', hit, nameOf, function (c) { return c.lastSale || c.updatedAt || c.createdAt; }, function (c) { return c.id; });
@@ -126,9 +133,12 @@
       var nw = '<button type="button" class="item tv-row pk-new"><div class="grow"><b>➕ Nouveau client</b><div class="small muted">' + (empty ? 'Un client qui n\'est pas encore dans le logiciel' : hit.length ? 'Ce n\'est aucun de ceux-là' : 'Aucun client trouvé pour « ' + esc(q) + ' »') + '</div></div></button>';
       box.innerHTML = nw + hit.map(function (c, i) {
         var nv = vehsOf(/^221\d{9}$/.test(c.id) ? c.id : keyOf(c.phone), nameOf(c)).length;
-        return '<button type="button" class="item tv-row" data-i="' + i + '"><div class="grow"><b>' + esc(nameOf(c)) + '</b><div class="small muted">' + esc([c.phone, nv ? nv + ' véhicule' + (nv > 1 ? 's' : '') : ''].filter(Boolean).join(' · ')) + '</div></div><span class="badge">Choisir</span></button>';
+        var ch = empty ? '' : carHit(c);
+        return '<button type="button" class="item tv-row" data-i="' + i + '"><div class="grow"><b>' + esc(nameOf(c)) + '</b><div class="small muted">' + (ch ? '<span class="plate">' + esc(ch) + '</span> ' : '') + esc([c.phone, nv ? nv + ' véhicule' + (nv > 1 ? 's' : '') : ''].filter(Boolean).join(' · ')) + '</div></div><span class="badge">Choisir</span></button>';
       }).join('');
-      box.querySelectorAll('[data-i]').forEach(function (b) { b.onclick = function () { choose(hit[+b.dataset.i]); }; });
+      box.querySelectorAll('[data-i]').forEach(function (b) { b.onclick = function () { var c = hit[+b.dataset.i], ch = empty ? '' : carHit(c); choose(c);
+        /* Trouvé par sa voiture : la voiture est choisie aussi. */
+        if (ch) { var p0 = plateN(ch); [].some.call(root.querySelectorAll('.vh-row[data-vh]'), function (r) { var pl = r.querySelector('.plate'); if (pl && plateN(pl.textContent) === p0) { r.click(); return true; } }); } }; });
       box.querySelector('.pk-new').onclick = function () { fresh(q); };
     };
     $('.pk-q').oninput = draw;
@@ -150,7 +160,8 @@
       var ln = v('lastName').toUpperCase(), fn = v('firstName'), name = st.client && !st.isNew ? nameOf(st.client) : [ln, fn].filter(Boolean).join(' ');
       var picked = !!st.client || st.isNew, veh = null;
       if ($('.pk-vf') && (st.veh || !$('.pk-vf').hidden) && v('plate')) veh = { plate: v('plate').toUpperCase(), brand: v('brand'), model: v('model'), vin: v('vin').toUpperCase().replace(/[^A-Z0-9]/g, ''), fuel: v('fuel'), isNew: st.vehNew };
-      return { picked: picked, isNew: st.isNew, client: picked ? { name: name, lastName: ln, firstName: fn, phone: v('phone'), email: v('email'), address: v('address'), key: keyOf(v('phone')) } : null, vehicle: veh };
+      var dn = v('drName'), dp = v('drPhone'), driver = dn || dp ? { name: dn.toUpperCase().slice(0, 60), phone: dp.slice(0, 25) } : null;
+      return { driver: driver, picked: picked, isNew: st.isNew, client: picked ? { name: name, lastName: ln, firstName: fn, phone: v('phone'), email: v('email'), address: v('address'), key: keyOf(v('phone')) } : null, vehicle: veh };
     }
     /* Vérifie et enregistre les nouvelles informations (client, véhicule) avant l'enregistrement principal. */
     function check(need) {
@@ -168,7 +179,7 @@
       var g = get(), db = a.db, jobs = [], clean = function (o) { Object.keys(o).forEach(function (k) { if (o[k] === '' || o[k] == null) delete o[k]; }); return o; };
       if (!g.client) return Promise.resolve(g);
       if (g.client.key.length >= 11 && window.SU_SAVECLIENT) jobs.push(Promise.resolve(window.SU_SAVECLIENT(db, g.client.key, clean({ name: g.client.name, lastName: g.client.lastName, firstName: g.client.firstName, address: g.client.address, email: g.client.email, phone: g.client.phone }))).catch(function () {}));
-      if (g.vehicle) jobs.push(db.collection('vehicles').doc(plateN(g.vehicle.plate)).set(Object.assign(isOff(g.vehicle.plate) ? { off: false, onAt: Date.now() } : {}, clean({ plate: g.vehicle.plate, brand: g.vehicle.brand, model: g.vehicle.model, vin: g.vehicle.vin, fuel: g.vehicle.fuel, clientName: g.client.name, lastName: g.client.lastName, firstName: g.client.firstName, phone: g.client.phone, clientKey: g.client.key, updatedAt: Date.now() })), { merge: true }).catch(function () {}));
+      if (g.vehicle) jobs.push(db.collection('vehicles').doc(plateN(g.vehicle.plate)).set(Object.assign(isOff(g.vehicle.plate) ? { off: false, onAt: Date.now() } : {}, clean({ plate: g.vehicle.plate, brand: g.vehicle.brand, model: g.vehicle.model, vin: g.vehicle.vin, fuel: g.vehicle.fuel, clientName: g.client.name, lastName: g.client.lastName, firstName: g.client.firstName, phone: g.client.phone, clientKey: g.client.key, driverName: g.driver ? g.driver.name : '', driverPhone: g.driver ? g.driver.phone : '', updatedAt: Date.now() })), { merge: true }).catch(function () {}));
       CACHE.t = 0;
       return Promise.all(jobs).then(function () { return g; });
     }
