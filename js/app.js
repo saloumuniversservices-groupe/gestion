@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '696'; window.SU_V = APP_V;
+  var APP_V = '697'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -382,6 +382,7 @@
       var d = snap.exists ? snap.data() : null;
       /* Fiche absente ou retirée dans la copie gardée sur l'appareil : on attend la réponse du serveur avant de fermer (le 09/12/2026, El Hadji restait refusé après la remise de son accès). */
       if ((!d || d.active !== true) && snap.metadata && snap.metadata.fromCache) return;
+      var dj = JSON.stringify(d || null); if (!first && dj === S.staffJ) return; S.staffJ = dj; /* seul l'état « serveur / appareil » a changé : rien à refaire */
       if (!d || d.active !== true) {
         return signOut(first ? 'L\'adresse ' + esc(S.email) + ' n\'a pas été invitée, ou son accès a été retiré.' : 'Votre accès a été retiré par le gérant.');
       }
