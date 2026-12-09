@@ -1009,6 +1009,7 @@ async function waRoutes(req, env, url, origin) {
     if (!(await waStaff(who.email, tok))) return out({ error: 'refusé' }, 403, origin);
     const b = await req.json().catch(() => ({}));
     if (b.mode === 'fiche') { const n = String(b.nom || '').trim().slice(0, 60); if (n.length < 2) return out({ error: 'nom manquant' }, 400, origin); const F = await cultFiche(env, n, String(b.type || '').slice(0, 30)); return out({ ok: !!F, r: F || null }, 200, origin); }
+    if (b.mode === 'plan') { const P = await cultPlan(env, b.c || {}); return out({ ok: !!P, r: P || null }, 200, origin); }
     if (b.mode === 'conseil') { const q = String(b.q || '').trim().slice(0, 600); if (q.length < 2) return out({ error: 'question manquante' }, 400, origin); const R = await cultConseil(env, b.c || {}, q); return out({ ok: !!R, r: R || '' }, 200, origin); }
     return out({ error: 'mode inconnu' }, 400, origin);
   }
@@ -3955,11 +3956,38 @@ const AGRO_NOTE = 'Tu es l\'agronome de Saloum Agro (Saloum Univers Services Gro
 async function cultConseil(env, c, q) {
   const t = (k, n) => String((c && c[k]) || '').slice(0, n || 200);
   const ctx = 'Culture : ' + [t('cropL', 60), t('variety', 60)].filter(Boolean).join(' · ') + '\nChamp : ' + [t('champName', 80), t('place', 60), c && c.ha ? c.ha + ' ha' : '', t('water', 40), t('soil', 60)].filter(Boolean).join(' · ') +
-    '\nSurface de la culture : ' + (c && +c.area ? +c.area + ' m²' : 'non écrite') + (c && +c.units ? ' · ' + +c.units + ' planches ou arbres' : '') + '\nSemis : ' + t('sow', 10) + (t('rep', 10) ? ' · repiquage : ' + t('rep', 10) : '') + ' · aujourd\'hui : ' + new Date().toISOString().slice(0, 10) +
+    '\nSurface de la culture (au champ) : ' + (c && +c.area ? +c.area + ' m²' : 'non écrite') + (c && +c.pepArea ? ' · surface de la pépinière : ' + +c.pepArea + ' m²' : '') + (t('seed', 60) ? ' · semence : ' + t('seed', 60) : '') + (c && +c.units ? ' · ' + +c.units + ' planches ou arbres' : '') + '\nSemis : ' + t('sow', 10) + (t('rep', 10) ? ' · repiquage : ' + t('rep', 10) : '') + ' · aujourd\'hui : ' + new Date().toISOString().slice(0, 10) +
     '\nÉtapes déjà faites : ' + t('faites', 600) + '\nTravaux notés : ' + t('travaux', 900);
   const body = { model: AI_MODEL, max_tokens: 2500, system: AGRO_NOTE + ' Réponds directement à la question, en 4 à 12 lignes courtes (des tirets permis), avec les quantités calculées pour cette culture. Pas de titre, pas de salutation.', messages: [{ role: 'user', content: ctx + '\n\nQuestion : ' + q }],
     tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4 }], output_config: { effort: AI_EFFORT } };
   try { const r = await aiPost(env, body, 120000); await aiSpend(env, AI_MODEL, r.j && r.j.usage); if (!r.ok) return null; return ((r.j && r.j.content) || []).filter(x => x.type === 'text').map(x => x.text).join('').replace(/<\/?cite[^>]*>/g, '').trim() || null; } catch (e) { return null; }
+}
+/* Le plan de l'agronome pour UNE culture (demande du propriétaire, 09/12/2026 : « combien de pieds, l'espacement, chaque étape et ce que nous devons faire ») : rien n'est écrit ici. */
+async function cultPlan(env, c) {
+  const tool = { name: 'plan', description: 'Le plan de culture calculé pour cette surface.', input_schema: { type: 'object', properties: {
+    pieds: { type: 'number', description: 'nombre de pieds (plants) attendus sur la surface de la culture, calculé avec l\'espacement' },
+    pieds_detail: { type: 'string', description: 'le calcul en une phrase simple (surface ÷ espace d\'un pied, moins les allées)' },
+    espacement: { type: 'string', description: 'entre les lignes et sur la ligne (en cm), largeur des planches et des allées' },
+    pepiniere: { type: 'string', description: 'pour une culture avec pépinière : surface de pépinière conseillée ou vérification de celle donnée, quantité de graines, nombre de plants produits' },
+    pepiniere_jours: { type: 'number', description: 'jours de pépinière avant le repiquage (si pépinière)' },
+    semence: { type: 'string', description: 'quantité de semence nécessaire pour cette surface, et si celle notée suffit' },
+    intrants: { type: 'array', items: { type: 'object', properties: { nom: { type: 'string' }, quantite: { type: 'string', description: 'quantité totale pour cette surface (kg, sacs de 50 kg, litres)' }, quand: { type: 'string' } }, required: ['nom', 'quantite'] } },
+    recolte: { type: 'string', description: 'récolte attendue (kg ou tonnes) pour cette surface, et quand' },
+    conseil: { type: 'string', description: 'les 2 ou 3 points les plus importants pour réussir' },
+    etapes: { type: 'array', description: 'toutes les étapes, de la préparation à la conservation', items: { type: 'object', properties: {
+      jour: { type: 'number', description: 'jours après le semis (depuis s) ou après le repiquage/plantation (depuis r) ; négatif pour une préparation avant' },
+      depuis: { type: 'string', enum: ['s', 'r'] }, titre: { type: 'string', description: 'le travail en quelques mots' },
+      detail: { type: 'string', description: 'ce qu\'il faut faire exactement, avec le produit et la dose calculée pour cette surface, et comment' }, sur: { type: 'boolean' } }, required: ['jour', 'depuis', 'titre', 'detail', 'sur'] } } }, required: ['pieds', 'espacement', 'etapes'] } };
+  const t = (k, n) => String((c && c[k]) || '').slice(0, n || 200);
+  const ctx = 'Culture : ' + [t('cropL', 60), t('variety', 60)].filter(Boolean).join(' · ') + ' (mode : ' + (t('mode', 10) === 'pep' ? 'pépinière puis repiquage' : t('mode', 10) === 'dir' ? 'semis direct' : 'plantation') + ')' +
+    '\nChamp : ' + [t('champName', 80), t('place', 60), c && c.ha ? c.ha + ' ha' : '', t('water', 40), t('soil', 60)].filter(Boolean).join(' · ') +
+    '\nSurface de la culture (au champ) : ' + (c && +c.area ? +c.area + ' m²' : 'non écrite') + (c && +c.pepArea ? '\nSurface de la pépinière : ' + +c.pepArea + ' m²' : '') + (c && +c.units ? '\nPlanches ou arbres : ' + +c.units : '') + (t('seed', 60) ? '\nSemence notée : ' + t('seed', 60) : '') +
+    '\nSemis : ' + t('sow', 10) + (t('rep', 10) ? ' · repiquage fait le ' + t('rep', 10) : '') + ' · aujourd\'hui : ' + new Date().toISOString().slice(0, 10);
+  const body = { model: AI_MODEL, max_tokens: 6000, system: AGRO_NOTE + ' Prépare le plan complet de cette culture comme un vrai agronome : nombre exact de pieds pour la surface donnée (avec l\'espacement conseillé pour cette variété au Sénégal), la pépinière, la semence, tous les intrants avec les quantités totales pour cette surface, et chaque étape datée avec ce qu\'il faut faire exactement (préparation du sol, engrais de fond, semis, arrosage, désherbage, urée fractionnée, traitements, arrêt de l\'arrosage, récolte, séchage, tri par qualité, conservation). Cherche sur Internet pour vérifier. À la fin, appelle une seule fois l\'outil « plan » et n\'écris rien d\'autre.',
+    messages: [{ role: 'user', content: ctx }], tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4 }, tool], output_config: { effort: AI_EFFORT } };
+  const pick = j => { const u = ((j && j.content) || []).find(x => x.type === 'tool_use' && x.name === 'plan'); return u && u.input && Array.isArray(u.input.etapes) ? u.input : null; };
+  try { const r = await aiPost(env, body, 170000); await aiSpend(env, AI_MODEL, r.j && r.j.usage); const P = r.ok ? pick(r.j) : null; if (P) return P; } catch (e) {}
+  try { const r = await aiCall(env, { max_tokens: 5000, system: body.system.replace('Cherche sur Internet pour vérifier. ', ''), messages: body.messages, tools: [tool], tool_choice: { type: 'tool', name: 'plan' } }, { force: 'plan' }); return pick(r && r.j); } catch (e) { return null; }
 }
 async function cultFiche(env, nom, type) {
   const tool = { name: 'fiche', description: 'Fiche technique de la culture.', input_schema: { type: 'object', properties: {
@@ -3981,7 +4009,7 @@ async function cultTick(env) {
   const K = await aiConv(env, '_cultures'); if (K.day === day) return; K.day = day; await aiSave(env, '_cultures', K);
   const tok = await saToken(env), L = (await fsQuery(tok, 'cultures', ['kind', 'status', 'cropL', 'variety', 'champName', 'plan', 'done']).catch(() => [])).filter(c => c.kind === 'culture' && c.status !== 'fin');
   const dd = d => Math.round((Date.parse(d + 'T12:00:00Z') - Date.parse(day + 'T12:00:00Z')) / 864e5), lines = [];
-  L.forEach(c => (c.plan || []).forEach(p => { if ((c.done || {})[p.k]) return; const n = dd(p.d); if (n < -7 || n > 3) return; lines.push({ n, t: (n < 0 ? '⚠️ en retard de ' + (-n) + ' j' : n === 0 ? '👉 aujourd\'hui' : 'dans ' + n + ' j') + ' : ' + p.t + ' (' + [c.cropL, c.variety, c.champName].filter(Boolean).join(', ') + ')' }); }));
+  L.forEach(c => (c.plan || []).forEach(p => { if ((c.done || {})[p.k]) return; const n = dd(p.d); if (n < -7 || n > 3) return; lines.push({ n, t: (n < 0 ? '⚠️ en retard de ' + (-n) + ' j' : n === 0 ? '👉 aujourd\'hui' : 'dans ' + n + ' j') + ' : ' + p.t + ' (' + [c.cropL, c.variety, c.champName].filter(Boolean).join(', ') + ')' + (p.x ? '\n   ➜ ' + String(p.x).slice(0, 300) : '') }); }));
   if (!lines.length) return; lines.sort((x, y) => x.n - y.n);
   const txt = '🌱 Suivi des cultures, ce matin :\n' + lines.slice(0, 15).map(x => '• ' + x.t).join('\n') + '\nQuand c\'est fait, touchez « Fait » dans Produits › Suivi des cultures. Bon travail, qu\'Allah bénisse les récoltes.';
   try { const pid = String(waConf(await fsGet('settings/options', tok)).phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); if (pid) for (const to of CULT_TO) await aiSend(env, pid, to, txt).catch(() => {}); } catch (e) {}
@@ -4124,10 +4152,10 @@ const TEAM_RUN = {
     return { ok: true, suite: 'le message part à Mandiaye tout seul, juste après ta réponse (pas besoin de « oui »). Dis-lui simplement, en une phrase naturelle et chaleureuse, que c\'est transmis à Mandiaye. Ne recopie pas le message.' };
   },
   cultures: async (env, a) => {
-    const L = await fsQuery(await saToken(env), 'cultures', ['kind', 'status', 'name', 'place', 'ha', 'water', 'soil', 'cropL', 'variety', 'champName', 'area', 'units', 'sow', 'rep', 'plan', 'done', 'works', 'harvests']).catch(() => []), day = new Date().toISOString().slice(0, 10);
+    const L = await fsQuery(await saToken(env), 'cultures', ['kind', 'status', 'name', 'place', 'ha', 'water', 'soil', 'cropL', 'variety', 'champName', 'area', 'pepArea', 'units', 'sow', 'rep', 'plan', 'done', 'works', 'harvests', 'ai']).catch(() => []), day = new Date().toISOString().slice(0, 10);
     return { aujourdhui: day, champs: L.filter(x => x.kind === 'champ').map(x => ({ nom: x.name, lieu: x.place || '', hectares: x.ha || '', eau: x.water || '', sol: x.soil || '' })),
       cultures: L.filter(x => x.kind === 'culture' && (a.terminees || x.status !== 'fin')).map(x => ({ culture: x.cropL, variete: x.variety || '', champ: x.champName || '', surface_m2: x.area || '', planches: x.units || '', semis: x.sow || '', repiquage: x.rep || '', terminee: x.status === 'fin',
-        etapes: (x.plan || []).map(p => ({ jour: p.d, travail: p.t, fait: !!(x.done || {})[p.k] })), travaux: (x.works || []).map(w => [w.d, w.t, w.x, w.cost ? w.cost + ' F' : ''].filter(Boolean).join(' · ')), recoltes: (x.harvests || []).map(h => h.d + ' : ' + h.q + (h.qual ? ' (' + h.qual + ')' : '')) })) };
+        surface_pepiniere_m2: x.pepArea || '', calcul_agronome: x.ai ? { pieds: x.ai.pieds, espacement: x.ai.esp, semence: x.ai.semence, intrants: x.ai.intrants, recolte: x.ai.recolte } : null, etapes: (x.plan || []).map(p => ({ jour: p.d, travail: p.t, quoi_faire: p.x || '', fait: !!(x.done || {})[p.k] })), travaux: (x.works || []).map(w => [w.d, w.t, w.x, w.cost ? w.cost + ' F' : ''].filter(Boolean).join(' · ')), recoltes: (x.harvests || []).map(h => h.d + ' : ' + h.q + (h.qual ? ' (' + h.qual + ')' : '')) })) };
   },
   production: async (env, a) => {
     const tok = await saToken(env), jour = bossDay(a.jour);
