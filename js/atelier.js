@@ -215,7 +215,12 @@
   function viewJobs() {
     var a = A(), esc = a.esc;
     a.shell('atelier', '<div class="stack"><div class="head"><div><h1>Mes voitures</h1><div class="muted">Les voitures qu\'on vous a confiées. Touchez une voiture pour envoyer les photos des pièces au bureau.</div></div></div><div class="card list" id="jL"><div class="empty">Chargement…</div></div></div>');
-    a.sub(a.db.collection('jobs').where('assignee', '==', a.S.email).onSnapshot(function (q) {
+    var JA = {}, JB = {}, jdraw;
+    /* Voitures où il est le premier intervenant (assignee) ou l'un des intervenants (assignEmails). */
+    a.sub(a.db.collection('jobs').where('assignEmails', 'array-contains', a.S.email).onSnapshot(function (q) { JB = {}; q.forEach(function (d) { JB[d.id] = d; }); if (jdraw) jdraw(); }, function () {}));
+    a.sub(a.db.collection('jobs').where('assignee', '==', a.S.email).onSnapshot(jdraw = function (q0) {
+      if (q0 && q0.forEach) { JA = {}; q0.forEach(function (d) { JA[d.id] = d; }); }
+      var q = []; Object.keys(JA).forEach(function (k) { q.push(JA[k]); }); Object.keys(JB).forEach(function (k) { if (!JA[k]) q.push(JB[k]); });
       var l = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; if (ACTIVE.indexOf(x.status) >= 0) l.push(x); }); l.sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); });
       document.getElementById('jL').innerHTML = l.length ? l.map(function (r) { return '<a class="item" href="#/atelier/' + esc(r.id) + '"><span class="plate">' + esc(r.plate || '—') + '</span><div class="grow"><b>' + esc([r.brand, r.model].filter(Boolean).join(' ') || 'Véhicule') + '</b><div class="small muted ellipsis">' + esc(r.complaint || '') + '</div></div><span class="badge grey">' + (r.photos || []).length + ' photo(s)</span></a>'; }).join('') : '<div class="empty">Aucune voiture ne vous est confiée pour le moment.</div>';
     }, function () { document.getElementById('jL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
@@ -698,7 +703,7 @@
         choiceCard(r) + flowCard(r) +
         '<div class="at-grid"><div class="stack">' +
         '<div class="grid2f"><div class="card list"><div class="card-h">Véhicule' + (W && open ? ' <button type="button" class="at-mini" data-ed="nP">Modifier</button>' : '') + '</div><div class="item"><span class="muted grow">Immatriculation</span><span class="plate">' + esc(r.plate || '—') + '</span></div><div class="item"><span class="muted grow">Modèle</span><b>' + esc([r.brand, r.model].filter(Boolean).join(' ') + (r.year ? ' (' + r.year + ')' : '')) + '</b></div><div class="item"><span class="muted grow">Kilométrage</span><span>' + (r.km ? a.fmt(r.km) + ' km' : 'Non relevé') + '</span></div>' + (r.vin ? '<div class="item"><span class="muted grow">VIN</span><span class="small">' + esc(r.vin) + '</span></div>' : '') + '<div class="item"><span class="muted grow">Client' + (W && open ? ' <button type="button" class="at-mini" data-ed="nC">Modifier</button>' : '') + '</span><span style="text-align:right">' + esc(r.clientName || '') + (r.phone ? '<div class="small muted">' + esc(r.phone) + '</div>' : '') + '</span></div></div>' +
-        '<div class="card list"><div class="card-h">Atelier</div><div class="item"><span class="muted grow">Responsable</span><span>' + esc((r.lead && r.lead.name) || 'Non désigné') + '</span></div><div class="item"><span class="muted grow">Confié à</span><span>' + esc(r.assigneeName || 'Personne') + '</span>' + ((a.S.owner || canWork()) && open ? '<button class="btn sm ghost" id="rDel">' + (r.assignee ? 'Changer' : 'Confier à un ouvrier') + '</button>' : '') + '</div><div class="item"><span class="muted grow">Pièces prises sur</span><span>' + esc(r.site || '') + '</span></div><div class="item"><span class="muted grow">Société qui facture' + (M && open && !r.saleNo ? ' <button type="button" class="at-mini" id="rCoEd">Changer</button>' : '') + '</span><span style="text-align:right"><b>' + esc(CO.sigle) + '</b><div class="small muted">' + esc(CO.name) + '</div></span></div>' +
+        '<div class="card list"><div class="card-h">Atelier</div><div class="item"><span class="muted grow">Responsable</span><span>' + esc((r.lead && r.lead.name) || 'Non désigné') + '</span>' + ((a.S.owner || canWork()) && open ? '<button class="btn sm ghost" id="rLead">' + (r.lead ? 'Changer' : 'Désigner') + '</button>' : '') + '</div><div class="item"><span class="muted grow">Confié à</span><span>' + esc(r.assigneeName || 'Personne') + '</span>' + ((a.S.owner || canWork()) && open ? '<button class="btn sm ghost" id="rDel">' + (r.assigneeName ? 'Changer' : 'Choisir les intervenants') + '</button>' : '') + '</div><div class="item"><span class="muted grow">Pièces prises sur</span><span>' + esc(r.site || '') + '</span></div><div class="item"><span class="muted grow">Société qui facture' + (M && open && !r.saleNo ? ' <button type="button" class="at-mini" id="rCoEd">Changer</button>' : '') + '</span><span style="text-align:right"><b>' + esc(CO.sigle) + '</b><div class="small muted">' + esc(CO.name) + '</div></span></div>' +
           '<div class="item"><span class="muted grow">Sortie prévue' + (W && open ? ' <button type="button" class="at-mini" id="rOutEd">Modifier</button>' : '') + '</span><span>' + (r.plannedOut ? fr(r.plannedOut) : 'Pas de date') + '</span></div></div></div>' +
         (debt && debt.length ? '<div class="note warn">Ce client doit déjà ' + a.fmt(debt.reduce(function (t, x) { return t + x.left; }, 0)) + ' F (' + debt.length + ' facture(s) : ' + esc(debt.map(function (x) { return x.no; }).slice(0, 6).join(', ')) + '). Elles seront ajoutées sur sa facture.</div>' : '') +
         '<div class="card list"><div class="card-h">Intervention' + (W && st !== 'annulee' ? ' <button class="btn sm ghost" id="rTx">Écrire</button>' : '') + '</div>' + [['Motif, plainte du client', r.complaint], ['Diagnostic', r.diagnosis], ['Travaux effectués', r.works], ['Recommandations pour la prochaine visite', r.advice]].map(function (x) { return '<div class="item" style="display:block"><div class="small muted">' + x[0] + '</div><div style="white-space:pre-line">' + esc(x[1] || '—') + '</div></div>'; }).join('') + '</div>' +
@@ -727,7 +732,7 @@
       on('rInvNow', function () { invoiceSheet(r); }); on('rOut', function () { outSheet(r); }); on('rBack', function () { backIn(r); }); on('rInvEd', function () { invEdit(r); });
       var nxP = { clientName: r.clientName || '', phone: r.phone || '', plate: r.plate || '' }; on('rNxR', function () { rdvSheet(null, today(), false, nxP); }); on('rNxW', function () { rdvSheet(null, '', true, nxP); });
       on('rTx', function () { textsSheet(r); });
-      on('rDel', function () { delegateSheet(r); });
+      on('rDel', function () { delegateSheet(r); }); on('rLead', function () { delegateSheet(r); });
       on('rAP', function () { partSheet(r); });
       on('rAL', function () { laborSheet(r); });
       on('rSee', function () { showInvoice(r); }); on('rSee2', function () { showInvoice(r); });
@@ -933,23 +938,35 @@
     a.sheet('<h2>' + L[0] + '</h2><div class="small muted">' + esc((r.plate || '') + ' · ' + [r.brand, r.model].filter(Boolean).join(' ')) + (r.complaint ? '<br>Motif : ' + esc(r.complaint) : '') + '</div><label class="field"><span>' + L[1] + '</span><textarea class="input" id="oT" rows="5" maxlength="1500" style="height:auto;padding:10px 12px">' + esc(r[k] || '') + '</textarea></label><button class="btn full" id="oGo">Enregistrer et valider l\'étape</button>',
       function (el, close) { el.querySelector('#oGo').onclick = function () { var v = el.querySelector('#oT').value.trim(); if (v.length < 3) return a.toast('Écrivez quelques mots'); this.disabled = true; var up = {}; up[k] = v; a.db.collection('repairs').doc(r.id).update(up).then(function () { r[k] = v; close(); flowSet(r, k === 'diagnosis' ? 'diagnostic' : 'travaux'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); }; });
   }
-  /* Confier la voiture à un ouvrier : il ne verra que cette voiture, ses travaux et ses photos (rien d'autre, pas de prix, pas de client). */
+  /* Confier la voiture à un ou plusieurs intervenants et désigner le responsable (demande de Mandiaye, 09/12/2026).
+     Chaque intervenant qui a un compte voit seulement cette voiture : le travail demandé, les travaux et pièces, les photos. Ni le client, ni les prix. */
   function delegateSheet(r) {
     var a = A(), esc = a.esc;
     mechs().then(function (m) {
-      var acc = m.filter(function (x) { return x.email; });
-      a.sheet('<h2>Confier ' + esc(r.plate || r.no) + '</h2><div class="small muted">L\'ouvrier choisi verra seulement cette voiture : le travail demandé, les travaux et pièces, et les photos. Ni le client, ni les prix.</div>' +
-        '<div class="list card" style="margin-top:10px">' + (acc.length ? acc.map(function (x) { return '<button type="button" class="item" data-e="' + esc(x.email) + '" data-n="' + esc(x.name) + '"><span class="grow"><b>' + esc(x.name) + '</b><div class="small muted">' + esc(x.specialty || '') + '</div></span>' + (r.assignee === x.email ? '<span class="badge">actuel</span>' : '') + '</button>'; }).join('') : '<div class="empty">Aucun ouvrier avec un compte. Invitez-le dans Équipe avec la tâche « Ouvrier (mécanicien) » : il apparaît tout seul dans les Intervenants.</div>') + '</div>' +
-        (r.assignee ? '<button class="btn ghost full" id="dNo">Ne plus confier (retirer l\'ouvrier)</button>' : '') + '<button class="btn ghost full" id="dOk">Fermer</button>',
+      var cur = {}; (r.assignees || []).forEach(function (x) { cur[x.id] = 1; }); if (r.assignee && !(r.assignees || []).length) m.forEach(function (x) { if (x.email === r.assignee) cur[x.id] = 1; });
+      var lead = (r.lead && r.lead.id) || '';
+      a.sheet('<h2>Intervenants de ' + esc(r.plate || r.no) + '</h2><div class="small muted">Cochez tous ceux qui travaillent sur ce véhicule, puis désignez le responsable. Ceux qui ont un compte voient seulement cette voiture (ni le client, ni les prix).</div>' +
+        '<div class="list card" style="margin-top:10px">' + (m.length ? m.map(function (x) { return '<label class="item" style="gap:10px"><input type="checkbox" data-i="' + esc(x.id) + '"' + (cur[x.id] ? ' checked' : '') + '><span class="grow"><b>' + esc(x.name) + '</b><div class="small muted">' + esc([x.specialty, x.email ? 'a un compte' : 'sans compte'].filter(Boolean).join(' · ')) + '</div></span></label>'; }).join('') : '<div class="empty">Aucun intervenant. Ajoutez-les dans Atelier › Intervenants.</div>') + '</div>' +
+        '<label class="field"><span>Responsable du véhicule</span><select class="input" id="dR"><option value="">Non désigné</option>' + m.map(function (x) { return '<option value="' + esc(x.id) + '"' + (lead === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label>' +
+        '<button class="btn full" id="dGo">Enregistrer</button><button class="btn ghost full" id="dOk">Fermer</button>',
         function (el, close) {
-          var save = function (email, name) {
-            var b = a.db.batch(), j = jobOf(r); j.assignee = email; j.assigneeName = name;
-            b.set(a.db.collection('jobs').doc(r.id), j, { merge: true }); b.update(a.db.collection('repairs').doc(r.id), { assignee: email, assigneeName: name });
-            b.commit().then(function () { a.log('atelier', a.myName() + (email ? ' a confié ' + r.no + ' (' + r.plate + ') à ' + name : ' a retiré l\'ouvrier de ' + r.no)); a.toast(email ? 'Confié à ' + name : 'Plus confié'); close(); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
-          };
-          el.querySelectorAll('[data-e]').forEach(function (b) { b.onclick = function () { save(b.dataset.e, b.dataset.n); }; });
-          var no = el.querySelector('#dNo'); if (no) no.onclick = function () { save('', ''); };
           el.querySelector('#dOk').onclick = close;
+          var R = el.querySelector('#dR');
+          /* Le responsable choisi est aussi coché comme intervenant. */
+          R.onchange = function () { var c = R.value && el.querySelector('[data-i="' + R.value + '"]'); if (c) c.checked = true; };
+          el.querySelector('#dGo').onclick = function () {
+            var by = {}; m.forEach(function (x) { by[x.id] = x; });
+            var L = [].filter.call(el.querySelectorAll('[data-i]'), function (c) { return c.checked; }).map(function (c) { var x = by[c.dataset.i]; return clean({ id: x.id, n: x.name, e: x.email || '' }); });
+            var ld = R.value && by[R.value] ? { id: R.value, name: by[R.value].name } : null;
+            if (ld && !L.some(function (x) { return x.id === ld.id; })) L.unshift(clean({ id: ld.id, n: ld.name, e: by[ld.id].email || '' }));
+            if (ld) L.sort(function (x, y) { return (y.id === ld.id) - (x.id === ld.id); }); /* le responsable en premier */
+            var mails = L.map(function (x) { return x.e; }).filter(Boolean), names = L.map(function (x) { return x.n; }).join(', ');
+            var b = a.db.batch(), j = jobOf(r); j.assignee = mails[0] || ''; j.assigneeName = names; j.assignEmails = mails;
+            b.set(a.db.collection('jobs').doc(r.id), j, { merge: true });
+            b.update(a.db.collection('repairs').doc(r.id), { assignees: L, assignee: mails[0] || '', assigneeName: names, lead: ld });
+            var btn = this; btn.disabled = true;
+            b.commit().then(function () { a.log('atelier', a.myName() + ' : ' + r.no + ' (' + (r.plate || '') + ') confié à ' + (names || 'personne') + (ld ? ', responsable ' + ld.name : '')); a.toast('Enregistré'); close(); }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+          };
         });
     });
   }
