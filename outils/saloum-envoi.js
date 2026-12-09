@@ -2995,7 +2995,7 @@ async function aiTaskNew(env, C, t) {
 }
 /* Faire la tâche après le « OK » de Mandiaye. */
 async function aiTaskDo(env, C, T, t) {
-  if (['vente', 'factedit', 'prix', 'prodedit', 'stock', 'client', 'cmdfourn', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit'].indexOf(t.kind) >= 0) { try { const r = await aiTaskDo2(env, t); if (r) return r; } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel.'; } }
+  if (['vente', 'factedit', 'prix', 'prodedit', 'stock', 'client', 'cliedit', 'cmdfourn', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit'].indexOf(t.kind) >= 0) { try { const r = await aiTaskDo2(env, t); if (r) return r; } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel.'; } }
   if (['paie', 'depense', 'vehoff', 'vehown', 'recolte'].indexOf(t.kind) >= 0) try {
     const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), p = t.payload, rid = () => 'ia' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), BY = t.who ? { by: t.who.email, byName: t.who.name + ' (par WhatsApp)' } : { by: 'assistant', byName: 'Mandiaye (par WhatsApp)' };
     const commit = async (writes, what) => { const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: writes.concat([bossDoc(root, 'journal', 'boss-' + rid(), { type: 'argent', text: (t.who ? t.who.name : 'Mandiaye') + ' (par WhatsApp, avec l\'assistant) : ' + what, by: BY.by, byName: BY.byName })]) }) }); if (!r.ok) throw new Error('écriture refusée (' + r.status + ')'); };
@@ -3277,7 +3277,8 @@ const BOSS_TOOLS = [
   { name: 'modifier_produit', description: 'Prépare la correction de la fiche d\'un produit (comme Produits › « Modifier ») : son nom (ex. GLACEOL → GLACIOLE), sa référence, sa garantie. Fait après le « oui ». Pour plusieurs produits, appelle l\'outil une fois par produit.', input_schema: { type: 'object', properties: { produit: { type: 'string', description: 'nom actuel ou référence' }, nouveau_nom: { type: 'string' }, reference: { type: 'string' }, garantie: { type: 'string', description: 'durée de garantie de ce produit, ex. 3 mois ; vide pour l\'enlever' } }, required: ['produit'] } },
   { name: 'changer_prix', description: 'Prépare le changement des prix d\'un produit : prix de vente, prix en gros (le plus bas prix permis quand un client demande une réduction), prix d\'achat. Donne seulement ceux qui changent. Fait après le « oui ».', input_schema: { type: 'object', properties: { produit: { type: 'string' }, prix: { type: 'number', description: 'nouveau prix de vente' }, prix_gros: { type: 'number', description: 'nouveau prix en gros (minimum permis)' }, prix_achat: { type: 'number', description: 'nouveau prix d\'achat' } }, required: ['produit'] } },
   { name: 'corriger_stock', description: 'Prépare la correction du stock d\'un produit après un comptage (comme « Corriger le stock ») : la quantité réelle comptée dans une boutique. Fait après le « oui ».', input_schema: { type: 'object', properties: { produit: { type: 'string' }, quantite_reelle: { type: 'number' }, boutique: { type: 'string' }, raison: { type: 'string', description: 'Inventaire (comptage), Erreur de saisie, ou autre' } }, required: ['produit', 'quantite_reelle'] } },
-  { name: 'creer_client', description: 'Prépare la création d\'un nouveau client (nom et numéro). Fait après le « oui ».', input_schema: { type: 'object', properties: { nom: { type: 'string' }, telephone: { type: 'string' }, adresse: { type: 'string' } }, required: ['nom', 'telephone'] } },
+  { name: 'creer_client', description: 'Prépare la création d\'un nouveau client (nom, numéro, catégorie). Fait après le « oui ».', input_schema: { type: 'object', properties: { nom: { type: 'string' }, telephone: { type: 'string' }, adresse: { type: 'string' }, categorie: { type: 'string', enum: ['particulier', 'entreprise', 'garagiste'], description: 'Particulier (une personne), Entreprise (société, SARL, GIE, administration…) ou Garagiste (garage, mécanicien) ; si on ne le dit pas, devine d\'après le nom' } }, required: ['nom', 'telephone'] } },
+  { name: 'modifier_client', description: 'Prépare la correction de la fiche d\'un client (comme « Modifier le client ») : son nom (ex. DIAKHATE → DIAKITE) et/ou sa catégorie (particulier, entreprise, garagiste). Le nouveau nom passe tout seul sur ses factures, devis, réparations, rendez-vous et véhicules. Fait après le « oui ». Pour plusieurs clients, appelle l\'outil une fois par client.', input_schema: { type: 'object', properties: { client: { type: 'string', description: 'nom actuel, plaque ou numéro du client' }, id: { type: 'string', description: 'l\'id donné par chercher_client, quand plusieurs clients se ressemblent' }, nouveau_nom: { type: 'string', description: 'le nom complet tel qu\'il doit être écrit (garder la voiture si elle était dans le nom, ex. ABDOULAYE DIAKITE X3 F25 AA 501 DF)' }, categorie: { type: 'string', enum: ['particulier', 'entreprise', 'garagiste'] } }, required: ['client'] } },
   { name: 'commande_fournisseur', description: 'Prépare une commande chez un fournisseur (comme Achats › « Nouvel achat ») : produits et quantités, avec les prix actuels ou sans prix. Elle reste modifiable et ne compte dans aucun chiffre avant « Valider l\'achat ». Fait après le « oui ».', input_schema: { type: 'object', properties: { fournisseur: { type: 'string' }, lignes: { type: 'array', items: { type: 'object', properties: { produit: { type: 'string' }, quantite: { type: 'number' } }, required: ['produit', 'quantite'] } }, avec_prix: { type: 'boolean' } }, required: ['fournisseur', 'lignes'] } },
   { name: 'reprendre_rappels', description: 'Reprend les rappels automatiques d\'UN client (enlève la pause, et l\'arrêt après une contestation). Fait tout de suite.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } }
 ];
@@ -3406,7 +3407,10 @@ async function elCredit(env) {
 /* ===== Les actions de Mandiaye par WhatsApp, comme dans le logiciel (demande du propriétaire, 06/12/2026 : « il doit savoir tout faire, comme Mandiaye ») =====
    faire_vente, modifier_facture, changer_prix, modifier_produit, corriger_stock, creer_client, commande_fournisseur. Chacune est préparée (bossOrder), montrée,
    puis faite après le « oui » (aiTaskDo), avec les mêmes règles que les pages du logiciel. Tout est noté au journal. */
-const BOSS_NEW = ['ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'envoyer_facture', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'corriger_stock', 'creer_client', 'commande_fournisseur'];
+const BOSS_NEW = ['ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'envoyer_facture', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'corriger_stock', 'creer_client', 'modifier_client', 'commande_fournisseur'];
+/* Catégorie d'un client (demande de Mandiaye, 09/12/2026) : comme cliCat() de js/clients.js. */
+const CLI_CAT = { particulier: 'Particulier', entreprise: 'Entreprise', garagiste: 'Garagiste' };
+const cliGuess = nm => { const t = ' ' + String(nm || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]+/g, ' ') + ' '; return /\s(GARAGE|GARAGISTE|MECANICIEN|MECANO|TOLIER|TOLERIE|CARROSSERIE|CARROSSIER|DEPANNAGE)\s/.test(t) ? 'garagiste' : /\s(SARL|SUARL|SAS|SASU|SA|GIE|SCI|SOCIETE|STE|ETS|ETABLISSEMENTS?|ENTREPRISES?|GROUPE|GROUP|AGENCE|CABINET|BANQUE|BANK|HOTEL|ONG|ASSOCIATION|AMBASSADE|MINISTERE|COMPANY|CIE|SERVICES?|TRANSPORTS?|LOGISTIQUE|INDUSTRIES?|CONSTRUCTION|BTP|IMMOBILIER|HOLDING|INTERNATIONAL|CORPORATION|LTD|UNIVERSITE|ECOLE|INSTITUT|CLINIQUE|HOPITAL|PHARMACIE|FONDATION|LEADER)\s/.test(t) ? 'entreprise' : 'particulier'; };
 const SALE_SITES = ['Cité Keur Gorgui', 'SA BISNESS', 'SA-MBOW-BABACAR'];
 const PAY_N = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', credit: 'À crédit' };
 const isAgroCat = c => c === 'agro' || c === 'legumes' || c === 'tilapia';
@@ -3687,7 +3691,19 @@ async function bossOrder2(env, name, a, one, who) {
   if (name === 'creer_client') {
     const nm = String(a.nom || '').trim().slice(0, 80), k = keyOfPhone(a.telephone || ''); if (nm.length < 2) return { erreur: 'il manque le nom' }; if (!/^\d{11,15}$/.test(k)) return { erreur: 'il manque un bon numéro (9 chiffres au Sénégal, ou avec l\'indicatif du pays)' };
     const ex = await fsGet('clients/' + k, tok); if (ex) return { impossible: 'ce numéro existe déjà : ' + (fsVal(ex.name) || 'client') + '. Pour changer son nom : « Modifier le client » sur sa fiche.' };
-    return { kind: 'client', title: 'Nouveau client : ' + nm, preview: 'Nouveau client\nNom : ' + nm + '\nNuméro : +' + k + (a.adresse ? '\nAdresse : ' + String(a.adresse).slice(0, 100) : ''), ok: 'créer ce client', payload: { key: k, name: nm, phone: String(a.telephone).trim().slice(0, 25), address: String(a.adresse || '').slice(0, 120) } };
+    const cat = CLI_CAT[String(a.categorie || '').toLowerCase()] ? String(a.categorie).toLowerCase() : cliGuess(nm);
+    return { kind: 'client', title: 'Nouveau client : ' + nm, preview: 'Nouveau client\nNom : ' + nm + '\nNuméro : +' + k + '\nCatégorie : ' + CLI_CAT[cat] + (a.adresse ? '\nAdresse : ' + String(a.adresse).slice(0, 100) : ''), ok: 'créer ce client', payload: { key: k, name: nm, phone: String(a.telephone).trim().slice(0, 25), address: String(a.adresse || '').slice(0, 120), cat } };
+  }
+  if (name === 'modifier_client') {
+    /* Corriger la fiche d'un client par WhatsApp (09/12/2026 : Mandiaye voulait « DIAKITE au lieu de DIAKHATE » et l'assistant ne pouvait pas). */
+    const L = await bossClients(env); let c = a.id ? L.find(x => x.id === String(a.id)) : null;
+    if (!c) { const f = bossFind(L, a.client); if (!f.l.length) return { impossible: 'aucun client « ' + a.client + ' »' }; if (f.l.length > 1) return { erreur: 'plusieurs clients : ' + f.l.slice(0, 8).map(x => x.name + ' (id ' + x.id + (x.tel ? ', +' + x.tel : ', sans numéro') + ')').join(' ; ') + '. Demande lequel, puis rappelle l\'outil avec son id.' }; c = f.l[0]; }
+    const doc = (await fsGet('clients/' + encodeURIComponent(c.id), tok)) || {}, v = k => fsVal(doc[k]), old = c.name, P = { key: c.id, old, also: c.also || [] }, ch = [];
+    const nn = String(a.nouveau_nom || '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 80);
+    if (nn) { if (nn.length < 2) return { erreur: 'le nouveau nom est trop court' }; if (nn !== String(old).toUpperCase()) { P.name = nn; P.keepOld = !v('oldName'); P.person = v('person') != null; ch.push('Nom : ' + old + ' → ' + nn); } }
+    const cat = String(a.categorie || '').toLowerCase(); if (CLI_CAT[cat] && cat !== v('cat')) { P.cat = cat; ch.push('Catégorie : ' + (CLI_CAT[v('cat')] ? CLI_CAT[v('cat')] : CLI_CAT[cliGuess(old)] + ' (devinée)') + ' → ' + CLI_CAT[cat]); }
+    if (!ch.length) return { erreur: 'rien à changer : dis le nouveau nom ou la catégorie (particulier, entreprise, garagiste)' };
+    return { kind: 'cliedit', title: 'Modifier le client ' + old, preview: 'Client : ' + old + (c.tel ? ' · +' + c.tel : ' · sans numéro') + '\n' + ch.join('\n') + (P.name ? '\nLe nouveau nom passe aussi sur ses factures, devis, réparations, rendez-vous et véhicules.' : ''), ok: 'modifier ce client', payload: P };
   }
   if (name === 'commande_fournisseur') {
     const sups = await fsQuery(tok, 'suppliers', ['name', 'phone']), n = aiNorm(a.fournisseur), hit = sups.filter(s => aiNorm(s.name) === n).concat(sups.filter(s => aiNorm(s.name) !== n && (aiNorm(s.name).indexOf(n) >= 0 || n.indexOf(aiNorm(s.name)) >= 0)));
@@ -3790,10 +3806,29 @@ async function aiTaskDo2(env, t) {
     return 'Fait : stock de ' + p.name + ' à ' + p.site + ' corrigé (' + before + ' → ' + p.n + ').';
   }
   if (t.kind === 'client') {
-    try { await fsCommitTx(tok, null, [{ update: { name: root + '/clients/' + p.key, fields: toFs({ name: p.name, phone: p.phone, address: p.address || undefined, createdAt: now, updatedAt: now, updatedBy: BY.by }).mapValue.fields }, currentDocument: { exists: false } }, jr('client', 'nouveau client ' + p.name + ' (+' + p.key + ')')]); }
+    try { await fsCommitTx(tok, null, [{ update: { name: root + '/clients/' + p.key, fields: toFs({ name: p.name, phone: p.phone, address: p.address || undefined, cat: p.cat || undefined, createdAt: now, updatedAt: now, updatedBy: BY.by }).mapValue.fields }, currentDocument: { exists: false } }, jr('client', 'nouveau client ' + p.name + ' (+' + p.key + ')')]); }
     catch (e) { return 'Pas créé : ce numéro existe peut-être déjà dans le logiciel.'; }
     try { BOSS_MEM = null; await aiSave(env, '_clientsTous', {}); } catch (e) {}
-    return 'Fait : ' + p.name + ' (+' + p.key + ') est dans les clients.';
+    return 'Fait : ' + p.name + ' (+' + p.key + ') est dans les clients' + (p.cat ? ' (' + CLI_CAT[p.cat] + ')' : '') + '.';
+  }
+  if (t.kind === 'cliedit') {
+    /* Comme « Modifier le client » + spread() de js/clients.js : la fiche, puis le nom sur ses factures, devis, réparations, rendez-vous et véhicules. */
+    const up = { updatedAt: now, updatedBy: BY.by };
+    if (p.name) { up.name = p.name; up.lastName = p.name; up.firstName = ''; if (p.person) up.person = p.name; if (p.keepOld) up.oldName = p.old; }
+    if (p.cat) { up.cat = p.cat; up.catAt = now; up.catBy = BY.by; }
+    try { await fsCommitTx(tok, null, [fsUpd(root, 'clients/' + p.key, up), jr('client', 'client ' + p.old + (p.name ? ' renommé ' + p.name : '') + (p.cat ? ' · catégorie ' + CLI_CAT[p.cat] : ''))]); }
+    catch (e) { return 'Pas modifié : la fiche de ce client est introuvable.'; }
+    let n = 0;
+    if (p.name) {
+      const W = [], put = (c, id, path, fld, val) => W.push({ update: { name: root + '/' + c + '/' + id, fields: fld }, updateMask: { fieldPaths: [path] }, currentDocument: { exists: true } });
+      for (const k of [p.key].concat(p.also || [])) {
+        for (const c of ['sales', 'quotes']) (await fsQuery(tok, c, ['client'], ['clientKey', k]).catch(() => [])).forEach(x => { if (x.client && x.client.name !== p.name) put(c, x.id, 'client.name', { client: { mapValue: { fields: { name: { stringValue: p.name } } } } }); });
+        for (const c of ['repairs', 'appointments', 'vehicles']) (await fsQuery(tok, c, ['clientName'], ['clientKey', k]).catch(() => [])).forEach(x => { if (x.clientName !== p.name) put(c, x.id, 'clientName', { clientName: { stringValue: p.name } }); });
+      }
+      for (let i = 0; i < W.length; i += 400) { try { await fsCommitTx(tok, null, W.slice(i, i + 400)); n += W.slice(i, i + 400).length; } catch (e) {} }
+    }
+    try { BOSS_MEM = null; await aiSave(env, '_clientsTous', {}); } catch (e) {}
+    return 'Fait : ' + (p.name ? p.old + ' s\'appelle maintenant ' + p.name + (n ? ' (' + n + ' document' + (n > 1 ? 's' : '') + ' mis à jour)' : '') : 'client ' + p.old) + (p.cat ? (p.name ? ', ' : ' : ') + 'catégorie ' + CLI_CAT[p.cat] : '') + '.';
   }
   if (t.kind === 'cmdfourn') {
     const no = await ordCreate(env, p.sid, p.items, BY); await fsCommitTx(tok, null, [jr('achat', 'commande ' + no + ' chez ' + p.sname + ' · ' + p.items.length + ' produit(s)')]);
@@ -4063,7 +4098,7 @@ async function aiFwd(env, phoneId, to, x) {
 }
 async function teamDo(env, C, who, P, phoneId) {
   if (who && who.full && ['msgboss', 'ech'].indexOf(P.kind) < 0) return aiTaskDo(env, C, { l: {}, phoneId }, P); /* tous les pouvoirs : comme Mandiaye */
-  if (['depense', 'recolte', 'vente', 'stock', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit', 'rdv', 'devis', 'client'].indexOf(P.kind) >= 0) return aiTaskDo(env, C, { l: {}, phoneId }, P);
+  if (['depense', 'recolte', 'vente', 'stock', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit', 'rdv', 'devis', 'client', 'cliedit'].indexOf(P.kind) >= 0) return aiTaskDo(env, C, { l: {}, phoneId }, P);
   if (P.kind === 'msgboss') { /* message libre à Mandiaye (demande du propriétaire, 06/12/2026) : Échanges › Général, notification, et WhatsApp */
     try {
       const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), id = 'wa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -4098,7 +4133,7 @@ async function teamWho(env, TM) {
   const role = fsVal(st.role), perms = fsVal(st.perms) || [], read = role === 'direction' && (perms.indexOf('lecture') >= 0 || perms.indexOf('patron') >= 0), agro = role === 'agro' || perms.indexOf('agro') >= 0, atelier = read && perms.indexOf('atelier') >= 0;
   const tools = ['mes_signalements', 'message_a_mandiaye', 'retirer_en_attente', 'envoyer_facture'].concat(read ? ['chercher_client', 'compte_client', 'creances', 'ventes', 'chercher_piece', 'reparations', 'rendez_vous', 'lire_donnees', 'production'] : [], agro ? ['production', 'chercher_piece', 'noter_recolte', 'noter_depense', 'signaler_versement', 'faire_vente', 'corriger_stock'] : [], read ? ['signaler_argent_recu', 'demander_facture'] : [],
     /* Lecture + atelier (Ablaye, 07/12/2026) : tout l'atelier par WhatsApp, comme dans le logiciel. */
-    atelier ? ['chercher_client', 'reparations', 'rendez_vous', 'chercher_piece', 'creer_client', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'prendre_rendez_vous', 'preparer_devis', 'facturer_reparation', 'bon_de_sortie'] : []);
+    atelier ? ['chercher_client', 'reparations', 'rendez_vous', 'chercher_piece', 'creer_client', 'modifier_client', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'prendre_rendez_vous', 'preparer_devis', 'facturer_reparation', 'bon_de_sortie'] : []);
   /* Compte de versement de la personne (comptes avec « holder ») : ses ventes agro y entrent, comme dans le logiciel. */
   let hold = ''; try { const ac = (await fsQuery(tok, 'accounts', ['holder', 'closed'])).find(c => !c.closed && String(c.holder || '').toLowerCase() === String(TM.staff || '').toLowerCase()); hold = ac ? ac.id : ''; } catch (e) {}
   /* Tous les pouvoirs par WhatsApp (demande du propriétaire, 07/12/2026 : « autoriser l'assistant à tout faire et exécuter toutes les demandes, sans explications »,
@@ -4303,7 +4338,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
       const id = await aiDevisTask(env, C2, String(a.texte || txt), null, null);
       return id ? { prepare: true, tache: id, suite: 'le devis est montré à Mandiaye juste après ta réponse ; il est enregistré et envoyé après son « oui »' } : { impossible: 'je n\'ai trouvé aucune ligne de devis (travail ou pièce avec un prix) dans le message' };
     }
-    if (['ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'encaisser_paiement', 'compte_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'changer_proprietaire_vehicule', 'noter_recolte', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'corriger_stock', 'creer_client', 'commande_fournisseur', 'envoyer_facture'].indexOf(name) >= 0) {
+    if (['ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'encaisser_paiement', 'compte_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'changer_proprietaire_vehicule', 'noter_recolte', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'corriger_stock', 'creer_client', 'modifier_client', 'commande_fournisseur', 'envoyer_facture'].indexOf(name) >= 0) {
       if (who && !who.full && name === 'noter_depense') a.activite = 'agro'; /* le responsable agro : seulement les dépenses Saloum Agro */
       const T = BOSS_NEW.indexOf(name) >= 0 ? await bossOrder2(env, name, a, one, who) : await bossOrder(env, name, a, one); if (T.erreur || T.impossible || T.fait) return T;
       if (who) { T.who = { email: who.email, name: who.name, tel: who.tel || '' }; if (dry) return { prepare: true, resume: T.preview }; who.pend = T; return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse ; c\'est fait seulement après son « oui »' }; }
