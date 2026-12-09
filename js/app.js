@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '674'; window.SU_V = APP_V;
+  var APP_V = '675'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1992,7 +1992,7 @@
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, qty: qtyF, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
     toast: toast, log: log, sheet: sheet, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
     sub: function (u) { viewSubs.push(u); },
-    live: live, reportErr: reportErr, phoneId: phoneId, prettyId: prettyId, signOut: signOut,
+    live: live, liveSnap: function (k) { return LIVE[k] && LIVE[k].snap || null; }, reportErr: reportErr, phoneId: phoneId, prettyId: prettyId, signOut: signOut,
     can: function (roles) { return roleIn(roles); }, hasPerm: hasPerm
   };
 })();

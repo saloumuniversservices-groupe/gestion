@@ -100,7 +100,7 @@
     };
     var init0 = slotInit && (slotInit.name || slotInit.phone) ? slotInit : fromQuote && fromQuote.client && (fromQuote.client.name || fromQuote.client.phone) ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || (function () { var g0 = mainPK && mainPK.get(); return g0 && g0.client ? { name: g0.client.name, phone: g0.client.phone, plate: g0.vehicle && g0.vehicle.plate } : null; })();
     /* À la caisse : le client, et son véhicule si on veut (facultatif, jamais obligatoire). */
-    mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: 'optional', init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '' } : null, onChange: function () { steps(); slotSave(); } });
+    mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: 'optional', init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '' } : null, onChange: function () { steps(); slotSave(); cart.forEach(function (it) { remApply(it, products.filter(function (x) { return x.id === it.pid; })[0]); }); } });
     slotInit = null; drawSlots();
     document.getElementById('cSlots').onclick = function (e) { var b = e.target.closest('[data-slot]'); if (b) slotGo(+b.dataset.slot); };
     document.getElementById('cCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; agroOn = b.dataset.co === 'AGRO'; payCo = agroOn ? 'SUNUS' : b.dataset.co; coChosen = true; agroLook(); drawTiles(); keepCo(); slotSave(); this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); steps(); };
@@ -179,6 +179,15 @@
   }
   function closePos() { if (!posSh) return; var p = posSh; posSh = null; p.mo.disconnect(); try { p.close(); } catch (e) {} zero(); mainPK = null; }
   function scanOnce(cb) { if (window.SU_SCAN) window.SU_SCAN(cb); }
+  /* Remise habituelle d'un garagiste (fiche du client, demande du propriétaire, 09/12/2026) : posée toute seule sur chaque pièce ajoutée,
+     jamais sous le prix minimum (prix en gros, sinon plus que le prix d'achat). Seulement pour ceux qui voient les prix minimum ; sinon un rappel. */
+  function remApply(it, p) {
+    var C = window.SU_CLIENTS, St = S(), g = {}; try { g = mainPK ? mainPK.get() || {} : {}; } catch (e) {}
+    var r = C && C.remiseOf && g.client ? C.remiseOf(g.client.phone) : 0; if (!(r > 0) && it.rem && p) { it.rem = 0; it.price = priceOf(p); drawCart(); return; } /* autre client : le prix normal revient */ if (!(r > 0) || !p || p.own || p.unit === 'service' || it.rem) return;
+    if (!St.canCost || !St.canCost()) { A().toast('Client garagiste : remise habituelle ' + r + ' %, à voir avec Mandiaye'); return; }
+    var base = it.price, want = Math.round(base * (1 - r / 100)); it.rem = r;
+    St.minOf(it.pid).then(function (m) { var np = m.min > 0 && want < m.min ? m.min : want; if (np >= base) return; it.price = np; drawCart(); A().toast('Remise garagiste ' + r + ' % : ' + A().fmt(np) + ' F au lieu de ' + A().fmt(base) + ' F' + (np > want ? ' (prix minimum)' : '')); });
+  }
   function add(id, n) {
     if (A().used) A().used('pieces', id);
     n = n > 0 ? n : 1;
@@ -187,7 +196,7 @@
     var max = p.own ? null : S().qtyAt(p, site()); /* notre production : la vente décide de la récolte */
     if (max !== null && (it ? it.qty : 0) + n > max) { A().toast('Stock insuffisant : ' + A().fmt(max) + ' disponible'); return false; }
     if (it) it.qty = Math.round((it.qty + n) * 1000) / 1000;
-    else cart.push({ pid: id, name: p.name, ref: p.ref || '', unit: p.unit || 'piece', qty: n, price: priceOf(p), cat: p.cat || '', warranty: p.warranty || '' });
+    else { it = { pid: id, name: p.name, ref: p.ref || '', unit: p.unit || 'piece', qty: n, price: priceOf(p), cat: p.cat || '', warranty: p.warranty || '' }; cart.push(it); remApply(it, p); }
     drawCart(); return true;
   }
   /* Fiche d'un article à la caisse : détails, quantité, « Ajouter au panier » et « Fermer ». Jamais le prix d'achat. */

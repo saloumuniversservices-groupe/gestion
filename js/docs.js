@@ -178,7 +178,7 @@
     return base({ company: o.company, title: o.title || (o.quote ? 'DEVIS' : 'FACTURE'), no: o.no, dateLabel: o.date ? LONG(o.date) : null, when: o.date instanceof Date && !isNaN(o.date) ? o.date : new Date(), badge: o.badge ? o.badge : o.quote ? ['VALABLE ' + (o.validDays || 15) + ' JOURS', [110, 112, 118]] : o.left > 0 ? [o.paid > 0 ? 'ACOMPTE REÇU' : 'À PAYER', RED] : ['PAYÉE', GREEN] }).then(function (g) {
       var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a, half = (W - 6) / 2;
       // Cadres du client et du véhicule : seules les lignes remplies s'affichent ; le cadre grandit s'il y a plus d'informations.
-      var cl = [[o.client.name || (o.vehicle ? 'Client' : 'Client au comptoir'), true], [o.client.address || ''], [o.client.phone ? 'Tél. ' + o.client.phone : ''], [o.client.email || '']].concat((o.info || []).map(function (x) { return [x]; }));
+      var cl = [[o.client.name || (o.vehicle ? 'Client' : 'Client au comptoir'), true], [o.client.address || ''], [o.client.phone ? 'Tél. ' + o.client.phone : ''], [o.client.email || '']].concat((window.SU_CLIENTS && window.SU_CLIENTS.proLines ? window.SU_CLIENTS.proLines(o.client) : []).map(function (x) { return [x]; })).concat((o.info || []).map(function (x) { return [x]; }));
       var V = o.vehicle || {}, vl = [[[V.brand, V.model].filter(Boolean).join(' ')], [V.vin ? 'VIN : ' + V.vin : ''], [[V.fuel, V.km ? a.fmt(V.km) + ' km' : ''].filter(Boolean).join(' · ')]];
       var nCl = cl.filter(function (l) { return l[0]; }).length, nVl = vl.filter(function (l) { return l[0]; }).length + 1;
       var hh = Math.max(22, 13.5 + 5.6 + (Math.max(nCl, nVl) - 1) * 4.6 + 2);

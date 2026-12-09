@@ -219,6 +219,16 @@
   function catOf(c) { return c && CATS.some(function (x) { return x[0] === c.cat; }) ? c.cat : catGuess(c && (c.name || '') + ' ' + (c.oldName || '')); }
   function catTxt(k) { return (CATS.filter(function (x) { return x[0] === k; })[0] || [0, ''])[1]; }
   function catChip(c, k) { var g = !(c && c.cat); return '<span class="cl-i cl-cat"' + (g ? ' title="Catégorie devinée d\'après le nom : à confirmer dans « Modifier »" style="opacity:.7"' : '') + '>' + IC.tag + '<span>' + esc0(catTxt(k)) + (g ? ' ?' : '') + '</span></span>'; }
+  /* Fiche d'un client lue sans ouvrir la page Clients (factures PDF, caisse) : la liste déjà chargée par live('clients'). */
+  function clDoc(k) {
+    var a = A(), m = LC.cl; k = keyOf(k);
+    if (!m) { var q = a.liveSnap && a.liveSnap('clients'); if (q) { m = {}; q.forEach(function (d) { m[d.id] = d.data(); }); LC.cl = m; } else { try { a.live('clients').onSnapshot(function (q2) { if (!LC.cl) { var x = {}; q2.forEach(function (d) { x[d.id] = d.data(); }); LC.cl = x; } }); } catch (e) {} return null; } }
+    return k ? m[mainOf(m, k)] || m[k] || null : null;
+  }
+  /* Lignes à écrire sous le client sur les factures et devis : société, NINEA et RCCM d'une entreprise (mentions demandées au Sénégal). */
+  function proLines(cli) { var c = clDoc(cli && (cli.key || cli.phone)); if (!c || catOf(c) !== 'entreprise') return []; return [c.company && c.company !== c.name ? c.company : '', c.ninea ? 'NINEA : ' + c.ninea : '', c.rccm ? 'RCCM : ' + c.rccm : '', c.contact ? 'Contact : ' + c.contact : ''].filter(Boolean); }
+  /* Remise habituelle d'un garagiste (en %), proposée toute seule à la caisse. */
+  function remiseOf(k) { var c = clDoc(k); return c && catOf(c) === 'garagiste' ? Math.max(0, Math.min(50, +c.remise || 0)) : 0; }
   function esc0(t) { return String(t).replace(/[&<>"]/g, function (m) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]; }); }
   function personOf(c) { return (c && (c.person || parseName(c.name).person)) || (c && c.name) || ''; }
   /* La voiture écrite dans le nom d'une fiche. Quand le nom a été corrigé avec « Modifier », le nom de l'ancien logiciel
@@ -447,7 +457,7 @@
       var coOne = open.length && open.every(function (s) { return (s.company || 'SA') === (open[0].company || 'SA'); }) ? (open[0].company || 'SA') : ''; /* sans société notée = Saloum Automobile, comme partout */
       var msg = a.payMessage(due, open.map(function (s) { return s.no; }).join(', '), name, null, coOne);
       el.innerHTML = '<a href="#/clients" class="small">‹ Clients</a>' +
-        '<div class="head"><div><h1 style="font-size:22px">' + esc(name) + '</h1><div class="muted small">' + esc([prettyPhone(waOf(key, info) || key), info && info.email, info && info.address].filter(Boolean).join(' · ')) + (info && info.note ? ' · ' + esc(info.note) : '') + '</div>' +
+        '<div class="head"><div><h1 style="font-size:22px">' + esc(name) + '</h1><div class="muted small">' + esc([prettyPhone(waOf(key, info) || key), info && info.email, info && info.address].concat(info && catOf(info) === 'entreprise' ? [info.company && info.company !== info.name ? info.company : '', info.ninea ? 'NINEA ' + info.ninea : '', info.rccm ? 'RCCM ' + info.rccm : '', info.contact ? 'contact : ' + info.contact : ''] : info && catOf(info) === 'garagiste' ? [info.garage, info.quartier, info.remise > 0 ? 'remise ' + info.remise + ' %' : ''] : []).filter(Boolean).join(' · ')) + (info && info.note ? ' · ' + esc(info.note) : '') + '</div>' +
         '<div class="cl-meta" style="margin-top:6px">' + catChip(info || { name: name }, catOf(info || { name: name })) + (cars.length ? chip('car', plur(cars.length, 'véhicule')) : '') + (nf ? chip('doc', plur(nf, 'facture')) : '') + (first ? chip('cal', 'client depuis ' + esc(sinceTxt(first))) : '') + '</div></div><div class="row">' +
         (due > 0 && !(info && info.relanceStop) ? '<button class="btn sm wa" id="cRel">Relancer</button>' : due > 0 ? '' : '<a class="btn sm wa" href="#/wamsg">Messages</a>') +
         (due > 0 ? '<button class="btn sm ghost" data-paylink data-co="' + esc(coOne) + '" data-amount="' + due + '" data-ref="' + esc(open.map(function (s) { return s.no; }).join(', ').slice(0, 60)) + '" data-name="' + esc(name) + '" data-phone="' + esc(key) + '">Lien de paiement</button>' : '') +
@@ -645,12 +655,23 @@
       (!isNew && cur && okNum ? '<div class="small muted" style="margin:-2px 0 8px">Si vous changez le numéro, les factures, les paiements et les rappels suivent le client.</div>' : '') +
       '<div class="field"><span>Catégorie</span><div class="chips" id="kC">' + CATS.map(function (x) { return '<button type="button" class="chip' + (x[0] === kc ? ' on' : '') + '" data-c="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       (!isNew && !c.cat ? '<div class="small muted" style="margin-top:4px">Devinée d\'après le nom : touchez la bonne catégorie si ce n\'est pas celle-là.</div>' : '') + '</div>' +
+      /* Ce qu'on note en plus selon la catégorie (demande du propriétaire, 09/12/2026). */
+      '<div data-pro="entreprise"' + (kc === 'entreprise' ? '' : ' hidden') + '><div class="grid2f"><label class="field"><span>Nom de la société</span><input class="input" id="kSo" maxlength="100" value="' + esc(c.company || '') + '"></label>' +
+      '<label class="field"><span>Personne à contacter</span><input class="input" id="kCt" maxlength="80" value="' + esc(c.contact || '') + '"></label></div>' +
+      '<div class="grid2f"><label class="field"><span>NINEA</span><input class="input" id="kNi" maxlength="30" value="' + esc(c.ninea || '') + '"></label>' +
+      '<label class="field"><span>RCCM</span><input class="input" id="kRc" maxlength="40" placeholder="SN.DKR.…" value="' + esc(c.rccm || '') + '"></label></div>' +
+      '<label class="field"><span>Adresse de facturation (si différente)</span><input class="input" id="kBa" maxlength="120" value="' + esc(c.billAddr || '') + '"></label>' +
+      '<div class="small muted" style="margin:-2px 0 8px">Le NINEA et le RCCM s\'écrivent tout seuls sur ses factures et ses devis.</div></div>' +
+      '<div data-pro="garagiste"' + (kc === 'garagiste' ? '' : ' hidden') + '><div class="grid2f"><label class="field"><span>Nom du garage</span><input class="input" id="kGa" maxlength="80" value="' + esc(c.garage || '') + '"></label>' +
+      '<label class="field"><span>Quartier</span><input class="input" id="kQu" maxlength="60" value="' + esc(c.quartier || '') + '"></label></div>' +
+      '<label class="field"><span>Remise habituelle sur les pièces (%)</span><input class="input" id="kRe" type="number" inputmode="numeric" min="0" max="50" step="1" value="' + esc(c.remise > 0 ? String(c.remise) : '') + '" placeholder="ex. 10"></label>' +
+      '<div class="small muted" style="margin:-2px 0 8px">Proposée toute seule à la caisse, jamais sous le prix en gros.</div></div>' +
       '<label class="field"><span>Note (remarque)</span><input class="input" id="kT" maxlength="200" value="' + esc(c.note || '') + '"></label>' +
       '<div class="note" id="kW" hidden></div><button class="btn full" id="kGo">Enregistrer</button>',
       function (el, close) {
         if (focusTel) setTimeout(function () { var i = el.querySelector('#kP'); if (i) { try { i.focus(); } catch (e) {} } }, 250);
         var warn = function (t) { var w = el.querySelector('#kW'); w.hidden = false; w.textContent = t; };
-        el.querySelector('#kC').onclick = function (e) { var b = e.target.closest('[data-c]'); if (!b) return; kc = b.dataset.c; kTouch = true; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); };
+        el.querySelector('#kC').onclick = function (e) { var b = e.target.closest('[data-c]'); if (!b) return; kc = b.dataset.c; kTouch = true; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); el.querySelectorAll('[data-pro]').forEach(function (x) { x.hidden = x.dataset.pro !== kc; }); };
         el.querySelector('#kGo').onclick = function () {
           var btn = this, ln = el.querySelector('#kN').value.trim().toUpperCase(), fn = el.querySelector('#kF').value.trim(), n = [ln, fn].filter(Boolean).join(' '), ph = el.querySelector('#kP').value.trim(), nk = keyOf(ph), em = el.querySelector('#kE').value.trim();
           if (ln.length < 2) return a.toast('Écrivez le nom');
@@ -659,6 +680,10 @@
           var base = { name: n, lastName: ln, firstName: fn, address: el.querySelector('#kA').value.trim(), email: em, note: el.querySelector('#kT').value.trim(), updatedAt: now, updatedBy: a.S.email };
           /* Catégorie : celle qu'on a touchée ; un nouveau client sans choix prend celle devinée d'après son nom. */
           base.cat = isNew && !kTouch ? catGuess(n) : kc; if (base.cat !== c.cat) { base.catAt = now; base.catBy = a.S.email; }
+          var gv = function (id) { var i = el.querySelector(id); return i ? i.value.trim() : ''; }, rm = Math.round(+gv('#kRe') || 0);
+          if (rm < 0 || rm > 50) return a.toast('Remise : entre 0 et 50 %');
+          base.company = gv('#kSo'); base.contact = gv('#kCt'); base.ninea = gv('#kNi').toUpperCase(); base.rccm = gv('#kRc').toUpperCase(); base.billAddr = gv('#kBa');
+          base.garage = gv('#kGa'); base.quartier = gv('#kQu'); base.remise = rm;
           var fail = function (e) { btn.disabled = false; a.toast('Refusé (' + ((e && e.code) || 'erreur') + ')'); };
           /* 1. Nouveau client. Si le numéro est déjà celui de quelqu'un, on n'écrase pas sa fiche : on le dit. */
           if (isNew) {
@@ -866,5 +891,5 @@
         var dl = el.querySelector('#exDel'); if (dl) dl.onclick = function () { dl.disabled = true; save({ relanceUntil: 0, relanceEvery: 0, relanceNote: '' }, 'exception de relance enlevée'); };
       });
   }
-  window.SU_CLIENTS = { catOf: catOf, catTxt: catTxt, vehOff: vehOff, offTxt: offTxt, relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
+  window.SU_CLIENTS = { catOf: catOf, catTxt: catTxt, proLines: proLines, remiseOf: remiseOf, vehOff: vehOff, offTxt: offTxt, relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
 })();
