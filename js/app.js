@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '695'; window.SU_V = APP_V;
+  var APP_V = '696'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -378,8 +378,10 @@
     if (S.owner) { firstLogin(); applyContact(); return startApp(); }
     // Personnel : la fiche doit exister et être active. On l'écoute : un retrait coupe l'accès tout de suite.
     var first = true;
-    var un = db.collection('staff').doc(S.email).onSnapshot(function (snap) {
+    var un = db.collection('staff').doc(S.email).onSnapshot({ includeMetadataChanges: true }, function (snap) {
       var d = snap.exists ? snap.data() : null;
+      /* Fiche absente ou retirée dans la copie gardée sur l'appareil : on attend la réponse du serveur avant de fermer (le 09/12/2026, El Hadji restait refusé après la remise de son accès). */
+      if ((!d || d.active !== true) && snap.metadata && snap.metadata.fromCache) return;
       if (!d || d.active !== true) {
         return signOut(first ? 'L\'adresse ' + esc(S.email) + ' n\'a pas été invitée, ou son accès a été retiré.' : 'Votre accès a été retiré par le gérant.');
       }
