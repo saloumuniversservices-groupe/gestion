@@ -647,7 +647,7 @@
     var anc = !isNew && /^ancien-/.test(c.key || ''), cur = isNew ? '' : waOf(c.key, c), okNum = isNew || canEdit();
     var kc = isNew ? 'particulier' : catOf({ cat: c.cat, name: c.full || c.name, oldName: c.oldName }), kTouch = false;
     a.sheet('<h2>' + (isNew ? 'Nouveau client' : 'Modifier le client') + '</h2>' + (anc && !cur ? '<div class="note">Ce client n\'a pas encore de téléphone. Écrivez son numéro WhatsApp : les rappels et le relevé de compte lui seront envoyés.</div>' : '') +
-      '<div class="field"><span>Catégorie</span><div class="chips" id="kC">' + CATS.map(function (x) { return '<button type="button" class="chip' + (x[0] === kc ? ' on' : '') + '" data-c="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="field"><span>Catégorie</span><div class="chips" id="kC" style="flex-wrap:wrap;overflow:visible">' + CATS.map(function (x) { return '<button type="button" class="chip' + (x[0] === kc ? ' on' : '') + '" data-c="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       (!isNew && !c.cat ? '<div class="small muted" style="margin-top:4px">Devinée d\'après le nom : touchez la bonne catégorie si ce n\'est pas celle-là.</div>' : '') + '</div>' +
       /* Catégorie en premier (demande de Mandiaye, 09/12/2026 : « la partie entreprise doit être en haut ; à la place de nom, c'est raison sociale ») ; ce qu'on note en plus selon la catégorie. */
       '<div class="grid2f"><label class="field"><span id="kNl">' + (kc === 'entreprise' ? 'Raison sociale *' : 'Nom *') + '</span><input class="input" id="kN" maxlength="100" style="text-transform:uppercase" value="' + esc((kc === 'entreprise' ? c.company || c.name : c.lastName || (c.firstName ? '' : c.name)) || '') + '"></label>' +
