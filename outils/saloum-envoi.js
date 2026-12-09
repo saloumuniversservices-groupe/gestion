@@ -4211,7 +4211,86 @@ async function aiFwd(env, phoneId, to, x) {
   if (x.audioKey) { try { const o = await env.MEDIA.get(x.audioKey); if (o) { const buf = new Uint8Array(await o.arrayBuffer()); await waAudio(env, phoneId, to, buf, 'fr', { mime: x.mime || (o.httpMetadata && o.httpMetadata.contentType) || 'audio/ogg', label: '🎤 Vocal de ' + (String(x.who || 'l\'équipe').split(/\s+/)[0]) }); } } catch (e) {} }
   return !!(await aiSend(env, phoneId, to, x.text));
 }
+/* Robinets d'eau de Cheikh (espace privé « Mon espace privé », demande du 09/12/2026 : « je dois pouvoir le faire à partir de WhatsApp en prenant seulement
+   une photo et en mentionnant le client ») : photo du compteur + nom du client en légende (ou « relevé Omar Ndiaye 280 ») → fiche, puis après « oui » :
+   relevé écrit dans `prive` (k: 'releve', wa: true) et reçu PDF envoyé au client sans passer par Messages. Mêmes règles que js/prive.js (relDoc). */
+const EAU_BY = '221777281699';
+const eauNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+async function eauData(env) {
+  const L = await fsQuery(await saToken(env), 'prive', ['t', 'k', 'name', 'phone', 'num', 'idx0', 'd0', 'off', 'rid', 'cur', 'd', 'at', 'prix', 'fixe', 'unit', 'nom', 'tel', 'delai'], ['t', 'eau']);
+  return { robs: L.filter(x => x.k === 'robinet' && !x.off), rel: L.filter(x => x.k === 'releve'), reg: L.find(x => x.k === 'reglage') || {} };
+}
+function eauFind(robs, txt) {
+  const t = ' ' + eauNorm(txt) + ' '; let best = null, bs = 0;
+  robs.forEach(r => { const nm = eauNorm(r.name); if (!nm) return; let s = t.indexOf(' ' + nm + ' ') >= 0 ? 100 + nm.length : 0;
+    if (!s) { const w = nm.split(' ').filter(x => x.length > 2); if (w.length && w.every(x => t.indexOf(' ' + x + ' ') >= 0)) s = 50 + w.length; }
+    if (r.num && t.indexOf(' ' + eauNorm(r.num) + ' ') >= 0 && /robinet|compteur|n /.test(t)) s = Math.max(s, 90);
+    if (s > bs) { bs = s; best = r; } });
+  return best;
+}
+async function eauRead(env, part) {
+  const tool = { name: 'compteur', description: 'Le relevé du compteur d\'eau sur la photo.', input_schema: { type: 'object', properties: {
+    lisible: { type: 'boolean', description: 'false si ce n\'est pas un compteur d\'eau ou s\'il ne se lit pas' },
+    index: { type: 'number', description: 'le relevé en m³ : seulement les chiffres des mètres cubes (souvent noirs sur fond blanc), sans les chiffres rouges des litres ni les petites aiguilles' },
+    sur: { type: 'boolean', description: 'true si tous les chiffres se lisent sans doute' } }, required: ['lisible', 'index', 'sur'] } };
+  try {
+    const r = await aiCall(env, { max_tokens: 800, system: 'Tu lis des compteurs d\'eau au Sénégal (Ngayen Daour). Lis le relevé en mètres cubes, chiffre par chiffre, deux fois. Un rouleau entre deux chiffres compte pour le plus petit.', messages: [{ role: 'user', content: [part, { type: 'text', text: 'Lis ce compteur et remplis la fiche « compteur ».' }] }], tools: [tool], tool_choice: { type: 'tool', name: 'compteur' } }, { force: 'compteur' });
+    const u = ((r && r.j && r.j.content) || []).find(x => x.type === 'tool_use' && x.name === 'compteur'); return u ? u.input : null;
+  } catch (e) { return null; }
+}
+const eauD = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+function eauPdf(x, R) {
+  const D = pdfDoc(), U = (x.unit || 'm³') === 'm³' ? 'm3' : x.unit, F = n => fmtF(n) + ' FCFA';
+  let y = 32; D.font('bold', 18); D.text('RECU - Releve du ' + eauD(x.d), 105, y, { align: 'center' }); y += 9; D.font('normal', 11, [90, 90, 90]); D.text(R.nom || 'Service de distribution d\'eau', 105, y, { align: 'center' }); y += 22;
+  const rows = [['Client', x.name]]; if (x.num) rows.push(['Robinet', x.num]);
+  if (x.first) rows.push(['Ancien releve', 'Non disponible'], ['Nouveau releve - ' + eauD(x.d), x.cur + ' ' + U], ['MONTANT A PAYER', 'Non facture']);
+  else { rows.push(['Ancien releve' + (x.dPrev ? ' - ' + eauD(x.dPrev) : ''), x.prev + ' ' + U], ['Nouveau releve - ' + eauD(x.d), x.cur + ' ' + U], ['Consommation', x.conso + ' ' + U], ['Tarif unitaire', F(x.prix) + ' / ' + U]);
+    if (x.fixe) rows.push(['Frais fixes', F(x.fixe)]); rows.push(['MONTANT A PAYER', F(x.amount)], ['Delai de paiement', x.delai + ' jours'], ['Date limite de paiement', eauD(x.due)]); }
+  rows.forEach(rw => { const big = rw[0] === 'MONTANT A PAYER'; if (big) D.rect(22, y - 6.5, 166, 10, [232, 243, 232]); D.font(big ? 'bold' : 'normal', 12); D.text(rw[0], 25, y); D.text(String(rw[1]), 185, y, { align: 'right' }); D.line(25, y + 4, 185, y + 4, [225, 225, 225], 0.3); y += 14; });
+  y += 12; D.font('normal', 11); D.text('Signature / Cachet : ______________________________', 25, y);
+  return D.output();
+}
+/* Comme sendDocPdf(), mais sans rien écrire dans Messages : c'est l'espace privé de Cheikh. */
+async function eauSend(env, to, buf, x, R) {
+  const W = waConf(await fsGet('settings/options', await saToken(env))), phoneId = String(W.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); if (!phoneId) return false;
+  const fn = 'recu-eau-' + (x.d || '') + '.pdf', fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'application/pdf'); fd.append('file', new Blob([buf], { type: 'application/pdf' }), fn);
+  const up = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd });
+  const mid = ((await up.json().catch(() => ({}))).id) || ''; if (!mid) return false;
+  const title = 'reçu d\'eau du ' + eauD(x.d) + ' : ' + fmtF(x.amount) + ' FCFA à payer avant le ' + eauD(x.due);
+  const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: 'document_client', language: { code: 'fr' }, components: [{ type: 'header', parameters: [{ type: 'document', document: { id: mid, filename: fn } }] }, { type: 'body', parameters: [clean(x.name, 60) || 'cher client', title, contact(R.tel || W.reply)].map(t => ({ type: 'text', text: t })) }] } }) });
+  return r.ok;
+}
+/* Prépare la fiche d'un relevé (null + raison si impossible). */
+function eauPrep(E, r0, idx, how, sure) {
+  const R = Object.assign({ prix: 175, delai: 15, unit: 'm³', nom: 'Service de distribution d\'eau', fixe: 0 }, E.reg || {});
+  const L = E.rel.filter(x => x.rid === r0.id).sort((x, y) => ((y.d || '') + String(y.at || 0)) > ((x.d || '') + String(x.at || 0)) ? 1 : -1);
+  const last = L.length ? { v: +L[0].cur, d: L[0].d } : (r0.idx0 != null && r0.idx0 !== '' ? { v: +r0.idx0, d: r0.d0 || '' } : null);
+  const dk = new Date().toISOString().slice(0, 10), base = { owner: 'prive', t: 'eau', k: 'releve', rid: r0.id, name: r0.name, phone: r0.phone || '', num: r0.num || '', cur: idx, unit: R.unit, d: dk, period: '', at: Date.now(), wa: true };
+  if (last && idx < last.v) return { err: 'Le relevé ' + how + ' (' + idx + ') est plus petit que l\'ancien relevé de ' + r0.name + ' (' + last.v + ' le ' + eauD(last.d) + '). Vérifiez, puis renvoyez la photo ou écrivez : « relevé ' + r0.name + ' ' + last.v + ' ».' };
+  let x;
+  if (!last) x = Object.assign(base, { first: true, prev: null, conso: 0, amount: 0, paid: true });
+  else { const conso = Math.max(0, Math.round((idx - last.v) * 1000) / 1000), due = new Date(dk + 'T12:00:00Z'); due.setUTCDate(due.getUTCDate() + (+R.delai || 0));
+    x = Object.assign(base, { prev: last.v, dPrev: last.d || '', conso, prix: +R.prix, fixe: +R.fixe || 0, amount: Math.round(conso * (+R.prix || 0) + (+R.fixe || 0)), delai: +R.delai || 0, due: due.toISOString().slice(0, 10), paid: false }); }
+  const avg = L.filter(z => +z.conso > 0).slice(0, 6).map(z => +z.conso), m = avg.length ? avg.reduce((s, v) => s + v, 0) / avg.length : 0, odd = !x.first && (avg.length ? x.conso > Math.max(3 * m, m + 30) : x.conso > 100);
+  const preview = '💧 ' + r0.name + (r0.num ? ' (robinet ' + r0.num + ')' : '') + '\n' + (x.first ? 'Premier relevé : ' + idx + ' ' + R.unit + ' (' + how + ') : non facturé.' :
+    'Ancien relevé : ' + last.v + ' ' + R.unit + (last.d ? ' (' + eauD(last.d) + ')' : '') + '\nNouveau relevé : ' + idx + ' ' + R.unit + ' (' + how + ')' + (sure ? '' : ' ⚠️ lecture pas sûre, vérifiez') + '\nConsommation : ' + x.conso + ' ' + R.unit + '\nTarif : ' + fmtF(R.prix) + ' FCFA / ' + R.unit + '\nMontant à payer : ' + fmtF(x.amount) + ' FCFA, avant le ' + eauD(x.due) +
+    (odd ? '\n⚠️ Beaucoup plus que d\'habitude : vérifiez le compteur.' : '') + '\n' + (r0.phone ? 'Le reçu partira sur son WhatsApp.' : 'Pas de numéro WhatsApp : le reçu restera dans le logiciel.'));
+  return { T: { kind: 'eaurel', preview, payload: x, reg: R } };
+}
+async function eauDo(env, P) {
+  try {
+    const x = Object.assign({}, P.payload), R = P.reg || {}, tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), id = 'wa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    let note = '';
+    if (!x.first) { const to = String(x.phone || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1');
+      if (/^\d{10,15}$/.test(to)) { const ok = await eauSend(env, to, eauPdf(x, R), x, R).catch(() => false); if (ok) x.sent = Date.now(); note = ok ? ' Le reçu est parti sur le WhatsApp de ' + x.name + '.' : ' Le reçu n\'a pas pu partir sur WhatsApp : envoyez-le depuis le logiciel (Mon espace privé).'; }
+      else note = ' Pas de numéro WhatsApp pour ce client : le reçu est dans le logiciel.'; }
+    const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ update: { name: root + '/prive/' + id, fields: toFs(x).mapValue.fields } }] }) });
+    if (!r.ok) throw new Error('écriture refusée (' + r.status + ')');
+    return 'Fait : relevé de ' + x.name + ' enregistré' + (x.first ? ' (premier relevé, non facturé).' : ' : ' + x.conso + ' ' + (x.unit || 'm³') + ', ' + fmtF(x.amount) + ' FCFA à payer avant le ' + eauD(x.due) + '.') + note;
+  } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer.'; }
+}
 async function teamDo(env, C, who, P, phoneId) {
+  if (P.kind === 'eaurel') return eauDo(env, P); /* robinets d'eau de Cheikh */
   if (who && who.full && ['msgboss', 'ech'].indexOf(P.kind) < 0) return aiTaskDo(env, C, { l: {}, phoneId }, P); /* tous les pouvoirs : comme Mandiaye */
   if (['depense', 'recolte', 'vente', 'stock', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit', 'rdv', 'devis', 'client', 'cliedit'].indexOf(P.kind) >= 0) return aiTaskDo(env, C, { l: {}, phoneId }, P);
   if (P.kind === 'msgboss') { /* message libre à Mandiaye (demande du propriétaire, 06/12/2026) : Échanges › Général, notification, et WhatsApp */
@@ -4268,6 +4347,19 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   const who = await teamWho(env, TM); if (!who) return; /* pas de compte actif dans le logiciel : Mandiaye répond lui-même */
   const K = 'team-' + n, c = await aiConv(env, K); c.seen = c.seen || []; if (c.seen.indexOf(m.id) >= 0) return; c.seen = c.seen.concat([m.id]).slice(-40);
   const voice = m.type === 'audio'; let txt = String(m.text || '').trim(), lang = null;
+  let EAU = null, R0 = null;
+  /* Relevé d'un robinet d'eau (Cheikh seulement) : photo du compteur avec le nom du client, ou « relevé <client> <chiffre> ». */
+  if (n === EAU_BY && !voice && txt && (m.media || /relev|compteur|index/i.test(txt)) && (EAU = await eauData(env).catch(() => null)) && (R0 = eauFind(EAU.robs, txt))) {
+    const rest = eauNorm(txt).replace(eauNorm(R0.name), ' ').replace(R0.num ? eauNorm(R0.num) : '#', ' '), nums = rest.match(/\b\d{1,7}(?:[.,]\d+)?\b/g) || [];
+    let idx = null, sure = true, how = '';
+    if (nums.length) { idx = +nums[nums.length - 1].replace(',', '.'); how = 'écrit dans votre message'; }
+    else if (m.media) { const BM = await aiMedia(env, m).catch(() => null); const rd = BM && BM.kind === 'photo' ? await eauRead(env, BM.blocks[0]) : null; if (rd && rd.lisible && +rd.index >= 0) { idx = Math.floor(+rd.index); sure = !!rd.sur; how = 'lu sur la photo'; } }
+    if (idx == null) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'arrive pas à lire le compteur de ' + R0.name + '. Envoyez une photo plus nette, ou écrivez : « relevé ' + R0.name + ' 280 ».'); return; }
+    const PR = eauPrep(EAU, R0, idx, how, sure);
+    if (PR.err) { await aiSave(env, K, c); await aiSend(env, phoneId, n, PR.err); return; }
+    const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40);
+    const said = recuPush(c2, PR.T, 'Relevé du compteur de ' + R0.name); await aiSave(env, K, c2); await aiReply(env, phoneId, n, said, null); return;
+  }
   if (voice) { const BM = await aiMedia(env, m).catch(() => null); lang = BM && BM.lang || 'fr'; if (!BM || !BM.heard) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } txt = BM.heard; await aiSend(env, phoneId, n, '🎤 J\'ai compris : « ' + txt.slice(0, 300) + ' »'); if (BM.alt) txt += HEAR_NOTE(BM.alt); }
   else if (m.media && who.tools.indexOf('noter_depense') >= 0) {
     const BM = await aiMedia(env, m).catch(() => null);
