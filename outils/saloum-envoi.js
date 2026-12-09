@@ -455,7 +455,7 @@ async function dueByCo(env, key) {
    Dans le doute (lecture impossible), on ne relance pas. */
 async function payGuard(env, to) {
   try {
-    const tok = await saToken(env), keys = [to].concat(await alsoKeys(env, to)), t9 = String(to).slice(-9), since = Date.now() - 7 * 864e5;
+    const tok = await saToken(env), keys = [to, to + '-e', to + '-p'].concat(await alsoKeys(env, to)), t9 = String(to).slice(-9), since = Date.now() - 7 * 864e5;
     const pays = [].concat.apply([], await Promise.all(keys.map(k => fsQuery(tok, 'payments', ['amount', 'at', 'clientKey'], ['clientKey', k]).catch(() => { throw new Error('lecture'); }))));
     const p = pays.filter(x => +x.at > since); if (p.length) return 'paiement de ' + fmtF(p.reduce((t, x) => t + (+x.amount || 0), 0)) + ' F noté ces 7 derniers jours';
     const ech = await fsQuery(tok, 'echanges', ['k', 'clientKey', 'client', 'amount', 'vers'], ['status', 'ouvert']);
@@ -778,7 +778,7 @@ async function autoQueue(env, W) {
     const chain = []; { let g = 0; while (cl[k] && cl[k].mergedInto && cl[cl[k].mergedInto] && g++ < 5) { chain.push(k); k = cl[k].mergedInto; } }
     /* Client de l'ancien logiciel sans téléphone : relancé dès que Mandiaye ajoute son numéro WhatsApp (waPhone) sur sa fiche,
        avec ses autres factures s'il a déjà une fiche à ce numéro (un seul rappel, un seul relevé). */
-    if (/^ancien-/.test(k) || k.length < 11) { const wp = keyOfPhone(cl[k] && cl[k].waPhone); if (!/^221\d{9}$/.test(wp)) { nn(k, s.left, s.oldAt ? new Date(s.oldAt).getTime() : +s.at || 0, (cl[k] && cl[k].name) || (s.client && s.client.name)); return; } chain.push(k); k = wp; }
+    if (!/^\d{11,15}$/.test(k)) { const wp = keyOfPhone(cl[k] && cl[k].waPhone); if (!/^221\d{9}$/.test(wp)) { nn(k, s.left, s.oldAt ? new Date(s.oldAt).getTime() : +s.at || 0, (cl[k] && cl[k].name) || (s.client && s.client.name)); return; } chain.push(k); k = wp; }
     chain.forEach(x => { (src[k] = src[k] || []).indexOf(x) < 0 && src[k].push(x); });
     (map[k] = map[k] || []).push(s);
   });

@@ -54,7 +54,7 @@
     if (a.cgWire && $('.pk-cg')) a.cgWire($('.pk-cg'), function () { return { plate: F('plate'), brand: F('brand'), model: F('model'), vin: F('vin'), fuel: F('fuel'), last: F('lastName'), first: F('firstName') }; }, $('.pk-cgi'));
     var showVeh = function () {
       if (vmode === 'none') return;
-      var box = $('.pk-v'), key = st.client ? (st.client.id && /^221\d{9}$/.test(st.client.id) ? st.client.id : keyOf(st.client.phone)) : '';
+      var box = $('.pk-v'), key = st.client ? (st.client.id && /^221\d{9}(-[ep])?$/.test(st.client.id) ? st.client.id : keyOf(st.client.phone)) : '';
       var L = st.isNew ? [] : vehsOf(key, st.client && nameOf(st.client));
       box.hidden = false;
       /* Nouveau client : il n'a pas encore de véhicule ; on écrit directement le sien (ou on laisse vide si facultatif). */
@@ -161,7 +161,7 @@
       var picked = !!st.client || st.isNew, veh = null;
       if ($('.pk-vf') && (st.veh || !$('.pk-vf').hidden) && v('plate')) veh = { plate: v('plate').toUpperCase(), brand: v('brand'), model: v('model'), vin: v('vin').toUpperCase().replace(/[^A-Z0-9]/g, ''), fuel: v('fuel'), isNew: st.vehNew };
       var dn = v('drName'), dp = v('drPhone'), driver = dn || dp ? { name: dn.toUpperCase().slice(0, 60), phone: dp.slice(0, 25) } : null;
-      return { driver: driver, picked: picked, isNew: st.isNew, client: picked ? { name: name, lastName: ln, firstName: fn, phone: v('phone'), email: v('email'), address: v('address'), key: keyOf(v('phone')) } : null, vehicle: veh };
+      return { driver: driver, picked: picked, isNew: st.isNew, client: picked ? { name: name, lastName: ln, firstName: fn, phone: v('phone'), email: v('email'), address: v('address'), key: st.client && !st.isNew && /^\d{11,15}-[ep]$/.test(st.client.id || '') ? st.client.id : keyOf(v('phone')) } : null, vehicle: veh };
     }
     /* Vérifie et enregistre les nouvelles informations (client, véhicule) avant l'enregistrement principal. */
     function check(need) {

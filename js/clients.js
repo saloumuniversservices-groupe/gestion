@@ -10,7 +10,7 @@
   function prettyPhone(k) { var d = String(k || ''); if (d.indexOf('ancien-') === 0) return 'pas de téléphone'; if (d.indexOf('221') === 0 && d.length === 12) d = d.slice(3); return d.replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4'); }
   /* Le numéro WhatsApp d'une fiche : le sien, ou celui que le gérant a ajouté sur un client de l'ancien logiciel (waPhone).
      Vide = pas de numéro : ce client ne reçoit pas les rappels (même règle que le relais). */
-  function waOf(k, c) { k = String(k || ''); if (!(/^ancien-/.test(k) || k.length < 11)) return k; var w = keyOf(c && c.waPhone); return /^221\d{9}$/.test(w) ? w : ''; }
+  function waOf(k, c) { k = String(k || ''); if (/^\d{11,15}$/.test(k)) return k; /* fiche ancien-… ou 2e fiche du même numéro (221…-e / -p) : son numéro est dans waPhone */ var w = keyOf(c && c.waPhone); return /^221\d{9}$/.test(w) ? w : ''; }
   /* À qui est déjà ce numéro (une autre fiche) ? Pour prévenir avant d'enregistrer un chiffre mal tapé. */
   function whoHas(w, me) { var cl = LC.cl || {}, ks = Object.keys(cl), i, x; for (i = 0; i < ks.length; i++) { x = ks[i]; if (x !== me && mainOf(cl, x) !== me && (x === w || keyOf(cl[x].waPhone) === w)) return personOf(cl[x]) || cl[x].name || 'un autre client'; } return ''; }
   var canPay = function () { return A().can(['vendeur', 'comptable', 'magasinier', 'agro', 'atelier']); };
@@ -688,13 +688,19 @@
           /* 1. Nouveau client. Si le numéro est déjà celui de quelqu'un, on n'écrase pas sa fiche : on le dit. */
           if (isNew) {
             if (!nk || nk.length < 11) return a.toast('Écrivez un téléphone valable');
-            if (CL[nk]) return warn('Ce numéro est déjà celui de ' + (personOf(CL[mainOf(CL, nk)] || CL[nk]) || 'un autre client') + '. Ouvrez sa fiche dans la liste pour la modifier.');
+            /* Même numéro pour une entreprise et un particulier (demande de Mandiaye, 09/12/2026) : la 2e fiche prend le numéro suivi de -e (entreprise) ou -p (particulier, garagiste),
+               avec le numéro dans waPhone (rappels, relevés). Deux fiches de la même sorte au même numéro restent refusées. */
+            var did = nk;
+            if (CL[nk]) { var ex = CL[mainOf(CL, nk)] || CL[nk], exE = catOf(ex) === 'entreprise', nwE = kc === 'entreprise';
+              if (exE === nwE) return warn('Ce numéro est déjà celui de ' + (personOf(ex) || 'un autre client') + '. Ouvrez sa fiche dans la liste pour la modifier.');
+              did = nk + (nwE ? '-e' : '-p'); if (CL[did]) return warn('Ce numéro a déjà une fiche ' + (nwE ? 'entreprise' : 'particulier') + ' : ' + (personOf(CL[did]) || '') + '. Ouvrez-la dans la liste.');
+              base.waPhone = nk; }
             /* Jamais de doublon : un client avec le même nom existe déjà (autre numéro, ou sans numéro) ? On le montre ; un 2e appui enregistre quand même. */
             var nN = function (t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ''); };
             var sameN = Object.keys(CL).filter(function (k) { var y = CL[k]; return y && !y.mergedInto && !y.team && nN(personOf(y) || y.name) === nN(n); }).map(function (k) { return (personOf(CL[k]) || CL[k].name || '') + (/^\d{11,15}$/.test(k) ? ' · ' + prettyPhone(k) : ' · sans numéro'); });
             if (a.dupWarn(btn, sameN, 'Ce client')) return;
             base.phone = ph; base.createdAt = now; btn.disabled = true;
-            return col.doc(nk).set(base, { merge: true }).then(function () { close(); a.toast('Client enregistré'); location.hash = '#/clients/' + nk; }).catch(fail);
+            return col.doc(did).set(base, { merge: true }).then(function () { close(); a.toast('Client enregistré'); location.hash = '#/clients/' + did; }).catch(fail);
           }
           if (okNum && !ph && cur) return a.toast('Écrivez le numéro de téléphone');
           /* 2. Le numéro ne change pas : le reste est enregistré sur la même fiche. */

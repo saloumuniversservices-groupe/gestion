@@ -180,7 +180,7 @@
             data.edits = firebase.firestore.FieldValue.arrayUnion({ at: Date.now(), by: a.S.email, byName: a.myName(), why: why || 'Modification', before: { total: Math.round(+d.total || 0), client: (d.client && d.client.name) || '', n: (d.items || []).length, day: dayOf(d) } });
           }
           if (rep) { data.kind = 'rep'; data.repair = { complaint: pan.slice(0, 400), work: work.slice(0, 600), delay: $('vDl').value || '', diagDue: $('vDx').checked }; data.veh = { plate: ve.plate || '', brand: ve.brand || '', model: ve.model || '', vin: ve.vin || '', fuel: ve.fuel || '' }; }
-          var ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(data.client.phone) : ''; if (ck.length >= 11) data.clientKey = ck;
+          var ck = /^\d{11,15}-[ep]$/.test(cl.key || '') ? cl.key : window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(data.client.phone) : ''; if (ck.length >= 11) data.clientKey = ck;
           /* Jamais de doublon : un devis pour ce client, avec le même total, fait ces 3 derniers jours ? */
           if (!d && a.dupGate(b, function () { var tot = Math.round(+data.total || totalOf(lines) - disc() || 0); return a.db.collection('quotes').where('client.name', '==', data.client.name).get().then(function (q) { var l = []; q.forEach(function (z) { var y = z.data(), t = a.toDate(y.at); if (y.status !== 'annule' && Math.abs(Math.round(+y.total || 0) - tot) <= 1 && t && Date.now() - t.getTime() < 3 * 864e5) l.push('Devis ' + (y.no || '') + ' · ' + a.fmt(y.total || 0) + ' F · ' + ((y.client || {}).name || '') + ' (' + t.toLocaleDateString('fr-FR', { timeZone: 'Africa/Dakar' }) + ')'); }); return l; }); }, 'Ce devis')) return;
           b.disabled = true;
@@ -206,6 +206,7 @@
         (function () { var X = window.SU_DOCS.coTax(d.company || 'SA', d.sub && d.sub.ht != null ? d.sub.ht : d.total); return X.rate ? '<div class="item"><span class="grow">Total HT</span><span>' + a.fmt(X.ht) + ' F</span></div><div class="item"><span class="grow">TVA ' + X.rate + ' %</span><span>' + a.fmt(X.tva) + ' F</span></div><div class="item"><b class="grow">Total TTC</b><b>' + a.fmt(X.ttc) + ' F</b></div>' : '<div class="item"><b class="grow">Total</b><b>' + a.fmt(X.ttc) + ' F</b><span class="small muted" style="margin-left:6px">sans TVA</span></div>'; })() + '</div>' +
         (d.saleNo ? '<div class="note">Transformé en vente : ' + esc(d.saleNo) + '</div>' : '') +
         ((d.items || []).length && window.SU_FIND ? '<div id="dDoc">' + window.SU_FIND.docBar(['pdf', 'print', 'wa', 'share']) + '</div>' : (d.items || []).length ? '<button class="btn full wa" id="dPdf">Envoyer le devis en PDF</button>' : '') +
+        ((d.items || []).length ? '<button class="btn ghost full" id="dDl">Télécharger le PDF</button>' : '') +
         (PT && (d.items || []).length ? '<button class="btn ghost full" id="dAvis">Demander l\'avis de ' + esc(PT.short) + ' (dans le logiciel et sur WhatsApp)</button>' : '') +
         (PT && window.SU_ECH && window.SU_ECH.chat ? '<div id="dChat"></div>' : '') +
         (open && canMake() && (d.items || []).some(function (i) { return i.pid; }) && a.can(['vendeur', 'magasinier', 'agro']) ? '<button class="btn full" id="dSell">Transformer en vente (caisse)</button>' : '') +
@@ -232,6 +233,7 @@
       var dInfo = 'Devis ' + d.no + ' · ' + ((d.client && d.client.name) || 'client') + (d.vehicle ? ' · ' + d.vehicle : '') + ' · ' + (d.items || []).length + ' ligne(s) · total ' + a.fmt(d.total) + ' F';
       if (el.querySelector('#dDoc')) window.SU_FIND.bindDocBar(el.querySelector('#dDoc'), function () { return window.SU_DOCS.quote(d); }, 'Devis-' + d.no + '.pdf', dmsg, d.client && d.client.phone);
       var ch = el.querySelector('#dChat'); if (ch) window.SU_ECH.chat(ch, 'devis:' + d.id, '/#/devis/' + d.id, 'Avis de ' + PT.short + ' et observations');
+      on('dDl', function () { var b = this; window.SU_DOCS.busy(b, function () { return window.SU_DOCS.quote(d).then(function (blob) { window.SU_DOCS.saveBlob(blob, 'Devis-' + d.no + '.pdf'); a.toast('PDF enregistré'); }); }); });
       on('dAvis', function () {
         var b = this; b.disabled = true;
         window.SU_ECH.post({ k: 'msg', t: 'devis:' + d.id, text: a.myName() + ' demande l\'avis de ' + PT.short + ' sur le ' + dInfo + '. Écrivez vos observations ici.' }).then(function () {
