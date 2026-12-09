@@ -8,6 +8,8 @@
   'use strict';
   var GROS = null, GROS_L = 0; /* prix de gros des fiches recopiées, par référence */
   function A() { return window.SU; }
+  /* Vue limitée (responsable agro) : même décor, seulement ses chiffres. */
+  function SC() { var a = A(); return !!(a && a.agroOnly && a.agroOnly()); }
   var DK = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' });
   function key(d) { return DK.format(d); }
   function addDays(k, n) { var d = new Date(k + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
@@ -60,6 +62,12 @@
   function load(force) {
     if (D && !force && Date.now() - DAt < 120e3) return Promise.resolve(D);
     var db = A().db, O = db.collection('ownerData');
+    if (SC()) return Promise.all([all(db.collection('sales').where('act', '==', 'agro')), all(db.collection('payments').where('act', '==', 'agro')), all(db.collection('expenses').where('act', '==', 'agro')), all(SU_DATA.products)]).then(function (r) {
+      /* Responsable agro : le même tableau de bord, avec seulement ce qu'il a le droit de voir (Saloum Agro). */
+      D = { meta: {}, days: {}, sales: r[0].filter(function (s) { return !s.legacy && s.status !== 'annulee'; }), legacy: [], payments: r[1], returns: [], purchases: [], legacyPur: [], spay: [],
+        expenses: r[2].filter(function (x) { return x.status !== 'annulee' && !x.legacy; }), products: r[3].filter(function (p) { return !p.hasVariants && window.SU_IS_AGRO(p.cat); }), allProducts: r[3].filter(function (p) { return window.SU_IS_AGRO(p.cat); }), priv: [], opening: [], wh: null, ld: {} };
+      fifo(D); DAt = Date.now(); return D;
+    });
     return one(O.doc('legacy-meta')).then(function (meta) {
       var years = (meta && meta.years) || [];
       return Promise.all([
@@ -313,8 +321,8 @@
       '<div class="db-alv" id="dbAlV" hidden></div><aside class="db-alp" id="dbAlP" aria-label="Alertes" hidden><div class="db-alp-h"><span class="db-alb-i">' + (I.bell || '') + '</span><b class="grow">Alertes</b><button type="button" class="icon-btn btn-fermer" id="dbAlX" aria-label="Fermer les alertes">Fermer</button></div><div class="db-alp-b" id="dbAlL"><div class="empty">Chargement…</div></div></aside></div></div>' +
       (st.site ? '<div class="db-whn" role="status"><span class="grow">Chiffres d\'<b>un seul entrepôt</b> : ' + esc(whName(st.site)) + '. Les autres entrepôts ne sont pas comptés.</span><button type="button" class="btn sm" id="dbWAll">Voir tous les entrepôts</button></div>' : '') +
       (st.p === 'perso' ? '<div class="grid2f db-dates"><label class="field"><span>Du</span><input class="input" type="date" id="dbF" value="' + esc(st.from || rg[0]) + '"></label><label class="field"><span>Au</span><input class="input" type="date" id="dbT" value="' + esc(st.to || rg[1]) + '"></label></div>' : '') +
-      '<div class="db-tiles">' + TILES.filter(function (x) { return x[0] !== 'p'; }).map(function (x) { return '<div class="db-rw"><button class="db-t" data-t="' + x[0] + '" aria-expanded="false"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (TI[x[2]] || I[x[2]] || '') + '</span><span class="grow"><span class="db-l">' + x[1] + '</span><b>…</b></span><span class="db-tc">' + CHV + '</span></button><div class="db-rp db-rp-g" hidden></div></div>'; }).join('') +
-      '<div class="db-rw"><button class="db-t db-real-t" id="dbReal" aria-expanded="false" aria-controls="dbRealP"><span class="db-i">' + (I.shield || '') + '</span><span class="grow"><span class="db-l"><span>Bénéfice réel</span><span class="db-rd">Détail ' + CHV + '</span></span><b>…</b><span class="db-rs" id="dbRealS"></span></span></button><div class="db-rp" id="dbRealP" hidden></div></div></div>' +
+      '<div class="db-tiles">' + TILES.filter(function (x) { return x[0] !== 'p' && !(SC() && /^(a|ra|da)$/.test(x[0])); }).map(function (x) { return '<div class="db-rw"><button class="db-t" data-t="' + x[0] + '" aria-expanded="false"><span class="db-i" style="background:' + x[3] + ';color:' + x[4] + '">' + (TI[x[2]] || I[x[2]] || '') + '</span><span class="grow"><span class="db-l">' + x[1] + '</span><b>…</b></span><span class="db-tc">' + CHV + '</span></button><div class="db-rp db-rp-g" hidden></div></div>'; }).join('') +
+      (SC() ? '</div>' : '<div class="db-rw"><button class="db-t db-real-t" id="dbReal" aria-expanded="false" aria-controls="dbRealP"><span class="db-i">' + (I.shield || '') + '</span><span class="grow"><span class="db-l"><span>Bénéfice réel</span><span class="db-rd">Détail ' + CHV + '</span></span><b>…</b><span class="db-rs" id="dbRealS"></span></span></button><div class="db-rp" id="dbRealP" hidden></div></div></div>') +
       '<div class="db-row"><div class="card db-c w2"><div class="card-h">Ventes et achats</div><div id="dbVA" class="db-b"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card db-c"><div class="card-h">Produits les plus vendus</div><div id="dbTp" class="db-b"></div></div></div>' +
       '<div class="db-row"><div class="card db-c w2"><div class="card-h">Paiements envoyés et reçus</div><div id="dbPay" class="db-b"></div></div>' +
@@ -342,11 +350,11 @@
         b.textContent = x[0] === 'f' ? a.fmt(o.f) : cfa(o[x[0]]);
       });
       el.querySelectorAll('[data-t]').forEach(function (b) { b.onclick = function () { detail(b.dataset.t); }; });
-      var Rr = o.R, rb = el.querySelector('#dbReal');
+      var Rr = o.R, rb = el.querySelector('#dbReal'); if (rb) {
       rb.querySelector('b').textContent = cfa(Rr.real); rb.querySelector('b').style.color = Rr.real < 0 ? '#ffd0bd' : '#fff';
       el.querySelector('#dbRealS').textContent = 'Encaissé ' + a.fmt(Math.round(Rr.paid)) + ' · reste ' + a.fmt(Math.round(Rr.due));
-      rb.onclick = function () { realDetail(); };
-      fixCard(el.querySelector('#dbFix'), o);
+      rb.onclick = function () { realDetail(); }; }
+      if (SC()) { var fx = el.querySelector('#dbFix'); if (fx) fx.remove(); } else fixCard(el.querySelector('#dbFix'), o);
       alertBox(el);
       var B = buckets(rg[0], rg[1], o.day);
       set('dbVA', bars(B, 'v', 'a', '#24561c', '#d6322c', 'Ventes', 'Achats'));
@@ -369,7 +377,7 @@
         var al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0);
         if (!window.SU_IS_RECENT(p)) return; Object.keys(p.stock || {}).forEach(function (s) { if (st.site && s !== st.site) return; var qq = p.stock[s]; if (typeof qq === 'number' && qq <= al && al > 0) alerts.push({ p: p, s: s, q: qq, al: al }); });
       });
-      set('dbSv', '<div class="db-sv" style="--c:#6bcb5c;--b:#f3effd"><span class="db-i" style="background:#6bcb5c;color:#fff">' + (I.cash || '') + '</span><div><div class="small muted">Au prix d\'achat</div><b>' + cfa(sv.c) + '</b></div></div>' +
+      set('dbSv', (SC() ? '' : '<div class="db-sv" style="--c:#6bcb5c;--b:#f3effd"><span class="db-i" style="background:#6bcb5c;color:#fff">' + (I.cash || '') + '</span><div><div class="small muted">Au prix d\'achat</div><b>' + cfa(sv.c) + '</b></div></div>') +
         '<div class="db-sv" style="--c:#4bb93a;--b:#f0faee"><span class="db-i" style="background:#4bb93a;color:#fff">' + (I.cart || '') + '</span><div><div class="small muted">Au prix de détail</div><b>' + cfa(sv.r) + '</b></div></div>' +
         (sv.hasG ? '<div class="db-sv" style="--c:#3e9b2f;--b:#eef7ea"><span class="db-i" style="background:#3e9b2f;color:#fff">' + (I.grid || '') + '</span><div><div class="small muted">Au prix de gros</div><b>' + cfa(sv.g) + '</b></div></div>' : ''));
       /* Prix de gros des fiches recopiées (comme l'ancien logiciel) : lus une seule fois, puis la case se remet à jour. */
