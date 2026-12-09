@@ -184,14 +184,14 @@
     var a = A(), esc = a.esc, me = a.S.email, L = thread(t);
     return L.length ? L.map(function (m) { var mine = m.by === me; return '<div class="ech-b' + (mine ? ' me' : '') + '"><div>' + esc(m.text) + '</div><small>' + esc(m.byName || '') + ' · ' + esc(when(m.at)) + '</small></div>'; }).join('') : '<div class="small muted">Pas encore de message.</div>';
   }
-  function chatBox(el, t, extra) {
+  function chatBox(el, t, extra, url) {
     var a = A(), box = el.querySelector('#ecM');
     var paint = function () { if (!document.body.contains(box)) return; box.innerHTML = bubbles(t); box.scrollTop = box.scrollHeight; };
     paint(); watch(paint);
     el.querySelector('#ecS').onclick = function () {
       var i = el.querySelector('#ecT'), v = i.value.trim().slice(0, 1000); if (!v) return;
       var b = this; b.disabled = true;
-      post(Object.assign({ k: 'msg', t: t, text: v }, extra || {})).then(function () { i.value = ''; b.disabled = false; markSeen(); if (window.SU_PUSH) window.SU_PUSH.send('ech', 'Message de ' + a.myName(), v.slice(0, 200), '/#/echanges'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+      post(Object.assign({ k: 'msg', t: t, text: v }, extra || {})).then(function () { i.value = ''; b.disabled = false; markSeen(); if (window.SU_PUSH) window.SU_PUSH.send('ech', 'Message de ' + a.myName(), v.slice(0, 200), url || '/#/echanges'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
     };
   }
   var CHAT = '<div class="card"><div class="card-h">Discussion</div><div class="ech-m" id="ecM"></div><div class="row" style="gap:8px;margin-top:8px"><input class="input grow" id="ecT" maxlength="1000" placeholder="Écrire un message…"><button class="btn" id="ecS">Envoyer</button></div></div>';
@@ -314,5 +314,7 @@
   function alert() {
     return A().db.collection('echanges').where('status', '==', 'ouvert').get().then(function (qs) { var L = []; qs.forEach(function (d) { var x = d.data(); x.id = d.id; if (x.k === 'argent' || x.k === 'facture') L.push(x); }); return L.map(function (x) { return { k: 'ech', t: ms(x.at), title: (x.vers ? 'Versement à confirmer : ' + A().fmt(x.amount) + ' F' : x.k === 'argent' ? 'Argent reçu : ' + A().fmt(x.amount) + ' F' : 'Facture demandée') + ' · ' + ((x.client || {}).name || ''), sub: 'par ' + (x.byName || ''), href: '#/echanges' }; }); }).catch(function () { return []; });
   }
-  window.SU_ECH = { watch: watch, invoiceDone: invoiceDone, alert: alert, paintCount: paintCount };
+  /* Discussion posée sur une autre page (ex. avis d'Ablaye sur un devis, t = 'devis:<id>'), même fil que dans Échanges. */
+  function chat(el, t, url, title) { el.innerHTML = CHAT.replace('>Discussion<', '>' + A().esc(title || 'Discussion') + '<'); chatBox(el, t, null, url); }
+  window.SU_ECH = { chat: chat, post: post, watch: watch, invoiceDone: invoiceDone, alert: alert, paintCount: paintCount };
 })();

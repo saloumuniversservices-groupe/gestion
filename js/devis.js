@@ -197,13 +197,17 @@
     a.sub(a.db.collection('quotes').doc(id).onSnapshot(function (x) {
       var el = document.getElementById('dv'); if (!el) return;
       if (!x.exists) { el.innerHTML = '<a href="#/devis" class="small">‹ Devis</a><div class="card"><div class="empty">Devis introuvable.</div></div>'; return; }
+      /* Voir le devis dans le logiciel, et avis d'Ablaye (demande du propriétaire, 09/12/2026) : PT = l'autre (Ablaye pour Mandiaye, Mandiaye pour Ablaye). */
+      var PT = window.SU_FIND && window.SU_FIND.pairTo ? window.SU_FIND.pairTo() : null;
       var d = x.data(); d.id = x.id; var s = isLate(d) ? ['Dépassé', 'out'] : (ST[d.status] || ST.attente), t = d.oldAt ? new Date(d.oldAt) : a.toDate(d.at), open = isOpen(d);
       el.innerHTML = '<a href="#/devis" class="small">‹ Devis</a><div class="head"><div><h1 style="font-size:22px">' + esc(d.no) + '</h1><div class="muted small">' + esc((d.client && d.client.name) || 'Client') + (d.client && d.client.phone ? ' · ' + esc(d.client.phone) : '') + (d.vehicle ? ' · ' + esc(d.vehicle) : '') + (t ? ' · ' + esc(new Intl.DateTimeFormat('fr-FR').format(t)) : '') + '</div></div><span class="badge ' + s[1] + '">' + s[0] + '</span></div>' +
         (d.kind === 'rep' && d.repair ? '<div class="card"><div class="small muted">Devis réparation</div><div><b>Panne :</b> ' + esc(d.repair.complaint || '') + '</div><div><b>Travaux :</b> ' + esc(d.repair.work || '') + '</div>' + (d.repair.delay ? '<div class="small">Sortie prévue le ' + esc(d.repair.delay.split('-').reverse().join('/')) + '</div>' : '') + '</div>' : '') +
         '<div class="card list">' + ((d.items || []).length ? d.items.map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name) + ' × ' + a.qty(i.qty) + (i.warranty ? '<div class="small muted">Garantie : ' + esc(i.warranty) + '</div>' : '') + '</span><span class="muted">' + a.fmt(i.price) + ' F</span><b>' + a.fmt(Math.round(i.qty * i.price)) + ' F</b></div>'; }).join('') : '<div class="item muted">Aucun article sur ce devis.</div>') + (d.discount > 0 ? '<div class="item"><span class="grow muted">Remise</span><span>− ' + a.fmt(d.discount) + ' F</span></div>' : '') +
         (function () { var X = window.SU_DOCS.coTax(d.company || 'SA', d.sub && d.sub.ht != null ? d.sub.ht : d.total); return X.rate ? '<div class="item"><span class="grow">Total HT</span><span>' + a.fmt(X.ht) + ' F</span></div><div class="item"><span class="grow">TVA ' + X.rate + ' %</span><span>' + a.fmt(X.tva) + ' F</span></div><div class="item"><b class="grow">Total TTC</b><b>' + a.fmt(X.ttc) + ' F</b></div>' : '<div class="item"><b class="grow">Total</b><b>' + a.fmt(X.ttc) + ' F</b><span class="small muted" style="margin-left:6px">sans TVA</span></div>'; })() + '</div>' +
         (d.saleNo ? '<div class="note">Transformé en vente : ' + esc(d.saleNo) + '</div>' : '') +
-        ((d.items || []).length ? '<button class="btn full wa" id="dPdf">Envoyer le devis en PDF</button>' : '') +
+        ((d.items || []).length && window.SU_FIND ? '<div id="dDoc">' + window.SU_FIND.docBar(['pdf', 'print', 'wa', 'share']) + '</div>' : (d.items || []).length ? '<button class="btn full wa" id="dPdf">Envoyer le devis en PDF</button>' : '') +
+        (PT && (d.items || []).length ? '<button class="btn ghost full" id="dAvis">Demander l\'avis de ' + esc(PT.short) + ' (dans le logiciel et sur WhatsApp)</button>' : '') +
+        (PT && window.SU_ECH && window.SU_ECH.chat ? '<div id="dChat"></div>' : '') +
         (open && canMake() && (d.items || []).some(function (i) { return i.pid; }) && a.can(['vendeur', 'magasinier', 'agro']) ? '<button class="btn full" id="dSell">Transformer en vente (caisse)</button>' : '') +
         (open && canMake() ? '<div class="row" style="gap:8px"><button class="btn ghost grow" id="dEd">Modifier</button><button class="btn ghost grow" id="dNo">Refusé par le client</button></div>' : '') +
         (!open && window.SU_FACTEDIT && window.SU_FACTEDIT.can() ? '<button class="btn ghost full" id="dEd">Modifier le devis</button>' : '') +
@@ -223,6 +227,17 @@
         var D = window.SU_DOCS; if (!D) return a.toast('Mettez le logiciel à jour');
         var msg = 'Bonjour ' + ((d.client && d.client.name) || '') + ', voici votre devis ' + d.no + ' : ' + a.fmt(d.total) + ' F. Il est valable ' + (d.validDays || 15) + ' jours.\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe');
         var b = this; D.busy(b, function () { return D.quote(d).then(function (blob) { return D.share(blob, 'Devis-' + d.no + '.pdf', msg, d.client && d.client.phone); }); });
+      });
+      var dmsg = 'Bonjour ' + ((d.client && d.client.name) || '') + ', voici votre devis ' + d.no + ' : ' + a.fmt(d.total) + ' F. Il est valable ' + (d.validDays || 15) + ' jours.\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe');
+      var dInfo = 'Devis ' + d.no + ' · ' + ((d.client && d.client.name) || 'client') + (d.vehicle ? ' · ' + d.vehicle : '') + ' · ' + (d.items || []).length + ' ligne(s) · total ' + a.fmt(d.total) + ' F';
+      if (el.querySelector('#dDoc')) window.SU_FIND.bindDocBar(el.querySelector('#dDoc'), function () { return window.SU_DOCS.quote(d); }, 'Devis-' + d.no + '.pdf', dmsg, d.client && d.client.phone);
+      var ch = el.querySelector('#dChat'); if (ch) window.SU_ECH.chat(ch, 'devis:' + d.id, '/#/devis/' + d.id, 'Avis de ' + PT.short + ' et observations');
+      on('dAvis', function () {
+        var b = this; b.disabled = true;
+        window.SU_ECH.post({ k: 'msg', t: 'devis:' + d.id, text: a.myName() + ' demande l\'avis de ' + PT.short + ' sur le ' + dInfo + '. Écrivez vos observations ici.' }).then(function () {
+          if (window.SU_PUSH) window.SU_PUSH.send('ech', 'Avis demandé : devis ' + d.no, dInfo, '/#/devis/' + d.id);
+          return window.SU_DOCS.quote(d).then(function (pdf) { return window.SU_FIND.pairSend(pdf, 'Devis-' + d.no + '.pdf', '', PT, (dInfo + ' · avis demandé par ' + a.myName() + ' : ouvrez-le dans le logiciel et écrivez vos observations sous le devis').slice(0, 680)); }).catch(function () {});
+        }).then(function () { b.disabled = false; a.toast('Envoyé à ' + PT.short); }, function (e) { b.disabled = false; a.toast('Refusé (' + (e && e.code || 'erreur') + ')'); });
       });
       on('dEd', function () { editSheet(d, d.kind); });
       on('dNo', function () { a.ask('Marquer ce devis comme refusé ?', 'Oui, refusé', true).then(function (ok) { if (!ok) return; a.db.collection('quotes').doc(d.id).update({ status: 'refuse', updatedAt: Date.now(), updatedBy: a.S.email }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); }); });
