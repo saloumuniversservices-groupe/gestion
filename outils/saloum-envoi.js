@@ -4236,7 +4236,7 @@ async function aiFwd(env, phoneId, to, x) {
 const EAU_BY = '221777281699';
 const eauNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 async function eauData(env) {
-  const L = await fsQuery(await saToken(env), 'prive', ['t', 'k', 'name', 'phone', 'num', 'idx0', 'd0', 'off', 'rid', 'cur', 'd', 'at', 'prix', 'fixe', 'unit', 'nom', 'tel', 'delai'], ['t', 'eau']);
+  const L = await fsQuery(await saToken(env), 'prive', ['t', 'k', 'name', 'phone', 'name2', 'phone2', 'num', 'idx0', 'd0', 'off', 'rid', 'cur', 'd', 'at', 'prix', 'fixe', 'unit', 'nom', 'tel', 'delai'], ['t', 'eau']);
   return { robs: L.filter(x => x.k === 'robinet' && !x.off), rel: L.filter(x => x.k === 'releve'), reg: L.find(x => x.k === 'reglage') || {} };
 }
 function eauFind(robs, txt) {
@@ -4283,13 +4283,13 @@ function eauPdf(x, R) {
   return D.output();
 }
 /* Comme sendDocPdf(), mais sans rien écrire dans Messages : c'est l'espace privé de Cheikh. */
-async function eauSend(env, to, buf, x, R) {
+async function eauSend(env, to, buf, x, R, nm, forMe) {
   const W = waConf(await fsGet('settings/options', await saToken(env))), phoneId = String(W.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); if (!phoneId) return false;
   const fn = 'recu-eau-' + (x.d || '') + '.pdf', fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'application/pdf'); fd.append('file', new Blob([buf], { type: 'application/pdf' }), fn);
   const up = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd });
   const mid = ((await up.json().catch(() => ({}))).id) || ''; if (!mid) return false;
-  const title = 'reçu d\'eau du ' + eauD(x.d) + ' : ' + fmtF(x.amount) + ' FCFA à payer avant le ' + eauD(x.due);
-  const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: 'document_client', language: { code: 'fr' }, components: [{ type: 'header', parameters: [{ type: 'document', document: { id: mid, filename: fn } }] }, { type: 'body', parameters: [clean(x.name, 60) || 'cher client', title, contact(R.tel || W.reply)].map(t => ({ type: 'text', text: t })) }] } }) });
+  const title = (forMe ? 'reçu d\'eau de ' + x.name + ' (pas de numéro) du ' : 'reçu d\'eau du ') + eauD(x.d) + ' : ' + fmtF(x.amount) + ' FCFA à payer avant le ' + eauD(x.due);
+  const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: 'document_client', language: { code: 'fr' }, components: [{ type: 'header', parameters: [{ type: 'document', document: { id: mid, filename: fn } }] }, { type: 'body', parameters: [clean(nm || x.name, 60) || 'cher client', title, contact(R.tel || W.reply)].map(t => ({ type: 'text', text: t })) }] } }) });
   return r.ok;
 }
 /* Prépare la fiche d'un relevé (null + raison si impossible). */
@@ -4297,7 +4297,7 @@ function eauPrep(E, r0, idx, how, sure) {
   const R = Object.assign({ prix: 175, delai: 15, unit: 'm³', nom: EAU_NOM, fixe: 0 }, E.reg || {}); if (!R.nom || /^Service de distribution d/.test(R.nom)) R.nom = EAU_NOM;
   const L = E.rel.filter(x => x.rid === r0.id).sort((x, y) => ((y.d || '') + String(y.at || 0)) > ((x.d || '') + String(x.at || 0)) ? 1 : -1);
   const last = L.length ? { v: +L[0].cur, d: L[0].d } : (r0.idx0 != null && r0.idx0 !== '' ? { v: +r0.idx0, d: r0.d0 || '' } : null);
-  const dk = new Date().toISOString().slice(0, 10), base = { owner: 'prive', t: 'eau', k: 'releve', rid: r0.id, name: r0.name, phone: r0.phone || '', num: r0.num || '', cur: idx, unit: R.unit, d: dk, period: '', at: Date.now(), wa: true };
+  const dk = new Date().toISOString().slice(0, 10), base = { owner: 'prive', t: 'eau', k: 'releve', rid: r0.id, name: r0.name, phone: r0.phone || '', name2: r0.name2 || '', phone2: r0.phone2 || '', num: r0.num || '', cur: idx, unit: R.unit, d: dk, period: '', at: Date.now(), wa: true };
   if (last && idx < last.v) return { err: 'Le relevé ' + how + ' (' + idx + ') est plus petit que l\'ancien relevé de ' + r0.name + ' (' + last.v + ' le ' + eauD(last.d) + '). Vérifiez, puis renvoyez la photo ou écrivez : « relevé ' + r0.name + ' ' + last.v + ' ».' };
   let x;
   if (!last) x = Object.assign(base, { first: true, prev: null, conso: 0, amount: 0, paid: true });
@@ -4313,9 +4313,11 @@ async function eauDo(env, P) {
   try {
     const x = Object.assign({}, P.payload), R = P.reg || {}, tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), id = 'wa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     let note = '';
-    if (!x.first) { const to = String(x.phone || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1');
-      if (/^\d{10,15}$/.test(to)) { const ok = await eauSend(env, to, eauPdf(x, R), x, R).catch(() => false); if (ok) x.sent = Date.now(); note = ok ? ' Le reçu est parti sur le WhatsApp de ' + x.name + '.' : ' Le reçu n\'a pas pu partir sur WhatsApp : envoyez-le depuis le logiciel (Mon espace privé).'; }
-      else note = ' Pas de numéro WhatsApp pour ce client : le reçu est dans le logiciel.'; }
+    /* Le reçu part à chaque numéro du client (jusqu'à 2, chacun avec son nom : le père et le fils…) ; sans numéro, il part chez Cheikh (demande du propriétaire, 10/12/2026). */
+    if (!x.first) { const nz = v => String(v || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1'), T = [[nz(x.phone), x.name], [nz(x.phone2), x.name2 || x.name]].filter(t => /^\d{10,15}$/.test(t[0])), pdf = eauPdf(x, R), got = [];
+      if (!T.length) { const ok = await eauSend(env, EAU_BY, pdf, x, R, 'Cheikh', true).catch(() => false); note = ok ? ' Pas de numéro pour ce client : le reçu est parti sur votre WhatsApp.' : ' Pas de numéro pour ce client, et le reçu n\'a pas pu partir chez vous : il est dans le logiciel.'; }
+      else { for (const t of T) { if (await eauSend(env, t[0], pdf, x, R, t[1]).catch(() => false)) got.push(t[1]); } if (got.length) x.sent = Date.now();
+        note = got.length ? ' Le reçu est parti sur le WhatsApp de ' + got.join(' et ') + '.' : ' Le reçu n\'a pas pu partir sur WhatsApp : envoyez-le depuis le logiciel (Mon espace privé).'; } }
     const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ update: { name: root + '/prive/' + id, fields: toFs(x).mapValue.fields } }] }) });
     if (!r.ok) throw new Error('écriture refusée (' + r.status + ')');
     return 'Fait : relevé de ' + x.name + ' enregistré' + (x.first ? ' (premier relevé, non facturé).' : ' : ' + x.conso + ' ' + (x.unit || 'm³') + ', ' + fmtF(x.amount) + ' FCFA à payer avant le ' + eauD(x.due) + '.') + note;

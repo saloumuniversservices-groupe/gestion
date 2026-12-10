@@ -76,16 +76,17 @@
       a.sheet('<h2>' + esc(r.name) + ' a payé</h2><div class="small muted">Il doit en tout : <b>' + a.fmt(c.rest + (x && x.hist ? +x.amount || 0 : 0)) + ' F</b>' + (c.avance ? ' · avance déjà donnée : ' + a.fmt(c.avance) + ' F' : '') + '</div>' +
         '<div class="grid2f"><label class="field"><span>Montant reçu (F) *</span><input class="input" id="yA" type="number" inputmode="numeric" min="1" step="1" value="' + (def > 0 ? def : '') + '"></label>' +
         '<label class="field"><span>Moyen de paiement</span><select class="input" id="yM">' + ['Espèces', 'Wave', 'Orange Money', 'Autre'].map(function (m) { return '<option>' + m + '</option>'; }).join('') + '</select></label></div>' +
-        '<label class="field"><span>Date</span><input class="input" id="yD" type="date" value="' + day() + '"></label><div class="note" id="yN"></div>' +
+        '<div class="grid2f"><label class="field"><span>Date</span><input class="input" id="yD" type="date" value="' + day() + '"></label>' +
+        '<label class="field"><span>Payé par</span><select class="input" id="yB">' + [r.name, r.name2].filter(Boolean).concat(['Autre personne']).map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('') + '</select></label></div><div class="note" id="yN"></div>' +
         '<button class="btn full" id="yGo">Enregistrer le paiement</button>', function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); }, owe = c.rest + (x && x.hist ? +x.amount || 0 : 0);
           var note = function () { var v = Math.round(+$('yA').value || 0); $('yN').innerHTML = v > 0 ? (v >= owe ? (v > owe ? 'Tout est payé, avance de <b>' + a.fmt(v - owe) + ' F</b> pour le prochain reçu.' : 'Tout est payé.') : 'Il restera à payer : <b>' + a.fmt(owe - v) + ' F</b>.') : ''; };
           $('yA').oninput = note; note();
           $('yGo').onclick = function () { var v = Math.round(+$('yA').value || 0), b = this; if (v <= 0) return a.toast('Écrivez le montant reçu');
-            b.disabled = true; var d = { owner: PRIVE_OWNER, t: 'eau', k: 'in', title: 'Eau · ' + r.name, amount: v, mode: $('yM').value, d: $('yD').value || day(), at: Date.now(), rid: r.id };
+            b.disabled = true; var d = { owner: PRIVE_OWNER, t: 'eau', k: 'in', title: 'Eau · ' + r.name, amount: v, mode: $('yM').value, d: $('yD').value || day(), at: Date.now(), rid: r.id, by: $('yB').value };
             if (x) d.rel = x.id;
             col().add(d).then(function () { return x && x.hist ? col().doc(x.id).update({ hist: false }) : null; })
-              .then(function () { close(); a.toast('Paiement noté : ' + a.fmt(v) + ' F'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
+              .then(function () { close(); a.toast('Paiement noté : ' + a.fmt(v) + ' F'); setTimeout(function () { payTell(r, v, d.mode, d.d, d.by); }, 800); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
         });
     }
     /* Consommation anormale : plus de 3 fois la moyenne de ses relevés d'avant (ex. 283 m³ quand les autres font 10 à 30). */
@@ -122,6 +123,9 @@
         '<label class="field"><span>Nom du client *</span><input class="input" id="rN" maxlength="80" value="' + esc(r.name || '') + '"></label>' +
         '<div class="grid2f"><label class="field"><span>Téléphone WhatsApp (pour le reçu)</span><input class="input" id="rP" type="tel" inputmode="tel" maxlength="20" value="' + esc(r.phone || '') + '"></label>' +
         '<label class="field"><span>Numéro du robinet ou du compteur</span><input class="input" id="rM" maxlength="30" value="' + esc(r.num || '') + '"></label></div>' +
+        '<div class="grid2f"><label class="field"><span>2e numéro WhatsApp (facultatif)</span><input class="input" id="rP2" type="tel" inputmode="tel" maxlength="20" value="' + esc(r.phone2 || '') + '"></label>' +
+        '<label class="field"><span>Nom de cette personne (ex. son fils)</span><input class="input" id="rN2" maxlength="80" value="' + esc(r.name2 || '') + '"></label></div>' +
+        '<div class="small muted" style="margin:-4px 0 8px">Le reçu part aux deux numéros. Sans numéro, il part sur votre WhatsApp.</div>' +
         '<div class="grid2f"><label class="field"><span>Lieu (quartier, maison…)</span><input class="input" id="rL" maxlength="80" value="' + esc(r.place || '') + '"></label>' +
         '<label class="field"><span>Index de départ (vide = 1er relevé non facturé)</span><input class="input" id="rI" type="number" inputmode="decimal" min="0" step="any" value="' + esc(r.idx0 != null ? r.idx0 : '') + '"></label></div>' +
         '<button class="btn full" id="rGo">Enregistrer</button>' +
@@ -130,7 +134,7 @@
         (r.id ? '<button class="btn ghost full" id="rOff" style="margin-top:8px">Ce robinet n\'est plus utilisé</button>' : ''), function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); };
           if ($('rPay')) $('rPay').onclick = function () { close(); setTimeout(function () { paySheet(r); }, 250); };
-          $('rGo').onclick = function () { var iv = String($('rI').value).trim(), d = Object.assign({}, r, { owner: PRIVE_OWNER, t: 'eau', k: 'robinet', name: $('rN').value.trim(), phone: $('rP').value.replace(/[^\d+]/g, ''), num: $('rM').value.trim(), place: $('rL').value.trim(), idx0: iv === '' ? null : +iv.replace(',', '.'), at: r.at || Date.now() }); delete d.id;
+          $('rGo').onclick = function () { var iv = String($('rI').value).trim(), d = Object.assign({}, r, { owner: PRIVE_OWNER, t: 'eau', k: 'robinet', name: $('rN').value.trim(), phone: $('rP').value.replace(/[^\d+]/g, ''), phone2: $('rP2').value.replace(/[^\d+]/g, ''), name2: $('rN2').value.trim(), num: $('rM').value.trim(), place: $('rL').value.trim(), idx0: iv === '' ? null : +iv.replace(',', '.'), at: r.at || Date.now() }); delete d.id;
             if (d.name.length < 2) return a.toast('Écrivez le nom du client');
             var same = robs().filter(function (x) { return x.id !== r.id && ((d.num && x.num === d.num) || x.name.toLowerCase() === d.name.toLowerCase()); })[0];
             if (same && this.dataset.sure !== '1') { this.dataset.sure = '1'; return a.toast('« ' + same.name + ' » existe déjà : touchez encore pour enregistrer quand même'); }
@@ -160,7 +164,7 @@
             if (!todo.length) return a.toast('Écrivez au moins un nouveau relevé');
             b.disabled = true; b.textContent = '⏳ Enregistrement…'; var ok = 0, sent = 0, miss = [];
             var next = function (i) { if (i >= todo.length) { close(); a.toast(ok + ' relevé(s) enregistré(s)' + (send ? ', ' + sent + ' reçu(s) envoyé(s)' : '') + (miss.length ? '. Pas envoyé : ' + miss.join(', ') : '')); return; }
-              var D = todo[i]; col().add(D).then(function (ref) { ok++; D.id = ref.id; if (!send || D.first) return; if (!D.phone) { miss.push(D.name + ' (pas de numéro)'); return; }
+              var D = todo[i]; col().add(D).then(function (ref) { ok++; D.id = ref.id; if (!send || D.first) return;
                 return sendBill(D).then(function () { sent++; return col().doc(ref.id).update({ sent: Date.now() }); }).catch(function () { miss.push(D.name); }); })
                 .catch(function (e) { miss.push(D.name + ' (' + (e.code || 'erreur') + ')'); }).then(function () { next(i + 1); }); };
             next(0);
@@ -196,13 +200,43 @@
         return doc.output('blob');
       });
     }
+    /* À qui envoyer : les numéros du client (jusqu'à 2, chacun avec son nom : le père et le fils…) ; sans numéro, chez Cheikh (demande du propriétaire, 10/12/2026). */
+    var ME_WA = '221777281699';
+    var nz = function (v) { return String(v || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1'); };
+    var dests = function (x) { var r = robOf(x.rid) || x, T = [[nz(r.phone), r.name || x.name], [nz(r.phone2), r.name2 || r.name || x.name]].filter(function (t) { return /^\d{10,15}$/.test(t[0]); });
+      if (T.length > 1 && T[0][0] === T[1][0]) T.pop(); return T.length ? T : [[ME_WA, 'Cheikh', true]]; };
+    var waSend = function (to, nm, title, file, blob) { var W = ((window.SU_OPTS || {}).wa || {}), R = reg(); if (!W.phoneId) return Promise.reject({ error: 'WhatsApp' });
+      var q = 'phoneId=' + encodeURIComponent(W.phoneId) + '&to=' + to + '&kind=doc&priv=1&name=' + encodeURIComponent(nm || '') + '&title=' + encodeURIComponent(title) + '&contact=' + encodeURIComponent(R.tel || '') + '&file=' + encodeURIComponent(file);
+      return window.SU_CLIENTS.waRaw('/wa/notify?' + q, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: blob }).then(function (r) { if (!r.ok) throw { error: 'refusé' }; return r; }); };
+    /* Envoie le reçu à tous les numéros ; rend la liste des noms qui l'ont reçu. */
     function sendBill(x) {
-      var W = ((window.SU_OPTS || {}).wa || {}), to = String(x.phone || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1'), R = reg();
-      if (!/^\d{10,15}$/.test(to) || !W.phoneId) return Promise.reject({ error: 'numéro' });
-      return billPdf(x).then(function (blob) {
-        var q = 'phoneId=' + encodeURIComponent(W.phoneId) + '&to=' + to + '&kind=doc&priv=1&name=' + encodeURIComponent(x.name || '') + '&title=' + encodeURIComponent('reçu d\'eau du ' + fr(x.d) + ' : ' + a.fmt(x.amount) + ' FCFA à payer avant le ' + fr(x.due)) + '&contact=' + encodeURIComponent(R.tel || '') + '&file=' + encodeURIComponent('recu-eau-' + (x.d || ''));
-        return window.SU_CLIENTS.waRaw('/wa/notify?' + q, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: blob });
-      }).then(function (r) { if (!r.ok) throw { error: 'refusé' }; return r; });
+      return billPdf(x).then(function (blob) { var got = [];
+        return Promise.all(dests(x).map(function (t) { var title = (t[2] ? 'reçu d\'eau de ' + x.name + ' (pas de numéro) du ' : 'reçu d\'eau du ') + fr(x.d) + ' : ' + a.fmt(x.amount) + ' FCFA à payer avant le ' + fr(x.due);
+          return waSend(t[0], t[1], title, 'recu-eau-' + (x.d || ''), blob).then(function () { got.push(t[1]); }).catch(function () {}); })).then(function () { if (!got.length) throw { error: 'refusé' }; return got; }); });
+    }
+    /* Avis de paiement (ticket noir et blanc comme le reçu) : quand l'un paie, tous les numéros du client sont prévenus (demande du propriétaire, 10/12/2026). */
+    function payPdf(r, v, mode, d, by, rest) {
+      var T = function (z) { return String(z == null ? '' : z).replace(/[  ]/g, ' '); }, F = function (n) { return T(a.fmt(Math.round(n || 0))) + ' FCFA'; };
+      var rows = [['Client', T(r.name)], ['Payé par', T(by || r.name)], ['Date', fr(d)], ['Moyen', T(mode)], ['MONTANT REÇU', F(v)], [rest > 0 ? 'Reste à payer' : 'Compte', rest > 0 ? F(rest) : 'Tout est payé']];
+      return jsPDF().then(function (J) { var H = 46 + rows.length * 9, doc = new J({ unit: 'mm', format: [72, H] }), y;
+        var wave = function (y0) { doc.setLineWidth(0.45); for (var x0 = 4; x0 < 68; x0 += 4) { doc.line(x0, y0, x0 + 2, y0 - 1.2); doc.line(x0 + 2, y0 - 1.2, x0 + 4, y0); } };
+        var dash = function (y0) { doc.setLineWidth(0.3); for (var x0 = 3.5; x0 < 68.5; x0 += 2.4) doc.line(x0, y0, x0 + 1.2, y0); };
+        doc.setDrawColor(0); doc.setFillColor(0); doc.setLineWidth(0.5); doc.roundedRect(1, 1.5, 70, H - 3, 3, 3, 'S');
+        doc.roundedRect(3, 4, 66, 9, 2, 2, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text('PAIEMENT REÇU', 36, 10.2, { align: 'center' });
+        doc.setTextColor(0); y = 19; doc.setFontSize(9); doc.text('Eau · ' + fr(d), 36, y, { align: 'center' }); y += 4.5; doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text(T(reg().nom || NOM), 36, y, { align: 'center' });
+        y += 3.5; wave(y); y += 6;
+        rows.forEach(function (rw) { var big = /^MONTANT/.test(rw[0]);
+          if (big) { doc.setLineWidth(0.8); doc.roundedRect(2.5, y - 5.2, 67, 8, 1.5, 1.5, 'S'); doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text(rw[0], 4.5, y); doc.text(rw[1], 67.5, y, { align: 'right' }); }
+          else { doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.text(rw[0], 3.5, y); doc.text(rw[1], 68.5, y, { align: 'right' }); dash(y + 2.5); }
+          y += 9; });
+        y += 0.5; wave(y); y += 5; doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('Jërëjëf !', 36, y, { align: 'center' });
+        return doc.output('blob'); });
+    }
+    function payTell(r, v, mode, d, by) {
+      var rest = acct(r).rest, x = { rid: r.id, name: r.name };
+      return payPdf(r, v, mode, d, by, rest).then(function (blob) { return Promise.all(dests(x).map(function (t) {
+        var title = (t[2] ? 'paiement de ' + r.name + ' : ' : 'paiement reçu : ') + a.fmt(v) + ' FCFA' + (by && by !== t[1] ? ' (payé par ' + by + ')' : '') + (rest > 0 ? ', reste ' + a.fmt(rest) + ' FCFA' : ', tout est payé');
+        return waSend(t[0], t[1], title, 'paiement-eau-' + d, blob).catch(function () {}); })); });
     }
     function relOpen(x) {
       a.sheet('<h2>Reçu d\'eau · ' + esc(x.name) + '</h2><div class="small muted">Relevé du ' + fr(x.d) + (x.period ? ' · ' + esc(x.period) : '') + (x.wa ? ' · reçu par WhatsApp' : '') + '</div>' +
@@ -210,11 +244,11 @@
         (x.first ? '' : (function () { var st = relSt(x); return '<div class="grid2f"><div class="kpi"><div class="muted small">Déjà payé</div><b>' + a.fmt(st.paid || 0) + ' F</b></div><div class="kpi"><div class="muted small">Reste à payer</div><b>' + a.fmt(st.rest || 0) + ' F</b></div></div>' +
           '<div class="note">' + (x.hist ? 'Relevé repris des fiches d\'avant : touchez « Le client a payé » s\'il a payé (même une partie).' : st.t + (st.rest && x.due && x.due < day() ? ' · <b style="color:var(--rouge)">date limite dépassée</b>' : '')) + (x.sent ? ' · reçu envoyé sur WhatsApp' : '') + '</div>' +
           (st.rest > 0 ? '<button class="btn full" id="oPay">Le client a payé</button>' : ''); })()) +
-        '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn ghost" id="oPdf">Voir le reçu</button>' + (x.phone && !x.first ? '<button class="btn ghost" id="oSend">' + (x.sent ? 'Renvoyer' : 'Envoyer') + ' sur WhatsApp</button>' : '') + '<button class="btn ghost" id="oDel">Retirer</button></div>', function (el, close) {
+        '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn ghost" id="oPdf">Voir le reçu</button>' + (!x.first ? '<button class="btn ghost" id="oSend">' + (x.sent ? 'Renvoyer' : 'Envoyer') + ' sur WhatsApp</button>' : '') + '<button class="btn ghost" id="oDel">Retirer</button></div>', function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); };
           if ($('oPay')) $('oPay').onclick = function () { var r = robOf(x.rid); if (!r) return a.toast('Robinet introuvable'); close(); setTimeout(function () { paySheet(r, x); }, 250); };
           $('oPdf').onclick = function () { billPdf(x).then(function (bl) { if (window.SU_FIND && SU_FIND.viewPdf) SU_FIND.viewPdf(bl, 'recu-eau'); else window.open(URL.createObjectURL(bl), '_blank'); }); };
-          if ($('oSend')) $('oSend').onclick = function () { var b = this; b.disabled = true; sendBill(x).then(function () { col().doc(x.id).update({ sent: Date.now() }); a.toast('Reçu envoyé sur WhatsApp'); close(); }).catch(function () { b.disabled = false; a.toast('Non envoyé (numéro ou WhatsApp)'); }); };
+          if ($('oSend')) $('oSend').onclick = function () { var b = this; b.disabled = true; sendBill(x).then(function (got) { col().doc(x.id).update({ sent: Date.now() }); a.toast('Reçu envoyé à ' + got.join(' et ')); close(); }).catch(function () { b.disabled = false; a.toast('Non envoyé (numéro ou WhatsApp)'); }); };
           $('oDel').onclick = function () { var b = this; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Touchez encore pour retirer'; return; } col().doc(x.id).delete().then(function () { close(); a.toast('Retiré'); }); };
         });
     }
