@@ -183,20 +183,35 @@
       else rows.push(['Ancien relevé' + (x.dPrev ? ' - ' + D(x.dPrev) : ''), T(x.prev) + ' ' + U], ['Nouveau relevé - ' + D(x.d), T(x.cur) + ' ' + U], ['Consommation', T(x.conso) + ' ' + U], ['Tarif unitaire', F(x.prix) + ' / ' + U]);
       if (!x.first && x.fixe) rows.push(['Frais fixes', F(x.fixe)]);
       if (!x.first) rows.push(['MONTANT À PAYER', F(x.amount)], ['Délai de paiement', 'le ' + T(x.delai) + ' de chaque mois'], ['Date limite de paiement', D(x.due)]);
+      return ticket('REÇU D\'EAU', 'Relevé du ' + D(x.d), T(R.nom || NOM), rows);
+    }
+    /* Ticket de 80 mm (page de 72 mm, la largeur que la tête imprime), noir et blanc, décoré en noir.
+       Lisible et net une fois imprimé (demande du propriétaire, 10/12/2026) : grandes lettres, chiffres en gras, traits épais ;
+       si le nom et le chiffre ne tiennent pas sur une ligne, le chiffre passe à la ligne suivante (jamais coupé ni serré). */
+    function ticket(title, sub1, sub2, rows) {
       return jsPDF().then(function (J) {
-        /* Papier de 80 mm : la tête n'imprime que 72 mm, donc la page fait 72 mm de large (demande du propriétaire, 10/12/2026). Décoré, mais seulement en noir (demande du propriétaire, 10/12/2026) : cadre arrondi, bandeau du titre, vagues d'eau, montant encadré, « Jërëjëf ». */
-        var H = 46 + rows.length * 9, doc = new J({ unit: 'mm', format: [72, H] }), y;
-        var wave = function (y0) { doc.setLineWidth(0.45); for (var x0 = 4; x0 < 68; x0 += 4) { doc.line(x0, y0, x0 + 2, y0 - 1.2); doc.line(x0 + 2, y0 - 1.2, x0 + 4, y0); } };
-        var dash = function (y0) { doc.setLineWidth(0.3); for (var x0 = 3.5; x0 < 68.5; x0 += 2.4) doc.line(x0, y0, x0 + 1.2, y0); };
-        doc.setDrawColor(0); doc.setFillColor(0); doc.setLineWidth(0.5); doc.roundedRect(1, 1.5, 70, H - 3, 3, 3, 'S');
-        doc.roundedRect(3, 4, 66, 9, 2, 2, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text('REÇU D\'EAU', 36, 10.2, { align: 'center' });
-        doc.setTextColor(0); y = 19; doc.setFontSize(9); doc.text('Relevé du ' + D(x.d), 36, y, { align: 'center' }); y += 4.5; doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text(T(R.nom || NOM), 36, y, { align: 'center' });
-        y += 3.5; wave(y); y += 6;
-        rows.forEach(function (rw) { var big = /^MONTANT/.test(rw[0]);
-          if (big) { doc.setLineWidth(0.8); doc.roundedRect(2.5, y - 5.2, 67, 8, 1.5, 1.5, 'S'); doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text(rw[0], 4.5, y); doc.text(rw[1], 67.5, y, { align: 'right' }); }
-          else { doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.text(rw[0], 3.5, y); doc.text(rw[1], 68.5, y, { align: 'right' }); dash(y + 2.5); }
-          y += 9; });
-        y += 0.5; wave(y); y += 5; doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('Jërëjëf !', 36, y, { align: 'center' });
+        var m = new J({ unit: 'mm', format: [72, 200] }), wid = function (t, st, sz) { m.setFont('helvetica', st); m.setFontSize(sz); return m.getTextWidth(String(t)); };
+        var subL = (function () { m.setFont('helvetica', 'normal'); m.setFontSize(10); return m.splitTextToSize(String(sub2 || ''), 64); })();
+        var L = rows.map(function (rw) { var big = /^MONTANT|^PAY/.test(rw[0]), ls = big ? 12.5 : 10.5, lv = big ? 12.5 : 11.5, v = String(rw[1]);
+          var fit = wid(rw[0], big ? 'bold' : 'normal', ls) + wid(v, 'bold', lv) + 4 <= (big ? 61 : 65);
+          var vl = fit ? [v] : (function () { m.setFont('helvetica', 'bold'); m.setFontSize(lv); return m.splitTextToSize(v, big ? 61 : 65); })();
+          return { l: rw[0], v: vl, big: big, fit: fit, ls: ls, lv: lv, h: big ? (fit ? 13 : 13 + 6 * vl.length) : (fit ? 8 : 8 + 5.6 * vl.length) }; });
+        var H = 31 + subL.length * 4.8 + L.reduce(function (t, r) { return t + r.h; }, 0) + 16, doc = new J({ unit: 'mm', format: [72, H] }), y;
+        var wave = function (y0) { doc.setLineWidth(0.7); for (var x0 = 4; x0 < 68; x0 += 4) { doc.line(x0, y0, x0 + 2, y0 - 1.4); doc.line(x0 + 2, y0 - 1.4, x0 + 4, y0); } };
+        var dash = function (y0) { doc.setLineWidth(0.45); for (var x0 = 3.5; x0 < 68.5; x0 += 3) doc.line(x0, y0, Math.min(68.5, x0 + 1.8), y0); };
+        doc.setDrawColor(0); doc.setFillColor(0); doc.setTextColor(0); doc.setLineWidth(0.7); doc.roundedRect(1, 1.5, 70, H - 3, 3, 3, 'S');
+        doc.roundedRect(3, 4, 66, 11, 2, 2, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(title, 36, 11.8, { align: 'center' });
+        doc.setTextColor(0); y = 21.5; doc.setFontSize(11.5); doc.text(sub1, 36, y, { align: 'center' }); y += 5;
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(10); subL.forEach(function (t) { doc.text(t, 36, y, { align: 'center' }); y += 4.8; });
+        y += 0; wave(y); y += 8;
+        L.forEach(function (r) {
+          if (r.big) { doc.setLineWidth(1); doc.roundedRect(2.5, y - 6, 67, r.h - 3, 1.8, 1.8, 'S'); doc.setFont('helvetica', 'bold'); doc.setFontSize(r.ls); doc.text(r.l, 5, y);
+            doc.setFontSize(r.lv); if (r.fit) doc.text(r.v[0], 67, y, { align: 'right' }); else r.v.forEach(function (t, i) { doc.text(t, 67, y + 6 * (i + 1), { align: 'right' }); }); }
+          else { doc.setFont('helvetica', 'normal'); doc.setFontSize(r.ls); doc.text(r.l, 3.5, y); doc.setFont('helvetica', 'bold'); doc.setFontSize(r.lv);
+            if (r.fit) doc.text(r.v[0], 68.5, y, { align: 'right' }); else r.v.forEach(function (t, i) { doc.text(t, 68.5, y + 5.6 * (i + 1), { align: 'right' }); });
+            dash(y + r.h - 5.2); }
+          y += r.h; });
+        y -= 2; wave(y); y += 7.5; doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text('Jërëjëf !', 36, y, { align: 'center' });
         return doc.output('blob');
       });
     }
@@ -218,19 +233,7 @@
     function payPdf(r, v, mode, d, by, rest) {
       var T = function (z) { return String(z == null ? '' : z).replace(/[  ]/g, ' '); }, F = function (n) { return T(a.fmt(Math.round(n || 0))) + ' FCFA'; };
       var rows = [['Client', T(r.name)], ['Payé par', T(by || r.name)], ['Date', fr(d)], ['Moyen', T(mode)], ['MONTANT REÇU', F(v)], [rest > 0 ? 'Reste à payer' : 'Compte', rest > 0 ? F(rest) : 'Tout est payé']];
-      return jsPDF().then(function (J) { var H = 46 + rows.length * 9, doc = new J({ unit: 'mm', format: [72, H] }), y;
-        var wave = function (y0) { doc.setLineWidth(0.45); for (var x0 = 4; x0 < 68; x0 += 4) { doc.line(x0, y0, x0 + 2, y0 - 1.2); doc.line(x0 + 2, y0 - 1.2, x0 + 4, y0); } };
-        var dash = function (y0) { doc.setLineWidth(0.3); for (var x0 = 3.5; x0 < 68.5; x0 += 2.4) doc.line(x0, y0, x0 + 1.2, y0); };
-        doc.setDrawColor(0); doc.setFillColor(0); doc.setLineWidth(0.5); doc.roundedRect(1, 1.5, 70, H - 3, 3, 3, 'S');
-        doc.roundedRect(3, 4, 66, 9, 2, 2, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text('PAIEMENT REÇU', 36, 10.2, { align: 'center' });
-        doc.setTextColor(0); y = 19; doc.setFontSize(9); doc.text('Eau · ' + fr(d), 36, y, { align: 'center' }); y += 4.5; doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text(T(reg().nom || NOM), 36, y, { align: 'center' });
-        y += 3.5; wave(y); y += 6;
-        rows.forEach(function (rw) { var big = /^MONTANT/.test(rw[0]);
-          if (big) { doc.setLineWidth(0.8); doc.roundedRect(2.5, y - 5.2, 67, 8, 1.5, 1.5, 'S'); doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text(rw[0], 4.5, y); doc.text(rw[1], 67.5, y, { align: 'right' }); }
-          else { doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.text(rw[0], 3.5, y); doc.text(rw[1], 68.5, y, { align: 'right' }); dash(y + 2.5); }
-          y += 9; });
-        y += 0.5; wave(y); y += 5; doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('Jërëjëf !', 36, y, { align: 'center' });
-        return doc.output('blob'); });
+      return ticket('PAIEMENT REÇU', 'Eau · ' + fr(d), T(reg().nom || NOM), rows);
     }
     function payTell(r, v, mode, d, by) {
       var rest = acct(r).rest, x = { rid: r.id, name: r.name };
