@@ -2884,7 +2884,7 @@ async function freyNames(env, items) {
   const tool = { name: 'noms', description: 'Le nom d\'origine BMW de chaque pièce.', input_schema: { type: 'object', properties: { lignes: { type: 'array', items: { type: 'object', properties: {
     i: { type: 'number', description: 'le numéro i de la pièce' },
     bmw: { type: 'string', description: 'la désignation d\'origine exacte de BMW pour cette référence, telle qu\'écrite dans le catalogue BMW (RealOEM / ETK, en anglais), ex. « Wishbone with rubber mount, right » ; vide si tu ne l\'as pas trouvée chez BMW' },
-    fr: { type: 'string', description: 'la même désignation BMW en français, comme dans le catalogue BMW français (ETK FR), mots de mécanicien sénégalais, avec le côté et avant/arrière s\'il y en a, 70 caractères au plus ; ex. « Bras transversal avec silentbloc, droit »' },
+    fr: { type: 'string', description: 'la même désignation BMW, en français, exactement comme le catalogue BMW français (ETK FR) l\'écrit pour cette référence, avec le côté et avant/arrière s\'il y en a ; rien d\'autre à côté (ni modèle, ni marque, ni nom du fournisseur) ; 70 caractères au plus ; ex. « Bras transversal avec silentbloc, droit »' },
     groupe: { type: 'string', description: 'le groupe et le schéma BMW où elle est (ex. « 31 12 Bras transversal ») ; vide si inconnu' },
     place: { type: 'string', description: 'l\'endroit exact où elle est montée, en français simple, puis le côté après « · » (gauche (côté conducteur), droit (côté passager), au milieu, une de chaque côté) ; 200 caractères au plus' },
     trouve: { type: 'boolean', description: 'true si la désignation est confirmée pour CETTE référence : vue dans un catalogue BMW (page RealOEM donnée, ETK, concessionnaire BMW), ou au moins deux sites de pièces sérieux donnent la même désignation pour cette référence BMW exacte ; false si tu n\'as qu\'une supposition' } }, required: ['i', 'fr', 'trouve'] } } }, required: ['lignes'] } };
@@ -2919,18 +2919,17 @@ async function freyTick(env, see) {
   let made = 0, later = 0;
   todo.forEach((k, i) => {
     const x = L.find(y => y && +y.i === i), rows = by[k], ok = x && x.trouve && String(x.fr || '').trim(), t = st.tries[k] || { n: 0 };
-    if (!ok && t.n < 1) { st.tries[k] = { n: t.n + 1, at: now }; later++; return; }
+    if (!ok) { st.tries[k] = { n: t.n + 1, at: now }; later++; return; } /* jamais de fiche sans le nom BMW : réessayée chaque jour */
     const models = Array.from(new Set(rows.map(y => y[3]).join(' ').split(/\s+/).filter(Boolean))).slice(0, 40);
     const chas = models.filter(m => /^[A-Z]\d{2}$/.test(m)).slice(0, 4).join(' ');
-    const base = String((ok ? x.fr : (x && x.fr) || FR[rows[0][2]] || rows[0][2]) || '').trim().slice(0, 80);
-    const name = (base + (chas && base.indexOf(chas.split(' ')[0]) < 0 ? ' ' + chas : '')).slice(0, 110);
-    const aka = []; rows.forEach(y => { aka.push('FREY ' + y[1], y[2]); if (y[5]) y[5].split(',').forEach(e => aka.push(e.trim())); if (y[4]) aka.push(y[4]); });
+    const name = String(x.fr || '').trim().slice(0, 110); /* le nom que BMW donne, rien à côté (demande du propriétaire, 10/12/2026) */
+    const aka = []; rows.forEach(y => { if (y[5]) y[5].split(',').forEach(e => aka.push(e.trim())); if (y[4]) aka.push(y[4]); });
     if (ok && x.bmw) aka.push(String(x.bmw).slice(0, 120));
     const pid = id(), pl = x && String(x.place || '').trim().slice(0, 320);
     const d = { name, cat: 'bmw', unit: 'piece', ref: k, barcode: '', price: 0, promo: 0, alertAt: 0, desc: '', visible: false, photo: '', photos: [], stock: {}, qty: 0, inStock: false,
-      cond: 'adaptable', partBrand: 'FREY', models, aka: Array.from(new Set(aka.filter(Boolean))).slice(0, 40), src: 'frey',
+      models, aka: Array.from(new Set(aka.filter(Boolean))).slice(0, 40), src: 'frey',
       frey: { no: rows.map(y => y[1]).join(', '), oem: k, n: rows[0][2], m: models.join(' '), e: rows.map(y => y[4]).filter(Boolean).join(' ') }, freyAt: now,
-      bmwName: ok ? String(x.bmw || '').slice(0, 160) : '', bmwGrp: ok ? String(x.groupe || '').slice(0, 80) : '', nameSrc: ok ? 'bmw' : 'frey',
+      bmwName: String(x.bmw || '').slice(0, 160), bmwGrp: String(x.groupe || '').slice(0, 80), nameSrc: 'bmw',
       createdAt: now, createdBy: 'Assistant (catalogue FREY)', updatedAt: now, updatedBy: 'Assistant (catalogue FREY)' };
     if (pl) Object.assign(d, { place: pl, placeSrc: 'auto', placeV: ok ? 3 : 1, placeWhy: String(x.groupe || '').slice(0, 120), placeAt: now, placeTry: now });
     writes.push({ update: { name: root + '/products/' + pid, fields: toFs(d).mapValue.fields }, currentDocument: { exists: false } });
