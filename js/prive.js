@@ -46,7 +46,9 @@
        fiches de novembre 2026 = REÇU — Relevé du …, ancien relevé (date) et nouveau relevé en m³, consommation, tarif 175 FCFA / m³, montant,
        à payer avant le 15 de chaque mois, date limite ; sans ancien relevé : « Non facturé » ; sans nouveau relevé : rien n'est facturé). ---- */
     var robs = function () { return all.filter(function (x) { return x.t === 'eau' && x.k === 'robinet' && !x.off; }).sort(function (x, y) { return String(x.name).localeCompare(String(y.name)); }); };
-    var reg = function () { var R = all.filter(function (x) { return x.t === 'eau' && x.k === 'reglage'; })[0] || {}; return Object.assign({ prix: 175, delai: 15, unit: 'm³', nom: 'Service de distribution d\'eau', fixe: 0 }, R); };
+    /* Phrase sous le titre du reçu (demande du propriétaire, 10/12/2026), à la place de « Service de distribution d'eau ». */
+    var NOM = 'Ndox moye thiosanou doundou gou sel';
+    var reg = function () { var R = all.filter(function (x) { return x.t === 'eau' && x.k === 'reglage'; })[0] || {}; R = Object.assign({ prix: 175, delai: 15, unit: 'm³', nom: NOM, fixe: 0 }, R); if (!R.nom || /^Service de distribution d/.test(R.nom)) R.nom = NOM; return R; };
     var rels = function (r) { return all.filter(function (x) { return x.k === 'releve' && x.rid === r.id; }).sort(function (x, y) { return (y.d || '') + (y.at || 0) > (x.d || '') + (x.at || 0) ? 1 : -1; }); };
     /* Dernier index connu : le dernier relevé, sinon l'index de départ (vide = premier relevé, non facturé). */
     var lastOf = function (r) { var L = rels(r); if (L.length) return { v: +L[0].cur, d: L[0].d }; return r.idx0 != null && r.idx0 !== '' ? { v: +r.idx0, d: r.d0 || '' } : null; };
@@ -147,7 +149,7 @@
         var doc = new J({ unit: 'mm', format: [80, 34 + rows.length * 9 + 14] }), y = 10;
         doc.setTextColor(0); doc.setDrawColor(0);
         doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('REÇU - Relevé du ' + D(x.d), 40, y, { align: 'center' });
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(8); y += 5; doc.text(T(R.nom || 'Service de distribution d\'eau'), 40, y, { align: 'center' });
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(8); y += 5; doc.text(T(R.nom || NOM), 40, y, { align: 'center' });
         y += 4; doc.setLineWidth(0.3); doc.line(4, y, 76, y); y += 6;
         rows.forEach(function (rw) { var big = /^MONTANT/.test(rw[0]); doc.setFont('helvetica', big ? 'bold' : 'normal'); doc.setFontSize(big ? 10 : 8.5); doc.text(rw[0], 4, y); doc.text(rw[1], 76, y, { align: 'right' });
           if (big) { doc.setLineWidth(0.4); doc.line(4, y - 5, 76, y - 5); doc.line(4, y + 2.5, 76, y + 2.5); } else { doc.setLineWidth(0.1); doc.line(4, y + 2.5, 76, y + 2.5); } y += 9; });

@@ -4258,6 +4258,8 @@ async function eauRead(env, part) {
   } catch (e) { return null; }
 }
 const eauD = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+/* Phrase sous le titre du reçu d'eau (demande du propriétaire, 10/12/2026). */
+const EAU_NOM = 'Ndox moye thiosanou doundou gou sel';
 function eauPdf(x, R) {
   /* Ticket de 80 mm, noir et blanc, comme les fiches de novembre et les tickets du Wi-Fi (demande du propriétaire, 10/12/2026) : imprimable sur l'imprimante thermique. */
   const U = (x.unit || 'm³') === 'm³' ? 'm3' : x.unit, F = n => fmtF(n) + ' FCFA', K = [0, 0, 0];
@@ -4266,7 +4268,7 @@ function eauPdf(x, R) {
   else { rows.push(['Ancien relevé' + (x.dPrev ? ' - ' + eauD(x.dPrev) : ''), x.prev + ' ' + U], ['Nouveau relevé - ' + eauD(x.d), x.cur + ' ' + U], ['Consommation', x.conso + ' ' + U], ['Tarif unitaire', F(x.prix) + ' / ' + U]);
     if (x.fixe) rows.push(['Frais fixes', F(x.fixe)]); rows.push(['MONTANT À PAYER', F(x.amount)], ['Délai de paiement', 'le ' + x.delai + ' de chaque mois'], ['Date limite de paiement', eauD(x.due)]); }
   const D = pdfDoc(80, 34 + rows.length * 9 + 14); let y = 10;
-  D.font('bold', 11, K); D.text('REÇU - Relevé du ' + eauD(x.d), 40, y, { align: 'center' }); y += 5; D.font('normal', 8, K); D.text(R.nom || 'Service de distribution d\'eau', 40, y, { align: 'center' }); y += 4;
+  D.font('bold', 11, K); D.text('REÇU - Relevé du ' + eauD(x.d), 40, y, { align: 'center' }); y += 5; D.font('normal', 8, K); D.text(R.nom || EAU_NOM, 40, y, { align: 'center' }); y += 4;
   D.line(4, y, 76, y, K, 0.3); y += 6;
   rows.forEach(rw => { const big = /^MONTANT/.test(rw[0]); D.font(big ? 'bold' : 'normal', big ? 10 : 8.5, K); D.text(rw[0], 4, y); D.text(String(rw[1]), 76, y, { align: 'right' }); if (big) { D.line(4, y - 5, 76, y - 5, K, 0.4); D.line(4, y + 2.5, 76, y + 2.5, K, 0.4); } else D.line(4, y + 2.5, 76, y + 2.5, K, 0.1); y += 9; });
   y += 8; D.font('normal', 8, K); D.text('Signature / Cachet : ____________________', 4, y);
@@ -4284,7 +4286,7 @@ async function eauSend(env, to, buf, x, R) {
 }
 /* Prépare la fiche d'un relevé (null + raison si impossible). */
 function eauPrep(E, r0, idx, how, sure) {
-  const R = Object.assign({ prix: 175, delai: 15, unit: 'm³', nom: 'Service de distribution d\'eau', fixe: 0 }, E.reg || {});
+  const R = Object.assign({ prix: 175, delai: 15, unit: 'm³', nom: EAU_NOM, fixe: 0 }, E.reg || {}); if (!R.nom || /^Service de distribution d/.test(R.nom)) R.nom = EAU_NOM;
   const L = E.rel.filter(x => x.rid === r0.id).sort((x, y) => ((y.d || '') + String(y.at || 0)) > ((x.d || '') + String(x.at || 0)) ? 1 : -1);
   const last = L.length ? { v: +L[0].cur, d: L[0].d } : (r0.idx0 != null && r0.idx0 !== '' ? { v: +r0.idx0, d: r0.d0 || '' } : null);
   const dk = new Date().toISOString().slice(0, 10), base = { owner: 'prive', t: 'eau', k: 'releve', rid: r0.id, name: r0.name, phone: r0.phone || '', num: r0.num || '', cur: idx, unit: R.unit, d: dk, period: '', at: Date.now(), wa: true };
