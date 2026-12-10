@@ -4335,9 +4335,9 @@ async function eauDo(env, P) {
       if (!T.length) { const ok = await eauSend(env, EAU_BY, pdf, x, R, 'Cheikh', true).catch(() => false); note = ok ? ' Pas de numéro pour ce client : le reçu est parti sur votre WhatsApp.' : ' Pas de numéro pour ce client, et le reçu n\'a pas pu partir chez vous : il est dans le logiciel.'; }
       else { for (const t of T) { if (await eauSend(env, t[0], pdf, x, R, t[1]).catch(() => false)) got.push(t[1]); } if (got.length) x.sent = Date.now();
         note = got.length ? ' Le reçu est parti sur le WhatsApp de ' + got.join(' et ') + '.' : ' Le reçu n\'a pas pu partir sur WhatsApp : envoyez-le depuis le logiciel (Mon espace privé).'; } }
-    const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ update: { name: root + '/prive/' + id, fields: toFs(x).mapValue.fields } }] }) });
+    const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: (P.rob ? [{ update: { name: root + '/prive/' + x.rid, fields: toFs(Object.assign({}, P.rob, { at: Date.now() })).mapValue.fields } }] : []).concat([{ update: { name: root + '/prive/' + id, fields: toFs(x).mapValue.fields } }]) }) });
     if (!r.ok) throw new Error('écriture refusée (' + r.status + ')');
-    return 'Fait : relevé de ' + x.name + ' enregistré' + (x.first ? ' (premier relevé, non facturé).' : ' : ' + x.conso + ' ' + (x.unit || 'm³') + ', ' + fmtF(x.amount) + ' FCFA à payer avant le ' + eauD(x.due) + '.') + note;
+    return (P.rob ? 'Nouveau client ' + x.name + ' ajouté à vos robinets' + (x.phone ? '' : ' (sans numéro : ajoutez-le plus tard dans Mon espace privé si vous l\'avez)') + '. ' : '') + 'Fait : relevé de ' + x.name + ' enregistré' + (x.first ? ' (premier relevé, non facturé).' : ' : ' + x.conso + ' ' + (x.unit || 'm³') + ', ' + fmtF(x.amount) + ' FCFA à payer avant le ' + eauD(x.due) + '.') + note;
   } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer.'; }
 }
 async function teamDo(env, C, who, P, phoneId) {
@@ -4400,7 +4400,7 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   const voice = m.type === 'audio'; let txt = String(m.text || '').trim(), lang = null;
   let EAU = null, R0 = null;
   /* Relevé d'un robinet d'eau (Cheikh seulement) : photo du compteur avec le nom du client, ou « relevé <client> <chiffre> ». */
-  if (n === EAU_BY && !voice && txt && (m.media || /relev|compteur|index/i.test(txt)) && (EAU = await eauData(env).catch(() => null)) && (R0 = eauFind(EAU.robs, txt))) {
+  if (n === EAU_BY && !voice && txt && (m.media || /relev|compteur|index|robinet|nouveau client/i.test(txt)) && (EAU = await eauData(env).catch(() => null)) && (R0 = eauFind(EAU.robs, txt))) {
     let rest = eauNorm(txt).replace(eauNorm(R0.name), ' ').replace(R0.num ? eauNorm(R0.num) : '#', ' '); const dep = rest.match(/(?:depuis|ancien|de)\s*(\d{1,7}(?:[.,]\d+)?)\b/); if (dep) rest = rest.replace(dep[0], ' '); const start = dep ? +dep[1].replace(',', '.') : null, nums = rest.match(/\b\d{1,7}(?:[.,]\d+)?\b/g) || [];
     let idx = null, sure = true, how = '';
     if (nums.length) { idx = +nums[nums.length - 1].replace(',', '.'); how = 'écrit dans votre message'; }
@@ -4409,7 +4409,32 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
     const PR = eauPrep(EAU, R0, idx, how, sure, start);
     if (PR.err) { await aiSave(env, K, c); await aiSend(env, phoneId, n, PR.err); return; }
     const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40);
+    c2.pends = (c2.pends || []).filter(z => !(z && z.kind === 'eaurel' && z.payload && z.payload.rid === R0.id));
     const said = recuPush(c2, PR.T, 'Relevé du compteur de ' + R0.name); await aiSave(env, K, c2); await aiReply(env, phoneId, n, said, null); return;
+  }
+  /* Relevé d'un client qui n'est pas encore dans les robinets (demande du propriétaire, 10/12/2026 : « si le nouveau client n'a pas été ajouté, l'assistant doit le faire ;
+     sans numéro WhatsApp il doit l'enregistrer comme ça ; il demande seulement les informations dont on a besoin ») : nom et chiffre lus dans le message (ou la photo),
+     numéro s'il est écrit ; la fiche dit ce qui manque, et « oui » ajoute le client (avec ou sans numéro) et son premier relevé, compté depuis 0. */
+  if (n === EAU_BY && !voice && txt && EAU && !R0 && /relev|compteur|index|robinet|nouveau client/i.test(txt)) {
+    const telRe = /(?:\+|00)?(?:221[\s.-]?)?(?:7[05678]|33)[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}/, tm = txt.match(telRe), tel = tm ? tm[0].replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1') : '';
+    let t2 = txt.replace(tm ? tm[0] : '\u0000', ' '); const dep = t2.match(/(?:depuis|ancien|de)\s*(\d{1,7}(?:[.,]\d+)?)\b/i); if (dep) t2 = t2.replace(dep[0], ' ');
+    const nums = t2.match(/\b\d{1,7}(?:[.,]\d+)?\b/g) || [];
+    const STOP = /^(relev[eé]s?|du|de|des|d|le|la|les|l|pour|compteur|index|robinet|nouveau|nouvelle|client|cliente|num[eé]ro|tel|t[eé]l[eé]phone|whatsapp|m3|m³|mc|et|son|sa|n|no|chez|est|a|à)$/i;
+    const name = t2.replace(/\b\d+(?:[.,]\d+)?\b/g, ' ').replace(/[^A-Za-zÀ-ÿ' -]/g, ' ').split(/\s+/).filter(w => w && !STOP.test(w.replace(/'.*$/, ''))).slice(0, 5).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ').trim();
+    if (name.length < 2) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Quel est le nom du client ? Écrivez par exemple : « relevé Moussa Diop 12 » (avec son numéro WhatsApp si vous l\'avez).'); return; }
+    let idx = null, sure = true, how = '';
+    if (nums.length) { idx = +nums[nums.length - 1].replace(',', '.'); how = 'écrit dans votre message'; }
+    else if (m.media) { const BM = await aiMedia(env, m).catch(() => null); const rd = BM && BM.kind === 'photo' ? await eauRead(env, BM.blocks[0]) : null; if (rd && rd.lisible && +rd.index >= 0) { idx = Math.floor(+rd.index); sure = !!rd.sur; how = 'lu sur la photo'; } }
+    if (idx == null) { await aiSave(env, K, c); await aiSend(env, phoneId, n, name + ' n\'est pas encore dans vos robinets : je vais l\'ajouter. Quel chiffre montre son compteur ? Écrivez « relevé ' + name + ' 12 », ou envoyez la photo du compteur avec son nom.'); return; }
+    const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40);
+    const old = (c2.pends || []).find(z => z && z.kind === 'eaurel' && z.rob && eauNorm(z.rob.name) === eauNorm(name));
+    const r0 = { id: old ? old.payload.rid : 'wa-r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, phone: tel || (old && old.rob.phone) || '' };
+    const PR = eauPrep(EAU, r0, idx, how, sure, dep ? +dep[1].replace(',', '.') : null);
+    if (PR.err) { await aiSave(env, K, c); await aiSend(env, phoneId, n, PR.err); return; }
+    PR.T.rob = { owner: 'prive', t: 'eau', k: 'robinet', name, phone: r0.phone, phone2: '', name2: '', num: '', place: '', idx0: 0, wa: true };
+    PR.T.preview = '🆕 Nouveau client : ' + name + ' (pas encore dans vos robinets : il sera ajouté en bas de la liste).\n' + (r0.phone ? '📱 WhatsApp : ' + r0.phone + '\n' : '📵 Pas de numéro WhatsApp. Si vous l\'avez, renvoyez-le (ex. « relevé ' + name + ' ' + idx + ' 77 123 45 67 ») ; sinon répondez « oui » : il sera enregistré sans numéro et le reçu viendra chez vous.\n') + PR.T.preview;
+    c2.pends = (c2.pends || []).filter(z => z !== old);
+    const said = recuPush(c2, PR.T, 'Nouveau client et relevé de ' + name); await aiSave(env, K, c2); await aiReply(env, phoneId, n, said, null); return;
   }
   if (voice) { const BM = await aiMedia(env, m).catch(() => null); lang = BM && BM.lang || 'fr'; if (!BM || !BM.heard) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } txt = BM.heard; await aiSend(env, phoneId, n, '🎤 J\'ai compris : « ' + txt.slice(0, 300) + ' »'); if (BM.alt) txt += HEAR_NOTE(BM.alt); }
   else if (m.media && who.tools.indexOf('noter_depense') >= 0) {
