@@ -4,7 +4,7 @@
 const PROJECT = 'suns-boutique';
 const OWNERS = ['mandiayembow4@gmail.com', 'sunsgroupesarl@gmail.com'];
 const ROLES = []; // photos des produits : propriétaires seulement
-const ORIGINS = ['https://gestion.saloumuniversservices-groupe.com', 'https://saloumuniversservices-groupe.com'];
+const ORIGINS = ['https://gestion.saloumuniversservices-groupe.com', 'https://saloumuniversservices-groupe.com', 'https://tickets.saloumuniversservices-groupe.com'];
 const SITE = 'https://saloumuniversservices-groupe.com';
 const TYPES = ['image/jpeg', 'image/webp', 'image/png', 'model/gltf-binary', 'video/mp4', 'application/pdf']; // PDF : seulement les pièces jointes (pieces/)
 const MAX = 25 * 1024 * 1024;
@@ -4995,6 +4995,74 @@ async function aiTick(env) {
   P.l = L; await aiSave(env, '_attente', P);
 }
 
+/* ---- Tickets Wi-Fi Ngayen Daour vendus depuis le logiciel (demande du propriétaire, 10/12/2026 : « vendre à partir du logiciel et héberger le tableau de bord
+   chez Cloudflare, tickets.saloumuniversservices-groupe.com » ; choix : « moi et des personnes que je choisis », « le routeur vient chercher »).
+   Le routeur MikroTik est derrière Starlink : on ne peut pas y entrer depuis Internet. C'est lui qui vient ici :
+   - toutes les 30 secondes, script `su-wifi-pull` : GET /wf/pull?k=… → une ligne par ticket à créer « id;nom;motdepasse;forfait;commentaire »,
+     puis GET /wf/ack?k=…&id=…&ok=1 après l'avoir créé dans User Manager (comme l'application Wi-Fi Natif : nom et mot de passe de 6 chiffres,
+     shared-users=1, commentaire « STOCK | <prix> FCFA | CLIENT: <nom> ») ;
+   - toutes les 5 minutes, script `su-wifi-state` : POST /wf/state?k=… → forfaits (P;nom;prix;validité), clients en ligne (A;ticket;mac;durée),
+     nombre de tickets (N;…), routeur (R;en marche depuis;processeur).
+   `k` = secret WF_KEY du relais (Cloudflare), écrit aussi dans les scripts du routeur. Le responsable = variable WF_BOSS (son adresse de connexion).
+   Le logiciel (connexion Firebase) : GET /wf/info, POST /wf/sell, POST /wf/sellers (responsable seulement). Chaque vente payée devient une entrée
+   d'argent de « Mon espace privé › Wi-Fi Ngayen Daour » (`prive`, t = wifi, k = in), écrite ici. File et état : R2 ai/wifi.json. ---- */
+async function wfLoad(env) { const o = await env.MEDIA.get('ai/wifi.json'); const s = o ? JSON.parse(await o.text()) : {}; s.q = s.q || []; s.sellers = s.sellers || []; return s; }
+async function wfSave(env, s) { s.q = s.q.filter(x => x.st === 'attente' || Date.now() - (x.at || 0) < 7 * 864e5).slice(-400); await env.MEDIA.put('ai/wifi.json', JSON.stringify(s), { httpMetadata: { contentType: 'application/json' } }); }
+function wfTxt(body) { return new Response(body, { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } }); }
+const wfClean = v => String(v == null ? '' : v).replace(/[;\r\n|"\\$]/g, ' ').replace(/\s+/g, ' ').trim();
+function wfParse(t) {
+  const st = { at: Date.now(), profiles: [], active: [], users: 0, up: '', cpu: '' };
+  String(t || '').split(/\r?\n/).forEach(l => { const f = l.split(';');
+    if (f[0] === 'P' && f[1]) st.profiles.push({ name: f[1], price: Math.round(+String(f[2] || '').replace(/[^\d.]/g, '') || 0), validity: f[3] || '' });
+    else if (f[0] === 'A' && f[1]) st.active.push({ u: f[1], mac: f[2] || '', up: f[3] || '' });
+    else if (f[0] === 'N') st.users = +f[1] || 0; else if (f[0] === 'R') { st.up = f[1] || ''; st.cpu = f[2] || ''; } });
+  return st;
+}
+async function wfRoutes(req, env, url, origin) {
+  const p = url.pathname;
+  if (p === '/wf/pull' || p === '/wf/ack' || p === '/wf/state') {
+    if (!env.WF_KEY || url.searchParams.get('k') !== env.WF_KEY) return new Response('cle', { status: 403 });
+    const s = await wfLoad(env); s.seen = Date.now();
+    if (p === '/wf/pull') { await wfSave(env, s); const L = s.q.filter(x => x.st === 'attente').slice(0, 10); return wfTxt(L.map(x => [x.id, x.u, x.p, x.prof, x.cm].join(';') + '\n').join('')); }
+    if (p === '/wf/ack') { const x = s.q.find(y => y.id === url.searchParams.get('id')); if (x) { x.st = url.searchParams.get('ok') === '1' ? 'cree' : 'refuse'; x.done = Date.now(); } await wfSave(env, s); return wfTxt('ok'); }
+    s.st = wfParse(await req.text()); await wfSave(env, s); return wfTxt('ok');
+  }
+  const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '');
+  let who; try { who = await verify(tok); } catch (e) { return out({ error: 'connexion' }, 401, origin); }
+  const me = String(who.email || '').toLowerCase(), s = await wfLoad(env), boss = !!env.WF_BOSS && me === String(env.WF_BOSS).toLowerCase();
+  if (!boss && !s.sellers.includes(me)) return out({ ok: false }, 200, origin);
+  const b = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+  if (p === '/wf/info') return out({ ok: true, boss, me, sellers: boss ? s.sellers : undefined, st: s.st || null, seen: s.seen || 0, key: !!env.WF_KEY,
+    q: s.q.filter(x => boss || x.by === me).slice(-100).reverse() }, 200, origin);
+  if (p === '/wf/sellers' && req.method === 'POST') { if (!boss) return out({ error: 'refusé' }, 403, origin);
+    s.sellers = Array.from(new Set((b.sellers || []).map(e => String(e).trim().toLowerCase()).filter(e => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e) || /^\+\d{8,15}$/.test(e)))).slice(0, 20);
+    await wfSave(env, s); return out({ ok: true, sellers: s.sellers }, 200, origin); }
+  if (p === '/wf/sell' && req.method === 'POST') {
+    const prof = ((s.st && s.st.profiles) || []).find(x => x.name === b.profil);
+    if (!prof) return out({ error: 'Forfait inconnu : le routeur n\'a pas encore envoyé la liste des forfaits.' }, 400, origin);
+    const n = Math.max(1, Math.min(20, Math.round(+b.nombre || 1))), price = Math.max(0, Math.round(b.prix != null && b.prix !== '' ? +b.prix : prof.price)) || 0;
+    const client = wfClean(b.client).slice(0, 40), mode = wfClean(b.mode || 'Espèces').slice(0, 20), byName = wfClean(b.byName || me).slice(0, 40);
+    const used = new Set(s.q.map(x => x.u)), rnd = () => String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000), T = [];
+    for (let i = 0; i < n; i++) { let u; do { u = rnd(); } while (used.has(u)); used.add(u);
+      T.push({ id: 'W' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), u, p: rnd(), prof: prof.name, validity: prof.validity, price, client, mode,
+        cm: (price ? 'VENDU' : 'GRATUIT') + ' | ' + price + ' FCFA' + (client ? ' | CLIENT: ' + client : ''), st: 'attente', at: Date.now(), by: me, byName }); }
+    s.q.push(...T); await wfSave(env, s);
+    if (price > 0) { try { const t2 = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), dk = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date());
+      await fsCommitTx(t2, null, T.map(x => ({ update: { name: root + '/prive/wf-' + x.id, fields: toFs({ owner: 'prive', t: 'wifi', k: 'in', title: 'Ticket Wi-Fi ' + prof.name + (client ? ' · ' + client : ''),
+        amount: price, mode, text: 'Ticket ' + x.u + ' · vendu par ' + byName, d: dk, at: Date.now(), wf: { id: x.id, u: x.u, prof: prof.name, by: me } }).mapValue.fields }, currentDocument: { exists: false } })));
+    } catch (e) { T.forEach(x => { x.err = String(e.message || e).slice(0, 120); }); await wfSave(env, s); } }
+    return out({ ok: true, t: T }, 200, origin);
+  }
+  return out({ error: 'chemin' }, 404, origin);
+}
+/* tickets.saloumuniversservices-groupe.com : le logiciel lui-même, servi par Cloudflare, qui s'ouvre sur la page Tickets Wi-Fi. */
+async function ticketsSite(req, url) {
+  const r = await fetch('https://gestion.saloumuniversservices-groupe.com' + url.pathname + url.search, { headers: { 'User-Agent': req.headers.get('User-Agent') || 'Mozilla/5.0' }, cf: { cacheTtl: 60 } });
+  const h = new Headers(r.headers); h.set('Cache-Control', 'no-cache');
+  if (url.pathname === '/' || url.pathname === '/index.html') { let t = await r.text(); t = t.replace('<head>', '<head><script>if(!location.hash)location.hash="#/wifi";window.SU_TICKETS=1;</script>'); return new Response(t, { status: r.status, headers: h }); }
+  return new Response(r.body, { status: r.status, headers: h });
+}
+
 export default {
   async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); ctx.waitUntil(placeTick(env).catch(() => {})); ctx.waitUntil(freyTick(env).catch(() => {})); ctx.waitUntil(cultTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
   async queue(batch, env, ctx) { env = vault(env); env.QUEUED = true; for (const msg of batch.messages) { try { const b = msg.body || {}; if (b.m && b.phoneId) await aiHandle(env, b.m, b.phoneId); } catch (e) {} msg.ack(); } },
@@ -5003,6 +5071,8 @@ export default {
     const origin = req.headers.get('Origin') || '';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
     const url = new URL(req.url);
+    if (url.hostname.startsWith('tickets.') && !url.pathname.startsWith('/wf/') && !url.pathname.startsWith('/wa/') && !url.pathname.startsWith('/o/')) return ticketsSite(req, url);
+    if (url.pathname.startsWith('/wf/')) return wfRoutes(req, env, url, origin);
     if (url.pathname.startsWith('/pay/')) return payRoutes(req, env, url, origin);
     if (url.pathname.startsWith('/wa/hook/')) return waHook(req, env, url, ctx);
     if (url.pathname.startsWith('/wa/')) return waRoutes(req, env, url, origin);
