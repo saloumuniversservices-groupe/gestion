@@ -148,7 +148,7 @@
           var $ = function (i) { return el.querySelector('#' + i); };
           /* Contacts du téléphone (demande du propriétaire, 10/12/2026 : « le téléphone doit proposer la liste des contacts au lieu de copier-coller ») :
              le sélecteur de contacts de Chrome Android ; le numéro et le nom choisis remplissent les cases. */
-          var pick = function (tel, nm) { if (!(navigator.contacts && navigator.contacts.select)) return a.toast('Ce téléphone ne permet pas d\'ouvrir les contacts ici : écrivez le numéro');
+          var pick = function (tel, nm) { if (!(navigator.contacts && navigator.contacts.select)) return /iPhone|iPad|iPod/i.test(navigator.userAgent) && window.SU_CTCHELP ? window.SU_CTCHELP() : a.toast('Ce téléphone ne permet pas d\'ouvrir les contacts ici : écrivez le numéro');
             navigator.contacts.select(['name', 'tel'], { multiple: false }).then(function (L) { var c = L && L[0]; if (!c) return; var t = (c.tel || [])[0] || '', n = (c.name || [])[0] || '';
               if (!t) return a.toast('Ce contact n\'a pas de numéro'); $(tel).value = String(t).replace(/[^\d+]/g, ''); if (nm && n && !$(nm).value.trim()) $(nm).value = n; a.toast('Numéro ajouté : ' + t); }).catch(function () {}); };
           $('rC1').onclick = function () { pick('rP', r.id ? null : 'rN'); };

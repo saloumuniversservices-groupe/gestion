@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '720'; window.SU_V = APP_V;
+  var APP_V = '721'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1021,13 +1021,20 @@
   /* Contacts du téléphone partout (demande du propriétaire, 10/12/2026 : « le téléphone doit proposer la liste des contacts au lieu de copier-coller,
      pour tout le logiciel, dans tous les endroits ») : chaque case de numéro (type tel ou clavier tel) reçoit la petite touche « 📇 Contacts »
      (sélecteur de contacts du téléphone, Chrome Android ; cachée là où il n'existe pas). Une case qui ne doit pas l'avoir : data-noctc. */
-  var CTC = !!(navigator.contacts && navigator.contacts.select);
+  var CTC = !!(navigator.contacts && navigator.contacts.select), IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  /* iPhone (demande du propriétaire, 10/12/2026 : « Android et iPhone ») : Safari a aussi la liste des contacts, mais il faut l'allumer une fois dans les réglages. */
+  function ctcHelp() { sheet('<h2>📇 Contacts sur iPhone</h2><p>Sur iPhone, il faut l\'allumer <b>une seule fois</b> :</p><ol style="line-height:1.7;padding-left:20px">' +
+    '<li>Ouvrez <b>Réglages</b> de l\'iPhone.</li><li>Touchez <b>Safari</b> (ou <b>Apps › Safari</b>).</li><li>Tout en bas : <b>Avancé</b>.</li>' +
+    '<li><b>Indicateurs de fonctionnalités</b> (ou <b>Fonctionnalités expérimentales</b>).</li><li>Allumez <b>Contact Picker API</b>.</li>' +
+    '<li>Fermez puis rouvrez le logiciel <b>dans Safari</b> (ou depuis l\'écran d\'accueil).</li></ol><p class="muted small">Ensuite, la touche « 📇 Contacts » ouvre directement vos contacts, comme sur Android. Dans Chrome sur iPhone, Apple ne le permet pas encore : utilisez Safari.</p><button class="btn full" id="chOk">J\'ai compris</button>',
+    function (el, close) { el.querySelector('#chOk').onclick = close; }); }
+  window.SU_CTCHELP = ctcHelp;
   function telFix() {
-    if (!CTC) return;
+    if (!CTC && !IOS) return;
     [].forEach.call(document.querySelectorAll('input[type=tel]:not([data-ctc]):not([data-noctc]), input[inputmode=tel]:not([data-ctc]):not([data-noctc])'), function (i) {
       i.setAttribute('data-ctc', '1'); if (i.id === 'phN') return;
       var b = document.createElement('button'); b.type = 'button'; b.className = 'su-ctc'; b.textContent = '📇 Contacts'; b.title = 'Choisir dans les contacts du téléphone';
-      b.onclick = function (e) { e.preventDefault(); navigator.contacts.select(['name', 'tel'], { multiple: false }).then(function (L) { var c = L && L[0], t = c && (c.tel || [])[0];
+      b.onclick = function (e) { e.preventDefault(); if (!(navigator.contacts && navigator.contacts.select)) return ctcHelp(); navigator.contacts.select(['name', 'tel'], { multiple: false }).then(function (L) { var c = L && L[0], t = c && (c.tel || [])[0];
         if (!c) return; if (!t) return toast('Ce contact n\'a pas de numéro'); i.value = String(t).replace(/[^\d+]/g, '');
         ['input', 'change'].forEach(function (k) { i.dispatchEvent(new Event(k, { bubbles: true })); }); toast('Numéro ajouté : ' + t + ((c.name || [])[0] ? ' (' + c.name[0] + ')' : '')); }).catch(function () {}); };
       i.parentNode.insertBefore(b, i.nextSibling);
