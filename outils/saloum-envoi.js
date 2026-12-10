@@ -5009,6 +5009,12 @@ async function aiTick(env) {
 const WF_RSC = "# Tickets Wi-Fi : le routeur vient chercher les tickets vendus dans le logiciel (Gestion SU)\n/system script remove [find name~\"^su-wifi-\"]\n/system scheduler remove [find name~\"^su-wifi-\"]\n/system script add name=su-wifi-pull policy=read,write,policy,test source={\n:local k \"__K__\"\n:local b \"https://saloum-envoi.mbow72816.workers.dev/wf/\"\n:do {\n:local d ([/tool fetch url=($b.\"pull?k=\".$k) output=user as-value]->\"data\")\n:while ([:len $d] > 1) do={\n:local e [:find $d \"\\n\"]\n:if ([:typeof $e] = \"nil\") do={ :set e [:len $d] }\n:local l [:pick $d 0 $e]\n:set d [:pick $d ($e + 1) [:len $d]]\n:local f [:toarray \"\"]\n:while ([:len $l] > 0) do={ :local i [:find $l \";\"]; :if ([:typeof $i] = \"nil\") do={ :set f ($f, $l); :set l \"\" } else={ :set f ($f, [:pick $l 0 $i]); :set l [:pick $l ($i + 1) [:len $l]] } }\n:if ([:len $f] >= 5) do={\n:local ok 1\n:do { /user-manager user add name=($f->1) password=($f->2) shared-users=1 comment=($f->4); /user-manager user-profile add user=($f->1) profile=($f->3) } on-error={ :set ok 0 }\n/tool fetch url=($b.\"ack?k=\".$k.\"&id=\".($f->0).\"&ok=\".$ok) output=none\n}\n}\n} on-error={}\n}\n/system script add name=su-wifi-state policy=read,write,policy,test source={\n:local k \"__K__\"\n:local t \"\"\n:foreach p in=[/user-manager profile find] do={ :set t ($t.\"P;\".[/user-manager profile get $p name].\";\".[/user-manager profile get $p price].\";\".[/user-manager profile get $p validity].\"\\n\") }\n:foreach s in=[/ip hotspot active find] do={ :set t ($t.\"A;\".[/ip hotspot active get $s user].\";\".[/ip hotspot active get $s mac-address].\";\".[/ip hotspot active get $s uptime].\"\\n\") }\n:set t ($t.\"N;\".[:len [/user-manager user find]].\"\\n\")\n:set t ($t.\"R;\".[/system resource get uptime].\";\".[/system resource get cpu-load].\"\\n\")\n:do { /tool fetch url=(\"https://saloum-envoi.mbow72816.workers.dev/wf/state?k=\".$k) http-method=post http-header-field=\"Content-Type: text/plain\" http-data=$t output=none } on-error={}\n}\n/system scheduler add name=su-wifi-pull interval=30s on-event=\"/system script run su-wifi-pull\" policy=read,write,policy,test start-time=startup\n/system scheduler add name=su-wifi-state interval=5m on-event=\"/system script run su-wifi-state\" policy=read,write,policy,test start-time=startup\n";
 async function wfLoad(env) { const o = await env.MEDIA.get('ai/wifi.json'); const s = o ? JSON.parse(await o.text()) : {}; s.q = s.q || []; s.sellers = s.sellers || []; return s; }
 async function wfSave(env, s) { s.q = s.q.filter(x => x.st === 'attente' || Date.now() - (x.at || 0) < 7 * 864e5).slice(-400); await env.MEDIA.put('ai/wifi.json', JSON.stringify(s), { httpMetadata: { contentType: 'application/json' } }); }
+/* Registre de toutes les ventes de tickets faites dans le logiciel, gardé pour toujours (la file ai/wifi.json ne garde que 7 jours) :
+   ventes du jour, de chaque mois, qui a vendu quoi et la commission de chaque vendeur (demande du propriétaire, 10/12/2026 : « déléguer le wifi
+   à quelqu'un d'autre pour 10 % de la vente de chaque mois », « seulement ses ventes », « seulement dans le logiciel »). */
+async function wfLedger(env, s) { const o = await env.MEDIA.get('ai/wifi-ventes.json'); if (o) return JSON.parse(await o.text());
+  const L = { v: (s.q || []).map(x => wfRow(x)) }; await env.MEDIA.put('ai/wifi-ventes.json', JSON.stringify(L), { httpMetadata: { contentType: 'application/json' } }); return L; }
+function wfRow(x) { return { id: x.id, u: x.u, prof: x.prof, price: +x.price || 0, mode: x.mode || '', client: x.client || '', by: x.by || '', byName: x.byName || '', at: x.at, d: new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(x.at || Date.now())) }; }
 function wfTxt(body) { return new Response(body, { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } }); }
 const wfClean = v => String(v == null ? '' : v).replace(/[;\r\n|"\\$]/g, ' ').replace(/\s+/g, ' ').trim();
 function wfParse(t) {
@@ -5042,11 +5048,13 @@ async function wfRoutes(req, env, url, origin) {
   const me = String(who.email || '').toLowerCase(), s = await wfLoad(env), boss = !!env.WF_BOSS && me === String(env.WF_BOSS).toLowerCase();
   if (!boss && !s.sellers.includes(me)) return out({ ok: false }, 200, origin);
   const b = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
-  if (p === '/wf/info') return out({ ok: true, boss, me, sellers: boss ? s.sellers : undefined, st: s.st || null, seen: s.seen || 0, key: !!env.WF_KEY,
-    q: s.q.filter(x => boss || x.by === me).slice(-100).reverse() }, 200, origin);
+  if (p === '/wf/info') { const Lg = await wfLedger(env, s), R = s.rates || {};
+    return out({ ok: true, boss, me, sellers: boss ? s.sellers : undefined, rates: boss ? R : { [me]: R[me] || 0 }, st: s.st || null, seen: s.seen || 0, key: !!env.WF_KEY,
+    q: s.q.filter(x => boss || x.by === me).slice(-100).reverse(), ventes: Lg.v.filter(x => boss || x.by === me) }, 200, origin); }
   if (p === '/wf/sellers' && req.method === 'POST') { if (!boss) return out({ error: 'refusé' }, 403, origin);
     s.sellers = Array.from(new Set((b.sellers || []).map(e => String(e).trim().toLowerCase()).filter(e => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e) || /^\+\d{8,15}$/.test(e)))).slice(0, 20);
-    await wfSave(env, s); return out({ ok: true, sellers: s.sellers }, 200, origin); }
+    if (b.rates && typeof b.rates === 'object') { s.rates = {}; s.sellers.concat([me]).forEach(e => { const r = +b.rates[e]; if (r > 0 && r <= 100) s.rates[e] = Math.round(r * 10) / 10; }); } /* % de commission de chaque vendeur, sur ses propres ventes */
+    await wfSave(env, s); return out({ ok: true, sellers: s.sellers, rates: s.rates || {} }, 200, origin); }
   if (p === '/wf/sell' && req.method === 'POST') {
     const prof = ((s.st && s.st.profiles) || []).find(x => x.name === b.profil);
     if (!prof) return out({ error: 'Forfait inconnu : le routeur n\'a pas encore envoyé la liste des forfaits.' }, 400, origin);
@@ -5057,6 +5065,7 @@ async function wfRoutes(req, env, url, origin) {
       T.push({ id: 'W' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), u, p: rnd(), prof: prof.name, validity: prof.validity, price, client, mode,
         cm: (price ? 'VENDU' : 'GRATUIT') + ' | ' + price + ' FCFA' + (client ? ' | CLIENT: ' + client : ''), st: 'attente', at: Date.now(), by: me, byName }); }
     s.q.push(...T); await wfSave(env, s);
+    try { const Lg = await wfLedger(env, s); T.forEach(x => { if (!Lg.v.some(y => y.id === x.id)) Lg.v.push(wfRow(x)); }); await env.MEDIA.put('ai/wifi-ventes.json', JSON.stringify(Lg), { httpMetadata: { contentType: 'application/json' } }); } catch (e) {}
     if (price > 0) { try { const t2 = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), dk = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date());
       await fsCommitTx(t2, null, T.map(x => ({ update: { name: root + '/prive/wf-' + x.id, fields: toFs({ owner: 'prive', t: 'wifi', k: 'in', title: 'Ticket Wi-Fi ' + prof.name + (client ? ' · ' + client : ''),
         amount: price, mode, text: 'Ticket ' + x.u + ' · vendu par ' + byName, d: dk, at: Date.now(), wf: { id: x.id, u: x.u, prof: prof.name, by: me } }).mapValue.fields }, currentDocument: { exists: false } })));

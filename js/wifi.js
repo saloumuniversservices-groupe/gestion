@@ -47,7 +47,7 @@
   window.SU_VIEWS.wifi = function () {
     var a = A(), esc = a.esc, I = { st: null, q: [] }, prof = null, timer = null;
     a.shell('wifi', '<div class="stack"><div class="head"><div><h1>Tickets Wi-Fi</h1><div class="muted">Wi-Fi Ngayen Daour · vendre un ticket, le routeur le crée tout seul.</div></div><div class="row" id="wfB" style="gap:6px"></div></div>' +
-      '<div id="wfK"></div><div class="card" id="wfS"><div class="empty">Chargement…</div></div>' +
+      '<div id="wfK"></div><div class="card" id="wfVt"></div><div class="card" id="wfS"><div class="empty">Chargement…</div></div>' +
       '<div class="card"><h3>Tickets vendus</h3><input class="input" id="wfQ" placeholder="Chercher un ticket, un client…" autocomplete="off"><div class="list" id="wfL"></div></div>' +
       '<div class="card" id="wfOn" style="display:none"></div></div>');
     var q = '';
@@ -58,6 +58,7 @@
       k.innerHTML = '<div class="grid2f"><div class="kpi"><div class="muted small">Vendus aujourd\'hui</div><b>' + today.length + '</b></div><div class="kpi"><div class="muted small">Argent aujourd\'hui</div><b>' + a.fmt(today.reduce(function (t, x) { return t + (+x.price || 0); }, 0)) + ' F</b></div>' +
         '<div class="kpi"><div class="muted small">Clients en ligne</div><b>' + (st.active ? st.active.length : '—') + '</b></div><div class="kpi"><div class="muted small">Tickets dans le routeur</div><b>' + (st.users || '—') + '</b></div></div>' +
         '<div class="note">' + (late ? '⚠️ Le routeur n\'est pas venu ' + (I.seen ? 'depuis ' + ago(I.seen).replace('il y a ', '') : 'encore') + ' : les tickets vendus attendent et seront créés dès qu\'il revient.' : '🟢 Routeur relié (vu ' + ago(I.seen) + ')' + (st.up ? ' · en marche depuis ' + esc(st.up) : '') + (st.cpu ? ' · processeur ' + esc(st.cpu) + ' %' : '')) + '</div>';
+      ventes();
       var P = st.profiles || [], s = document.getElementById('wfS');
       if (!s.dataset.on) { s.dataset.on = 1;
         s.innerHTML = '<h3>Vendre un ticket</h3>' + (P.length ? '<div class="chips" id="wfP">' + P.map(function (p, i) { return '<button type="button" class="chip" data-i="' + i + '">' + esc(p.name) + (p.price ? ' · ' + a.fmt(p.price) + ' F' : '') + '</button>'; }).join('') + '</div>' : '<div class="empty">Les forfaits arrivent dès que le routeur est relié.</div>') +
@@ -77,16 +78,49 @@
       document.getElementById('wfB').innerHTML = I.boss ? '<button class="btn ghost" id="wfV">Vendeurs (' + (I.sellers || []).length + ')</button>' : '';
       if (I.boss) document.getElementById('wfV').onclick = sellers;
     };
+    /* Ventes du jour et de chaque mois, qui a vendu quoi, et la commission de chaque vendeur sur SES ventes (% réglé par le responsable dans « Vendeurs »). */
+    var who = 'tous', MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    var dk = function (t) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(t || Date.now())); };
+    var mName = function (m) { return MOIS[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4); };
+    var dName = function (d) { return d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(2, 4); };
+    var sum = function (L) { return L.reduce(function (t, x) { return t + (+x.price || 0); }, 0); };
+    var nameOf = function (e) { var x = (I.ventes || []).filter(function (v) { return v.by === e && v.byName; })[0]; return x ? x.byName : e; };
+    var rate = function (e) { return +((I.rates || {})[e]) || 0; };
+    var byWho = function (L) { var o = {}; L.forEach(function (x) { (o[x.by] = o[x.by] || []).push(x); }); return o; };
+    var ventes = function () {
+      var box = document.getElementById('wfVt'); if (!box) return;
+      var V = (I.ventes || []).filter(function (x) { return who === 'tous' || x.by === who; }), td = dk(), m0 = td.slice(0, 7);
+      var people = Object.keys(byWho(I.ventes || []));
+      var tday = V.filter(function (x) { return x.d === td; }), tmon = V.filter(function (x) { return x.d.slice(0, 7) === m0; });
+      var months = {}; V.forEach(function (x) { (months[x.d.slice(0, 7)] = months[x.d.slice(0, 7)] || []).push(x); });
+      var com = function (L) { var o = byWho(L), t = 0; Object.keys(o).forEach(function (e) { t += Math.round(sum(o[e]) * rate(e) / 100); }); return t; };
+      box.innerHTML = '<h3>Ventes et commissions</h3>' +
+        (I.boss && people.length > 1 ? '<div class="chips" id="wfWho"><button type="button" class="chip' + (who === 'tous' ? ' on' : '') + '" data-w="tous">Tous</button>' + people.map(function (e) { return '<button type="button" class="chip' + (who === e ? ' on' : '') + '" data-w="' + esc(e) + '">' + esc(nameOf(e)) + '</button>'; }).join('') + '</div>' : '') +
+        '<div class="grid2f"><div class="kpi" data-d="' + td + '"><div class="muted small">Aujourd\'hui</div><b>' + a.fmt(sum(tday)) + ' F</b><div class="small muted">' + tday.length + ' ticket(s)</div></div>' +
+        '<div class="kpi" data-m="' + m0 + '"><div class="muted small">Ce mois (' + mName(m0) + ')</div><b>' + a.fmt(sum(tmon)) + ' F</b><div class="small muted">' + tmon.length + ' ticket(s)' + (com(tmon) ? ' · commission ' + a.fmt(com(tmon)) + ' F' : '') + '</div></div></div>' +
+        '<div class="list">' + (Object.keys(months).sort().reverse().map(function (m) { var L = months[m], c = com(L); return '<button type="button" class="item" data-m="' + m + '"><div class="grow"><b>' + mName(m) + '</b><div class="small muted">' + L.length + ' ticket(s)' + (c ? ' · commission à payer : ' + a.fmt(c) + ' F' : '') + '</div></div><b>' + a.fmt(sum(L)) + ' F</b></button>'; }).join('') || '<div class="empty">Aucune vente dans le logiciel pour l\'instant.</div>') + '</div>';
+      [].forEach.call(box.querySelectorAll('[data-w]'), function (b) { b.onclick = function () { who = b.dataset.w; ventes(); }; });
+      [].forEach.call(box.querySelectorAll('[data-m]'), function (b) { b.onclick = function (e) { e.stopPropagation(); month(b.dataset.m); }; });
+      [].forEach.call(box.querySelectorAll('[data-d]'), function (b) { b.onclick = function (e) { e.stopPropagation(); month(b.dataset.d.slice(0, 7), b.dataset.d); }; });
+    };
+    /* Détail d'un mois : chaque vendeur (ventes, %, commission), puis chaque jour avec ses tickets. */
+    var month = function (m, only) {
+      var V = (I.ventes || []).filter(function (x) { return x.d.slice(0, 7) === m && (who === 'tous' || x.by === who) && (!only || x.d === only); }), o = byWho(V), days = {};
+      V.forEach(function (x) { (days[x.d] = days[x.d] || []).push(x); });
+      a.sheet('<h2>' + (only ? 'Ventes du ' + dName(only) : 'Ventes de ' + mName(m)) + '</h2><div class="kpi"><div class="muted small">Total</div><b>' + a.fmt(sum(V)) + ' F</b><div class="small muted">' + V.length + ' ticket(s)</div></div>' +
+        '<h3>Qui a vendu quoi</h3><div class="list">' + Object.keys(o).map(function (e) { var t = sum(o[e]), r = rate(e); return '<div class="item"><div class="grow"><b>' + esc(nameOf(e)) + '</b><div class="small muted">' + o[e].length + ' ticket(s) · ' + a.fmt(t) + ' F' + (r ? ' · ' + r + ' %' : '') + '</div></div>' + (r ? '<div style="text-align:right"><div class="small muted">Sa commission</div><b>' + a.fmt(Math.round(t * r / 100)) + ' F</b></div>' : '') + '</div>'; }).join('') + '</div>' +
+        '<h3>Jour par jour</h3>' + Object.keys(days).sort().reverse().map(function (d) { var L = days[d]; return '<div class="card"><div class="row" style="justify-content:space-between"><b>' + dName(d) + '</b><b>' + a.fmt(sum(L)) + ' F · ' + L.length + ' ticket(s)</b></div><div class="list">' + L.slice().sort(function (x, y) { return y.at - x.at; }).map(function (x) { return '<div class="item"><div class="grow"><b>' + esc(x.prof) + ' · ' + (x.price ? a.fmt(x.price) + ' F' : 'gratuit') + '</b><div class="small muted">' + when(x.at).slice(-5) + ' · ticket ' + esc(x.u) + (x.client ? ' · ' + esc(x.client) : '') + ' · ' + esc(x.mode || '') + ' · vendu par ' + esc(x.byName || x.by) + '</div></div></div>'; }).join('') + '</div></div>'; }).join(''));
+    };
     var load = function () { return call('/wf/info').then(function (j) {
       if (!j || !j.ok) { document.getElementById('wfS').innerHTML = '<div class="empty">Vous n\'avez pas accès à la vente des tickets Wi-Fi. Demandez-le au responsable.</div>'; clearInterval(timer); return; }
-      I = { st: j.st, q: j.q || [], seen: j.seen, boss: j.boss, sellers: j.sellers || [] }; draw(); }).catch(function () { var s = document.getElementById('wfS'); if (s && !s.dataset.on) s.innerHTML = '<div class="empty">Connexion impossible. <button class="btn ghost" id="wfRe">Réessayer</button></div>'; var r = document.getElementById('wfRe'); if (r) r.onclick = load; }); };
+      I = { st: j.st, q: j.q || [], seen: j.seen, boss: j.boss, me: j.me, sellers: j.sellers || [], rates: j.rates || {}, ventes: j.ventes || [] }; draw(); }).catch(function () { var s = document.getElementById('wfS'); if (s && !s.dataset.on) s.innerHTML = '<div class="empty">Connexion impossible. <button class="btn ghost" id="wfRe">Réessayer</button></div>'; var r = document.getElementById('wfRe'); if (r) r.onclick = load; }); };
     var sell = function () {
       if (!prof) { a.toast('Choisissez un forfait'); return; }
       var b = document.getElementById('wfGo'); b.disabled = true;
       var S = a.S || {}, tel = (document.getElementById('wfT').value || '').replace(/\D/g, '');
       call('/wf/sell', { profil: prof.name, prix: document.getElementById('wfPx').value, nombre: document.getElementById('wfN').value, client: document.getElementById('wfC').value, mode: document.getElementById('wfM').value, byName: S.name || S.displayName || '' }).then(function (j) {
         b.disabled = false; if (!j || !j.ok) { a.toast((j && j.error) || 'Vente refusée'); return; }
-        (j.t || []).forEach(function (x) { x.tel = tel; I.q.unshift(x); }); document.getElementById('wfC').value = ''; document.getElementById('wfT').value = ''; document.getElementById('wfN').value = 1;
+        (j.t || []).forEach(function (x) { x.tel = tel; I.q.unshift(x); (I.ventes = I.ventes || []).push({ id: x.id, u: x.u, prof: x.prof, price: +x.price || 0, mode: x.mode, client: x.client, by: x.by, byName: x.byName, at: x.at, d: dk(x.at) }); }); document.getElementById('wfC').value = ''; document.getElementById('wfT').value = ''; document.getElementById('wfN').value = 1;
         draw(); open(j.t[0], j.t);
       }).catch(function (e) { b.disabled = false; a.toast((e && e.error) || 'Connexion impossible, réessayez'); });
     };
@@ -109,14 +143,15 @@
     };
     /* Vendeurs choisis par le responsable : adresse de connexion (e-mail) ou numéro (+221…). */
     var sellers = function () {
-      var L = (I.sellers || []).slice();
-      a.sheet('<h2>Vendeurs des tickets Wi-Fi</h2><div class="muted small">Ces personnes peuvent vendre des tickets dans le logiciel. Écrivez leur adresse de connexion (Gmail) ou leur numéro de connexion (+221…).</div><div class="list" id="svL"></div>' +
+      var L = (I.sellers || []).slice(), R = JSON.parse(JSON.stringify(I.rates || {}));
+      a.sheet('<h2>Vendeurs des tickets Wi-Fi</h2><div class="muted small">Ces personnes peuvent vendre des tickets dans le logiciel. Écrivez leur adresse de connexion (Gmail) ou leur numéro de connexion (+221…). « Commission » : le pourcentage qu\'il reçoit sur ses propres ventes de chaque mois (ex. 10).</div><div class="list" id="svL"></div>' +
         '<div class="row" style="gap:6px"><input class="input" id="svI" placeholder="adresse ou +221…" autocomplete="off" data-noctc><button class="btn ghost" id="svA">Ajouter</button></div><button class="btn" id="svOk" style="margin-top:8px">Enregistrer</button>', function (sh, close) {
-      var dr = function () { sh.querySelector('#svL').innerHTML = L.length ? L.map(function (e, i) { return '<div class="item"><div class="grow">' + esc(e) + '</div><button class="btn ghost" data-x="' + i + '">Retirer</button></div>'; }).join('') : '<div class="empty">Personne pour l\'instant : vous seul vendez.</div>';
-        [].forEach.call(sh.querySelectorAll('[data-x]'), function (b) { b.onclick = function () { L.splice(+b.dataset.x, 1); dr(); }; }); };
+      var dr = function () { sh.querySelector('#svL').innerHTML = L.length ? L.map(function (e, i) { return '<div class="item"><div class="grow">' + esc(e) + '</div><label class="small" style="display:flex;align-items:center;gap:4px">Commission <input class="input" data-r="' + esc(e) + '" inputmode="decimal" style="width:64px" value="' + (R[e] || '') + '"> %</label><button class="btn ghost" data-x="' + i + '">Retirer</button></div>'; }).join('') : '<div class="empty">Personne pour l\'instant : vous seul vendez.</div>';
+        [].forEach.call(sh.querySelectorAll('[data-x]'), function (b) { b.onclick = function () { L.splice(+b.dataset.x, 1); dr(); }; });
+        [].forEach.call(sh.querySelectorAll('[data-r]'), function (n) { n.oninput = function () { R[n.dataset.r] = +String(n.value).replace(',', '.') || 0; }; }); };
       dr();
       sh.querySelector('#svA').onclick = function () { var v = sh.querySelector('#svI').value.trim().toLowerCase().replace(/\s/g, ''); if (/^\d{9}$/.test(v)) v = '+221' + v; if (v && L.indexOf(v) < 0) L.push(v); sh.querySelector('#svI').value = ''; dr(); };
-      sh.querySelector('#svOk').onclick = function () { call('/wf/sellers', { sellers: L }).then(function (j) { I.sellers = j.sellers || L; a.toast('Vendeurs enregistrés'); close(); draw(); }).catch(function () { a.toast('Enregistrement impossible'); }); };
+      sh.querySelector('#svOk').onclick = function () { call('/wf/sellers', { sellers: L, rates: R }).then(function (j) { I.sellers = j.sellers || L; I.rates = j.rates || R; a.toast('Vendeurs enregistrés'); close(); draw(); }).catch(function () { a.toast('Enregistrement impossible'); }); };
       });
     };
     document.getElementById('wfQ').oninput = function () { q = this.value.toLowerCase(); draw(); };
