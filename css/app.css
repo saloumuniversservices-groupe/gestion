@@ -2360,6 +2360,8 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .su-dtv{position:absolute;left:14px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--encre,#1d2a1d);font-size:inherit}
 .su-dtv.su-dte{color:#9aa39a}
 
-/* Touche « 📇 Contacts » sous chaque case de numéro (v720) */
-.su-ctc{display:inline-flex;align-items:center;gap:4px;margin:4px 0 2px;padding:4px 10px;font-size:.82rem;border:1px solid var(--vert);border-radius:999px;background:#fff;color:var(--vert);font-weight:600;cursor:pointer}
-.su-ctc:active{background:#eef6ef}
+/* Touche « 📇 » dans chaque case de numéro, à droite (v722) */
+.su-telw{position:relative;max-width:100%}
+.su-telw>input{width:100%;padding-right:48px!important;box-sizing:border-box}
+.su-ctc{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:38px;height:34px;display:flex;align-items:center;justify-content:center;padding:0;margin:0;font-size:1.1rem;border:1px solid var(--vert);border-radius:8px;background:#f2f8f3;cursor:pointer;line-height:1}
+.su-ctc:active{background:#dfeee2}

@@ -1033,11 +1033,16 @@
     if (!CTC && !IOS) return;
     [].forEach.call(document.querySelectorAll('input[type=tel]:not([data-ctc]):not([data-noctc]), input[inputmode=tel]:not([data-ctc]):not([data-noctc])'), function (i) {
       i.setAttribute('data-ctc', '1'); if (i.id === 'phN') return;
-      var b = document.createElement('button'); b.type = 'button'; b.className = 'su-ctc'; b.textContent = '📇 Contacts'; b.title = 'Choisir dans les contacts du téléphone';
+      /* La touche est DANS la case, à droite (demande du propriétaire, 10/12/2026 : « à l'intérieur, pas à l'extérieur ») */
+      var cs = getComputedStyle(i), w = document.createElement('span'); w.className = 'su-telw'; w.style.display = cs.display === 'block' ? 'block' : 'inline-block'; w.style.flex = cs.flex;
+      if (cs.display !== 'block') w.style.verticalAlign = 'middle'; if (i.style.width) w.style.width = i.style.width; if (/%$/.test(i.style.width || '')) i.style.width = '100%';
+      i.parentNode.insertBefore(w, i); w.appendChild(i);
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'su-ctc'; b.textContent = '📇'; b.title = 'Choisir dans les contacts du téléphone'; b.setAttribute('aria-label', 'Contacts');
       b.onclick = function (e) { e.preventDefault(); if (!(navigator.contacts && navigator.contacts.select)) return ctcHelp(); navigator.contacts.select(['name', 'tel'], { multiple: false }).then(function (L) { var c = L && L[0], t = c && (c.tel || [])[0];
         if (!c) return; if (!t) return toast('Ce contact n\'a pas de numéro'); i.value = String(t).replace(/[^\d+]/g, '');
+        var nm = i.getAttribute('data-ctcname') && document.getElementById(i.getAttribute('data-ctcname')); if (nm && !nm.value.trim() && (c.name || [])[0]) nm.value = c.name[0]; /* le nom aussi, si la case du nom est vide */
         ['input', 'change'].forEach(function (k) { i.dispatchEvent(new Event(k, { bubbles: true })); }); toast('Numéro ajouté : ' + t + ((c.name || [])[0] ? ' (' + c.name[0] + ')' : '')); }).catch(function () {}); };
-      i.parentNode.insertBefore(b, i.nextSibling);
+      w.appendChild(b);
     });
   }
   function dateFix() {
