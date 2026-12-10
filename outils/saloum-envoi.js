@@ -5014,7 +5014,7 @@ const wfClean = v => String(v == null ? '' : v).replace(/[;\r\n|"\\$]/g, ' ').re
 function wfParse(t) {
   const st = { at: Date.now(), profiles: [], active: [], users: 0, up: '', cpu: '' };
   String(t || '').split(/\r?\n/).forEach(l => { const f = l.split(';');
-    if (f[0] === 'P' && f[1]) st.profiles.push({ name: f[1], price: Math.round(+String(f[2] || '').replace(/[^\d.]/g, '') || 0), validity: f[3] || '' });
+    if (f[0] === 'P' && f[1]) st.profiles.push({ name: f[1], price: Math.round((+String(f[2] || '').replace(/[^\d.]/g, '') || 0) / 100) /* User Manager garde le prix en centimes : 50000 = 500 F */, validity: f[3] || '' });
     else if (f[0] === 'A' && f[1]) st.active.push({ u: f[1], mac: f[2] || '', up: f[3] || '' });
     else if (f[0] === 'N') st.users = +f[1] || 0; else if (f[0] === 'R') { st.up = f[1] || ''; st.cpu = f[2] || ''; } });
   return st;
