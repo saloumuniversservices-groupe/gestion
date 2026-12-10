@@ -2890,7 +2890,7 @@ async function freyNames(env, items) {
 }
 async function freyTick(env, see) {
   if (!env.GCP_SA || !env.ANTHROPIC_KEY) return { error: 'clé manquante' };
-  const o = await env.MEDIA.get('ai/frey-add.json'), st = o ? JSON.parse(await o.text()) : { on: true, done: {}, tries: {} };
+  const o = await env.MEDIA.get('ai/frey-add.json'), st = o ? JSON.parse(await o.text()) : { on: false, done: {}, tries: {} }; /* allumé après un essai réussi */
   if (!st.on && !see) return { arret: true };
   const now = Date.now(), C = await freyCat(), FR = await freyFr().catch(() => ({}));
   const tok = await saToken(env), dg = s => String(s || '').replace(/\D/g, '');
