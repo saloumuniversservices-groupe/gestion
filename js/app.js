@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '735'; window.SU_V = APP_V;
+  var APP_V = '736'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1081,7 +1081,7 @@
     var l = document.querySelectorAll('button,a.btn,.chip,.at-mini,.ach-mini'), i, b, t, k, j, tn, m, row, soft, tmp;
     for (i = 0; i < l.length; i++) {
       b = l[i]; if (b.hasAttribute('data-noic') || b.querySelector('svg,img')) continue;
-      if (b.classList.contains('btn-google') || b.classList.contains('co-pick') || b.classList.contains('at-day') || (b.closest && b.closest('[class*="wa-"],#waDockBox'))) continue;
+      if (b.classList.contains('btn-google') || b.classList.contains('co-pick') || b.classList.contains('at-day') || (b.closest && b.closest('[class*="wa-"],#waDockBox,.wfn'))) continue; /* .wfn : page Tickets Wi-Fi, à l'identique de l'application */
       tn = firstText(b); if (!tn) continue; t = (b.textContent || '').trim();
       row = /(^|\s)(item|tile|tv-row|ach-row|cl-row)(\s|$)/.test(b.className); /* une ligne de liste n'est pas une touche : seulement son émoji */
       m = EMO_RE.exec(tn.nodeValue); k = '';
