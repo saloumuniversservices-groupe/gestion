@@ -146,13 +146,19 @@
       if (!x.first && x.fixe) rows.push(['Frais fixes', F(x.fixe)]);
       if (!x.first) rows.push(['MONTANT À PAYER', F(x.amount)], ['Délai de paiement', 'le ' + T(x.delai) + ' de chaque mois'], ['Date limite de paiement', D(x.due)]);
       return jsPDF().then(function (J) {
-        var doc = new J({ unit: 'mm', format: [80, 26 + rows.length * 9] }), y = 10;
-        doc.setTextColor(0); doc.setDrawColor(0);
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('REÇU - Relevé du ' + D(x.d), 40, y, { align: 'center' });
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(8); y += 5; doc.text(T(R.nom || NOM), 40, y, { align: 'center' });
-        y += 4; doc.setLineWidth(0.3); doc.line(4, y, 76, y); y += 6;
-        rows.forEach(function (rw) { var big = /^MONTANT/.test(rw[0]); doc.setFont('helvetica', big ? 'bold' : 'normal'); doc.setFontSize(big ? 10 : 8.5); doc.text(rw[0], 4, y); doc.text(rw[1], 76, y, { align: 'right' });
-          if (big) { doc.setLineWidth(0.4); doc.line(4, y - 5, 76, y - 5); doc.line(4, y + 2.5, 76, y + 2.5); } else { doc.setLineWidth(0.1); doc.line(4, y + 2.5, 76, y + 2.5); } y += 9; });
+        /* Décoré, mais seulement en noir (demande du propriétaire, 10/12/2026) : cadre arrondi, bandeau du titre, vagues d'eau, montant encadré, « Jërëjëf ». */
+        var H = 46 + rows.length * 9, doc = new J({ unit: 'mm', format: [80, H] }), y;
+        var wave = function (y0) { doc.setLineWidth(0.35); for (var x0 = 6; x0 < 74; x0 += 4) { doc.line(x0, y0, x0 + 2, y0 - 1.2); doc.line(x0 + 2, y0 - 1.2, x0 + 4, y0); } };
+        var dash = function (y0) { doc.setLineWidth(0.15); for (var x0 = 5; x0 < 75; x0 += 2.4) doc.line(x0, y0, x0 + 1.2, y0); };
+        doc.setDrawColor(0); doc.setFillColor(0); doc.setLineWidth(0.4); doc.roundedRect(2, 2, 76, H - 4, 3, 3, 'S');
+        doc.roundedRect(5, 5, 70, 9, 2, 2, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text('REÇU D\'EAU', 40, 11.2, { align: 'center' });
+        doc.setTextColor(0); y = 19; doc.setFontSize(9); doc.text('Relevé du ' + D(x.d), 40, y, { align: 'center' }); y += 4.5; doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text(T(R.nom || NOM), 40, y, { align: 'center' });
+        y += 3.5; wave(y); y += 6;
+        rows.forEach(function (rw) { var big = /^MONTANT/.test(rw[0]);
+          if (big) { doc.setLineWidth(0.7); doc.roundedRect(4, y - 5.2, 72, 8, 1.5, 1.5, 'S'); doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text(rw[0], 6, y); doc.text(rw[1], 74, y, { align: 'right' }); }
+          else { doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.text(rw[0], 5, y); doc.text(rw[1], 75, y, { align: 'right' }); dash(y + 2.5); }
+          y += 9; });
+        y += 0.5; wave(y); y += 5; doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('Jërëjëf !', 40, y, { align: 'center' });
         return doc.output('blob');
       });
     }

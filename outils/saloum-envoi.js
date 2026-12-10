@@ -4267,10 +4267,19 @@ function eauPdf(x, R) {
   if (x.first) rows.push(['Ancien relevé', 'Non disponible'], ['Nouveau relevé - ' + eauD(x.d), x.cur + ' ' + U], ['MONTANT À PAYER', 'Non facturé']);
   else { rows.push(['Ancien relevé' + (x.dPrev ? ' - ' + eauD(x.dPrev) : ''), x.prev + ' ' + U], ['Nouveau relevé - ' + eauD(x.d), x.cur + ' ' + U], ['Consommation', x.conso + ' ' + U], ['Tarif unitaire', F(x.prix) + ' / ' + U]);
     if (x.fixe) rows.push(['Frais fixes', F(x.fixe)]); rows.push(['MONTANT À PAYER', F(x.amount)], ['Délai de paiement', 'le ' + x.delai + ' de chaque mois'], ['Date limite de paiement', eauD(x.due)]); }
-  const D = pdfDoc(80, 26 + rows.length * 9); let y = 10;
-  D.font('bold', 11, K); D.text('REÇU - Relevé du ' + eauD(x.d), 40, y, { align: 'center' }); y += 5; D.font('normal', 8, K); D.text(R.nom || EAU_NOM, 40, y, { align: 'center' }); y += 4;
-  D.line(4, y, 76, y, K, 0.3); y += 6;
-  rows.forEach(rw => { const big = /^MONTANT/.test(rw[0]); D.font(big ? 'bold' : 'normal', big ? 10 : 8.5, K); D.text(rw[0], 4, y); D.text(String(rw[1]), 76, y, { align: 'right' }); if (big) { D.line(4, y - 5, 76, y - 5, K, 0.4); D.line(4, y + 2.5, 76, y + 2.5, K, 0.4); } else D.line(4, y + 2.5, 76, y + 2.5, K, 0.1); y += 9; });
+  /* Décoré, mais seulement en noir (demande du propriétaire, 10/12/2026) : cadre arrondi, bandeau du titre, vagues d'eau, montant encadré, « Jërëjëf ». */
+  const H = 46 + rows.length * 9, D = pdfDoc(80, H), W = [255, 255, 255];
+  const wave = (y0) => { for (let x0 = 6; x0 < 74; x0 += 4) { D.line(x0, y0, x0 + 2, y0 - 1.2, K, 0.35); D.line(x0 + 2, y0 - 1.2, x0 + 4, y0, K, 0.35); } };
+  const dash = (y0) => { for (let x0 = 5; x0 < 75; x0 += 2.4) D.line(x0, y0, x0 + 1.2, y0, K, 0.15); };
+  D.rrect(2, 2, 76, H - 4, 3, null, K, 0.4);
+  D.rrect(5, 5, 70, 9, 2, K); D.font('bold', 12, W); D.text('REÇU D\'EAU', 40, 11.2, { align: 'center' });
+  let y = 19; D.font('bold', 9, K); D.text('Relevé du ' + eauD(x.d), 40, y, { align: 'center' }); y += 4.5; D.font('normal', 8, K); D.text(R.nom || EAU_NOM, 40, y, { align: 'center' });
+  y += 3.5; wave(y); y += 6;
+  rows.forEach(rw => { const big = /^MONTANT/.test(rw[0]);
+    if (big) { D.rrect(4, y - 5.2, 72, 8, 1.5, null, K, 0.7); D.font('bold', 10, K); D.text(rw[0], 6, y); D.text(String(rw[1]), 74, y, { align: 'right' }); }
+    else { D.font('normal', 8.5, K); D.text(rw[0], 5, y); D.text(String(rw[1]), 75, y, { align: 'right' }); dash(y + 2.5); }
+    y += 9; });
+  y += 0.5; wave(y); y += 5; D.font('bold', 9, K); D.text('Jërëjëf !', 40, y, { align: 'center' });
   return D.output();
 }
 /* Comme sendDocPdf(), mais sans rien écrire dans Messages : c'est l'espace privé de Cheikh. */
