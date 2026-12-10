@@ -5023,6 +5023,13 @@ async function wfRoutes(req, env, url, origin) {
   const p = url.pathname;
   /* Une seule ligne à coller dans le routeur : il télécharge ce script (clé déjà dedans) et l'importe. */
   if (p === '/wf/script') { if (!env.WF_KEY || url.searchParams.get('k') !== env.WF_KEY) return new Response('cle', { status: 403 }); return wfTxt(WF_RSC.split('__K__').join(env.WF_KEY)); }
+  /* Fichiers de la console Wi-Fi (natif.html…) gardés chez Cloudflare (R2 console/) au lieu du routeur (demande du propriétaire, 10/12/2026) :
+     le routeur ou son navigateur les envoie ici avec la clé ; servis par consoleSite() sur console.saloumuniversservices-groupe.com. */
+  if (p === '/wf/file' && req.method === 'POST') {
+    if (!env.WF_KEY || url.searchParams.get('k') !== env.WF_KEY) return new Response('cle', { status: 403 });
+    const n = String(url.searchParams.get('name') || ''); if (!/^[a-z0-9._-]{1,60}$/i.test(n)) return new Response('nom', { status: 400 });
+    const buf = await req.arrayBuffer(); await env.MEDIA.put('console/' + n, buf); return wfTxt('ok ' + buf.byteLength);
+  }
   if (p === '/wf/pull' || p === '/wf/ack' || p === '/wf/state') {
     if (!env.WF_KEY || url.searchParams.get('k') !== env.WF_KEY) return new Response('cle', { status: 403 });
     const s = await wfLoad(env); s.seen = Date.now();
@@ -5058,6 +5065,13 @@ async function wfRoutes(req, env, url, origin) {
   }
   return out({ error: 'chemin' }, 404, origin);
 }
+/* console.saloumuniversservices-groupe.com : la page de la console (natif.html, son QR et son image) vient de R2 ; tout le reste (/rest/… du routeur) passe par le tunnel. */
+async function consoleSite(req, env, url) {
+  const n = url.pathname === '/' ? 'natif.html' : url.pathname.slice(1);
+  const o = await env.MEDIA.get('console/' + n); if (!o) return fetch(req);
+  const T = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', webp: 'image/webp' };
+  return new Response(o.body, { headers: { 'Content-Type': T[(n.split('.').pop() || '').toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' } });
+}
 /* tickets.saloumuniversservices-groupe.com : le logiciel lui-même, servi par Cloudflare, qui s'ouvre sur la page Tickets Wi-Fi. */
 async function ticketsSite(req, url) {
   /* Les fichiers viennent directement du dépôt (le nom gestion.… passe par une protection Cloudflare Access quand on l'appelle d'ici). */
@@ -5078,6 +5092,7 @@ export default {
     const origin = req.headers.get('Origin') || '';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
     const url = new URL(req.url);
+    if (url.hostname.startsWith('console.') && (url.pathname === '/' || /^\/(natif\.html|qrcode\.min\.js|clementinier\.webp)$/.test(url.pathname))) return consoleSite(req, env, url);
     if (url.hostname.startsWith('tickets.') && !url.pathname.startsWith('/wf/') && !url.pathname.startsWith('/wa/') && !url.pathname.startsWith('/o/')) return ticketsSite(req, url);
     if (url.pathname.startsWith('/wf/')) return wfRoutes(req, env, url, origin);
     if (url.pathname.startsWith('/pay/')) return payRoutes(req, env, url, origin);
