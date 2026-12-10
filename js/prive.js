@@ -146,14 +146,13 @@
       if (!x.first && x.fixe) rows.push(['Frais fixes', F(x.fixe)]);
       if (!x.first) rows.push(['MONTANT À PAYER', F(x.amount)], ['Délai de paiement', 'le ' + T(x.delai) + ' de chaque mois'], ['Date limite de paiement', D(x.due)]);
       return jsPDF().then(function (J) {
-        var doc = new J({ unit: 'mm', format: [80, 34 + rows.length * 9 + 14] }), y = 10;
+        var doc = new J({ unit: 'mm', format: [80, 26 + rows.length * 9] }), y = 10;
         doc.setTextColor(0); doc.setDrawColor(0);
         doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('REÇU - Relevé du ' + D(x.d), 40, y, { align: 'center' });
         doc.setFont('helvetica', 'normal'); doc.setFontSize(8); y += 5; doc.text(T(R.nom || NOM), 40, y, { align: 'center' });
         y += 4; doc.setLineWidth(0.3); doc.line(4, y, 76, y); y += 6;
         rows.forEach(function (rw) { var big = /^MONTANT/.test(rw[0]); doc.setFont('helvetica', big ? 'bold' : 'normal'); doc.setFontSize(big ? 10 : 8.5); doc.text(rw[0], 4, y); doc.text(rw[1], 76, y, { align: 'right' });
           if (big) { doc.setLineWidth(0.4); doc.line(4, y - 5, 76, y - 5); doc.line(4, y + 2.5, 76, y + 2.5); } else { doc.setLineWidth(0.1); doc.line(4, y + 2.5, 76, y + 2.5); } y += 9; });
-        y += 8; doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text('Signature / Cachet : ____________________', 4, y);
         return doc.output('blob');
       });
     }

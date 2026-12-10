@@ -4267,11 +4267,10 @@ function eauPdf(x, R) {
   if (x.first) rows.push(['Ancien relevé', 'Non disponible'], ['Nouveau relevé - ' + eauD(x.d), x.cur + ' ' + U], ['MONTANT À PAYER', 'Non facturé']);
   else { rows.push(['Ancien relevé' + (x.dPrev ? ' - ' + eauD(x.dPrev) : ''), x.prev + ' ' + U], ['Nouveau relevé - ' + eauD(x.d), x.cur + ' ' + U], ['Consommation', x.conso + ' ' + U], ['Tarif unitaire', F(x.prix) + ' / ' + U]);
     if (x.fixe) rows.push(['Frais fixes', F(x.fixe)]); rows.push(['MONTANT À PAYER', F(x.amount)], ['Délai de paiement', 'le ' + x.delai + ' de chaque mois'], ['Date limite de paiement', eauD(x.due)]); }
-  const D = pdfDoc(80, 34 + rows.length * 9 + 14); let y = 10;
+  const D = pdfDoc(80, 26 + rows.length * 9); let y = 10;
   D.font('bold', 11, K); D.text('REÇU - Relevé du ' + eauD(x.d), 40, y, { align: 'center' }); y += 5; D.font('normal', 8, K); D.text(R.nom || EAU_NOM, 40, y, { align: 'center' }); y += 4;
   D.line(4, y, 76, y, K, 0.3); y += 6;
   rows.forEach(rw => { const big = /^MONTANT/.test(rw[0]); D.font(big ? 'bold' : 'normal', big ? 10 : 8.5, K); D.text(rw[0], 4, y); D.text(String(rw[1]), 76, y, { align: 'right' }); if (big) { D.line(4, y - 5, 76, y - 5, K, 0.4); D.line(4, y + 2.5, 76, y + 2.5, K, 0.4); } else D.line(4, y + 2.5, 76, y + 2.5, K, 0.1); y += 9; });
-  y += 8; D.font('normal', 8, K); D.text('Signature / Cachet : ____________________', 4, y);
   return D.output();
 }
 /* Comme sendDocPdf(), mais sans rien écrire dans Messages : c'est l'espace privé de Cheikh. */
