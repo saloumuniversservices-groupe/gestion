@@ -11,7 +11,7 @@
   function load() {
     if (CAT) return Promise.resolve(CAT);
     if (loading) return loading;
-    loading = fetch('data/frey.json?v=1').then(function (r) { return r.json(); }).then(function (L) { CAT = L; return L; });
+    loading = Promise.all([fetch('data/frey.json?v=1').then(function (r) { return r.json(); }), fetch('data/frey-fr.json?v=1').then(function (r) { return r.json(); }).catch(function () { return {}; })]).then(function (R) { var F = R[1]; CAT = R[0]; CAT.forEach(function (x) { x[7] = F[x[2]] || x[2]; }); return CAT; }); /* x[7] = nom en français */
     return loading;
   }
   var dig = function (s) { return String(s || '').replace(/\D/g, ''); };
@@ -36,7 +36,7 @@
     var match = function (x, t, td) {
       if (!t) return true;
       if (td.length >= 5 && keysOf(x).concat([dig(x[1])]).some(function (k) { return k.indexOf(td) >= 0; })) return true;
-      var h = (x[2] + ' ' + x[3] + ' ' + x[4] + ' ' + x[1]).toLowerCase();
+      var h = (x[7] + ' ' + x[2] + ' ' + x[3] + ' ' + x[4] + ' ' + x[1]).toLowerCase();
       return t.split(/\s+/).every(function (w) { return h.indexOf(w) >= 0; });
     };
     var draw = function () {
@@ -45,7 +45,7 @@
       $('fyN').textContent = L.length + ' pièce(s) sur ' + CAT.length + (t ? ' pour « ' + q.trim() + ' »' : '');
       $('fyL').innerHTML = L.slice(0, shown).map(function (x) {
         var p = ours(x), i = CAT.indexOf(x);
-        return '<div class="item" style="flex-wrap:wrap"><div class="grow"><b>' + esc(x[2]) + '</b>' +
+        return '<div class="item" style="flex-wrap:wrap"><div class="grow"><b>' + esc(x[7]) + '</b>' + (x[7] !== x[2] ? ' <span class="muted small">' + esc(x[2]) + '</span>' : '') +
           '<div class="small">Réf. BMW <b>' + esc(x[0]) + '</b> · FREY <b>' + esc(x[1]) + '</b></div>' +
           (x[3] ? '<div class="small muted">🚗 ' + esc(x[3]) + (x[4] ? ' · moteur ' + esc(x[4]) : '') + '</div>' : '') +
           (x[5] ? '<div class="small muted">Aussi : ' + esc(x[5].split(',').join(', ')) + '</div>' : '') + '</div>' +
@@ -54,7 +54,7 @@
       }).join('') || '<div class="empty">Aucune pièce trouvée.</div>';
       $('fyMore').innerHTML = L.length > shown ? '<button type="button" class="btn ghost full" id="moreBtn">Afficher plus (' + (L.length - shown) + ')</button>' : '';
       if ($('moreBtn')) $('moreBtn').onclick = function () { shown += 40; draw(); };
-      [].forEach.call($('fyL').querySelectorAll('[data-new]'), function (b) { b.onclick = function () { var x = CAT[+b.dataset.new]; if (window.SU_STOCK) SU_STOCK.editSheet(null, { name: x[2], ref: x[0] }); }; });
+      [].forEach.call($('fyL').querySelectorAll('[data-new]'), function (b) { b.onclick = function () { var x = CAT[+b.dataset.new]; if (window.SU_STOCK) SU_STOCK.editSheet(null, { name: x[7], ref: x[0] }); }; });
     };
     $('fyQ').oninput = function () { var v = this.value; clearTimeout(tmr); tmr = setTimeout(function () { q = v; shown = 40; draw(); }, 170); };
     [].forEach.call(document.querySelectorAll('.chips [data-f]'), function (b) { b.onclick = function () { onlyNew = b.dataset.f === '1'; [].forEach.call(document.querySelectorAll('.chips [data-f]'), function (c) { c.classList.toggle('on', c === b); }); shown = 40; draw(); }; });

@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '727'; window.SU_V = APP_V;
+  var APP_V = '728'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -171,6 +171,7 @@
     try { var c = JSON.parse(localStorage.getItem('su_recent') || 'null'); if (c && c.codes) R = c; } catch (e) {}
     var codeOf = function (id) { return String(id || '').replace(/^sa-/, '').split(' ')[0].trim().toUpperCase(); };
     window.SU_IS_RECENT = function (p) {
+      if (p && !(+p.price > 0) && !(+p.promo > 0) && !p.own) return false; /* sans prix, pas d'alerte (demande du propriétaire, 10/12/2026) */
       if (!R || !p) return true; /* pas encore calculé : on ne cache rien */
       if (!p.src && p.createdAt && p.createdAt > Date.now() - KEEP) return true; /* pièce créée dans le nouveau logiciel récemment (pas une pièce reprise de l'ancien) */
       var set = R.set || (R.set = {}); if (!R.ready) { R.codes.forEach(function (c) { set[c] = 1; }); R.ready = 1; }

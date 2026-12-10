@@ -1230,6 +1230,7 @@ async function waRoutes(req, env, url, origin) {
       return out({ cle: true, voix: C.voice, modele: dbg.model, octets: u8.length, audio: b.to ? undefined : b64of(u8), entendu: back, envoi }, 200, origin);
     }
     if (url.pathname === '/wa/setup/sante') return out(await aiHealth(env, req.method === 'POST'), 200, origin);
+    if (url.pathname === '/wa/setup/frey') { try { if (req.method === 'POST') { const b = await req.json().catch(() => ({})); if (typeof b.on === 'boolean') { const o = await env.MEDIA.get('ai/frey-add.json'), st = o ? JSON.parse(await o.text()) : { done: {}, tries: {} }; st.on = b.on; await env.MEDIA.put('ai/frey-add.json', JSON.stringify(st)); return out({ on: st.on, fait: Object.keys(st.done || {}).length }, 200, origin); } return out(await freyTick(env, true), 200, origin); } const o = await env.MEDIA.get('ai/frey-add.json'), st = o ? JSON.parse(await o.text()) : null; return out(st ? { on: st.on, fait: Object.keys(st.done || {}).length, a_refaire: Object.keys(st.tries || {}).length, dernier: st.last } : { pas_commence: true }, 200, origin); } catch (e) { return out({ error: String(e && e.message || e).slice(0, 300) }, 200, origin); } } /* catalogue FREY ajouté au stock : état, arrêt, essai */
     if (url.pathname === '/wa/setup/places') { try { return out(await placeTick(env, true), 200, origin); } catch (e) { return out({ error: String(e && e.message || e).slice(0, 300) }, 200, origin); } } /* essai à la main de la recherche des places */
     if (url.pathname === '/wa/setup/rdv-veille') return out(await rdvTick(env, 'voir'), 200, origin);
     if (url.pathname === '/wa/setup/lecons') { const Ls = await aiConv(env, '_lecons'); return out({ day: Ls.day || '', at: Ls.at || 0, lecons: Ls.l || [] }, 200, origin); }
@@ -2279,9 +2280,10 @@ async function freyFind(env, q) {
   const keys = x => [x[0], x[1]].concat(x[5] ? x[5].split(',') : []).map(dg).filter(Boolean);
   let L = qd.length >= 5 ? C.filter(x => keys(x).some(k => k.indexOf(qd) >= 0 || (qd.length >= 7 && k.slice(-7) === qd.slice(-7)))) : [];
   if (ws.length) { const T = (qd.length >= 5 && L.length ? L : C).filter(x => { const h = aiNorm(x[2] + ' ' + x[3] + ' ' + x[4]); return ws.every(w => (' ' + h + ' ').indexOf(w) >= 0 || h.indexOf(w) >= 0); }); if (T.length || !L.length) L = T; }
+  const FR = await freyFr().catch(() => ({}));
   const ours = await aiCatalogue(env).catch(() => []), mine = {}; ours.forEach(p => { const d = dg(p.r); if (d.length >= 7) mine[d.slice(-7)] = p; });
   return { trouve: L.length, pieces: L.slice(0, 12).map(x => { const k = keys(x).filter(d => d.length >= 7).map(d => mine[d.slice(-7)]).find(Boolean);
-    return { nom_frey: x[2], reference_bmw: x[0], numero_frey: x[1], modeles: x[3] || '', moteurs: x[4] || '', equivalentes: x[5] ? x[5].split(',') : [], chez_nous: k ? { nom: k.n, reference: k.r, prix_vente: fmtF(k.p) + ' F', stock: k.q } : 'pas chez nous (à commander chez FREY avec le numéro FREY)' }; }),
+    return { nom_fr: FR[x[2]] || '', nom_frey: x[2], reference_bmw: x[0], numero_frey: x[1], modeles: x[3] || '', moteurs: x[4] || '', equivalentes: x[5] ? x[5].split(',') : [], chez_nous: k ? { nom: k.n, reference: k.r, prix_vente: fmtF(k.p) + ' F', stock: k.q } : 'pas chez nous (à commander chez FREY avec le numéro FREY)' }; }),
     note: L.length > 12 ? 'il y en a ' + L.length + ' : demande plus de détails (modèle, côté, moteur) pour réduire' : '' };
 }
 async function aiCatalogue(env) {
@@ -2611,7 +2613,7 @@ async function fsQueryGt(tok, coll, fields, field, iso) {
 /* ---------- Commandes de pièces : même calcul que la page « À commander » du logiciel ---------- */
 async function aiReorder(env) {
   const tok = await saToken(env);
-  const [prods, moves, purs, priv, sups] = await Promise.all([fsQuery(tok, 'products', ['name', 'ref', 'qty', 'alertAt', 'cat', 'unit', 'movedTo', 'src', 'createdAt']), fsQueryGt(tok, 'stockMoves', ['productId', 'type', 'delta'], 'at', new Date(Date.now() - 30 * 864e5).toISOString()),
+  const [prods, moves, purs, priv, sups] = await Promise.all([fsQuery(tok, 'products', ['name', 'ref', 'qty', 'alertAt', 'cat', 'unit', 'movedTo', 'src', 'createdAt', 'price', 'promo', 'own']), fsQueryGt(tok, 'stockMoves', ['productId', 'type', 'delta'], 'at', new Date(Date.now() - 30 * 864e5).toISOString()),
     fsQuery(tok, 'purchases', ['supplierId', 'supplierName', 'items', 'createdAt', 'status']), fsQuery(tok, 'productsPrivate', ['cost']), fsQuery(tok, 'suppliers', ['name', 'phone'])]);
   const sold = {}, last = {}, cost = {}, S = {};
   moves.forEach(m => { if ((m.type === 'vente' || m.type === 'sortie') && m.delta < 0) sold[m.productId] = (sold[m.productId] || 0) - m.delta; if (m.type === 'retour' && m.delta > 0) sold[m.productId] = (sold[m.productId] || 0) - m.delta; });
@@ -2628,6 +2630,7 @@ async function aiReorder(env) {
   const G = {};
   prods.forEach(p => {
     if (p.cat === 'transport' || p.movedTo === 'patrimoine' || p.unit === 'service' || typeof p.qty !== 'number') return;
+    if (!(+p.price > 0) && !(+p.promo > 0) && !p.own) return; /* sans prix, pas d'alerte (demande du propriétaire, 10/12/2026) */
     const q = p.qty, al = typeof p.alertAt === 'number' ? p.alertAt : 3, v = Math.round((sold[p.id] || 0) * 100) / 100;
     if (!v && !recent(p)) return;
     if (!(q <= al || (v > 0 && q < v / 2))) return;
@@ -2862,6 +2865,73 @@ async function placesGuess(env, items, web) {
     return pick(r && r.j);
   } catch (e) { return null; }
 }
+/* Catalogue FREY ajouté au stock (demande du propriétaire, 10/12/2026 : « ajouter tout le catalogue sans rien laisser », « vérifier les noms chez BMW avant de les ajouter »,
+   « les noms d'origine de BMW », « les prix c'est à Mandiaye de les remplir », « sans prix pas d'alerte ») : toutes les 5 minutes, 48 références FREY pas encore chez nous
+   (6 paquets de 8 en même temps) : l'assistant cherche chaque référence chez BMW (RealOEM, ETK) et rend le nom d'origine BMW (anglais du catalogue) et sa désignation
+   française, avec l'endroit exact ; puis la fiche est créée : nom français BMW + modèles, réf. BMW, prix 0 (à remplir par Mandiaye), stock 0, cachée du site (visible false),
+   pas d'alerte (sans prix). Une référence pas trouvée chez BMW est réessayée une fois le lendemain, puis ajoutée avec la traduction du nom FREY (nameSrc 'frey', « à vérifier »).
+   Suivi dans R2 ai/frey-add.json ; arrêt / reprise : /wa/setup/frey avec on = false / true. */
+async function freyNames(env, items) {
+  const tool = { name: 'noms', description: 'Le nom d\'origine BMW de chaque pièce.', input_schema: { type: 'object', properties: { lignes: { type: 'array', items: { type: 'object', properties: {
+    i: { type: 'number', description: 'le numéro i de la pièce' },
+    bmw: { type: 'string', description: 'la désignation d\'origine exacte de BMW pour cette référence, telle qu\'écrite dans le catalogue BMW (RealOEM / ETK, en anglais), ex. « Wishbone with rubber mount, right » ; vide si tu ne l\'as pas trouvée chez BMW' },
+    fr: { type: 'string', description: 'la même désignation BMW en français, comme dans le catalogue BMW français (ETK FR), mots de mécanicien sénégalais, avec le côté et avant/arrière s\'il y en a, 70 caractères au plus ; ex. « Bras transversal avec silentbloc, droit »' },
+    groupe: { type: 'string', description: 'le groupe et le schéma BMW où elle est (ex. « 31 12 Bras transversal ») ; vide si inconnu' },
+    place: { type: 'string', description: 'l\'endroit exact où elle est montée, en français simple, puis le côté après « · » (gauche (côté conducteur), droit (côté passager), au milieu, une de chaque côté) ; 200 caractères au plus' },
+    trouve: { type: 'boolean', description: 'true seulement si tu as vu cette référence dans un catalogue BMW pendant ta recherche' } }, required: ['i', 'fr', 'trouve'] } } }, required: ['lignes'] } };
+  const sys = 'Tu es le magasinier BMW expérimenté de Saloum Automobile (Dakar). Pour chaque référence BMW (11 chiffres), cherche-la sur Internet dans les catalogues BMW (RealOEM, ETK, catalogues des concessionnaires : une recherche par référence) et rends son nom d\'origine BMW, exactement comme BMW l\'écrit, et sa désignation française du catalogue BMW. Le nom donné par le fournisseur (FREY) et ses modèles ne servent qu\'à t\'aider : le nom BMW passe avant. Ne devine pas : « trouve » = false si tu ne l\'as pas vue chez BMW (donne alors quand même « fr » d\'après le nom du fournisseur).\n\nFORME DE TA RÉPONSE : à la fin, appelle une seule fois l\'outil « noms » et n\'écris rien d\'autre.';
+  const msg = [{ role: 'user', content: 'Références :\n' + items.map(x => x.i + '. ' + x.r + ' — fournisseur : ' + x.n + (x.m ? ' (' + x.m + ')' : '')).join('\n') + '\nRemplis la fiche « noms ».' }];
+  const pick = j => { const u = ((j && j.content) || []).find(c => c.type === 'tool_use' && c.name === 'noms'); return u && u.input && Array.isArray(u.input.lignes) ? u.input.lignes : null; };
+  try {
+    const body = { model: AI_MODEL, max_tokens: 5000, system: sys, messages: msg, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: items.length + 2 }, tool], output_config: { effort: AI_EFFORT } };
+    const r = await aiPost(env, body, 150000); await aiSpend(env, AI_MODEL, r.j && r.j.usage);
+    return r.ok ? pick(r.j) : null;
+  } catch (e) { return null; }
+}
+async function freyTick(env, see) {
+  if (!env.GCP_SA || !env.ANTHROPIC_KEY) return { error: 'clé manquante' };
+  const o = await env.MEDIA.get('ai/frey-add.json'), st = o ? JSON.parse(await o.text()) : { on: true, done: {}, tries: {} };
+  if (!st.on && !see) return { arret: true };
+  const now = Date.now(), C = await freyCat(), FR = await freyFr().catch(() => ({}));
+  const tok = await saToken(env), dg = s => String(s || '').replace(/\D/g, '');
+  const prods = await fsQuery(tok, 'products', ['ref', 'aka', 'mergedInto']), have = {};
+  prods.forEach(p => { if (p.mergedInto) return; [p.ref].concat(p.aka || []).forEach(k => { const d = dg(k); if (d.length >= 7) have[d.slice(-7)] = 1; }); });
+  const by = {}; C.forEach(x => { const k = dg(x[0]); if (k.length >= 7) (by[k] = by[k] || []).push(x); });
+  const keys = Object.keys(by).filter(k => !st.done[k] && !have[k.slice(-7)] && !(st.tries[k] && now - st.tries[k].at < 864e5));
+  const todo = keys.slice(0, 48);
+  if (!todo.length) { await env.MEDIA.put('ai/frey-add.json', JSON.stringify(st)); return { reste: 0, fait: Object.keys(st.done).length }; }
+  const it = todo.map((k, i) => { const x = by[k]; return { i, r: k, n: x[0][2], m: Array.from(new Set(x.map(y => y[3]).join(' ').split(/\s+/).filter(Boolean))).slice(0, 8).join(' ') }; });
+  const parts = []; for (let i = 0; i < it.length; i += 8) parts.push(it.slice(i, i + 8));
+  const L = [].concat(...(await Promise.all(parts.map(x => freyNames(env, x).then(r => r || [], () => [])))));
+  const root = FS.replace('https://firestore.googleapis.com/v1/', ''), writes = [], id = () => Array.from(crypto.getRandomValues(new Uint8Array(20)), b => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[b % 62]).join('');
+  let made = 0, later = 0;
+  todo.forEach((k, i) => {
+    const x = L.find(y => y && +y.i === i), rows = by[k], ok = x && x.trouve && String(x.fr || '').trim(), t = st.tries[k] || { n: 0 };
+    if (!ok && t.n < 1) { st.tries[k] = { n: t.n + 1, at: now }; later++; return; }
+    const models = Array.from(new Set(rows.map(y => y[3]).join(' ').split(/\s+/).filter(Boolean))).slice(0, 40);
+    const chas = models.filter(m => /^[A-Z]\d{2}$/.test(m)).slice(0, 4).join(' ');
+    const base = String((ok ? x.fr : (x && x.fr) || FR[rows[0][2]] || rows[0][2]) || '').trim().slice(0, 80);
+    const name = (base + (chas && base.indexOf(chas.split(' ')[0]) < 0 ? ' ' + chas : '')).slice(0, 110);
+    const aka = []; rows.forEach(y => { aka.push('FREY ' + y[1], y[2]); if (y[5]) y[5].split(',').forEach(e => aka.push(e.trim())); if (y[4]) aka.push(y[4]); });
+    if (ok && x.bmw) aka.push(String(x.bmw).slice(0, 120));
+    const pid = id(), pl = x && String(x.place || '').trim().slice(0, 320);
+    const d = { name, cat: 'bmw', unit: 'piece', ref: k, barcode: '', price: 0, promo: 0, alertAt: 0, desc: '', visible: false, photo: '', photos: [], stock: {}, qty: 0, inStock: false,
+      cond: 'adaptable', partBrand: 'FREY', models, aka: Array.from(new Set(aka.filter(Boolean))).slice(0, 40), src: 'frey',
+      frey: { no: rows.map(y => y[1]).join(', '), oem: k, n: rows[0][2], m: models.join(' '), e: rows.map(y => y[4]).filter(Boolean).join(' ') }, freyAt: now,
+      bmwName: ok ? String(x.bmw || '').slice(0, 160) : '', bmwGrp: ok ? String(x.groupe || '').slice(0, 80) : '', nameSrc: ok ? 'bmw' : 'frey',
+      createdAt: now, createdBy: 'Assistant (catalogue FREY)', updatedAt: now, updatedBy: 'Assistant (catalogue FREY)' };
+    if (pl) Object.assign(d, { place: pl, placeSrc: 'auto', placeV: ok ? 3 : 1, placeWhy: String(x.groupe || '').slice(0, 120), placeAt: now, placeTry: now });
+    writes.push({ update: { name: root + '/products/' + pid, fields: toFs(d).mapValue.fields }, currentDocument: { exists: false } });
+    st.done[k] = pid; delete st.tries[k]; made++;
+  });
+  for (let i = 0; i < writes.length; i += 400) await fsCommitTx(tok, null, writes.slice(i, i + 400));
+  st.last = now; await env.MEDIA.put('ai/frey-add.json', JSON.stringify(st), { httpMetadata: { contentType: 'application/json' } });
+  if (made) await env.MEDIA.delete('ai/catalogue.json').catch(() => {});
+  return { crees: made, a_refaire: later, fait: Object.keys(st.done).length, reste: keys.length - made, exemple: see ? L.slice(0, 3) : undefined };
+}
+/* Traduction française des noms FREY (data/frey-fr.json : nom anglais → français), pour les pièces que BMW n'a pas confirmées. */
+let FREYFR = null;
+async function freyFr() { if (FREYFR) return FREYFR; const r = await fetch('https://gestion.saloumuniversservices-groupe.com/data/frey-fr.json'); FREYFR = r.ok ? await r.json() : {}; return FREYFR; }
 /* Toutes les 5 minutes, l'assistant précise la place de quelques pièces (16), en cherchant chez BMW : d'abord celles sans place écrite,
    puis celles trouvées avant sans recherche. Une place écrite à la main (sans placeSrc) n'est jamais touchée ; une pièce sans réponse attend 7 jours. */
 /* Niveau 3 = endroit exact avec le côté (demande du propriétaire, 08/12/2026 : « pas seulement sous le capot, à gauche ou à droite, là où la pièce est montée exactement ») :
@@ -4910,7 +4980,7 @@ async function aiTick(env) {
 }
 
 export default {
-  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); ctx.waitUntil(placeTick(env).catch(() => {})); ctx.waitUntil(cultTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
+  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); ctx.waitUntil(placeTick(env).catch(() => {})); ctx.waitUntil(freyTick(env).catch(() => {})); ctx.waitUntil(cultTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
   async queue(batch, env, ctx) { env = vault(env); env.QUEUED = true; for (const msg of batch.messages) { try { const b = msg.body || {}; if (b.m && b.phoneId) await aiHandle(env, b.m, b.phoneId); } catch (e) {} msg.ack(); } },
   async fetch(req, env, ctx) {
     env = vault(env);
