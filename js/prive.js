@@ -35,7 +35,7 @@
             '<div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn" id="eRel">Faire le relevé</button><button class="btn ghost" id="eNew">+ Nouveau client</button><button class="btn ghost" id="eRob">Robinets et comptes (' + robs().length + ')</button><button class="btn ghost" id="eReg">Prix de l\'eau</button></div>';
           document.getElementById('eRel').onclick = relSheet; document.getElementById('eRob').onclick = robList; document.getElementById('eNew').onclick = function () { robSheet(null); }; document.getElementById('eReg').onclick = regSheet; } }
       document.getElementById('pvL').innerHTML = L.length ? L.map(function (x) {
-        var KL = { releve: x.k === 'releve' ? relSt(x).t : '' }; KINDS.forEach(function (k) { KL[k[0]] = k[1]; }); if (x.k === 'releve') return '<button type="button" class="item" data-id="' + esc(x.id) + '"><div class="grow"><b>' + esc(x.name || '') + (x.first ? '' : ' · ' + a.fmt(x.amount) + ' FCFA') + '</b><div class="small">' + (x.first ? 'Relevé : ' + esc(String(x.cur)) + ' ' + esc(x.unit || 'm³') : esc(String(x.conso)) + ' ' + esc(x.unit || 'm³') + ' (' + esc(String(x.prev)) + ' → ' + esc(String(x.cur)) + ')') + '</div><div class="small muted">' + fr(x.d) + ' · ' + KL.releve + (x.sent ? ' · reçu envoyé' : '') + (x.wa ? ' · par WhatsApp' : '') + '</div></div></button>'; var sub =[esc(KL[x.k] || ''), x.amount ? (x.k === 'in' ? '+ ' : '− ') + a.fmt(x.amount) + ' F' + (x.mode ? ' · ' + esc(x.mode) : '') : ''].filter(Boolean).join(' · ');
+        var KL = { releve: x.k === 'releve' ? relSt(x).t : '' }; KINDS.forEach(function (k) { KL[k[0]] = k[1]; }); if (x.k === 'releve') return '<button type="button" class="item" data-id="' + esc(x.id) + '"><div class="grow"><b>' + rangTag(x) + esc(x.name || '') + (x.first ? '' : ' · ' + a.fmt(x.amount) + ' FCFA') + '</b><div class="small">' + (x.first ? 'Relevé : ' + esc(String(x.cur)) + ' ' + esc(x.unit || 'm³') : esc(String(x.conso)) + ' ' + esc(x.unit || 'm³') + ' (' + esc(String(x.prev)) + ' → ' + esc(String(x.cur)) + ')') + '</div><div class="small muted">' + fr(x.d) + ' · ' + KL.releve + (x.sent ? ' · reçu envoyé' : '') + (x.wa ? ' · par WhatsApp' : '') + '</div></div></button>'; var sub =[esc(KL[x.k] || ''), x.amount ? (x.k === 'in' ? '+ ' : '− ') + a.fmt(x.amount) + ' F' + (x.mode ? ' · ' + esc(x.mode) : '') : ''].filter(Boolean).join(' · ');
         return '<button type="button" class="item" data-id="' + esc(x.id) + '"><div class="grow"><b>' + esc(x.title || x.what || '(sans titre)') + '</b>' +
           (x.text ? '<div class="small" style="white-space:pre-wrap">' + esc(String(x.text).slice(0, 220)) + '</div>' : '') +
           '<div class="small muted">' + [fr(x.d), sub].filter(Boolean).join(' · ') + ((x.files || []).length ? ' · 📎 ' + x.files.length : '') + '</div></div></button>';
@@ -47,8 +47,14 @@
        fiches de novembre 2026 = REÇU — Relevé du …, ancien relevé (date) et nouveau relevé en m³, consommation, tarif 175 FCFA / m³, montant,
        à payer avant le 15 de chaque mois, date limite ; sans ancien relevé : « Non facturé » ; sans nouveau relevé : rien n'est facturé). ---- */
     /* Ordre des fiches : n° du robinet (1, 2, 3…), puis ordre d'enregistrement ; les robinets sans numéro à la fin. */
-    var numOf = function (x) { var n = parseInt(String(x.num || ''), 10); return isNaN(n) ? 1e9 : n; };
+    /* Rang choisi par le propriétaire (demande du 10/12/2026 : « mettre qui on veut où on veut ; un client mis au n° 2, Ibrahima Ndiaye prend le n° 3, ainsi de suite ») :
+       champ `rang` du robinet ; sans rang, le n° du robinet. Un reçu suit le rang de son robinet. */
+    var numOf = function (x) { var R = x.k === 'releve' ? (robOf(x.rid) || x) : x; if (+R.rang > 0) return +R.rang; var n = parseInt(String(R.num || ''), 10); return isNaN(n) ? 1e9 : n; };
     var ordR = function (x, y) { return (numOf(x) - numOf(y)) || ((x.at || 0) - (y.at || 0)) || String(x.name).localeCompare(String(y.name)); };
+    var rangTag = function (x) { var n = numOf(x); return n < 1e9 ? n + '. ' : ''; };
+    /* Met le robinet `id` au rang `n` et renumérote tous les autres 1, 2, 3… sans trou ni doublon. */
+    var setRang = function (id, n) { var L = robs().filter(function (x) { return x.id !== id; }), me = { id: id }; n = Math.max(1, Math.min(L.length + 1, Math.round(+n) || L.length + 1)); L.splice(n - 1, 0, me);
+      var B = a.db.batch(), k = 0; L.forEach(function (x, i) { if (x.id === id || +x.rang !== i + 1) { B.update(col().doc(x.id), { rang: i + 1 }); k++; } }); return k ? B.commit() : Promise.resolve(); };
     var robs = function () { return all.filter(function (x) { return x.t === 'eau' && x.k === 'robinet' && !x.off; }).sort(ordR); };
     /* Phrase sous le titre du reçu (demande du propriétaire, 10/12/2026), à la place de « Service de distribution d'eau ». */
     var NOM = 'Ndox moye thiosanou doundou gou sel';
@@ -113,7 +119,7 @@
       var T = { f: 0, p: 0 }; robs().forEach(function (r) { var c = acct(r); T.f += c.f; T.p += c.p; });
       a.sheet('<h2>Robinets et comptes des clients</h2><div class="small muted">' + robs().length + ' robinets · facturé ' + a.fmt(T.f) + ' F · payé ' + a.fmt(T.p) + ' F · <b>reste ' + a.fmt(T.f - T.p) + ' F</b></div><input class="input" id="rbQ" placeholder="Chercher un client…" style="margin-top:8px"><button class="btn full" id="rbN" style="margin:8px 0">+ Nouveau client</button><div class="list" id="rbL"></div>', function (el, close) {
           var paint = function () { var q = el.querySelector('#rbQ').value.trim().toLowerCase(); el.querySelector('#rbL').innerHTML = robs().filter(function (r) { return !q || String(r.name).toLowerCase().indexOf(q) >= 0; }).map(function (r) { var l = lastOf(r), c = acct(r);
-            return '<button type="button" class="item" data-r="' + esc(r.id) + '"><div class="grow"><b>' + esc(r.name) + '</b><div class="small muted">' + esc([r.num ? 'Robinet ' + r.num : '', r.phone ? '📱 ' + r.phone : 'pas de numéro'].filter(Boolean).join(' · ')) + ' · dernier relevé : ' + (l ? esc(String(l.v)) + ' ' + esc(reg().unit) + (l.d ? ' (' + fr(l.d) + ')' : '') : 'aucun') + '</div></div><span class="badge">' + (c.rest > 0 ? 'doit ' + a.fmt(c.rest) + ' F' : 'à jour') + '</span></button>'; }).join('') || '<div class="empty">Aucun robinet.</div>';
+            return '<button type="button" class="item" data-r="' + esc(r.id) + '"><div class="grow"><b>' + rangTag(r) + esc(r.name) + '</b><div class="small muted">' + esc([r.num ? 'Robinet ' + r.num : '', r.phone ? '📱 ' + r.phone : 'pas de numéro'].filter(Boolean).join(' · ')) + ' · dernier relevé : ' + (l ? esc(String(l.v)) + ' ' + esc(reg().unit) + (l.d ? ' (' + fr(l.d) + ')' : '') : 'aucun') + '</div></div><span class="badge">' + (c.rest > 0 ? 'doit ' + a.fmt(c.rest) + ' F' : 'à jour') + '</span></button>'; }).join('') || '<div class="empty">Aucun robinet.</div>';
             [].forEach.call(el.querySelectorAll('[data-r]'), function (b) { b.onclick = function () { close(); setTimeout(function () { robSheet(robs().filter(function (r) { return r.id === b.dataset.r; })[0]); }, 250); }; }); };
           el.querySelector('#rbQ').oninput = paint; paint();
           el.querySelector('#rbN').onclick = function () { close(); setTimeout(function () { robSheet(null); }, 250); };
@@ -124,7 +130,9 @@
       a.sheet('<h2>' + (r.id ? esc(r.name) : 'Nouveau client (robinet)') + '</h2>' +
         (c ? '<div class="grid2f"><div class="kpi"><div class="muted small">Facturé</div><b>' + a.fmt(c.f) + ' F</b></div><div class="kpi"><div class="muted small">Payé</div><b>' + a.fmt(c.p) + ' F</b></div></div>' +
           '<div class="note">' + (c.rest ? 'Reste à payer : <b>' + a.fmt(c.rest) + ' F</b>' : c.avance ? 'Tout est payé · avance : <b>' + a.fmt(c.avance) + ' F</b>' : 'Tout est payé ✅') + '</div><button class="btn full" id="rPay" style="margin-bottom:8px">Le client a payé</button>' : '') +
-        '<label class="field"><span>Nom du client *</span><input class="input" id="rN" maxlength="80" value="' + esc(r.name || '') + '"></label>' +
+        '<div class="grid2f"><label class="field"><span>Nom du client *</span><input class="input" id="rN" maxlength="80" value="' + esc(r.name || '') + '"></label>' +
+        '<label class="field"><span>Rang dans la liste (1 = en tête)</span><input class="input" id="rR" type="number" inputmode="numeric" min="1" step="1" value="' + (r.id ? robs().map(function (x) { return x.id; }).indexOf(r.id) + 1 : robs().length + 1) + '"></label></div>' +
+        '<div class="small muted" style="margin:-4px 0 8px">Mettez-le où vous voulez : ceux qui sont à ce rang et après descendent d\'une place.</div>' +
         '<div class="grid2f"><label class="field"><span>Téléphone WhatsApp (pour le reçu)</span><input class="input" id="rP" type="tel" inputmode="tel" maxlength="20" value="' + esc(r.phone || '') + '"></label>' +
         '<label class="field"><span>Numéro du robinet ou du compteur</span><input class="input" id="rM" maxlength="30" value="' + esc(r.num || '') + '"></label></div>' +
         '<div class="grid2f"><label class="field"><span>2e numéro WhatsApp (facultatif)</span><input class="input" id="rP2" type="tel" inputmode="tel" maxlength="20" value="' + esc(r.phone2 || '') + '"></label>' +
@@ -143,7 +151,8 @@
             if (d.name.length < 2) return a.toast('Écrivez le nom du client');
             var same = robs().filter(function (x) { return x.id !== r.id && ((d.num && x.num === d.num) || x.name.toLowerCase() === d.name.toLowerCase()); })[0];
             if (same && this.dataset.sure !== '1') { this.dataset.sure = '1'; return a.toast('« ' + same.name + ' » existe déjà : touchez encore pour enregistrer quand même'); }
-            (r.id ? col().doc(r.id).set(d) : col().add(d)).then(function () { close(); a.toast('Robinet enregistré'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
+            var ref = r.id ? col().doc(r.id) : col().doc(), rg = +$('rR').value || robs().length + 1;
+            ref.set(d).then(function () { return setRang(ref.id, rg); }).then(function () { close(); a.toast('Robinet enregistré · rang ' + rg); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
           if ($('rOff')) $('rOff').onclick = function () { col().doc(r.id).update({ off: true }).then(function () { close(); a.toast('Retiré de la liste'); }); };
         });
     }
