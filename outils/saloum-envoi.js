@@ -2922,7 +2922,8 @@ async function freyTick(env, see) {
     if (!ok) { st.tries[k] = { n: t.n + 1, at: now }; later++; return; } /* jamais de fiche sans le nom BMW : réessayée chaque jour */
     const models = Array.from(new Set(rows.map(y => y[3]).join(' ').split(/\s+/).filter(Boolean))).slice(0, 40);
     const chas = models.filter(m => /^[A-Z]\d{2}$/.test(m)).slice(0, 4).join(' ');
-    const name = String(x.fr || '').trim().slice(0, 110); /* le nom que BMW donne, rien à côté (demande du propriétaire, 10/12/2026) */
+    const fr0 = String(x.fr || '').trim().slice(0, 90); /* le nom que BMW donne + les codes des voitures (F30, G31…), demande du propriétaire, 10/12/2026 */
+    const name = (fr0 + (chas && fr0.indexOf(chas.split(' ')[0]) < 0 ? ' ' + chas : '')).slice(0, 110);
     const aka = []; rows.forEach(y => { if (y[5]) y[5].split(',').forEach(e => aka.push(e.trim())); if (y[4]) aka.push(y[4]); });
     if (ok && x.bmw) aka.push(String(x.bmw).slice(0, 120));
     const pid = id(), pl = x && String(x.place || '').trim().slice(0, 320);
