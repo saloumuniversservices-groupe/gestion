@@ -29,12 +29,12 @@
       if (true) { var tin = 0, tout = 0; all.filter(function (x) { return x.t === tab && (x.k === 'in' || x.k === 'out' || (x.k === 'panne' && x.amount)); }).forEach(function (x) { if (x.k === 'in') tin += +x.amount || 0; else tout += +x.amount || 0; });
         k.innerHTML = '<div class="grid2f"><div class="kpi"><div class="muted small">Entrées</div><b>' + a.fmt(tin) + ' F</b></div><div class="kpi"><div class="muted small">Sorties</div><b>' + a.fmt(tout) + ' F</b></div></div>' +
           '<div class="note">Reste en caisse : <b>' + a.fmt(tin - tout) + ' F</b></div>';
-        if (tab === 'eau') { var due = all.filter(function (x) { return x.t === 'eau' && x.k === 'releve' && !x.paid && !x.hist && !x.first; }).reduce(function (s, x) { return s + (+x.amount || 0); }, 0);
+        if (tab === 'eau') { var due = robs().reduce(function (t, r) { return t + acct(r).rest; }, 0);
           k.innerHTML += (due ? '<div class="note">Reçus d\'eau pas encore payés : <b>' + a.fmt(due) + ' F</b></div>' : '') +
             '<div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn" id="eRel">Faire le relevé</button><button class="btn ghost" id="eNew">+ Nouveau client</button><button class="btn ghost" id="eRob">Robinets et comptes (' + robs().length + ')</button><button class="btn ghost" id="eReg">Prix de l\'eau</button></div>';
           document.getElementById('eRel').onclick = relSheet; document.getElementById('eRob').onclick = robList; document.getElementById('eNew').onclick = function () { robSheet(null); }; document.getElementById('eReg').onclick = regSheet; } }
       document.getElementById('pvL').innerHTML = L.length ? L.map(function (x) {
-        var KL = { releve: x.first ? 'Premier relevé : non facturé' : x.paid ? 'Reçu payé ✅' : x.hist ? 'Repris des fiches d\'avant' : 'Reçu à payer' + (x.due ? ' avant le ' + fr(x.due) : '') }; KINDS.forEach(function (k) { KL[k[0]] = k[1]; }); if (x.k === 'releve') return '<button type="button" class="item" data-id="' + esc(x.id) + '"><div class="grow"><b>' + esc(x.name || '') + (x.first ? '' : ' · ' + a.fmt(x.amount) + ' FCFA') + '</b><div class="small">' + (x.first ? 'Relevé : ' + esc(String(x.cur)) + ' ' + esc(x.unit || 'm³') : esc(String(x.conso)) + ' ' + esc(x.unit || 'm³') + ' (' + esc(String(x.prev)) + ' → ' + esc(String(x.cur)) + ')') + '</div><div class="small muted">' + fr(x.d) + ' · ' + KL.releve + (x.sent ? ' · reçu envoyé' : '') + (x.wa ? ' · par WhatsApp' : '') + '</div></div></button>'; var sub =[esc(KL[x.k] || ''), x.amount ? (x.k === 'in' ? '+ ' : '− ') + a.fmt(x.amount) + ' F' + (x.mode ? ' · ' + esc(x.mode) : '') : ''].filter(Boolean).join(' · ');
+        var KL = { releve: x.k === 'releve' ? relSt(x).t : '' }; KINDS.forEach(function (k) { KL[k[0]] = k[1]; }); if (x.k === 'releve') return '<button type="button" class="item" data-id="' + esc(x.id) + '"><div class="grow"><b>' + esc(x.name || '') + (x.first ? '' : ' · ' + a.fmt(x.amount) + ' FCFA') + '</b><div class="small">' + (x.first ? 'Relevé : ' + esc(String(x.cur)) + ' ' + esc(x.unit || 'm³') : esc(String(x.conso)) + ' ' + esc(x.unit || 'm³') + ' (' + esc(String(x.prev)) + ' → ' + esc(String(x.cur)) + ')') + '</div><div class="small muted">' + fr(x.d) + ' · ' + KL.releve + (x.sent ? ' · reçu envoyé' : '') + (x.wa ? ' · par WhatsApp' : '') + '</div></div></button>'; var sub =[esc(KL[x.k] || ''), x.amount ? (x.k === 'in' ? '+ ' : '− ') + a.fmt(x.amount) + ' F' + (x.mode ? ' · ' + esc(x.mode) : '') : ''].filter(Boolean).join(' · ');
         return '<button type="button" class="item" data-id="' + esc(x.id) + '"><div class="grow"><b>' + esc(x.title || x.what || '(sans titre)') + '</b>' +
           (x.text ? '<div class="small" style="white-space:pre-wrap">' + esc(String(x.text).slice(0, 220)) + '</div>' : '') +
           '<div class="small muted">' + [fr(x.d), sub].filter(Boolean).join(' · ') + ((x.files || []).length ? ' · 📎 ' + x.files.length : '') + '</div></div></button>';
@@ -56,7 +56,37 @@
     /* Date limite : le jour n de chaque mois (le 15) ; relevé fait ce jour-là ou après → le n du mois suivant (demande du propriétaire, 09/12/2026). */
     var dueOf = function (d, n) { n = Math.min(28, Math.max(1, +n || 15)); var y = +d.slice(0, 4), m = +d.slice(5, 7); if (+d.slice(8, 10) >= n) { m++; if (m > 12) { m = 1; y++; } } return y + '-' + (m < 10 ? '0' : '') + m + '-' + (n < 10 ? '0' : '') + n; };
     var addDays = function (d, n) { var x = new Date((d || day()) + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-    var acct = function (r) { var L = rels(r), f = 0, p = 0; L.forEach(function (x) { if (x.hist) return; f += +x.amount || 0; if (x.paid) p += +x.amount || 0; }); return { f: f, p: p, rest: f - p }; };
+    /* Compte exact de chaque client (demande du propriétaire, 10/12/2026 : « les clients peuvent donner 1 000 F, puis 400 F, encore 750 F ; chaque client avec sa façon de payer ») :
+       chaque paiement est une entrée (k: 'in', rid = le robinet) ; tout ce que le client a donné paie ses reçus du plus ancien au plus récent ; ce qui dépasse est une avance. */
+    var robOf = function (id) { return all.filter(function (x) { return x.k === 'robinet' && x.id === id; })[0]; };
+    var pays = function (r) { var ids = {}; rels(r).forEach(function (x) { ids[x.id] = 1; }); return all.filter(function (x) { return x.t === 'eau' && x.k === 'in' && (x.rid === r.id || (x.rel && ids[x.rel])); }).sort(function (x, y) { return (y.d || '') + (y.at || 0) > (x.d || '') + (x.at || 0) ? 1 : -1; }); };
+    var acct = function (r) {
+      var L = rels(r).filter(function (x) { return !x.first && !x.hist && (+x.amount || 0) > 0; }).reverse(), P = pays(r), p = P.reduce(function (t, x) { return t + Math.round(+x.amount || 0); }, 0), left = p, f = 0, map = {};
+      L.forEach(function (x) { var m = Math.round(+x.amount || 0), g = Math.min(m, left); left -= g; f += m; map[x.id] = { paid: g, rest: m - g }; });
+      return { f: f, p: p, rest: Math.max(0, f - p), avance: Math.max(0, p - f), map: map, pays: P };
+    };
+    /* Où en est un reçu : payé, payé en partie (combien, reste combien) ou pas payé. */
+    var relSt = function (x) { if (x.first) return { t: 'Premier relevé : non facturé' }; if (x.hist) return { t: 'Repris des fiches d\'avant', paid: 0, rest: +x.amount || 0 };
+      var r = robOf(x.rid), m = r && acct(r).map[x.id]; if (!m) return { t: x.paid ? 'Reçu payé ✅' : 'Reçu à payer', paid: x.paid ? +x.amount : 0, rest: x.paid ? 0 : +x.amount || 0 };
+      return { paid: m.paid, rest: m.rest, t: !m.rest ? 'Reçu payé ✅' : m.paid ? 'Payé ' + a.fmt(m.paid) + ' F · reste ' + a.fmt(m.rest) + ' F' : 'Reçu à payer' + (x.due ? ' avant le ' + fr(x.due) : '') }; };
+    /* Noter ce que le client donne (n'importe quel montant, autant de fois qu'il veut). */
+    function paySheet(r, x) {
+      var c = acct(r), st = x ? relSt(x) : null, def = x ? (x.hist ? +x.amount || 0 : st.rest) : c.rest;
+      a.sheet('<h2>' + esc(r.name) + ' a payé</h2><div class="small muted">Il doit en tout : <b>' + a.fmt(c.rest + (x && x.hist ? +x.amount || 0 : 0)) + ' F</b>' + (c.avance ? ' · avance déjà donnée : ' + a.fmt(c.avance) + ' F' : '') + '</div>' +
+        '<div class="grid2f"><label class="field"><span>Montant reçu (F) *</span><input class="input" id="yA" type="number" inputmode="numeric" min="1" step="1" value="' + (def > 0 ? def : '') + '"></label>' +
+        '<label class="field"><span>Moyen de paiement</span><select class="input" id="yM">' + ['Espèces', 'Wave', 'Orange Money', 'Autre'].map(function (m) { return '<option>' + m + '</option>'; }).join('') + '</select></label></div>' +
+        '<label class="field"><span>Date</span><input class="input" id="yD" type="date" value="' + day() + '"></label><div class="note" id="yN"></div>' +
+        '<button class="btn full" id="yGo">Enregistrer le paiement</button>', function (el, close) {
+          var $ = function (i) { return el.querySelector('#' + i); }, owe = c.rest + (x && x.hist ? +x.amount || 0 : 0);
+          var note = function () { var v = Math.round(+$('yA').value || 0); $('yN').innerHTML = v > 0 ? (v >= owe ? (v > owe ? 'Tout est payé, avance de <b>' + a.fmt(v - owe) + ' F</b> pour le prochain reçu.' : 'Tout est payé.') : 'Il restera à payer : <b>' + a.fmt(owe - v) + ' F</b>.') : ''; };
+          $('yA').oninput = note; note();
+          $('yGo').onclick = function () { var v = Math.round(+$('yA').value || 0), b = this; if (v <= 0) return a.toast('Écrivez le montant reçu');
+            b.disabled = true; var d = { owner: PRIVE_OWNER, t: 'eau', k: 'in', title: 'Eau · ' + r.name, amount: v, mode: $('yM').value, d: $('yD').value || day(), at: Date.now(), rid: r.id };
+            if (x) d.rel = x.id;
+            col().add(d).then(function () { return x && x.hist ? col().doc(x.id).update({ hist: false }) : null; })
+              .then(function () { close(); a.toast('Paiement noté : ' + a.fmt(v) + ' F'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
+        });
+    }
     /* Consommation anormale : plus de 3 fois la moyenne de ses relevés d'avant (ex. 283 m³ quand les autres font 10 à 30). */
     var odd = function (r, conso) { var L = rels(r).filter(function (x) { return +x.conso > 0; }).slice(0, 6); if (!L.length) return conso > 100; var m = L.reduce(function (s, x) { return s + (+x.conso || 0); }, 0) / L.length; return conso > Math.max(3 * m, m + 30); };
     function regSheet() {
@@ -86,16 +116,19 @@
     function robSheet(r) {
       r = r || {}; var c = r.id ? acct(r) : null, L = r.id ? rels(r) : [];
       a.sheet('<h2>' + (r.id ? esc(r.name) : 'Nouveau client (robinet)') + '</h2>' +
-        (c ? '<div class="grid2f"><div class="kpi"><div class="muted small">Facturé</div><b>' + a.fmt(c.f) + ' F</b></div><div class="kpi"><div class="muted small">Reste à payer</div><b>' + a.fmt(c.rest) + ' F</b></div></div>' : '') +
+        (c ? '<div class="grid2f"><div class="kpi"><div class="muted small">Facturé</div><b>' + a.fmt(c.f) + ' F</b></div><div class="kpi"><div class="muted small">Payé</div><b>' + a.fmt(c.p) + ' F</b></div></div>' +
+          '<div class="note">' + (c.rest ? 'Reste à payer : <b>' + a.fmt(c.rest) + ' F</b>' : c.avance ? 'Tout est payé · avance : <b>' + a.fmt(c.avance) + ' F</b>' : 'Tout est payé ✅') + '</div><button class="btn full" id="rPay" style="margin-bottom:8px">Le client a payé</button>' : '') +
         '<label class="field"><span>Nom du client *</span><input class="input" id="rN" maxlength="80" value="' + esc(r.name || '') + '"></label>' +
         '<div class="grid2f"><label class="field"><span>Téléphone WhatsApp (pour le reçu)</span><input class="input" id="rP" type="tel" inputmode="tel" maxlength="20" value="' + esc(r.phone || '') + '"></label>' +
         '<label class="field"><span>Numéro du robinet ou du compteur</span><input class="input" id="rM" maxlength="30" value="' + esc(r.num || '') + '"></label></div>' +
         '<div class="grid2f"><label class="field"><span>Lieu (quartier, maison…)</span><input class="input" id="rL" maxlength="80" value="' + esc(r.place || '') + '"></label>' +
         '<label class="field"><span>Index de départ (vide = 1er relevé non facturé)</span><input class="input" id="rI" type="number" inputmode="decimal" min="0" step="any" value="' + esc(r.idx0 != null ? r.idx0 : '') + '"></label></div>' +
         '<button class="btn full" id="rGo">Enregistrer</button>' +
-        (L.length ? '<div class="card"><div class="card-h"><span>Ses relevés</span></div><div class="list">' + L.map(function (x) { return '<div class="item"><div class="grow">' + fr(x.d) + ' · ' + (x.first ? 'premier relevé : ' + esc(String(x.cur)) + ' (non facturé)' : esc(String(x.prev)) + ' → ' + esc(String(x.cur)) + ' = ' + esc(String(x.conso)) + ' ' + esc(x.unit || 'm³')) + '</div><b>' + (x.first ? '' : a.fmt(x.amount) + ' F ' + (x.paid ? '✅' : x.hist ? '' : '⏳')) + '</b></div>'; }).join('') + '</div></div>' : '') +
+        (L.length ? '<div class="card"><div class="card-h"><span>Ses relevés</span></div><div class="list">' + L.map(function (x) { return '<div class="item"><div class="grow">' + fr(x.d) + ' · ' + (x.first ? 'premier relevé : ' + esc(String(x.cur)) + ' (non facturé)' : esc(String(x.prev)) + ' → ' + esc(String(x.cur)) + ' = ' + esc(String(x.conso)) + ' ' + esc(x.unit || 'm³')) + '<div class="small muted">' + esc(relSt(x).t) + '</div></div><b>' + (x.first ? '' : a.fmt(x.amount) + ' F') + '</b></div>'; }).join('') + '</div></div>' : '') +
+        (c && c.pays.length ? '<div class="card"><div class="card-h"><span>Ses paiements</span></div><div class="list">' + c.pays.map(function (y) { return '<div class="item"><div class="grow">' + fr(y.d) + ' · ' + esc(y.mode || '') + '</div><b>' + a.fmt(y.amount) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
         (r.id ? '<button class="btn ghost full" id="rOff" style="margin-top:8px">Ce robinet n\'est plus utilisé</button>' : ''), function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); };
+          if ($('rPay')) $('rPay').onclick = function () { close(); setTimeout(function () { paySheet(r); }, 250); };
           $('rGo').onclick = function () { var iv = String($('rI').value).trim(), d = Object.assign({}, r, { owner: PRIVE_OWNER, t: 'eau', k: 'robinet', name: $('rN').value.trim(), phone: $('rP').value.replace(/[^\d+]/g, ''), num: $('rM').value.trim(), place: $('rL').value.trim(), idx0: iv === '' ? null : +iv.replace(',', '.'), at: r.at || Date.now() }); delete d.id;
             if (d.name.length < 2) return a.toast('Écrivez le nom du client');
             var same = robs().filter(function (x) { return x.id !== r.id && ((d.num && x.num === d.num) || x.name.toLowerCase() === d.name.toLowerCase()); })[0];
@@ -173,13 +206,12 @@
     function relOpen(x) {
       a.sheet('<h2>Reçu d\'eau · ' + esc(x.name) + '</h2><div class="small muted">Relevé du ' + fr(x.d) + (x.period ? ' · ' + esc(x.period) : '') + (x.wa ? ' · reçu par WhatsApp' : '') + '</div>' +
         '<div class="list">' + (x.first ? [['Nouveau relevé', x.cur + ' ' + (x.unit || 'm³')], ['Montant', 'Non facturé (premier relevé)']] : [['Ancien relevé' + (x.dPrev ? ' (' + fr(x.dPrev) + ')' : ''), x.prev + ' ' + (x.unit || 'm³')], ['Nouveau relevé', x.cur + ' ' + (x.unit || 'm³')], ['Consommation', x.conso + ' ' + (x.unit || 'm³')], ['Tarif unitaire', a.fmt(x.prix) + ' FCFA'], x.fixe ? ['Frais fixes', a.fmt(x.fixe) + ' FCFA'] : null, ['Montant à payer', a.fmt(x.amount) + ' FCFA'], x.due ? ['Date limite', fr(x.due)] : null]).filter(Boolean).map(function (r) { return '<div class="item"><div class="grow">' + r[0] + '</div><b>' + esc(String(r[1])) + '</b></div>'; }).join('') + '</div>' +
-        (x.first ? '' : '<div class="note">' + (x.paid ? '✅ Payé le ' + fr(x.paidD) + ' (' + esc(x.paidMode || '') + ')' : x.hist ? 'Relevé repris des fiches d\'avant : touchez « Le client a payé » s\'il a payé.' : 'Pas encore payé' + (x.due && x.due < day() ? ' · <b style="color:var(--rouge)">date limite dépassée</b>' : '')) + (x.sent ? ' · reçu envoyé sur WhatsApp' : '') + '</div>') +
-        (!x.paid && !x.first ? '<label class="field"><span>Moyen de paiement</span><select class="input" id="oM">' + ['Espèces', 'Wave', 'Orange Money', 'Autre'].map(function (m) { return '<option>' + m + '</option>'; }).join('') + '</select></label><button class="btn full" id="oPay">Le client a payé</button>' : '') +
+        (x.first ? '' : (function () { var st = relSt(x); return '<div class="grid2f"><div class="kpi"><div class="muted small">Déjà payé</div><b>' + a.fmt(st.paid || 0) + ' F</b></div><div class="kpi"><div class="muted small">Reste à payer</div><b>' + a.fmt(st.rest || 0) + ' F</b></div></div>' +
+          '<div class="note">' + (x.hist ? 'Relevé repris des fiches d\'avant : touchez « Le client a payé » s\'il a payé (même une partie).' : st.t + (st.rest && x.due && x.due < day() ? ' · <b style="color:var(--rouge)">date limite dépassée</b>' : '')) + (x.sent ? ' · reçu envoyé sur WhatsApp' : '') + '</div>' +
+          (st.rest > 0 ? '<button class="btn full" id="oPay">Le client a payé</button>' : ''); })()) +
         '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn ghost" id="oPdf">Voir le reçu</button>' + (x.phone && !x.first ? '<button class="btn ghost" id="oSend">' + (x.sent ? 'Renvoyer' : 'Envoyer') + ' sur WhatsApp</button>' : '') + '<button class="btn ghost" id="oDel">Retirer</button></div>', function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); };
-          if ($('oPay')) $('oPay').onclick = function () { var m = $('oM').value, b = this; b.disabled = true;
-            col().add({ owner: PRIVE_OWNER, t: 'eau', k: 'in', title: 'Eau ' + fr(x.d) + ' · ' + x.name, amount: x.amount, mode: m, d: day(), at: Date.now(), rel: x.id })
-              .then(function () { return col().doc(x.id).update({ paid: true, hist: false, paidD: day(), paidMode: m }); }).then(function () { close(); a.toast('Paiement noté : ' + a.fmt(x.amount) + ' F'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
+          if ($('oPay')) $('oPay').onclick = function () { var r = robOf(x.rid); if (!r) return a.toast('Robinet introuvable'); close(); setTimeout(function () { paySheet(r, x); }, 250); };
           $('oPdf').onclick = function () { billPdf(x).then(function (bl) { if (window.SU_FIND && SU_FIND.viewPdf) SU_FIND.viewPdf(bl, 'recu-eau'); else window.open(URL.createObjectURL(bl), '_blank'); }); };
           if ($('oSend')) $('oSend').onclick = function () { var b = this; b.disabled = true; sendBill(x).then(function () { col().doc(x.id).update({ sent: Date.now() }); a.toast('Reçu envoyé sur WhatsApp'); close(); }).catch(function () { b.disabled = false; a.toast('Non envoyé (numéro ou WhatsApp)'); }); };
           $('oDel').onclick = function () { var b = this; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Touchez encore pour retirer'; return; } col().doc(x.id).delete().then(function () { close(); a.toast('Retiré'); }); };
