@@ -230,8 +230,11 @@
       return B.commit().then(function () { a.toast(n + ' clients repris avec leurs relevés de novembre'); });
     }).catch(function () {});
     /* Relevés de novembre 2026 repris des fiches : tous payés (dit par le propriétaire le 10/12/2026 : « ils sont tous payés ce mois, aucune créance pour l'instant »). */
+    /* Noms corrigés par le propriétaire (10/12/2026) : « Maudou Tambidou » → « Modou Tambidou », « Maudou Ndiaye » → « Modou Khayri Ndiaye » (robinet et ses relevés). */
+    var RENAME = { 'Maudou Tambidou': 'Modou Tambidou', 'Maudou Ndiaye': 'Modou Khayri Ndiaye' };
+    var fixNames = function () { var H = all.filter(function (x) { return x.t === 'eau' && (x.k === 'robinet' || x.k === 'releve') && RENAME[x.name]; }); if (!H.length) return; var B = a.db.batch(); H.forEach(function (x) { B.update(col().doc(x.id), { name: RENAME[x.name] }); }); B.commit().catch(function () {}); };
     var fixHist = function () { var H = all.filter(function (x) { return x.t === 'eau' && x.k === 'releve' && x.hist; }); if (!H.length) return; var B = a.db.batch(); H.forEach(function (x) { B.update(col().doc(x.id), { hist: false, paid: true, paidBefore: true }); }); B.commit().catch(function () {}); };
-    a.sub(col().onSnapshot(function (s) { all = []; s.forEach(function (d) { all.push(Object.assign({ id: d.id }, d.data())); }); fixHist(); draw(); },
+    a.sub(col().onSnapshot(function (s) { all = []; s.forEach(function (d) { all.push(Object.assign({ id: d.id }, d.data())); }); fixHist(); fixNames(); draw(); },
       function (e) { document.getElementById('pvL').innerHTML = '<div class="empty">La base refuse encore cette page (' + esc(e.code || 'erreur') + ').</div>'; }));
     document.getElementById('pvT').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; tab = b.dataset.t; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); history.replaceState(null, '', '#/prive/' + tab); draw(); };
     document.getElementById('pvQ').oninput = function () { q = this.value.trim().toLowerCase(); draw(); };
