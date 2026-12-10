@@ -136,19 +136,22 @@
     /* Le reçu, comme les fiches de novembre 2026 : REÇU — Relevé du …, puis une ligne par information. */
     function billPdf(x) {
       var R = reg(), T = function (v) { return String(v == null ? '' : v).replace(/[  ]/g, ' '); }, F = function (n) { return T(a.fmt(Math.round(n || 0))) + ' FCFA'; }, U = (x.unit || 'm³') === 'm³' ? 'm3' : x.unit, D = function (d) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+      /* Ticket de 80 mm, noir et blanc, comme les fiches de novembre et les tickets du Wi-Fi (demande du propriétaire, 10/12/2026) : imprimable sur l'imprimante thermique. */
+      var rows = [['Client', T(x.name)]];
+      if (x.num) rows.push(['Robinet', T(x.num)]);
+      if (x.first) rows.push(['Ancien relevé', 'Non disponible'], ['Nouveau relevé - ' + D(x.d), T(x.cur) + ' ' + U], ['MONTANT À PAYER', 'Non facturé']);
+      else rows.push(['Ancien relevé' + (x.dPrev ? ' - ' + D(x.dPrev) : ''), T(x.prev) + ' ' + U], ['Nouveau relevé - ' + D(x.d), T(x.cur) + ' ' + U], ['Consommation', T(x.conso) + ' ' + U], ['Tarif unitaire', F(x.prix) + ' / ' + U]);
+      if (!x.first && x.fixe) rows.push(['Frais fixes', F(x.fixe)]);
+      if (!x.first) rows.push(['MONTANT À PAYER', F(x.amount)], ['Délai de paiement', 'le ' + T(x.delai) + ' de chaque mois'], ['Date limite de paiement', D(x.due)]);
       return jsPDF().then(function (J) {
-        var doc = new J({ unit: 'mm', format: 'a5' }), y = 22, L = 14, Rx = 134;
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(20); doc.text('RECU - Releve du ' + D(x.d), 74, y, { align: 'center' });
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(90); y += 7; doc.text(T(R.nom || 'Service de distribution d\'eau'), 74, y, { align: 'center' });
-        y += 14; doc.setTextColor(20); doc.setFontSize(11);
-        var rows = [['Client', T(x.name)]];
-        if (x.num) rows.push(['Robinet', T(x.num)]);
-        if (x.first) rows.push(['Ancien releve', 'Non disponible'], ['Nouveau releve - ' + D(x.d), T(x.cur) + ' ' + U], ['MONTANT A PAYER', 'Non facture']);
-        else rows.push(['Ancien releve' + (x.dPrev ? ' - ' + D(x.dPrev) : ''), T(x.prev) + ' ' + U], ['Nouveau releve - ' + D(x.d), T(x.cur) + ' ' + U], ['Consommation', T(x.conso) + ' ' + U], ['Tarif unitaire', F(x.prix) + ' / ' + U]);
-        if (!x.first && x.fixe) rows.push(['Frais fixes', F(x.fixe)]);
-        if (!x.first) rows.push(['MONTANT A PAYER', F(x.amount)], ['Delai de paiement', 'le ' + T(x.delai) + ' de chaque mois'], ['Date limite de paiement', D(x.due)]);
-        rows.forEach(function (rw) { var big = rw[0] === 'MONTANT A PAYER'; if (big) { doc.setFillColor(232, 243, 232); doc.rect(L - 3, y - 6, Rx - L + 6, 10, 'F'); doc.setFont('helvetica', 'bold'); } doc.text(rw[0], L, y); doc.text(rw[1], Rx, y, { align: 'right' }); doc.setFont('helvetica', 'normal'); doc.setDrawColor(225); doc.line(L, y + 3.5, Rx, y + 3.5); y += 12; });
-        y += 6; doc.text('Signature / Cachet : ______________________________', L, y);
+        var doc = new J({ unit: 'mm', format: [80, 34 + rows.length * 9 + 14] }), y = 10;
+        doc.setTextColor(0); doc.setDrawColor(0);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('REÇU - Relevé du ' + D(x.d), 40, y, { align: 'center' });
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(8); y += 5; doc.text(T(R.nom || 'Service de distribution d\'eau'), 40, y, { align: 'center' });
+        y += 4; doc.setLineWidth(0.3); doc.line(4, y, 76, y); y += 6;
+        rows.forEach(function (rw) { var big = /^MONTANT/.test(rw[0]); doc.setFont('helvetica', big ? 'bold' : 'normal'); doc.setFontSize(big ? 10 : 8.5); doc.text(rw[0], 4, y); doc.text(rw[1], 76, y, { align: 'right' });
+          if (big) { doc.setLineWidth(0.4); doc.line(4, y - 5, 76, y - 5); doc.line(4, y + 2.5, 76, y + 2.5); } else { doc.setLineWidth(0.1); doc.line(4, y + 2.5, 76, y + 2.5); } y += 9; });
+        y += 8; doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text('Signature / Cachet : ____________________', 4, y);
         return doc.output('blob');
       });
     }

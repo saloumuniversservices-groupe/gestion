@@ -534,7 +534,7 @@ const PAYL = { especes: 'espèces', wave: 'Wave', om: 'Orange Money', credit: 'c
 /* Largeurs des lettres Helvetica (normal et gras), pour aligner à droite et couper les lignes comme jsPDF. */
 const HW = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
 const HB = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
-function pdfDoc() {
+function pdfDoc(PW = 210, PH = 297) { /* format en mm : A4 par défaut ; 80 mm de large pour les tickets */
   const k = 72 / 25.4, pages = [], imgs = {};
   let P = null, font = { f: 'F1', s: 10, c: [0, 0, 0] };
   const clean = t => String(t == null ? '' : t).replace(/\s*↩/g, ' (retour)').replace(/[  ]/g, ' ').replace(/[‘’]/g, "'").replace(/[–—]/g, '-');
@@ -551,19 +551,19 @@ function pdfDoc() {
       const L = Array.isArray(t) ? t : [t], al = (o && o.align) || 'left';
       L.forEach((s, i) => { s = clean(s); const w = D.width(s), xx = al === 'right' ? x - w : al === 'center' ? x - w / 2 : x, yy = y + i * font.s * 1.15 / k;
         const e = s.replace(/[^\x20-\xff]/g, '?').replace(/[\\()]/g, m => '\\' + m);
-        P.push('BT /' + font.f + ' ' + font.s + ' Tf ' + D.rgb(font.c) + ' rg ' + (xx * k).toFixed(2) + ' ' + ((297 - yy) * k).toFixed(2) + ' Td (' + e + ') Tj ET'); });
+        P.push('BT /' + font.f + ' ' + font.s + ' Tf ' + D.rgb(font.c) + ' rg ' + (xx * k).toFixed(2) + ' ' + ((PH - yy) * k).toFixed(2) + ' Td (' + e + ') Tj ET'); });
     },
-    rect(x, y, w, h, fill, stroke, lw) { P.push((fill ? D.rgb(fill) + ' rg ' : '') + (stroke ? D.rgb(stroke) + ' RG ' + ((lw || 0.3) * k).toFixed(2) + ' w ' : '') + (x * k).toFixed(2) + ' ' + ((297 - y - h) * k).toFixed(2) + ' ' + (w * k).toFixed(2) + ' ' + (h * k).toFixed(2) + ' re ' + (fill && stroke ? 'B' : fill ? 'f' : 'S')); },
+    rect(x, y, w, h, fill, stroke, lw) { P.push((fill ? D.rgb(fill) + ' rg ' : '') + (stroke ? D.rgb(stroke) + ' RG ' + ((lw || 0.3) * k).toFixed(2) + ' w ' : '') + (x * k).toFixed(2) + ' ' + ((PH - y - h) * k).toFixed(2) + ' ' + (w * k).toFixed(2) + ' ' + (h * k).toFixed(2) + ' re ' + (fill && stroke ? 'B' : fill ? 'f' : 'S')); },
     rrect(x, y, w, h, r, fill, stroke, lw) {
-      const c = r * 0.5523, X = v => (v * k).toFixed(2), Y = v => ((297 - v) * k).toFixed(2);
+      const c = r * 0.5523, X = v => (v * k).toFixed(2), Y = v => ((PH - v) * k).toFixed(2);
       P.push((fill ? D.rgb(fill) + ' rg ' : '') + (stroke ? D.rgb(stroke) + ' RG ' + ((lw || 0.3) * k).toFixed(2) + ' w ' : '') +
         X(x + r) + ' ' + Y(y) + ' m ' + X(x + w - r) + ' ' + Y(y) + ' l ' + X(x + w - r + c) + ' ' + Y(y) + ' ' + X(x + w) + ' ' + Y(y + r - c) + ' ' + X(x + w) + ' ' + Y(y + r) + ' c ' +
         X(x + w) + ' ' + Y(y + h - r) + ' l ' + X(x + w) + ' ' + Y(y + h - r + c) + ' ' + X(x + w - r + c) + ' ' + Y(y + h) + ' ' + X(x + w - r) + ' ' + Y(y + h) + ' c ' +
         X(x + r) + ' ' + Y(y + h) + ' l ' + X(x + r - c) + ' ' + Y(y + h) + ' ' + X(x) + ' ' + Y(y + h - r + c) + ' ' + X(x) + ' ' + Y(y + h - r) + ' c ' +
         X(x) + ' ' + Y(y + r) + ' l ' + X(x) + ' ' + Y(y + r - c) + ' ' + X(x + r - c) + ' ' + Y(y) + ' ' + X(x + r) + ' ' + Y(y) + ' c h ' + (fill && stroke ? 'B' : fill ? 'f' : 'S'));
     },
-    line(x1, y1, x2, y2, c, lw) { P.push(D.rgb(c) + ' RG ' + (lw * k).toFixed(2) + ' w ' + (x1 * k).toFixed(2) + ' ' + ((297 - y1) * k).toFixed(2) + ' m ' + (x2 * k).toFixed(2) + ' ' + ((297 - y2) * k).toFixed(2) + ' l S'); },
-    image(name, b64, pw, ph, x, y, w, h) { imgs[name] = { b64, pw, ph }; P.push('q ' + (w * k).toFixed(2) + ' 0 0 ' + (h * k).toFixed(2) + ' ' + (x * k).toFixed(2) + ' ' + ((297 - y - h) * k).toFixed(2) + ' cm /' + name + ' Do Q'); },
+    line(x1, y1, x2, y2, c, lw) { P.push(D.rgb(c) + ' RG ' + (lw * k).toFixed(2) + ' w ' + (x1 * k).toFixed(2) + ' ' + ((PH - y1) * k).toFixed(2) + ' m ' + (x2 * k).toFixed(2) + ' ' + ((PH - y2) * k).toFixed(2) + ' l S'); },
+    image(name, b64, pw, ph, x, y, w, h) { imgs[name] = { b64, pw, ph }; P.push('q ' + (w * k).toFixed(2) + ' 0 0 ' + (h * k).toFixed(2) + ' ' + (x * k).toFixed(2) + ' ' + ((PH - y - h) * k).toFixed(2) + ' cm /' + name + ' Do Q'); },
     output() {
       const objs = [], add = o => { objs.push(o); return objs.length; };
       add('<< /Type /Catalog /Pages 2 0 R >>'); add('');
@@ -572,7 +572,7 @@ function pdfDoc() {
       add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>');
       const xo = Object.keys(imgs).map(n => { const I = imgs[n], bin = PDF_BIN[n] || (PDF_BIN[n] = atob(I.b64)); return n + ' ' + add('<< /Type /XObject /Subtype /Image /Width ' + I.pw + ' /Height ' + I.ph + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + bin.length + ' >>\nstream\n' + bin + '\nendstream') + ' 0 R'; }).map(s => '/' + s).join(' ');
       const kids = pages.map(ops => { const str = ops.join('\n'); const c = add('<< /Length ' + str.length + ' >>\nstream\n' + str + '\nendstream');
-        return add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> /XObject << ' + xo + ' >> >> /Contents ' + c + ' 0 R >>'); });
+        return add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + (PW * k).toFixed(2) + ' ' + (PH * k).toFixed(2) + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> /XObject << ' + xo + ' >> >> /Contents ' + c + ' 0 R >>'); });
       objs[1] = '<< /Type /Pages /Kids [' + kids.map(n => n + ' 0 R').join(' ') + '] /Count ' + kids.length + ' >>';
       let out = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n'; const off = [];
       objs.forEach((o, i) => { off.push(out.length); out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
@@ -4259,14 +4259,17 @@ async function eauRead(env, part) {
 }
 const eauD = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
 function eauPdf(x, R) {
-  const D = pdfDoc(), U = (x.unit || 'm³') === 'm³' ? 'm3' : x.unit, F = n => fmtF(n) + ' FCFA';
-  let y = 32; D.font('bold', 18); D.text('RECU - Releve du ' + eauD(x.d), 105, y, { align: 'center' }); y += 9; D.font('normal', 11, [90, 90, 90]); D.text(R.nom || 'Service de distribution d\'eau', 105, y, { align: 'center' }); y += 22;
+  /* Ticket de 80 mm, noir et blanc, comme les fiches de novembre et les tickets du Wi-Fi (demande du propriétaire, 10/12/2026) : imprimable sur l'imprimante thermique. */
+  const U = (x.unit || 'm³') === 'm³' ? 'm3' : x.unit, F = n => fmtF(n) + ' FCFA', K = [0, 0, 0];
   const rows = [['Client', x.name]]; if (x.num) rows.push(['Robinet', x.num]);
-  if (x.first) rows.push(['Ancien releve', 'Non disponible'], ['Nouveau releve - ' + eauD(x.d), x.cur + ' ' + U], ['MONTANT A PAYER', 'Non facture']);
-  else { rows.push(['Ancien releve' + (x.dPrev ? ' - ' + eauD(x.dPrev) : ''), x.prev + ' ' + U], ['Nouveau releve - ' + eauD(x.d), x.cur + ' ' + U], ['Consommation', x.conso + ' ' + U], ['Tarif unitaire', F(x.prix) + ' / ' + U]);
-    if (x.fixe) rows.push(['Frais fixes', F(x.fixe)]); rows.push(['MONTANT A PAYER', F(x.amount)], ['Delai de paiement', 'le ' + x.delai + ' de chaque mois'], ['Date limite de paiement', eauD(x.due)]); }
-  rows.forEach(rw => { const big = rw[0] === 'MONTANT A PAYER'; if (big) D.rect(22, y - 6.5, 166, 10, [232, 243, 232]); D.font(big ? 'bold' : 'normal', 12); D.text(rw[0], 25, y); D.text(String(rw[1]), 185, y, { align: 'right' }); D.line(25, y + 4, 185, y + 4, [225, 225, 225], 0.3); y += 14; });
-  y += 12; D.font('normal', 11); D.text('Signature / Cachet : ______________________________', 25, y);
+  if (x.first) rows.push(['Ancien relevé', 'Non disponible'], ['Nouveau relevé - ' + eauD(x.d), x.cur + ' ' + U], ['MONTANT À PAYER', 'Non facturé']);
+  else { rows.push(['Ancien relevé' + (x.dPrev ? ' - ' + eauD(x.dPrev) : ''), x.prev + ' ' + U], ['Nouveau relevé - ' + eauD(x.d), x.cur + ' ' + U], ['Consommation', x.conso + ' ' + U], ['Tarif unitaire', F(x.prix) + ' / ' + U]);
+    if (x.fixe) rows.push(['Frais fixes', F(x.fixe)]); rows.push(['MONTANT À PAYER', F(x.amount)], ['Délai de paiement', 'le ' + x.delai + ' de chaque mois'], ['Date limite de paiement', eauD(x.due)]); }
+  const D = pdfDoc(80, 34 + rows.length * 9 + 14); let y = 10;
+  D.font('bold', 11, K); D.text('REÇU - Relevé du ' + eauD(x.d), 40, y, { align: 'center' }); y += 5; D.font('normal', 8, K); D.text(R.nom || 'Service de distribution d\'eau', 40, y, { align: 'center' }); y += 4;
+  D.line(4, y, 76, y, K, 0.3); y += 6;
+  rows.forEach(rw => { const big = /^MONTANT/.test(rw[0]); D.font(big ? 'bold' : 'normal', big ? 10 : 8.5, K); D.text(rw[0], 4, y); D.text(String(rw[1]), 76, y, { align: 'right' }); if (big) { D.line(4, y - 5, 76, y - 5, K, 0.4); D.line(4, y + 2.5, 76, y + 2.5, K, 0.4); } else D.line(4, y + 2.5, 76, y + 2.5, K, 0.1); y += 9; });
+  y += 8; D.font('normal', 8, K); D.text('Signature / Cachet : ____________________', 4, y);
   return D.output();
 }
 /* Comme sendDocPdf(), mais sans rien écrire dans Messages : c'est l'espace privé de Cheikh. */
