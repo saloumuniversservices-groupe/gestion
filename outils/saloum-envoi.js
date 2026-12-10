@@ -5049,12 +5049,13 @@ async function wfRoutes(req, env, url, origin) {
   if (!boss && !s.sellers.includes(me)) return out({ ok: false }, 200, origin);
   const b = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
   if (p === '/wf/info') { const Lg = await wfLedger(env, s), R = s.rates || {};
-    return out({ ok: true, boss, me, sellers: boss ? s.sellers : undefined, rates: boss ? R : { [me]: R[me] || 0 }, st: s.st || null, seen: s.seen || 0, key: !!env.WF_KEY,
+    return out({ ok: true, boss, me, sellers: boss ? s.sellers : undefined, rates: boss ? R : { [me]: R[me] || 0 }, names: boss ? (s.names || {}) : { [me]: (s.names || {})[me] || '' }, st: s.st || null, seen: s.seen || 0, key: !!env.WF_KEY,
     q: s.q.filter(x => boss || x.by === me).slice(-100).reverse(), ventes: Lg.v.filter(x => boss || x.by === me) }, 200, origin); }
   if (p === '/wf/sellers' && req.method === 'POST') { if (!boss) return out({ error: 'refusé' }, 403, origin);
     s.sellers = Array.from(new Set((b.sellers || []).map(e => String(e).trim().toLowerCase()).filter(e => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e) || /^\+\d{8,15}$/.test(e)))).slice(0, 20);
+    if (b.names && typeof b.names === 'object') { s.names = {}; s.sellers.forEach(e => { const n = wfClean(b.names[e]).slice(0, 40); if (n) s.names[e] = n; }); } /* nom de chaque vendeur, montré à la place de son numéro */
     if (b.rates && typeof b.rates === 'object') { s.rates = {}; s.sellers.concat([me]).forEach(e => { const r = +b.rates[e]; if (r > 0 && r <= 100) s.rates[e] = Math.round(r * 10) / 10; }); } /* % de commission de chaque vendeur, sur ses propres ventes */
-    await wfSave(env, s); return out({ ok: true, sellers: s.sellers, rates: s.rates || {} }, 200, origin); }
+    await wfSave(env, s); return out({ ok: true, sellers: s.sellers, rates: s.rates || {}, names: s.names || {} }, 200, origin); }
   if (p === '/wf/sell' && req.method === 'POST') {
     const prof = ((s.st && s.st.profiles) || []).find(x => x.name === b.profil);
     if (!prof) return out({ error: 'Forfait inconnu : le routeur n\'a pas encore envoyé la liste des forfaits.' }, 400, origin);
