@@ -4323,7 +4323,7 @@ function eauPrep(E, r0, idx, how, sure, start) {
   const avg = L.filter(z => +z.conso > 0).slice(0, 6).map(z => +z.conso), m = avg.length ? avg.reduce((s, v) => s + v, 0) / avg.length : 0, odd = !x.first && (avg.length ? x.conso > Math.max(3 * m, m + 30) : x.conso > 100);
   const preview = '💧 ' + r0.name + (r0.num ? ' (robinet ' + r0.num + ')' : '') + '\n' + (x.first ? 'Premier relevé : ' + idx + ' ' + R.unit + ' (' + how + ') : non facturé.' :
     'Ancien relevé : ' + last.v + ' ' + R.unit + (last.d ? ' (' + eauD(last.d) + ')' : '') + (neuf ? ' (premier relevé, compteur neuf : départ 0. Sinon écrivez « relevé ' + r0.name + ' ' + idx + ' depuis <ancien chiffre> »)' : '') + '\nNouveau relevé : ' + idx + ' ' + R.unit + ' (' + how + ')' + (sure ? '' : ' ⚠️ lecture pas sûre, vérifiez') + '\nConsommation : ' + x.conso + ' ' + R.unit + '\nTarif : ' + fmtF(R.prix) + ' FCFA / ' + R.unit + '\nMontant à payer : ' + fmtF(x.amount) + ' FCFA, avant le ' + eauD(x.due) +
-    (odd ? '\n⚠️ Beaucoup plus que d\'habitude : vérifiez le compteur.' : '') + '\n' + (r0.phone ? 'Le reçu partira sur son WhatsApp.' : 'Pas de numéro WhatsApp : le reçu partira sur votre WhatsApp. Le logiciel.'));
+    (odd ? '\n⚠️ Beaucoup plus que d\'habitude : vérifiez le compteur.' : '') + '\n' + (r0.phone ? 'Le reçu partira sur son WhatsApp.' : 'Pas de numéro WhatsApp : le reçu partira sur votre WhatsApp.'));
   return { T: { kind: 'eaurel', preview, payload: x, reg: R } };
 }
 async function eauDo(env, P) {
