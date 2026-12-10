@@ -62,13 +62,14 @@
     var pays = function (r) { var ids = {}; rels(r).forEach(function (x) { ids[x.id] = 1; }); return all.filter(function (x) { return x.t === 'eau' && x.k === 'in' && (x.rid === r.id || (x.rel && ids[x.rel])); }).sort(function (x, y) { return (y.d || '') + (y.at || 0) > (x.d || '') + (x.at || 0) ? 1 : -1; }); };
     var acct = function (r) {
       var L = rels(r).filter(function (x) { return !x.first && !x.hist && (+x.amount || 0) > 0; }).reverse(), P = pays(r), p = P.reduce(function (t, x) { return t + Math.round(+x.amount || 0); }, 0), left = p, f = 0, map = {};
-      L.forEach(function (x) { var m = Math.round(+x.amount || 0), g = Math.min(m, left); left -= g; f += m; map[x.id] = { paid: g, rest: m - g }; });
+      /* « Déjà payé avant » (paidBefore) : payé avant le logiciel, compté payé sans entrer dans la caisse. */
+      L.forEach(function (x) { var m = Math.round(+x.amount || 0); f += m; if (x.paidBefore) { p += m; map[x.id] = { paid: m, rest: 0, before: true }; return; } var g = Math.min(m, left); left -= g; map[x.id] = { paid: g, rest: m - g }; });
       return { f: f, p: p, rest: Math.max(0, f - p), avance: Math.max(0, p - f), map: map, pays: P };
     };
     /* Où en est un reçu : payé, payé en partie (combien, reste combien) ou pas payé. */
     var relSt = function (x) { if (x.first) return { t: 'Premier relevé : non facturé' }; if (x.hist) return { t: 'Repris des fiches d\'avant', paid: 0, rest: +x.amount || 0 };
       var r = robOf(x.rid), m = r && acct(r).map[x.id]; if (!m) return { t: x.paid ? 'Reçu payé ✅' : 'Reçu à payer', paid: x.paid ? +x.amount : 0, rest: x.paid ? 0 : +x.amount || 0 };
-      return { paid: m.paid, rest: m.rest, t: !m.rest ? 'Reçu payé ✅' : m.paid ? 'Payé ' + a.fmt(m.paid) + ' F · reste ' + a.fmt(m.rest) + ' F' : 'Reçu à payer' + (x.due ? ' avant le ' + fr(x.due) : '') }; };
+      return { paid: m.paid, rest: m.rest, t: m.before ? 'Payé avant ✅' : !m.rest ? 'Reçu payé ✅' : m.paid ? 'Payé ' + a.fmt(m.paid) + ' F · reste ' + a.fmt(m.rest) + ' F' : 'Reçu à payer' + (x.due ? ' avant le ' + fr(x.due) : '') }; };
     /* Noter ce que le client donne (n'importe quel montant, autant de fois qu'il veut). */
     function paySheet(r, x) {
       var c = acct(r), st = x ? relSt(x) : null, def = x ? (x.hist ? +x.amount || 0 : st.rest) : c.rest;
@@ -224,11 +225,13 @@
       D.rows.forEach(function (x, i) { var rr = col().doc(); B.set(rr, { owner: PRIVE_OWNER, t: 'eau', k: 'robinet', name: x.name, phone: '', num: String(x.no || ''), place: '', idx0: null, at: now + i }); n++;
         if (x.new == null) return; var rl = col().doc();
         if (x.old == null) B.set(rl, { owner: PRIVE_OWNER, t: 'eau', k: 'releve', rid: rr.id, name: x.name, phone: '', num: String(x.no || ''), first: true, prev: null, cur: x.new, conso: 0, amount: 0, paid: true, unit: 'm³', d: D.d, period: D.period, at: now + i });
-        else { var c = x.new - x.old; B.set(rl, { owner: PRIVE_OWNER, t: 'eau', k: 'releve', rid: rr.id, name: x.name, phone: '', num: String(x.no || ''), prev: x.old, dPrev: D.dPrev, cur: x.new, conso: c, prix: D.prix, fixe: 0, amount: c * D.prix, delai: D.delai, due: D.due, unit: 'm³', d: D.d, period: D.period, paid: false, hist: true, at: now + i }); } });
+        else { var c = x.new - x.old; B.set(rl, { owner: PRIVE_OWNER, t: 'eau', k: 'releve', rid: rr.id, name: x.name, phone: '', num: String(x.no || ''), prev: x.old, dPrev: D.dPrev, cur: x.new, conso: c, prix: D.prix, fixe: 0, amount: c * D.prix, delai: D.delai, due: D.due, unit: 'm³', d: D.d, period: D.period, paid: true, paidBefore: true, hist: false, at: now + i }); } });
       B.delete(a.db.collection('cultures').doc('eau-import'));
       return B.commit().then(function () { a.toast(n + ' clients repris avec leurs relevés de novembre'); });
     }).catch(function () {});
-    a.sub(col().onSnapshot(function (s) { all = []; s.forEach(function (d) { all.push(Object.assign({ id: d.id }, d.data())); }); draw(); },
+    /* Relevés de novembre 2026 repris des fiches : tous payés (dit par le propriétaire le 10/12/2026 : « ils sont tous payés ce mois, aucune créance pour l'instant »). */
+    var fixHist = function () { var H = all.filter(function (x) { return x.t === 'eau' && x.k === 'releve' && x.hist; }); if (!H.length) return; var B = a.db.batch(); H.forEach(function (x) { B.update(col().doc(x.id), { hist: false, paid: true, paidBefore: true }); }); B.commit().catch(function () {}); };
+    a.sub(col().onSnapshot(function (s) { all = []; s.forEach(function (d) { all.push(Object.assign({ id: d.id }, d.data())); }); fixHist(); draw(); },
       function (e) { document.getElementById('pvL').innerHTML = '<div class="empty">La base refuse encore cette page (' + esc(e.code || 'erreur') + ').</div>'; }));
     document.getElementById('pvT').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; tab = b.dataset.t; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); history.replaceState(null, '', '#/prive/' + tab); draw(); };
     document.getElementById('pvQ').oninput = function () { q = this.value.trim().toLowerCase(); draw(); };
