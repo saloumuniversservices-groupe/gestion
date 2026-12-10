@@ -5057,10 +5057,14 @@ async function wfRoutes(req, env, url, origin) {
 }
 /* tickets.saloumuniversservices-groupe.com : le logiciel lui-même, servi par Cloudflare, qui s'ouvre sur la page Tickets Wi-Fi. */
 async function ticketsSite(req, url) {
-  const r = await fetch('https://gestion.saloumuniversservices-groupe.com' + url.pathname + url.search, { headers: { 'User-Agent': req.headers.get('User-Agent') || 'Mozilla/5.0' }, cf: { cacheTtl: 60 } });
-  const h = new Headers(r.headers); h.set('Cache-Control', 'no-cache');
-  if (url.pathname === '/' || url.pathname === '/index.html') { let t = await r.text(); t = t.replace('<head>', '<head><script>if(!location.hash)location.hash="#/wifi";window.SU_TICKETS=1;</script>'); return new Response(t, { status: r.status, headers: h }); }
-  return new Response(r.body, { status: r.status, headers: h });
+  /* Les fichiers viennent directement du dépôt (le nom gestion.… passe par une protection Cloudflare Access quand on l'appelle d'ici). */
+  let path = url.pathname === '/' ? '/index.html' : url.pathname; if (path.includes('..')) return new Response('', { status: 400 });
+  const r = await fetch('https://raw.githubusercontent.com/saloumuniversservices-groupe/gestion/main' + path, { cf: { cacheTtl: 60 } });
+  if (!r.ok) return new Response('Page introuvable', { status: 404 });
+  const ext = (path.match(/\.([a-z0-9]+)$/i) || [])[1] || 'html', T = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml', ico: 'image/x-icon', webmanifest: 'application/manifest+json', woff2: 'font/woff2' };
+  const h = { 'Content-Type': T[ext.toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' };
+  if (path === '/index.html') { const t = (await r.text()).replace('<head>', '<head><script>if(!location.hash)location.hash="#/wifi";window.SU_TICKETS=1;</script>'); return new Response(t, { status: 200, headers: h }); }
+  return new Response(r.body, { status: 200, headers: h });
 }
 
 export default {
