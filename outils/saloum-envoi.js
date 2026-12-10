@@ -4308,10 +4308,12 @@ async function eauSend(env, to, buf, x, R, nm, forMe) {
   return r.ok;
 }
 /* Prépare la fiche d'un relevé (null + raison si impossible). */
-function eauPrep(E, r0, idx, how, sure) {
+function eauPrep(E, r0, idx, how, sure, start) {
   const R = Object.assign({ prix: 175, delai: 15, unit: 'm³', nom: EAU_NOM, fixe: 0 }, E.reg || {}); if (!R.nom || /^Service de distribution d/.test(R.nom)) R.nom = EAU_NOM;
   const L = E.rel.filter(x => x.rid === r0.id).sort((x, y) => ((y.d || '') + String(y.at || 0)) > ((x.d || '') + String(x.at || 0)) ? 1 : -1);
-  const last = L.length ? { v: +L[0].cur, d: L[0].d } : (r0.idx0 != null && r0.idx0 !== '' ? { v: +r0.idx0, d: r0.d0 || '' } : null);
+  /* Premier relevé facturé aussi (demande du propriétaire, 10/12/2026 : « c'est une consommation ») : départ = index de départ de la fiche, sinon « depuis N » dans le message, sinon 0 (compteur neuf). */
+  const neuf = !L.length && (r0.idx0 == null || r0.idx0 === '') && start == null;
+  const last = L.length ? { v: +L[0].cur, d: L[0].d } : (start != null ? { v: start, d: '' } : (r0.idx0 != null && r0.idx0 !== '' ? { v: +r0.idx0, d: r0.d0 || '' } : { v: 0, d: '' }));
   const dk = new Date().toISOString().slice(0, 10), base = { owner: 'prive', t: 'eau', k: 'releve', rid: r0.id, name: r0.name, phone: r0.phone || '', name2: r0.name2 || '', phone2: r0.phone2 || '', num: r0.num || '', cur: idx, unit: R.unit, d: dk, period: '', at: Date.now(), wa: true };
   if (last && idx < last.v) return { err: 'Le relevé ' + how + ' (' + idx + ') est plus petit que l\'ancien relevé de ' + r0.name + ' (' + last.v + ' le ' + eauD(last.d) + '). Vérifiez, puis renvoyez la photo ou écrivez : « relevé ' + r0.name + ' ' + last.v + ' ».' };
   let x;
@@ -4320,8 +4322,8 @@ function eauPrep(E, r0, idx, how, sure) {
     x = Object.assign(base, { prev: last.v, dPrev: last.d || '', conso, prix: +R.prix, fixe: +R.fixe || 0, amount: Math.round(conso * (+R.prix || 0) + (+R.fixe || 0)), delai: +R.delai || 0, due: due.toISOString().slice(0, 10), paid: false }); }
   const avg = L.filter(z => +z.conso > 0).slice(0, 6).map(z => +z.conso), m = avg.length ? avg.reduce((s, v) => s + v, 0) / avg.length : 0, odd = !x.first && (avg.length ? x.conso > Math.max(3 * m, m + 30) : x.conso > 100);
   const preview = '💧 ' + r0.name + (r0.num ? ' (robinet ' + r0.num + ')' : '') + '\n' + (x.first ? 'Premier relevé : ' + idx + ' ' + R.unit + ' (' + how + ') : non facturé.' :
-    'Ancien relevé : ' + last.v + ' ' + R.unit + (last.d ? ' (' + eauD(last.d) + ')' : '') + '\nNouveau relevé : ' + idx + ' ' + R.unit + ' (' + how + ')' + (sure ? '' : ' ⚠️ lecture pas sûre, vérifiez') + '\nConsommation : ' + x.conso + ' ' + R.unit + '\nTarif : ' + fmtF(R.prix) + ' FCFA / ' + R.unit + '\nMontant à payer : ' + fmtF(x.amount) + ' FCFA, avant le ' + eauD(x.due) +
-    (odd ? '\n⚠️ Beaucoup plus que d\'habitude : vérifiez le compteur.' : '') + '\n' + (r0.phone ? 'Le reçu partira sur son WhatsApp.' : 'Pas de numéro WhatsApp : le reçu restera dans le logiciel.'));
+    'Ancien relevé : ' + last.v + ' ' + R.unit + (last.d ? ' (' + eauD(last.d) + ')' : '') + (neuf ? ' (premier relevé, compteur neuf : départ 0. Sinon écrivez « relevé ' + r0.name + ' ' + idx + ' depuis <ancien chiffre> »)' : '') + '\nNouveau relevé : ' + idx + ' ' + R.unit + ' (' + how + ')' + (sure ? '' : ' ⚠️ lecture pas sûre, vérifiez') + '\nConsommation : ' + x.conso + ' ' + R.unit + '\nTarif : ' + fmtF(R.prix) + ' FCFA / ' + R.unit + '\nMontant à payer : ' + fmtF(x.amount) + ' FCFA, avant le ' + eauD(x.due) +
+    (odd ? '\n⚠️ Beaucoup plus que d\'habitude : vérifiez le compteur.' : '') + '\n' + (r0.phone ? 'Le reçu partira sur son WhatsApp.' : 'Pas de numéro WhatsApp : le reçu partira sur votre WhatsApp. Le logiciel.'));
   return { T: { kind: 'eaurel', preview, payload: x, reg: R } };
 }
 async function eauDo(env, P) {
@@ -4399,12 +4401,12 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   let EAU = null, R0 = null;
   /* Relevé d'un robinet d'eau (Cheikh seulement) : photo du compteur avec le nom du client, ou « relevé <client> <chiffre> ». */
   if (n === EAU_BY && !voice && txt && (m.media || /relev|compteur|index/i.test(txt)) && (EAU = await eauData(env).catch(() => null)) && (R0 = eauFind(EAU.robs, txt))) {
-    const rest = eauNorm(txt).replace(eauNorm(R0.name), ' ').replace(R0.num ? eauNorm(R0.num) : '#', ' '), nums = rest.match(/\b\d{1,7}(?:[.,]\d+)?\b/g) || [];
+    let rest = eauNorm(txt).replace(eauNorm(R0.name), ' ').replace(R0.num ? eauNorm(R0.num) : '#', ' '); const dep = rest.match(/(?:depuis|ancien|de)\s*(\d{1,7}(?:[.,]\d+)?)\b/); if (dep) rest = rest.replace(dep[0], ' '); const start = dep ? +dep[1].replace(',', '.') : null, nums = rest.match(/\b\d{1,7}(?:[.,]\d+)?\b/g) || [];
     let idx = null, sure = true, how = '';
     if (nums.length) { idx = +nums[nums.length - 1].replace(',', '.'); how = 'écrit dans votre message'; }
     else if (m.media) { const BM = await aiMedia(env, m).catch(() => null); const rd = BM && BM.kind === 'photo' ? await eauRead(env, BM.blocks[0]) : null; if (rd && rd.lisible && +rd.index >= 0) { idx = Math.floor(+rd.index); sure = !!rd.sur; how = 'lu sur la photo'; } }
     if (idx == null) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'arrive pas à lire le compteur de ' + R0.name + '. Envoyez une photo plus nette, ou écrivez : « relevé ' + R0.name + ' 280 ».'); return; }
-    const PR = eauPrep(EAU, R0, idx, how, sure);
+    const PR = eauPrep(EAU, R0, idx, how, sure, start);
     if (PR.err) { await aiSave(env, K, c); await aiSend(env, phoneId, n, PR.err); return; }
     const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40);
     const said = recuPush(c2, PR.T, 'Relevé du compteur de ' + R0.name); await aiSave(env, K, c2); await aiReply(env, phoneId, n, said, null); return;
