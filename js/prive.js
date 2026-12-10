@@ -30,6 +30,12 @@
       if (true) { var tin = 0, tout = 0; all.filter(function (x) { return x.t === tab && (x.k === 'in' || x.k === 'out' || (x.k === 'panne' && x.amount)); }).forEach(function (x) { if (x.k === 'in') tin += +x.amount || 0; else tout += +x.amount || 0; });
         k.innerHTML = '<div class="grid2f"><div class="kpi"><div class="muted small">Entrées</div><b>' + a.fmt(tin) + ' F</b></div><div class="kpi"><div class="muted small">Sorties</div><b>' + a.fmt(tout) + ' F</b></div></div>' +
           '<div class="note">Reste en caisse : <b>' + a.fmt(tin - tout) + ' F</b></div>';
+        /* Console Wi-Fi Ngayen Daour dans Mon espace privé (demande du propriétaire, 10/12/2026 : « c'est ce même technique et apparence que je veux dans mon espace privé ») :
+           la même page que l'application (natif.html, servie par Cloudflare sur ngayen.…), ouverte ici dans un cadre ; « Ouvrir en grand » l'ouvre seule. */
+        if (tab === 'wifi') k.innerHTML += '<div class="card" style="padding:0;overflow:hidden"><div class="row" style="justify-content:space-between;align-items:center;padding:8px 10px;gap:8px;flex-wrap:wrap">' +
+          '<b>Console Wi-Fi Ngayen Daour</b><a class="btn" href="https://ngayen.saloumuniversservices-groupe.com" target="_blank" rel="noopener">Ouvrir en grand</a></div>' +
+          '<iframe src="https://ngayen.saloumuniversservices-groupe.com" title="Console Wi-Fi" style="width:100%;height:80vh;border:0;display:block;background:#fff" allow="clipboard-write"></iframe>' +
+          '<div class="small muted" style="padding:6px 10px">Si la console ne s\'affiche pas ici, touchez « Ouvrir en grand » et connectez-vous une fois : ensuite elle s\'affichera aussi ici.</div></div>';
         if (tab === 'eau') { var due = robs().reduce(function (t, r) { return t + acct(r).rest; }, 0);
           k.innerHTML += (due ? '<div class="note">Reçus d\'eau pas encore payés : <b>' + a.fmt(due) + ' F</b></div>' : '') +
             '<div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn" id="eRel">Faire le relevé</button><button class="btn ghost" id="eNew">+ Nouveau client</button><button class="btn ghost" id="eRob">Robinets et comptes (' + robs().length + ')</button><button class="btn ghost" id="eReg">Prix de l\'eau</button></div>';
