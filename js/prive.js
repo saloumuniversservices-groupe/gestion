@@ -25,7 +25,8 @@
     var col = function () { return a.db.collection('prive'); };
     var mine = function () { return all.filter(function (x) { return x.t === tab && x.k !== 'robinet' && x.k !== 'reglage' && (!q || JSON.stringify([x.title, x.text, x.mode]).toLowerCase().indexOf(q) >= 0); }); };
     var draw = function () {
-      var L = mine().sort(function (x, y) { return (y.d || '') + (y.at || 0) > (x.d || '') + (x.at || 0) ? 1 : -1; }), k = document.getElementById('pvK');
+      /* Reçus du même jour dans l'ordre de ses fiches (demande du propriétaire, 10/12/2026 : « Omar Ndiaye en tête, Aly Diop en bas ») : n° du robinet, puis ordre d'enregistrement. */
+      var L = mine().sort(function (x, y) { if ((x.d || '') !== (y.d || '')) return (y.d || '') > (x.d || '') ? 1 : -1; if (x.k === 'releve' && y.k === 'releve') return ordR(x, y); return (y.at || 0) - (x.at || 0); }), k = document.getElementById('pvK');
       if (true) { var tin = 0, tout = 0; all.filter(function (x) { return x.t === tab && (x.k === 'in' || x.k === 'out' || (x.k === 'panne' && x.amount)); }).forEach(function (x) { if (x.k === 'in') tin += +x.amount || 0; else tout += +x.amount || 0; });
         k.innerHTML = '<div class="grid2f"><div class="kpi"><div class="muted small">Entrées</div><b>' + a.fmt(tin) + ' F</b></div><div class="kpi"><div class="muted small">Sorties</div><b>' + a.fmt(tout) + ' F</b></div></div>' +
           '<div class="note">Reste en caisse : <b>' + a.fmt(tin - tout) + ' F</b></div>';
@@ -45,7 +46,10 @@
        tout se calcule automatiquement, envoie la facture aux clients » ; « le relevé doit se calculer comme ceci et respecter les mêmes règles » :
        fiches de novembre 2026 = REÇU — Relevé du …, ancien relevé (date) et nouveau relevé en m³, consommation, tarif 175 FCFA / m³, montant,
        à payer avant le 15 de chaque mois, date limite ; sans ancien relevé : « Non facturé » ; sans nouveau relevé : rien n'est facturé). ---- */
-    var robs = function () { return all.filter(function (x) { return x.t === 'eau' && x.k === 'robinet' && !x.off; }).sort(function (x, y) { return String(x.name).localeCompare(String(y.name)); }); };
+    /* Ordre des fiches : n° du robinet (1, 2, 3…), puis ordre d'enregistrement ; les robinets sans numéro à la fin. */
+    var numOf = function (x) { var n = parseInt(String(x.num || ''), 10); return isNaN(n) ? 1e9 : n; };
+    var ordR = function (x, y) { return (numOf(x) - numOf(y)) || ((x.at || 0) - (y.at || 0)) || String(x.name).localeCompare(String(y.name)); };
+    var robs = function () { return all.filter(function (x) { return x.t === 'eau' && x.k === 'robinet' && !x.off; }).sort(ordR); };
     /* Phrase sous le titre du reçu (demande du propriétaire, 10/12/2026), à la place de « Service de distribution d'eau ». */
     var NOM = 'Ndox moye thiosanou doundou gou sel';
     var reg = function () { var R = all.filter(function (x) { return x.t === 'eau' && x.k === 'reglage'; })[0] || {}; R = Object.assign({ prix: 175, delai: 15, unit: 'm³', nom: NOM, fixe: 0 }, R); if (!R.nom || /^Service de distribution d/.test(R.nom)) R.nom = NOM; return R; };
