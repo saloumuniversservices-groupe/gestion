@@ -51,7 +51,7 @@
     return '<span class="badge">' + A().fmt(q) + ' ' + A().esc(u === 'pièce' ? 'en stock' : u) + '</span>';
   }
   function thumb(p, size) {
-    var s = size || 44, src = p.photo || (p.photos && p.photos[0]);
+    var s = size || 44, src = p.photo || (p.photos && p.photos[0]) || p.thumb; /* thumb : petite photo du fournisseur, seulement dans le logiciel (jamais sur le site) */
     return src ? '<img class="thumb" src="' + A().esc(src) + '" alt="" style="width:' + s + 'px;height:' + s + 'px" loading="lazy">'
       : '<span class="thumb ph" style="width:' + s + 'px;height:' + s + 'px">' + A().I.cube + '</span>';
   }

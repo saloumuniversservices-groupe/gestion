@@ -2904,7 +2904,7 @@ async function freyTick(env, see) {
   if (!env.GCP_SA || !env.ANTHROPIC_KEY) return { error: 'clé manquante' };
   const o = await env.MEDIA.get('ai/frey-add.json'), st = o ? JSON.parse(await o.text()) : { on: false, done: {}, tries: {} }; /* allumé après un essai réussi */
   if (!st.on && !see) return { arret: true };
-  const now = Date.now(), C = await freyCat(), FR = await freyFr().catch(() => ({}));
+  const now = Date.now(), C = await freyCat(), FR = await freyFr().catch(() => ({})), IMG = await freyImg().catch(() => ({}));
   const tok = await saToken(env), dg = s => String(s || '').replace(/\D/g, '');
   const prods = await fsQuery(tok, 'products', ['ref', 'aka', 'mergedInto']), have = {};
   prods.forEach(p => { if (p.mergedInto) return; [p.ref].concat(p.aka || []).forEach(k => { const d = dg(k); if (d.length >= 7) have[d.slice(-7)] = 1; }); });
@@ -2932,6 +2932,7 @@ async function freyTick(env, see) {
       frey: { no: rows.map(y => y[1]).join(', '), oem: k, n: rows[0][2], m: models.join(' '), e: rows.map(y => y[4]).filter(Boolean).join(' ') }, freyAt: now,
       bmwName: String(x.bmw || '').slice(0, 160), bmwGrp: String(x.groupe || '').slice(0, 80), nameSrc: 'bmw',
       createdAt: now, createdBy: 'Assistant (catalogue FREY)', updatedAt: now, updatedBy: 'Assistant (catalogue FREY)' };
+    if (IMG[k]) d.thumb = 'data/frey-img/' + IMG[k] + '.jpg';
     if (pl) Object.assign(d, { place: pl, placeSrc: 'auto', placeV: ok ? 3 : 1, placeWhy: String(x.groupe || '').slice(0, 120), placeAt: now, placeTry: now });
     writes.push({ update: { name: root + '/products/' + pid, fields: toFs(d).mapValue.fields }, currentDocument: { exists: false } });
     st.done[k] = pid; delete st.tries[k]; made++;
@@ -2941,6 +2942,9 @@ async function freyTick(env, see) {
   if (made) await env.MEDIA.delete('ai/catalogue.json').catch(() => {});
   return { crees: made, a_refaire: later, fait: Object.keys(st.done).length, reste: keys.length - made, exemple: see ? L.slice(0, 3) : undefined };
 }
+/* Petites photos du catalogue FREY (data/frey-img/<n>.jpg, data/frey-img.json : référence → n), seulement dans le logiciel (champ thumb). */
+let FREYIMG = null;
+async function freyImg() { if (FREYIMG) return FREYIMG; const r = await fetch('https://gestion.saloumuniversservices-groupe.com/data/frey-img.json'); FREYIMG = r.ok ? await r.json() : {}; return FREYIMG; }
 /* Traduction française des noms FREY (data/frey-fr.json : nom anglais → français), pour les pièces que BMW n'a pas confirmées. */
 let FREYFR = null;
 async function freyFr() { if (FREYFR) return FREYFR; const r = await fetch('https://gestion.saloumuniversservices-groupe.com/data/frey-fr.json'); FREYFR = r.ok ? await r.json() : {}; return FREYFR; }
