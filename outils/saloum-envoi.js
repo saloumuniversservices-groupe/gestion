@@ -5092,7 +5092,7 @@ export default {
     const origin = req.headers.get('Origin') || '';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
     const url = new URL(req.url);
-    if ((url.hostname.startsWith('console.') || url.hostname.startsWith('gestion-wifi.')) && (url.pathname === '/' || /^\/(natif\.html|qrcode\.min\.js|clementinier\.webp)$/.test(url.pathname))) return consoleSite(req, env, url);
+    if ((url.hostname.startsWith('console.') || url.hostname.startsWith('ngayen.')) && (url.pathname === '/' || /^\/(natif\.html|qrcode\.min\.js|clementinier\.webp)$/.test(url.pathname))) return consoleSite(req, env, url);
     if (url.hostname.startsWith('tickets.') && !url.pathname.startsWith('/wf/') && !url.pathname.startsWith('/wa/') && !url.pathname.startsWith('/o/')) return ticketsSite(req, url);
     if (url.pathname.startsWith('/wf/')) return wfRoutes(req, env, url, origin);
     if (url.pathname.startsWith('/pay/')) return payRoutes(req, env, url, origin);
