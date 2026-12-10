@@ -2909,7 +2909,7 @@ async function freyTick(env, see) {
   const prods = await fsQuery(tok, 'products', ['ref', 'aka', 'mergedInto']), have = {};
   prods.forEach(p => { if (p.mergedInto) return; [p.ref].concat(p.aka || []).forEach(k => { const d = dg(k); if (d.length >= 7) have[d.slice(-7)] = 1; }); });
   const by = {}; C.forEach(x => { const k = dg(x[0]); if (k.length >= 7) (by[k] = by[k] || []).push(x); });
-  const keys = Object.keys(by).filter(k => !st.done[k] && !have[k.slice(-7)] && !(st.tries[k] && now - st.tries[k].at < 864e5));
+  const keys = Object.keys(by).sort((a, b) => (a.length === 11 ? 0 : 1) - (b.length === 11 ? 0 : 1)).filter(k => !st.done[k] && !have[k.slice(-7)] && !(st.tries[k] && now - st.tries[k].at < 864e5));
   const todo = keys.slice(0, 48);
   if (!todo.length) { await env.MEDIA.put('ai/frey-add.json', JSON.stringify(st)); return { reste: 0, fait: Object.keys(st.done).length }; }
   const it = todo.map((k, i) => { const x = by[k]; return { i, r: k, n: x[0][2], m: Array.from(new Set(x.map(y => y[3]).join(' ').split(/\s+/).filter(Boolean))).slice(0, 8).join(' ') }; });
