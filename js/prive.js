@@ -86,7 +86,7 @@
             b.disabled = true; var d = { owner: PRIVE_OWNER, t: 'eau', k: 'in', title: 'Eau · ' + r.name, amount: v, mode: $('yM').value, d: $('yD').value || day(), at: Date.now(), rid: r.id, by: $('yB').value };
             if (x) d.rel = x.id;
             col().add(d).then(function () { return x && x.hist ? col().doc(x.id).update({ hist: false }) : null; })
-              .then(function () { close(); a.toast('Paiement noté : ' + a.fmt(v) + ' F'); setTimeout(function () { payTell(r, v, d.mode, d.d, d.by); }, 800); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
+              .then(function () { close(); a.toast('Paiement noté : ' + a.fmt(v) + ' F'); setTimeout(function () { payTell(r, v, d.mode, d.d, d.by); askPrint(r, d); }, 800); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
         });
     }
     /* Consommation anormale : plus de 3 fois la moyenne de ses relevés d'avant (ex. 283 m³ quand les autres font 10 à 30). */
@@ -130,10 +130,11 @@
         '<label class="field"><span>Index de départ (vide = 1er relevé non facturé)</span><input class="input" id="rI" type="number" inputmode="decimal" min="0" step="any" value="' + esc(r.idx0 != null ? r.idx0 : '') + '"></label></div>' +
         '<button class="btn full" id="rGo">Enregistrer</button>' +
         (L.length ? '<div class="card"><div class="card-h"><span>Ses relevés</span></div><div class="list">' + L.map(function (x) { return '<div class="item"><div class="grow">' + fr(x.d) + ' · ' + (x.first ? 'premier relevé : ' + esc(String(x.cur)) + ' (non facturé)' : esc(String(x.prev)) + ' → ' + esc(String(x.cur)) + ' = ' + esc(String(x.conso)) + ' ' + esc(x.unit || 'm³')) + '<div class="small muted">' + esc(relSt(x).t) + '</div></div><b>' + (x.first ? '' : a.fmt(x.amount) + ' F') + '</b></div>'; }).join('') + '</div></div>' : '') +
-        (c && c.pays.length ? '<div class="card"><div class="card-h"><span>Ses paiements</span></div><div class="list">' + c.pays.map(function (y) { return '<div class="item"><div class="grow">' + fr(y.d) + ' · ' + esc(y.mode || '') + '</div><b>' + a.fmt(y.amount) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
+        (c && c.pays.length ? '<div class="card"><div class="card-h"><span>Ses paiements</span></div><div class="list">' + c.pays.map(function (y) { return '<div class="item"><div class="grow">' + fr(y.d) + ' · ' + esc(y.mode || '') + (y.by ? ' · ' + esc(y.by) : '') + '</div><b>' + a.fmt(y.amount) + ' F</b><button class="btn ghost sm" data-pp="' + esc(y.id || '') + '">Imprimer</button></div>'; }).join('') + '</div></div>' : '') +
         (r.id ? '<button class="btn ghost full" id="rOff" style="margin-top:8px">Ce robinet n\'est plus utilisé</button>' : ''), function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); };
           if ($('rPay')) $('rPay').onclick = function () { close(); setTimeout(function () { paySheet(r); }, 250); };
+          [].forEach.call(el.querySelectorAll('[data-pp]'), function (bt) { bt.onclick = function () { var y = (c.pays || []).filter(function (z) { return z.id === bt.dataset.pp; })[0]; if (y) payPrint(r, y); }; });
           $('rGo').onclick = function () { var iv = String($('rI').value).trim(), d = Object.assign({}, r, { owner: PRIVE_OWNER, t: 'eau', k: 'robinet', name: $('rN').value.trim(), phone: $('rP').value.replace(/[^\d+]/g, ''), phone2: $('rP2').value.replace(/[^\d+]/g, ''), name2: $('rN2').value.trim(), num: $('rM').value.trim(), place: $('rL').value.trim(), idx0: iv === '' ? null : +iv.replace(',', '.'), at: r.at || Date.now() }); delete d.id;
             if (d.name.length < 2) return a.toast('Écrivez le nom du client');
             var same = robs().filter(function (x) { return x.id !== r.id && ((d.num && x.num === d.num) || x.name.toLowerCase() === d.name.toLowerCase()); })[0];
@@ -235,6 +236,25 @@
       var rows = [['Client', T(r.name)], ['Payé par', T(by || r.name)], ['Date', fr(d)], ['Moyen', T(mode)], ['MONTANT REÇU', F(v)], [rest > 0 ? 'Reste à payer' : 'Compte', rest > 0 ? F(rest) : 'Tout est payé']];
       return ticket('PAIEMENT REÇU', 'Eau · ' + fr(d), T(reg().nom || NOM), rows);
     }
+    /* Imprimer depuis le logiciel (demande du propriétaire, 10/12/2026) : sur téléphone, le ticket part vers l'application de l'imprimante
+       thermique (Partager › RawBT, imprimante Bluetooth…) ou vers Imprimer ; sur ordinateur, la fenêtre d'impression s'ouvre. */
+    function printTicket(blob, name) {
+      var f = null; try { f = new File([blob], (name || 'ticket') + '.pdf', { type: 'application/pdf' }); } catch (e) {}
+      if (/Android|iPhone|iPad/i.test(navigator.userAgent) && f && navigator.canShare && navigator.canShare({ files: [f] })) {
+        navigator.share({ files: [f], title: 'Imprimer le ticket' }).catch(function () {}); a.toast('Choisissez votre imprimante (ou Imprimer)'); return; }
+      if (window.SU_FIND && SU_FIND.printPdf) SU_FIND.printPdf(blob, (name || 'ticket') + '.pdf'); else window.open(URL.createObjectURL(blob), '_blank');
+    }
+    /* Ticket d'un paiement déjà noté : ce qui restait juste après ce paiement. */
+    function payPrint(r, y) {
+      var c = acct(r), k = function (z) { return (z.d || '') + String(z.at || 0); }, done = c.pays.filter(function (z) { return k(z) <= k(y); }).reduce(function (t, z) { return t + (+z.amount || 0); }, 0);
+      if (!c.pays.some(function (z) { return z.at === y.at && +z.amount === +y.amount; })) done += +y.amount || 0;
+      var bills = rels(r).filter(function (x) { return !x.first && (x.d || '') <= (y.d || ''); }).reduce(function (t, x) { return t + (x.paidBefore ? 0 : Math.round(+x.amount || 0)); }, 0);
+      payPdf(r, +y.amount || 0, y.mode || '', y.d || day(), y.by || r.name, Math.max(0, bills - done)).then(function (bl) { printTicket(bl, 'paiement-eau-' + (y.d || '')); });
+    }
+    function askPrint(r, d) {
+      a.sheet('<h2>Paiement noté</h2><p class="muted">' + esc(r.name) + ' · ' + a.fmt(d.amount) + ' F</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="apP">Imprimer le ticket</button><button class="btn ghost" id="apN">Plus tard</button></div>',
+        function (el, close) { el.querySelector('#apN').onclick = close; el.querySelector('#apP').onclick = function () { close(); payPrint(r, d); }; });
+    }
     function payTell(r, v, mode, d, by) {
       var rest = acct(r).rest, x = { rid: r.id, name: r.name };
       return payPdf(r, v, mode, d, by, rest).then(function (blob) { return Promise.all(dests(x).map(function (t) {
@@ -247,9 +267,10 @@
         (x.first ? '' : (function () { var st = relSt(x); return '<div class="grid2f"><div class="kpi"><div class="muted small">Déjà payé</div><b>' + a.fmt(st.paid || 0) + ' F</b></div><div class="kpi"><div class="muted small">Reste à payer</div><b>' + a.fmt(st.rest || 0) + ' F</b></div></div>' +
           '<div class="note">' + (x.hist ? 'Relevé repris des fiches d\'avant : touchez « Le client a payé » s\'il a payé (même une partie).' : st.t + (st.rest && x.due && x.due < day() ? ' · <b style="color:var(--rouge)">date limite dépassée</b>' : '')) + (x.sent ? ' · reçu envoyé sur WhatsApp' : '') + '</div>' +
           (st.rest > 0 ? '<button class="btn full" id="oPay">Le client a payé</button>' : ''); })()) +
-        '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn ghost" id="oPdf">Voir le reçu</button>' + (!x.first ? '<button class="btn ghost" id="oSend">' + (x.sent ? 'Renvoyer' : 'Envoyer') + ' sur WhatsApp</button>' : '') + '<button class="btn ghost" id="oDel">Retirer</button></div>', function (el, close) {
+        '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="oPrt">Imprimer le reçu</button><button class="btn ghost" id="oPdf">Voir le reçu</button>' + (!x.first ? '<button class="btn ghost" id="oSend">' + (x.sent ? 'Renvoyer' : 'Envoyer') + ' sur WhatsApp</button>' : '') + '<button class="btn ghost" id="oDel">Retirer</button></div>', function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); };
           if ($('oPay')) $('oPay').onclick = function () { var r = robOf(x.rid); if (!r) return a.toast('Robinet introuvable'); close(); setTimeout(function () { paySheet(r, x); }, 250); };
+          if ($('oPrt')) $('oPrt').onclick = function () { billPdf(x).then(function (bl) { printTicket(bl, 'recu-eau-' + (x.d || '')); }); };
           $('oPdf').onclick = function () { billPdf(x).then(function (bl) { if (window.SU_FIND && SU_FIND.viewPdf) SU_FIND.viewPdf(bl, 'recu-eau'); else window.open(URL.createObjectURL(bl), '_blank'); }); };
           if ($('oSend')) $('oSend').onclick = function () { var b = this; b.disabled = true; sendBill(x).then(function (got) { col().doc(x.id).update({ sent: Date.now() }); a.toast('Reçu envoyé à ' + got.join(' et ')); close(); }).catch(function () { b.disabled = false; a.toast('Non envoyé (numéro ou WhatsApp)'); }); };
           $('oDel').onclick = function () { var b = this; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Touchez encore pour retirer'; return; } col().doc(x.id).delete().then(function () { close(); a.toast('Retiré'); }); };

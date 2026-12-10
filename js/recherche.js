@@ -564,5 +564,5 @@
     b._df = api; return api;
   }
 
-  window.SU_FIND = { pairTo: pairTo, pairInfo: pairInfo, pairSend: pairSend, viewPdf: viewPdf, html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter, dateFilter: dateFilter, dateOk: dateOk, qDate: qDate, inR: inR, dkey: dkey, toTop: toTop, oldPdf: oldPdf };
+  window.SU_FIND = { printPdf: printPdf, pairTo: pairTo, pairInfo: pairInfo, pairSend: pairSend, viewPdf: viewPdf, html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter, dateFilter: dateFilter, dateOk: dateOk, qDate: qDate, inR: inR, dkey: dkey, toTop: toTop, oldPdf: oldPdf };
 })();
