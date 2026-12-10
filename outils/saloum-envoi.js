@@ -2871,6 +2871,15 @@ async function placesGuess(env, items, web) {
    française, avec l'endroit exact ; puis la fiche est créée : nom français BMW + modèles, réf. BMW, prix 0 (à remplir par Mandiaye), stock 0, cachée du site (visible false),
    pas d'alerte (sans prix). Une référence pas trouvée chez BMW est réessayée une fois le lendemain, puis ajoutée avec la traduction du nom FREY (nameSrc 'frey', « à vérifier »).
    Suivi dans R2 ai/frey-add.json ; arrêt / reprise : /wa/setup/frey avec on = false / true. */
+/* Page RealOEM de la référence (catalogue BMW), lue par le relais ; vide si le site refuse. */
+async function realoemTxt(ref) {
+  try { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 12000);
+    const r = await fetch('https://www.realoem.com/bmw/enUS/partxref?q=' + encodeURIComponent(ref), { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36', Accept: 'text/html' }, signal: ac.signal }); clearTimeout(t);
+    if (!r.ok) return { st: r.status, t: '' };
+    const h = await r.text(), x = h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+    const i = x.indexOf('Part Number'); return { st: r.status, t: (i >= 0 ? x.slice(i, i + 900) : x.slice(0, 600)).trim() };
+  } catch (e) { return { st: 0, t: '' }; }
+}
 async function freyNames(env, items) {
   const tool = { name: 'noms', description: 'Le nom d\'origine BMW de chaque pièce.', input_schema: { type: 'object', properties: { lignes: { type: 'array', items: { type: 'object', properties: {
     i: { type: 'number', description: 'le numéro i de la pièce' },
@@ -2878,9 +2887,10 @@ async function freyNames(env, items) {
     fr: { type: 'string', description: 'la même désignation BMW en français, comme dans le catalogue BMW français (ETK FR), mots de mécanicien sénégalais, avec le côté et avant/arrière s\'il y en a, 70 caractères au plus ; ex. « Bras transversal avec silentbloc, droit »' },
     groupe: { type: 'string', description: 'le groupe et le schéma BMW où elle est (ex. « 31 12 Bras transversal ») ; vide si inconnu' },
     place: { type: 'string', description: 'l\'endroit exact où elle est montée, en français simple, puis le côté après « · » (gauche (côté conducteur), droit (côté passager), au milieu, une de chaque côté) ; 200 caractères au plus' },
-    trouve: { type: 'boolean', description: 'true seulement si tu as vu cette référence dans un catalogue BMW pendant ta recherche' } }, required: ['i', 'fr', 'trouve'] } } }, required: ['lignes'] } };
-  const sys = 'Tu es le magasinier BMW expérimenté de Saloum Automobile (Dakar). Pour chaque référence BMW (11 chiffres), cherche-la sur Internet dans les catalogues BMW (RealOEM, ETK, catalogues des concessionnaires : une recherche par référence) et rends son nom d\'origine BMW, exactement comme BMW l\'écrit, et sa désignation française du catalogue BMW. Le nom donné par le fournisseur (FREY) et ses modèles ne servent qu\'à t\'aider : le nom BMW passe avant. Ne devine pas : « trouve » = false si tu ne l\'as pas vue chez BMW (donne alors quand même « fr » d\'après le nom du fournisseur).\n\nFORME DE TA RÉPONSE : à la fin, appelle une seule fois l\'outil « noms » et n\'écris rien d\'autre.';
-  const msg = [{ role: 'user', content: 'Références :\n' + items.map(x => x.i + '. ' + x.r + ' — fournisseur : ' + x.n + (x.m ? ' (' + x.m + ')' : '')).join('\n') + '\nRemplis la fiche « noms ».' }];
+    trouve: { type: 'boolean', description: 'true si la désignation est confirmée pour CETTE référence : vue dans un catalogue BMW (page RealOEM donnée, ETK, concessionnaire BMW), ou au moins deux sites de pièces sérieux donnent la même désignation pour cette référence BMW exacte ; false si tu n\'as qu\'une supposition' } }, required: ['i', 'fr', 'trouve'] } } }, required: ['lignes'] } };
+  const sys = 'Tu es le magasinier BMW expérimenté de Saloum Automobile (Dakar). Pour chaque référence BMW (11 chiffres), cherche-la sur Internet dans les catalogues BMW (RealOEM, ETK, catalogues des concessionnaires : une recherche par référence) et rends son nom d\'origine BMW, exactement comme BMW l\'écrit, et sa désignation française du catalogue BMW. Le nom donné par le fournisseur (FREY) et ses modèles ne servent qu\'à t\'aider : le nom BMW passe avant. Quand la page RealOEM de la référence est donnée, c\'est le catalogue BMW : prends sa désignation (« Description ») telle quelle comme nom d\'origine. Sinon cherche ; une désignation confirmée par au moins deux sites sérieux pour la référence exacte compte comme trouvée. Ne devine pas : « trouve » = false sinon (donne alors quand même « fr » d\'après le nom du fournisseur).\n\nFORME DE TA RÉPONSE : à la fin, appelle une seule fois l\'outil « noms » et n\'écris rien d\'autre.';
+  const RO = await Promise.all(items.map(x => realoemTxt(x.r))); if (items.dbg) items.dbg.push({ realoem: RO.map(o => o.st + ' ' + o.t.slice(0, 200)) });
+  const msg = [{ role: 'user', content: 'Références :\n' + items.map((x, k) => x.i + '. ' + x.r + ' — fournisseur : ' + x.n + (x.m ? ' (' + x.m + ')' : '') + (RO[k].t ? '\n   Page RealOEM (catalogue BMW) de cette référence : « ' + RO[k].t.slice(0, 700) + ' »' : '')).join('\n') + '\nRemplis la fiche « noms ».' }];
   const pick = j => { const u = ((j && j.content) || []).find(c => c.type === 'tool_use' && c.name === 'noms'); return u && u.input && Array.isArray(u.input.lignes) ? u.input.lignes : null; };
   try {
     const body = { model: AI_MODEL, max_tokens: 5000, system: sys, messages: msg, tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: items.length + 2 }, tool], output_config: { effort: AI_EFFORT } };
