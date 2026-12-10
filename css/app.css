@@ -2359,3 +2359,7 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .su-dt>input[type=date]:focus::-webkit-datetime-edit{color:transparent}
 .su-dtv{position:absolute;left:14px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--encre,#1d2a1d);font-size:inherit}
 .su-dtv.su-dte{color:#9aa39a}
+
+/* Touche « 📇 Contacts » sous chaque case de numéro (v720) */
+.su-ctc{display:inline-flex;align-items:center;gap:4px;margin:4px 0 2px;padding:4px 10px;font-size:.82rem;border:1px solid var(--vert);border-radius:999px;background:#fff;color:var(--vert);font-weight:600;cursor:pointer}
+.su-ctc:active{background:#eef6ef}

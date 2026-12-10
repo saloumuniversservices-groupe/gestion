@@ -133,9 +133,9 @@
         '<div class="grid2f"><label class="field"><span>Nom du client *</span><input class="input" id="rN" maxlength="80" value="' + esc(r.name || '') + '"></label>' +
         '<label class="field"><span>Rang dans la liste (1 = en tête)</span><input class="input" id="rR" type="number" inputmode="numeric" min="1" step="1" value="' + (r.id ? robs().map(function (x) { return x.id; }).indexOf(r.id) + 1 : robs().length + 1) + '"></label></div>' +
         '<div class="small muted" style="margin:-4px 0 8px">Mettez-le où vous voulez : ceux qui sont à ce rang et après descendent d\'une place.</div>' +
-        '<div class="grid2f"><label class="field"><span>Téléphone WhatsApp (pour le reçu)</span><input class="input" id="rP" type="tel" inputmode="tel" maxlength="20" value="' + esc(r.phone || '') + '"></label>' +
+        '<div class="grid2f"><label class="field"><span>Téléphone WhatsApp (pour le reçu)</span><input class="input" id="rP" data-noctc="1" type="tel" inputmode="tel" maxlength="20" value="' + esc(r.phone || '') + '"></label>' +
         '<label class="field"><span>Numéro du robinet ou du compteur</span><input class="input" id="rM" maxlength="30" value="' + esc(r.num || '') + '"></label></div>' +
-        '<div class="grid2f"><label class="field"><span>2e numéro WhatsApp (facultatif)</span><input class="input" id="rP2" type="tel" inputmode="tel" maxlength="20" value="' + esc(r.phone2 || '') + '"></label>' +
+        '<div class="grid2f"><label class="field"><span>2e numéro WhatsApp (facultatif)</span><input class="input" id="rP2" data-noctc="1" type="tel" inputmode="tel" maxlength="20" value="' + esc(r.phone2 || '') + '"></label>' +
         '<label class="field"><span>Nom de cette personne (ex. son fils)</span><input class="input" id="rN2" maxlength="80" value="' + esc(r.name2 || '') + '"></label></div>' +
         '<div class="row" style="gap:8px;flex-wrap:wrap;margin:-2px 0 8px"><button type="button" class="btn ghost sm" id="rC1">📇 Choisir dans les contacts</button><button type="button" class="btn ghost sm" id="rC2">📇 2e numéro dans les contacts</button></div>' +
         '<div class="small muted" style="margin:-4px 0 8px">Le reçu part aux deux numéros. Sans numéro, il part sur votre WhatsApp.</div>' +

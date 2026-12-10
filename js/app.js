@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '719'; window.SU_V = APP_V;
+  var APP_V = '720'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1018,6 +1018,21 @@
   /* Dates affichées jj/mm/aa partout (demande du propriétaire, 09/12/2026 : « la date doit être comme ça jj/mm/aa ») : le téléphone montrait mm/jj/aaaa
      dans les cases de date. Chaque input[type=date] garde son calendrier, mais sa valeur est cachée et réécrite par-dessus en jj/mm/aa (`.su-dt`, `.su-dtv`). */
   function dateTxt(v) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); return m ? m[3] + '/' + m[2] + '/' + m[1].slice(2) : ''; }
+  /* Contacts du téléphone partout (demande du propriétaire, 10/12/2026 : « le téléphone doit proposer la liste des contacts au lieu de copier-coller,
+     pour tout le logiciel, dans tous les endroits ») : chaque case de numéro (type tel ou clavier tel) reçoit la petite touche « 📇 Contacts »
+     (sélecteur de contacts du téléphone, Chrome Android ; cachée là où il n'existe pas). Une case qui ne doit pas l'avoir : data-noctc. */
+  var CTC = !!(navigator.contacts && navigator.contacts.select);
+  function telFix() {
+    if (!CTC) return;
+    [].forEach.call(document.querySelectorAll('input[type=tel]:not([data-ctc]):not([data-noctc]), input[inputmode=tel]:not([data-ctc]):not([data-noctc])'), function (i) {
+      i.setAttribute('data-ctc', '1'); if (i.id === 'phN') return;
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'su-ctc'; b.textContent = '📇 Contacts'; b.title = 'Choisir dans les contacts du téléphone';
+      b.onclick = function (e) { e.preventDefault(); navigator.contacts.select(['name', 'tel'], { multiple: false }).then(function (L) { var c = L && L[0], t = c && (c.tel || [])[0];
+        if (!c) return; if (!t) return toast('Ce contact n\'a pas de numéro'); i.value = String(t).replace(/[^\d+]/g, '');
+        ['input', 'change'].forEach(function (k) { i.dispatchEvent(new Event(k, { bubbles: true })); }); toast('Numéro ajouté : ' + t + ((c.name || [])[0] ? ' (' + c.name[0] + ')' : '')); }).catch(function () {}); };
+      i.parentNode.insertBefore(b, i.nextSibling);
+    });
+  }
   function dateFix() {
     [].forEach.call(document.querySelectorAll('input[type=date]:not([data-dt])'), function (i) {
       i.setAttribute('data-dt', '1'); var cs = getComputedStyle(i), w = document.createElement('span'); w.className = 'su-dt'; w.style.display = cs.display === 'block' ? 'block' : 'inline-block'; w.style.flex = cs.flex; if (cs.display !== 'block') w.style.verticalAlign = 'middle'; if (i.style.width) w.style.width = i.style.width; if (/%$/.test(i.style.width || '')) i.style.width = '100%';
@@ -1087,7 +1102,7 @@
   /* 6. Longues listes par morceaux : le bouton « Afficher plus » se déclenche tout seul quand on arrive en bas. */
   var moreIO = window.IntersectionObserver ? new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting && !x.target.disabled) { moreIO.unobserve(x.target); x.target.click(); } }); }, { rootMargin: '600px' }) : null;
   function watchMore() { if (!moreIO) return; [].forEach.call(document.querySelectorAll('#moreBtn:not([data-io]), [data-more]:not([data-io])'), function (b) { b.setAttribute('data-io', '1'); moreIO.observe(b); }); }
-  if (window.MutationObserver) new MutationObserver(function () { if (!holdT) holdT = setTimeout(function () { holdCheck(); watchMore(); iconize(); tidy(); kpiWire(); dateFix(); }, 60); }).observe(document.documentElement, { childList: true, subtree: true });
+  if (window.MutationObserver) new MutationObserver(function () { if (!holdT) holdT = setTimeout(function () { holdCheck(); watchMore(); iconize(); tidy(); kpiWire(); dateFix(); telFix(); }, 60); }).observe(document.documentElement, { childList: true, subtree: true });
   /* Si on touche l'écran pendant que la page revient à sa place, on laisse la main : l'écran ne saute plus tout seul. */
   ['touchstart', 'wheel', 'mousedown', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { if (restoreT) { clearInterval(restoreT); restoreT = 0; endSnap(); } }, { passive: true }); });
   /* Fenêtres par-dessus la page (fiches, détails, alertes) sur téléphone : elles prennent tout l'écran,
