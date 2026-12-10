@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '733'; window.SU_V = APP_V;
+  var APP_V = '734'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -384,7 +384,10 @@
       /* Fiche absente ou retirée dans la copie gardée sur l'appareil : on attend la réponse du serveur avant de fermer (le 09/12/2026, El Hadji restait refusé après la remise de son accès). */
       if ((!d || d.active !== true) && snap.metadata && snap.metadata.fromCache) return;
       var dj = JSON.stringify(d || null); if (!first && dj === S.staffJ) return; S.staffJ = dj; /* seul l'état « serveur / appareil » a changé : rien à refaire */
+      if (S.wifiOnly) return;
       if (!d || d.active !== true) {
+        /* Vendeur de tickets Wi-Fi sans fiche du personnel (connexion avec son numéro, demande du propriétaire, 10/12/2026) : seulement la page Tickets Wi-Fi. */
+        if (first && !S.wifiTry) { S.wifiTry = 1; return wifiOnly('L\'adresse ' + esc(S.email) + ' n\'a pas été invitée, ou son accès a été retiré.'); }
         return signOut(first ? 'L\'adresse ' + esc(S.email) + ' n\'a pas été invitée, ou son accès a été retiré.' : 'Votre accès a été retiré par le gérant.');
       }
       var wasNull = !S.staff; S.staff = d; applyContact();
@@ -396,9 +399,22 @@
       document.body.classList.toggle('su-ro', S.ro);
       if (first) { first = false; firstLogin(); startApp(); }
       else if (!wasNull) route();
-    }, function () { signOut('Accès refusé. Demandez une invitation au gérant.'); });
+    }, function () { if (S.wifiOnly) return; if (!S.wifiTry) { S.wifiTry = 1; return wifiOnly('Accès refusé. Demandez une invitation au gérant.'); } signOut('Accès refusé. Demandez une invitation au gérant.'); });
     S.unsub.push(un);
   });
+  /* Vendeur de tickets Wi-Fi seulement : le relais dit s'il est dans la liste des vendeurs (/wf/info). Oui : il n'a que la page Tickets Wi-Fi.
+     Retiré de la liste par le responsable : il est déconnecté à sa prochaine ouverture (et la page le vérifie toutes les 30 secondes, js/wifi.js). */
+  function wifiOnly(msg) {
+    var no = function () { signOut(msg); };
+    if (!window.SU_CLIENTS || !SU_CLIENTS.waCall) return no();
+    SU_CLIENTS.waCall('/wf/info').then(function (j) {
+      if (!j || !j.ok) return no();
+      S.wifiOnly = true; S.staff = { role: 'wifi', active: true, name: S.user.displayName || '' }; S.manager = false; S.owner = false;
+      try { localStorage.setItem('su_wf_ok_' + S.email, JSON.stringify({ ok: true, at: Date.now() })); } catch (e) {}
+      document.body.classList.add('su-wifi-only'); location.hash = '#/wifi'; startApp();
+    }).catch(no);
+  }
+  window.SU_WIFI_OUT = function (m) { signOut(m || 'Votre accès à la vente des tickets Wi-Fi a été retiré.'); };
   function firstLogin() {
     var pending = false; try { pending = localStorage.getItem('su_login') === '1'; localStorage.removeItem('su_login'); } catch (e) {}
     if (pending) log('connexion', myName() + ' s\'est connecté');
@@ -427,6 +443,7 @@
   function menus() {
     var ok = function (id) { return roleIn(MENU_ROLES[id] || []); }, m = [{ id: 'accueil', label: 'Tableau de bord', ico: I.home, href: 'accueil' }];
     var grp = function (id, label, ico, list) { list = list.filter(function (x) { return x.show !== false; }); if (!list.length) return; if (list.length === 1 && !list[0].keep) { m.push(Object.assign({}, list[0], { label: list[0].solo || list[0].label, ico: ico })); return; } m.push({ grp: id, label: label, ico: ico, items: list }); };
+    if (S.wifiOnly) return [{ label: 'Tickets Wi-Fi', href: 'wifi', ico: I.wifi || I.home }];
     var ouv = S.staff && S.staff.role === 'ouvrier' && !S.manager;
     /* Rangement général : chaque chose à une seule place, dans l'ordre du travail de la journée. */
     /* Mon espace privé : seulement pour le compte de Cheikh (demande du propriétaire, 09/12/2026 : « personne d'autre ne doit les voir », js/prive.js). */
@@ -1154,6 +1171,7 @@
     clearViewSubs();
     var parts = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0].split('/');
     var id = parts[0], arg = decodeURIComponent(parts.slice(1).join('/'));
+    if (S.wifiOnly && id !== 'wifi') { id = 'wifi'; arg = ''; }
     if (!TITLES[id] || (id === 'echanges' && !OWNERS[S.email] && !S.ro && !((window.SU_HOLDERS || {})[S.email] || {}).agro) || (!S.manager && (id === 'equipe' || id === 'parametres')) || (id === 'notes' && !S.owner && !S.manager && !S.ro) || (!hasPerm('chiffres') && id === 'journal') || (MENU_ROLES[id] && !roleIn(MENU_ROLES[id]))) id = 'accueil';
     S.route = id; S.nav = (S.nav || 0) + 1;
     var V = { accueil: viewHome, equipe: viewTeam, journal: viewJournal, compte: viewAccount };
