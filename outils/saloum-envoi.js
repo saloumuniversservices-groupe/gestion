@@ -207,11 +207,13 @@ async function waHook(req, env, url, ctx) {
     if (!sig && env.META_STRICT === '1') return new Response('ok');
   }
   let j; try { j = JSON.parse(body); } catch (e) { return new Response('ok'); }
-  const ev = [];
+  const ev = [], evEau = [];
   (j.entry || []).forEach(e => (e.changes || []).forEach(c => {
-    const v = c.value || {};
+    const v = c.value || {}, eauIn = !!(v.metadata && String(v.metadata.phone_number_id || '') === EAU_PID);
     (v.statuses || []).forEach(x => ev.push({ k: 'status', id: x.id, to: x.recipient_id, status: x.status, t: +x.timestamp || 0, err: (x.errors || []).map(y => ({ code: y.code, title: y.title, msg: y.message, det: y.error_data && y.error_data.details })) }));
     (v.messages || []).forEach(m => {
+      /* Numéro de l'eau (76 260 07 92) : jamais dans Messages ni chez l'assistant (demande du propriétaire, 12/12/2026 : « personne, je réponds moi-même », « seulement dans Mon espace privé »). */
+      if (eauIn) { evEau.push({ k: 'msg', id: m.id, from: String(m.from || ''), t: +m.timestamp || 0, type: m.type, text: String(msgText(m) || '').slice(0, 2000), name: (((v.contacts || [])[0] || {}).profile || {}).name || '' }); return; }
       const md = m.audio || m.image || m.document || null, mid = md && /^[A-Za-z0-9_-]{4,80}$/.test(String(md.id || '')) ? String(md.id) : '';
       ev.push({ k: 'msg', id: m.id, from: m.from, t: +m.timestamp || 0, type: m.type, text: msgText(m), media: mid || undefined, name: (((v.contacts || [])[0] || {}).profile || {}).name || '' });
       if (mid && ctx) ctx.waitUntil(saveMedia(env, key, mid));
@@ -219,6 +221,7 @@ async function waHook(req, env, url, ctx) {
     });
     if (!v.statuses && !v.messages) ev.push({ k: String(c.field || 'autre'), v: JSON.stringify(v).slice(0, 600) });
   }));
+  if (evEau.length) { await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: evEau }), { httpMetadata: { contentType: 'application/json' } }); if (ctx) ctx.waitUntil(eauTell(env, evEau).catch(() => {})); }
   if (ev.length) await env.MEDIA.put('wa-log/' + key + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev }), { httpMetadata: { contentType: 'application/json' } });
   return new Response('ok');
 }
@@ -1022,6 +1025,19 @@ async function waRoutes(req, env, url, origin) {
     if (b.mode === 'catalogue') { const L = await catRead(env, img); return out({ ok: !!(L && L.lignes && L.lignes.length), r: L || null }, 200, origin); }
     const R = await refRead(env, img);
     return R && R.lisible && R.reference ? out({ ok: true, r: R }, 200, origin) : out({ ok: false, r: R || null }, 200, origin);
+  }
+  /* Messages des clients de l'eau sur le 76 260 07 92 : lus et répondus seulement par Cheikh, dans Mon espace privé (12/12/2026). */
+  if (url.pathname === '/wa/eau/log' || url.pathname === '/wa/eau/reply') {
+    if (String(who.email || '').toLowerCase() !== EAU_OWNER) return out({ error: 'refusé' }, 403, origin);
+    if (url.pathname === '/wa/eau/log') { const since = Date.now() - 60 * 864e5, L = (await r2All(env, 'eau-log/')).filter(o => +String(o.key.split('/')[1]).split('-')[0] > since).slice(-1500), ev = [];
+      for (const o of L) { const x = await env.MEDIA.get(o.key); if (x) { try { const d = await x.json(); (d.ev || []).forEach(e => ev.push(e)); } catch (e) {} } }
+      return out({ ok: true, ev: ev.sort((a, b) => (a.t || 0) - (b.t || 0)) }, 200, origin); }
+    const b = await req.json().catch(() => ({})), to = String(b.to || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1'), text = String(b.text || '').trim().slice(0, 3000);
+    if (!/^\d{10,15}$/.test(to) || !text) return out({ error: 'numéro ou texte' }, 400, origin);
+    const r = await fetch('https://graph.facebook.com/v21.0/' + EAU_PID + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text, preview_url: false } }) });
+    const d = await r.json().catch(() => ({})), id = (d.messages && d.messages[0] && d.messages[0].id) || '', why = r.ok ? '' : clean((d.error && (d.error.error_user_msg || d.error.message)) || 'refusé par Meta', 200);
+    await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id, to, text, t: Math.floor(Date.now() / 1000), fail: why || undefined }] }), { httpMetadata: { contentType: 'application/json' } });
+    return out(r.ok ? { ok: true } : { error: why }, r.ok ? 200 : 502, origin);
   }
   /* Suivi des cultures (demande du propriétaire, 09/12/2026 : « l'assistant doit accompagner sur les techniques et les intrants ») :
      mode « fiche » = fiche technique d'une nouvelle culture ; mode « conseil » = réponse à une question sur une culture. Rien n'est écrit ici. */
@@ -4367,6 +4383,14 @@ async function aiFwd(env, phoneId, to, x) {
    une photo et en mentionnant le client ») : photo du compteur + nom du client en légende (ou « relevé Omar Ndiaye 280 ») → fiche, puis après « oui » :
    relevé écrit dans `prive` (k: 'releve', wa: true) et reçu PDF envoyé au client sans passer par Messages. Mêmes règles que js/prive.js (relDoc). */
 const EAU_BY = '221777281699';
+/* Numéro WhatsApp de l'eau : +221 76 260 07 92 (ajouté au compte de l'entreprise le 12/12/2026, demande du propriétaire). Ses messages ne vont qu'à Cheikh. */
+const EAU_PID = '1483137164887595', EAU_OWNER = 'mbow72816@gmail.com';
+/* Prévient Cheikh qu'un client de l'eau a écrit : notification sur ses appareils (rien dans Messages). */
+async function eauTell(env, evs) {
+  const subs = (await pushSubs(env)).filter(s => String(s.id || '').toLowerCase() === EAU_OWNER);
+  for (const e of evs) { const m = { title: '💧 ' + (e.name || ('+' + e.from)), body: (e.text || '[' + (e.type || 'message') + ']').slice(0, 180), url: '/#/prive/eau', tag: 'eau-' + e.from };
+    for (const s of subs) { try { await pushOne(env, s, m); } catch (x) {} } }
+}
 const eauNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 async function eauData(env) {
   const L = await fsQuery(await saToken(env), 'prive', ['t', 'k', 'name', 'phone', 'name2', 'phone2', 'num', 'idx0', 'd0', 'off', 'rid', 'cur', 'd', 'at', 'prix', 'fixe', 'unit', 'nom', 'tel', 'delai'], ['t', 'eau']);
@@ -4431,8 +4455,14 @@ function eauTicket(title, sub1, sub2, rows) {
   return D.output();
 }
 /* Comme sendDocPdf(), mais sans rien écrire dans Messages : c'est l'espace privé de Cheikh. */
+/* Numéro WhatsApp de l'eau (demande du propriétaire, 12/12/2026 : « relier le 76 260 07 92 avec les robinets ») : `wa.eauPhoneId` des réglages ;
+   si Meta le refuse (pas encore vérifié…), le reçu part du numéro de l'entreprise comme avant. */
 async function eauSend(env, to, buf, x, R, nm, forMe) {
-  const W = waConf(await fsGet('settings/options', await saToken(env))), phoneId = String(W.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); if (!phoneId) return false;
+  const W = waConf(await fsGet('settings/options', await saToken(env))), main = String(W.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''), eau = String(W.eauPhoneId || '').replace(/\D/g, '');
+  if (eau && eau !== main && await eauSend1(env, eau, to, buf, x, R, nm, forMe).catch(() => false)) return true;
+  return main ? eauSend1(env, main, to, buf, x, R, nm, forMe) : false;
+}
+async function eauSend1(env, phoneId, to, buf, x, R, nm, forMe) {
   const fn = 'recu-eau-' + (x.d || '') + '.pdf', fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'application/pdf'); fd.append('file', new Blob([buf], { type: 'application/pdf' }), fn);
   const up = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd });
   const mid = ((await up.json().catch(() => ({}))).id) || ''; if (!mid) return false;

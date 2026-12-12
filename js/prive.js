@@ -46,8 +46,8 @@
         if (tab === 'eau') { var due = robs().reduce(function (t, r) { return t + acct(r).rest; }, 0);
           k.innerHTML += (due ? '<div class="note">Reçus d\'eau pas encore payés : <b>' + a.fmt(due) + ' F</b></div>' : '') +
             (RO ? '<div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn" id="eRob">Robinets et comptes (' + robs().length + ')</button></div>' :
-            '<div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn" id="eRel">Faire le relevé</button><button class="btn ghost" id="eNew">+ Nouveau client</button><button class="btn ghost" id="eRob">Robinets et comptes (' + robs().length + ')</button><button class="btn ghost" id="eReg">Prix de l\'eau</button></div>');
-          document.getElementById('eRob').onclick = robList; if (!RO) { document.getElementById('eRel').onclick = relSheet; document.getElementById('eNew').onclick = function () { robSheet(null); }; document.getElementById('eReg').onclick = regSheet; } } }
+            '<div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0"><button class="btn" id="eRel">Faire le relevé</button><button class="btn ghost" id="eNew">+ Nouveau client</button><button class="btn ghost" id="eRob">Robinets et comptes (' + robs().length + ')</button><button class="btn ghost" id="eReg">Prix de l\'eau</button><button class="btn ghost" id="eMsg">Messages des clients</button></div>');
+          document.getElementById('eRob').onclick = robList; if (!RO) { document.getElementById('eMsg').onclick = msgSheet; document.getElementById('eRel').onclick = relSheet; document.getElementById('eNew').onclick = function () { robSheet(null); }; document.getElementById('eReg').onclick = regSheet; } } }
       document.getElementById('pvL').innerHTML = L.length ? L.map(function (x) {
         var KL = { releve: x.k === 'releve' ? relSt(x).t : '' }; KINDS.forEach(function (k) { KL[k[0]] = k[1]; }); if (x.k === 'releve') return '<button type="button" class="item" data-id="' + esc(x.id) + '"><div class="grow"><b>' + esc(x.name || '') + (x.first ? '' : ' · ' + a.fmt(x.amount) + ' FCFA') + '</b><div class="small">' + (x.first ? 'Relevé : ' + esc(String(x.cur)) + ' ' + esc(x.unit || 'm³') : esc(String(x.conso)) + ' ' + esc(x.unit || 'm³') + ' (' + esc(String(x.prev)) + ' → ' + esc(String(x.cur)) + ')') + '</div><div class="small muted">' + fr(x.d) + ' · ' + KL.releve + (x.sent ? ' · reçu envoyé' : '') + (x.wa ? ' · par WhatsApp' : '') + '</div></div></button>'; var sub =[esc(KL[x.k] || ''), x.amount ? (x.k === 'in' ? '+ ' : '− ') + a.fmt(x.amount) + ' F' + (x.mode ? ' · ' + esc(x.mode) : '') : ''].filter(Boolean).join(' · ');
         return '<button type="button" class="item" data-id="' + esc(x.id) + '"><div class="grow"><b>' + esc(x.title || x.what || '(sans titre)') + '</b>' +
@@ -128,6 +128,29 @@
           el.querySelector('#gGo').onclick = function () { var d = { owner: PRIVE_OWNER, t: 'eau', k: 'reglage', nom: el.querySelector('#gN').value.trim(), prix: +String(el.querySelector('#gP').value).replace(',', '.') || 0, unit: el.querySelector('#gU').value, delai: Math.round(+el.querySelector('#gD').value || 0), fixe: Math.round(+el.querySelector('#gF').value || 0), tel: el.querySelector('#gC').value.trim(), at: Date.now() };
             if (!(d.prix > 0)) return a.toast('Écrivez le tarif'); (R.id ? col().doc(R.id).set(d) : col().add(d)).then(function () { close(); a.toast('Règles enregistrées'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
         });
+    }
+    /* Messages des clients de l'eau sur le 76 260 07 92 (demande du propriétaire, 12/12/2026 : « personne, je réponds moi-même », « seulement dans Mon espace privé ») :
+       le relais les garde à part (`eau-log/`, jamais dans Messages ni chez l'assistant) ; ici Cheikh les lit et répond (dans les 24 heures après le message du client, règle de WhatsApp). */
+    function msgSheet() {
+      var nm = function (n) { var r = robs().filter(function (x) { return [x.phone, x.phone2].some(function (p) { return p && nz(p) === n; }); })[0]; return r ? (nz(r.phone2) === n && r.name2 ? r.name2 + ' (' + r.name + ')' : r.name) : ''; };
+      var hm = function (t) { return t ? new Date(t * 1000).toLocaleString('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''; };
+      a.sheet('<h2>Messages des clients</h2><div class="small muted">🔒 Numéro de l\'eau 76 260 07 92. Vous seul les voyez.</div><div class="list" id="emL" style="margin-top:8px"><div class="empty">Chargement…</div></div>', function (el) {
+        var EV = [], cur = '';
+        var load = function () { return window.SU_CLIENTS.waCall('/wa/eau/log').then(function (r) { EV = (r && r.ev) || []; paint(); }).catch(function () { el.querySelector('#emL').innerHTML = '<div class="empty">Impossible de lire les messages. Réessayez.</div>'; }); };
+        var paint = function () { var box = el.querySelector('#emL'), G = {};
+          EV.forEach(function (e) { var n = e.k === 'out' ? e.to : e.from; if (!n) return; (G[n] = G[n] || { n: n, L: [], name: '' }).L.push(e); if (e.name) G[n].name = e.name; });
+          if (!cur) { var C = Object.keys(G).map(function (n) { return G[n]; }).sort(function (x, y) { return (y.L[y.L.length - 1].t || 0) - (x.L[x.L.length - 1].t || 0); });
+            box.innerHTML = C.length ? C.map(function (c) { var l = c.L[c.L.length - 1]; return '<button type="button" class="item" data-n="' + esc(c.n) + '"><div class="grow"><b>' + esc(nm(c.n) || c.name || '+' + c.n) + '</b><div class="small">' + (l.k === 'out' ? 'Vous : ' : '') + esc(String(l.text || '[' + (l.type || 'message') + ']').slice(0, 90)) + '</div><div class="small muted">+' + esc(c.n) + ' · ' + hm(l.t) + '</div></div></button>'; }).join('') : '<div class="empty">Aucun message pour l\'instant.</div>';
+            [].forEach.call(box.querySelectorAll('[data-n]'), function (b) { b.onclick = function () { cur = b.dataset.n; paint(); }; }); return; }
+          var c = G[cur] || { L: [] }, lastIn = c.L.filter(function (e) { return e.k !== 'out'; }).pop(), open = lastIn && (Date.now() / 1000 - lastIn.t) < 23.5 * 3600;
+          box.innerHTML = '<button type="button" class="btn ghost" id="emB">← Tous les clients</button><div style="margin:8px 0"><b>' + esc(nm(cur) || c.name || '+' + cur) + '</b> <span class="small muted">+' + esc(cur) + '</span></div>' +
+            c.L.map(function (e) { var me = e.k === 'out'; return '<div style="margin:4px 0;display:flex;justify-content:' + (me ? 'flex-end' : 'flex-start') + '"><div style="max-width:85%;padding:6px 10px;border-radius:10px;background:' + (me ? 'var(--vert-pale, #e8f5e9)' : '#f2f2f2') + '"><div style="white-space:pre-wrap">' + esc(e.text || '[' + (e.type || 'message') + ']') + '</div><div class="small muted">' + hm(e.t) + (e.fail ? ' · ⚠ non envoyé : ' + esc(e.fail) : '') + '</div></div></div>'; }).join('') +
+            (open ? '<textarea class="input" id="emT" rows="3" placeholder="Votre réponse…" style="margin-top:8px"></textarea><button class="btn full" id="emS" style="margin-top:6px">Envoyer</button>' : '<div class="note" style="margin-top:8px">WhatsApp ne permet de répondre que dans les 24 heures après le dernier message du client. Appelez-le, ou attendez qu\'il écrive de nouveau.</div>');
+          el.querySelector('#emB').onclick = function () { cur = ''; paint(); };
+          var s = el.querySelector('#emS'); if (s) s.onclick = function () { var t = el.querySelector('#emT').value.trim(); if (!t) return; s.disabled = true;
+            window.SU_CLIENTS.waCall('/wa/eau/reply', { to: cur, text: t }).then(function () { a.toast('Envoyé'); return load(); }).catch(function (e) { s.disabled = false; a.toast('Non envoyé : ' + ((e && e.error) || 'refusé')); }); }; };
+        load();
+      });
     }
     function robList() {
       var T = { f: 0, p: 0 }; robs().forEach(function (r) { var c = acct(r); T.f += c.f; T.p += c.p; });
@@ -267,9 +290,13 @@
     var nz = function (v) { return String(v || '').replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1'); };
     var dests = function (x) { var r = robOf(x.rid) || x, T = [[nz(r.phone), r.name || x.name], [nz(r.phone2), r.name2 || r.name || x.name]].filter(function (t) { return /^\d{10,15}$/.test(t[0]); });
       if (T.length > 1 && T[0][0] === T[1][0]) T.pop(); return T.length ? T : [[ME_WA, 'Cheikh', true]]; };
-    var waSend = function (to, nm, title, file, blob) { var W = ((window.SU_OPTS || {}).wa || {}), R = reg(); if (!W.phoneId) return Promise.reject({ error: 'WhatsApp' });
-      var q = 'phoneId=' + encodeURIComponent(W.phoneId) + '&to=' + to + '&kind=doc&priv=1&name=' + encodeURIComponent(nm || '') + '&title=' + encodeURIComponent(title) + '&contact=' + encodeURIComponent(R.tel || '') + '&file=' + encodeURIComponent(file);
-      return window.SU_CLIENTS.waRaw('/wa/notify?' + q, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: blob }).then(function (r) { if (!r.ok) throw { error: 'refusé' }; return r; }); };
+    /* Numéro WhatsApp de l'eau (demande du propriétaire, 12/12/2026 : « relier le 76 260 07 92 avec les robinets ») : les reçus partent de `wa.eauPhoneId`
+       (réglages) ; s'il n'est pas encore prêt ou si Meta refuse, ils partent du numéro de l'entreprise comme avant. */
+    var waSend = function (to, nm, title, file, blob) { var W = ((window.SU_OPTS || {}).wa || {}), R = reg(); if (!W.phoneId && !W.eauPhoneId) return Promise.reject({ error: 'WhatsApp' });
+      var one = function (pid) { var q = 'phoneId=' + encodeURIComponent(pid) + '&to=' + to + '&kind=doc&priv=1&name=' + encodeURIComponent(nm || '') + '&title=' + encodeURIComponent(title) + '&contact=' + encodeURIComponent(R.tel || '') + '&file=' + encodeURIComponent(file);
+        return window.SU_CLIENTS.waRaw('/wa/notify?' + q, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: blob }).then(function (r) { if (!r.ok) throw { error: 'refusé' }; return r; }); };
+      if (!W.eauPhoneId || W.eauPhoneId === W.phoneId) return one(W.phoneId);
+      return one(W.eauPhoneId).catch(function (e) { if (!W.phoneId) throw e; return one(W.phoneId); }); };
     /* Envoie le reçu à tous les numéros ; rend la liste des noms qui l'ont reçu. */
     function sendBill(x) {
       return billPdf(x).then(function (blob) { var got = [];
