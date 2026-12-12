@@ -4700,7 +4700,11 @@ async function agroCmd(env, C, who, phoneId, txt) {
   if (cm) { cname = cm[1].split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' '); t = t.slice(0, cm.index); }
   /* Client déjà dans le logiciel (même nom, un seul) : sa fiche et son numéro sont repris (« client Asmaou Dieme », 12/12/2026). */
   let ctel = tel;
-  if (cname && !tel) { try { const f = bossFind(await bossClients(env), cname); if (f.l.length === 1 && f.l[0].tel) { ctel = f.l[0].tel; cname = f.l[0].name || cname; } } catch (e) {} }
+  if (cname && !tel) { try { const CL = await bossClients(env), f = bossFind(CL, cname); if (f.l.length === 1 && f.l[0].tel) { ctel = f.l[0].tel; cname = f.l[0].name || cname; }
+    else if (!f.l.length) { /* nom écrit un peu autrement (« Asmaou » / « Asmaau », 12/12/2026) : chaque mot de la fiche à une lettre près, un seul client */
+      const W = s => eauNorm(s).split(' ').filter(w => w.length >= 3), lv = (a, b) => { if (Math.abs(a.length - b.length) > 1) return 9; const d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; };
+      const mw = W(cname), H = CL.filter(c => c.tel && W(c.name).length && W(c.name).every(w => mw.some(x => lv(w, x) <= (w.length >= 5 ? 1 : 0))));
+      if (H.length === 1) { ctel = H[0].tel; cname = H[0].name || cname; } } } catch (e) {} }
   if (moyen === 'credit' && !(ctel && cname)) return { said: 'Pour une vente à crédit, il faut le nom et le numéro du client, par exemple : « vente papaye 27 kg crédit à Moussa Diop 77 123 45 67 ».' };
   const lignes = [], bad = []; let remise = 0;
   /* Un produit et son chiffre sur deux lignes (« Vente de papaya ⏎ 400f », 12/12/2026) : réunis en une seule ligne. */
