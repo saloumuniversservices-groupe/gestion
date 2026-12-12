@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '775'; window.SU_V = APP_V;
+  var APP_V = '776'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -608,6 +608,7 @@
   /* Les rayons (familles des pièces), un par ligne dans le menu « Rayons ». */
   function setFams(list) { var m = {}; (list || []).forEach(function (p) { if (p.family && !p.hasVariants) m[p.family] = 1; }); var f = Object.keys(m).sort(function (x, y) { return x.localeCompare(y, 'fr'); }); if (JSON.stringify(f) === JSON.stringify(window.SU_FAMS || [])) return; window.SU_FAMS = f; refreshMenu(); }
   var menuPick = null;
+  window.SU_MENU_REFRESH = function () { refreshMenu(); };
   function menuHTML() {
     var path = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0], all = [], best = null;
     var M = menus(); M.forEach(function (x) { (x.items || [x]).forEach(function (y) { if (!y.go) all.push(y); }); });

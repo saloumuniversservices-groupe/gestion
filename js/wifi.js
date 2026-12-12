@@ -12,15 +12,16 @@
   /* La page peut s'ouvrir avant que clients.js soit prêt (adresse #/wifi ouverte directement) : on attend waCall, au plus 10 s. */
   var call = function (p, b) { var n = 0; return new Promise(function (ok, ko) { (function w() { if (window.SU_CLIENTS && window.SU_CLIENTS.waCall) return window.SU_CLIENTS.waCall(p, b).then(ok, ko); if (++n > 100) return ko({ error: 'Le logiciel n\'est pas encore prêt, réessayez' }); setTimeout(w, 100); })(); }); };
   var SSID = 'Ngayen daour souniou fierté', LOGIN = '172.16.0.1';
-  /* Le menu montre « Tickets Wi-Fi » à ceux qui ont le droit : vérifié une fois toutes les 12 heures (su_wf_ok). */
+  /* Le menu montre « Tickets Wi-Fi » à ceux qui ont le droit : « oui » gardé 12 heures, « non » revérifié toutes les 2 minutes (su_wf_ok).
+     Un vendeur ajouté dans « Vendeurs » voit la page arriver dans son menu tout seul, sans se reconnecter (demande du propriétaire, 12/12/2026). */
   var KEY = function () { var S = (A() || {}).S || {}; return 'su_wf_ok_' + String(S.email || ''); };
   function can() { try { var o = JSON.parse(localStorage.getItem(KEY()) || 'null'); return !!(o && o.ok); } catch (e) { return false; } }
   function check() {
-    try { var o = JSON.parse(localStorage.getItem(KEY()) || 'null'); if (o && Date.now() - o.at < 432e5) return; } catch (e) {}
+    try { var o = JSON.parse(localStorage.getItem(KEY()) || 'null'); if (o && Date.now() - o.at < (o.ok ? 432e5 : 12e4)) return; } catch (e) {}
     if (!window.firebase || !firebase.auth().currentUser || !window.SU_CLIENTS) return;
-    call('/wf/info').then(function (j) { var was = can(); try { localStorage.setItem(KEY(), JSON.stringify({ ok: !!(j && j.ok), at: Date.now() })); } catch (e) {} }).catch(function () {});
+    call('/wf/info').then(function (j) { var was = can(); try { localStorage.setItem(KEY(), JSON.stringify({ ok: !!(j && j.ok), at: Date.now() })); } catch (e) {} if (was !== can() && window.SU_MENU_REFRESH) SU_MENU_REFRESH(); }).catch(function () {});
   }
-  setTimeout(check, 6000);
+  setTimeout(check, 6000); setInterval(check, 12e4);
   window.SU_WIFI = { can: can, check: check };
 
   function ago(t) { if (!t) return 'jamais'; var m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'à l\'instant' : m < 60 ? 'il y a ' + m + ' min' : m < 1440 ? 'il y a ' + Math.round(m / 60) + ' h' : 'il y a ' + Math.round(m / 1440) + ' j'; }
