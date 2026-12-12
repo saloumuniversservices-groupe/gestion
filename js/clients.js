@@ -259,8 +259,8 @@
   /* Prénom écrit proprement : première lettre en majuscule, le reste en minuscules (« ASMAOU » ou « asmaou » → « Asmaou », « mame diarra » → « Mame Diarra ») ;
      demande du propriétaire, 12/12/2026 : « prénom après nom, qu'il respecte aussi majuscules et minuscules ». */
   function prenom(x) { return String(x || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s'’-])(\S)/g, function (m, a, b) { return a + b.toUpperCase(); }); }
-  /* Nom de la personne : le Prénom puis le NOM en majuscules (toujours dans cet ordre, « Asmaou DIEME », demande du propriétaire du 12/12/2026 : « ça doit être prénom nom ») quand la fiche les a ; sinon comme avant. */
-  function personOf(c) { if (c && c.lastName && !c.company) return [prenom(c.firstName), String(c.lastName).trim().toUpperCase()].filter(Boolean).join(' '); return (c && (c.person || parseName(c.name).person)) || (c && c.name) || ''; }
+  /* Nom de la personne : le Prénom puis le Nom, chacun avec la 1re lettre en majuscule (« Asmaou Dieme », demande du propriétaire du 12/12/2026 : « Dieme, pas DIEME ») ; avant : le NOM en majuscules (toujours dans cet ordre, « Asmaou DIEME », demande du propriétaire du 12/12/2026 : « ça doit être prénom nom ») quand la fiche les a ; sinon comme avant. */
+  function personOf(c) { if (c && c.lastName && !c.company) return [prenom(c.firstName), prenom(c.lastName)].filter(Boolean).join(' '); return (c && (c.person || parseName(c.name).person)) || (c && c.name) || ''; }
   /* La voiture écrite dans le nom d'une fiche. Quand le nom a été corrigé avec « Modifier », le nom de l'ancien logiciel
      est gardé dans oldName : la voiture reste affichée et rien n'est perdu. */
   function carOfDoc(c) { return parseName(c && c.name).car || (c && c.oldName ? parseName(c.oldName).car : null); }
@@ -681,7 +681,7 @@
       (!isNew && !c.cat ? '<div class="small muted" style="margin-top:4px">Devinée d\'après le nom : touchez la bonne catégorie si ce n\'est pas celle-là.</div>' : '') + '</div>' +
       /* Catégorie en premier (demande de Mandiaye, 09/12/2026 : « la partie entreprise doit être en haut ; à la place de nom, c'est raison sociale ») ; ce qu'on note en plus selon la catégorie. */
       '<div class="grid2f"><label class="field" data-nopro="entreprise"' + (kc === 'entreprise' ? ' hidden' : '') + '><span>Prénom</span><input class="input" id="kF" maxlength="40" autocapitalize="words" value="' + esc(c.firstName || '') + '"></label>' +
-      '<label class="field"><span id="kNl">' + (kc === 'entreprise' ? 'Raison sociale *' : 'Nom *') + '</span><input class="input" id="kN" maxlength="100" style="text-transform:uppercase" value="' + esc((kc === 'entreprise' ? c.company || c.name : c.lastName || (c.firstName ? '' : c.name)) || '') + '"></label></div>' +
+      '<label class="field"><span id="kNl">' + (kc === 'entreprise' ? 'Raison sociale *' : 'Nom *') + '</span><input class="input" id="kN" maxlength="100"' + (kc === 'entreprise' ? ' style="text-transform:uppercase"' : ' autocapitalize="words"') + ' value="' + esc((kc === 'entreprise' ? c.company || c.name : c.lastName || (c.firstName ? '' : c.name)) || '') + '"></label></div>' +
       '<div data-pro="entreprise"' + (kc === 'entreprise' ? '' : ' hidden') + '>' +
       '<div class="grid2f"><label class="field"><span>NINEA</span><input class="input" id="kNi" maxlength="30" value="' + esc(c.ninea || '') + '"></label>' +
       '<label class="field"><span>RCCM</span><input class="input" id="kRc" maxlength="40" placeholder="SN.DKR.…" value="' + esc(c.rccm || '') + '"></label></div>' +
@@ -701,9 +701,9 @@
       function (el, close) {
         if (focusTel) setTimeout(function () { var i = el.querySelector('#kP'); if (i) { try { i.focus(); } catch (e) {} } }, 250);
         var warn = function (t) { var w = el.querySelector('#kW'); w.hidden = false; w.textContent = t; };
-        el.querySelector('#kC').onclick = function (e) { var b = e.target.closest('[data-c]'); if (!b) return; kc = b.dataset.c; kTouch = true; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); el.querySelectorAll('[data-pro]').forEach(function (x) { x.hidden = x.dataset.pro !== kc; }); el.querySelectorAll('[data-nopro]').forEach(function (x) { x.hidden = x.dataset.nopro === kc; }); el.querySelector('#kNl').textContent = kc === 'entreprise' ? 'Raison sociale *' : 'Nom *'; };
+        el.querySelector('#kC').onclick = function (e) { var b = e.target.closest('[data-c]'); if (!b) return; kc = b.dataset.c; kTouch = true; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); el.querySelectorAll('[data-pro]').forEach(function (x) { x.hidden = x.dataset.pro !== kc; }); el.querySelectorAll('[data-nopro]').forEach(function (x) { x.hidden = x.dataset.nopro === kc; }); el.querySelector('#kNl').textContent = kc === 'entreprise' ? 'Raison sociale *' : 'Nom *'; el.querySelector('#kN').style.textTransform = kc === 'entreprise' ? 'uppercase' : ''; };
         el.querySelector('#kGo').onclick = function () {
-          var btn = this, ln = el.querySelector('#kN').value.trim().toUpperCase(), fn = kc === 'entreprise' ? '' : prenom(el.querySelector('#kF').value), n = [fn, ln].filter(Boolean).join(' '), ph = el.querySelector('#kP').value.trim(), nk = keyOf(ph), em = el.querySelector('#kE').value.trim();
+          var btn = this, ln = kc === 'entreprise' ? el.querySelector('#kN').value.trim().toUpperCase() : prenom(el.querySelector('#kN').value), fn = kc === 'entreprise' ? '' : prenom(el.querySelector('#kF').value), n = [fn, ln].filter(Boolean).join(' '), ph = el.querySelector('#kP').value.trim(), nk = keyOf(ph), em = el.querySelector('#kE').value.trim();
           if (ln.length < 2) return a.toast('Écrivez le nom');
           if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return a.toast('E-mail incorrect (ou laissez vide)');
           var CL = LC.cl || {}, col = a.db.collection('clients'), now = Date.now();
@@ -927,5 +927,6 @@
         var dl = el.querySelector('#exDel'); if (dl) dl.onclick = function () { dl.disabled = true; save({ relanceUntil: 0, relanceEvery: 0, relanceNote: '' }, 'exception de relance enlevée'); };
       });
   }
+  window.SU_NOM = prenom;
   window.SU_CLIENTS = { prenom: prenom, ready: ready, remPrice: remPrice, remToast: remToast, catOf: catOf, catTxt: catTxt, proLines: proLines, remiseOf: remiseOf, vehOff: vehOff, offTxt: offTxt, relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
 })();

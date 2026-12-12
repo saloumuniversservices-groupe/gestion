@@ -281,7 +281,7 @@
       (isNew && !(r.clientName || r.lastName) ? '<div id="nCS"><label class="search">' + a.I.search + '<input id="nCq" type="search" autocomplete="off" placeholder="Chercher le client : nom ou téléphone"></label><div class="card list nc-res" id="nCr"><div class="empty">Écrivez le nom ou le numéro du client.</div></div></div>' : '') +
       '<div class="note nc-sel" id="nCsel" hidden></div>' +
       '<div id="nCF"' + (isNew && !(r.clientName || r.lastName) ? ' hidden' : '') + '>' +
-      '<div class="grid2f">' + f('nC2', 'Prénom', r.firstName, ' maxlength="40" autocapitalize="words"') + f('nC', 'Nom *', r.lastName || r.clientName, ' maxlength="60" style="text-transform:uppercase"') + '</div>' +
+      '<div class="grid2f">' + f('nC2', 'Prénom', r.firstName, ' maxlength="40" autocapitalize="words"') + f('nC', 'Nom *', r.lastName || r.clientName, ' maxlength="60" autocapitalize="words"') + '</div>' +
       '<div class="grid2f">' + f('nT', 'Téléphone *', r.phone, ' type="tel" maxlength="25"') + f('nE', 'E-mail', r.email, ' type="email" maxlength="80"') + '</div>' + f('nA', 'Adresse', r.address, ' maxlength="120"') + '</div>' +
       '</div><div class="wz-step" data-s="2">' + (WZ ? '<p class="wz-q">Quelle voiture ?<small>Choisissez-la, ou écrivez sa plaque.</small></p>' : '<div class="at-sec">Véhicule</div>') + '<div id="nCv"></div><div id="nVsum" hidden></div><div id="nVblk">' +
       '<div class="row" style="gap:8px;align-items:center;margin:4px 0 8px"><button type="button" class="btn ghost sm" id="nCG">Photo de la carte grise</button><span class="small muted" id="nCGi">Remplit la plaque, le VIN, la marque, le modèle… tout seul.</span></div>' +
@@ -374,7 +374,7 @@
         var newClient = function (txt) {
           picked = true; var cs = $('nCS'); if (cs) cs.hidden = true; $('nCF').hidden = false; $('nCsel').hidden = false;
           $('nCsel').innerHTML = '<b>Nouveau client</b> : remplissez son nom et son téléphone. <button type="button" class="btn sm ghost" id="nCch">Chercher un client</button>';
-          var d = String(txt || '').replace(/\D/g, ''); if (d.length >= 7) $('nT').value = txt; else if (txt) $('nC').value = String(txt).toUpperCase();
+          var d = String(txt || '').replace(/\D/g, ''); if (d.length >= 7) $('nT').value = txt; else if (txt) $('nC').value = (window.SU_NOM || String)(txt);
           $('nCch').onclick = function () { picked = false; $('nCsel').hidden = true; $('nCF').hidden = true; if (cs) { cs.hidden = false; $('nCq').focus(); } };
           (d.length >= 7 ? $('nC') : $('nT')).focus();
         };
@@ -445,7 +445,7 @@
           /* La dernière visite de cette voiture : ses dégâts déjà notés (à reprendre d'un toucher) et son kilométrage (le compteur ne recule pas). */
           var PV = { pk: '', r: null };
           var kmWarn = function (km) { var p = PV.r; return p && p.km && km && +km < +p.km ? 'Attention : moins que la dernière visite (' + a.fmt(p.km) + ' km le ' + fr(p.dateIn || '') + ').' : ''; };
-          var eo = function (n0) { return { which: 'reception', n0: n0, client: [(window.SU_CLIENTS && window.SU_CLIENTS.prenom ? window.SU_CLIENTS.prenom(v('nC2')) : v('nC2')), v('nC').toUpperCase()].filter(Boolean).join(' '), kmWarn: kmWarn, onKm: function (x) { var k = $('nK'); if (k) k.value = x; }, onAt: function (x) { var dd = $('nD'); if (dd && x) dd.value = x.slice(0, 10); } }; };
+          var eo = function (n0) { return { which: 'reception', n0: n0, client: [(window.SU_CLIENTS && window.SU_CLIENTS.prenom ? window.SU_CLIENTS.prenom(v('nC2')) : v('nC2')), (window.SU_NOM || String)(v('nC'))].filter(Boolean).join(' '), kmWarn: kmWarn, onKm: function (x) { var k = $('nK'); if (k) k.value = x; }, onAt: function (x) { var dd = $('nD'); if (dd && x) dd.value = x.slice(0, 10); } }; };
           var prevVisit = function () {
             var pk = plateN(v('nP')), box = $('wzPrev'); if (!box) return;
             var show = function () {
@@ -528,7 +528,7 @@
           var card = function (t, k, rows) { return '<div class="card list wz-sum"><div class="card-h">' + t + '<button type="button" class="wz-ch" data-go="' + k + '">Changer</button></div>' + rows.map(function (x) { return '<div class="item"><span class="grow">' + esc(x[0]) + '</span><b>' + esc(x[1] || '') + '</b></div>'; }).join('') + '</div>'; };
           var summary = function () {
             var co = el.querySelector('#nCo .on');
-            $('wzSum').innerHTML = card('Client', 1, [[[(window.SU_CLIENTS && window.SU_CLIENTS.prenom ? window.SU_CLIENTS.prenom(v('nC2')) : v('nC2')), v('nC').toUpperCase()].filter(Boolean).join(' '), v('nT')]]) +
+            $('wzSum').innerHTML = card('Client', 1, [[[(window.SU_CLIENTS && window.SU_CLIENTS.prenom ? window.SU_CLIENTS.prenom(v('nC2')) : v('nC2')), (window.SU_NOM || String)(v('nC'))].filter(Boolean).join(' '), v('nT')]]) +
               card('Véhicule', 2, [[[v('nP').toUpperCase(), v('nB'), v('nM')].filter(Boolean).join(' '), v('nK') ? a.fmt(+v('nK')) + ' km' : '']]) +
               card('Ce que dit le client', 3, [[v('nI') || 'Rien d\'écrit', '']].concat(EF.motif.since ? [['Depuis', EF.motif.since]] : []).concat(EF.motif.when.length ? [['Quand ça arrive', EF.motif.when.join(', ')]] : []).concat(EF.motif.wait ? [['Le client', EF.motif.wait === 'attend' ? 'Attend sur place' : 'Laisse la voiture']] : [])) +
               card('État du véhicule', 4, [['Arrivée le', EF.atLocal ? dtx(new Date(EF.atLocal).getTime()) : '—'], ['Kilométrage', EF.km ? a.fmt(+EF.km) + ' km' : 'Non relevé'], ['Carburant', EF.fuel >= 0 ? FUEL5[EF.fuel] : 'Non relevé'], ['Housses posées', EF.covers ? 'Oui' : 'Non']].concat(EF.dmg.length ? EF.dmg.map(function (x, i) { return [(i + 1) + '. ' + (ZN[x.z] || x.z), dmgTxt(x)]; }) : [['Carrosserie', 'Aucun dégât noté']])) +
@@ -542,7 +542,7 @@
             el.querySelectorAll('.wz-step').forEach(function (x) { x.hidden = +x.dataset.s !== cur; });
             if (cur > maxR) maxR = cur;
             el.querySelectorAll('.wz-st > div').forEach(function (d, i) { d.className = i + 1 === cur ? 'on' : i + 1 <= maxR ? 'ok' : ''; });
-            var who = [[(window.SU_CLIENTS && window.SU_CLIENTS.prenom ? window.SU_CLIENTS.prenom(v('nC2')) : v('nC2')), v('nC').toUpperCase()].filter(Boolean).join(' '), v('nP').toUpperCase(), [v('nB'), v('nM')].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+            var who = [[(window.SU_CLIENTS && window.SU_CLIENTS.prenom ? window.SU_CLIENTS.prenom(v('nC2')) : v('nC2')), (window.SU_NOM || String)(v('nC'))].filter(Boolean).join(' '), v('nP').toUpperCase(), [v('nB'), v('nM')].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
             $('wzSub').textContent = 'Étape ' + cur + ' sur ' + WN + ' · ' + WZT[cur - 1] + (cur > 1 && who ? ' — ' + who : '');
             $('wzB').textContent = cur === 1 ? '✕ Fermer' : '← Retour';
             $('wzN').textContent = cur === WN ? '✓ Enregistrer' : (cur === 3 && what === 'rdv' ? 'Choisir la date →' : toEnd() ? '✓ Retour à la fin' : 'Suivant →');
@@ -587,7 +587,7 @@
             var e = check(); if (e) return a.toast(e);
             if (cur === WN) { var g = $('nGo'); if (g) g.click(); return; }
             if (cur === 3 && what === 'rdv') {
-              var pref = { clientName: [(window.SU_CLIENTS && window.SU_CLIENTS.prenom ? window.SU_CLIENTS.prenom(v('nC2')) : v('nC2')), v('nC').toUpperCase()].filter(Boolean).join(' '), lastName: v('nC').toUpperCase(), firstName: v('nC2'), phone: v('nT'), email: v('nE'), address: v('nA'), plate: v('nP').toUpperCase(), brand: v('nB'), model: v('nM'), vin: v('nV'), fuel: ($('nF') || {}).value || '', fromAccueil: true };
+              var pref = { clientName: [(window.SU_CLIENTS && window.SU_CLIENTS.prenom ? window.SU_CLIENTS.prenom(v('nC2')) : v('nC2')), (window.SU_NOM || String)(v('nC'))].filter(Boolean).join(' '), lastName: (window.SU_NOM || String)(v('nC')), firstName: v('nC2'), phone: v('nT'), email: v('nE'), address: v('nA'), plate: v('nP').toUpperCase(), brand: v('nB'), model: v('nM'), vin: v('nV'), fuel: ($('nF') || {}).value || '', fromAccueil: true };
               WZS.off = true; if (KEPT) dropDraft(); stop(); close(); rdvSheet(null, today(), false, pref); return;
             }
             var from = cur, o = O ? O.open(function () { var i = ovs.indexOf(o); if (i >= 0) ovs.splice(i, 1); go(from); }) : null; if (o) ovs.push(o);
@@ -610,7 +610,7 @@
           if (!resume()) paint();
         })();
         $('nGo').onclick = function () {
-          var plate = $('nP').value.trim().toUpperCase(), pk = plateN(plate), ln = $('nC').value.trim().toUpperCase(), fn = $('nC2').value.trim(), cn = [ln, fn].filter(Boolean).join(' '), ph = $('nT').value.trim(), btn = this;
+          var plate = $('nP').value.trim().toUpperCase(), pk = plateN(plate), ln = (window.SU_NOM || String)($('nC').value), fn = (window.SU_NOM || String)($('nC2').value), cn = [fn, ln].filter(Boolean).join(' '), ph = $('nT').value.trim(), btn = this;
           var vin = a.vinClean ? a.vinClean($('nV').value) : $('nV').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), em = $('nE').value.trim();
           /* Obligatoire : le nom, le téléphone et le véhicule. Le reste peut rester vide. */
           if (cn.length < 2) return a.toast('Écrivez le nom du client');
