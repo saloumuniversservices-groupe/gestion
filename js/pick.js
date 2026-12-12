@@ -39,7 +39,7 @@
     root.innerHTML = '<div class="pk">' +
       '<div class="pk-s"><label class="search">' + a.I.search + '<input class="pk-q" type="search" autocomplete="off" placeholder="Chercher le client : nom, téléphone ou matricule"></label>' + (a.sortBar ? a.sortBar('clients') : '') + '<div class="card list pk-r"><div class="empty">Chargement…</div></div></div>' +
       '<div class="note pk-sel" hidden></div>' +
-      '<div class="pk-cf" hidden><div class="grid2f">' + inp('lastName', 'Nom *', ' maxlength="60" style="text-transform:uppercase"') + inp('firstName', 'Prénom', ' maxlength="40"') + '</div>' +
+      '<div class="pk-cf" hidden><div class="grid2f">' + inp('lastName', 'Nom *', ' maxlength="60" style="text-transform:uppercase"') + inp('firstName', 'Prénom', ' maxlength="40" autocapitalize="words"') + '</div>' +
       '<div class="grid2f">' + inp('phone', opts.phone ? 'Téléphone *' : 'Téléphone', ' type="tel" inputmode="tel" maxlength="25" placeholder="77 000 00 00"') + inp('email', 'E-mail', ' type="email" maxlength="80"') + '</div>' + inp('address', 'Adresse', ' maxlength="120"') + '</div>' +
       (vmode === 'none' ? '' : '<div class="pk-v" hidden><div class="field pk-vlw"><span>Véhicule' + (vmode === 'required' ? ' *' : ' (facultatif)') + '</span><div class="card list vh-list pk-vl"></div></div><div class="pk-vsum" hidden></div>' +
         '<div class="pk-vf" hidden><div class="row" style="gap:8px;align-items:center;margin:4px 0 8px"><button type="button" class="btn ghost sm pk-cg">Photo de la carte grise</button><span class="small muted pk-cgi">Remplit tout seul.</span></div><div class="grid2f">' + inp('plate', 'Matricule' + (vmode === 'required' ? ' *' : ''), ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + inp('brand', 'Marque', ' maxlength="30" placeholder="BMW"') + '</div>' +
@@ -157,7 +157,7 @@
     }
     function get() {
       var v = function (k) { var e = F(k); return e ? e.value.trim() : ''; };
-      var ln = v('lastName').toUpperCase(), fn = v('firstName'), name = st.client && !st.isNew ? nameOf(st.client) : [ln, fn].filter(Boolean).join(' ');
+      var ln = v('lastName').toUpperCase(), fn = window.SU_CLIENTS && window.SU_CLIENTS.prenom ? window.SU_CLIENTS.prenom(v('firstName')) : v('firstName'), name = st.client && !st.isNew && !st.client.lastName ? nameOf(st.client) : [ln, fn].filter(Boolean).join(' '); /* NOM puis Prénom, aussi quand on complète une fiche */
       var picked = !!st.client || st.isNew, veh = null;
       if ($('.pk-vf') && (st.veh || !$('.pk-vf').hidden) && v('plate')) veh = { plate: v('plate').toUpperCase(), brand: v('brand'), model: v('model'), vin: v('vin').toUpperCase().replace(/[^A-Z0-9]/g, ''), fuel: v('fuel'), isNew: st.vehNew };
       var dn = v('drName'), dp = v('drPhone'), driver = dn || dp ? { name: dn.toUpperCase().slice(0, 60), phone: dp.slice(0, 25) } : null;
