@@ -213,7 +213,7 @@ async function waHook(req, env, url, ctx) {
     (v.statuses || []).forEach(x => ev.push({ k: 'status', id: x.id, to: x.recipient_id, status: x.status, t: +x.timestamp || 0, err: (x.errors || []).map(y => ({ code: y.code, title: y.title, msg: y.message, det: y.error_data && y.error_data.details })) }));
     (v.messages || []).forEach(m => {
       /* Numéro de l'eau (76 260 07 92) : jamais dans Messages ni chez l'assistant (demande du propriétaire, 12/12/2026 : « personne, je réponds moi-même », « seulement dans Mon espace privé »). */
-      if (eauIn) { evEau.push({ k: 'msg', id: m.id, from: String(m.from || ''), t: +m.timestamp || 0, type: m.type, text: String(msgText(m) || '').slice(0, 2000), name: (((v.contacts || [])[0] || {}).profile || {}).name || '' }); return; }
+      if (eauIn) { evEau.push({ k: 'msg', id: m.id, from: String(m.from || ''), t: +m.timestamp || 0, type: m.type, text: String(msgText(m) || '').slice(0, 2000), name: (((v.contacts || [])[0] || {}).profile || {}).name || '', ctx: (m.context && m.context.id) || undefined }); return; }
       const md = m.audio || m.image || m.document || null, mid = md && /^[A-Za-z0-9_-]{4,80}$/.test(String(md.id || '')) ? String(md.id) : '';
       ev.push({ k: 'msg', id: m.id, from: m.from, t: +m.timestamp || 0, type: m.type, text: msgText(m), media: mid || undefined, name: (((v.contacts || [])[0] || {}).profile || {}).name || '' });
       if (mid && ctx) ctx.waitUntil(saveMedia(env, key, mid));
@@ -221,7 +221,10 @@ async function waHook(req, env, url, ctx) {
     });
     if (!v.statuses && !v.messages) ev.push({ k: String(c.field || 'autre'), v: JSON.stringify(v).slice(0, 600) });
   }));
-  if (evEau.length) { await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: evEau }), { httpMetadata: { contentType: 'application/json' } }); if (ctx) ctx.waitUntil(eauTell(env, evEau).catch(() => {})); }
+  /* Les messages de Cheikh lui-même (pont avec son WhatsApp personnel) ne sont pas une discussion de client : seulement le pont les lit. */
+  if (evEau.length) { const keep = evEau.filter(e => e.from !== EAU_BY);
+    if (keep.length) await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: keep }), { httpMetadata: { contentType: 'application/json' } });
+    if (ctx) ctx.waitUntil(Promise.all([keep.length ? eauTell(env, keep) : null, eauBridge(env, evEau)]).catch(() => {})); }
   if (ev.length) await env.MEDIA.put('wa-log/' + key + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev }), { httpMetadata: { contentType: 'application/json' } });
   return new Response('ok');
 }
@@ -1027,8 +1030,19 @@ async function waRoutes(req, env, url, origin) {
     return R && R.lisible && R.reference ? out({ ok: true, r: R }, 200, origin) : out({ ok: false, r: R || null }, 200, origin);
   }
   /* Messages des clients de l'eau sur le 76 260 07 92 : lus et répondus seulement par Cheikh, dans Mon espace privé (12/12/2026). */
-  if (url.pathname === '/wa/eau/log' || url.pathname === '/wa/eau/reply' || url.pathname === '/wa/eau/register') {
+  if (url.pathname === '/wa/eau/log' || url.pathname === '/wa/eau/reply' || url.pathname === '/wa/eau/register' || url.pathname === '/wa/eau/pont') {
     if (String(who.email || '').toLowerCase() !== EAU_OWNER) return out({ error: 'refusé' }, 403, origin);
+    /* Pont avec son WhatsApp personnel : GET = état ; POST { tpl: 1 } = demander à Meta le message modèle `message_eau`. */
+    if (url.pathname === '/wa/eau/pont') {
+      const s = await eauPontGet(env), wid = String(env.WA_WABA_ID || '29092714053755614').replace(/\D/g, '');
+      const g = async (p, m, b) => { const r = await fetch('https://graph.facebook.com/v21.0/' + p, { method: m || 'GET', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }); return { ok: r.ok, data: await r.json().catch(() => ({})) }; };
+      let tpl = null;
+      if (req.method === 'POST') { const b = await req.json().catch(() => ({}));
+        if (b.tpl) { const r = await g(wid + '/message_templates', 'POST', { name: 'message_eau', language: 'fr', category: 'UTILITY', components: [{ type: 'BODY', text: EAU_TPL_TEXT, example: { body_text: [['Cheikh', '2']] } }] });
+          tpl = r.ok ? { id: r.data.id, status: r.data.status } : { error: clean((r.data.error && (r.data.error.error_user_msg || r.data.error.message)) || 'refusé', 300) }; } }
+      const t = await g(wid + '/message_templates?name=message_eau&fields=name,status,language');
+      return out({ ok: true, win: s.win || 0, pend: s.pend.length, tplAt: s.tplAt || 0, tplErr: s.tplErr || '', created: tpl, tpls: t.ok ? t.data.data || [] : { error: clean((t.data.error && t.data.error.message) || '', 200) } }, 200, origin);
+    }
     /* Activer le numéro de l'eau (12/12/2026) : seulement ce numéro, avec le code de 6 chiffres choisi par Cheikh (jamais gardé ici),
        puis `wa.eauPhoneId` des réglages, pour que les reçus partent de ce numéro. */
     if (url.pathname === '/wa/eau/register') {
@@ -4517,6 +4531,47 @@ async function eauTell(env, evs) {
   const subs = (await pushSubs(env)).filter(s => String(s.id || '').toLowerCase() === EAU_OWNER);
   for (const e of evs) { const m = { title: '💧 ' + (e.name || ('+' + e.from)), body: (e.text || '[' + (e.type || 'message') + ']').slice(0, 180), url: '/#/prive/eau', tag: 'eau-' + e.from };
     for (const s of subs) { try { await pushOne(env, s, m); } catch (x) {} } }
+}
+/* Pont avec le WhatsApp personnel de Cheikh (demande du propriétaire, 12/12/2026 : « le relier avec mon WhatsApp personnel ») :
+   chaque message d'un client au 76 260 07 92 lui est recopié sur son WhatsApp (EAU_BY), depuis le numéro de l'eau ; il fait « Répondre »
+   et sa réponse part au client depuis le numéro de l'eau (✅ sur son message). Hors des 24 heures, Meta n'accepte qu'un message modèle
+   (`message_eau`) : les copies attendent (`pend`) et partent dès qu'il répond. Suivi dans R2 `ai/eau-pont.json`. */
+const EAU_PONT = 'ai/eau-pont.json', EAU_TPL_TEXT = 'Bonjour {{1}},\nVous avez {{2}} nouveau(x) message(s) de clients des robinets d\'eau.\nRépondez à ce message pour les recevoir ici.';
+async function eauPontGet(env) { const o = await env.MEDIA.get(EAU_PONT); let s = {}; if (o) { try { s = await o.json(); } catch (e) {} } s.map = s.map || {}; s.pend = s.pend || []; return s; }
+async function eauPontPut(env, s) { const k = Object.keys(s.map); if (k.length > 400) k.slice(0, k.length - 400).forEach(x => delete s.map[x]); s.pend = s.pend.slice(-30); await env.MEDIA.put(EAU_PONT, JSON.stringify(s), { httpMetadata: { contentType: 'application/json' } }); }
+async function eauPost(env, body) { const r = await fetch('https://graph.facebook.com/v21.0/' + EAU_PID + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ messaging_product: 'whatsapp' }, body)) });
+  const d = await r.json().catch(() => ({})); return { ok: r.ok, id: (d.messages && d.messages[0] && d.messages[0].id) || '', why: r.ok ? '' : clean((d.error && (d.error.error_user_msg || d.error.message)) || 'refusé par Meta', 200) }; }
+const eauTxt = (env, to, text) => eauPost(env, { to, type: 'text', text: { body: String(text).slice(0, 4000), preview_url: false } });
+const eauTel = p => { const s = String(p || ''); return /^221\d{9}$/.test(s) ? s.slice(3).replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4') : '+' + s; };
+async function eauWho(env, from) { try { const D = await eauData(env), n = String(from).slice(-9), d9 = x => String(x || '').replace(/\D/g, '').slice(-9);
+  const r = D.robs.find(x => d9(x.phone) === n || d9(x.phone2) === n); if (r) return d9(r.phone2) === n && r.name2 ? r.name2 + ' (' + r.name + ')' : (r.name || ''); } catch (e) {} return ''; }
+async function eauFwd(env, s, p) { const r = await eauTxt(env, EAU_BY, '💧 ' + (p.who || p.name || eauTel(p.from)) + ' · ' + eauTel(p.from) + '\n' + p.text + '\n\n↩️ Faites « Répondre » sur ce message pour lui répondre.');
+  if (r.ok && r.id) { s.map[r.id] = p.from; s.last = p.from; s.lastAt = Date.now(); } return r.ok; }
+async function eauBridge(env, evs) {
+  if (!env.WA_TOKEN) return; const s = await eauPontGet(env); let ch = false;
+  const KIND = { image: 'photo', audio: 'message vocal', video: 'vidéo', document: 'document', sticker: 'autocollant', location: 'position' };
+  for (const e of evs) {
+    if (e.from === EAU_BY) { /* Cheikh écrit depuis son WhatsApp personnel */
+      s.win = Date.now(); ch = true;
+      if (s.pend.length) { const P = s.pend.splice(0); for (const p of P) await eauFwd(env, s, p); }
+      const to = e.ctx ? s.map[e.ctx] : '';
+      if (!to) { if (!e.ctx && e.text) await eauTxt(env, EAU_BY, 'Pour répondre à un client, faites « Répondre » sur son message (appui long sur le message, puis ↩️).'); continue; }
+      if (e.type !== 'text' || !e.text) { await eauTxt(env, EAU_BY, 'Pour l\'instant, seuls les messages écrits passent au client.'); continue; }
+      const r = await eauTxt(env, to, e.text);
+      await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id: r.id, to, text: e.text, t: Math.floor(Date.now() / 1000), fail: r.why || undefined, by: 'pont' }] }), { httpMetadata: { contentType: 'application/json' } });
+      if (r.ok) await eauPost(env, { to: EAU_BY, type: 'reaction', reaction: { message_id: e.id, emoji: '✅' } });
+      else await eauTxt(env, EAU_BY, '⚠️ Pas envoyé à ' + eauTel(to) + ' : ' + r.why);
+      continue;
+    }
+    const p = { from: e.from, name: e.name, who: await eauWho(env, e.from), text: e.text || ('[' + (KIND[e.type] || e.type || 'message') + ' : à voir dans le logiciel]'), t: e.t }; ch = true;
+    if (s.win && Date.now() - s.win < 23.5 * 3600e3 && await eauFwd(env, s, p)) continue;
+    s.pend.push(p);
+    if (!s.tplAt || Date.now() - s.tplAt > 3 * 3600e3) {
+      const r = await eauPost(env, { to: EAU_BY, type: 'template', template: { name: 'message_eau', language: { code: 'fr' }, components: [{ type: 'body', parameters: ['Cheikh', String(s.pend.length)].map(t => ({ type: 'text', text: t })) }] } });
+      if (r.ok) s.tplAt = Date.now(); else s.tplErr = r.why;
+    }
+  }
+  if (ch) await eauPontPut(env, s);
 }
 const eauNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 async function eauData(env) {
