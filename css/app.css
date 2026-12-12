@@ -2433,3 +2433,10 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 
 /* Clavier du téléphone : la fenêtre s'arrête au-dessus (12/12/2026). */
 .sheet-bg{bottom:var(--su-kb,0px)}
+
+/* Caisse : vente simple des fruits, légumes et poissons (12/12/2026). */
+.pos-agro .pos-fix,.pos-agro .pos-vue{display:none!important}
+.tiles .ag-tile{cursor:pointer}.ag-go{flex:0 0 auto;min-width:86px}
+.ag-big{font-size:26px;font-weight:700;text-align:center;height:56px}
+.ag-tot{text-align:center;font-size:16px;padding:4px 0}.ag-sum{font-size:22px;color:var(--vert)}
+.cart-ag .ag-q{white-space:nowrap}

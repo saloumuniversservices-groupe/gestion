@@ -143,7 +143,7 @@
         p.warranty ? '<span>🛡 Garantie ' + esc(p.warranty) + '</span>' : ''].filter(Boolean).join('');
     };
     var vue = 'l'; try { vue = localStorage.getItem('su_caisse_vue') || 'l'; } catch (e) {}
-    var tileOf = function (p) { var lst = vue !== 'c'; var _r = (function (p) {
+    var tileOf = function (p) { if (SU_IS_AGRO(p.cat)) return agroTile(p); var lst = vue !== 'c'; var _r = (function (p) {
         var qty = S().qtyAt(p, site()), out = !p.own && qty !== null && qty <= 0; /* notre production : jamais « épuisé », on cueille selon la vente */
         if (lst) { var pl = S().placeTxt ? S().placeTxt(p) : ''; return '<div class="tile card pl' + (out ? ' out' : '') + '" role="button" tabindex="0" data-id="' + esc(p.id) + '" aria-label="Voir ' + esc(p.name) + '">' + S().thumb(p, 38) +
           '<div class="pl-m"><div class="pl-n">' + esc(p.name) + '</div><div class="pl-d">' + plInfo(p, pl) + '</div></div>' +
@@ -153,7 +153,7 @@
       })(p); return _r; };
     var drawTiles = function () {
       var el = document.getElementById('cTiles'); if (!el) return;
-      var lst = vue !== 'c'; el.classList.toggle('as-list', lst);
+      var lst = vue !== 'c' || agroOn; el.classList.toggle('as-list', lst); /* vente agro : toujours en liste */
       [].forEach.call(document.querySelectorAll('#cVue [data-v]'), function (b) { b.classList.toggle('on', b.dataset.v === (lst ? 'l' : 'c')); });
       var q = st.q.trim().toLowerCase();
       var l = products.filter(function (p) {
@@ -165,13 +165,16 @@
       });
       if (a.sortList) l = a.sortList('pieces', l, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; });
       /* Fiches à compléter : outil partagé SU_STOCK.fixKit (mêmes touches partout où les produits s'affichent). */
-      if (FX) l = FX.apply(l);
-      el.innerHTML = (FX ? FX.banner() : '') + (l.length ? l.slice(0, FX && FX.on === 'dbl' ? 600 : 120).map(function (p) { return (FX ? FX.head(p) : '') + tileOf(p); }).join('') : '<div class="empty">' + (FX && FX.on ? 'Rien à compléter ici.' : products.length ? 'Aucun produit.' : 'Aucun produit dans le stock. Ajoutez-les d\'abord dans Produits.') + '</div>');
+      var fx = agroOn ? null : FX; /* vente agro : pas de « Sans réf. », « Sans prix »… (12/12/2026) */
+      if (fx) l = fx.apply(l);
+      el.innerHTML = (fx ? fx.banner() : '') + (l.length ? l.slice(0, fx && fx.on === 'dbl' ? 600 : 120).map(function (p) { return (fx ? fx.head(p) : '') + tileOf(p); }).join('') : '<div class="empty">' + (fx && fx.on ? 'Rien à compléter ici.' : products.length ? 'Aucun produit.' : 'Aucun produit dans le stock. Ajoutez-les d\'abord dans Produits.') + '</div>');
     };
     /* Le « + » ajoute tout de suite ; toucher le reste de la case ouvre la fiche de l'article. */
     if (FX) FX.wire(document.getElementById('cTiles'));
     document.getElementById('cVue').onclick = function (e) { var b = e.target.closest('[data-v]'); if (!b) return; vue = b.dataset.v; try { localStorage.setItem('su_caisse_vue', vue); } catch (x) {} drawTiles(); };
-    document.getElementById('cTiles').onclick = function (e) { var g = e.target.closest('[data-genref]'); if (g) { var gp = products.filter(function (x) { return x.id === g.dataset.genref; })[0]; if (gp) S().refSheet(gp, function () { drawTiles(); }); return; } var p = e.target.closest('[data-add]'); if (p) { add(p.dataset.add); a.toast('Ajouté au panier'); return; } var b = e.target.closest('[data-id]'); if (b) detailSheet(b.dataset.id); };
+    document.getElementById('cTiles').onclick = function (e) { var g = e.target.closest('[data-genref]'); if (g) { var gp = products.filter(function (x) { return x.id === g.dataset.genref; })[0]; if (gp) S().refSheet(gp, function () { drawTiles(); }); return; } var p = e.target.closest('[data-add]'), b = e.target.closest('[data-id]'), ag = (p || b) && products.filter(function (x) { return x.id === (p || b).dataset[p ? 'add' : 'id'] && SU_IS_AGRO(x.cat); })[0];
+      if (ag) { var ix = -1; cart.forEach(function (x, j) { if (x.pid === ag.id) ix = j; }); agroSell(ag, ix); return; } /* fruits, légumes, poissons : poids ou montant (12/12/2026) */
+      if (p) { add(p.dataset.add); a.toast('Ajouté au panier'); return; } if (b) detailSheet(b.dataset.id); };
     document.getElementById('cTiles').onkeydown = function (e) { if (e.key !== 'Enter' && e.key !== ' ') return; var b = e.target.closest('.tile'); if (b && e.target === b) { e.preventDefault(); detailSheet(b.dataset.id); } };
     /* Petit filtre avant d'écrire : nom, référence ou code-barres. */
     cpf = window.SU_FIND ? window.SU_FIND.pageFilter('cq', 'caisse', [['tout', 'Tout'], ['nom', 'Nom', 'Nom du produit'], ['ref', 'Référence', 'Référence du produit'], ['code', 'Code-barres', 'Code-barres (ou scanner)']], function () { drawTiles(); }) : null;
@@ -275,6 +278,8 @@
     var t = total();
     el.innerHTML = '<div class="card-h">Panier <span class="muted small">' + a.fmt(count()) + ' article' + (count() > 1 ? 's' : '') + '</span></div>' +
       '<div class="list">' + (cart.length ? cart.map(function (it, i) {
+        if (SU_IS_AGRO(it.cat)) { var uu = (window.SU_UNITS || {})[it.unit] || it.unit; return '<div class="item cart-it cart-ag"><div class="grow"><div class="ellipsis"><b>' + esc(it.name) + '</b></div><div class="small muted">' + a.fmt(it.price) + ' F / ' + esc(uu) + '</div></div>' +
+          '<button type="button" class="btn sm ghost ag-q" data-ag="' + i + '" aria-label="Changer le poids ou le montant">' + a.qty(it.qty) + ' ' + esc(uu) + ' ✎</button><b class="lt">' + a.fmt(Math.round(it.qty * it.price)) + '</b><button type="button" class="x-btn btn-retirer" data-x="' + i + '" aria-label="Retirer ' + esc(it.name) + ' du panier" title="Retirer du panier">Retirer</button></div>'; }
         return '<div class="item cart-it"><div class="grow"><div class="ellipsis"><b>' + esc(it.name) + '</b></div><div class="small muted">' + a.fmt(it.price) + ' F' + (it.unit !== 'piece' ? ' / ' + esc((window.SU_UNITS || {})[it.unit] || it.unit) : '') + '</div>' + a.warBtn(it.warranty, 'data-w="' + i + '"') + '</div>' +
           '<div class="qty"><button class="icon-btn" data-m="' + i + '" aria-label="Moins">−</button><button class="qv" data-e="' + i + '" aria-label="Changer la quantité">' + a.qty(it.qty) + '</button><button class="icon-btn" data-p="' + i + '" aria-label="Plus"' + (function () { var p = products.filter(function (x) { return x.id === it.pid; })[0], mx = p && !p.own ? S().qtyAt(p, site()) : null; return mx !== null && it.qty + 1 > mx ? ' disabled title="Tout le stock est dans le panier"' : ''; })() + '>+</button></div>' +
           '<b class="lt">' + a.fmt(Math.round(it.qty * it.price)) + '</b><button type="button" class="x-btn btn-retirer" data-x="' + i + '" aria-label="Retirer ' + esc(it.name) + ' du panier" title="Retirer du panier">Retirer</button></div>';
@@ -287,6 +292,7 @@
     on('[data-m]', function () { var it = cart[+this.dataset.m]; it.qty -= 1; if (it.qty <= 0) cart.splice(+this.dataset.m, 1); drawCart(); });
     on('[data-p]', function () { var it = cart[+this.dataset.p]; var p = products.filter(function (x) { return x.id === it.pid; })[0], max = p && !p.own ? S().qtyAt(p, site()) : null; if (max !== null && it.qty + 1 > max) return a.toast('Stock insuffisant'); it.qty += 1; drawCart(); });
     on('[data-e]', function () { qtySheet(+this.dataset.e); });
+    on('[data-ag]', function () { var i = +this.dataset.ag, it = cart[i], p = products.filter(function (x) { return x.id === it.pid; })[0]; if (p) agroSell(p, i); else qtySheet(i); });
     on('[data-w]', function () { var it = cart[+this.dataset.w]; a.warSheet(it.warranty || '', function (v) { it.warranty = v; drawCart(); }); });
     on('[data-x]', function () { cart.splice(+this.dataset.x, 1); drawCart(); });
     var pay = function () { paySheet(); };
@@ -309,6 +315,47 @@
         client: { name: c.name || '', phone: c.phone || '', address: c.address || '', email: c.email || '' }, vehicle: V,
         sections: ['Pièces', 'Produits', "Main d'œuvre"].filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), fee: 0, disc: discNow(), total: K.ttc, paid: 0, left: K.ttc });
     }, 'Apercu-vente.pdf', '', '');
+  }
+  /* Vente de fruits, légumes et poissons, simplifiée (demande du propriétaire, 12/12/2026 : « simplifier la vente de fruits et légumes à la caisse
+     sans toucher côté automobile ») : une ligne simple « Vendre », puis une seule fenêtre : le poids (ou la quantité) OU le montant en francs,
+     avec des touches rapides et le total tout de suite. Pas de garantie, pas de « + / − ». Les pièces auto gardent leur fonctionnement. */
+  function agroTile(p) {
+    var a = A(), esc = a.esc, qty = S().qtyAt(p, site()), out = !p.own && qty !== null && qty <= 0, U = (window.SU_UNITS || {})[p.unit] || p.unit || 'pièce';
+    return '<div class="tile card pl ag-tile' + (out ? ' out' : '') + '" role="button" tabindex="0" data-id="' + esc(p.id) + '" aria-label="Vendre ' + esc(p.name) + '">' + S().thumb(p, 38) +
+      '<div class="pl-m"><div class="pl-n">' + esc(p.name) + '</div><div class="pl-d"><span><b>' + a.fmt(priceOf(p)) + ' F</b> / ' + esc(U) + '</span>' + (!p.own && qty !== null ? '<span class="' + (out ? 'pl-out' : 'muted') + '">' + (out ? 'rupture' : 'stock ' + a.qty(qty)) + '</span>' : '') + '</div></div>' +
+      (out ? '<span class="pl-add-ph"></span>' : '<button type="button" class="btn sm ag-go" data-add="' + esc(p.id) + '">Vendre</button>') + '</div>';
+  }
+  function agroSell(p, idx) {
+    var a = A(), esc = a.esc, it = idx >= 0 ? cart[idx] : null, U = (window.SU_UNITS || {})[p.unit] || p.unit || 'pièce', kg = p.unit === 'kg', mode = 'q';
+    var price = it ? it.price : priceOf(p), max = p.own ? null : S().qtyAt(p, site());
+    var QK = kg ? [1, 2, 5, 10, 25, 50] : [1, 2, 3, 5, 10, 20], QF = [500, 1000, 2000, 5000, 10000, 25000];
+    a.sheet('<h2>' + esc(p.name) + '</h2><div class="muted">' + a.fmt(price) + ' F / ' + esc(U) + '</div>' +
+      '<div class="seg" id="agM"><button type="button" class="on" data-m="q">' + (kg ? 'Poids (kg)' : 'Quantité') + '</button><button type="button" data-m="f">Montant (F)</button></div>' +
+      '<input class="input ag-big" id="agN" type="number" inputmode="decimal" step="any" min="0" data-nogarde value="' + (it ? it.qty : '') + '" placeholder="' + (kg ? 'ex. 2,5' : 'ex. 3') + '" aria-label="Poids ou montant">' +
+      '<div class="chips" id="agC"></div><div class="ag-tot" id="agT"></div>' +
+      (a.S.owner ? '<label class="field"><span>Prix du ' + esc(U) + ' (F)</span><input class="input" id="agP" type="number" inputmode="numeric" data-nogarde value="' + price + '"></label>' : '') +
+      '<button class="btn full" id="agOk">' + (it ? 'Valider' : 'Ajouter au panier') + '</button>' + (it ? '<button class="btn danger full" id="agDel">Retirer du panier</button>' : ''),
+      function (el, close) {
+        var $ = function (q) { return el.querySelector(q); };
+        var pr = function () { var x = $('#agP'); return x ? Math.max(0, +x.value || 0) : price; };
+        var num = function () { return parseFloat(String($('#agN').value).replace(',', '.')) || 0; };
+        var qty = function () { var n = num(), P = pr(); return Math.round((mode === 'q' ? n : (P > 0 ? n / P : 0)) * 1000) / 1000; };
+        var show = function () { var q = qty(), P = pr(); $('#agT').innerHTML = q > 0 ? '<b>' + a.qty(q) + ' ' + esc(U) + '</b> × ' + a.fmt(P) + ' F = <b class="ag-sum">' + a.fmt(Math.round(q * P)) + ' F</b>' : '<span class="muted">Écrivez ' + (mode === 'q' ? (kg ? 'le poids' : 'la quantité') : 'le montant que le client donne') + '</span>'; };
+        var chips = function () { $('#agC').innerHTML = (mode === 'q' ? QK.map(function (n) { return '<button type="button" class="chip" data-v="' + n + '">' + n + (kg ? ' kg' : '') + '</button>'; }) : QF.map(function (n) { return '<button type="button" class="chip" data-v="' + n + '">' + a.fmt(n) + ' F</button>'; })).join(''); };
+        $('#agM').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b || b.dataset.m === mode) return; var q = qty(); mode = b.dataset.m; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); $('#agN').value = q > 0 ? (mode === 'q' ? q : Math.round(q * pr())) : ''; $('#agN').placeholder = mode === 'q' ? (kg ? 'ex. 2,5' : 'ex. 3') : 'ex. 2000'; chips(); show(); try { $('#agN').focus(); } catch (x) {} };
+        $('#agC').onclick = function (e) { var b = e.target.closest('[data-v]'); if (!b) return; $('#agN').value = b.dataset.v; show(); };
+        $('#agN').oninput = show; if ($('#agP')) $('#agP').oninput = show;
+        chips(); show(); setTimeout(function () { try { $('#agN').focus(); } catch (x) {} }, 250);
+        $('#agOk').onclick = function () {
+          var q = qty(), P = pr(); if (!(q > 0)) return a.toast(mode === 'q' ? (kg ? 'Écrivez le poids' : 'Écrivez la quantité') : 'Écrivez le montant');
+          if (max !== null && q > max) return a.toast('Stock insuffisant : ' + a.qty(max) + ' disponible');
+          if (P < price && S().pxGate && S().pxGate(this, [{ pid: p.id, name: p.name, price: P, unit: p.unit }])) return;
+          if (it) { it.qty = q; it.price = P; }
+          else { if (a.used) a.used('pieces', p.id); cart.push({ pid: p.id, name: p.name, ref: p.ref || '', unit: p.unit || 'piece', qty: q, price: P, cat: p.cat || '', warranty: '' }); }
+          close(); drawCart(); a.toast(p.name + ' : ' + a.qty(q) + ' ' + U + ' = ' + a.fmt(Math.round(q * P)) + ' F');
+        };
+        if ($('#agDel')) $('#agDel').onclick = function () { cart.splice(idx, 1); close(); drawCart(); };
+      });
   }
   function qtySheet(i) {
     var a = A(), it = cart[i];
