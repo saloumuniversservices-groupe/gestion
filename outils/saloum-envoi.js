@@ -5042,9 +5042,9 @@ function wfParse(t) {
 /* Le responsable voit toutes les données du routeur ; un vendeur seulement les tickets qu'il a vendus (même affichage, ses propres chiffres). */
 async function wfDataFor(env, boss, me, Lg) {
   const o = await env.MEDIA.get('ai/wifi-data.json'); if (!o) return null; const D = JSON.parse(await o.text()); if (boss) return D;
-  const mine = new Set(Lg.v.filter(x => x.by === me).map(x => x.u)), up = {}, ses = {};
-  mine.forEach(u => { if (D.up[u]) up[u] = D.up[u]; if (D.ses[u]) ses[u] = D.ses[u]; });
-  return { at: D.at, users: D.users.filter(x => mine.has(x.n)), up, ses, scr: [], bind: [], res: D.res, seller: true };
+  /* Vendeur : tous les détails des tickets et des clients connectés, comme le responsable (demande du propriétaire, 12/12/2026 :
+     « seuls les chiffres changent ») ; seule la comptabilité du routeur (scripts ACC-…, archives) lui est cachée. */
+  return { ...D, scr: [], seller: true };
 }
 async function wfRoutes(req, env, url, origin) {
   const p = url.pathname;
