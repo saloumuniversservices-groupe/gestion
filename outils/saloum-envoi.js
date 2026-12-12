@@ -2930,6 +2930,7 @@ async function freyTick(env, see) {
   if (!st.on && !see) return { arret: true };
   const now = Date.now(), C = await freyCat(), FR = await freyFr().catch(() => ({})), IMG = await freyImg().catch(() => ({}));
   const tok = await saToken(env), dg = s => String(s || '').replace(/\D/g, '');
+  if (st.mode !== 'ajout') return freyOurs(env, st, tok, C, IMG, now, see); /* depuis le 12/12/2026 : seulement nos fiches */
   const prods = await fsQuery(tok, 'products', ['ref', 'aka', 'mergedInto']), have = {};
   prods.forEach(p => { if (p.mergedInto) return; [p.ref].concat(p.aka || []).forEach(k => { const d = dg(k); if (d.length >= 7) have[d.slice(-7)] = 1; }); });
   const by = {}; C.forEach(x => { const k = dg(x[0]); if (k.length >= 7) (by[k] = by[k] || []).push(x); });
@@ -2965,6 +2966,48 @@ async function freyTick(env, see) {
   st.last = now; await env.MEDIA.put('ai/frey-add.json', JSON.stringify(st), { httpMetadata: { contentType: 'application/json' } });
   if (made) await env.MEDIA.delete('ai/catalogue.json').catch(() => {});
   return { crees: made, a_refaire: later, fait: Object.keys(st.done).length, reste: keys.length - made, exemple: see ? L.slice(0, 3) : undefined };
+}
+/* Seulement nos pièces (décision du propriétaire, 12/12/2026 : « l'assistant trouve seulement celles qui existent chez nous et les corrige si ce n'est pas encore fait ») :
+   plus aucune fiche créée depuis le catalogue FREY. Chaque fiche à nous (pas src 'frey', pas fusionnée) dont la référence (ou aka) a les mêmes 7 derniers chiffres
+   qu'une référence FREY, et pas encore corrigée (nameSrc != 'bmw') : nom BMW français + codes des voitures (ancien nom gardé dans nameOld et aka : on la trouve
+   toujours par l'ancien nom), bmwName, bmwGrp, référence BMW complète si la nôtre est plus courte et que personne d'autre ne l'a, place exacte si elle n'a pas été
+   écrite à la main. Prix, stock, photos : jamais touchés. Pas trouvée chez BMW : réessayée le lendemain. 24 fiches par tour (3 paquets de 8). */
+async function freyOurs(env, st, tok, C, IMG, now, see) {
+  const dg = s => String(s || '').replace(/\D/g, ''), root = FS.replace('https://firestore.googleapis.com/v1/', '');
+  const prods = (await fsQuery(tok, 'products', ['name', 'ref', 'aka', 'mergedInto', 'src', 'nameSrc', 'place', 'placeSrc', 'thumb', 'photo', 'models'])).filter(p => !p.mergedInto);
+  const by = {}; C.forEach(x => { const k = dg(x[0]); if (k.length >= 7) (by[k.slice(-7)] = by[k.slice(-7)] || []).push(x); });
+  const refs = {}; prods.forEach(p => { const d = dg(p.ref); if (d) refs[d] = (refs[d] || 0) + 1; });
+  st.fix = st.fix || {}; st.ftry = st.ftry || {};
+  const todo = [];
+  prods.forEach(p => {
+    if (p.src === 'frey' || p.nameSrc === 'bmw' || st.fix[p.id]) return;
+    if (st.ftry[p.id] && now - st.ftry[p.id].at < 864e5) return;
+    let rows = null; [p.ref].concat(p.aka || []).some(k => { const d = dg(k); if (d.length >= 7 && by[d.slice(-7)]) { rows = by[d.slice(-7)]; return true; } return false; });
+    if (rows) todo.push({ p, rows });
+  });
+  if (!todo.length || !st.on && !see) { await env.MEDIA.put('ai/frey-add.json', JSON.stringify(st)); return { nos_fiches: true, reste: todo.length, corrigees: Object.keys(st.fix).length }; }
+  const part = todo.slice(0, 24), it = part.map((t, i) => ({ i, r: dg(t.rows[0][0]), n: t.rows[0][2] + ' (chez nous : ' + String(t.p.name || '').slice(0, 80) + ')', m: Array.from(new Set(t.rows.map(y => y[3]).join(' ').split(/\s+/).filter(Boolean))).slice(0, 8).join(' ') }));
+  const parts = []; for (let i = 0; i < it.length; i += 8) parts.push(it.slice(i, i + 8));
+  const L = [].concat(...(await Promise.all(parts.map(x => freyNames(env, x).then(r => r || [], () => [])))));
+  const writes = []; let fixed = 0, later = 0;
+  part.forEach((t, i) => {
+    const x = L.find(y => y && +y.i === i), p = t.p, ok = x && x.trouve && String(x.fr || '').trim();
+    if (!ok) { st.ftry[p.id] = { n: ((st.ftry[p.id] || {}).n || 0) + 1, at: now }; later++; return; }
+    const k = dg(t.rows[0][0]), models = Array.from(new Set(t.rows.map(y => y[3]).join(' ').split(/\s+/).filter(Boolean)));
+    const chas = models.filter(m => /^[A-Z]\d{2}$/.test(m)).slice(0, 4).join(' '), fr0 = String(x.fr).trim().slice(0, 90);
+    const name = (fr0 + (chas && fr0.indexOf(chas.split(' ')[0]) < 0 ? ' ' + chas : '')).slice(0, 110);
+    const aka = Array.from(new Set((p.aka || []).concat([p.name, x.bmw ? String(x.bmw).slice(0, 120) : '']).filter(Boolean))).slice(0, 40);
+    const f = { name, nameOld: String(p.name || ''), aka, bmwName: String(x.bmw || '').slice(0, 160), bmwGrp: String(x.groupe || '').slice(0, 80), nameSrc: 'bmw', nameAt: now, updatedAt: now, updatedBy: 'Assistant (noms BMW)' };
+    const d0 = dg(p.ref); if (k.length === 11 && d0 !== k && (!d0 || d0.length < 11) && !refs[k]) { f.ref = k; f.refOld = String(p.ref || ''); f.refFix = 'frey'; refs[k] = 1; if (p.ref) f.aka = Array.from(new Set(f.aka.concat([String(p.ref)]))).slice(0, 40); }
+    const pl = String(x.place || '').trim().slice(0, 320); if (pl && (!p.place || p.placeSrc === 'auto')) Object.assign(f, { place: pl, placeSrc: 'auto', placeV: 3, placeWhy: String(x.groupe || '').slice(0, 120), placeAt: now, placeTry: now });
+    if (!(p.models || []).length && models.length) f.models = models.slice(0, 40);
+    if (!p.photo && !p.thumb && IMG[k]) f.thumb = 'data/frey-img/' + IMG[k] + '.jpg';
+    writes.push(fsUpd(root, 'products/' + p.id, f)); st.fix[p.id] = now; delete st.ftry[p.id]; fixed++;
+  });
+  for (let i = 0; i < writes.length; i += 400) await fsCommitTx(tok, null, writes.slice(i, i + 400));
+  st.last = now; await env.MEDIA.put('ai/frey-add.json', JSON.stringify(st), { httpMetadata: { contentType: 'application/json' } });
+  if (fixed) await env.MEDIA.delete('ai/catalogue.json').catch(() => {});
+  return { nos_fiches: true, corrigees_ce_tour: fixed, a_refaire: later, corrigees: Object.keys(st.fix).length, reste: todo.length - fixed, exemple: see ? L.slice(0, 2) : undefined };
 }
 /* Petites photos du catalogue FREY (data/frey-img/<n>.jpg, data/frey-img.json : référence → n), seulement dans le logiciel (champ thumb). */
 let FREYIMG = null;
