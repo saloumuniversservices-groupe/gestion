@@ -9,10 +9,12 @@
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
   function A() { return window.SU; }
-  var TABS = [['comptes', 'Comptes'], ['ventes', 'Ventes'], ['depenses', 'Dépenses'], ['versements', 'Versements']];
+  var TABS = [['comptes', 'Comptes'], ['ventes', 'Ventes'], ['depenses', 'Dépenses'], ['versements', 'Versements'], ['rapport', 'Rapport']];
+  /* Dépenses : Saloum Agro, ou Saloum Univers Services Groupe (demande du propriétaire, 12/12/2026 : El Hadji voit les deux dans Argent › Dépenses). */
+  var ACTS = [['agro', 'Saloum Agro'], ['suns', 'Saloum Univers Services Groupe']];
   var PER = [['jour', "Aujourd'hui"], ['7j', '7 jours'], ['mois', 'Ce mois'], ['tout', 'Tout']];
   var MODE = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', banque: 'Banque BOA', cbao: 'Banque CBAO', virement: 'Virement', cheque: 'Chèque', credit: 'À crédit', echange: 'Échange' };
-  var st = { tab: 'comptes', per: 'mois', q: '', acc: '', shown: 60 };
+  var st = { tab: 'comptes', per: 'mois', q: '', acc: '', shown: 60, act: 'agro' };
   function ms(t) { var a = A(); return t ? (typeof t === 'number' ? t : (a.toDate(t) || new Date()).getTime()) : 0; }
   function day(t) { return t ? new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(t)) : ''; }
   function from() { var n = new Date(); return st.per === 'jour' ? new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime() : st.per === '7j' ? Date.now() - 7 * 864e5 : st.per === 'mois' ? new Date(n.getFullYear(), n.getMonth(), 1).getTime() : 0; }
@@ -28,7 +30,7 @@
       '<div id="agK" class="grid3"></div>' +
       '<label class="search">' + a.I.search + '<input id="agQ" type="search" autocomplete="off" placeholder="Chercher : client, numéro, article, dépense…" aria-label="Chercher" value="' + esc(st.q) + '"></label>' +
       '<div id="agB"><div class="card"><div class="empty">Chargement…</div></div></div><div id="agMore"></div></div>');
-    var D = { sales: [], pays: [], exps: [], vers: [], accs: [], at: 0, ok: false, err: false };
+    var D = { sales: [], pays: [], exps: [], suns: null, sunsErr: false, vers: [], accs: [], at: 0, ok: false, err: false };
     var db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }); };
     var paidOf = function (s) { var p = D.pays.filter(function (x) { return x.saleId === s.id && x.mode !== 'echange'; }).reduce(function (t, x) { return t + (+x.amount || 0); }, 0); return s.pay === 'credit' ? p : Math.round(+s.total || 0); };
     var hit = function (txt) { var q = nrm(st.q).trim(); return !q || nrm(txt).indexOf(q) >= 0; };
@@ -73,12 +75,38 @@
             '<div class="small" style="color:var(--vert);margin-top:2px">' + (s.status === 'annulee' ? 'Annulée' : rest ? 'Encaisser, modifier ou annuler ›' : 'Voir, modifier ou annuler ›') + '</div></div>';
         }).join('') : '<div class="empty">Aucune vente agro sur cette période.</div>') + '</div>';
       } else if (st.tab === 'depenses') {
-        var EXP = (window.SU_PURCH || {}).EXP || {}, L2 = E.filter(function (x) { return hit([EXP[x.cat] || x.cat, x.note, x.supplier, x.byName, x.ref, (x.lines || []).map(function (l) { return l.d; }).join(' ')].join(' ')); }).sort(function (x, y) { return (y.date || '').localeCompare(x.date || '') || ms(y.at) - ms(x.at); }); n = L2.length;
-        html = '<div class="card list">' + (L2.length ? L2.slice(0, st.shown).map(function (x) {
+        var EXP = (window.SU_PURCH || {}).EXP || {};
+        var achips = '<div class="chips" id="agA">' + ACTS.map(function (c) { return '<button type="button" class="chip' + (st.act === c[0] ? ' on' : '') + '" data-act="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>';
+        if (st.act === 'suns') {
+          /* Dépenses de Saloum Univers Services Groupe : lues seulement quand on les demande. */
+          if (!D.suns && !D.sunsErr) { B.innerHTML = achips + '<div class="card"><div class="empty">Chargement…</div></div>'; more(0); get(db.collection('expenses').where('act', '==', 'suns')).then(function (l) { D.suns = l; draw(); }, function () { D.sunsErr = true; draw(); }); return; }
+          if (D.sunsErr) { B.innerHTML = achips + '<div class="card"><div class="empty">Lecture refusée pour le moment (règles de la base).</div></div>'; more(0); return; }
+          E = D.suns.filter(function (x) { return x.status !== 'annulee' && !x.legacy && (x.date ? new Date(x.date + 'T12:00:00').getTime() : ms(x.at)) >= t0; });
+        }
+        var L2 = E.filter(function (x) { return hit([EXP[x.cat] || x.cat, x.note, x.supplier, x.byName, x.ref, (x.lines || []).map(function (l) { return l.d; }).join(' ')].join(' ')); }).sort(function (x, y) { return (y.date || '').localeCompare(x.date || '') || ms(y.at) - ms(x.at); }); n = L2.length;
+        html = achips + '<div class="note" style="margin:0 0 6px">' + ACTS.filter(function (c) { return c[0] === st.act; })[0][1] + ' · ' + L2.length + ' dépense(s) · total <b>' + F(L2.reduce(function (t, x) { return t + (+x.amount || 0); }, 0)) + '</b></div>' + '<div class="card list">' + (L2.length ? L2.slice(0, st.shown).map(function (x) {
           return '<div class="item" style="display:block"><div class="row" style="gap:8px;align-items:baseline"><b class="grow">' + esc(EXP[x.cat] || x.cat || 'Dépense') + (x.note ? ' · ' + esc(x.note) : '') + '</b><b class="warn">− ' + a.fmt(+x.amount || 0) + ' F</b></div>' +
             '<div class="small muted">' + esc([x.date ? x.date.split('-').reverse().join('/') : day(ms(x.at)), x.supplier, MODE[x.mode] || '', x.byName ? 'noté par ' + x.byName : ''].filter(Boolean).join(' · ')) + '</div>' +
             (window.SU_PURCH && window.SU_PURCH.recuHTML ? window.SU_PURCH.recuHTML(x) : '') + (a.filesHTML ? a.filesHTML(x.files) : '') + '</div>';
-        }).join('') : '<div class="empty">Aucune dépense agro sur cette période.</div>') + '</div>';
+        }).join('') : '<div class="empty">Aucune dépense sur cette période.</div>') + '</div>';
+      } else if (st.tab === 'rapport') {
+        /* Rapport de Saloum Agro (demande du propriétaire, 12/12/2026 : « dans Rapport, seulement ce qui concerne Saloum Agro ») :
+           mois par mois, produits vendus et clients, d'après les ventes, paiements et dépenses de l'agro. */
+        var MO = {}, mk = function (t) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(t)).slice(0, 7); };
+        var mo = function (k) { return MO[k] = MO[k] || { v: 0, p: 0, e: 0, n: 0 }; };
+        D.sales.forEach(function (s) { if (s.status === 'annulee' || !ms(s.at)) return; var o = mo(mk(ms(s.at))); o.v += +s.total || 0; o.n++; if (s.pay !== 'credit') o.p += +s.total || 0; });
+        D.pays.forEach(function (x) { if (x.mode === 'echange' || !ms(x.at)) return; mo(mk(ms(x.at))).p += +x.amount || 0; });
+        D.exps.forEach(function (x) { if (x.status === 'annulee' || x.legacy) return; var t = x.date ? new Date(x.date + 'T12:00:00').getTime() : ms(x.at); if (t) mo(mk(t)).e += +x.amount || 0; });
+        var mName = function (k) { var s = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(new Date(k + '-15T12:00:00')); return s.charAt(0).toUpperCase() + s.slice(1); };
+        var PR = {}, CL = {};
+        S.forEach(function (s) { (s.items || []).forEach(function (i) { var k = i.name || '?', o = PR[k] = PR[k] || { q: 0, t: 0, u: i.unit }; o.q += +i.qty || 0; o.t += (+i.qty || 0) * (+i.price || 0); });
+          var c = s.client || {}, ck = c.name || 'Client au comptoir', oc = CL[ck] = CL[ck] || { t: 0, r: 0, n: 0 }; oc.t += +s.total || 0; oc.r += Math.max(0, (+s.total || 0) - paidOf(s)); oc.n++; });
+        var pr = Object.keys(PR).filter(hit).sort(function (x, y) { return PR[y].t - PR[x].t; }), cl = Object.keys(CL).filter(hit).sort(function (x, y) { return CL[y].t - CL[x].t; });
+        html = '<div class="card"><div class="card-h">Mois par mois</div><div class="list">' + (Object.keys(MO).sort().reverse().map(function (k) { var o = MO[k], r = o.v - o.e;
+            return '<div class="item" style="display:block"><div class="row" style="gap:8px;align-items:baseline"><b class="grow">' + esc(mName(k)) + '</b><b class="' + (r >= 0 ? 'ok' : 'warn') + '">' + F(r) + '</b></div><div class="small muted">Ventes ' + F(o.v) + ' (' + o.n + ') · encaissé ' + F(o.p) + ' · dépenses ' + F(o.e) + ' · ventes − dépenses</div></div>'; }).join('') || '<div class="empty">Rien pour l\'instant.</div>') + '</div></div>' +
+          '<div class="card"><div class="card-h">Produits vendus (période choisie)</div><div class="list">' + (pr.map(function (k) { var o = PR[k]; return '<div class="item"><div class="grow">' + esc(k) + '<div class="small muted">' + esc(a.qty ? a.qty(o.q) : String(o.q)) + (o.u && o.u !== 'piece' ? ' ' + esc(o.u) : '') + '</div></div><b>' + F(o.t) + '</b></div>'; }).join('') || '<div class="empty">Aucune vente sur cette période.</div>') + '</div></div>' +
+          '<div class="card"><div class="card-h">Clients (période choisie)</div><div class="list">' + (cl.map(function (k) { var o = CL[k]; return '<div class="item"><div class="grow">' + esc(k) + '<div class="small muted">' + o.n + ' achat(s)' + (o.r ? ' · reste à payer ' + F(o.r) : '') + '</div></div><b>' + F(o.t) + '</b></div>'; }).join('') || '<div class="empty">Aucun client sur cette période.</div>') + '</div></div>' +
+          '<button type="button" class="btn ghost" id="agPr">Imprimer le rapport</button>';
       } else {
         var V = D.vers.filter(function (x) { return ms(x.at) >= t0 && hit([x.byName, x.text, x.status].join(' ')); }).sort(function (x, y) { return ms(y.at) - ms(x.at); }); n = V.length;
         var STT = { ouvert: ['En attente de Mandiaye', '--rouge'], confirme: ['Reçu par Mandiaye', '--vert'], refuse: ['Refusé', '--rouge'] };
@@ -89,6 +117,7 @@
             (x.by === a.S.email && x.status !== 'refuse' ? '<div class="row" style="gap:6px;margin-top:4px"><button type="button" class="btn sm ghost" data-vrec="' + esc(x.id) + '">' + ((x.files || []).length ? 'Ajouter un reçu' : 'Joindre le reçu') + '</button></div>' : '') + '</div>'; }).join('') : '<div class="empty">Aucun versement sur cette période.</div>') + '</div>';
       }
       B.innerHTML = html; more(n);
+      var pb = document.getElementById('agPr'); if (pb) pb.onclick = function () { window.print(); };
     };
     document.getElementById('agT').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; st.tab = b.dataset.t; st.shown = 60; try { history.replaceState(null, '', '#/agro/' + st.tab); } catch (x) {} draw(); };
     document.getElementById('agP').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; st.per = b.dataset.p; st.shown = 60; draw(); };
@@ -105,7 +134,7 @@
           };
         });
     };
-    document.getElementById('agB').onclick = function (e) { var sv = e.target.closest('[data-sale]'); if (sv) { var sx = D.sales.filter(function (y) { return y.id === sv.dataset.sale; })[0]; if (sx && window.SU_FIND && window.SU_FIND.saleSheet) window.SU_FIND.saleSheet(sx); return; } var rv = e.target.closest('[data-vrec]'); if (rv) { var vx = D.vers.filter(function (y) { return y.id === rv.dataset.vrec; })[0]; if (vx) recSheet(vx); return; } var b = e.target.closest('[data-acc]'); if (!b) return; st.acc = st.acc === b.dataset.acc ? '' : b.dataset.acc; st.shown = 60; draw(); };
+    document.getElementById('agB').onclick = function (e) { var ab = e.target.closest('[data-act]'); if (ab) { st.act = ab.dataset.act; st.shown = 60; draw(); return; } var sv = e.target.closest('[data-sale]'); if (sv) { var sx = D.sales.filter(function (y) { return y.id === sv.dataset.sale; })[0]; if (sx && window.SU_FIND && window.SU_FIND.saleSheet) window.SU_FIND.saleSheet(sx); return; } var rv = e.target.closest('[data-vrec]'); if (rv) { var vx = D.vers.filter(function (y) { return y.id === rv.dataset.vrec; })[0]; if (vx) recSheet(vx); return; } var b = e.target.closest('[data-acc]'); if (!b) return; st.acc = st.acc === b.dataset.acc ? '' : b.dataset.acc; st.shown = 60; draw(); };
     var tq; document.getElementById('agQ').oninput = function () { var v = this.value; clearTimeout(tq); tq = setTimeout(function () { st.q = v; st.shown = 60; draw(); }, 170); };
     /* Chaque lecture est limitée à l'agro : c'est ce que les règles de la base permettent au rôle « agro ». */
     var full = a.S.owner || a.can(['comptable']);

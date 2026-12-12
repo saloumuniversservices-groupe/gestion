@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '749'; window.SU_V = APP_V;
+  var APP_V = '750'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -448,6 +448,8 @@
     /* Rangement général : chaque chose à une seule place, dans l'ordre du travail de la journée. */
     /* Mon espace privé : seulement pour le compte de Cheikh (demande du propriétaire, 09/12/2026 : « personne d'autre ne doit les voir », js/prive.js). */
     if (window.SU_PRIVE && SU_PRIVE.ok()) m.push({ label: 'Mon espace privé', href: 'prive', ico: I.lock || I.home });
+    /* Robinets d'eau en lecture seule pour El Hadji (demande du propriétaire, 12/12/2026 : « il peut voir aussi côté robinet », choix « voir seulement »). */
+    else if (window.SU_PRIVE && SU_PRIVE.eau && SU_PRIVE.eau()) m.push({ label: 'Robinets d\'eau', href: 'prive/eau', ico: I.lock || I.home });
     /* Tickets Wi-Fi (10/12/2026) : le responsable et les vendeurs qu'il choisit (js/wifi.js). */
     if (window.SU_WIFI && (SU_WIFI.can() || (window.SU_PRIVE && SU_PRIVE.ok()))) m.push({ label: 'Tickets Wi-Fi', href: 'wifi', ico: I.wifi || I.home });
     grp('ventes', 'Ventes', I.cart, [
@@ -524,7 +526,11 @@
       { label: 'Prêts et avances', href: 'prets/prets', show: !!S.owner },
       { label: 'Salaires', href: 'paie', show: roleIn(['patron']) || (roleIn(['comptable']) && (window.SU_OPTS || {}).payComptable === true) },
       { label: 'TVA à verser', href: 'tva', show: ok('tva') },
-      { label: 'Rapports', href: 'rapports', show: ok('rapports') }]);
+      { label: 'Rapports', href: 'rapports', show: ok('rapports') },
+      /* Responsable agro (demande du propriétaire, 12/12/2026) : dans Argent, seulement ce qui concerne Saloum Agro (pages de js/agro.js). */
+      { label: 'Comptes de caisse', href: 'agro/comptes', show: agroOnly() },
+      { label: 'Dépenses', href: 'agro/depenses', show: agroOnly() },
+      { label: 'Rapports', href: 'agro/rapport', show: agroOnly() }]);
     grp('biens', 'Biens de l\'entreprise', LAND, [
       { label: 'Liste des biens', href: 'patrimoine', show: ok('patrimoine') },
       { label: 'Ajouter un bien', href: 'patrimoine', go: 'pN', show: ok('patrimoine') },
