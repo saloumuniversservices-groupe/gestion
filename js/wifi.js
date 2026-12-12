@@ -157,6 +157,10 @@
       '<div class="wfn-body" id="wnB"><div class="wfn-panel"><div class="wfn-sub">Chargement…</div></div></div>' +
       '<nav class="wfn-nav">' + NAV.map(function (n) { return '<button type="button" data-go="' + n[0] + '" class="' + (n[0] === scr ? 'on' : '') + '">' + ICO[n[0]] + '<span>' + n[1] + '</span></button>'; }).join('') + '</nav></div>');
     var root = document.querySelector('.wfn');
+    /* Compte sans droit (demande du propriétaire, 12/12/2026 : « même cette image ne doit pas s'afficher ici ») : rien du décor Wi-Fi n'est montré
+       tant que le droit n'est pas confirmé ; refusé = une simple carte du logiciel, sans nom ni image du Wi-Fi. */
+    if (!can() && !(a.S || {}).wifiOnly) root.style.visibility = 'hidden';
+    var deny = function () { try { localStorage.setItem(KEY(), JSON.stringify({ ok: false, at: Date.now() })); } catch (e) {} if (root.parentNode) root.outerHTML = '<div class="card"><div class="empty">Cette page n\'est pas disponible pour votre compte.</div></div>'; };
     [].forEach.call(root.querySelectorAll('[data-go]'), function (b) { b.onclick = function () { go(b.dataset.go); }; });
     var go = function (s) { scr = s; q = ''; lastSig = ''; if ($('wnB')) $('wnB').innerHTML = ''; [].forEach.call(root.querySelectorAll('.wfn-nav [data-go]'), function (b) { b.classList.toggle('on', b.dataset.go === s); }); try { history.replaceState(null, '', '#/wifi' + (s === 'home' ? '' : '/' + s)); } catch (e) {} render(); window.scrollTo(0, 0); };
     var $ = function (id) { return document.getElementById(id); };
@@ -406,7 +410,8 @@
       if (scr === 'sale') { if (!$('wnC')) sale(); } else if (scr === 'tickets') { if (!$('wnQ')) tickets(); } else if (scr === 'clients') { if (!$('wnQ')) clients(); } else if (scr === 'account') account(); else home();
     };
     var load = function () { return call('/wf/info').then(function (j) {
-      if (!j || !j.ok) { if ((a.S || {}).wifiOnly && window.SU_WIFI_OUT) { window.SU_WIFI_OUT(); return; } $('wnB').innerHTML = '<div class="wfn-panel"><div class="wfn-sub">Vous n\'avez pas accès à la vente des tickets Wi-Fi. Demandez-le au responsable.</div></div>'; clearInterval(timer); return; }
+      if (!j || !j.ok) { if ((a.S || {}).wifiOnly && window.SU_WIFI_OUT) { window.SU_WIFI_OUT(); return; } clearInterval(timer); deny(); return; }
+      root.style.visibility = '';
       I = { st: j.st, q: j.q || [], seen: j.seen, boss: j.boss, me: j.me, sellers: j.sellers || [], rates: j.rates || {}, names: j.names || {}, ventes: j.ventes || [] };
       d = compute(j.data, j.st); d.seller = !!(j.data && j.data.seller);
       if (j.boss && !arg && !conDone) { conDone = 1; var pv = ''; try { pv = localStorage.getItem('su_wf_vue2') || ''; } catch (e) {} if (pv === 'console' && scr === 'home') { go('console'); return; } }
@@ -418,7 +423,7 @@
       setTimeout(function () { keep.forEach(function (k) { k[0].scrollTop = k[1]; }); if (wy) window.scrollTo(0, wy); }, 0);
       /* Les listes ne se redessinent pas pendant qu'on cherche ou qu'on vend. */
       if (scr === 'tickets' || scr === 'clients') { if ($('wnQ') && document.activeElement !== $('wnQ')) { (scr === 'tickets' ? tickets : clients)(); } else if (!$('wnQ')) render(); } else if (scr === 'sale' && $('wnC') && !$('wnB').querySelector('[data-i]')) { var kc = $('wnC').value, kt = $('wnT').value, km = $('wnM').value; sale(); $('wnC').value = kc; $('wnT').value = kt; $('wnM').value = km; $('wnM').onchange(); } else if (scr !== 'sale' || !$('wnC')) render();
-    }).catch(function () { if ($('wnB') && !I.me) $('wnB').innerHTML = '<div class="wfn-panel"><div class="wfn-sub">Connexion impossible. <button class="wfn-btn" id="wnRt">Réessayer</button></div></div>'; var r = $('wnRt'); if (r) r.onclick = load; }); };
+    }).catch(function () { if (root.style.visibility === 'hidden') { if (root.parentNode) root.outerHTML = '<div class="card"><div class="empty">Connexion impossible. <button class="btn ghost" onclick="location.reload()">Réessayer</button></div></div>'; return; } if ($('wnB') && !I.me) $('wnB').innerHTML = '<div class="wfn-panel"><div class="wfn-sub">Connexion impossible. <button class="wfn-btn" id="wnRt">Réessayer</button></div></div>'; var r = $('wnRt'); if (r) r.onclick = load; }); };
     render(); load(); timer = setInterval(function () { if (!$('wnB')) { clearInterval(timer); return; } load(); }, 30000);
   };
 })();
