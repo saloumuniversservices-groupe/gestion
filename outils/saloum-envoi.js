@@ -1247,7 +1247,7 @@ async function waRoutes(req, env, url, origin) {
       return out({ cle: true, voix: C.voice, modele: dbg.model, octets: u8.length, audio: b.to ? undefined : b64of(u8), entendu: back, envoi }, 200, origin);
     }
     if (url.pathname === '/wa/setup/sante') return out(await aiHealth(env, req.method === 'POST'), 200, origin);
-    if (url.pathname === '/wa/setup/frey') { try { if (req.method === 'POST') { /* b : le corps déjà lu plus haut */ if (b.test) { const C0 = await freyCat(), it = String(b.test).split(',').map((r, i) => { r = r.trim(); const x = C0.find(y => y[0] === r); return { i, r, n: x ? x[2] : String(b.nom || ''), m: x ? x[3] : '' }; }); it.dbg = []; const L = await freyNames(env, it); return out({ L, dbg: it.dbg }, 200, origin); } if (b.reset) { const o = await env.MEDIA.get('ai/frey-add.json'), st = o ? JSON.parse(await o.text()) : { done: {}, tries: {} }; st.tries = {}; await env.MEDIA.put('ai/frey-add.json', JSON.stringify(st)); return out({ reset: true }, 200, origin); } if (typeof b.on === 'boolean') { const o = await env.MEDIA.get('ai/frey-add.json'), st = o ? JSON.parse(await o.text()) : { done: {}, tries: {} }; st.on = b.on; await env.MEDIA.put('ai/frey-add.json', JSON.stringify(st)); return out({ on: st.on, fait: Object.keys(st.done || {}).length }, 200, origin); } return out(await freyTick(env, true), 200, origin); } const o = await env.MEDIA.get('ai/frey-add.json'), st = o ? JSON.parse(await o.text()) : null; return out(st ? { on: st.on, fait: Object.keys(st.done || {}).length, a_refaire: Object.keys(st.tries || {}).length, dernier: st.last } : { pas_commence: true }, 200, origin); } catch (e) { return out({ error: String(e && e.message || e).slice(0, 300), ou: String(e && e.stack || '').slice(0, 600) }, 200, origin); } } /* catalogue FREY ajouté au stock : état, arrêt, essai */
+    if (url.pathname === '/wa/setup/frey') { try { if (req.method === 'POST') { /* b : le corps déjà lu plus haut */ if (b.test) { const C0 = await freyCat(), it = String(b.test).split(',').map((r, i) => { r = r.trim(); const x = C0.find(y => y[0] === r); return { i, r, n: x ? x[2] : String(b.nom || ''), m: x ? x[3] : '' }; }); it.dbg = []; const L = await freyNames(env, it); return out({ L, dbg: it.dbg }, 200, origin); } if (b.reset) { const o = await env.MEDIA.get('ai/frey-add.json'), st = o ? JSON.parse(await o.text()) : { done: {}, tries: {} }; st.tries = {}; st.ftry = {}; await env.MEDIA.put('ai/frey-add.json', JSON.stringify(st)); return out({ reset: true }, 200, origin); } if (typeof b.on === 'boolean') { const o = await env.MEDIA.get('ai/frey-add.json'), st = o ? JSON.parse(await o.text()) : { done: {}, tries: {} }; st.on = b.on; await env.MEDIA.put('ai/frey-add.json', JSON.stringify(st)); return out({ on: st.on, fait: Object.keys(st.done || {}).length }, 200, origin); } return out(await freyTick(env, true), 200, origin); } const o = await env.MEDIA.get('ai/frey-add.json'), st = o ? JSON.parse(await o.text()) : null; return out(st ? { on: st.on, fait: Object.keys(st.done || {}).length, a_refaire: Object.keys(st.tries || {}).length, nos_fiches_corrigees: Object.keys(st.fix || {}).length, nos_fiches_a_refaire: Object.keys(st.ftry || {}).length, attente: st.wait || '', dernier: st.last } : { pas_commence: true }, 200, origin); } catch (e) { return out({ error: String(e && e.message || e).slice(0, 300), ou: String(e && e.stack || '').slice(0, 600) }, 200, origin); } } /* catalogue FREY ajouté au stock : état, arrêt, essai */
     if (url.pathname === '/wa/setup/places') { try { return out(await placeTick(env, true), 200, origin); } catch (e) { return out({ error: String(e && e.message || e).slice(0, 300) }, 200, origin); } } /* essai à la main de la recherche des places */
     if (url.pathname === '/wa/setup/rdv-veille') return out(await rdvTick(env, 'voir'), 200, origin);
     if (url.pathname === '/wa/setup/lecons') { const Ls = await aiConv(env, '_lecons'); return out({ day: Ls.day || '', at: Ls.at || 0, lecons: Ls.l || [] }, 200, origin); }
@@ -2988,10 +2988,14 @@ async function freyOurs(env, st, tok, C, IMG, now, see) {
   if (!todo.length || !st.on && !see) { await env.MEDIA.put('ai/frey-add.json', JSON.stringify(st)); return { nos_fiches: true, reste: todo.length, corrigees: Object.keys(st.fix).length }; }
   const part = todo.slice(0, 24), it = part.map((t, i) => ({ i, r: dg(t.rows[0][0]), n: t.rows[0][2] + ' (chez nous : ' + String(t.p.name || '').slice(0, 80) + ')', m: Array.from(new Set(t.rows.map(y => y[3]).join(' ').split(/\s+/).filter(Boolean))).slice(0, 8).join(' ') }));
   const parts = []; for (let i = 0; i < it.length; i += 8) parts.push(it.slice(i, i + 8));
-  const L = [].concat(...(await Promise.all(parts.map(x => freyNames(env, x).then(r => r || [], () => [])))));
+  /* Pas de réponse de Claude (plus de crédit, panne) : rien n'est noté « à refaire demain » ; le tour suivant (5 min) réessaie, donc tout repart seul dès que le crédit revient. */
+  const R = await Promise.all(parts.map(x => freyNames(env, x).then(r => r || null, () => null))), L = [].concat(...R.filter(Boolean));
+  if (!L.length) { st.last = now; st.wait = 'pas de réponse de Claude'; await env.MEDIA.put('ai/frey-add.json', JSON.stringify(st)); return { nos_fiches: true, attente: st.wait, reste: todo.length }; }
+  delete st.wait;
   const writes = []; let fixed = 0, later = 0;
   part.forEach((t, i) => {
     const x = L.find(y => y && +y.i === i), p = t.p, ok = x && x.trouve && String(x.fr || '').trim();
+    if (!ok && !R[Math.floor(i / 8)]) return; /* son paquet n'a pas eu de réponse : réessayé au prochain tour */
     if (!ok) { st.ftry[p.id] = { n: ((st.ftry[p.id] || {}).n || 0) + 1, at: now }; later++; return; }
     const k = dg(t.rows[0][0]), models = Array.from(new Set(t.rows.map(y => y[3]).join(' ').split(/\s+/).filter(Boolean)));
     const chas = models.filter(m => /^[A-Z]\d{2}$/.test(m)).slice(0, 4).join(' '), fr0 = String(x.fr).trim().slice(0, 90);
@@ -3020,21 +3024,25 @@ async function freyFr() { if (FREYFR) return FREYFR; const r = await fetch('http
 /* Niveau 3 = endroit exact avec le côté (demande du propriétaire, 08/12/2026 : « pas seulement sous le capot, à gauche ou à droite, là où la pièce est montée exactement ») :
    tout ce qui a été trouvé avant ce jour est refait, même essayé il y a moins de 7 jours. */
 const PLACE_V3 = Date.UTC(2026, 11, 8, 14, 0);
+/* Essais faits sans crédit Claude (11 et 12/12/2026) : ne comptent pas, ces pièces sont refaites dès que le crédit revient. */
+const NOCRED = [Date.UTC(2026, 11, 11, 0, 0), Date.UTC(2026, 11, 12, 17, 30)];
 async function placeTick(env, see) {
   if (!env.GCP_SA || !env.ANTHROPIC_KEY) return { error: 'clé manquante' };
   const tok = await saToken(env), now = Date.now();
   const l = await fsQuery(tok, 'products', ['name', 'ref', 'cat', 'unit', 'place', 'placeSrc', 'placeV', 'placeTry', 'hasVariants', 'mergedInto', 'own']);
   const agro = c => /^(agro|legumes|tilapia|fruits|poissons?)$/.test(String(c || ''));
   const todo = l.filter(p => !p.hasVariants && !p.mergedInto && !p.own && !agro(p.cat) && p.unit !== 'service' && String(p.name || '').trim().length >= 3 &&
-      (!String(p.place || '').trim() || (p.placeSrc === 'auto' && !(+p.placeV >= 3))) && !(+p.placeTry > now - 7 * 864e5 && +p.placeTry > PLACE_V3))
+      (!String(p.place || '').trim() || (p.placeSrc === 'auto' && !(+p.placeV >= 3))) && !(+p.placeTry > now - 7 * 864e5 && +p.placeTry > PLACE_V3 && !(+p.placeTry > NOCRED[0] && +p.placeTry < NOCRED[1])))
     .sort((a, b) => (String(a.place || '') ? 1 : 0) - (String(b.place || '') ? 1 : 0)).slice(0, 24);
   if (!todo.length) return { total: l.length, todo: 0 };
   /* 24 pièces à chaque fois, en trois paquets de 8 en même temps (demande du propriétaire, 08/12/2026 : « pas grave de payer pour un travail parfait »). */
   const it = todo.map((p, i) => ({ i, n: String(p.name).slice(0, 120), r: String(p.ref || '').slice(0, 40) }));
-  const parts = await Promise.all([it.slice(0, 8), it.slice(8, 16), it.slice(16)].filter(x => x.length).map(x => placesGuess(env, x, true).then(r => r || [], () => [])));
+  const parts = await Promise.all([it.slice(0, 8), it.slice(8, 16), it.slice(16)].filter(x => x.length).map(x => placesGuess(env, x, true).then(r => r || null, () => null)));
   const L = [].concat(...parts.map(x => x || [])); /* chaque pièce garde son numéro i (0 à 23) */
+  if (!L.length && !parts.some(Boolean)) return { total: l.length, todo: todo.length, attente: 'pas de réponse de Claude' }; /* plus de crédit, panne : rien n'attend 7 jours, le tour suivant réessaie */
   const root = FS.replace('https://firestore.googleapis.com/v1/', ''), writes = [];
   todo.forEach((p, i) => {
+    if (!parts[Math.floor(i / 8)]) return; /* son paquet n'a pas eu de réponse : réessayée au prochain tour */
     const x = L.find(y => y && +y.i === i), pl = x && String(x.place || '').trim().slice(0, 320);
     writes.push(fsUpd(root, 'products/' + p.id, pl ? { place: pl, placeSrc: 'auto', placeV: x.web ? 3 : 1, placeWhy: String(x.source || x.nom_bmw || '').slice(0, 120), placeAt: now, placeTry: now } : { placeTry: now }));
   });
