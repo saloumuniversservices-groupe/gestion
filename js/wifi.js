@@ -152,13 +152,13 @@
 
   window.SU_VIEWS.wifi = function (arg) {
     var a = A(), esc = a.esc, scr = /^(sale|tickets|clients|account|console)$/.test(arg || '') ? arg : 'home';
-    var conDone = 0, I = { st: null, q: [], ventes: [] }, d = compute(null, null), timer = null, clk = null, q = '', who = 'tous';
+    var lastSig = '', conDone = 0, I = { st: null, q: [], ventes: [] }, d = compute(null, null), timer = null, clk = null, q = '', who = 'tous';
     a.shell('wifi', '<div class="wfn"><div class="wfn-top"><div class="wfn-tl" id="wnTl"></div><div class="wfn-brand">Gestion <span>Wi-Fi</span><small>Ngayen Daour ❧</small></div><div class="wfn-tb" id="wnTb"></div></div>' +
       '<div class="wfn-body" id="wnB"><div class="wfn-panel"><div class="wfn-sub">Chargement…</div></div></div>' +
       '<nav class="wfn-nav">' + NAV.map(function (n) { return '<button type="button" data-go="' + n[0] + '" class="' + (n[0] === scr ? 'on' : '') + '">' + ICO[n[0]] + '<span>' + n[1] + '</span></button>'; }).join('') + '</nav></div>');
     var root = document.querySelector('.wfn');
     [].forEach.call(root.querySelectorAll('[data-go]'), function (b) { b.onclick = function () { go(b.dataset.go); }; });
-    var go = function (s) { scr = s; q = ''; if ($('wnB')) $('wnB').innerHTML = ''; [].forEach.call(root.querySelectorAll('.wfn-nav [data-go]'), function (b) { b.classList.toggle('on', b.dataset.go === s); }); try { history.replaceState(null, '', '#/wifi' + (s === 'home' ? '' : '/' + s)); } catch (e) {} render(); window.scrollTo(0, 0); };
+    var go = function (s) { scr = s; q = ''; lastSig = ''; if ($('wnB')) $('wnB').innerHTML = ''; [].forEach.call(root.querySelectorAll('.wfn-nav [data-go]'), function (b) { b.classList.toggle('on', b.dataset.go === s); }); try { history.replaceState(null, '', '#/wifi' + (s === 'home' ? '' : '/' + s)); } catch (e) {} render(); window.scrollTo(0, 0); };
     var $ = function (id) { return document.getElementById(id); };
     var card = function (title, right, rc, l2, l3, attr) { return '<button type="button" class="wfn-card"' + (attr || '') + '><div class="grow"><div class="wfn-ct"><b>' + esc(title) + '</b>' + (right ? '<em style="color:' + (rc || 'var(--wo)') + '">' + esc(right) + '</em>' : '') + '</div>' + (l2 ? '<div class="wfn-cl">' + esc(l2) + '</div>' : '') + (l3 ? '<div class="wfn-cl">' + esc(l3) + '</div>' : '') + '</div><i>›</i></button>'; };
     var dlg = function (title, lines, btns, ready) { a.sheet('<div class="wfn-dlg"><h2>' + esc(title) + '</h2><div class="wfn-dl">' + lines + '</div><div class="wfn-db">' + (btns || '') + '</div></div>', ready); };
@@ -375,6 +375,12 @@
       I = { st: j.st, q: j.q || [], seen: j.seen, boss: j.boss, me: j.me, sellers: j.sellers || [], rates: j.rates || {}, names: j.names || {}, ventes: j.ventes || [] };
       d = compute(j.data, j.st); d.seller = !!(j.data && j.data.seller);
       if (j.boss && !arg && !conDone) { conDone = 1; var pv = ''; try { pv = localStorage.getItem('su_wf_vue2') || ''; } catch (e) {} if (pv === 'console' && scr === 'home') { go('console'); return; } }
+      /* La page ne bouge pas toute seule (demande du propriétaire, 12/12/2026 : « la page se déplace sans que je la touche ») : on ne redessine
+         que si quelque chose a vraiment changé, et la hauteur où l'on se trouve est remise exactement après. */
+      var st0 = j.st || {}, sig = JSON.stringify([(st0.active || []).map(function (x) { return x.u; }), st0.profiles, st0.users, I.q.map(function (x) { return x.id + x.st; }), I.ventes.length, j.data && j.data.at, I.sellers, I.rates, I.names]);
+      if (sig === lastSig && $('wnB') && $('wnB').firstChild) return; lastSig = sig;
+      var keep = [], el = $('wnB'); while (el) { if (el.scrollTop) keep.push([el, el.scrollTop]); el = el.parentElement; } var wy = window.scrollY;
+      setTimeout(function () { keep.forEach(function (k) { k[0].scrollTop = k[1]; }); if (wy) window.scrollTo(0, wy); }, 0);
       /* Les listes ne se redessinent pas pendant qu'on cherche ou qu'on vend. */
       if (scr === 'tickets' || scr === 'clients') { if ($('wnQ') && document.activeElement !== $('wnQ')) { (scr === 'tickets' ? tickets : clients)(); } else if (!$('wnQ')) render(); } else if (scr !== 'sale' || !$('wnC')) render();
     }).catch(function () { if ($('wnB') && !I.me) $('wnB').innerHTML = '<div class="wfn-panel"><div class="wfn-sub">Connexion impossible. <button class="wfn-btn" id="wnRt">Réessayer</button></div></div>'; var r = $('wnRt'); if (r) r.onclick = load; }); };
