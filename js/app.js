@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '752'; window.SU_V = APP_V;
+  var APP_V = '753'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -537,6 +537,7 @@
          les mêmes pages et le même décor que le gérant ; chaque page ne lit et ne montre que Saloum Agro (AGRO_PAGES). */
       { label: 'Comptes de caisse', href: 'caisses', show: agroOnly() },
       { label: 'Dépenses', href: 'depenses', show: agroOnly() },
+      { label: 'Versements à Mandiaye', href: 'agro/versements', show: agroOnly() }, /* gardé pour lui (demande du propriétaire, 12/12/2026 : « oui, il peut le garder ») */
       { label: 'Rapports', href: 'rapports', show: agroOnly() }]);
     grp('biens', 'Biens de l\'entreprise', LAND, [
       { label: 'Liste des biens', href: 'patrimoine', show: ok('patrimoine') },
