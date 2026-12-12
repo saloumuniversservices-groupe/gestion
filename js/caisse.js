@@ -77,7 +77,7 @@
     closePos();
     if (arg === 'jour') return viewDay();
     var a = A(), esc = a.esc;
-    if (!a.can(['vendeur', 'agro'])) return viewDay();
+    if (!a.can(['vendeur', 'agro']) || a.S.ro && !a.S.agroRw) return viewDay(); /* lecture seule sans case agro (Ablaye) : il voit les ventes, il ne vend pas */
     slotsLoad();
     /* Touché depuis « Travail en cours » du tableau de bord : on ouvre ce comptoir-là. */
     var sg = null; try { sg = sessionStorage.getItem('su_slot_go'); sessionStorage.removeItem('su_slot_go'); } catch (e) {} if (sg != null && +sg >= 0 && +sg < NSLOT) { CUR = +sg; slotsKeep(); }

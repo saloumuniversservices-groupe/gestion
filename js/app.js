@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '767'; window.SU_V = APP_V;
+  var APP_V = '768'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -434,8 +434,9 @@
       S.atRw = S.ro && (d.perms || []).indexOf('atelier') >= 0; /* lecture + atelier : tout voir, tout faire côté atelier */
       document.body.classList.toggle('su-ro', S.ro);
       /* La Caisse pour tous les responsables (demande du propriétaire, 12/12/2026 : « la caisse doit s'afficher pour tout le monde, pour qu'on puisse vendre les produits agro ») :
-         en lecture + agro ou lecture + atelier, la touche Caisse reste ; on n'y vend que l'agro (canSell() de caisse.js). */
-      document.body.classList.toggle('su-sell', !!(S.agroRw || S.atRw));
+         en lecture + agro, la touche Caisse reste ; on n'y vend que l'agro (canSell() de caisse.js). Pas pour Ablaye (lecture + atelier) : il voit l'agro en lecture seulement
+         (demande du propriétaire, 12/12/2026 : « les ventes ne le concernent pas »). */
+      document.body.classList.toggle('su-sell', !!S.agroRw);
       if (first) { first = false; firstLogin(); startApp(); }
       else if (!wasNull) route();
     }, function () { if (S.wifiOnly) return; if (!S.wifiTry) { S.wifiTry = 1; return wifiOnly('Accès refusé. Demandez une invitation au gérant.'); } signOut('Accès refusé. Demandez une invitation au gérant.'); });
