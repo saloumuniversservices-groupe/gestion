@@ -5029,7 +5029,8 @@ const HEALTH_TO = '221777281699';
 async function aiHealth(env, force) {
   if (!env.ANTHROPIC_KEY) return { skip: 'pas de clé Claude' };
   const K = await aiConv(env, '_sante'), now = Date.now(), h = new Date(now).getUTCHours();
-  if (!force && ((h < 8 || h > 21) || now - (+K.at || 0) < 4 * 3600e3)) return { skip: 'pas encore l\'heure' };
+  /* En panne (ex. plus de crédit Claude) : vérifié toutes les 10 minutes, à toute heure, pour prévenir « remarche » dès que le crédit est acheté (demande du propriétaire, 12/12/2026). */
+  if (!force && (K.bad ? now - (+K.at || 0) < 600e3 : ((h < 8 || h > 21) || now - (+K.at || 0) < 4 * 3600e3))) return { skip: 'pas encore l\'heure' };
   K.at = now; const bad = [];
   try { const I = await aiBossTalk(env, { chat: [] }, [], null, 'Qu\'est-ce que tu peux faire ?'); if (!I || !I.action) bad.push('le tri des messages ne répond pas'); }
   catch (e) { bad.push('le tri des messages : ' + String(e && e.message || e).slice(0, 160)); }

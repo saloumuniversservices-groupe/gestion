@@ -230,7 +230,7 @@ Un commit = une version.
 - **Vérification automatique de l'assistant** (demande du propriétaire, 06/12/2026, `aiHealth()` du relais, lancée par `scheduled`) : toutes les 4 heures,
   de 8 h à 21 h, le relais pose une question test (tri `aiBossTalk()` + une vraie recherche `aiBossAgent()`) et vérifie la clé ElevenLabs. Une panne prévient
   tout de suite les propriétaires et les comptes en lecture (notification) et Cheikh par WhatsApp (`HEALTH_TO`), une seule fois ; « remarche » quand c'est réparé.
-  À la main : `/wa/setup/sante` (POST = tout de suite). Rien n'est écrit dans les données. Le 06/12/2026, une panne (fiche imposée refusée par Opus, corrigée dans
+  À la main : `/wa/setup/sante` (POST = tout de suite). **En panne, vérifiée toutes les 10 minutes à toute heure** (demande du propriétaire, 12/12/2026 : « quand on achète du crédit, il commence tout seul ») : « remarche » arrive dès que le crédit Claude est acheté. Sans réponse de Claude, `freyOurs()` et `placeTick()` ne notent rien « à refaire plus tard » (le tour suivant réessaie) ; les essais faits sans crédit les 11 et 12/12/2026 ne comptent pas (`NOCRED`). Rien n'est écrit dans les données. Le 06/12/2026, une panne (fiche imposée refusée par Opus, corrigée dans
   `aiCall()`) avait bloqué toutes les réponses écrites à Mandiaye sans que personne le voie : c'est pour ça.
 - **La voix de l'assistant** (demande du propriétaire, 06/12/2026, relais) : avec le secret `ELEVEN_KEY` (ElevenLabs) dans Cloudflare, l'assistant écoute
   les vocaux avec Scribe (`elHear()`, meilleur en wolof ; sinon Whisper) et, quand Mandiaye ou un membre de l'équipe parle en vocal, **répond en vocal**
