@@ -5016,7 +5016,7 @@ async function wfSave(env, s) { s.q = s.q.filter(x => x.st === 'attente' || Date
    à quelqu'un d'autre pour 10 % de la vente de chaque mois », « seulement ses ventes », « seulement dans le logiciel »). */
 async function wfLedger(env, s) { const o = await env.MEDIA.get('ai/wifi-ventes.json'); if (o) return JSON.parse(await o.text());
   const L = { v: (s.q || []).map(x => wfRow(x)) }; await env.MEDIA.put('ai/wifi-ventes.json', JSON.stringify(L), { httpMetadata: { contentType: 'application/json' } }); return L; }
-function wfRow(x) { return { id: x.id, u: x.u, prof: x.prof, price: +x.price || 0, mode: x.mode || '', client: x.client || '', by: x.by || '', byName: x.byName || '', at: x.at, d: new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(x.at || Date.now())) }; }
+function wfRow(x) { return { id: x.id, u: x.u, prof: x.prof, price: +x.price || 0, mode: x.mode || '', client: x.client || '', tel: x.tel || '', due: x.due || '', by: x.by || '', byName: x.byName || '', at: x.at, d: new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(x.at || Date.now())) }; }
 /* Lignes du script su-wifi-data : U;nom;désactivé;commentaire — Q;ticket;forfait;état;fin — S;ticket;début — C;nom;source — B;type;mac;adresse;commentaire — X;version;carte;marche;cpu;mémoire */
 function wfData(t) {
   const D = { at: Date.now(), users: [], up: {}, ses: {}, scr: [], bind: [], res: {} }, rest = (l, n) => { let i = -1; for (let k = 0; k < n; k++) { i = l.indexOf(';', i + 1); if (i < 0) return ''; } return l.slice(i + 1); };
@@ -5089,17 +5089,41 @@ async function wfRoutes(req, env, url, origin) {
     if (!prof) return out({ error: 'Forfait inconnu : le routeur n\'a pas encore envoyé la liste des forfaits.' }, 400, origin);
     const n = Math.max(1, Math.min(20, Math.round(+b.nombre || 1))), price = Math.max(0, Math.round(b.prix != null && b.prix !== '' ? +b.prix : prof.price)) || 0;
     const client = wfClean(b.client).slice(0, 40), mode = wfClean(b.mode || 'Espèces').slice(0, 20), byName = wfClean(b.byName || me).slice(0, 40);
+    /* Vente à crédit : le nom du client est obligatoire ; l'argent n'entre qu'au « Le client a payé » (/wf/edit). */
+    const credit = mode === 'Crédit', due = /^\d{4}-\d{2}-\d{2}$/.test(b.due || '') ? b.due : '', tel = String(b.tel || '').replace(/\D/g, '').slice(0, 15);
+    if (credit && !client) return out({ error: 'Pour une vente à crédit, écrivez le nom du client.' }, 400, origin);
     const used = new Set(s.q.map(x => x.u)), rnd = () => String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000), T = [];
     for (let i = 0; i < n; i++) { let u; do { u = rnd(); } while (used.has(u)); used.add(u);
       T.push({ id: 'W' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), u, p: rnd(), prof: prof.name, validity: prof.validity, price, client, mode,
-        cm: (price ? 'VENDU' : 'GRATUIT') + ' | ' + price + ' FCFA' + (client ? ' | CLIENT: ' + client : ''), st: 'attente', at: Date.now(), by: me, byName }); }
+        cm: (price ? 'VENDU' : 'GRATUIT') + ' | ' + price + ' FCFA' + (client ? ' | CLIENT: ' + client : ''), st: 'attente', at: Date.now(), by: me, byName, due, tel }); }
     s.q.push(...T); await wfSave(env, s);
     try { const Lg = await wfLedger(env, s); T.forEach(x => { if (!Lg.v.some(y => y.id === x.id)) Lg.v.push(wfRow(x)); }); await env.MEDIA.put('ai/wifi-ventes.json', JSON.stringify(Lg), { httpMetadata: { contentType: 'application/json' } }); } catch (e) {}
-    if (price > 0) { try { const t2 = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), dk = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date());
+    if (price > 0 && !credit) { try { const t2 = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), dk = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date());
       await fsCommitTx(t2, null, T.map(x => ({ update: { name: root + '/prive/wf-' + x.id, fields: toFs({ owner: 'prive', t: 'wifi', k: 'in', title: 'Ticket Wi-Fi ' + prof.name + (client ? ' · ' + client : ''),
         amount: price, mode, text: 'Ticket ' + x.u + ' · vendu par ' + byName, d: dk, at: Date.now(), wf: { id: x.id, u: x.u, prof: prof.name, by: me } }).mapValue.fields }, currentDocument: { exists: false } })));
     } catch (e) { T.forEach(x => { x.err = String(e.message || e).slice(0, 120); }); await wfSave(env, s); } }
     return out({ ok: true, t: T }, 200, origin);
+  }
+  /* Corriger une vente du logiciel (nom, WhatsApp, moyen) ou confirmer le paiement d'une vente à crédit ; le responsable pour toutes, le vendeur pour les siennes.
+     Rien n'est envoyé au routeur : le ticket reste le même, seule la fiche du logiciel change. */
+  if (p === '/wf/edit' && req.method === 'POST') {
+    const Lg = await wfLedger(env, s), r = Lg.v.find(x => x.id === b.id);
+    if (!r) return out({ error: 'Vente introuvable' }, 404, origin);
+    if (!boss && r.by !== me) return out({ error: 'Ce ticket a été vendu par quelqu\'un d\'autre.' }, 403, origin);
+    if (b.client != null) r.client = wfClean(b.client).slice(0, 40);
+    if (b.tel != null) r.tel = String(b.tel).replace(/\D/g, '').slice(0, 15);
+    if (b.mode && r.mode !== 'Crédit') r.mode = wfClean(b.mode).slice(0, 20);
+    if (b.due != null && /^\d{4}-\d{2}-\d{2}$|^$/.test(b.due)) r.due = b.due;
+    const q = s.q.find(x => x.id === r.id); if (q) { q.client = r.client; q.tel = r.tel; }
+    if (b.pay && r.mode === 'Crédit' && !r.paidAt) {
+      r.paidAt = Date.now(); r.paidMode = wfClean(b.pay).slice(0, 20); r.paidBy = me;
+      if (r.price > 0) { try { const t2 = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), dk = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date());
+        await fsCommitTx(t2, null, [{ update: { name: root + '/prive/wf-' + r.id, fields: toFs({ owner: 'prive', t: 'wifi', k: 'in', title: 'Ticket Wi-Fi ' + r.prof + ' · ' + (r.client || '') + ' (crédit payé)',
+          amount: r.price, mode: r.paidMode, text: 'Ticket ' + r.u + ' · vendu à crédit par ' + (r.byName || r.by), d: dk, at: Date.now(), wf: { id: r.id, u: r.u, prof: r.prof, by: r.by } }).mapValue.fields }, currentDocument: { exists: false } }]);
+      } catch (e) {} }
+    }
+    await env.MEDIA.put('ai/wifi-ventes.json', JSON.stringify(Lg), { httpMetadata: { contentType: 'application/json' } }); await wfSave(env, s);
+    return out({ ok: true, v: r }, 200, origin);
   }
   return out({ error: 'chemin' }, 404, origin);
 }

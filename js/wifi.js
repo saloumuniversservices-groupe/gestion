@@ -167,7 +167,7 @@
 
     /* Accueil d'une vendeuse : seulement ce qu'elle a vendu aujourd'hui et ce mois, avec sa commission. */
     var mine = function () { var td = dk(), V = I.ventes || [], T = V.filter(function (x) { return x.d === td; }), M = V.filter(function (x) { return x.d.slice(0, 7) === td.slice(0, 7); }), r = rate(I.me);
-      return '<div class="wfn-panel"><div class="wfn-t">Mes ventes</div><div class="wfn-sub">Touchez une carte pour voir chaque ticket</div><div class="wfn-money"><button type="button" class="wfn-m m-teal" data-k="account"><span>' + icOf('Aujourd') + 'Aujourd\'hui</span><b>' + num(sumV(T)) + '</b><small>FCFA · ' + T.length + ' ticket(s)</small></button><button type="button" class="wfn-m m-green" data-k="account"><span>' + icOf('Ce') + 'Ce mois</span><b>' + num(sumV(M)) + '</b><small>FCFA' + (r ? ' · ma commission ' + num(Math.round(sumV(M) * r / 100)) : '') + '</small></button></div></div>'; };
+      return '<div class="wfn-panel"><div class="wfn-t">Mes ventes</div><div class="wfn-sub">Touchez une carte pour voir chaque ticket</div><div class="wfn-money"><button type="button" class="wfn-m m-teal" data-k="account"><span>' + icOf('Aujourd') + 'Aujourd\'hui</span><b>' + num(sumV(T)) + '</b><small>FCFA · ' + T.length + ' ticket(s)</small></button><button type="button" class="wfn-m m-green" data-k="account"><span>' + icOf('Ce') + 'Ce mois</span><b>' + num(sumV(M)) + '</b><small>FCFA' + (r ? ' · ma commission ' + num(Math.round(sumV(M) * r / 100)) : '') + '</small></button></div>' + (owed().length ? '<button type="button" class="wfn-bal owed" data-k="account"><span>Crédits à encaisser<small>' + owed().length + ' client(s)</small></span><b>' + num(sumV(owed())) + ' FCFA</b></button>' : '') + '</div>'; };
     /* ---------- Accueil ---------- */
     var home = function () {
       var st = I.st || {}, res = d.D.res || {}, late = !I.seen || Date.now() - I.seen > 3 * 6e4;
@@ -269,22 +269,24 @@
       P.sort(function (x, y) { var dx = darou(x.name), dy = darou(y.name); if (dx !== dy) return dx ? 1 : -1; return (vms(x.validity) - vms(y.validity)) || (x.name < y.name ? -1 : 1); });
       var nd = P.filter(function (p) { return !darou(p.name); }).length;
       $('wnB').innerHTML = '<h2 class="wfn-h">Nouvelle vente</h2><input class="wfn-inp wfn-tree" style="width:55%" id="wnC" placeholder="Nom du client" autocomplete="off" maxlength="60">' +
-        '<div class="wfn-tree" style="width:70%"><select class="wfn-inp" id="wnM"><option>Espèces</option><option>Wave</option><option>Orange Money</option><option value="Gratuit">Gratuit (offert)</option></select></div>' +
+        '<div class="wfn-tree" style="width:70%"><select class="wfn-inp" id="wnM"><option>Espèces</option><option>Wave</option><option>Orange Money</option><option value="Gratuit">Gratuit (offert)</option><option value="Crédit">À crédit (il paiera plus tard)</option></select></div>' +
+        '<div class="wfn-tree" style="width:70%;display:none" id="wnDw"><label class="wfn-sub">Il paiera le</label><input class="wfn-inp" id="wnD" type="date" value="' + dk(Date.now() + 3 * 864e5) + '"></div>' +
         '<div class="wfn-tree" style="width:85%"><input class="wfn-inp" id="wnT" type="tel" data-ctcname="wnC" placeholder="WhatsApp du client (facultatif)"></div>' +
         '<div class="wfn-plans">' + (P.length ? P.map(function (p, i) { var wide = darou(p.name) || (i === nd - 1 && nd % 2 === 1); return '<button type="button" class="wfn-plan' + (wide ? ' wide' : '') + '" data-i="' + i + '"><b>' + esc(planLabel(p.name)) + '</b>' + (p.price ? '<span>' + fcfa(p.price) + '</span>' : '') + '</button>'; }).join('') : '<div class="wfn-sub">Les forfaits arrivent dès que le routeur est relié.</div>') + '</div>' +
         '<div class="wfn-status" id="wnSt">Choisis un forfait pour créer le ticket.</div><div class="wfn-bar"><i id="wnBar"></i></div>' +
         '<button type="button" class="wfn-btn" id="wnLast" style="width:100%;margin-top:12px">Voir les derniers tickets créés</button>';
+      $('wnM').onchange = function () { $('wnDw').style.display = this.value === 'Crédit' ? '' : 'none'; };
       $('wnLast').onclick = function () { var L = I.q.slice(0, 10); if (!L.length) a.toast('Aucun ticket récent'); else open(L[0], L); };
       [].forEach.call($('wnB').querySelectorAll('[data-i]'), function (b) { b.onclick = function () {
         var p = P[+b.dataset.i], cn = $('wnC').value.trim(); if (!cn) { a.toast('Indiquez le nom du client'); $('wnC').focus(); return; }
         if (b.disabled) return; [].forEach.call($('wnB').querySelectorAll('[data-i]'), function (x) { x.disabled = true; });
         $('wnSt').textContent = 'Création du ticket ' + planLabel(p.name) + '…'; $('wnBar').style.width = '40%';
         var mode = $('wnM').value, tel = ($('wnT').value || '').replace(/\D/g, ''), S = a.S || {};
-        call('/wf/sell', { profil: p.name, prix: mode === 'Gratuit' ? 0 : p.price, nombre: 1, client: cn, mode: mode, byName: S.name || S.displayName || '' }).then(function (j) {
+        call('/wf/sell', { profil: p.name, prix: mode === 'Gratuit' ? 0 : p.price, nombre: 1, client: cn, mode: mode, tel: tel, due: mode === 'Crédit' ? $('wnD').value : '', byName: S.name || S.displayName || '' }).then(function (j) {
           [].forEach.call($('wnB').querySelectorAll('[data-i]'), function (x) { x.disabled = false; });
           if (!j || !j.ok) { $('wnSt').textContent = (j && j.error) || 'Vente refusée'; $('wnBar').style.width = '0'; return; }
           $('wnBar').style.width = '100%'; $('wnSt').textContent = 'Ticket créé : le routeur l\'active en moins d\'une minute.'; $('wnC').value = ''; $('wnT').value = '';
-          (j.t || []).forEach(function (x) { x.tel = tel; I.q.unshift(x); I.ventes.push({ id: x.id, u: x.u, prof: x.prof, price: +x.price || 0, mode: x.mode, client: x.client, by: x.by, byName: x.byName, at: x.at, d: dk(x.at) }); });
+          (j.t || []).forEach(function (x) { x.tel = tel; I.q.unshift(x); I.ventes.push({ id: x.id, u: x.u, prof: x.prof, price: +x.price || 0, mode: x.mode, client: x.client, tel: tel, due: x.due || '', by: x.by, byName: x.byName, at: x.at, d: dk(x.at) }); }); lastSig = '';
           open(j.t[0], j.t);
         }).catch(function (e) { [].forEach.call($('wnB').querySelectorAll('[data-i]'), function (x) { x.disabled = false; }); $('wnSt').textContent = (e && e.error) || 'Connexion impossible, réessayez'; $('wnBar').style.width = '0'; });
       }; });
@@ -314,6 +316,32 @@
     var mName = function (m) { return MOIS[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4); };
     var dName = function (x) { return x.slice(8, 10) + '/' + x.slice(5, 7) + '/' + x.slice(2, 4); };
     var com = function (L) { var o = byWho(L), t = 0; Object.keys(o).forEach(function (e) { t += Math.round(sumV(o[e]) * rate(e) / 100); }); return t; };
+    /* Ventes à crédit du logiciel pas encore payées (la vendeuse : les siennes). */
+    var owed = function () { return (I.ventes || []).filter(function (x) { return x.mode === 'Crédit' && !x.paidAt && (who === 'tous' || x.by === who); }).sort(function (p, r) { return String(p.due || '9') < String(r.due || '9') ? -1 : 1; }); };
+    var dueTxt = function (x) { if (!x.due) return 'Pas de date'; var late = x.due < dk(); return (late ? '⚠ En retard · ' : 'À payer le ') + dName(x.due); };
+    var edit = function (id) { return function (fields) { return call('/wf/edit', Object.assign({ id: id }, fields)).then(function (j) { if (!j || !j.ok) throw j; (I.ventes || []).forEach(function (v, i) { if (v.id === id) I.ventes[i] = Object.assign(v, j.v); }); lastSig = ''; render(); return j.v; }); }; };
+    /* « Le client a payé » : un geste, le moyen, et l'argent entre (Mon espace privé › Wi-Fi). */
+    var paySheet = function (v) {
+      dlg(v.client || 'Client', 'Ticket ' + esc(v.u) + ' · ' + esc(planLabel(v.prof)) + '<br>Montant : <b>' + fcfa(v.price) + '</b><br>' + esc(dueTxt(v)) + '<br><br><label>Comment a-t-il payé ?</label><br><select class="input" id="wpM"><option>Espèces</option><option>Wave</option><option>Orange Money</option></select>',
+        '<button type="button" class="wfn-db1" id="wpOk">Le client a payé</button>', function (sh, close) {
+          sh.querySelector('#wpOk').onclick = function () { var b = this; b.disabled = true; edit(v.id)({ pay: sh.querySelector('#wpM').value }).then(function () { a.toast('Paiement noté : ' + fcfa(v.price)); if (close) close(); else { var bg = sh.closest('.sheet-bg'); if (bg) bg.remove(); } }).catch(function (e) { b.disabled = false; a.toast((e && e.error) || 'Impossible, réessayez'); }); };
+        });
+    };
+    /* Corriger une vente : nom du client, WhatsApp, moyen ; revoir ou réimprimer le ticket. */
+    var saleSheet = function (v) {
+      var cr = v.mode === 'Crédit';
+      dlg('Vente du ' + dName(v.d), 'Ticket ' + esc(v.u) + ' · ' + esc(planLabel(v.prof)) + ' · ' + (v.price ? fcfa(v.price) : 'gratuit') + '<br>Vendu par ' + esc(nameOf(v.by)) + ' à ' + esc(when(v.at).slice(-5)) +
+        (cr ? '<br>' + (v.paidAt ? '✅ Crédit payé (' + esc(v.paidMode || '') + ')' : esc(dueTxt(v))) : '') +
+        '<br><br><label>Nom du client</label><input class="input" id="weC" value="' + esc(v.client || '') + '" maxlength="40"><label>WhatsApp du client</label><input class="input" id="weT" type="tel" data-ctcname="weC" value="' + esc(v.tel || '') + '">' +
+        (cr ? (v.paidAt ? '' : '<label>Il paiera le</label><input class="input" id="weD" type="date" value="' + esc(v.due || '') + '">') : '<label>Moyen de paiement</label><select class="input" id="weM">' + ['Espèces', 'Wave', 'Orange Money', 'Gratuit'].map(function (m) { return '<option' + (m === v.mode ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select>'),
+        '<button type="button" class="wfn-db1" id="weOk">Enregistrer</button>' + (cr && !v.paidAt ? '<button type="button" class="wfn-db1" id="wePay" style="background:#0B9963">Le client a payé</button>' : '') + '<button type="button" class="wfn-db2" id="weTk">Voir le ticket</button>', function (sh) {
+          var closeIt = function () { var bg = sh.closest ? sh.closest('.sheet-bg') : null; if (bg) bg.remove(); };
+          sh.querySelector('#weOk').onclick = function () { var f = { client: sh.querySelector('#weC').value.trim(), tel: sh.querySelector('#weT').value }; if (sh.querySelector('#weM')) f.mode = sh.querySelector('#weM').value; if (sh.querySelector('#weD')) f.due = sh.querySelector('#weD').value;
+            edit(v.id)(f).then(function () { a.toast('Vente corrigée'); closeIt(); }).catch(function (e) { a.toast((e && e.error) || 'Impossible, réessayez'); }); };
+          var pb = sh.querySelector('#wePay'); if (pb) pb.onclick = function () { closeIt(); paySheet(v); };
+          sh.querySelector('#weTk').onclick = function () { var t = I.q.filter(function (x) { return x.id === v.id; })[0]; if (t) open(t); else ticket(v.u); };
+        });
+    };
     var account = function () {
       var V = (I.ventes || []).filter(function (x) { return who === 'tous' || x.by === who; }), td = dk(), m0 = td.slice(0, 7), people = Object.keys(byWho(I.ventes || []));
       var tday = V.filter(function (x) { return x.d === td; }), tmon = V.filter(function (x) { return x.d.slice(0, 7) === m0; }), months = {};
@@ -325,6 +353,7 @@
         mo('m-red', 'Dépenses', num(d.expTotal), 'FCFA', 'expenses') + mo('m-orange', 'Retours', num(d.retTotal), 'FCFA', 'returns') + mo('m-purple', 'Gratuit', d.free.length, 'tickets', 'free') + '</div>' +
         '<button type="button" class="wfn-bal" data-f="all"><span>' + icOf('Solde') + 'Solde<small>Encaiss. − Dépenses</small></span><b>' + num(d.balance) + ' FCFA</b></button>' +
         (d.owedTotal ? '<button type="button" class="wfn-bal owed" data-f="owed"><span>Dû aux clients<small>Ce que je dois rendre</small></span><b>' + num(d.owedTotal) + ' FCFA</b></button>' : '') + noData() + '</div>') +
+        (owed().length ? '<div class="wfn-panel"><div class="wfn-t">Crédits à encaisser</div><div class="wfn-sub">' + owed().length + ' client(s) · ' + fcfa(sumV(owed())) + ' · touchez pour noter le paiement</div>' + owed().map(function (v) { return card(v.client || 'Client', fcfa(v.price), v.due && v.due < dk() ? 'var(--wr)' : '', planLabel(v.prof) + ' · ID ' + v.u + (I.boss ? ' · ' + nameOf(v.by) : ''), dueTxt(v), ' data-pay="' + esc(v.id) + '"'); }).join('') + '</div>' : '') +
         '<div class="wfn-panel"><div class="wfn-t">' + (d.seller ? 'Ce que j\'ai vendu et ma commission' : 'Ventes du logiciel et commissions') + '</div>' +
         (I.boss && people.length > 1 ? '<div class="wfn-chips"><button type="button" class="wfn-chip2' + (who === 'tous' ? ' on' : '') + '" data-w="tous">Tous</button>' + people.map(function (e) { return '<button type="button" class="wfn-chip2' + (who === e ? ' on' : '') + '" data-w="' + esc(e) + '">' + esc(nameOf(e)) + '</button>'; }).join('') + '</div>' : '') +
         '<div class="wfn-money">' + '<button type="button" class="wfn-m m-teal" data-dd="' + td + '"><span>' + icOf('Aujourd') + 'Aujourd\'hui</span><b>' + num(sumV(tday)) + '</b><small>FCFA · ' + tday.length + ' ticket(s)</small></button>' +
@@ -333,6 +362,7 @@
         (I.boss ? '<button type="button" class="wfn-btn" id="wnSel" style="width:100%;margin-top:10px">Vendeurs (' + (I.sellers || []).length + ')</button>' : '') + '</div>';
       wire();
       [].forEach.call($('wnB').querySelectorAll('[data-w]'), function (b) { b.onclick = function () { who = b.dataset.w; account(); }; });
+      [].forEach.call($('wnB').querySelectorAll('[data-pay]'), function (b) { b.onclick = function () { paySheet((I.ventes || []).filter(function (v) { return v.id === b.dataset.pay; })[0]); }; });
       [].forEach.call($('wnB').querySelectorAll('[data-mm]'), function (b) { b.onclick = function () { month(b.dataset.mm); }; });
       [].forEach.call($('wnB').querySelectorAll('[data-dd]'), function (b) { b.onclick = function () { month(b.dataset.dd.slice(0, 7), b.dataset.dd); }; });
       if ($('wnSel')) $('wnSel').onclick = sellers;
@@ -342,8 +372,9 @@
       V.forEach(function (x) { (days[x.d] = days[x.d] || []).push(x); });
       a.sheet('<div class="wfn wfn-sh"><h2>' + (only ? 'Ventes du ' + dName(only) : 'Ventes de ' + mName(m)) + '</h2><div class="wfn-sum">' + V.length + ' ticket(s) · ' + fcfa(sumV(V)) + '</div>' +
         '<div class="wfn-t">Qui a vendu quoi</div><div class="wfn-list">' + Object.keys(o).map(function (e) { var t = sumV(o[e]), r = rate(e); return card(nameOf(e), fcfa(t), '', o[e].length + ' ticket(s)' + (r ? ' · ' + r + ' %' : ''), r ? 'Sa commission : ' + fcfa(Math.round(t * r / 100)) : ''); }).join('') + '</div>' +
-        '<div class="wfn-t">Jour par jour</div>' + Object.keys(days).sort().reverse().map(function (x) { var L = days[x]; return '<div class="wfn-sum">' + dName(x) + ' · ' + fcfa(sumV(L)) + ' · ' + L.length + ' ticket(s)</div><div class="wfn-list">' + L.slice().sort(function (p, r) { return r.at - p.at; }).map(function (v) { return card(v.client || 'Sans nom client', v.price ? fcfa(v.price) : 'gratuit', '', planLabel(v.prof) + ' · ID ' + v.u, when(v.at).slice(-5) + ' · ' + (v.mode || '') + ' · vendu par ' + nameOf(v.by), ' data-t="' + esc(v.u) + '"'); }).join('') + '</div>'; }).join('') + '</div>', function (sh) {
-        [].forEach.call(sh.querySelectorAll('[data-t]'), function (b) { b.onclick = function () { ticket(b.dataset.t); }; }); });
+        '<div class="wfn-t">Jour par jour</div>' + Object.keys(days).sort().reverse().map(function (x) { var L = days[x]; return '<div class="wfn-sum">' + dName(x) + ' · ' + fcfa(sumV(L)) + ' · ' + L.length + ' ticket(s)</div><div class="wfn-list">' + L.slice().sort(function (p, r) { return r.at - p.at; }).map(function (v) { return card(v.client || 'Sans nom client', v.price ? fcfa(v.price) : 'gratuit', v.mode === 'Crédit' && !v.paidAt ? 'var(--wr)' : '', planLabel(v.prof) + ' · ID ' + v.u, when(v.at).slice(-5) + ' · ' + (v.mode === 'Crédit' ? (v.paidAt ? 'crédit payé' : 'à crédit') : (v.mode || '')) + ' · vendu par ' + nameOf(v.by), ' data-sv="' + esc(v.id) + '"'); }).join('') + '</div>'; }).join('') + '</div>', function (sh) {
+        [].forEach.call(sh.querySelectorAll('[data-t]'), function (b) { b.onclick = function () { ticket(b.dataset.t); }; });
+        [].forEach.call(sh.querySelectorAll('[data-sv]'), function (b) { b.onclick = function () { saleSheet((I.ventes || []).filter(function (v) { return v.id === b.dataset.sv; })[0]); }; }); });
     };
     /* Vendeurs choisis par le responsable : nom et numéro (ou Gmail), commission, Retirer. */
     var sellers = function () {
@@ -382,7 +413,7 @@
       var keep = [], el = $('wnB'); while (el) { if (el.scrollTop) keep.push([el, el.scrollTop]); el = el.parentElement; } var wy = window.scrollY;
       setTimeout(function () { keep.forEach(function (k) { k[0].scrollTop = k[1]; }); if (wy) window.scrollTo(0, wy); }, 0);
       /* Les listes ne se redessinent pas pendant qu'on cherche ou qu'on vend. */
-      if (scr === 'tickets' || scr === 'clients') { if ($('wnQ') && document.activeElement !== $('wnQ')) { (scr === 'tickets' ? tickets : clients)(); } else if (!$('wnQ')) render(); } else if (scr !== 'sale' || !$('wnC')) render();
+      if (scr === 'tickets' || scr === 'clients') { if ($('wnQ') && document.activeElement !== $('wnQ')) { (scr === 'tickets' ? tickets : clients)(); } else if (!$('wnQ')) render(); } else if (scr === 'sale' && $('wnC') && !$('wnB').querySelector('[data-i]')) { var kc = $('wnC').value, kt = $('wnT').value, km = $('wnM').value; sale(); $('wnC').value = kc; $('wnT').value = kt; $('wnM').value = km; $('wnM').onchange(); } else if (scr !== 'sale' || !$('wnC')) render();
     }).catch(function () { if ($('wnB') && !I.me) $('wnB').innerHTML = '<div class="wfn-panel"><div class="wfn-sub">Connexion impossible. <button class="wfn-btn" id="wnRt">Réessayer</button></div></div>'; var r = $('wnRt'); if (r) r.onclick = load; }); };
     render(); load(); timer = setInterval(function () { if (!$('wnB')) { clearInterval(timer); return; } load(); }, 30000);
   };
