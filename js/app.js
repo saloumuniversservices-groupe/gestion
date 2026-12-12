@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '747'; window.SU_V = APP_V;
+  var APP_V = '748'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -450,9 +450,6 @@
     if (window.SU_PRIVE && SU_PRIVE.ok()) m.push({ label: 'Mon espace privé', href: 'prive', ico: I.lock || I.home });
     /* Tickets Wi-Fi (10/12/2026) : le responsable et les vendeurs qu'il choisit (js/wifi.js). */
     if (window.SU_WIFI && (SU_WIFI.can() || (window.SU_PRIVE && SU_PRIVE.ok()))) m.push({ label: 'Tickets Wi-Fi', href: 'wifi', ico: I.wifi || I.home });
-    if (ok('alertes')) m.push({ label: 'Alertes', href: 'alertes', ico: I.bell });
-    /* Saloum Agro : comptes, ventes, dépenses et versements de l'agro sur une page (demande du propriétaire, 08/12/2026). */
-    if (ok('agro')) m.push({ label: 'Saloum Agro', href: 'agro', ico: I.leaf });
     grp('ventes', 'Ventes', I.cart, [
       { label: 'Nouvelle vente', href: 'caisse', show: ok('caisse') },
       { label: 'Ventes du jour', href: 'caisse/jour', show: ok('caisse') },
@@ -541,6 +538,10 @@
       { label: 'Toutes les listes', href: 'ancien', show: ok('ancien') },
       { label: 'Équipe', href: 'equipe', show: !!S.manager },
       { label: 'Paramètres', href: 'parametres', show: !!S.manager }]);
+    /* Saloum Agro et Alertes en bas du menu, juste avant Mon compte (demande du propriétaire, 12/12/2026). */
+    /* Saloum Agro : comptes, ventes, dépenses et versements de l'agro sur une page (demande du propriétaire, 08/12/2026). */
+    if (ok('agro')) m.push({ label: 'Saloum Agro', href: 'agro', ico: I.leaf });
+    if (ok('alertes')) m.push({ label: 'Alertes', href: 'alertes', ico: I.bell });
     m.push({ label: 'Mon compte', href: 'compte', ico: I.user });
     return m;
   }
