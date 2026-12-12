@@ -946,8 +946,11 @@
   }
   window.SU_VIEWS.depenses = function () {
     var a = A(), esc = a.esc, month = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()).slice(0, 7);
-    a.shell('depenses', '<div class="stack"><div class="head"><div><h1>Dépenses</h1><div class="muted">Loyer, carburant, électricité… avec la photo du reçu. Les salaires sont dans la rubrique Salaires.</div></div>' + (canExp() ? '<button class="btn" id="eN">' + 'Nouvelle dépense</button>' : '') + '</div>' +
-      '<div class="chips" id="eA">' + [['tout', 'Toutes']].concat(Object.keys(SU_ACTS).map(function (k) { return [k, SU_ACTS[k]]; })).map(function (c) { return '<button class="chip' + (expAct === c[0] ? ' on' : '') + '" data-a="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
+    /* Responsable agro (demande du propriétaire, 12/12/2026 : « la même page que nous, seulement ce qui le concerne ») : même page, avec Saloum Agro et
+       Saloum Univers Services Groupe seulement (choix du propriétaire) ; ses nouvelles dépenses sont pour Saloum Agro. */
+    var AG = !!(a.agroOnly && a.agroOnly()), ACTK = AG ? ['agro', 'suns'] : Object.keys(SU_ACTS); if (AG && expAct !== 'tout' && ACTK.indexOf(expAct) < 0) expAct = 'tout';
+    a.shell('depenses', '<div class="stack"><div class="head"><div><h1>Dépenses</h1><div class="muted">Loyer, carburant, électricité… avec la photo du reçu. Les salaires sont dans la rubrique Salaires.</div></div>' + (canExp() || AG ? '<button class="btn" id="eN">' + 'Nouvelle dépense</button>' : '') + '</div>' +
+      '<div class="chips" id="eA">' + [['tout', 'Toutes']].concat(ACTK.map(function (k) { return [k, SU_ACTS[k]]; })).map(function (c) { return '<button class="chip' + (expAct === c[0] ? ' on' : '') + '" data-a="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       '<label class="row small muted">Mois : <select class="input sm-input" id="eM">' + moisOpts(month) + '</select></label>' +
       '<div class="grid4" id="eK"></div><div class="card list" id="eL"><div class="empty">Chargement…</div></div></div>');
     var all = [];
@@ -960,7 +963,7 @@
       /* Les cases du haut sont des touches (demande du propriétaire, 07/12/2026) : une fois touchée, chacune montre tout ce qu'elle compte. */
       var kp = function (k, t, v, sub) { return '<button type="button" class="card kpi kpi-tap" data-k="' + esc(k) + '"><div class="t">' + t + '</div><div class="v">' + a.fmt(v) + ' F</div>' + (sub ? '<div class="small muted">' + sub + '</div>' : '') + '<div class="kpi-more">Voir le détail ›</div></button>'; };
       document.getElementById('eK').innerHTML = kp('tot', 'Total du mois' + (expAct === 'tout' ? '' : ' · ' + esc(SU_ACTS[expAct])), tot, l.length + ' dépense(s)') +
-        (expAct === 'tout' ? Object.keys(SU_ACTS).map(function (k) { return kp('act:' + k, esc(SU_ACTS[k]), byAct[k] || 0); }).join('') : top.map(function (k) { return kp('cat:' + k, esc(EXP[k] || k), by[k]); }).join(''));
+        (expAct === 'tout' ? ACTK.map(function (k) { return kp('act:' + k, esc(SU_ACTS[k]), byAct[k] || 0); }).join('') : top.map(function (k) { return kp('cat:' + k, esc(EXP[k] || k), by[k]); }).join(''));
       document.querySelectorAll('#eK [data-k]').forEach(function (b) { b.onclick = function () {
         var k = b.dataset.k, mo = all.filter(function (x) { return String(x.date || '').slice(0, 7) === m && x.status !== 'annulee'; }), L2, tt;
         if (k === 'tot') { L2 = l; tt = 'Total du mois' + (expAct === 'tout' ? '' : ' · ' + SU_ACTS[expAct]); }
@@ -991,7 +994,10 @@
     };
     document.getElementById('eM').onchange = draw;
     document.getElementById('eA').onclick = function (e) { var b = e.target.closest('[data-a]'); if (!b) return; expAct = b.dataset.a; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
-    var n = document.getElementById('eN'); if (n) n.onclick = expenseSheet;
+    var n = document.getElementById('eN'); if (n) n.onclick = AG ? function () { expenseSheet({ agro: true }); } : expenseSheet;
+    if (AG) { var got = {}, err = 0, put = function () { all = [].concat(got.agro || [], got.suns || []); all.sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); }); draw(); };
+      ACTK.forEach(function (k) { a.sub(a.db.collection('expenses').where('act', '==', k).onSnapshot(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); got[k] = l; put(); }, function () { if (++err === ACTK.length) document.getElementById('eL').innerHTML = '<div class="empty">Lecture refusée.</div>'; })); });
+      return; }
     var eq = a.can(['comptable']) ? a.db.collection('expenses').orderBy('date', 'desc').limit(1000) : a.db.collection('expenses').where('by', '==', a.S.email);
     a.sub(eq.onSnapshot(function (q) { all = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; all.push(x); }); all.sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); }); draw(); }, function () { document.getElementById('eL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   };

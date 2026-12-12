@@ -212,7 +212,9 @@
     var a = A(), esc = a.esc; opt = opt || {}; if (!el) return;
     var id = kinds.map(function (k) { return k[0]; }).join('+'), S = hist[id] = hist[id] || { kind: kinds[0][0], ym: '', q: '', max: 200 };
     if (!kinds.some(function (k) { return k[0] === S.kind; })) S.kind = kinds[0][0];
-    index().then(function (ix) {
+    /* Responsable agro : il ne lit pas les archives ; la liste se fait avec les mois de l'année (ses ventes viennent du logiciel). */
+    var agroIx = function () { var o = { kinds: {} }, d = new Date(), ms = {}; for (var i = 0; i < 12; i++) { var x = new Date(d.getFullYear(), d.getMonth() - i, 1); ms[x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2)] = {}; } var f0 = Object.keys(ms).sort()[0] + '-01'; kinds.forEach(function (k) { o.kinds[k[0]] = { months: ms, first: f0 }; }); return o; };
+    (opt.agro ? Promise.resolve(agroIx()) : index()).then(function (ix) {
       if (!el.isConnected) return;
       if (!ix || !ix.kinds) { el.innerHTML = ''; return; } /* pas d'accès aux chiffres, ou pas de copie : la page reste comme avant */
       var list = [];
@@ -221,7 +223,7 @@
         if (!S.ym || (S.ym !== 'tout' && months.indexOf(S.ym) < 0)) S.ym = months[0];
         el.innerHTML = '<div class="card o-h"><div class="card-h o-hh"><span>' + esc(opt.title || 'Historique') + ' <span class="muted small">depuis ' + esc(fr(K.first || '').slice(3)) + '</span></span></div>' +
           '<div class="o-hb">' + (kinds.length > 1 ? '<div class="chips">' + kinds.map(function (k) { return '<button class="chip' + (S.kind === k[0] ? ' on' : '') + '" data-k="' + k[0] + '">' + esc(k[1]) + '</button>'; }).join('') + '</div>' : '') +
-          '<div class="row" style="gap:8px;flex-wrap:wrap"><label class="row small muted" style="gap:6px">Mois : <select class="input sm-input" data-m style="width:auto;min-width:190px">' + months.map(function (m) { var x = (K.months || {})[m]; return '<option value="' + m + '"' + (m === S.ym ? ' selected' : '') + '>' + esc(a.cap(ymLabel(m))) + (x ? ' · ' + x.n : '') + '</option>'; }).join('') + '<option value="tout"' + (S.ym === 'tout' ? ' selected' : '') + '>Tous les mois · ' + (K.n || 0) + '</option></select></label>' +
+          '<div class="row" style="gap:8px;flex-wrap:wrap"><label class="row small muted" style="gap:6px">Mois : <select class="input sm-input" data-m style="width:auto;min-width:190px">' + months.map(function (m) { var x = (K.months || {})[m]; return '<option value="' + m + '"' + (m === S.ym ? ' selected' : '') + '>' + esc(a.cap(ymLabel(m))) + (x && x.n != null ? ' · ' + x.n : '') + '</option>'; }).join('') + '<option value="tout"' + (S.ym === 'tout' ? ' selected' : '') + '>Tous les mois' + (K.n != null ? ' · ' + K.n : '') + '</option></select></label>' +
           '<input class="input grow" data-q type="search" placeholder="' + (opt.only ? 'Chercher : client, facture, chauffeur, véhicule' : 'Chercher : numéro, nom, téléphone, article') + '" value="' + esc(S.q) + '" style="min-width:200px"></div></div><div data-l><div class="empty">Chargement…</div></div></div>';
         el.querySelectorAll('[data-k]').forEach(function (b) { b.onclick = function () { S.kind = b.dataset.k; S.ym = ''; S.max = 200; frame(); }; });
         el.querySelector('[data-m]').onchange = function () { S.ym = this.value; S.max = 200; load(months); };
@@ -239,8 +241,8 @@
       };
       var load = function (months) {
         var kind = S.kind, ym = S.ym, box = el.querySelector('[data-l]'); if (box) box.innerHTML = '<div class="empty">Chargement…</div>';
-        var oldP = ym === 'tout' ? Promise.all(months.map(function (m) { return month(kind, m); })).then(function (ls) { return [].concat.apply([], ls); }) : month(kind, ym);
-        var newP = opt.native && ym !== 'tout' ? Promise.resolve(opt.native(kind, ym)).catch(function () { return []; }) : Promise.resolve([]);
+        var oldP = opt.agro ? Promise.resolve([]) : ym === 'tout' ? Promise.all(months.map(function (m) { return month(kind, m); })).then(function (ls) { return [].concat.apply([], ls); }) : month(kind, ym);
+        var newP = opt.native && (ym !== 'tout' || opt.agro) ? Promise.resolve(opt.native(kind, ym)).catch(function () { return []; }) : Promise.resolve([]);
         Promise.all([oldP, newP]).then(function (r) { if (S.kind !== kind || S.ym !== ym) return; list = (r[1] || []).concat(r[0]).sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); }); draw(); });
       };
       frame();
@@ -264,10 +266,12 @@
   }
   function nativeSales(kind, ym) {
     if (kind !== 'sales') return [];
-    var a = A();
-    return a.db.collection('sales').where('day', '>=', ym + '-01').where('day', '<=', ym + '-31').get().then(function (q) {
+    var a = A(), ag = !!(a.agroOnly && a.agroOnly());
+    /* Responsable agro : seulement les ventes de Saloum Agro (la base ne lui permet que celles-là), triées par mois ici. */
+    var sq = ag ? a.db.collection('sales').where('act', '==', 'agro') : a.db.collection('sales').where('day', '>=', ym + '-01').where('day', '<=', ym + '-31');
+    return sq.get().then(function (q) {
       var l = []; q.forEach(function (d) {
-        var s = d.data(); if (s.legacy) return; var t = a.toDate(s.at), paid = s.pay === 'credit' ? 0 : (+s.total || 0), off = s.status === 'annulee'; /* à crédit : payé = ses vrais paiements et avoirs, ajoutés plus bas (jamais sales.paid) */
+        var s = d.data(); if (s.legacy) return; if (ag && ym !== 'tout' && String(s.day || '').slice(0, 7) !== ym) return; var t = a.toDate(s.at), paid = s.pay === 'credit' ? 0 : (+s.total || 0), off = s.status === 'annulee'; /* à crédit : payé = ses vrais paiements et avoirs, ajoutés plus bas (jamais sales.paid) */
         l.push({ date: s.day + (t ? ' ' + ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2) : ''), Ref: s.no, created_by: s.byName || '', client_name: (s.client && s.client.name) || 'Client au comptoir', warehouse_name: s.site || '', client_tele: (s.client && s.client.phone) || '', vehicule: [s.plate, s.veh && (s.veh.plate || s.veh.model), s.vehicle && (s.vehicle.plate || s.vehicle.model)].filter(Boolean).join(' '), chauffeur: [s.driver, s.veh && s.veh.driver, s.vehicle && s.vehicle.driver].filter(function (x) { return typeof x === 'string' && x; }).join(' '),
           _id: d.id, _credit: s.pay === 'credit' && !off, statut: off ? 'canceled' : 'completed', GrandTotal: off ? 0 : s.total, paid_amount: off ? 0 : paid, due: off ? 0 : Math.max(0, (+s.total || 0) - paid), payment_status: off ? '' : (paid >= (+s.total || 0) ? 'paid' : paid > 0 ? 'partial' : 'unpaid'),
           _open: function () {
@@ -278,14 +282,24 @@
               (s.clientKey ? '<a class="btn full" id="nC" href="#/clients/' + encodeURIComponent(s.clientKey) + '" style="margin-top:10px">Voir la fiche du client</a>' : '') + '<button class="btn ghost full" id="nOk" style="margin-top:8px">Fermer</button>',
               function (el, close) { el.querySelector('#nOk').onclick = close; var c = el.querySelector('#nC'); if (c) c.onclick = close; });
           } });
-      }); return creditPaid(l);
+      }); return ag ? creditPaidAgro(l) : creditPaid(l);
     });
+  }
+  /* Même calcul pour le responsable agro, avec les paiements de l'agro (seule lecture permise). */
+  function creditPaidAgro(l) {
+    if (!l.some(function (r) { return r._credit; })) return l;
+    return A().db.collection('payments').where('act', '==', 'agro').get().then(function (q) {
+      var m = {}; q.forEach(function (d) { var y = d.data(); if (y.saleId) m[y.saleId] = (m[y.saleId] || 0) + (+y.amount || 0); });
+      l.forEach(function (x) { if (!x._credit) return; var p = Math.min(+x.GrandTotal || 0, m[x._id] || 0); x.paid_amount = p; x.due = Math.max(0, (+x.GrandTotal || 0) - p); x.payment_status = x.due <= 0 ? 'paid' : p > 0 ? 'partial' : 'unpaid'; });
+      return l;
+    }).catch(function () { l.forEach(function (x) { if (x._credit) { x.paid_amount = null; x.payment_status = ''; } }); return l; });
   }
   /* Page « Toutes les ventes » : chaque facture depuis 2024, avec les retours. */
   window.SU_VIEWS.ventes = function () {
     var a = A();
     a.shell('ventes', '<div class="stack"><div class="head"><div><h1>Toutes les ventes</h1><div class="muted">Chaque facture depuis avril 2024, mois par mois. Touchez une ligne pour voir ses articles et ses paiements.</div></div>' + (a.can(['vendeur', 'agro', 'comptable']) ? '<a class="btn" href="#/caisse">' + 'Nouvelle vente</a>' : '') + '</div><div id="oldH"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
-    history(document.getElementById('oldH'), [['sales', 'Ventes'], ['rs', 'Retours de ventes']], { title: 'Ventes', native: nativeSales, only: /^(ref|no|num|code|factur|invoice|client|custom|tel|phone|mobile|chauff|driver|vehic|veh|plate|matric|immat|voiture)/i });
+    var ag = !!(a.agroOnly && a.agroOnly());
+    history(document.getElementById('oldH'), ag ? [['sales', 'Ventes']] : [['sales', 'Ventes'], ['rs', 'Retours de ventes']], { agro: ag, title: 'Ventes', native: nativeSales, only: /^(ref|no|num|code|factur|invoice|client|custom|tel|phone|mobile|chauff|driver|vehic|veh|plate|matric|immat|voiture)/i });
   };
   /* Page « Ajustements de stock » : toutes les corrections de stock depuis 2024. */
   window.SU_VIEWS.ajustements = function () {

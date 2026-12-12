@@ -181,8 +181,34 @@
   }
   window.SU_ACCT.agroSnap = agroSnap; window.SU_ACCT.AGRO = AGRO_ACC;
 
+  /* Comptes de caisse du responsable agro (demande du propriétaire, 12/12/2026 : « la même page que nous, sans distinction, seulement ce qui le concerne ») :
+     même page, même décor ; seulement les comptes de Saloum Agro (Saloum Agro, Versements Saloum Agro et ses deux sous-comptes), lus dans agroView/ledger. */
+  function agroCaisses() {
+    var a = A(), esc = a.esc, MV = [], NM = {};
+    a.shell('caisses', '<div class="stack"><div class="head"><div><h1>Comptes de caisse</h1><div class="muted">Les comptes de Saloum Agro. Chaque vente, paiement, dépense et versement va dans son compte, avec le nom de celui qui l\'a enregistré.</div></div></div>' +
+      '<div id="cmOld"><div class="card"><div class="empty">Chargement…</div></div></div>' +
+      '<div class="chips" id="cmP">' + [['jour', "Aujourd'hui"], ['7j', '7 jours'], ['mois', 'Ce mois'], ['tout', 'Tout']].map(function (p) { return '<button class="chip' + (per === p[0] ? ' on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="cm-ios" id="cmIO"></div><div class="card"><div class="card-h">Mouvements</div><div class="list" id="cmL"></div></div><div class="small muted" id="cmAt"></div></div>');
+    var draw = function () {
+      if (!document.getElementById('cmIO')) return;
+      var now = new Date(), from = per === 'jour' ? new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() : per === '7j' ? Date.now() - 7 * 864e5 : per === 'mois' ? new Date(now.getFullYear(), now.getMonth(), 1).getTime() : 0;
+      var l = MV.filter(function (m) { return m.t >= from; }), inn = l.filter(function (m) { return m.amt > 0; }).reduce(function (t, m) { return t + m.amt; }, 0), out = l.filter(function (m) { return m.amt < 0; }).reduce(function (t, m) { return t - m.amt; }, 0);
+      document.getElementById('cmIO').innerHTML = '<div class="cm-io in"><span>Entré</span><b>+ ' + a.fmt(inn) + ' F</b></div><div class="cm-io out"><span>Sorti</span><b>− ' + a.fmt(out) + ' F</b></div><div class="cm-io"><span>Reste sur la période</span><b>' + (inn - out < 0 ? '− ' : '+ ') + a.fmt(Math.abs(inn - out)) + ' F</b></div>';
+      document.getElementById('cmL').innerHTML = l.length ? l.slice(0, 200).map(function (m) { return '<div class="item"><div class="grow"><span class="ellipsis" style="display:block">' + esc(m.label) + '</span><div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(m.t))) + (m.acc ? ' · ' + esc(NAME[m.acc] || m.acc) : '') + (NM[m.acct] ? ' · compte ' + esc(NM[m.acct]) : '') + (m.by ? ' · par ' + esc(String(m.by).split('@')[0]) : '') + '</div></div><b style="color:var(--' + (m.amt < 0 ? 'orange' : 'vert') + ')">' + (m.amt > 0 ? '+' : '−') + ' ' + a.fmt(Math.abs(m.amt)) + ' F</b></div>'; }).join('') : '<div class="empty">Aucun mouvement sur cette période.</div>';
+    };
+    document.getElementById('cmP').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; per = b.dataset.p; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
+    a.db.collection('agroView').doc('ledger').get().then(function (d) {
+      var box = document.getElementById('cmOld'); if (!box) return; var D = d.exists ? d.data() : null;
+      if (!D || !(D.accs || []).length) { box.innerHTML = '<div class="card"><div class="empty">Les comptes ne sont pas encore calculés : ils le seront à la prochaine ouverture du logiciel par Mandiaye.</div></div>'; return; }
+      MV = []; D.accs.forEach(function (c) { NM[c.id] = c.name; (c.moves || []).forEach(function (m) { if (m.src !== 'base' && m.t) MV.push({ t: m.t, amt: m.amt, label: m.label, by: m.by, acc: m.acc, acct: c.id }); }); });
+      MV.sort(function (x, y) { return y.t - x.t; });
+      oldAccounts(box, null, D.accs); draw();
+      var at = document.getElementById('cmAt'); if (at && D.at) at.textContent = 'Comptes calculés le ' + new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Dakar' }).format(new Date(D.at)) + '.';
+    }).catch(function () { var box = document.getElementById('cmOld'); if (box) box.innerHTML = '<div class="card"><div class="empty">Lecture refusée.</div></div>'; });
+  }
   window.SU_VIEWS.caisses = function () {
     var a = A(), esc = a.esc;
+    if (a.agroOnly && a.agroOnly()) return agroCaisses();
     if (!a.can(['comptable'])) { a.shell('caisses', '<div class="card"><div class="empty">Réservé au gérant et au comptable.</div></div>'); return; }
     a.shell('caisses', '<div class="stack"><div class="head"><div><h1>Comptes de caisse</h1><div class="muted">Les comptes de l\'entreprise. La TVA encaissée par Saloum Univers Services Groupe est mise à part dans le compte TVA. Chaque vente, paiement et dépense va dans son compte, avec le nom de celui qui l\'a enregistré. La main d\'œuvre et le diagnostic se remplissent tout seuls à partir des factures.</div></div>' + (a.S.manager ? '<button class="btn" id="cmNew">' + 'Mettre ou retirer de l\'argent</button>' : '') + '</div>' +
       '<div id="cmOld"></div><div id="cmLn"></div>' +
@@ -270,7 +296,7 @@
 
   /* Les comptes d'argent repris de l'ancien logiciel, avec leur solde tel qu'il était.
      Le gérant peut corriger un solde : chaque correction garde son motif, sa date et son auteur ; rien ne s'efface. */
-  function oldAccounts(el, getMV) {
+  function oldAccounts(el, getMV, snap) {
     var a = A(), esc = a.esc, db = a.db, accs = [], fixes = [], MVs = (getMV && getMV()) || [], boss = !!a.S.manager, F = function (v) { return (v < 0 ? '− ' : '') + a.fmt(Math.abs(Math.round(v))) + ' F'; };
     if (!el) return function () {};
     var LASTN = {};
@@ -310,7 +336,7 @@
       /* Comptes fermés à 0 F : on ne les montre plus du tout (leur histoire reste gardée dans la base, jamais effacée).
          Un compte fermé qui garde de l'argent reste visible, pour qu'aucun franc ne disparaisse de la vue. */
       var op = accs.filter(function (c) { return !c.closed; }), cl = accs.filter(function (c) { return c.closed && Math.round(bal(c)) !== 0; }), tvaBal = accs.filter(function (c) { return c.tva; }).reduce(function (t, c) { return t + bal(c); }, 0), tot = accs.reduce(function (t, c) { return t + bal(c); }, 0) - tvaBal;
-      el.innerHTML = '<div class="cm-hero"><div><div class="cm-hl">Argent de l\'entreprise</div><div class="cm-ht" data-n="' + Math.round(tot) + '" data-k="total">' + F(tot) + '</div><div class="cm-hs">' + (op.length || accs.length) + ' compte' + ((op.length || accs.length) > 1 ? 's' : '') + (Math.round(tvaBal) ? ' · sans la TVA à verser (' + F(tvaBal) + ')' : '') + '</div></div>' + (boss && accs.length > 1 ? '<button type="button" class="btn sm" id="cmXf">Transférer</button>' : '') + '</div>' +
+      el.innerHTML = '<div class="cm-hero"><div><div class="cm-hl">' + (snap ? 'Argent de Saloum Agro' : 'Argent de l\'entreprise') + '</div><div class="cm-ht" data-n="' + Math.round(tot) + '" data-k="total">' + F(tot) + '</div><div class="cm-hs">' + (op.length || accs.length) + ' compte' + ((op.length || accs.length) > 1 ? 's' : '') + (Math.round(tvaBal) ? ' · sans la TVA à verser (' + F(tvaBal) + ')' : '') + '</div></div>' + (boss && accs.length > 1 ? '<button type="button" class="btn sm" id="cmXf">Transférer</button>' : '') + '</div>' +
         '<div class="cm-grid">' + grpIn(op.length ? op : accs).join('') + '</div>' +
         (op.length && cl.length ? '<details style="margin-top:8px"' + (cl.some(function (c) { return Math.round(bal(c)); }) ? ' open' : '') + '><summary class="small muted" style="cursor:pointer;padding:6px 2px">Comptes fermés (' + cl.length + ') : leur histoire reste lisible</summary><div class="cm-grid" style="margin-top:6px">' + cl.map(card).join('') + '</div></details>' : '');
       if (window.SU_ACCT.onDraw) { try { window.SU_ACCT.onDraw(); } catch (e) {} }
@@ -423,6 +449,14 @@
           };
         });
     };
+    /* Responsable agro : les comptes de Saloum Agro tels que calculés par le gérant (agroView/ledger), dessinés exactement pareil. */
+    if (snap) {
+      MVs = []; accs = snap.map(function (c, i) {
+        var base = 0; (c.moves || []).forEach(function (m) { if (m.src === 'base') base += +m.amt || 0; else MVs.push({ t: m.t, amt: m.amt, label: m.label, by: m.by, acc: m.acc, src: m.src, acct: c.id }); });
+        return { id: c.id, name: c.name, agro: !!c.agro, holder: !!c.holder, closed: !!c.closed, opening: base, order: i };
+      });
+      MVs.sort(function (x, y) { return y.t - x.t; }); draw(); return function () {};
+    }
     a.sub(db.collection('accounts').onSnapshot(function (q) { accs = []; q.forEach(function (d) { accs.push(Object.assign({ id: d.id }, d.data())); }); accs.sort(function (x, y) { return (x.order || 0) - (y.order || 0); }); draw(); }, function () { el.innerHTML = ''; }));
     a.sub(db.collection('accountFixes').onSnapshot(function (q) { fixes = []; q.forEach(function (d) { fixes.push(d.data()); }); draw(); }, function () {}));
     return function (m) { MVs = m || []; draw(); };

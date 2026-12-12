@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '751'; window.SU_V = APP_V;
+  var APP_V = '752'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -439,6 +439,8 @@
     atelier: ['atelier', 'ouvrier', 'comptable'], revente: ['atelier', 'comptable'], patrimoine: ['patron'], achatsent: ['comptable'], compta: ['comptable'], ancien: ['chiffres'], ventes: ['chiffres'], ajustements: ['chiffres'], devis: ['comptable'], caisses: ['comptable'], tva: ['comptable'], rapports: ['comptable'],
     alertes: ['magasinier', 'atelier', 'comptable', 'agro'], production: ['agro', 'comptable'], cultures: ['agro', 'comptable'], prix: ['comptable'], vin: ['atelier', 'magasinier', 'vendeur', 'comptable'], documents: ['comptable', 'atelier']
   };
+  /* Pages ordinaires ouvertes au responsable agro : la même page que le gérant, avec seulement les chiffres de Saloum Agro (12/12/2026). */
+  var AGRO_PAGES = { ventes: 1, caisses: 1, depenses: 1, rapports: 1 };
   /* Menu en accordéon, comme l'ancien logiciel : une rubrique s'ouvre en dessous, une seule à la fois. */
   function menus() {
     var ok = function (id) { return roleIn(MENU_ROLES[id] || []); }, m = [{ id: 'accueil', label: 'Tableau de bord', ico: I.home, href: 'accueil' }];
@@ -456,8 +458,8 @@
       { label: 'Nouvelle vente', href: 'caisse', show: ok('caisse') },
       { label: 'Ventes du jour', href: 'caisse/jour', show: ok('caisse') },
       { label: 'Toutes les ventes', href: 'ventes', show: ok('ventes') },
-      /* Responsable agro : ses ventes agro dans Ventes, à la place de la rubrique « Saloum Agro » (demande du propriétaire, 12/12/2026). */
-      { label: 'Toutes les ventes', href: 'agro/ventes', show: agroOnly() },
+      /* Responsable agro : la même page que tout le monde, seulement avec les ventes de Saloum Agro (demande du propriétaire, 12/12/2026 : « pas de distinction entre les responsables »). */
+      { label: 'Toutes les ventes', href: 'ventes', show: agroOnly() },
       { label: 'Commandes boutiques', href: 'commandes', count: 'mOrders', show: ok('commandes') },
       { label: 'Suivi des vendeurs', href: 'suivi/ventes', show: !!S.manager }]);
     /* Livraisons : le gérant confie des missions (livrer ou récupérer) et suit ses livreurs ; le livreur voit les siennes. */
@@ -531,11 +533,11 @@
       { label: 'Salaires', href: 'paie', show: roleIn(['patron']) || (roleIn(['comptable']) && (window.SU_OPTS || {}).payComptable === true) },
       { label: 'TVA à verser', href: 'tva', show: ok('tva') },
       { label: 'Rapports', href: 'rapports', show: ok('rapports') },
-      /* Responsable agro (demande du propriétaire, 12/12/2026) : dans Argent, seulement ce qui concerne Saloum Agro (pages de js/agro.js). */
-      { label: 'Comptes de caisse', href: 'agro/comptes', show: agroOnly() },
-      { label: 'Dépenses', href: 'agro/depenses', show: agroOnly() },
-      { label: 'Versements à Mandiaye', href: 'agro/versements', show: agroOnly() },
-      { label: 'Rapports', href: 'agro/rapport', show: agroOnly() }]);
+      /* Responsable agro (demande du propriétaire, 12/12/2026 : « il doit les voir comme nous, sans distinction, seulement chacun ce qui le concerne ») :
+         les mêmes pages et le même décor que le gérant ; chaque page ne lit et ne montre que Saloum Agro (AGRO_PAGES). */
+      { label: 'Comptes de caisse', href: 'caisses', show: agroOnly() },
+      { label: 'Dépenses', href: 'depenses', show: agroOnly() },
+      { label: 'Rapports', href: 'rapports', show: agroOnly() }]);
     grp('biens', 'Biens de l\'entreprise', LAND, [
       { label: 'Liste des biens', href: 'patrimoine', show: ok('patrimoine') },
       { label: 'Ajouter un bien', href: 'patrimoine', go: 'pN', show: ok('patrimoine') },
@@ -1184,7 +1186,7 @@
     var parts = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0].split('/');
     var id = parts[0], arg = decodeURIComponent(parts.slice(1).join('/'));
     if (S.wifiOnly && id !== 'wifi') { id = 'wifi'; arg = ''; }
-    if (!TITLES[id] || (id === 'echanges' && !OWNERS[S.email] && !S.ro && !((window.SU_HOLDERS || {})[S.email] || {}).agro) || (!S.manager && (id === 'equipe' || id === 'parametres')) || (id === 'notes' && !S.owner && !S.manager && !S.ro) || (!hasPerm('chiffres') && id === 'journal') || (MENU_ROLES[id] && !roleIn(MENU_ROLES[id]))) id = 'accueil';
+    if (!TITLES[id] || (id === 'echanges' && !OWNERS[S.email] && !S.ro && !((window.SU_HOLDERS || {})[S.email] || {}).agro) || (!S.manager && (id === 'equipe' || id === 'parametres')) || (id === 'notes' && !S.owner && !S.manager && !S.ro) || (!hasPerm('chiffres') && id === 'journal') || (MENU_ROLES[id] && !roleIn(MENU_ROLES[id]) && !(agroOnly() && AGRO_PAGES[id]))) id = 'accueil';
     S.route = id; S.nav = (S.nav || 0) + 1;
     var V = { accueil: viewHome, equipe: viewTeam, journal: viewJournal, compte: viewAccount };
     if (window.SU_VIEWS) Object.keys(window.SU_VIEWS).forEach(function (k) { V[k] = window.SU_VIEWS[k]; });
