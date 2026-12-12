@@ -4693,9 +4693,15 @@ async function agroCmd(env, C, who, phoneId, txt) {
   if (tm) t = t.replace(tm[0], ' ');
   let cname = ''; const cm = t.match(/(?:\bclient\s*:?\s*|\bpour\s+|(?:^|\s)[àa]\s+)([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'-]*(?:[ \t]+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'-]*){0,3})[ \t]*$/i);
   if (cm) { cname = cm[1].split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' '); t = t.slice(0, cm.index); }
-  if (moyen === 'credit' && !(tel && cname)) return { said: 'Pour une vente à crédit, il faut le nom et le numéro du client, par exemple : « vente papaye 27 kg crédit à Moussa Diop 77 123 45 67 ».' };
+  /* Client déjà dans le logiciel (même nom, un seul) : sa fiche et son numéro sont repris (« client Asmaou Dieme », 12/12/2026). */
+  let ctel = tel;
+  if (cname && !tel) { try { const f = bossFind(await bossClients(env), cname); if (f.exact && f.l.length === 1 && f.l[0].tel) { ctel = f.l[0].tel; cname = f.l[0].name || cname; } } catch (e) {} }
+  if (moyen === 'credit' && !(ctel && cname)) return { said: 'Pour une vente à crédit, il faut le nom et le numéro du client, par exemple : « vente papaye 27 kg crédit à Moussa Diop 77 123 45 67 ».' };
   const lignes = [], bad = []; let remise = 0;
-  for (const raw of t.split(/\n|\+|;/).map(x => x.trim()).filter(Boolean)) {
+  /* Un produit et son chiffre sur deux lignes (« Vente de papaya ⏎ 400f », 12/12/2026) : réunis en une seule ligne. */
+  const parts = []; t.split(/\n|\+|;/).map(x => x.trim()).filter(Boolean).forEach(p => { const prev = parts[parts.length - 1];
+    if (prev != null && (!/\d/.test(prev) || agroLine(p).produit.length < 2)) parts[parts.length - 1] = prev + ' ' + p; else parts.push(p); });
+  for (const raw of parts) {
     const L = agroLine(raw); if (L.produit.length < 2) { bad.push(raw); continue; }
     if (L.q == null && L.amt == null) { bad.push(raw); continue; }
     const l = { produit: L.produit };
@@ -4706,7 +4712,7 @@ async function agroCmd(env, C, who, phoneId, txt) {
     lignes.push(l);
   }
   if (bad.length || !lignes.length) return { said: (bad.length ? 'Je n\'ai pas compris : « ' + bad.join(' », « ') + ' » (il faut le produit et le poids ou le montant).\n\n' : '') + AGRO_HELP };
-  const a = { lignes, moyen, remise: remise > 0 ? remise : undefined, client_nom: cname || undefined, client_tel: tel || undefined, envoyer_facture: true };
+  const a = { lignes, moyen, remise: remise > 0 ? remise : undefined, client_nom: cname || undefined, client_tel: ctel || undefined, envoyer_facture: true };
   const T = await bossOrder2(env, 'faire_vente', a, async () => null, Object.assign({}, who, { full: false, agro: true }));
   if (T && T.kind === 'vente' && T.payload.act !== 'agro') return { said: 'Ici, seulement les produits Saloum Agro. Pour le reste, passez par la caisse du logiciel.' };
   return { T };
