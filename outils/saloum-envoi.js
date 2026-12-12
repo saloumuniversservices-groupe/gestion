@@ -1027,8 +1027,18 @@ async function waRoutes(req, env, url, origin) {
     return R && R.lisible && R.reference ? out({ ok: true, r: R }, 200, origin) : out({ ok: false, r: R || null }, 200, origin);
   }
   /* Messages des clients de l'eau sur le 76 260 07 92 : lus et répondus seulement par Cheikh, dans Mon espace privé (12/12/2026). */
-  if (url.pathname === '/wa/eau/log' || url.pathname === '/wa/eau/reply') {
+  if (url.pathname === '/wa/eau/log' || url.pathname === '/wa/eau/reply' || url.pathname === '/wa/eau/register') {
     if (String(who.email || '').toLowerCase() !== EAU_OWNER) return out({ error: 'refusé' }, 403, origin);
+    /* Activer le numéro de l'eau (12/12/2026) : seulement ce numéro, avec le code de 6 chiffres choisi par Cheikh (jamais gardé ici),
+       puis `wa.eauPhoneId` des réglages, pour que les reçus partent de ce numéro. */
+    if (url.pathname === '/wa/eau/register') {
+      const b = await req.json().catch(() => ({})), pin = String(b.pin || '').replace(/\D/g, ''); if (pin.length !== 6) return out({ error: 'code à 6 chiffres' }, 400, origin);
+      const r = await fetch('https://graph.facebook.com/v21.0/' + EAU_PID + '/register', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', pin }) });
+      const d = await r.json().catch(() => ({})); if (!r.ok) return out({ error: clean((d.error && (d.error.error_user_msg || d.error.message)) || 'refusé par Meta', 300) }, 502, origin);
+      const root = FS.replace('https://firestore.googleapis.com/v1/', '');
+      await fsCommitTx(await saToken(env), null, [{ update: { name: root + '/settings/options', fields: { wa: { mapValue: { fields: { eauPhoneId: { stringValue: EAU_PID } } } } } }, updateMask: { fieldPaths: ['wa.eauPhoneId'] } }]).catch(() => {});
+      return out({ ok: true }, 200, origin);
+    }
     if (url.pathname === '/wa/eau/log') { const since = Date.now() - 60 * 864e5, L = (await r2All(env, 'eau-log/')).filter(o => +String(o.key.split('/')[1]).split('-')[0] > since).slice(-1500), ev = [];
       for (const o of L) { const x = await env.MEDIA.get(o.key); if (x) { try { const d = await x.json(); (d.ev || []).forEach(e => ev.push(e)); } catch (e) {} } }
       return out({ ok: true, ev: ev.sort((a, b) => (a.t || 0) - (b.t || 0)) }, 200, origin); }
