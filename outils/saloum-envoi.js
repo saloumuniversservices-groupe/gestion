@@ -1790,7 +1790,8 @@ async function aiPost(env, body, ms) {
 }
 /* o.force : nom de la fiche (outil) que la réponse doit remplir ; o.small : petit modèle seulement ; o.calls : tableau où noter modèle, temps et jetons (essais). */
 async function aiCall(env, body, o) {
-  o = Object.assign({}, o || {}); /* o.small : passer tout de suite au modèle de secours (Opus) */
+  o = Object.assign({}, o || {}); /* o.small : le petit modèle (Haiku) suffit ; o.top : Opus tout de suite */
+  if (o.small) { env = Object.assign({}, env, { FAST: true }); o.small = false; } if (o.top) env = Object.assign({}, env, { TOP: true });
   const media = (body.messages || []).some(m => Array.isArray(m.content) && m.content.some(c => c && (c.type === 'image' || c.type === 'document'))); /* photo ou PDF : Opus */
   const left = () => env && env.T0 ? (env.QUEUED ? 240000 : AI_BUDGET) - (Date.now() - env.T0) : 1e9; /* dans la file d'attente : jusqu'à 4 minutes */
   const note = (model, t0, r, why) => { if (o.calls) o.calls.push({ modele: model, ms: Date.now() - t0, entree: (r.j.usage || {}).input_tokens || 0, sortie: (r.j.usage || {}).output_tokens || 0, pourquoi: why || undefined }); };
@@ -3333,7 +3334,7 @@ const AI_BOSSI = { name: 'comprendre', description: 'Ce que veut Mandiaye.', inp
 async function aiLoop(env, sys, content, tools, run, turns, trace) {
   const msgs = [{ role: 'user', content }]; let small = false;
   for (let i = 0; i < (turns || 6); i++) {
-    const r = await aiCall(env, { max_tokens: 1200, system: sys, messages: msgs, tools }, { small, calls: env && env.CALLS }), j = r.j;
+    const r = await aiCall(env, { max_tokens: 1200, system: sys, messages: msgs, tools }, { top: small, calls: env && env.CALLS }), j = r.j;
     if (!r.ok) throw new Error('claude ' + r.status + ' ' + ((j.error && j.error.message) || ''));
     if (j._model === AI_SMALL) small = true; /* Opus a repris : il garde la main jusqu'au bout */
     const uses = (j.content || []).filter(c => c.type === 'tool_use'), said = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
