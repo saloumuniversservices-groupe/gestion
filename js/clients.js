@@ -260,7 +260,7 @@
      demande du propriétaire, 12/12/2026 : « prénom après nom, qu'il respecte aussi majuscules et minuscules ». */
   function prenom(x) { return String(x || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s'’-])(\S)/g, function (m, a, b) { return a + b.toUpperCase(); }); }
   /* Nom de la personne : le Prénom puis le Nom, chacun avec la 1re lettre en majuscule (« Asmaou Dieme », demande du propriétaire du 12/12/2026 : « Dieme, pas DIEME ») ; avant : le NOM en majuscules (toujours dans cet ordre, « Asmaou DIEME », demande du propriétaire du 12/12/2026 : « ça doit être prénom nom ») quand la fiche les a ; sinon comme avant. */
-  function personOf(c) { if (c && c.lastName && !c.company) return [prenom(c.firstName), prenom(c.lastName)].filter(Boolean).join(' '); return (c && (c.person || parseName(c.name).person)) || (c && c.name) || ''; }
+  function personOf(c) { if (c && c.lastName && !c.company) return [prenom(c.firstName), prenom(c.lastName)].filter(Boolean).join(' '); var p = (c && (c.person || parseName(c.name).person)) || (c && c.name) || ''; return p && c && !c.company && catOf(c) === 'particulier' && /[A-Za-zÀ-ÿ]/.test(p) && !/\d/.test(p) ? prenom(p) : p; } /* partout dans le logiciel : un particulier écrit « DIOP MOUSSA » s'affiche « Diop Moussa » (demande du propriétaire, 12/12/2026) ; entreprises, garagistes et noms avec chiffres restent comme écrits */
   /* La voiture écrite dans le nom d'une fiche. Quand le nom a été corrigé avec « Modifier », le nom de l'ancien logiciel
      est gardé dans oldName : la voiture reste affichée et rien n'est perdu. */
   function carOfDoc(c) { return parseName(c && c.name).car || (c && c.oldName ? parseName(c.oldName).car : null); }
