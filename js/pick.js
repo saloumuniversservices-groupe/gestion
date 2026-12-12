@@ -157,7 +157,7 @@
     }
     function get() {
       var v = function (k) { var e = F(k); return e ? e.value.trim() : ''; };
-      var ln = v('lastName').toUpperCase(), fn = window.SU_CLIENTS && window.SU_CLIENTS.prenom ? window.SU_CLIENTS.prenom(v('firstName')) : v('firstName'), name = st.client && !st.isNew && !st.client.lastName ? nameOf(st.client) : [ln, fn].filter(Boolean).join(' '); /* NOM puis Prénom, aussi quand on complète une fiche */
+      var ln = v('lastName').toUpperCase(), fn = window.SU_CLIENTS && window.SU_CLIENTS.prenom ? window.SU_CLIENTS.prenom(v('firstName')) : v('firstName'), name = st.client && !st.isNew && !st.client.lastName ? nameOf(st.client) : [fn, ln].filter(Boolean).join(' '); /* Prénom puis NOM, aussi quand on complète une fiche */
       var picked = !!st.client || st.isNew, veh = null;
       if ($('.pk-vf') && (st.veh || !$('.pk-vf').hidden) && v('plate')) veh = { plate: v('plate').toUpperCase(), brand: v('brand'), model: v('model'), vin: v('vin').toUpperCase().replace(/[^A-Z0-9]/g, ''), fuel: v('fuel'), isNew: st.vehNew };
       var dn = v('drName'), dp = v('drPhone'), driver = dn || dp ? { name: dn.toUpperCase().slice(0, 60), phone: dp.slice(0, 25) } : null;

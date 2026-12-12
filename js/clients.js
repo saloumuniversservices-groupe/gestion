@@ -259,8 +259,8 @@
   /* Prénom écrit proprement : première lettre en majuscule, le reste en minuscules (« ASMAOU » ou « asmaou » → « Asmaou », « mame diarra » → « Mame Diarra ») ;
      demande du propriétaire, 12/12/2026 : « prénom après nom, qu'il respecte aussi majuscules et minuscules ». */
   function prenom(x) { return String(x || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s'’-])(\S)/g, function (m, a, b) { return a + b.toUpperCase(); }); }
-  /* Nom de la personne : NOM en majuscules puis le Prénom (toujours dans cet ordre) quand la fiche les a ; sinon comme avant. */
-  function personOf(c) { if (c && c.lastName && !c.company) return [String(c.lastName).trim().toUpperCase(), prenom(c.firstName)].filter(Boolean).join(' '); return (c && (c.person || parseName(c.name).person)) || (c && c.name) || ''; }
+  /* Nom de la personne : le Prénom puis le NOM en majuscules (toujours dans cet ordre, « Asmaou DIEME », demande du propriétaire du 12/12/2026 : « ça doit être prénom nom ») quand la fiche les a ; sinon comme avant. */
+  function personOf(c) { if (c && c.lastName && !c.company) return [prenom(c.firstName), String(c.lastName).trim().toUpperCase()].filter(Boolean).join(' '); return (c && (c.person || parseName(c.name).person)) || (c && c.name) || ''; }
   /* La voiture écrite dans le nom d'une fiche. Quand le nom a été corrigé avec « Modifier », le nom de l'ancien logiciel
      est gardé dans oldName : la voiture reste affichée et rien n'est perdu. */
   function carOfDoc(c) { return parseName(c && c.name).car || (c && c.oldName ? parseName(c.oldName).car : null); }
@@ -703,7 +703,7 @@
         var warn = function (t) { var w = el.querySelector('#kW'); w.hidden = false; w.textContent = t; };
         el.querySelector('#kC').onclick = function (e) { var b = e.target.closest('[data-c]'); if (!b) return; kc = b.dataset.c; kTouch = true; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); el.querySelectorAll('[data-pro]').forEach(function (x) { x.hidden = x.dataset.pro !== kc; }); el.querySelectorAll('[data-nopro]').forEach(function (x) { x.hidden = x.dataset.nopro === kc; }); el.querySelector('#kNl').textContent = kc === 'entreprise' ? 'Raison sociale *' : 'Nom *'; };
         el.querySelector('#kGo').onclick = function () {
-          var btn = this, ln = el.querySelector('#kN').value.trim().toUpperCase(), fn = kc === 'entreprise' ? '' : prenom(el.querySelector('#kF').value), n = [ln, fn].filter(Boolean).join(' '), ph = el.querySelector('#kP').value.trim(), nk = keyOf(ph), em = el.querySelector('#kE').value.trim();
+          var btn = this, ln = el.querySelector('#kN').value.trim().toUpperCase(), fn = kc === 'entreprise' ? '' : prenom(el.querySelector('#kF').value), n = [fn, ln].filter(Boolean).join(' '), ph = el.querySelector('#kP').value.trim(), nk = keyOf(ph), em = el.querySelector('#kE').value.trim();
           if (ln.length < 2) return a.toast('Écrivez le nom');
           if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return a.toast('E-mail incorrect (ou laissez vide)');
           var CL = LC.cl || {}, col = a.db.collection('clients'), now = Date.now();
