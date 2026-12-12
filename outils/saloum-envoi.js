@@ -5252,7 +5252,40 @@ async function wfRoutes(req, env, url, origin) {
   const b = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
   if (p === '/wf/info') { const Lg = await wfLedger(env, s), R = s.rates || {};
     return out({ ok: true, boss, me, sellers: boss ? s.sellers : undefined, rates: boss ? R : { [me]: R[me] || 0 }, names: boss ? (s.names || {}) : { [me]: (s.names || {})[me] || '' }, st: s.st || null, seen: s.seen || 0, key: !!env.WF_KEY,
-    q: s.q.filter(x => boss || x.by === me).slice(-100).reverse(), ventes: Lg.v.filter(x => boss || x.by === me), data: await wfDataFor(env, boss, me, Lg) }, 200, origin); }
+    q: s.q.filter(x => boss || x.by === me).slice(-100).reverse(), ventes: Lg.v.filter(x => boss || x.by === me), vers: (Lg.vers || []).filter(x => boss || x.e === me), data: await wfDataFor(env, boss, me, Lg) }, 200, origin); }
+  /* Versements des vendeurs et commissions (demande du propriétaire, 12/12/2026 : « me permettre de confirmer les versements des commissions des vendeurs » ; choix « les deux ») :
+     k 'argent' = le vendeur remet l'argent des tickets au responsable ; k 'commission' = le responsable paie sa commission (keep = gardée sur l'argent remis).
+     Le responsable note et confirme (st 'ok') ; le vendeur signale ce qu'il a remis (st 'attente') et le responsable confirme ou refuse ; une erreur s'annule (st 'annule'), jamais effacée.
+     Une commission payée (pas gardée) sort de la caisse Wi-Fi de Mon espace privé (prive/wfc-<id>, k 'out'). */
+  if (p === '/wf/vers' && req.method === 'POST') {
+    const Lg = await wfLedger(env, s); Lg.vers = Lg.vers || []; const now = Date.now(), act = String(b.act || ''), dOk = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date());
+    const nm = e => (s.names || {})[e] || e, nid = () => 'V' + now.toString(36) + Math.random().toString(36).slice(2, 6), put = () => env.MEDIA.put('ai/wifi-ventes.json', JSON.stringify(Lg), { httpMetadata: { contentType: 'application/json' } });
+    const outCom = async x => { if (x.k !== 'commission' || x.keep || !(x.amount > 0)) return; try { const t2 = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', '');
+      await fsCommitTx(t2, null, [{ update: { name: root + '/prive/wfc-' + x.id, fields: toFs({ owner: 'prive', t: 'wifi', k: 'out', title: 'Commission Wi-Fi · ' + nm(x.e), amount: x.amount, mode: x.mode, text: x.note || '', d: x.d, at: now, wf: { vers: x.id, e: x.e } }).mapValue.fields }, currentDocument: { exists: false } }]); } catch (e) {} };
+    if (act === 'add') {
+      const k = b.k === 'commission' ? 'commission' : 'argent', e = boss ? String(b.e || '').toLowerCase() : me, amount = Math.round(+b.amount || 0), keep = Math.max(0, Math.round(+b.keep || 0));
+      if (!s.sellers.includes(e)) return out({ error: 'Vendeur inconnu' }, 400, origin);
+      if (!boss && k !== 'argent') return out({ error: 'Seul le responsable note la commission payée.' }, 403, origin);
+      if (amount <= 0 && !(k === 'argent' && keep > 0)) return out({ error: 'Écrivez le montant.' }, 400, origin);
+      const base = { e, mode: wfClean(b.mode || 'Espèces').slice(0, 20), d: dOk(b.d), note: wfClean(b.note).slice(0, 120), at: now, by: me, st: boss ? 'ok' : 'attente' }, add = [];
+      if (amount > 0) add.push({ id: nid(), k, amount, ...base });
+      if (k === 'argent' && keep > 0) add.push({ id: nid() + 'c', k: 'commission', amount: keep, keep: true, ...base, note: 'Gardée sur l\'argent des tickets' });
+      Lg.vers.push(...add); await put();
+      if (boss) { for (const x of add) await outCom(x); }
+      else { try { const subs = (await pushSubs(env)).filter(x => String(x.id || '').toLowerCase() === String(env.WF_BOSS || '').toLowerCase());
+        const m = { title: '💶 Versement Wi-Fi à confirmer', body: nm(me) + ' dit vous avoir remis ' + fmtF(amount) + ' F' + (keep ? ' (et gardé sa commission de ' + fmtF(keep) + ' F)' : '') + ' · ' + base.mode, url: '/#/wifi/account', tag: 'wfv-' + me };
+        for (const x of subs) { try { await pushOne(env, x, m); } catch (y) {} } } catch (y) {} }
+      return out({ ok: true, vers: Lg.vers.filter(x => boss || x.e === me) }, 200, origin);
+    }
+    if (!boss) return out({ error: 'Seul le responsable confirme.' }, 403, origin);
+    const x = Lg.vers.find(y => y.id === b.id); if (!x) return out({ error: 'Versement introuvable' }, 404, origin);
+    const twins = Lg.vers.filter(y => y.st === 'attente' && y.e === x.e && y.at === x.at); /* l'argent et la commission gardée, signalés ensemble */
+    if (act === 'ok') { for (const y of (x.st === 'attente' ? twins : [])) { y.st = 'ok'; y.okAt = now; y.okBy = me; await outCom(y); } }
+    else if (act === 'no') { (x.st === 'attente' ? twins : []).forEach(y => { y.st = 'refuse'; y.okAt = now; y.okBy = me; }); }
+    else if (act === 'del') { if (x.st === 'ok' && x.k === 'commission' && !x.keep) { try { const t2 = await saToken(env); await fsCommitTx(t2, null, [{ delete: FS.replace('https://firestore.googleapis.com/v1/', '') + '/prive/wfc-' + x.id }]); } catch (e) {} } x.st = 'annule'; x.delAt = now; x.delBy = me; }
+    else return out({ error: 'action' }, 400, origin);
+    await put(); return out({ ok: true, vers: Lg.vers }, 200, origin);
+  }
   if (p === '/wf/sellers' && req.method === 'POST') { if (!boss) return out({ error: 'refusé' }, 403, origin);
     s.sellers = Array.from(new Set((b.sellers || []).map(e => String(e).trim().toLowerCase()).filter(e => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e) || /^\+\d{8,15}$/.test(e)))).slice(0, 20);
     if (b.names && typeof b.names === 'object') { s.names = {}; s.sellers.forEach(e => { const n = wfClean(b.names[e]).slice(0, 40); if (n) s.names[e] = n; }); } /* nom de chaque vendeur, montré à la place de son numéro */
