@@ -9,7 +9,8 @@
   'use strict';
   var A = function () { return window.SU; };
   window.SU_VIEWS = window.SU_VIEWS || {};
-  var call = function (p, b) { return window.SU_CLIENTS.waCall(p, b); };
+  /* La page peut s'ouvrir avant que clients.js soit prêt (adresse #/wifi ouverte directement) : on attend waCall, au plus 10 s. */
+  var call = function (p, b) { var n = 0; return new Promise(function (ok, ko) { (function w() { if (window.SU_CLIENTS && window.SU_CLIENTS.waCall) return window.SU_CLIENTS.waCall(p, b).then(ok, ko); if (++n > 100) return ko({ error: 'Le logiciel n\'est pas encore prêt, réessayez' }); setTimeout(w, 100); })(); }); };
   var SSID = 'Ngayen daour souniou fierté', LOGIN = 'wifi.saloumuniversservices-groupe.com';
   /* Le menu montre « Tickets Wi-Fi » à ceux qui ont le droit : vérifié une fois toutes les 12 heures (su_wf_ok). */
   var KEY = function () { var S = (A() || {}).S || {}; return 'su_wf_ok_' + String(S.email || ''); };
