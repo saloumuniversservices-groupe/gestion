@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '756'; window.SU_V = APP_V;
+  var APP_V = '757'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -263,7 +263,7 @@
   /* 1 bis. Lecture rapide (demande du propriétaire, 12/12/2026 : « le logiciel est trop lent ») : on montre tout de suite la copie gardée
      dans l'appareil, puis on demande au serveur ; s'il a du nouveau, onFresh(snap) redessine la page avec les bons chiffres. */
   function fastGet(q, onFresh) {
-    if (!q || typeof q.onSnapshot !== 'function') return q.get();
+    if (!q || !q.firestore || typeof q.onSnapshot !== 'function') return q.get(); /* seulement une vraie requête Firestore (pas SU_DATA ni live()) */
     var isDoc = typeof q.where !== 'function';
     return new Promise(function (ok, ko) {
       var first = null, un = null, done = false, changed = false;
