@@ -12,7 +12,9 @@
   var EAU_VIEW = ['elhadjihabibou775929199@gmail.com'];
   var me = function () { var S = (A() || {}).S || {}; return String(S.email || '').toLowerCase(); };
   window.SU_PRIVE = { ok: function () { return me() === PRIVE_OWNER; }, eau: function () { return EAU_VIEW.indexOf(me()) >= 0; } };
-  var TABS = [['eau', 'Robinets d\'eau'], ['wifi', 'Wi-Fi Ngayen Daour']];
+  /* Rubrique Wi-Fi retirée de Mon espace privé (demande du propriétaire, 12/12/2026 : « cette page à côté de robinet, est-ce qu'on peut la retirer ») :
+     le Wi-Fi se gère dans « Tickets Wi-Fi » (#/wifi, console complète comprise). Rien n'est effacé : ses entrées d'argent (t == 'wifi') restent dans la base. */
+  var TABS = [['eau', 'Robinets d\'eau']];
   var KINDS = [['in', 'Entrée d\'argent'], ['out', 'Dépense'], ['panne', 'Panne ou réparation'], ['note', 'Note']];
   function day() { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()); }
   function fr(d) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? m[3] + '/' + m[2] + '/' + m[1].slice(2) : ''; }
@@ -24,7 +26,7 @@
     var tab = RO ? 'eau' : TABS.some(function (t) { return t[0] === arg; }) ? arg : 'eau', all = [], q = '';
     a.shell('prive', '<div class="stack"><div class="head"><div><h1>' + (RO ? 'Robinets d\'eau' : 'Mon espace privé') + '</h1><div class="muted">' + (RO ? '👁 Lecture seule : vous voyez les robinets, les relevés et les paiements, sans rien changer.' : '🔒 Vous seul voyez cette page. Personne d\'autre : ni le gérant, ni l\'équipe.') + '</div></div>' +
       (RO ? '' : '<button class="btn" id="pvN">+ Ajouter</button>') + '</div>' +
-      (RO ? '<div id="pvT" hidden></div>' : '<div class="chips" id="pvT">' + TABS.map(function (t) { return '<button type="button" class="chip' + (t[0] === tab ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>') +
+      (RO || TABS.length < 2 ? '<div id="pvT" hidden></div>' : '<div class="chips" id="pvT">' + TABS.map(function (t) { return '<button type="button" class="chip' + (t[0] === tab ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>') +
       '<input class="input" id="pvQ" placeholder="Chercher…" autocomplete="off">' +
       '<div id="pvK"></div><div class="card"><div class="list" id="pvL"><div class="empty">Chargement…</div></div></div></div>');
     var col = function () { return a.db.collection('prive'); };
