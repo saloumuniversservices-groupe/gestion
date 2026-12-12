@@ -5205,6 +5205,9 @@ function wfData(t) {
 }
 function wfTxt(body) { return new Response(body, { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } }); }
 const wfClean = v => String(v == null ? '' : v).replace(/[;\r\n|"\\$]/g, ' ').replace(/\s+/g, ' ').trim();
+/* Nom du vendeur (et son % de commission) écrit sur le ticket du routeur : l'application Wi-Fi Natif montre ainsi « Ventes par vendeur »
+   (demande du propriétaire, 12/12/2026 : « voir la vente des vendeurs dans l'application »). Jamais d'adresse e-mail ni de numéro sur le ticket. */
+const wfSeller = (s, me, byName, boss) => { let n = wfClean((s.names && s.names[me]) || byName || ''); if (/@/.test(n) || /^\+?\d{6,}$/.test(n)) n = boss ? 'Responsable' : 'Vendeur'; if (!n) n = boss ? 'Responsable' : 'Vendeur'; const r = (s.rates || {})[me]; return ' | VENDEUR: ' + n.slice(0, 30) + (r ? ' | COM: ' + r : ''); };
 function wfParse(t) {
   const st = { at: Date.now(), profiles: [], active: [], users: 0, up: '', cpu: '' };
   String(t || '').split(/\r?\n/).forEach(l => { const f = l.split(';');
@@ -5302,7 +5305,7 @@ async function wfRoutes(req, env, url, origin) {
     const used = new Set(s.q.map(x => x.u)), rnd = () => String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000), T = [];
     for (let i = 0; i < n; i++) { let u; do { u = rnd(); } while (used.has(u)); used.add(u);
       T.push({ id: 'W' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), u, p: rnd(), prof: prof.name, validity: prof.validity, price, client, mode,
-        cm: (price ? 'VENDU' : 'GRATUIT') + ' | ' + price + ' FCFA' + (client ? ' | CLIENT: ' + client : ''), st: 'attente', at: Date.now(), by: me, byName, due, tel }); }
+        cm: (price ? 'VENDU' : 'GRATUIT') + ' | ' + price + ' FCFA' + (client ? ' | CLIENT: ' + client : '') + wfSeller(s, me, byName, boss), st: 'attente', at: Date.now(), by: me, byName, due, tel }); }
     s.q.push(...T); await wfSave(env, s);
     try { const Lg = await wfLedger(env, s); T.forEach(x => { if (!Lg.v.some(y => y.id === x.id)) Lg.v.push(wfRow(x)); }); await env.MEDIA.put('ai/wifi-ventes.json', JSON.stringify(Lg), { httpMetadata: { contentType: 'application/json' } }); } catch (e) {}
     if (price > 0 && !credit) { try { const t2 = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), dk = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date());
