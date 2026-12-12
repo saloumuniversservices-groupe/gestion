@@ -69,7 +69,7 @@
     });
   }
   function count() { return cart.reduce(function (t, it) { return t + (it.unit === 'kg' ? 1 : it.qty); }, 0); }
-  function canSell(p) { var a = A(); if (a.can(['vendeur'])) return true; return a.can(['agro']) && SU_IS_AGRO(p.cat); }
+  function canSell(p) { var a = A(); if (a.S.ro) return SU_IS_AGRO(p.cat); /* responsables en lecture (Cheikh, Ablaye) : seulement l'agro à la caisse (demande du propriétaire, 12/12/2026) */ if (a.can(['vendeur'])) return true; return a.can(['agro']) && SU_IS_AGRO(p.cat); }
   function phoneWa(p) { var d = String(p || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
 
   // ---------- Écran de vente ----------
@@ -94,7 +94,7 @@
       '<div class="pos-slots" id="cSlots" role="tablist" aria-label="Ventes en cours"></div>' +
       /* Même ordre que l'atelier et le devis : 1. le client (ou nouveau client, avec son téléphone), 2. la boutique (son stock), 3. les produits. */
       '<div class="card pad stack" style="gap:8px"><b>1. Le client *</b><div id="cPick"></div></div>' +
-      '<div class="card pad stack" id="cStepCo" style="gap:8px" hidden><b>2. L\'entreprise qui vend</b><div class="seg co-seg" id="cCo">' + [['SA', 'Saloum Automobile', 'sans TVA'], ['SUNUS', 'Saloum Univers Services Groupe', 'TVA 18 %']].map(function (c) { return '<button type="button" data-co="' + c[0] + '" class="' + (coChosen && !agroOn && payCo === c[0] ? 'on' : '') + '">' + c[1] + '<br><small>' + c[2] + '</small></button>'; }).join('') +
+      '<div class="card pad stack" id="cStepCo" style="gap:8px" hidden><b>2. L\'entreprise qui vend</b><div class="seg co-seg" id="cCo">' + (a.S.ro ? [] : [['SA', 'Saloum Automobile', 'sans TVA'], ['SUNUS', 'Saloum Univers Services Groupe', 'TVA 18 %']]).map(function (c) { return '<button type="button" data-co="' + c[0] + '" class="' + (coChosen && !agroOn && payCo === c[0] ? 'on' : '') + '">' + c[1] + '<br><small>' + c[2] + '</small></button>'; }).join('') +
         /* Agro (demande du propriétaire, 06/12/2026) : fruits, légumes, poissons de notre production. Facture Saloum Univers Services Groupe, sans TVA,
            argent dans le compte Saloum Agro, pas de véhicule, seulement les produits agro. */
         '<button type="button" data-co="AGRO" class="co-pick co-AGRO' + (coChosen && agroOn ? ' on' : '') + '" data-noic><img class="co-lg" src="img/logo-su.png" alt=""><span class="co-tx">Saloum Agro<small>fruits, légumes · sans TVA</small></span></button>' + '</div></div>' +
