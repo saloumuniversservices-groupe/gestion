@@ -5340,7 +5340,7 @@ async function consoleSite(req, env, url) {
   const o = await env.MEDIA.get('console/' + n); if (!o) return fetch(req);
   const T = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', webp: 'image/webp' };
   /* Le QR des tickets ouvre la page de connexion des clients (wifi.…), plus l'ancien nom login.ngayendaour. */
-  if (n.endsWith('.html')) return new Response((await o.text()).split('http://login.ngayendaour/').join('http://wifi.saloumuniversservices-groupe.com/'), { headers: { 'Content-Type': T.html, 'Cache-Control': 'no-cache' } });
+  if (n.endsWith('.html')) return new Response((await o.text()).split('http://login.ngayendaour/').join('http://172.16.0.1/').split('http://wifi.saloumuniversservices-groupe.com/').join('http://172.16.0.1/') /* QR des tickets : l'adresse du routeur, jamais un nom en .com (Chrome forçait https et la page ne s'ouvrait pas, 12/12/2026) */, { headers: { 'Content-Type': T.html, 'Cache-Control': 'no-cache' } });
   return new Response(o.body, { headers: { 'Content-Type': T[(n.split('.').pop() || '').toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' } });
 }
 /* tickets.saloumuniversservices-groupe.com : le logiciel lui-même, servi par Cloudflare, qui s'ouvre sur la page Tickets Wi-Fi. */
