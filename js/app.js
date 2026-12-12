@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '748'; window.SU_V = APP_V;
+  var APP_V = '749'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -493,6 +493,8 @@
       { label: 'Suivi des ouvriers', href: 'suivi/atelier', show: !!S.manager },
       { label: 'Vente de services', href: 'atelier/vente', show: roleIn(['comptable']) },
       { label: 'Factures de services', href: 'atelier/factures', show: roleIn(['comptable']) }]);
+    /* Saloum Agro juste au-dessus de Produits (demande du propriétaire, 12/12/2026) : comptes, ventes, dépenses et versements de l'agro sur une page. */
+    if (ok('agro')) m.push({ label: 'Saloum Agro', href: 'agro', ico: I.leaf });
     grp('stock', 'Produits', I.cube, [
       { label: 'Liste des produits', solo: 'Produits', href: 'stock', show: ok('stock') },
       { label: 'Ajouter produit', href: 'stock', go: 'addBtn', show: ok('stock') && S.owner },
@@ -538,9 +540,7 @@
       { label: 'Toutes les listes', href: 'ancien', show: ok('ancien') },
       { label: 'Équipe', href: 'equipe', show: !!S.manager },
       { label: 'Paramètres', href: 'parametres', show: !!S.manager }]);
-    /* Saloum Agro et Alertes en bas du menu, juste avant Mon compte (demande du propriétaire, 12/12/2026). */
-    /* Saloum Agro : comptes, ventes, dépenses et versements de l'agro sur une page (demande du propriétaire, 08/12/2026). */
-    if (ok('agro')) m.push({ label: 'Saloum Agro', href: 'agro', ico: I.leaf });
+    /* Alertes en bas du menu, juste avant Mon compte (demande du propriétaire, 12/12/2026). */
     if (ok('alertes')) m.push({ label: 'Alertes', href: 'alertes', ico: I.bell });
     m.push({ label: 'Mon compte', href: 'compte', ico: I.user });
     return m;
