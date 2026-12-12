@@ -2430,3 +2430,6 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .wfn-ib{all:unset;cursor:pointer;position:relative;width:34px;height:34px;display:flex;align-items:center;justify-content:center;border-radius:50%}
 .wfn-ib svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.wfn-ib:nth-child(2) svg{stroke:#FFB038}
 .wfn-ib em{position:absolute;top:2px;right:2px;min-width:15px;height:15px;border-radius:9px;background:#FF786E;color:#fff;font:700 10px/15px sans-serif;text-align:center;font-style:normal}
+
+/* Clavier du téléphone : la fenêtre s'arrête au-dessus (12/12/2026). */
+.sheet-bg{bottom:var(--su-kb,0px)}

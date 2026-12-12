@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '777'; window.SU_V = APP_V;
+  var APP_V = '778'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -609,6 +609,18 @@
   function setFams(list) { var m = {}; (list || []).forEach(function (p) { if (p.family && !p.hasVariants) m[p.family] = 1; }); var f = Object.keys(m).sort(function (x, y) { return x.localeCompare(y, 'fr'); }); if (JSON.stringify(f) === JSON.stringify(window.SU_FAMS || [])) return; window.SU_FAMS = f; refreshMenu(); }
   var menuPick = null;
   window.SU_MENU_REFRESH = function () { refreshMenu(); };
+  /* Le clavier du téléphone ne cache plus la case où l'on écrit (demande du propriétaire, 12/12/2026) :
+     les fenêtres s'arrêtent au-dessus du clavier (--su-kb) et la case touchée remonte au milieu de l'écran. */
+  (function () {
+    var vv = window.visualViewport; if (!vv) return;
+    var kb = function () { var h = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)); document.documentElement.style.setProperty('--su-kb', (h > 80 ? h : 0) + 'px'); };
+    vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb);
+    document.addEventListener('focusin', function (e) {
+      var t = e.target; if (!t || !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || (t.closest && t.closest('#waRoot'))) return;
+      var go = function () { try { var r = t.getBoundingClientRect(); if (r.bottom > vv.height + vv.offsetTop - 10 || r.top < vv.offsetTop) t.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) {} };
+      setTimeout(function () { kb(); go(); }, 320); setTimeout(go, 700);
+    });
+  })();
   function menuHTML() {
     var path = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0], all = [], best = null;
     var M = menus(); M.forEach(function (x) { (x.items || [x]).forEach(function (y) { if (!y.go) all.push(y); }); });
