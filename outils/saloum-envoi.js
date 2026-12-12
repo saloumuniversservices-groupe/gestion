@@ -4148,9 +4148,17 @@ async function cultTick(env) {
   const K = await aiConv(env, '_cultures'); if (K.day === day) return; K.day = day; await aiSave(env, '_cultures', K);
   const tok = await saToken(env), L = (await fsQuery(tok, 'cultures', ['kind', 'status', 'cropL', 'variety', 'champName', 'plan', 'done']).catch(() => [])).filter(c => c.kind === 'culture' && c.status !== 'fin');
   const dd = d => Math.round((Date.parse(d + 'T12:00:00Z') - Date.parse(day + 'T12:00:00Z')) / 864e5), lines = [];
-  L.forEach(c => (c.plan || []).forEach(p => { if ((c.done || {})[p.k]) return; const n = dd(p.d); if (n < -7 || n > 3) return; lines.push({ n, t: (n < 0 ? '⚠️ en retard de ' + (-n) + ' j' : n === 0 ? '👉 aujourd\'hui' : 'dans ' + n + ' j') + ' : ' + p.t + ' (' + [c.cropL, c.variety, c.champName].filter(Boolean).join(', ') + ')' + (p.x ? '\n   ➜ ' + String(p.x).slice(0, 300) : '') }); }));
-  if (!lines.length) return; lines.sort((x, y) => x.n - y.n);
-  const txt = '🌱 Suivi des cultures, ce matin :\n' + lines.slice(0, 15).map(x => '• ' + x.t).join('\n') + '\nQuand c\'est fait, touchez « Fait » dans Produits › Suivi des cultures. Bon travail, qu\'Allah bénisse les récoltes.';
+  /* Chaque étape revient au plus 3 fois (demande du propriétaire, 12/12/2026 : « ça envoie beaucoup de rappels ») :
+     une fois à l'avance (dans 1 à 3 jours), une fois le jour même (ou dès qu'elle est vue en retard), et un seul rappel 3 jours plus tard si elle n'est toujours pas cochée. */
+  const seed = !K.seen, yest = new Date(Date.parse(day + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10), S = K.seen || {}, used = [], dt = x => Math.round((Date.parse(day + 'T12:00:00Z') - Date.parse(x + 'T12:00:00Z')) / 864e5);
+  Object.keys(S).forEach(id => { if (dt(S[id].at) > 30) delete S[id]; });
+  L.forEach(c => (c.plan || []).forEach(p => { if ((c.done || {})[p.k]) return; const n = dd(p.d); if (n < -7 || n > 3) return;
+    const id = c.id + ':' + p.k; if (seed && !S[id]) S[id] = { s: n > 0 ? 'p' : 'd', at: yest }; /* 1re fois : ce qui a déjà été envoyé avant compte comme envoyé */
+    const z = S[id] || { s: '', at: '' }, st = n > 0 ? (z.s.indexOf('p') < 0 && !z.s ? 'p' : '') : z.s.indexOf('d') < 0 ? 'd' : (z.s.indexOf('l') < 0 && dt(z.at) >= 3 ? 'l' : '');
+    if (!st) return; used.push([id, z, st]); lines.push({ n, t: (n < 0 ? '⚠️ en retard de ' + (-n) + ' j' : n === 0 ? '👉 aujourd\'hui' : 'dans ' + n + ' j') + ' : ' + p.t + ' (' + [c.cropL, c.variety, c.champName].filter(Boolean).join(', ') + ')' + (p.x ? '\n   ➜ ' + String(p.x).slice(0, 300) : '') }); }));
+  if (!lines.length) { K.seen = S; await aiSave(env, '_cultures', K); return; } lines.sort((x, y) => x.n - y.n);
+  used.forEach(([id, z, st]) => { S[id] = { s: z.s + st, at: day }; }); K.seen = S; await aiSave(env, '_cultures', K);
+  const txt = '🌱 Suivi des cultures, ce matin :\n' + lines.slice(0, 15).map(x => '• ' + x.t).join('\n') + '\nChaque étape n\'est rappelée qu\'une fois, et une dernière fois 3 jours plus tard si elle n\'est pas cochée « Fait » (Produits › Suivi des cultures). Bon travail, qu\'Allah bénisse les récoltes.';
   try { const pid = String(waConf(await fsGet('settings/options', tok)).phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); if (pid) for (const to of CULT_TO) await aiSend(env, pid, to, txt).catch(() => {}); } catch (e) {}
 }
 async function aiRdvSoon(env, C) {
