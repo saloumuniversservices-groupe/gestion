@@ -139,12 +139,21 @@
   };
   /* La console complète de l'application, servie par Cloudflare (tunnel vers le routeur, accès protégé) : 100 % des fonctions, pour le responsable. */
   var CONSOLE = 'https://vente.saloumuniversservices-groupe.com/natif.html';
+  /* Petites icônes des cases, comme l'application (traits blancs). */
+  var SV = function (d) { return '<svg viewBox="0 0 24 24" class="wfn-ic"><path d="' + d + '"/></svg>'; };
+  var IC = { Connectés: SV('M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M17 11a3 3 0 1 0-1-5.8M21.5 20a5.5 5.5 0 0 0-4-5.3'), Tickets: SV('M3 7a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-3a2 2 0 0 0 0-4zM9 9h6M9 15h6'),
+    Bypass: SV('M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'), RouterOS: SV('M3 14h18v6H3zM7 17h.01M11 17h.01M8 14l-3-6M16 14l3-6'),
+    Ventes: SV('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1.2 0-2.2-.6-2.7-1.6M12 6.5v1.5M12 16v1.5'),
+    Encaissements: SV('M3 7h18v12H3zM3 11h18M7 15h3'), Créances: SV('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2'), Dépenses: SV('M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1.2 0-2.2-.6-2.7-1.6'),
+    Retours: SV('M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3'), Gratuit: SV('M3 7a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-3a2 2 0 0 0 0-4z'),
+    Solde: SV('M3 7h18v12H3zM16 13h.01M3 7l3-3h12l3 3'), Aujourd: SV('M4 5h16v15H4zM4 9h16M8 3v4M16 3v4'), Ce: SV('M4 20V10M10 20V4M16 20v-7M22 20H2') };
+  var icOf = function (lab) { return IC[String(lab).split(/[ ']/)[0]] || ''; };
   var NAV = [['home', 'Accueil'], ['sale', 'Vente'], ['tickets', 'Tickets'], ['clients', 'Clients'], ['account', 'Comptabilité']];
 
   window.SU_VIEWS.wifi = function (arg) {
     var a = A(), esc = a.esc, scr = /^(sale|tickets|clients|account|console)$/.test(arg || '') ? arg : 'home';
     var conDone = 0, I = { st: null, q: [], ventes: [] }, d = compute(null, null), timer = null, clk = null, q = '', who = 'tous';
-    a.shell('wifi', '<div class="wfn"><div class="wfn-top"><div class="wfn-brand">Gestion <span>Wi-Fi</span><small>Ngayen Daour ❧</small></div><div class="wfn-tb" id="wnTb"></div></div>' +
+    a.shell('wifi', '<div class="wfn"><div class="wfn-top"><div class="wfn-tl" id="wnTl"></div><div class="wfn-brand">Gestion <span>Wi-Fi</span><small>Ngayen Daour ❧</small></div><div class="wfn-tb" id="wnTb"></div></div>' +
       '<div class="wfn-body" id="wnB"><div class="wfn-panel"><div class="wfn-sub">Chargement…</div></div></div>' +
       '<nav class="wfn-nav">' + NAV.map(function (n) { return '<button type="button" data-go="' + n[0] + '" class="' + (n[0] === scr ? 'on' : '') + '">' + ICO[n[0]] + '<span>' + n[1] + '</span></button>'; }).join('') + '</nav></div>');
     var root = document.querySelector('.wfn');
@@ -159,8 +168,8 @@
     /* ---------- Accueil ---------- */
     var home = function () {
       var st = I.st || {}, res = d.D.res || {}, late = !I.seen || Date.now() - I.seen > 3 * 6e4;
-      var kp = function (lab, b, cls, v, go2) { return '<button type="button" class="wfn-kpi" data-k="' + go2 + '"><div class="h"><span>' + lab + '</span><i class="' + cls + '">' + b + '</i></div><div class="v">' + v + '</div></button>'; };
-      var mo = function (cls, lab, v, unit, k, sub) { return '<button type="button" class="wfn-m ' + cls + '" data-f="' + k + '"><span>' + lab + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '<b>' + v + '</b><small>' + unit + '</small></button>'; };
+      var kp = function (lab, b, cls, v, go2) { return '<button type="button" class="wfn-kpi" data-k="' + go2 + '"><div class="h"><span>' + icOf(lab) + lab + '</span><i class="' + cls + '">' + b + '</i></div><div class="v">' + v + '</div></button>'; };
+      var mo = function (cls, lab, v, unit, k, sub) { return '<button type="button" class="wfn-m ' + cls + '" data-f="' + k + '"><span>' + icOf(lab) + lab + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '<b>' + v + '</b><small>' + unit + '</small></button>'; };
       $('wnB').innerHTML = '<div class="wfn-hero"><div class="wfn-k">CONSOLE DE GESTION</div><h1>Wi-Fi Ngayen Daour</h1><div class="wfn-sub">Vente, tickets, clients et réseau au même endroit.</div><div class="wfn-clock" id="wnClk"></div></div>' +
         '<div class="wfn-g2">' + kp('Connectés', 'C', 'bg', st.active ? st.active.length : '—', 'clients') + kp('Tickets', 'T', 'bo', d.D.at ? d.users.length : (st.users || '—'), 'tickets') +
         kp('Bypass', 'B', 'bb', d.D.at ? d.bypass : '—', '') + kp('RouterOS', 'R', 'bd', esc(res.v || '—'), '') + '</div>' +
@@ -170,7 +179,7 @@
         '<div class="wfn-panel"><div class="wfn-t">Comptabilité</div><div class="wfn-sub">' + (d.seller ? 'Vos ventes seulement · touchez une carte pour voir le détail' : 'Touchez une carte pour voir le détail') + '</div><div class="wfn-money">' +
         mo('m-green', 'Ventes', num(d.salesTotal), 'FCFA', 'sales') + mo('m-blue', 'Encaissements', num(d.cash), 'FCFA', 'cash') + mo('m-orange', 'Créances', num(d.debt), 'FCFA', 'debt') +
         mo('m-red', 'Dépenses', num(d.expTotal), 'FCFA', 'expenses') + mo('m-orange', 'Retours', num(d.retTotal), 'FCFA', 'returns') + mo('m-purple', 'Gratuit', d.free.length, 'tickets', 'free') + '</div>' +
-        '<button type="button" class="wfn-bal" data-f="all"><span>Solde<small>Encaiss. − Dépenses</small></span><b>' + num(d.balance) + ' FCFA</b></button>' +
+        '<button type="button" class="wfn-bal" data-f="all"><span>' + icOf('Solde') + 'Solde<small>Encaiss. − Dépenses</small></span><b>' + num(d.balance) + ' FCFA</b></button>' +
         (d.owedTotal ? '<button type="button" class="wfn-bal owed" data-f="owed"><span>Dû aux clients<small>Ce que je dois rendre</small></span><b>' + num(d.owedTotal) + ' FCFA</b></button>' : '') + noData() + '</div>' +
         '<div class="wfn-panel wfn-sales"><div class="wfn-t">12 dernières ventes</div>' + (d.sales.length ? d.sales.slice(0, 12).map(function (s) { return card(s.client || 'Sans nom client', fcfa(s.price), '', s.profile + ' · ID ' + s.ticket, sdate(s.started), ' data-t="' + esc(s.ticket) + '"'); }).join('') : '<div class="wfn-sub">Aucune vente récente</div>') + '</div>';
       clock(); clearInterval(clk); clk = setInterval(clock, 1000);
@@ -306,16 +315,16 @@
       var V = (I.ventes || []).filter(function (x) { return who === 'tous' || x.by === who; }), td = dk(), m0 = td.slice(0, 7), people = Object.keys(byWho(I.ventes || []));
       var tday = V.filter(function (x) { return x.d === td; }), tmon = V.filter(function (x) { return x.d.slice(0, 7) === m0; }), months = {};
       V.forEach(function (x) { (months[x.d.slice(0, 7)] = months[x.d.slice(0, 7)] || []).push(x); });
-      var mo = function (cls, lab, v, unit, k) { return '<button type="button" class="wfn-m ' + cls + '" data-f="' + k + '"><span>' + lab + '</span><b>' + v + '</b><small>' + unit + '</small></button>'; };
+      var mo = function (cls, lab, v, unit, k) { return '<button type="button" class="wfn-m ' + cls + '" data-f="' + k + '"><span>' + icOf(lab) + lab + '</span><b>' + v + '</b><small>' + unit + '</small></button>'; };
       $('wnB').innerHTML = '<h2 class="wfn-h">Comptabilité</h2><div class="wfn-panel"><div class="wfn-sub">' + (d.seller ? 'Vos ventes seulement.' : 'Données réelles du routeur.') + ' Touchez une carte pour voir le détail.</div><div class="wfn-money">' +
         mo('m-green', 'Ventes', num(d.salesTotal), 'FCFA', 'sales') + mo('m-blue', 'Encaissements', num(d.cash), 'FCFA', 'cash') + mo('m-orange', 'Créances', num(d.debt), 'FCFA', 'debt') +
         mo('m-red', 'Dépenses', num(d.expTotal), 'FCFA', 'expenses') + mo('m-orange', 'Retours', num(d.retTotal), 'FCFA', 'returns') + mo('m-purple', 'Gratuit', d.free.length, 'tickets', 'free') + '</div>' +
-        '<button type="button" class="wfn-bal" data-f="all"><span>Solde<small>Encaiss. − Dépenses</small></span><b>' + num(d.balance) + ' FCFA</b></button>' +
+        '<button type="button" class="wfn-bal" data-f="all"><span>' + icOf('Solde') + 'Solde<small>Encaiss. − Dépenses</small></span><b>' + num(d.balance) + ' FCFA</b></button>' +
         (d.owedTotal ? '<button type="button" class="wfn-bal owed" data-f="owed"><span>Dû aux clients<small>Ce que je dois rendre</small></span><b>' + num(d.owedTotal) + ' FCFA</b></button>' : '') + noData() + '</div>' +
         '<div class="wfn-panel"><div class="wfn-t">Ventes du logiciel et commissions</div>' +
         (I.boss && people.length > 1 ? '<div class="wfn-chips"><button type="button" class="wfn-chip2' + (who === 'tous' ? ' on' : '') + '" data-w="tous">Tous</button>' + people.map(function (e) { return '<button type="button" class="wfn-chip2' + (who === e ? ' on' : '') + '" data-w="' + esc(e) + '">' + esc(nameOf(e)) + '</button>'; }).join('') + '</div>' : '') +
-        '<div class="wfn-money">' + '<button type="button" class="wfn-m m-teal" data-dd="' + td + '"><span>Aujourd\'hui</span><b>' + num(sumV(tday)) + '</b><small>FCFA · ' + tday.length + ' ticket(s)</small></button>' +
-        '<button type="button" class="wfn-m m-green" data-mm="' + m0 + '"><span>Ce mois</span><b>' + num(sumV(tmon)) + '</b><small>FCFA' + (com(tmon) ? ' · commission ' + num(com(tmon)) : '') + '</small></button></div>' +
+        '<div class="wfn-money">' + '<button type="button" class="wfn-m m-teal" data-dd="' + td + '"><span>' + icOf('Aujourd') + 'Aujourd\'hui</span><b>' + num(sumV(tday)) + '</b><small>FCFA · ' + tday.length + ' ticket(s)</small></button>' +
+        '<button type="button" class="wfn-m m-green" data-mm="' + m0 + '"><span>' + icOf('Ce') + 'Ce mois</span><b>' + num(sumV(tmon)) + '</b><small>FCFA' + (com(tmon) ? ' · commission ' + num(com(tmon)) : '') + '</small></button></div>' +
         (Object.keys(months).sort().reverse().map(function (m) { var L = months[m], c = com(L); return card(mName(m), fcfa(sumV(L)), '', L.length + ' ticket(s)', c ? 'Commission à payer : ' + fcfa(c) : '', ' data-mm="' + m + '"'); }).join('') || '<div class="wfn-sub">Aucune vente dans le logiciel pour l\'instant.</div>') +
         (I.boss ? '<button type="button" class="wfn-btn" id="wnSel" style="width:100%;margin-top:10px">Vendeurs (' + (I.sellers || []).length + ')</button>' : '') + '</div>';
       wire();
@@ -349,6 +358,8 @@
 
     var render = function () {
       if (!$('wnB')) { clearInterval(timer); return; }
+      var due = (d.unpaid || []).filter(function (c) { return String(c.dueDate || '').slice(0, 10) && String(c.dueDate).slice(0, 10) <= dk(); }).length;
+      var tl = $('wnTl'); if (tl) { tl.innerHTML = '<button type="button" class="wfn-ib" id="wnRf" aria-label="Actualiser">' + SV('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7') + '</button><button type="button" class="wfn-ib" id="wnBl" aria-label="Créances à payer">' + SV('M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0') + (due ? '<em>' + due + '</em>' : '') + '</button>'; $('wnRf').onclick = function () { a.toast('Actualisation…'); load(); }; $('wnBl').onclick = function () { if (due) finance('debt'); else a.toast('Aucun crédit à payer aujourd\'hui'); }; }
       var tb = $('wnTb'); if (tb) { tb.innerHTML = I.boss ? '<button type="button" class="wfn-chip2' + (scr === 'console' ? ' on' : '') + '" id="wnCon">' + (scr === 'console' ? 'Vue simple' : 'Console complète') + '</button>' : (I.me ? '<small>Vendeur</small>' : ''); var cb = $('wnCon'); if (cb) cb.onclick = function () { var c = scr !== 'console'; try { localStorage.setItem('su_wf_vue', c ? 'console' : 'simple'); } catch (e) {} go(c ? 'console' : 'home'); }; }
       [].forEach.call(root.querySelectorAll('.wfn-nav [data-go]'), function (b) { b.onclick = function () { if (scr === 'console' && I.boss) { try { localStorage.setItem('su_wf_vue', 'simple'); } catch (e) {} } go(b.dataset.go); }; });
       root.classList.toggle('wfn-con', scr === 'console');

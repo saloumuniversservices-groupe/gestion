@@ -2420,3 +2420,13 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .wfn-dlg h2{margin:0 0 8px}.wfn-dl{line-height:1.55;font-size:14.5px}.wfn-db{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
 .wfn-db1,.wfn-db2{all:unset;cursor:pointer;padding:10px 14px;border-radius:12px;font-weight:800;color:#fff;background:#158D80}.wfn-db2{background:#0e5f56}
 .wfn.wfn-con .wfn-body{max-width:none;padding:6px}.wfn-fr{display:block;width:100%;height:calc(100vh - 210px);min-height:520px;border:0;border-radius:14px;background:#06291F}
+/* Tickets Wi-Fi (v739) : comme l'application, photo du verger dans la console et les listes, icônes des cases, Actualiser et cloche en haut. */
+.wfn .wfn-ic{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px;margin-right:5px}
+.wfn-hero{background:linear-gradient(90deg,rgba(6,35,26,.92),rgba(6,35,26,.55)),url(../img/wifi-citrus.jpg) center/cover}
+.wfn-sales,.wfn-sh{background:linear-gradient(180deg,rgba(6,35,26,.55),rgba(6,35,26,.85)),url(../img/wifi-citrus.jpg) center/cover}
+.wfn-card{background:rgba(14,46,34,.82);backdrop-filter:blur(2px)}
+.wfn-plan,.wfn-status{background:rgba(14,46,34,.82)}
+.wfn-tl{position:absolute;right:auto;left:10px;top:50%;transform:translateY(-50%);display:flex;gap:4px}
+.wfn-ib{all:unset;cursor:pointer;position:relative;width:34px;height:34px;display:flex;align-items:center;justify-content:center;border-radius:50%}
+.wfn-ib svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.wfn-ib:nth-child(2) svg{stroke:#FFB038}
+.wfn-ib em{position:absolute;top:2px;right:2px;min-width:15px;height:15px;border-radius:9px;background:#FF786E;color:#fff;font:700 10px/15px sans-serif;text-align:center;font-style:normal}
