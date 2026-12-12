@@ -137,11 +137,13 @@
     clients: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M17 11a3 3 0 1 0-1-5.8M21.5 20a5.5 5.5 0 0 0-4-5.3"/></svg>',
     account: '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>'
   };
+  /* La console complète de l'application, servie par Cloudflare (tunnel vers le routeur, accès protégé) : 100 % des fonctions, pour le responsable. */
+  var CONSOLE = 'https://vente.saloumuniversservices-groupe.com/natif.html';
   var NAV = [['home', 'Accueil'], ['sale', 'Vente'], ['tickets', 'Tickets'], ['clients', 'Clients'], ['account', 'Comptabilité']];
 
   window.SU_VIEWS.wifi = function (arg) {
-    var a = A(), esc = a.esc, scr = /^(sale|tickets|clients|account)$/.test(arg || '') ? arg : 'home';
-    var I = { st: null, q: [], ventes: [] }, d = compute(null, null), timer = null, clk = null, q = '', who = 'tous';
+    var a = A(), esc = a.esc, scr = /^(sale|tickets|clients|account|console)$/.test(arg || '') ? arg : 'home';
+    var conDone = 0, I = { st: null, q: [], ventes: [] }, d = compute(null, null), timer = null, clk = null, q = '', who = 'tous';
     a.shell('wifi', '<div class="wfn"><div class="wfn-top"><div class="wfn-brand">Gestion <span>Wi-Fi</span><small>Ngayen Daour ❧</small></div><div class="wfn-tb" id="wnTb"></div></div>' +
       '<div class="wfn-body" id="wnB"><div class="wfn-panel"><div class="wfn-sub">Chargement…</div></div></div>' +
       '<nav class="wfn-nav">' + NAV.map(function (n) { return '<button type="button" data-go="' + n[0] + '" class="' + (n[0] === scr ? 'on' : '') + '">' + ICO[n[0]] + '<span>' + n[1] + '</span></button>'; }).join('') + '</nav></div>');
@@ -347,13 +349,17 @@
 
     var render = function () {
       if (!$('wnB')) { clearInterval(timer); return; }
-      var tb = $('wnTb'); if (tb) tb.innerHTML = I.me ? '<small>' + esc(I.boss ? 'Responsable' : 'Vendeur') + '</small>' : '';
+      var tb = $('wnTb'); if (tb) { tb.innerHTML = I.boss ? '<button type="button" class="wfn-chip2' + (scr === 'console' ? ' on' : '') + '" id="wnCon">' + (scr === 'console' ? 'Vue simple' : 'Console complète') + '</button>' : (I.me ? '<small>Vendeur</small>' : ''); var cb = $('wnCon'); if (cb) cb.onclick = function () { var c = scr !== 'console'; try { localStorage.setItem('su_wf_vue', c ? 'console' : 'simple'); } catch (e) {} go(c ? 'console' : 'home'); }; }
+      [].forEach.call(root.querySelectorAll('.wfn-nav [data-go]'), function (b) { b.onclick = function () { if (scr === 'console' && I.boss) { try { localStorage.setItem('su_wf_vue', 'simple'); } catch (e) {} } go(b.dataset.go); }; });
+      root.classList.toggle('wfn-con', scr === 'console');
+      if (scr === 'console') { if (!$('wnFr')) $('wnB').innerHTML = '<iframe id="wnFr" class="wfn-fr" src="' + CONSOLE + '" title="Console Gestion Wi-Fi" allow="clipboard-write"></iframe><div class="wfn-note">La console complète (même que l\'application) : vendre, gérer chaque ticket, crédits, dépenses, retours. Si elle reste blanche : <a href="' + CONSOLE + '" target="_blank" rel="noopener" style="color:#FFB038">ouvrez-la une fois ici</a> pour vous connecter, puis revenez.</div>'; return; }
       if (scr === 'sale') { if (!$('wnC')) sale(); } else if (scr === 'tickets') { if (!$('wnQ')) tickets(); } else if (scr === 'clients') { if (!$('wnQ')) clients(); } else if (scr === 'account') account(); else home();
     };
     var load = function () { return call('/wf/info').then(function (j) {
       if (!j || !j.ok) { if ((a.S || {}).wifiOnly && window.SU_WIFI_OUT) { window.SU_WIFI_OUT(); return; } $('wnB').innerHTML = '<div class="wfn-panel"><div class="wfn-sub">Vous n\'avez pas accès à la vente des tickets Wi-Fi. Demandez-le au responsable.</div></div>'; clearInterval(timer); return; }
       I = { st: j.st, q: j.q || [], seen: j.seen, boss: j.boss, me: j.me, sellers: j.sellers || [], rates: j.rates || {}, names: j.names || {}, ventes: j.ventes || [] };
       d = compute(j.data, j.st); d.seller = !!(j.data && j.data.seller);
+      if (j.boss && !arg && !conDone) { conDone = 1; var pv = ''; try { pv = localStorage.getItem('su_wf_vue') || ''; } catch (e) {} if (pv !== 'simple' && scr === 'home') { go('console'); return; } }
       /* Les listes ne se redessinent pas pendant qu'on cherche ou qu'on vend. */
       if (scr === 'tickets' || scr === 'clients') { if ($('wnQ') && document.activeElement !== $('wnQ')) { (scr === 'tickets' ? tickets : clients)(); } else if (!$('wnQ')) render(); } else if (scr !== 'sale' || !$('wnC')) render();
     }).catch(function () { if ($('wnB') && !I.me) $('wnB').innerHTML = '<div class="wfn-panel"><div class="wfn-sub">Connexion impossible. <button class="wfn-btn" id="wnRt">Réessayer</button></div></div>'; var r = $('wnRt'); if (r) r.onclick = load; }); };
