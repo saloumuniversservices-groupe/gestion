@@ -55,8 +55,13 @@
     if (st.p === 'perso' && st.from && st.to) return st.from <= st.to ? [st.from, st.to] : [st.to, st.from];
     return [addDays(t, -6), t];
   }
-  function all(q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); }
-  function one(ref) { return ref.get().then(function (d) { return d.exists ? d.data() : null; }).catch(function () { return null; }); }
+  /* Rapide (demande du propriétaire, 12/12/2026) : les chiffres gardés dans l'appareil s'affichent tout de suite ; si le serveur a du nouveau,
+     le tableau de bord se redessine tout seul quelques secondes après (fresh()). */
+  var LASTEL = null, FRT = 0;
+  function fresh() { clearTimeout(FRT); FRT = setTimeout(function () { DAt = 0; if (LASTEL && LASTEL.isConnected && !document.querySelector('.sheet-bg')) render(LASTEL); }, 800); }
+  function fget(q) { var a = A(); return a.fastGet ? a.fastGet(q, fresh) : q.get(); }
+  function all(q) { return fget(q).then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); }
+  function one(ref) { return fget(ref).then(function (d) { return d.exists ? d.data() : null; }).catch(function () { return null; }); }
 
   /* Tout ce qu'il faut, lu une fois (gardé 2 minutes ; « Actualiser » relit). */
   function load(force) {
@@ -305,7 +310,7 @@
   }
 
   function render(el, force) {
-    var a = A(), esc = a.esc, I = a.I || {}, S = a.S || {};
+    var a = A(), esc = a.esc, I = a.I || {}, S = a.S || {}; LASTEL = el;
     if (st.p === '30') st.p = '7'; /* « 30 jours » retiré : « Mois dernier » et « Autres dates » le remplacent */
     var T0 = key(new Date()), MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'], dd = function (k) { return k.slice(8, 10) + '/' + k.slice(5, 7); };
     /* Sous chaque choix, les dates qu'il couvre, pour ne pas se tromper (« Ce mois » le 1er du mois, c'est un seul jour). */

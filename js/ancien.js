@@ -22,14 +22,17 @@
   function F(v) { return A().fmt(Math.round(+v || 0)) + ' F'; }
 
   var cache = {}, idxP = null;
+  /* Rapide (demande du propriétaire, 12/12/2026) : la copie de l'appareil d'abord, puis le serveur ; s'il a du nouveau, la liste se redessine (HR). */
+  var HR = null;
+  function fget(q, onFresh) { var a = A(); return a.fastGet ? a.fastGet(q, function () { if (onFresh) onFresh(); if (HR) HR(); }) : q.get(); }
   function index(force) {
     if (idxP && !force) return idxP;
-    idxP = A().db.collection('ownerData').doc('old-index').get().then(function (d) { return d.exists ? d.data() : null; }).catch(function () { idxP = null; return null; });
+    idxP = fget(A().db.collection('ownerData').doc('old-index'), function () { idxP = null; }).then(function (d) { return d.exists ? d.data() : null; }).catch(function () { idxP = null; return null; });
     return idxP;
   }
   function month(kind, ym) {
     var k = kind + '-' + ym;
-    if (!cache[k]) cache[k] = A().db.collection('ownerData').doc('old-' + k).get().then(function (d) { return d.exists ? (d.data().list || []) : []; }).catch(function () { delete cache[k]; return []; });
+    if (!cache[k]) cache[k] = fget(A().db.collection('ownerData').doc('old-' + k), function () { delete cache[k]; }).then(function (d) { return d.exists ? (d.data().list || []) : []; }).catch(function () { delete cache[k]; return []; });
     return kind === 'sales' ? cache[k].then(withNewPays) : cache[k];
   }
   /* Règle : on respecte ce qui est enregistré. Une facture de l'ancien logiciel payée ensuite dans le nouveau
@@ -239,8 +242,9 @@
         box.querySelectorAll('tr[data-o]').forEach(function (n) { var go = function () { var r = l[+n.dataset.o]; if (r._open) r._open(); else sheet(S.kind, r); }; n.onclick = go; n.onkeydown = function (e) { if (e.key === 'Enter') go(); }; });
         var more = box.querySelector('[data-more]'); if (more) more.onclick = function () { S.max += 200; draw(); };
       };
-      var load = function (months) {
-        var kind = S.kind, ym = S.ym, box = el.querySelector('[data-l]'); if (box) box.innerHTML = '<div class="empty">Chargement…</div>';
+      var LM = null; HR = function () { if (el.isConnected && LM) load(LM, true); };
+      var load = function (months, quiet) {
+        LM = months; var kind = S.kind, ym = S.ym, box = el.querySelector('[data-l]'); if (box && !quiet) box.innerHTML = '<div class="empty">Chargement…</div>';
         var oldP = opt.agro ? Promise.resolve([]) : ym === 'tout' ? Promise.all(months.map(function (m) { return month(kind, m); })).then(function (ls) { return [].concat.apply([], ls); }) : month(kind, ym);
         var newP = opt.native && (ym !== 'tout' || opt.agro) ? Promise.resolve(opt.native(kind, ym)).catch(function () { return []; }) : Promise.resolve([]);
         Promise.all([oldP, newP]).then(function (r) { if (S.kind !== kind || S.ym !== ym) return; list = (r[1] || []).concat(r[0]).sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); }); draw(); });
@@ -269,7 +273,7 @@
     var a = A(), ag = !!(a.agroOnly && a.agroOnly());
     /* Responsable agro : seulement les ventes de Saloum Agro (la base ne lui permet que celles-là), triées par mois ici. */
     var sq = ag ? a.db.collection('sales').where('act', '==', 'agro') : a.db.collection('sales').where('day', '>=', ym + '-01').where('day', '<=', ym + '-31');
-    return sq.get().then(function (q) {
+    return fget(sq).then(function (q) {
       var l = []; q.forEach(function (d) {
         var s = d.data(); if (s.legacy) return; if (ag && ym !== 'tout' && String(s.day || '').slice(0, 7) !== ym) return; var t = a.toDate(s.at), paid = s.pay === 'credit' ? 0 : (+s.total || 0), off = s.status === 'annulee'; /* à crédit : payé = ses vrais paiements et avoirs, ajoutés plus bas (jamais sales.paid) */
         l.push({ date: s.day + (t ? ' ' + ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2) : ''), Ref: s.no, created_by: s.byName || '', client_name: (s.client && s.client.name) || 'Client au comptoir', warehouse_name: s.site || '', client_tele: (s.client && s.client.phone) || '', vehicule: [s.plate, s.veh && (s.veh.plate || s.veh.model), s.vehicle && (s.vehicle.plate || s.vehicle.model)].filter(Boolean).join(' '), chauffeur: [s.driver, s.veh && s.veh.driver, s.vehicle && s.vehicle.driver].filter(function (x) { return typeof x === 'string' && x; }).join(' '),

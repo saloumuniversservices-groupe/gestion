@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '755'; window.SU_V = APP_V;
+  var APP_V = '756'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -136,15 +136,30 @@
     var ae = document.activeElement, busy = document.querySelector('.sheet-bg') || (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) || document.getElementById('suLock');
     if (document.visibilityState === 'hidden' || Date.now() - upT0 < 10000 || (!busy && Date.now() - upTouch > 20000)) upGo();
   }
-  function checkUpdate() {
+  /* Mise à jour automatique plus rapide (demande du propriétaire, 12/12/2026 : « les mises à jour doivent être automatiques ») :
+     on regarde chaque minute, et aussi dès que le logiciel revient à l'écran ou qu'on change de page ; les fichiers de la nouvelle version
+     sont gardés dans l'appareil AVANT de recharger, pour que le rechargement soit instantané. */
+  var upLast = 0, upPre = '';
+  function upPrefetch(v) {
+    if (upPre === v) return Promise.resolve(); upPre = v;
+    return fetch('./?pre=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (h) {
+      var re = /(?:src|href)="([^"]+\?v=\d+)"/g, m, L = [];
+      while ((m = re.exec(h))) if (m[1].indexOf('?v=' + v) > 0) L.push(m[1]);
+      return Promise.all(L.map(function (u) { return fetch(u).catch(function () {}); }));
+    }).catch(function () {});
+  }
+  function checkUpdate(soft) {
+    if (soft && Date.now() - upLast < 20000) return; upLast = Date.now();
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
-      if (j && j.v && j.v !== APP_V) { upTo = j.v; upCalm(); }
+      if (j && j.v && j.v !== APP_V && upTo !== j.v) { var v = j.v; upPrefetch(v).then(function () { upTo = v; upCalm(); }); }
     }).catch(function () {});
   }
   checkUpdate();
-  setInterval(checkUpdate, 5 * 60 * 1000);
+  setInterval(checkUpdate, 60 * 1000);
   setInterval(upCalm, 5000);
-  document.addEventListener('visibilitychange', upCalm);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checkUpdate(true); upCalm(); });
+  window.addEventListener('focus', function () { checkUpdate(true); });
+  window.addEventListener('online', function () { checkUpdate(true); });
   /* Horloge de l'appareil : si elle est fausse de plus de 5 minutes, les heures notées (atelier, ventes) seraient fausses.
      On compare avec l'heure du serveur et on prévient en haut de l'écran. */
   function checkClock() {
@@ -244,6 +259,27 @@
       if (L.snap) setTimeout(function () { if (L.cbs.indexOf(o) >= 0) try { cb(L.snap); } catch (e) { reportErr(e); } }, 0);
       return function () { var i = L.cbs.indexOf(o); if (i >= 0) L.cbs.splice(i, 1); };
     } };
+  }
+  /* 1 bis. Lecture rapide (demande du propriétaire, 12/12/2026 : « le logiciel est trop lent ») : on montre tout de suite la copie gardée
+     dans l'appareil, puis on demande au serveur ; s'il a du nouveau, onFresh(snap) redessine la page avec les bons chiffres. */
+  function fastGet(q, onFresh) {
+    if (!q || typeof q.onSnapshot !== 'function') return q.get();
+    var isDoc = typeof q.where !== 'function';
+    return new Promise(function (ok, ko) {
+      var first = null, un = null, done = false, changed = false;
+      var stop = function () { if (un) { try { un(); } catch (e) {} un = null; } };
+      var sig = function (s) { return s && s.exists ? JSON.stringify(s.data()) : ''; };
+      try {
+        un = q.onSnapshot({ includeMetadataChanges: true }, function (s) {
+          if (!done) { done = true; first = s; ok(s); if (!s.metadata.fromCache) setTimeout(stop, 0); return; }
+          if (!isDoc && s.docChanges().length) changed = true;
+          if (s.metadata.fromCache) return;
+          setTimeout(stop, 0);
+          if (isDoc ? sig(s) !== sig(first) : changed) { if (onFresh) try { onFresh(s); } catch (e) { reportErr(e); } }
+        }, function () { stop(); if (!done) { done = true; q.get().then(ok, ko); } });
+      } catch (e) { done = true; q.get().then(ok, ko); }
+      setTimeout(stop, 60000);
+    });
   }
   /* 2. Une erreur ne casse jamais le logiciel : on la note (dans ce téléphone), on prévient gentiment, et on continue. */
   var errT = 0;
@@ -1178,7 +1214,7 @@
     if (onDead) { onDead = false; history.back(); }
   });
   function route() {
-    route.at = Date.now();
+    route.at = Date.now(); checkUpdate(true); /* changer de page = regarder s'il y a une nouvelle version (au plus toutes les 20 s) */
     if (window.SU_GARDE) window.SU_GARDE.leave(); /* la page qu'on quitte reste gardée 7 jours (js/garde.js) */
     savePos(); snapPage(); onDead = false; menuPick = null;
     while (OV.length) { var ov = OV.pop(); try { ov.close(true); } catch (x) {} }
@@ -2099,7 +2135,7 @@
   }
   function mpBad(L) { var b = (L || []).filter(function (l) { return l.m === 'echange' && !l.ok; })[0]; (L || []).forEach(function (l) { delete l.ok; }); return b ? 'Échange : écrivez quel ' + (b.d.split(' :')[0] === 'Terrain' ? 'terrain' : 'bien') + ' le client donne (marque et plaque, lieu du terrain…)' : ''; }
   window.SU = {
-    agroOnly: agroOnly, warBtn: warBtn, warSheet: warSheet, warSub: warSub, multiPay: multiPay, vinClean: vinClean, vinBad: vinBad, vinType: vinType, cgPhoto: cgPhoto, cgBlob: cgBlob, cgWa: cgWa, cgWaOk: cgWaOk, cgFill: cgFill, cgWire: cgWire, payTxt: payTxt, mpBad: mpBad, dupWarn: dupWarn, dupGate: dupGate, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
+    fastGet: fastGet, agroOnly: agroOnly, warBtn: warBtn, warSheet: warSheet, warSub: warSub, multiPay: multiPay, vinClean: vinClean, vinBad: vinBad, vinType: vinType, cgPhoto: cgPhoto, cgBlob: cgBlob, cgWa: cgWa, cgWaOk: cgWaOk, cgFill: cgFill, cgWire: cgWire, payTxt: payTxt, mpBad: mpBad, dupWarn: dupWarn, dupGate: dupGate, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
     canContact: canContact, notifyClient: notifyClient, sortBar: sortBar, sortList: sortList, sortMode: sortMode, used: used, applyContact: applyContact,
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, qty: qtyF, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
     toast: toast, log: log, sheet: sheet, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
