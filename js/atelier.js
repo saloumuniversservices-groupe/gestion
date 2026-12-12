@@ -78,8 +78,10 @@
   function sums(r) {
     var p = partsOf(r).reduce(function (t, x) { return t + Math.round(x.qty * x.price); }, 0);
     var m = laborOf(r).reduce(function (t, x) { return t + Math.round(x.qty * x.price); }, 0);
-    var co = companies()[r.company || 'SA'] || companies().SA, rate = r.tva != null ? r.tva : co.tva, ht = p + m, tva = Math.round(ht * rate / 100);
-    return { parts: p, mo: m, ht: ht, rate: rate, tva: tva, total: ht + tva };
+    /* Remise de la réparation (demande du propriétaire, 12/12/2026) : retirée avant la TVA, écrite sur le devis et la facture. */
+    var disc = Math.min(p + m, Math.max(0, Math.round(+r.discount || 0)));
+    var co = companies()[r.company || 'SA'] || companies().SA, rate = r.tva != null ? r.tva : co.tva, ht = p + m - disc, tva = Math.round(ht * rate / 100);
+    return { parts: p, mo: m, disc: disc, ht: ht, rate: rate, tva: tva, total: ht + tva };
   }
   function total(r) { return sums(r).total; }
   /* Devis de l'atelier : il suit exactement les pièces et la main d'œuvre notées. S'ils changent, il faut refaire le devis. */
@@ -115,7 +117,7 @@
     if (!(s.total > 0) || partsOf(r).some(function (x) { return !(x.price > 0); }) || laborOf(r).some(function (x) { return !(x.price > 0); })) return; /* une ligne sans prix : on attend */
     var key = sig + '|' + delay; if (AUTOQ[r.id] === key) return; AUTOQ[r.id] = key;
     var sub = function (x) { return clean({ name: x.name, ref: x.ref || '', pid: x.pid || '', qty: x.qty, price: x.price, warranty: x.warranty || '' }); };
-    var up = { 'quote.sig': sig, 'quote.ht': s.ht, 'quote.tva': s.tva, 'quote.rate': s.rate, 'quote.total': s.total, 'quote.parts': partsOf(r).map(sub), 'quote.labor': laborOf(r).map(function (x) { return { name: x.name, qty: x.qty, price: x.price }; }), 'quote.delay': delay, 'quote.upAt': Date.now(), 'quote.upBy': a.myName() };
+    var up = { 'quote.sig': sig, 'quote.disc': s.disc, 'quote.ht': s.ht, 'quote.tva': s.tva, 'quote.rate': s.rate, 'quote.total': s.total, 'quote.parts': partsOf(r).map(sub), 'quote.labor': laborOf(r).map(function (x) { return { name: x.name, qty: x.qty, price: x.price }; }), 'quote.delay': delay, 'quote.upAt': Date.now(), 'quote.upBy': a.myName() };
     if (q.sentAt) up['quote.stale'] = true; /* le client a reçu l'ancienne version : à renvoyer */
     a.db.collection('repairs').doc(r.id).update(up).then(function () { if (q.total !== s.total) a.log('atelier', a.myName() + ' : ' + r.no + ' · devis ' + q.no + ' mis à jour : ' + a.fmt(q.total) + ' F → ' + a.fmt(s.total) + ' F'); a.toast('Devis ' + q.no + ' mis à jour'); }).catch(function () { AUTOQ[r.id] = ''; });
   }
@@ -1012,7 +1014,7 @@
         var $ = function (i) { return el.querySelector('#' + i); }, sel = null, getM = mechChips(el, old ? old.mech || [] : []);
         SU_DATA.products.get().then(function (q) { q.forEach(function (d) { var p = d.data(); if (p.unit !== 'service' && !p.hasVariants) plist.push(Object.assign({ id: d.id }, p)); }); if (a.sortList) plist = a.sortList('pieces', plist, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; }); $('pDL').innerHTML = plist.map(function (p) { return '<option value="' + esc(p.name + (p.ref ? ' · ' + p.ref : '')) + '">'; }).join(''); });
         el.addEventListener('su-sort', function () { if (a.sortList) { plist = a.sortList('pieces', plist, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; }); $('pDL').innerHTML = plist.map(function (p) { return '<option value="' + esc(p.name + (p.ref ? ' · ' + p.ref : '')) + '">'; }).join(''); } });
-        $('pQ').onchange = function () { var v = this.value; sel = plist.filter(function (x) { return (x.name + (x.ref ? ' · ' + x.ref : '')) === v || x.barcode === v || x.ref === v; })[0]; if (sel && a.used) a.used('pieces', sel.id); if (sel) { $('pP').value = sel.promo || sel.price || 0; var q = S.qtyAt(sel, r.site || 'Tous les lieux'); $('pInfo').textContent = q === null ? 'Stock non compté' : a.fmt(q) + ' en stock à ' + (r.site || 'tous les lieux'); } };
+        $('pQ').onchange = function () { var v = this.value; sel = plist.filter(function (x) { return (x.name + (x.ref ? ' · ' + x.ref : '')) === v || x.barcode === v || x.ref === v; })[0]; if (sel && a.used) a.used('pieces', sel.id); if (sel) { $('pP').value = sel.promo || sel.price || 0; var C0 = window.SU_CLIENTS, s0 = sel; /* client garagiste : sa remise habituelle (12/12/2026) */ if (C0 && C0.remPrice && (r.clientKey || r.phone)) C0.remPrice(r.clientKey || r.phone, sel, +$('pP').value).then(function (x) { var b0 = +$('pP').value; if (sel === s0 && x.price < b0) { $('pP').value = x.price; C0.remToast(x, sel.name, b0); } else if (x.ask && sel === s0) C0.remToast(x); }); var q = S.qtyAt(sel, r.site || 'Tous les lieux'); $('pInfo').textContent = q === null ? 'Stock non compté' : a.fmt(q) + ' en stock à ' + (r.site || 'tous les lieux'); } };
         if (S.addBtn) S.addBtn($('pQ'), function (np) { plist.push(np); var o = document.createElement('option'); o.value = np.name + (np.ref ? ' · ' + np.ref : ''); $('pDL').appendChild(o); $('pQ').value = o.value; $('pQ').onchange(); });
         $('pGo').onclick = function () {
           if (!sel) return a.toast('Choisissez une pièce de la liste');
@@ -1109,7 +1111,7 @@
           (av && base ? Promise.resolve(base + '-A' + nAv) : window.SU_NEXTNO('D', 'devis-' + new Date().getFullYear())).then(function (no) {
             var sub = function (x) { return clean({ name: x.name, ref: x.ref || '', pid: x.pid || '', qty: x.qty, price: x.price, warranty: x.warranty || '' }); };
             var q = { no: no, base: base || no, ver: nAv, at: Date.now(), by: a.S.email, byName: a.myName(), work: work.slice(0, 600), delay: el.querySelector('#qD').value || '', validDays: Math.max(1, +el.querySelector('#qV').value || QVALID),
-              diagDue: el.querySelector('#qX').checked, sig: quoteSig(r), ht: s.ht, tva: s.tva, rate: s.rate, total: s.total, parts: partsOf(r).map(sub), labor: laborOf(r).map(function (x) { return { name: x.name, qty: x.qty, price: x.price }; }) };
+              diagDue: el.querySelector('#qX').checked, sig: quoteSig(r), disc: s.disc, ht: s.ht, tva: s.tva, rate: s.rate, total: s.total, parts: partsOf(r).map(sub), labor: laborOf(r).map(function (x) { return { name: x.name, qty: x.qty, price: x.price }; }) };
             if (av && old) q.avenantOf = old.no;
             var up = { quote: q }; if (old) up.quoteHist = firebase.firestore.FieldValue.arrayUnion(clean({ no: old.no, at: old.at, total: old.total, accord: old.accord || null }));
             /* Devis choisi tout de suite après la fiche : le diagnostic est noté « passé », la réparation est en cours. */
@@ -1133,7 +1135,7 @@
         vehicle: { plate: r.plate || '', brand: r.brand || '', model: [r.model, r.year ? '(' + r.year + ')' : ''].filter(Boolean).join(' '), km: r.km || 0, vin: r.vin || '', fuel: r.fuel || '' },
         sections: [{ title: 'Pièces et fournitures', rows: (q.parts || []).map(function (x, i) { var p = P[i] || {}; return [x.name, a.qty(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), [x.ref ? 'Réf. ' + x.ref : '', COND[p.cond] || '', p.partBrand ? 'Marque : ' + p.partBrand : '', x.warranty ? 'Garantie : ' + x.warranty : ''].filter(Boolean).join(' · ')]; }) },
           { title: "Main d'œuvre", rows: (q.labor || []).map(function (x) { return [x.name, a.qty(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), '']; }) }].filter(function (s) { return s.rows.length; }),
-        total: q.total, paid: 0, left: q.total, repair: { work: q.work, delay: fr(q.delay), diagDue: q.diagDue, avenantOf: q.avenantOf || '' } });
+        disc: +q.disc || 0, total: q.total, paid: 0, left: q.total, repair: { work: q.work, delay: fr(q.delay), diagDue: q.diagDue, avenantOf: q.avenantOf || '' } });
     });
   }
   function quoteView(r) {
@@ -1165,7 +1167,7 @@
     if (overQuote(r)) return a.toast('Le client a accepté ' + a.fmt(accepted(r)) + ' F : faites accepter l\'avenant avant de facturer ' + a.fmt(t) + ' F');
     a.sheet('<h2>Facturer ' + a.esc(r.no) + '</h2>' + '<div class="field"><span>Société *</span><div class="seg co-seg" id="iCo">' + ['SA', 'SUNUS'].map(function (k) { return '<button type="button" data-co="' + k + '" class="' + ((r.company || 'SA') === k ? 'on' : '') + '">' + (k === 'SA' ? 'Saloum Automobile<br><small>sans TVA</small>' : 'Saloum Univers Services Groupe<br><small>TVA 18 %</small>') + '</button>'; }).join('') + '</div></div>' +
       '<div class="small muted">Facture au nom de <b>' + a.esc(CO.sigle + ' · ' + CO.name) + '</b></div>' +
-      '<div class="card list"><div class="item"><span class="grow">Pièces HT</span><span>' + a.fmt(s.parts) + ' F</span></div><div class="item"><span class="grow">Main d\'œuvre HT</span><span>' + a.fmt(s.mo) + ' F</span><button type="button" class="btn sm ghost" id="iMo" style="margin-left:8px">Modifier</button></div><div class="item"><span class="grow">TVA</span><span>' + (s.rate ? s.rate + ' % · ' + a.fmt(s.tva) + ' F' : 'Sans TVA') + '</span></div><div class="item"><b class="grow">Total TTC</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div></div>' +
+      '<div class="card list"><div class="item"><span class="grow">Pièces HT</span><span>' + a.fmt(s.parts) + ' F</span></div><div class="item"><span class="grow">Main d\'œuvre HT</span><span>' + a.fmt(s.mo) + ' F</span><button type="button" class="btn sm ghost" id="iMo" style="margin-left:8px">Modifier</button></div>' + (s.disc || money() ? '<div class="item"><span class="grow">Remise</span><span>' + (s.disc ? '− ' + a.fmt(s.disc) + ' F' : '<span class="muted">aucune</span>') + '</span>' + (money() ? '<button type="button" class="btn sm ghost" id="iRm" style="margin-left:8px">' + (s.disc ? 'Changer' : 'Faire une remise') + '</button>' : '') + '</div>' : '') + '<div class="item"><span class="grow">TVA</span><span>' + (s.rate ? s.rate + ' % · ' + a.fmt(s.tva) + ' F' : 'Sans TVA') + '</span></div><div class="item"><b class="grow">Total TTC</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div></div>' +
       payFields(t) + '<div class="small muted">Les pièces sortent du stock de « ' + a.esc(r.site || '') + ' » maintenant.</div><button class="btn full" id="iGo">Facturer et clôturer</button>',
       function (el, close) {
         payBind(el, t, a);
@@ -1177,6 +1179,7 @@
           goB.disabled = false; goB.textContent = 'Facturer et clôturer';
         }).catch(function () { goB.disabled = false; goB.textContent = 'Facturer et clôturer'; });
         el.querySelector('#iMo').onclick = function () { close(); moEdit(r, function (r2) { invoiceSheet(r2); }); };
+        var rmB = el.querySelector('#iRm'); if (rmB) rmB.onclick = function () { close(); discEdit(r, function (r2) { invoiceSheet(r2, o); }); };
         el.querySelector('#iCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b || b.dataset.co === (r.company || 'SA')) return; var co = b.dataset.co; a.db.collection('repairs').doc(r.id).update({ company: co }).then(function () { close(); invoiceSheet(Object.assign({}, r, { company: co })); }); };
         el.querySelector('#iGo').onclick = function () {
           var p = payRead(el, t, a); if (!p) return; var btn = this;
@@ -1189,7 +1192,8 @@
             var items = P.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref || '', unit: 'piece', qty: x.qty, price: x.price, cat: 'bmw', kind: 'piece', serial: x.serial || '', warranty: x.warranty || '' }; })
               .concat(L.map(function (x) { return { pid: '', name: x.name, ref: '', unit: 'service', qty: x.qty, price: x.price, kind: 'mo', cat: x.cat || '', serial: x.serial || '', warranty: x.warranty || '', mech: x.mech || [] }; }));
             var pay = p.left > 0 || p.m === 'plus' ? 'credit' : p.m;
-            var sale = { no: no, items: items, total: t, sub: { parts: s.parts, mo: s.mo, ht: s.ht, tva: s.tva, rate: s.rate }, company: CO.sigle, acct: window.SU_ACCT ? window.SU_ACCT.co(CO.sigle, 'auto') : '', act: 'auto', pay: pay, received: p.paid, change: 0, site: site, by: a.S.email, byName: a.myName(), status: 'validee', day: today(), at: a.TS(), source: 'atelier', repairId: r.id, repairNo: r.no, plate: r.plate || '', client: { name: r.clientName, phone: r.phone || '' } };
+            var sale = { no: no, items: items, total: t, sub: { parts: s.parts - s.disc, mo: s.mo, ht: s.ht, tva: s.tva, rate: s.rate }, company: CO.sigle, acct: window.SU_ACCT ? window.SU_ACCT.co(CO.sigle, 'auto') : '', act: 'auto', pay: pay, received: p.paid, change: 0, site: site, by: a.S.email, byName: a.myName(), status: 'validee', day: today(), at: a.TS(), source: 'atelier', repairId: r.id, repairNo: r.no, plate: r.plate || '', client: { name: r.clientName, phone: r.phone || '' } };
+            if (s.disc) sale.discount = s.disc; /* la remise suit la facture (page des ventes, PDF, comptes) */
             if (p.cheque) sale.cheque = p.cheque;
             if (p.split && pay === 'credit') sale.split = p.split; /* plusieurs moyens, écrits sur la facture */
             if (pay === 'credit') { sale.due = t; sale.paid = 0; }
@@ -1218,6 +1222,25 @@
      et le client de la facture : les deux pages disent la même chose. */
   /* Modifier la main d'œuvre juste avant de facturer (demande du propriétaire, 06/12/2026) : le travail, la quantité et le prix de chaque ligne,
      en ajouter, en retirer. Le total, la TVA et la facture suivent. Après l'accord du client, un prix qui monte demande l'avenant (comme partout). */
+  /* La remise d'une réparation (gérant ou argent) : en francs ou en %, avant la TVA ; le devis pas encore accepté suit tout seul. */
+  function discEdit(r, done) {
+    var a = A(), s0 = sums(Object.assign({}, r, { discount: 0 })), base = s0.parts + s0.mo;
+    a.sheet('<h2>Remise · ' + a.esc(r.no || '') + '</h2><div class="small muted">Pièces et main d\'œuvre : <b>' + a.fmt(base) + ' F</b> (hors taxe).</div>' +
+      '<label class="field"><span>Remise (F)</span><input class="input" id="dsA" type="number" inputmode="numeric" min="0" value="' + (Math.round(+r.discount || 0) || '') + '" placeholder="0"></label>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap">' + [5, 10, 15, 20].map(function (p) { return '<button type="button" class="btn sm ghost" data-pc="' + p + '">' + p + ' %</button>'; }).join('') + '</div>' +
+      '<div class="card list" id="dsT" style="margin-top:8px"></div><button class="btn full" id="dsOk" style="margin-top:8px">Enregistrer la remise</button>', function (el, close) {
+      var A$ = el.querySelector('#dsA'), val = function () { return Math.max(0, Math.round(+A$.value || 0)); };
+      var show = function () { var s = sums(Object.assign({}, r, { discount: val() })); el.querySelector('#dsT').innerHTML = '<div class="item"><span class="grow muted">Remise</span><span>− ' + a.fmt(s.disc) + ' F</span></div>' + (s.rate ? '<div class="item"><span class="grow muted">TVA ' + s.rate + ' %</span><span>' + a.fmt(s.tva) + ' F</span></div>' : '') + '<div class="item"><b class="grow">Total de la facture</b><b>' + a.fmt(s.total) + ' F</b></div>'; };
+      A$.oninput = show; show();
+      el.querySelectorAll('[data-pc]').forEach(function (b) { b.onclick = function () { A$.value = Math.round(base * (+b.dataset.pc) / 100); show(); }; });
+      el.querySelector('#dsOk').onclick = function () {
+        var v = val(), btn = this; if (v > base) return a.toast('La remise est plus grande que le total'); btn.disabled = true;
+        a.db.collection('repairs').doc(r.id).update({ discount: v, discountBy: a.myName(), discountAt: Date.now() }).then(function () {
+          a.log('atelier', a.myName() + ' : ' + r.no + ' · remise ' + a.fmt(Math.round(+r.discount || 0)) + ' F → ' + a.fmt(v) + ' F'); close(); var r2 = Object.assign({}, r, { discount: v }); autoQuote(r2); if (done) done(r2);
+        }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+      };
+    });
+  }
   function moEdit(r, done) {
     var a = A(), esc = a.esc, L = laborOf(r).map(function (x) { return Object.assign({}, x); });
     a.sheet('<h2>Main d\'œuvre · ' + esc(r.no || '') + '</h2><div class="card list" id="mL"></div><div class="item"><button type="button" class="btn sm ghost" id="mAdd">Ajouter de la main d\'œuvre</button></div><div class="card list" id="mT" style="margin-top:8px"></div><button class="btn full" id="mOk">Enregistrer</button>', function (el, close) {
@@ -1277,7 +1300,7 @@
           vehicle: { plate: r.plate || '', brand: r.brand || '', model: [r.model, r.year ? '(' + r.year + ')' : ''].filter(Boolean).join(' '), km: r.km || 0, vin: r.vin || '', fuel: r.fuel || '' }, photos: pics, repairNo: r.no,
           sections: [{ title: 'Pièces et fournitures', rows: partsOf(r).map(function (x) { return [x.name, a.qty(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), sub(x)]; }) },
             { title: "Main d'œuvre", rows: laborOf(r).map(function (x) { return [x.name, a.qty(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), sub(x)]; }) }],
-          advice: r.advice || '', total: s.total, paid: paid, mode: MODES[r.payMode] || '', left: left, previous: prev });
+          advice: r.advice || '', disc: s.disc, total: s.total, paid: paid, mode: MODES[r.payMode] || '', left: left, previous: prev });
       });
     });
   }

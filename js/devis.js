@@ -91,7 +91,7 @@
   function editSheet(d, kind) {
     var rep = kind === 'rep' || !!(d && d.kind === 'rep'), RP = (d && d.repair) || {};
     var a = A(), esc = a.esc, lines = d ? JSON.parse(JSON.stringify(d.items || [])) : [], products = [];
-    var FE = window.SU_FACTEDIT, TR = !!(d && FE && FE.can()), needWhy = TR && (!isOpen(d) || !!d.legacy);
+    var FE = window.SU_FACTEDIT, TR = !!(d && FE && FE.can()), CD = !TR && !!(a.S.owner || a.S.manager), /* remise aussi sur un nouveau devis (12/12/2026) */ needWhy = TR && (!isOpen(d) || !!d.legacy);
     var dayOf = function (x) { var t = x.oldAt ? new Date(x.oldAt) : a.toDate(x.at); return t ? new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(t) : ''; };
     var disc = function () { var e = document.getElementById('vRm'); return e ? Math.max(0, Math.round(+e.value || 0)) : Math.round(+(d && d.discount) || 0); };
     a.sheet('<h2>' + (d ? 'Modifier ' + esc(d.no) : rep ? 'Devis réparation' : 'Nouveau devis') + '</h2>' +
@@ -110,6 +110,7 @@
       '<div class="card list" id="vL"></div><div class="card kpi" style="text-align:center"><div class="t">Total du devis</div><div class="v" id="vT">0 F</div><div class="small muted" id="vTx"></div></div>' +
       '<label class="field"><span>Valable (jours)</span><input class="input" id="vD" type="number" min="1" max="90" value="' + (d && d.validDays || 40) + '"></label>' +
       /* Gérant ou personne de confiance : un devis (ancien ou nouveau, quel que soit son état) se modifie entièrement, avec la date, la remise et un motif gardé. */
+      (CD ? '<label class="field"><span>Remise (F)</span><input class="input" id="vRm" type="number" inputmode="numeric" min="0" value="' + Math.round(+(d && d.discount) || 0) + '"></label>' : '') +
       (TR ? '<div class="grid2f"><label class="field"><span>Date du devis</span><input class="input" id="vDt" type="date" value="' + esc(dayOf(d)) + '"></label><label class="field"><span>Remise (F)</span><input class="input" id="vRm" type="number" inputmode="numeric" min="0" value="' + Math.round(+d.discount || 0) + '"></label></div>' +
         '<label class="field"><span>Pourquoi cette modification ?' + (needWhy ? ' *' : '') + '</span><input class="input" id="vWhy" maxlength="200" placeholder="ex. erreur de prix, mauvais client…"></label>' : '') +
       '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost sm" id="vSee" title="Voir le devis en PDF (A4), sans rien enregistrer">Voir en PDF</button></div>' +
@@ -118,7 +119,7 @@
         var $ = function (id) { return el.querySelector('#' + id); }, co = (d && d.company) || 'SA';
         var dc = d && d.client || {}, PK = window.SU_PICK.mount($('vPick'), { vehicle: rep ? 'required' : 'optional', phone: true, init: dc.name || dc.phone ? { name: dc.name, phone: dc.phone, plate: String(d.vehicle || '').split(' · ').pop() } : null, onChange: function (g) { if (g.picked) $('vRest').hidden = false; } });
         /* TVA sur le devis (demande du propriétaire, 09/12/2026) : le total montre toujours le HT, la TVA et le TTC de la société choisie. */
-        var showT = function () { var X = window.SU_DOCS.coTax(co, totalOf(lines) - disc()); $('vT').textContent = a.fmt(X.ttc) + ' F'; $('vTx').innerHTML = X.rate ? 'Total HT ' + a.fmt(X.ht) + ' F · TVA ' + X.rate + ' % ' + a.fmt(X.tva) + ' F · <b>TTC ' + a.fmt(X.ttc) + ' F</b>' : 'Sans TVA (Saloum Automobile)'; };
+        var showT = function () { var X = window.SU_DOCS.coTax(co, totalOf(lines) - disc()); $('vT').textContent = a.fmt(X.ttc) + ' F'; $('vTx').innerHTML = (disc() ? 'Articles ' + a.fmt(totalOf(lines)) + ' F · remise − ' + a.fmt(disc()) + ' F · ' : '') + (X.rate ? 'Total HT ' + a.fmt(X.ht) + ' F · TVA ' + X.rate + ' % ' + a.fmt(X.tva) + ' F · <b>TTC ' + a.fmt(X.ttc) + ' F</b>' : 'Sans TVA (Saloum Automobile)'); };
         $('vCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; co = b.dataset.co; this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); showT(); };
         var drawL = function () {
           $('vL').innerHTML = lines.length ? lines.map(function (l, i) {
@@ -147,15 +148,17 @@
         $('vR').onclick = function (e) {
           var b = e.target.closest('[data-add]'); if (!b) return; var p = products.filter(function (x) { return x.id === b.dataset.add; })[0]; if (!p) return;
           if (a.used) a.used('pieces', p.id);
-          lines.push({ pid: p.id, name: p.name, ref: p.ref || '', unit: p.unit || 'piece', qty: 1, price: p.promo || p.price || 0, cat: p.cat || 'bmw', kind: p.unit === 'service' ? 'mo' : 'piece', warranty: p.warranty || '' });
+          var nl = { pid: p.id, name: p.name, ref: p.ref || '', unit: p.unit || 'piece', qty: 1, price: p.promo || p.price || 0, cat: p.cat || 'bmw', kind: p.unit === 'service' ? 'mo' : 'piece', warranty: p.warranty || '' }; lines.push(nl);
           $('vQ').value = ''; $('vR').hidden = true; drawL();
+          /* Client garagiste : sa remise habituelle sur la pièce, comme à la caisse (12/12/2026). */
+          var C0 = window.SU_CLIENTS, g0 = PK.get() || {}, k0 = g0.client ? (g0.client.key || g0.client.phone) : ''; if (C0 && C0.remPrice && k0) C0.remPrice(k0, p, nl.price).then(function (x) { if (x.price < nl.price && lines.indexOf(nl) >= 0) { var b0 = nl.price; nl.price = x.price; drawL(); C0.remToast(x, nl.name, b0); } else if (x.ask) C0.remToast(x); });
         };
         $('vFree').onclick = function () { a.askText('Ligne libre', 'Ex. Main d\'œuvre : remplacement plaquettes').then(function (n) { if (!n) return; lines.push({ pid: '', name: n.slice(0, 120), ref: '', unit: 'service', qty: 1, price: 0, cat: 'bmw', kind: /diag/i.test(n) ? 'diag' : 'mo' }); drawL(); }); };
         /* Voir le devis en PDF A4 avant de l'enregistrer : rien n'est enregistré ; on ferme l'aperçu et le devis est resté tel qu'on l'a laissé. */
         $('vSee').onclick = function () {
           var L = lines.filter(function (l) { return l.qty > 0; }); if (!L.length) return a.toast('Ajoutez au moins une ligne');
           var g = PK.get(), cl = g.client || {}, ve = g.vehicle, X = window.SU_DOCS.coTax(co, totalOf(L) - disc());
-          var q = { company: co, sub: { ht: X.ht, tva: X.tva, rate: X.rate }, client: { name: cl.name || '', phone: cl.phone || '' }, vehicle: ve ? [ve.brand, ve.model, ve.plate].filter(Boolean).join(' · ') : '', items: L, total: X.ttc, validDays: Math.max(1, +$('vD').value || 15), no: (d && d.no) || 'APERÇU', at: null };
+          var q = { company: co, sub: { ht: X.ht, tva: X.tva, rate: X.rate }, client: { name: cl.name || '', phone: cl.phone || '' }, vehicle: ve ? [ve.brand, ve.model, ve.plate].filter(Boolean).join(' · ') : '', items: L, total: X.ttc, discount: disc(), validDays: Math.max(1, +$('vD').value || 15), no: (d && d.no) || 'APERÇU', at: null };
           if (rep) { q.kind = 'rep'; q.repair = { complaint: $('vPan').value.trim(), work: $('vW').value.trim(), delay: $('vDl').value || '', diagDue: $('vDx').checked }; q.veh = ve ? { plate: ve.plate || '', brand: ve.brand || '', model: ve.model || '', vin: ve.vin || '', fuel: ve.fuel || '' } : null; }
           window.SU_FIND.viewPdf(function () { return window.SU_DOCS.quote(q); }, 'Apercu-devis.pdf', '', '');
         };
@@ -173,7 +176,7 @@
           var px0 = (d && d.items) || []; if (window.SU_STOCK.pxGate && window.SU_STOCK.pxGate(b, lines.filter(function (l) { return !px0.some(function (o) { return o.pid === l.pid && Math.round(+o.price) === Math.round(+l.price); }); }))) return;
           var X = window.SU_DOCS.coTax(co, totalOf(lines) - disc());
           var data = { company: co, sub: { ht: X.ht, tva: X.tva, rate: X.rate }, client: { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25) }, vehicle: ve ? [ve.brand, ve.model, ve.plate].filter(Boolean).join(' · ').slice(0, 80) : '', items: lines, total: X.ttc, validDays: Math.max(1, +$('vD').value || 15), updatedAt: Date.now(), updatedBy: a.S.email };
-          if (d && (TR || d.discount)) data.discount = disc();
+          if (TR || CD || (d && d.discount)) data.discount = disc();
           if (TR) {
             var nd = $('vDt').value; if (nd && nd !== dayOf(d)) { if (d.oldAt || d.legacy) data.oldAt = new Date(nd + 'T12:00:00Z').getTime(); else data.at = firebase.firestore.Timestamp.fromDate(new Date(nd + 'T12:00:00Z')); }
             data.editedAt = Date.now(); data.editedBy = a.S.email;
@@ -245,7 +248,7 @@
       on('dNo', function () { a.ask('Marquer ce devis comme refusé ?', 'Oui, refusé', true).then(function (ok) { if (!ok) return; a.db.collection('quotes').doc(d.id).update({ status: 'refuse', updatedAt: Date.now(), updatedBy: a.S.email }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); }); });
       on('dSell', function () {
         var pieces = d.items; /* pièces et lignes libres (main d'œuvre, diagnostic) : tout le devis passe à la caisse */
-        try { sessionStorage.setItem('su_cart', JSON.stringify(pieces.map(function (i) { return { pid: i.pid || '', name: i.name, ref: i.ref || '', unit: i.pid ? (i.unit || 'piece') : 'service', qty: i.qty, price: i.price, cat: i.cat || 'bmw', kind: i.pid ? '' : (i.kind || 'mo'), warranty: i.warranty || '' }; }))); sessionStorage.setItem('su_cartClient', JSON.stringify(d.client || {})); sessionStorage.setItem('su_cartQuote', d.id); sessionStorage.setItem('su_cartCo', d.company || 'SA'); } catch (e) {}
+        try { sessionStorage.setItem('su_cart', JSON.stringify(pieces.map(function (i) { return { pid: i.pid || '', name: i.name, ref: i.ref || '', unit: i.pid ? (i.unit || 'piece') : 'service', qty: i.qty, price: i.price, cat: i.cat || 'bmw', kind: i.pid ? '' : (i.kind || 'mo'), warranty: i.warranty || '' }; }))); sessionStorage.setItem('su_cartClient', JSON.stringify(d.client || {})); sessionStorage.setItem('su_cartQuote', d.id); sessionStorage.setItem('su_cartCo', d.company || 'SA'); sessionStorage.setItem('su_cartDisc', String(Math.max(0, Math.round(+d.discount || 0)))); /* la remise du devis passe à la facture (12/12/2026) */ } catch (e) {}
         location.hash = '#/caisse';
       });
     }, function () { var el = document.getElementById('dv'); if (el) el.innerHTML = '<div class="card"><div class="empty">Lecture refusée.</div></div>'; }));

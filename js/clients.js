@@ -220,15 +220,41 @@
   function catTxt(k) { return (CATS.filter(function (x) { return x[0] === k; })[0] || [0, ''])[1]; }
   function catChip(c, k) { var g = !(c && c.cat); return '<span class="cl-i cl-cat"' + (g ? ' title="Catégorie devinée d\'après le nom : à confirmer dans « Modifier »" style="opacity:.7"' : '') + '>' + IC.tag + '<span>' + esc0(catTxt(k)) + (g ? ' ?' : '') + '</span></span>'; }
   /* Fiche d'un client lue sans ouvrir la page Clients (factures PDF, caisse) : la liste déjà chargée par live('clients'). */
+  /* La fiche d'un client, toujours à jour (demande du propriétaire, 12/12/2026 : « les remises ne viennent pas des fois ») :
+     la liste vient de live('clients'), relue dès qu'elle change (avant, une remise mise sur la fiche n'était vue qu'au prochain démarrage),
+     et une fiche « <numéro>-e » / « <numéro>-p » (même numéro qu'une entreprise) est bien trouvée. */
+  function clMap() {
+    var a = A(), q = a.liveSnap && a.liveSnap('clients');
+    if (q && q !== LC.qD) { var m = {}; q.forEach(function (d) { m[d.id] = d.data(); }); LC.cl = m; LC.qD = q; }
+    if (!q && !LC.on) { LC.on = 1; try { a.live('clients').onSnapshot(function () {}); } catch (e) {} }
+    return LC.cl || null;
+  }
   function clDoc(k) {
-    var a = A(), m = LC.cl; k = keyOf(k);
-    if (!m) { var q = a.liveSnap && a.liveSnap('clients'); if (q) { m = {}; q.forEach(function (d) { m[d.id] = d.data(); }); LC.cl = m; } else { try { a.live('clients').onSnapshot(function (q2) { if (!LC.cl) { var x = {}; q2.forEach(function (d) { x[d.id] = d.data(); }); LC.cl = x; } }); } catch (e) {} return null; } }
-    return k ? m[mainOf(m, k)] || m[k] || null : null;
+    var m = clMap(), raw = String(k || ''); if (!m || !raw) return null;
+    if (/^\d{11,15}-[ep]$/.test(raw) && m[raw]) return m[mainOf(m, raw)] || m[raw];
+    k = keyOf(raw); return k ? m[mainOf(m, k)] || m[k] || null : null;
+  }
+  /* Attendre que la liste des clients soit là (au plus 8 s) : la remise d'un garagiste n'est plus oubliée juste après l'ouverture du logiciel. */
+  function ready() {
+    if (clMap()) return Promise.resolve(true);
+    return new Promise(function (ok) { var n = 0, t = setInterval(function () { if (clMap() || ++n > 40) { clearInterval(t); ok(!!LC.cl); } }, 200); });
   }
   /* Lignes à écrire sous le client sur les factures et devis : société, NINEA et RCCM d'une entreprise (mentions demandées au Sénégal). */
   function proLines(cli) { var c = clDoc(cli && (cli.key || cli.phone)); if (!c || catOf(c) !== 'entreprise') return []; return [c.company && c.company !== c.name ? c.company : '', c.ninea ? 'NINEA : ' + c.ninea : '', c.rccm ? 'RCCM : ' + c.rccm : '', c.contact ? 'Contact : ' + c.contact : ''].filter(Boolean); }
   /* Remise habituelle d'un garagiste (en %), proposée toute seule à la caisse. */
   function remiseOf(k) { var c = clDoc(k); return c && catOf(c) === 'garagiste' ? Math.max(0, Math.min(50, +c.remise || 0)) : 0; }
+  /* Prix d'une pièce pour ce client (garagiste : sa remise habituelle), partout où l'on ajoute une pièce (caisse, devis, facture, atelier).
+     Jamais sous le prix minimum ; ceux qui ne voient pas les prix minimum gardent le prix normal (ask : à voir avec Mandiaye). */
+  function remPrice(k, p, price) {
+    return ready().then(function () {
+      var r = k ? remiseOf(k) : 0, St = window.SU_STOCK; price = Math.round(+price || 0);
+      if (!(r > 0) || !p || p.own || p.unit === 'service' || !(price > 0)) return { price: price, r: 0 };
+      if (!St || !St.canCost || !St.canCost() || !St.minOf) return { price: price, r: r, ask: true };
+      var want = Math.round(price * (1 - r / 100));
+      return St.minOf(p.id || p.pid).then(function (m) { var np = m.min > 0 && want < m.min ? m.min : want; return np < price ? { price: np, r: r, min: np > want } : { price: price, r: 0 }; }).catch(function () { return { price: price, r: 0 }; });
+    });
+  }
+  function remToast(x, name, before) { var a = A(); if (x.ask) a.toast('Client garagiste : remise habituelle ' + x.r + ' %, à voir avec Mandiaye'); else if (x.r) a.toast('Remise garagiste ' + x.r + ' % : ' + a.fmt(x.price) + ' F au lieu de ' + a.fmt(before) + ' F' + (x.min ? ' (prix minimum)' : '')); }
   function esc0(t) { return String(t).replace(/[&<>"]/g, function (m) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]; }); }
   function personOf(c) { return (c && (c.person || parseName(c.name).person)) || (c && c.name) || ''; }
   /* La voiture écrite dans le nom d'une fiche. Quand le nom a été corrigé avec « Modifier », le nom de l'ancien logiciel
@@ -550,7 +576,7 @@
             lines = od.map(function (i) { return [i.n, String(i.q || '').replace(/\s+Par défaut$/i, '') + ' × ' + a.fmt(i.p), i.t]; });
             var diff = Math.round((s.oldTotal || s.total) - od.reduce(function (t, i) { return t + (i.t || 0); }, 0));
             if (diff) lines.push([diff < 0 ? 'Remise sur la facture' : 'Frais sur la facture', '', diff]);
-          } else lines = (s.items || []).map(function (i) { return [i.name + (i.ref ? ' · ' + i.ref : ''), a.qty(i.qty) + ' × ' + a.fmt(i.price), Math.round(i.qty * i.price)]; });
+          } else { lines = (s.items || []).map(function (i) { return [i.name + (i.ref ? ' · ' + i.ref : ''), a.qty(i.qty) + ' × ' + a.fmt(i.price), Math.round(i.qty * i.price)]; }); if (+s.discount > 0) lines.push(['Remise sur la facture', '', -Math.round(+s.discount)]); }
           return { no: s.no, date: dateOf(s), days: Math.floor((Date.now() - dateOf(s)) / 86400000), legacy: !!s.legacy && !od,
             lines: lines, company: s.company || 'SA',
             total: s.legacy ? (s.oldTotal || s.total) : s.total, paidBefore: s.legacy ? (s.oldPaid || 0) : 0,
@@ -897,5 +923,5 @@
         var dl = el.querySelector('#exDel'); if (dl) dl.onclick = function () { dl.disabled = true; save({ relanceUntil: 0, relanceEvery: 0, relanceNote: '' }, 'exception de relance enlevée'); };
       });
   }
-  window.SU_CLIENTS = { catOf: catOf, catTxt: catTxt, proLines: proLines, remiseOf: remiseOf, vehOff: vehOff, offTxt: offTxt, relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
+  window.SU_CLIENTS = { ready: ready, remPrice: remPrice, remToast: remToast, catOf: catOf, catTxt: catTxt, proLines: proLines, remiseOf: remiseOf, vehOff: vehOff, offTxt: offTxt, relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
 })();

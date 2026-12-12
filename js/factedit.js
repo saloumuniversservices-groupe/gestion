@@ -40,6 +40,8 @@
         '<div class="label">Date et société</div><div class="grid2f"><label class="field"><span>Date de la facture</span><input class="input" id="eD" type="date" value="' + esc(/^\d{4}-\d{2}-\d{2}$/.test(s.day || '') && s.day !== '0000-00-00' ? s.day : '') + '"></label>' +
         '<label class="field"><span>Société</span><select class="input" id="eCo"><option value="SA"' + (s.company !== 'SUNUS' ? ' selected' : '') + '>Saloum Auto (SA)</option><option value="SUNUS"' + (s.company === 'SUNUS' ? ' selected' : '') + '>Saloum Univers Services Groupe (SUNUS)</option></select></label></div>' +
         '<div class="label">Articles</div><div class="card list" id="eL"></div><label class="search" style="margin-top:6px">' + a.I.search + '<input id="eQ" type="search" autocomplete="off" placeholder="Ajouter une pièce ou un service"></label><div class="card list" id="eR" hidden></div>' +
+        /* Remise sur la facture (demande du propriétaire, 12/12/2026) : gardée quand on modifie, et modifiable. */
+        '<label class="field" style="margin-top:8px"><span>Remise sur la facture (F)</span><input class="input" id="eRm" type="number" inputmode="numeric" min="0" value="' + (Math.round(+s.discount || 0) || '') + '" placeholder="0"></label>' +
         '<div class="card list" id="eT" style="margin-top:8px"></div><div class="card" id="eUp" style="margin-top:8px;border:2px solid #d9635f" hidden></div>' +
         '<div class="label">Paiement</div><div class="grid2f"><label class="field"><span>Mode</span><select class="input" id="eP">' + Object.keys(PAYN).map(function (k) { return '<option value="' + k + '"' + (s.pay === k ? ' selected' : '') + '>' + PAYN[k] + '</option>'; }).join('') + (PAYN[s.pay] ? '' : '<option value="' + esc(s.pay || '') + '" selected>' + esc(s.pay || '') + '</option>') + '</select></label>' +
         '<label class="field" id="ePdW"><span>Payé le jour de la vente (F)</span><input class="input" id="ePd" type="number" inputmode="numeric" min="0" value="' + Math.round(+s.paid || 0) + '"></label></div>' +
@@ -50,10 +52,11 @@
         '<button class="btn full" id="eOk">Enregistrer les modifications</button>', function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); }, busy = false;
           var total = function () { return Math.round(items.reduce(function (t, i) { return t + num(i.qty) * num(i.price); }, 0)); };
-          var co = function () { var c = $('eCo').value, act = window.SU_ACT_OF ? window.SU_ACT_OF(items) : '', C = (window.SU_COS ? window.SU_COS() : {})[c] || {}; var rate = act === 'agro' ? 0 : (c === 'SUNUS' ? (C.tva != null ? +C.tva : 18) : 0), ht = total(), tva = Math.round(ht * rate / 100); return { co: c, rate: rate, ht: ht, tva: tva, ttc: ht + tva, act: act }; };
+          var discv = function () { return Math.min(total(), Math.max(0, Math.round(num($('eRm').value)))); };
+          var co = function () { var c = $('eCo').value, act = window.SU_ACT_OF ? window.SU_ACT_OF(items) : '', C = (window.SU_COS ? window.SU_COS() : {})[c] || {}; var rate = act === 'agro' ? 0 : (c === 'SUNUS' ? (C.tva != null ? +C.tva : 18) : 0), ht = total() - discv(), tva = Math.round(ht * rate / 100); return { co: c, rate: rate, ht: ht, tva: tva, ttc: ht + tva, act: act }; };
           var isMo = function (i) { return i.kind === 'mo' || i.kind === 'diag' || i.unit === 'service'; };
           var part = function (mo) { return Math.round(items.filter(function (i) { return isMo(i) === mo; }).reduce(function (t, i) { return t + num(i.qty) * num(i.price); }, 0)); };
-          var drawT = function () { var K = co(), lm = $('eL').querySelector('.card-h .small'); if (lm) lm.textContent = a.fmt(part(true)) + ' F'; $('eT').innerHTML = (part(true) ? '<div class="item"><span class="grow muted">Pièces</span><span>' + a.fmt(part(false)) + ' F</span></div><div class="item"><span class="grow muted">Main d\'œuvre</span><span>' + a.fmt(part(true)) + ' F</span></div>' : '') + (K.rate ? '<div class="item"><span class="grow muted">Hors taxe</span><span>' + a.fmt(K.ht) + ' F</span></div><div class="item"><span class="grow muted">TVA ' + K.rate + ' %</span><span>' + a.fmt(K.tva) + ' F</span></div>' : '') + '<div class="item"><b class="grow">Nouveau total</b><b style="font-size:18px">' + a.fmt(K.ttc) + ' F</b></div>' + (K.ttc !== Math.round(+s.total || 0) ? '<div class="item"><span class="grow small muted">Avant</span><span class="small muted">' + a.fmt(Math.round(+s.total || 0)) + ' F</span></div>' : ''); if (drawUp) drawUp(); };
+          var drawT = function () { var K = co(), lm = $('eL').querySelector('.card-h .small'); if (lm) lm.textContent = a.fmt(part(true)) + ' F'; $('eT').innerHTML = (part(true) ? '<div class="item"><span class="grow muted">Pièces</span><span>' + a.fmt(part(false)) + ' F</span></div><div class="item"><span class="grow muted">Main d\'œuvre</span><span>' + a.fmt(part(true)) + ' F</span></div>' : '') + (discv() ? '<div class="item"><span class="grow muted">Remise</span><span>− ' + a.fmt(discv()) + ' F</span></div>' : '') + (K.rate ? '<div class="item"><span class="grow muted">Hors taxe</span><span>' + a.fmt(K.ht) + ' F</span></div><div class="item"><span class="grow muted">TVA ' + K.rate + ' %</span><span>' + a.fmt(K.tva) + ' F</span></div>' : '') + '<div class="item"><b class="grow">Nouveau total</b><b style="font-size:18px">' + a.fmt(K.ttc) + ' F</b></div>' + (K.ttc !== Math.round(+s.total || 0) ? '<div class="item"><span class="grow small muted">Avant</span><span class="small muted">' + a.fmt(Math.round(+s.total || 0)) + ' F</span></div>' : ''); if (drawUp) drawUp(); };
           /* Facture déjà payée dont le total monte (le client revient ajouter des produits) : le logiciel ne décide jamais tout seul que le supplément
              est payé (signalé par le gérant, 05/12/2026). On le demande, et sans réponse rien ne s'enregistre. */
           var T0 = Math.round(+s.total || 0), upPaid = '';
@@ -79,10 +82,12 @@
             $('eL').querySelectorAll('[data-wa]').forEach(function (x) { x.onclick = function () { var it = items[+x.dataset.wa]; a.warSheet(it.warranty || '', function (v) { it.warranty = v; drawL(); }); }; });
             drawT();
           };
-          drawL(); $('eCo').onchange = drawT;
+          drawL(); $('eCo').onchange = drawT; $('eRm').oninput = drawT;
+          /* Client garagiste : sa remise habituelle sur chaque pièce ajoutée (12/12/2026), comme à la caisse. */
+          var remAdd = function (it, p) { var C0 = window.SU_CLIENTS, k0 = s.clientKey || $('eCp').value; if (!C0 || !C0.remPrice || !k0) return; C0.remPrice(k0, p, it.price).then(function (x) { if (x.price < it.price && items.indexOf(it) >= 0) { var b0 = it.price; it.price = x.price; drawL(); C0.remToast(x, it.name, b0); } else if (x.ask) C0.remToast(x); }); };
           var payV = function () { $('ePdW').hidden = $('eP').value !== 'credit'; drawUp(); }; payV(); $('eP').onchange = payV;
           /* Ajouter une pièce du stock, ou une ligne libre (service). */
-          if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn($('eQ'), function (np) { items.push({ pid: np.id, name: np.name || '', ref: np.ref || '', qty: 1, price: Math.round(+(np.promo || np.price) || 0), cat: np.cat || '', unit: np.unit || '', kind: 'piece', warranty: np.warranty || '' }); $('eQ').value = ''; $('eR').hidden = true; drawL(); });
+          if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn($('eQ'), function (np) { var it = { pid: np.id, name: np.name || '', ref: np.ref || '', qty: 1, price: Math.round(+(np.promo || np.price) || 0), cat: np.cat || '', unit: np.unit || '', kind: 'piece', warranty: np.warranty || '' }; items.push(it); $('eQ').value = ''; $('eR').hidden = true; drawL(); remAdd(it, np); });
           $('eQ').oninput = function () {
             var q = this.value.trim().toLowerCase(), box = $('eR'); if (q.length < 2) { box.hidden = true; return; }
             products().then(function (P) {
@@ -90,7 +95,7 @@
               box.hidden = false;
               box.innerHTML = hit.map(function (p, i) { return window.SU_STOCK.pickRow(p, 'data-h="' + i + '"'); }).join('') +
                 '<button type="button" class="pl-row" data-free="1"><span class="pl-m">➕ « ' + esc($('eQ').value.trim()) + ' »<div class="small muted">Ligne libre (service, main d\'œuvre…) : sans stock</div></span><span class="pl-cart"><span>+ Ajouter</span></span></button>';
-              box.querySelectorAll('[data-h]').forEach(function (b) { b.onclick = function () { var p = hit[+b.dataset.h]; items.push({ pid: p.id, name: p.name || '', ref: p.ref || '', qty: 1, price: Math.round(+(p.promo || p.price) || 0), cat: p.cat || '', unit: p.unit || '', kind: 'piece', warranty: p.warranty || '' }); $('eQ').value = ''; box.hidden = true; drawL(); }; });
+              box.querySelectorAll('[data-h]').forEach(function (b) { b.onclick = function () { var p = hit[+b.dataset.h], it = { pid: p.id, name: p.name || '', ref: p.ref || '', qty: 1, price: Math.round(+(p.promo || p.price) || 0), cat: p.cat || '', unit: p.unit || '', kind: 'piece', warranty: p.warranty || '' }; items.push(it); $('eQ').value = ''; box.hidden = true; drawL(); remAdd(it, p); }; });
               box.querySelector('[data-free]').onclick = function () { items.push({ pid: '', name: $('eQ').value.trim().slice(0, 120), qty: 1, price: 0, cat: '', kind: 'mo' }); $('eQ').value = ''; box.hidden = true; drawL(); };
             });
           };
@@ -113,6 +118,7 @@
             /* Le détail hors taxe / TVA (et pièces / main d'œuvre pour l'atelier) est recalculé, jamais perdu. */
             if (s.sub || K.rate) { up.sub = Object.assign({}, s.sub || {}, { ht: K.ht, tva: K.tva, rate: K.rate });
               if ((s.sub && ('parts' in s.sub || 'mo' in s.sub)) || part(true)) { var mo = Math.round(up.items.filter(function (i) { return i.kind === 'mo' || i.kind === 'diag' || i.unit === 'service'; }).reduce(function (t, i) { return t + i.qty * i.price; }, 0)); up.sub.mo = mo; up.sub.parts = K.ht - mo; } }
+            if (discv() > 0) up.discount = discv(); else if (s.discount) up.discount = firebase.firestore.FieldValue.delete();
             up.clientKey = ck.length >= 11 ? ck : firebase.firestore.FieldValue.delete();
             var vp = $('eVp').value.trim().toUpperCase(); if (vp || s.vehicle) up.vehicle = vp ? Object.assign({}, veh, { plate: vp, model: $('eVm').value.trim() || veh.model || '' }) : firebase.firestore.FieldValue.delete();
             if (rest) { conv = T0; up.paid = 0; up.due = K.ttc; up.received = firebase.firestore.FieldValue.delete(); up.change = firebase.firestore.FieldValue.delete(); }

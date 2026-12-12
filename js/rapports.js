@@ -45,6 +45,8 @@
           var key = i.pid || ('libre:' + (i.kind || 'mo')), x = byP[key] = byP[key] || { name: i.pid ? i.name : (i.kind === 'diag' ? 'Diagnostic' : "Main d'œuvre"), ref: i.ref || '', qty: 0, ca: 0, cost: 0, svc: svc };
           x.qty += i.qty; x.ca += v; x.cost += cc; c.ca += v; c.cost += cc; ca += v; co += cc;
         });
+        /* Remise sur la facture : retirée des ventes (une ligne « Remise »), pour que le total soit celui des factures. */
+        var dv = Math.round(+s.discount || 0); if (dv > 0) { var xr = byP['remise'] = byP['remise'] || { name: 'Remises sur les factures', ref: '', qty: 0, ca: 0, cost: 0, svc: true }; xr.qty += 1; xr.ca -= dv; c.ca -= dv; ca -= dv; }
       });
       var marg = ca ? Math.round((ca - co) / ca * 100) : 0, nNo = Object.keys(noCost).length;
       document.getElementById('rK').innerHTML = '<div class="card kpi"><div class="t">Ventes</div><div class="v">' + a.fmt(ca) + ' F</div><div class="small muted">' + sales.length + ' vente(s)</div></div>' +
@@ -91,7 +93,7 @@
       var byP = {}, byC = {}, ca = 0;
       sales.forEach(function (s) {
         var ck = s.clientKey || (s.client && s.client.name ? 'n:' + s.client.name : 'comptoir'), c = byC[ck] = byC[ck] || { name: (s.client && s.client.name) || 'Clients au comptoir', key: s.clientKey || '', n: 0, ca: 0 }; c.n++;
-        (s.items || []).forEach(function (i) { var v = Math.round(i.qty * i.price), k = i.pid || 'libre', x = byP[k] = byP[k] || { name: i.name || 'Article', ref: i.ref || '', qty: 0, ca: 0 }; x.qty += i.qty; x.ca += v; c.ca += v; ca += v; });
+        (s.items || []).forEach(function (i) { var v = Math.round(i.qty * i.price), k = i.pid || 'libre', x = byP[k] = byP[k] || { name: i.name || 'Article', ref: i.ref || '', qty: 0, ca: 0 }; x.qty += i.qty; x.ca += v; c.ca += v; ca += v; }); var dv = Math.round(+s.discount || 0); if (dv > 0) { var xr = byP.remise = byP.remise || { name: 'Remises sur les factures', ref: '', qty: 0, ca: 0 }; xr.qty += 1; xr.ca -= dv; c.ca -= dv; ca -= dv; }
       });
       var F0 = function (v) { return a.fmt(Math.round(v || 0)) + ' F'; };
       document.getElementById('rK').innerHTML = '<div class="card kpi"><div class="t">Ventes</div><div class="v">' + a.fmt(ca) + ' F</div><div class="small muted">' + sales.length + ' vente(s)</div></div>' +

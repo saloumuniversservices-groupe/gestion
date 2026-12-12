@@ -6,6 +6,9 @@
   window.SU_VIEWS = window.SU_VIEWS || {};
   var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', credit: 'À crédit', cheque: 'Chèque', echange: 'Échange' };
   var cart = [], st = { q: '', shop: 'tout' }, products = [], fromQuote = null;
+  /* Remise sur toute la vente, en francs (demande du propriétaire, 12/12/2026 : « les remises ne viennent pas des fois, dans tous les endroits ») :
+     écrite sur la vente (discount), montrée sur le panier, la facture PDF et le ticket ; celle d'un devis passe à la caisse avec lui. */
+  var disc = 0;
   var ALL = 'Tous les lieux';
   /* Petit chariot de la touche « Ajouter au panier » des lignes de Nouvelle vente (demande du propriétaire, 08/12/2026 : discrète, minuscule, décorée). */
   var CARTI = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5h3l2.6 11.2h10.6l2.2-8H7"/><path d="M13 8.5v4M11 10.5h4"/></svg>';
@@ -25,18 +28,18 @@
   function slotSave() {
     if (!SLOTS || !mainPK || slotMute) return; var g = {}; try { g = mainPK.get() || {}; } catch (e) {}
     var c = g.picked && g.client ? { name: g.client.name || '', phone: g.client.phone || '', plate: (g.vehicle && g.vehicle.plate) || '' } : null;
-    var x = { cart: cart.slice(), client: c, co: coChosen ? (agroOn ? 'AGRO' : payCo) : '', site: curSite || '', quote: fromQuote && fromQuote.id ? fromQuote.id : '' };
+    var x = { cart: cart.slice(), client: c, co: coChosen ? (agroOn ? 'AGRO' : payCo) : '', site: curSite || '', quote: fromQuote && fromQuote.id ? fromQuote.id : '', disc: disc || 0 };
     var old = SLOTS[CUR] || {}; x.since = slotFull(x) ? (old.since || Date.now()) : 0;
     SLOTS[CUR] = x; slotsKeep(); drawSlots();
   }
   function slotApply(i) {
     var x = SLOTS[i] || {}; cart = (x.cart || []).slice(); coChosen = !!x.co; agroOn = x.co === 'AGRO'; payCo = x.co === 'AGRO' ? 'SUNUS' : (x.co || 'SA'); curSite = x.site || '';
-    fromQuote = x.quote ? { id: x.quote, client: x.client || {} } : null; slotInit = x.client || null;
+    fromQuote = x.quote ? { id: x.quote, client: x.client || {} } : null; slotInit = x.client || null; disc = Math.max(0, Math.round(+x.disc || 0));
   }
   function drawSlots() {
     var el = document.getElementById('cSlots'); if (!el || !SLOTS) return; var a = A(), esc = a.esc, now = Date.now();
     el.innerHTML = SLOTS.map(function (x, i) {
-      var full = slotFull(x), t = (x.cart || []).reduce(function (s2, it) { return s2 + Math.round(it.qty * it.price); }, 0), long = full && i !== CUR && x.since && now - x.since > 15 * 60000;
+      var full = slotFull(x), t = Math.max(0, (x.cart || []).reduce(function (s2, it) { return s2 + Math.round(it.qty * it.price); }, 0) - (+x.disc || 0)), long = full && i !== CUR && x.since && now - x.since > 15 * 60000;
       return '<button type="button" class="pos-slot' + (i === CUR ? ' on' : '') + (full ? ' full' : '') + '" data-slot="' + i + '" data-noic title="' + (full ? 'Vente en attente' : 'Vente libre') + '">' + (long ? '<i class="pos-dot" title="Attend depuis plus de 15 minutes"></i>' : '') +
         '<b>' + (full && x.client && x.client.name ? esc(String(x.client.name).slice(0, 18)) : 'Vente ' + (i + 1)) + '</b><small>' + (full ? (t ? a.fmt(t) + ' F' : 'client choisi') : 'libre') + '</small></button>';
     }).join('');
@@ -48,6 +51,23 @@
   function site() { var s = curSite || (A().S.staff && A().S.staff.site); var list = S().SITES; return s && s !== ALL && list.indexOf(s) >= 0 ? s : (list[0] || 'Principal'); }
   function priceOf(p) { return p.promo > 0 && p.promo < p.price ? p.promo : (p.price || 0); }
   function total() { return cart.reduce(function (t, it) { return t + Math.round(it.qty * it.price); }, 0); }
+  /* La remise ne dépasse jamais le total des articles ; net() = ce que le client paie avant la TVA. */
+  function discNow() { return Math.min(total(), Math.max(0, Math.round(+disc || 0))); }
+  function net() { return total() - discNow(); }
+  function canDisc() { var a = A(); return !!(a.S.owner || a.S.manager); }
+  function discSheet() {
+    var a = A(), t = total();
+    a.sheet('<h2>Remise sur la vente</h2><div class="small muted">Total des articles : <b>' + a.fmt(t) + ' F</b>. La remise est écrite sur la facture et sur le ticket.</div>' +
+      '<label class="field"><span>Remise (F)</span><input class="input" id="rdA" type="number" inputmode="numeric" min="0" value="' + (discNow() || '') + '" placeholder="0"></label>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap">' + [5, 10, 15, 20].map(function (p) { return '<button type="button" class="btn sm ghost" data-pc="' + p + '">' + p + ' %</button>'; }).join('') + '</div>' +
+      '<div class="card list" id="rdT" style="margin-top:8px"></div><button class="btn full" id="rdOk" style="margin-top:8px">Valider la remise</button>' + (discNow() ? '<button class="btn ghost full" id="rdNo" style="margin-top:8px">Enlever la remise</button>' : ''), function (el, close) {
+      var A$ = el.querySelector('#rdA'), show = function () { var v = Math.min(t, Math.max(0, Math.round(+A$.value || 0))); el.querySelector('#rdT').innerHTML = '<div class="item"><span class="grow muted">Remise</span><span>− ' + a.fmt(v) + ' F</span></div><div class="item"><b class="grow">Total après remise</b><b>' + a.fmt(t - v) + ' F</b></div>'; };
+      A$.oninput = show; show();
+      el.querySelectorAll('[data-pc]').forEach(function (b) { b.onclick = function () { A$.value = Math.round(t * (+b.dataset.pc) / 100); show(); }; });
+      el.querySelector('#rdOk').onclick = function () { var v = Math.max(0, Math.round(+A$.value || 0)); if (v > t) return a.toast('La remise est plus grande que le total'); disc = v; close(); drawCart(); };
+      var no = el.querySelector('#rdNo'); if (no) no.onclick = function () { disc = 0; close(); drawCart(); };
+    });
+  }
   function count() { return cart.reduce(function (t, it) { return t + (it.unit === 'kg' ? 1 : it.qty); }, 0); }
   function canSell(p) { var a = A(); if (a.can(['vendeur'])) return true; return a.can(['agro']) && SU_IS_AGRO(p.cat); }
   function phoneWa(p) { var d = String(p || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
@@ -63,7 +83,7 @@
     var sg = null; try { sg = sessionStorage.getItem('su_slot_go'); sessionStorage.removeItem('su_slot_go'); } catch (e) {} if (sg != null && +sg >= 0 && +sg < NSLOT) { CUR = +sg; slotsKeep(); }
     slotApply(CUR);
     if (sessionStorage.getItem('su_cart') && slotFull(SLOTS[CUR])) { for (var fi = 0; fi < NSLOT; fi++) if (!slotFull(SLOTS[fi])) { CUR = fi; slotApply(CUR); break; } }
-    try { var pc = sessionStorage.getItem('su_cart'); if (pc) { cart = JSON.parse(pc); fromQuote = { id: sessionStorage.getItem('su_cartQuote') || '', client: JSON.parse(sessionStorage.getItem('su_cartClient') || '{}') }; if (sessionStorage.getItem('su_cartCo')) { payCo = sessionStorage.getItem('su_cartCo'); coChosen = true; } ['su_cart', 'su_cartQuote', 'su_cartClient', 'su_cartCo'].forEach(function (k) { sessionStorage.removeItem(k); }); } } catch (e) {}
+    try { var pc = sessionStorage.getItem('su_cart'); if (pc) { cart = JSON.parse(pc); disc = Math.max(0, Math.round(+sessionStorage.getItem('su_cartDisc') || 0)); fromQuote = { id: sessionStorage.getItem('su_cartQuote') || '', client: JSON.parse(sessionStorage.getItem('su_cartClient') || '{}') }; if (sessionStorage.getItem('su_cartCo')) { payCo = sessionStorage.getItem('su_cartCo'); coChosen = true; } ['su_cart', 'su_cartQuote', 'su_cartClient', 'su_cartCo', 'su_cartDisc'].forEach(function (k) { sessionStorage.removeItem(k); }); } } catch (e) {}
     /* Nouvelle vente : une fenêtre à droite, comme Nouveau devis (la moitié de l'écran sur ordinateur, tout l'écran sur téléphone).
        Derrière, la page des ventes du jour. Fermer la fenêtre ramène aux ventes du jour ; le panier reste gardé. */
     var FX = S().fixKit ? S().fixKit(function () { drawTiles(); }) : null;
@@ -182,11 +202,16 @@
   /* Remise habituelle d'un garagiste (fiche du client, demande du propriétaire, 09/12/2026) : posée toute seule sur chaque pièce ajoutée,
      jamais sous le prix minimum (prix en gros, sinon plus que le prix d'achat). Seulement pour ceux qui voient les prix minimum ; sinon un rappel. */
   function remApply(it, p) {
-    var C = window.SU_CLIENTS, St = S(), g = {}; try { g = mainPK ? mainPK.get() || {} : {}; } catch (e) {}
-    var r = C && C.remiseOf && g.client ? C.remiseOf(g.client.phone) : 0; if (!(r > 0) && it.rem && p) { it.rem = 0; it.price = priceOf(p); drawCart(); return; } /* autre client : le prix normal revient */ if (!(r > 0) || !p || p.own || p.unit === 'service' || it.rem) return;
-    if (!St.canCost || !St.canCost()) { A().toast('Client garagiste : remise habituelle ' + r + ' %, à voir avec Mandiaye'); return; }
-    var base = it.price, want = Math.round(base * (1 - r / 100)); it.rem = r;
-    St.minOf(it.pid).then(function (m) { var np = m.min > 0 && want < m.min ? m.min : want; if (np >= base) return; it.price = np; drawCart(); A().toast('Remise garagiste ' + r + ' % : ' + A().fmt(np) + ' F au lieu de ' + A().fmt(base) + ' F' + (np > want ? ' (prix minimum)' : '')); });
+    var C = window.SU_CLIENTS; if (!C || !C.remiseOf) return;
+    /* La liste des clients peut arriver juste après l'ouverture : on l'attend, puis on lit la fiche choisie (sa clé, même « …-p »), jamais un numéro tapé à moitié. */
+    (C.ready ? C.ready() : Promise.resolve()).then(function () {
+      if (cart.indexOf(it) < 0) return; var St = S(), g = {}; try { g = mainPK ? mainPK.get() || {} : {}; } catch (e) {}
+      var ck = g.client ? (g.client.key || g.client.phone || '') : '', r = ck ? C.remiseOf(ck) : 0;
+      if (!(r > 0) && it.rem && p) { it.rem = 0; it.price = priceOf(p); drawCart(); return; } /* autre client : le prix normal revient */ if (!(r > 0) || !p || p.own || p.unit === 'service' || it.rem) return;
+      if (!St.canCost || !St.canCost()) { A().toast('Client garagiste : remise habituelle ' + r + ' %, à voir avec Mandiaye'); return; }
+      var base = it.price, want = Math.round(base * (1 - r / 100)); it.rem = r;
+      St.minOf(it.pid).then(function (m) { var np = m.min > 0 && want < m.min ? m.min : want; if (np >= base) return; it.price = np; drawCart(); A().toast('Remise garagiste ' + r + ' % : ' + A().fmt(np) + ' F au lieu de ' + A().fmt(base) + ' F' + (np > want ? ' (prix minimum)' : '')); }).catch(function () { it.rem = 0; });
+    });
   }
   function add(id, n) {
     if (A().used) A().used('pieces', id);
@@ -254,8 +279,9 @@
           '<div class="qty"><button class="icon-btn" data-m="' + i + '" aria-label="Moins">−</button><button class="qv" data-e="' + i + '" aria-label="Changer la quantité">' + a.qty(it.qty) + '</button><button class="icon-btn" data-p="' + i + '" aria-label="Plus"' + (function () { var p = products.filter(function (x) { return x.id === it.pid; })[0], mx = p && !p.own ? S().qtyAt(p, site()) : null; return mx !== null && it.qty + 1 > mx ? ' disabled title="Tout le stock est dans le panier"' : ''; })() + '>+</button></div>' +
           '<b class="lt">' + a.fmt(Math.round(it.qty * it.price)) + '</b><button type="button" class="x-btn btn-retirer" data-x="' + i + '" aria-label="Retirer ' + esc(it.name) + ' du panier" title="Retirer du panier">Retirer</button></div>';
       }).join('') : '<div class="empty">Touchez un produit pour l\'ajouter.</div>') + '</div>' +
-      (cart.length ? '<div class="item" style="display:flex;align-items:center;gap:10px"><b class="grow" style="flex:1">Total</b><b style="font-size:20px">' + a.fmt(t) + ' F</b></div><div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:8px"><button class="btn full" id="cPay">Encaisser</button><div class="row" style="gap:8px;justify-content:center"><button class="btn ghost sm" id="cSee" title="Voir la vente en PDF (A4), sans rien enregistrer">Voir en PDF</button><button class="btn ghost sm" id="cClear">Vider le panier</button></div></div>' : '');
-    if (bar) bar.innerHTML = cart.length ? '<div class="grow"><div class="small muted">' + a.fmt(count()) + ' article' + (count() > 1 ? 's' : '') + '</div><b style="font-size:20px">' + a.fmt(t) + ' F</b></div><button class="btn ghost" id="cShow">Panier</button><button class="btn" id="cPay2">Encaisser</button>' : '';
+      (cart.length && (discNow() || canDisc()) ? '<div class="item" style="display:flex;align-items:center;gap:10px"><span class="grow" style="flex:1">' + (discNow() ? 'Remise <span class="small muted">(articles ' + a.fmt(t) + ' F)</span>' : '<span class="muted">Pas de remise</span>') + '</span>' + (discNow() ? '<b style="color:var(--rouge)">− ' + a.fmt(discNow()) + ' F</b>' : '') + (canDisc() ? '<button type="button" class="btn sm ghost" id="cDisc">' + (discNow() ? 'Changer' : 'Faire une remise') + '</button>' : '') + '</div>' : '') +
+      (cart.length ? '<div class="item" style="display:flex;align-items:center;gap:10px"><b class="grow" style="flex:1">Total</b><b style="font-size:20px">' + a.fmt(net()) + ' F</b></div><div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:8px"><button class="btn full" id="cPay">Encaisser</button><div class="row" style="gap:8px;justify-content:center"><button class="btn ghost sm" id="cSee" title="Voir la vente en PDF (A4), sans rien enregistrer">Voir en PDF</button><button class="btn ghost sm" id="cClear">Vider le panier</button></div></div>' : '');
+    if (bar) bar.innerHTML = cart.length ? '<div class="grow"><div class="small muted">' + a.fmt(count()) + ' article' + (count() > 1 ? 's' : '') + '</div><b style="font-size:20px">' + a.fmt(net()) + ' F</b></div><button class="btn ghost" id="cShow">Panier</button><button class="btn" id="cPay2">Encaisser</button>' : '';
     if (bar) bar.hidden = !cart.length;
     var on = function (sel, f) { el.querySelectorAll(sel).forEach(function (b) { b.onclick = f; }); };
     on('[data-m]', function () { var it = cart[+this.dataset.m]; it.qty -= 1; if (it.qty <= 0) cart.splice(+this.dataset.m, 1); drawCart(); });
@@ -265,7 +291,8 @@
     on('[data-x]', function () { cart.splice(+this.dataset.x, 1); drawCart(); });
     var pay = function () { paySheet(); };
     if (el.querySelector('#cPay')) el.querySelector('#cPay').onclick = pay;
-    if (el.querySelector('#cClear')) el.querySelector('#cClear').onclick = function () { cart = []; drawCart(); };
+    if (el.querySelector('#cClear')) el.querySelector('#cClear').onclick = function () { cart = []; disc = 0; drawCart(); };
+    if (el.querySelector('#cDisc')) el.querySelector('#cDisc').onclick = discSheet;
     /* Voir la vente en PDF A4 (comme la facture), sans rien enregistrer. On ferme l'aperçu et la vente est restée telle qu'on l'a laissée. */
     if (el.querySelector('#cSee')) el.querySelector('#cSee').onclick = function () { previewPdf(); };
     if (bar && bar.querySelector('#cPay2')) bar.querySelector('#cPay2').onclick = pay;
@@ -280,7 +307,7 @@
     window.SU_FIND.viewPdf(function () {
       return D.invoice({ title: 'APERÇU DE LA VENTE', badge: ['PAS ENCORE PAYÉE', [110, 112, 118]], company: (window.SU_COS ? window.SU_COS()[K.co] : null) || undefined, tva: K.rate ? { rate: K.rate, amount: K.tva, ht: K.ht } : null, no: null, date: new Date(),
         client: { name: c.name || '', phone: c.phone || '', address: c.address || '', email: c.email || '' }, vehicle: V,
-        sections: ['Pièces', 'Produits', "Main d'œuvre"].filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), fee: 0, total: K.ttc, paid: 0, left: K.ttc });
+        sections: ['Pièces', 'Produits', "Main d'œuvre"].filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), fee: 0, disc: discNow(), total: K.ttc, paid: 0, left: K.ttc });
     }, 'Apercu-vente.pdf', '', '');
   }
   function qtySheet(i) {
@@ -314,9 +341,9 @@
   try { localStorage.removeItem('su_caisse_co'); localStorage.removeItem('su_caisse_site'); } catch (e) {}
   function keepCo() {}
   /* Remise à zéro complète de la vente (fermée ou terminée). */
-  function zero() { slotMute = true; cart = []; st.q = ''; fromQuote = null; coChosen = false; agroOn = false; agroLook(); curSite = ''; payCo = 'SA'; try { if (mainPK) mainPK.reset(); } catch (e) {} slotMute = false; }
+  function zero() { slotMute = true; cart = []; disc = 0; st.q = ''; fromQuote = null; coChosen = false; agroOn = false; agroLook(); curSite = ''; payCo = 'SA'; try { if (mainPK) mainPK.reset(); } catch (e) {} slotMute = false; }
   function coInfo(co, act) {
-    var C = (window.SU_COS ? window.SU_COS() : {})[co] || {}, rate = act === 'agro' ? 0 : (co === 'SUNUS' ? (C.tva != null ? +C.tva : 18) : 0), ht = total(), tva = Math.round(ht * rate / 100);
+    var C = (window.SU_COS ? window.SU_COS() : {})[co] || {}, rate = act === 'agro' ? 0 : (co === 'SUNUS' ? (C.tva != null ? +C.tva : 18) : 0), ht = net(), tva = Math.round(ht * rate / 100);
     return { co: co, rate: rate, ht: ht, tva: tva, ttc: ht + tva, name: co === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Auto' };
   }
   function paySheet() {
@@ -324,7 +351,7 @@
     var useCo = function () { return cartAct0 === 'agro' ? 'SUNUS' : payCo; };
     if (window.SU_ASKFOR && window.SU_ASKFOR.co && !paySheet.afSet) { payCo = window.SU_ASKFOR.co; paySheet.afSet = 1; }
     var K = coInfo(useCo(), cartAct0), t = K.ttc;
-    a.sheet('<h2>Encaisser</h2><div class="card kpi" style="text-align:center"><div class="t">Total à payer</div><div class="v" style="font-size:32px">' + a.fmt(t) + ' F</div><button type="button" class="btn sm ghost say" id="pSay">' + a.I.sound + 'Écouter</button><div class="small muted ellipsis">' + esc(cart.map(function (x) { return x.name + ' ×' + a.qty(x.qty); }).join(' · ')) + '</div></div>' +
+    a.sheet('<h2>Encaisser</h2><div class="card kpi" style="text-align:center"><div class="t">Total à payer</div><div class="v" style="font-size:32px">' + a.fmt(t) + ' F</div>' + (discNow() ? '<div class="small">Remise comprise : − ' + a.fmt(discNow()) + ' F</div>' : '') + '<button type="button" class="btn sm ghost say" id="pSay">' + a.I.sound + 'Écouter</button><div class="small muted ellipsis">' + esc(cart.map(function (x) { return x.name + ' ×' + a.qty(x.qty); }).join(' · ')) + '</div></div>' +
       (cartAct0 === 'agro' ? '<div class="note">Fruits, légumes, poisson : facture Saloum Univers Services Groupe, sans TVA, l\'argent va toujours dans le compte Saloum Agro.</div>'
         : '<div class="field"><span>Société qui facture</span><div class="seg" id="pCo"><button type="button" data-co="SA" class="' + (payCo === 'SA' ? 'on' : '') + '">Saloum Auto<br><small>sans TVA</small></button><button type="button" data-co="SUNUS" class="' + (payCo === 'SUNUS' ? 'on' : '') + '">Saloum Univers Services Groupe<br><small>TVA 18 %</small></button></div></div><div class="card list" id="pTva"></div>') +
       '<div class="field"><span>Mode de paiement</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="pm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') +
@@ -385,7 +412,7 @@
           if (a.dupGate(this, function () { var d0 = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()); return a.db.collection('sales').where('day', '==', d0).get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(), at = a.toDate(x.at); if (x.status === 'annulee' || Math.round(+x.total || 0) !== Math.round(t) || !at || Date.now() - at.getTime() > 30 * 6e4) return; if ((x.items || []).map(function (i) { return (i.pid || i.name) + ':' + i.qty; }).sort().join('|') === sig) l.push('Vente ' + (x.no || '') + ' · ' + a.fmt(x.total) + ' F à ' + at.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }) + ((x.client || {}).name ? ' · ' + x.client.name : '')); }); return l; }); }, 'Cette vente')) return;
           var btn = this; btn.disabled = true; btn.textContent = 'Enregistrement…';
           PK.save().then(function () { return saveSale({ co: K, pay: m, split: split, received: m === 'especes' ? rec : (m === 'credit' ? 0 : t), change: m === 'especes' ? rec - t : 0, vehicle: g.vehicle, driver: g.driver, ckey: cl && cl.key, client: cl && (cl.name || cl.phone) ? { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25), lastName: cl.lastName, firstName: cl.firstName, email: cl.email, address: cl.address } : null }); })
-            .then(function (sale) { close(); cart = []; drawCart(); if (fromQuote && fromQuote.id) { A().db.collection('quotes').doc(fromQuote.id).update({ status: 'vendu', saleNo: sale.no || '', saleId: sale.id || '', updatedAt: Date.now(), updatedBy: A().S.email }).catch(function () {}); } fromQuote = null; var AF = window.SU_ASKFOR; if (AF && window.SU_ECH) { window.SU_ECH.invoiceDone(AF, sale); window.SU_ASKFOR = null; paySheet.afSet = 0; } doneSheet(sale); })
+            .then(function (sale) { close(); cart = []; disc = 0; drawCart(); if (fromQuote && fromQuote.id) { A().db.collection('quotes').doc(fromQuote.id).update({ status: 'vendu', saleNo: sale.no || '', saleId: sale.id || '', updatedAt: Date.now(), updatedBy: A().S.email }).catch(function () {}); } fromQuote = null; var AF = window.SU_ASKFOR; if (AF && window.SU_ECH) { window.SU_ECH.invoiceDone(AF, sale); window.SU_ASKFOR = null; paySheet.afSet = 0; } doneSheet(sale); })
             .catch(function (e) { btn.disabled = false; btn.textContent = 'Valider la vente'; fail(e && e.message === 'NEG' ? 'Stock insuffisant pour ' + (e.item || 'un article') + '. Corrigez le panier.' : 'Vente refusée (' + (e.code || e.message || 'erreur') + ').'); });
         };
       });
@@ -401,7 +428,7 @@
   function saveSale(pay) { return saveSale0(pay).catch(function (e) { if (pay && pay.driver && /permission/i.test(String(e && (e.code || e.message)))) { var p2 = Object.assign({}, pay); delete p2.driver; return saveSale0(p2); } throw e; }); }
   function saveSale0(pay) {
     var a = A(), db = a.db, where = site(), items = cart.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref, unit: x.unit, qty: x.qty, price: x.price, cat: x.cat || '', kind: x.kind || (x.unit === 'service' ? 'mo' : x.cat === 'bmw' ? 'piece' : 'produit'), warranty: x.warranty || '' }; });
-    var K = pay.co || coInfo('SA', ''), base = { items: items, total: K.ttc, company: K.co, pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) }; base.act = SU_ACT_OF(items); if (K.rate) base.sub = { ht: K.ht, tva: K.tva, rate: K.rate }; /* Chaque vente porte son compte : celui de la société qui facture (MAP pour l'agro). */ base.acct = window.SU_ACCT && window.SU_ACCT.co ? window.SU_ACCT.co(K.co, base.act) : (window.SU_ACCT ? window.SU_ACCT.auto(base.act) : (base.act === 'agro' ? 'acc-map' : 'acc-sauto'));
+    var K = pay.co || coInfo('SA', ''), base = { items: items, total: K.ttc, company: K.co, pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) }; base.act = SU_ACT_OF(items); if (discNow()) base.discount = discNow(); if (K.rate) base.sub = { ht: K.ht, tva: K.tva, rate: K.rate }; /* Chaque vente porte son compte : celui de la société qui facture (MAP pour l'agro). */ base.acct = window.SU_ACCT && window.SU_ACCT.co ? window.SU_ACCT.co(K.co, base.act) : (window.SU_ACCT ? window.SU_ACCT.auto(base.act) : (base.act === 'agro' ? 'acc-map' : 'acc-sauto'));
     if (pay.vehicle && base.act !== 'agro') base.vehicle = { plate: pay.vehicle.plate, brand: pay.vehicle.brand || '', model: pay.vehicle.model || '', vin: pay.vehicle.vin || '', fuel: pay.vehicle.fuel || '' };
     if (pay.client) { base.client = pay.client; var ck = /^\d{11,15}-[ep]$/.test(pay.ckey || '') ? pay.ckey : window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(pay.client.phone) : ''; if (ck.length >= 11) base.clientKey = ck; }
     /* Chauffeur (comme avant décembre 2026 : champ « driver » des ventes), écrit sur la facture. */
@@ -469,7 +496,7 @@
     var a = A(), C = window.SU_COMPANY || {};
     return C.name + '\nTicket ' + s.no + ' · ' + a.cap(a.D_DAY.format(new Date())) + '\n\n' +
       s.items.map(function (it) { return it.name + ' × ' + a.qty(it.qty) + ' : ' + a.fmt(Math.round(it.qty * it.price)) + ' F' + (it.warranty ? '\n  Garantie : ' + it.warranty : ''); }).join('\n') +
-      '\n\nTotal : ' + a.fmt(s.total) + ' F\nPaiement : ' + (a.payTxt(s) || PAY[s.pay]) + (s.pay === 'especes' && s.change ? ' · rendu ' + a.fmt(s.change) + ' F' : '') + (s.pay === 'credit' ? (function () { var r = s.total - (s.split || []).reduce(function (x, l) { return x + l.a; }, 0); return r > 0 ? '\nReste à payer : ' + a.fmt(r) + ' F' : ''; })() : '') + '\n\nMerci de votre confiance. ' + (C.motto || '');
+      (+s.discount ? '\n\nRemise : − ' + a.fmt(+s.discount) + ' F' : '') + '\n\nTotal : ' + a.fmt(s.total) + ' F\nPaiement : ' + (a.payTxt(s) || PAY[s.pay]) + (s.pay === 'especes' && s.change ? ' · rendu ' + a.fmt(s.change) + ' F' : '') + (s.pay === 'credit' ? (function () { var r = s.total - (s.split || []).reduce(function (x, l) { return x + l.a; }, 0); return r > 0 ? '\nReste à payer : ' + a.fmt(r) + ' F' : ''; })() : '') + '\n\nMerci de votre confiance. ' + (C.motto || '');
   }
   function doneSheet(s) {
     var a = A(), wa = s.client && s.client.phone ? phoneWa(s.client.phone) : '';
@@ -547,6 +574,6 @@
       });
   }
   /* « Travail en cours » du tableau de bord : vider un comptoir (i) ou tous (sans i). Le stock n'a pas bougé : rien d'autre à défaire. */
-  function slotClear(i) { slotsLoad(); for (var k = 0; k < NSLOT; k++) if (i == null || k === +i) SLOTS[k] = {}; if (i == null || +i === CUR) { cart = []; fromQuote = null; slotInit = null; } slotsKeep(); }
+  function slotClear(i) { slotsLoad(); for (var k = 0; k < NSLOT; k++) if (i == null || k === +i) SLOTS[k] = {}; if (i == null || +i === CUR) { cart = []; disc = 0; fromQuote = null; slotInit = null; } slotsKeep(); }
   window.SU_CAISSE = { PAY: PAY, dayKey: dayKey, slotClear: slotClear, cancelSale: cancelSale };
 })();

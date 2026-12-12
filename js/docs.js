@@ -44,7 +44,7 @@
       if (false) C = Object.assign({}, C, { name: CO.name, address: CO.address || C.address, contacts: (C.contacts || []).concat(CO.phone && !(C.contacts || []).some(function (c) { return String(c[1]).replace(/\D/g, '').slice(-9) === String(CO.phone).replace(/\D/g, '').slice(-9); }) ? [['Tél.', CO.phone]] : []), ninea: CO.ninea || '', rccm: CO.rccm || '' });
       var g = { doc: doc, L: 14, R: 196, W: 182, y: 0, a: a, C: C };
       /* Le signe « ↩ » (facture qui a eu un retour, ancien logiciel) n'existe pas dans la police du PDF : on écrit « (retour) ». */
-      g.T = function (v) { return String(v == null ? '' : v).replace(/\s*\u21a9/g, ' (retour)').replace(/[  ]/g, ' ').replace(/[‘’]/g, "'"); };
+      g.T = function (v) { return String(v == null ? '' : v).replace(/\s*\u21a9/g, ' (retour)').replace(/[  ]/g, ' ').replace(/[‘’]/g, "'").replace(/\u2212/g, '-'); };
       g.F = function (n) { return g.T(a.fmt(Math.round(n || 0))) + ' F'; };
       g.col = function (fn, c) { doc[fn](c[0], c[1], c[2]); };
       g.txt = function (t, x, yy, o) { doc.text(Array.isArray(t) ? t.map(g.T) : g.T(t), x, yy, o || {}); };
@@ -232,13 +232,15 @@
         g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.line(L, g.y + 4, R, g.y + 4); g.y += 11;
       });
       if (o.fee) subs.push(['Livraison', o.fee]);
+      /* La remise est toujours écrite sur la facture et le devis (demande du propriétaire, 12/12/2026). */
+      if (+o.disc > 0) subs.push(['Remise', -Math.round(+o.disc)]);
       if (o.tva) subs.push(['TVA ' + o.tva.rate + ' %', o.tva.amount]);
       // Totaux
-      var rows = subs.length > 1 || o.tva ? subs : [], boxH = 12 + rows.length * 5.5 + 4;
+      var rows = subs.length > 1 || o.tva || +o.disc > 0 ? subs : [], boxH = 12 + rows.length * 5.5 + 4;
       g.room(boxH + 34); g.y += 1; /* le cadre du total et le texte du paiement dessous restent sur la même feuille */
       var bx = 112, bw = R - bx, y = g.y;
       g.col('setFillColor', SOFT); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(bx, y, bw, boxH, 2.5, 2.5, 'FD');
-      var ln = function (k, v, yy, b) { g.font(b ? 'bold' : 'normal', b ? 11 : 9.5, b ? INK : MID); g.txt(k, bx + 5, yy); g.font('bold', b ? 12 : 10, INK); g.txt(g.F(v), R - 5, yy, { align: 'right' }); };
+      var ln = function (k, v, yy, b) { g.font(b ? 'bold' : 'normal', b ? 11 : 9.5, b ? INK : MID); g.txt(k, bx + 5, yy); g.font('bold', b ? 12 : 10, INK); g.txt(v < 0 ? '- ' + g.F(-v) : g.F(v), R - 5, yy, { align: 'right' }); };
       rows.forEach(function (r, i) { ln(r[0], r[1], y + 7 + i * 5.5); });
       if (rows.length) { g.col('setDrawColor', INK); doc.setLineWidth(0.4); doc.line(bx + 5, y + 7 + rows.length * 5.5 - 2.5, R - 5, y + 7 + rows.length * 5.5 - 2.5); }
       ln(o.quote ? 'Total du devis' : o.tva ? 'Total TTC' : 'Total', o.total, y + boxH - 5, true);
@@ -386,7 +388,7 @@
       /* Facture au nom de la société choisie au comptoir ; Saloum Univers Services Groupe : montant hors TVA, TVA, total TVA comprise. */
       var CO = s.company && window.SU_COS ? window.SU_COS()[s.company] : null, sub = s.sub || {};
       return invoice({ company: CO || undefined, tva: sub.tva ? { rate: sub.rate, amount: sub.tva, ht: sub.ht } : null, no: s.no, date: d, client: { name: (s.client && s.client.name) || '', phone: (s.client && s.client.phone) || '', address: (s.client && s.client.address) || '', email: (s.client && s.client.email) || '' }, vehicle: s.vehicle || undefined, info: [s.client && s.client.vehicle ? s.client.vehicle : '', s.driver ? 'Chauffeur : ' + s.driver : ''],
-        sections: order.filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), fee: 0,
+        sections: order.filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), fee: 0, disc: +s.discount || 0,
         total: s.total, paid: Math.min(paid, s.total), mode: s.split && s.split.length ? s.split.map(function (l) { return (l.d ? 'échange (' + l.d + ')' : (PAYL[l.m] || l.m)) + ' ' + a.fmt(l.a) + ' F'; }).join(' + ') : s.pay === 'credit' ? '' : PAYL[s.pay] || '', left: Math.max(0, s.total - paid), previous: previous });
     });
   }
@@ -413,7 +415,7 @@
       if (od) {
         lines = od.map(function (i) { return [i.n, String(i.q || '').replace(/\s+Par défaut$/i, '') + ' × ' + a.fmt(i.p), i.t]; });
         var diff = Math.round((s.oldTotal || s.total) - od.reduce(function (t, i) { return t + (i.t || 0); }, 0)); if (diff) lines.push([diff < 0 ? 'Remise sur la facture' : 'Frais sur la facture', '', diff]);
-      } else lines = (s.items || []).map(function (i) { return [i.name + (i.ref ? ' · ' + i.ref : ''), a.qty(i.qty) + ' × ' + a.fmt(i.price), Math.round(i.qty * i.price)]; });
+      } else { lines = (s.items || []).map(function (i) { return [i.name + (i.ref ? ' · ' + i.ref : ''), a.qty(i.qty) + ' × ' + a.fmt(i.price), Math.round(i.qty * i.price)]; }); if (+s.discount > 0) lines.push(['Remise sur la facture', '', -Math.round(+s.discount)]); }
       var pl = mp.map(function (p) { return [a.toDate(p.at) || new Date(), PAYL[p.mode] || p.mode || '', p.amount || 0]; });
       if (av) pl.push([new Date(), 'avoir', av]);
       out.push({ company: s.company || 'SA', no: s.no, date: d, days: Math.floor((Date.now() - d) / 86400000), legacy: !!s.legacy && !od, lines: lines, total: s.legacy ? (s.oldTotal || s.total) : s.total, paidBefore: s.legacy ? (s.oldPaid || 0) : 0, pays: pl, left: left });
@@ -447,7 +449,7 @@
     var X = coTax(d.company || 'SA', d.sub && d.sub.ht != null ? d.sub.ht : d.total), RQ = d.kind === 'rep' && d.repair ? d.repair : null;
     return invoice({ quote: true, company: X.CO || undefined, tva: X.rate ? { rate: X.rate, amount: X.tva, ht: X.ht } : null, validDays: d.validDays || 15, no: d.no, date: t, client: { name: (d.client && d.client.name) || 'Client', phone: (d.client && d.client.phone) || '' }, info: RQ ? [] : [d.vehicle ? 'Véhicule : ' + d.vehicle : ''], vehicle: RQ && d.veh ? d.veh : undefined,
       repair: RQ ? { complaint: RQ.complaint, work: RQ.work, delay: RQ.delay ? RQ.delay.split('-').reverse().join('/') : '', diagDue: RQ.diagDue } : undefined,
-      sections: ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'].filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), total: X.ttc, paid: 0, left: X.ttc });
+      sections: ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'].filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), disc: +d.discount || 0, total: X.ttc, paid: 0, left: X.ttc });
   }
 
   /* Rapport en PDF (Rapports, tableau de bord…) : titre, période, chiffres clés, puis un tableau sur plusieurs pages si besoin.
