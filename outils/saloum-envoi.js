@@ -432,7 +432,9 @@ async function vaultMove(env) {
 }
 /* Qui appeler, écrit dans les messages aux clients : les deux noms et numéros que les clients connaissent. */
 const CONTACT = 'Mandiaye MBOW 77 948 36 90 ou Abdoulaye MBOW 77 537 40 30';
-const contact = v => clean(String(v || '').replace(/[^\dA-Za-zÀ-ÿ ,.'-]/g, ' '), 80) || CONTACT;
+/* Saloum Agro : les numéros à appeler sont ceux de Cheikh et d'El Hadji (demande du propriétaire, 12/12/2026). */
+const AGRO_CONTACTS = [['Cheikh MBOW', '77 728 16 99'], ['El Hadji MBOW', '77 592 91 99']], AGRO_CONTACT = 'Cheikh MBOW 77 728 16 99 ou El Hadji MBOW 77 592 91 99';
+const contact = v =>clean(String(v || '').replace(/[^\dA-Za-zÀ-ÿ ,.'-]/g, ' '), 80) || CONTACT;
 /* Le rappel est signé au nom de la société de la facture (demande du propriétaire, 04/12/2026) :
    « Saloum Automobile » pour ses factures, « Saloum Univers Services Groupe » pour les siennes. Un client qui doit aux deux reçoit un rappel par société,
    chacun avec son montant et sa signature. Tant que Meta n'a pas validé les deux modèles signés, l'ancien modèle part (sans signature) : aucun rappel n'est perdu. */
@@ -1150,6 +1152,9 @@ async function waRoutes(req, env, url, origin) {
     if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
     if (!/^\d{10,15}$/.test(to)) return out({ error: 'numéro client' }, 400, origin); /* le logiciel envoie à tout le monde : Sénégal ou étranger, avec l'indicatif du pays (demande du propriétaire, 05/12/2026) */
     if (kind === 'doc' && !buf) return out({ error: 'document manquant' }, 400, origin);
+    /* Facture Saloum Agro envoyée depuis le logiciel : les numéros à appeler sont ceux de Cheikh et d'El Hadji (12/12/2026). */
+    if (kind === 'doc' && !b.long) { const mNo = /\b(FACSA|FAC|V)\s?(\d{4})[\s-]+(\d{5})\b/i.exec(title + ' ' + fileT);
+      if (mNo) { try { const ss = await fsQueryCmp(await saToken(env), 'sales', ['act'], 'no', 'EQUAL', mNo[1].toUpperCase() + mNo[2] + '-' + mNo[3]); if (ss[0] && ss[0].act === 'agro') b.contact = AGRO_CONTACT; } catch (e) {} } }
     let comps, tname, text, mid = '';
     if (kind === 'pret') { tname = 'vehicule_pret'; comps = [{ type: 'body', parameters: [name, plate, addr].map(t => ({ type: 'text', text: t })) }]; text = fill(PRET_TEXT, [name, plate, addr]); }
     else {
@@ -3630,7 +3635,7 @@ async function bossRead(env, a) {
 /* ===== Facture en PDF fabriquée par le relais (demande du propriétaire, 06/12/2026) : après une vente faite par WhatsApp, ou sur demande
    (« envoie la facture V2026-00021 à … »), la facture part au client en PDF, du numéro de l'entreprise (modèle « document_client »). ===== */
 function pdfInvoice(s) {
-  const co = s.company === 'SUNUS' ? 'SUNUS' : 'SA', CO = RCOS[co], ACC = CO.color, INK = [22, 22, 24], MID = [95, 98, 104], SOFT = [246, 246, 247], LINE = [226, 227, 230], WHITE = [255, 255, 255], GREEN = [22, 128, 61];
+  const co = s.company === 'SUNUS' ? 'SUNUS' : 'SA', CO = s.act === 'agro' ? Object.assign({}, RCOS[co], { contacts: AGRO_CONTACTS }) : RCOS[co], ACC = CO.color, INK = [22, 22, 24], MID = [95, 98, 104], SOFT = [246, 246, 247], LINE = [226, 227, 230], WHITE = [255, 255, 255], GREEN = [22, 128, 61];
   const doc = pdfDoc(), L = 14, R = 196, W = 182, F = n => fmtF(Math.round(n || 0)) + ' F', g = { y: 0 }, when = s.at ? new Date(s.at) : new Date();
   const band = () => { doc.rect(0, 0, 210, 4, ACC); doc.rect(0, 4, 210, 1.2, INK); };
   const room = h => { if (g.y + h > 262) { doc.addPage(); band(); g.y = 18; } };
@@ -3679,12 +3684,12 @@ function pdfInvoice(s) {
   return doc.output();
 }
 /* Envoie un PDF au client avec le modèle « document_client » (marche même hors des 24 heures) et le note dans Messages. */
-async function sendDocPdf(env, to, buf, fn, name, title) {
+async function sendDocPdf(env, to, buf, fn, name, title, rep) {
   const W = waConf(await fsGet('settings/options', await saToken(env))), phoneId = String(W.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); if (!phoneId) return false;
   const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'application/pdf'); fd.append('file', new Blob([buf], { type: 'application/pdf' }), fn);
   const up = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd });
   const mid = ((await up.json().catch(() => ({}))).id) || ''; if (!mid) return false;
-  const reply = contact(W.reply);
+  const reply = contact(rep || W.reply);
   const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: 'document_client', language: { code: 'fr' }, components: [{ type: 'header', parameters: [{ type: 'document', document: { id: mid, filename: fn } }] }, { type: 'body', parameters: [name, title, reply].map(t => ({ type: 'text', text: t })) }] } }) });
   const d = await r.json().catch(() => ({}));
   await waNote(env, Object.assign({ k: 'out', to, text: fill(DOC_TEXT, [name, title, reply]), type: 'document', by: 'assistant', tpl: 'doc', t: Math.floor(Date.now() / 1000) }, r.ok ? { id: (d.messages && d.messages[0] && d.messages[0].id) || '' } : { fail: clean((d.error && d.error.message) || 'envoi refusé', 200) }));
@@ -3694,7 +3699,7 @@ async function sendSaleInvoice(env, saleId, toKey) {
   const f = await fsGet('sales/' + saleId, await saToken(env)); if (!f) return 'facture introuvable';
   const s = {}; Object.keys(f).forEach(k => { s[k] = fsVal(f[k]); });
   const to = keyOfPhone(toKey || (s.client && s.client.phone) || s.clientKey || ''); if (!/^\d{11,15}$/.test(to)) return 'pas de numéro';
-  const ok = await sendDocPdf(env, to, pdfInvoice(s), 'Facture-' + s.no + '.pdf', clean((s.client && s.client.name) || 'cher client', 60), 'votre facture ' + s.no + ' (' + fmtF(s.total) + ' F)');
+  const ok = await sendDocPdf(env, to, pdfInvoice(s), 'Facture-' + s.no + '.pdf', clean((s.client && s.client.name) || 'cher client', 60), 'votre facture ' + s.no + ' (' + fmtF(s.total) + ' F)', s.act === 'agro' ? AGRO_CONTACT : '');
   return ok ? '' : 'WhatsApp a refusé l\'envoi';
 }
 /* Une commande chez un fournisseur, à la nouvelle façon (comme Achats › Nouvel achat) : elle est gardée sur la fiche du fournisseur. */
@@ -4677,7 +4682,7 @@ async function agroCmd(env, C, who, phoneId, txt) {
   if (!t.trim()) return { said: AGRO_HELP };
   let moyen = 'especes';
   if (/\bwave\b/i.test(t)) moyen = 'wave'; else if (/\bom\b|orange money|\borange\b/i.test(t)) moyen = 'om'; else if (isV && /\bcr[eé]dit|pas (encore )?pay[eé]|il paiera/i.test(t)) moyen = 'credit'; else if (!isV && /\bvirement\b/i.test(t)) moyen = 'virement';
-  t = t.replace(/(?:^|\s)(wave|om|orange money|orange|cr[eé]dit|pas (?:encore )?pay[eé]|il paiera|esp[eè]ces?|cash|virement|pay[eé] (?:en|par))(?=\s|$|[.,!])/gi, ' ');
+  t = t.replace(/(?:^|\s)(wave|om|orange money|orange|cr[eé]dit|pas (?:encore )?pay[eé]|il paiera|esp[eè]ces?|cash|virement|(?:pay[eé]|payment|paiement|r[eè]glement|r[eé]gl[eé])(?: (?:en|par))?)(?=\s|$|[.,!:])/gi, ' ');
   if (!isV) {
     t = t.replace(/(\d)[\s.](\d{3})\b/g, '$1$2');
     /* le montant : le nombre suivi de « F », sinon le plus grand nombre du message */
@@ -4695,7 +4700,7 @@ async function agroCmd(env, C, who, phoneId, txt) {
   if (cm) { cname = cm[1].split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' '); t = t.slice(0, cm.index); }
   /* Client déjà dans le logiciel (même nom, un seul) : sa fiche et son numéro sont repris (« client Asmaou Dieme », 12/12/2026). */
   let ctel = tel;
-  if (cname && !tel) { try { const f = bossFind(await bossClients(env), cname); if (f.exact && f.l.length === 1 && f.l[0].tel) { ctel = f.l[0].tel; cname = f.l[0].name || cname; } } catch (e) {} }
+  if (cname && !tel) { try { const f = bossFind(await bossClients(env), cname); if (f.l.length === 1 && f.l[0].tel) { ctel = f.l[0].tel; cname = f.l[0].name || cname; } } catch (e) {} }
   if (moyen === 'credit' && !(ctel && cname)) return { said: 'Pour une vente à crédit, il faut le nom et le numéro du client, par exemple : « vente papaye 27 kg crédit à Moussa Diop 77 123 45 67 ».' };
   const lignes = [], bad = []; let remise = 0;
   /* Un produit et son chiffre sur deux lignes (« Vente de papaya ⏎ 400f », 12/12/2026) : réunis en une seule ligne. */

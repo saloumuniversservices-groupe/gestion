@@ -33,6 +33,10 @@
   var SHORT = function (d) { return new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Africa/Dakar' }).format(d); };
 
   /* Base commune : en-tête, publicité, pied de page noir. */
+  /* Saloum Agro : les numéros à appeler sont ceux de Cheikh et d'El Hadji (demande du propriétaire, 12/12/2026). */
+  var AGRO_CT = [['Cheikh MBOW', '77 728 16 99'], ['El Hadji MBOW', '77 592 91 99']];
+  function agroCo(CO) { return Object.assign({}, CO, { contacts: AGRO_CT, phone: '' }); }
+  window.SU_AGRO_CO = agroCo;
   function base(opt) {
     var CO = opt.company;
     if (!CO && window.SU_COS) CO = window.SU_COS().SA; /* sans société choisie : Saloum Automobile */
@@ -387,6 +391,7 @@
       var d = s.oldAt ? new Date(s.oldAt) : (a.toDate(s.at) || new Date());
       /* Facture au nom de la société choisie au comptoir ; Saloum Univers Services Groupe : montant hors TVA, TVA, total TVA comprise. */
       var CO = s.company && window.SU_COS ? window.SU_COS()[s.company] : null, sub = s.sub || {};
+      if (CO && s.act === 'agro') CO = agroCo(CO); /* Saloum Agro : numéros de Cheikh et d'El Hadji */
       return invoice({ company: CO || undefined, tva: sub.tva ? { rate: sub.rate, amount: sub.tva, ht: sub.ht } : null, no: s.no, date: d, client: { name: (s.client && s.client.name) || '', phone: (s.client && s.client.phone) || '', address: (s.client && s.client.address) || '', email: (s.client && s.client.email) || '' }, vehicle: s.vehicle || undefined, info: [s.client && s.client.vehicle ? s.client.vehicle : '', s.driver ? 'Chauffeur : ' + s.driver : ''],
         sections: order.filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), fee: 0, disc: +s.discount || 0,
         total: s.total, paid: Math.min(paid, s.total), mode: s.split && s.split.length ? s.split.map(function (l) { return (l.d ? 'échange (' + l.d + ')' : (PAYL[l.m] || l.m)) + ' ' + a.fmt(l.a) + ' F'; }).join(' + ') : s.pay === 'credit' ? '' : PAYL[s.pay] || '', left: Math.max(0, s.total - paid), previous: previous });
