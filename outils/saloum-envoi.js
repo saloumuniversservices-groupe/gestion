@@ -4676,7 +4676,21 @@ function agroLine(s0) {
   const produit = s.replace(/\b(de|du|des|d|la|le|les|l|kg|kilos?|sacs?|pi[eè]ces?|unit[eé]s?|et|f|fcfa)\b/gi, ' ').replace(/[^A-Za-zÀ-ÿ' -]/g, ' ').replace(/\s+/g, ' ').trim();
   return { produit, q, px, amt };
 }
-async function agroCmd(env, C, who, phoneId, txt) {
+/* Les clients dont le nom ressemble à celui écrit : chaque mot comparé en sons (ou/u, aa/a, y/i, lettres doublées, accents…) à une lettre près ;
+   rangés du plus sûr au moins sûr (s = mots retrouvés, exacts comptés plus). Seulement les fiches avec un numéro, pas l'équipe. */
+function agroWho(CL, nm) {
+  const ph = w => w.replace(/ou/g, 'u').replace(/au/g, 'o').replace(/y/g, 'i').replace(/ph/g, 'f').replace(/sh/g, 'ch').replace(/qu|q|c(?=[aou]|$)/g, 'k').replace(/(.)\1+/g, '$1').replace(/e$/, '');
+  const W = s => eauNorm(s).split(' ').filter(w => w.length >= 2), lv = (a, b) => { if (Math.abs(a.length - b.length) > 2) return 9; const d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; };
+  const mw = W(nm), near = (a, b) => a === b ? 2 : (ph(a) === ph(b) || lv(ph(a), ph(b)) <= (Math.min(a.length, b.length) >= 5 ? 1 : 0)) ? 1 : 0;
+  const out = [];
+  CL.forEach(c => { if (!c.tel || !c.name) return; const cw = W(c.name); if (!cw.length) return;
+    const sc = cw.map(w => Math.max(0, ...mw.map(x => near(w, x)))), hit = sc.filter(Boolean).length; if (!hit) return;
+    const allC = hit === cw.length, allM = mw.every(x => cw.some(w => near(w, x)));
+    if (!allC && !allM) return; /* la fiche doit être tout entière dans le nom écrit, ou le nom écrit tout entier dans la fiche */
+    out.push({ c, full: allC && allM, ex: sc.filter(v => v === 2).length, s: sc.reduce((t, v) => t + v, 0) + (allC && allM ? 3 : 0) }); });
+  return out.sort((a, b) => b.s - a.s);
+}
+async function agroCmd(env, C, who, phoneId, txt, force) {
   const isV = /^\s*(vente|vendu|vends|vendre)\b/i.test(txt);
   let t = txt.replace(/^\s*(vente|vendu|vends|vendre|d[ée]penses?)\s*:?\s*/i, '');
   if (!t.trim()) return { said: AGRO_HELP };
@@ -4699,12 +4713,16 @@ async function agroCmd(env, C, who, phoneId, txt) {
   let cname = ''; const cm = t.match(/(?:\bclient\s*:?\s*|\bpour\s+|(?:^|\s)[àa]\s+)([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'-]*(?:[ \t]+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'-]*){0,3})[ \t]*$/i);
   if (cm) { cname = cm[1].split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' '); t = t.slice(0, cm.index); }
   /* Client déjà dans le logiciel (même nom, un seul) : sa fiche et son numéro sont repris (« client Asmaou Dieme », 12/12/2026). */
+  /* Toujours la bonne personne (demande du propriétaire, 12/12/2026 : « il doit trouver toujours la bonne personne ») : le nom est comparé à tous les clients,
+     même écrit autrement (« Asmaou » / « Asmaau », « Diémé » / « Dieme ») ; un seul bon client → pris ; plusieurs aussi proches ou aucun → il demande
+     (« 1 », « 2 »… ou « 0 » = sans fiche), rien n'est enregistré avant la réponse. force = le choix déjà fait. */
   let ctel = tel;
-  if (cname && !tel) { try { const CL = await bossClients(env), f = bossFind(CL, cname); if (f.l.length === 1 && f.l[0].tel) { ctel = f.l[0].tel; cname = f.l[0].name || cname; }
-    else if (!f.l.length) { /* nom écrit un peu autrement (« Asmaou » / « Asmaau », 12/12/2026) : chaque mot de la fiche à une lettre près, un seul client */
-      const W = s => eauNorm(s).split(' ').filter(w => w.length >= 3), lv = (a, b) => { if (Math.abs(a.length - b.length) > 1) return 9; const d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; };
-      const mw = W(cname), H = CL.filter(c => c.tel && W(c.name).length && W(c.name).every(w => mw.some(x => lv(w, x) <= (w.length >= 5 ? 1 : 0))));
-      if (H.length === 1) { ctel = H[0].tel; cname = H[0].name || cname; } } } catch (e) {} }
+  if (force && force.tel) { ctel = force.tel; cname = force.name || cname; }
+  else if (cname && !tel && !(force && force.none)) {
+    const CL = await bossClients(env).catch(() => []), H = agroWho(CL, cname);
+    if (H.length === 1 || (H[0] && H[0].full && H.slice(1).every(h => !h.full && !h.ex && h.s < H[0].s))) { /* sûr : un seul client, ou un seul qui a tout le nom et les autres seulement de loin */ ctel = H[0].c.tel; cname = H[0].c.name || cname; }
+    else { const L = H.slice(0, 6).map(h => ({ name: h.c.name, tel: h.c.tel }));
+      return { ask: (L.length ? 'Quel client pour « ' + cname + ' » ?\n' + L.map((x, i) => (i + 1) + '. ' + x.name + ' · ' + eauTel(x.tel)).join('\n') + '\n0. Aucun : « ' + cname + ' », sans fiche\n\nRépondez seulement le numéro (1, 2…).' : 'Je ne trouve aucun client « ' + cname + ' » dans le logiciel.\n• Si c\'est un nouveau client, renvoyez la vente avec son numéro (« … à ' + cname + ' 77 123 45 67 »).\n• Répondez « 0 » pour vendre sans numéro (la facture viendra chez vous).'), pick: { txt, list: L, at: Date.now() } }; } }
   if (moyen === 'credit' && !(ctel && cname)) return { said: 'Pour une vente à crédit, il faut le nom et le numéro du client, par exemple : « vente papaye 27 kg crédit à Moussa Diop 77 123 45 67 ».' };
   const lignes = [], bad = []; let remise = 0;
   /* Un produit et son chiffre sur deux lignes (« Vente de papaya ⏎ 400f », 12/12/2026) : réunis en une seule ligne. */
@@ -4917,8 +4935,13 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   if (n === AGRO_BY) {
     let h = false; try { h = await agroFromBoss(env, m, phoneId); } catch (e) {}
     if (h) { await aiSave(env, K, c); return; }
-    if (!voice && /^\s*(vente|vendu|vends|vendre|d[ée]penses?)\b/i.test(txt)) {
-      let R = null; try { R = await agroCmd(env, C, who, phoneId, txt); } catch (e) { R = { said: 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + ').' }; }
+    /* Réponse au choix du client (« 1 », « 2 »… ou « 0 ») : la vente attendue repart avec ce client. */
+    const pk = c.agroPick && Date.now() - c.agroPick.at < 30 * 60e3 ? c.agroPick : null, pn = !voice && pk ? /^\s*(\d{1,2})\s*$/.exec(txt) : null;
+    if (pn && +pn[1] > pk.list.length) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Répondez un numéro de la liste (1 à ' + pk.list.length + '), ou « 0 ».'); return; }
+    if (!voice && ((pn && pk) || /^\s*(vente|vendu|vends|vendre|d[ée]penses?)\b/i.test(txt))) {
+      const force = pn ? (+pn[1] === 0 ? { none: true } : pk.list[+pn[1] - 1]) : null, src = pn ? pk.txt : txt; c.agroPick = null;
+      let R = null; try { R = await agroCmd(env, C, who, phoneId, src, force); } catch (e) { R = { said: 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + ').' }; }
+      if (R && R.ask) { c.agroPick = R.pick; await aiSave(env, K, c); await aiSend(env, phoneId, n, R.ask); return; }
       const T = R && R.T;
       if (T && (T.erreur || T.impossible || T.fait)) { await aiSave(env, K, c); await aiSend(env, phoneId, n, T.fait ? 'Fait : ' + T.fait : '❌ ' + (T.erreur || T.impossible) + '\n\n' + AGRO_HELP); return; }
       if (T && T.kind) {
