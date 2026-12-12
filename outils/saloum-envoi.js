@@ -1769,13 +1769,17 @@ async function pushRoutes(req, env, url, origin) {
    Après un message WhatsApp, le relais n'a que 30 secondes pour tout finir (règle de Cloudflare) : env.T0 note l'heure d'arrivée,
    et quand le temps manque on passe au petit modèle, plus rapide. Sans T0 (tâches de fond, demandes du logiciel), pas de limite. */
 /* Un seul modèle, Opus (demande du propriétaire, 06/12/2026 : « supprimer Haiku et laisser la place à Opus ») : le « petit » essai de secours refait la demande avec Opus. */
-const AI_MODEL = 'claude-opus-5-5', AI_SMALL = AI_MODEL, AI_EFFORT = 'low', AI_BUDGET = 26000;
+/* Trois modèles (demande du propriétaire, 12/12/2026 : « l'API de Claude est trop chère », « oui avec efficacité ») :
+   Haiku (AI_LOW, 40 fois moins cher qu'Opus) pour le simple ; Sonnet (AI_MID, moitié d'Opus) pour l'argent, les factures, le stock, les rendez-vous
+   et les recherches de fond ; Opus (AI_TOP) pour les photos et documents, les vocaux pas clairs, et quand Haiku ou Sonnet n'y arrivent pas. */
+const AI_TOP = 'claude-opus-5-5', AI_MID = 'claude-sonnet-5-5', AI_LOW = 'claude-haiku-5-5';
+const AI_MODEL = AI_MID, AI_SMALL = AI_TOP, AI_EFFORT = 'low', AI_BUDGET = 26000;
 /* Mélange des modèles (accord du propriétaire, 06/12/2026 : « je t'autorise de les mélanger ») : Sonnet, deux fois plus rapide et deux fois moins cher,
    pour les questions et les demandes simples ; Opus pour les ordres qui touchent l'argent, les factures, le stock ou les rendez-vous, les longs messages
    et les vocaux pas clairs. Si Sonnet ne répond pas bien, Opus reprend tout seul (aiCall). */
 /* Sonnet retiré puis gardé (07/12/2026) : le propriétaire avait dit « supprimer Sonnet si le mélange cause des problèmes » ; la panne venait d'ailleurs
    (l'équipe ne pouvait pas finir la création d'un client), donc « on peut le retenir » : le mélange reste. AI_MIX = false passe tout par Opus. */
-const AI_MIX = false, /* 07/12/2026 21 h : le propriétaire a choisi de laisser Opus gérer tout le système (Sonnet retiré) */ AI_FAST = AI_MIX ? 'claude-sonnet-5-5' : AI_MODEL;
+const AI_MIX = true, /* 12/12/2026 : mélange remis (07/12 21 h : tout par Opus ; trop cher) */ AI_FAST = AI_MIX ? AI_LOW : AI_MODEL;
 const AI_HEAVY = /\b(encaiss\w*|vends?|vendre|vendu|vendez|factur\w*|modifi\w*|corrig\w*|chang\w*|annul\w*|rembours\w*|enregistr\w*|ajout\w*|cr[ée]e[rz]?|commande[rz]?|paie[rz]?|payé|payer|paiement|versement|verse[rz]?|désactiv\w*|desactiv\w*|rendez|rdv|récolt\w*|recolt\w*|dépense[rz]?|depense[rz]?|prix|stock|devis|relevé|releve|rappel\w*|envoie\w*|jaay|fey|soppi|bind|jënd|jend|yonnee|yónnee)\b/i;
 function aiHeavy(txt, unclear) { const t = String(txt || ''); return !!unclear || t.length > 280 || AI_HEAVY.test(t); }
 async function aiPost(env, body, ms) {
@@ -1786,13 +1790,14 @@ async function aiPost(env, body, ms) {
 }
 /* o.force : nom de la fiche (outil) que la réponse doit remplir ; o.small : petit modèle seulement ; o.calls : tableau où noter modèle, temps et jetons (essais). */
 async function aiCall(env, body, o) {
-  o = Object.assign({}, o || {}); if (AI_SMALL === AI_MODEL) o.small = false; /* un seul modèle : « petit » ne veut plus rien dire, on passe par la voie normale */
+  o = Object.assign({}, o || {}); /* o.small : passer tout de suite au modèle de secours (Opus) */
+  const media = (body.messages || []).some(m => Array.isArray(m.content) && m.content.some(c => c && (c.type === 'image' || c.type === 'document'))); /* photo ou PDF : Opus */
   const left = () => env && env.T0 ? (env.QUEUED ? 240000 : AI_BUDGET) - (Date.now() - env.T0) : 1e9; /* dans la file d'attente : jusqu'à 4 minutes */
   const note = (model, t0, r, why) => { if (o.calls) o.calls.push({ modele: model, ms: Date.now() - t0, entree: (r.j.usage || {}).input_tokens || 0, sortie: (r.j.usage || {}).output_tokens || 0, pourquoi: why || undefined }); };
   const has = (j, name) => (j.content || []).some(c => c.type === 'tool_use' && (!name || c.name === name));
   let why = o.small ? 'petit modèle demandé' : '';
   if (!o.small && left() > 14000) {
-    const M1 = env && env.FAST ? AI_FAST : AI_MODEL, big = Object.assign({}, body, { model: M1, max_tokens: (+body.max_tokens || 1000) + 3000, output_config: { effort: o.effort || AI_EFFORT } });
+    const M1 = media || (env && env.TOP) ? AI_TOP : env && env.FAST ? AI_FAST : AI_MODEL, big = Object.assign({}, body, { model: M1, max_tokens: (+body.max_tokens || 1000) + 3000, output_config: { effort: o.effort || AI_EFFORT } });
     /* Le modèle fort n'accepte pas qu'on lui impose une fiche : on le lui demande dans les consignes, et on vérifie qu'il l'a remplie. */
     if (o.force) { delete big.tool_choice; big.system = String(body.system || '') + '\n\nFORME DE TA RÉPONSE : appelle une seule fois l\'outil « ' + o.force + ' » et n\'écris rien d\'autre.'; }
     const t0 = Date.now(), r = await aiPost(env, big, left() < 1e8 ? Math.min(env.QUEUED ? 45000 : 20000, left() - 8000) : 50000);
@@ -1801,20 +1806,21 @@ async function aiCall(env, body, o) {
     if (good) { note(M1, t0, r); r.j._model = M1; return r; }
     why = r.ok ? 'réponse inutilisable (' + (r.j.stop_reason || '') + ')' : r.status + ' ' + String((r.j.error && r.j.error.message) || '').slice(0, 160);
     note(M1, t0, r, why);
-    try { await waNote(env, { k: 'ai-modele', text: 'Opus n\'a pas répondu du premier coup, nouvel essai avec Opus : ' + why, t: Math.floor(Date.now() / 1000) }); } catch (e) {}
+    try { await waNote(env, { k: 'ai-modele', text: M1 + ' n\'a pas répondu du premier coup, nouvel essai avec Opus : ' + why, t: Math.floor(Date.now() / 1000) }); } catch (e) {}
   } else if (!o.small) why = 'plus assez de temps';
-  const small = Object.assign({}, body, { model: AI_SMALL }), wait = () => left() < 1e8 ? Math.max(4000, left() - 1500) : 40000;
+  const SM = why === 'plus assez de temps' ? AI_LOW : AI_SMALL; /* temps court : le plus rapide ; sinon Opus reprend */
+  const small = Object.assign({}, body, { model: SM }), wait = () => left() < 1e8 ? Math.max(4000, left() - 1500) : 40000;
   /* Opus refuse qu'on lui impose une fiche : comme au premier essai, on la demande dans les consignes. */
-  if (o.force && AI_SMALL === AI_MODEL) { delete small.tool_choice; small.system = String(body.system || '') + '\n\nFORME DE TA RÉPONSE : appelle une seule fois l\'outil « ' + o.force + ' » et n\'écris rien d\'autre.'; }
+  if (o.force) { delete small.tool_choice; small.system = String(body.system || '') + '\n\nFORME DE TA RÉPONSE : appelle une seule fois l\'outil « ' + o.force + ' » et n\'écris rien d\'autre.'; }
   let t0 = Date.now(), r = await aiPost(env, small, wait());
   /* Les notes de réflexion du modèle fort ne se relisent pas toujours avec le petit : si la demande est refusée, on les enlève et on recommence. */
   const think = c => c && (c.type === 'thinking' || c.type === 'redacted_thinking');
   if (!r.ok && r.status === 400 && (small.messages || []).some(m => Array.isArray(m.content) && m.content.some(think))) {
     small.messages = small.messages.map(m => Array.isArray(m.content) ? Object.assign({}, m, { content: m.content.filter(c => !think(c)) }) : m);
-    note(AI_SMALL, t0, r, 'notes de réflexion refusées, on recommence sans'); t0 = Date.now(); r = await aiPost(env, small, wait());
+    note(SM, t0, r, 'notes de réflexion refusées, on recommence sans'); t0 = Date.now(); r = await aiPost(env, small, wait());
   }
-  await aiSpend(env, AI_SMALL, r.j.usage);
-  note(AI_SMALL, t0, r, why); r.j._model = AI_SMALL;
+  await aiSpend(env, SM, r.j.usage);
+  note(SM, t0, r, why); r.j._model = SM;
   /* Crédit Claude épuisé : l'assistant ne peut plus répondre du tout. L'équipe est prévenue dans le logiciel (au plus une fois toutes les 6 heures). */
   if (!r.ok && /credit balance|billing|insufficient/i.test(String((r.j.error && r.j.error.message) || ''))) { try { await aiCreditAlert(env); } catch (e) {} }
   return r;
@@ -1822,7 +1828,7 @@ async function aiCall(env, body, o) {
 /* ---------- Le crédit Claude (estimation) ----------
    Le relais ne peut pas lire le vrai solde chez Claude. Il part du solde noté par le propriétaire après un achat (K.base) et enlève le coût
    de chaque appel (jetons × tarif officiel, en dollars par million de jetons). L'équipe est prévenue quand il reste moins de 10 $, puis moins de 3 $. */
-const AI_PRICE = { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10] };
+const AI_PRICE = { 'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5] };
 let CREDIT_ADD = 0;
 async function aiSpend(env, model, usage) {
   const p = AI_PRICE[model]; if (!p || !usage) return;
@@ -3329,7 +3335,7 @@ async function aiLoop(env, sys, content, tools, run, turns, trace) {
   for (let i = 0; i < (turns || 6); i++) {
     const r = await aiCall(env, { max_tokens: 1200, system: sys, messages: msgs, tools }, { small, calls: env && env.CALLS }), j = r.j;
     if (!r.ok) throw new Error('claude ' + r.status + ' ' + ((j.error && j.error.message) || ''));
-    if (j._model === AI_SMALL && AI_SMALL !== AI_MODEL) small = true;
+    if (j._model === AI_SMALL) small = true; /* Opus a repris : il garde la main jusqu'au bout */
     const uses = (j.content || []).filter(c => c.type === 'tool_use'), said = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
     if (j.stop_reason !== 'tool_use' || !uses.length) return said;
     msgs.push({ role: 'assistant', content: j.content });
@@ -4640,7 +4646,7 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry, who) {
   return first;
 }
 async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
-  { const base = String(txt || '').split('\n[Le même vocal')[0]; env = Object.assign({}, env, { FAST: !env.HEAVY && !aiHeavy(base, voice && base.trim().split(/\s+/).length < 4) }); } /* mélange des modèles : voir AI_FAST */
+  { const base = String(txt || '').split('\n[Le même vocal')[0]; const unclear = !!(voice && base.trim().split(/\s+/).length < 4); env = Object.assign({}, env, { FAST: !env.HEAVY && !aiHeavy(base, unclear), TOP: !!env.HEAVY || unclear }); } /* mélange des modèles : voir AI_FAST */
   /* who : une personne de l'équipe (aiTeamIn) : seulement les outils que le logiciel lui permet (who.tools) ; ses ordres attendent SON « oui » (who.pend). */
   /* dry : essai à blanc (page de réglage, propriétaires seulement) : les outils lisent les vraies données mais rien n'est préparé, écrit ni envoyé. */
   const C2 = Object.assign({}, C, { hold: true }, who && who.full ? { capture: t => { if (!dry) { t.who = { email: who.email, name: who.name, tel: who.tel || '' }; who.pend = t; } } } : {}), tok = await saToken(env), P = FS.replace('https://firestore.googleapis.com/v1/', '');
