@@ -217,7 +217,7 @@ async function waHook(req, env, url, ctx) {
       const md = m.audio || m.image || m.document || null, mid = md && /^[A-Za-z0-9_-]{4,80}$/.test(String(md.id || '')) ? String(md.id) : '';
       ev.push({ k: 'msg', id: m.id, from: m.from, t: +m.timestamp || 0, type: m.type, text: msgText(m), media: mid || undefined, name: (((v.contacts || [])[0] || {}).profile || {}).name || '' });
       if (mid && ctx) ctx.waitUntil(saveMedia(env, key, mid));
-      if (ctx && m.from && ['text', 'audio', 'image', 'document', 'video', 'button', 'interactive'].indexOf(m.type) >= 0 && v.metadata && v.metadata.phone_number_id) ctx.waitUntil(aiLater(env, { id: m.id, from: String(m.from), type: m.type === 'button' || m.type === 'interactive' ? 'text' : m.type, text: m.text || m.button || m.interactive ? String(msgText(m) || '').slice(0, 1000) : ((m.image || m.document || {}).caption ? String((m.image || m.document).caption).slice(0, 500) : ''), name: (((v.contacts || [])[0] || {}).profile || {}).name || '', media: (m.image || m.document || m.audio || {}).id || '', mime: (m.image || m.document || m.audio || {}).mime_type || '', file: m.document ? String(m.document.filename || '').slice(0, 120) : '' }, String(v.metadata.phone_number_id)));
+      if (ctx && m.from && ['text', 'audio', 'image', 'document', 'video', 'button', 'interactive'].indexOf(m.type) >= 0 && v.metadata && v.metadata.phone_number_id) ctx.waitUntil(aiLater(env, { id: m.id, from: String(m.from), type: m.type === 'button' || m.type === 'interactive' ? 'text' : m.type, text: m.text || m.button || m.interactive ? String(msgText(m) || '').slice(0, 1000) : ((m.image || m.document || {}).caption ? String((m.image || m.document).caption).slice(0, 500) : ''), name: (((v.contacts || [])[0] || {}).profile || {}).name || '', media: (m.image || m.document || m.audio || {}).id || '', mime: (m.image || m.document || m.audio || {}).mime_type || '', file: m.document ? String(m.document.filename || '').slice(0, 120) : '', ctx: (m.context && m.context.id) || '' }, String(v.metadata.phone_number_id)));
     });
     if (!v.statuses && !v.messages) ev.push({ k: String(c.field || 'autre'), v: JSON.stringify(v).slice(0, 600) });
   }));
@@ -2132,6 +2132,8 @@ async function aiHandle(env, m, phoneId) {
       /* Numéro étranger inconnu (pas un client) : sûrement un fournisseur ou un contact d'affaires → Mandiaye reçoit la traduction, rien ne part sans lui. */
       if (!S && !n.startsWith('221') && !(await aiIsClient(env, n))) S = { id: '', name: (m.name ? m.name + ' ' : '') + '(+' + n + ', pas encore dans le logiciel)', nums: [n] };
       if (S) return await aiSupplierIn(env, m, phoneId, C, S, n); }
+    /* Client Saloum Agro : Cheikh répond lui-même depuis son WhatsApp, l'assistant se tait (demande du propriétaire, 12/12/2026). */
+    try { if (await agroIn(env, m, phoneId, n)) return; } catch (e) {}
     /* Réponse à un rappel de paiement : si le client conteste, Mandiaye reçoit tout de suite la contestation avec le détail du compte,
        et les relances automatiques s'arrêtent pour ce client jusqu'à ce que Mandiaye vérifie (même si l'assistant n'est pas encore ouvert à tous). */
     const covered = !(C.mode === 'test' && C.test.indexOf(n) < 0);
@@ -4573,6 +4575,159 @@ async function eauBridge(env, evs) {
   }
   if (ch) await eauPontPut(env, s);
 }
+/* ===== Saloum Agro depuis le WhatsApp personnel de Cheikh, sans l'assistant (demande du propriétaire, 12/12/2026 : « je parle de côté Saloum Agro » ;
+   choix : répondre aux clients, noter ventes et dépenses, recevoir les ventes ; numéro de l'entreprise 76 628 96 24).
+   1. Un client agro écrit au 76 628 96 24 → l'assistant se tait, le message est recopié chez Cheikh ; il fait « Répondre » et sa réponse part au client
+      depuis le numéro de l'entreprise (✅ sur son message). Client agro = message qui parle de fruits, légumes, poisson… (jamais s'il parle de pièces ou de voiture),
+      ou client qui n'a acheté que de l'agro, ou client déjà passé par le pont dans les 24 heures.
+   2. Message court de Cheikh : « vente papaye 27 kg », « vente papaye 27 kg 15000 wave », « dépense essence 5000 » → enregistré tout de suite (même calcul que
+      la caisse et Nouvelle dépense) ; un doublon possible ou un prix trop bas (⚠️) attend son « oui ».
+   3. Chaque vente Saloum Agro faite par quelqu'un d'autre lui est envoyée (agroSalesTick, toutes les 5 minutes).
+   Hors des 24 heures (Cheikh n'a pas écrit au numéro de l'entreprise), Meta n'accepte qu'un message modèle : tout attend (`pend`) et part dès qu'il écrit.
+   Suivi dans R2 `ai/agro-pont.json`. */
+const AGRO_PONT = 'ai/agro-pont.json', AGRO_BY = EAU_BY, AGRO_MAIL = EAU_OWNER;
+const AGRO_WORDS = /papay|mangue|cl[eé]mentin|mandarine|citron|oignon|tomate|piment|\bchoux?\b|gombo|aubergine|jaxatu|poivron|carotte|pomme de terre|past[eè]que|arachide|manioc|ni[eé]b[eé]|tilapia|poisson|\bfruits?\b|l[eé]gumes?|saloum agro|\bagro\b|r[eé]colte|verger/i;
+const AUTO_WORDS = /\bbmw\b|\bmini\b|pi[eè]ces?\b|voiture|v[eé]hicule|moteur|frein|garage|atelier|vidange|pneu|batterie|plaque|carte grise|r[eé]paration|diagnostic|ch[aâ]ssis|bo[iî]te de vitesse|phare|r[eé]troviseur|amortisseur|huile/i;
+async function agroPontGet(env) { const o = await env.MEDIA.get(AGRO_PONT); let s = {}; if (o) { try { s = await o.json(); } catch (e) {} } s.map = s.map || {}; s.pend = s.pend || []; s.cl = s.cl || {}; s.seen = s.seen || []; s.seenS = s.seenS || []; return s; }
+async function agroPontPut(env, s) { const k = Object.keys(s.map); if (k.length > 400) k.slice(0, k.length - 400).forEach(x => delete s.map[x]); Object.keys(s.cl).forEach(x => { if (Date.now() - s.cl[x] > 7 * 864e5) delete s.cl[x]; });
+  s.pend = s.pend.slice(-30); s.seen = s.seen.slice(-60); s.seenS = s.seenS.slice(-300); await env.MEDIA.put(AGRO_PONT, JSON.stringify(s), { httpMetadata: { contentType: 'application/json' } }); }
+async function agroPid(env) { const W = waConf(await fsGet('settings/options', await saToken(env))); return String(W.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); }
+/* Envoi depuis le numéro de l'entreprise, noté dans Messages (règle : tout envoi passe par waNote). */
+async function agroPost(env, phoneId, body, note) {
+  const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ messaging_product: 'whatsapp' }, body)) });
+  const d = await r.json().catch(() => ({})), id = (d.messages && d.messages[0] && d.messages[0].id) || '', why = r.ok ? '' : clean((d.error && (d.error.error_user_msg || d.error.message)) || 'refusé par Meta', 200);
+  if (note) await waNote(env, Object.assign({ k: 'out', id, to: body.to, t: Math.floor(Date.now() / 1000), fail: why || undefined }, note));
+  return { ok: r.ok, id, why };
+}
+const agroTxt = (env, phoneId, to, text, by) => agroPost(env, phoneId, { to, type: 'text', text: { body: String(text).slice(0, 4000), preview_url: false } }, { text: String(text).slice(0, 4000), by: by || 'pont agro' });
+const agroWin = s => !!(s.win && Date.now() - s.win < 23.5 * 3600e3);
+async function agroFwd(env, s, phoneId, p) {
+  if (p.info) return (await agroTxt(env, phoneId, AGRO_BY, p.info)).ok;
+  const r = await agroTxt(env, phoneId, AGRO_BY, '🥭 Saloum Agro · ' + (p.name || eauTel(p.from)) + ' · ' + eauTel(p.from) + '\n' + p.text + '\n\n↩️ Faites « Répondre » sur ce message pour lui répondre.');
+  if (r.ok && r.id) s.map[r.id] = p.from; return r.ok;
+}
+async function agroPush(env, title, body, tag) { try { const subs = (await pushSubs(env)).filter(x => String(x.id || '').toLowerCase() === AGRO_MAIL); for (const x of subs) { try { await pushOne(env, x, { title, body: String(body || '').slice(0, 180), url: '/#/wamsg', tag }); } catch (e) {} } } catch (e) {} }
+/* Fenêtre de 24 heures fermée : tout attend ; le message modèle accepté par Meta l'invite à répondre (au plus toutes les 3 heures). */
+async function agroQueue(env, s, phoneId, p) {
+  s.pend.push(p);
+  if (!s.tplAt || Date.now() - s.tplAt > 3 * 3600e3) {
+    const r = await agroPost(env, phoneId, { to: AGRO_BY, type: 'template', template: { name: 'tache_attente', language: { code: 'fr' }, components: [{ type: 'body', parameters: ['Cheikh', String(s.pend.length)].map(t => ({ type: 'text', text: t })) }] } }, { text: 'Cheikh, ' + s.pend.length + ' message(s) Saloum Agro attendent : répondez pour les recevoir.', by: 'pont agro', tpl: 'tache_attente' });
+    if (r.ok) s.tplAt = Date.now(); else s.tplErr = r.why;
+  }
+}
+async function agroSend(env, s, phoneId, p) { if (agroWin(s) && await agroFwd(env, s, phoneId, p)) return true; await agroQueue(env, s, phoneId, p); return false; }
+async function agroIsClient(env, n, text, s) {
+  const t = String(text || '');
+  if (AUTO_WORDS.test(t)) return false;
+  if (AGRO_WORDS.test(t)) return true;
+  if (s.cl[n] && Date.now() - s.cl[n] < 24 * 3600e3) return true;
+  try { const L = (await fsQuery(await saToken(env), 'sales', ['act', 'status'], ['clientKey', n])).filter(x => x.status !== 'annulee'); return L.length > 0 && L.every(x => x.act === 'agro'); } catch (e) { return false; }
+}
+/* Message d'un client : true si c'est Saloum Agro (recopié chez Cheikh, l'assistant ne répond pas). */
+async function agroIn(env, m, phoneId, n) {
+  if (!env.WA_TOKEN) return false;
+  const s = await agroPontGet(env); if (s.off) return false;
+  if (!(await agroIsClient(env, n, m.text, s))) return false;
+  if (s.seen.indexOf(m.id) >= 0) return true; s.seen.push(m.id);
+  const KIND = { image: 'photo', audio: 'message vocal', video: 'vidéo', document: 'document' };
+  let name = m.name || ''; try { const f = await fsGet('clients/' + n, await saToken(env)); if (f && fsVal(f.name)) name = fsVal(f.name); } catch (e) {}
+  const text = (m.text ? m.text : '') + (m.type && m.type !== 'text' ? (m.text ? '\n' : '') + '[' + (KIND[m.type] || 'message') + ' : à voir dans Messages du logiciel]' : '');
+  s.cl[n] = Date.now(); s.pid = phoneId;
+  await agroSend(env, s, phoneId, { from: n, name, text: text || '[message]', t: Date.now() });
+  await agroPontPut(env, s);
+  await agroPush(env, '🥭 ' + (name || ('+' + n)), text, 'agro-' + n);
+  return true;
+}
+/* Message de Cheikh au numéro de l'entreprise : ouvre la fenêtre, envoie ce qui attendait ; « Répondre » sur une copie → part au client. true = traité. */
+async function agroFromBoss(env, m, phoneId) {
+  const s = await agroPontGet(env); s.win = Date.now(); s.pid = phoneId;
+  if (s.seen.indexOf(m.id) >= 0) return true;
+  if (s.pend.length) { const P = s.pend.splice(0); for (const p of P) { if (!(await agroFwd(env, s, phoneId, p))) s.pend.push(p); } }
+  const to = m.ctx ? s.map[m.ctx] : '';
+  if (to) {
+    s.seen.push(m.id);
+    if (m.type !== 'text' || !String(m.text || '').trim()) await agroTxt(env, phoneId, AGRO_BY, 'Pour l\'instant, seuls les messages écrits passent au client.');
+    else {
+      const r = await agroTxt(env, phoneId, to, m.text, 'Cheikh (pont agro)');
+      if (r.ok) { await agroPost(env, phoneId, { to: AGRO_BY, type: 'reaction', reaction: { message_id: m.id, emoji: '✅' } }); s.cl[to] = Date.now();
+        try { const c = await aiConv(env, to); c.human = Date.now(); c.msgs = (c.msgs || []).concat([{ r: 'assistant', t: Date.now(), text: '[Cheikh] ' + m.text }]).slice(-14); await aiSave(env, to, c); } catch (e) {} }
+      else await agroTxt(env, phoneId, AGRO_BY, '⚠️ Pas envoyé à ' + eauTel(to) + ' : ' + r.why + (/24|window|re-engage/i.test(r.why) ? ' (le client n\'a pas écrit depuis plus de 24 heures : Meta ne laisse pas lui écrire librement).' : ''));
+    }
+  }
+  await agroPontPut(env, s); return !!to;
+}
+/* ----- Messages courts : « vente … » et « dépense … », sans l'assistant ----- */
+const AGRO_HELP = 'Pour noter une vente Saloum Agro, écrivez par exemple :\n• vente papaye 27 kg (prix du logiciel)\n• vente papaye 27 kg 15000 (le client a payé 15 000 F)\n• vente papaye 15000\n• vente mangue 10 kg à 600 (prix du kg)\nAjoutez « wave », « om » ou « crédit », et « à Moussa Diop 77 123 45 67 » pour le client. Plusieurs produits : une ligne par produit.\n\nPour une dépense : « dépense essence 5000 », « dépense engrais 25000 wave ».';
+const agroNum = x => +String(x).replace(/\s/g, '').replace(',', '.');
+function agroLine(s0) {
+  let s = ' ' + s0.replace(/(\d)[\s.](\d{3})\b/g, '$1$2') + ' ', q = null, px = null, amt = null, m;
+  if ((m = s.match(/(\d+(?:[.,]\d+)?)\s*sacs?\s*(?:de\s*)?(\d+(?:[.,]\d+)?)\s*(?:kg|kilos?)/i))) { q = agroNum(m[1]) * agroNum(m[2]); s = s.replace(m[0], ' '); }
+  if ((m = s.match(/(?:\s[àa]|\sprix|\sle kg [àa])\s*(\d+(?:[.,]\d+)?)\s*(?:f\b|fcfa|francs?)?(?:\s*(?:\/|le|par)\s*(?:kg|kilo))?/i)) || (m = s.match(/(\d+(?:[.,]\d+)?)\s*(?:f\b|fcfa)?\s*(?:\/|le|par)\s*(?:kg|kilo)/i))) { px = Math.round(agroNum(m[1])); s = s.replace(m[0], ' '); }
+  if (q == null && (m = s.match(/(\d+(?:[.,]\d+)?)\s*(kg|kilos?|grammes?|g\b|tonnes?|t\b)/i))) { q = agroNum(m[1]); const u = m[2].toLowerCase(); if (/^g/.test(u)) q = q / 1000; else if (/^t/.test(u)) q = q * 1000; s = s.replace(m[0], ' '); }
+  if ((m = s.match(/(\d+(?:[.,]\d+)?)\s*(?:f\b|fcfa|francs?)/i))) { amt = Math.round(agroNum(m[1])); s = s.replace(m[0], ' '); }
+  const nums = (s.match(/\b\d+(?:[.,]\d+)?\b/g) || []).map(agroNum); s = s.replace(/\b\d+(?:[.,]\d+)?\b/g, ' ');
+  if (nums.length >= 2 && q == null && amt == null) { q = nums[0]; amt = Math.round(nums[1]); }
+  else if (nums.length) { const v = nums[0]; if (q != null && amt == null && px == null) amt = Math.round(v); else if (q == null && (amt != null || px != null || v < 100)) q = v; else if (amt == null) amt = Math.round(v); }
+  const produit = s.replace(/\b(de|du|des|d|la|le|les|l|kg|kilos?|sacs?|pi[eè]ces?|unit[eé]s?|et|f|fcfa)\b/gi, ' ').replace(/[^A-Za-zÀ-ÿ' -]/g, ' ').replace(/\s+/g, ' ').trim();
+  return { produit, q, px, amt };
+}
+async function agroCmd(env, C, who, phoneId, txt) {
+  const isV = /^\s*(vente|vendu|vends|vendre)\b/i.test(txt);
+  let t = txt.replace(/^\s*(vente|vendu|vends|vendre|d[ée]penses?)\s*:?\s*/i, '');
+  if (!t.trim()) return { said: AGRO_HELP };
+  let moyen = 'especes';
+  if (/\bwave\b/i.test(t)) moyen = 'wave'; else if (/\bom\b|orange money|\borange\b/i.test(t)) moyen = 'om'; else if (isV && /\bcr[eé]dit|pas (encore )?pay[eé]|il paiera/i.test(t)) moyen = 'credit'; else if (!isV && /\bvirement\b/i.test(t)) moyen = 'virement';
+  t = t.replace(/(?:^|\s)(wave|om|orange money|orange|cr[eé]dit|pas (?:encore )?pay[eé]|il paiera|esp[eè]ces?|cash|virement|pay[eé] (?:en|par))(?=\s|$|[.,!])/gi, ' ');
+  if (!isV) {
+    t = t.replace(/(\d)[\s.](\d{3})\b/g, '$1$2');
+    /* le montant : le nombre suivi de « F », sinon le plus grand nombre du message */
+    const mf = t.match(/(\d+)\s*(?:f\b|fcfa|francs?)/i), ns = (t.match(/\b\d+\b/g) || []).map(Number), amt = mf ? +mf[1] : (ns.length ? Math.max.apply(null, ns) : 0);
+    if (!(amt > 0)) return { said: 'Il manque le montant. ' + AGRO_HELP.split('\n\n')[1] };
+    const detail = (mf ? t.replace(mf[0], ' ') : t.replace(new RegExp('\\b' + amt + '\\b'), ' ')).replace(/\s+/g, ' ').trim();
+    const cat = /essence|gasoil|gazoil|carburant|transport|taxi|moto|voyage|car rapide|clando/i.test(detail) ? 'carburant' : /engrais|ur[eé]e|npk|semence|graine|aliment|intrant|pesticide|insecticide|fongicide|traitement|fumier|plant/i.test(detail) ? 'aliment' : /[eé]lectricit|courant|senelec|woyofal|\beau\b|facture d.eau/i.test(detail) ? 'electricite' : /cr[eé]dit t[eé]l|internet|forfait|recharge/i.test(detail) ? 'telephone' : /r[eé]paration|entretien|tuyau|goutte|pompe/i.test(detail) ? 'entretien' : 'quotidien';
+    const T = await bossOrder(env, 'noter_depense', { montant: amt, categorie: cat, activite: 'agro', moyen, detail: detail.slice(0, 160) }, null);
+    return { T };
+  }
+  /* Client : son numéro, et son nom après « à », « pour » ou « client » (jamais un chiffre : « à 600 » est un prix). */
+  const telRe = /(?:\+|00)?(?:221[\s.-]?)?(?:7[05678]|33)[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}/, tm = t.match(telRe), tel = tm ? tm[0].replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1') : '';
+  if (tm) t = t.replace(tm[0], ' ');
+  let cname = ''; const cm = t.match(/(?:\bclient\s*:?\s*|\bpour\s+|(?:^|\s)[àa]\s+)([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'-]*(?:[ \t]+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'-]*){0,3})[ \t]*$/i);
+  if (cm) { cname = cm[1].split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' '); t = t.slice(0, cm.index); }
+  if (moyen === 'credit' && !(tel && cname)) return { said: 'Pour une vente à crédit, il faut le nom et le numéro du client, par exemple : « vente papaye 27 kg crédit à Moussa Diop 77 123 45 67 ».' };
+  const lignes = [], bad = []; let remise = 0;
+  for (const raw of t.split(/\n|\+|;/).map(x => x.trim()).filter(Boolean)) {
+    const L = agroLine(raw); if (L.produit.length < 2) { bad.push(raw); continue; }
+    if (L.q == null && L.amt == null) { bad.push(raw); continue; }
+    const l = { produit: L.produit };
+    if (L.q != null) l.quantite = L.q;
+    if (L.px != null) l.prix = L.px;
+    else if (L.q != null && L.amt != null) { const p = Math.ceil(L.amt / L.q - 1e-9); l.prix = p; remise += Math.round(L.q * p) - L.amt; }
+    else if (L.amt != null) l.montant = L.amt;
+    lignes.push(l);
+  }
+  if (bad.length || !lignes.length) return { said: (bad.length ? 'Je n\'ai pas compris : « ' + bad.join(' », « ') + ' » (il faut le produit et le poids ou le montant).\n\n' : '') + AGRO_HELP };
+  const a = { lignes, moyen, remise: remise > 0 ? remise : undefined, client_nom: cname || undefined, client_tel: tel || undefined, envoyer_facture: true };
+  const T = await bossOrder2(env, 'faire_vente', a, async () => null, Object.assign({}, who, { full: false, agro: true }));
+  if (T && T.kind === 'vente' && T.payload.act !== 'agro') return { said: 'Ici, seulement les produits Saloum Agro. Pour le reste, passez par la caisse du logiciel.' };
+  return { T };
+}
+/* Chaque vente Saloum Agro faite par quelqu'un d'autre part chez Cheikh (lancée par scheduled). */
+async function agroSalesTick(env) {
+  if (!env.WA_TOKEN || !env.GCP_SA) return; const s = await agroPontGet(env); if (s.off) return; const now = Date.now();
+  if (!s.salesAt) { s.salesAt = now; await agroPontPut(env, s); return; } /* départ : seulement les ventes à venir */
+  if (now - (s.tickAt || 0) < 4 * 60e3) return; s.tickAt = now;
+  const tok = await saToken(env), L = await fsQueryGt(tok, 'sales', ['no', 'act', 'total', 'items', 'client', 'byName', 'by', 'pay', 'split', 'status', 'site', 'discount'], 'at', new Date(s.salesAt - 120e3).toISOString());
+  const N = L.filter(x => x.act === 'agro' && x.status !== 'annulee' && s.seenS.indexOf(x.id) < 0);
+  s.seenS = s.seenS.concat(N.map(x => x.id)); s.salesAt = now;
+  const phoneId = s.pid || await agroPid(env);
+  for (const x of N.filter(y => String(y.by || '').toLowerCase() !== AGRO_MAIL)) {
+    const it = (x.items || []).map(i => '• ' + i.name + ' × ' + String(Math.round((+i.qty || 0) * 100) / 100).replace('.', ',') + (i.unit && i.unit !== 'unité' ? ' ' + i.unit : '') + ' = ' + fmtF(Math.round((+i.qty || 0) * (+i.price || 0))) + ' F').join('\n');
+    const pay = x.split && x.split.length ? x.split.map(l => fmtF(l.a) + ' F ' + (PAY_N[l.m] || 'Virement')).join(' + ') : (PAY_N[x.pay] || x.pay || '');
+    const info = '🥭 Vente Saloum Agro ' + (x.no || '') + '\n' + (x.byName || 'quelqu\'un de l\'équipe') + (x.site ? ' · ' + x.site : '') + (x.client && x.client.name ? '\nClient : ' + x.client.name : '') + '\n' + it + (+x.discount > 0 ? '\nRemise : - ' + fmtF(+x.discount) + ' F' : '') + '\nTotal : ' + fmtF(+x.total || 0) + ' F (' + pay + ')';
+    if (phoneId) await agroSend(env, s, phoneId, { info });
+  }
+  await agroPontPut(env, s);
+}
 const eauNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 async function eauData(env) {
   const L = await fsQuery(await saToken(env), 'prive', ['t', 'k', 'name', 'phone', 'name2', 'phone2', 'num', 'idx0', 'd0', 'off', 'rid', 'cur', 'd', 'at', 'prix', 'fixe', 'unit', 'nom', 'tel', 'delai'], ['t', 'eau']);
@@ -4743,6 +4898,28 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   const who = await teamWho(env, TM); if (!who) return; /* pas de compte actif dans le logiciel : Mandiaye répond lui-même */
   const K = 'team-' + n, c = await aiConv(env, K); c.seen = c.seen || []; if (c.seen.indexOf(m.id) >= 0) return; c.seen = c.seen.concat([m.id]).slice(-40);
   const voice = m.type === 'audio'; let txt = String(m.text || '').trim(), lang = null;
+  /* Saloum Agro sans l'assistant (Cheikh, 12/12/2026) : réponse à un client par « Répondre », puis « vente … » / « dépense … » enregistrés tout de suite. */
+  if (n === AGRO_BY) {
+    let h = false; try { h = await agroFromBoss(env, m, phoneId); } catch (e) {}
+    if (h) { await aiSave(env, K, c); return; }
+    if (!voice && /^\s*(vente|vendu|vends|vendre|d[ée]penses?)\b/i.test(txt)) {
+      let R = null; try { R = await agroCmd(env, C, who, phoneId, txt); } catch (e) { R = { said: 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + ').' }; }
+      const T = R && R.T;
+      if (T && (T.erreur || T.impossible || T.fait)) { await aiSave(env, K, c); await aiSend(env, phoneId, n, T.fait ? 'Fait : ' + T.fait : '❌ ' + (T.erreur || T.impossible) + '\n\n' + AGRO_HELP); return; }
+      if (T && T.kind) {
+        T.who = { email: who.email, name: who.name, tel: who.tel || '' };
+        if (/⚠️/.test(T.preview || '')) { /* doublon possible ou prix trop bas : il faut son « oui » */
+          const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40);
+          const said = recuPush(c2, T, 'À vérifier'); await aiSave(env, K, c2); await aiSend(env, phoneId, n, said); return;
+        }
+        await aiSave(env, K, c);
+        const r = await teamDo(env, C, who, T, phoneId);
+        const det = T.kind === 'vente' ? '\n' + linesTxt(T.payload.items) + (T.payload.disc ? '\nRemise : - ' + fmtF(T.payload.disc) + ' F' : '') + '\nTotal : ' + fmtF(T.payload.ttc) + ' F' + (/^Fait/.test(r) ? '\nPour l\'annuler : Ventes › Toutes les ventes, touchez-la, puis « Annuler la vente ».' : '') : '';
+        await aiSend(env, phoneId, n, r + det); return;
+      }
+      await aiSave(env, K, c); await aiSend(env, phoneId, n, (R && R.said) || AGRO_HELP); return;
+    }
+  }
   let EAU = null, R0 = null;
   /* Relevé d'un robinet d'eau (Cheikh seulement) : photo du compteur avec le nom du client, ou « relevé <client> <chiffre> ». */
   if (n === EAU_BY && !voice && txt && (m.media || /relev|compteur|index|robinet|nouveau client/i.test(txt)) && (EAU = await eauData(env).catch(() => null)) && (R0 = eauFind(EAU.robs, txt))) {
@@ -5424,7 +5601,7 @@ async function ticketsSite(req, url) {
 }
 
 export default {
-  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); ctx.waitUntil(placeTick(env).catch(() => {})); ctx.waitUntil(freyTick(env).catch(() => {})); ctx.waitUntil(infoTick(env).catch(() => {})); ctx.waitUntil(cultTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
+  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); ctx.waitUntil(placeTick(env).catch(() => {})); ctx.waitUntil(freyTick(env).catch(() => {})); ctx.waitUntil(infoTick(env).catch(() => {})); ctx.waitUntil(cultTick(env).catch(() => {})); ctx.waitUntil(agroSalesTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
   async queue(batch, env, ctx) { env = vault(env); env.QUEUED = true; for (const msg of batch.messages) { try { const b = msg.body || {}; if (b.m && b.phoneId) await aiHandle(env, b.m, b.phoneId); } catch (e) {} msg.ack(); } },
   async fetch(req, env, ctx) {
     env = vault(env);
