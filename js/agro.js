@@ -24,8 +24,11 @@
     var a = A(), esc = a.esc, F = function (v) { return (v < 0 ? '− ' : '') + a.fmt(Math.abs(Math.round(v || 0))) + ' F'; };
     if (!(a.S.owner || a.can(['agro']))) { a.shell('agro', '<div class="card"><div class="empty">Réservé à l\'équipe Saloum Agro et au gérant.</div></div>'); return; }
     if (tab && TABS.some(function (t) { return t[0] === tab; })) st.tab = tab;
-    a.shell('agro', '<div class="stack"><div class="head"><div><h1>Saloum Agro</h1><div class="muted">Tout l\'agro au même endroit : l\'argent des comptes, les ventes, les dépenses et les versements à Mandiaye. Lecture seule.</div></div></div>' +
-      '<div class="chips" id="agT">' + TABS.map(function (t) { return '<button type="button" class="chip' + (st.tab === t[0] ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' +
+    /* Plus de rubrique « Saloum Agro » (demande du propriétaire, 12/12/2026) : chaque page s'ouvre depuis sa rubrique du menu (Ventes, Argent),
+       avec son propre titre et sans les onglets des autres pages. */
+    var TT = { comptes: ['Comptes de caisse', 'Saloum Agro et Versements Saloum Agro (touchez-le pour voir ses deux sous-comptes).'], ventes: ['Toutes les ventes', 'Les ventes de Saloum Agro.'], depenses: ['Dépenses', 'Saloum Agro et Saloum Univers Services Groupe.'], versements: ['Versements à Mandiaye', 'L\'argent de l\'agro remis à Mandiaye.'], rapport: ['Rapports', 'Le rapport de Saloum Agro.'] }[st.tab] || ['Saloum Agro', ''];
+    a.shell('agro', '<div class="stack"><div class="head"><div><h1>' + esc(TT[0]) + '</h1><div class="muted">' + esc(TT[1]) + '</div></div></div>' +
+      '<div class="chips" id="agT" hidden>' + TABS.map(function (t) { return '<button type="button" class="chip' + (st.tab === t[0] ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' +
       '<div class="chips" id="agP">' + PER.map(function (p) { return '<button type="button" class="chip' + (st.per === p[0] ? ' on' : '') + '" data-p="' + p[0] + '">' + p[1] + '</button>'; }).join('') + '</div>' +
       '<div id="agK" class="grid3"></div>' +
       '<label class="search">' + a.I.search + '<input id="agQ" type="search" autocomplete="off" placeholder="Chercher : client, numéro, article, dépense…" aria-label="Chercher" value="' + esc(st.q) + '"></label>' +

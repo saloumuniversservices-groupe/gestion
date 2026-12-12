@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '750'; window.SU_V = APP_V;
+  var APP_V = '751'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -456,6 +456,8 @@
       { label: 'Nouvelle vente', href: 'caisse', show: ok('caisse') },
       { label: 'Ventes du jour', href: 'caisse/jour', show: ok('caisse') },
       { label: 'Toutes les ventes', href: 'ventes', show: ok('ventes') },
+      /* Responsable agro : ses ventes agro dans Ventes, à la place de la rubrique « Saloum Agro » (demande du propriétaire, 12/12/2026). */
+      { label: 'Toutes les ventes', href: 'agro/ventes', show: agroOnly() },
       { label: 'Commandes boutiques', href: 'commandes', count: 'mOrders', show: ok('commandes') },
       { label: 'Suivi des vendeurs', href: 'suivi/ventes', show: !!S.manager }]);
     /* Livraisons : le gérant confie des missions (livrer ou récupérer) et suit ses livreurs ; le livreur voit les siennes. */
@@ -496,7 +498,9 @@
       { label: 'Vente de services', href: 'atelier/vente', show: roleIn(['comptable']) },
       { label: 'Factures de services', href: 'atelier/factures', show: roleIn(['comptable']) }]);
     /* Saloum Agro juste au-dessus de Produits (demande du propriétaire, 12/12/2026) : comptes, ventes, dépenses et versements de l'agro sur une page. */
-    if (ok('agro')) m.push({ label: 'Saloum Agro', href: 'agro', ico: I.leaf });
+    /* Plus de rubrique « Saloum Agro » dans le menu, pour personne (demande du propriétaire, 12/12/2026 : « retirer la rubrique Saloum Agro, en respectant les rubriques,
+       mais chaque rubrique il voit ce qui le concerne ») : le gérant retrouve l'agro dans ses rubriques habituelles (Ventes, Comptes de caisse, Dépenses…) ;
+       le responsable agro a les pages de js/agro.js rangées dans Ventes et Argent. La page #/agro reste (rien n'est effacé). */
     grp('stock', 'Produits', I.cube, [
       { label: 'Liste des produits', solo: 'Produits', href: 'stock', show: ok('stock') },
       { label: 'Ajouter produit', href: 'stock', go: 'addBtn', show: ok('stock') && S.owner },
@@ -530,6 +534,7 @@
       /* Responsable agro (demande du propriétaire, 12/12/2026) : dans Argent, seulement ce qui concerne Saloum Agro (pages de js/agro.js). */
       { label: 'Comptes de caisse', href: 'agro/comptes', show: agroOnly() },
       { label: 'Dépenses', href: 'agro/depenses', show: agroOnly() },
+      { label: 'Versements à Mandiaye', href: 'agro/versements', show: agroOnly() },
       { label: 'Rapports', href: 'agro/rapport', show: agroOnly() }]);
     grp('biens', 'Biens de l\'entreprise', LAND, [
       { label: 'Liste des biens', href: 'patrimoine', show: ok('patrimoine') },
