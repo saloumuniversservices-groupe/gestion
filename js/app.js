@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '796'; window.SU_V = APP_V;
+  var APP_V = '797'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -410,6 +410,11 @@
     clearSubs();
     if (!u) { S.user = null; return renderLogin(); }
     S.user = u; S.email = (u.email || u.phoneNumber || '').toLowerCase(); S.tag = 'u-' + String(u.uid || '').slice(0, 28); /* code anonyme de la personne : écrit dans les fiches publiques (produits, boutique) à la place de son e-mail */ S.owner = !!OWNERS[S.email]; S.manager = S.owner; S.staff = null;
+    /* Changement de compte sans recharger la page (13/12/2026 : après le compte de Cheikh, le compte de l'entreprise restait « lecture + agro » : Nouvelle vente sans véhicule et seulement Saloum Agro) :
+       les droits du compte d'avant sont toujours effacés. */
+    S.ro = false; S.agroRw = false; S.atRw = false; S.staffJ = ''; S.wifiTry = 0; document.body.classList.remove('su-ro', 'su-sell');
+    /* Un autre compte dans la même page : on recharge, pour que rien du compte d'avant (listes, droits, pages gardées) ne reste. */
+    if (S.lastUid && S.lastUid !== u.uid) { location.reload(); return; } S.lastUid = u.uid;
     if (u.email && !u.emailVerified) return signOut('Ce compte Google n\'est pas vérifié.');
     if (!S.email) return signOut('Connexion impossible.');
     if (S.owner) { firstLogin(); applyContact(); return startApp(); }
