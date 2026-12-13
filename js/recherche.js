@@ -341,8 +341,9 @@
       (s.clientKey && window.SU_CLIENTS && window.SU_CLIENTS.editKey && (a.S.owner || a.can(['comptable'])) ? '<button class="btn ghost full" id="fsM">Modifier le client</button>' : '') +
       ((s.edits || []).length ? '<div class="small muted" style="margin-top:6px">Modifiée ' + s.edits.length + ' fois · dernière : ' + esc(s.edits[s.edits.length - 1].byName || '') + ' (' + esc(s.edits[s.edits.length - 1].why || '') + ')</div>' : '') +
       (window.SU_FACTEDIT && (window.SU_FACTEDIT.canSale ? window.SU_FACTEDIT.canSale(s) : window.SU_FACTEDIT.can()) && s.id && s.status !== 'annulee' && !/^saau-/.test(s.id) ? '<button class="btn ghost full" id="fsE">Modifier la facture</button>' : '') +
-      /* Annuler une vente agro : le responsable agro le fait lui-même (demande du propriétaire, 08/12/2026) ; le stock revient. */
-      (s.id && s.status !== 'annulee' && s.act === 'agro' && !a.S.owner && (a.S.agroRw || (a.S.staff && a.S.staff.role === 'agro')) && window.SU_CAISSE && window.SU_CAISSE.cancelSale ? '<button class="btn ghost full" id="fsX" style="color:var(--rouge)">Annuler la vente</button>' : ''),
+      /* Annuler une vente depuis sa fiche, toujours avec un motif (demande du propriétaire, 08/12 puis 13/12/2026 : « possible pour toutes les factures qui s'affichent là-bas, mais toujours avec motif ») :
+         responsable agro (Cheikh, El Hadji) : toutes les ventes Saloum Agro ; gérant : toutes les ventes, sauf celles de l'atelier (elles se gèrent dans la réparation). Le stock revient. */
+      (s.id && s.status !== 'annulee' && !/^saau-/.test(s.id) && !s.repairId && window.SU_CAISSE && window.SU_CAISSE.cancelSale && ((s.act === 'agro' && (a.S.agroRw || (a.S.staff && a.S.staff.role === 'agro'))) || (a.S.owner && !a.S.ro)) ? '<button class="btn ghost full" id="fsX" style="color:var(--rouge)">Annuler la vente</button>' : ''),
       function (el, close) {
         var c = el.querySelector('#fsC'); if (c) c.addEventListener('click', close);
         var mc = el.querySelector('#fsM'); if (mc) mc.onclick = function () { close(); window.SU_CLIENTS.editKey(s.clientKey, { name: cl.name, phone: cl.phone }); };

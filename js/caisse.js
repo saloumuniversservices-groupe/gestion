@@ -609,7 +609,7 @@
       '<label class="field"><span>Motif (obligatoire)</span><input class="input" id="xW" maxlength="120" placeholder="Erreur de caisse, client a rendu l\'article…"></label><button class="btn danger full" id="xGo">Annuler la vente</button>',
       function (el, close) {
         el.querySelector('#xGo').onclick = function () {
-          var why = el.querySelector('#xW').value.trim(); if (why.length < 3) return a.toast('Écrivez le motif');
+          var why = el.querySelector('#xW').value.trim(); if (why.length < 3) { el.querySelector('#xW').focus(); return a.toast('Écrivez le motif : sans motif, la vente n\'est pas annulée'); }
           var btn = this; btn.disabled = true;
           Promise.all(s.items.map(function (it) { return S().applyMove(it.pid, s.site, 'retour', it.qty, 'Annulation vente ' + s.no, s.no).catch(function () {}); }))
             .then(function () { return a.db.collection('sales').doc(s.id).update({ status: 'annulee', cancelReason: why, cancelBy: a.S.email, cancelAt: Date.now() }); })
