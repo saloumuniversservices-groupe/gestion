@@ -2476,3 +2476,10 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
   .pk-cf .grid2f,.pk-vf .grid2f,.pk-dr .grid2f{grid-template-columns:minmax(0,1fr);gap:8px}
   .pk-cf,.pk-vf{display:grid;gap:8px}
 }
+/* Aussi sur ordinateur (demande du propriétaire, 13/12/2026, photo de « Toutes les ventes » sur l'ordinateur : les noms passaient sur 3 lignes) :
+   chaque case des tableaux reste sur une seule ligne ; s'il y a trop de colonnes, le tableau glisse de côté (fine barre verte). */
+:is(.tw,.o-tw,.db-scroll,.at-scroll,.wa-tw,div[style*="overflow:auto"],div[style*="overflow-x"]) :is(th,td){white-space:nowrap;vertical-align:middle}
+:is(.tw,.o-tw,.db-scroll,.at-scroll,.wa-tw,div[style*="overflow:auto"],div[style*="overflow-x"]) td :is(div,.small){white-space:nowrap}
+@media (min-width:900px){
+  :is(.tw,.o-tw,.db-scroll,.at-scroll,.wa-tw,div[style*="overflow:auto"],div[style*="overflow-x"]) td{padding-top:8px;padding-bottom:8px}
+}
