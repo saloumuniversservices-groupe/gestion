@@ -4697,7 +4697,7 @@ async function agroFromBoss(env, m, phoneId, me) {
   await agroPontPut(env, s); return !!to;
 }
 /* ----- Messages courts : « vente … » et « dépense … », sans l'assistant ----- */
-const AGRO_HELP = 'Pour noter une vente Saloum Agro, écrivez par exemple :\n• vente papaye 27 kg (prix du logiciel)\n• vente papaye 27 kg 15000 (le client a payé 15 000 F)\n• vente papaye 15000\n• vente mangue 10 kg à 600 (prix du kg)\nAjoutez « wave », « om » ou « crédit », et « à Moussa Diop 77 123 45 67 » pour le client. Plusieurs produits : une ligne par produit.\n\nPour une dépense : « dépense essence 5000 », « dépense engrais 25000 wave ».\n\nPour une récolte : « récolte papaye 120 kg extra » (extra, cat 1 ou cat 2).';
+const AGRO_HELP = 'Pour noter une vente Saloum Agro, écrivez par exemple :\n• vente papaye 27 kg (prix du logiciel)\n• vente papaye 27 kg 15000 (le client a payé 15 000 F)\n• vente papaye 15000\n• vente mangue 10 kg à 600 (prix du kg)\nAjoutez « wave », « om » ou « crédit », et « à Moussa Diop 77 123 45 67 » pour le client. Plusieurs produits : une ligne par produit.\nPlusieurs moyens sur la même facture : « payé 10000 wave 6200 espèces » (le reste à crédit).\n\nPour une dépense : « dépense essence 5000 », « dépense engrais 25000 wave ».\n\nPour une récolte : « récolte papaye 120 kg extra » (extra, cat 1 ou cat 2).';
 const agroNum = x => +String(x).replace(/\s/g, '').replace(',', '.');
 function agroLine(s0) {
   let s = ' ' + s0.replace(/(\d)[\s.](\d{3})\b/g, '$1$2') + ' ', q = null, px = null, amt = null, m;
@@ -4735,7 +4735,7 @@ const BREF_RX = { agro: /^\s*(vente|vendu|vends|vendre|d[ée]penses?|r[ée]colte
 const BREF_HELP = {
   agro: null,
   atelier: 'Messages courts (enregistrés tout de suite) :\n• payé Moussa Diop 50000 wave (paiement d\'un client : ses factures les plus anciennes d\'abord ; l\'argent va dans votre compte de versement)\n• rdv Moussa Diop demain 10h vidange (ou lundi, 15/12 ; « rdv Moussa Diop attente » = liste d\'attente)\n• dépense essence 5000 wave (Saloum Automobile)',
-  boss: 'L\'assistant est à l\'arrêt : écrivez des messages courts, ils sont enregistrés tout de suite.\n• vente plaquette F30 25000 wave client Moussa Diop (ou la référence : vente 34116860242 25000)\n• vente 2 filtre huile 15000 crédit client Moussa Diop\n• payé Moussa Diop 50000 wave\n• rdv Moussa Diop demain 10h vidange\n• dépense essence 5000 wave (Saloum Automobile)\nAjoutez « wave », « om » ou « crédit » ; « client Nom » ou son numéro.'
+  boss: 'L\'assistant est à l\'arrêt : écrivez des messages courts, ils sont enregistrés tout de suite.\n• vente plaquette F30 25000 wave client Moussa Diop (ou la référence : vente 34116860242 25000)\n• vente 2 filtre huile 15000 crédit client Moussa Diop\n• payé Moussa Diop 50000 wave\n• rdv Moussa Diop demain 10h vidange\n• dépense essence 5000 wave (Saloum Automobile)\nAjoutez « wave », « om » ou « crédit » ; « client Nom » ou son numéro ; plusieurs moyens sur la même facture : « payé 20000 wave 5000 espèces ».'
 };
 /* Le bon client, comme pour les ventes : sûr → pris ; sinon on demande 1, 2… ou 0. */
 async function brefWho(env, cname, tel, force, txt, noTel, zeroOk) {
@@ -4800,6 +4800,19 @@ async function agroCmd(env, C, who, phoneId, txt, force, mode) {
   if (!isV && !/^\s*d[ée]penses?(?=\s|$|[:.,!])/i.test(txt)) return pass({ said: HELP }); /* jamais une dépense par erreur */
   let t = txt.replace(/^\s*(vente|vendu|vends|vendre|d[ée]penses?)\s*:?\s*/i, '');
   if (!t.trim()) return pass({ said: HELP });
+  /* Plusieurs moyens sur une seule facture (demande du propriétaire, 13/12/2026 : « une partie Wave, une autre partie d'autres moyens ») :
+     « payé 10000 wave 6200 espèces » (sur sa ligne ou à la fin) → paiements, comme « Plusieurs moyens » de la caisse ; ce qui n'est pas couvert reste à crédit
+     (il faut alors le nom et le numéro du client). */
+  let paiements = null;
+  if (isV) {
+    const pm = t.match(/(?:^|\s)(?:pay[ée]s?|paiements?|r[eè]glement)\s*:?([^\n]*)/i);
+    if (pm) {
+      const MO = '\\b(wave|om|orange money|esp[eè]ces?|cash|ch[eè]que|virement)\\b', seg = pm[1].replace(/(\d)[\s.](\d{3})\b/g, '$1$2'), P = [];
+      const re = new RegExp('\\b(\\d+)\\s*(?:f\\b|fcfa)?\\s*(?:en\\s+|par\\s+)?' + MO + '|' + MO + '\\s*:?\\s*(\\d+)\\b', 'gi'); let mm;
+      while ((mm = re.exec(seg))) { const w = String(mm[2] || mm[3]).toLowerCase(); P.push({ moyen: /wave/.test(w) ? 'wave' : /^om|orange/.test(w) ? 'om' : /^ch/.test(w) ? 'cheque' : /virement/.test(w) ? 'virement' : 'especes', montant: +(mm[1] || mm[4]) }); }
+      if (P.length) { paiements = P; t = t.replace(pm[0], ' ' + seg.replace(re, ' ').replace(/\s*(\+|et|,)\s*/gi, ' ')); }
+    }
+  }
   /* Activité de la dépense : Saloum Agro pour Cheikh et El Hadji, Saloum Automobile pour Ablaye et Mandiaye. */
   const act = mode === 'agro' ? 'agro' : 'auto';
   let moyen = 'especes';
@@ -4855,6 +4868,7 @@ async function agroCmd(env, C, who, phoneId, txt, force, mode) {
   }
   if (bad.length || !lignes.length) return pass({ said: (bad.length ? 'Je n\'ai pas compris : « ' + bad.join(' », « ') + ' » (il faut le produit et la quantité, le poids ou le montant).\n\n' : '') + HELP });
   const a = { lignes, moyen, remise: remise > 0 ? remise : undefined, client_nom: cname || undefined, client_tel: ctel || undefined, envoyer_facture: true };
+  if (paiements) a.paiements = paiements;
   const T = await bossOrder2(env, 'faire_vente', a, async () => null, boss ? null : Object.assign({}, who, { full: false, agro: true }));
   if (!boss && T && T.kind === 'vente' && T.payload.act !== 'agro') return { said: 'Ici, seulement les produits Saloum Agro. Pour le reste, passez par la caisse du logiciel.' };
   if (boss && T && T.kind === 'vente' && T.payload.act === 'agro') return { said: 'Ici, seulement les pièces automobiles. Les ventes Saloum Agro se font par Cheikh ou El Hadji, ou à la caisse du logiciel.' };
