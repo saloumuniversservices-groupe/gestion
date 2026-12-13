@@ -5938,6 +5938,17 @@ async function consoleSite(req, env, url) {
   if (n.endsWith('.html')) return new Response((await o.text()).split('http://login.ngayendaour/').join('http://172.16.0.1/').split('http://wifi.saloumuniversservices-groupe.com/').join('http://172.16.0.1/') /* QR des tickets : l'adresse du routeur, jamais un nom en .com (Chrome forçait https et la page ne s'ouvrait pas, 12/12/2026) */, { headers: { 'Content-Type': T.html, 'Cache-Control': 'no-cache' } });
   return new Response(o.body, { headers: { 'Content-Type': T[(n.split('.').pop() || '').toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' } });
 }
+/* Le reste de la console passe au routeur par le tunnel. Si le tunnel est arrêté, Cloudflare rend sa page d'erreur (1033) que la console affichait en code :
+   on rend à la place un message clair en français (demande du propriétaire, 13/12/2026). */
+const TUNNEL_DOWN = 'Le routeur ne répond pas : le pont Cloudflare vers le routeur est arrêté (les tickets vendus dans le logiciel arrivent quand même au routeur). Pour le remettre en marche : WinBox (avec Back To Home) › Container › cloudflared › Start. Vérifiez aussi que la clé USB est branchée (System › Disks).';
+async function tunnelPass(req) {
+  let r; try { r = await fetch(req); } catch (e) { return new Response(TUNNEL_DOWN, { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } }); }
+  if (r.status >= 500 && /text\/html/i.test(r.headers.get('Content-Type') || '')) {
+    const t = await r.clone().text().catch(() => '');
+    if (/Cloudflare Tunnel error|error code: 10(16|33)|Argo Tunnel/i.test(t)) return new Response(TUNNEL_DOWN, { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Su-Tunnel': 'arrete' } });
+  }
+  return r;
+}
 /* tickets.saloumuniversservices-groupe.com : le logiciel lui-même, servi par Cloudflare, qui s'ouvre sur la page Tickets Wi-Fi. */
 async function ticketsSite(req, url) {
   /* Les fichiers viennent directement du dépôt (le nom gestion.… passe par une protection Cloudflare Access quand on l'appelle d'ici). */
@@ -5960,7 +5971,7 @@ export default {
     const url = new URL(req.url);
     if ((url.hostname.startsWith('console.') || url.hostname.startsWith('ngayen.') || url.hostname.startsWith('vente.')) && (url.pathname === '/' || /^\/(natif\.html|qrcode\.min\.js|clementinier\.webp)$/.test(url.pathname))) return consoleSite(req, env, url);
     /* Le reste de la console (/rest/…, /um/…) va droit au routeur par le tunnel. */
-    if (/^(console|ngayen|vente)\./.test(url.hostname)) return fetch(req);
+    if (/^(console|ngayen|vente)\./.test(url.hostname)) return tunnelPass(req);
     if (url.hostname.startsWith('tickets.') && !url.pathname.startsWith('/wf/') && !url.pathname.startsWith('/wa/') && !url.pathname.startsWith('/o/')) return ticketsSite(req, url);
     if (url.pathname.startsWith('/wf/')) return wfRoutes(req, env, url, origin);
     if (url.pathname.startsWith('/pay/')) return payRoutes(req, env, url, origin);
