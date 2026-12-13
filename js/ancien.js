@@ -162,10 +162,25 @@
       Object.keys(r).filter(function (k) { return typeof r[k] !== 'object'; }).map(function (k) { return '<div class="item"><span class="grow muted">' + esc(DICT[k] || k) + '</span><span style="text-align:right;max-width:60%;overflow-wrap:anywhere">' + esc(MONEY.test(k) ? F(r[k]) : String(r[k])) + '</span></div>'; }).join('') +
       '</div><button class="btn ghost full" id="oOk" style="margin-top:10px">Fermer</button>', function (el, close) { el.querySelector('#oOk').onclick = close; });
   }
+  /* Sur téléphone, chaque ligne d'un tableau de pièces (Date + Référence) devient 2 petites lignes sans glisser (demande du propriétaire, 13/12/2026 :
+     « est-ce qu'on peut tout voir sans glisser », choix « 2 petites lignes ») : 1) date, numéro, paiement ; 2) client, total, reste dû ;
+     puis le reste en petit gris (`.o-m`, caché sur ordinateur). Le rôle de chaque case est dans `data-ro` (CSS de fin de `css/app.css`). */
+  var YR = String(new Date().getFullYear());
+  var ROLE = { 'Date': 'd', 'Référence': 'r', 'Paiement': 'p', 'Client': 'c', 'Fournisseur': 'c', 'Total': 't', 'Montant': 't', 'Dû': 'du' };
   function table(cols, l, max) {
-    var esc = A().esc;
-    return '<div class="o-tw"><table class="o-tb"><thead><tr>' + cols.map(function (c) { return '<th' + (c[2] === 'n' ? ' class="n"' : '') + '>' + esc(c[0]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-      l.slice(0, max).map(function (r, i) { return '<tr data-o="' + i + '" tabindex="0">' + cols.map(function (c) { var v = typeof c[1] === 'function' ? c[1](r) : r[c[1]]; v = v == null ? '' : v; return '<td' + (c[2] === 'n' ? ' class="n"' : '') + '>' + (c[2] === 'h' ? v : esc(String(v))) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+    var esc = A().esc, has = function (t) { return cols.some(function (c) { return c[0] === t; }); }, card = has('Date') && has('Référence');
+    return '<div class="o-tw"><table class="o-tb' + (card ? ' o-cards' : '') + '"><thead><tr>' + cols.map(function (c) { return '<th' + (c[2] === 'n' ? ' class="n"' : '') + '>' + esc(c[0]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      l.slice(0, max).map(function (r, i) {
+        var more = [];
+        var tds = cols.map(function (c) {
+          var v = typeof c[1] === 'function' ? c[1](r) : r[c[1]]; v = v == null ? '' : v;
+          var ro = ROLE[c[0]] || 'x', h = c[2] === 'h' ? v : esc(String(v)), z = !String(v).replace(/[0\s F]/g, '');
+          if (card && ro === 'd') h = h.replace('/' + YR, '<span class="o-yr">/' + YR + '</span>'); /* sur téléphone, l'année en cours est cachée (place gagnée) ; les autres années restent écrites */
+          if (card && ro === 'x' && String(v).trim()) more.push(c[2] === 'n' ? esc(c[0]) + ' ' + h : h);
+          return '<td' + (c[2] === 'n' ? ' class="n"' : '') + (card ? ' data-ro="' + ro + '"' + (z ? ' data-z="1"' : '') : '') + '>' + h + '</td>';
+        }).join('');
+        return '<tr data-o="' + i + '" tabindex="0">' + tds + (card ? '<td class="o-m">' + more.join(' · ') + '</td>' : '') + '</tr>';
+      }).join('') + '</tbody></table></div>';
   }
   var cur = { kind: 'sales', ym: '', q: '', max: 200 };
   window.SU_VIEWS.ancien = function (arg) {
