@@ -2165,6 +2165,8 @@ async function aiHandle(env, m, phoneId) {
     c.phoneId = phoneId; c.name = m.name || c.name || '';
     /* Quelqu'un de l'équipe vient d'écrire lui-même : on ne lui coupe pas la parole (30 minutes). */
     if (c.human && now - c.human < 30 * 60e3) { await aiSave(env, n, c); return; }
+    /* Assistant à l'arrêt : le client est recopié chez Mandiaye et Ablaye, qui répondent par « Répondre » ; l'assistant reprend tout seul quand il remarche (13/12/2026). */
+    try { if (await aiDown(env)) { await aiSave(env, n, c); if (await autoIn(env, m, phoneId, n, c.name)) return; } } catch (e) {}
     if (c.day !== day) { c.day = day; c.count = 0; }
     if ((c.count || 0) >= AI_DAY_MAX) {
       /* Ses réponses du jour sont données : l'assistant se tait, rien ne part au client, et l'équipe est prévenue une fois (follow: 2 = pas de petit mot de patience). */
@@ -4874,6 +4876,56 @@ async function agroSalesTick(env) {
   }
   await agroPontPut(env, s);
 }
+/* ----- Pont Saloum Automobile, seulement quand l'assistant est à l'arrêt (demande du propriétaire, 13/12/2026 : choix « pont, reprise automatique ») -----
+   Le message d'un client (pas agro) est recopié sur le WhatsApp de Mandiaye et d'Ablaye ; l'un fait « Répondre » et sa réponse part au client
+   depuis le numéro de l'entreprise (✅, l'autre est prévenu). Rien ne fait taire l'assistant : dès qu'il remarche, il reprend tout seul (la réponse
+   de Mandiaye ou d'Ablaye est gardée dans la discussion du client pour qu'il sache où on en est). Suivi : R2 `ai/auto-pont.json` (`off: true` arrête). */
+const AUTO_PONT = 'ai/auto-pont.json';
+async function autoTeam() { const C = await aiConf().catch(() => ({})), t = {}; if (C.boss) t[C.boss] = 'Mandiaye'; t[BREF_ABLAYE] = 'Ablaye'; return t; }
+async function autoGet(env) { const o = await env.MEDIA.get(AUTO_PONT); let s = {}; if (o) { try { s = await o.json(); } catch (e) {} } s.map = s.map || {}; s.pend = s.pend || []; s.seen = s.seen || []; s.wins = s.wins || {}; s.tplAts = s.tplAts || {}; return s; }
+async function autoPut(env, s) { const k = Object.keys(s.map); if (k.length > 400) k.slice(0, k.length - 400).forEach(x => delete s.map[x]); s.pend = s.pend.slice(-40); s.seen = s.seen.slice(-60); await env.MEDIA.put(AUTO_PONT, JSON.stringify(s), { httpMetadata: { contentType: 'application/json' } }); }
+async function autoFwd(env, s, phoneId, p) {
+  const r = await agroTxt(env, phoneId, p.to, '🔧 Saloum Automobile · ' + (p.name || eauTel(p.from)) + ' · ' + eauTel(p.from) + '\n' + p.text + '\n\n↩️ L\'assistant est à l\'arrêt : faites « Répondre » sur ce message pour répondre au client. Il reprendra tout seul dès qu\'il remarche.', 'pont auto');
+  if (r.ok && r.id) s.map[r.id] = p.from; return r.ok;
+}
+async function autoQueue(env, s, phoneId, p, nom) {
+  s.pend.push(p); const to = p.to;
+  if (!s.tplAts[to] || Date.now() - s.tplAts[to] > 3 * 3600e3) {
+    const nb = String(s.pend.filter(x => x.to === to).length);
+    const r = await agroPost(env, phoneId, { to, type: 'template', template: { name: 'tache_attente', language: { code: 'fr' }, components: [{ type: 'body', parameters: [nom, nb].map(t => ({ type: 'text', text: t })) }] } }, { text: nom + ', ' + nb + ' message(s) de clients attendent : répondez pour les recevoir.', by: 'pont auto', tpl: 'tache_attente' });
+    if (r.ok) s.tplAts[to] = Date.now(); else s.tplErr = r.why;
+  }
+}
+/* Message d'un client pendant que l'assistant est à l'arrêt. */
+async function autoIn(env, m, phoneId, n, name) {
+  if (!env.WA_TOKEN) return false; const s = await autoGet(env); if (s.off) return false;
+  if (s.seen.indexOf(m.id) >= 0) return true; s.seen.push(m.id);
+  const KIND = { image: 'photo', audio: 'message vocal', video: 'vidéo', document: 'document' }, TM = await autoTeam();
+  const text = (m.text || '') + (m.type && m.type !== 'text' ? (m.text ? '\n' : '') + '[' + (KIND[m.type] || 'message') + ' : à voir dans Messages du logiciel]' : '') || '[message]';
+  for (const to of Object.keys(TM)) { const p = { to, from: n, name, text, t: Date.now() }; if (s.wins[to] && Date.now() - s.wins[to] < 23.5 * 3600e3 && await autoFwd(env, s, phoneId, p)) continue; await autoQueue(env, s, phoneId, p, TM[to]); }
+  await autoPut(env, s);
+  try { await aiBoss(env, { boss: true }, '🔧 ' + (name || ('+' + n)) + ' (assistant à l\'arrêt)', text.slice(0, 160)); } catch (e) {}
+  return true;
+}
+/* Message de Mandiaye ou d'Ablaye : ouvre sa fenêtre, envoie ce qui attendait ; « Répondre » sur une copie → part au client. true = traité. */
+async function autoFromBoss(env, m, phoneId, me) {
+  const s = await autoGet(env), TM = await autoTeam(), nom = TM[me] || 'Mandiaye'; s.wins[me] = Date.now();
+  if (s.seen.indexOf(m.id) >= 0) return true;
+  const mine = s.pend.filter(p => p.to === me); if (mine.length) { s.pend = s.pend.filter(p => mine.indexOf(p) < 0); for (const p of mine) { if (!(await autoFwd(env, s, phoneId, p))) s.pend.push(p); } }
+  const to = m.ctx ? s.map[m.ctx] : '';
+  if (to) {
+    s.seen.push(m.id);
+    if (m.type !== 'text' || !String(m.text || '').trim()) await agroTxt(env, phoneId, me, 'Pour l\'instant, seuls les messages écrits passent au client.', 'pont auto');
+    else {
+      const r = await agroTxt(env, phoneId, to, m.text, nom + ' (pont auto)');
+      if (r.ok) { await agroPost(env, phoneId, { to: me, type: 'reaction', reaction: { message_id: m.id, emoji: '✅' } });
+        for (const o of Object.keys(TM)) if (o !== me && s.wins[o] && Date.now() - s.wins[o] < 23.5 * 3600e3) { try { await agroTxt(env, phoneId, o, '✅ ' + nom + ' a répondu à ' + eauTel(to) + ' : ' + String(m.text).slice(0, 300), 'pont auto'); } catch (e) {} }
+        try { const c = await aiConv(env, to); c.msgs = (c.msgs || []).concat([{ r: 'assistant', t: Date.now(), text: '[' + nom + '] ' + m.text }]).slice(-14); await aiSave(env, to, c); } catch (e) {} }
+      else await agroTxt(env, phoneId, me, '⚠️ Pas envoyé à ' + eauTel(to) + ' : ' + r.why + (/24|window|re-engage/i.test(r.why) ? ' (le client n\'a pas écrit depuis plus de 24 heures : Meta ne laisse pas lui écrire librement).' : ''), 'pont auto');
+    }
+  }
+  await autoPut(env, s); return !!to;
+}
 const eauNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 async function eauData(env) {
   const L = await fsQuery(await saToken(env), 'prive', ['t', 'k', 'name', 'phone', 'name2', 'phone2', 'num', 'idx0', 'd0', 'off', 'rid', 'cur', 'd', 'at', 'prix', 'fixe', 'unit', 'nom', 'tel', 'delai'], ['t', 'eau']);
@@ -5046,6 +5098,7 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   const voice = m.type === 'audio'; let txt = String(m.text || '').trim(), lang = null;
   /* Saloum Agro sans l'assistant (Cheikh, 12/12/2026) : réponse à un client par « Répondre », puis « vente … » / « dépense … » enregistrés tout de suite. */
   if (AGRO_TEAM[n]) { let h = false; try { h = await agroFromBoss(env, m, phoneId, n); } catch (e) {} if (h) { await aiSave(env, K, c); return; } }
+  if (n === BREF_ABLAYE) { let h = false; try { h = await autoFromBoss(env, m, phoneId, n); } catch (e) {} if (h) { await aiSave(env, K, c); return; } }
   /* Messages courts sans l'assistant : agro (Cheikh, El Hadji) et atelier (Ablaye), seulement quand l'assistant est à l'arrêt (13/12/2026). */
   const BMODE = AGRO_TEAM[n] ? 'agro' : n === BREF_ABLAYE ? 'atelier' : '';
   if (BMODE) {
@@ -5359,6 +5412,7 @@ async function aiBossIn(env, m, phoneId, C) {
   const box = T.mbox || []; T.mbox = [];
   await aiSave(env, '_taches', T);
   for (const x of box) { try { await aiFwd(env, phoneId, C.boss, x); } catch (e) {} } /* messages de l'équipe gardés pendant que sa fenêtre WhatsApp était fermée */
+  try { if (await autoFromBoss(env, m, phoneId, C.boss)) return; } catch (e) {} /* « Répondre » à un client recopié pendant que l'assistant était à l'arrêt */
   const voice = m.type === 'audio'; let BM = null;
   if (m.media) BM = await aiMedia(env, m).catch(() => null);
   if (voice) { if (!BM || !BM.heard) { await aiSend(env, phoneId, C.boss, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } await aiSend(env, phoneId, C.boss, '🎤 J\'ai compris : « ' + BM.heard + ' »'); }
