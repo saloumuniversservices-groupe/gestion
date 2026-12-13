@@ -69,6 +69,9 @@
     });
   }
   function count() { return cart.reduce(function (t, it) { return t + (it.unit === 'kg' ? 1 : it.qty); }, 0); }
+  /* Vendeurs de l'agro seulement (Cheikh, El Hadji…) : ils ne vendent pas de pièces auto, donc pas de véhicule dans « Le client » (demande du propriétaire, 13/12/2026 :
+     « les vendeurs côté agro n'ont pas besoin des informations des véhicules »). */
+  function agroSeller() { var a = A(); return !!(a.S.ro || (!a.can(['vendeur']) && a.can(['agro']))); }
   function canSell(p) { var a = A(); if (a.S.ro) return SU_IS_AGRO(p.cat); /* responsables en lecture (Cheikh, Ablaye) : seulement l'agro à la caisse (demande du propriétaire, 12/12/2026) */ if (a.can(['vendeur'])) return true; return a.can(['agro']) && SU_IS_AGRO(p.cat); }
   function phoneWa(p) { var d = String(p || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d; }
 
@@ -120,7 +123,7 @@
     };
     var init0 = slotInit && (slotInit.name || slotInit.phone) ? slotInit : fromQuote && fromQuote.client && (fromQuote.client.name || fromQuote.client.phone) ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || (function () { var g0 = mainPK && mainPK.get(); return g0 && g0.client ? { name: g0.client.name, phone: g0.client.phone, plate: g0.vehicle && g0.vehicle.plate } : null; })();
     /* À la caisse : le client, et son véhicule si on veut (facultatif, jamais obligatoire). */
-    mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: 'optional', init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '' } : null, onChange: function () { steps(); slotSave(); cart.forEach(function (it) { remApply(it, products.filter(function (x) { return x.id === it.pid; })[0]); }); } });
+    mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: agroSeller() ? 'none' : 'optional', init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '' } : null, onChange: function () { steps(); slotSave(); cart.forEach(function (it) { remApply(it, products.filter(function (x) { return x.id === it.pid; })[0]); }); } });
     slotInit = null; drawSlots();
     document.getElementById('cSlots').onclick = function (e) { var b = e.target.closest('[data-slot]'); if (b) slotGo(+b.dataset.slot); };
     document.getElementById('cCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; agroOn = b.dataset.co === 'AGRO'; payCo = agroOn ? 'SUNUS' : b.dataset.co; coChosen = true; agroLook(); drawTiles(); keepCo(); slotSave(); this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); steps(); };

@@ -2519,3 +2519,13 @@ main:has(.o-tw,.tw,.db-scroll,.at-scroll){max-width:none}
   .o-tb.o-cards td.o-m{display:block;order:8;flex-basis:100%;font-size:12px;color:var(--gris)}
   .o-tb.o-cards td.o-m:empty{display:none}
 }
+/* Le véhicule du client, plus propre (demande du propriétaire, 13/12/2026 : « côté véhicule doit être plus sain ») : un cadre à part, vert pâle,
+   bien séparé des cases du client ; les 3 touches photo (carte grise, galerie, WhatsApp) de la même taille, sur une ligne, texte centré. */
+.pk .pk-v:not([hidden]){display:grid;gap:8px;margin-top:6px;padding:10px 12px;border:1px solid #d6e6cf;border-radius:12px;background:#f6faf3}
+.pk .pk-v>.pk-vlw>span,.pk .pk-v>.pk-vlw>b{color:#1f4d22}
+.pk .pk-cgrow{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));max-width:660px;gap:6px!important;margin:0 0 6px!important;align-items:stretch!important}
+.pk .pk-cgrow>button{min-height:40px;height:auto;padding:6px 8px;font-size:12.5px;line-height:1.2;white-space:normal;text-align:center;justify-content:center;background:#fff}
+.pk .pk-cgrow>.pk-cgi{grid-column:1/-1;font-size:12px}
+.pk .pk-cgrow>.pk-cgi:empty{display:none}
+.pk .pk-dr{border-top:1px dashed #d6e6cf;padding-top:6px}
+.pk .pk-vh b{color:#1f4d22;font-size:14px}
