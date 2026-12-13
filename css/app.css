@@ -2450,3 +2450,8 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .doc-bar button.doc-p{background:var(--vert);border-color:var(--vert);color:#fff}
 .doc-bar button.doc-p:hover{filter:brightness(1.08)}
 @media (max-width:560px){.doc-bar.doc-6{grid-template-columns:repeat(3,1fr)}}
+/* Nouvel achat en lignes horizontales, comme Nouvelle vente (demande du propriétaire, 13/12/2026) */
+#bTiles.as-list,.sheet #bTiles.as-list{grid-template-columns:minmax(0,1fr);gap:5px}
+#bTiles.as-list .tile.pl{display:flex;flex-direction:row;align-items:center;min-height:0;padding:7px 10px;gap:10px}
+#bTiles.as-list .tile.pl .tile-add{position:static;flex:none;width:34px;height:34px}
+@media (min-width:700px){#bTiles.as-list .pl-m{display:flex;align-items:center;gap:14px}#bTiles.as-list .pl-n{flex:0 0 36%}#bTiles.as-list .pl-d{flex:1;margin:0}}

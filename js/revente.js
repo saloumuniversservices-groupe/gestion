@@ -220,7 +220,7 @@
           var $ = function (i) { return el.querySelector('#' + i); }, busy = false, val = function () { return parseFloat(String($('pN').value).replace(',', '.')) || 0; };
           var res = function () {
             var q = $('pQ').value.trim().toLowerCase(), l = list.filter(function (x) { return !q || [x.name, x.ref, x.barcode].join(' ').toLowerCase().indexOf(q) >= 0; }).slice(0, 30);
-            $('pR').innerHTML = l.length ? l.map(function (x) { return '<button type="button" class="item" data-id="' + esc(x.id) + '" style="width:100%;text-align:left;border:0;background:none;cursor:pointer"><span class="grow"><b>' + esc(x.name) + '</b><div class="small muted">' + (x.ref ? 'Réf. ' + esc(x.ref) + ' · ' : '') + 'en stock : ' + a.fmt((x.stock || {})[site] || 0) + '</div></span></button>'; }).join('') : '<div class="empty">' + (prods ? 'Aucune pièce en stock pour ce choix.' : 'Chargement…') + '</div>';
+            $('pR').innerHTML = l.length ? l.map(function (x) { return window.SU_STOCK.pickRow(x, 'data-id="' + esc(x.id) + '"', { site: site, noPrice: true, extra: '<span>en stock : ' + a.fmt((x.stock || {})[site] || 0) + '</span>', btn: 'Choisir' }); }).join('') /* lignes horizontales (13/12/2026) */ : '<div class="empty">' + (prods ? 'Aucune pièce en stock pour ce choix.' : 'Chargement…') + '</div>';
           };
           var sync = function (fix) {
             if (!sel) return; var max = (sel.stock || {})[site] || 0, q = val(); if (q > max) { if (fix) { $('pN').value = max; q = max; a.toast('Stock : seulement ' + a.fmt(max) + ' disponible'); } }

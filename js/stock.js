@@ -1199,15 +1199,19 @@
       '<div class="field"><span>Quels produits</span><div class="roles">' +
       '<label class="choice"><input type="radio" name="lw" value="list" checked><b>La liste affichée (' + a.fmt(Math.min(rows.length, 300)) + ')</b></label>' +
       '<label class="choice"><input type="radio" name="lw" value="one"><b>Un seul produit, plusieurs fois</b></label></div></div>' +
-      '<label class="field" id="lOne" hidden><span>Produit</span><input class="input" id="lQ" list="lDL" placeholder="Nom ou référence"><datalist id="lDL">' + (cache.products || []).slice(0, 2000).map(function (p) { return '<option value="' + esc(p.name + (p.ref ? ' · ' + p.ref : '')) + '">'; }).join('') + '</datalist></label>' +
+      '<div id="lOne" hidden><label class="field"><span>Produit</span><input class="input" id="lQ" type="search" autocomplete="off" placeholder="Nom ou référence"></label><div class="card list" id="lR" style="max-height:300px;overflow:auto;padding:0"></div><div id="lCh"></div></div>' +
       '<label class="field" id="lNb" hidden><span>Nombre d\'étiquettes</span><input class="input" id="lN" type="number" min="1" max="60" value="12"></label>' +
       '<label class="row" style="gap:8px"><input type="checkbox" id="lPr" checked style="width:20px;height:20px;accent-color:var(--vert)"> Afficher le prix</label>' +
       '<button class="btn full" id="lGo">Préparer l\'impression</button>', function (el, close) {
         var $ = function (id) { return el.querySelector('#' + id); };
         el.querySelectorAll('input[name=lw]').forEach(function (r) { r.onchange = function () { var one = el.querySelector('input[name=lw]:checked').value === 'one'; $('lOne').hidden = !one; $('lNb').hidden = !one; }; });
+        /* Produit choisi dans une liste horizontale, comme Nouvelle vente (13/12/2026). */
+        var lSel = null, lRes = function () { var t = String($('lQ').value || '').trim().toLowerCase(); $('lR').innerHTML = t.length < 2 ? '<div class="empty">Écrivez au moins 2 lettres.</div>' : (cache.products || []).filter(function (p) { return [p.name, p.ref, p.barcode].join(' ').toLowerCase().indexOf(t) >= 0; }).slice(0, 30).map(function (p) { return pickRow(p, 'data-lp="' + esc(p.id) + '"', { btn: 'Choisir' }); }).join('') || '<div class="empty">Aucun produit.</div>'; };
+        $('lQ').oninput = lRes; lRes();
+        $('lR').onclick = function (e) { var b = e.target.closest('[data-lp]'); if (!b) return; lSel = (cache.products || []).filter(function (x) { return x.id === b.dataset.lp; })[0]; $('lCh').innerHTML = lSel ? '<div class="note small"><div>Produit choisi : <b>' + esc(lSel.name) + '</b></div></div>' : ''; };
         $('lGo').onclick = function () {
           var one = el.querySelector('input[name=lw]:checked').value === 'one', list = rows.slice(0, 300);
-          if (one) { var v = $('lQ').value, p = (cache.products || []).filter(function (x) { return (x.name + (x.ref ? ' · ' + x.ref : '')) === v; })[0]; if (!p) return a.toast('Choisissez un produit de la liste'); list = []; for (var i = 0; i < Math.min(60, Math.max(1, +$('lN').value || 1)); i++) list.push(p); }
+          if (one) { var p = lSel; if (!p) return a.toast('Choisissez un produit de la liste'); list = []; for (var i = 0; i < Math.min(60, Math.max(1, +$('lN').value || 1)); i++) list.push(p); }
           if (!list.length) return a.toast('Aucun produit dans la liste');
           var w = window.open('', '_blank'); if (!w) return a.toast('Autorisez les fenêtres pour imprimer');
           w.document.write('<p style="font:14px sans-serif;padding:20px">Préparation des étiquettes…</p>');

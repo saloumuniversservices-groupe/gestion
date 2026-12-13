@@ -440,7 +440,7 @@
       '<div class="card pad stack" style="gap:8px"><b>1. Le fournisseur *</b><div id="bSup"></div></div>' +
       '<div class="stack" id="bStep2" hidden><b>2. Les produits · dans l\'ordre des alertes</b>' +
       '<label class="search">' + a.I.search + '<input id="bq" type="search" autocomplete="off" placeholder="Nom ou référence du produit" aria-label="Chercher un produit"></label>' +
-      '<div class="chips" id="bF"></div>' + (FX ? FX.bar() : '') + '<div class="tiles" id="bTiles"><div class="empty">Chargement des produits…</div></div><div id="bMore"></div></div></div>' +
+      '<div class="chips" id="bF"></div>' + (FX ? FX.bar() : '') + '<div class="tiles as-list" id="bTiles"><div class="empty">Chargement des produits…</div></div><div id="bMore"></div></div></div>' +
       '<aside class="pos-cart card" id="bCart"></aside></div><div class="pos-bar" id="bBar" hidden></div>', function (el, close) {
       el.classList.add('pos-sheet'); el.parentNode.classList.add('pos-bg');
       var $ = function (id) { return el.querySelector('#' + id); }, alive = function () { return document.body.contains(el); };
@@ -466,10 +466,12 @@
       var tile = function (r) {
         var p = r.p, c = inCart(p.id), stt = r.q === null ? ['o', 'non compté'] : r.q <= 0 ? ['r', 'rupture'] : r.q <= r.al ? ['w', 'reste ' + qf(r.q)] : ['o', qf(r.q)];
         var cs = r.ord > 0 ? 'déjà commandé ' + qf(r.ord) : r.want > 0 ? 'conseillé ' + qf(r.want) : '';
-        return '<div class="tile card ach-t' + (c ? ' on' : '') + '" role="button" tabindex="0" data-id="' + esc(p.id) + '" aria-label="Choisir la quantité de ' + esc(p.name) + '">' + S.thumb(p, 40) +
-          '<button type="button" class="tile-add' + (c ? ' ach-n' : '') + '" data-add="' + esc(p.id) + '" aria-label="Ajouter ' + esc(p.name) + ' à la commande" title="Ajouter à la commande">' + (c ? qf(c.qty) : '+') + '</button>' +
-          '<span class="tn">' + esc(p.name) + '</span>' + (p.ref ? '<span class="ach-cs">Réf. ' + esc(p.ref) + '</span>' : '') + (window.SU_STOCK && window.SU_STOCK.placeTxt && window.SU_STOCK.placeTxt(p) ? '<span class="ach-cs">📍 ' + esc(window.SU_STOCK.placeTxt(p)) + '</span>' : '') +
-          '<span class="tp"><span class="ach-st ' + stt[0] + '">' + stt[1] + '</span><span class="ach-cs">' + cs + '</span></span>' + (FX ? FX.shot(p) : '') + '</div>';
+        /* Une ligne horizontale par produit, comme Nouvelle vente (demande du propriétaire, 13/12/2026 : « toujours en horizontal comme dans caisse »). */
+        var pl = window.SU_STOCK && window.SU_STOCK.placeTxt ? window.SU_STOCK.placeTxt(p) : '';
+        return '<div class="tile card pl ach-t' + (c ? ' on' : '') + '" role="button" tabindex="0" data-id="' + esc(p.id) + '" aria-label="Choisir la quantité de ' + esc(p.name) + '">' + S.thumb(p, 38) +
+          '<div class="pl-m"><div class="pl-n">' + esc(p.name) + '</div><div class="pl-d">' + (p.ref ? '<span>Réf. <b>' + esc(p.ref) + '</b></span>' : '') + (pl ? '<span>📍 ' + esc(pl) + '</span>' : '') + (cs ? '<span>' + esc(cs) + '</span>' : '') + '</div></div>' +
+          '<div class="pl-p"><span class="ach-st ' + stt[0] + '">' + stt[1] + '</span></div>' + (FX ? FX.shot(p) : '') +
+          '<button type="button" class="tile-add' + (c ? ' ach-n' : '') + '" data-add="' + esc(p.id) + '" aria-label="Ajouter ' + esc(p.name) + ' à la commande" title="Ajouter à la commande">' + (c ? qf(c.qty) : '+') + '</button></div>';
       };
       drawTiles = function () {
         var box = $('bTiles'); if (!box) return;
@@ -726,7 +728,7 @@
     a.sheet('<h2>' + esc(title) + '</h2><label class="search">' + a.I.search + '<input id="kQ" type="search" autocomplete="off" placeholder="Nom ou référence du produit" aria-label="Chercher un produit"></label><div class="card list" id="kL"></div>', function (el, close) {
       var draw = function () {
         var q = nrm(el.querySelector('#kQ').value), qc = q.replace(/ /g, ''), l = (prods || []).filter(function (p) { if (p.cat === 'transport' || p.unit === 'service') return false; return !q || nrm([p.name, p.ref, p.barcode, (p.models || []).join(' ')].join(' ')).indexOf(q) >= 0 || (!!qc && nrm(p.ref).replace(/ /g, '').indexOf(qc) >= 0); });
-        el.querySelector('#kL').innerHTML = l.length ? l.slice(0, 40).map(function (p) { var qy = S.qtyAt(p, ALLS); return '<button type="button" class="item ach-row" data-k="' + esc(p.id) + '"><span class="grow"><b>' + esc(p.name) + '</b><span class="small muted" style="display:block">' + esc([p.ref ? 'Réf. ' + p.ref : '', qy === null ? '' : qy <= 0 ? 'en rupture' : 'en stock ' + qf(qy)].filter(Boolean).join(' · ')) + '</span></span></button>'; }).join('') + (l.length > 40 ? '<div class="item small muted">Écrivez le nom ou la référence pour voir les autres.</div>' : '') : '<div class="empty">Aucun produit à ce nom.</div>';
+        el.querySelector('#kL').innerHTML = l.length ? l.slice(0, 40).map(function (p) { return S.pickRow(p, 'data-k="' + esc(p.id) + '"', { noPrice: true, btn: 'Choisir', extra: (function () { var qy = S.qtyAt(p, ALLS); return qy === null ? '' : '<span>' + (qy <= 0 ? 'en rupture' : 'en stock ' + qf(qy)) + '</span>'; })() }); }).join('') /* lignes horizontales comme Nouvelle vente (13/12/2026) ; jamais le prix de vente ici */ + (l.length > 40 ? '<div class="item small muted">Écrivez le nom ou la référence pour voir les autres.</div>' : '') : '<div class="empty">Aucun produit à ce nom.</div>';
       };
       el.querySelector('#kQ').oninput = function () { clearTimeout(tq); tq = setTimeout(draw, 170); };
       if (S.addBtn) S.addBtn(el.querySelector('#kQ'), function (np) { close(); done(np); });
