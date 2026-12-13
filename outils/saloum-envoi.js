@@ -1032,6 +1032,20 @@ async function waRoutes(req, env, url, origin) {
     return R && R.lisible && R.reference ? out({ ok: true, r: R }, 200, origin) : out({ ok: false, r: R || null }, 200, origin);
   }
   /* Messages des clients de l'eau sur le 76 260 07 92 : lus et répondus seulement par Cheikh, dans Mon espace privé (12/12/2026). */
+  /* Corriger le nom d'un client depuis le compte de Cheikh (demande du propriétaire, 13/12/2026 : « je dois pouvoir modifier le nom des clients ») :
+     sa fiche staff ne peut pas écrire une fiche client existante ; le relais le fait pour lui (et pour les propriétaires), comme « Modifier le client » + spread() :
+     la fiche (Prénom, Nom, ancien nom gardé dans oldName) puis le nom sur ses factures, devis, réparations, rendez-vous et véhicules. POST { key, first, last }. */
+  if (url.pathname === '/wa/client/nom' && req.method === 'POST') {
+    const em = String(who.email || '').toLowerCase(); if (em !== EAU_OWNER && OWNERS.indexOf(em) < 0) return out({ error: 'refusé' }, 403, origin);
+    const b = await req.json().catch(() => ({})), key = String(b.key || '').trim(), cap = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/(^|[\s'’-])(\S)/g, (m, a, c) => a + c.toUpperCase()).slice(0, 60);
+    const first = cap(b.first), last = cap(b.last), name = [first, last].filter(Boolean).join(' ');
+    if (!/^[\w-]{3,40}$/.test(key) || name.length < 2) return out({ error: 'nom ou fiche manquant' }, 400, origin);
+    const tok = await saToken(env), f = await fsGet('clients/' + encodeURIComponent(key), tok).catch(() => null); if (!f) return out({ error: 'fiche introuvable' }, 404, origin);
+    if (fsVal(f.team)) return out({ error: 'fiche de l\'équipe' }, 400, origin);
+    const old = String(fsVal(f.name) || ''), L = await bossClients(env).catch(() => []), me = L.find(x => x.id === key);
+    const r = await aiTaskDo2(env, { kind: 'cliedit', who: { email: em, name: em === EAU_OWNER ? 'Cheikh Tidjane Mbow' : 'Propriétaire', tel: '' }, payload: { key, old, name, first, last, keepOld: !fsVal(f.oldName) && old && old !== name, person: fsVal(f.person) != null, also: (me && me.also) || [] } });
+    return out({ ok: /^Fait/.test(r), msg: r, name }, 200, origin);
+  }
   if (url.pathname === '/wa/eau/log' || url.pathname === '/wa/eau/reply' || url.pathname === '/wa/eau/register' || url.pathname === '/wa/eau/pont') {
     if (String(who.email || '').toLowerCase() !== EAU_OWNER) return out({ error: 'refusé' }, 403, origin);
     /* Pont avec son WhatsApp personnel : GET = état ; POST { tpl: 1 } = demander à Meta le message modèle `message_eau`. */
@@ -4161,7 +4175,7 @@ async function aiTaskDo2(env, t) {
   if (t.kind === 'cliedit') {
     /* Comme « Modifier le client » + spread() de js/clients.js : la fiche, puis le nom sur ses factures, devis, réparations, rendez-vous et véhicules. */
     const up = { updatedAt: now, updatedBy: BY.by };
-    if (p.name) { up.name = p.name; up.lastName = p.name; up.firstName = ''; if (p.person) up.person = p.name; if (p.keepOld) up.oldName = p.old; }
+    if (p.name) { up.name = p.name; up.lastName = p.last != null ? p.last : p.name; up.firstName = p.first != null ? p.first : ''; if (p.person) up.person = p.name; if (p.keepOld) up.oldName = p.old; }
     if (p.cat) { up.cat = p.cat; up.catAt = now; up.catBy = BY.by; }
     try { await fsCommitTx(tok, null, [fsUpd(root, 'clients/' + p.key, up), jr('client', 'client ' + p.old + (p.name ? ' renommé ' + p.name : '') + (p.cat ? ' · catégorie ' + CLI_CAT[p.cat] : ''))]); }
     catch (e) { return 'Pas modifié : la fiche de ce client est introuvable.'; }

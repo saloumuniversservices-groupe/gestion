@@ -180,6 +180,8 @@
       if (!g.client) return Promise.resolve(g);
       if (g.client.key.length >= 11 && window.SU_SAVECLIENT) jobs.push(Promise.resolve(window.SU_SAVECLIENT(db, g.client.key, clean({ name: g.client.name, lastName: g.client.lastName, firstName: g.client.firstName, address: g.client.address, email: g.client.email, phone: g.client.phone }))).catch(function () {}));
       if (g.vehicle) jobs.push(db.collection('vehicles').doc(plateN(g.vehicle.plate)).set(Object.assign(isOff(g.vehicle.plate) ? { off: false, onAt: Date.now() } : {}, clean({ plate: g.vehicle.plate, brand: g.vehicle.brand, model: g.vehicle.model, vin: g.vehicle.vin, fuel: g.vehicle.fuel, clientName: g.client.name, lastName: g.client.lastName, firstName: g.client.firstName, phone: g.client.phone, clientKey: g.client.key, driverName: g.driver ? g.driver.name : '', driverPhone: g.driver ? g.driver.phone : '', updatedAt: Date.now() })), { merge: true }).catch(function () {}));
+      /* Nom complété sur un client déjà choisi, par un compte qui ne peut pas écrire une fiche existante (Cheikh, 13/12/2026) : le relais corrige la fiche et ses documents. */
+      if (st.client && !st.isNew && a.S.ro && g.client.name && g.client.name !== nameOf(st.client) && st.client.id && window.SU_CLIENTS && window.SU_CLIENTS.waCall) jobs.push(window.SU_CLIENTS.waCall('/wa/client/nom', { key: st.client.id, first: g.client.firstName, last: g.client.lastName || g.client.name }).catch(function () {}));
       CACHE.t = 0;
       return Promise.all(jobs).then(function () { return g; });
     }

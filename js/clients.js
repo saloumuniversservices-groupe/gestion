@@ -741,7 +741,11 @@
             /* Une fiche réunie (doublons) garde le nom de la personne à part : il suit la correction, sinon l'ancien nom resterait affiché. */
             if (c.person) base.person = n;
             btn.disabled = true;
-            return col.doc(c.key).set(base, { merge: true }).then(function () { close(); a.toast('Client enregistré'); spread(c.key, n, '').then(function (k) { if (k) a.toast('Client corrigé partout : ' + k + ' document' + (k > 1 ? 's' : '') + ' mis à jour'); }); }).catch(fail);
+            return col.doc(c.key).set(base, { merge: true }).then(function () { close(); a.toast('Client enregistré'); spread(c.key, n, '').then(function (k) { if (k) a.toast('Client corrigé partout : ' + k + ' document' + (k > 1 ? 's' : '') + ' mis à jour'); }); }).catch(function (e) {
+              /* Compte qui ne peut pas écrire une fiche existante (Cheikh, 13/12/2026 : « je dois pouvoir modifier le nom des clients ») : le relais corrige le nom, partout. */
+              if (!(e && e.code === 'permission-denied') || !n) return fail(e);
+              return waCall('/wa/client/nom', { key: c.key, first: fn, last: ln || n }).then(function (r) { if (!r || !r.ok) throw r || {}; close(); a.toast('Nom corrigé : ' + (r.name || n) + ' (fiche et documents)'); }).catch(function () { fail(e); });
+            });
           }
           /* 3. Nouveau numéro : la fiche passe à ce numéro, et les fiches d'avant lui sont réunies. */
           if (nk.length < 11) return a.toast('Écrivez un numéro à 9 chiffres (ex. 77 123 45 67)');
