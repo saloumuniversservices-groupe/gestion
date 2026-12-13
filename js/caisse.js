@@ -603,14 +603,19 @@
       document.querySelectorAll('#dList [data-x]').forEach(function (b) { b.onclick = function () { cancelSale(l.filter(function (x) { return x.id === b.dataset.x; })[0]); }; });
     }, function () { document.getElementById('dList').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   }
-  function cancelSale(s) {
+  function cancelSale(s, relay) {
     var a = A();
-    a.sheet('<h2>Annuler la vente ' + a.esc(s.no) + '</h2><p class="muted" style="margin:0">' + a.fmt(s.total) + ' F · les articles reviennent dans le stock.</p>' +
+    a.sheet('<h2>Annuler la vente ' + a.esc(s.no) + '</h2><p class="muted" style="margin:0">' + a.fmt(s.total) + ' F · les articles reviennent dans le stock' + (s.pay === 'credit' ? ' ; ce qui est déjà payé ne compte plus' : '') + (s.repairId ? ' ; la réparation pourra être refacturée' : '') + '.</p>' +
       '<label class="field"><span>Motif (obligatoire)</span><input class="input" id="xW" maxlength="120" placeholder="Erreur de caisse, client a rendu l\'article…"></label><button class="btn danger full" id="xGo">Annuler la vente</button>',
       function (el, close) {
         el.querySelector('#xGo').onclick = function () {
           var why = el.querySelector('#xW').value.trim(); if (why.length < 3) { el.querySelector('#xW').focus(); return a.toast('Écrivez le motif : sans motif, la vente n\'est pas annulée'); }
           var btn = this; btn.disabled = true;
+          /* Cheikh et les propriétaires : par le relais (le compte de Cheikh ne peut pas écrire une vente qui n'est pas agro) ; il rend le stock,
+             remet le devis « en attente » et la réparation « à facturer » (demande du propriétaire, 13/12/2026). */
+          if (relay && window.SU_CLIENTS && window.SU_CLIENTS.waCall) return window.SU_CLIENTS.waCall('/wa/vente/annuler', { id: s.id, why: why, name: a.myName() }).then(function (r) {
+            if (!r || !r.ok) throw r || {}; close(); a.toast((r.msg || 'Vente annulée').replace(/^Fait : /, ''));
+          }).catch(function (r) { btn.disabled = false; a.toast((r && (r.msg || r.error)) || 'Refusé : réessayez'); });
           Promise.all(s.items.map(function (it) { return S().applyMove(it.pid, s.site, 'retour', it.qty, 'Annulation vente ' + s.no, s.no).catch(function () {}); }))
             .then(function () { return a.db.collection('sales').doc(s.id).update({ status: 'annulee', cancelReason: why, cancelBy: a.S.email, cancelAt: Date.now() }); })
             .then(function () {

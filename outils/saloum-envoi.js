@@ -1046,6 +1046,17 @@ async function waRoutes(req, env, url, origin) {
     const r = await aiTaskDo2(env, { kind: 'cliedit', who: { email: em, name: em === EAU_OWNER ? 'Cheikh Tidjane Mbow' : 'Propriétaire', tel: '' }, payload: { key, old, name, first, last, keepOld: !fsVal(f.oldName) && old && old !== name, person: fsVal(f.person) != null, also: (me && me.also) || [] } });
     return out({ ok: /^Fait/.test(r), msg: r, name }, 200, origin);
   }
+  /* Annuler une facture depuis sa fiche, motif obligatoire (demande du propriétaire, 13/12/2026) : Cheikh (son compte en lecture ne peut pas écrire
+     une vente qui n'est pas agro) et les propriétaires. POST { id, why }. Pas les archives d'avant décembre 2026 (saau-…). */
+  if (url.pathname === '/wa/vente/annuler' && req.method === 'POST') {
+    const em = String(who.email || '').toLowerCase(); if (em !== EAU_OWNER && OWNERS.indexOf(em) < 0) return out({ error: 'refusé' }, 403, origin);
+    const b = await req.json().catch(() => ({})), id = String(b.id || '').trim(), why = String(b.why || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!/^[\w-]{3,60}$/.test(id) || /^saau-/.test(id)) return out({ error: 'facture inconnue' }, 400, origin);
+    if (why.length < 3) return out({ error: 'Écrivez le motif' }, 400, origin);
+    const nm = String(b.name || '').replace(/[<>]/g, '').trim().slice(0, 60) || (em === EAU_OWNER ? 'Cheikh Tidjane Mbow' : 'Propriétaire');
+    const r = await aiTaskDo2(env, { kind: 'venteannul', who: { email: em, name: nm, tel: '' }, payload: { id, why } }).catch(e => 'Erreur : ' + String(e && e.message || e).slice(0, 120));
+    return out({ ok: /^Fait/.test(r), msg: r }, 200, origin);
+  }
   if (url.pathname === '/wa/eau/log' || url.pathname === '/wa/eau/reply' || url.pathname === '/wa/eau/register' || url.pathname === '/wa/eau/pont') {
     if (String(who.email || '').toLowerCase() !== EAU_OWNER) return out({ error: 'refusé' }, 403, origin);
     /* Pont avec son WhatsApp personnel : GET = état ; POST { tpl: 1 } = demander à Meta le message modèle `message_eau`. */
@@ -4141,6 +4152,36 @@ async function aiTaskDo2(env, t) {
     writes.push(jr('vente', 'facture ' + p.no + ' modifiée : ' + fmtF(p.before.total) + ' F → ' + fmtF(p.ttc) + ' F · ' + p.why + (conv ? ' · déjà payé ' + fmtF(conv) + ' F, reste ' + fmtF(p.ttc - conv) + ' F' : '')));
     await fsCommitTx(tok, tx, writes); PROD_CACHE = null;
     return 'Fait : facture ' + p.no + ' modifiée (' + fmtF(p.before.total) + ' F → ' + fmtF(p.ttc) + ' F)' + (conv ? ', il reste ' + fmtF(p.ttc - conv) + ' F à payer' : '') + '.';
+  }
+  /* Annuler une facture, toujours avec son motif (demande du propriétaire, 13/12/2026 : « possible pour toutes les factures qui s'affichent là-bas, mais toujours avec motif ») :
+     pour Cheikh et les propriétaires, depuis la fiche de la facture (route /wa/vente/annuler). Le stock revient, le devis lié repasse « en attente »,
+     la réparation liée revient à « prête, à facturer » (on peut refaire la facture), et ses paiements ne comptent plus (caisses.js, tableau.js, compta.js, agro.js). */
+  if (t.kind === 'venteannul') {
+    const BYc = { by: t.who.email, byName: t.who.name };
+    const tx = await fsTx(tok), sf = await fsGetTx(tok, 'sales/' + p.id, tx); if (!sf) return 'Cette facture n\'existe plus.';
+    const s = {}; Object.keys(sf).forEach(k => { s[k] = fsVal(sf[k]); }); if (s.status === 'annulee') return 'Cette facture est déjà annulée.';
+    const no = s.no || p.id, site = s.site || '', writes = [], tot = {};
+    (s.items || []).forEach(i => { if (i.pid && +i.qty > 0) tot[i.pid] = (tot[i.pid] || 0) + (+i.qty); });
+    for (const pid of Object.keys(tot)) {
+      const f = await fsGetTx(tok, 'products/' + pid, tx); if (!f || !site) continue; const stock = Object.assign({}, fsVal(f.stock) || {});
+      const after = r3((+stock[site] || 0) + tot[pid]); stock[site] = after; const all = Object.keys(stock).reduce((x, k) => x + (+stock[k] || 0), 0);
+      const nm = ((s.items || []).find(i => i.pid === pid) || {}).name || '';
+      writes.push(fsUpd(root, 'products/' + pid, { stock, qty: all, inStock: all > 0, updatedAt: now, updatedBy: BYc.by }));
+      writes.push(bossDoc(root, 'stockMoves', rid(), Object.assign({ productId: pid, name: String(nm).slice(0, 120), site, type: 'retour', delta: tot[pid], after, reason: 'Annulation vente ' + no + ' : ' + p.why.slice(0, 80), doc: no }, BYc)));
+    }
+    writes.push(fsUpd(root, 'sales/' + p.id, { status: 'annulee', cancelReason: p.why, cancelBy: BYc.by, cancelAt: now }));
+    if (s.repairId) {
+      const rf = await fsGetTx(tok, 'repairs/' + s.repairId, tx);
+      if (rf && fsVal(rf.saleId) === p.id) {
+        const w = fsUpd(root, 'repairs/' + s.repairId, { status: 'terminee', saleCancel: (fsVal(rf.saleCancel) || []).concat([{ no, why: p.why, at: now, by: BYc.by, byName: BYc.byName }]) });
+        w.updateMask.fieldPaths = w.updateMask.fieldPaths.concat(['saleId', 'saleNo', 'paidWith', 'payMode', 'paidNow', 'stockOut', 'closedAt', 'steps.facture']); writes.push(w);
+      }
+    }
+    let paid = 0; try { (await fsQuery(tok, 'payments', ['amount', 'mode'], ['saleId', p.id])).forEach(x => { if (x.mode !== 'echange') paid += +x.amount || 0; }); } catch (e) {}
+    writes.push(bossDoc(root, 'journal', 'annul-' + rid(), Object.assign({ type: 'annulation', text: BYc.byName + ' a annulé la vente ' + no + ' (' + fmtF(+s.total || 0) + ' F) : ' + p.why }, BYc)));
+    await fsCommitTx(tok, tx, writes); PROD_CACHE = null;
+    try { const q = await fsQuery(tok, 'quotes', ['status'], ['saleId', p.id]); if (q.length) await fsCommitTx(tok, null, q.map(x => { const w = fsUpd(root, 'quotes/' + x.id, { status: 'attente', backAt: now, backWhy: 'Vente ' + no + ' annulée : ' + p.why, updatedAt: now, updatedBy: BYc.by }); w.updateMask.fieldPaths.push('saleNo', 'saleId'); return w; })); } catch (e) {}
+    return 'Fait : vente ' + no + ' annulée' + (Object.keys(tot).length ? ', le stock est revenu' : '') + (s.repairId ? ', la réparation peut être refacturée' : '') + (paid ? ' ; les ' + fmtF(paid) + ' F déjà payés ne comptent plus' : '') + '.';
   }
   if (t.kind === 'envfac') { const e = await sendSaleInvoice(env, p.id, p.to); return e ? 'Pas envoyée (' + e + '). Envoyez-la depuis le logiciel.' : 'Envoyée : facture ' + p.no + ' partie en PDF sur le WhatsApp du client.'; }
   if (t.kind === 'prodedit') {

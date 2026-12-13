@@ -147,7 +147,8 @@
       /* Ceux qui voient tout recalculent les comptes tout de suite ; le responsable agro lit le dernier calcul. */
       full && window.SU_ACCT && window.SU_ACCT.agroSnap ? window.SU_ACCT.agroSnap(null, true).then(function (l) { return l ? { at: Date.now(), accs: l } : null; }) : db.collection('agroView').doc('ledger').get().then(function (d) { return d.exists ? d.data() : null; }, function () { return null; })
     ]).then(function (r) {
-      D.sales = r[0]; D.pays = r[1]; D.exps = r[2]; D.vers = r[3]; D.accs = (r[4] && r[4].accs) || []; D.at = (r[4] && r[4].at) || 0; D.ok = true; draw();
+      var XS = {}; r[0].forEach(function (s) { if (s.status === 'annulee') XS[s.id] = 1; });
+      D.sales = r[0]; D.pays = r[1].filter(function (p) { return !(p.saleId && XS[p.saleId]); }); /* facture annulée : ses paiements ne comptent plus */ D.exps = r[2]; D.vers = r[3]; D.accs = (r[4] && r[4].accs) || []; D.at = (r[4] && r[4].at) || 0; D.ok = true; draw();
     }, function () { D.err = true; draw(); });
   };
 })();

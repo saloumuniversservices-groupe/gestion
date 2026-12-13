@@ -80,7 +80,8 @@
           if (fee) lines.push({ acc: '7071', d: 0, c: fee });
           E(day, 'VT', o.no, 'Commande site ' + o.no + ' · ' + o.name, lines, actCat(o.cat));
         });
-        r[2].forEach(function (d) { var p = d.data(), t = a.toDate(p.at); if (!t) return; E(ymd(t), 'CA', p.saleNo, 'Règlement client ' + (p.clientName || '') + ' · ' + p.saleNo, [{ acc: TRESO[p.mode] || '571', d: p.amount, c: 0 }, { acc: '411', d: 0, c: p.amount }], p.act || saleAct[p.saleId]); });
+        var XS = {}; r[8].forEach(function (d) { if (d.data().status === 'annulee') XS[d.id] = 1; }); /* facture annulée : ses paiements ne comptent plus */
+        r[2].forEach(function (d) { var p = d.data(), t = a.toDate(p.at); if (!t || (p.saleId && XS[p.saleId])) return; E(ymd(t), 'CA', p.saleNo, 'Règlement client ' + (p.clientName || '') + ' · ' + p.saleNo, [{ acc: TRESO[p.mode] || '571', d: p.amount, c: 0 }, { acc: '411', d: 0, c: p.amount }], p.act || saleAct[p.saleId]); });
         r[3].forEach(function (d) { var x = d.data(), t = a.toDate(x.at); if (!t || !x.amount) return; E(ymd(t), 'VT', x.saleNo, 'Retour client sur ' + x.saleNo, [{ acc: '701', d: x.amount, c: 0 }, { acc: x.refundMode === 'avoir' ? '411' : (TRESO[x.refundMode] || '571'), d: 0, c: x.amount }], x.act || saleAct[x.saleId] || SU_ACT_OF((x.items || []).map(function (i) { return Object.assign({}, i, { cat: i.cat || pcat[i.pid] }); }))); });
         r[4].forEach(function (d) {
           var p = d.data(); if (p.status !== 'recue' || !p.receivedAt) return;

@@ -332,6 +332,7 @@
   }
   function saleSheet(s) {
     var a = A(), esc = a.esc, F = function (v) { return a.fmt(Math.round(v || 0)) + ' F'; }, cl = s.client || {}, C = window.SU_COMPANY || {};
+    var xRelay = !!((window.SU_PRIVE && window.SU_PRIVE.ok && window.SU_PRIVE.ok()) || (a.S.owner && !a.S.ro)) && !!(window.SU_CLIENTS && window.SU_CLIENTS.waCall);
     var msg = 'Bonjour' + (cl.name ? ' ' + cl.name : '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe');
     a.sheet('<h2>Facture ' + esc(s.no || '') + '</h2><div class="small muted">' + esc([frDay(s.day), cl.name || 'Client au comptoir', cl.phone ? pretty(cl.phone) : '', s.byName ? 'vendu par ' + s.byName : ''].filter(Boolean).join(' · ')) + '</div>' +
       (s.status === 'annulee' ? '<div class="note warn" style="margin-top:10px">Vente annulée' + (s.cancelReason ? ' : ' + esc(s.cancelReason) : '') + '</div>' : docBar()) +
@@ -342,13 +343,13 @@
       ((s.edits || []).length ? '<div class="small muted" style="margin-top:6px">Modifiée ' + s.edits.length + ' fois · dernière : ' + esc(s.edits[s.edits.length - 1].byName || '') + ' (' + esc(s.edits[s.edits.length - 1].why || '') + ')</div>' : '') +
       (window.SU_FACTEDIT && (window.SU_FACTEDIT.canSale ? window.SU_FACTEDIT.canSale(s) : window.SU_FACTEDIT.can()) && s.id && s.status !== 'annulee' && !/^saau-/.test(s.id) ? '<button class="btn ghost full" id="fsE">Modifier la facture</button>' : '') +
       /* Annuler une vente depuis sa fiche, toujours avec un motif (demande du propriétaire, 08/12 puis 13/12/2026 : « possible pour toutes les factures qui s'affichent là-bas, mais toujours avec motif ») :
-         responsable agro (Cheikh, El Hadji) : toutes les ventes Saloum Agro ; gérant : toutes les ventes, sauf celles de l'atelier (elles se gèrent dans la réparation). Le stock revient. */
-      (s.id && s.status !== 'annulee' && !/^saau-/.test(s.id) && !s.repairId && window.SU_CAISSE && window.SU_CAISSE.cancelSale && ((s.act === 'agro' && (a.S.agroRw || (a.S.staff && a.S.staff.role === 'agro'))) || (a.S.owner && !a.S.ro)) ? '<button class="btn ghost full" id="fsX" style="color:var(--rouge)">Annuler la vente</button>' : ''),
+         Cheikh et les propriétaires : toutes les factures (par le relais, qui remet aussi la réparation « à facturer ») ; El Hadji : les ventes Saloum Agro. Le stock revient. */
+      (s.id && s.status !== 'annulee' && !/^saau-/.test(s.id) && window.SU_CAISSE && window.SU_CAISSE.cancelSale && (xRelay || (s.act === 'agro' && !s.repairId && (a.S.agroRw || (a.S.staff && a.S.staff.role === 'agro')))) ? '<button class="btn ghost full" id="fsX" style="color:var(--rouge)">Annuler la vente</button>' : ''),
       function (el, close) {
         var c = el.querySelector('#fsC'); if (c) c.addEventListener('click', close);
         var mc = el.querySelector('#fsM'); if (mc) mc.onclick = function () { close(); window.SU_CLIENTS.editKey(s.clientKey, { name: cl.name, phone: cl.phone }); };
         var e = el.querySelector('#fsE'); if (e) e.onclick = function () { close(); window.SU_FACTEDIT.editSale(s); };
-        var xb = el.querySelector('#fsX'); if (xb) xb.onclick = function () { close(); window.SU_CAISSE.cancelSale(s); };
+        var xb = el.querySelector('#fsX'); if (xb) xb.onclick = function () { close(); window.SU_CAISSE.cancelSale(s, xRelay); };
         /* Facture à crédit : ce qui est déjà payé, ce qui reste, et la touche « Le client a payé » (demande du propriétaire, 05/12/2026) :
            on note un paiement, entier ou en partie, sans passer par « Modifier la facture ». C'est le même encaissement que sur la fiche du client. */
         var pb = el.querySelector('#fsP'), CL = window.SU_CLIENTS;

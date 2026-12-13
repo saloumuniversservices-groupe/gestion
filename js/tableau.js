@@ -67,9 +67,11 @@
   function load(force) {
     if (D && !force && Date.now() - DAt < 120e3) return Promise.resolve(D);
     var db = A().db, O = db.collection('ownerData');
+    /* Facture annulée : ses paiements ne comptent plus (demande du propriétaire, 13/12/2026). */
+    function payOk(pays, sales) { var x = {}; sales.forEach(function (s) { if (s.status === 'annulee') x[s.id] = 1; }); return pays.filter(function (p) { return !(p.saleId && x[p.saleId]); }); }
     if (SC()) return Promise.all([all(db.collection('sales').where('act', '==', 'agro')), all(db.collection('payments').where('act', '==', 'agro')), all(db.collection('expenses').where('act', '==', 'agro')), all(SU_DATA.products)]).then(function (r) {
       /* Responsable agro : le même tableau de bord, avec seulement ce qu'il a le droit de voir (Saloum Agro). */
-      D = { meta: {}, days: {}, sales: r[0].filter(function (s) { return !s.legacy && s.status !== 'annulee'; }), legacy: [], payments: r[1], returns: [], purchases: [], legacyPur: [], spay: [],
+      D = { meta: {}, days: {}, sales: r[0].filter(function (s) { return !s.legacy && s.status !== 'annulee'; }), legacy: [], payments: payOk(r[1], r[0]), returns: [], purchases: [], legacyPur: [], spay: [],
         expenses: r[2].filter(function (x) { return x.status !== 'annulee' && !x.legacy; }), products: r[3].filter(function (p) { return !p.hasVariants && window.SU_IS_AGRO(p.cat); }), allProducts: r[3].filter(function (p) { return window.SU_IS_AGRO(p.cat); }), priv: [], opening: [], wh: null, ld: {} };
       fifo(D); DAt = Date.now(); return D;
     });
@@ -85,7 +87,7 @@
         var days = {};
         r[0].forEach(function (y) { if (y && y.days) Object.keys(y.days).forEach(function (k) { days[k] = y.days[k]; }); });
         if (!Object.keys(days).length && r[1] && r[1].days) days = r[1].days; // ancienne copie (sans les détails)
-        D = { meta: meta || (r[1] ? { upTo: r[1].upTo } : {}), days: days, sales: r[2].filter(function (s) { return !s.legacy && s.status !== 'annulee'; }), legacy: (r[14] || []).filter(function (s) { return s.legacy && s.status !== 'annulee'; }).map(function (s) { s.day = s.oldAt ? key(new Date(s.oldAt)) : s.day; return s; }), payments: r[3], returns: r[4],
+        D = { meta: meta || (r[1] ? { upTo: r[1].upTo } : {}), days: days, sales: r[2].filter(function (s) { return !s.legacy && s.status !== 'annulee'; }), legacy: (r[14] || []).filter(function (s) { return s.legacy && s.status !== 'annulee'; }).map(function (s) { s.day = s.oldAt ? key(new Date(s.oldAt)) : s.day; return s; }), payments: payOk(r[3], r[2]), returns: r[4],
           purchases: r[5].filter(function (p) { return !/^saau-/.test(p.id) && p.status !== 'annulee'; }), legacyPur: r[5].filter(function (p) { return /^saau-/.test(p.id) && p.status !== 'annulee'; }), spay: r[6], expenses: r[7].filter(function (x) { return x.status !== 'annulee' && !x.legacy; }).concat(r[12] ? window.SU_CORP.expenses(r[12]) : []).concat(r[13] ? window.SU_PAY.expenses(r[13]) : []),
           products: r[8].filter(function (p) { return !p.hasVariants; }), allProducts: r[8], priv: r[9], opening: r[10], wh: r[11] || null, ld: {} };
         fifo(D); DAt = Date.now(); return D;
