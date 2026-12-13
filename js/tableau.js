@@ -211,7 +211,7 @@
       var k = x.date || key(new Date(ms(x.at))); if (!inR(k) || st.site) return;
       N.p -= x.amount || 0; o.L.p.push({ no: 'Dépense', d: k, who: (((window.SU_PURCH || {}).EXP || {})[x.cat] || x.cat || '') + (x.note ? ' · ' + x.note : ''), m: -(x.amount || 0) });
     });
-    var spaid = {}; D.spay.forEach(function (p) { spaid[p.purchaseId] = (spaid[p.purchaseId] || 0) + (p.amount || 0); var k = key(new Date(ms(p.at))); if (inR(k)) bump(k, 'ps', p.amount || 0); });
+    var spaid = window.SU_SPAID ? window.SU_SPAID(D.spay, D.purchases).paid : {}; D.spay.forEach(function (p) { if (!window.SU_SPAID) spaid[p.purchaseId] = (spaid[p.purchaseId] || 0) + (p.amount || 0); var k = key(new Date(ms(p.at))); if (inR(k)) bump(k, 'ps', p.amount || 0); }); /* avances sur commande comprises (13/12/2026) */
     /* Même règle pour les achats de l'ancien logiciel : « Restant dû sur achats » = achat par achat, comme la page Achats
        (montant − avoir − déjà payé avant − payé depuis dans le nouveau logiciel). */
     if (!st.site) (D.legacyPur || []).forEach(function (p) {

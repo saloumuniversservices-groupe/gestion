@@ -242,13 +242,18 @@
     /* « Voir » : le document s'ouvre dans le logiciel même (visionneuse). « Télécharger » se trouve dans la visionneuse. */
     var pt = pairTo();
     var all = [['pdf', ' class="doc-see"', B.eye + 'Voir'], pt ? ['dl', ' class="doc-wa" data-pair="1"', B.wa + 'Envoyer à ' + pt.short] : ['dl', '', B.pdf + 'Télécharger'], ['print', '', B.print + 'Imprimer'], ['wa', ' class="doc-wa"', B.wa + (only && only.length < 3 ? 'Envoyer en PDF' : 'WhatsApp')], ['share', '', B.share + 'Partager']];
-    return '<div class="doc-bar">' + all.filter(function (x) { return only ? only.indexOf(x[0]) >= 0 : x[0] !== 'dl'; }).map(function (x) { return '<button type="button"' + x[1] + ' data-doc="' + x[0] + '">' + x[2] + '</button>'; }).join('') +
-      (x ? '<button type="button" class="doc-x" data-docx="1">' + XI + 'Annuler</button>' : '') + '</div>';
+    /* x : true (ou { cancel: true }) ajoute « Annuler » ; { pay: true } ajoute « Payer » (6e touche des commandes aux fournisseurs : avance, 13/12/2026). */
+    var xc = x === true || !!(x && x.cancel), xp = !!(x && x.pay);
+    return '<div class="doc-bar' + (xp ? ' doc-6' : '') + '">' + all.filter(function (x) { return only ? only.indexOf(x[0]) >= 0 : x[0] !== 'dl'; }).map(function (x) { return '<button type="button"' + x[1] + ' data-doc="' + x[0] + '">' + x[2] + '</button>'; }).join('') +
+      (xp ? '<button type="button" class="doc-p" data-docp="1">' + PI + 'Payer</button>' : '') +
+      (xc ? '<button type="button" class="doc-x" data-docx="1">' + XI + 'Annuler</button>' : '') + '</div>';
   }
-  function bindDocBar(el, mk, fname, msg, phone, onCancel) {
+  var PI = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>';
+  function bindDocBar(el, mk, fname, msg, phone, onCancel, onPay) {
     var a = A(), D2 = window.SU_DOCS, blob = null;
     var get = function () { return blob ? Promise.resolve(blob) : mk().then(function (b) { blob = b; return b; }); };
     el.querySelectorAll('[data-docx]').forEach(function (b) { b.onclick = function () { if (onCancel) onCancel(); else a.toast('Annulation impossible ici'); }; });
+    el.querySelectorAll('[data-docp]').forEach(function (b) { b.onclick = function () { if (onPay) onPay(); }; });
     el.querySelectorAll('[data-doc]').forEach(function (b) { b.onclick = function () {
       if (!D2) return a.toast('Mettez le logiciel à jour'); if (b.disabled) return; var w = b.dataset.doc, lab = b.innerHTML; b.disabled = true; b.classList.add('wait');
       var end = function () { b.disabled = false; b.classList.remove('wait'); b.innerHTML = lab; };

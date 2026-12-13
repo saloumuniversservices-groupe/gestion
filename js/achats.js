@@ -23,7 +23,7 @@
     var a = A(), d = { pur: [], pay: [], sup: {} }, r = { pur: 0, pay: 0, sup: 0 };
     var emit = function () {
       if (!r.pur || !r.pay || !r.sup) return;
-      var paid = {}; d.pay.forEach(function (p) { paid[p.purchaseId] = (paid[p.purchaseId] || 0) + (p.amount || 0); });
+      var SP = window.SU_SPAID(d.pay, d.pur), paid = SP.paid; d.adv = SP.adv; /* avances payées sur les commandes, une seule façon de compter */
       d.pur.forEach(function (p) { p.paidSum = paid[p.id] || 0; p.paidSum += p.oldPaid || 0; p.left = p.status === 'annulee' ? 0 : Math.max(0, (p.total || 0) - (p.avoir || 0) - p.paidSum); p.over = p.status === 'annulee' ? 0 : Math.max(0, p.paidSum - ((p.total || 0) - (p.avoir || 0))); });
       cb(d);
     };
@@ -31,6 +31,19 @@
     a.sub(a.live('supplierPayments').onSnapshot(function (q) { d.pay = []; q.forEach(function (x) { var p = x.data(); p.id = x.id; d.pay.push(p); }); r.pay = 1; emit(); }, function () { r.pay = 1; emit(); }));
     a.sub(a.live('suppliers').onSnapshot(function (q) { d.sup = {}; q.forEach(function (x) { d.sup[x.id] = Object.assign({ id: x.id }, x.data()); }); r.sup = 1; emit(); }, function () { r.sup = 1; emit(); }));
   }
+  /* Ce qui est payé sur chaque achat, avances comprises (demande du propriétaire, 13/12/2026 : « payer les fournisseurs à l'avance ») :
+     une avance est un paiement `supplierPayments` noté sur une commande (purchaseId = « avance:<fournisseur>:<n° de commande> »). Elle paie les achats
+     validés depuis cette commande (flow 2, `order` = son numéro), du plus ancien au plus récent ; ce qui reste est une avance chez le fournisseur (adv).
+     Un seul calcul pour toutes les pages (Achats, fiche du fournisseur, tableau de bord). */
+  window.SU_SPAID = function (pays, purs) {
+    var paid = {}, adv = {};
+    (pays || []).forEach(function (p) { var id = String(p.purchaseId || ''), m = /^avance:([^:]+):(.+)$/.exec(id); if (m) { var k = m[1] + '|' + m[2]; adv[k] = (adv[k] || 0) + (+p.amount || 0); } else paid[id] = (paid[id] || 0) + (+p.amount || 0); });
+    if (Object.keys(adv).length) (purs || []).filter(function (p) { return p.order && p.status !== 'annulee' && adv[p.supplierId + '|' + p.order] > 0; }).sort(function (x, y) { return (x.createdAt || 0) - (y.createdAt || 0); }).forEach(function (p) {
+      var k = p.supplierId + '|' + p.order, due = Math.max(0, (+p.total || 0) - (+p.avoir || 0) - (paid[p.id] || 0) - (+p.oldPaid || 0)), use = Math.min(due, adv[k]);
+      if (use > 0) { paid[p.id] = (paid[p.id] || 0) + use; adv[k] -= use; }
+    });
+    return { paid: paid, adv: adv };
+  };
   window.SU_PURCH = { watch: watchPurchases, EXP: EXP, expense: function (o) { expenseSheet(o); }, recuHTML: function (x) { return recuHTML(x); } };
 
   // ---------- Achats : liste ----------
@@ -52,9 +65,10 @@
       if (!D) return;
       var debt = D.pur.reduce(function (t, p) { return t + p.left; }, 0), wait = D.pur.filter(function (p) { return p.status === 'commandee'; });
       document.getElementById('aK').innerHTML = '<div class="card kpi"><div class="t">Je dois aux fournisseurs</div><div class="v warn">' + a.fmt(debt) + ' F</div><div class="small muted">' + D.pur.filter(function (p) { return p.left > 0; }).length + ' achat(s)</div></div>' +
-        (function () { var ov = D.pur.filter(function (p) { return p.over > 0.5; }), tot = ov.reduce(function (t, p) { return t + p.over; }, 0); if (!ov.length) return '';
-          /* Payé en trop à un fournisseur : c'est une avance, l'ancien logiciel la retirait du total dû. */
-          return '<div class="card kpi"><div class="t">Avances aux fournisseurs</div><div class="v" style="color:#46ad36">' + a.fmt(Math.round(tot)) + ' F</div><div class="small muted">payé en trop sur ' + ov.length + ' achat(s) · reste net ' + a.fmt(Math.round(debt - tot)) + ' F</div></div>'; })() +
+        (function () { var ov = D.pur.filter(function (p) { return p.over > 0.5; }), tot = ov.reduce(function (t, p) { return t + p.over; }, 0), ak = Object.keys(D.adv || {}).filter(function (k) { return D.adv[k] > 0.5; }), at = ak.reduce(function (t, k) { return t + D.adv[k]; }, 0); if (!ov.length && !ak.length) return '';
+          /* Payé en trop à un fournisseur, ou payé d'avance sur une commande pas encore validée : c'est une avance, retirée du total dû. */
+          tot += at;
+          return '<div class="card kpi"><div class="t">Avances aux fournisseurs</div><div class="v" style="color:#46ad36">' + a.fmt(Math.round(tot)) + ' F</div><div class="small muted">' + [ov.length ? 'payé en trop sur ' + ov.length + ' achat(s)' : '', ak.length ? 'payé d\'avance sur ' + ak.length + ' commande(s)' : ''].filter(Boolean).join(' · ') + ' · reste net ' + a.fmt(Math.round(debt - tot)) + ' F</div></div>'; })() +
         '<div class="card kpi"><div class="t">À recevoir</div><div class="v">' + wait.length + '</div><div class="small muted">' + a.fmt(wait.reduce(function (t, p) { return t + p.total; }, 0)) + ' F</div></div>' + ordKpi(D);
       var rows = D.pur.filter(function (p) { return f === 'tous' || (f === 'ouverts' && (p.status === 'commandee' || p.left > 0)) || (f === 'commandee' && p.status === 'commandee') || (f === 'dette' && p.left > 0); });
       var oh = ordRows(D, f); /* les commandes sans prix, en premier */
@@ -135,6 +149,31 @@
       }).catch(function () {});
       return null;
     }
+  }
+  /* Payer le fournisseur à l'avance sur une commande (demande du propriétaire, 13/12/2026 : « payer les fournisseurs à l'avance ; c'est à lui de choisir
+     les modes de paiement ») : un vrai paiement fournisseur (l'argent sort du compte choisi tout de suite) ; il paie l'achat quand la commande est validée
+     (SU_SPAID). Montant libre, plusieurs avances possibles ; moyen et compte au choix. */
+  function advKey(sid, o, oid) { return 'avance:' + sid + ':' + (o.no || oid); }
+  function advPaid(D, sid, o, oid) { var k = advKey(sid, o, oid); return (D.pay || []).filter(function (p) { return p.purchaseId === k; }).reduce(function (t, p) { return t + (+p.amount || 0); }, 0); }
+  function advSheet(D, sid, oid) {
+    var a = A(), esc = a.esc, o = ordOf(D, sid, oid), s = D.sup[sid] || {}; if (!o) return a.toast('Commande introuvable');
+    var amt = ordAmt(o), done = advPaid(D, sid, o, oid);
+    a.sheet('<h2>Payer ' + esc(s.name || 'le fournisseur') + ' à l\'avance</h2><div class="small muted">Commande ' + esc(o.no || oid) + (amt ? ' · ' + a.fmt(amt) + ' F aux prix connus' : ' · sans prix pour le moment') + (done ? ' · déjà payé d\'avance : ' + a.fmt(done) + ' F' : '') + '</div>' +
+      '<label class="field"><span>Montant payé (F)</span><input class="input" id="avA" type="number" inputmode="numeric" min="1" value="' + (amt > done ? amt - done : '') + '"></label>' +
+      '<div class="field"><span>Payé par</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="avm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<div data-acct></div><div class="note small">L\'argent sort du compte tout de suite. À la validation de l\'achat, cette avance est retirée de ce que vous devez au fournisseur.</div>' +
+      '<button class="btn full" id="avGo">Enregistrer le paiement</button>',
+      function (el, close) {
+        if (window.SU_ACCT) window.SU_ACCT.mount(el, o.site);
+        el.querySelector('#avGo').onclick = function () {
+          var v = Math.round(+el.querySelector('#avA').value || 0), m = el.querySelector('input[name=avm]:checked').value; if (!(v > 0)) return a.toast('Écrivez le montant payé');
+          var btn = this; if (a.dupGate && a.dupGate(btn, function () { return Promise.resolve((D.pay || []).filter(function (p) { return p.purchaseId === advKey(sid, o, oid) && Math.round(+p.amount || 0) === v; }).map(function (p) { return 'Avance de ' + a.fmt(v) + ' F déjà notée (' + (PAY[p.mode] || p.mode || '') + ')'; })); }, 'Cette avance')) return;
+          btn.disabled = true;
+          a.db.collection('supplierPayments').add({ purchaseId: advKey(sid, o, oid), purchaseNo: 'Avance ' + (o.no || oid), supplierId: sid, supplierName: s.name || '', act: SU_ACT_OF((o.items || []).map(function (l) { return { cat: l.cat, qty: l.qty, price: l.cost }; })), amount: v, mode: m, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', by: a.S.email, byName: a.myName(), at: a.TS() })
+            .then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(v) + ' F d\'avance à ' + (s.name || 'un fournisseur') + ' (' + PAY[m] + ', commande ' + (o.no || oid) + ')'); close(); a.toast('Avance enregistrée'); })
+            .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
   }
   function payPurchase(p) {
     var a = A();
@@ -502,7 +541,7 @@
         var b1 = $('bGo'), b2 = $('bGo2'), bw = $('bGoW'), bs = $('bSee'), bc = $('bClr'), sh = $('bShow'), br = $('bRec');
         if (br) br.onchange = function () { cur.rec = br.checked; };
         if (b1) b1.onclick = function () { save(false); }; if (b2) b2.onclick = function () { save(false); }; if (bw) bw.onclick = function () { save(true); };
-        if (bc) bc.onclick = function () { cur.cart = []; BUY.cart = cur.cart; drawCart(); drawTiles(); };
+        if (bc) bc.onclick = function () { cur.cart = []; if (!ed) BUY.cart = cur.cart; drawCart(); drawTiles(); }; /* en modification, on ne touche jamais au panier de « Nouvel achat » (sinon une 2e commande pareille) */
         if (sh) sh.onclick = function () { box.scrollIntoView({ behavior: 'smooth' }); };
         if (bs) bs.onclick = function () { var s = D.sup[cur.sid]; if (!s || !window.SU_FIND || !window.SU_DOCS) return; var o = { no: '', site: cur.site, createdAt: Date.now(), items: cur.cart.filter(function (l) { return l.qty > 0; }) }; window.SU_FIND.viewPdf(function () { return ordPdf(o, s); }, 'Bon-de-commande.pdf', ordMsg(o, s), ''); };
       };
@@ -711,12 +750,12 @@
         var o = x.o, st = ordSt(o), amt = ordAmt(o), href = '#/achats/c/' + encodeURIComponent(x.sid) + '/' + encodeURIComponent(x.oid), its = o.items || [];
         return '<div class="card ach-oc" data-oc="' + k + '"><a class="ach-och" href="' + href + '"><div class="grow"><b>' + esc(o.no || x.oid) + '</b> · ' + esc(x.sup.name || 'Fournisseur') + '<div class="small muted">' + (o.createdAt ? esc(a.cap(a.D_DAY.format(new Date(o.createdAt)))) + ' · ' : '') + plural(st.n, 'produit') + ' · ' + plural(st.pcs, 'pièce') + ' · ' + (amt ? a.fmt(amt) + ' F' : 'sans prix') + (o.sentAt ? ' · envoyée' : '') + '</div></div><div class="row ach-bd">' + ordBadges(o) + '</div></a>' +
           '<div class="ach-oi">' + its.slice(0, 4).map(function (i) { return '<div><b>' + qf(i.qty) + ' ×</b> ' + esc(i.name) + (i.ref ? ' <span class="muted">· ' + esc(i.ref) + '</span>' : '') + (i.got ? ' <span class="ach-got">reçu ' + qf(i.got) + '</span>' : '') + (retQ(x, i) ? ' <span class="ach-got ach-rt">rendu ' + qf(retQ(x, i)) + '</span>' : '') + (i.cost ? ' <span class="muted">· ' + a.fmt(i.cost) + ' F</span>' : '') + '</div>'; }).join('') + (its.length > 4 ? '<div class="muted">… et ' + (its.length - 4) + ' autre' + (its.length - 4 > 1 ? 's' : '') + '</div>' : '') + '</div>' +
-          '<div class="ach-act"><a class="btn sm ach-open" href="' + href + '">' + (o.closed || !canBuy() ? 'Ouvrir' : 'Ouvrir et modifier') + '</a>' + (canBuy() && !o.cancelled && st.got > 0 ? '<a class="btn sm ghost ach-retb" href="' + href + '" data-ret="' + esc(x.oid) + '">Retour</a>' : '') + (window.SU_FIND ? window.SU_FIND.docBar(['pdf', 'print', 'wa', 'share'], canBuy() && !o.cancelled && !o.closed && !(st.got > 0)) : '') + '</div></div>';
+          '<div class="ach-act"><a class="btn sm ach-open" href="' + href + '">' + (o.closed || !canBuy() ? 'Ouvrir' : 'Ouvrir et modifier') + '</a>' + (canBuy() && !o.cancelled && st.got > 0 ? '<a class="btn sm ghost ach-retb" href="' + href + '" data-ret="' + esc(x.oid) + '">Retour</a>' : '') + (window.SU_FIND ? window.SU_FIND.docBar(['pdf', 'print', 'wa', 'share'], { cancel: canBuy() && !o.cancelled && !o.closed && !(st.got > 0), pay: canBuy() && !o.cancelled && !o.closed }) : '') + '</div>' + (function () { var ad = advPaid(D, x.sid, o, x.oid); return ad ? '<div class="small" style="color:var(--vert);margin-top:4px">Payé d\'avance : ' + a.fmt(ad) + ' F</div>' : ''; })() + '</div>';
       }).join('') : '<div class="card"><div class="empty">' + tab[2] + '</div></div>';
       document.getElementById('cMore').innerHTML = l.length > shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + a.fmt(l.length - shown) + ' restantes)</button>' : '';
       var mb = document.getElementById('moreBtn'); if (mb) mb.onclick = function () { shown += 30; draw(); };
       [].forEach.call(box.querySelectorAll('[data-oc]'), function (c) { var x = l[+c.dataset.oc], bar = c.querySelector('.doc-bar'); if (!x || !bar || !window.SU_FIND) return;
-        window.SU_FIND.bindDocBar(bar, function () { return ordPdf(x.o, x.sup); }, 'Bon-de-commande-' + (x.o.no || x.oid) + '.pdf', ordMsg(x.o, x.sup), supIn(x.sup), function () { XC = x.oid; location.hash = c.querySelector('.ach-och').getAttribute('href'); });
+        window.SU_FIND.bindDocBar(bar, function () { return ordPdf(x.o, x.sup); }, 'Bon-de-commande-' + (x.o.no || x.oid) + '.pdf', ordMsg(x.o, x.sup), supIn(x.sup), function () { XC = x.oid; location.hash = c.querySelector('.ach-och').getAttribute('href'); }, function () { advSheet(D, x.sid, x.oid); });
         bar.addEventListener('click', function (e) { var b = e.target.closest('[data-doc="wa"],[data-doc="share"]'); if (b && canBuy()) markSent(D, x.sid, x.oid); }); });
     };
     document.getElementById('cF').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; ordTab = b.dataset.t; shown = 30; draw(); };
@@ -782,7 +821,7 @@
         (canRecv() && open && st.rest > 0 ? '<button class="btn ghost full" id="oRec">Réceptionner (le stock monte)</button>' : '') +
         (canBuy() && !o.cancelled && st.got > 0 ? '<button class="btn ghost full ach-retb" id="oRet">Retour au fournisseur</button>' : '') +
         (open ? (supIn(sup) ? '<button class="btn full wa" id="oWa">Envoyer au fournisseur</button><div class="small muted">' + 'Le bon de commande part du numéro de l\'entreprise, sans sortir du logiciel.' + (o.sentAt ? ' Déjà envoyée le ' + esc(a.cap(a.D_DAY.format(new Date(o.sentAt)))) + '.' : '') + '</div>' : (canBuy() ? '<div class="small muted">Pas de numéro WhatsApp pour ce fournisseur. <button type="button" class="ach-mini" id="oTel">Ajouter son numéro</button></div>' : '')) +
-          '<div class="small muted">Bon de commande, sans prix : voir, imprimer, envoyer, partager' + (canB && !(st.got > 0) ? ', annuler' : '') + '</div><div id="oDoc">' + (window.SU_FIND ? window.SU_FIND.docBar(['pdf', 'print', 'wa', 'share'], canB && !(st.got > 0)) : '') + '</div>' +
+          '<div class="small muted">Bon de commande, sans prix : voir, imprimer, envoyer, partager, payer d\'avance' + (canB && !(st.got > 0) ? ', annuler' : '') + '</div><div id="oDoc">' + (window.SU_FIND ? window.SU_FIND.docBar(['pdf', 'print', 'wa', 'share'], { cancel: canB && !(st.got > 0), pay: canB }) : '') + '</div>' + (function () { var ad = advPaid(D, sid, o, oid); return ad ? '<div class="note small">Payé d\'avance au fournisseur : <b>' + a.fmt(ad) + ' F</b> · retiré de ce que vous lui devez à la validation de l\'achat.</div>' : ''; })() +
           (canBuy() && !o.sentAt ? '<button type="button" class="ach-mini" id="oSent">Noter : déjà envoyée au fournisseur</button>' : '') : '') +
         ((o.bills || []).length ? '<div class="card"><div class="card-h">Achats créés avec cette commande</div><div class="list">' + o.bills.map(function (b) { return '<a class="item" href="#/achats/' + encodeURIComponent(b.id) + '"><span class="grow"><b>' + esc(b.no) + '</b>' + (b.at ? ' · ' + esc(a.cap(a.D_DAY.format(new Date(b.at)))) : '') + '</span>' + (b.cancelled ? '<span class="badge grey">annulé pour correction</span>' : '<b>' + a.fmt(b.total) + ' F</b>') + '</a>'; }).join('') + '</div></div>' : '') +
         (o.cancelled && o.cancelReason ? '<div class="small muted">Motif de l\'annulation : ' + esc(o.cancelReason) + '</div>' : '') + ''; /* « Annuler » est la 5e touche de la barre (13/12/2026) */
@@ -861,11 +900,11 @@
           .catch(function (e) { busy = false; btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
       });
       /* Annuler la commande : motif obligatoire (demande du propriétaire, 13/12/2026) ; seulement si rien n'est encore reçu. */
-      var ordX = function () { a.sheet('<h2>Annuler la commande ' + esc(o.no || oid) + '</h2><p class="muted" style="margin:0">' + esc(sup.name || 'Fournisseur') + ' · rien n\'a encore été reçu.</p><label class="field"><span>Motif (obligatoire)</span><input class="input" id="oxW" maxlength="120" placeholder="Erreur, fournisseur n\'en a plus, commande refaite…"></label><button class="btn danger full" id="oxGo">Annuler la commande</button>', function (e2, c2) {
+      var ordX = function () { a.sheet('<h2>Annuler la commande ' + esc(o.no || oid) + '</h2><p class="muted" style="margin:0">' + esc(sup.name || 'Fournisseur') + ' · rien n\'a encore été reçu.' + (advPaid(D, sid, o, oid) ? ' L\'avance déjà payée (' + a.fmt(advPaid(D, sid, o, oid)) + ' F) reste comptée comme avance chez ce fournisseur.' : '') + '</p><label class="field"><span>Motif (obligatoire)</span><input class="input" id="oxW" maxlength="120" placeholder="Erreur, fournisseur n\'en a plus, commande refaite…"></label><button class="btn danger full" id="oxGo">Annuler la commande</button>', function (e2, c2) {
         e2.querySelector('#oxGo').onclick = function () { var why = e2.querySelector('#oxW').value.trim(); if (why.length < 3) { e2.querySelector('#oxW').focus(); return a.toast('Écrivez le motif : sans motif, la commande n\'est pas annulée'); } c2();
           mut(function (o2) { if (ordSt(o2).got > 0) { a.toast('Une partie est déjà reçue : on ne peut plus annuler'); return false; } o2.closed = true; o2.cancelled = true; o2.cancelReason = why; o2.cancelAt = Date.now(); o2.cancelBy = a.S.email; a.log('annulation', a.myName() + ' a annulé la commande ' + (o2.no || oid) + ' (' + (sup.name || '') + ') : ' + why); }, 'Commande annulée'); };
       }); };
-      var dc = el.querySelector('#oDoc'); if (dc && window.SU_FIND) { window.SU_FIND.bindDocBar(dc, function () { return ordPdf(o, sup); }, 'Bon-de-commande-' + (o.no || oid) + '.pdf', ordMsg(o, sup), supIn(sup), ordX); dc.addEventListener('click', function (e) { var b = e.target.closest('[data-doc="wa"],[data-doc="share"]'); if (b && canBuy()) markSent(D, sid, oid); }); }
+      var dc = el.querySelector('#oDoc'); if (dc && window.SU_FIND) { window.SU_FIND.bindDocBar(dc, function () { return ordPdf(o, sup); }, 'Bon-de-commande-' + (o.no || oid) + '.pdf', ordMsg(o, sup), supIn(sup), ordX, function () { advSheet(D, sid, oid); }); dc.addEventListener('click', function (e) { var b = e.target.closest('[data-doc="wa"],[data-doc="share"]'); if (b && canBuy()) markSent(D, sid, oid); }); }
       if (SEND && SEND === oid) { SEND = ''; sendSheet(o, sup); }
       if (VALID && VALID === oid) { VALID = ''; if (ordReady(o)) validSheet(); }
       if (XC && XC === oid) { XC = ''; if (canB && !(st.got > 0) && !o.cancelled) ordX(); }

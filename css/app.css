@@ -2445,3 +2445,8 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .doc-bar button.doc-x{background:#fff3f2;border-color:#f2c4c0;color:var(--rouge)}
 .doc-bar button.doc-x:hover{background:#fde4e1}
 @media (max-width:480px){.doc-bar:has(.doc-x){grid-template-columns:repeat(5,1fr)}}
+/* 6e touche « Payer » des commandes aux fournisseurs (avance, demande du propriétaire, 13/12/2026) : vert de Saloum Univers Services Groupe. */
+.doc-bar.doc-6{grid-template-columns:repeat(6,max-content)}
+.doc-bar button.doc-p{background:var(--vert);border-color:var(--vert);color:#fff}
+.doc-bar button.doc-p:hover{filter:brightness(1.08)}
+@media (max-width:560px){.doc-bar.doc-6{grid-template-columns:repeat(3,1fr)}}
