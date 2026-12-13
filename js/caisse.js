@@ -552,7 +552,8 @@
       (s.pay === 'especes' ? '<div class="small">Monnaie à rendre : <b>' + a.fmt(s.change) + ' F</b> <button type="button" class="btn sm ghost say" id="dSay">' + a.I.sound + 'Écouter</button></div>' : '<div class="small muted">' + PAY[s.pay] + '</div>') + '</div>' +
       (s.offline ? '<div class="note warn">Pas de réseau : la vente est gardée sur cet appareil et partira dès le retour du réseau.</div>' : '') +
       /* Deux boutons discrets : Imprimer la facture, et l'envoyer en PDF (par le logiciel, numéro de l'entreprise). */
-      (window.SU_FIND ? '<div class="small muted" style="margin-top:6px">Facture</div>' + window.SU_FIND.docBar(wa ? ['print', 'wa'] : ['print']) + (wa ? '' : '<div class="small muted">Pas de numéro de téléphone : la facture ne peut pas être envoyée, imprimez-la.</div>') : '<button class="btn full wa" id="dInv">Envoyer la facture en PDF</button>') +
+      /* Les 4 touches des documents + Annuler (demande du propriétaire, 13/12/2026) ; sans numéro, WhatsApp laisse choisir à qui l'envoyer. */
+      (window.SU_FIND ? '<div class="small muted" style="margin-top:6px">Facture</div>' + window.SU_FIND.docBar(null, window.SU_FIND.canCancel && window.SU_FIND.canCancel(s)) : '<button class="btn full wa" id="dInv">Envoyer la facture en PDF</button>') +
       '<button class="btn full" id="dNew">Nouvelle vente</button>',
       function (el, close) {
         el.querySelector('#dNew').onclick = close;
@@ -560,7 +561,7 @@
         var bg = el.parentNode, mo = new MutationObserver(function () { if (!bg.isConnected) { mo.disconnect(); if (resetSale && document.getElementById('cPick')) resetSale(); } }); mo.observe(document.body, { childList: true }); /* nouvelle vente : on recommence par le client */
         var ds = el.querySelector('#dSay'); if (ds) ds.onclick = function () { a.say('Monnaie à rendre : ' + a.fmt(s.change) + ' F'); };
         var di = el.querySelector('#dInv'); if (di) di.onclick = function () { sendInvoice(this, s); };
-        if (window.SU_FIND && window.SU_DOCS) { var nm = (s.client && s.client.name) || '', C = window.SU_COMPANY || {}; window.SU_FIND.bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', 'Bonjour' + (nm ? ' ' + nm : '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe'), s.client && s.client.phone); }
+        if (window.SU_FIND && window.SU_DOCS) { var nm = (s.client && s.client.name) || '', C = window.SU_COMPANY || {}; window.SU_FIND.bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', 'Bonjour' + (nm ? ' ' + nm : '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe'), s.client && s.client.phone, function () { close(); window.SU_FIND.cancelInv(s); }); }
       });
   }
   function sendInvoice(b, s) {

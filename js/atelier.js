@@ -1140,12 +1140,21 @@
   }
   function quoteView(r) {
     var a = A(), esc = a.esc, q = r.quote, F = window.SU_FIND, CO = companies()[r.company || 'SA'] || companies().SA; if (!q) return;
+    var qX = !r.saleId && ((a.S.owner && !a.S.ro) || a.S.atRw || a.can(['atelier']));
     var msg = 'Bonjour ' + (r.clientName || '') + ', voici ' + (q.avenantOf ? 'l\'avenant ' : 'le devis ') + q.no + ' pour votre véhicule ' + (r.plate || '') + ' : ' + a.fmt(q.total) + ' FCFA, valable ' + q.validDays + ' jours. Répondez « OK » pour donner votre accord. Merci de votre confiance.\n' + (CO.name || '');
     a.sheet('<h2>' + (q.avenantOf ? 'Avenant ' : 'Devis ') + esc(q.no) + '</h2><div class="small muted">' + esc(r.clientName || '') + ' · ' + esc(r.plate || '') + ' · ' + a.fmt(q.total) + ' F · valable ' + q.validDays + ' jours</div>' +
       (q.accord ? '<div class="note small">Accepté par le client (' + esc(q.accord.how || '') + ') · noté par ' + esc(q.accord.byName || '') + '</div>' : '') +
       (q.stale && !q.accord ? '<div class="note warn small"><div>Ce devis a changé depuis son envoi : renvoyez-le au client.</div></div>' : '') +
-      (r.phone && a.notifyClient ? '<button class="btn full" id="qSend">Envoyer au client sur WhatsApp (numéro de l\'entreprise)</button>' : '') + (F ? F.docBar() : ''), function (el) {
-        if (F) F.bindDocBar(el, function () { return quoteDoc(r); }, (q.avenantOf ? 'Avenant-' : 'Devis-') + q.no + '.pdf', msg, r.phone || '');
+      (r.phone && a.notifyClient ? '<button class="btn full" id="qSend">Envoyer au client sur WhatsApp (numéro de l\'entreprise)</button>' : '') + (F ? F.docBar(null, qX) : ''), function (el, close) {
+        /* 5e touche « Annuler » (demande du propriétaire, 13/12/2026) : le devis est retiré de la réparation (gardé dans quoteCancel avec le motif) ;
+           la réparation propose de nouveau « Un devis » ou « Une facture ». Pas après la facture. */
+        if (F) F.bindDocBar(el, function () { return quoteDoc(r); }, (q.avenantOf ? 'Avenant-' : 'Devis-') + q.no + '.pdf', msg, r.phone || '', function () {
+          close(); a.sheet('<h2>Annuler ' + (q.avenantOf ? 'l\'avenant ' : 'le devis ') + esc(q.no) + '</h2><p class="muted" style="margin:0">' + a.fmt(q.total) + ' F · réparation ' + esc(r.no || '') + '. Vous pourrez refaire un devis.</p><label class="field"><span>Motif (obligatoire)</span><input class="input" id="rqW" maxlength="120"></label><button class="btn danger full" id="rqGo">Annuler le devis</button>', function (e2, c2) {
+            e2.querySelector('#rqGo').onclick = function () { var why = e2.querySelector('#rqW').value.trim(); if (why.length < 3) { e2.querySelector('#rqW').focus(); return a.toast('Écrivez le motif : sans motif, le devis n\'est pas annulé'); } var b = this; b.disabled = true;
+              a.db.collection('repairs').doc(r.id).update({ quote: firebase.firestore.FieldValue.delete(), quoteCancel: firebase.firestore.FieldValue.arrayUnion({ no: q.no || '', total: q.total || 0, why: why, at: Date.now(), by: a.S.email, byName: a.myName() }) })
+                .then(function () { a.log('atelier', a.myName() + ' a annulé le devis ' + (q.no || '') + ' de ' + (r.no || '') + ' : ' + why); c2(); a.toast('Devis annulé'); }, function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
+          });
+        });
         /* Le devis part du numéro WhatsApp de l'entreprise : le client le reçoit tout seul, sans téléchargement. */
         var sb = el.querySelector('#qSend'); if (sb) sb.onclick = function () { var b = this; b.disabled = true; b.textContent = 'Préparation du devis…';
           quoteDoc(r).then(function (pdf) { return a.notifyClient({ phone: r.phone, name: r.clientName || '', title: (q.avenantOf ? 'Avenant ' : 'Devis ') + q.no, plate: r.plate || '' }, pdf); })
@@ -2113,9 +2122,10 @@
     var a = A(), D = window.SU_DOCS, CO = companies()[s.company || 'SA'] || companies().SA, sub = s.sub || {};
     var make = function () { return D.invoice({ no: s.no, date: s.at && s.at.toDate ? s.at.toDate() : new Date(), company: CO, tva: sub.rate ? { rate: sub.rate, amount: sub.tva, ht: sub.ht } : null, client: { name: (s.client && s.client.name) || 'Client', phone: (s.client && s.client.phone) || '' }, info: s.plate ? ['Véhicule ' + s.plate] : [], sections: [{ title: 'Prestations', rows: s.items.map(function (x) { return [x.name, a.qty(x.qty) + ' × ' + a.fmt(x.price), Math.round(x.qty * x.price), x.cat || '']; }) }], total: s.total, paid: s.pay === 'credit' ? (s.received || 0) : s.total, mode: MODES[s.pay] || '', left: s.pay === 'credit' ? Math.max(0, s.total - (s.received || 0)) : 0, previous: [] }); };
     var fname = 'Facture-' + s.no + '.pdf';
-    a.sheet('<h2>Facture ' + a.esc(s.no) + '</h2><div class="card list"><div class="item"><span class="grow muted">Client</span><b>' + a.esc((s.client && s.client.name) || '') + '</b></div><div class="item"><span class="grow muted">Émise par</span><span>' + a.esc(CO.sigle + ' · ' + CO.name) + '</span></div><div class="item"><b class="grow">Total TTC</b><b>' + a.fmt(s.total) + ' F</b></div></div>' + (window.SU_FIND ? window.SU_FIND.docBar() : '<button class="btn full wa" id="sW">Envoyer la facture en PDF par WhatsApp</button><button class="btn ghost full" id="sD">Télécharger le PDF</button>'),
-      function (el) {
-        if (window.SU_FIND) return window.SU_FIND.bindDocBar(el, make, fname, 'Bonjour ' + ((s.client && s.client.name) || '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F).\n' + CO.name, (s.client && s.client.phone) || '');
+    a.sheet('<h2>Facture ' + a.esc(s.no) + '</h2><div class="card list"><div class="item"><span class="grow muted">Client</span><b>' + a.esc((s.client && s.client.name) || '') + '</b></div><div class="item"><span class="grow muted">Émise par</span><span>' + a.esc(CO.sigle + ' · ' + CO.name) + '</span></div><div class="item"><b class="grow">Total TTC</b><b>' + a.fmt(s.total) + ' F</b></div></div>' + (window.SU_FIND ? window.SU_FIND.docBar(null, window.SU_FIND.canCancel && window.SU_FIND.canCancel(s)) : '<button class="btn full wa" id="sW">Envoyer la facture en PDF par WhatsApp</button><button class="btn ghost full" id="sD">Télécharger le PDF</button>'),
+      function (el, close) {
+        /* 5e touche « Annuler » (motif obligatoire), demande du propriétaire, 13/12/2026. */
+        if (window.SU_FIND) return window.SU_FIND.bindDocBar(el, make, fname, 'Bonjour ' + ((s.client && s.client.name) || '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F).\n' + CO.name, (s.client && s.client.phone) || '', function () { close(); window.SU_FIND.cancelInv(s); });
         el.querySelector('#sW').onclick = function () { D.busy(this, make).then(function (b) { if (b) D.share(b, fname, 'Bonjour ' + ((s.client && s.client.name) || '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F).\n' + CO.name, (s.client && s.client.phone) || ''); }); };
         el.querySelector('#sD').onclick = function () { D.busy(this, make).then(function (b) { if (b) D.saveBlob(b, fname); }); };
       });

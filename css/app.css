@@ -2440,3 +2440,8 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 .ag-big{font-size:26px;font-weight:700;text-align:center;height:56px}
 .ag-tot{text-align:center;font-size:16px;padding:4px 0}.ag-sum{font-size:22px;color:var(--vert)}
 .cart-ag .ag-q{white-space:nowrap}
+/* 5e touche « Annuler » des factures, devis et commandes (demande du propriétaire, 13/12/2026) : rouge Saloum Automobile, même taille que les 4 autres. */
+.doc-bar:has(.doc-x){grid-template-columns:repeat(5,max-content)}
+.doc-bar button.doc-x{background:#fff3f2;border-color:#f2c4c0;color:var(--rouge)}
+.doc-bar button.doc-x:hover{background:#fde4e1}
+@media (max-width:480px){.doc-bar:has(.doc-x){grid-template-columns:repeat(5,1fr)}}

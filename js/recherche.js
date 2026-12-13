@@ -235,15 +235,20 @@
     var a = A(); to = to || pairTo(); if (!to) return Promise.reject({ error: 'personne' });
     return (info ? Promise.resolve(info) : pairInfo(fname, msg)).then(function (t) { return a.notifyClient({ phone: to.phone, name: to.short, title: t, file: fname, long: 1 }, pdf); });
   }
-  function docBar(only) {
+  /* x : ajoute la 5e touche « Annuler » (demande du propriétaire, 13/12/2026 : « sur toutes les factures, devis ou commandes, ces 4 boutons plus Annuler,
+     ça fait 5 »). Son geste est donné à bindDocBar (onCancel) ; il ouvre toujours une fenêtre avec le motif obligatoire. */
+  var XI = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  function docBar(only, x) {
     /* « Voir » : le document s'ouvre dans le logiciel même (visionneuse). « Télécharger » se trouve dans la visionneuse. */
     var pt = pairTo();
     var all = [['pdf', ' class="doc-see"', B.eye + 'Voir'], pt ? ['dl', ' class="doc-wa" data-pair="1"', B.wa + 'Envoyer à ' + pt.short] : ['dl', '', B.pdf + 'Télécharger'], ['print', '', B.print + 'Imprimer'], ['wa', ' class="doc-wa"', B.wa + (only && only.length < 3 ? 'Envoyer en PDF' : 'WhatsApp')], ['share', '', B.share + 'Partager']];
-    return '<div class="doc-bar">' + all.filter(function (x) { return only ? only.indexOf(x[0]) >= 0 : x[0] !== 'dl'; }).map(function (x) { return '<button type="button"' + x[1] + ' data-doc="' + x[0] + '">' + x[2] + '</button>'; }).join('') + '</div>';
+    return '<div class="doc-bar">' + all.filter(function (x) { return only ? only.indexOf(x[0]) >= 0 : x[0] !== 'dl'; }).map(function (x) { return '<button type="button"' + x[1] + ' data-doc="' + x[0] + '">' + x[2] + '</button>'; }).join('') +
+      (x ? '<button type="button" class="doc-x" data-docx="1">' + XI + 'Annuler</button>' : '') + '</div>';
   }
-  function bindDocBar(el, mk, fname, msg, phone) {
+  function bindDocBar(el, mk, fname, msg, phone, onCancel) {
     var a = A(), D2 = window.SU_DOCS, blob = null;
     var get = function () { return blob ? Promise.resolve(blob) : mk().then(function (b) { blob = b; return b; }); };
+    el.querySelectorAll('[data-docx]').forEach(function (b) { b.onclick = function () { if (onCancel) onCancel(); else a.toast('Annulation impossible ici'); }; });
     el.querySelectorAll('[data-doc]').forEach(function (b) { b.onclick = function () {
       if (!D2) return a.toast('Mettez le logiciel à jour'); if (b.disabled) return; var w = b.dataset.doc, lab = b.innerHTML; b.disabled = true; b.classList.add('wait');
       var end = function () { b.disabled = false; b.classList.remove('wait'); b.innerHTML = lab; };
@@ -330,26 +335,28 @@
     var tot = num(r.GrandTotal), paid = r.paid_amount != null ? num(r.paid_amount) : tot - num(r.due);
     return window.SU_DOCS.invoice({ no: r.Ref || '', date: d, client: { name: r.client_name || '', phone: r.client_tele || '' }, sections: secs, fee: num(r.shipping), total: tot, paid: Math.min(paid, tot), mode: '', left: Math.max(0, num(r.due)), previous: [] });
   }
+  /* Qui peut annuler une facture, et comment : Cheikh et les propriétaires par le relais (toutes les factures) ; El Hadji et le compte agro : ventes Saloum Agro. */
+  function xRelay() { var a = A(); return !!((window.SU_PRIVE && window.SU_PRIVE.ok && window.SU_PRIVE.ok()) || (a.S.owner && !a.S.ro)) && !!(window.SU_CLIENTS && window.SU_CLIENTS.waCall); }
+  function canCancel(s) { var a = A(); return !!(s && s.id && s.status !== 'annulee' && !/^saau-/.test(s.id) && window.SU_CAISSE && window.SU_CAISSE.cancelSale && (xRelay() || (s.act === 'agro' && !s.repairId && (a.S.agroRw || (a.S.staff && a.S.staff.role === 'agro'))))); }
+  function cancelInv(s) { window.SU_CAISSE.cancelSale(s, xRelay()); }
   function saleSheet(s) {
     var a = A(), esc = a.esc, F = function (v) { return a.fmt(Math.round(v || 0)) + ' F'; }, cl = s.client || {}, C = window.SU_COMPANY || {};
-    var xRelay = !!((window.SU_PRIVE && window.SU_PRIVE.ok && window.SU_PRIVE.ok()) || (a.S.owner && !a.S.ro)) && !!(window.SU_CLIENTS && window.SU_CLIENTS.waCall);
+    var canX = canCancel(s);
     var msg = 'Bonjour' + (cl.name ? ' ' + cl.name : '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe');
     a.sheet('<h2>Facture ' + esc(s.no || '') + '</h2><div class="small muted">' + esc([frDay(s.day), cl.name || 'Client au comptoir', cl.phone ? pretty(cl.phone) : '', s.byName ? 'vendu par ' + s.byName : ''].filter(Boolean).join(' · ')) + '</div>' +
-      (s.status === 'annulee' ? '<div class="note warn" style="margin-top:10px">Vente annulée' + (s.cancelReason ? ' : ' + esc(s.cancelReason) : '') + '</div>' : docBar()) +
+      (s.status === 'annulee' ? '<div class="note warn" style="margin-top:10px">Vente annulée' + (s.cancelReason ? ' : ' + esc(s.cancelReason) : '') + '</div>' : docBar(null, canX)) +
       '<div class="card list" style="margin-top:6px">' + (s.items || []).map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name || '') + '<div class="small muted">' + esc([i.ref, a.qty(i.qty) + ' × ' + F(i.price)].filter(Boolean).join(' · ')) + '</div>' + (i.warranty ? '<div class="small" style="color:#24561c">🛡 Garantie : ' + esc(i.warranty) + '</div>' : '') + '</span><b>' + F(i.qty * i.price) + '</b></div>'; }).join('') +
       (+s.discount > 0 ? '<div class="item"><span class="grow muted">Remise</span><span>− ' + F(+s.discount) + '</span></div>' : '') + '<div class="item"><b class="grow">Total</b><b style="font-size:18px">' + F(s.total) + '</b></div><div class="item"><span class="grow">Paiement</span><span>' + esc(PAYL[s.pay] || s.pay || '') + '</span></div></div><div id="fsP"></div>' +
       (s.clientKey ? '<a class="btn ghost full" id="fsC" href="#/clients/' + encodeURIComponent(s.clientKey) + '">Voir la fiche du client</a>' : '') +
       (s.clientKey && window.SU_CLIENTS && window.SU_CLIENTS.editKey && (a.S.owner || a.can(['comptable'])) ? '<button class="btn ghost full" id="fsM">Modifier le client</button>' : '') +
       ((s.edits || []).length ? '<div class="small muted" style="margin-top:6px">Modifiée ' + s.edits.length + ' fois · dernière : ' + esc(s.edits[s.edits.length - 1].byName || '') + ' (' + esc(s.edits[s.edits.length - 1].why || '') + ')</div>' : '') +
       (window.SU_FACTEDIT && (window.SU_FACTEDIT.canSale ? window.SU_FACTEDIT.canSale(s) : window.SU_FACTEDIT.can()) && s.id && s.status !== 'annulee' && !/^saau-/.test(s.id) ? '<button class="btn ghost full" id="fsE">Modifier la facture</button>' : '') +
-      /* Annuler une vente depuis sa fiche, toujours avec un motif (demande du propriétaire, 08/12 puis 13/12/2026 : « possible pour toutes les factures qui s'affichent là-bas, mais toujours avec motif ») :
-         Cheikh et les propriétaires : toutes les factures (par le relais, qui remet aussi la réparation « à facturer ») ; El Hadji : les ventes Saloum Agro. Le stock revient. */
-      (s.id && s.status !== 'annulee' && !/^saau-/.test(s.id) && window.SU_CAISSE && window.SU_CAISSE.cancelSale && (xRelay || (s.act === 'agro' && !s.repairId && (a.S.agroRw || (a.S.staff && a.S.staff.role === 'agro')))) ? '<button class="btn ghost full" id="fsX" style="color:var(--rouge)">Annuler la vente</button>' : ''),
+      /* « Annuler » est maintenant la 5e touche de la barre du haut (docBar), à côté de Voir, Imprimer, WhatsApp, Partager (13/12/2026). */
+      '',
       function (el, close) {
         var c = el.querySelector('#fsC'); if (c) c.addEventListener('click', close);
         var mc = el.querySelector('#fsM'); if (mc) mc.onclick = function () { close(); window.SU_CLIENTS.editKey(s.clientKey, { name: cl.name, phone: cl.phone }); };
         var e = el.querySelector('#fsE'); if (e) e.onclick = function () { close(); window.SU_FACTEDIT.editSale(s); };
-        var xb = el.querySelector('#fsX'); if (xb) xb.onclick = function () { close(); window.SU_CAISSE.cancelSale(s, xRelay); };
         /* Facture à crédit : ce qui est déjà payé, ce qui reste, et la touche « Le client a payé » (demande du propriétaire, 05/12/2026) :
            on note un paiement, entier ou en partie, sans passer par « Modifier la facture ». C'est le même encaissement que sur la fiche du client. */
         var pb = el.querySelector('#fsP'), CL = window.SU_CLIENTS;
@@ -363,7 +370,7 @@
             var pg = pb.querySelector('#fsPay'); if (pg) pg.onclick = function () { close(); CL.paySheet(s.clientKey || CL.keyOf(cl.phone) || '', cl.name || 'Client', [Object.assign({}, s, { left: left })]); };
           }).catch(function () {});
         }
-        bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', msg, cl.phone);
+        bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', msg, cl.phone, canX ? function () { close(); cancelInv(s); } : null);
       });
   }
 
@@ -566,5 +573,5 @@
     b._df = api; return api;
   }
 
-  window.SU_FIND = { printPdf: printPdf, pairTo: pairTo, pairInfo: pairInfo, pairSend: pairSend, viewPdf: viewPdf, html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter, dateFilter: dateFilter, dateOk: dateOk, qDate: qDate, inR: inR, dkey: dkey, toTop: toTop, oldPdf: oldPdf };
+  window.SU_FIND = { canCancel: canCancel, cancelInv: cancelInv, printPdf: printPdf, pairTo: pairTo, pairInfo: pairInfo, pairSend: pairSend, viewPdf: viewPdf, html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter, dateFilter: dateFilter, dateOk: dateOk, qDate: qDate, inR: inR, dkey: dkey, toTop: toTop, oldPdf: oldPdf };
 })();

@@ -285,7 +285,7 @@
      3. Validation : ce qui est reçu, avec ses prix, devient un achat normal (purchases, statut « recue ») : dette, tableau de bord, comptabilité.
         Un achat validé ne se modifie plus (règles de la base) : retour au fournisseur (avoir), ou le gérant l'annule pour le refaire (reopenBuy).
      Ligne d'une commande : qty (commandé), got (reçu), bil (déjà passé en achat), cost (prix du fournisseur, 0 tant qu'il n'est pas connu). */
-  var ALLS = 'Tous les lieux', BUY = { sid: '', cart: [], site: '' }, SEND = '', VALID = '', RET = '', OLDP = {};
+  var ALLS = 'Tous les lieux', BUY = { sid: '', cart: [], site: '' }, SEND = '', VALID = '', RET = '', XC = '', OLDP = {};
   function nrm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
   function num(v) { return parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')) || 0; }
   function r3(n) { return Math.round(n * 1000) / 1000; }
@@ -711,12 +711,12 @@
         var o = x.o, st = ordSt(o), amt = ordAmt(o), href = '#/achats/c/' + encodeURIComponent(x.sid) + '/' + encodeURIComponent(x.oid), its = o.items || [];
         return '<div class="card ach-oc" data-oc="' + k + '"><a class="ach-och" href="' + href + '"><div class="grow"><b>' + esc(o.no || x.oid) + '</b> · ' + esc(x.sup.name || 'Fournisseur') + '<div class="small muted">' + (o.createdAt ? esc(a.cap(a.D_DAY.format(new Date(o.createdAt)))) + ' · ' : '') + plural(st.n, 'produit') + ' · ' + plural(st.pcs, 'pièce') + ' · ' + (amt ? a.fmt(amt) + ' F' : 'sans prix') + (o.sentAt ? ' · envoyée' : '') + '</div></div><div class="row ach-bd">' + ordBadges(o) + '</div></a>' +
           '<div class="ach-oi">' + its.slice(0, 4).map(function (i) { return '<div><b>' + qf(i.qty) + ' ×</b> ' + esc(i.name) + (i.ref ? ' <span class="muted">· ' + esc(i.ref) + '</span>' : '') + (i.got ? ' <span class="ach-got">reçu ' + qf(i.got) + '</span>' : '') + (retQ(x, i) ? ' <span class="ach-got ach-rt">rendu ' + qf(retQ(x, i)) + '</span>' : '') + (i.cost ? ' <span class="muted">· ' + a.fmt(i.cost) + ' F</span>' : '') + '</div>'; }).join('') + (its.length > 4 ? '<div class="muted">… et ' + (its.length - 4) + ' autre' + (its.length - 4 > 1 ? 's' : '') + '</div>' : '') + '</div>' +
-          '<div class="ach-act"><a class="btn sm ach-open" href="' + href + '">' + (o.closed || !canBuy() ? 'Ouvrir' : 'Ouvrir et modifier') + '</a>' + (canBuy() && !o.cancelled && st.got > 0 ? '<a class="btn sm ghost ach-retb" href="' + href + '" data-ret="' + esc(x.oid) + '">Retour</a>' : '') + (window.SU_FIND ? window.SU_FIND.docBar(['pdf', 'dl', 'wa', 'share']) : '') + '</div></div>';
+          '<div class="ach-act"><a class="btn sm ach-open" href="' + href + '">' + (o.closed || !canBuy() ? 'Ouvrir' : 'Ouvrir et modifier') + '</a>' + (canBuy() && !o.cancelled && st.got > 0 ? '<a class="btn sm ghost ach-retb" href="' + href + '" data-ret="' + esc(x.oid) + '">Retour</a>' : '') + (window.SU_FIND ? window.SU_FIND.docBar(['pdf', 'print', 'wa', 'share'], canBuy() && !o.cancelled && !o.closed && !(st.got > 0)) : '') + '</div></div>';
       }).join('') : '<div class="card"><div class="empty">' + tab[2] + '</div></div>';
       document.getElementById('cMore').innerHTML = l.length > shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + a.fmt(l.length - shown) + ' restantes)</button>' : '';
       var mb = document.getElementById('moreBtn'); if (mb) mb.onclick = function () { shown += 30; draw(); };
       [].forEach.call(box.querySelectorAll('[data-oc]'), function (c) { var x = l[+c.dataset.oc], bar = c.querySelector('.doc-bar'); if (!x || !bar || !window.SU_FIND) return;
-        window.SU_FIND.bindDocBar(bar, function () { return ordPdf(x.o, x.sup); }, 'Bon-de-commande-' + (x.o.no || x.oid) + '.pdf', ordMsg(x.o, x.sup), supIn(x.sup));
+        window.SU_FIND.bindDocBar(bar, function () { return ordPdf(x.o, x.sup); }, 'Bon-de-commande-' + (x.o.no || x.oid) + '.pdf', ordMsg(x.o, x.sup), supIn(x.sup), function () { XC = x.oid; location.hash = c.querySelector('.ach-och').getAttribute('href'); });
         bar.addEventListener('click', function (e) { var b = e.target.closest('[data-doc="wa"],[data-doc="share"]'); if (b && canBuy()) markSent(D, x.sid, x.oid); }); });
     };
     document.getElementById('cF').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; ordTab = b.dataset.t; shown = 30; draw(); };
@@ -782,10 +782,10 @@
         (canRecv() && open && st.rest > 0 ? '<button class="btn ghost full" id="oRec">Réceptionner (le stock monte)</button>' : '') +
         (canBuy() && !o.cancelled && st.got > 0 ? '<button class="btn ghost full ach-retb" id="oRet">Retour au fournisseur</button>' : '') +
         (open ? (supIn(sup) ? '<button class="btn full wa" id="oWa">Envoyer au fournisseur</button><div class="small muted">' + 'Le bon de commande part du numéro de l\'entreprise, sans sortir du logiciel.' + (o.sentAt ? ' Déjà envoyée le ' + esc(a.cap(a.D_DAY.format(new Date(o.sentAt)))) + '.' : '') + '</div>' : (canBuy() ? '<div class="small muted">Pas de numéro WhatsApp pour ce fournisseur. <button type="button" class="ach-mini" id="oTel">Ajouter son numéro</button></div>' : '')) +
-          '<div class="small muted">Bon de commande, sans prix : voir, PDF, envoyer, partager</div><div id="oDoc">' + (window.SU_FIND ? window.SU_FIND.docBar(['pdf', 'dl', 'wa', 'share']) : '') + '</div>' +
+          '<div class="small muted">Bon de commande, sans prix : voir, imprimer, envoyer, partager' + (canB && !(st.got > 0) ? ', annuler' : '') + '</div><div id="oDoc">' + (window.SU_FIND ? window.SU_FIND.docBar(['pdf', 'print', 'wa', 'share'], canB && !(st.got > 0)) : '') + '</div>' +
           (canBuy() && !o.sentAt ? '<button type="button" class="ach-mini" id="oSent">Noter : déjà envoyée au fournisseur</button>' : '') : '') +
         ((o.bills || []).length ? '<div class="card"><div class="card-h">Achats créés avec cette commande</div><div class="list">' + o.bills.map(function (b) { return '<a class="item" href="#/achats/' + encodeURIComponent(b.id) + '"><span class="grow"><b>' + esc(b.no) + '</b>' + (b.at ? ' · ' + esc(a.cap(a.D_DAY.format(new Date(b.at)))) : '') + '</span>' + (b.cancelled ? '<span class="badge grey">annulé pour correction</span>' : '<b>' + a.fmt(b.total) + ' F</b>') + '</a>'; }).join('') + '</div></div>' : '') +
-        (canB && !(st.got > 0) ? '<button class="btn danger full" id="oX">Annuler la commande</button>' : '');
+        (o.cancelled && o.cancelReason ? '<div class="small muted">Motif de l\'annulation : ' + esc(o.cancelReason) + '</div>' : '') + ''; /* « Annuler » est la 5e touche de la barre (13/12/2026) */
       var on = function (id, f) { var b = el.querySelector('#' + id); if (b) b.onclick = f; };
       var sumUp = function () {
         var tot = 0, miss = 0; o.items.forEach(function (i, k) { var c = costOf(i), tx = el.querySelector('[data-t="' + k + '"]'), hx = el.querySelector('[data-h="' + k + '"]'), h = hx ? hint(i) : null; if (c > 0) tot += Math.round(i.qty * c); else miss++; if (tx) tx.textContent = c ? a.fmt(Math.round(i.qty * c)) + ' F' : '—'; if (hx) { hx.textContent = h[0]; hx.classList.toggle('up', !!h[1]); } });
@@ -860,10 +860,15 @@
           .then(function () { ED = null; busy = false; a.toast('Prix enregistrés'); draw(); if (ordReady(o2)) validSheet(); })
           .catch(function (e) { busy = false; btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
       });
-      on('oX', function () { var b = this; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Confirmer l\'annulation de la commande'; return; } mut(function (o2) { if (ordSt(o2).got > 0) { a.toast('Une partie est déjà reçue : on ne peut plus annuler'); return false; } o2.closed = true; o2.cancelled = true; a.log('annulation', a.myName() + ' a annulé la commande ' + (o2.no || oid) + ' (' + (sup.name || '') + ')'); }, 'Commande annulée'); });
-      var dc = el.querySelector('#oDoc'); if (dc && window.SU_FIND) { window.SU_FIND.bindDocBar(dc, function () { return ordPdf(o, sup); }, 'Bon-de-commande-' + (o.no || oid) + '.pdf', ordMsg(o, sup), supIn(sup)); dc.addEventListener('click', function (e) { var b = e.target.closest('[data-doc="wa"],[data-doc="share"]'); if (b && canBuy()) markSent(D, sid, oid); }); }
+      /* Annuler la commande : motif obligatoire (demande du propriétaire, 13/12/2026) ; seulement si rien n'est encore reçu. */
+      var ordX = function () { a.sheet('<h2>Annuler la commande ' + esc(o.no || oid) + '</h2><p class="muted" style="margin:0">' + esc(sup.name || 'Fournisseur') + ' · rien n\'a encore été reçu.</p><label class="field"><span>Motif (obligatoire)</span><input class="input" id="oxW" maxlength="120" placeholder="Erreur, fournisseur n\'en a plus, commande refaite…"></label><button class="btn danger full" id="oxGo">Annuler la commande</button>', function (e2, c2) {
+        e2.querySelector('#oxGo').onclick = function () { var why = e2.querySelector('#oxW').value.trim(); if (why.length < 3) { e2.querySelector('#oxW').focus(); return a.toast('Écrivez le motif : sans motif, la commande n\'est pas annulée'); } c2();
+          mut(function (o2) { if (ordSt(o2).got > 0) { a.toast('Une partie est déjà reçue : on ne peut plus annuler'); return false; } o2.closed = true; o2.cancelled = true; o2.cancelReason = why; o2.cancelAt = Date.now(); o2.cancelBy = a.S.email; a.log('annulation', a.myName() + ' a annulé la commande ' + (o2.no || oid) + ' (' + (sup.name || '') + ') : ' + why); }, 'Commande annulée'); };
+      }); };
+      var dc = el.querySelector('#oDoc'); if (dc && window.SU_FIND) { window.SU_FIND.bindDocBar(dc, function () { return ordPdf(o, sup); }, 'Bon-de-commande-' + (o.no || oid) + '.pdf', ordMsg(o, sup), supIn(sup), ordX); dc.addEventListener('click', function (e) { var b = e.target.closest('[data-doc="wa"],[data-doc="share"]'); if (b && canBuy()) markSent(D, sid, oid); }); }
       if (SEND && SEND === oid) { SEND = ''; sendSheet(o, sup); }
       if (VALID && VALID === oid) { VALID = ''; if (ordReady(o)) validSheet(); }
+      if (XC && XC === oid) { XC = ''; if (canB && !(st.got > 0) && !o.cancelled) ordX(); }
       if (RET && RET === oid) { RET = ''; if (canBuy() && !o.cancelled && st.got > 0) retSheet(D, sid, oid, function () { ED = null; draw(); }); }
     };
     if (S && S.watchProducts) S.watchProducts(function (l) { prods = l || []; });

@@ -5,7 +5,7 @@
   window.SU_VIEWS = window.SU_VIEWS || {};
   function A() { return window.SU; }
   var st = { f: 'ouverts', q: '' };
-  var ST = { attente: ['En attente', 'warn'], accepte: ['Accepté', ''], vendu: ['Transformé en vente', ''], refuse: ['Refusé', 'grey'], ancien: ['À trier', 'warn'], nonexec: ['Non exécuté', 'grey'] };
+  var ST = { attente: ['En attente', 'warn'], accepte: ['Accepté', ''], vendu: ['Transformé en vente', ''], refuse: ['Refusé', 'grey'], ancien: ['À trier', 'warn'], nonexec: ['Non exécuté', 'grey'], annule: ['Annulé', 'grey'] };
   /* Un devis ne reste pas en attente sans fin : après sa durée de validité il est « dépassé » et il faut décider.
      Les devis repris de l'ancien logiciel sont « à trier » : exécuté (transformé en vente, avec sa facture) ou classé non exécuté. Rien n'est effacé. */
   function isOpen(d) { return d.status === 'attente' || d.status === 'accepte'; }
@@ -34,7 +34,7 @@
         if (st.f === 'vendus' && d.status !== 'vendu') return false;
         if (st.f === 'tri' && d.status !== 'ancien') return false;
         if (st.f === 'late' && !isLate(d)) return false;
-        if (st.f === 'classes' && !(d.status === 'nonexec' || d.status === 'refuse')) return false;
+        if (st.f === 'classes' && !(d.status === 'nonexec' || d.status === 'refuse' || d.status === 'annule')) return false;
         if (st.f === 'tous' && (d.status === 'nonexec')) return false;
         var cl = d.client || {};
         if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('devis', d.oldAt || d.at || d.createdAt, QR))) return false;
@@ -202,13 +202,14 @@
       if (!x.exists) { el.innerHTML = '<a href="#/devis" class="small">‹ Devis</a><div class="card"><div class="empty">Devis introuvable.</div></div>'; return; }
       /* Voir le devis dans le logiciel, et avis d'Ablaye (demande du propriétaire, 09/12/2026) : PT = l'autre (Ablaye pour Mandiaye, Mandiaye pour Ablaye). */
       var PT = window.SU_FIND && window.SU_FIND.pairTo ? window.SU_FIND.pairTo() : null;
-      var d = x.data(); d.id = x.id; var s = isLate(d) ? ['Dépassé', 'out'] : (ST[d.status] || ST.attente), t = d.oldAt ? new Date(d.oldAt) : a.toDate(d.at), open = isOpen(d);
+      var d = x.data(); d.id = x.id; var canX = canMake() && d.status !== 'annule' && d.status !== 'vendu'; /* 5e touche « Annuler » (13/12/2026) */ var s = isLate(d) ? ['Dépassé', 'out'] : (ST[d.status] || ST.attente), t = d.oldAt ? new Date(d.oldAt) : a.toDate(d.at), open = isOpen(d);
       el.innerHTML = '<a href="#/devis" class="small">‹ Devis</a><div class="head"><div><h1 style="font-size:22px">' + esc(d.no) + '</h1><div class="muted small">' + esc((d.client && d.client.name) || 'Client') + (d.client && d.client.phone ? ' · ' + esc(d.client.phone) : '') + (d.vehicle ? ' · ' + esc(d.vehicle) : '') + (t ? ' · ' + esc(new Intl.DateTimeFormat('fr-FR').format(t)) : '') + '</div></div><span class="badge ' + s[1] + '">' + s[0] + '</span></div>' +
         (d.kind === 'rep' && d.repair ? '<div class="card"><div class="small muted">Devis réparation</div><div><b>Panne :</b> ' + esc(d.repair.complaint || '') + '</div><div><b>Travaux :</b> ' + esc(d.repair.work || '') + '</div>' + (d.repair.delay ? '<div class="small">Sortie prévue le ' + esc(d.repair.delay.split('-').reverse().join('/')) + '</div>' : '') + '</div>' : '') +
         '<div class="card list">' + ((d.items || []).length ? d.items.map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name) + ' × ' + a.qty(i.qty) + (i.warranty ? '<div class="small muted">Garantie : ' + esc(i.warranty) + '</div>' : '') + '</span><span class="muted">' + a.fmt(i.price) + ' F</span><b>' + a.fmt(Math.round(i.qty * i.price)) + ' F</b></div>'; }).join('') : '<div class="item muted">Aucun article sur ce devis.</div>') + (d.discount > 0 ? '<div class="item"><span class="grow muted">Remise</span><span>− ' + a.fmt(d.discount) + ' F</span></div>' : '') +
         (function () { var X = window.SU_DOCS.coTax(d.company || 'SA', d.sub && d.sub.ht != null ? d.sub.ht : d.total); return X.rate ? '<div class="item"><span class="grow">Total HT</span><span>' + a.fmt(X.ht) + ' F</span></div><div class="item"><span class="grow">TVA ' + X.rate + ' %</span><span>' + a.fmt(X.tva) + ' F</span></div><div class="item"><b class="grow">Total TTC</b><b>' + a.fmt(X.ttc) + ' F</b></div>' : '<div class="item"><b class="grow">Total</b><b>' + a.fmt(X.ttc) + ' F</b><span class="small muted" style="margin-left:6px">sans TVA</span></div>'; })() + '</div>' +
         (d.saleNo ? '<div class="note">Transformé en vente : ' + esc(d.saleNo) + '</div>' : '') +
-        ((d.items || []).length && window.SU_FIND ? '<div id="dDoc">' + window.SU_FIND.docBar(['pdf', 'print', 'wa', 'share']) + '</div>' : (d.items || []).length ? '<button class="btn full wa" id="dPdf">Envoyer le devis en PDF</button>' : '') +
+        (d.status === 'annule' ? '<div class="note warn">Devis annulé' + (d.cancelReason ? ' : ' + esc(d.cancelReason) : '') + '</div>' : '') +
+        ((d.items || []).length && window.SU_FIND ? '<div id="dDoc">' + window.SU_FIND.docBar(['pdf', 'print', 'wa', 'share'], canX) + '</div>' : (d.items || []).length ? '<button class="btn full wa" id="dPdf">Envoyer le devis en PDF</button>' : '') +
         ((d.items || []).length ? '<button class="btn ghost full" id="dDl">Télécharger le PDF</button>' : '') +
         (PT && (d.items || []).length ? '<button class="btn ghost full" id="dAvis">Demander l\'avis de ' + esc(PT.short) + ' (dans le logiciel et sur WhatsApp)</button>' : '') +
         (PT && window.SU_ECH && window.SU_ECH.chat ? '<div id="dChat"></div>' : '') +
@@ -218,7 +219,7 @@
         ((d.edits || []).length ? '<div class="small muted">Modifié ' + d.edits.length + ' fois · dernière : ' + esc(d.edits[d.edits.length - 1].byName || '') + ' (' + esc(d.edits[d.edits.length - 1].why || '') + ')</div>' : '') +
         (isLate(d) && canMake() ? '<div class="note small">Ce devis a dépassé ses ' + (d.validDays || 15) + ' jours. Décidez : le vendre, le prolonger ou le classer.</div><button class="btn ghost full" id="dKeep">Prolonger de ' + (d.validDays || 15) + ' jours</button>' : '') +
         ((open || d.status === 'ancien') && canMake() ? '<button class="btn ghost danger full" id="dCls">Classer non exécuté</button>' : '') +
-        ((d.status === 'nonexec' || d.status === 'refuse') && canMake() ? '<button class="btn ghost full" id="dBack">Remettre en attente</button>' : '') +
+        ((d.status === 'nonexec' || d.status === 'refuse' || d.status === 'annule') && canMake() ? '<button class="btn ghost full" id="dBack">Remettre en attente</button>' : '') +
         (d.status === 'vendu' && d.legacy && canMake() ? '<button class="btn ghost full" id="dUn">Ce n\'était pas cette facture : remettre à trier</button>' : '') +
         (d.sortedBy ? '<div class="small muted">Trié par ' + esc(d.sortedBy) + '</div>' : '');
       var on = function (k, f) { var b = el.querySelector('#' + k); if (b) b.onclick = f; };
@@ -234,7 +235,13 @@
       });
       var dmsg = 'Bonjour ' + ((d.client && d.client.name) || '') + ', voici votre devis ' + d.no + ' : ' + a.fmt(d.total) + ' F. Il est valable ' + (d.validDays || 15) + ' jours.\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe');
       var dInfo = 'Devis ' + d.no + ' · ' + ((d.client && d.client.name) || 'client') + (d.vehicle ? ' · ' + d.vehicle : '') + ' · ' + (d.items || []).length + ' ligne(s) · total ' + a.fmt(d.total) + ' F';
-      if (el.querySelector('#dDoc')) window.SU_FIND.bindDocBar(el.querySelector('#dDoc'), function () { return window.SU_DOCS.quote(d); }, 'Devis-' + d.no + '.pdf', dmsg, d.client && d.client.phone);
+      if (el.querySelector('#dDoc')) window.SU_FIND.bindDocBar(el.querySelector('#dDoc'), function () { return window.SU_DOCS.quote(d); }, 'Devis-' + d.no + '.pdf', dmsg, d.client && d.client.phone, function () {
+        /* Annuler le devis : motif obligatoire, rien n'est effacé ; « Remettre en attente » le rouvre (demande du propriétaire, 13/12/2026). */
+        a.sheet('<h2>Annuler le devis ' + esc(d.no) + '</h2><p class="muted" style="margin:0">' + a.fmt(d.total) + ' F · le devis reste dans la liste « Classés ».</p><label class="field"><span>Motif (obligatoire)</span><input class="input" id="qxW" maxlength="120" placeholder="Erreur, client ne veut plus, devis refait…"></label><button class="btn danger full" id="qxGo">Annuler le devis</button>', function (e2, close2) {
+          e2.querySelector('#qxGo').onclick = function () { var why = e2.querySelector('#qxW').value.trim(); if (why.length < 3) { e2.querySelector('#qxW').focus(); return a.toast('Écrivez le motif : sans motif, le devis n\'est pas annulé'); }
+            this.disabled = true; qup({ status: 'annule', cancelReason: why, cancelBy: a.S.email, cancelAt: Date.now() }, 'Devis annulé'); a.log('ventes', a.myName() + ' a annulé le devis ' + d.no + ' : ' + why); close2(); };
+        });
+      });
       var ch = el.querySelector('#dChat'); if (ch) window.SU_ECH.chat(ch, 'devis:' + d.id, '/#/devis/' + d.id, 'Avis de ' + PT.short + ' et observations');
       on('dDl', function () { var b = this; window.SU_DOCS.busy(b, function () { return window.SU_DOCS.quote(d).then(function (blob) { window.SU_DOCS.saveBlob(blob, 'Devis-' + d.no + '.pdf'); a.toast('PDF enregistré'); }); }); });
       on('dAvis', function () {
