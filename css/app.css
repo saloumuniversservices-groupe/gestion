@@ -2529,3 +2529,8 @@ main:has(.o-tw,.tw,.db-scroll,.at-scroll){max-width:none}
 .pk .pk-cgrow>.pk-cgi:empty{display:none}
 .pk .pk-dr{border-top:1px dashed #d6e6cf;padding-top:6px}
 .pk .pk-vh b{color:#1f4d22;font-size:14px}
+/* Vérification totale (v798, 13/12/2026) : sur téléphone, les pages de l'atelier (Réparations, Fiche de réception, Rendez-vous…) tiennent sur une seule ligne
+   qui glisse de côté ; avant, la rangée collée en haut faisait 5 lignes et cachait un tiers de l'écran. */
+@media (max-width:899px){ .chips.at-nav{flex-wrap:nowrap} }
+/* Téléphone : une case de choix posée sur une ligne (« Entrepôt : Tous les entrepôts ▾ » des Rayons) ne dépasse plus de l'écran : elle se serre (v798). */
+@media (max-width:899px){ label.row:has(>select.input){max-width:100%;min-width:0} label.row>select.input{min-width:0;max-width:100%;flex:1 1 auto;text-overflow:ellipsis} }

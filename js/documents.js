@@ -162,11 +162,13 @@
         draw();
       }).catch(fail);
     } else if (key === 'releves') {
-      Promise.all([window.SU_CLIENTS.debts(), a.db.collection('clients').get().then(function (q) { var m = {}; q.forEach(function (d) { m[d.id] = d.data(); }); return m; }).catch(function () { return {}; })]).then(function (r) {
-        var by = {}, cl = r[1];
-        r[0].sales.forEach(function (s) { if (s.status === 'annulee' || !(s.left > 0)) return; var k = s.clientKey || window.SU_CLIENTS.keyOf(s.client && s.client.phone); if (!k) return; (by[k] = by[k] || []).push(s); });
+      var cSnap = a.liveSnap && a.liveSnap('clients'); /* liste déjà chargée : tout de suite ; sinon la copie de l'appareil (fastGet) */
+      Promise.all([window.SU_CLIENTS.debts(), (cSnap ? Promise.resolve(cSnap) : a.fastGet(a.db.collection('clients'))).then(function (q) { var m = {}; q.forEach(function (d) { m[d.id] = d.data(); }); return m; }).catch(function () { return {}; })]).then(function (r) {
+        var by = {}, cl = r[1], C = window.SU_CLIENTS;
+        /* Un client par fiche gardée (mainOf) : un client qui a changé de numéro n'apparaît qu'une fois, avec tout ce qu'il doit. */
+        r[0].sales.forEach(function (s) { if (s.status === 'annulee' || !(s.left > 0)) return; var k = s.clientKey || C.keyOf(s.client && s.client.phone); if (!k) return; k = C.mainOf(cl, k); (by[k] = by[k] || []).push(s); });
         rows = Object.keys(by).map(function (k) {
-          var l = by[k], due = l.reduce(function (t, s) { return t + s.left; }, 0), info = cl[k] || {}, name = info.name || (l[0].client && l[0].client.name) || 'Client';
+          var l = by[k], due = l.reduce(function (t, s) { return t + s.left; }, 0), info = cl[k] || {}, name = (info.name ? C.personOf(info) || info.name : '') || (l[0].client && l[0].client.name) || 'Client';
           var phone = /^221\d{9}$/.test(k) ? window.SU_CLIENTS.prettyPhone(k) : ((l[0].client && l[0].client.phone) || '');
           var old = l.map(function (s) { return s.oldAt || (a.toDate(s.at) || new Date()).getTime(); }).sort()[0], days = Math.floor((Date.now() - old) / 864e5);
           return { tag: 'REL', no: name, who: '', day: '', sub: [phone, l.length + ' facture' + (l.length > 1 ? 's' : '') + ' à payer', 'la plus ancienne : ' + days + ' j'].filter(Boolean).join(' · '), amt: due, due: due,

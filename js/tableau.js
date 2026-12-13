@@ -346,7 +346,7 @@
     el.querySelector('#dbW').onchange = function () { st.site = this.value; render(el); };
     var wa = el.querySelector('#dbWAll'); if (wa) wa.onclick = function () { st.site = ''; render(el); };
     el.querySelector('#dbU').onclick = function () { render(el, true); };
-    var fi = el.querySelector('#d0efcb'), ti = el.querySelector('#dbT');
+    var fi = el.querySelector('#dbF'), ti = el.querySelector('#dbT'); /* « Du » : la case s'appelait #d0efcb par erreur (couleur remplacée en v512), la période choisie ne marchait pas */
     if (fi) fi.onchange = ti.onchange = function () { st.from = fi.value; st.to = ti.value; savePer(); render(el); };
     var set = function (id, h) { var x = el.querySelector('#' + id); if (x) x.innerHTML = h; };
     load(force).then(function () {

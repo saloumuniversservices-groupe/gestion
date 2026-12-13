@@ -126,7 +126,12 @@
   function pId(id) { var a = A(); return a.prettyId ? a.prettyId(id || '') : (id || ''); }
   function list(col, q) {
     var c = cache[col]; if (c && Date.now() - c.t < 120e3) return Promise.resolve(c.l);
-    var a = A(); return (q || a.db.collection(col)).get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); cache[col] = { t: Date.now(), l: l }; return l; }).catch(function () { return []; });
+    var a = A(), keep = function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); cache[col] = { t: Date.now(), l: l }; return l; };
+    /* Lecture rapide (vérification du 13/12/2026, v798) : les clients viennent de live() (une seule liste pour tout le logiciel, toujours à jour),
+       les autres listes de fastGet() (la copie de l'appareil tout de suite, le serveur en même temps). Avant : « Chargement… » ou « Recherche… » plusieurs secondes. */
+    if (!q && col === 'clients' && a.live) return new Promise(function (ok) { var done = false, un = a.live('clients').onSnapshot(function (s) { if (done) return; done = true; ok(keep(s)); setTimeout(function () { try { un(); } catch (e) {} }, 0); }, function () { if (!done) { done = true; ok([]); } }); });
+    var qq = q || a.db.collection(col);
+    return (a.fastGet ? a.fastGet(qq, keep) : qq.get()).then(keep).catch(function () { return []; });
   }
   function mechs() { return list('mechanics').then(function (l) { return l.filter(function (m) { return m.active !== false; }).sort(function (x, y) { return String(x.name).localeCompare(y.name); }); }); }
   function labors() { return list('labor').then(function (l) { return l.filter(function (m) { return m.active !== false; }).sort(function (x, y) { return String(x.name).localeCompare(y.name); }); }); }
@@ -2107,9 +2112,9 @@
     $('vCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; st.co = b.dataset.co; this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); drawLines(); };
     $('vNew').onclick = function () { a.sheet('<h2>Nouvelle prestation</h2><label class="field"><span>Désignation</span><input class="input" id="zN" maxlength="120"></label><label class="field"><span>Prix HT (F)</span><input class="input" id="zP" type="number" min="0"></label><button class="btn full" id="zGo">Ajouter à la vente</button>', function (el, close) { el.querySelector('#zGo').onclick = function () { var n = el.querySelector('#zN').value.trim(); if (n.length < 2) return a.toast('Écrivez la prestation'); st.lines.push({ name: n, qty: 1, price: Math.round(+el.querySelector('#zP').value || 0) }); close(); drawLines(); }; }); };
     $('vClr').onclick = function () { st.lines = []; drawLines(); };
-    list('clients').then(function (l) { clients = l; $('vCL').innerHTML = l.slice(0, 3000).map(function (c) { return '<option value="' + esc(c.name || '') + '">' + esc(c.phone || '') + '</option>'; }).join(''); });
+    list('clients').then(function (l) { clients = l; if (!$('vCL')) return; /* page déjà quittée */ $('vCL').innerHTML = l.slice(0, 3000).map(function (c) { return '<option value="' + esc(c.name || '') + '">' + esc(c.phone || '') + '</option>'; }).join(''); });
     $('vC').onchange = function () { var v = this.value.trim(), c = clients.filter(function (y) { return y.name === v; })[0]; if (c && !$('vT').value) $('vT').value = c.phone || ''; };
-    labors().then(function (l) { L = l; drawCat(); });
+    labors().then(function (l) { L = l; if ($('vK')) drawCat(); });
     drawLines();
     $('vGo').onclick = function () {
       var name = $('vC').value.trim(), phone = $('vT').value.trim(), t = tot(); if (name.length < 2) return a.toast('Choisissez le client'); if (!st.lines.length || !(t.total > 0)) return a.toast('Ajoutez au moins une prestation');

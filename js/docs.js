@@ -430,8 +430,15 @@
   function openFor(key, exceptId) {
     var a = A(); if (!key || !a || !a.db) return Promise.resolve([]);
     var db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
-    return Promise.all([get(db.collection('sales').where('clientKey', '==', key)), get(db.collection('payments').where('clientKey', '==', key)), get(db.collection('returns').where('clientKey', '==', key)), db.collection('clients').doc(key).get().then(function (d) { return d.exists ? d.data() : {}; }).catch(function () { return {}; })]).then(function (r) {
-      return buildOpen(r[0], r[1], r[2], r[3], exceptId);
+    var doc = function (k) { return db.collection('clients').doc(k).get().then(function (d) { return d.exists ? d.data() : {}; }).catch(function () { return {}; }); };
+    /* Fiches réunies à celle-ci (numéro changé, doublons réunis : « merged ») : leurs factures comptent aussi, comme dans le relais (alsoKeys) et la liste des clients (mainOf). */
+    return doc(key).then(function (info) {
+      var keys = [key].concat(Array.isArray(info.merged) ? info.merged : []).filter(function (k, i, l) { return k && typeof k === 'string' && l.indexOf(k) === i; }).slice(0, 12);
+      var q = function (c) { return Promise.all(keys.map(function (k) { return get(db.collection(c).where('clientKey', '==', k)); })).then(function (r) { return [].concat.apply([], r); }); };
+      return Promise.all([q('sales'), q('payments'), q('returns'), Promise.all(keys.slice(1).map(doc))]).then(function (r) {
+        var od = {}; r[3].concat([info]).forEach(function (x) { if (x && x.oldDet) Object.keys(x.oldDet).forEach(function (n) { od[n] = x.oldDet[n]; }); }); /* détail des factures d'avant, sur l'une ou l'autre fiche */
+        return buildOpen(r[0], r[1], r[2], Object.assign({}, info, { oldDet: od }), exceptId);
+      });
     });
   }
 

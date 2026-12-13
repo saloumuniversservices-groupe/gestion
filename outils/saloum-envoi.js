@@ -3674,10 +3674,11 @@ function pdfInvoice(s) {
   doc.font('bold', 10, INK); doc.text('N° ' + (s.no || ''), R, y + 10, { align: 'right' });
   const dt = PDF_FMT.short.format(when) + ' · ' + new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(when);
   doc.font('bold', 8, WHITE); const bw = doc.width(dt) + 8; doc.rrect(R - bw, y + 12.5, bw, 6.2, 3.1, ACC); doc.text(dt, R - bw / 2, y + 16.8, { align: 'center' });
-  g.y = 38; const cl = s.client || {}, ch = cl.phone ? 23 : 20; doc.rrect(L, g.y, W, ch, 2.5, SOFT, LINE, 0.3); doc.rect(L, g.y + 4, 1.2, 9, ACC);
+  g.y = 38; const cl = s.client || {}, pro = (s.pro || []).slice(0, 4), ch = (cl.phone ? 23 : 20) + pro.length * 4.6; doc.rrect(L, g.y, W, ch, 2.5, SOFT, LINE, 0.3); doc.rect(L, g.y + 4, 1.2, 9, ACC);
   doc.font('bold', 7.5, MID); doc.text('CLIENT', L + 5, g.y + 7);
   doc.font('bold', 11.5, INK); doc.text(doc.split(cl.name || 'Client de passage', W - 10)[0], L + 5, g.y + 13.5);
   if (cl.phone) { doc.font('normal', 9, MID); doc.text('Tél. ' + cl.phone, L + 5, g.y + 19.1); }
+  pro.forEach((t, k) => { doc.font('normal', 9, MID); doc.text(doc.split(String(t), W - 10)[0], L + 5, g.y + (cl.phone ? 23.7 : 19.1) + k * 4.6); }); /* entreprise : raison sociale, NINEA, RCCM, contact */
   g.y += ch + 7;
   const cQ = 120, cP = 152, cM = R - 3;
   doc.rrect(L, g.y - 5.5, W, 9, 1.5, INK); doc.font('bold', 8.6, WHITE); doc.text('Désignation', L + 4, g.y); doc.text('Qté', cQ, g.y, { align: 'right' }); doc.text('Prix unitaire', cP, g.y, { align: 'right' }); doc.text('Montant', cM, g.y, { align: 'right' }); g.y += 8;
@@ -3726,6 +3727,11 @@ async function sendDocPdf(env, to, buf, fn, name, title, rep) {
 async function sendSaleInvoice(env, saleId, toKey) {
   const f = await fsGet('sales/' + saleId, await saToken(env)); if (!f) return 'facture introuvable';
   const s = {}; Object.keys(f).forEach(k => { s[k] = fsVal(f[k]); });
+  /* Client entreprise : raison sociale, NINEA, RCCM et contact sous le client, comme les factures du logiciel (SU_CLIENTS.proLines, 13/12/2026). */
+  try {
+    const ck = s.clientKey || keyOfPhone((s.client && s.client.phone) || ''); const cf = ck ? await fsGet('clients/' + encodeURIComponent(ck), await saToken(env)) : null;
+    if (cf) { const c = {}; Object.keys(cf).forEach(k => { c[k] = fsVal(cf[k]); }); if ((c.cat || cliGuess(c.name || '')) === 'entreprise') s.pro = [c.company && c.company !== c.name ? c.company : '', c.ninea ? 'NINEA : ' + c.ninea : '', c.rccm ? 'RCCM : ' + c.rccm : '', c.contact ? 'Contact : ' + c.contact : ''].filter(Boolean); }
+  } catch (e) {}
   const to = keyOfPhone(toKey || (s.client && s.client.phone) || s.clientKey || ''); if (!/^\d{11,15}$/.test(to)) return 'pas de numéro';
   const ok = await sendDocPdf(env, to, pdfInvoice(s), 'Facture-' + s.no + '.pdf', clean((s.client && s.client.name) || 'cher client', 60), 'votre facture ' + s.no + ' (' + fmtF(s.total) + ' F)', s.act === 'agro' ? AGRO_CONTACT : '');
   return ok ? '' : 'WhatsApp a refusé l\'envoi';
@@ -5105,10 +5111,11 @@ function eauTicket(title, sub1, sub2, rows) {
    si Meta le refuse (pas encore vérifié…), le reçu part du numéro de l'entreprise comme avant. */
 async function eauSend(env, to, buf, x, R, nm, forMe) {
   const W = waConf(await fsGet('settings/options', await saToken(env))), main = String(W.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''), eau = String(W.eauPhoneId || '').replace(/\D/g, '');
-  if (eau && eau !== main && await eauSend1(env, eau, to, buf, x, R, nm, forMe).catch(() => false)) return true;
-  return main ? eauSend1(env, main, to, buf, x, R, nm, forMe) : false;
+  if (eau && eau !== main && await eauSend1(env, eau, to, buf, x, R, nm, forMe, W).catch(() => false)) return true;
+  return main ? eauSend1(env, main, to, buf, x, R, nm, forMe, W) : false;
 }
-async function eauSend1(env, phoneId, to, buf, x, R, nm, forMe) {
+/* W = réglages WhatsApp (13/12/2026 : W manquait ici, le reçu d'eau échouait quand le numéro à appeler de l'eau était vide). */
+async function eauSend1(env, phoneId, to, buf, x, R, nm, forMe, W = {}) {
   const fn = 'recu-eau-' + (x.d || '') + '.pdf', fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', 'application/pdf'); fd.append('file', new Blob([buf], { type: 'application/pdf' }), fn);
   const up = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/media', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN }, body: fd });
   const mid = ((await up.json().catch(() => ({}))).id) || ''; if (!mid) return false;

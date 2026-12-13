@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '797'; window.SU_V = APP_V;
+  var APP_V = '798'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1107,7 +1107,7 @@
     }
   }
   /* Petits dessins de couleur (émojis) utilisés comme icônes : remplacés par l'icône du logiciel, à la couleur de la touche. */
-  var EMO = { '➕': 'plus', '🔧': 'wrench', '📅': 'cal', '🧾': 'doc', '💳': 'cash', '💬': 'chat', '📌': 'tag', '✏': 'edit', '🍽': 'meal' }, EMO_RE = /^\s*(➕|🔧|📅|🧾|💳|💬|📌|✏|🍽)️?\s*/;
+  var EMO = { '➕': 'plus', '🔧': 'wrench', '📅': 'cal', '🧾': 'doc', '💳': 'cash', '💬': 'chat', '📌': 'tag', '✏': 'edit', '🍽': 'meal', '✕': 'no', '×': 'no', '←': 'back', '✓': 'check', '✔': 'check' }, EMO_RE = /^\s*(➕|🔧|📅|🧾|💳|💬|📌|✏|🍽|[✕×←✓✔](?=\s*[A-Za-zÀ-ÿ]))️?\s*/; /* ✕ ← ✓ écrits devant un mot deviennent l'icône (avant : « ✕ ✕Fermer », deux croix) ; une petite croix seule (« ✕ » pour retirer une ligne) reste comme elle est */
   function firstText(el) { var w = document.createTreeWalker(el, 4, null, false), n; while ((n = w.nextNode())) if (n.nodeValue && n.nodeValue.trim()) return n; return null; }
   /* Dates affichées jj/mm/aa partout (demande du propriétaire, 09/12/2026 : « la date doit être comme ça jj/mm/aa ») : le téléphone montrait mm/jj/aaaa
      dans les cases de date. Chaque input[type=date] garde son calendrier, mais sa valeur est cachée et réécrite par-dessus en jj/mm/aa (`.su-dt`, `.su-dtv`). */
@@ -1166,6 +1166,7 @@
       if (!k) k = soft ? 'tag' : 'go';
       if (!I[k]) continue;
       if (k === 'plus') tn.nodeValue = tn.nodeValue.replace(/^\s*\+\s*/, '');
+      if (/\S\s*→\s*$/.test(tn.nodeValue)) tn.nodeValue = tn.nodeValue.replace(/\s*→\s*$/, ''); /* « Suivant → » : l'icône suffit (une seule flèche) */
       tmp = document.createElement('span'); tmp.innerHTML = I[k].replace('<svg ', '<svg class="bi" ');
       /* Onglet ou choix sur plusieurs lignes : l'icône reste sur la ligne du mot (la touche ne grandit pas). */
       if (soft && tn.parentNode === b && b.children.length) { tmp.className = 'bi-w'; b.insertBefore(tmp, tn); tmp.appendChild(tn); }
