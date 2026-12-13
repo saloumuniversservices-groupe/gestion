@@ -2466,3 +2466,13 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
   .o-tb{min-width:0}
   .o-tb th{border-bottom-width:2px}
 }
+/* Fiches plus courtes sur téléphone, dans tout le logiciel (demande du propriétaire, 13/12/2026, choix « A » : « le nom de la case à gauche,
+   la case à droite, sur la même ligne »). Seulement les cases simples : un nom puis une case (texte, chiffre, date, numéro, liste) ;
+   les cases à cocher, les zones de texte, les listes de choix et les photos restent comme avant. */
+@media (max-width:899px){
+  label.field:has(>span:first-child+:is(input.input:not([type=checkbox]):not([type=radio]):not([type=file]),select.input,.su-telw,.su-dt):last-child){flex-direction:row;align-items:center;gap:10px}
+  label.field:has(>span:first-child+:is(input.input:not([type=checkbox]):not([type=radio]):not([type=file]),select.input,.su-telw,.su-dt):last-child)>span:first-child{flex:0 0 34%;max-width:34%;margin:0;line-height:1.25;font-size:13.5px;overflow-wrap:anywhere}
+  label.field:has(>span:first-child+:is(input.input:not([type=checkbox]):not([type=radio]):not([type=file]),select.input,.su-telw,.su-dt):last-child)>:last-child{flex:1 1 auto;min-width:0;width:auto}
+  .pk-cf .grid2f,.pk-vf .grid2f,.pk-dr .grid2f{grid-template-columns:minmax(0,1fr);gap:8px}
+  .pk-cf,.pk-vf{display:grid;gap:8px}
+}
