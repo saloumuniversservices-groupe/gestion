@@ -431,6 +431,10 @@ Un commit = une version.
   la facture de réparation et la vente de services (`payFields()` / `payRead()` dans `atelier.js`), et le paiement d'une facture à crédit
   (`paySheet()` de `clients.js`). Jamais dans les devis. La vente passe « à crédit » (`pay: 'credit'`) avec un vrai paiement (`payments`) par moyen,
   écrits ensemble ; `split` sur la vente garde le détail pour le ticket et le PDF (`SU.payTxt()`). Ce qui n'est pas couvert reste à crédit.
+  **Partout, pour toutes les ventes** (demande du propriétaire, 13/12/2026 : « avec l'assistant, sans l'assistant, à la caisse, à l'atelier, n'importe quelle place ou façon de vente ») :
+  « Plusieurs moyens » de la caisse est maintenant montré à **tous ceux qui vendent** (l'échange reste au gérant et au comptable, `canSplit()`) ; atelier et paiement d'une dette l'avaient déjà ;
+  par WhatsApp, `faire_vente` et maintenant **`facturer_reparation`** ont `paiements` [{moyen, montant}] (un vrai paiement par moyen, `split` sur la facture) ; les messages courts aussi (« payé 10000 wave 6200 espèces »).
+  Pas encore : les tickets Wi-Fi (un seul moyen par vente).
 - **Paiement par échange** (demande du propriétaire, 06/12/2026) : moyen « Échange (véhicule, terrain…) » dans `SU.multiPay()` (`MP_MODES.echange`, `MP_GOODS`) :
   quoi (Véhicule, Terrain, Marchandise, Autre), lequel (obligatoire, `SU.mpBad()`), et sa valeur. Choix « Échange » à la caisse (gérant, comptable), à la facture
   de réparation, à la vente de services et au paiement d'une dette. Il devient un paiement `mode: 'echange'` avec `detail` (et `d` dans `split`).

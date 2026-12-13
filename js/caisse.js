@@ -402,8 +402,9 @@
       (cartAct0 === 'agro' ? '<div class="note">Fruits, légumes, poisson : facture Saloum Univers Services Groupe, sans TVA, l\'argent va toujours dans le compte Saloum Agro.</div>'
         : '<div class="field"><span>Société qui facture</span><div class="seg" id="pCo"><button type="button" data-co="SA" class="' + (payCo === 'SA' ? 'on' : '') + '">Saloum Auto<br><small>sans TVA</small></button><button type="button" data-co="SUNUS" class="' + (payCo === 'SUNUS' ? 'on' : '') + '">Saloum Univers Services Groupe<br><small>TVA 18 %</small></button></div></div><div class="card list" id="pTva"></div>') +
       '<div class="field"><span>Mode de paiement</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="pm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') +
-        /* Plusieurs moyens (gérant et comptable) : une partie en espèces, une partie par Wave… et, s'il reste, à crédit. */
-        (canSplit() ? '<label class="choice"><input type="radio" name="pm" value="plus"><b>Plusieurs moyens</b></label>' : '') + '</div></div><div id="pMulti" hidden></div>' +
+        /* Plusieurs moyens, pour tous ceux qui vendent (demande du propriétaire, 13/12/2026 : « pour toutes les ventes, n'importe quelle place ou façon de vente ») :
+           une partie en espèces, une partie par Wave… et, s'il reste, à crédit. L'échange reste au gérant et au comptable (canSplit). */
+        '<label class="choice"><input type="radio" name="pm" value="plus"><b>Plusieurs moyens</b></label></div></div><div id="pMulti" hidden></div>' +
       '<div id="pCash"><label class="field"><span>Montant reçu (F)</span><input class="input" id="pRec" type="number" inputmode="numeric" placeholder="' + t + '"></label>' +
       '<div class="bills" id="pBills">' + [1000, 2000, 5000, 10000].map(function (v) { return '<button type="button" class="chip" data-b="' + v + '">+ ' + a.fmt(v) + '</button>'; }).join('') + '<button type="button" class="chip" data-b="exact">Montant exact</button><button type="button" class="chip" data-b="0">Effacer</button></div>' +
       '<div class="note" id="pChg">Monnaie à rendre : 0 F</div></div>' +
