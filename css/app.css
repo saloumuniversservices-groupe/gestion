@@ -2483,3 +2483,9 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 @media (min-width:900px){
   :is(.tw,.o-tw,.db-scroll,.at-scroll,.wa-tw,div[style*="overflow:auto"],div[style*="overflow-x"]) td{padding-top:8px;padding-bottom:8px}
 }
+/* Pages avec un grand tableau : toute la largeur de l'écran (demande du propriétaire, 13/12/2026 : « beaucoup d'espace à droite alors que les lignes sont coupées »).
+   Avant, la page s'arrêtait à 1200 px et le tableau devait glisser alors que l'écran avait encore de la place. */
+main:has(.o-tw,.tw,.db-scroll,.at-scroll){max-width:none}
+@media (min-width:900px){
+  .o-tb th,.o-tb td{padding-left:10px;padding-right:10px}
+}
