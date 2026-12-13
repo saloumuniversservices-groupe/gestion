@@ -4438,7 +4438,10 @@ async function bossOrder(env, name, a, one) {
   }
   if (name === 'noter_recolte') {
     const qty = Math.round((+a.quantite || 0) * 1000) / 1000; if (!(qty > 0)) return { erreur: 'il manque la quantité' };
-    const n = aiNorm(a.produit), own = (await fsQuery(tok, 'products', ['name', 'own', 'unit', 'stock', 'qty'])).filter(p => p.own), hits = own.filter(p => aiNorm(p.name).indexOf(n) >= 0 || n.indexOf(aiNorm(p.name)) >= 0);
+    const n = aiNorm(a.produit), own = (await fsQuery(tok, 'products', ['name', 'own', 'unit', 'stock', 'qty'])).filter(p => p.own);
+    let hits = own.filter(p => aiNorm(p.name).indexOf(n) >= 0 || n.indexOf(aiNorm(p.name)) >= 0);
+    /* « papaye » / « papaya », « mangues » / « mangue » : mêmes 5 premières lettres d'un mot (13/12/2026) */
+    if (!hits.length && n.length >= 4) { const k = n.slice(0, Math.min(5, n.length)); hits = own.filter(p => aiNorm(p.name).split(/\s+/).some(w => w.slice(0, k.length) === k)); }
     if (!hits.length) return { impossible: 'aucun produit de notre production ne s\'appelle « ' + a.produit + ' ». Produits : ' + (own.map(p => p.name).join(', ') || 'aucun pour le moment') + '.' };
     if (hits.length > 1) return { erreur: 'plusieurs produits correspondent : ' + hits.map(p => p.name).join(', ') + ' ; demande lequel' };
     const p = hits[0], jour = isDay(a.jour) ? a.jour : new Date().toISOString().slice(0, 10), U = p.unit === 'kg' || !p.unit ? 'kg' : p.unit;
@@ -4605,9 +4608,13 @@ async function eauBridge(env, evs) {
    Hors des 24 heures (Cheikh n'a pas écrit au numéro de l'entreprise), Meta n'accepte qu'un message modèle : tout attend (`pend`) et part dès qu'il écrit.
    Suivi dans R2 `ai/agro-pont.json`. */
 const AGRO_PONT = 'ai/agro-pont.json', AGRO_BY = EAU_BY, AGRO_MAIL = EAU_OWNER;
+/* Cheikh et El Hadji (demande du propriétaire, 13/12/2026 : « seulement pour El Hadji et moi ») : les deux reçoivent les clients agro et les ventes des autres,
+   et notent ventes, dépenses et récoltes par messages courts, sans l'assistant (marche aussi quand il est en panne). */
+const AGRO_TEAM = { [AGRO_BY]: { mail: AGRO_MAIL, nom: 'Cheikh' }, '221775929199': { mail: 'elhadjihabibou775929199@gmail.com', nom: 'El Hadji' } };
 const AGRO_WORDS = /papay|mangue|cl[eé]mentin|mandarine|citron|oignon|tomate|piment|\bchoux?\b|gombo|aubergine|jaxatu|poivron|carotte|pomme de terre|past[eè]que|arachide|manioc|ni[eé]b[eé]|tilapia|poisson|\bfruits?\b|l[eé]gumes?|saloum agro|\bagro\b|r[eé]colte|verger/i;
 const AUTO_WORDS = /\bbmw\b|\bmini\b|pi[eè]ces?\b|voiture|v[eé]hicule|moteur|frein|garage|atelier|vidange|pneu|batterie|plaque|carte grise|r[eé]paration|diagnostic|ch[aâ]ssis|bo[iî]te de vitesse|phare|r[eé]troviseur|amortisseur|huile/i;
-async function agroPontGet(env) { const o = await env.MEDIA.get(AGRO_PONT); let s = {}; if (o) { try { s = await o.json(); } catch (e) {} } s.map = s.map || {}; s.pend = s.pend || []; s.cl = s.cl || {}; s.seen = s.seen || []; s.seenS = s.seenS || []; return s; }
+async function agroPontGet(env) { const o = await env.MEDIA.get(AGRO_PONT); let s = {}; if (o) { try { s = await o.json(); } catch (e) {} } s.map = s.map || {}; s.pend = s.pend || []; s.cl = s.cl || {}; s.seen = s.seen || []; s.seenS = s.seenS || []; s.wins = s.wins || {}; s.tplAts = s.tplAts || {};
+  if (s.win && !s.wins[AGRO_BY]) s.wins[AGRO_BY] = s.win; if (s.tplAt && !s.tplAts[AGRO_BY]) s.tplAts[AGRO_BY] = s.tplAt; return s; }
 async function agroPontPut(env, s) { const k = Object.keys(s.map); if (k.length > 400) k.slice(0, k.length - 400).forEach(x => delete s.map[x]); Object.keys(s.cl).forEach(x => { if (Date.now() - s.cl[x] > 7 * 864e5) delete s.cl[x]; });
   s.pend = s.pend.slice(-30); s.seen = s.seen.slice(-60); s.seenS = s.seenS.slice(-300); await env.MEDIA.put(AGRO_PONT, JSON.stringify(s), { httpMetadata: { contentType: 'application/json' } }); }
 async function agroPid(env) { const W = waConf(await fsGet('settings/options', await saToken(env))); return String(W.phoneId || env.WA_PHONE_ID || '').replace(/\D/g, ''); }
@@ -4619,22 +4626,29 @@ async function agroPost(env, phoneId, body, note) {
   return { ok: r.ok, id, why };
 }
 const agroTxt = (env, phoneId, to, text, by) => agroPost(env, phoneId, { to, type: 'text', text: { body: String(text).slice(0, 4000), preview_url: false } }, { text: String(text).slice(0, 4000), by: by || 'pont agro' });
-const agroWin = s => !!(s.win && Date.now() - s.win < 23.5 * 3600e3);
+const agroWin = (s, to) => !!(s.wins[to] && Date.now() - s.wins[to] < 23.5 * 3600e3);
+/* p.to = à qui (Cheikh par défaut, pour ce qui attendait avant le 13/12/2026). */
 async function agroFwd(env, s, phoneId, p) {
-  if (p.info) return (await agroTxt(env, phoneId, AGRO_BY, p.info)).ok;
-  const r = await agroTxt(env, phoneId, AGRO_BY, '🥭 Saloum Agro · ' + (p.name || eauTel(p.from)) + ' · ' + eauTel(p.from) + '\n' + p.text + '\n\n↩️ Faites « Répondre » sur ce message pour lui répondre.');
+  const to = p.to || AGRO_BY;
+  if (p.info) return (await agroTxt(env, phoneId, to, p.info)).ok;
+  const r = await agroTxt(env, phoneId, to, '🥭 Saloum Agro · ' + (p.name || eauTel(p.from)) + ' · ' + eauTel(p.from) + '\n' + p.text + '\n\n↩️ Faites « Répondre » sur ce message pour lui répondre.');
   if (r.ok && r.id) s.map[r.id] = p.from; return r.ok;
 }
-async function agroPush(env, title, body, tag) { try { const subs = (await pushSubs(env)).filter(x => String(x.id || '').toLowerCase() === AGRO_MAIL); for (const x of subs) { try { await pushOne(env, x, { title, body: String(body || '').slice(0, 180), url: '/#/wamsg', tag }); } catch (e) {} } } catch (e) {} }
-/* Fenêtre de 24 heures fermée : tout attend ; le message modèle accepté par Meta l'invite à répondre (au plus toutes les 3 heures). */
+async function agroPush(env, title, body, tag, mails) { const M = mails || Object.values(AGRO_TEAM).map(x => x.mail); try { const subs = (await pushSubs(env)).filter(x => M.indexOf(String(x.id || '').toLowerCase()) >= 0); for (const x of subs) { try { await pushOne(env, x, { title, body: String(body || '').slice(0, 180), url: '/#/wamsg', tag }); } catch (e) {} } } catch (e) {} }
+/* Fenêtre de 24 heures fermée : tout attend ; le message modèle accepté par Meta l'invite à répondre (au plus toutes les 3 heures, chacun). */
 async function agroQueue(env, s, phoneId, p) {
-  s.pend.push(p);
-  if (!s.tplAt || Date.now() - s.tplAt > 3 * 3600e3) {
-    const r = await agroPost(env, phoneId, { to: AGRO_BY, type: 'template', template: { name: 'tache_attente', language: { code: 'fr' }, components: [{ type: 'body', parameters: ['Cheikh', String(s.pend.length)].map(t => ({ type: 'text', text: t })) }] } }, { text: 'Cheikh, ' + s.pend.length + ' message(s) Saloum Agro attendent : répondez pour les recevoir.', by: 'pont agro', tpl: 'tache_attente' });
-    if (r.ok) s.tplAt = Date.now(); else s.tplErr = r.why;
+  const to = p.to || AGRO_BY; s.pend.push(p);
+  if (!s.tplAts[to] || Date.now() - s.tplAts[to] > 3 * 3600e3) {
+    const nom = (AGRO_TEAM[to] || {}).nom || 'Cheikh', nb = String(s.pend.filter(x => (x.to || AGRO_BY) === to).length);
+    const r = await agroPost(env, phoneId, { to, type: 'template', template: { name: 'tache_attente', language: { code: 'fr' }, components: [{ type: 'body', parameters: [nom, nb].map(t => ({ type: 'text', text: t })) }] } }, { text: nom + ', ' + nb + ' message(s) Saloum Agro attendent : répondez pour les recevoir.', by: 'pont agro', tpl: 'tache_attente' });
+    if (r.ok) s.tplAts[to] = Date.now(); else s.tplErr = r.why;
   }
 }
-async function agroSend(env, s, phoneId, p) { if (agroWin(s) && await agroFwd(env, s, phoneId, p)) return true; await agroQueue(env, s, phoneId, p); return false; }
+/* Envoyé à chacun des deux (sauf `sauf`). */
+async function agroSend(env, s, phoneId, p, sauf) {
+  for (const to of Object.keys(AGRO_TEAM)) { if (to === sauf) continue; const q = Object.assign({}, p, { to });
+    if (agroWin(s, to) && await agroFwd(env, s, phoneId, q)) continue; await agroQueue(env, s, phoneId, q); }
+}
 async function agroIsClient(env, n, text, s) {
   const t = String(text || '');
   if (AUTO_WORDS.test(t)) return false;
@@ -4658,25 +4672,28 @@ async function agroIn(env, m, phoneId, n) {
   return true;
 }
 /* Message de Cheikh au numéro de l'entreprise : ouvre la fenêtre, envoie ce qui attendait ; « Répondre » sur une copie → part au client. true = traité. */
-async function agroFromBoss(env, m, phoneId) {
-  const s = await agroPontGet(env); s.win = Date.now(); s.pid = phoneId;
+async function agroFromBoss(env, m, phoneId, me) {
+  me = me || AGRO_BY; const nom = (AGRO_TEAM[me] || {}).nom || 'Cheikh';
+  const s = await agroPontGet(env); s.wins[me] = Date.now(); if (me === AGRO_BY) s.win = s.wins[me]; s.pid = phoneId;
   if (s.seen.indexOf(m.id) >= 0) return true;
-  if (s.pend.length) { const P = s.pend.splice(0); for (const p of P) { if (!(await agroFwd(env, s, phoneId, p))) s.pend.push(p); } }
+  const mine = s.pend.filter(p => (p.to || AGRO_BY) === me); if (mine.length) { s.pend = s.pend.filter(p => mine.indexOf(p) < 0); for (const p of mine) { if (!(await agroFwd(env, s, phoneId, p))) s.pend.push(p); } }
   const to = m.ctx ? s.map[m.ctx] : '';
   if (to) {
     s.seen.push(m.id);
-    if (m.type !== 'text' || !String(m.text || '').trim()) await agroTxt(env, phoneId, AGRO_BY, 'Pour l\'instant, seuls les messages écrits passent au client.');
+    if (m.type !== 'text' || !String(m.text || '').trim()) await agroTxt(env, phoneId, me, 'Pour l\'instant, seuls les messages écrits passent au client.');
     else {
-      const r = await agroTxt(env, phoneId, to, m.text, 'Cheikh (pont agro)');
-      if (r.ok) { await agroPost(env, phoneId, { to: AGRO_BY, type: 'reaction', reaction: { message_id: m.id, emoji: '✅' } }); s.cl[to] = Date.now();
-        try { const c = await aiConv(env, to); c.human = Date.now(); c.msgs = (c.msgs || []).concat([{ r: 'assistant', t: Date.now(), text: '[Cheikh] ' + m.text }]).slice(-14); await aiSave(env, to, c); } catch (e) {} }
-      else await agroTxt(env, phoneId, AGRO_BY, '⚠️ Pas envoyé à ' + eauTel(to) + ' : ' + r.why + (/24|window|re-engage/i.test(r.why) ? ' (le client n\'a pas écrit depuis plus de 24 heures : Meta ne laisse pas lui écrire librement).' : ''));
+      const r = await agroTxt(env, phoneId, to, m.text, nom + ' (pont agro)');
+      if (r.ok) { await agroPost(env, phoneId, { to: me, type: 'reaction', reaction: { message_id: m.id, emoji: '✅' } }); s.cl[to] = Date.now();
+        /* l'autre responsable voit que c'est répondu (pas de double réponse) */
+        for (const o of Object.keys(AGRO_TEAM)) if (o !== me && agroWin(s, o)) { try { await agroTxt(env, phoneId, o, '✅ ' + nom + ' a répondu à ' + eauTel(to) + ' : ' + String(m.text).slice(0, 300)); } catch (e) {} }
+        try { const c = await aiConv(env, to); c.human = Date.now(); c.msgs = (c.msgs || []).concat([{ r: 'assistant', t: Date.now(), text: '[' + nom + '] ' + m.text }]).slice(-14); await aiSave(env, to, c); } catch (e) {} }
+      else await agroTxt(env, phoneId, me, '⚠️ Pas envoyé à ' + eauTel(to) + ' : ' + r.why + (/24|window|re-engage/i.test(r.why) ? ' (le client n\'a pas écrit depuis plus de 24 heures : Meta ne laisse pas lui écrire librement).' : ''));
     }
   }
   await agroPontPut(env, s); return !!to;
 }
 /* ----- Messages courts : « vente … » et « dépense … », sans l'assistant ----- */
-const AGRO_HELP = 'Pour noter une vente Saloum Agro, écrivez par exemple :\n• vente papaye 27 kg (prix du logiciel)\n• vente papaye 27 kg 15000 (le client a payé 15 000 F)\n• vente papaye 15000\n• vente mangue 10 kg à 600 (prix du kg)\nAjoutez « wave », « om » ou « crédit », et « à Moussa Diop 77 123 45 67 » pour le client. Plusieurs produits : une ligne par produit.\n\nPour une dépense : « dépense essence 5000 », « dépense engrais 25000 wave ».';
+const AGRO_HELP = 'Pour noter une vente Saloum Agro, écrivez par exemple :\n• vente papaye 27 kg (prix du logiciel)\n• vente papaye 27 kg 15000 (le client a payé 15 000 F)\n• vente papaye 15000\n• vente mangue 10 kg à 600 (prix du kg)\nAjoutez « wave », « om » ou « crédit », et « à Moussa Diop 77 123 45 67 » pour le client. Plusieurs produits : une ligne par produit.\n\nPour une dépense : « dépense essence 5000 », « dépense engrais 25000 wave ».\n\nPour une récolte : « récolte papaye 120 kg extra » (extra, cat 1 ou cat 2).';
 const agroNum = x => +String(x).replace(/\s/g, '').replace(',', '.');
 function agroLine(s0) {
   let s = ' ' + s0.replace(/(\d)[\s.](\d{3})\b/g, '$1$2') + ' ', q = null, px = null, amt = null, m;
@@ -4706,6 +4723,14 @@ function agroWho(CL, nm) {
 }
 async function agroCmd(env, C, who, phoneId, txt, force) {
   const isV = /^\s*(vente|vendu|vends|vendre)\b/i.test(txt);
+  /* Récolte (13/12/2026) : « récolte papaye 120 kg extra », « récolte oignon 4 sacs de 50 kg cat 1 » → noter_recolte, comme Notre production. */
+  if (/^\s*r[ée]coltes?\b/i.test(txt)) {
+    let r = txt.replace(/^\s*r[ée]coltes?\s*(de|du|des)?\s*:?\s*/i, ''), qual = '';
+    const qm = r.match(/\b(extra|cat(?:[ée]gorie)?\.?\s*(?:1|i|un)|cat(?:[ée]gorie)?\.?\s*(?:2|ii|deux))\b/i);
+    if (qm) { qual = /extra/i.test(qm[1]) ? 'Extra' : /(2|ii|deux)\s*$/i.test(qm[1]) ? 'Catégorie II' : 'Catégorie I'; r = r.replace(qm[0], ' '); }
+    const L = agroLine(r); if (L.produit.length < 2 || !(L.q > 0)) return { said: 'Il faut le produit et le poids, par exemple : « récolte papaye 120 kg extra ».' };
+    return { T: await bossOrder(env, 'noter_recolte', { produit: L.produit, quantite: L.q, qualite: qual || undefined }, null) };
+  }
   let t = txt.replace(/^\s*(vente|vendu|vends|vendre|d[ée]penses?)\s*:?\s*/i, '');
   if (!t.trim()) return { said: AGRO_HELP };
   let moyen = 'especes';
@@ -4758,7 +4783,7 @@ async function agroCmd(env, C, who, phoneId, txt, force) {
   if (T && T.kind === 'vente' && T.payload.act !== 'agro') return { said: 'Ici, seulement les produits Saloum Agro. Pour le reste, passez par la caisse du logiciel.' };
   return { T };
 }
-/* Chaque vente Saloum Agro faite par quelqu'un d'autre part chez Cheikh (lancée par scheduled). */
+/* Chaque vente Saloum Agro part chez Cheikh et El Hadji, sauf chez celui qui l'a faite (lancée par scheduled). */
 async function agroSalesTick(env) {
   if (!env.WA_TOKEN || !env.GCP_SA) return; const s = await agroPontGet(env); if (s.off) return; const now = Date.now();
   if (!s.salesAt) { s.salesAt = now; await agroPontPut(env, s); return; } /* départ : seulement les ventes à venir */
@@ -4767,11 +4792,12 @@ async function agroSalesTick(env) {
   const N = L.filter(x => x.act === 'agro' && x.status !== 'annulee' && s.seenS.indexOf(x.id) < 0);
   s.seenS = s.seenS.concat(N.map(x => x.id)); s.salesAt = now;
   const phoneId = s.pid || await agroPid(env);
-  for (const x of N.filter(y => String(y.by || '').toLowerCase() !== AGRO_MAIL)) {
+  for (const x of N) {
+    const sauf = Object.keys(AGRO_TEAM).find(k => AGRO_TEAM[k].mail === String(x.by || '').toLowerCase()) || '';
     const it = (x.items || []).map(i => '• ' + i.name + ' × ' + String(Math.round((+i.qty || 0) * 100) / 100).replace('.', ',') + (i.unit && i.unit !== 'unité' ? ' ' + i.unit : '') + ' = ' + fmtF(Math.round((+i.qty || 0) * (+i.price || 0))) + ' F').join('\n');
     const pay = x.split && x.split.length ? x.split.map(l => fmtF(l.a) + ' F ' + (PAY_N[l.m] || 'Virement')).join(' + ') : (PAY_N[x.pay] || x.pay || '');
     const info = '🥭 Vente Saloum Agro ' + (x.no || '') + '\n' + (x.byName || 'quelqu\'un de l\'équipe') + (x.site ? ' · ' + x.site : '') + (x.client && x.client.name ? '\nClient : ' + x.client.name : '') + '\n' + it + (+x.discount > 0 ? '\nRemise : - ' + fmtF(+x.discount) + ' F' : '') + '\nTotal : ' + fmtF(+x.total || 0) + ' F (' + pay + ')';
-    if (phoneId) await agroSend(env, s, phoneId, { info });
+    if (phoneId) await agroSend(env, s, phoneId, { info }, sauf);
   }
   await agroPontPut(env, s);
 }
@@ -4946,13 +4972,13 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   const K = 'team-' + n, c = await aiConv(env, K); c.seen = c.seen || []; if (c.seen.indexOf(m.id) >= 0) return; c.seen = c.seen.concat([m.id]).slice(-40);
   const voice = m.type === 'audio'; let txt = String(m.text || '').trim(), lang = null;
   /* Saloum Agro sans l'assistant (Cheikh, 12/12/2026) : réponse à un client par « Répondre », puis « vente … » / « dépense … » enregistrés tout de suite. */
-  if (n === AGRO_BY) {
-    let h = false; try { h = await agroFromBoss(env, m, phoneId); } catch (e) {}
+  if (AGRO_TEAM[n]) {
+    let h = false; try { h = await agroFromBoss(env, m, phoneId, n); } catch (e) {}
     if (h) { await aiSave(env, K, c); return; }
     /* Réponse au choix du client (« 1 », « 2 »… ou « 0 ») : la vente attendue repart avec ce client. */
     const pk = c.agroPick && Date.now() - c.agroPick.at < 30 * 60e3 ? c.agroPick : null, pn = !voice && pk ? /^\s*(\d{1,2})\s*$/.exec(txt) : null;
     if (pn && +pn[1] > pk.list.length) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Répondez un numéro de la liste (1 à ' + pk.list.length + '), ou « 0 ».'); return; }
-    if (!voice && ((pn && pk) || /^\s*(vente|vendu|vends|vendre|d[ée]penses?)\b/i.test(txt))) {
+    if (!voice && ((pn && pk) || /^\s*(vente|vendu|vends|vendre|d[ée]penses?|r[ée]coltes?)\b/i.test(txt))) {
       const force = pn ? (+pn[1] === 0 ? { none: true } : pk.list[+pn[1] - 1]) : null, src = pn ? pk.txt : txt; c.agroPick = null;
       let R = null; try { R = await agroCmd(env, C, who, phoneId, src, force); } catch (e) { R = { said: 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + ').' }; }
       if (R && R.ask) { c.agroPick = R.pick; await aiSave(env, K, c); await aiSend(env, phoneId, n, R.ask); return; }
