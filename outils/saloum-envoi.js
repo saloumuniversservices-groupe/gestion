@@ -4888,7 +4888,7 @@ async function autoFwd(env, s, phoneId, p) {
   const r = await agroTxt(env, phoneId, p.to, '🔧 Saloum Automobile · ' + (p.name || eauTel(p.from)) + ' · ' + eauTel(p.from) + '\n' + p.text + '\n\n↩️ L\'assistant est à l\'arrêt : faites « Répondre » sur ce message pour répondre au client. Il reprendra tout seul dès qu\'il remarche.', 'pont auto');
   if (r.ok && r.id) s.map[r.id] = p.from; return r.ok;
 }
-async function autoQueue(env, s, phoneId, p, nom) {
+async function pontQueue(env, s, phoneId, p, nom) {
   s.pend.push(p); const to = p.to;
   if (!s.tplAts[to] || Date.now() - s.tplAts[to] > 3 * 3600e3) {
     const nb = String(s.pend.filter(x => x.to === to).length);
@@ -4902,7 +4902,7 @@ async function autoIn(env, m, phoneId, n, name) {
   if (s.seen.indexOf(m.id) >= 0) return true; s.seen.push(m.id);
   const KIND = { image: 'photo', audio: 'message vocal', video: 'vidéo', document: 'document' }, TM = await autoTeam();
   const text = (m.text || '') + (m.type && m.type !== 'text' ? (m.text ? '\n' : '') + '[' + (KIND[m.type] || 'message') + ' : à voir dans Messages du logiciel]' : '') || '[message]';
-  for (const to of Object.keys(TM)) { const p = { to, from: n, name, text, t: Date.now() }; if (s.wins[to] && Date.now() - s.wins[to] < 23.5 * 3600e3 && await autoFwd(env, s, phoneId, p)) continue; await autoQueue(env, s, phoneId, p, TM[to]); }
+  for (const to of Object.keys(TM)) { const p = { to, from: n, name, text, t: Date.now() }; if (s.wins[to] && Date.now() - s.wins[to] < 23.5 * 3600e3 && await autoFwd(env, s, phoneId, p)) continue; await pontQueue(env, s, phoneId, p, TM[to]); }
   await autoPut(env, s);
   try { await aiBoss(env, { boss: true }, '🔧 ' + (name || ('+' + n)) + ' (assistant à l\'arrêt)', text.slice(0, 160)); } catch (e) {}
   return true;
