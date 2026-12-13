@@ -4662,6 +4662,8 @@ async function agroIsClient(env, n, text, s) {
 async function agroIn(env, m, phoneId, n) {
   if (!env.WA_TOKEN) return false;
   const s = await agroPontGet(env); if (s.off) return false;
+  /* Seulement quand l'assistant est à l'arrêt (demande du propriétaire, 13/12/2026 : « je voulais dire oui ») : sinon l'assistant répond au client agro comme aux autres. */
+  if (!(await aiDown(env).catch(() => false))) return false;
   if (!(await agroIsClient(env, n, m.text, s))) return false;
   if (s.seen.indexOf(m.id) >= 0) return true; s.seen.push(m.id);
   const KIND = { image: 'photo', audio: 'message vocal', video: 'vidéo', document: 'document' };
