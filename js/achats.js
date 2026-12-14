@@ -969,6 +969,18 @@
   // ---------- Dépenses ----------
   var expAct = 'tout';
   function myAct() { var a = A(); return a.can(['atelier']) && !a.can(['agro']) ? 'auto' : a.can(['agro']) && !a.can(['atelier']) ? 'agro' : ''; }
+  /* « Nouvelle catégorie » pour les 4 responsables (demande du propriétaire, 14/12/2026 : avec son propre compte « je ne la vois plus » ; avant : seulement le gérant) :
+     Mandiaye, Cheikh, Ablaye et El Hadji. La dépense garde le nom de la catégorie. Un compte qui ne peut pas écrire la liste commune (settings/options.expCats)
+     garde le nom sur son appareil (catMine) ; dès qu'une dépense porte ce nom, tout le monde le retrouve dans la liste (seenCats) et le compte du gérant
+     le range dans la liste commune (catSeen), celle que lit aussi l'assistant WhatsApp. */
+  var seenCats = {}, catSent = {};
+  function catCan() { var a = A(); return !!(a.S.manager || a.S.agroRw || a.S.atRw || a.can(['agro'])); }
+  function catMine(add) { var k = 'su_expcats_' + (A().S.email || ''), l = []; try { l = JSON.parse(localStorage.getItem(k) || '[]') || []; } catch (e) { l = []; } if (add && l.indexOf(add) < 0) { l.push(add); try { localStorage.setItem(k, JSON.stringify(l.slice(-40))); } catch (e2) {} } return l; }
+  function catList() { var out = [], low = {}; Object.keys(EXP).forEach(function (k) { low[k.toLowerCase()] = 1; low[EXP[k].toLowerCase()] = 1; });
+    [].concat((window.SU_OPTS || {}).expCats || [], Object.keys(seenCats), catMine()).forEach(function (n) { n = String(n || '').trim(); var l = n.toLowerCase(); if (n && !low[l]) { low[l] = 1; out.push(n); } }); return out; }
+  function catSeen(L) { var a = A(), o = ((window.SU_OPTS || {}).expCats || []).map(function (n) { return String(n).toLowerCase(); }), add = [];
+    (L || []).forEach(function (x) { var c = String(x.cat || '').trim(); if (!c || EXP[c] || x.status === 'annulee') return; seenCats[c] = 1; if (o.indexOf(c.toLowerCase()) < 0 && !catSent[c]) { catSent[c] = 1; add.push(c); } });
+    if (add.length && a.S.manager && window.SU_OPTS) a.db.collection('settings').doc('options').set({ expCats: firebase.firestore.FieldValue.arrayUnion.apply(firebase.firestore.FieldValue, add) }, { merge: true }).catch(function () {}); }
   /* Date et mois écrits en français, quelle que soit la langue du téléphone. */
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   function dFr(d) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : (d || ''); }
@@ -1004,6 +1016,7 @@
       '<div class="grid4" id="eK"></div><div class="card list" id="eL"><div class="empty">Chargement…</div></div></div>');
     var all = [];
     var draw = function () {
+      catSeen(all);
       var m = document.getElementById('eM').value, inAct = function (x) { return expAct === 'tout' || (x.act || 'commun') === expAct; };
       var l = all.filter(function (x) { return String(x.date || '').slice(0, 7) === m && x.status !== 'annulee' && inAct(x); });
       var by = {}; l.forEach(function (x) { by[x.cat] = (by[x.cat] || 0) + x.amount; });
@@ -1070,9 +1083,9 @@
       '<div class="field"><label class="btn full" id="xRd">Lire un reçu (photo ou PDF)<input type="file" id="xRf" accept="image/*,application/pdf" hidden></label><small class="muted" id="xRs">Prenez le reçu en photo ou choisissez-le : le logiciel le lit, remplit la dépense et l\'enregistre.</small></div>' +
       '<div class="field"><span>Pour quelle activité</span><div class="roles">' + Object.keys(SU_ACTS).filter(function (k) { return !o.agro || k === 'agro'; }).map(function (k) { return '<label class="choice"><input type="radio" name="xa" value="' + k + '"' + (k === act0 ? ' checked' : '') + '><b>' + SU_ACTS[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<label class="field"><span>Catégorie</span><select class="input" id="xC">' + Object.keys(EXP).filter(function (k) { return k !== 'salaires'; }).map(function (k) { return '<option value="' + k + '">' + EXP[k] + '</option>'; }).join('') +
-        /* Catégories ajoutées par le gérant (demande du propriétaire, 06/12/2026) : gardées dans settings/options.expCats ; la dépense garde le nom. */
-        ((window.SU_OPTS || {}).expCats || []).map(function (n) { return '<option value="' + a.esc(n) + '">' + a.esc(n) + '</option>'; }).join('') + '</select></label>' +
-        (a.S.manager ? '<div id="xNcW" class="row" style="gap:6px;margin:-4px 0 8px" hidden><input class="input grow" id="xNc" maxlength="60" placeholder="Nom de la catégorie, ex. Gardiennage"><button type="button" class="btn sm" id="xNcOk">Ajouter</button></div><button type="button" class="btn sm ghost" id="xNcB" style="margin:-4px 0 8px">Nouvelle catégorie</button>' : '') + '<div class="small muted" style="margin:-4px 0 8px">Les salaires et les avances se notent dans la rubrique Paie.</div>' +
+        /* Catégories ajoutées par les responsables (demande du propriétaire, 06/12/2026, puis 14/12/2026) : liste commune settings/options.expCats, plus celles déjà portées par une dépense et celles gardées sur l'appareil (catList) ; la dépense garde le nom. */
+        catList().map(function (n) { return '<option value="' + a.esc(n) + '">' + a.esc(n) + '</option>'; }).join('') + '</select></label>' +
+        (catCan() ? '<div id="xNcW" class="row" style="gap:6px;margin:-4px 0 8px" hidden><input class="input grow" id="xNc" maxlength="60" placeholder="Nom de la catégorie, ex. Gardiennage"><button type="button" class="btn sm" id="xNcOk">Ajouter</button></div><button type="button" class="btn sm ghost" id="xNcB" style="margin:-4px 0 8px">Nouvelle catégorie</button>' : '') + '<div class="small muted" style="margin:-4px 0 8px">Les salaires et les avances se notent dans la rubrique Paie.</div>' +
       '<div class="grid2f"><label class="field"><span>Montant (F)</span><input class="input" id="xA" type="number" inputmode="numeric" min="0"></label><label class="field"><span>Date</span><input class="input" id="xD" type="date" value="' + today + '"><small class="muted" id="xDf"></small></label></div>' +
       '<div class="field"><span>Payé par</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="xm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<div data-acct></div>' +
@@ -1089,11 +1102,13 @@
           el.querySelector('#xNcOk').onclick = function () {
             var n = el.querySelector('#xNc').value.trim().replace(/\s+/g, ' '), sel = el.querySelector('#xC'), b = this; if (n.length < 2) return a.toast('Écrivez le nom de la catégorie');
             var have = [].filter.call(sel.options, function (o) { return o.text.toLowerCase() === n.toLowerCase(); })[0]; if (have) { sel.value = have.value; el.querySelector('#xNcW').hidden = true; nb.hidden = false; return a.toast('Cette catégorie existe déjà : elle est choisie'); }
+            var put = function () { sel.insertAdjacentHTML('beforeend', '<option value="' + a.esc(n) + '">' + a.esc(n) + '</option>'); sel.value = n; el.querySelector('#xNc').value = ''; el.querySelector('#xNcW').hidden = true; nb.hidden = false; b.disabled = false; a.toast('Catégorie ajoutée'); };
+            var com = function () { return a.db.collection('settings').doc('options').set({ expCats: firebase.firestore.FieldValue.arrayUnion(n), updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true }); };
+            /* Un responsable qui n'est pas le gérant : le nom est gardé sur son appareil et choisi tout de suite ; la liste commune est essayée sans attendre
+               (refusée par la base : rien de grave, la dépense garde le nom et le compte du gérant le rangera dans la liste commune). */
+            if (!a.S.manager) { catMine(n); put(); com().then(function () { a.log('argent', a.myName() + ' a ajouté la catégorie de dépense « ' + n + ' »'); }).catch(function () {}); return; }
             b.disabled = true;
-            a.db.collection('settings').doc('options').set({ expCats: firebase.firestore.FieldValue.arrayUnion(n), updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true }).then(function () {
-              sel.insertAdjacentHTML('beforeend', '<option value="' + a.esc(n) + '">' + a.esc(n) + '</option>'); sel.value = n; el.querySelector('#xNc').value = ''; el.querySelector('#xNcW').hidden = true; nb.hidden = false; b.disabled = false;
-              a.log('argent', a.myName() + ' a ajouté la catégorie de dépense « ' + n + ' »'); a.toast('Catégorie ajoutée');
-            }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+            com().then(function () { put(); a.log('argent', a.myName() + ' a ajouté la catégorie de dépense « ' + n + ' »'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
           };
         }
         el.querySelector('#xRf').onchange = function () {
