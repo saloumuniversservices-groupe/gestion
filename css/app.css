@@ -2537,3 +2537,5 @@ main:has(.o-tw,.tw,.db-scroll,.at-scroll){max-width:none}
 /* Photos des pièces (v799, 14/12/2026) : une grande vignette se touche pour voir la photo en grand, dans une fenêtre du logiciel. */
 .thumb-zoom{cursor:zoom-in}
 .ph-big{display:block;width:100%;max-height:76vh;object-fit:contain;border-radius:12px;background:#fff;border:1px solid #e3e8df}
+/* Petite photo ouverte : elle reste petite (pas étirée, donc pas floue). */
+.ph-big.ph-mini{width:auto;max-width:100%;max-height:300px;margin:0 auto}
