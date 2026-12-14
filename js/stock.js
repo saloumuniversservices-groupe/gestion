@@ -51,10 +51,21 @@
     return '<span class="badge">' + A().fmt(q) + ' ' + A().esc(u === 'pièce' ? 'en stock' : u) + '</span>';
   }
   function thumb(p, size) {
-    var s = size || 44, src = p.photo || (p.photos && p.photos[0]) || p.thumb; /* thumb : petite photo du fournisseur, seulement dans le logiciel (jamais sur le site) */
-    return src ? '<img class="thumb" src="' + A().esc(src) + '" alt="" style="width:' + s + 'px;height:' + s + 'px" loading="lazy">'
+    /* Ordre : la photo de la fiche ; sinon la grande photo envoyée par FREY pour cette référence (14/12/2026, SU_FREY.photo, rien n'est écrit sur la fiche) ;
+       sinon thumb, la petite photo du fournisseur. Les deux dernières : seulement dans le logiciel (jamais sur le site). */
+    var s = size || 44, own = p.photo || (p.photos && p.photos[0]), src = own || (window.SU_FREY && SU_FREY.photo ? SU_FREY.photo(p) : '') || p.thumb;
+    /* Une grande vignette (page du produit, fiche de la caisse) se touche pour voir la photo en grand. */
+    var zoom = src && s >= 64 ? ' thumb-zoom" data-big="' + A().esc(src) + '" data-bign="' + A().esc(p.name || '') : '';
+    return src ? '<img class="thumb' + zoom + '" src="' + A().esc(src) + '" alt="" style="width:' + s + 'px;height:' + s + 'px" loading="lazy">'
       : '<span class="thumb ph" style="width:' + s + 'px;height:' + s + 'px">' + A().I.cube + '</span>';
   }
+  /* Toucher une photo de pièce (page du produit, fiche de la caisse, Catalogue FREY) : elle s'ouvre en grand dans une fenêtre du logiciel. */
+  document.addEventListener('click', function (e) {
+    var t = e.target; if (!t || !t.classList || !t.classList.contains('thumb-zoom')) return;
+    var src = t.getAttribute('data-big'); if (!src || !A() || !A().sheet) return;
+    e.preventDefault();
+    A().sheet('<h2>' + A().esc(t.getAttribute('data-bign') || 'Photo de la pièce') + '</h2><img class="ph-big" src="' + A().esc(src) + '" alt="Photo de la pièce">', function (sh) { setTimeout(function () { sh._g = null; }, 0); /* une photo regardée n'est pas un travail en cours */ });
+  });
   /* Fiches produits (nom, prix…) : seuls les propriétaires les modifient. Magasinier et agro : entrées et sorties de stock. */
   var canEdit = function (cat) { return A().S.owner; };
   var canMove = function (cat) { var a = A(); return a.S.owner || a.can(['magasinier']) || (a.can(['agro']) && SU_IS_AGRO(cat)); };

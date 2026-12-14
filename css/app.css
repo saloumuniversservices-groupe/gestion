@@ -2534,3 +2534,6 @@ main:has(.o-tw,.tw,.db-scroll,.at-scroll){max-width:none}
 @media (max-width:899px){ .chips.at-nav{flex-wrap:nowrap} }
 /* Téléphone : une case de choix posée sur une ligne (« Entrepôt : Tous les entrepôts ▾ » des Rayons) ne dépasse plus de l'écran : elle se serre (v798). */
 @media (max-width:899px){ label.row:has(>select.input){max-width:100%;min-width:0} label.row>select.input{min-width:0;max-width:100%;flex:1 1 auto;text-overflow:ellipsis} }
+/* Photos des pièces (v799, 14/12/2026) : une grande vignette se touche pour voir la photo en grand, dans une fenêtre du logiciel. */
+.thumb-zoom{cursor:zoom-in}
+.ph-big{display:block;width:100%;max-height:76vh;object-fit:contain;border-radius:12px;background:#fff;border:1px solid #e3e8df}
