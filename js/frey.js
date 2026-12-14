@@ -25,12 +25,14 @@
     return function (x) { var ks = keysOf(x), i; for (i = 0; i < ks.length; i++) if (full[ks[i]]) return full[ks[i]]; for (i = 0; i < ks.length; i++) if (suf[ks[i].slice(-7)]) return suf[ks[i].slice(-7)]; return null; };
   }
   /* Grandes photos envoyées par FREY (demande du propriétaire, 14/12/2026 : « utilise seulement les images ; pour les informations utiles,
-     celles que l'assistant a déjà mises en place »). Seulement l'image de la pièce (le logo, le texte et le code QR sont enlevés), rangée dans
-     data/frey-photos/<référence BMW>.jpg. Rien n'est écrit sur les fiches : la photo se montre toute seule sur notre fiche qui a cette référence
-     (ou les mêmes 7 derniers chiffres), tant que la fiche n'a pas sa propre photo. Seulement dans le logiciel (pas sur le site).
-     Pour en ajouter : mettre le fichier dans data/frey-photos/ et sa référence dans cette liste. */
-  var HD = ['11118618864', '11127588418', '11287618848', '11288604266', '11427525333', '11427953129', '11518635089', '11537601158', '11537643226', '12120037582', '12138616153B', '13717571355', '13907643106', '16117314804', '17117639020', '17119487319', '17128651298', '24115A13115', '26207597649', '31106786951', '31106787665', '31106878081', '31126864822', '31206879159', '31306787164', '31316796316', '31316851747', '31336776390', '32106883539', '33506798875', '34116798126', '34216776937', '34216794618', '34436850289', '34526869292', '36136781151', '37106877554', '37126795013', '51419209216', '63117263051', '63117466110'];
-  var HDV = 1, HDF = {}, HDS = {}, HDN = {};
+     celles que l'assistant a déjà mises en place », puis « rien de FREY ne doit s'afficher, on met notre logo », FREY est d'accord).
+     Seulement l'image de la pièce : le logo, le texte, le code QR et toutes les marques FREY posées sur la photo sont enlevés, les signes
+     FREY imprimés sur la pièce ou la boîte sont comblés ou couverts par notre étiquette, et notre logo est dans un coin.
+     Rangée dans data/frey-photos/<référence BMW>.jpg. Rien n'est écrit sur les fiches : la photo se montre toute seule sur notre fiche
+     qui a cette référence (ou les mêmes 7 derniers chiffres), tant que la fiche n'a pas sa propre photo.
+     Pour en ajouter : photo sans aucun signe FREY dans data/frey-photos/, et sa référence dans cette liste. */
+  var HD = ['11118618864', '11127588418', '11287618848', '11288604266', '11427953129', '11518635089', '11537601158', '11537643226', '12120037582', '12138616153B', '13717571355', '13907643106', '16117314804', '17117639020', '17119487319', '17128651298', '24115A13115', '26207597649', '31106787665', '31106878081', '31206879159', '31306787164', '31316796316', '32106883539', '33506798875', '34116798126', '34216776937', '34216794618', '34436850289', '34526869292', '36136781151', '37106877554', '37126795013', '51419209216', '63117263051'];
+  var HDV = 2, HDF = {}, HDS = {}, HDN = {};
   var norm = function (s) { return String(s || '').replace(/[^0-9a-z]/gi, '').toUpperCase(); };
   HD.forEach(function (r) { var d = dig(r); HDN[norm(r)] = r; if (d.length >= 11) HDF[d] = r; HDS[d.slice(-7)] = r; });
   var hdUrl = function (r) { return r ? 'data/frey-photos/' + r + '.jpg?v=' + HDV : ''; };
