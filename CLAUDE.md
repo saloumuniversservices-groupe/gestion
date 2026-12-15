@@ -47,6 +47,8 @@
   → `quitAsk()` montre « Quitter le logiciel ? » (`#suQuit`, `.su-quit` à la fin de `css/app.css`, posée sur `body`) : « Rester » remonte d'un pas ; un 2e Retour du téléphone quitte ; « Quitter » essaie `window.close()`,
   sinon dit de toucher encore Retour (un site ne peut pas toujours fermer l'application lui-même). La flèche « Retour » de la barre du haut ne pose pas la question : quand il ne reste que le pas du bas, elle ramène au tableau de bord (`quitNext()`).
   Sans l'API Navigation (iPhone), rien ne change. Ne pas ouvrir cette question avec `sheet()` (elle ajouterait un pas d'historique). Sur ordinateur, rien ne change.
+- **Le logo de la barre du haut tient à sa place sur téléphone** (demande du propriétaire, 15/12/2026 : « le logo entre les trois traits et le bouton de recherche doit être ajusté pour qu'il tienne à sa place », v812), fin de `css/app.css` :
+  sous 600 px, `.m-brand` a une largeur fixe et le logo est dans un petit cadre blanc (avant, la case de recherche passait dessus). Pages avec la flèche « Retour », sous 440 px : le logo laisse la place à la flèche.
 - **Résistant et fluide** (demande du propriétaire, à protéger pour toujours), dans `js/app.js` :
   `live()` charge une seule fois les grandes listes pour tout le logiciel (utiliser `a.live('collection')` au lieu de `a.db.collection('collection').onSnapshot`),
   `reportErr()` + `error`/`unhandledrejection` (une erreur ne casse rien), garde du double appui (900 ms), recherche qui attend 170 ms,
