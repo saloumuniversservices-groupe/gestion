@@ -11,6 +11,14 @@
   quand on ferme la fenêtre (Fermer, Retour) ou par « Recommencer ». En revenant, le rappel « Vous étiez en train de faire : … » (`.su-garde`).
   `route()` appelle `SU_GARDE.leave()` puis `arrive()`, `sheet()` appelle `opened()` et `closed()`. Les 5 comptoirs de Nouvelle vente et la fiche de
   réception ont leur propre garde (aussi 7 jours) ; ils sont dans la liste. Une case qui ne doit pas être gardée : `data-nogarde`.
+  **Une recherche n'est jamais gardée : fermée, elle repart de zéro** (demande du propriétaire, 15/12/2026 : « une fois qu'on fait la recherche et fermer, tout doit revenir à 0 », v810) :
+  `ctrls()` de `js/garde.js` écarte toute case de recherche (`type="search"`, dans une page ou une fenêtre) et tout ce qui est dans la barre du haut : plus gardée 7 jours, plus de rappel
+  « Recherche : … », plus dans « Travail en cours » ; les recherches gardées avant sont retirées (`noQ()` à la lecture, `dropQ()` en ouvrant la page). Logiciel fermé puis rouvert : case vide, liste entière.
+  **Page rouverte par le menu ou un lien** (pas un Retour) : `zero()` de `js/garde.js` vide la recherche restée dans la mémoire de la page (`st.q`…) et prévient la page (`input` avec `suLate`) ;
+  ses petits filtres « Tout ▾ » et dates repartent aussi de zéro (`fz()` de `js/recherche.js`, une fois par changement de page ; pas la recherche de tout le logiciel ni WhatsApp).
+  **Seul le Retour** (flèche du haut ou du téléphone : `S.back`, posé par `route()` d'après `keyHere()`) rend la page comme on l'a laissée, avec sa recherche, pour continuer dans les résultats (règle « l'écran reste là où on l'a laissé »).
+  Une recherche écrite dans l'adresse (`#/frey/<recherche>`, `#/vin/<VIN>`) reste. Ce qui reste gardé 7 jours, comme avant : les fiches commencées (cases écrites), les onglets choisis, la fenêtre ouverte.
+  Toute nouvelle case de recherche doit être `type="search"` pour suivre cette règle.
   **« Recommencer » repart vraiment de zéro** (le propriétaire, 15/12/2026 : « sur l'ordinateur, la liste des produits n'affiche pas », v808 : une recherche gardée,
   « 11518482250 », restait dans la case du haut et la page Produits ne montrait qu'un produit ; « Recommencer » effaçait le rappel mais la page gardait la recherche
   dans sa mémoire) : `wipe()` de `js/garde.js` vide chaque case gardée de la page (une liste revient à son choix de départ) et prévient la page (`input`, `change`)

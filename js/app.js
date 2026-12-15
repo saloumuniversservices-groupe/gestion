@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '809'; window.SU_V = APP_V;
+  var APP_V = '810'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1272,6 +1272,7 @@
     savePos(); snapPage(); onDead = false; menuPick = null;
     while (OV.length) { var ov = OV.pop(); try { ov.close(true); } catch (x) {} }
     var kh = keyHere(); curKey = kh.k;
+    S.back = !!kh.back; /* un Retour : la page revient comme on l'a laissée ; sinon (menu, lien) elle repart de zéro, recherche comprise (js/garde.js) */
     clearViewSubs();
     var parts = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0].split('/');
     var id = parts[0], arg = decodeURIComponent(parts.slice(1).join('/'));

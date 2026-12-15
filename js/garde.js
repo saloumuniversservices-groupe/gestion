@@ -3,7 +3,10 @@
    (localStorage « su_garde_<compte> »), même si on change de page, ferme le logiciel ou éteint le téléphone.
    Tout s'efface quand on termine (Enregistrer, Encaisser, Valider…) ou quand on ferme la fenêtre (« Fermer », « Retour »), ou par « Recommencer ».
    En revenant sur la page, un petit rappel dit ce qu'on faisait. Le tableau de bord montre en haut tout le travail laissé en cours.
-   Nouvelle vente (5 comptoirs) et la fiche de réception ont déjà leur propre garde : ils sont repris tels quels et listés au tableau de bord. */
+   Nouvelle vente (5 comptoirs) et la fiche de réception ont déjà leur propre garde : ils sont repris tels quels et listés au tableau de bord.
+   UNE RECHERCHE N'EST JAMAIS GARDÉE (demande du propriétaire, 15/12/2026 : « une fois qu'on fait la recherche et fermer, tout doit revenir à 0 », v810) :
+   ni 7 jours, ni d'une page à l'autre. Logiciel fermé puis rouvert, ou page rouverte par le menu : la case de recherche est vide et la liste entière.
+   Seul le Retour (flèche) rend la page comme on l'a laissée, avec sa recherche, pour continuer dans les résultats. */
 (function () {
   'use strict';
   var A = function () { return window.SU; };
@@ -16,8 +19,14 @@
     var k = 'su_garde_' + email(); if (data && dataK === k) return data;
     dataK = k; try { data = JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { data = {}; }
     var now = Date.now(); Object.keys(data).forEach(function (p) { if (!data[p] || now - (data[p].t || 0) > KEEP) delete data[p]; });
+    /* Les recherches gardées avant la v810 sont retirées : une page qui n'avait que ça n'est plus « en cours ». */
+    var cut = 0; Object.keys(data).forEach(function (p) { var x = data[p]; cut += noQ(x.f) + noQ(x.sh && x.sh.f); if (empty(x)) { delete data[p]; cut++; } });
+    if (cut) later();
     return data;
   }
+  /* Une recherche gardée se reconnaît à son nom (« Recherche », « Chercher… ») ou, une fois la page ouverte, à sa case (type « search », barre du haut). */
+  function noQ(f) { var n = 0; Object.keys(f || {}).forEach(function (k) { var o = f[k] || {}; if (o.l === 'Recherche' || /^(re)?cherch|^search$/i.test(o.s || '')) { delete f[k]; n++; } }); return n; }
+  function dropQ(f) { var n = 0; Object.keys(f || {}).forEach(function (k) { if (k.indexOf('i:')) return; var e = document.getElementById(k.slice(2)); if (e && (e.type === 'search' || e.closest('.topbar'))) { delete f[k]; n++; } }); return n; }
   function keep() { clearTimeout(saveT); saveT = 0; if (!data) return; try { localStorage.setItem(dataK, JSON.stringify(data)); } catch (e) {} }
   function later() { if (!saveT) saveT = setTimeout(keep, 400); }
   function page() { return (location.hash || '#/accueil').split('?')[0]; }
@@ -29,7 +38,7 @@
   function ctrls(root, inSheet) {
     return [].filter.call(root.querySelectorAll('input,select,textarea'), function (e) {
       if (e.closest('[data-nogarde],#suSnap,#waDockBox,.su-garde,.pos-slots,#side')) return false;
-      if (e.tagName === 'SELECT' && e.closest('.topbar')) return false;
+      if (e.closest('.topbar') || e.type === 'search') return false; /* une recherche (et ses petits filtres) n'est jamais gardée (v810) */
       if (!inSheet && e.closest('.sheet-bg')) return false;
       if (/^(hidden|file|password|button|submit|reset|image)$/i.test(e.type || '')) return false;
       return !(e.id === 'bigSearch' || e.id === 'qs' || e.autocomplete === 'one-time-code' || e.dataset.sort);
@@ -140,7 +149,7 @@
     if (!sh || sh.classList.contains('wz') || SKIP.test(page())) return;
     if (opener && Date.now() - openerT < 1500 && ![].some.call(document.querySelectorAll('.sheet-bg>.sheet'), function (o) { return o !== sh && o._g; })) sh._g = { op: opener, f: {}, title: '' };
     opener = null;
-    if (sh._g && pending) { var f = pending; pending = null; var n = 0, t = setInterval(function () { put(sh, true, f); sh._g.f = f; if (++n > 6) clearInterval(t); }, 250); }
+    if (sh._g && pending) { var f = pending; pending = null; var n = 0, t = setInterval(function () { dropQ(f); put(sh, true, f); sh._g.f = f; if (++n > 6) clearInterval(t); }, 250); }
   }
   function closed(sh) {
     if (!sh || !sh._g) return;
@@ -186,9 +195,28 @@
       if (window.onhashchange) window.onhashchange();
     });
   }
+  /* Une page ouverte par le menu (ou un lien) repart de zéro (v810) : la recherche restée dans la mémoire de la page est vidée et la page
+     prévenue (input), pour que sa liste revienne entière. Pas au Retour (S.back, posé par route() de app.js) : là, la page revient comme on
+     l'a laissée. Une recherche écrite dans l'adresse (#/frey/<recherche>) reste, et ce que la personne écrit en arrivant (data-gu) aussi. */
+  function zero() {
+    var S = A().S || {}; if (S.back) return;
+    var nav = S.nav, n = 0, arg = '', low = function (s) { return String(s || '').trim().toLowerCase(); };
+    try { arg = low(decodeURIComponent(page().replace(/^#\/?/, '').split('/').slice(1).join('/'))); } catch (e) {}
+    var go = function () {
+      if ((A().S || {}).nav !== nav) return false;
+      [].forEach.call(document.querySelectorAll('.topbar .gs.pg input[type=search],#main input[type=search]'), function (e) {
+        if (e.__z || e.closest('.sheet-bg,#suSnap,#waRoot,[data-nogarde]')) return; e.__z = 1; /* vue une fois : ce qui s'écrit après n'est plus touché */
+        var v = low(e.value); if (!v || e.hasAttribute('data-gu') || (arg && (arg === v || arg.split('/').pop() === v))) return;
+        e.value = ''; clearTimeout(e.__suT); var ev = new Event('input', { bubbles: true }); ev.suLate = true; e.dispatchEvent(ev);
+      });
+      return true;
+    };
+    go(); var t = setInterval(function () { if (!go() || ++n > 7) clearInterval(t); }, 300);
+  }
   function arrive() {
     leaving = false; cur = page(); pending = null;
     var p = cur, x = load()[p], go = null; try { go = sessionStorage.getItem('su_garde_go'); sessionStorage.removeItem('su_garde_go'); } catch (e) {}
+    zero();
     if (p === '#/accueil') setTimeout(home, 300);
     if (!x || SKIP.test(p)) return;
     var nav = (A().S || {}).nav, n = 0, tabsDone = {}, opened1 = false;
@@ -197,6 +225,7 @@
       var m = main(); if (!m) return;
       var all = [].slice.call(m.querySelectorAll('.chips,.seg')).filter(function (c) { return !c.closest('.sheet-bg,#suSnap'); });
       Object.keys(x.tabs || {}).forEach(function (i) { if (tabsDone[i]) return; var c = all[+i]; if (!c) return; var b = [].filter.call(c.children, function (k) { return txt(k).slice(0, 40) === x.tabs[i]; })[0]; tabsDone[i] = 1; if (b && !b.classList.contains('on')) b.click(); });
+      if (dropQ(x.f)) { if (empty(x)) { delete load()[p]; keep(); clearInterval(t); return; } later(); } /* une recherche gardée avant la v810 */
       put(area() || m, false, x.f);
       if (n === 3 && x.sh && !opened1) {
         opened1 = true; var op = opFind(x.sh.op);

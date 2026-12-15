@@ -454,11 +454,17 @@
   /* ---------- Le même petit filtre dans les recherches des pages ----------
      pageFilter('pq', 'stock', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la pièce'], …], draw) ajoute « Tout ▾ » dans la case.
      La page demande ensuite f.hay({ nom: …, ref: … }, [autres textes]) : tout ensemble avec « Tout », sinon seulement le champ choisi.
-     Le choix reste pendant la session (une clé par page). */
+     Le choix reste tant qu'on est sur la page, et au Retour (une clé par page) ; la page rouverte par le menu repart de « Tout » (fz, v810). */
+  /* Une page ouverte par le menu repart de zéro (demande du propriétaire, 15/12/2026 : « une fois qu'on fait la recherche et fermer, tout doit
+     revenir à 0 », v810) : ses petits filtres (« Tout ▾ », dates) aussi, comme sa recherche (zero() de js/garde.js). Une seule fois par
+     changement de page ; pas au Retour (S.back) : là, la page revient comme on l'a laissée. La recherche de tout le logiciel et WhatsApp gardent leur choix. */
+  var fzN = {};
+  function fz(sk) { var S = A().S || {}, n = S.nav || 0; if (fzN[sk] === n) return; fzN[sk] = n; if ((S.back && n > 1) || /^su_df_(gs|wamsg)$/.test(sk)) return; try { sessionStorage.removeItem(sk); } catch (e) {} }
   function pageFilter(id, key, opts, redraw) {
+    fz('su_pf_' + key);
     var a = A(), esc = a.esc, inp = document.getElementById(id), box = inp && inp.closest('.search,.pg-in'); if (!box || box.querySelector('.pf-flt:not(.df-flt)')) return null;
     var sk = 'su_pf_' + key, ph0 = inp.placeholder, menu = document.createElement('div'), b = document.createElement('button');
-    var k = function () { var v = ''; try { v = sessionStorage.getItem(sk) || ''; } catch (e) {} return opts.some(function (o) { return o[0] === v; }) ? v : 'tout'; };
+    var k = function () { var v = ''; fz(sk); try { v = sessionStorage.getItem(sk) || ''; } catch (e) {} return opts.some(function (o) { return o[0] === v; }) ? v : 'tout'; };
     var o = function () { var c = k(); return opts.filter(function (x) { return x[0] === c; })[0]; };
     var paint = function () { var x = o(); b.innerHTML = esc(x[1]) + CHV; b.classList.toggle('on', x[0] !== 'tout'); inp.placeholder = x[0] === 'tout' ? ph0 : (x[2] || x[1]); };
     if (box.tagName === 'LABEL') box.htmlFor = inp.id; /* toucher la loupe garde la case, pas le filtre */
@@ -480,7 +486,7 @@
   /* ---------- Le filtre par date, dans toutes les recherches des listes ----------
      dateFilter('pq', 'stock', draw) ajoute un petit bouton calendrier dans la case :
      Toutes les dates, Aujourd'hui, Hier, 7 jours, 30 jours, Ce mois, Mois dernier, Cette année, ou « Choisir des dates » (Du… Au…).
-     Le choix reste pendant la session. Dans la page : df.ok(date) dit si une date est dans la période
+     Le choix reste tant qu'on est sur la page, et au Retour ; la page rouverte par le menu repart de « Toutes les dates » (fz, v810). Dans la page : df.ok(date) dit si une date est dans la période
      (date « AAAA-MM-JJ », « JJ/MM/AAAA », millisecondes, Date ou Timestamp ; une liste de dates = au moins une dedans). */
   var CAL = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
   var DP = [['tout', 'Toutes les dates', ''], ['0', 'Aujourd\'hui', 'Aujourd\'hui'], ['1', 'Hier', 'Hier'], ['7', '7 derniers jours', '7 jours'], ['30', '30 derniers jours', '30 jours'], ['m', 'Ce mois', 'Ce mois'], ['pm', 'Mois dernier', 'Mois dernier'], ['y', 'Cette année', 'Cette année'], ['perso', 'Choisir des dates…', '']];
@@ -509,6 +515,7 @@
   /* qr (facultatif) : la date écrite dans la case (voir qDate) ; elle doit aussi tomber dedans. */
   function dateOk(key, v, qr) {
     if (qr && !inR(qr, v)) return false;
+    fz('su_df_' + key);
     var x = null; try { x = JSON.parse(sessionStorage.getItem('su_df_' + key) || 'null'); } catch (e) {}
     if (!x || !x.p || x.p === 'tout' || (x.p === 'perso' && !x.a && !x.b)) return true;
     return inR(dRange(x), v);
@@ -536,6 +543,7 @@
     return null;
   }
   function dateFilter(id, key, redraw) {
+    fz('su_df_' + key);
     var a = A(), esc = a.esc, inp = document.getElementById(id), box = inp && inp.closest('.search,.pg-in,.gs-in'); if (!box) return { on: function () { return false; }, ok: function () { return true; } };
     var old = box.querySelector('.df-flt'); if (old && old._df) return old._df;
     var sk = 'su_df_' + key, b = document.createElement('button'), menu = document.createElement('div');
