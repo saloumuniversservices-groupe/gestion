@@ -3,6 +3,8 @@
    Ils ne s'achètent pas : pas de fournisseur ni de prix d'achat, jamais dans « À commander » (champ `own` du produit).
    « Nouvelle récolte » fait monter le stock (mouvement « Production (récolte, pêche) »), « Perte » le fait baisser (pourri, abîmé, donné).
    Ils se vendent comme les autres produits ; la vente est faite par Saloum Univers Services Groupe, sans TVA (règle de la caisse pour l'agro).
+   « Stockage » (demande du propriétaire, 15/12/2026, v817) : ce qui est récolté mais pas encore prêt à vendre reste à part, hors du stock en vente,
+   jusqu'à « Mettre en vente » (collection `cultures`, kind 'stockage').
    Les chiffres de la page : récolté, perdu, vendu, frais de production (dépenses notées « Saloum Agro ») et bénéfice = ventes − frais. */
 (function () {
   'use strict';
@@ -28,15 +30,34 @@
   window.SU_VIEWS.production = function () {
     var a = A(), esc = a.esc, S = window.SU_STOCK, can = a.S.owner || a.can(['agro', 'comptable']);
     a.shell('production', '<div class="stack"><div class="head"><div><h1>Notre production</h1><div class="muted">Fruits, légumes et poissons que nous produisons nous-mêmes. Vendus par Saloum Univers Services Groupe, sans TVA. L\'argent va toujours dans le compte Saloum Agro. Champs en récolte continue : chaque vente note toute seule la récolte du jour (ce qui manquait en stock) ; « Nouvelle récolte » sert pour une récolte pesée.</div></div>' +
-      (can ? '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="prR">Nouvelle récolte</button><button class="btn ghost" id="prN">Nouveau produit de notre production</button></div>' : '') + '</div>' +
+      (can ? '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="prR">Nouvelle récolte</button><button class="btn ghost" id="prW">Mettre en stockage</button><button class="btn ghost" id="prN">Nouveau produit de notre production</button></div>' : '') + '</div>' +
       '<div class="chips" id="prP">' + Object.keys(PER).map(function (k) { return '<button type="button" class="chip' + (k === per ? ' on' : '') + '" data-p="' + k + '">' + PER[k] + '</button>'; }).join('') + '</div>' +
       '<div class="grid4" id="prK"></div>' +
+      '<div class="card"><div class="card-h"><span>Stockage : récolté, pas encore prêt à vendre</span></div><div class="list" id="prS"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card"><div class="card-h"><span>Nos produits</span></div><div class="list" id="prL"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card"><div class="card-h"><span>Dernières récoltes et pertes</span></div><div class="list" id="prH"><div class="empty">Chargement…</div></div></div></div>');
-    var list = [], moves = [], sales = [], exps = null;
+    var list = [], moves0 = [], moves = [], sales = [], exps = null, store = null, serr = '';
+    var r3 = function (n) { return Math.round((+n || 0) * 1000) / 1000; }, frD = function (k) { return String(k || '').split('-').reverse().join('/'); };
+    /* Stockage : ce qui n'est pas passé en vente compte aussi comme récolté (le jour de la récolte), et ce qui s'y est perdu comme perte.
+       Ce qui est mis en vente est déjà un vrai mouvement « Production » : rien n'est compté deux fois. */
+    var stMoves = function () {
+      var o = []; (store || []).forEach(function (x) {
+        var out = 0; (x.outs || []).forEach(function (m) { if (m.k !== 'perte') out += +m.q || 0; else o.push({ productId: x.pid, name: x.name, site: x.site, type: 'sortie', delta: -r3(m.q), reason: LOSS + ' · ' + (m.why || '') + ' · au stockage', at: m.at, byName: m.by }); });
+        var q = r3((+x.q || 0) - out); if (q > 0) o.push({ productId: x.pid, name: x.name, site: x.site, type: 'entree', delta: q, reason: PROD + ' · en stockage' + (x.qual ? ' · ' + x.qual : '') + (x.champ ? ' · ' + x.champ : ''), doc: 'recolte:' + x.day, at: x.at, byName: x.byName });
+      }); return o;
+    };
     var mine = function () { return list.filter(function (p) { return p.own || SU_IS_AGRO(p.cat); }); };
     var draw = function () {
-      var L = mine(), s0 = start(), ids = {}; L.forEach(function (p) { ids[p.id] = p; });
+      var L = mine(), s0 = start(), ids = {}, kept = {}; L.forEach(function (p) { ids[p.id] = p; }); moves = moves0.concat(stMoves());
+      var W = (store || []).filter(function (x) { return x.left > 0; }).sort(function (x, y) { return (x.ready || '9').localeCompare(y.ready || '9') || String(x.day).localeCompare(String(y.day)); });
+      W.forEach(function (x) { kept[x.pid] = r3((kept[x.pid] || 0) + x.left); });
+      document.getElementById('prS').innerHTML = store === null ? '<div class="empty">' + (serr || 'Chargement…') + '</div>' : W.length ? W.map(function (x) {
+        var p = ids[x.pid] || { unit: x.unit }, t = day(), ok = x.ready && x.ready <= t, n = Math.round((new Date(t) - new Date(x.day)) / 864e5);
+        return '<div class="item" style="flex-wrap:wrap"><div class="grow"><b>' + esc(x.name || '') + '</b> · ' + a.qty(x.left) + ' ' + esc(S.unitN(p, x.left)) + ' <span class="badge ' + (ok ? '' : 'grey') + '">' + (ok ? 'Prêt à vendre' : 'Pas encore prêt') + '</span>' +
+          '<div class="small muted">Récolté le ' + frD(x.day) + (n > 0 ? ' (' + n + ' jour' + (n > 1 ? 's' : '') + ')' : '') + (x.ready ? ' · prêt vers le ' + frD(x.ready) : '') + ' · ' + esc([x.site, x.place, x.champ, x.qual].filter(Boolean).join(' · ')) + (x.left < x.q ? ' · au départ ' + a.qty(x.q) : '') + (x.note ? ' · ' + esc(x.note) : '') + '</div></div>' +
+          (can ? '<button class="btn sm" data-v="' + esc(x.id) + '">Mettre en vente</button><button class="btn sm ghost" data-x="' + esc(x.id) + '">Perte</button>' : '') + '</div>';
+      }).join('') : '<div class="empty">Rien en stockage. ' + (can ? 'Touchez « Mettre en stockage » pour garder une récolte qui n\'est pas encore prête à vendre.' : '') + '</div>';
+      document.querySelectorAll('#prS [data-v],#prS [data-x]').forEach(function (b) { b.onclick = function () { var x = W.filter(function (y) { return y.id === (b.dataset.v || b.dataset.x); })[0]; if (x) outSheet(x, b.dataset.v ? 'vente' : 'perte', ids[x.pid] || { unit: x.unit }); }; });
       var inP = function (m) { return dayOf(m) >= s0; };
       var got = {}, lost = {}, sold = {}, money = 0;
       moves.forEach(function (m) { if (!ids[m.productId] || !inP(m)) return; if (String(m.reason || '').indexOf('Production') === 0 && m.delta > 0) got[m.productId] = (got[m.productId] || 0) + m.delta; if (m.type === 'sortie' && String(m.reason || '').indexOf(LOSS) === 0) lost[m.productId] = (lost[m.productId] || 0) - m.delta; });
@@ -52,7 +73,7 @@
       document.getElementById('prL').innerHTML = L.length ? L.map(function (p) {
         var q = S.qtyAt(p, 'Tous les lieux') || 0, u = function (n) { return a.fmt(Math.round(n * 100) / 100) + ' ' + S.unitN(p, n); };
         return '<div class="item" style="flex-wrap:wrap">' + S.thumb(p) + '<div class="grow"><b>' + esc(p.name) + '</b> <span class="small muted">' + a.fmt(p.price || 0) + ' F / ' + esc(S.unitOf(p)) + '</span>' +
-          '<div class="small muted">En stock : <b>' + u(q) + '</b>' + (got[p.id] ? ' · récolté ' + u(got[p.id]) : '') + (sold[p.id] ? ' · vendu ' + u(sold[p.id]) : '') + (lost[p.id] ? ' · perdu ' + u(lost[p.id]) : '') + '</div></div>' +
+          '<div class="small muted">En stock : <b>' + u(q) + '</b>' + (kept[p.id] ? ' · en stockage ' + u(kept[p.id]) : '') + (got[p.id] ? ' · récolté ' + u(got[p.id]) : '') + (sold[p.id] ? ' · vendu ' + u(sold[p.id]) : '') + (lost[p.id] ? ' · perdu ' + u(lost[p.id]) : '') + '</div></div>' +
           (can ? '<button class="btn sm" data-r="' + esc(p.id) + '">Récolte</button><button class="btn sm ghost" data-l="' + esc(p.id) + '">Perte</button><button class="btn sm ghost" data-e="' + esc(p.id) + '">Modifier</button>' : '') + '</div>';
       }).join('') : '<div class="empty">Aucun produit de notre production. ' + (can ? 'Touchez « Nouveau produit de notre production » : papayes, mangues, clémentines, oignons extra…' : '') + '</div>';
       var H = moves.filter(function (m) { return ids[m.productId] && (String(m.reason || '').indexOf('Production') === 0 || (m.type === 'sortie' && String(m.reason || '').indexOf(LOSS) === 0)); }).sort(function (x, y) { return dayOf(y).localeCompare(dayOf(x)) || msOf(y.at) - msOf(x.at); }).slice(0, 60);
@@ -73,20 +94,58 @@
       var ids = mine().map(function (p) { return p.id; }), out = [], ch = [];
       for (var i = 0; i < ids.length; i += 10) ch.push(ids.slice(i, i + 10));
       Promise.all(ch.map(function (c) { return a.db.collection('stockMoves').where('productId', 'in', c).get().then(function (q) { q.forEach(function (d) { out.push(d.data()); }); }).catch(function () {}); }))
-        .then(function () { moves = out; draw(); });
+        .then(function () { moves0 = out; draw(); });
     };
     S.watchProducts(function (l) { if (!l) return; var had = mine().map(function (p) { return p.id + ':' + p.qty; }).join(); list = l; if (mine().map(function (p) { return p.id + ':' + p.qty; }).join() !== had) loadMoves(); draw(); });
     a.sub(a.db.collection('sales').where('act', '==', 'agro').onSnapshot(function (q) { sales = []; q.forEach(function (d) { sales.push(d.data()); }); draw(); }, function () {}));
     a.db.collection('expenses').where('act', '==', 'agro').get().then(function (q) { exps = []; q.forEach(function (d) { exps.push(d.data()); }); draw(); }).catch(function () { exps = null; });
+    a.sub(a.db.collection('cultures').where('kind', '==', 'stockage').onSnapshot(function (q) { store = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; store.push(x); }); draw(); }, function (e) { serr = 'Le stockage ne peut pas être lu (' + esc(e.code || 'erreur') + ').'; draw(); }));
     document.getElementById('prP').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; per = b.dataset.p; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var n = document.getElementById('prN'); if (n) n.onclick = function () { S.addSheet({ own: true }); };
     var r = document.getElementById('prR'); if (r) r.onclick = function () { harvest(null); };
+    var w = document.getElementById('prW'); if (w) w.onclick = function () { harvest(null, true); };
 
     /* Nouvelle récolte : le produit, la quantité, le lieu où elle est rangée et le champ d'où elle vient. Le stock monte, ce n'est pas un achat. */
-    function harvest(p0) {
+    /* Sortir du stockage : en vente (le stock monte, avec le vrai jour de la récolte) ou perte. Le reste du stockage est relu juste avant : jamais plus que ce qu'il y a. */
+    function takeOut(x, o) {
+      var ref = a.db.collection('cultures').doc(x.id);
+      return a.db.runTransaction(function (tx) { return tx.get(ref).then(function (d) {
+        var v = d.exists ? d.data() : null, left = v ? r3(v.left - o.q) : -1; if (left < 0) throw new Error('NEG');
+        tx.update(ref, { left: left, status: left > 0 ? 'attente' : 'fini', outs: (v.outs || []).concat([o]) });
+      }); });
+    }
+    function putBack(x, o) {
+      var ref = a.db.collection('cultures').doc(x.id);
+      return a.db.runTransaction(function (tx) { return tx.get(ref).then(function (d) { var v = d.data(); tx.update(ref, { left: r3(v.left + o.q), status: 'attente', outs: (v.outs || []).filter(function (m) { return m.id !== o.id; }) }); }); });
+    }
+    function outSheet(x, k, p) {
+      var sale = k === 'vente', why = 'Pourri ou abîmé', SITES = (S.SITES || []).filter(function (s) { return s && s !== 'Tous les lieux'; }); if (x.site && SITES.indexOf(x.site) < 0) SITES.unshift(x.site);
+      a.sheet('<h2>' + (sale ? 'Mettre en vente' : 'Perte au stockage') + '</h2><div class="muted small">' + esc(x.name) + ' · en stockage : ' + a.qty(x.left) + ' ' + esc(S.unitN(p, x.left)) + '</div>' +
+        (sale ? '' : '<div class="chips" id="oW">' + ['Pourri ou abîmé', 'Donné', 'Mangé (personnel, famille)', 'Volé', 'Autre', 'Erreur de saisie'].map(function (w) { return '<button type="button" class="chip' + (w === why ? ' on' : '') + '" data-w="' + w + '">' + w + '</button>'; }).join('') + '</div>') +
+        '<label class="field"><span>Quantité (' + esc(S.unitOf(p)) + ')</span><input class="input" id="oQ" type="number" inputmode="decimal" min="0" step="any" value="' + (sale ? x.left : '') + '"></label>' +
+        (sale && SITES.length > 1 ? '<label class="field"><span>Vendu depuis</span><select class="input" id="oS">' + SITES.map(function (s) { return '<option' + (s === x.site ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label>' : '') +
+        '<div id="oE" class="small" style="color:var(--rouge)" hidden></div><button class="btn full" id="oGo">' + (sale ? 'Mettre en vente' : 'Enregistrer la perte') + '</button>', function (el, close) {
+          var $ = function (i) { return el.querySelector('#' + i); }, bad = function (t) { $('oE').textContent = t; $('oE').hidden = false; };
+          if (!sale) $('oW').onclick = function (e) { var b = e.target.closest('[data-w]'); if (!b) return; why = b.dataset.w; [].forEach.call(this.children, function (c) { c.classList.toggle('on', c === b); }); };
+          $('oGo').onclick = function () {
+            var q = r3(String($('oQ').value).replace(',', '.')), b = this, site = $('oS') ? $('oS').value : x.site;
+            if (!(q > 0)) return bad('Écrivez la quantité.'); if (q > x.left) return bad('Il n\'y a que ' + a.qty(x.left) + ' ' + S.unitN(p, x.left) + ' en stockage.');
+            var o = { id: Date.now().toString(36), k: sale ? 'vente' : why === 'Erreur de saisie' ? 'erreur' : 'perte', q: q, at: Date.now(), by: a.myName(), site: site || '' }; if (!sale) o.why = why;
+            b.disabled = true;
+            takeOut(x, o).then(function () {
+              if (!sale) { a.log('stock', a.myName() + ' : stockage −' + a.qty(q) + ' « ' + x.name + ' » (' + why + ')'); return; }
+              return S.applyMove(x.pid, site, 'entree', q, PROD + (x.qual ? ' · ' + x.qual : '') + (x.champ ? ' · ' + x.champ : '') + ' · sorti du stockage', 'recolte:' + x.day).catch(function (e) { return putBack(x, o).then(function () { throw e; }); });
+            }).then(function (r) { close(); a.toast(sale ? 'En vente : ' + a.qty(q) + ' ' + S.unitN(p, q) + '. En stock : ' + a.qty(r.after) : 'Enregistré'); if (sale) loadMoves(); })
+              .catch(function (e) { b.disabled = false; bad(e && e.message === 'NEG' ? 'Il n\'y a plus autant en stockage.' : 'Refusé (' + (e.code || e.message || 'erreur') + ').'); });
+          };
+        });
+    }
+    function harvest(p0, st0) {
       var L = mine(); if (!L.length) return a.toast('Ajoutez d\'abord un produit de notre production');
       var SITES = (S.SITES || []).filter(function (x) { return x && x !== 'Tous les lieux'; });
+      var keep = !!st0; /* true : en stockage, pas encore en vente */
       a.sheet('<h2>Nouvelle récolte</h2>' +
+        '<div class="field"><span>Prête à vendre ?</span><div class="chips" id="hW"><button type="button" class="chip' + (keep ? '' : ' on') + '" data-w="0">Oui, en vente</button><button type="button" class="chip' + (keep ? ' on' : '') + '" data-w="1">Pas encore, en stockage</button></div></div>' +
         '<label class="field"><span>Produit</span><select class="input" id="hP">' + L.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p0 && p0.id === p.id ? ' selected' : '') + '>' + esc(p.name) + ' (' + esc(S.unitOf(p)) + ')</option>'; }).join('') + '</select></label>' +
         '<label class="field"><span>Jour de la récolte</span><input class="input" id="hD" type="date" value="' + day() + '" max="' + day() + '"></label>' +
         '<div class="grid2f"><label class="field"><span>Quantité récoltée</span><input class="input" id="hQ" type="number" inputmode="decimal" min="0" step="any"></label>' +
@@ -94,16 +153,30 @@
         '<div class="field"><span>Qualité (facultatif)</span><div class="chips" id="hK">' + QUAL.map(function (k) { return '<button type="button" class="chip" data-k="' + k + '">' + k + '</button>'; }).join('') + '</div></div>' +
         '<label class="field"><span>Champ ou parcelle (facultatif)</span><input class="input" id="hC" maxlength="60" list="hCL" placeholder="Ngayen Daour…"><datalist id="hCL">' + champs().map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist></label>' +
         (SITES.length > 1 ? '<label class="field"><span>Rangée où ?</span><select class="input" id="hS">' + SITES.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></label>' : '') +
+        '<div id="hX"' + (keep ? '' : ' hidden') + '><label class="field"><span>Endroit (facultatif)</span><input class="input" id="hPl" maxlength="60" placeholder="Hangar, chambre, magasin…"></label>' +
+        '<label class="field"><span>Prêt vers le (facultatif)</span><input class="input" id="hRd" type="date" min="' + day() + '"></label>' +
+        '<label class="field"><span>Remarque (facultatif)</span><input class="input" id="hNo" maxlength="120" placeholder="À mûrir, à sécher, à trier…"></label></div>' +
         '<div id="hE" class="small" style="color:var(--rouge)" hidden></div><button class="btn full" id="hGo">Enregistrer la récolte</button>', function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); }, pOf = function () { return L.filter(function (p) { return p.id === $('hP').value; })[0]; };
           /* Les unités proposées : celle du produit, et tonnes ou kilos quand le produit se compte au poids. */
           var lab = function () { var p = pOf(), c = CONV[p.unit] || {}, us = Object.keys(c).length ? Object.keys(c) : [p.unit || 'piece']; $('hU').innerHTML = us.map(function (u) { return '<option value="' + u + '"' + (u === p.unit ? ' selected' : '') + '>' + esc(ULAB[u] || (window.SU_UNITS || {})[u] || u) + '</option>'; }).join(''); }; lab(); $('hP').onchange = lab;
+          var goT = function () { $('hGo').textContent = keep ? 'Mettre en stockage' : 'Enregistrer la récolte'; }; goT();
+          $('hW').onclick = function (e) { var b = e.target.closest('[data-w]'); if (!b) return; keep = b.dataset.w === '1'; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); $('hX').hidden = !keep; goT(); };
           var qual = ''; $('hK').onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; qual = qual === b.dataset.k ? '' : b.dataset.k; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x.dataset.k === qual); }); };
           $('hGo').onclick = function () {
             var p = pOf(), q0 = parseFloat(String($('hQ').value).replace(',', '.')), u = $('hU').value, c = $('hC').value.trim(), site = $('hS') ? $('hS').value : (SITES[0] || 'Principal'), b = this, dk = $('hD').value || day();
             if (!(q0 > 0)) { $('hE').textContent = 'Écrivez la quantité récoltée.'; $('hE').hidden = false; return; }
             if (dk > day()) { $('hE').textContent = 'Le jour de la récolte ne peut pas être demain.'; $('hE').hidden = false; return; }
             var q = Math.round(q0 * ((CONV[p.unit] || {})[u] || 1) * 1000) / 1000, txt = a.fmt(q0) + ' ' + (ULAB[u] || (window.SU_UNITS || {})[u] || u) + (u !== p.unit ? ' = ' + a.fmt(q) + ' ' + S.unitOf(p) : '');
+            if (keep) {
+              /* En stockage : le stock en vente ne bouge pas. La même récolte notée deux fois est signalée. */
+              if (b.dataset.ok !== p.id + dk + q && (store || []).some(function (x) { return x.pid === p.id && x.day === dk && +x.q === q; })) { b.dataset.ok = p.id + dk + q; $('hE').textContent = 'La même récolte (même produit, même jour, même quantité) est déjà en stockage. Touchez encore pour l\'ajouter quand même.'; $('hE').hidden = false; return; }
+              b.disabled = true;
+              a.db.collection('cultures').add({ kind: 'stockage', status: 'attente', pid: p.id, name: String(p.name || '').slice(0, 120), unit: p.unit || '', q: q, left: q, qual: qual, champ: c, site: site, place: $('hPl').value.trim(), day: dk, ready: $('hRd').value || '', note: $('hNo').value.trim(), outs: [], by: a.S.tag || '', byName: a.myName(), at: Date.now() }).then(function () {
+                a.log('stock', a.myName() + ' a mis en stockage ' + a.qty(q) + ' ' + S.unitN(p, q) + ' « ' + p.name + ' » (' + site + ')'); keepChamp(c); close(); a.toast('En stockage : ' + txt + '. Pas encore en vente.');
+              }).catch(function (e) { b.disabled = false; $('hE').textContent = 'Refusé (' + (e.code || e.message || 'erreur') + ').'; $('hE').hidden = false; });
+              return;
+            }
             b.disabled = true;
             S.applyMove(p.id, site, 'entree', q, PROD + (qual ? ' · ' + qual : '') + (c ? ' · ' + c : '') + (u !== p.unit ? ' · ' + txt : ''), 'recolte:' + dk).then(function (r) {
               keepChamp(c); close(); a.toast('Récolte du ' + dk.split('-').reverse().join('/') + ' enregistrée (' + txt + '). En stock : ' + a.fmt(r.after) + ' ' + S.unitN(p, r.after)); loadMoves();
