@@ -26,8 +26,8 @@
     var oldP = window.SU_OLD ? window.SU_OLD.rows('sales', since, dayKey(new Date())).catch(function () { return []; }) : Promise.resolve([]);
     Promise.all([get(db.collection('sales').where('day', '>=', since)), get(SU_DATA.products), get(SU_DATA.priv), get(db.collection('returns')), oldP]).then(function (r) {
       if (!document.getElementById('rK')) return; /* on a déjà quitté la page */
-      var sales = r[0].filter(function (s) { return s.status !== 'annulee' && !s.legacy; }), prods = {}, cost = {};
-      r[1].forEach(function (p) { prods[p.id] = p; }); r[2].forEach(function (p) { cost[p.id] = p.cost || 0; });
+      var sales = r[0].filter(function (s) { return s.status !== 'annulee' && !s.legacy; }), prods = {}, cost = {}, zero = {}; /* zero : « Sans prix d'achat », c'est normal (v815) */
+      r[1].forEach(function (p) { prods[p.id] = p; }); r[2].forEach(function (p) { cost[p.id] = p.cost || 0; if (p.noCost || p.kind === 'service') zero[p.id] = 1; });
       var back = {}; r[3].forEach(function (x) { if (x.at && (a.toDate(x.at) || 0) >= new Date(since)) (x.items || []).forEach(function (i) { back[i.pid] = (back[i.pid] || 0) + i.qty; }); });
       var byP = {}, byC = {}, ca = 0, co = 0, noCost = {};
       /* Lignes recopiées : la pièce est retrouvée par sa référence pour avoir son prix d'achat. */
@@ -41,7 +41,7 @@
         var c = byC[ck] = byC[ck] || { name: (s.client && s.client.name) || 'Clients au comptoir', key: s.clientKey || '', n: 0, ca: 0, cost: 0 }; c.n++;
         (s.items || []).forEach(function (i) {
           var v = Math.round(i.qty * i.price), p = prods[i.pid], svc = !i.pid || (p && p.unit === 'service') || i.kind === 'mo' || i.kind === 'diag';
-          var k = svc ? 0 : (cost[i.pid] || 0), cc = Math.round(i.qty * k); if (!svc && !k && i.pid && i.pid !== 'old:REMISE') noCost[i.pid] = 1;
+          var k = svc ? 0 : (cost[i.pid] || 0), cc = Math.round(i.qty * k); if (!svc && !k && i.pid && i.pid !== 'old:REMISE' && !zero[i.pid] && !(p && p.own)) noCost[i.pid] = 1;
           var key = i.pid || ('libre:' + (i.kind || 'mo')), x = byP[key] = byP[key] || { name: i.pid ? i.name : (i.kind === 'diag' ? 'Diagnostic' : "Main d'œuvre"), ref: i.ref || '', qty: 0, ca: 0, cost: 0, svc: svc };
           x.qty += i.qty; x.ca += v; x.cost += cc; c.ca += v; c.cost += cc; ca += v; co += cc;
         });

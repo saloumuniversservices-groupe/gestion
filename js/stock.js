@@ -197,7 +197,7 @@
         (canEdit(p.cat) ? '<button class="btn ghost" id="edBtn">Modifier</button>' : '') + '</div>' +
         '<div class="grid4">' +
         '<div class="card kpi"><div class="t">Prix de vente</div><div class="v">' + price + '</div><div class="small muted">par ' + esc(unitOf(p)) + '</div></div>' +
-        (canCost() ? '<div class="card kpi"><div class="t">Prix d\'achat</div><div class="v">' + (priv.cost ? a.fmt(priv.cost) + ' F' : '—') + '</div><div class="small muted">' + (margin !== null ? 'Marge ' + margin + ' %' : 'Non renseigné') + (priv.avg ? ' · coût moyen ' + a.fmt(priv.avg) + ' F' : '') + '</div></div>' : '') +
+        (canCost() ? '<div class="card kpi"><div class="t">Prix d\'achat</div><div class="v">' + (priv.cost ? a.fmt(priv.cost) + ' F' : '—') + '</div><div class="small muted">' + (margin !== null ? 'Marge ' + margin + ' %' : priv.noCost && !(priv.cost > 0) ? 'Sans prix d\'achat (0 F)' : 'Non renseigné') + (priv.avg ? ' · coût moyen ' + a.fmt(priv.avg) + ' F' : '') + '</div></div>' : '') +
         '<div class="card kpi"><div class="t">En stock</div><div class="v ' + (l === 'ok' ? 'ok' : l === 'unknown' ? '' : 'warn') + '">' + (q === null ? '—' : a.fmt(q)) + '</div><div class="small muted">Seuil d\'alerte : ' + alertOf(p) + '</div></div>' +
         (p.barcode ? '<div class="card kpi"><div class="t">Code-barres</div><div class="v" style="font-size:16px">' + esc(p.barcode) + '</div></div>' : '') + '</div>' +
         (l === 'low' ? '<div class="note warn">Sous le seuil d\'alerte (' + alertOf(p) + '). Il faut en commander.</div>' : l === 'out' ? '<div class="note warn">En rupture : la boutique affiche « indisponible ».</div>' : l === 'unknown' ? '<div class="note">Ce produit n\'a pas encore été compté. Faites une « Entrée » ou « Corriger » pour enregistrer le stock réel.</div>' : '') +
@@ -962,7 +962,7 @@
   window.SU_VIEWS.prix = function (tab) {
     var a = A(), esc = a.esc;
     if (!a.S.owner || !canCost()) { a.shell('prix', '<div class="stack"><div class="empty">Réservé au gérant.</div></div>'); return; }
-    var T = [['vente', 'Sans prix de vente'], ['achat', 'Sans prix d\'achat'], ['gros', 'Sans prix en gros'], ['ref', 'Sans référence']];
+    var T = [['vente', 'Sans prix de vente'], ['achat', 'Prix d\'achat à remplir'], ['gros', 'Sans prix en gros'], ['ref', 'Sans référence']];
     var cur = T.some(function (t) { return t[0] === tab; }) ? tab : 'vente', q = '', shown = 40, all = [], tmr = 0, RO = a.S.ro;
     a.shell('prix', '<div class="stack"><div class="head"><div><h1>Prix et références à compléter</h1><div class="muted">Écrivez ce qui manque, ligne par ligne. Le prix en gros est le plus bas prix permis quand un client demande une réduction ; sans prix en gros, on vend toujours plus cher que le prix d\'achat.</div></div></div>' +
       '<div class="chips" id="pxT"></div><label class="search">' + a.I.search + '<input id="pxQ" type="search" autocomplete="off" placeholder="Chercher : nom ou référence" aria-label="Chercher un produit"></label>' +
@@ -971,7 +971,7 @@
     var need = function (p, k) {
       var pv = (cache.priv || {})[p.id] || {}, svc = p.unit === 'service';
       if (k === 'vente') return !(+p.price > 0);
-      if (k === 'achat') return !svc && !p.own && !(+pv.cost > 0);
+      if (k === 'achat') return !svc && !p.own && !pv.noCost && pv.kind !== 'service' && !(+pv.cost > 0);
       if (k === 'gros') return !svc && !(+pv.gros > 0);
       return !String(p.ref || '').trim();
     };
@@ -988,7 +988,7 @@
           ? '<div class="row" style="gap:6px;flex-wrap:wrap"><input class="input" style="flex:1 1 150px" data-k="ref" maxlength="60" placeholder="' + esc(propose(p, taken)) + '"' + (RO ? ' disabled' : '') + '>' + (function () { taken.push(propose(p, taken)); return ''; })() +
             ('BarcodeDetector' in window ? '<button type="button" class="icon-btn" data-sc="1" aria-label="Scanner la référence" title="Scanner le code-barres">' + SCAN + '</button>' : '') +
             '<button type="button" class="icon-btn" data-ph="1" aria-label="Photo de l\'étiquette" title="Photographier l\'étiquette">' + a.I.camera + '</button></div><div class="small muted" data-inf="1">Vide : la référence grise est donnée.</div>'
-          : '<div class="row" style="gap:6px;flex-wrap:wrap">' + (svc || p.own ? '' : inp('cost', pv.cost, 'Prix d\'achat')) + (svc ? '' : inp('gros', pv.gros, 'Prix en gros')) + inp('price', p.price, 'Prix de vente') + '</div>';
+          : '<div class="row" style="gap:6px;flex-wrap:wrap">' + (svc || p.own ? '' : inp('cost', pv.cost, 'Prix d\'achat')) + (svc ? '' : inp('gros', pv.gros, 'Prix en gros')) + inp('price', p.price, 'Prix de vente') + '</div>' + (cur === 'achat' && !RO ? '<button type="button" class="btn sm ghost" data-z0="1" style="margin-top:6px">Sans prix d\'achat</button>' : '');
         return '<div class="item" data-id="' + esc(p.id) + '" style="display:block"><div class="row" style="gap:8px"><span class="grow"><b>' + esc(p.name || '') + '</b><div class="small muted">' + esc(p.ref ? 'Réf. ' + p.ref : 'Sans référence') + ' · ' + esc(catOf(p.cat).label || '') + '</div></span>' +
           (RO ? '' : '<button type="button" class="btn sm" data-go="1">Enregistrer</button>') + '</div>' + body + '</div>';
       }).join('') : '<div class="empty">Rien à compléter ici.</div>';
@@ -1007,6 +1007,9 @@
       var inf = function (t) { var x = it.querySelector('[data-inf]'); if (x) x.textContent = t; }, rf = it.querySelector('[data-k="ref"]');
       if (e.target.closest('[data-sc]')) return scan(function (c) { rf.value = refClean(c); inf('Scannée : vérifiez avec l\'étiquette, puis Enregistrer.'); });
       if (e.target.closest('[data-ph]')) return refPhoto(inf, function (r) { if (!r || !r.reference) return inf('Référence pas trouvée sur la photo : reprenez-la de plus près, ou écrivez-la.'); rf.value = refClean(r.reference); inf('Lu sur l\'étiquette : ' + (r.ecrit || r.reference) + (r.sur ? '' : ' · pas sûr, comparez') + '. Puis Enregistrer.'); });
+      var z0 = e.target.closest('[data-z0]'); if (z0) { /* pas acheté : 0 F d'achat, ce n'est pas un oubli (demande du propriétaire, 15/12/2026) */
+        z0.disabled = true; return a.db.collection('productsPrivate').doc(p.id).set({ noCost: true, updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true }).then(function () { a.log('stock', a.myName() + ' a marqué « ' + p.name + ' » sans prix d\'achat'); a.toast('Noté : sans prix d\'achat'); }, function (er) { z0.disabled = false; a.toast('Refusé (' + (er.code || 'erreur') + ')'); });
+      }
       var go = e.target.closest('[data-go]'); if (!go) return;
       var v = function (k) { var x = it.querySelector('[data-k="' + k + '"]'); return x ? Math.round(+x.value || 0) : null; }, pv0 = (cache.priv || {})[p.id] || {};
       if (cur === 'ref') {
