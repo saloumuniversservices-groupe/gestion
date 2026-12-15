@@ -2566,3 +2566,14 @@ main:has(.o-tw,.tw,.db-scroll,.at-scroll){max-width:none}
 .su-quit-b>b{display:block;font-size:17px;margin-bottom:6px}
 .su-quit-b .row{gap:8px;margin-top:14px}
 .su-quit-b .btn{flex:1 1 0;justify-content:center}
+/* ---------- Téléphone : le logo de la barre du haut tient à sa place (demande du propriétaire, 15/12/2026, v812) ----------
+   Entre les trois traits et la recherche : largeur fixe, dans un petit cadre blanc ; avant, il passait sous la case de recherche.
+   Le nom de la société (déjà illisible faute de place) n'est plus écrit ici. Petit écran avec la flèche « Retour » : pas la place, le logo laisse la flèche et la recherche. */
+@media (max-width:600px){
+  .topbar{gap:6px}
+  .topbar>.icon-btn.mob{flex:none}
+  .m-brand{flex:none}.m-brand b{display:none}
+  .m-brand img{box-sizing:border-box;display:block;width:46px;height:34px;padding:3px 4px;object-fit:contain;background:#fff;border-radius:8px}
+}
+@media (max-width:440px){.topbar:has(.go-back) .m-brand{display:none}}
+@media (max-width:350px){.m-brand{display:none}}
