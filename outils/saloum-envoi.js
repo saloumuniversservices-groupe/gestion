@@ -3807,7 +3807,9 @@ async function bossLines(env, lignes, opts) {
     const keep = opts.keep && opts.keep.find(i => aiNorm(i.name) === aiNorm(l.produit) || aiNorm(i.name).indexOf(aiNorm(l.produit)) >= 0);
     if (keep) { items.push(Object.assign({}, keep, { qty: q, price: l.prix != null && l.prix !== '' ? Math.round(+l.prix) : keep.price }, l.garantie != null ? { warranty: String(l.garantie).trim().slice(0, 80) } : {})); continue; }
     if (opts.free && l.prix != null && l.prix !== '' && /main|travail|pose|diagnostic|programmation|service/i.test(l.produit)) { items.push({ pid: '', name: String(l.produit).slice(0, 120), ref: '', unit: 'service', qty: q, price: Math.round(+l.prix), cat: '', kind: /diagnostic|programmation/i.test(l.produit) ? 'diag' : 'mo' }); continue; }
-    const hits = prodFind(all, l.produit).filter(p => !opts.agro || isAgroCat(p.cat) || p.own);
+    let hits = prodFind(all, l.produit).filter(p => !opts.agro || isAgroCat(p.cat) || p.own);
+    /* « papaye » pour « papaya », « mangues » pour « mangue » (15/12/2026 : « aucun produit papaye » alors que le produit s'appelle « papaya ») : seulement parmi l'agro et notre production. */
+    if (!hits.length) hits = prodNear(all.filter(p => isAgroCat(p.cat) || p.own), l.produit);
     if (!hits.length) return { impossible: 'aucun produit « ' + l.produit + ' » dans le logiciel' + (opts.agro ? ' (produits agro seulement)' : '') + ' ; il faut d\'abord le créer (« + Nouveau produit »), ou dis le nom exact' };
     if (hits.length > 1 && !hits.every(h => h.id === hits[0].id)) return { erreur: 'plusieurs produits pour « ' + l.produit + ' » : ' + hits.slice(0, 6).map(h => h.name + (h.ref ? ' (' + h.ref + ')' : '') + ' ' + fmtF(priceOfP(h)) + ' F').join(' ; ') + '. Demande lequel.' };
     const p = hits[0], price = l.prix != null && l.prix !== '' ? Math.round(+l.prix) : priceOfP(p);
@@ -4798,19 +4800,61 @@ async function agroFromBoss(env, m, phoneId, me) {
   await agroPontPut(env, s); return !!to;
 }
 /* ----- Messages courts : « vente … » et « dépense … », sans l'assistant ----- */
-const AGRO_HELP = 'Pour noter une vente Saloum Agro, écrivez par exemple :\n• vente papaye 27 kg (prix du logiciel)\n• vente papaye 27 kg 15000 (le client a payé 15 000 F)\n• vente papaye 15000\n• vente mangue 10 kg à 600 (prix du kg)\nAjoutez « wave », « om » ou « crédit », et « à Moussa Diop 77 123 45 67 » pour le client. Plusieurs produits : une ligne par produit.\nPlusieurs moyens sur la même facture : « payé 10000 wave 6200 espèces » (le reste à crédit).\n\nPour une dépense : « dépense essence 5000 », « dépense engrais 25000 wave ».\n\nPour une récolte : « récolte papaye 120 kg extra » (extra, cat 1 ou cat 2).';
+const AGRO_HELP = 'Pour noter une vente Saloum Agro, écrivez par exemple :\n• vente papaye 15000 client Ablaye Toure (il a payé 15 000 F : le poids se calcule tout seul)\n• vente papaye 27 kg (prix du logiciel)\n• vente papaye 27 kg 15000 (27 kg, il a payé 15 000 F)\n• vente mangue 10 kg à 600 (prix du kg)\nAjoutez « wave », « om » ou « crédit » (sinon : espèces). Le client : « client Moussa Diop », avec son numéro s\'il est nouveau (77 123 45 67). Plusieurs produits : une ligne par produit.\nPlusieurs moyens sur la même facture : « payé 10000 wave 6200 espèces » (le reste à crédit).\n\nPour une dépense : « dépense essence 5000 », « dépense engrais 25000 wave ».\n\nPour une récolte : « récolte papaye 120 kg extra » (extra, cat 1 ou cat 2).';
+/* Le petit rappel envoyé quand un message court n'est pas compris (demande du propriétaire, 15/12/2026 : « je ne comprends toujours pas comment communiquer avec le logiciel
+   depuis WhatsApp » ; avant, toute la liste des exemples revenait à chaque erreur). « aide » montre tous les exemples. */
+const AGRO_TIP = 'Écrivez par exemple :\n• vente papaye 15000 client Ablaye Toure\n• vente papaye 27 kg 15000 wave\n• dépense essence 5000\n• récolte papaye 120 kg\nPour voir tous les exemples, écrivez : aide';
+const BREF_TIP = { agro: AGRO_TIP };
 const agroNum = x => +String(x).replace(/\s/g, '').replace(',', '.');
+/* « 15 000 », « 15.000 », « 1 500 000 » → 15000, 1500000, aussi collé à « f » (« 15 000f » n'était pas lu : le 13/12/2026, la vente de Cheikh partait avec 0 F). */
+const agroJoin = s => { let p; s = String(s); do { p = s; s = s.replace(/(\d)[\s.  ](\d{3})(?!\d)/g, '$1$2'); } while (s !== p); return s; };
 function agroLine(s0) {
-  let s = ' ' + s0.replace(/(\d)[\s.](\d{3})\b/g, '$1$2') + ' ', q = null, px = null, amt = null, m;
+  let s = ' ' + agroJoin(s0) + ' ', q = null, px = null, amt = null, m, flou = '';
+  /* Montant mal écrit (« 15 00f » : 15 000 ou 1 500 ?) : on demande, on ne devine pas. */
+  if ((m = s.match(/(?<![\d.,])\d{1,3}\s+\d{1,2}\s*(?:f\b|fcfa|cfa\b|francs?)/i))) flou = m[0].trim();
   if ((m = s.match(/(\d+(?:[.,]\d+)?)\s*sacs?\s*(?:de\s*)?(\d+(?:[.,]\d+)?)\s*(?:kg|kilos?)/i))) { q = agroNum(m[1]) * agroNum(m[2]); s = s.replace(m[0], ' '); }
   if ((m = s.match(/(?:\s[àa]|\sprix|\sle kg [àa])\s*(\d+(?:[.,]\d+)?)\s*(?:f\b|fcfa|francs?)?(?:\s*(?:\/|le|par)\s*(?:kg|kilo))?/i)) || (m = s.match(/(\d+(?:[.,]\d+)?)\s*(?:f\b|fcfa)?\s*(?:\/|le|par)\s*(?:kg|kilo)/i))) { px = Math.round(agroNum(m[1])); s = s.replace(m[0], ' '); }
   if (q == null && (m = s.match(/(\d+(?:[.,]\d+)?)\s*(kg|kilos?|grammes?|g\b|tonnes?|t\b)/i))) { q = agroNum(m[1]); const u = m[2].toLowerCase(); if (/^g/.test(u)) q = q / 1000; else if (/^t/.test(u)) q = q * 1000; s = s.replace(m[0], ' '); }
-  if ((m = s.match(/(\d+(?:[.,]\d+)?)\s*(?:f\b|fcfa|francs?)/i))) { amt = Math.round(agroNum(m[1])); s = s.replace(m[0], ' '); }
+  if ((m = s.match(/(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(?:f\b|fcfa|cfa\b|francs?)/i))) { amt = Math.round(agroNum(m[1])); s = s.replace(m[0], ' '); }
   const nums = (s.match(/\b\d+(?:[.,]\d+)?\b/g) || []).map(agroNum); s = s.replace(/\b\d+(?:[.,]\d+)?\b/g, ' ');
   if (nums.length >= 2 && q == null && amt == null) { q = nums[0]; amt = Math.round(nums[1]); }
   else if (nums.length) { const v = nums[0]; if (q != null && amt == null && px == null) amt = Math.round(v); else if (q == null && (amt != null || px != null || v < 100)) q = v; else if (amt == null) amt = Math.round(v); }
-  const produit = s.replace(/\b(de|du|des|d|la|le|les|l|kg|kilos?|sacs?|pi[eè]ces?|unit[eé]s?|et|f|fcfa)\b/gi, ' ').replace(/[^A-Za-zÀ-ÿ' -]/g, ' ').replace(/\s+/g, ' ').trim();
-  return { produit, q, px, amt };
+  if (amt === 0) amt = null; if (q === 0) q = null;
+  const produit = s.replace(/\b(de|du|des|d|la|le|les|l|kg|kilos?|sacs?|pi[eè]ces?|unit[eé]s?|et|f|fcfa|cfa|francs?|clients?|clientes?|ventes?|pour|chez)\b/gi, ' ').replace(/[^A-Za-zÀ-ÿ' -]/g, ' ').replace(/\s+/g, ' ').trim();
+  return { produit, q, px, amt, flou };
+}
+/* Deux mots assez proches pour être le même produit : « papaye » / « papaya », « mangues » / « mangue » (mêmes 5 premières lettres, mots de 4 lettres et plus).
+   prodNear : seulement parmi les produits qu'on lui donne (l'agro et notre production) ; tous les mots d'abord, sinon un seul mot suffit (« papaye bien mûre »). */
+const agroKey = w => w.slice(0, Math.min(5, w.length));
+function prodNear(list, text) {
+  const W = aiNorm(text).split(' ').filter(w => w.length >= 4); if (!W.length) return [];
+  const live = list.filter(p => p.active !== false && !p.archived), hit = (p, f) => { const N = aiNorm(p.name).split(' ').filter(x => x.length >= 4); return W[f](w => N.some(x => agroKey(x) === agroKey(w))); };
+  const all = live.filter(p => hit(p, 'every')); return (all.length ? all : live.filter(p => hit(p, 'some'))).slice(0, 8);
+}
+/* Le client d'un message court : « client(e) Nom », « pour Nom », « chez Nom », « à Nom », n'importe où dans le message, avant ou après le montant
+   (le 13/12/2026, « client ablaye toure payment espèces 15000f » n'était pas lu : le nom devait être à la fin), jamais un chiffre (« à 600 » est un prix).
+   Le nom s'arrête au premier mot qui est un produit, et n'avale jamais le produit. */
+const AGRO_NW = "(?!(?:kg|kilos?|sacs?|fcfa|cfa|francs?|wave|om|orange|esp[eè]ces?|cash|cr[eé]dit|pay[eé]e?s?|payment|paiements?|prix|le|la|les|de|du|des|et|pour|chez|avec|client(?:e)?s?|ventes?|vendu)(?![A-Za-zÀ-ÿ'-]))[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'-]+";
+function agroClient(t, isProd) {
+  const NM = '((?:' + AGRO_NW + ')(?:[ \\t]+' + AGRO_NW + '){0,3})';
+  const m = t.match(new RegExp('\\bclient(?:e)?s?\\s*:?\\s*' + NM, 'i'))
+    || t.match(new RegExp('(?:\\bpour\\s+|\\bchez\\s+|(?:^|\\s)à\\s+)' + NM, 'i'))
+    || t.match(new RegExp('(?:^|\\s)a\\s+' + NM + '(?=[ \\t]*$)', 'i'))
+    || t.match(new RegExp('(?:^|\\s)a\\s+((?:' + AGRO_NW + ')(?:[ \\t]+' + AGRO_NW + '){1,3})', 'i'));
+  if (!m) return { cname: '', rest: t };
+  let words = m[1].split(/\s+/).filter(Boolean), back = [];
+  if (isProd) { const i = words.findIndex((w, k) => k > 0 && isProd(w)); if (i > 0) { back = words.slice(i); words = words.slice(0, i); } }
+  const before = t.slice(0, m.index), after = t.slice(m.index + m[0].length), rest = () => before + ' ' + back.join(' ') + ' ' + after;
+  while (words.length > 1 && agroLine(rest()).produit.length < 2) back.unshift(words.pop());
+  return { cname: words.map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' '), rest: rest() };
+}
+/* Sans le mot « client » (« vente papaya 15000 ablaye toure ») : les mots qui ne sont ni un produit ni un mot courant sont pris pour le nom du client. */
+const AGRO_LOOSE_STOP = /^(extra|cat|cat[eé]gorie|qualit[eé]|bien|bon|bonne|m[uû]re?s?|frais|fra[iî]che|gros|grosse|petite?s?|il|elle|ils|on|a|ont|pris|prend|achet[eé]e?|acheter|kilo|vendu|merci|svp|aujourd|hui|ce|matin|soir)$/i;
+function agroLoose(t, isProd) {
+  const W0 = agroLine(t.replace(/\n/g, ' ')).produit.split(' ').filter(Boolean), pw = W0.filter(isProd), ow = W0.filter(w => !isProd(w) && w.length >= 2 && !AGRO_LOOSE_STOP.test(w));
+  if (!pw.length || !ow.length) return { name: '', rest: t };
+  const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return { name: ow.map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' '), rest: t.replace(new RegExp("(?<![A-Za-zÀ-ÿ'-])(?:" + ow.map(esc).join('|') + ")(?![A-Za-zÀ-ÿ'-])", 'gi'), ' ') };
 }
 /* Les clients dont le nom ressemble à celui écrit : chaque mot comparé en sons (ou/u, aa/a, y/i, lettres doublées, accents…) à une lettre près ;
    rangés du plus sûr au moins sûr (s = mots retrouvés, exacts comptés plus). Seulement les fiches avec un numéro, pas l'équipe. */
@@ -4832,7 +4876,7 @@ function agroWho(CL, nm, noTel) {
    Seulement quand l'assistant est à l'arrêt (aiDown, demande du propriétaire, 13/12/2026) ; sinon tout va à l'assistant comme avant.
    Pour Mandiaye, un message qui ne se comprend pas va à l'assistant comme avant ({ pass }). */
 const BREF_ABLAYE = '221775374030';
-const BREF_RX = { agro: /^\s*(vente|vendu|vends|vendre|d[ée]penses?|r[ée]coltes?)\b/i, atelier: /^\s*(pay[ée]s?|paiement|payement|encaiss[ée]|encaisser|rdv|rendez[- ]vous|d[ée]penses?)(?=\s|$|[:.,!])/i, boss: /^\s*(vente|vendu|vends|vendre|d[ée]penses?|pay[ée]s?|paiement|payement|encaiss[ée]|encaisser|rdv|rendez[- ]vous)(?=\s|$|[:.,!])/i };
+const BREF_RX = { agro: /^\s*(?:(?:j['’ ]?ai|on a|nous avons)\s+)?(vente|vendu|vends|vendre|d[ée]pens[eé]s?|r[ée]colt[eé]s?|aide|exemples?)(?![A-Za-zÀ-ÿ])/i, atelier: /^\s*(pay[ée]s?|paiement|payement|encaiss[ée]|encaisser|rdv|rendez[- ]vous|d[ée]penses?|aide)(?=\s|$|[:.,!])/i, boss: /^\s*(vente|vendu|vends|vendre|d[ée]penses?|pay[ée]s?|paiement|payement|encaiss[ée]|encaisser|rdv|rendez[- ]vous|aide)(?=\s|$|[:.,!])/i };
 const BREF_HELP = {
   agro: null,
   atelier: 'Messages courts (enregistrés tout de suite) :\n• payé Moussa Diop 50000 wave (paiement d\'un client : ses factures les plus anciennes d\'abord ; l\'argent va dans votre compte de versement)\n• rdv Moussa Diop demain 10h vidange (ou lundi, 15/12 ; « rdv Moussa Diop attente » = liste d\'attente)\n• dépense essence 5000 wave (Saloum Automobile)',
@@ -4853,7 +4897,10 @@ async function brefWho(env, cname, tel, force, txt, noTel, zeroOk) {
 const BREF_MOY = t => /\bwave\b/i.test(t) ? 'wave' : /\bom\b|orange money|\borange\b/i.test(t) ? 'om' : /\bch[eè]que\b/i.test(t) ? 'cheque' : /\bvirement\b/i.test(t) ? 'virement' : 'especes';
 const BREF_STRIP = t => t.replace(/(?:^|\s)(wave|om|orange money|orange|ch[eè]que|virement|esp[eè]ces?|cash|(?:pay[eé]|payment|paiement|r[eè]glement)(?: (?:en|par))?)(?=\s|$|[.,!:])/gi, ' ');
 async function agroCmd(env, C, who, phoneId, txt, force, mode) {
-  mode = mode || 'agro'; const boss = mode === 'boss', pass = r => boss ? { pass: true } : r, HELP = BREF_HELP[mode] || AGRO_HELP;
+  mode = mode || 'agro'; const boss = mode === 'boss', pass = r => boss ? { pass: true } : r, HELP = BREF_HELP[mode] || AGRO_HELP, TIP = BREF_TIP[mode] || HELP;
+  /* « J'ai vendu … », « dépensé … », « récolté … » se lisent comme « vente … », « dépense … », « récolte … » ; « aide » montre tous les exemples. */
+  txt = String(txt || '').replace(/^\s*(?:j['’ ]?ai|on a|nous avons)\s+(?=vendu|pay|encaiss|r[ée]colt|d[ée]pens)/i, '').replace(/^(\s*)d[ée]pens[ée]s?(?![A-Za-zÀ-ÿ])/i, '$1dépense').replace(/^(\s*)r[ée]colt[ée]s?(?![A-Za-zÀ-ÿ])/i, '$1récolte');
+  if (/^\s*(aide|exemples?)(?![A-Za-zÀ-ÿ])/i.test(txt)) return { said: HELP };
   const one = async id => { const l = await bossClients(env); return l.find(x => x.id === String(id || '')) || null; };
   const telRe0 = /(?:\+|00)?(?:221[\s.-]?)?(?:7[05678]|33)[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}/, telOf = s => { const m = s.match(telRe0); return m ? { m: m[0], tel: m[0].replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1') } : null; };
   const cap = s => s.split(/\s+/).filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
@@ -4862,7 +4909,7 @@ async function agroCmd(env, C, who, phoneId, txt, force, mode) {
     if (mode === 'agro') return { said: HELP };
     let t = txt.replace(/^\s*(pay[ée]s?|paiement|payement|encaiss[ée]|encaisser)\s*:?\s*/i, ''); const moyen = BREF_MOY(t); t = BREF_STRIP(t);
     const tp = telOf(t); if (tp) t = t.replace(tp.m, ' ');
-    t = t.replace(/(\d)[\s.](\d{3})\b/g, '$1$2'); const mf = t.match(/(\d+)\s*(?:f\b|fcfa|francs?)/i), ns = (t.match(/\b\d+\b/g) || []).map(Number), amt = mf ? +mf[1] : (ns.length ? Math.max.apply(null, ns) : 0);
+    t = agroJoin(t); const mf = t.match(/(?<![\d.,])(\d+)\s*(?:f\b|fcfa|francs?)/i), ns = (t.match(/\b\d+\b/g) || []).map(Number), amt = mf ? +mf[1] : (ns.length ? Math.max.apply(null, ns) : 0);
     const cname = cap(t.replace(/\d+\s*(?:f\b|fcfa|francs?)?/gi, ' ').replace(/\b(de|du|des|par|client|pour|le|la|a|à|f|fcfa|francs?|re[cç]u|il|elle|a pay[ée])\b/gi, ' ').replace(/[^A-Za-zÀ-ÿ' -]/g, ' ').replace(/\s+/g, ' ').trim());
     if (!(amt > 0) || (!cname && !tp)) return pass({ said: 'Il faut le client et le montant, par exemple : « payé Moussa Diop 50000 wave ».' });
     const W = await brefWho(env, cname, tp && tp.tel, force, txt, true, false); if (W.ask) return W; if (!W.c) return { said: 'Je ne trouve pas ce client dans le logiciel.' };
@@ -4908,7 +4955,7 @@ async function agroCmd(env, C, who, phoneId, txt, force, mode) {
   if (isV) {
     const pm = t.match(/(?:^|\s)(?:pay[ée]s?|paiements?|r[eè]glement)\s*:?([^\n]*)/i);
     if (pm) {
-      const MO = '\\b(wave|om|orange money|esp[eè]ces?|cash|ch[eè]que|virement)\\b', seg = pm[1].replace(/(\d)[\s.](\d{3})\b/g, '$1$2'), P = [];
+      const MO = '\\b(wave|om|orange money|esp[eè]ces?|cash|ch[eè]que|virement)\\b', seg = agroJoin(pm[1]), P = [];
       const re = new RegExp('\\b(\\d+)\\s*(?:f\\b|fcfa)?\\s*(?:en\\s+|par\\s+)?' + MO + '|' + MO + '\\s*:?\\s*(\\d+)\\b', 'gi'); let mm;
       while ((mm = re.exec(seg))) { const w = String(mm[2] || mm[3]).toLowerCase(); P.push({ moyen: /wave/.test(w) ? 'wave' : /^om|orange/.test(w) ? 'om' : /^ch/.test(w) ? 'cheque' : /virement/.test(w) ? 'virement' : 'especes', montant: +(mm[1] || mm[4]) }); }
       if (P.length) { paiements = P; t = t.replace(pm[0], ' ' + seg.replace(re, ' ').replace(/\s*(\+|et|,)\s*/gi, ' ')); }
@@ -4918,11 +4965,11 @@ async function agroCmd(env, C, who, phoneId, txt, force, mode) {
   const act = mode === 'agro' ? 'agro' : 'auto';
   let moyen = 'especes';
   if (/\bwave\b/i.test(t)) moyen = 'wave'; else if (/\bom\b|orange money|\borange\b/i.test(t)) moyen = 'om'; else if (isV && /\bcr[eé]dit|pas (encore )?pay[eé]|il paiera/i.test(t)) moyen = 'credit'; else if (!isV && /\bvirement\b/i.test(t)) moyen = 'virement';
-  t = t.replace(/(?:^|\s)(wave|om|orange money|orange|cr[eé]dit|pas (?:encore )?pay[eé]|il paiera|esp[eè]ces?|cash|virement|(?:pay[eé]|payment|paiement|r[eè]glement|r[eé]gl[eé])(?: (?:en|par))?)(?=\s|$|[.,!:])/gi, ' ');
+  t = t.replace(/(?:^|\s)(wave|om|orange money|orange|cr[eé]dit|pas (?:encore )?pay[eé]|il paiera|esp[eè]ces?|cash|liquide|virement|(?:pay[eé]e?s?|payment|payement|paiements?|r[eè]glement|r[eé]gl[eé])(?: (?:en|par))?)(?=\s|$|[.,!:)])/gi, ' ');
   if (!isV) {
-    t = t.replace(/(\d)[\s.](\d{3})\b/g, '$1$2');
+    t = agroJoin(t);
     /* le montant : le nombre suivi de « F », sinon le plus grand nombre du message */
-    const mf = t.match(/(\d+)\s*(?:f\b|fcfa|francs?)/i), ns = (t.match(/\b\d+\b/g) || []).map(Number), amt = mf ? +mf[1] : (ns.length ? Math.max.apply(null, ns) : 0);
+    const mf = t.match(/(?<![\d.,])(\d+)\s*(?:f\b|fcfa|francs?)/i), ns = (t.match(/\b\d+\b/g) || []).map(Number), amt = mf ? +mf[1] : (ns.length ? Math.max.apply(null, ns) : 0);
     if (!(amt > 0)) return pass({ said: 'Il manque le montant, par exemple : « dépense essence 5000 wave ».' });
     const detail = (mf ? t.replace(mf[0], ' ') : t.replace(new RegExp('\\b' + amt + '\\b'), ' ')).replace(/\s+/g, ' ').trim();
     const cat = /essence|gasoil|gazoil|carburant|transport|taxi|moto|voyage|car rapide|clando/i.test(detail) ? 'carburant' : /engrais|ur[eé]e|npk|semence|graine|aliment|intrant|pesticide|insecticide|fongicide|traitement|fumier|plant/i.test(detail) ? 'aliment' : /[eé]lectricit|courant|senelec|woyofal|\beau\b|facture d.eau/i.test(detail) ? 'electricite' : /cr[eé]dit t[eé]l|internet|forfait|recharge/i.test(detail) ? 'telephone' : /r[eé]paration|entretien|tuyau|goutte|pompe/i.test(detail) ? 'entretien' : 'quotidien';
@@ -4932,8 +4979,14 @@ async function agroCmd(env, C, who, phoneId, txt, force, mode) {
   /* Client : son numéro, et son nom après « à », « pour » ou « client » (jamais un chiffre : « à 600 » est un prix). */
   const telRe = /(?:\+|00)?(?:221[\s.-]?)?(?:7[05678]|33)[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}/, tm = t.match(telRe), tel = tm ? tm[0].replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1') : '';
   if (tm) t = t.replace(tm[0], ' ');
-  let cname = ''; const cm = t.match(/(?:\bclient\s*:?\s*|\bpour\s+|(?:^|\s)[àa]\s+)([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'-]*(?:[ \t]+[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'-]*){0,3})[ \t]*$/i);
-  if (cm) { cname = cm[1].split(/\s+/).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' '); t = t.slice(0, cm.index); }
+  /* Le nom peut être n'importe où (« client ablaye toure payment espèces 15000f », 15/12/2026), même sans le mot « client » pour l'agro
+     (« vente papaya 15000 ablaye toure ») : les produits Saloum Agro disent où finit le nom. Mandiaye (pièces) : avec « client », « pour » ou « à ». */
+  const AGP = boss ? [] : (await prodAll(env).catch(() => [])).filter(p => p.active !== false && !p.archived && (isAgroCat(p.cat) || p.own));
+  const isProd = boss ? null : w => { const k = aiNorm(w); return k.length >= 4 && AGP.some(p => aiNorm(p.name).split(' ').some(x => x.length >= 4 && agroKey(x) === agroKey(k))); };
+  const CM = agroClient(t, isProd); let cname = CM.cname, loose = false; t = CM.rest;
+  if (!boss && !cname) { const LO = agroLoose(t, isProd); if (LO.name) { t = LO.rest; if (!(force && force.none && !force.keep)) { cname = LO.name; loose = true; } } }
+  /* Un montant mal écrit se dit tout de suite, avant toute question sur le client. */
+  { const F = t.split(/\n|\+|;/).map(x => agroLine(x).flou).filter(Boolean); if (F.length) return { said: 'Le montant « ' + F[0] + ' » n\'est pas clair. Écrivez-le en entier, par exemple : 15000.' }; }
   /* Client déjà dans le logiciel (même nom, un seul) : sa fiche et son numéro sont repris (« client Asmaou Dieme », 12/12/2026). */
   /* Toujours la bonne personne (demande du propriétaire, 12/12/2026 : « il doit trouver toujours la bonne personne ») : le nom est comparé à tous les clients,
      même écrit autrement (« Asmaou » / « Asmaau », « Diémé » / « Dieme ») ; un seul bon client → pris ; plusieurs aussi proches ou aucun → il demande
@@ -4944,9 +4997,9 @@ async function agroCmd(env, C, who, phoneId, txt, force, mode) {
     const CL = await bossClients(env).catch(() => []), H = agroWho(CL, cname);
     if (H.length === 1 || (H[0] && H[0].full && H.slice(1).every(h => !h.full && !h.ex && h.s < H[0].s))) { /* sûr : un seul client, ou un seul qui a tout le nom et les autres seulement de loin */ ctel = H[0].c.tel; cname = H[0].c.name || cname; }
     else { const L = H.slice(0, 6).map(h => ({ name: h.c.name, tel: h.c.tel }));
-      return { ask: (L.length ? 'Quel client pour « ' + cname + ' » ?\n' + L.map((x, i) => (i + 1) + '. ' + x.name + ' · ' + eauTel(x.tel)).join('\n') + '\n0. Aucun : « ' + cname + ' », sans fiche\n\nRépondez seulement le numéro (1, 2…).' : 'Je ne trouve aucun client « ' + cname + ' » dans le logiciel.\n• Si c\'est un nouveau client, renvoyez la vente avec son numéro (« … à ' + cname + ' 77 123 45 67 »).\n• Répondez « 0 » pour vendre sans numéro (la facture viendra chez vous).'), pick: { txt, list: L, at: Date.now() } }; } }
+      return { ask: (L.length ? 'Quel client pour « ' + cname + ' » ?\n' + L.map((x, i) => (i + 1) + '. ' + x.name + ' · ' + eauTel(x.tel)).join('\n') + '\n0. Aucun : « ' + cname + ' », sans fiche\n\nRépondez seulement le numéro (1, 2…).' : loose ? 'Je n\'ai pas compris « ' + cname + ' ».\n• Si c\'est le nom du client, il n\'est pas encore dans le logiciel : renvoyez la vente avec son numéro (« … client ' + cname + ' 77 123 45 67 »).\n• Répondez « 0 » pour enregistrer la vente sans client.' : 'Je ne trouve aucun client « ' + cname + ' » dans le logiciel.\n• Si c\'est un nouveau client, renvoyez la vente avec son numéro (« … client ' + cname + ' 77 123 45 67 »).\n• Répondez « 0 » pour vendre sans numéro (la facture viendra chez vous).'), pick: { txt, list: L, at: Date.now(), keep: L.length > 0 || !loose } }; } }
   if (moyen === 'credit' && !(ctel && cname)) return { said: 'Pour une vente à crédit, il faut le nom et le numéro du client, par exemple : « vente papaye 27 kg crédit à Moussa Diop 77 123 45 67 ».' };
-  const lignes = [], bad = []; let remise = 0;
+  const lignes = [], bad = [], flous = []; let remise = 0;
   /* Un produit et son chiffre sur deux lignes (« Vente de papaya ⏎ 400f », 12/12/2026) : réunis en une seule ligne. */
   const parts = []; t.split(/\n|\+|;/).map(x => x.trim()).filter(Boolean).forEach(p => { const prev = parts[parts.length - 1];
     if (prev != null && (!/\d/.test(prev) || agroLine(p).produit.length < 2)) parts[parts.length - 1] = prev + ' ' + p; else parts.push(p); });
@@ -4955,6 +5008,7 @@ async function agroCmd(env, C, who, phoneId, txt, force, mode) {
     /* Mandiaye : une pièce par sa référence (7 à 11 chiffres) et les codes des voitures (F30, B48…) gardés dans le nom cherché. */
     let ref = ''; if (boss) { const rm = raw.match(/\b\d{7,11}\b/); if (rm) { ref = rm[0]; raw = raw.replace(rm[0], ' '); } }
     const L = agroLine(raw), codes = boss ? (raw.match(/\b[A-Za-z]\d{2,3}\b/g) || []).join(' ') : '', prod = ref || (L.produit + (codes ? ' ' + codes : '')).trim();
+    if (L.flou) { flous.push(L.flou); continue; }
     if (prod.length < 2) { bad.push(raw); continue; }
     if (L.q == null && L.amt == null && !(boss && L.px != null)) { if (boss && ref) L.q = 1; else { bad.push(raw); continue; } }
     const l = { produit: prod };
@@ -4967,10 +5021,16 @@ async function agroCmd(env, C, who, phoneId, txt, force, mode) {
     else if (L.amt != null) l.montant = L.amt;
     lignes.push(l);
   }
-  if (bad.length || !lignes.length) return pass({ said: (bad.length ? 'Je n\'ai pas compris : « ' + bad.join(' », « ') + ' » (il faut le produit et la quantité, le poids ou le montant).\n\n' : '') + HELP });
+  if (flous.length) return { said: 'Le montant « ' + flous[0] + ' » n\'est pas clair. Écrivez-le en entier, par exemple : 15000.' };
+  if (bad.length || !lignes.length) return pass({ said: (bad.length ? 'Je n\'ai pas compris : « ' + bad.join(' », « ') + ' ». Il faut le produit, et le poids ou le montant.\n\n' : '') + TIP });
   const a = { lignes, moyen, remise: remise > 0 ? remise : undefined, client_nom: cname || undefined, client_tel: ctel || undefined, envoyer_facture: true };
   if (paiements) a.paiements = paiements;
   const T = await bossOrder2(env, 'faire_vente', a, async () => null, boss ? null : Object.assign({}, who, { full: false, agro: true }));
+  /* Les refus écrits pour l'assistant (« demande le prix », « dis le nom exact ») sont redits pour la personne, avec la liste des produits Saloum Agro. */
+  if (!boss && T && (T.impossible || T.erreur)) {
+    if (T.impossible && /^aucun produit/.test(T.impossible)) T.impossible = T.impossible.replace(/ ?; il faut d.abord[\s\S]*$/, '') + '.' + (AGP.length ? '\nProduits Saloum Agro : ' + AGP.map(p => p.name).slice(0, 12).join(', ') + '.' : '');
+    if (T.erreur) T.erreur = T.erreur.replace(/ : demande le prix$/, ' dans le logiciel. Écrivez le prix du kg dans le message, par exemple « à 400 ».').replace(/\. Demande lequel\.$/, '. Écrivez le nom exact.');
+  }
   if (!boss && T && T.kind === 'vente' && T.payload.act !== 'agro') return { said: 'Ici, seulement les produits Saloum Agro. Pour le reste, passez par la caisse du logiciel.' };
   if (boss && T && T.kind === 'vente' && T.payload.act === 'agro') return { said: 'Ici, seulement les pièces automobiles. Les ventes Saloum Agro se font par Cheikh ou El Hadji, ou à la caisse du logiciel.' };
   return { T };
@@ -5224,11 +5284,11 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
     const pk = c.agroPick && Date.now() - c.agroPick.at < 30 * 60e3 ? c.agroPick : null, pn = !voice && pk ? /^\s*(\d{1,2})\s*$/.exec(txt) : null, HELP = BREF_HELP[BMODE] || AGRO_HELP;
     if (pn && +pn[1] > pk.list.length) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Répondez un numéro de la liste (1 à ' + pk.list.length + '), ou « 0 ».'); return; }
     if (!voice && ((pn && pk) || (BREF_RX[BMODE].test(txt) && await aiDown(env).catch(() => false)))) {
-      const force = pn ? (+pn[1] === 0 ? { none: true } : pk.list[+pn[1] - 1]) : null, src = pn ? pk.txt : txt; c.agroPick = null;
+      const force = pn ? (+pn[1] === 0 ? { none: true, keep: pk.keep } : pk.list[+pn[1] - 1]) : null, src = pn ? pk.txt : txt; c.agroPick = null;
       let R = null; try { R = await agroCmd(env, C, who, phoneId, src, force, BMODE); } catch (e) { R = { said: 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + ').' }; }
       if (R && R.ask) { c.agroPick = R.pick; await aiSave(env, K, c); await aiSend(env, phoneId, n, R.ask); return; }
       const T = R && R.T;
-      if (T && (T.erreur || T.impossible || T.fait)) { await aiSave(env, K, c); await aiSend(env, phoneId, n, T.fait ? 'Fait : ' + T.fait : '❌ ' + (T.erreur || T.impossible) + '\n\n' + HELP); return; }
+      if (T && (T.erreur || T.impossible || T.fait)) { await aiSave(env, K, c); await aiSend(env, phoneId, n, T.fait ? 'Fait : ' + T.fait : '❌ ' + (T.erreur || T.impossible) + '\n\n' + (BREF_TIP[BMODE] || HELP)); return; }
       if (T && T.kind) {
         T.who = { email: who.email, name: who.name, tel: who.tel || '' };
         if (/⚠️/.test(T.preview || '')) { /* doublon possible ou prix trop bas : il faut son « oui » */
@@ -5328,6 +5388,8 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
       if (r === 'plus tard') said += '\n\nSa discussion avec moi est fermée en ce moment : il le recevra dès qu\'il m\'écrira, et il le voit déjà dans le logiciel.';
       else if (r !== 'ok') said = 'Je n\'ai pas pu le transmettre à Mandiaye pour le moment. Redites-le-moi dans un instant.';
     }
+    /* L'assistant à l'arrêt (plus de crédit…) : on le dit, avec la façon d'écrire qui marche sans lui (15/12/2026 ; avant : « Redites-le-moi dans un instant », sans fin). */
+    if (!said && BMODE && await aiDown(env).catch(() => false)) said = 'L\'assistant est à l\'arrêt pour le moment : je ne comprends que les messages courts.\n\n' + (BREF_TIP[BMODE] || BREF_HELP[BMODE] || AGRO_HELP);
     if (!said) said = 'Je n\'ai pas réussi à chercher dans le logiciel pour le moment. Redites-le-moi dans un instant, s\'il vous plaît.';
     if (who.drop) c.pends = c.pends.filter(x => who.drop.indexOf(x.no) < 0);
     if (who.pend) {
