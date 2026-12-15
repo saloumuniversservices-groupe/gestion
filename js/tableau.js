@@ -265,7 +265,22 @@
     var est = Math.round(unkSales * ratio), retM = Math.round(o.rv * (1 - ratio));
     o.R = { p: o.p, known: Math.round(known), est: est, unkSales: unkSales, ratio: ratio, ret: retM, free: free, tva: tva, real: Math.round(o.p - known - est - retM - tva), miss: miss,
       paid: o.v - o.dv, due: o.dv };
+    o.R.act = byAct(o, inR, ratio);
     o.up = up; return o;
+  }
+
+  /* Bénéfice de chaque activité (demande du propriétaire, 15/12/2026, v816) : le même calcul que le bénéfice réel, vente par vente.
+     Les dépenses communes et les salaires ont leur ligne ; les jours d'avant (activité pas notée) aussi : le total est toujours le bénéfice réel. */
+  function actOf(s) { return s.act === 'agro' ? 'agro' : s.company === 'SUNUS' ? 'suns' : 'auto'; }
+  function byAct(o, inR, ratio) {
+    var X = {}, sa = {}, g = function (k) { return X[k] = X[k] || { k: k, v: 0, c: 0, e: 0, pay: 0, r: 0, t: 0 }; };
+    D.sales.forEach(function (s) { sa[s.id] = actOf(s); if (!inR(s.day) || !siteOk(s)) return; var x = g(actOf(s)); x.v += s.total || 0; x.c += (s._cost || 0) + (s._extra || 0) + (s._unk || 0) * ratio; x.t += Math.round(+((s.sub || {}).tva) || 0); });
+    D.returns.forEach(function (r) { if (inR(key(new Date(ms(r.at))))) g(r.act === 'agro' ? 'agro' : sa[r.saleId] || 'auto').r += (r.amount || 0) * (1 - ratio); });
+    if (!st.site) D.expenses.forEach(function (e) { if (!inR(e.date || key(new Date(ms(e.at))))) return; var x = g(/^(auto|suns|agro)$/.test(e.act) ? e.act : 'commun'); x.e += e.amount || 0; if (e.pay) x.pay += e.amount || 0; });
+    var l = ['auto', 'suns', 'agro', 'commun'].filter(function (k) { return X[k]; }).map(function (k) { var x = X[k]; x.b = Math.round(x.v - x.c - x.e - x.r - x.t); return x; });
+    var left = o.R.real - l.reduce(function (t, x) { return t + x.b; }, 0);
+    if (o.legacyIn) l.push({ k: 'avant', b: left }); else if (l.length) l[0].b += left; /* écart d'arrondi seulement */
+    return l;
   }
 
   function greet() { var h = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Dakar', hour: '2-digit', hourCycle: 'h23' }).format(new Date()), 10); return h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir'; }
@@ -467,6 +482,18 @@
       (s.clientKey ? '<a class="btn full" id="ssC" href="#/clients/' + encodeURIComponent(s.clientKey) + '" style="margin-top:10px">Voir la fiche du client</a>' : '') +
       '<button class="btn ghost full" id="ssOk" style="margin-top:8px">Fermer</button>', function (el, close) { el.querySelector('#ssOk').onclick = close; var c = el.querySelector('#ssC'); if (c) c.onclick = close; });
   }
+  /* Bénéfice de chaque activité, dans le détail du bénéfice réel. */
+  function actCard(L, x, f) {
+    if (!L || !L.length) return '';
+    var up = (D.meta || {}).upTo || '', end = up && up < x.rg[1] ? up : x.rg[1], N = window.SU_ACTS || {};
+    return '<div class="card list"><div class="item"><b class="grow">Bénéfice de chaque activité</b></div>' + L.map(function (y) {
+      var t = y.k === 'avant' ? 'Jours d\'avant' : y.k === 'commun' ? 'Commun à toutes' : N[y.k] || y.k;
+      var s = y.k === 'avant' ? 'du ' + fr(x.rg[0]) + ' au ' + fr(end) + ' : activité pas notée'
+        : y.k === 'commun' ? [y.e - y.pay ? 'dépenses communes ' + f(y.e - y.pay) : '', y.pay ? 'salaires ' + f(y.pay) : ''].filter(Boolean).join(' · ')
+        : ['ventes ' + f(y.v), y.c ? 'prix d\'achat ' + f(y.c) : '', y.e ? 'dépenses ' + f(y.e) : '', y.r ? 'retours ' + f(y.r) : '', y.t ? 'TVA ' + f(y.t) : ''].filter(Boolean).join(' − ');
+      return '<div class="item"><span class="grow">' + A().esc(t) + '<div class="small muted">' + s + '</div></span><b style="color:' + (y.b < 0 ? '#c1502a' : '#1f6f2a') + '">' + f(y.b).replace(/^-/, '− ') + '</b></div>';
+    }).join('') + '<div class="item"><b class="grow">Total = bénéfice réel</b><b>' + f(x.o.R.real) + '</b></div></div>';
+  }
   /* Bénéfice réel : le calcul pas à pas. */
   function realDetail() {
     var a = A(), x = last; if (!x) return; var R = x.o.R, f = function (v) { return a.fmt(Math.round(v)) + ' F'; };
@@ -481,6 +508,7 @@
       '<div class="item"><span class="grow">− Marge rendue sur les retours<div class="small muted">' + f(x.o.rv) + ' rendus par les clients</div></span><b style="color:#c1502a">− ' + f(R.ret) + '</b></div>' +
       (R.tva ? '<div class="item"><span class="grow">− TVA à déclarer<div class="small muted">écrite sur les factures : ce n\'est pas un gain</div></span><b style="color:#c1502a">− ' + f(R.tva) + '</b></div>' : '') +
       '<div class="item"><b class="grow">Bénéfice réel</b><b style="font-size:20px;color:' + (R.real < 0 ? '#c1502a' : '#1f6f2a') + '">' + f(R.real) + '</b></div></div>' +
+      actCard(R.act, x, f) +
       '<div class="card list"><div class="item"><span class="grow">Ventes de la période</span><b>' + f(x.o.v) + '</b></div><div class="item"><span class="grow">Déjà encaissé</span><b>' + f(R.paid) + '</b></div><div class="item"><span class="grow">Reste à encaisser (clients)</span><b style="color:#c1502a">' + f(R.due) + '</b></div></div>' +
       (R.free ? '<div class="note small">' + f(R.free) + ' de ventes sans prix d\'achat (notre production, services, produits marqués « Sans prix d\'achat ») : comptées à 0 F d\'achat. Leurs vrais frais (semences, engrais, transport…) sont enlevés quand ils sont notés dans Dépenses.</div>' : '') +
       (R.est ? '<div class="note warn small">L\'estimation disparaît quand les prix d\'achat manquants sont remplis (carte « À corriger »).</div>' : '') +
