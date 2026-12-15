@@ -325,14 +325,14 @@
   function agroTile(p) {
     var a = A(), esc = a.esc, qty = S().qtyAt(p, site()), out = !p.own && qty !== null && qty <= 0, U = (window.SU_UNITS || {})[p.unit] || p.unit || 'pièce';
     return '<div class="tile card pl ag-tile' + (out ? ' out' : '') + '" role="button" tabindex="0" data-id="' + esc(p.id) + '" aria-label="Vendre ' + esc(p.name) + '">' + S().thumb(p, 38) +
-      '<div class="pl-m"><div class="pl-n">' + esc(p.name) + '</div><div class="pl-d"><span><b>' + a.fmt(priceOf(p)) + ' F</b> / ' + esc(U) + '</span>' + (!p.own && qty !== null ? '<span class="' + (out ? 'pl-out' : 'muted') + '">' + (out ? 'rupture' : 'stock ' + a.qty(qty)) + '</span>' : '') + '</div></div>' +
+      '<div class="pl-m"><div class="pl-n">' + esc(p.name) + '</div><div class="pl-d"><span><b>' + a.fmt(priceOf(p)) + ' F</b> / ' + esc(S().unitOf(p)) + '</span>' + (!p.own && qty !== null ? '<span class="' + (out ? 'pl-out' : 'muted') + '">' + (out ? 'rupture' : 'stock ' + a.qty(qty)) + '</span>' : '') + '</div></div>' +
       (out ? '<span class="pl-add-ph"></span>' : '<button type="button" class="btn sm ag-go" data-add="' + esc(p.id) + '">Vendre</button>') + '</div>';
   }
   function agroSell(p, idx) {
     var a = A(), esc = a.esc, it = idx >= 0 ? cart[idx] : null, U = (window.SU_UNITS || {})[p.unit] || p.unit || 'pièce', kg = p.unit === 'kg', mode = 'q';
     var price = it ? it.price : priceOf(p), max = p.own ? null : S().qtyAt(p, site());
     var QK = kg ? [1, 2, 5, 10, 25, 50] : [1, 2, 3, 5, 10, 20], QF = [500, 1000, 2000, 5000, 10000, 25000];
-    a.sheet('<h2>' + esc(p.name) + '</h2><div class="muted">' + a.fmt(price) + ' F / ' + esc(U) + '</div>' +
+    a.sheet('<h2>' + esc(p.name) + '</h2><div class="muted">' + a.fmt(price) + ' F / ' + esc(S().unitOf(p)) + '</div>' +
       '<div class="seg" id="agM"><button type="button" class="on" data-m="q">' + (kg ? 'Poids (kg)' : 'Quantité') + '</button><button type="button" data-m="f">Montant (F)</button></div>' +
       '<input class="input ag-big" id="agN" type="number" inputmode="decimal" step="any" min="0" data-nogarde value="' + (it ? it.qty : '') + '" placeholder="' + (kg ? 'ex. 2,5' : 'ex. 3') + '" aria-label="Poids ou montant">' +
       '<div class="chips" id="agC"></div><div class="ag-tot" id="agT"></div>' +
@@ -343,7 +343,7 @@
         var pr = function () { var x = $('#agP'); return x ? Math.max(0, +x.value || 0) : price; };
         var num = function () { return parseFloat(String($('#agN').value).replace(',', '.')) || 0; };
         var qty = function () { var n = num(), P = pr(); return Math.round((mode === 'q' ? n : (P > 0 ? n / P : 0)) * 1000) / 1000; };
-        var show = function () { var q = qty(), P = pr(); $('#agT').innerHTML = q > 0 ? '<b>' + a.qty(q) + ' ' + esc(U) + '</b> × ' + a.fmt(P) + ' F = <b class="ag-sum">' + a.fmt(Math.round(q * P)) + ' F</b>' : '<span class="muted">Écrivez ' + (mode === 'q' ? (kg ? 'le poids' : 'la quantité') : 'le montant que le client donne') + '</span>'; };
+        var show = function () { var q = qty(), P = pr(); $('#agT').innerHTML = q > 0 ? '<b>' + a.qty(q) + ' ' + esc(U) + '</b> × ' + a.fmt(P) + ' F = <b class="ag-sum">' + a.fmt(Math.round(q * P)) + ' F</b><span class="muted">' + S().kgTxt(p, q) + '</span>' : '<span class="muted">Écrivez ' + (mode === 'q' ? (kg ? 'le poids' : 'la quantité') : 'le montant que le client donne') + '</span>'; };
         var chips = function () { $('#agC').innerHTML = (mode === 'q' ? QK.map(function (n) { return '<button type="button" class="chip" data-v="' + n + '">' + n + (kg ? ' kg' : '') + '</button>'; }) : QF.map(function (n) { return '<button type="button" class="chip" data-v="' + n + '">' + a.fmt(n) + ' F</button>'; })).join(''); };
         $('#agM').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b || b.dataset.m === mode) return; var q = qty(); mode = b.dataset.m; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); $('#agN').value = q > 0 ? (mode === 'q' ? q : Math.round(q * pr())) : ''; $('#agN').placeholder = mode === 'q' ? (kg ? 'ex. 2,5' : 'ex. 3') : 'ex. 2000'; chips(); show(); try { $('#agN').focus(); } catch (x) {} };
         $('#agC').onclick = function (e) { var b = e.target.closest('[data-v]'); if (!b) return; $('#agN').value = b.dataset.v; show(); };

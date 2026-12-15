@@ -41,14 +41,19 @@
     if (q <= alertOf(p)) return 'low';
     return 'ok';
   }
-  function unitOf(p) { return UNITS[p.unit] || p.unit || 'pièce'; }
-  function unitN(p, n) { var u = unitOf(p); return Math.abs(n) > 1 && u !== 'kg' && !/s$/.test(u) ? u + 's' : u; }
+  /* Un sac a son poids (demande du propriétaire, 15/12/2026 : « si on met le sac, pouvoir mettre le nombre de kg par sac, comme ça il calcule le nombre de kg ») :
+     `sacKg` sur la fiche d'un produit vendu au sac. unitOf() → « sac de 50 kg » ; kgTxt(p, 12) → « (600 kg) ». */
+  function unitBase(p) { return UNITS[p.unit] || p.unit || 'pièce'; }
+  function sacKg(p) { return p && p.unit === 'sac' && +p.sacKg > 0 ? +p.sacKg : 0; }
+  function kgTxt(p, n) { var k = sacKg(p); return k ? ' (' + A().qty(Math.round(Math.abs(+n || 0) * k * 100) / 100) + ' kg)' : ''; }
+  function unitOf(p) { var k = sacKg(p); return unitBase(p) + (k ? ' de ' + A().qty(k) + ' kg' : ''); }
+  function unitN(p, n) { var u = unitBase(p); return Math.abs(n) > 1 && u !== 'kg' && !/s$/.test(u) ? u + 's' : u; }
   function stockBadge(p, site) {
-    var q = qtyAt(p, site), l = level(p, site), u = unitOf(p);
+    var q = qtyAt(p, site), l = level(p, site), u = unitBase(p);
     if (l === 'unknown') return '<span class="badge grey">Stock non compté</span>';
     if (l === 'out') return '<span class="badge out">Rupture</span>';
     if (l === 'low') return '<span class="badge warn">' + A().fmt(q) + ' · seuil ' + alertOf(p) + '</span>';
-    return '<span class="badge">' + A().fmt(q) + ' ' + A().esc(u === 'pièce' ? 'en stock' : u) + '</span>';
+    return '<span class="badge">' + A().fmt(q) + ' ' + A().esc(u === 'pièce' ? 'en stock' : u) + kgTxt(p, q) + '</span>';
   }
   function thumb(p, size) {
     /* Ordre : la photo de la fiche ; sinon la grande photo envoyée par FREY pour cette référence (14/12/2026, SU_FREY.photo, rien n'est écrit sur la fiche) ;
@@ -424,7 +429,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { pickRow: pickRow, applyMove: applyMove, unitN: unitN, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
+  window.SU_STOCK = { pickRow: pickRow, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
 
 
   // ---------- Ajouter / modifier un produit ----------
@@ -446,6 +451,9 @@
       '<label class="field" id="ePlaceL"' + (SU_IS_AGRO(p.cat) ? ' style="display:none"' : '') + '><span>Place dans la voiture</span><input class="input" id="ePlace" maxlength="80" placeholder="' + esc(placeOf(Object.assign({}, p, { place: '' })).t || 'ex. porte avant droite, sous le capot') + '" value="' + esc(p.place || '') + '"></label>' +
       '<div class="grid2f"><label class="field"><span>Catégorie</span><select class="input" id="eCat">' + cats.map(function (c) { return '<option value="' + c.id + '"' + (c.id === p.cat ? ' selected' : '') + '>' + esc(c.label) + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>Vendu par</span><select class="input" id="eUnit">' + Object.keys(UNITS).map(function (k) { return '<option value="' + k + '"' + (k === (p.unit || 'piece') ? ' selected' : '') + '>' + UNITS[k] + '</option>'; }).join('') + '</select></label></div>' +
+      /* Vendu au sac : le poids d'un sac, et le prix du kilo si on le connaît ; le prix du sac et les kilos se calculent tout seuls (15/12/2026). */
+      '<div id="eSacB"' + (p.unit === 'sac' ? '' : ' style="display:none"') + '><div class="grid2f"><label class="field"><span>Poids d\'un sac (kg)</span><input class="input" id="eSac" type="number" inputmode="decimal" min="0" step="any" placeholder="ex. 50" value="' + (+p.sacKg > 0 ? +p.sacKg : '') + '"></label>' +
+      '<label class="field"><span>Prix du kg (F)</span><input class="input" id="eKgP" type="number" inputmode="decimal" min="0" step="any" placeholder="le prix du sac se calcule" value="' + (+p.sacKg > 0 && p.price > 0 ? Math.round(p.price / p.sacKg * 100) / 100 : '') + '"></label></div><div class="small muted" id="eSacI"></div></div>' +
       /* Le rayon se donne dans le menu Rayons (bouton « Ajouter une pièce à ce rayon »). */
       /* Référence d'origine (demande du propriétaire, 07/12/2026) : scanner le code-barres de l'étiquette, ou la photographier (l'assistant lit le numéro).
          Laissée vide : le numéro écrit dans le nom, sinon une référence à nous (SA-00001, AG-00001), donnée à l'enregistrement. */
@@ -453,7 +461,7 @@
         ('BarcodeDetector' in window ? '<button class="icon-btn" type="button" id="eRScan" aria-label="Scanner la référence" title="Scanner le code-barres de l\'étiquette">' + SCAN + '</button>' : '') +
         '<button class="icon-btn" type="button" id="eRPh" aria-label="Photo de l\'étiquette" title="Photographier l\'étiquette : l\'assistant lit la référence">' + a.I.camera + '</button></div><div class="small muted" id="eRInfo"></div></label>' +
       '<label class="field"><span>Code-barres</span><div class="row"><input class="input" id="eBar" maxlength="40" inputmode="numeric" value="' + esc(p.barcode || '') + '">' + ('BarcodeDetector' in window ? '<button class="icon-btn" type="button" id="eScan" aria-label="Scanner">' + SCAN + '</button>' : '') + '</div></label></div>' +
-      '<div class="grid2f"><label class="field"><span>Prix de vente (F)</span><input class="input" id="ePrice" type="number" inputmode="numeric" min="0" value="' + (p.price || '') + '"></label>' +
+      '<div class="grid2f"><label class="field"><span id="ePriceT">' + (p.unit === 'sac' ? 'Prix de vente du sac (F)' : 'Prix de vente (F)') + '</span><input class="input" id="ePrice" type="number" inputmode="numeric" min="0" value="' + (p.price || '') + '"></label>' +
       '<label class="field"><span>Prix promo (F, facultatif)</span><input class="input" id="ePromo" type="number" inputmode="numeric" min="0" value="' + (p.promo || '') + '"></label></div>' +
       /* Prix en gros (demande du propriétaire, 07/12/2026) : le plus bas prix permis quand un client demande une réduction. Privé comme le prix d'achat. */
       (canCost() ? '<label class="field"><span>Prix en gros (F) · minimum permis · privé</span><input class="input" id="eGros" type="number" inputmode="numeric" min="0" value="' + (priv.gros || '') + '"></label>' : '') +
@@ -480,6 +488,18 @@
         $('ePh').onclick = function (e) { var b = e.target.closest('[data-rm]'); if (b) { photos.splice(+b.dataset.rm, 1); drawPh(); } };
         $('eFile').onchange = function () { [].slice.call(this.files, 0, Math.max(0, 4 - photos.length)).forEach(function (f) { shrink(f, function (d) { if (photos.length < 4) { photos.push(d); drawPh(); } }, 3840, 0.9); }); this.value = ''; }; /* photos en pleine qualité (jusqu'à 3840 px), gardées chez Cloudflare à l'enregistrement */
         $('eCat').onchange = function () { $('eAuto').hidden = this.value !== 'bmw'; $('ePlaceL').style.display = SU_IS_AGRO(this.value) ? 'none' : ''; };
+        /* Sac : poids du sac × prix du kg = prix du sac (et l'inverse), montré tout de suite. */
+        var sacNum = function () { return $('eUnit').value === 'sac' ? Math.round((parseFloat(String($('eSac').value).replace(',', '.')) || 0) * 1000) / 1000 : 0; };
+        var sacSync = function (from) {
+          var isSac = $('eUnit').value === 'sac', kg = sacNum(), kp = parseFloat(String($('eKgP').value).replace(',', '.')) || 0, pr = +$('ePrice').value || 0;
+          $('eSacB').style.display = isSac ? '' : 'none'; $('ePriceT').textContent = isSac ? 'Prix de vente du sac (F)' : 'Prix de vente (F)';
+          if (kg > 0) {
+            if ((from === 'kgp' || from === 'sac') && kp > 0) { pr = Math.round(kp * kg); $('ePrice').value = pr; }
+            else if (from !== 'kgp' && pr > 0) $('eKgP').value = Math.round(pr / kg * 100) / 100;
+          }
+          $('eSacI').textContent = !isSac ? '' : kg > 0 && pr > 0 ? 'Un sac de ' + a.qty(kg) + ' kg : ' + a.fmt(pr) + ' F le sac, soit ' + a.fmt(Math.round(pr / kg)) + ' F le kg.' : kg > 0 ? 'Écrivez le prix du kg : le prix du sac se calcule tout seul.' : 'Écrivez le poids d\'un sac : le logiciel calcule les kilos tout seul.';
+        };
+        $('eUnit').onchange = function () { sacSync('unit'); }; $('eSac').oninput = function () { sacSync('sac'); }; $('eKgP').oninput = function () { sacSync('kgp'); }; $('ePrice').addEventListener('input', function () { sacSync('price'); }); sacSync('init');
         if ($('eScan')) $('eScan').onclick = function () { scan(function (c) { $('eBar').value = c; }); };
         var rInfo = function (t) { $('eRInfo').textContent = t || ''; };
         if ($('eRScan')) $('eRScan').onclick = function () { scan(function (c) { var r = refClean(c); $('eRef').value = r; if (!$('eBar').value) $('eBar').value = c; rInfo('Référence scannée : vérifiez qu\'elle est bien celle écrite sur l\'étiquette.'); }); };
@@ -525,6 +545,7 @@
           if (gros > 0 && cst > 0 && gros <= cst && !saveP.okG) { var me0 = this; a.ask('Le prix en gros (' + a.fmt(gros) + ' F) n\'est pas plus haut que le prix d\'achat (' + a.fmt(cst) + ' F). Enregistrer quand même ?', 'Enregistrer quand même', true).then(function (ok) { if (ok) { saveP.okG = 1; saveP.call(me0); } }); return; } saveP.okG = 0;
           var d = { name: name, cat: $('eCat').value, family: p.family || '', unit: $('eUnit').value, ref: $('eRef').value.trim(), place: ($('ePlace') ? $('ePlace').value.trim() : p.place || ''), placeSrc: ($('ePlace') && $('ePlace').value.trim() !== String(p.place || '')) ? '' : (p.placeSrc || ''), barcode: $('eBar').value.trim(), price: price, promo: promo > 0 && promo < price ? promo : 0,
             alertAt: Math.max(0, +$('eAlert').value || 0), desc: $('eDesc').value.trim(), visible: $('eVis').checked, photo: photos[0] || '', photos: photos, updatedAt: Date.now(), updatedBy: a.S.tag };
+          if (d.unit === 'sac') d.sacKg = sacNum(); else if (p.sacKg) d.sacKg = 0;
           if (own) { d.own = true; if (!SU_IS_AGRO(d.cat)) d.cat = 'agro'; }
           if (d.cat === 'bmw') { d.cond = $('eCond').value; d.warranty = $('eWar').value.trim(); d.partBrand = $('ePB').value.trim().slice(0, 40); d.models = $('eModels').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 40); }
           /* Pas de référence : le numéro d'origine écrit dans le nom, sinon une référence à nous (SA- pièces, AG- agro). */

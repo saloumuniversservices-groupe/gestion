@@ -53,7 +53,7 @@
       W.forEach(function (x) { kept[x.pid] = r3((kept[x.pid] || 0) + x.left); });
       document.getElementById('prS').innerHTML = store === null ? '<div class="empty">' + (serr || 'Chargement…') + '</div>' : W.length ? W.map(function (x) {
         var p = ids[x.pid] || { unit: x.unit }, t = day(), ok = x.ready && x.ready <= t, n = Math.round((new Date(t) - new Date(x.day)) / 864e5);
-        return '<div class="item" style="flex-wrap:wrap"><div class="grow"><b>' + esc(x.name || '') + '</b> · ' + a.qty(x.left) + ' ' + esc(S.unitN(p, x.left)) + ' <span class="badge ' + (ok ? '' : 'grey') + '">' + (ok ? 'Prêt à vendre' : 'Pas encore prêt') + '</span>' +
+        return '<div class="item" style="flex-wrap:wrap"><div class="grow"><b>' + esc(x.name || '') + '</b> · ' + a.qty(x.left) + ' ' + esc(S.unitN(p, x.left)) + S.kgTxt(p, x.left) + ' <span class="badge ' + (ok ? '' : 'grey') + '">' + (ok ? 'Prêt à vendre' : 'Pas encore prêt') + '</span>' +
           '<div class="small muted">Récolté le ' + frD(x.day) + (n > 0 ? ' (' + n + ' jour' + (n > 1 ? 's' : '') + ')' : '') + (x.ready ? ' · prêt vers le ' + frD(x.ready) : '') + ' · ' + esc([x.site, x.place, x.champ, x.qual].filter(Boolean).join(' · ')) + (x.left < x.q ? ' · au départ ' + a.qty(x.q) : '') + (x.note ? ' · ' + esc(x.note) : '') + '</div></div>' +
           (can ? '<button class="btn sm" data-v="' + esc(x.id) + '">Mettre en vente</button><button class="btn sm ghost" data-x="' + esc(x.id) + '">Perte</button>' : '') + '</div>';
       }).join('') : '<div class="empty">Rien en stockage. ' + (can ? 'Touchez « Mettre en stockage » pour garder une récolte qui n\'est pas encore prête à vendre.' : '') + '</div>';
@@ -67,11 +67,11 @@
       document.getElementById('prK').innerHTML = kpi('Ventes', a.fmt(money) + ' F', 'fruits, légumes, céréales, poissons') +
         (fr === null ? '' : kpi('Frais de production', a.fmt(fr) + ' F', 'dépenses Saloum Agro') + kpi('Bénéfice', a.fmt(money - fr) + ' F', 'ventes − frais')) +
         (function () { /* Le poids récolté, en kilos ou en tonnes (les produits comptés autrement sont dits à part). */
-          var kg = 0, other = 0; Object.keys(got).forEach(function (id) { var u = (ids[id] || {}).unit; if (u === 'kg') kg += got[id]; else if (u === 'tonne') kg += got[id] * 1000; else other++; });
+          var kg = 0, other = 0; Object.keys(got).forEach(function (id) { var u = (ids[id] || {}).unit; if (u === 'kg') kg += got[id]; else if (u === 'tonne') kg += got[id] * 1000; else if (S.sacKg(ids[id])) kg += got[id] * S.sacKg(ids[id]); else other++; });
           return kpi('Récolté', kg >= 1000 ? a.fmt(Math.round(kg / 10) / 100) + ' t' : a.fmt(Math.round(kg)) + ' kg', PER[per].toLowerCase() + (other ? ' · + ' + other + ' produit' + (other > 1 ? 's' : '') + ' comptés autrement' : ''));
         })();
       document.getElementById('prL').innerHTML = L.length ? L.map(function (p) {
-        var q = S.qtyAt(p, 'Tous les lieux') || 0, u = function (n) { return a.fmt(Math.round(n * 100) / 100) + ' ' + S.unitN(p, n); };
+        var q = S.qtyAt(p, 'Tous les lieux') || 0, u = function (n) { return a.fmt(Math.round(n * 100) / 100) + ' ' + S.unitN(p, n) + S.kgTxt(p, n); };
         return '<div class="item" style="flex-wrap:wrap">' + S.thumb(p) + '<div class="grow"><b>' + esc(p.name) + '</b> <span class="small muted">' + a.fmt(p.price || 0) + ' F / ' + esc(S.unitOf(p)) + '</span>' +
           '<div class="small muted">En stock : <b>' + u(q) + '</b>' + (kept[p.id] ? ' · en stockage ' + u(kept[p.id]) : '') + (got[p.id] ? ' · récolté ' + u(got[p.id]) : '') + (sold[p.id] ? ' · vendu ' + u(sold[p.id]) : '') + (lost[p.id] ? ' · perdu ' + u(lost[p.id]) : '') + '</div></div>' +
           (can ? '<button class="btn sm" data-r="' + esc(p.id) + '">Récolte</button><button class="btn sm ghost" data-l="' + esc(p.id) + '">Perte</button><button class="btn sm ghost" data-e="' + esc(p.id) + '">Modifier</button>' : '') + '</div>';
@@ -81,9 +81,9 @@
       var lastD = '', tot = {}; H.forEach(function (m) { if (m.delta > 0) { var k = dayOf(m) + '|' + m.productId; tot[k] = (tot[k] || 0) + m.delta; } });
       document.getElementById('prH').innerHTML = H.length ? H.map(function (m) {
         var p = ids[m.productId], d = new Date(msOf(m.at)), plus = m.delta > 0, dk = dayOf(m), head = '';
-        if (dk !== lastD) { lastD = dk; var sums = Object.keys(tot).filter(function (k) { return k.indexOf(dk + '|') === 0; }).map(function (k) { var pp = ids[k.split('|')[1]]; return pp ? esc(pp.name) + ' ' + a.fmt(Math.round(tot[k] * 1000) / 1000) + ' ' + esc(S.unitN(pp, tot[k])) : ''; }).filter(Boolean).join(' · ');
+        if (dk !== lastD) { lastD = dk; var sums = Object.keys(tot).filter(function (k) { return k.indexOf(dk + '|') === 0; }).map(function (k) { var pp = ids[k.split('|')[1]]; return pp ? esc(pp.name) + ' ' + a.fmt(Math.round(tot[k] * 1000) / 1000) + ' ' + esc(S.unitN(pp, tot[k])) + S.kgTxt(pp, tot[k]) : ''; }).filter(Boolean).join(' · ');
           head = '<div class="card-h" style="background:var(--vert-clair, #eef8f1)"><b>' + esc(a.cap(new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(dk + 'T12:00:00Z')))) + '</b>' + (sums ? '<span class="small">Récolté : ' + sums + '</span>' : '') + '</div>'; }
-        return head + '<div class="item"><span class="badge ' + (plus ? '' : 'grey') + '">' + (plus ? 'Récolte' : 'Perte') + '</span><div class="grow"><b>' + esc(m.name || (p && p.name) || '') + '</b> · ' + (plus ? '+' : '') + a.fmt(m.delta) + ' ' + esc(p ? S.unitN(p, m.delta) : '') +
+        return head + '<div class="item"><span class="badge ' + (plus ? '' : 'grey') + '">' + (plus ? 'Récolte' : 'Perte') + '</span><div class="grow"><b>' + esc(m.name || (p && p.name) || '') + '</b> · ' + (plus ? '+' : '') + a.fmt(m.delta) + ' ' + esc(p ? S.unitN(p, m.delta) : '') + (p ? S.kgTxt(p, m.delta) : '') +
           '<div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(d)) + ' · ' + esc(m.site || '') + ' · ' + esc(String(m.reason || '').replace(/^[^·]*·?\s*/, '') || (plus ? 'récolte' : 'perte')) + ' · ' + esc(m.byName || '') + '</div></div></div>';
       }).join('') : '<div class="empty">Aucune récolte notée pour le moment.</div>';
       document.querySelectorAll('#prL [data-r]').forEach(function (b) { b.onclick = function () { harvest(ids[b.dataset.r]); }; });
@@ -149,7 +149,7 @@
         '<label class="field"><span>Produit</span><select class="input" id="hP">' + L.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p0 && p0.id === p.id ? ' selected' : '') + '>' + esc(p.name) + ' (' + esc(S.unitOf(p)) + ')</option>'; }).join('') + '</select></label>' +
         '<label class="field"><span>Jour de la récolte</span><input class="input" id="hD" type="date" value="' + day() + '" max="' + day() + '"></label>' +
         '<div class="grid2f"><label class="field"><span>Quantité récoltée</span><input class="input" id="hQ" type="number" inputmode="decimal" min="0" step="any"></label>' +
-        '<label class="field"><span>En</span><select class="input" id="hU"></select></label></div>' +
+        '<label class="field"><span>En</span><select class="input" id="hU"></select></label></div><div class="small muted" id="hQi"></div>' +
         '<div class="field"><span>Qualité (facultatif)</span><div class="chips" id="hK">' + QUAL.map(function (k) { return '<button type="button" class="chip" data-k="' + k + '">' + k + '</button>'; }).join('') + '</div></div>' +
         '<label class="field"><span>Champ ou parcelle (facultatif)</span><input class="input" id="hC" maxlength="60" list="hCL" placeholder="Ngayen Daour…"><datalist id="hCL">' + champs().map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist></label>' +
         (SITES.length > 1 ? '<label class="field"><span>Rangée où ?</span><select class="input" id="hS">' + SITES.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('') + '</select></label>' : '') +
@@ -159,7 +159,11 @@
         '<div id="hE" class="small" style="color:var(--rouge)" hidden></div><button class="btn full" id="hGo">Enregistrer la récolte</button>', function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); }, pOf = function () { return L.filter(function (p) { return p.id === $('hP').value; })[0]; };
           /* Les unités proposées : celle du produit, et tonnes ou kilos quand le produit se compte au poids. */
-          var lab = function () { var p = pOf(), c = CONV[p.unit] || {}, us = Object.keys(c).length ? Object.keys(c) : [p.unit || 'piece']; $('hU').innerHTML = us.map(function (u) { return '<option value="' + u + '"' + (u === p.unit ? ' selected' : '') + '>' + esc(ULAB[u] || (window.SU_UNITS || {})[u] || u) + '</option>'; }).join(''); }; lab(); $('hP').onchange = lab;
+          /* Produit compté au sac dont on connaît le poids (`sacKg`) : la récolte se note aussi en kilos ou en tonnes, le logiciel compte les sacs (15/12/2026). */
+          var cv = function (p) { var k = S.sacKg(p); return k ? { sac: 1, kg: 1 / k, tonne: 1000 / k } : (CONV[p.unit] || {}); };
+          var ul = function (p, u) { return u === 'sac' && S.sacKg(p) ? 'sacs de ' + a.qty(S.sacKg(p)) + ' kg' : (ULAB[u] || (window.SU_UNITS || {})[u] || u); };
+          var calc = function () { var p = pOf(), u = $('hU').value, q0 = parseFloat(String($('hQ').value).replace(',', '.')) || 0, q = Math.round(q0 * (cv(p)[u] || 1) * 1000) / 1000; $('hQi').textContent = !(q0 > 0) ? '' : u !== p.unit ? '= ' + a.qty(q) + ' ' + S.unitN(p, q) + (S.sacKg(p) ? ' de ' + a.qty(S.sacKg(p)) + ' kg' : '') : S.kgTxt(p, q) ? '=' + S.kgTxt(p, q).replace(/[()]/g, '') : ''; };
+          var lab = function () { var p = pOf(), c = cv(p), us = Object.keys(c).length ? Object.keys(c) : [p.unit || 'piece']; $('hU').innerHTML = us.map(function (u) { return '<option value="' + u + '"' + (u === p.unit ? ' selected' : '') + '>' + esc(ul(p, u)) + '</option>'; }).join(''); calc(); }; lab(); $('hP').onchange = lab; $('hU').onchange = calc; $('hQ').oninput = calc;
           var goT = function () { $('hGo').textContent = keep ? 'Mettre en stockage' : 'Enregistrer la récolte'; }; goT();
           $('hW').onclick = function (e) { var b = e.target.closest('[data-w]'); if (!b) return; keep = b.dataset.w === '1'; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); $('hX').hidden = !keep; goT(); };
           var qual = ''; $('hK').onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; qual = qual === b.dataset.k ? '' : b.dataset.k; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x.dataset.k === qual); }); };
@@ -167,7 +171,7 @@
             var p = pOf(), q0 = parseFloat(String($('hQ').value).replace(',', '.')), u = $('hU').value, c = $('hC').value.trim(), site = $('hS') ? $('hS').value : (SITES[0] || 'Principal'), b = this, dk = $('hD').value || day();
             if (!(q0 > 0)) { $('hE').textContent = 'Écrivez la quantité récoltée.'; $('hE').hidden = false; return; }
             if (dk > day()) { $('hE').textContent = 'Le jour de la récolte ne peut pas être demain.'; $('hE').hidden = false; return; }
-            var q = Math.round(q0 * ((CONV[p.unit] || {})[u] || 1) * 1000) / 1000, txt = a.fmt(q0) + ' ' + (ULAB[u] || (window.SU_UNITS || {})[u] || u) + (u !== p.unit ? ' = ' + a.fmt(q) + ' ' + S.unitOf(p) : '');
+            var q = Math.round(q0 * (cv(p)[u] || 1) * 1000) / 1000, txt = a.qty(q0) + ' ' + ul(p, u) + (u !== p.unit ? ' = ' + a.qty(q) + ' ' + S.unitN(p, q) : S.kgTxt(p, q));
             if (keep) {
               /* En stockage : le stock en vente ne bouge pas. La même récolte notée deux fois est signalée. */
               if (b.dataset.ok !== p.id + dk + q && (store || []).some(function (x) { return x.pid === p.id && x.day === dk && +x.q === q; })) { b.dataset.ok = p.id + dk + q; $('hE').textContent = 'La même récolte (même produit, même jour, même quantité) est déjà en stockage. Touchez encore pour l\'ajouter quand même.'; $('hE').hidden = false; return; }
