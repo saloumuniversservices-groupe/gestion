@@ -35,6 +35,18 @@
   avec des onglets en haut, on glisse d'un onglet à l'autre ; sans onglets, ou au premier et au dernier onglet, on glisse vers la page
   d'à côté dans la même rubrique du menu (`pages()`). WhatsApp, les fenêtres et les zones qui défilent de côté gardent leur propre geste.
 - Sur téléphone, un lien du menu doit ouvrir sa page (ne pas revenir au tableau de bord) : garde `ovHash` dans `popstate`.
+- **Sur téléphone, le Retour revient au menu, et le logiciel demande avant de quitter** (demande du propriétaire, 15/12/2026 : « en faisant Retour jusqu'au menu, il doit tenir au lieu de nous ramener
+  au tableau de bord, jusqu'à ce qu'on le ferme ; une fois fermé, il nous ramène au tableau de bord ; et le logiciel sur téléphone, avant de quitter, doit demander confirmation », v811), dans `js/app.js`, sous 900 px seulement :
+  1) **Retour jusqu'au menu** : le pas d'historique que le menu ajoute en s'ouvrant est marqué `suMenu` (`SU_OVER.open(fermer, 'suMenu')` dans `openMenu()`). Avant, le Retour sautait ce pas
+  (page ouverte par le menu → Retour → tableau de bord). Maintenant `popstate` le reconnaît (`menuBack`), la page d'en dessous se redessine (`route()`), puis `menuRevive()` rouvre le menu sur ce même pas
+  (`SU_OVER.keep()`, sans pas en plus), avec la rubrique d'où l'on vient encore dépliée (`menuG` → `menuPick`). Le menu reste ouvert jusqu'à ce qu'on le ferme (« Fermer », toucher à côté, ou Retour) ;
+  fermé, on voit la page d'où il avait été ouvert : le tableau de bord le plus souvent, sinon la page d'avant, à la même hauteur (rien n'est perdu de « l'écran reste là où on l'a laissé »).
+  Un pas de menu sur la même page que celle affichée est sauté comme avant (120 ms). `shell()` garde le menu ouvert si la page se redessine (`menuOv`).
+  2) **Question avant de quitter** : au premier geste de la personne (`quitArm()` : `click`, `touchend`, `keydown` ; Chrome saute les pas ajoutés sans geste), la toute première page du logiciel
+  (`navigation.currentEntry.index === 0`, API Navigation de Chrome Android) est doublée (`quitUp()`) : le pas du bas est marqué `suQuit`, la page continue sur sa copie. Le Retour qui allait quitter arrive sur ce pas
+  → `quitAsk()` montre « Quitter le logiciel ? » (`#suQuit`, `.su-quit` à la fin de `css/app.css`, posée sur `body`) : « Rester » remonte d'un pas ; un 2e Retour du téléphone quitte ; « Quitter » essaie `window.close()`,
+  sinon dit de toucher encore Retour (un site ne peut pas toujours fermer l'application lui-même). La flèche « Retour » de la barre du haut ne pose pas la question : quand il ne reste que le pas du bas, elle ramène au tableau de bord (`quitNext()`).
+  Sans l'API Navigation (iPhone), rien ne change. Ne pas ouvrir cette question avec `sheet()` (elle ajouterait un pas d'historique). Sur ordinateur, rien ne change.
 - **Résistant et fluide** (demande du propriétaire, à protéger pour toujours), dans `js/app.js` :
   `live()` charge une seule fois les grandes listes pour tout le logiciel (utiliser `a.live('collection')` au lieu de `a.db.collection('collection').onSnapshot`),
   `reportErr()` + `error`/`unhandledrejection` (une erreur ne casse rien), garde du double appui (900 ms), recherche qui attend 170 ms,

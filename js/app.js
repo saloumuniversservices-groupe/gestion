@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '810'; window.SU_V = APP_V;
+  var APP_V = '811'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -768,6 +768,8 @@
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); var q = document.getElementById('bigSearch') || document.getElementById('qs'); if (window.innerWidth < 900 && !document.getElementById('bigSearch')) openMenu(true); if (q) q.focus(); }
     });
     route();
+    /* Avant de quitter, sur téléphone, le logiciel demande : le pas du bas se prépare au premier geste (quitArm). Rouvert sur ce pas (Retour depuis une page d'avant un rechargement) : la question tout de suite. */
+    quitOn = true; if (history.state && history.state.suQuit) { quitT = Date.now(); quitAsk(); }
   }
   /* Bandeau « Hors ligne » : le téléphone dit parfois « hors ligne » alors que le réseau est revenu (application restée en arrière-plan, passage Wi-Fi / 4G).
      On vérifie donc pour de vrai (version.json, jamais gardé par sw.js) avant de l'afficher, puis toutes les 15 s tant qu'il est là, et au retour dans l'application. */
@@ -780,12 +782,23 @@
   }
   /* Le menu du téléphone : la touche Retour le ferme (au lieu de quitter la page). */
   var menuOv = null;
+  function menuShut() { menuOv = null; openMenu(false, true); }
   function openMenu(on, fromBack) {
     var s = document.getElementById('side'), v = document.getElementById('veil'); if (!s) return;
     var was = s.classList.contains('open');
     s.classList.toggle('open', on); v.hidden = !on;
-    if (on && !was && !menuOv && window.SU_OVER) menuOv = window.SU_OVER.open(function () { menuOv = null; openMenu(false, true); });
+    /* Le pas d'historique du menu est marqué (suMenu) : le Retour y revient (menuRevive). Menu refermé puis rouvert sur la même page : le même pas sert encore. */
+    if (on && !was && !menuOv && window.SU_OVER) menuOv = (history.state && history.state.suMenu && history.state.suOv && ovPhone()) ? window.SU_OVER.keep(menuShut) : window.SU_OVER.open(menuShut, 'suMenu');
     if (!on && menuOv) { var o = menuOv; menuOv = null; if (!fromBack && window.SU_OVER) window.SU_OVER.done(o); }
+  }
+  /* Retour jusqu'au menu (demande du propriétaire, 15/12/2026 : « en faisant Retour jusqu'au menu, il doit tenir au lieu de nous ramener au
+     tableau de bord, jusqu'à ce qu'on le ferme », v811) : sur téléphone, une page ouverte par le menu rend le menu au Retour. Il reste ouvert
+     jusqu'à ce qu'on le ferme (Fermer, à côté, ou Retour) ; fermé, on retrouve la page d'où il avait été ouvert (le tableau de bord, le plus souvent).
+     Le pas d'historique existe déjà : on y rattache le menu sans en ajouter un. Appelée par route() après le dessin de la page. */
+  function menuRevive() {
+    var s = document.getElementById('side'), v = document.getElementById('veil');
+    if (!s || !v || menuOv || !window.SU_OVER || !ovPhone() || !(history.state && history.state.suMenu)) return;
+    s.classList.add('open'); v.hidden = false; menuOv = window.SU_OVER.keep(menuShut);
   }
   /* Rangement de chaque page : sous le titre, d'abord les grandes cartes de chiffres, ensuite les petits boutons et filtres, puis la liste.
      On ne déplace les cartes que si, entre le titre et elles, il n'y a que des petits éléments (boutons, filtres, recherche). */
@@ -852,7 +865,8 @@
       '</div></header>' +
       '<main id="main"><div class="page-crumb">' + crumb + '</div>' + body + '</main></div></div>';
     document.getElementById('mOpen').onclick = function () { openMenu(true); };
-    var gb = document.getElementById('goBack'); if (gb) gb.onclick = function () { if (S.nav > 1) history.back(); else location.hash = '#/accueil'; };
+    var gb = document.getElementById('goBack'); if (gb) gb.onclick = function () { if (S.nav > 1 && !quitNext()) history.back(); else location.hash = '#/accueil'; };
+    if (menuOv) { var sd0 = document.getElementById('side'), vl0 = document.getElementById('veil'); if (sd0 && vl0) { sd0.classList.add('open'); vl0.hidden = false; } } /* une page qui se redessine ne referme pas le menu ouvert */
     document.getElementById('mClose').onclick = function () { openMenu(false); };
     document.getElementById('veil').onclick = function () { openMenu(false); };
     document.getElementById('qs').oninput = function (e) {
@@ -1246,22 +1260,64 @@
      et la touche Retour du téléphone les ferme et laisse la page là où elle était, au lieu de quitter la page.
      Chaque fenêtre ouverte ajoute un pas dans l'historique ; si on la ferme avec la croix, ce pas devient « vide »
      et le Retour suivant le saute tout seul. */
-  var OV = [], onDead = false, ovHash = '';
+  var OV = [], onDead = false, ovHash = '', menuBack = 0, menuG = '', quitT = 0, quitOn = false, quitKey = '';
   function ovPhone() { return !!(window.matchMedia && window.matchMedia('(max-width:899px)').matches); }
   window.SU_OVER = {
-    open: function (closeFn) {
+    open: function (closeFn, tag) {
       if (!ovPhone()) return null;
-      var o = { close: closeFn };
-      try { history.pushState(Object.assign({}, history.state, { suOv: Date.now() }), ''); OV.push(o); onDead = false; return o; } catch (e) { return null; }
+      var o = { close: closeFn }, st = Object.assign({}, history.state, { suOv: Date.now() });
+      delete st.suMenu; delete st.suQuit; if (tag) st[tag] = 1; /* tag « suMenu » : le pas du menu, où le Retour revient */
+      try { history.pushState(st, ''); OV.push(o); onDead = false; return o; } catch (e) { return null; }
     },
+    /* Le pas d'historique existe déjà (Retour jusqu'au menu) : la fenêtre s'y rattache sans en ajouter un. */
+    keep: function (closeFn) { var o = { close: closeFn }; OV.push(o); onDead = false; return o; },
     done: function (o) {
       if (!o) return; var i = OV.indexOf(o); if (i < 0) return; OV.splice(i, 1);
       onDead = !!(history.state && history.state.suOv); ovHash = location.hash;
     }
   };
+  /* Avant de quitter, sur téléphone, le logiciel demande (demande du propriétaire, 15/12/2026 : « le logiciel sur téléphone, avant de quitter,
+     il doit demander de confirmation », v811). Un pas « du bas » (suQuit) est gardé sous la première page : le Retour qui allait quitter y arrive,
+     et la question s'affiche. « Rester » remonte d'un pas ; un 2e Retour (ou « Quitter ») quitte. Le pas se prépare au premier geste de la personne
+     (quitArm) : Chrome saute les pas ajoutés sans geste. Il faut l'API Navigation (Chrome Android) pour savoir qu'on est tout en bas ; sans elle, rien ne change. */
+  function quitHide() { var q = document.getElementById('suQuit'); if (q && q.parentNode) q.parentNode.removeChild(q); }
+  function quitUp() {
+    var st = history.state || {}, up = {}, nv = window.navigation; Object.keys(st).forEach(function (k) { if (k !== 'suQuit') up[k] = st[k]; });
+    try { if (!st.suQuit) history.replaceState(Object.assign({}, st, { suQuit: 1 }), ''); if (nv && nv.currentEntry) quitKey = nv.currentEntry.key; history.pushState(up, ''); } catch (e) {}
+  }
+  function quitAsk() {
+    if (document.getElementById('suQuit') || !ovPhone()) return;
+    var q = document.createElement('div'); q.id = 'suQuit'; q.className = 'su-quit'; q.setAttribute('role', 'dialog'); q.setAttribute('aria-modal', 'true');
+    q.innerHTML = '<div class="su-quit-b"><b>Quitter le logiciel ?</b><div class="small muted" id="suQuitM">Touchez « Rester » pour continuer. La touche Retour du téléphone quitte aussi.</div>' +
+      '<div class="row"><button type="button" class="btn" id="suQuitNo">Rester</button><button type="button" class="btn ghost" id="suQuitYes">Quitter</button></div></div>';
+    document.body.appendChild(q);
+    var stay = function () { quitHide(); if (history.state && history.state.suQuit) quitUp(); };
+    q.onclick = function (e) { if (e.target === q) stay(); };
+    document.getElementById('suQuitNo').onclick = stay;
+    document.getElementById('suQuitYes').onclick = function () {
+      try { window.close(); } catch (e) {}
+      setTimeout(function () { try { history.back(); } catch (e) {} }, 200);
+      setTimeout(function () { var m = document.getElementById('suQuitM'); if (m) m.textContent = 'Touchez encore la touche Retour du téléphone pour quitter.'; }, 1100);
+    };
+  }
+  function quitArm(e) {
+    if (!quitOn || !ovPhone() || (e && e.target && e.target.closest && e.target.closest('#suQuit'))) return;
+    var nv = window.navigation, ua = navigator.userActivation;
+    if (!nv || !nv.currentEntry || nv.currentEntry.index !== 0 || (ua && !ua.isActive)) return;
+    quitUp();
+  }
+  ['click', 'touchend', 'keydown'].forEach(function (ev) { document.addEventListener(ev, quitArm, true); });
+  /* La flèche « Retour » de la barre du haut, quand il ne reste que le pas du bas : elle ramène au tableau de bord (la question est pour la touche du téléphone). */
+  function quitNext() { var nv = window.navigation; try { return !!(quitKey && nv && nv.currentEntry && nv.currentEntry.index === 1 && nv.entries()[0].key === quitKey && !(history.state && history.state.suOv)); } catch (e) { return false; } }
   window.addEventListener('popstate', function (e) {
     if (OV.length) { var o = OV.pop(); try { o.close(true); } catch (x) {} onDead = !!(history.state && history.state.suOv); return; }
-    if (e.state && e.state.suOv) { history.back(); return; }
+    if (e.state && e.state.suQuit) { onDead = false; quitT = Date.now(); quitAsk(); return; }
+    if (e.state && e.state.suOv) {
+      /* Retour jusqu'au menu : la page d'en dessous va se redessiner (hashchange → route), puis le menu se rouvre (menuRevive). La rubrique d'où l'on vient reste dépliée.
+         Sans changement de page dans les 120 ms (même page dessous), ce pas est sauté comme une fenêtre fermée. */
+      if (e.state.suMenu && ovPhone()) { var mg = document.querySelector('#menu .mg.open'), t = menuBack = Date.now(); menuG = mg ? mg.getAttribute('data-g') || '' : ''; setTimeout(function () { if (menuBack === t) { menuBack = 0; history.back(); } }, 120); return; }
+      history.back(); return;
+    }
     /* Un lien du menu change l'adresse : ce n'est pas un Retour, on ne revient pas en arrière (sinon la page ne s'ouvrait pas sur téléphone). */
     if (onDead && location.hash !== ovHash) { onDead = false; return; }
     if (onDead) { onDead = false; history.back(); }
@@ -1270,6 +1326,9 @@
     route.at = Date.now(); checkUpdate(true); /* changer de page = regarder s'il y a une nouvelle version (au plus toutes les 20 s) */
     if (window.SU_GARDE) window.SU_GARDE.leave(); /* la page qu'on quitte reste gardée 7 jours (js/garde.js) */
     savePos(); snapPage(); onDead = false; menuPick = null;
+    if (menuBack) { menuBack = 0; route.mb = 1; } /* Retour jusqu'au menu : il se rouvre une fois la page dessinée */
+    if (route.mb && menuG) menuPick = { p: (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0], g: menuG };
+    if (Date.now() - quitT > 700) quitHide(); /* on change de page : la question « Quitter ? » n'a plus lieu d'être */
     while (OV.length) { var ov = OV.pop(); try { ov.close(true); } catch (x) {} }
     var kh = keyHere(); curKey = kh.k;
     S.back = !!kh.back; /* un Retour : la page revient comme on l'a laissée ; sinon (menu, lien) elle repart de zéro, recherche comprise (js/garde.js) */
@@ -1292,6 +1351,7 @@
       if (box) { box.innerHTML = '<div class="card" style="max-width:520px;margin:40px auto;padding:18px;text-align:center"><b>Cette page ne s\'est pas ouverte.</b><div class="small muted" style="margin:8px 0 14px">' + String((e && e.message) || 'erreur').replace(/[<>&]/g, '') + '</div><button class="btn" id="suReload">Recharger</button> <a class="btn ghost" href="#/accueil">Tableau de bord</a></div>'; var rb = document.getElementById('suReload'); if (rb) rb.onclick = function () { location.reload(); }; }
     }
     if (window.SU_GARDE) window.SU_GARDE.arrive(); /* on retrouve ce qu'on faisait, avec un petit rappel */
+    if (route.mb) { route.mb = 0; menuRevive(); }
     clearInterval(restoreT); restoreT = 0; window.scrollTo(0, 0);
     holdKey = curKey; holdY = kh.back ? (POS[kh.k] || 0) : 0;
     if (kh.back) restorePos(POS[kh.k], kh.k);
