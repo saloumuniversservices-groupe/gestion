@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '812'; window.SU_V = APP_V;
+  var APP_V = '813'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -222,7 +222,7 @@
   /* Lecture seule (case « Lecture seule » du chef d'entreprise) : tout voir, ne rien changer.
      Seuls les échanges avec le gérant et le journal de connexion s'écrivent. La base refuse aussi le reste. */
   (function () {
-    var F = firebase.firestore, OK = { echanges: 1, journal: 1 };
+    var F = firebase.firestore, OK = { echanges: 1, journal: 1, agroView: 1 }; /* agroView : comptes agro rangés tout seuls par le tableau de bord (la base le permet) ; avant, « Lecture seule » s'affichait sans rien toucher (v813) */
     /* « Lecture + Agro » (demande du propriétaire, 06/12/2026, pour son compte mbow72816@gmail.com) : tout voir, et tout faire côté agro.
        Seules les écritures de l'agro passent (ventes, récoltes, pertes, stock, clients, commandes agro) ; la base refuse le reste. */
     var AGRO_W = { cultures: 1, stockMoves: 1, products: 1, sales: 1, clients: 1, counters: 1, orders: 1, expenses: 1, payments: 1 }; /* paiements : seulement ceux de l'agro (la base le vérifie) */ /* dépenses : seulement Saloum Agro (la base le vérifie) */

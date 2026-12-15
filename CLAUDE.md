@@ -49,6 +49,9 @@
   Sans l'API Navigation (iPhone), rien ne change. Ne pas ouvrir cette question avec `sheet()` (elle ajouterait un pas d'historique). Sur ordinateur, rien ne change.
 - **Le logo de la barre du haut tient à sa place sur téléphone** (demande du propriétaire, 15/12/2026 : « le logo entre les trois traits et le bouton de recherche doit être ajusté pour qu'il tienne à sa place », v812), fin de `css/app.css` :
   sous 600 px, `.m-brand` a une largeur fixe et le logo est dans un petit cadre blanc (avant, la case de recherche passait dessus). Pages avec la flèche « Retour », sous 440 px : le logo laisse la place à la flèche.
+- **En-tête du menu : nom de l'entreprise et slogan lisibles** (demande du propriétaire, 15/12/2026 : « le nom de l'entreprise et le slogan doivent être ajustés, le slogan doit avoir plus de lisibilité », v813), fin de `css/app.css` :
+  sur téléphone, logo et « Fermer » en haut, puis le nom sur une seule ligne, puis « L'avenir nous inspire » en entier, en blanc entre deux traits rouges (avant : nom sur 4 lignes, slogan rouge, petit et coupé). Sur ordinateur : slogan en blanc aussi ; « Fermer » (`#mClose`) caché, car le menu y reste toujours ouvert.
+  Même jour : les comptes en lecture voyaient « Lecture seule : demandez à Mandiaye… » sans rien toucher, car le tableau de bord range tout seul les comptes agro (`agroSnap()`, `agroView/ledger`) ; `agroView` est maintenant permis dans `OK` de `app.js` (la règle Firestore le permettait déjà).
 - **Résistant et fluide** (demande du propriétaire, à protéger pour toujours), dans `js/app.js` :
   `live()` charge une seule fois les grandes listes pour tout le logiciel (utiliser `a.live('collection')` au lieu de `a.db.collection('collection').onSnapshot`),
   `reportErr()` + `error`/`unhandledrejection` (une erreur ne casse rien), garde du double appui (900 ms), recherche qui attend 170 ms,

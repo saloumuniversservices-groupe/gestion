@@ -2577,3 +2577,16 @@ main:has(.o-tw,.tw,.db-scroll,.at-scroll){max-width:none}
 }
 @media (max-width:440px){.topbar:has(.go-back) .m-brand{display:none}}
 @media (max-width:350px){.m-brand{display:none}}
+/* ---------- En-tête du menu : nom de l'entreprise et slogan bien lisibles (demande du propriétaire, 15/12/2026, v813) ----------
+   Slogan en blanc (avant : petit et rouge sur vert), entre deux traits rouges. Sur téléphone : logo et « Fermer » en haut, puis le nom sur une seule ligne, puis le slogan en entier. */
+.side-head .slog{color:#fff;font-size:11.5px;letter-spacing:.8px}
+@media (min-width:900px){.layout:has(.db-top) .side-head .slog{font-size:12px;letter-spacing:1px}}
+@media (max-width:899px){
+  .side-head{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;padding:12px 12px 14px;align-items:center}
+  .side-head .btn-fermer{justify-self:end}
+  .side-head .acct{grid-column:1/-1;grid-row:2;gap:5px;align-items:center;text-align:center;overflow:visible}
+  .side-head .acct-s{white-space:nowrap;font-size:clamp(13px,4.4vw,16px);line-height:1.2}
+  .side-head .slog{font-size:12.5px;letter-spacing:1px;line-height:1.2}
+  .side-head .slog::before,.side-head .slog::after{content:"";width:18px;height:3px;border-radius:2px;background:#d6322c}
+}
+@media (min-width:900px){.side-head .mob.btn-fermer{display:none!important}} /* le menu reste toujours ouvert sur ordinateur */
