@@ -516,6 +516,9 @@ Un commit = une version.
   (`garantie` dans les lignes de `faire_vente` / `modifier_facture`). L'assistant corrige aussi la fiche d'un produit (nom, référence, garantie) : outil `modifier_produit` (kind `prodedit`).
   Ventes du jour sur téléphone : les touches passent sous la vente (`.sale-row`, `.sale-acts`).
 - **Boutique d'une vente corrigée par un propriétaire** (accord du propriétaire, 07/12/2026) : règle Firestore `sales` update `isOwner()` avec seulement `site` et `siteFix` ({ from, by, at, why }) ; le stock ne bouge pas (fait pour FAC2026-00002 : Cité Keur Gorgui → Ngayen Daour).
+- **Catégorie « Céréales »** (demande du propriétaire, 15/12/2026 : « catégorie céréales comme maïs », v818) : `cereales` dans `SU_CATS` et `SU_IS_AGRO` (`js/config.js`), donc comme les fruits et légumes : Saloum Agro, sans TVA.
+  Aussi : filtres de Produits et de Nouvelle vente, import (`matchCat()`), numéro WhatsApp (Paramètres), relais (`isAgroCat`…), site public (`SHOP_CATS`, `data-cats` des boutiques agro). Une nouvelle catégorie agro s'ajoute à tous ces endroits.
+  Fiche d'un produit : « Place dans la voiture » (`#ePlaceL`) est cachée pour les catégories agro.
 - Prix d'achat dans `productsPrivate` (jamais visibles du vendeur ni du magasinier).
   Les mouvements de stock (`stockMoves`) et le journal ne sont jamais modifiés ni effacés.
 - Le dépôt est public, et GitHub Pages publie tous ses fichiers : n'y mettez aucun mot de passe ni aucune clé secrète.

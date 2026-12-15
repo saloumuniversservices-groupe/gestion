@@ -58,6 +58,7 @@ window.SU_CATS = [
   { id: "bmw", label: "Pièces auto", shop: "auto" },
   { id: "agro", label: "Fruits", shop: "agro" },
   { id: "legumes", label: "Légumes", shop: "agro" },
+  { id: "cereales", label: "Céréales", shop: "agro" }, /* maïs, mil, riz… (demande du propriétaire, 15/12/2026) */
   { id: "tilapia", label: "Poissons", shop: "agro" },
   { id: "transport", label: "Transport et services", shop: "transport" }
 ];
@@ -65,7 +66,7 @@ window.SU_UNITS = { piece: "pièce", kg: "kg", tonne: "tonne", sac: "sac", carto
 window.SU_COND = { origine: "Neuf d'origine", adaptable: "Neuf adaptable", occasion: "Occasion contrôlée" };
 window.SU_DEFAULT_ALERT = 3; /* seuil d'alerte par défaut */
 
-window.SU_IS_AGRO = function (cat) { return cat === "agro" || cat === "legumes" || cat === "tilapia"; };
+window.SU_IS_AGRO = function (cat) { return cat === "agro" || cat === "legumes" || cat === "cereales" || cat === "tilapia"; };
 /* Activités : chaque opération appartient à une activité, pour tenir des comptes séparés. */
 /* Activités (demande du propriétaire, 06/12/2026) : Saloum Automobile, Saloum Univers Services Groupe (« suns »), Saloum Agro (« agro » : fruits, légumes,
    poissons, l'argent du compte Saloum Agro) et Commun. Le code « agro » ne change pas : ventes agro, frais de Notre production et comptabilité suivent. */

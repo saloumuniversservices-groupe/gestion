@@ -5,7 +5,7 @@ const src = fs.readdirSync(dir).filter(f => /\.js$/.test(f) && f !== path.basena
 const a = src.indexOf('const agroNum ='), b = src.indexOf('/* Les clients dont le nom ressemble');
 if (a < 0 || b < a) throw new Error('bloc introuvable');
 const aiNorm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-const isAgroCat = c => c === 'agro' || c === 'legumes' || c === 'tilapia';
+const isAgroCat = c => c === 'agro' || c === 'legumes' || c === 'cereales' || c === 'tilapia';
 const M = new Function('aiNorm', src.slice(a, b) + '\nreturn { agroNum, agroJoin, agroLine, agroKey, prodNear, agroClient, agroLoose };')(aiNorm);
 /* la même suite que agroCmd pour une vente (copie du relais, lignes « moyen », « client », « parts ») */
 function parseSale(txt, mode, ALLP) {

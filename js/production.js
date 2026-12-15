@@ -29,7 +29,7 @@
 
   window.SU_VIEWS.production = function () {
     var a = A(), esc = a.esc, S = window.SU_STOCK, can = a.S.owner || a.can(['agro', 'comptable']);
-    a.shell('production', '<div class="stack"><div class="head"><div><h1>Notre production</h1><div class="muted">Fruits, légumes et poissons que nous produisons nous-mêmes. Vendus par Saloum Univers Services Groupe, sans TVA. L\'argent va toujours dans le compte Saloum Agro. Champs en récolte continue : chaque vente note toute seule la récolte du jour (ce qui manquait en stock) ; « Nouvelle récolte » sert pour une récolte pesée.</div></div>' +
+    a.shell('production', '<div class="stack"><div class="head"><div><h1>Notre production</h1><div class="muted">Fruits, légumes, céréales et poissons que nous produisons nous-mêmes. Vendus par Saloum Univers Services Groupe, sans TVA. L\'argent va toujours dans le compte Saloum Agro. Champs en récolte continue : chaque vente note toute seule la récolte du jour (ce qui manquait en stock) ; « Nouvelle récolte » sert pour une récolte pesée.</div></div>' +
       (can ? '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="prR">Nouvelle récolte</button><button class="btn ghost" id="prW">Mettre en stockage</button><button class="btn ghost" id="prN">Nouveau produit de notre production</button></div>' : '') + '</div>' +
       '<div class="chips" id="prP">' + Object.keys(PER).map(function (k) { return '<button type="button" class="chip' + (k === per ? ' on' : '') + '" data-p="' + k + '">' + PER[k] + '</button>'; }).join('') + '</div>' +
       '<div class="grid4" id="prK"></div>' +
@@ -64,7 +64,7 @@
       sales.forEach(function (x) { if (x.status === 'annulee' || String(x.day || '') < s0) return; money += +x.total || 0; (x.items || []).forEach(function (it) { if (ids[it.pid]) sold[it.pid] = (sold[it.pid] || 0) + (+it.qty || 0); }); });
       var fr = exps ? exps.filter(function (e) { return e.status !== 'annulee' && String(e.date || '') >= s0; }).reduce(function (t, e) { return t + (+e.amount || 0); }, 0) : null;
       var kpi = function (t, v, s) { return '<div class="card kpi"><div class="t">' + t + '</div><div class="v">' + v + '</div>' + (s ? '<div class="small muted">' + s + '</div>' : '') + '</div>'; };
-      document.getElementById('prK').innerHTML = kpi('Ventes', a.fmt(money) + ' F', 'fruits, légumes, poissons') +
+      document.getElementById('prK').innerHTML = kpi('Ventes', a.fmt(money) + ' F', 'fruits, légumes, céréales, poissons') +
         (fr === null ? '' : kpi('Frais de production', a.fmt(fr) + ' F', 'dépenses Saloum Agro') + kpi('Bénéfice', a.fmt(money - fr) + ' F', 'ventes − frais')) +
         (function () { /* Le poids récolté, en kilos ou en tonnes (les produits comptés autrement sont dits à part). */
           var kg = 0, other = 0; Object.keys(got).forEach(function (id) { var u = (ids[id] || {}).unit; if (u === 'kg') kg += got[id]; else if (u === 'tonne') kg += got[id] * 1000; else other++; });

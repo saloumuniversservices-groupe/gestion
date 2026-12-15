@@ -2738,7 +2738,7 @@ async function aiCostUpdate(env, list) {
 }
 async function aiPurchase(env, o, note) {
   const items = o.lines.map(l => ({ pid: l.pid, name: l.name, cat: l.cat || '', qty: l.qty, cost: l.cost })), total = items.reduce((t, l) => t + Math.round(l.qty * l.cost), 0);
-  const acts = {}; items.forEach(i => { const k = i.cat === 'bmw' ? 'auto' : (['agro', 'legumes', 'tilapia'].indexOf(i.cat) >= 0 ? 'agro' : 'commun'); acts[k] = (acts[k] || 0) + Math.round(i.qty * i.cost); });
+  const acts = {}; items.forEach(i => { const k = i.cat === 'bmw' ? 'auto' : (['agro', 'legumes', 'cereales', 'tilapia'].indexOf(i.cat) >= 0 ? 'agro' : 'commun'); acts[k] = (acts[k] || 0) + Math.round(i.qty * i.cost); });
   const act = Object.keys(acts).sort((x, y) => acts[y] - acts[x])[0] || 'commun';
   const r = await aiCreateNo(env, 'achats-' + new Date().getFullYear(), 'A', 'purchases', no => ({ no, supplierId: o.supId, supplierName: o.supName, items, act, total, site: 'Cité Keur Gorgui', invoiceRef: '', status: 'commandee', createdAt: Date.now(), by: 'assistant', byName: 'Assistant (validé par Mandiaye)', fromAssistant: true, note: note || '' }));
   return { no: r.no, total };
@@ -3104,7 +3104,7 @@ async function infoTick(env, see) {
   if (!env.GCP_SA || !env.ANTHROPIC_KEY) return { error: 'clé manquante' };
   const tok = await saToken(env), now = Date.now(), dg = s => String(s || '').replace(/\D/g, ''), root = FS.replace('https://firestore.googleapis.com/v1/', '');
   const l = await fsQuery(tok, 'products', ['name', 'ref', 'barcode', 'cat', 'unit', 'own', 'mergedInto', 'hasVariants', 'src', 'place', 'placeSrc', 'models', 'desc', 'aka', 'photo', 'thumb', 'createdAt', 'infoAt']);
-  const agro = c => /^(agro|legumes|tilapia|fruits|poissons?)$/.test(String(c || ''));
+  const agro = c => /^(agro|legumes|cereales|tilapia|fruits|poissons?)$/.test(String(c || ''));
   const todo = l.filter(p => !p.infoAt && +p.createdAt > now - 30 * 864e5 && p.src !== 'frey' && !p.mergedInto && !p.own && !p.hasVariants && !agro(p.cat) && p.unit !== 'service' && String(p.name || '').trim().length >= 3)
     .sort((a, b) => +b.createdAt - +a.createdAt).slice(0, 16);
   if (!todo.length) return { nouveaux: 0 };
@@ -3154,7 +3154,7 @@ async function placeTick(env, see) {
   if (!env.GCP_SA || !env.ANTHROPIC_KEY) return { error: 'clé manquante' };
   const tok = await saToken(env), now = Date.now();
   const l = await fsQuery(tok, 'products', ['name', 'ref', 'cat', 'unit', 'place', 'placeSrc', 'placeV', 'placeTry', 'hasVariants', 'mergedInto', 'own']);
-  const agro = c => /^(agro|legumes|tilapia|fruits|poissons?)$/.test(String(c || ''));
+  const agro = c => /^(agro|legumes|cereales|tilapia|fruits|poissons?)$/.test(String(c || ''));
   const todo = l.filter(p => !p.hasVariants && !p.mergedInto && !p.own && !agro(p.cat) && p.unit !== 'service' && String(p.name || '').trim().length >= 3 &&
       (!String(p.place || '').trim() || (p.placeSrc === 'auto' && !(+p.placeV >= 3))) && !(+p.placeTry > now - 7 * 864e5 && +p.placeTry > PLACE_V3 && !(+p.placeTry > NOCRED[0] && +p.placeTry < NOCRED[1])))
     .sort((a, b) => (String(a.place || '') ? 1 : 0) - (String(b.place || '') ? 1 : 0)).slice(0, 24);
@@ -3760,7 +3760,7 @@ const CLI_CAT = { particulier: 'Particulier', entreprise: 'Entreprise', garagist
 const cliGuess = nm => { const t = ' ' + String(nm || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]+/g, ' ') + ' '; return /\s(GARAGE|GARAGISTE|MECANICIEN|MECANO|TOLIER|TOLERIE|CARROSSERIE|CARROSSIER|DEPANNAGE)\s/.test(t) ? 'garagiste' : /\s(SARL|SUARL|SAS|SASU|SA|GIE|SCI|SOCIETE|STE|ETS|ETABLISSEMENTS?|ENTREPRISES?|GROUPE|GROUP|AGENCE|CABINET|BANQUE|BANK|HOTEL|ONG|ASSOCIATION|AMBASSADE|MINISTERE|COMPANY|CIE|SERVICES?|TRANSPORTS?|LOGISTIQUE|INDUSTRIES?|CONSTRUCTION|BTP|IMMOBILIER|HOLDING|INTERNATIONAL|CORPORATION|LTD|UNIVERSITE|ECOLE|INSTITUT|CLINIQUE|HOPITAL|PHARMACIE|FONDATION|LEADER)\s/.test(t) ? 'entreprise' : 'particulier'; };
 const SALE_SITES = ['Cité Keur Gorgui', 'SA BISNESS', 'SA-MBOW-BABACAR'];
 const PAY_N = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', credit: 'À crédit' };
-const isAgroCat = c => c === 'agro' || c === 'legumes' || c === 'tilapia';
+const isAgroCat = c => c === 'agro' || c === 'legumes' || c === 'cereales' || c === 'tilapia';
 const actOfItems = items => { const m = {}; items.forEach(i => { const k = i.cat ? (i.cat === 'bmw' ? 'auto' : isAgroCat(i.cat) ? 'agro' : 'commun') : (i.kind === 'mo' || i.kind === 'diag' ? 'auto' : ''); if (k) m[k] = (m[k] || 0) + Math.round((i.qty || 0) * (i.price || 0)); }); const ks = Object.keys(m); return ks.length ? ks.sort((x, y) => m[y] - m[x])[0] : 'commun'; };
 const r3 = x => Math.round(x * 1000) / 1000;
 async function fsTx(tok) { const r = await fetch(FS + ':beginTransaction', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: '{}' }); return (await r.json()).transaction; }
@@ -4716,7 +4716,7 @@ const AGRO_PONT = 'ai/agro-pont.json', AGRO_BY = EAU_BY, AGRO_MAIL = EAU_OWNER;
 /* Cheikh et El Hadji (demande du propriétaire, 13/12/2026 : « seulement pour El Hadji et moi ») : les deux reçoivent les clients agro et les ventes des autres,
    et notent ventes, dépenses et récoltes par messages courts, sans l'assistant (marche aussi quand il est en panne). */
 const AGRO_TEAM = { [AGRO_BY]: { mail: AGRO_MAIL, nom: 'Cheikh' }, '221775929199': { mail: 'elhadjihabibou775929199@gmail.com', nom: 'El Hadji' } };
-const AGRO_WORDS = /papay|mangue|cl[eé]mentin|mandarine|citron|oignon|tomate|piment|\bchoux?\b|gombo|aubergine|jaxatu|poivron|carotte|pomme de terre|past[eè]que|arachide|manioc|ni[eé]b[eé]|tilapia|poisson|\bfruits?\b|l[eé]gumes?|saloum agro|\bagro\b|r[eé]colte|verger/i;
+const AGRO_WORDS = /papay|mangue|cl[eé]mentin|mandarine|citron|oignon|tomate|piment|\bchoux?\b|gombo|aubergine|jaxatu|poivron|carotte|pomme de terre|past[eè]que|arachide|manioc|maïs|c[eé]r[eé]ales?|ni[eé]b[eé]|tilapia|poisson|\bfruits?\b|l[eé]gumes?|saloum agro|\bagro\b|r[eé]colte|verger/i;
 const AUTO_WORDS = /\bbmw\b|\bmini\b|pi[eè]ces?\b|voiture|v[eé]hicule|moteur|frein|garage|atelier|vidange|pneu|batterie|plaque|carte grise|r[eé]paration|diagnostic|ch[aâ]ssis|bo[iî]te de vitesse|phare|r[eé]troviseur|amortisseur|huile/i;
 async function agroPontGet(env) { const o = await env.MEDIA.get(AGRO_PONT); let s = {}; if (o) { try { s = await o.json(); } catch (e) {} } s.map = s.map || {}; s.pend = s.pend || []; s.cl = s.cl || {}; s.seen = s.seen || []; s.seenS = s.seenS || []; s.wins = s.wins || {}; s.tplAts = s.tplAts || {};
   if (s.win && !s.wins[AGRO_BY]) s.wins[AGRO_BY] = s.win; if (s.tplAt && !s.tplAts[AGRO_BY]) s.tplAts[AGRO_BY] = s.tplAt; return s; }

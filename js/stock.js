@@ -10,7 +10,7 @@
   var SITES = (window.SU_SITES || []).filter(function (s) { return s !== 'Tous les lieux'; });
   var ALL = 'Tous les lieux';
   var st = { filter: 'tous', q: '', site: ALL, shown: 60 };
-  var FC = { fruits: 'agro', legumes: 'legumes', poissons: 'tilapia' };
+  var FC = { fruits: 'agro', legumes: 'legumes', cereales: 'cereales', poissons: 'tilapia' };
   /* Comment l'ancien logiciel comptait ses alertes (au 03/12/2026), pour que personne ne soit surpris par la différence. */
   var OLD_AL = { n: 3959, out: 3612, wh: 3, site: 781, siteOut: 434 };
   function oldAlertNote() {
@@ -99,7 +99,7 @@
     if (window.SU_STOCK_F) { st.filter = window.SU_STOCK_F; st.shown = 60; window.SU_STOCK_F = null; }
     var a = A(), esc = a.esc;
     var FX = fixKit(function () { st.shown = 60; draw(); });
-    var chips = [['tous', 'Tous'], ['auto', 'Auto'], ['fruits', 'Fruits'], ['legumes', 'Légumes'], ['poissons', 'Poissons'], ['commander', 'À commander'], ['rupture', 'Rupture'], ['horsligne', 'Hors ligne']]; if (a.agroOnly && a.agroOnly()) chips = chips.filter(function (c) { return c[0] !== 'auto'; });
+    var chips = [['tous', 'Tous'], ['auto', 'Auto'], ['fruits', 'Fruits'], ['legumes', 'Légumes'], ['cereales', 'Céréales'], ['poissons', 'Poissons'], ['commander', 'À commander'], ['rupture', 'Rupture'], ['horsligne', 'Hors ligne']]; if (a.agroOnly && a.agroOnly()) chips = chips.filter(function (c) { return c[0] !== 'auto'; });
     a.shell('stock',
       '<div class="stack"><div class="head"><div><h1>Produits</h1><div class="muted" id="pCount">Chargement…</div></div><div class="row">' +
       (canImport() ? '<button class="btn ghost" id="impBtn">Importer</button>' : '') +
@@ -117,7 +117,7 @@
       var el = document.getElementById('pList'); if (!el) return;
       if (list === null) { el.innerHTML = '<div class="empty">Lecture refusée.</div>'; return; }
       var QR = window.SU_FIND && window.SU_FIND.qDate ? window.SU_FIND.qDate(st.q) : null, q = QR ? '' : norm(st.q), qc = q.replace(/ /g, ''), pf = st.pf;
-      var counts = { tous: 0, auto: 0, fruits: 0, legumes: 0, poissons: 0, commander: 0, rupture: 0, horsligne: 0 };
+      var counts = { tous: 0, auto: 0, fruits: 0, legumes: 0, cereales: 0, poissons: 0, commander: 0, rupture: 0, horsligne: 0 };
       var match = list.filter(function (p) {
         if (a.agroOnly && a.agroOnly() && !SU_IS_AGRO(p.cat)) return false; /* responsable agro : seulement les produits agro */
         if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('stock', [p.createdAt, p.updatedAt], QR))) return false;
@@ -442,7 +442,8 @@
       (own || a.S.ro ? '' : '<div class="lab-auto"><button type="button" class="btn" id="eLab">' + a.I.camera + ' Photo de l\'étiquette</button><div class="small"><b>Tout se remplit :</b> nom, référence, marque, place dans la voiture et photo. Il reste les prix.</div><div class="small" id="eLabI" hidden></div></div>') +
       '<label class="field"><span>Nom du produit</span><input class="input" id="eName" maxlength="120" value="' + esc(p.name || '') + '"></label>' +
       /* Place dans la voiture : vide = trouvée toute seule (groupe BMW de la référence, ou le nom). */
-      '<label class="field"><span>Place dans la voiture</span><input class="input" id="ePlace" maxlength="80" placeholder="' + esc(placeOf(Object.assign({}, p, { place: '' })).t || 'ex. porte avant droite, sous le capot') + '" value="' + esc(p.place || '') + '"></label>' +
+      /* Seulement pour les pièces auto : jamais sur un fruit, un légume, une céréale ou un poisson (15/12/2026). */
+      '<label class="field" id="ePlaceL"' + (SU_IS_AGRO(p.cat) ? ' style="display:none"' : '') + '><span>Place dans la voiture</span><input class="input" id="ePlace" maxlength="80" placeholder="' + esc(placeOf(Object.assign({}, p, { place: '' })).t || 'ex. porte avant droite, sous le capot') + '" value="' + esc(p.place || '') + '"></label>' +
       '<div class="grid2f"><label class="field"><span>Catégorie</span><select class="input" id="eCat">' + cats.map(function (c) { return '<option value="' + c.id + '"' + (c.id === p.cat ? ' selected' : '') + '>' + esc(c.label) + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>Vendu par</span><select class="input" id="eUnit">' + Object.keys(UNITS).map(function (k) { return '<option value="' + k + '"' + (k === (p.unit || 'piece') ? ' selected' : '') + '>' + UNITS[k] + '</option>'; }).join('') + '</select></label></div>' +
       /* Le rayon se donne dans le menu Rayons (bouton « Ajouter une pièce à ce rayon »). */
@@ -478,7 +479,7 @@
         drawPh();
         $('ePh').onclick = function (e) { var b = e.target.closest('[data-rm]'); if (b) { photos.splice(+b.dataset.rm, 1); drawPh(); } };
         $('eFile').onchange = function () { [].slice.call(this.files, 0, Math.max(0, 4 - photos.length)).forEach(function (f) { shrink(f, function (d) { if (photos.length < 4) { photos.push(d); drawPh(); } }, 3840, 0.9); }); this.value = ''; }; /* photos en pleine qualité (jusqu'à 3840 px), gardées chez Cloudflare à l'enregistrement */
-        $('eCat').onchange = function () { $('eAuto').hidden = this.value !== 'bmw'; };
+        $('eCat').onchange = function () { $('eAuto').hidden = this.value !== 'bmw'; $('ePlaceL').style.display = SU_IS_AGRO(this.value) ? 'none' : ''; };
         if ($('eScan')) $('eScan').onclick = function () { scan(function (c) { $('eBar').value = c; }); };
         var rInfo = function (t) { $('eRInfo').textContent = t || ''; };
         if ($('eRScan')) $('eRScan').onclick = function () { scan(function (c) { var r = refClean(c); $('eRef').value = r; if (!$('eBar').value) $('eBar').value = c; rInfo('Référence scannée : vérifiez qu\'elle est bien celle écrite sur l\'étiquette.'); }); };
@@ -491,7 +492,7 @@
             var ref = refClean(r.reference || ''), nm = String(r.designation || '').trim().slice(0, 120);
             if (ref) $('eRef').value = ref;
             if (nm && !$('eName').value.trim()) $('eName').value = nm;
-            if (/^\d{11}$/.test(ref) || /BMW|MINI/i.test(r.marque || '')) { var cs = $('eCat'); if (cs && [].some.call(cs.options, function (o) { return o.value === 'bmw'; })) { cs.value = 'bmw'; $('eAuto').hidden = false; } }
+            if (/^\d{11}$/.test(ref) || /BMW|MINI/i.test(r.marque || '')) { var cs = $('eCat'); if (cs && [].some.call(cs.options, function (o) { return o.value === 'bmw'; })) { cs.value = 'bmw'; $('eAuto').hidden = false; $('ePlaceL').style.display = ''; } }
             if (r.marque && $('ePB') && !$('ePB').value.trim()) $('ePB').value = String(r.marque).slice(0, 40);
             var other = ref && (cache.products || []).filter(function (x) { return x.id !== p.id && x.ref === ref; })[0];
             if (other) say('⚠ « ' + other.name + ' » a déjà cette référence : ouvrez plutôt cette fiche.', true);
@@ -1308,6 +1309,7 @@
   function matchCat(v) {
     var n = norm(v); if (!n) return '';
     if (/tilapia|poisson|thiof|capitaine|sardin|yaboy|crevette|dorade|carpe|mulet/.test(n)) return 'tilapia';
+    if (/cereale|\bmais\b|\bmil\b|sorgho|\briz\b|fonio|\bble\b/.test(n)) return 'cereales';
     if (/legume|oignon|tomate|carotte|chou|pomme de terre|patate|manioc|piment|aubergine|gombo|navet|salade|poivron|courge|haricot/.test(n)) return 'legumes';
     if (/fruit|agro|mangue|orange|banane|pasteque|papaye|citron|ananas|mandarine|goyave|pomme|raisin|melon|bissap|madd|corossol/.test(n)) return 'agro';
     if (/transport|service|livraison/.test(n)) return 'transport';

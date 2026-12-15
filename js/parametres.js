@@ -7,12 +7,12 @@
   function A() { return window.SU; }
   var tab = 'paiements';
   var DEF_SHOP = {
-    wa: { bmw: '221779483690', agro: '221775929199', agro2: '221777281699', legumes: '221775929199', tilapia: '221775929199', transport: '221779483690', repair: '221775374030', repair2: '221779483690' },
+    wa: { bmw: '221779483690', agro: '221775929199', agro2: '221777281699', legumes: '221775929199', cereales: '221775929199', tilapia: '221775929199', transport: '221779483690', repair: '221775374030', repair2: '221779483690' },
     zones: [{ name: 'Retrait sur place', fee: 0 }, { name: 'Dakar', fee: 1000 }, { name: 'Banlieue (Pikine, Guédiawaye, Rufisque…)', fee: 1500 }, { name: 'Régions (prix confirmé par téléphone)', fee: 0 }],
     slots: ['Matin (9h – 13h)', 'Après-midi (15h – 19h)'], cutoff: 12, daysAhead: 4, closedDays: [0], minOrder: 0, notice: '',
     pay: { cod: { on: false }, wave: { on: true, mode: 'simple', link: '', number: '77 948 36 90' }, om: { on: true, mode: 'simple', code: '', number: '', link: '' }, card: { on: false, provider: 'PayTech' }, notifyWa: '77 948 36 90' }
   };
-  var WA = [['bmw', 'Pièces auto'], ['repair', 'Atelier (réparation)'], ['repair2', 'Atelier (2e numéro)'], ['agro', 'Fruits'], ['agro2', 'Agro (2e numéro)'], ['legumes', 'Légumes'], ['tilapia', 'Poissons'], ['transport', 'Transport']];
+  var WA = [['bmw', 'Pièces auto'], ['repair', 'Atelier (réparation)'], ['repair2', 'Atelier (2e numéro)'], ['agro', 'Fruits'], ['agro2', 'Agro (2e numéro)'], ['legumes', 'Légumes'], ['cereales', 'Céréales'], ['tilapia', 'Poissons'], ['transport', 'Transport']];
   var DAYS = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function merge(def, v) { var o = clone(def); Object.keys(v || {}).forEach(function (k) { o[k] = (v[k] && typeof v[k] === 'object' && !Array.isArray(v[k]) && def[k] && typeof def[k] === 'object' && !Array.isArray(def[k])) ? merge(def[k], v[k]) : v[k]; }); return o; }
