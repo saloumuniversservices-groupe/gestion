@@ -168,7 +168,8 @@
       else if (e.tagName === 'SELECT') { for (j = 0; j < e.options.length; j++) if (e.options[j].defaultSelected) { d = j; break; } if (e.options[d] && e.options[d].value === o.v) d = 0; e.selectedIndex = d; }
       else e.value = '';
       e.removeAttribute('data-gu');
-      e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true }));
+      /* suLate : tout de suite, sans l'attente de 170 ms des recherches (app.js), car la page est redessinée juste après. */
+      clearTimeout(e.__suT); var ev = new Event('input', { bubbles: true }); ev.suLate = true; e.dispatchEvent(ev); e.dispatchEvent(new Event('change', { bubbles: true }));
     });
   }
   function banner(x, p) {
