@@ -179,7 +179,7 @@
 
   /* Facture : o = { no, title?, client:{name, phone}, info:[lignes], vehicle:{plate, model, km}?, sections:[{title, rows:[[désignation, qté×prix, montant, sous-ligne]]}], fee?, total, paid, mode, left } */
   function invoice(o) {
-    return base({ company: o.company, title: o.title || (o.quote ? 'DEVIS' : 'FACTURE'), no: o.no, dateLabel: o.date ? LONG(o.date) : null, when: o.date instanceof Date && !isNaN(o.date) ? o.date : new Date(), badge: o.badge ? o.badge : o.quote ? ['VALABLE ' + (o.validDays || 15) + ' JOURS', [110, 112, 118]] : o.left > 0 ? [o.paid > 0 ? 'ACOMPTE REÇU' : 'À PAYER', RED] : ['PAYÉE', GREEN] }).then(function (g) {
+    return base({ company: o.company, title: o.title || (o.pro ? 'FACTURE PROFORMA' : o.quote ? 'DEVIS' : 'FACTURE'), no: o.no, dateLabel: o.date ? LONG(o.date) : null, when: o.date instanceof Date && !isNaN(o.date) ? o.date : new Date(), badge: o.badge ? o.badge : o.quote ? ['VALABLE ' + (o.validDays || 15) + ' JOURS', [110, 112, 118]] : o.left > 0 ? [o.paid > 0 ? 'ACOMPTE REÇU' : 'À PAYER', RED] : ['PAYÉE', GREEN] }).then(function (g) {
       var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a, half = (W - 6) / 2;
       // Cadres du client et du véhicule : seules les lignes remplies s'affichent ; le cadre grandit s'il y a plus d'informations.
       var cl = [[o.client.name || (o.vehicle ? 'Client' : 'Client au comptoir'), true], [o.client.address || ''], [o.client.phone ? 'Tél. ' + o.client.phone : ''], [o.client.email || '']].concat((window.SU_CLIENTS && window.SU_CLIENTS.proLines ? window.SU_CLIENTS.proLines(o.client) : []).map(function (x) { return [x]; })).concat((o.info || []).map(function (x) { return [x]; }));
@@ -187,9 +187,9 @@
       var nCl = cl.filter(function (l) { return l[0]; }).length, nVl = vl.filter(function (l) { return l[0]; }).length + 1;
       var hh = Math.max(22, 13.5 + 5.6 + (Math.max(nCl, nVl) - 1) * 4.6 + 2);
       if (V.plate || V.model || V.brand) {
-        g.card(L, half, o.quote ? 'Devis pour' : 'Facturé à', cl, null, hh);
+        g.card(L, half, o.pro ? 'Proforma pour' : o.quote ? 'Devis pour' : 'Facturé à', cl, null, hh);
         g.card(L + half + 6, half, 'Véhicule', vl, V.plate || '—', hh);
-      } else g.card(L, W, o.quote ? 'Devis pour' : 'Facturé à', cl, null, hh);
+      } else g.card(L, W, o.pro ? 'Proforma pour' : o.quote ? 'Devis pour' : 'Facturé à', cl, null, hh);
       g.y += hh + 6;
       // Photos des pièces (facture « avec photos ») : une page à la fin, deux photos par ligne.
       if (o.photos && o.photos.length) {
@@ -247,13 +247,14 @@
       var ln = function (k, v, yy, b) { g.font(b ? 'bold' : 'normal', b ? 11 : 9.5, b ? INK : MID); g.txt(k, bx + 5, yy); g.font('bold', b ? 12 : 10, INK); g.txt(v < 0 ? '- ' + g.F(-v) : g.F(v), R - 5, yy, { align: 'right' }); };
       rows.forEach(function (r, i) { ln(r[0], r[1], y + 7 + i * 5.5); });
       if (rows.length) { g.col('setDrawColor', INK); doc.setLineWidth(0.4); doc.line(bx + 5, y + 7 + rows.length * 5.5 - 2.5, R - 5, y + 7 + rows.length * 5.5 - 2.5); }
-      ln(o.quote ? 'Total du devis' : o.tva ? 'Total TTC' : 'Total', o.total, y + boxH - 5, true);
+      ln(o.pro ? (o.tva ? 'Total TTC' : 'Total') : o.quote ? 'Total du devis' : o.tva ? 'Total TTC' : 'Total', o.total, y + boxH - 5, true);
       if (o.quote) {
         g.col('setFillColor', g.ACC); doc.roundedRect(bx, y + boxH + 4, bw, 11, 2.5, 2.5, 'F');
-        g.font('bold', 11, WHITE); g.txt('Montant du devis', bx + 5, y + boxH + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.total), R - 5, y + boxH + 11.5, { align: 'right' });
+        g.font('bold', 11, WHITE); g.txt(o.pro ? 'Montant proforma' : 'Montant du devis', bx + 5, y + boxH + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.total), R - 5, y + boxH + 11.5, { align: 'right' });
         g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 7);
         /* À gauche : juste le merci et la validité, en face du total. Dessous, toute la largeur : le paiement (tout reste aligné à gauche). */
-        g.font('normal', 9, MID); g.txt('Ce devis est valable ' + (o.validDays || 15) + ' jours.', L, y + 13);
+        g.font('normal', 9, MID); g.txt((o.pro ? 'Cette proforma est valable ' : 'Ce devis est valable ') + (o.validDays || 15) + ' jours.', L, y + 13);
+        if (o.pro) g.txt('Elle ne remplace pas la facture définitive.', L, y + 17.5);
         var mt = doc.splitTextToSize(g.T((o.repair ? '' : 'Les prix sont en francs CFA. La disponibilité des pièces est confirmée à la commande. ') + g.payText()), W);
         g.y = y + boxH + 21; g.font('normal', 8.8, MID); g.txt(mt, L, g.y); g.y += mt.length * 3.9 + 4;
         /* Devis de l'atelier : travaux, délai, conditions et signatures (règles d'un devis de garage). */
@@ -450,8 +451,8 @@
     });
   }
   function coTax(co, ht) { var C = window.SU_COS ? window.SU_COS()[co] : null, rate = C && C.tva ? +C.tva : 0, tva = Math.round(ht * rate / 100); return { CO: C, rate: rate, ht: ht, tva: tva, ttc: ht + tva }; }
-  /* Devis au même format que la facture. */
-  function quote(d) {
+  /* Devis au même format que la facture. pro = facture proforma (15/12/2026) : mêmes articles, prix et numéro que le devis, autre titre, sans les conditions ni les signatures du garage. */
+  function quote(d, pro) {
     var a = A(), groups = {};
     (d.items || []).forEach(function (it) {
       var k = it.kind === 'mo' ? "Main d'œuvre" : it.kind === 'diag' ? 'Diagnostic' : (window.SU_IS_AGRO && window.SU_IS_AGRO(it.cat)) ? 'Produits' : 'Pièces';
@@ -459,8 +460,10 @@
     });
     var t = d.oldAt ? new Date(d.oldAt) : (a.toDate(d.at) || new Date());
     var X = coTax(d.company || 'SA', d.sub && d.sub.ht != null ? d.sub.ht : d.total), RQ = d.kind === 'rep' && d.repair ? d.repair : null;
-    return invoice({ quote: true, company: X.CO || undefined, tva: X.rate ? { rate: X.rate, amount: X.tva, ht: X.ht } : null, validDays: d.validDays || 15, no: d.no, date: t, client: { name: (d.client && d.client.name) || 'Client', phone: (d.client && d.client.phone) || '' }, info: RQ ? [] : [d.vehicle ? 'Véhicule : ' + d.vehicle : ''], vehicle: RQ && d.veh ? d.veh : undefined,
-      repair: RQ ? { complaint: RQ.complaint, work: RQ.work, delay: RQ.delay ? RQ.delay.split('-').reverse().join('/') : '', diagDue: RQ.diagDue } : undefined,
+    /* Devis ou proforma de produits agro enregistré sans TVA : sans TVA aussi sur le PDF, avec les numéros de Saloum Agro. */
+    if (X.rate && d.sub && d.sub.rate === 0) { X.rate = 0; X.tva = 0; X.ttc = X.ht; if (X.CO) X.CO = agroCo(X.CO); }
+    return invoice({ quote: true, pro: !!pro, company: X.CO || undefined, tva: X.rate ? { rate: X.rate, amount: X.tva, ht: X.ht } : null, validDays: d.validDays || 15, no: d.no, date: t, client: { name: (d.client && d.client.name) || 'Client', phone: (d.client && d.client.phone) || '' }, info: RQ ? [] : [d.vehicle ? 'Véhicule : ' + d.vehicle : ''], vehicle: RQ && d.veh ? d.veh : undefined,
+      repair: RQ && !pro ? { complaint: RQ.complaint, work: RQ.work, delay: RQ.delay ? RQ.delay.split('-').reverse().join('/') : '', diagDue: RQ.diagDue } : undefined,
       sections: ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'].filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), disc: +d.discount || 0, total: X.ttc, paid: 0, left: X.ttc });
   }
 
@@ -521,5 +524,5 @@
       return g.finish(o.no || 'Fiche');
     });
   }
-  window.SU_DOCS = { reception: reception, report: report, statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, openFor: openFor, buildOpen: buildOpen, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
+  window.SU_DOCS = { reception: reception, report: report, statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, proforma: function (d) { return quote(d, true); }, openFor: openFor, buildOpen: buildOpen, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
 })();

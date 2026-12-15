@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '813'; window.SU_V = APP_V;
+  var APP_V = '814'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -505,6 +505,7 @@
       { label: 'Toutes les ventes', href: 'ventes', show: ok('ventes') },
       /* Responsable agro : la même page que tout le monde, seulement avec les ventes de Saloum Agro (demande du propriétaire, 12/12/2026 : « pas de distinction entre les responsables »). */
       { label: 'Toutes les ventes', href: 'ventes', show: agroOnly() },
+      { label: 'Facture proforma', href: 'devis/proforma', show: ok('devis') }, /* demande du propriétaire, 15/12/2026 (js/devis.js) */
       { label: 'Commandes boutiques', href: 'commandes', count: 'mOrders', show: ok('commandes') },
       { label: 'Suivi des vendeurs', href: 'suivi/ventes', show: !!S.manager }]);
     /* Livraisons : le gérant confie des missions (livrer ou récupérer) et suit ses livreurs ; le livreur voit les siennes. */

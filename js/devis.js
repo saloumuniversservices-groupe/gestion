@@ -4,7 +4,7 @@
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
   function A() { return window.SU; }
-  var st = { f: 'ouverts', q: '' };
+  var st = { f: 'ouverts', q: '' }, PRO = ''; /* PRO : devis fait par « Facture proforma », à montrer tout de suite */
   var ST = { attente: ['En attente', 'warn'], accepte: ['Accepté', ''], vendu: ['Transformé en vente', ''], refuse: ['Refusé', 'grey'], ancien: ['À trier', 'warn'], nonexec: ['Non exécuté', 'grey'], annule: ['Annulé', 'grey'] };
   /* Un devis ne reste pas en attente sans fin : après sa durée de validité il est « dépassé » et il faut décider.
      Les devis repris de l'ancien logiciel sont « à trier » : exécuté (transformé en vente, avec sa facture) ou classé non exécuté. Rien n'est effacé. */
@@ -18,7 +18,7 @@
 
   window.SU_VIEWS.devis = function (arg) {
     /* « Nouveau devis » du menu : la liste s'affiche et la fiche du nouveau devis s'ouvre tout de suite. */
-    var neuf = arg === 'nouveau' || arg === 'reparation', nk = arg === 'reparation' ? 'rep' : ''; if (neuf) arg = null;
+    var neuf = arg === 'nouveau' || arg === 'reparation' || arg === 'proforma', nk = arg === 'reparation' ? 'rep' : arg === 'proforma' ? 'pro' : ''; if (neuf) arg = null;
     if (arg) return viewOne(arg);
     var a = A(), esc = a.esc, dpf = null;
     a.shell('devis', '<div class="stack"><div class="head"><div><h1>Devis</h1><div class="muted" id="dvCount">Chargement…</div></div></div>' + (canMake() ? '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="dvNew">Nouveau devis</button><button class="btn" id="dvRep">Devis réparation</button></div>' : '') +
@@ -89,12 +89,16 @@
   /* kind 'rep' : devis de réparation, au même format que l'atelier (véhicule, panne, travaux, délai, conditions, signatures),
      sans passer par la réception ni le diagnostic : ex. un client appelle Abdoulaye ou Mandiaye, explique sa panne et demande un devis. */
   function editSheet(d, kind) {
+    /* kind 'pro' (Ventes › Facture proforma, 15/12/2026) : la même fiche ; enregistrée comme un devis, puis la proforma s'ouvre.
+       Un compte qui ne peut pas enregistrer de devis (lecture + agro) fait quand même sa proforma en PDF, sans rien enregistrer. */
+    var pro = !d && kind === 'pro', proRo = pro && A().S.ro && !A().S.atRw;
     var rep = kind === 'rep' || !!(d && d.kind === 'rep'), RP = (d && d.repair) || {};
     var a = A(), esc = a.esc, lines = d ? JSON.parse(JSON.stringify(d.items || [])) : [], products = [];
     var FE = window.SU_FACTEDIT, TR = !!(d && FE && FE.can()), CD = !TR && !!(a.S.owner || a.S.manager), /* remise aussi sur un nouveau devis (12/12/2026) */ needWhy = TR && (!isOpen(d) || !!d.legacy);
     var dayOf = function (x) { var t = x.oldAt ? new Date(x.oldAt) : a.toDate(x.at); return t ? new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(t) : ''; };
     var disc = function () { var e = document.getElementById('vRm'); return e ? Math.max(0, Math.round(+e.value || 0)) : Math.round(+(d && d.discount) || 0); };
-    a.sheet('<h2>' + (d ? 'Modifier ' + esc(d.no) : rep ? 'Devis réparation' : 'Nouveau devis') + '</h2>' +
+    a.sheet('<h2>' + (d ? 'Modifier ' + esc(d.no) : rep ? 'Devis réparation' : pro ? 'Nouvelle facture proforma' : 'Nouveau devis') + '</h2>' +
+      (pro ? '<div class="small muted">Pour un devis déjà fait : ouvrez-le, puis touchez « Facture proforma ».' + (proRo ? ' Avec votre compte, la proforma n\'est pas gardée dans le logiciel : téléchargez-la ou envoyez-la.' : '') + '</div>' : '') +
       /* Comme une réparation à l'atelier : 1. le client (connu, ou « Nouveau client »), puis son véhicule ; 2. les pièces et la main-d'œuvre. */
       '<div class="field"><span><b>1. Le client *</b></span><div id="vPick"></div></div>' +
       '<div id="vRest"' + (d ? '' : ' hidden') + '>' +
@@ -104,22 +108,24 @@
         '<label class="field"><span>Délai : sortie prévue le</span><input class="input" id="vDl" type="date" value="' + esc(RP.delay || '') + '"></label>' +
         '<label class="choice"><input type="checkbox" id="vDx"' + (RP.diagDue ? ' checked' : '') + '><span>Le diagnostic reste dû même si le client refuse le devis</span></label>' : '') +
       '<div class="small" style="margin:6px 0"><b>' + (rep ? '3' : '2') + '. Pièces et main-d\'œuvre</b></div>' +
-      '<div class="field"><span>Société *</span><div class="seg co-seg" id="vCo">' + ['SA', 'SUNUS'].map(function (k) { return '<button type="button" data-co="' + k + '" class="' + ((d && d.company || 'SA') === k ? 'on' : '') + '">' + (k === 'SA' ? 'Saloum Automobile<br><small>sans TVA</small>' : 'Saloum Univers Services Groupe<br><small>TVA 18 %</small>') + '</button>'; }).join('') + '</div></div>' +
+      '<div class="field"><span>Société *</span><div class="seg co-seg" id="vCo">' + ['SA', 'SUNUS'].map(function (k) { return '<button type="button" data-co="' + k + '" class="' + ((d && d.company || (proRo ? 'SUNUS' : 'SA')) === k ? 'on' : '') + '">' + (k === 'SA' ? 'Saloum Automobile<br><small>sans TVA</small>' : 'Saloum Univers Services Groupe<br><small>TVA 18 %</small>') + '</button>'; }).join('') + '</div></div>' +
       '<label class="search">' + a.I.search + '<input id="vQ" type="search" autocomplete="off" placeholder="Ajouter une pièce ou un service"></label>' + (a.sortBar ? a.sortBar('pieces') : '') + '<div class="list card" id="vR" hidden></div>' +
       '<button type="button" class="btn ghost sm" id="vFree" style="width:max-content">' + 'Ajouter main d\'œuvre ou diagnostic</button>' +
-      '<div class="card list" id="vL"></div><div class="card kpi" style="text-align:center"><div class="t">Total du devis</div><div class="v" id="vT">0 F</div><div class="small muted" id="vTx"></div></div>' +
+      '<div class="card list" id="vL"></div><div class="card kpi" style="text-align:center"><div class="t">' + (pro ? 'Total de la proforma' : 'Total du devis') + '</div><div class="v" id="vT">0 F</div><div class="small muted" id="vTx"></div></div>' +
       '<label class="field"><span>Valable (jours)</span><input class="input" id="vD" type="number" min="1" max="90" value="' + (d && d.validDays || 40) + '"></label>' +
       /* Gérant ou personne de confiance : un devis (ancien ou nouveau, quel que soit son état) se modifie entièrement, avec la date, la remise et un motif gardé. */
       (CD ? '<label class="field"><span>Remise (F)</span><input class="input" id="vRm" type="number" inputmode="numeric" min="0" value="' + Math.round(+(d && d.discount) || 0) + '"></label>' : '') +
       (TR ? '<div class="grid2f"><label class="field"><span>Date du devis</span><input class="input" id="vDt" type="date" value="' + esc(dayOf(d)) + '"></label><label class="field"><span>Remise (F)</span><input class="input" id="vRm" type="number" inputmode="numeric" min="0" value="' + Math.round(+d.discount || 0) + '"></label></div>' +
         '<label class="field"><span>Pourquoi cette modification ?' + (needWhy ? ' *' : '') + '</span><input class="input" id="vWhy" maxlength="200" placeholder="ex. erreur de prix, mauvais client…"></label>' : '') +
-      '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost sm" id="vSee" title="Voir le devis en PDF (A4), sans rien enregistrer">Voir en PDF</button></div>' +
-      '<button class="btn full" id="vGo">Enregistrer le devis</button></div>',
+      '<div class="row" style="justify-content:flex-end"><button type="button" class="btn ghost sm" id="vSee" title="Voir en PDF (A4), sans rien enregistrer"' + (proRo ? ' hidden' : '') + '>Voir en PDF</button></div>' +
+      '<button class="btn full" id="vGo">' + (pro ? 'Faire la facture proforma' : 'Enregistrer le devis') + '</button></div>',
       function (el, close) {
-        var $ = function (id) { return el.querySelector('#' + id); }, co = (d && d.company) || 'SA';
-        var dc = d && d.client || {}, PK = window.SU_PICK.mount($('vPick'), { vehicle: rep ? 'required' : 'optional', phone: true, init: dc.name || dc.phone ? { name: dc.name, phone: dc.phone, plate: String(d.vehicle || '').split(' · ').pop() } : null, onChange: function (g) { if (g.picked) $('vRest').hidden = false; } });
+        var $ = function (id) { return el.querySelector('#' + id); }, co = (d && d.company) || (proRo ? 'SUNUS' : 'SA');
+        /* Fruits, légumes, poissons : sans TVA, comme à la caisse. */
+        var tx = function (L) { var X = window.SU_DOCS.coTax(co, totalOf(L) - disc()), P = L.filter(function (l) { return l.pid; }); if ((pro || (d && d.sub && d.sub.rate === 0)) && X.rate && P.length && window.SU_IS_AGRO && P.every(function (l) { return window.SU_IS_AGRO(l.cat); })) { X.rate = 0; X.tva = 0; X.ttc = X.ht; } return X; };
+        var dc = d && d.client || {}, PK = window.SU_PICK.mount($('vPick'), { vehicle: rep ? 'required' : proRo ? 'none' : 'optional', phone: true, init: dc.name || dc.phone ? { name: dc.name, phone: dc.phone, plate: String(d.vehicle || '').split(' · ').pop() } : null, onChange: function (g) { if (g.picked) $('vRest').hidden = false; } });
         /* TVA sur le devis (demande du propriétaire, 09/12/2026) : le total montre toujours le HT, la TVA et le TTC de la société choisie. */
-        var showT = function () { var X = window.SU_DOCS.coTax(co, totalOf(lines) - disc()); $('vT').textContent = a.fmt(X.ttc) + ' F'; $('vTx').innerHTML = (disc() ? 'Articles ' + a.fmt(totalOf(lines)) + ' F · remise − ' + a.fmt(disc()) + ' F · ' : '') + (X.rate ? 'Total HT ' + a.fmt(X.ht) + ' F · TVA ' + X.rate + ' % ' + a.fmt(X.tva) + ' F · <b>TTC ' + a.fmt(X.ttc) + ' F</b>' : 'Sans TVA (Saloum Automobile)'); };
+        var showT = function () { var X = tx(lines); $('vT').textContent = a.fmt(X.ttc) + ' F'; $('vTx').innerHTML = (disc() ? 'Articles ' + a.fmt(totalOf(lines)) + ' F · remise − ' + a.fmt(disc()) + ' F · ' : '') + (X.rate ? 'Total HT ' + a.fmt(X.ht) + ' F · TVA ' + X.rate + ' % ' + a.fmt(X.tva) + ' F · <b>TTC ' + a.fmt(X.ttc) + ' F</b>' : co === 'SA' ? 'Sans TVA (Saloum Automobile)' : 'Sans TVA (produits Saloum Agro)'); };
         $('vCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; co = b.dataset.co; this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); showT(); };
         var drawL = function () {
           $('vL').innerHTML = lines.length ? lines.map(function (l, i) {
@@ -157,10 +163,10 @@
         /* Voir le devis en PDF A4 avant de l'enregistrer : rien n'est enregistré ; on ferme l'aperçu et le devis est resté tel qu'on l'a laissé. */
         $('vSee').onclick = function () {
           var L = lines.filter(function (l) { return l.qty > 0; }); if (!L.length) return a.toast('Ajoutez au moins une ligne');
-          var g = PK.get(), cl = g.client || {}, ve = g.vehicle, X = window.SU_DOCS.coTax(co, totalOf(L) - disc());
+          var g = PK.get(), cl = g.client || {}, ve = g.vehicle, X = tx(L);
           var q = { company: co, sub: { ht: X.ht, tva: X.tva, rate: X.rate }, client: { name: cl.name || '', phone: cl.phone || '' }, vehicle: ve ? [ve.brand, ve.model, ve.plate].filter(Boolean).join(' · ') : '', items: L, total: X.ttc, discount: disc(), validDays: Math.max(1, +$('vD').value || 15), no: (d && d.no) || 'APERÇU', at: null };
           if (rep) { q.kind = 'rep'; q.repair = { complaint: $('vPan').value.trim(), work: $('vW').value.trim(), delay: $('vDl').value || '', diagDue: $('vDx').checked }; q.veh = ve ? { plate: ve.plate || '', brand: ve.brand || '', model: ve.model || '', vin: ve.vin || '', fuel: ve.fuel || '' } : null; }
-          window.SU_FIND.viewPdf(function () { return window.SU_DOCS.quote(q); }, 'Apercu-devis.pdf', '', '');
+          window.SU_FIND.viewPdf(function () { return pro ? window.SU_DOCS.proforma(q) : window.SU_DOCS.quote(q); }, pro ? 'Apercu-proforma.pdf' : 'Apercu-devis.pdf', '', '');
         };
         $('vGo').onclick = function () {
           var b = this; lines = lines.filter(function (l) { return l.qty > 0; });
@@ -174,8 +180,9 @@
           var z = lines.filter(function (l) { return !(l.price > 0); }); if (z.length) return a.toast('Écrivez le prix de : ' + z[0].name);
           /* Prix minimum (prix en gros, sinon plus que le prix d'achat) : seul Mandiaye descend plus bas. Les lignes déjà au même prix ne sont pas revues. */
           var px0 = (d && d.items) || []; if (window.SU_STOCK.pxGate && window.SU_STOCK.pxGate(b, lines.filter(function (l) { return !px0.some(function (o) { return o.pid === l.pid && Math.round(+o.price) === Math.round(+l.price); }); }))) return;
-          var X = window.SU_DOCS.coTax(co, totalOf(lines) - disc());
+          var X = tx(lines);
           var data = { company: co, sub: { ht: X.ht, tva: X.tva, rate: X.rate }, client: { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25) }, vehicle: ve ? [ve.brand, ve.model, ve.plate].filter(Boolean).join(' · ').slice(0, 80) : '', items: lines, total: X.ttc, validDays: Math.max(1, +$('vD').value || 15), updatedAt: Date.now(), updatedBy: a.S.email };
+          if (proRo) { data.no = 'PF-' + new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date()).replace(/\D/g, '').replace(/^(\d{6})/, '$1-'); data.discount = disc(); return showPro(data); }
           if (TR || CD || (d && d.discount)) data.discount = disc();
           if (TR) {
             var nd = $('vDt').value; if (nd && nd !== dayOf(d)) { if (d.oldAt || d.legacy) data.oldAt = new Date(nd + 'T12:00:00Z').getTime(); else data.at = firebase.firestore.Timestamp.fromDate(new Date(nd + 'T12:00:00Z')); }
@@ -189,11 +196,16 @@
           b.disabled = true;
           var p = PK.save().then(function () { return d ? a.db.collection('quotes').doc(d.id).update(data).then(function () { if (TR) a.log('vente', a.myName() + ' a modifié le devis ' + d.no + ' : ' + a.fmt(Math.round(+d.total || 0)) + ' F → ' + a.fmt(data.total) + ' F' + (why ? ' · ' + why : '')); return d.id; }) :
             window.SU_NEXTNO('D', 'devis-' + new Date().getFullYear()).then(function (no) { return a.db.collection('quotes').add(Object.assign(data, { no: no, status: 'attente', by: a.S.email, byName: a.myName(), at: a.TS() })).then(function (r) { a.log('devis', a.myName() + ' a fait le devis ' + no + ' · ' + a.fmt(data.total) + ' F'); return r.id; }); }); });
-          p.then(function (id) { if (d && ck.length >= 11 && data.client.name && data.client.name !== ((d.client || {}).name || '') && window.SU_CLIENTS.spread) window.SU_CLIENTS.spread(ck, data.client.name, ''); close(); location.hash = '#/devis/' + id; }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+          p.then(function (id) { if (d && ck.length >= 11 && data.client.name && data.client.name !== ((d.client || {}).name || '') && window.SU_CLIENTS.spread) window.SU_CLIENTS.spread(ck, data.client.name, ''); close(); if (pro) PRO = id; location.hash = '#/devis/' + id; }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
   }
 
+  /* La facture proforma dans la visionneuse : télécharger, imprimer, WhatsApp, partager. */
+  function showPro(d) {
+    var a = A(), pm = 'Bonjour ' + ((d.client && d.client.name) || '') + ', voici votre facture proforma ' + d.no + ' : ' + a.fmt(d.total) + ' F. Elle est valable ' + (d.validDays || 15) + ' jours.\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe');
+    window.SU_FIND.viewPdf(function () { return window.SU_DOCS.proforma(d); }, 'Facture-proforma-' + d.no + '.pdf', pm, d.client && d.client.phone);
+  }
   function viewOne(id) {
     var a = A(), esc = a.esc;
     a.shell('devis', '<div class="stack" id="dv"><div class="card"><div class="empty">Chargement…</div></div></div>');
@@ -206,11 +218,13 @@
       el.innerHTML = '<a href="#/devis" class="small">‹ Devis</a><div class="head"><div><h1 style="font-size:22px">' + esc(d.no) + '</h1><div class="muted small">' + esc((d.client && d.client.name) || 'Client') + (d.client && d.client.phone ? ' · ' + esc(d.client.phone) : '') + (d.vehicle ? ' · ' + esc(d.vehicle) : '') + (t ? ' · ' + esc(new Intl.DateTimeFormat('fr-FR').format(t)) : '') + '</div></div><span class="badge ' + s[1] + '">' + s[0] + '</span></div>' +
         (d.kind === 'rep' && d.repair ? '<div class="card"><div class="small muted">Devis réparation</div><div><b>Panne :</b> ' + esc(d.repair.complaint || '') + '</div><div><b>Travaux :</b> ' + esc(d.repair.work || '') + '</div>' + (d.repair.delay ? '<div class="small">Sortie prévue le ' + esc(d.repair.delay.split('-').reverse().join('/')) + '</div>' : '') + '</div>' : '') +
         '<div class="card list">' + ((d.items || []).length ? d.items.map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name) + ' × ' + a.qty(i.qty) + (i.warranty ? '<div class="small muted">Garantie : ' + esc(i.warranty) + '</div>' : '') + '</span><span class="muted">' + a.fmt(i.price) + ' F</span><b>' + a.fmt(Math.round(i.qty * i.price)) + ' F</b></div>'; }).join('') : '<div class="item muted">Aucun article sur ce devis.</div>') + (d.discount > 0 ? '<div class="item"><span class="grow muted">Remise</span><span>− ' + a.fmt(d.discount) + ' F</span></div>' : '') +
-        (function () { var X = window.SU_DOCS.coTax(d.company || 'SA', d.sub && d.sub.ht != null ? d.sub.ht : d.total); return X.rate ? '<div class="item"><span class="grow">Total HT</span><span>' + a.fmt(X.ht) + ' F</span></div><div class="item"><span class="grow">TVA ' + X.rate + ' %</span><span>' + a.fmt(X.tva) + ' F</span></div><div class="item"><b class="grow">Total TTC</b><b>' + a.fmt(X.ttc) + ' F</b></div>' : '<div class="item"><b class="grow">Total</b><b>' + a.fmt(X.ttc) + ' F</b><span class="small muted" style="margin-left:6px">sans TVA</span></div>'; })() + '</div>' +
+        (function () { var X = window.SU_DOCS.coTax(d.company || 'SA', d.sub && d.sub.ht != null ? d.sub.ht : d.total); if (d.sub && d.sub.rate === 0) { X.rate = 0; X.ttc = X.ht; } return X.rate ? '<div class="item"><span class="grow">Total HT</span><span>' + a.fmt(X.ht) + ' F</span></div><div class="item"><span class="grow">TVA ' + X.rate + ' %</span><span>' + a.fmt(X.tva) + ' F</span></div><div class="item"><b class="grow">Total TTC</b><b>' + a.fmt(X.ttc) + ' F</b></div>' : '<div class="item"><b class="grow">Total</b><b>' + a.fmt(X.ttc) + ' F</b><span class="small muted" style="margin-left:6px">sans TVA</span></div>'; })() + '</div>' +
         (d.saleNo ? '<div class="note">Transformé en vente : ' + esc(d.saleNo) + '</div>' : '') +
         (d.status === 'annule' ? '<div class="note warn">Devis annulé' + (d.cancelReason ? ' : ' + esc(d.cancelReason) : '') + '</div>' : '') +
         ((d.items || []).length && window.SU_FIND ? '<div id="dDoc">' + window.SU_FIND.docBar(['pdf', 'print', 'wa', 'share'], canX) + '</div>' : (d.items || []).length ? '<button class="btn full wa" id="dPdf">Envoyer le devis en PDF</button>' : '') +
         ((d.items || []).length ? '<button class="btn ghost full" id="dDl">Télécharger le PDF</button>' : '') +
+        /* Facture proforma (demande du propriétaire, 15/12/2026) : le même devis avec ce titre, rien de plus n'est enregistré. */
+        ((d.items || []).length && d.status !== 'annule' && window.SU_FIND ? '<button class="btn ghost full" id="dPro">Facture proforma</button>' : '') +
         (PT && (d.items || []).length ? '<button class="btn ghost full" id="dAvis">Demander l\'avis de ' + esc(PT.short) + ' (dans le logiciel et sur WhatsApp)</button>' : '') +
         (PT && window.SU_ECH && window.SU_ECH.chat ? '<div id="dChat"></div>' : '') +
         (open && canMake() && (d.items || []).some(function (i) { return i.pid; }) && a.can(['vendeur', 'magasinier', 'agro']) ? '<button class="btn full" id="dSell">Transformer en vente (caisse)</button>' : '') +
@@ -244,6 +258,8 @@
       });
       var ch = el.querySelector('#dChat'); if (ch) window.SU_ECH.chat(ch, 'devis:' + d.id, '/#/devis/' + d.id, 'Avis de ' + PT.short + ' et observations');
       on('dDl', function () { var b = this; window.SU_DOCS.busy(b, function () { return window.SU_DOCS.quote(d).then(function (blob) { window.SU_DOCS.saveBlob(blob, 'Devis-' + d.no + '.pdf'); a.toast('PDF enregistré'); }); }); });
+      on('dPro', function () { showPro(d); });
+      if (PRO === d.id) { PRO = ''; showPro(d); }
       on('dAvis', function () {
         var b = this; b.disabled = true;
         window.SU_ECH.post({ k: 'msg', t: 'devis:' + d.id, text: a.myName() + ' demande l\'avis de ' + PT.short + ' sur le ' + dInfo + '. Écrivez vos observations ici.' }).then(function () {
