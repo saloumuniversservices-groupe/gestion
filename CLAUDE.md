@@ -11,6 +11,11 @@
   quand on ferme la fenêtre (Fermer, Retour) ou par « Recommencer ». En revenant, le rappel « Vous étiez en train de faire : … » (`.su-garde`).
   `route()` appelle `SU_GARDE.leave()` puis `arrive()`, `sheet()` appelle `opened()` et `closed()`. Les 5 comptoirs de Nouvelle vente et la fiche de
   réception ont leur propre garde (aussi 7 jours) ; ils sont dans la liste. Une case qui ne doit pas être gardée : `data-nogarde`.
+  **« Recommencer » repart vraiment de zéro** (le propriétaire, 15/12/2026 : « sur l'ordinateur, la liste des produits n'affiche pas », v808 : une recherche gardée,
+  « 11518482250 », restait dans la case du haut et la page Produits ne montrait qu'un produit ; « Recommencer » effaçait le rappel mais la page gardait la recherche
+  dans sa mémoire) : `wipe()` de `js/garde.js` vide chaque case gardée de la page (une liste revient à son choix de départ) et prévient la page (`input`, `change`)
+  avant de la redessiner. Page Produits : une recherche en cours s'écrit à côté du nombre (« 2 483 produits · 1 affiché · recherche « … » ») avec la petite touche
+  **« Tout afficher »** (`#pAll` dans `draw()` de `js/stock.js`), qui vide la recherche pour de bon.
 - **Le logiciel rouvert repart du tableau de bord** (`if (!location.hash) …` dans `app.js`), avec « Travail en cours » : pour le gérant, la boîte verte des alertes est partagée en deux, Alertes à gauche et Travail en cours à droite
   (`.db-al2`, `SU_GARDE.tcBtn()`, liste dans une fenêtre) ; pour les autres, une carte en haut (`#suEnCours`) :
   tout ce qui a été laissé en route, chaque ligne ramène à sa page. Une page ouverte par le menu commence tout en haut ; le Retour remet où l'on était.

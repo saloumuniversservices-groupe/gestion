@@ -157,6 +157,20 @@
   /* ---- Revenir sur la page ---- */
   var pending = null;
   function hideBanner() { var b = document.querySelector('#main .su-garde'); if (b) b.remove(); }
+  /* « Recommencer » repart vraiment de zéro (v808, le propriétaire, 15/12/2026 : « la liste des produits n'affiche pas » : une recherche gardée
+     restait dans la case et la liste ne montrait qu'un produit, même après « Recommencer ») : chaque case gardée de la page est vidée (une liste
+     revient à son choix de départ) et la page est prévenue (input, change), pour que sa recherche ou son filtre reparte de zéro. */
+  function wipe(f) {
+    var root = area() || main(); if (!root) return;
+    Object.keys(f || {}).forEach(function (k) {
+      var o = f[k], e = find(root, false, k, o), d = 0, j; if (!e) return;
+      if (o.c !== undefined) e.checked = e.defaultChecked;
+      else if (e.tagName === 'SELECT') { for (j = 0; j < e.options.length; j++) if (e.options[j].defaultSelected) { d = j; break; } if (e.options[d] && e.options[d].value === o.v) d = 0; e.selectedIndex = d; }
+      else e.value = '';
+      e.removeAttribute('data-gu');
+      e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
   function banner(x, p) {
     var m = main(), w = what(x); if (!m || !w || document.querySelector('#main .su-garde')) return;
     var d = document.createElement('div'); d.className = 'su-garde';
@@ -166,7 +180,7 @@
     d.addEventListener('click', function (ev) {
       var b = ev.target.closest('[data-sg]'); if (!b) return;
       if (b.dataset.sg === 'ok') { d.remove(); return; }
-      delete load()[p]; keep();
+      var f0 = (load()[p] || {}).f; delete load()[p]; keep(); wipe(f0);
       sheetOf(function (sh) { if (sh._g) { sh._g = null; var c = sh.querySelector('.sheet-x'); if (c) c.click(); } });
       if (window.onhashchange) window.onhashchange();
     });

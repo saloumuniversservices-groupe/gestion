@@ -143,7 +143,10 @@
       var fs = document.getElementById('pFam');
       if (fs) { var fams = families(list.filter(function (p) { var sh = catOf(p.cat).shop; return f === 'auto' ? sh === 'auto' : FC[f] ? p.cat === FC[f] : true; })); if (st.fam && fams.indexOf(st.fam) < 0) fams.push(st.fam); var html = '<option value="">Tous les rayons</option>' + fams.map(function (x) { return '<option' + (x === st.fam ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); if (fs.dataset.h !== html) { fs.innerHTML = html; fs.dataset.h = html; } fs.parentNode.hidden = !fams.length; }
       rows = FX.apply(rows);
-      var c = document.getElementById('pCount'); if (c) c.textContent = a.fmt(list.length) + ' produit' + (list.length > 1 ? 's' : '') + (rows.length !== list.length ? ' · ' + a.fmt(rows.length) + ' affiché' + (rows.length > 1 ? 's' : '') : '');
+      var c = document.getElementById('pCount'), ct = a.fmt(list.length) + ' produit' + (list.length > 1 ? 's' : '') + (rows.length !== list.length ? ' · ' + a.fmt(rows.length) + ' affiché' + (rows.length > 1 ? 's' : '') : '');
+      /* Une recherche en cours se voit et s'enlève d'une touche (v808, le propriétaire, 15/12/2026 : « la liste des produits n'affiche pas » :
+         une recherche gardée dans la case du haut ne montrait qu'un produit, sans rien pour le dire). */
+      if (c) { if (String(st.q || '').trim()) c.innerHTML = esc(ct) + ' · recherche « ' + esc(String(st.q).trim().slice(0, 40)) + ' » <button type="button" class="btn sm ghost p-all" id="pAll" data-nogarde>Tout afficher</button>'; else c.textContent = ct; }
       st.rows = rows;
       el.innerHTML = FX.banner() + (rows.length ? rows.slice(0, st.shown).map(function (p) {
         var price = p.promo ? '<s class="muted">' + a.fmt(p.price) + '</s> ' + a.fmt(p.promo) : a.fmt(p.price);
@@ -157,6 +160,7 @@
       }
     };
     document.getElementById('pq').oninput = function (e) { st.q = e.target.value; st.shown = 60; draw(); };
+    document.getElementById('pCount').onclick = function (e) { if (!e.target.closest('#pAll')) return; var i = document.getElementById('pq'); if (i) { i.value = ''; i.setAttribute('data-gu', '1'); } st.q = ''; st.shown = 60; draw(); }; /* data-gu : la case vide est retenue, la recherche ne revient pas */
     FX.wire(document.getElementById('pList'));
     /* Petit filtre avant d'écrire : chercher seulement dans le nom (les modèles de voiture y sont écrits), la référence ou le code-barres. */
     if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('pq', 'stock', function () { st.shown = 60; draw(); });

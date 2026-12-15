@@ -2557,3 +2557,5 @@ main:has(.o-tw,.tw,.db-scroll,.at-scroll){max-width:none}
 .ph-big{display:block;width:100%;max-height:76vh;object-fit:contain;border-radius:12px;background:#fff;border:1px solid #e3e8df}
 /* Petite photo ouverte : elle reste petite (pas étirée, donc pas floue). */
 .ph-big.ph-mini{width:auto;max-width:100%;max-height:300px;margin:0 auto}
+/* Produits : une recherche en cours se voit à côté du nombre de produits, avec « Tout afficher » pour l'enlever (v808). */
+.btn.sm.p-all{height:26px;min-height:26px;padding:0 9px;margin-left:6px;font-size:12.5px;vertical-align:middle}
