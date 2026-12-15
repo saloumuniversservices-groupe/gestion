@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '806'; window.SU_V = APP_V;
+  var APP_V = '807'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1209,7 +1209,37 @@
   /* 6. Longues listes par morceaux : le bouton « Afficher plus » se déclenche tout seul quand on arrive en bas. */
   var moreIO = window.IntersectionObserver ? new IntersectionObserver(function (es) { es.forEach(function (x) { if (x.isIntersecting && !x.target.disabled) { moreIO.unobserve(x.target); x.target.click(); } }); }, { rootMargin: '600px' }) : null;
   function watchMore() { if (!moreIO) return; [].forEach.call(document.querySelectorAll('#moreBtn:not([data-io]), [data-more]:not([data-io])'), function (b) { b.setAttribute('data-io', '1'); moreIO.observe(b); }); }
-  if (window.MutationObserver) new MutationObserver(function () { if (!holdT) holdT = setTimeout(function () { holdCheck(); watchMore(); iconize(); tidy(); kpiWire(); dateFix(); telFix(); }, 60); }).observe(document.documentElement, { childList: true, subtree: true });
+  /* Lignes horizontales sur téléphone (demande du propriétaire, 15/12/2026 : « plus saines et organisées, les lignes doivent être horizontales ») :
+     dans une liste, quand le texte d'une ligne est serré dans une colonne étroite (un ou deux mots par ligne) à côté des montants, des étiquettes
+     ou des cases à remplir, toutes les lignes de cette liste passent sur deux étages : le texte sur toute la largeur, le reste dessous, à droite
+     (classe it-w, fin de css/app.css). Chaque ligne est mesurée une seule fois (data-hz = la place prise à gauche du texte : photo, heure…).
+     Rien n'est retiré ni déplacé dans la page : seule la mise en place change. */
+  var rowW = 0, ROW_OWN = /(^|\s)(ln-row|ach-ci|ach-ol)(\s|$)/;
+  function rowFix() {
+    var W = window.innerWidth, l, i, it, g, k, n, a, b, li, todo = [], hot = [];
+    if (W !== rowW) { /* écran tourné ou fenêtre changée : tout est remesuré */
+      l = document.querySelectorAll('[data-hz]'); for (i = 0; i < l.length; i++) { l[i].removeAttribute('data-hz'); l[i].classList.remove('it-w'); l[i].style.removeProperty('--lw'); }
+      l = document.querySelectorAll('[data-hzl]'); for (i = 0; i < l.length; i++) l[i].removeAttribute('data-hzl');
+      rowW = W;
+    }
+    if (W > 640) return;
+    l = document.querySelectorAll('.list>.item:not([data-hz])'); if (!l.length) return;
+    for (i = 0; i < l.length; i++) {
+      it = l[i]; if (!it.offsetParent) continue; /* pas encore à l'écran : mesurée plus tard */
+      g = null; n = 0; a = 0;
+      for (k = it.firstElementChild; k; k = k.nextElementSibling) { if (k.classList.contains('grow')) { a++; g = k; n = 0; } else if (g) n++; }
+      if (a !== 1 || !n || ROW_OWN.test(it.className) || (it.closest && it.closest('.wfn,#waRoot,#waDockBox'))) { todo.push([it, 'x']); continue; }
+      b = g.getBoundingClientRect();
+      todo.push([it, Math.max(0, Math.ceil(b.left - it.getBoundingClientRect().left - (parseFloat(getComputedStyle(it).paddingLeft) || 0) + 0.5)), b.width, b.height, (g.textContent || '').length]);
+    }
+    for (i = 0; i < todo.length; i++) { a = todo[i]; li = a[0].parentNode; if (a[1] !== 'x' && a[2] > 0 && a[2] < 150 && a[3] >= 62 && a[4] >= 28 && !li.hasAttribute('data-hzl') && hot.indexOf(li) < 0) hot.push(li); }
+    for (i = 0; i < todo.length; i++) todo[i][0].setAttribute('data-hz', String(todo[i][1]));
+    for (i = 0; i < hot.length; i++) hot[i].setAttribute('data-hzl', '1');
+    l = document.querySelectorAll('.list[data-hzl]>.item[data-hz]:not(.it-w)'); /* toutes les lignes d'une liste marquée, celles d'avant comme les nouvelles */
+    for (i = 0; i < l.length; i++) { k = l[i].getAttribute('data-hz'); if (k === 'x') continue; if (+k > 0) l[i].style.setProperty('--lw', k + 'px'); l[i].classList.add('it-w'); }
+  }
+  window.addEventListener('resize', function () { if (window.innerWidth !== rowW) rowFix(); });
+  if (window.MutationObserver) new MutationObserver(function () { if (!holdT) holdT = setTimeout(function () { holdCheck(); watchMore(); iconize(); tidy(); kpiWire(); dateFix(); telFix(); rowFix(); }, 60); }).observe(document.documentElement, { childList: true, subtree: true });
   /* Si on touche l'écran pendant que la page revient à sa place, on laisse la main : l'écran ne saute plus tout seul. */
   ['touchstart', 'wheel', 'mousedown', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { if (restoreT) { clearInterval(restoreT); restoreT = 0; endSnap(); } }, { passive: true }); });
   /* Fenêtres par-dessus la page (fiches, détails, alertes) sur téléphone : elles prennent tout l'écran,

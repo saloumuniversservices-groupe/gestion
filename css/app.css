@@ -2321,10 +2321,28 @@ main .card.kpi:has(.v.warn){border-left-color:#bfd3b6}
 
 /* Affichage horizontal partout, comme Nouvelle vente (v680, demande du propriétaire, 09/12/2026 : « sans exceptions, bien aligné et décoré »). */
 /* 1. Une ligne avec plusieurs touches (Notre production…) : sur téléphone, le texte garde toute la largeur et les touches passent dessous, alignées. */
+/* v807 (demande du propriétaire, 15/12/2026, page Rendez-vous : « plus saine et organisée, les lignes doivent être horizontales ») : la touche rouge
+   (« Annuler », « Retirer ») compte aussi comme une touche ; une touche n'est plus jamais serrée ni coupée : elles se partagent la rangée à parts égales
+   et passent sur une 2e rangée quand elles sont trop nombreuses (Rendez-vous : WhatsApp, Modifier, Arrivé puis Liste d'attente, Annuler). */
 @media (max-width:640px){
-  .list>.item:has(>.grow):has(>.btn~.btn){flex-wrap:wrap;row-gap:8px}
-  .list>.item:has(>.grow):has(>.btn~.btn)>.grow{flex:1 1 calc(100% - 64px)}
-  .list>.item:has(>.grow):has(>.btn~.btn)>.btn{flex:1 1 0;min-width:0}
+  .list>.item:has(>.grow):has(>:is(.btn,.btn-retirer)~:is(.btn,.btn-retirer)){flex-wrap:wrap;gap:8px 6px;padding-left:12px;padding-right:12px}
+  .list>.item:has(>.grow):has(>:is(.btn,.btn-retirer)~:is(.btn,.btn-retirer))>.grow{flex:1 1 calc(100% - 64px);min-width:0}
+  .list>.item:has(>.grow):has(>:is(.btn,.btn-retirer)~:is(.btn,.btn-retirer))>:is(.btn,.btn-retirer){flex:1 1 0;min-width:max-content!important;height:34px!important;min-height:34px;padding:0 8px!important;font-size:13px;white-space:nowrap;justify-content:center;gap:4px}
+  .list>.item:has(>.grow):has(>:is(.btn,.btn-retirer)~:is(.btn,.btn-retirer))>.btn svg{width:14px;height:14px}
+  /* 1 bis. Texte serré à côté des montants, des étiquettes ou des cases (Entrepôts, Achats, Fournisseurs, Patrimoine, À commander, Documents…) :
+     rowFix() de js/app.js marque la liste ; chaque ligne met alors son texte sur toute la largeur (la photo ou l'heure reste à gauche) et le reste dessous, à droite. */
+  .list>.item.it-w{flex-wrap:wrap;justify-content:flex-end;row-gap:6px}
+  .list>.item.it-w>.grow{flex:1 1 calc(100% - var(--lw,0px));min-width:0}
+  /* 1 ter. En-tête d'une carte (« Liste d'attente  + Ajouter un client ») : le titre sur sa ligne ; la touche n'est jamais écrite sur deux lignes,
+     elle passe dessous, à droite, quand elle ne tient pas à côté du titre. */
+  .card-h{flex-wrap:wrap;gap:6px 10px}
+  .card-h .btn{white-space:nowrap}
+  .card-h>.btn:not(:first-child){flex:none;margin-left:auto}
+  .card-h>.row{flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
+  /* 1 quater. Deux touches côte à côte qui se partagent la largeur (« Envoyer aussi le relevé PDF » / « Passer ce client ») : quand un texte ne tient pas
+     dans sa moitié, chaque touche prend sa propre ligne au lieu d'écrire son texte sur 3 ou 4 lignes. Quand tout tient, rien ne change. */
+  .row:has(>.btn.grow~.btn.grow){flex-wrap:wrap}
+  .row:has(>.btn.grow~.btn.grow)>.btn.grow{min-width:fit-content}
 }
 /* 2. Produit à choisir (devis, facture, ajustement) : la même ligne que la liste de Nouvelle vente. */
 .pl-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;color:inherit;background:#fff;border:0;border-top:1px solid var(--trait2);padding:8px 10px;cursor:pointer}
