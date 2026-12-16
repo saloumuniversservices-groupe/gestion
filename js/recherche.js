@@ -361,7 +361,8 @@
       function (el, close) {
         var c = el.querySelector('#fsC'); if (c) c.addEventListener('click', close);
         var mc = el.querySelector('#fsM'); if (mc) mc.onclick = function () { close(); window.SU_CLIENTS.editKey(s.clientKey, { name: cl.name, phone: cl.phone }); };
-        var e = el.querySelector('#fsE'); if (e) e.onclick = function () { close(); window.SU_FACTEDIT.editSale(s); };
+        /* Après « Enregistrer les modifications », la fiche se rouvre avec ce qui vient d'être enregistré (v830) : on voit tout de suite le nom du client, et « Voir » donne la facture à jour. */
+        var e = el.querySelector('#fsE'); if (e) e.onclick = function () { close(); window.SU_FACTEDIT.editSale(s, function (s2) { saleSheet(s2 || s); }); };
         /* Facture à crédit : ce qui est déjà payé, ce qui reste, et la touche « Le client a payé » (demande du propriétaire, 05/12/2026) :
            on note un paiement, entier ou en partie, sans passer par « Modifier la facture ». C'est le même encaissement que sur la fiche du client. */
         var pb = el.querySelector('#fsP'), CL = window.SU_CLIENTS;

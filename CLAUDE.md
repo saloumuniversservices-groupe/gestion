@@ -451,6 +451,12 @@ Un commit = une version.
   s'ajoute à la dette du client. Ce qui est payé sur une facture à crédit se lit toujours dans `payments`, jamais dans `sales.paid`.
   La fiche d'une facture à crédit (`saleSheet()` dans `js/recherche.js`) montre « Déjà payé », « Reste à payer » et la touche **« Le client a payé »**
   (somme entière ou en partie, mode), qui ouvre le même encaissement que la fiche du client (`SU_CLIENTS.paySheet()`).
+- **Une facture modifiée se voit tout de suite** (le propriétaire, 16/12/2026 : « j'ai modifié la facture sur le compte d'Elhadji pour ajouter le nom du client mais le logiciel ne le prend pas en compte », facture FAC2026-00021, v830) :
+  « Modifier la facture » enregistrait bien, mais la page gardait l'ancienne copie de la facture : rouverte (fiche, « Voir », PDF), elle montrait encore « Client au comptoir », jusqu'à ce qu'on quitte la page ;
+  et une 2e modification repartait de l'ancienne copie. Maintenant, dans `editSale()` de `js/factedit.js` : après l'enregistrement, la facture gardée en mémoire reçoit ce qui vient d'être écrit (`isFV()` écarte les valeurs
+  spéciales de la base ; `edits` reçoit la nouvelle ligne), `after(s)` rend la facture à jour, et l'événement `su-facture` prévient les pages. La fiche de la facture (`saleSheet()` de `js/recherche.js`) **se rouvre toute seule,
+  à jour**, après « Enregistrer les modifications ». Toutes les ventes (`js/ancien.js` : `HR()`, et `_open` ouvre la même facture, plus une copie) et les ventes de Saloum Agro (`js/agro.js` : `load()`) se relisent toutes seules.
+  Une nouvelle page qui garde une liste de factures en mémoire écoute `su-facture` pour se relire.
 - **« Nouveau produit » partout où l'on choisit un produit** (demande du propriétaire, 05/12/2026) : `SU_STOCK.addBtn(caseDeRecherche, done)` dans `js/stock.js`
   met la touche « + Nouveau produit » sous la case (gérant) et ouvre la fenêtre complète de Produits (`editSheet(null, { name, done })` : nom, référence,
   stock de départ, lieu, prix d'achat, prix de vente). Branché dans : Nouvelle vente, devis, Nouvel achat, remplacement d'une ligne de commande,

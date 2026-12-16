@@ -14,6 +14,8 @@
   function agroQ(a, q, s) { return (s && s.act === 'agro' && !a.S.owner && !a.S.ro && !a.can(['comptable'])) ? q.where('act', '==', 'agro') : q; } /* la base ne laisse lire à l'agro que les paiements agro */
   function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : 0; }
   function r3(n) { return Math.round(n * 1000) / 1000; }
+  /* Une valeur spéciale de la base (« effacer ce champ », « ajouter à la liste ») : elle ne se recopie pas telle quelle dans la facture gardée en mémoire. */
+  function isFV(v) { var FV = window.firebase && firebase.firestore && firebase.firestore.FieldValue; return !!v && typeof v === 'object' && !Array.isArray(v) && ((!!FV && v instanceof FV) || (typeof v.isEqual === 'function' && Object.getPrototypeOf(v) !== Object.prototype)); }
   /* La base refuse les valeurs vides (undefined) : on les enlève avant d'écrire. */
   function clean(o) { if (Array.isArray(o)) return o.map(clean); if (o && typeof o === 'object' && Object.getPrototypeOf(o) === Object.prototype) { var x = {}; Object.keys(o).forEach(function (k) { if (o[k] !== undefined) x[k] = clean(o[k]); }); return x; } return o; }
   var PRODS = null;
@@ -127,7 +129,8 @@
               if (s.pay !== 'credit' && pd > 0) { conv = pd; up.paid = 0; up.due = K.ttc; } else { up.paid = pd; up.due = K.ttc - pd; } }
             else { if (s.pay === 'credit') { up.paid = firebase.firestore.FieldValue.delete(); up.due = firebase.firestore.FieldValue.delete(); } up.received = Math.max(+s.received || 0, K.ttc); up.change = Math.max(0, up.received - K.ttc); }
             var before = { total: Math.round(+s.total || 0), n: (s.items || []).length, client: cl.name || '', day: s.day || '', pay: s.pay || '', company: s.company || 'SA' };
-            up.edits = firebase.firestore.FieldValue.arrayUnion({ at: Date.now(), by: a.S.email, byName: a.myName(), why: why, before: before, after: { total: K.ttc, n: items.length, client: up.client.name, day: up.day, pay: pay, company: K.co } });
+            var ed1 = { at: Date.now(), by: a.S.email, byName: a.myName(), why: why, before: before, after: { total: K.ttc, n: items.length, client: up.client.name, day: up.day, pay: pay, company: K.co } };
+            up.edits = firebase.firestore.FieldValue.arrayUnion(ed1);
             /* Stock : différence par pièce (nouvelle quantité − ancienne), au lieu de la vente. */
             var site = s.site || 'Cité Keur Gorgui', d = {};
             (s.items || []).forEach(function (i) { if (i.pid) d[i.pid] = (d[i.pid] || 0) - num(i.qty); });
@@ -162,7 +165,13 @@
               if (ck.length >= 11 && up.client.name && window.SU_SAVECLIENT) window.SU_SAVECLIENT(db, ck, { name: up.client.name, phone: up.client.phone });
               /* Le nom corrigé ici suit le client partout (autres factures, réparations, devis, rendez-vous). */
               if (ck.length >= 11 && up.client.name && up.client.name !== (cl.name || '') && window.SU_CLIENTS && window.SU_CLIENTS.spread) window.SU_CLIENTS.spread(ck, up.client.name, '');
-              a.toast(conv > 0 ? 'Facture modifiée : il reste ' + a.fmt(K.ttc - conv) + ' F à payer' : 'Facture modifiée'); close(); if (after) after();
+              /* La facture que la page garde en mémoire (liste, fiche) suit tout de suite ce qui vient d'être enregistré (le propriétaire, 16/12/2026 : « j'ai modifié la facture
+                 pour ajouter le nom du client mais le logiciel ne le prend pas en compte », v830) : avant, la page gardait l'ancienne copie, et la facture rouverte (fiche, PDF)
+                 montrait encore « Client au comptoir » ; une 2e modification repartait aussi de l'ancienne copie. Les pages qui listent des factures sont prévenues (su-facture). */
+              Object.keys(up).forEach(function (k) { var v = up[k]; if (k === 'edits') return; if (isFV(v)) delete s[k]; else s[k] = v; });
+              s.edits = (s.edits || []).concat([ed1]);
+              try { window.dispatchEvent(new CustomEvent('su-facture', { detail: s })); } catch (e) {}
+              a.toast(conv > 0 ? 'Facture modifiée : il reste ' + a.fmt(K.ttc - conv) + ' F à payer' : 'Facture modifiée'); close(); if (after) after(s);
             }).catch(function (e) { busy = false; btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
           };
         });

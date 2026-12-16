@@ -25,6 +25,8 @@
   /* Rapide (demande du propriétaire, 12/12/2026) : la copie de l'appareil d'abord, puis le serveur ; s'il a du nouveau, la liste se redessine (HR). */
   var HR = null;
   function fget(q, onFresh) { var a = A(); return a.fastGet ? a.fastGet(q, function () { if (onFresh) onFresh(); if (HR) HR(); }) : q.get(); }
+  /* Une facture vient d'être modifiée (js/factedit.js) : la liste affichée se relit toute seule, sans « Chargement… » (v830). */
+  window.addEventListener('su-facture', function () { if (HR) setTimeout(function () { if (HR) HR(); }, 250); });
   function index(force) {
     if (idxP && !force) return idxP;
     idxP = fget(A().db.collection('ownerData').doc('old-index'), function () { idxP = null; }).then(function (d) { return d.exists ? d.data() : null; }).catch(function () { idxP = null; return null; });
@@ -296,7 +298,7 @@
           _id: d.id, _credit: s.pay === 'credit' && !off, statut: off ? 'canceled' : 'completed', GrandTotal: off ? 0 : s.total, paid_amount: off ? 0 : paid, due: off ? 0 : Math.max(0, (+s.total || 0) - paid), payment_status: off ? '' : (paid >= (+s.total || 0) ? 'paid' : paid > 0 ? 'partial' : 'unpaid'),
           _open: function () {
             /* La même fiche que partout : PDF, Imprimer, WhatsApp, et « Modifier la facture » pour le gérant. */
-            if (window.SU_FIND && window.SU_FIND.saleSheet) return window.SU_FIND.saleSheet(Object.assign({ id: d.id }, s));
+            if (window.SU_FIND && window.SU_FIND.saleSheet) { s.id = d.id; return window.SU_FIND.saleSheet(s); } /* la même facture à chaque ouverture (pas une copie) : une modification y reste (v830) */
             a.sheet('<h2>Vente ' + a.esc(s.no || '') + '</h2><div class="muted small">' + a.esc(fr(s.day)) + ' · ' + a.esc((s.client && s.client.name) || 'Client au comptoir') + ' · ' + a.esc(PAYN[s.pay] || s.pay || '') + (s.byName ? ' · par ' + a.esc(s.byName) : '') + (off ? ' · annulée : ' + a.esc(s.cancelReason || '') : '') + '</div>' +
               '<div class="card list" style="margin-top:10px">' + (s.items || []).map(function (i) { return '<div class="item"><span class="grow">' + a.esc(i.name || '') + '<div class="small muted">' + a.qty(i.qty) + ' × ' + F(i.price) + '</div></span><b>' + F(i.qty * i.price) + '</b></div>'; }).join('') + '<div class="item"><b class="grow">Total</b><b style="font-size:18px">' + F(s.total) + '</b></div></div>' +
               (s.clientKey ? '<a class="btn full" id="nC" href="#/clients/' + encodeURIComponent(s.clientKey) + '" style="margin-top:10px">Voir la fiche du client</a>' : '') + '<button class="btn ghost full" id="nOk" style="margin-top:8px">Fermer</button>',

@@ -141,7 +141,7 @@
     var tq; document.getElementById('agQ').oninput = function () { var v = this.value; clearTimeout(tq); tq = setTimeout(function () { st.q = v; st.shown = 60; draw(); }, 170); };
     /* Chaque lecture est limitée à l'agro : c'est ce que les règles de la base permettent au rôle « agro ». */
     var full = a.S.owner || a.can(['comptable']);
-    Promise.all([
+    var load = function () { Promise.all([
       get(db.collection('sales').where('act', '==', 'agro')), get(db.collection('payments').where('act', '==', 'agro')), get(db.collection('expenses').where('act', '==', 'agro')),
       get(db.collection('echanges').where('vers', '==', true)),
       /* Ceux qui voient tout recalculent les comptes tout de suite ; le responsable agro lit le dernier calcul. */
@@ -149,6 +149,10 @@
     ]).then(function (r) {
       var XS = {}; r[0].forEach(function (s) { if (s.status === 'annulee') XS[s.id] = 1; });
       D.sales = r[0]; D.pays = r[1].filter(function (p) { return !(p.saleId && XS[p.saleId]); }); /* facture annulée : ses paiements ne comptent plus */ D.exps = r[2]; D.vers = r[3]; D.accs = (r[4] && r[4].accs) || []; D.at = (r[4] && r[4].at) || 0; D.ok = true; draw();
-    }, function () { D.err = true; draw(); });
+    }, function () { if (!D.ok) { D.err = true; draw(); } }); };
+    load();
+    /* Une facture vient d'être modifiée (js/factedit.js) : la page relit ses ventes et ses paiements, pour montrer tout de suite le nouveau nom du client (v830). */
+    var onEd = function () { setTimeout(function () { if (document.getElementById('agB')) load(); }, 250); };
+    window.addEventListener('su-facture', onEd); if (a.sub) a.sub(function () { window.removeEventListener('su-facture', onEd); });
   };
 })();
