@@ -2590,3 +2590,15 @@ main:has(.o-tw,.tw,.db-scroll,.at-scroll){max-width:none}
   .side-head .slog::before,.side-head .slog::after{content:"";width:18px;height:3px;border-radius:2px;background:#d6322c}
 }
 @media (min-width:900px){.side-head .mob.btn-fermer{display:none!important}} /* le menu reste toujours ouvert sur ordinateur */
+
+/* Tickets Wi-Fi : ventes des vendeurs par jour, par mois, par année (v820) : trois touches, deux flèches, la carte du vendeur choisi. */
+.wfn-per{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.wfn-per button{all:unset;box-sizing:border-box;cursor:pointer;text-align:center;min-height:44px;line-height:40px;border-radius:99px;border:2px solid var(--wte);font-weight:700;font-size:15px;color:#fff}
+.wfn-per button.on{background:var(--wo);border-color:var(--wo);color:#1b1200;font-weight:800}
+.wfn-pn{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0}
+.wfn-pn b{flex:1;text-align:center;font-size:17px;color:#fff}
+.wfn-pn button{all:unset;box-sizing:border-box;cursor:pointer;flex:none;width:44px;height:44px;border-radius:50%;border:2px solid var(--wte);text-align:center;line-height:36px;font-size:26px;font-weight:800;color:#fff}
+.wfn-pn button[disabled]{opacity:.35;cursor:default}
+.wfn-who{display:flex;flex-direction:column;gap:3px;margin-top:10px;padding:12px 14px;border-radius:16px;background:rgba(6,35,26,.78)}
+.wfn-who b{font-size:18px;color:#fff}.wfn-who span{color:var(--ws);font-size:13.5px}.wfn-who em{font-style:normal;font-weight:700;font-size:13.5px;color:var(--wo)}
+.wfn-pback{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;line-height:42px;padding:0 16px;border-radius:99px;border:1px solid rgba(255,255,255,.4);font-weight:700;font-size:14px;color:#fff}

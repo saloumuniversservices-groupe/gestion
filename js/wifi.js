@@ -314,7 +314,9 @@
     };
 
     /* ---------- Comptabilité (écran) : les cartes de l'application + ventes du logiciel et commissions ---------- */
-    var nameOf = function (e) { if ((I.names || {})[e]) return I.names[e]; var x = (I.ventes || []).filter(function (v) { return v.by === e && v.byName; })[0]; return x ? x.byName : e; };
+    /* Le compte connecté s'affiche par son prénom, jamais par son adresse (demande du propriétaire, 16/12/2026). */
+    var meName = function () { var n = String(a.myName ? a.myName() || '' : '').trim().split(/\s+/)[0] || ''; return !n || /@/.test(n) ? 'Moi' : n.charAt(0).toUpperCase() + n.slice(1).toLowerCase(); };
+    var nameOf = function (e) { if ((I.names || {})[e]) return I.names[e]; var x = (I.ventes || []).filter(function (v) { return v.by === e && v.byName; })[0]; return x ? x.byName : e && e === I.me ? meName() : e; };
     var rate = function (e) { return +((I.rates || {})[e]) || 0; };
     var sumV = function (L) { return L.reduce(function (t, x) { return t + (+x.price || 0); }, 0); };
     var byWho = function (L) { var o = {}; L.forEach(function (x) { (o[x.by] = o[x.by] || []).push(x); }); return o; };
@@ -405,6 +407,8 @@
       var V = (I.ventes || []).filter(function (x) { return who === 'tous' || x.by === who; }), td = dk(), m0 = td.slice(0, 7), people = Object.keys(byWho(I.ventes || []));
       var tday = V.filter(function (x) { return x.d === td; }), tmon = V.filter(function (x) { return x.d.slice(0, 7) === m0; }), months = {};
       V.forEach(function (x) { (months[x.d.slice(0, 7)] = months[x.d.slice(0, 7)] || []).push(x); });
+      var y0 = td.slice(0, 4), tyear = V.filter(function (x) { return x.d.slice(0, 4) === y0; }), cyear = 0, sel0 = function () { return who === 'tous' ? null : who; };
+      Object.keys(months).forEach(function (m) { if (m.slice(0, 4) === y0) cyear += com(months[m]); });
       var mo = function (cls, lab, v, unit, k) { return '<button type="button" class="wfn-m ' + cls + '" data-f="' + k + '"><span>' + icOf(lab) + lab + '</span><b>' + v + '</b><small>' + unit + '</small></button>'; };
       /* Une vendeuse ne voit que ses ventes et sa commission (demande du propriétaire, 12/12/2026 : « simple pour moi et la vendeuse ») : pas les cartes du routeur. */
       $('wnB').innerHTML = '<h2 class="wfn-h">' + (d.seller ? 'Mes ventes' : 'Comptabilité') + '</h2>' + (d.seller ? '' : '<div class="wfn-panel"><div class="wfn-sub">Données réelles du routeur. Touchez une carte pour voir le détail.</div><div class="wfn-money">' +
@@ -416,25 +420,70 @@
         '<div class="wfn-panel"><div class="wfn-t">' + (d.seller ? 'Ce que j\'ai vendu et ma commission' : 'Ventes du logiciel et commissions') + '</div>' +
         (I.boss && people.length > 1 ? '<div class="wfn-chips"><button type="button" class="wfn-chip2' + (who === 'tous' ? ' on' : '') + '" data-w="tous">Tous</button>' + people.map(function (e) { return '<button type="button" class="wfn-chip2' + (who === e ? ' on' : '') + '" data-w="' + esc(e) + '">' + esc(nameOf(e)) + '</button>'; }).join('') + '</div>' : '') +
         '<div class="wfn-money">' + '<button type="button" class="wfn-m m-teal" data-dd="' + td + '"><span>' + icOf('Aujourd') + 'Aujourd\'hui</span><b>' + num(sumV(tday)) + '</b><small>FCFA · ' + tday.length + ' ticket(s)</small></button>' +
-        '<button type="button" class="wfn-m m-green" data-mm="' + m0 + '"><span>' + icOf('Ce') + 'Ce mois</span><b>' + num(sumV(tmon)) + '</b><small>FCFA' + (com(tmon) ? ' · commission ' + num(com(tmon)) : '') + '</small></button></div>' +
+        '<button type="button" class="wfn-m m-green" data-mm="' + m0 + '"><span>' + icOf('Ce') + 'Ce mois</span><b>' + num(sumV(tmon)) + '</b><small>FCFA' + (com(tmon) ? ' · commission ' + num(com(tmon)) : '') + '</small></button>' +
+        '<button type="button" class="wfn-m m-blue" data-yy="' + y0 + '" style="grid-column:1/-1"><span>' + icOf('Ce') + 'Cette année</span><b>' + num(sumV(tyear)) + '</b><small>FCFA · ' + tyear.length + ' ticket(s)' + (cyear ? ' · commission ' + num(cyear) : '') + '</small></button></div>' +
         (Object.keys(months).sort().reverse().map(function (m) { var L = months[m], c = com(L); return card(mName(m), fcfa(sumV(L)), '', L.length + ' ticket(s)', c ? 'Commission à payer : ' + fcfa(c) : '', ' data-mm="' + m + '"'); }).join('') || '<div class="wfn-sub">Aucune vente dans le logiciel pour l\'instant.</div>') +
         (I.boss ? '<button type="button" class="wfn-btn" id="wnSel" style="width:100%;margin-top:10px">Vendeurs (' + (I.sellers || []).length + ')</button>' : '') + '</div>';
       wire();
       [].forEach.call($('wnB').querySelectorAll('[data-w]'), function (b) { b.onclick = function () { who = b.dataset.w; account(); }; });
       [].forEach.call($('wnB').querySelectorAll('[data-vs]'), function (b) { b.onclick = function () { vSheet(b.dataset.vs); }; });
       [].forEach.call($('wnB').querySelectorAll('[data-pay]'), function (b) { b.onclick = function () { paySheet((I.ventes || []).filter(function (v) { return v.id === b.dataset.pay; })[0]); }; });
-      [].forEach.call($('wnB').querySelectorAll('[data-mm]'), function (b) { b.onclick = function () { month(b.dataset.mm); }; });
-      [].forEach.call($('wnB').querySelectorAll('[data-dd]'), function (b) { b.onclick = function () { month(b.dataset.dd.slice(0, 7), b.dataset.dd); }; });
+      [].forEach.call($('wnB').querySelectorAll('[data-mm]'), function (b) { b.onclick = function () { sales('m', b.dataset.mm, sel0()); }; });
+      [].forEach.call($('wnB').querySelectorAll('[data-dd]'), function (b) { b.onclick = function () { sales('j', b.dataset.dd, sel0()); }; });
+      [].forEach.call($('wnB').querySelectorAll('[data-yy]'), function (b) { b.onclick = function () { sales('a', b.dataset.yy, sel0()); }; });
       if ($('wnSel')) $('wnSel').onclick = sellers;
     };
-    var month = function (m, only) {
-      var V = (I.ventes || []).filter(function (x) { return x.d.slice(0, 7) === m && (who === 'tous' || x.by === who) && (!only || x.d === only); }), o = byWho(V), days = {};
-      V.forEach(function (x) { (days[x.d] = days[x.d] || []).push(x); });
-      a.sheet('<div class="wfn wfn-sh"><h2>' + (only ? 'Ventes du ' + dName(only) : 'Ventes de ' + mName(m)) + '</h2><div class="wfn-sum">' + V.length + ' ticket(s) · ' + fcfa(sumV(V)) + '</div>' +
-        '<div class="wfn-t">Qui a vendu quoi</div><div class="wfn-list">' + Object.keys(o).map(function (e) { var t = sumV(o[e]), r = rate(e); return card(nameOf(e), fcfa(t), '', o[e].length + ' ticket(s)' + (r ? ' · ' + r + ' %' : ''), r ? 'Sa commission : ' + fcfa(Math.round(t * r / 100)) : ''); }).join('') + '</div>' +
-        '<div class="wfn-t">Jour par jour</div>' + Object.keys(days).sort().reverse().map(function (x) { var L = days[x]; return '<div class="wfn-sum">' + dName(x) + ' · ' + fcfa(sumV(L)) + ' · ' + L.length + ' ticket(s)</div><div class="wfn-list">' + L.slice().sort(function (p, r) { return r.at - p.at; }).map(function (v) { return card(v.client || 'Sans nom client', v.price ? fcfa(v.price) : 'gratuit', v.mode === 'Crédit' && !v.paidAt ? 'var(--wr)' : '', planLabel(v.prof) + ' · ID ' + v.u, when(v.at).slice(-5) + ' · ' + (v.mode === 'Crédit' ? (v.paidAt ? 'crédit payé' : 'à crédit') : (v.mode || '')) + ' · vendu par ' + nameOf(v.by), ' data-sv="' + esc(v.id) + '"'); }).join('') + '</div>'; }).join('') + '</div>', function (sh) {
-        [].forEach.call(sh.querySelectorAll('[data-t]'), function (b) { b.onclick = function () { ticket(b.dataset.t); }; });
-        [].forEach.call(sh.querySelectorAll('[data-sv]'), function (b) { b.onclick = function () { saleSheet((I.ventes || []).filter(function (v) { return v.id === b.dataset.sv; })[0]); }; }); });
+    /* Ventes des vendeurs par jour, par mois, par année (demande du propriétaire, 16/12/2026 : « séparer les détails des vendeurs par jour, par mois, comme par année », dessin validé, v820) :
+       trois touches Jour / Mois / Année et deux flèches ; une carte par vendeur (tickets, argent, commission) ; toucher un vendeur = seulement ses ventes
+       (par année : ses mois ; par mois : ses jours ; par jour : ses tickets, qui s'ouvrent comme avant). La vendeuse a les mêmes touches, avec ses ventes. */
+    var J7 = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'], PL = { j: 10, m: 7, a: 4 }, PW = { j: 'ce jour', m: 'ce mois', a: 'cette année' };
+    var ymd = function (t) { var f = function (n) { return (n < 10 ? '0' : '') + n; }; return t.getFullYear() + '-' + f(t.getMonth() + 1) + '-' + f(t.getDate()); };
+    var cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
+    var perName = function (per, k) { return per === 'a' ? k : per === 'm' ? cap(mName(k)) : J7[new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)).getDay()] + ' ' + dName(k); };
+    var perMove = function (per, k, n) { var y = +k.slice(0, 4), m = +k.slice(5, 7) || 1, j = +k.slice(8, 10) || 1; return ymd(per === 'a' ? new Date(y + n, 0, 1) : per === 'm' ? new Date(y, m - 1 + n, 1) : new Date(y, m - 1, j + n)).slice(0, PL[per]); };
+    /* Commission d'une liste de ventes d'un vendeur : arrondie mois par mois, comme « Versements et commissions ». */
+    var comP = function (L, e) { var r = rate(e), o = {}, t = 0; if (!r) return 0; L.forEach(function (x) { o[x.d.slice(0, 7)] = (o[x.d.slice(0, 7)] || 0) + (+x.price || 0); }); Object.keys(o).forEach(function (m) { t += Math.round(o[m] * r / 100); }); return t; };
+    var sales = function (per, key, sel) {
+      var td = dk(), mine = !I.boss, box = null, P = { per: per, j: td, m: td.slice(0, 7), a: td.slice(0, 4), sel: mine ? (I.me || 'moi') : (sel || null) };
+      var setRef = function (p, k) { P.per = p; P[p] = k; if (p !== 'a') P.a = k.slice(0, 4); if (p === 'j') P.m = k.slice(0, 7); };
+      var all = function () { return (I.ventes || []).filter(function (x) { return mine || !P.sel || x.by === P.sel; }); };
+      /* La dernière période qui a des ventes dans l'année ou le mois choisi ; sinon aujourd'hui, sinon la fin de cette année ou de ce mois. */
+      var pick = function (pre, len) {
+        var L = all().map(function (x) { return x.d.slice(0, len); }).filter(function (k) { return k.slice(0, pre.length) === pre; }).sort(); if (L.length) return L[L.length - 1];
+        if (td.slice(0, pre.length) === pre) return td.slice(0, len);
+        return ymd(pre.length === 4 ? new Date(+pre + 1, 0, 0) : new Date(+pre.slice(0, 4), +pre.slice(5, 7), 0)).slice(0, len);
+      };
+      var tab = function (p) { var base = P.m.slice(0, 4) === P.a ? P.m : P.a; setRef(p, p === 'a' ? P.a : p === 'm' ? (P.m.slice(0, 4) === P.a ? P.m : pick(P.a, 7)) : (P.j.slice(0, base.length) === base ? P.j : pick(base, 10))); };
+      var body = function () {
+        var k = P[P.per], len = PL[P.per], V = all().filter(function (x) { return x.d.slice(0, len) === k; }), tot = sumV(V), e = P.sel, r = e ? rate(e) : 0, none = '<div class="wfn-sub" style="margin-top:10px">Aucune vente ' + PW[P.per] + '.</div>';
+        var grp = function (n) { var o = {}; V.forEach(function (x) { (o[x.d.slice(0, n)] = o[x.d.slice(0, n)] || []).push(x); }); return o; };
+        var rows = function (n, p, name) { var G = grp(n); return Object.keys(G).sort().reverse().map(function (g) { var L = G[g], c = n === 7 ? comP(L, e) : 0; return card(name(g), fcfa(sumV(L)), '', L.length + ' ticket(s)', c ? 'Commission : ' + fcfa(c) : '', ' data-pk="' + p + ':' + g + '"'); }).join(''); };
+        var h = '<h2>' + (mine ? 'Mes ventes' : 'Ventes des vendeurs') + '</h2>' +
+          '<div class="wfn-per">' + [['j', 'Jour'], ['m', 'Mois'], ['a', 'Année']].map(function (t) { return '<button type="button" class="' + (t[0] === P.per ? 'on' : '') + '" data-pt="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' +
+          '<div class="wfn-pn"><button type="button" data-pm="-1" aria-label="Avant">‹</button><b>' + esc(perName(P.per, k)) + '</b><button type="button" data-pm="1" aria-label="Après"' + (perMove(P.per, k, 1) > td.slice(0, len) ? ' disabled' : '') + '>›</button></div>';
+        if (!e) {
+          var o = byWho(V);
+          return h + '<div class="wfn-sum" style="text-align:center">' + V.length + ' ticket(s) · ' + fcfa(tot) + '</div><div class="wfn-list">' + (Object.keys(o).sort(function (x, y) { return sumV(o[y]) - sumV(o[x]) || o[y].length - o[x].length; }).map(function (w) {
+            var L = o[w], rw = rate(w); return card(nameOf(w), fcfa(sumV(L)), '', L.length + ' ticket(s)' + (rw ? ' · ' + rw + ' %' : ''), rw ? 'Commission : ' + fcfa(comP(L, w)) : '', ' data-se="' + esc(w) + '"'); }).join('') || none) + '</div>';
+        }
+        return h + (mine ? '' : '<button type="button" class="wfn-pback" data-pall="1">‹ Tous les vendeurs</button>') +
+          '<div class="wfn-who"><b>' + esc((mine ? '' : nameOf(e) + ' · ') + perName(P.per, k)) + '</b><span>' + V.length + ' ticket(s) · ' + fcfa(tot) + '</span>' + (r ? '<em>' + (mine ? 'Ma' : 'Sa') + ' commission (' + r + ' %) : ' + fcfa(comP(V, e)) + '</em>' : '') + '</div>' +
+          (!V.length ? none : '<div class="wfn-t" style="margin-top:12px">' + (mine ? 'Mes ' : 'Ses ') + (P.per === 'a' ? 'mois' : P.per === 'm' ? 'jours' : 'tickets') + '</div><div class="wfn-list">' +
+            (P.per === 'a' ? rows(7, 'm', function (g) { return cap(mName(g)); }) : P.per === 'm' ? rows(10, 'j', function (g) { return perName('j', g); }) :
+              V.slice().sort(function (p, q2) { return q2.at - p.at; }).map(function (v) { return card(v.client || 'Sans nom client', v.price ? fcfa(v.price) : 'gratuit', v.mode === 'Crédit' && !v.paidAt ? 'var(--wr)' : '', planLabel(v.prof) + ' · ID ' + v.u, when(v.at).slice(-5) + ' · ' + (v.mode === 'Crédit' ? (v.paidAt ? 'crédit payé' : 'à crédit') : (v.mode || '')), ' data-sv="' + esc(v.id) + '"'); }).join('')) + '</div>');
+      };
+      var draw = function (top) { if (!box) return; box.innerHTML = body(); wv(); var sc = top && box.closest ? box.closest('.sheet') : null; if (sc) sc.scrollTop = 0; };
+      var on = function (q2, f) { [].forEach.call(box.querySelectorAll(q2), function (b) { b.onclick = function () { f(b); }; }); };
+      var wv = function () {
+        on('[data-pt]', function (b) { tab(b.dataset.pt); draw(); });
+        on('[data-pm]', function (b) { if (b.disabled) return; setRef(P.per, perMove(P.per, P[P.per], +b.dataset.pm)); draw(); });
+        on('[data-pall]', function () { P.sel = null; draw(true); });
+        on('[data-se]', function (b) { P.sel = b.dataset.se; draw(true); });
+        on('[data-pk]', function (b) { setRef(b.dataset.pk.charAt(0), b.dataset.pk.slice(2)); draw(true); });
+        on('[data-sv]', function (b) { saleSheet((I.ventes || []).filter(function (v) { return v.id === b.dataset.sv; })[0]); });
+      };
+      setRef(per, key);
+      a.sheet('<div class="wfn wfn-sh" id="wvBox">' + body() + '</div>', function (sh) { box = sh.querySelector('#wvBox'); wv(); });
     };
     /* Vendeurs choisis par le responsable : nom et numéro (ou Gmail), commission, Retirer. */
     var sellers = function () {
