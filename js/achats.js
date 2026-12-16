@@ -135,21 +135,28 @@
     function oldLines(p) {
       if (!p.legacy || !window.SU_OLD) return null;
       if (OLDL[p.id] !== undefined) return OLDL[p.id];
-      OLDL[p.id] = null;
-      var ref = String(p.no || '').replace('↩', ''), t = p.createdAt ? new Date(p.createdAt) : null; if (!t) return null;
-      var ym = function (d) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(d).slice(0, 7); };
-      var ms = [ym(t), ym(new Date(t.getTime() - 20 * 86400000)), ym(new Date(t.getTime() + 20 * 86400000))].filter(function (m, i, l) { return l.indexOf(m) === i; });
-      Promise.all(ms.map(function (m) { return window.SU_OLD.month('purchases', m); })).then(function (ls) {
-        var r = null; ls.forEach(function (l) { l.forEach(function (x) { if (x.Ref === ref) r = x; }); }); if (!r || !(r.L || []).length || r.L.length <= (p.items || []).length) return;
-        var L = r.L.map(function (l) { var q = +l.quantity || 0, tt = +l.total || 0; return { name: String(l.name || '').trim(), code: l.code || '', qty: q, cost: q ? Math.round(tt / q * 100) / 100 : tt }; });
-        var sum = function () { return L.reduce(function (z, i) { return z + i.qty * i.cost; }, 0); };
-        if (+r.shipping) L.push({ name: 'Frais de transport', qty: 1, cost: +r.shipping });
-        if (+r.discount) L.push({ name: 'Remise', qty: 1, cost: -(+r.discount) });
-        var rest = Math.round(((p.total || 0) - sum()) * 100) / 100; if (Math.abs(rest) >= 1) L.push({ name: rest > 0 ? 'Taxe et autres frais' : 'Ajustement', qty: 1, cost: rest });
-        OLDL[p.id] = L; draw();
-      }).catch(function () {});
+      oldFetch(p).then(function (L) { if (L) draw(); });
       return null;
     }
+  }
+  /* Lit une seule fois les lignes complètes d'un achat repris d'avant (OLDL) ; sert à la page de l'achat et au relevé du fournisseur. */
+  var OLDP = {};
+  function oldFetch(p) {
+    if (!p.legacy || !window.SU_OLD) return Promise.resolve(null);
+    if (OLDP[p.id]) return OLDP[p.id];
+    if (OLDL[p.id] === undefined) OLDL[p.id] = null;
+    var ref = String(p.no || '').replace('↩', ''), t = p.createdAt ? new Date(p.createdAt) : null; if (!t) return Promise.resolve(null);
+    var ym = function (d) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(d).slice(0, 7); };
+    var ms = [ym(t), ym(new Date(t.getTime() - 20 * 86400000)), ym(new Date(t.getTime() + 20 * 86400000))].filter(function (m, i, l) { return l.indexOf(m) === i; });
+    return (OLDP[p.id] = Promise.all(ms.map(function (m) { return window.SU_OLD.month('purchases', m); })).then(function (ls) {
+      var r = null; ls.forEach(function (l) { l.forEach(function (x) { if (x.Ref === ref) r = x; }); }); if (!r || !(r.L || []).length || r.L.length <= (p.items || []).length) return null;
+      var L = r.L.map(function (l) { var q = +l.quantity || 0, tt = +l.total || 0; return { name: String(l.name || '').trim(), code: l.code || '', qty: q, cost: q ? Math.round(tt / q * 100) / 100 : tt }; });
+      var sum = function () { return L.reduce(function (z, i) { return z + i.qty * i.cost; }, 0); };
+      if (+r.shipping) L.push({ name: 'Frais de transport', qty: 1, cost: +r.shipping });
+      if (+r.discount) L.push({ name: 'Remise', qty: 1, cost: -(+r.discount) });
+      var rest = Math.round(((p.total || 0) - sum()) * 100) / 100; if (Math.abs(rest) >= 1) L.push({ name: rest > 0 ? 'Taxe et autres frais' : 'Ajustement', qty: 1, cost: rest });
+      OLDL[p.id] = L; return L;
+    }).catch(function () { return null; }));
   }
   /* Payer une commande avant de la recevoir (demande du propriétaire, 13/12/2026 : « c'est à lui de choisir les modes de paiement » ; « ce n'est pas une avance
      de créances : Mandiaye paie souvent les fournisseurs avant même de recevoir la commande ») : un vrai paiement fournisseur (l'argent sort du compte choisi
@@ -173,7 +180,7 @@
           var btn = this; if (a.dupGate && a.dupGate(btn, function () { return Promise.resolve((D.pay || []).filter(function (p) { return p.purchaseId === advKey(sid, o, oid) && Math.round(+p.amount || 0) === v; }).map(function (p) { return 'Paiement de ' + a.fmt(v) + ' F déjà noté sur cette commande (' + (PAY[p.mode] || p.mode || '') + ')'; })); }, 'Ce paiement')) return;
           btn.disabled = true;
           a.db.collection('supplierPayments').add({ purchaseId: advKey(sid, o, oid), purchaseNo: 'Commande ' + (o.no || oid), supplierId: sid, supplierName: s.name || '', act: SU_ACT_OF((o.items || []).map(function (l) { return { cat: l.cat, qty: l.qty, price: l.cost }; })), amount: v, mode: m, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', by: a.S.email, byName: a.myName(), at: a.TS() })
-            .then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(v) + ' F à ' + (s.name || 'un fournisseur') + ' pour la commande ' + (o.no || oid) + ', avant la réception (' + PAY[m] + ')'); close(); a.toast('Paiement enregistrée'); })
+            .then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(v) + ' F à ' + (s.name || 'un fournisseur') + ' pour la commande ' + (o.no || oid) + ', avant la réception (' + PAY[m] + ')'); close(); a.toast('Paiement enregistré'); })
             .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
@@ -196,6 +203,81 @@
             .catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
+  }
+  /* ---------- Relevé de compte et paiement en une fois d'un fournisseur ----------
+     Demande de Mandiaye (16/12/2026, transmise par le propriétaire : « les fournisseurs doivent avoir des relevés de compte comme les clients, et lui permettre
+     de tout payer ensemble pour chaque fournisseur »). Achats à payer = ceux du fournisseur qui ne sont pas annulés et dont il reste quelque chose (p.left,
+     calculé par watchPurchases avec SU_SPAID : un seul calcul, le même que « Je lui dois »), du plus ancien au plus récent. */
+  function supOpen(D, sid) { return D.pur.filter(function (p) { return p.supplierId === sid && p.status !== 'annulee' && p.left > 0.5; }).sort(function (x, y) { return (x.createdAt || 0) - (y.createdAt || 0); }); }
+  function supDue(D, s) { var g = supOpen(D, s.id).reduce(function (t, p) { return t + p.left; }, 0); return Math.max(0, Math.round(g - (s.oldCredit || 0))); }
+  function actOfP(p) { return p.act || SU_ACT_OF((p.items || []).map(function (l) { return { cat: l.cat, qty: l.qty, price: l.cost }; })); }
+  /* Répartit un montant sur les achats, les plus anciens d'abord : [{ p, part, fin }] (fin = l'achat est soldé). */
+  function supSplit(open, amt) { var out = []; open.forEach(function (p) { if (amt <= 0) return; var part = Math.min(amt, Math.round(p.left)); if (part <= 0) return; amt -= part; out.push({ p: p, part: part, fin: part >= Math.round(p.left) }); }); return out; }
+  function payAll(D, s) {
+    var a = A(), esc = a.esc, open = supOpen(D, s.id), due = supDue(D, s);
+    if (!(due > 0)) return a.toast('Vous ne devez rien à ce fournisseur');
+    a.sheet('<h2>Payer ' + esc(s.name || 'le fournisseur') + '</h2><div class="card kpi" style="text-align:center"><div class="t">Je lui dois</div><div class="v warn">' + a.fmt(due) + ' F</div><div class="small muted">' + open.length + ' achat' + (open.length > 1 ? 's' : '') + ' à payer</div></div>' +
+      '<label class="field"><span>Montant payé (F)</span><input class="input" id="pzA" type="number" inputmode="numeric" min="1" value="' + due + '"></label>' +
+      '<div class="field"><span>Payé par</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="pzm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') +
+        '<label class="choice"><input type="radio" name="pzm" value="plus"><b>Plusieurs moyens</b></label></div></div><div id="pzMulti" hidden></div>' +
+      '<div data-acct></div>' +
+      '<div class="card"><div class="card-h">Ce paiement règle</div><div class="list" id="pzL"></div></div>' +
+      '<div class="small muted">Le paiement solde d\'abord les achats les plus anciens.</div><button class="btn full" id="pzGo">Enregistrer le paiement</button>',
+      function (el, close) {
+        if (window.SU_ACCT) window.SU_ACCT.mount(el, (open[0] || {}).site);
+        var MP = null, sel = function () { return el.querySelector('input[name=pzm]:checked').value; };
+        var amtOf = function () { return sel() === 'plus' ? (MP ? MP.get().reduce(function (t, l) { return t + l.a; }, 0) : 0) : Math.round(+el.querySelector('#pzA').value || 0); };
+        var show = function () {
+          var v = amtOf(), sp = supSplit(open, Math.min(v, due));
+          el.querySelector('#pzL').innerHTML = sp.length ? sp.map(function (x) { var t = x.p.createdAt ? new Date(x.p.createdAt) : null; return '<div class="item"><div class="grow"><b>' + esc(x.p.no) + '</b> <span class="small muted">' + (t ? esc(a.D_DAY.format(t)) : '') + '</span><div class="small muted">' + (x.fin ? 'soldé' : 'en partie : reste ' + a.fmt(Math.round(x.p.left) - x.part) + ' F') + '</div></div><b>' + a.fmt(x.part) + ' F</b></div>'; }).join('') +
+            (v > due ? '<div class="item"><b class="grow" style="color:var(--rouge)">' + a.fmt(v - due) + ' F de plus que ce que vous lui devez</b></div>' : '') : '<div class="empty">Écrivez le montant payé.</div>';
+        };
+        el.addEventListener('change', function (e) { if (!e.target || e.target.name !== 'pzm') return; var on = sel() === 'plus'; el.querySelector('#pzMulti').hidden = !on; el.querySelector('#pzA').closest('.field').hidden = on; if (on && !MP) MP = a.multiPay(el.querySelector('#pzMulti'), Math.min(due, Math.round(+el.querySelector('#pzA').value || due)), PAY); show(); });
+        el.addEventListener('input', show); el.addEventListener('change', show); show();
+        el.querySelector('#pzGo').onclick = function () {
+          var mode = sel(), lines = mode === 'plus' ? (MP ? MP.get() : []) : null, amt = amtOf();
+          if (!(amt > 0)) return a.toast('Écrivez le montant payé');
+          if (amt > due) return a.toast('Le montant dépasse ce que vous lui devez (' + a.fmt(due) + ' F)');
+          if (!lines) lines = [{ m: mode, a: amt }];
+          /* Jamais de doublon : ce fournisseur a-t-il déjà reçu ce montant aujourd'hui ? (paiements notés à la même minute = un seul paiement) */
+          var btn = this; if (a.dupGate && a.dupGate(btn, function () { var t0 = new Date(); t0.setHours(0, 0, 0, 0); var g = {}; (D.pay || []).forEach(function (x) { var t = a.toDate(x.at); if (x.supplierId !== s.id || !t || t < t0) return; var k = Math.floor(t.getTime() / 6e4); g[k] = (g[k] || 0) + Math.round(+x.amount || 0); }); return Promise.resolve(Object.keys(g).filter(function (k) { return g[k] === amt; }).map(function (k) { return a.fmt(amt) + ' F déjà payés aujourd\'hui à ' + (s.name || 'ce fournisseur') + ' à ' + new Date(k * 6e4).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }); })); }, 'Ce paiement')) return;
+          var b = a.db.batch(), acct = window.SU_ACCT ? window.SU_ACCT.read(el) : '', lefts = open.map(function (p) { return Math.round(p.left); }), nos = [];
+          /* Chaque moyen solde d'abord les achats les plus anciens, puis le moyen suivant continue où le précédent s'est arrêté : un vrai paiement par achat et par moyen. */
+          lines.forEach(function (ln) { var left = ln.a; open.forEach(function (p, i) { if (left <= 0 || lefts[i] <= 0) return; var part = Math.min(left, lefts[i]); left -= part; lefts[i] -= part; if (nos.indexOf(p.no) < 0) nos.push(p.no);
+            b.set(a.db.collection('supplierPayments').doc(), { purchaseId: p.id, purchaseNo: p.no, supplierId: s.id, supplierName: s.name || p.supplierName || '', act: actOfP(p), amount: part, mode: ln.m, acct: acct, by: a.S.email, byName: a.myName(), at: a.TS() }); }); });
+          btn.disabled = true;
+          b.commit().then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(amt) + ' F à ' + (s.name || 'un fournisseur') + ' (' + lines.map(function (l) { return PAY[l.m] + (lines.length > 1 ? ' ' + a.fmt(l.a) + ' F' : ''); }).join(' + ') + ') : ' + nos.join(', ')); close(); a.toast('Paiement enregistré : ' + nos.length + ' achat' + (nos.length > 1 ? 's' : '') + ' réglé' + (nos.length > 1 ? 's' : '')); })
+            .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
+      });
+  }
+  /* Le relevé : même PDF que celui d'un client (SU_DOCS.statement avec o.sup) : chaque achat à payer avec ses lignes, chaque paiement et ce qui reste. */
+  function supItems(D, s) {
+    var a = A(), PL = PAY;
+    return supOpen(D, s.id).map(function (p) {
+      var t = p.createdAt ? new Date(p.createdAt) : new Date(), its = OLDL[p.id] || p.items || [], lines = its.map(function (it) { return [it.name + (it.code ? ' · ' + it.code : ''), a.qty(it.qty) + ' × ' + a.fmt(it.cost), Math.round((+it.qty || 0) * (+it.cost || 0))]; });
+      if (!OLDL[p.id] && p.flow === 2 && p.ship) lines.push(['Transport, douane, autres frais', '', Math.round(p.ship)]);
+      if (!OLDL[p.id] && p.flow === 2 && p.discount) lines.push(['Remise du fournisseur', '', -Math.round(p.discount)]);
+      if (p.avoir) lines.push(['Retour au fournisseur (avoir)', '', -Math.round(p.avoir)]);
+      var dir = (D.pay || []).filter(function (x) { return x.purchaseId === p.id; }).sort(function (x, y) { return (a.toDate(x.at) || 0) - (a.toDate(y.at) || 0); });
+      var pays = dir.map(function (x) { return [a.toDate(x.at) || new Date(), PL[x.mode] || x.mode || '', +x.amount || 0]; });
+      var viaOrd = Math.round((p.paidSum || 0) - (p.oldPaid || 0) - dir.reduce(function (z, x) { return z + (+x.amount || 0); }, 0));
+      if (viaOrd > 0 && p.order) { var op = (D.pay || []).filter(function (x) { return x.purchaseId === 'avance:' + s.id + ':' + p.order; }).map(function (x) { return a.toDate(x.at); }).filter(Boolean).sort(function (x, y) { return x - y; })[0]; pays.push([op || t, 'avec la commande ' + p.order, viaOrd]); }
+      return { no: p.no, lab: 'Achat', date: t, days: Math.max(0, Math.floor((Date.now() - t) / 864e5)), legacy: !lines.length, lines: lines, total: Math.round((p.total || 0) - (p.avoir || 0)), paidBefore: p.oldPaid || 0, pays: pays, left: Math.round(p.left) };
+    });
+  }
+  function supStatement(D, s) {
+    var open = supOpen(D, s.id), co = open.length && open.every(function (p) { var k = actOfP(p); return k === 'agro' || k === 'suns'; }) ? 'SUNUS' : 'SA';
+    return Promise.all(open.map(oldFetch)).then(function () { return window.SU_DOCS.statement({ sup: true, client: { name: s.name || 'Fournisseur', phone: s.phone || '', vehicle: s.note || '' }, items: supItems(D, s), company: co, credit: Math.round(s.oldCredit || 0) }); });
+  }
+  function supStRun(D, s, b, how) {
+    var a = A(), DOC = window.SU_DOCS; if (!DOC) return a.toast('Mettez le logiciel à jour');
+    var due = supDue(D, s), name = s.name || 'Fournisseur', fname = 'Releve-fournisseur-' + name.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 30), phone = String(s.phone || '').replace(/\D/g, '');
+    var msg = 'Bonjour ' + name + ', voici le relevé de nos achats chez vous au ' + a.cap(a.D_DAY.format(new Date())) + ' : il reste ' + a.fmt(due) + ' F à vous payer. Merci de votre confiance.\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe');
+    if (how === 'view') { if (!window.SU_FIND || !window.SU_FIND.viewPdf) return a.toast('Mettez le logiciel à jour'); return window.SU_FIND.viewPdf(function () { return supStatement(D, s); }, fname + '.pdf', msg, phone); }
+    if (how === 'pdf') return DOC.busy(b, function () { return supStatement(D, s).then(function (blob) { DOC.saveBlob(blob, fname + '.pdf'); }); });
+    if (!(phone.length === 9 || phone.length >= 11)) return a.toast('Pas de numéro WhatsApp pour ce fournisseur : utilisez « PDF », ou ajoutez son numéro avec « Modifier ».');
+    DOC.busy(b, function () { return supStatement(D, s).then(function (blob) { return DOC.share(blob, fname + '.pdf', msg, phone); }).then(function () { a.log('achat', a.myName() + ' a envoyé le relevé de compte au fournisseur ' + name + ' (' + a.fmt(due) + ' F)'); }); });
   }
   function returnSupplier(p) {
     var a = A(), esc = a.esc, back = {};
@@ -960,9 +1042,22 @@
         (s.phone ? '<a class="btn sm wa" data-sup="1" target="_blank" rel="noopener" href="https://wa.me/' + String(s.phone).replace(/\D/g, '').replace(/^(\d{9})$/, '221$1') + '">WhatsApp</a>' : '') + (canBuy() ? '<button class="btn sm" id="fB">Nouvel achat</button><button class="btn sm ghost" id="fE">Modifier</button>' : '') + '</div></div>' +
         (s.oldCredit ? '<div class="note">' + esc(s.oldCreditNote || '') + (owes ? ' · <b>Il me doit ' + a.fmt(owes) + ' F</b>' : ' · déduit de ce que je lui dois') + '</div>' : '') + '<div class="grid4"><div class="card kpi"><div class="t">Je lui dois</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(Math.round(due)) + ' F</div></div>' + (owes > 0.5 ? '<div class="card kpi"><div class="t">Il me doit (avance)</div><div class="v" style="color:#46ad36">' + a.fmt(Math.round(owes)) + ' F</div><div class="small muted">payé en trop</div></div>' : '') + '<div class="card kpi"><div class="t">Achats</div><div class="v">' + l.length + '</div><div class="small muted">' + a.fmt(l.reduce(function (t, p) { return t + (p.status === 'annulee' ? 0 : p.total); }, 0)) + ' F</div></div></div>' +
         (ordRows(D, 'tous', id) ? '<div class="card"><div class="card-h">Commandes en cours</div><div class="list">' + ordRows(D, 'tous', id) + '</div></div>' : '') +
+        /* Relevé de compte (comme celui d'un client) : les achats à payer, du plus ancien au plus récent ; Voir (visionneuse : Télécharger, Imprimer, WhatsApp,
+           Partager), PDF, Envoyer (au fournisseur, depuis le numéro de l'entreprise). Puis « Payer le fournisseur » : un seul paiement pour tout (payAll). */
+        (function () {
+          var op = supOpen(D, id); if (!op.length) return '';
+          var bs = 'height:28px;padding:0 10px;font-size:12.5px', dd = function (t) { return new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: 'numeric' }).format(t); };
+          return '<div class="card"><div class="card-h"><span>Relevé de compte <span class="muted small">au ' + esc(a.D_DAY.format(new Date())) + '</span></span><span class="row" style="gap:6px"><button type="button" class="btn sm ghost" id="fStV" title="Voir le relevé en PDF dans le logiciel (format A4)" style="' + bs + '">Voir</button><button type="button" class="btn sm ghost" id="fStP" title="Télécharger le relevé en PDF" style="' + bs + '">PDF</button><button type="button" class="btn sm ghost" id="fSt" title="Envoyer le relevé au fournisseur sur WhatsApp, depuis le numéro de l\'entreprise" style="' + bs + '">Envoyer ›</button></span></div><div class="list">' +
+            op.map(function (p) { var t = p.createdAt ? new Date(p.createdAt) : null, tot = (p.total || 0) - (p.avoir || 0); return '<a class="item" href="#/achats/' + esc(p.id) + '"><div class="grow"><b>' + esc(p.no) + '</b> <span class="small muted">' + (t ? esc(dd(t)) : '') + '</span><div class="small muted">montant ' + a.fmt(Math.round(tot)) + ' F · payé ' + a.fmt(Math.round(tot - p.left)) + ' F' + (t ? ' · ' + Math.max(0, Math.floor((Date.now() - t) / 864e5)) + ' jour(s)' : '') + '</div></div><b style="color:#c1502a">' + a.fmt(Math.round(p.left)) + ' F</b></a>'; }).join('') +
+            (s.oldCredit ? '<div class="item"><span class="grow muted">Avance déjà versée</span><b>− ' + a.fmt(Math.round(Math.min(s.oldCredit, gross))) + ' F</b></div>' : '') +
+            '<div class="item"><b class="grow">Total à payer · ' + op.length + ' achat' + (op.length > 1 ? 's' : '') + '</b><b style="font-size:17px;color:#c1502a">' + a.fmt(Math.round(due)) + ' F</b></div></div></div>' +
+            (canBuy() && due > 0.5 ? '<button class="btn full" id="fPay">Payer le fournisseur</button><div class="small muted" style="margin-top:-6px">Un seul paiement pour tout : il solde d\'abord les achats les plus anciens.</div>' : '');
+        })() +
         '<div class="card list">' + (l.length ? l.map(function (p) { return '<a class="item" href="#/achats/' + esc(p.id) + '"><span class="grow"><b>' + esc(p.no) + '</b> · ' + a.fmt(p.total) + ' F</span>' + (p.left ? '<span class="badge out">' + a.fmt(p.left) + ' F</span>' : p.over > 0.5 ? '<span class="badge">payé en trop ' + a.fmt(Math.round(p.over)) + ' F</span>' : '<span class="badge grey">' + (p.status === 'commandee' ? 'à recevoir' : 'soldé') + '</span>') + '</a>'; }).join('') : '<div class="empty">Aucun achat.</div>') + '</div>';
       var e = el.querySelector('#fE'); if (e) e.onclick = function () { supplierSheet(s); };
       var fb = el.querySelector('#fB'); if (fb) fb.onclick = function () { buySheet(D, { sid: id }); };
+      var fp = el.querySelector('#fPay'); if (fp) fp.onclick = function () { payAll(D, s); };
+      [['fStV', 'view'], ['fStP', 'pdf'], ['fSt', 'send']].forEach(function (x) { var b = el.querySelector('#' + x[0]); if (b) b.onclick = function () { supStRun(D, s, this, x[1]); }; });
     });
   }
 

@@ -110,7 +110,7 @@
         g.room(Math.min(need, 34), null, g.deep ? 266 : 268);
         // Bandeau de la facture : date, numéro, ancienneté
         g.col('setFillColor', INK); doc.roundedRect(L, g.y - 5.5, W, 9, 1.5, 1.5, 'F');
-        g.font('bold', 9, WHITE); g.txt((x.pret ? 'Prêt ' : 'Facture ') + x.no + '  ·  ' + SHORT(x.date), L + 4, g.y);
+        g.font('bold', 9, WHITE); g.txt((x.pret ? 'Prêt ' : x.lab ? x.lab + ' ' : 'Facture ') + x.no + '  ·  ' + SHORT(x.date), L + 4, g.y);
         var dl = x.days <= 0 ? "aujourd'hui" : x.days === 1 ? '1 jour' : x.days + ' jours';
         g.font('bold', 8, WHITE); var bw = doc.getTextWidth(g.T(dl)) + 7; g.col('setFillColor', x.days > 30 ? g.ACC : [110, 112, 118]); doc.roundedRect(R - bw - 2, g.y - 4, bw, 6, 3, 3, 'F'); g.txt(dl, R - 2 - bw / 2, g.y, { align: 'center' });
         g.y += 8;
@@ -125,18 +125,18 @@
         }); }
         g.room(12 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5, null, g.deep ? 266 : 268);
         g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.line(L, g.y - 1.5, R, g.y - 1.5); g.y += 3;
-        g.font('normal', 9.3, MID); g.txt(x.pret ? 'Montant prêté' : 'Total de la facture', L + 4, g.y); g.font('bold', 9.8, INK); g.txt(g.F(x.total), cM, g.y, { align: 'right' }); g.y += 4.5;
+        g.font('normal', 9.3, MID); g.txt(x.pret ? 'Montant prêté' : x.lab ? 'Total de l\'achat' : 'Total de la facture', L + 4, g.y); g.font('bold', 9.8, INK); g.txt(g.F(x.total), cM, g.y, { align: 'right' }); g.y += 4.5;
         g.font('normal', 9, GREEN);
         if (x.paidBefore) { g.txt('Déjà payé', L + 4, g.y); g.txt('- ' + g.F(x.paidBefore), cM, g.y, { align: 'right' }); g.y += 4.5; }
         x.pays.forEach(function (p) { g.txt('Payé le ' + SHORT(p[0]) + (p[1] ? ' · ' + p[1] : ''), L + 4, g.y); g.txt('- ' + g.F(p[2]), cM, g.y, { align: 'right' }); g.y += 4.5; });
         g.col('setFillColor', g.ACC.map(function (c) { return Math.round(255 - (255 - c) * 0.1); })); doc.rect(L, g.y - 4, W, 7, 'F');
-        g.font('bold', 9.8, g.ACC); g.txt(x.pret ? 'Reste sur ce prêt' : 'Reste sur cette facture', L + 4, g.y + 0.6); g.txt(g.F(x.left), cM, g.y + 0.6, { align: 'right' });
+        g.font('bold', 9.8, g.ACC); g.txt(x.pret ? 'Reste sur ce prêt' : x.lab ? 'Reste sur cet achat' : 'Reste sur cette facture', L + 4, g.y + 0.6); g.txt(g.F(x.left), cM, g.y + 0.6, { align: 'right' });
         g.y += 8.5;
       };
       g.finish = function (ref) {
         // Publicité : la boutique en ligne, avec un code QR
         /* Une feuille A4 : si la page est pleine, on n'ajoute pas une page juste pour la publicité. */
-        var py = 248; if (g.y <= 247.5) (function () {
+        var py = 248; if (g.y <= 247.5 && !g.noAd) (function () { /* noAd : pas de publicité (relevé d'un fournisseur) */
         var tint = g.ACC.map(function (c) { return Math.round(255 - (255 - c) * 0.07); }), edge = g.ACC.map(function (c) { return Math.round(255 - (255 - c) * 0.25); });
         g.col('setFillColor', tint); g.col('setDrawColor', edge); doc.setLineWidth(0.3); doc.roundedRect(L, py, g.W, 20.5, 2.5, 2.5, 'FD');
         g.col('setFillColor', g.ACC); doc.rect(L, py + 4, 1.4, 14, 'F');
@@ -313,16 +313,19 @@
   }
 
   /* Relevé des créances : o = { client:{name, phone, vehicle}, items:[{no, date:Date, days, legacy, lines:[[désignation, qté×prix, montant]], total, paidBefore, pays:[[Date, mode, montant]], left}] } */
+  /* o.sup : relevé de compte d'un fournisseur (demande de Mandiaye, 16/12/2026) : mêmes blocs, mais « Achat », « Fournisseur », pas de « comment payer »
+     ni de publicité ; o.credit = avance déjà versée chez lui (payé en trop avant), retirée du reste à payer. */
   function statement(o) {
-    var open = o.items.filter(function (x) { return x.left > 0; });
-    var totalLeft = open.reduce(function (t, x) { return t + x.left; }, 0);
-    var ref = 'Relevé ' + new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()).replace(/-/g, '');
-    return base({ company: o.company && window.SU_COS ? window.SU_COS()[o.company] : undefined, title: 'RELEVÉ DE CRÉANCES', no: null, dateLabel: 'au ' + LONG(new Date()), badge: open.length ? [open.length + ' facture' + (open.length > 1 ? 's' : '') + ' à payer', RED] : ['À JOUR', GREEN] }).then(function (g) {
-      var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a;
-      g.card(L, W, 'Client', [[o.client.name || 'Client', true], [o.client.phone ? 'Tél. ' + o.client.phone : ''], [o.client.vehicle || '']]);
+    var open = o.items.filter(function (x) { return x.left > 0; }), S = !!o.sup, cr = S ? Math.max(0, +o.credit || 0) : 0;
+    var totalLeft = open.reduce(function (t, x) { return t + x.left; }, 0), net = Math.max(0, totalLeft - cr);
+    var ref = (S ? 'Relevé fournisseur ' : 'Relevé ') + new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()).replace(/-/g, '');
+    var what = S ? 'achat' : 'facture';
+    return base({ company: o.company && window.SU_COS ? window.SU_COS()[o.company] : undefined, title: S ? 'RELEVÉ DE COMPTE FOURNISSEUR' : 'RELEVÉ DE CRÉANCES', no: null, dateLabel: 'au ' + LONG(new Date()), badge: open.length && net > 0 ? [open.length + ' ' + what + (open.length > 1 ? 's' : '') + ' à payer', RED] : ['À JOUR', GREEN] }).then(function (g) {
+      var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a; g.noAd = S;
+      g.card(L, W, S ? 'Fournisseur' : 'Client', [[o.client.name || (S ? 'Fournisseur' : 'Client'), true], [o.client.phone ? 'Tél. ' + o.client.phone : ''], [o.client.vehicle || '']]);
       g.y += g.lastH + 6;
       if (!open.length) {
-        g.font('bold', 13, GREEN); g.txt('Aucun reste à payer. Merci de votre confiance !', L, g.y); g.y += 10;
+        g.font('bold', 13, GREEN); g.txt(S ? 'Rien à payer à ce fournisseur à ce jour.' : 'Aucun reste à payer. Merci de votre confiance !', L, g.y); g.y += 10;
         return g.finish(ref);
       }
       var cQ = 140, cM = R - 3;
@@ -330,19 +333,22 @@
       // Récapitulatif
       var totalInv = open.reduce(function (t, x) { return t + x.total; }, 0), paidSum = totalInv - totalLeft;
       var ag = [[0, 30, 'Moins de 30 jours'], [31, 90, '1 à 3 mois'], [91, 99999, 'Plus de 3 mois']].map(function (b) { return [b[2], open.filter(function (x) { return x.days >= b[0] && x.days <= b[1]; }).reduce(function (t, x) { return t + x.left; }, 0)]; }).filter(function (b) { return b[1] > 0; });
-      g.room(44);
+      var ex = cr ? 5 : 0;
+      g.room(44 + ex);
       var y = g.y, bx = 112, bw = R - bx;
-      g.col('setFillColor', SOFT); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(bx, y, bw, 14, 2.5, 2.5, 'FD');
-      g.font('normal', 9.3, MID); g.txt('Total des factures', bx + 5, y + 6); g.font('bold', 9.8, INK); g.txt(g.F(totalInv), R - 5, y + 6, { align: 'right' });
+      g.col('setFillColor', SOFT); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(bx, y, bw, 14 + ex, 2.5, 2.5, 'FD');
+      g.font('normal', 9.3, MID); g.txt(S ? 'Total des achats' : 'Total des factures', bx + 5, y + 6); g.font('bold', 9.8, INK); g.txt(g.F(totalInv), R - 5, y + 6, { align: 'right' });
       g.font('normal', 9.3, GREEN); g.txt('Déjà payé', bx + 5, y + 11); g.txt('- ' + g.F(paidSum), R - 5, y + 11, { align: 'right' });
-      g.col('setFillColor', g.ACC); doc.roundedRect(bx, y + 17, bw, 12, 2.5, 2.5, 'F');
-      g.font('bold', 10.5, WHITE); g.txt('Total à payer aujourd\'hui', bx + 5, y + 24.6); g.font('bold', 13, WHITE); g.txt(g.F(totalLeft), R - 5, y + 24.8, { align: 'right' });
-      g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 6);
-      g.font('normal', 8.8, MID); g.txt(doc.splitTextToSize(g.T('Ce relevé reprend vos factures pas encore réglées à ce jour.'), bx - L - 10), L, y + 12);
+      if (cr) { g.txt('Avance déjà versée', bx + 5, y + 16); g.txt('- ' + g.F(Math.min(cr, totalLeft)), R - 5, y + 16, { align: 'right' }); }
+      g.col('setFillColor', g.ACC); doc.roundedRect(bx, y + 17 + ex, bw, 12, 2.5, 2.5, 'F');
+      g.font('bold', 10.5, WHITE); g.txt(S ? 'Reste à payer' : 'Total à payer aujourd\'hui', bx + 5, y + 24.6 + ex); g.font('bold', 13, WHITE); g.txt(g.F(net), R - 5, y + 24.8 + ex, { align: 'right' });
+      g.font('bold', 12, INK); g.txt(S ? 'Relevé de nos achats' : 'Merci de votre confiance !', L, y + 6);
+      g.font('normal', 8.8, MID); g.txt(doc.splitTextToSize(g.T(S ? 'Ce relevé reprend nos achats chez ce fournisseur pas encore réglés à ce jour.' : 'Ce relevé reprend vos factures pas encore réglées à ce jour.'), bx - L - 10), L, y + 12);
       var ya = y + 12 + 2 * 3.8 + 3;
       if (ag.length > 1) ag.forEach(function (b) { g.font('normal', 8.4, MID); g.txt(b[0], L, ya); g.font('bold', 8.6, INK); g.txt(g.F(b[1]), bx - 12, ya, { align: 'right' }); ya += 4.4; });
-      /* Dessous, sur toute la largeur et aligné à gauche : comment payer. */
-      g.font('normal', 8.8, MID); var pt = doc.splitTextToSize(g.T(g.payText()), W); g.y = Math.max(y + 33, ya + 1); g.txt(pt, L, g.y); g.y += pt.length * 3.9 + 1;
+      /* Dessous, sur toute la largeur et aligné à gauche : comment payer (pas pour un fournisseur). */
+      g.y = Math.max(y + 33 + ex, ya + 1);
+      if (!S) { g.font('normal', 8.8, MID); var pt = doc.splitTextToSize(g.T(g.payText()), W); g.txt(pt, L, g.y); g.y += pt.length * 3.9 + 1; }
       return g.finish(ref);
     });
   }
