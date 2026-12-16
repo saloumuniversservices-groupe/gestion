@@ -32,7 +32,9 @@
   /* Comptes de versement (SU_HOLDERS dans config.js) : l'argent qu'une personne a reçu et que Mandiaye n'a pas encore reçu.
      Ils ne sont jamais proposés comme compte ni pris comme compte principal. since : rien d'avant leur création n'y entre. */
   function hold(email) { var h = (window.SU_HOLDERS || {})[String(email || '').toLowerCase()]; if (!h) return null; var c = AC.list.filter(function (x) { return x.id === h.acct; })[0]; return c && !c.closed ? { id: c.id, agro: !!h.agro, atelier: !!h.atelier, since: +c.since || 0, name: c.name } : null; }
-  function mainAcct() { var o = openList().filter(function (c) { return !c.holder; }), m = o.filter(function (c) { return c.main; })[0] || o[0] || AC.list.filter(function (c) { return c.main; })[0] || AC.list[0]; return m ? m.id : ''; }
+  /* LIM : calcul fait sur l'appareil du responsable agro avec seulement les comptes agro (agroLedger) ; tout ce qui irait dans un autre compte est mis de côté ('-'). */
+  var LIM = 0;
+  function mainAcct() { if (LIM) return '-'; var o = openList().filter(function (c) { return !c.holder; }), m = o.filter(function (c) { return c.main; })[0] || o[0] || AC.list.filter(function (c) { return c.main; })[0] || AC.list[0]; return m ? m.id : ''; }
   function flagAcct(k) { var m = openList().filter(function (c) { return c[k]; })[0]; return m ? m.id : ''; }
   function moAcct() { return flagAcct('labor'); }
   /* Compte TVA : la TVA encaissée par Saloum Univers Services Groupe y est mise à part ; elle appartient à l'État jusqu'au paiement au Trésor. */
@@ -51,6 +53,7 @@
   function agroAcct() { var m = openList().filter(function (c) { return c.agro; })[0]; return m ? m.id : ''; }
   function acctOf(acct, site, act, amt, src) {
     if (acct && AC.list.some(function (c) { return c.id === acct; })) return acct;
+    if (LIM && acct) return '-';
     if (act === 'agro' && (amt > 0 || src === 'retour') && agroAcct()) return agroAcct();
     if (src === 'paie-mo' && moAcct()) return moAcct();
     return mainAcct();
@@ -85,10 +88,17 @@
     var d = function (t) { return t ? new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(t)) : ''; };
     return [NAME[mo] || mo, 'envoyé le ' + d(ms(x.at)), x.doneAt ? 'reçu par ' + (x.doneByName || 'Mandiaye') + ' le ' + d(+x.doneAt) : '', x.text || '', (x.files || []).length ? 'reçu joint' : ''].filter(Boolean).join(' · ');
   }
-  function load() {
-    var a = A(), db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); };
-    return accounts().then(function () { return Promise.all([get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves')), window.SU_CORP ? window.SU_CORP.load() : null, window.SU_PAY ? window.SU_PAY.load() : null, window.SU_RESALE ? window.SU_RESALE.load() : null, window.SU_LOANS ? window.SU_LOANS.load() : null, get(db.collection('echanges').where('k', '==', 'argent'))]).then(function (r) {
-      var mv = [], cur = { acct: '', site: '', act: '' }, push = function (t, acc, amt, label, src) { if (amt) mv.push({ t: t, acc: acc, amt: amt, label: label, src: src, acct: acctOf(cur.acct, cur.site, cur.act, amt, src), by: cur.by }); }, at = function (x) { cur = { by: (x && (x.byName || x.by)) || '', acct: (x && x.acct) || '', site: (x && x.site) || '', act: (x && (x.act || (x.items && window.SU_ACT_OF ? window.SU_ACT_OF(x.items) : ''))) || '' };
+  /* lim (liste des comptes agro) : le même calcul, sur l'appareil du responsable agro, avec seulement ce qu'il peut lire (ventes, paiements et dépenses de l'agro). */
+  function load(lim) {
+    var a = A(), db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); }, P0 = Promise.resolve([]);
+    if (lim) return Promise.all([get(db.collection('sales').where('act', '==', 'agro')), get(db.collection('payments').where('act', '==', 'agro')), P0, P0, P0, Promise.all([get(db.collection('expenses').where('act', '==', 'agro')), get(db.collection('expenses').where('act', '==', 'suns'))]).then(function (e) { return e[0].concat(e[1]); }), P0, null, null, null, null, P0]).then(function (r) {
+      var keep = AC.list, keepG = GOODS; AC.list = lim; LIM = 1;
+      try { return calc(r); } finally { AC.list = keep; GOODS = keepG; LIM = 0; }
+    });
+    return accounts().then(function () { return Promise.all([get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves')), window.SU_CORP ? window.SU_CORP.load() : null, window.SU_PAY ? window.SU_PAY.load() : null, window.SU_RESALE ? window.SU_RESALE.load() : null, window.SU_LOANS ? window.SU_LOANS.load() : null, get(db.collection('echanges').where('k', '==', 'argent'))]).then(calc); });
+  }
+  function calc(r) {
+      var a = A(), mv = [], cur = { acct: '', site: '', act: '' }, push = function (t, acc, amt, label, src) { if (amt) mv.push({ t: t, acc: acc, amt: amt, label: label, src: src, acct: acctOf(cur.acct, cur.site, cur.act, amt, src), by: cur.by, c: cur.c || 0 }); }, at = function (x) { cur = { by: (x && (x.byName || x.by)) || '', acct: (x && x.acct) || '', site: (x && x.site) || '', act: (x && (x.act || (x.items && window.SU_ACT_OF ? window.SU_ACT_OF(x.items) : ''))) || '', c: x && (x.at || x.createdAt) ? ms(x.at || x.createdAt) : 0 }; /* c : quand la pièce a été enregistrée (agroLedger) */
         /* Vente agro faite par une personne qui a un compte de versement : l'argent est chez elle, donc dans son compte, jusqu'au versement à Mandiaye. */
         var h = x && hold(x.by); if (h && h.agro && cur.act === 'agro' && ms(x.at || x.createdAt) >= h.since) cur.acct = h.id;
         /* Atelier (Ablaye, 07/12/2026) : l'argent des factures et paiements qu'il encaisse lui-même est chez lui, donc dans son compte, jusqu'au versement à Mandiaye. */
@@ -154,7 +164,6 @@
         if (x.vers) { cur = { by: x.doneByName || '', acct: dest }; push(t1, mo, got, 'Versement de ' + (x.byName || '') + ' · ' + vDet(x, mo) + ' · virement automatique depuis ' + h.name, 'versement'); }
       });
       return mv.sort(function (x, y) { return y.t - x.t; });
-    }); });
   }
 
   /* Comptes de Saloum Agro pour le responsable agro (demande du propriétaire, 08/12/2026 : il voit tout l'agro et rien d'autre).
@@ -182,7 +191,26 @@
       return accs;
     }).catch(function () { return null; });
   }
-  window.SU_ACCT.agroSnap = agroSnap; window.SU_ACCT.AGRO = AGRO_ACC;
+  /* Comptes agro à jour pour le responsable agro (le propriétaire, 16/12/2026 : « pourquoi il ne prend pas en compte les dépenses enregistrées », v834) :
+     agroView/ledger n'est recalculé que quand le gérant (ou un compte qui voit tout) ouvre le logiciel ; les dépenses notées par Elhadji à 16 h 27, 16 h 28
+     et 17 h 05 manquaient au calcul de 16 h 23. Maintenant l'appareil du responsable agro ajoute tout de suite, avec le même calcul (load(lim)), ce qu'il peut lire
+     et qui a été enregistré après ce calcul (c > at) : ventes, paiements et dépenses de l'agro. Le reste (achats payés, versements confirmés…) arrive au calcul suivant. */
+  function agroLedger() {
+    var a = A(), db = a.db;
+    return db.collection('agroView').doc('ledger').get().then(function (d) {
+      var D = d.exists ? d.data() : null; if (!D || !(D.accs || []).length || !D.at) return D;
+      return Promise.all(AGRO_ACC.map(function (id) { return db.collection('accounts').doc(id).get().then(function (x) { return x.exists ? Object.assign({ id: x.id }, x.data()) : null; }, function () { return null; }); })).then(function (L) {
+        L = L.filter(Boolean); if (!L.length) return D;
+        return load(L).then(function (mv) {
+          var by = {}, n = 0; D.accs.forEach(function (c) { by[c.id] = c; });
+          mv.forEach(function (m) { var c = by[m.acct]; if (!c || !(m.c > D.at)) return; var v = Math.round(m.amt); (c.moves = c.moves || []).push({ t: m.t, amt: v, label: String(m.label || '').slice(0, 160), by: String(m.by || '').slice(0, 60), acc: m.acc || '', src: m.src || '', live: 1 }); c.bal = Math.round((+c.bal || 0) + v); n++; });
+          if (n) D.accs.forEach(function (c) { (c.moves || []).sort(function (x, y) { return y.t - x.t; }); });
+          D.live = n; return D;
+        }, function () { return D; });
+      });
+    }, function () { return null; });
+  }
+  window.SU_ACCT.agroSnap = agroSnap; window.SU_ACCT.agroLedger = agroLedger; window.SU_ACCT.AGRO = AGRO_ACC;
 
   /* Comptes de caisse du responsable agro (demande du propriétaire, 12/12/2026 : « la même page que nous, sans distinction, seulement ce qui le concerne ») :
      même page, même décor ; seulement les comptes de Saloum Agro (Saloum Agro, Versements Saloum Agro et ses deux sous-comptes), lus dans agroView/ledger. */
@@ -200,13 +228,13 @@
       document.getElementById('cmL').innerHTML = l.length ? l.slice(0, 200).map(function (m) { return '<div class="item"><div class="grow"><span class="ellipsis" style="display:block">' + esc(m.label) + '</span><div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(m.t))) + (m.acc ? ' · ' + esc(NAME[m.acc] || m.acc) : '') + (NM[m.acct] ? ' · compte ' + esc(NM[m.acct]) : '') + (m.by ? ' · par ' + esc(String(m.by).split('@')[0]) : '') + '</div></div><b style="color:var(--' + (m.amt < 0 ? 'orange' : 'vert') + ')">' + (m.amt > 0 ? '+' : '−') + ' ' + a.fmt(Math.abs(m.amt)) + ' F</b></div>'; }).join('') : '<div class="empty">Aucun mouvement sur cette période.</div>';
     };
     document.getElementById('cmP').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; per = b.dataset.p; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
-    a.db.collection('agroView').doc('ledger').get().then(function (d) {
-      var box = document.getElementById('cmOld'); if (!box) return; var D = d.exists ? d.data() : null;
+    agroLedger().then(function (D) {
+      var box = document.getElementById('cmOld'); if (!box) return;
       if (!D || !(D.accs || []).length) { box.innerHTML = '<div class="card"><div class="empty">Les comptes ne sont pas encore calculés : ils le seront à la prochaine ouverture du logiciel par Mandiaye.</div></div>'; return; }
       MV = []; D.accs.forEach(function (c) { NM[c.id] = c.name; (c.moves || []).forEach(function (m) { if (m.src !== 'base' && m.t) MV.push({ t: m.t, amt: m.amt, label: m.label, by: m.by, acc: m.acc, acct: c.id }); }); });
       MV.sort(function (x, y) { return y.t - x.t; });
       oldAccounts(box, null, D.accs); draw();
-      var at = document.getElementById('cmAt'); if (at && D.at) at.textContent = 'Comptes calculés le ' + new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Dakar' }).format(new Date(D.at)) + '.';
+      var at = document.getElementById('cmAt'); if (at && D.at) at.textContent = 'Comptes calculés le ' + new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Dakar' }).format(new Date(D.at)) + (D.live ? ', plus ' + D.live + ' mouvement' + (D.live > 1 ? 's' : '') + ' enregistré' + (D.live > 1 ? 's' : '') + ' depuis, comptés tout de suite' : '') + '.';
     }).catch(function () { var box = document.getElementById('cmOld'); if (box) box.innerHTML = '<div class="card"><div class="empty">Lecture refusée.</div></div>'; });
   }
   window.SU_VIEWS.caisses = function () {
