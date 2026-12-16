@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '835'; window.SU_V = APP_V;
+  var APP_V = '836'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -412,20 +412,26 @@
     S.user = u; S.email = (u.email || u.phoneNumber || '').toLowerCase(); S.tag = 'u-' + String(u.uid || '').slice(0, 28); /* code anonyme de la personne : écrit dans les fiches publiques (produits, boutique) à la place de son e-mail */ S.owner = !!OWNERS[S.email]; S.manager = S.owner; S.staff = null;
     /* Changement de compte sans recharger la page (13/12/2026 : après le compte de Cheikh, le compte de l'entreprise restait « lecture + agro » : Nouvelle vente sans véhicule et seulement Saloum Agro) :
        les droits du compte d'avant sont toujours effacés. */
-    S.ro = false; S.agroRw = false; S.atRw = false; S.staffJ = ''; S.wifiTry = 0; document.body.classList.remove('su-ro', 'su-sell');
+    S.ro = false; S.agroRw = false; S.atRw = false; S.staffJ = ''; S.wifiTry = 0; S.wifiBusy = 0; clearTimeout(S.wifiT); S.wifiT = 0; document.body.classList.remove('su-ro', 'su-sell');
     /* Un autre compte dans la même page : on recharge, pour que rien du compte d'avant (listes, droits, pages gardées) ne reste. */
     if (S.lastUid && S.lastUid !== u.uid) { location.reload(); return; } S.lastUid = u.uid;
     if (u.email && !u.emailVerified) return signOut('Ce compte Google n\'est pas vérifié.');
     if (!S.email) return signOut('Connexion impossible.');
+    keepLogin();
     if (S.owner) { firstLogin(); applyContact(); return startApp(); }
     // Personnel : la fiche doit exister et être active. On l'écoute : un retrait coupe l'accès tout de suite.
     var first = true;
     var un = db.collection('staff').doc(S.email).onSnapshot({ includeMetadataChanges: true }, function (snap) {
       var d = snap.exists ? snap.data() : null;
       /* Fiche absente ou retirée dans la copie gardée sur l'appareil : on attend la réponse du serveur avant de fermer (le 09/12/2026, Elhadji restait refusé après la remise de son accès). */
-      if ((!d || d.active !== true) && snap.metadata && snap.metadata.fromCache) return;
+      if ((!d || d.active !== true) && snap.metadata && snap.metadata.fromCache) {
+        /* Vendeur Wi-Fi (connexion par numéro) sans réseau au démarrage : déjà accepté sur cet appareil, il entre au bout de 8 secondes au lieu d'attendre sans fin (v836). */
+        if (first && !S.wifiTry && !S.wifiT && /^\+/.test(S.email) && wfKnown()) S.wifiT = setTimeout(function () { S.wifiT = 0; if (first && !S.staff && !S.wifiTry) { S.wifiTry = 1; wifiOnly('L\'adresse ' + esc(S.email) + ' n\'a pas été invitée, ou son accès a été retiré.'); } }, 8000);
+        return;
+      }
       var dj = JSON.stringify(d || null); if (!first && dj === S.staffJ) return; S.staffJ = dj; /* seul l'état « serveur / appareil » a changé : rien à refaire */
-      if (S.wifiOnly) return;
+      /* Vendeur Wi-Fi en cours de vérification (wifiOnly) : on attend sa réponse ; avant, une 2e réponse de la base pendant ce temps le déconnectait (v836). */
+      if (S.wifiOnly || (S.wifiBusy && (!d || d.active !== true))) return;
       if (!d || d.active !== true) {
         /* Vendeur de tickets Wi-Fi sans fiche du personnel (connexion avec son numéro, demande du propriétaire, 10/12/2026) : seulement la page Tickets Wi-Fi. */
         if (first && !S.wifiTry) { S.wifiTry = 1; return wifiOnly('L\'adresse ' + esc(S.email) + ' n\'a pas été invitée, ou son accès a été retiré.'); }
@@ -444,22 +450,56 @@
       document.body.classList.toggle('su-sell', !!S.agroRw);
       if (first) { first = false; firstLogin(); startApp(); }
       else if (!wasNull) route();
-    }, function () { if (S.wifiOnly) return; if (!S.wifiTry) { S.wifiTry = 1; return wifiOnly('Accès refusé. Demandez une invitation au gérant.'); } signOut('Accès refusé. Demandez une invitation au gérant.'); });
+    }, function () { if (S.wifiOnly || S.wifiBusy) return; if (!S.wifiTry) { S.wifiTry = 1; return wifiOnly('Accès refusé. Demandez une invitation au gérant.'); } signOut('Accès refusé. Demandez une invitation au gérant.'); });
     S.unsub.push(un);
   });
   /* Vendeur de tickets Wi-Fi seulement : le relais dit s'il est dans la liste des vendeurs (/wf/info). Oui : il n'a que la page Tickets Wi-Fi.
      Retiré de la liste par le responsable : il est déconnecté à sa prochaine ouverture (et la page le vérifie toutes les 30 secondes, js/wifi.js). */
+  /* La connexion tient (le propriétaire, 16/12/2026, photo du téléphone de Fatima revenu à « Connexion à Gestion SU » : « la connexion doit être solide », v836) :
+     avant, la moindre coupure d'Internet ou un relais lent au démarrage la déconnectait, et il fallait un nouveau code SMS. Maintenant seul un « non » clair
+     du relais (ok: false), redemandé une 2e fois 4 secondes après, déconnecte. Pas de réseau, relais lent ou en panne : un vendeur déjà accepté sur cet appareil
+     (su_wf_ok_<compte>) entre quand même ; sinon trois essais, puis « Réessayer », toujours connecté (pas de nouveau code). */
+  function wfKnown() { try { var o = JSON.parse(localStorage.getItem('su_wf_ok_' + S.email) || 'null'); return !!(o && o.ok); } catch (e) { return false; } }
   function wifiOnly(msg) {
-    var no = function () { signOut(msg); };
-    if (!window.SU_CLIENTS || !SU_CLIENTS.waCall) return no();
-    SU_CLIENTS.waCall('/wf/info').then(function (j) {
-      if (!j || !j.ok) return no();
-      S.wifiOnly = true; S.staff = { role: 'wifi', active: true, name: S.user.displayName || '' }; S.manager = false; S.owner = false;
-      try { localStorage.setItem('su_wf_ok_' + S.email, JSON.stringify({ ok: true, at: Date.now() })); } catch (e) {}
+    if (S.wifiBusy) return; S.wifiBusy = 1;
+    var uid = S.user && S.user.uid, key = 'su_wf_ok_' + S.email, n = 0, w = 0, no1 = 0;
+    var stale = function () { return !S.user || S.user.uid !== uid || S.wifiOnly || !!(S.staff && S.staff.role !== 'wifi'); };
+    var go = function () {
+      S.wifiBusy = 0; S.wifiOnly = true; S.staff = { role: 'wifi', active: true, name: S.user.displayName || '' }; S.manager = false; S.owner = false;
       document.body.classList.add('su-wifi-only'); location.hash = '#/wifi'; startApp();
-    }).catch(no);
+    };
+    var wait = function () {
+      $app.innerHTML = '<div class="login"><img class="logo" src="img/logo-su.png" alt="Logo SU"><div class="login-card"><h1>Pas de connexion au serveur</h1>' +
+        '<p>Vérifiez Internet, puis touchez « Réessayer ». Vous restez connecté : pas besoin d\'un nouveau code SMS.</p>' +
+        '<button class="btn full" id="wfRe">Réessayer</button><button class="btn ghost full" id="wfOut" type="button">Entrer avec un autre compte</button></div></div>';
+      document.getElementById('wfRe').onclick = function () { this.disabled = true; this.textContent = 'Connexion…'; n = 0; ask(); };
+      document.getElementById('wfOut').onclick = function () { S.wifiBusy = 0; signOut(); };
+    };
+    var ask = function () {
+      if (stale()) { S.wifiBusy = 0; return; }
+      if (!window.SU_CLIENTS || !SU_CLIENTS.waCall) { if (++w < 60) return setTimeout(ask, 200); return wfKnown() ? go() : wait(); }
+      SU_CLIENTS.waCall('/wf/info').then(function (j) {
+        if (stale()) return;
+        if (j && j.ok) { try { localStorage.setItem(key, JSON.stringify({ ok: true, at: Date.now() })); } catch (e) {} return go(); }
+        if (!no1++) return setTimeout(ask, 4000);
+        S.wifiBusy = 0; try { localStorage.setItem(key, JSON.stringify({ ok: false, at: Date.now() })); } catch (e) {} signOut(msg);
+      }).catch(function () { if (stale()) return; if (wfKnown()) return go(); if (++n < 3) return setTimeout(ask, 2000 * n); wait(); });
+    };
+    ask();
   }
-  window.SU_WIFI_OUT = function (m) { signOut(m || 'Votre accès à la vente des tickets Wi-Fi a été retiré.'); };
+  /* Un « non » du relais pendant le travail (js/wifi.js, toutes les 30 secondes) : redemandé une fois, 4 secondes après, avant de déconnecter (v836).
+     Une coupure d'Internet ne déconnecte jamais. Avec un message : tout de suite. */
+  window.SU_WIFI_OUT = function (m) {
+    if (m) return signOut(m);
+    if (S.wifiOut) return; S.wifiOut = 1;
+    setTimeout(function () {
+      if (!window.SU_CLIENTS || !SU_CLIENTS.waCall) { S.wifiOut = 0; return; }
+      SU_CLIENTS.waCall('/wf/info').then(function (j) { S.wifiOut = 0; if (j && j.ok) return; try { localStorage.setItem('su_wf_ok_' + S.email, JSON.stringify({ ok: false, at: Date.now() })); } catch (e) {} signOut('Votre accès à la vente des tickets Wi-Fi a été retiré.'); }, function () { S.wifiOut = 0; });
+    }, 4000);
+  };
+  /* Connexion gardée sur le téléphone : on demande au navigateur de ne pas effacer les données du logiciel quand la mémoire du téléphone est pleine
+     (sinon la connexion part avec elles et il faut un nouveau code SMS). Le navigateur décide seul, sans rien demander (pas sur Firefox, qui poserait une question). */
+  function keepLogin() { try { if (S.keepAsk || /Firefox/i.test(navigator.userAgent) || !navigator.storage || !navigator.storage.persist) return; S.keepAsk = 1; navigator.storage.persisted().then(function (p) { if (!p) return navigator.storage.persist(); }).catch(function () {}); } catch (e) {} }
   function firstLogin() {
     var pending = false; try { pending = localStorage.getItem('su_login') === '1'; localStorage.removeItem('su_login'); } catch (e) {}
     if (pending) log('connexion', myName() + ' s\'est connecté');

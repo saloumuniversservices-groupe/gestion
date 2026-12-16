@@ -1104,12 +1104,14 @@
   /* Annuler une dépense, motif obligatoire (demande du propriétaire, 16/12/2026 : « il faut lui permettre d'annuler ses dépenses enregistrées, motif obligatoire », pour Elhadji, v835).
      Qui : le patron (propriétaires, chef d'entreprise « patron », comme la règle isBoss()) pour toutes ; l'équipe agro (Elhadji, Cheikh) pour les dépenses qu'elle a notée elle-même (by = son compte).
      Rien n'est effacé : la dépense garde tout et reçoit status 'annulee', cancelReason, cancelBy, cancelByName, cancelAt ; elle ne compte plus nulle part (Dépenses, Comptes de caisse,
-     tableau de bord, comptabilité, rapports) et l'argent revient dans le compte d'où elle sortait. Règle Firestore (match /expenses/{id}, publiée le 16/12/2026) : même chose, motif d'au moins 3 lettres. */
+     tableau de bord, comptabilité, rapports) et l'argent revient dans le compte d'où elle sortait. Règle Firestore (match /expenses/{id}, publiée le 16/12/2026) : même chose, motif d'au moins 3 lettres.
+     Tous les droits côté agro (le propriétaire, 16/12/2026 : « son compte doit avoir tous les droits côté agro », v836) : l'équipe agro annule aussi toute dépense de Saloum Agro (act 'agro'),
+     même notée par Mandiaye ; une dépense d'une autre activité seulement si elle l'a notée elle-même. Règle Firestore changée le même jour (by == me() || act == 'agro'). */
   function expBoss() { var a = A(), d = a.S.staff || {}; return !!(a.S.manager || (d.role === 'direction' && (d.perms || []).indexOf('patron') >= 0)); }
   function expAgro() { var a = A(), d = a.S.staff || {}; return !!(a.S.agroRw || d.role === 'agro'); }
-  function expCanX(x) { var a = A(); return !!x && x.status !== 'annulee' && !x.legacy && (expBoss() || (expAgro() && String(x.by || '').toLowerCase() === a.S.email)); }
+  function expCanX(x) { var a = A(); return !!x && x.status !== 'annulee' && !x.legacy && (expBoss() || (expAgro() && (x.act === 'agro' || String(x.by || '').toLowerCase() === a.S.email))); }
   function expCancel(x, done) {
-    var a = A(), esc = a.esc; if (!expCanX(x)) return a.toast('Vous ne pouvez annuler que les dépenses que vous avez notées vous-même.');
+    var a = A(), esc = a.esc; if (!expCanX(x)) return a.toast('Vous pouvez annuler les dépenses de Saloum Agro et celles que vous avez notées vous-même.');
     a.sheet('<h2>Annuler la dépense</h2><div class="card list"><div class="item"><div class="grow"><b>' + esc(EXP[x.cat] || x.cat || 'Dépense') + '</b>' + (x.note ? '<div class="small">' + esc(x.note) + '</div>' : '') + '<div class="small muted">' + esc(dFr(x.date)) + ' · ' + esc(SU_ACTS[x.act || 'commun'] || '') + ' · ' + esc(PAY[x.mode] || x.mode || '') + ' · ' + esc(x.byName || x.by || '') + '</div></div><b>' + a.fmt(x.amount) + ' F</b></div></div>' +
       '<label class="field"><span>Motif (obligatoire)</span><textarea class="input" id="zW" rows="2" maxlength="160" placeholder="ex. notée deux fois, mauvais montant…"></textarea></label>' +
       '<div class="small muted">La dépense reste visible, marquée « annulée » avec le motif ; elle ne compte plus et l\'argent revient dans le compte d\'où elle sortait.</div>' +
