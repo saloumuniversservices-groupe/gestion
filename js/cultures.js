@@ -3,7 +3,7 @@
    Une seule collection `cultures` : les champs (kind 'champ') et les cultures (kind 'culture').
    Chaque culture part d'une fiche technique (CROPS, d'après le rapport « Techniques de culture Saloum Agro » : « vérifié » = chiffre sourcé,
    « à valider » = à confirmer par l'ANCAR ou l'ISRA) : les étapes se datent toutes seules depuis le semis ou le repiquage et sont gardées
-   dans la culture (`plan` : [{ k, d, t }]) pour que le relais envoie les rappels WhatsApp du jour à Cheikh et El Hadji (cultTick()).
+   dans la culture (`plan` : [{ k, d, t }]) pour que le relais envoie les rappels WhatsApp du jour à Cheikh et Elhadji (cultTick()).
    Travaux (engrais, traitement, main-d'œuvre…) avec leur coût, récoltes reliées à « Notre production » (entrée de stock), bilan. */
 (function () {
   'use strict';

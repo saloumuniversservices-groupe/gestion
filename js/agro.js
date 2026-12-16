@@ -1,7 +1,7 @@
 /* Gestion SU — module Saloum Agro : tout ce qui concerne l'agro, sur une seule page (demande du propriétaire, 08/12/2026 :
-   « El Hadji MBOW doit voir tout ce qui concerne l'agro : les dépenses, les comptes de versement, le compte principal Saloum Agro,
+   « Elhadji MBOW doit voir tout ce qui concerne l'agro : les dépenses, les comptes de versement, le compte principal Saloum Agro,
    les ventes, bref tous les détails » et « tout ce qui ne touche pas Saloum Agro, il ne doit pas le voir »).
-   Onglets : Comptes (Saloum Agro, versements de Cheikh et d'El Hadji, avec chaque mouvement), Ventes, Dépenses, Versements à Mandiaye.
+   Onglets : Comptes (Saloum Agro, versements de Cheikh et d'Elhadji, avec chaque mouvement), Ventes, Dépenses, Versements à Mandiaye.
    Ventes, dépenses et versements sont lus avec des recherches limitées à l'agro (act == 'agro', vers == true), les seules que les règles ouvrent au rôle « agro » ;
    les soldes et mouvements des comptes viennent de agroView/ledger (même calcul que « Comptes de caisse », fait par ceux qui voient tout).
    Lecture seule : rien ne s'écrit ici. */
@@ -10,7 +10,7 @@
   window.SU_VIEWS = window.SU_VIEWS || {};
   function A() { return window.SU; }
   var TABS = [['comptes', 'Comptes'], ['ventes', 'Ventes'], ['depenses', 'Dépenses'], ['versements', 'Versements'], ['rapport', 'Rapport']];
-  /* Dépenses : Saloum Agro, ou Saloum Univers Services Groupe (demande du propriétaire, 12/12/2026 : El Hadji voit les deux dans Argent › Dépenses). */
+  /* Dépenses : Saloum Agro, ou Saloum Univers Services Groupe (demande du propriétaire, 12/12/2026 : Elhadji voit les deux dans Argent › Dépenses). */
   var ACTS = [['agro', 'Saloum Agro'], ['suns', 'Saloum Univers Services Groupe']];
   var PER = [['jour', "Aujourd'hui"], ['7j', '7 jours'], ['mois', 'Ce mois'], ['tout', 'Tout']];
   var MODE = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', banque: 'Banque BOA', cbao: 'Banque CBAO', virement: 'Virement', cheque: 'Chèque', credit: 'À crédit', echange: 'Échange' };
@@ -58,7 +58,7 @@
         var gcard = function () { var v = H.reduce(function (t, c) { return t + c.bal; }, 0); return '<button type="button" class="card kpi ag-acc' + (grpOn ? ' on' : '') + '" data-acc="grp" style="text-align:left"><div class="t">Versements Saloum Agro</div><div class="v ' + (v >= 0 ? 'ok' : 'warn') + '">' + F(v) + '</div><div class="small muted">Argent des ventes agro pas encore reçu par Mandiaye · touchez pour voir les ' + H.length + ' sous-comptes</div></button>'; };
         html = (D.at ? '<div class="small muted" style="margin:0 2px 6px">Comptes calculés le ' + esc(day(D.at)) + ' (tout l\'argent de chaque compte, comme dans Comptes de caisse).</div>' : '<div class="note">Les comptes ne sont pas encore calculés : ils le seront dès que le gérant ouvre le logiciel.</div>') +
           '<div class="cm-grid">' + accs.filter(function (c) { return !c.holder; }).map(acard).join('') + (H.length ? gcard() : '') + '</div>' +
-          /* Les deux sous-comptes (Cheikh, El Hadji) ne se voient qu'en touchant « Versements Saloum Agro » (demande du propriétaire, 08/12/2026). */
+          /* Les deux sous-comptes (Cheikh, Elhadji) ne se voient qu'en touchant « Versements Saloum Agro » (demande du propriétaire, 08/12/2026). */
           (grpOn ? '<div class="at-sec">Sous-comptes de Versements Saloum Agro</div><div class="cm-grid">' + H.map(acard).join('') + '</div>' : '');
         var M = []; accs.forEach(function (c) { if (st.acc === 'grp' ? !c.holder : (st.acc && c.id !== st.acc)) return; (c.moves || []).forEach(function (m) { if (m.src === 'base' || m.t < t0 || !hit(m.label + ' ' + (m.by || ''))) return; M.push(Object.assign({ acct: c.id }, m)); }); });
         M.sort(function (x, y) { return y.t - x.t; }); n = M.length;

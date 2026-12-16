@@ -7,7 +7,7 @@
   var A = function () { return window.SU; };
   window.SU_VIEWS = window.SU_VIEWS || {};
   var PRIVE_OWNER = 'mbow72816@gmail.com';
-  /* Robinets d'eau en lecture seule pour El Hadji MBOW (demande du propriétaire, 12/12/2026 : « il peut voir aussi côté robinet », choix « voir seulement ») :
+  /* Robinets d'eau en lecture seule pour Elhadji MBOW (demande du propriétaire, 12/12/2026 : « il peut voir aussi côté robinet », choix « voir seulement ») :
      il ne voit que la rubrique Robinets d'eau (jamais le Wi-Fi), sans rien changer ni envoyer. La règle de la base ne lui ouvre que les fiches t == 'eau'. */
   var EAU_VIEW = ['elhadjihabibou775929199@gmail.com'];
   var me = function () { var S = (A() || {}).S || {}; return String(S.email || '').toLowerCase(); };
@@ -162,7 +162,7 @@
           if (el.querySelector('#rbN')) el.querySelector('#rbN').onclick = function () { close(); setTimeout(function () { robSheet(null); }, 250); };
         });
     }
-    /* Fiche d'un client en lecture seule (El Hadji) : son compte, ses relevés et ses paiements, rien à changer. */
+    /* Fiche d'un client en lecture seule (Elhadji) : son compte, ses relevés et ses paiements, rien à changer. */
     function robView(r) {
       if (!r || !r.id) return; var c = acct(r), L = rels(r);
       a.sheet('<h2>' + esc(r.name) + '</h2><div class="small muted">' + esc([r.place, r.phone ? '📱 ' + r.phone : '', r.phone2 ? '📱 ' + r.phone2 + (r.name2 ? ' (' + r.name2 + ')' : '') : ''].filter(Boolean).join(' · ')) + '</div>' +

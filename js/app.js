@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '820'; window.SU_V = APP_V;
+  var APP_V = '821'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -422,7 +422,7 @@
     var first = true;
     var un = db.collection('staff').doc(S.email).onSnapshot({ includeMetadataChanges: true }, function (snap) {
       var d = snap.exists ? snap.data() : null;
-      /* Fiche absente ou retirée dans la copie gardée sur l'appareil : on attend la réponse du serveur avant de fermer (le 09/12/2026, El Hadji restait refusé après la remise de son accès). */
+      /* Fiche absente ou retirée dans la copie gardée sur l'appareil : on attend la réponse du serveur avant de fermer (le 09/12/2026, Elhadji restait refusé après la remise de son accès). */
       if ((!d || d.active !== true) && snap.metadata && snap.metadata.fromCache) return;
       var dj = JSON.stringify(d || null); if (!first && dj === S.staffJ) return; S.staffJ = dj; /* seul l'état « serveur / appareil » a changé : rien à refaire */
       if (S.wifiOnly) return;
@@ -495,7 +495,7 @@
     /* Rangement général : chaque chose à une seule place, dans l'ordre du travail de la journée. */
     /* Mon espace privé : seulement pour le compte de Cheikh (demande du propriétaire, 09/12/2026 : « personne d'autre ne doit les voir », js/prive.js). */
     if (window.SU_PRIVE && SU_PRIVE.ok()) m.push({ label: 'Mon espace privé', href: 'prive', ico: I.lock || I.home });
-    /* Robinets d'eau en lecture seule pour El Hadji (demande du propriétaire, 12/12/2026 : « il peut voir aussi côté robinet », choix « voir seulement »). */
+    /* Robinets d'eau en lecture seule pour Elhadji (demande du propriétaire, 12/12/2026 : « il peut voir aussi côté robinet », choix « voir seulement »). */
     else if (window.SU_PRIVE && SU_PRIVE.eau && SU_PRIVE.eau()) m.push({ label: 'Robinets d\'eau', href: 'prive/eau', ico: I.lock || I.home });
     /* Tickets Wi-Fi (10/12/2026) : le responsable et les vendeurs qu'il choisit (js/wifi.js). */
     if (window.SU_WIFI && (SU_WIFI.can() || (window.SU_PRIVE && SU_PRIVE.ok()))) m.push({ label: 'Tickets Wi-Fi', href: 'wifi', ico: I.wifi || I.home });

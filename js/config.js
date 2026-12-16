@@ -20,7 +20,7 @@ window.SU_CHIEFS = {
   "mandiayembow4@gmail.com": { name: "Mandiaye MBOW", phone: "779483690" },
   "mbow72816@gmail.com": { name: "Cheikh Tidjane MBOW", phone: "777281699" },
   "layebmw@gmail.com": { name: "Abdoulaye MBOW", phone: "775374030" },
-  "elhadjihabibou775929199@gmail.com": { name: "El Hadji MBOW", phone: "775929199" }
+  "elhadjihabibou775929199@gmail.com": { name: "Elhadji MBOW", phone: "775929199" }
 };
 
 window.SU_COMPANY = {
@@ -80,7 +80,7 @@ window.SU_PAIR = {
    agro : ses ventes agro entrent dans son compte (pas directement dans Saloum Agro) ; il les verse à Mandiaye. */
 window.SU_HOLDERS = {
   "mbow72816@gmail.com": { acct: "acc-v-cheikh", name: "Versements Agro · Cheikh Tidiane MBOW", agro: true, short: "Cheikh", phone: "777281699" },
-  "elhadjihabibou775929199@gmail.com": { acct: "acc-v-elhadji", name: "Versements Agro · El Hadji MBOW", agro: true, short: "El Hadji", phone: "775929199" },
+  "elhadjihabibou775929199@gmail.com": { acct: "acc-v-elhadji", name: "Versements Agro · Elhadji MBOW", agro: true, short: "Elhadji", phone: "775929199" },
   "layebmw@gmail.com": { acct: "acc-v-ablaye", name: "Argent reçu · Abdoulaye MBOW", atelier: true, short: "Ablaye", phone: "775374030" }
 };
 window.SU_ACTS = { auto: "Saloum Automobile", suns: "Saloum Univers Services Groupe", agro: "Saloum Agro", commun: "Commun (toutes)" };

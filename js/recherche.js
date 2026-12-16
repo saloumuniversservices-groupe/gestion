@@ -340,7 +340,7 @@
     var tot = num(r.GrandTotal), paid = r.paid_amount != null ? num(r.paid_amount) : tot - num(r.due);
     return window.SU_DOCS.invoice({ no: r.Ref || '', date: d, client: { name: r.client_name || '', phone: r.client_tele || '' }, sections: secs, fee: num(r.shipping), total: tot, paid: Math.min(paid, tot), mode: '', left: Math.max(0, num(r.due)), previous: [] });
   }
-  /* Qui peut annuler une facture, et comment : Cheikh et les propriétaires par le relais (toutes les factures) ; El Hadji et le compte agro : ventes Saloum Agro. */
+  /* Qui peut annuler une facture, et comment : Cheikh et les propriétaires par le relais (toutes les factures) ; Elhadji et le compte agro : ventes Saloum Agro. */
   function xRelay() { var a = A(); return !!((window.SU_PRIVE && window.SU_PRIVE.ok && window.SU_PRIVE.ok()) || (a.S.owner && !a.S.ro)) && !!(window.SU_CLIENTS && window.SU_CLIENTS.waCall); }
   function canCancel(s) { var a = A(); return !!(s && s.id && s.status !== 'annulee' && !/^saau-/.test(s.id) && window.SU_CAISSE && window.SU_CAISSE.cancelSale && (xRelay() || (s.act === 'agro' && !s.repairId && (a.S.agroRw || (a.S.staff && a.S.staff.role === 'agro'))))); }
   function cancelInv(s) { window.SU_CAISSE.cancelSale(s, xRelay()); }

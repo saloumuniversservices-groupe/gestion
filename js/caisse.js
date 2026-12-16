@@ -69,7 +69,7 @@
     });
   }
   function count() { return cart.reduce(function (t, it) { return t + (it.unit === 'kg' ? 1 : it.qty); }, 0); }
-  /* Vendeurs de l'agro seulement (Cheikh, El Hadji…) : ils ne vendent pas de pièces auto, donc pas de véhicule dans « Le client » (demande du propriétaire, 13/12/2026 :
+  /* Vendeurs de l'agro seulement (Cheikh, Elhadji…) : ils ne vendent pas de pièces auto, donc pas de véhicule dans « Le client » (demande du propriétaire, 13/12/2026 :
      « les vendeurs côté agro n'ont pas besoin des informations des véhicules »). */
   function agroSeller() { var a = A(); return !!(a.S.ro || (!a.can(['vendeur']) && a.can(['agro']))); }
   function canSell(p) { var a = A(); if (a.S.ro) return SU_IS_AGRO(p.cat); /* responsables en lecture (Cheikh, Ablaye) : seulement l'agro à la caisse (demande du propriétaire, 12/12/2026) */ if (a.can(['vendeur'])) return true; return a.can(['agro']) && SU_IS_AGRO(p.cat); }

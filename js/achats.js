@@ -970,7 +970,7 @@
   var expAct = 'tout';
   function myAct() { var a = A(); return a.can(['atelier']) && !a.can(['agro']) ? 'auto' : a.can(['agro']) && !a.can(['atelier']) ? 'agro' : ''; }
   /* « Nouvelle catégorie » pour les 4 responsables (demande du propriétaire, 14/12/2026 : avec son propre compte « je ne la vois plus » ; avant : seulement le gérant) :
-     Mandiaye, Cheikh, Ablaye et El Hadji. La dépense garde le nom de la catégorie. Un compte qui ne peut pas écrire la liste commune (settings/options.expCats)
+     Mandiaye, Cheikh, Ablaye et Elhadji. La dépense garde le nom de la catégorie. Un compte qui ne peut pas écrire la liste commune (settings/options.expCats)
      garde le nom sur son appareil (catMine) ; dès qu'une dépense porte ce nom, tout le monde le retrouve dans la liste (seenCats) et le compte du gérant
      le range dans la liste commune (catSeen), celle que lit aussi l'assistant WhatsApp. */
   var seenCats = {}, catSent = {};

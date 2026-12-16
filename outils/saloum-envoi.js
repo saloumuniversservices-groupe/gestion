@@ -432,8 +432,8 @@ async function vaultMove(env) {
 }
 /* Qui appeler, écrit dans les messages aux clients : les deux noms et numéros que les clients connaissent. */
 const CONTACT = 'Mandiaye MBOW 77 948 36 90 ou Abdoulaye MBOW 77 537 40 30';
-/* Saloum Agro : les numéros à appeler sont ceux de Cheikh et d'El Hadji (demande du propriétaire, 12/12/2026). */
-const AGRO_CONTACTS = [['Cheikh MBOW', '77 728 16 99'], ['El Hadji MBOW', '77 592 91 99']], AGRO_CONTACT = 'Cheikh MBOW 77 728 16 99 ou El Hadji MBOW 77 592 91 99';
+/* Saloum Agro : les numéros à appeler sont ceux de Cheikh et d'Elhadji (demande du propriétaire, 12/12/2026). */
+const AGRO_CONTACTS = [['Cheikh MBOW', '77 728 16 99'], ['Elhadji MBOW', '77 592 91 99']], AGRO_CONTACT = 'Cheikh MBOW 77 728 16 99 ou Elhadji MBOW 77 592 91 99';
 const contact = v =>clean(String(v || '').replace(/[^\dA-Za-zÀ-ÿ ,.'-]/g, ' '), 80) || CONTACT;
 /* Le rappel est signé au nom de la société de la facture (demande du propriétaire, 04/12/2026) :
    « Saloum Automobile » pour ses factures, « Saloum Univers Services Groupe » pour les siennes. Un client qui doit aux deux reçoit un rappel par société,
@@ -1177,7 +1177,7 @@ async function waRoutes(req, env, url, origin) {
     if (!/^\d{6,20}$/.test(phoneId)) return out({ error: 'numéro d\'envoi' }, 400, origin);
     if (!/^\d{10,15}$/.test(to)) return out({ error: 'numéro client' }, 400, origin); /* le logiciel envoie à tout le monde : Sénégal ou étranger, avec l'indicatif du pays (demande du propriétaire, 05/12/2026) */
     if (kind === 'doc' && !buf) return out({ error: 'document manquant' }, 400, origin);
-    /* Facture Saloum Agro envoyée depuis le logiciel : les numéros à appeler sont ceux de Cheikh et d'El Hadji (12/12/2026). */
+    /* Facture Saloum Agro envoyée depuis le logiciel : les numéros à appeler sont ceux de Cheikh et d'Elhadji (12/12/2026). */
     if (kind === 'doc' && !b.long) { const mNo = /\b(FACSA|FAC|V)\s?(\d{4})[\s-]+(\d{5})\b/i.exec(title + ' ' + fileT);
       if (mNo) { try { const ss = await fsQueryCmp(await saToken(env), 'sales', ['act'], 'no', 'EQUAL', mNo[1].toUpperCase() + mNo[2] + '-' + mNo[3]); if (ss[0] && ss[0].act === 'agro') b.contact = AGRO_CONTACT; } catch (e) {} } }
     let comps, tname, text, mid = '';
@@ -3595,8 +3595,8 @@ const BOSS_TOOLS = [
   { name: 'oublier', description: 'Retire de ta mémoire une chose devenue fausse (Mandiaye a changé d\'avis). Donne quelques mots de la ligne à retirer.', input_schema: { type: 'object', properties: { mots: { type: 'string' } }, required: ['mots'] } },
   { name: 'refaire_tache', description: 'Remet en attente une tâche annulée (ou déjà faite) pour la refaire, quand Mandiaye a annulé puis redemande la même chose. Donne le numéro de la tâche (voir DERNIÈRES TÂCHES).', input_schema: { type: 'object', properties: { tache: { type: 'number' } }, required: ['tache'] } },
   { name: 'preparer_devis', description: 'Prépare un devis (comme le menu Devis) à partir de ce que dit Mandiaye : client, numéro, véhicule, travaux et pièces avec leurs prix. Le devis est montré à Mandiaye, enregistré et envoyé au client après son « oui ».', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'tout ce que Mandiaye a dit pour ce devis, mot pour mot (client, numéro, véhicule, lignes et prix)' } }, required: ['texte'] } },
-  { name: 'compte_paiement', description: 'Met un paiement DÉJÀ ENREGISTRÉ dans le compte « Argent reçu » de la personne qui a vraiment reçu l\'argent (Ablaye, Cheikh ou El Hadji), ou le remet dans la caisse de la société (recu_par = societe). Exemple : « le paiement de Dafa Thiam, c\'est Ablaye qui l\'a reçu, mets-le dans son compte ». Prend le paiement de ce client avec ce montant (le plus récent). Fait après le « oui ».', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, montant: { type: 'number', description: 'montant du paiement en F (facultatif : sinon le dernier paiement du client)' }, recu_par: { type: 'string', enum: ['ablaye', 'cheikh', 'elhadji', 'societe'] } }, required: ['id', 'recu_par'] } },
-  { name: 'encaisser_paiement', description: 'Prépare l\'encaissement d\'un paiement d\'UN client qui doit de l\'argent (comme « Encaisser un paiement » sur sa fiche) : la somme solde d\'abord ses factures les plus anciennes. Moyens : especes, wave, om (Orange Money), virement, cheque, echange (le client paie avec un bien : véhicule, terrain… ; alors detail obligatoire : quoi et lequel). Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, montant: { type: 'number', description: 'en F CFA' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'virement', 'cheque', 'echange'] }, detail: { type: 'string', description: 'pour un échange : « Véhicule : Toyota DK-1234-AB », « Terrain : 300 m² à Malika »… ; pour un chèque : banque et numéro' }, recu_par: { type: 'string', enum: ['ablaye', 'cheikh', 'elhadji'], description: 'seulement si l\'argent a été reçu par Ablaye (Abdoulaye), Cheikh ou El Hadji et pas encore remis à Mandiaye (ex. « payé par Wave à Ablaye ») : il va dans son compte de versement (Argent reçu · …) jusqu\'au versement à Mandiaye' } }, required: ['id', 'montant', 'moyen'] } },
+  { name: 'compte_paiement', description: 'Met un paiement DÉJÀ ENREGISTRÉ dans le compte « Argent reçu » de la personne qui a vraiment reçu l\'argent (Ablaye, Cheikh ou Elhadji), ou le remet dans la caisse de la société (recu_par = societe). Exemple : « le paiement de Dafa Thiam, c\'est Ablaye qui l\'a reçu, mets-le dans son compte ». Prend le paiement de ce client avec ce montant (le plus récent). Fait après le « oui ».', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, montant: { type: 'number', description: 'montant du paiement en F (facultatif : sinon le dernier paiement du client)' }, recu_par: { type: 'string', enum: ['ablaye', 'cheikh', 'elhadji', 'societe'] } }, required: ['id', 'recu_par'] } },
+  { name: 'encaisser_paiement', description: 'Prépare l\'encaissement d\'un paiement d\'UN client qui doit de l\'argent (comme « Encaisser un paiement » sur sa fiche) : la somme solde d\'abord ses factures les plus anciennes. Moyens : especes, wave, om (Orange Money), virement, cheque, echange (le client paie avec un bien : véhicule, terrain… ; alors detail obligatoire : quoi et lequel). Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, montant: { type: 'number', description: 'en F CFA' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'virement', 'cheque', 'echange'] }, detail: { type: 'string', description: 'pour un échange : « Véhicule : Toyota DK-1234-AB », « Terrain : 300 m² à Malika »… ; pour un chèque : banque et numéro' }, recu_par: { type: 'string', enum: ['ablaye', 'cheikh', 'elhadji'], description: 'seulement si l\'argent a été reçu par Ablaye (Abdoulaye), Cheikh ou Elhadji et pas encore remis à Mandiaye (ex. « payé par Wave à Ablaye ») : il va dans son compte de versement (Argent reçu · …) jusqu\'au versement à Mandiaye' } }, required: ['id', 'montant', 'moyen'] } },
   { name: 'noter_depense', description: 'Prépare une dépense (comme « Nouvelle dépense » de la page Dépenses). Fait après le « oui » de Mandiaye.', input_schema: { type: 'object', properties: { montant: { type: 'number' }, categorie: { type: 'string', description: 'une de : quotidien (dépense quotidienne), loyer, carburant, electricite, telephone, entretien, aliment (aliment poissons et intrants agricoles), taxes, banque, fournitures, publicite, autres ; ou le nom d\'une catégorie ajoutée par Mandiaye (ex. WOYOFAL)' }, activite: { type: 'string', enum: ['auto', 'suns', 'agro', 'commun'], description: 'auto = Saloum Automobile, suns = Saloum Univers Services Groupe, agro = Saloum Agro (champs, fruits, légumes, poissons), commun = toutes' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'virement'] }, detail: { type: 'string', description: 'ce que c\'est, en clair' }, jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } }, required: ['montant', 'categorie', 'activite', 'moyen'] } },
   { name: 'ouvrir_reparation', description: 'Ouvre une réparation à l\'atelier avec sa fiche de réception (comme « Fiche de réception » du logiciel) : client, véhicule, kilométrage, carburant, travail demandé, état à l\'arrivée. Les photos et la signature se font ensuite dans le logiciel. Fait après le « oui ».', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client (sinon nom et telephone)' }, nom: { type: 'string' }, telephone: { type: 'string' }, plaque: { type: 'string' }, marque: { type: 'string' }, vin: { type: 'string', description: 'numéro de châssis (VIN), facultatif : de 7 à 17 lettres ou chiffres' }, modele: { type: 'string' }, km: { type: 'number' }, carburant: { type: 'string', description: 'vide, 1/4, 1/2, 3/4 ou plein' }, motif: { type: 'string', description: 'le travail demandé par le client, ce qu\'il a dit' }, etat: { type: 'string', description: 'état à l\'arrivée : rayures, bosses, voyants, objets laissés, remarques' }, depose_par: { type: 'string', description: 'nom de la personne qui dépose la voiture, si ce n\'est pas le client' }, societe: { type: 'string', enum: ['SA', 'SUNUS'], description: 'SA = Saloum Automobile (sans TVA, par défaut) ; SUNUS = Saloum Univers Services Groupe (TVA)' } }, required: ['plaque'] } },
   { name: 'travaux_reparation', description: 'Ajoute des pièces (du stock) et de la main d\'œuvre à une réparation de l\'atelier, comme « Ajouter une pièce » et « Ajouter de la main d\'œuvre ». Le stock ne sort qu\'à la facture. Fait après le « oui ».', input_schema: { type: 'object', properties: { reparation: { type: 'string', description: 'numéro de la fiche (OR-2026-00012, ou 12) ou plaque' }, lignes: { type: 'array', items: { type: 'object', properties: { designation: { type: 'string' }, quantite: { type: 'number' }, prix: { type: 'number', description: 'prix unitaire en F ; vide = prix du logiciel' }, main_oeuvre: { type: 'boolean', description: 'true pour un travail (main d\'œuvre, diagnostic, programmation), false pour une pièce du stock' } }, required: ['designation'] } } }, required: ['reparation', 'lignes'] } },
@@ -3981,7 +3981,7 @@ async function bossOrder2(env, name, a, one, who) {
     return { kind: 'vente', title: 'Vente' + (cl && cl.name ? ' à ' + cl.name : ''), preview: (low.length ? '⚠️ Prix sous le minimum : ' + low.join(' ; ') + '. Votre « oui » le confirme.\n\n' : '') + (dpv ? '⚠️ ' + dpv + ' Vérifiez que ce n\'est pas la même.\n\n' : '') + 'Vente au comptoir · ' + site + '\nClient : ' + (cl && cl.name ? cl.name + (cl.phone ? ' (' + cl.phone + ')' : '') : 'client de passage') + '\nFacture : ' + coN + '\n' + linesTxt(L.items) + (disc ? '\nRemise : - ' + fmtF(disc) + ' F' : '') + (rate ? '\nHors taxe : ' + fmtF(ht) + ' F · TVA : ' + fmtF(tva) + ' F' : '') + '\nTotal : ' + fmtF(ttc) + ' F\nPaiement : ' + (split ? split.map(x => fmtF(x.a) + ' F ' + (PAY_N[x.m] || 'Virement')).join(' + ') + (rest > 0 ? ' · reste à payer ' + fmtF(rest) + ' F' : '') : PAY_N[pay]) + (a.envoyer_facture !== false && ck.length >= 11 ? '\nLa facture part en PDF sur son WhatsApp.' : ''), ok: 'enregistrer cette vente', payload: { items: clean0(L.items), co, rate, ht, tva, ttc, disc, act, acct, site, pay, split, client: cl && (cl.name || cl.phone) ? cl : null, clientKey: ck.length >= 11 ? ck : '', prefix: co === 'SUNUS' ? K.prefix : 'V', send: a.envoyer_facture !== false && ck.length >= 11 } };
   }
   if (name === 'envoyer_facture' && a.a_moi) {
-    /* « Envoie-moi la facture » (demande du propriétaire, 06/12/2026, pour Cheikh, Ablaye, El Hadji et Mandiaye) : à soi-même, tout de suite. */
+    /* « Envoie-moi la facture » (demande du propriétaire, 06/12/2026, pour Cheikh, Ablaye, Elhadji et Mandiaye) : à soi-même, tout de suite. */
     const no = String(a.numero || '').trim().toUpperCase(), ss = await fsQueryCmp(tok, 'sales', ['no', 'total', 'status', 'legacy'], 'no', 'EQUAL', no), s = ss[0];
     if (!s) return { impossible: 'aucune facture ' + no }; if (s.legacy) return { impossible: 'cette facture date d\'avant décembre 2026 : elle s\'envoie depuis le logiciel' };
     const to = who ? keyOfPhone(who.tel || '') : (await aiConf()).boss; if (!/^\d{11,15}$/.test(to || '')) return { impossible: 'je ne connais pas votre numéro WhatsApp' };
@@ -4376,10 +4376,10 @@ async function aiTaskDo2(env, t) {
 }
 /* Prévenir à temps (demande du propriétaire, 06/12/2026) : 45 minutes avant chaque rendez-vous du jour, Mandiaye reçoit un petit rappel. */
 /* Rappels du Suivi des cultures (demande du propriétaire, 09/12/2026) : chaque matin après 7 h, une fois par jour, les étapes en retard,
-   du jour et des 3 jours suivants (plan daté par js/cultures.js) partent sur le WhatsApp de Cheikh et d'El Hadji. Rien n'est écrit dans les données. */
+   du jour et des 3 jours suivants (plan daté par js/cultures.js) partent sur le WhatsApp de Cheikh et d'Elhadji. Rien n'est écrit dans les données. */
 /* L'agronome de Saloum Agro (demande du propriétaire, 09/12/2026) : techniques et intrants (engrais, urée, NPK, traitements, conservation, qualité). */
 const AGRO_NOTE = 'Tu es l\'agronome de Saloum Agro (Saloum Univers Services Groupe, Sénégal ; champs à Ngayen Daour, région de Kaolack, sol souvent sableux, goutte-à-goutte, arrosage ou pluie d\'hivernage). ' +
-  'Tu accompagnes Cheikh et El Hadji sur les techniques de culture et les intrants : semences, engrais de fond (NPK, fumier, compost), urée (dose, moment, fractionnement), autres engrais, traitements contre les ravageurs et maladies (produits homologués au Sénégal, dose, délai avant récolte, protection), arrosage, désherbage, récolte, séchage, tri par qualité (Extra, Catégorie I, Catégorie II) et conservation (hangar, aération, durée, pertes). ' +
+  'Tu accompagnes Cheikh et Elhadji sur les techniques de culture et les intrants : semences, engrais de fond (NPK, fumier, compost), urée (dose, moment, fractionnement), autres engrais, traitements contre les ravageurs et maladies (produits homologués au Sénégal, dose, délai avant récolte, protection), arrosage, désherbage, récolte, séchage, tri par qualité (Extra, Catégorie I, Catégorie II) et conservation (hangar, aération, durée, pertes). ' +
   'Donne des chiffres concrets et calcule les quantités pour LA surface de la culture (m² ou ha donnés) : kg d\'engrais, nombre de sacs de 50 kg, litres, doses par pulvérisateur de 15 L. Appuie-toi sur les guides de l\'ISRA, de l\'ANCAR, de la FAO et des fournisseurs sénégalais ; dis « à faire confirmer par l\'ANCAR » quand tu n\'es pas sûr. ' +
   'Français simple, phrases courtes, pas de jargon : ce sont des gens du terrain. Jamais de dose dangereuse ; rappelle les gants et le délai avant récolte pour un produit de traitement.';
 async function cultConseil(env, c, q) {
@@ -4461,7 +4461,7 @@ async function aiRdvSoon(env, C) {
 }
 /* Prépare un ordre de Mandiaye : vérifie tout dans les vraies données, puis rend la fiche à montrer (kind, title, preview, ok, payload). Rien n'est écrit ici. */
 /* Comptes de versement (SU_HOLDERS de config.js) : l'argent reçu par l'un d'eux reste dans son compte jusqu'à son versement à Mandiaye. */
-const HOLD_ACC = { ablaye: 'acc-v-ablaye', cheikh: 'acc-v-cheikh', elhadji: 'acc-v-elhadji' }, HOLD_NAME = { ablaye: 'Ablaye', cheikh: 'Cheikh', elhadji: 'El Hadji' };
+const HOLD_ACC = { ablaye: 'acc-v-ablaye', cheikh: 'acc-v-cheikh', elhadji: 'acc-v-elhadji' }, HOLD_NAME = { ablaye: 'Ablaye', cheikh: 'Cheikh', elhadji: 'Elhadji' };
 async function bossOrder(env, name, a, one) {
   const tok = await saToken(env), M = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque', echange: 'Échange' };
   const isDay = j => /^\d{4}-\d{2}-\d{2}$/.test(String(j || ''));
@@ -4567,7 +4567,7 @@ async function bossOpen(env, key) {
 function bossDoc(root, coll, id, doc) { const f = toFs(doc).mapValue.fields; f.at = { timestampValue: new Date().toISOString() }; return { update: { name: root + '/' + coll + '/' + id, fields: f }, currentDocument: { exists: false } }; }
 const bossDay = j => /^\d{4}-\d{2}-\d{2}$/.test(String(j || '')) ? j : new Date().toISOString().slice(0, 10);
 /* ===== L'équipe parle à l'assistant (demande du propriétaire, 06/12/2026) =====
-   Cheikh Tidjane MBOW, El Hadji MBOW, Abdoulaye MBOW… : une fiche clients/<numéro> marquée team, avec staff = l'adresse de son compte.
+   Cheikh Tidjane MBOW, Elhadji MBOW, Abdoulaye MBOW… : une fiche clients/<numéro> marquée team, avec staff = l'adresse de son compte.
    Il parle librement à l'assistant et lui fait faire ses tâches, mais SEULEMENT ce que le logiciel lui permet (sa fiche staff : rôle et cases),
    ni plus ni moins. Chaque ordre est préparé, puis fait après SON « oui ». Mandiaye est prévenu de ce qui le concerne (versement, argent reçu, facture demandée). */
 const TEAM_TOOLS = [
@@ -4713,9 +4713,9 @@ async function eauBridge(env, evs) {
    Hors des 24 heures (Cheikh n'a pas écrit au numéro de l'entreprise), Meta n'accepte qu'un message modèle : tout attend (`pend`) et part dès qu'il écrit.
    Suivi dans R2 `ai/agro-pont.json`. */
 const AGRO_PONT = 'ai/agro-pont.json', AGRO_BY = EAU_BY, AGRO_MAIL = EAU_OWNER;
-/* Cheikh et El Hadji (demande du propriétaire, 13/12/2026 : « seulement pour El Hadji et moi ») : les deux reçoivent les clients agro et les ventes des autres,
+/* Cheikh et Elhadji (demande du propriétaire, 13/12/2026 : « seulement pour Elhadji et moi ») : les deux reçoivent les clients agro et les ventes des autres,
    et notent ventes, dépenses et récoltes par messages courts, sans l'assistant (marche aussi quand il est en panne). */
-const AGRO_TEAM = { [AGRO_BY]: { mail: AGRO_MAIL, nom: 'Cheikh' }, '221775929199': { mail: 'elhadjihabibou775929199@gmail.com', nom: 'El Hadji' } };
+const AGRO_TEAM = { [AGRO_BY]: { mail: AGRO_MAIL, nom: 'Cheikh' }, '221775929199': { mail: 'elhadjihabibou775929199@gmail.com', nom: 'Elhadji' } };
 const AGRO_WORDS = /papay|mangue|cl[eé]mentin|mandarine|citron|oignon|tomate|piment|\bchoux?\b|gombo|aubergine|jaxatu|poivron|carotte|pomme de terre|past[eè]que|arachide|manioc|maïs|c[eé]r[eé]ales?|ni[eé]b[eé]|tilapia|poisson|\bfruits?\b|l[eé]gumes?|saloum agro|\bagro\b|r[eé]colte|verger/i;
 const AUTO_WORDS = /\bbmw\b|\bmini\b|pi[eè]ces?\b|voiture|v[eé]hicule|moteur|frein|garage|atelier|vidange|pneu|batterie|plaque|carte grise|r[eé]paration|diagnostic|ch[aâ]ssis|bo[iî]te de vitesse|phare|r[eé]troviseur|amortisseur|huile/i;
 async function agroPontGet(env) { const o = await env.MEDIA.get(AGRO_PONT); let s = {}; if (o) { try { s = await o.json(); } catch (e) {} } s.map = s.map || {}; s.pend = s.pend || []; s.cl = s.cl || {}; s.seen = s.seen || []; s.seenS = s.seenS || []; s.wins = s.wins || {}; s.tplAts = s.tplAts || {};
@@ -4871,7 +4871,7 @@ function agroWho(CL, nm, noTel) {
   return out.sort((a, b) => b.s - a.s);
 }
 /* Messages courts de chacun selon son domaine (demande du propriétaire, 13/12/2026 : « pour Ablaye et Mandiaye, pour tout ce qui concerne leurs domaines ») :
-   mode 'agro' (Cheikh, El Hadji) : vente, dépense, récolte ; 'atelier' (Ablaye) : payé, rdv, dépense ; 'boss' (Mandiaye, « seulement côté pièce automobile ») :
+   mode 'agro' (Cheikh, Elhadji) : vente, dépense, récolte ; 'atelier' (Ablaye) : payé, rdv, dépense ; 'boss' (Mandiaye, « seulement côté pièce automobile ») :
    vente de pièces, payé, rdv, dépense de Saloum Automobile.
    Seulement quand l'assistant est à l'arrêt (aiDown, demande du propriétaire, 13/12/2026) ; sinon tout va à l'assistant comme avant.
    Pour Mandiaye, un message qui ne se comprend pas va à l'assistant comme avant ({ pass }). */
@@ -4961,7 +4961,7 @@ async function agroCmd(env, C, who, phoneId, txt, force, mode) {
       if (P.length) { paiements = P; t = t.replace(pm[0], ' ' + seg.replace(re, ' ').replace(/\s*(\+|et|,)\s*/gi, ' ')); }
     }
   }
-  /* Activité de la dépense : Saloum Agro pour Cheikh et El Hadji, Saloum Automobile pour Ablaye et Mandiaye. */
+  /* Activité de la dépense : Saloum Agro pour Cheikh et Elhadji, Saloum Automobile pour Ablaye et Mandiaye. */
   const act = mode === 'agro' ? 'agro' : 'auto';
   let moyen = 'especes';
   if (/\bwave\b/i.test(t)) moyen = 'wave'; else if (/\bom\b|orange money|\borange\b/i.test(t)) moyen = 'om'; else if (isV && /\bcr[eé]dit|pas (encore )?pay[eé]|il paiera/i.test(t)) moyen = 'credit'; else if (!isV && /\bvirement\b/i.test(t)) moyen = 'virement';
@@ -5032,10 +5032,10 @@ async function agroCmd(env, C, who, phoneId, txt, force, mode) {
     if (T.erreur) T.erreur = T.erreur.replace(/ : demande le prix$/, ' dans le logiciel. Écrivez le prix du kg dans le message, par exemple « à 400 ».').replace(/\. Demande lequel\.$/, '. Écrivez le nom exact.');
   }
   if (!boss && T && T.kind === 'vente' && T.payload.act !== 'agro') return { said: 'Ici, seulement les produits Saloum Agro. Pour le reste, passez par la caisse du logiciel.' };
-  if (boss && T && T.kind === 'vente' && T.payload.act === 'agro') return { said: 'Ici, seulement les pièces automobiles. Les ventes Saloum Agro se font par Cheikh ou El Hadji, ou à la caisse du logiciel.' };
+  if (boss && T && T.kind === 'vente' && T.payload.act === 'agro') return { said: 'Ici, seulement les pièces automobiles. Les ventes Saloum Agro se font par Cheikh ou Elhadji, ou à la caisse du logiciel.' };
   return { T };
 }
-/* Chaque vente Saloum Agro part chez Cheikh et El Hadji, sauf chez celui qui l'a faite (lancée par scheduled). */
+/* Chaque vente Saloum Agro part chez Cheikh et Elhadji, sauf chez celui qui l'a faite (lancée par scheduled). */
 async function agroSalesTick(env) {
   if (!env.WA_TOKEN || !env.GCP_SA) return; const s = await agroPontGet(env); if (s.off) return; const now = Date.now();
   if (!s.salesAt) { s.salesAt = now; await agroPontPut(env, s); return; } /* départ : seulement les ventes à venir */
@@ -5247,7 +5247,7 @@ async function teamDo(env, C, who, P, phoneId) {
   } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel (Échanges).'; }
 }
 /* Ses droits, lus sur sa fiche staff (rôle et cases cochées par le gérant), exactement comme dans le logiciel. null : pas de compte actif. */
-const TEAM_FULL = ['221777281699', '221775374030']; /* Cheikh, Abdoulaye : numéros WhatsApp de leur fiche équipe. El Hadji (221775929199) retiré le 08/12/2026 (demande du propriétaire : il ne voit que l'agro) : il garde ses outils agro. */
+const TEAM_FULL = ['221777281699', '221775374030']; /* Cheikh, Abdoulaye : numéros WhatsApp de leur fiche équipe. Elhadji (221775929199) retiré le 08/12/2026 (demande du propriétaire : il ne voit que l'agro) : il garde ses outils agro. */
 async function teamWho(env, TM) {
   const tok = await saToken(env), st = TM.staff ? await fsGet('staff/' + encodeURIComponent(TM.staff), tok).catch(() => null) : null;
   if (!st || fsVal(st.active) === false) return null;
@@ -5258,7 +5258,7 @@ async function teamWho(env, TM) {
   /* Compte de versement de la personne (comptes avec « holder ») : ses ventes agro y entrent, comme dans le logiciel. */
   let hold = ''; try { const ac = (await fsQuery(tok, 'accounts', ['holder', 'closed'])).find(c => !c.closed && String(c.holder || '').toLowerCase() === String(TM.staff || '').toLowerCase()); hold = ac ? ac.id : ''; } catch (e) {}
   /* Tous les pouvoirs par WhatsApp (demande du propriétaire, 07/12/2026 : « autoriser l'assistant à tout faire et exécuter toutes les demandes, sans explications »,
-     pour El Hadji, Abdoulaye et Cheikh ; Mandiaye a déjà tout) : tous les outils de Mandiaye ; chaque action reste préparée puis faite après SON « oui ». */
+     pour Elhadji, Abdoulaye et Cheikh ; Mandiaye a déjà tout) : tous les outils de Mandiaye ; chaque action reste préparée puis faite après SON « oui ». */
   const full = TEAM_FULL.indexOf(String(TM.n || '')) >= 0;
   const all = full ? BOSS_TOOLS.map(t => t.name).filter(x => ['retenir', 'oublier', 'refaire_tache'].indexOf(x) < 0).concat(['production', 'cultures', 'message_a_mandiaye', 'retirer_en_attente', 'mes_signalements', 'signaler_versement', 'signaler_argent_recu']) : [];
   const T2 = tools.concat(all);
@@ -5277,7 +5277,7 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   /* Saloum Agro sans l'assistant (Cheikh, 12/12/2026) : réponse à un client par « Répondre », puis « vente … » / « dépense … » enregistrés tout de suite. */
   if (AGRO_TEAM[n]) { let h = false; try { h = await agroFromBoss(env, m, phoneId, n); } catch (e) {} if (h) { await aiSave(env, K, c); return; } }
   if (n === BREF_ABLAYE) { let h = false; try { h = await autoFromBoss(env, m, phoneId, n); } catch (e) {} if (h) { await aiSave(env, K, c); return; } }
-  /* Messages courts sans l'assistant : agro (Cheikh, El Hadji) et atelier (Ablaye), seulement quand l'assistant est à l'arrêt (13/12/2026). */
+  /* Messages courts sans l'assistant : agro (Cheikh, Elhadji) et atelier (Ablaye), seulement quand l'assistant est à l'arrêt (13/12/2026). */
   const BMODE = AGRO_TEAM[n] ? 'agro' : n === BREF_ABLAYE ? 'atelier' : '';
   if (BMODE) {
     /* Réponse au choix du client (« 1 », « 2 »… ou « 0 ») : la demande attendue repart avec ce client. */
@@ -5370,7 +5370,7 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   c.pends = (c.pends || []).filter(fresh);
   const L = c.pends.slice(), YES = /^(ok|oui|d'accord|daccord|valide|go|vas-y|vas y|fais-le|fais le|waaw|waw)\s*(?:n°|no|numéro|numero)?\s*(tout|tous|\d+)?[\s!.]*$/i, NO = /^(non|annule|annuler|stop|laisse tomber|deedeet|dedet)\s*(?:n°|no|numéro|numero)?\s*(tout|tous|\d+)?[\s!.]*$/i;
   let mt; const pickL = v => v && /\d/.test(v) ? L.filter(x => String(x.no) === v) : L, drop = x => { if (x === c.pend) c.pend = null; c.pends = c.pends.filter(y => y !== x); };
-  /* « oui » : écrit, ou un vocal qui ne dit que « oui / waaw » (demande du propriétaire, 06/12/2026 : El Hadji disait oui en vocal et devait l'écrire). */
+  /* « oui » : écrit, ou un vocal qui ne dit que « oui / waaw » (demande du propriétaire, 06/12/2026 : Elhadji disait oui en vocal et devait l'écrire). */
   const yesTxt = voice ? txt.split('\n[Le même vocal')[0].replace(/[«»"]/g, '').trim() : txt;
   if (L.length && (mt = yesTxt.match(YES))) {
     const P = pickL(mt[2]); if (!P.length) said = 'Je ne trouve pas le n° ' + mt[2] + ' parmi ce qui attend.';

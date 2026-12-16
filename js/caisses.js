@@ -124,7 +124,7 @@
       r[2].forEach(function (o) { if (!o.paidWith) return; at(o); push(o.paidAt || o.createdAt, accOf(o.paidWith), o.paidAmount || o.total || 0, 'Commande ' + (o.no || '') + ' · ' + (o.name || ''), 'boutique'); });
       r[3].forEach(function (x) { if (!x.refundMode || x.refundMode === 'avoir') return; at(x); push(ms(x.at), accOf(x.refundMode), -(x.amount || 0), 'Remboursement retour ' + (x.saleNo || ''), 'retour'); });
       r[4].forEach(function (p) { at(p); push(ms(p.at), accOf(p.mode), -(p.amount || 0), 'Paiement fournisseur ' + (p.supplierName || '') + ' · ' + (p.purchaseNo || ''), 'fournisseur'); });
-      r[5].forEach(function (x) { if (x.status === 'annulee' || x.legacy) return; at(x); /* Toute dépense notée par Cheikh ou El Hadji sort de Versements Saloum Agro (son sous-compte), quelle que soit l'activité (demande du propriétaire, 08/12/2026). */ var hx = hold(x.by); if (hx && hx.agro && ms(x.at || x.createdAt) >= hx.since) cur.acct = hx.id; var d = x.date ? new Date(x.date + 'T12:00:00').getTime() : ms(x.at); push(d, accOf(x.mode), -(x.amount || 0), 'Dépense ' + (((window.SU_PURCH || {}).EXP || {})[x.cat] || x.cat || '') + (x.note ? ' · ' + x.note : ''), 'depense'); });
+      r[5].forEach(function (x) { if (x.status === 'annulee' || x.legacy) return; at(x); /* Toute dépense notée par Cheikh ou Elhadji sort de Versements Saloum Agro (son sous-compte), quelle que soit l'activité (demande du propriétaire, 08/12/2026). */ var hx = hold(x.by); if (hx && hx.agro && ms(x.at || x.createdAt) >= hx.since) cur.acct = hx.id; var d = x.date ? new Date(x.date + 'T12:00:00').getTime() : ms(x.at); push(d, accOf(x.mode), -(x.amount || 0), 'Dépense ' + (((window.SU_PURCH || {}).EXP || {})[x.cat] || x.cat || '') + (x.note ? ' · ' + x.note : ''), 'depense'); });
       r[6].forEach(function (m) {
         at(m); var t = ms(m.at), lab = (MOVE[m.type] || m.type) + (m.note ? ' · ' + m.note : '');
         if (m.type === 'retrait') push(t, m.acc, -m.amount, lab, 'main');
@@ -330,7 +330,7 @@
           '<span class="cm-tx"><b>' + esc(c.name) + '</b><span class="small muted">' + esc(sub) + (n ? ' · ' + n + ' correction' + (n > 1 ? 's' : '') : '') + '</span><span class="cm-bar"><i style="width:' + pc + '%;background:' + L[2] + '"></i></span></span>' +
           '<span class="cm-am"><b class="' + (v < 0 ? 'neg' : '') + '" data-n="' + Math.round(v) + '" data-k="' + esc(c.id) + '">' + F(v) + '</b><span class="cm-go" aria-hidden="true">›</span></span></button>';
       };
-      /* Versements Saloum Agro (demande du propriétaire, 08/12/2026) : un seul compte affiché ; ses deux sous-comptes (Cheikh, El Hadji)
+      /* Versements Saloum Agro (demande du propriétaire, 08/12/2026) : un seul compte affiché ; ses deux sous-comptes (Cheikh, Elhadji)
          ne se voient qu'en touchant ce compte. Les deux comptes restent dessous : rien ne change dans les soldes. */
       var grpIn = function (list) { var g = list.filter(isAgh), out = []; list.forEach(function (c) { if (isAgh(c)) return; out.push(card(c)); if (c.agro && g.length) out.push(gcard(g)); }); if (g.length && !list.some(function (c) { return c.agro; })) out.push(gcard(g)); return out; };
       var gcard = function (g) { var v = g.reduce(function (t, c) { return t + bal(c); }, 0), L = LOOK.agro;
