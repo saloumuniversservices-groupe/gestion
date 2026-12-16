@@ -321,7 +321,7 @@
   /* Le prénom et le nom d'une fiche (client, véhicule, réparation), pour remplir les cases. */
   function pnOf(c) {
     c = c || {}; var nm = c.name || c.clientName || '';
-    if (pnCo(c)) return { co: true, first: '', last: c.company || [c.firstName, c.lastName].filter(Boolean).join(' ') || nm, guess: false };
+    if (pnCo(c)) return { co: true, first: '', last: c.company || [c.firstName, c.lastName].filter(Boolean).join(' ') || c.person || parseName(nm).person || nm, guess: false }; /* sans la voiture écrite dans le nom (« AB IMMOBILIER KIA ») */
     if (c.lastName || c.firstName) { var r = pnFix(c.firstName, c.lastName); return { first: pnFmt(r.first), last: pnFmt(r.last), guess: !!r.guess }; }
     var p = c.person || parseName(nm).person; if (!p) return { first: '', last: nm, guess: true };
     var s = pnSplit(p); return { first: pnFmt(s.first), last: pnFmt(s.last), guess: !!s.guess };
