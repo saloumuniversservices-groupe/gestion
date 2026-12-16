@@ -16,6 +16,9 @@
      Un vendeur ajouté dans « Vendeurs » voit la page arriver dans son menu tout seul, sans se reconnecter (demande du propriétaire, 12/12/2026). */
   var KEY = function () { var S = (A() || {}).S || {}; return 'su_wf_ok_' + String(S.email || ''); };
   function can() { try { var o = JSON.parse(localStorage.getItem(KEY()) || 'null'); return !!(o && o.ok); } catch (e) { return false; } }
+  /* Gardés tant que le logiciel reste ouvert (v828) : la dernière réponse du relais (MEM : un écran du Wi-Fi rouvert se dessine tout de suite, sans « Chargement… »),
+     le changement d'écran en cours (NAV) et la page Wi-Fi vivante (LIVE : une ancienne page ne redessine plus rien). */
+  var MEM = null, NAV = { at: 0, up: 0 }, LIVE = 0;
   function check() {
     try { var o = JSON.parse(localStorage.getItem(KEY()) || 'null'); if (o && Date.now() - o.at < (o.ok ? 432e5 : 12e4)) return; } catch (e) {}
     if (!window.firebase || !firebase.auth().currentUser || !window.SU_CLIENTS) return;
@@ -153,7 +156,12 @@
 
   window.SU_VIEWS.wifi = function (arg) {
     var a = A(), esc = a.esc, scr = /^(sale|tickets|clients|account|console)$/.test(arg || '') ? arg : 'home';
-    var lastSig = '', conDone = 0, I = { st: null, q: [], ventes: [] }, d = compute(null, null), timer = null, clk = null, q = '', who = 'tous';
+    var me = ++LIVE, navNow = Date.now() - NAV.at < 4000;
+    /* La console ne s'ouvre toute seule qu'en arrivant par le menu : jamais après un Retour ni après un changement d'écran du Wi-Fi. */
+    var lastSig = '', conDone = (navNow || (a.S || {}).back) ? 1 : 0, I = { st: null, q: [], ventes: [] }, d = compute(null, null), timer = null, clk = null, q = '', who = 'tous';
+    /* Cet écran vient d'être ouvert depuis l'accueil du Wi-Fi : son pas d'historique le note (wfUp), pour que « Accueil » revienne sur le pas de l'accueil. */
+    if (NAV.up && navNow && scr !== 'home' && scr !== 'console') { try { history.replaceState(Object.assign({}, history.state, { wfUp: 1 }), ''); } catch (e) {} }
+    NAV.up = 0;
     a.shell('wifi', '<div class="wfn"><div class="wfn-top"><div class="wfn-tl" id="wnTl"></div><div class="wfn-brand">Gestion <span>Wi-Fi</span><small>Ngayen Daour ❧</small></div><div class="wfn-cnl">Console</div><div class="wfn-tb" id="wnTb"></div></div>' +
       '<div class="wfn-body" id="wnB"><div class="wfn-panel"><div class="wfn-sub">Chargement…</div></div></div>' +
       '<nav class="wfn-nav">' + NAV.map(function (n) { return '<button type="button" data-go="' + n[0] + '" class="' + (n[0] === scr ? 'on' : '') + '">' + ICO[n[0]] + '<span>' + n[1] + '</span></button>'; }).join('') + '</nav></div>');
@@ -163,7 +171,21 @@
     if (!can() && !(a.S || {}).wifiOnly) root.style.visibility = 'hidden';
     var deny = function () { try { localStorage.setItem(KEY(), JSON.stringify({ ok: false, at: Date.now() })); } catch (e) {} if (root.parentNode) root.outerHTML = '<div class="card"><div class="empty">Cette page n\'est pas disponible pour votre compte.</div></div>'; };
     [].forEach.call(root.querySelectorAll('[data-go]'), function (b) { b.onclick = function () { go(b.dataset.go); }; });
-    var go = function (s) { scr = s; q = ''; lastSig = ''; if ($('wnB')) $('wnB').innerHTML = ''; [].forEach.call(root.querySelectorAll('.wfn-nav [data-go]'), function (b) { b.classList.toggle('on', b.dataset.go === s); }); try { history.replaceState(null, '', '#/wifi' + (s === 'home' ? '' : '/' + s)); } catch (e) {} render(); window.scrollTo(0, 0); };
+    /* Changer d'écran sur place, sans pas d'historique : le même écran touché de nouveau, et la console (« Console complète » / « Vue simple » : une autre vue de la même page). */
+    var goIn = function (s) { scr = s; q = ''; lastSig = ''; if ($('wnB')) $('wnB').innerHTML = ''; [].forEach.call(root.querySelectorAll('.wfn-nav [data-go]'), function (b) { b.classList.toggle('on', b.dataset.go === s); }); try { history.replaceState(history.state, '', '#/wifi' + (s === 'home' ? '' : '/' + s)); } catch (e) {} render(); window.scrollTo(0, 0); };
+    /* Le Retour dans Tickets Wi-Fi (demande du propriétaire, 16/12/2026, vidéo : « le Retour doit être revu » ; depuis Clients, le Retour ramenait au menu du logiciel, v828) :
+       l'accueil du Wi-Fi est la base. Ouvrir Vente, Tickets, Clients ou Comptabilité depuis l'accueil ajoute UN pas d'historique (adresse #/wifi/<écran>, une vraie page pour route()) :
+       le Retour (flèche du haut ou touche du téléphone) revient à l'accueil du Wi-Fi, à la même hauteur. Passer d'un de ces écrans à un autre ne rajoute pas de pas,
+       et toucher « Accueil » revient sur le pas de l'accueil. Depuis l'accueil du Wi-Fi, le Retour fait comme avant (le menu). */
+    var go = function (s) {
+      var h = '#/wifi' + (s === 'home' ? '' : '/' + s), st = history.state || {};
+      if (s === scr || s === 'console' || scr === 'console' || location.hash === h) return goIn(s);
+      NAV.at = Date.now(); NAV.up = 0;
+      if (scr === 'home') { NAV.up = 1; location.hash = h; return; }
+      if (s === 'home' && st.wfUp) { history.back(); return; }
+      if (s !== 'home' && st.wfUp) NAV.up = 1;
+      try { location.replace(h); } catch (e) { location.hash = h; }
+    };
     var $ = function (id) { return document.getElementById(id); };
     /* La console complète prend toute la page du logiciel, jusqu'en bas de l'écran (demande du propriétaire, 16/12/2026 :
        « il faut qu'il prenne bien la page du logiciel », v825) : sa hauteur suit l'écran, aussi quand il tourne. */
@@ -193,7 +215,7 @@
     var card = function (title, right, rc, l2, l3, attr) { return '<button type="button" class="wfn-card"' + (attr || '') + '><div class="grow"><div class="wfn-ct"><b>' + esc(title) + '</b>' + (right ? '<em style="color:' + (rc || 'var(--wo)') + '">' + esc(right) + '</em>' : '') + '</div>' + (l2 ? '<div class="wfn-cl">' + esc(l2) + '</div>' : '') + (l3 ? '<div class="wfn-cl">' + esc(l3) + '</div>' : '') + '</div><i>›</i></button>'; };
     var dlg = function (title, lines, btns, ready) { a.sheet('<div class="wfn-dlg"><h2>' + esc(title) + '</h2><div class="wfn-dl">' + lines + '</div><div class="wfn-db">' + (btns || '') + '</div></div>', ready); };
     var noData = function () { return !d.D.at ? '<div class="wfn-note">Les détails du routeur (tickets, historique, comptabilité) arrivent dès que le routeur envoie ses données (toutes les 10 minutes).</div>' : ''; };
-    var clock = function () { var e = $('wnClk'); if (!e) { clearInterval(clk); return; } var n = new Date(); e.innerHTML = '<span>' + new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }).format(n).replace(/^./, function (c) { return c.toUpperCase(); }) + '</span><b>' + new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(n) + '</b>'; };
+    var clock = function () { var e = $('wnClk'); if (!e || me !== LIVE) { clearInterval(clk); return; } var n = new Date(); e.innerHTML = '<span>' + new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }).format(n).replace(/^./, function (c) { return c.toUpperCase(); }) + '</span><b>' + new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(n) + '</b>'; };
 
     /* Accueil d'une vendeuse : seulement ce qu'elle a vendu aujourd'hui et ce mois, avec sa commission. */
     var mine = function () { var td = dk(), V = I.ventes || [], T = V.filter(function (x) { return x.d === td; }), M = V.filter(function (x) { return x.d.slice(0, 7) === td.slice(0, 7); }), r = rate(I.me);
@@ -506,16 +528,30 @@
       };
       var draw = function (top) { if (!box) return; box.innerHTML = body(); wv(); var sc = top && box.closest ? box.closest('.sheet') : null; if (sc) sc.scrollTop = 0; };
       var on = function (q2, f) { [].forEach.call(box.querySelectorAll(q2), function (b) { b.onclick = function () { f(b); }; }); };
+      /* Le Retour remonte d'un niveau (demande du propriétaire, 16/12/2026, vidéo : depuis les tickets d'un jour, le Retour fermait toute la fenêtre, v828) :
+         toucher un vendeur, un mois ou un jour garde la vue d'avant (trail) ; la flèche « Retour » de la fenêtre et la touche Retour du téléphone
+         (un pas d'historique par niveau, SU_OVER) y reviennent, à la même hauteur ; au premier niveau, le Retour ferme la fenêtre comme avant. */
+      var trail = [], shEl = null;
+      var back1 = function (t) { var i = trail.indexOf(t); if (i < 0) return; trail.length = i; P.per = t.per; P.j = t.j; P.m = t.m; P.a = t.a; P.sel = t.sel; draw(); if (shEl) shEl.scrollTop = t.y || 0; };
+      var down = function (f) { var t = { per: P.per, j: P.j, m: P.m, a: P.a, sel: P.sel, y: shEl ? shEl.scrollTop : 0 }; t.ov = window.SU_OVER ? window.SU_OVER.open(function () { back1(t); }) : null; trail.push(t); f(); draw(true); };
+      var up = function () { var t = trail[trail.length - 1]; if (!t) return false; if (t.ov && window.SU_OVER) window.SU_OVER.done(t.ov); back1(t); return true; };
+      var free = function () { trail.forEach(function (t) { if (t.ov && window.SU_OVER) window.SU_OVER.done(t.ov); }); trail = []; };
       var wv = function () {
         on('[data-pt]', function (b) { tab(b.dataset.pt); draw(); });
         on('[data-pm]', function (b) { if (b.disabled) return; setRef(P.per, perMove(P.per, P[P.per], +b.dataset.pm)); draw(); });
-        on('[data-pall]', function () { P.sel = null; draw(true); });
-        on('[data-se]', function (b) { P.sel = b.dataset.se; draw(true); });
-        on('[data-pk]', function (b) { setRef(b.dataset.pk.charAt(0), b.dataset.pk.slice(2)); draw(true); });
+        on('[data-pall]', function () { var t = trail[trail.length - 1]; if (t && !t.sel && t.per === P.per && t[t.per] === P[P.per]) { up(); return; } P.sel = null; draw(true); });
+        on('[data-se]', function (b) { down(function () { P.sel = b.dataset.se; }); });
+        on('[data-pk]', function (b) { down(function () { setRef(b.dataset.pk.charAt(0), b.dataset.pk.slice(2)); }); });
         on('[data-sv]', function (b) { saleSheet((I.ventes || []).filter(function (v) { return v.id === b.dataset.sv; })[0]); });
       };
       setRef(per, key);
-      a.sheet('<div class="wfn wfn-sh" id="wvBox">' + body() + '</div>', function (sh) { box = sh.querySelector('#wvBox'); wv(); });
+      a.sheet('<div class="wfn wfn-sh" id="wvBox">' + body() + '</div>', function (sh, close) {
+        shEl = sh; box = sh.querySelector('#wvBox'); wv();
+        /* La flèche « Retour » de la fenêtre (posée par sheet() juste après) : un niveau à la fois, puis elle ferme. */
+        setTimeout(function () { var bk = sh.querySelector('.sheet-back'); if (bk) bk.onclick = function () { if (!up()) close(); }; }, 0);
+        /* Fenêtre fermée d'un coup (« Fermer », à côté) : les pas des niveaux encore ouverts sont rendus. */
+        if (window.MutationObserver) { var mo = new MutationObserver(function () { if (!document.body.contains(sh)) { mo.disconnect(); free(); } }); mo.observe(document.body, { childList: true }); }
+      });
     };
     /* Vendeurs choisis par le responsable : nom et numéro (ou Gmail), commission, Retirer. */
     var sellers = function () {
@@ -537,7 +573,7 @@
     };
 
     var render = function () {
-      if (!$('wnB')) { clearInterval(timer); return; }
+      if (me !== LIVE || !$('wnB')) { clearInterval(timer); return; }
       var due = (d.unpaid || []).filter(function (c) { return String(c.dueDate || '').slice(0, 10) && String(c.dueDate).slice(0, 10) <= dk(); }).length;
       var tl = $('wnTl'); if (tl) { tl.innerHTML = '<button type="button" class="wfn-ib" id="wnRf" aria-label="Actualiser">' + SV('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7') + '</button><button type="button" class="wfn-ib" id="wnBl" aria-label="Créances à payer">' + SV('M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0') + (due ? '<em>' + due + '</em>' : '') + '</button>'; $('wnRf').onclick = function () { a.toast('Actualisation…'); load(); }; $('wnBl').onclick = function () { if (due) finance('debt'); else a.toast('Aucun crédit à payer aujourd\'hui'); }; }
       var tb = $('wnTb'); if (tb) { tb.innerHTML = I.boss ? (scr === 'console' ? '<button type="button" class="wfn-chip2" id="wnAid">Console grise ?</button>' : '') + '<button type="button" class="wfn-chip2' + (scr === 'console' ? ' on' : '') + '" id="wnCon">' + (scr === 'console' ? 'Vue simple' : 'Console complète') + '</button>' : (I.me ? '<small>Vendeur</small>' : ''); var cb = $('wnCon'); if (cb) cb.onclick = function () { var c = scr !== 'console'; try { localStorage.setItem('su_wf_vue2', c ? 'console' : 'simple'); } catch (e) {} go(c ? 'console' : 'home'); };
@@ -556,7 +592,12 @@
       if (scr === 'sale') { if (!$('wnC')) sale(); } else if (scr === 'tickets') { if (!$('wnQ')) tickets(); } else if (scr === 'clients') { if (!$('wnQ')) clients(); } else if (scr === 'account') account(); else home();
     };
     var load = function () { return call('/wf/info').then(function (j) {
-      if (!j || !j.ok) { if ((a.S || {}).wifiOnly && window.SU_WIFI_OUT) { window.SU_WIFI_OUT(); return; } clearInterval(timer); deny(); return; }
+      if (me !== LIVE) return; /* une autre page Wi-Fi a pris la place (changement d'écran, Retour) : celle-ci ne dessine plus rien */
+      if (!j || !j.ok) { MEM = null; if ((a.S || {}).wifiOnly && window.SU_WIFI_OUT) { window.SU_WIFI_OUT(); return; } clearInterval(timer); deny(); return; }
+      MEM = { k: KEY(), j: j, at: Date.now() };
+      use(j);
+    }).catch(function () { if (me !== LIVE) return; if (root.style.visibility === 'hidden') { if (root.parentNode) root.outerHTML = '<div class="card"><div class="empty">Connexion impossible. <button class="btn ghost" onclick="location.reload()">Réessayer</button></div></div>'; return; } if ($('wnB') && !I.me) $('wnB').innerHTML = '<div class="wfn-panel"><div class="wfn-sub">Connexion impossible. <button class="wfn-btn" id="wnRt">Réessayer</button></div></div>'; var r = $('wnRt'); if (r) r.onclick = load; }); };
+    var use = function (j, first) {
       root.style.visibility = '';
       I = { st: j.st, q: j.q || [], seen: j.seen, boss: j.boss, me: j.me, sellers: j.sellers || [], rates: j.rates || {}, names: j.names || {}, ventes: j.ventes || [], vers: j.vers || [] };
       d = compute(j.data, j.st); d.seller = !!(j.data && j.data.seller);
@@ -565,11 +606,15 @@
          que si quelque chose a vraiment changé, et la hauteur où l'on se trouve est remise exactement après. */
       var st0 = j.st || {}, sig = JSON.stringify([(st0.active || []).map(function (x) { return x.u; }), st0.profiles, st0.users, I.q.map(function (x) { return x.id + x.st; }), I.ventes.length, j.data && j.data.at, I.sellers, I.rates, I.names, I.vers.map(function (x) { return x.id + x.st; })]);
       if (sig === lastSig && $('wnB') && $('wnB').firstChild) return; lastSig = sig;
-      var keep = [], el = $('wnB'); while (el) { if (el.scrollTop) keep.push([el, el.scrollTop]); el = el.parentElement; } var wy = window.scrollY;
+      /* Au premier dessin d'un écran (first), rien à remettre : c'est route() qui place la page (en haut, ou là où on l'avait laissée au Retour). */
+      var keep = [], el = first ? null : $('wnB'); while (el) { if (el.scrollTop) keep.push([el, el.scrollTop]); el = el.parentElement; } var wy = first ? 0 : window.scrollY;
       setTimeout(function () { keep.forEach(function (k) { k[0].scrollTop = k[1]; }); if (wy) window.scrollTo(0, wy); }, 0);
       /* Les listes ne se redessinent pas pendant qu'on cherche ou qu'on vend. */
       if (scr === 'tickets' || scr === 'clients') { if ($('wnQ') && document.activeElement !== $('wnQ')) { (scr === 'tickets' ? tickets : clients)(); } else if (!$('wnQ')) render(); } else if (scr === 'sale' && $('wnC') && !$('wnB').querySelector('[data-i]')) { var kc = $('wnC').value, kt = $('wnT').value, km = $('wnM').value; sale(); $('wnC').value = kc; $('wnT').value = kt; $('wnM').value = km; $('wnM').onchange(); } else if (scr !== 'sale' || !$('wnC')) render();
-    }).catch(function () { if (root.style.visibility === 'hidden') { if (root.parentNode) root.outerHTML = '<div class="card"><div class="empty">Connexion impossible. <button class="btn ghost" onclick="location.reload()">Réessayer</button></div></div>'; return; } if ($('wnB') && !I.me) $('wnB').innerHTML = '<div class="wfn-panel"><div class="wfn-sub">Connexion impossible. <button class="wfn-btn" id="wnRt">Réessayer</button></div></div>'; var r = $('wnRt'); if (r) r.onclick = load; }); };
-    render(); load(); timer = setInterval(function () { if (!$('wnB')) { clearInterval(timer); return; } load(); }, 30000);
+    };
+    /* Un écran du Wi-Fi rouvert (changement d'écran, Retour) se dessine tout de suite avec la dernière réponse du relais (15 minutes au plus), puis se met à jour. */
+    var warm = false; if (MEM && MEM.k === KEY() && Date.now() - MEM.at < 15 * 6e4) { try { use(MEM.j, true); warm = true; } catch (e) { warm = false; } }
+    if (!warm) render();
+    load(); timer = setInterval(function () { if (me !== LIVE || !$('wnB')) { clearInterval(timer); return; } load(); }, 30000);
   };
 })();
