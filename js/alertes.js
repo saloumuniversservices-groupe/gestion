@@ -7,7 +7,7 @@
   window.SU_VIEWS.alertes = function () {
     var a = A(), esc = a.esc, box = {};
     a.shell('alertes', '<div class="stack"><div class="head"><div><h1>Alertes</h1><div class="muted">Ce qui demande une action aujourd\'hui.</div></div></div><div class="stack" id="alL"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
-    var order = ['orders', 'repairs', 'rdv', 'quotes', 'stock', 'debts', 'supp'];
+    var order = ['rets', 'orders', 'repairs', 'rdv', 'quotes', 'stock', 'debts', 'supp'];
     var draw = function () {
       var el = document.getElementById('alL'); if (!el) return;
       var html = order.map(function (k) { return box[k]; }).filter(Boolean).join('');
@@ -38,7 +38,12 @@
       box.stock += '<div class="small" style="padding:4px 2px"><a href="#/stock" data-stockf="commander">Voir toutes les pièces à commander ›</a></div>';
       draw();
     }, function () { box.stock = ''; draw(); }));
-    var alL = document.getElementById('alL'); if (alL) alL.addEventListener('click', function (e) { var x = e.target.closest('[data-stockf]'); if (x) window.SU_STOCK_F = x.dataset.stockf; });
+    /* Remboursements à confirmer (v840) : un retour noté attend que le vendeur confirme le remboursement ; il reste ici tant que ce n'est pas fait. */
+    var RV = {};
+    if (window.SU_CLIENTS && window.SU_CLIENTS.returnView && (a.S.owner || can(['comptable'])))
+      a.sub(a.db.collection('returns').where('st', '==', 'attente').onSnapshot(function (q) { var r = []; RV = {}; q.forEach(function (d) { var x = d.data(); x._id = d.id; RV[d.id] = x; r.push('<div class="item" role="button" tabindex="0" data-rv="' + esc(d.id) + '" style="cursor:pointer"><span class="grow"><b>' + esc(x.clientName || 'Client') + '</b> · ' + esc(x.no || x.saleNo || '') + '<div class="small muted">' + esc(window.SU_CLIENTS.retWhat(x)) + (x.byName ? ' · noté par ' + esc(x.byName) : '') + '</div></span><span class="badge warn">' + a.fmt(x.amount) + ' F</span></div>'); }); card('rets', 'Remboursements à confirmer', r, '#/ventes'); }, function () { box.rets = ''; draw(); }));
+    else box.rets = '';
+    var alL = document.getElementById('alL'); if (alL) alL.addEventListener('click', function (e) { var x = e.target.closest('[data-stockf]'); if (x) window.SU_STOCK_F = x.dataset.stockf; var v = e.target.closest('[data-rv]'); if (v && RV[v.dataset.rv]) window.SU_CLIENTS.returnView(RV[v.dataset.rv]); });
     if (window.SU_CLIENTS && (a.S.owner || can(['comptable'])))
       window.SU_CLIENTS.watchDebts(function (D) {
         var r = D.sales.filter(function (s) { var t = a.toDate(s.at); return s.status !== 'annulee' && s.left > 0 && t && Date.now() - t > 30 * 86400000; })

@@ -179,7 +179,7 @@
 
   /* Facture : o = { no, title?, client:{name, phone}, info:[lignes], vehicle:{plate, model, km}?, sections:[{title, rows:[[désignation, qté×prix, montant, sous-ligne]]}], fee?, total, paid, mode, left } */
   function invoice(o) {
-    return base({ company: o.company, title: o.title || (o.pro ? 'FACTURE PROFORMA' : o.quote ? 'DEVIS' : 'FACTURE'), no: o.no, dateLabel: o.date ? LONG(o.date) : null, when: o.date instanceof Date && !isNaN(o.date) ? o.date : new Date(), badge: o.badge ? o.badge : o.quote ? ['VALABLE ' + (o.validDays || 15) + ' JOURS', [110, 112, 118]] : o.left > 0 ? [o.paid > 0 ? 'ACOMPTE REÇU' : 'À PAYER', RED] : ['PAYÉE', GREEN] }).then(function (g) {
+    return base({ company: o.company, title: o.title || (o.pro ? 'FACTURE PROFORMA' : o.quote ? 'DEVIS' : 'FACTURE'), no: o.no, dateLabel: o.date ? LONG(o.date) : null, when: o.date instanceof Date && !isNaN(o.date) ? o.date : new Date(), badge: o.badge ? o.badge : o.avoir ? [o.avoir.off ? 'ANNULÉ' : o.avoir.ok ? 'REMBOURSÉ' : 'À CONFIRMER', o.avoir.ok && !o.avoir.off ? GREEN : RED] : o.quote ? ['VALABLE ' + (o.validDays || 15) + ' JOURS', [110, 112, 118]] : o.left > 0 ? [o.paid > 0 ? 'ACOMPTE REÇU' : 'À PAYER', RED] : ['PAYÉE', GREEN] }).then(function (g) {
       var doc = g.doc, L = g.L, R = g.R, W = g.W, a = g.a, half = (W - 6) / 2;
       // Cadres du client et du véhicule : seules les lignes remplies s'affichent ; le cadre grandit s'il y a plus d'informations.
       var cl = [[o.client.name || (o.vehicle ? 'Client' : 'Client au comptoir'), true], [o.client.address || ''], [o.client.phone ? 'Tél. ' + o.client.phone : ''], [o.client.email || '']].concat((window.SU_CLIENTS && window.SU_CLIENTS.proLines ? window.SU_CLIENTS.proLines(o.client) : []).map(function (x) { return [x]; })).concat((o.info || []).map(function (x) { return [x]; }));
@@ -187,9 +187,9 @@
       var nCl = cl.filter(function (l) { return l[0]; }).length, nVl = vl.filter(function (l) { return l[0]; }).length + 1;
       var hh = Math.max(22, 13.5 + 5.6 + (Math.max(nCl, nVl) - 1) * 4.6 + 2);
       if (V.plate || V.model || V.brand) {
-        g.card(L, half, o.pro ? 'Proforma pour' : o.quote ? 'Devis pour' : 'Facturé à', cl, null, hh);
+        g.card(L, half, o.avoir ? 'Avoir pour' : o.pro ? 'Proforma pour' : o.quote ? 'Devis pour' : 'Facturé à', cl, null, hh);
         g.card(L + half + 6, half, 'Véhicule', vl, V.plate || '—', hh);
-      } else g.card(L, W, o.pro ? 'Proforma pour' : o.quote ? 'Devis pour' : 'Facturé à', cl, null, hh);
+      } else g.card(L, W, o.avoir ? 'Avoir pour' : o.pro ? 'Proforma pour' : o.quote ? 'Devis pour' : 'Facturé à', cl, null, hh);
       g.y += hh + 6;
       // Photos des pièces (facture « avec photos ») : une page à la fin, deux photos par ligne.
       if (o.photos && o.photos.length) {
@@ -247,7 +247,14 @@
       var ln = function (k, v, yy, b) { g.font(b ? 'bold' : 'normal', b ? 11 : 9.5, b ? INK : MID); g.txt(k, bx + 5, yy); g.font('bold', b ? 12 : 10, INK); g.txt(v < 0 ? '- ' + g.F(-v) : g.F(v), R - 5, yy, { align: 'right' }); };
       rows.forEach(function (r, i) { ln(r[0], r[1], y + 7 + i * 5.5); });
       if (rows.length) { g.col('setDrawColor', INK); doc.setLineWidth(0.4); doc.line(bx + 5, y + 7 + rows.length * 5.5 - 2.5, R - 5, y + 7 + rows.length * 5.5 - 2.5); }
-      ln(o.pro ? (o.tva ? 'Total TTC' : 'Total') : o.quote ? 'Total du devis' : o.tva ? 'Total TTC' : 'Total', o.total, y + boxH - 5, true);
+      ln(o.avoir ? 'Total rendu' : o.pro ? (o.tva ? 'Total TTC' : 'Total') : o.quote ? 'Total du devis' : o.tva ? 'Total TTC' : 'Total', o.total, y + boxH - 5, true);
+      /* Bon d'avoir d'un retour (v840) : les pièces exactes rendues, l'état du remboursement ; pas de paiement à demander. */
+      if (o.avoir) {
+        g.col('setFillColor', o.avoir.off ? [110, 112, 118] : o.avoir.ok ? GREEN : RED); doc.roundedRect(bx, y + boxH + 4, bw, 11, 2.5, 2.5, 'F');
+        g.font('bold', 11, WHITE); g.txt(o.avoir.off ? 'Retour annulé' : o.avoir.ok ? 'Remboursé' : 'À confirmer', bx + 5, y + boxH + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.total), R - 5, y + boxH + 11.5, { align: 'right' });
+        var at = doc.splitTextToSize(g.T(o.avoir.text || ''), bx - L - 8); g.font('normal', 9, MID); g.txt(at, L, y + 7);
+        g.y = Math.max(y + boxH + 21, y + 11 + at.length * 4); return g.finish(o.no);
+      }
       if (o.quote) {
         g.col('setFillColor', g.ACC); doc.roundedRect(bx, y + boxH + 4, bw, 11, 2.5, 2.5, 'F');
         g.font('bold', 11, WHITE); g.txt(o.pro ? 'Montant proforma' : 'Montant du devis', bx + 5, y + boxH + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.total), R - 5, y + boxH + 11.5, { align: 'right' });

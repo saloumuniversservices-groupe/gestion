@@ -26,7 +26,7 @@
       var paid = {}, back = {};
       data.pays.forEach(function (p) { paid[p.saleId] = (paid[p.saleId] || 0) + (p.amount || 0); });
       data.rets.forEach(function (r) { if (r.refundMode === 'avoir') back[r.saleId] = (back[r.saleId] || 0) + (r.amount || 0); });
-      data.sales.forEach(function (s) { s.paidSum = paid[s.id] || 0; s.avoir = back[s.id] || 0; s.left = Math.max(0, (s.total || 0) - s.paidSum - s.avoir); });
+      data.sales.forEach(function (s) { s.paidSum = paid[s.id] || 0; s.avoir = back[s.id] || 0; s.left = Math.max(0, (s.total || 0) - s.paidSum - s.avoir); s.over = Math.max(0, Math.round(s.paidSum + s.avoir - (s.total || 0))); }); /* over : payé + avoir au-delà de la facture = on doit cet argent au client (v840) */
       cb(data);
     };
     var on = function (k) { return function (q) { data[k] = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; data[k].push(x); }); if (!on[k]) { on[k] = 1; ready++; } emit(); }; };
@@ -625,8 +625,8 @@
         (due > 0 && canPay() ? '<button class="btn full" id="cPay">Encaisser un paiement</button>' : '') +
         '<div class="card"><div class="card-h">Factures à crédit</div><div class="list">' + (mine.length ? mine.map(function (s, i) {
           var t = s.oldAt ? new Date(s.oldAt) : a.toDate(s.at);
-          return '<div class="item"><div class="grow" data-sale="m' + i + '" role="button" tabindex="0" style="cursor:pointer"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F<div class="small muted">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · payé ' + a.fmt(s.paidSum) + ' F' + (s.avoir ? ' · avoir ' + a.fmt(s.avoir) + ' F' : '') + '</div></div>' +
-            (s.left > 0 ? '<span class="badge ' + (age(s) > 30 ? 'out' : 'warn') + '">reste ' + a.fmt(s.left) + ' F</span>' : '<span class="badge">soldée</span>') + '</div>';
+          return '<div class="item"><div class="grow" data-sale="m' + i + '" role="button" tabindex="0" style="cursor:pointer"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F<div class="small muted">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · payé ' + a.fmt(s.paidSum) + ' F' + (s.avoir ? ' · avoir ' + a.fmt(s.avoir) + ' F' : '') + '</div>' + retLines(debts && debts.rets, s.id, true) + '</div>' +
+            (s.left > 0 ? '<span class="badge ' + (age(s) > 30 ? 'out' : 'warn') + '">reste ' + a.fmt(s.left) + ' F</span>' : s.over > 0 ? '<span class="badge out">on lui doit ' + a.fmt(s.over) + ' F</span>' : '<span class="badge">soldée</span>') + '</div>';
         }).join('') : '<div class="empty">Aucune vente à crédit.</div>') + '</div></div>' +
         /* Achats : une seule liste (comptoir et historique ensemble), les plus récents d'abord, comme un seul logiciel. */
         (function () {
@@ -723,6 +723,7 @@
       var stp = el.querySelector('#cStP'); if (stp) stp.onclick = function () { stRun(this, true); };
       var stv = el.querySelector('#cStV'); if (stv) stv.onclick = function () { stRun(this, 'view'); };
       el.querySelectorAll('[data-ret]').forEach(function (b) { b.onclick = function () { returnSheet(sales.filter(function (s) { return s.id === b.dataset.ret; })[0], debts); }; });
+      el.querySelectorAll('[data-retv]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var r0 = ((debts && debts.rets) || []).filter(function (x) { return x.id === b.dataset.retv; })[0]; if (r0) retView(Object.assign({ _id: r0.id }, r0)); }; });
     };
     /* Le client et ses fiches réunies (doublons fusionnés) ; une fiche réunie renvoie vers la fiche principale. */
     var subRest = function () {
@@ -980,33 +981,180 @@
       });
   }
 
-  /* Retour client : les articles reviennent en stock ; remboursement ou avoir. */
+  /* Retour d'articles sur une vente (demande du propriétaire, 16/12/2026 : « le retour des ventes doit préciser les pièces exactes concernées », « un modèle plus efficace et plus juste »,
+     puis « le remboursement ne doit pas être automatique : il faut la confirmation du remboursement par le vendeur avant de recalculer », v840).
+     1) « Retour sur … » : chaque ligne de la facture compte à part (avant, deux lignes de main d'œuvre sans code de pièce se mélangeaient : la 2e montrait « déjà rendu »
+        et ne pouvait plus être rendue) ; les pièces (elles reviennent au stock) et la main d'œuvre (pas de stock) sont séparées ; l'état de chaque pièce est demandé
+        (bonne = remise en vente ; défectueuse = mise de côté, pas remise en vente) ; − / + pour la quantité ; « Le client rend » avec les pièces exactes ; motif obligatoire.
+     2) Le retour est noté « Remboursement à confirmer » (st: 'attente', sans refundMode, le moyen prévu est dans plan) : ni la facture, ni la dette du client, ni la caisse
+        ne bougent. Le gérant, le comptable ou la personne qui a noté le retour touche « Confirmer le remboursement » (refundMode, okBy, okAt) : alors seulement tout est recalculé.
+        Un retour noté par erreur s'annule avec un motif (st: 'annule') : les pièces remises en stock en ressortent. Bon d'avoir « AV-<facture>-<n> » en PDF. */
+  window.SU_RET_OK = function (r) { return !!r && r.st !== 'attente' && r.st !== 'annule'; };
+  var RET_PAY = { avoir: 'Avoir', especes: 'Espèces', wave: 'Wave', om: 'Orange Money' };
+  var RET_WHY = ['Article défectueux', 'Ne correspond pas au véhicule', 'Le client a changé d\'avis', 'Erreur de vente', 'Travail à refaire', 'Autre'];
+  function retKind(it) { return !it.pid || it.kind === 'mo' || it.kind === 'diag' || it.unit === 'service' || /main\s*d.?(oeuvre|œuvre)|diagnostic|programmation/i.test(it.name || '') ? 'mo' : 'piece'; }
+  /* Ce qui est déjà rendu, ligne par ligne (un retour annulé ne compte pas ; un retour d'avant sans numéro de ligne retrouve sa ligne par le code de la pièce, sinon par le nom). */
+  function retDone(s, rets) {
+    var its = s.items || [], done = its.map(function () { return 0; });
+    (rets || []).filter(function (r) { return r.st !== 'annule'; }).forEach(function (r) {
+      (r.items || []).forEach(function (i) {
+        var k = typeof i.li === 'number' && its[i.li] ? i.li : -1;
+        if (k < 0) its.some(function (it, j) { var same = i.pid ? it.pid === i.pid : !it.pid && String(it.name || '') === String(i.name || ''); if (same && done[j] < (+it.qty || 0)) { k = j; return true; } return false; });
+        if (k >= 0) done[k] += +i.qty || 0;
+      });
+    });
+    return done;
+  }
+  function retWhat(r) { var a = A(); return (r.items || []).map(function (i) { return a.qty(i.qty) + ' × ' + prenom(i.name || '') + (i.bad ? ' (défectueuse)' : ''); }).join(', '); }
+  function retCan(r) { var a = A(); return !!r && r.st === 'attente' && ((a.can(['comptable']) && !a.S.ro) || r.by === a.S.email); }
+  function retBadge(r) { return r.st === 'attente' ? '<span class="badge warn">Remboursement à confirmer</span>' : r.st === 'annule' ? '<span class="badge grey">Retour annulé</span>' : '<span class="badge">' + (r.st === 'ok' ? 'Remboursement confirmé' : 'Retour') + '</span>'; }
+  /* Les retours d'une facture, en lignes courtes avec les pièces exactes (fiche du client, fiche de la facture). */
+  function retLines(rets, saleId, clickable) {
+    var a = A(), esc = a.esc;
+    return (rets || []).filter(function (r) { return r.saleId === saleId && r.st !== 'annule'; }).map(function (r) {
+      var t = a.toDate(r.at);
+      return '<div class="small" style="margin-top:3px' + (r.st === 'attente' ? ';color:#b3261e' : ';color:#24561c') + '"' + (clickable && (r._id || r.id) ? ' data-retv="' + esc(r._id || r.id) + '" role="button" tabindex="0"' : '') + '>↩ Rendu' + (t ? ' le ' + esc(new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', timeZone: 'Africa/Dakar' }).format(t)) : '') + ' : ' + esc(retWhat(r)) + ' (−' + a.fmt(r.amount) + ' F)' + (r.st === 'attente' ? ' · remboursement à confirmer' : '') + (r.no ? ' · ' + esc(r.no) : '') + '</div>';
+    }).join('');
+  }
   function returnSheet(s, debts) {
     if (!s) return;
-    if (!debts) return A().db.collection('returns').where('saleId', '==', s.id).get().then(function (q) { var r = []; q.forEach(function (d) { r.push(d.data()); }); returnSheet(s, { rets: r }); }).catch(function () { returnSheet(s, { rets: [] }); });
-    var a = A(), esc = a.esc, done = {};
-    (debts ? debts.rets : []).filter(function (r) { return r.saleId === s.id; }).forEach(function (r) { r.items.forEach(function (i) { done[i.pid] = (done[i.pid] || 0) + i.qty; }); });
-    a.sheet('<h2>Retour sur ' + esc(s.no) + '</h2><div class="small muted">Choisissez ce que le client rapporte.</div>' +
-      '<div class="card list">' + s.items.map(function (it, i) {
-        var max = Math.max(0, it.qty - (done[it.pid] || 0));
-        return '<div class="item"><div class="grow">' + esc(it.name) + '<div class="small muted">vendu ' + a.qty(it.qty) + ' · ' + a.fmt(it.price) + ' F' + (done[it.pid] ? ' · déjà rendu ' + a.fmt(done[it.pid]) : '') + '</div></div><input class="input" style="width:80px" type="number" inputmode="decimal" min="0" max="' + max + '" step="any" value="0" data-i="' + i + '"' + (max ? '' : ' disabled') + '></div>';
-      }).join('') + '</div>' +
-      '<div class="field"><span>Remboursement</span><div class="roles">' + (s.pay === 'credit' ? ['avoir', 'especes'] : ['especes', 'wave', 'om', 'avoir']).map(function (k, i) { return '<label class="choice"><input type="radio" name="rm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
-      '<label class="field"><span>Motif</span><select class="input" id="rW"><option>Article défectueux</option><option>Ne correspond pas au véhicule</option><option>Le client a changé d\'avis</option><option>Erreur de vente</option><option>Autre</option></select></label>' +
-      '<div class="note" id="rT">Montant : 0 F</div><button class="btn full" id="rGo">Enregistrer le retour</button>',
+    var a = A(), esc = a.esc;
+    var payQ = s.pay === 'credit' && s.id ? a.db.collection('payments').where('saleId', '==', s.id).get().catch(function () { return null; }) : Promise.resolve(null);
+    return Promise.all([s.id ? a.db.collection('returns').where('saleId', '==', s.id).get().catch(function () { return null; }) : Promise.resolve(null), payQ]).then(function (rr) {
+      var rets = []; if (rr[0]) rr[0].forEach(function (d) { var x = d.data(); x._id = d.id; rets.push(x); });
+      var paid = s.pay === 'credit' ? 0 : +s.total || 0; if (rr[1]) rr[1].forEach(function (d) { paid += +d.data().amount || 0; });
+      var avOk = rets.filter(function (r) { return window.SU_RET_OK(r) && r.refundMode === 'avoir'; }).reduce(function (t, r) { return t + (+r.amount || 0); }, 0);
+      var owes = Math.max(0, Math.round((+s.total || 0) - paid - avOk)), done = retDone(s, rets), its = s.items || [];
+      var nq = its.map(function () { return 0; }), bad = its.map(function () { return false; });
+      var line = function (it, i) {
+        var max = Math.max(0, (+it.qty || 0) - done[i]), pc = retKind(it) === 'piece';
+        return '<div class="item" style="flex-wrap:wrap"><div class="grow" style="min-width:150px"><b>' + esc(prenom(it.name || '')) + '</b><div class="small muted">' + esc([it.ref, 'vendu ' + a.qty(it.qty) + ' × ' + a.fmt(it.price) + ' F'].filter(Boolean).join(' · ')) + '</div>' +
+          (done[i] ? '<div class="small" style="color:#b3261e">Déjà rendu : ' + a.qty(done[i]) + '</div>' : '') + '</div>' +
+          (max ? '<div class="row" style="gap:4px;align-items:center"><button type="button" class="btn sm ghost" data-m="' + i + '" aria-label="Moins">−</button><input class="input" style="width:58px;text-align:center" type="number" inputmode="decimal" min="0" max="' + max + '" step="any" value="0" data-i="' + i + '"><button type="button" class="btn sm ghost" data-p="' + i + '" aria-label="Plus">+</button>' + (max > 1 ? '<button type="button" class="btn sm ghost" data-all="' + i + '">Tout</button>' : '') + '</div>' : '<span class="badge grey">tout est rendu</span>') +
+          (pc && max ? '<div data-bw="' + i + '" hidden style="width:100%;margin-top:6px"><div class="small muted">État de la pièce</div><div class="chips" style="flex-wrap:wrap;overflow:visible"><button type="button" class="chip on" data-b="' + i + '" data-v="0">Bonne : remise en vente</button><button type="button" class="chip" data-b="' + i + '" data-v="1">Défectueuse : mise de côté</button></div></div>' : '') + '</div>';
+      };
+      var pcs = [], mos = []; its.forEach(function (it, i) { (retKind(it) === 'piece' ? pcs : mos).push(line(it, i)); });
+      var no = 'AV-' + (s.no || '') + '-' + (rets.length + 1);
+      var modes = (owes > 0 ? ['avoir', 'especes', 'wave', 'om'] : ['avoir', 'especes', 'wave', 'om']);
+      var mLab = function (k) { return k === 'avoir' ? (owes > 0 ? 'Déduire de ce qu\'il doit (reste ' + a.fmt(owes) + ' F)' : 'Avoir pour un prochain achat') : RET_PAY[k]; };
+      a.sheet('<h2>Retour sur ' + esc(s.no || '') + '</h2><div class="small muted">' + esc([(s.client && s.client.name) || 'Client au comptoir', s.day ? s.day.split('-').reverse().join('/') : '', 'total ' + a.fmt(s.total) + ' F', 'payé ' + a.fmt(paid) + ' F'].filter(Boolean).join(' · ')) + '</div>' +
+        (pcs.length ? '<div class="small muted" style="margin:10px 0 4px"><b>Pièces</b> (elles reviennent au stock)</div><div class="card list">' + pcs.join('') + '</div>' : '') +
+        (mos.length ? '<div class="small muted" style="margin:10px 0 4px"><b>Main d\'œuvre et services</b> (pas de stock)</div><div class="card list">' + mos.join('') + '</div>' : '') +
+        '<div class="card" id="rSum" style="margin-top:10px;padding:10px 14px"></div>' +
+        '<div class="field"><span>Comment on prévoit de le rembourser</span><div class="roles">' + modes.map(function (k, i) { return '<label class="choice"><input type="radio" name="rm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + esc(mLab(k)) + '</b></label>'; }).join('') + '</div></div>' +
+        '<label class="field"><span>Motif *</span><select class="input" id="rW"><option value="">Choisir le motif</option>' + RET_WHY.map(function (w) { return '<option>' + esc(w) + '</option>'; }).join('') + '</select></label>' +
+        '<label class="field"><span>Précision</span><input class="input" id="rN" maxlength="160" placeholder="Ce que le client a dit"></label>' +
+        '<div class="note">Le remboursement sera confirmé ensuite : jusque-là, ni la facture, ni la dette du client, ni la caisse ne changent.</div>' +
+        '<button class="btn full" id="rGo">Enregistrer le retour</button>',
+        function (el, close) {
+          var calc = function () {
+            var t = 0, l = [];
+            el.querySelectorAll('[data-i]').forEach(function (inp) { var i = +inp.dataset.i, it = its[i], n = parseFloat(String(inp.value).replace(',', '.')) || 0; nq[i] = n; var bw = el.querySelector('[data-bw="' + i + '"]'); if (bw) bw.hidden = !(n > 0); if (n > 0) { t += Math.round(n * (+it.price || 0)); l.push('<div class="row" style="justify-content:space-between;gap:8px"><span class="small">' + a.qty(n) + ' × ' + esc(prenom(it.name || '')) + (bad[i] ? ' (défectueuse)' : '') + '</span><span class="small">' + a.fmt(Math.round(n * (+it.price || 0))) + ' F</span></div>'); } });
+            el.querySelector('#rSum').innerHTML = '<b>Le client rend</b>' + (l.length ? l.join('') : '<div class="small muted">Touchez + sur ce qu\'il rapporte.</div>') + '<div class="row" style="justify-content:space-between;margin-top:6px"><b>Montant à rendre</b><b>' + a.fmt(t) + ' F</b></div>';
+            return t;
+          };
+          var set = function (i, v) { var inp = el.querySelector('[data-i="' + i + '"]'); if (!inp) return; var mx = +inp.max || 0; inp.value = String(Math.max(0, Math.min(mx, Math.round(v * 1000) / 1000))); calc(); };
+          el.querySelectorAll('[data-i]').forEach(function (inp) { inp.oninput = calc; });
+          el.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { set(+b.dataset.m, (nq[+b.dataset.m] || 0) - 1); }; });
+          el.querySelectorAll('[data-p]').forEach(function (b) { b.onclick = function () { set(+b.dataset.p, (nq[+b.dataset.p] || 0) + 1); }; });
+          el.querySelectorAll('[data-all]').forEach(function (b) { b.onclick = function () { set(+b.dataset.all, 1e9); }; });
+          el.querySelectorAll('[data-b]').forEach(function (b) { b.onclick = function () { var i = +b.dataset.b; bad[i] = b.dataset.v === '1'; el.querySelectorAll('[data-b="' + i + '"]').forEach(function (x) { x.classList.toggle('on', x === b); }); calc(); }; });
+          calc();
+          el.querySelector('#rGo').onclick = function () {
+            var items = [], over = false;
+            el.querySelectorAll('[data-i]').forEach(function (inp) {
+              var i = +inp.dataset.i, it = its[i], n = parseFloat(String(inp.value).replace(',', '.')) || 0, max = (+it.qty || 0) - done[i];
+              if (n > max + 1e-9) over = true;
+              if (n > 0) { var o = { li: i, name: it.name || '', qty: n, price: +it.price || 0, kind: retKind(it), cat: it.cat || '' }; if (it.pid) o.pid = it.pid; if (it.ref) o.ref = it.ref; if (o.kind === 'piece' && bad[i]) o.bad = true; items.push(o); }
+            });
+            if (over) return a.toast('Quantité plus grande que ce qui reste à rendre');
+            if (!items.length) return a.toast('Touchez + sur ce que le client rapporte');
+            var why = el.querySelector('#rW').value; if (!why) return a.toast('Choisissez le motif');
+            var amt = calc(), plan = el.querySelector('input[name=rm]:checked').value, note = el.querySelector('#rN').value.trim(), btn = this; btn.disabled = true;
+            var back = items.filter(function (x) { return x.kind === 'piece' && !x.bad && x.pid; });
+            var doc0 = { saleId: s.id, saleNo: s.no || '', no: no, clientKey: s.clientKey || '', clientName: (s.client && s.client.name) || '', items: items, act: s.act || SU_ACT_OF(s.items), amount: amt, plan: plan, owesBefore: owes, reason: why, note: note, site: s.site || '', st: 'attente', by: a.S.email, byName: a.myName(), at: a.TS() };
+            Promise.all(back.map(function (x) { return window.SU_STOCK.applyMove(x.pid, s.site, 'retour', x.qty, 'Retour client ' + (s.no || '') + ' · ' + why, s.no).catch(function () {}); }))
+              .then(function () { return a.db.collection('returns').add(doc0); })
+              .then(function (ref) {
+                a.log('annulation', a.myName() + ' : retour client ' + no + ' sur ' + (s.no || '') + ' · ' + retWhat(doc0) + ' · ' + a.fmt(amt) + ' F (' + why + ', remboursement à confirmer)');
+                close(); a.toast('Retour noté : remboursement à confirmer');
+                doc0._id = ref.id; doc0.at = new Date(); retView(doc0, s);
+              })
+              .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + ((e && e.code) || 'erreur') + ')'); });
+          };
+        });
+    });
+  }
+  /* Le bon d'avoir : pièces exactes, montant, état ; touches Confirmer / Annuler ; PDF (Voir, Imprimer, WhatsApp, Partager). */
+  function retPdf(r, s) {
+    var a = A(), D = window.SU_DOCS, cl = (s && s.client) || { name: r.clientName || '' }, t = a.toDate(r.at) || new Date(), rows = { p: [], m: [] };
+    (r.items || []).forEach(function (i) { (i.kind === 'piece' ? rows.p : rows.m).push([i.name + (i.bad ? ' (défectueuse)' : ''), a.qty(i.qty) + ' × ' + a.fmt(i.price), Math.round((+i.qty || 0) * (+i.price || 0))]); });
+    var CO = s && s.company && window.SU_COS ? window.SU_COS()[s.company] : undefined, ok = r.st !== 'attente' && r.st !== 'annule';
+    var txt = 'Avoir sur la facture ' + (r.saleNo || '') + '. Motif : ' + (r.reason || '') + (r.note ? ' (' + r.note + ')' : '') + '. ' +
+      (r.st === 'annule' ? 'Ce retour a été annulé' + (r.cancelReason ? ' : ' + r.cancelReason : '') + '.' : ok ? 'Remboursement confirmé' + (r.refundMode ? ' : ' + (RET_PAY[r.refundMode] || r.refundMode) : '') + (r.okByName ? ', par ' + r.okByName : '') + '.' : 'Le remboursement est à confirmer.');
+    return D.invoice({ company: CO, title: 'AVOIR', no: r.no || ('Retour ' + (r.saleNo || '')), date: t, client: { name: cl.name || '', phone: cl.phone || '', address: cl.address || '' }, info: ['Facture ' + (r.saleNo || '')],
+      sections: [['Pièces rendues', rows.p], ['Main d\'œuvre et services rendus', rows.m]].filter(function (x) { return x[1].length; }).map(function (x) { return { title: x[0], rows: x[1] }; }),
+      total: +r.amount || 0, paid: 0, left: 0, avoir: { ok: ok, off: r.st === 'annule', text: txt } });
+  }
+  function retView(r, s) {
+    var a = A(), esc = a.esc, t = a.toDate(r.at);
+    var show = function (S) {
+      var rows = (r.items || []).map(function (i) { return '<div class="item"><span class="grow"><b>' + esc(prenom(i.name || '')) + '</b><div class="small muted">' + esc([i.kind === 'piece' ? (i.bad ? 'pièce défectueuse, mise de côté' : 'pièce remise en vente') : 'main d\'œuvre', a.qty(i.qty) + ' × ' + a.fmt(i.price) + ' F'].join(' · ')) + '</div></span><b>' + a.fmt(Math.round((+i.qty || 0) * (+i.price || 0))) + ' F</b></div>'; }).join('');
+      a.sheet('<h2>Avoir ' + esc(r.no || '') + '</h2><div class="small muted">' + esc([t ? new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(t) : '', r.clientName || (S && S.client && S.client.name) || '', r.byName ? 'noté par ' + r.byName : ''].filter(Boolean).join(' · ')) + '</div>' +
+        '<div class="row" style="gap:6px;flex-wrap:wrap;margin:8px 0">' + retBadge(r) + '<span class="badge grey">facture ' + esc(r.saleNo || '') + '</span><span class="badge out">' + esc(r.reason || '') + '</span></div>' +
+        (window.SU_FIND && window.SU_FIND.docBar ? window.SU_FIND.docBar(null) : '') +
+        '<div class="card list">' + rows + '<div class="item"><b class="grow">Total rendu</b><b style="font-size:18px">' + a.fmt(r.amount) + ' F</b></div>' +
+        (r.st === 'attente' ? '<div class="item"><span class="grow small">Prévu : ' + esc(r.plan === 'avoir' ? (r.owesBefore > 0 ? 'déduire de ce qu\'il doit' : 'avoir pour un prochain achat') : (RET_PAY[r.plan] || '')) + '</span></div>' : '') +
+        (r.st === 'annule' ? '<div class="item"><span class="grow small">Annulé' + (r.cancelByName ? ' par ' + esc(r.cancelByName) : '') + ' : ' + esc(r.cancelReason || '') + '</span></div>' : '') +
+        (r.okByName ? '<div class="item"><span class="grow small">Remboursé (' + esc(RET_PAY[r.refundMode] || r.refundMode || '') + ') · confirmé par ' + esc(r.okByName) + (r.okAt ? ' le ' + esc(new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(new Date(r.okAt))) : '') + '</span></div>' : '') + '</div>' +
+        (r.note ? '<div class="small muted">Précision : ' + esc(r.note) + '</div>' : '') +
+        (r.st === 'attente' ? '<div class="note" style="margin-top:8px">Rien n\'est encore recalculé : la facture, la dette du client et la caisse ne bougent pas avant la confirmation.</div>' : '') +
+        (retCan(r) && r._id ? '<button class="btn full" id="rvOk" style="margin-top:8px">Confirmer le remboursement</button><button class="btn ghost full btn-retirer" id="rvX">Annuler le retour</button>' : r.st === 'attente' ? '<div class="small muted" style="margin-top:6px">Le remboursement sera confirmé par Mandiaye ou par ' + esc(r.byName || 'la personne qui a noté le retour') + '.</div>' : ''),
+        function (el, close) {
+          if (window.SU_FIND && window.SU_FIND.bindDocBar) window.SU_FIND.bindDocBar(el, function () { return retPdf(r, S); }, 'Avoir-' + (r.no || r.saleNo || '') + '.pdf', 'Bonjour' + (r.clientName ? ' ' + r.clientName : '') + ', voici votre avoir ' + (r.no || '') + ' (' + a.fmt(r.amount) + ' F) sur la facture ' + (r.saleNo || '') + '.', (S && S.client && S.client.phone) || '');
+          var ok = el.querySelector('#rvOk'); if (ok) ok.onclick = function () { close(); retConfirm(r, S); };
+          var x = el.querySelector('#rvX'); if (x) x.onclick = function () { close(); retCancel(r, S); };
+        });
+    };
+    if (s) return show(s);
+    if (!r.saleId) return show(null);
+    a.db.collection('sales').doc(r.saleId).get().then(function (d) { show(d.exists ? Object.assign({ id: d.id }, d.data()) : null); }).catch(function () { show(null); });
+  }
+  /* « Confirmer le remboursement » : seulement maintenant la facture, la dette du client et la caisse changent. */
+  function retConfirm(r, s) {
+    var a = A(), esc = a.esc, owes = +r.owesBefore || 0;
+    var lab = function (k) { return k === 'avoir' ? (owes > 0 ? 'Déduit de ce qu\'il doit' : 'Avoir pour un prochain achat') : RET_PAY[k]; };
+    a.sheet('<h2>Confirmer le remboursement</h2><div class="small muted">' + esc((r.no || '') + ' · ' + retWhat(r)) + '</div>' +
+      '<div class="card list" style="margin-top:8px"><div class="item"><b class="grow">Montant rendu au client</b><b style="font-size:18px">' + a.fmt(r.amount) + ' F</b></div></div>' +
+      '<div class="field"><span>Comment le client a été remboursé</span><div class="roles">' + ['avoir', 'especes', 'wave', 'om'].map(function (k) { return '<label class="choice"><input type="radio" name="cm" value="' + k + '"' + (k === (r.plan || 'avoir') ? ' checked' : '') + '><b>' + esc(lab(k)) + '</b></label>'; }).join('') + '</div></div>' +
+      '<div class="note">Espèces, Wave ou Orange Money : l\'argent sort de la caisse. Avoir : il est déduit de ce qu\'il doit, ou gardé pour son prochain achat.</div>' +
+      '<button class="btn full" id="cmGo">Oui, j\'ai remboursé le client</button>',
       function (el, close) {
-        var calc = function () { var t = 0; el.querySelectorAll('[data-i]').forEach(function (inp) { var it = s.items[+inp.dataset.i]; t += Math.round((parseFloat(inp.value) || 0) * it.price); }); el.querySelector('#rT').textContent = 'Montant à rendre : ' + a.fmt(t) + ' F'; return t; };
-        el.querySelectorAll('[data-i]').forEach(function (inp) { inp.oninput = calc; });
-        el.querySelector('#rGo').onclick = function () {
-          var items = [], bad = false;
-          el.querySelectorAll('[data-i]').forEach(function (inp) { var it = s.items[+inp.dataset.i], n = parseFloat(String(inp.value).replace(',', '.')) || 0, max = it.qty - (done[it.pid] || 0); if (n > max + 1e-9) bad = true; if (n > 0) items.push({ pid: it.pid, name: it.name, qty: n, price: it.price, cat: it.cat || '' }); });
-          if (bad) return a.toast('Quantité supérieure à ce qui a été vendu');
-          if (!items.length) return a.toast('Choisissez au moins un article');
-          var amt = calc(), mode = el.querySelector('input[name=rm]:checked').value, why = el.querySelector('#rW').value, btn = this; btn.disabled = true;
-          Promise.all(items.map(function (it) { return window.SU_STOCK.applyMove(it.pid, s.site, 'retour', it.qty, 'Retour client ' + s.no + ' · ' + why, s.no).catch(function () {}); }))
-            .then(function () { return a.db.collection('returns').add({ saleId: s.id, saleNo: s.no, clientKey: s.clientKey || '', items: items, act: s.act || SU_ACT_OF(s.items), amount: amt, refundMode: mode, reason: why, site: s.site, by: a.S.email, byName: a.myName(), at: a.TS() }); })
-            .then(function () { a.log('annulation', a.myName() + ' : retour client sur ' + s.no + ' · ' + a.fmt(amt) + ' F (' + PAY[mode] + ', ' + why + ')'); close(); a.toast('Retour enregistré'); })
-            .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        el.querySelector('#cmGo').onclick = function () {
+          var m = el.querySelector('input[name=cm]:checked').value, btn = this; btn.disabled = true;
+          var up = { st: 'ok', refundMode: m, okBy: a.S.email, okByName: a.myName(), okAt: Date.now() };
+          a.db.collection('returns').doc(r._id).update(up).then(function () {
+            a.log('annulation', a.myName() + ' a confirmé le remboursement ' + (r.no || '') + ' sur ' + (r.saleNo || '') + ' · ' + a.fmt(r.amount) + ' F (' + RET_PAY[m] + ')');
+            close(); a.toast('Remboursement confirmé'); retView(Object.assign({}, r, up), s);
+          }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + ((e && e.code) || 'erreur') + ')'); });
+        };
+      });
+  }
+  /* Retour noté par erreur : annulé avec un motif ; les pièces remises en stock en ressortent ; rien n'est effacé. */
+  function retCancel(r, s) {
+    var a = A(), esc = a.esc;
+    a.sheet('<h2>Annuler le retour</h2><div class="small muted">' + esc((r.no || '') + ' · ' + retWhat(r) + ' · ' + a.fmt(r.amount) + ' F') + '</div>' +
+      '<label class="field"><span>Motif (obligatoire)</span><input class="input" id="rxW" maxlength="160" placeholder="Retour noté par erreur"></label>' +
+      '<div class="note">Les pièces remises en vente ressortent du stock. Rien n\'est effacé.</div><button class="btn full btn-retirer" id="rxGo">Annuler le retour</button>',
+      function (el, close) {
+        el.querySelector('#rxGo').onclick = function () {
+          var why = el.querySelector('#rxW').value.trim(); if (why.length < 3) return a.toast('Écrivez le motif');
+          var btn = this; btn.disabled = true;
+          var back = (r.items || []).filter(function (x) { return x.kind === 'piece' && !x.bad && x.pid; });
+          Promise.all(back.map(function (x) { return window.SU_STOCK.applyMove(x.pid, r.site, 'sortie', x.qty, 'Retour annulé ' + (r.no || '') + ' · ' + why, r.saleNo).catch(function () {}); }))
+            .then(function () { return a.db.collection('returns').doc(r._id).update({ st: 'annule', cancelReason: why, cancelBy: a.S.email, cancelByName: a.myName(), cancelAt: Date.now() }); })
+            .then(function () { a.log('annulation', a.myName() + ' a annulé le retour ' + (r.no || '') + ' sur ' + (r.saleNo || '') + ' (' + why + ')'); close(); a.toast('Retour annulé'); })
+            .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + ((e && e.code) || 'erreur') + ')'); });
         };
       });
   }
@@ -1044,5 +1192,5 @@
       });
   }
   window.SU_NOM = prenom;
-  window.SU_CLIENTS = { prenom: prenom, pnOf: pnOf, pnFix: pnFix, pnSplit: pnSplit, pnWire: pnWire, pnRun: pnRun, pnReset: pnReset, pnHold: pnHold, pnCo: pnCo, ready: ready, remPrice: remPrice, remToast: remToast, catOf: catOf, catTxt: catTxt, proLines: proLines, remiseOf: remiseOf, vehOff: vehOff, offTxt: offTxt, relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
+  window.SU_CLIENTS = { returnView: retView, retLines: retLines, retWhat: retWhat, prenom: prenom, pnOf: pnOf, pnFix: pnFix, pnSplit: pnSplit, pnWire: pnWire, pnRun: pnRun, pnReset: pnReset, pnHold: pnHold, pnCo: pnCo, ready: ready, remPrice: remPrice, remToast: remToast, catOf: catOf, catTxt: catTxt, proLines: proLines, remiseOf: remiseOf, vehOff: vehOff, offTxt: offTxt, relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
 })();

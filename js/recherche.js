@@ -351,7 +351,7 @@
     a.sheet('<h2>Facture ' + esc(s.no || '') + '</h2><div class="small muted">' + esc([frDay(s.day), cl.name || 'Client au comptoir', cl.phone ? pretty(cl.phone) : '', s.byName ? 'vendu par ' + s.byName : ''].filter(Boolean).join(' · ')) + '</div>' +
       (s.status === 'annulee' ? '<div class="note warn" style="margin-top:10px">Vente annulée' + (s.cancelReason ? ' : ' + esc(s.cancelReason) : '') + '</div>' : docBar(null, canX)) +
       '<div class="card list" style="margin-top:6px">' + (s.items || []).map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name || '') + '<div class="small muted">' + esc([i.ref, a.qty(i.qty) + ' × ' + F(i.price)].filter(Boolean).join(' · ')) + '</div>' + (i.warranty ? '<div class="small" style="color:#24561c">🛡 Garantie : ' + esc(i.warranty) + '</div>' : '') + '</span><b>' + F(i.qty * i.price) + '</b></div>'; }).join('') +
-      (+s.discount > 0 ? '<div class="item"><span class="grow muted">Remise</span><span>− ' + F(+s.discount) + '</span></div>' : '') + '<div class="item"><b class="grow">Total</b><b style="font-size:18px">' + F(s.total) + '</b></div><div class="item"><span class="grow">Paiement</span><span>' + esc(PAYL[s.pay] || s.pay || '') + '</span></div></div><div id="fsP"></div>' +
+      (+s.discount > 0 ? '<div class="item"><span class="grow muted">Remise</span><span>− ' + F(+s.discount) + '</span></div>' : '') + '<div class="item"><b class="grow">Total</b><b style="font-size:18px">' + F(s.total) + '</b></div><div class="item"><span class="grow">Paiement</span><span>' + esc(PAYL[s.pay] || s.pay || '') + '</span></div></div><div id="fsP"></div><div id="fsR"></div>' +
       (s.clientKey ? '<a class="btn ghost full" id="fsC" href="#/clients/' + encodeURIComponent(s.clientKey) + '">Voir la fiche du client</a>' : '') +
       (s.clientKey && window.SU_CLIENTS && window.SU_CLIENTS.editKey && (a.S.owner || a.can(['comptable'])) ? '<button class="btn ghost full" id="fsM">Modifier le client</button>' : '') +
       ((s.edits || []).length ? '<div class="small muted" style="margin-top:6px">Modifiée ' + s.edits.length + ' fois · dernière : ' + esc(s.edits[s.edits.length - 1].byName || '') + ' (' + esc(s.edits[s.edits.length - 1].why || '') + ')</div>' : '') +
@@ -374,6 +374,18 @@
               '<div class="item"><b class="grow">Reste à payer</b><b style="font-size:18px;color:' + (left > 0 ? '#b3261e' : 'inherit') + '">' + F(left) + '</b></div></div>' +
               (left > 0 && CL && CL.paySheet && a.can(['vendeur', 'comptable', 'magasinier', 'agro', 'atelier']) ? '<button class="btn full" id="fsPay" style="margin-top:8px">Le client a payé</button>' : left <= 0 ? '<div class="note" style="margin-top:8px">Cette facture est payée en entier.</div>' : '');
             var pg = pb.querySelector('#fsPay'); if (pg) pg.onclick = function () { close(); CL.paySheet(s.clientKey || CL.keyOf(cl.phone) || '', cl.name || 'Client', [Object.assign({}, s, { left: left })]); };
+          }).catch(function () {});
+        }
+        /* Retours sur cette facture (v840) : les pièces exactes rendues, l'état du remboursement ; « Retour d'articles » ouvre la fenêtre du retour. */
+        var rb = el.querySelector('#fsR');
+        if (rb && s.id && !/^saau-/.test(s.id) && s.status !== 'annulee' && CL) {
+          var canR = CL.returnSheet && a.can(['vendeur', 'magasinier', 'agro']);
+          a.db.collection('returns').where('saleId', '==', s.id).get().then(function (q) {
+            var rets = []; q.forEach(function (d) { var x = d.data(); x._id = d.id; rets.push(x); });
+            var lines = CL.retLines ? CL.retLines(rets, s.id, true) : '';
+            rb.innerHTML = (lines ? '<div class="card" style="margin-top:6px;padding:10px 14px"><b>Retours sur cette facture</b>' + lines + '</div>' : '') + (canR ? '<button class="btn ghost full" id="fsRet" style="margin-top:6px">Retour d\'articles</button>' : '');
+            rb.querySelectorAll('[data-retv]').forEach(function (b) { b.onclick = function () { var r = rets.filter(function (x) { return x._id === b.dataset.retv; })[0]; if (r) { close(); CL.returnView(r, s); } }; });
+            var rt = rb.querySelector('#fsRet'); if (rt) rt.onclick = function () { close(); CL.returnSheet(s, null); };
           }).catch(function () {});
         }
         bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', msg, cl.phone, canX ? function () { close(); cancelInv(s); } : null);

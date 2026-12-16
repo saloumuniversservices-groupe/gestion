@@ -28,7 +28,7 @@
       if (!document.getElementById('rK')) return; /* on a déjà quitté la page */
       var sales = r[0].filter(function (s) { return s.status !== 'annulee' && !s.legacy; }), prods = {}, cost = {}, zero = {}; /* zero : « Sans prix d'achat », c'est normal (v815) */
       r[1].forEach(function (p) { prods[p.id] = p; }); r[2].forEach(function (p) { cost[p.id] = p.cost || 0; if (p.noCost || p.kind === 'service') zero[p.id] = 1; });
-      var back = {}; r[3].forEach(function (x) { if (x.at && (a.toDate(x.at) || 0) >= new Date(since)) (x.items || []).forEach(function (i) { back[i.pid] = (back[i.pid] || 0) + i.qty; }); });
+      var back = {}; r[3].forEach(function (x) { if ((!window.SU_RET_OK || window.SU_RET_OK(x)) && x.at && (a.toDate(x.at) || 0) >= new Date(since)) (x.items || []).forEach(function (i) { back[i.pid] = (back[i.pid] || 0) + i.qty; }); });
       var byP = {}, byC = {}, ca = 0, co = 0, noCost = {};
       /* Lignes recopiées : la pièce est retrouvée par sa référence pour avoir son prix d'achat. */
       var nref = function (x) { return String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }, byRef = {}; r[1].forEach(function (p) { var k = nref(p.ref); if (k && !byRef[k]) byRef[k] = p; });
