@@ -154,7 +154,7 @@
   window.SU_VIEWS.wifi = function (arg) {
     var a = A(), esc = a.esc, scr = /^(sale|tickets|clients|account|console)$/.test(arg || '') ? arg : 'home';
     var lastSig = '', conDone = 0, I = { st: null, q: [], ventes: [] }, d = compute(null, null), timer = null, clk = null, q = '', who = 'tous';
-    a.shell('wifi', '<div class="wfn"><div class="wfn-top"><div class="wfn-tl" id="wnTl"></div><div class="wfn-brand">Gestion <span>Wi-Fi</span><small>Ngayen Daour ❧</small></div><div class="wfn-ct">Console</div><div class="wfn-tb" id="wnTb"></div></div>' +
+    a.shell('wifi', '<div class="wfn"><div class="wfn-top"><div class="wfn-tl" id="wnTl"></div><div class="wfn-brand">Gestion <span>Wi-Fi</span><small>Ngayen Daour ❧</small></div><div class="wfn-cnl">Console</div><div class="wfn-tb" id="wnTb"></div></div>' +
       '<div class="wfn-body" id="wnB"><div class="wfn-panel"><div class="wfn-sub">Chargement…</div></div></div>' +
       '<nav class="wfn-nav">' + NAV.map(function (n) { return '<button type="button" data-go="' + n[0] + '" class="' + (n[0] === scr ? 'on' : '') + '">' + ICO[n[0]] + '<span>' + n[1] + '</span></button>'; }).join('') + '</nav></div>');
     var root = document.querySelector('.wfn');
