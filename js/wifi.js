@@ -170,7 +170,8 @@
     var conFit = function () {
       var f = $('wnFr'); if (!f) return;
       var m = document.querySelector('main'), pb = m ? parseFloat(getComputedStyle(m).paddingBottom) || 0 : 0;
-      var top = f.getBoundingClientRect().top + (window.pageYOffset || document.documentElement.scrollTop || 0);
+      /* La place du cadre se compte sans le petit glissement d'entrée de la page (suIn : 16 px), sinon il restait un vide en bas (v826). */
+      var top = 0, e = f; while (e) { top += e.offsetTop || 0; e = e.offsetParent; }
       f.style.height = Math.max(420, Math.round(window.innerHeight - top - pb - 2)) + 'px';
     };
     window.SU_WF_FIT = conFit;
@@ -548,7 +549,7 @@
         if (!$('wnFr')) {
           $('wnB').innerHTML = '<div class="wfn-note wfn-aide" id="wnAide"><span style="flex:1;min-width:200px">La console reste grise avec un petit dessin triste ? Il faut d\'abord vous connecter une fois (votre e-mail, puis le code reçu).</span><a class="wfn-btn or" href="' + CONSOLE + '" target="_blank" rel="noopener">Se connecter à la console</a><button type="button" class="wfn-btn" id="wnFrR">Recharger la console</button></div><iframe id="wnFr" class="wfn-fr" src="' + CONSOLE + '" title="Console Gestion Wi-Fi" allow="clipboard-write"></iframe>';
           var fr = $('wnFrR'); if (fr) fr.onclick = function () { $('wnFr').src = CONSOLE + '?t=' + Date.now(); conWatch(); };
-          conFit(); setTimeout(conFit, 350); conWatch();
+          conFit(); setTimeout(conFit, 350); setTimeout(conFit, 1200); $('wnFr').onload = conFit; conWatch();
         }
         return;
       }
