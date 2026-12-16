@@ -19,7 +19,7 @@
       if (q > 0) {
         o.n++; o.u += q; o.det += q * (p.price || 0);
         if (cc) { var c = S().costOf(p.id); if (c > 0) { o.achat += q * c; o.detC += q * (p.price || 0); } else o.noAchat++; }
-      } else if (p.stock && (s ? typeof p.stock[s] === 'number' : S().SITES.some(function (x) { return typeof p.stock[x] === 'number'; }))) o.out++;
+      } else if (!p.own && p.stock && (s ? /* notre production à zéro : en récolte, pas en rupture (v831) */ typeof p.stock[s] === 'number' : S().SITES.some(function (x) { return typeof p.stock[x] === 'number'; }))) o.out++;
     });
     o.cc = cc; return o;
   }
@@ -72,7 +72,7 @@
       var el = document.getElementById('eoL'); if (!el) return;
       var q = st.q.trim().toLowerCase(), QR = window.SU_FIND && window.SU_FIND.qDate ? window.SU_FIND.qDate(q) : null; if (QR) q = '';
       var l = all.filter(function (p) {
-        var n = qty(p, site); if (f === 'in' ? n <= 0 : !(p.stock && typeof p.stock[site] === 'number' && n <= 0)) return false;
+        var n = qty(p, site); if (f === 'in' ? n <= 0 : (p.own || !(p.stock && typeof p.stock[site] === 'number' && n <= 0))) return false;
         if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('entrepot', [p.createdAt, p.updatedAt], QR))) return false;
         return !q || (pf ? pf.hay({ nom: p.name, ref: p.ref, code: p.barcode }) : [p.name, p.ref, p.barcode].join(' ')).toLowerCase().indexOf(q) >= 0;
       }).sort(function (x, y) { return qty(y, site) - qty(x, site) || String(x.name).localeCompare(String(y.name)); });
@@ -140,7 +140,7 @@
       if (QR) q = '';
       var kh = kpis(a, vals(mine, site)), ev = document.getElementById('raV'); if (ev._h !== kh) { ev.innerHTML = kh; ev._h = kh; }
       var l = mine.filter(function (p) {
-        var n = tot(p); if (f === 'in' ? n <= 0 : n > 0) return false;
+        var n = tot(p); if (f === 'in' ? n <= 0 : (n > 0 || p.own)) return false;
         if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('rayon', [p.createdAt, p.updatedAt], QR))) return false;
         return !q || (pf ? pf.hay({ nom: p.name, ref: p.ref, code: p.barcode }) : [p.name, p.ref, p.barcode].join(' ')).toLowerCase().indexOf(q) >= 0;
       }).sort(function (x, y) { return tot(y) - tot(x) || String(x.name).localeCompare(String(y.name)); });

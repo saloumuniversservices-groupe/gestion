@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '830'; window.SU_V = APP_V;
+  var APP_V = '831'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1468,7 +1468,7 @@
       subs.push(db.collection('repairs').where('status', '==', 'terminee').onSnapshot(function (q) { setT('ready', q.size ? { c: 'ok', i: I.wrench, t: q.size + ' véhicule' + (q.size > 1 ? 's' : '') + ' prêt' + (q.size > 1 ? 's' : '') + ' à livrer', s: 'Facturer et prévenir le client', h: '#/atelier' } : null); }, function () {}));
     }
     if (can(['magasinier'])) subs.push(SU_DATA.products.onSnapshot(function (q) {
-      var out = 0; q.forEach(function (d) { var p = d.data(); if (p.unit === 'service' || p.hasVariants) return; if (!window.SU_IS_RECENT(Object.assign({ id: d.id }, p))) return; var al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0); if (typeof p.qty === 'number' ? p.qty <= al : p.inStock === false) out++; });
+      var out = 0; q.forEach(function (d) { var p = d.data(); if (p.unit === 'service' || p.hasVariants) return; if (!window.SU_IS_RECENT(Object.assign({ id: d.id }, p))) return; var al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0); if (p.own && !(p.qty > 0)) return; /* notre production à zéro : en récolte, pas une alerte (v831) */ if (typeof p.qty === 'number' ? p.qty <= al : p.inStock === false) out++; });
       setT('stock', out ? { c: 'warn', i: I.box, t: out + ' pièce' + (out > 1 ? 's' : '') + ' à commander', s: 'Stock épuisé ou presque', h: (window.SU_OPTS || {}).reorder === false ? '#/stock' : '#/achats/commander' } : null);
     }, function () {}));
     if (can(['comptable']) && window.SU_CLIENTS) window.SU_CLIENTS.watchDebts(function (D) {

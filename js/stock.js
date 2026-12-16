@@ -34,8 +34,11 @@
     return p.stock && typeof p.stock[site] === 'number' ? p.stock[site] : (typeof p.qty === 'number' ? 0 : null);
   }
   function alertOf(p) { return typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0); }
+  /* Notre production (own) n'est jamais « en rupture » (le propriétaire, 16/12/2026 : « ce qui est en récolte ne doit pas dire en rupture », v831) :
+     la vente décide de la récolte, donc un stock pesé à zéro veut dire « en récolte » (niveau crop), pas « rupture ». */
   function level(p, site) {
     var q = qtyAt(p, site);
+    if (p.own && (q === null ? p.inStock === false : q <= 0)) return 'crop';
     if (q === null) return p.inStock === false ? 'out' : 'unknown';
     if (q <= 0) return 'out';
     if (q <= alertOf(p)) return 'low';
@@ -51,9 +54,10 @@
   function stockBadge(p, site) {
     var q = qtyAt(p, site), l = level(p, site), u = unitBase(p);
     if (l === 'unknown') return '<span class="badge grey">Stock non compté</span>';
+    if (l === 'crop') return '<span class="badge">En récolte</span>';
     if (l === 'out') return '<span class="badge out">Rupture</span>';
     if (l === 'low') return '<span class="badge warn">' + A().fmt(q) + ' · seuil ' + alertOf(p) + '</span>';
-    return '<span class="badge">' + A().fmt(q) + ' ' + A().esc(u === 'pièce' ? 'en stock' : u) + kgTxt(p, q) + '</span>';
+    return '<span class="badge">' + A().fmt(q) + ' ' + A().esc(u === 'pièce' ? 'en stock' : unitN(p, q)) + kgTxt(p, q) + '</span>';
   }
   function thumb(p, size) {
     /* Ordre : la photo de la fiche ; sinon la grande photo envoyée par FREY pour cette référence (14/12/2026, SU_FREY.photo, rien n'est écrit sur la fiche) ;
@@ -135,7 +139,7 @@
       match.forEach(function (p) {
         var l = level(p, st.site), sh = catOf(p.cat).shop;
         counts.tous++; if (sh === 'auto') counts.auto++; for (var k in FC) if (p.cat === FC[k]) counts[k]++;
-        if (l === 'low' || l === 'out') counts.commander++; if (l === 'out') counts.rupture++; if (p.visible === false) counts.horsligne++;
+        if ((l === 'low' && !p.own) || l === 'out') counts.commander++; if (l === 'out') counts.rupture++; if (p.visible === false) counts.horsligne++; /* notre production ne se commande pas */
       });
       document.querySelectorAll('#pChips .cnt').forEach(function (c) { var n = counts[c.dataset.c]; c.textContent = n ? ' · ' + a.fmt(n) : ''; });
       var f = st.filter;
@@ -143,7 +147,7 @@
       var rows = match.filter(function (p) {
         var l = level(p, st.site), sh = catOf(p.cat).shop;
         if (st.fam && p.family !== st.fam) return false;
-        return f === 'tous' || (f === 'auto' && sh === 'auto') || (FC[f] && p.cat === FC[f]) || (f === 'commander' && (l === 'low' || l === 'out')) || (f === 'rupture' && l === 'out') || (f === 'horsligne' && p.visible === false);
+        return f === 'tous' || (f === 'auto' && sh === 'auto') || (FC[f] && p.cat === FC[f]) || (f === 'commander' && ((l === 'low' && !p.own) || l === 'out')) || (f === 'rupture' && l === 'out') || (f === 'horsligne' && p.visible === false);
       });
       var fs = document.getElementById('pFam');
       if (fs) { var fams = families(list.filter(function (p) { var sh = catOf(p.cat).shop; return f === 'auto' ? sh === 'auto' : FC[f] ? p.cat === FC[f] : true; })); if (st.fam && fams.indexOf(st.fam) < 0) fams.push(st.fam); var html = '<option value="">Tous les rayons</option>' + fams.map(function (x) { return '<option' + (x === st.fam ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join(''); if (fs.dataset.h !== html) { fs.innerHTML = html; fs.dataset.h = html; } fs.parentNode.hidden = !fams.length; }
@@ -203,9 +207,9 @@
         '<div class="grid4">' +
         '<div class="card kpi"><div class="t">Prix de vente</div><div class="v">' + price + '</div><div class="small muted">par ' + esc(unitOf(p)) + '</div></div>' +
         (canCost() ? '<div class="card kpi"><div class="t">Prix d\'achat</div><div class="v">' + (priv.cost ? a.fmt(priv.cost) + ' F' : '—') + '</div><div class="small muted">' + (margin !== null ? 'Marge ' + margin + ' %' : priv.noCost && !(priv.cost > 0) ? 'Sans prix d\'achat (0 F)' : 'Non renseigné') + (priv.avg ? ' · coût moyen ' + a.fmt(priv.avg) + ' F' : '') + '</div></div>' : '') +
-        '<div class="card kpi"><div class="t">En stock</div><div class="v ' + (l === 'ok' ? 'ok' : l === 'unknown' ? '' : 'warn') + '">' + (q === null ? '—' : a.fmt(q)) + '</div><div class="small muted">Seuil d\'alerte : ' + alertOf(p) + '</div></div>' +
+        '<div class="card kpi"><div class="t">En stock</div><div class="v ' + (l === 'ok' ? 'ok' : (l === 'unknown' || l === 'crop') ? '' : 'warn') + '">' + (q === null ? '—' : a.fmt(q)) + '</div><div class="small muted">' + (l === 'crop' ? 'En récolte' : 'Seuil d\'alerte : ' + alertOf(p)) + '</div></div>' +
         (p.barcode ? '<div class="card kpi"><div class="t">Code-barres</div><div class="v" style="font-size:16px">' + esc(p.barcode) + '</div></div>' : '') + '</div>' +
-        (l === 'low' ? '<div class="note warn">Sous le seuil d\'alerte (' + alertOf(p) + '). Il faut en commander.</div>' : l === 'out' ? '<div class="note warn">En rupture : la boutique affiche « indisponible ».</div>' : l === 'unknown' ? '<div class="note">Ce produit n\'a pas encore été compté. Faites une « Entrée » ou « Corriger » pour enregistrer le stock réel.</div>' : '') +
+        (l === 'low' ? '<div class="note warn">Sous le seuil d\'alerte (' + alertOf(p) + '). ' + (p.own ? 'Il en reste peu.' : 'Il faut en commander.') + '</div>' : l === 'crop' ? '<div class="note">En récolte : ce produit de notre production se vend sans stock pesé, la vente note la récolte toute seule. Sur la boutique en ligne : « En récolte · disponible sur commande ».</div>' : l === 'out' ? '<div class="note warn">En rupture : la boutique affiche « indisponible ».</div>' : l === 'unknown' ? '<div class="note">Ce produit n\'a pas encore été compté. Faites une « Entrée » ou « Corriger » pour enregistrer le stock réel.</div>' : '') +
         '<div class="card"><div class="card-h">Stock par lieu</div><div class="list">' + sites.map(function (s) { var v = p.stock && typeof p.stock[s] === 'number' ? p.stock[s] : null; return '<div class="item"><span class="grow">' + esc(s) + '</span><b>' + (v === null ? '—' : a.fmt(v) + ' ' + esc(unitN(p, v))) + '</b></div>'; }).join('') + '</div></div>' +
         (canMove(p.cat) ? '<div class="grid3 btns"><button class="btn ghost" data-mv="entree">Entrée de stock</button><button class="btn ghost" data-mv="sortie">Sortie de stock</button><button class="btn ghost" data-mv="correction">Corriger</button></div>' + (SITES.length > 1 ? '<button class="btn ghost full" id="pXfer" style="margin-top:8px">⇄ Transférer vers un autre lieu</button>' : '') : '') +
         '<div class="card"><div class="card-h">Mouvements <span class="muted small">personne ne peut les effacer</span></div><div class="list" id="mvList">' +
@@ -698,7 +702,7 @@
     o = o || {}; var a = A(), esc = a.esc, pl = p.unit === 'service' ? '' : placeTxt(p), q = p.unit === 'service' ? null : qtyAt(p, o.site || ALL);
     return '<button type="button" class="pl-row" ' + (attr || '') + '>' + thumb(p, 36) + '<span class="pl-m"><span class="pl-n">' + esc(p.name || '') + '</span><span class="pl-d">' +
       (p.ref ? '<span>Réf. <b>' + esc(refShow(p.ref)) + '</b></span>' : '') + (pl ? '<span>📍 ' + esc(pl) + '</span>' : '') + (p.unit === 'service' ? '<span>Service</span>' : '') + (p.warranty ? '<span>🛡 ' + esc(p.warranty) + '</span>' : '') + (o.extra || '') + '</span></span>' +
-      (o.noPrice ? '' : '<span class="pl-p"><b>' + a.fmt(p.promo || p.price || 0) + ' F</b><span class="small ' + (q !== null && q <= 0 ? 'pl-out' : 'muted') + '">' + (q === null ? '' : q <= 0 ? 'rupture' : 'stock ' + a.qty(q)) + '</span></span>') +
+      (o.noPrice ? '' : '<span class="pl-p"><b>' + a.fmt(p.promo || p.price || 0) + ' F</b><span class="small ' + (q !== null && q <= 0 && !p.own ? 'pl-out' : 'muted') + '">' + (q === null ? '' : q <= 0 ? (p.own ? 'en récolte' : 'rupture') : 'stock ' + a.qty(q)) + '</span></span>') +
       '<span class="pl-cart"><span>' + esc(o.btn || '+ Ajouter') + '</span></span></button>';
   }
   function placeLine(p) { var t = placeTxt(p); return t ? '<div class="small muted ellipsis">📍 ' + A().esc(t) + '</div>' : ''; }

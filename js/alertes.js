@@ -33,7 +33,7 @@
       }, function () { box.quotes = ''; draw(); }));
     else box.quotes = '';
     a.sub(SU_DATA.products.onSnapshot(function (q) {
-      var r = [], ao = a.agroOnly && a.agroOnly(); q.forEach(function (d) { if (d.data().hasVariants) return; if (ao && !SU_IS_AGRO(d.data().cat)) return; if (!window.SU_IS_RECENT(Object.assign({ id: d.id }, d.data()))) return; var p = d.data(), al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0); if (typeof p.qty === 'number' && p.qty <= al) r.push('<a class="item" href="#/stock/' + d.id + '"><span class="grow">' + esc(p.name) + '</span><span class="badge ' + (p.qty <= 0 ? 'out' : 'warn') + '">' + (p.qty <= 0 ? 'rupture' : a.fmt(p.qty) + ' · seuil ' + al) + '</span></a>'); });
+      var r = [], ao = a.agroOnly && a.agroOnly(); q.forEach(function (d) { if (d.data().hasVariants) return; if (ao && !SU_IS_AGRO(d.data().cat)) return; if (!window.SU_IS_RECENT(Object.assign({ id: d.id }, d.data()))) return; var p = d.data(), al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0); if (typeof p.qty === 'number' && p.qty <= al && !(p.own && p.qty <= 0)) r.push('<a class="item" href="#/stock/' + d.id + '"><span class="grow">' + esc(p.name) + '</span><span class="badge ' + (p.qty <= 0 ? 'out' : 'warn') + '">' + (p.qty <= 0 ? 'rupture' : a.fmt(p.qty) + ' · seuil ' + al) + '</span></a>'); });
       card('stock', 'Stock à commander', r, '#/achats/commander');
       box.stock += '<div class="small" style="padding:4px 2px"><a href="#/stock" data-stockf="commander">Voir toutes les pièces à commander ›</a></div>';
       draw();
