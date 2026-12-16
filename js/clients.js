@@ -225,7 +225,7 @@
      et une fiche « <numéro>-e » / « <numéro>-p » (même numéro qu'une entreprise) est bien trouvée. */
   function clMap() {
     var a = A(), q = a.liveSnap && a.liveSnap('clients');
-    if (q && q !== LC.qD) { var m = {}; q.forEach(function (d) { m[d.id] = d.data(); }); LC.cl = m; LC.qD = q; }
+    if (q && q !== LC.qD) { var m = {}; q.forEach(function (d) { m[d.id] = d.data(); }); LC.cl = m; LC.qD = q; pnSoon(); }
     if (!q && !LC.on) { LC.on = 1; try { a.live('clients').onSnapshot(function () {}); } catch (e) {} }
     return LC.cl || null;
   }
@@ -260,7 +260,117 @@
      demande du propriétaire, 12/12/2026 : « prénom après nom, qu'il respecte aussi majuscules et minuscules ». */
   function prenom(x) { return String(x || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|[\s'’-])(\S)/g, function (m, a, b) { return a + b.toUpperCase(); }); }
   /* Nom de la personne : le Prénom puis le Nom, chacun avec la 1re lettre en majuscule (« Asmaou Dieme », demande du propriétaire du 12/12/2026 : « Dieme, pas DIEME ») ; avant : le NOM en majuscules (toujours dans cet ordre, « Asmaou DIEME », demande du propriétaire du 12/12/2026 : « ça doit être prénom nom ») quand la fiche les a ; sinon comme avant. */
-  function personOf(c) { if (c && c.lastName && !c.company) return [prenom(c.firstName), prenom(c.lastName)].filter(Boolean).join(' '); var p = (c && (c.person || parseName(c.name).person)) || (c && c.name) || ''; return p && c && !c.company && catOf(c) === 'particulier' && /[A-Za-zÀ-ÿ]/.test(p) && !/\d/.test(p) ? prenom(p) : p; } /* partout dans le logiciel : un particulier écrit « DIOP MOUSSA » s'affiche « Diop Moussa » (demande du propriétaire, 12/12/2026) ; entreprises, garagistes et noms avec chiffres restent comme écrits */
+  /* Prénom et nom à leur place (demande du propriétaire, 16/12/2026 : « les prénoms ne doivent pas être enregistrés à la place des noms ») :
+     avant, un client choisi à la vente gardait tout son nom dans la case Nom (« MANDIAYE MBOW » en Nom, Prénom vide), et des prénoms étaient
+     écrits dans Nom (Prénom « MBAYE », Nom « MORIBA »). Le logiciel connaît les noms de famille et les prénoms courants du Sénégal et des pays voisins :
+     il sépare un nom écrit d'un seul tenant (« Moussa Diop », « DIOP MOUSSA »), remet un prénom et un nom inversés à leur place, enlève un nom écrit
+     deux fois et met un titre (Mr, Mme, Maître…) devant le prénom. Un nom qu'il ne connaît pas n'est jamais changé tout seul (guess). */
+  var PN_FAM = 'AGNE ANNE AW BA BAH BADIANE BADJI BALDE BARRY BASSENE BATHILY BEYE BIAYE BODIAN BOUSSO BOYE CAMARA CISS CISSE CISSOKHO COLY COULIBALY DABO DANFA DEMBELE DEME DIA DIABY DIACK DIAGNE DIAKHATE DIAKHITE DIAKITE DIALLO DIAME DIAO DIARRA DIATTA DIAW DIAWARA DIBA DIEDHIOU DIEME DIENG DIEYE DIONE DIONGUE DIOP DIOUCK DIOUF DIOUM DJIBA DOUCOURE DRAME FADIGA FALL FAM FATY FAYE FOFANA GADIAGA GADIO GAKOU GASSAMA GAYE GNING GNINGUE GOMIS GOUDIABY GUENE GUEYE GUISSE HANNE KA KAMARA KANDE KANDJI KANE KANOUTE KANTE KASSE KEBE KEITA KHOUMA KONATE KONE KONTE KOUYATE LAM LEYE LO LOUM LY MANE MANGA MANGANE MBACKE MBALLO MBAYE MBENGUE MBODJ MBODJI MBOUP MBOW MBOYE MENDY NDAO NDIATH NDIAYE NDIONE NDIONGUE NDIOUR NDIR NDONG NDOUR NDOYE NGAIDE NGOM NGUER NGUIRANE NIANE NIANG NIASS NIASSE PENE POUYE SADIO SAGNA SAGNE SAKHO SALL SAMB SAMBE SAMBOU SANE SANGARE SANOGO SARR SECK SECKE SEMBENE SENE SENGHOR SEYE SIDIBE SISSOKO SOCK SONKO SOUANE SOUGOU SOUMARE SOW SY SYLLA TALL TAMBA TAMBIDOU TANDIAN THIAM THIAO THIAW THIONGANE THIOUB THIOUNE TINE TOUNKARA TOURE TRAORE WADE WANE WILLANE WONE YADE BAMBA SOURANG MBAINGUE MBEINGUE DIOUME MBOUPE KOUKA KOUNTA GUINDO BASSE DABAKH DAF SAMACKE'.split(' ');
+  var PN_FN = 'ABABACAR ABDALLAH ABDEL ABDOU ABDOUL ABDOULAYE ABDOURAHIM ABDOURAHMANE ABDOURAKHMANE ABLAYE ABOO ABOU ADAMA ADJI AHMADOU AHMED AHMET AICHA AIDA AISSA AISSATOU ALASSANE ALI ALIOU ALIOUNE ALPHA AMADOU AMATH AMETH AMINA AMINATA AMY ANTA ARONA ASMA ASMAOU ASSANE ASTOU AWA AZIZ BABA BABACAR BABOU BACHIR BAMBA BARA BINETA BINTA BIRAHIM BIRAME BIRANE BOUBACAR BOUNA CHEIKH CHEIKHOU CHEIKHOUNA CODOU COUMBA DAOUDA DEMBA DIEYNABA DJIBRIL EL ELHADJ ELHADJI ELIMANE FABI FALLOU FANTA FATA FATIMA FATOU FATOUMATA GORA HABIB HABIBOU HADJ HADJI HAMED HAMIDOU IBOU IBRAHIM IBRAHIMA IDRISSA ISMAILA ISSA ISSAKHA JEAN JOSEPH KADIATOU KADY KARIM KHADIJA KHADIM KHADY KHALIFA KHALIFOU KINE LAMINE LATYR MACKY MADICKE MAFOUDIA MAGATTE MAGUETTE MAIMOUNA MALICK MAMA MAMADOU MAME MAMOUDOU MAMOUR MANDIAYE MANSOUR MAREME MARIAMA MARIE MARIEME MARIETOU MASSAMBA MATAR MBAYE MBACKE MODOU MOHAMADOU MOHAMED MOHAMMED MOMAR MOMODOU MOR MORIBA MOUHAMADOU MOUHAMED MOUHAMETH MOUHAMMED MOUHMETH MOUSSA MOUSTAPHA NAFISSATOU NDEYE NDIAGA NGONE NOROU OMAR OUMAR OUMOU OUSMANE OUSSEYNOU PAPA PAPE PATHE PAUL PIERRE RACINE RAMATA RAMATOULAYE ROKHAYA SAER SALIF SALIMATA SALIOU SAMBA SERIGNE SEYDINA SEYDOU SEYNABOU SHUAIBOU SIDI SIDY SOKHNA SOULEYMANE TALLA TAPHA THIERNO TIDIANE TIDJANE YACINE YAYA YOUSSOU YOUSSOUPHA ZEYNAB ZEYNABOU ABO AKHMADOU ANDRE ASS BADARA BAKHAO BAYE BINTOU CELLOU CHARLI CHARLIE CHEIKHTIDIANE CHERIF DAME DJILY EDMOND EDMONE IDIRISA IDRISA IDY ISSO KHADIME KHALIL KHALILOULAHI MADIOR MADOU MAKHTAR MAKHTARE MARE MASSAL MOCKHTAR MOKHTAR NGALA PARFAIT SENY SIMON SONHIBOU THIAT'.split(' ');
+  var PNF = {}, PNP = {}, PNT = {};
+  PN_FAM.forEach(function (w) { PNF[w] = 1; }); PN_FN.forEach(function (w) { PNP[w] = 1; });
+  'MR M MME MLLE MADAME MONSIEUR MADEMOISELLE MAITRE ME DR DOCTEUR PR PROFESSEUR'.split(' ').forEach(function (w) { PNT[w] = 1; });
+  function pnK(w) { return String(w || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, ''); }
+  function pnTok(s) { return String(s || '').replace(/\.(?=[^\s.])/g, '. ').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean); }
+  function pnKs(s) { return pnTok(s).map(pnK).join(' '); }
+  function isFam(w) { return !!PNF[pnK(w)]; } function isFn(w) { return !!PNP[pnK(w)]; } function isT(w) { return !!PNT[pnK(w)]; }
+  function famOnly(w) { return isFam(w) && !isFn(w); } function fnOnly(w) { return isFn(w) && !isFam(w); } function amb(w) { return isFam(w) && isFn(w); }
+  function pureFn(t) { return t.length > 0 && t.every(fnOnly); } function allFam(t) { return t.length > 0 && t.every(isFam); }
+  /* Un nom écrit d'un seul tenant → { first, last, guess } (guess : le logiciel n'est pas sûr, il ne l'enregistre pas tout seul). */
+  function pnSplit(s) {
+    var t = pnTok(s).filter(function (x) { return !/\d{5,}/.test(x); }), ti = [], r;
+    while (t.length > 1 && isT(t[0])) ti.push(t.shift());
+    var n = t.length, L = t[n - 1], F0 = t[0], mid = t.slice(0, -1), rest = t.slice(1);
+    if (!n) r = { first: '', last: '', guess: true };
+    else if (n === 1) r = fnOnly(L) ? { first: L, last: '' } : { first: '', last: L, guess: !isFam(L) };
+    else if (famOnly(L)) r = { first: mid.join(' '), last: L, guess: mid.every(famOnly) }; /* « Moussa Diop » */
+    else if (famOnly(F0) && rest.some(isFn) && !rest.some(famOnly)) r = { first: rest.join(' '), last: F0 }; /* « DIOP MOUSSA » (ordre d'avant) */
+    else if (amb(L) && mid.every(isFn)) r = { first: mid.join(' '), last: L }; /* « Moriba Mbaye », « Mame Mbacke » */
+    else if (amb(F0) && rest.every(fnOnly)) r = { first: rest.join(' '), last: F0 }; /* « MBAYE MORIBA » */
+    else if (t.every(isFn)) r = { first: t.join(' '), last: '' }; /* « Abdou Aziz » : que des prénoms */
+    else r = famOnly(F0) ? { first: rest.join(' '), last: F0, guess: true } : { first: mid.join(' '), last: L, guess: true };
+    if (ti.length) r.first = ti.concat(pnTok(r.first)).join(' ');
+    if (/\d/.test(s)) r.guess = true;
+    return r;
+  }
+  /* Prénom et nom déjà écrits dans leurs cases → remis à leur place. */
+  function pnFix(f, l) {
+    var half = function (s) { var t = pnTok(s), n = t.length; return n >= 2 && n % 2 === 0 && pnKs(t.slice(0, n / 2).join(' ')) === pnKs(t.slice(n / 2).join(' ')) ? t.slice(0, n / 2).join(' ') : t.join(' '); };
+    var nodig = function (s) { return pnTok(s).filter(function (x) { return !/\d{5,}/.test(x); }).join(' '); };
+    var untit = function (s, ti) { var t = pnTok(s); while (t.length > 1 && isT(t[0])) { var x = t.shift(); if (!ti.some(function (y) { return pnK(y) === pnK(x); })) ti.push(x); } return t.join(' '); };
+    var cut = function (a0, b0) { var A0 = pnTok(a0), B0 = pnKs(b0), K0 = A0.map(pnK); for (var i = 0, n = B0.split(' ').length; i + n <= K0.length; i++) if (K0.slice(i, i + n).join(' ') === B0) return A0.slice(0, i).concat(A0.slice(i + n)).join(' '); return a0; };
+    var dig = /\d/.test(String(f || '') + String(l || '')), ti = [];
+    f = untit(nodig(half(f)), ti); l = untit(nodig(half(l)), ti); /* un titre (Mr, Mme, Maître…) va devant le prénom */
+    var run = function (f, l, deep) {
+      var Kf = pnKs(f), Kl = pnKs(l), tf = pnTok(f), tl = pnTok(l);
+      if (!Kf && !Kl) return { first: '', last: '', guess: true };
+      if (Kf && Kl && Kf === Kl) return pnSplit(l); /* le même nom dans les deux cases */
+      if (Kf && Kl && !deep && (' ' + Kl + ' ').indexOf(' ' + Kf + ' ') >= 0) return run(f, cut(l, f), 1); /* Nom « DIOP NOROU », Prénom « NOROU » */
+      if (Kf && Kl && !deep && (' ' + Kf + ' ').indexOf(' ' + Kl + ' ') >= 0) return run(cut(f, l), l, 1);
+      if (!Kf) return pnSplit(l); /* tout le nom dans la case Nom */
+      if (!Kl) return tf.every(famOnly) ? { first: '', last: f } : tf.length > 1 ? pnSplit(f) : { first: f, last: '' };
+      if (pureFn(tl) && allFam(tf)) return { first: l, last: f }; /* inversés : Prénom « MBAYE », Nom « MORIBA » */
+      return { first: f, last: l };
+    };
+    var r = run(f, l); r = { first: ti.concat(pnTok(r.first)).join(' '), last: r.last, guess: !!r.guess || dig };
+    return r;
+  }
+  /* Une entreprise (ou un garage) garde son nom entier : pas de prénom. */
+  function pnCo(c) { return !!(c && (c.company || c.cat === 'entreprise' || catGuess([c.name, c.lastName, c.firstName].join(' ')) !== 'particulier')); }
+  function pnFmt(s) { return /\d/.test(s) ? String(s || '').trim() : prenom(s); }
+  /* Le prénom et le nom d'une fiche (client, véhicule, réparation), pour remplir les cases. */
+  function pnOf(c) {
+    c = c || {}; var nm = c.name || c.clientName || '';
+    if (pnCo(c)) return { co: true, first: '', last: c.company || [c.firstName, c.lastName].filter(Boolean).join(' ') || nm, guess: false };
+    if (c.lastName || c.firstName) { var r = pnFix(c.firstName, c.lastName); return { first: pnFmt(r.first), last: pnFmt(r.last), guess: !!r.guess }; }
+    var p = c.person || parseName(nm).person; if (!p) return { first: '', last: nm, guess: true };
+    var s = pnSplit(p); return { first: pnFmt(s.first), last: pnFmt(s.last), guess: !!s.guess };
+  }
+  /* Les cases Prénom et Nom d'une fenêtre : en les quittant, ce qui est sûr est remis à sa place, avec un mot pour le dire.
+     Une seule fois : si la personne remet autre chose, le logiciel la laisse faire. */
+  function pnNote(li, t) {
+    var h = li.closest('.grid2f') || li.closest('label') || li, n = h.nextElementSibling && h.nextElementSibling.classList.contains('su-pnn') ? h.nextElementSibling : null;
+    if (!n && t) { n = document.createElement('div'); n.className = 'small su-pnn'; h.parentNode.insertBefore(n, h.nextSibling); }
+    if (n) { n.textContent = t || ''; n.hidden = !t; }
+  }
+  function pnRun(fi, li, o) {
+    if (!fi || !li || fi.dataset.pnno || (o && o.skip && o.skip())) return false;
+    var f = fi.value.trim(), l = li.value.trim(), tf = pnTok(f), tl = pnTok(l);
+    if (/\d/.test(f + l) || !((f && l) || (l && (tl.length > 1 || pureFn(tl))) || (f && tf.length > 1))) return false;
+    var r = pnFix(f, l); if (r.guess) return false;
+    var nf = prenom(r.first), nl = prenom(r.last); if (pnKs(nf) === pnKs(f) && pnKs(nl) === pnKs(l)) return false;
+    fi.value = nf; li.value = nl; fi.dataset.pnno = '1'; li.dataset.pnAt = String(Date.now());
+    pnNote(li, !nl ? '« ' + nf + ' » est un prénom : il est dans la case Prénom. Écrivez le nom de famille dans Nom (ou laissez vide).' : '✓ Prénom et nom remis à leur place : Prénom « ' + nf + ' », Nom « ' + nl + ' ». Si ce n\'est pas juste, corrigez : le logiciel ne les changera plus.');
+    [fi, li].forEach(function (e) { try { e.dispatchEvent(new Event('input', { bubbles: true })); } catch (x) {} });
+    return true;
+  }
+  function pnWire(fi, li, o) {
+    if (!fi || !li || li._pnW) return; li._pnW = 1;
+    var go = function () { pnRun(fi, li, o); }; fi.addEventListener('change', go); li.addEventListener('change', go);
+  }
+  function pnReset(fi, li) { if (fi) delete fi.dataset.pnno; if (li) { delete li.dataset.pnAt; pnNote(li, ''); } }
+  /* Juste remis à leur place en touchant « Enregistrer » : on s'arrête une fois pour que la personne le voie. */
+  /* Les fiches déjà enregistrées (tout le nom dans Nom, prénom et nom inversés, nom écrit deux fois) sont remises en ordre une fois par jour,
+     sur l'appareil de Mandiaye ou du compte de l'entreprise (eux seuls écrivent les fiches des clients) : seulement ce qui est sûr, seulement
+     le prénom et le nom (et un nom écrit deux fois) ; l'ancienne écriture reste sur la fiche (pnOld). Rien d'autre ne change. */
+  function pnRepair() {
+    var a = A(), m = LC.cl; if (!a || !a.S || !a.S.owner || a.S.ro || !a.db || !m) return;
+    var day = new Date().toISOString().slice(0, 10), K = 'su_pnfix_' + (a.S.email || ''); try { if (localStorage.getItem(K) === day) return; } catch (e) {}
+    var b = a.db.batch(), n = 0, now = Date.now(), ok = function () { try { localStorage.setItem(K, day); } catch (e) {} };
+    Object.keys(m).some(function (k) {
+      var c = m[k]; if (!c || c.mergedInto || c.team || !(c.lastName || c.firstName) || pnCo(c)) return false;
+      var r = pnFix(c.firstName, c.lastName); if (r.guess) return false;
+      var nf = prenom(r.first), nl = prenom(r.last); if (pnKs(nf) === pnKs(c.firstName) && pnKs(nl) === pnKs(c.lastName)) return false;
+      var up = { firstName: nf, lastName: nl, pnOld: { first: c.firstName || '', last: c.lastName || '', at: now } }, t = pnTok(c.name), h = t.length;
+      if (h >= 4 && h % 2 === 0 && pnKs(t.slice(0, h / 2).join(' ')) === pnKs(t.slice(h / 2).join(' '))) { up.name = [nf, nl].filter(Boolean).join(' '); up.pnOld.name = c.name; }
+      b.update(a.db.collection('clients').doc(k), up); n++; return n >= 400;
+    });
+    if (!n) return ok();
+    b.commit().then(function () { ok(); a.log('reglage', 'Prénom et nom remis à leur place sur ' + n + ' fiche(s) client (l\'ancienne écriture est gardée sur chaque fiche)'); }).catch(function () {});
+  }
+  function pnSoon() { if (!LC.pnS) { LC.pnS = 1; setTimeout(pnRepair, 6000); } }
+  function pnHold(li) { var t = li && +li.dataset.pnAt; if (t && Date.now() - t < 2500) { delete li.dataset.pnAt; return true; } return false; }
+  function personOf(c) { if (c && c.lastName && !c.company) { if (pnCo(c)) return [c.firstName, c.lastName].filter(Boolean).join(' '); var r = pnFix(c.firstName, c.lastName); if (r.guess) r = { first: c.firstName, last: c.lastName }; return [pnFmt(r.first), pnFmt(r.last)].filter(Boolean).join(' '); } var p = (c && (c.person || parseName(c.name).person)) || (c && c.name) || ''; return p && c && !c.company && catOf(c) === 'particulier' && /[A-Za-zÀ-ÿ]/.test(p) && !/\d/.test(p) ? prenom(p) : p; } /* partout dans le logiciel : un particulier écrit « DIOP MOUSSA » s'affiche « Diop Moussa » (demande du propriétaire, 12/12/2026) ; entreprises, garagistes et noms avec chiffres restent comme écrits */
   /* La voiture écrite dans le nom d'une fiche. Quand le nom a été corrigé avec « Modifier », le nom de l'ancien logiciel
      est gardé dans oldName : la voiture reste affichée et rien n'est perdu. */
   function carOfDoc(c) { return parseName(c && c.name).car || (c && c.oldName ? parseName(c.oldName).car : null); }
@@ -406,7 +516,7 @@
     var dT = 0, drawSoon = function () { if (!dT) dT = setTimeout(function () { dT = 0; draw(); }, 40); };
     var showDup = function () { var b = document.getElementById('cDup'); if (!b || !a.S.owner) return; if (LC.dupFor !== cl) { LC.dupFor = cl; LC.dupN = dupGroups(cl).length; } b.hidden = !LC.dupN; b.textContent = LC.dupN + ' doublon(s) à vérifier'; };
     if (LC.cl) showDup();
-    a.sub(a.live('clients').onSnapshot(function (q) { if (q !== LC.qC) { LC.qC = q; cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); LC.cl = cl; drawSoon(); } else cl = LC.cl; setTimeout(showDup, 300); }, function () {}));
+    a.sub(a.live('clients').onSnapshot(function (q) { if (q !== LC.qC) { LC.qC = q; cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); LC.cl = cl; drawSoon(); pnSoon(); } else cl = LC.cl; setTimeout(showDup, 300); }, function () {}));
     a.sub(a.live('vehicles').onSnapshot(function (q) { if (q === LC.qV) return; LC.qV = q; vehs = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; vehs.push(x); }); LC.vehs = vehs; drawSoon(); }, function () {}));
     /* Toutes les factures du nouveau logiciel (3 champs gardés) : nombre de factures et « client depuis » de chaque ligne. */
     a.sub(a.live('sales').onSnapshot(function (q) { if (q === LC.qS) return; LC.qS = q; allS = []; q.forEach(function (d) { var x = d.data(); if (!x.legacy) allS.push({ clientKey: x.clientKey, status: x.status, at: x.at }); }); LC.allS = allS; drawSoon(); }, function () {}));
@@ -675,13 +785,13 @@
   function editClient(c, focusTel) {
     var a = A(), esc = a.esc, isNew = !c, dupAsk = ''; c = c || {};
     var anc = !isNew && /^ancien-/.test(c.key || ''), cur = isNew ? '' : waOf(c.key, c), okNum = isNew || canEdit();
-    var kc = isNew ? 'particulier' : catOf({ cat: c.cat, name: c.full || c.name, oldName: c.oldName }), kTouch = false;
+    var kc = isNew ? 'particulier' : catOf({ cat: c.cat, name: c.full || c.name, oldName: c.oldName }), kTouch = false, pn = isNew ? null : pnOf(Object.assign({}, c, { name: c.full || c.name, company: '', cat: '' }));
     a.sheet('<h2>' + (isNew ? 'Nouveau client' : 'Modifier le client') + '</h2>' + (anc && !cur ? '<div class="note">Ce client n\'a pas encore de téléphone. Écrivez son numéro WhatsApp : les rappels et le relevé de compte lui seront envoyés.</div>' : '') +
       '<div class="field"><span>Catégorie</span><div class="chips" id="kC" style="flex-wrap:wrap;overflow:visible">' + CATS.map(function (x) { return '<button type="button" class="chip' + (x[0] === kc ? ' on' : '') + '" data-c="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       (!isNew && !c.cat ? '<div class="small muted" style="margin-top:4px">Devinée d\'après le nom : touchez la bonne catégorie si ce n\'est pas celle-là.</div>' : '') + '</div>' +
       /* Catégorie en premier (demande de Mandiaye, 09/12/2026 : « la partie entreprise doit être en haut ; à la place de nom, c'est raison sociale ») ; ce qu'on note en plus selon la catégorie. */
-      '<div class="grid2f"><label class="field" data-nopro="entreprise"' + (kc === 'entreprise' ? ' hidden' : '') + '><span>Prénom</span><input class="input" id="kF" maxlength="40" autocapitalize="words" value="' + esc(c.firstName || '') + '"></label>' +
-      '<label class="field"><span id="kNl">' + (kc === 'entreprise' ? 'Raison sociale *' : 'Nom *') + '</span><input class="input" id="kN" maxlength="100"' + (kc === 'entreprise' ? ' style="text-transform:uppercase"' : ' autocapitalize="words"') + ' value="' + esc((kc === 'entreprise' ? c.company || c.name : c.lastName || (c.firstName ? '' : c.name)) || '') + '"></label></div>' +
+      '<div class="grid2f"><label class="field" data-nopro="entreprise"' + (kc === 'entreprise' ? ' hidden' : '') + '><span>Prénom</span><input class="input" id="kF" maxlength="40" autocapitalize="words" value="' + esc(pn && !pn.co ? pn.first : c.firstName || '') + '"></label>' +
+      '<label class="field"><span id="kNl">' + (kc === 'entreprise' ? 'Raison sociale *' : 'Nom') + '</span><input class="input" id="kN" maxlength="100"' + (kc === 'entreprise' ? ' style="text-transform:uppercase"' : ' autocapitalize="words"') + ' value="' + esc((kc === 'entreprise' ? c.company || c.name : pn && !pn.co ? pn.last : c.lastName || (c.firstName ? '' : c.name)) || '') + '"></label></div>' +
       '<div data-pro="entreprise"' + (kc === 'entreprise' ? '' : ' hidden') + '>' +
       '<div class="grid2f"><label class="field"><span>NINEA</span><input class="input" id="kNi" maxlength="30" value="' + esc(c.ninea || '') + '"></label>' +
       '<label class="field"><span>RCCM</span><input class="input" id="kRc" maxlength="40" placeholder="SN.DKR.…" value="' + esc(c.rccm || '') + '"></label></div>' +
@@ -701,10 +811,12 @@
       function (el, close) {
         if (focusTel) setTimeout(function () { var i = el.querySelector('#kP'); if (i) { try { i.focus(); } catch (e) {} } }, 250);
         var warn = function (t) { var w = el.querySelector('#kW'); w.hidden = false; w.textContent = t; };
-        el.querySelector('#kC').onclick = function (e) { var b = e.target.closest('[data-c]'); if (!b) return; kc = b.dataset.c; kTouch = true; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); el.querySelectorAll('[data-pro]').forEach(function (x) { x.hidden = x.dataset.pro !== kc; }); el.querySelectorAll('[data-nopro]').forEach(function (x) { x.hidden = x.dataset.nopro === kc; }); el.querySelector('#kNl').textContent = kc === 'entreprise' ? 'Raison sociale *' : 'Nom *'; el.querySelector('#kN').style.textTransform = kc === 'entreprise' ? 'uppercase' : ''; };
+        el.querySelector('#kC').onclick = function (e) { var b = e.target.closest('[data-c]'); if (!b) return; kc = b.dataset.c; kTouch = true; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); el.querySelectorAll('[data-pro]').forEach(function (x) { x.hidden = x.dataset.pro !== kc; }); el.querySelectorAll('[data-nopro]').forEach(function (x) { x.hidden = x.dataset.nopro === kc; }); el.querySelector('#kNl').textContent = kc === 'entreprise' ? 'Raison sociale *' : 'Nom'; el.querySelector('#kN').style.textTransform = kc === 'entreprise' ? 'uppercase' : ''; };
+        pnWire(el.querySelector('#kF'), el.querySelector('#kN'), { skip: function () { return kc === 'entreprise'; } });
         el.querySelector('#kGo').onclick = function () {
+          if (kc !== 'entreprise' && (pnRun(el.querySelector('#kF'), el.querySelector('#kN'), {}) || pnHold(el.querySelector('#kN')))) return a.toast('Prénom et nom remis à leur place : vérifiez, puis touchez encore Enregistrer.');
           var btn = this, ln = kc === 'entreprise' ? el.querySelector('#kN').value.trim().toUpperCase() : prenom(el.querySelector('#kN').value), fn = kc === 'entreprise' ? '' : prenom(el.querySelector('#kF').value), n = [fn, ln].filter(Boolean).join(' '), ph = el.querySelector('#kP').value.trim(), nk = keyOf(ph), em = el.querySelector('#kE').value.trim();
-          if (ln.length < 2) return a.toast('Écrivez le nom');
+          if ((kc === 'entreprise' ? ln : n).length < 2) return a.toast(kc === 'entreprise' ? 'Écrivez la raison sociale' : 'Écrivez le prénom ou le nom');
           if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return a.toast('E-mail incorrect (ou laissez vide)');
           var CL = LC.cl || {}, col = a.db.collection('clients'), now = Date.now();
           var base = { name: n, lastName: ln, firstName: fn, address: el.querySelector('#kA').value.trim(), email: em, note: el.querySelector('#kT').value.trim(), updatedAt: now, updatedBy: a.S.email };
@@ -744,7 +856,7 @@
             return col.doc(c.key).set(base, { merge: true }).then(function () { close(); a.toast('Client enregistré'); spread(c.key, n, '').then(function (k) { if (k) a.toast('Client corrigé partout : ' + k + ' document' + (k > 1 ? 's' : '') + ' mis à jour'); }); }).catch(function (e) {
               /* Compte qui ne peut pas écrire une fiche existante (Cheikh, 13/12/2026 : « je dois pouvoir modifier le nom des clients ») : le relais corrige le nom, partout. */
               if (!(e && e.code === 'permission-denied') || !n) return fail(e);
-              return waCall('/wa/client/nom', { key: c.key, first: fn, last: ln || n }).then(function (r) { if (!r || !r.ok) throw r || {}; close(); a.toast('Nom corrigé : ' + (r.name || n) + ' (fiche et documents)'); }).catch(function () { fail(e); });
+              return waCall('/wa/client/nom', { key: c.key, first: fn, last: ln }).then(function (r) { if (!r || !r.ok) throw r || {}; close(); a.toast('Nom corrigé : ' + (r.name || n) + ' (fiche et documents)'); }).catch(function () { fail(e); });
             });
           }
           /* 3. Nouveau numéro : la fiche passe à ce numéro, et les fiches d'avant lui sont réunies. */
@@ -932,5 +1044,5 @@
       });
   }
   window.SU_NOM = prenom;
-  window.SU_CLIENTS = { prenom: prenom, ready: ready, remPrice: remPrice, remToast: remToast, catOf: catOf, catTxt: catTxt, proLines: proLines, remiseOf: remiseOf, vehOff: vehOff, offTxt: offTxt, relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
+  window.SU_CLIENTS = { prenom: prenom, pnOf: pnOf, pnFix: pnFix, pnSplit: pnSplit, pnWire: pnWire, pnRun: pnRun, pnReset: pnReset, pnHold: pnHold, pnCo: pnCo, ready: ready, remPrice: remPrice, remToast: remToast, catOf: catOf, catTxt: catTxt, proLines: proLines, remiseOf: remiseOf, vehOff: vehOff, offTxt: offTxt, relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
 })();

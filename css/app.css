@@ -2628,3 +2628,7 @@ main:has(.wfn.wfn-con)::after{display:none}
 
 /* Tickets Wi-Fi, vue simple sur téléphone : « Console complète » ne passe plus sur le titre « Gestion Wi-Fi » (v828) : la touche s'écrit sur deux lignes, à droite. */
 @media (max-width:480px){.wfn:not(.wfn-con) #wnCon{display:inline-block;box-sizing:border-box;white-space:normal;text-align:center;line-height:1.15;max-width:78px;padding:4px 9px;border-radius:14px}}
+/* Client choisi (Nouvelle vente, devis…) : le nom garde sa place, les touches « Compléter » et « Changer » passent dessous quand il est long
+   (16/12/2026 : sur téléphone, « AB IMMOBILIER » passait sous « Compléter »). Mot sous les cases Prénom / Nom quand le logiciel les remet à leur place. */
+.pk .pk-sel>.grow{flex:1 1 170px;min-width:min(100%,170px);overflow-wrap:anywhere}
+.su-pnn{margin:-2px 0 8px;color:var(--vert);font-weight:600;line-height:1.35}

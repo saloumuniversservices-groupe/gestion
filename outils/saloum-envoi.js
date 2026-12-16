@@ -4261,7 +4261,8 @@ async function aiTaskDo2(env, t) {
   if (t.kind === 'cliedit') {
     /* Comme « Modifier le client » + spread() de js/clients.js : la fiche, puis le nom sur ses factures, devis, réparations, rendez-vous et véhicules. */
     const up = { updatedAt: now, updatedBy: BY.by };
-    if (p.name) { up.name = p.name; up.lastName = p.last != null ? p.last : p.name; up.firstName = p.first != null ? p.first : ''; if (p.person) up.person = p.name; if (p.keepOld) up.oldName = p.old; }
+    /* Prénom et nom à leur place (16/12/2026 : « les prénoms ne doivent pas être enregistrés à la place des noms ») : sans prénom et nom séparés, la case Nom reste vide (avant : tout le nom y allait) ; le logiciel lit alors le nom entier. */
+    if (p.name) { up.name = p.name; up.lastName = p.last != null ? p.last : ''; up.firstName = p.first != null ? p.first : ''; if (p.person) up.person = p.name; if (p.keepOld) up.oldName = p.old; }
     if (p.cat) { up.cat = p.cat; up.catAt = now; up.catBy = BY.by; }
     try { await fsCommitTx(tok, null, [fsUpd(root, 'clients/' + p.key, up), jr('client', 'client ' + p.old + (p.name ? ' renommé ' + p.name : '') + (p.cat ? ' · catégorie ' + CLI_CAT[p.cat] : ''))]); }
     catch (e) { return 'Pas modifié : la fiche de ce client est introuvable.'; }

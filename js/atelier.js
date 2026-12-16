@@ -280,13 +280,15 @@
     /* Accueil d'un client en étapes (toute la page) : en-tête vert, barre des étapes, Retour et Suivant en bas. */
     var WZT = ['Client', 'Véhicule', 'Que fait-on', 'État', 'Tour', 'Équipements', 'Accord', 'Le travail', 'Vérifier'], WN = WZT.length, WL = []; /* WL : main d'œuvre prévue dès la réception */
     var WZS = { off: false }; /* fiche enregistrée ou remise à zéro : on ne garde plus rien */
+    /* Prénom et nom à leur place (demande du propriétaire, 16/12/2026) : jamais tout le nom, ni un prénom, dans la case Nom. */
+    var PNOF = (window.SU_CLIENTS && window.SU_CLIENTS.pnOf ? window.SU_CLIENTS.pnOf : function (x) { return { first: x.firstName || '', last: x.lastName || x.name || '' }; }), PN0 = r.firstName || r.lastName || r.clientName ? PNOF({ firstName: r.firstName, lastName: r.lastName, name: r.clientName }) : { first: '', last: '' };
     var EF = WZ ? newState(r.km || '') : null; /* EF : l'état du véhicule à l'arrivée (carrosserie, équipements…), comme la fiche de réception d'appsiga */
     a.sheet((WZ ? '<div class="wz-head"><h2>Fiche de réception</h2><div class="wz-sub" id="wzSub">Étape 1 sur ' + WN + ' · Le client</div><div class="wz-st">' + WZT.map(function (t) { return '<div><i></i>' + t + '</div>'; }).join('') + '</div><div class="wz-tools"><span>Touchez une étape pour y aller</span><button type="button" class="wz-zero" id="wzZero">Remettre à zéro</button></div></div>' : '<h2>' + (isNew ? 'Nouvelle réparation' : 'Modifier ' + esc(r.no)) + '</h2>') +
       '<div class="wz-body"><div class="wz-step" data-s="1">' + (WZ ? '<p class="wz-q">Qui est le client ?<small>Cherchez-le, ou ajoutez un nouveau client.</small></p>' : '<div class="at-sec">Client</div>') +
       (isNew && !(r.clientName || r.lastName) ? '<div id="nCS"><label class="search">' + a.I.search + '<input id="nCq" type="search" autocomplete="off" placeholder="Chercher le client : nom ou téléphone"></label><div class="card list nc-res" id="nCr"><div class="empty">Écrivez le nom ou le numéro du client.</div></div></div>' : '') +
       '<div class="note nc-sel" id="nCsel" hidden></div>' +
       '<div id="nCF"' + (isNew && !(r.clientName || r.lastName) ? ' hidden' : '') + '>' +
-      '<div class="grid2f">' + f('nC2', 'Prénom', r.firstName, ' maxlength="40" autocapitalize="words"') + f('nC', 'Nom *', r.lastName || r.clientName, ' maxlength="60" autocapitalize="words"') + '</div>' +
+      '<div class="grid2f">' + f('nC2', 'Prénom', PN0.first, ' maxlength="40" autocapitalize="words"') + f('nC', 'Nom', PN0.last, ' maxlength="60" autocapitalize="words"') + '</div>' +
       '<div class="grid2f">' + f('nT', 'Téléphone *', r.phone, ' type="tel" maxlength="25"') + f('nE', 'E-mail', r.email, ' type="email" maxlength="80"') + '</div>' + f('nA', 'Adresse', r.address, ' maxlength="120"') + '</div>' +
       '</div><div class="wz-step" data-s="2">' + (WZ ? '<p class="wz-q">Quelle voiture ?<small>Choisissez-la, ou écrivez sa plaque.</small></p>' : '<div class="at-sec">Véhicule</div>') + '<div id="nCv"></div><div id="nVsum" hidden></div><div id="nVblk">' +
       '<div class="row" style="gap:8px;align-items:center;margin:4px 0 8px"><button type="button" class="btn ghost sm" id="nCG">Photo de la carte grise</button><span class="small muted" id="nCGi">Remplit la plaque, le VIN, la marque, le modèle… tout seul.</span></div>' +
@@ -367,10 +369,11 @@
           }).catch(function () {});
         };
         /* Photo de la carte grise (demande du propriétaire, 08/12/2026) : remplit plaque, marque, modèle, année, VIN, carburant, motorisation, et le nom s'il est vide. */
+        if (C.pnWire) C.pnWire($('nC2'), $('nC'));
         if ($('nCG') && a.cgWire) a.cgWire($('nCG'), function () { if ($('nVx')) $('nVx').hidden = false; if ($('nVsum')) $('nVsum').hidden = true; return { plate: $('nP'), brand: $('nB'), model: $('nM'), year: $('nY'), vin: $('nV'), fuel: $('nF'), engine: $('nG'), last: $('nC'), first: $('nC2') }; }, $('nCGi'));
         var pickClient = function (c) {
           picked = true; if (a.used) a.used('clients', c.id);
-          $('nC').value = c.lastName || (C.personOf ? C.personOf(c) : c.name) || ''; $('nC2').value = c.lastName ? (c.firstName || '') : ''; $('nT').value = c.phone || ''; $('nE').value = c.email || ''; $('nA').value = c.address || '';
+          var pn = PNOF(c); $('nC').value = pn.last || ''; $('nC2').value = pn.first || ''; if (C.pnReset) C.pnReset($('nC2'), $('nC')); $('nT').value = c.phone || ''; $('nE').value = c.email || ''; $('nA').value = c.address || '';
           var cs = $('nCS'); if (cs) cs.hidden = true;
           $('nCsel').hidden = false; $('nCsel').innerHTML = '<b>Client : ' + esc((C.personOf ? C.personOf(c) : c.name) || '') + '</b>' + (c.phone ? ' · ' + esc(c.phone) : '') + ' <button type="button" class="btn sm ghost" id="nCch">Changer</button>';
           $('nCch').onclick = function () { picked = false; $('nCsel').hidden = true; $('nCF').hidden = true; $('nCv').innerHTML = ''; ['nC', 'nC2', 'nT', 'nE', 'nA', 'nP', 'nB', 'nM', 'nY', 'nV', 'nG', 'nK'].forEach(function (i) { if ($(i)) $(i).value = ''; }); if ($('nVsum')) { $('nVsum').hidden = true; $('nVx').hidden = false; } if (cs) { cs.hidden = false; $('nCq').focus(); } };
@@ -379,7 +382,7 @@
         var newClient = function (txt) {
           picked = true; var cs = $('nCS'); if (cs) cs.hidden = true; $('nCF').hidden = false; $('nCsel').hidden = false;
           $('nCsel').innerHTML = '<b>Nouveau client</b> : remplissez son nom et son téléphone. <button type="button" class="btn sm ghost" id="nCch">Chercher un client</button>';
-          var d = String(txt || '').replace(/\D/g, ''); if (d.length >= 7) $('nT').value = txt; else if (txt) $('nC').value = (window.SU_NOM || String)(txt);
+          var d = String(txt || '').replace(/\D/g, ''); if (d.length >= 7) $('nT').value = txt; else if (txt) { var ps = C.pnSplit ? C.pnSplit(txt) : { first: '', last: txt }; $('nC2').value = C.prenom ? C.prenom(ps.first) : ps.first; $('nC').value = (window.SU_NOM || String)(ps.last); }
           $('nCch').onclick = function () { picked = false; $('nCsel').hidden = true; $('nCF').hidden = true; if (cs) { cs.hidden = false; $('nCq').focus(); } };
           (d.length >= 7 ? $('nC') : $('nT')).focus();
         };
@@ -408,7 +411,7 @@
           a.db.collection('vehicles').doc(p).get().then(function (d) {
             if (!d.exists) { $('nFound').textContent = 'Nouveau véhicule.'; return; }
             var v = d.data(); $('nFound').textContent = 'Véhicule connu : ' + [v.brand, v.model, v.year].filter(Boolean).join(' ') + ' · ' + (v.clientName || '');
-            fill('nB', v.brand); fill('nM', v.model); fill('nY', v.year); fill('nV', v.vin); fill('nG', v.engine); fill('nT', v.phone); fill('nC', v.lastName || v.clientName); fill('nC2', v.firstName); if (v.fuel && !$('nF').value) $('nF').value = v.fuel;
+            fill('nB', v.brand); fill('nM', v.model); fill('nY', v.year); fill('nV', v.vin); fill('nG', v.engine); fill('nT', v.phone); if (!$('nC').value && !$('nC2').value) { var pv = PNOF({ firstName: v.firstName, lastName: v.lastName, name: v.clientName }); fill('nC', pv.last); fill('nC2', pv.first); } if (v.fuel && !$('nF').value) $('nF').value = v.fuel;
           }).catch(function () {});
         };
         /* Client déjà connu ? (même nom, sans téléphone écrit) : on le propose pour ne pas créer un doublon. */
@@ -419,10 +422,10 @@
             var hit = l.filter(function (c) { return !c.mergedInto && pk(C.personOf(c)).indexOf(me) === 0 && /^221\d{9}$/.test(c.id); }).slice(0, 3);
             if (!hit.length) return;
             $('nFound').innerHTML = 'Ce client existe déjà ? ' + hit.map(function (c) { return '<button type="button" class="btn sm ghost" data-use="' + esc(c.id) + '">' + esc(C.personOf(c)) + ' · ' + esc(c.phone || '') + '</button>'; }).join(' ');
-            $('nFound').querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { var c = hit.filter(function (x) { return x.id === b.dataset.use; })[0]; $('nC').value = C.personOf(c); $('nC2').value = ''; $('nT').value = c.phone || ''; $('nFound').textContent = 'Client existant choisi.'; }; });
+            $('nFound').querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { var c = hit.filter(function (x) { return x.id === b.dataset.use; })[0]; var pc = PNOF(c); $('nC').value = pc.last; $('nC2').value = pc.first; $('nT').value = c.phone || ''; $('nFound').textContent = 'Client existant choisi.'; }; });
           });
         };
-        $('nT').onchange = function () { var k = keyOf(this.value); if (k.length < 11) return; a.db.collection('clients').doc(k).get().then(function (d) { if (!d.exists) return; var c = d.data(); fill('nC', c.lastName || c.name); fill('nC2', c.firstName); fill('nE', c.email); fill('nA', c.address); $('nFound').textContent = 'Client connu : ses informations sont remplies.'; showVeh(k); }).catch(function () {}); };
+        $('nT').onchange = function () { var k = keyOf(this.value); if (k.length < 11) return; a.db.collection('clients').doc(k).get().then(function (d) { if (!d.exists) return; var c = d.data(); if (!$('nC').value && !$('nC2').value) { var pc = PNOF(c); fill('nC', pc.last); fill('nC2', pc.first); } fill('nE', c.email); fill('nA', c.address); $('nFound').textContent = 'Client connu : ses informations sont remplies.'; showVeh(k); }).catch(function () {}); };
         /* Remplissage automatique pendant qu'on écrit : dès que le numéro (9 chiffres) ou la plaque est complet, on cherche sans attendre. */
         var tmT = null, tmP = null;
         $('nT').addEventListener('input', function () { var x = this; clearTimeout(tmT); if (keyOf(x.value).length >= 11) tmT = setTimeout(function () { x.onchange(); }, 450); });
@@ -615,10 +618,11 @@
           if (!resume()) paint();
         })();
         $('nGo').onclick = function () {
+          if (C.pnRun && (C.pnRun($('nC2'), $('nC'), {}) || C.pnHold($('nC')))) return a.toast('Prénom et nom remis à leur place : Prénom « ' + $('nC2').value + ' », Nom « ' + $('nC').value + ' ». Touchez encore pour enregistrer.');
           var plate = $('nP').value.trim().toUpperCase(), pk = plateN(plate), ln = (window.SU_NOM || String)($('nC').value), fn = (window.SU_NOM || String)($('nC2').value), cn = [fn, ln].filter(Boolean).join(' '), ph = $('nT').value.trim(), btn = this;
           var vin = a.vinClean ? a.vinClean($('nV').value) : $('nV').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), em = $('nE').value.trim();
           /* Obligatoire : le nom, le téléphone et le véhicule. Le reste peut rester vide. */
-          if (cn.length < 2) return a.toast('Écrivez le nom du client');
+          if (cn.length < 2) return a.toast('Écrivez le prénom ou le nom du client');
           if (String(ph).replace(/\D/g, '').length < 9) return a.toast('Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.');
           if (pk.length < 4) return a.toast('Écrivez la plaque du véhicule');
           if (vin && (vin.length < 7 || vin.length > 17)) return a.toast('Le VIN doit avoir de 7 à 17 lettres ou chiffres (ou laissez vide)');
