@@ -992,7 +992,8 @@
   window.SU_RET_OK = function (r) { return !!r && r.st !== 'attente' && r.st !== 'annule'; };
   var RET_PAY = { avoir: 'Avoir', especes: 'Espèces', wave: 'Wave', om: 'Orange Money' };
   var RET_WHY = ['Article défectueux', 'Ne correspond pas au véhicule', 'Le client a changé d\'avis', 'Erreur de vente', 'Travail à refaire', 'Autre'];
-  function retKind(it) { return !it.pid || it.kind === 'mo' || it.kind === 'diag' || it.unit === 'service' || /main\s*d.?(oeuvre|œuvre)|diagnostic|programmation/i.test(it.name || '') ? 'mo' : 'piece'; }
+  /* Une pièce du stock (code et « piece ») reste une pièce, même si sa fiche dit « service ». */
+  function retKind(it) { return !it.pid || it.kind === 'mo' || it.kind === 'diag' || (it.unit === 'service' && it.kind !== 'piece') || /main\s*d.?(oeuvre|œuvre)|diagnostic|programmation/i.test(it.name || '') ? 'mo' : 'piece'; }
   /* Ce qui est déjà rendu, ligne par ligne (un retour annulé ne compte pas ; un retour d'avant sans numéro de ligne retrouve sa ligne par le code de la pièce, sinon par le nom). */
   function retDone(s, rets) {
     var its = s.items || [], done = its.map(function () { return 0; });
