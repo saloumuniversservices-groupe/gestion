@@ -5911,11 +5911,14 @@ async function wfRoutes(req, env, url, origin) {
   }
   const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '');
   let who; try { who = await verify(tok); } catch (e) { return out({ error: 'connexion' }, 401, origin); }
-  const me = String(who.email || '').toLowerCase(), s = await wfLoad(env), boss = !!env.WF_BOSS && me === String(env.WF_BOSS).toLowerCase();
+  /* Vendeur qui entre avec son Gmail au lieu de son numéro (le propriétaire, 16/12/2026 : le code SMS n'arrivait plus chez Fatima, « inviter tout le monde avec l'adresse Gmail », v837) :
+     s.mails = { <vendeur, son numéro>: <son Gmail> } ; entré avec Google, il reste le même vendeur : même nom, mêmes ventes, même commission. */
+  const me0 = String(who.email || '').toLowerCase(), s = await wfLoad(env), boss = !!env.WF_BOSS && me0 === String(env.WF_BOSS).toLowerCase();
+  const me = boss ? me0 : (Object.keys(s.mails || {}).find(k => s.mails[k] === me0 && s.sellers.includes(k)) || me0);
   if (!boss && !s.sellers.includes(me)) return out({ ok: false }, 200, origin);
   const b = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
   if (p === '/wf/info') { const Lg = await wfLedger(env, s), R = s.rates || {};
-    return out({ ok: true, boss, me, sellers: boss ? s.sellers : undefined, rates: boss ? R : { [me]: R[me] || 0 }, names: boss ? (s.names || {}) : { [me]: (s.names || {})[me] || '' }, st: s.st || null, seen: s.seen || 0, key: !!env.WF_KEY,
+    return out({ ok: true, boss, me, sellers: boss ? s.sellers : undefined, mails: boss ? (s.mails || {}) : undefined, rates: boss ? R : { [me]: R[me] || 0 }, names: boss ? (s.names || {}) : { [me]: (s.names || {})[me] || '' }, st: s.st || null, seen: s.seen || 0, key: !!env.WF_KEY,
     q: s.q.filter(x => boss || x.by === me).slice(-100).reverse(), ventes: Lg.v.filter(x => boss || x.by === me), vers: (Lg.vers || []).filter(x => boss || x.e === me), data: await wfDataFor(env, boss, me, Lg) }, 200, origin); }
   /* Versements des vendeurs et commissions (demande du propriétaire, 12/12/2026 : « me permettre de confirmer les versements des commissions des vendeurs » ; choix « les deux ») :
      k 'argent' = le vendeur remet l'argent des tickets au responsable ; k 'commission' = le responsable paie sa commission (keep = gardée sur l'argent remis).
@@ -5954,7 +5957,10 @@ async function wfRoutes(req, env, url, origin) {
     s.sellers = Array.from(new Set((b.sellers || []).map(e => String(e).trim().toLowerCase()).filter(e => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e) || /^\+\d{8,15}$/.test(e)))).slice(0, 20);
     if (b.names && typeof b.names === 'object') { s.names = {}; s.sellers.forEach(e => { const n = wfClean(b.names[e]).slice(0, 40); if (n) s.names[e] = n; }); } /* nom de chaque vendeur, montré à la place de son numéro */
     if (b.rates && typeof b.rates === 'object') { s.rates = {}; s.sellers.concat([me]).forEach(e => { const r = +b.rates[e]; if (r > 0 && r <= 100) s.rates[e] = Math.round(r * 10) / 10; }); } /* % de commission de chaque vendeur, sur ses propres ventes */
-    await wfSave(env, s); return out({ ok: true, sellers: s.sellers, rates: s.rates || {}, names: s.names || {} }, 200, origin); }
+    /* Gmail d'un vendeur inscrit avec son numéro : il entre avec Google (sans code SMS) et reste le même vendeur. Un Gmail ne sert qu'à un seul vendeur. */
+    if (b.mails && typeof b.mails === 'object') { s.mails = {}; const bossM = String(env.WF_BOSS || '').toLowerCase(); s.sellers.forEach(e => { const m = String(b.mails[e] || '').trim().toLowerCase();
+      if (/^\+\d{8,15}$/.test(e) && /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(m) && m !== bossM && !s.sellers.includes(m) && !Object.values(s.mails).includes(m)) s.mails[e] = m; }); }
+    await wfSave(env, s); return out({ ok: true, sellers: s.sellers, rates: s.rates || {}, names: s.names || {}, mails: s.mails || {} }, 200, origin); }
   if (p === '/wf/sell' && req.method === 'POST') {
     const prof = ((s.st && s.st.profiles) || []).find(x => x.name === b.profil);
     if (!prof) return out({ error: 'Forfait inconnu : le routeur n\'a pas encore envoyé la liste des forfaits.' }, 400, origin);

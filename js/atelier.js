@@ -968,6 +968,8 @@
             if (ld && !L.some(function (x) { return x.id === ld.id; })) L.unshift(clean({ id: ld.id, n: ld.name, e: by[ld.id].email || '' }));
             if (ld) L.sort(function (x, y) { return (y.id === ld.id) - (x.id === ld.id); }); /* le responsable en premier */
             var mails = L.map(function (x) { return x.e; }).filter(Boolean), names = L.map(function (x) { return x.n; }).join(', ');
+            /* Gmail et numéro en même temps (v837) : la voiture se voit aussi quand l'intervenant entre de l'autre façon (alt de sa fiche). */
+            L.forEach(function (x) { var al = (by[x.id] || {}).alt; if (al && mails.indexOf(al) < 0) mails.push(al); });
             var b = a.db.batch(), j = jobOf(r); j.assignee = mails[0] || ''; j.assigneeName = names; j.assignEmails = mails;
             b.set(a.db.collection('jobs').doc(r.id), j, { merge: true });
             b.update(a.db.collection('repairs').doc(r.id), { assignees: L, assignee: mails[0] || '', assigneeName: names, lead: ld });

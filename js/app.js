@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '836'; window.SU_V = APP_V;
+  var APP_V = '837'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1593,13 +1593,14 @@
     var draw = function () {
       var el = document.getElementById('staffList'); if (!el) return;
       var q = S.teamQuery.trim().toLowerCase(), QR = window.SU_FIND && window.SU_FIND.qDate ? window.SU_FIND.qDate(q) : null; if (QR) q = '';
-      var list = staff.filter(function (s) { return (!tdf || tdf.ok([s.invitedAt, s.createdAt, s.lastSeen, s.updatedAt])) && (!QR || window.SU_FIND.inR(QR, [s.invitedAt, s.createdAt, s.lastSeen, s.updatedAt])) && (!q || (tpf ? tpf.hay({ nom: s.name, mail: s.email, role: [(ROLES[s.role] || {}).label, s.site].join(' ') }) : [s.name, s.email, (ROLES[s.role] || {}).label, s.site].join(' ')).toLowerCase().indexOf(q) >= 0); });
+      /* Une personne avec Gmail et numéro (v837) : une seule ligne, la fiche principale (la 2e porte « altOf »). */
+      var list = staff.filter(function (s) { return !s.altOf; }).filter(function (s) { return (!tdf || tdf.ok([s.invitedAt, s.createdAt, s.lastSeen, s.updatedAt])) && (!QR || window.SU_FIND.inR(QR, [s.invitedAt, s.createdAt, s.lastSeen, s.updatedAt])) && (!q || (tpf ? tpf.hay({ nom: s.name, mail: [s.email, s.alt || ''].join(' '), role: [(ROLES[s.role] || {}).label, s.site].join(' ') }) : [s.name, s.email, s.alt || '', (ROLES[s.role] || {}).label, s.site].join(' ')).toLowerCase().indexOf(q) >= 0); });
       el.innerHTML = list.length ? list.map(function (s, i) {
         var wait = s.status !== 'actif';
         var r = s.title || (ROLES[s.role] || {}).label || s.role; /* titre écrit sur la fiche (ex. Responsable agro et technique) */
         return '<div class="item"><div class="avatar' + (wait ? ' wait' : '') + '">' + esc(initials(s.name || s.email)) + '</div>' +
           '<div class="grow"><div class="ellipsis"><b>' + esc(s.name || s.email) + '</b></div><div class="small ellipsis" style="color:' + (wait ? 'var(--orange)' : 'var(--gris)') + '">' +
-          esc(r) + (s.site ? ' · ' + esc(s.site) : '') + ' · ' + (wait ? 'Invitation en attente' : 'Actif') + '</div></div>' +
+          esc(r) + (s.site ? ' · ' + esc(s.site) : '') + ' · ' + (wait ? 'Invitation en attente' : 'Actif') + ' · ' + (s.alt ? 'Gmail et numéro' : String(s.email || '').charAt(0) === '+' ? 'numéro seulement' : 'Gmail seulement') + '</div></div>' +
           '<button class="btn sm ghost" data-i="' + i + '">Gérer</button></div>';
       }).join('') : '<div class="empty">' + (staff.length ? 'Aucun résultat.' : 'Personne pour le moment. Invitez votre premier gestionnaire.') + '</div>';
       el.querySelectorAll('button[data-i]').forEach(function (b) { b.onclick = function () { manageSheet(list[+b.dataset.i]); }; });
@@ -1716,22 +1717,28 @@
 
   /* Un ouvrier ou un chef d'atelier de l'équipe apparaît tout seul dans Atelier › Intervenants, relié à son compte :
      rien à retaper (le compte doit être exactement le même, sinon il ne voit pas les voitures qu'on lui confie). */
-  function mechLink(mail, name, role) {
+  function mechLink(mail, name, role, alt) {
     if (role !== 'ouvrier' && role !== 'atelier') return;
     var col = db.collection('mechanics');
     /* Jamais de doublon : on cherche d'abord la même personne (même compte, ou même numéro de téléphone déjà noté à la main). */
-    var nine = function (v) { return String(v || '').replace(/\D/g, '').slice(-9); }, k = nine(mail);
+    var nine = function (v) { return String(v || '').replace(/\D/g, '').slice(-9); }, k = nine(mail), ka = nine(alt);
     col.get().then(function (q) {
       var d = { email: mail, active: true, updatedAt: Date.now(), updatedBy: S.email }, hit = null;
-      q.forEach(function (x) { var m = x.data(); if (!hit && (m.email === mail || (k.length === 9 && (nine(m.phone) === k || nine(m.email) === k)))) hit = x; });
+      /* Gmail et numéro en même temps (v837) : l'autre façon d'entrer est gardée dans « alt », pour que les voitures confiées se voient des deux façons. */
+      if (alt) d.alt = alt;
+      q.forEach(function (x) { var m = x.data(); if (!hit && (m.email === mail || (alt && (m.email === alt || m.alt === alt)) || (k.length === 9 && (nine(m.phone) === k || nine(m.email) === k)) || (ka.length === 9 && (nine(m.phone) === ka || nine(m.email) === ka)))) hit = x; });
       if (hit) return hit.ref.update(d);
-      d.name = name || prettyId(mail); d.phone = mail.charAt(0) === '+' ? prettyId(mail) : ''; d.specialty = role === 'atelier' ? 'Chef d\'atelier' : 'Mécanicien'; d.notes = ''; d.fromTeam = true;
+      d.name = name || prettyId(mail); d.phone = mail.charAt(0) === '+' ? prettyId(mail) : (alt && alt.charAt(0) === '+' ? prettyId(alt) : ''); d.specialty = role === 'atelier' ? 'Chef d\'atelier' : 'Mécanicien'; d.notes = ''; d.fromTeam = true;
       return col.add(d);
     }).catch(function () { toast('À ajouter à la main dans Atelier › Intervenants'); });
   }
   function inviteSheet() {
+    /* Gmail et numéro en même temps (le propriétaire, 16/12/2026 : le code SMS n'arrivait plus, « je dois aussi inviter tout le monde avec l'adresse Gmail », « et numéros en même temps », v837) :
+       avec les deux, deux fiches liées (staff/<gmail> et staff/<numéro>, champs « alt » et « altOf ») : la personne entre avec Google (sans code SMS) ou avec son numéro, mêmes droits. */
     sheet('<h2>Inviter une personne</h2>' +
-      '<label class="field"><span>Numéro de téléphone de la personne (ou son e-mail Google)</span><input class="input" id="iMail" type="text" autocomplete="off" placeholder="77 123 45 67"></label>' +
+      '<label class="field"><span>Son adresse Gmail</span><input class="input" id="iGm" type="email" inputmode="email" autocomplete="off" placeholder="prenom.nom@gmail.com"></label>' +
+      '<label class="field"><span>Son numéro de téléphone</span><input class="input" id="iMail" type="tel" inputmode="tel" autocomplete="off" placeholder="77 123 45 67"></label>' +
+      '<div class="small muted" style="margin:-4px 0 8px">Écrivez les deux si possible : elle entrera avec « Continuer avec Google » (sans code SMS) ou avec son numéro (code SMS). L\'un des deux suffit.</div>' +
       '<label class="field"><span>Nom (facultatif)</span><input class="input" id="iName" type="text" maxlength="80" placeholder="Prénom Nom"></label>' +
       '<div class="field"><span>Sa tâche</span><div class="roles">' + roleChoices('vendeur') + '</div></div>' + permBox([]) +
       '<label class="field"><span>Lieu de travail</span><select class="input su-sites" id="iSite">' + siteOptions() + '</select>' + sitesLink() + '</label>' +
@@ -1741,42 +1748,52 @@
         permToggle(el);
         el.querySelector('#iNo').onclick = close;
         el.querySelector('#iGo').onclick = function () {
-          var raw = el.querySelector('#iMail').value.trim(), mail = raw.indexOf('@') >= 0 ? raw.toLowerCase() : phoneId(raw);
+          var err = el.querySelector('#iErr');
+          var fail = function (m) { err.textContent = m; err.hidden = false; };
+          var raw = el.querySelector('#iMail').value.trim(), gm = el.querySelector('#iGm').value.trim().toLowerCase();
+          if (raw.indexOf('@') >= 0 && !gm) { gm = raw.toLowerCase(); raw = ''; }
+          var ph = raw ? phoneId(raw) : '';
+          if (gm && !validEmail(gm)) return fail('Cette adresse Gmail n\'est pas valable.');
+          if (raw && !ph) return fail('Ce numéro n\'est pas valable (ex. 77 123 45 67).');
+          var mail = gm || ph, alt = gm && ph ? ph : '';
           var name = el.querySelector('#iName').value.trim().slice(0, 80);
           var role = (el.querySelector('input[name=role]:checked') || {}).value;
           var site = el.querySelector('#iSite').value;
-          var err = el.querySelector('#iErr');
-          var fail = function (m) { err.textContent = m; err.hidden = false; };
-          if (!mail || (mail.charAt(0) !== '+' && !validEmail(mail))) return fail('Écrivez un numéro de téléphone (ex. 77 123 45 67) ou une adresse e-mail valide.');
-          if (OWNERS[mail]) return fail('Cette adresse est déjà propriétaire.');
+          if (!mail || (mail.charAt(0) !== '+' && !validEmail(mail))) return fail('Écrivez son adresse Gmail, son numéro de téléphone (ex. 77 123 45 67), ou les deux.');
+          if (OWNERS[mail] || OWNERS[alt]) return fail('Cette adresse est déjà propriétaire.');
           if (!ROLES[role]) return fail('Choisissez une tâche.');
           var perms = role === 'direction' ? permRead(el) : null;
           if (perms && !perms.length) return fail('Cochez au moins une chose qu\'il peut voir.');
           var btn = this; btn.disabled = true;
-          var ref = db.collection('staff').doc(mail);
-          ref.get().then(function (s) {
-            if (s.exists) { btn.disabled = false; return fail('Cette personne est déjà dans l\'équipe. Utilisez « Gérer ».'); }
+          var ref = db.collection('staff').doc(mail), ref2 = alt ? db.collection('staff').doc(alt) : null;
+          Promise.all([ref.get(), ref2 ? ref2.get() : null]).then(function (g) {
+            if (g[0].exists || (g[1] && g[1].exists)) { btn.disabled = false; return fail('Cette personne est déjà dans l\'équipe' + (g[1] && g[1].exists && !g[0].exists ? ' avec son numéro : touchez « Gérer » puis « Ajouter son adresse Gmail »' : '') + '. Utilisez « Gérer ».'); }
             var d = { email: mail, role: role, site: site, active: true, status: 'invité', invitedBy: S.email, invitedAt: TS() };
             if (name) d.name = name;
             if (perms) d.perms = perms;
-            return ref.set(d).then(function () {
-              log('equipe', myName() + ' a invité ' + (name || mail) + ' · ' + ROLES[role].label, { email: mail, role: role });
-              mechLink(mail, name, role);
-              close(); shareSheet(mail, name, role);
+            var b = db.batch();
+            if (alt) { d.alt = alt; b.set(ref2, Object.assign({}, d, { email: alt, alt: '', altOf: mail })); }
+            b.set(ref, d);
+            return b.commit().then(function () {
+              log('equipe', myName() + ' a invité ' + (name || mail) + ' · ' + ROLES[role].label + (alt ? ' (Gmail et numéro)' : ''), { email: mail, role: role });
+              mechLink(mail, name, role, alt);
+              close(); shareSheet(mail, name, role, alt);
             });
           }).catch(function (e) { btn.disabled = false; fail('Enregistrement refusé (' + esc(e.code || 'erreur') + ').'); });
         };
       });
   }
-  function inviteText(name, role, id) {
-    var ph = String(id || '').charAt(0) === '+';
+  function inviteText(name, role, id, alt) {
+    var ph = String(id || '').charAt(0) === '+', tel = ph ? id : (String(alt || '').charAt(0) === '+' ? alt : '');
     return 'Bonjour' + (name ? ' ' + name : '') + ', vous êtes invité(e) dans le logiciel de gestion de ' + SU_COMPANY.name + ' comme « ' + ROLES[role].label + ' ».\n' +
-      (ph ? 'Ouvrez ce lien, écrivez votre numéro ' + prettyId(id) + ', puis le code reçu par SMS :\n' : 'Ouvrez ce lien et appuyez sur « Continuer avec Google » avec cette adresse e-mail :\n') + SU_COMPANY.app + '\n\n' + (SU_COMPANY.manager || 'Mandiaye MBOW') + ', gérant · ' + SU_COMPANY.name;
+      (ph ? 'Ouvrez ce lien, écrivez votre numéro ' + prettyId(id) + ', puis le code reçu par SMS :\n' :
+        'Ouvrez ce lien et appuyez sur « Continuer avec Google » avec votre adresse ' + id + ' (pas de code SMS)' + (tel ? ', ou écrivez votre numéro ' + prettyId(tel) + ' puis le code reçu par SMS' : '') + ' :\n') +
+      SU_COMPANY.app + '\n\n' + (SU_COMPANY.manager || 'Mandiaye MBOW') + ', gérant · ' + SU_COMPANY.name;
   }
-  function shareSheet(mail, name, role) {
-    var txt = inviteText(name, role, mail), ph = mail.charAt(0) === '+';
+  function shareSheet(mail, name, role, alt) {
+    var txt = inviteText(name, role, mail, alt), ph = mail.charAt(0) === '+', tel = ph ? mail : (String(alt || '').charAt(0) === '+' ? alt : '');
     sheet('<h2>Invitation enregistrée</h2><p class="muted" style="margin:0">' + esc(name || mail) + ' peut maintenant entrer. Envoyez-lui le lien :</p>' +
-      '<a class="btn full" target="_blank" rel="noopener" href="https://wa.me/' + (ph ? mail.slice(1).replace(/\D/g, '') : '') + '?text=' + encodeURIComponent(txt) + '">Envoyer par WhatsApp</a>' +
+      '<a class="btn full" target="_blank" rel="noopener" href="https://wa.me/' + (tel ? tel.slice(1).replace(/\D/g, '') : '') + '?text=' + encodeURIComponent(txt) + '">Envoyer par WhatsApp</a>' +
       (ph ? '' : '<a class="btn ghost full" href="mailto:' + encodeURIComponent(mail) + '?subject=' + encodeURIComponent('Invitation · Gestion ' + SU_COMPANY.name) + '&body=' + encodeURIComponent(txt) + '">Envoyer par e-mail</a>') +
       '<button class="btn ghost full" id="sCopy">Copier le message</button><button class="btn ghost full" id="sOk">Terminé</button>',
       function (el, close) {
@@ -1786,8 +1803,12 @@
   }
   function manageSheet(s) {
     if (!s) return;
-    sheet('<h2>' + esc(s.name || s.email) + '</h2><div class="small muted">' + esc(s.email) + ' · ' + (s.status === 'actif' ? 'Actif' : 'Invitation en attente') +
+    /* Gmail et numéro en même temps (v837) : la 2e façon d'entrer s'ajoute ici (fiche liée « altOf »), mêmes droits ; Enregistrer et Retirer touchent les deux fiches. */
+    var isPh = String(s.email || '').charAt(0) === '+', pr = function (v) { return String(v || '').charAt(0) === '+' ? prettyId(v) : v; };
+    sheet('<h2>' + esc(s.name || s.email) + '</h2><div class="small muted">' + esc(pr(s.email)) + (s.alt ? ' et ' + esc(pr(s.alt)) : '') + ' · ' + (s.status === 'actif' ? 'Actif' : 'Invitation en attente') +
       (toDate(s.lastSeen) ? ' · vu le ' + esc(D_DAY.format(toDate(s.lastSeen))) : '') + '</div>' +
+      (s.alt ? '<div class="note small">Elle entre avec « Continuer avec Google » ou avec son numéro (code SMS) : les deux marchent, mêmes droits.</div>' :
+        '<div class="field"><span>' + (isPh ? 'Ajouter son adresse Gmail (pour entrer avec Google, sans code SMS)' : 'Ajouter son numéro de téléphone (pour entrer aussi avec son numéro)') + '</span><div class="row" style="gap:6px"><input class="input" id="mAlt" ' + (isPh ? 'type="email" inputmode="email" placeholder="prenom.nom@gmail.com"' : 'type="tel" inputmode="tel" placeholder="77 123 45 67"') + ' autocomplete="off" style="flex:1"><button class="btn ghost" id="mAltGo" type="button">Ajouter</button></div></div>') +
       '<div class="field"><span>Sa tâche</span><div class="roles">' + roleChoices(s.role) + '</div></div>' + permBox(s.perms) +
       '<label class="field"><span>Lieu de travail</span><select class="input su-sites" id="mSite">' + siteOptions(s.site) + '</select>' + sitesLink() + '</label>' +
       '<label class="choice"><input type="checkbox" id="mWa"' + (s.waReply ? ' checked' : '') + '><span><b style="font-size:14px">Contact avec les clients</b><br><span class="small muted">Sans cette case : numéros des clients masqués, pas de bouton WhatsApp ni Appeler, pas de Messages WhatsApp ; les messages au client partent du numéro de l\'entreprise. Avec : elle voit les numéros, appelle, écrit et lit les Messages WhatsApp au nom de l\'entreprise</span></span></label>' +
@@ -1798,17 +1819,39 @@
       function (el, close) {
         el.querySelector('#mNo').onclick = close;
         permToggle(el);
-        if (el.querySelector('#mShare')) el.querySelector('#mShare').onclick = function () { close(); shareSheet(s.email, s.name, s.role); };
+        if (el.querySelector('#mShare')) el.querySelector('#mShare').onclick = function () { close(); shareSheet(s.email, s.name, s.role, s.alt); };
+        if (el.querySelector('#mAltGo')) el.querySelector('#mAltGo').onclick = function () {
+          var v = el.querySelector('#mAlt').value.trim(), alt = isPh ? v.toLowerCase() : phoneId(v), btn = this;
+          if (isPh ? !validEmail(alt) : !alt) return toast(isPh ? 'Écrivez une adresse Gmail valable.' : 'Écrivez un numéro valable (ex. 77 123 45 67).');
+          if (OWNERS[alt]) return toast('Cette adresse est déjà propriétaire.');
+          btn.disabled = true;
+          var ref2 = db.collection('staff').doc(alt);
+          ref2.get().then(function (g) {
+            if (g.exists) { btn.disabled = false; return toast('Cette adresse ou ce numéro est déjà dans l\'équipe.'); }
+            var d = { email: alt, role: s.role, site: s.site || '', active: true, status: 'invité', invitedBy: S.email, invitedAt: TS(), altOf: s.email };
+            if (s.name) d.name = s.name; if (s.perms) d.perms = s.perms; if (s.waReply) d.waReply = true; if (s.title) d.title = s.title;
+            var b = db.batch(); b.set(ref2, d); b.update(db.collection('staff').doc(s.email), { alt: alt });
+            return b.commit().then(function () {
+              log('equipe', myName() + ' a ajouté ' + (isPh ? 'l\'adresse Gmail' : 'le numéro') + ' de ' + (s.name || s.email), { email: s.email });
+              mechLink(s.email, s.name, s.role, alt);
+              /* Voitures déjà confiées : elle les voit aussi en entrant de l'autre façon. */
+              db.collection('jobs').where('assignEmails', 'array-contains', s.email).get().then(function (q) { q.forEach(function (x) { x.ref.update({ assignEmails: firebase.firestore.FieldValue.arrayUnion(alt) }).catch(function () {}); }); }).catch(function () {});
+              close(); shareSheet(s.email, s.name, s.role, alt);
+            });
+          }).catch(function (e) { btn.disabled = false; toast('Refusé (' + (e.code || 'erreur') + ')'); });
+        };
         el.querySelector('#mSave').onclick = function () {
           var role = (el.querySelector('input[name=role]:checked') || {}).value, site = el.querySelector('#mSite').value;
           var perms = role === 'direction' ? permRead(el) : [];
           if (role === 'direction' && !perms.length) return toast('Cochez au moins une chose qu\'il peut voir.');
           var waR = !!el.querySelector('#mWa').checked;
           if (role === s.role && site === s.site && JSON.stringify(perms) === JSON.stringify(s.perms || []) && waR === !!s.waReply) return close();
-          db.collection('staff').doc(s.email).update({ role: role, site: site, email: s.email, perms: perms, waReply: waR }).then(function () {
+          var ub = db.batch(); ub.update(db.collection('staff').doc(s.email), { role: role, site: site, email: s.email, perms: perms, waReply: waR });
+          if (s.alt) ub.update(db.collection('staff').doc(s.alt), { role: role, site: site, email: s.alt, perms: perms, waReply: waR }); /* la 2e façon d'entrer garde les mêmes droits */
+          ub.commit().then(function () {
             if (waR !== !!s.waReply) log('equipe', myName() + (waR ? ' a autorisé ' : ' a retiré à ') + (s.name || s.email) + (waR ? ' à contacter les clients' : ' le droit de contacter les clients'), { email: s.email });
             if (role === 'direction' && JSON.stringify(perms) !== JSON.stringify(s.perms || [])) log('equipe', myName() + ' a choisi ce que voit ' + (s.name || s.email) + ' : ' + perms.filter(function (p) { return p !== 'comptable'; }).map(function (p) { return PERMS.filter(function (x) { return x[0] === p; })[0][1]; }).join(', '), { email: s.email });
-            if (role !== s.role) { log('equipe', myName() + ' a changé la tâche de ' + (s.name || s.email) + ' : ' + ((ROLES[s.role] || {}).label || s.role) + ' → ' + ROLES[role].label, { email: s.email }); mechLink(s.email, s.name, role); }
+            if (role !== s.role) { log('equipe', myName() + ' a changé la tâche de ' + (s.name || s.email) + ' : ' + ((ROLES[s.role] || {}).label || s.role) + ' → ' + ROLES[role].label, { email: s.email }); mechLink(s.email, s.name, role, s.alt); }
             if (site !== s.site) log('equipe', myName() + ' a changé le lieu de ' + (s.name || s.email) + ' : ' + site, { email: s.email });
             close(); toast('Modifications enregistrées');
           }).catch(function (e) { toast('Refusé (' + (e.code || 'erreur') + ')'); });
@@ -1818,7 +1861,8 @@
           if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Confirmer : couper l\'accès de ' + (s.name || s.email); return; }
           if ((window.SU_CHIEFS || {})[s.email]) return toast('Accès protégé : c\'est l\'un des 4 responsables.');
           b.disabled = true;
-          db.collection('staff').doc(s.email).delete().then(function () {
+          var db2 = db.batch(); db2.delete(db.collection('staff').doc(s.email)); if (s.alt) db2.delete(db.collection('staff').doc(s.alt)); /* les deux façons d'entrer sont coupées ensemble */
+          db2.commit().then(function () {
             log('equipe', myName() + (s.status === 'actif' ? ' a retiré l\'accès de ' : ' a annulé l\'invitation de ') + (s.name || s.email), { email: s.email });
             close(); toast('Accès retiré');
           }).catch(function (e) { b.disabled = false; toast('Refusé (' + (e.code || 'erreur') + ')'); });
