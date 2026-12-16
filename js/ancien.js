@@ -297,8 +297,11 @@
         var day = t ? new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(t) + ' ' + new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(t) : '';
         l.push({ date: day, Ref: x.no || ('Retour ' + (x.saleNo || '')), client_name: x.clientName || '', sale_ref: x.saleNo || '', articles: CL.retWhat ? CL.retWhat(x) : '', warehouse_name: x.site || '', created_by: x.byName || '',
           statut: RSTAT[x.st] || 'Remboursé', GrandTotal: off ? 0 : +x.amount || 0, paid_amount: ok ? +x.amount || 0 : 0, due: x.st === 'attente' ? +x.amount || 0 : 0, payment_status: off ? '' : ok ? 'paid' : 'unpaid',
-          _open: function () { if (CL.returnView) CL.returnView(Object.assign({ _id: d.id }, x)); } });
-      }); return l;
+          _sid: x.clientName ? '' : x.saleId || '', _open: function () { if (CL.returnView) CL.returnView(Object.assign({ _id: d.id }, x)); } });
+      });
+      /* Retour noté avant le 16/12/2026 sans le nom du client : on le prend sur sa facture. */
+      var miss = l.filter(function (r) { return r._sid; });
+      return Promise.all(miss.map(function (r) { return a.db.collection('sales').doc(r._sid).get().then(function (sd) { var c = sd.exists && sd.data().client; if (c && c.name) r.client_name = c.name; }).catch(function () {}); })).then(function () { return l; });
     }).catch(function () { return []; });
   }
   function nativeSales(kind, ym) {
