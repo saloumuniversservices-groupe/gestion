@@ -2392,7 +2392,7 @@ function b64of(buf) { let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s
 /* Ce qu'on donne à l'assistant quand un vocal est mal entendu (bruit, voix pas claire) : les deux écoutes, et la consigne de retrouver le sens. */
 const HEAR_NOTE = alt => '\n[Le même vocal entendu une 2e fois, dans l\'autre langue : « ' + alt + ' »]\n[CONSIGNE : les transcriptions d\'un vocal font des erreurs (bruit, voix pas claire, wolof et français mélangés). Compare les deux écoutes et retrouve ce que la personne a voulu dire, d\'après le son des mots et ce qu\'on sait du logiciel (noms des clients, produits, Mandiaye, Cheikh, Saloum Agro, Ngayen Daour…). Ne dis pas « je n\'ai pas compris » si un sens est probable : réponds à ce sens. Si deux sens sont possibles, dis en une phrase ce que tu as compris et demande juste « c\'est bien ça ? ».]';
 /* Réponse à un vocal : parler comme une vraie personne au téléphone (demande du propriétaire, 06/12/2026 : « plus naturelle »). */
-const VOICE_NOTE = ' — TA RÉPONSE SERA ÉCOUTÉE EN VOCAL : parle comme un vrai professionnel de l\'équipe au téléphone : un travailleur déterminé, sûr de lui, chaleureux et convaincant, qui donne envie de lui faire confiance ; voix posée et claire, jamais hésitante ni molle, jamais familière à l\'excès. Réponds dans sa langue : en wolof, le wolof de tous les jours à Dakar (avec les mots français que les gens disent vraiment : facture, dépense, stock, client…), jamais un wolof de livre, jamais un wolof traduit mot à mot ou artificiel comme celui des vidéos d\'IA sur TikTok : le wolof normal et naturel des Sénégalais de tous les jours ; en français, un français simple et parlé. Phrases courtes, comme à l\'oral. Pas de liste, pas de titres, pas de tirets, pas de deux-points, pas d\'émojis : relie les idées par « et », « puis », « donc ». Va droit à l\'essentiel (3 à 5 phrases) ; pour beaucoup de chiffres, dis le total et les deux ou trois plus importants, et propose d\'envoyer le détail par écrit. Ne répète pas sa question. Ne commence pas toujours par la même formule. La voix lit exactement ce que tu écris : en wolof, écris avec l\'orthographe officielle (ë, é, à, ñ, ŋ, x, voyelles et consonnes doubles : « jàmm », « xaalis », « ñetti », « dëkk ») pour que chaque mot soit bien prononcé ; écris les noms comme ils se disent (Mandiaye, Cheikh, Ngayen Daour, Saloum).';
+const VOICE_NOTE = ' — TA RÉPONSE SERA ÉCOUTÉE EN VOCAL : parle comme un vrai professionnel de l\'équipe au téléphone : un travailleur déterminé, sûr de lui, chaleureux et convaincant, qui donne envie de lui faire confiance ; voix posée et claire, jamais hésitante ni molle, jamais familière à l\'excès. Réponds dans sa langue : en wolof, le wolof de tous les jours à Dakar (avec les mots français que les gens disent vraiment : facture, dépense, stock, client…), jamais un wolof de livre, jamais un wolof traduit mot à mot ou artificiel comme celui des vidéos d\'IA sur TikTok : le wolof normal et naturel des Sénégalais de tous les jours ; en français, un français simple et parlé. Phrases courtes, comme à l\'oral. Pas de liste, pas de titres, pas de tirets, pas de deux-points, pas d\'émojis : relie les idées par « et », « puis », « donc ». Va droit à l\'essentiel (3 à 5 phrases) ; pour beaucoup de chiffres, dis le total et les deux ou trois plus importants ; aucun texte ne suit ton vocal, donc dis tout ce qui compte, et si la personne veut tout le détail elle te l\'écrira et tu répondras par écrit. Ne répète pas sa question. Ne commence pas toujours par la même formule. La voix lit exactement ce que tu écris : en wolof, écris avec l\'orthographe officielle (ë, é, à, ñ, ŋ, x, voyelles et consonnes doubles : « jàmm », « xaalis », « ñetti », « dëkk ») pour que chaque mot soit bien prononcé ; écris les noms comme ils se disent (Mandiaye, Cheikh, Ngayen Daour, Saloum).';
 /* ===== La voix de l'assistant (demande du propriétaire, 06/12/2026) : il écoute et répond en vocal, en wolof et en français =====
    Oreille : ElevenLabs Scribe (le meilleur en wolof), sinon Whisper. Bouche : ElevenLabs (modèle qui parle la langue du vocal reçu).
    Tout marche seulement si le secret ELEVEN_KEY est mis dans Cloudflare ; sans lui, rien ne change (texte seulement).
@@ -2467,7 +2467,7 @@ async function elSay(env, text, lang, dbg) {
   const model = env.ELEVEN_MODEL || ((C.models.filter(speaks).sort((a, b) => rank(a.id) - rank(b.id))[0]) || {}).id; if (dbg) dbg.model = model; if (!model) return null;
   let t = aiClean(text).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').replace(/https?:\/\/\S+/g, '').replace(/[•*_]/g, ' ').replace(/\s+\n/g, '\n').trim();
   t = elSpeak(t);
-  if (t.length > 1400) { const k = t.slice(0, 1400), cut = Math.max(k.lastIndexOf('. '), k.lastIndexOf('\n')); t = (cut > 600 ? k.slice(0, cut + 1) : k) + ' La suite est écrite juste en dessous.'; }
+  if (t.length > 1400) { const k = t.slice(0, 1400), cut = Math.max(k.lastIndexOf('. '), k.lastIndexOf('\n')); t = cut > 600 ? k.slice(0, cut + 1) : k; } /* plus de texte sous le vocal (16/12/2026) : on ne promet plus « la suite écrite » */
   const body = { text: t, model_id: model, voice_settings: Object.assign({ stability: 0.55, similarity_boost: 0.85, style: 0.2, use_speaker_boost: true, speed: 0.95 }, C.vs || {}, (dbg && dbg.vs) || {}) }; /* voix claire, posée et naturelle (demande du propriétaire, 06/12/2026) ; réglable par /wa/setup/voix { reglage } */ if (!/multilingual_v2/.test(model)) body.language_code = lang;
   try { const tts = b => fetch(EL + '/text-to-speech/' + encodeURIComponent(VOICE) + '?output_format=mp3_44100_128', { method: 'POST', headers: { 'xi-api-key': env.ELEVEN_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
     let r = await tts(body); if (r.status === 400 || r.status === 422) { delete body.voice_settings; r = await tts(body); } /* réglages refusés par ce modèle : voix par défaut */ if (!r.ok) { if (dbg) dbg.err = r.status + ' ' + (await r.text().catch(() => '')).slice(0, 300); return null; } try { await elCount(env, body.text.length); } catch (e) {} return await r.arrayBuffer(); } catch (e) { if (dbg) dbg.err = String(e).slice(0, 200); return null; }
@@ -2487,14 +2487,14 @@ async function waAudio(env, phoneId, to, mp3, lang, o) {
 }
 /* Répond : en vocal si la personne a parlé en vocal (le texte dit est gardé dans Messages), sinon en texte. */
 async function aiReply(env, phoneId, to, text, lang) {
-  /* Réponse à un vocal (demande du propriétaire, 07/12/2026 : « en vocal, le texte qui suit n'a d'importance que si c'est un résumé de travail à montrer ») :
-     le vocal seul ; le texte part en dessous seulement pour une fiche à vérifier (« À faire… », « En attente… ») ou un résumé de travail (liste, « Fait : … »).
-     Si la voix ne marche pas, tout le texte part, comme avant. */
+  /* Réponse à un vocal : vocal pour vocal, texte pour texte (demande du propriétaire, 16/12/2026 : « tous les textes qui accompagnent les vocaux de l'assistant
+     doivent être coupés, sauf les textes de confirmation des commandes à exécuter ; la réponse doit être rapide et instantanée, speech to speech ou text to text,
+     sauf les détails des commandes à faire ») : le vocal seul ; le texte part en dessous seulement pour une fiche à confirmer (« À faire (n° …) », « En attente : »).
+     Avant (07/12/2026), un résumé de travail (liste, « Fait : … ») partait aussi en texte : plus maintenant. Si la voix ne marche pas, tout le texte part, comme avant. */
   if (lang && env.ELEVEN_KEY && env.WA_TOKEN) {
     const t = String(text || ''), cut = t.search(/(^|\n)\s*(À faire \(n°|En attente :)/);
     const talk = cut > 0 ? t.slice(0, cut).trim() : cut === 0 ? (lang === 'wo' ? 'Defar naa fiche bi. Xoolal ko, bu baaxee wax ma waaw.' : 'J\'ai préparé la fiche. Regardez-la, et si tout est juste, dites oui.') : t;
-    const work = s => (s.match(/^\s*([-•·*▪]|\d+[.)])\s+\S/gm) || []).length >= 2 || /(^|\n)\s*Fait\s*:/.test(s);
-    const show = cut >= 0 ? t.slice(cut).trim() : work(t) ? t : '';
+    const show = cut >= 0 ? t.slice(cut).trim() : '';
     let mp3 = null; try { mp3 = await elSay(env, talk, lang); } catch (e) {}
     if (mp3 && mp3.byteLength > 1000) {
       let ok = false; try { ok = !!(await waAudio(env, phoneId, to, mp3, lang, { label: '🔊 Vocal (' + (lang === 'wo' ? 'wolof' : 'français') + ') : ' + talk.slice(0, 1500) })).ok; } catch (e) {}
@@ -5342,7 +5342,7 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
     c2.pends = (c2.pends || []).filter(z => z !== old);
     const said = recuPush(c2, PR.T, 'Nouveau client et relevé de ' + name); await aiSave(env, K, c2); await aiReply(env, phoneId, n, said, null); return;
   }
-  if (voice) { const BM = await aiMedia(env, m).catch(() => null); lang = BM && BM.lang || 'fr'; if (!BM || !BM.heard) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } txt = BM.heard; await aiSend(env, phoneId, n, '🎤 J\'ai compris : « ' + txt.slice(0, 300) + ' »'); if (BM.alt) txt += HEAR_NOTE(BM.alt); }
+  if (voice) { const BM = await aiMedia(env, m).catch(() => null); lang = BM && BM.lang || 'fr'; if (!BM || !BM.heard) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } txt = BM.heard; if (BM.alt) txt += HEAR_NOTE(BM.alt); } /* plus de « 🎤 J'ai compris : … » écrit avant la réponse : vocal pour vocal (16/12/2026) */
   else if (m.media && who.tools.indexOf('noter_depense') >= 0) {
     const BM = await aiMedia(env, m).catch(() => null);
     if (BM && (BM.kind === 'photo' || BM.kind === 'pdf')) {
@@ -5596,7 +5596,7 @@ async function aiBossIn(env, m, phoneId, C) {
   try { if (await autoFromBoss(env, m, phoneId, C.boss)) return; } catch (e) {} /* « Répondre » à un client recopié pendant que l'assistant était à l'arrêt */
   const voice = m.type === 'audio'; let BM = null;
   if (m.media) BM = await aiMedia(env, m).catch(() => null);
-  if (voice) { if (!BM || !BM.heard) { await aiSend(env, phoneId, C.boss, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } await aiSend(env, phoneId, C.boss, '🎤 J\'ai compris : « ' + BM.heard + ' »'); }
+  if (voice && (!BM || !BM.heard)) { await aiSend(env, phoneId, C.boss, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } /* plus de « 🎤 J'ai compris : … » écrit avant la réponse : vocal pour vocal (16/12/2026) */
   /* Un reçu (photo ou PDF) envoyé sur WhatsApp : l'assistant le lit et prépare la dépense ; elle s'enregistre après son « oui ». Sinon (photo de client, devis…), comme avant. */
   if (!voice && BM && (BM.kind === 'photo' || BM.kind === 'pdf') && !/devis|client|fournisseur|proforma|commande/i.test(String(m.text || ''))) {
     const R = await recuRead(env, BM.blocks[0], await recuCats(env));
@@ -5674,7 +5674,7 @@ async function aiBossIn(env, m, phoneId, C) {
     const t = T.l[mm[1]];
     try { await aiTaskFix(env, C, T, t, mm[2]); t.fixN = (t.fixN || 0) + 1; t.fixTxt = (t.fixTxt || []).concat([String(mm[2]).slice(0, 200)]).slice(-5); ans = 'Corrigé. Voici la nouvelle version :\n\n' + aiTaskText(t); } catch (e) { ans = 'Je n\'ai pas pu appliquer la correction. Réessayez en quelques mots, ou envoyez le message vous-même.'; }
   } else if (/^(commande|commander|a commander|à commander|stock)\b/i.test(txt) && txt.length < 40) {
-    await aiSend(env, phoneId, C.boss, 'Je calcule ce qu\'il faut commander…');
+    if (!voice) await aiSend(env, phoneId, C.boss, 'Je calcule ce qu\'il faut commander…');
     try { const k = await aiOrderTasks(env, C, true); T = await aiTasks(env); ans = k ? '' : 'Rien à commander pour le moment : le stock suit les ventes.'; } catch (e) { ans = 'Je n\'ai pas pu calculer les commandes. Réessayez plus tard.'; }
   } else if ((mm = txt.match(/^(?:écris|ecris|écrire|ecrire|écrivez|dis|dites|réponds|reponds|répondez|demande|demandez)\s+(?:à|a|au|aux)\s+([^:,\n]{2,40}?)\s*[:,\n]\s*([\s\S]{3,})$/i))) {
     try { ans = await aiWriteTo(env, C, mm[1], mm[2]); T = await aiTasks(env); } catch (e) { ans = 'Je n\'ai pas pu préparer ce message. Réessayez dans un instant.'; }
@@ -5715,7 +5715,7 @@ async function aiBossIn(env, m, phoneId, C) {
   } else if ((txt.length > 25 || m.media || (I && I.action === 'nouvelle_demande')) && !/^(bonjour|bonsoir|salut|salam|merci|ok)\b[\s!.,]*$/i.test(txt)) {
     /* Mandiaye transmet un message de client (ou une photo) : l'assistant comprend et prépare la tâche. */
     try {
-      await aiSend(env, phoneId, C.boss, 'Bien reçu, je regarde.');
+      if (!voice) await aiSend(env, phoneId, C.boss, 'Bien reçu, je regarde.'); /* pas de texte autour d'un vocal (16/12/2026) */
       const img = BM && BM.blocks.length ? BM.blocks[0] : null, what = txt || (BM && BM.kind === 'pdf' ? '(document PDF' + (m.file ? ' ' + m.file : '') + ')' : '(photo)');
       const G = await aiTool(env, 'Tu dis seulement de quel genre est ce message, ce document ou cette photo transmis par Mandiaye, gérant d\'un garage BMW à Dakar.', [].concat(img ? [img] : [], [{ type: 'text', text: what }]), { name: 'genre', description: 'Le genre du message.', input_schema: { type: 'object', properties: { genre: { type: 'string', enum: ['devis', 'fournisseur', 'document', 'autre'], description: 'devis = un client demande des pièces ou travaux et leur prix ; fournisseur = un fournisseur local parle de prix en F CFA, livraison, facture ou disponibilité ; document = facture ou proforma étrangère (dollars, yuans, euros), catalogue, connaissement, papier de douane, contrat, lettre, message en langue étrangère, tout document à expliquer ; autre' } }, required: ['genre'] } }, 200, true);
       let id = null;
