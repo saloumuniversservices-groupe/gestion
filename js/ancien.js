@@ -125,7 +125,8 @@
   var COLS = {
     sales: [['Date', D$], ['Référence', 'Ref'], ['Paiement', payB, 'h'], ['Ajouté par', 'created_by'], ['Client', 'client_name'], ['Entrepôt', 'warehouse_name'], ['Statut', function (r) { return st(r.statut); }], ['Total', function (r) { return M$(r.GrandTotal); }, 'n'], ['Payé', function (r) { return M$(r.paid_amount); }, 'n'], ['Dû', function (r) { return M$(r.due); }, 'n']],
     purchases: [['Date', D$], ['Référence', 'Ref'], ['Fournisseur', 'provider_name'], ['Entrepôt', 'warehouse_name'], ['Statut', function (r) { return st(r.statut); }], ['Total', function (r) { return M$(r.GrandTotal); }, 'n'], ['Payé', function (r) { return M$(r.paid_amount); }, 'n'], ['Dû', function (r) { return M$(r.due); }, 'n'], ['Paiement', payB, 'h']],
-    rs: [['Date', D$], ['Référence', 'Ref'], ['Client', 'client_name'], ['Facture', 'sale_ref'], ['Entrepôt', 'warehouse_name'], ['Statut', function (r) { return st(r.statut); }], ['Total', function (r) { return M$(r.GrandTotal); }, 'n'], ['Payé', function (r) { return M$(r.paid_amount); }, 'n'], ['Dû', function (r) { return M$(r.due); }, 'n'], ['Paiement', payB, 'h']],
+    /* Retours de ventes : la facture et les pièces exactes rendues, le montant écrit en moins (demande du propriétaire, 16/12/2026 : « ça devrait être moins, pas plus », « où on voit les articles retournés et quelle facture ») */
+    rs: [['Date', D$], ['Référence', 'Ref'], ['Client', 'client_name'], ['Facture', 'sale_ref'], ['Articles rendus', 'articles'], ['Entrepôt', 'warehouse_name'], ['Statut', function (r) { return st(r.statut); }], ['Total', function (r) { return +r.GrandTotal ? '− ' + F(r.GrandTotal) : M$(r.GrandTotal); }, 'n'], ['Payé', function (r) { return M$(r.paid_amount); }, 'n'], ['Dû', function (r) { return M$(r.due); }, 'n'], ['Paiement', payB, 'h']],
     rp: [['Date', D$], ['Référence', 'Ref'], ['Fournisseur', 'provider_name'], ['Achat', 'purchase_ref'], ['Entrepôt', 'warehouse_name'], ['Statut', function (r) { return st(r.statut); }], ['Total', function (r) { return M$(r.GrandTotal); }, 'n'], ['Payé', function (r) { return M$(r.paid_amount); }, 'n'], ['Dû', function (r) { return M$(r.due); }, 'n'], ['Paiement', payB, 'h']],
     expenses: [['Date', D$], ['Référence', 'Ref'], ['Détails', 'details'], ['Montant', function (r) { return M$(r.amount); }, 'n'], ['Catégorie', 'category_name'], ['Entrepôt', 'warehouse_name'], ['Payé par', function (r) { return METH[r.payment_method] || r.payment_method || ''; }], ['Compte', 'account_name']],
     quotations: [['Date', D$], ['Référence', 'Ref'], ['Client', 'client_name'], ['Entrepôt', 'warehouse_name'], ['Statut', function (r) { return st(r.statut); }], ['Total', function (r) { return M$(r.GrandTotal); }, 'n']],
@@ -256,7 +257,7 @@
         /* Ventes : on ne cherche que dans le client (nom, téléphone), la facture (numéro), le chauffeur et le véhicule. */
         var hay = function (r) { if (!opt.only) return JSON.stringify(r); return Object.keys(r).filter(function (k) { return opt.only.test(k); }).map(function (k) { return typeof r[k] === 'object' ? JSON.stringify(r[k]) : String(r[k] == null ? '' : r[k]); }).join(' '); };
         var l = !q ? list : list.filter(function (r) { return hay(r).toLowerCase().indexOf(q) >= 0; }), tot = l.reduce(function (t, r) { return t + amt(r); }, 0);
-        box.innerHTML = l.length ? table(cols, l, S.max) + '<div class="o-ft"><span>' + a.fmt(Math.min(l.length, S.max)) + ' sur ' + a.fmt(l.length) + ' ligne(s)' + (S.kind === 'adjustments' ? '' : ' · total ' + F(tot)) + '</span>' + (l.length > S.max ? '<button class="btn ghost sm" data-more>Afficher 200 de plus</button>' : '') + '</div>' : '<div class="empty">' + (list.length ? 'Rien ne correspond à la recherche.' : 'Rien pour ce mois.') + '</div>';
+        box.innerHTML = l.length ? table(cols, l, S.max) + '<div class="o-ft"><span>' + a.fmt(Math.min(l.length, S.max)) + ' sur ' + a.fmt(l.length) + ' ligne(s)' + (S.kind === 'adjustments' ? '' : ' · total ' + (/^r[sp]$/.test(S.kind) && tot > 0 ? '− ' : '') + F(tot)) + '</span>' + (l.length > S.max ? '<button class="btn ghost sm" data-more>Afficher 200 de plus</button>' : '') + '</div>' : '<div class="empty">' + (list.length ? 'Rien ne correspond à la recherche.' : 'Rien pour ce mois.') + '</div>';
         box.querySelectorAll('tr[data-o]').forEach(function (n) { var go = function () { var r = l[+n.dataset.o]; if (r._open) r._open(); else sheet(S.kind, r); }; n.onclick = go; n.onkeydown = function (e) { if (e.key === 'Enter') go(); }; });
         var more = box.querySelector('[data-more]'); if (more) more.onclick = function () { S.max += 200; draw(); };
       };
@@ -286,7 +287,22 @@
       return l;
     }).catch(function () { l.forEach(function (x) { if (x._credit) { x.paid_amount = null; x.payment_status = ''; } }); return l; });
   }
+  /* Les retours faits dans le logiciel (collection returns), dans l'onglet « Retours de ventes », avec la facture et les pièces exactes ; la ligne ouvre le bon d'avoir. */
+  var RSTAT = { attente: 'À confirmer', ok: 'Remboursé', annule: 'Annulé' };
+  function nativeRets(ym) {
+    var a = A(), y = +ym.slice(0, 4), m = +ym.slice(5, 7), d0 = new Date(Date.UTC(y, m - 1, 1)), d1 = new Date(Date.UTC(y, m, 1));
+    return a.db.collection('returns').where('at', '>=', d0).where('at', '<', d1).get().then(function (q) {
+      var l = []; q.forEach(function (d) {
+        var x = d.data(), t = a.toDate(x.at), off = x.st === 'annule', ok = !off && x.st !== 'attente', CL = window.SU_CLIENTS || {};
+        var day = t ? new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(t) + ' ' + new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(t) : '';
+        l.push({ date: day, Ref: x.no || ('Retour ' + (x.saleNo || '')), client_name: x.clientName || '', sale_ref: x.saleNo || '', articles: CL.retWhat ? CL.retWhat(x) : '', warehouse_name: x.site || '', created_by: x.byName || '',
+          statut: RSTAT[x.st] || 'Remboursé', GrandTotal: off ? 0 : +x.amount || 0, paid_amount: ok ? +x.amount || 0 : 0, due: x.st === 'attente' ? +x.amount || 0 : 0, payment_status: off ? '' : ok ? 'paid' : 'unpaid',
+          _open: function () { if (CL.returnView) CL.returnView(Object.assign({ _id: d.id }, x)); } });
+      }); return l;
+    }).catch(function () { return []; });
+  }
   function nativeSales(kind, ym) {
+    if (kind === 'rs') return ym === 'tout' ? [] : nativeRets(ym);
     if (kind !== 'sales') return [];
     var a = A(), ag = !!(a.agroOnly && a.agroOnly());
     /* Responsable agro : seulement les ventes de Saloum Agro (la base ne lui permet que celles-là), triées par mois ici. */
@@ -321,7 +337,7 @@
     var a = A();
     a.shell('ventes', '<div class="stack"><div class="head"><div><h1>Toutes les ventes</h1><div class="muted">Chaque facture depuis avril 2024, mois par mois. Touchez une ligne pour voir ses articles et ses paiements.</div></div>' + (a.can(['vendeur', 'agro', 'comptable']) ? '<a class="btn" href="#/caisse">' + 'Nouvelle vente</a>' : '') + '</div><div id="oldH"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
     var ag = !!(a.agroOnly && a.agroOnly());
-    history(document.getElementById('oldH'), ag ? [['sales', 'Ventes']] : [['sales', 'Ventes'], ['rs', 'Retours de ventes']], { agro: ag, title: 'Ventes', native: nativeSales, only: /^(ref|no|num|code|factur|invoice|client|custom|tel|phone|mobile|chauff|driver|vehic|veh|plate|matric|immat|voiture)/i });
+    history(document.getElementById('oldH'), ag ? [['sales', 'Ventes']] : [['sales', 'Ventes'], ['rs', 'Retours de ventes']], { agro: ag, title: 'Ventes', native: nativeSales, only: /^(ref|no|num|code|factur|invoice|client|custom|tel|phone|mobile|chauff|driver|vehic|veh|plate|matric|immat|voiture|sale_ref|artic)/i });
   };
   /* Page « Ajustements de stock » : toutes les corrections de stock depuis 2024. */
   window.SU_VIEWS.ajustements = function () {

@@ -209,7 +209,7 @@
     D.payments.forEach(function (p) { var k = key(new Date(ms(p.at))); if (!inR(k)) return; var nn = pmName(p.mode); o.pm[nn] = (o.pm[nn] || 0) + (p.amount || 0); bump(k, 'pr', p.amount || 0); });
     D.returns.forEach(function (x) {
       var k = key(new Date(ms(x.at))); if (!inR(k)) return;
-      N.rv += x.amount || 0; o.L.rv.push({ no: x.no || x.saleNo || 'Retour', d: k, who: x.clientName || (x.client && x.client.name) || '', k: x.clientKey || '', m: x.amount || 0, x: 'facture ' + (x.saleNo || '') });
+      N.rv += x.amount || 0; o.L.rv.push({ no: x.no || x.saleNo || 'Retour', d: k, who: x.clientName || (x.client && x.client.name) || '', k: x.clientKey || '', m: x.amount || 0, ret: x.id || '', x: ['facture ' + (x.saleNo || ''), x.items && window.SU_CLIENTS && window.SU_CLIENTS.retWhat ? window.SU_CLIENTS.retWhat(x) : '', x.reason || ''].filter(Boolean).join(' · ') }); /* les pièces exactes et la facture (16/12/2026) */
     });
     D.expenses.forEach(function (x) {
       var k = x.date || key(new Date(ms(x.at))); if (!inR(k) || st.site) return;
@@ -373,7 +373,7 @@
       var o = compute(rg[0], rg[1]); last = { o: o, rg: rg };
       TILES.forEach(function (x) {
         var b = el.querySelector('[data-t="' + x[0] + '"] b'); if (!b) return;
-        b.textContent = x[0] === 'f' ? a.fmt(o.f) : cfa(o[x[0]]);
+        b.textContent = x[0] === 'f' ? a.fmt(o.f) : (/^r[va]$/.test(x[0]) && o[x[0]] > 0 ? '− ' : '') + cfa(o[x[0]]); /* un retour retire de l'argent : écrit en moins (16/12/2026) */
       });
       el.querySelectorAll('[data-t]').forEach(function (b) { b.onclick = function () { detail(b.dataset.t); }; });
       var Rr = o.R, rb = el.querySelector('#dbReal'); if (rb) {
@@ -636,12 +636,12 @@
   /* Traçabilité : d'où vient le chiffre. */
   function detail(t) {
     var a = A(), esc = a.esc, x = last; if (!x) return; var o = x.o;
-    var name = TILES.filter(function (y) { return y[0] === t; })[0][1], money = function (v) { return t === 'f' ? a.fmt(Math.round(v)) : a.fmt(Math.round(v)) + ' F'; };
+    var name = TILES.filter(function (y) { return y[0] === t; })[0][1], money = function (v) { return t === 'f' ? a.fmt(Math.round(v)) : (/^r[va]$/.test(t) && Math.round(v) > 0 ? '− ' : '') + a.fmt(Math.round(v)) + ' F'; };
     var months = Object.keys(o.M).sort().reverse(), list = (o.L[t] || []).slice().sort(function (p, q) { return p.d < q.d ? 1 : -1; });
     var link = function (r) { return r.pid ? '#/achats/' + encodeURIComponent(r.pid) : r.sid ? '' : r.k ? '#/clients/' + encodeURIComponent(r.k) : r.no === 'Dépense' ? '#/depenses' : ''; };
     var rowH = function (r) {
       var h = link(r), inner = '<span class="grow"><b>' + esc(r.no || '') + '</b> · ' + esc(r.who || '') + '<div class="small muted">' + fr(r.d) + (r.x ? ' · ' + esc(r.x) : '') + '</div></span><b>' + (t === 'f' ? (r.mt != null ? a.fmt(Math.round(r.mt)) + ' F' : '') : money(r.m)) + '</b><span class="db-go">›</span>';
-      return r.sid ? '<button type="button" class="item" data-sale="' + esc(r.sid) + '">' + inner + '</button>' : h ? '<a class="item" href="' + h + '">' + inner + '</a>' : '<div class="item">' + inner.replace('<span class="db-go">›</span>', '') + '</div>';
+      return r.ret ? '<button type="button" class="item" data-ret="' + esc(r.ret) + '">' + inner + '</button>' : r.sid ? '<button type="button" class="item" data-sale="' + esc(r.sid) + '">' + inner + '</button>' : h ? '<a class="item" href="' + h + '">' + inner + '</a>' : '<div class="item">' + inner.replace('<span class="db-go">›</span>', '') + '</div>';
     };
     var html = '<div class="db-rp-h"><b class="grow">' + esc(name) + '</b><span class="small">du ' + fr(x.rg[0]) + ' au ' + fr(x.rg[1]) + '</span></div><div class="db-rp-b">' +
       '<div class="card list"><div class="item"><b class="grow">Total</b><b style="font-size:18px">' + money(o[t]) + '</b></div></div>' +
@@ -652,6 +652,9 @@
     var B = document.querySelector('.db-t[data-t="' + t + '"]'), P = B && B.parentNode.querySelector('.db-rp');
     togglePanel(B, P, html);
     if (P && !P.hidden) P.querySelectorAll('[data-sale]').forEach(function (n) { n.onclick = function () { saleSheet(n.dataset.sale); }; });
+    /* Un retour s'ouvre sur son bon d'avoir : pièces exactes, facture, remboursement (16/12/2026). */
+    var retW = function (root) { root.querySelectorAll('[data-ret]').forEach(function (n) { n.onclick = function () { var r = (D.returns || []).filter(function (y) { return y.id === n.dataset.ret; })[0]; if (r && window.SU_CLIENTS && window.SU_CLIENTS.returnView) window.SU_CLIENTS.returnView(Object.assign({ _id: r.id }, r)); }; }); };
+    if (P && !P.hidden) retW(P);
     /* Les pièces de l'ancien logiciel pour cette période, une par une (lues seulement à l'ouverture de la tuile). */
     var OM = { v: ['sales'], f: ['sales', false], dv: ['sales', 'due'], a: ['purchases'], da: ['purchases', 'due'], rv: ['rs'], ra: ['rp'] }[t], OLD = window.SU_OLD, box = P && !P.hidden && P.querySelector('#dbOld');
     if (box && OLD && OM) {
@@ -663,7 +666,7 @@
         /* Lignes recopiées et lignes nouvelles dans la même liste, triées par date. */
         var all = l.map(function (r, i) { return [String(r.date || '').slice(0, 10), OLD.rowHTML(OM[0], r, i, OM[1])]; }).concat(list.map(function (r) { return [String(r.d || ''), rowH(r)]; })).sort(function (p, q) { return p[0] < q[0] ? 1 : p[0] > q[0] ? -1 : 0; });
         box.innerHTML = '<div class="card"><div class="card-h">Ligne par ligne <span class="muted small">' + all.length + '</span></div><div class="list">' + (all.length ? all.slice(0, 300).map(function (z) { return z[1]; }).join('') + (all.length > 300 ? '<a class="item" href="#/ancien/' + OM[0] + '"><span class="grow">Voir les ' + (all.length - 300) + ' autres lignes</span><span class="db-go">›</span></a>' : '') : '<div class="empty">Rien sur cette période.</div>') + '</div></div>';
-        box.querySelectorAll('[data-sale]').forEach(function (n) { n.onclick = function () { saleSheet(n.dataset.sale); }; });
+        box.querySelectorAll('[data-sale]').forEach(function (n) { n.onclick = function () { saleSheet(n.dataset.sale); }; }); retW(box);
         box.querySelectorAll('[data-o]').forEach(function (n) { n.onclick = function () { OLD.sheet(OM[0], l[+n.dataset.o]); }; });
       });
     }

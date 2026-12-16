@@ -1027,11 +1027,14 @@
       var avOk = rets.filter(function (r) { return window.SU_RET_OK(r) && r.refundMode === 'avoir'; }).reduce(function (t, r) { return t + (+r.amount || 0); }, 0);
       var owes = Math.max(0, Math.round((+s.total || 0) - paid - avOk)), done = retDone(s, rets), its = s.items || [];
       var nq = its.map(function () { return 0; }), bad = its.map(function () { return false; });
+      /* Le retour se compte en moins (demande du propriétaire, 16/12/2026 : « pour le retour d'un article déjà vendu, ça devrait être moins, pas plus ») :
+         « − » rend une pièce de plus (la case montre −1, −2…), « + » en rend une de moins ; la case accepte 2 ou −2. */
+      var num = function (inp) { return Math.abs(parseFloat(String(inp.value).replace(/[−–]/g, '-').replace(/\s/g, '').replace(',', '.'))) || 0; };
       var line = function (it, i) {
         var max = Math.max(0, (+it.qty || 0) - done[i]), pc = retKind(it) === 'piece';
         return '<div class="item" style="flex-wrap:wrap"><div class="grow" style="min-width:150px"><b>' + esc(prenom(it.name || '')) + '</b><div class="small muted">' + esc([it.ref, 'vendu ' + a.qty(it.qty) + ' × ' + a.fmt(it.price) + ' F'].filter(Boolean).join(' · ')) + '</div>' +
           (done[i] ? '<div class="small" style="color:#b3261e">Déjà rendu : ' + a.qty(done[i]) + '</div>' : '') + '</div>' +
-          (max ? '<div class="row" style="gap:4px;align-items:center"><button type="button" class="btn sm ghost" data-m="' + i + '" aria-label="Moins">−</button><input class="input" style="width:58px;text-align:center" type="number" inputmode="decimal" min="0" max="' + max + '" step="any" value="0" data-i="' + i + '"><button type="button" class="btn sm ghost" data-p="' + i + '" aria-label="Plus">+</button>' + (max > 1 ? '<button type="button" class="btn sm ghost" data-all="' + i + '">Tout</button>' : '') + '</div>' : '<span class="badge grey">tout est rendu</span>') +
+          (max ? '<div class="row" style="gap:4px;align-items:center"><button type="button" class="btn sm ghost" data-p="' + i + '" aria-label="Rendre une de plus">−</button><input class="input" style="width:62px;text-align:center;font-weight:700" type="text" inputmode="decimal" data-max="' + max + '" value="0" data-i="' + i + '"><button type="button" class="btn sm ghost" data-m="' + i + '" aria-label="Une de moins">+</button>' + (max > 1 ? '<button type="button" class="btn sm ghost" data-all="' + i + '">Tout</button>' : '') + '</div>' : '<span class="badge grey">tout est rendu</span>') +
           (pc && max ? '<div data-bw="' + i + '" hidden style="width:100%;margin-top:6px"><div class="small muted">État de la pièce</div><div class="chips" style="flex-wrap:wrap;overflow:visible"><button type="button" class="chip on" data-b="' + i + '" data-v="0">Bonne : remise en vente</button><button type="button" class="chip" data-b="' + i + '" data-v="1">Défectueuse : mise de côté</button></div></div>' : '') + '</div>';
       };
       var pcs = [], mos = []; its.forEach(function (it, i) { (retKind(it) === 'piece' ? pcs : mos).push(line(it, i)); });
@@ -1050,12 +1053,13 @@
         function (el, close) {
           var calc = function () {
             var t = 0, l = [];
-            el.querySelectorAll('[data-i]').forEach(function (inp) { var i = +inp.dataset.i, it = its[i], n = parseFloat(String(inp.value).replace(',', '.')) || 0; nq[i] = n; var bw = el.querySelector('[data-bw="' + i + '"]'); if (bw) bw.hidden = !(n > 0); if (n > 0) { t += Math.round(n * (+it.price || 0)); l.push('<div class="row" style="justify-content:space-between;gap:8px"><span class="small">' + a.qty(n) + ' × ' + esc(prenom(it.name || '')) + (bad[i] ? ' (défectueuse)' : '') + '</span><span class="small">' + a.fmt(Math.round(n * (+it.price || 0))) + ' F</span></div>'); } });
-            el.querySelector('#rSum').innerHTML = '<b>Le client rend</b>' + (l.length ? l.join('') : '<div class="small muted">Touchez + sur ce qu\'il rapporte.</div>') + '<div class="row" style="justify-content:space-between;margin-top:6px"><b>Montant à rendre</b><b>' + a.fmt(t) + ' F</b></div>';
+            el.querySelectorAll('[data-i]').forEach(function (inp) { var i = +inp.dataset.i, it = its[i], n = num(inp); nq[i] = n; inp.style.color = n > 0 ? '#b3261e' : ''; var bw = el.querySelector('[data-bw="' + i + '"]'); if (bw) bw.hidden = !(n > 0); if (n > 0) { t += Math.round(n * (+it.price || 0)); l.push('<div class="row" style="justify-content:space-between;gap:8px;color:#b3261e"><span class="small">− ' + a.qty(n) + ' × ' + esc(prenom(it.name || '')) + (bad[i] ? ' (défectueuse)' : '') + '</span><span class="small">− ' + a.fmt(Math.round(n * (+it.price || 0))) + ' F</span></div>'); } });
+            el.querySelector('#rSum').innerHTML = '<b>Le client rend</b>' + (l.length ? l.join('') : '<div class="small muted">Touchez − sur ce qu\'il rapporte.</div>') + '<div class="row" style="justify-content:space-between;margin-top:6px"><b>Total du retour</b><b style="color:' + (t ? '#b3261e' : 'inherit') + '">' + (t ? '− ' : '') + a.fmt(t) + ' F</b></div>' + (t ? '<div class="small muted">La facture baissera de ' + a.fmt(t) + ' F quand le remboursement sera confirmé.</div>' : '');
             return t;
           };
-          var set = function (i, v) { var inp = el.querySelector('[data-i="' + i + '"]'); if (!inp) return; var mx = +inp.max || 0; inp.value = String(Math.max(0, Math.min(mx, Math.round(v * 1000) / 1000))); calc(); };
-          el.querySelectorAll('[data-i]').forEach(function (inp) { inp.oninput = calc; });
+          var show = function (n) { return n > 0 ? '−' + String(n).replace('.', ',') : '0'; };
+          var set = function (i, v) { var inp = el.querySelector('[data-i="' + i + '"]'); if (!inp) return; var mx = +inp.dataset.max || 0; inp.value = show(Math.max(0, Math.min(mx, Math.round(v * 1000) / 1000))); calc(); };
+          el.querySelectorAll('[data-i]').forEach(function (inp) { inp.oninput = calc; inp.onblur = function () { set(+inp.dataset.i, num(inp)); }; });
           el.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { set(+b.dataset.m, (nq[+b.dataset.m] || 0) - 1); }; });
           el.querySelectorAll('[data-p]').forEach(function (b) { b.onclick = function () { set(+b.dataset.p, (nq[+b.dataset.p] || 0) + 1); }; });
           el.querySelectorAll('[data-all]').forEach(function (b) { b.onclick = function () { set(+b.dataset.all, 1e9); }; });
@@ -1064,12 +1068,12 @@
           el.querySelector('#rGo').onclick = function () {
             var items = [], over = false;
             el.querySelectorAll('[data-i]').forEach(function (inp) {
-              var i = +inp.dataset.i, it = its[i], n = parseFloat(String(inp.value).replace(',', '.')) || 0, max = (+it.qty || 0) - done[i];
+              var i = +inp.dataset.i, it = its[i], n = num(inp), max = (+it.qty || 0) - done[i];
               if (n > max + 1e-9) over = true;
               if (n > 0) { var o = { li: i, name: it.name || '', qty: n, price: +it.price || 0, kind: retKind(it), cat: it.cat || '' }; if (it.pid) o.pid = it.pid; if (it.ref) o.ref = it.ref; if (o.kind === 'piece' && bad[i]) o.bad = true; items.push(o); }
             });
             if (over) return a.toast('Quantité plus grande que ce qui reste à rendre');
-            if (!items.length) return a.toast('Touchez + sur ce que le client rapporte');
+            if (!items.length) return a.toast('Touchez − sur ce que le client rapporte');
             var why = el.querySelector('#rW').value; if (!why) return a.toast('Choisissez le motif');
             var amt = calc(), plan = el.querySelector('input[name=rm]:checked').value, note = el.querySelector('#rN').value.trim(), btn = this; btn.disabled = true;
             var back = items.filter(function (x) { return x.kind === 'piece' && !x.bad && x.pid; });
@@ -1100,11 +1104,11 @@
   function retView(r, s) {
     var a = A(), esc = a.esc, t = a.toDate(r.at);
     var show = function (S) {
-      var rows = (r.items || []).map(function (i) { return '<div class="item"><span class="grow"><b>' + esc(prenom(i.name || '')) + '</b><div class="small muted">' + esc([i.kind === 'piece' ? (i.bad ? 'pièce défectueuse, mise de côté' : 'pièce remise en vente') : 'main d\'œuvre', a.qty(i.qty) + ' × ' + a.fmt(i.price) + ' F'].join(' · ')) + '</div></span><b>' + a.fmt(Math.round((+i.qty || 0) * (+i.price || 0))) + ' F</b></div>'; }).join('');
+      var rows = (r.items || []).map(function (i) { return '<div class="item"><span class="grow"><b>' + esc(prenom(i.name || '')) + '</b><div class="small muted">' + esc([i.kind === 'piece' ? (i.bad ? 'pièce défectueuse, mise de côté' : 'pièce remise en vente') : 'main d\'œuvre', a.qty(i.qty) + ' × ' + a.fmt(i.price) + ' F'].join(' · ')) + '</div></span><b style="color:#b3261e">− ' + a.fmt(Math.round((+i.qty || 0) * (+i.price || 0))) + ' F</b></div>'; }).join('');
       a.sheet('<h2>Avoir ' + esc(r.no || '') + '</h2><div class="small muted">' + esc([t ? new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(t) : '', r.clientName || (S && S.client && S.client.name) || '', r.byName ? 'noté par ' + r.byName : ''].filter(Boolean).join(' · ')) + '</div>' +
         '<div class="row" style="gap:6px;flex-wrap:wrap;margin:8px 0">' + retBadge(r) + '<span class="badge grey">facture ' + esc(r.saleNo || '') + '</span><span class="badge out">' + esc(r.reason || '') + '</span></div>' +
         (window.SU_FIND && window.SU_FIND.docBar ? window.SU_FIND.docBar(null) : '') +
-        '<div class="card list">' + rows + '<div class="item"><b class="grow">Total rendu</b><b style="font-size:18px">' + a.fmt(r.amount) + ' F</b></div>' +
+        '<div class="card list">' + rows + '<div class="item"><b class="grow">Total rendu</b><b style="font-size:18px;color:#b3261e">− ' + a.fmt(r.amount) + ' F</b></div>' +
         (r.st === 'attente' ? '<div class="item"><span class="grow small">Prévu : ' + esc(r.plan === 'avoir' ? (r.owesBefore > 0 ? 'déduire de ce qu\'il doit' : 'avoir pour un prochain achat') : (RET_PAY[r.plan] || '')) + '</span></div>' : '') +
         (r.st === 'annule' ? '<div class="item"><span class="grow small">Annulé' + (r.cancelByName ? ' par ' + esc(r.cancelByName) : '') + ' : ' + esc(r.cancelReason || '') + '</span></div>' : '') +
         (r.okByName ? '<div class="item"><span class="grow small">Remboursé (' + esc(RET_PAY[r.refundMode] || r.refundMode || '') + ') · confirmé par ' + esc(r.okByName) + (r.okAt ? ' le ' + esc(new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(new Date(r.okAt))) : '') + '</span></div>' : '') + '</div>' +
