@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '828'; window.SU_V = APP_V;
+  var APP_V = '829'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1279,7 +1279,7 @@
   };
   /* Avant de quitter, sur téléphone, le logiciel demande (demande du propriétaire, 15/12/2026 : « le logiciel sur téléphone, avant de quitter,
      il doit demander de confirmation », v811). Un pas « du bas » (suQuit) est gardé sous la première page : le Retour qui allait quitter y arrive,
-     et la question s'affiche. « Rester » remonte d'un pas ; un 2e Retour (ou « Quitter ») quitte. Le pas se prépare au premier geste de la personne
+     et la question s'affiche. « Rester dans le logiciel » remonte d'un pas ; un 2e Retour du téléphone quitte. Le pas se prépare au premier geste de la personne
      (quitArm) : Chrome saute les pas ajoutés sans geste. Il faut l'API Navigation (Chrome Android) pour savoir qu'on est tout en bas ; sans elle, rien ne change. */
   function quitHide() { var q = document.getElementById('suQuit'); if (q && q.parentNode) q.parentNode.removeChild(q); }
   function quitUp() {
@@ -1289,18 +1289,21 @@
   function quitAsk() {
     if (document.getElementById('suQuit') || !ovPhone()) return;
     var q = document.createElement('div'); q.id = 'suQuit'; q.className = 'su-quit'; q.setAttribute('role', 'dialog'); q.setAttribute('aria-modal', 'true');
-    q.innerHTML = '<div class="su-quit-b"><b>Quitter le logiciel ?</b><div class="small muted" id="suQuitM">Touchez « Rester » pour continuer. La touche Retour du téléphone quitte aussi.</div>' +
-      '<div class="row"><button type="button" class="btn" id="suQuitNo">Rester</button><button type="button" class="btn ghost" id="suQuitYes">Quitter</button></div></div>';
+    /* Pas de touche « Quitter » (le propriétaire, 16/12/2026 : « ça ne quitte pas lorsqu'on appuie sur Quitter », v829) : Chrome sur Android interdit à une page
+       de fermer l'application dès qu'elle a plus d'un pas d'historique (window.close() refusé, history.back() sans effet tout en bas). Seule la touche Retour
+       du téléphone peut quitter : c'est elle le « oui », et la question le dit tout de suite. Ne pas remettre une touche qui ne peut rien faire. */
+    q.innerHTML = '<div class="su-quit-b"><b>Quitter le logiciel ?</b>' +
+      '<div class="su-quit-k"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M15.5 5 6.5 12l9 7z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>' +
+      '<span>Pour quitter, touchez encore la touche <b>Retour</b> du téléphone.</span></div>' +
+      '<button type="button" class="btn" id="suQuitNo">Rester dans le logiciel</button></div>';
     document.body.appendChild(q);
     var stay = function () { quitHide(); if (history.state && history.state.suQuit) quitUp(); };
     q.onclick = function (e) { if (e.target === q) stay(); };
     document.getElementById('suQuitNo').onclick = stay;
-    document.getElementById('suQuitYes').onclick = function () {
-      try { window.close(); } catch (e) {}
-      setTimeout(function () { try { history.back(); } catch (e) {} }, 200);
-      setTimeout(function () { var m = document.getElementById('suQuitM'); if (m) m.textContent = 'Touchez encore la touche Retour du téléphone pour quitter.'; }, 1100);
-    };
   }
+  /* Le logiciel passe derrière pendant la question (on vient de quitter, ou un appel arrive) : elle est retirée, pour ne pas la retrouver en revenant.
+     Le pas du bas se prépare de nouveau au premier geste (quitArm). */
+  document.addEventListener('visibilitychange', function () { if (document.hidden) quitHide(); });
   function quitArm(e) {
     if (!quitOn || !ovPhone() || (e && e.target && e.target.closest && e.target.closest('#suQuit'))) return;
     var nv = window.navigation, ua = navigator.userActivation;

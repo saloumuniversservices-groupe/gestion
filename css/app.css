@@ -2566,6 +2566,10 @@ main:has(.o-tw,.tw,.db-scroll,.at-scroll){max-width:none}
 .su-quit-b>b{display:block;font-size:17px;margin-bottom:6px}
 .su-quit-b .row{gap:8px;margin-top:14px}
 .su-quit-b .btn{flex:1 1 0;justify-content:center}
+/* v829 : plus de touche « Quitter » (une page ne peut pas fermer l'application sur Android) : un encadré dit que la touche Retour du téléphone quitte, et une seule touche, « Rester dans le logiciel ». */
+.su-quit-k{display:flex;align-items:center;gap:10px;text-align:left;background:var(--vert-clair);border:1px solid var(--badge);border-radius:12px;padding:10px 12px;margin:10px 0 14px;font-size:14.5px;line-height:1.35}
+.su-quit-k svg{flex:0 0 auto;color:var(--vert)}
+.su-quit-b>.btn{width:100%;box-sizing:border-box}
 /* ---------- Téléphone : le logo de la barre du haut tient à sa place (demande du propriétaire, 15/12/2026, v812) ----------
    Entre les trois traits et la recherche : largeur fixe, dans un petit cadre blanc ; avant, il passait sous la case de recherche.
    Le nom de la société (déjà illisible faute de place) n'est plus écrit ici. Petit écran avec la flèche « Retour » : pas la place, le logo laisse la flèche et la recherche. */
