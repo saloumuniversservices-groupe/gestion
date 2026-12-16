@@ -1093,13 +1093,37 @@
           '<div class="card list">' + (V.length ? V.map(function (x) {
             return '<div class="item exp-row"><div class="grow"><div class="exp-top"><b>' + esc(EXP[x.cat] || x.cat) + '</b><b class="exp-amt">' + a.fmt(x.amount) + ' F</b></div>' +
               (x.note ? '<div class="exp-note">' + esc(x.note) + '</div>' : '') + recuHTML(x) +
-              '<div class="small muted">' + esc(dFr(x.date)) + (x.time ? ' à ' + esc(x.time) : '') + ' · ' + esc(SU_ACTS[x.act || 'commun'] || '') + ' · ' + esc(PAY[x.mode] || x.mode || '') + ' · ' + esc(x.byName || x.by || '') + '</div>' + a.filesHTML(x.files) + '</div></div>';
+              '<div class="small muted">' + esc(dFr(x.date)) + (x.time ? ' à ' + esc(x.time) : '') + ' · ' + esc(SU_ACTS[x.act || 'commun'] || '') + ' · ' + esc(PAY[x.mode] || x.mode || '') + ' · ' + esc(x.byName || x.by || '') + '</div>' + a.filesHTML(x.files) + (expCanX(x) ? '<div class="exp-act"><button type="button" class="btn sm danger" data-xd="' + esc(x.id) + '">Annuler</button></div>' : '') + '</div></div>';
           }).join('') : '<div class="empty">Aucune dépense.</div>') + '</div>';
         el.querySelectorAll('#xdB [data-c]').forEach(function (c) { c.onclick = function () { cat = c.dataset.c; draw(); }; });
+        el.querySelectorAll('#xdB [data-xd]').forEach(function (b) { b.onclick = function () { var x = L.filter(function (y) { return y.id === b.dataset.xd; })[0]; expCancel(x); }; });
       };
       draw();
     });
   }
+  /* Annuler une dépense, motif obligatoire (demande du propriétaire, 16/12/2026 : « il faut lui permettre d'annuler ses dépenses enregistrées, motif obligatoire », pour Elhadji, v835).
+     Qui : le patron (propriétaires, chef d'entreprise « patron », comme la règle isBoss()) pour toutes ; l'équipe agro (Elhadji, Cheikh) pour les dépenses qu'elle a notée elle-même (by = son compte).
+     Rien n'est effacé : la dépense garde tout et reçoit status 'annulee', cancelReason, cancelBy, cancelByName, cancelAt ; elle ne compte plus nulle part (Dépenses, Comptes de caisse,
+     tableau de bord, comptabilité, rapports) et l'argent revient dans le compte d'où elle sortait. Règle Firestore (match /expenses/{id}, publiée le 16/12/2026) : même chose, motif d'au moins 3 lettres. */
+  function expBoss() { var a = A(), d = a.S.staff || {}; return !!(a.S.manager || (d.role === 'direction' && (d.perms || []).indexOf('patron') >= 0)); }
+  function expAgro() { var a = A(), d = a.S.staff || {}; return !!(a.S.agroRw || d.role === 'agro'); }
+  function expCanX(x) { var a = A(); return !!x && x.status !== 'annulee' && !x.legacy && (expBoss() || (expAgro() && String(x.by || '').toLowerCase() === a.S.email)); }
+  function expCancel(x, done) {
+    var a = A(), esc = a.esc; if (!expCanX(x)) return a.toast('Vous ne pouvez annuler que les dépenses que vous avez notées vous-même.');
+    a.sheet('<h2>Annuler la dépense</h2><div class="card list"><div class="item"><div class="grow"><b>' + esc(EXP[x.cat] || x.cat || 'Dépense') + '</b>' + (x.note ? '<div class="small">' + esc(x.note) + '</div>' : '') + '<div class="small muted">' + esc(dFr(x.date)) + ' · ' + esc(SU_ACTS[x.act || 'commun'] || '') + ' · ' + esc(PAY[x.mode] || x.mode || '') + ' · ' + esc(x.byName || x.by || '') + '</div></div><b>' + a.fmt(x.amount) + ' F</b></div></div>' +
+      '<label class="field"><span>Motif (obligatoire)</span><textarea class="input" id="zW" rows="2" maxlength="160" placeholder="ex. notée deux fois, mauvais montant…"></textarea></label>' +
+      '<div class="small muted">La dépense reste visible, marquée « annulée » avec le motif ; elle ne compte plus et l\'argent revient dans le compte d\'où elle sortait.</div>' +
+      '<button class="btn danger full" id="zGo">Annuler la dépense</button>', function (el, close) {
+      el.querySelector('#zGo').onclick = function () {
+        var why = el.querySelector('#zW').value.replace(/\s+/g, ' ').trim(); if (why.length < 3) { el.querySelector('#zW').focus(); return a.toast('Écrivez le motif de l\'annulation'); }
+        var b = this; b.disabled = true;
+        a.db.collection('expenses').doc(x.id).update({ status: 'annulee', cancelReason: why, cancelBy: a.S.email, cancelByName: a.myName(), cancelAt: Date.now() })
+          .then(function () { a.log('annulation', a.myName() + ' a annulé une dépense de ' + a.fmt(x.amount) + ' F (' + (EXP[x.cat] || x.cat || '') + (x.note ? ' · ' + x.note : '') + ') · motif : ' + why); close(); a.toast('Dépense annulée'); if (done) done(); })
+          .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+      };
+    });
+  }
+  window.SU_PURCH.expCancel = expCancel; window.SU_PURCH.expCanX = expCanX;
   window.SU_VIEWS.depenses = function () {
     var a = A(), esc = a.esc, month = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()).slice(0, 7);
     /* Responsable agro (demande du propriétaire, 12/12/2026 : « la même page que nous, seulement ce qui le concerne ») : même page, avec Saloum Agro et
@@ -1137,17 +1161,13 @@
           (x.note ? '<div class="exp-note">' + esc(x.note) + '</div>' : '') + recuHTML(x) +
           '<div class="small muted">' + esc(dFr(x.date)) + ' · ' + esc(SU_ACTS[x.act || 'commun']) + ' · ' + esc(PAY[x.mode] || x.mode) + ' · ' + esc(x.byName || x.by) + (off ? ' · annulée : ' + esc(x.cancelReason || '') : '') + '</div>' + a.filesHTML(x.files) +
           (!off && !x.lines && (x.files || []).length && (a.S.owner || x.by === a.S.email) ? '<div class="exp-act"><button class="btn sm ghost" data-rl="' + esc(x.id) + '">Ranger les lignes du reçu</button></div>' : '') +
-          (a.S.owner && !off ? '<div class="exp-act"><button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button></div>' : '') + '</div></div>';
+          (expCanX(x) ? '<div class="exp-act"><button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button></div>' : '') + '</div></div>';
       }).join('') : '<div class="empty">Aucune dépense ce mois-ci.</div>';
       /* Relire un reçu déjà joint et ranger ses lignes exactes (le montant ne change pas). */
       document.querySelectorAll('#eL [data-rl]').forEach(function (b) { b.onclick = function () { b.disabled = true; b.textContent = 'Lecture du reçu…';
         window.SU_CLIENTS.waCall('/wa/recu', { exp: b.dataset.rl }).then(function (j) { a.toast(j && j.ok ? 'Lignes du reçu rangées' + (j.d && j.d.gap ? ' (écart de ' + a.fmt(j.d.gap) + ' F avec le montant noté)' : '') : 'Lecture impossible'); })
           .catch(function (e) { b.disabled = false; b.textContent = 'Ranger les lignes du reçu'; a.toast('Lecture impossible (' + ((e && (e.error || e.status)) || 'réseau') + ')'); }); }; });
-      document.querySelectorAll('#eL [data-x]').forEach(function (b) { b.onclick = function () {
-        a.sheet('<h2>Annuler la dépense</h2><label class="field"><span>Motif</span><input class="input" id="zW" maxlength="120"></label><button class="btn danger full" id="zGo">Annuler la dépense</button>', function (el, close) {
-          el.querySelector('#zGo').onclick = function () { var why = el.querySelector('#zW').value.trim(); if (why.length < 3) return a.toast('Écrivez le motif');
-            a.db.collection('expenses').doc(b.dataset.x).update({ status: 'annulee', cancelReason: why, cancelBy: a.S.email }).then(function () { a.log('annulation', a.myName() + ' a annulé une dépense (' + why + ')'); close(); }); };
-        }); }; });
+      document.querySelectorAll('#eL [data-x]').forEach(function (b) { b.onclick = function () { expCancel(all.filter(function (x) { return x.id === b.dataset.x; })[0]); }; });
     };
     document.getElementById('eM').onchange = draw;
     document.getElementById('eA').onclick = function (e) { var b = e.target.closest('[data-a]'); if (!b) return; expAct = b.dataset.a; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
