@@ -315,8 +315,15 @@
 
     /* ---------- Comptabilité (écran) : les cartes de l'application + ventes du logiciel et commissions ---------- */
     /* Le compte connecté s'affiche par son prénom, jamais par son adresse (demande du propriétaire, 16/12/2026). */
-    var meName = function () { var n = String(a.myName ? a.myName() || '' : '').trim().split(/\s+/)[0] || ''; return !n || /@/.test(n) ? 'Moi' : n.charAt(0).toUpperCase() + n.slice(1).toLowerCase(); };
-    var nameOf = function (e) { if ((I.names || {})[e]) return I.names[e]; var x = (I.ventes || []).filter(function (v) { return v.by === e && v.byName; })[0]; return x ? x.byName : e && e === I.me ? meName() : e; };
+    var meName = function () { var n = String(a.myName ? a.myName() || '' : '').trim().split(/\s+/)[0] || ''; return !/[A-Za-zÀ-ÿ]/.test(n) || /@/.test(n) ? 'Moi' : n.charAt(0).toUpperCase() + n.slice(1).toLowerCase(); };
+    /* « Mon nom doit s'afficher » (le propriétaire, 16/12/2026, v822 : son adresse restait écrite, car la vente gardait l'adresse comme nom) : un nom gardé qui est une adresse
+       ou le compte lui-même ne compte pas ; le compte connecté se reconnaît par ce que rend le relais ou par l'adresse de la connexion, sans regarder majuscules et minuscules. */
+    var isMe = function (e) { var k = String(e || '').toLowerCase(); return !!k && (k === String(I.me || '').toLowerCase() || k === String((a.S || {}).email || '').toLowerCase()); };
+    var nameOf = function (e) {
+      if ((I.names || {})[e]) return I.names[e];
+      var x = (I.ventes || []).filter(function (v) { return v.by === e && v.byName && v.byName !== e && !/@/.test(v.byName); })[0];
+      return x ? x.byName : isMe(e) ? meName() : e;
+    };
     var rate = function (e) { return +((I.rates || {})[e]) || 0; };
     var sumV = function (L) { return L.reduce(function (t, x) { return t + (+x.price || 0); }, 0); };
     var byWho = function (L) { var o = {}; L.forEach(function (x) { (o[x.by] = o[x.by] || []).push(x); }); return o; };
