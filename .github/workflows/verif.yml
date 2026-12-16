@@ -14,3 +14,5 @@ jobs:
         run: for f in js/*.js sw.js; do node --check "$f" || exit 1; done
       - name: L'écran reste là où on l'a laissé (toutes les pages)
         run: node outils/verif-ecran.js
+      - name: La console Wi-Fi garde la connexion et prévient le logiciel (routeur imité, rien n'est envoyé)
+        run: node outils/essai-console.js outils/saloum-envoi.js

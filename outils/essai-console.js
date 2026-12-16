@@ -27,6 +27,13 @@ function vu(nom, cond, detail) { if (cond) ok++; else ko++; console.log((cond ? 
   /* Le script glissé est du JavaScript correct. */
   var js = R.CS_PAGE.replace(/^<script>/, '').replace(/<\/script>$/, ''); var synt = true; try { new Function(js); } catch (e) { synt = e.message; }
   vu('script de la fenêtre sans faute', synt === true, synt === true ? '' : synt);
+  /* Dans le cadre du logiciel (Tickets Wi-Fi), la console dit « je suis affichée » ; ouverte seule, elle ne dit rien (v825). */
+  var recu = [], fw = { fetch: function () {} }; fw.parent = { postMessage: function (m) { recu.push(m); } };
+  try { new Function('window', 'document', 'location', js)(fw, {}, { href: H + '/natif.html', origin: H }); } catch (e) { recu.push('erreur ' + e.message); }
+  vu('dans le cadre du logiciel : signal « console affichée »', recu.length === 1 && recu[0] && recu[0].su === 'console-ok', recu.length === 1 ? '' : JSON.stringify(recu));
+  var seul = [], sw = { fetch: function () {} }; sw.parent = sw; sw.postMessage = function (m) { seul.push(m); };
+  try { new Function('window', 'document', 'location', js)(sw, {}, { href: H + '/natif.html', origin: H }); } catch (e) { seul.push('erreur ' + e.message); }
+  vu('ouverte seule : aucun signal', seul.length === 0, seul.length ? JSON.stringify(seul) : '');
   /* 2. Sans connexion gardée, appel de la console : 401 sans la petite fenêtre du navigateur. */
   var r = await R.tunnelPass(rq('/rest/system/resource', { h: { Referer: H + '/natif.html', 'Sec-Fetch-Site': 'same-origin' } }), env);
   vu('console sans connexion : 401, pas de fenêtre du navigateur', r.status === 401 && !r.headers.get('WWW-Authenticate'));

@@ -6061,7 +6061,9 @@ function consoleForget(req) {
   return new Response(page('<form method="post"><p>Retirer de cet appareil le mot de passe du routeur gardé pour la console ?</p><p><button style="font-size:16px;padding:12px 18px;border:0;border-radius:10px;background:#c0392b;color:#fff">Oui, retirer</button> &nbsp; <a href="/">Non, revenir à la console</a></p></form>'), { headers: H });
 }
 /* La fenêtre de connexion de la console. Les appels /rest/… refusés (401) attendent derrière elle ; connexion réussie = la page se recharge. */
-const CS_PAGE = '<script>(function(){if(window.__suLogin)return;window.__suLogin=1;var F=window.fetch.bind(window),wait=null;'
+/* Ouverte dans la page Tickets Wi-Fi du logiciel (dans un cadre), la console dit seulement « je suis affichée » au logiciel (rien de secret dans ce signal) :
+   le logiciel sait alors qu'il n'a pas à montrer l'aide « la console reste grise » (v825). */
+const CS_PAGE = '<script>(function(){if(window.__suLogin)return;window.__suLogin=1;try{if(window.parent!==window)window.parent.postMessage({su:"console-ok"},"*")}catch(e){}var F=window.fetch.bind(window),wait=null;'
   + 'function rest(u){try{var x=new URL(u,location.href);return x.origin===location.origin&&x.pathname.indexOf("/rest/")===0}catch(e){return false}}'
   + 'function el(t,css,txt){var e=document.createElement(t);if(css)e.style.cssText=css;if(txt)e.textContent=txt;return e}'
   + 'function ask(){if(wait)return wait;wait=new Promise(function(){function build(){'

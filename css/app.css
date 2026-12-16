@@ -2602,3 +2602,22 @@ main:has(.o-tw,.tw,.db-scroll,.at-scroll){max-width:none}
 .wfn-who{display:flex;flex-direction:column;gap:3px;margin-top:10px;padding:12px 14px;border-radius:16px;background:rgba(6,35,26,.78)}
 .wfn-who b{font-size:18px;color:#fff}.wfn-who span{color:var(--ws);font-size:13.5px}.wfn-who em{font-style:normal;font-weight:700;font-size:13.5px;color:var(--wo)}
 .wfn-pback{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;line-height:42px;padding:0 16px;border-radius:99px;border:1px solid rgba(255,255,255,.4);font-weight:700;font-size:14px;color:#fff}
+
+/* Tickets Wi-Fi : la console complète prend toute la page du logiciel (demande du propriétaire, 16/12/2026 : « il faut qu'il prenne bien la page du logiciel », v825) :
+   plus de marge ni de cadre arrondi autour ; une seule petite barre en haut (« Console grise ? », « Vue simple ») ; plus de 2e titre ni de 2e barre du bas (la console a les siens) ;
+   l'aide ne s'ouvre que si on la demande ou si la console ne s'affiche pas. La hauteur suit l'écran (conFit() de js/wifi.js). */
+.wfn-ct{display:none}
+.wfn-tb{display:flex;align-items:center;gap:6px}
+main:has(.wfn.wfn-con){max-width:none;padding:0}
+main:has(.wfn.wfn-con)>.page-crumb{display:none}
+.wfn.wfn-con{border-radius:0;min-height:0;padding-bottom:0}
+.wfn.wfn-con .wfn-top{height:42px;justify-content:flex-start;padding:0 12px}
+.wfn.wfn-con .wfn-brand,.wfn.wfn-con .wfn-tl,.wfn.wfn-con .wfn-nav{display:none}
+.wfn.wfn-con .wfn-ct{display:block;font-weight:800;font-size:14.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 232px)}
+.wfn.wfn-con .wfn-tb{right:8px}
+.wfn.wfn-con .wfn-body{max-width:none;padding:0}
+.wfn.wfn-con .wfn-fr{border-radius:0;min-height:0}
+.wfn-aide{display:none;margin:0;padding:8px 10px;gap:8px;align-items:center;flex-wrap:wrap}
+.wfn-aide.on{display:flex}
+.wfn-aide .wfn-btn{padding:8px 10px;font-size:13px}
+main:has(.wfn.wfn-con)::after{display:none}

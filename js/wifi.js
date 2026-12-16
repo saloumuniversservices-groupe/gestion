@@ -154,7 +154,7 @@
   window.SU_VIEWS.wifi = function (arg) {
     var a = A(), esc = a.esc, scr = /^(sale|tickets|clients|account|console)$/.test(arg || '') ? arg : 'home';
     var lastSig = '', conDone = 0, I = { st: null, q: [], ventes: [] }, d = compute(null, null), timer = null, clk = null, q = '', who = 'tous';
-    a.shell('wifi', '<div class="wfn"><div class="wfn-top"><div class="wfn-tl" id="wnTl"></div><div class="wfn-brand">Gestion <span>Wi-Fi</span><small>Ngayen Daour ❧</small></div><div class="wfn-tb" id="wnTb"></div></div>' +
+    a.shell('wifi', '<div class="wfn"><div class="wfn-top"><div class="wfn-tl" id="wnTl"></div><div class="wfn-brand">Gestion <span>Wi-Fi</span><small>Ngayen Daour ❧</small></div><div class="wfn-ct">Console</div><div class="wfn-tb" id="wnTb"></div></div>' +
       '<div class="wfn-body" id="wnB"><div class="wfn-panel"><div class="wfn-sub">Chargement…</div></div></div>' +
       '<nav class="wfn-nav">' + NAV.map(function (n) { return '<button type="button" data-go="' + n[0] + '" class="' + (n[0] === scr ? 'on' : '') + '">' + ICO[n[0]] + '<span>' + n[1] + '</span></button>'; }).join('') + '</nav></div>');
     var root = document.querySelector('.wfn');
@@ -165,6 +165,30 @@
     [].forEach.call(root.querySelectorAll('[data-go]'), function (b) { b.onclick = function () { go(b.dataset.go); }; });
     var go = function (s) { scr = s; q = ''; lastSig = ''; if ($('wnB')) $('wnB').innerHTML = ''; [].forEach.call(root.querySelectorAll('.wfn-nav [data-go]'), function (b) { b.classList.toggle('on', b.dataset.go === s); }); try { history.replaceState(null, '', '#/wifi' + (s === 'home' ? '' : '/' + s)); } catch (e) {} render(); window.scrollTo(0, 0); };
     var $ = function (id) { return document.getElementById(id); };
+    /* La console complète prend toute la page du logiciel, jusqu'en bas de l'écran (demande du propriétaire, 16/12/2026 :
+       « il faut qu'il prenne bien la page du logiciel », v825) : sa hauteur suit l'écran, aussi quand il tourne. */
+    var conFit = function () {
+      var f = $('wnFr'); if (!f) return;
+      var m = document.querySelector('main'), pb = m ? parseFloat(getComputedStyle(m).paddingBottom) || 0 : 0;
+      var top = f.getBoundingClientRect().top + (window.pageYOffset || document.documentElement.scrollTop || 0);
+      f.style.height = Math.max(420, Math.round(window.innerHeight - top - pb - 2)) + 'px';
+    };
+    window.SU_WF_FIT = conFit;
+    if (!window.SU_WF_RZ) {
+      window.SU_WF_RZ = 1;
+      window.addEventListener('resize', function () { if (document.getElementById('wnFr') && window.SU_WF_FIT) window.SU_WF_FIT(); });
+      /* La console dit « je suis affichée » (petit signal du relais, rien de secret dedans) : l'aide ouverte toute seule se referme. */
+      window.addEventListener('message', function (e) {
+        if (!e.data || e.data.su !== 'console-ok' || !/^https:\/\/[a-z0-9-]+\.saloumuniversservices-groupe\.com$/.test(String(e.origin || ''))) return;
+        window.SU_WF_OK = Date.now();
+        var x = document.getElementById('wnAide'); if (x && x.getAttribute('data-auto')) { x.classList.remove('on'); x.removeAttribute('data-auto'); if (window.SU_WF_FIT) window.SU_WF_FIT(); }
+      });
+    }
+    /* Pas de signal de la console après 9 secondes (page grise, session Cloudflare finie) : l'aide s'ouvre toute seule. */
+    var conWatch = function () {
+      var t0 = Date.now(); window.SU_WF_OK = 0;
+      setTimeout(function () { var x = $('wnAide'); if (x && $('wnFr') && !(window.SU_WF_OK >= t0) && !x.classList.contains('on')) { x.classList.add('on'); x.setAttribute('data-auto', '1'); conFit(); } }, 9000);
+    };
     var card = function (title, right, rc, l2, l3, attr) { return '<button type="button" class="wfn-card"' + (attr || '') + '><div class="grow"><div class="wfn-ct"><b>' + esc(title) + '</b>' + (right ? '<em style="color:' + (rc || 'var(--wo)') + '">' + esc(right) + '</em>' : '') + '</div>' + (l2 ? '<div class="wfn-cl">' + esc(l2) + '</div>' : '') + (l3 ? '<div class="wfn-cl">' + esc(l3) + '</div>' : '') + '</div><i>›</i></button>'; };
     var dlg = function (title, lines, btns, ready) { a.sheet('<div class="wfn-dlg"><h2>' + esc(title) + '</h2><div class="wfn-dl">' + lines + '</div><div class="wfn-db">' + (btns || '') + '</div></div>', ready); };
     var noData = function () { return !d.D.at ? '<div class="wfn-note">Les détails du routeur (tickets, historique, comptabilité) arrivent dès que le routeur envoie ses données (toutes les 10 minutes).</div>' : ''; };
@@ -515,10 +539,19 @@
       if (!$('wnB')) { clearInterval(timer); return; }
       var due = (d.unpaid || []).filter(function (c) { return String(c.dueDate || '').slice(0, 10) && String(c.dueDate).slice(0, 10) <= dk(); }).length;
       var tl = $('wnTl'); if (tl) { tl.innerHTML = '<button type="button" class="wfn-ib" id="wnRf" aria-label="Actualiser">' + SV('M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7') + '</button><button type="button" class="wfn-ib" id="wnBl" aria-label="Créances à payer">' + SV('M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0') + (due ? '<em>' + due + '</em>' : '') + '</button>'; $('wnRf').onclick = function () { a.toast('Actualisation…'); load(); }; $('wnBl').onclick = function () { if (due) finance('debt'); else a.toast('Aucun crédit à payer aujourd\'hui'); }; }
-      var tb = $('wnTb'); if (tb) { tb.innerHTML = I.boss ? '<button type="button" class="wfn-chip2' + (scr === 'console' ? ' on' : '') + '" id="wnCon">' + (scr === 'console' ? 'Vue simple' : 'Console complète') + '</button>' : (I.me ? '<small>Vendeur</small>' : ''); var cb = $('wnCon'); if (cb) cb.onclick = function () { var c = scr !== 'console'; try { localStorage.setItem('su_wf_vue2', c ? 'console' : 'simple'); } catch (e) {} go(c ? 'console' : 'home'); }; }
+      var tb = $('wnTb'); if (tb) { tb.innerHTML = I.boss ? (scr === 'console' ? '<button type="button" class="wfn-chip2" id="wnAid">Console grise ?</button>' : '') + '<button type="button" class="wfn-chip2' + (scr === 'console' ? ' on' : '') + '" id="wnCon">' + (scr === 'console' ? 'Vue simple' : 'Console complète') + '</button>' : (I.me ? '<small>Vendeur</small>' : ''); var cb = $('wnCon'); if (cb) cb.onclick = function () { var c = scr !== 'console'; try { localStorage.setItem('su_wf_vue2', c ? 'console' : 'simple'); } catch (e) {} go(c ? 'console' : 'home'); };
+        /* L'aide « la console reste grise » ne prend plus le haut de l'écran : elle s'ouvre en touchant « Console grise ? ». */
+        var ab = $('wnAid'); if (ab) ab.onclick = function () { var x = $('wnAide'); if (x) { x.classList.toggle('on'); conFit(); } }; }
       [].forEach.call(root.querySelectorAll('.wfn-nav [data-go]'), function (b) { b.onclick = function () { if (scr === 'console' && I.boss) { try { localStorage.setItem('su_wf_vue2', 'simple'); } catch (e) {} } go(b.dataset.go); }; });
       root.classList.toggle('wfn-con', scr === 'console');
-      if (scr === 'console') { if (!$('wnFr')) $('wnB').innerHTML = '<div class="wfn-note" style="margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px">La console reste grise avec un petit dessin triste ? Il faut d\'abord vous connecter une fois (votre e-mail, puis le code reçu).</span><a class="wfn-btn or" href="' + CONSOLE + '" target="_blank" rel="noopener">Se connecter à la console</a><button type="button" class="wfn-btn" id="wnFrR">Recharger la console</button></div><iframe id="wnFr" class="wfn-fr" src="' + CONSOLE + '" title="Console Gestion Wi-Fi" allow="clipboard-write"></iframe>'; var fr = $('wnFrR'); if (fr) fr.onclick = function () { $('wnFr').src = CONSOLE + '?t=' + Date.now(); }; return; }
+      if (scr === 'console') {
+        if (!$('wnFr')) {
+          $('wnB').innerHTML = '<div class="wfn-note wfn-aide" id="wnAide"><span style="flex:1;min-width:200px">La console reste grise avec un petit dessin triste ? Il faut d\'abord vous connecter une fois (votre e-mail, puis le code reçu).</span><a class="wfn-btn or" href="' + CONSOLE + '" target="_blank" rel="noopener">Se connecter à la console</a><button type="button" class="wfn-btn" id="wnFrR">Recharger la console</button></div><iframe id="wnFr" class="wfn-fr" src="' + CONSOLE + '" title="Console Gestion Wi-Fi" allow="clipboard-write"></iframe>';
+          var fr = $('wnFrR'); if (fr) fr.onclick = function () { $('wnFr').src = CONSOLE + '?t=' + Date.now(); conWatch(); };
+          conFit(); setTimeout(conFit, 350); conWatch();
+        }
+        return;
+      }
       if (scr === 'sale') { if (!$('wnC')) sale(); } else if (scr === 'tickets') { if (!$('wnQ')) tickets(); } else if (scr === 'clients') { if (!$('wnQ')) clients(); } else if (scr === 'account') account(); else home();
     };
     var load = function () { return call('/wf/info').then(function (j) {
