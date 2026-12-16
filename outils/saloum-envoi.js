@@ -6004,18 +6004,104 @@ async function consoleSite(req, env, url) {
   const o = await env.MEDIA.get('console/' + n); if (!o) return fetch(req);
   const T = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', webp: 'image/webp' };
   /* Le QR des tickets ouvre la page de connexion des clients (wifi.…), plus l'ancien nom login.ngayendaour. */
-  if (n.endsWith('.html')) return new Response((await o.text()).split('http://login.ngayendaour/').join('http://172.16.0.1/').split('http://wifi.saloumuniversservices-groupe.com/').join('http://172.16.0.1/') /* QR des tickets : l'adresse du routeur, jamais un nom en .com (Chrome forçait https et la page ne s'ouvrait pas, 12/12/2026) */, { headers: { 'Content-Type': T.html, 'Cache-Control': 'no-cache' } });
+  if (n.endsWith('.html')) {
+    let t = (await o.text()).split('http://login.ngayendaour/').join('http://172.16.0.1/').split('http://wifi.saloumuniversservices-groupe.com/').join('http://172.16.0.1/'); /* QR des tickets : l'adresse du routeur, jamais un nom en .com (Chrome forçait https et la page ne s'ouvrait pas, 12/12/2026) */
+    /* La fenêtre « Connexion au routeur » de la console (une seule fois par appareil) : glissée juste avant le premier script de la page. */
+    if (n === 'natif.html' && env.WF_KEY) t = t.replace('<script', () => CS_PAGE + '<script');
+    return new Response(t, { headers: { 'Content-Type': T.html, 'Cache-Control': 'no-cache' } });
+  }
   return new Response(o.body, { headers: { 'Content-Type': T[(n.split('.').pop() || '').toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' } });
 }
 /* Le reste de la console passe au routeur par le tunnel. Si le tunnel est arrêté, Cloudflare rend sa page d'erreur (1033) que la console affichait en code :
    on rend à la place un message clair en français (demande du propriétaire, 13/12/2026). */
 const TUNNEL_DOWN = 'Le routeur ne répond pas : le pont Cloudflare vers le routeur est arrêté (les tickets vendus dans le logiciel arrivent quand même au routeur). Pour le remettre en marche : WinBox (avec Back To Home) › Container › cloudflared › Start. Vérifiez aussi que la clé USB est branchée (System › Disks).';
-async function tunnelPass(req) {
-  let r; try { r = await fetch(req); } catch (e) { return new Response(TUNNEL_DOWN, { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } }); }
+/* Console Wi-Fi : la connexion au routeur reste gardée sur l'appareil (demande du propriétaire, 16/12/2026 : « la console me demande toujours le mot de passe ;
+   une fois connecté, elle doit le garder à jamais, sauf si c'est un nouvel appareil »). Avant, la console comptait sur la petite fenêtre du navigateur,
+   que Chrome oublie dès qu'on le ferme. Maintenant : la console montre sa propre fenêtre une seule fois (CS_PAGE, glissée dans natif.html par consoleSite()),
+   le relais vérifie l'identifiant et le mot de passe auprès du routeur (/su-login), puis les range, chiffrés avec une clé que seul le relais connaît, dans un cookie
+   de cet appareil (HttpOnly : la page ne peut pas le lire ; 400 jours, refait tous les 30 jours tant que l'appareil sert). À chaque appel /rest/… de la console,
+   le relais les remet pour le routeur. Un nouvel appareil n'a pas le cookie : il demande une fois. Le cookie n'est jamais effacé tout seul ; /su-oublier le retire
+   de l'appareil. Un appel qui apporte déjà son mot de passe (application Android) passe sans changement. */
+const CS_COOKIE = 'su_routeur', CS_AGE = 400 * 86400;
+const csCookie = (v, age) => CS_COOKIE + '=' + v + '; Path=/; Max-Age=' + age + '; HttpOnly; Secure; SameSite=Strict';
+const csB64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const csBin = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function csKey(env) { return crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', new TextEncoder().encode('su-console-routeur|' + env.WF_KEY)), 'AES-GCM', false, ['encrypt', 'decrypt']); }
+async function csSeal(env, o) { const iv = crypto.getRandomValues(new Uint8Array(12)); return csB64(iv) + '.' + csB64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await csKey(env), new TextEncoder().encode(JSON.stringify(o)))); }
+async function csOpen(env, v) { try { const p = String(v || '').split('.'); if (p.length !== 2) return null; return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: csBin(p[0]) }, await csKey(env), csBin(p[1])))); } catch (e) { return null; } }
+/* Le cookie ne sert que pour les appels de la console elle-même (même adresse) : jamais pour un appel venu d'un autre site. */
+const csSame = req => { const s = req.headers.get('Sec-Fetch-Site'); return !s || s === 'same-origin'; };
+async function csJar(req, env) {
+  if (!env || !env.WF_KEY || !csSame(req)) return null;
+  const m = /(?:^|;\s*)su_routeur=([^;]+)/.exec(req.headers.get('Cookie') || ''); if (!m) return null;
+  const j = await csOpen(env, m[1]); return j && j.a ? j : null;
+}
+function csFromConsole(req, url) { try { const r = new URL(req.headers.get('Referer') || ''); return r.host === url.host && /^\/(natif\.html)?$/.test(r.pathname); } catch (e) { return false; } }
+const csJson = (o, status, more) => new Response(JSON.stringify(o), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, more || {}) });
+/* POST /su-login { u, p } : vérifie auprès du routeur, puis garde la connexion sur cet appareil. */
+async function consoleLogin(req, env, url) {
+  if (req.method !== 'POST') return csJson({ error: 'methode' }, 405);
+  if (!csSame(req)) return csJson({ error: 'origine' }, 403);
+  if (!env || !env.WF_KEY) return csJson({ error: 'cle' }, 503);
+  let b = {}; try { b = await req.json(); } catch (e) {}
+  const u = String(b.u || '').trim(), p = String(b.p || '');
+  if (!u || !p || u.length > 80 || p.length > 200 || u.includes(':')) return csJson({ error: 'vide' }, 400);
+  const a = btoa(String.fromCharCode(...new TextEncoder().encode(u + ':' + p)));
+  const h = new Headers(req.headers); h.set('Authorization', 'Basic ' + a); h.set('Accept', 'application/json'); h.delete('Content-Type'); h.delete('Content-Length');
+  let r; try { r = await fetch(new Request(new URL('/rest/system/identity', url).toString(), { method: 'GET', headers: h })); } catch (e) { return csJson({ error: 'routeur', msg: TUNNEL_DOWN }, 503); }
+  if (r.status === 401) return csJson({ error: 'refus' }, 401);
+  if (!r.ok) return csJson({ error: 'routeur', msg: r.status >= 500 ? TUNNEL_DOWN : '' }, 503);
+  return csJson({ ok: true }, 200, { 'Set-Cookie': csCookie(await csSeal(env, { a, t: Date.now() }), CS_AGE) });
+}
+/* /su-oublier : retirer de cet appareil la connexion gardée (appareil prêté, par exemple). */
+function consoleForget(req) {
+  const page = t => '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Console Wi-Fi</title><body style="font-family:system-ui,sans-serif;padding:26px;max-width:460px;margin:auto;color:#12332a;line-height:1.5">' + t + '</body></html>';
+  const H = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' };
+  if (req.method === 'POST' && csSame(req)) return new Response(page('<p><b>C’est fait.</b> Cet appareil ne garde plus le mot de passe du routeur.</p><p><a href="/">Revenir à la console</a></p>'), { headers: Object.assign({ 'Set-Cookie': csCookie('', 0) }, H) });
+  return new Response(page('<form method="post"><p>Retirer de cet appareil le mot de passe du routeur gardé pour la console ?</p><p><button style="font-size:16px;padding:12px 18px;border:0;border-radius:10px;background:#c0392b;color:#fff">Oui, retirer</button> &nbsp; <a href="/">Non, revenir à la console</a></p></form>'), { headers: H });
+}
+/* La fenêtre de connexion de la console. Les appels /rest/… refusés (401) attendent derrière elle ; connexion réussie = la page se recharge. */
+const CS_PAGE = '<script>(function(){if(window.__suLogin)return;window.__suLogin=1;var F=window.fetch.bind(window),wait=null;'
+  + 'function rest(u){try{var x=new URL(u,location.href);return x.origin===location.origin&&x.pathname.indexOf("/rest/")===0}catch(e){return false}}'
+  + 'function el(t,css,txt){var e=document.createElement(t);if(css)e.style.cssText=css;if(txt)e.textContent=txt;return e}'
+  + 'function ask(){if(wait)return wait;wait=new Promise(function(){function build(){'
+  + 'var bg=el("div","position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483000;background:rgba(4,30,22,.9);display:flex;align-items:center;justify-content:center;padding:18px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif");'
+  + 'var box=el("form","width:100%;max-width:380px;background:#fff;border-radius:18px;padding:22px 20px;box-shadow:0 18px 50px rgba(0,0,0,.45);color:#12332a");'
+  + 'box.appendChild(el("div","font-size:19px;font-weight:800;margin-bottom:6px","Connexion au routeur"));'
+  + 'box.appendChild(el("div","font-size:14px;line-height:1.45;color:#3d5a50;margin-bottom:14px","Écrivez une seule fois l’identifiant et le mot de passe du routeur. Ils restent gardés sur cet appareil : la console ne les redemandera plus."));'
+  + 'var ic="display:block;width:100%;box-sizing:border-box;font-size:16px;padding:12px 13px;margin-bottom:10px;border:1.5px solid #b9cfc6;border-radius:11px;background:#f6faf8;color:#12332a;outline:none";'
+  + 'var u=el("input",ic);u.type="text";u.placeholder="Identifiant du routeur";u.setAttribute("autocomplete","username");u.setAttribute("autocapitalize","none");u.spellcheck=false;'
+  + 'var p=el("input",ic);p.type="password";p.placeholder="Mot de passe";p.setAttribute("autocomplete","current-password");'
+  + 'var err=el("div","display:none;font-size:14px;color:#c0392b;margin:2px 0 10px");'
+  + 'var b=el("button","display:block;width:100%;font-size:16px;font-weight:800;padding:13px;border:0;border-radius:12px;background:#f39c12;color:#fff;cursor:pointer","Se connecter");b.type="submit";'
+  + 'box.appendChild(u);box.appendChild(p);box.appendChild(err);box.appendChild(b);bg.appendChild(box);document.body.appendChild(bg);try{u.focus()}catch(e){}'
+  + 'function say(t){err.textContent=t;err.style.display="block";b.disabled=false;b.textContent="Se connecter"}'
+  + 'box.onsubmit=function(ev){ev.preventDefault();if(!u.value.trim()||!p.value){say("Écrivez l’identifiant et le mot de passe.");return}'
+  + 'b.disabled=true;b.textContent="Connexion…";err.style.display="none";'
+  + 'F("/su-login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({u:u.value.trim(),p:p.value})})'
+  + '.then(function(r){return r.json().catch(function(){return{}}).then(function(j){return{s:r.status,j:j}})})'
+  + '.then(function(x){if(x.j&&x.j.ok){p.value="";b.textContent="Connecté";location.reload();return}'
+  + 'say(x.s===401?"Le routeur a refusé l’identifiant ou le mot de passe. Réessayez.":(x.j&&x.j.msg)||"Le routeur ne répond pas. Réessayez dans un instant.")},'
+  + 'function(){say("Pas de connexion Internet. Réessayez.")})}}'
+  + 'if(document.body)build();else document.addEventListener("DOMContentLoaded",build)});return wait}'
+  + 'window.fetch=function(input,init){var url=typeof input==="string"?input:(input&&input.url)||"";if(!rest(url))return F(input,init);'
+  + 'return F(input,init).then(function(r){return r.status===401?ask():r})}})();</script>';
+async function tunnelPass(req, env) {
+  const url = new URL(req.url);
+  if (url.pathname === '/su-login') return consoleLogin(req, env, url);
+  if (url.pathname === '/su-oublier') return consoleForget(req);
+  /* La connexion gardée sur l'appareil est remise pour le routeur, sauf si l'appel apporte déjà la sienne. */
+  let out = req, jar = null;
+  if (!req.headers.get('Authorization')) { jar = await csJar(req, env); if (jar) { const h = new Headers(req.headers); h.set('Authorization', 'Basic ' + jar.a); out = new Request(req, { headers: h }); } }
+  let r; try { r = await fetch(out); } catch (e) { return new Response(TUNNEL_DOWN, { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } }); }
   if (r.status >= 500 && /text\/html/i.test(r.headers.get('Content-Type') || '')) {
     const t = await r.clone().text().catch(() => '');
     if (/Cloudflare Tunnel error|error code: 10(16|33)|Argo Tunnel/i.test(t)) return new Response(TUNNEL_DOWN, { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Su-Tunnel': 'arrete' } });
   }
+  /* Refusé par le routeur, appel venu de la console : jamais la petite fenêtre du navigateur, la console montre la sienne. */
+  if (r.status === 401 && csFromConsole(req, url)) { const o = new Response(r.body, r); o.headers.delete('WWW-Authenticate'); return o; }
+  /* Tant que l'appareil sert, sa connexion gardée est refaite tous les 30 jours : elle ne s'éteint jamais toute seule. */
+  if (jar && r.ok && Date.now() - (jar.t || 0) > 30 * 86400000) { const o = new Response(r.body, r); o.headers.append('Set-Cookie', csCookie(await csSeal(env, { a: jar.a, t: Date.now() }), CS_AGE)); return o; }
   return r;
 }
 /* tickets.saloumuniversservices-groupe.com : le logiciel lui-même, servi par Cloudflare, qui s'ouvre sur la page Tickets Wi-Fi. */
@@ -6040,7 +6126,7 @@ export default {
     const url = new URL(req.url);
     if ((url.hostname.startsWith('console.') || url.hostname.startsWith('ngayen.') || url.hostname.startsWith('vente.')) && (url.pathname === '/' || /^\/(natif\.html|qrcode\.min\.js|clementinier\.webp)$/.test(url.pathname))) return consoleSite(req, env, url);
     /* Le reste de la console (/rest/…, /um/…) va droit au routeur par le tunnel. */
-    if (/^(console|ngayen|vente)\./.test(url.hostname)) return tunnelPass(req);
+    if (/^(console|ngayen|vente)\./.test(url.hostname)) return tunnelPass(req, env);
     if (url.hostname.startsWith('tickets.') && !url.pathname.startsWith('/wf/') && !url.pathname.startsWith('/wa/') && !url.pathname.startsWith('/o/')) return ticketsSite(req, url);
     if (url.pathname.startsWith('/wf/')) return wfRoutes(req, env, url, origin);
     if (url.pathname.startsWith('/pay/')) return payRoutes(req, env, url, origin);
