@@ -411,6 +411,95 @@
         total: s.total, paid: Math.min(paid, s.total), mode: s.split && s.split.length ? s.split.map(function (l) { return (l.d ? 'échange (' + l.d + ')' : (PAYL[l.m] || l.m)) + ' ' + a.fmt(l.a) + ' F'; }).join(' + ') : s.pay === 'credit' ? '' : PAYL[s.pay] || '', left: Math.max(0, s.total - paid), previous: previous });
     });
   }
+  /* Ticket de caisse (demande de Mandiaye, 17/12/2026 : « imprimer en facture POS », « ticket de caisse ») : la même facture sur papier de 80 mm
+     (page de 72 mm, la largeur que la tête de l'imprimante thermique imprime), noir et blanc, sans couleur, traits et chiffres en gras.
+     Mêmes articles, remise, TVA, total et paiement que la facture PDF ; la longueur suit le nombre d'articles. */
+  function grayLogo(im) {
+    if (!im || !im.d || window.SU_IMG) return Promise.resolve(im);
+    return new Promise(function (ok) {
+      var i = new Image(); i.onerror = function () { ok(im); };
+      i.onload = function () { try {
+        var k = Math.min(1, 500 / (i.naturalWidth || 1)), c = document.createElement('canvas'); c.width = Math.round(i.naturalWidth * k); c.height = Math.round(i.naturalHeight * k);
+        var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(i, 0, 0, c.width, c.height);
+        var D = x.getImageData(0, 0, c.width, c.height), p = D.data;
+        for (var n = 0; n < p.length; n += 4) { var g = 0.3 * p[n] + 0.59 * p[n + 1] + 0.11 * p[n + 2]; g = g > 230 ? 255 : Math.round(g * 0.75); p[n] = p[n + 1] = p[n + 2] = g; p[n + 3] = 255; }
+        x.putImageData(D, 0, 0); ok({ d: c.toDataURL('image/png'), w: c.width, h: c.height });
+      } catch (e) { ok(im); } };
+      i.src = im.d;
+    });
+  }
+  function saleTicket(s) {
+    var a = A(), COS = window.SU_COS ? window.SU_COS() : {}, CO = COS[s.company] || COS.SA || {}, C0 = window.SU_COMPANY || {};
+    if (s.act === 'agro') CO = agroCo(CO); /* Saloum Agro : numéros de Cheikh et d'Elhadji */
+    var Q = s.pay === 'credit' && s.id && a.db ? a.db.collection('payments').where('saleId', '==', s.id) : null;
+    if (Q && window.SU_FACTEDIT && window.SU_FACTEDIT.agroQ) Q = window.SU_FACTEDIT.agroQ(a, Q, s);
+    var paidP = Q ? Q.get().then(function (q) { var t = 0; q.forEach(function (d) { t += d.data().amount || 0; }); return t; }).catch(function () { return null; }) : Promise.resolve(null);
+    return Promise.all([loadPdf(), imgData(CO.logo || 'img/saloum-automobile.png').then(grayLogo), paidP]).then(function (r) {
+      var J = r[0], logo = r[1], paid = r[2], W = 72, X0 = 4, X1 = 68, CW = 64;
+      var T = function (v) { return String(v == null ? '' : v).replace(/[\u00a0\u202f]/g, ' ').replace(/[‘’]/g, "'").replace(/\u2212/g, '-').replace(/\s*\u21a9/g, ' (retour)'); };
+      var F = function (n) { return T(a.fmt(Math.round(n || 0))) + ' F'; };
+      var d = s.oldAt ? new Date(s.oldAt) : (a.toDate(s.at) || new Date()), cl = s.client || {}, V = s.vehicle || {}, sub = s.sub || {};
+      var items = s.items || [], art = items.reduce(function (t, i) { return t + Math.round((+i.qty || 0) * (+i.price || 0)); }, 0), disc = +s.discount || 0;
+      var spl = (s.split || []).reduce(function (t, l) { return t + (+l.a || 0); }, 0);
+      var mode = a.payTxt ? a.payTxt(s) : ''; if (!mode) mode = s.pay === 'credit' ? 'À crédit' : (PAYL[s.pay] || s.pay || ''); mode = mode.charAt(0).toUpperCase() + mode.slice(1);
+      var tel = (CO.contacts || []).map(function (c) { return /^(contact|tél\.?)$/i.test(c[0]) ? 'Tél. ' + c[1] : c[0] + ' : ' + c[1]; });
+      if (!tel.length && CO.phone) tel = ['Tél. ' + CO.phone];
+      var paint = function (doc, on) {
+        var y = 4;
+        var font = function (st, sz) { doc.setFont('helvetica', st); doc.setFontSize(sz); };
+        var cut = function (t, w) { return doc.splitTextToSize(T(t), w); };
+        var center = function (t, st, sz, lh) { if (!t) return; font(st, sz); cut(t, CW).forEach(function (l) { y += lh; if (on) doc.text(l, W / 2, y, { align: 'center' }); }); };
+        var dash = function (g) { y += g || 3; if (on) { doc.setLineWidth(0.4); for (var x = 3; x < 69; x += 2.6) doc.line(x, y, Math.min(69, x + 1.5), y); } y += 1; };
+        /* Un nom et son chiffre sur la même ligne ; s'ils ne tiennent pas ensemble, le chiffre passe à la ligne suivante, jamais coupé ni serré. */
+        var row = function (l, v, o) {
+          o = o || {}; var sl = o.sz || 9.5, sv = o.vz || sl, ls = o.lb ? 'bold' : 'normal'; if (v === '' || v == null) return;
+          font(ls, sl); var lw = doc.getTextWidth(T(l)); font('bold', sv); var vw = doc.getTextWidth(T(v)); y += o.lh || 4.9;
+          if (lw + vw + 3 <= CW) { if (on) { font(ls, sl); doc.text(T(l), X0, y); font('bold', sv); doc.text(T(v), X1, y, { align: 'right' }); } return; }
+          font(ls, sl); cut(l, CW).forEach(function (t, i) { if (i) y += 4.2; if (on) doc.text(t, X0, y); });
+          font('bold', sv); cut(v, CW).forEach(function (t) { y += 4.6; if (on) doc.text(t, X1, y, { align: 'right' }); });
+        };
+        if (on) { doc.setDrawColor(0); doc.setFillColor(0); doc.setTextColor(0); }
+        if (logo && logo.d && logo.w && logo.h) { var rt = logo.w / logo.h, lh = Math.min(16, 40 / rt), lw = lh * rt; if (on) doc.addImage(logo.d, 'PNG', (W - lw) / 2, y, lw, lh); y += lh; }
+        center(CO.name || C0.name, 'bold', 11, 5);
+        center(CO.address, 'normal', 8.5, 3.9);
+        tel.forEach(function (t) { center(t, 'normal', 8.5, 3.9); });
+        center([CO.ninea ? 'NINEA ' + CO.ninea : '', CO.rccm ? 'RCCM ' + CO.rccm : ''].filter(Boolean).join(' · '), 'normal', 7.5, 3.6);
+        y += 3; if (on) { doc.roundedRect(3, y, 66, 9, 1.6, 1.6, 'F'); doc.setTextColor(255); font('bold', 13); doc.text('TICKET DE CAISSE', W / 2, y + 6.3, { align: 'center' }); doc.setTextColor(0); } y += 9;
+        center('Facture ' + (s.no || ''), 'bold', 11.5, 6);
+        center(LONG(d) + (HASTIME(d) ? ' à ' + HOUR(d) : ''), 'normal', 9, 4.4);
+        dash(2.5);
+        row('Client', cl.name || 'Client au comptoir', { sz: 9 });
+        if (cl.phone) row('Tél.', cl.phone, { sz: 9 });
+        if (V.plate || V.brand || V.model) row('Véhicule', [V.plate, [V.brand, V.model].filter(Boolean).join(' ')].filter(Boolean).join(' · '), { sz: 9 });
+        if (s.driver) row('Chauffeur', s.driver, { sz: 9 });
+        if (s.byName) row('Vendeur', s.byName, { sz: 9 });
+        dash();
+        items.forEach(function (it, k) {
+          font('bold', 9.5); cut(it.name || 'Article', CW).forEach(function (t, i) { y += i ? 4.2 : (k ? 5.2 : 4.6); if (on) doc.text(t, X0, y); });
+          row(a.qty(it.qty) + ' x ' + F(it.price), F((+it.qty || 0) * (+it.price || 0)), { sz: 9, vz: 10.5, lh: 4.7 });
+          var sm = [it.ref ? 'Réf. ' + it.ref : '', it.serial ? 'N° de série ' + it.serial : '', it.warranty ? 'Garantie : ' + it.warranty : ''].filter(Boolean).join(' · ');
+          if (sm) { font('normal', 8); cut(sm, CW).forEach(function (t) { y += 3.7; if (on) doc.text(t, X0, y); }); }
+        });
+        dash();
+        if (disc || sub.tva) row('Sous-total (' + items.length + ' article' + (items.length > 1 ? 's' : '') + ')', F(art));
+        if (disc) row('Remise', '- ' + F(disc));
+        if (sub.tva) { row('Total HT', F(sub.ht)); row('TVA ' + (sub.rate || 18) + ' %', F(sub.tva)); }
+        y += 3; var top = y; if (on) { doc.setLineWidth(0.9); doc.roundedRect(2.5, top, 67, 11, 1.8, 1.8, 'S'); font('bold', 13); doc.text('TOTAL', X0 + 0.5, top + 7.6); font('bold', 14); doc.text(F(s.total), X1 - 0.5, top + 7.6, { align: 'right' }); } y = top + 11;
+        y += 1; row('Paiement', mode, { sz: 9.5 });
+        if (s.pay === 'especes' && +s.change > 0) row('Monnaie rendue', F(s.change));
+        if (s.pay === 'credit') { var pd = Math.min(s.total || 0, Math.max(paid == null ? 0 : paid, spl)), left = Math.max(0, (s.total || 0) - pd); row('Déjà payé', F(pd)); row('Reste à payer', F(left), { lb: true, sz: 10.5, vz: 12 }); }
+        dash();
+        center('Merci de votre confiance !', 'bold', 11, 5.5);
+        if (items.some(function (i) { return i.warranty; })) center('Gardez ce ticket : il sert de garantie.', 'normal', 8.5, 4);
+        center(C0.motto, 'italic', 9, 4.2);
+        center(SITE, 'normal', 8, 3.9);
+        return y + 6;
+      };
+      var H = Math.max(90, Math.ceil(paint(new J({ unit: 'mm', format: [W, 2000] }), false))), doc = new J({ unit: 'mm', format: [W, H] });
+      paint(doc, true);
+      return doc.output('blob');
+    });
+  }
   /* Facture d'une commande de la boutique en ligne. */
   function orderInvoice(o, co) {
     var a = A(), groups = {}, CO = window.SU_COS ? window.SU_COS()[co || o.company || ((window.SU_IS_AGRO && window.SU_IS_AGRO(o.cat)) ? 'SUNUS' : 'SA')] : null;
@@ -537,5 +626,5 @@
       return g.finish(o.no || 'Fiche');
     });
   }
-  window.SU_DOCS = { reception: reception, report: report, statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, proforma: function (d) { return quote(d, true); }, openFor: openFor, buildOpen: buildOpen, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
+  window.SU_DOCS = { reception: reception, report: report, statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, proforma: function (d) { return quote(d, true); }, openFor: openFor, buildOpen: buildOpen, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, saleTicket: saleTicket, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
 })();

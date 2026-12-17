@@ -243,11 +243,13 @@
     var pt = pairTo();
     var all = [['pdf', ' class="doc-see"', B.eye + 'Voir'], pt ? ['dl', ' class="doc-wa" data-pair="1"', B.wa + 'Envoyer à ' + pt.short] : ['dl', '', B.pdf + 'Télécharger'], ['print', '', B.print + 'Imprimer'], ['wa', ' class="doc-wa"', B.wa + (only && only.length < 3 ? 'Envoyer en PDF' : 'WhatsApp')], ['share', '', B.share + 'Partager']];
     /* x : true (ou { cancel: true }) ajoute « Annuler » ; { pay: true } ajoute « Payer » (6e touche des commandes aux fournisseurs : avance, 13/12/2026). */
-    var xc = x === true || !!(x && x.cancel), xp = !!(x && x.pay);
-    return '<div class="doc-bar' + (xp ? ' doc-6' : '') + '">' + all.filter(function (x) { return only ? only.indexOf(x[0]) >= 0 : x[0] !== 'dl'; }).map(function (x) { return '<button type="button"' + x[1] + ' data-doc="' + x[0] + '">' + x[2] + '</button>'; }).join('') +
+    /* { tk: true } ajoute « Ticket de caisse » juste après « Imprimer » (demande de Mandiaye, 17/12/2026 : la facture sur l'imprimante thermique de 80 mm). */
+    var xc = x === true || !!(x && x.cancel), xp = !!(x && x.pay), xt = !!(x && x.tk);
+    return '<div class="doc-bar' + (xp || xt ? ' doc-6' : '') + '">' + all.filter(function (x) { return only ? only.indexOf(x[0]) >= 0 : x[0] !== 'dl'; }).map(function (x) { return '<button type="button"' + x[1] + ' data-doc="' + x[0] + '">' + x[2] + '</button>' + (xt && x[0] === 'print' ? '<button type="button" class="doc-tk" data-doctk="1" title="Ticket de caisse (imprimante de 80 mm)">' + TKI + 'Ticket de caisse</button>' : ''); }).join('') +
       (xp ? '<button type="button" class="doc-p" data-docp="1">' + PI + 'Payer</button>' : '') +
       (xc ? '<button type="button" class="doc-x" data-docx="1">' + XI + 'Annuler</button>' : '') + '</div>';
   }
+  var TKI = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>';
   var PI = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>';
   function bindDocBar(el, mk, fname, msg, phone, onCancel, onPay) {
     var a = A(), D2 = window.SU_DOCS, blob = null;
@@ -332,6 +334,20 @@
     var f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; f.src = u; document.body.appendChild(f);
     f.onload = function () { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { window.open(u, '_blank'); } setTimeout(function () { f.remove(); URL.revokeObjectURL(u); }, 60e3); };
   }
+  /* Ticket de caisse (17/12/2026) : sur téléphone, il part par Partager vers l'application de l'imprimante thermique (RawBT, imprimante Bluetooth…)
+     ou Imprimer, comme les reçus d'eau ; si le téléphone refuse (attente trop longue), le ticket s'ouvre dans la visionneuse. Sur ordinateur, la fenêtre d'impression s'ouvre. */
+  function printTicket(blob, fname) {
+    var f = null; try { f = new File([blob], fname, { type: 'application/pdf' }); } catch (e) {}
+    if (/Android|iPhone|iPad/i.test(navigator.userAgent) && f && navigator.canShare && navigator.canShare({ files: [f] })) {
+      navigator.share({ files: [f], title: 'Imprimer le ticket' }).catch(function (e) { if (e && e.name === 'NotAllowedError') viewPdf(blob, fname); }); A().toast('Choisissez votre imprimante (ou Imprimer)'); return;
+    }
+    printPdf(blob, fname);
+  }
+  function ticketBtn(b, s) {
+    var a = A(); if (!window.SU_DOCS || !window.SU_DOCS.saleTicket) return a.toast('Mettez le logiciel à jour'); if (!b || b.disabled) return;
+    var lab = b.innerHTML, end = function () { b.disabled = false; b.classList.remove('wait'); b.innerHTML = lab; }; b.disabled = true; b.classList.add('wait');
+    window.SU_DOCS.saleTicket(s).then(function (bl) { end(); printTicket(bl, 'Ticket-' + String(s.no || 'vente').replace(/[^\w.-]+/g, '-') + '.pdf'); }, function () { end(); a.toast('Ticket impossible pour le moment, réessayez'); });
+  }
   /* PDF d'une facture de l'ancien logiciel (mêmes couleurs et même mise en page que les nouvelles). */
   function oldPdf(r) {
     var a = A(), L = r.L || [], m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?/.exec(String(r.date || '')), d = m ? (m[4] != null ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])) : new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12))) : null, num = function (v) { return +v || 0; };
@@ -349,7 +365,7 @@
     var canX = canCancel(s);
     var msg = 'Bonjour' + (cl.name ? ' ' + cl.name : '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe');
     a.sheet('<h2>Facture ' + esc(s.no || '') + '</h2><div class="small muted">' + esc([frDay(s.day), cl.name || 'Client au comptoir', cl.phone ? pretty(cl.phone) : '', s.byName ? 'vendu par ' + s.byName : ''].filter(Boolean).join(' · ')) + '</div>' +
-      (s.status === 'annulee' ? '<div class="note warn" style="margin-top:10px">Vente annulée' + (s.cancelReason ? ' : ' + esc(s.cancelReason) : '') + '</div>' : docBar(null, canX)) +
+      (s.status === 'annulee' ? '<div class="note warn" style="margin-top:10px">Vente annulée' + (s.cancelReason ? ' : ' + esc(s.cancelReason) : '') + '</div>' : docBar(null, { cancel: canX, tk: true })) +
       '<div class="card list" style="margin-top:6px">' + (s.items || []).map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name || '') + '<div class="small muted">' + esc([i.ref, a.qty(i.qty) + ' × ' + F(i.price)].filter(Boolean).join(' · ')) + '</div>' + (i.warranty ? '<div class="small" style="color:#24561c">🛡 Garantie : ' + esc(i.warranty) + '</div>' : '') + '</span><b>' + F(i.qty * i.price) + '</b></div>'; }).join('') +
       (+s.discount > 0 ? '<div class="item"><span class="grow muted">Remise</span><span>− ' + F(+s.discount) + '</span></div>' : '') + '<div class="item"><b class="grow">Total</b><b style="font-size:18px">' + F(s.total) + '</b></div><div class="item"><span class="grow">Paiement</span><span>' + esc(PAYL[s.pay] || s.pay || '') + '</span></div></div><div id="fsP"></div><div id="fsR"></div>' +
       (s.clientKey ? '<a class="btn ghost full" id="fsC" href="#/clients/' + encodeURIComponent(s.clientKey) + '">Voir la fiche du client</a>' : '') +
@@ -389,6 +405,7 @@
           }).catch(function () {});
         }
         bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', msg, cl.phone, canX ? function () { close(); cancelInv(s); } : null);
+        var tk = el.querySelector('[data-doctk]'); if (tk) tk.onclick = function () { ticketBtn(tk, s); };
       });
   }
 
@@ -599,5 +616,5 @@
     b._df = api; return api;
   }
 
-  window.SU_FIND = { canCancel: canCancel, cancelInv: cancelInv, printPdf: printPdf, pairTo: pairTo, pairInfo: pairInfo, pairSend: pairSend, viewPdf: viewPdf, html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter, dateFilter: dateFilter, dateOk: dateOk, qDate: qDate, inR: inR, dkey: dkey, toTop: toTop, oldPdf: oldPdf };
+  window.SU_FIND = { printTicket: printTicket, ticketBtn: ticketBtn, canCancel: canCancel, cancelInv: cancelInv, printPdf: printPdf, pairTo: pairTo, pairInfo: pairInfo, pairSend: pairSend, viewPdf: viewPdf, html: html, bind: bind, cats: cats, saleSheet: saleSheet, oldSheet: oldSheet, docBar: docBar, bindDocBar: bindDocBar, pageFilter: pageFilter, dateFilter: dateFilter, dateOk: dateOk, qDate: qDate, inR: inR, dkey: dkey, toTop: toTop, oldPdf: oldPdf };
 })();

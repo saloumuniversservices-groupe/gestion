@@ -2632,3 +2632,12 @@ main:has(.wfn.wfn-con)::after{display:none}
    (16/12/2026 : sur téléphone, « AB IMMOBILIER » passait sous « Compléter »). Mot sous les cases Prénom / Nom quand le logiciel les remet à leur place. */
 .pk .pk-sel>.grow{flex:1 1 170px;min-width:min(100%,170px);overflow-wrap:anywhere}
 .su-pnn{margin:-2px 0 8px;color:var(--vert);font-weight:600;line-height:1.35}
+/* Le stock au moment de commander (demande de Mandiaye, 17/12/2026 : « affiche la valeur du stock quand on commande ») :
+   sur chaque ligne de la commande, la quantité en stock et sa valeur au prix d'achat ; en haut, le total de ces produits. */
+.ach-stk{margin-top:4px;font-size:12.5px;font-weight:600;color:var(--vert);line-height:1.35}
+.ach-stk.out{color:var(--rouge)}
+.ach-stk:empty{display:none}
+.ach-stt{margin:10px 14px 2px;padding:9px 12px;border-radius:12px;background:#f0f8ec;border:1px solid #cfe3c7;color:var(--vert);font-size:13.5px;line-height:1.4}
+.ach-stt .small{color:#5d6b58;font-weight:500;margin-top:2px}
+/* Ticket de caisse (17/12/2026) : 6e touche des documents d'une facture. */
+.doc-bar button.doc-tk{background:#fff;border-color:#cfe3c7;color:var(--vert)}
