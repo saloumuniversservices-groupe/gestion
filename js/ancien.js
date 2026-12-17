@@ -347,15 +347,25 @@
     var a = A(), esc = a.esc, can = a.S.owner || a.can(['magasinier']);
     a.shell('ajustements', '<div class="stack"><div class="head"><div><h1>Ajustements de stock</h1><div class="muted">Les corrections de stock depuis avril 2024 : ce qui a été ajouté ou retiré à la main, et pourquoi.</div></div>' + (can ? '<button class="btn" id="ajNew">Nouvel ajustement</button>' : '') + '</div><div id="ajNow"></div><div id="oldH"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
     var nb = document.getElementById('ajNew'); if (nb) nb.onclick = function () { adjSheet(drawNow); };
-    /* Les ajustements faits ici, dans le logiciel (plusieurs produits d'un coup). */
+    /* Les ajustements faits ici, dans le logiciel (plusieurs produits d'un coup), rangés par ajustement.
+       Annulation (demande du propriétaire, 17/12/2026 : « Mandiaye doit pouvoir annuler les ajustements une fois faits ») : voir adjCancel(). */
     var drawNow = function () {
-      a.db.collection('stockMoves').where('doc', '>=', 'ajust:').where('doc', '<', 'ajust;').limit(300).get().then(function (q) {
-        var box = document.getElementById('ajNow'); if (!box) return; var l = []; q.forEach(function (d) { l.push(d.data()); });
+      a.db.collection('stockMoves').where('doc', '>=', 'ajust:').where('doc', '<', 'ajust;').orderBy('doc', 'desc').limit(500).get().then(function (q) {
+        var box = document.getElementById('ajNow'); if (!box) return; var G = {}, l = [];
+        var ms = function (x) { var t = a.toDate(x.at); return t ? t.getTime() : 0; }, dt = function (t) { return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(t)); };
+        q.forEach(function (d) { var m = d.data(), k = String(m.doc || '').replace(/:annul$/, ''), g = G[k] || (G[k] = { id: k, mv: [], x: [], t: 0 }); if (/:annul$/.test(m.doc || '')) g.x.push(m); else { g.mv.push(m); g.t = Math.max(g.t, ms(m)); } });
+        Object.keys(G).forEach(function (k) { var g = G[k]; if (!g.mv.length) return; g.left = g.mv.filter(function (m) { return !g.x.some(function (y) { return y.productId === m.productId; }); }); l.push(g); }); l.sort(function (x, y) { return y.t - x.t; });
         if (!l.length) { box.innerHTML = ''; return; }
-        var ms = function (x) { var t = a.toDate(x.at); return t ? t.getTime() : 0; }; l.sort(function (x, y) { return ms(y) - ms(x); });
-        box.innerHTML = '<div class="card"><div class="card-h">Faits dans le logiciel <span class="muted small">' + l.length + '</span></div><div class="list">' + l.slice(0, 120).map(function (m) {
-          return '<div class="item"><span class="grow"><b>' + esc(m.name || '') + '</b><div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(ms(m)))) + ' · ' + esc(m.site || '') + ' · ' + esc(m.reason || '') + (m.byName ? ' · par ' + esc(m.byName) : '') + '</div></span><b style="color:var(--' + (m.delta < 0 ? 'rouge' : 'vert') + ')">' + (m.delta > 0 ? '+ ' : '− ') + a.qty(Math.abs(m.delta)) + '</b></div>';
+        var boss = !!a.S.manager;
+        box.innerHTML = '<div class="card"><div class="card-h">Faits dans le logiciel <span class="muted small">' + l.length + '</span></div><div class="list">' + l.slice(0, 120).map(function (g, i) {
+          var m0 = g.mv[0], why = String(m0.reason || '').replace(/^Ajustement · /, ''), x0 = g.x[0], off = !!x0 && !g.left.length, half = !!x0 && !off;
+          return '<div class="item"' + (off ? ' style="opacity:.75"' : '') + '><span class="grow"><b>' + esc(why || 'Ajustement') + '</b>' + (off ? ' <span class="badge" style="background:#fdf1f0;color:#a32a22">Annulé</span>' : half ? ' <span class="badge" style="background:#fdf1f0;color:#a32a22">Annulation pas finie</span>' : '') +
+            '<div class="small muted">' + esc(dt(g.t)) + ' · ' + esc(m0.site || '') + (m0.byName ? ' · par ' + esc(m0.byName) : '') + '</div>' +
+            g.mv.map(function (m) { return '<div class="small"' + (off ? ' style="text-decoration:line-through"' : '') + '>' + esc(m.name || '') + ' : <b style="color:var(--' + (m.delta < 0 ? 'rouge' : 'vert') + ')">' + (m.delta > 0 ? '+ ' : '− ') + a.qty(Math.abs(m.delta)) + '</b></div>'; }).join('') +
+            (off ? '<div class="small" style="color:var(--rouge)">Annulé le ' + esc(dt(ms(x0))) + (x0.byName ? ' par ' + esc(x0.byName) : '') + ' : ' + esc(String(x0.reason || '').replace(/^Annulation de l'ajustement · /, '')) + '. Le stock est revenu comme avant.</div>' : '') +
+            '</span>' + (boss && !off ? '<button type="button" class="icon-btn btn-retirer" data-ajx="' + i + '">' + (half ? 'Finir l\'annulation' : 'Annuler') + '</button>' : '') + '</div>';
         }).join('') + '</div></div>';
+        box.querySelectorAll('[data-ajx]').forEach(function (b) { b.onclick = function () { adjCancel(l[+b.dataset.ajx], drawNow); }; });
       }).catch(function () {});
     };
     drawNow();
@@ -404,6 +414,29 @@
         lines.reduce(function (pr, x) { return pr.then(function () { return S.applyMove(x.p.id, sv, x.sens === 'plus' ? 'entree' : 'sortie', x.n, 'Ajustement · ' + why, id).then(function () { ok++; }); }); }, Promise.resolve())
           .then(function () { a.log('stock', a.myName() + ' : ajustement de ' + ok + ' produit' + (ok > 1 ? 's' : '') + ' (' + sv + ', ' + why + ')'); close(); a.toast('Ajustement enregistré : ' + ok + ' produit' + (ok > 1 ? 's' : '')); if (done) done(); })
           .catch(function (e) { btn.disabled = false; lines.splice(0, ok); draw(); fail((ok ? ok + ' produit(s) déjà enregistré(s). ' : '') + 'Arrêté sur « ' + (lines[0] ? lines[0].p.name : '') + ' » : ' + (e && e.message === 'NEG' ? 'le stock ne peut pas devenir négatif.' : 'refusé (' + (e.code || e.message || 'erreur') + ').') + ' Corrigez puis enregistrez le reste.'); });
+      };
+    });
+  }
+  /* Annuler un ajustement déjà fait (demande du propriétaire, 17/12/2026, pour Mandiaye) : seulement le gérant et le compte de l'entreprise (S.manager).
+     Rien n'est effacé ni modifié : chaque produit reçoit le mouvement inverse (« Annulation de l'ajustement · motif »), avec doc = <ajustement>:annul,
+     ce qui marque l'ajustement « Annulé ». Motif obligatoire. Si une partie de ce qui avait été ajouté est déjà vendue, on ne peut pas annuler (le stock deviendrait négatif). */
+  function adjCancel(g, done) {
+    var a = A(), esc = a.esc, S = window.SU_STOCK; if (!S || !g) return; if (!a.S.manager) return a.toast('Seul le gérant peut annuler un ajustement');
+    a.sheet('<h2>Annuler cet ajustement</h2><div class="small muted">Chaque produit revient comme avant l\'ajustement. Rien n\'est effacé : l\'annulation est notée dans l\'historique de chaque produit.</div>' +
+      '<div class="card list">' + (g.left && g.left.length ? g.left : g.mv).map(function (m) { return '<div class="item"><span class="grow"><b>' + esc(m.name || '') + '</b><div class="small muted">' + esc(m.site || '') + ' · l\'ajustement avait fait ' + (m.delta > 0 ? '+ ' : '− ') + a.qty(Math.abs(m.delta)) + '</div></span><b style="color:var(--' + (m.delta > 0 ? 'rouge' : 'vert') + ')">' + (m.delta > 0 ? '− ' : '+ ') + a.qty(Math.abs(m.delta)) + '</b></div>'; }).join('') + '</div>' +
+      '<label class="field"><span>Motif (obligatoire)</span><input class="input" id="axW" maxlength="120" placeholder="ex. erreur de quantité"></label>' +
+      '<div id="axE" class="small" style="color:var(--rouge)" hidden></div><button class="btn full" id="axGo" style="background:var(--rouge);border-color:var(--rouge)">Annuler l\'ajustement</button>', function (el, close) {
+      var $ = function (i) { return el.querySelector('#' + i); }, fail = function (t) { $('axE').textContent = t; $('axE').hidden = false; };
+      $('axGo').onclick = function () {
+        var why = $('axW').value.trim(), btn = this, ok = 0, mv = (g.left && g.left.length ? g.left : g.mv).slice(); if (why.replace(/[^A-Za-zÀ-ÿ]/g, '').length < 3) return fail('Écrivez le motif de l\'annulation.');
+        btn.disabled = true; $('axE').hidden = true;
+        /* Avant d'écrire : vérifier que rien ne deviendra négatif (ce qui avait été ajouté a pu être vendu depuis). */
+        Promise.all(mv.map(function (m) { return a.db.collection('products').doc(m.productId).get().then(function (d) { return d.exists ? (+((d.data().stock || {})[m.site]) || 0) : null; }); })).then(function (st) {
+          for (var i = 0; i < mv.length; i++) { if (st[i] === null) return fail('« ' + mv[i].name + ' » n\'existe plus : annulation impossible.'), btn.disabled = false; if (mv[i].delta > 0 && st[i] < mv[i].delta) return fail('« ' + mv[i].name + ' » : il n\'en reste que ' + a.qty(st[i]) + ' à ' + mv[i].site + ' (l\'ajustement en avait ajouté ' + a.qty(mv[i].delta) + '). Une partie est déjà vendue : corrigez plutôt avec un nouvel ajustement.'), btn.disabled = false; }
+          return mv.reduce(function (pr, m) { return pr.then(function () { return S.applyMove(m.productId, m.site, m.delta > 0 ? 'sortie' : 'entree', Math.abs(m.delta), 'Annulation de l\'ajustement · ' + why, g.id + ':annul').then(function () { ok++; }); }); }, Promise.resolve()).then(function () {
+            a.log('stock', a.myName() + ' : ajustement annulé (' + ok + ' produit' + (ok > 1 ? 's' : '') + ', ' + (g.mv[0].site || '') + ', motif : ' + why + ')'); close(); a.toast('Ajustement annulé : le stock est revenu comme avant'); if (done) done();
+          });
+        }).catch(function (e) { btn.disabled = false; fail((ok ? ok + ' produit(s) déjà remis. ' : '') + 'Arrêté : ' + (e && e.message === 'NEG' ? 'le stock ne peut pas devenir négatif.' : 'refusé (' + (e.code || e.message || 'erreur') + ').') + (ok ? ' Touchez « Finir l\'annulation » pour remettre le reste.' : '')); if (done) done(); });
       };
     });
   }
