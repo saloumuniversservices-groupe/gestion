@@ -238,7 +238,7 @@
     var qty = S().qtyAt(p, site()), out = !p.own && qty !== null && qty <= 0, U = (window.SU_UNITS || {})[p.unit] || p.unit || 'pièce', inCart = (cart.filter(function (x) { return x.pid === id; })[0] || {}).qty || 0;
     var places = Object.keys(p.stock || {}).filter(function (k) { return typeof p.stock[k] === 'number'; }), C = window.SU_COND || {}, po = S().placeOf ? S().placeOf(p) : { t: '' };
     var row = function (k, v, cls) { return v ? '<div class="cd2-t' + (cls ? ' ' + cls : '') + '"><span>' + k + '</span><b>' + v + '</b></div>' : ''; };
-    var fixer = a.S.owner && !a.S.ro, nm = String(p.name || '').trim(), fx = [], seek = fixer && S().placeFind && S().placeVague && S().placeVague(p) && !SU_IS_AGRO(p.cat);
+    var fixer = a.S.owner && !a.S.ro, nm = String(p.name || '').trim(), fx = [], seek = fixer && S().placeVague && S().placeVague(p) && !SU_IS_AGRO(p.cat) && S().needFill && S().needFill(p);
     if (fixer) {
       if (!p.ref) fx.push(['ref', 'Pas de référence', 'Donner une réf.']);
       if (!(p.price > 0) && p.unit !== 'service') fx.push(['ed', 'Pas de prix de vente', 'Mettre le prix']);
@@ -265,7 +265,10 @@
       function (el, close) {
         var $ = function (q) { return el.querySelector(q); };
         $('#cdClose').onclick = function () { close(); };
-        if (seek) S().placeFind([p]).then(function () { var bx = $('#cdSeek'); if (!bx) return; var o = S().placeOf(p); bx.querySelector('b').textContent = o.t || 'Pas trouvée : touchez « Modifier la fiche » pour l\'écrire'; bx.querySelector('em').textContent = o.src === 'assistant' ? (+p.placeV >= 3 ? 'Endroit exact vérifié chez BMW, enregistré sur la fiche' + (p.placeWhy ? ' · ' + p.placeWhy : '') : +p.placeV >= 2 ? 'Vérifiée chez BMW, enregistrée sur la fiche' + (p.placeWhy ? ' · ' + p.placeWhy : '') : 'Trouvée par l\'assistant, enregistrée sur la fiche') : 'Recherche sans réponse'; });
+        /* La pièce ouverte par le gérant se remplit toute seule (nom, référence, place exacte ; 17/12/2026) ; la place se cherche avec, sinon comme avant. */
+        var fillP = fixer && S().fillOne && S().needFill && S().needFill(p) ? S().fillOne(p) : null;
+        if (fillP) fillP.then(function (j) { if (j && j.ok && j.f && j.f.name) a.toast('Fiche complétée par l\'assistant : ' + j.f.name); });
+        if (seek) (fillP || Promise.resolve()).then(function () { var bx = $('#cdSeek'); if (!bx) return; var o = S().placeOf(p); bx.querySelector('b').textContent = o.t || 'Pas trouvée : touchez « Modifier la fiche » pour l\'écrire'; bx.querySelector('em').textContent = o.src === 'assistant' ? (+p.placeV >= 3 ? 'Endroit exact vérifié chez BMW, enregistré sur la fiche' + (p.placeWhy ? ' · ' + p.placeWhy : '') : +p.placeV >= 2 ? 'Vérifiée chez BMW, enregistrée sur la fiche' + (p.placeWhy ? ' · ' + p.placeWhy : '') : 'Trouvée par l\'assistant, enregistrée sur la fiche') : 'Recherche sans réponse'; });
         if ($('#cdAdd')) $('#cdAdd').onclick = function () { if (add(id, 1)) { close(); a.toast('Ajouté au panier'); } };
         if ($('#cdEd')) $('#cdEd').onclick = function () { close(); S().editSheet(p); };
         if ($('#cdLab')) $('#cdLab').onclick = function () { S().labelPrint(p, 1); };

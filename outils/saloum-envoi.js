@@ -1031,6 +1031,12 @@ async function waRoutes(req, env, url, origin) {
     const R = await refRead(env, img);
     return R && R.lisible && R.reference ? out({ ok: true, r: R }, 200, origin) : out({ ok: false, r: R || null }, 200, origin);
   }
+  /* Remplir la pièce que Mandiaye ouvre (17/12/2026) : POST { id } ; une seule pièce, voir fillOne(). Gérant / propriétaires (et Cheikh pour un essai). */
+  if (req.method === 'POST' && url.pathname === '/wa/remplir') {
+    const em = String(who.email || '').toLowerCase(); if (em !== EAU_OWNER && OWNERS.indexOf(em) < 0) return out({ error: 'refusé' }, 403, origin);
+    const b = await req.json().catch(() => ({})), id = String(b.id || '').trim(); if (!/^[\w-]{3,60}$/.test(id)) return out({ error: 'pièce manquante' }, 400, origin);
+    try { return out(await fillOne(env, id), 200, origin); } catch (e) { return out({ error: String(e && e.message || e).slice(0, 200) }, 200, origin); }
+  }
   /* Messages des clients de l'eau sur le 76 260 07 92 : lus et répondus seulement par Cheikh, dans Mon espace privé (12/12/2026). */
   /* Corriger le nom d'un client depuis le compte de Cheikh (demande du propriétaire, 13/12/2026 : « je dois pouvoir modifier le nom des clients ») :
      sa fiche staff ne peut pas écrire une fiche client existante ; le relais le fait pour lui (et pour les propriétaires), comme « Modifier le client » + spread() :
@@ -3172,6 +3178,69 @@ async function placeTick(env, see) {
   });
   if (writes.length) await fsCommitTx(tok, null, writes);
   return { total: l.length, todo: todo.length, trouvees: L.filter(x => x && String(x.place || '').trim()).length, exemple: see ? L.slice(0, 2) : undefined };
+}
+/* Seulement la pièce que Mandiaye ouvre (décision du propriétaire, 17/12/2026, après la nuit du 16 au 17 où le travail de fond a vidé le crédit Claude en 2 heures :
+   « il cherche seulement les pièces que Mandiaye ouvre ; si elle n'est pas remplie, il la remplit tout seul ») : placeTick, freyTick et infoTick ne sont plus lancés
+   toutes les 5 minutes (on peut encore les lancer à la main par /wa/setup/places, /wa/setup/frey, /wa/setup/info). Quand le gérant ouvre une pièce pas encore remplie,
+   le logiciel appelle /wa/remplir : une seule pièce, une seule demande à Claude avec la recherche web. Mêmes règles que freyOurs (référence du catalogue FREY :
+   nom BMW français + codes des voitures) ou infoTick (autres : désignation du constructeur), avec la place exacte ; prix, stock, photos jamais touchés ;
+   pas trouvée : rien ne change ; une pièce essayée n'est pas refaite avant 7 jours (infoTry). */
+async function fillOne(env, id) {
+  if (!env.GCP_SA || !env.ANTHROPIC_KEY) return { error: 'clé manquante' };
+  const tok = await saToken(env), now = Date.now(), dg = s => String(s || '').replace(/\D/g, ''), root = FS.replace('https://firestore.googleapis.com/v1/', '');
+  const l = await fsQuery(tok, 'products', ['name', 'ref', 'barcode', 'cat', 'unit', 'own', 'mergedInto', 'hasVariants', 'src', 'nameSrc', 'place', 'placeSrc', 'placeV', 'models', 'desc', 'aka', 'photo', 'thumb', 'infoAt', 'infoTry']);
+  const p = l.find(x => x.id === id); if (!p) return { error: 'introuvable' };
+  if (p.mergedInto || p.own || p.hasVariants || /^(agro|legumes|cereales|tilapia|fruits|poissons?)$/.test(String(p.cat || '')) || p.unit === 'service' || String(p.name || '').trim().length < 3) return { rien: true };
+  if (+p.infoTry > now - 7 * 864e5) return { deja: 'essayée il y a moins de 7 jours' };
+  const placeOk = !!String(p.place || '').trim() && (p.placeSrc !== 'auto' || +p.placeV >= 3);
+  const C = await freyCat(), by = {}; C.forEach(x => { const k = dg(x[0]); if (k.length >= 7) (by[k.slice(-7)] = by[k.slice(-7)] || []).push(x); });
+  let rows = null; [p.ref].concat(p.aka || []).some(k => { const d = dg(k); if (d.length >= 7 && by[d.slice(-7)]) { rows = by[d.slice(-7)]; return true; } return false; });
+  const frey = !!rows && p.src !== 'frey' && p.nameSrc !== 'bmw';
+  if (!frey && (p.infoAt || p.nameSrc === 'bmw') && placeOk) return { deja: 'remplie' };
+  const refs = {}; l.forEach(x => { if (x.mergedInto || x.id === p.id) return; [x.ref].concat(x.aka || []).forEach(k => { const d = dg(k); if (d.length >= 7) refs[d] = 1; }); });
+  const IMG = await freyImg().catch(() => ({})), f = { infoTry: now }, keepPlace = pl => { if (pl && (!String(p.place || '').trim() || p.placeSrc === 'auto')) Object.assign(f, { place: pl, placeSrc: 'auto', placeV: 3, placeAt: now, placeTry: now }); };
+  if (!frey && (p.infoAt || p.nameSrc === 'bmw')) { /* nom déjà rempli : seulement la place exacte (le nom BMW n'est jamais remplacé) */
+    const L = await placesGuess(env, [{ i: 0, n: String(p.name).slice(0, 120), r: String(p.ref || '').slice(0, 40) }], true);
+    if (!L) return { attente: 'pas de réponse de Claude' };
+    const x = L.find(y => y && +y.i === 0), pl = x && String(x.place || '').trim().slice(0, 320); f.placeTry = now;
+    if (pl && (!String(p.place || '').trim() || p.placeSrc === 'auto')) Object.assign(f, { place: pl, placeSrc: 'auto', placeV: x.web ? 3 : 1, placeWhy: String(x.source || x.nom_bmw || '').slice(0, 120), placeAt: now });
+  } else if (frey) {
+    const models = Array.from(new Set(rows.map(y => y[3]).join(' ').split(/\s+/).filter(Boolean))), k = dg(rows[0][0]);
+    const L = await freyNames(env, [{ i: 0, r: k, n: rows[0][2] + ' (chez nous : ' + String(p.name || '').slice(0, 80) + ')', m: models.slice(0, 8).join(' ') }]);
+    if (!L) return { attente: 'pas de réponse de Claude' }; /* rien n'est noté : la pièce sera cherchée à sa prochaine ouverture */
+    const x = L.find(y => y && +y.i === 0);
+    if (x && x.trouve && String(x.fr || '').trim()) {
+      const chas = models.filter(m => /^[A-Z]\d{2}$/.test(m)).slice(0, 4).join(' '), fr0 = String(x.fr).trim().slice(0, 90);
+      Object.assign(f, { name: (fr0 + (chas && fr0.indexOf(chas.split(' ')[0]) < 0 ? ' ' + chas : '')).slice(0, 110), nameOld: String(p.name || ''), aka: Array.from(new Set((p.aka || []).concat([p.name, x.bmw ? String(x.bmw).slice(0, 120) : '']).filter(Boolean))).slice(0, 40),
+        bmwName: String(x.bmw || '').slice(0, 160), bmwGrp: String(x.groupe || '').slice(0, 80), nameSrc: 'bmw', nameAt: now, infoAt: now });
+      const d0 = dg(p.ref); if (k.length === 11 && d0 !== k && (!d0 || d0.length < 11) && !refs[k]) { f.ref = k; f.refOld = String(p.ref || ''); f.refFix = 'frey'; if (p.ref) f.aka = Array.from(new Set(f.aka.concat([String(p.ref)]))).slice(0, 40); }
+      keepPlace(String(x.place || '').trim().slice(0, 320)); if (f.place) f.placeWhy = String(x.groupe || '').slice(0, 120);
+      if (!(p.models || []).length && models.length) f.models = models.slice(0, 40);
+      if (!p.photo && !p.thumb && IMG[k]) f.thumb = 'data/frey-img/' + IMG[k] + '.jpg';
+    }
+  } else {
+    const L = await infoNames(env, [{ i: 0, n: String(p.name).slice(0, 120), r: String(p.ref || '').slice(0, 40), b: String(p.barcode || '').slice(0, 30), m: (p.models || []).slice(0, 8).join(' ') }]);
+    if (!L) return { attente: 'pas de réponse de Claude' };
+    const x = L.find(y => y && +y.i === 0); f.infoAt = now;
+    if (!x || !x.trouve || !String(x.fr || '').trim()) f.infoMiss = true;
+    else {
+      const mods = (Array.isArray(x.modeles) ? x.modeles : []).map(s => String(s).trim()).filter(Boolean).slice(0, 12);
+      const chas = mods.filter(m => /^[A-Z]{1,2}\d{2,3}$/.test(m)).slice(0, 4).join(' '), fr0 = String(x.fr).trim().slice(0, 90), name = (fr0 + (chas && fr0.indexOf(chas.split(' ')[0]) < 0 ? ' ' + chas : '')).slice(0, 110);
+      if (name !== p.name) { f.name = name; f.nameOld = String(p.name || ''); }
+      f.aka = Array.from(new Set((p.aka || []).concat([p.name, x.officiel ? String(x.officiel).slice(0, 120) : '']).filter(Boolean))).slice(0, 40);
+      f.nameSrc = 'constructeur'; f.carBrand = String(x.marque || '').slice(0, 40); if (x.officiel) f.offName = String(x.officiel).slice(0, 160);
+      const k = String(x.reference || '').replace(/[\s.\-]/g, '').toUpperCase(), d0 = String(p.ref || '').trim();
+      if (k.length >= 7 && (!d0 || /^(SA|AG)-/i.test(d0)) && !refs[dg(k)]) { f.ref = k; if (d0) { f.refOld = d0; f.aka.push(d0); } }
+      if (!(p.models || []).length && mods.length) f.models = mods;
+      keepPlace(String(x.place || '').trim().slice(0, 320));
+      if (!String(p.desc || '').trim() && x.desc) f.desc = String(x.desc).slice(0, 200);
+      const kk = dg(f.ref || p.ref); if (!p.photo && !p.thumb && kk.length === 11 && IMG[kk]) f.thumb = 'data/frey-img/' + IMG[kk] + '.jpg';
+    }
+  }
+  f.updatedAt = now; f.updatedBy = 'Assistant (pièce ouverte)';
+  await fsCommitTx(tok, null, [fsUpd(root, 'products/' + p.id, f)]);
+  if (f.name) await env.MEDIA.delete('ai/catalogue.json').catch(() => {});
+  return { ok: true, rempli: !!(f.name || f.place), f };
 }
 async function catRead(env, part) {
   const tool = { name: 'catalogue', description: 'Les lignes de pièces visibles sur la capture.', input_schema: { type: 'object', properties: {
@@ -6126,7 +6195,7 @@ async function ticketsSite(req, url) {
 }
 
 export default {
-  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); ctx.waitUntil(placeTick(env).catch(() => {})); ctx.waitUntil(freyTick(env).catch(() => {})); ctx.waitUntil(infoTick(env).catch(() => {})); ctx.waitUntil(cultTick(env).catch(() => {})); ctx.waitUntil(agroSalesTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
+  async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); /* plus de placeTick, freyTick ni infoTick toutes les 5 minutes (17/12/2026) : seulement la pièce que Mandiaye ouvre, fillOne() */ ctx.waitUntil(cultTick(env).catch(() => {})); ctx.waitUntil(agroSalesTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
   async queue(batch, env, ctx) { env = vault(env); env.QUEUED = true; for (const msg of batch.messages) { try { const b = msg.body || {}; if (b.m && b.phoneId) await aiHandle(env, b.m, b.phoneId); } catch (e) {} msg.ack(); } },
   async fetch(req, env, ctx) {
     env = vault(env);

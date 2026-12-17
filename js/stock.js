@@ -227,7 +227,9 @@
       el.querySelectorAll('[data-mv]').forEach(function (b) { b.onclick = function () { moveSheet(p, b.dataset.mv); }; });
       var xf = el.querySelector('#pXfer'); if (xf) xf.onclick = function () { xferSheet(p); };
     };
-    a.sub(a.db.collection('products').doc(id).onSnapshot(function (d) { p = d.exists ? Object.assign({ id: d.id }, d.data()) : null; if (p && a.agroOnly && a.agroOnly() && !SU_IS_AGRO(p.cat)) p = null; draw(); }, function () { p = null; draw(); }));
+    var asked = false; a.sub(a.db.collection('products').doc(id).onSnapshot(function (d) { p = d.exists ? Object.assign({ id: d.id }, d.data()) : null; if (p && a.agroOnly && a.agroOnly() && !SU_IS_AGRO(p.cat)) p = null; draw();
+      /* pièce pas encore remplie, ouverte par le gérant : l'assistant la remplit (17/12/2026) ; la page se redessine toute seule quand la fiche change */
+      if (p && !asked) { asked = true; if (needFill(p) && a.S.owner && !a.S.ro) { a.toast('L\'assistant complète la fiche de cette pièce…'); fillOne(Object.assign({}, p)).then(function (j) { if (j && j.ok) a.toast(j.rempli ? 'Fiche complétée par l\'assistant' : 'Pièce pas trouvée chez le constructeur'); }); } } }, function () { p = null; draw(); }));
     if (canCost()) a.sub(a.db.collection('productsPrivate').doc(id).onSnapshot(function (d) { cache.priv[id] = d.exists ? d.data() : {}; draw(); }, function () {}));
     a.sub(a.db.collection('stockMoves').where('productId', '==', id).onSnapshot(function (q) {
       moves = []; q.forEach(function (d) { moves.push(d.data()); });
@@ -433,7 +435,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { pickRow: pickRow, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
+  window.SU_STOCK = { pickRow: pickRow, fillOne: fillOne, needFill: needFill, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
 
 
   // ---------- Ajouter / modifier un produit ----------
@@ -714,6 +716,20 @@
      placeSrc « auto », affichée « trouvée par l'assistant ») ; une place écrite à la main n'est jamais remplacée. */
   /* Place « à préciser » : pas de place écrite (déduite seulement du groupe ou du nom), ou trouvée par l'assistant sans recherche chez BMW. */
   function placeVague(p) { p = p || {}; var o = placeOf(p); return !o.t || o.src === 'nom' || /^groupe BMW/.test(o.src) || (p.placeSrc === 'auto' && !(+p.placeV >= 3)); }
+  /* La pièce que Mandiaye ouvre se remplit toute seule (décision du propriétaire, 17/12/2026 : « il cherche seulement les pièces que Mandiaye ouvre ;
+     si elle n'est pas remplie, il la remplit tout seul ») : plus de travail de fond chez l'assistant toutes les 5 minutes (il avait vidé le crédit Claude dans la nuit).
+     À l'ouverture d'une pièce par le gérant (page du produit, fiche de Nouvelle vente) : si elle n'est pas remplie (nom du constructeur, référence, place exacte),
+     le relais la cherche (/wa/remplir, une seule pièce) et l'écrit ; la page se met à jour toute seule. Une pièce essayée n'est pas refaite avant 7 jours. */
+  var FILLED = {};
+  function needFill(p) {
+    if (!p || !p.id || p.own || p.hasVariants || p.mergedInto || SU_IS_AGRO(p.cat) || p.unit === 'service' || String(p.name || '').trim().length < 3) return false;
+    if (+p.infoTry > Date.now() - 7 * 864e5) return false;
+    return !(p.infoAt || p.nameSrc === 'bmw') || placeVague(p);
+  }
+  function fillOne(p) {
+    var a = A(); if (!(a.S.owner && !a.S.ro) || !window.SU_CLIENTS || !needFill(p) || FILLED[p.id]) return Promise.resolve(false); FILLED[p.id] = 1;
+    return window.SU_CLIENTS.waCall('/wa/remplir', { id: p.id }).then(function (j) { if (j && j.f) Object.keys(j.f).forEach(function (k) { p[k] = j.f[k]; }); return j || null; }, function () { return null; });
+  }
   function placeFind(list, info) {
     var a = A(); if (!window.SU_CLIENTS) return Promise.resolve(0);
     var todo = (list || []).filter(function (p) { return p && p.id && placeVague(p) && !SU_IS_AGRO(p.cat) && String(p.name || '').trim().length >= 3; }), done = 0, k = 0;
@@ -870,7 +886,7 @@
     k.banner = function () {
       if (!rw || !k.on || k.on === 'dbl') return '';
       if (k.on === 'photo') { var old = k.ps.filter(function (p) { return isData(p.photo) || (p.photos || []).some(isData); }).length; return '<div class="pl-grp fx-grp"><span><b>' + a.fmt(k.n) + ' pièce(s)</b> sans photo · touchez 📷 : l\'appareil photo s\'ouvre, la photo part chez Cloudflare' + (old ? ' · ' + old + ' fiche(s) gardent encore leurs photos à l\'ancienne' : '') + '</span>' + (old ? '<button type="button" class="btn sm" data-fxcloud="1">Ranger chez Cloudflare</button>' : '') + '</div>'; }
-      if (k.on === 'place' && k.n) return '<div class="pl-grp fx-grp"><span><b>' + a.fmt(k.n) + ' pièce(s)</b> dont la place est à préciser · l\'assistant les fait aussi tout seul</span><button type="button" class="btn sm" data-fxplace="1">Chercher chez BMW maintenant</button></div>';
+      if (k.on === 'place' && k.n) return '<div class="pl-grp fx-grp"><span><b>' + a.fmt(k.n) + ' pièce(s)</b> dont la place est à préciser · l\'assistant cherche la place d\'une pièce quand vous l\'ouvrez</span><button type="button" class="btn sm" data-fxplace="1">Chercher chez BMW maintenant</button></div>';
       return '';
     };
     k.shot = function (x) { var p = P(x); return k.on === 'photo' && rw && p ? '<button type="button" class="pl-shot" data-fxshot="' + esc(p.id) + '" aria-label="Photographier ' + esc(p.name) + '">📷</button>' : ''; };
