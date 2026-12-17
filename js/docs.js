@@ -470,7 +470,7 @@
         dash(2.5);
         row('Client', cl.name || 'Client au comptoir', { sz: 9 });
         if (cl.phone) row('Tél.', cl.phone, { sz: 9 });
-        if (V.plate || V.brand || V.model) row('Véhicule', [V.plate, [V.brand, V.model].filter(Boolean).join(' ')].filter(Boolean).join(' · '), { sz: 9 });
+        if (V.plate || V.brand || V.model) row('Véhicule', [V.plate, V.brand && String(V.model || '').toLowerCase().indexOf(String(V.brand).toLowerCase()) < 0 ? V.brand + ' ' + (V.model || '') : V.model].filter(Boolean).join(' · '), { sz: 9 });
         if (s.driver) row('Chauffeur', s.driver, { sz: 9 });
         if (s.byName) row('Vendeur', s.byName, { sz: 9 });
         dash();
@@ -488,7 +488,7 @@
         y += 1; row('Paiement', mode, { sz: 9.5 });
         if (s.pay === 'especes' && +s.change > 0) row('Monnaie rendue', F(s.change));
         if (s.pay === 'credit') { var pd = Math.min(s.total || 0, Math.max(paid == null ? 0 : paid, spl)), left = Math.max(0, (s.total || 0) - pd); row('Déjà payé', F(pd)); row('Reste à payer', F(left), { lb: true, sz: 10.5, vz: 12 }); }
-        dash();
+        dash(4.5);
         center('Merci de votre confiance !', 'bold', 11, 5.5);
         if (items.some(function (i) { return i.warranty; })) center('Gardez ce ticket : il sert de garantie.', 'normal', 8.5, 4);
         center(C0.motto, 'italic', 9, 4.2);
