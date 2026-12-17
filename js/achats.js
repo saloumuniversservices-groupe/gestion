@@ -1097,8 +1097,11 @@
   var seenCats = {}, catSent = {};
   function catCan() { var a = A(); return !!(a.S.manager || a.S.agroRw || a.S.atRw || a.can(['agro'])); }
   function catMine(add) { var k = 'su_expcats_' + (A().S.email || ''), l = []; try { l = JSON.parse(localStorage.getItem(k) || '[]') || []; } catch (e) { l = []; } if (add && l.indexOf(add) < 0) { l.push(add); try { localStorage.setItem(k, JSON.stringify(l.slice(-40))); } catch (e2) {} } return l; }
-  function catList() { var out = [], low = {}; Object.keys(EXP).forEach(function (k) { low[k.toLowerCase()] = 1; low[EXP[k].toLowerCase()] = 1; });
-    [].concat((window.SU_OPTS || {}).expCats || [], Object.keys(seenCats), catMine()).forEach(function (n) { n = String(n || '').trim(); var l = n.toLowerCase(); if (n && !low[l]) { low[l] = 1; out.push(n); } }); return out; }
+  /* Le cœur d'un nom de catégorie (comme expCore() du relais) : sans accents, sans « dépenses », « frais », « de »…, au singulier ; « Dépenses récolte », « Récolte » et « RECOLTE »
+     sont la même catégorie (le propriétaire, 17/12/2026 : « Récolte existait déjà, ne crée pas une autre »). */
+  function catCore(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').replace(/\b(depenses?|frais|achats?|categories?|de|des|du|d|la|le|les|l|pour|et|en)\b/g, ' ').split(/\s+/).filter(Boolean).map(function (w) { return w.length > 3 ? w.replace(/s$/, '') : w; }).sort().join(' '); }
+  function catList() { var out = [], low = {}; Object.keys(EXP).forEach(function (k) { low[k.toLowerCase()] = 1; low[EXP[k].toLowerCase()] = 1; low['c:' + catCore(k)] = 1; low['c:' + catCore(EXP[k])] = 1; });
+    [].concat((window.SU_OPTS || {}).expCats || [], Object.keys(seenCats), catMine()).forEach(function (n) { n = String(n || '').trim(); var l = n.toLowerCase(), c = 'c:' + catCore(n); if (n && !low[l] && (c === 'c:' || !low[c])) { low[l] = 1; low[c] = 1; out.push(n); } }); return out; }
   function catSeen(L) { var a = A(), o = ((window.SU_OPTS || {}).expCats || []).map(function (n) { return String(n).toLowerCase(); }), add = [];
     (L || []).forEach(function (x) { var c = String(x.cat || '').trim(); if (!c || EXP[c] || x.status === 'annulee') return; seenCats[c] = 1; if (o.indexOf(c.toLowerCase()) < 0 && !catSent[c]) { catSent[c] = 1; add.push(c); } });
     if (add.length && a.S.manager && window.SU_OPTS) a.db.collection('settings').doc('options').set({ expCats: firebase.firestore.FieldValue.arrayUnion.apply(firebase.firestore.FieldValue, add) }, { merge: true }).catch(function () {}); }
@@ -1244,7 +1247,7 @@
           nb.onclick = function () { el.querySelector('#xNcW').hidden = false; nb.hidden = true; el.querySelector('#xNc').focus(); };
           el.querySelector('#xNcOk').onclick = function () {
             var n = el.querySelector('#xNc').value.trim().replace(/\s+/g, ' '), sel = el.querySelector('#xC'), b = this; if (n.length < 2) return a.toast('Écrivez le nom de la catégorie');
-            var have = [].filter.call(sel.options, function (o) { return o.text.toLowerCase() === n.toLowerCase(); })[0]; if (have) { sel.value = have.value; el.querySelector('#xNcW').hidden = true; nb.hidden = false; return a.toast('Cette catégorie existe déjà : elle est choisie'); }
+            var cn = catCore(n), have = [].filter.call(sel.options, function (o) { return o.value && (o.text.toLowerCase() === n.toLowerCase() || (cn && catCore(o.text) === cn) || (cn && catCore(o.value) === cn)); })[0]; if (have) { sel.value = have.value; el.querySelector('#xNcW').hidden = true; nb.hidden = false; return a.toast('La catégorie « ' + have.text + ' » existe déjà : elle est choisie'); }
             var put = function () { sel.insertAdjacentHTML('beforeend', '<option value="' + a.esc(n) + '">' + a.esc(n) + '</option>'); sel.value = n; el.querySelector('#xNc').value = ''; el.querySelector('#xNcW').hidden = true; nb.hidden = false; b.disabled = false; a.toast('Catégorie ajoutée'); };
             var com = function () { return a.db.collection('settings').doc('options').set({ expCats: firebase.firestore.FieldValue.arrayUnion(n), updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true }); };
             /* Un responsable qui n'est pas le gérant : le nom est gardé sur son appareil et choisi tout de suite ; la liste commune est essayée sans attendre

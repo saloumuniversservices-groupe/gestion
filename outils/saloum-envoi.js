@@ -1061,6 +1061,22 @@ async function waRoutes(req, env, url, origin) {
   /* Corriger le nom d'un client depuis le compte de Cheikh (demande du propriétaire, 13/12/2026 : « je dois pouvoir modifier le nom des clients ») :
      sa fiche staff ne peut pas écrire une fiche client existante ; le relais le fait pour lui (et pour les propriétaires), comme « Modifier le client » + spread() :
      la fiche (Prénom, Nom, ancien nom gardé dans oldName) puis le nom sur ses factures, devis, réparations, rendez-vous et véhicules. POST { key, first, last }. */
+  /* Changer la catégorie de dépenses déjà notées (le propriétaire, 17/12/2026 : « seulement mets les trois dépenses dans la catégorie Récolte ») :
+     son compte ne peut pas écrire « cat » sur une dépense (règles Firestore), donc c'est le relais qui le fait, comme modifier_depense par WhatsApp.
+     Cheikh et les propriétaires : toutes les dépenses ; le responsable agro (rôle agro) : les siennes et celles de Saloum Agro. Une catégorie qui existe déjà est reprise (expCatFind). */
+  if (url.pathname === '/wa/depense/categorie' && req.method === 'POST') {
+    const em = String(who.email || '').toLowerCase(), tok = await saToken(env), b = await req.json().catch(() => ({}));
+    let all = em === EAU_OWNER || OWNERS.indexOf(em) >= 0, agro = false;
+    if (!all) { const st = await fsGet('staff/' + encodeURIComponent(em), tok).catch(() => null); agro = !!st && fsVal(st.active) !== false && (fsVal(st.role) === 'agro' || (fsVal(st.perms) || []).indexOf('agro') >= 0); if (!agro) return out({ error: 'refusé' }, 403, origin); }
+    const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).filter(x => /^[\w-]{6,40}$/.test(x)).slice(0, 30); if (!ids.length) return out({ error: 'dépenses manquantes' }, 400, origin);
+    const F = await expCatFind(tok, b.cat); if (!F) return out({ error: 'catégorie manquante' }, 400, origin);
+    const items = [];
+    for (const id of ids) { const f = await fsGet('expenses/' + id, tok).catch(() => null); if (!f || fsVal(f.status) === 'annulee') continue; if (!all && fsVal(f.act) !== 'agro' && String(fsVal(f.by) || '').toLowerCase() !== em) continue; items.push({ id, cat: fsVal(f.cat) || '', act: fsVal(f.act) || '', amount: +fsVal(f.amount) || 0 }); }
+    if (!items.length) return out({ error: 'aucune de ces dépenses ne peut être changée' }, 400, origin);
+    const nm = em === EAU_OWNER ? 'Cheikh Tidjane Mbow' : OWNERS.indexOf(em) >= 0 ? 'Propriétaire' : String(b.name || em).slice(0, 60);
+    const r = await aiTaskDo2(env, { kind: 'expedit', who: { email: em, name: nm, tel: '' }, payload: { items, cat: F.cat, newCat: !!F.isNew, act: '', note: '' } });
+    return out({ ok: /^(Fait|Rien)/.test(r), msg: r, cat: F.label, nouvelle: !!F.isNew }, 200, origin);
+  }
   if (url.pathname === '/wa/client/nom' && req.method === 'POST') {
     const em = String(who.email || '').toLowerCase(); if (em !== EAU_OWNER && OWNERS.indexOf(em) < 0) return out({ error: 'refusé' }, 403, origin);
     const b = await req.json().catch(() => ({})), key = String(b.key || '').trim(), cap = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/(^|[\s'’-])(\S)/g, (m, a, c) => a + c.toUpperCase()).slice(0, 60);
@@ -3871,13 +3887,16 @@ async function elCredit(env) {
    puis faite après le « oui » (aiTaskDo), avec les mêmes règles que les pages du logiciel. Tout est noté au journal. */
 /* Catégories de dépense (mêmes clés que EXP de js/achats.js) et recherche d'une catégorie par son nom (17/12/2026). */
 const EXP_CAT = { quotidien: 'Dépense quotidienne', loyer: 'Loyer', carburant: 'Carburant et transport', electricite: 'Électricité et eau', telephone: 'Téléphone et internet', entretien: 'Entretien et réparations', aliment: 'Aliment poissons et intrants agricoles', taxes: 'Impôts et taxes', banque: 'Frais bancaires et mobile money', fournitures: 'Fournitures de bureau', publicite: 'Publicité', autres: 'Autres' };
+/* Le cœur d'un nom de catégorie : sans accents, sans les mots qui ne disent rien (« dépenses », « frais », « de »…), au singulier.
+   « Dépenses récolte », « Récolte », « récoltes » et « RECOLTE » ont le même cœur : c'est la même catégorie (le propriétaire, 17/12/2026 : « Récolte existait déjà, ne crée pas une autre »). */
+const expCore = s => aiNorm(s).replace(/\b(depenses?|frais|achats?|categories?|de|des|du|d|la|le|les|l|pour|et|en)\b/g, ' ').split(/\s+/).filter(Boolean).map(w => w.length > 3 ? w.replace(/s$/, '') : w).sort().join(' ');
 async function expCatFind(tok, name) {
-  const raw = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 40), n = aiNorm(raw); if (!n) return null;
-  const k = Object.keys(EXP_CAT).find(x => x === n || aiNorm(EXP_CAT[x]) === n); if (k) return { cat: k, label: EXP_CAT[k], isNew: false };
+  const raw = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 40), n = aiNorm(raw); if (!n) return null; const cn = expCore(raw);
+  const k = Object.keys(EXP_CAT).find(x => x === n || aiNorm(EXP_CAT[x]) === n) || (cn && Object.keys(EXP_CAT).find(x => expCore(x) === cn || expCore(EXP_CAT[x]) === cn)); if (k) return { cat: k, label: EXP_CAT[k], isNew: false };
   let ex = []; try { const o = await fsGet('settings/options', tok); ex = (o && fsVal(o.expCats)) || []; } catch (e) {}
-  const hit = ex.find(x => aiNorm(x) === n); if (hit) return { cat: hit, label: hit, isNew: false };
+  const hit = ex.find(x => aiNorm(x) === n) || (cn && ex.find(x => expCore(x) === cn)); if (hit) return { cat: hit, label: hit, isNew: false };
   /* déjà portée par une dépense (créée dans le logiciel sur un appareil) */
-  try { const L = await fsQuery(tok, 'expenses', ['cat']); const h2 = L.map(x => String(x.cat || '')).find(x => x && !EXP_CAT[x] && aiNorm(x) === n); if (h2) return { cat: h2, label: h2, isNew: true }; } catch (e) {}
+  try { const L = await fsQuery(tok, 'expenses', ['cat']); const C = L.map(x => String(x.cat || '')).filter(x => x && !EXP_CAT[x]); const h2 = C.find(x => aiNorm(x) === n) || (cn && C.find(x => expCore(x) === cn)); if (h2) return { cat: h2, label: h2, isNew: true }; } catch (e) {}
   const nice = raw.charAt(0).toUpperCase() + raw.slice(1); return { cat: nice, label: nice, isNew: true };
 }
 const BOSS_NEW = ['nouvelle_categorie_depense', 'modifier_depense', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'envoyer_facture', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'creer_produit', 'corriger_stock', 'creer_client', 'modifier_client', 'commande_fournisseur', 'modifier_commande_fournisseur'];
