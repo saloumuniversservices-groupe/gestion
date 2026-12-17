@@ -436,7 +436,10 @@
     });
     var h = el.querySelector('#oStk'); if (!h || !n) return; h.hidden = false;
     h.innerHTML = '<b>📦 En stock aujourd\'hui, pour ces ' + plural(n, 'produit') + ' : ' + plural(r3(tq), 'pièce') + (canBuy() ? ' · valeur ' + a.fmt(tv) + ' F' : '') + '</b>' +
-      '<div class="small">' + [canBuy() ? 'au prix d\'achat' : '', out ? out + ' en rupture' : '', nv && canBuy() ? nv + ' sans prix d\'achat (pas comptés dans la valeur)' : ''].filter(Boolean).join(' · ') + '</div>';
+      '<div class="small">' + [canBuy() ? 'au prix d\'achat' : '', out ? out + ' en rupture' : '', nv && canBuy() ? nv + ' sans prix d\'achat (pas comptés dans la valeur)' : ''].filter(Boolean).join(' · ') + '</div>'
+    /* Tout le stock du magasin (demande de Mandiaye, 17/12/2026, « sur la page de commande oui ») : le même chiffre que « Valeur du stock » du tableau de bord (SU_STOCKVAL). */
+    var S = window.SU_STOCK, V = canBuy() && S && S.stockValue ? S.stockValue() : null, Vs = V && o.site && S.stockValue ? S.stockValue(o.site) : null;
+    if (V && V.c > 0) h.innerHTML += '<div class="ach-stv">🏬 Valeur de tout le stock : <b>' + a.fmt(Math.round(V.c)) + ' F</b> au prix d\'achat, tous les lieux' + (Vs && Vs.c > 0 && Math.round(Vs.c) !== Math.round(V.c) ? ' · dont ' + a.esc(o.site) + ' : <b>' + a.fmt(Math.round(Vs.c)) + ' F</b>' : '') + '<div class="small">Le même chiffre que « Valeur du stock » du tableau de bord.</div></div>';
   }
   function waNum(p) { var d = String(p || '').replace(/\D/g, ''); if (d.length === 9) d = '221' + d; return d.length >= 11 ? d : ''; }
   function sitesL() { var S = window.SU_STOCK; return S && S.SITES.length ? S.SITES : ['Principal']; }

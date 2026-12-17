@@ -89,12 +89,22 @@
   var canCost = function () { return A().can(['comptable']); };
   var canImport = function () { return A().S.owner; };
 
+  /* Valeur du stock (demande de Mandiaye, 17/12/2026 : la voir aussi sur la page d'une commande) : UN SEUL calcul pour le tableau de bord
+     (« Valeur du stock ») et la page d'une commande. Toutes les fiches, comme le tableau de bord (fiches réunies et familles comprises), sauf les services ;
+     seulement les quantités au-dessus de 0. c = au prix d'achat (productsPrivate.cost), r = au prix de détail. site vide = tous les lieux. */
+  function stockVal(list, cost, site) {
+    var v = { c: 0, r: 0 }; cost = cost || {};
+    (list || []).forEach(function (p) { if (!p || p.unit === 'service') return; var q = site ? (p.stock || {})[site] : p.qty; if (typeof q !== 'number' || !(q > 0)) return; v.c += q * (cost[p.id] || 0); v.r += q * (p.price || 0); });
+    return v;
+  }
+  window.SU_STOCKVAL = stockVal;
+  function stockValue(site) { if (!cache.raw) return null; var c = {}; Object.keys(cache.priv || {}).forEach(function (k) { c[k] = (cache.priv[k] || {}).cost || 0; }); return stockVal(cache.raw, c, site); }
   function watchProducts(cb) {
     var a = A();
     a.sub(SU_DATA.products.onSnapshot(function (q) {
-      var l = []; q.forEach(function (d) { var p = d.data(); if (p.hasVariants || p.mergedInto) return; /* fiche fusionnée dans une autre : cachée, rien n'est effacé */ /* famille de l'ancien logiciel, remplacée par ses pièces */ p.id = d.id; l.push(p); });
+      var l = [], raw = []; q.forEach(function (d) { var p = d.data(); p.id = d.id; raw.push(p); if (p.hasVariants || p.mergedInto) return; /* fiche fusionnée dans une autre : cachée, rien n'est effacé */ /* famille de l'ancien logiciel, remplacée par ses pièces */ p.id = d.id; l.push(p); });
       l.sort(function (x, y) { return String(x.name || '').localeCompare(String(y.name || ''), 'fr'); });
-      cache.products = l; cb(l);
+      cache.products = l; cache.raw = raw; cb(l);
     }, function () { cb(null); }));
     if (canCost()) a.sub(SU_DATA.priv.onSnapshot(function (q) {
       cache.priv = {}; q.forEach(function (d) { cache.priv[d.id] = d.data(); }); cb(cache.products);
@@ -435,7 +445,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { pickRow: pickRow, fillOne: fillOne, needFill: needFill, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
+  window.SU_STOCK = { stockValue: stockValue, pickRow: pickRow, fillOne: fillOne, needFill: needFill, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
 
 
   // ---------- Ajouter / modifier un produit ----------

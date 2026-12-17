@@ -2641,3 +2641,5 @@ main:has(.wfn.wfn-con)::after{display:none}
 .ach-stt .small{color:#5d6b58;font-weight:500;margin-top:2px}
 /* Ticket de caisse (17/12/2026) : 6e touche des documents d'une facture. */
 .doc-bar button.doc-tk{background:#fff;border-color:#cfe3c7;color:var(--vert)}
+/* Tout le stock du magasin sur la page d'une commande (17/12/2026) : le même chiffre que le tableau de bord. */
+.ach-stv{margin-top:8px;padding-top:8px;border-top:1px dashed #b9d8ad;font-weight:600}

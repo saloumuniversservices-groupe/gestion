@@ -393,12 +393,12 @@
       set('dbPm', pmL.map(function (n) { var v = o.pm[n] || 0, pc = Math.round(v / pmT * 100); return '<div class="db-pm"><span class="db-i" style="background:' + (PMC[n] || '#8a8f96') + ';color:#fff">' + (I.cash || '') + '</span><div class="grow"><div class="db-pmh"><span>' + esc(n) + '</span><b>' + cfa(v) + '</b></div><div class="db-bar"><i style="width:' + pc + '%;background:' + (PMC[n] || '#8a8f96') + '"></i></div></div><span class="muted small db-pc">' + pc + ' %</span></div>'; }).join(''));
       /* Stock : valeur et alertes (aujourd'hui, nouveau logiciel). */
       var cost = {}; D.priv.forEach(function (p) { cost[p.id] = p.cost || 0; });
-      var sv = { c: 0, r: 0, g: 0, hasG: false }, alerts = [];
+      var sv = { c: 0, r: 0, g: 0, hasG: false }, alerts = [], V0 = window.SU_STOCKVAL ? window.SU_STOCKVAL(D.allProducts || D.products, cost, st.site) : { c: 0, r: 0 }; sv.c = V0.c; sv.r = V0.r; /* même calcul que la page d'une commande (17/12/2026) */
       /* Valeur du stock : toutes les fiches, comme l'ancien logiciel (terrains et parcelles compris), pour avoir le même chiffre. */
       (D.allProducts || D.products).forEach(function (p) {
         if (p.unit === 'service') return; var q = st.site ? (p.stock || {})[st.site] : p.qty; if (typeof q !== 'number') return;
         var pg = p.priceGros || (GROS && GROS[String(p.ref || '').toUpperCase()]) || 0;
-        if (q > 0) { sv.c += q * (cost[p.id] || 0); sv.r += q * (p.price || 0); if (pg) { sv.hasG = true; sv.g += q * pg; } }
+        if (q > 0 && pg) { sv.hasG = true; sv.g += q * pg; } /* prix d'achat et de détail : SU_STOCKVAL, juste avant */
         if (p.hasVariants) return;
         var al = typeof p.alertAt === 'number' ? p.alertAt : (window.SU_DEFAULT_ALERT || 0);
         if (!window.SU_IS_RECENT(p)) return; Object.keys(p.stock || {}).forEach(function (s) { if (st.site && s !== st.site) return; var qq = p.stock[s]; if (typeof qq === 'number' && qq <= al && al > 0 && !(p.own && qq <= 0)) alerts.push({ p: p, s: s, q: qq, al: al }); });
