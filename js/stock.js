@@ -229,7 +229,7 @@
     };
     var asked = false; a.sub(a.db.collection('products').doc(id).onSnapshot(function (d) { p = d.exists ? Object.assign({ id: d.id }, d.data()) : null; if (p && a.agroOnly && a.agroOnly() && !SU_IS_AGRO(p.cat)) p = null; draw();
       /* pièce pas encore remplie, ouverte par le gérant : l'assistant la remplit (17/12/2026) ; la page se redessine toute seule quand la fiche change */
-      if (p && !asked) { asked = true; if (needFill(p) && a.S.owner && !a.S.ro) { a.toast('L\'assistant complète la fiche de cette pièce…'); fillOne(Object.assign({}, p)).then(function (j) { if (j && j.ok) a.toast(j.rempli ? 'Fiche complétée par l\'assistant' : 'Pièce pas trouvée chez le constructeur'); }); } } }, function () { p = null; draw(); }));
+      if (p && !asked) { asked = true; if (needFill(p) && a.S.owner && !a.S.ro) { a.toast('L\'assistant cherche l\'emplacement de cette pièce…'); fillOne(Object.assign({}, p)).then(function (j) { if (j && j.ok) a.toast(j.rempli ? 'Emplacement trouvé par l\'assistant' : 'Emplacement pas trouvé'); }); } } }, function () { p = null; draw(); }));
     if (canCost()) a.sub(a.db.collection('productsPrivate').doc(id).onSnapshot(function (d) { cache.priv[id] = d.exists ? d.data() : {}; draw(); }, function () {}));
     a.sub(a.db.collection('stockMoves').where('productId', '==', id).onSnapshot(function (q) {
       moves = []; q.forEach(function (d) { moves.push(d.data()); });
@@ -718,13 +718,13 @@
   function placeVague(p) { p = p || {}; var o = placeOf(p); return !o.t || o.src === 'nom' || /^groupe BMW/.test(o.src) || (p.placeSrc === 'auto' && !(+p.placeV >= 3)); }
   /* La pièce que Mandiaye ouvre se remplit toute seule (décision du propriétaire, 17/12/2026 : « il cherche seulement les pièces que Mandiaye ouvre ;
      si elle n'est pas remplie, il la remplit tout seul ») : plus de travail de fond chez l'assistant toutes les 5 minutes (il avait vidé le crédit Claude dans la nuit).
-     À l'ouverture d'une pièce par le gérant (page du produit, fiche de Nouvelle vente) : si elle n'est pas remplie (nom du constructeur, référence, place exacte),
-     le relais la cherche (/wa/remplir, une seule pièce) et l'écrit ; la page se met à jour toute seule. Une pièce essayée n'est pas refaite avant 7 jours. */
+     À l'ouverture d'une pièce par le gérant (page du produit, fiche de Nouvelle vente) : si sa place est « à préciser », le relais cherche seulement son emplacement
+     (/wa/remplir, une seule pièce) et l'écrit ; jamais le nom (17/12/2026). La page se met à jour toute seule. Une pièce essayée n'est pas refaite avant 7 jours. */
   var FILLED = {};
   function needFill(p) {
     if (!p || !p.id || p.own || p.hasVariants || p.mergedInto || SU_IS_AGRO(p.cat) || p.unit === 'service' || String(p.name || '').trim().length < 3) return false;
-    if (+p.infoTry > Date.now() - 7 * 864e5) return false;
-    return !(p.infoAt || p.nameSrc === 'bmw') || placeVague(p);
+    if (+p.infoTry > Date.now() - 7 * 864e5 || +p.placeTry > Date.now() - 7 * 864e5) return false;
+    return placeVague(p); /* seulement l'emplacement (17/12/2026, v851) : ni le nom, ni la référence */
   }
   function fillOne(p) {
     var a = A(); if (!(a.S.owner && !a.S.ro) || !window.SU_CLIENTS || !needFill(p) || FILLED[p.id]) return Promise.resolve(false); FILLED[p.id] = 1;
