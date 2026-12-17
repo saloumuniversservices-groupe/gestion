@@ -2643,3 +2643,5 @@ main:has(.wfn.wfn-con)::after{display:none}
 .doc-bar button.doc-tk{background:#fff;border-color:#cfe3c7;color:var(--vert)}
 /* Tout le stock du magasin sur la page d'une commande (17/12/2026) : le même chiffre que le tableau de bord. */
 .ach-stv{margin-top:8px;padding-top:8px;border-top:1px dashed #b9d8ad;font-weight:600}
+/* Devis de l'atelier : pièce pas (assez) en stock, ajoutée quand même et marquée « à commander » (17/12/2026). */
+.at-short{color:var(--rouge);font-weight:600;margin-top:3px;line-height:1.35}

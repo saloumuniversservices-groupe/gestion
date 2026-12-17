@@ -88,6 +88,8 @@
   /* Créer ou modifier un devis : produits du catalogue (pièces et services) et lignes libres. */
   /* kind 'rep' : devis de réparation, au même format que l'atelier (véhicule, panne, travaux, délai, conditions, signatures),
      sans passer par la réception ni le diagnostic : ex. un client appelle Abdoulaye ou Mandiaye, explique sa panne et demande un devis. */
+  /* Un devis se fait même si la pièce est en rupture (demande du propriétaire, 17/12/2026) : la ligne dit seulement « à commander » ; la vente attendra qu'elle soit en stock. */
+  function stkShort(p, n) { var S = window.SU_STOCK, a = A(); if (!p || !S || p.unit === 'service' || p.own) return ''; var q = S.qtyAt(p, 'Tous les lieux'); if (q === null || q >= (+n || 0)) return ''; return '<div class="at-short small">📦 À commander : ' + (q > 0 ? 'seulement ' + a.qty(q) + ' en stock' : 'en rupture') + '</div>'; }
   function editSheet(d, kind) {
     /* kind 'pro' (Ventes › Facture proforma, 15/12/2026) : la même fiche ; enregistrée comme un devis, puis la proforma s'ouvre.
        Un compte qui ne peut pas enregistrer de devis (lecture + agro) fait quand même sa proforma en PDF, sans rien enregistrer. */
@@ -130,7 +132,7 @@
         var drawL = function () {
           $('vL').innerHTML = lines.length ? lines.map(function (l, i) {
             var pp = l.pid && products.filter(function (x) { return x.id === l.pid; })[0];
-            return '<div class="item ln-row">' + (pp && window.SU_STOCK.thumb ? window.SU_STOCK.thumb(pp, 34) : '') + '<span class="grow">' + esc(l.name) + (l.ref ? '<div class="small muted">' + esc(l.ref) + '</div>' : '') + (l.unit !== 'service' && window.SU_STOCK && window.SU_STOCK.placeLine ? window.SU_STOCK.placeLine(l) : '') + '</span>' +
+            return '<div class="item ln-row">' + (pp && window.SU_STOCK.thumb ? window.SU_STOCK.thumb(pp, 34) : '') + '<span class="grow">' + esc(l.name) + (l.ref ? '<div class="small muted">' + esc(l.ref) + '</div>' : '') + (l.unit !== 'service' && window.SU_STOCK && window.SU_STOCK.placeLine ? window.SU_STOCK.placeLine(l) : '') + stkShort(pp, l.qty) + '</span>' +
               '<input class="input" style="width:64px" type="number" min="0" step="1" data-q="' + i + '" value="' + l.qty + '" aria-label="Quantité">' +
               '<input class="input" style="width:110px" type="number" min="0" data-p="' + i + '" value="' + l.price + '" aria-label="Prix">' +
               '<b style="min-width:90px;text-align:right">' + a.fmt(Math.round(l.qty * l.price)) + ' F</b><button type="button" class="icon-btn btn-retirer" data-x="' + i + '" aria-label="Retirer">Retirer</button><div style="flex-basis:100%">' + a.warBtn(l.warranty, 'data-wa="' + i + '"') + '</div></div>';

@@ -705,7 +705,7 @@
       var st = stOf(r), s = sums(r), open = ACTIVE.indexOf(st) >= 0, M = money(), W = canWork() || M, CO = companies()[r.company || 'SA'] || companies().SA;
       var P = partsOf(r), L = laborOf(r), d = r.dateIn || (r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 10) : '');
       var line = function (x, kind) {
-        return '<tr' + (open && W ? ' data-ln="' + kind + ':' + esc(x.k) + '" class="at-click"' : '') + '><td><b>' + esc(x.name) + '</b><div class="small muted">' + esc([x.ref ? 'Réf. ' + x.ref : '', x.cat || '', x.serial ? 'N° de série : ' + x.serial : '', x.warranty ? 'Garantie : ' + x.warranty : ''].filter(Boolean).join(' · ')) + '</div>' + (kind === 'p' && window.SU_STOCK && window.SU_STOCK.placeLine ? window.SU_STOCK.placeLine(x) : '') + '</td><td>' + esc((x.mech || []).join(', ') || 'Personne') + '</td><td class="r">' + a.qty(x.qty) + '</td>' + (M ? '<td class="r">' + a.fmt(x.price) + '</td><td class="r"><b>' + a.fmt(Math.round(x.qty * x.price)) + '</b></td>' : '') + '</tr>';
+        return '<tr' + (kind === 'p' && x.pid ? ' data-pid="' + esc(x.pid) + '"' : '') + (open && W ? ' data-ln="' + kind + ':' + esc(x.k) + '" class="at-click"' : '') + '><td><b>' + esc(x.name) + '</b><div class="small muted">' + esc([x.ref ? 'Réf. ' + x.ref : '', x.cat || '', x.serial ? 'N° de série : ' + x.serial : '', x.warranty ? 'Garantie : ' + x.warranty : ''].filter(Boolean).join(' · ')) + '</div>' + (kind === 'p' && window.SU_STOCK && window.SU_STOCK.placeLine ? window.SU_STOCK.placeLine(x) : '') + '</td><td>' + esc((x.mech || []).join(', ') || 'Personne') + '</td><td class="r">' + a.qty(x.qty) + '</td>' + (M ? '<td class="r">' + a.fmt(x.price) + '</td><td class="r"><b>' + a.fmt(Math.round(x.qty * x.price)) + '</b></td>' : '') + '</tr>';
       };
       var stateRow = function (k, label) { var x = r[k === 'reception' ? 'reception' : 'exit']; return '<div class="item"><span class="at-dot' + (x ? ' on' : '') + '"></span><div class="grow"><b>' + label + '</b><div class="small muted">' + (x ? 'Faite le ' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(x.at))) + (x.km ? ' · ' + a.fmt(x.km) + ' km' : '') : 'À faire') + '</div></div>' + (x ? '<a class="btn sm ghost" href="#/atelier/' + esc(r.id) + '/' + k + '">Voir</a>' : '') + '</div>'; };
       el.innerHTML = '<a href="#/atelier" class="small">‹ Réparations</a>' +
@@ -750,6 +750,11 @@
       on('rPh', function () { photoAdd(r); }); on('rPhS', function () { photoSend(r); });
       el.querySelectorAll('[data-ph]').forEach(function (b) { b.onclick = function () { photoView(r, +b.dataset.ph); }; });
       el.querySelectorAll('[data-ln]').forEach(function (t) { t.onclick = function () { var p = t.dataset.ln.split(':'); lineSheet(r, p[0], p[1]); }; });
+      /* Pièces du devis pas (assez) en stock : « à commander » sous la ligne (17/12/2026) ; la facture attendra qu'elles soient en stock. */
+      if (open && P.some(function (x) { return x.pid; })) { var sg = siteOf(r) + '|' + P.map(function (x) { return x.pid + ':' + x.qty; }).join(',');
+        (SHORT.k === sg && Date.now() - SHORT.t < 60e3 ? Promise.resolve(SHORT.l) : shortOf(r).then(function (l) { SHORT = { k: sg, t: Date.now(), l: l }; return l; })).then(function (sh) {
+          sh.forEach(function (x) { [].forEach.call(el.querySelectorAll('tr[data-pid="' + x.pid + '"] td:first-child'), function (td) { if (!td.querySelector('.at-short')) td.insertAdjacentHTML('beforeend', '<div class="at-short small">📦 À commander : ' + (x.have > 0 ? 'seulement ' + a.qty(x.have) + ' en stock' : 'en rupture') + ' à « ' + esc(siteOf(r)) + ' » (il en faut ' + a.qty(x.need) + ')</div>'); }); });
+        }).catch(function () {}); }
       on('rInv', function () { invoiceSheet(r); });
       on('rQuote', function () { quoteSheet(r); }); on('rQv', function () { quoteView(r); }); on('rAvOk', function () { avenantOk(r); });
       on('rX', function () { cancelRepair(r); });
@@ -999,8 +1004,11 @@
     return function () { return [].map.call(box.querySelectorAll('.on'), function (b) { return b.dataset.m; }); };
   }
   function extraFields(x) { var esc = A().esc; return '<div class="grid2f"><label class="field"><span>N° de série</span><input class="input" id="xSe" maxlength="60" value="' + esc(x.serial || '') + '"></label><label class="field"><span>Garantie</span><input class="input" id="xGa" maxlength="40" placeholder="ex. 15 jours, 3 mois" value="' + esc(x.warranty || '') + '"></label></div>'; }
-  /* Règle : « on ne peut pas vendre ce qu'on n'a pas ». Compare les pièces de la réparation au stock du lieu choisi. */
+  /* Règle : « on ne peut pas vendre ce qu'on n'a pas » : la FACTURE attend que les pièces soient en stock. Le DEVIS, lui, se fait même si une pièce est en rupture
+     (demande du propriétaire, 17/12/2026 : « on doit pouvoir faire un devis même si les pièces sont en rupture ») : la pièce est ajoutée, marquée « à commander ».
+     Compare les pièces de la réparation au stock du lieu choisi. */
   function siteOf(r) { var S = window.SU_STOCK; return r.site || (S.SITES[0] || 'Principal'); }
+  var SHORT = { k: '', t: 0, l: [] };
   function shortOf(r, parts) {
     var a = A(), S = window.SU_STOCK, site = siteOf(r), need = {}, nm = {};
     (parts || partsOf(r)).forEach(function (x) { if (x.pid) { need[x.pid] = (need[x.pid] || 0) + (+x.qty || 0); nm[x.pid] = x.name; } });
@@ -1008,7 +1016,7 @@
       return a.db.collection('products').doc(pid).get().then(function (d) {
         var p = d.exists ? d.data() : null, q = p ? S.qtyAt(p, site) : 0;
         if (q === null) return null;
-        return q < need[pid] ? { name: (p && p.name) || nm[pid], need: need[pid], have: Math.max(0, q) } : null;
+        return q < need[pid] ? { pid: pid, name: (p && p.name) || nm[pid], need: need[pid], have: Math.max(0, q) } : null;
       });
     })).then(function (l) { return l.filter(Boolean); });
   }
@@ -1034,7 +1042,13 @@
         $('pQ').oninput = function () { clearTimeout(tq); tq = setTimeout(res, 170); };
         $('pR').onclick = function (e) { var b = e.target.closest('[data-pp]'); if (!b) return; var p = plist.filter(function (x) { return x.id === b.dataset.pp; })[0]; if (p) choose(p); };
         var choose = function (p) { sel = p; $('pChosen').innerHTML = '<div class="note small"><div>Pièce choisie : <b>' + esc(p.name) + '</b>' + (p.ref ? ' · Réf. ' + esc(p.ref) : '') + ' <button type="button" class="btn sm ghost" id="pChg">Changer</button></div></div>'; $('pR').hidden = true; $('pChg').onclick = function () { $('pR').hidden = false; res(); $('pQ').focus(); }; pick(); };
-        var pick = function () { if (sel && a.used) a.used('pieces', sel.id); if (sel) { $('pP').value = sel.promo || sel.price || 0; var C0 = window.SU_CLIENTS, s0 = sel; /* client garagiste : sa remise habituelle (12/12/2026) */ if (C0 && C0.remPrice && (r.clientKey || r.phone)) C0.remPrice(r.clientKey || r.phone, sel, +$('pP').value).then(function (x) { var b0 = +$('pP').value; if (sel === s0 && x.price < b0) { $('pP').value = x.price; C0.remToast(x, sel.name, b0); } else if (x.ask && sel === s0) C0.remToast(x); }); var q = S.qtyAt(sel, r.site || 'Tous les lieux'); $('pInfo').textContent = q === null ? 'Stock non compté' : a.fmt(q) + ' en stock à ' + (r.site || 'tous les lieux'); } };
+        var pick = function () { if (sel && a.used) a.used('pieces', sel.id); if (sel) { $('pP').value = sel.promo || sel.price || 0; var C0 = window.SU_CLIENTS, s0 = sel; /* client garagiste : sa remise habituelle (12/12/2026) */ if (C0 && C0.remPrice && (r.clientKey || r.phone)) C0.remPrice(r.clientKey || r.phone, sel, +$('pP').value).then(function (x) { var b0 = +$('pP').value; if (sel === s0 && x.price < b0) { $('pP').value = x.price; C0.remToast(x, sel.name, b0); } else if (x.ask && sel === s0) C0.remToast(x); }); stkInfo(); } };
+        /* Stock de la pièce choisie : en rouge s'il n'y en a pas assez ; la pièce va quand même sur le devis (17/12/2026). */
+        var stkInfo = function () { var ix = $('pInfo'); if (!sel || !ix) return; var q = S.qtyAt(sel, siteOf(r)), n = parseFloat(String($('pN').value).replace(',', '.')) || 0; ix.classList.remove('at-short');
+          if (q === null) { ix.textContent = 'Stock non compté'; return; }
+          if (q < n) { ix.classList.add('at-short'); ix.textContent = '📦 ' + (q > 0 ? 'Seulement ' + a.qty(q) + ' en stock' : 'En rupture') + ' à « ' + siteOf(r) + ' ». La pièce va quand même sur le devis, marquée « à commander » ; la facture se fera quand elle sera en stock.'; return; }
+          ix.textContent = a.qty(q) + ' en stock à ' + siteOf(r); };
+        $('pN').addEventListener('input', stkInfo);
         if (S.addBtn) S.addBtn($('pQ'), function (np) { plist.unshift(np); choose(np); });
         $('pGo').onclick = function () {
           if (!sel) return a.toast('Choisissez une pièce de la liste');
@@ -1045,9 +1059,9 @@
           if (x.price < (+(sel.promo || sel.price) || 0) && (!old || x.price !== +old.price) && S.pxGate && S.pxGate(this, [{ pid: sel.id, name: sel.name, price: x.price, unit: sel.unit }])) return;
           var btn = this; btn.disabled = true;
           var list = partsOf(r), at = old ? list.map(function (y) { return y.k; }).indexOf(old.k) : -1; if (at >= 0) list[at] = x; else list = list.concat([x]);
-          shortOf(r, list.filter(function (y) { return y.pid === sel.id; })).then(function (sh) {
-            if (sh.length) { btn.disabled = false; return a.toast(shortMsg(sh, siteOf(r))); }
-            return a.db.collection('repairs').doc(r.id).update({ parts: list }).then(function () { if (old) a.log('atelier', a.myName() + ' : ' + r.no + ' · pièce remplacée : ' + old.name + ' → ' + x.name); close(); });
+          shortOf(r, list.filter(function (y) { return y.pid === sel.id; })).catch(function () { return []; }).then(function (sh) {
+            /* Pas assez en stock : la pièce va quand même sur le devis (17/12/2026) ; seule la facture attend la pièce. */
+            return a.db.collection('repairs').doc(r.id).update({ parts: list }).then(function () { if (old) a.log('atelier', a.myName() + ' : ' + r.no + ' · pièce remplacée : ' + old.name + ' → ' + x.name); close(); if (sh.length) a.toast('Ajoutée au devis. À commander : ' + shortMsg(sh, siteOf(r)).replace(/^Stock insuffisant/, 'pas assez en stock')); });
           }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
@@ -1083,7 +1097,7 @@
       '<div class="field"><span>Intervenants</span><div class="chips" id="xMe"></div></div>' + extraFields(x) +
       '<button class="btn full" id="eGo">Enregistrer</button>' + (kind === 'p' ? '<button class="btn ghost full" id="eR">Remplacer par une autre pièce</button>' : '') + '<button class="btn danger full" id="eX">Retirer la ligne</button>',
       function (el, close) {
-        var getM = mechChips(el, x.mech || []), save = function (list) { var up = {}; up[kind === 'p' ? 'parts' : 'labor'] = list; if (kind === 'l') up.diag = []; (kind === 'p' && x.pid ? shortOf(r, list.filter(function (y) { return y.pid === x.pid; })) : Promise.resolve([])).then(function (sh) { if (sh.length) return a.toast(shortMsg(sh, siteOf(r))); return a.db.collection('repairs').doc(r.id).update(up).then(close); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
+        var getM = mechChips(el, x.mech || []), save = function (list) { var up = {}; up[kind === 'p' ? 'parts' : 'labor'] = list; if (kind === 'l') up.diag = []; (kind === 'p' && x.pid ? shortOf(r, list.filter(function (y) { return y.pid === x.pid; })).catch(function () { return []; }) : Promise.resolve([])).then(function (sh) { return a.db.collection('repairs').doc(r.id).update(up).then(function () { close(); if (sh.length) a.toast('Enregistré. À commander : ' + shortMsg(sh, siteOf(r)).replace(/^Stock insuffisant/, 'pas assez en stock')); }); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
         el.querySelector('#eGo').onclick = function () { var n = parseFloat(String(el.querySelector('#eQ').value).replace(',', '.')) || 0; if (!(n > 0)) return a.toast('Écrivez la quantité'); arr[i] = Object.assign({}, x, { qty: n, price: +el.querySelector('#eP').value || 0, mech: getM(), serial: el.querySelector('#xSe').value.trim(), warranty: el.querySelector('#xGa').value.trim() }); save(arr); };
         el.querySelector('#eX').onclick = function () { arr.splice(i, 1); save(arr); };
         var er = el.querySelector('#eR'); if (er) er.onclick = function () { close(); partSheet(r, x); };
