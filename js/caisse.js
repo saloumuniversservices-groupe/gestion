@@ -267,7 +267,7 @@
         $('#cdClose').onclick = function () { close(); };
         /* La pièce ouverte par le gérant se remplit toute seule (nom, référence, place exacte ; 17/12/2026) ; la place se cherche avec, sinon comme avant. */
         var fillP = fixer && S().fillOne && S().needFill && S().needFill(p) ? S().fillOne(p) : null;
-        if (fillP) fillP.then(function (j) { if (j && j.ok && j.f && j.f.name) a.toast('Fiche complétée par l\'assistant : ' + j.f.name); });
+        if (fillP) fillP.then(function (j) { if (j && j.ok && j.f && (j.f.nameAuto || j.f.place)) a.toast('Fiche complétée par l\'assistant (le nom de la pièce ne change pas)'); });
         if (seek) (fillP || Promise.resolve()).then(function () { var bx = $('#cdSeek'); if (!bx) return; var o = S().placeOf(p); bx.querySelector('b').textContent = o.t || 'Pas trouvée : touchez « Modifier la fiche » pour l\'écrire'; bx.querySelector('em').textContent = o.src === 'assistant' ? (+p.placeV >= 3 ? 'Endroit exact vérifié chez BMW, enregistré sur la fiche' + (p.placeWhy ? ' · ' + p.placeWhy : '') : +p.placeV >= 2 ? 'Vérifiée chez BMW, enregistrée sur la fiche' + (p.placeWhy ? ' · ' + p.placeWhy : '') : 'Trouvée par l\'assistant, enregistrée sur la fiche') : 'Recherche sans réponse'; });
         if ($('#cdAdd')) $('#cdAdd').onclick = function () { if (add(id, 1)) { close(); a.toast('Ajouté au panier'); } };
         if ($('#cdEd')) $('#cdEd').onclick = function () { close(); S().editSheet(p); };
