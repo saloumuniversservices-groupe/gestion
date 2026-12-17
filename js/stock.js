@@ -229,7 +229,7 @@
     };
     var asked = false; a.sub(a.db.collection('products').doc(id).onSnapshot(function (d) { p = d.exists ? Object.assign({ id: d.id }, d.data()) : null; if (p && a.agroOnly && a.agroOnly() && !SU_IS_AGRO(p.cat)) p = null; draw();
       /* pièce pas encore remplie, ouverte par le gérant : l'assistant la remplit (17/12/2026) ; la page se redessine toute seule quand la fiche change */
-      if (p && !asked) { asked = true; if (needFill(p) && a.S.owner && !a.S.ro) { a.toast('L\'assistant cherche l\'emplacement de cette pièce…'); fillOne(Object.assign({}, p)).then(function (j) { if (j && j.ok) a.toast(j.rempli ? 'Emplacement trouvé par l\'assistant' : 'Emplacement pas trouvé'); }); } } }, function () { p = null; draw(); }));
+      if (p && !asked) { asked = true; if (needFill(p) && a.S.owner && !a.S.ro) { var pv = placeVague(p); if (pv) a.toast('L\'assistant cherche l\'emplacement de cette pièce…'); fillOne(Object.assign({}, p)).then(function (j) { if (!j || !j.ok) return; if (j.nom) a.toast('Orthographe du nom corrigée : ' + j.nom); else if (pv) a.toast(j.rempli ? 'Emplacement trouvé par l\'assistant' : 'Emplacement pas trouvé'); }); } } }, function () { p = null; draw(); }));
     if (canCost()) a.sub(a.db.collection('productsPrivate').doc(id).onSnapshot(function (d) { cache.priv[id] = d.exists ? d.data() : {}; draw(); }, function () {}));
     a.sub(a.db.collection('stockMoves').where('productId', '==', id).onSnapshot(function (q) {
       moves = []; q.forEach(function (d) { moves.push(d.data()); });
@@ -723,8 +723,8 @@
   var FILLED = {};
   function needFill(p) {
     if (!p || !p.id || p.own || p.hasVariants || p.mergedInto || SU_IS_AGRO(p.cat) || p.unit === 'service' || String(p.name || '').trim().length < 3) return false;
-    if (+p.infoTry > Date.now() - 7 * 864e5 || +p.placeTry > Date.now() - 7 * 864e5) return false;
-    return placeVague(p); /* seulement l'emplacement (17/12/2026, v851) : ni le nom, ni la référence */
+    var tried = +p.infoTry > Date.now() - 7 * 864e5 || +p.placeTry > Date.now() - 7 * 864e5;
+    return (!tried && placeVague(p)) || !p.nameChk; /* l'emplacement, et l'orthographe du nom une seule fois (17/12/2026) : jamais la référence ni un autre nom */
   }
   function fillOne(p) {
     var a = A(); if (!(a.S.owner && !a.S.ro) || !window.SU_CLIENTS || !needFill(p) || FILLED[p.id]) return Promise.resolve(false); FILLED[p.id] = 1;

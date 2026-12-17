@@ -1046,13 +1046,15 @@ async function waRoutes(req, env, url, origin) {
     const l = await fsQuery(tok, 'products', ['name', 'nameOld', 'nameSrc', 'src', 'updatedBy', 'aka', 'nameBack', 'visible']);
     const bot = s => /^Assistant \((noms BMW|informations du produit|pièce ouverte)\)/.test(String(s || '')), todo = [], hand = [];
     l.forEach(p => { const o = String(p.nameOld || '').trim(); if (!o || p.src === 'frey' || p.nameBack || o === String(p.name || '').trim() || ['bmw', 'constructeur'].indexOf(p.nameSrc) < 0) return; (bot(p.updatedBy) ? todo : hand).push(p); });
-    let fait = 0;
-    if (req.method === 'POST' && (await req.json().catch(() => ({}))).go) {
-      const W = todo.map(p => fsUpd(root, 'products/' + p.id, { name: String(p.nameOld).trim(), nameAuto: String(p.name || ''), aka: Array.from(new Set((p.aka || []).concat([String(p.name || '')]).filter(Boolean))).slice(0, 40), nameBack: now, updatedAt: now, updatedBy: 'Nom d\'avant remis (17/12/2026)' }));
+    let fait = 0; const B = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+    /* « Sauf si un nom est mal écrit » (17/12/2026) : fix = { id: nom d'avant avec seulement l'orthographe corrigée }, relu à la main, sans Claude ; nameChk = déjà relu. */
+    const FX = B.fix && typeof B.fix === 'object' ? B.fix : {}, nm = p => { const v = String(FX[p.id] || '').replace(/\s+/g, ' ').trim(); return v && v.length <= 140 ? v : String(p.nameOld).trim(); };
+    if (B.go) {
+      const W = todo.map(p => fsUpd(root, 'products/' + p.id, { name: nm(p), nameChk: now, nameAuto: String(p.name || ''), aka: Array.from(new Set((p.aka || []).concat([String(p.name || '')]).filter(Boolean))).slice(0, 40), nameBack: now, updatedAt: now, updatedBy: 'Nom d\'avant remis (17/12/2026)' }));
       for (let i = 0; i < W.length; i += 400) { await fsCommitTx(tok, null, W.slice(i, i + 400)); fait += W.slice(i, i + 400).length; }
       if (fait) await env.MEDIA.delete('ai/catalogue.json').catch(() => {});
     }
-    return out({ a_remettre: todo.length, sur_le_site: todo.filter(p => p.visible).length, fait, exemple: todo.slice(0, 10).map(p => ({ maintenant: p.name, nom_d_avant: p.nameOld })),
+    return out({ a_remettre: todo.length, sur_le_site: todo.filter(p => p.visible).length, fait, corriges: Object.keys(FX).length, exemple: todo.slice(0, 10).map(p => ({ maintenant: p.name, nom_d_avant: p.nameOld, remis: nm(p) })),
       retouchees_depuis: hand.map(p => ({ id: p.id, maintenant: p.name, nom_d_avant: p.nameOld })).slice(0, 40) }, 200, origin);
   }
   /* Messages des clients de l'eau sur le 76 260 07 92 : lus et répondus seulement par Cheikh, dans Mon espace privé (12/12/2026). */
@@ -3210,24 +3212,48 @@ async function placeTick(env, see) {
 async function fillOne(env, id) {
   if (!env.GCP_SA || !env.ANTHROPIC_KEY) return { error: 'clé manquante' };
   const tok = await saToken(env), now = Date.now(), dg = s => String(s || '').replace(/\D/g, ''), root = FS.replace('https://firestore.googleapis.com/v1/', '');
-  const l = await fsQuery(tok, 'products', ['name', 'ref', 'cat', 'unit', 'own', 'mergedInto', 'hasVariants', 'place', 'placeSrc', 'placeV', 'placeTry', 'infoTry']);
+  const l = await fsQuery(tok, 'products', ['name', 'ref', 'cat', 'unit', 'own', 'mergedInto', 'hasVariants', 'place', 'placeSrc', 'placeV', 'placeTry', 'infoTry', 'nameChk', 'aka']);
   const p = l.find(x => x.id === id); if (!p) return { error: 'introuvable' };
   if (p.mergedInto || p.own || p.hasVariants || /^(agro|legumes|cereales|tilapia|fruits|poissons?)$/.test(String(p.cat || '')) || p.unit === 'service' || String(p.name || '').trim().length < 3) return { rien: true };
-  /* Seulement l'emplacement (décision du propriétaire, 17/12/2026 : « l'assistant remplit seulement les emplacements des pièces, mais seulement quand Mandiaye les a touchées ») :
-     ni le nom, ni la référence, ni les véhicules, ni la photo. Une place écrite à la main ou déjà vérifiée (niveau 3) n'est jamais refaite ; une pièce essayée attend 7 jours. */
-  if (String(p.place || '').trim() && (p.placeSrc !== 'auto' || +p.placeV >= 3)) return { deja: 'place déjà connue' };
-  if (+p.placeTry > now - 7 * 864e5 || +p.infoTry > now - 7 * 864e5) return { deja: 'essayée il y a moins de 7 jours' };
-  const f = { infoTry: now, placeTry: now };
-  {
-    const L = await placesGuess(env, [{ i: 0, n: String(p.name).slice(0, 120), r: String(p.ref || '').slice(0, 40) }], true);
-    if (!L) return { attente: 'pas de réponse de Claude' }; /* rien n'est noté : la pièce sera cherchée à sa prochaine ouverture */
-    const x = L.find(y => y && +y.i === 0), pl = x && String(x.place || '').trim().slice(0, 320);
-    if (pl) Object.assign(f, { place: pl, placeSrc: 'auto', placeV: x.web ? 3 : 1, placeWhy: String(x.source || x.nom_bmw || '').slice(0, 120), placeAt: now });
+  /* Seulement l'emplacement, et l'orthographe du nom (décisions du propriétaire, 17/12/2026 : « l'assistant remplit seulement les emplacements des pièces, mais seulement quand
+     Mandiaye les a touchées », « sauf si un nom est mal écrit ») : ni la référence, ni les véhicules, ni la photo, et jamais un autre nom. Une place écrite à la main ou déjà vérifiée
+     (niveau 3) n'est jamais refaite ; une place essayée attend 7 jours ; le nom n'est relu qu'une fois (nameChk). */
+  const needPlace = !(String(p.place || '').trim() && (p.placeSrc !== 'auto' || +p.placeV >= 3)) && !(+p.placeTry > now - 7 * 864e5 || +p.infoTry > now - 7 * 864e5), needName = !p.nameChk;
+  if (!needPlace && !needName) return { deja: 'remplie' };
+  const f = {};
+  if (needName) {
+    const nf = await nameFix(env, p.name);
+    if (nf !== null) { f.nameChk = now; if (nf) Object.assign(f, { name: nf, nameOld: String(p.name || ''), nameFix: 'orthographe', aka: Array.from(new Set((p.aka || []).concat([String(p.name || '')]).filter(Boolean))).slice(0, 40) }); }
   }
+  if (needPlace) {
+    const L = await placesGuess(env, [{ i: 0, n: String(f.name || p.name).slice(0, 120), r: String(p.ref || '').slice(0, 40) }], true);
+    if (L) { /* sans réponse : rien n'est noté, la pièce sera cherchée à sa prochaine ouverture */
+      Object.assign(f, { infoTry: now, placeTry: now });
+      const x = L.find(y => y && +y.i === 0), pl = x && String(x.place || '').trim().slice(0, 320);
+      if (pl) Object.assign(f, { place: pl, placeSrc: 'auto', placeV: x.web ? 3 : 1, placeWhy: String(x.source || x.nom_bmw || '').slice(0, 120), placeAt: now });
+    }
+  }
+  if (!Object.keys(f).length) return { attente: 'pas de réponse de Claude' };
   f.updatedAt = now; f.updatedBy = 'Assistant (pièce ouverte)';
   await fsCommitTx(tok, null, [fsUpd(root, 'products/' + p.id, f)]);
   if (f.name) await env.MEDIA.delete('ai/catalogue.json').catch(() => {});
-  return { ok: true, rempli: !!(f.name || f.place), f };
+  return { ok: true, rempli: !!f.place, nom: f.name || '', f };
+}
+/* L'orthographe du nom d'une pièce, rien d'autre (le propriétaire, 17/12/2026 : « sauf si un nom est mal écrit ») : Haiku, une petite demande. Mêmes mots, même ordre,
+   mêmes codes et chiffres, mêmes majuscules ; jamais un autre nom ni une traduction. Rend le nom corrigé, '' si rien à corriger ou pas sûr, null sans réponse de Claude. */
+async function nameFix(env, name) {
+  const a = String(name || '').trim(); if (a.length < 3) return '';
+  const tool = { name: 'nom', description: 'Le nom avec seulement ses fautes d\'orthographe corrigées.', input_schema: { type: 'object', properties: {
+    faute: { type: 'boolean', description: 'true seulement s\'il y a une vraie faute d\'orthographe, sûre' }, nom: { type: 'string', description: 'Le même nom, seulement les fautes corrigées' } }, required: ['faute', 'nom'] } };
+  const sys = 'Tu corriges SEULEMENT les fautes d\'orthographe du nom d\'une pièce automobile écrit par un vendeur au Sénégal (ex. « Pupe d\'eau » → « Pompe à eau », « RECERVOIR » → « RESERVOIR », « FILTRE CLIME » → « FILTRE CLIM »). Garde les mêmes mots, le même ordre, les mêmes majuscules et minuscules, tous les codes et chiffres tels quels (F30, N55, B48, E90, références), les abréviations du métier (AV, AR, G, D, AVG, ARD, ADMI, ECH). Ne traduis pas, ne mets pas la désignation du constructeur, n\'ajoute et n\'enlève aucune information. Un mot étranger, une marque ou un mot du métier que tu ne connais pas : laisse-le. Pas sûr : faute = false.';
+  try {
+    const r = await aiCall(Object.assign({}, env, { FAST: true }), { max_tokens: 200, system: sys, messages: [{ role: 'user', content: a.slice(0, 160) }], tools: [tool], tool_choice: { type: 'tool', name: 'nom' } }, { force: 'nom' });
+    const u = ((r && r.j && r.j.content) || []).find(c => c.type === 'tool_use'); if (!u || !u.input) return null;
+    const b = String(u.input.nom || '').replace(/\s+/g, ' ').trim(); if (!u.input.faute || !b || b === a) return '';
+    const W = s => s.split(' '), cd = s => W(s).filter(w => /\d/.test(w)).join(' ');
+    if (Math.abs(W(a).length - W(b).length) > 1 || cd(a) !== cd(b) || Math.abs(a.length - b.length) > Math.max(4, Math.round(a.length * 0.2))) return '';
+    return b;
+  } catch (e) { return null; }
 }
 async function catRead(env, part) {
   const tool = { name: 'catalogue', description: 'Les lignes de pièces visibles sur la capture.', input_schema: { type: 'object', properties: {
