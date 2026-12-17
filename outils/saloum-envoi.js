@@ -3272,28 +3272,53 @@ async function refRead(env, part) {
 async function recuRead(env, part, cats) {
   const list = (cats || []).slice(0, 80).map(c => '- ' + String(c.k || '').slice(0, 60) + ' : ' + String(c.n || '').slice(0, 60)).join('\n');
   const tool = { name: 'depense', description: 'Ce que dit le reçu.', input_schema: { type: 'object', properties: {
-    lisible: { type: 'boolean', description: 'true seulement si c\'est un reçu, un ticket, un bon ou une facture d\'une dépense payée par l\'entreprise, et qu\'il se lit. false pour une photo de véhicule ou de pièce, un devis, une proforma, une facture faite par Saloum à un client, un document illisible.' },
-    montant: { type: 'number', description: 'Total payé, en francs CFA (nombre entier, sans espace). 0 si introuvable.' },
+    lisible: { type: 'boolean', description: 'true seulement si c\'est un reçu, un ticket, un bon ou une facture d\'une dépense payée par l\'entreprise, et qu\'il se lit ; aussi la facture d\'un service en ligne payé par carte (Claude / Anthropic, Google, Meta, Cloudflare, ElevenLabs…), même en anglais, en dollars ou en euros, même si elle écrit « Amount due ». false pour une photo de véhicule ou de pièce, un devis, une proforma, une facture faite par Saloum à un client, un document illisible.' },
+    montant: { type: 'number', description: 'Total payé, en francs CFA (nombre entier, sans espace). 0 si introuvable, ou si le document est dans une autre monnaie (remplis alors devise et montant_devise).' },
+    devise: { type: 'string', description: 'La monnaie du document : XOF (francs CFA, le plus souvent), USD (dollars), EUR (euros)… Code de 3 lettres.' },
+    montant_devise: { type: 'number', description: 'Seulement si la devise n\'est pas XOF : le total payé, taxes comprises, dans cette monnaie, avec ses décimales (ex. 31.86).' },
     date: { type: 'string', description: 'Date du reçu, AAAA-MM-JJ (les reçus du Sénégal écrivent le jour avant le mois). Vide si absente.' },
     categorie: { type: 'string', description: 'La clé de la catégorie qui convient le mieux, prise dans la liste.' },
     activite: { type: 'string', enum: ['auto', 'suns', 'agro', 'commun', ''], description: 'auto = garage Saloum Automobile (pièces, outillage auto, BMW) ; agro = champs, semences, engrais, matériel agricole, poissons ; suns = boutique et groupe ; commun ou vide si on ne sait pas.' },
     detail: { type: 'string', description: 'Ce qui a été acheté ou payé, court et clair, en français, avec le nom du vendeur s\'il est écrit. 90 caractères au plus.' },
-    mode: { type: 'string', enum: ['especes', 'wave', 'om', 'virement', ''], description: 'Seulement si le reçu le dit (Wave, Orange Money, virement, espèces).' },
+    mode: { type: 'string', enum: ['especes', 'wave', 'om', 'virement', ''], description: 'Seulement si le reçu le dit (Wave, Orange Money, virement, espèces). Carte bancaire (Visa, Mastercard) = virement.' },
     fournisseur: { type: 'string', description: 'Le nom du vendeur ou de la société qui a fait le reçu, écrit comme sur le reçu. Vide s\'il n\'est pas écrit.' },
     numero: { type: 'string', description: 'Le numéro du reçu ou de la facture, écrit comme sur le reçu (ex. 000245, FA-2026-118). Vide s\'il n\'y en a pas.' },
     heure: { type: 'string', description: 'L\'heure écrite sur le reçu, HH:MM. Vide si absente.' },
     lignes: { type: 'array', description: 'TOUTES les lignes du reçu, dans le même ordre, recopiées exactement (mêmes mots, mêmes abréviations, même orthographe, majuscules gardées). Ajoute aussi en lignes la remise (montant négatif), la TVA, le transport, si elles sont écrites, pour que la somme des montants donne le total. Liste vide si le reçu n\'a pas de lignes.', items: { type: 'object', properties: {
-      reference: { type: 'string', description: 'La référence ou le code de l\'article, écrit comme sur le reçu (ex. MRF80). Vide s\'il n\'y en a pas.' }, designation: { type: 'string' }, quantite: { type: 'number', description: 'La quantité écrite (décimales gardées). 1 si rien n\'est écrit.' }, unite: { type: 'string', description: 'L\'unité écrite (m, kg, L, sac…), sinon vide.' }, pu: { type: 'number', description: 'Le prix unitaire écrit, en F. 0 s\'il n\'est pas écrit.' }, montant: { type: 'number', description: 'Le montant de la ligne écrit sur le reçu, en F.' } }, required: ['designation', 'montant'] } },
+      reference: { type: 'string', description: 'La référence ou le code de l\'article, écrit comme sur le reçu (ex. MRF80). Vide s\'il n\'y en a pas.' }, designation: { type: 'string' }, quantite: { type: 'number', description: 'La quantité écrite (décimales gardées). 1 si rien n\'est écrit.' }, unite: { type: 'string', description: 'L\'unité écrite (m, kg, L, sac…), sinon vide.' }, pu: { type: 'number', description: 'Le prix unitaire écrit, en F (dans la monnaie du document si ce n\'est pas le franc CFA). 0 s\'il n\'est pas écrit.' }, montant: { type: 'number', description: 'Le montant de la ligne écrit sur le reçu, en F (dans la monnaie du document si ce n\'est pas le franc CFA).' } }, required: ['designation', 'montant'] } },
     sur: { type: 'boolean', description: 'true seulement si le total et la date se lisent sans aucun doute.' } }, required: ['lisible', 'montant', 'sur'] } };
-  const sys = 'Tu lis des reçus, factures et bons d\'achat de Saloum Univers Services Groupe (Sénégal : garage BMW Saloum Automobile, champs et poissons Saloum Agro). Les montants sont en francs CFA. Lis le TOTAL réellement payé (pas un sous-total ni un prix unitaire). Recopie le reçu EXACTEMENT, sans aucune différence : chaque ligne avec ses mots à lui, ses quantités, ses prix et ses montants tels qu\'ils sont écrits ; ne résume pas, ne corrige pas, ne regroupe pas, ne traduis pas. N\'invente rien : ce qui ne se lit pas reste vide et sur = false.\nCATÉGORIES (clé : nom) :\n' + list;
+  const sys = 'Tu lis des reçus, factures et bons d\'achat de Saloum Univers Services Groupe (Sénégal : garage BMW Saloum Automobile, champs et poissons Saloum Agro). Les montants sont en francs CFA, sauf les factures étrangères (services en ligne payés par carte : Claude / Anthropic, Google, Meta…) : alors montant = 0, devise et montant_devise, et les lignes dans la monnaie du document ; le logiciel convertit au taux du jour. Lis le TOTAL réellement payé (pas un sous-total ni un prix unitaire). Recopie le reçu EXACTEMENT, sans aucune différence : chaque ligne avec ses mots à lui, ses quantités, ses prix et ses montants tels qu\'ils sont écrits ; ne résume pas, ne corrige pas, ne regroupe pas, ne traduis pas. N\'invente rien : ce qui ne se lit pas reste vide et sur = false.\nCATÉGORIES (clé : nom) :\n' + list;
   try {
     const ask = async fast => { const r = await aiCall(Object.assign({}, env, fast ? { FAST: true } : {}), { max_tokens: 3000, system: sys + (fast ? '' : '\nPRENDS LE TEMPS : relis chaque ligne deux fois, vérifie que quantité × prix unitaire = montant de la ligne et que la somme des lignes = le total écrit. Compare chaque chiffre avec le reçu avant de répondre.'), messages: [{ role: 'user', content: [part, { type: 'text', text: 'Lis ce reçu et remplis la fiche « depense ».' }] }], tools: [tool], tool_choice: { type: 'tool', name: 'depense' } }, { force: 'depense' });
       const u = ((r && r.j && r.j.content) || []).find(c => c.type === 'tool_use' && c.name === 'depense'); return u ? u.input : null; };
     /* Ne pas se tromper (demande du propriétaire, 07/12/2026) : si la 1re lecture n'est pas sûre ou si les lignes ne donnent pas le total, une 2e lecture, plus attentive, recompare tout. */
     const ok = x => { if (!x) return false; const L = Array.isArray(x.lignes) ? x.lignes : [], sum = L.reduce((t, l) => t + Math.round(+l.montant || 0), 0), tot = Math.round(+x.montant || 0); return !!x.sur && tot > 0 && (!L.length || sum === tot) && L.every(l => !(+l.pu) || !(+l.quantite) || Math.abs(Math.round(+l.quantite * +l.pu) - Math.round(+l.montant || 0)) <= 1); };
-    const a = await ask(AI_MIX); if (ok(a)) return a;
-    const b = await ask(false).catch(() => null); if (ok(b)) return b; return b && b.lisible ? b : a;
+    const a = await fxConv(env, await ask(AI_MIX)); if (ok(a)) return a;
+    const b = await fxConv(env, await ask(false).catch(() => null)); if (ok(b)) return b; return b && b.lisible ? b : a;
   } catch (e) { return null; }
+}
+/* Facture en dollars ou en euros (le propriétaire, 17/12/2026 : la facture du crédit Claude, « Invoice … $31.86 USD », envoyée sur WhatsApp, répondait
+   « Je n'y vois pas de reçu de dépense à noter ») : le total et les lignes passent en francs CFA au taux du jour (euro : 655,957 F, taux fixe ; autres :
+   open.er-api.com, gardé 6 heures, et le dernier taux connu gardé dans R2 ai/fx.json si le site ne répond pas). Le détail garde le montant d'origine et le taux.
+   Les frais de la banque pour un paiement en devises ne sont pas sur la facture : ils ne sont pas comptés. */
+let FX = {};
+async function fxRate(env, dv) {
+  dv = String(dv || '').toUpperCase().trim(); if (dv === 'EUR') return 655.957; if (!/^[A-Z]{3}$/.test(dv)) return 0;
+  if (FX[dv] && Date.now() - FX[dv].at < 6 * 3600e3) return FX[dv].t;
+  try { const j = await fetch('https://open.er-api.com/v6/latest/' + dv).then(r => r.json()); const t = +(j && j.rates && j.rates.XOF) || 0;
+    if (t > 0) { FX[dv] = { t, at: Date.now() }; try { const o = await env.MEDIA.get('ai/fx.json'), S = o ? JSON.parse(await o.text()) : {}; S[dv] = { t, at: Date.now() }; await env.MEDIA.put('ai/fx.json', JSON.stringify(S)); } catch (e) {} return t; } } catch (e) {}
+  try { const o = await env.MEDIA.get('ai/fx.json'), S = o ? JSON.parse(await o.text()) : {}; if (S[dv] && +S[dv].t > 0) return +S[dv].t; } catch (e) {}
+  return 0;
+}
+async function fxConv(env, x) {
+  if (!x) return x; const dv = String(x.devise || '').toUpperCase().trim(), md = +x.montant_devise || 0;
+  if (!dv || /^(XOF|CFA|FCFA|F)$/.test(dv) || !(md > 0)) return x;
+  const t = await fxRate(env, dv); if (!t) return x;
+  const tot = Math.round(md * t), L = Array.isArray(x.lignes) ? x.lignes : [];
+  L.forEach(l => { l.montant = Math.round((+l.montant || 0) * t); l.pu = Math.round((+l.pu || 0) * t); if (+l.quantite && l.pu && Math.abs(Math.round(+l.quantite * l.pu) - l.montant) > 1) l.pu = 0; });
+  if (L.length) { const d = tot - L.reduce((s, l) => s + l.montant, 0); if (d && Math.abs(d) <= 2 * L.length) L[L.length - 1].montant += d; }
+  x.montant = tot; x.detail = (String(x.detail || '').slice(0, 90) + ' (' + String(md).replace('.', ',') + ' ' + dv + ' à ' + String(Math.round(t * 100) / 100).replace('.', ',') + ' F)').trim();
+  return x;
 }
 /* Le reçu tel qu'il est écrit (demande du propriétaire, 07/12/2026 : « exactement comme sur la facture, sans aucune différence ») :
    fournisseur, numéro, heure et chaque ligne (d = désignation, q = quantité, u = unité, pu = prix unitaire, m = montant). Gardé sur la dépense. */
@@ -3348,7 +3373,7 @@ async function recuKeep(env, b64, mime) {
 /* La fiche de la dépense lue, au format des tâches (même calcul que « noter_depense »). L'équipe agro ne note que des dépenses Saloum Agro. */
 async function recuTask(env, R, file, teamWhoObj, act, waiting) {
   const today = new Date().toISOString().slice(0, 10), day = /^\d{4}-\d{2}-\d{2}$/.test(R.date || '') && R.date <= today ? R.date : today;
-  const a = { montant: Math.round(+R.montant || 0), categorie: R.categorie || 'autres', activite: teamWhoObj ? 'agro' : (['auto', 'suns', 'agro', 'commun'].indexOf(act) >= 0 ? act : R.activite || 'commun'), moyen: R.mode || 'especes', jour: day, detail: String(R.detail || '').slice(0, 160) };
+  const a = { montant: Math.round(+R.montant || 0), categorie: R.categorie || 'autres', activite: teamWhoObj && !teamWhoObj.full ? 'agro' : (['auto', 'suns', 'agro', 'commun'].indexOf(act) >= 0 ? act : R.activite || 'commun'), moyen: R.mode || 'especes', jour: day, detail: String(R.detail || '').slice(0, 160) };
   const T = await bossOrder(env, 'noter_depense', a); if (!T || T.erreur || T.impossible) return null;
   T.payload.files = file ? [file] : []; const D = recuDoc(R); Object.assign(T.payload, D);
   const dup = await recuDup(env, D, T.payload.amount, T.payload.date, waiting).catch(() => null);
@@ -5418,7 +5443,7 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
       const R = await recuRead(env, BM.blocks[0], await recuCats(env));
       if (R && R.lisible && Math.round(+R.montant || 0) > 0) {
         let file = null; try { file = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
-        const RT = await recuTask(env, R, file, who, 'agro', (c.pends || []).filter(x => x && x.kind === 'depense').map(x => x.payload || {}));
+        const RT = await recuTask(env, R, file, who, who.full ? '' : 'agro', (c.pends || []).filter(x => x && x.kind === 'depense').map(x => x.payload || {}));
         if (RT && RT.dup) { await aiSave(env, K, c); await aiReply(env, phoneId, n, RT.dup, null); return; }
         if (RT) {
           /* Plusieurs reçus envoyés à la suite (le 06/12, 2 reçus : le 2e avait remplacé le 1er) : on relit la discussion juste avant d'écrire et on les garde tous, numérotés. */
