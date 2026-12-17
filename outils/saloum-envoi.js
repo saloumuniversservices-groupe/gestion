@@ -5814,6 +5814,12 @@ async function aiBossIn(env, m, phoneId, C) {
 const HEALTH_TO = '221777281699';
 /* L'assistant est-il à l'arrêt ? (demande du propriétaire, 13/12/2026 : les messages courts des 4 responsables « marchent seulement si l'assistant est à l'arrêt »).
    Oui si la dernière vérification (aiHealth) a trouvé Claude en panne (la voix seule ne compte pas), sinon un tout petit essai avec Haiku, gardé 10 minutes. */
+/* Test d'un mot : Claude répond-il ? (Haiku, 1 jeton) ; '' = oui, sinon la raison (ex. « claude 400 Your credit balance is too low »). */
+async function aiProbe(env) {
+  try { const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify({ model: AI_LOW, max_tokens: 1, messages: [{ role: 'user', content: 'ok' }] }) });
+    if (r.ok) return ''; const j = await r.json().catch(() => ({})); return 'claude ' + r.status + ' ' + String((j.error && j.error.message) || '').slice(0, 160); }
+  catch (e) { return 'claude ne répond pas'; }
+}
 async function aiDown(env) {
   if (!env.ANTHROPIC_KEY) return true;
   const K = await aiConv(env, '_sante');
@@ -5828,11 +5834,23 @@ async function aiHealth(env, force) {
   const K = await aiConv(env, '_sante'), now = Date.now(), h = new Date(now).getUTCHours();
   /* En panne (ex. plus de crédit Claude) : vérifié toutes les 10 minutes, à toute heure, pour prévenir « remarche » dès que le crédit est acheté (demande du propriétaire, 12/12/2026). */
   if (!force && (K.bad ? now - (+K.at || 0) < 600e3 : ((h < 8 || h > 21) || now - (+K.at || 0) < 4 * 3600e3))) return { skip: 'pas encore l\'heure' };
-  K.at = now; const bad = [];
-  try { const I = await aiBossTalk(env, { chat: [] }, [], null, 'Qu\'est-ce que tu peux faire ?'); if (!I || !I.action) bad.push('le tri des messages ne répond pas'); }
-  catch (e) { bad.push('le tri des messages : ' + String(e && e.message || e).slice(0, 160)); }
-  try { const C = await aiConf(), r = await aiBossAgent(env, C, 'Combien de rendez-vous sont prévus aujourd\'hui ? Réponds en une phrase.', [], false, [{ r: 'M', text: '' }], []); if (!String(r || '').trim()) bad.push('l\'assistant ne cherche plus dans le logiciel'); }
-  catch (e) { bad.push('la recherche dans le logiciel : ' + String(e && e.message || e).slice(0, 160)); }
+  K.at = now; const bad = [], day = new Date(now).toISOString().slice(0, 10);
+  /* Moins de crédit (décision du propriétaire, 17/12/2026 : « oui on fait ça ») : à chaque vérification, seulement un test d'un mot (Haiku, 1 jeton, presque gratuit) ;
+     le test complet (tri des messages + vraie recherche avec le guide, environ 0,09 $) une seule fois par jour, à la première vérification du matin,
+     et quand Claude répond de nouveau après une panne (au plus une fois par heure). Avant : le test complet 4 fois par jour, et toutes les 10 minutes en panne. */
+  const pe = await aiProbe(env);
+  if (pe) bad.push(pe);
+  else {
+    if ((force || K.full !== day || (K.fullBad || []).length) && (force || now - (+K.fullTry || 0) >= 3600e3)) {
+      K.fullTry = now; const fb = [];
+      try { const I = await aiBossTalk(env, { chat: [] }, [], null, 'Qu\'est-ce que tu peux faire ?'); if (!I || !I.action) fb.push('le tri des messages ne répond pas'); }
+      catch (e) { fb.push('le tri des messages : ' + String(e && e.message || e).slice(0, 160)); }
+      try { const C = await aiConf(), r = await aiBossAgent(env, C, 'Combien de rendez-vous sont prévus aujourd\'hui ? Réponds en une phrase.', [], false, [{ r: 'M', text: '' }], []); if (!String(r || '').trim()) fb.push('l\'assistant ne cherche plus dans le logiciel'); }
+      catch (e) { fb.push('la recherche dans le logiciel : ' + String(e && e.message || e).slice(0, 160)); }
+      K.fullBad = fb.length ? fb : null; if (!fb.length) K.full = day;
+    }
+    (K.fullBad || []).forEach(x => bad.push(x));
+  }
   if (env.ELEVEN_KEY) { try { const r = await fetch(EL + '/models', { headers: { 'xi-api-key': env.ELEVEN_KEY } }); if (!r.ok) bad.push('la voix (ElevenLabs) refuse la clé : ' + r.status); } catch (e) { bad.push('la voix (ElevenLabs) ne répond pas'); } }
   /* Crédit de la voix : prévenir à temps quand il reste moins de 20 % (une fois par période). */
   let cr = await elCredit(env);
