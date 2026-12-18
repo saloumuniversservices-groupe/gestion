@@ -14,7 +14,7 @@
   var A = function () { return window.SU; };
   window.SU_VIEWS = window.SU_VIEWS || {};
   /* Les frais d'un chargement ; le 3e élément = « en tout » par défaut (le transport des récolteurs se paie souvent en une fois, 18/12/2026). */
-  var FR = [['recolte', 'Récolte'], ['recolteurs', 'Transport des récolteurs', 't'], ['transport', 'Transport'], ['dechargement', 'Déchargement']];
+  var FR = [['recolte', 'Récolte'], ['recolteurs', 'Transport des récolteurs', 't'], ['transport', 'Transport'], ['dechargement', 'Déchargement'], ['mairie', 'Taxe de la mairie (juuti)']];
   var PAYM = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement' };
   var LOTS = null, SALES = {}, PAYS = {}, EXPS = {}, PRODS = [], CULTS = [], ERR = '', subs = 0, draw = function () {};
   function day(d) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(d || new Date()); }
@@ -349,7 +349,7 @@
     });
   }
 
-  /* « + Autre frais » : récolte, transport, déchargement ou autre, par unité ou en tout. */
+  /* « + Autre frais » : récolte, transport, déchargement, taxe de la mairie (juuti) ou autre, par unité ou en tout. */
   function fraisSheet(L) {
     var a = A(), K = FR.concat([['autre', 'Autre frais']]);
     a.sheet('<h2>Ajouter un frais</h2><label class="field"><span>Quoi</span><select class="input" id="fK">' + K.map(function (k) { return '<option value="' + k[0] + '">' + k[1] + '</option>'; }).join('') + '</select></label>' +
