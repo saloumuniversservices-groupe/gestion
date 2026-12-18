@@ -1087,6 +1087,23 @@ async function waRoutes(req, env, url, origin) {
     const r = await aiTaskDo2(env, { kind: 'expedit', who: { email: em, name: nm, tel: '' }, payload: Object.assign({ items, cat: F ? F.cat : '', newCat: !!(F && F.isNew), act: '', note: '' }, cu ? { culture: cu.id, cultureName: cu.name } : b.culture === '-' ? { culture: '-' } : {}) });
     return out({ ok: /^(Fait|Rien)/.test(r), msg: r, cat: F ? F.label : '', nouvelle: !!(F && F.isNew), culture: cu ? cu.name : '' }, 200, origin);
   }
+  /* Chargements de Saloum Agro (le propriétaire, 18/12/2026 : « le système de commerce et de récolte de Saloum Agro », « faites-le avec intelligence ») :
+     un chargement (`cultures`, kind 'lot', écrit par js/chargements.js) part avec N sacs chez un ou plusieurs vendeurs. Ici, ce qui doit suivre les mêmes règles que le reste :
+     « vente » = vraie facture Saloum Agro à crédit au nom du vendeur (faire_vente : numéro, stock, récolte d'après la vente, sans TVA), sa commission retenue en remise ;
+     « frais » = vraies dépenses Saloum Agro (Récolte, Transport, Déchargement, Commission vendeur…), reliées à la culture du chargement. Chaque ligne est gardée dans le chargement. */
+  if (url.pathname === '/wa/lot' && req.method === 'POST') {
+    const em = String(who.email || '').toLowerCase(), tok = await saToken(env), b = await req.json().catch(() => ({}));
+    if (em !== EAU_OWNER && OWNERS.indexOf(em) < 0) { const st = await fsGet('staff/' + encodeURIComponent(em), tok).catch(() => null); const ok = !!st && fsVal(st.active) !== false && (fsVal(st.role) === 'agro' || fsVal(st.role) === 'comptable' || (fsVal(st.perms) || []).indexOf('agro') >= 0); if (!ok) return out({ error: 'refusé' }, 403, origin); }
+    const lid = String(b.lot || ''); if (!/^[\w-]{6,40}$/.test(lid)) return out({ error: 'chargement inconnu' }, 400, origin);
+    const L = await lotGet(tok, lid); if (!L) return out({ error: 'chargement introuvable' }, 404, origin);
+    const W = { email: em, name: String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 60) || (em === EAU_OWNER ? 'Cheikh Tidjane Mbow' : em) };
+    if (b.action === 'vente') {
+      const V = (L.vend || []).find(v => v.id === String(b.v || '')); if (!V) return out({ error: 'vendeur inconnu dans ce chargement' }, 404, origin);
+      const r = await lotSell(env, L, V, b.lignes, W); return out(r, r.error ? 400 : 200, origin);
+    }
+    if (b.action === 'frais') { const r = await lotFrais(env, L, b.frais, b.moyen, W); return out(r, r.error ? 400 : 200, origin); }
+    return out({ error: 'action inconnue' }, 400, origin);
+  }
   if (url.pathname === '/wa/client/nom' && req.method === 'POST') {
     const em = String(who.email || '').toLowerCase(); if (em !== EAU_OWNER && OWNERS.indexOf(em) < 0) return out({ error: 'refusé' }, 403, origin);
     const b = await req.json().catch(() => ({})), key = String(b.key || '').trim(), cap = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/(^|[\s'’-])(\S)/g, (m, a, c) => a + c.toUpperCase()).slice(0, 60);
@@ -3481,7 +3498,7 @@ async function aiTaskNew(env, C, t) {
 }
 /* Faire la tâche après le « OK » de Mandiaye. */
 async function aiTaskDo(env, C, T, t) {
-  if (['expcat', 'expedit', 'vente', 'factedit', 'prix', 'prodedit', 'prodnew', 'stock', 'client', 'cliedit', 'cmdfourn', 'cmdedit', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit'].indexOf(t.kind) >= 0) { try { const r = await aiTaskDo2(env, t); if (r) return r; } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel.'; } }
+  if (['lot', 'expcat', 'expedit', 'vente', 'factedit', 'prix', 'prodedit', 'prodnew', 'stock', 'client', 'cliedit', 'cmdfourn', 'cmdedit', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit'].indexOf(t.kind) >= 0) { try { const r = await aiTaskDo2(env, t); if (r) return r; } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel.'; } }
   if (['paie', 'depense', 'vehoff', 'vehown', 'recolte'].indexOf(t.kind) >= 0) try {
     const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), p = t.payload, rid = () => 'ia' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), BY = t.who ? { by: t.who.email, byName: t.who.name + ' (par WhatsApp)' } : { by: 'assistant', byName: 'Mandiaye (par WhatsApp)' };
     const commit = async (writes, what) => { const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: writes.concat([bossDoc(root, 'journal', 'boss-' + rid(), { type: 'argent', text: (t.who ? t.who.name : 'Mandiaye') + ' (par WhatsApp, avec l\'assistant) : ' + what, by: BY.by, byName: BY.byName })]) }) }); if (!r.ok) throw new Error('écriture refusée (' + r.status + ')'); };
@@ -3730,6 +3747,16 @@ function bossFind(list, q) {
   return { exact: false, l: Cc.slice(0, 6).map(o => o.x) };
 }
 const BOSS_TOOLS = [
+  { name: 'chargement_agro', description: 'CHARGEMENTS DE SALOUM AGRO (page Produits › Chargements) : une récolte (manioc, papaye, mangue… n\'importe quel produit agro) envoyée n\'importe où (Kaolack, Dakar, Bamako, Paris…) chez un ou plusieurs vendeurs (revendeur, coxeur, bana-bana). action = « nouveau » (produit, quantité, destination, frais, vendeurs), « vendeur » (donner des sacs à un vendeur d\'un chargement), « vendu » (le vendeur a vendu : une ligne par prix ; ça fait une vraie facture Saloum Agro à crédit à son nom, sa commission retirée s\'il la garde), « perdu » (perdus/abîmés, ou revenus chez nous avec revenu = true), « argent » (le vendeur REMET L\'ARGENT : montant et moyen ; ça paie ses factures de ce chargement, les plus anciennes d\'abord), « frais » (un frais en plus), « etat » (où en sont les chargements : vendus, chez qui, argent à recevoir, bénéfice ; lecture seule). Les frais par défaut et la commission par défaut viennent du dernier chargement ; ne demande que ce qui manque vraiment. Fait après le « oui », sauf « etat ».', input_schema: { type: 'object', properties: {
+    action: { type: 'string', enum: ['nouveau', 'vendeur', 'vendu', 'argent', 'perdu', 'frais', 'etat'] }, montant: { type: 'number', description: 'argent : la somme remise par le vendeur' },
+    chargement: { type: 'string', description: 'pour retrouver un chargement en cours : produit et/ou destination (ex. « manioc Kaolack »)' },
+    produit: { type: 'string' }, quantite: { type: 'number', description: 'nouveau : quantité envoyée ; perdu : quantité perdue ou revenue' }, destination: { type: 'string' }, jour: { type: 'string', description: 'AAAA-MM-JJ (par défaut aujourd\'hui)' },
+    frais: { type: 'array', items: { type: 'object', properties: { type: { type: 'string', enum: ['recolte', 'recolteurs', 'transport', 'dechargement', 'autre'], description: 'recolteurs = transport des récolteurs' }, montant: { type: 'number' }, par_unite: { type: 'boolean', description: 'true = montant par sac (ou par unité), multiplié par la quantité du chargement' }, nom: { type: 'string', description: 'pour « autre »' } }, required: ['type', 'montant'] } },
+    moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'virement'], description: 'comment les frais sont payés (espèces par défaut)' },
+    vendeurs: { type: 'array', items: { type: 'object', properties: { nom: { type: 'string' }, telephone: { type: 'string' }, quantite: { type: 'number' }, commission: { type: 'number', description: 'F par unité vendue (par défaut celle du dernier chargement, sinon 1 000)' }, garde_commission: { type: 'boolean', description: 'true par défaut : il garde sa commission sur l\'argent qu\'il remet' } }, required: ['nom'] } },
+    vendeur: { type: 'string', description: 'vendu / perdu : le nom du vendeur' },
+    lignes: { type: 'array', description: 'vendu : une ligne par prix', items: { type: 'object', properties: { quantite: { type: 'number' }, prix: { type: 'number', description: 'prix d\'une unité' } }, required: ['quantite', 'prix'] } },
+    revenu: { type: 'boolean', description: 'perdu : true = revenus chez nous (pas perdus)' } }, required: ['action'] } },
   { name: 'chercher_client', description: 'Cherche un client par son nom (même approximatif), son numéro de téléphone ou une partie du numéro, ou la plaque de sa voiture. Donne pour chacun : nom, téléphone, ce qu\'il reste à payer (et, s\'il a payé en trop dans l\'ancien logiciel, son avance et le net après avance : dis alors les deux montants). À utiliser dès que Mandiaye cite un client.', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'le nom ou le numéro, tel que Mandiaye l\'a dit' } }, required: ['texte'] } },
   { name: 'compte_client', description: 'Tout sur UN client trouvé avec chercher_client : ses factures pas encore payées (numéro, date, société, articles, montant, déjà payé, reste), le total à payer, ses véhicules, ses réparations en cours, ses rendez-vous, ses rappels (combien, le dernier, en pause ou arrêtés), ses 6 derniers achats avec les articles (ce qu\'il a acheté, payé ou non), et son avance s\'il a payé en trop dans l\'ancien logiciel (alors donne le total à payer ET le net après avance).', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' } }, required: ['id'] } },
   { name: 'creances', description: 'L\'argent que les clients doivent à l\'entreprise (le même total que la page Clients du logiciel) : total, nombre de clients, les 12 plus gros montants avec le retard en jours, et la part des clients avec et sans numéro WhatsApp.', input_schema: { type: 'object', properties: {} } },
@@ -3785,7 +3812,7 @@ const BOSS_MAP = 'CARTE DU LOGICIEL (les mots exacts des touches, pour guider Ma
   '- Atelier : « Nouvelle fiche de réception » (en étapes), puis sur la réparation « Un devis » ou « Une facture », « Qui facture ? », « Ajouter une pièce », « Ajouter la main d\'œuvre » ; à la facture, « Modifier » à côté de Main d\'œuvre HT. Rendez-vous : Atelier › Rendez-vous, « Modifier » sur chaque rendez-vous.\n' +
   '- Devis : menu Devis › « Nouveau devis ». Achats : Achats › « Nouvel achat » (commande « Avec les prix actuels » ou « Sans prix »), puis Réception et « Valider l\'achat » ; Achats › Commandes (Non traitées, En cours, Reçues, Retours) ; « Retour au fournisseur ».\n' +
   '- Produits › « Catalogue FREY » : les 8 935 pièces BMW et MINI de notre fournisseur FREY (référence, numéro FREY, modèles), « ✔ Chez nous » ou « + Nouveau produit » ; outil catalogue_frey.\n' +
-  '- Produits : « + Nouveau produit » partout où l\'on choisit un produit ; Produits › Notre production (« Nouvelle récolte », « Perte ») ; Ajustements de stock (« Nouvel ajustement », plusieurs produits) ; Produits › « Prix et références » ; Produits › « Pièce par le VIN » (VIN écrit, scanné ou lu sur la photo de la carte grise ; catalogue BMW de la voiture ; capture du catalogue lue et cherchée dans le stock ; pièces déjà utilisées sur ce modèle) ; « Photo de la carte grise » remplit la fiche du véhicule (réception, véhicules, choix du véhicule) ; chaque produit montre « 📍 Dans la voiture : … » (place de la pièce dans le véhicule : écrite sur la fiche, sinon le groupe BMW des 2 premiers chiffres de la référence — 11 moteur, 34 freins, 51 carrosserie, 61 électricité, 63 éclairage… — sinon le nom, avec avant/arrière, droit/gauche) ; Entrepôts ; Rayons. Chaque produit a 3 prix : achat, en gros (le plus bas prix permis quand un client demande une réduction ; sans prix en gros, toujours plus que le prix d\'achat ; seul Mandiaye vend plus bas) et vente (changer_prix change les trois). Référence d\'origine : touche scanner ou photo de l\'étiquette sur la fiche ; vide = le numéro du nom, sinon SA-00001 / AG-00001. VIN : 7 à 17 lettres ou chiffres.\n' +
+  '- Produits : « + Nouveau produit » partout où l\'on choisit un produit ; Produits › Notre production (« Nouvelle récolte », « Perte ») ; Produits › Chargements (une récolte envoyée chez des vendeurs, n\'importe où : « Nouveau chargement », puis pour chaque vendeur « A vendu », « A remis l\'argent », « Perdus ou revenus », « + sacs », « Payer sa commission » ; outil chargement_agro) ; Ajustements de stock (« Nouvel ajustement », plusieurs produits) ; Produits › « Prix et références » ; Produits › « Pièce par le VIN » (VIN écrit, scanné ou lu sur la photo de la carte grise ; catalogue BMW de la voiture ; capture du catalogue lue et cherchée dans le stock ; pièces déjà utilisées sur ce modèle) ; « Photo de la carte grise » remplit la fiche du véhicule (réception, véhicules, choix du véhicule) ; chaque produit montre « 📍 Dans la voiture : … » (place de la pièce dans le véhicule : écrite sur la fiche, sinon le groupe BMW des 2 premiers chiffres de la référence — 11 moteur, 34 freins, 51 carrosserie, 61 électricité, 63 éclairage… — sinon le nom, avec avant/arrière, droit/gauche) ; Entrepôts ; Rayons. Chaque produit a 3 prix : achat, en gros (le plus bas prix permis quand un client demande une réduction ; sans prix en gros, toujours plus que le prix d\'achat ; seul Mandiaye vend plus bas) et vente (changer_prix change les trois). Référence d\'origine : touche scanner ou photo de l\'étiquette sur la fiche ; vide = le numéro du nom, sinon SA-00001 / AG-00001. VIN : 7 à 17 lettres ou chiffres.\n' +
   '- Argent : Dépenses (« Nouvelle dépense », « Nouvelle catégorie » ; par WhatsApp : noter_depense, modifier_depense pour changer la catégorie, l\'activité ou le détail de dépenses déjà notées, nouvelle_categorie_depense ; semences, engrais et traitements ont chacun leur catégorie et se relient à une culture du Suivi des cultures avec « culture » : la dépense compte alors dans cette culture) ; Comptes de caisse ; Comptabilité ; Salaires ; Emprunts et prêts ; TVA à verser.\n' +
   '- Messages WhatsApp : la page Messages (Toutes, Non lues, Échecs, Sans discussion, Contacts, Inconnus) ; « Utiliser cette réponse » quand l\'assistant attend.\n' +
   '- Tableau de bord : Alertes et Travail en cours ; Aujourd\'hui, 7 jours, Ce mois ; « Actualiser ».\n';
@@ -3944,7 +3971,7 @@ async function expCatFind(tok, name) {
   try { const L = await fsQuery(tok, 'expenses', ['cat']); const C = L.map(x => String(x.cat || '')).filter(x => x && !EXP_CAT[x]); const h2 = C.find(x => aiNorm(x) === n) || (cn && C.find(x => expCore(x) === cn)); if (h2) return { cat: h2, label: h2, isNew: true }; } catch (e) {}
   const nice = raw.charAt(0).toUpperCase() + raw.slice(1); return { cat: nice, label: nice, isNew: true };
 }
-const BOSS_NEW = ['nouvelle_categorie_depense', 'modifier_depense', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'envoyer_facture', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'creer_produit', 'corriger_stock', 'creer_client', 'modifier_client', 'commande_fournisseur', 'modifier_commande_fournisseur'];
+const BOSS_NEW = ['chargement_agro', 'nouvelle_categorie_depense', 'modifier_depense', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'envoyer_facture', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'creer_produit', 'corriger_stock', 'creer_client', 'modifier_client', 'commande_fournisseur', 'modifier_commande_fournisseur'];
 /* Catégorie d'un client (demande de Mandiaye, 09/12/2026) : comme cliCat() de js/clients.js. */
 const CLI_CAT = { particulier: 'Particulier', entreprise: 'Entreprise', garagiste: 'Garagiste' };
 const cliGuess = nm => { const t = ' ' + String(nm || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]+/g, ' ') + ' '; return /\s(GARAGE|GARAGISTE|MECANICIEN|MECANO|TOLIER|TOLERIE|CARROSSERIE|CARROSSIER|DEPANNAGE)\s/.test(t) ? 'garagiste' : /\s(SARL|SUARL|SAS|SASU|SA|GIE|SCI|SOCIETE|STE|ETS|ETABLISSEMENTS?|ENTREPRISES?|GROUPE|GROUP|AGENCE|CABINET|BANQUE|BANK|HOTEL|ONG|ASSOCIATION|AMBASSADE|MINISTERE|COMPANY|CIE|SERVICES?|TRANSPORTS?|LOGISTIQUE|INDUSTRIES?|CONSTRUCTION|BTP|IMMOBILIER|HOLDING|INTERNATIONAL|CORPORATION|LTD|UNIVERSITE|ECOLE|INSTITUT|CLINIQUE|HOPITAL|PHARMACIE|FONDATION|LEADER)\s/.test(t) ? 'entreprise' : 'particulier'; };
@@ -3999,7 +4026,7 @@ async function bossLines(env, lignes, opts) {
     const keep = opts.keep && opts.keep.find(i => aiNorm(i.name) === aiNorm(l.produit) || aiNorm(i.name).indexOf(aiNorm(l.produit)) >= 0);
     if (keep) { items.push(Object.assign({}, keep, { qty: q, price: l.prix != null && l.prix !== '' ? Math.round(+l.prix) : keep.price }, l.garantie != null ? { warranty: String(l.garantie).trim().slice(0, 80) } : {})); continue; }
     if (opts.free && l.prix != null && l.prix !== '' && /main|travail|pose|diagnostic|programmation|service/i.test(l.produit)) { items.push({ pid: '', name: String(l.produit).slice(0, 120), ref: '', unit: 'service', qty: q, price: Math.round(+l.prix), cat: '', kind: /diagnostic|programmation/i.test(l.produit) ? 'diag' : 'mo' }); continue; }
-    let hits = prodFind(all, l.produit).filter(p => !opts.agro || isAgroCat(p.cat) || p.own);
+    let hits = (l.pid ? all.filter(p => p.id === l.pid) : prodFind(all, l.produit)).filter(p => !opts.agro || isAgroCat(p.cat) || p.own);
     /* « papaye » pour « papaya », « mangues » pour « mangue » (15/12/2026 : « aucun produit papaye » alors que le produit s'appelle « papaya ») : seulement parmi l'agro et notre production. */
     if (!hits.length) hits = prodNear(all.filter(p => isAgroCat(p.cat) || p.own), l.produit);
     if (!hits.length) return { impossible: 'aucun produit « ' + l.produit + ' » dans le logiciel' + (opts.agro ? ' (produits agro seulement)' : '') + ' ; il faut d\'abord le créer (« + Nouveau produit »), ou dis le nom exact' };
@@ -4056,8 +4083,136 @@ async function repFind(tok, txt) {
   const open = hit.filter(r => !r.exit); if (open.length > 1) return { erreur: 'plusieurs réparations : ' + open.slice(0, 5).map(r => r.no + ' ' + (r.plate || '') + ' ' + (r.clientName || '')).join(' ; ') + '. Demande laquelle.' };
   return { r: hit[0] };
 }
+/* ===== Chargements de Saloum Agro (le propriétaire, 18/12/2026, « faites-le avec intelligence ») =====
+   Un chargement (`cultures`, kind 'lot') : produit, quantité, destination, vendeurs { id, name, tel, key, q, com, garde }, ventes, pertes, frais.
+   Utilisé par la route /wa/lot (page Produits › Chargements, js/chargements.js) et par l'outil chargement_agro de l'assistant : mêmes calculs. */
+const LOT_FR = { recolte: 'Récolte', recolteurs: 'Transport des récolteurs', transport: 'Transport', dechargement: 'Déchargement', commission: 'Commission vendeur' }, LOT_CAT = { recolteurs: 'Récolte' };
+async function lotGet(tok, lid) { const lf = await fsGet('cultures/' + lid, tok).catch(() => null); if (!lf || fsVal(lf.kind) !== 'lot') return null; const L = { id: lid }; Object.keys(lf).forEach(k => { L[k] = fsVal(lf[k]); }); return L; }
+function lotAdd(lid, field, vals) { const root = FS.replace('https://firestore.googleapis.com/v1/', ''); return { transform: { document: root + '/cultures/' + lid, fieldTransforms: [{ fieldPath: field, appendMissingElements: { values: vals.map(v => toFs(v)) } }] } }; }
+/* Ce qui reste chez un vendeur : remis − vendu (factures pas annulées) − perdu − revenu. */
+async function lotLeft(tok, L, V) {
+  let done = 0; for (const x of (L.ventes || []).filter(x => x.v === V.id)) { const sf = await fsGet('sales/' + x.id, tok).catch(() => null); if (!sf || fsVal(sf.status) !== 'annulee') done += +x.q || 0; }
+  done += (L.pertes || []).filter(x => x.v === V.id).reduce((t, x) => t + (+x.q || 0), 0); return r3((+V.q || 0) - done);
+}
+/* « A vendu » : une vraie facture Saloum Agro à crédit au nom du vendeur (faire_vente), sa commission retirée (remise) s'il la garde. */
+async function lotSell(env, L, V, lignes, W) {
+  const tok = await saToken(env), lines = (Array.isArray(lignes) ? lignes : []).map(l => ({ q: r3(+String(l.q != null ? l.q : l.quantite).replace(',', '.') || 0), px: Math.round(+(l.px != null ? l.px : l.prix) || 0) })).filter(l => l.q > 0 && l.px > 0).slice(0, 10);
+  if (!lines.length) return { error: 'il faut la quantité et le prix' };
+  const sold = r3(lines.reduce((t, l) => t + l.q, 0)), left = await lotLeft(tok, L, V); if (sold > left + 1e-6) return { error: 'il ne reste que ' + left + ' chez ' + V.name };
+  const gross = lines.reduce((t, l) => t + Math.round(l.q * l.px), 0), com = V.garde === false ? 0 : Math.min(gross, Math.round(sold * (+V.com || 0)));
+  const T = await bossOrder2(env, 'faire_vente', { client_nom: V.name, client_tel: V.tel, lignes: lines.map(l => ({ pid: L.pid, produit: L.pname || 'produit', quantite: l.q, prix: l.px })), moyen: 'credit', remise: com, envoyer_facture: false }, null, { email: W.email, name: W.name, tel: '', agro: true, full: false, lot: true });
+  if (!T || T.erreur || T.impossible || !T.payload) return { error: (T && (T.erreur || T.impossible)) || 'vente impossible' };
+  T.payload.quiet = true;
+  const r = await aiTaskDo2(env, { kind: 'vente', who: { email: W.email, name: W.name, tel: '' }, via: W.via || ' (chargement)', payload: T.payload });
+  if (!/^Fait/.test(r) || !T.payload._sid) return { error: r };
+  const row = { v: V.id, id: T.payload._sid, no: T.payload._no, q: sold, px: lines, gross, com, total: T.payload.ttc, d: new Date().toISOString().slice(0, 10), at: Date.now(), by: W.email };
+  await fsCommitTx(tok, null, [lotAdd(L.id, 'ventes', [row])]);
+  return { ok: true, no: row.no, total: row.total, com, gross, left: r3(left - sold) };
+}
+/* Les frais : de vraies dépenses Saloum Agro (Récolte, Transport, Déchargement, Commission vendeur, autre), reliées à la culture du chargement. */
+async function lotFrais(env, L, frais, moyen, W) {
+  const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), mode = PAY_N[moyen] && moyen !== 'credit' ? moyen : 'especes', frD = d => String(d || '').split('-').reverse().join('/');
+  const writes = [], rows = []; let tot = 0;
+  for (const f of (Array.isArray(frais) ? frais : []).slice(0, 10)) {
+    const m = Math.round(+f.m || 0); if (!(m > 0)) continue;
+    const label = LOT_FR[f.k] || String(f.label || 'Autre frais').replace(/\s+/g, ' ').trim().slice(0, 40), C = f.k === 'autre' || !LOT_FR[f.k] ? { cat: 'autres', isNew: false } : await expCatFind(tok, LOT_CAT[f.k] || label); if (!C) continue;
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(String(f.d || '')) ? f.d : (L.day || new Date().toISOString().slice(0, 10)), id = 'ch' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const note = cutW('Chargement ' + (L.pname || '') + ' → ' + (L.dest || '') + ' du ' + frD(L.day) + ' : ' + label + (String(f.txt || '').trim() && String(f.txt).trim() !== label ? ' · ' + String(f.txt).trim() : ''), 160);
+    if (C.isNew && !writes.some(w => w.transform && w.transform.document.endsWith('/settings/options'))) writes.push(expCatAdd(root, C.cat));
+    writes.push(bossDoc(root, 'expenses', id, Object.assign({ cat: C.cat, act: 'agro', amount: m, date: d, mode, note, photo: '', files: [], acct: '', status: 'ok', lot: L.id }, L.culture ? { culture: L.culture, cultureName: L.cultureName || '' } : {}, { by: W.email, byName: W.name + (W.via || ' (chargement)') })));
+    rows.push({ k: LOT_FR[f.k] ? f.k : 'autre', label, m, txt: String(f.txt || '').slice(0, 80), v: String(f.v || ''), exp: id, d, at: Date.now(), by: W.email }); tot += m;
+  }
+  if (!rows.length) return { error: 'aucun montant' };
+  writes.push(lotAdd(L.id, 'frais', rows)); await fsCommitTx(tok, null, writes);
+  return { ok: true, n: rows.length, total: tot };
+}
+/* Retrouver un chargement en cours d'après le message (produit, destination, vendeur) ; et un vendeur dans un chargement. */
+async function lotFind(tok, txt, vend) {
+  const all = (await fsQuery(tok, 'cultures', ['kind', 'status', 'pname', 'dest', 'day', 'q', 'vend', 'at'], ['kind', 'lot']).catch(() => [])).filter(L => L.status !== 'fini');
+  const w = aiNorm(txt).split(' ').filter(x => x.length >= 3), vn = aiNorm(vend || '');
+  const sc = L => w.reduce((t, x) => t + (aiNorm(L.pname).indexOf(x) >= 0 ? 3 : 0) + (aiNorm(L.dest).indexOf(x) >= 0 ? 3 : 0), 0) + (vn && (L.vend || []).some(V => aiNorm(V.name).indexOf(vn) >= 0 || vn.indexOf(aiNorm(V.name)) >= 0) ? 2 : 0);
+  const l = all.map(L => ({ L, s: sc(L) })).sort((x, y) => y.s - x.s || (+y.L.at || 0) - (+x.L.at || 0));
+  if (!l.length) return { list: [] };
+  if (l.length === 1 || l[0].s > l[1].s) return { one: l[0].L, list: all };
+  return { many: l.filter(x => x.s === l[0].s).map(x => x.L), list: all };
+}
+function lotVend(L, name) { const n = aiNorm(name); if (!n) return null; const V = L.vend || []; return V.find(v => aiNorm(v.name) === n) || V.find(v => aiNorm(v.name).indexOf(n) >= 0 || n.indexOf(aiNorm(v.name)) >= 0) || V.find(v => aiNorm(v.name).split(' ')[0] === n.split(' ')[0]) || null; }
+const lotTxt = L => (L.pname || 'produit') + ' → ' + (L.dest || '?') + ' du ' + String(L.day || '').split('-').reverse().join('/');
 async function bossOrder2(env, name, a, one, who) {
   const tok = await saToken(env), today = new Date().toISOString().slice(0, 10);
+  if (name === 'chargement_agro') {
+    const isDay = j => /^\d{4}-\d{2}-\d{2}$/.test(String(j || '')), act = String(a.action || ''), unit = (L, n) => { const u = L.unit || 'unité'; return n > 1 && u !== 'kg' && !/s$/.test(u) ? u + 's' : u; };
+    if (act === 'etat') {
+      const all = (await fsQuery(tok, 'cultures', ['kind', 'status', 'pname', 'dest', 'day', 'q', 'unit', 'vend', 'ventes', 'pertes', 'frais'], ['kind', 'lot']).catch(() => [])).filter(L => L.status !== 'fini');
+      const pay = {}; (await fsQuery(tok, 'payments', ['saleId', 'amount', 'act'], ['act', 'agro']).catch(() => [])).forEach(x => { if (x.saleId) pay[x.saleId] = (pay[x.saleId] || 0) + (+x.amount || 0); });
+      return { fait: true, chargements_en_cours: all.slice(0, 12).map(L => { const sold = (L.ventes || []).reduce((t, x) => t + (+x.q || 0), 0), gross = (L.ventes || []).reduce((t, x) => t + (+x.gross || 0), 0), com = (L.ventes || []).reduce((t, x) => t + (+x.com || 0), 0), fr = (L.frais || []).filter(f => f.k !== 'commission').reduce((t, f) => t + (+f.m || 0), 0);
+        return { chargement: lotTxt(L), envoyes: L.q + ' ' + unit(L, L.q), vendus: sold, ventes: fmtF(gross) + ' F', frais: fmtF(fr) + ' F', benefice_a_ce_jour: fmtF(gross - com - fr) + ' F', vendeurs: (L.vend || []).map(V => { const vs = (L.ventes || []).filter(x => x.v === V.id), q = vs.reduce((t, x) => t + (+x.q || 0), 0), lost = (L.pertes || []).filter(x => x.v === V.id).reduce((t, x) => t + (+x.q || 0), 0), due = vs.reduce((t, x) => t + Math.max(0, (+x.total || 0) - (pay[x.id] || 0)), 0); return { nom: V.name, recu: V.q, vendu: q, il_lui_reste: r3((+V.q || 0) - q - lost), doit: fmtF(due) + ' F' }; }) }; }), note: 'les factures annulées et les dépenses annulées sont comptées exactement sur la page Produits › Chargements' };
+    }
+    if (act === 'nouveau') {
+      const all = await prodAll(env), ag = all.filter(p => !p.mergedInto && (p.own || isAgroCat(p.cat))); let hits = prodFind(ag, a.produit || ''); if (!hits.length) hits = prodNear(ag, a.produit || '');
+      if (!hits.length) return { impossible: 'aucun produit agro « ' + (a.produit || '') + ' » ; produits : ' + ag.slice(0, 12).map(p => p.name).join(', ') };
+      if (hits.length > 1 && !hits.every(h => h.id === hits[0].id)) return { erreur: 'plusieurs produits : ' + hits.slice(0, 6).map(h => h.name).join(' ; ') + '. Demande lequel.' };
+      const P = hits[0], q = r3(+a.quantite || 0), dest = String(a.destination || '').replace(/\s+/g, ' ').trim().slice(0, 60), day = isDay(a.jour) ? a.jour : today;
+      if (!(q > 0)) return { erreur: 'il manque la quantité envoyée' }; if (!dest) return { erreur: 'il manque la destination' };
+      const old = (await fsQuery(tok, 'cultures', ['kind', 'pid', 'fr', 'vend', 'at'], ['kind', 'lot']).catch(() => [])).sort((x, y) => (+y.at || 0) - (+x.at || 0)), last = old.find(L => L.pid === P.id) || old[0] || {};
+      const L0 = { unit: P.unit || '' }, fr = {}, frais = [];
+      for (const f of (Array.isArray(a.frais) ? a.frais : []).slice(0, 8)) { const m = Math.round(+f.montant || 0); if (!(m > 0)) continue; const k = LOT_FR[f.type] ? f.type : 'autre'; fr[k] = { m, u: f.par_unite ? 'u' : 't' }; frais.push({ k, label: k === 'autre' ? String(f.nom || 'Autre frais') : '', m: f.par_unite ? Math.round(m * q) : m, txt: (f.par_unite ? q + ' ' + unit(L0, q) + ' × ' + fmtF(m) + ' F' : 'en tout'), d: day }); }
+      const known = {}; old.forEach(L => (L.vend || []).forEach(V => { const k = aiNorm(V.name); if (!known[k]) known[k] = V; }));
+      const vend = []; let vq = 0;
+      for (const v of (Array.isArray(a.vendeurs) ? a.vendeurs : []).slice(0, 10)) {
+        const nm = String(v.nom || '').replace(/\s+/g, ' ').trim().slice(0, 60); if (!nm) continue; const K = known[aiNorm(nm)] || {};
+        let tel = String(v.telephone || K.tel || '').trim(); if (!tel) { const f = bossFind(await bossClients(env), nm); if (f.exact && f.l.length === 1 && f.l[0].tel) tel = f.l[0].tel; }
+        if (keyOfPhone(tel).length < 11) return { erreur: 'il faut le numéro de téléphone de ' + nm + ' (il sert à suivre ce qu\'il doit)' };
+        const vqi = r3(+v.quantite || 0); vq += vqi;
+        vend.push({ id: 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: nm, tel, key: keyOfPhone(tel), q: vqi, com: Math.round(v.commission != null ? +v.commission : (K.com != null ? +K.com : ((last.vend || [])[0] || {}).com != null ? +last.vend[0].com : 1000)) || 0, garde: v.garde_commission === false ? false : (v.garde_commission === true ? true : K.garde !== false), at: Date.now() });
+      }
+      if (vq > q + 1e-6) return { erreur: 'les vendeurs reçoivent ' + vq + ', plus que les ' + q + ' du chargement' };
+      const cu = await cultFind(tok, P.name).catch(() => ({})), C = cu && cu.one ? cu.one : null, mode = PAY_N[a.moyen] && a.moyen !== 'credit' && a.moyen !== 'cheque' ? a.moyen : 'especes', ft = frais.reduce((t, f) => t + f.m, 0);
+      return { kind: 'lot', title: 'Chargement ' + P.name + ' → ' + dest, preview: 'Nouveau chargement : ' + q + ' ' + unit(L0, q) + ' de ' + P.name + ' → ' + dest + ' (' + String(day).split('-').reverse().join('/') + ')' + (C ? '\nCulture : ' + cultLabel(C) : '') +
+        (frais.length ? '\nFrais (notés dans Dépenses, payés en ' + PAY_N[mode] + ') :\n' + frais.map(f => '- ' + (LOT_FR[f.k] || f.label) + ' : ' + f.txt + ' = ' + fmtF(f.m) + ' F').join('\n') + '\nTotal des frais : ' + fmtF(ft) + ' F' : '\nFrais : aucun pour le moment') +
+        (vend.length ? '\nVendeurs :\n' + vend.map(V => '- ' + V.name + ' (' + V.tel + ') : ' + V.q + ' ' + unit(L0, V.q) + ', commission ' + fmtF(V.com) + ' F par ' + unit(L0, 1) + (V.garde ? ' (il la garde)' : ' (payée à part)')).join('\n') + (q - vq > 0 ? '\nPas encore donnés : ' + r3(q - vq) : '') : '\nVendeurs : à ajouter ensuite'),
+        ok: 'enregistrer ce chargement', payload: { action: 'nouveau', doc: Object.assign({ kind: 'lot', status: 'cours', pid: P.id, pname: String(P.name).slice(0, 120), unit: P.unit || '', q, day, dest, fr, vend, ventes: [], pertes: [], frais: [] }, P.sacKg ? { sacKg: +P.sacKg } : {}, C ? { culture: C.id, cultureName: cultLabel(C) } : {}), frais, mode } };
+    }
+    const F = await lotFind(tok, [a.chargement, a.produit, a.destination].filter(Boolean).join(' '), a.vendeur);
+    if (!F.one) return F.many ? { erreur: 'plusieurs chargements en cours : ' + F.many.map(lotTxt).join(' ; ') + '. Demande lequel (produit et destination).' } : { impossible: 'aucun chargement en cours' + (F.list.length ? '' : ' : il faut d\'abord en créer un (action nouveau)') };
+    const L = await lotGet(tok, F.one.id); if (!L) return { impossible: 'chargement introuvable' };
+    if (act === 'frais') {
+      const fl = []; for (const f of (Array.isArray(a.frais) ? a.frais : []).slice(0, 8)) { const m = Math.round(+f.montant || 0); if (!(m > 0)) continue; const k = LOT_FR[f.type] ? f.type : 'autre'; fl.push({ k, label: k === 'autre' ? String(f.nom || 'Autre frais') : '', m: f.par_unite ? Math.round(m * (+L.q || 0)) : m, txt: (f.par_unite ? L.q + ' ' + unit(L, L.q) + ' × ' + fmtF(m) + ' F' : 'en tout'), d: isDay(a.jour) ? a.jour : today }); }
+      if (!fl.length) return { erreur: 'il manque le montant du frais' }; const mode = PAY_N[a.moyen] && a.moyen !== 'credit' && a.moyen !== 'cheque' ? a.moyen : 'especes';
+      return { kind: 'lot', title: 'Frais du chargement ' + lotTxt(L), preview: 'Chargement ' + lotTxt(L) + '\nFrais (notés dans Dépenses, payés en ' + PAY_N[mode] + ') :\n' + fl.map(f => '- ' + (LOT_FR[f.k] || f.label) + ' : ' + f.txt + ' = ' + fmtF(f.m) + ' F').join('\n'), ok: 'noter ces frais', payload: { action: 'frais', lot: L.id, frais: fl, mode } };
+    }
+    if (act === 'vendeur') {
+      const g = (L.vend || []).reduce((t, x) => t + (+x.q || 0), 0), rest = r3((+L.q || 0) - g), out = [];
+      for (const v of (Array.isArray(a.vendeurs) ? a.vendeurs : [{ nom: a.vendeur, quantite: a.quantite }]).slice(0, 6)) {
+        const nm = String(v.nom || '').replace(/\s+/g, ' ').trim(); if (!nm) continue; const V0 = lotVend(L, nm), q = r3(+v.quantite || 0); if (!(q > 0)) return { erreur: 'il manque la quantité pour ' + nm };
+        if (V0) { out.push({ id: V0.id, name: V0.name, q, add: true }); continue; }
+        let tel = String(v.telephone || '').trim(); if (!tel) { const f = bossFind(await bossClients(env), nm); if (f.exact && f.l.length === 1 && f.l[0].tel) tel = f.l[0].tel; }
+        if (keyOfPhone(tel).length < 11) return { erreur: 'il faut le numéro de téléphone de ' + nm };
+        out.push({ id: 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: nm.slice(0, 60), tel, key: keyOfPhone(tel), q, com: Math.round(v.commission != null ? +v.commission : ((L.vend || [])[0] || {}).com != null ? +L.vend[0].com : 1000) || 0, garde: v.garde_commission !== false, at: Date.now() });
+      }
+      const tq = out.reduce((t, x) => t + x.q, 0); if (!out.length) return { erreur: 'il manque le vendeur' }; if (tq > rest + 1e-6) return { erreur: 'il ne reste que ' + rest + ' à donner dans ce chargement' };
+      return { kind: 'lot', title: 'Vendeurs du chargement ' + lotTxt(L), preview: 'Chargement ' + lotTxt(L) + '\n' + out.map(V => '- ' + V.name + (V.add ? ' reçoit encore ' : (V.tel ? ' (' + V.tel + ')' : '') + ' reçoit ') + V.q + ' ' + unit(L, V.q) + (V.add ? '' : ', commission ' + fmtF(V.com) + ' F' + (V.garde ? ' (il la garde)' : ' (payée à part)'))).join('\n') + '\nPas encore donnés ensuite : ' + r3(rest - tq), ok: 'enregistrer', payload: { action: 'vendeur', lot: L.id, out } };
+    }
+    const V = lotVend(L, a.vendeur || ''); if (!V) return { erreur: 'quel vendeur ? Dans ce chargement : ' + (L.vend || []).map(v => v.name).join(', ') };
+    const left = await lotLeft(tok, L, V);
+    if (act === 'vendu') {
+      const lines = (Array.isArray(a.lignes) ? a.lignes : []).map(l => ({ q: r3(+l.quantite || 0), px: Math.round(+l.prix || 0) })).filter(l => l.q > 0 && l.px > 0); if (!lines.length) return { erreur: 'il faut la quantité et le prix de chaque ligne' };
+      const sold = r3(lines.reduce((t, l) => t + l.q, 0)); if (sold > left + 1e-6) return { impossible: 'il ne reste que ' + left + ' ' + unit(L, left) + ' chez ' + V.name };
+      const gross = lines.reduce((t, l) => t + Math.round(l.q * l.px), 0), com = Math.round(sold * (+V.com || 0)), net = V.garde === false ? gross : gross - Math.min(gross, com);
+      return { kind: 'lot', title: 'Vente de ' + V.name, preview: 'Chargement ' + lotTxt(L) + '\n' + V.name + ' a vendu : ' + lines.map(l => l.q + ' × ' + fmtF(l.px) + ' F').join(' + ') + ' = ' + fmtF(gross) + ' F\nSa commission : ' + fmtF(com) + ' F' + (V.garde === false ? ' (payée à part)' : ' (il la garde)') + '\nFacture Saloum Agro à crédit à son nom : ' + fmtF(net) + ' F (il doit vous remettre cet argent)\nIl lui restera ' + r3(left - sold) + ' ' + unit(L, left - sold) + '.', ok: 'enregistrer la vente', payload: { action: 'vendu', lot: L.id, v: V.id, lignes: lines } };
+    }
+    if (act === 'argent') {
+      const ids = (L.ventes || []).filter(x => x.v === V.id).map(x => x.id), open = (await bossOpen(env, V.key)).filter(x => ids.indexOf(x.id) >= 0), due = open.reduce((t, x) => t + x.left, 0), m = Math.round(+a.montant || 0);
+      if (!(m > 0)) return { erreur: 'il manque la somme remise' }; if (!due) return { impossible: V.name + ' ne doit plus rien sur ce chargement' };
+      const mode = PAY_N[a.moyen] && ['credit', 'echange', 'cheque'].indexOf(a.moyen) < 0 ? a.moyen : 'especes'; if (m > due) return { erreur: V.name + ' ne doit que ' + fmtF(due) + ' F sur ce chargement (pas ' + fmtF(m) + ' F)' };
+      return { kind: 'lot', title: 'Argent remis par ' + V.name, preview: 'Chargement ' + lotTxt(L) + '\n' + V.name + ' remet ' + fmtF(m) + ' F en ' + PAY_N[mode] + '\nIl devait ' + fmtF(due) + ' F ; il devra encore ' + fmtF(due - m) + ' F.', ok: 'enregistrer le paiement', payload: { action: 'argent', lot: L.id, v: V.id, m, mode } };
+    }
+    if (act === 'perdu') {
+      const q = r3(+a.quantite || 0); if (!(q > 0)) return { erreur: 'il manque la quantité' }; if (q > left + 1e-6) return { impossible: 'il ne reste que ' + left + ' chez ' + V.name };
+      return { kind: 'lot', title: (a.revenu ? 'Revenus' : 'Perdus') + ' · ' + V.name, preview: 'Chargement ' + lotTxt(L) + '\n' + q + ' ' + unit(L, q) + (a.revenu ? ' revenus chez nous' : ' perdus ou abîmés') + ' (' + V.name + ')' + '\nIl lui restera ' + r3(left - q) + ' ' + unit(L, left - q) + '.', ok: 'enregistrer', payload: { action: 'perdu', lot: L.id, v: V.id, q, k: a.revenu ? 'retour' : 'perte' } };
+    }
+    return { erreur: 'action inconnue : nouveau, vendeur, vendu, argent, perdu, frais ou etat' };
+  }
   /* ===== Catégories et corrections de dépenses (17/12/2026 : Elhadji demandait la catégorie « Dépenses récolte » pour 3 dépenses ; l'assistant n'avait pas d'outil et a répondu « je ne peux pas » pendant une demi-heure) ===== */
   if (name === 'nouvelle_categorie_depense') {
     const F = await expCatFind(tok, a.nom); if (!F) return { erreur: 'il manque le nom de la catégorie' };
@@ -4193,7 +4348,7 @@ async function bossOrder2(env, name, a, one, who) {
     let acct = await coAcctOf(tok, co, act); if (who && who.agro && act === 'agro' && who.hold) acct = who.hold;
     const coN = act === 'agro' ? 'Saloum Univers Services Groupe (Saloum Agro, sans TVA)' : co === 'SUNUS' ? 'Saloum Univers Services Groupe (TVA ' + rate + ' %)' : 'Saloum Automobile (sans TVA)';
     const low = await pxLow(tok, L.items).catch(() => []);
-    if (low.length && who) return { impossible: 'prix trop bas : ' + low.join(' ; ') + '. Seul Mandiaye peut vendre sous le prix minimum : remonte le prix ou demande-lui.' };
+    if (low.length && who && !who.lot) return { impossible: 'prix trop bas : ' + low.join(' ; ') + '. Seul Mandiaye peut vendre sous le prix minimum : remonte le prix ou demande-lui.' };
     const dpv = await dupVente(tok, L.items, ttc).catch(() => '');
     return { kind: 'vente', title: 'Vente' + (cl && cl.name ? ' à ' + cl.name : ''), preview: (low.length ? '⚠️ Prix sous le minimum : ' + low.join(' ; ') + '. Votre « oui » le confirme.\n\n' : '') + (dpv ? '⚠️ ' + dpv + ' Vérifiez que ce n\'est pas la même.\n\n' : '') + 'Vente au comptoir · ' + site + '\nClient : ' + (cl && cl.name ? cl.name + (cl.phone ? ' (' + cl.phone + ')' : '') : 'client de passage') + '\nFacture : ' + coN + '\n' + linesTxt(L.items) + (disc ? '\nRemise : - ' + fmtF(disc) + ' F' : '') + (rate ? '\nHors taxe : ' + fmtF(ht) + ' F · TVA : ' + fmtF(tva) + ' F' : '') + '\nTotal : ' + fmtF(ttc) + ' F\nPaiement : ' + (split ? split.map(x => fmtF(x.a) + ' F ' + (PAY_N[x.m] || 'Virement')).join(' + ') + (rest > 0 ? ' · reste à payer ' + fmtF(rest) + ' F' : '') : PAY_N[pay]) + (a.envoyer_facture !== false && ck.length >= 11 ? '\nLa facture part en PDF sur son WhatsApp.' : ''), ok: 'enregistrer cette vente', payload: { items: clean0(L.items), co, rate, ht, tva, ttc, disc, act, acct, site, pay, split, client: cl && (cl.name || cl.phone) ? cl : null, clientKey: ck.length >= 11 ? ck : '', prefix: co === 'SUNUS' ? K.prefix : 'V', send: a.envoyer_facture !== false && ck.length >= 11 } };
   }
@@ -4342,9 +4497,36 @@ async function bossOrder2(env, name, a, one, who) {
 /* Fait l'action après le « oui » (mêmes règles que les pages du logiciel). */
 async function aiTaskDo2(env, t) {
   const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), p = t.payload, rid = () => 'ia' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const BY = t.who ? { by: t.who.email, byName: t.who.name + ' (par WhatsApp)' } : { by: 'assistant', byName: 'Mandiaye (par WhatsApp)' }, WHO = t.who ? t.who.name : 'Mandiaye';
-  const jr = (type, text) => bossDoc(root, 'journal', 'boss-' + rid(), Object.assign({ type, text: WHO + ' (par WhatsApp, avec l\'assistant) : ' + text }, BY));
+  const BY = t.who ? { by: t.who.email, byName: t.who.name + (t.via || ' (par WhatsApp)') } : { by: 'assistant', byName: 'Mandiaye (par WhatsApp)' }, WHO = t.who ? t.who.name : 'Mandiaye';
+  const jr = (type, text) => bossDoc(root, 'journal', 'boss-' + rid(), Object.assign({ type, text: WHO + (t.via || ' (par WhatsApp, avec l\'assistant)') + ' : ' + text }, BY));
   const now = Date.now(), year = new Date().getFullYear(), day = new Date().toISOString().slice(0, 10);
+  if (t.kind === 'lot') {
+    const W = { email: t.who ? t.who.email : 'assistant', name: WHO, via: t.via || ' (par WhatsApp)' };
+    if (p.action === 'nouveau') {
+      const lid = 'lot' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), doc = Object.assign({}, p.doc, { by: W.email, byName: WHO + W.via, at: Date.now() });
+      await fsCommitTx(tok, null, [bossDoc(root, 'cultures', lid, doc), jr('stock', 'chargement de ' + doc.q + ' ' + (doc.unit || '') + ' de ' + doc.pname + ' pour ' + doc.dest)]);
+      let fr = ''; if ((p.frais || []).length) { const r = await lotFrais(env, Object.assign({ id: lid }, doc), p.frais, p.mode, W).catch(e => ({ error: String(e && e.message || e) })); fr = r.error ? '\n⚠️ Les frais ne sont pas notés (' + r.error + ') : ajoutez-les sur la page du chargement.' : '\nFrais notés dans Dépenses : ' + fmtF(r.total) + ' F.'; }
+      return 'Fait : chargement enregistré (' + doc.q + ' ' + (doc.unit && doc.q > 1 && doc.unit !== 'kg' && !/s$/.test(doc.unit) ? doc.unit + 's' : (doc.unit || '')) + ' de ' + doc.pname + ' → ' + doc.dest + ').' + fr + '\nÀ voir dans Produits › Chargements.';
+    }
+    const L = await lotGet(tok, p.lot); if (!L) return 'Pas enregistré : ce chargement n\'existe plus.';
+    if (p.action === 'frais') { const r = await lotFrais(env, L, p.frais, p.mode, W); return r.error ? 'Pas enregistré : ' + r.error : 'Fait : frais notés dans Dépenses (' + fmtF(r.total) + ' F), comptés dans le chargement ' + lotTxt(L) + '.'; }
+    if (p.action === 'vendeur') {
+      const g = (L.vend || []).reduce((t, x) => t + (+x.q || 0), 0), tq = p.out.reduce((t, x) => t + x.q, 0); if (tq > r3((+L.q || 0) - g) + 1e-6) return 'Pas enregistré : il ne reste que ' + r3((+L.q || 0) - g) + ' à donner.';
+      const vend = (L.vend || []).map(x => { const o = p.out.find(y => y.add && y.id === x.id); return o ? Object.assign({}, x, { q: r3((+x.q || 0) + o.q) }) : x; }).concat(p.out.filter(o => !o.add).map(o => { const x = Object.assign({}, o); delete x.add; return x; }));
+      await fsCommitTx(tok, null, [fsUpd(root, 'cultures/' + L.id, { vend })]); return 'Fait : ' + p.out.map(o => o.name + ' reçoit ' + o.q).join(', ') + ' (chargement ' + lotTxt(L) + ').';
+    }
+    const V = (L.vend || []).find(x => x.id === p.v); if (!V) return 'Pas enregistré : ce vendeur n\'est plus dans le chargement.';
+    if (p.action === 'vendu') { const r = await lotSell(env, L, V, p.lignes, W); return r.error ? 'Pas enregistré : ' + r.error : 'Fait : facture ' + r.no + ' à crédit au nom de ' + V.name + ' : ' + fmtF(r.total) + ' F' + (r.com ? ' (ventes ' + fmtF(r.gross) + ' F − sa commission ' + fmtF(r.com) + ' F)' : '') + '. Il lui reste ' + r.left + '.'; }
+    if (p.action === 'argent') {
+      const ids = (L.ventes || []).filter(x => x.v === V.id).map(x => x.id), open = (await bossOpen(env, V.key)).filter(x => ids.indexOf(x.id) >= 0); let left = p.m; const writes = [];
+      for (const s of open) { if (left <= 0) break; const part = Math.min(left, s.left); left -= part; writes.push(bossDoc(root, 'payments', rid(), Object.assign({ saleId: s.id, saleNo: s.no, clientKey: V.key, clientName: V.name, amount: part, mode: p.mode, act: 'agro', detail: 'Chargement ' + lotTxt(L) }, BY))); }
+      if (!writes.length) return 'Pas enregistré : ' + V.name + ' ne doit plus rien sur ce chargement.';
+      await fsCommitTx(tok, null, writes.concat([jr('paiement', 'argent remis par ' + V.name + ' (chargement ' + lotTxt(L) + ') : ' + fmtF(p.m - Math.max(0, left)) + ' F en ' + p.mode)]));
+      return 'Fait : ' + fmtF(p.m - Math.max(0, left)) + ' F remis par ' + V.name + ' (' + writes.length + ' facture' + (writes.length > 1 ? 's' : '') + ')' + (left > 0 ? '. ' + fmtF(left) + ' F de trop n\'ont pas été notés.' : '.');
+    }
+    if (p.action === 'perdu') { if (p.q > await lotLeft(tok, L, V) + 1e-6) return 'Pas enregistré : il ne lui reste plus autant.'; await fsCommitTx(tok, null, [lotAdd(L.id, 'pertes', [{ v: V.id, q: p.q, k: p.k, why: '', d: day, at: Date.now(), by: W.email }])]); return 'Fait : ' + p.q + (p.k === 'retour' ? ' revenus chez nous' : ' perdus') + ' (' + V.name + ').'; }
+    return 'Je ne sais pas faire cela.';
+  }
   if (t.kind === 'expcat') { await fsCommitTx(tok, null, [expCatAdd(root, p.cat), jr('depense', 'nouvelle catégorie de dépense « ' + p.cat + ' »')]); return 'Fait : la catégorie « ' + p.cat + ' » est dans la liste des dépenses.'; }
   if (t.kind === 'expedit') {
     /* Relu juste avant d'écrire : une dépense annulée entre-temps n'est pas touchée. Seuls cat / act / note changent ; l'ancienne valeur est gardée (catOld, actOld). */
@@ -4360,18 +4542,20 @@ async function aiTaskDo2(env, t) {
   if (t.kind === 'vente') {
     for (let tries = 0; tries < 3; tries++) {
       const tx = await fsTx(tok), cid = p.co === 'SUNUS' ? 'fac-SUNUS-' + year : 'ventes-' + year, cf = await fsGetTx(tok, 'counters/' + cid, tx), n = ((cf && fsVal(cf.n)) || 0) + 1, no = p.prefix + year + '-' + ('0000' + n).slice(-5);
-      const writes = [], low = [];
+      const writes = [], low = [], seen = {}, pw = {};
+      /* Le même produit sur plusieurs lignes (plusieurs prix, 18/12/2026 : chargements) : le stock de la 2e ligne part de ce qu'a laissé la 1re, et la fiche est écrite une seule fois. */
       for (const it of p.items.filter(i => i.pid)) {
-        const f = await fsGetTx(tok, 'products/' + it.pid, tx); if (!f) continue;
-        const own = fsVal(f.own), stock = Object.assign({}, fsVal(f.stock) || {}), qty0 = fsVal(f.qty); let before = typeof stock[p.site] === 'number' ? stock[p.site] : null;
+        const f = seen[it.pid] ? seen[it.pid].f : await fsGetTx(tok, 'products/' + it.pid, tx); if (!f) continue;
+        const own = fsVal(f.own), stock = seen[it.pid] ? seen[it.pid].stock : Object.assign({}, fsVal(f.stock) || {}), qty0 = fsVal(f.qty); let before = typeof stock[p.site] === 'number' ? stock[p.site] : null; seen[it.pid] = { f, stock };
         if (before === null && typeof qty0 !== 'number' && !own) continue; before = before || 0; let after = r3(before - it.qty);
         if (after < 0 && own) { const got = r3(-after); before = r3(before + got); after = 0; writes.push(bossDoc(root, 'stockMoves', rid(), Object.assign({ productId: it.pid, name: it.name.slice(0, 120), site: p.site, type: 'entree', delta: got, after: before, reason: 'Production (récolte, pêche) · d\'après la vente', doc: 'recolte:' + day }, BY))); }
         if (after < 0) return 'Pas enregistré : stock insuffisant pour ' + it.name + ' à ' + p.site + ' (il en reste ' + before + '). Corrigez la vente.';
         stock[p.site] = after; const tot = Object.keys(stock).reduce((s, k) => s + (+stock[k] || 0), 0), min = +fsVal(f.min) || 0;
         if (!own && (after <= 0 || (min && after <= min))) low.push(it.name + ' : ' + after + ' à ' + p.site);
-        writes.push(fsUpd(root, 'products/' + it.pid, { stock, qty: tot, inStock: tot > 0, updatedAt: now, updatedBy: 'assistant' }));
+        pw[it.pid] = fsUpd(root, 'products/' + it.pid, { stock: Object.assign({}, stock), qty: tot, inStock: tot > 0, updatedAt: now, updatedBy: 'assistant' });
         writes.push(bossDoc(root, 'stockMoves', rid(), Object.assign({ productId: it.pid, name: it.name.slice(0, 120), site: p.site, type: 'vente', delta: -it.qty, after, reason: 'Vente au comptoir', doc: no }, BY)));
       }
+      Object.keys(pw).forEach(k => writes.push(pw[k]));
       const base = Object.assign({ no, items: p.items, total: p.ttc, company: p.co, pay: p.pay, received: p.pay === 'credit' ? 0 : p.ttc, change: 0, site: p.site, status: 'validee', day, act: p.act, acct: p.acct }, BY);
       if (p.rate) base.sub = { ht: p.ht, tva: p.tva, rate: p.rate };
       if (p.client) base.client = p.client; if (p.clientKey) base.clientKey = p.clientKey;
@@ -4383,12 +4567,12 @@ async function aiTaskDo2(env, t) {
       (p.split || []).forEach(l => { const pd = Object.assign({ saleId: sid, saleNo: no, clientName: (p.client && p.client.name) || '', amount: l.a, mode: l.m, act: p.act }, BY); if (p.acct) pd.acct = p.acct; if (p.clientKey) pd.clientKey = p.clientKey; writes.push(bossDoc(root, 'payments', rid(), pd)); });
       writes.push(jr(p.pay === 'credit' && !p.split ? 'vente' : 'argent', 'vente ' + no + ' · ' + fmtF(p.ttc) + ' F (' + (p.split ? p.split.map(l => fmtF(l.a) + ' F ' + (PAY_N[l.m] || 'Virement')).join(' + ') : PAY_N[p.pay]) + ')' + (p.client && p.client.name ? ' · ' + p.client.name : '')));
       try { await fsCommitTx(tok, tx, writes); } catch (e) { if (tries < 2) continue; throw e; }
-      PROD_CACHE = null;
+      PROD_CACHE = null; p._sid = sid; p._no = no;
       if (p.clientKey && p.client && p.client.name) { try { await fsCommitTx(tok, null, [{ update: { name: root + '/clients/' + p.clientKey, fields: toFs({ name: p.client.name, phone: p.client.phone, updatedAt: now, updatedBy: 'assistant' }).mapValue.fields }, currentDocument: { exists: false } }]); } catch (e) {} }
       let sent = '';
       /* Pas de numéro de client (ou envoi refusé par le vendeur) : la facture part en PDF à celui qui a fait la vente (équipe ou Mandiaye). */
-      if (!(p.send && p.clientKey)) { try { const me = t.who ? keyOfPhone(t.who.tel || '') : (await aiConf()).boss; if (/^\d{11,15}$/.test(me || '')) { const e = await sendSaleInvoice(env, sid, me).catch(x => String(x && x.message || x)); if (!e) { sent = '\nLa facture est partie en PDF sur votre WhatsApp.'; p.send = true; } } } catch (e) {} }
-      if (p.send && p.clientKey && !sent) { const e = await sendSaleInvoice(env, sid, p.clientKey).catch(x => String(x && x.message || x)); sent = e ? '\nLa facture n\'est pas partie (' + e + ') : envoyez-la depuis Caisse › Ventes du jour.' : '\nLa facture est partie en PDF sur le WhatsApp du client.'; }
+      if (!p.quiet && !(p.send && p.clientKey)) { try { const me = t.who ? keyOfPhone(t.who.tel || '') : (await aiConf()).boss; if (/^\d{11,15}$/.test(me || '')) { const e = await sendSaleInvoice(env, sid, me).catch(x => String(x && x.message || x)); if (!e) { sent = '\nLa facture est partie en PDF sur votre WhatsApp.'; p.send = true; } } } catch (e) {} }
+      if (!p.quiet && p.send && p.clientKey && !sent) { const e = await sendSaleInvoice(env, sid, p.clientKey).catch(x => String(x && x.message || x)); sent = e ? '\nLa facture n\'est pas partie (' + e + ') : envoyez-la depuis Caisse › Ventes du jour.' : '\nLa facture est partie en PDF sur le WhatsApp du client.'; }
       return 'Fait : vente ' + no + ' de ' + fmtF(p.ttc) + ' F enregistrée (' + (p.split ? p.split.map(l => fmtF(l.a) + ' F ' + (PAY_N[l.m] || 'Virement')).join(' + ') : PAY_N[p.pay]) + ').' + sent + (low.length ? '\n⚠️ Stock bas après cette vente : ' + low.join(' ; ') + '. Pensez à commander.' : '') + (p.send ? '' : '\nPour envoyer la facture en PDF : Caisse › Ventes du jour › ' + no + '.');
     }
   }
@@ -4874,7 +5058,7 @@ const TEAM_RUN = {
 };
 function teamSys(who) {
   const can = [who.read ? 'voir tout le logiciel, en lecture seulement (clients, comptes, créances, ventes, stock, atelier, rendez-vous, toutes les données)' : 'voir l\'agro (Notre production, ses ventes et récoltes) et ses propres signalements',
-    who.agro ? 'tout faire côté agro : vendre les produits agro (faire_vente, l\'argent va dans son compte de versement), corriger le stock d\'un produit agro, noter une récolte, noter une dépense Saloum Agro, signaler un versement à Mandiaye ; et l\'ACCOMPAGNER COMME AGRONOME sur les techniques de culture et les intrants (engrais de fond, urée, NPK, traitements, arrosage, récolte, qualité Extra, conservation) : regarde ses cultures avec l\'outil cultures et donne les doses calculées pour la surface, en français simple ou en wolof' : '',
+    who.agro ? 'tout faire côté agro : vendre les produits agro (faire_vente, l\'argent va dans son compte de versement), corriger le stock d\'un produit agro, noter une récolte, noter une dépense Saloum Agro, signaler un versement à Mandiaye, suivre les CHARGEMENTS (outil chargement_agro : une récolte envoyée chez des vendeurs, coxeurs ou bana-bana, n\'importe où ; ce que chaque vendeur a vendu, à quel prix, ce qui reste chez lui, ce qu\'il doit ; frais de récolte, transport, transport des récolteurs, déchargement ; quand un vendeur remet l\'argent : action argent) ; et l\'ACCOMPAGNER COMME AGRONOME sur les techniques de culture et les intrants (engrais de fond, urée, NPK, traitements, arrosage, récolte, qualité Extra, conservation) : regarde ses cultures avec l\'outil cultures et donne les doses calculées pour la surface, en français simple ou en wolof' : '',
     who.atelier ? 'tout faire côté atelier, comme dans le logiciel : ouvrir une réparation avec sa fiche de réception (ouvrir_reparation), ajouter pièces et main d\'œuvre (travaux_reparation), choisir les intervenants (intervenants_reparation), prendre un rendez-vous, préparer un devis, facturer la réparation et encaisser (facturer_reparation : l\'argent va dans son compte « Argent reçu » jusqu\'au versement à Mandiaye), faire le bon de sortie (bon_de_sortie), créer un client' : '',
     who.read ? 'signaler l\'argent reçu d\'un client, demander une facture à Mandiaye' : '', 'faire passer n\'importe quel message à Mandiaye (outil message_a_mandiaye : préparé, puis envoyé après son « oui »)'].filter(Boolean).join(' ; ');
   return 'COMME UN COLLÈGUE (demande du propriétaire, 06/12/2026). Réponds court et naturel, comme au téléphone entre collègues : une à trois phrases, pas de liste, pas de titres. Réponds seulement à ce qu\'il demande. Une salutation ou « tu marches bien ? » : réponds juste à ça, en une phrase. Ne récite jamais tout ce que tu sais faire ; s\'il le demande, donne deux ou trois exemples utiles et propose-lui de commencer. Ne parle jamais de « oui » ou de « waaw » à donner quand ce n\'est pas le moment. Ne fais passer un message à Mandiaye QUE s\'il te le demande clairement. FICHE PRÉPARÉE (le propriétaire, 18/12/2026 : « on n\'a pas besoin de ces longs détails, pour économiser le crédit Claude ») : quand tu prépares une fiche, ne réponds rien ou quelques mots ; ne redis jamais le montant, la catégorie, le jour, le moyen de paiement ni un avertissement ⚠️ : la fiche les montre juste après. Pose une question seulement s\'il manque une information indispensable. PLUSIEURS ORDRES dans un même message : appelle tous les outils de préparation dans la MÊME réponse (après une préparation, tu n\'as plus de tour). \n' + 'QUI TE PARLE. Tu ne parles PAS avec Mandiaye : tu parles avec ' + who.name + ', ' + who.title + ' de l\'entreprise (membre de l\'équipe, pas un client). Partout où les consignes ci-dessous disent « Mandiaye » pour la personne qui te parle, comprends « ' + who.name + ' » ; Mandiaye reste le gérant.\n' +
@@ -5460,7 +5644,7 @@ async function eauDo(env, P) {
 async function teamDo(env, C, who, P, phoneId) {
   if (P.kind === 'eaurel') return eauDo(env, P); /* robinets d'eau de Cheikh */
   if (who && who.full && ['msgboss', 'ech'].indexOf(P.kind) < 0) return aiTaskDo(env, C, { l: {}, phoneId }, P); /* tous les pouvoirs : comme Mandiaye */
-  if (['depense', 'expcat', 'expedit', 'recolte', 'vente', 'stock', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit', 'rdv', 'devis', 'client', 'cliedit'].indexOf(P.kind) >= 0) return aiTaskDo(env, C, { l: {}, phoneId }, P);
+  if (['lot', 'depense', 'expcat', 'expedit', 'recolte', 'vente', 'stock', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit', 'rdv', 'devis', 'client', 'cliedit'].indexOf(P.kind) >= 0) return aiTaskDo(env, C, { l: {}, phoneId }, P);
   if (P.kind === 'msgboss') { /* message libre à Mandiaye (demande du propriétaire, 06/12/2026) : Échanges › Général, notification, et WhatsApp */
     try {
       const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), id = 'wa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -5493,7 +5677,7 @@ async function teamWho(env, TM) {
   const tok = await saToken(env), st = TM.staff ? await fsGet('staff/' + encodeURIComponent(TM.staff), tok).catch(() => null) : null;
   if (!st || fsVal(st.active) === false) return null;
   const role = fsVal(st.role), perms = fsVal(st.perms) || [], read = role === 'direction' && (perms.indexOf('lecture') >= 0 || perms.indexOf('patron') >= 0), agro = role === 'agro' || perms.indexOf('agro') >= 0, atelier = read && perms.indexOf('atelier') >= 0;
-  const tools = ['mes_signalements', 'message_a_mandiaye', 'retirer_en_attente', 'envoyer_facture'].concat(read ? ['chercher_client', 'compte_client', 'creances', 'ventes', 'chercher_piece', 'catalogue_frey', 'reparations', 'rendez_vous', 'lire_donnees', 'production', 'cultures'] : [], agro ? ['production', 'cultures', 'chercher_piece', 'catalogue_frey', 'noter_recolte', 'noter_depense', 'modifier_depense', 'nouvelle_categorie_depense', 'signaler_versement', 'faire_vente', 'corriger_stock', 'creer_produit'] : [], read ? ['signaler_argent_recu', 'demander_facture'] : [],
+  const tools = ['mes_signalements', 'message_a_mandiaye', 'retirer_en_attente', 'envoyer_facture'].concat(read ? ['chercher_client', 'compte_client', 'creances', 'ventes', 'chercher_piece', 'catalogue_frey', 'reparations', 'rendez_vous', 'lire_donnees', 'production', 'cultures'] : [], agro ? ['production', 'cultures', 'chercher_piece', 'catalogue_frey', 'noter_recolte', 'noter_depense', 'modifier_depense', 'nouvelle_categorie_depense', 'signaler_versement', 'faire_vente', 'corriger_stock', 'creer_produit', 'chargement_agro'] : [], read ? ['signaler_argent_recu', 'demander_facture'] : [],
     /* Lecture + atelier (Ablaye, 07/12/2026) : tout l'atelier par WhatsApp, comme dans le logiciel. */
     atelier ? ['chercher_client', 'reparations', 'rendez_vous', 'chercher_piece', 'catalogue_frey', 'creer_client', 'modifier_client', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'prendre_rendez_vous', 'preparer_devis', 'facturer_reparation', 'bon_de_sortie'] : []);
   /* Compte de versement de la personne (comptes avec « holder ») : ses ventes agro y entrent, comme dans le logiciel. */
@@ -5781,7 +5965,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
       const id = await aiDevisTask(env, C2, String(a.texte || txt), null, null);
       return id ? { prepare: true, tache: id, suite: 'le devis est montré à Mandiaye juste après ta réponse (ne la répète pas) ; il est enregistré et envoyé après son « oui »' } : { impossible: 'je n\'ai trouvé aucune ligne de devis (travail ou pièce avec un prix) dans le message' };
     }
-    if (['nouvelle_categorie_depense', 'modifier_depense', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'encaisser_paiement', 'compte_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'changer_proprietaire_vehicule', 'noter_recolte', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'corriger_stock', 'creer_produit', 'creer_client', 'modifier_client', 'commande_fournisseur', 'modifier_commande_fournisseur', 'envoyer_facture'].indexOf(name) >= 0) {
+    if (['chargement_agro', 'nouvelle_categorie_depense', 'modifier_depense', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'encaisser_paiement', 'compte_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'changer_proprietaire_vehicule', 'noter_recolte', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'corriger_stock', 'creer_produit', 'creer_client', 'modifier_client', 'commande_fournisseur', 'modifier_commande_fournisseur', 'envoyer_facture'].indexOf(name) >= 0) {
       if (who && !who.full && name === 'noter_depense') a.activite = 'agro'; /* le responsable agro : seulement les dépenses Saloum Agro */
       const T = BOSS_NEW.indexOf(name) >= 0 ? await bossOrder2(env, name, a, one, who) : await bossOrder(env, name, a, one); if (T.erreur || T.impossible || T.fait) return T;
       if (who) { T.who = { email: who.email, name: who.name, tel: who.tel || '' }; if (dry) return { prepare: true, resume: T.preview }; who.pend = T; return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse (ne la répète pas) ; c\'est fait seulement après son « oui »' }; }
