@@ -15,6 +15,9 @@
   function addDays(k, n) { var d = new Date(k + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
   function fr(k) { return k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4); }
   function ms(v) { var T = A().toDate; if (!v) return 0; if (typeof v === 'number') return v; var d = T(v); return d ? d.getTime() : 0; }
+  /* L'heure de la facture, heure de Dakar (le propriétaire, 18/12/2026 : « il faut afficher l'heure de la facturation », v862). */
+  var HM = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', hour: '2-digit', minute: '2-digit', hour12: false });
+  function hm(v) { var t = ms(v); return t ? HM.format(new Date(t)).replace(/[^\d:]/g, '') : ''; }
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   var st = { p: '7', from: '', to: '', site: '' }, D = null, DAt = 0, last = null;
   /* La période choisie reste la même pendant la session (même après un rechargement) ; à la prochaine ouverture : 7 jours, comme l'ancien. */
@@ -196,7 +199,7 @@
     var N = { v: 0, a: 0, rv: 0, ra: 0, dv: 0, da: 0, f: 0, p: 0 };
     D.sales.forEach(function (s) {
       if (!inR(s.day) || !siteOk(s)) return;
-      var tot = s.total || 0, who = (s.client && s.client.name) || 'Client au comptoir', row = { no: s.no, d: s.day, who: who, k: s.clientKey || '', sid: s.id };
+      var tot = s.total || 0, who = (s.client && s.client.name) || 'Client au comptoir', row = { no: s.no, d: s.day, h: hm(s.at), who: who, k: s.clientKey || '', sid: s.id };
       N.v += tot; N.f++; N.p += tot - (s._cost || 0);
       o.L.v.push(Object.assign({ m: tot }, row)); o.L.f.push(Object.assign({ m: 1, mt: tot }, row));
       o.L.p.push(Object.assign({ m: tot - (s._cost || 0), x: 'vente ' + a.fmt(tot) + ' F − achat ' + a.fmt(s._cost || 0) + ' F' + (s._costDet && s._costDet.length ? ' (' + s._costDet.join(', ') + ')' : '') }, row));
@@ -209,7 +212,7 @@
     D.payments.forEach(function (p) { var k = key(new Date(ms(p.at))); if (!inR(k)) return; var nn = pmName(p.mode); o.pm[nn] = (o.pm[nn] || 0) + (p.amount || 0); bump(k, 'pr', p.amount || 0); });
     D.returns.forEach(function (x) {
       var k = key(new Date(ms(x.at))); if (!inR(k)) return;
-      N.rv += x.amount || 0; o.L.rv.push({ no: x.no || x.saleNo || 'Retour', d: k, who: x.clientName || (x.client && x.client.name) || '', k: x.clientKey || '', m: x.amount || 0, ret: x.id || '', x: ['facture ' + (x.saleNo || ''), x.items && window.SU_CLIENTS && window.SU_CLIENTS.retWhat ? window.SU_CLIENTS.retWhat(x) : '', x.reason || ''].filter(Boolean).join(' · ') }); /* les pièces exactes et la facture (16/12/2026) */
+      N.rv += x.amount || 0; o.L.rv.push({ no: x.no || x.saleNo || 'Retour', d: k, h: hm(x.at), who: x.clientName || (x.client && x.client.name) || '', k: x.clientKey || '', m: x.amount || 0, ret: x.id || '', x: ['facture ' + (x.saleNo || ''), x.items && window.SU_CLIENTS && window.SU_CLIENTS.retWhat ? window.SU_CLIENTS.retWhat(x) : '', x.reason || ''].filter(Boolean).join(' · ') }); /* les pièces exactes et la facture (16/12/2026) */
     });
     D.expenses.forEach(function (x) {
       var k = x.date || key(new Date(ms(x.at))); if (!inR(k) || st.site) return;
@@ -637,10 +640,10 @@
   function detail(t) {
     var a = A(), esc = a.esc, x = last; if (!x) return; var o = x.o;
     var name = TILES.filter(function (y) { return y[0] === t; })[0][1], money = function (v) { return t === 'f' ? a.fmt(Math.round(v)) : (/^r[va]$/.test(t) && Math.round(v) > 0 ? '− ' : '') + a.fmt(Math.round(v)) + ' F'; };
-    var months = Object.keys(o.M).sort().reverse(), list = (o.L[t] || []).slice().sort(function (p, q) { return p.d < q.d ? 1 : -1; });
+    var months = Object.keys(o.M).sort().reverse(), dk = function (r) { return String(r.d || '') + ' ' + (r.h || '00:00'); }, list = (o.L[t] || []).slice().sort(function (p, q) { return dk(p) < dk(q) ? 1 : dk(p) > dk(q) ? -1 : 0; });
     var link = function (r) { return r.pid ? '#/achats/' + encodeURIComponent(r.pid) : r.sid ? '' : r.k ? '#/clients/' + encodeURIComponent(r.k) : r.no === 'Dépense' ? '#/depenses' : ''; };
     var rowH = function (r) {
-      var h = link(r), inner = '<span class="grow"><b>' + esc(r.no || '') + '</b> · ' + esc(r.who || '') + '<div class="small muted">' + fr(r.d) + (r.x ? ' · ' + esc(r.x) : '') + '</div></span><b>' + (t === 'f' ? (r.mt != null ? a.fmt(Math.round(r.mt)) + ' F' : '') : money(r.m)) + '</b><span class="db-go">›</span>';
+      var h = link(r), inner = '<span class="grow"><b>' + esc(r.no || '') + '</b> · ' + esc(r.who || '') + '<div class="small muted">' + fr(r.d) + (r.h ? ' à ' + esc(r.h) : '') + (r.x ? ' · ' + esc(r.x) : '') + '</div></span><b>' + (t === 'f' ? (r.mt != null ? a.fmt(Math.round(r.mt)) + ' F' : '') : money(r.m)) + '</b><span class="db-go">›</span>';
       return r.ret ? '<button type="button" class="item" data-ret="' + esc(r.ret) + '">' + inner + '</button>' : r.sid ? '<button type="button" class="item" data-sale="' + esc(r.sid) + '">' + inner + '</button>' : h ? '<a class="item" href="' + h + '">' + inner + '</a>' : '<div class="item">' + inner.replace('<span class="db-go">›</span>', '') + '</div>';
     };
     var html = '<div class="db-rp-h"><b class="grow">' + esc(name) + '</b><span class="small">du ' + fr(x.rg[0]) + ' au ' + fr(x.rg[1]) + '</span></div><div class="db-rp-b">' +
@@ -664,7 +667,7 @@
         if (wid) l = l.filter(function (r) { return String(r.warehouse_id || '') === wid; });
         if (OM[1] === 'due') l = l.filter(function (r) { return +r.due > 0; });
         /* Lignes recopiées et lignes nouvelles dans la même liste, triées par date. */
-        var all = l.map(function (r, i) { return [String(r.date || '').slice(0, 10), OLD.rowHTML(OM[0], r, i, OM[1])]; }).concat(list.map(function (r) { return [String(r.d || ''), rowH(r)]; })).sort(function (p, q) { return p[0] < q[0] ? 1 : p[0] > q[0] ? -1 : 0; });
+        var all = l.map(function (r, i) { return [String(r.date || '').slice(0, 10) + ' 00:00', OLD.rowHTML(OM[0], r, i, OM[1])]; }).concat(list.map(function (r) { return [dk(r), rowH(r)]; })).sort(function (p, q) { return p[0] < q[0] ? 1 : p[0] > q[0] ? -1 : 0; });
         box.innerHTML = '<div class="card"><div class="card-h">Ligne par ligne <span class="muted small">' + all.length + '</span></div><div class="list">' + (all.length ? all.slice(0, 300).map(function (z) { return z[1]; }).join('') + (all.length > 300 ? '<a class="item" href="#/ancien/' + OM[0] + '"><span class="grow">Voir les ' + (all.length - 300) + ' autres lignes</span><span class="db-go">›</span></a>' : '') : '<div class="empty">Rien sur cette période.</div>') + '</div></div>';
         box.querySelectorAll('[data-sale]').forEach(function (n) { n.onclick = function () { saleSheet(n.dataset.sale); }; }); retW(box);
         box.querySelectorAll('[data-o]').forEach(function (n) { n.onclick = function () { OLD.sheet(OM[0], l[+n.dataset.o]); }; });
