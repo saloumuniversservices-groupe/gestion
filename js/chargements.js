@@ -256,7 +256,21 @@
       '<label class="field"><span>Quantité donnée</span><input class="input" type="number" inputmode="decimal" data-q value="' + (V.q || '') + '"></label>' +
       '<label class="field"><span>Sa commission par unité (F)</span><input class="input" type="number" inputmode="numeric" data-c value="' + (V.com != null ? V.com : 1000) + '"></label>' +
       '<label class="row small" style="gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-g' + (V.garde === false ? '' : ' checked') + '> Il garde sa commission sur l\'argent qu\'il remet</label>' +
-      '<button type="button" class="btn ghost btn-retirer" data-x>Retirer</button></div>';
+      '<div class="small" data-cm style="margin:2px 0 6px;color:var(--vert)"></div>' +
+      '<button type="button" class="btn ghost btn-retirer" data-x>Retirer ce vendeur</button></div>';
+  }
+  /* Commission prévue sous chaque vendeur (le propriétaire, 18/12/2026 : « il ne calcule pas sa commission ») : quantité × commission par unité,
+     écrite tout de suite ; la vraie commission se compte à chaque vente (sur ce qu'il vend vraiment). Rend le total prévu. */
+  function comUp(box, L, old) {
+    var a = A(), esc = a.esc, t = 0;
+    [].forEach.call(box.querySelectorAll('[data-vr]'), function (r) {
+      var q = num(r.querySelector('[data-q]').value), c = num(r.querySelector('[data-c]').value), g = r.querySelector('[data-g]').checked, d = r.querySelector('[data-cm]'); if (!d) return;
+      if (!c) { d.innerHTML = 'Pas de commission pour ce vendeur.'; return; }
+      var m = Math.round(q * c); t += m;
+      d.innerHTML = 'Sa commission : <b>' + a.fmt(c) + ' F</b> par ' + esc(un(L, 1)) + ' vendu' + (q ? ', soit <b>' + a.fmt(m) + ' F</b> s\'il vend les ' + a.qty(q) + ' ' + esc(un(L, q)) : '') + '. ' +
+        (old ? 'Pour ses ventes déjà faites, elle se choisit en reliant ses factures.' : g ? 'Il la garde : il vous remettra le prix de vente moins ' + a.fmt(c) + ' F par ' + esc(un(L, 1)) + '.' : 'Il remet tout l\'argent ; vous la payez à part (« Payer sa commission »).');
+    });
+    return t;
   }
   /* Chercher le vendeur parmi les clients du logiciel (le propriétaire, 18/12/2026 : « on doit pouvoir chercher le client dans le logiciel au lieu d'en créer un autre s'il existe déjà ») :
      on écrit son nom ou son numéro dans « Nom du vendeur », les clients qui correspondent s'affichent juste dessous ; le toucher remplit le nom et le téléphone. */
@@ -330,14 +344,15 @@
       var sumUp = function () {
         var q = num($('lQ').value), t = 0; FR.forEach(function (f) { var m = num($('lF' + f[0]).value); t += $('lM' + f[0]).value === 'u' ? m * q : m; });
         var vq = 0; [].forEach.call(el.querySelectorAll('[data-vr] [data-q]'), function (i) { vq += num(i.value); });
-        $('lS').innerHTML = (t ? 'Frais : <b>' + a.fmt(t) + ' F</b>' : '') + (q && vq ? (t ? ' · ' : '') + 'donnés aux vendeurs : ' + a.qty(r3(vq)) + ' sur ' + a.qty(q) + (vq > q ? ' <b style="color:var(--rouge)">(trop)</b>' : '') : '');
+        var p = P(), cm = comUp(el, { unit: p.unit, sacKg: p.sacKg }, old()); if (old()) t = cm = 0;
+        $('lS').innerHTML = [t ? 'Frais : <b>' + a.fmt(t) + ' F</b>' : '', cm ? 'commissions prévues : <b>' + a.fmt(cm) + ' F</b>' : '', q && vq ? 'donnés aux vendeurs : ' + a.qty(r3(vq)) + ' sur ' + a.qty(q) + (vq > q ? ' <b style="color:var(--rouge)">(trop)</b>' : '') : ''].filter(Boolean).join(' · ');
       };
       var addV = function (V) { var d = document.createElement('div'); d.innerHTML = vRow(V); $('lV').appendChild(d.firstChild); };
       vWire($('lV')); var K = known(); $('lVk').innerHTML = K.slice(0, 10).map(function (V, i) { return '<button type="button" class="chip" data-k="' + i + '">+ ' + esc(V.name) + '</button>'; }).join('');
       $('lVk').onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; addV(K[+b.dataset.k]); b.remove(); sumUp(); };
       $('lVa').onclick = function () { var V = known()[0]; addV({ com: V ? V.com : 1000 }); };
       $('lV').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x) { x.closest('[data-vr]').remove(); sumUp(); } };
-      el.addEventListener('input', sumUp); $('lP').onchange = fill;
+      el.addEventListener('input', sumUp); el.addEventListener('change', sumUp); $('lP').onchange = fill;
       var old = function () { return $('lOld').checked; };
       $('lOld').onchange = function () { $('lOW').hidden = old(); $('lVh').textContent = old() ? 'Chaque vendeur et combien il a reçu. Ce qu\'il a déjà vendu se relie ensuite (ses factures) : ce qui lui reste se calcule tout seul.' : 'Vous pouvez aussi en ajouter plus tard.'; $('lD').closest('.field').querySelector('span').textContent = old() ? 'Jour du départ (même ancien)' : 'Jour du départ'; sumUp(); };
       if ($('lTc')) $('lTc').onclick = function (e) { var b = e.target.closest('[data-d]'); if (b) $('lT').value = b.dataset.d; };
@@ -376,6 +391,7 @@
       el.querySelector('#vK').innerHTML = K.slice(0, 10).map(function (V, i) { return '<button type="button" class="chip" data-k="' + i + '">' + esc(V.name) + '</button>'; }).join('');
       el.querySelector('#vK').onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; var V = K[+b.dataset.k], r = el.querySelector('[data-vr]'); r.querySelector('[data-n]').value = V.name; r.querySelector('[data-t]').value = V.tel || ''; if (V.key) { r.dataset.key = V.key; r.querySelector('[data-ok]').hidden = false; } r.querySelector('[data-c]').value = V.com != null ? V.com : 1000; r.querySelector('[data-g]').checked = V.garde !== false; };
       el.querySelector('[data-x]').hidden = true;
+      var cmu = function () { comUp(el, L, L.old); }; el.addEventListener('input', cmu); el.addEventListener('change', cmu); el.querySelector('#vK').addEventListener('click', function () { setTimeout(cmu, 0); }); cmu();
       el.querySelector('#vGo').onclick = function () {
         var l = readV(el, err); if (!l) return; if (!l.length) return err('Écrivez le vendeur.');
         var V = l[0], b = this; b.disabled = true;
