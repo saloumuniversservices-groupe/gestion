@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '875'; window.SU_V = APP_V;
+  var APP_V = '876'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -2037,7 +2037,9 @@
   /* Contact avec les clients : le gérant, et seulement les personnes qu'il a cochées dans Équipe.
      Pour les autres : pas de bouton WhatsApp ni Appeler vers un client, les numéros des clients sont masqués,
      et les messages au client partent du numéro de l'entreprise (« Prévenir le client »). Les fournisseurs ne sont pas concernés. */
-  function canContact() { return !!S.manager || !!(S.staff && S.staff.waReply); }
+  /* Les 4 responsables (SU_CHIEFS : Mandiaye, Cheikh, Abdoulaye, Elhadji) voient toujours les numéros des clients en entier (décision du propriétaire, 18/12/2026, v876). */
+  function isChief() { var C = window.SU_CHIEFS || {}, e = S.email || '', d = e.replace(/\D/g, ''); if (C[e]) return true; return !!d && Object.keys(C).some(function (k) { return d.slice(-9) === C[k].phone; }); }
+  function canContact() { return !!S.manager || isChief() || !!(S.staff && S.staff.waReply); }
   var COMPANY_NUMS = ['779483690', '775374030', '766289624', '762600792', '777281699'];
   var PH_RX = /(?:\+?221[\s.]?|\b)(7[05678])[\s.]?(\d{3})[\s.]?(\d{2})[\s.]?(\d{2})\b/g;
   function maskText(t) { return t.replace(PH_RX, function (m, a, b, c, d) { return COMPANY_NUMS.indexOf(a + b + c + d) >= 0 ? m : a + ' ••• •• ' + d; }); }
