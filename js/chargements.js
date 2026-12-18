@@ -97,7 +97,7 @@
       var l = all.filter(function (x) { return f === 'tous' || (f === 'fini' ? x.L.status === 'fini' : x.L.status !== 'fini'); });
       $('chL').innerHTML = l.length ? l.map(function (x) {
         var L = x.L, c = x.c;
-        return '<a class="item" href="#/chargements/' + esc(L.id) + '"><div class="grow"><b>' + esc(L.pname || 'Produit') + ' → ' + esc(L.dest || '—') + '</b><div class="small muted">' + frD(L.day) + ' · envoyés ' + qn(L, c.q) + ' · vendus ' + a.qty(c.sold) + (c.left > 0 ? ' · chez les vendeurs ' + a.qty(c.left) : '') + (c.notGiven > 0 ? ' · pas encore donnés ' + a.qty(c.notGiven) : '') + '</div>' +
+        return '<a class="item" href="#/chargements/' + esc(L.id) + '"><div class="grow"><b>' + esc(L.pname || 'Produit') + ' → ' + esc(L.dest || '—') + '</b><div class="small muted">' + frD(L.day) + ' · envoyés ' + qn(L, c.q) + ' · vendus ' + a.qty(c.sold) + (c.left > 0 ? ' · chez les vendeurs ' + a.qty(c.left) : '') + (c.notGiven > 0 ? ' · pas encore donnés ' + a.qty(c.notGiven) : '') + (L.aband ? ' · <b style="color:var(--rouge)">abandonné</b>' : '') + '</div>' +
           '<div class="small muted">' + (L.vend || []).map(function (V) { return esc(V.name); }).join(', ') + '</div></div>' +
           '<div style="text-align:right"><b>' + fmt(c.benef) + ' F</b><div class="small muted">bénéfice</div>' + (c.owes ? '<div class="small" style="color:var(--rouge)">doivent ' + fmt(c.owes) + ' F</div>' : '') + '</div></a>';
       }).join('') : '<div class="empty">' + (f === 'cours' ? 'Aucun chargement en cours.' + (ed ? ' Touchez « + Nouveau chargement ».' : '') : 'Aucun chargement.') + '</div>';
@@ -110,7 +110,7 @@
           '<div style="text-align:right">' + (o.owes ? '<b style="color:var(--rouge)">doit ' + fmt(o.owes) + ' F</b>' : '<span class="small muted">a tout remis</span>') + '</div></div>';
       }).join('') : '<div class="empty">Personne n\'a de sacs ni d\'argent en ce moment.</div>';
       /* Par destination et par produit (tous les chargements) : vendus, prix moyen, bénéfice. */
-      var by = function (key) { var m = {}; all.forEach(function (x) { var k = key(x.L), o = m[k] = m[k] || { k: k, sold: 0, gross: 0, benef: 0, n: 0, u: un(x.L, 2) }; o.sold += x.c.sold; o.gross += x.c.gross; o.benef += x.c.benef; o.n++; }); return Object.keys(m).map(function (k) { return m[k]; }).sort(function (x, y) { return y.gross - x.gross; }); };
+      var by = function (key) { var m = {}; all.forEach(function (x) { if (x.L.aband) return; var k = key(x.L), o = m[k] = m[k] || { k: k, sold: 0, gross: 0, benef: 0, n: 0, u: un(x.L, 2) }; o.sold += x.c.sold; o.gross += x.c.gross; o.benef += x.c.benef; o.n++; }); return Object.keys(m).map(function (k) { return m[k]; }).sort(function (x, y) { return y.gross - x.gross; }); };
       var row = function (o, pre) { return '<div class="item"><div class="grow"><b>' + pre + esc(o.k) + '</b><div class="small muted">' + o.n + ' chargement' + (o.n > 1 ? 's' : '') + ' · vendus ' + a.qty(r3(o.sold)) + ' ' + esc(o.u) + (o.sold ? ' · prix moyen ' + fmt(o.gross / o.sold) + ' F' : '') + '</div></div><div style="text-align:right"><b>' + fmt(o.benef) + ' F</b><div class="small muted">bénéfice</div></div></div>'; };
       $('chD').innerHTML = all.length ? by(function (L) { return L.dest || '—'; }).map(function (o) { return row(o, '📍 '); }).join('') + by(function (L) { return L.pname || 'Produit'; }).map(function (o) { return row(o, '🌱 '); }).join('') : '<div class="empty">Rien pour le moment.</div>';
     };
@@ -126,10 +126,11 @@
       if (ERR) { root.innerHTML = '<div class="empty">' + esc(ERR) + '</div>'; return; }
       if (!LOTS) return;
       var L = fnd(LOTS, function (x) { return x.id === id; }); if (!L) { root.innerHTML = '<div class="empty">Ce chargement n\'existe pas.</div>'; return; }
-      var c = calc(L), done = L.status === 'fini';
+      var c = calc(L), done = L.status === 'fini', bare = !done && !(L.ventes || []).some(function (x) { var s = SALES[x.id]; return !(s && s.status === 'annulee'); }) && !(L.avances || []).length && !(L.frais || []).some(function (f) { return f.pend; });
       var k = function (t, v, cls) { return '<div class="card kpi"><div class="t">' + t + '</div><div class="v' + (cls ? ' ' + cls : '') + '">' + v + '</div></div>'; };
-      root.innerHTML = '<div class="head"><div><h1>' + esc(L.pname || 'Produit') + ' → ' + esc(L.dest || '—') + '</h1><div class="muted">Chargement du ' + frD(L.day) + (L.cultureName ? ' · culture ' + esc(L.cultureName) : '') + (L.byName ? ' · noté par ' + esc(L.byName) : '') + (done ? ' · terminé' : '') + '</div></div>' +
-        (ed ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (!done && c.notGiven > 0 ? '<button class="btn" id="ldAV">+ Donner à un vendeur</button>' : '') + '<button class="btn ghost" id="ldEnd">' + (done ? 'Rouvrir le chargement' : 'Terminer le chargement') + '</button></div>' : '') + '</div>' +
+      root.innerHTML = '<div class="head"><div><h1>' + esc(L.pname || 'Produit') + ' → ' + esc(L.dest || '—') + '</h1><div class="muted">Chargement du ' + frD(L.day) + (L.cultureName ? ' · culture ' + esc(L.cultureName) : '') + (L.byName ? ' · noté par ' + esc(L.byName) : '') + (L.aband ? ' · abandonné' : done ? ' · terminé' : '') + '</div></div>' +
+        (ed ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (!done && c.notGiven > 0 ? '<button class="btn" id="ldAV">+ Donner à un vendeur</button>' : '') + '<button class="btn ghost" id="ldEd">Modifier le chargement</button>' + (bare ? '<button class="btn ghost btn-retirer" id="ldAb">Abandonner ce chargement</button>' : '') + '<button class="btn ghost" id="ldEnd">' + (done ? 'Rouvrir le chargement' : 'Terminer le chargement') + '</button></div>' : '') + '</div>' +
+        (L.aband ? '<div class="card" style="border-left:4px solid var(--rouge)"><b>Chargement abandonné</b><div class="small muted">Le ' + frD(day(new Date(+L.abAt || Date.now()))) + (L.abByName ? ' par ' + esc(L.abByName) : '') + (L.abWhy ? ' : « ' + esc(L.abWhy) + ' »' : '') + '. Il ne compte plus nulle part ; les factures et les dépenses restent comme elles sont. « Rouvrir le chargement » le reprend.</div></div>' : '') +
         '<div class="grid4">' + k('Envoyés', qn(L, c.q)) + k('Vendus', qn(L, c.sold)) + k('Chez les vendeurs', qn(L, c.left)) + (c.notGiven > 0 ? k('Pas encore donnés', qn(L, c.notGiven)) : '') + (c.lost + c.back > 0 ? k('Perdus ou revenus', qn(L, c.lost + c.back)) : '') +
         k('Bénéfice à ce jour', fmt(c.benef) + ' F', c.benef < 0 ? 'warn' : '') + k('Argent chez les vendeurs', fmt(c.owes) + ' F', c.owes ? 'warn' : '') + (c.av ? k('Avances reçues (ventes pas encore dites)', fmt(c.av) + ' F') : '') + '</div>' +
         (ed && L.old && !(L.ventes || []).length ? '<div class="card" style="border-left:4px solid var(--vert)"><b>Chargement déjà vendu</b><div class="small muted">Reliez ses factures et ses dépenses déjà notées dans le logiciel : rien n\'est refait, rien n\'est compté deux fois.</div><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="ldLS2">Relier les factures déjà faites</button><button class="btn ghost" id="ldLE2">Relier les dépenses déjà notées</button></div></div>' : '') +
@@ -146,7 +147,7 @@
             (v.adv ? '<div class="small" style="color:var(--rouge)">On lui doit ' + fmt(v.adv) + ' F : ses frais dépassent ce qu\'il a vendu (payés de sa poche).</div>' : '') +
             (v.comDue ? '<div class="small" style="color:var(--rouge)">On lui doit sa commission : ' + fmt(v.comDue) + ' F</div>' : '') +
             (ed ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">' + (!done && v.left > 0 ? '<button class="btn" data-sell="' + i + '">A vendu</button>' : '') + (v.owes || (v.fpend && v.due) || !done ? '<button class="btn ghost" data-pay="' + i + '">A remis l\'argent</button>' : '') +
-              (!done && v.left > 0 ? '<button class="btn ghost" data-loss="' + i + '">Perdus ou revenus</button>' : '') + (!done && c.notGiven > 0 ? '<button class="btn ghost" data-more="' + i + '">+ ' + esc(un(L, 2)) + '</button>' : '') + (v.comDue ? '<button class="btn ghost" data-com="' + i + '">Payer sa commission</button>' : '') + '<button class="btn ghost" data-rest="' + i + '">Il lui reste…</button></div>' : '') + '</div>';
+              (!done && v.left > 0 ? '<button class="btn ghost" data-loss="' + i + '">Perdus ou revenus</button>' : '') + (!done && c.notGiven > 0 ? '<button class="btn ghost" data-more="' + i + '">+ ' + esc(un(L, 2)) + '</button>' : '') + (v.comDue ? '<button class="btn ghost" data-com="' + i + '">Payer sa commission</button>' : '') + '<button class="btn ghost" data-rest="' + i + '">Il lui reste…</button><button class="btn ghost" data-ved="' + i + '">Modifier</button></div>' : '') + '</div>';
         }).join('') : '<div class="empty">Aucun vendeur pour le moment.' + (ed ? ' Touchez « + Donner à un vendeur ».' : '') + '</div>') + '</div></div>' +
         '<div class="card"><div class="card-h"><span>Ventes, frais et bénéfice</span>' + (ed ? '<span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost" id="ldFr">+ Autre frais</button><button class="btn ghost" id="ldLE">Relier une dépense déjà notée</button></span>' : '') + '</div><div class="list">' +
         '<div class="item"><div class="grow">Ventes (' + qn(L, c.sold) + ')</div><b>' + fmt(c.gross) + ' F</b></div>' +
@@ -160,13 +161,13 @@
       on('#ldAV', function () { vendSheet(L); }); on('#ldAV2', function () { vendSheet(L); });
       on('#ldFr', function () { fraisSheet(L); });
       on('#ldLS', function () { linkSale(L); }); on('#ldLS2', function () { linkSale(L); }); on('#ldLE', function () { linkExp(L); }); on('#ldLE2', function () { linkExp(L); });
-      on('#ldEnd', function () { endLot(L, c); });
+      on('#ldEnd', function () { endLot(L, c); }); on('#ldEd', function () { editLot(L, c); }); on('#ldAb', function () { abLot(L); });
       root.onclick = function (e) {
-        var t = e.target.closest('[data-sell],[data-pay],[data-loss],[data-more],[data-com],[data-rest],[data-sale],[data-setl]'); if (!t) return;
+        var t = e.target.closest('[data-sell],[data-pay],[data-loss],[data-more],[data-com],[data-rest],[data-ved],[data-sale],[data-setl]'); if (!t) return;
         if (t.dataset.setl) return setlSheet(L, t.dataset.setl);
         if (t.dataset.sale) { e.preventDefault(); var s = SALES[t.dataset.sale]; if (s && window.SU_FIND && window.SU_FIND.saleSheet) window.SU_FIND.saleSheet(s); return; }
-        var v = c.V[+(t.dataset.sell || t.dataset.pay || t.dataset.loss || t.dataset.more || t.dataset.com || t.dataset.rest)]; if (!v) return;
-        if (t.dataset.rest) return restSheet(L, v, c);
+        var v = c.V[+(t.dataset.sell || t.dataset.pay || t.dataset.loss || t.dataset.more || t.dataset.com || t.dataset.rest || t.dataset.ved)]; if (!v) return;
+        if (t.dataset.rest) return restSheet(L, v, c); if (t.dataset.ved) return vEdit(L, v, c);
         if (t.dataset.sell) sellSheet(L, v); else if (t.dataset.pay) paySheet(L, v); else if (t.dataset.loss) lossSheet(L, v); else if (t.dataset.more) moreSheet(L, v, c); else if (t.dataset.com) comSheet(L, v);
       };
     };
@@ -464,6 +465,98 @@
     });
   }
 
+  /* « Modifier le chargement » (le propriétaire, 18/12/2026 : « normalement on doit pouvoir modifier un chargement », v878) :
+     produit (seulement tant qu'aucune vente n'est notée), quantité (jamais moins que ce qui est donné aux vendeurs), jour, destination, culture, « déjà vendu ».
+     Les factures, les dépenses et le stock ne bougent pas ; chaque changement est gardé dans « edits ». */
+  function editLot(L, c) {
+    var a = A(), esc = a.esc, sold = (L.ventes || []).some(function (x) { var s = SALES[x.id]; return !(s && s.status === 'annulee'); });
+    var dests = []; (LOTS || []).forEach(function (x) { if (x.dest && dests.indexOf(x.dest) < 0) dests.push(x.dest); });
+    var cul = CULTS.slice(); if (L.culture && !fnd(cul, function (x) { return x.id === L.culture; })) cul.unshift({ id: L.culture, cropL: L.cultureName || 'Culture', variety: '' });
+    var pr = PRODS.slice(); if (L.pid && !fnd(pr, function (p) { return p.id === L.pid; })) pr.unshift({ id: L.pid, name: L.pname || 'Produit', unit: L.unit, sacKg: L.sacKg });
+    a.sheet('<h2>Modifier le chargement</h2><div class="muted small">Les factures, les dépenses et le stock déjà notés ne changent pas.</div>' +
+      '<label class="choice" style="margin:8px 0"><input type="checkbox" id="eOld"' + (L.old ? ' checked' : '') + '><b>Chargement déjà vendu</b><span class="small muted"> : ses ventes et ses dépenses étaient déjà dans le logiciel.</span></label>' +
+      '<label class="field"><span>Produit</span><select class="input" id="eP"' + (sold ? ' disabled' : '') + '>' + pr.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === L.pid ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></label>' +
+      (sold ? '<div class="small muted" style="margin:-4px 0 6px">Le produit ne change plus : des ventes sont déjà notées. Pour changer de produit, annulez d\'abord ses factures.</div>' : '') +
+      '<label class="field"><span>Quantité (' + esc(un(L, 2)) + ')</span><input class="input" id="eQ" type="number" inputmode="decimal" value="' + (+L.q || '') + '"></label>' +
+      (c.given > 0 ? '<div class="small muted" style="margin:-4px 0 6px">Au moins ' + qn(L, c.given) + ' : c\'est ce qui est déjà donné aux vendeurs.</div>' : '') +
+      '<label class="field"><span>Jour du départ</span><input class="input" id="eD" type="date" value="' + esc(L.day || day()) + '"></label>' +
+      '<label class="field"><span>Destination</span><input class="input" id="eT" value="' + esc(L.dest || '') + '" placeholder="Kaolack, Dakar, Bamako…"></label>' +
+      (dests.length ? '<div class="chips" id="eTc">' + dests.slice(0, 8).map(function (d) { return '<button type="button" class="chip" data-d="' + esc(d) + '">' + esc(d) + '</button>'; }).join('') + '</div>' : '') +
+      (cul.length ? '<label class="field"><span>Culture (Suivi des cultures)</span><select class="input" id="eC"><option value="">Aucune</option>' + cul.map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === L.culture ? ' selected' : '') + '>' + esc([x.cropL, x.variety].filter(Boolean).join(' · ') + (x.champName ? ' (' + x.champName + ')' : '')) + '</option>'; }).join('') + '</select></label>' : '') +
+      '<div class="small" id="eE" style="color:var(--rouge)" hidden></div><button class="btn full" id="eGo">Enregistrer les modifications</button>', function (el, close) {
+      var $ = function (i) { return el.querySelector('#' + i); }, err = function (t) { $('eE').textContent = t; $('eE').hidden = !t; };
+      if ($('eTc')) $('eTc').onclick = function (e) { var b = e.target.closest('[data-d]'); if (b) $('eT').value = b.dataset.d; };
+      $('eGo').onclick = function () {
+        var q = r3(num($('eQ').value)), d = $('eD').value, t = $('eT').value.replace(/\s+/g, ' ').trim(), p = fnd(pr, function (x) { return x.id === $('eP').value; }) || {}, cu = $('eC') && $('eC').value ? fnd(cul, function (x) { return x.id === $('eC').value; }) : null, b = this;
+        if (!(q > 0)) return err('Écrivez la quantité.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return err('Choisissez le jour du départ.'); if (!t) return err('Écrivez la destination.');
+        err(''); b.disabled = true;
+        lotTx(L.id, function (D) {
+          var g = r3((D.vend || []).reduce(function (s, x) { return s + (+x.q || 0); }, 0)); if (q < g - 1e-6) throw { message: 'les vendeurs ont déjà reçu ' + a.qty(g) + ' : la quantité ne peut pas être plus petite' };
+          var live = (D.ventes || []).some(function (x) { var s = SALES[x.id]; return !(s && s.status === 'annulee'); }), up = {}, ch = [], U = { unit: D.unit, sacKg: D.sacKg };
+          if (p.id && p.id !== D.pid) { if (live) throw { message: 'des ventes sont déjà notées : le produit ne change plus' }; up.pid = p.id; up.pname = p.name || ''; up.unit = p.unit || ''; up.sacKg = +p.sacKg || 0; ch.push('produit ' + (D.pname || '') + ' → ' + (p.name || '')); }
+          if (q !== +D.q) { up.q = q; ch.push('quantité ' + a.qty(+D.q || 0) + ' → ' + a.qty(q) + ' ' + un(U, q)); }
+          if (d !== D.day) { up.day = d; ch.push('jour ' + frD(D.day) + ' → ' + frD(d)); }
+          if (t !== (D.dest || '')) { up.dest = t; ch.push('destination ' + (D.dest || '—') + ' → ' + t); }
+          var cid = cu ? cu.id : ''; if (cid !== (D.culture || '')) { up.culture = cid; up.cultureName = cu ? [cu.cropL, cu.variety].filter(Boolean).join(' · ') + (cu.champName ? ' (' + cu.champName + ')' : '') : ''; ch.push('culture ' + (D.cultureName || 'aucune') + ' → ' + (up.cultureName || 'aucune')); }
+          var o = $('eOld').checked; if (o !== !!D.old) { up.old = o; ch.push(o ? 'marqué « déjà vendu »' : 'plus « déjà vendu »'); }
+          if (!ch.length) return null;
+          up.edits = (D.edits || []).concat([{ at: Date.now(), by: (a.S && a.S.email) || '', byName: a.myName ? a.myName() : '', ch: ch.join(' ; ') }]).slice(-30); up.editAt = Date.now();
+          return up;
+        }).then(function (r) { close(); a.toast('Chargement modifié'); }).catch(function (e) { b.disabled = false; err('Refusé (' + errOf(e) + ').'); });
+      };
+    });
+  }
+  /* « Abandonner ce chargement » (le propriétaire, 18/12/2026 : « je veux laisser ce chargement et faire un bon départ avec celui d'hier », v878) :
+     seulement s'il n'a ni vente (factures annulées à part), ni avance, ni frais à la charge d'un vendeur. Motif obligatoire. Rien n'est effacé :
+     il passe « terminé » avec aband (le relais et l'assistant ne le prennent plus), il ne compte plus nulle part, « Rouvrir le chargement » le reprend. */
+  function abLot(L) {
+    var a = A();
+    a.sheet('<h2>Abandonner ce chargement</h2><div class="muted small">' + a.esc(L.pname || '') + ' → ' + a.esc(L.dest || '') + ' du ' + frD(L.day) + '. Il ne comptera plus nulle part. Les factures, les dépenses et le stock ne bougent pas.</div>' +
+      '<label class="field"><span>Motif (obligatoire)</span><input class="input" id="abW" placeholder="Ex. : mal noté, refait avec le chargement du 17/12"></label><button class="btn full btn-retirer" id="abGo">Abandonner le chargement</button>', function (el, close) {
+      el.querySelector('#abGo').onclick = function () {
+        var w = el.querySelector('#abW').value.replace(/\s+/g, ' ').trim(), b = this; if (w.length < 3) return a.toast('Écrivez le motif');
+        b.disabled = true;
+        lotTx(L.id, function (D) { if ((D.ventes || []).some(function (x) { var s = SALES[x.id]; return !(s && s.status === 'annulee'); }) || (D.avances || []).length) throw { message: 'il a des ventes ou une avance : annulez d\'abord ses factures' }; return { status: 'fini', aband: true, abAt: Date.now(), abBy: (a.S && a.S.email) || '', abByName: a.myName ? a.myName() : '', abWhy: w, finAt: Date.now() }; })
+          .then(function () { close(); a.toast('Chargement abandonné'); location.hash = '#/chargements'; }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
+      };
+    });
+  }
+  /* « Modifier » un vendeur du chargement : nom (cherché parmi les clients), téléphone (la facture d'« A vendu » part à ce numéro), quantité reçue (jamais moins que vendu + perdu + revenu),
+     commission (pour ses prochaines ventes ; celles déjà faites gardent la leur) et « il la garde ». « Retirer ce vendeur » seulement s'il n'a encore rien : ni vente, ni perte, ni avance, ni frais. */
+  function vEdit(L, v, c) {
+    var a = A(), V = v.V, used = r3(v.sold + v.lost + v.back);
+    var empty = !(L.ventes || []).some(function (x) { var s = SALES[x.id]; return x.v === V.id && !(s && s.status === 'annulee'); }) && !(L.pertes || []).some(function (x) { return x.v === V.id; }) && !(L.avances || []).some(function (x) { return x.v === V.id; }) && !(L.frais || []).some(function (f) { return f.pv === V.id || f.v === V.id; });
+    a.sheet('<h2>Modifier le vendeur</h2><div class="muted small">' + a.esc(L.pname || '') + ' → ' + a.esc(L.dest || '') + (used ? ' · déjà vendu, perdu ou revenu : ' + qn(L, used) : '') + '.</div><div id="wV">' + vRow(V) + '</div>' +
+      '<div class="small muted">La commission changée compte pour ses prochaines ventes ; les factures déjà faites ne changent pas. Le numéro sert aux prochaines factures, qui partent sur son WhatsApp.</div>' +
+      '<div class="small" id="wE" style="color:var(--rouge)" hidden></div><button class="btn full" id="wGo">Enregistrer les modifications</button>', function (el, close) {
+      var $ = function (i) { return el.querySelector('#' + i); }, err = function (t) { $('wE').textContent = t; $('wE').hidden = !t; }, box = $('wV');
+      vWire(box); var r = box.querySelector('[data-vr]'); r.dataset.tk = V.id;
+      var x = box.querySelector('[data-x]'); if (empty) x.onclick = function () {
+        a.ask('Retirer ' + V.name + ' de ce chargement ? Ses ' + qn(L, v.given) + ' redeviennent « pas encore donnés ».', 'Retirer').then(function (ok) { if (!ok) return;
+          lotTx(L.id, function (D) { var has = (D.ventes || []).some(function (y) { var s = SALES[y.id]; return y.v === V.id && !(s && s.status === 'annulee'); }) || (D.pertes || []).some(function (y) { return y.v === V.id; }) || (D.avances || []).some(function (y) { return y.v === V.id; }); if (has) throw { message: 'il a déjà des ventes, des pertes ou une avance' }; return { vend: (D.vend || []).filter(function (y) { return y.id !== V.id; }), edits: (D.edits || []).concat([{ at: Date.now(), byName: a.myName ? a.myName() : '', ch: 'vendeur ' + V.name + ' retiré' }]).slice(-30) }; })
+            .then(function () { close(); a.toast(V.name + ' retiré du chargement'); }).catch(function (e) { err('Refusé (' + errOf(e) + ').'); }); }); };
+      else x.hidden = true;
+      var cmu = function () { comUp(el, L, L.old); }; el.addEventListener('input', cmu); el.addEventListener('change', cmu); cmu();
+      $('wGo').onclick = function () {
+        var l = readV(el, err); if (!l) return; if (!l.length) return err('Écrivez le vendeur.');
+        var N = l[0], b = this, CL = window.SU_CLIENTS, rk = el.querySelector('[data-vr]').dataset.key;
+        if (N.tel !== (V.tel || '') && (!rk || rk === V.key) && CL && CL.keyOf) N.key = CL.keyOf(N.tel); /* numéro changé à la main : les prochaines factures vont à ce numéro */
+        if (N.q < used - 1e-6) return err('Il a déjà vendu, perdu ou rendu ' + qn(L, used) + ' : la quantité reçue ne peut pas être plus petite.');
+        b.disabled = true;
+        lotTx(L.id, function (D) {
+          var vend = (D.vend || []).map(function (y) { return Object.assign({}, y); }), W = fnd(vend, function (y) { return y.id === V.id; }); if (!W) throw { message: 'vendeur introuvable' };
+          var tot = r3(vend.reduce(function (s, y) { return s + (y.id === V.id ? N.q : +y.q || 0); }, 0)), res = { vend: vend }, ch = [];
+          if (tot > (+D.q || 0) + 1e-6) { if (!D.old) throw { message: 'il ne reste que ' + a.qty(r3((+D.q || 0) - (tot - N.q))) + ' à donner dans ce chargement' }; res.q = tot; }
+          if (N.name !== W.name) ch.push('nom ' + W.name + ' → ' + N.name); if (N.tel !== (W.tel || '')) ch.push('téléphone ' + (W.tel || '—') + ' → ' + N.tel); if (N.q !== +W.q) ch.push('reçu ' + a.qty(+W.q || 0) + ' → ' + a.qty(N.q));
+          if (N.com !== (+W.com || 0)) ch.push('commission ' + a.fmt(+W.com || 0) + ' → ' + a.fmt(N.com) + ' F'); if (N.garde !== (W.garde !== false)) ch.push(N.garde ? 'il garde sa commission' : 'commission payée à part');
+          if (!ch.length) return null;
+          W.name = N.name; W.tel = N.tel; W.key = N.key; W.q = N.q; W.com = N.com; W.garde = N.garde;
+          res.edits = (D.edits || []).concat([{ at: Date.now(), byName: a.myName ? a.myName() : '', ch: W.name + ' : ' + ch.join(' ; ') }]).slice(-30); return res;
+        }).then(function () { close(); a.toast(N.name + ' modifié'); }).catch(function (e) { b.disabled = false; err('Refusé (' + errOf(e) + ').'); });
+      };
+    });
+  }
+
   /* « + sacs » : le même vendeur reçoit encore une partie. */
   function moreSheet(L, v, c) {
     var a = A();
@@ -605,7 +698,7 @@
 
   function endLot(L, c) {
     var a = A(), fin = L.status !== 'fini';
-    var go = function () { a.db.collection('cultures').doc(L.id).update(fin ? { status: 'fini', finAt: Date.now(), finBy: a.S.email || '' } : { status: 'cours' }).then(function () { a.toast(fin ? 'Chargement terminé' : 'Chargement rouvert'); }).catch(function (e) { a.toast('Refusé (' + errOf(e) + ')'); }); };
+    var go = function () { a.db.collection('cultures').doc(L.id).update(fin ? { status: 'fini', finAt: Date.now(), finBy: a.S.email || '' } : { status: 'cours', aband: false }).then(function () { a.toast(fin ? 'Chargement terminé' : 'Chargement rouvert'); }).catch(function (e) { a.toast('Refusé (' + errOf(e) + ')'); }); };
     if (fin && (c.left > 0 || c.owes > 0 || c.notGiven > 0)) return a.ask('Il reste ' + [c.notGiven > 0 ? qn(L, c.notGiven) + ' pas encore donnés' : '', c.left > 0 ? qn(L, c.left) + ' chez les vendeurs' : '', c.owes > 0 ? a.fmt(c.owes) + ' F chez les vendeurs' : ''].filter(Boolean).join(', ') + '. Terminer quand même ?', 'Terminer').then(function (ok) { if (ok) go(); });
     go();
   }
