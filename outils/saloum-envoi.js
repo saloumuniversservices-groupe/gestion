@@ -1102,6 +1102,7 @@ async function waRoutes(req, env, url, origin) {
       const r = await lotSell(env, L, V, b.lignes, W); return out(r, r.error ? 400 : 200, origin);
     }
     if (b.action === 'frais') { const r = await lotFrais(env, L, b.frais, b.moyen, W); return out(r, r.error ? 400 : 200, origin); }
+    if (b.action === 'fraisEdit') { const r = await lotFraisEdit(tok, L, b, W); return out(r, r.error ? 400 : 200, origin); }
     if (b.action === 'remise') {
       const V = (L.vend || []).find(v => v.id === String(b.v || '')); if (!V) return out({ error: 'vendeur inconnu dans ce chargement' }, 404, origin);
       const r = await lotRemise(env, L, V, b.m, b.moyen, W, Array.isArray(b.frais) ? b.frais.map(String) : null, !!b.avance); return out(r, r.error ? 400 : 200, origin);
@@ -4131,6 +4132,31 @@ async function lotExp(tok, root, L, f, mode, W, writes, x) {
 /* Les frais : de vraies dépenses Saloum Agro (Récolte, Transport, Déchargement, Commission vendeur, autre), reliées à la culture du chargement.
    Frais payé par un vendeur (f.pv = son id ; le propriétaire, 18/12/2026 : « c'est plus juste ») : rien ne sort de notre caisse ; il est gardé « à sa charge » (pend)
    et devient une dépense quand il remet l'argent (lotRemise). f.settle = id d'un frais « à sa charge » que nous payons finalement : il devient une dépense ordinaire. */
+/* Modifier un frais (le propriétaire, 18/12/2026 : « il doit aussi nous permettre de modifier les frais, mais il ne doit pas les enregistrer deux fois ») :
+   la même ligne du chargement change (montant, quoi, nom, précision, jour), et sa dépense aussi (même id, jamais une 2e) ; l'ancien est gardé dans `edits`.
+   Refusé : frais pareil à un autre du chargement, dépense annulée, frais déjà compté dans l'argent remis par le vendeur (ses paiements ne bougeraient pas). */
+async function lotFraisEdit(tok, L, b, W) {
+  const root = FS.replace('https://firestore.googleapis.com/v1/', ''), F = (L.frais || []).find(x => x.id === String(b.fid || '')); if (!F) return { error: 'frais introuvable dans ce chargement' };
+  if (F.set && !F.pvOld && F.exp) return { error: 'ce frais est déjà compté dans l\'argent remis par le vendeur : il ne se modifie plus ici' };
+  const m = Math.round(+b.m || 0); if (!(m > 0)) return { error: 'écrivez le montant' };
+  const k = LOT_FR[b.k] ? b.k : 'autre', label = LOT_FR[k] || String(b.label || '').replace(/\s+/g, ' ').trim().slice(0, 40); if (!label) return { error: 'écrivez le nom du frais' };
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(String(b.d || '')) ? b.d : (F.d || L.day), txt = String(b.txt == null ? F.txt || '' : b.txt).slice(0, 80), low = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if ((L.frais || []).some(x => x.id !== F.id && !x.del && x.k === k && Math.round(+x.m || 0) === m && (k !== 'autre' || low(x.label) === low(label)))) return { error: 'ce frais existe déjà dans ce chargement (' + label + ' ' + fmtF(m) + ' F) : il ne sera pas enregistré deux fois' };
+  const writes = [], at = Date.now(), old = { m: Math.round(+F.m || 0), k: F.k, label: F.label, txt: F.txt || '', d: F.d || '' };
+  if (F.exp) {
+    const e = await fsGet('expenses/' + F.exp, tok).catch(() => null); if (!e) return { error: 'la dépense de ce frais est introuvable' };
+    if (fsVal(e.status) === 'annulee') return { error: 'la dépense de ce frais est annulée' };
+    const up = { amount: m, date: d, editAt: at, editBy: W.email, editByName: W.name, amountOld: Math.round(+fsVal(e.amount) || 0) };
+    if (k !== F.k || low(label) !== low(F.label)) { const C = k === 'autre' ? { cat: 'autres', isNew: false } : await expCatFind(tok, LOT_CAT[k] || label); if (C) { up.cat = C.cat; up.catOld = fsVal(e.cat) || ''; if (C.isNew) writes.push(expCatAdd(root, C.cat)); } }
+    const fr = String(L.day || '').split('-').reverse().join('/'); up.note = cutW('Chargement ' + (L.pname || '') + ' → ' + (L.dest || '') + ' du ' + fr + ' : ' + label + (txt && txt !== label ? ' · ' + txt : '') + (F.pv || F.pvOld ? ' · ' + (F.pvOld ? 'payé par nous' : 'payé par le vendeur sur l\'argent des ventes') : ''), 160);
+    writes.push(fsUpd(root, 'expenses/' + F.exp, up));
+  }
+  const nf = Object.assign({}, F, { k, label, m, txt, d, edits: (F.edits || []).concat([Object.assign({ at, by: W.email, byName: W.name }, old)]).slice(-10) });
+  writes.push(fsUpd(root, 'cultures/' + L.id, { frais: (L.frais || []).map(x => x.id === F.id ? nf : x) }));
+  writes.push(bossDoc(root, 'journal', 'lf' + at.toString(36) + Math.random().toString(36).slice(2, 5), { type: 'depense', text: W.name + ' : frais du chargement ' + lotTxt(L) + ' modifié : ' + (old.label || old.k) + ' ' + fmtF(old.m) + ' F → ' + label + ' ' + fmtF(m) + ' F', by: W.email, byName: W.name }));
+  await fsCommitTx(tok, null, writes);
+  return { ok: true, m, exp: F.exp || '' };
+}
 async function lotFrais(env, L, frais, moyen, W) {
   const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), mode = PAY_N[moyen] && moyen !== 'credit' ? moyen : 'especes';
   const writes = [], rows = [], set = {}; let tot = 0, pend = 0;
