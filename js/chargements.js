@@ -294,15 +294,24 @@
   /* Chercher le vendeur parmi les clients du logiciel (le propriétaire, 18/12/2026 : « on doit pouvoir chercher le client dans le logiciel au lieu d'en créer un autre s'il existe déjà ») :
      on écrit son nom ou son numéro dans « Nom du vendeur », les clients qui correspondent s'affichent juste dessous ; le toucher remplit le nom et le téléphone. */
   function nrm(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(); }
+  /* Sur le téléphone, la liste des clients met plus de temps à arriver (le propriétaire, 18/12/2026 : « sur le téléphone les détails ne viennent pas ») :
+     la copie gardée dans l'appareil sert tout de suite (fastGet), « Recherche dans les clients… » s'affiche en attendant, et le nom déjà écrit est recherché dès que la liste arrive. */
+  var CLBUSY = false, CLBOX = [];
+  function cliTake(q) {
+    if (!q || (q.metadata && q.metadata.fromCache && q.empty)) return;
+    var l = []; q.forEach(function (d) { var x = d.data(); if (x.mergedInto || x.team) return; x.id = d.id; l.push(x); }); CLIS = l; CLBUSY = false;
+    CLBOX = CLBOX.filter(function (b) { return b.isConnected; });
+    CLBOX.forEach(function (b) { [].forEach.call(b.querySelectorAll('[data-n]'), function (i) { var r = i.closest('[data-vr]'); if (i.value.trim() && r && !r.dataset.key) { i.dispatchEvent(new Event('input', { bubbles: true })); } }); });
+  }
   function cliLoad() {
-    if (CLIS) return; var a = A(), take = function (q) { var l = []; q.forEach(function (d) { var x = d.data(); if (x.mergedInto || x.team) return; x.id = d.id; l.push(x); }); CLIS = l; };
-    var sn = a.liveSnap && a.liveSnap('clients'); if (sn) return take(sn);
-    CLIS = []; a.db.collection('clients').get().then(take).catch(function () { CLIS = null; });
+    if (CLIS || CLBUSY) return; var a = A(), sn = a.liveSnap && a.liveSnap('clients'); if (sn) return cliTake(sn);
+    CLBUSY = true; var q = a.db.collection('clients');
+    (a.fastGet ? a.fastGet(q, cliTake) : q.get()).then(cliTake).catch(function () { CLBUSY = false; CLIS = null; CLBOX.forEach(function (b) { [].forEach.call(b.querySelectorAll('[data-sg]'), function (g) { if (g.textContent) g.innerHTML = '<div class="small" style="color:var(--rouge);margin:-2px 0 6px">La liste des clients ne s\'est pas chargée : écrivez son nom et son numéro.</div>'; }); }); });
   }
   function cliName(c) { var CL = window.SU_CLIENTS; return (CL && CL.personOf ? CL.personOf(c) : '') || c.company || c.name || [c.firstName, c.lastName].filter(Boolean).join(' ') || ''; }
   function cliTel(c) { var CL = window.SU_CLIENTS; return c.phone || (CL && CL.waOf ? CL.waOf(c) : '') || (/^\d{11,}$/.test(c.id) ? '+' + c.id : ''); }
   function vWire(box) {
-    cliLoad(); var a = A(), esc = a.esc;
+    if (CLBOX.indexOf(box) < 0) CLBOX.push(box); cliLoad(); var a = A(), esc = a.esc;
     box.addEventListener('input', function (e) {
       var inp = e.target.closest('[data-n]'); if (!inp) return; var r = inp.closest('[data-vr]'), sg = r.querySelector('[data-sg]');
       delete r.dataset.key; r.querySelector('[data-ok]').hidden = true;
@@ -310,7 +319,7 @@
       var hit = (CLIS || []).filter(function (c) { var n = nrm(cliName(c)); return (q.length >= 2 && n.indexOf(q) >= 0) || (dq.length >= 3 && (String(c.id) + ' ' + String(cliTel(c))).replace(/\D/g, '').indexOf(dq) >= 0); })
         .sort(function (x, y) { return (nrm(cliName(x)).indexOf(q) === 0 ? 0 : 1) - (nrm(cliName(y)).indexOf(q) === 0 ? 0 : 1); }).slice(0, 6);
       sg.innerHTML = hit.length ? '<div class="list" style="border:0.5px solid var(--border,#ddd);border-radius:8px;margin:-4px 0 6px">' + hit.map(function (c) { return '<button type="button" class="item" data-pick="' + esc(c.id) + '" style="width:100%;text-align:left;background:none;border:0;cursor:pointer"><div class="grow"><b>' + esc(cliName(c)) + '</b><div class="small muted">' + esc(cliTel(c) || 'sans numéro') + '</div></div><span class="small" style="color:var(--vert)">Choisir</span></button>'; }).join('') + '</div>'
-        : (CLIS === null || (CLIS && !CLIS.length) ? '' : '<div class="small muted" style="margin:-2px 0 6px">Aucun client trouvé : un nouveau vendeur sera noté avec ce nom.</div>');
+        : CLBUSY ? '<div class="small muted" style="margin:-2px 0 6px">Recherche dans les clients du logiciel…</div>' : (!CLIS ? '' : '<div class="small muted" style="margin:-2px 0 6px">Aucun client trouvé : un nouveau vendeur sera noté avec ce nom.</div>');
     });
     box.addEventListener('click', function (e) {
       var b = e.target.closest('[data-pick]'); if (!b) return; e.preventDefault(); var c = fnd(CLIS || [], function (x) { return x.id === b.dataset.pick; }); if (!c) return;
