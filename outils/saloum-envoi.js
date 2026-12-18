@@ -4112,7 +4112,10 @@ async function lotSell(env, L, V, lignes, W) {
   const row = { v: V.id, id: T.payload._sid, no: T.payload._no, q: sold, px: lines, gross, com, total: T.payload.ttc, d: new Date().toISOString().slice(0, 10), at: Date.now(), by: W.email };
   await fsCommitTx(tok, null, [lotAdd(L.id, 'ventes', [row])]);
   const L2 = await lotGet(tok, L.id), av = L2 ? await lotAvUse(tok, FS.replace('https://firestore.googleapis.com/v1/', ''), L2, V, row.id, row.no, +row.total || 0, W).catch(() => 0) : 0;
-  return { ok: true, no: row.no, total: row.total, com, gross, left: r3(left - sold), av };
+  /* La facture part toute seule sur le WhatsApp du vendeur (le propriétaire, 18/12/2026 : « la facture doit partir toute seule chez le client », v877), après l'avance pour montrer ce qui est déjà payé. */
+  const to = keyOfPhone(V.tel || '') || (/^\d{11,15}$/.test(String(V.key || '')) ? V.key : ''); let sent = 'pas de numéro';
+  if (to) { const e = await sendSaleInvoice(env, row.id, to).catch(x => String(x && x.message || x)); sent = e ? e : 'ok'; }
+  return { ok: true, no: row.no, total: row.total, com, gross, left: r3(left - sold), av, sent };
 }
 /* Un frais du chargement devient une vraie dépense Saloum Agro, reliée à la culture. x.acct : compte imposé ; x.d : jour ; x.note : précision. Rend { id, label, d } (null si la catégorie manque). */
 async function lotExp(tok, root, L, f, mode, W, writes, x) {
@@ -4583,7 +4586,7 @@ async function aiTaskDo2(env, t) {
       await fsCommitTx(tok, null, [fsUpd(root, 'cultures/' + L.id, { vend })]); return 'Fait : ' + p.out.map(o => o.name + ' reçoit ' + o.q).join(', ') + ' (chargement ' + lotTxt(L) + ').';
     }
     const V = (L.vend || []).find(x => x.id === p.v); if (!V) return 'Pas enregistré : ce vendeur n\'est plus dans le chargement.';
-    if (p.action === 'vendu') { const r = await lotSell(env, L, V, p.lignes, W); return r.error ? 'Pas enregistré : ' + r.error : 'Fait : facture ' + r.no + ' à crédit au nom de ' + V.name + ' : ' + fmtF(r.total) + ' F' + (r.com ? ' (ventes ' + fmtF(r.gross) + ' F − sa commission ' + fmtF(r.com) + ' F)' : '') + (r.av ? ', dont ' + fmtF(r.av) + ' F payés avec son avance' : '') + '. Il lui reste ' + r.left + '.'; }
+    if (p.action === 'vendu') { const r = await lotSell(env, L, V, p.lignes, W); return r.error ? 'Pas enregistré : ' + r.error : 'Fait : facture ' + r.no + ' à crédit au nom de ' + V.name + ' : ' + fmtF(r.total) + ' F' + (r.com ? ' (ventes ' + fmtF(r.gross) + ' F − sa commission ' + fmtF(r.com) + ' F)' : '') + (r.av ? ', dont ' + fmtF(r.av) + ' F payés avec son avance' : '') + '. Il lui reste ' + r.left + '.' + (r.sent === 'ok' ? ' La facture est partie sur son WhatsApp.' : '\n⚠️ La facture n\'est pas partie sur son WhatsApp (' + r.sent + ').'); }
     if (p.action === 'argent') {
       const r = await lotRemise(env, L, V, p.m, p.mode, W, p.fids || null, true); if (r.error) return 'Pas enregistré : ' + r.error + '.';
       return 'Fait : ' + (r.m ? fmtF(r.m) + ' F remis par ' + V.name + (r.av ? ' (dont ' + fmtF(r.av) + ' F d\'avance : ses ventes ne sont pas encore dites ; elle paiera ses prochaines ventes)' : '') : 'pour ' + V.name) + (r.fp ? (r.m ? ' + ' : ' : ') + 'ses frais ' + fmtF(r.fp) + ' F (' + r.lab + ') payés avec l\'argent des ventes, notés dans Dépenses' : '') + '. Il doit encore ' + fmtF(r.left) + ' F sur ce chargement.';
