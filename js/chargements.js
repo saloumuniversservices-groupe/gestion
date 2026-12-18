@@ -16,7 +16,7 @@
   /* Les frais d'un chargement ; le 3e élément = « en tout » par défaut (le transport des récolteurs se paie souvent en une fois, 18/12/2026). */
   var FR = [['recolte', 'Récolte'], ['recolteurs', 'Transport des récolteurs', 't'], ['transport', 'Transport'], ['dechargement', 'Déchargement'], ['mairie', 'Taxe de la mairie (juuti)']];
   var PAYM = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement' };
-  var LOTS = null, SALES = {}, PAYS = {}, EXPS = {}, PRODS = [], CULTS = [], ERR = '', subs = 0, draw = function () {};
+  var LOTS = null, SALES = {}, PAYS = {}, EXPS = {}, PRODS = [], CULTS = [], ERR = '', subs = 0, draw = function () {}, CLIS = null;
   function day(d) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(d || new Date()); }
   function frD(k) { return String(k || '').split('-').reverse().join('/'); }
   function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : 0; }
@@ -244,17 +244,45 @@
     return a.db.runTransaction(function (tx) { return tx.get(ref).then(function (d) { if (!d.exists) throw { message: 'chargement introuvable' }; var L = d.data(), up = change(L); if (up) tx.update(ref, up); }); });
   }
   function radios(name, cur) { return '<div class="roles">' + Object.keys(PAYM).map(function (k) { return '<label class="choice"><input type="radio" name="' + name + '" value="' + k + '"' + (k === cur ? ' checked' : '') + '><b>' + PAYM[k] + '</b></label>'; }).join('') + '</div>'; }
-  function known() { var m = {}; (LOTS || []).forEach(function (L) { (L.vend || []).forEach(function (V) { var k = V.key || V.name; if (!m[k]) m[k] = { name: V.name, tel: V.tel, com: V.com, garde: V.garde }; }); }); return Object.keys(m).map(function (k) { return m[k]; }); }
+  function known() { var m = {}; (LOTS || []).forEach(function (L) { (L.vend || []).forEach(function (V) { var k = V.key || V.name; if (!m[k]) m[k] = { name: V.name, tel: V.tel, key: V.key, com: V.com, garde: V.garde }; }); }); return Object.keys(m).map(function (k) { return m[k]; }); }
   function lastLot(pid) { return (LOTS || []).filter(function (L) { return !pid || L.pid === pid; }).sort(function (x, y) { return (+y.at || 0) - (+x.at || 0); })[0] || null; }
   function vRow(V) {
     V = V || {};
-    return '<div data-vr style="border:0.5px solid var(--border,#ddd);border-radius:10px;padding:8px;margin:6px 0">' +
-      '<label class="field"><span>Nom du vendeur</span><input class="input" data-n value="' + A().esc(V.name || '') + '" placeholder="Moussa Diop"></label>' +
+    return '<div data-vr' + (V.key ? ' data-key="' + A().esc(V.key) + '"' : '') + ' style="border:0.5px solid var(--border,#ddd);border-radius:10px;padding:8px;margin:6px 0">' +
+      '<label class="field"><span>Nom du vendeur</span><input class="input" data-n autocomplete="off" value="' + A().esc(V.name || '') + '" placeholder="Chercher un client : nom ou téléphone"></label>' +
+      '<div data-sg></div><div class="small" data-ok style="color:var(--vert);margin:-2px 0 4px"' + (V.key ? '' : ' hidden') + '>✔ Client du logiciel</div>' +
       '<label class="field"><span>Son téléphone</span><input class="input" type="tel" data-t value="' + A().esc(V.tel || '') + '" placeholder="77 123 45 67"></label>' +
       '<label class="field"><span>Quantité donnée</span><input class="input" type="number" inputmode="decimal" data-q value="' + (V.q || '') + '"></label>' +
       '<label class="field"><span>Sa commission par unité (F)</span><input class="input" type="number" inputmode="numeric" data-c value="' + (V.com != null ? V.com : 1000) + '"></label>' +
       '<label class="row small" style="gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-g' + (V.garde === false ? '' : ' checked') + '> Il garde sa commission sur l\'argent qu\'il remet</label>' +
       '<button type="button" class="btn ghost btn-retirer" data-x>Retirer</button></div>';
+  }
+  /* Chercher le vendeur parmi les clients du logiciel (le propriétaire, 18/12/2026 : « on doit pouvoir chercher le client dans le logiciel au lieu d'en créer un autre s'il existe déjà ») :
+     on écrit son nom ou son numéro dans « Nom du vendeur », les clients qui correspondent s'affichent juste dessous ; le toucher remplit le nom et le téléphone. */
+  function nrm(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(); }
+  function cliLoad() {
+    if (CLIS) return; var a = A(), take = function (q) { var l = []; q.forEach(function (d) { var x = d.data(); if (x.mergedInto || x.team) return; x.id = d.id; l.push(x); }); CLIS = l; };
+    var sn = a.liveSnap && a.liveSnap('clients'); if (sn) return take(sn);
+    CLIS = []; a.db.collection('clients').get().then(take).catch(function () { CLIS = null; });
+  }
+  function cliName(c) { var CL = window.SU_CLIENTS; return (CL && CL.personOf ? CL.personOf(c) : '') || c.company || c.name || [c.firstName, c.lastName].filter(Boolean).join(' ') || ''; }
+  function cliTel(c) { var CL = window.SU_CLIENTS; return c.phone || (CL && CL.waOf ? CL.waOf(c) : '') || (/^\d{11,}$/.test(c.id) ? '+' + c.id : ''); }
+  function vWire(box) {
+    cliLoad(); var a = A(), esc = a.esc;
+    box.addEventListener('input', function (e) {
+      var inp = e.target.closest('[data-n]'); if (!inp) return; var r = inp.closest('[data-vr]'), sg = r.querySelector('[data-sg]');
+      delete r.dataset.key; r.querySelector('[data-ok]').hidden = true;
+      var q = nrm(inp.value), dq = q.replace(/\D/g, ''); if (q.length < 2 && dq.length < 3) { sg.innerHTML = ''; return; }
+      var hit = (CLIS || []).filter(function (c) { var n = nrm(cliName(c)); return (q.length >= 2 && n.indexOf(q) >= 0) || (dq.length >= 3 && (String(c.id) + ' ' + String(cliTel(c))).replace(/\D/g, '').indexOf(dq) >= 0); })
+        .sort(function (x, y) { return (nrm(cliName(x)).indexOf(q) === 0 ? 0 : 1) - (nrm(cliName(y)).indexOf(q) === 0 ? 0 : 1); }).slice(0, 6);
+      sg.innerHTML = hit.length ? '<div class="list" style="border:0.5px solid var(--border,#ddd);border-radius:8px;margin:-4px 0 6px">' + hit.map(function (c) { return '<button type="button" class="item" data-pick="' + esc(c.id) + '" style="width:100%;text-align:left;background:none;border:0;cursor:pointer"><div class="grow"><b>' + esc(cliName(c)) + '</b><div class="small muted">' + esc(cliTel(c) || 'sans numéro') + '</div></div><span class="small" style="color:var(--vert)">Choisir</span></button>'; }).join('') + '</div>'
+        : (CLIS === null || (CLIS && !CLIS.length) ? '' : '<div class="small muted" style="margin:-2px 0 6px">Aucun client trouvé : un nouveau vendeur sera noté avec ce nom.</div>');
+    });
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-pick]'); if (!b) return; e.preventDefault(); var c = fnd(CLIS || [], function (x) { return x.id === b.dataset.pick; }); if (!c) return;
+      var r = b.closest('[data-vr]'); r.querySelector('[data-n]').value = cliName(c); r.querySelector('[data-t]').value = cliTel(c); r.dataset.key = c.id; r.querySelector('[data-ok]').hidden = false; r.querySelector('[data-sg]').innerHTML = '';
+      var q = r.querySelector('[data-q]'); if (q && !q.value) q.focus();
+    });
   }
   function readV(box, err) {
     var CL = window.SU_CLIENTS, out = [], bad = '';
@@ -262,9 +290,9 @@
       var n = r.querySelector('[data-n]').value.replace(/\s+/g, ' ').trim(), t = r.querySelector('[data-t]').value.trim(), q = r3(num(r.querySelector('[data-q]').value)), c = Math.round(num(r.querySelector('[data-c]').value));
       if (!n && !t && !q) return;
       if (!n) bad = bad || 'Écrivez le nom de chaque vendeur.';
-      else if (String(t).replace(/\D/g, '').length < 9) bad = bad || 'Le téléphone de ' + n + ' manque : il sert à suivre ce qu\'il doit (touchez 📇 pour le prendre dans vos contacts).';
+      else if (!r.dataset.key && String(t).replace(/\D/g, '').length < 9) bad = bad || 'Le téléphone de ' + n + ' manque : il sert à suivre ce qu\'il doit (touchez 📇 pour le prendre dans vos contacts).';
       else if (!(q > 0)) bad = bad || 'Écrivez la quantité donnée à ' + n + '.';
-      out.push({ id: uid(), name: n, tel: t, key: CL && CL.keyOf ? CL.keyOf(t) : t.replace(/\D/g, ''), q: q, com: c > 0 ? c : 0, garde: r.querySelector('[data-g]').checked, at: Date.now() });
+      out.push({ id: uid(), name: n, tel: t, key: r.dataset.key || (CL && CL.keyOf ? CL.keyOf(t) : t.replace(/\D/g, '')), q: q, com: c > 0 ? c : 0, garde: r.querySelector('[data-g]').checked, at: Date.now() });
     });
     if (bad) { err(bad); return null; }
     return out;
@@ -304,7 +332,7 @@
         $('lS').innerHTML = (t ? 'Frais : <b>' + a.fmt(t) + ' F</b>' : '') + (q && vq ? (t ? ' · ' : '') + 'donnés aux vendeurs : ' + a.qty(r3(vq)) + ' sur ' + a.qty(q) + (vq > q ? ' <b style="color:var(--rouge)">(trop)</b>' : '') : '');
       };
       var addV = function (V) { var d = document.createElement('div'); d.innerHTML = vRow(V); $('lV').appendChild(d.firstChild); };
-      var K = known(); $('lVk').innerHTML = K.slice(0, 10).map(function (V, i) { return '<button type="button" class="chip" data-k="' + i + '">+ ' + esc(V.name) + '</button>'; }).join('');
+      vWire($('lV')); var K = known(); $('lVk').innerHTML = K.slice(0, 10).map(function (V, i) { return '<button type="button" class="chip" data-k="' + i + '">+ ' + esc(V.name) + '</button>'; }).join('');
       $('lVk').onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; addV(K[+b.dataset.k]); b.remove(); sumUp(); };
       $('lVa').onclick = function () { var V = known()[0]; addV({ com: V ? V.com : 1000 }); };
       $('lV').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x) { x.closest('[data-vr]').remove(); sumUp(); } };
@@ -343,9 +371,9 @@
   function vendSheet(L) {
     var a = A(), c = calc(L), esc = a.esc;
     a.sheet('<h2>Donner à un vendeur</h2><div class="muted small">Pas encore donnés : ' + qn(L, c.notGiven) + '.</div><div id="vV">' + vRow({ q: c.notGiven, com: (known()[0] || {}).com }) + '</div><div class="chips" id="vK"></div><div class="small" id="vE" style="color:var(--rouge)" hidden></div><button class="btn full" id="vGo">Enregistrer</button>', function (el, close) {
-      var K = known(), err = function (t) { el.querySelector('#vE').textContent = t; el.querySelector('#vE').hidden = !t; };
+      var K = known(), err = function (t) { el.querySelector('#vE').textContent = t; el.querySelector('#vE').hidden = !t; }; vWire(el.querySelector('#vV'));
       el.querySelector('#vK').innerHTML = K.slice(0, 10).map(function (V, i) { return '<button type="button" class="chip" data-k="' + i + '">' + esc(V.name) + '</button>'; }).join('');
-      el.querySelector('#vK').onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; var V = K[+b.dataset.k], r = el.querySelector('[data-vr]'); r.querySelector('[data-n]').value = V.name; r.querySelector('[data-t]').value = V.tel || ''; r.querySelector('[data-c]').value = V.com != null ? V.com : 1000; r.querySelector('[data-g]').checked = V.garde !== false; };
+      el.querySelector('#vK').onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; var V = K[+b.dataset.k], r = el.querySelector('[data-vr]'); r.querySelector('[data-n]').value = V.name; r.querySelector('[data-t]').value = V.tel || ''; if (V.key) { r.dataset.key = V.key; r.querySelector('[data-ok]').hidden = false; } r.querySelector('[data-c]').value = V.com != null ? V.com : 1000; r.querySelector('[data-g]').checked = V.garde !== false; };
       el.querySelector('[data-x]').hidden = true;
       el.querySelector('#vGo').onclick = function () {
         var l = readV(el, err); if (!l) return; if (!l.length) return err('Écrivez le vendeur.');
