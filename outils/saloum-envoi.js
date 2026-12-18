@@ -3707,7 +3707,8 @@ async function aiLoop(env, sys, content, tools, run, turns, trace, stopOnPrep) {
     msgs.push({ role: 'assistant', content: j.content });
     const res = [];
     for (const u of uses) { let o; try { o = await run(u.name, u.input || {}); } catch (e) { o = { erreur: 'outil en panne : ' + String(e && e.message || e).slice(0, 160) }; } if (trace) trace.push({ outil: u.name, demande: u.input, resultat: JSON.stringify(o).slice(0, 500) }); res.push({ type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(o).slice(0, 7000) }); }
-    if (stopOnPrep && res.some(x => /"prepare":true/.test(x.content))) return said;
+    /* Arrêt seulement si chaque outil de ce tour a préparé sa fiche : une erreur ou une question doit encore être lue par Claude. */
+    if (stopOnPrep && res.length && res.every(x => /"prepare":true/.test(x.content))) return said;
     msgs.push({ role: 'user', content: res });
   }
   return '';
@@ -5885,9 +5886,11 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
     if (!said && !who.pend) said = 'Je n\'ai pas réussi à chercher dans le logiciel pour le moment. Redites-le-moi dans un instant, s\'il vous plaît.';
     if (who.drop) c.pends = c.pends.filter(x => who.drop.indexOf(x.no) < 0);
     if (who.pend) {
-      const T = who.pend; c.pno = (c.pno || 0) + 1; T.no = c.pno; T.at = Date.now(); c.pends = c.pends.concat([T]).slice(-10);
-      said = ficheAsk(said);
-      said += (said ? '\n\n' : '') + 'À faire (n° ' + T.no + ') :\n' + T.preview + '\n\n' + (c.pends.length > 1 ? 'En attente : ' + c.pends.map(x => 'n° ' + x.no + ' (' + String(x.title || '').slice(0, 40) + ')').join(', ') + '. Répondez « oui » pour tout faire, « oui ' + T.no + ' » pour seulement celle-ci, ou « non 2 » pour en retirer une.' : 'Répondez « oui » pour le faire, ou « non » pour laisser tomber.');
+      /* Toutes les fiches préparées par ce message (le 18/12/2026 : « vente de papaya … + 1 % frais wave » : la fiche de la vente était remplacée par celle des frais). */
+      const NT = who.pends && who.pends.length ? who.pends : [who.pend];
+      NT.forEach(T => { c.pno = (c.pno || 0) + 1; T.no = c.pno; T.at = Date.now(); }); c.pends = c.pends.concat(NT).slice(-10);
+      said = who.err ? said : ficheAsk(said);
+      said += (said ? '\n\n' : '') + NT.map(T => 'À faire (n° ' + T.no + ') :\n' + T.preview).join('\n\n') + '\n\n' + (c.pends.length > 1 ? 'En attente : ' + c.pends.map(x => 'n° ' + x.no + ' (' + String(x.title || '').slice(0, 40) + ')').join(', ') + '. Répondez « oui » pour tout faire, « oui ' + NT[0].no + ' » pour seulement une, ou « non ' + NT[0].no + ' » pour en retirer une.' : 'Répondez « oui » pour le faire, ou « non » pour laisser tomber.');
     } else if (who.drop && c.pends.length) said += '\n\nEn attente : ' + c.pends.map(x => 'n° ' + x.no + ' (' + String(x.title || '').slice(0, 40) + ')').join(', ') + '.';
   }
   await aiReply(env, phoneId, n, said, lang); c.chat = c.chat.concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40);
@@ -5895,6 +5898,8 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
 }
 /* Une fiche est préparée (le propriétaire, 18/12/2026 : « on n'a pas besoin de ces longs détails ») : la fiche dit tout ;
    de la réponse écrite on ne garde que la question posée, s'il y en a une. */
+/* Une fiche de plus dans le même message : gardée à côté des autres, jamais à leur place (identique = une seule). */
+const wPend = (who, T) => { if (!T) return; who.pend = T; who.pends = (who.pends || []).filter(x => x !== T && x.preview !== T.preview).concat([T]); };
 const ficheAsk = s => String(s || '').split(/\n+|(?<=[.!?…])\s+/).map(x => x.trim()).filter(x => /\?\s*$/.test(x)).slice(0, 2).join(' ');
 async function aiBossAgent(env, C, txt, wait, voice, chat, dry, who) {
   /* Mélange des modèles sans gêne (demande du propriétaire, 06/12/2026) : si Sonnet répond « je ne peux pas », « je ne trouve pas »… sans rien préparer,
@@ -5920,7 +5925,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
   { const base = String(txt || '').split('\n[Le même vocal')[0]; const unclear = !!(voice && base.trim().split(/\s+/).length < 4); env = Object.assign({}, env, { FAST: !env.HEAVY && !aiHeavy(base, unclear), TOP: !!env.HEAVY || unclear }); } /* mélange des modèles : voir AI_FAST */
   /* who : une personne de l'équipe (aiTeamIn) : seulement les outils que le logiciel lui permet (who.tools) ; ses ordres attendent SON « oui » (who.pend). */
   /* dry : essai à blanc (page de réglage, propriétaires seulement) : les outils lisent les vraies données mais rien n'est préparé, écrit ni envoyé. */
-  const C2 = Object.assign({}, C, { hold: true }, who && who.full ? { capture: t => { if (!dry) { t.who = { email: who.email, name: who.name, tel: who.tel || '' }; who.pend = t; } } } : {}), tok = await saToken(env), P = FS.replace('https://firestore.googleapis.com/v1/', '');
+  const C2 = Object.assign({}, C, { hold: true }, who && who.full ? { capture: t => { if (!dry) { t.who = { email: who.email, name: who.name, tel: who.tel || '' }; wPend(who, t); } } } : {}), tok = await saToken(env), P = FS.replace('https://firestore.googleapis.com/v1/', '');
   const WA = async () => waConf(await fsGet('settings/options', await saToken(CUR_ENV)));
   let queue = null; const Q = async () => queue || (queue = await autoQueue(env, Object.assign({}, await WA(), { scope: 'tous', all: true })));
   const log = async text => { try { await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ update: { name: P + '/journal/boss-' + Date.now(), fields: { type: { stringValue: 'relance' }, text: { stringValue: String(text).slice(0, 300) }, by: { stringValue: 'assistant' }, byName: { stringValue: 'Assistant WhatsApp (ordre de Mandiaye)' }, at: { timestampValue: new Date().toISOString() } } } }] }) }); } catch (e) {} };
@@ -5930,7 +5935,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
       if (name === 'envoyer_facture' && !a.a_moi && !who.full) return { refus: 'envoyer une facture à un client : seul Mandiaye peut le faire ; à lui-même, oui (a_moi = true)' };
       if (name === 'retirer_en_attente') { const k = Math.round(+a.numero || 0), L = who.pendL || []; if (!L.some(x => x.no === k)) return { erreur: 'aucune fiche n° ' + k + ' en attente' }; who.drop = (who.drop || []).concat([k]); return { ok: true, suite: 'la fiche n° ' + k + ' est retirée juste après ta réponse (ne la répète pas)' }; }
       if (who.tools.indexOf(name) < 0) return { refus: 'pas permis à ' + who.name + ' dans le logiciel : seul Mandiaye peut le faire' };
-      if (TEAM_RUN[name]) { const r = await TEAM_RUN[name](env, a, who); if (r && r.pend) { if (dry) return { prepare: true, resume: r.pend.preview }; who.pend = r.pend; return { prepare: true, resume: r.pend.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse (ne la répète pas) ; c\'est fait seulement après son « oui »' }; } return r; }
+      if (TEAM_RUN[name]) { const r = await TEAM_RUN[name](env, a, who); if (r && r.pend) { if (dry) return { prepare: true, resume: r.pend.preview }; wPend(who, r.pend); return { prepare: true, resume: r.pend.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse (ne la répète pas) ; c\'est fait seulement après son « oui »' }; } return r; }
     }
     if (name === 'chercher_client') {
       const f = bossFind(await bossClients(env), a.texte), out = [];
@@ -6025,7 +6030,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
     if (name === 'preparer_devis' && who) {
       const B = await aiDevisBuild(env, C2, String(a.texte || txt), null, null); if (!B) return { impossible: 'je n\'ai trouvé aucune ligne de devis (travail ou pièce avec un prix) dans le message' };
       const T = { kind: 'devis', title: 'Devis pour ' + (B.d.client.name || 'un client'), preview: aiDevisPreview(B.d) + (B.miss.length ? '\nÀ vérifier : ' + B.miss.join(' ; ') : ''), ok: 'enregistrer le devis', payload: B.d, who: { email: who.email, name: who.name, tel: who.tel || '' } };
-      if (dry) return { prepare: true, resume: T.preview }; who.pend = T; return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse (ne la répète pas) ; c\'est fait seulement après son « oui »' };
+      if (dry) return { prepare: true, resume: T.preview }; wPend(who, T); return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse (ne la répète pas) ; c\'est fait seulement après son « oui »' };
     }
     if (name === 'preparer_devis') {
       if (dry) return { prepare: true, suite: 'le devis est montré à Mandiaye juste après ta réponse (ne la répète pas) ; il est enregistré et envoyé après son « oui »' };
@@ -6035,7 +6040,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
     if (['chargement_agro', 'nouvelle_categorie_depense', 'modifier_depense', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'encaisser_paiement', 'compte_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'changer_proprietaire_vehicule', 'noter_recolte', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'corriger_stock', 'creer_produit', 'creer_client', 'modifier_client', 'commande_fournisseur', 'modifier_commande_fournisseur', 'envoyer_facture'].indexOf(name) >= 0) {
       if (who && !who.full && name === 'noter_depense') a.activite = 'agro'; /* le responsable agro : seulement les dépenses Saloum Agro */
       const T = BOSS_NEW.indexOf(name) >= 0 ? await bossOrder2(env, name, a, one, who) : await bossOrder(env, name, a, one); if (T.erreur || T.impossible || T.fait) return T;
-      if (who) { T.who = { email: who.email, name: who.name, tel: who.tel || '' }; if (dry) return { prepare: true, resume: T.preview }; who.pend = T; return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse (ne la répète pas) ; c\'est fait seulement après son « oui »' }; }
+      if (who) { T.who = { email: who.email, name: who.name, tel: who.tel || '' }; if (dry) return { prepare: true, resume: T.preview }; wPend(who, T); return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse (ne la répète pas) ; c\'est fait seulement après son « oui »' }; }
       if (dry) return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à Mandiaye ; c\'est fait seulement après son « oui »' };
       const id = await aiTaskNew(env, C2, Object.assign(T, { asked: true }));
       return { prepare: true, tache: id, resume: T.preview, suite: 'la fiche est montrée à Mandiaye juste après ta réponse (ne la répète pas) ; c\'est fait seulement après son « oui »' };
@@ -6069,7 +6074,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
   const sysA = [{ type: 'text', text: (who ? teamSys(who) : '') + sys + (GUIDE ? '\n\nGUIDE COMPLET DU LOGICIEL (écrit pour les développeurs, mis à jour à chaque version) :\n' + GUIDE.slice(0, 60000) : ''), cache_control: { type: 'ephemeral' } },
     { type: 'text', text: 'TA MÉMOIRE (ce que tu as appris, à respecter) :\n' + ((MEM.l || []).map(x => '- ' + x.x).join('\n') || '(vide pour le moment)') + ((LQ.l || []).length ? '\n\nCE QUE TU AS APPRIS DE MANDIAYE ET DE L\'ÉQUIPE (leurs habitudes, à suivre) :\n' + LQ.l.map(x => '- ' + x).join('\n') : '') + '\n\nDERNIÈRES TÂCHES :\n' + ((who && !who.read ? '' : last) || '(aucune)') }];
   const TOOLS = who ? BOSS_TOOLS.concat(TEAM_TOOLS).filter(t => who.tools.indexOf(t.name) >= 0) : BOSS_TOOLS;
-  return aiClean(String(await aiLoop(env, sysA, who ? user.replace('NOUVEAU MESSAGE DE MANDIAYE', 'NOUVEAU MESSAGE DE ' + who.name.toUpperCase()).replace('Tâches qui attendent déjà son « oui »', 'Ce qui attend son « oui »') : user, TOOLS, run, 8, dry && Array.isArray(dry) ? dry : null, true) || '').replace(/\*\*/g, '')).slice(0, 3500);
+  return aiClean(String(await aiLoop(env, sysA, who ? user.replace('NOUVEAU MESSAGE DE MANDIAYE', 'NOUVEAU MESSAGE DE ' + who.name.toUpperCase()).replace('Tâches qui attendent déjà son « oui »', 'Ce qui attend son « oui »') : user, TOOLS, who ? async (n, i) => { const o = await run(n, i); if (o && (o.erreur || o.refus)) who.err = true; return o; } : run, 8, dry && Array.isArray(dry) ? dry : null, true) || '').replace(/\*\*/g, '')).slice(0, 3500);
 }
 async function aiBossTalk(env, T, wait, focus, txt) {
   const tl = wait.slice(0, 12).map(t => '[' + t.id + '] ' + aiTaskName(t) + ' — ' + String(t.preview || '').replace(/\s+/g, ' ').slice(0, 160)).join('\n') || '(aucune)';
