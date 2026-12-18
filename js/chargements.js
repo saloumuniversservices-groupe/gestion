@@ -50,7 +50,7 @@
       var v = { V: V, given: +V.q || 0, sold: 0, gross: 0, com: 0, lost: 0, back: 0, billed: 0, paid: 0, rows: [], comPaid: 0 };
       (L.ventes || []).forEach(function (x) {
         if (x.v !== V.id) return; var s = SALES[x.id]; if (s && s.status === 'annulee') return;
-        var tot = s ? +s.total || 0 : +x.total || 0, pd = (PAYS[x.id] || []).reduce(function (t, p) { return t + (+p.amount || 0); }, 0);
+        var tot = s ? +s.total || 0 : +x.total || 0, pd = s && s.pay && s.pay !== 'credit' ? tot : (PAYS[x.id] || []).reduce(function (t, p) { return t + (+p.amount || 0); }, 0);
         v.sold += +x.q || 0; v.gross += +x.gross || 0; v.com += V.garde === false ? 0 : +x.com || 0; v.billed += tot; v.paid += Math.min(tot, pd); v.rows.push({ x: x, s: s, left: Math.max(0, tot - pd) });
       });
       (L.pertes || []).forEach(function (x) { if (x.v !== V.id) return; if (x.k === 'retour') v.back += +x.q || 0; else v.lost += +x.q || 0; });
@@ -60,7 +60,7 @@
       v.left = r3(v.given - v.sold - v.lost - v.back); v.owes = Math.max(0, Math.round(v.billed - v.paid));
       r.given += v.given; r.sold += v.sold; r.gross += v.gross; r.com += v.comCost; r.lost += v.lost; r.back += v.back; r.left += v.left; r.owes += v.owes; r.comDue += v.comDue; r.V.push(v);
     });
-    (L.frais || []).forEach(function (f) { if (f.k === 'commission') return; var ok = live(f); r.F.push({ f: f, ok: ok }); if (ok) r.frais += +f.m || 0; });
+    (L.frais || []).forEach(function (f) { if (f.k === 'commission') return; var ok = live(f), e = EXPS[f.exp], m = e && e.amount != null ? +e.amount || 0 : +f.m || 0; r.F.push({ f: f, ok: ok, m: m }); if (ok) r.frais += m; });
     r.given = r3(r.given); r.sold = r3(r.sold); r.left = r3(r.left); r.notGiven = r3(r.q - r.given);
     r.benef = Math.round(r.gross - r.com - r.frais);
     return r;
@@ -129,7 +129,8 @@
         (ed ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (!done && c.notGiven > 0 ? '<button class="btn" id="ldAV">+ Donner à un vendeur</button>' : '') + '<button class="btn ghost" id="ldEnd">' + (done ? 'Rouvrir le chargement' : 'Terminer le chargement') + '</button></div>' : '') + '</div>' +
         '<div class="grid4">' + k('Envoyés', qn(L, c.q)) + k('Vendus', qn(L, c.sold)) + k('Chez les vendeurs', qn(L, c.left)) + (c.notGiven > 0 ? k('Pas encore donnés', qn(L, c.notGiven)) : '') + (c.lost + c.back > 0 ? k('Perdus ou revenus', qn(L, c.lost + c.back)) : '') +
         k('Bénéfice à ce jour', fmt(c.benef) + ' F', c.benef < 0 ? 'warn' : '') + k('Argent chez les vendeurs', fmt(c.owes) + ' F', c.owes ? 'warn' : '') + '</div>' +
-        '<div class="card"><div class="card-h"><span>Vendeurs</span>' + (ed && !done && c.notGiven > 0 ? '<button class="btn ghost" id="ldAV2">+ Ajouter un vendeur</button>' : '') + '</div><div class="list">' +
+        (ed && L.old && !(L.ventes || []).length ? '<div class="card" style="border-left:4px solid var(--vert)"><b>Chargement déjà vendu</b><div class="small muted">Reliez ses factures et ses dépenses déjà notées dans le logiciel : rien n\'est refait, rien n\'est compté deux fois.</div><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="ldLS2">Relier les factures déjà faites</button><button class="btn ghost" id="ldLE2">Relier les dépenses déjà notées</button></div></div>' : '') +
+        '<div class="card"><div class="card-h"><span>Vendeurs</span>' + (ed ? '<span class="row" style="gap:6px;flex-wrap:wrap">' + (!done && c.notGiven > 0 ? '<button class="btn ghost" id="ldAV2">+ Ajouter un vendeur</button>' : '') + '<button class="btn ghost" id="ldLS">Relier une facture déjà faite</button></span>' : '') + '</div><div class="list">' +
         (c.V.length ? c.V.map(function (v, i) {
           var V = v.V;
           return '<div class="item" style="display:block"><div class="row" style="justify-content:space-between;gap:8px"><div><b>' + esc(V.name) + '</b> <span class="small muted">' + esc(V.tel || '') + ' · commission ' + fmt(V.com || 0) + ' F par ' + esc(un(L, 1)) + (V.garde === false ? ' (payée à part)' : ' (il la garde)') + '</span></div>' +
@@ -140,9 +141,9 @@
             (ed ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">' + (!done && v.left > 0 ? '<button class="btn" data-sell="' + i + '">A vendu</button>' : '') + (v.owes ? '<button class="btn ghost" data-pay="' + i + '">A remis l\'argent</button>' : '') +
               (!done && v.left > 0 ? '<button class="btn ghost" data-loss="' + i + '">Perdus ou revenus</button>' : '') + (!done && c.notGiven > 0 ? '<button class="btn ghost" data-more="' + i + '">+ ' + esc(un(L, 2)) + '</button>' : '') + (v.comDue ? '<button class="btn ghost" data-com="' + i + '">Payer sa commission</button>' : '') + '</div>' : '') + '</div>';
         }).join('') : '<div class="empty">Aucun vendeur pour le moment.' + (ed ? ' Touchez « + Donner à un vendeur ».' : '') + '</div>') + '</div></div>' +
-        '<div class="card"><div class="card-h"><span>Ventes, frais et bénéfice</span>' + (ed ? '<button class="btn ghost" id="ldFr">+ Autre frais</button>' : '') + '</div><div class="list">' +
+        '<div class="card"><div class="card-h"><span>Ventes, frais et bénéfice</span>' + (ed ? '<span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost" id="ldFr">+ Autre frais</button><button class="btn ghost" id="ldLE">Relier une dépense déjà notée</button></span>' : '') + '</div><div class="list">' +
         '<div class="item"><div class="grow">Ventes (' + qn(L, c.sold) + ')</div><b>' + fmt(c.gross) + ' F</b></div>' +
-        c.F.map(function (x) { var F = x.f; return '<div class="item"' + (x.ok ? '' : ' style="text-decoration:line-through;opacity:.6"') + '><div class="grow">' + esc(F.label) + '<div class="small muted">' + esc(F.txt || '') + (F.d ? ' · ' + frD(F.d) : '') + (x.ok ? '' : ' · dépense annulée') + '</div></div><span>− ' + fmt(F.m) + ' F</span></div>'; }).join('') +
+        c.F.map(function (x) { var F = x.f; return '<div class="item"' + (x.ok ? '' : ' style="text-decoration:line-through;opacity:.6"') + '><div class="grow">' + esc(F.label) + '<div class="small muted">' + esc(F.txt || '') + (F.d ? ' · ' + frD(F.d) : '') + (x.ok ? '' : ' · dépense annulée') + '</div></div><span>− ' + fmt(x.m) + ' F</span></div>'; }).join('') +
         (c.com ? '<div class="item"><div class="grow">Commissions des vendeurs</div><span>− ' + fmt(c.com) + ' F</span></div>' : '') +
         '<div class="item"><div class="grow"><b>Bénéfice à ce jour</b></div><b>' + fmt(c.benef) + ' F</b></div>' +
         (c.owes ? '<div class="item"><div class="grow">Argent encore chez les vendeurs</div><b style="color:var(--rouge)">' + fmt(c.owes) + ' F</b></div>' : '') + '</div></div>' +
@@ -150,6 +151,7 @@
       var on = function (sel, f) { var el = root.querySelector(sel); if (el) el.onclick = f; };
       on('#ldAV', function () { vendSheet(L); }); on('#ldAV2', function () { vendSheet(L); });
       on('#ldFr', function () { fraisSheet(L); });
+      on('#ldLS', function () { linkSale(L); }); on('#ldLS2', function () { linkSale(L); }); on('#ldLE', function () { linkExp(L); }); on('#ldLE2', function () { linkExp(L); });
       on('#ldEnd', function () { endLot(L, c); });
       root.onclick = function (e) {
         var t = e.target.closest('[data-sell],[data-pay],[data-loss],[data-more],[data-com],[data-sale]'); if (!t) return;
@@ -159,6 +161,81 @@
       };
     };
     draw();
+  }
+
+  /* ===== Chargements déjà vendus (le propriétaire, 18/12/2026 : « je veux enregistrer les chargements qu'on a déjà vendus ») =====
+     Leurs factures et leurs dépenses sont déjà dans le logiciel : on les RELIE au chargement, sans rien refaire (ni facture, ni stock, ni dépense). */
+  function sDay(s) { return s.day || (s.at && s.at.toDate ? day(s.at.toDate()) : ''); }
+  function nm5(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]/g, '').slice(0, 5); }
+  function lineOf(L, s) { var q = 0, g = 0, px = []; (s.items || []).forEach(function (i) { if (i.pid ? i.pid === L.pid : nm5(i.name) === nm5(L.pname)) { var n = +i.qty || 0; q += n; g += Math.round(n * (+i.price || 0)); px.push({ q: r3(n), px: +i.price || 0 }); } }); return { q: r3(q), g: g, px: px }; }
+  function cName(s) { return (s.client && s.client.name) || s.clientName || 'Client'; }
+  function linkSale(L) {
+    var a = A(), esc = a.esc, fmt = a.fmt, used = {}, sel = {};
+    (LOTS || []).forEach(function (X) { (X.ventes || []).forEach(function (x) { used[x.id] = X.id === L.id ? 'ici' : frD(X.day) + ' → ' + (X.dest || ''); }); });
+    var all = Object.keys(SALES).map(function (k) { return SALES[k]; }).filter(function (s) { return s.status !== 'annulee' && lineOf(L, s).q > 0; }).sort(function (x, y) { return String(sDay(y)).localeCompare(String(sDay(x))) || String(y.no || '').localeCompare(String(x.no || '')); });
+    a.sheet('<h2>Relier des factures déjà faites</h2><div class="small muted">Les factures de ' + esc(L.pname || 'ce produit') + ' déjà enregistrées. Rien n\'est refait : ni facture, ni stock. Choisissez celles de ce chargement.</div>' +
+      '<input class="input" type="search" id="kQ" placeholder="Chercher un client, un numéro, un jour…" style="margin:8px 0"><div class="list" id="kL"></div>' +
+      '<label class="field"><span>Vendeur</span><select class="input" id="kV"><option value="">Le client de chaque facture</option>' + (L.vend || []).map(function (V) { return '<option value="' + esc(V.id) + '">' + esc(V.name) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>Sa commission (F par ' + esc(un(L, 1)) + ')</span><input class="input" id="kC" type="number" inputmode="numeric" value="0"></label><div class="small muted">Laissez 0 si sa commission est déjà notée dans les dépenses ou déjà retirée du prix de la facture.</div>' +
+      '<div class="small" id="kS" style="margin-top:8px"></div><button class="btn full" id="kGo">Relier</button>', function (el, close) {
+      var $ = function (i) { return el.querySelector('#' + i); };
+      var paint = function () {
+        var q = ($('kQ').value || '').toLowerCase().trim(), l = all.filter(function (s) { return !q || [s.no, cName(s), frD(sDay(s)), s.total].join(' ').toLowerCase().indexOf(q) >= 0; });
+        $('kL').innerHTML = l.length ? l.slice(0, 80).map(function (s) { var o = lineOf(L, s), u = used[s.id]; return '<label class="item" style="gap:8px' + (u ? ';opacity:.55' : '') + '"><input type="checkbox" data-s="' + esc(s.id) + '"' + (sel[s.id] ? ' checked' : '') + (u ? ' disabled' : '') + '><div class="grow"><b>' + esc(s.no || '') + '</b> · ' + frD(sDay(s)) + ' · ' + esc(cName(s)) + '<div class="small muted">' + o.px.map(function (p) { return a.qty(p.q) + ' × ' + fmt(p.px) + ' F'; }).join(' + ') + ' · ' + (s.pay === 'credit' ? 'à crédit' : 'payée') + (u ? ' · déjà reliée (' + esc(u === 'ici' ? 'ce chargement' : u) + ')' : '') + '</div></div><b style="white-space:nowrap">' + fmt(s.total) + ' F</b></label>'; }).join('') : '<div class="empty">Aucune facture de ' + esc(L.pname || 'ce produit') + '.</div>';
+        var n = 0, qq = 0, tt = 0; Object.keys(sel).forEach(function (k) { var s = SALES[k]; if (!s) return; n++; qq += lineOf(L, s).q; tt += +s.total || 0; });
+        $('kS').innerHTML = n ? '<b>' + n + ' facture' + (n > 1 ? 's' : '') + '</b> · ' + qn(L, r3(qq)) + ' · ' + fmt(tt) + ' F' : 'Touchez les factures de ce chargement.';
+      };
+      $('kQ').oninput = paint; $('kL').onchange = function (e) { var c = e.target.closest('[data-s]'); if (c) { if (c.checked) sel[c.dataset.s] = 1; else delete sel[c.dataset.s]; paint(); } };
+      paint();
+      $('kGo').onclick = function () {
+        var ids = Object.keys(sel); if (!ids.length) return a.toast('Choisissez au moins une facture.');
+        var vid = $('kV').value, com = Math.max(0, Math.round(num($('kC').value))), b = this; b.disabled = true; var up = 0;
+        lotTx(L.id, function (X) {
+          var vend = (X.vend || []).map(function (V) { return Object.assign({}, V); }), ventes = (X.ventes || []).slice(), now = Date.now();
+          ids.forEach(function (id) {
+            var s = SALES[id]; if (!s || ventes.some(function (x) { return x.id === id; })) return; var o = lineOf(L, s), V = vid ? fnd(vend, function (v) { return v.id === vid; }) : null;
+            if (!V) V = fnd(vend, function (v) { return (s.clientKey && v.key === s.clientKey) || nm5(v.name) + String(v.name || '').length === nm5(cName(s)) + cName(s).length; });
+            if (!V) { V = { id: 'v' + now.toString(36) + Math.random().toString(36).slice(2, 6), name: cName(s), tel: (s.client && s.client.phone) || '', key: s.clientKey || '', q: 0, com: com, garde: true, at: now, link: true }; vend.push(V); }
+            ventes.push({ v: V.id, id: id, no: s.no || '', q: o.q, px: o.px, gross: o.g, com: Math.min(o.g, Math.round(o.q * com)), total: +s.total || 0, d: sDay(s), at: now, by: a.S.email || '', link: true });
+          });
+          vend.forEach(function (V) { var q = ventes.filter(function (x) { return x.v === V.id; }).reduce(function (t, x) { return t + (+x.q || 0); }, 0) + (X.pertes || []).filter(function (x) { return x.v === V.id; }).reduce(function (t, x) { return t + (+x.q || 0); }, 0); if (q > (+V.q || 0)) V.q = r3(q); });
+          var g = r3(vend.reduce(function (t, V) { return t + (+V.q || 0); }, 0)), res = { vend: vend, ventes: ventes }; if (g > (+X.q || 0)) { res.q = g; up = g; }
+          return res;
+        }).then(function () { close(); a.log('stock', a.myName() + ' a relié ' + ids.length + ' facture(s) au chargement ' + (L.pname || '') + ' → ' + (L.dest || '')); a.toast(ids.length + ' facture' + (ids.length > 1 ? 's reliées' : ' reliée') + (up ? ' · quantité du chargement portée à ' + qn(L, up) : '')); })
+          .catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ').'); });
+      };
+    });
+  }
+  function expK(e) { var c = String(e.cat || '').toLowerCase(), t = c + ' ' + String(e.note || '').toLowerCase(); if (/mairie|juuti|diouti|march[eé]|taxe|droit de place/.test(t) || c === 'taxes') return 'mairie'; if (/r[eé]colteur/.test(t) && /transport/.test(t)) return 'recolteurs'; if (/d[eé]charg/.test(t)) return 'dechargement'; if (/transport|camion|carburant|voiture|taxi/.test(t) || c === 'carburant') return 'transport'; if (/r[eé]colte|journalier|coxeur|arrach/.test(t)) return 'recolte'; return 'autre'; }
+  function linkExp(L) {
+    var a = A(), esc = a.esc, fmt = a.fmt, used = {}, sel = {}, K = FR.concat([['autre', 'Autre frais']]);
+    (LOTS || []).forEach(function (X) { (X.frais || []).forEach(function (f) { if (f.exp) used[f.exp] = X.id === L.id ? 'ce chargement' : frD(X.day) + ' → ' + (X.dest || ''); }); });
+    var all = Object.keys(EXPS).map(function (k) { var e = Object.assign({ id: k }, EXPS[k]); return e; }).filter(function (e) { return e.status !== 'annulee'; }).sort(function (x, y) { return String(y.date || '').localeCompare(String(x.date || '')); });
+    var cat = function (e) { var EX = window.SU_PURCH && window.SU_PURCH.EXP; return (EX && EX[e.cat]) || e.cat || ''; };
+    a.sheet('<h2>Relier des dépenses déjà notées</h2><div class="small muted">Les dépenses de Saloum Agro déjà enregistrées (récolte, transport, coxeur, mairie…). Rien n\'est refait : elles comptent seulement dans ce chargement, une seule fois.</div>' +
+      '<input class="input" type="search" id="xQ" placeholder="Chercher : manioc, transport, un montant, un jour…" style="margin:8px 0"><div class="list" id="xL"></div>' +
+      '<div class="small" id="xS" style="margin-top:8px"></div><button class="btn full" id="xGo">Relier</button>', function (el, close) {
+      var $ = function (i) { return el.querySelector('#' + i); };
+      var paint = function () {
+        var q = ($('xQ').value || '').toLowerCase().trim(), l = all.filter(function (e) { return !q || [e.note, cat(e), e.amount, frD(e.date), e.supplier].join(' ').toLowerCase().indexOf(q) >= 0; });
+        $('xL').innerHTML = l.length ? l.slice(0, 80).map(function (e) { var u = used[e.id], k = sel[e.id] || expK(e); return '<div class="item" style="display:block' + (u ? ';opacity:.55' : '') + '"><label class="row" style="gap:8px;align-items:flex-start"><input type="checkbox" data-e="' + esc(e.id) + '"' + (sel[e.id] ? ' checked' : '') + (u ? ' disabled' : '') + '><div class="grow">' + frD(e.date) + ' · ' + esc(cat(e)) + '<div class="small muted">' + esc(e.note || '') + (u ? ' · déjà reliée (' + esc(u) + ')' : '') + '</div></div><b style="white-space:nowrap">' + fmt(e.amount) + ' F</b></label>' +
+          (sel[e.id] ? '<select class="input" data-k="' + esc(e.id) + '" style="margin-top:6px">' + K.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === k ? ' selected' : '') + '>Compter comme : ' + x[1] + '</option>'; }).join('') + '</select>' : '') + '</div>'; }).join('') : '<div class="empty">Aucune dépense de Saloum Agro.</div>';
+        var n = 0, tt = 0; Object.keys(sel).forEach(function (k) { if (EXPS[k]) { n++; tt += +EXPS[k].amount || 0; } });
+        $('xS').innerHTML = n ? '<b>' + n + ' dépense' + (n > 1 ? 's' : '') + '</b> · ' + fmt(tt) + ' F' : 'Touchez les dépenses de ce chargement.';
+      };
+      $('xQ').oninput = paint;
+      $('xL').onchange = function (e) { var c = e.target.closest('[data-e]'), k = e.target.closest('[data-k]'); if (c) { if (c.checked) sel[c.dataset.e] = expK(Object.assign({}, EXPS[c.dataset.e])); else delete sel[c.dataset.e]; paint(); } else if (k) sel[k.dataset.k] = k.value; };
+      paint();
+      $('xGo').onclick = function () {
+        var ids = Object.keys(sel); if (!ids.length) return a.toast('Choisissez au moins une dépense.'); var b = this; b.disabled = true;
+        lotTx(L.id, function (X) {
+          var frais = (X.frais || []).slice(), now = Date.now();
+          ids.forEach(function (id) { var e = EXPS[id]; if (!e || frais.some(function (f) { return f.exp === id; })) return; var k = sel[id], nmK = fnd(K, function (x) { return x[0] === k; }); frais.push({ k: k, label: k === 'autre' ? String(cat(e) || 'Autre frais').slice(0, 40) : nmK[1], m: +e.amount || 0, txt: String(e.note || '').slice(0, 80), v: '', exp: id, d: e.date || '', at: now, by: a.S.email || '', link: true }); });
+          return { frais: frais };
+        }).then(function () { close(); a.log('stock', a.myName() + ' a relié ' + ids.length + ' dépense(s) au chargement ' + (L.pname || '') + ' → ' + (L.dest || '')); a.toast(ids.length + ' dépense' + (ids.length > 1 ? 's reliées' : ' reliée')); })
+          .catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ').'); });
+      };
+    });
   }
 
   /* Écrire dans le chargement (sans rien perdre si deux personnes écrivent en même temps). */
@@ -200,17 +277,18 @@
     var L0 = lastLot(), pid0 = L0 && PRODS.some(function (p) { return p.id === L0.pid; }) ? L0.pid : PRODS[0].id;
     var dests = []; (LOTS || []).forEach(function (L) { if (L.dest && dests.indexOf(L.dest) < 0) dests.push(L.dest); });
     a.sheet('<h2>Nouveau chargement</h2><div class="muted small">Une partie ou toute la récolte qui part chez un ou plusieurs vendeurs.</div>' +
+      '<label class="choice" style="margin:8px 0"><input type="checkbox" id="lOld"><b>Chargement déjà vendu</b><span class="small muted"> : ses ventes et ses dépenses sont déjà dans le logiciel. Rien n\'est refait : vous les reliez ensuite au chargement.</span></label>' +
       '<label class="field"><span>Produit</span><select class="input" id="lP">' + PRODS.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === pid0 ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>Quantité (<span id="lU"></span>)</span><input class="input" id="lQ" type="number" inputmode="decimal" placeholder="30"></label>' +
       '<label class="field"><span>Jour du départ</span><input class="input" id="lD" type="date" value="' + day() + '"></label>' +
       '<label class="field"><span>Destination</span><input class="input" id="lT" placeholder="Kaolack, Dakar, Bamako…"></label>' +
       (dests.length ? '<div class="chips" id="lTc">' + dests.slice(0, 8).map(function (d) { return '<button type="button" class="chip" data-d="' + esc(d) + '">' + esc(d) + '</button>'; }).join('') + '</div>' : '') +
       (CULTS.length ? '<label class="field"><span>Culture (Suivi des cultures)</span><select class="input" id="lC"><option value="">Aucune</option>' + CULTS.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc([x.cropL, x.variety].filter(Boolean).join(' · ') + (x.champName ? ' (' + x.champName + ')' : '')) + '</option>'; }).join('') + '</select></label>' : '') +
-      '<div class="card-h" style="margin-top:10px"><span>Frais</span></div><div class="small muted">Laissez vide ce qui n\'est pas encore payé : vous pourrez l\'ajouter plus tard.</div>' +
+      '<div id="lOW"><div class="card-h" style="margin-top:10px"><span>Frais</span></div><div class="small muted">Laissez vide ce qui n\'est pas encore payé : vous pourrez l\'ajouter plus tard.</div>' +
       FR.map(function (f) { return '<div class="field"><span>' + f[1] + '</span><div class="row" style="gap:6px"><input class="input grow" type="number" inputmode="numeric" id="lF' + f[0] + '" placeholder="Montant"><select class="input" id="lM' + f[0] + '" style="width:auto"><option value="u">par unité</option><option value="t">en tout</option></select></div></div>'; }).join('') +
       '<div class="field"><span>Frais payés en</span>' + radios('lPm', 'especes') + '</div>' +
       '<div class="card-h" style="margin-top:10px"><span>Vendeurs</span></div><div class="small muted">Vous pouvez aussi en ajouter plus tard.</div><div id="lV"></div>' +
-      '<div class="chips" id="lVk"></div><button type="button" class="btn ghost" id="lVa">+ Ajouter un vendeur</button>' +
+      '<div class="chips" id="lVk"></div><button type="button" class="btn ghost" id="lVa">+ Ajouter un vendeur</button></div>' +
       '<div class="small" id="lS" style="margin-top:8px"></div><div class="small" id="lE" style="color:var(--rouge)" hidden></div><button class="btn full" id="lGo">Enregistrer le chargement</button>', function (el, close) {
       var $ = function (i) { return el.querySelector('#' + i); }, P = function () { return fnd(PRODS, function (p) { return p.id === $('lP').value; }) || PRODS[0]; };
       var err = function (t) { $('lE').textContent = t; $('lE').hidden = !t; };
@@ -231,25 +309,28 @@
       $('lVa').onclick = function () { var V = known()[0]; addV({ com: V ? V.com : 1000 }); };
       $('lV').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x) { x.closest('[data-vr]').remove(); sumUp(); } };
       el.addEventListener('input', sumUp); $('lP').onchange = fill;
+      var old = function () { return $('lOld').checked; };
+      $('lOld').onchange = function () { $('lOW').hidden = old(); $('lD').closest('.field').querySelector('span').textContent = old() ? 'Jour du départ (même ancien)' : 'Jour du départ'; sumUp(); };
       if ($('lTc')) $('lTc').onclick = function (e) { var b = e.target.closest('[data-d]'); if (b) $('lT').value = b.dataset.d; };
       fill();
       $('lGo').onclick = function () {
         var p = P(), q = r3(num($('lQ').value)), dest = $('lT').value.replace(/\s+/g, ' ').trim(), dk = $('lD').value || day(); err('');
         if (!(q > 0)) return err('Écrivez la quantité.');
         if (!dest) return err('Écrivez la destination.');
-        var vend = readV(el, err); if (!vend) return;
+        var vend = old() ? [] : readV(el, err); if (!vend) return;
         var vq = vend.reduce(function (t, v) { return t + v.q; }, 0); if (vq > q + 1e-6) return err('Les vendeurs reçoivent ' + a.qty(r3(vq)) + ', plus que les ' + a.qty(q) + ' du chargement.');
         var cu = $('lC') && $('lC').value ? fnd(CULTS, function (x) { return x.id === $('lC').value; }) : null, mode = (el.querySelector('input[name=lPm]:checked') || {}).value || 'especes';
         var fr = {}, frais = [];
-        FR.forEach(function (f) { var m = Math.round(num($('lF' + f[0]).value)), u = $('lM' + f[0]).value; if (!(m > 0)) return; fr[f[0]] = { m: m, u: u }; frais.push({ k: f[0], m: u === 'u' ? Math.round(m * q) : m, txt: u === 'u' ? a.qty(q) + ' ' + un(p, q) + ' × ' + a.fmt(m) + ' F' : 'en tout', d: dk }); });
+        if (!old()) FR.forEach(function (f) { var m = Math.round(num($('lF' + f[0]).value)), u = $('lM' + f[0]).value; if (!(m > 0)) return; fr[f[0]] = { m: m, u: u }; frais.push({ k: f[0], m: u === 'u' ? Math.round(m * q) : m, txt: u === 'u' ? a.qty(q) + ' ' + un(p, q) + ' × ' + a.fmt(m) + ' F' : 'en tout', d: dk }); });
         /* Jamais de doublon : le même produit, la même destination, le même jour et la même quantité. */
         if (a.dupGate(this, function () { return Promise.resolve((LOTS || []).filter(function (L) { return L.pid === p.id && L.day === dk && +L.q === q && String(L.dest || '').toLowerCase() === dest.toLowerCase(); }).map(function (L) { return 'Chargement du ' + frD(L.day) + ' : ' + qn(L, L.q) + ' de ' + (L.pname || '') + ' pour ' + L.dest; })); }, 'chargement')) return;
         var b = this; b.disabled = true;
         var doc = { kind: 'lot', status: 'cours', pid: p.id, pname: String(p.name || '').slice(0, 120), unit: p.unit || '', q: q, day: dk, dest: dest.slice(0, 60), fr: fr, vend: vend, ventes: [], pertes: [], frais: [], by: a.S.email || '', byName: a.myName(), at: Date.now() };
-        if (p.sacKg) doc.sacKg = +p.sacKg; if (cu) { doc.culture = cu.id; doc.cultureName = [cu.cropL, cu.variety].filter(Boolean).join(' · ') + (cu.champName ? ' (' + cu.champName + ')' : ''); }
+        if (old()) doc.old = true; if (p.sacKg) doc.sacKg = +p.sacKg; if (cu) { doc.culture = cu.id; doc.cultureName = [cu.cropL, cu.variety].filter(Boolean).join(' · ') + (cu.champName ? ' (' + cu.champName + ')' : ''); }
         a.db.collection('cultures').add(doc).then(function (ref) {
           a.log('stock', a.myName() + ' a noté un chargement : ' + a.qty(q) + ' ' + un(p, q) + ' de ' + p.name + ' pour ' + dest);
           close(); location.hash = '#/chargements/' + ref.id;
+          if (doc.old) return a.toast('Chargement enregistré : reliez maintenant ses factures et ses dépenses déjà notées');
           if (!frais.length) return a.toast('Chargement enregistré');
           CL.waCall('/wa/lot', { action: 'frais', lot: ref.id, frais: frais, moyen: mode, name: a.myName() }).then(function (j) { a.toast('Chargement enregistré · frais notés dans Dépenses : ' + a.fmt(j.total) + ' F'); })
             .catch(function (e) { a.toast('Chargement enregistré, mais les frais ne sont pas notés (' + errOf(e) + ') : touchez « + Autre frais » sur sa page.'); });
