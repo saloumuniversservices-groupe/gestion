@@ -696,7 +696,9 @@
         /* Jamais de doublon (le propriétaire, 18/12/2026 : « le doublon des frais, empêcher ») : le même frais, du même montant, déjà noté dans ce chargement
            (ou relié depuis Dépenses) est montré au-dessus de la touche ; il faut toucher une 2e fois pour l'enregistrer quand même. */
         var tot = u === 'u' ? Math.round(m * q) : m, lab = $('fL').value.trim().toLowerCase();
-        if (a.dupGate(this, function () { return Promise.resolve((L.frais || []).filter(function (f) { return !f.del && f.k === k && Math.round(+f.m || 0) === tot && (k !== 'autre' || String(f.label || '').trim().toLowerCase() === lab); }).map(function (f) { return 'Déjà noté dans ce chargement : ' + (f.label || k) + ' ' + a.fmt(f.m) + ' F' + (f.d ? ' le ' + frD(f.d) : '') + (f.pend ? ' (à la charge du vendeur)' : ''); })); }, 'frais')) return;
+        /* « Pour qu'il n'y ait jamais de doublons » : refusé, pas seulement signalé (le relais refuse aussi). */
+        var dup = (L.frais || []).filter(function (f) { return !f.del && f.k === k && Math.round(+f.m || 0) === tot && (k !== 'autre' || String(f.label || '').trim().toLowerCase() === lab); })[0];
+        if (dup) return a.toast('Déjà noté dans ce chargement : ' + (dup.label || k) + ' ' + a.fmt(dup.m) + ' F' + (dup.d ? ' le ' + frD(dup.d) : '') + '. Si c\'est un autre frais pareil, choisissez « Autre frais » et donnez-lui son propre nom (ex. « Transport 2e voyage »).');
         b.disabled = true;
         window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: el.querySelector('input[name=fP]:checked').value, name: a.myName(), frais: [{ k: k, label: $('fL').value.trim(), m: u === 'u' ? Math.round(m * q) : m, txt: (k === 'autre' ? $('fL').value.trim() + ' · ' : '') + (u === 'u' ? a.qty(q) + ' ' + un(L, q) + ' × ' + a.fmt(m) + ' F' : 'en tout'), d: $('fD').value || day(), pv: val('fW') }] })
           .then(function (j) { close(); a.toast(j.pend ? 'Frais à la charge du vendeur : ' + a.fmt(j.pend) + ' F' : 'Frais noté dans Dépenses : ' + a.fmt(j.total) + ' F'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });

@@ -4142,6 +4142,10 @@ async function lotFrais(env, L, frais, moyen, W) {
     }
     const m = Math.round(+f.m || 0); if (!(m > 0)) continue;
     const pv = String(f.pv || ''), k = LOT_FR[f.k] ? f.k : 'autre', d = /^\d{4}-\d{2}-\d{2}$/.test(String(f.d || '')) ? f.d : (L.day || new Date().toISOString().slice(0, 10));
+    /* Jamais de doublon (le propriétaire, 18/12/2026 : « pour qu'il n'y ait jamais de doublons ») : le même frais, du même montant, déjà dans ce chargement
+       (ou deux fois dans la même demande) est refusé. Un 2e frais pareil mais vrai (2e voyage…) se note en « Autre frais » avec son propre nom. */
+    const lab0 = String(f.label || '').replace(/\s+/g, ' ').trim().toLowerCase(), same = x => !x.del && x.k === k && Math.round(+x.m || 0) === m && (k !== 'autre' || String(x.label || '').replace(/\s+/g, ' ').trim().toLowerCase() === lab0);
+    if ((L.frais || []).some(same) || rows.some(same)) return { error: 'ce frais est déjà noté dans ce chargement (' + (LOT_FR[k] || f.label || 'frais') + ' ' + fmtF(m) + ' F). Si c\'est un autre frais pareil, notez-le en « Autre frais » avec son propre nom (ex. « Transport 2e voyage »)' };
     if (pv) {
       if (!(L.vend || []).some(V => V.id === pv)) return { error: 'le vendeur qui paie ce frais n\'est pas dans le chargement' };
       rows.push({ id: 'fp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), k, label: LOT_FR[f.k] || String(f.label || 'Autre frais').replace(/\s+/g, ' ').trim().slice(0, 40), m, txt: String(f.txt || '').slice(0, 80), v: '', pv, pend: true, d, at: Date.now(), by: W.email }); pend += m; continue;
