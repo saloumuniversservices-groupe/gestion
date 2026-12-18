@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '874'; window.SU_V = APP_V;
+  var APP_V = '875'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -2042,7 +2042,7 @@
   var PH_RX = /(?:\+?221[\s.]?|\b)(7[05678])[\s.]?(\d{3})[\s.]?(\d{2})[\s.]?(\d{2})\b/g;
   function maskText(t) { return t.replace(PH_RX, function (m, a, b, c, d) { return COMPANY_NUMS.indexOf(a + b + c + d) >= 0 ? m : a + ' ••• •• ' + d; }); }
   function maskNode(root) {
-    if (!root || canContact() || /^#\/achats/.test(location.hash)) return;
+    if (!root || canContact() || /^#\/(achats|chargements)/.test(location.hash)) return; /* Achats et Chargements : numéros des fournisseurs et des vendeurs toujours en entier (pour choisir le bon et les appeler) */
     var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: function (n) { var p = n.parentNode; if (!p || /^(SCRIPT|STYLE|TEXTAREA|INPUT|OPTION)$/.test(p.nodeName) || (p.closest && p.closest('[data-sup],[contenteditable]'))) return NodeFilter.FILTER_REJECT; return /\d{2}/.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP; } }), n, l = [];
     while ((n = w.nextNode())) l.push(n);
     l.forEach(function (x) { var v = x.nodeValue, m = maskText(v); if (m !== v) x.nodeValue = m; }); /* on n'écrit que si le texte change, sinon la surveillance tournerait sans fin */
