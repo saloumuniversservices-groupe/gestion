@@ -47,18 +47,19 @@
     var r = { q: +L.q || 0, given: 0, sold: 0, gross: 0, com: 0, lost: 0, back: 0, left: 0, frais: 0, owes: 0, comDue: 0, V: [], F: [] };
     var live = function (f) { var e = EXPS[f.exp]; return !e || e.status !== 'annulee'; };
     (L.vend || []).forEach(function (V) {
-      var v = { V: V, given: +V.q || 0, sold: 0, gross: 0, com: 0, lost: 0, back: 0, billed: 0, paid: 0, rows: [], comPaid: 0 };
+      var v = { V: V, given: +V.q || 0, sold: 0, gross: 0, com: 0, lost: 0, back: 0, billed: 0, paid: 0, rows: [], comPaid: 0, fpend: 0, fset: 0, fpl: [] };
       (L.ventes || []).forEach(function (x) {
         if (x.v !== V.id) return; var s = SALES[x.id]; if (s && s.status === 'annulee') return;
         var tot = s ? +s.total || 0 : +x.total || 0, pd = s && s.pay && s.pay !== 'credit' ? tot : (PAYS[x.id] || []).reduce(function (t, p) { return t + (+p.amount || 0); }, 0);
         v.sold += +x.q || 0; v.gross += +x.gross || 0; v.com += V.garde === false ? 0 : +x.com || 0; v.billed += tot; v.paid += Math.min(tot, pd); v.rows.push({ x: x, s: s, left: Math.max(0, tot - pd) });
       });
       (L.pertes || []).forEach(function (x) { if (x.v !== V.id) return; if (x.k === 'retour') v.back += +x.q || 0; else v.lost += +x.q || 0; });
-      (L.frais || []).forEach(function (f) { if (f.k === 'commission' && f.v === V.id && live(f)) v.comPaid += +f.m || 0; });
+      (L.frais || []).forEach(function (f) { if (f.k === 'commission' && f.v === V.id && live(f)) v.comPaid += +f.m || 0; if (f.pv === V.id) { if (f.pend) { v.fpend += +f.m || 0; v.fpl.push(f); } else if (live(f)) v.fset += +f.m || 0; } });
       v.comCost = V.garde === false ? Math.round(v.sold * (+V.com || 0)) : v.com;
       v.comDue = V.garde === false ? Math.max(0, v.comCost - v.comPaid) : 0;
-      v.left = r3(v.given - v.sold - v.lost - v.back); v.owes = Math.max(0, Math.round(v.billed - v.paid));
-      r.given += v.given; r.sold += v.sold; r.gross += v.gross; r.com += v.comCost; r.lost += v.lost; r.back += v.back; r.left += v.left; r.owes += v.owes; r.comDue += v.comDue; r.V.push(v);
+      /* Frais payés par le vendeur avec l'argent des ventes (« à sa charge ») : retirés de ce qu'il doit ; plus qu'il ne doit = on lui doit (frais payés de sa poche). */
+      var net = v.billed - v.paid - v.fpend; v.left = r3(v.given - v.sold - v.lost - v.back); v.owes = Math.max(0, Math.round(net)); v.adv = Math.max(0, Math.round(-net)); v.due = Math.max(0, Math.round(v.billed - v.paid));
+      r.given += v.given; r.sold += v.sold; r.gross += v.gross; r.com += v.comCost; r.lost += v.lost; r.back += v.back; r.left += v.left; r.owes += v.owes; r.comDue += v.comDue; r.adv = (r.adv || 0) + v.adv; r.V.push(v);
     });
     (L.frais || []).forEach(function (f) { if (f.k === 'commission') return; var ok = live(f), e = EXPS[f.exp], m = e && e.amount != null ? +e.amount || 0 : +f.m || 0; r.F.push({ f: f, ok: ok, m: m }); if (ok) r.frais += m; });
     r.given = r3(r.given); r.sold = r3(r.sold); r.left = r3(r.left); r.notGiven = r3(r.q - r.given);
@@ -137,13 +138,16 @@
             (v.owes ? '<b style="color:var(--rouge);white-space:nowrap">doit ' + fmt(v.owes) + ' F</b>' : v.sold ? '<span class="small muted">a tout remis</span>' : '') + '</div>' +
             '<div class="small muted">Reçu ' + qn(L, v.given) + ' · vendu ' + a.qty(r3(v.sold)) + (v.lost ? ' · perdu ' + a.qty(v.lost) : '') + (v.back ? ' · revenu ' + a.qty(v.back) : '') + ' · <b>il lui reste ' + qn(L, v.left) + '</b></div>' +
             v.rows.map(function (r) { var x = r.x; return '<div class="small">• ' + frD(x.d) + ' : ' + (x.px || []).map(function (p) { return a.qty(p.q) + ' × ' + fmt(p.px) + ' F'; }).join(' + ') + ' = ' + fmt(x.gross) + ' F' + (x.com ? ' − commission ' + fmt(x.com) + ' F' : '') + ' · <a href="#" data-sale="' + esc(x.id) + '">' + esc(x.no || 'facture') + '</a>' + (r.left ? '' : ' · payée') + '</div>'; }).join('') +
+            (v.fpend ? '<div class="small">Frais à sa charge : <b>' + fmt(v.fpend) + ' F</b> (' + esc(v.fpl.map(function (f) { return f.label || ''; }).join(', ')) + ') : il les paie avec l\'argent des ventes, déjà retirés de ce qu\'il doit ; notés dans Dépenses quand il remet l\'argent.</div>' : '') +
+            (v.fset ? '<div class="small muted">Frais déjà payés par lui avec l\'argent des ventes : ' + fmt(v.fset) + ' F</div>' : '') +
+            (v.adv ? '<div class="small" style="color:var(--rouge)">On lui doit ' + fmt(v.adv) + ' F : ses frais dépassent ce qu\'il a vendu (payés de sa poche).</div>' : '') +
             (v.comDue ? '<div class="small" style="color:var(--rouge)">On lui doit sa commission : ' + fmt(v.comDue) + ' F</div>' : '') +
-            (ed ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">' + (!done && v.left > 0 ? '<button class="btn" data-sell="' + i + '">A vendu</button>' : '') + (v.owes ? '<button class="btn ghost" data-pay="' + i + '">A remis l\'argent</button>' : '') +
+            (ed ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">' + (!done && v.left > 0 ? '<button class="btn" data-sell="' + i + '">A vendu</button>' : '') + (v.owes || (v.fpend && v.due) ? '<button class="btn ghost" data-pay="' + i + '">A remis l\'argent</button>' : '') +
               (!done && v.left > 0 ? '<button class="btn ghost" data-loss="' + i + '">Perdus ou revenus</button>' : '') + (!done && c.notGiven > 0 ? '<button class="btn ghost" data-more="' + i + '">+ ' + esc(un(L, 2)) + '</button>' : '') + (v.comDue ? '<button class="btn ghost" data-com="' + i + '">Payer sa commission</button>' : '') + '<button class="btn ghost" data-rest="' + i + '">Il lui reste…</button></div>' : '') + '</div>';
         }).join('') : '<div class="empty">Aucun vendeur pour le moment.' + (ed ? ' Touchez « + Donner à un vendeur ».' : '') + '</div>') + '</div></div>' +
         '<div class="card"><div class="card-h"><span>Ventes, frais et bénéfice</span>' + (ed ? '<span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost" id="ldFr">+ Autre frais</button><button class="btn ghost" id="ldLE">Relier une dépense déjà notée</button></span>' : '') + '</div><div class="list">' +
         '<div class="item"><div class="grow">Ventes (' + qn(L, c.sold) + ')</div><b>' + fmt(c.gross) + ' F</b></div>' +
-        c.F.map(function (x) { var F = x.f; return '<div class="item"' + (x.ok ? '' : ' style="text-decoration:line-through;opacity:.6"') + '><div class="grow">' + esc(F.label) + '<div class="small muted">' + esc(F.txt || '') + (F.d ? ' · ' + frD(F.d) : '') + (x.ok ? '' : ' · dépense annulée') + '</div></div><span>− ' + fmt(x.m) + ' F</span></div>'; }).join('') +
+        c.F.map(function (x) { var F = x.f, PV = F.pv ? fnd(L.vend, function (y) { return y.id === F.pv; }) : null; return '<div class="item"' + (x.ok ? '' : ' style="text-decoration:line-through;opacity:.6"') + '><div class="grow">' + esc(F.label) + '<div class="small muted">' + esc(F.txt || '') + (F.d ? ' · ' + frD(F.d) : '') + (PV ? ' · payé par ' + esc(PV.name) + ' avec l\'argent des ventes' + (F.pend ? ' (compté quand il remet l\'argent)' : '') : '') + (x.ok ? '' : ' · dépense annulée') + '</div>' + (ed && F.pend ? '<button class="btn ghost" data-setl="' + esc(F.id) + '" style="margin-top:4px">Payé par nous finalement</button>' : '') + '</div><span>− ' + fmt(x.m) + ' F</span></div>'; }).join('') +
         (c.com ? '<div class="item"><div class="grow">Commissions des vendeurs</div><span>− ' + fmt(c.com) + ' F</span></div>' : '') +
         '<div class="item"><div class="grow"><b>Bénéfice à ce jour</b></div><b>' + fmt(c.benef) + ' F</b></div>' +
         (c.owes ? '<div class="item"><div class="grow">Argent encore chez les vendeurs</div><b style="color:var(--rouge)">' + fmt(c.owes) + ' F</b></div>' : '') + '</div></div>' +
@@ -154,7 +158,8 @@
       on('#ldLS', function () { linkSale(L); }); on('#ldLS2', function () { linkSale(L); }); on('#ldLE', function () { linkExp(L); }); on('#ldLE2', function () { linkExp(L); });
       on('#ldEnd', function () { endLot(L, c); });
       root.onclick = function (e) {
-        var t = e.target.closest('[data-sell],[data-pay],[data-loss],[data-more],[data-com],[data-rest],[data-sale]'); if (!t) return;
+        var t = e.target.closest('[data-sell],[data-pay],[data-loss],[data-more],[data-com],[data-rest],[data-sale],[data-setl]'); if (!t) return;
+        if (t.dataset.setl) return setlSheet(L, t.dataset.setl);
         if (t.dataset.sale) { e.preventDefault(); var s = SALES[t.dataset.sale]; if (s && window.SU_FIND && window.SU_FIND.saleSheet) window.SU_FIND.saleSheet(s); return; }
         var v = c.V[+(t.dataset.sell || t.dataset.pay || t.dataset.loss || t.dataset.more || t.dataset.com || t.dataset.rest)]; if (!v) return;
         if (t.dataset.rest) return restSheet(L, v, c);
@@ -256,7 +261,7 @@
       '<label class="field"><span>Quantité donnée</span><input class="input" type="number" inputmode="decimal" data-q value="' + (V.q || '') + '"></label>' +
       '<label class="field"><span>Sa commission par unité (F)</span><input class="input" type="number" inputmode="numeric" data-c value="' + (V.com != null ? V.com : 1000) + '"></label>' +
       '<label class="row small" style="gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-g' + (V.garde === false ? '' : ' checked') + '> Il garde sa commission sur l\'argent qu\'il remet</label>' +
-      '<div class="small" data-cm style="margin:2px 0 6px;color:var(--vert)"></div>' +
+      '<div class="small" data-cm style="margin:2px 0 6px;color:var(--vert)"></div><div class="small" data-fv style="margin:-2px 0 6px" hidden></div>' +
       '<button type="button" class="btn ghost btn-retirer" data-x>Retirer ce vendeur</button></div>';
   }
   /* Commission prévue sous chaque vendeur (le propriétaire, 18/12/2026 : « il ne calcule pas sa commission ») : quantité × commission par unité,
@@ -307,7 +312,7 @@
       if (!n) bad = bad || 'Écrivez le nom de chaque vendeur.';
       else if (!r.dataset.key && String(t).replace(/\D/g, '').length < 9) bad = bad || 'Le téléphone de ' + n + ' manque : il sert à suivre ce qu\'il doit (touchez 📇 pour le prendre dans vos contacts).';
       else if (!(q > 0)) bad = bad || 'Écrivez la quantité donnée à ' + n + '.';
-      out.push({ id: uid(), name: n, tel: t, key: r.dataset.key || (CL && CL.keyOf ? CL.keyOf(t) : t.replace(/\D/g, '')), q: q, com: c > 0 ? c : 0, garde: r.querySelector('[data-g]').checked, at: Date.now() });
+      out.push({ id: r.dataset.tk || uid(), name: n, tel: t, key: r.dataset.key || (CL && CL.keyOf ? CL.keyOf(t) : t.replace(/\D/g, '')), q: q, com: c > 0 ? c : 0, garde: r.querySelector('[data-g]').checked, at: Date.now() });
     });
     if (bad) { err(bad); return null; }
     return out;
@@ -328,8 +333,8 @@
       (dests.length ? '<div class="chips" id="lTc">' + dests.slice(0, 8).map(function (d) { return '<button type="button" class="chip" data-d="' + esc(d) + '">' + esc(d) + '</button>'; }).join('') + '</div>' : '') +
       (CULTS.length ? '<label class="field"><span>Culture (Suivi des cultures)</span><select class="input" id="lC"><option value="">Aucune</option>' + CULTS.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc([x.cropL, x.variety].filter(Boolean).join(' · ') + (x.champName ? ' (' + x.champName + ')' : '')) + '</option>'; }).join('') + '</select></label>' : '') +
       '<div id="lOW"><div class="card-h" style="margin-top:10px"><span>Frais</span></div><div class="small muted">Laissez vide ce qui n\'est pas encore payé : vous pourrez l\'ajouter plus tard.</div>' +
-      FR.map(function (f) { return '<div class="field"><span>' + f[1] + '</span><div class="row" style="gap:6px"><input class="input grow" type="number" inputmode="numeric" id="lF' + f[0] + '" placeholder="Montant"><select class="input" id="lM' + f[0] + '" style="width:auto"><option value="u">par unité</option><option value="t">en tout</option></select></div></div>'; }).join('') +
-      '<div class="field"><span>Frais payés en</span>' + radios('lPm', 'especes') + '</div></div>' +
+      FR.map(function (f) { return '<div class="field"><span>' + f[1] + '</span><div class="row" style="gap:6px"><input class="input grow" type="number" inputmode="numeric" id="lF' + f[0] + '" placeholder="Montant"><select class="input" id="lM' + f[0] + '" style="width:auto"><option value="u">par unité</option><option value="t">en tout</option></select></div><select class="input" id="lW' + f[0] + '" data-pw hidden style="margin-top:4px"></select></div>'; }).join('') +
+      '<div class="field"><span>Frais payés par nous en</span>' + radios('lPm', 'especes') + '</div></div>' +
       '<div class="card-h" style="margin-top:10px"><span>Vendeurs</span></div><div class="small muted" id="lVh">Vous pouvez aussi en ajouter plus tard.</div><div id="lV"></div>' +
       '<div class="chips" id="lVk"></div><button type="button" class="btn ghost" id="lVa">+ Ajouter un vendeur</button>' +
       '<div class="small" id="lS" style="margin-top:8px"></div><div class="small" id="lE" style="color:var(--rouge)" hidden></div><button class="btn full" id="lGo">Enregistrer le chargement</button>', function (el, close) {
@@ -341,13 +346,25 @@
         FR.forEach(function (f) { var o = fr[f[0]] || {}; $('lF' + f[0]).value = o.m || ''; $('lM' + f[0]).value = o.u || f[2] || 'u'; [].forEach.call($('lM' + f[0]).options, function (op) { op.textContent = op.value === 'u' ? 'par ' + un({ unit: p.unit }, 1) : 'en tout'; }); });
         sumUp();
       };
-      var sumUp = function () {
-        var q = num($('lQ').value), t = 0; FR.forEach(function (f) { var m = num($('lF' + f[0]).value); t += $('lM' + f[0]).value === 'u' ? m * q : m; });
-        var vq = 0; [].forEach.call(el.querySelectorAll('[data-vr] [data-q]'), function (i) { vq += num(i.value); });
-        var p = P(), cm = comUp(el, { unit: p.unit, sacKg: p.sacKg }, old()); if (old()) t = cm = 0;
-        $('lS').innerHTML = [t ? 'Frais : <b>' + a.fmt(t) + ' F</b>' : '', cm ? 'commissions prévues : <b>' + a.fmt(cm) + ' F</b>' : '', q && vq ? 'donnés aux vendeurs : ' + a.qty(r3(vq)) + ' sur ' + a.qty(q) + (vq > q ? ' <b style="color:var(--rouge)">(trop)</b>' : '') : ''].filter(Boolean).join(' · ');
+      /* « Payé par » de chaque frais (le propriétaire, 18/12/2026 : le vendeur paie parfois les frais lui-même avec l'argent des ventes) : nous, ou un des vendeurs de la fenêtre. */
+      var pwUp = function () {
+        var vs = [].map.call(el.querySelectorAll('[data-vr]'), function (r, i) { return { tk: r.dataset.tk, n: r.querySelector('[data-n]').value.replace(/\s+/g, ' ').trim() || ('Vendeur ' + (i + 1)) }; }).filter(function (x) { return x.tk; });
+        var sig = vs.map(function (x) { return x.tk + ':' + x.n; }).join('|');
+        FR.forEach(function (f) {
+          var w = $('lW' + f[0]); w.hidden = old() || !vs.length || !(num($('lF' + f[0]).value) > 0); if (w.dataset.sig === sig) return;
+          var cur = w.value; w.innerHTML = '<option value="">Payé par nous (sort de notre caisse)</option>' + vs.map(function (x) { return '<option value="' + esc(x.tk) + '">Payé par ' + esc(x.n) + ' (avec l\'argent des ventes)</option>'; }).join('');
+          w.value = vs.some(function (x) { return x.tk === cur; }) ? cur : ''; w.dataset.sig = sig;
+        });
       };
-      var addV = function (V) { var d = document.createElement('div'); d.innerHTML = vRow(V); $('lV').appendChild(d.firstChild); };
+      var sumUp = function () {
+        pwUp();
+        var q = num($('lQ').value), t = 0, tv = {}, tvs = 0; FR.forEach(function (f) { var m = num($('lF' + f[0]).value), x = $('lM' + f[0]).value === 'u' ? m * q : m, w = $('lW' + f[0]); t += x; if (!w.hidden && w.value && x > 0) { tv[w.value] = (tv[w.value] || 0) + x; tvs += x; } });
+        var vq = 0; [].forEach.call(el.querySelectorAll('[data-vr] [data-q]'), function (i) { vq += num(i.value); });
+        var p = P(), cm = comUp(el, { unit: p.unit, sacKg: p.sacKg }, old()); if (old()) t = cm = tvs = 0;
+        [].forEach.call(el.querySelectorAll('[data-vr]'), function (r) { var d = r.querySelector('[data-fv]'), x = Math.round(tv[r.dataset.tk] || 0); if (!d) return; d.hidden = !x || old(); d.innerHTML = x ? 'Frais à sa charge : <b>' + a.fmt(x) + ' F</b> : il les paie avec l\'argent des ventes et vous remet le reste.' : ''; });
+        $('lS').innerHTML = [t ? 'Frais : <b>' + a.fmt(t) + ' F</b>' + (tvs ? ' (dont ' + a.fmt(tvs) + ' F payés par ' + (Object.keys(tv).length > 1 ? 'les vendeurs' : 'le vendeur') + ')' : '') : '', cm ? 'commissions prévues : <b>' + a.fmt(cm) + ' F</b>' : '', q && vq ? 'donnés aux vendeurs : ' + a.qty(r3(vq)) + ' sur ' + a.qty(q) + (vq > q ? ' <b style="color:var(--rouge)">(trop)</b>' : '') : ''].filter(Boolean).join(' · ');
+      };
+      var addV = function (V) { var d = document.createElement('div'); d.innerHTML = vRow(V); d.firstChild.dataset.tk = uid(); $('lV').appendChild(d.firstChild); };
       vWire($('lV')); var K = known(); $('lVk').innerHTML = K.slice(0, 10).map(function (V, i) { return '<button type="button" class="chip" data-k="' + i + '">+ ' + esc(V.name) + '</button>'; }).join('');
       $('lVk').onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; addV(K[+b.dataset.k]); b.remove(); sumUp(); };
       $('lVa').onclick = function () { var V = known()[0]; addV({ com: V ? V.com : 1000 }); };
@@ -365,7 +382,9 @@
         var vq = vend.reduce(function (t, v) { return t + v.q; }, 0); if (vq > q + 1e-6) return err('Les vendeurs reçoivent ' + a.qty(r3(vq)) + ', plus que les ' + a.qty(q) + ' du chargement.');
         var cu = $('lC') && $('lC').value ? fnd(CULTS, function (x) { return x.id === $('lC').value; }) : null, mode = (el.querySelector('input[name=lPm]:checked') || {}).value || 'especes';
         var fr = {}, frais = [];
-        if (!old()) FR.forEach(function (f) { var m = Math.round(num($('lF' + f[0]).value)), u = $('lM' + f[0]).value; if (!(m > 0)) return; fr[f[0]] = { m: m, u: u }; frais.push({ k: f[0], m: u === 'u' ? Math.round(m * q) : m, txt: u === 'u' ? a.qty(q) + ' ' + un(p, q) + ' × ' + a.fmt(m) + ' F' : 'en tout', d: dk }); });
+        var badPv = '';
+        if (!old()) FR.forEach(function (f) { var m = Math.round(num($('lF' + f[0]).value)), u = $('lM' + f[0]).value, w = $('lW' + f[0]), pv = !w.hidden && w.value ? w.value : ''; if (!(m > 0)) return; if (pv && !vend.some(function (V) { return V.id === pv; })) badPv = badPv || f[1]; fr[f[0]] = { m: m, u: u }; frais.push({ k: f[0], m: u === 'u' ? Math.round(m * q) : m, txt: u === 'u' ? a.qty(q) + ' ' + un(p, q) + ' × ' + a.fmt(m) + ' F' : 'en tout', d: dk, pv: pv }); });
+        if (badPv) return err('Le vendeur qui paie « ' + badPv + ' » n\'est pas rempli.');
         /* Jamais de doublon : le même produit, la même destination, le même jour et la même quantité. */
         if (a.dupGate(this, function () { return Promise.resolve((LOTS || []).filter(function (L) { return L.pid === p.id && L.day === dk && +L.q === q && String(L.dest || '').toLowerCase() === dest.toLowerCase(); }).map(function (L) { return 'Chargement du ' + frD(L.day) + ' : ' + qn(L, L.q) + ' de ' + (L.pname || '') + ' pour ' + L.dest; })); }, 'chargement')) return;
         var b = this; b.disabled = true;
@@ -376,7 +395,7 @@
           close(); location.hash = '#/chargements/' + ref.id;
           if (doc.old) return a.toast('Chargement enregistré : reliez maintenant ses factures et ses dépenses déjà notées');
           if (!frais.length) return a.toast('Chargement enregistré');
-          CL.waCall('/wa/lot', { action: 'frais', lot: ref.id, frais: frais, moyen: mode, name: a.myName() }).then(function (j) { a.toast('Chargement enregistré · frais notés dans Dépenses : ' + a.fmt(j.total) + ' F'); })
+          CL.waCall('/wa/lot', { action: 'frais', lot: ref.id, frais: frais, moyen: mode, name: a.myName() }).then(function (j) { a.toast('Chargement enregistré' + (j.total ? ' · frais notés dans Dépenses : ' + a.fmt(j.total) + ' F' : '') + (j.pend ? ' · à la charge du vendeur : ' + a.fmt(j.pend) + ' F' : '')); })
             .catch(function (e) { a.toast('Chargement enregistré, mais les frais ne sont pas notés (' + errOf(e) + ') : touchez « + Autre frais » sur sa page.'); });
         }).catch(function (e) { b.disabled = false; err('Refusé (' + errOf(e) + ').'); });
       };
@@ -461,12 +480,54 @@
 
   /* « A remis l'argent » : le paiement ordinaire de ses factures, les plus anciennes d'abord (aussi celles d'autres chargements). */
   function paySheet(L, v) {
+    if (v.fpend) return remitSheet(L, v);
     var a = A(), V = v.V, CL = window.SU_CLIENTS, key = V.key || (CL.keyOf ? CL.keyOf(V.tel) : '');
     var open = Object.keys(SALES).map(function (k) { return SALES[k]; }).filter(function (s) { return s.clientKey === key && s.status !== 'annulee'; }).map(function (s) {
       var pd = (PAYS[s.id] || []).reduce(function (t, p) { return t + (+p.amount || 0); }, 0); return Object.assign({}, s, { left: Math.max(0, Math.round((+s.total || 0) - pd)) });
     }).filter(function (s) { return s.left > 0; });
     if (!open.length) return a.toast(V.name + ' ne doit rien pour le moment.');
     CL.paySheet(key, V.name, open, { note: 'Ce qu\'il remet paie ses factures de chargement, les plus anciennes d\'abord.' });
+  }
+
+  /* « A remis l'argent » quand il a des frais à sa charge (le propriétaire, 18/12/2026 : « c'est plus juste ») : il remet m F ; ses frais payés avec l'argent des ventes
+     sont notés en même temps (relais /wa/lot « remise ») : ses factures baissent de m + frais, la caisse reçoit seulement m, et les frais deviennent des dépenses. */
+  function remitSheet(L, v) {
+    var a = A(), esc = a.esc, fmt = a.fmt, V = v.V, O = v.due, P = v.fpl.slice().sort(function (x, y) { return String(x.d || '').localeCompare(String(y.d || '')); });
+    a.sheet('<h2>' + esc(V.name) + ' remet l\'argent</h2><div class="muted small">Il doit ' + fmt(O) + ' F sur ses factures de ce chargement (ventes moins sa commission).</div>' +
+      '<div class="field"><span>Frais à sa charge, payés avec l\'argent des ventes</span>' + P.map(function (f) { return '<label class="choice"><input type="checkbox" data-fp="' + esc(f.id) + '" data-m="' + (+f.m || 0) + '" checked><b>' + esc(f.label || 'Frais') + ' : ' + fmt(f.m) + ' F</b><span class="small muted"> ' + esc(f.txt || '') + '</span></label>'; }).join('') + '</div>' +
+      '<label class="field"><span>Il vous remet (F)</span><input class="input" id="rM" type="number" inputmode="numeric"></label>' +
+      '<div class="field"><span>Comment</span>' + radios('rP', 'especes') + '</div><div class="small" id="rS"></div><div class="small" id="rE" style="color:var(--rouge)" hidden></div><button class="btn full" id="rGo">Enregistrer</button>', function (el, close) {
+      var $ = function (i) { return el.querySelector('#' + i); }, touched = false;
+      var fp = function () { var t = 0, ids = []; [].forEach.call(el.querySelectorAll('[data-fp]'), function (c) { if (c.checked) { t += +c.dataset.m || 0; ids.push(c.dataset.fp); } }); return { t: t, ids: ids }; };
+      var show = function () {
+        var F = fp(), due = O - F.t, m = Math.round(num($('rM').value)); if (!touched) { $('rM').value = Math.max(0, due); m = Math.max(0, due); }
+        $('rE').hidden = true;
+        if (F.t > O) { $('rS').innerHTML = ''; $('rE').textContent = 'Les frais cochés (' + fmt(F.t) + ' F) dépassent ce qu\'il doit (' + fmt(O) + ' F) : cochez seulement ceux payés avec l\'argent de ses ventes déjà notées.'; $('rE').hidden = false; return; }
+        $('rS').innerHTML = 'Ses factures baissent de <b>' + fmt(m + F.t) + ' F</b> : ' + fmt(m) + ' F remis' + (F.t ? ' + ' + fmt(F.t) + ' F de frais (notés dans Dépenses en même temps)' : '') + '.<br>Votre caisse reçoit <b>' + fmt(m) + ' F</b>. Il devra encore <b>' + fmt(Math.max(0, due - m)) + ' F</b>.' + (m > due ? ' <b style="color:var(--rouge)">C\'est plus que ce qu\'il doit (' + fmt(Math.max(0, due)) + ' F).</b>' : '');
+      };
+      el.addEventListener('change', show); $('rM').addEventListener('input', function () { touched = true; show(); }); show();
+      $('rGo').onclick = function () {
+        var F = fp(), m = Math.round(num($('rM').value)), b = this, err = function (t) { $('rE').textContent = t; $('rE').hidden = !t; };
+        if (F.t > O) return err('Les frais cochés dépassent ce qu\'il doit.'); if (m < 0 || m > O - F.t) return err('Il ne doit que ' + fmt(Math.max(0, O - F.t)) + ' F (frais cochés déjà retirés).'); if (!m && !F.t) return err('Écrivez la somme remise.');
+        /* Jamais de doublon : le même montant déjà payé aujourd'hui sur ses factures de ce chargement. */
+        if (m && a.dupGate(this, function () { var td = day(), out = []; v.rows.forEach(function (r) { (PAYS[r.x.id] || []).forEach(function (p) { if (Math.round(+p.amount || 0) === m && p.at && p.at.toDate && day(p.at.toDate()) === td) out.push('Paiement de ' + fmt(m) + ' F déjà noté aujourd\'hui (' + (r.x.no || 'facture') + ')'); }); }); return Promise.resolve(out); }, 'paiement')) return;
+        b.disabled = true;
+        window.SU_CLIENTS.waCall('/wa/lot', { action: 'remise', lot: L.id, v: V.id, m: m, moyen: (el.querySelector('input[name=rP]:checked') || {}).value || 'especes', frais: F.ids, name: a.myName() })
+          .then(function (j) { close(); a.toast((j.m ? a.fmt(j.m) + ' F remis' : 'Frais comptés') + (j.fp ? ' · frais ' + a.fmt(j.fp) + ' F notés dans Dépenses' : '') + ' · il doit encore ' + a.fmt(j.left) + ' F'); })
+          .catch(function (e) { b.disabled = false; err('Refusé (' + errOf(e) + ').'); });
+      };
+    });
+  }
+  /* Un frais « à sa charge » que nous payons finalement (ou que nous lui avons remboursé) : il devient une dépense ordinaire, payée par nous. */
+  function setlSheet(L, fid) {
+    var a = A(), F = fnd(L.frais, function (x) { return x.id === fid && x.pend; }); if (!F) return;
+    a.sheet('<h2>' + a.esc(F.label || 'Frais') + ' payé par nous</h2><div class="muted small">' + a.fmt(F.m) + ' F sortent de notre caisse (dépense Saloum Agro) ; le vendeur ne le retire plus de ce qu\'il remet.</div><div class="field"><span>Payé en</span>' + radios('sP', 'especes') + '</div><button class="btn full" id="sGo">Enregistrer</button>', function (el, close) {
+      el.querySelector('#sGo').onclick = function () {
+        var b = this; b.disabled = true;
+        window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: el.querySelector('input[name=sP]:checked').value, name: a.myName(), frais: [{ settle: F.id }] })
+          .then(function () { close(); a.toast('Frais noté dans Dépenses, payé par nous'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
+      };
+    });
   }
 
   /* « Perdus ou revenus » : abîmés, volés, pourris… ou revenus chez nous. Ils ne sont plus chez le vendeur. */
@@ -503,15 +564,18 @@
     a.sheet('<h2>Ajouter un frais</h2><label class="field"><span>Quoi</span><select class="input" id="fK">' + K.map(function (k) { return '<option value="' + k[0] + '">' + k[1] + '</option>'; }).join('') + '</select></label>' +
       '<label class="field" id="fLw" hidden><span>Nom du frais</span><input class="input" id="fL" placeholder="gardiennage, sacs vides…"></label>' +
       '<div class="field"><span>Montant (F)</span><div class="row" style="gap:6px"><input class="input grow" type="number" inputmode="numeric" id="fM"><select class="input" id="fU" style="width:auto"><option value="t">en tout</option><option value="u">par ' + a.esc(un(L, 1)) + ' (' + a.qty(+L.q || 0) + ')</option></select></div></div>' +
-      '<label class="field"><span>Jour</span><input class="input" id="fD" type="date" value="' + day() + '"></label><div class="field"><span>Payé en</span>' + radios('fP', 'especes') + '</div><button class="btn full" id="fGo">Enregistrer</button>', function (el, close) {
+      '<label class="field"><span>Jour</span><input class="input" id="fD" type="date" value="' + day() + '"></label>' +
+      ((L.vend || []).length ? '<label class="field"><span>Qui le paie</span><select class="input" id="fW"><option value="">Nous (sort de notre caisse)</option>' + L.vend.map(function (V) { return '<option value="' + a.esc(V.id) + '">' + a.esc(V.name) + ' (avec l\'argent des ventes)</option>'; }).join('') + '</select></label>' : '') +
+      '<div class="field" id="fPw"><span>Payé en</span>' + radios('fP', 'especes') + '</div><div class="small muted" id="fWh" hidden>Rien ne sort de votre caisse : ce frais est retiré de ce qu\'il doit et noté dans Dépenses quand il remet l\'argent.</div><button class="btn full" id="fGo">Enregistrer</button>', function (el, close) {
       var $ = function (i) { return el.querySelector('#' + i); };
+      if ($('fW')) $('fW').onchange = function () { $('fPw').hidden = !!$('fW').value; $('fWh').hidden = !$('fW').value; };
       $('fK').onchange = function () { $('fLw').hidden = $('fK').value !== 'autre'; };
       $('fGo').onclick = function () {
         var k = $('fK').value, m = Math.round(num($('fM').value)), u = $('fU').value, q = +L.q || 0, b = this; if (!(m > 0)) return a.toast('Écrivez le montant');
         if (k === 'autre' && !$('fL').value.trim()) return a.toast('Écrivez le nom du frais');
         b.disabled = true;
-        window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: el.querySelector('input[name=fP]:checked').value, name: a.myName(), frais: [{ k: k, label: $('fL').value.trim(), m: u === 'u' ? Math.round(m * q) : m, txt: (k === 'autre' ? $('fL').value.trim() + ' · ' : '') + (u === 'u' ? a.qty(q) + ' ' + un(L, q) + ' × ' + a.fmt(m) + ' F' : 'en tout'), d: $('fD').value || day() }] })
-          .then(function (j) { close(); a.toast('Frais noté dans Dépenses : ' + a.fmt(j.total) + ' F'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
+        window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: el.querySelector('input[name=fP]:checked').value, name: a.myName(), frais: [{ k: k, label: $('fL').value.trim(), m: u === 'u' ? Math.round(m * q) : m, txt: (k === 'autre' ? $('fL').value.trim() + ' · ' : '') + (u === 'u' ? a.qty(q) + ' ' + un(L, q) + ' × ' + a.fmt(m) + ' F' : 'en tout'), d: $('fD').value || day(), pv: $('fW') ? $('fW').value : '' }] })
+          .then(function (j) { close(); a.toast(j.pend ? 'Frais à la charge du vendeur : ' + a.fmt(j.pend) + ' F' : 'Frais noté dans Dépenses : ' + a.fmt(j.total) + ' F'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
       };
     });
   }

@@ -1102,6 +1102,10 @@ async function waRoutes(req, env, url, origin) {
       const r = await lotSell(env, L, V, b.lignes, W); return out(r, r.error ? 400 : 200, origin);
     }
     if (b.action === 'frais') { const r = await lotFrais(env, L, b.frais, b.moyen, W); return out(r, r.error ? 400 : 200, origin); }
+    if (b.action === 'remise') {
+      const V = (L.vend || []).find(v => v.id === String(b.v || '')); if (!V) return out({ error: 'vendeur inconnu dans ce chargement' }, 404, origin);
+      const r = await lotRemise(env, L, V, b.m, b.moyen, W, Array.isArray(b.frais) ? b.frais.map(String) : null); return out(r, r.error ? 400 : 200, origin);
+    }
     return out({ error: 'action inconnue' }, 400, origin);
   }
   if (url.pathname === '/wa/client/nom' && req.method === 'POST') {
@@ -3747,11 +3751,11 @@ function bossFind(list, q) {
   return { exact: false, l: Cc.slice(0, 6).map(o => o.x) };
 }
 const BOSS_TOOLS = [
-  { name: 'chargement_agro', description: 'CHARGEMENTS DE SALOUM AGRO (page Produits › Chargements) : une récolte (manioc, papaye, mangue… n\'importe quel produit agro) envoyée n\'importe où (Kaolack, Dakar, Bamako, Paris…) chez un ou plusieurs vendeurs (revendeur, coxeur, bana-bana). action = « nouveau » (produit, quantité, destination, frais, vendeurs), « vendeur » (donner des sacs à un vendeur d\'un chargement), « vendu » (le vendeur a vendu : une ligne par prix ; ça fait une vraie facture Saloum Agro à crédit à son nom, sa commission retirée s\'il la garde), « perdu » (perdus/abîmés, ou revenus chez nous avec revenu = true), « argent » (le vendeur REMET L\'ARGENT : montant et moyen ; ça paie ses factures de ce chargement, les plus anciennes d\'abord), « frais » (un frais en plus), « etat » (où en sont les chargements : vendus, chez qui, argent à recevoir, bénéfice ; lecture seule). Les frais par défaut et la commission par défaut viennent du dernier chargement ; ne demande que ce qui manque vraiment. Fait après le « oui », sauf « etat ».', input_schema: { type: 'object', properties: {
+  { name: 'chargement_agro', description: 'CHARGEMENTS DE SALOUM AGRO (page Produits › Chargements) : une récolte (manioc, papaye, mangue… n\'importe quel produit agro) envoyée n\'importe où (Kaolack, Dakar, Bamako, Paris…) chez un ou plusieurs vendeurs (revendeur, coxeur, bana-bana). action = « nouveau » (produit, quantité, destination, frais, vendeurs), « vendeur » (donner des sacs à un vendeur d\'un chargement), « vendu » (le vendeur a vendu : une ligne par prix ; ça fait une vraie facture Saloum Agro à crédit à son nom, sa commission retirée s\'il la garde), « perdu » (perdus/abîmés, ou revenus chez nous avec revenu = true), « argent » (le vendeur REMET L\'ARGENT : montant et moyen ; ça paie ses factures de ce chargement, les plus anciennes d\'abord ; ses frais « à sa charge » (paye_par) sont comptés en même temps : le montant est ce qu\'il donne vraiment, frais déjà retirés), « frais » (un frais en plus), « etat » (où en sont les chargements : vendus, chez qui, argent à recevoir, bénéfice ; lecture seule). Les frais par défaut et la commission par défaut viennent du dernier chargement ; ne demande que ce qui manque vraiment. Fait après le « oui », sauf « etat ».', input_schema: { type: 'object', properties: {
     action: { type: 'string', enum: ['nouveau', 'vendeur', 'vendu', 'argent', 'perdu', 'frais', 'etat'] }, montant: { type: 'number', description: 'argent : la somme remise par le vendeur' },
     chargement: { type: 'string', description: 'pour retrouver un chargement en cours : produit et/ou destination (ex. « manioc Kaolack »)' },
     produit: { type: 'string' }, quantite: { type: 'number', description: 'nouveau : quantité envoyée ; perdu : quantité perdue ou revenue' }, destination: { type: 'string' }, jour: { type: 'string', description: 'AAAA-MM-JJ (par défaut aujourd\'hui)' },
-    frais: { type: 'array', items: { type: 'object', properties: { type: { type: 'string', enum: ['recolte', 'recolteurs', 'transport', 'dechargement', 'mairie', 'autre'], description: 'recolteurs = transport des récolteurs ; mairie = taxe payée à la mairie, au marché ou à la commune (juuti, « diouti », droits de place, ticket de marché)' }, montant: { type: 'number' }, par_unite: { type: 'boolean', description: 'true = montant par sac (ou par unité), multiplié par la quantité du chargement' }, nom: { type: 'string', description: 'pour « autre »' } }, required: ['type', 'montant'] } },
+    frais: { type: 'array', items: { type: 'object', properties: { type: { type: 'string', enum: ['recolte', 'recolteurs', 'transport', 'dechargement', 'mairie', 'autre'], description: 'recolteurs = transport des récolteurs ; mairie = taxe payée à la mairie, au marché ou à la commune (juuti, « diouti », droits de place, ticket de marché)' }, montant: { type: 'number' }, par_unite: { type: 'boolean', description: 'true = montant par sac (ou par unité), multiplié par la quantité du chargement' }, nom: { type: 'string', description: 'pour « autre »' }, paye_par: { type: 'string', description: 'le nom du vendeur qui paie ce frais lui-même avec l\'argent des ventes (il le retire de ce qu\'il remet) ; vide = payé par nous' } }, required: ['type', 'montant'] } },
     moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'virement'], description: 'comment les frais sont payés (espèces par défaut)' },
     vendeurs: { type: 'array', items: { type: 'object', properties: { nom: { type: 'string' }, telephone: { type: 'string' }, quantite: { type: 'number' }, commission: { type: 'number', description: 'F par unité vendue (par défaut celle du dernier chargement, sinon 1 000)' }, garde_commission: { type: 'boolean', description: 'true par défaut : il garde sa commission sur l\'argent qu\'il remet' } }, required: ['nom'] } },
     vendeur: { type: 'string', description: 'vendu / perdu : le nom du vendeur' },
@@ -4109,22 +4113,67 @@ async function lotSell(env, L, V, lignes, W) {
   await fsCommitTx(tok, null, [lotAdd(L.id, 'ventes', [row])]);
   return { ok: true, no: row.no, total: row.total, com, gross, left: r3(left - sold) };
 }
-/* Les frais : de vraies dépenses Saloum Agro (Récolte, Transport, Déchargement, Commission vendeur, autre), reliées à la culture du chargement. */
+/* Un frais du chargement devient une vraie dépense Saloum Agro, reliée à la culture. x.acct : compte imposé ; x.d : jour ; x.note : précision. Rend { id, label, d } (null si la catégorie manque). */
+async function lotExp(tok, root, L, f, mode, W, writes, x) {
+  x = x || {}; const m = Math.round(+f.m || 0), frD = d => String(d || '').split('-').reverse().join('/');
+  const label = LOT_FR[f.k] || String(f.label || 'Autre frais').replace(/\s+/g, ' ').trim().slice(0, 40), C = f.k === 'autre' || !LOT_FR[f.k] ? { cat: 'autres', isNew: false } : await expCatFind(tok, LOT_CAT[f.k] || label); if (!C) return null;
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(String(x.d || '')) ? x.d : /^\d{4}-\d{2}-\d{2}$/.test(String(f.d || '')) ? f.d : (L.day || new Date().toISOString().slice(0, 10)), id = 'ch' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), txt = String(f.txt || '').trim();
+  const note = cutW('Chargement ' + (L.pname || '') + ' → ' + (L.dest || '') + ' du ' + frD(L.day) + ' : ' + label + (txt && txt !== label ? ' · ' + txt : '') + (x.note ? ' · ' + x.note : ''), 160);
+  if (C.isNew && !writes.some(w => w.transform && w.transform.document.endsWith('/settings/options'))) writes.push(expCatAdd(root, C.cat));
+  writes.push(bossDoc(root, 'expenses', id, Object.assign({ cat: C.cat, act: 'agro', amount: m, date: d, mode, note, photo: '', files: [], acct: x.acct || '', status: 'ok', lot: L.id }, L.culture ? { culture: L.culture, cultureName: L.cultureName || '' } : {}, { by: W.email, byName: W.name + (W.via || ' (chargement)') })));
+  return { id, label, d };
+}
+/* Les frais : de vraies dépenses Saloum Agro (Récolte, Transport, Déchargement, Commission vendeur, autre), reliées à la culture du chargement.
+   Frais payé par un vendeur (f.pv = son id ; le propriétaire, 18/12/2026 : « c'est plus juste ») : rien ne sort de notre caisse ; il est gardé « à sa charge » (pend)
+   et devient une dépense quand il remet l'argent (lotRemise). f.settle = id d'un frais « à sa charge » que nous payons finalement : il devient une dépense ordinaire. */
 async function lotFrais(env, L, frais, moyen, W) {
-  const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), mode = PAY_N[moyen] && moyen !== 'credit' ? moyen : 'especes', frD = d => String(d || '').split('-').reverse().join('/');
-  const writes = [], rows = []; let tot = 0;
+  const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), mode = PAY_N[moyen] && moyen !== 'credit' ? moyen : 'especes';
+  const writes = [], rows = [], set = {}; let tot = 0, pend = 0;
   for (const f of (Array.isArray(frais) ? frais : []).slice(0, 10)) {
+    if (f.settle) {
+      const R = (L.frais || []).find(x => x.id === f.settle && x.pend); if (!R) continue;
+      const e = await lotExp(tok, root, L, R, mode, W, writes, { d: new Date().toISOString().slice(0, 10), note: 'payé par nous' }); if (!e) continue;
+      set[R.id] = Object.assign({}, R, { pend: false, pvOld: R.pv, pv: '', exp: e.id, set: new Date().toISOString().slice(0, 10), setBy: W.email }); tot += Math.round(+R.m || 0); continue;
+    }
     const m = Math.round(+f.m || 0); if (!(m > 0)) continue;
-    const label = LOT_FR[f.k] || String(f.label || 'Autre frais').replace(/\s+/g, ' ').trim().slice(0, 40), C = f.k === 'autre' || !LOT_FR[f.k] ? { cat: 'autres', isNew: false } : await expCatFind(tok, LOT_CAT[f.k] || label); if (!C) continue;
-    const d = /^\d{4}-\d{2}-\d{2}$/.test(String(f.d || '')) ? f.d : (L.day || new Date().toISOString().slice(0, 10)), id = 'ch' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const note = cutW('Chargement ' + (L.pname || '') + ' → ' + (L.dest || '') + ' du ' + frD(L.day) + ' : ' + label + (String(f.txt || '').trim() && String(f.txt).trim() !== label ? ' · ' + String(f.txt).trim() : ''), 160);
-    if (C.isNew && !writes.some(w => w.transform && w.transform.document.endsWith('/settings/options'))) writes.push(expCatAdd(root, C.cat));
-    writes.push(bossDoc(root, 'expenses', id, Object.assign({ cat: C.cat, act: 'agro', amount: m, date: d, mode, note, photo: '', files: [], acct: '', status: 'ok', lot: L.id }, L.culture ? { culture: L.culture, cultureName: L.cultureName || '' } : {}, { by: W.email, byName: W.name + (W.via || ' (chargement)') })));
-    rows.push({ k: LOT_FR[f.k] ? f.k : 'autre', label, m, txt: String(f.txt || '').slice(0, 80), v: String(f.v || ''), exp: id, d, at: Date.now(), by: W.email }); tot += m;
+    const pv = String(f.pv || ''), k = LOT_FR[f.k] ? f.k : 'autre', d = /^\d{4}-\d{2}-\d{2}$/.test(String(f.d || '')) ? f.d : (L.day || new Date().toISOString().slice(0, 10));
+    if (pv) {
+      if (!(L.vend || []).some(V => V.id === pv)) return { error: 'le vendeur qui paie ce frais n\'est pas dans le chargement' };
+      rows.push({ id: 'fp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), k, label: LOT_FR[f.k] || String(f.label || 'Autre frais').replace(/\s+/g, ' ').trim().slice(0, 40), m, txt: String(f.txt || '').slice(0, 80), v: '', pv, pend: true, d, at: Date.now(), by: W.email }); pend += m; continue;
+    }
+    const e = await lotExp(tok, root, L, f, mode, W, writes); if (!e) continue;
+    rows.push({ id: e.id, k, label: e.label, m, txt: String(f.txt || '').slice(0, 80), v: String(f.v || ''), exp: e.id, d: e.d, at: Date.now(), by: W.email }); tot += m;
   }
-  if (!rows.length) return { error: 'aucun montant' };
-  writes.push(lotAdd(L.id, 'frais', rows)); await fsCommitTx(tok, null, writes);
-  return { ok: true, n: rows.length, total: tot };
+  const ns = Object.keys(set).length; if (!rows.length && !ns) return { error: 'aucun montant' };
+  writes.push(ns ? fsUpd(root, 'cultures/' + L.id, { frais: (L.frais || []).map(x => set[x.id] || x).concat(rows) }) : lotAdd(L.id, 'frais', rows)); await fsCommitTx(tok, null, writes);
+  return { ok: true, n: rows.length + ns, total: tot, pend };
+}
+/* Les frais « à sa charge » d'un vendeur qui peuvent être comptés maintenant : pas plus que ce qu'il doit sur ses factures du chargement (les plus anciens d'abord). */
+function lotFp(L, V, owed, fids) {
+  const P0 = (L.frais || []).filter(f => f.pend && f.pv === V.id && (!fids || fids.indexOf(f.id) >= 0)).sort((x, y) => String(x.d || '').localeCompare(String(y.d || '')) || (+x.at || 0) - (+y.at || 0));
+  const P = [], skip = []; let fp = 0; for (const f of P0) { const m = Math.round(+f.m || 0); if (fp + m > owed) { skip.push(f); continue; } P.push(f); fp += m; }
+  return { P, skip, fp };
+}
+/* « A remis l'argent » (le propriétaire, 18/12/2026) : il remet m F ; ses frais « à sa charge » (payés avec l'argent des ventes) sont notés en même temps.
+   Ses factures du chargement sont payées de m + frais (les plus anciennes d'abord). La part des frais est un paiement ET une dépense dans le même compte (Saloum Agro,
+   ou le compte de versement de celui qui note) : la caisse reçoit seulement m. fids = les frais à compter (liste précise), sinon tous ceux qui tiennent. */
+async function lotRemise(env, L, V, m, mode, W, fids) {
+  const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), md = PAY_N[mode] && ['credit', 'echange', 'cheque'].indexOf(mode) < 0 ? mode : 'especes', day = new Date().toISOString().slice(0, 10);
+  m = Math.max(0, Math.round(+m || 0));
+  const ids = (L.ventes || []).filter(x => x.v === V.id).map(x => x.id), open = (await bossOpen(env, V.key)).filter(x => ids.indexOf(x.id) >= 0), owed = open.reduce((t, x) => t + x.left, 0);
+  const F = lotFp(L, V, owed, fids); if (fids && F.skip.length) return { error: 'les frais à sa charge (' + fmtF(F.fp + F.skip.reduce((t, f) => t + (+f.m || 0), 0)) + ' F) dépassent ce qu\'il doit sur ses factures (' + fmtF(owed) + ' F)' };
+  if (!F.P.length && !(m > 0)) return { error: owed ? 'écrivez la somme remise' : V.name + ' ne doit plus rien sur ce chargement' };
+  if (m > owed - F.fp) return { error: V.name + ' ne doit que ' + fmtF(Math.max(0, owed - F.fp)) + ' F sur ce chargement' + (F.fp ? ' (ses frais de ' + fmtF(F.fp) + ' F déjà retirés)' : '') };
+  const ag = F.P.length ? await coAcctOf(tok, null, 'agro') : '', BY = { by: W.email, byName: W.name + (W.via || ' (chargement)') }, writes = [], lab = F.P.map(f => f.label || LOT_FR[f.k] || 'frais').join(', ');
+  const rest = open.map(x => ({ id: x.id, no: x.no, left: x.left })), pid = () => 'lp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const alloc = (amt, x) => { let r = amt; for (const s of rest) { if (r <= 0) break; const part = Math.min(r, s.left); if (!(part > 0)) continue; s.left -= part; r -= part; writes.push(bossDoc(root, 'payments', pid(), Object.assign({ saleId: s.id, saleNo: s.no, clientKey: V.key, clientName: V.name, amount: part, mode: md, act: 'agro', detail: 'Chargement ' + lotTxt(L) }, x, BY))); } };
+  if (F.fp) alloc(F.fp, { acct: ag, fraisV: true, detail: cutW('Frais payés par ' + V.name + ' sur l\'argent des ventes (' + lab + ') · chargement ' + lotTxt(L), 160) });
+  if (m) alloc(m, {});
+  const set = {}; for (const f of F.P) { const e = await lotExp(tok, root, L, f, md, W, writes, { acct: ag, d: day, note: 'payé par ' + V.name + ' sur l\'argent des ventes' }); if (!e) return { error: 'catégorie du frais introuvable' }; set[f.id] = Object.assign({}, f, { pend: false, exp: e.id, set: day, setBy: W.email }); }
+  if (F.P.length) writes.push(fsUpd(root, 'cultures/' + L.id, { frais: (L.frais || []).map(x => set[x.id] || x) }));
+  writes.push(bossDoc(root, 'journal', 'lot' + pid(), Object.assign({ type: 'paiement', text: W.name + (W.via || ' (chargement)') + ' : ' + (m ? 'argent remis par ' + V.name + ' : ' + fmtF(m) + ' F en ' + (PAY_N[md] || md) + (F.fp ? ' + ' : '') : 'pour ' + V.name + ' : ') + (F.fp ? 'frais à sa charge ' + fmtF(F.fp) + ' F (' + lab + ')' : '') + ' (chargement ' + lotTxt(L) + ')' }, BY)));
+  await fsCommitTx(tok, null, writes);
+  return { ok: true, m, fp: F.fp, lab, left: Math.max(0, owed - F.fp - m), skip: F.skip.reduce((t, f) => t + (+f.m || 0), 0) };
 }
 /* Retrouver un chargement en cours d'après le message (produit, destination, vendeur) ; et un vendeur dans un chargement. */
 async function lotFind(tok, txt, vend) {
@@ -4146,7 +4195,7 @@ async function bossOrder2(env, name, a, one, who) {
       const all = (await fsQuery(tok, 'cultures', ['kind', 'status', 'pname', 'dest', 'day', 'q', 'unit', 'vend', 'ventes', 'pertes', 'frais'], ['kind', 'lot']).catch(() => [])).filter(L => L.status !== 'fini');
       const pay = {}; (await fsQuery(tok, 'payments', ['saleId', 'amount', 'act'], ['act', 'agro']).catch(() => [])).forEach(x => { if (x.saleId) pay[x.saleId] = (pay[x.saleId] || 0) + (+x.amount || 0); });
       return { fait: true, chargements_en_cours: all.slice(0, 12).map(L => { const sold = (L.ventes || []).reduce((t, x) => t + (+x.q || 0), 0), gross = (L.ventes || []).reduce((t, x) => t + (+x.gross || 0), 0), com = (L.ventes || []).reduce((t, x) => t + (+x.com || 0), 0), fr = (L.frais || []).filter(f => f.k !== 'commission').reduce((t, f) => t + (+f.m || 0), 0);
-        return { chargement: lotTxt(L), envoyes: L.q + ' ' + unit(L, L.q), vendus: sold, ventes: fmtF(gross) + ' F', frais: fmtF(fr) + ' F', benefice_a_ce_jour: fmtF(gross - com - fr) + ' F', vendeurs: (L.vend || []).map(V => { const vs = (L.ventes || []).filter(x => x.v === V.id), q = vs.reduce((t, x) => t + (+x.q || 0), 0), lost = (L.pertes || []).filter(x => x.v === V.id).reduce((t, x) => t + (+x.q || 0), 0), due = vs.reduce((t, x) => t + Math.max(0, (+x.total || 0) - (pay[x.id] || 0)), 0); return { nom: V.name, recu: V.q, vendu: q, il_lui_reste: r3((+V.q || 0) - q - lost), doit: fmtF(due) + ' F' }; }) }; }), note: 'les factures annulées et les dépenses annulées sont comptées exactement sur la page Produits › Chargements' };
+        return { chargement: lotTxt(L), envoyes: L.q + ' ' + unit(L, L.q), vendus: sold, ventes: fmtF(gross) + ' F', frais: fmtF(fr) + ' F', benefice_a_ce_jour: fmtF(gross - com - fr) + ' F', vendeurs: (L.vend || []).map(V => { const vs = (L.ventes || []).filter(x => x.v === V.id), q = vs.reduce((t, x) => t + (+x.q || 0), 0), lost = (L.pertes || []).filter(x => x.v === V.id).reduce((t, x) => t + (+x.q || 0), 0), due = vs.reduce((t, x) => t + Math.max(0, (+x.total || 0) - (pay[x.id] || 0)), 0), fp = (L.frais || []).filter(f => f.pend && f.pv === V.id).reduce((t, f) => t + (+f.m || 0), 0); return Object.assign({ nom: V.name, recu: V.q, vendu: q, il_lui_reste: r3((+V.q || 0) - q - lost), doit: fmtF(Math.max(0, due - fp)) + ' F' }, fp ? { frais_a_sa_charge: fmtF(fp) + ' F (déjà retirés de ce qu\'il doit)' } : {}, fp > due ? { on_lui_doit: fmtF(fp - due) + ' F (frais payés de sa poche)' } : {}); }) }; }), note: 'les factures annulées et les dépenses annulées sont comptées exactement sur la page Produits › Chargements' };
     }
     if (act === 'nouveau') {
       const all = await prodAll(env), ag = all.filter(p => !p.mergedInto && (p.own || isAgroCat(p.cat))); let hits = prodFind(ag, a.produit || ''); if (!hits.length) hits = prodNear(ag, a.produit || '');
@@ -4156,7 +4205,7 @@ async function bossOrder2(env, name, a, one, who) {
       if (!(q > 0)) return { erreur: 'il manque la quantité envoyée' }; if (!dest) return { erreur: 'il manque la destination' };
       const old = (await fsQuery(tok, 'cultures', ['kind', 'pid', 'fr', 'vend', 'at'], ['kind', 'lot']).catch(() => [])).sort((x, y) => (+y.at || 0) - (+x.at || 0)), last = old.find(L => L.pid === P.id) || old[0] || {};
       const L0 = { unit: P.unit || '' }, fr = {}, frais = [];
-      for (const f of (Array.isArray(a.frais) ? a.frais : []).slice(0, 8)) { const m = Math.round(+f.montant || 0); if (!(m > 0)) continue; const k = LOT_FR[f.type] ? f.type : 'autre'; fr[k] = { m, u: f.par_unite ? 'u' : 't' }; frais.push({ k, label: k === 'autre' ? String(f.nom || 'Autre frais') : '', m: f.par_unite ? Math.round(m * q) : m, txt: (f.par_unite ? q + ' ' + unit(L0, q) + ' × ' + fmtF(m) + ' F' : 'en tout'), d: day }); }
+      for (const f of (Array.isArray(a.frais) ? a.frais : []).slice(0, 8)) { const m = Math.round(+f.montant || 0); if (!(m > 0)) continue; const k = LOT_FR[f.type] ? f.type : 'autre'; fr[k] = { m, u: f.par_unite ? 'u' : 't' }; frais.push({ k, label: k === 'autre' ? String(f.nom || 'Autre frais') : '', m: f.par_unite ? Math.round(m * q) : m, txt: (f.par_unite ? q + ' ' + unit(L0, q) + ' × ' + fmtF(m) + ' F' : 'en tout'), d: day, pp: String(f.paye_par || '').trim() }); }
       const known = {}; old.forEach(L => (L.vend || []).forEach(V => { const k = aiNorm(V.name); if (!known[k]) known[k] = V; }));
       const vend = []; let vq = 0;
       for (const v of (Array.isArray(a.vendeurs) ? a.vendeurs : []).slice(0, 10)) {
@@ -4167,9 +4216,10 @@ async function bossOrder2(env, name, a, one, who) {
         vend.push({ id: 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: nm, tel, key: keyOfPhone(tel), q: vqi, com: Math.round(v.commission != null ? +v.commission : (K.com != null ? +K.com : ((last.vend || [])[0] || {}).com != null ? +last.vend[0].com : 1000)) || 0, garde: v.garde_commission === false ? false : (v.garde_commission === true ? true : K.garde !== false), at: Date.now() });
       }
       if (vq > q + 1e-6) return { erreur: 'les vendeurs reçoivent ' + vq + ', plus que les ' + q + ' du chargement' };
+      for (const f of frais) { if (f.pp) { const V = lotVend({ vend }, f.pp); if (!V) return { erreur: 'le frais ' + (LOT_FR[f.k] || f.label) + ' est payé par « ' + f.pp + ' », qui n\'est pas parmi les vendeurs de ce chargement' }; f.pv = V.id; f.pvn = V.name; } delete f.pp; }
       const cu = await cultFind(tok, P.name).catch(() => ({})), C = cu && cu.one ? cu.one : null, mode = PAY_N[a.moyen] && a.moyen !== 'credit' && a.moyen !== 'cheque' ? a.moyen : 'especes', ft = frais.reduce((t, f) => t + f.m, 0);
       return { kind: 'lot', title: 'Chargement ' + P.name + ' → ' + dest, preview: 'Nouveau chargement : ' + q + ' ' + unit(L0, q) + ' de ' + P.name + ' → ' + dest + ' (' + String(day).split('-').reverse().join('/') + ')' + (C ? '\nCulture : ' + cultLabel(C) : '') +
-        (frais.length ? '\nFrais (notés dans Dépenses, payés en ' + PAY_N[mode] + ') :\n' + frais.map(f => '- ' + (LOT_FR[f.k] || f.label) + ' : ' + f.txt + ' = ' + fmtF(f.m) + ' F').join('\n') + '\nTotal des frais : ' + fmtF(ft) + ' F' : '\nFrais : aucun pour le moment') +
+        (frais.length ? '\nFrais :\n' + frais.map(f => '- ' + (LOT_FR[f.k] || f.label) + ' : ' + f.txt + ' = ' + fmtF(f.m) + ' F' + (f.pv ? ' (payé par ' + f.pvn + ' avec l\'argent des ventes)' : ' (payé par nous en ' + PAY_N[mode] + ', noté dans Dépenses)')).join('\n') + '\nTotal des frais : ' + fmtF(ft) + ' F' : '\nFrais : aucun pour le moment') +
         (vend.length ? '\nVendeurs :\n' + vend.map(V => '- ' + V.name + ' (' + V.tel + ') : ' + V.q + ' ' + unit(L0, V.q) + ', commission ' + fmtF(V.com) + ' F par ' + unit(L0, 1) + (V.garde ? ' (il la garde)' : ' (payée à part)')).join('\n') + (q - vq > 0 ? '\nPas encore donnés : ' + r3(q - vq) : '') : '\nVendeurs : à ajouter ensuite'),
         ok: 'enregistrer ce chargement', payload: { action: 'nouveau', doc: Object.assign({ kind: 'lot', status: 'cours', pid: P.id, pname: String(P.name).slice(0, 120), unit: P.unit || '', q, day, dest, fr, vend, ventes: [], pertes: [], frais: [] }, P.sacKg ? { sacKg: +P.sacKg } : {}, C ? { culture: C.id, cultureName: cultLabel(C) } : {}), frais, mode } };
     }
@@ -4177,9 +4227,9 @@ async function bossOrder2(env, name, a, one, who) {
     if (!F.one) return F.many ? { erreur: 'plusieurs chargements en cours : ' + F.many.map(lotTxt).join(' ; ') + '. Demande lequel (produit et destination).' } : { impossible: 'aucun chargement en cours' + (F.list.length ? '' : ' : il faut d\'abord en créer un (action nouveau)') };
     const L = await lotGet(tok, F.one.id); if (!L) return { impossible: 'chargement introuvable' };
     if (act === 'frais') {
-      const fl = []; for (const f of (Array.isArray(a.frais) ? a.frais : []).slice(0, 8)) { const m = Math.round(+f.montant || 0); if (!(m > 0)) continue; const k = LOT_FR[f.type] ? f.type : 'autre'; fl.push({ k, label: k === 'autre' ? String(f.nom || 'Autre frais') : '', m: f.par_unite ? Math.round(m * (+L.q || 0)) : m, txt: (f.par_unite ? L.q + ' ' + unit(L, L.q) + ' × ' + fmtF(m) + ' F' : 'en tout'), d: isDay(a.jour) ? a.jour : today }); }
+      const fl = []; for (const f of (Array.isArray(a.frais) ? a.frais : []).slice(0, 8)) { const m = Math.round(+f.montant || 0); if (!(m > 0)) continue; const k = LOT_FR[f.type] ? f.type : 'autre', V = String(f.paye_par || '').trim() ? lotVend(L, f.paye_par) : null; if (String(f.paye_par || '').trim() && !V) return { erreur: '« ' + f.paye_par + ' » n\'est pas un vendeur de ce chargement : ' + (L.vend || []).map(v => v.name).join(', ') }; fl.push(Object.assign({ k, label: k === 'autre' ? String(f.nom || 'Autre frais') : '', m: f.par_unite ? Math.round(m * (+L.q || 0)) : m, txt: (f.par_unite ? L.q + ' ' + unit(L, L.q) + ' × ' + fmtF(m) + ' F' : 'en tout'), d: isDay(a.jour) ? a.jour : today }, V ? { pv: V.id, pvn: V.name } : {})); }
       if (!fl.length) return { erreur: 'il manque le montant du frais' }; const mode = PAY_N[a.moyen] && a.moyen !== 'credit' && a.moyen !== 'cheque' ? a.moyen : 'especes';
-      return { kind: 'lot', title: 'Frais du chargement ' + lotTxt(L), preview: 'Chargement ' + lotTxt(L) + '\nFrais (notés dans Dépenses, payés en ' + PAY_N[mode] + ') :\n' + fl.map(f => '- ' + (LOT_FR[f.k] || f.label) + ' : ' + f.txt + ' = ' + fmtF(f.m) + ' F').join('\n'), ok: 'noter ces frais', payload: { action: 'frais', lot: L.id, frais: fl, mode } };
+      return { kind: 'lot', title: 'Frais du chargement ' + lotTxt(L), preview: 'Chargement ' + lotTxt(L) + '\nFrais :\n' + fl.map(f => '- ' + (LOT_FR[f.k] || f.label) + ' : ' + f.txt + ' = ' + fmtF(f.m) + ' F' + (f.pv ? ' (payé par ' + f.pvn + ' avec l\'argent des ventes : compté quand il remet l\'argent)' : ' (payé par nous en ' + PAY_N[mode] + ', noté dans Dépenses)')).join('\n'), ok: 'noter ces frais', payload: { action: 'frais', lot: L.id, frais: fl, mode } };
     }
     if (act === 'vendeur') {
       const g = (L.vend || []).reduce((t, x) => t + (+x.q || 0), 0), rest = r3((+L.q || 0) - g), out = [];
@@ -4202,10 +4252,10 @@ async function bossOrder2(env, name, a, one, who) {
       return { kind: 'lot', title: 'Vente de ' + V.name, preview: 'Chargement ' + lotTxt(L) + '\n' + V.name + ' a vendu : ' + lines.map(l => l.q + ' × ' + fmtF(l.px) + ' F').join(' + ') + ' = ' + fmtF(gross) + ' F\nSa commission : ' + fmtF(com) + ' F' + (V.garde === false ? ' (payée à part)' : ' (il la garde)') + '\nFacture Saloum Agro à crédit à son nom : ' + fmtF(net) + ' F (il doit vous remettre cet argent)\nIl lui restera ' + r3(left - sold) + ' ' + unit(L, left - sold) + '.', ok: 'enregistrer la vente', payload: { action: 'vendu', lot: L.id, v: V.id, lignes: lines } };
     }
     if (act === 'argent') {
-      const ids = (L.ventes || []).filter(x => x.v === V.id).map(x => x.id), open = (await bossOpen(env, V.key)).filter(x => ids.indexOf(x.id) >= 0), due = open.reduce((t, x) => t + x.left, 0), m = Math.round(+a.montant || 0);
-      if (!(m > 0)) return { erreur: 'il manque la somme remise' }; if (!due) return { impossible: V.name + ' ne doit plus rien sur ce chargement' };
-      const mode = PAY_N[a.moyen] && ['credit', 'echange', 'cheque'].indexOf(a.moyen) < 0 ? a.moyen : 'especes'; if (m > due) return { erreur: V.name + ' ne doit que ' + fmtF(due) + ' F sur ce chargement (pas ' + fmtF(m) + ' F)' };
-      return { kind: 'lot', title: 'Argent remis par ' + V.name, preview: 'Chargement ' + lotTxt(L) + '\n' + V.name + ' remet ' + fmtF(m) + ' F en ' + PAY_N[mode] + '\nIl devait ' + fmtF(due) + ' F ; il devra encore ' + fmtF(due - m) + ' F.', ok: 'enregistrer le paiement', payload: { action: 'argent', lot: L.id, v: V.id, m, mode } };
+      const ids = (L.ventes || []).filter(x => x.v === V.id).map(x => x.id), open = (await bossOpen(env, V.key)).filter(x => ids.indexOf(x.id) >= 0), due = open.reduce((t, x) => t + x.left, 0), m = Math.max(0, Math.round(+a.montant || 0)), FP = lotFp(L, V, due, null);
+      if (!due) return { impossible: V.name + ' ne doit plus rien sur ce chargement' }; if (!(m > 0) && !FP.fp) return { erreur: 'il manque la somme remise' };
+      const mode = PAY_N[a.moyen] && ['credit', 'echange', 'cheque'].indexOf(a.moyen) < 0 ? a.moyen : 'especes'; if (m > due - FP.fp) return { erreur: V.name + ' ne doit que ' + fmtF(due - FP.fp) + ' F sur ce chargement' + (FP.fp ? ' (ses frais de ' + fmtF(FP.fp) + ' F déjà retirés)' : '') + ', pas ' + fmtF(m) + ' F' };
+      return { kind: 'lot', title: 'Argent remis par ' + V.name, preview: 'Chargement ' + lotTxt(L) + '\n' + V.name + ' remet ' + fmtF(m) + ' F en ' + PAY_N[mode] + (FP.fp ? '\nFrais à sa charge, payés avec l\'argent des ventes : ' + FP.P.map(f => (f.label || LOT_FR[f.k]) + ' ' + fmtF(f.m) + ' F').join(', ') + ' = ' + fmtF(FP.fp) + ' F (notés dans Dépenses en même temps)' : '') + (FP.skip.length ? '\n⚠️ Frais pas encore comptés (il ne doit pas assez) : ' + FP.skip.map(f => (f.label || LOT_FR[f.k]) + ' ' + fmtF(f.m) + ' F').join(', ') : '') + '\nIl devait ' + fmtF(due) + ' F ; il devra encore ' + fmtF(due - FP.fp - m) + ' F.', ok: 'enregistrer le paiement', payload: { action: 'argent', lot: L.id, v: V.id, m, mode, fids: FP.P.map(f => f.id) } };
     }
     if (act === 'perdu') {
       const q = r3(+a.quantite || 0); if (!(q > 0)) return { erreur: 'il manque la quantité' }; if (q > left + 1e-6) return { impossible: 'il ne reste que ' + left + ' chez ' + V.name };
@@ -4505,11 +4555,11 @@ async function aiTaskDo2(env, t) {
     if (p.action === 'nouveau') {
       const lid = 'lot' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), doc = Object.assign({}, p.doc, { by: W.email, byName: WHO + W.via, at: Date.now() });
       await fsCommitTx(tok, null, [bossDoc(root, 'cultures', lid, doc), jr('stock', 'chargement de ' + doc.q + ' ' + (doc.unit || '') + ' de ' + doc.pname + ' pour ' + doc.dest)]);
-      let fr = ''; if ((p.frais || []).length) { const r = await lotFrais(env, Object.assign({ id: lid }, doc), p.frais, p.mode, W).catch(e => ({ error: String(e && e.message || e) })); fr = r.error ? '\n⚠️ Les frais ne sont pas notés (' + r.error + ') : ajoutez-les sur la page du chargement.' : '\nFrais notés dans Dépenses : ' + fmtF(r.total) + ' F.'; }
+      let fr = ''; if ((p.frais || []).length) { const r = await lotFrais(env, Object.assign({ id: lid }, doc), p.frais, p.mode, W).catch(e => ({ error: String(e && e.message || e) })); fr = r.error ? '\n⚠️ Les frais ne sont pas notés (' + r.error + ') : ajoutez-les sur la page du chargement.' : (r.total ? '\nFrais notés dans Dépenses : ' + fmtF(r.total) + ' F.' : '') + (r.pend ? '\nFrais à la charge du vendeur : ' + fmtF(r.pend) + ' F (comptés quand il remet l\'argent).' : ''); }
       return 'Fait : chargement enregistré (' + doc.q + ' ' + (doc.unit && doc.q > 1 && doc.unit !== 'kg' && !/s$/.test(doc.unit) ? doc.unit + 's' : (doc.unit || '')) + ' de ' + doc.pname + ' → ' + doc.dest + ').' + fr + '\nÀ voir dans Produits › Chargements.';
     }
     const L = await lotGet(tok, p.lot); if (!L) return 'Pas enregistré : ce chargement n\'existe plus.';
-    if (p.action === 'frais') { const r = await lotFrais(env, L, p.frais, p.mode, W); return r.error ? 'Pas enregistré : ' + r.error : 'Fait : frais notés dans Dépenses (' + fmtF(r.total) + ' F), comptés dans le chargement ' + lotTxt(L) + '.'; }
+    if (p.action === 'frais') { const r = await lotFrais(env, L, p.frais, p.mode, W); return r.error ? 'Pas enregistré : ' + r.error : 'Fait : ' + [r.total ? 'frais notés dans Dépenses (' + fmtF(r.total) + ' F)' : '', r.pend ? 'frais à la charge du vendeur (' + fmtF(r.pend) + ' F, comptés quand il remet l\'argent)' : ''].filter(Boolean).join(' et ') + ', dans le chargement ' + lotTxt(L) + '.'; }
     if (p.action === 'vendeur') {
       const g = (L.vend || []).reduce((t, x) => t + (+x.q || 0), 0), tq = p.out.reduce((t, x) => t + x.q, 0); if (tq > r3((+L.q || 0) - g) + 1e-6) return 'Pas enregistré : il ne reste que ' + r3((+L.q || 0) - g) + ' à donner.';
       const vend = (L.vend || []).map(x => { const o = p.out.find(y => y.add && y.id === x.id); return o ? Object.assign({}, x, { q: r3((+x.q || 0) + o.q) }) : x; }).concat(p.out.filter(o => !o.add).map(o => { const x = Object.assign({}, o); delete x.add; return x; }));
@@ -4518,11 +4568,8 @@ async function aiTaskDo2(env, t) {
     const V = (L.vend || []).find(x => x.id === p.v); if (!V) return 'Pas enregistré : ce vendeur n\'est plus dans le chargement.';
     if (p.action === 'vendu') { const r = await lotSell(env, L, V, p.lignes, W); return r.error ? 'Pas enregistré : ' + r.error : 'Fait : facture ' + r.no + ' à crédit au nom de ' + V.name + ' : ' + fmtF(r.total) + ' F' + (r.com ? ' (ventes ' + fmtF(r.gross) + ' F − sa commission ' + fmtF(r.com) + ' F)' : '') + '. Il lui reste ' + r.left + '.'; }
     if (p.action === 'argent') {
-      const ids = (L.ventes || []).filter(x => x.v === V.id).map(x => x.id), open = (await bossOpen(env, V.key)).filter(x => ids.indexOf(x.id) >= 0); let left = p.m; const writes = [];
-      for (const s of open) { if (left <= 0) break; const part = Math.min(left, s.left); left -= part; writes.push(bossDoc(root, 'payments', rid(), Object.assign({ saleId: s.id, saleNo: s.no, clientKey: V.key, clientName: V.name, amount: part, mode: p.mode, act: 'agro', detail: 'Chargement ' + lotTxt(L) }, BY))); }
-      if (!writes.length) return 'Pas enregistré : ' + V.name + ' ne doit plus rien sur ce chargement.';
-      await fsCommitTx(tok, null, writes.concat([jr('paiement', 'argent remis par ' + V.name + ' (chargement ' + lotTxt(L) + ') : ' + fmtF(p.m - Math.max(0, left)) + ' F en ' + p.mode)]));
-      return 'Fait : ' + fmtF(p.m - Math.max(0, left)) + ' F remis par ' + V.name + ' (' + writes.length + ' facture' + (writes.length > 1 ? 's' : '') + ')' + (left > 0 ? '. ' + fmtF(left) + ' F de trop n\'ont pas été notés.' : '.');
+      const r = await lotRemise(env, L, V, p.m, p.mode, W, p.fids || null); if (r.error) return 'Pas enregistré : ' + r.error + '.';
+      return 'Fait : ' + (r.m ? fmtF(r.m) + ' F remis par ' + V.name : 'pour ' + V.name) + (r.fp ? (r.m ? ' + ' : ' : ') + 'ses frais ' + fmtF(r.fp) + ' F (' + r.lab + ') payés avec l\'argent des ventes, notés dans Dépenses' : '') + '. Il doit encore ' + fmtF(r.left) + ' F sur ce chargement.';
     }
     if (p.action === 'perdu') { if (p.q > await lotLeft(tok, L, V) + 1e-6) return 'Pas enregistré : il ne lui reste plus autant.'; await fsCommitTx(tok, null, [lotAdd(L.id, 'pertes', [{ v: V.id, q: p.q, k: p.k, why: '', d: day, at: Date.now(), by: W.email }])]); return 'Fait : ' + p.q + (p.k === 'retour' ? ' revenus chez nous' : ' perdus') + ' (' + V.name + ').'; }
     return 'Je ne sais pas faire cela.';
@@ -5058,7 +5105,7 @@ const TEAM_RUN = {
 };
 function teamSys(who) {
   const can = [who.read ? 'voir tout le logiciel, en lecture seulement (clients, comptes, créances, ventes, stock, atelier, rendez-vous, toutes les données)' : 'voir l\'agro (Notre production, ses ventes et récoltes) et ses propres signalements',
-    who.agro ? 'tout faire côté agro : vendre les produits agro (faire_vente, l\'argent va dans son compte de versement), corriger le stock d\'un produit agro, noter une récolte, noter une dépense Saloum Agro, signaler un versement à Mandiaye, suivre les CHARGEMENTS (outil chargement_agro : une récolte envoyée chez des vendeurs, coxeurs ou bana-bana, n\'importe où ; ce que chaque vendeur a vendu, à quel prix, ce qui reste chez lui, ce qu\'il doit ; frais de récolte, transport, transport des récolteurs, déchargement, taxe de la mairie (juuti, « diouti ») ; quand un vendeur remet l\'argent : action argent) ; et l\'ACCOMPAGNER COMME AGRONOME sur les techniques de culture et les intrants (engrais de fond, urée, NPK, traitements, arrosage, récolte, qualité Extra, conservation) : regarde ses cultures avec l\'outil cultures et donne les doses calculées pour la surface, en français simple ou en wolof' : '',
+    who.agro ? 'tout faire côté agro : vendre les produits agro (faire_vente, l\'argent va dans son compte de versement), corriger le stock d\'un produit agro, noter une récolte, noter une dépense Saloum Agro, signaler un versement à Mandiaye, suivre les CHARGEMENTS (outil chargement_agro : une récolte envoyée chez des vendeurs, coxeurs ou bana-bana, n\'importe où ; ce que chaque vendeur a vendu, à quel prix, ce qui reste chez lui, ce qu\'il doit ; frais de récolte, transport, transport des récolteurs, déchargement, taxe de la mairie (juuti, « diouti ») ; un frais payé par le vendeur lui-même avec l\'argent des ventes : paye_par ; quand un vendeur remet l\'argent : action argent) ; et l\'ACCOMPAGNER COMME AGRONOME sur les techniques de culture et les intrants (engrais de fond, urée, NPK, traitements, arrosage, récolte, qualité Extra, conservation) : regarde ses cultures avec l\'outil cultures et donne les doses calculées pour la surface, en français simple ou en wolof' : '',
     who.atelier ? 'tout faire côté atelier, comme dans le logiciel : ouvrir une réparation avec sa fiche de réception (ouvrir_reparation), ajouter pièces et main d\'œuvre (travaux_reparation), choisir les intervenants (intervenants_reparation), prendre un rendez-vous, préparer un devis, facturer la réparation et encaisser (facturer_reparation : l\'argent va dans son compte « Argent reçu » jusqu\'au versement à Mandiaye), faire le bon de sortie (bon_de_sortie), créer un client' : '',
     who.read ? 'signaler l\'argent reçu d\'un client, demander une facture à Mandiaye' : '', 'faire passer n\'importe quel message à Mandiaye (outil message_a_mandiaye : préparé, puis envoyé après son « oui »)'].filter(Boolean).join(' ; ');
   return 'COMME UN COLLÈGUE (demande du propriétaire, 06/12/2026). Réponds court et naturel, comme au téléphone entre collègues : une à trois phrases, pas de liste, pas de titres. Réponds seulement à ce qu\'il demande. Une salutation ou « tu marches bien ? » : réponds juste à ça, en une phrase. Ne récite jamais tout ce que tu sais faire ; s\'il le demande, donne deux ou trois exemples utiles et propose-lui de commencer. Ne parle jamais de « oui » ou de « waaw » à donner quand ce n\'est pas le moment. Ne fais passer un message à Mandiaye QUE s\'il te le demande clairement. FICHE PRÉPARÉE (le propriétaire, 18/12/2026 : « on n\'a pas besoin de ces longs détails, pour économiser le crédit Claude ») : quand tu prépares une fiche, ne réponds rien ou quelques mots ; ne redis jamais le montant, la catégorie, le jour, le moyen de paiement ni un avertissement ⚠️ : la fiche les montre juste après. Pose une question seulement s\'il manque une information indispensable. PLUSIEURS ORDRES dans un même message : appelle tous les outils de préparation dans la MÊME réponse (après une préparation, tu n\'as plus de tour). \n' + 'QUI TE PARLE. Tu ne parles PAS avec Mandiaye : tu parles avec ' + who.name + ', ' + who.title + ' de l\'entreprise (membre de l\'équipe, pas un client). Partout où les consignes ci-dessous disent « Mandiaye » pour la personne qui te parle, comprends « ' + who.name + ' » ; Mandiaye reste le gérant.\n' +
