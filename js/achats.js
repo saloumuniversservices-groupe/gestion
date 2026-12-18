@@ -6,7 +6,11 @@
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
   var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque' };
-  var EXP = { quotidien: 'Dépense quotidienne', loyer: 'Loyer', salaires: 'Salaires', carburant: 'Carburant et transport', electricite: 'Électricité et eau', telephone: 'Téléphone et internet', entretien: 'Entretien et réparations', aliment: 'Aliment poissons et intrants agricoles', taxes: 'Impôts et taxes', banque: 'Frais bancaires et mobile money', fournitures: 'Fournitures de bureau', publicite: 'Publicité', autres: 'Autres' };
+  var EXP = { quotidien: 'Dépense quotidienne', loyer: 'Loyer', salaires: 'Salaires', carburant: 'Carburant et transport', electricite: 'Électricité et eau', telephone: 'Téléphone et internet', entretien: 'Entretien et réparations', semences: 'Semences', engrais: 'Engrais', traitements: 'Traitements', aliment: 'Aliment poissons et intrants agricoles', taxes: 'Impôts et taxes', banque: 'Frais bancaires et mobile money', fournitures: 'Fournitures de bureau', publicite: 'Publicité', autres: 'Autres' };
+  /* Semences, engrais et traitements : chacun sa catégorie, et la dépense « parle » avec le Suivi des cultures (le propriétaire, 17-18/12/2026 : « tout ce qui est semences,
+     engrais ou traitements doit avoir sa propre catégorie, et elles doivent parler directement avec le suivi des cultures », choix : 3 catégories).
+     La dépense garde sa culture (culture = id dans `cultures`, cultureName) : elle compte dans les dépenses de cette culture et elle est toujours Saloum Agro. */
+  var CULT = { semences: 1, engrais: 1, traitements: 1 };
   function A() { return window.SU; }
   var canBuy = function () { return A().can(['comptable']); };
   var canRecv = function () { return A().can(['comptable']); };
@@ -44,7 +48,7 @@
     });
     return { paid: paid, adv: adv };
   };
-  window.SU_PURCH = { watch: watchPurchases, EXP: EXP, expense: function (o) { expenseSheet(o); }, recuHTML: function (x) { return recuHTML(x); } };
+  window.SU_PURCH = { watch: watchPurchases, EXP: EXP, CULT: CULT, expense: function (o) { expenseSheet(o); }, recuHTML: function (x) { return recuHTML(x); } };
 
   // ---------- Achats : liste ----------
   window.SU_VIEWS.achats = function (arg) {
@@ -1121,11 +1125,12 @@
           (cats.length > 1 ? '<div class="chips" style="margin:8px 0"><button class="chip' + (cat ? '' : ' on') + '" data-c="">Toutes</button>' + cats.map(function (c) { return '<button class="chip' + (cat === c ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(EXP[c] || c) + ' · ' + a.fmt(by[c]) + ' F</button>'; }).join('') + '</div>' : '') +
           '<div class="card list">' + (V.length ? V.map(function (x) {
             return '<div class="item exp-row"><div class="grow"><div class="exp-top"><b>' + esc(EXP[x.cat] || x.cat) + '</b><b class="exp-amt">' + a.fmt(x.amount) + ' F</b></div>' +
-              (x.note ? '<div class="exp-note">' + esc(x.note) + '</div>' : '') + recuHTML(x) +
-              '<div class="small muted">' + esc(dFr(x.date)) + (x.time ? ' à ' + esc(x.time) : '') + ' · ' + esc(SU_ACTS[x.act || 'commun'] || '') + ' · ' + esc(PAY[x.mode] || x.mode || '') + ' · ' + esc(x.byName || x.by || '') + '</div>' + a.filesHTML(x.files) + (expCanX(x) ? '<div class="exp-act"><button type="button" class="btn sm danger" data-xd="' + esc(x.id) + '">Annuler</button></div>' : '') + '</div></div>';
+              (x.note ? '<div class="exp-note">' + esc(x.note) + '</div>' : '') + cultLine(x) + recuHTML(x) +
+              '<div class="small muted">' + esc(dFr(x.date)) + (x.time ? ' à ' + esc(x.time) : '') + ' · ' + esc(SU_ACTS[x.act || 'commun'] || '') + ' · ' + esc(PAY[x.mode] || x.mode || '') + ' · ' + esc(x.byName || x.by || '') + '</div>' + a.filesHTML(x.files) + (chgCan(x) || expCanX(x) ? '<div class="exp-act">' + (chgCan(x) ? '<button type="button" class="btn sm ghost" data-cg="' + esc(x.id) + '">' + (CULT[x.cat] && !x.culture ? 'Relier à une culture' : 'Changer la catégorie') + '</button>' : '') + (expCanX(x) ? '<button type="button" class="btn sm danger" data-xd="' + esc(x.id) + '">Annuler</button>' : '') + '</div>' : '') + '</div></div>';
           }).join('') : '<div class="empty">Aucune dépense.</div>') + '</div>';
         el.querySelectorAll('#xdB [data-c]').forEach(function (c) { c.onclick = function () { cat = c.dataset.c; draw(); }; });
         el.querySelectorAll('#xdB [data-xd]').forEach(function (b) { b.onclick = function () { var x = L.filter(function (y) { return y.id === b.dataset.xd; })[0]; expCancel(x); }; });
+        el.querySelectorAll('#xdB [data-cg]').forEach(function (b) { b.onclick = function () { chgSheet(L.filter(function (y) { return y.id === b.dataset.cg; })[0]); }; });
       };
       draw();
     });
@@ -1155,6 +1160,39 @@
     });
   }
   window.SU_PURCH.expCancel = expCancel; window.SU_PURCH.expCanX = expCanX;
+  /* Les cultures du Suivi des cultures, pour relier une dépense de semences, d'engrais ou de traitements (18/12/2026). Lues une fois par minute au plus ;
+     un compte qui ne peut pas les lire n'a simplement pas le choix. */
+  var CUL = null, CULat = 0;
+  function cultName(c) { return [c.cropL, c.variety].filter(Boolean).join(' · ') + (c.champName ? ' (' + c.champName + ')' : ''); }
+  function cultList() { var a = A(); if (CUL && Date.now() - CULat < 60000) return Promise.resolve(CUL);
+    return a.db.collection('cultures').where('kind', '==', 'culture').get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); l.push({ id: d.id, name: cultName(x), fin: x.status === 'fin', sow: x.sow || '' }); });
+      l.sort(function (x, y) { return (x.fin ? 1 : 0) - (y.fin ? 1 : 0) || String(y.sow).localeCompare(String(x.sow)); }); CUL = l; CULat = Date.now(); return l; }).catch(function () { return []; }); }
+  function cultOpts(l, cur) { return '<option value="">— plusieurs cultures, ou aucune —</option>' + l.filter(function (c) { return !c.fin || c.id === cur; }).map(function (c) { return '<option value="' + A().esc(c.id) + '"' + (c.id === cur ? ' selected' : '') + '>' + A().esc(c.name) + (c.fin ? ' (terminée)' : '') + '</option>'; }).join(''); }
+  function cultLine(x) { return x.cultureName ? '<div class="small" style="color:var(--vert);margin-top:2px">🌱 Culture : ' + A().esc(x.cultureName) + '</div>' : ''; }
+  /* Changer la catégorie ou la culture d'une dépense déjà notée (le relais l'écrit : /wa/depense/categorie, mêmes droits : propriétaires et Cheikh pour toutes,
+     l'équipe agro pour les siennes et celles de Saloum Agro). Le montant, le jour et le compte ne changent pas. */
+  function chgCan(x) { var a = A(), em = a.S.email || ''; if (!x || x.status === 'annulee') return false; if ((window.SU_OWNERS || {})[em] || em === 'mbow72816@gmail.com') return true;
+    return !!((a.S.agroRw || a.can(['agro'])) && (x.act === 'agro' || String(x.by || '').toLowerCase() === em)); }
+  function chgSheet(x, done) {
+    var a = A(), esc = a.esc;
+    a.sheet('<h2>Catégorie et culture</h2><div class="card list"><div class="item"><div class="grow"><b>' + esc(EXP[x.cat] || x.cat || 'Dépense') + '</b>' + (x.note ? '<div class="small">' + esc(x.note) + '</div>' : '') + '<div class="small muted">' + esc(dFr(x.date)) + ' · ' + esc(SU_ACTS[x.act || 'commun'] || '') + ' · ' + esc(x.byName || x.by || '') + '</div></div><b>' + a.fmt(x.amount) + ' F</b></div></div>' +
+      '<label class="field"><span>Catégorie</span><select class="input" id="cgC">' + Object.keys(EXP).filter(function (k) { return k !== 'salaires'; }).map(function (k) { return '<option value="' + k + '"' + (k === x.cat ? ' selected' : '') + '>' + EXP[k] + '</option>'; }).join('') +
+        catList().concat(EXP[x.cat] || !x.cat || catList().indexOf(x.cat) >= 0 ? [] : [x.cat]).map(function (n) { return '<option value="' + esc(n) + '"' + (n === x.cat ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field" id="cgUw"><span>Pour quelle culture (Suivi des cultures)</span><select class="input" id="cgU"><option value="">Chargement…</option></select><small class="muted">Semences, engrais et traitements : la dépense compte dans les dépenses de cette culture (elle passe Saloum Agro).</small></label>' +
+      '<div class="small muted">Le montant, le jour et le compte ne changent pas.</div><button class="btn full" id="cgGo">Enregistrer</button>', function (el, close) {
+      var sel = el.querySelector('#cgC'), cu = el.querySelector('#cgU'), sh = function () { el.querySelector('#cgUw').hidden = !CULT[sel.value]; };
+      sel.onchange = sh; sh(); cultList().then(function (l) { cu.innerHTML = cultOpts(l, x.culture || ''); if (!l.length) el.querySelector('#cgUw').hidden = true; });
+      el.querySelector('#cgGo').onclick = function () {
+        var b = this, cat = sel.value, cid = CULT[cat] ? cu.value : '', body = { ids: [x.id] };
+        if (cat !== x.cat) body.cat = cat; if (cid !== (x.culture || '')) body.culture = cid || '-';
+        if (!body.cat && !body.culture) return close();
+        b.disabled = true; b.textContent = 'Enregistrement…';
+        window.SU_CLIENTS.waCall('/wa/depense/categorie', body).then(function (j) { if (!j || !j.ok) throw j || {}; close(); a.toast(j.msg || 'Enregistré'); if (done) done(); })
+          .catch(function (e) { b.disabled = false; b.textContent = 'Enregistrer'; a.toast('Refusé (' + ((e && (e.error || e.status)) || 'réseau') + ')'); });
+      };
+    });
+  }
+  window.SU_PURCH.chgSheet = chgSheet; window.SU_PURCH.chgCan = chgCan; window.SU_PURCH.cultLine = cultLine;
   window.SU_VIEWS.depenses = function () {
     var a = A(), esc = a.esc, month = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()).slice(0, 7);
     /* Responsable agro (demande du propriétaire, 12/12/2026 : « la même page que nous, seulement ce qui le concerne ») : même page, avec Saloum Agro et
@@ -1189,16 +1227,17 @@
         var off = x.status === 'annulee';
         return '<div class="item exp-row' + (off ? ' alert' : '') + '">' + (x.photo ? '<a href="' + esc(x.photo) + '" target="_blank" rel="noopener"><img class="thumb" src="' + esc(x.photo) + '" alt="Reçu" style="width:40px;height:40px"></a>' : '<span class="thumb ph" style="width:40px;height:40px">' + a.I.doc + '</span>') +
           '<div class="grow"><div class="exp-top"><b>' + esc(EXP[x.cat] || x.cat) + '</b><b class="exp-amt">' + a.fmt(x.amount) + ' F</b></div>' +
-          (x.note ? '<div class="exp-note">' + esc(x.note) + '</div>' : '') + recuHTML(x) +
+          (x.note ? '<div class="exp-note">' + esc(x.note) + '</div>' : '') + cultLine(x) + recuHTML(x) +
           '<div class="small muted">' + esc(dFr(x.date)) + ' · ' + esc(SU_ACTS[x.act || 'commun']) + ' · ' + esc(PAY[x.mode] || x.mode) + ' · ' + esc(x.byName || x.by) + (off ? ' · annulée : ' + esc(x.cancelReason || '') : '') + '</div>' + a.filesHTML(x.files) +
           (!off && !x.lines && (x.files || []).length && (a.S.owner || x.by === a.S.email) ? '<div class="exp-act"><button class="btn sm ghost" data-rl="' + esc(x.id) + '">Ranger les lignes du reçu</button></div>' : '') +
-          (expCanX(x) ? '<div class="exp-act"><button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button></div>' : '') + '</div></div>';
+          (chgCan(x) || expCanX(x) ? '<div class="exp-act">' + (chgCan(x) ? '<button class="btn sm ghost" data-cg="' + esc(x.id) + '">' + (CULT[x.cat] && !x.culture ? 'Relier à une culture' : 'Changer la catégorie') + '</button>' : '') + (expCanX(x) ? '<button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button>' : '') + '</div>' : '') + '</div></div>';
       }).join('') : '<div class="empty">Aucune dépense ce mois-ci.</div>';
       /* Relire un reçu déjà joint et ranger ses lignes exactes (le montant ne change pas). */
       document.querySelectorAll('#eL [data-rl]').forEach(function (b) { b.onclick = function () { b.disabled = true; b.textContent = 'Lecture du reçu…';
         window.SU_CLIENTS.waCall('/wa/recu', { exp: b.dataset.rl }).then(function (j) { a.toast(j && j.ok ? 'Lignes du reçu rangées' + (j.d && j.d.gap ? ' (écart de ' + a.fmt(j.d.gap) + ' F avec le montant noté)' : '') : 'Lecture impossible'); })
           .catch(function (e) { b.disabled = false; b.textContent = 'Ranger les lignes du reçu'; a.toast('Lecture impossible (' + ((e && (e.error || e.status)) || 'réseau') + ')'); }); }; });
       document.querySelectorAll('#eL [data-x]').forEach(function (b) { b.onclick = function () { expCancel(all.filter(function (x) { return x.id === b.dataset.x; })[0]); }; });
+      document.querySelectorAll('#eL [data-cg]').forEach(function (b) { b.onclick = function () { chgSheet(all.filter(function (x) { return x.id === b.dataset.cg; })[0]); }; });
     };
     document.getElementById('eM').onchange = draw;
     document.getElementById('eA').onclick = function (e) { var b = e.target.closest('[data-a]'); if (!b) return; expAct = b.dataset.a; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
@@ -1219,7 +1258,8 @@
         '<tr class="tot"><td colspan="' + (L.some(function (l) { return l.r; }) ? 4 : 3) + '">Total</td><td>' + a.fmt(L.reduce(function (t, l) { return t + (+l.m || 0); }, 0)) + '</td></tr></table>' : '') +
       (x.gap ? '<div class="small" style="color:var(--rouge)">Le montant noté et le total des lignes ne sont pas pareils (écart de ' + a.fmt(x.gap) + ' F).</div>' : '') + '</details>';
   }
-  /* o.agro : dépense de l'agro seulement (responsable agro, depuis Échanges) : l'activité Saloum Agro est la seule proposée. */
+  /* o.agro : dépense de l'agro seulement (responsable agro, depuis Échanges) : l'activité Saloum Agro est la seule proposée.
+     Depuis le Suivi des cultures (18/12/2026) : o.cat, o.amount, o.note, o.date et o.culture { id, name } remplissent la fiche ; o.done(id) après l'enregistrement. */
   function expenseSheet(o) {
     o = o || {};
     var a = A(), today = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()), photo = '', AT = null, RD = null;
@@ -1232,6 +1272,8 @@
         /* Catégories ajoutées par les responsables (demande du propriétaire, 06/12/2026, puis 14/12/2026) : liste commune settings/options.expCats, plus celles déjà portées par une dépense et celles gardées sur l'appareil (catList) ; la dépense garde le nom. */
         catList().map(function (n) { return '<option value="' + a.esc(n) + '">' + a.esc(n) + '</option>'; }).join('') + '</select></label>' +
         (catCan() ? '<div id="xNcW" class="row" style="gap:6px;margin:-4px 0 8px" hidden><input class="input grow" id="xNc" maxlength="60" placeholder="Nom de la catégorie, ex. Gardiennage"><button type="button" class="btn sm" id="xNcOk">Ajouter</button></div><button type="button" class="btn sm ghost" id="xNcB" style="margin:-4px 0 8px">Nouvelle catégorie</button>' : '') + '<div class="small muted" style="margin:-4px 0 8px">Les salaires et les avances se notent dans la rubrique Paie.</div>' +
+      /* Semences, engrais, traitements : la culture (Suivi des cultures). */
+      '<label class="field" id="xCuW" hidden><span>Pour quelle culture (Suivi des cultures)</span><select class="input" id="xCu">' + (o.culture ? '<option value="' + a.esc(o.culture.id) + '" selected>' + a.esc(o.culture.name || '') + '</option>' : '<option value="">Chargement…</option>') + '</select><small class="muted">La dépense comptera dans les dépenses de cette culture.</small></label>' +
       '<div class="grid2f"><label class="field"><span>Montant (F)</span><input class="input" id="xA" type="number" inputmode="numeric" min="0"></label><label class="field"><span>Date</span><input class="input" id="xD" type="date" value="' + today + '"><small class="muted" id="xDf"></small></label></div>' +
       '<div class="field"><span>Payé par</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="xm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<div data-acct></div>' +
@@ -1241,6 +1283,15 @@
       '<button class="btn full" id="xGo">Enregistrer</button>',
       function (el, close) {
         if (window.SU_ACCT) window.SU_ACCT.mount(el, ''); AT = a.attach(el.querySelector('#xAtt'), 'depenses');
+        /* Remplie d'avance (Suivi des cultures) ; la culture n'est proposée que pour Semences, Engrais et Traitements, et une culture choisie met l'activité sur Saloum Agro. */
+        var xC = el.querySelector('#xC'), xCu = el.querySelector('#xCu'), cuW = el.querySelector('#xCuW'), CL0 = [];
+        if (o.cat && [].some.call(xC.options, function (op) { return op.value === o.cat; })) xC.value = o.cat;
+        if (o.amount) el.querySelector('#xA').value = Math.round(o.amount); if (o.note) el.querySelector('#xN').value = String(o.note).slice(0, 160); if (/^\d{4}-\d{2}-\d{2}$/.test(o.date || '') && o.date <= today) el.querySelector('#xD').value = o.date;
+        var cuShow = function () { cuW.hidden = !CULT[xC.value] || (!CL0.length && !o.culture); };
+        var cuAgro = function () { if (CULT[xC.value] && xCu.value) { var r = el.querySelector('input[name=xa][value=agro]'); if (r) r.checked = true; } };
+        xC.addEventListener('change', function () { cuShow(); cuAgro(); }); xCu.onchange = cuAgro;
+        cultList().then(function (l) { CL0 = l; xCu.innerHTML = cultOpts(l, o.culture ? o.culture.id : ''); if (o.culture && !l.some(function (c) { return c.id === o.culture.id; })) xCu.insertAdjacentHTML('beforeend', '<option value="' + a.esc(o.culture.id) + '" selected>' + a.esc(o.culture.name || '') + '</option>'); cuShow(); });
+        cuShow(); cuAgro();
         /* La date écrite en français sous la case (le téléphone peut l'afficher à l'anglaise : 12/06 pour le 6 décembre). */
         var xD = el.querySelector('#xD'), xDf = function () { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(xD.value); el.querySelector('#xDf').textContent = m ? 'Le ' + (+m[3]) + ' ' + MOIS[+m[2] - 1] + ' ' + m[1] : ''; }; xD.addEventListener('change', xDf); xD.addEventListener('input', xDf); xDf();
         var nb = el.querySelector('#xNcB'); if (nb) {
@@ -1273,7 +1324,8 @@
             /* Le reçu est d'abord joint, puis lu : la fiche part sur le WhatsApp de la personne, qui confirme par « oui » (demande du propriétaire, 06/12/2026).
                Si on ne peut pas la joindre sur WhatsApp, on remplit ici et on enregistre comme avant. */
             var act = (el.querySelector('input[name=xa]:checked') || {}).value || '';
-            return Promise.all([b64, up]).then(function (res) { return window.SU_CLIENTS.waCall('/wa/recu', { type: type, data: res[0], cats: cats, confirm: true, act: act, files: AT ? AT.get() : [] }); }).then(function (j) {
+            var cuOn = !!(CULT[xC.value] && xCu.value) || !!o.culture; /* une culture choisie : la fiche se remplit ici, pour garder la culture */
+            return Promise.all([b64, up]).then(function (res) { return window.SU_CLIENTS.waCall('/wa/recu', { type: type, data: res[0], cats: cats, confirm: !cuOn, act: act, files: AT ? AT.get() : [] }); }).then(function (j) {
               var r = (j || {}).r || {}; lab.classList.remove('disabled');
               /* Jamais de doublon (demande du propriétaire, 07/12/2026) : un reçu déjà noté n'est pas enregistré une 2e fois. */
               if (j && j.dup && j.dup.sure) { lab.classList.remove('disabled'); say(j.dup.txt + ' Rien n\'est enregistré.'); el.querySelector('#xGo').disabled = true; return; }
@@ -1283,7 +1335,7 @@
               RD = j.d && (j.d.lines || j.d.supplier || j.d.ref) ? j.d : null; if (RD) { delete RD.gap; el.querySelector('#xRs').insertAdjacentHTML('afterend', recuHTML(RD)); }
               if (RD && RD.supplier && !r.detail) r.detail = RD.supplier + (RD.ref ? ' · n° ' + RD.ref : '');
               if (/^\d{4}-\d{2}-\d{2}$/.test(r.date || '') && r.date <= today) { var xd = el.querySelector('#xD'); xd.value = r.date; xd.dispatchEvent(new Event('change')); }
-              var sel = el.querySelector('#xC'); if (r.categorie && [].some.call(sel.options, function (op) { return op.value === r.categorie; })) sel.value = r.categorie;
+              var sel = el.querySelector('#xC'); if (r.categorie && [].some.call(sel.options, function (op) { return op.value === r.categorie; }) && !(o.culture && CULT[sel.value] && !CULT[r.categorie])) { sel.value = r.categorie; cuShow(); cuAgro(); }
               var nt = el.querySelector('#xN'); if (r.detail && !nt.value.trim()) nt.value = String(r.detail).slice(0, 160);
               var md = r.mode && el.querySelector('input[name=xm][value="' + r.mode + '"]'); if (md) md.checked = true;
               if (j && j.dup) say('⚠️ ' + j.dup.txt + ' Vérifiez, puis touchez « Enregistrer » si c\'est bien une autre dépense.');
@@ -1307,9 +1359,17 @@
             btn.disabled = true;
             /* Les lignes du reçu lu sont gardées telles quelles ; l'écart avec le montant écrit est noté (gap). */
             var rec = {}; if (RD) { ['lines', 'supplier', 'ref', 'time'].forEach(function (k) { if (RD[k]) rec[k] = RD[k]; }); if (RD.lines) { var sm = RD.lines.reduce(function (t, l) { return t + (+l.m || 0); }, 0); if (sm !== amt) rec.gap = amt - sm; } }
-            a.db.collection('expenses').add(Object.assign(rec, { files: AT ? AT.get() : [], cat: cat, act: el.querySelector('input[name=xa]:checked').value, amount: amt, date: day, mode: el.querySelector('input[name=xm]:checked').value, note: el.querySelector('#xN').value.trim(), photo: photo, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', status: 'ok', by: a.S.email, byName: a.myName(), at: a.TS() }))
-              .then(function () { a.log('argent', a.myName() + ' a noté une dépense (' + SU_ACTS[el.querySelector('input[name=xa]:checked').value] + ') : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F'); close(); a.toast('Dépense enregistrée : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F'); })
-              .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+            var cid = CULT[cat] ? xCu.value : '', cnm = cid ? ((xCu.options[xCu.selectedIndex] || {}).text || '').replace(/ \(terminée\)$/, '') : '';
+            if (cid) { var ra = el.querySelector('input[name=xa][value=agro]'); if (ra) ra.checked = true; } /* reliée à une culture = Saloum Agro */
+            var act = el.querySelector('input[name=xa]:checked').value, base = Object.assign(rec, { files: AT ? AT.get() : [], cat: cat, act: act, amount: amt, date: day, mode: el.querySelector('input[name=xm]:checked').value, note: el.querySelector('#xN').value.trim(), photo: photo, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', status: 'ok', by: a.S.email, byName: a.myName(), at: a.TS() });
+            var col = a.db.collection('expenses'), ok = function (ref, linked) { a.log('argent', a.myName() + ' a noté une dépense (' + SU_ACTS[act] + ') : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F' + (cid ? ' · culture ' + cnm : '')); close(); a.toast('Dépense enregistrée : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F' + (cid && linked !== false ? ' · comptée dans la culture' : '')); if (o.done) o.done(ref && ref.id); };
+            col.add(cid ? Object.assign({}, base, { culture: cid, cultureName: cnm }) : base).then(function (ref) { ok(ref); })
+              .catch(function (e) {
+                /* Si la base refusait les deux nouvelles cases, la dépense s'enregistre sans elles, puis le relais la relie à la culture. */
+                if (!cid || e.code !== 'permission-denied') { btn.disabled = false; return a.toast('Refusé (' + (e.code || 'erreur') + ')'); }
+                col.add(base).then(function (ref) { return window.SU_CLIENTS.waCall('/wa/depense/categorie', { ids: [ref.id], culture: cid }).then(function () { ok(ref); }, function () { ok(ref, false); a.toast('Dépense enregistrée, mais pas encore reliée à la culture : touchez « Relier à une culture » dans Dépenses.'); }); })
+                  .catch(function (e2) { btn.disabled = false; a.toast('Refusé (' + (e2.code || 'erreur') + ')'); });
+              });
           };
           if (btn._dupOk) return save();
           btn.disabled = true;

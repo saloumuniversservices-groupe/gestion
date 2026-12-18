@@ -4,7 +4,10 @@
    Chaque culture part d'une fiche technique (CROPS, d'après le rapport « Techniques de culture Saloum Agro » : « vérifié » = chiffre sourcé,
    « à valider » = à confirmer par l'ANCAR ou l'ISRA) : les étapes se datent toutes seules depuis le semis ou le repiquage et sont gardées
    dans la culture (`plan` : [{ k, d, t }]) pour que le relais envoie les rappels WhatsApp du jour à Cheikh et Elhadji (cultTick()).
-   Travaux (engrais, traitement, main-d'œuvre…) avec leur coût, récoltes reliées à « Notre production » (entrée de stock), bilan. */
+   Travaux (engrais, traitement, main-d'œuvre…) avec leur coût, récoltes reliées à « Notre production » (entrée de stock), bilan.
+   Dépenses payées (le propriétaire, 17-18/12/2026 : semences, engrais et traitements ont chacun leur catégorie de dépense et « parlent directement » avec le suivi
+   des cultures) : une dépense reliée à une culture (expenses.culture = id) compte dans les dépenses de cette culture ; « + Dépense payée » ouvre « Nouvelle dépense »
+   déjà remplie. Le coût de la semence écrit dans la fiche ne compte plus quand une dépense « Semences » est reliée (jamais deux fois). */
 (function () {
   'use strict';
   var A = function () { return window.SU; };
@@ -107,7 +110,7 @@
   function canW() { var a = A(), S = a.S || {}; return S.owner || S.manager || S.agroRw || a.can(['agro', 'comptable']); }
 
   window.SU_VIEWS.cultures = function () {
-    var a = A(), esc = a.esc, ed = canW(), all = [], prods = [];
+    var a = A(), esc = a.esc, ed = canW(), all = [], prods = [], EXPS = [];
     a.shell('cultures', '<div class="stack"><div class="head"><div><h1>Suivi des cultures</h1><div class="muted">Du semis à la vente : chaque champ, chaque culture, les travaux, les rappels et le bénéfice.</div></div>' +
       (ed ? '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="cuN">+ Nouvelle culture</button><button class="btn ghost" id="cuC">+ Nouveau champ</button></div>' : '') + '</div>' +
       '<div class="card"><div class="card-h"><span>À faire</span></div><div class="list" id="cuT"><div class="empty">Chargement…</div></div></div>' +
@@ -118,7 +121,12 @@
     var champs = function () { return all.filter(function (x) { return x.kind === 'champ'; }); };
     var cults = function () { return all.filter(function (x) { return x.kind === 'culture'; }); };
     var chName = function (id) { var c = champs().filter(function (x) { return x.id === id; })[0]; return c ? c.name : ''; };
-    var cost = function (c) { return (+c.seedCost || 0) + (c.works || []).reduce(function (t, w) { return t + (+w.cost || 0); }, 0); };
+    var paid = function (c) { return EXPS.filter(function (x) { return x.culture === c.id; }); };
+    var cost = function (c) { var P = paid(c); return (P.some(function (x) { return x.cat === 'semences'; }) ? 0 : (+c.seedCost || 0)) + (c.works || []).reduce(function (t, w) { return t + (+w.cost || 0); }, 0) + P.reduce(function (t, x) { return t + (+x.amount || 0); }, 0); };
+    var EXL = function (k) { return (((window.SU_PURCH || {}).EXP || {})[k]) || k || 'Dépense'; };
+    var cName = function (c) { return [(CROPS[c.crop] || {}).l || c.cropL, c.variety].filter(Boolean).join(' · ') + (chName(c.champ) ? ' (' + chName(c.champ) + ')' : ''); };
+    /* « + Dépense payée » : la vraie dépense (l'argent sort du compte), reliée à la culture. */
+    var payExp = function (c, o) { if (!window.SU_PURCH) return a.toast('Ouvrez une fois la page Dépenses, puis réessayez'); window.SU_PURCH.expense(Object.assign({ agro: true, cat: 'engrais', culture: { id: c.id, name: cName(c) } }, o || {})); };
     var harv = function (c) { return (c.harvests || []).reduce(function (t, h) { return t + (+h.q || 0); }, 0); };
     var draw = function () {
       var t = day(), todo = [];
@@ -143,6 +151,8 @@
     a.sub(col().onSnapshot(function (q) { all = []; q.forEach(function (d) { if (d.id === 'ref') return applyRef(d.data()); all.push(Object.assign({ id: d.id }, d.data())); }); draw(); }, function (e) {
       document.getElementById('cuT').innerHTML = '<div class="empty">La base refuse encore cette page (' + esc(e.code || 'erreur') + ') : les règles de la base doivent être mises à jour.</div>'; }));
     if (window.SU_STOCK) window.SU_STOCK.watchProducts(function (l) { if (l) prods = l.filter(function (p) { return p.own || (window.SU_IS_AGRO && SU_IS_AGRO(p.cat)); }); });
+    /* Les dépenses reliées aux cultures : toujours Saloum Agro (seule lecture permise à l'équipe agro). */
+    a.sub(a.db.collection('expenses').where('act', '==', 'agro').onSnapshot(function (q) { EXPS = []; q.forEach(function (d) { var x = d.data(); if (x.culture && x.status !== 'annulee') { x.id = d.id; EXPS.push(x); } }); draw(); }, function () {}));
     document.getElementById('cuF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; flt = b.dataset.f; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); draw(); };
     if (ed) { document.getElementById('cuN').onclick = function () { if (!champs().length) return champSheet(null, function () { cultSheet(null); }); cultSheet(null); }; document.getElementById('cuC').onclick = function () { champSheet(null); }; }
 
@@ -179,7 +189,7 @@
         '<div class="grid2f"><label class="field"><span id="kAl">Surface de la culture (m²)</span><input class="input" id="kA" type="number" inputmode="decimal" min="0" step="any" value="' + esc(c.area || '') + '" placeholder="ex. 300"></label>' +
         '<label class="field"><span>Nombre de planches ou d\'arbres</span><input class="input" id="kN" type="number" inputmode="numeric" min="0" value="' + esc(c.units || '') + '"></label></div>' +
         '<div class="grid2f"><label class="field"><span>Semence ou plants (quantité)</span><input class="input" id="kQ" maxlength="40" value="' + esc(c.seed || '') + '" placeholder="ex. 2 kg"></label>' +
-        '<label class="field"><span>Coût de la semence (F)</span><input class="input" id="kK" type="number" inputmode="numeric" min="0" value="' + esc(c.seedCost || '') + '"></label></div>' +
+        '<label class="field"><span>Coût de la semence (F), si pas noté dans Dépenses</span><input class="input" id="kK" type="number" inputmode="numeric" min="0" value="' + esc(c.seedCost || '') + '"></label></div>' +
         '<label class="field"><span>Produit vendu (Notre production, facultatif)</span><select class="input" id="kL"><option value="">— aucun —</option>' + prods.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === c.pid ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></label>' +
         '<div class="note" id="kI"></div><button class="btn full" id="kGo">Enregistrer</button>', function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); };
@@ -255,7 +265,7 @@
       var c = cults().filter(function (x) { return x.id === id; })[0]; if (!c) return; var T = CROPS[c.crop] || CROPS.autre, t = day(), h = harv(c), co = cost(c), p = prods.filter(function (x) { return x.id === c.pid; })[0], val = p ? Math.round(h * (+p.price || 0)) : 0;
       a.sheet('<h2>' + esc(T.l) + (c.variety ? ' · ' + esc(c.variety) : '') + '</h2><div class="muted small">' + esc([chName(c.champ), c.area ? a.fmt(c.area) + ' m²' : '', 'depuis le ' + fr(c.sow)].filter(Boolean).join(' · ')) + '</div>' +
         '<div class="grid2f" style="margin:10px 0"><div class="kpi"><div class="muted small">Dépensé</div><b>' + a.fmt(co) + ' F</b></div><div class="kpi"><div class="muted small">Récolté</div><b>' + a.fmt(h) + ' ' + esc(T.u) + '</b>' + (p ? '<div class="small muted">≈ ' + a.fmt(val) + ' F au prix de vente</div>' : '') + '</div></div>' +
-        (p ? '<div class="note">Bénéfice estimé : <b>' + a.fmt(val - co) + ' F</b> (valeur de la récolte au prix de vente − dépenses notées ici)</div>' : '') +
+        (p ? '<div class="note">Bénéfice estimé : <b>' + a.fmt(val - co) + ' F</b> (valeur de la récolte au prix de vente − dépenses de cette culture : travaux, semences, engrais et traitements payés)</div>' : '') +
         (c.ai ? '<div class="card"><div class="card-h"><span>Calcul de l\'assistant agronome</span></div><div style="padding:10px 12px">' +
           (c.ai.pieds ? '<div class="kpi" style="margin-bottom:8px"><div class="muted small">Nombre de pieds attendus</div><b>' + a.fmt(c.ai.pieds) + ' pieds</b>' + (c.ai.piedsTxt ? '<div class="small muted">' + esc(c.ai.piedsTxt) + '</div>' : '') + '</div>' : '') +
           [['Espacement', c.ai.esp], ['Pépinière', c.ai.pep], ['Semence', c.ai.semence], ['Récolte attendue', c.ai.recolte]].filter(function (x) { return x[1]; }).map(function (x) { return '<div style="margin:6px 0"><b>' + x[0] + ' :</b> ' + esc(x[1]) + '</div>'; }).join('') +
@@ -265,7 +275,12 @@
         (ed ? '<button class="btn ghost full" id="oAi" style="margin:6px 0">' + (c.ai ? 'Refaire le calcul de l\'assistant' : 'Calcul de l\'assistant : pieds, espacement, étapes') + '</button>' : '') +
         '<div class="card"><div class="card-h"><span>Étapes</span></div><div class="list">' + (c.plan || []).map(function (s) { var dn = (c.done || {})[s.k], n = diff(s.d, t);
           return '<div class="item"><div class="grow">' + (dn ? '✅ ' : n < 0 ? '⚠️ ' : '⏳ ') + esc(s.t) + (s.x ? '<div class="small" style="margin-top:3px">' + esc(s.x) + '</div>' : '') + '<div class="small muted">' + fr(s.d) + (dn ? ' · fait par ' + esc(dn.by || '') : '') + (s.ok === false ? ' · à valider' : '') + '</div></div>' + (ed ? '<button class="btn sm ghost" data-k="' + esc(s.k) + '">' + (dn ? 'Annuler' : 'Fait') + '</button>' : '') + '</div>'; }).join('') + '</div></div>' +
-        '<div class="card"><div class="card-h"><span>Travaux et dépenses</span></div><div class="list">' + ((c.works || []).length ? c.works.map(function (w) { return '<div class="item"><div class="grow"><b>' + esc(w.t) + '</b>' + (w.x ? ' · ' + esc(w.x) : '') + '<div class="small muted">' + fr(w.d) + ' · ' + esc(w.by || '') + '</div></div><b>' + (w.cost ? a.fmt(w.cost) + ' F' : '') + '</b></div>'; }).join('') : '<div class="empty">Aucun travail noté.</div>') + '</div></div>' +
+        '<div class="card"><div class="card-h"><span>Travaux et dépenses</span></div><div class="list">' + (function () {
+          var P = paid(c), L = (c.works || []).map(function (w) { return { d: w.d || '', h: '<div class="item"><div class="grow"><b>' + esc(w.t) + '</b>' + (w.x ? ' · ' + esc(w.x) : '') + '<div class="small muted">' + fr(w.d) + ' · ' + esc(w.by || '') + '</div></div><b>' + (w.cost ? a.fmt(w.cost) + ' F' : '') + '</b></div>' }; })
+            .concat(P.map(function (x) { return { d: x.date || '', h: '<div class="item"><div class="grow"><b>💰 ' + esc(EXL(x.cat)) + '</b>' + (x.note ? ' · ' + esc(x.note) : '') + '<div class="small muted">' + fr(x.date) + ' · ' + esc(x.byName || '') + ' · payé, noté dans Dépenses</div></div><b>' + a.fmt(x.amount) + ' F</b></div>' }; }));
+          if (c.seedCost && !P.some(function (x) { return x.cat === 'semences'; })) L.push({ d: c.sow || '', h: '<div class="item"><div class="grow"><b>Semence</b>' + (c.seed ? ' · ' + esc(c.seed) : '') + '<div class="small muted">coût écrit dans la fiche de la culture</div></div><b>' + a.fmt(c.seedCost) + ' F</b></div>' });
+          L.sort(function (x, y) { return x.d < y.d ? 1 : -1; });
+          return L.length ? L.map(function (x) { return x.h; }).join('') : '<div class="empty">Aucun travail ni dépense notés.</div>'; })() + '</div></div>' +
         '<div class="card"><div class="card-h"><span>Récoltes</span></div><div class="list">' + ((c.harvests || []).length ? c.harvests.map(function (r) { return '<div class="item"><div class="grow">' + fr(r.d) + (r.qual ? ' · ' + esc(r.qual) : '') + '</div><b>' + a.fmt(r.q) + ' ' + esc(T.u) + '</b></div>'; }).join('') : '<div class="empty">Pas encore de récolte.</div>') + '</div></div>' +
         (T.note ? '<div class="note small">' + esc(T.note) + '</div>' : '') +
         '<div class="card"><div class="card-h"><span>Conseils de l\'assistant : techniques et intrants</span></div><div style="padding:10px 12px">' +
@@ -274,7 +289,7 @@
           '<button class="btn full" id="oAsk" style="margin-top:8px">Demander à l\'assistant</button><div id="oAns"></div>' +
           ((c.advice || []).length ? '<div class="list" style="margin-top:8px">' + c.advice.slice().reverse().map(function (v) { return '<div class="item"><div class="grow"><b>' + esc(v.q) + '</b><div class="small" style="white-space:pre-wrap">' + esc(v.r) + '</div><div class="small muted">' + new Date(v.at).toLocaleDateString('fr-FR') + ' · ' + esc(v.by || '') + '</div></div></div>'; }).join('') + '</div>' : '') +
         '</div></div>' +
-        (ed ? '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="oW">+ Travail ou dépense</button><button class="btn" id="oH">+ Récolte</button><button class="btn ghost" id="oE">Modifier</button><button class="btn ghost" id="oF">' + (c.status === 'fin' ? 'Remettre en cours' : 'Terminer la culture') + '</button></div>' : ''), function (el, close) {
+        (ed ? '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="oP">+ Dépense payée (semences, engrais, traitement)</button><button class="btn" id="oW">+ Travail</button><button class="btn" id="oH">+ Récolte</button><button class="btn ghost" id="oE">Modifier</button><button class="btn ghost" id="oF">' + (c.status === 'fin' ? 'Remettre en cours' : 'Terminer la culture') + '</button></div>' : ''), function (el, close) {
           [].forEach.call(el.querySelectorAll('[data-k]'), function (b) { b.onclick = function () { mark(c, b.dataset.k, !(c.done || {})[b.dataset.k]); close(); }; });
           ask(c, el);
           if (!ed) return;
@@ -282,6 +297,7 @@
           el.querySelector('#oE').onclick = function () { close(); setTimeout(function () { cultSheet(c); }, 250); };
           el.querySelector('#oF').onclick = function () { save(c.id, { status: c.status === 'fin' ? 'cours' : 'fin' }).then(function () { close(); a.toast('Enregistré'); }); };
           el.querySelector('#oW').onclick = function () { close(); setTimeout(function () { workSheet(c); }, 250); };
+          el.querySelector('#oP').onclick = function () { close(); setTimeout(function () { payExp(c); }, 250); };
           el.querySelector('#oH').onclick = function () { close(); setTimeout(function () { harvSheet(c); }, 250); };
         });
     }
@@ -289,9 +305,13 @@
       a.sheet('<h2>Travail ou dépense</h2><div class="chips" id="wT" style="flex-wrap:wrap">' + WORK.map(function (w, i) { return '<button type="button" class="chip' + (i ? '' : ' on') + '" data-t="' + esc(w) + '">' + esc(w) + '</button>'; }).join('') + '</div>' +
         '<label class="field"><span>Détail</span><input class="input" id="wX" maxlength="120" placeholder="ex. urée 50 kg, 3 journaliers…"></label>' +
         '<div class="grid2f"><label class="field"><span>Jour</span><input class="input" id="wD" type="date" value="' + day() + '"></label><label class="field"><span>Coût (F)</span><input class="input" id="wC" type="number" inputmode="numeric" min="0"></label></div>' +
-        '<div class="small muted">Si l\'argent est déjà noté dans Dépenses (Saloum Agro), mettez 0 ici pour ne pas le compter deux fois.</div><button class="btn full" id="wGo">Enregistrer</button>', function (el, close) {
-          var ty = WORK[0]; el.querySelector('#wT').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; ty = b.dataset.t; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); };
-          el.querySelector('#wGo').onclick = function () { var b = this, w = { t: ty, x: el.querySelector('#wX').value.trim(), d: el.querySelector('#wD').value || day(), cost: Math.round(+el.querySelector('#wC').value || 0), by: a.myName() }; b.disabled = true;
+        '<div class="small muted" id="wNt"></div><button class="btn full" id="wGo">Enregistrer</button>', function (el, close) {
+          /* Engrais, traitement, semence avec un coût : c'est une vraie dépense (l'argent sort du compte) : « Nouvelle dépense » s'ouvre déjà remplie et reliée à la culture. */
+          var PAYK = { 'Engrais': 'engrais', 'Traitement': 'traitements', 'Semence': 'semences' }, ty = WORK[0], nt = function () { el.querySelector('#wNt').textContent = PAYK[ty] ? 'Avec un coût, c\'est noté dans Dépenses (catégorie « ' + EXL(PAYK[ty]) + ' », reliée à cette culture) : l\'argent sort du compte et compte une seule fois.' : 'Si l\'argent est déjà noté dans Dépenses (Saloum Agro), mettez 0 ici pour ne pas le compter deux fois.'; }; nt();
+          el.querySelector('#wT').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; ty = b.dataset.t; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); nt(); };
+          el.querySelector('#wGo').onclick = function () { var b = this, w = { t: ty, x: el.querySelector('#wX').value.trim(), d: el.querySelector('#wD').value || day(), cost: Math.round(+el.querySelector('#wC').value || 0), by: a.myName() };
+            if (PAYK[ty] && w.cost > 0) { close(); return setTimeout(function () { payExp(c, { cat: PAYK[ty], amount: w.cost, note: [ty, w.x].filter(Boolean).join(' : '), date: w.d }); }, 250); }
+            b.disabled = true;
             save(c.id, { works: firebase.firestore.FieldValue.arrayUnion(w) }).then(function () { close(); a.toast('Travail noté'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
         });
     }
