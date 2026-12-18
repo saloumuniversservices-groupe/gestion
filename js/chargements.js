@@ -693,6 +693,10 @@
       $('fGo').onclick = function () {
         var k = val('fK') || 'recolte', m = Math.round(num($('fM').value)), u = val('fU') || 't', q = +L.q || 0, b = this; if (!(m > 0)) return a.toast('Écrivez le montant');
         if (k === 'autre' && !$('fL').value.trim()) return a.toast('Écrivez le nom du frais');
+        /* Jamais de doublon (le propriétaire, 18/12/2026 : « le doublon des frais, empêcher ») : le même frais, du même montant, déjà noté dans ce chargement
+           (ou relié depuis Dépenses) est montré au-dessus de la touche ; il faut toucher une 2e fois pour l'enregistrer quand même. */
+        var tot = u === 'u' ? Math.round(m * q) : m, lab = $('fL').value.trim().toLowerCase();
+        if (a.dupGate(this, function () { return Promise.resolve((L.frais || []).filter(function (f) { return !f.del && f.k === k && Math.round(+f.m || 0) === tot && (k !== 'autre' || String(f.label || '').trim().toLowerCase() === lab); }).map(function (f) { return 'Déjà noté dans ce chargement : ' + (f.label || k) + ' ' + a.fmt(f.m) + ' F' + (f.d ? ' le ' + frD(f.d) : '') + (f.pend ? ' (à la charge du vendeur)' : ''); })); }, 'frais')) return;
         b.disabled = true;
         window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: el.querySelector('input[name=fP]:checked').value, name: a.myName(), frais: [{ k: k, label: $('fL').value.trim(), m: u === 'u' ? Math.round(m * q) : m, txt: (k === 'autre' ? $('fL').value.trim() + ' · ' : '') + (u === 'u' ? a.qty(q) + ' ' + un(L, q) + ' × ' + a.fmt(m) + ' F' : 'en tout'), d: $('fD').value || day(), pv: val('fW') }] })
           .then(function (j) { close(); a.toast(j.pend ? 'Frais à la charge du vendeur : ' + a.fmt(j.pend) + ' F' : 'Frais noté dans Dépenses : ' + a.fmt(j.total) + ' F'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
