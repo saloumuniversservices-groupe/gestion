@@ -676,22 +676,25 @@
   }
 
   /* « + Autre frais » : récolte, transport, déchargement, taxe de la mairie (juuti) ou autre, par unité ou en tout. */
+  /* Toutes les cases visibles dans la fenêtre (le propriétaire, 18/12/2026 : « quand on appuie sur Autre frais, toutes les cases doivent apparaître ») :
+     Quoi, en tout / par unité et Qui le paie sont des choix à toucher, comme « Payé en », plus des listes qui s'ouvrent au-dessus de l'écran. */
   function fraisSheet(L) {
     var a = A(), K = FR.concat([['autre', 'Autre frais']]);
-    a.sheet('<h2>Ajouter un frais</h2><label class="field"><span>Quoi</span><select class="input" id="fK">' + K.map(function (k) { return '<option value="' + k[0] + '">' + k[1] + '</option>'; }).join('') + '</select></label>' +
+    var ch = function (name, list, cur) { return '<div class="roles">' + list.map(function (k) { return '<label class="choice"><input type="radio" name="' + name + '" value="' + a.esc(k[0]) + '"' + (k[0] === cur ? ' checked' : '') + '><b>' + a.esc(k[1]) + '</b></label>'; }).join('') + '</div>'; };
+    a.sheet('<h2>Ajouter un frais</h2><div class="field"><span>Quoi</span>' + ch('fK', K, 'recolte') + '</div>' +
       '<label class="field" id="fLw" hidden><span>Nom du frais</span><input class="input" id="fL" placeholder="gardiennage, sacs vides…"></label>' +
-      '<div class="field"><span>Montant (F)</span><div class="row" style="gap:6px"><input class="input grow" type="number" inputmode="numeric" id="fM"><select class="input" id="fU" style="width:auto"><option value="t">en tout</option><option value="u">par ' + a.esc(un(L, 1)) + ' (' + a.qty(+L.q || 0) + ')</option></select></div></div>' +
+      '<label class="field"><span>Montant (F)</span><input class="input" type="number" inputmode="numeric" id="fM"></label>' +
+      '<div class="field"><span>Ce montant est</span>' + ch('fU', [['t', 'En tout'], ['u', 'Par ' + un(L, 1) + ' (' + a.qty(+L.q || 0) + ' ' + un(L, +L.q || 0) + ')']], 't') + '</div>' +
       '<label class="field"><span>Jour</span><input class="input" id="fD" type="date" value="' + day() + '"></label>' +
-      ((L.vend || []).length ? '<label class="field"><span>Qui le paie</span><select class="input" id="fW"><option value="">Nous (sort de notre caisse)</option>' + L.vend.map(function (V) { return '<option value="' + a.esc(V.id) + '">' + a.esc(V.name) + ' (avec l\'argent des ventes)</option>'; }).join('') + '</select></label>' : '') +
+      ((L.vend || []).length ? '<div class="field"><span>Qui le paie</span>' + ch('fW', [['', 'Nous (sort de notre caisse)']].concat(L.vend.map(function (V) { return [V.id, V.name + ' (avec l\'argent des ventes)']; })), '') + '</div>' : '') +
       '<div class="field" id="fPw"><span>Payé en</span>' + radios('fP', 'especes') + '</div><div class="small muted" id="fWh" hidden>Rien ne sort de votre caisse : ce frais est retiré de ce qu\'il doit et noté dans Dépenses quand il remet l\'argent.</div><button class="btn full" id="fGo">Enregistrer</button>', function (el, close) {
-      var $ = function (i) { return el.querySelector('#' + i); };
-      if ($('fW')) $('fW').onchange = function () { $('fPw').hidden = !!$('fW').value; $('fWh').hidden = !$('fW').value; };
-      $('fK').onchange = function () { $('fLw').hidden = $('fK').value !== 'autre'; };
+      var $ = function (i) { return el.querySelector('#' + i); }, val = function (n) { return (el.querySelector('input[name=' + n + ']:checked') || {}).value || ''; };
+      el.addEventListener('change', function () { var w = val('fW'); $('fPw').hidden = !!w; $('fWh').hidden = !w; $('fLw').hidden = val('fK') !== 'autre'; });
       $('fGo').onclick = function () {
-        var k = $('fK').value, m = Math.round(num($('fM').value)), u = $('fU').value, q = +L.q || 0, b = this; if (!(m > 0)) return a.toast('Écrivez le montant');
+        var k = val('fK') || 'recolte', m = Math.round(num($('fM').value)), u = val('fU') || 't', q = +L.q || 0, b = this; if (!(m > 0)) return a.toast('Écrivez le montant');
         if (k === 'autre' && !$('fL').value.trim()) return a.toast('Écrivez le nom du frais');
         b.disabled = true;
-        window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: el.querySelector('input[name=fP]:checked').value, name: a.myName(), frais: [{ k: k, label: $('fL').value.trim(), m: u === 'u' ? Math.round(m * q) : m, txt: (k === 'autre' ? $('fL').value.trim() + ' · ' : '') + (u === 'u' ? a.qty(q) + ' ' + un(L, q) + ' × ' + a.fmt(m) + ' F' : 'en tout'), d: $('fD').value || day(), pv: $('fW') ? $('fW').value : '' }] })
+        window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: el.querySelector('input[name=fP]:checked').value, name: a.myName(), frais: [{ k: k, label: $('fL').value.trim(), m: u === 'u' ? Math.round(m * q) : m, txt: (k === 'autre' ? $('fL').value.trim() + ' · ' : '') + (u === 'u' ? a.qty(q) + ' ' + un(L, q) + ' × ' + a.fmt(m) + ' F' : 'en tout'), d: $('fD').value || day(), pv: val('fW') }] })
           .then(function (j) { close(); a.toast(j.pend ? 'Frais à la charge du vendeur : ' + a.fmt(j.pend) + ' F' : 'Frais noté dans Dépenses : ' + a.fmt(j.total) + ' F'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
       };
     });
