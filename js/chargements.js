@@ -139,7 +139,7 @@
             v.rows.map(function (r) { var x = r.x; return '<div class="small">• ' + frD(x.d) + ' : ' + (x.px || []).map(function (p) { return a.qty(p.q) + ' × ' + fmt(p.px) + ' F'; }).join(' + ') + ' = ' + fmt(x.gross) + ' F' + (x.com ? ' − commission ' + fmt(x.com) + ' F' : '') + ' · <a href="#" data-sale="' + esc(x.id) + '">' + esc(x.no || 'facture') + '</a>' + (r.left ? '' : ' · payée') + '</div>'; }).join('') +
             (v.comDue ? '<div class="small" style="color:var(--rouge)">On lui doit sa commission : ' + fmt(v.comDue) + ' F</div>' : '') +
             (ed ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">' + (!done && v.left > 0 ? '<button class="btn" data-sell="' + i + '">A vendu</button>' : '') + (v.owes ? '<button class="btn ghost" data-pay="' + i + '">A remis l\'argent</button>' : '') +
-              (!done && v.left > 0 ? '<button class="btn ghost" data-loss="' + i + '">Perdus ou revenus</button>' : '') + (!done && c.notGiven > 0 ? '<button class="btn ghost" data-more="' + i + '">+ ' + esc(un(L, 2)) + '</button>' : '') + (v.comDue ? '<button class="btn ghost" data-com="' + i + '">Payer sa commission</button>' : '') + '</div>' : '') + '</div>';
+              (!done && v.left > 0 ? '<button class="btn ghost" data-loss="' + i + '">Perdus ou revenus</button>' : '') + (!done && c.notGiven > 0 ? '<button class="btn ghost" data-more="' + i + '">+ ' + esc(un(L, 2)) + '</button>' : '') + (v.comDue ? '<button class="btn ghost" data-com="' + i + '">Payer sa commission</button>' : '') + '<button class="btn ghost" data-rest="' + i + '">Il lui reste…</button></div>' : '') + '</div>';
         }).join('') : '<div class="empty">Aucun vendeur pour le moment.' + (ed ? ' Touchez « + Donner à un vendeur ».' : '') + '</div>') + '</div></div>' +
         '<div class="card"><div class="card-h"><span>Ventes, frais et bénéfice</span>' + (ed ? '<span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost" id="ldFr">+ Autre frais</button><button class="btn ghost" id="ldLE">Relier une dépense déjà notée</button></span>' : '') + '</div><div class="list">' +
         '<div class="item"><div class="grow">Ventes (' + qn(L, c.sold) + ')</div><b>' + fmt(c.gross) + ' F</b></div>' +
@@ -154,9 +154,10 @@
       on('#ldLS', function () { linkSale(L); }); on('#ldLS2', function () { linkSale(L); }); on('#ldLE', function () { linkExp(L); }); on('#ldLE2', function () { linkExp(L); });
       on('#ldEnd', function () { endLot(L, c); });
       root.onclick = function (e) {
-        var t = e.target.closest('[data-sell],[data-pay],[data-loss],[data-more],[data-com],[data-sale]'); if (!t) return;
+        var t = e.target.closest('[data-sell],[data-pay],[data-loss],[data-more],[data-com],[data-rest],[data-sale]'); if (!t) return;
         if (t.dataset.sale) { e.preventDefault(); var s = SALES[t.dataset.sale]; if (s && window.SU_FIND && window.SU_FIND.saleSheet) window.SU_FIND.saleSheet(s); return; }
-        var v = c.V[+(t.dataset.sell || t.dataset.pay || t.dataset.loss || t.dataset.more || t.dataset.com)]; if (!v) return;
+        var v = c.V[+(t.dataset.sell || t.dataset.pay || t.dataset.loss || t.dataset.more || t.dataset.com || t.dataset.rest)]; if (!v) return;
+        if (t.dataset.rest) return restSheet(L, v, c);
         if (t.dataset.sell) sellSheet(L, v); else if (t.dataset.pay) paySheet(L, v); else if (t.dataset.loss) lossSheet(L, v); else if (t.dataset.more) moreSheet(L, v, c); else if (t.dataset.com) comSheet(L, v);
       };
     };
@@ -314,9 +315,9 @@
       (CULTS.length ? '<label class="field"><span>Culture (Suivi des cultures)</span><select class="input" id="lC"><option value="">Aucune</option>' + CULTS.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc([x.cropL, x.variety].filter(Boolean).join(' · ') + (x.champName ? ' (' + x.champName + ')' : '')) + '</option>'; }).join('') + '</select></label>' : '') +
       '<div id="lOW"><div class="card-h" style="margin-top:10px"><span>Frais</span></div><div class="small muted">Laissez vide ce qui n\'est pas encore payé : vous pourrez l\'ajouter plus tard.</div>' +
       FR.map(function (f) { return '<div class="field"><span>' + f[1] + '</span><div class="row" style="gap:6px"><input class="input grow" type="number" inputmode="numeric" id="lF' + f[0] + '" placeholder="Montant"><select class="input" id="lM' + f[0] + '" style="width:auto"><option value="u">par unité</option><option value="t">en tout</option></select></div></div>'; }).join('') +
-      '<div class="field"><span>Frais payés en</span>' + radios('lPm', 'especes') + '</div>' +
-      '<div class="card-h" style="margin-top:10px"><span>Vendeurs</span></div><div class="small muted">Vous pouvez aussi en ajouter plus tard.</div><div id="lV"></div>' +
-      '<div class="chips" id="lVk"></div><button type="button" class="btn ghost" id="lVa">+ Ajouter un vendeur</button></div>' +
+      '<div class="field"><span>Frais payés en</span>' + radios('lPm', 'especes') + '</div></div>' +
+      '<div class="card-h" style="margin-top:10px"><span>Vendeurs</span></div><div class="small muted" id="lVh">Vous pouvez aussi en ajouter plus tard.</div><div id="lV"></div>' +
+      '<div class="chips" id="lVk"></div><button type="button" class="btn ghost" id="lVa">+ Ajouter un vendeur</button>' +
       '<div class="small" id="lS" style="margin-top:8px"></div><div class="small" id="lE" style="color:var(--rouge)" hidden></div><button class="btn full" id="lGo">Enregistrer le chargement</button>', function (el, close) {
       var $ = function (i) { return el.querySelector('#' + i); }, P = function () { return fnd(PRODS, function (p) { return p.id === $('lP').value; }) || PRODS[0]; };
       var err = function (t) { $('lE').textContent = t; $('lE').hidden = !t; };
@@ -338,14 +339,14 @@
       $('lV').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x) { x.closest('[data-vr]').remove(); sumUp(); } };
       el.addEventListener('input', sumUp); $('lP').onchange = fill;
       var old = function () { return $('lOld').checked; };
-      $('lOld').onchange = function () { $('lOW').hidden = old(); $('lD').closest('.field').querySelector('span').textContent = old() ? 'Jour du départ (même ancien)' : 'Jour du départ'; sumUp(); };
+      $('lOld').onchange = function () { $('lOW').hidden = old(); $('lVh').textContent = old() ? 'Chaque vendeur et combien il a reçu. Ce qu\'il a déjà vendu se relie ensuite (ses factures) : ce qui lui reste se calcule tout seul.' : 'Vous pouvez aussi en ajouter plus tard.'; $('lD').closest('.field').querySelector('span').textContent = old() ? 'Jour du départ (même ancien)' : 'Jour du départ'; sumUp(); };
       if ($('lTc')) $('lTc').onclick = function (e) { var b = e.target.closest('[data-d]'); if (b) $('lT').value = b.dataset.d; };
       fill();
       $('lGo').onclick = function () {
         var p = P(), q = r3(num($('lQ').value)), dest = $('lT').value.replace(/\s+/g, ' ').trim(), dk = $('lD').value || day(); err('');
         if (!(q > 0)) return err('Écrivez la quantité.');
         if (!dest) return err('Écrivez la destination.');
-        var vend = old() ? [] : readV(el, err); if (!vend) return;
+        var vend = readV(el, err); if (!vend) return;
         var vq = vend.reduce(function (t, v) { return t + v.q; }, 0); if (vq > q + 1e-6) return err('Les vendeurs reçoivent ' + a.qty(r3(vq)) + ', plus que les ' + a.qty(q) + ' du chargement.');
         var cu = $('lC') && $('lC').value ? fnd(CULTS, function (x) { return x.id === $('lC').value; }) : null, mode = (el.querySelector('input[name=lPm]:checked') || {}).value || 'especes';
         var fr = {}, frais = [];
@@ -383,6 +384,28 @@
       };
     });
   }
+  /* « Il lui reste… » (le propriétaire, 18/12/2026 : « ce qui est déjà vendu, on doit pouvoir dire le client et combien en reste toujours, s'il en reste ») :
+     on dit combien il a encore chez lui aujourd'hui ; ce qu'il a reçu devient vendu + perdu + revenu + ce qui reste. Un chargement déjà vendu monte sa quantité si besoin. */
+  function restSheet(L, v, c) {
+    var a = A(), used = r3(v.sold + v.lost + v.back);
+    a.sheet('<h2>Il reste chez ' + a.esc(v.V.name) + '</h2><div class="muted small">Vendu ' + qn(L, v.sold) + (v.lost ? ', perdu ' + a.qty(v.lost) : '') + (v.back ? ', revenu ' + a.qty(v.back) : '') + '. Aujourd\'hui, le logiciel compte ' + qn(L, v.left) + ' chez lui.</div>' +
+      '<label class="field"><span>Combien lui reste-t-il ?</span><input class="input" id="rQ" type="number" inputmode="decimal" value="' + v.left + '"></label><div class="small" id="rS"></div><button class="btn full" id="rGo">Enregistrer</button>', function (el, close) {
+      var $ = function (i) { return el.querySelector('#' + i); };
+      var show = function () { var n = r3(num($('rQ').value)), g = r3(used + n); $('rS').innerHTML = 'Il aura reçu en tout <b>' + qn(L, g) + '</b>' + (g - v.given > 1e-6 && g - v.given > c.notGiven + 1e-6 ? (L.old ? ' · la quantité du chargement passera à ' + qn(L, r3(c.q + g - v.given - c.notGiven)) : ' · <b style="color:var(--rouge)">plus que ce qui reste à donner (' + qn(L, c.notGiven) + ')</b>') : '') + '.'; };
+      $('rQ').oninput = show; show();
+      $('rGo').onclick = function () {
+        var n = r3(num($('rQ').value)), b = this; if (n < 0) return a.toast('Écrivez un nombre'); b.disabled = true;
+        lotTx(L.id, function (D) {
+          var vend = (D.vend || []).map(function (x) { return Object.assign({}, x); }), V = fnd(vend, function (x) { return x.id === v.V.id; }); if (!V) throw { message: 'vendeur introuvable' };
+          var u = r3((D.ventes || []).filter(function (x) { var sx = SALES[x.id]; return x.v === V.id && !(sx && sx.status === 'annulee'); }).reduce(function (t, x) { return t + (+x.q || 0); }, 0) + (D.pertes || []).filter(function (x) { return x.v === V.id; }).reduce(function (t, x) { return t + (+x.q || 0); }, 0));
+          var g = r3(u + n), tot = r3(vend.reduce(function (t, x) { return t + (x.id === V.id ? g : +x.q || 0); }, 0)), res = { vend: vend };
+          if (tot > (+D.q || 0) + 1e-6) { if (!D.old) throw { message: 'il ne reste que ' + a.qty(c.notGiven) + ' à donner dans ce chargement' }; res.q = tot; }
+          V.q = g; return res;
+        }).then(function () { close(); a.toast('Il reste ' + qn(L, n) + ' chez ' + v.V.name); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ').'); });
+      };
+    });
+  }
+
   /* « + sacs » : le même vendeur reçoit encore une partie. */
   function moreSheet(L, v, c) {
     var a = A();
