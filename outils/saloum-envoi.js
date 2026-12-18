@@ -4156,7 +4156,9 @@ async function lotFrais(env, L, frais, moyen, W) {
 /* Les frais « à sa charge » d'un vendeur qui peuvent être comptés maintenant : pas plus que ce qu'il doit sur ses factures du chargement (les plus anciens d'abord). */
 function lotFp(L, V, owed, fids) {
   const P0 = (L.frais || []).filter(f => f.pend && f.pv === V.id && (!fids || fids.indexOf(f.id) >= 0)).sort((x, y) => String(x.d || '').localeCompare(String(y.d || '')) || (+x.at || 0) - (+y.at || 0));
-  const P = [], skip = []; let fp = 0; for (const f of P0) { const m = Math.round(+f.m || 0); if (fp + m > owed) { skip.push(f); continue; } P.push(f); fp += m; }
+  /* Frais cochés un par un (fids, le propriétaire, 18/12/2026 : « une fois appuyé sur Enregistrer, ça doit partir ») : tous comptés, même plus que ses ventes notées ;
+     le surplus devient une avance payée par ses frais (lotRemise). Sans liste (assistant) : comme avant, seulement ceux qui tiennent dans ce qu'il doit. */
+  const P = [], skip = []; let fp = 0; for (const f of P0) { const m = Math.round(+f.m || 0); if (!fids && fp + m > owed) { skip.push(f); continue; } P.push(f); fp += m; }
   return { P, skip, fp };
 }
 /* « A remis l'argent » (le propriétaire, 18/12/2026) : il remet m F ; ses frais « à sa charge » (payés avec l'argent des ventes) sont notés en même temps.
@@ -4173,15 +4175,18 @@ async function lotRemise(env, L, V, m, mode, W, fids, avOk) {
   const ex = Math.max(0, m - Math.max(0, owed - F.fp)); if (ex && !avOk) return { error: V.name + ' ne doit que ' + fmtF(Math.max(0, owed - F.fp)) + ' F sur ce chargement' + (F.fp ? ' (ses frais de ' + fmtF(F.fp) + ' F déjà retirés)' : '') };
   const ag = F.P.length ? await coAcctOf(tok, null, 'agro') : '', BY = { by: W.email, byName: W.name + (W.via || ' (chargement)') }, writes = [], lab = F.P.map(f => f.label || LOT_FR[f.k] || 'frais').join(', ');
   const rest = open.map(x => ({ id: x.id, no: x.no, left: x.left })), pid = () => 'lp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  const alloc = (amt, x) => { let r = amt; for (const s of rest) { if (r <= 0) break; const part = Math.min(r, s.left); if (!(part > 0)) continue; s.left -= part; r -= part; writes.push(bossDoc(root, 'payments', pid(), Object.assign({ saleId: s.id, saleNo: s.no, clientKey: V.key, clientName: V.name, amount: part, mode: md, act: 'agro', detail: 'Chargement ' + lotTxt(L) }, x, BY))); } };
-  if (F.fp) alloc(F.fp, { acct: ag, fraisV: true, detail: cutW('Frais payés par ' + V.name + ' sur l\'argent des ventes (' + lab + ') · chargement ' + lotTxt(L), 160) });
+  const alloc = (amt, x) => { let r = amt; for (const s of rest) { if (r <= 0) break; const part = Math.min(r, s.left); if (!(part > 0)) continue; s.left -= part; r -= part; writes.push(bossDoc(root, 'payments', pid(), Object.assign({ saleId: s.id, saleNo: s.no, clientKey: V.key, clientName: V.name, amount: part, mode: md, act: 'agro', detail: 'Chargement ' + lotTxt(L) }, x, BY))); } return r; };
+  /* Frais plus grands que ses ventes notées : le surplus (fx) devient une avance payée par ses frais (paiement et dépense dans le même compte Saloum Agro : la caisse
+     ne bouge pas) ; elle paiera ses prochaines ventes comme une avance en argent (lotAvUse). */
+  const fx = F.fp ? alloc(F.fp, { acct: ag, fraisV: true, detail: cutW('Frais payés par ' + V.name + ' sur l\'argent des ventes (' + lab + ') · chargement ' + lotTxt(L), 160) }) : 0;
   if (m - ex) alloc(m - ex, {});
+  if (fx > 0) { const fxId = pid(); writes.push(bossDoc(root, 'payments', fxId, Object.assign({ clientKey: V.key, clientName: V.name, amount: fx, mode: md, act: 'agro', acct: ag, fraisV: true, lot: L.id, avance: true, detail: cutW('Avance : frais payés par ' + V.name + ' (' + lab + '), plus que ses ventes notées · chargement ' + lotTxt(L), 160) }, BY))); writes.push(lotAdd(L.id, 'avances', [{ id: fxId, v: V.id, m: fx, used: 0, mode: md, frais: true, d: day, at: Date.now() }])); }
   let avId = ''; if (ex) { avId = pid(); writes.push(bossDoc(root, 'payments', avId, Object.assign({ clientKey: V.key, clientName: V.name, amount: ex, mode: md, act: 'agro', lot: L.id, avance: true, detail: 'Avance sur le chargement ' + lotTxt(L) + ' (ventes pas encore dites)' }, BY))); writes.push(lotAdd(L.id, 'avances', [{ id: avId, v: V.id, m: ex, used: 0, mode: md, d: day, at: Date.now(), by: W.email }])); }
   const set = {}; for (const f of F.P) { const e = await lotExp(tok, root, L, f, md, W, writes, { acct: ag, d: day, note: 'payé par ' + V.name + ' sur l\'argent des ventes' }); if (!e) return { error: 'catégorie du frais introuvable' }; set[f.id] = Object.assign({}, f, { pend: false, exp: e.id, set: day, setBy: W.email }); }
   if (F.P.length) writes.push(fsUpd(root, 'cultures/' + L.id, { frais: (L.frais || []).map(x => set[x.id] || x) }));
   writes.push(bossDoc(root, 'journal', 'lot' + pid(), Object.assign({ type: 'paiement', text: W.name + (W.via || ' (chargement)') + ' : ' + (m ? 'argent remis par ' + V.name + ' : ' + fmtF(m) + ' F en ' + (PAY_N[md] || md) + (ex ? ' (dont avance ' + fmtF(ex) + ' F, ventes pas encore dites)' : '') + (F.fp ? ' + ' : '') : 'pour ' + V.name + ' : ') + (F.fp ? 'frais à sa charge ' + fmtF(F.fp) + ' F (' + lab + ')' : '') + ' (chargement ' + lotTxt(L) + ')' }, BY)));
   await fsCommitTx(tok, null, writes);
-  return { ok: true, m, fp: F.fp, lab, av: ex, left: Math.max(0, owed - F.fp - m), skip: F.skip.reduce((t, f) => t + (+f.m || 0), 0) };
+  return { ok: true, m, fp: F.fp, lab, av: ex + fx,left: Math.max(0, owed - F.fp - m), skip: F.skip.reduce((t, f) => t + (+f.m || 0), 0) };
 }
 /* L'avance d'un vendeur paie sa nouvelle facture : un paiement sur la facture (+) et un paiement « avance utilisée » sans facture (−), dans le même compte et au même moment :
    la caisse ne bouge pas (l'argent y est déjà entré avec l'avance), la facture est payée, et l'avance baisse dans le chargement. */

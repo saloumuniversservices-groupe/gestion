@@ -618,13 +618,14 @@
       var show = function () {
         var F = fp(), due = O - F.t, m = Math.round(num($('rM').value)); if (!touched && due > 0) { $('rM').value = due; m = due; }
         $('rE').hidden = true;
-        if (F.t > O) { $('rS').innerHTML = ''; $('rE').textContent = 'Les frais cochés (' + fmt(F.t) + ' F) dépassent ce qu\'il doit (' + fmt(O) + ' F) : cochez seulement ceux payés avec l\'argent de ses ventes déjà notées.'; $('rE').hidden = false; return; }
+        /* Frais plus grands que ses ventes notées (le propriétaire, 18/12/2026 : « une fois appuyé sur Enregistrer, ça doit partir ») : on enregistre quand même ; le surplus est une avance. */
+        if (F.t > O) { $('rS').innerHTML = (O ? 'Ses factures sont payées (' + fmt(O) + ' F). ' : '') + 'Frais : ' + fmt(F.t) + ' F (notés dans Dépenses en même temps) + ' + fmt(m) + ' F remis.<br>Votre caisse reçoit <b>' + fmt(m) + ' F</b>. <b style="color:var(--vert)">Avance : ' + fmt(F.t - O + m) + ' F</b> (frais et argent remis, plus que ses ventes notées) : gardée dans le chargement, elle paiera ses prochaines ventes dès que vous noterez « A vendu ».'; return; }
         $('rS').innerHTML = (O ? 'Ses factures baissent de <b>' + fmt(Math.min(m + F.t, O)) + ' F</b> : ' : 'Il remet : ') + fmt(m) + ' F remis' + (F.t ? ' + ' + fmt(F.t) + ' F de frais (notés dans Dépenses en même temps)' : '') + '.<br>Votre caisse reçoit <b>' + fmt(m) + ' F</b>.' + (m > Math.max(0, due) ? ' <b style="color:var(--vert)">Avance : ' + fmt(m - Math.max(0, due)) + ' F</b> (plus que ses ventes notées) : gardée dans le chargement, elle paiera ses prochaines ventes dès que vous noterez « A vendu ».' : ' Il devra encore <b>' + fmt(Math.max(0, due - m)) + ' F</b>.');
       };
       el.addEventListener('change', show); $('rM').addEventListener('input', function () { touched = true; show(); }); show();
       $('rGo').onclick = function () {
         var F = fp(), m = Math.round(num($('rM').value)), b = this, err = function (t) { $('rE').textContent = t; $('rE').hidden = !t; };
-        if (F.t > O) return err('Les frais cochés dépassent ce qu\'il doit.'); if (m < 0) return err('Écrivez la somme remise.'); if (!m && !F.t) return err('Écrivez la somme remise.');
+        if (m < 0) return err('Écrivez la somme remise.'); if (!m && !F.t) return err('Écrivez la somme remise.');
         /* Jamais de doublon : le même montant déjà payé aujourd'hui sur ses factures de ce chargement. */
         if (m && a.dupGate(this, function () { var td = day(), out = []; v.rows.forEach(function (r) { (PAYS[r.x.id] || []).forEach(function (p) { if (Math.round(+p.amount || 0) === m && p.at && p.at.toDate && day(p.at.toDate()) === td) out.push('Paiement de ' + fmt(m) + ' F déjà noté aujourd\'hui (' + (r.x.no || 'facture') + ')'); }); }); return Promise.resolve(out); }, 'paiement')) return;
         b.disabled = true;
