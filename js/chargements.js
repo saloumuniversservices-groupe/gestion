@@ -186,27 +186,37 @@
     a.sheet('<h2>Relier des factures déjà faites</h2><div class="small muted">Les factures de ' + esc(L.pname || 'ce produit') + ' déjà enregistrées. Rien n\'est refait : ni facture, ni stock. Choisissez celles de ce chargement.</div>' +
       '<input class="input" type="search" id="kQ" placeholder="Chercher un client, un numéro, un jour…" style="margin:8px 0"><div class="list" id="kL"></div>' +
       '<label class="field"><span>Vendeur</span><select class="input" id="kV"><option value="">Le client de chaque facture</option>' + (L.vend || []).map(function (V) { return '<option value="' + esc(V.id) + '">' + esc(V.name) + '</option>'; }).join('') + '</select></label>' +
-      '<label class="field"><span>Sa commission (F par ' + esc(un(L, 1)) + ')</span><input class="input" id="kC" type="number" inputmode="numeric" value="0"></label><div class="small muted">Laissez 0 si sa commission est déjà notée dans les dépenses ou déjà retirée du prix de la facture.</div>' +
+      /* Vrai nombre de sacs (le propriétaire, 18/12/2026 : des factures faites avec le montant remis, 100 000 F → 6,67 sacs à 15 000 F, alors qu'il a vendu à des prix différents) :
+         le nombre écrit ici remplace celui des factures dans le chargement (les factures ne changent pas). */
+      '<label class="field"><span>' + esc(un(L, 2)) + ' vraiment vendus</span><input class="input" id="kR" type="number" inputmode="decimal" placeholder="facultatif"></label><div class="small muted">Si ces factures ont été faites avec le montant remis (et pas le vrai nombre de ' + esc(un(L, 2)) + '), écrivez combien il en a vraiment vendu : le chargement comptera ce nombre.</div>' +
+      '<label class="field"><span>Sa commission (F par ' + esc(un(L, 1)) + ')</span><input class="input" id="kC" type="number" inputmode="numeric" value="0"></label>' +
+      '<label class="row small" style="gap:8px;align-items:center;margin:4px 0"><input type="checkbox" id="kD" checked> Déjà retirée du montant des factures (il a remis l\'argent sans sa commission)</label><div class="small muted">Laissez 0 si sa commission est déjà notée dans les dépenses.</div>' +
       '<div class="small" id="kS" style="margin-top:8px"></div><button class="btn full" id="kGo">Relier</button>', function (el, close) {
       var $ = function (i) { return el.querySelector('#' + i); };
       var paint = function () {
         var q = ($('kQ').value || '').toLowerCase().trim(), l = all.filter(function (s) { return !q || [s.no, cName(s), frD(sDay(s)), s.total].join(' ').toLowerCase().indexOf(q) >= 0; });
         $('kL').innerHTML = l.length ? l.slice(0, 80).map(function (s) { var o = lineOf(L, s), u = used[s.id]; return '<label class="item" style="gap:8px' + (u ? ';opacity:.55' : '') + '"><input type="checkbox" data-s="' + esc(s.id) + '"' + (sel[s.id] ? ' checked' : '') + (u ? ' disabled' : '') + '><div class="grow"><b>' + esc(s.no || '') + '</b> · ' + frD(sDay(s)) + ' · ' + esc(cName(s)) + '<div class="small muted">' + o.px.map(function (p) { return a.qty(p.q) + ' × ' + fmt(p.px) + ' F'; }).join(' + ') + ' · ' + (s.pay === 'credit' ? 'à crédit' : 'payée') + (u ? ' · déjà reliée (' + esc(u === 'ici' ? 'ce chargement' : u) + ')' : '') + '</div></div><b style="white-space:nowrap">' + fmt(s.total) + ' F</b></label>'; }).join('') : '<div class="empty">Aucune facture de ' + esc(L.pname || 'ce produit') + '.</div>';
         var n = 0, qq = 0, tt = 0; Object.keys(sel).forEach(function (k) { var s = SALES[k]; if (!s) return; n++; qq += lineOf(L, s).q; tt += +s.total || 0; });
-        $('kS').innerHTML = n ? '<b>' + n + ' facture' + (n > 1 ? 's' : '') + '</b> · ' + qn(L, r3(qq)) + ' · ' + fmt(tt) + ' F' : 'Touchez les factures de ce chargement.';
+        var rq = r3(num($('kR').value)), cq = rq > 0 ? rq : r3(qq), cm = Math.max(0, Math.round(num($('kC').value))), off = $('kD').checked;
+        $('kS').innerHTML = n ? '<b>' + n + ' facture' + (n > 1 ? 's' : '') + '</b> · ' + fmt(tt) + ' F · ' + (rq > 0 ? '<b>' + qn(L, rq) + ' vraiment vendus</b> (les factures disent ' + a.qty(r3(qq)) + ')' : qn(L, r3(qq))) +
+          (cm ? '<br>Ventes ' + fmt(off ? tt + Math.round(cq * cm) : tt) + ' F − sa commission ' + fmt(Math.round(cq * cm)) + ' F = <b>' + fmt(off ? tt : tt - Math.round(cq * cm)) + ' F</b> pour l\'entreprise' + (cq ? ' · prix moyen ' + fmt((off ? tt + Math.round(cq * cm) : tt) / cq) + ' F' : '') : (cq ? ' · prix moyen ' + fmt(tt / cq) + ' F' : '')) : 'Touchez les factures de ce chargement.';
       };
       $('kQ').oninput = paint; $('kL').onchange = function (e) { var c = e.target.closest('[data-s]'); if (c) { if (c.checked) sel[c.dataset.s] = 1; else delete sel[c.dataset.s]; paint(); } };
+      $('kR').oninput = paint; $('kC').oninput = paint; $('kD').onchange = paint;
       paint();
       $('kGo').onclick = function () {
         var ids = Object.keys(sel); if (!ids.length) return a.toast('Choisissez au moins une facture.');
-        var vid = $('kV').value, com = Math.max(0, Math.round(num($('kC').value))), b = this; b.disabled = true; var up = 0;
+        var vid = $('kV').value, com = Math.max(0, Math.round(num($('kC').value))), off = $('kD').checked, rq = r3(num($('kR').value)), b = this; b.disabled = true; var up = 0;
+        var tot = ids.reduce(function (t, id) { return t + (SALES[id] ? +SALES[id].total || 0 : 0); }, 0), qs = {}, qa = 0;
+        if (rq > 0) ids.forEach(function (id, i) { var q = i === ids.length - 1 ? r3(rq - qa) : (tot ? rq * (+SALES[id].total || 0) / tot : rq / ids.length); q = i === ids.length - 1 ? q : (rq === Math.round(rq) ? Math.round(q) : r3(q)); qs[id] = q; qa = r3(qa + q); });
         lotTx(L.id, function (X) {
           var vend = (X.vend || []).map(function (V) { return Object.assign({}, V); }), ventes = (X.ventes || []).slice(), now = Date.now();
           ids.forEach(function (id) {
             var s = SALES[id]; if (!s || ventes.some(function (x) { return x.id === id; })) return; var o = lineOf(L, s), V = vid ? fnd(vend, function (v) { return v.id === vid; }) : null;
             if (!V) V = fnd(vend, function (v) { return (s.clientKey && v.key === s.clientKey) || nm5(v.name) + String(v.name || '').length === nm5(cName(s)) + cName(s).length; });
             if (!V) { V = { id: 'v' + now.toString(36) + Math.random().toString(36).slice(2, 6), name: cName(s), tel: (s.client && s.client.phone) || '', key: s.clientKey || '', q: 0, com: com, garde: true, at: now, link: true }; vend.push(V); }
-            ventes.push({ v: V.id, id: id, no: s.no || '', q: o.q, px: o.px, gross: o.g, com: Math.min(o.g, Math.round(o.q * com)), total: +s.total || 0, d: sDay(s), at: now, by: a.S.email || '', link: true });
+            var q = qs[id] != null ? qs[id] : o.q, c = Math.round(q * com), g = off ? o.g + c : o.g, px = qs[id] != null ? [{ q: q, px: q ? Math.round(g / q) : 0 }] : o.px;
+            ventes.push(Object.assign({ v: V.id, id: id, no: s.no || '', q: q, px: px, gross: g, com: Math.min(g, c), total: +s.total || 0, d: sDay(s), at: now, by: a.S.email || '', link: true }, qs[id] != null ? { qFac: o.q } : {}));
           });
           vend.forEach(function (V) { var q = ventes.filter(function (x) { return x.v === V.id; }).reduce(function (t, x) { return t + (+x.q || 0); }, 0) + (X.pertes || []).filter(function (x) { return x.v === V.id; }).reduce(function (t, x) { return t + (+x.q || 0); }, 0); if (q > (+V.q || 0)) V.q = r3(q); });
           var g = r3(vend.reduce(function (t, V) { return t + (+V.q || 0); }, 0)), res = { vend: vend, ventes: ventes }; if (g > (+X.q || 0)) { res.q = g; up = g; }
