@@ -109,6 +109,9 @@
         '<div class="card kpi"><div class="t">Argent chez les vendeurs</div><div class="v' + (sum(cur, 'owes') ? ' warn' : '') + '">' + fmt(sum(cur, 'owes')) + ' F</div></div>' +
         '<div class="card kpi"><div class="t">Ventes (en cours)</div><div class="v">' + fmt(sum(cur, 'gross')) + ' F</div></div>' +
         '<div class="card kpi"><div class="t">Bénéfice (en cours)</div><div class="v">' + fmt(sum(cur, 'benef')) + ' F</div></div>';
+      /* Chaque case du haut a son propre détail (le propriétaire, 19/12/2026, vidéo : « Chargements en cours » ne montrait qu'une ligne « 102 sacs »). */
+      var kk = $('chK').querySelectorAll('.kpi');
+      kk[0].onclick = function () { kLots(cur); }; kk[1].onclick = function () { kOwes(cur); }; kk[2].onclick = function () { kSales(cur); }; kk[3].onclick = function () { kBenef(cur); };
       var l = all.filter(function (x) { return f === 'tous' || (f === 'fini' ? x.L.status === 'fini' : x.L.status !== 'fini'); });
       $('chL').innerHTML = l.length ? l.map(function (x) {
         var L = x.L, c = x.c;
@@ -142,6 +145,61 @@
     draw();
   };
 
+  /* ===== Détail des 4 cases du haut de la liste (19/12/2026) ===== */
+  function kSheet(title, val, body) {
+    var a = A();
+    a.sheet('<h2>' + a.esc(title) + '</h2><div class="card kpi"><div class="t">' + a.esc(title) + '</div><div class="v">' + val + '</div></div>' + body, function (el, close) {
+      el.onclick = function (e) {
+        var t = e.target.closest('[data-lot],[data-sale]'); if (!t) return; e.preventDefault();
+        if (t.dataset.sale) { var s = SALES[t.dataset.sale]; if (s && window.SU_FIND && window.SU_FIND.saleSheet) window.SU_FIND.saleSheet(s); return; }
+        close(); location.hash = '#/chargements/' + t.dataset.lot;
+      };
+    });
+  }
+  function kHead(L) { return '<a class="item" href="#" data-lot="' + A().esc(L.id) + '" style="background:var(--fond)"><div class="grow"><b>' + A().esc(L.pname || 'Produit') + ' → ' + A().esc(L.dest || '—') + '</b><div class="small muted">Chargement du ' + frD(L.day) + ' · ouvrir ›</div></div></a>'; }
+  function kLots(cur) {
+    var a = A(), esc = a.esc, fmt = a.fmt, P = {};
+    cur.forEach(function (x) { var o = P[x.L.pid] = P[x.L.pid] || { L: x.L, left: 0, ng: 0 }; o.left = r3(o.left + Math.max(0, x.c.left)); o.ng = r3(o.ng + Math.max(0, x.c.notGiven)); });
+    var out = Object.keys(P).map(function (k) { var o = P[k]; return o.left + o.ng > 0 ? '<div class="small">• <b>' + esc(o.L.pname || 'Produit') + '</b> : ' + qn(o.L, r3(o.left + o.ng)) + ' pas encore vendus (chez les vendeurs ' + a.qty(o.left) + (o.ng ? ' · pas encore donnés à un vendeur ' + a.qty(o.ng) : '') + ')</div>' : ''; }).join('');
+    kSheet('Chargements en cours', cur.length, (out ? '<div class="note" style="margin-top:10px">' + out + '</div>' : '') + (cur.length ? '<div class="card list" style="margin-top:10px">' + cur.map(function (x) {
+      var L = x.L, c = x.c;
+      return '<a class="item" href="#" data-lot="' + esc(L.id) + '"><div class="grow"><b>' + esc(L.pname || 'Produit') + ' → ' + esc(L.dest || '—') + '</b><div class="small muted">' + frD(L.day) + ' · envoyés ' + qn(L, c.q) + ' · vendus ' + a.qty(c.sold) + (c.left > 0 ? ' · chez les vendeurs ' + a.qty(c.left) : '') + (c.notGiven > 0 ? ' · <b>pas encore donnés ' + a.qty(c.notGiven) + '</b>' : '') + '</div>' +
+        '<div class="small muted">' + c.V.map(function (v) { return esc(v.V.name) + ' : reçu ' + a.qty(v.given) + ', il lui reste ' + a.qty(v.left); }).join(' · ') + '</div></div><div style="text-align:right"><b>' + fmt(c.benef) + ' F</b><div class="small muted">bénéfice</div></div></a>';
+    }).join('') + '</div><div class="small muted">Touchez un chargement pour l\'ouvrir.</div>' : '<div class="empty">Aucun chargement en cours.</div>'));
+  }
+  function kOwes(cur) {
+    var a = A(), esc = a.esc, fmt = a.fmt, tot = 0, h = '';
+    cur.forEach(function (x) {
+      var L = x.L, rows = x.c.V.filter(function (v) { return v.owes || v.adv || v.av; }); if (!rows.length) return;
+      h += kHead(L) + rows.map(function (v) {
+        tot += v.owes;
+        return '<div class="item" style="display:block"><div class="row" style="justify-content:space-between;gap:8px"><b>' + esc(v.V.name) + '</b>' + (v.owes ? '<b style="color:var(--rouge);white-space:nowrap">doit ' + fmt(v.owes) + ' F</b>' : '<span class="small muted">ne doit rien</span>') + '</div>' +
+          v.rows.filter(function (r) { return r.left > 0; }).map(function (r) { return '<div class="small">• ' + frD(r.x.d) + ' · <a href="#" data-sale="' + esc(r.x.id) + '">' + esc(r.x.no || 'facture') + '</a> : reste ' + fmt(r.left) + ' F</div>'; }).join('') +
+          (v.fpend ? '<div class="small muted">− frais à sa charge ' + fmt(v.fpend) + ' F (déjà retirés)</div>' : '') + (v.av ? '<div class="small" style="color:var(--vert)">Avance remise : ' + fmt(v.av) + ' F (ventes pas encore dites)</div>' : '') + (v.adv ? '<div class="small" style="color:var(--rouge)">On lui doit ' + fmt(v.adv) + ' F (frais payés de sa poche)</div>' : '') + '</div>';
+      }).join('');
+    });
+    kSheet('Argent chez les vendeurs', fmt(tot) + ' F', h ? '<div class="card list" style="margin-top:10px">' + h + '</div>' : '<div class="note" style="margin-top:10px">Personne ne doit d\'argent : toutes les ventes notées sur les chargements en cours sont payées. Ce chiffre monte à chaque « A vendu » et baisse quand le vendeur remet l\'argent.</div>');
+  }
+  function kSales(cur) {
+    var a = A(), esc = a.esc, fmt = a.fmt, tot = 0, h = '';
+    cur.forEach(function (x) {
+      var L = x.L, rows = []; x.c.V.forEach(function (v) { v.rows.forEach(function (r) { rows.push({ v: v, r: r }); }); }); if (!rows.length) return;
+      rows.sort(function (p, q) { return String(q.r.x.d || '').localeCompare(String(p.r.x.d || '')); });
+      h += kHead(L) + rows.map(function (o) { var X = o.r.x; tot += +X.gross || 0; return '<div class="item"><div class="grow">' + frD(X.d) + ' · ' + esc(o.v.V.name) + '<div class="small muted">' + (X.px || []).map(function (p) { return a.qty(p.q) + ' × ' + fmt(p.px) + ' F'; }).join(' + ') + ' · <a href="#" data-sale="' + esc(X.id) + '">' + esc(X.no || 'facture') + '</a>' + (o.r.left ? ' · reste ' + fmt(o.r.left) + ' F' : ' · payée') + '</div></div><b style="white-space:nowrap">' + fmt(X.gross) + ' F</b></div>'; }).join('');
+    });
+    kSheet('Ventes (en cours)', fmt(tot) + ' F', h ? '<div class="card list" style="margin-top:10px">' + h + '</div>' : '<div class="note" style="margin-top:10px">Aucune vente notée sur les chargements en cours. Une vente se note avec « A vendu » sur la page du chargement ; une vente déjà facturée se relie avec « Relier les factures déjà faites ».</div>');
+  }
+  function kBenef(cur) {
+    var a = A(), esc = a.esc, fmt = a.fmt, tot = 0, h = '';
+    cur.forEach(function (x) {
+      var L = x.L, c = x.c; tot += c.benef;
+      h += kHead(L) + '<div class="item"><div class="grow">Ventes (' + qn(L, c.sold) + ')</div><b>' + fmt(c.gross) + ' F</b></div>' + (c.com ? '<div class="item"><div class="grow">Commissions des vendeurs</div><span>− ' + fmt(c.com) + ' F</span></div>' : '') +
+        c.F.filter(function (o) { return o.ok; }).map(function (o) { return '<div class="item"><div class="grow">' + esc(o.f.label || 'Frais') + '<div class="small muted">' + esc(o.f.txt || '') + (o.f.d ? ' · ' + frD(o.f.d) : '') + '</div></div><span>− ' + fmt(o.m) + ' F</span></div>'; }).join('') +
+        '<div class="item"><div class="grow"><b>Bénéfice de ce chargement</b></div><b' + (c.benef < 0 ? ' style="color:var(--rouge)"' : '') + '>' + fmt(c.benef) + ' F</b></div>';
+    });
+    kSheet('Bénéfice (en cours)', fmt(tot) + ' F', (tot < 0 ? '<div class="note" style="margin-top:10px">En moins pour l\'instant : les frais sont déjà payés, mais les ventes ne sont pas encore notées. Le bénéfice remonte à chaque vente (« A vendu » ou « Relier les factures déjà faites »).</div>' : '') + (h ? '<div class="card list" style="margin-top:10px">' + h + '</div>' : '<div class="empty">Aucun chargement en cours.</div>'));
+  }
+
   /* ===== La page d'un chargement ===== */
   function detail(id) {
     var a = A(), esc = a.esc, fmt = a.fmt, ed = canW();
@@ -159,7 +217,7 @@
         (stkTxt(L) ? '<div class="note small">' + esc(stkTxt(L)) + '</div>' : '') +
         '<div class="grid4">' + k('Envoyés', qn(L, c.q)) + k('Vendus', qn(L, c.sold)) + k('Chez les vendeurs', qn(L, c.left)) + (c.notGiven > 0 ? k('Pas encore donnés', qn(L, c.notGiven)) : '') + (c.lost + c.back > 0 ? k('Perdus ou revenus', qn(L, c.lost + c.back)) : '') +
         k('Bénéfice à ce jour', fmt(c.benef) + ' F', c.benef < 0 ? 'warn' : '') + k('Argent chez les vendeurs', fmt(c.owes) + ' F', c.owes ? 'warn' : '') + (c.av ? k('Avances reçues (ventes pas encore dites)', fmt(c.av) + ' F') : '') + '</div>' +
-        (ed && L.old && !(L.ventes || []).length ? '<div class="card" style="border-left:4px solid var(--vert)"><b>Chargement déjà vendu</b><div class="small muted">Reliez ses factures et ses dépenses déjà notées dans le logiciel : rien n\'est refait, rien n\'est compté deux fois.</div><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="ldLS2">Relier les factures déjà faites</button><button class="btn ghost" id="ldLE2">Relier les dépenses déjà notées</button></div></div>' : '') +
+        (ed && (L.old || (L.stk && L.stk.link && L.stk.on)) && !(L.ventes || []).length ? '<div class="card" style="border-left:4px solid var(--vert)"><b>' + (L.old ? 'Chargement déjà vendu' : 'Des ventes de ce chargement sont déjà facturées ?') + '</b><div class="small muted">' + (L.old ? 'Reliez ses factures et ses dépenses déjà notées dans le logiciel : rien n\'est refait, rien n\'est compté deux fois.' : 'Le stock a été remis juste : reliez ici les factures déjà faites (et encaissées) de ce chargement. Elles s\'ajoutent à ce que le vendeur a reçu ; ce qui lui reste ne change pas, et le stock ne bouge pas.') + '</div><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="ldLS2">Relier les factures déjà faites</button><button class="btn ghost" id="ldLE2">Relier les dépenses déjà notées</button></div></div>' : '') +
         '<div class="card"><div class="card-h"><span>Vendeurs</span>' + (ed ? '<span class="row" style="gap:6px;flex-wrap:wrap">' + (!done && c.notGiven > 0 ? '<button class="btn ghost" id="ldAV2">+ Ajouter un vendeur</button>' : '') + '</span>' : '') + '</div><div class="list">' +
         (c.V.length ? c.V.map(function (v, i) {
           var V = v.V;
@@ -249,11 +307,15 @@
         if (rq > 0) ids.forEach(function (id, i) { var q = i === ids.length - 1 ? r3(rq - qa) : (tot ? rq * (+SALES[id].total || 0) / tot : rq / ids.length); q = i === ids.length - 1 ? q : (rq === Math.round(rq) ? Math.round(q) : r3(q)); qs[id] = q; qa = r3(qa + q); });
         lotTx(L.id, function (X) {
           var vend = (X.vend || []).map(function (V) { return Object.assign({}, V); }), ventes = (X.ventes || []).slice(), now = Date.now();
+          /* Chargement dont le stock a été remis juste (19/12/2026) : « il lui reste » compté ce jour-là ne contenait pas ces ventes d'avant ;
+             elles s'ajoutent donc à ce que le vendeur a reçu (ce qui lui reste ne change pas). */
+          var syn = !!(X.stk && X.stk.link && X.stk.on);
           ids.forEach(function (id) {
             var s = SALES[id]; if (!s || ventes.some(function (x) { return x.id === id; })) return; var o = lineOf(L, s), V = vid ? fnd(vend, function (v) { return v.id === vid; }) : null;
             if (!V) V = fnd(vend, function (v) { return (s.clientKey && v.key === s.clientKey) || nm5(v.name) + String(v.name || '').length === nm5(cName(s)) + cName(s).length; });
             if (!V) { V = { id: 'v' + now.toString(36) + Math.random().toString(36).slice(2, 6), name: cName(s), tel: (s.client && s.client.phone) || '', key: s.clientKey || '', q: 0, com: com, garde: true, at: now, link: true }; vend.push(V); }
             var q = qs[id] != null ? qs[id] : o.q, c = Math.round(q * com), g = off ? o.g + c : o.g, px = qs[id] != null ? [{ q: q, px: q ? Math.round(g / q) : 0 }] : o.px;
+            if (syn) V.q = r3((+V.q || 0) + q);
             ventes.push(Object.assign({ v: V.id, id: id, no: s.no || '', q: q, px: px, gross: g, com: Math.min(g, c), total: +s.total || 0, d: sDay(s), at: now, by: a.S.email || '', link: true }, qs[id] != null ? { qFac: o.q } : {}));
           });
           vend.forEach(function (V) { var q = ventes.filter(function (x) { return x.v === V.id; }).reduce(function (t, x) { return t + (+x.q || 0); }, 0) + (X.pertes || []).filter(function (x) { return x.v === V.id; }).reduce(function (t, x) { return t + (+x.q || 0); }, 0); if (q > (+V.q || 0)) V.q = r3(q); });
