@@ -2647,3 +2647,4 @@ main:has(.wfn.wfn-con)::after{display:none}
 .at-short{color:var(--rouge);font-weight:600;margin-top:3px;line-height:1.35}
 /* Chargements, « A vendu » et « Modifier le frais » : les cases disent ce qu'on y écrit (v894) ; l'indication tient dans la case sur téléphone. */
 .lot-px .input::placeholder,[data-er] .input::placeholder{font-size:13px}
+.lot-px .input{padding-left:10px;padding-right:8px}
