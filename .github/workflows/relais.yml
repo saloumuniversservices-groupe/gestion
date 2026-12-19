@@ -4,6 +4,7 @@ name: Mise à jour du relais Cloudflare
 # Il faut une seule fois la clé CLOUDFLARE_API_TOKEN (modèle « Edit Cloudflare Workers ») dans
 # GitHub › Settings › Secrets and variables › Actions. Sans clé, rien n'est fait.
 # Les liaisons (MEDIA, AI, AI_Q…), les secrets, les routes, les domaines et les heures (cron) sont gardés.
+# Clé créée par le propriétaire le 19/12/2026 (droits « Workers Scripts Write » sur son compte, sans les zones).
 on:
   push:
     branches: [main]
