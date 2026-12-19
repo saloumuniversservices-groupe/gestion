@@ -100,7 +100,7 @@
     var dayOf = function (x) { var t = x.oldAt ? new Date(x.oldAt) : a.toDate(x.at); return t ? new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(t) : ''; };
     var disc = function () { var e = document.getElementById('vRm'); return e ? Math.max(0, Math.round(+e.value || 0)) : Math.round(+(d && d.discount) || 0); };
     a.sheet('<h2>' + (d ? 'Modifier ' + esc(d.no) : rep ? 'Devis réparation' : pro ? 'Nouvelle facture proforma' : 'Nouveau devis') + '</h2>' +
-      (pro ? '<div class="small muted">Pour un devis déjà fait : ouvrez-le, puis touchez « Facture proforma ».' + (proRo ? ' Avec votre compte, la proforma n\'est pas gardée dans le logiciel : téléchargez-la ou envoyez-la.' : '') + '</div>' : '') +
+      (pro ? '<div class="small muted">Pour un devis déjà fait : ouvrez-le, puis touchez « Facture proforma ».' + (proRo ? ' Elle est gardée dans le logiciel comme un devis (numéro D…), à retrouver dans le menu Devis.' : '') + '</div>' : '') +
       /* Comme une réparation à l'atelier : 1. le client (connu, ou « Nouveau client »), puis son véhicule ; 2. les pièces et la main-d'œuvre. */
       '<div class="field"><span><b>1. Le client *</b></span><div id="vPick"></div></div>' +
       '<div id="vRest"' + (d ? '' : ' hidden') + '>' +
@@ -184,8 +184,7 @@
           var px0 = (d && d.items) || []; if (window.SU_STOCK.pxGate && window.SU_STOCK.pxGate(b, lines.filter(function (l) { return !px0.some(function (o) { return o.pid === l.pid && Math.round(+o.price) === Math.round(+l.price); }); }))) return;
           var X = tx(lines);
           var data = { company: co, sub: { ht: X.ht, tva: X.tva, rate: X.rate }, client: { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25) }, vehicle: ve ? [ve.brand, ve.model, ve.plate].filter(Boolean).join(' · ').slice(0, 80) : '', items: lines, total: X.ttc, validDays: Math.max(1, +$('vD').value || 15), updatedAt: Date.now(), updatedBy: a.S.email };
-          if (proRo) { data.no = 'PF-' + new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date()).replace(/\D/g, '').replace(/^(\d{6})/, '$1-'); data.discount = disc(); return showPro(data); }
-          if (TR || CD || (d && d.discount)) data.discount = disc();
+          if (TR || CD || proRo || (d && d.discount)) data.discount = disc();
           if (TR) {
             var nd = $('vDt').value; if (nd && nd !== dayOf(d)) { if (d.oldAt || d.legacy) data.oldAt = new Date(nd + 'T12:00:00Z').getTime(); else data.at = firebase.firestore.Timestamp.fromDate(new Date(nd + 'T12:00:00Z')); }
             data.editedAt = Date.now(); data.editedBy = a.S.email;
@@ -196,6 +195,10 @@
           /* Jamais de doublon : un devis pour ce client, avec le même total, fait ces 3 derniers jours ? */
           if (!d && a.dupGate(b, function () { var tot = Math.round(+data.total || totalOf(lines) - disc() || 0); return a.db.collection('quotes').where('client.name', '==', data.client.name).get().then(function (q) { var l = []; q.forEach(function (z) { var y = z.data(), t = a.toDate(y.at); if (y.status !== 'annule' && Math.abs(Math.round(+y.total || 0) - tot) <= 1 && t && Date.now() - t.getTime() < 3 * 864e5) l.push('Devis ' + (y.no || '') + ' · ' + a.fmt(y.total || 0) + ' F · ' + ((y.client || {}).name || '') + ' (' + t.toLocaleDateString('fr-FR', { timeZone: 'Africa/Dakar' }) + ')'); }); return l; }); }, 'Ce devis')) return;
           b.disabled = true;
+          /* Compte en lecture (Cheikh) : la proforma est gardée dans le logiciel par le relais, comme un devis D… (demande du propriétaire, 19/12/2026, v931).
+             Si le relais refuse (autre compte, pas de réseau), elle s'ouvre quand même en PDF, sans être gardée, comme avant. */
+          if (proRo) return (window.SU_CLIENTS && window.SU_CLIENTS.waCall ? window.SU_CLIENTS.waCall('/wa/devis/proforma', { data: data }) : Promise.reject()).then(function (r) { if (!r || !r.ok || !r.id) throw r || {}; a.toast('Proforma ' + r.no + ' gardée dans le logiciel'); close(); PRO = r.id; location.hash = '#/devis/' + r.id; }).catch(function () {
+            b.disabled = false; data.no = 'PF-' + new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date()).replace(/\D/g, '').replace(/^(\d{6})/, '$1-'); a.toast('Pas gardée dans le logiciel : la proforma s\'ouvre quand même'); showPro(data); });
           var p = PK.save().then(function () { return d ? a.db.collection('quotes').doc(d.id).update(data).then(function () { if (TR) a.log('vente', a.myName() + ' a modifié le devis ' + d.no + ' : ' + a.fmt(Math.round(+d.total || 0)) + ' F → ' + a.fmt(data.total) + ' F' + (why ? ' · ' + why : '')); return d.id; }) :
             window.SU_NEXTNO('D', 'devis-' + new Date().getFullYear()).then(function (no) { return a.db.collection('quotes').add(Object.assign(data, { no: no, status: 'attente', by: a.S.email, byName: a.myName(), at: a.TS() })).then(function (r) { a.log('devis', a.myName() + ' a fait le devis ' + no + ' · ' + a.fmt(data.total) + ' F'); return r.id; }); }); });
           p.then(function (id) { if (d && ck.length >= 11 && data.client.name && data.client.name !== ((d.client || {}).name || '') && window.SU_CLIENTS.spread) window.SU_CLIENTS.spread(ck, data.client.name, ''); close(); if (pro) PRO = id; location.hash = '#/devis/' + id; }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });

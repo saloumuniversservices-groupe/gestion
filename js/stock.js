@@ -203,7 +203,7 @@
   function viewProduct(id) {
     var a = A(), esc = a.esc;
     a.shell('stock', '<div class="stack" id="pv"><div class="card"><div class="empty">Chargement…</div></div></div>');
-    var p = null, moves = [], hvSt = null, hvL = null, hvGo = false;
+    var p = null, moves = [];
     var draw = function () {
       var el = document.getElementById('pv'); if (!el) return;
       if (!p) { el.innerHTML = '<a href="#/stock" class="small">‹ Produits</a><div class="card"><div class="empty">Produit introuvable ou supprimé.</div></div>'; return; }
@@ -221,8 +221,8 @@
         (p.barcode ? '<div class="card kpi"><div class="t">Code-barres</div><div class="v" style="font-size:16px">' + esc(p.barcode) + '</div></div>' : '') + '</div>' +
         (l === 'low' ? '<div class="note warn">Sous le seuil d\'alerte (' + alertOf(p) + '). ' + (p.own ? 'Il en reste peu.' : 'Il faut en commander.') + '</div>' : l === 'crop' ? '<div class="note">En récolte : ce produit de notre production se vend sans stock pesé, la vente note la récolte toute seule. Sur la boutique en ligne : « En récolte · disponible sur commande ».</div>' : l === 'out' ? '<div class="note warn">En rupture : la boutique affiche « indisponible ».</div>' : l === 'unknown' ? '<div class="note">Ce produit n\'a pas encore été compté. Faites une « Entrée » ou « Corriger » pour enregistrer le stock réel.</div>' : '') +
         '<div class="card"><div class="card-h">Stock par lieu</div><div class="list">' + sites.map(function (s) { var v = p.stock && typeof p.stock[s] === 'number' ? p.stock[s] : null; return '<div class="item"><span class="grow">' + esc(s) + '</span><b>' + (v === null ? '—' : a.fmt(v) + ' ' + esc(unitN(p, v))) + '</b></div>'; }).join('') + '</div></div>' +
-        /* Récolte et chargements (19/12/2026) : récolté depuis le début, par champ, en stock, sur les chargements, vendu par les chargements. */
-        (hvGo ? '<div class="card"><div class="card-h"><span>Récolte et chargements</span></div><div class="list">' + (hvSt === null ? '<div class="empty">Chargement…</div>' : harvBlock(p, harvOf(moves, hvSt)[p.id], [['En stock aujourd\'hui', q || 0], hvL ? ['Sur les chargements en cours (pas encore vendus)', hvL.road] : null, hvL ? ['Vendu par les chargements', hvL.sold] : null]) + (hvL && hvL.old && canMove(p.cat) && window.SU_LOTSYNC ? '<div class="item"><button type="button" class="btn sm ghost" id="hvSync">Remettre le stock juste (magasin et vendeurs)</button></div>' : '')) + '</div></div>' : '') +
+        /* La carte « Récolte et chargements » n'est plus sur la page du produit (demande du propriétaire, 19/12/2026, v931) : ce détail est dans Notre production › « Les récoltes ». */
+        '' +
         (canMove(p.cat) ? '<div class="grid3 btns"><button class="btn ghost" data-mv="entree">Entrée de stock</button><button class="btn ghost" data-mv="sortie">Sortie de stock</button><button class="btn ghost" data-mv="correction">Corriger</button></div>' + (SITES.length > 1 ? '<button class="btn ghost full" id="pXfer" style="margin-top:8px">⇄ Transférer vers un autre lieu</button>' : '') : '') +
         '<div class="card"><div class="card-h">Mouvements <span class="muted small">personne ne peut les effacer</span></div><div class="list" id="mvList">' +
         (moves.length ? moves.slice(0, 40).map(function (m) {
@@ -237,11 +237,9 @@
       var gr = document.getElementById('pGenRef'); if (gr) gr.onclick = function () { refSheet(p); };
       var lb = document.getElementById('pLab'); if (lb) lb.onclick = function () { labelPrint(p, 1); };
       el.querySelectorAll('[data-mv]').forEach(function (b) { b.onclick = function () { moveSheet(p, b.dataset.mv); }; });
-      if (el.querySelector('#hvSync')) el.querySelector('#hvSync').onclick = function () { window.SU_LOTSYNC(p.id); };
       var xf = el.querySelector('#pXfer'); if (xf) xf.onclick = function () { xferSheet(p); };
     };
     var asked = false; a.sub(a.db.collection('products').doc(id).onSnapshot(function (d) { p = d.exists ? Object.assign({ id: d.id }, d.data()) : null; if (p && a.agroOnly && a.agroOnly() && !SU_IS_AGRO(p.cat)) p = null;
-      if (p && !hvGo && (p.own || SU_IS_AGRO(p.cat))) { hvGo = true; a.db.collection('cultures').where('kind', '==', 'stockage').get().then(function (q) { hvSt = []; q.forEach(function (x) { var y = x.data(); if (y.pid === id) hvSt.push(y); }); draw(); }).catch(function () { hvSt = []; draw(); }); lotsOf(id, function (o) { hvL = o; draw(); }); }
       draw();
       /* pièce pas encore remplie, ouverte par le gérant : l'assistant la remplit (17/12/2026) ; la page se redessine toute seule quand la fiche change */
       if (p && !asked) { asked = true; if (needFill(p) && a.S.owner && !a.S.ro) { var pv = placeVague(p); if (pv) a.toast('L\'assistant cherche l\'emplacement de cette pièce…'); fillOne(Object.assign({}, p)).then(function (j) { if (!j || !j.ok) return; if (j.nom) a.toast('Orthographe du nom corrigée : ' + j.nom); else if (pv) a.toast(j.rempli ? 'Emplacement trouvé par l\'assistant' : 'Emplacement pas trouvé'); }); } } }, function () { p = null; draw(); }));
