@@ -285,14 +285,19 @@
       }
       var yb = y + boxH + 5;
       g.font('normal', 9.5, MID); g.txt('Payé' + (o.mode ? ' (' + o.mode + ')' : ''), bx + 5, yb); g.font('bold', 10, INK); g.txt(g.F(o.paid), R - 5, yb, { align: 'right' });
-      g.col('setFillColor', o.left > 0 ? g.ACC : GREEN); doc.roundedRect(bx, yb + 4, bw, 11, 2.5, 2.5, 'F');
       var prev = (o.previous || []).filter(function (x) { return x.left > 0; });
-      g.font('bold', 11, WHITE); g.txt(o.left > 0 ? (prev.length ? 'Reste sur cette facture' : 'Reste à payer') : 'Facture soldée', bx + 5, yb + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.left), R - 5, yb + 11.5, { align: 'right' });
+      /* Facture payée en entier : plus de bande verte « Facture soldée 0 F » (le propriétaire, 19/12/2026 : « si la facture est soldée, 0 F, ce n'est pas nécessaire
+         de l'afficher », v924) ; « Payé » et le badge « PAYÉE » du haut suffisent. La bande « Reste à payer » reste quand il reste quelque chose. */
+      var bar = o.left > 0 || prev.length;
+      if (bar) {
+        g.col('setFillColor', o.left > 0 ? g.ACC : GREEN); doc.roundedRect(bx, yb + 4, bw, 11, 2.5, 2.5, 'F');
+        g.font('bold', 11, WHITE); g.txt(o.left > 0 ? (prev.length ? 'Reste sur cette facture' : 'Reste à payer') : 'Facture soldée', bx + 5, yb + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.left), R - 5, yb + 11.5, { align: 'right' });
+      }
       if (!prev.length) {
         g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 7);
         /* Dessous, sur toute la largeur et aligné à gauche : recommandations puis paiement. */
         g.font('normal', 8.8, MID); var mt2 = doc.splitTextToSize(g.T((o.advice ? 'Recommandations pour la prochaine visite : ' + o.advice + '. ' : '') + g.payText()), W);
-        g.y = yb + 21; g.txt(mt2, L, g.y); g.y += mt2.length * 3.9 + 2;
+        g.y = Math.max(yb + (bar ? 21 : 9), y + 13); g.txt(mt2, L, g.y); g.y += mt2.length * 3.9 + 2;
         return g.finish(o.no);
       }
       // Anciennes factures pas encore payées, ajoutées toutes seules
