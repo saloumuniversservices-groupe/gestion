@@ -644,21 +644,48 @@
     if (F.set && !F.pvOld && F.exp) return a.toast('Ce frais est déjà compté dans l\'argent remis par le vendeur : il ne se modifie plus ici.');
     var K = FR.concat([['autre', 'Autre frais']]), q = +L.q || 0;
     var ch = function (name, list, cur) { return '<div class="roles">' + list.map(function (k) { return '<label class="choice"><input type="radio" name="' + name + '" value="' + a.esc(k[0]) + '"' + (k[0] === cur ? ' checked' : '') + '><b>' + a.esc(k[1]) + '</b></label>'; }).join('') + '</div>'; };
+    /* Plusieurs prix pour un même frais (le propriétaire, 19/12/2026 : « quand ils récoltent, il y a un gars qu'on devait payer 500 F de plus par sac ») :
+       une ligne « sacs × prix » par prix, comme « A vendu » ; le montant en tout se calcule tout seul. Les lignes sont relues dans la précision déjà écrite
+       (« 58 sacs × 1 500 F + 10 sacs × 2 000 F »), sans rien changer au relais. */
+    var t0 = String(F.txt || ''), R0 = [];
+    if (F.k === 'autre' && F.label && t0.indexOf(F.label + ' · ') === 0) t0 = t0.slice(F.label.length + 3);
+    var note0 = t0.replace(/(\d[\d\s,]*?)\s+[^\d×+·]*?×\s*(\d[\d\s]*?)\s*F\b/g, function (all, qq, pp) { R0.push({ q: num(qq), px: num(pp) }); return ' '; })
+      .replace(/(^|\s)[+·](?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+    if (/^en tout$/i.test(note0)) note0 = '';
+    if (!R0.length) R0.push({ q: '', px: '' });
+    var row = function (r) { return '<div class="row" data-er style="gap:6px;margin:6px 0;align-items:center"><input class="input" type="number" inputmode="decimal" data-q placeholder="' + a.esc(un(L, 2)) + '" value="' + (r.q || '') + '" style="width:96px"><span>×</span><input class="input grow" type="number" inputmode="numeric" data-p placeholder="CFA" aria-label="Prix d\'un ' + a.esc(un(L, 1)) + ' en CFA" value="' + (r.px || '') + '"><button type="button" class="btn ghost btn-retirer" data-x aria-label="Retirer">Retirer</button></div>'; };
     a.sheet('<h2>Modifier le frais</h2><div class="muted small">Le même frais est changé, jamais enregistré une 2e fois' + (F.exp ? ' ; sa dépense dans Dépenses change avec lui' : '') + '.</div><div class="field"><span>Quoi</span>' + ch('eK', K, F.k || 'autre') + '</div>' +
       '<label class="field" id="eLw"' + (F.k === 'autre' ? '' : ' hidden') + '><span>Nom du frais</span><input class="input" id="eL" value="' + a.esc(F.k === 'autre' ? F.label || '' : '') + '"></label>' +
-      '<label class="field"><span>Montant en tout (F)</span><input class="input" type="number" inputmode="numeric" id="eM" value="' + Math.round(+F.m || 0) + '"></label>' +
-      '<label class="field"><span>Précision</span><input class="input" id="eT" value="' + a.esc(F.txt || '') + '" placeholder="' + a.esc(a.qty(q) + ' ' + un(L, q)) + ' × …"></label>' +
+      '<div class="field"><span>Calcul par ' + a.esc(un(L, 1)) + ' (une ligne par prix)</span><div id="eR">' + R0.map(row).join('') + '</div><button type="button" class="btn ghost" id="eA">+ Un autre prix</button>' +
+      '<div class="small muted" style="margin-top:4px">Quelqu\'un payé plus cher ? Ex. 48 ' + a.esc(un(L, 48)) + ' × 1 500 F, puis « + Un autre prix » : 10 ' + a.esc(un(L, 10)) + ' × 2 000 F. Le montant se calcule tout seul.</div></div>' +
+      '<label class="field"><span>Montant en tout (F)</span><input class="input" type="number" inputmode="numeric" id="eM" value="' + Math.round(+F.m || 0) + '"></label><div class="note" id="eS" hidden></div>' +
+      '<label class="field"><span>Précision (facultatif)</span><input class="input" id="eT" value="' + a.esc(note0) + '" placeholder="ex. 500 F de plus pour un récolteur"></label>' +
       '<label class="field"><span>Jour</span><input class="input" id="eD" type="date" value="' + a.esc(F.d || day()) + '"></label><div class="small" id="eE" style="color:var(--rouge)" hidden></div><button class="btn full" id="eGo">Enregistrer les modifications</button>', function (el, close) {
       var $ = function (i) { return el.querySelector('#' + i); }, val = function (n) { return (el.querySelector('input[name=' + n + ']:checked') || {}).value || ''; };
+      var rows = function () { var l = [], bad = false; [].forEach.call(el.querySelectorAll('[data-er]'), function (r) { var qq = r3(num(r.querySelector('[data-q]').value)), pp = Math.round(num(r.querySelector('[data-p]').value)); if (qq > 0 && pp > 0) l.push({ q: qq, px: pp }); else if (qq > 0 || pp > 0) bad = true; }); return { l: l, bad: bad }; };
+      var ltxt = function (l) { return l.map(function (r) { return a.qty(r.q) + ' ' + un(L, r.q) + ' × ' + a.fmt(r.px) + ' F'; }).join(' + '); };
+      var sum = function () {
+        var R = rows(), t = R.l.reduce(function (s, r) { return s + Math.round(r.q * r.px); }, 0), M = $('eM'), S = $('eS');
+        M.readOnly = !!R.l.length; M.style.opacity = R.l.length ? '.75' : '';
+        if (R.l.length) { M.value = t; S.innerHTML = a.esc(ltxt(R.l)) + ' = <b>' + a.fmt(t) + ' F</b>' + (Math.round(+F.m || 0) !== t ? ' (avant : ' + a.fmt(F.m) + ' F)' : ''); S.hidden = false; } else S.hidden = true;
+      };
       el.addEventListener('change', function () { $('eLw').hidden = val('eK') !== 'autre'; });
+      el.addEventListener('input', function (e) { if (e.target.closest('#eR')) sum(); });
+      $('eA').onclick = function () { var d = document.createElement('div'); d.innerHTML = row({ q: '', px: '' }); $('eR').appendChild(d.firstChild); };
+      $('eR').onclick = function (e) { var x = e.target.closest('[data-x]'); if (!x) return; var r = x.closest('[data-er]'); if (el.querySelectorAll('[data-er]').length > 1) r.remove(); else [].forEach.call(r.querySelectorAll('input'), function (i) { i.value = ''; }); sum(); };
+      sum();
       $('eGo').onclick = function () {
-        var k = val('eK') || 'autre', m = Math.round(num($('eM').value)), lab = $('eL').value.trim(), b = this, err = function (t) { $('eE').textContent = t; $('eE').hidden = !t; };
+        var R = rows(), k = val('eK') || 'autre', m = Math.round(num($('eM').value)), lab = $('eL').value.trim(), note = $('eT').value.trim(), b = this, err = function (t) { $('eE').textContent = t; $('eE').hidden = !t; };
+        if (R.bad) return err('Écrivez les ' + un(L, 2) + ' et le prix de chaque ligne (ou retirez la ligne).');
+        if (R.l.length) m = R.l.reduce(function (s, r) { return s + Math.round(r.q * r.px); }, 0);
         if (!(m > 0)) return err('Écrivez le montant.'); if (k === 'autre' && !lab) return err('Écrivez le nom du frais.');
         var dup = (L.frais || []).filter(function (x) { return x.id !== F.id && !x.del && x.k === k && Math.round(+x.m || 0) === m && (k !== 'autre' || String(x.label || '').trim().toLowerCase() === lab.toLowerCase()); })[0];
         if (dup) return err('Ce frais existe déjà dans ce chargement : ' + (dup.label || k) + ' ' + a.fmt(dup.m) + ' F' + (dup.d ? ' le ' + frD(dup.d) : '') + '. Il ne sera pas enregistré deux fois.');
+        var txt = (R.l.length ? ltxt(R.l) : 'en tout') + (note ? ' · ' + note : '');
+        if (k === 'autre' && lab && (lab + ' · ' + txt).length <= 80) txt = lab + ' · ' + txt;
         b.disabled = true;
-        window.SU_CLIENTS.waCall('/wa/lot', { action: 'fraisEdit', lot: L.id, fid: F.id, k: k, label: lab, m: m, txt: $('eT').value.trim(), d: $('eD').value || F.d || day(), name: a.myName() })
-          .then(function () { close(); a.toast('Frais modifié' + (F.exp ? ', et sa dépense aussi' : '')); }).catch(function (e) { b.disabled = false; err('Refusé (' + errOf(e) + ').'); });
+        window.SU_CLIENTS.waCall('/wa/lot', { action: 'fraisEdit', lot: L.id, fid: F.id, k: k, label: lab, m: m, txt: txt.slice(0, 80), d: $('eD').value || F.d || day(), name: a.myName() })
+          .then(function () { close(); a.toast('Frais modifié : ' + a.fmt(m) + ' F' + (F.exp ? ', et sa dépense aussi' : '')); }).catch(function (e) { b.disabled = false; err('Refusé (' + errOf(e) + ').'); });
       };
     });
   }
