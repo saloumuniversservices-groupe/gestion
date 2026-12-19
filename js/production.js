@@ -88,8 +88,14 @@
         (fr === null ? '' : kpi('Frais de production', a.fmt(fr) + ' F', 'dépenses Saloum Agro') + kpi('Bénéfice', a.fmt(money - fr) + ' F', 'ventes − frais')) +
         (function () { /* Le poids récolté, en kilos ou en tonnes (les produits comptés autrement sont dits à part). */
           var kg = 0, other = 0; Object.keys(got).forEach(function (id) { var u = (ids[id] || {}).unit; if (u === 'kg') kg += got[id]; else if (u === 'tonne') kg += got[id] * 1000; else if (S.sacKg(ids[id])) kg += got[id] * S.sacKg(ids[id]); else other++; });
-          return kpi('Récolté', kg >= 1000 ? a.fmt(Math.round(kg / 10) / 100) + ' t' : a.fmt(Math.round(kg)) + ' kg', PER[per].toLowerCase() + (other ? ' · + ' + other + ' produit' + (other > 1 ? 's' : '') + ' comptés autrement' : ''));
+          return kpi('Récolté', kg >= 1000 ? a.fmt(Math.round(kg / 10) / 100) + ' t' : a.fmt(Math.round(kg)) + ' kg', PER[per].toLowerCase() + (other ? ' · + ' + other + ' produit' + (other > 1 ? 's comptés' : ' compté') + ' autrement' : ''));
         })();
+      /* Chaque case du haut a son propre détail (le propriétaire, 19/12/2026, photo : « Récolté » ouvrait le détail général, qui montrait seulement le maïs du stockage, v915). */
+      var SL = sales.filter(function (x) { return x.status !== 'annulee' && String(x.day || '') >= s0; }), EL = exps ? exps.filter(function (e) { return e.status !== 'annulee' && String(e.date || '') >= s0; }) : [];
+      document.querySelectorAll('#prK .kpi').forEach(function (k) {
+        var t = (k.querySelector('.t') || {}).textContent || '';
+        k.onclick = t === 'Ventes' ? function () { kVentes(SL, money); } : t === 'Frais de production' ? function () { if (window.SU_PURCH && window.SU_PURCH.expShow) window.SU_PURCH.expShow('Frais de production · ' + PER[per].toLowerCase(), EL); } : t === 'Bénéfice' ? function () { kBenef(money, fr || 0, SL.length, EL); } : t === 'Récolté' ? function () { kRecolte(L, ids, moves.filter(function (m) { return ids[m.productId] && inP(m) && String(m.reason || '').indexOf('Production') === 0 && m.delta > 0; })); } : k.onclick;
+      });
       OUT.prL = L.length ? L.map(function (p) {
         var q = S.qtyAt(p, 'Tous les lieux') || 0, u = function (n) { return a.fmt(Math.round(n * 100) / 100) + ' ' + S.unitN(p, n) + S.kgTxt(p, n); };
         return '<div class="item" style="flex-wrap:wrap">' + S.thumb(p) + '<div class="grow"><b>' + esc(p.name) + '</b> <span class="small muted">' + a.fmt(p.price || 0) + ' F / ' + esc(S.unitOf(p)) + '</span>' +
@@ -120,6 +126,38 @@
         var b = el.querySelector('#hvS'); if (b) b.onclick = function () { close(); window.SU_LOTSYNC(pid); };
       });
     };
+    var kTop = function (t, v, sub) { return '<h2>' + esc(t) + '</h2><div class="small muted" style="margin:-6px 0 8px">' + esc(PER[per]) + '</div><div class="card kpi"><div class="t">' + esc(t) + '</div><div class="v">' + v + '</div>' + (sub ? '<div class="small muted">' + sub + '</div>' : '') + '</div>'; };
+    /* Ventes de la période : chaque facture, la plus récente en haut ; toucher une facture l'ouvre. */
+    var kVentes = function (SL, money) {
+      var L2 = SL.slice().sort(function (x, y) { return String(y.day || '').localeCompare(String(x.day || '')) || (msOf(y.at) - msOf(x.at)); });
+      a.sheet(kTop('Ventes', a.fmt(money) + ' F', L2.length + ' facture' + (L2.length > 1 ? 's' : '')) + (L2.length ? '<div class="card list" style="margin-top:10px">' + L2.map(function (x) {
+        return '<div class="item" data-s="' + esc(x.id) + '" style="cursor:pointer"><div class="grow"><b>' + esc(x.no || 'Facture') + '</b> · ' + esc(frD(x.day)) + '<div class="small muted">' + esc(x.clientName || 'Client au comptoir') + ' · ' + esc((x.items || []).map(function (it) { return a.qty(+it.qty || 0) + ' ' + (it.name || ''); }).join(', ')) + '</div></div><b>' + a.fmt(+x.total || 0) + ' F</b></div>';
+      }).join('') + '</div>' : '<div class="note" style="margin-top:10px">Aucune vente sur cette période.</div>'), function (el) {
+        el.onclick = function (e) { var t = e.target.closest('[data-s]'); if (!t) return; var x = SL.filter(function (y) { return y.id === t.dataset.s; })[0]; if (x && window.SU_FIND && window.SU_FIND.saleSheet) window.SU_FIND.saleSheet(x); };
+      });
+    };
+    /* Bénéfice : ventes − frais, avec les frais par catégorie. */
+    var kBenef = function (money, fr, n, EL) {
+      var by = {}; EL.forEach(function (e) { var c = e.cat || 'Autres'; by[c] = (by[c] || 0) + (+e.amount || 0); });
+      a.sheet(kTop('Bénéfice', a.fmt(money - fr) + ' F', 'ventes − frais de production') + '<div class="card list" style="margin-top:10px">' +
+        '<div class="item"><div class="grow">Ventes (' + n + ' facture' + (n > 1 ? 's' : '') + ')</div><b>' + a.fmt(money) + ' F</b></div>' +
+        Object.keys(by).sort(function (x, y) { return by[y] - by[x]; }).map(function (c) { return '<div class="item"><div class="grow small">Frais : ' + esc(c) + '</div><span>− ' + a.fmt(by[c]) + ' F</span></div>'; }).join('') +
+        '<div class="item"><div class="grow">Total des frais</div><span>− ' + a.fmt(fr) + ' F</span></div>' +
+        '<div class="item"><div class="grow"><b>Bénéfice</b><div class="small muted">' + a.fmt(money) + ' − ' + a.fmt(fr) + '</div></div><b style="color:var(' + (money - fr < 0 ? '--rouge' : '--vert') + ')">' + a.fmt(money - fr) + ' F</b></div></div>', function () {});
+    };
+    /* Récolté : chaque culture avec ce qui a été récolté sur la période (dans son unité, et en kilos), puis chaque récolte, la plus récente en haut. */
+    var kRecolte = function (L, ids, M) {
+      var tot = {}, kg = 0; M.forEach(function (m) { tot[m.productId] = (tot[m.productId] || 0) + m.delta; });
+      var u = function (p, n) { return a.fmt(Math.round(n * 1000) / 1000) + ' ' + S.unitN(p, n) + S.kgTxt(p, n); };
+      var kgOf = function (p, n) { return p.unit === 'kg' ? n : p.unit === 'tonne' ? n * 1000 : S.sacKg(p) ? n * S.sacKg(p) : 0; };
+      Object.keys(tot).forEach(function (id) { kg += kgOf(ids[id] || {}, tot[id]); });
+      var why = function (m) { var r = String(m.reason || '').split(' · ').slice(1).filter(function (w) { return !/^\d/.test(w); }); return r.join(' · '); };
+      var M2 = M.slice().sort(function (x, y) { return dayOf(y).localeCompare(dayOf(x)) || (msOf(y.at) - msOf(x.at)); });
+      a.sheet(kTop('Récolté', kg >= 1000 ? a.fmt(Math.round(kg / 10) / 100) + ' t' : a.fmt(Math.round(kg)) + ' kg', Object.keys(tot).length + ' culture' + (Object.keys(tot).length > 1 ? 's' : '')) +
+        (M.length ? '<div class="card list" style="margin-top:10px"><div class="card-h"><span>Par culture</span></div>' + Object.keys(tot).sort(function (x, y) { return kgOf(ids[y] || {}, tot[y]) - kgOf(ids[x] || {}, tot[x]); }).map(function (id) { var p = ids[id] || {}; return '<div class="item"><div class="grow"><b>' + esc(p.name || '') + '</b>' + (kgOf(p, tot[id]) ? '' : '<div class="small muted">poids d\'un sac pas écrit sur la fiche : pas compté dans les tonnes</div>') + '</div><b>' + u(p, tot[id]) + '</b></div>'; }).join('') + '</div>' +
+          '<div class="card list" style="margin-top:10px"><div class="card-h"><span>Chaque récolte</span></div>' + M2.map(function (m) { var p = ids[m.productId] || {}; return '<div class="item"><div class="grow">' + esc(frD(dayOf(m))) + ' · <b>' + esc(p.name || m.name || '') + '</b><div class="small muted">' + esc(why(m) || 'sans précision') + (m.site ? ' · ' + esc(m.site) : '') + '</div></div><b>' + u(p, m.delta) + '</b></div>'; }).join('') + '</div>'
+          : '<div class="note" style="margin-top:10px">Aucune récolte notée sur cette période.</div>'), function () {});
+    };
     var loadMoves = function () {
       var ids = mine().map(function (p) { return p.id; }), out = [], ch = [];
       for (var i = 0; i < ids.length; i += 10) ch.push(ids.slice(i, i + 10));
@@ -127,9 +165,9 @@
         .then(function () { moves0 = out; mvOK = true; draw(); });
     };
     S.watchProducts(function (l) { if (!l) return; var had = mine().map(function (p) { return p.id + ':' + p.qty; }).join(); list = l; if (mine().map(function (p) { return p.id + ':' + p.qty; }).join() !== had) loadMoves(); draw(); });
-    a.sub(a.db.collection('sales').where('act', '==', 'agro').onSnapshot(function (q) { sales = []; q.forEach(function (d) { sales.push(d.data()); }); draw(); }, function () {}));
+    a.sub(a.db.collection('sales').where('act', '==', 'agro').onSnapshot(function (q) { sales = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; sales.push(x); }); draw(); }, function () {}));
     if (S.lotsMap) S.lotsMap(function (m) { LT = m || {}; draw(); });
-    a.db.collection('expenses').where('act', '==', 'agro').get().then(function (q) { exps = []; q.forEach(function (d) { exps.push(d.data()); }); draw(); }).catch(function () { exps = null; });
+    a.db.collection('expenses').where('act', '==', 'agro').get().then(function (q) { exps = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; exps.push(x); }); draw(); }).catch(function () { exps = null; });
     a.sub(a.db.collection('cultures').where('kind', '==', 'stockage').onSnapshot(function (q) { store = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; store.push(x); }); draw(); }, function (e) { serr = 'Le stockage ne peut pas être lu (' + esc(e.code || 'erreur') + ').'; draw(); }));
     document.getElementById('prP').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; per = b.dataset.p; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var n = document.getElementById('prN'); if (n) n.onclick = function () { S.addSheet({ own: true }); };
