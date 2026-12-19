@@ -265,7 +265,7 @@
     });
   }
   function expK(e) { var c = String(e.cat || '').toLowerCase(), t = c + ' ' + String(e.note || '').toLowerCase(); if (/mairie|juuti|diouti|march[eé]|taxe|droit de place/.test(t) || c === 'taxes') return 'mairie'; if (/r[eé]colteur|ouvrier/.test(t) && /transport/.test(t)) return 'recolteurs'; if (/d[eé]charg/.test(t)) return 'dechargement'; if (/transport|camion|carburant|voiture|taxi/.test(t) || c === 'carburant') return 'transport'; if (/r[eé]colte|journalier|coxeur|arrach/.test(t)) return 'recolte'; return 'autre'; }
-  function linkExp(L) {
+  function linkExp(L, after) {
     var a = A(), esc = a.esc, fmt = a.fmt, used = {}, sel = {}, K = FR.concat([['autre', 'Autre frais']]);
     (LOTS || []).forEach(function (X) { (X.frais || []).forEach(function (f) { if (f.exp) used[f.exp] = X.id === L.id ? 'ce chargement' : frD(X.day) + ' → ' + (X.dest || ''); }); });
     var all = Object.keys(EXPS).map(function (k) { var e = Object.assign({ id: k }, EXPS[k]); return e; }).filter(function (e) { return e.status !== 'annulee'; }).sort(function (x, y) { return String(y.date || '').localeCompare(String(x.date || '')); });
@@ -290,7 +290,7 @@
           var frais = (X.frais || []).slice(), now = Date.now();
           ids.forEach(function (id) { var e = EXPS[id]; if (!e || frais.some(function (f) { return f.exp === id; })) return; var k = sel[id], nmK = fnd(K, function (x) { return x[0] === k; }); frais.push({ k: k, label: k === 'autre' ? String(cat(e) || 'Autre frais').slice(0, 40) : nmK[1], m: +e.amount || 0, txt: String(e.note || '').slice(0, 80), v: '', exp: id, d: e.date || '', at: now, by: a.S.email || '', link: true }); });
           return { frais: frais };
-        }).then(function () { close(); a.log('stock', a.myName() + ' a relié ' + ids.length + ' dépense(s) au chargement ' + (L.pname || '') + ' → ' + (L.dest || '')); a.toast(ids.length + ' dépense' + (ids.length > 1 ? 's reliées' : ' reliée')); })
+        }).then(function () { close(); if (after) setTimeout(after, 900); a.log('stock', a.myName() + ' a relié ' + ids.length + ' dépense(s) au chargement ' + (L.pname || '') + ' → ' + (L.dest || '')); a.toast(ids.length + ' dépense' + (ids.length > 1 ? 's reliées' : ' reliée')); })
           .catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ').'); });
       };
     });
@@ -902,7 +902,7 @@
     var html = lots.map(function (L) {
       var c = calc(L), st = L.aband ? ' · abandonné' : L.status === 'fini' ? ' · terminé' : '';
       /* Sacs déjà vendus et encaissés par des factures pas encore reliées (le propriétaire, 19/12/2026 : « les 40 sacs du chargement de 44 sacs, on les a déjà encaissés ») : on relie d'abord ces factures, puis on dit ce qui reste. */
-      return '<div class="item" style="background:var(--fond,#f6f6f6);display:block"><b>Chargement du ' + esc(frD(L.day)) + (L.dest ? ' · ' + esc(L.dest) : '') + ' · ' + qn(L, c.q) + esc(st) + '</b><div class="row" style="justify-content:space-between;gap:8px;align-items:center;margin-top:4px"><span class="small muted">' + (c.sold > 0 ? 'Factures reliées : ' + qn(L, c.sold) + ' vendus' : 'Aucune facture reliée : des ' + esc(U(2)) + ' déjà vendus et encaissés ?') + '</span><button type="button" class="btn sm ghost" data-lk="' + esc(L.id) + '">Relier les factures déjà faites</button></div></div>' +
+      return '<div class="item" style="background:var(--fond,#f6f6f6);display:block"><b>Chargement du ' + esc(frD(L.day)) + (L.dest ? ' · ' + esc(L.dest) : '') + ' · ' + qn(L, c.q) + esc(st) + '</b><div class="row" style="justify-content:space-between;gap:8px;align-items:center;margin-top:4px"><span class="small muted">' + (c.sold > 0 ? 'Factures reliées : ' + qn(L, c.sold) + ' vendus' : 'Aucune facture reliée : des ' + esc(U(2)) + ' déjà vendus et encaissés ?') + '</span><button type="button" class="btn sm ghost" data-lk="' + esc(L.id) + '">Relier les factures déjà faites</button></div><div class="row" style="justify-content:space-between;gap:8px;align-items:center;margin-top:4px"><span class="small muted">' + (c.frais > 0 ? 'Frais reliés : ' + a.fmt(c.frais) + ' F' : 'Aucune dépense reliée (récolte, transport…)') + '</span><button type="button" class="btn sm ghost" data-le="' + esc(L.id) + '">Relier les dépenses déjà notées</button></div></div>' +
         c.V.map(function (v) { var i = rows.length; rows.push({ L: L, v: v }); return '<div class="item"><div class="grow"><b>' + esc(v.V.name || 'Vendeur') + '</b><div class="small muted">reçu ' + a.qty(v.given) + ' · vendu ' + a.qty(v.sold) + (v.lost ? ' · perdu ' + a.qty(v.lost) : '') + (v.back ? ' · revenu ' + a.qty(v.back) : '') + '</div></div><label style="display:flex;align-items:center;gap:6px"><span class="small muted">il lui reste</span><input class="input" data-sr="' + i + '" type="text" inputmode="decimal" style="width:84px" value="' + (L.aband && !c.sold ? 0 : Math.max(0, v.left)) + '"></label></div>'; }).join('');
     }).join('');
     a.sheet('<h2>Remettre le stock juste</h2><div class="small muted">' + esc(p.name || '') + ' · Les chargements faits avant le 19/12/2026 laissaient leurs sacs dans le stock jusqu\'à leur vente. Dites ce qui reste vraiment chez chaque vendeur et au magasin : le logiciel remet le stock juste, et les prochaines ventes de ces chargements ne sortiront plus rien du stock (les sacs sont déjà dehors).</div>' +
@@ -914,6 +914,8 @@
       '<button class="btn full" id="syGo" style="margin-top:10px">Remettre le stock juste</button>', function (el, close) {
       var $ = function (i) { return el.querySelector('#' + i); }, site = function () { return $('syS') ? $('syS').value : site0; };
       el.querySelectorAll('[data-lk]').forEach(function (b) { b.onclick = function () { var L0 = fnd(LOTS || [], function (x) { return x.id === b.dataset.lk; }); if (!L0) return; close(); linkSale(L0, function () { syncSheet(pid); }); }; });
+      /* Dépenses déjà notées (récolte, transport…) : reliées au chargement pour son bénéfice ; la dépense elle-même ne change pas (le propriétaire, 19/12/2026 : « oui si c'est plus simple »). */
+      el.querySelectorAll('[data-le]').forEach(function (b) { b.onclick = function () { var L0 = fnd(LOTS || [], function (x) { return x.id === b.dataset.le; }); if (!L0) return; close(); linkExp(L0, function () { syncSheet(pid); }); }; });
       var vals = function () { var R = 0, by = {}; rows.forEach(function (r, i) { var n = Math.max(0, r3(num(el.querySelector('[data-sr="' + i + '"]').value))); r.n = n; R += n; by[r.L.id] = r3((by[r.L.id] || 0) + n); }); return { R: r3(R), by: by }; };
       /* Le vrai nombre récolté depuis le début (le propriétaire, 19/12/2026 : « le nombre de sacs réellement récoltés : 187 sacs ») : ce qui manque est noté comme récolte sans champ. */
       var cur = null; var curShow = function () { $('syHc').textContent = cur === null ? 'Le logiciel compte la récolte…' : 'Le logiciel compte aujourd\'hui ' + a.qty(cur) + ' ' + U(cur) + ' récoltés depuis le début. Écrivez le vrai nombre : ce qui manque sera noté comme récolte sans champ.'; $('syH').placeholder = cur === null ? '…' : 'ex. ' + a.qty(cur); };
