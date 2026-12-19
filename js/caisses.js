@@ -93,12 +93,13 @@
     var a = A(), db = a.db, get = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); }, P0 = Promise.resolve([]);
     if (lim) return Promise.all([get(db.collection('sales').where('act', '==', 'agro')), get(db.collection('payments').where('act', '==', 'agro')), P0, P0, P0, Promise.all([get(db.collection('expenses').where('act', '==', 'agro')), get(db.collection('expenses').where('act', '==', 'suns'))]).then(function (e) { return e[0].concat(e[1]); }), P0, null, null, null, null, P0]).then(function (r) {
       var keep = AC.list, keepG = GOODS; AC.list = lim; LIM = 1;
-      try { return calc(r); } finally { AC.list = keep; GOODS = keepG; LIM = 0; }
+      var K = {}; r[0].forEach(function (x) { K['s:' + x.id] = 1; }); r[1].forEach(function (x) { K['p:' + x.id] = 1; }); r[5].forEach(function (x) { K['e:' + x.id] = 1; });
+      try { var out = calc(r); out.keys = K; return out; } finally { AC.list = keep; GOODS = keepG; LIM = 0; }
     });
     return accounts().then(function () { return Promise.all([get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves')), window.SU_CORP ? window.SU_CORP.load() : null, window.SU_PAY ? window.SU_PAY.load() : null, window.SU_RESALE ? window.SU_RESALE.load() : null, window.SU_LOANS ? window.SU_LOANS.load() : null, get(db.collection('echanges').where('k', '==', 'argent'))]).then(calc); });
   }
   function calc(r) {
-      var a = A(), mv = [], cur = { acct: '', site: '', act: '' }, push = function (t, acc, amt, label, src) { if (amt) mv.push({ t: t, acc: acc, amt: amt, label: label, src: src, acct: acctOf(cur.acct, cur.site, cur.act, amt, src), by: cur.by, c: cur.c || 0, c0: cur.c0 || 0, sid: cur.sid || '' }); }, at = function (x) { cur = { by: (x && (x.byName || x.by)) || '', acct: (x && x.acct) || '', site: (x && x.site) || '', act: (x && (x.act || (x.items && window.SU_ACT_OF ? window.SU_ACT_OF(x.items) : ''))) || '', c: x && (x.at || x.createdAt) ? ms(x.at || x.createdAt) : 0 }; /* c : quand la pièce a été enregistrée (agroLedger) */
+      var a = A(), mv = [], cur = { acct: '', site: '', act: '' }, push = function (t, acc, amt, label, src) { if (amt) mv.push({ t: t, acc: acc, amt: amt, label: label, src: src, acct: acctOf(cur.acct, cur.site, cur.act, amt, src), by: cur.by, c: cur.c || 0, c0: cur.c0 || 0, sid: cur.sid || '', k: cur.k || '' }); }, at = function (x) { cur = { by: (x && (x.byName || x.by)) || '', acct: (x && x.acct) || '', site: (x && x.site) || '', act: (x && (x.act || (x.items && window.SU_ACT_OF ? window.SU_ACT_OF(x.items) : ''))) || '', c: x && (x.at || x.createdAt) ? ms(x.at || x.createdAt) : 0 }; /* c : quand la pièce a été enregistrée (agroLedger) */
         /* Vente agro faite par une personne qui a un compte de versement : l'argent est chez elle, donc dans son compte, jusqu'au versement à Mandiaye. */
         var h = x && hold(x.by); if (h && h.agro && cur.act === 'agro' && ms(x.at || x.createdAt) >= h.since) cur.acct = h.id;
         /* Atelier (Ablaye, 07/12/2026) : l'argent des factures et paiements qu'il encaisse lui-même est chez lui, donc dans son compte, jusqu'au versement à Mandiaye. */
@@ -119,7 +120,7 @@
       r[0].forEach(function (s) { var T = Math.round(+s.total || 0), v = Math.max(0, Math.round(+((s.sub || {}).tva) || 0)), H = T - v, sh = splitOf(s), m = Math.round(H * sh.m), d = Math.round(H * sh.d); Q[s.id] = { p: H - m - d, m: m, d: d, v: v, v0: v, T: T }; });
       /* Échange (véhicule, terrain…) : ce n'est pas de l'argent, il ne va dans aucune caisse. On le montre à part : « Biens reçus en échange ». */
       GOODS = [];
-      r[0].forEach(function (s) { var off = s.status === 'annulee'; if (s.legacy || s.pay === 'credit' || s.offline) return; if (s.pay === 'echange') { if (off) return; GOODS.push({ t: ms(s.at), amt: Math.round(+s.total || 0), label: 'Vente ' + (s.no || '') + ((s.client || {}).name ? ' · ' + s.client.name : ''), d: '' }); return; } at(s); if (off) cur.sid = s.id; var q = Q[s.id] || { m: 0, d: 0, v: 0 }; pushParts(ms(s.at), accOf(s.pay), s.total || 0, 'Vente ' + (s.no || ''), 'vente', q.m, q.d, q.v); });
+      r[0].forEach(function (s) { var off = s.status === 'annulee'; if (s.legacy || s.pay === 'credit' || s.offline) return; if (s.pay === 'echange') { if (off) return; GOODS.push({ t: ms(s.at), amt: Math.round(+s.total || 0), label: 'Vente ' + (s.no || '') + ((s.client || {}).name ? ' · ' + s.client.name : ''), d: '' }); return; } at(s); cur.k = 's:' + s.id; if (off) cur.sid = s.id; var q = Q[s.id] || { m: 0, d: 0, v: 0 }; pushParts(ms(s.at), accOf(s.pay), s.total || 0, 'Vente ' + (s.no || ''), 'vente', q.m, q.d, q.v); });
       /* Facture annulée (avec son motif) : son argent ne compte plus, comme une vente payée comptant qu'on annule (demande du propriétaire, 13/12/2026).
          Mais la trace reste dans le détail du compte (demande du propriétaire, 19/12/2026 : « quand on annule une facture, la trace doit rester sur les détails
          du compte avec le motif de l'annulation », v888) : la vente et ses paiements restent à leur date, et le jour de l'annulation une ligne
@@ -127,7 +128,7 @@
       var XS = {}; r[0].forEach(function (s) { if (s.status === 'annulee') XS[s.id] = s; });
       r[1].slice().sort(function (x, y) { return ms(x.at) - ms(y.at); }).forEach(function (p) {
         if (p.mode === 'echange') { if (p.saleId && XS[p.saleId]) return; GOODS.push({ t: ms(p.at), amt: Math.round(+p.amount || 0), label: (p.clientName || '') + (p.saleNo ? ' · ' + p.saleNo : ''), d: p.detail || '' }); return; }
-        at(p); if (p.saleId && XS[p.saleId]) cur.sid = p.saleId; var amt = Math.round(+p.amount || 0), q = Q[p.saleId], am = 0, ad = 0, av = 0;
+        at(p); cur.k = 'p:' + p.id; if (p.saleId && XS[p.saleId]) cur.sid = p.saleId; var amt = Math.round(+p.amount || 0), q = Q[p.saleId], am = 0, ad = 0, av = 0;
         /* Paiement d'une vente Saloum Univers Services Groupe : la part de TVA (au prorata) va au compte TVA ; le reste : pièces, diagnostic, main d'œuvre. */
         if (q && amt > 0 && q.v > 0) { av = Math.min(q.v, Math.round(amt * q.v0 / (q.T || amt))); q.v -= av; amt -= av; }
         if (q && amt > 0) { var ap = Math.min(amt, q.p), rest = amt - ap; q.p -= ap; ad = Math.min(rest, q.d); q.d -= ad; rest -= ad; am = Math.min(rest, q.m); q.m -= am; }
@@ -136,7 +137,7 @@
       Object.keys(XS).forEach(function (id) {
         var s = XS[id], h = (s.history || []).filter(function (x) { return x && x.st === 'annulee'; }).pop(), t = +s.cancelAt || (h && +h.at) || ms(s.updatedAt) || ms(s.at), who = s.cancelByName || s.cancelBy || (h && h.by) || '';
         mv.filter(function (m) { return m.sid === id; }).forEach(function (m) {
-          mv.push({ t: Math.max(t, m.t), acc: m.acc, amt: -m.amt, label: 'Facture annulée' + (s.cancelReason ? ' (' + s.cancelReason + ')' : '') + ' · ' + m.label, src: 'annul', acct: m.acct, by: who, c: Math.max(t, m.t), c0: 0 });
+          mv.push({ t: Math.max(t, m.t), acc: m.acc, amt: -m.amt, label: 'Facture annulée' + (s.cancelReason ? ' (' + s.cancelReason + ')' : '') + ' · ' + m.label, src: 'annul', acct: m.acct, by: who, c: Math.max(t, m.t), c0: 0, k: m.k });
           m.label += ' · annulée ensuite';
         });
       });
@@ -145,10 +146,10 @@
       r[4].forEach(function (p) { at(p); push(ms(p.at), accOf(p.mode), -(p.amount || 0), 'Paiement fournisseur ' + (p.supplierName || '') + ' · ' + (p.purchaseNo || ''), 'fournisseur'); });
       /* Dépense annulée (v888, même règle que les factures) : la dépense reste à sa date, et le jour de l'annulation une ligne « Dépense annulée (motif) »
          rend l'argent dans le compte d'où elle était sortie. Le solde ne change pas ; le détail garde la trace. */
-      r[5].forEach(function (x) { if (x.legacy) return; var undo = x.status === 'annulee'; at(x); /* Toute dépense notée par Cheikh ou Elhadji sort de Versements Saloum Agro (son sous-compte), quelle que soit l'activité (demande du propriétaire, 08/12/2026). */ var hx = hold(x.by); if (hx && hx.agro && ms(x.at || x.createdAt) >= hx.since) cur.acct = hx.id; var d = x.date ? new Date(x.date + 'T12:00:00').getTime() : ms(x.at), n0 = mv.length, lab = (((window.SU_PURCH || {}).EXP || {})[x.cat] || x.cat || '') + (x.note ? ' · ' + x.note : '');
+      r[5].forEach(function (x) { if (x.legacy) return; var undo = x.status === 'annulee'; at(x); /* Toute dépense notée par Cheikh ou Elhadji sort de Versements Saloum Agro (son sous-compte), quelle que soit l'activité (demande du propriétaire, 08/12/2026). */ var hx = hold(x.by); if (hx && hx.agro && ms(x.at || x.createdAt) >= hx.since) cur.acct = hx.id; cur.k = 'e:' + x.id; var d = x.date ? new Date(x.date + 'T12:00:00').getTime() : ms(x.at), n0 = mv.length, lab = (((window.SU_PURCH || {}).EXP || {})[x.cat] || x.cat || '') + (x.note ? ' · ' + x.note : '');
         push(d, accOf(x.mode), -(x.amount || 0), 'Dépense ' + lab + (undo ? ' · annulée ensuite' : ''), 'depense');
         var m = mv[n0]; if (!undo || !m) return; var tc = +x.cancelAt || ms(x.updatedAt) || d; tc = Math.max(tc, d);
-        mv.push({ t: tc, acc: m.acc, amt: -m.amt, label: 'Dépense annulée' + (x.cancelReason ? ' (' + x.cancelReason + ')' : '') + ' · ' + lab, src: 'depense', acct: m.acct, by: x.cancelByName || x.cancelBy || '', c: tc, c0: 0, sid: '' }); });
+        mv.push({ t: tc, acc: m.acc, amt: -m.amt, label: 'Dépense annulée' + (x.cancelReason ? ' (' + x.cancelReason + ')' : '') + ' · ' + lab, src: 'depense', acct: m.acct, by: x.cancelByName || x.cancelBy || '', c: tc, c0: 0, sid: '', k: m.k }); });
       r[6].forEach(function (m) {
         at(m); var t = ms(m.at), lab = (MOVE[m.type] || m.type) + (m.note ? ' · ' + m.note : '');
         if (m.type === 'retrait') push(t, m.acc, -m.amount, lab, 'main');
@@ -194,14 +195,14 @@
       var mv = r[0] || [], fixes = r[2];
       var accs = AC.list.filter(function (c) { return AGRO_ACC.indexOf(c.id) >= 0; }).map(function (c) {
         var base = (+c.opening || 0) + (c.adjust && c.adjust.on ? (+c.adjust.amount || 0) : 0) + (c.startAdjust ? (+c.startAdjust.amount || 0) : 0);
-        var M = mv.filter(function (m) { return m.acct === c.id; }).map(function (m) { return { t: m.t, amt: Math.round(m.amt), label: String(m.label || '').slice(0, 160), by: String(m.by || '').slice(0, 60), acc: m.acc || '', src: m.src || '' }; });
+        var M = mv.filter(function (m) { return m.acct === c.id; }).map(function (m) { var o = { t: m.t, amt: Math.round(m.amt), label: String(m.label || '').slice(0, 160), by: String(m.by || '').slice(0, 60), acc: m.acc || '', src: m.src || '' }; if (m.k) o.k = m.k; return o; });
         fixes.filter(function (f) { return f.accId === c.id; }).forEach(function (f) { M.push({ t: +f.at || 0, amt: Math.round(+f.amount || 0), label: ((f.xfer ? 'Transfert' + (f.amount < 0 ? ' vers ' : ' depuis ') + (f.peerName || '') : 'Correction du solde') + (f.reason ? ' · ' + f.reason : '')).slice(0, 160), by: String(f.byName || '').slice(0, 60), acc: f.mode || '', src: 'fix' }); });
         if (base) M.push({ t: 0, amt: Math.round(base), label: 'Solde de départ', by: '', acc: '', src: 'base' });
         M.sort(function (x, y) { return y.t - x.t; });
-        return { id: c.id, name: c.name || c.id, closed: !!c.closed, holder: !!c.holder, agro: !!c.agro, bal: Math.round(M.reduce(function (t, m) { return t + m.amt; }, 0)), moves: M.slice(0, 1500) };
+        return { id: c.id, name: c.name || c.id, closed: !!c.closed, holder: !!c.holder, agro: !!c.agro, bal: Math.round(M.reduce(function (t, m) { return t + m.amt; }, 0)), moves: M.slice(0, 1500), cut: M.length > 1500 ? M[1499].t : 0 };
       });
       /* Rangé en arrière-plan : la page n'attend pas l'enregistrement. */
-      db.collection('agroView').doc('ledger').set({ at: Date.now(), by: a.S.email, byName: a.myName(), accs: accs }).catch(function () {});
+      db.collection('agroView').doc('ledger').set({ at: Date.now(), by: a.S.email, byName: a.myName(), accs: accs, kv: 1 }).catch(function () {});
       return accs;
     }).catch(function () { return null; });
   }
@@ -218,6 +219,23 @@
         L = AGRO_ACC.map(function (id, i) { return L[i] || D.accs.filter(function (c) { return c.id === id; }).map(function (c) { return { id: c.id, name: c.name, holder: c.holder || '', agro: !!c.agro, closed: !!c.closed }; })[0] || null; }).filter(Boolean); if (!L.length) return D;
         return load(L).then(function (mv) {
           var by = {}, n = 0; D.accs.forEach(function (c) { by[c.id] = c; });
+          /* Tout se met à jour tout de suite (le propriétaire, 19/12/2026 : « après la modification, la mise à jour doit être appliquée partout où la modification
+             les concerne », v892) : chaque mouvement du calcul porte la pièce d'où il vient (k : vente, paiement ou dépense). Pour chaque pièce que cet appareil peut
+             lire, les lignes du dernier calcul sont remplacées par le même calcul refait ici : une pièce nouvelle, modifiée (montant, date, compte) ou annulée
+             compte tout de suite, sans attendre le calcul suivant. Les pièces qu'il ne peut pas lire (achats, salaires, transferts…) gardent la ligne du dernier calcul. */
+          if (D.kv && mv.keys) {
+            var K = mv.keys, sig = function (m) { return m.k + '|' + Math.round(+m.amt || 0) + '|' + m.t + '|' + String(m.label || '').slice(0, 160); };
+            D.accs.forEach(function (c) {
+              var cut = +c.cut || 0, old = c.moves || [], dev = mv.filter(function (m) { return m.acct === c.id && m.k; }), ok = {}, was = {}, d = 0, keep = [];
+              old.forEach(function (m) { if (m.k && K[m.k]) ok[m.k] = 1; }); dev.forEach(function (m) { ok[m.k] = 1; });
+              /* Liste du dernier calcul coupée (plus de 1 500 lignes) : une pièce qui a une ligne plus ancienne que la coupure garde celle du calcul. */
+              if (cut) dev.forEach(function (m) { if (m.t < cut) ok[m.k] = 0; });
+              old.forEach(function (m) { if (m.k && ok[m.k]) { var s0 = sig(m); was[s0] = (was[s0] || 0) + 1; d -= Math.round(+m.amt || 0); } else keep.push(m); });
+              dev.forEach(function (m) { if (!ok[m.k]) return; var v = Math.round(m.amt), o = { t: m.t, amt: v, label: String(m.label || '').slice(0, 160), by: String(m.by || '').slice(0, 60), acc: m.acc || '', src: m.src || '', k: m.k }, s1 = sig(o); if (was[s1]) was[s1]--; else { o.live = 1; n++; } keep.push(o); d += v; });
+              c.moves = keep.sort(function (x, y) { return y.t - x.t; }); c.bal = Math.round((+c.bal || 0) + d);
+            });
+            D.live = n; return D;
+          }
           mv.forEach(function (m) { var c = by[m.acct]; if (!c || !(m.c > D.at) || (m.c0 && m.c0 > D.at)) return; /* c0 : annulation d'une dépense notée après le calcul : ni la dépense ni son annulation ne comptent */ var v = Math.round(m.amt); (c.moves = c.moves || []).push({ t: m.t, amt: v, label: String(m.label || '').slice(0, 160), by: String(m.by || '').slice(0, 60), acc: m.acc || '', src: m.src || '', live: 1 }); c.bal = Math.round((+c.bal || 0) + v); n++; });
           if (n) D.accs.forEach(function (c) { (c.moves || []).sort(function (x, y) { return y.t - x.t; }); });
           D.live = n; return D;
