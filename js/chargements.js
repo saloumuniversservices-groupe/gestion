@@ -641,7 +641,10 @@
      Refusé s'il devient pareil à un autre frais du chargement. Un frais déjà compté quand le vendeur a remis l'argent ne se modifie plus ici. */
   function fEdit(L, fid) {
     var a = A(), F = fnd(L.frais, function (x) { return x.id === fid; }); if (!F) return;
-    if (F.set && !F.pvOld && F.exp) return a.toast('Ce frais est déjà compté dans l\'argent remis par le vendeur : il ne se modifie plus ici.');
+    /* Frais déjà compté quand le vendeur a remis l'argent (payé avec l'argent des ventes) : il ne change plus lui-même (ses factures sont déjà payées de ce montant),
+       mais on peut l'augmenter : la différence est notée à part, comme un frais « Supplément » du même genre, payé par le vendeur (compté quand il remet l'argent)
+       ou par nous (sort de notre caisse). */
+    var LK = !!(F.set && !F.pvOld && F.exp), PV = LK ? fnd(L.vend, function (y) { return y.id === F.pv; }) : null, old = Math.round(+F.m || 0);
     var K = FR.concat([['autre', 'Autre frais']]), q = +L.q || 0;
     var ch = function (name, list, cur) { return '<div class="roles">' + list.map(function (k) { return '<label class="choice"><input type="radio" name="' + name + '" value="' + a.esc(k[0]) + '"' + (k[0] === cur ? ' checked' : '') + '><b>' + a.esc(k[1]) + '</b></label>'; }).join('') + '</div>'; };
     /* Plusieurs prix pour un même frais (le propriétaire, 19/12/2026 : « quand ils récoltent, il y a un gars qu'on devait payer 500 F de plus par sac ») :
@@ -654,13 +657,15 @@
     if (/^en tout$/i.test(note0)) note0 = '';
     if (!R0.length) R0.push({ q: '', px: '' });
     var row = function (r) { return '<div class="row" data-er style="gap:6px;margin:6px 0;align-items:center"><input class="input" type="number" inputmode="decimal" data-q placeholder="' + a.esc(un(L, 2)) + '" value="' + (r.q || '') + '" style="width:96px"><span>×</span><input class="input grow" type="number" inputmode="numeric" data-p placeholder="CFA" aria-label="Prix d\'un ' + a.esc(un(L, 1)) + ' en CFA" value="' + (r.px || '') + '"><button type="button" class="btn ghost btn-retirer" data-x aria-label="Retirer">Retirer</button></div>'; };
-    a.sheet('<h2>Modifier le frais</h2><div class="muted small">Le même frais est changé, jamais enregistré une 2e fois' + (F.exp ? ' ; sa dépense dans Dépenses change avec lui' : '') + '.</div><div class="field"><span>Quoi</span>' + ch('eK', K, F.k || 'autre') + '</div>' +
-      '<label class="field" id="eLw"' + (F.k === 'autre' ? '' : ' hidden') + '><span>Nom du frais</span><input class="input" id="eL" value="' + a.esc(F.k === 'autre' ? F.label || '' : '') + '"></label>' +
+    a.sheet('<h2>Modifier le frais</h2>' + (LK ? '<div class="note">« ' + a.esc(F.label || 'Frais') + ' » (' + a.fmt(old) + ' F) est déjà compté quand ' + a.esc(PV ? PV.name : 'le vendeur') + ' a remis l\'argent. Écrivez le vrai calcul ci-dessous : la différence sera notée à part, « ' + a.esc(F.label || 'Frais') + ' · Supplément », sans toucher à ce qui est déjà compté.</div>' : '<div class="muted small">Le même frais est changé, jamais enregistré une 2e fois' + (F.exp ? ' ; sa dépense dans Dépenses change avec lui' : '') + '.</div>') +
+      '<div class="field"' + (LK ? ' hidden' : '') + '><span>Quoi</span>' + ch('eK', K, F.k || 'autre') + '</div>' +
+      '<label class="field" id="eLw"' + (F.k === 'autre' && !LK ? '' : ' hidden') + '><span>Nom du frais</span><input class="input" id="eL" value="' + a.esc(F.k === 'autre' ? F.label || '' : '') + '"></label>' +
       '<div class="field"><span>Calcul par ' + a.esc(un(L, 1)) + ' (une ligne par prix)</span><div id="eR">' + R0.map(row).join('') + '</div><button type="button" class="btn ghost" id="eA">+ Un autre prix</button>' +
       '<div class="small muted" style="margin-top:4px">Quelqu\'un payé plus cher ? Ex. 48 ' + a.esc(un(L, 48)) + ' × 1 500 F, puis « + Un autre prix » : 10 ' + a.esc(un(L, 10)) + ' × 2 000 F. Le montant se calcule tout seul.</div></div>' +
       '<label class="field"><span>Montant en tout (F)</span><input class="input" type="number" inputmode="numeric" id="eM" value="' + Math.round(+F.m || 0) + '"></label><div class="note" id="eS" hidden></div>' +
-      '<label class="field"><span>Précision (facultatif)</span><input class="input" id="eT" value="' + a.esc(note0) + '" placeholder="ex. 500 F de plus pour un récolteur"></label>' +
-      '<label class="field"><span>Jour</span><input class="input" id="eD" type="date" value="' + a.esc(F.d || day()) + '"></label><div class="small" id="eE" style="color:var(--rouge)" hidden></div><button class="btn full" id="eGo">Enregistrer les modifications</button>', function (el, close) {
+      '<label class="field"><span>Précision (facultatif)</span><input class="input" id="eT" value="' + a.esc(LK ? '' : note0) + '" placeholder="ex. 500 F de plus pour un récolteur"></label>' +
+      (LK ? '<div class="field"><span>Qui a payé la différence</span>' + ch('eW', [[F.pv, (PV ? PV.name : 'Le vendeur') + ' (avec l\'argent des ventes)'], ['', 'Nous (sort de notre caisse)']], F.pv) + '</div><div class="field" id="ePw" hidden><span>Payé en</span>' + radios('eP', 'especes') + '</div>' : '') +
+      '<label class="field"><span>Jour</span><input class="input" id="eD" type="date" value="' + a.esc(LK ? day() : F.d || day()) + '"></label><div class="small" id="eE" style="color:var(--rouge)" hidden></div><button class="btn full" id="eGo">Enregistrer les modifications</button>', function (el, close) {
       var $ = function (i) { return el.querySelector('#' + i); }, val = function (n) { return (el.querySelector('input[name=' + n + ']:checked') || {}).value || ''; };
       var rows = function () { var l = [], bad = false; [].forEach.call(el.querySelectorAll('[data-er]'), function (r) { var qq = r3(num(r.querySelector('[data-q]').value)), pp = Math.round(num(r.querySelector('[data-p]').value)); if (qq > 0 && pp > 0) l.push({ q: qq, px: pp }); else if (qq > 0 || pp > 0) bad = true; }); return { l: l, bad: bad }; };
       var ltxt = function (l) { return l.map(function (r) { return a.qty(r.q) + ' ' + un(L, r.q) + ' × ' + a.fmt(r.px) + ' F'; }).join(' + '); };
@@ -669,7 +674,7 @@
         M.readOnly = !!R.l.length; M.style.opacity = R.l.length ? '.75' : '';
         if (R.l.length) { M.value = t; S.innerHTML = a.esc(ltxt(R.l)) + ' = <b>' + a.fmt(t) + ' F</b>' + (Math.round(+F.m || 0) !== t ? ' (avant : ' + a.fmt(F.m) + ' F)' : ''); S.hidden = false; } else S.hidden = true;
       };
-      el.addEventListener('change', function () { $('eLw').hidden = val('eK') !== 'autre'; });
+      el.addEventListener('change', function () { $('eLw').hidden = LK || val('eK') !== 'autre'; if ($('ePw')) $('ePw').hidden = !!val('eW'); });
       el.addEventListener('input', function (e) { if (e.target.closest('#eR')) sum(); });
       $('eA').onclick = function () { var d = document.createElement('div'); d.innerHTML = row({ q: '', px: '' }); $('eR').appendChild(d.firstChild); };
       $('eR').onclick = function (e) { var x = e.target.closest('[data-x]'); if (!x) return; var r = x.closest('[data-er]'); if (el.querySelectorAll('[data-er]').length > 1) r.remove(); else [].forEach.call(r.querySelectorAll('input'), function (i) { i.value = ''; }); sum(); };
@@ -678,7 +683,17 @@
         var R = rows(), k = val('eK') || 'autre', m = Math.round(num($('eM').value)), lab = $('eL').value.trim(), note = $('eT').value.trim(), b = this, err = function (t) { $('eE').textContent = t; $('eE').hidden = !t; };
         if (R.bad) return err('Écrivez les ' + un(L, 2) + ' et le prix de chaque ligne (ou retirez la ligne).');
         if (R.l.length) m = R.l.reduce(function (s, r) { return s + Math.round(r.q * r.px); }, 0);
-        if (!(m > 0)) return err('Écrivez le montant.'); if (k === 'autre' && !lab) return err('Écrivez le nom du frais.');
+        if (!(m > 0)) return err('Écrivez le montant.');
+        if (LK) {
+          var dif = m - old, ex = R.l.slice(0), r0 = R0.filter(function (r) { return r.q > 0 && r.px > 0; });
+          if (!(dif > 0)) return err('Ce frais est déjà compté (' + a.fmt(old) + ' F) : écrivez un calcul plus élevé ; seule la différence est notée.');
+          if (r0.length && r0.every(function (r, i) { return ex[i] && ex[i].q === r.q && ex[i].px === r.px; })) ex = ex.slice(r0.length);
+          var st = 'Supplément · ' + (ex.length ? ltxt(ex) : a.fmt(old) + ' F → ' + a.fmt(m) + ' F') + (note ? ' · ' + note : ''), w = val('eW');
+          b.disabled = true;
+          return window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: (el.querySelector('input[name=eP]:checked') || {}).value || 'especes', name: a.myName(), frais: [{ k: F.k || 'autre', label: F.label || '', m: dif, txt: st.slice(0, 80), d: $('eD').value || day(), pv: w }] })
+            .then(function () { close(); a.toast('Supplément de ' + a.fmt(dif) + ' F noté' + (w ? ', à la charge de ' + (PV ? PV.name : 'du vendeur') + ' (compté quand il remet l\'argent)' : ', noté dans Dépenses')); }).catch(function (e) { b.disabled = false; err('Refusé (' + errOf(e) + ').'); });
+        }
+        if (k === 'autre' && !lab) return err('Écrivez le nom du frais.');
         var dup = (L.frais || []).filter(function (x) { return x.id !== F.id && !x.del && x.k === k && Math.round(+x.m || 0) === m && (k !== 'autre' || String(x.label || '').trim().toLowerCase() === lab.toLowerCase()); })[0];
         if (dup) return err('Ce frais existe déjà dans ce chargement : ' + (dup.label || k) + ' ' + a.fmt(dup.m) + ' F' + (dup.d ? ' le ' + frD(dup.d) : '') + '. Il ne sera pas enregistré deux fois.');
         var txt = (R.l.length ? ltxt(R.l) : 'en tout') + (note ? ' · ' + note : '');
