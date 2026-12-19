@@ -170,17 +170,18 @@
     }).join('') + '</div><div class="small muted">Touchez un chargement pour l\'ouvrir.</div>' : '<div class="empty">Aucun chargement en cours.</div>'));
   }
   function kOwes(cur, title, one) {
-    var a = A(), esc = a.esc, fmt = a.fmt, tot = 0, h = '';
+    /* « Avances reçues » compte les avances, pas ce qui est dû (19/12/2026, photo : le détail disait 0 F avec une avance de 264 600 F). */
+    var a = A(), esc = a.esc, fmt = a.fmt, tot = 0, h = '', isAv = String(title || '').indexOf('Avances') === 0;
     cur.forEach(function (x) {
       var L = x.L, rows = x.c.V.filter(function (v) { return v.owes || v.adv || v.av; }); if (!rows.length) return;
       h += (one ? '' : kHead(L)) + rows.map(function (v) {
-        tot += v.owes;
+        tot += isAv ? v.av : v.owes;
         return '<div class="item" style="display:block"><div class="row" style="justify-content:space-between;gap:8px"><b>' + esc(v.V.name) + '</b>' + (v.owes ? '<b style="color:var(--rouge);white-space:nowrap">doit ' + fmt(v.owes) + ' F</b>' : '<span class="small muted">ne doit rien</span>') + '</div>' +
           v.rows.filter(function (r) { return r.left > 0; }).map(function (r) { return '<div class="small">• ' + frD(r.x.d) + ' · <a href="#" data-sale="' + esc(r.x.id) + '">' + esc(r.x.no || 'facture') + '</a> : reste ' + fmt(r.left) + ' F</div>'; }).join('') +
           (v.fpend ? '<div class="small muted">− frais à sa charge ' + fmt(v.fpend) + ' F (déjà retirés)</div>' : '') + (v.av ? '<div class="small" style="color:var(--vert)">Avance remise : ' + fmt(v.av) + ' F (ventes pas encore dites)</div>' : '') + (v.adv ? '<div class="small" style="color:var(--rouge)">On lui doit ' + fmt(v.adv) + ' F (frais payés de sa poche)</div>' : '') + '</div>';
       }).join('');
     });
-    kSheet(title || 'Argent chez les vendeurs', fmt(tot) + ' F', h ? '<div class="card list" style="margin-top:10px">' + h + '</div>' : '<div class="note" style="margin-top:10px">Personne ne doit d\'argent : toutes les ventes notées sur les chargements en cours sont payées. Ce chiffre monte à chaque « A vendu » et baisse quand le vendeur remet l\'argent.</div>');
+    kSheet(title || 'Argent chez les vendeurs', fmt(tot) + ' F', (isAv && tot ? '<div class="note small" style="margin-top:10px">Argent déjà remis par le vendeur avant de dire combien il a vendu et à quel prix. Il est déjà dans la caisse ; à sa prochaine « A vendu », cette avance paie la facture toute seule.</div>' : '') + (h ? '<div class="card list" style="margin-top:10px">' + h + '</div>' : '<div class="note" style="margin-top:10px">Personne ne doit d\'argent : toutes les ventes notées sur les chargements en cours sont payées. Ce chiffre monte à chaque « A vendu » et baisse quand le vendeur remet l\'argent.</div>'));
   }
   function kSales(cur, title, one) {
     var a = A(), esc = a.esc, fmt = a.fmt, tot = 0, h = '';
