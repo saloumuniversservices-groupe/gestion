@@ -61,8 +61,10 @@
   /* Rapide (demande du propriétaire, 12/12/2026) : les chiffres gardés dans l'appareil s'affichent tout de suite ; si le serveur a du nouveau,
      le tableau de bord se redessine tout seul quelques secondes après (fresh()). */
   var LASTEL = null, FRT = 0;
-  function fresh() { clearTimeout(FRT); FRT = setTimeout(function () { DAt = 0; if (LASTEL && LASTEL.isConnected && !document.querySelector('.sheet-bg')) render(LASTEL); }, 800); }
+  function fresh() { clearTimeout(FRT); FRT = setTimeout(function () { DAt = 0; if (!LASTEL || !LASTEL.isConnected) return; if (document.querySelector('.sheet-bg')) return fresh(); /* une fenêtre est ouverte : on attend qu'elle se ferme */ render(LASTEL); }, 800); }
   function fget(q) { var a = A(); return a.fastGet ? a.fastGet(q, fresh) : q.get(); }
+  /* Une vente, un paiement, une dépense ou un retour change, ici ou sur un autre appareil (salesWatch() de app.js, v887) : les chiffres se refont tout seuls. */
+  window.addEventListener('su-facture', function () { DAt = 0; fresh(); });
   function all(q) { return fget(q).then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { return []; }); }
   function one(ref) { return fget(ref).then(function (d) { return d.exists ? d.data() : null; }).catch(function () { return null; }); }
 

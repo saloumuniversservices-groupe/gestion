@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '886'; window.SU_V = APP_V;
+  var APP_V = '887'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -281,6 +281,43 @@
       setTimeout(stop, 60000);
     });
   }
+  /* 1 ter. Tout à jour tout de suite, sur tous les appareils (demande du propriétaire, 19/12/2026 : « quand Elhadji fait une modification ou une annulation
+     d'une vente, la mise à jour doit être rapide, automatique, instantanée », puis « quoi qu'il fasse, la mise à jour doit être immédiate », v887) :
+     une seule écoute pour tout le logiciel des ventes, des paiements, des dépenses et des chargements / cultures (responsable agro : seulement ce qu'il a le droit
+     de lire). Dès qu'une de ces pièces est ajoutée, modifiée ou annulée, sur cet appareil ou ailleurs (logiciel, WhatsApp, relais), la copie de l'appareil est
+     déjà à jour et l'événement « su-facture » prévient les pages ouvertes, qui se redessinent sans « Chargement… » (Toutes les ventes, tableau de bord,
+     Saloum Agro, Comptes de caisse, Dépenses, Chargements…). Une écoute refusée par la base est laissée de côté jusqu'à la prochaine connexion. */
+  var SW = null, SWT = 0;
+  function liveTell(coll) { clearTimeout(SWT); SWT = setTimeout(function () { try { window.dispatchEvent(new CustomEvent('su-facture', { detail: { live: true, coll: coll } })); } catch (e) {} }, 400); }
+  function salesWatch() {
+    if (SW || !S.email || !S.staff && !S.owner) return;
+    var ag = agroOnly(), C = db.collection.bind(db);
+    var Q = ag ? [['sales', C('sales').where('act', '==', 'agro')], ['payments', C('payments').where('act', '==', 'agro')], ['expenses', C('expenses').where('act', 'in', ['agro', 'suns'])], ['cultures', C('cultures')]]
+      : [['sales', C('sales').where('day', '>=', '2020-01-01')], ['payments', C('payments')], ['expenses', C('expenses')], ['returns', C('returns')], ['cultures', C('cultures')]];
+    SW = [];
+    Q.forEach(function (x) {
+      var first = true, un = null;
+      try {
+        un = x[1].onSnapshot(function (s) { if (first) { first = false; return; } if (s.docChanges().length) liveTell(x[0]); }, function () { try { if (un) un(); } catch (e) {} });
+        SW.push(un);
+      } catch (e) {}
+    });
+    S.unsub.push(function () { (SW || []).forEach(function (u) { try { u(); } catch (e) {} }); SW = null; });
+  }
+  /* Les pages qui calculent tout en une fois (Comptes de caisse, Rapports, Comptabilité) se refont toutes seules, à la même hauteur ;
+     jamais pendant qu'une fenêtre est ouverte ou qu'on écrit : on attend, puis on les refait. */
+  var LRD = { caisses: 1, rapports: 1, compta: 1 }, LRT = 0;
+  window.addEventListener('su-facture', function () {
+    var go = function () {
+      var id = S.route; if (!LRD[id] || !window.SU_VIEWS || typeof window.SU_VIEWS[id] !== 'function') return;
+      var ae = document.activeElement;
+      if (document.querySelector('.sheet-bg') || ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) { clearTimeout(LRT); LRT = setTimeout(go, 2000); return; }
+      var nav0 = S.nav, y = window.scrollY, arg = decodeURIComponent((location.hash.replace(/^#\/?/, '') || '').split('?')[0].split('/').slice(1).join('/'));
+      try { clearViewSubs(); S.back = true; window.SU_VIEWS[id](arg); } catch (e) { reportErr(e); }
+      [60, 400].forEach(function (t) { setTimeout(function () { if (S.nav === nav0 && Math.abs(window.scrollY - y) > 4) window.scrollTo(0, y); }, t); });
+    };
+    clearTimeout(LRT); LRT = setTimeout(go, 600);
+  });
   /* 2. Une erreur ne casse jamais le logiciel : on la note (dans ce téléphone), on prévient gentiment, et on continue. */
   var errT = 0;
   function reportErr(e) {
@@ -1378,6 +1415,7 @@
     var kh = keyHere(); curKey = kh.k;
     S.back = !!kh.back; /* un Retour : la page revient comme on l'a laissée ; sinon (menu, lien) elle repart de zéro, recherche comprise (js/garde.js) */
     clearViewSubs();
+    try { salesWatch(); } catch (e) {}
     var parts = (location.hash.replace(/^#\/?/, '') || 'accueil').split('?')[0].split('/');
     var id = parts[0], arg = decodeURIComponent(parts.slice(1).join('/'));
     if (S.wifiOnly && id !== 'wifi') { id = 'wifi'; arg = ''; }
