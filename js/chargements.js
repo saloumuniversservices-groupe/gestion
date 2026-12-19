@@ -16,7 +16,7 @@
   /* Les frais d'un chargement ; le 3e élément = « en tout » par défaut (le transport des récolteurs se paie souvent en une fois, 18/12/2026). */
   var FR = [['recolte', 'Récolte'], ['recolteurs', 'Transport des récolteurs', 't'], ['transport', 'Transport'], ['dechargement', 'Déchargement'], ['mairie', 'Taxe de la mairie (juuti)']];
   var PAYM = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement' };
-  var LOTS = null, SALES = {}, PAYS = {}, EXPS = {}, PRODS = [], CULTS = [], ERR = '', subs = 0, draw = function () {}, CLIS = null;
+  var LOTS = null, SALES = {}, PAYS = {}, EXPS = {}, EXPOK = false, PRODS = [], CULTS = [], ERR = '', subs = 0, draw = function () {}, CLIS = null;
   function day(d) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(d || new Date()); }
   function frD(k) { return String(k || '').split('-').reverse().join('/'); }
   function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : 0; }
@@ -37,7 +37,7 @@
     on(a.db.collection('cultures').where('kind', '==', 'lot'), function (q) { LOTS = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; LOTS.push(x); }); LOTS.sort(function (x, y) { return String(y.day || '').localeCompare(String(x.day || '')) || (+y.at || 0) - (+x.at || 0); }); draw(); });
     on(a.db.collection('sales').where('act', '==', 'agro'), function (q) { SALES = {}; q.forEach(function (d) { var x = d.data(); x.id = d.id; SALES[d.id] = x; }); draw(); });
     on(a.db.collection('payments').where('act', '==', 'agro'), function (q) { PAYS = {}; q.forEach(function (d) { var x = d.data(); if (!x.saleId) return; (PAYS[x.saleId] = PAYS[x.saleId] || []).push(x); }); draw(); });
-    on(a.db.collection('expenses').where('act', '==', 'agro'), function (q) { EXPS = {}; q.forEach(function (d) { EXPS[d.id] = d.data(); }); draw(); });
+    on(a.db.collection('expenses').where('act', '==', 'agro'), function (q) { EXPS = {}; q.forEach(function (d) { EXPS[d.id] = d.data(); }); EXPOK = true; draw(); });
     a.db.collection('cultures').where('kind', '==', 'culture').get().then(function (q) { CULTS = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; if (x.status !== 'fin') CULTS.push(x); }); }).catch(function () {});
     if (window.SU_STOCK) window.SU_STOCK.watchProducts(function (l) { if (l) { PRODS = l.filter(agroP); draw(); } });
   }
@@ -134,7 +134,7 @@
         '<div class="grid4">' + k('Envoyés', qn(L, c.q)) + k('Vendus', qn(L, c.sold)) + k('Chez les vendeurs', qn(L, c.left)) + (c.notGiven > 0 ? k('Pas encore donnés', qn(L, c.notGiven)) : '') + (c.lost + c.back > 0 ? k('Perdus ou revenus', qn(L, c.lost + c.back)) : '') +
         k('Bénéfice à ce jour', fmt(c.benef) + ' F', c.benef < 0 ? 'warn' : '') + k('Argent chez les vendeurs', fmt(c.owes) + ' F', c.owes ? 'warn' : '') + (c.av ? k('Avances reçues (ventes pas encore dites)', fmt(c.av) + ' F') : '') + '</div>' +
         (ed && L.old && !(L.ventes || []).length ? '<div class="card" style="border-left:4px solid var(--vert)"><b>Chargement déjà vendu</b><div class="small muted">Reliez ses factures et ses dépenses déjà notées dans le logiciel : rien n\'est refait, rien n\'est compté deux fois.</div><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="ldLS2">Relier les factures déjà faites</button><button class="btn ghost" id="ldLE2">Relier les dépenses déjà notées</button></div></div>' : '') +
-        '<div class="card"><div class="card-h"><span>Vendeurs</span>' + (ed ? '<span class="row" style="gap:6px;flex-wrap:wrap">' + (!done && c.notGiven > 0 ? '<button class="btn ghost" id="ldAV2">+ Ajouter un vendeur</button>' : '') + '<button class="btn ghost" id="ldLS">Relier une facture déjà faite</button></span>' : '') + '</div><div class="list">' +
+        '<div class="card"><div class="card-h"><span>Vendeurs</span>' + (ed ? '<span class="row" style="gap:6px;flex-wrap:wrap">' + (!done && c.notGiven > 0 ? '<button class="btn ghost" id="ldAV2">+ Ajouter un vendeur</button>' : '') + '</span>' : '') + '</div><div class="list">' +
         (c.V.length ? c.V.map(function (v, i) {
           var V = v.V;
           return '<div class="item" style="display:block"><div class="row" style="justify-content:space-between;gap:8px"><div><b>' + esc(V.name) + '</b> <span class="small muted">' + esc(V.tel || '') + ' · commission ' + fmt(V.com || 0) + ' F par ' + esc(un(L, 1)) + (V.garde === false ? ' (payée à part)' : ' (il la garde)') + '</span></div>' +
@@ -149,9 +149,9 @@
             (ed ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">' + (!done && v.left > 0 ? '<button class="btn" data-sell="' + i + '">A vendu</button>' : '') + (v.owes || (v.fpend && v.due) || !done ? '<button class="btn ghost" data-pay="' + i + '">A remis l\'argent</button>' : '') +
               (!done && v.left > 0 ? '<button class="btn ghost" data-loss="' + i + '">Perdus ou revenus</button>' : '') + (!done && c.notGiven > 0 ? '<button class="btn ghost" data-more="' + i + '">+ ' + esc(un(L, 2)) + '</button>' : '') + (v.comDue ? '<button class="btn ghost" data-com="' + i + '">Payer sa commission</button>' : '') + '<button class="btn ghost" data-rest="' + i + '">Il lui reste…</button><button class="btn ghost" data-ved="' + i + '">Modifier</button></div>' : '') + '</div>';
         }).join('') : '<div class="empty">Aucun vendeur pour le moment.' + (ed ? ' Touchez « + Donner à un vendeur ».' : '') + '</div>') + '</div></div>' +
-        '<div class="card"><div class="card-h"><span>Ventes, frais et bénéfice</span>' + (ed ? '<span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost" id="ldFr">+ Autre frais</button><button class="btn ghost" id="ldLE">Relier une dépense déjà notée</button></span>' : '') + '</div><div class="list">' +
+        '<div class="card"><div class="card-h"><span>Ventes, frais et bénéfice</span>' + (ed ? '<span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost" id="ldFr">+ Autre frais</button></span>' : '') + '</div><div class="list">' +
         '<div class="item"><div class="grow">Ventes (' + qn(L, c.sold) + ')</div><b>' + fmt(c.gross) + ' F</b></div>' +
-        c.F.map(function (x) { var F = x.f, PV = F.pv ? fnd(L.vend, function (y) { return y.id === F.pv; }) : null; return '<div class="item"' + (x.ok ? '' : ' style="text-decoration:line-through;opacity:.6"') + '><div class="grow">' + esc(F.label) + '<div class="small muted">' + esc(F.txt || '') + (F.d ? ' · ' + frD(F.d) : '') + (PV ? ' · payé par ' + esc(PV.name) + ' avec l\'argent des ventes' + (F.pend ? ' (compté quand il remet l\'argent)' : '') : '') + (x.ok ? '' : ' · dépense annulée') + '</div>' + (ed && x.ok && F.id ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px"><button class="btn ghost" data-fed="' + esc(F.id) + '">Modifier</button>' + (F.pend ? '<button class="btn ghost" data-setl="' + esc(F.id) + '">Payé par nous finalement</button>' : '') + '</div>' : '') + '</div><span>− ' + fmt(x.m) + ' F</span></div>'; }).join('') +
+        c.F.map(function (x) { var F = x.f, PV = F.pv ? fnd(L.vend, function (y) { return y.id === F.pv; }) : null; return '<div class="item"' + (x.ok ? '' : ' style="text-decoration:line-through;opacity:.6"') + '><div class="grow">' + esc(F.label) + '<div class="small muted">' + esc(F.txt || '') + (F.d ? ' · ' + frD(F.d) : '') + (PV ? ' · payé par ' + esc(PV.name) + ' avec l\'argent des ventes' + (F.pend ? ' (compté quand il remet l\'argent)' : '') : '') + (x.ok ? '' : ' · dépense annulée') + expLink(F) + '</div>' + (ed && x.ok && F.id ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px"><button class="btn ghost" data-fed="' + esc(F.id) + '">Modifier</button>' + (F.pend ? '<button class="btn ghost" data-setl="' + esc(F.id) + '">Payé par nous finalement</button>' : '') + '</div>' : '') + '</div><span>− ' + fmt(x.m) + ' F</span></div>'; }).join('') +
         (c.com ? '<div class="item"><div class="grow">Commissions des vendeurs</div><span>− ' + fmt(c.com) + ' F</span></div>' : '') +
         '<div class="item"><div class="grow"><b>Bénéfice à ce jour</b></div><b>' + fmt(c.benef) + ' F</b></div>' +
         (c.owes ? '<div class="item"><div class="grow">Argent encore chez les vendeurs</div><b style="color:var(--rouge)">' + fmt(c.owes) + ' F</b></div>' : '') +
@@ -163,7 +163,8 @@
       on('#ldLS', function () { linkSale(L); }); on('#ldLS2', function () { linkSale(L); }); on('#ldLE', function () { linkExp(L); }); on('#ldLE2', function () { linkExp(L); });
       on('#ldEnd', function () { endLot(L, c); }); on('#ldEd', function () { editLot(L, c); }); on('#ldAb', function () { abLot(L); });
       root.onclick = function (e) {
-        var t = e.target.closest('[data-sell],[data-pay],[data-loss],[data-more],[data-com],[data-rest],[data-ved],[data-sale],[data-setl],[data-fed]'); if (!t) return;
+        var t = e.target.closest('[data-sell],[data-pay],[data-loss],[data-more],[data-com],[data-rest],[data-ved],[data-sale],[data-setl],[data-fed],[data-exp]'); if (!t) return;
+        if (t.dataset.exp) { e.preventDefault(); return expShow(t.dataset.exp); }
         if (t.dataset.setl) return setlSheet(L, t.dataset.setl);
         if (t.dataset.fed) return fEdit(L, t.dataset.fed);
         if (t.dataset.sale) { e.preventDefault(); var s = SALES[t.dataset.sale]; if (s && window.SU_FIND && window.SU_FIND.saleSheet) window.SU_FIND.saleSheet(s); return; }
@@ -174,6 +175,15 @@
     };
     draw();
   }
+
+  /* Chaque frais payé montre sa dépense (le propriétaire, 19/12/2026 : « j'ai ajouté les 500 F à part mais ça n'affiche pas dans les dépenses », v893) :
+     « dans Dépenses, au jj/mm/aaaa › » se touche et ouvre la dépense elle-même ; Dépenses range les dépenses par jour, donc un frais du 17/12 est sous celles du 18/12. */
+  function expLink(F) {
+    if (F.pend || !F.exp) return ''; var E = EXPS[F.exp];
+    if (E) return ' · <a href="#" data-exp="' + A().esc(F.exp) + '">' + (E.status === 'annulee' ? 'dépense annulée' : 'dans Dépenses, au ' + frD(E.date)) + ' ›</a>';
+    return EXPOK ? ' · <span style="color:var(--rouge)">pas trouvée dans Dépenses</span>' : '';
+  }
+  function expShow(id) { var E = EXPS[id]; if (!E || !window.SU_PURCH || !window.SU_PURCH.expShow) return; window.SU_PURCH.expShow('Dépense du chargement', [Object.assign({ id: id }, E)], String(E.date || '').slice(0, 7)); }
 
   /* ===== Chargements déjà vendus (le propriétaire, 18/12/2026 : « je veux enregistrer les chargements qu'on a déjà vendus ») =====
      Leurs factures et leurs dépenses sont déjà dans le logiciel : on les RELIE au chargement, sans rien refaire (ni facture, ni stock, ni dépense). */
@@ -782,7 +792,7 @@
         if (dup) return a.toast('Déjà noté dans ce chargement : ' + (dup.label || k) + ' ' + a.fmt(dup.m) + ' F' + (dup.d ? ' le ' + frD(dup.d) : '') + '. Si c\'est un autre frais pareil, choisissez « Autre frais » et donnez-lui son propre nom (ex. « Transport 2e voyage »).');
         b.disabled = true;
         window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: el.querySelector('input[name=fP]:checked').value, name: a.myName(), frais: [{ k: k, label: $('fL').value.trim(), m: u === 'u' ? Math.round(m * q) : m, txt: (k === 'autre' ? $('fL').value.trim() + ' · ' : '') + (u === 'u' ? a.qty(q) + ' ' + un(L, q) + ' × ' + a.fmt(m) + ' F' : 'en tout'), d: $('fD').value || day(), pv: val('fW') }] })
-          .then(function (j) { close(); a.toast(j.pend ? 'Frais à la charge du vendeur : ' + a.fmt(j.pend) + ' F' : 'Frais noté dans Dépenses : ' + a.fmt(j.total) + ' F'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
+          .then(function (j) { close(); a.toast(j.pend ? 'Frais à la charge du vendeur : ' + a.fmt(j.pend) + ' F' : 'Frais noté dans Dépenses : ' + a.fmt(j.total) + ' F, au ' + frD($('fD').value || day())); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
       };
     });
   }

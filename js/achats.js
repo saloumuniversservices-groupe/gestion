@@ -1159,7 +1159,7 @@
       };
     });
   }
-  window.SU_PURCH.expCancel = expCancel; window.SU_PURCH.expCanX = expCanX;
+  window.SU_PURCH.expCancel = expCancel; window.SU_PURCH.expCanX = expCanX; window.SU_PURCH.expShow = function (t, L, m) { expDetail(t, L, m); };
   /* Les cultures du Suivi des cultures, pour relier une dépense de semences, d'engrais ou de traitements (18/12/2026). Lues une fois par minute au plus ;
      un compte qui ne peut pas les lire n'a simplement pas le choix. */
   var CUL = null, CULat = 0;
@@ -1242,11 +1242,13 @@
     document.getElementById('eM').onchange = draw;
     document.getElementById('eA').onclick = function (e) { var b = e.target.closest('[data-a]'); if (!b) return; expAct = b.dataset.a; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var n = document.getElementById('eN'); if (n) n.onclick = AG ? function () { expenseSheet({ agro: true }); } : expenseSheet;
-    if (AG) { var got = {}, err = 0, put = function () { all = [].concat(got.agro || [], got.suns || []); all.sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); }); draw(); };
+    /* Même jour : la dépense notée en dernier en haut (le propriétaire, 19/12/2026, v893). */
+    var tms = function (x) { var d = a.toDate(x.at); return d ? +d : 0; }, srt = function (x, y) { return String(y.date).localeCompare(String(x.date)) || tms(y) - tms(x); };
+    if (AG) { var got = {}, err = 0, put = function () { all = [].concat(got.agro || [], got.suns || []); all.sort(srt); draw(); };
       ACTK.forEach(function (k) { a.sub(a.db.collection('expenses').where('act', '==', k).onSnapshot(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); got[k] = l; put(); }, function () { if (++err === ACTK.length) document.getElementById('eL').innerHTML = '<div class="empty">Lecture refusée.</div>'; })); });
       return; }
     var eq = a.can(['comptable']) ? a.db.collection('expenses').orderBy('date', 'desc').limit(1000) : a.db.collection('expenses').where('by', '==', a.S.email);
-    a.sub(eq.onSnapshot(function (q) { all = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; all.push(x); }); all.sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); }); draw(); }, function () { document.getElementById('eL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
+    a.sub(eq.onSnapshot(function (q) { all = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; all.push(x); }); all.sort(srt); draw(); }, function () { document.getElementById('eL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   };
   /* Le reçu tel qu'il est écrit (demande du propriétaire, 07/12/2026) : fournisseur, numéro, heure et chaque ligne, sans aucune différence. */
   function recuHTML(x) {
