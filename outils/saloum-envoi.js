@@ -1119,6 +1119,37 @@ async function waRoutes(req, env, url, origin) {
      un avoir ; il se dépense sur une autre facture à crédit du même client : paiement « avoir » + sur cette facture (avoirIn), paiement « avoir » − sur la facture d'où il vient
      (avoirOut, même montant) : ni la caisse ni le bénéfice ne bougent, et la facture d'origine ne dit plus « on lui doit ». Seul le relais l'écrit (règles Firestore inchangées).
      action 'info' { key } = l'avoir disponible ; action 'use' { key, sale, amount } = l'utiliser (amount vide = tout ce qui peut servir). */
+  /* Partager une dépense en plusieurs (le propriétaire, 19/12/2026 : sur les 33 755 F « depuis le jour de l'inventaire » d'Elhadji, « on prend 8 000 F pour le coupe-tube
+     et 18 180 F pour les sacs qu'on avait achetés pour transporter le manioc », v935) : chaque part devient une vraie dépense au nom de la même personne (by, byName, act, acct :
+     elle sort du même compte de versement), avec sa catégorie, son jour, son moyen, son fournisseur et son numéro de reçu ; la dépense d'origine garde le reste (amountOld, split,
+     détail complété). Rien n'est effacé, le total ne change pas. Seulement les propriétaires et Cheikh. POST { id, parts: [{ amount, cat, date, mode, note, supplier, ref }] }. */
+  if (url.pathname === '/wa/depense/partager' && req.method === 'POST') {
+    const em = String(who.email || '').toLowerCase(), tok = await saToken(env), b = await req.json().catch(() => ({}));
+    if (em !== EAU_OWNER && OWNERS.indexOf(em) < 0) return out({ error: 'refusé' }, 403, origin);
+    const id = String(b.id || ''); if (!/^[\w-]{6,40}$/.test(id)) return out({ error: 'dépense inconnue' }, 400, origin);
+    const MODES = ['especes', 'wave', 'om', 'virement', 'cheque'];
+    const parts = (Array.isArray(b.parts) ? b.parts : []).slice(0, 8).map(p => ({ amount: Math.round(+p.amount || 0), cat: String(p.cat || '').trim().slice(0, 40), date: /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '')) ? p.date : '', mode: MODES.indexOf(p.mode) >= 0 ? p.mode : '', note: String(p.note || '').replace(/\s+/g, ' ').trim().slice(0, 200), supplier: String(p.supplier || '').replace(/\s+/g, ' ').trim().slice(0, 60), ref: String(p.ref || '').replace(/[^\w-]/g, '').slice(0, 40) })).filter(p => p.amount > 0 && p.cat && p.note);
+    if (!parts.length) return out({ error: 'parts manquantes (montant, catégorie, détail)' }, 400, origin);
+    const tx = await fsTx(tok), ef = await fsGetTx(tok, 'expenses/' + id, tx); if (!ef) return out({ error: 'dépense introuvable' }, 404, origin);
+    const e = {}; Object.keys(ef).forEach(k => { e[k] = fsVal(ef[k]); });
+    if (e.status === 'annulee') return out({ error: 'dépense annulée' }, 400, origin);
+    const tot = Math.round(+e.amount || 0), sum = parts.reduce((t, p) => t + p.amount, 0);
+    if (sum >= tot) return out({ error: 'les parts (' + fmtF(sum) + ' F) doivent rester plus petites que la dépense (' + fmtF(tot) + ' F)' }, 400, origin);
+    const root = FS.replace('https://firestore.googleapis.com/v1/', ''), nm = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 60) || em, now = Date.now(), writes = [], made = [];
+    const pid = () => 'sp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    for (const p of parts) {
+      const C = await expCatFind(tok, p.cat); if (!C) return out({ error: 'catégorie inconnue : ' + p.cat }, 400, origin);
+      if (C.isNew && !writes.some(w => w.transform)) writes.push(expCatAdd(root, C.cat));
+      const nid = pid(), doc = { cat: C.cat, act: e.act || 'agro', amount: p.amount, date: p.date || e.date || '', mode: p.mode || e.mode || 'especes', note: p.note, photo: '', files: [], acct: e.acct || '', status: 'ok', by: e.by || em, byName: e.byName || nm, splitFrom: id, splitAt: now, splitBy: em, splitByName: nm };
+      if (p.supplier) doc.supplier = p.supplier; if (p.ref) doc.ref = p.ref;
+      writes.push(bossDoc(root, 'expenses', nid, doc)); made.push({ id: nid, amount: p.amount, cat: C.cat, note: p.note });
+    }
+    const left = tot - sum, txt = made.map(m => fmtF(m.amount) + ' F ' + cutW(m.note, 40)).join(', ');
+    writes.push(fsUpd(root, 'expenses/' + id, { amount: left, amountOld: tot, split: (Array.isArray(e.split) ? e.split : []).concat(made.map(m => ({ id: m.id, amount: m.amount, cat: m.cat }))), note: cutW(String(e.note || '') + ' · partagée : ' + txt + ' ; reste ' + fmtF(left) + ' F', 300), editAt: now, editBy: em, editByName: nm }));
+    writes.push(bossDoc(root, 'journal', 'split-' + pid(), { type: 'depense', text: nm + ' : dépense de ' + fmtF(tot) + ' F (' + (e.byName || '') + ', ' + (e.date || '') + ') partagée : ' + txt + ' ; il reste ' + fmtF(left) + ' F', by: em, byName: nm }));
+    await fsCommitTx(tok, tx, writes);
+    return out({ ok: true, left, made, msg: 'Dépense partagée : ' + txt + '. Il reste ' + fmtF(left) + ' F sur la dépense d\'origine.' }, 200, origin);
+  }
   if (url.pathname === '/wa/avoir' && req.method === 'POST') {
     const em = String(who.email || '').toLowerCase(), tok = await saToken(env), b = await req.json().catch(() => ({}));
     if (em !== EAU_OWNER && OWNERS.indexOf(em) < 0) { const st = await fsGet('staff/' + encodeURIComponent(em), tok).catch(() => null); if (!st || fsVal(st.active) === false) return out({ error: 'refusé' }, 403, origin); }
