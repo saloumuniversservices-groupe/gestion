@@ -203,7 +203,7 @@
   function viewProduct(id) {
     var a = A(), esc = a.esc;
     a.shell('stock', '<div class="stack" id="pv"><div class="card"><div class="empty">Chargement…</div></div></div>');
-    var p = null, moves = [];
+    var p = null, moves = [], hvSt = null, hvL = null, hvGo = false;
     var draw = function () {
       var el = document.getElementById('pv'); if (!el) return;
       if (!p) { el.innerHTML = '<a href="#/stock" class="small">‹ Produits</a><div class="card"><div class="empty">Produit introuvable ou supprimé.</div></div>'; return; }
@@ -221,6 +221,8 @@
         (p.barcode ? '<div class="card kpi"><div class="t">Code-barres</div><div class="v" style="font-size:16px">' + esc(p.barcode) + '</div></div>' : '') + '</div>' +
         (l === 'low' ? '<div class="note warn">Sous le seuil d\'alerte (' + alertOf(p) + '). ' + (p.own ? 'Il en reste peu.' : 'Il faut en commander.') + '</div>' : l === 'crop' ? '<div class="note">En récolte : ce produit de notre production se vend sans stock pesé, la vente note la récolte toute seule. Sur la boutique en ligne : « En récolte · disponible sur commande ».</div>' : l === 'out' ? '<div class="note warn">En rupture : la boutique affiche « indisponible ».</div>' : l === 'unknown' ? '<div class="note">Ce produit n\'a pas encore été compté. Faites une « Entrée » ou « Corriger » pour enregistrer le stock réel.</div>' : '') +
         '<div class="card"><div class="card-h">Stock par lieu</div><div class="list">' + sites.map(function (s) { var v = p.stock && typeof p.stock[s] === 'number' ? p.stock[s] : null; return '<div class="item"><span class="grow">' + esc(s) + '</span><b>' + (v === null ? '—' : a.fmt(v) + ' ' + esc(unitN(p, v))) + '</b></div>'; }).join('') + '</div></div>' +
+        /* Récolte et chargements (19/12/2026) : récolté depuis le début, par champ, en stock, sur les chargements, vendu par les chargements. */
+        (hvGo ? '<div class="card"><div class="card-h"><span>Récolte et chargements</span></div><div class="list">' + (hvSt === null ? '<div class="empty">Chargement…</div>' : harvBlock(p, harvOf(moves, hvSt)[p.id], [['En stock aujourd\'hui', q || 0], hvL ? ['Sur les chargements en cours (pas encore vendus)', hvL.road] : null, hvL ? ['Vendu par les chargements', hvL.sold] : null])) + '</div></div>' : '') +
         (canMove(p.cat) ? '<div class="grid3 btns"><button class="btn ghost" data-mv="entree">Entrée de stock</button><button class="btn ghost" data-mv="sortie">Sortie de stock</button><button class="btn ghost" data-mv="correction">Corriger</button></div>' + (SITES.length > 1 ? '<button class="btn ghost full" id="pXfer" style="margin-top:8px">⇄ Transférer vers un autre lieu</button>' : '') : '') +
         '<div class="card"><div class="card-h">Mouvements <span class="muted small">personne ne peut les effacer</span></div><div class="list" id="mvList">' +
         (moves.length ? moves.slice(0, 40).map(function (m) {
@@ -237,7 +239,9 @@
       el.querySelectorAll('[data-mv]').forEach(function (b) { b.onclick = function () { moveSheet(p, b.dataset.mv); }; });
       var xf = el.querySelector('#pXfer'); if (xf) xf.onclick = function () { xferSheet(p); };
     };
-    var asked = false; a.sub(a.db.collection('products').doc(id).onSnapshot(function (d) { p = d.exists ? Object.assign({ id: d.id }, d.data()) : null; if (p && a.agroOnly && a.agroOnly() && !SU_IS_AGRO(p.cat)) p = null; draw();
+    var asked = false; a.sub(a.db.collection('products').doc(id).onSnapshot(function (d) { p = d.exists ? Object.assign({ id: d.id }, d.data()) : null; if (p && a.agroOnly && a.agroOnly() && !SU_IS_AGRO(p.cat)) p = null;
+      if (p && !hvGo && (p.own || SU_IS_AGRO(p.cat))) { hvGo = true; a.db.collection('cultures').where('kind', '==', 'stockage').get().then(function (q) { hvSt = []; q.forEach(function (x) { var y = x.data(); if (y.pid === id) hvSt.push(y); }); draw(); }).catch(function () { hvSt = []; draw(); }); lotsOf(id, function (o) { hvL = o; draw(); }); }
+      draw();
       /* pièce pas encore remplie, ouverte par le gérant : l'assistant la remplit (17/12/2026) ; la page se redessine toute seule quand la fiche change */
       if (p && !asked) { asked = true; if (needFill(p) && a.S.owner && !a.S.ro) { var pv = placeVague(p); if (pv) a.toast('L\'assistant cherche l\'emplacement de cette pièce…'); fillOne(Object.assign({}, p)).then(function (j) { if (!j || !j.ok) return; if (j.nom) a.toast('Orthographe du nom corrigée : ' + j.nom); else if (pv) a.toast(j.rempli ? 'Emplacement trouvé par l\'assistant' : 'Emplacement pas trouvé'); }); } } }, function () { p = null; draw(); }));
     if (canCost()) a.sub(a.db.collection('productsPrivate').doc(id).onSnapshot(function (d) { cache.priv[id] = d.exists ? d.data() : {}; draw(); }, function () {}));
@@ -245,6 +249,53 @@
       moves = []; q.forEach(function (d) { moves.push(d.data()); });
       moves.sort(function (x, y) { return (a.toDate(y.at) || new Date()) - (a.toDate(x.at) || new Date()); }); draw();
     }, function () {}));
+  }
+  /* Récolté depuis le début (le propriétaire, 19/12/2026 : « une carte retient le nombre de sacs récoltés depuis le début des récoltes, pour toutes les cultures » ;
+     « après les ventes, nous voulons toujours savoir combien un champ a donné ; au moment de la récolte, on sait combien de sacs on a, pas le contraire ») :
+     chaque mouvement « Production (récolte, pêche) » (Notre production, Suivi des cultures, récolte notée au chargement, sortie du stockage, stock de départ)
+     plus ce qui est encore au stockage ; le champ est lu dans le texte du mouvement ; la récolte notée d'après une vente est comptée à part. */
+  var HPROD = 'Production (récolte, pêche)', HQUAL = ['Extra', 'Catégorie I', 'Catégorie II'];
+  function h3(n) { return Math.round((+n || 0) * 1000) / 1000; }
+  function hDay(m) { var d = String(m.doc || ''); if (/^recolte:\d{4}-\d{2}-\d{2}$/.test(d)) return d.slice(8); var t = A().toDate(m.at); return t ? new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(t) : ''; }
+  function harvOf(moves, store) {
+    var R = {}, add = function (pid, q, ch, ven, d) { if (!pid || !(q > 0)) return; var r = R[pid] || (R[pid] = { q: 0, vente: 0, champ: {}, first: '' }); r.q = h3(r.q + q); if (ven) r.vente = h3(r.vente + q); else { ch = ch || ''; r.champ[ch] = h3((r.champ[ch] || 0) + q); } if (d && (!r.first || d < r.first)) r.first = d; };
+    (moves || []).forEach(function (m) {
+      var rs = String(m.reason || ''); if (rs.indexOf(HPROD) !== 0 || !(+m.delta > 0)) return;
+      var parts = rs.slice(HPROD.length).split('·').map(function (x) { return x.trim(); }).filter(Boolean), ven = parts.some(function (x) { return /après la vente/i.test(x); });
+      add(m.productId, +m.delta, parts.filter(function (x) { return HQUAL.indexOf(x) < 0 && !/après la vente|stockage|stock de départ|chargement|^[\d=]/i.test(x); }).join(' · '), ven, hDay(m));
+    });
+    (store || []).forEach(function (x) { var out = 0; (x.outs || []).forEach(function (o) { if (o.k !== 'perte') out += +o.q || 0; }); add(x.pid, h3((+x.q || 0) - out), x.champ || '', false, x.day || ''); });
+    return R;
+  }
+  /* Les lignes d'un produit : récolté depuis le début, chaque champ, la part notée d'après les ventes, puis ce que la page ajoute (stock, chargements…). */
+  function harvBlock(p, r, extra, head) {
+    var a = A(), esc = a.esc, u = function (n) { n = h3(n); return a.qty(n) + ' ' + esc(unitN(p, n)) + kgTxt(p, n); }, frD = function (d) { return String(d || '').split('-').reverse().join('/'); };
+    r = r || { q: 0, vente: 0, champ: {}, first: '' };
+    var ch = Object.keys(r.champ).filter(function (k) { return r.champ[k] > 0; }).sort(function (x, y) { return r.champ[y] - r.champ[x]; });
+    return '<div class="item"><div class="grow"><b>' + (head ? esc(p.name) : 'Récolté depuis le début') + '</b><div class="small muted">' + (head ? 'Récolté depuis le début' + (r.first ? ', depuis le ' + frD(r.first) : '') : r.first ? 'depuis le ' + frD(r.first) : 'pas encore de récolte notée') + '</div></div><b>' + u(r.q) + '</b></div>' +
+      ch.map(function (c) { return '<div class="item hv-c"><span class="grow small">' + (c ? '🌱 ' + esc(c) : 'Champ pas noté') + '</span><span class="small"><b>' + u(r.champ[c]) + '</b></span></div>'; }).join('') +
+      (r.vente > 0 ? '<div class="item hv-c"><span class="grow small muted">Noté d\'après les ventes (la récolte n\'avait pas été comptée)</span><span class="small">' + u(r.vente) + '</span></div>' : '') +
+      (extra || []).filter(Boolean).map(function (x) { return '<div class="item hv-c"><span class="grow small">' + esc(x[0]) + '</span><span class="small"><b>' + u(x[1]) + '</b></span></div>'; }).join('');
+  }
+  /* Les récoltes de plusieurs produits : leurs mouvements et le stockage. */
+  function harvLoad(pids, cb) {
+    var a = A(), out = [], st = null, ch = []; for (var i = 0; i < pids.length; i += 10) ch.push(pids.slice(i, i + 10));
+    Promise.all(ch.map(function (c) { return a.db.collection('stockMoves').where('productId', 'in', c).get().then(function (q) { q.forEach(function (d) { out.push(d.data()); }); }).catch(function () {}); })
+      .concat([a.db.collection('cultures').where('kind', '==', 'stockage').get().then(function (q) { st = []; q.forEach(function (d) { st.push(d.data()); }); }).catch(function () {})]))
+      .then(function () { cb(harvOf(out, st)); });
+  }
+  /* Les chargements d'un produit : ce qui est encore sur la route (pas vendu, pas perdu ni revenu) et ce qu'ils ont vendu (factures annulées à part). */
+  function lotsOf(pid, cb) {
+    var a = A();
+    a.db.collection('cultures').where('kind', '==', 'lot').get().then(function (q) {
+      var L = []; q.forEach(function (d) { var x = d.data(); if (x.pid === pid && !x.aband) L.push(x); });
+      var ids = []; L.forEach(function (x) { (x.ventes || []).forEach(function (v) { if (v.id && ids.indexOf(v.id) < 0) ids.push(v.id); }); });
+      return Promise.all(ids.map(function (id) { return a.db.collection('sales').doc(id).get().then(function (d) { return d.exists && d.data().status === 'annulee' ? id : null; }).catch(function () { return null; }); })).then(function (xs) {
+        var X = {}, road = 0, sold = 0; xs.forEach(function (id) { if (id) X[id] = 1; });
+        L.forEach(function (x) { var s1 = 0, pl = 0; (x.ventes || []).forEach(function (v) { if (!X[v.id]) s1 += +v.q || 0; }); (x.pertes || []).forEach(function (z) { pl += +z.q || 0; }); sold += s1; if (x.status !== 'fini') road += Math.max(0, (+x.q || 0) - s1 - pl); });
+        cb({ road: h3(road), sold: h3(sold), n: L.length });
+      });
+    }).catch(function () { cb(null); });
   }
   var MVL = { entree: 'Entrée', sortie: 'Sortie', correction: 'Correction', vente: 'Vente', retour: 'Retour', transfert: 'Transfert', import: 'Import' };
   var REASONS = {
@@ -445,7 +496,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { stockValue: stockValue, pickRow: pickRow, fillOne: fillOne, needFill: needFill, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
+  window.SU_STOCK = { harvOf: harvOf, harvBlock: harvBlock, harvLoad: harvLoad, lotsOf: lotsOf, stockValue: stockValue, pickRow: pickRow, fillOne: fillOne, needFill: needFill, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
 
 
   // ---------- Ajouter / modifier un produit ----------

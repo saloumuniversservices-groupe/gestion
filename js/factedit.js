@@ -135,7 +135,7 @@
             var site = s.site || 'Cité Keur Gorgui', d = {};
             (s.items || []).forEach(function (i) { if (i.pid) d[i.pid] = (d[i.pid] || 0) - num(i.qty); });
             up.items.forEach(function (i) { if (i.pid) d[i.pid] = (d[i.pid] || 0) + num(i.qty); });
-            var pids = Object.keys(d).filter(function (k) { return Math.abs(d[k]) > 1e-9; }), nameOf = function (pid) { var x = up.items.concat(s.items || []).filter(function (i) { return i.pid === pid; })[0]; return (x && x.name) || ''; };
+            var pids = Object.keys(d).filter(function (k) { return !s.nostock && Math.abs(d[k]) > 1e-9; }), nameOf = function (pid) { var x = up.items.concat(s.items || []).filter(function (i) { return i.pid === pid; })[0]; return (x && x.name) || ''; };
             var sref = db.collection('sales').doc(s.id), pref = null;
             db.runTransaction(function (tx) {
               var refs = pids.map(function (p) { return db.collection('products').doc(p); });

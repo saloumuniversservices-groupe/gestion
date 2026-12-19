@@ -629,7 +629,7 @@
           if (relay && window.SU_CLIENTS && window.SU_CLIENTS.waCall) return window.SU_CLIENTS.waCall('/wa/vente/annuler', { id: s.id, why: why, name: a.myName() }).then(function (r) {
             if (!r || !r.ok) throw r || {}; close(); a.toast((r.msg || 'Vente annulée').replace(/^Fait : /, ''));
           }).catch(function (r) { btn.disabled = false; a.toast((r && (r.msg || r.error)) || 'Refusé : réessayez'); });
-          Promise.all(s.items.map(function (it) { return S().applyMove(it.pid, s.site, 'retour', it.qty, 'Annulation vente ' + s.no, s.no).catch(function () {}); }))
+          Promise.all((s.nostock ? [] : s.items).map(function (it) { return S().applyMove(it.pid, s.site, 'retour', it.qty, 'Annulation vente ' + s.no, s.no).catch(function () {}); })) /* vente d'un chargement déjà sorti du stock (nostock) : le stock ne bouge pas */
             .then(function () { return a.db.collection('sales').doc(s.id).update({ status: 'annulee', cancelReason: why, cancelBy: a.S.email, cancelAt: Date.now() }); })
             .then(function () {
               /* Vente faite depuis un devis : le devis revient « en attente » (la vente n'a pas eu lieu). */

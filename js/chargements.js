@@ -18,7 +18,7 @@
      clé `recolteurs` gardée ; il se compte par personne ou en tout, jamais par sac. */
   var FR = [['recolte', 'Récolte'], ['recolteurs', 'Transport des ouvriers', 't'], ['transport', 'Transport'], ['dechargement', 'Déchargement'], ['mairie', 'Taxe de la mairie (juuti)']];
   var PAYM = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement' };
-  var LOTS = null, SALES = {}, PAYS = {}, EXPS = {}, EXPOK = false, PRODS = [], CULTS = [], ERR = '', subs = 0, draw = function () {}, CLIS = null;
+  var STK = null, HV = null, HVL = 0, LOTS = null, SALES = {}, PAYS = {}, EXPS = {}, EXPOK = false, PRODS = [], CULTS = [], ERR = '', subs = 0, draw = function () {}, CLIS = null;
   function day(d) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(d || new Date()); }
   function frD(k) { return String(k || '').split('-').reverse().join('/'); }
   function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : 0; }
@@ -34,6 +34,11 @@
   function rnW(t) { return String(t).replace(/r[ée]colteurs/gi, 'ouvriers').replace(/r[ée]colteur/gi, 'ouvrier'); }
   function un(L, n) { var S = window.SU_STOCK; return S && S.unitN ? S.unitN({ unit: L.unit, sacKg: L.sacKg }, n) : (L.unit || 'unités'); }
   function qn(L, n) { return A().qty(r3(n)) + ' ' + un(L, n); }
+  /* Le stock relié aux chargements (le propriétaire, 19/12/2026 : « relier le stock et les chargements » ; « au moment de la récolte, on sait combien de sacs on a, pas le contraire ») :
+     un nouveau chargement sort ses sacs du stock du lieu choisi ; s'il en manque, la récolte se note dans la même fenêtre, avec son champ ; ses ventes ne les sortent pas une 2e fois
+     (relais : `nostock`) ; les sacs revenus rentrent ; abandonné, tout rentre. Seulement si le relais le sait (`caps`), sinon les sacs sortiraient deux fois. */
+  function capsGet() { var CL = window.SU_CLIENTS; if (STK === true || !CL || !CL.waCall) return; CL.waCall('/wa/lot', { action: 'caps' }).then(function (j) { STK = !!(j && j.stk); draw(); }).catch(function () { STK = false; }); }
+  function stkTxt(L) { var k = L.stk || {}; return k.on ? '📦 Les sacs de ce chargement sont sortis du stock de ' + k.site + ' (' + qn(L, +k.q || 0) + ' encore comptés dehors)' + ((L.rec || []).length ? ' · récoltés au chargement : ' + L.rec.map(function (x) { return qn(L, x.q) + (x.champ ? ' (' + x.champ + ')' : ''); }).join(', ') : '') + '. Ses ventes ne les sortent pas une 2e fois ; les sacs revenus rentrent dans ce stock.' : L.old ? '' : 'Ce chargement ne touche pas au stock au départ : ses sacs sortent du stock à chaque vente (noté avant le lien avec le stock).'; }
   function agroP(p) { return p && !p.mergedInto && (p.own || (window.SU_IS_AGRO && window.SU_IS_AGRO(p.cat))); }
   function errOf(e) { return (e && (e.error || e.message || e.code)) || 'erreur'; }
 
@@ -41,7 +46,8 @@
   function listen() {
     var a = A(); if (subs) return; subs = 1;
     var on = function (q, f) { a.sub(q.onSnapshot(f, function (e) { ERR = 'Lecture refusée (' + (e.code || 'erreur') + ').'; draw(); })); };
-    a.sub(function () { subs = 0; draw = function () {}; }); /* en quittant la page, les lectures s'arrêtent ; elles reprennent en revenant */
+    a.sub(function () { subs = 0; HV = null; HVL = 0; draw = function () {}; }); /* en quittant la page, les lectures s'arrêtent ; elles reprennent en revenant */
+    capsGet();
     on(a.db.collection('cultures').where('kind', '==', 'lot'), function (q) { LOTS = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; (x.frais || []).forEach(function (f) { if (f.label) f.label = rnW(f.label); if (f.txt) f.txt = rnW(f.txt); }); LOTS.push(x); }); LOTS.sort(function (x, y) { return String(y.day || '').localeCompare(String(x.day || '')) || (+y.at || 0) - (+x.at || 0); }); draw(); });
     on(a.db.collection('sales').where('act', '==', 'agro'), function (q) { SALES = {}; q.forEach(function (d) { var x = d.data(); x.id = d.id; SALES[d.id] = x; }); draw(); });
     on(a.db.collection('payments').where('act', '==', 'agro'), function (q) { PAYS = {}; q.forEach(function (d) { var x = d.data(); if (!x.saleId) return; (PAYS[x.saleId] = PAYS[x.saleId] || []).push(x); }); draw(); });
@@ -85,6 +91,7 @@
     a.shell('chargements', '<div class="stack"><div class="head"><div><h1>Chargements</h1><div class="muted">La récolte envoyée chez les vendeurs, au Sénégal ou ailleurs : ce qui est vendu, ce qui reste chez chacun, l\'argent à recevoir, les frais et le bénéfice. Chaque vente est une facture Saloum Agro, chaque frais une dépense : tout est compté avec le reste de Saloum Agro.</div></div>' +
       (ed ? '<button class="btn" id="chN">+ Nouveau chargement</button>' : '') + '</div>' +
       '<div class="grid4" id="chK"></div>' +
+      '<div class="card"><div class="card-h"><span>Récoltes et stock, par culture</span></div><div class="list" id="chR"><div class="empty">Chargement…</div></div></div>' +
       '<div class="chips" id="chF"><button type="button" class="chip on" data-f="cours">En cours</button><button type="button" class="chip" data-f="fini">Terminés</button><button type="button" class="chip" data-f="tous">Tous</button></div>' +
       '<div class="card"><div class="card-h"><span>Chargements</span></div><div class="list" id="chL"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card"><div class="card-h"><span>Chez chaque vendeur</span></div><div class="list" id="chV"></div></div>' +
@@ -120,6 +127,12 @@
       /* Par destination et par produit (tous les chargements) : vendus, prix moyen, bénéfice. */
       var by = function (key) { var m = {}; all.forEach(function (x) { if (x.L.aband) return; var k = key(x.L), o = m[k] = m[k] || { k: k, sold: 0, gross: 0, benef: 0, n: 0, u: un(x.L, 2) }; o.sold += x.c.sold; o.gross += x.c.gross; o.benef += x.c.benef; o.n++; }); return Object.keys(m).map(function (k) { return m[k]; }).sort(function (x, y) { return y.gross - x.gross; }); };
       var row = function (o, pre) { return '<div class="item"><div class="grow"><b>' + pre + esc(o.k) + '</b><div class="small muted">' + o.n + ' chargement' + (o.n > 1 ? 's' : '') + ' · vendus ' + a.qty(r3(o.sold)) + ' ' + esc(o.u) + (o.sold ? ' · prix moyen ' + fmt(o.gross / o.sold) + ' F' : '') + '</div></div><div style="text-align:right"><b>' + fmt(o.benef) + ' F</b><div class="small muted">bénéfice</div></div></div>'; };
+      /* Récolté depuis le début, par culture et par champ, en stock, sur les chargements, vendu par les chargements (19/12/2026). */
+      var SS = window.SU_STOCK;
+      if (HV === null && !HVL && PRODS.length && SS && SS.harvLoad) { HVL = 1; SS.harvLoad(PRODS.map(function (p) { return p.id; }), function (R) { HV = R; draw(); }); }
+      var road = {}, soldP = {}; all.forEach(function (x) { if (x.L.aband) return; soldP[x.L.pid] = r3((soldP[x.L.pid] || 0) + x.c.sold); if (x.L.status !== 'fini') road[x.L.pid] = r3((road[x.L.pid] || 0) + Math.max(0, x.c.notGiven) + Math.max(0, x.c.left)); });
+      var hp = PRODS.filter(function (p) { return (HV && HV[p.id] && HV[p.id].q > 0) || road[p.id] || soldP[p.id]; }).sort(function (x, y) { return ((HV && HV[y.id] || {}).q || 0) - ((HV && HV[x.id] || {}).q || 0); });
+      $('chR').innerHTML = HV === null ? '<div class="empty">Chargement…</div>' : hp.length ? hp.map(function (p) { return SS.harvBlock(p, HV[p.id], [['En stock aujourd\'hui', SS.qtyAt(p, 'Tous les lieux') || 0], road[p.id] ? ['Sur les chargements en cours (pas encore vendus)', road[p.id]] : null, soldP[p.id] ? ['Vendu par les chargements', soldP[p.id]] : null], true); }).join('') : '<div class="empty">Aucune récolte notée pour le moment.</div>';
       $('chD').innerHTML = all.length ? by(function (L) { return L.dest || '—'; }).map(function (o) { return row(o, '📍 '); }).join('') + by(function (L) { return L.pname || 'Produit'; }).map(function (o) { return row(o, '🌱 '); }).join('') : '<div class="empty">Rien pour le moment.</div>';
     };
     draw();
@@ -139,6 +152,7 @@
       root.innerHTML = '<div class="head"><div><h1>' + esc(L.pname || 'Produit') + ' → ' + esc(L.dest || '—') + '</h1><div class="muted">Chargement du ' + frD(L.day) + (L.cultureName ? ' · culture ' + esc(L.cultureName) : '') + (L.byName ? ' · noté par ' + esc(L.byName) : '') + (L.aband ? ' · abandonné' : done ? ' · terminé' : '') + '</div></div>' +
         (ed ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (!done && c.notGiven > 0 ? '<button class="btn" id="ldAV">+ Donner à un vendeur</button>' : '') + '<button class="btn ghost" id="ldEd">Modifier le chargement</button>' + (bare ? '<button class="btn ghost btn-retirer" id="ldAb">Abandonner ce chargement</button>' : '') + '<button class="btn ghost" id="ldEnd">' + (done ? 'Rouvrir le chargement' : 'Terminer le chargement') + '</button></div>' : '') + '</div>' +
         (L.aband ? '<div class="card" style="border-left:4px solid var(--rouge)"><b>Chargement abandonné</b><div class="small muted">Le ' + frD(day(new Date(+L.abAt || Date.now()))) + (L.abByName ? ' par ' + esc(L.abByName) : '') + (L.abWhy ? ' : « ' + esc(L.abWhy) + ' »' : '') + '. Il ne compte plus nulle part ; les factures et les dépenses restent comme elles sont. « Rouvrir le chargement » le reprend.</div></div>' : '') +
+        (stkTxt(L) ? '<div class="note small">' + esc(stkTxt(L)) + '</div>' : '') +
         '<div class="grid4">' + k('Envoyés', qn(L, c.q)) + k('Vendus', qn(L, c.sold)) + k('Chez les vendeurs', qn(L, c.left)) + (c.notGiven > 0 ? k('Pas encore donnés', qn(L, c.notGiven)) : '') + (c.lost + c.back > 0 ? k('Perdus ou revenus', qn(L, c.lost + c.back)) : '') +
         k('Bénéfice à ce jour', fmt(c.benef) + ' F', c.benef < 0 ? 'warn' : '') + k('Argent chez les vendeurs', fmt(c.owes) + ' F', c.owes ? 'warn' : '') + (c.av ? k('Avances reçues (ventes pas encore dites)', fmt(c.av) + ' F') : '') + '</div>' +
         (ed && L.old && !(L.ventes || []).length ? '<div class="card" style="border-left:4px solid var(--vert)"><b>Chargement déjà vendu</b><div class="small muted">Reliez ses factures et ses dépenses déjà notées dans le logiciel : rien n\'est refait, rien n\'est compté deux fois.</div><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="ldLS2">Relier les factures déjà faites</button><button class="btn ghost" id="ldLE2">Relier les dépenses déjà notées</button></div></div>' : '') +
@@ -371,6 +385,10 @@
       '<label class="choice" style="margin:8px 0"><input type="checkbox" id="lOld"><b>Chargement déjà vendu</b><span class="small muted"> : ses ventes et ses dépenses sont déjà dans le logiciel. Rien n\'est refait : vous les reliez ensuite au chargement.</span></label>' +
       '<label class="field"><span>Produit</span><select class="input" id="lP">' + PRODS.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === pid0 ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>Quantité (<span id="lU"></span>)</span><input class="input" id="lQ" type="number" inputmode="decimal" placeholder="30"></label>' +
+      '<div id="lSk" hidden><label class="field"><span>Sort du stock de</span><select class="input" id="lSi"></select></label><div class="small" id="lSt" style="margin:-2px 0 8px"></div>' +
+      '<label class="field"><span id="lRqL">Récoltés pour ce chargement</span><input class="input" id="lRq" type="number" inputmode="decimal" placeholder="s\'ils viennent du champ"></label>' +
+      '<div id="lRw" hidden><label class="field"><span>Champ de la récolte</span><input class="input" id="lRc" placeholder="Champ de Ngayen Daour 1…"></label><div class="chips" id="lRcc"></div>' +
+      '<label class="field"><span>Qualité (facultatif)</span><select class="input" id="lRk"><option value="">—</option><option>Extra</option><option>Catégorie I</option><option>Catégorie II</option></select></label></div></div>' +
       '<label class="field"><span>Jour du départ</span><input class="input" id="lD" type="date" value="' + day() + '"></label>' +
       '<label class="field"><span>Destination</span><input class="input" id="lT" placeholder="Kaolack, Dakar, Bamako…"></label>' +
       (dests.length ? '<div class="chips" id="lTc">' + dests.slice(0, 8).map(function (d) { return '<button type="button" class="chip" data-d="' + esc(d) + '">' + esc(d) + '</button>'; }).join('') + '</div>' : '') +
@@ -386,6 +404,9 @@
       var fill = function () {
         var p = P(), L = lastLot(p.id) || L0 || {}, fr = L.fr || {};
         $('lU').textContent = un({ unit: p.unit, sacKg: p.sacKg }, 2);
+        var SS = window.SU_STOCK, sl = ((SS && SS.SITES) || []).slice(); Object.keys(p.stock || {}).forEach(function (k) { if (sl.indexOf(k) < 0) sl.push(k); }); sl.sort(function (x, y) { return (+((p.stock || {})[y]) || 0) - (+((p.stock || {})[x]) || 0); });
+        $('lSi').innerHTML = sl.map(function (k) { var v = +((p.stock || {})[k]) || 0; return '<option value="' + esc(k) + '">' + esc(k) + (v ? ' (' + esc(qn({ unit: p.unit, sacKg: p.sacKg }, v)) + ')' : '') + '</option>'; }).join('');
+        $('lRqL').textContent = 'Récoltés pour ce chargement (' + un({ unit: p.unit, sacKg: p.sacKg }, 2) + ')';
         FR.forEach(function (f) { var o = fr[f[0]] || {}; $('lF' + f[0]).value = o.m || ''; var u0 = o.u || f[2] || 'u'; if (f[0] === 'recolteurs') { if (u0 === 'u') { u0 = 't'; $('lF' + f[0]).value = ''; } $('lN' + f[0]).value = o.n || ''; } $('lM' + f[0]).value = u0; [].forEach.call($('lM' + f[0]).options, function (op) { op.textContent = op.value === 'u' ? 'par ' + un({ unit: p.unit }, 1) : op.value === 'p' ? 'par personne' : 'en tout'; }); });
         sumUp();
       };
@@ -399,8 +420,19 @@
           w.value = vs.some(function (x) { return x.tk === cur; }) ? cur : ''; w.dataset.sig = sig;
         });
       };
+      /* Le stock du lieu choisi, ce qui manque, la récolte notée au chargement et son champ. */
+      var CH = []; CULTS.forEach(function (x) { if (x.champName && CH.indexOf(x.champName) < 0) CH.push(x.champName); }); (LOTS || []).forEach(function (L) { (L.rec || []).forEach(function (x) { if (x.champ && CH.indexOf(x.champ) < 0) CH.push(x.champ); }); });
+      $('lRcc').innerHTML = CH.slice(0, 8).map(function (c) { return '<button type="button" class="chip" data-c="' + esc(c) + '">' + esc(c) + '</button>'; }).join('');
+      $('lRcc').onclick = function (e) { var b = e.target.closest('[data-c]'); if (b) $('lRc').value = b.dataset.c; };
+      var stkUp = function () {
+        var on = STK === true && !old(); $('lSk').hidden = !on; if (!on) return;
+        var p = P(), U = { unit: p.unit, sacKg: p.sacKg }, q = num($('lQ').value), site = $('lSi').value, have = +((p.stock || {})[site]) || 0, hq = num($('lRq').value), miss = r3(q - have);
+        var cu = $('lC') && $('lC').value ? fnd(CULTS, function (x) { return x.id === $('lC').value; }) : null; if (cu && cu.champName && !$('lRc').value) $('lRc').value = cu.champName;
+        $('lRw').hidden = !(hq > 0) && !(miss > 0);
+        $('lSt').innerHTML = 'En stock à ' + esc(site) + ' : <b>' + esc(qn(U, have)) + '</b>. ' + (!(q > 0) ? 'Le chargement sortira ses sacs de ce stock.' : miss > 0 && hq < miss - 1e-6 ? '<span style="color:var(--rouge)">Il en manque ' + esc(qn(U, miss)) + ' : écrivez les sacs récoltés pour ce chargement (au moins ' + a.qty(miss) + '), avec leur champ.</span>' : 'Le chargement sort ' + esc(qn(U, q)) + ' du stock' + (hq > 0 ? ', après la récolte de ' + esc(qn(U, hq)) + ' notée dans Notre production' : '') + ' : il restera ' + esc(qn(U, r3(have + hq - q))) + '.');
+      };
       var sumUp = function () {
-        pwUp();
+        pwUp(); stkUp();
         var q = num($('lQ').value), t = 0, tv = {}, tvs = 0; FR.forEach(function (f) { var m = num($('lF' + f[0]).value), sel = $('lM' + f[0]).value, nP = $('lN' + f[0]), x = sel === 'u' ? m * q : sel === 'p' ? m * num(nP ? nP.value : 0) : m, w = $('lW' + f[0]); if (nP) nP.style.display = sel === 'p' ? '' : 'none'; t += x; if (!w.hidden && w.value && x > 0) { tv[w.value] = (tv[w.value] || 0) + x; tvs += x; } });
         var vq = 0; [].forEach.call(el.querySelectorAll('[data-vr] [data-q]'), function (i) { vq += num(i.value); });
         var p = P(), cm = comUp(el, { unit: p.unit, sacKg: p.sacKg }, old()); if (old()) t = cm = tvs = 0;
@@ -429,17 +461,29 @@
         if (!old()) FR.forEach(function (f) { var m = Math.round(num($('lF' + f[0]).value)), u = $('lM' + f[0]).value, w = $('lW' + f[0]), pv = !w.hidden && w.value ? w.value : ''; if (!(m > 0)) return; var np = u === 'p' ? Math.round(num($('lN' + f[0]).value)) : 0; if (u === 'p' && !(np > 0)) { badN = badN || f[1]; return; } if (pv && !vend.some(function (V) { return V.id === pv; })) badPv = badPv || f[1]; fr[f[0]] = u === 'p' ? { m: m, u: u, n: np } : { m: m, u: u }; frais.push({ k: f[0], m: u === 'u' ? Math.round(m * q) : u === 'p' ? m * np : m, txt: u === 'u' ? a.qty(q) + ' ' + un(p, q) + ' × ' + a.fmt(m) + ' F' : u === 'p' ? np + ' ' + persU(np) + ' × ' + a.fmt(m) + ' F' : 'en tout', d: dk, pv: pv }); });
         if (badN) return err('Écrivez le nombre de personnes pour « ' + badN + ' ».');
         if (badPv) return err('Le vendeur qui paie « ' + badPv + ' » n\'est pas rempli.');
+        var stkOn = STK === true && !old(), sSite = stkOn ? $('lSi').value : '', sHave = stkOn ? +((p.stock || {})[sSite]) || 0 : 0, hq = stkOn ? r3(num($('lRq').value)) : 0, hc = stkOn ? $('lRc').value.replace(/\s+/g, ' ').trim() : '', hk = stkOn ? $('lRk').value : '';
+        if (stkOn && !sSite) return err('Choisissez le lieu d\'où partent les sacs.');
+        if (stkOn && sHave + hq < q - 1e-6) return err('Il n\'y a que ' + qn(p, sHave) + ' en stock à ' + sSite + ' : écrivez les sacs récoltés pour ce chargement (au moins ' + a.qty(r3(q - sHave)) + '), avec leur champ.');
+        if (stkOn && hq > 0 && !hc) return err('Écrivez le champ d\'où vient la récolte.');
         /* Jamais de doublon : le même produit, la même destination, le même jour et la même quantité. */
         if (a.dupGate(this, function () { return Promise.resolve((LOTS || []).filter(function (L) { return L.pid === p.id && L.day === dk && +L.q === q && String(L.dest || '').toLowerCase() === dest.toLowerCase(); }).map(function (L) { return 'Chargement du ' + frD(L.day) + ' : ' + qn(L, L.q) + ' de ' + (L.pname || '') + ' pour ' + L.dest; })); }, 'chargement')) return;
         var b = this; b.disabled = true;
         var doc = { kind: 'lot', status: 'cours', pid: p.id, pname: String(p.name || '').slice(0, 120), unit: p.unit || '', q: q, day: dk, dest: dest.slice(0, 60), fr: fr, vend: vend, ventes: [], pertes: [], frais: [], by: a.S.email || '', byName: a.myName(), at: Date.now() };
         if (old()) doc.old = true; if (p.sacKg) doc.sacKg = +p.sacKg; if (cu) { doc.culture = cu.id; doc.cultureName = [cu.cropL, cu.variety].filter(Boolean).join(' · ') + (cu.champName ? ' (' + cu.champName + ')' : ''); }
-        a.db.collection('cultures').add(doc).then(function (ref) {
+        /* La récolte d'abord (avec son champ), puis le chargement, puis la sortie du stock (refusée s'il n'y a pas assez : le chargement reste, sans toucher au stock). */
+        var S2 = window.SU_STOCK, stkMsg = '';
+        if (stkOn && hq > 0) doc.rec = [{ q: hq, champ: hc, qual: hk, site: sSite, d: dk, at: Date.now() }];
+        (stkOn && hq > 0 ? S2.applyMove(p.id, sSite, 'entree', hq, 'Production (récolte, pêche)' + (hk ? ' · ' + hk : '') + ' · ' + hc + ' · récolté au chargement', 'recolte:' + dk) : Promise.resolve())
+        .then(function () { return a.db.collection('cultures').add(doc); }).then(function (ref) {
+          if (!stkOn) return ref;
+          return S2.applyMove(p.id, sSite, 'sortie', q, 'Chargement → ' + dest, 'lot:' + ref.id).then(function () { stkMsg = ' · ' + qn(p, q) + ' sortis du stock de ' + sSite; return ref.update({ stk: { site: sSite, q: q, on: true } }).then(function () { return ref; }); },
+            function (e) { stkMsg = ' · le stock n\'a pas bougé (' + (e && e.message === 'NEG' ? 'pas assez en stock' : errOf(e)) + ')'; return ref; });
+        }).then(function (ref) {
           a.log('stock', a.myName() + ' a noté un chargement : ' + a.qty(q) + ' ' + un(p, q) + ' de ' + p.name + ' pour ' + dest);
           close(); location.hash = '#/chargements/' + ref.id;
           if (doc.old) return a.toast('Chargement enregistré : reliez maintenant ses factures et ses dépenses déjà notées');
-          if (!frais.length) return a.toast('Chargement enregistré');
-          CL.waCall('/wa/lot', { action: 'frais', lot: ref.id, frais: frais, moyen: mode, name: a.myName() }).then(function (j) { a.toast('Chargement enregistré' + (j.total ? ' · frais notés dans Dépenses : ' + a.fmt(j.total) + ' F' : '') + (j.pend ? ' · à la charge du vendeur : ' + a.fmt(j.pend) + ' F' : '')); })
+          if (!frais.length) return a.toast('Chargement enregistré' + stkMsg);
+          CL.waCall('/wa/lot', { action: 'frais', lot: ref.id, frais: frais, moyen: mode, name: a.myName() }).then(function (j) { a.toast('Chargement enregistré' + stkMsg + (j.total ? ' · frais notés dans Dépenses : ' + a.fmt(j.total) + ' F' : '') + (j.pend ? ' · à la charge du vendeur : ' + a.fmt(j.pend) + ' F' : '')); })
             .catch(function (e) { a.toast('Chargement enregistré, mais les frais ne sont pas notés (' + errOf(e) + ') : touchez « + Autre frais » sur sa page.'); });
         }).catch(function (e) { b.disabled = false; err('Refusé (' + errOf(e) + ').'); });
       };
@@ -493,7 +537,8 @@
     var dests = []; (LOTS || []).forEach(function (x) { if (x.dest && dests.indexOf(x.dest) < 0) dests.push(x.dest); });
     var cul = CULTS.slice(); if (L.culture && !fnd(cul, function (x) { return x.id === L.culture; })) cul.unshift({ id: L.culture, cropL: L.cultureName || 'Culture', variety: '' });
     var pr = PRODS.slice(); if (L.pid && !fnd(pr, function (p) { return p.id === L.pid; })) pr.unshift({ id: L.pid, name: L.pname || 'Produit', unit: L.unit, sacKg: L.sacKg });
-    a.sheet('<h2>Modifier le chargement</h2><div class="muted small">Les factures, les dépenses et le stock déjà notés ne changent pas.</div>' +
+    var SK = L.stk && L.stk.on;
+    a.sheet('<h2>Modifier le chargement</h2><div class="muted small">Les factures et les dépenses déjà notées ne changent pas.' + (SK ? ' Une quantité changée sort ou remet la différence dans le stock de ' + esc(L.stk.site) + '.' : ' Le stock ne change pas.') + '</div>' +
       '<label class="choice" style="margin:8px 0"><input type="checkbox" id="eOld"' + (L.old ? ' checked' : '') + '><b>Chargement déjà vendu</b><span class="small muted"> : ses ventes et ses dépenses étaient déjà dans le logiciel.</span></label>' +
       '<label class="field"><span>Produit</span><select class="input" id="eP"' + (sold ? ' disabled' : '') + '>' + pr.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === L.pid ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></label>' +
       (sold ? '<div class="small muted" style="margin:-4px 0 6px">Le produit ne change plus : des ventes sont déjà notées. Pour changer de produit, annulez d\'abord ses factures.</div>' : '') +
@@ -510,8 +555,12 @@
         var q = r3(num($('eQ').value)), d = $('eD').value, t = $('eT').value.replace(/\s+/g, ' ').trim(), p = fnd(pr, function (x) { return x.id === $('eP').value; }) || {}, cu = $('eC') && $('eC').value ? fnd(cul, function (x) { return x.id === $('eC').value; }) : null, b = this;
         if (!(q > 0)) return err('Écrivez la quantité.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return err('Choisissez le jour du départ.'); if (!t) return err('Écrivez la destination.');
         err(''); b.disabled = true;
-        lotTx(L.id, function (D) {
+        var S2 = window.SU_STOCK, dq = SK ? r3(q - (+L.q || 0)) : 0, took = false;
+        (dq > 0 ? S2.applyMove(L.pid, L.stk.site, 'sortie', dq, 'Chargement modifié → ' + t, 'lot:' + L.id).then(function () { took = true; }, function (e) { throw { message: e && e.message === 'NEG' ? 'il n\'y a pas assez en stock à ' + L.stk.site + ' pour ' + a.qty(dq) + ' de plus : notez d\'abord la récolte (Notre production › Nouvelle récolte)' : errOf(e) }; }) : Promise.resolve())
+        .then(function () { return lotTx(L.id, function (D) {
           var g = r3((D.vend || []).reduce(function (s, x) { return s + (+x.q || 0); }, 0)); if (q < g - 1e-6) throw { message: 'les vendeurs ont déjà reçu ' + a.qty(g) + ' : la quantité ne peut pas être plus petite' };
+          if (p.id && p.id !== D.pid && D.stk && D.stk.on) throw { message: 'les sacs sont déjà sortis du stock de ce produit : abandonnez ce chargement et faites-en un nouveau' };
+          if (D.stk && D.stk.on && q !== +D.q) var stk2 = Object.assign({}, D.stk, { q: Math.max(0, r3((+D.stk.q || 0) + q - (+D.q || 0))) });
           var live = (D.ventes || []).some(function (x) { var s = SALES[x.id]; return !(s && s.status === 'annulee'); }), up = {}, ch = [], U = { unit: D.unit, sacKg: D.sacKg };
           if (p.id && p.id !== D.pid) { if (live) throw { message: 'des ventes sont déjà notées : le produit ne change plus' }; up.pid = p.id; up.pname = p.name || ''; up.unit = p.unit || ''; up.sacKg = +p.sacKg || 0; ch.push('produit ' + (D.pname || '') + ' → ' + (p.name || '')); }
           if (q !== +D.q) { up.q = q; ch.push('quantité ' + a.qty(+D.q || 0) + ' → ' + a.qty(q) + ' ' + un(U, q)); }
@@ -520,9 +569,14 @@
           var cid = cu ? cu.id : ''; if (cid !== (D.culture || '')) { up.culture = cid; up.cultureName = cu ? [cu.cropL, cu.variety].filter(Boolean).join(' · ') + (cu.champName ? ' (' + cu.champName + ')' : '') : ''; ch.push('culture ' + (D.cultureName || 'aucune') + ' → ' + (up.cultureName || 'aucune')); }
           var o = $('eOld').checked; if (o !== !!D.old) { up.old = o; ch.push(o ? 'marqué « déjà vendu »' : 'plus « déjà vendu »'); }
           if (!ch.length) return null;
+          if (stk2) up.stk = stk2;
           up.edits = (D.edits || []).concat([{ at: Date.now(), by: (a.S && a.S.email) || '', byName: a.myName ? a.myName() : '', ch: ch.join(' ; ') }]).slice(-30); up.editAt = Date.now();
           return up;
-        }).then(function (r) { close(); a.toast('Chargement modifié'); }).catch(function (e) { b.disabled = false; err('Refusé (' + errOf(e) + ').'); });
+        }); })
+        .then(function () { return dq < 0 ? S2.applyMove(L.pid, L.stk.site, 'entree', -dq, 'Chargement modifié → ' + t, 'lot:' + L.id) : null; })
+        .then(function () { close(); a.toast('Chargement modifié' + (dq > 0 ? ' · ' + qn(L, dq) + ' de plus sortis du stock' : dq < 0 ? ' · ' + qn(L, -dq) + ' remis dans le stock' : '')); }, function (e) {
+          if (took) S2.applyMove(L.pid, L.stk.site, 'entree', dq, 'Chargement pas modifié : remis', 'lot:' + L.id).catch(function () {});
+          b.disabled = false; err('Refusé (' + errOf(e) + ').'); });
       };
     });
   }
@@ -531,13 +585,15 @@
      il passe « terminé » avec aband (le relais et l'assistant ne le prennent plus), il ne compte plus nulle part, « Rouvrir le chargement » le reprend. */
   function abLot(L) {
     var a = A();
-    a.sheet('<h2>Abandonner ce chargement</h2><div class="muted small">' + a.esc(L.pname || '') + ' → ' + a.esc(L.dest || '') + ' du ' + frD(L.day) + '. Il ne comptera plus nulle part. Les factures, les dépenses et le stock ne bougent pas.</div>' +
+    var SK = L.stk && L.stk.on && +L.stk.q > 0;
+    a.sheet('<h2>Abandonner ce chargement</h2><div class="muted small">' + a.esc(L.pname || '') + ' → ' + a.esc(L.dest || '') + ' du ' + frD(L.day) + '. Il ne comptera plus nulle part. Les factures et les dépenses ne bougent pas.' + (SK ? ' Les ' + a.esc(qn(L, L.stk.q)) + ' reviennent dans le stock de ' + a.esc(L.stk.site) + '.' : ' Le stock ne bouge pas.') + '</div>' +
       '<label class="field"><span>Motif (obligatoire)</span><input class="input" id="abW" placeholder="Ex. : mal noté, refait avec le chargement du 17/12"></label><button class="btn full btn-retirer" id="abGo">Abandonner le chargement</button>', function (el, close) {
       el.querySelector('#abGo').onclick = function () {
-        var w = el.querySelector('#abW').value.replace(/\s+/g, ' ').trim(), b = this; if (w.length < 3) return a.toast('Écrivez le motif');
+        var w = el.querySelector('#abW').value.replace(/\s+/g, ' ').trim(), b = this, back = 0; if (w.length < 3) return a.toast('Écrivez le motif');
         b.disabled = true;
-        lotTx(L.id, function (D) { if ((D.ventes || []).some(function (x) { var s = SALES[x.id]; return !(s && s.status === 'annulee'); }) || (D.avances || []).length) throw { message: 'il a des ventes ou une avance : annulez d\'abord ses factures' }; return { status: 'fini', aband: true, abAt: Date.now(), abBy: (a.S && a.S.email) || '', abByName: a.myName ? a.myName() : '', abWhy: w, finAt: Date.now() }; })
-          .then(function () { close(); a.toast('Chargement abandonné'); location.hash = '#/chargements'; }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
+        lotTx(L.id, function (D) { if ((D.ventes || []).some(function (x) { var s = SALES[x.id]; return !(s && s.status === 'annulee'); }) || (D.avances || []).length) throw { message: 'il a des ventes ou une avance : annulez d\'abord ses factures' }; var up = { status: 'fini', aband: true, abAt: Date.now(), abBy: (a.S && a.S.email) || '', abByName: a.myName ? a.myName() : '', abWhy: w, finAt: Date.now() }; if (D.stk && D.stk.on && +D.stk.q > 0) { back = +D.stk.q; up.stk = Object.assign({}, D.stk, { q: 0, ab: back }); } return up; })
+          .then(function () { return back > 0 ? window.SU_STOCK.applyMove(L.pid, L.stk.site, 'entree', back, 'Chargement abandonné : ' + w.slice(0, 60), 'lot:' + L.id).catch(function () { a.toast('Les sacs ne sont pas revenus dans le stock : faites une « Entrée de stock » sur la page du produit'); }) : null; })
+          .then(function () { close(); a.toast('Chargement abandonné' + (back > 0 ? ' · ' + qn(L, back) + ' remis dans le stock de ' + L.stk.site : '')); location.hash = '#/chargements'; }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
       };
     });
   }
@@ -765,7 +821,12 @@
         var q = r3(num(el.querySelector('#pQ').value)), k = el.querySelector('input[name=pK]:checked').value, b = this;
         if (!(q > 0)) return a.toast('Écrivez la quantité'); if (q > v.left + 1e-6) return a.toast('Il ne lui reste que ' + a.qty(v.left));
         b.disabled = true;
-        a.db.collection('cultures').doc(L.id).update({ pertes: firebase.firestore.FieldValue.arrayUnion({ v: v.V.id, q: q, k: k, why: el.querySelector('#pW').value.trim().slice(0, 80), d: day(), at: Date.now(), by: a.S.email || '' }) })
+        var row = { v: v.V.id, q: q, k: k, why: el.querySelector('#pW').value.trim().slice(0, 80), d: day(), at: Date.now(), by: a.S.email || '' };
+        /* Revenus d'un chargement sorti du stock : ils rentrent dans le stock du lieu d'où ils sont partis (19/12/2026). */
+        if (k === 'retour' && L.stk && L.stk.on && L.stk.site) return window.SU_STOCK.applyMove(L.pid, L.stk.site, 'entree', q, 'Revenus du chargement · ' + v.V.name, 'lot:' + L.id)
+          .then(function () { row.stk = true; return lotTx(L.id, function (D) { return { pertes: (D.pertes || []).concat([row]), stk: Object.assign({}, D.stk, { q: Math.max(0, r3((+(D.stk || {}).q || 0) - q)) }) }; }); })
+          .then(function () { close(); a.toast('Noté : revenus chez nous, remis dans le stock de ' + L.stk.site); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
+        a.db.collection('cultures').doc(L.id).update({ pertes: firebase.firestore.FieldValue.arrayUnion(row) })
           .then(function () { close(); a.toast(k === 'retour' ? 'Noté : revenus chez nous' : 'Noté : perdus'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
       };
     });
@@ -821,7 +882,13 @@
 
   function endLot(L, c) {
     var a = A(), fin = L.status !== 'fini';
-    var go = function () { a.db.collection('cultures').doc(L.id).update(fin ? { status: 'fini', finAt: Date.now(), finBy: a.S.email || '' } : { status: 'cours', aband: false }).then(function () { a.toast(fin ? 'Chargement terminé' : 'Chargement rouvert'); }).catch(function (e) { a.toast('Refusé (' + errOf(e) + ')'); }); };
+    var ab = !fin && L.aband && L.stk && L.stk.on && +L.stk.ab > 0 ? +L.stk.ab : 0;
+    var go = function () {
+      /* Un chargement abandonné qu'on rouvre : ses sacs ressortent du stock (refusé s'il n'y en a plus assez). */
+      (ab ? window.SU_STOCK.applyMove(L.pid, L.stk.site, 'sortie', ab, 'Chargement rouvert → ' + (L.dest || ''), 'lot:' + L.id).catch(function (e) { throw { message: e && e.message === 'NEG' ? 'il n\'y a plus ' + a.qty(ab) + ' en stock à ' + L.stk.site : errOf(e) }; }) : Promise.resolve())
+        .then(function () { return a.db.collection('cultures').doc(L.id).update(fin ? { status: 'fini', finAt: Date.now(), finBy: a.S.email || '' } : Object.assign({ status: 'cours', aband: false }, ab ? { stk: Object.assign({}, L.stk, { q: ab, ab: 0 }) } : {})); })
+        .then(function () { a.toast(fin ? 'Chargement terminé' : 'Chargement rouvert' + (ab ? ' · ' + qn(L, ab) + ' ressortis du stock' : '')); }).catch(function (e) { a.toast('Refusé (' + errOf(e) + ')'); });
+    };
     if (fin && (c.left > 0 || c.owes > 0 || c.notGiven > 0)) return a.ask('Il reste ' + [c.notGiven > 0 ? qn(L, c.notGiven) + ' pas encore donnés' : '', c.left > 0 ? qn(L, c.left) + ' chez les vendeurs' : '', c.owes > 0 ? a.fmt(c.owes) + ' F chez les vendeurs' : ''].filter(Boolean).join(', ') + '. Terminer quand même ?', 'Terminer').then(function (ok) { if (ok) go(); });
     go();
   }

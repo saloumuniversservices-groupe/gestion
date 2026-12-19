@@ -1094,6 +1094,8 @@ async function waRoutes(req, env, url, origin) {
   if (url.pathname === '/wa/lot' && req.method === 'POST') {
     const em = String(who.email || '').toLowerCase(), tok = await saToken(env), b = await req.json().catch(() => ({}));
     if (em !== EAU_OWNER && OWNERS.indexOf(em) < 0) { const st = await fsGet('staff/' + encodeURIComponent(em), tok).catch(() => null); const ok = !!st && fsVal(st.active) !== false && (fsVal(st.role) === 'agro' || fsVal(st.role) === 'comptable' || (fsVal(st.perms) || []).indexOf('agro') >= 0); if (!ok) return out({ error: 'refusé' }, 403, origin); }
+    /* La page demande si le relais sait relier le stock aux chargements (19/12/2026) : sans cela, elle ne sort pas les sacs au chargement (sinon ils sortiraient deux fois). */
+    if (b.action === 'caps') return out({ ok: true, stk: 1 }, 200, origin);
     const lid = String(b.lot || ''); if (!/^[\w-]{6,40}$/.test(lid)) return out({ error: 'chargement inconnu' }, 400, origin);
     const L = await lotGet(tok, lid); if (!L) return out({ error: 'chargement introuvable' }, 404, origin);
     const W = { email: em, name: String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 60) || (em === EAU_OWNER ? 'Cheikh Tidjane Mbow' : em) };
@@ -4109,6 +4111,8 @@ async function lotSell(env, L, V, lignes, W) {
   const T = await bossOrder2(env, 'faire_vente', { client_nom: V.name, client_tel: V.tel, lignes: lines.map(l => ({ pid: L.pid, produit: L.pname || 'produit', quantite: l.q, prix: l.px })), moyen: 'credit', remise: com, envoyer_facture: false }, null, { email: W.email, name: W.name, tel: '', agro: true, full: false, lot: true });
   if (!T || T.erreur || T.impossible || !T.payload) return { error: (T && (T.erreur || T.impossible)) || 'vente impossible' };
   T.payload.quiet = true;
+  /* Les sacs sont sortis du stock au chargement (L.stk.on, 19/12/2026 : « relier le stock et les chargements ») : la vente ne les sort pas une 2e fois. */
+  if (L.stk && L.stk.on) T.payload.nostock = true;
   const r = await aiTaskDo2(env, { kind: 'vente', who: { email: W.email, name: W.name, tel: '' }, via: W.via || ' (chargement)', payload: T.payload });
   if (!/^Fait/.test(r) || !T.payload._sid) return { error: r };
   const row = { v: V.id, id: T.payload._sid, no: T.payload._no, q: sold, px: lines, gross, com, total: T.payload.ttc, d: new Date().toISOString().slice(0, 10), at: Date.now(), by: W.email };
@@ -4627,7 +4631,19 @@ async function aiTaskDo2(env, t) {
       const r = await lotRemise(env, L, V, p.m, p.mode, W, p.fids || null, true); if (r.error) return 'Pas enregistré : ' + r.error + '.';
       return 'Fait : ' + (r.m ? fmtF(r.m) + ' F remis par ' + V.name + (r.av ? ' (dont ' + fmtF(r.av) + ' F d\'avance : ses ventes ne sont pas encore dites ; elle paiera ses prochaines ventes)' : '') : 'pour ' + V.name) + (r.fp ? (r.m ? ' + ' : ' : ') + 'ses frais ' + fmtF(r.fp) + ' F (' + r.lab + ') payés avec l\'argent des ventes, notés dans Dépenses' : '') + '. Il doit encore ' + fmtF(r.left) + ' F sur ce chargement.';
     }
-    if (p.action === 'perdu') { if (p.q > await lotLeft(tok, L, V) + 1e-6) return 'Pas enregistré : il ne lui reste plus autant.'; await fsCommitTx(tok, null, [lotAdd(L.id, 'pertes', [{ v: V.id, q: p.q, k: p.k, why: '', d: day, at: Date.now(), by: W.email }])]); return 'Fait : ' + p.q + (p.k === 'retour' ? ' revenus chez nous' : ' perdus') + ' (' + V.name + ').'; }
+    if (p.action === 'perdu') { if (p.q > await lotLeft(tok, L, V) + 1e-6) return 'Pas enregistré : il ne lui reste plus autant.';
+      const row = { v: V.id, q: p.q, k: p.k, why: '', d: day, at: Date.now(), by: W.email };
+      /* Revenus d'un chargement sorti du stock (19/12/2026) : ils rentrent dans le stock du lieu d'où ils sont partis. */
+      if (p.k === 'retour' && L.stk && L.stk.on && L.stk.site) {
+        const root = FS.replace('https://firestore.googleapis.com/v1/', ''), tx = await fsTx(tok), f = await fsGetTx(tok, 'products/' + L.pid, tx), lf = await fsGetTx(tok, 'cultures/' + L.id, tx); if (!f || !lf) return 'Pas enregistré : chargement ou produit introuvable.';
+        const stock = Object.assign({}, fsVal(f.stock) || {}), site = L.stk.site, after = r3((+stock[site] || 0) + p.q); stock[site] = after; const tot = Object.keys(stock).reduce((x, k) => x + (+stock[k] || 0), 0), st0 = fsVal(lf.stk) || {};
+        row.stk = true;
+        await fsCommitTx(tok, tx, [fsUpd(root, 'products/' + L.pid, { stock, qty: tot, inStock: tot > 0, updatedAt: Date.now(), updatedBy: 'assistant' }),
+          bossDoc(root, 'stockMoves', rid(), { productId: L.pid, name: String(L.pname || '').slice(0, 120), site, type: 'entree', delta: p.q, after, reason: 'Revenus du chargement · ' + V.name, doc: 'lot:' + L.id, by: W.email, byName: W.name }),
+          fsUpd(root, 'cultures/' + L.id, { pertes: (fsVal(lf.pertes) || []).concat([row]), stk: Object.assign({}, st0, { q: Math.max(0, r3((+st0.q || 0) - p.q)) }) })]);
+        return 'Fait : ' + p.q + ' revenus chez nous (' + V.name + '), remis dans le stock de ' + site + '.';
+      }
+      await fsCommitTx(tok, null, [lotAdd(L.id, 'pertes', [row])]); return 'Fait : ' + p.q + (p.k === 'retour' ? ' revenus chez nous' : ' perdus') + ' (' + V.name + ').'; }
     return 'Je ne sais pas faire cela.';
   }
   if (t.kind === 'expcat') { await fsCommitTx(tok, null, [expCatAdd(root, p.cat), jr('depense', 'nouvelle catégorie de dépense « ' + p.cat + ' »')]); return 'Fait : la catégorie « ' + p.cat + ' » est dans la liste des dépenses.'; }
@@ -4647,7 +4663,7 @@ async function aiTaskDo2(env, t) {
       const tx = await fsTx(tok), cid = p.co === 'SUNUS' ? 'fac-SUNUS-' + year : 'ventes-' + year, cf = await fsGetTx(tok, 'counters/' + cid, tx), n = ((cf && fsVal(cf.n)) || 0) + 1, no = p.prefix + year + '-' + ('0000' + n).slice(-5);
       const writes = [], low = [], seen = {}, pw = {};
       /* Le même produit sur plusieurs lignes (plusieurs prix, 18/12/2026 : chargements) : le stock de la 2e ligne part de ce qu'a laissé la 1re, et la fiche est écrite une seule fois. */
-      for (const it of p.items.filter(i => i.pid)) {
+      for (const it of p.items.filter(i => i.pid && !p.nostock)) {
         const f = seen[it.pid] ? seen[it.pid].f : await fsGetTx(tok, 'products/' + it.pid, tx); if (!f) continue;
         const own = fsVal(f.own), stock = seen[it.pid] ? seen[it.pid].stock : Object.assign({}, fsVal(f.stock) || {}), qty0 = fsVal(f.qty); let before = typeof stock[p.site] === 'number' ? stock[p.site] : null; seen[it.pid] = { f, stock };
         if (before === null && typeof qty0 !== 'number' && !own) continue; before = before || 0; let after = r3(before - it.qty);
@@ -4663,6 +4679,7 @@ async function aiTaskDo2(env, t) {
       if (p.rate) base.sub = { ht: p.ht, tva: p.tva, rate: p.rate };
       if (p.client) base.client = p.client; if (p.clientKey) base.clientKey = p.clientKey;
       if (+p.disc > 0) base.discount = +p.disc;
+      if (p.nostock) base.nostock = true; /* vendu d'un chargement déjà sorti du stock : l'annuler ou la modifier ne touche pas au stock */
       if (p.pay === 'credit') { base.due = p.ttc; base.paid = 0; }
       if (p.split && p.split.length) base.split = p.split;
       writes.push({ update: { name: root + '/counters/' + cid, fields: { n: { integerValue: String(n) } } } });
@@ -4685,7 +4702,7 @@ async function aiTaskDo2(env, t) {
     if (Math.round(+s.total || 0) !== p.before.total) return 'La facture a changé depuis (total ' + fmtF(+s.total || 0) + ' F) : redemandez la modification.';
     const d = {}; (s.items || []).forEach(i => { if (i.pid) d[i.pid] = (d[i.pid] || 0) - (+i.qty || 0); }); p.items.forEach(i => { if (i.pid) d[i.pid] = (d[i.pid] || 0) + (+i.qty || 0); });
     const writes = [], nameOf = pid => ((p.items.concat(s.items || []).find(i => i.pid === pid)) || {}).name || '';
-    for (const pid of Object.keys(d).filter(k => Math.abs(d[k]) > 1e-9)) {
+    for (const pid of Object.keys(d).filter(k => !s.nostock && Math.abs(d[k]) > 1e-9)) {
       const f = await fsGetTx(tok, 'products/' + pid, tx); if (!f) continue; const stock = Object.assign({}, fsVal(f.stock) || {}); if (typeof stock[p.site] !== 'number' && typeof fsVal(f.qty) !== 'number') continue;
       const after = r3((+stock[p.site] || 0) - d[pid]); stock[p.site] = after; const tot = Object.keys(stock).reduce((x, k) => x + (+stock[k] || 0), 0);
       writes.push(fsUpd(root, 'products/' + pid, { stock, qty: tot, inStock: tot > 0, updatedAt: now, updatedBy: 'assistant' }));
@@ -4714,7 +4731,7 @@ async function aiTaskDo2(env, t) {
     const tx = await fsTx(tok), sf = await fsGetTx(tok, 'sales/' + p.id, tx); if (!sf) return 'Cette facture n\'existe plus.';
     const s = {}; Object.keys(sf).forEach(k => { s[k] = fsVal(sf[k]); }); if (s.status === 'annulee') return 'Cette facture est déjà annulée.';
     const no = s.no || p.id, site = s.site || '', writes = [], tot = {};
-    (s.items || []).forEach(i => { if (i.pid && +i.qty > 0) tot[i.pid] = (tot[i.pid] || 0) + (+i.qty); });
+    (s.nostock ? [] : s.items || []).forEach(i => { if (i.pid && +i.qty > 0) tot[i.pid] = (tot[i.pid] || 0) + (+i.qty); });
     for (const pid of Object.keys(tot)) {
       const f = await fsGetTx(tok, 'products/' + pid, tx); if (!f || !site) continue; const stock = Object.assign({}, fsVal(f.stock) || {});
       const after = r3((+stock[site] || 0) + tot[pid]); stock[site] = after; const all = Object.keys(stock).reduce((x, k) => x + (+stock[k] || 0), 0);
