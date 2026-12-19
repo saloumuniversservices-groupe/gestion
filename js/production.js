@@ -94,7 +94,7 @@
       var SL = sales.filter(function (x) { return x.status !== 'annulee' && String(x.day || '') >= s0; }), EL = exps ? exps.filter(function (e) { return e.status !== 'annulee' && String(e.date || '') >= s0; }) : [];
       document.querySelectorAll('#prK .kpi').forEach(function (k) {
         var t = (k.querySelector('.t') || {}).textContent || '';
-        k.onclick = t === 'Ventes' ? function () { kVentes(SL, money); } : t === 'Frais de production' ? function () { if (window.SU_PURCH && window.SU_PURCH.expShow) window.SU_PURCH.expShow('Frais de production · ' + PER[per].toLowerCase(), EL); } : t === 'Bénéfice' ? function () { kBenef(money, fr || 0, SL.length, EL); } : t === 'Récolté' ? function () { kRecolte(L, ids, moves.filter(function (m) { return ids[m.productId] && inP(m) && String(m.reason || '').indexOf('Production') === 0 && m.delta > 0; })); } : k.onclick;
+        k.onclick = t === 'Ventes' ? function () { kVentes(SL, money); } : t === 'Frais de production' ? function () { if (window.SU_PURCH && window.SU_PURCH.expShow) window.SU_PURCH.expShow('Frais de production · ' + PER[per].toLowerCase(), EL); } : t === 'Bénéfice' ? function () { kBenef(money, fr || 0, SL.length, EL, SL); } : t === 'Récolté' ? function () { kRecolte(L, ids, moves.filter(function (m) { return ids[m.productId] && inP(m) && String(m.reason || '').indexOf('Production') === 0 && m.delta > 0; })); } : k.onclick;
       });
       OUT.prL = L.length ? L.map(function (p) {
         var q = S.qtyAt(p, 'Tous les lieux') || 0, u = function (n) { return a.fmt(Math.round(n * 100) / 100) + ' ' + S.unitN(p, n) + S.kgTxt(p, n); };
@@ -137,26 +137,34 @@
       });
     };
     /* Bénéfice : ventes − frais, avec les frais par catégorie. */
-    var kBenef = function (money, fr, n, EL) {
+    var kBenef = function (money, fr, n, EL, SL0) {
       var by = {}; EL.forEach(function (e) { var c = e.cat || 'Autres'; by[c] = (by[c] || 0) + (+e.amount || 0); });
       a.sheet(kTop('Bénéfice', a.fmt(money - fr) + ' F', 'ventes − frais de production') + '<div class="card list" style="margin-top:10px">' +
-        '<div class="item"><div class="grow">Ventes (' + n + ' facture' + (n > 1 ? 's' : '') + ')</div><b>' + a.fmt(money) + ' F</b></div>' +
-        Object.keys(by).sort(function (x, y) { return by[y] - by[x]; }).map(function (c) { return '<div class="item"><div class="grow small">Frais : ' + esc(c) + '</div><span>− ' + a.fmt(by[c]) + ' F</span></div>'; }).join('') +
+        '<div class="item" data-fv="1" style="cursor:pointer"><div class="grow">Ventes (' + n + ' facture' + (n > 1 ? 's' : '') + ')</div><b>' + a.fmt(money) + ' F</b><span class="muted">›</span></div>' +
+        Object.keys(by).sort(function (x, y) { return by[y] - by[x]; }).map(function (c) { return '<div class="item" data-fc="' + esc(c) + '" style="cursor:pointer"><div class="grow small">Frais : ' + esc(c) + '</div><span>− ' + a.fmt(by[c]) + ' F</span><span class="muted">›</span></div>'; }).join('') +
         '<div class="item"><div class="grow">Total des frais</div><span>− ' + a.fmt(fr) + ' F</span></div>' +
-        '<div class="item"><div class="grow"><b>Bénéfice</b><div class="small muted">' + a.fmt(money) + ' − ' + a.fmt(fr) + '</div></div><b style="color:var(' + (money - fr < 0 ? '--rouge' : '--vert') + ')">' + a.fmt(money - fr) + ' F</b></div></div>', function () {});
+        '<div class="item"><div class="grow"><b>Bénéfice</b><div class="small muted">' + a.fmt(money) + ' − ' + a.fmt(fr) + '</div></div><b style="color:var(' + (money - fr < 0 ? '--rouge' : '--vert') + ')">' + a.fmt(money - fr) + ' F</b></div></div>', function (el) {
+        el.onclick = function (e) { var t = e.target.closest('[data-fc],[data-fv]'); if (!t) return; if (t.dataset.fv) return kVentes(SL0, money); var c = t.dataset.fc; if (window.SU_PURCH && window.SU_PURCH.expShow) window.SU_PURCH.expShow('Frais : ' + c + ' · ' + PER[per].toLowerCase(), EL.filter(function (x) { return (x.cat || 'Autres') === c; })); };
+      });
     };
-    /* Récolté : chaque culture avec ce qui a été récolté sur la période (dans son unité, et en kilos), puis chaque récolte, la plus récente en haut. */
+    /* Récolté : une ligne par culture ; toucher une culture montre ses récoltes de la période (le propriétaire, 19/12/2026 : « on doit toucher une ligne pour voir ses détails, pas afficher tout d'un coup », v916). */
     var kRecolte = function (L, ids, M) {
-      var tot = {}, kg = 0; M.forEach(function (m) { tot[m.productId] = (tot[m.productId] || 0) + m.delta; });
+      var tot = {}, nb = {}, kg = 0; M.forEach(function (m) { tot[m.productId] = (tot[m.productId] || 0) + m.delta; nb[m.productId] = (nb[m.productId] || 0) + 1; });
       var u = function (p, n) { return a.fmt(Math.round(n * 1000) / 1000) + ' ' + S.unitN(p, n) + S.kgTxt(p, n); };
       var kgOf = function (p, n) { return p.unit === 'kg' ? n : p.unit === 'tonne' ? n * 1000 : S.sacKg(p) ? n * S.sacKg(p) : 0; };
       Object.keys(tot).forEach(function (id) { kg += kgOf(ids[id] || {}, tot[id]); });
       var why = function (m) { var r = String(m.reason || '').split(' · ').slice(1).filter(function (w) { return !/^\d/.test(w); }); return r.join(' · '); };
-      var M2 = M.slice().sort(function (x, y) { return dayOf(y).localeCompare(dayOf(x)) || (msOf(y.at) - msOf(x.at)); });
+      var one = function (id) {
+        var p = ids[id] || {}, M2 = M.filter(function (m) { return m.productId === id; }).sort(function (x, y) { return dayOf(y).localeCompare(dayOf(x)) || (msOf(y.at) - msOf(x.at)); });
+        a.sheet(kTop(p.name || 'Culture', u(p, tot[id] || 0), M2.length + ' récolte' + (M2.length > 1 ? 's' : '') + ' notée' + (M2.length > 1 ? 's' : '')) +
+          (kgOf(p, 1) ? '' : '<div class="note" style="margin-top:10px">Le poids d\'un sac n\'est pas écrit sur la fiche : ces sacs ne comptent pas dans les tonnes.</div>') +
+          '<div class="card list" style="margin-top:10px"><div class="card-h"><span>Chaque récolte</span></div>' + M2.map(function (m) { return '<div class="item"><div class="grow">' + esc(frD(dayOf(m))) + '<div class="small muted">' + esc(why(m) || 'sans précision') + (m.site ? ' · ' + esc(m.site) : '') + (m.byName ? ' · noté par ' + esc(m.byName) : '') + '</div></div><b>' + u(p, m.delta) + '</b></div>'; }).join('') + '</div>', function () {});
+      };
       a.sheet(kTop('Récolté', kg >= 1000 ? a.fmt(Math.round(kg / 10) / 100) + ' t' : a.fmt(Math.round(kg)) + ' kg', Object.keys(tot).length + ' culture' + (Object.keys(tot).length > 1 ? 's' : '')) +
-        (M.length ? '<div class="card list" style="margin-top:10px"><div class="card-h"><span>Par culture</span></div>' + Object.keys(tot).sort(function (x, y) { return kgOf(ids[y] || {}, tot[y]) - kgOf(ids[x] || {}, tot[x]); }).map(function (id) { var p = ids[id] || {}; return '<div class="item"><div class="grow"><b>' + esc(p.name || '') + '</b>' + (kgOf(p, tot[id]) ? '' : '<div class="small muted">poids d\'un sac pas écrit sur la fiche : pas compté dans les tonnes</div>') + '</div><b>' + u(p, tot[id]) + '</b></div>'; }).join('') + '</div>' +
-          '<div class="card list" style="margin-top:10px"><div class="card-h"><span>Chaque récolte</span></div>' + M2.map(function (m) { var p = ids[m.productId] || {}; return '<div class="item"><div class="grow">' + esc(frD(dayOf(m))) + ' · <b>' + esc(p.name || m.name || '') + '</b><div class="small muted">' + esc(why(m) || 'sans précision') + (m.site ? ' · ' + esc(m.site) : '') + '</div></div><b>' + u(p, m.delta) + '</b></div>'; }).join('') + '</div>'
-          : '<div class="note" style="margin-top:10px">Aucune récolte notée sur cette période.</div>'), function () {});
+        (M.length ? '<div class="card list" style="margin-top:10px"><div class="card-h"><span>Par culture</span><span class="small muted">touchez une culture</span></div>' + Object.keys(tot).sort(function (x, y) { return kgOf(ids[y] || {}, tot[y]) - kgOf(ids[x] || {}, tot[x]); }).map(function (id) { var p = ids[id] || {}; return '<div class="item" data-rc="' + esc(id) + '" style="cursor:pointer"><div class="grow"><b>' + esc(p.name || '') + '</b><div class="small muted">' + nb[id] + ' récolte' + (nb[id] > 1 ? 's' : '') + (kgOf(p, tot[id]) ? '' : ' · poids d\'un sac pas écrit : pas compté dans les tonnes') + '</div></div><b>' + u(p, tot[id]) + '</b><span class="muted">›</span></div>'; }).join('') + '</div>'
+          : '<div class="note" style="margin-top:10px">Aucune récolte notée sur cette période.</div>'), function (el) {
+        el.onclick = function (e) { var t = e.target.closest('[data-rc]'); if (t) one(t.dataset.rc); };
+      });
     };
     var loadMoves = function () {
       var ids = mine().map(function (p) { return p.id; }), out = [], ch = [];
