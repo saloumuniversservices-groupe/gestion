@@ -33,11 +33,11 @@
       (can ? '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="prR">Nouvelle récolte</button><button class="btn ghost" id="prW">Mettre en stockage</button><button class="btn ghost" id="prN">Nouveau produit de notre production</button></div>' : '') + '</div>' +
       '<div class="chips" id="prP">' + Object.keys(PER).map(function (k) { return '<button type="button" class="chip' + (k === per ? ' on' : '') + '" data-p="' + k + '">' + PER[k] + '</button>'; }).join('') + '</div>' +
       '<div class="grid4" id="prK"></div>' +
-      '<div class="card"><div class="card-h"><span>Récolté depuis le début, par culture et par champ</span></div><div class="list" id="prT"><div class="empty">Chargement…</div></div></div>' +
+      '<div class="card"><div class="card-h"><span>Récoltes, stock et chargements, par culture et par champ</span></div><div class="list" id="prT"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card"><div class="card-h"><span>Stockage : récolté, pas encore prêt à vendre</span></div><div class="list" id="prS"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card"><div class="card-h"><span>Nos produits</span></div><div class="list" id="prL"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card"><div class="card-h"><span>Dernières récoltes et pertes</span></div><div class="list" id="prH"><div class="empty">Chargement…</div></div></div></div>');
-    var list = [], moves0 = [], moves = [], sales = [], exps = null, store = null, serr = '', mvOK = false;
+    var list = [], moves0 = [], moves = [], sales = [], exps = null, store = null, serr = '', mvOK = false, LT = null;
     var r3 = function (n) { return Math.round((+n || 0) * 1000) / 1000; }, frD = function (k) { return String(k || '').split('-').reverse().join('/'); };
     /* Stockage : ce qui n'est pas passé en vente compte aussi comme récolté (le jour de la récolte), et ce qui s'y est perdu comme perte.
        Ce qui est mis en vente est déjà un vrai mouvement « Production » : rien n'est compté deux fois. */
@@ -60,8 +60,12 @@
       }).join('') : '<div class="empty">Rien en stockage. ' + (can ? 'Touchez « Mettre en stockage » pour garder une récolte qui n\'est pas encore prête à vendre.' : '') + '</div>';
       document.querySelectorAll('#prS [data-v],#prS [data-x]').forEach(function (b) { b.onclick = function () { var x = W.filter(function (y) { return y.id === (b.dataset.v || b.dataset.x); })[0]; if (x) outSheet(x, b.dataset.v ? 'vente' : 'perte', ids[x.pid] || { unit: x.unit }); }; });
       /* Récolté depuis le début (19/12/2026) : chaque culture, ses champs, et ce qui est en stock aujourd'hui. */
-      var HV = S.harvOf(moves0, store), hl = L.filter(function (p) { return HV[p.id] && HV[p.id].q > 0; }).sort(function (x, y) { return HV[y.id].q - HV[x.id].q; });
-      document.getElementById('prT').innerHTML = !mvOK || (store === null && !serr) ? '<div class="empty">Chargement…</div>' : hl.length ? hl.map(function (p) { return S.harvBlock(p, HV[p.id], [['En stock aujourd\'hui', S.qtyAt(p, 'Tous les lieux') || 0]], true); }).join('') : '<div class="empty">Aucune récolte notée pour le moment.</div>';
+      /* Le détail des récoltes et des chargements s'affiche seulement ici (le propriétaire, 19/12/2026 : « ces détails peuvent s'afficher seulement dans Notre production », v913) :
+         récolté depuis le début par champ, en stock, sur les chargements en cours, vendu par les chargements, et « Remettre le stock juste » s'il reste des chargements d'avant. */
+      var HV = S.harvOf(moves0, store), lt = function (id) { return (LT && LT[id]) || {}; };
+      var hl = L.filter(function (p) { return (HV[p.id] && HV[p.id].q > 0) || lt(p.id).road || lt(p.id).sold; }).sort(function (x, y) { return ((HV[y.id] || {}).q || 0) - ((HV[x.id] || {}).q || 0); });
+      document.getElementById('prT').innerHTML = !mvOK || (store === null && !serr) ? '<div class="empty">Chargement…</div>' : hl.length ? hl.map(function (p) { var t = lt(p.id); return S.harvBlock(p, HV[p.id], [['En stock aujourd\'hui', S.qtyAt(p, 'Tous les lieux') || 0], t.road ? ['Sur les chargements en cours (pas encore vendus)', t.road] : null, t.sold ? ['Vendu par les chargements', t.sold] : null], true) + (t.old && can && window.SU_LOTSYNC ? '<div class="item"><button type="button" class="btn sm ghost" data-sync="' + esc(p.id) + '">Remettre le stock juste (magasin et vendeurs)</button></div>' : ''); }).join('') : '<div class="empty">Aucune récolte notée pour le moment.</div>';
+      document.querySelectorAll('#prT [data-sync]').forEach(function (b) { b.onclick = function () { window.SU_LOTSYNC(b.dataset.sync); }; });
       var inP = function (m) { return dayOf(m) >= s0; };
       var got = {}, lost = {}, sold = {}, money = 0;
       moves.forEach(function (m) { if (!ids[m.productId] || !inP(m)) return; if (String(m.reason || '').indexOf('Production') === 0 && m.delta > 0) got[m.productId] = (got[m.productId] || 0) + m.delta; if (m.type === 'sortie' && String(m.reason || '').indexOf(LOSS) === 0) lost[m.productId] = (lost[m.productId] || 0) - m.delta; });
@@ -102,6 +106,7 @@
     };
     S.watchProducts(function (l) { if (!l) return; var had = mine().map(function (p) { return p.id + ':' + p.qty; }).join(); list = l; if (mine().map(function (p) { return p.id + ':' + p.qty; }).join() !== had) loadMoves(); draw(); });
     a.sub(a.db.collection('sales').where('act', '==', 'agro').onSnapshot(function (q) { sales = []; q.forEach(function (d) { sales.push(d.data()); }); draw(); }, function () {}));
+    if (S.lotsMap) S.lotsMap(function (m) { LT = m || {}; draw(); });
     a.db.collection('expenses').where('act', '==', 'agro').get().then(function (q) { exps = []; q.forEach(function (d) { exps.push(d.data()); }); draw(); }).catch(function () { exps = null; });
     a.sub(a.db.collection('cultures').where('kind', '==', 'stockage').onSnapshot(function (q) { store = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; store.push(x); }); draw(); }, function (e) { serr = 'Le stockage ne peut pas être lu (' + esc(e.code || 'erreur') + ').'; draw(); }));
     document.getElementById('prP').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; per = b.dataset.p; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); draw(); };

@@ -115,7 +115,6 @@
     a.shell('chargements', '<div class="stack"><div class="head"><div><h1>Chargements</h1><div class="muted">La récolte envoyée chez les vendeurs, au Sénégal ou ailleurs : ce qui est vendu, ce qui reste chez chacun, l\'argent à recevoir, les frais et le bénéfice. Chaque vente est une facture Saloum Agro, chaque frais une dépense : tout est compté avec le reste de Saloum Agro.</div></div>' +
       (ed ? '<button class="btn" id="chN">+ Nouveau chargement</button>' : '') + '</div>' +
       '<div class="grid4" id="chK"></div>' +
-      '<div class="card"><div class="card-h"><span>Récoltes et stock, par culture</span></div><div class="list" id="chR"><div class="empty">Chargement…</div></div></div>' +
       '<div class="chips" id="chF"><button type="button" class="chip on" data-f="cours">En cours</button><button type="button" class="chip" data-f="fini">Terminés</button><button type="button" class="chip" data-f="tous">Tous</button></div>' +
       '<div class="card"><div class="card-h"><span>Chargements</span></div><div class="list" id="chL"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card"><div class="card-h"><span>Chez chaque vendeur</span></div><div class="list" id="chV"></div></div>' +
@@ -154,14 +153,8 @@
       /* Par destination et par produit (tous les chargements) : vendus, prix moyen, bénéfice. */
       var by = function (key) { var m = {}; all.forEach(function (x) { if (x.L.aband) return; var k = key(x.L), o = m[k] = m[k] || { k: k, sold: 0, gross: 0, benef: 0, n: 0, u: un(x.L, 2) }; o.sold += x.c.sold; o.gross += x.c.gross; o.benef += x.c.benef; o.n++; }); return Object.keys(m).map(function (k) { return m[k]; }).sort(function (x, y) { return y.gross - x.gross; }); };
       var row = function (o, pre) { return '<div class="item"><div class="grow"><b>' + pre + esc(o.k) + '</b><div class="small muted">' + o.n + ' chargement' + (o.n > 1 ? 's' : '') + ' · vendus ' + a.qty(r3(o.sold)) + ' ' + esc(o.u) + (o.sold ? ' · prix moyen ' + fmt(o.gross / o.sold) + ' F' : '') + '</div></div><div style="text-align:right"><b>' + fmt(o.benef) + ' F</b><div class="small muted">bénéfice</div></div></div>'; };
-      /* Récolté depuis le début, par culture et par champ, en stock, sur les chargements, vendu par les chargements (19/12/2026). */
-      var SS = window.SU_STOCK;
-      if (HV === null && !HVL && PRODS.length && SS && SS.harvLoad) { HVL = 1; SS.harvLoad(PRODS.map(function (p) { return p.id; }), function (R) { HV = R; draw(); }); }
-      var road = {}, soldP = {}; all.forEach(function (x) { if (x.L.aband) return; soldP[x.L.pid] = r3((soldP[x.L.pid] || 0) + x.c.sold); if (x.L.status !== 'fini') road[x.L.pid] = r3((road[x.L.pid] || 0) + Math.max(0, x.c.notGiven) + Math.max(0, x.c.left)); });
-      var hp = PRODS.filter(function (p) { return (HV && HV[p.id] && HV[p.id].q > 0) || road[p.id] || soldP[p.id]; }).sort(function (x, y) { return ((HV && HV[y.id] || {}).q || 0) - ((HV && HV[x.id] || {}).q || 0); });
-      $('chR').innerHTML = HV === null ? '<div class="empty">Chargement…</div>' : hp.length ? hp.map(function (p) { return SS.harvBlock(p, HV[p.id], [['En stock aujourd\'hui', SS.qtyAt(p, 'Tous les lieux') || 0], road[p.id] ? ['Sur les chargements en cours (pas encore vendus)', road[p.id]] : null, soldP[p.id] ? ['Vendu par les chargements', soldP[p.id]] : null], true) + (ed && STK === true && oldLots(p.id).length ? '<div class="item"><button type="button" class="btn sm ghost" data-sync="' + esc(p.id) + '">Remettre le stock juste (magasin et vendeurs)</button></div>' : ''); }).join('') : '<div class="empty">Aucune récolte notée pour le moment.</div>';
-      $('chR').querySelectorAll('[data-sync]').forEach(function (b) { b.onclick = function () { syncSheet(b.dataset.sync); }; });
-      /* Ouvert depuis la page du produit (« Remettre le stock juste ») : la fenêtre s'ouvre dès que tout est lu. */
+      /* Le détail « Récoltes et stock, par culture » est seulement dans Notre production (le propriétaire, 19/12/2026, v913) ; « Remettre le stock juste » y ouvre cette page (SU_LOTSYNC). */
+      /* Ouvert depuis Notre production ou la page du produit (« Remettre le stock juste ») : la fenêtre s'ouvre dès que tout est lu. */
       var fl = ''; try { fl = sessionStorage.getItem('su_lotsync') || ''; } catch (e) {}
       if (fl && LOTS && SOK && PRODS.length && STK !== null) { try { sessionStorage.removeItem('su_lotsync'); } catch (e) {} if (STK === true) syncSheet(fl); else a.toast('Le relais n\'est pas encore prêt : réessayez dans un instant.'); }
       $('chD').innerHTML = all.length ? by(function (L) { return L.dest || '—'; }).map(function (o) { return row(o, '📍 '); }).join('') + by(function (L) { return L.pname || 'Produit'; }).map(function (o) { return row(o, '🌱 '); }).join('') : '<div class="empty">Rien pour le moment.</div>';

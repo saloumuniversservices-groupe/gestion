@@ -286,18 +286,23 @@
       .then(function () { cb(harvOf(out, st)); });
   }
   /* Les chargements d'un produit : ce qui est encore sur la route (pas vendu, pas perdu ni revenu) et ce qu'ils ont vendu (factures annulées à part). */
-  function lotsOf(pid, cb) {
+  /* Chargements de chaque produit (une seule lecture) : sur les chargements en cours pas encore vendus (road), vendu (sold), chargements pas encore reliés au stock (old).
+     Utilisé par la page du produit (lotsOf) et par Notre production (lotsMap, 19/12/2026 : le détail des récoltes et des chargements s'affiche seulement là, plus sur la page Chargements). */
+  function lotsMap(cb) {
     var a = A();
     a.db.collection('cultures').where('kind', '==', 'lot').get().then(function (q) {
-      var L = [], old = 0; q.forEach(function (d) { var x = d.data(); if (x.pid !== pid) return; if (!(x.stk && x.stk.on) && (x.vend || []).length) old++; if (!x.aband) L.push(x); });
+      var L = [], O = {}; q.forEach(function (d) { var x = d.data(); if (!x.pid) return; if (!(x.stk && x.stk.on) && (x.vend || []).length) O[x.pid] = (O[x.pid] || 0) + 1; if (!x.aband) L.push(x); });
       var ids = []; L.forEach(function (x) { (x.ventes || []).forEach(function (v) { if (v.id && ids.indexOf(v.id) < 0) ids.push(v.id); }); });
       return Promise.all(ids.map(function (id) { return a.db.collection('sales').doc(id).get().then(function (d) { return d.exists && d.data().status === 'annulee' ? id : null; }).catch(function () { return null; }); })).then(function (xs) {
-        var X = {}, road = 0, sold = 0; xs.forEach(function (id) { if (id) X[id] = 1; });
-        L.forEach(function (x) { var s1 = 0, pl = 0; (x.ventes || []).forEach(function (v) { if (!X[v.id]) s1 += +v.q || 0; }); (x.pertes || []).forEach(function (z) { pl += +z.q || 0; }); sold += s1; if (x.status !== 'fini') road += Math.max(0, (+x.q || 0) - s1 - pl); });
-        cb({ road: h3(road), sold: h3(sold), n: L.length, old: old });
+        var X = {}, M = {}; xs.forEach(function (id) { if (id) X[id] = 1; });
+        var at = function (pid) { return M[pid] = M[pid] || { road: 0, sold: 0, n: 0, old: O[pid] || 0 }; };
+        L.forEach(function (x) { var r = at(x.pid), s1 = 0, pl = 0; (x.ventes || []).forEach(function (v) { if (!X[v.id]) s1 += +v.q || 0; }); (x.pertes || []).forEach(function (z) { pl += +z.q || 0; }); r.sold = h3(r.sold + s1); r.n++; if (x.status !== 'fini') r.road = h3(r.road + Math.max(0, (+x.q || 0) - s1 - pl)); });
+        Object.keys(O).forEach(at);
+        cb(M);
       });
     }).catch(function () { cb(null); });
   }
+  function lotsOf(pid, cb) { lotsMap(function (M) { cb(M ? (M[pid] || { road: 0, sold: 0, n: 0, old: 0 }) : null); }); }
   var MVL = { entree: 'Entrée', sortie: 'Sortie', correction: 'Correction', vente: 'Vente', retour: 'Retour', transfert: 'Transfert', import: 'Import' };
   var REASONS = {
     entree: ['Achat fournisseur', 'Retour client', 'Production (récolte, pêche)', 'Autre'],
@@ -497,7 +502,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { harvOf: harvOf, harvBlock: harvBlock, harvLoad: harvLoad, lotsOf: lotsOf, stockValue: stockValue, pickRow: pickRow, fillOne: fillOne, needFill: needFill, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
+  window.SU_STOCK = { harvOf: harvOf, harvBlock: harvBlock, harvLoad: harvLoad, lotsOf: lotsOf, lotsMap: lotsMap, stockValue: stockValue, pickRow: pickRow, fillOne: fillOne, needFill: needFill, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
 
 
   // ---------- Ajouter / modifier un produit ----------
