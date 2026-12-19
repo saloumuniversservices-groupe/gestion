@@ -2665,3 +2665,33 @@ main:has(.wfn.wfn-con)::after{display:none}
 .item .btn.sm.rdv-pr{color:var(--vert);border-color:#b9d3b1}
 .item .btn.sm.rdv-ab{color:var(--rouge);border-color:var(--rouge-trait)}
 .item .btn.sm.rdv-ab:hover{background:var(--rouge-clair)}
+/* Page plus saine sur téléphone (demande du propriétaire, 19/12/2026, photo de Rendez-vous : « l'image doit être plus saine », v930) :
+   1) le nom d'un onglet-lien (a.chip) est au milieu de sa case (avant, collé en haut avec un grand vide blanc dessous) ;
+   2) la rangée d'onglets du haut ne passe plus sur la ligne « Saloum Univers Services Groupe / … » (elle remontait de 16 px dessus) ;
+   3) la barre qui défile sous les onglets reste visible, mais fine et vert pâle : elle ne fait plus un 2e trait vert foncé sous l'onglet choisi. */
+.chips a.chip{display:inline-flex;align-items:center;gap:6px}
+@media (max-width:899px){
+  main>.page-crumb+.stack>.chips.toptabs:first-child,main>.page-crumb+.chips.toptabs{margin-top:0}
+  main>.page-crumb{margin-bottom:8px}
+}
+@media (max-width:1099px){
+  .chips.toptabs{padding-bottom:3px}
+  .chips.toptabs::-webkit-scrollbar{height:3px}
+  .chips.toptabs::-webkit-scrollbar-track{background:transparent}
+  .chips.toptabs::-webkit-scrollbar-thumb{background:#9dbf95;border-radius:2px}
+}
+/* Jours de la semaine (Rendez-vous) : le jour en petit, la date en gros, le nombre de rendez-vous dans une petite pastille verte
+   (avant : « lun. 21 » coupé sur deux lignes et le nombre en gros, qu'on prenait pour la date) (v930) */
+.at-day{gap:3px;padding:7px 2px 8px}
+.at-day span{font-size:11.5px;line-height:1.2}
+.at-day b{font-size:17px;line-height:1.15}
+.at-day i{font-style:normal;font-size:11px;font-weight:700;line-height:18px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--badge);color:var(--vert);box-sizing:border-box;text-align:center}
+.at-day i.z{min-width:6px;width:6px;height:6px;padding:0;margin:6px 0;background:#d3dacd}
+.at-day.on i{background:rgba(255,255,255,.24);color:#fff}
+.at-day.on i.z{background:rgba(255,255,255,.45)}
+/* Présent / Absent restent deux petites touches discrètes, à droite, même seules sur leur rangée (avant : « Présent » prenait toute la largeur) (v930) */
+@media (max-width:640px){
+  .list>.item:has(>.grow):has(>:is(.btn,.btn-retirer)~:is(.btn,.btn-retirer))>.btn.rdv-pr,
+  .list>.item:has(>.grow):has(>:is(.btn,.btn-retirer)~:is(.btn,.btn-retirer))>.btn.rdv-ab{flex:0 0 auto;height:30px!important;min-height:30px;padding:0 16px!important;font-size:12.5px}
+  .list>.item:has(>.grow):has(>:is(.btn,.btn-retirer)~:is(.btn,.btn-retirer))>.btn.rdv-pr{margin-left:auto}
+}

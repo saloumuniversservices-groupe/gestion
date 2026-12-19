@@ -1925,7 +1925,7 @@
       var w0 = RW.week, days = []; for (var i = 0; i < 7; i++) days.push(addDays(w0, i));
       document.getElementById('vW').textContent = 'Du ' + +w0.slice(8) + ' au ' + fr(days[6]);
       var cnt = {}; all.forEach(function (x) { cnt[x.date] = (cnt[x.date] || 0) + 1; });
-      document.getElementById('vD').innerHTML = days.map(function (d, i) { return '<button class="at-day' + (d === RW.day ? ' on' : '') + (d === today() ? ' now' : '') + '" data-d="' + d + '"><span>' + JOURS[i] + ' ' + +d.slice(8) + '</span><b>' + (cnt[d] || '·') + '</b></button>'; }).join('');
+      document.getElementById('vD').innerHTML = days.map(function (d, i) { return '<button class="at-day' + (d === RW.day ? ' on' : '') + (d === today() ? ' now' : '') + '" data-d="' + d + '" title="' + (cnt[d] ? cnt[d] + ' rendez-vous' : 'Aucun rendez-vous') + '"><span>' + JOURS[i] + '</span><b>' + +d.slice(8) + '</b>' + (cnt[d] ? '<i>' + cnt[d] + '</i>' : '<i class="z"></i>') + '</button>'; /* jour, date, pastille du nombre (v930) */ }).join('');
       var l = all.filter(function (x) { return x.date === RW.day; }).sort(function (x, y) { return (x.time || '').localeCompare(y.time || ''); });
       document.getElementById('vH').innerHTML = '<span>' + esc(a.cap(new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(RW.day + 'T12:00:00Z')))) + '</span><span class="small muted">' + l.filter(function (x) { return x.status === 'prevu'; }).length + ' rendez-vous attendu(s)</span>';
       document.getElementById('vL').innerHTML = l.length ? l.map(function (x) {
