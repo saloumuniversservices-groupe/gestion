@@ -59,7 +59,11 @@
   /* Le stock relié aux chargements (le propriétaire, 19/12/2026 : « relier le stock et les chargements » ; « au moment de la récolte, on sait combien de sacs on a, pas le contraire ») :
      un nouveau chargement sort ses sacs du stock du lieu choisi ; s'il en manque, la récolte se note dans la même fenêtre, avec son champ ; ses ventes ne les sortent pas une 2e fois
      (relais : `nostock`) ; les sacs revenus rentrent ; abandonné, tout rentre. Seulement si le relais le sait (`caps`), sinon les sacs sortiraient deux fois. */
-  function capsGet() { var CL = window.SU_CLIENTS; if (STK === true || !CL || !CL.waCall) return; CL.waCall('/wa/lot', { action: 'caps' }).then(function (j) { STK = !!(j && j.stk); draw(); }).catch(function () { STK = false; }); }
+  /* Plus de « clignotement » (le propriétaire, 19/12/2026 : « le logiciel arrête de rafraîchir », v914) : chaque vente, paiement, dépense ou produit changé n'importe où redessinait toute la page.
+     Maintenant plusieurs changements rapprochés ne font qu'un dessin (150 ms) et une case n'est réécrite que si ce qu'elle montre a changé (put). */
+  var dT = 0; function soon() { clearTimeout(dT); dT = setTimeout(function () { draw(); }, 150); }
+  function put(el, h) { if (el && el.__h !== h) { el.__h = h; el.innerHTML = h; } }
+  function capsGet() { var CL = window.SU_CLIENTS; if (STK === true || !CL || !CL.waCall) return; CL.waCall('/wa/lot', { action: 'caps' }).then(function (j) { STK = !!(j && j.stk); soon(); }).catch(function () { STK = false; }); }
   function stkTxt(L) { var k = L.stk || {}; return k.on ? '📦 Les sacs de ce chargement sont sortis du stock de ' + k.site + ' (' + qn(L, +k.q || 0) + ' encore comptés dehors)' + ((L.rec || []).length ? ' · récoltés au chargement : ' + L.rec.map(function (x) { return qn(L, x.q) + (x.champ ? ' (' + x.champ + ')' : ''); }).join(', ') : '') + '. Ses ventes ne les sortent pas une 2e fois ; les sacs revenus rentrent dans ce stock.' : L.old ? '' : 'Ce chargement ne touche pas au stock au départ : ses sacs sortent du stock à chaque vente (noté avant le lien avec le stock).'; }
   function agroP(p) { return p && !p.mergedInto && (p.own || (window.SU_IS_AGRO && window.SU_IS_AGRO(p.cat))); }
   function errOf(e) { return (e && (e.error || e.message || e.code)) || 'erreur'; }
@@ -67,15 +71,15 @@
   /* Lectures en direct, une seule fois pour toutes les pages de ce module. */
   function listen() {
     var a = A(); if (subs) return; subs = 1;
-    var on = function (q, f) { a.sub(q.onSnapshot(f, function (e) { ERR = 'Lecture refusée (' + (e.code || 'erreur') + ').'; draw(); })); };
+    var on = function (q, f) { a.sub(q.onSnapshot(f, function (e) { ERR = 'Lecture refusée (' + (e.code || 'erreur') + ').'; soon(); })); };
     a.sub(function () { subs = 0; HV = null; HVL = 0; draw = function () {}; }); /* en quittant la page, les lectures s'arrêtent ; elles reprennent en revenant */
     capsGet();
-    on(a.db.collection('cultures').where('kind', '==', 'lot'), function (q) { LOTS = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; (x.frais || []).forEach(function (f) { if (f.label) f.label = rnW(f.label); if (f.txt) f.txt = rnW(f.txt); }); LOTS.push(x); }); LOTS.sort(function (x, y) { return String(y.day || '').localeCompare(String(x.day || '')) || (+y.at || 0) - (+x.at || 0); }); draw(); });
-    on(a.db.collection('sales').where('act', '==', 'agro'), function (q) { SOK = true; SALES = {}; q.forEach(function (d) { var x = d.data(); x.id = d.id; SALES[d.id] = x; }); draw(); });
-    on(a.db.collection('payments').where('act', '==', 'agro'), function (q) { PAYS = {}; q.forEach(function (d) { var x = d.data(); if (!x.saleId) return; (PAYS[x.saleId] = PAYS[x.saleId] || []).push(x); }); draw(); });
-    on(a.db.collection('expenses').where('act', '==', 'agro'), function (q) { EXPS = {}; q.forEach(function (d) { EXPS[d.id] = d.data(); }); EXPOK = true; draw(); });
+    on(a.db.collection('cultures').where('kind', '==', 'lot'), function (q) { LOTS = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; (x.frais || []).forEach(function (f) { if (f.label) f.label = rnW(f.label); if (f.txt) f.txt = rnW(f.txt); }); LOTS.push(x); }); LOTS.sort(function (x, y) { return String(y.day || '').localeCompare(String(x.day || '')) || (+y.at || 0) - (+x.at || 0); }); soon(); });
+    on(a.db.collection('sales').where('act', '==', 'agro'), function (q) { SOK = true; SALES = {}; q.forEach(function (d) { var x = d.data(); x.id = d.id; SALES[d.id] = x; }); soon(); });
+    on(a.db.collection('payments').where('act', '==', 'agro'), function (q) { PAYS = {}; q.forEach(function (d) { var x = d.data(); if (!x.saleId) return; (PAYS[x.saleId] = PAYS[x.saleId] || []).push(x); }); soon(); });
+    on(a.db.collection('expenses').where('act', '==', 'agro'), function (q) { EXPS = {}; q.forEach(function (d) { EXPS[d.id] = d.data(); }); EXPOK = true; soon(); });
     a.db.collection('cultures').where('kind', '==', 'culture').get().then(function (q) { CULTS = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; if (x.status !== 'fin') CULTS.push(x); }); }).catch(function () {});
-    if (window.SU_STOCK) window.SU_STOCK.watchProducts(function (l) { if (l) { PRODS = l.filter(agroP); draw(); } });
+    if (window.SU_STOCK) window.SU_STOCK.watchProducts(function (l) { if (l) { PRODS = l.filter(agroP); soon(); } });
   }
 
   /* Le calcul d'un chargement : chaque vendeur (remis, vendu, perdu, revenu, il lui reste), l'argent (facturé, payé, il doit), les frais et le bénéfice. */
@@ -122,13 +126,14 @@
     var $ = function (id) { return document.getElementById(id); };
     if ($('chN')) $('chN').onclick = function () { newSheet(); };
     $('chF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; [].forEach.call($('chF').children, function (c) { c.classList.toggle('on', c === b); }); draw(); };
+    var OUT = {}; ['chK', 'chL', 'chV', 'chD'].forEach(function (k) { Object.defineProperty(OUT, k, { set: function (h) { put($(k), h); } }); });
     draw = function () {
       if (!$('chL')) return;
-      if (ERR) { $('chL').innerHTML = '<div class="empty">' + esc(ERR) + '</div>'; return; }
+      if (ERR) { OUT.chL = '<div class="empty">' + esc(ERR) + '</div>'; return; }
       if (!LOTS) return;
       var all = LOTS.map(function (L) { return { L: L, c: calc(L) }; }), cur = all.filter(function (x) { return x.L.status !== 'fini'; });
       var sum = function (l, k) { return l.reduce(function (t, x) { return t + (x.c[k] || 0); }, 0); };
-      $('chK').innerHTML = '<div class="card kpi"><div class="t">Chargements en cours</div><div class="v">' + cur.length + '</div></div>' +
+      OUT.chK = '<div class="card kpi"><div class="t">Chargements en cours</div><div class="v">' + cur.length + '</div></div>' +
         '<div class="card kpi"><div class="t">Argent chez les vendeurs</div><div class="v' + (sum(cur, 'owes') ? ' warn' : '') + '">' + fmt(sum(cur, 'owes')) + ' F</div></div>' +
         '<div class="card kpi"><div class="t">Ventes (en cours)</div><div class="v">' + fmt(sum(cur, 'gross')) + ' F</div></div>' +
         '<div class="card kpi"><div class="t">Bénéfice (en cours)</div><div class="v">' + fmt(sum(cur, 'benef')) + ' F</div></div>';
@@ -136,7 +141,7 @@
       var kk = $('chK').querySelectorAll('.kpi');
       kk[0].onclick = function () { kLots(cur); }; kk[1].onclick = function () { kOwes(cur); }; kk[2].onclick = function () { kSales(cur); }; kk[3].onclick = function () { kBenef(cur); };
       var l = all.filter(function (x) { return f === 'tous' || (f === 'fini' ? x.L.status === 'fini' : x.L.status !== 'fini'); });
-      $('chL').innerHTML = l.length ? l.map(function (x) {
+      OUT.chL = l.length ? l.map(function (x) {
         var L = x.L, c = x.c;
         return '<a class="item" href="#/chargements/' + esc(L.id) + '"><div class="grow"><b>' + esc(L.pname || 'Produit') + ' → ' + esc(L.dest || '—') + '</b><div class="small muted">' + frD(L.day) + ' · envoyés ' + qn(L, c.q) + ' · vendus ' + a.qty(c.sold) + (c.left > 0 ? ' · chez les vendeurs ' + a.qty(c.left) : '') + (c.notGiven > 0 ? ' · pas encore donnés ' + a.qty(c.notGiven) : '') + (L.aband ? ' · <b style="color:var(--rouge)">abandonné</b>' : '') + '</div>' +
           '<div class="small muted">' + (L.vend || []).map(function (V) { return esc(V.name); }).join(', ') + '</div></div>' +
@@ -146,7 +151,7 @@
       var byV = {};
       cur.forEach(function (x) { x.c.V.forEach(function (v) { var k = v.V.key || v.V.name; var o = byV[k] = byV[k] || { name: v.V.name, tel: v.V.tel, owes: 0, comDue: 0, left: {}, sold: 0, av: 0 }; o.owes += v.owes; o.comDue += v.comDue; o.av += v.av; if (v.left > 0) o.left[un(x.L, 2)] = r3((o.left[un(x.L, 2)] || 0) + v.left); }); });
       var vl = Object.keys(byV).map(function (k) { return byV[k]; }).filter(function (o) { return o.owes || o.comDue || o.av || Object.keys(o.left).length; }).sort(function (x, y) { return y.owes - x.owes; });
-      $('chV').innerHTML = vl.length ? vl.map(function (o) {
+      OUT.chV = vl.length ? vl.map(function (o) {
         return '<div class="item"><div class="grow"><b>' + esc(o.name) + '</b><div class="small muted">' + (Object.keys(o.left).length ? 'Il a encore ' + Object.keys(o.left).map(function (u) { return a.qty(o.left[u]) + ' ' + esc(u); }).join(', ') : 'Tout est vendu') + (o.comDue ? ' · on lui doit sa commission ' + fmt(o.comDue) + ' F' : '') + (o.av ? ' · avance ' + fmt(o.av) + ' F (ventes pas encore dites)' : '') + '</div></div>' +
           '<div style="text-align:right">' + (o.owes ? '<b style="color:var(--rouge)">doit ' + fmt(o.owes) + ' F</b>' : '<span class="small muted">a tout remis</span>') + '</div></div>';
       }).join('') : '<div class="empty">Personne n\'a de sacs ni d\'argent en ce moment.</div>';
@@ -157,7 +162,7 @@
       /* Ouvert depuis Notre production ou la page du produit (« Remettre le stock juste ») : la fenêtre s'ouvre dès que tout est lu. */
       var fl = ''; try { fl = sessionStorage.getItem('su_lotsync') || ''; } catch (e) {}
       if (fl && LOTS && SOK && PRODS.length && STK !== null) { try { sessionStorage.removeItem('su_lotsync'); } catch (e) {} if (STK === true) syncSheet(fl); else a.toast('Le relais n\'est pas encore prêt : réessayez dans un instant.'); }
-      $('chD').innerHTML = all.length ? by(function (L) { return L.dest || '—'; }).map(function (o) { return row(o, '📍 '); }).join('') + by(function (L) { return L.pname || 'Produit'; }).map(function (o) { return row(o, '🌱 '); }).join('') : '<div class="empty">Rien pour le moment.</div>';
+      OUT.chD = all.length ? by(function (L) { return L.dest || '—'; }).map(function (o) { return row(o, '📍 '); }).join('') + by(function (L) { return L.pname || 'Produit'; }).map(function (o) { return row(o, '🌱 '); }).join('') : '<div class="empty">Rien pour le moment.</div>';
     };
     draw();
   };
@@ -247,12 +252,12 @@
     a.shell('chargements', '<div class="stack" id="ldR"><div class="empty">Chargement…</div></div>');
     draw = function () {
       var root = document.getElementById('ldR'); if (!root) return;
-      if (ERR) { root.innerHTML = '<div class="empty">' + esc(ERR) + '</div>'; return; }
+      if (ERR) { put(root, '<div class="empty">' + esc(ERR) + '</div>'); return; }
       if (!LOTS) return;
-      var L = fnd(LOTS, function (x) { return x.id === id; }); if (!L) { root.innerHTML = '<div class="empty">Ce chargement n\'existe pas.</div>'; return; }
+      var L = fnd(LOTS, function (x) { return x.id === id; }); if (!L) { put(root, '<div class="empty">Ce chargement n\'existe pas.</div>'); return; }
       var c = calc(L), done = L.status === 'fini', bare = !done && !(L.ventes || []).some(function (x) { var s = SALES[x.id]; return !(s && s.status === 'annulee'); }) && !(L.avances || []).length && !(L.frais || []).some(function (f) { return f.pend; });
       var k = function (t, v, cls) { return '<div class="card kpi"><div class="t">' + t + '</div><div class="v' + (cls ? ' ' + cls : '') + '">' + v + '</div></div>'; };
-      root.innerHTML = '<div class="head"><div><h1>' + esc(L.pname || 'Produit') + ' → ' + esc(L.dest || '—') + '</h1><div class="muted">Chargement du ' + frD(L.day) + (L.cultureName ? ' · culture ' + esc(L.cultureName) : '') + (L.byName ? ' · noté par ' + esc(L.byName) : '') + (L.aband ? ' · abandonné' : done ? ' · terminé' : '') + '</div></div>' +
+      var HT = '<div class="head"><div><h1>' + esc(L.pname || 'Produit') + ' → ' + esc(L.dest || '—') + '</h1><div class="muted">Chargement du ' + frD(L.day) + (L.cultureName ? ' · culture ' + esc(L.cultureName) : '') + (L.byName ? ' · noté par ' + esc(L.byName) : '') + (L.aband ? ' · abandonné' : done ? ' · terminé' : '') + '</div></div>' +
         (ed ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (!done && c.notGiven > 0 ? '<button class="btn" id="ldAV">+ Donner à un vendeur</button>' : '') + '<button class="btn ghost" id="ldEd">Modifier le chargement</button>' + (bare ? '<button class="btn ghost btn-retirer" id="ldAb">Abandonner ce chargement</button>' : '') + '<button class="btn ghost" id="ldEnd">' + (done ? 'Rouvrir le chargement' : 'Terminer le chargement') + '</button></div>' : '') + '</div>' +
         (L.aband ? '<div class="card" style="border-left:4px solid var(--rouge)"><b>Chargement abandonné</b><div class="small muted">Le ' + frD(day(new Date(+L.abAt || Date.now()))) + (L.abByName ? ' par ' + esc(L.abByName) : '') + (L.abWhy ? ' : « ' + esc(L.abWhy) + ' »' : '') + '. Il ne compte plus nulle part ; les factures et les dépenses restent comme elles sont. « Rouvrir le chargement » le reprend.</div></div>' : '') +
         (stkTxt(L) ? '<div class="note small">' + esc(stkTxt(L)) + '</div>' : '') +
@@ -284,6 +289,7 @@
         (c.owes ? '<div class="item"><div class="grow">Argent encore chez les vendeurs</div><b style="color:var(--rouge)">' + fmt(c.owes) + ' F</b></div>' : '') +
         (c.av ? '<div class="item"><div class="grow">Avances déjà remises<div class="small muted">argent reçu avant de savoir ce qui est vendu : il paiera les prochaines ventes</div></div><b style="color:var(--vert)">' + fmt(c.av) + ' F</b></div>' : '') + '</div></div>' +
         ((L.pertes || []).length ? '<div class="card"><div class="card-h"><span>Perdus ou revenus</span></div><div class="list">' + L.pertes.map(function (x) { var V = fnd(L.vend, function (y) { return y.id === x.v; }) || {}; return '<div class="item"><div class="grow">' + qn(L, x.q) + ' ' + (x.k === 'retour' ? 'revenus chez nous' : 'perdus ou abîmés') + ' · ' + esc(V.name || '') + '<div class="small muted">' + frD(x.d) + (x.why ? ' · ' + esc(x.why) : '') + '</div></div></div>'; }).join('') + '</div></div>' : '');
+      put(root, HT);
       /* Chaque case du haut du chargement a son propre détail (le propriétaire, 19/12/2026, photo : « Bénéfice à ce jour » montrait la carte du vendeur et le texte de ses touches). */
       root.querySelectorAll('.grid4 .kpi').forEach(function (kp) {
         var t = (kp.querySelector('.t') || {}).textContent || '', v = (kp.querySelector('.v') || {}).textContent || '', one = [{ L: L, c: c }];
