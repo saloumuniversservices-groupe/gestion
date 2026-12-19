@@ -34,6 +34,25 @@
   function rnW(t) { return String(t).replace(/r[ée]colteurs/gi, 'ouvriers').replace(/r[ée]colteur/gi, 'ouvrier'); }
   function un(L, n) { var S = window.SU_STOCK; return S && S.unitN ? S.unitN({ unit: L.unit, sacKg: L.sacKg }, n) : (L.unit || 'unités'); }
   function qn(L, n) { return A().qty(r3(n)) + ' ' + un(L, n); }
+  /* Toutes les unités du logiciel dans les cases (le propriétaire, 19/12/2026 : « les cases doivent avoir tous les systèmes de mesure qui sont dans le logiciel : par sac, par kg… », v910).
+     Un chargement se compte toujours dans l'unité de son produit (sacs…) : une vente en kg ou en tonnes s'y change avec le poids d'un sac (sacKg, ou uKg pour une autre unité),
+     demandé une fois s'il manque. Dans les frais, l'unité n'est qu'un mot du calcul (« 2 tonnes × 5 000 F ») : toutes les unités, et « personne ». */
+  function UN() { return window.SU_UNITS || { piece: 'pièce', kg: 'kg', tonne: 'tonne', sac: 'sac', carton: 'carton', caisse: 'caisse', lot: 'lot', litre: 'litre' }; }
+  function bU(L) { return String((L && L.unit) || 'piece'); }
+  function uLab(k, n) { return k === 'p' ? persU(n) : un({ unit: k }, n); }
+  function kgPer(L, k) { return k === 'kg' ? 1 : k === 'tonne' ? 1000 : k === bU(L) ? (+L.uKg || +L.sacKg || 0) : 0; }
+  /* Combien d'unités du chargement dans 1 « k » (0 = ne se change pas). */
+  function uF(L, k) { if (!k || k === bU(L)) return 1; var x = kgPer(L, k), y = kgPer(L, bU(L)); return x && y ? x / y : 0; }
+  /* Unités pour une vente : celle du produit, puis kg et tonne (le poids d'un sac est demandé s'il manque ; pas pour les litres). */
+  function uSell(L) { var b = bU(L); return [b].concat(['kg', 'tonne'].filter(function (k) { return k !== b && b !== 'litre'; })); }
+  /* Unités pour les frais : celle du produit, kg, tonne, puis toutes les autres du logiciel, et « personne » (p). */
+  function uFr(L) { var b = bU(L), o = [b, 'kg', 'tonne']; Object.keys(UN()).forEach(function (k) { if (o.indexOf(k) < 0) o.push(k); }); return o.filter(function (k, i) { return o.indexOf(k) === i; }).concat(['p']); }
+  /* « sacs », « kg », « tonnes », « personnes »… écrit dans un frais → la clé de l'unité. */
+  function uOf(w) { w = String(w || '').toLowerCase().replace(/\s+/g, ' ').trim(); if (/^personnes?$/.test(w)) return 'p'; var M = UN(); for (var k in M) if (w === M[k] || w === M[k] + 's' || w === k || w === k + 's') return k; return ''; }
+  /* Une ligne de vente : « 100 kg × 300 F » si elle a été notée en kg, sinon « 2 × 15 000 F » comme avant. */
+  function pxT(p) { var a = A(); return p && p.u && +p.uq > 0 ? a.qty(p.uq) + ' ' + uLab(p.u, p.uq) + ' × ' + a.fmt(p.upx) + ' F' : a.qty((p || {}).q) + ' × ' + a.fmt((p || {}).px) + ' F'; }
+  /* Choix à toucher (comme « Quoi » et « Payé en »). */
+  function chU(name, list, cur, lab) { var a = A(); return '<div class="roles">' + list.map(function (k) { return '<label class="choice"><input type="radio" name="' + name + '" value="' + a.esc(k) + '"' + (k === cur ? ' checked' : '') + '><b>' + a.esc(lab(k)) + '</b></label>'; }).join('') + '</div>'; }
   /* Le stock relié aux chargements (le propriétaire, 19/12/2026 : « relier le stock et les chargements » ; « au moment de la récolte, on sait combien de sacs on a, pas le contraire ») :
      un nouveau chargement sort ses sacs du stock du lieu choisi ; s'il en manque, la récolte se note dans la même fenêtre, avec son champ ; ses ventes ne les sortent pas une 2e fois
      (relais : `nostock`) ; les sacs revenus rentrent ; abandonné, tout rentre. Seulement si le relais le sait (`caps`), sinon les sacs sortiraient deux fois. */
@@ -188,7 +207,7 @@
     cur.forEach(function (x) {
       var L = x.L, rows = []; x.c.V.forEach(function (v) { v.rows.forEach(function (r) { rows.push({ v: v, r: r }); }); }); if (!rows.length) return;
       rows.sort(function (p, q) { return String(q.r.x.d || '').localeCompare(String(p.r.x.d || '')); });
-      h += (one ? '' : kHead(L)) + rows.map(function (o) { var X = o.r.x; tot += +X.gross || 0; return '<div class="item"><div class="grow">' + frD(X.d) + ' · ' + esc(o.v.V.name) + '<div class="small muted">' + (X.px || []).map(function (p) { return a.qty(p.q) + ' × ' + fmt(p.px) + ' F'; }).join(' + ') + ' · <a href="#" data-sale="' + esc(X.id) + '">' + esc(X.no || 'facture') + '</a>' + (o.r.left ? ' · reste ' + fmt(o.r.left) + ' F' : ' · payée') + '</div></div><b style="white-space:nowrap">' + fmt(X.gross) + ' F</b></div>'; }).join('');
+      h += (one ? '' : kHead(L)) + rows.map(function (o) { var X = o.r.x; tot += +X.gross || 0; return '<div class="item"><div class="grow">' + frD(X.d) + ' · ' + esc(o.v.V.name) + '<div class="small muted">' + (X.px || []).map(pxT).join(' + ') + ' · <a href="#" data-sale="' + esc(X.id) + '">' + esc(X.no || 'facture') + '</a>' + (o.r.left ? ' · reste ' + fmt(o.r.left) + ' F' : ' · payée') + '</div></div><b style="white-space:nowrap">' + fmt(X.gross) + ' F</b></div>'; }).join('');
     });
     kSheet(title || 'Ventes (en cours)', fmt(tot) + ' F', h ? '<div class="card list" style="margin-top:10px">' + h + '</div>' : '<div class="note" style="margin-top:10px">Aucune vente notée sur les chargements en cours. Une vente se note avec « A vendu » sur la page du chargement ; une vente déjà facturée se relie avec « Relier les factures déjà faites ».</div>');
   }
@@ -251,7 +270,7 @@
           return '<div class="item" style="display:block"><div class="row" style="justify-content:space-between;gap:8px"><div><b>' + esc(V.name) + '</b> <span class="small muted">' + esc(V.tel || '') + ' · commission ' + fmt(V.com || 0) + ' F par ' + esc(un(L, 1)) + (V.garde === false ? ' (payée à part)' : ' (il la garde)') + '</span></div>' +
             (v.owes ? '<b style="color:var(--rouge);white-space:nowrap">doit ' + fmt(v.owes) + ' F</b>' : v.sold ? '<span class="small muted">a tout remis</span>' : '') + '</div>' +
             '<div class="small muted">Reçu ' + qn(L, v.given) + ' · vendu ' + a.qty(r3(v.sold)) + (v.lost ? ' · perdu ' + a.qty(v.lost) : '') + (v.back ? ' · revenu ' + a.qty(v.back) : '') + ' · <b>il lui reste ' + qn(L, v.left) + '</b></div>' +
-            v.rows.map(function (r) { var x = r.x; return '<div class="small">• ' + frD(x.d) + ' : ' + (x.px || []).map(function (p) { return a.qty(p.q) + ' × ' + fmt(p.px) + ' F'; }).join(' + ') + ' = ' + fmt(x.gross) + ' F' + (x.com ? ' − commission ' + fmt(x.com) + ' F' : '') + ' · <a href="#" data-sale="' + esc(x.id) + '">' + esc(x.no || 'facture') + '</a>' + (r.left ? '' : ' · payée') + '</div>'; }).join('') +
+            v.rows.map(function (r) { var x = r.x; return '<div class="small">• ' + frD(x.d) + ' : ' + (x.px || []).map(pxT).join(' + ') + ' = ' + fmt(x.gross) + ' F' + (x.com ? ' − commission ' + fmt(x.com) + ' F' : '') + ' · <a href="#" data-sale="' + esc(x.id) + '">' + esc(x.no || 'facture') + '</a>' + (r.left ? '' : ' · payée') + '</div>'; }).join('') +
             (v.fpend ? '<div class="small">Frais à sa charge : <b>' + fmt(v.fpend) + ' F</b> (' + esc(v.fpl.map(function (f) { return f.label || ''; }).join(', ')) + ') : il les paie avec l\'argent des ventes, déjà retirés de ce qu\'il doit ; notés dans Dépenses quand il remet l\'argent.</div>' : '') +
             (v.fset ? '<div class="small muted">Frais déjà payés par lui avec l\'argent des ventes : ' + fmt(v.fset) + ' F</div>' : '') +
             (v.av ? '<div class="small" style="color:var(--vert)">Avance : <b>' + fmt(v.av) + ' F</b> remis avant de dire ce qu\'il a vendu ; elle paiera ses prochaines ventes (« A vendu »).</div>' : v.avTot ? '<div class="small muted">Avances remises : ' + fmt(v.avTot) + ' F, déjà comptées dans ses ventes.</div>' : '') +
@@ -509,7 +528,7 @@
       (dests.length ? '<div class="chips" id="lTc">' + dests.slice(0, 8).map(function (d) { return '<button type="button" class="chip" data-d="' + esc(d) + '">' + esc(d) + '</button>'; }).join('') + '</div>' : '') +
       (CULTS.length ? '<label class="field"><span>Culture (Suivi des cultures)</span><select class="input" id="lC"><option value="">Aucune</option>' + CULTS.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc([x.cropL, x.variety].filter(Boolean).join(' · ') + (x.champName ? ' (' + x.champName + ')' : '')) + '</option>'; }).join('') + '</select></label>' : '') +
       '<div id="lOW"><div class="card-h" style="margin-top:10px"><span>Frais</span></div><div class="small muted">Laissez vide ce qui n\'est pas encore payé : vous pourrez l\'ajouter plus tard.</div>' +
-      FR.map(function (f) { return '<div class="field"><span>' + f[1] + '</span><div class="row" style="gap:6px"><input class="input grow" type="number" inputmode="numeric" id="lF' + f[0] + '" placeholder="Montant"><select class="input" id="lM' + f[0] + '" style="width:auto">' + (f[0] === 'recolteurs' ? '<option value="p">par personne</option>' : '<option value="u">par unité</option>') + '<option value="t">en tout</option></select></div>' + (f[0] === 'recolteurs' ? '<input class="input" type="number" inputmode="decimal" id="lN' + f[0] + '" placeholder="Nombre de personnes" style="margin-top:4px;display:none">' : '') + '<select class="input" id="lW' + f[0] + '" data-pw hidden style="margin-top:4px"></select></div>'; }).join('') +
+      FR.map(function (f) { return '<div class="field"><span>' + f[1] + '</span><div class="row" style="gap:6px"><input class="input grow" type="number" inputmode="numeric" id="lF' + f[0] + '" placeholder="Montant"><select class="input" id="lM' + f[0] + '" style="width:auto"></select></div><input class="input" type="number" inputmode="decimal" id="lN' + f[0] + '" placeholder="Nombre de personnes" style="margin-top:4px;display:none"><select class="input" id="lW' + f[0] + '" data-pw hidden style="margin-top:4px"></select></div>'; }).join('') +
       '<div class="field"><span>Frais payés par nous en</span>' + radios('lPm', 'especes') + '</div></div>' +
       '<div class="card-h" style="margin-top:10px"><span>Vendeurs</span></div><div class="small muted" id="lVh">Vous pouvez aussi en ajouter plus tard.</div><div id="lV"></div>' +
       '<div class="chips" id="lVk"></div><button type="button" class="btn ghost" id="lVa">+ Ajouter un vendeur</button>' +
@@ -522,7 +541,16 @@
         var SS = window.SU_STOCK, sl = ((SS && SS.SITES) || []).slice(); Object.keys(p.stock || {}).forEach(function (k) { if (sl.indexOf(k) < 0) sl.push(k); }); sl.sort(function (x, y) { return (+((p.stock || {})[y]) || 0) - (+((p.stock || {})[x]) || 0); });
         $('lSi').innerHTML = sl.map(function (k) { var v = +((p.stock || {})[k]) || 0; return '<option value="' + esc(k) + '">' + esc(k) + (v ? ' (' + esc(qn({ unit: p.unit, sacKg: p.sacKg }, v)) + ')' : '') + '</option>'; }).join('');
         $('lRqL').textContent = 'Récoltés pour ce chargement (' + un({ unit: p.unit, sacKg: p.sacKg }, 2) + ')';
-        FR.forEach(function (f) { var o = fr[f[0]] || {}; $('lF' + f[0]).value = o.m || ''; var u0 = o.u || f[2] || 'u'; if (f[0] === 'recolteurs') { if (u0 === 'u') { u0 = 't'; $('lF' + f[0]).value = ''; } $('lN' + f[0]).value = o.n || ''; } $('lM' + f[0]).value = u0; [].forEach.call($('lM' + f[0]).options, function (op) { op.textContent = op.value === 'u' ? 'par ' + un({ unit: p.unit }, 1) : op.value === 'p' ? 'par personne' : 'en tout'; }); });
+        /* Toutes les unités du logiciel (v910) : par sac, par kg ou par tonne (comptés tout seuls avec le poids d'un sac), par caisse, litre…, par personne, ou en tout. */
+        var Lp = { unit: p.unit, sacKg: p.sacKg }, OU = uFr(Lp).filter(function (k) { return k !== bU(Lp); });
+        FR.forEach(function (f) {
+          var o = fr[f[0]] || {}, sel = $('lM' + f[0]), N = $('lN' + f[0]), ks = f[0] === 'recolteurs' ? ['p', 't'] : ['u'].concat(OU, ['t']);
+          sel.innerHTML = ks.map(function (k) { return '<option value="' + esc(k) + '">' + esc(k === 'u' ? 'par ' + un(Lp, 1) : k === 't' ? 'en tout' : 'par ' + uLab(k, 1)) + '</option>'; }).join('');
+          $('lF' + f[0]).value = o.m || ''; var u0 = o.u || f[2] || 'u';
+          if (f[0] === 'recolteurs' && u0 !== 'p' && u0 !== 't') { u0 = 't'; $('lF' + f[0]).value = ''; }
+          if (u0 === bU(Lp)) u0 = 'u'; if (ks.indexOf(u0) < 0) u0 = ks[0];
+          sel.value = u0; N.dataset.u = u0; N.value = o.n || ''; N.dataset.man = o.n && (u0 === 'p' || !uF(Lp, u0)) ? '1' : '';
+        });
         sumUp();
       };
       /* « Payé par » de chaque frais (le propriétaire, 18/12/2026 : le vendeur paie parfois les frais lui-même avec l'argent des ventes) : nous, ou un des vendeurs de la fenêtre. */
@@ -548,7 +576,12 @@
       };
       var sumUp = function () {
         pwUp(); stkUp();
-        var q = num($('lQ').value), t = 0, tv = {}, tvs = 0; FR.forEach(function (f) { var m = num($('lF' + f[0]).value), sel = $('lM' + f[0]).value, nP = $('lN' + f[0]), x = sel === 'u' ? m * q : sel === 'p' ? m * num(nP ? nP.value : 0) : m, w = $('lW' + f[0]); if (nP) nP.style.display = sel === 'p' ? '' : 'none'; t += x; if (!w.hidden && w.value && x > 0) { tv[w.value] = (tv[w.value] || 0) + x; tvs += x; } });
+        var q = num($('lQ').value), t = 0, tv = {}, tvs = 0, Lq = { unit: P().unit, sacKg: P().sacKg }; FR.forEach(function (f) {
+          var m = num($('lF' + f[0]).value), sel = $('lM' + f[0]).value, nP = $('lN' + f[0]), byN = sel !== 'u' && sel !== 't', f0 = byN && sel !== 'p' ? uF(Lq, sel) : 0, w = $('lW' + f[0]);
+          if (nP.dataset.u !== sel) { nP.dataset.u = sel; nP.dataset.man = ''; nP.value = ''; }
+          if (f0 && !nP.dataset.man) nP.value = q ? r3(q / f0) : '';
+          nP.style.display = byN ? '' : 'none'; nP.placeholder = 'Nombre de ' + uLab(sel, 2);
+          var x = sel === 'u' ? m * q : byN ? m * num(nP.value) : m; t += x; if (!w.hidden && w.value && x > 0) { tv[w.value] = (tv[w.value] || 0) + x; tvs += x; } });
         var vq = 0; [].forEach.call(el.querySelectorAll('[data-vr] [data-q]'), function (i) { vq += num(i.value); });
         var p = P(), cm = comUp(el, { unit: p.unit, sacKg: p.sacKg }, old()); if (old()) t = cm = tvs = 0;
         [].forEach.call(el.querySelectorAll('[data-vr]'), function (r) { var d = r.querySelector('[data-fv]'), x = Math.round(tv[r.dataset.tk] || 0); if (!d) return; d.hidden = !x || old(); d.innerHTML = x ? 'Frais à sa charge : <b>' + a.fmt(x) + ' F</b> : il les paie avec l\'argent des ventes et vous remet le reste.' : ''; });
@@ -559,6 +592,7 @@
       $('lVk').onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; addV(K[+b.dataset.k]); b.remove(); sumUp(); };
       $('lVa').onclick = function () { var V = known()[0]; addV({ com: V ? V.com : 1000 }); };
       $('lV').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x) { x.closest('[data-vr]').remove(); sumUp(); } };
+      FR.forEach(function (f) { $('lN' + f[0]).addEventListener('input', function () { this.dataset.man = this.value ? '1' : ''; }); });
       el.addEventListener('input', sumUp); el.addEventListener('change', sumUp); $('lP').onchange = fill;
       var old = function () { return $('lOld').checked; };
       $('lOld').onchange = function () { $('lOW').hidden = old(); $('lVh').textContent = old() ? 'Chaque vendeur et combien il a reçu. Ce qu\'il a déjà vendu se relie ensuite (ses factures) : ce qui lui reste se calcule tout seul.' : 'Vous pouvez aussi en ajouter plus tard.'; $('lD').closest('.field').querySelector('span').textContent = old() ? 'Jour du départ (même ancien)' : 'Jour du départ'; sumUp(); };
@@ -573,8 +607,15 @@
         var cu = $('lC') && $('lC').value ? fnd(CULTS, function (x) { return x.id === $('lC').value; }) : null, mode = (el.querySelector('input[name=lPm]:checked') || {}).value || 'especes';
         var fr = {}, frais = [];
         var badPv = '', badN = '';
-        if (!old()) FR.forEach(function (f) { var m = Math.round(num($('lF' + f[0]).value)), u = $('lM' + f[0]).value, w = $('lW' + f[0]), pv = !w.hidden && w.value ? w.value : ''; if (!(m > 0)) return; var np = u === 'p' ? Math.round(num($('lN' + f[0]).value)) : 0; if (u === 'p' && !(np > 0)) { badN = badN || f[1]; return; } if (pv && !vend.some(function (V) { return V.id === pv; })) badPv = badPv || f[1]; fr[f[0]] = u === 'p' ? { m: m, u: u, n: np } : { m: m, u: u }; frais.push({ k: f[0], m: u === 'u' ? Math.round(m * q) : u === 'p' ? m * np : m, txt: u === 'u' ? a.qty(q) + ' ' + un(p, q) + ' × ' + a.fmt(m) + ' F' : u === 'p' ? np + ' ' + persU(np) + ' × ' + a.fmt(m) + ' F' : 'en tout', d: dk, pv: pv }); });
-        if (badN) return err('Écrivez le nombre de personnes pour « ' + badN + ' ».');
+        if (!old()) FR.forEach(function (f) {
+          var m = Math.round(num($('lF' + f[0]).value)), u = $('lM' + f[0]).value, w = $('lW' + f[0]), pv = !w.hidden && w.value ? w.value : ''; if (!(m > 0)) return;
+          var byN = u !== 'u' && u !== 't', np = byN ? (u === 'p' ? Math.round(num($('lN' + f[0]).value)) : r3(num($('lN' + f[0]).value))) : 0;
+          if (byN && !(np > 0)) { badN = badN || 'le nombre de ' + uLab(u, 2) + ' pour « ' + f[1] + ' »'; return; }
+          if (pv && !vend.some(function (V) { return V.id === pv; })) badPv = badPv || f[1];
+          fr[f[0]] = byN ? { m: m, u: u, n: np } : { m: m, u: u };
+          frais.push({ k: f[0], m: u === 'u' ? Math.round(m * q) : byN ? Math.round(m * np) : m, txt: u === 'u' ? a.qty(q) + ' ' + un(p, q) + ' × ' + a.fmt(m) + ' F' : byN ? a.qty(np) + ' ' + uLab(u, np) + ' × ' + a.fmt(m) + ' F' : 'en tout', d: dk, pv: pv });
+        });
+        if (badN) return err('Écrivez ' + badN + '.');
         if (badPv) return err('Le vendeur qui paie « ' + badPv + ' » n\'est pas rempli.');
         var stkOn = STK === true && !old(), sSite = stkOn ? $('lSi').value : '', sHave = stkOn ? +((p.stock || {})[sSite]) || 0 : 0, hq = stkOn ? r3(num($('lRq').value)) : 0, hc = stkOn ? $('lRc').value.replace(/\s+/g, ' ').trim() : '', hk = stkOn ? $('lRk').value : '';
         if (stkOn && !sSite) return err('Choisissez le lieu d\'où partent les sacs.');
@@ -762,27 +803,51 @@
 
   /* « A vendu » : une ligne par prix (17 000, 15 000…). Une vraie facture Saloum Agro à crédit au nom du vendeur ; sa commission retirée s'il la garde. */
   function sellSheet(L, v) {
-    var a = A(), V = v.V;
-    /* Les cases disent ce qu'on y écrit (le propriétaire, 19/12/2026 : « A vendu : par exemple le prix du sac ; dans sacs, par exemple nombre de sacs », v894). */
-    var row = function (q, px) { return '<div class="row lot-px" data-sr style="gap:6px;margin:6px 0;align-items:center"><input class="input" type="number" inputmode="decimal" data-q placeholder="Nombre de ' + a.esc(un(L, 2)) + '" aria-label="Nombre de ' + a.esc(un(L, 2)) + '" value="' + (q || '') + '" style="flex:1 1 0;min-width:0"><span>×</span><input class="input" type="number" inputmode="numeric" data-p placeholder="Prix ' + a.esc(deU(un(L, 1))) + ' (CFA)" aria-label="Prix ' + a.esc(deU(un(L, 1))) + ' en CFA" value="' + (px || '') + '" style="flex:1 1 0;min-width:0"><button type="button" class="btn ghost btn-retirer" data-x aria-label="Retirer">Retirer</button></div>'; };
-    a.sheet('<h2>Vente de ' + a.esc(V.name) + '</h2><div class="muted small">' + a.esc(L.pname || '') + ' → ' + a.esc(L.dest || '') + ' · il lui reste ' + qn(L, v.left) + '. Tous les prix du même moment dans une seule vente : une ligne par prix (« + Un autre prix »), une seule facture. Elle part toute seule sur son WhatsApp.</div><div id="sR">' + row('', '') + '</div><button type="button" class="btn ghost" id="sA">+ Un autre prix</button><div class="note" id="sT"></div><div class="small" id="sE" style="color:var(--rouge)" hidden></div><button class="btn full" id="sGo">Enregistrer la vente</button>', function (el, close) {
-      var read = function () { var l = []; [].forEach.call(el.querySelectorAll('[data-sr]'), function (r) { var q = r3(num(r.querySelector('[data-q]').value)), px = Math.round(num(r.querySelector('[data-p]').value)); if (q > 0 || px > 0) l.push({ q: q, px: px }); }); return l; };
-      var sum = function () {
-        var l = read(), q = r3(l.reduce(function (t, x) { return t + x.q; }, 0)), g = l.reduce(function (t, x) { return t + Math.round(x.q * x.px); }, 0), com = V.garde === false ? 0 : Math.min(g, Math.round(q * (+V.com || 0))), due = V.garde === false ? g : g - com, use = Math.min(v.av, due);
-        el.querySelector('#sT').innerHTML = q ? a.qty(q) + ' ' + a.esc(un(L, q)) + ' · <b>' + a.fmt(g) + ' F</b>' + (V.com ? ' · sa commission ' + a.fmt(Math.round(q * (+V.com || 0))) + ' F' : '') + (V.garde === false ? ' (payée à part) · il doit vous remettre ' + a.fmt(g) + ' F' : ' · il doit vous remettre <b>' + a.fmt(g - com) + ' F</b>') + (use ? '<br>Son avance paie <b>' + a.fmt(use) + ' F</b> de cette facture' + (due - use > 0 ? ' : il devra encore ' + a.fmt(due - use) + ' F.' : (v.av - use > 0 ? ' ; il lui restera ' + a.fmt(v.av - use) + ' F d\'avance.' : '.')) : '') + (q > v.left + 1e-6 ? '<br><b style="color:var(--rouge)">Il ne lui reste que ' + a.qty(v.left) + '.</b>' : '') : (v.av ? 'Son avance de ' + a.fmt(v.av) + ' F paiera cette vente.' : '');
+    var a = A(), V = v.V, US = uSell(L), U0 = US[0];
+    /* Les cases disent ce qu'on y écrit (le propriétaire, 19/12/2026 : « A vendu : par exemple le prix du sac ; dans sacs, par exemple nombre de sacs », v894).
+       Toutes les unités (v910) : « Vendu par » sac, kg ou tonne ; la vente est comptée dans l'unité du chargement (le poids d'un sac est demandé une fois s'il manque),
+       et la facture fait juste le montant écrit (relais : `m`). */
+    var ph = function (u) { return { q: 'Nombre de ' + uLab(u, 2), p: 'Prix ' + deU(uLab(u, 1)) + ' (CFA)' }; };
+    var row = function (u) { var P = ph(u); return '<div class="row lot-px" data-sr style="gap:6px;margin:6px 0;align-items:center"><input class="input" type="number" inputmode="decimal" data-q placeholder="' + a.esc(P.q) + '" aria-label="' + a.esc(P.q) + '" style="flex:1 1 0;min-width:0"><span>×</span><input class="input" type="number" inputmode="numeric" data-p placeholder="' + a.esc(P.p) + '" aria-label="' + a.esc(P.p.replace(' (CFA)', ' en CFA')) + '" style="flex:1 1 0;min-width:0"><button type="button" class="btn ghost btn-retirer" data-x aria-label="Retirer">Retirer</button></div>'; };
+    var wLab = 'Poids d\'' + (/^(pièce|tonne|caisse)/.test(un(L, 1)) ? 'une ' : 'un ') + un(L, 1) + ' (kg)';
+    a.sheet('<h2>Vente de ' + a.esc(V.name) + '</h2><div class="muted small">' + a.esc(L.pname || '') + ' → ' + a.esc(L.dest || '') + ' · il lui reste ' + qn(L, v.left) + '. Tous les prix du même moment dans une seule vente : une ligne par prix (« + Un autre prix »), une seule facture. Elle part toute seule sur son WhatsApp.</div>' +
+      (US.length > 1 ? '<div class="field"><span>Vendu par</span>' + chU('sU', US, U0, function (k) { return uLab(k, 1); }) + '</div>' : '') +
+      '<label class="field" id="sWw" hidden><span>' + a.esc(wLab) + '</span><input class="input" id="sW" type="number" inputmode="decimal" placeholder="ex. 100"></label>' +
+      '<div id="sR">' + row(U0) + '</div><button type="button" class="btn ghost" id="sA">+ Un autre prix</button><div class="note" id="sT"></div><div class="small" id="sE" style="color:var(--rouge)" hidden></div><button class="btn full" id="sGo">Enregistrer la vente</button>', function (el, close) {
+      var $ = function (i) { return el.querySelector('#' + i); };
+      var U = function () { return (el.querySelector('input[name=sU]:checked') || {}).value || U0; };
+      var LW = function () { var w = num($('sW').value); return w > 0 && !uF(L, U()) ? Object.assign({}, L, { uKg: w }) : L; };
+      var F = function () { return uF(LW(), U()); };
+      /* Les lignes, changées dans l'unité du chargement ; m = le montant exact de la ligne (la facture le fait juste). */
+      var read = function () { var u = U(), f = F(), l = []; [].forEach.call(el.querySelectorAll('[data-sr]'), function (r) { var q = r3(num(r.querySelector('[data-q]').value)), px = Math.round(num(r.querySelector('[data-p]').value)); if (!(q > 0 || px > 0)) return; if (u === U0) return l.push({ q: q, px: px }); l.push({ q: f ? r3(q * f) : 0, px: f ? Math.round(px / f) : 0, m: Math.round(q * px), u: u, uq: q, upx: px, ok: q > 0 && px > 0 }); }); return l; };
+      var amt = function (x) { return x.m || Math.round(x.q * x.px); };
+      var uUp = function () {
+        var u = U(), P = ph(u); $('sWw').hidden = !(u !== U0 && !uF(L, u));
+        [].forEach.call(el.querySelectorAll('[data-sr]'), function (r) { var q1 = r.querySelector('[data-q]'), p1 = r.querySelector('[data-p]'); q1.placeholder = P.q; p1.placeholder = P.p; q1.setAttribute('aria-label', P.q); p1.setAttribute('aria-label', P.p.replace(' (CFA)', ' en CFA')); });
       };
-      el.querySelector('#sA').onclick = function () { var d = document.createElement('div'); d.innerHTML = row('', ''); el.querySelector('#sR').appendChild(d.firstChild); };
-      el.querySelector('#sR').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x && el.querySelectorAll('[data-sr]').length > 1) { x.closest('[data-sr]').remove(); sum(); } };
+      var sum = function () {
+        var l = read(), u = U(), uq = r3(l.reduce(function (t, x) { return t + (x.uq || 0); }, 0)), q = r3(l.reduce(function (t, x) { return t + x.q; }, 0)), g = l.reduce(function (t, x) { return t + amt(x); }, 0), com = V.garde === false ? 0 : Math.min(g, Math.round(q * (+V.com || 0))), due = V.garde === false ? g : g - com, use = Math.min(v.av, due);
+        if (u !== U0 && uq && !F()) { $('sT').innerHTML = a.qty(uq) + ' ' + a.esc(uLab(u, uq)) + ' · <b>' + a.fmt(g) + ' F</b><br>Écrivez le ' + a.esc(wLab.charAt(0).toLowerCase() + wLab.slice(1).replace(' (kg)', ' en kg')) + ' : le logiciel compte combien de ' + a.esc(un(L, 2)) + ' cela fait.'; return; }
+        $('sT').innerHTML = q ? (u !== U0 ? a.qty(uq) + ' ' + a.esc(uLab(u, uq)) + ' = ' : '') + a.qty(q) + ' ' + a.esc(un(L, q)) + ' · <b>' + a.fmt(g) + ' F</b>' + (V.com ? ' · sa commission ' + a.fmt(Math.round(q * (+V.com || 0))) + ' F' : '') + (V.garde === false ? ' (payée à part) · il doit vous remettre ' + a.fmt(g) + ' F' : ' · il doit vous remettre <b>' + a.fmt(g - com) + ' F</b>') + (use ? '<br>Son avance paie <b>' + a.fmt(use) + ' F</b> de cette facture' + (due - use > 0 ? ' : il devra encore ' + a.fmt(due - use) + ' F.' : (v.av - use > 0 ? ' ; il lui restera ' + a.fmt(v.av - use) + ' F d\'avance.' : '.')) : '') + (q > v.left + 1e-6 ? '<br><b style="color:var(--rouge)">Il ne lui reste que ' + qn(L, v.left) + '.</b>' : '') : (v.av ? 'Son avance de ' + a.fmt(v.av) + ' F paiera cette vente.' : '');
+      };
+      $('sA').onclick = function () { var d = document.createElement('div'); d.innerHTML = row(U()); $('sR').appendChild(d.firstChild); };
+      $('sR').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x && el.querySelectorAll('[data-sr]').length > 1) { x.closest('[data-sr]').remove(); sum(); } };
       var xs = function () { var R = el.querySelectorAll('[data-sr]'); [].forEach.call(R, function (r) { var x = r.querySelector('[data-x]'); if (R.length < 2) x.style.setProperty('display', 'none', 'important'); else x.style.removeProperty('display'); }); };
-      el.addEventListener('input', sum); el.addEventListener('click', function () { setTimeout(xs, 0); }); xs(); sum();
-      el.querySelector('#sGo').onclick = function () {
-        var l = read(), q = r3(l.reduce(function (t, x) { return t + x.q; }, 0)), E = el.querySelector('#sE'), b = this; E.hidden = true;
-        if (!l.length || l.some(function (x) { return !(x.q > 0) || !(x.px > 0); })) { E.textContent = 'Écrivez la quantité et le prix de chaque ligne.'; E.hidden = false; return; }
-        if (q > v.left + 1e-6) { E.textContent = 'Il ne lui reste que ' + a.qty(v.left) + '.'; E.hidden = false; return; }
+      el.addEventListener('input', sum); el.addEventListener('change', function (e) { if (e.target.name === 'sU') uUp(); sum(); }); el.addEventListener('click', function () { setTimeout(xs, 0); }); xs(); uUp(); sum();
+      $('sGo').onclick = function () {
+        var l = read(), u = U(), q = r3(l.reduce(function (t, x) { return t + x.q; }, 0)), E = $('sE'), b = this, w = num($('sW').value); E.hidden = true;
+        var bad = function (t) { E.textContent = t; E.hidden = false; };
+        if (!l.length || l.some(function (x) { return x.u ? !x.ok : !(x.q > 0) || !(x.px > 0); })) return bad('Écrivez la quantité et le prix de chaque ligne.');
+        if (u !== U0 && !F()) return bad('Écrivez le ' + wLab.charAt(0).toLowerCase() + wLab.slice(1) + '.');
+        if (l.some(function (x) { return !(x.q > 0) || !(x.px > 0); })) return bad('Quantité ou prix trop petit pour compter les ' + un(L, 2) + '.');
+        if (q > v.left + 1e-6) return bad('Il ne lui reste que ' + qn(L, v.left) + '.');
         b.disabled = true; b.textContent = 'Enregistrement…';
-        window.SU_CLIENTS.waCall('/wa/lot', { action: 'vente', lot: L.id, v: V.id, lignes: l, name: a.myName() }).then(function (j) {
+        var lines = l.map(function (x) { return x.u ? { q: x.q, px: x.px, m: x.m, u: x.u, uq: x.uq, upx: x.upx } : { q: x.q, px: x.px }; });
+        /* Le poids d'un sac, écrit ici pour la 1re fois, est gardé sur le chargement (les prochaines ventes en kg ne le redemandent pas). */
+        (u !== U0 && !uF(L, u) && w > 0 ? lotTx(L.id, function (D) { var up = { uKg: w }; if (bU(D) === 'sac' && !(+D.sacKg > 0)) up.sacKg = w; return up; }).catch(function () {}) : Promise.resolve())
+          .then(function () { return window.SU_CLIENTS.waCall('/wa/lot', { action: 'vente', lot: L.id, v: V.id, lignes: lines, name: a.myName() }); }).then(function (j) {
           close(); a.toast('Facture ' + j.no + ' enregistrée au nom de ' + V.name + ' : ' + a.fmt(j.total) + ' F' + (j.av ? ', dont ' + a.fmt(j.av) + ' F payés avec son avance' : ' (à crédit)') + (j.sent === 'ok' ? ' · partie sur son WhatsApp' : j.sent ? ' · la facture n\'est pas partie sur son WhatsApp (' + j.sent + ')' : ''));
-        }).catch(function (e) { b.disabled = false; b.textContent = 'Enregistrer la vente'; E.textContent = 'Pas enregistré : ' + errOf(e); E.hidden = false; });
+        }).catch(function (e) { b.disabled = false; b.textContent = 'Enregistrer la vente'; bad('Pas enregistré : ' + errOf(e)); });
       };
     });
   }
@@ -844,19 +909,22 @@
        (« 58 sacs × 1 500 F + 10 sacs × 2 000 F »), sans rien changer au relais. */
     var t0 = String(F.txt || ''), R0 = [];
     if (F.k === 'autre' && F.label && t0.indexOf(F.label + ' · ') === 0) t0 = t0.slice(F.label.length + 3);
-    var note0 = t0.replace(/(\d[\d\s,]*?)\s+[^\d×+·]*?×\s*(\d[\d\s]*?)\s*F\b/g, function (all, qq, pp) { R0.push({ q: num(qq), px: num(pp) }); return ' '; })
+    var Up = '', note0 = t0.replace(/(\d[\d\s,]*?)\s+([^\d×+·]*?)\s*×\s*(\d[\d\s]*?)\s*F\b/g, function (all, qq, ww, pp) { if (!Up) Up = uOf(ww); R0.push({ q: num(qq), px: num(pp) }); return ' '; })
       .replace(/(^|\s)[+·](?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
     if (/^en tout$/i.test(note0)) note0 = '';
     if (!R0.length) R0.push({ q: '', px: '' });
-    /* Transport des ouvriers : des personnes, pas des sacs (le propriétaire, 19/12/2026) : « Nombre de personnes × Prix par personne ». */
-    var uw = function (k, n) { return k === 'recolteurs' ? persU(n) : un(L, n); }, upar = function (k) { return k === 'recolteurs' ? 'par personne' : parU(un(L, 1)); };
-    var exT = function (k) { return 'Quelqu\'un payé plus cher ? Ex. ' + (k === 'recolteurs' ? '10 personnes × 1 000 F, puis « + Un autre prix » : 2 personnes × 1 500 F' : '48 ' + un(L, 48) + ' × 1 500 F, puis « + Un autre prix » : 10 ' + un(L, 10) + ' × 2 000 F') + '. Le montant se calcule tout seul.'; };
+    /* Transport des ouvriers : des personnes, pas des sacs (le propriétaire, 19/12/2026) : « Nombre de personnes × Prix par personne ».
+       Les autres frais se comptent dans n'importe quelle unité du logiciel (« Compter par » : sac, kg, tonne, caisse…, personne ; v910) : l'unité n'est qu'un mot du calcul. */
+    var UL = uFr(L), Ue0 = F.k === 'recolteurs' ? 'p' : (Up && UL.indexOf(Up) >= 0 ? Up : bU(L));
+    var uw = function (u, n) { return uLab(u, n); }, upar = function (u) { return parU(uLab(u, 1)); };
+    var exT = function (u) { return 'Quelqu\'un payé plus cher ? Ex. ' + (u === 'p' ? '10 personnes × 1 000 F, puis « + Un autre prix » : 2 personnes × 1 500 F' : '48 ' + uLab(u, 48) + ' × 1 500 F, puis « + Un autre prix » : 10 ' + uLab(u, 10) + ' × 2 000 F') + '. Le montant se calcule tout seul.'; };
     var row = function (r, k) { return '<div class="row lot-px" data-er style="gap:6px;margin:6px 0;align-items:center"><input class="input" type="number" inputmode="decimal" data-q placeholder="Nombre de ' + a.esc(uw(k, 2)) + '" aria-label="Nombre de ' + a.esc(uw(k, 2)) + '" value="' + (r.q || '') + '" style="flex:1 1 0;min-width:0"><span>×</span><input class="input" type="number" inputmode="numeric" data-p placeholder="Prix ' + a.esc(upar(k)) + '" aria-label="Prix ' + a.esc(upar(k)) + ' en CFA" value="' + (r.px || '') + '" style="flex:1 1 0;min-width:0"><button type="button" class="btn ghost btn-retirer" data-x aria-label="Retirer">Retirer</button></div>'; };
     a.sheet('<h2>Modifier le frais</h2>' + (LK ? '<div class="note">« ' + a.esc(F.label || 'Frais') + ' » (' + a.fmt(old) + ' F) est déjà compté quand ' + a.esc(PV ? PV.name : 'le vendeur') + ' a remis l\'argent. Écrivez le vrai calcul ci-dessous : la différence sera notée à part, « ' + a.esc(F.label || 'Frais') + ' · Supplément », sans toucher à ce qui est déjà compté, et comptée tout de suite partout (ses factures, Dépenses, Comptes de caisse, bénéfice).</div>' : '<div class="muted small">Le même frais est changé, jamais enregistré une 2e fois' + (F.exp ? ' ; sa dépense dans Dépenses change avec lui' : '') + '.</div>') +
       '<div class="field"' + (LK ? ' hidden' : '') + '><span>Quoi</span>' + ch('eK', K, F.k || 'autre') + '</div>' +
+      '<div class="field" id="eUw"' + (F.k === 'recolteurs' ? ' hidden' : '') + '><span>Compter par</span>' + chU('eU', UL, Ue0, function (k) { return uLab(k, 1); }) + '</div>' +
       '<label class="field" id="eLw"' + (F.k === 'autre' && !LK ? '' : ' hidden') + '><span>Nom du frais</span><input class="input" id="eL" value="' + a.esc(F.k === 'autre' ? F.label || '' : '') + '"></label>' +
-      '<div class="field"><span id="eRh">Calcul par ' + a.esc(uw(F.k, 1)) + ' (une ligne par prix)</span><div id="eR">' + R0.map(function (r) { return row(r, F.k); }).join('') + '</div><button type="button" class="btn ghost" id="eA">+ Un autre prix</button>' +
-      '<div class="small muted" id="eRx" style="margin-top:4px">' + a.esc(exT(F.k)) + '</div></div>' +
+      '<div class="field"><span id="eRh">Calcul par ' + a.esc(uw(Ue0, 1)) + ' (une ligne par prix)</span><div id="eR">' + R0.map(function (r) { return row(r, Ue0); }).join('') + '</div><button type="button" class="btn ghost" id="eA">+ Un autre prix</button>' +
+      '<div class="small muted" id="eRx" style="margin-top:4px">' + a.esc(exT(Ue0)) + '</div></div>' +
       '<label class="field"><span>Montant en tout (F)</span><input class="input" type="number" inputmode="numeric" id="eM" value="' + Math.round(+F.m || 0) + '"></label><div class="note" id="eS" hidden></div>' +
       '<label class="field"><span>Précision (facultatif)</span><input class="input" id="eT" value="' + a.esc(LK ? '' : note0) + '" placeholder="ex. 500 F de plus pour un ouvrier"></label>' +
       (LK ? '<div class="field"><span>Qui a payé la différence</span>' + ch('eW', [[F.pv, (PV ? PV.name : 'Le vendeur') + ' (avec l\'argent des ventes)'], ['', 'Nous (sort de notre caisse)']], F.pv) + '</div><div class="field" id="ePw" hidden><span>Payé en</span>' + radios('eP', 'especes') + '</div>' : '') +
@@ -864,22 +932,23 @@
       var $ = function (i) { return el.querySelector('#' + i); }, val = function (n) { return (el.querySelector('input[name=' + n + ']:checked') || {}).value || ''; };
       var rows = function () { var l = [], bad = false; [].forEach.call(el.querySelectorAll('[data-er]'), function (r) { var qq = r3(num(r.querySelector('[data-q]').value)), pp = Math.round(num(r.querySelector('[data-p]').value)); if (qq > 0 && pp > 0) l.push({ q: qq, px: pp }); else if (qq > 0 || pp > 0) bad = true; }); return { l: l, bad: bad }; };
       var KK = function () { return LK ? F.k || 'autre' : val('eK') || 'autre'; };
-      var ltxt = function (l) { return l.map(function (r) { return a.qty(r.q) + ' ' + uw(KK(), r.q) + ' × ' + a.fmt(r.px) + ' F'; }).join(' + '); };
-      var kUp = function () { var k = KK(); $('eRh').textContent = 'Calcul par ' + uw(k, 1) + ' (une ligne par prix)'; $('eRx').textContent = exT(k); [].forEach.call(el.querySelectorAll('[data-er]'), function (r) { var q1 = r.querySelector('[data-q]'), p1 = r.querySelector('[data-p]'); q1.placeholder = 'Nombre de ' + uw(k, 2); p1.placeholder = 'Prix ' + upar(k); q1.setAttribute('aria-label', q1.placeholder); p1.setAttribute('aria-label', p1.placeholder + ' en CFA'); }); };
+      var UU = function () { return KK() === 'recolteurs' ? 'p' : val('eU') || bU(L); };
+      var ltxt = function (l) { return l.map(function (r) { return a.qty(r.q) + ' ' + uw(UU(), r.q) + ' × ' + a.fmt(r.px) + ' F'; }).join(' + '); };
+      var kUp = function () { var k = UU(); $('eUw').hidden = KK() === 'recolteurs'; $('eRh').textContent = 'Calcul par ' + uw(k, 1) + ' (une ligne par prix)'; $('eRx').textContent = exT(k); [].forEach.call(el.querySelectorAll('[data-er]'), function (r) { var q1 = r.querySelector('[data-q]'), p1 = r.querySelector('[data-p]'); q1.placeholder = 'Nombre de ' + uw(k, 2); p1.placeholder = 'Prix ' + upar(k); q1.setAttribute('aria-label', q1.placeholder); p1.setAttribute('aria-label', p1.placeholder + ' en CFA'); }); };
       var sum = function () {
         var R = rows(), t = R.l.reduce(function (s, r) { return s + Math.round(r.q * r.px); }, 0), M = $('eM'), S = $('eS');
         M.readOnly = !!R.l.length; M.style.opacity = R.l.length ? '.75' : '';
         if (R.l.length) { M.value = t; S.innerHTML = a.esc(ltxt(R.l)) + ' = <b>' + a.fmt(t) + ' F</b>' + (Math.round(+F.m || 0) !== t ? ' (avant : ' + a.fmt(F.m) + ' F)' : ''); S.hidden = false; } else S.hidden = true;
       };
-      el.addEventListener('change', function (e) { $('eLw').hidden = LK || val('eK') !== 'autre'; if ($('ePw')) $('ePw').hidden = !!val('eW'); if (e.target.name === 'eK') { kUp(); sum(); } });
+      el.addEventListener('change', function (e) { $('eLw').hidden = LK || val('eK') !== 'autre'; if ($('ePw')) $('ePw').hidden = !!val('eW'); if (e.target.name === 'eK' || e.target.name === 'eU') { kUp(); sum(); } });
       el.addEventListener('input', function (e) { if (e.target.closest('#eR')) sum(); });
       var xs = function () { var R = el.querySelectorAll('[data-er]'); [].forEach.call(R, function (r) { var x = r.querySelector('[data-x]'); if (R.length < 2) x.style.setProperty('display', 'none', 'important'); else x.style.removeProperty('display'); }); };
-      $('eA').onclick = function () { var d = document.createElement('div'); d.innerHTML = row({ q: '', px: '' }, KK()); $('eR').appendChild(d.firstChild); xs(); };
+      $('eA').onclick = function () { var d = document.createElement('div'); d.innerHTML = row({ q: '', px: '' }, UU()); $('eR').appendChild(d.firstChild); xs(); };
       $('eR').onclick = function (e) { var x = e.target.closest('[data-x]'); if (!x) return; var r = x.closest('[data-er]'); if (el.querySelectorAll('[data-er]').length > 1) r.remove(); else [].forEach.call(r.querySelectorAll('input'), function (i) { i.value = ''; }); xs(); sum(); };
       xs(); sum();
       $('eGo').onclick = function () {
         var R = rows(), k = val('eK') || 'autre', m = Math.round(num($('eM').value)), lab = $('eL').value.trim(), note = $('eT').value.trim(), b = this, err = function (t) { $('eE').textContent = t; $('eE').hidden = !t; };
-        if (R.bad) return err('Écrivez les ' + uw(KK(), 2) + ' et le prix de chaque ligne (ou retirez la ligne).');
+        if (R.bad) return err('Écrivez les ' + uw(UU(), 2) + ' et le prix de chaque ligne (ou retirez la ligne).');
         if (R.l.length) m = R.l.reduce(function (s, r) { return s + Math.round(r.q * r.px); }, 0);
         if (!(m > 0)) return err('Écrivez le montant.');
         if (LK) {
@@ -964,32 +1033,39 @@
      Quoi, en tout / par unité et Qui le paie sont des choix à toucher, comme « Payé en », plus des listes qui s'ouvrent au-dessus de l'écran. */
   function fraisSheet(L) {
     var a = A(), K = FR.concat([['autre', 'Autre frais']]);
+    /* Toutes les unités du logiciel (v910) : par sac (tout le chargement), par kg ou par tonne (comptés tout seuls avec le poids d'un sac), par caisse, litre…, par personne. */
+    var OU = uFr(L).filter(function (k) { return k !== bU(L); }), cnt = function (k) { var f = k === 'p' ? 0 : uF(L, k); return f ? r3((+L.q || 0) / f) : 0; };
     var ch = function (name, list, cur) { return '<div class="roles">' + list.map(function (k) { return '<label class="choice"><input type="radio" name="' + name + '" value="' + a.esc(k[0]) + '"' + (k[0] === cur ? ' checked' : '') + '><b>' + a.esc(k[1]) + '</b></label>'; }).join('') + '</div>'; };
     a.sheet('<h2>Ajouter un frais</h2><div class="field"><span>Quoi</span>' + ch('fK', K, 'recolte') + '</div>' +
       '<label class="field" id="fLw" hidden><span>Nom du frais</span><input class="input" id="fL" placeholder="gardiennage, sacs vides…"></label>' +
       '<label class="field"><span>Montant (F)</span><input class="input" type="number" inputmode="numeric" id="fM"></label>' +
-      '<div class="field"><span>Ce montant est</span>' + ch('fU', [['t', 'En tout'], ['u', 'Par ' + un(L, 1) + ' (' + a.qty(+L.q || 0) + ' ' + un(L, +L.q || 0) + ')'], ['p', 'Par personne']], 't') + '</div>' +
-      '<label class="field" id="fNw"><span>Nombre de personnes</span><input class="input" type="number" inputmode="decimal" id="fN"></label>' +
+      '<div class="field"><span>Ce montant est</span>' + ch('fU', [['t', 'En tout'], ['u', 'Par ' + un(L, 1) + ' (' + a.qty(+L.q || 0) + ' ' + un(L, +L.q || 0) + ')']].concat(OU.map(function (k) { var n = cnt(k); return [k, 'Par ' + uLab(k, 1) + (n ? ' (' + a.qty(n) + ' ' + uLab(k, n) + ')' : '')]; })), 't') + '</div>' +
+      '<label class="field" id="fNw"><span id="fNl">Nombre de personnes</span><input class="input" type="number" inputmode="decimal" id="fN"></label>' +
       '<label class="field"><span>Jour</span><input class="input" id="fD" type="date" value="' + day() + '"></label>' +
       ((L.vend || []).length ? '<div class="field"><span>Qui le paie</span>' + ch('fW', [['', 'Nous (sort de notre caisse)']].concat(L.vend.map(function (V) { return [V.id, V.name + ' (avec l\'argent des ventes)']; })), '') + '</div>' : '') +
       '<div class="field" id="fPw"><span>Payé en</span>' + radios('fP', 'especes') + '</div><div class="small muted" id="fWh" hidden>Rien ne sort de votre caisse : ce frais est retiré de ce qu\'il doit et noté dans Dépenses quand il remet l\'argent.</div><button class="btn full" id="fGo">Enregistrer</button>', function (el, close) {
       var $ = function (i) { return el.querySelector('#' + i); }, val = function (n) { return (el.querySelector('input[name=' + n + ']:checked') || {}).value || ''; };
       /* Transport des ouvriers : par personne ou en tout, jamais par sac (le propriétaire, 19/12/2026). */
       var shw = function (n, on) { if (on) n.style.removeProperty('display'); else n.style.setProperty('display', 'none', 'important'); }, fu = function (v) { return el.querySelector('input[name=fU][value=' + v + ']'); };
-      var kUp = function () { var pp = val('fK') === 'recolteurs'; shw(fu('u').closest('label'), !pp); shw(fu('p').closest('label'), pp); if (val('fU') === (pp ? 'u' : 'p')) fu('t').checked = true; shw($('fNw'), val('fU') === 'p'); };
+      var kUp = function () {
+        var pp = val('fK') === 'recolteurs'; ['u'].concat(OU).forEach(function (k) { shw(fu(k).closest('label'), !pp || k === 'p'); }); if (pp && val('fU') !== 'p') fu('t').checked = true;
+        var u = val('fU') || 't', N = $('fN'); shw($('fNw'), u !== 't' && u !== 'u'); $('fNl').textContent = 'Nombre de ' + uLab(u, 2);
+        if (N.dataset.u !== u) { N.dataset.u = u; N.dataset.man = ''; N.value = cnt(u) || ''; }
+      };
+      $('fN').addEventListener('input', function () { this.dataset.man = this.value ? '1' : ''; });
       el.addEventListener('change', function () { var w = val('fW'); $('fPw').hidden = !!w; $('fWh').hidden = !w; $('fLw').hidden = val('fK') !== 'autre'; kUp(); }); kUp();
       $('fGo').onclick = function () {
         var k = val('fK') || 'recolte', m = Math.round(num($('fM').value)), u = val('fU') || 't', q = +L.q || 0, b = this; if (!(m > 0)) return a.toast('Écrivez le montant');
-        var np = u === 'p' ? Math.round(num($('fN').value)) : 0; if (u === 'p' && !(np > 0)) return a.toast('Écrivez le nombre de personnes');
+        var byN = u !== 't' && u !== 'u', np = byN ? (u === 'p' ? Math.round(num($('fN').value)) : r3(num($('fN').value))) : 0; if (byN && !(np > 0)) return a.toast('Écrivez le nombre de ' + uLab(u, 2));
         if (k === 'autre' && !$('fL').value.trim()) return a.toast('Écrivez le nom du frais');
         /* Jamais de doublon (le propriétaire, 18/12/2026 : « le doublon des frais, empêcher ») : le même frais, du même montant, déjà noté dans ce chargement
            (ou relié depuis Dépenses) est montré au-dessus de la touche ; il faut toucher une 2e fois pour l'enregistrer quand même. */
-        var tot = u === 'u' ? Math.round(m * q) : u === 'p' ? m * np : m, lab = $('fL').value.trim().toLowerCase();
+        var tot = u === 'u' ? Math.round(m * q) : byN ? Math.round(m * np) : m, lab = $('fL').value.trim().toLowerCase();
         /* « Pour qu'il n'y ait jamais de doublons » : refusé, pas seulement signalé (le relais refuse aussi). */
         var dup = (L.frais || []).filter(function (f) { return !f.del && f.k === k && Math.round(+f.m || 0) === tot && (k !== 'autre' || String(f.label || '').trim().toLowerCase() === lab); })[0];
         if (dup) return a.toast('Déjà noté dans ce chargement : ' + (dup.label || k) + ' ' + a.fmt(dup.m) + ' F' + (dup.d ? ' le ' + frD(dup.d) : '') + '. Si c\'est un autre frais pareil, choisissez « Autre frais » et donnez-lui son propre nom (ex. « Transport 2e voyage »).');
         b.disabled = true;
-        window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: el.querySelector('input[name=fP]:checked').value, name: a.myName(), frais: [{ k: k, label: $('fL').value.trim(), m: tot, txt: (k === 'autre' ? $('fL').value.trim() + ' · ' : '') + (u === 'u' ? a.qty(q) + ' ' + un(L, q) + ' × ' + a.fmt(m) + ' F' : u === 'p' ? np + ' ' + persU(np) + ' × ' + a.fmt(m) + ' F' : 'en tout'), d: $('fD').value || day(), pv: val('fW') }] })
+        window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: el.querySelector('input[name=fP]:checked').value, name: a.myName(), frais: [{ k: k, label: $('fL').value.trim(), m: tot, txt: (k === 'autre' ? $('fL').value.trim() + ' · ' : '') + (u === 'u' ? a.qty(q) + ' ' + un(L, q) + ' × ' + a.fmt(m) + ' F' : byN ? a.qty(np) + ' ' + uLab(u, np) + ' × ' + a.fmt(m) + ' F' : 'en tout'), d: $('fD').value || day(), pv: val('fW') }] })
           .then(function (j) { close(); a.toast(j.pend ? 'Frais à la charge du vendeur : ' + a.fmt(j.pend) + ' F' : 'Frais noté dans Dépenses : ' + a.fmt(j.total) + ' F, au ' + frD($('fD').value || day())); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
       };
     });

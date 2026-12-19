@@ -4104,11 +4104,14 @@ async function lotLeft(tok, L, V) {
 }
 /* « A vendu » : une vraie facture Saloum Agro à crédit au nom du vendeur (faire_vente), sa commission retirée (remise) s'il la garde. */
 async function lotSell(env, L, V, lignes, W) {
-  const tok = await saToken(env), lines = (Array.isArray(lignes) ? lignes : []).map(l => ({ q: r3(+String(l.q != null ? l.q : l.quantite).replace(',', '.') || 0), px: Math.round(+(l.px != null ? l.px : l.prix) || 0) })).filter(l => l.q > 0 && l.px > 0).slice(0, 10);
+  /* Vente notée dans une autre unité que celle du chargement (le propriétaire, 19/12/2026 : « tous les systèmes de mesure du logiciel : par sac, par kg… », v910) :
+     la page envoie la quantité et le prix changés en sacs (q, px), le montant exact de la ligne (m) et ce qui a été écrit (u, uq, upx : « 100 kg × 300 F »).
+     La facture fait juste m (faire_vente par montant), et la ligne garde ce qui a été écrit. */
+  const tok = await saToken(env), lines = (Array.isArray(lignes) ? lignes : []).map(l => { const o = { q: r3(+String(l.q != null ? l.q : l.quantite).replace(',', '.') || 0), px: Math.round(+(l.px != null ? l.px : l.prix) || 0) }, m = Math.round(+l.m || 0); if (m > 0) o.m = m; if (l.u && +l.uq > 0 && +l.upx > 0) { o.u = String(l.u).slice(0, 12); o.uq = r3(+l.uq); o.upx = Math.round(+l.upx); } return o; }).filter(l => l.q > 0 && l.px > 0).slice(0, 10);
   if (!lines.length) return { error: 'il faut la quantité et le prix' };
   const sold = r3(lines.reduce((t, l) => t + l.q, 0)), left = await lotLeft(tok, L, V); if (sold > left + 1e-6) return { error: 'il ne reste que ' + left + ' chez ' + V.name };
-  const gross = lines.reduce((t, l) => t + Math.round(l.q * l.px), 0), com = V.garde === false ? 0 : Math.min(gross, Math.round(sold * (+V.com || 0)));
-  const T = await bossOrder2(env, 'faire_vente', { client_nom: V.name, client_tel: V.tel, lignes: lines.map(l => ({ pid: L.pid, produit: L.pname || 'produit', quantite: l.q, prix: l.px })), moyen: 'credit', remise: com, envoyer_facture: false }, null, { email: W.email, name: W.name, tel: '', agro: true, full: false, lot: true });
+  const gross = lines.reduce((t, l) => t + (l.m || Math.round(l.q * l.px)), 0), com = V.garde === false ? 0 : Math.min(gross, Math.round(sold * (+V.com || 0)));
+  const T = await bossOrder2(env, 'faire_vente', { client_nom: V.name, client_tel: V.tel, lignes: lines.map(l => l.m ? { pid: L.pid, produit: L.pname || 'produit', montant: l.m, prix: l.px } : { pid: L.pid, produit: L.pname || 'produit', quantite: l.q, prix: l.px }), moyen: 'credit', remise: com, envoyer_facture: false }, null, { email: W.email, name: W.name, tel: '', agro: true, full: false, lot: true });
   if (!T || T.erreur || T.impossible || !T.payload) return { error: (T && (T.erreur || T.impossible)) || 'vente impossible' };
   T.payload.quiet = true;
   /* Les sacs sont sortis du stock au chargement (L.stk.on, 19/12/2026 : « relier le stock et les chargements ») : la vente ne les sort pas une 2e fois. */
