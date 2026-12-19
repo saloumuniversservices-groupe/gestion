@@ -437,8 +437,7 @@
     var done = false, fin = function () {
       if (done) return; done = true; clearTimeout(tm);
       short.forEach(function (s) { if (!HCH[s.p.id]) HCH[s.p.id] = where; });
-      a.toast('Récolte notée avec la vente : ' + short.map(function (s) { return a.qty(s.miss) + ' ' + (S().unitN ? S().unitN(s.p, s.miss) : (s.p.unit || '')) + ' de ' + s.p.name + ' · champ ' + HCH[s.p.id]; }).join(' ; '));
-      next();
+      next(); // rien n'est affiché (19/12/2026 : « si ce système est normal, le rappel n'a pas sa place ici »)
     }, tm = setTimeout(fin, 3500);
     short.forEach(function (s) { delete HCH[s.p.id]; });
     Promise.all(short.map(function (s) { return champOf(s.p, where).then(function (c) { HCH[s.p.id] = String(c || where).slice(0, 60); }); })).then(fin, fin);
