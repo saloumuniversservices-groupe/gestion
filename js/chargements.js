@@ -941,17 +941,19 @@
             var vend = (D.vend || []).map(function (x) { return Object.assign({}, x); });
             mine.forEach(function (r) { var V = fnd(vend, function (x) { return x.id === r.v.V.id; }); if (!V) return; var u = r3((D.ventes || []).filter(function (x) { var s2 = SALES[x.id]; return x.v === V.id && !(s2 && s2.status === 'annulee'); }).reduce(function (t, x) { return t + (+x.q || 0); }, 0) + (D.pertes || []).filter(function (x) { return x.v === V.id; }).reduce(function (t, x) { return t + (+x.q || 0); }, 0)); V.q = r3(u + r.n); });
             var tot = r3(vend.reduce(function (t, x) { return t + (+x.q || 0); }, 0)), res = { vend: vend, stk: { site: sx, q: q, on: true, link: true, at: Date.now() } };
-            if (tot > (+D.q || 0) + 1e-6) res.q = tot;
+            /* La quantité du chargement = ce que ses vendeurs ont reçu (recompté) : sinon un chargement de 44 sacs dont 40 vendus sans facture reliée compterait encore 40 sacs « pas encore donnés » et 44 sur la route. Les sacs jamais donnés sont comptés au magasin. */
+            var q0 = +D.q || 0; if (Math.abs(tot - q0) > 1e-6) res.q = tot;
             if (q > 0 && (D.status === 'fini' || D.aband)) { res.status = 'cours'; if (D.aband) res.aband = false; }
-            res.edits = (D.edits || []).slice(-29).concat([{ at: Date.now(), by: who, byName: wn, ch: 'stock remis juste : ' + q + ' chez les vendeurs, comptés dehors (' + sx + ')' }]);
+            res.edits = (D.edits || []).slice(-29).concat([{ at: Date.now(), by: who, byName: wn, ch: 'stock remis juste : ' + q + ' chez les vendeurs, comptés dehors (' + sx + ')' + (res.q !== undefined ? ' ; quantité ' + q0 + ' → ' + tot : '') }]);
             return res;
           }).then(function () { done++; });
         }); }, Promise.resolve())
           .then(function () {
             var m = Promise.resolve();
             if (P.H > 0) m = m.then(function () { return SS.applyMove(pid, sx, 'entree', P.H, 'Production (récolte, pêche) · d\'après les chargements', 'recolte:' + dk); });
-            if (P.R > 0) m = m.then(function () { return SS.applyMove(pid, sx, 'sortie', P.R, 'Chargements : sacs chez les vendeurs', 'lotsync:' + dk); });
-            if (Math.abs(P.aft - P.M) > 1e-9) m = m.then(function () { return SS.applyMove(pid, sx, 'correction', P.M, 'Comptage du magasin (stock remis juste)', 'lotsync:' + dk); });
+            /* Stock trop petit pour sortir les sacs des vendeurs : une seule correction au nombre compté (jamais un stock négatif). */
+            if (P.R > 0 && P.aft >= -1e-9) m = m.then(function () { return SS.applyMove(pid, sx, 'sortie', P.R, 'Chargements : sacs chez les vendeurs', 'lotsync:' + dk); });
+            if (P.aft < -1e-9 || Math.abs(P.aft - P.M) > 1e-9) m = m.then(function () { return SS.applyMove(pid, sx, 'correction', P.M, 'Comptage du magasin (stock remis juste)' + (P.aft < -1e-9 ? ' · sacs chez les vendeurs sortis' : ''), 'lotsync:' + dk); });
             return m.then(function () { close(); a.toast('Stock remis juste : ' + a.qty(P.M) + ' au magasin, ' + a.qty(P.R) + ' chez les vendeurs'); }, function (e) {
               b.disabled = false; b.textContent = 'Remettre le stock juste';
               err('Les chargements sont reliés au stock, mais le stock du magasin n\'a pas pu être remis juste (' + (e && e.message === 'NEG' ? 'le stock a changé entre-temps' : errOf(e)) + '). Utilisez « Corriger » sur la page du produit : ' + a.qty(P.M) + ' au magasin.');
