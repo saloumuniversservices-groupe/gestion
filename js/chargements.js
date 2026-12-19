@@ -51,6 +51,9 @@
   function uOf(w) { w = String(w || '').toLowerCase().replace(/\s+/g, ' ').trim(); if (/^personnes?$/.test(w)) return 'p'; var M = UN(); for (var k in M) if (w === M[k] || w === M[k] + 's' || w === k || w === k + 's') return k; return ''; }
   /* Une ligne de vente : « 100 kg × 300 F » si elle a été notée en kg, sinon « 2 × 15 000 F » comme avant. */
   function pxT(p) { var a = A(); return p && p.u && +p.uq > 0 ? a.qty(p.uq) + ' ' + uLab(p.u, p.uq) + ' × ' + a.fmt(p.upx) + ' F' : a.qty((p || {}).q) + ' × ' + a.fmt((p || {}).px) + ' F'; }
+  /* L'exemple gris de la case du montant d'un frais suit l'unité choisie (le propriétaire, 19/12/2026 : « si on choisit une unité, les exemples des cases doivent suivre l'unité choisie », v912) :
+     « Prix par sac », « Prix par kg », « Prix par personne », « Montant en tout ». u : 'u' = unité du chargement, 't' = en tout, 'p' = personne, sinon une clé d'unité. */
+  function mPh(u, L) { return u === 't' ? 'Montant en tout' : parU(u === 'u' ? un(L || {}, 1) : uLab(u, 1)).replace(/^p/, 'Prix p'); }
   /* Choix à toucher (comme « Quoi » et « Payé en »). */
   function chU(name, list, cur, lab) { var a = A(); return '<div class="roles">' + list.map(function (k) { return '<label class="choice"><input type="radio" name="' + name + '" value="' + a.esc(k) + '"' + (k === cur ? ' checked' : '') + '><b>' + a.esc(lab(k)) + '</b></label>'; }).join('') + '</div>'; }
   /* Le stock relié aux chargements (le propriétaire, 19/12/2026 : « relier le stock et les chargements » ; « au moment de la récolte, on sait combien de sacs on a, pas le contraire ») :
@@ -579,7 +582,7 @@
         var q = num($('lQ').value), t = 0, tv = {}, tvs = 0; FR.forEach(function (f) {
           var m = num($('lF' + f[0]).value), sel = $('lM' + f[0]).value, nP = $('lN' + f[0]), byN = sel !== 'u' && sel !== 't', w = $('lW' + f[0]);
           if (nP.dataset.u !== sel) { nP.dataset.u = sel; nP.value = ''; }
-          nP.style.display = byN ? '' : 'none'; nP.placeholder = 'Nombre de ' + uLab(sel, 2);
+          nP.style.display = byN ? '' : 'none'; nP.placeholder = 'Nombre de ' + uLab(sel, 2); $('lF' + f[0]).placeholder = mPh(sel, P());
           var x = sel === 'u' ? m * q : byN ? m * num(nP.value) : m; t += x; if (!w.hidden && w.value && x > 0) { tv[w.value] = (tv[w.value] || 0) + x; tvs += x; } });
         var vq = 0; [].forEach.call(el.querySelectorAll('[data-vr] [data-q]'), function (i) { vq += num(i.value); });
         var p = P(), cm = comUp(el, { unit: p.unit, sacKg: p.sacKg }, old()); if (old()) t = cm = tvs = 0;
@@ -1036,7 +1039,7 @@
     var ch = function (name, list, cur) { return '<div class="roles">' + list.map(function (k) { return '<label class="choice"><input type="radio" name="' + name + '" value="' + a.esc(k[0]) + '"' + (k[0] === cur ? ' checked' : '') + '><b>' + a.esc(k[1]) + '</b></label>'; }).join('') + '</div>'; };
     a.sheet('<h2>Ajouter un frais</h2><div class="field"><span>Quoi</span>' + ch('fK', K, 'recolte') + '</div>' +
       '<label class="field" id="fLw" hidden><span>Nom du frais</span><input class="input" id="fL" placeholder="gardiennage, sacs vides…"></label>' +
-      '<label class="field"><span>Montant (F)</span><input class="input" type="number" inputmode="numeric" id="fM"></label>' +
+      '<label class="field"><span id="fMl">Montant en tout (F)</span><input class="input" type="number" inputmode="numeric" id="fM" placeholder="Montant en tout (CFA)"></label>' +
       '<div class="field"><span>Ce montant est</span>' + ch('fU', [['t', 'En tout'], ['u', 'Par ' + un(L, 1) + ' (' + a.qty(+L.q || 0) + ' ' + un(L, +L.q || 0) + ')']].concat(OU.map(function (k) { return [k, 'Par ' + uLab(k, 1)]; })), 't') + '</div>' +
       '<label class="field" id="fNw"><span id="fNl">Nombre de personnes</span><input class="input" type="number" inputmode="decimal" id="fN"></label>' +
       '<label class="field"><span>Jour</span><input class="input" id="fD" type="date" value="' + day() + '"></label>' +
@@ -1047,7 +1050,7 @@
       var shw = function (n, on) { if (on) n.style.removeProperty('display'); else n.style.setProperty('display', 'none', 'important'); }, fu = function (v) { return el.querySelector('input[name=fU][value=' + v + ']'); };
       var kUp = function () {
         var pp = val('fK') === 'recolteurs'; ['u'].concat(OU).forEach(function (k) { shw(fu(k).closest('label'), !pp || k === 'p'); }); if (pp && val('fU') !== 'p') fu('t').checked = true;
-        var u = val('fU') || 't', N = $('fN'); shw($('fNw'), u !== 't' && u !== 'u'); $('fNl').textContent = 'Nombre de ' + uLab(u, 2);
+        var u = val('fU') || 't', N = $('fN'); shw($('fNw'), u !== 't' && u !== 'u'); $('fNl').textContent = N.placeholder = 'Nombre de ' + uLab(u, 2); var mp = mPh(u, L); $('fMl').textContent = mp + ' (F)'; $('fM').placeholder = mp + ' (CFA)'; $('fM').setAttribute('aria-label', mp + ' en CFA');
         if (N.dataset.u !== u) { N.dataset.u = u; N.value = ''; }
       };
       el.addEventListener('change', function () { var w = val('fW'); $('fPw').hidden = !!w; $('fWh').hidden = !w; $('fLw').hidden = val('fK') !== 'autre'; kUp(); }); kUp();
