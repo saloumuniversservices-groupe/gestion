@@ -2645,3 +2645,5 @@ main:has(.wfn.wfn-con)::after{display:none}
 .ach-stv{margin-top:8px;padding-top:8px;border-top:1px dashed #b9d8ad;font-weight:600}
 /* Devis de l'atelier : pièce pas (assez) en stock, ajoutée quand même et marquée « à commander » (17/12/2026). */
 .at-short{color:var(--rouge);font-weight:600;margin-top:3px;line-height:1.35}
+/* Chargements, « A vendu » et « Modifier le frais » : les cases disent ce qu'on y écrit (v894) ; l'indication tient dans la case sur téléphone. */
+.lot-px .input::placeholder,[data-er] .input::placeholder{font-size:13px}

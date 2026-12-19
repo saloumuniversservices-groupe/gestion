@@ -24,6 +24,9 @@
   function fnd(l, f) { l = l || []; for (var i = 0; i < l.length; i++) if (f(l[i])) return l[i]; return null; }
   function uid() { return 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function canW() { var a = A(), S = a.S || {}; return !!(S.owner || S.manager || S.agroRw || a.can(['agro', 'comptable'])); }
+  /* « du sac », « du kg », « de la caisse », « de la pièce » ; « par sac », « par caisse ». */
+  function deU(w) { w = String(w || ''); return /^(pièce|tonne|caisse)/.test(w) ? 'de la ' + w : 'du ' + w; }
+  function parU(w) { return 'par ' + String(w || ''); }
   function un(L, n) { var S = window.SU_STOCK; return S && S.unitN ? S.unitN({ unit: L.unit, sacKg: L.sacKg }, n) : (L.unit || 'unités'); }
   function qn(L, n) { return A().qty(r3(n)) + ' ' + un(L, n); }
   function agroP(p) { return p && !p.mergedInto && (p.own || (window.SU_IS_AGRO && window.SU_IS_AGRO(p.cat))); }
@@ -583,7 +586,8 @@
   /* « A vendu » : une ligne par prix (17 000, 15 000…). Une vraie facture Saloum Agro à crédit au nom du vendeur ; sa commission retirée s'il la garde. */
   function sellSheet(L, v) {
     var a = A(), V = v.V;
-    var row = function (q, px) { return '<div class="row" data-sr style="gap:6px;margin:6px 0;align-items:center"><input class="input" type="number" inputmode="decimal" data-q placeholder="' + a.esc(un(L, 2)) + '" value="' + (q || '') + '" style="width:96px"><span>×</span><input class="input grow" type="number" inputmode="numeric" data-p placeholder="CFA" aria-label="Prix d\'un ' + a.esc(un(L, 1)) + ' en CFA" value="' + (px || '') + '"><button type="button" class="btn ghost btn-retirer" data-x aria-label="Retirer">Retirer</button></div>'; };
+    /* Les cases disent ce qu'on y écrit (le propriétaire, 19/12/2026 : « A vendu : par exemple le prix du sac ; dans sacs, par exemple nombre de sacs », v894). */
+    var row = function (q, px) { return '<div class="row lot-px" data-sr style="gap:6px;margin:6px 0;align-items:center"><input class="input" type="number" inputmode="decimal" data-q placeholder="Nombre de ' + a.esc(un(L, 2)) + '" aria-label="Nombre de ' + a.esc(un(L, 2)) + '" value="' + (q || '') + '" style="flex:1 1 0;min-width:0"><span>×</span><input class="input" type="number" inputmode="numeric" data-p placeholder="Prix ' + a.esc(deU(un(L, 1))) + ' (CFA)" aria-label="Prix ' + a.esc(deU(un(L, 1))) + ' en CFA" value="' + (px || '') + '" style="flex:1.3 1 0;min-width:0"><button type="button" class="btn ghost btn-retirer" data-x aria-label="Retirer">Retirer</button></div>'; };
     a.sheet('<h2>Vente de ' + a.esc(V.name) + '</h2><div class="muted small">' + a.esc(L.pname || '') + ' → ' + a.esc(L.dest || '') + ' · il lui reste ' + qn(L, v.left) + '. Tous les prix du même moment dans une seule vente : une ligne par prix (« + Un autre prix »), une seule facture. Elle part toute seule sur son WhatsApp.</div><div id="sR">' + row('', '') + '</div><button type="button" class="btn ghost" id="sA">+ Un autre prix</button><div class="note" id="sT"></div><div class="small" id="sE" style="color:var(--rouge)" hidden></div><button class="btn full" id="sGo">Enregistrer la vente</button>', function (el, close) {
       var read = function () { var l = []; [].forEach.call(el.querySelectorAll('[data-sr]'), function (r) { var q = r3(num(r.querySelector('[data-q]').value)), px = Math.round(num(r.querySelector('[data-p]').value)); if (q > 0 || px > 0) l.push({ q: q, px: px }); }); return l; };
       var sum = function () {
@@ -592,7 +596,8 @@
       };
       el.querySelector('#sA').onclick = function () { var d = document.createElement('div'); d.innerHTML = row('', ''); el.querySelector('#sR').appendChild(d.firstChild); };
       el.querySelector('#sR').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x && el.querySelectorAll('[data-sr]').length > 1) { x.closest('[data-sr]').remove(); sum(); } };
-      el.addEventListener('input', sum); sum();
+      var xs = function () { var R = el.querySelectorAll('[data-sr]'); [].forEach.call(R, function (r) { r.querySelector('[data-x]').hidden = R.length < 2; }); };
+      el.addEventListener('input', sum); el.addEventListener('click', function () { setTimeout(xs, 0); }); xs(); sum();
       el.querySelector('#sGo').onclick = function () {
         var l = read(), q = r3(l.reduce(function (t, x) { return t + x.q; }, 0)), E = el.querySelector('#sE'), b = this; E.hidden = true;
         if (!l.length || l.some(function (x) { return !(x.q > 0) || !(x.px > 0); })) { E.textContent = 'Écrivez la quantité et le prix de chaque ligne.'; E.hidden = false; return; }
@@ -666,7 +671,7 @@
       .replace(/(^|\s)[+·](?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
     if (/^en tout$/i.test(note0)) note0 = '';
     if (!R0.length) R0.push({ q: '', px: '' });
-    var row = function (r) { return '<div class="row" data-er style="gap:6px;margin:6px 0;align-items:center"><input class="input" type="number" inputmode="decimal" data-q placeholder="' + a.esc(un(L, 2)) + '" value="' + (r.q || '') + '" style="width:96px"><span>×</span><input class="input grow" type="number" inputmode="numeric" data-p placeholder="CFA" aria-label="Prix d\'un ' + a.esc(un(L, 1)) + ' en CFA" value="' + (r.px || '') + '"><button type="button" class="btn ghost btn-retirer" data-x aria-label="Retirer">Retirer</button></div>'; };
+    var row = function (r) { return '<div class="row" data-er style="gap:6px;margin:6px 0;align-items:center"><input class="input" type="number" inputmode="decimal" data-q placeholder="Nombre de ' + a.esc(un(L, 2)) + '" aria-label="Nombre de ' + a.esc(un(L, 2)) + '" value="' + (r.q || '') + '" style="flex:1 1 0;min-width:0"><span>×</span><input class="input" type="number" inputmode="numeric" data-p placeholder="CFA ' + a.esc(parU(un(L, 1))) + '" aria-label="CFA ' + a.esc(parU(un(L, 1))) + '" value="' + (r.px || '') + '" style="flex:1.3 1 0;min-width:0"><button type="button" class="btn ghost btn-retirer" data-x aria-label="Retirer">Retirer</button></div>'; };
     a.sheet('<h2>Modifier le frais</h2>' + (LK ? '<div class="note">« ' + a.esc(F.label || 'Frais') + ' » (' + a.fmt(old) + ' F) est déjà compté quand ' + a.esc(PV ? PV.name : 'le vendeur') + ' a remis l\'argent. Écrivez le vrai calcul ci-dessous : la différence sera notée à part, « ' + a.esc(F.label || 'Frais') + ' · Supplément », sans toucher à ce qui est déjà compté, et comptée tout de suite partout (ses factures, Dépenses, Comptes de caisse, bénéfice).</div>' : '<div class="muted small">Le même frais est changé, jamais enregistré une 2e fois' + (F.exp ? ' ; sa dépense dans Dépenses change avec lui' : '') + '.</div>') +
       '<div class="field"' + (LK ? ' hidden' : '') + '><span>Quoi</span>' + ch('eK', K, F.k || 'autre') + '</div>' +
       '<label class="field" id="eLw"' + (F.k === 'autre' && !LK ? '' : ' hidden') + '><span>Nom du frais</span><input class="input" id="eL" value="' + a.esc(F.k === 'autre' ? F.label || '' : '') + '"></label>' +
