@@ -13,8 +13,10 @@
   'use strict';
   var A = function () { return window.SU; };
   window.SU_VIEWS = window.SU_VIEWS || {};
-  /* Les frais d'un chargement ; le 3e élément = « en tout » par défaut (le transport des récolteurs se paie souvent en une fois, 18/12/2026). */
-  var FR = [['recolte', 'Récolte'], ['recolteurs', 'Transport des récolteurs', 't'], ['transport', 'Transport'], ['dechargement', 'Déchargement'], ['mairie', 'Taxe de la mairie (juuti)']];
+  /* Les frais d'un chargement ; le 3e élément = « en tout » par défaut (le transport des ouvriers se paie souvent en une fois, 18/12/2026).
+     « Transport des ouvriers » (le propriétaire, 19/12/2026 : « ce n'est pas du transport de marchandises mais des personnes », nom choisi à la place de « récolteurs ») :
+     clé `recolteurs` gardée ; il se compte par personne ou en tout, jamais par sac. */
+  var FR = [['recolte', 'Récolte'], ['recolteurs', 'Transport des ouvriers', 't'], ['transport', 'Transport'], ['dechargement', 'Déchargement'], ['mairie', 'Taxe de la mairie (juuti)']];
   var PAYM = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement' };
   var LOTS = null, SALES = {}, PAYS = {}, EXPS = {}, EXPOK = false, PRODS = [], CULTS = [], ERR = '', subs = 0, draw = function () {}, CLIS = null;
   function day(d) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(d || new Date()); }
@@ -27,6 +29,9 @@
   /* « du sac », « du kg », « de la caisse », « de la pièce » ; « par sac », « par caisse ». */
   function deU(w) { w = String(w || ''); return /^(pièce|tonne|caisse)/.test(w) ? 'de la ' + w : 'du ' + w; }
   function parU(w) { return 'par ' + String(w || ''); }
+  function persU(n) { return Math.abs(+n || 0) >= 2 ? 'personnes' : 'personne'; }
+  /* L'ancien mot « récolteurs », déjà écrit sur des frais, s'affiche avec le nouveau nom. */
+  function rnW(t) { return String(t).replace(/r[ée]colteurs/gi, 'ouvriers').replace(/r[ée]colteur/gi, 'ouvrier'); }
   function un(L, n) { var S = window.SU_STOCK; return S && S.unitN ? S.unitN({ unit: L.unit, sacKg: L.sacKg }, n) : (L.unit || 'unités'); }
   function qn(L, n) { return A().qty(r3(n)) + ' ' + un(L, n); }
   function agroP(p) { return p && !p.mergedInto && (p.own || (window.SU_IS_AGRO && window.SU_IS_AGRO(p.cat))); }
@@ -37,7 +42,7 @@
     var a = A(); if (subs) return; subs = 1;
     var on = function (q, f) { a.sub(q.onSnapshot(f, function (e) { ERR = 'Lecture refusée (' + (e.code || 'erreur') + ').'; draw(); })); };
     a.sub(function () { subs = 0; draw = function () {}; }); /* en quittant la page, les lectures s'arrêtent ; elles reprennent en revenant */
-    on(a.db.collection('cultures').where('kind', '==', 'lot'), function (q) { LOTS = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; LOTS.push(x); }); LOTS.sort(function (x, y) { return String(y.day || '').localeCompare(String(x.day || '')) || (+y.at || 0) - (+x.at || 0); }); draw(); });
+    on(a.db.collection('cultures').where('kind', '==', 'lot'), function (q) { LOTS = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; (x.frais || []).forEach(function (f) { if (f.label) f.label = rnW(f.label); if (f.txt) f.txt = rnW(f.txt); }); LOTS.push(x); }); LOTS.sort(function (x, y) { return String(y.day || '').localeCompare(String(x.day || '')) || (+y.at || 0) - (+x.at || 0); }); draw(); });
     on(a.db.collection('sales').where('act', '==', 'agro'), function (q) { SALES = {}; q.forEach(function (d) { var x = d.data(); x.id = d.id; SALES[d.id] = x; }); draw(); });
     on(a.db.collection('payments').where('act', '==', 'agro'), function (q) { PAYS = {}; q.forEach(function (d) { var x = d.data(); if (!x.saleId) return; (PAYS[x.saleId] = PAYS[x.saleId] || []).push(x); }); draw(); });
     on(a.db.collection('expenses').where('act', '==', 'agro'), function (q) { EXPS = {}; q.forEach(function (d) { EXPS[d.id] = d.data(); }); EXPOK = true; draw(); });
@@ -241,7 +246,7 @@
       };
     });
   }
-  function expK(e) { var c = String(e.cat || '').toLowerCase(), t = c + ' ' + String(e.note || '').toLowerCase(); if (/mairie|juuti|diouti|march[eé]|taxe|droit de place/.test(t) || c === 'taxes') return 'mairie'; if (/r[eé]colteur/.test(t) && /transport/.test(t)) return 'recolteurs'; if (/d[eé]charg/.test(t)) return 'dechargement'; if (/transport|camion|carburant|voiture|taxi/.test(t) || c === 'carburant') return 'transport'; if (/r[eé]colte|journalier|coxeur|arrach/.test(t)) return 'recolte'; return 'autre'; }
+  function expK(e) { var c = String(e.cat || '').toLowerCase(), t = c + ' ' + String(e.note || '').toLowerCase(); if (/mairie|juuti|diouti|march[eé]|taxe|droit de place/.test(t) || c === 'taxes') return 'mairie'; if (/r[eé]colteur|ouvrier/.test(t) && /transport/.test(t)) return 'recolteurs'; if (/d[eé]charg/.test(t)) return 'dechargement'; if (/transport|camion|carburant|voiture|taxi/.test(t) || c === 'carburant') return 'transport'; if (/r[eé]colte|journalier|coxeur|arrach/.test(t)) return 'recolte'; return 'autre'; }
   function linkExp(L) {
     var a = A(), esc = a.esc, fmt = a.fmt, used = {}, sel = {}, K = FR.concat([['autre', 'Autre frais']]);
     (LOTS || []).forEach(function (X) { (X.frais || []).forEach(function (f) { if (f.exp) used[f.exp] = X.id === L.id ? 'ce chargement' : frD(X.day) + ' → ' + (X.dest || ''); }); });
@@ -371,7 +376,7 @@
       (dests.length ? '<div class="chips" id="lTc">' + dests.slice(0, 8).map(function (d) { return '<button type="button" class="chip" data-d="' + esc(d) + '">' + esc(d) + '</button>'; }).join('') + '</div>' : '') +
       (CULTS.length ? '<label class="field"><span>Culture (Suivi des cultures)</span><select class="input" id="lC"><option value="">Aucune</option>' + CULTS.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc([x.cropL, x.variety].filter(Boolean).join(' · ') + (x.champName ? ' (' + x.champName + ')' : '')) + '</option>'; }).join('') + '</select></label>' : '') +
       '<div id="lOW"><div class="card-h" style="margin-top:10px"><span>Frais</span></div><div class="small muted">Laissez vide ce qui n\'est pas encore payé : vous pourrez l\'ajouter plus tard.</div>' +
-      FR.map(function (f) { return '<div class="field"><span>' + f[1] + '</span><div class="row" style="gap:6px"><input class="input grow" type="number" inputmode="numeric" id="lF' + f[0] + '" placeholder="Montant"><select class="input" id="lM' + f[0] + '" style="width:auto"><option value="u">par unité</option><option value="t">en tout</option></select></div><select class="input" id="lW' + f[0] + '" data-pw hidden style="margin-top:4px"></select></div>'; }).join('') +
+      FR.map(function (f) { return '<div class="field"><span>' + f[1] + '</span><div class="row" style="gap:6px"><input class="input grow" type="number" inputmode="numeric" id="lF' + f[0] + '" placeholder="Montant"><select class="input" id="lM' + f[0] + '" style="width:auto">' + (f[0] === 'recolteurs' ? '<option value="p">par personne</option>' : '<option value="u">par unité</option>') + '<option value="t">en tout</option></select></div>' + (f[0] === 'recolteurs' ? '<input class="input" type="number" inputmode="decimal" id="lN' + f[0] + '" placeholder="Nombre de personnes" style="margin-top:4px;display:none">' : '') + '<select class="input" id="lW' + f[0] + '" data-pw hidden style="margin-top:4px"></select></div>'; }).join('') +
       '<div class="field"><span>Frais payés par nous en</span>' + radios('lPm', 'especes') + '</div></div>' +
       '<div class="card-h" style="margin-top:10px"><span>Vendeurs</span></div><div class="small muted" id="lVh">Vous pouvez aussi en ajouter plus tard.</div><div id="lV"></div>' +
       '<div class="chips" id="lVk"></div><button type="button" class="btn ghost" id="lVa">+ Ajouter un vendeur</button>' +
@@ -381,7 +386,7 @@
       var fill = function () {
         var p = P(), L = lastLot(p.id) || L0 || {}, fr = L.fr || {};
         $('lU').textContent = un({ unit: p.unit, sacKg: p.sacKg }, 2);
-        FR.forEach(function (f) { var o = fr[f[0]] || {}; $('lF' + f[0]).value = o.m || ''; $('lM' + f[0]).value = o.u || f[2] || 'u'; [].forEach.call($('lM' + f[0]).options, function (op) { op.textContent = op.value === 'u' ? 'par ' + un({ unit: p.unit }, 1) : 'en tout'; }); });
+        FR.forEach(function (f) { var o = fr[f[0]] || {}; $('lF' + f[0]).value = o.m || ''; var u0 = o.u || f[2] || 'u'; if (f[0] === 'recolteurs') { if (u0 === 'u') { u0 = 't'; $('lF' + f[0]).value = ''; } $('lN' + f[0]).value = o.n || ''; } $('lM' + f[0]).value = u0; [].forEach.call($('lM' + f[0]).options, function (op) { op.textContent = op.value === 'u' ? 'par ' + un({ unit: p.unit }, 1) : op.value === 'p' ? 'par personne' : 'en tout'; }); });
         sumUp();
       };
       /* « Payé par » de chaque frais (le propriétaire, 18/12/2026 : le vendeur paie parfois les frais lui-même avec l'argent des ventes) : nous, ou un des vendeurs de la fenêtre. */
@@ -396,7 +401,7 @@
       };
       var sumUp = function () {
         pwUp();
-        var q = num($('lQ').value), t = 0, tv = {}, tvs = 0; FR.forEach(function (f) { var m = num($('lF' + f[0]).value), x = $('lM' + f[0]).value === 'u' ? m * q : m, w = $('lW' + f[0]); t += x; if (!w.hidden && w.value && x > 0) { tv[w.value] = (tv[w.value] || 0) + x; tvs += x; } });
+        var q = num($('lQ').value), t = 0, tv = {}, tvs = 0; FR.forEach(function (f) { var m = num($('lF' + f[0]).value), sel = $('lM' + f[0]).value, nP = $('lN' + f[0]), x = sel === 'u' ? m * q : sel === 'p' ? m * num(nP ? nP.value : 0) : m, w = $('lW' + f[0]); if (nP) nP.style.display = sel === 'p' ? '' : 'none'; t += x; if (!w.hidden && w.value && x > 0) { tv[w.value] = (tv[w.value] || 0) + x; tvs += x; } });
         var vq = 0; [].forEach.call(el.querySelectorAll('[data-vr] [data-q]'), function (i) { vq += num(i.value); });
         var p = P(), cm = comUp(el, { unit: p.unit, sacKg: p.sacKg }, old()); if (old()) t = cm = tvs = 0;
         [].forEach.call(el.querySelectorAll('[data-vr]'), function (r) { var d = r.querySelector('[data-fv]'), x = Math.round(tv[r.dataset.tk] || 0); if (!d) return; d.hidden = !x || old(); d.innerHTML = x ? 'Frais à sa charge : <b>' + a.fmt(x) + ' F</b> : il les paie avec l\'argent des ventes et vous remet le reste.' : ''; });
@@ -420,8 +425,9 @@
         var vq = vend.reduce(function (t, v) { return t + v.q; }, 0); if (vq > q + 1e-6) return err('Les vendeurs reçoivent ' + a.qty(r3(vq)) + ', plus que les ' + a.qty(q) + ' du chargement.');
         var cu = $('lC') && $('lC').value ? fnd(CULTS, function (x) { return x.id === $('lC').value; }) : null, mode = (el.querySelector('input[name=lPm]:checked') || {}).value || 'especes';
         var fr = {}, frais = [];
-        var badPv = '';
-        if (!old()) FR.forEach(function (f) { var m = Math.round(num($('lF' + f[0]).value)), u = $('lM' + f[0]).value, w = $('lW' + f[0]), pv = !w.hidden && w.value ? w.value : ''; if (!(m > 0)) return; if (pv && !vend.some(function (V) { return V.id === pv; })) badPv = badPv || f[1]; fr[f[0]] = { m: m, u: u }; frais.push({ k: f[0], m: u === 'u' ? Math.round(m * q) : m, txt: u === 'u' ? a.qty(q) + ' ' + un(p, q) + ' × ' + a.fmt(m) + ' F' : 'en tout', d: dk, pv: pv }); });
+        var badPv = '', badN = '';
+        if (!old()) FR.forEach(function (f) { var m = Math.round(num($('lF' + f[0]).value)), u = $('lM' + f[0]).value, w = $('lW' + f[0]), pv = !w.hidden && w.value ? w.value : ''; if (!(m > 0)) return; var np = u === 'p' ? Math.round(num($('lN' + f[0]).value)) : 0; if (u === 'p' && !(np > 0)) { badN = badN || f[1]; return; } if (pv && !vend.some(function (V) { return V.id === pv; })) badPv = badPv || f[1]; fr[f[0]] = u === 'p' ? { m: m, u: u, n: np } : { m: m, u: u }; frais.push({ k: f[0], m: u === 'u' ? Math.round(m * q) : u === 'p' ? m * np : m, txt: u === 'u' ? a.qty(q) + ' ' + un(p, q) + ' × ' + a.fmt(m) + ' F' : u === 'p' ? np + ' ' + persU(np) + ' × ' + a.fmt(m) + ' F' : 'en tout', d: dk, pv: pv }); });
+        if (badN) return err('Écrivez le nombre de personnes pour « ' + badN + ' ».');
         if (badPv) return err('Le vendeur qui paie « ' + badPv + ' » n\'est pas rempli.');
         /* Jamais de doublon : le même produit, la même destination, le même jour et la même quantité. */
         if (a.dupGate(this, function () { return Promise.resolve((LOTS || []).filter(function (L) { return L.pid === p.id && L.day === dk && +L.q === q && String(L.dest || '').toLowerCase() === dest.toLowerCase(); }).map(function (L) { return 'Chargement du ' + frD(L.day) + ' : ' + qn(L, L.q) + ' de ' + (L.pname || '') + ' pour ' + L.dest; })); }, 'chargement')) return;
@@ -596,7 +602,7 @@
       };
       el.querySelector('#sA').onclick = function () { var d = document.createElement('div'); d.innerHTML = row('', ''); el.querySelector('#sR').appendChild(d.firstChild); };
       el.querySelector('#sR').onclick = function (e) { var x = e.target.closest('[data-x]'); if (x && el.querySelectorAll('[data-sr]').length > 1) { x.closest('[data-sr]').remove(); sum(); } };
-      var xs = function () { var R = el.querySelectorAll('[data-sr]'); [].forEach.call(R, function (r) { r.querySelector('[data-x]').style.display = R.length < 2 ? 'none' : ''; }); };
+      var xs = function () { var R = el.querySelectorAll('[data-sr]'); [].forEach.call(R, function (r) { var x = r.querySelector('[data-x]'); if (R.length < 2) x.style.setProperty('display', 'none', 'important'); else x.style.removeProperty('display'); }); };
       el.addEventListener('input', sum); el.addEventListener('click', function () { setTimeout(xs, 0); }); xs(); sum();
       el.querySelector('#sGo').onclick = function () {
         var l = read(), q = r3(l.reduce(function (t, x) { return t + x.q; }, 0)), E = el.querySelector('#sE'), b = this; E.hidden = true;
@@ -671,33 +677,38 @@
       .replace(/(^|\s)[+·](?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
     if (/^en tout$/i.test(note0)) note0 = '';
     if (!R0.length) R0.push({ q: '', px: '' });
-    var row = function (r) { return '<div class="row lot-px" data-er style="gap:6px;margin:6px 0;align-items:center"><input class="input" type="number" inputmode="decimal" data-q placeholder="Nombre de ' + a.esc(un(L, 2)) + '" aria-label="Nombre de ' + a.esc(un(L, 2)) + '" value="' + (r.q || '') + '" style="flex:1 1 0;min-width:0"><span>×</span><input class="input" type="number" inputmode="numeric" data-p placeholder="Prix ' + a.esc(parU(un(L, 1))) + '" aria-label="Prix ' + a.esc(parU(un(L, 1))) + ' en CFA" value="' + (r.px || '') + '" style="flex:1 1 0;min-width:0"><button type="button" class="btn ghost btn-retirer" data-x aria-label="Retirer">Retirer</button></div>'; };
+    /* Transport des ouvriers : des personnes, pas des sacs (le propriétaire, 19/12/2026) : « Nombre de personnes × Prix par personne ». */
+    var uw = function (k, n) { return k === 'recolteurs' ? persU(n) : un(L, n); }, upar = function (k) { return k === 'recolteurs' ? 'par personne' : parU(un(L, 1)); };
+    var exT = function (k) { return 'Quelqu\'un payé plus cher ? Ex. ' + (k === 'recolteurs' ? '10 personnes × 1 000 F, puis « + Un autre prix » : 2 personnes × 1 500 F' : '48 ' + un(L, 48) + ' × 1 500 F, puis « + Un autre prix » : 10 ' + un(L, 10) + ' × 2 000 F') + '. Le montant se calcule tout seul.'; };
+    var row = function (r, k) { return '<div class="row lot-px" data-er style="gap:6px;margin:6px 0;align-items:center"><input class="input" type="number" inputmode="decimal" data-q placeholder="Nombre de ' + a.esc(uw(k, 2)) + '" aria-label="Nombre de ' + a.esc(uw(k, 2)) + '" value="' + (r.q || '') + '" style="flex:1 1 0;min-width:0"><span>×</span><input class="input" type="number" inputmode="numeric" data-p placeholder="Prix ' + a.esc(upar(k)) + '" aria-label="Prix ' + a.esc(upar(k)) + ' en CFA" value="' + (r.px || '') + '" style="flex:1 1 0;min-width:0"><button type="button" class="btn ghost btn-retirer" data-x aria-label="Retirer">Retirer</button></div>'; };
     a.sheet('<h2>Modifier le frais</h2>' + (LK ? '<div class="note">« ' + a.esc(F.label || 'Frais') + ' » (' + a.fmt(old) + ' F) est déjà compté quand ' + a.esc(PV ? PV.name : 'le vendeur') + ' a remis l\'argent. Écrivez le vrai calcul ci-dessous : la différence sera notée à part, « ' + a.esc(F.label || 'Frais') + ' · Supplément », sans toucher à ce qui est déjà compté, et comptée tout de suite partout (ses factures, Dépenses, Comptes de caisse, bénéfice).</div>' : '<div class="muted small">Le même frais est changé, jamais enregistré une 2e fois' + (F.exp ? ' ; sa dépense dans Dépenses change avec lui' : '') + '.</div>') +
       '<div class="field"' + (LK ? ' hidden' : '') + '><span>Quoi</span>' + ch('eK', K, F.k || 'autre') + '</div>' +
       '<label class="field" id="eLw"' + (F.k === 'autre' && !LK ? '' : ' hidden') + '><span>Nom du frais</span><input class="input" id="eL" value="' + a.esc(F.k === 'autre' ? F.label || '' : '') + '"></label>' +
-      '<div class="field"><span>Calcul par ' + a.esc(un(L, 1)) + ' (une ligne par prix)</span><div id="eR">' + R0.map(row).join('') + '</div><button type="button" class="btn ghost" id="eA">+ Un autre prix</button>' +
-      '<div class="small muted" style="margin-top:4px">Quelqu\'un payé plus cher ? Ex. 48 ' + a.esc(un(L, 48)) + ' × 1 500 F, puis « + Un autre prix » : 10 ' + a.esc(un(L, 10)) + ' × 2 000 F. Le montant se calcule tout seul.</div></div>' +
+      '<div class="field"><span id="eRh">Calcul par ' + a.esc(uw(F.k, 1)) + ' (une ligne par prix)</span><div id="eR">' + R0.map(function (r) { return row(r, F.k); }).join('') + '</div><button type="button" class="btn ghost" id="eA">+ Un autre prix</button>' +
+      '<div class="small muted" id="eRx" style="margin-top:4px">' + a.esc(exT(F.k)) + '</div></div>' +
       '<label class="field"><span>Montant en tout (F)</span><input class="input" type="number" inputmode="numeric" id="eM" value="' + Math.round(+F.m || 0) + '"></label><div class="note" id="eS" hidden></div>' +
-      '<label class="field"><span>Précision (facultatif)</span><input class="input" id="eT" value="' + a.esc(LK ? '' : note0) + '" placeholder="ex. 500 F de plus pour un récolteur"></label>' +
+      '<label class="field"><span>Précision (facultatif)</span><input class="input" id="eT" value="' + a.esc(LK ? '' : note0) + '" placeholder="ex. 500 F de plus pour un ouvrier"></label>' +
       (LK ? '<div class="field"><span>Qui a payé la différence</span>' + ch('eW', [[F.pv, (PV ? PV.name : 'Le vendeur') + ' (avec l\'argent des ventes)'], ['', 'Nous (sort de notre caisse)']], F.pv) + '</div><div class="field" id="ePw" hidden><span>Payé en</span>' + radios('eP', 'especes') + '</div>' : '') +
       '<label class="field"><span>Jour</span><input class="input" id="eD" type="date" value="' + a.esc(LK ? day() : F.d || day()) + '"></label><div class="small" id="eE" style="color:var(--rouge)" hidden></div><button class="btn full" id="eGo">Enregistrer les modifications</button>', function (el, close) {
       var $ = function (i) { return el.querySelector('#' + i); }, val = function (n) { return (el.querySelector('input[name=' + n + ']:checked') || {}).value || ''; };
       var rows = function () { var l = [], bad = false; [].forEach.call(el.querySelectorAll('[data-er]'), function (r) { var qq = r3(num(r.querySelector('[data-q]').value)), pp = Math.round(num(r.querySelector('[data-p]').value)); if (qq > 0 && pp > 0) l.push({ q: qq, px: pp }); else if (qq > 0 || pp > 0) bad = true; }); return { l: l, bad: bad }; };
-      var ltxt = function (l) { return l.map(function (r) { return a.qty(r.q) + ' ' + un(L, r.q) + ' × ' + a.fmt(r.px) + ' F'; }).join(' + '); };
+      var KK = function () { return LK ? F.k || 'autre' : val('eK') || 'autre'; };
+      var ltxt = function (l) { return l.map(function (r) { return a.qty(r.q) + ' ' + uw(KK(), r.q) + ' × ' + a.fmt(r.px) + ' F'; }).join(' + '); };
+      var kUp = function () { var k = KK(); $('eRh').textContent = 'Calcul par ' + uw(k, 1) + ' (une ligne par prix)'; $('eRx').textContent = exT(k); [].forEach.call(el.querySelectorAll('[data-er]'), function (r) { var q1 = r.querySelector('[data-q]'), p1 = r.querySelector('[data-p]'); q1.placeholder = 'Nombre de ' + uw(k, 2); p1.placeholder = 'Prix ' + upar(k); q1.setAttribute('aria-label', q1.placeholder); p1.setAttribute('aria-label', p1.placeholder + ' en CFA'); }); };
       var sum = function () {
         var R = rows(), t = R.l.reduce(function (s, r) { return s + Math.round(r.q * r.px); }, 0), M = $('eM'), S = $('eS');
         M.readOnly = !!R.l.length; M.style.opacity = R.l.length ? '.75' : '';
         if (R.l.length) { M.value = t; S.innerHTML = a.esc(ltxt(R.l)) + ' = <b>' + a.fmt(t) + ' F</b>' + (Math.round(+F.m || 0) !== t ? ' (avant : ' + a.fmt(F.m) + ' F)' : ''); S.hidden = false; } else S.hidden = true;
       };
-      el.addEventListener('change', function () { $('eLw').hidden = LK || val('eK') !== 'autre'; if ($('ePw')) $('ePw').hidden = !!val('eW'); });
+      el.addEventListener('change', function (e) { $('eLw').hidden = LK || val('eK') !== 'autre'; if ($('ePw')) $('ePw').hidden = !!val('eW'); if (e.target.name === 'eK') { kUp(); sum(); } });
       el.addEventListener('input', function (e) { if (e.target.closest('#eR')) sum(); });
-      var xs = function () { var R = el.querySelectorAll('[data-er]'); [].forEach.call(R, function (r) { r.querySelector('[data-x]').style.display = R.length < 2 ? 'none' : ''; }); };
-      $('eA').onclick = function () { var d = document.createElement('div'); d.innerHTML = row({ q: '', px: '' }); $('eR').appendChild(d.firstChild); xs(); };
+      var xs = function () { var R = el.querySelectorAll('[data-er]'); [].forEach.call(R, function (r) { var x = r.querySelector('[data-x]'); if (R.length < 2) x.style.setProperty('display', 'none', 'important'); else x.style.removeProperty('display'); }); };
+      $('eA').onclick = function () { var d = document.createElement('div'); d.innerHTML = row({ q: '', px: '' }, KK()); $('eR').appendChild(d.firstChild); xs(); };
       $('eR').onclick = function (e) { var x = e.target.closest('[data-x]'); if (!x) return; var r = x.closest('[data-er]'); if (el.querySelectorAll('[data-er]').length > 1) r.remove(); else [].forEach.call(r.querySelectorAll('input'), function (i) { i.value = ''; }); xs(); sum(); };
       xs(); sum();
       $('eGo').onclick = function () {
         var R = rows(), k = val('eK') || 'autre', m = Math.round(num($('eM').value)), lab = $('eL').value.trim(), note = $('eT').value.trim(), b = this, err = function (t) { $('eE').textContent = t; $('eE').hidden = !t; };
-        if (R.bad) return err('Écrivez les ' + un(L, 2) + ' et le prix de chaque ligne (ou retirez la ligne).');
+        if (R.bad) return err('Écrivez les ' + uw(KK(), 2) + ' et le prix de chaque ligne (ou retirez la ligne).');
         if (R.l.length) m = R.l.reduce(function (s, r) { return s + Math.round(r.q * r.px); }, 0);
         if (!(m > 0)) return err('Écrivez le montant.');
         if (LK) {
@@ -781,23 +792,28 @@
     a.sheet('<h2>Ajouter un frais</h2><div class="field"><span>Quoi</span>' + ch('fK', K, 'recolte') + '</div>' +
       '<label class="field" id="fLw" hidden><span>Nom du frais</span><input class="input" id="fL" placeholder="gardiennage, sacs vides…"></label>' +
       '<label class="field"><span>Montant (F)</span><input class="input" type="number" inputmode="numeric" id="fM"></label>' +
-      '<div class="field"><span>Ce montant est</span>' + ch('fU', [['t', 'En tout'], ['u', 'Par ' + un(L, 1) + ' (' + a.qty(+L.q || 0) + ' ' + un(L, +L.q || 0) + ')']], 't') + '</div>' +
+      '<div class="field"><span>Ce montant est</span>' + ch('fU', [['t', 'En tout'], ['u', 'Par ' + un(L, 1) + ' (' + a.qty(+L.q || 0) + ' ' + un(L, +L.q || 0) + ')'], ['p', 'Par personne']], 't') + '</div>' +
+      '<label class="field" id="fNw"><span>Nombre de personnes</span><input class="input" type="number" inputmode="decimal" id="fN"></label>' +
       '<label class="field"><span>Jour</span><input class="input" id="fD" type="date" value="' + day() + '"></label>' +
       ((L.vend || []).length ? '<div class="field"><span>Qui le paie</span>' + ch('fW', [['', 'Nous (sort de notre caisse)']].concat(L.vend.map(function (V) { return [V.id, V.name + ' (avec l\'argent des ventes)']; })), '') + '</div>' : '') +
       '<div class="field" id="fPw"><span>Payé en</span>' + radios('fP', 'especes') + '</div><div class="small muted" id="fWh" hidden>Rien ne sort de votre caisse : ce frais est retiré de ce qu\'il doit et noté dans Dépenses quand il remet l\'argent.</div><button class="btn full" id="fGo">Enregistrer</button>', function (el, close) {
       var $ = function (i) { return el.querySelector('#' + i); }, val = function (n) { return (el.querySelector('input[name=' + n + ']:checked') || {}).value || ''; };
-      el.addEventListener('change', function () { var w = val('fW'); $('fPw').hidden = !!w; $('fWh').hidden = !w; $('fLw').hidden = val('fK') !== 'autre'; });
+      /* Transport des ouvriers : par personne ou en tout, jamais par sac (le propriétaire, 19/12/2026). */
+      var shw = function (n, on) { if (on) n.style.removeProperty('display'); else n.style.setProperty('display', 'none', 'important'); }, fu = function (v) { return el.querySelector('input[name=fU][value=' + v + ']'); };
+      var kUp = function () { var pp = val('fK') === 'recolteurs'; shw(fu('u').closest('label'), !pp); shw(fu('p').closest('label'), pp); if (val('fU') === (pp ? 'u' : 'p')) fu('t').checked = true; shw($('fNw'), val('fU') === 'p'); };
+      el.addEventListener('change', function () { var w = val('fW'); $('fPw').hidden = !!w; $('fWh').hidden = !w; $('fLw').hidden = val('fK') !== 'autre'; kUp(); }); kUp();
       $('fGo').onclick = function () {
         var k = val('fK') || 'recolte', m = Math.round(num($('fM').value)), u = val('fU') || 't', q = +L.q || 0, b = this; if (!(m > 0)) return a.toast('Écrivez le montant');
+        var np = u === 'p' ? Math.round(num($('fN').value)) : 0; if (u === 'p' && !(np > 0)) return a.toast('Écrivez le nombre de personnes');
         if (k === 'autre' && !$('fL').value.trim()) return a.toast('Écrivez le nom du frais');
         /* Jamais de doublon (le propriétaire, 18/12/2026 : « le doublon des frais, empêcher ») : le même frais, du même montant, déjà noté dans ce chargement
            (ou relié depuis Dépenses) est montré au-dessus de la touche ; il faut toucher une 2e fois pour l'enregistrer quand même. */
-        var tot = u === 'u' ? Math.round(m * q) : m, lab = $('fL').value.trim().toLowerCase();
+        var tot = u === 'u' ? Math.round(m * q) : u === 'p' ? m * np : m, lab = $('fL').value.trim().toLowerCase();
         /* « Pour qu'il n'y ait jamais de doublons » : refusé, pas seulement signalé (le relais refuse aussi). */
         var dup = (L.frais || []).filter(function (f) { return !f.del && f.k === k && Math.round(+f.m || 0) === tot && (k !== 'autre' || String(f.label || '').trim().toLowerCase() === lab); })[0];
         if (dup) return a.toast('Déjà noté dans ce chargement : ' + (dup.label || k) + ' ' + a.fmt(dup.m) + ' F' + (dup.d ? ' le ' + frD(dup.d) : '') + '. Si c\'est un autre frais pareil, choisissez « Autre frais » et donnez-lui son propre nom (ex. « Transport 2e voyage »).');
         b.disabled = true;
-        window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: el.querySelector('input[name=fP]:checked').value, name: a.myName(), frais: [{ k: k, label: $('fL').value.trim(), m: u === 'u' ? Math.round(m * q) : m, txt: (k === 'autre' ? $('fL').value.trim() + ' · ' : '') + (u === 'u' ? a.qty(q) + ' ' + un(L, q) + ' × ' + a.fmt(m) + ' F' : 'en tout'), d: $('fD').value || day(), pv: val('fW') }] })
+        window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: el.querySelector('input[name=fP]:checked').value, name: a.myName(), frais: [{ k: k, label: $('fL').value.trim(), m: tot, txt: (k === 'autre' ? $('fL').value.trim() + ' · ' : '') + (u === 'u' ? a.qty(q) + ' ' + un(L, q) + ' × ' + a.fmt(m) + ' F' : u === 'p' ? np + ' ' + persU(np) + ' × ' + a.fmt(m) + ' F' : 'en tout'), d: $('fD').value || day(), pv: val('fW') }] })
           .then(function (j) { close(); a.toast(j.pend ? 'Frais à la charge du vendeur : ' + a.fmt(j.pend) + ' F' : 'Frais noté dans Dépenses : ' + a.fmt(j.total) + ' F, au ' + frD($('fD').value || day())); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
       };
     });
