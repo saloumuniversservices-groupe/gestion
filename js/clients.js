@@ -575,8 +575,12 @@
   }
 
   // ---------- Fiche client ----------
+  /* Devis de la fiche du client (v925) : mêmes mots que la page Devis. */
+  var QST = { attente: ['En attente', 'warn'], accepte: ['Accepté', ''], vendu: ['Transformé en vente', ''], refuse: ['Refusé', 'grey'], ancien: ['À trier', 'warn'], nonexec: ['Non exécuté', 'grey'], annule: ['Annulé', 'grey'] };
+  function qDate(d) { return +(d.oldAt ? new Date(d.oldAt) : (A().toDate(d.at) || (d.createdAt ? new Date(d.createdAt) : 0))) || 0; }
+  function dmy2(t) { return new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'Africa/Dakar' }).format(new Date(t)); }
   function viewClient(key) {
-    var a = A(), esc = a.esc, info = null, debts = null, sales = [], orders = [], reps = [], cl = {}, grp = [key], docs = [], vehs = [], started = false;
+    var a = A(), esc = a.esc, info = null, debts = null, sales = [], orders = [], reps = [], cl = {}, grp = [key], docs = [], vehs = [], started = false, rdvs = {}, quos = {};
     a.shell('clients', '<div class="stack" id="cv"><div class="card"><div class="empty">Chargement…</div></div></div>');
     var inG = function (k) { return grp.indexOf(k) >= 0; };
     var draw = function () {
@@ -596,9 +600,11 @@
       var pays = debts.pays.filter(function (p) { return inG(p.clientKey); });
       var coOne = open.length && open.every(function (s) { return (s.company || 'SA') === (open[0].company || 'SA'); }) ? (open[0].company || 'SA') : ''; /* sans société notée = Saloum Automobile, comme partout */
       var msg = a.payMessage(due, open.map(function (s) { return s.no; }).join(', '), name, null, coOne);
+      var QL = Object.keys(quos).map(function (k) { return quos[k]; }).sort(function (x, y) { return qDate(y) - qDate(x); });
+      var RV = Object.keys(rdvs).map(function (k) { return rdvs[k]; }).sort(function (x, y) { var dx = x.date || (x.createdAt ? new Date(x.createdAt).toISOString().slice(0, 10) : ''), dy = y.date || (y.createdAt ? new Date(y.createdAt).toISOString().slice(0, 10) : ''); return (dy + (y.time || '')).localeCompare(dx + (x.time || '')); });
       el.innerHTML = '<a href="#/clients" class="small">‹ Clients</a>' +
         '<div class="head"><div><h1 style="font-size:22px">' + esc(name) + '</h1><div class="muted small">' + esc([prettyPhone(waOf(key, info) || key), info && info.email, info && info.address].concat(info && catOf(info) === 'entreprise' ? [info.company && info.company !== info.name ? info.company : '', info.ninea ? 'NINEA ' + info.ninea : '', info.rccm ? 'RCCM ' + info.rccm : '', info.contact ? 'contact : ' + info.contact : ''] : info && catOf(info) === 'garagiste' ? [info.garage, info.quartier, info.remise > 0 ? 'remise ' + info.remise + ' %' : ''] : []).filter(Boolean).join(' · ')) + (info && info.note ? ' · ' + esc(info.note) : '') + '</div>' +
-        '<div class="cl-meta" style="margin-top:6px">' + catChip(info || { name: name }, catOf(info || { name: name })) + (cars.length ? chip('car', plur(cars.length, 'véhicule')) : '') + (nf ? chip('doc', plur(nf, 'facture')) : '') + (first ? chip('cal', 'client depuis ' + esc(sinceTxt(first))) : '') + '</div></div><div class="row">' +
+        '<div class="cl-meta" style="margin-top:6px">' + catChip(info || { name: name }, catOf(info || { name: name })) + (cars.length ? chip('car', plur(cars.length, 'véhicule')) : '') + (nf ? chip('doc', plur(nf, 'facture')) : '') + (QL.length ? chip('doc', QL.length + ' devis') : '') + (RV.length ? chip('cal', RV.length + ' rendez-vous') : '') + (first ? chip('cal', 'client depuis ' + esc(sinceTxt(first))) : '') + '</div></div><div class="row">' +
         (due > 0 && !(info && info.relanceStop) ? '<button class="btn sm wa" id="cRel">Relancer</button>' : due > 0 ? '' : '<a class="btn sm wa" href="#/wamsg">Messages</a>') +
         (due > 0 ? '<button class="btn sm ghost" data-paylink data-co="' + esc(coOne) + '" data-amount="' + due + '" data-ref="' + esc(open.map(function (s) { return s.no; }).join(', ').slice(0, 60)) + '" data-name="' + esc(name) + '" data-phone="' + esc(key) + '">Lien de paiement</button>' : '') +
         (canPay() ? '<button class="btn sm ghost" id="cEd">Modifier</button>' : '') + '</div></div>' +
@@ -649,6 +655,17 @@
           return '<div class="card"><div class="card-h">Achats · ' + n + ' · ' + a.fmt(tot) + ' F</div><div class="list">' + (all.length ? all.map(function (x) { return x[1]; }).join('') : '<div class="empty">Aucun achat.</div>') +
             (hist.length > 400 ? '<div class="item small muted">… et ' + (hist.length - 400) + ' vente(s) plus anciennes</div>' : '') + '</div></div>';
         })() +
+        /* Devis et rendez-vous du client : tous gardés et montrés, comme les factures (v925). */
+        (QL.length ? '<div class="card"><div class="card-h">Devis · ' + QL.length + ' · ' + a.fmt(QL.reduce(function (t, d) { return t + (d.status === 'annule' || d.status === 'nonexec' || d.status === 'refuse' ? 0 : +d.total || 0); }, 0)) + ' F</div><div class="list">' + QL.map(function (d) {
+          var t = qDate(d), s = QST[d.status] || [d.status || '—', 'grey']; if (window.SU_QUOTES && window.SU_QUOTES.isLate && window.SU_QUOTES.isLate(d)) s = ['Dépassé', 'warn'];
+          return '<a class="item" href="#/devis/' + encodeURIComponent(d.id) + '"><div class="grow"><b>' + esc(d.no || 'Devis') + '</b> · ' + a.fmt(Math.round(+d.total || 0)) + ' F<div class="small muted">' + esc([t ? dmy2(t) : '', (d.items || []).length + ' article(s)', d.vehicle, d.status === 'vendu' && d.saleNo ? 'facture ' + d.saleNo : '', d.status === 'annule' && d.cancelReason ? 'annulé : ' + d.cancelReason : ''].filter(Boolean).join(' · ')) + '</div></div><span class="badge ' + s[1] + '">' + esc(s[0]) + '</span></a>';
+        }).join('') + '</div></div>' : '') +
+        (RV.length ? '<div class="card"><div class="card-h">Rendez-vous · ' + RV.length + ' <span class="muted small">' + RV.filter(function (x) { return x.status === 'arrive' || x.status === 'fini'; }).length + ' présent(s) · ' + RV.filter(function (x) { return x.status === 'absent'; }).length + ' absent(s)</span></div><div class="list">' + RV.map(function (x) {
+          var R = window.SU_RDV, s = R ? R.st(x) : [x.status || '—', 'grey'], w = R ? R.who(x) : '', d = x.date ? x.date.slice(8, 10) + '/' + x.date.slice(5, 7) + '/' + x.date.slice(2, 4) : 'sans date';
+          var inner = '<span class="time">' + esc(d) + (x.time ? '<br>' + esc(x.time) : '') + '</span><div class="grow"><b>' + esc(x.plate || x.vehicle || 'Véhicule') + '</b>' + (x.plate && x.vehicle ? ' · ' + esc(x.vehicle) : '') + '<div class="small muted">' + esc((x.items || []).join(', ') || x.motif || '') + '</div>' + (w ? '<div class="small muted">' + esc(w) + '</div>' : '') + '</div><span class="badge ' + s[1] + '">' + esc(s[0]) + '</span>';
+          var href = (x.status === 'prevu' || x.status === 'attente') && a.can(['atelier']) ? '#/atelier/rdv/' + encodeURIComponent(x.id) : x.repairId ? '#/atelier/' + encodeURIComponent(x.repairId) : '';
+          return href ? '<a class="item" href="' + href + '">' + inner + '</a>' : '<div class="item">' + inner + '</div>';
+        }).join('') + '</div></div>' : '') +
         (info && info.oldReturns && info.oldReturns.length ? '<div class="card"><div class="card-h">Retours</div><div class="list">' + info.oldReturns.map(function (r) { return '<div class="item"><span class="grow"><b>' + esc(r.n) + '</b> · facture ' + esc(r.v) + '<div class="small muted">' + esc(r.d) + '</div></span><b>' + a.fmt(r.t) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
         (pays.length ? '<div class="card"><div class="card-h">Paiements reçus</div><div class="list">' + pays.sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); }).map(function (p) { var t = a.toDate(p.at); return '<div class="item"><span class="grow">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · ' + esc(p.saleNo) + ' · ' + esc(PAY[p.mode] || p.mode) + '</span><b>' + a.fmt(p.amount) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
         (reps.length ? '<div class="card"><div class="card-h">Réparations à l\'atelier</div><div class="list">' + reps.map(function (r) {
@@ -730,6 +747,12 @@
       if (started) return; started = true; var G = grp.slice(0, 30);
       a.sub(a.db.collection('sales').where('clientKey', 'in', G).onSnapshot(function (q) { sales = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; if (!x.legacy) sales.push(x); }); sales.sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); }); draw(); }, function () {}));
       if (a.can(['atelier', 'vendeur', 'magasinier', 'comptable'])) a.sub(a.db.collection('repairs').where('clientKey', 'in', G).onSnapshot(function (q) { reps = []; q.forEach(function (d) { var r = d.data(); r.id = d.id; if (r.status !== 'annulee') reps.push(r); }); reps.sort(function (x, y) { return (y.createdAt || 0) - (x.createdAt || 0); }); draw(); }, function () {}));
+      /* Rendez-vous et devis du client, gardés et montrés comme les factures (demande du propriétaire, 19/12/2026, v925) : tous, même annulés ou absents.
+         Trouvés par la fiche (clientKey) et par le numéro écrit de plusieurs façons (rendez-vous et devis d'avant sans fiche). */
+      var V = []; G.forEach(function (k) { if (/^221\d{9}$/.test(k) && V.length < 25) { var n = k.slice(3), sp = n.replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4'); V.push(n, k, '+' + k, sp, '+221 ' + sp); } });
+      var keep = function (box) { return function (q) { q.forEach(function (d) { var x = d.data(); x.id = d.id; box[x.id] = x; }); draw(); }; };
+      if (a.can(['atelier', 'vendeur', 'magasinier', 'comptable'])) { a.sub(a.db.collection('appointments').where('clientKey', 'in', G).onSnapshot(keep(rdvs), function () {})); if (V.length) a.sub(a.db.collection('appointments').where('phone', 'in', V).onSnapshot(keep(rdvs), function () {})); }
+      if (a.can(['vendeur', 'magasinier', 'agro', 'atelier', 'comptable'])) { a.sub(a.db.collection('quotes').where('clientKey', 'in', G).onSnapshot(keep(quos), function () {})); if (V.length) a.sub(a.db.collection('quotes').where('client.phone', 'in', V).onSnapshot(keep(quos), function () {})); }
     };
     a.sub(a.live('clients').onSnapshot(function (q) {
       cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); LC.cl = cl;

@@ -5080,7 +5080,7 @@ async function cultTick(env) {
 async function aiRdvSoon(env, C) {
   const now = new Date(), day = now.toISOString().slice(0, 10), mins = now.getUTCHours() * 60 + now.getUTCMinutes(), K = await aiConv(env, '_rdvBientot'); if (K.day !== day) { K.day = day; K.l = []; }
   const tok = await saToken(env), apts = await fsQueryCmp(tok, 'appointments', ['clientName', 'time', 'status', 'motif', 'vehicle'], 'date', 'EQUAL', day);
-  const soon = apts.filter(a => a.status !== 'annule' && /^\d{1,2}:\d{2}$/.test(a.time || '') && K.l.indexOf(a.id) < 0).filter(a => { const [h, m] = a.time.split(':').map(Number), t = h * 60 + m; return t - mins <= 50 && t - mins >= 15; });
+  const soon = apts.filter(a => a.status !== 'annule' && a.status !== 'absent' && /^\d{1,2}:\d{2}$/.test(a.time || '') && K.l.indexOf(a.id) < 0).filter(a => { const [h, m] = a.time.split(':').map(Number), t = h * 60 + m; return t - mins <= 50 && t - mins >= 15; });
   if (!soon.length) return; const T = await aiTasks(env);
   const txt = '⏰ Bientôt à l\'atelier :\n' + soon.map(a => a.time + ' – ' + (a.clientName || '') + (a.vehicle ? ' (' + a.vehicle + ')' : '') + (a.motif ? ' : ' + a.motif : '')).join('\n');
   if (await aiToBoss(env, C, T, txt)) { K.l = K.l.concat(soon.map(a => a.id)); await aiSave(env, '_rdvBientot', K); }
@@ -5145,7 +5145,7 @@ async function bossOrder(env, name, a, one) {
     if (!isDay(a.jour) || !/^\d{1,2}:\d{2}$/.test(String(a.heure || ''))) return { erreur: 'il faut le jour (AAAA-MM-JJ) et l\'heure (HH:MM), ou liste_attente = true' };
     if (a.jour < new Date().toISOString().slice(0, 10)) return { erreur: 'ce jour est déjà passé' };
     const time = ('0' + a.heure).slice(-5);
-    const sameR = (await fsQuery(tok, 'appointments', ['date', 'time', 'status', 'clientKey'], ['clientKey', c.tel]).catch(() => [])).find(x => x.date === a.jour && ['annule', 'arrive', 'fini'].indexOf(x.status) < 0);
+    const sameR = (await fsQuery(tok, 'appointments', ['date', 'time', 'status', 'clientKey'], ['clientKey', c.tel]).catch(() => [])).find(x => x.date === a.jour && ['annule', 'arrive', 'fini', 'absent'].indexOf(x.status) < 0);
     if (sameR) return { impossible: 'ce client a déjà un rendez-vous ce jour-là, à ' + (sameR.time || '?') + ' : pas de doublon. Pour changer l\'heure : Atelier › Rendez-vous › Modifier.' };
     return { kind: 'rdv', title: 'Rendez-vous de ' + c.name, preview: 'Client : ' + c.name + ' (+' + c.tel + ')\nRendez-vous : ' + aiDay(Date.parse(a.jour + 'T12:00:00Z')) + ' à ' + time + (a.motif ? '\nPour : ' + String(a.motif).slice(0, 120) : '') + (a.vehicule ? '\nVéhicule : ' + String(a.vehicule).slice(0, 60) : ''), ok: 'enregistrer ce rendez-vous', payload: { to: c.tel, name: c.name, date: a.jour, time, motif: String(a.motif || '').slice(0, 120), car: String(a.vehicule || '').slice(0, 60) } };
   }

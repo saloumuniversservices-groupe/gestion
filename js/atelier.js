@@ -1851,11 +1851,71 @@
       return r;
     });
   }
+  /* Présent / Absent (demande du propriétaire, 19/12/2026, v925) : au lieu d'annuler, on dit si le client est venu ; qui l'a noté et quand est gardé (pres / abs). */
+  var RST = { prevu: ['Prévu', 'warn'], attente: ['Liste d\'attente', 'grey'], arrive: ['Présent', ''], fini: ['Présent', ''], absent: ['Absent', 'out'], annule: ['Annulé', 'grey'] };
+  function rdvSt(x) { if (x.status === 'prevu' && x.date && x.date < today()) return ['Pas encore dit', 'warn']; return RST[x.status] || [x.status || '—', 'grey']; }
+  function rdvMark(x, st) {
+    var a = A(), ref = a.db.collection('appointments').doc(x.id), d = { status: st }; d[st === 'absent' ? 'abs' : 'pres'] = { at: Date.now(), by: a.S.email, byName: a.myName() };
+    return ref.update(d).catch(function () { return ref.update({ status: st }); }).then(function () { a.log('atelier', a.myName() + ' : ' + (x.clientName || 'client') + (st === 'absent' ? ' absent' : ' présent') + ' au rendez-vous' + (x.date ? ' du ' + fr(x.date) + (x.time ? ' à ' + x.time : '') : '') + (x.plate ? ' (' + x.plate + ')' : '')); });
+  }
+  function rdvWho(x) {
+    var m = x.status === 'absent' ? x.abs : x.pres, t = m && m.at ? new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(new Date(m.at)) : '';
+    if (x.status === 'absent') return 'Absent' + (t ? ', noté le ' + t : '') + (m && m.byName ? ' par ' + m.byName : '');
+    if (x.status === 'arrive' || x.status === 'fini') return (m ? 'Présent' + (t ? ', noté le ' + t : '') + (m.byName ? ' par ' + m.byName : '') : 'Présent') + (x.repairId ? ' · réparation ouverte' : '');
+    if (x.status === 'annule') return x.cancelReason ? 'Annulé : ' + x.cancelReason : '';
+    return '';
+  }
+  window.SU_RDV = { st: rdvSt, who: rdvWho }; /* la fiche du client écrit les rendez-vous avec les mêmes mots */
+  /* L'historique de tous les rendez-vous, avec une recherche par véhicule (matricule, modèle), VIN, téléphone ou nom. */
+  function rdvHist(H, reload, W) {
+    var a = A(), esc = a.esc, f = 'tous', q = '', shown = 60, VEH = {}, VC = {};
+    var nrm = function (t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }, pN = function (p) { return String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+    var setV = function (s) { VEH = {}; VC = {}; if (s) s.forEach(function (d) { var v = d.data(); v.id = d.id; var k = pN(v.plate || d.id); if (k) VEH[k] = v; if (v.clientKey) (VC[v.clientKey] = VC[v.clientKey] || []).push(v); }); };
+    var F = [['tous', 'Tous'], ['venir', 'À venir'], ['pres', 'Présents'], ['abs', 'Absents'], ['dire', 'Pas encore dit'], ['ann', 'Annulés'], ['att', 'Liste d\'attente']];
+    var inF = function (x, k) { var s = x.status, p = x.date && x.date < today(); return k === 'tous' || (k === 'venir' && s === 'prevu' && !p) || (k === 'pres' && (s === 'arrive' || s === 'fini')) || (k === 'abs' && s === 'absent') || (k === 'dire' && s === 'prevu' && p) || (k === 'ann' && s === 'annule') || (k === 'att' && s === 'attente'); };
+    var dayOf = function (x) { return x.date || (x.createdAt ? new Date(x.createdAt).toISOString().slice(0, 10) : ''); };
+    a.sheet('<h2>Historique des rendez-vous</h2><label class="search">' + a.I.search + '<input id="hQ" type="search" placeholder="Matricule, modèle, VIN, téléphone ou nom" aria-label="Chercher un rendez-vous" autocomplete="off"></label><div class="chips" id="hF"></div><div class="small muted" id="hN" style="margin:6px 2px"></div><div class="list" id="hL"><div class="empty">Chargement…</div></div><div id="hM"></div>', function (el, close) {
+      var $ = function (i) { return el.querySelector('#' + i); };
+      var draw = function () {
+        var L = Object.keys(H).map(function (k) { return H[k]; }), qn = nrm(q.trim()), qd = q.replace(/\D/g, ''), qp = pN(q);
+        $('hF').innerHTML = F.map(function (c) { return '<button class="chip' + (f === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + c[1] + ' <span class="cnt">' + L.filter(function (x) { return inF(x, c[0]); }).length + '</span></button>'; }).join('');
+        var r = L.filter(function (x) {
+          if (!inF(x, f)) return false; if (!qn) return true;
+          var v = VEH[pN(x.plate)], vs = v ? [v] : (!x.plate && VC[x.clientKey]) || [];
+          var hay = nrm([x.clientName, x.phone, x.plate, x.vehicle, (x.items || []).join(' '), x.motif].concat(vs.map(function (y) { return [y.vin, y.brand, y.model, y.plate].join(' '); })).join(' '));
+          if (hay.indexOf(qn) >= 0) return true;
+          if (qp.length >= 3 && (pN(x.plate).indexOf(qp) >= 0 || vs.some(function (y) { return pN(y.vin).indexOf(qp) >= 0 || pN(y.plate).indexOf(qp) >= 0; }))) return true;
+          return qd.length >= 3 && qd.length === q.replace(/[\s+.-]/g, '').length && [keyOf(x.phone), String(x.clientKey || '')].some(function (k) { return k.indexOf(qd) >= 0; });
+        }).sort(function (x, y) { return (dayOf(y) + (y.time || '')).localeCompare(dayOf(x) + (x.time || '')); });
+        $('hN').textContent = r.length + ' rendez-vous' + (q.trim() ? ' pour « ' + q.trim() + ' »' : '');
+        $('hL').innerHTML = r.length ? r.slice(0, shown).map(function (x) {
+          var s = rdvSt(x), v = VEH[pN(x.plate)] || {}, w = rdvWho(x);
+          return '<div class="item" data-h="' + esc(x.id) + '" role="button" tabindex="0" style="cursor:pointer"><span class="time">' + (x.date ? esc(fr(x.date).slice(0, 6) + fr(x.date).slice(8)) + '<br>' : '') + esc(x.time || (x.date ? '—' : 'sans date')) + '</span><div class="grow"><b>' + esc(x.clientName || 'Client') + '</b>' + (x.plate ? ' · <span class="plate">' + esc(x.plate) + '</span>' : '') +
+            '<div class="small muted">' + esc([x.vehicle || [v.brand, v.model].filter(Boolean).join(' '), v.vin ? 'VIN ' + v.vin : '', (x.items || []).join(', ') || x.motif, x.phone].filter(Boolean).join(' · ')) + '</div>' + (w ? '<div class="small muted">' + esc(w) + '</div>' : '') + '</div><span class="badge ' + s[1] + '">' + esc(s[0]) + '</span></div>';
+        }).join('') : '<div class="empty">' + (q.trim() ? 'Aucun rendez-vous trouvé.' : 'Aucun rendez-vous.') + '</div>';
+        $('hM').innerHTML = r.length > shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + (r.length - shown) + ' restants)</button>' : '';
+        var mb = $('moreBtn'); if (mb) mb.onclick = function () { shown += 60; draw(); };
+      };
+      var t = 0; $('hQ').oninput = function () { var v = this.value; clearTimeout(t); t = setTimeout(function () { q = v; shown = 60; draw(); }, 170); };
+      $('hF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; shown = 60; draw(); };
+      /* Une ligne touchée : prévu ou en attente → le modifier ; présent avec réparation → la réparation ; sinon la fiche du client. */
+      var go = function (e) { var n = e.target.closest('[data-h]'); if (!n) return; var x = H[n.dataset.h]; if (!x) return;
+        if (W && (x.status === 'prevu' || x.status === 'attente')) { close(); return rdvSheet(x); }
+        if (x.repairId) { close(); location.hash = '#/atelier/' + x.repairId; return; }
+        if (x.clientKey) { close(); location.hash = '#/clients/' + encodeURIComponent(x.clientKey); return; }
+        a.toast(rdvWho(x) || 'Rendez-vous ' + rdvSt(x)[0].toLowerCase()); };
+      $('hL').onclick = go; $('hL').onkeydown = function (e) { if (e.key === 'Enter') go(e); };
+      setV(a.liveSnap('vehicles')); draw();
+      a.sub(a.live('vehicles').onSnapshot(function (s) { setV(s); if (q) draw(); }, function () {}));
+      reload().then(draw, draw);
+    });
+  }
   function viewRdv(openId) {
     var a = A(), esc = a.esc, W = canWork() || money();
     if (!RW.week) { RW.day = today(); RW.week = monday(RW.day); }
     if (openId && W) a.db.collection('appointments').doc(openId).get().then(function (d) { if (!d.exists) return; var x = d.data(); x.id = d.id; if (x.date) { RW.day = x.date; RW.week = monday(x.date); } try { history.replaceState(history.state, '', '#/atelier/rdv'); } catch (e) {} rdvSheet(x); }).catch(function () {});
     a.shell('atelier', '<div class="stack">' + nav('rdv') + '<div class="head"><div><h1>Rendez-vous</h1><div class="muted">L\'agenda de l\'atelier. Chaque rendez-vous s\'envoie au client sur WhatsApp, et un rappel part tout seul la veille à 17 h.</div></div>' + (W ? '<button class="btn" id="vN">' + 'Nouveau rendez-vous</button>' : '') + '</div>' +
+      '<div class="card kpi" id="vHi"><div class="t">Historique des rendez-vous</div><div class="v" id="vHiN">…</div><div class="small muted" id="vHiS">Présents, absents, annulés : chercher par véhicule, VIN ou téléphone</div></div>' +
       '<div class="card"><div class="row" style="justify-content:space-between;align-items:center;padding:10px 14px"><button class="btn sm ghost" id="vP" aria-label="Semaine précédente">‹</button><b id="vW"></b><button class="btn sm ghost" id="vX" aria-label="Semaine suivante">›</button></div><div class="at-week" id="vD"></div></div>' +
       '<div class="card"><div class="card-h" id="vH"></div><div class="list" id="vL"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card"><div class="card-h"><span>Liste d\'attente <span class="badge grey" id="vAn">0</span></span>' + (W ? '<button class="btn sm ghost" id="vAa">Ajouter un client</button>' : '') + '</div><div class="small muted" style="padding:0 14px">Clients à recevoir dès qu\'il y a de la place. Ils ne reçoivent aucun message tant que leur rendez-vous n\'est pas fixé.</div><div class="list" id="vA"></div></div></div>');
@@ -1868,9 +1928,12 @@
       var l = all.filter(function (x) { return x.date === RW.day; }).sort(function (x, y) { return (x.time || '').localeCompare(y.time || ''); });
       document.getElementById('vH').innerHTML = '<span>' + esc(a.cap(new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(RW.day + 'T12:00:00Z')))) + '</span><span class="small muted">' + l.filter(function (x) { return x.status === 'prevu'; }).length + ' rendez-vous attendu(s)</span>';
       document.getElementById('vL').innerHTML = l.length ? l.map(function (x) {
-        var wa = keyOf(x.phone);
-        return '<div class="item" style="flex-wrap:wrap"><span class="time">' + esc(x.time || '—') + '</span><div class="grow"><b>' + esc(x.clientName) + '</b>' + (x.plate ? ' · <span class="plate">' + esc(x.plate) + '</span>' : '') + '<div class="small muted">' + esc((x.items || []).join(', ') || x.motif || '') + (x.phone ? ' · ' + esc(x.phone) : '') + '</div></div>' +
-          (x.status === 'arrive' ? '<span class="badge grey">arrivé</span>' : W ? (wa.length >= 11 ? '<button class="btn sm wa" data-rw="' + esc(x.id) + '">WhatsApp</button>' : '') + '<button class="btn sm ghost" data-fx="' + esc(x.id) + '">Modifier</button><button class="btn sm" data-in="' + esc(x.id) + '">Arrivé</button><button class="btn sm ghost" data-mv="' + esc(x.id) + '">Liste d\'attente</button><button class="icon-btn btn-retirer" data-x="' + esc(x.id) + '" aria-label="Annuler le rendez-vous">Annuler</button>' : '') + '</div>';
+        var wa = keyOf(x.phone), past = x.date <= today(), id = esc(x.id);
+        /* Présent / Absent (demande du propriétaire, 19/12/2026, v925) : deux petites touches au lieu d'« Annuler » ; le rendez-vous reste dans l'historique. */
+        return '<div class="item" style="flex-wrap:wrap"><span class="time">' + esc(x.time || '—') + '</span><div class="grow"><b>' + esc(x.clientName) + '</b>' + (x.plate ? ' · <span class="plate">' + esc(x.plate) + '</span>' : '') + '<div class="small muted">' + esc((x.items || []).join(', ') || x.motif || '') + (x.phone ? ' · ' + esc(x.phone) : '') + '</div>' + (x.status === 'arrive' || x.status === 'absent' ? '<div class="small muted">' + esc(rdvWho(x)) + '</div>' : '') + '</div>' +
+          (x.status === 'arrive' ? '<span class="badge">présent</span>' + (W && !x.repairId ? '<button class="btn sm ghost" data-in="' + id + '">Fiche de réception</button>' : '') :
+            x.status === 'absent' ? '<span class="badge out">absent</span>' + (W ? '<button class="btn sm ghost rdv-pr" data-pr="' + id + '">Il est venu</button><button class="btn sm ghost" data-nr="' + id + '">Nouveau rendez-vous</button>' : '') :
+            W ? (wa.length >= 11 ? '<button class="btn sm wa" data-rw="' + id + '">WhatsApp</button>' : '') + '<button class="btn sm ghost" data-fx="' + id + '">Modifier</button><button class="btn sm ghost" data-mv="' + id + '">Liste d\'attente</button><button class="btn sm ghost rdv-pr" data-pr="' + id + '">Présent</button>' + (past ? '<button class="btn sm ghost rdv-ab" data-ab="' + id + '">Absent</button>' : '') : '') + '</div>';
       }).join('') : '<div class="empty">Aucun rendez-vous ce jour-là.' + (W ? ' <button class="btn sm ghost" id="vN2">Prendre un rendez-vous</button>' : '') + '</div>';
       document.getElementById('vAn').textContent = wait.length;
       document.getElementById('vA').innerHTML = wait.length ? wait.map(function (x) { return '<div class="item" style="flex-wrap:wrap"><div class="grow"><b>' + esc(x.clientName) + '</b>' + (x.plate ? ' · <span class="plate">' + esc(x.plate) + '</span>' : '') + '<div class="small muted">' + esc((x.items || []).join(', ') || x.motif || '') + (x.phone ? ' · ' + esc(x.phone) : '') + ' · en attente depuis le ' + fr(new Date(x.createdAt || Date.now()).toISOString().slice(0, 10)) + '</div></div>' + (W ? '<button class="btn sm" data-fx="' + esc(x.id) + '">Fixer la date</button><button class="icon-btn btn-retirer" data-x="' + esc(x.id) + '" aria-label="Retirer de la liste">Retirer</button>' : '') + '</div>'; }).join('') : '<div class="empty">Personne en attente.</div>';
@@ -1880,6 +1943,12 @@
       document.querySelectorAll('[data-rw]').forEach(function (b) { b.onclick = function () { var x = find(b.dataset.rw); if (!x) return; b.disabled = true; rdvAuto(x, x.id).then(function () { a.toast('Message du rendez-vous envoyé au client'); }, function (e) { a.toast('Non envoyé : ' + ((e && e.error) || 'erreur')); }).then(function () { b.disabled = false; }); }; });
       document.querySelectorAll('[data-in]').forEach(function (b) { b.onclick = function () { var x = find(b.dataset.in); if (x && x.repairId) { a.db.collection('appointments').doc(x.id).update({ status: 'arrive' }).catch(function () {}); a.db.collection('repairs').doc(x.repairId).update({ 'pause.back': { at: Date.now(), by: a.S.email, byName: a.myName() } }).catch(function () {}); location.hash = '#/atelier/' + x.repairId; return; } newRepair({ plate: x.plate, clientName: x.clientName, phone: x.phone, complaint: (x.items || []).join(', ') || x.motif, rdvId: x.id }); }; });
       document.querySelectorAll('[data-x]').forEach(function (b) { b.onclick = function () { a.db.collection('appointments').doc(b.dataset.x).update({ status: 'annule' }); }; });
+      /* Présent : la présence est notée, puis la fiche de réception s'ouvre comme avant (« Arrivé ») ; on peut la fermer et l'ouvrir plus tard. */
+      document.querySelectorAll('[data-pr]').forEach(function (b) { b.onclick = function () { var x = find(b.dataset.pr); if (!x) return; b.disabled = true;
+        rdvMark(x, 'arrive').then(function () { a.toast('Présence notée'); if (x.repairId) { a.db.collection('repairs').doc(x.repairId).update({ 'pause.back': { at: Date.now(), by: a.S.email, byName: a.myName() } }).catch(function () {}); location.hash = '#/atelier/' + x.repairId; return; } newRepair({ plate: x.plate, clientName: x.clientName, phone: x.phone, complaint: (x.items || []).join(', ') || x.motif, rdvId: x.id }); }, function (e) { b.disabled = false; a.toast('Refusé (' + ((e && e.code) || 'erreur') + ')'); }); }; });
+      document.querySelectorAll('[data-ab]').forEach(function (b) { b.onclick = function () { var x = find(b.dataset.ab); if (!x) return; b.disabled = true;
+        rdvMark(x, 'absent').then(function () { a.toast('Absence notée : le rendez-vous reste dans l\'historique'); }, function (e) { b.disabled = false; a.toast('Refusé (' + ((e && e.code) || 'erreur') + ')'); }); }; });
+      document.querySelectorAll('[data-nr]').forEach(function (b) { b.onclick = function () { var x = find(b.dataset.nr); if (x) rdvSheet(null, today(), false, { clientName: x.clientName, phone: x.phone, plate: x.plate }); }; });
       document.querySelectorAll('[data-mv]').forEach(function (b) { b.onclick = function () { a.db.collection('appointments').doc(b.dataset.mv).update({ status: 'attente', date: '', time: '' }).then(function () { a.toast('Remis sur la liste d\'attente'); }); }; });
       document.querySelectorAll('[data-fx]').forEach(function (b) { b.onclick = function () { rdvSheet(find(b.dataset.fx)); }; });
       var n2 = document.getElementById('vN2'); if (n2) n2.onclick = function () { rdvSheet(null, RW.day); };
@@ -1888,9 +1957,18 @@
     document.getElementById('vX').onclick = function () { RW.week = addDays(RW.week, 7); RW.day = RW.week; draw(); };
     var n = document.getElementById('vN'); if (n) n.onclick = function () { rdvSheet(null, RW.day); };
     var aa = document.getElementById('vAa'); if (aa) aa.onclick = function () { rdvSheet(null, '', true); };
-    a.sub(a.db.collection('appointments').where('status', 'in', ['prevu', 'arrive', 'attente']).onSnapshot(function (q) {
-      all = []; wait = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; if (x.status === 'attente') wait.push(x); else if (x.date) all.push(x); });
-      wait.sort(function (x, y) { return (x.createdAt || 0) - (y.createdAt || 0); }); draw();
+    /* Historique : tous les rendez-vous (présents, absents, annulés…), lus d'abord dans l'appareil puis au serveur ; l'agenda en direct s'y ajoute. */
+    var H = {}, hiN = function () {
+      var l = Object.keys(H).map(function (k) { return H[k]; }), c = function (f) { return l.filter(f).length; }, n = document.getElementById('vHiN'), s = document.getElementById('vHiS'); if (!n) return;
+      n.textContent = l.length + ' rendez-vous';
+      s.textContent = c(function (x) { return x.status === 'arrive' || x.status === 'fini'; }) + ' présent(s) · ' + c(function (x) { return x.status === 'absent'; }) + ' absent(s) · ' + c(function (x) { return x.status === 'annule'; }) + ' annulé(s)';
+    }, hiLoad = function () { var put = function (q) { q.forEach(function (d) { var x = d.data(); x.id = d.id; H[x.id] = x; }); hiN(); }; return a.fastGet(a.db.collection('appointments'), put).then(put, function () { hiN(); }); };
+    hiLoad();
+    document.getElementById('vHi').onclick = function () { rdvHist(H, hiLoad, W); };
+    a.sub(a.db.collection('appointments').where('status', 'in', ['prevu', 'arrive', 'attente', 'absent']).onSnapshot(function (q) {
+      all = []; wait = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; H[x.id] = x; if (x.status === 'attente') wait.push(x); else if (x.date) all.push(x); });
+      q.docChanges().forEach(function (c) { if (c.type === 'removed') c.doc.ref.get().then(function (z) { if (z.exists) { var y = z.data(); y.id = z.id; H[y.id] = y; hiN(); } }).catch(function () {}); }); /* annulé ou retiré : il reste dans l'historique avec son nouvel état */
+      wait.sort(function (x, y) { return (x.createdAt || 0) - (y.createdAt || 0); }); draw(); hiN();
     }, function () { document.getElementById('vL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   }
   /* Nouveau rendez-vous, ou mise sur la liste d'attente, ou fixer la date d'un client en attente. */
@@ -1904,9 +1982,17 @@
       '<div class="field"><span>Prestations</span><div class="chips" id="dI">' + (x.items || []).map(function (i) { return '<button type="button" class="chip on" data-v="' + esc(i) + '">' + esc(i) + ' <small class="chip-rm">retirer</small></button>'; }).join('') + '</div><input class="input" id="dIq" autocomplete="off" placeholder="Touchez ici puis choisissez une prestation"><div class="list pr-list" id="dIr" hidden></div></div>' +
       '<label class="field"><span>Motif / remarque</span><input class="input" id="dM" maxlength="160" value="' + esc(x.motif || '') + '" placeholder="Vidange, bruit au freinage…"></label>' +
       '<div id="dDt" class="grid2f"' + (mode === 'attente' && !edit ? ' hidden' : '') + '><label class="field"><span>Date</span><input class="input" id="dD" type="date" value="' + (day && day >= today() ? day : today()) + '"></label><label class="field"><span>Heure</span><input class="input" id="dH" type="time" value="' + esc(had && x.time ? x.time : '09:00') + '"></label></div>' +
-      '<button class="btn full" id="dGo">Enregistrer</button>',
+      '<button class="btn full" id="dGo">Enregistrer</button>' +
+      (had ? '<div id="dXw" hidden style="margin-top:12px"><label class="field"><span>Pourquoi ? (facultatif)</span><input class="input" id="dXr" maxlength="160" placeholder="Le client a appelé, voyage…"></label></div><button class="btn ghost full btn-retirer" id="dX" style="margin-top:8px">Le client a prévenu : annuler le rendez-vous</button>' : ''),
       function (el, close) {
         var $ = function (i) { return el.querySelector('#' + i); }, clients = [], vehs = [];
+        /* Annuler reste possible quand le client prévient qu'il ne viendra pas ; sinon on dit « Présent » ou « Absent » sur l'agenda (v925). */
+        var bx = $('dX'); if (bx) bx.onclick = function () {
+          if ($('dXw').hidden) { $('dXw').hidden = false; bx.textContent = 'Confirmer l\'annulation'; return; }
+          var why = $('dXr').value.trim(), ref = a.db.collection('appointments').doc(x.id); bx.disabled = true;
+          ref.update({ status: 'annule', cancelReason: why, cancelAt: Date.now(), cancelBy: a.S.email, cancelByName: a.myName() }).catch(function () { return ref.update({ status: 'annule' }); })
+            .then(function () { a.log('atelier', a.myName() + ' a annulé le rendez-vous de ' + (x.clientName || '') + ' du ' + fr(x.date) + (why ? ' : ' + why : '')); close(); a.toast('Rendez-vous annulé : il reste dans l\'historique'); }, function (e) { bx.disabled = false; a.toast('Refusé (' + ((e && e.code) || 'erreur') + ')'); });
+        };
         var k = $('dK'); if (k) k.onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; mode = b.dataset.k; this.querySelectorAll('[data-k]').forEach(function (y) { y.classList.toggle('on', y === b); }); $('dDt').hidden = mode === 'attente'; };
         if (edit) mode = 'prevu';
         var PK = window.SU_PICK.mount($('dPick'), { vehicle: 'optional', init: P0.clientName || P0.phone ? { name: P0.clientName, phone: P0.phone, plate: P0.plate } : null });
@@ -1941,7 +2027,7 @@
           var same = edit && !moved && d.plate === (x.plate || '') && d.items.join('|') === (x.items || []).join('|') && d.motif === (x.motif || '');
           if (edit && moved && x.remindSent) d.remindSent = 0;
           /* Jamais de doublon : ce client a-t-il déjà un rendez-vous ce jour-là ? */
-          if (!edit && d.clientKey && a.dupGate(this, function () { return a.db.collection('appointments').where('clientKey', '==', d.clientKey).get().then(function (q) { var l = []; q.forEach(function (z) { var y = z.data(); if (['annule', 'arrive', 'fini'].indexOf(y.status) < 0 && (y.date || '') === (d.date || '')) l.push('Rendez-vous de ' + (y.clientName || '') + (y.date ? ' le ' + fr(y.date) + (y.time ? ' à ' + y.time : '') : ' (liste d\'attente)') + (y.plate ? ' · ' + y.plate : '')); }); return l; }); }, 'Ce rendez-vous')) return;
+          if (!edit && d.clientKey && a.dupGate(this, function () { return a.db.collection('appointments').where('clientKey', '==', d.clientKey).get().then(function (q) { var l = []; q.forEach(function (z) { var y = z.data(); if (['annule', 'arrive', 'fini', 'absent'].indexOf(y.status) < 0 && (y.date || '') === (d.date || '')) l.push('Rendez-vous de ' + (y.clientName || '') + (y.date ? ' le ' + fr(y.date) + (y.time ? ' à ' + y.time : '') : ' (liste d\'attente)') + (y.plate ? ' · ' + y.plate : '')); }); return l; }); }, 'Ce rendez-vous')) return;
           var btn = this; btn.disabled = true;
           var w = edit ? a.db.collection('appointments').doc(x.id).update(d).catch(function (e) { if (!('remindSent' in d)) throw e; delete d.remindSent; return a.db.collection('appointments').doc(x.id).update(d); }) : a.db.collection('appointments').add(Object.assign(d, { by: a.S.email, createdAt: Date.now() }));
           w.then(function (ref) {

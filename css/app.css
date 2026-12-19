@@ -2660,3 +2660,8 @@ main:has(.wfn.wfn-con)::after{display:none}
 
 /* Récolté depuis le début (v898) : les champs et les lignes d'un produit, un peu en retrait */
 .list>.item.hv-c{padding-left:30px}
+/* Rendez-vous : Présent / Absent, deux petites touches discrètes au lieu d'« Annuler » (v925) */
+.item .btn.sm.rdv-pr,.item .btn.sm.rdv-ab{height:28px;padding:0 10px;font-size:12.5px;font-weight:600;border-width:1px;background:#fff}
+.item .btn.sm.rdv-pr{color:var(--vert);border-color:#b9d3b1}
+.item .btn.sm.rdv-ab{color:var(--rouge);border-color:var(--rouge-trait)}
+.item .btn.sm.rdv-ab:hover{background:var(--rouge-clair)}
