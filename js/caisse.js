@@ -406,18 +406,26 @@
     return { co: co, rate: rate, ht: ht, tva: tva, ttc: ht + tva, name: co === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Auto' };
   }
   /* La récolte entre, la vente sort (le propriétaire, 19/12/2026 : « la récolte doit les faire entrer, et ce sont les ventes qui doivent les faire sortir », « oui c'est plus juste ») :
-     avant d'encaisser, un produit de notre production qui n'a pas assez en stock dans cette boutique demande d'abord la récolte (combien, quel champ, quelle qualité).
-     Elle entre en stock (« Production (récolte, pêche) · qualité · champ », comme Notre production), puis la vente la fait sortir.
-     « Je ne sais pas » garde l'ancienne façon : la vente note ce qui manque « d'après la vente », compté à part (on ne bloque jamais une vente). */
-  var CHAMPS = null;
-  function champsLoad(cb) {
-    if (CHAMPS) return cb(CHAMPS);
-    var done = false, fin = function (l) { if (done) return; done = true; CHAMPS = l; cb(l); };
-    setTimeout(function () { if (!done) { fin([]); CHAMPS = null; } }, 2500);
-    A().db.collection('cultures').where('kind', 'in', ['champ', 'culture']).get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(), n = x.kind === 'champ' ? x.name : x.champName; if (n && l.indexOf(n) < 0) l.push(n); }); if (done) { CHAMPS = l; return; } fin(l); }).catch(function () { fin([]); });
+     un produit de notre production qui n'a pas assez en stock dans cette boutique : ce qui manque est noté comme récolte dans la même écriture que la vente (saveSale0).
+     Sans rien demander (le propriétaire, même jour : « il doit savoir : si c'est papaye, c'est Ngayen Daour, et le poids égale à la somme » ; « il regarde seulement le logiciel et la culture
+     pour savoir de quel champ il s'agit ») : la récolte = le poids vendu qui manque, au champ connu (champOf : la culture en cours du Suivi des cultures reliée au produit,
+     sinon le champ de sa dernière récolte notée, sinon le lieu de la vente). Avant (v899), une fenêtre « Notez d'abord la récolte » posait la question. */
+  var HCH = {}, HV_SKIP = /^(extra|cat[ée]gorie|cat\b|d.apr[eè]s|r[ée]colt[ée] au chargement|sorti du stockage|en stockage|au stockage|\d)/i;
+  function champOf(p, where) {
+    var a = A(), db = a.db, ms = function (t) { var d = a.toDate(t); return d ? d.getTime() : 0; };
+    return db.collection('cultures').where('pid', '==', p.id).get().then(function (q) {
+      var n = []; q.forEach(function (d) { var x = d.data(), c = String(x.champName || '').trim(); if (x.kind === 'culture' && x.status !== 'fin' && c && n.indexOf(c) < 0) n.push(c); });
+      if (n.length === 1) return n[0];
+      return db.collection('stockMoves').where('productId', '==', p.id).get().then(function (q2) {
+        var l = []; q2.forEach(function (d) { var m = d.data(); if (+m.delta > 0 && String(m.reason || '').indexOf('Production (récolte, pêche)') === 0) l.push(m); });
+        l.sort(function (x, y) { return ms(y.at) - ms(x.at); });
+        for (var i = 0; i < l.length; i++) { var ch = String(l[i].reason).split(' · ').slice(1).map(function (s) { return s.trim(); }).filter(function (s) { return s && !HV_SKIP.test(s); })[0]; if (ch) return ch; }
+        return where;
+      });
+    }).catch(function () { return where; });
   }
   function harvGate(next) {
-    var where = site(), need = {};
+    var a = A(), where = site(), need = {};
     if (!navigator.onLine) return next();
     cart.forEach(function (it) { if (it.pid) need[it.pid] = (need[it.pid] || 0) + (+it.qty || 0); });
     var short = Object.keys(need).map(function (id) {
@@ -426,44 +434,16 @@
       return miss > 0 ? { p: p, have: have, miss: miss } : null;
     }).filter(Boolean);
     if (!short.length) return next();
-    champsLoad(function (CH) { harvSheet(short, where, CH, next); });
+    var done = false, fin = function () {
+      if (done) return; done = true; clearTimeout(tm);
+      short.forEach(function (s) { if (!HCH[s.p.id]) HCH[s.p.id] = where; });
+      a.toast('Récolte notée avec la vente : ' + short.map(function (s) { return a.qty(s.miss) + ' ' + (S().unitN ? S().unitN(s.p, s.miss) : (s.p.unit || '')) + ' de ' + s.p.name + ' · champ ' + HCH[s.p.id]; }).join(' ; '));
+      next();
+    }, tm = setTimeout(fin, 3500);
+    short.forEach(function (s) { delete HCH[s.p.id]; });
+    Promise.all(short.map(function (s) { return champOf(s.p, where).then(function (c) { HCH[s.p.id] = String(c || where).slice(0, 60); }); })).then(fin, fin);
   }
-  function harvSheet(short, where, CH, next) {
-    var a = A(), esc = a.esc, day = dayKey(new Date()), un = function (p, n) { return S().unitN ? S().unitN(p, n) : (p.unit || ''); };
-    a.sheet('<h2>Notez d\'abord la récolte</h2><div class="small muted">La récolte fait entrer les ' + esc(un(short[0].p, 2)) + ' dans le stock, puis la vente les fait sortir. Ainsi on sait toujours combien chaque champ a donné.</div>' +
-      short.map(function (s, i) {
-        var p = s.p;
-        return '<div class="card" style="padding:12px;margin-top:10px"><b>' + esc(p.name || '') + '</b><div class="small muted">En stock à ' + esc(where) + ' : ' + a.qty(s.have) + ' ' + esc(un(p, s.have)) + ' · il en manque <b>' + a.qty(s.miss) + '</b>' + esc(S().kgTxt ? S().kgTxt(p, s.miss) : '') + ' pour cette vente</div>' +
-          '<label class="field"><span>Récoltés (' + esc(un(p, 2)) + ')</span><input class="input" id="hQ' + i + '" type="text" inputmode="decimal" placeholder="au moins ' + a.qty(s.miss) + '"></label>' +
-          '<label class="field"><span>Champ de la récolte</span><input class="input" id="hC' + i + '" placeholder="ex. Champ de Ngayen Daour 1"></label>' +
-          (CH.length ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin:-2px 0 6px">' + CH.map(function (c) { return '<button type="button" class="btn sm ghost" data-hc="' + i + '" data-v="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' : '') +
-          '<label class="field"><span>Qualité</span><select class="input" id="hK' + i + '">' + ['', 'Extra', 'Catégorie I', 'Catégorie II'].map(function (q) { return '<option value="' + q + '">' + (q || 'Pas précisée') + '</option>'; }).join('') + '</select></label></div>';
-      }).join('') +
-      '<div id="hErr" class="small" style="color:var(--rouge);margin-top:8px"></div>' +
-      '<button class="btn full" id="hOk" style="margin-top:10px">Noter la récolte et encaisser</button>' +
-      '<button class="btn ghost full" id="hNo" style="margin-top:8px">Je ne sais pas : encaisser quand même</button>' +
-      '<div class="small muted" style="margin-top:6px">« Je ne sais pas » note ce qui manque « d\'après la vente », sans champ : compté à part comme récolte pas comptée.</div>', function (el, close) {
-      var $ = function (id) { return el.querySelector('#' + id); }, err = function (t) { $('hErr').textContent = t; };
-      el.querySelectorAll('[data-hc]').forEach(function (b) { b.onclick = function () { $('hC' + b.dataset.hc).value = b.dataset.v; }; });
-      $('hNo').onclick = function () { close(); next(); };
-      $('hOk').onclick = function () {
-        var rows = [], bad = '';
-        short.forEach(function (s, i) {
-          var q = Math.round((+String($('hQ' + i).value).replace(/\s/g, '').replace(',', '.') || 0) * 1000) / 1000, c = $('hC' + i).value.trim(), k = $('hK' + i).value;
-          if (bad) return;
-          if (!(q > 0)) bad = 'Écrivez combien de ' + un(s.p, 2) + ' de « ' + s.p.name + ' » ont été récoltés.';
-          else if (q + 1e-9 < s.miss) bad = 'Pour « ' + s.p.name + ' », il en faut au moins ' + a.qty(s.miss) + ' pour cette vente. S\'il n\'y en a pas assez, enlevez-en du panier.';
-          else if (!c) bad = 'Écrivez le champ de la récolte de « ' + s.p.name + ' ».';
-          rows.push({ s: s, q: q, c: c.slice(0, 60), k: k });
-        });
-        if (bad) return err(bad);
-        var b = this; b.disabled = true; b.textContent = 'Récolte en cours d\'enregistrement…'; err('');
-        rows.reduce(function (pr, r) { return pr.then(function () { if (r.s.done) return; return S().applyMove(r.s.p.id, where, 'entree', r.q, 'Production (récolte, pêche)' + (r.k ? ' · ' + r.k : '') + ' · ' + r.c, 'recolte:' + day).then(function () { r.s.done = true; }); }); }, Promise.resolve())
-          .then(function () { if (CHAMPS) rows.forEach(function (r) { if (CHAMPS.indexOf(r.c) < 0) CHAMPS.push(r.c); }); a.toast('Récolte notée : elle est entrée dans le stock'); close(); next(); })
-          .catch(function (e) { b.disabled = false; b.textContent = 'Noter la récolte et encaisser'; err('La récolte n\'a pas pu être notée (' + (e && (e.code || e.message) || 'erreur') + '). Réessayez, ou touchez « Je ne sais pas ».'); });
-      };
-    });
-  }
+
   /* Vendeuses de la maison (le propriétaire, 19/12/2026 : 10 % de leurs ventes de papaya, « seulement sur leurs ventes », elles gardent les 10 % sur l'argent) :
      « Vendu par » dans Encaisser quand le panier agro a de la papaya ; après la vente, le relais note la commission dans Dépenses (/wa/vendeuse). */
   function venBase(v) { var n = function (s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }; return cart.reduce(function (t, x) { return t + (n(x.name).indexOf(v.only) >= 0 ? Math.round((+x.qty || 0) * (+x.price || 0)) : 0); }, 0); }
@@ -583,11 +563,11 @@
           before = before || 0;
           var after = Math.round((before - it.qty) * 1000) / 1000;
           /* Notre production (champs en récolte continue, demande du propriétaire, 06/12/2026) : c'est la vente qui dit combien on a récolté.
-             Ce qui manque en stock est noté comme la récolte du jour, « d'après la vente », puis la vente le fait sortir. On ne compte jamais deux fois :
+             Ce qui manque en stock est noté comme la récolte du jour, au champ connu (HCH, posé par harvGate ; sinon « d'après la vente »), puis la vente le fait sortir. On ne compte jamais deux fois :
              une récolte déjà pesée et entrée en stock est prise d'abord. */
           if (after < 0 && p.own) {
             var got = Math.round(-after * 1000) / 1000; before = Math.round((before + got) * 1000) / 1000; after = 0;
-            tx.set(db.collection('stockMoves').doc(), { productId: it.pid, name: it.name.slice(0, 120), site: where, type: 'entree', delta: got, after: before, reason: 'Production (récolte, pêche) · d\'après la vente', doc: 'recolte:' + dayKey(new Date()), by: a.S.email, byName: a.myName(), at: a.TS() });
+            tx.set(db.collection('stockMoves').doc(), { productId: it.pid, name: it.name.slice(0, 120), site: where, type: 'entree', delta: got, after: before, reason: 'Production (récolte, pêche) · ' + (HCH[it.pid] || 'd\'après la vente'), doc: 'recolte:' + dayKey(new Date()), by: a.S.email, byName: a.myName(), at: a.TS() });
           }
           if (after < 0) { var e = new Error('NEG'); e.item = it.name; throw e; }
           stock[where] = after;
