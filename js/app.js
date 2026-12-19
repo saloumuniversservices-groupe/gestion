@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '928'; window.SU_V = APP_V;
+  var APP_V = '929'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1094,6 +1094,41 @@
     };
     m.addEventListener('touchend', done, { passive: true });
     m.addEventListener('touchcancel', function () { if (pane) { pane.style.transition = 'transform .18s'; pane.style.transform = ''; pane = null; } }, { passive: true });
+  }
+  /* Glisser d'un onglet à l'autre dans une fenêtre (le propriétaire, 19/12/2026, vidéo de l'Historique des rendez-vous : « ça doit glisser de gauche à droite », v929) :
+     le doigt glisse sur la fenêtre (pas sur les onglets, une case à écrire ou un tableau qui défile de côté), la liste suit le doigt, puis l'onglet d'à côté s'ouvre.
+     zone = la fenêtre, row = la rangée d'onglets (.chips, l'onglet ouvert a .on), pane = ce qui bouge avec le doigt (la liste). */
+  function swipeTabs(zone, row, pane) {
+    if (!zone || !row || !pane || zone.dataset.swt) return; zone.dataset.swt = 1;
+    var x0 = 0, y0 = 0, t0 = 0, ok = false, horiz = null, dx = 0, nx = null, pv = null, ox0 = '';
+    var side = function (n) { for (; n && n !== zone; n = n.parentElement) { if (n.scrollWidth > n.clientWidth + 2) { var ox = getComputedStyle(n).overflowX; if (ox === 'auto' || ox === 'scroll') return true; } } return false; };
+    var near = function (step) { var c = [].slice.call(row.querySelectorAll('.chip')), i = c.indexOf(row.querySelector('.chip.on')); return i < 0 ? null : c[i + step] || null; };
+    var show = function () { var c = row.querySelector('.chip.on'); if (c) row.scrollTo({ left: Math.max(0, c.offsetLeft - (row.clientWidth - c.offsetWidth) / 2), behavior: 'smooth' }); };
+    var back = function () { setTimeout(function () { pane.style.transition = ''; pane.style.transform = ''; zone.style.overflowX = ox0; }, 230); };
+    zone.addEventListener('touchstart', function (e) {
+      var t = e.target; ok = e.touches.length === 1 && !t.closest('.chips,input,textarea,select,.tw,.sheet-head') && !side(t);
+      if (ok) { nx = near(1); pv = near(-1); ok = !!(nx || pv); }
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); horiz = null; dx = 0;
+    }, { passive: true });
+    zone.addEventListener('touchmove', function (e) {
+      if (!ok) return; var t = e.touches[0]; dx = t.clientX - x0; var dy = t.clientY - y0;
+      if (horiz === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) { horiz = Math.abs(dx) > Math.abs(dy) * 1.3; if (horiz) { ox0 = zone.style.overflowX; zone.style.overflowX = 'hidden'; } }
+      if (!horiz) return;
+      pane.style.transition = 'none'; pane.style.transform = 'translateX(' + (!(dx < 0 ? nx : pv) ? dx * 0.25 : dx) + 'px)';
+    }, { passive: true });
+    zone.addEventListener('touchend', function () {
+      if (!ok || !horiz) return; ok = false;
+      var w = zone.clientWidth, dir = dx < 0 ? -1 : 1, n = (Math.abs(dx) > w * 0.25 || (Math.abs(dx) > 40 && Date.now() - t0 < 300)) ? (dx < 0 ? nx : pv) : null;
+      pane.style.transition = 'transform .16s ease-out';
+      if (!n) { pane.style.transform = ''; back(); return; }
+      pane.style.transform = 'translateX(' + (dir * w) + 'px)';
+      setTimeout(function () {
+        n.click(); show();
+        pane.style.transition = 'none'; pane.style.transform = 'translateX(' + (-dir * w * 0.35) + 'px)';
+        requestAnimationFrame(function () { requestAnimationFrame(function () { pane.style.transition = 'transform .2s ease-out'; pane.style.transform = ''; back(); }); });
+      }, 160);
+    }, { passive: true });
+    zone.addEventListener('touchcancel', function () { if (!ok) return; ok = false; pane.style.transition = 'transform .16s'; pane.style.transform = ''; back(); }, { passive: true });
   }
   var orderUnsub = null, orderCount = 0;
   function watchOrderCount() {
@@ -2380,7 +2415,7 @@
   window.SU = {
     fastGet: fastGet, agroOnly: agroOnly, warBtn: warBtn, warSheet: warSheet, warSub: warSub, multiPay: multiPay, vinClean: vinClean, vinBad: vinBad, vinType: vinType, cgPhoto: cgPhoto, cgBlob: cgBlob, cgWa: cgWa, cgWaOk: cgWaOk, cgFill: cgFill, cgWire: cgWire, payTxt: payTxt, mpBad: mpBad, dupWarn: dupWarn, dupGate: dupGate, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
     canContact: canContact, notifyClient: notifyClient, sortBar: sortBar, sortList: sortList, sortMode: sortMode, used: used, applyContact: applyContact,
-    db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, qty: qtyF, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME,
+    db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, qty: qtyF, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME, swipeTabs: swipeTabs,
     toast: toast, log: log, sheet: sheet, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
     sub: function (u) { viewSubs.push(u); },
     live: live, liveSnap: function (k) { return LIVE[k] && LIVE[k].snap || null; }, reportErr: reportErr, phoneId: phoneId, prettyId: prettyId, signOut: signOut,

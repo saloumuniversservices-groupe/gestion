@@ -1905,6 +1905,7 @@
         if (x.clientKey) { close(); location.hash = '#/clients/' + encodeURIComponent(x.clientKey); return; }
         a.toast(rdvWho(x) || 'Rendez-vous ' + rdvSt(x)[0].toLowerCase()); };
       $('hL').onclick = go; $('hL').onkeydown = function (e) { if (e.key === 'Enter') go(e); };
+      if (a.swipeTabs) a.swipeTabs(el, $('hF'), $('hL')); /* glisser d'un onglet à l'autre (v929) */
       setV(a.liveSnap('vehicles')); draw();
       a.sub(a.live('vehicles').onSnapshot(function (s) { setV(s); if (q) draw(); }, function () {}));
       reload().then(draw, draw);
