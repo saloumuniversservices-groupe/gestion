@@ -98,7 +98,7 @@
     return accounts().then(function () { return Promise.all([get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves')), window.SU_CORP ? window.SU_CORP.load() : null, window.SU_PAY ? window.SU_PAY.load() : null, window.SU_RESALE ? window.SU_RESALE.load() : null, window.SU_LOANS ? window.SU_LOANS.load() : null, get(db.collection('echanges').where('k', '==', 'argent'))]).then(calc); });
   }
   function calc(r) {
-      var a = A(), mv = [], cur = { acct: '', site: '', act: '' }, push = function (t, acc, amt, label, src) { if (amt) mv.push({ t: t, acc: acc, amt: amt, label: label, src: src, acct: acctOf(cur.acct, cur.site, cur.act, amt, src), by: cur.by, c: cur.c || 0, c0: cur.c0 || 0 }); }, at = function (x) { cur = { by: (x && (x.byName || x.by)) || '', acct: (x && x.acct) || '', site: (x && x.site) || '', act: (x && (x.act || (x.items && window.SU_ACT_OF ? window.SU_ACT_OF(x.items) : ''))) || '', c: x && (x.at || x.createdAt) ? ms(x.at || x.createdAt) : 0 }; /* c : quand la pièce a été enregistrée (agroLedger) */
+      var a = A(), mv = [], cur = { acct: '', site: '', act: '' }, push = function (t, acc, amt, label, src) { if (amt) mv.push({ t: t, acc: acc, amt: amt, label: label, src: src, acct: acctOf(cur.acct, cur.site, cur.act, amt, src), by: cur.by, c: cur.c || 0, c0: cur.c0 || 0, sid: cur.sid || '' }); }, at = function (x) { cur = { by: (x && (x.byName || x.by)) || '', acct: (x && x.acct) || '', site: (x && x.site) || '', act: (x && (x.act || (x.items && window.SU_ACT_OF ? window.SU_ACT_OF(x.items) : ''))) || '', c: x && (x.at || x.createdAt) ? ms(x.at || x.createdAt) : 0 }; /* c : quand la pièce a été enregistrée (agroLedger) */
         /* Vente agro faite par une personne qui a un compte de versement : l'argent est chez elle, donc dans son compte, jusqu'au versement à Mandiaye. */
         var h = x && hold(x.by); if (h && h.agro && cur.act === 'agro' && ms(x.at || x.createdAt) >= h.since) cur.acct = h.id;
         /* Atelier (Ablaye, 07/12/2026) : l'argent des factures et paiements qu'il encaisse lui-même est chez lui, donc dans son compte, jusqu'au versement à Mandiaye. */
@@ -116,25 +116,39 @@
         cur.acct = keep;
       };
       /* TVA d'une vente Saloum Univers Services Groupe : elle part dans le compte TVA ; le reste (hors TVA) se partage comme avant. */
-      r[0].forEach(function (s) { if (s.status === 'annulee') return; var T = Math.round(+s.total || 0), v = Math.max(0, Math.round(+((s.sub || {}).tva) || 0)), H = T - v, sh = splitOf(s), m = Math.round(H * sh.m), d = Math.round(H * sh.d); Q[s.id] = { p: H - m - d, m: m, d: d, v: v, v0: v, T: T }; });
+      r[0].forEach(function (s) { var T = Math.round(+s.total || 0), v = Math.max(0, Math.round(+((s.sub || {}).tva) || 0)), H = T - v, sh = splitOf(s), m = Math.round(H * sh.m), d = Math.round(H * sh.d); Q[s.id] = { p: H - m - d, m: m, d: d, v: v, v0: v, T: T }; });
       /* Échange (véhicule, terrain…) : ce n'est pas de l'argent, il ne va dans aucune caisse. On le montre à part : « Biens reçus en échange ». */
       GOODS = [];
-      r[0].forEach(function (s) { if (s.status === 'annulee' || s.legacy || s.pay === 'credit' || s.offline) return; if (s.pay === 'echange') { GOODS.push({ t: ms(s.at), amt: Math.round(+s.total || 0), label: 'Vente ' + (s.no || '') + ((s.client || {}).name ? ' · ' + s.client.name : ''), d: '' }); return; } at(s); var q = Q[s.id] || { m: 0, d: 0, v: 0 }; pushParts(ms(s.at), accOf(s.pay), s.total || 0, 'Vente ' + (s.no || ''), 'vente', q.m, q.d, q.v); });
-      /* Facture annulée (avec son motif) : ses paiements ne comptent plus, comme une vente payée comptant qu'on annule (demande du propriétaire, 13/12/2026). */
-      var XS = {}; r[0].forEach(function (s) { if (s.status === 'annulee') XS[s.id] = 1; });
+      r[0].forEach(function (s) { var off = s.status === 'annulee'; if (s.legacy || s.pay === 'credit' || s.offline) return; if (s.pay === 'echange') { if (off) return; GOODS.push({ t: ms(s.at), amt: Math.round(+s.total || 0), label: 'Vente ' + (s.no || '') + ((s.client || {}).name ? ' · ' + s.client.name : ''), d: '' }); return; } at(s); if (off) cur.sid = s.id; var q = Q[s.id] || { m: 0, d: 0, v: 0 }; pushParts(ms(s.at), accOf(s.pay), s.total || 0, 'Vente ' + (s.no || ''), 'vente', q.m, q.d, q.v); });
+      /* Facture annulée (avec son motif) : son argent ne compte plus, comme une vente payée comptant qu'on annule (demande du propriétaire, 13/12/2026).
+         Mais la trace reste dans le détail du compte (demande du propriétaire, 19/12/2026 : « quand on annule une facture, la trace doit rester sur les détails
+         du compte avec le motif de l'annulation », v888) : la vente et ses paiements restent à leur date, et le jour de l'annulation une ligne
+         « Facture annulée (motif) » rend le même montant dans le même compte. Le solde est le même qu'avant ; seul le détail montre ce qui s'est passé. */
+      var XS = {}; r[0].forEach(function (s) { if (s.status === 'annulee') XS[s.id] = s; });
       r[1].slice().sort(function (x, y) { return ms(x.at) - ms(y.at); }).forEach(function (p) {
-        if (p.saleId && XS[p.saleId]) return;
-        if (p.mode === 'echange') { GOODS.push({ t: ms(p.at), amt: Math.round(+p.amount || 0), label: (p.clientName || '') + (p.saleNo ? ' · ' + p.saleNo : ''), d: p.detail || '' }); return; }
-        at(p); var amt = Math.round(+p.amount || 0), q = Q[p.saleId], am = 0, ad = 0, av = 0;
+        if (p.mode === 'echange') { if (p.saleId && XS[p.saleId]) return; GOODS.push({ t: ms(p.at), amt: Math.round(+p.amount || 0), label: (p.clientName || '') + (p.saleNo ? ' · ' + p.saleNo : ''), d: p.detail || '' }); return; }
+        at(p); if (p.saleId && XS[p.saleId]) cur.sid = p.saleId; var amt = Math.round(+p.amount || 0), q = Q[p.saleId], am = 0, ad = 0, av = 0;
         /* Paiement d'une vente Saloum Univers Services Groupe : la part de TVA (au prorata) va au compte TVA ; le reste : pièces, diagnostic, main d'œuvre. */
         if (q && amt > 0 && q.v > 0) { av = Math.min(q.v, Math.round(amt * q.v0 / (q.T || amt))); q.v -= av; amt -= av; }
         if (q && amt > 0) { var ap = Math.min(amt, q.p), rest = amt - ap; q.p -= ap; ad = Math.min(rest, q.d); q.d -= ad; rest -= ad; am = Math.min(rest, q.m); q.m -= am; }
         pushParts(ms(p.at), accOf(p.mode), p.amount || 0, 'Paiement client ' + (p.clientName || '') + (p.saleNo ? ' · ' + p.saleNo : ''), 'client', am, ad, av);
       });
+      Object.keys(XS).forEach(function (id) {
+        var s = XS[id], h = (s.history || []).filter(function (x) { return x && x.st === 'annulee'; }).pop(), t = +s.cancelAt || (h && +h.at) || ms(s.updatedAt) || ms(s.at), who = s.cancelByName || s.cancelBy || (h && h.by) || '';
+        mv.filter(function (m) { return m.sid === id; }).forEach(function (m) {
+          mv.push({ t: Math.max(t, m.t), acc: m.acc, amt: -m.amt, label: 'Facture annulée' + (s.cancelReason ? ' (' + s.cancelReason + ')' : '') + ' · ' + m.label, src: 'annul', acct: m.acct, by: who, c: Math.max(t, m.t), c0: 0 });
+          m.label += ' · annulée ensuite';
+        });
+      });
       r[2].forEach(function (o) { if (!o.paidWith) return; at(o); push(o.paidAt || o.createdAt, accOf(o.paidWith), o.paidAmount || o.total || 0, 'Commande ' + (o.no || '') + ' · ' + (o.name || ''), 'boutique'); });
       r[3].forEach(function (x) { if (!x.refundMode || x.refundMode === 'avoir') return; at(x); push(ms(x.okAt || x.at), accOf(x.refundMode), -(x.amount || 0), 'Remboursement retour ' + (x.saleNo || ''), 'retour'); });
       r[4].forEach(function (p) { at(p); push(ms(p.at), accOf(p.mode), -(p.amount || 0), 'Paiement fournisseur ' + (p.supplierName || '') + ' · ' + (p.purchaseNo || ''), 'fournisseur'); });
-      r[5].forEach(function (x) { if (x.legacy) return; var undo = x.status === 'annulee'; /* annulée : ne compte pas ; sur l'appareil du responsable agro (LIM), une annulation faite après le dernier calcul rend l'argent (v835) */ if (undo && !(LIM && +x.cancelAt)) return; at(x); /* Toute dépense notée par Cheikh ou Elhadji sort de Versements Saloum Agro (son sous-compte), quelle que soit l'activité (demande du propriétaire, 08/12/2026). */ var hx = hold(x.by); if (hx && hx.agro && ms(x.at || x.createdAt) >= hx.since) cur.acct = hx.id; var d = x.date ? new Date(x.date + 'T12:00:00').getTime() : ms(x.at); if (undo) { cur.c0 = cur.c; cur.c = d = +x.cancelAt; cur.acct = acctOf(cur.acct, cur.site, cur.act, -(+x.amount || 0), 'depense') || cur.acct; /* l'argent revient dans le compte d'où la dépense était sortie (une dépense agro de Mandiaye sort du compte principal : pas chez l'agro), v836 */ } push(d, accOf(x.mode), undo ? +(x.amount || 0) : -(x.amount || 0), (undo ? 'Dépense annulée (' + (x.cancelReason || '') + ') · ' : 'Dépense ') + (((window.SU_PURCH || {}).EXP || {})[x.cat] || x.cat || '') + (x.note ? ' · ' + x.note : ''), 'depense'); });
+      /* Dépense annulée (v888, même règle que les factures) : la dépense reste à sa date, et le jour de l'annulation une ligne « Dépense annulée (motif) »
+         rend l'argent dans le compte d'où elle était sortie. Le solde ne change pas ; le détail garde la trace. */
+      r[5].forEach(function (x) { if (x.legacy) return; var undo = x.status === 'annulee'; at(x); /* Toute dépense notée par Cheikh ou Elhadji sort de Versements Saloum Agro (son sous-compte), quelle que soit l'activité (demande du propriétaire, 08/12/2026). */ var hx = hold(x.by); if (hx && hx.agro && ms(x.at || x.createdAt) >= hx.since) cur.acct = hx.id; var d = x.date ? new Date(x.date + 'T12:00:00').getTime() : ms(x.at), n0 = mv.length, lab = (((window.SU_PURCH || {}).EXP || {})[x.cat] || x.cat || '') + (x.note ? ' · ' + x.note : '');
+        push(d, accOf(x.mode), -(x.amount || 0), 'Dépense ' + lab + (undo ? ' · annulée ensuite' : ''), 'depense');
+        var m = mv[n0]; if (!undo || !m) return; var tc = +x.cancelAt || ms(x.updatedAt) || d; tc = Math.max(tc, d);
+        mv.push({ t: tc, acc: m.acc, amt: -m.amt, label: 'Dépense annulée' + (x.cancelReason ? ' (' + x.cancelReason + ')' : '') + ' · ' + lab, src: 'depense', acct: m.acct, by: x.cancelByName || x.cancelBy || '', c: tc, c0: 0, sid: '' }); });
       r[6].forEach(function (m) {
         at(m); var t = ms(m.at), lab = (MOVE[m.type] || m.type) + (m.note ? ' · ' + m.note : '');
         if (m.type === 'retrait') push(t, m.acc, -m.amount, lab, 'main');
