@@ -1,0 +1,77 @@
+name: Mise à jour du relais Cloudflare
+# Envoie outils/saloum-envoi.js chez Cloudflare (Worker « saloum-envoi ») à chaque changement,
+# sans passer par la page de connexion de Cloudflare (demande du propriétaire, 19/12/2026).
+# Il faut une seule fois la clé CLOUDFLARE_API_TOKEN (modèle « Edit Cloudflare Workers ») dans
+# GitHub › Settings › Secrets and variables › Actions. Sans clé, rien n'est fait.
+# Les liaisons (MEDIA, AI, AI_Q…), les secrets, les routes, les domaines et les heures (cron) sont gardés.
+on:
+  push:
+    branches: [main]
+    paths: ['outils/saloum-envoi.js', '.github/workflows/relais.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: relais
+jobs:
+  relais:
+    runs-on: ubuntu-latest
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      SCRIPT: saloum-envoi
+      FILE: outils/saloum-envoi.js
+    steps:
+      - name: Pas de clé Cloudflare, rien à faire
+        if: env.CF_TOKEN == ''
+        run: |
+          echo "La clé CLOUDFLARE_API_TOKEN n'est pas encore dans GitHub : le relais n'est pas mis à jour."
+      - uses: actions/checkout@v4
+        if: env.CF_TOKEN != ''
+      - uses: actions/setup-node@v4
+        if: env.CF_TOKEN != ''
+        with:
+          node-version: 20
+      - name: Le relais n'a pas d'erreur
+        if: env.CF_TOKEN != ''
+        run: node --check "$FILE" && node outils/essai-console.js "$FILE"
+      - name: Envoyer le relais chez Cloudflare (liaisons et secrets gardés)
+        if: env.CF_TOKEN != ''
+        run: |
+          set -euo pipefail
+          api=https://api.cloudflare.com/client/v4
+          auth="Authorization: Bearer $CF_TOKEN"
+          # Le compte qui a le relais.
+          acc=""
+          for a in $(curl -fsS -H "$auth" "$api/accounts?per_page=50" | jq -r '.result[].id'); do
+            if curl -fsS -H "$auth" "$api/accounts/$a/workers/scripts/$SCRIPT/settings" -o set.json 2>/dev/null && [ "$(jq -r .success set.json)" = "true" ]; then acc=$a; break; fi
+          done
+          [ -n "$acc" ] || { echo "Relais $SCRIPT introuvable avec cette clé."; exit 1; }
+          jq -r '[.result.bindings[].name] | sort | join(",")' set.json > avant.txt
+          echo "Liaisons et secrets avant : $(cat avant.txt)"
+          # Mêmes réglages qu'avant ; les liaisons sont reprises, les secrets gardés tels quels.
+          jq '.result as $r | {
+                main_module: "saloum-envoi.js",
+                compatibility_date: $r.compatibility_date,
+                compatibility_flags: ($r.compatibility_flags // []),
+                bindings: [$r.bindings[] | select(.type != "secret_text" and .type != "secret_key") | with_entries(select(.value != null))],
+                keep_bindings: ["secret_text", "secret_key"]
+              }
+              + (if (($r.placement // {}) | type) == "object" and (($r.placement // {}) | has("mode")) then {placement: $r.placement} else {} end)
+              + (if $r.observability then {observability: $r.observability} else {} end)
+              + (if $r.tail_consumers then {tail_consumers: $r.tail_consumers} else {} end)
+              + (if $r.logpush != null then {logpush: $r.logpush} else {} end)' set.json > meta.json
+          [ "$(jq -r .compatibility_date meta.json)" != "null" ] || { echo "Date de compatibilité inconnue : rien n'est envoyé."; exit 1; }
+          curl -sS -X PUT -H "$auth" "$api/accounts/$acc/workers/scripts/$SCRIPT" \
+            -F "metadata=@meta.json;type=application/json" \
+            -F "saloum-envoi.js=@$FILE;type=application/javascript+module" -o rep.json
+          if [ "$(jq -r .success rep.json)" != "true" ]; then echo "Cloudflare a refusé :"; jq -c .errors rep.json; exit 1; fi
+          echo "Relais envoyé. Version : $(jq -r '.result.etag // .result.id // "?"' rep.json)"
+          # Vérifier que rien n'a disparu.
+          curl -fsS -H "$auth" "$api/accounts/$acc/workers/scripts/$SCRIPT/settings" | jq -r '[.result.bindings[].name] | sort | join(",")' > apres.txt
+          echo "Liaisons et secrets après : $(cat apres.txt)"
+          cmp -s avant.txt apres.txt || { echo "ATTENTION : des liaisons ou des secrets ont changé. Revenir à la version d'avant dans Cloudflare › saloum-envoi › Deployments."; exit 1; }
+          # Le relais répond et lit les photos (404 = photo d'essai absente, donc MEDIA marche).
+          sub=$(curl -fsS -H "$auth" "$api/accounts/$acc/workers/subdomain" | jq -r .result.subdomain)
+          sleep 10
+          c=$(curl -s -o /dev/null -w '%{http_code}' "https://$SCRIPT.$sub.workers.dev/p/photos/rep-essai/essai.jpg")
+          echo "Réponse du relais : $c"
+          [ "$c" = "404" ] || { echo "Le relais ne répond pas comme prévu."; exit 1; }
