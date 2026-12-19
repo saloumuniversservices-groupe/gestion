@@ -212,8 +212,11 @@ async function waHook(req, env, url, ctx) {
     const v = c.value || {}, eauIn = !!(v.metadata && String(v.metadata.phone_number_id || '') === EAU_PID);
     (v.statuses || []).forEach(x => ev.push({ k: 'status', id: x.id, to: x.recipient_id, status: x.status, t: +x.timestamp || 0, err: (x.errors || []).map(y => ({ code: y.code, title: y.title, msg: y.message, det: y.error_data && y.error_data.details })) }));
     (v.messages || []).forEach(m => {
-      /* Numéro de l'eau (76 260 07 92) : jamais dans Messages ni chez l'assistant (demande du propriétaire, 12/12/2026 : « personne, je réponds moi-même », « seulement dans Mon espace privé »). */
-      if (eauIn) { evEau.push({ k: 'msg', id: m.id, from: String(m.from || ''), t: +m.timestamp || 0, type: m.type, text: String(msgText(m) || '').slice(0, 2000), name: (((v.contacts || [])[0] || {}).profile || {}).name || '', ctx: (m.context && m.context.id) || undefined }); return; }
+      /* Numéro de l'eau (76 260 07 92) : jamais dans Messages (demande du propriétaire, 12/12/2026 : « seulement dans Mon espace privé »). Depuis le 19/12/2026
+         (« comme l'autre numéro, si l'assistant marche, il doit prendre le relais ») : l'assistant répond aux clients de l'eau (eauAi), et le pont vers le WhatsApp
+         de Cheikh ne prend la main que s'il est à l'arrêt (eauRoute). */
+      if (eauIn) { const em = m.image || m.document || null; evEau.push({ k: 'msg', id: m.id, from: String(m.from || ''), t: +m.timestamp || 0, type: m.type, text: String(msgText(m) || '').slice(0, 2000), name: (((v.contacts || [])[0] || {}).profile || {}).name || '', ctx: (m.context && m.context.id) || undefined,
+        media: em && /^[A-Za-z0-9_-]{4,80}$/.test(String(em.id || '')) ? String(em.id) : undefined, mime: em ? String(em.mime_type || '') || undefined : undefined }); return; }
       const md = m.audio || m.image || m.document || null, mid = md && /^[A-Za-z0-9_-]{4,80}$/.test(String(md.id || '')) ? String(md.id) : '';
       ev.push({ k: 'msg', id: m.id, from: m.from, t: +m.timestamp || 0, type: m.type, text: msgText(m), media: mid || undefined, name: (((v.contacts || [])[0] || {}).profile || {}).name || '' });
       if (mid && ctx) ctx.waitUntil(saveMedia(env, key, mid));
@@ -224,7 +227,7 @@ async function waHook(req, env, url, ctx) {
   /* Les messages de Cheikh lui-même (pont avec son WhatsApp personnel) ne sont pas une discussion de client : seulement le pont les lit. */
   if (evEau.length) { const keep = evEau.filter(e => e.from !== EAU_BY);
     if (keep.length) await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: keep }), { httpMetadata: { contentType: 'application/json' } });
-    if (ctx) ctx.waitUntil(Promise.all([keep.length ? eauTell(env, keep) : null, eauBridge(env, evEau)]).catch(() => {})); }
+    if (ctx) ctx.waitUntil(Promise.all([keep.length ? eauTell(env, keep) : null, eauRoute(env, evEau)]).catch(() => {})); }
   if (ev.length) await env.MEDIA.put('wa-log/' + key + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev }), { httpMetadata: { contentType: 'application/json' } });
   return new Response('ok');
 }
@@ -1183,10 +1186,12 @@ async function waRoutes(req, env, url, origin) {
       const g = async (p, m, b) => { const r = await fetch('https://graph.facebook.com/v21.0/' + p, { method: m || 'GET', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }); return { ok: r.ok, data: await r.json().catch(() => ({})) }; };
       let tpl = null;
       if (req.method === 'POST') { const b = await req.json().catch(() => ({}));
+        /* { ai: false } arrête l'assistant sur le numéro de l'eau (le pont reprend tout) ; { ai: true } le remet. */
+        if (typeof b.ai === 'boolean') { s.aiOff = !b.ai; await eauPontPut(env, s); }
         if (b.tpl) { const r = await g(wid + '/message_templates', 'POST', { name: 'message_eau', language: 'fr', category: 'UTILITY', components: [{ type: 'BODY', text: EAU_TPL_TEXT, example: { body_text: [['Cheikh', '2']] } }] });
           tpl = r.ok ? { id: r.data.id, status: r.data.status } : { error: clean((r.data.error && (r.data.error.error_user_msg || r.data.error.message)) || 'refusé', 300) }; } }
       const t = await g(wid + '/message_templates?name=message_eau&fields=name,status,language');
-      return out({ ok: true, win: s.win || 0, pend: s.pend.length, tplAt: s.tplAt || 0, tplErr: s.tplErr || '', created: tpl, tpls: t.ok ? t.data.data || [] : { error: clean((t.data.error && t.data.error.message) || '', 200) } }, 200, origin);
+      return out({ ok: true, ai: !s.aiOff, win: s.win || 0, pend: s.pend.length, tplAt: s.tplAt || 0, tplErr: s.tplErr || '', created: tpl, tpls: t.ok ? t.data.data || [] : { error: clean((t.data.error && t.data.error.message) || '', 200) } }, 200, origin);
     }
     /* Activer le numéro de l'eau (12/12/2026) : seulement ce numéro, avec le code de 6 chiffres choisi par Cheikh (jamais gardé ici),
        puis `wa.eauPhoneId` des réglages, pour que les reçus partent de ce numéro. */
@@ -1206,6 +1211,8 @@ async function waRoutes(req, env, url, origin) {
     const r = await fetch('https://graph.facebook.com/v21.0/' + EAU_PID + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text, preview_url: false } }) });
     const d = await r.json().catch(() => ({})), id = (d.messages && d.messages[0] && d.messages[0].id) || '', why = r.ok ? '' : clean((d.error && (d.error.error_user_msg || d.error.message)) || 'refusé par Meta', 200);
     await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id, to, text, t: Math.floor(Date.now() / 1000), fail: why || undefined }] }), { httpMetadata: { contentType: 'application/json' } });
+    /* Cheikh répond lui-même depuis le logiciel : l'assistant ne coupe pas la parole à ce client pendant 30 minutes (19/12/2026). */
+    if (r.ok) { try { const K = 'eau-' + to, c2 = await aiConv(env, K); c2.human = Date.now(); c2.msgs = (c2.msgs || []).concat([{ r: 'equipe', t: Date.now(), text: '[Cheikh] ' + text }]).slice(-14); await aiSave(env, K, c2); } catch (x) {} }
     return out(r.ok ? { ok: true } : { error: why }, r.ok ? 200 : 502, origin);
   }
   /* Suivi des cultures (demande du propriétaire, 09/12/2026 : « l'assistant doit accompagner sur les techniques et les intrants ») :
@@ -5669,7 +5676,7 @@ async function eauTell(env, evs) {
    (`message_eau`) : les copies attendent (`pend`) et partent dès qu'il répond. Suivi dans R2 `ai/eau-pont.json`. */
 const EAU_PONT = 'ai/eau-pont.json', EAU_TPL_TEXT = 'Bonjour {{1}},\nVous avez {{2}} nouveau(x) message(s) de clients des robinets d\'eau.\nRépondez à ce message pour les recevoir ici.';
 async function eauPontGet(env) { const o = await env.MEDIA.get(EAU_PONT); let s = {}; if (o) { try { s = await o.json(); } catch (e) {} } s.map = s.map || {}; s.pend = s.pend || []; return s; }
-async function eauPontPut(env, s) { const k = Object.keys(s.map); if (k.length > 400) k.slice(0, k.length - 400).forEach(x => delete s.map[x]); s.pend = s.pend.slice(-30); await env.MEDIA.put(EAU_PONT, JSON.stringify(s), { httpMetadata: { contentType: 'application/json' } }); }
+async function eauPontPut(env, s) { const k = Object.keys(s.map); if (k.length > 400) k.slice(0, k.length - 400).forEach(x => delete s.map[x]); s.pend = s.pend.slice(-30); if (s.seenB) s.seenB = s.seenB.slice(-60); if (s.rc) { s.rc.pends = (s.rc.pends || []).slice(-10); s.rc.chat = []; } await env.MEDIA.put(EAU_PONT, JSON.stringify(s), { httpMetadata: { contentType: 'application/json' } }); }
 async function eauPost(env, body) { const r = await fetch('https://graph.facebook.com/v21.0/' + EAU_PID + '/messages', { method: 'POST', headers: { Authorization: 'Bearer ' + env.WA_TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ messaging_product: 'whatsapp' }, body)) });
   const d = await r.json().catch(() => ({})); return { ok: r.ok, id: (d.messages && d.messages[0] && d.messages[0].id) || '', why: r.ok ? '' : clean((d.error && (d.error.error_user_msg || d.error.message)) || 'refusé par Meta', 200) }; }
 const eauTxt = (env, to, text) => eauPost(env, { to, type: 'text', text: { body: String(text).slice(0, 4000), preview_url: false } });
@@ -5684,13 +5691,18 @@ async function eauBridge(env, evs) {
   for (const e of evs) {
     if (e.from === EAU_BY) { /* Cheikh écrit depuis son WhatsApp personnel */
       s.win = Date.now(); ch = true;
+      if (e.id && (s.seenB || []).indexOf(e.id) >= 0) continue; s.seenB = (s.seenB || []).concat([e.id]).slice(-60); /* jamais deux fois le même message */
       if (s.pend.length) { const P = s.pend.splice(0); for (const p of P) await eauFwd(env, s, p); }
       const to = e.ctx ? s.map[e.ctx] : '';
-      if (!to) { if (!e.ctx && e.text) await eauTxt(env, EAU_BY, 'Pour répondre à un client, faites « Répondre » sur son message (appui long sur le message, puis ↩️).'); continue; }
+      /* Pas une réponse à un client : relevé d'un robinet (« relevé Omar Ndiaye 280 », photo du compteur avec le nom), « oui » / « non » (19/12/2026). */
+      if (!to) { let h = false; try { h = await eauCmd(env, s, e); } catch (x) { await eauTxt(env, EAU_BY, 'Pas fait (' + String(x && x.message || x).slice(0, 80) + '). Réessayez.'); h = true; }
+        if (!h && (e.text || e.media)) await eauTxt(env, EAU_BY, EAU_HELP); continue; }
       if (e.type !== 'text' || !e.text) { await eauTxt(env, EAU_BY, 'Pour l\'instant, seuls les messages écrits passent au client.'); continue; }
       const r = await eauTxt(env, to, e.text);
       await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id: r.id, to, text: e.text, t: Math.floor(Date.now() / 1000), fail: r.why || undefined, by: 'pont' }] }), { httpMetadata: { contentType: 'application/json' } });
-      if (r.ok) await eauPost(env, { to: EAU_BY, type: 'reaction', reaction: { message_id: e.id, emoji: '✅' } });
+      if (r.ok) { await eauPost(env, { to: EAU_BY, type: 'reaction', reaction: { message_id: e.id, emoji: '✅' } });
+        /* Cheikh parle lui-même à ce client : l'assistant ne lui coupe pas la parole pendant 30 minutes (comme sur le numéro de l'entreprise). */
+        try { const K = 'eau-' + to, c2 = await aiConv(env, K); c2.human = Date.now(); c2.msgs = (c2.msgs || []).concat([{ r: 'equipe', t: Date.now(), text: '[Cheikh] ' + e.text }]).slice(-14); await aiSave(env, K, c2); } catch (x) {} }
       else await eauTxt(env, EAU_BY, '⚠️ Pas envoyé à ' + eauTel(to) + ' : ' + r.why);
       continue;
     }
@@ -5703,6 +5715,145 @@ async function eauBridge(env, evs) {
     }
   }
   if (ch) await eauPontPut(env, s);
+}
+/* L'assistant sur le numéro de l'eau (demande du propriétaire, 19/12/2026 : « comme l'autre numéro, si l'assistant marche, il doit prendre le relais ») :
+   assistant en marche = il répond lui-même aux clients des robinets avec leur compte (eauAi) ; à l'arrêt, ou arrêté par Cheikh (`aiOff` de ai/eau-pont.json,
+   POST /wa/eau/pont { ai: false }), le pont d'avant reprend (eauBridge). Les messages de Cheikh vont toujours au pont (ses réponses par « Répondre »). */
+async function eauRoute(env, evs) {
+  const mine = evs.filter(e => e.from === EAU_BY), cl = evs.filter(e => e.from !== EAU_BY);
+  /* Messages de Cheikh : réponses aux clients et relevés (une photo du compteur se lit en plus de 30 secondes : la file d'attente donne le temps). */
+  for (const e of mine) { if (env.AI_Q) { try { await env.AI_Q.send({ eauBoss: e }); continue; } catch (x) {} } await eauBridge(env, [e]); }
+  if (!cl.length) return;
+  let on = !!(env.ANTHROPIC_KEY && env.GCP_SA && env.WA_TOKEN);
+  if (on) { try { const s = await eauPontGet(env); on = !s.aiOff && !(await aiDown(env)); } catch (e) { on = false; } }
+  if (!on) return eauBridge(env, cl);
+  for (const e of cl) { if (env.AI_Q) { try { await env.AI_Q.send({ eau: e }); continue; } catch (x) {} } await eauAi(env, e); }
+}
+/* Le compte d'un client de l'eau, lu d'après son numéro (phone ou phone2 de son robinet) : seulement ses propres robinets, reçus et paiements.
+   Même calcul que acct() de js/prive.js : tout ce qu'il a donné paie ses reçus du plus ancien au plus récent ; « payé avant » compte payé ; le surplus est une avance. */
+async function eauClientData(env, n) {
+  const L = await fsQuery(await saToken(env), 'prive', ['t', 'k', 'name', 'phone', 'name2', 'phone2', 'off', 'rid', 'cur', 'prev', 'conso', 'amount', 'd', 'at', 'due', 'first', 'hist', 'paidBefore', 'paid', 'rel', 'mode', 'prix', 'fixe', 'unit', 'tel', 'delai'], ['t', 'eau']);
+  const d9 = x => String(x || '').replace(/\D/g, '').slice(-9), me = String(n).slice(-9), sk = x => String(x.d || '') + String(+x.at || 0);
+  const R = Object.assign({ prix: 175, delai: 15, unit: 'm³', fixe: 0 }, L.find(x => x.k === 'reglage') || {});
+  const out = L.filter(x => x.k === 'robinet' && !x.off && (d9(x.phone) === me || d9(x.phone2) === me)).map(r => {
+    const rels = L.filter(x => x.k === 'releve' && x.rid === r.id).sort((x, y) => sk(y) > sk(x) ? 1 : -1), ids = {}; rels.forEach(x => { ids[x.id] = 1; });
+    const P = L.filter(x => x.k === 'in' && (x.rid === r.id || (x.rel && ids[x.rel]))).sort((x, y) => sk(y) > sk(x) ? 1 : -1);
+    let p = P.reduce((t, x) => t + Math.round(+x.amount || 0), 0), left = p, f = 0; const map = {};
+    rels.filter(x => !x.first && !x.hist && (+x.amount || 0) > 0).slice().reverse().forEach(x => { const m = Math.round(+x.amount || 0); f += m;
+      if (x.paidBefore) { p += m; map[x.id] = { paid: m, rest: 0 }; return; } const g = Math.min(m, left); left -= g; map[x.id] = { paid: g, rest: m - g }; });
+    const st = x => { const m = map[x.id]; if (x.first) return 'premier relevé, non facturé'; if (x.hist && !m) return 'repris des fiches d\'avant'; if (!m) return x.paid ? 'payé' : 'à payer';
+      return !m.rest ? 'payé' : m.paid ? 'payé ' + fmtF(m.paid) + ' F, reste ' + fmtF(m.rest) + ' F' : 'à payer'; };
+    const payeur = d9(r.phone2) === me && r.name2 ? r.name2 : '';
+    return { titulaire: r.name || '', qui_ecrit: payeur ? payeur + ' (2e numéro du robinet)' : r.name || '',
+      facture_en_tout: f, paye_en_tout: p, reste_a_payer: Math.max(0, f - p), avance: Math.max(0, p - f),
+      derniers_releves: rels.slice(0, 4).map(x => ({ date: eauD(x.d), ancien_index: x.first ? null : x.prev, nouvel_index: x.cur, consommation: x.first ? null : x.conso, montant: x.first ? 0 : Math.round(+x.amount || 0), date_limite: eauD(x.due), etat: st(x) })),
+      derniers_paiements: P.slice(0, 4).map(x => ({ date: eauD(x.d), montant: Math.round(+x.amount || 0), moyen: x.mode || '' })) };
+  });
+  return { aujourd_hui: eauD(new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date())), service: { prix: R.prix + ' F par ' + (R.unit || 'm³'), frais_fixes: +R.fixe || 0, payer_avant: 'le ' + R.delai + ' de chaque mois', numero_a_appeler: R.tel || '' }, client: out.length ? out : null };
+}
+const EAU_AI_TOOL = { name: 'reponse', description: 'Ta réponse au client du service de l\'eau.', input_schema: { type: 'object', properties: {
+  texte: { type: 'string', description: 'le message à envoyer au client, dans sa langue (français ou wolof), court et poli' },
+  passer_a_cheikh: { type: 'boolean', description: 'true si Cheikh doit voir ce message et répondre lui-même' },
+  raison: { type: 'string', description: 'pourquoi Cheikh doit le voir, en quelques mots' } }, required: ['texte', 'passer_a_cheikh'] } };
+function eauSys(D) {
+  return 'Tu es ' + AI_NAME + ', l\'assistant du service de l\'eau (robinets de Ngayen Daour) de Cheikh MBOW, sur WhatsApp (numéro 76 260 07 92). ' +
+    'Tu réponds aux clients des robinets d\'eau. Réponds dans la langue du client : français de tous les jours, ou wolof normal et naturel des Sénégalais (jamais un wolof artificiel). ' +
+    'Sois chaleureux, poli et court : 1 à 4 phrases, pas de longues listes ; les montants en francs CFA avec des espaces (« 1 750 F »).\n' +
+    'RÈGLES :\n- Utilise seulement les DONNÉES ci-dessous (son compte, ses relevés, ses paiements, le prix, le délai). N\'invente jamais un montant, une date, un index ni un numéro de paiement.\n' +
+    '- Tu ne parles jamais des autres clients. Tu ne parles pas de Saloum Automobile.\n' +
+    '- Le client dit qu\'il a payé : ne confirme rien, dis que Cheikh va vérifier, passer_a_cheikh=true.\n' +
+    '- Panne, fuite, coupure, compteur, contestation d\'un relevé ou d\'un montant, nouveau branchement, plainte, demande de parler à Cheikh, façon de payer quand les DONNÉES ne la donnent pas, ou tout ce que les DONNÉES ne disent pas : ' +
+    'réponds gentiment que Cheikh est prévenu et va lui répondre, passer_a_cheikh=true.\n' +
+    '- Numéro inconnu (client = null) : dis que c\'est le numéro du service de l\'eau et que Cheikh va lui répondre, passer_a_cheikh=true.\n' +
+    '- Simple salutation ou merci : réponds brièvement, passer_a_cheikh=false.\n\nDONNÉES :\n' + JSON.stringify(D);
+}
+async function eauAi(env, e) {
+  const n = String((e && e.from) || ''); if (!/^\d{8,15}$/.test(n)) return;
+  try {
+    const txt = String(e.text || '').trim();
+    if (!txt || ['text', 'button', 'interactive'].indexOf(e.type) < 0) return await eauBridge(env, [e]); /* vocal, photo… : Cheikh le voit */
+    const K = 'eau-' + n, c = await aiConv(env, K), now = Date.now(), day = new Date(now).toISOString().slice(0, 10);
+    c.seen = c.seen || []; if (c.seen.indexOf(e.id) >= 0) return; c.seen = c.seen.concat([e.id]).slice(-40);
+    c.msgs = (c.msgs || []).filter(x => now - x.t < 3 * 864e5); c.msgs.push({ r: 'client', t: now, text: txt }); c.msgs = c.msgs.slice(-14);
+    if (c.day !== day) { c.day = day; c.count = 0; }
+    /* Cheikh lui parle lui-même, ou ses réponses du jour sont données : le message va à Cheikh. */
+    if ((c.human && now - c.human < 30 * 60e3) || (c.count || 0) >= AI_DAY_MAX) { await aiSave(env, K, c); return await eauBridge(env, [e]); }
+    waTyping(env, EAU_PID, e.id);
+    const D = await eauClientData(env, n), hist = aiHist(c.msgs.slice(0, -1));
+    const ask = (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + 'Nouveau message du client' + (e.name ? ' (' + e.name + ')' : '') + ' : ' + txt;
+    const r = await aiCall(env, { max_tokens: 600, system: eauSys(D), messages: [{ role: 'user', content: ask }], tools: [EAU_AI_TOOL], tool_choice: { type: 'tool', name: 'reponse' } }, { small: true, force: 'reponse' });
+    const u = ((r && r.j && r.j.content) || []).find(x => x.type === 'tool_use' && x.name === 'reponse'), I = (u && u.input) || {};
+    let out = String(I.texte || '').trim().slice(0, 1500);
+    if (!out) { await aiSave(env, K, c); return await eauBridge(env, [e]); }
+    if (c.sig !== day) { c.sig = day; out += '\n' + AI_NAME + ', l\'assistant du service de l\'eau'; }
+    const s1 = await eauTxt(env, n, out);
+    await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id: s1.id, to: n, text: out, t: Math.floor(Date.now() / 1000), fail: s1.why || undefined, by: 'assistant' }] }), { httpMetadata: { contentType: 'application/json' } });
+    if (s1.ok) { c.count = (c.count || 0) + 1; c.msgs.push({ r: 'assistant', t: Date.now(), text: out }); c.msgs = c.msgs.slice(-14); }
+    await aiSave(env, K, c);
+    /* Cheikh doit le voir (ou la réponse n'est pas partie) : le message lui est recopié comme avant, avec ce que l'assistant a répondu. */
+    if (I.passer_a_cheikh || !s1.ok) await eauBridge(env, [Object.assign({}, e, { text: txt + '\n\n🤖 ' + (s1.ok ? 'L\'assistant lui a répondu : « ' + out.split('\n')[0].slice(0, 300) + ' »' : 'L\'assistant n\'a pas pu lui répondre') + (I.raison ? ' (' + String(I.raison).slice(0, 120) + ')' : '') })]);
+  } catch (x) { try { await eauBridge(env, [e]); } catch (y) {} }
+}
+/* Relevé des robinets depuis le numéro de l'eau (demande du propriétaire, 19/12/2026 : « à partir de WhatsApp sur 76 260 07 92 qu'on doit faire le relevé ») :
+   Cheikh écrit au 76 260 07 92 depuis son WhatsApp personnel « relevé Omar Ndiaye 280 », ou envoie la photo du compteur avec le nom en légende ;
+   même calcul et même fiche que par le numéro de l'entreprise (eauRelPrep, eauPrep) ; « oui » enregistre et envoie le reçu (eauDo), « non » laisse tomber.
+   Les fiches qui attendent sont gardées dans ai/eau-pont.json (`rc`). */
+const EAU_KW = /relev|compteur|index|robinet|nouveau client/i;
+const EAU_HELP = 'Pour répondre à un client, faites « Répondre » sur son message (appui long sur le message, puis ↩️).\n\nPour un relevé : écrivez « relevé Omar Ndiaye 280 », ou envoyez la photo du compteur avec le nom du client en légende.';
+async function eauRelPrep(env, EAU, txt, m, pends) {
+  const R0 = eauFind(EAU.robs, txt), num = v => +String(v).replace(',', '.');
+  const photo = async () => { if (!m.media) return null; const BM = await aiMedia(env, m).catch(() => null); const rd = BM && BM.kind === 'photo' ? await eauRead(env, BM.blocks[0]) : null;
+    return rd && rd.lisible && +rd.index >= 0 ? { idx: Math.floor(+rd.index), sure: !!rd.sur, how: 'lu sur la photo' } : null; };
+  if (R0) {
+    let rest = eauNorm(txt).replace(eauNorm(R0.name), ' ').replace(R0.num ? eauNorm(R0.num) : '#', ' '); const dep = rest.match(/(?:depuis|ancien|de)\s*(\d{1,7}(?:[.,]\d+)?)\b/); if (dep) rest = rest.replace(dep[0], ' ');
+    const nums = rest.match(/\b\d{1,7}(?:[.,]\d+)?\b/g) || [], g = nums.length ? { idx: num(nums[nums.length - 1]), sure: true, how: 'écrit dans votre message' } : await photo();
+    if (!g) return { msg: 'Je n\'arrive pas à lire le compteur de ' + R0.name + '. Envoyez une photo plus nette, ou écrivez : « relevé ' + R0.name + ' 280 ».' };
+    const PR = eauPrep(EAU, R0, g.idx, g.how, g.sure, dep ? num(dep[1]) : null); if (PR.err) return { msg: PR.err };
+    return { T: PR.T, label: 'Relevé du compteur de ' + R0.name, drop: z => !!(z && z.kind === 'eaurel' && z.payload && z.payload.rid === R0.id) };
+  }
+  /* Client pas encore dans les robinets (demande du propriétaire, 10/12/2026 : « si le nouveau client n'a pas été ajouté, l'assistant doit le faire ; sans numéro WhatsApp
+     il doit l'enregistrer comme ça ; il demande seulement les informations dont on a besoin ») : nom et chiffre lus dans le message (ou la photo), numéro s'il est écrit ;
+     « oui » ajoute le client (avec ou sans numéro) et son premier relevé, compté depuis 0. */
+  if (!EAU_KW.test(txt)) return null;
+  const telRe = /(?:\+|00)?(?:221[\s.-]?)?(?:7[05678]|33)[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}/, tm = txt.match(telRe), tel = tm ? tm[0].replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1') : '';
+  let t2 = txt.replace(tm ? tm[0] : '\u0000', ' '); const dep = t2.match(/(?:depuis|ancien|de)\s*(\d{1,7}(?:[.,]\d+)?)\b/i); if (dep) t2 = t2.replace(dep[0], ' ');
+  const nums = t2.match(/\b\d{1,7}(?:[.,]\d+)?\b/g) || [];
+  const STOP = /^(relev[eé]s?|du|de|des|d|le|la|les|l|pour|compteur|index|robinet|nouveau|nouvelle|client|cliente|num[eé]ro|tel|t[eé]l[eé]phone|whatsapp|m3|m³|mc|et|son|sa|n|no|chez|est|a|à)$/i;
+  const name = t2.replace(/\b\d+(?:[.,]\d+)?\b/g, ' ').replace(/[^A-Za-zÀ-ÿ' -]/g, ' ').split(/\s+/).filter(w => w && !STOP.test(w.replace(/'.*$/, ''))).slice(0, 5).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ').trim();
+  if (name.length < 2) return { msg: 'Quel est le nom du client ? Écrivez par exemple : « relevé Moussa Diop 12 » (avec son numéro WhatsApp si vous l\'avez).' };
+  const g = nums.length ? { idx: num(nums[nums.length - 1]), sure: true, how: 'écrit dans votre message' } : await photo();
+  if (!g) return { msg: name + ' n\'est pas encore dans vos robinets : je vais l\'ajouter. Quel chiffre montre son compteur ? Écrivez « relevé ' + name + ' 12 », ou envoyez la photo du compteur avec son nom.' };
+  const old = (pends || []).find(z => z && z.kind === 'eaurel' && z.rob && eauNorm(z.rob.name) === eauNorm(name));
+  const r0 = { id: old ? old.payload.rid : 'wa-r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, phone: tel || (old && old.rob.phone) || '' };
+  const PR = eauPrep(EAU, r0, g.idx, g.how, g.sure, dep ? num(dep[1]) : null); if (PR.err) return { msg: PR.err };
+  PR.T.rob = { owner: 'prive', t: 'eau', k: 'robinet', name, phone: r0.phone, phone2: '', name2: '', num: '', place: '', idx0: 0, wa: true };
+  PR.T.preview = '🆕 Nouveau client : ' + name + ' (pas encore dans vos robinets : il sera ajouté en bas de la liste).\n' + (r0.phone ? '📱 WhatsApp : ' + r0.phone + '\n' : '📵 Pas de numéro WhatsApp. Si vous l\'avez, renvoyez-le (ex. « relevé ' + name + ' ' + g.idx + ' 77 123 45 67 ») ; sinon répondez « oui » : il sera enregistré sans numéro et le reçu viendra chez vous.\n') + PR.T.preview;
+  return { T: PR.T, label: 'Nouveau client et relevé de ' + name, drop: z => z === old };
+}
+/* Message de Cheikh au numéro de l'eau qui n'est pas une réponse à un client : true = traité. */
+async function eauCmd(env, s, e) {
+  const txt = String(e.text || '').trim(); s.rc = s.rc || {}; const R = s.rc;
+  R.pends = (R.pends || []).filter(x => x && Date.now() - (x.at || 0) <= 864e5);
+  const yn = R.pends.length && txt ? /^\s*(oui|waaw|ok|non|annuler?)\s*((?:n°\s*)?(?:\d+[\s,]*(?:et\s*)?)*)[.!]*\s*$/i.exec(txt) : null;
+  if (yn) {
+    const yes = !/^(non|annul)/i.test(yn[1]), nums = (yn[2].match(/\d+/g) || []).map(Number), pick = R.pends.filter(x => !nums.length || nums.indexOf(x.no) >= 0);
+    if (!pick.length) { await eauTxt(env, EAU_BY, 'Je ne trouve pas ce numéro. En attente : ' + R.pends.map(x => 'n° ' + x.no).join(', ') + '.'); return true; }
+    R.pends = R.pends.filter(x => pick.indexOf(x) < 0); await eauPontPut(env, s); /* retiré avant d'écrire : jamais enregistré deux fois */
+    if (!yes) { await eauTxt(env, EAU_BY, 'D\'accord, laissé tomber (' + pick.map(x => 'n° ' + x.no).join(', ') + ').'); return true; }
+    const said = [], back = [];
+    for (const T of pick) { const r = await eauDo(env, T); if (/^Pas enregistré/.test(r)) back.push(T); said.push((pick.length > 1 ? 'N° ' + T.no + ' : ' : '') + r); }
+    if (back.length) { R.pends = R.pends.concat(back); await eauPontPut(env, s); }
+    await eauTxt(env, EAU_BY, said.join('\n\n')); return true;
+  }
+  if (!(e.media || EAU_KW.test(txt))) return false;
+  if (!txt) { await eauTxt(env, EAU_BY, 'Écrivez le nom du client en légende de la photo du compteur, ou : « relevé Omar Ndiaye 280 ».'); return true; }
+  const EAU = await eauData(env).catch(() => null);
+  if (!EAU) { await eauTxt(env, EAU_BY, 'Je n\'arrive pas à lire vos robinets pour l\'instant. Réessayez dans un instant.'); return true; }
+  const P = await eauRelPrep(env, EAU, txt, { media: e.media, mime: e.mime }, R.pends);
+  if (!P) return false;
+  if (P.msg) { await eauTxt(env, EAU_BY, P.msg); return true; }
+  R.pends = R.pends.filter(z => !P.drop(z));
+  await eauTxt(env, EAU_BY, recuPush(R, P.T, P.label)); return true;
 }
 /* ===== Saloum Agro depuis le WhatsApp personnel de Cheikh, sans l'assistant (demande du propriétaire, 12/12/2026 : « je parle de côté Saloum Agro » ;
    choix : répondre aux clients, noter ventes et dépenses, recevoir les ventes ; numéro de l'entreprise 76 628 96 24).
@@ -6309,43 +6460,13 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
       await aiSave(env, K, c); await aiSend(env, phoneId, n, (R && R.said) || HELP); return;
     }
   }
-  let EAU = null, R0 = null;
-  /* Relevé d'un robinet d'eau (Cheikh seulement) : photo du compteur avec le nom du client, ou « relevé <client> <chiffre> ». */
-  if (n === EAU_BY && !voice && txt && (m.media || /relev|compteur|index|robinet|nouveau client/i.test(txt)) && (EAU = await eauData(env).catch(() => null)) && (R0 = eauFind(EAU.robs, txt))) {
-    let rest = eauNorm(txt).replace(eauNorm(R0.name), ' ').replace(R0.num ? eauNorm(R0.num) : '#', ' '); const dep = rest.match(/(?:depuis|ancien|de)\s*(\d{1,7}(?:[.,]\d+)?)\b/); if (dep) rest = rest.replace(dep[0], ' '); const start = dep ? +dep[1].replace(',', '.') : null, nums = rest.match(/\b\d{1,7}(?:[.,]\d+)?\b/g) || [];
-    let idx = null, sure = true, how = '';
-    if (nums.length) { idx = +nums[nums.length - 1].replace(',', '.'); how = 'écrit dans votre message'; }
-    else if (m.media) { const BM = await aiMedia(env, m).catch(() => null); const rd = BM && BM.kind === 'photo' ? await eauRead(env, BM.blocks[0]) : null; if (rd && rd.lisible && +rd.index >= 0) { idx = Math.floor(+rd.index); sure = !!rd.sur; how = 'lu sur la photo'; } }
-    if (idx == null) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'arrive pas à lire le compteur de ' + R0.name + '. Envoyez une photo plus nette, ou écrivez : « relevé ' + R0.name + ' 280 ».'); return; }
-    const PR = eauPrep(EAU, R0, idx, how, sure, start);
-    if (PR.err) { await aiSave(env, K, c); await aiSend(env, phoneId, n, PR.err); return; }
-    const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40);
-    c2.pends = (c2.pends || []).filter(z => !(z && z.kind === 'eaurel' && z.payload && z.payload.rid === R0.id));
-    const said = recuPush(c2, PR.T, 'Relevé du compteur de ' + R0.name); await aiSave(env, K, c2); await aiReply(env, phoneId, n, said, null); return;
-  }
-  /* Relevé d'un client qui n'est pas encore dans les robinets (demande du propriétaire, 10/12/2026 : « si le nouveau client n'a pas été ajouté, l'assistant doit le faire ;
-     sans numéro WhatsApp il doit l'enregistrer comme ça ; il demande seulement les informations dont on a besoin ») : nom et chiffre lus dans le message (ou la photo),
-     numéro s'il est écrit ; la fiche dit ce qui manque, et « oui » ajoute le client (avec ou sans numéro) et son premier relevé, compté depuis 0. */
-  if (n === EAU_BY && !voice && txt && EAU && !R0 && /relev|compteur|index|robinet|nouveau client/i.test(txt)) {
-    const telRe = /(?:\+|00)?(?:221[\s.-]?)?(?:7[05678]|33)[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}/, tm = txt.match(telRe), tel = tm ? tm[0].replace(/\D/g, '').replace(/^00/, '').replace(/^(\d{9})$/, '221$1') : '';
-    let t2 = txt.replace(tm ? tm[0] : '\u0000', ' '); const dep = t2.match(/(?:depuis|ancien|de)\s*(\d{1,7}(?:[.,]\d+)?)\b/i); if (dep) t2 = t2.replace(dep[0], ' ');
-    const nums = t2.match(/\b\d{1,7}(?:[.,]\d+)?\b/g) || [];
-    const STOP = /^(relev[eé]s?|du|de|des|d|le|la|les|l|pour|compteur|index|robinet|nouveau|nouvelle|client|cliente|num[eé]ro|tel|t[eé]l[eé]phone|whatsapp|m3|m³|mc|et|son|sa|n|no|chez|est|a|à)$/i;
-    const name = t2.replace(/\b\d+(?:[.,]\d+)?\b/g, ' ').replace(/[^A-Za-zÀ-ÿ' -]/g, ' ').split(/\s+/).filter(w => w && !STOP.test(w.replace(/'.*$/, ''))).slice(0, 5).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ').trim();
-    if (name.length < 2) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Quel est le nom du client ? Écrivez par exemple : « relevé Moussa Diop 12 » (avec son numéro WhatsApp si vous l\'avez).'); return; }
-    let idx = null, sure = true, how = '';
-    if (nums.length) { idx = +nums[nums.length - 1].replace(',', '.'); how = 'écrit dans votre message'; }
-    else if (m.media) { const BM = await aiMedia(env, m).catch(() => null); const rd = BM && BM.kind === 'photo' ? await eauRead(env, BM.blocks[0]) : null; if (rd && rd.lisible && +rd.index >= 0) { idx = Math.floor(+rd.index); sure = !!rd.sur; how = 'lu sur la photo'; } }
-    if (idx == null) { await aiSave(env, K, c); await aiSend(env, phoneId, n, name + ' n\'est pas encore dans vos robinets : je vais l\'ajouter. Quel chiffre montre son compteur ? Écrivez « relevé ' + name + ' 12 », ou envoyez la photo du compteur avec son nom.'); return; }
-    const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40);
-    const old = (c2.pends || []).find(z => z && z.kind === 'eaurel' && z.rob && eauNorm(z.rob.name) === eauNorm(name));
-    const r0 = { id: old ? old.payload.rid : 'wa-r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, phone: tel || (old && old.rob.phone) || '' };
-    const PR = eauPrep(EAU, r0, idx, how, sure, dep ? +dep[1].replace(',', '.') : null);
-    if (PR.err) { await aiSave(env, K, c); await aiSend(env, phoneId, n, PR.err); return; }
-    PR.T.rob = { owner: 'prive', t: 'eau', k: 'robinet', name, phone: r0.phone, phone2: '', name2: '', num: '', place: '', idx0: 0, wa: true };
-    PR.T.preview = '🆕 Nouveau client : ' + name + ' (pas encore dans vos robinets : il sera ajouté en bas de la liste).\n' + (r0.phone ? '📱 WhatsApp : ' + r0.phone + '\n' : '📵 Pas de numéro WhatsApp. Si vous l\'avez, renvoyez-le (ex. « relevé ' + name + ' ' + idx + ' 77 123 45 67 ») ; sinon répondez « oui » : il sera enregistré sans numéro et le reçu viendra chez vous.\n') + PR.T.preview;
-    c2.pends = (c2.pends || []).filter(z => z !== old);
-    const said = recuPush(c2, PR.T, 'Nouveau client et relevé de ' + name); await aiSave(env, K, c2); await aiReply(env, phoneId, n, said, null); return;
+  /* Relevé d'un robinet d'eau (Cheikh seulement) : photo du compteur avec le nom du client, ou « relevé <client> <chiffre> » ; client pas encore dans les robinets :
+     il est ajouté (10/12/2026). Même préparation que sur le numéro de l'eau (eauRelPrep, 19/12/2026). */
+  if (n === EAU_BY && !voice && txt && (m.media || EAU_KW.test(txt))) {
+    const EAU = await eauData(env).catch(() => null), c2 = await aiConv(env, K), P = EAU ? await eauRelPrep(env, EAU, txt, m, c2.pends || []) : null;
+    if (P && P.msg) { await aiSave(env, K, c); await aiSend(env, phoneId, n, P.msg); return; }
+    if (P && P.T) { c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40); c2.pends = (c2.pends || []).filter(z => !P.drop(z));
+      const said = recuPush(c2, P.T, P.label); await aiSave(env, K, c2); await aiReply(env, phoneId, n, said, null); return; }
   }
   if (voice) { const BM = await aiMedia(env, m).catch(() => null); lang = BM && BM.lang || 'fr'; if (!BM || !BM.heard) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } txt = BM.heard; if (BM.alt) txt += HEAR_NOTE(BM.alt); } /* plus de « 🎤 J'ai compris : … » écrit avant la réponse : vocal pour vocal (16/12/2026) */
   else if (m.media && who.tools.indexOf('noter_depense') >= 0) {
@@ -7179,7 +7300,7 @@ async function ticketsSite(req, url) {
 
 export default {
   async scheduled(event, env, ctx) { env = vault(env); ctx.waitUntil(vaultMove(env).catch(() => {})); ctx.waitUntil(autoTick(env)); ctx.waitUntil(rdvTick(env).catch(() => {})); ctx.waitUntil(motivTick(env).catch(() => {})); ctx.waitUntil(aiTick(env).catch(() => {})); ctx.waitUntil(aiHealth(env).catch(() => {})); /* plus de placeTick, freyTick ni infoTick toutes les 5 minutes (17/12/2026) : seulement la pièce que Mandiaye ouvre, fillOne() */ ctx.waitUntil(cultTick(env).catch(() => {})); ctx.waitUntil(agroSalesTick(env).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiCoach(env, C) : null).catch(() => {})); ctx.waitUntil(aiConf().then(C => C.on && env.ANTHROPIC_KEY ? aiTrain(env, C) : null).catch(() => {})); },
-  async queue(batch, env, ctx) { env = vault(env); env.QUEUED = true; for (const msg of batch.messages) { try { const b = msg.body || {}; if (b.m && b.phoneId) await aiHandle(env, b.m, b.phoneId); } catch (e) {} msg.ack(); } },
+  async queue(batch, env, ctx) { env = vault(env); env.QUEUED = true; for (const msg of batch.messages) { try { const b = msg.body || {}; if (b.eau) await eauAi(env, b.eau); else if (b.eauBoss) await eauBridge(env, [b.eauBoss]); else if (b.m && b.phoneId) await aiHandle(env, b.m, b.phoneId); } catch (e) {} msg.ack(); } },
   async fetch(req, env, ctx) {
     env = vault(env);
     const origin = req.headers.get('Origin') || '';
