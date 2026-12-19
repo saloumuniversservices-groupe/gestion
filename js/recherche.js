@@ -290,18 +290,65 @@
       '<div class="pv-zoom"><button type="button" class="btn sm ghost" data-z="-1" aria-label="Plus petit">−</button><span id="pvZ">100 %</span><button type="button" class="btn sm ghost" data-z="1" aria-label="Plus grand">+</button><span class="grow"></span><span class="small muted" id="pvN"></span></div>' +
       '<div class="pv-pages" id="pvP"><div class="empty">Ouverture du document…</div></div>';
     var mount = function (el) {
-        var box = el.querySelector('#pvP'), zoom = 1, blob = null;
-        el.querySelector('.pv-zoom').onclick = function (e) { var b = e.target.closest('[data-z]'); if (!b) return; zoom = Math.max(1, Math.min(3, zoom + (+b.dataset.z) * 0.5)); box.style.setProperty('--pvz', zoom); el.querySelector('#pvZ').textContent = Math.round(zoom * 100) + ' %'; };
+        var box = el.querySelector('#pvP'), zoom = 1, blob = null, zl = el.querySelector('#pvZ'), pdoc = null, cw = 0, sharpT = 0;
+        /* Agrandir et déplacer avec les doigts (le propriétaire, 19/12/2026, vidéo d'une facture : « comment déplacer la facture de tous les côtés avec un seul doigt quand on l'a zoomée ») :
+           le document défile dans sa propre zone, dans les deux sens (un doigt) ; deux doigts l'agrandissent autour des doigts (pas tout l'écran du téléphone) ;
+           toucher deux fois agrandit ou revient à 100 % ; sur ordinateur : Ctrl + molette, et on le tire avec la souris. setZ garde sous les doigts le même point de la page. */
+        var setZ = function (z, cx, cy, ax, ay) {
+          z = Math.max(1, Math.min(4, z)); var r = box.getBoundingClientRect(), px = cx == null ? box.clientWidth / 2 : cx - r.left, py = cy == null ? box.clientHeight / 2 : cy - r.top;
+          if (ax == null) { ax = (box.scrollLeft + px) / zoom; ay = (box.scrollTop + py) / zoom; }
+          zoom = z; box.style.setProperty('--pvz', z); box.classList.toggle('pv-zoomed', z > 1.01);
+          box.scrollLeft = ax * z - px; box.scrollTop = ay * z - py;
+          if (zl) zl.textContent = Math.round(z * 100) + ' %';
+          clearTimeout(sharpT); sharpT = setTimeout(sharp, 450);
+        };
+        /* Agrandi, la page est redessinée plus finement (lisible de près), au plus 12 millions de points par page et pour 3 pages au plus. */
+        var sharp = function () {
+          if (!pdoc || pdoc.numPages > 3 || !document.body.contains(box)) return;
+          [].forEach.call(box.querySelectorAll('canvas.pv-page'), function (c) {
+            var n = +c.dataset.n; if (!n || c.dataset.busy) return;
+            pdoc.getPage(n).then(function (pg) {
+              var v0 = pg.getViewport({ scale: 1 }), want = Math.min(2800, Math.sqrt(12e6 * v0.width / v0.height), cw * zoom * Math.min(3, window.devicePixelRatio || 1));
+              if (want <= c.width * 1.15) return;
+              var vp = pg.getViewport({ scale: want / v0.width }), c2 = document.createElement('canvas'); c.dataset.busy = 1;
+              c2.width = Math.floor(vp.width); c2.height = Math.floor(vp.height); c2.className = 'pv-page'; c2.dataset.n = n; c2.setAttribute('aria-label', 'Page ' + n);
+              return pg.render({ canvasContext: c2.getContext('2d'), viewport: vp }).promise.then(function () { if (c.parentNode) c.parentNode.replaceChild(c2, c); });
+            }).catch(function () { delete c.dataset.busy; });
+          });
+        };
+        el.querySelector('.pv-zoom').onclick = function (e) { var b = e.target.closest('[data-z]'); if (!b) return; setZ(zoom + (+b.dataset.z) * 0.5); };
+        var P = null, T = null, last = null, dist = function (t) { var x = t[0].clientX - t[1].clientX, y = t[0].clientY - t[1].clientY; return Math.sqrt(x * x + y * y) || 1; }, mid = function (t) { return [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2]; };
+        box.addEventListener('touchstart', function (e) {
+          if (e.touches.length === 2) { e.preventDefault(); var m = mid(e.touches), r = box.getBoundingClientRect(); T = null; P = { d: dist(e.touches), z: zoom, ax: (box.scrollLeft + m[0] - r.left) / zoom, ay: (box.scrollTop + m[1] - r.top) / zoom }; return; }
+          T = e.touches.length === 1 && !P ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
+        }, { passive: false });
+        box.addEventListener('touchmove', function (e) {
+          if (P && e.touches.length === 2) { e.preventDefault(); var m = mid(e.touches); setZ(P.z * dist(e.touches) / P.d, m[0], m[1], P.ax, P.ay); return; }
+          if (T && e.touches.length === 1 && (Math.abs(e.touches[0].clientX - T.x) > 10 || Math.abs(e.touches[0].clientY - T.y) > 10)) T = null;
+        }, { passive: false });
+        box.addEventListener('touchend', function (e) {
+          if (P) { if (!e.touches.length) P = null; return; }
+          if (!T || e.touches.length || Date.now() - T.t > 280) { T = null; return; }
+          var now = Date.now(); if (last && now - last.t < 330 && Math.abs(last.x - T.x) < 30 && Math.abs(last.y - T.y) < 30) { e.preventDefault(); setZ(zoom > 1.01 ? 1 : 2.5, T.x, T.y); last = null; } else last = { x: T.x, y: T.y, t: now };
+          T = null;
+        }, { passive: false });
+        box.addEventListener('wheel', function (e) { if (!e.ctrlKey) return; e.preventDefault(); setZ(zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX, e.clientY); }, { passive: false });
+        box.addEventListener('mousedown', function (e) {
+          if (e.button !== 0 || zoom <= 1.01) return; e.preventDefault(); var x = e.clientX, y = e.clientY, sl = box.scrollLeft, st = box.scrollTop; box.classList.add('pv-drag');
+          var mv = function (ev) { box.scrollLeft = sl - (ev.clientX - x); box.scrollTop = st - (ev.clientY - y); }, up = function () { box.classList.remove('pv-drag'); document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); };
+          document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+        });
+        box.addEventListener('dblclick', function (e) { setZ(zoom > 1.01 ? 1 : 2.5, e.clientX, e.clientY); });
         bindDocBar(el.querySelector('#pvBar'), function () { return blob ? Promise.resolve(blob) : get(); }, fname, msg, phone);
         Promise.all([get(), loadPdfJs()]).then(function (r) {
           blob = r[0]; return blob.arrayBuffer().then(function (buf) { return r[1].getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise; });
         }).then(function (doc) {
-          box.innerHTML = ''; el.querySelector('#pvN').textContent = doc.numPages + ' page' + (doc.numPages > 1 ? 's' : '');
-          var w = Math.max(320, Math.min(1100, box.clientWidth || 600)), dpr = Math.min(3, window.devicePixelRatio || 1) * 1.5, chain = Promise.resolve();
+          pdoc = doc; box.innerHTML = ''; el.querySelector('#pvN').textContent = doc.numPages + ' page' + (doc.numPages > 1 ? 's' : '');
+          var w = Math.max(320, Math.min(1100, box.clientWidth || 600)), dpr = Math.min(3, window.devicePixelRatio || 1) * 1.5, chain = Promise.resolve(); cw = box.clientWidth || w;
           for (var i = 1; i <= doc.numPages; i++) (function (n) {
             chain = chain.then(function () { return doc.getPage(n); }).then(function (pg) {
               var v0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: w * dpr / v0.width }), c = document.createElement('canvas');
-              c.width = Math.floor(vp.width); c.height = Math.floor(vp.height); c.className = 'pv-page'; c.setAttribute('aria-label', 'Page ' + n);
+              c.width = Math.floor(vp.width); c.height = Math.floor(vp.height); c.className = 'pv-page'; c.dataset.n = n; c.setAttribute('aria-label', 'Page ' + n);
               if (!document.body.contains(box)) throw 0; box.appendChild(c);
               return pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
             });

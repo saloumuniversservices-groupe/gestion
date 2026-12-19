@@ -1604,6 +1604,12 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .pv-pages{--pvz:1;overflow:auto;background:#e9ece8;border-radius:12px;padding:10px}
 .pv-page{display:block;width:calc(100% * var(--pvz));height:auto;margin:0 auto 10px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.18);border-radius:2px}
 .pv-page:last-child{margin-bottom:0}
+/* Agrandir et déplacer la facture avec les doigts (19/12/2026, v922) : le document défile dans sa propre zone, dans les deux sens, avec un seul doigt ;
+   deux doigts l'agrandissent (js : viewPdf de recherche.js), pas tout l'écran du téléphone. Dans la fenêtre, la zone prend toute la place qui reste. */
+.pv-pages{touch-action:pan-x pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.pv-pages.pv-zoomed{cursor:grab}
+.pv-pages.pv-drag{cursor:grabbing;user-select:none}
+.sheet.pv-sheet>.pv-pages{flex:1 1 0;min-height:min(62vh,460px)}
 @media (max-width:600px){.pv-pages{padding:6px}}
 /* Documents : la page qui range toutes les pièces de l'entreprise. */
 .dc-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
