@@ -671,7 +671,7 @@
       .replace(/(^|\s)[+·](?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
     if (/^en tout$/i.test(note0)) note0 = '';
     if (!R0.length) R0.push({ q: '', px: '' });
-    var row = function (r) { return '<div class="row" data-er style="gap:6px;margin:6px 0;align-items:center"><input class="input" type="number" inputmode="decimal" data-q placeholder="Nombre de ' + a.esc(un(L, 2)) + '" aria-label="Nombre de ' + a.esc(un(L, 2)) + '" value="' + (r.q || '') + '" style="flex:1 1 0;min-width:0"><span>×</span><input class="input" type="number" inputmode="numeric" data-p placeholder="CFA ' + a.esc(parU(un(L, 1))) + '" aria-label="CFA ' + a.esc(parU(un(L, 1))) + '" value="' + (r.px || '') + '" style="flex:1.3 1 0;min-width:0"><button type="button" class="btn ghost btn-retirer" data-x aria-label="Retirer">Retirer</button></div>'; };
+    var row = function (r) { return '<div class="row lot-px" data-er style="gap:6px;margin:6px 0;align-items:center"><input class="input" type="number" inputmode="decimal" data-q placeholder="Nombre de ' + a.esc(un(L, 2)) + '" aria-label="Nombre de ' + a.esc(un(L, 2)) + '" value="' + (r.q || '') + '" style="flex:1 1 0;min-width:0"><span>×</span><input class="input" type="number" inputmode="numeric" data-p placeholder="Prix ' + a.esc(parU(un(L, 1))) + '" aria-label="Prix ' + a.esc(parU(un(L, 1))) + ' en CFA" value="' + (r.px || '') + '" style="flex:1 1 0;min-width:0"><button type="button" class="btn ghost btn-retirer" data-x aria-label="Retirer">Retirer</button></div>'; };
     a.sheet('<h2>Modifier le frais</h2>' + (LK ? '<div class="note">« ' + a.esc(F.label || 'Frais') + ' » (' + a.fmt(old) + ' F) est déjà compté quand ' + a.esc(PV ? PV.name : 'le vendeur') + ' a remis l\'argent. Écrivez le vrai calcul ci-dessous : la différence sera notée à part, « ' + a.esc(F.label || 'Frais') + ' · Supplément », sans toucher à ce qui est déjà compté, et comptée tout de suite partout (ses factures, Dépenses, Comptes de caisse, bénéfice).</div>' : '<div class="muted small">Le même frais est changé, jamais enregistré une 2e fois' + (F.exp ? ' ; sa dépense dans Dépenses change avec lui' : '') + '.</div>') +
       '<div class="field"' + (LK ? ' hidden' : '') + '><span>Quoi</span>' + ch('eK', K, F.k || 'autre') + '</div>' +
       '<label class="field" id="eLw"' + (F.k === 'autre' && !LK ? '' : ' hidden') + '><span>Nom du frais</span><input class="input" id="eL" value="' + a.esc(F.k === 'autre' ? F.label || '' : '') + '"></label>' +
@@ -691,9 +691,10 @@
       };
       el.addEventListener('change', function () { $('eLw').hidden = LK || val('eK') !== 'autre'; if ($('ePw')) $('ePw').hidden = !!val('eW'); });
       el.addEventListener('input', function (e) { if (e.target.closest('#eR')) sum(); });
-      $('eA').onclick = function () { var d = document.createElement('div'); d.innerHTML = row({ q: '', px: '' }); $('eR').appendChild(d.firstChild); };
-      $('eR').onclick = function (e) { var x = e.target.closest('[data-x]'); if (!x) return; var r = x.closest('[data-er]'); if (el.querySelectorAll('[data-er]').length > 1) r.remove(); else [].forEach.call(r.querySelectorAll('input'), function (i) { i.value = ''; }); sum(); };
-      sum();
+      var xs = function () { var R = el.querySelectorAll('[data-er]'); [].forEach.call(R, function (r) { r.querySelector('[data-x]').style.display = R.length < 2 ? 'none' : ''; }); };
+      $('eA').onclick = function () { var d = document.createElement('div'); d.innerHTML = row({ q: '', px: '' }); $('eR').appendChild(d.firstChild); xs(); };
+      $('eR').onclick = function (e) { var x = e.target.closest('[data-x]'); if (!x) return; var r = x.closest('[data-er]'); if (el.querySelectorAll('[data-er]').length > 1) r.remove(); else [].forEach.call(r.querySelectorAll('input'), function (i) { i.value = ''; }); xs(); sum(); };
+      xs(); sum();
       $('eGo').onclick = function () {
         var R = rows(), k = val('eK') || 'autre', m = Math.round(num($('eM').value)), lab = $('eL').value.trim(), note = $('eT').value.trim(), b = this, err = function (t) { $('eE').textContent = t; $('eE').hidden = !t; };
         if (R.bad) return err('Écrivez les ' + un(L, 2) + ' et le prix de chaque ligne (ou retirez la ligne).');
