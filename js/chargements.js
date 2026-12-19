@@ -57,6 +57,8 @@
   }
 
   /* Le calcul d'un chargement : chaque vendeur (remis, vendu, perdu, revenu, il lui reste), l'argent (facturé, payé, il doit), les frais et le bénéfice. */
+  /* Ventes d'un chargement dont la facture n'est pas annulée (une facture annulée reste dans la liste mais ne compte plus). */
+  function liveV(L) { return (L.ventes || []).filter(function (x) { var s = SALES[x.id]; return !(s && s.status === 'annulee'); }); }
   function calc(L) {
     var r = { q: +L.q || 0, given: 0, sold: 0, gross: 0, com: 0, lost: 0, back: 0, left: 0, frais: 0, owes: 0, comDue: 0, V: [], F: [] };
     var live = function (f) { var e = EXPS[f.exp]; return !e || e.status !== 'annulee'; };
@@ -217,7 +219,7 @@
         (stkTxt(L) ? '<div class="note small">' + esc(stkTxt(L)) + '</div>' : '') +
         '<div class="grid4">' + k('Envoyés', qn(L, c.q)) + k('Vendus', qn(L, c.sold)) + k('Chez les vendeurs', qn(L, c.left)) + (c.notGiven > 0 ? k('Pas encore donnés', qn(L, c.notGiven)) : '') + (c.lost + c.back > 0 ? k('Perdus ou revenus', qn(L, c.lost + c.back)) : '') +
         k('Bénéfice à ce jour', fmt(c.benef) + ' F', c.benef < 0 ? 'warn' : '') + k('Argent chez les vendeurs', fmt(c.owes) + ' F', c.owes ? 'warn' : '') + (c.av ? k('Avances reçues (ventes pas encore dites)', fmt(c.av) + ' F') : '') + '</div>' +
-        (ed && (L.old || (L.stk && L.stk.link && L.stk.on)) && !(L.ventes || []).length ? '<div class="card" style="border-left:4px solid var(--vert)"><b>' + (L.old ? 'Chargement déjà vendu' : 'Des ventes de ce chargement sont déjà facturées ?') + '</b><div class="small muted">' + (L.old ? 'Reliez ses factures et ses dépenses déjà notées dans le logiciel : rien n\'est refait, rien n\'est compté deux fois.' : 'Le stock a été remis juste : reliez ici les factures déjà faites (et encaissées) de ce chargement. Elles s\'ajoutent à ce que le vendeur a reçu ; ce qui lui reste ne change pas, et le stock ne bouge pas.') + '</div><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="ldLS2">Relier les factures déjà faites</button><button class="btn ghost" id="ldLE2">Relier les dépenses déjà notées</button></div></div>' : '') +
+        (ed && (L.old || (L.stk && L.stk.link && L.stk.on)) && !liveV(L).length ? '<div class="card" style="border-left:4px solid var(--vert)"><b>' + (L.old ? 'Chargement déjà vendu' : 'Des ventes de ce chargement sont déjà facturées ?') + '</b><div class="small muted">' + (L.old ? 'Reliez ses factures et ses dépenses déjà notées dans le logiciel : rien n\'est refait, rien n\'est compté deux fois.' : 'Le stock a été remis juste : reliez ici les factures déjà faites (et encaissées) de ce chargement. Elles s\'ajoutent à ce que le vendeur a reçu ; ce qui lui reste ne change pas, et le stock ne bouge pas.') + '</div><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="ldLS2">Relier les factures déjà faites</button><button class="btn ghost" id="ldLE2">Relier les dépenses déjà notées</button></div></div>' : '') +
         '<div class="card"><div class="card-h"><span>Vendeurs</span>' + (ed ? '<span class="row" style="gap:6px;flex-wrap:wrap">' + (!done && c.notGiven > 0 ? '<button class="btn ghost" id="ldAV2">+ Ajouter un vendeur</button>' : '') + '</span>' : '') + '</div><div class="list">' +
         (c.V.length ? c.V.map(function (v, i) {
           var V = v.V;
@@ -318,7 +320,7 @@
             if (syn) V.q = r3((+V.q || 0) + q);
             ventes.push(Object.assign({ v: V.id, id: id, no: s.no || '', q: q, px: px, gross: g, com: Math.min(g, c), total: +s.total || 0, d: sDay(s), at: now, by: a.S.email || '', link: true }, qs[id] != null ? { qFac: o.q } : {}));
           });
-          vend.forEach(function (V) { var q = ventes.filter(function (x) { return x.v === V.id; }).reduce(function (t, x) { return t + (+x.q || 0); }, 0) + (X.pertes || []).filter(function (x) { return x.v === V.id; }).reduce(function (t, x) { return t + (+x.q || 0); }, 0); if (q > (+V.q || 0)) V.q = r3(q); });
+          vend.forEach(function (V) { var q = ventes.filter(function (x) { var s0 = SALES[x.id]; return x.v === V.id && !(s0 && s0.status === 'annulee'); }).reduce(function (t, x) { return t + (+x.q || 0); }, 0) + (X.pertes || []).filter(function (x) { return x.v === V.id; }).reduce(function (t, x) { return t + (+x.q || 0); }, 0); if (q > (+V.q || 0)) V.q = r3(q); });
           var g = r3(vend.reduce(function (t, V) { return t + (+V.q || 0); }, 0)), res = { vend: vend, ventes: ventes }; if (g > (+X.q || 0)) { res.q = g; up = g; }
           return res;
         }).then(function () { close(); if (after) setTimeout(after, 900); a.log('stock', a.myName() + ' a relié ' + ids.length + ' facture(s) au chargement ' + (L.pname || '') + ' → ' + (L.dest || '')); a.toast(ids.length + ' facture' + (ids.length > 1 ? 's reliées' : ' reliée') + (up ? ' · quantité du chargement portée à ' + qn(L, up) : '')); })
