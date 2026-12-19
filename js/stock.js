@@ -222,7 +222,7 @@
         (l === 'low' ? '<div class="note warn">Sous le seuil d\'alerte (' + alertOf(p) + '). ' + (p.own ? 'Il en reste peu.' : 'Il faut en commander.') + '</div>' : l === 'crop' ? '<div class="note">En récolte : ce produit de notre production se vend sans stock pesé, la vente note la récolte toute seule. Sur la boutique en ligne : « En récolte · disponible sur commande ».</div>' : l === 'out' ? '<div class="note warn">En rupture : la boutique affiche « indisponible ».</div>' : l === 'unknown' ? '<div class="note">Ce produit n\'a pas encore été compté. Faites une « Entrée » ou « Corriger » pour enregistrer le stock réel.</div>' : '') +
         '<div class="card"><div class="card-h">Stock par lieu</div><div class="list">' + sites.map(function (s) { var v = p.stock && typeof p.stock[s] === 'number' ? p.stock[s] : null; return '<div class="item"><span class="grow">' + esc(s) + '</span><b>' + (v === null ? '—' : a.fmt(v) + ' ' + esc(unitN(p, v))) + '</b></div>'; }).join('') + '</div></div>' +
         /* Récolte et chargements (19/12/2026) : récolté depuis le début, par champ, en stock, sur les chargements, vendu par les chargements. */
-        (hvGo ? '<div class="card"><div class="card-h"><span>Récolte et chargements</span></div><div class="list">' + (hvSt === null ? '<div class="empty">Chargement…</div>' : harvBlock(p, harvOf(moves, hvSt)[p.id], [['En stock aujourd\'hui', q || 0], hvL ? ['Sur les chargements en cours (pas encore vendus)', hvL.road] : null, hvL ? ['Vendu par les chargements', hvL.sold] : null])) + '</div></div>' : '') +
+        (hvGo ? '<div class="card"><div class="card-h"><span>Récolte et chargements</span></div><div class="list">' + (hvSt === null ? '<div class="empty">Chargement…</div>' : harvBlock(p, harvOf(moves, hvSt)[p.id], [['En stock aujourd\'hui', q || 0], hvL ? ['Sur les chargements en cours (pas encore vendus)', hvL.road] : null, hvL ? ['Vendu par les chargements', hvL.sold] : null]) + (hvL && hvL.old && canMove(p.cat) && window.SU_LOTSYNC ? '<div class="item"><button type="button" class="btn sm ghost" id="hvSync">Remettre le stock juste (magasin et vendeurs)</button></div>' : '')) + '</div></div>' : '') +
         (canMove(p.cat) ? '<div class="grid3 btns"><button class="btn ghost" data-mv="entree">Entrée de stock</button><button class="btn ghost" data-mv="sortie">Sortie de stock</button><button class="btn ghost" data-mv="correction">Corriger</button></div>' + (SITES.length > 1 ? '<button class="btn ghost full" id="pXfer" style="margin-top:8px">⇄ Transférer vers un autre lieu</button>' : '') : '') +
         '<div class="card"><div class="card-h">Mouvements <span class="muted small">personne ne peut les effacer</span></div><div class="list" id="mvList">' +
         (moves.length ? moves.slice(0, 40).map(function (m) {
@@ -237,6 +237,7 @@
       var gr = document.getElementById('pGenRef'); if (gr) gr.onclick = function () { refSheet(p); };
       var lb = document.getElementById('pLab'); if (lb) lb.onclick = function () { labelPrint(p, 1); };
       el.querySelectorAll('[data-mv]').forEach(function (b) { b.onclick = function () { moveSheet(p, b.dataset.mv); }; });
+      if (el.querySelector('#hvSync')) el.querySelector('#hvSync').onclick = function () { window.SU_LOTSYNC(p.id); };
       var xf = el.querySelector('#pXfer'); if (xf) xf.onclick = function () { xferSheet(p); };
     };
     var asked = false; a.sub(a.db.collection('products').doc(id).onSnapshot(function (d) { p = d.exists ? Object.assign({ id: d.id }, d.data()) : null; if (p && a.agroOnly && a.agroOnly() && !SU_IS_AGRO(p.cat)) p = null;
@@ -261,7 +262,7 @@
     var R = {}, add = function (pid, q, ch, ven, d) { if (!pid || !(q > 0)) return; var r = R[pid] || (R[pid] = { q: 0, vente: 0, champ: {}, first: '' }); r.q = h3(r.q + q); if (ven) r.vente = h3(r.vente + q); else { ch = ch || ''; r.champ[ch] = h3((r.champ[ch] || 0) + q); } if (d && (!r.first || d < r.first)) r.first = d; };
     (moves || []).forEach(function (m) {
       var rs = String(m.reason || ''); if (rs.indexOf(HPROD) !== 0 || !(+m.delta > 0)) return;
-      var parts = rs.slice(HPROD.length).split('·').map(function (x) { return x.trim(); }).filter(Boolean), ven = parts.some(function (x) { return /après la vente/i.test(x); });
+      var parts = rs.slice(HPROD.length).split('·').map(function (x) { return x.trim(); }).filter(Boolean), ven = parts.some(function (x) { return /après la vente|après les chargements/i.test(x); });
       add(m.productId, +m.delta, parts.filter(function (x) { return HQUAL.indexOf(x) < 0 && !/après la vente|stockage|stock de départ|chargement|^[\d=]/i.test(x); }).join(' · '), ven, hDay(m));
     });
     (store || []).forEach(function (x) { var out = 0; (x.outs || []).forEach(function (o) { if (o.k !== 'perte') out += +o.q || 0; }); add(x.pid, h3((+x.q || 0) - out), x.champ || '', false, x.day || ''); });
@@ -274,7 +275,7 @@
     var ch = Object.keys(r.champ).filter(function (k) { return r.champ[k] > 0; }).sort(function (x, y) { return r.champ[y] - r.champ[x]; });
     return '<div class="item"><div class="grow"><b>' + (head ? esc(p.name) : 'Récolté depuis le début') + '</b><div class="small muted">' + (head ? 'Récolté depuis le début' + (r.first ? ', depuis le ' + frD(r.first) : '') : r.first ? 'depuis le ' + frD(r.first) : 'pas encore de récolte notée') + '</div></div><b>' + u(r.q) + '</b></div>' +
       ch.map(function (c) { return '<div class="item hv-c"><span class="grow small">' + (c ? '🌱 ' + esc(c) : 'Champ pas noté') + '</span><span class="small"><b>' + u(r.champ[c]) + '</b></span></div>'; }).join('') +
-      (r.vente > 0 ? '<div class="item hv-c"><span class="grow small muted">Noté d\'après les ventes (la récolte n\'avait pas été comptée)</span><span class="small">' + u(r.vente) + '</span></div>' : '') +
+      (r.vente > 0 ? '<div class="item hv-c"><span class="grow small muted">Noté sans champ, d\'après les ventes ou les chargements (la récolte n\'avait pas été comptée)</span><span class="small">' + u(r.vente) + '</span></div>' : '') +
       (extra || []).filter(Boolean).map(function (x) { return '<div class="item hv-c"><span class="grow small">' + esc(x[0]) + '</span><span class="small"><b>' + u(x[1]) + '</b></span></div>'; }).join('');
   }
   /* Les récoltes de plusieurs produits : leurs mouvements et le stockage. */
@@ -288,12 +289,12 @@
   function lotsOf(pid, cb) {
     var a = A();
     a.db.collection('cultures').where('kind', '==', 'lot').get().then(function (q) {
-      var L = []; q.forEach(function (d) { var x = d.data(); if (x.pid === pid && !x.aband) L.push(x); });
+      var L = [], old = 0; q.forEach(function (d) { var x = d.data(); if (x.pid !== pid) return; if (!(x.stk && x.stk.on) && (x.vend || []).length) old++; if (!x.aband) L.push(x); });
       var ids = []; L.forEach(function (x) { (x.ventes || []).forEach(function (v) { if (v.id && ids.indexOf(v.id) < 0) ids.push(v.id); }); });
       return Promise.all(ids.map(function (id) { return a.db.collection('sales').doc(id).get().then(function (d) { return d.exists && d.data().status === 'annulee' ? id : null; }).catch(function () { return null; }); })).then(function (xs) {
         var X = {}, road = 0, sold = 0; xs.forEach(function (id) { if (id) X[id] = 1; });
         L.forEach(function (x) { var s1 = 0, pl = 0; (x.ventes || []).forEach(function (v) { if (!X[v.id]) s1 += +v.q || 0; }); (x.pertes || []).forEach(function (z) { pl += +z.q || 0; }); sold += s1; if (x.status !== 'fini') road += Math.max(0, (+x.q || 0) - s1 - pl); });
-        cb({ road: h3(road), sold: h3(sold), n: L.length });
+        cb({ road: h3(road), sold: h3(sold), n: L.length, old: old });
       });
     }).catch(function () { cb(null); });
   }

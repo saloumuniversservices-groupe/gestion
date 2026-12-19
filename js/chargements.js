@@ -18,7 +18,7 @@
      clé `recolteurs` gardée ; il se compte par personne ou en tout, jamais par sac. */
   var FR = [['recolte', 'Récolte'], ['recolteurs', 'Transport des ouvriers', 't'], ['transport', 'Transport'], ['dechargement', 'Déchargement'], ['mairie', 'Taxe de la mairie (juuti)']];
   var PAYM = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement' };
-  var STK = null, HV = null, HVL = 0, LOTS = null, SALES = {}, PAYS = {}, EXPS = {}, EXPOK = false, PRODS = [], CULTS = [], ERR = '', subs = 0, draw = function () {}, CLIS = null;
+  var STK = null, HV = null, HVL = 0, LOTS = null, SOK = false, SALES = {}, PAYS = {}, EXPS = {}, EXPOK = false, PRODS = [], CULTS = [], ERR = '', subs = 0, draw = function () {}, CLIS = null;
   function day(d) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(d || new Date()); }
   function frD(k) { return String(k || '').split('-').reverse().join('/'); }
   function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : 0; }
@@ -49,7 +49,7 @@
     a.sub(function () { subs = 0; HV = null; HVL = 0; draw = function () {}; }); /* en quittant la page, les lectures s'arrêtent ; elles reprennent en revenant */
     capsGet();
     on(a.db.collection('cultures').where('kind', '==', 'lot'), function (q) { LOTS = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; (x.frais || []).forEach(function (f) { if (f.label) f.label = rnW(f.label); if (f.txt) f.txt = rnW(f.txt); }); LOTS.push(x); }); LOTS.sort(function (x, y) { return String(y.day || '').localeCompare(String(x.day || '')) || (+y.at || 0) - (+x.at || 0); }); draw(); });
-    on(a.db.collection('sales').where('act', '==', 'agro'), function (q) { SALES = {}; q.forEach(function (d) { var x = d.data(); x.id = d.id; SALES[d.id] = x; }); draw(); });
+    on(a.db.collection('sales').where('act', '==', 'agro'), function (q) { SOK = true; SALES = {}; q.forEach(function (d) { var x = d.data(); x.id = d.id; SALES[d.id] = x; }); draw(); });
     on(a.db.collection('payments').where('act', '==', 'agro'), function (q) { PAYS = {}; q.forEach(function (d) { var x = d.data(); if (!x.saleId) return; (PAYS[x.saleId] = PAYS[x.saleId] || []).push(x); }); draw(); });
     on(a.db.collection('expenses').where('act', '==', 'agro'), function (q) { EXPS = {}; q.forEach(function (d) { EXPS[d.id] = d.data(); }); EXPOK = true; draw(); });
     a.db.collection('cultures').where('kind', '==', 'culture').get().then(function (q) { CULTS = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; if (x.status !== 'fin') CULTS.push(x); }); }).catch(function () {});
@@ -132,7 +132,11 @@
       if (HV === null && !HVL && PRODS.length && SS && SS.harvLoad) { HVL = 1; SS.harvLoad(PRODS.map(function (p) { return p.id; }), function (R) { HV = R; draw(); }); }
       var road = {}, soldP = {}; all.forEach(function (x) { if (x.L.aband) return; soldP[x.L.pid] = r3((soldP[x.L.pid] || 0) + x.c.sold); if (x.L.status !== 'fini') road[x.L.pid] = r3((road[x.L.pid] || 0) + Math.max(0, x.c.notGiven) + Math.max(0, x.c.left)); });
       var hp = PRODS.filter(function (p) { return (HV && HV[p.id] && HV[p.id].q > 0) || road[p.id] || soldP[p.id]; }).sort(function (x, y) { return ((HV && HV[y.id] || {}).q || 0) - ((HV && HV[x.id] || {}).q || 0); });
-      $('chR').innerHTML = HV === null ? '<div class="empty">Chargement…</div>' : hp.length ? hp.map(function (p) { return SS.harvBlock(p, HV[p.id], [['En stock aujourd\'hui', SS.qtyAt(p, 'Tous les lieux') || 0], road[p.id] ? ['Sur les chargements en cours (pas encore vendus)', road[p.id]] : null, soldP[p.id] ? ['Vendu par les chargements', soldP[p.id]] : null], true); }).join('') : '<div class="empty">Aucune récolte notée pour le moment.</div>';
+      $('chR').innerHTML = HV === null ? '<div class="empty">Chargement…</div>' : hp.length ? hp.map(function (p) { return SS.harvBlock(p, HV[p.id], [['En stock aujourd\'hui', SS.qtyAt(p, 'Tous les lieux') || 0], road[p.id] ? ['Sur les chargements en cours (pas encore vendus)', road[p.id]] : null, soldP[p.id] ? ['Vendu par les chargements', soldP[p.id]] : null], true) + (ed && STK === true && oldLots(p.id).length ? '<div class="item"><button type="button" class="btn sm ghost" data-sync="' + esc(p.id) + '">Remettre le stock juste (magasin et vendeurs)</button></div>' : ''); }).join('') : '<div class="empty">Aucune récolte notée pour le moment.</div>';
+      $('chR').querySelectorAll('[data-sync]').forEach(function (b) { b.onclick = function () { syncSheet(b.dataset.sync); }; });
+      /* Ouvert depuis la page du produit (« Remettre le stock juste ») : la fenêtre s'ouvre dès que tout est lu. */
+      var fl = ''; try { fl = sessionStorage.getItem('su_lotsync') || ''; } catch (e) {}
+      if (fl && LOTS && SOK && PRODS.length && STK !== null) { try { sessionStorage.removeItem('su_lotsync'); } catch (e) {} if (STK === true) syncSheet(fl); else a.toast('Le relais n\'est pas encore prêt : réessayez dans un instant.'); }
       $('chD').innerHTML = all.length ? by(function (L) { return L.dest || '—'; }).map(function (o) { return row(o, '📍 '); }).join('') + by(function (L) { return L.pname || 'Produit'; }).map(function (o) { return row(o, '🌱 '); }).join('') : '<div class="empty">Rien pour le moment.</div>';
     };
     draw();
@@ -880,6 +884,84 @@
     });
   }
 
+  /* « Remettre le stock juste » (le propriétaire, 19/12/2026 : le stock de MANIOC disait 46,667 sacs alors que le magasin de Ngayen Daour est vide
+     et que Babacar Yade a 58 sacs du dernier chargement et 4 sacs qui restent du chargement de 44 ; v900) :
+     les chargements faits avant la v898 laissaient leurs sacs dans le stock jusqu'à leur vente. Ici on dit, pour chaque vendeur, ce qui lui reste
+     vraiment, et combien de sacs sont vraiment au magasin. Chaque chargement est relié au stock (stk.on, link) : ses prochaines ventes ne sortent
+     plus rien du stock (relais lotSell → nostock). Puis le stock du magasin est remis juste par de vrais mouvements :
+     1) les sacs chez les vendeurs qui n'étaient pas comptés dans le stock = récolte pas comptée (« d'après les chargements », sans champ) ;
+     2) les sacs chez les vendeurs sortent du stock (« Chargements : sacs chez les vendeurs ») ; 3) correction au nombre compté au magasin. */
+  function oldLots(pid) { return (LOTS || []).filter(function (L) { return L.pid === pid && !(L.stk && L.stk.on) && (L.vend || []).length; }); }
+  function syncSheet(pid) {
+    var a = A(), esc = a.esc, SS = window.SU_STOCK, p = fnd(PRODS, function (x) { return x.id === pid; }), lots = oldLots(pid);
+    if (!p) return a.toast('Produit introuvable');
+    if (!lots.length) return a.toast('Tous les chargements de ce produit sont déjà reliés au stock.');
+    var SITES = (SS && SS.SITES) || [], stk = p.stock || {}, U = function (n) { return un({ unit: p.unit, sacKg: p.sacKg }, n); };
+    var site0 = Object.keys(stk).filter(function (k) { return SITES.indexOf(k) >= 0; }).sort(function (x, y) { return (+stk[y] || 0) - (+stk[x] || 0); })[0] || (SITES.indexOf('Ngayen Daour') >= 0 ? 'Ngayen Daour' : SITES[0] || 'Principal');
+    var rows = [];
+    var html = lots.map(function (L) {
+      var c = calc(L), st = L.aband ? ' · abandonné' : L.status === 'fini' ? ' · terminé' : '';
+      return '<div class="item" style="background:var(--fond,#f6f6f6)"><b class="grow">Chargement du ' + esc(frD(L.day)) + (L.dest ? ' · ' + esc(L.dest) : '') + ' · ' + qn(L, c.q) + esc(st) + '</b></div>' +
+        c.V.map(function (v) { var i = rows.length; rows.push({ L: L, v: v }); return '<div class="item"><div class="grow"><b>' + esc(v.V.name || 'Vendeur') + '</b><div class="small muted">reçu ' + a.qty(v.given) + ' · vendu ' + a.qty(v.sold) + (v.lost ? ' · perdu ' + a.qty(v.lost) : '') + (v.back ? ' · revenu ' + a.qty(v.back) : '') + '</div></div><label style="display:flex;align-items:center;gap:6px"><span class="small muted">il lui reste</span><input class="input" data-sr="' + i + '" type="text" inputmode="decimal" style="width:84px" value="' + (L.aband ? 0 : Math.max(0, v.left)) + '"></label></div>'; }).join('');
+    }).join('');
+    a.sheet('<h2>Remettre le stock juste</h2><div class="small muted">' + esc(p.name || '') + ' · Les chargements faits avant le 19/12/2026 laissaient leurs sacs dans le stock jusqu\'à leur vente. Dites ce qui reste vraiment chez chaque vendeur et au magasin : le logiciel remet le stock juste, et les prochaines ventes de ces chargements ne sortiront plus rien du stock (les sacs sont déjà dehors).</div>' +
+      '<div class="card list" style="margin-top:8px">' + html + '</div>' +
+      (SITES.length > 1 ? '<label class="field"><span>Magasin</span><select class="input" id="syS">' + SITES.map(function (x) { return '<option' + (x === site0 ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></label>' : '') +
+      '<label class="field"><span>' + esc(U(2)) + ' vraiment au magasin</span><input class="input" id="syM" type="text" inputmode="decimal" placeholder="ex. 0"></label>' +
+      '<label class="field"><span>Récoltés en tout depuis le début (vrai nombre, facultatif)</span><input class="input" id="syH" type="text" inputmode="decimal" placeholder="…"></label><div class="small muted" id="syHc"></div>' +
+      '<div class="small" id="syT" style="margin-top:6px"></div><div class="small" id="syE" style="color:var(--rouge);margin-top:6px"></div>' +
+      '<button class="btn full" id="syGo" style="margin-top:10px">Remettre le stock juste</button>', function (el, close) {
+      var $ = function (i) { return el.querySelector('#' + i); }, site = function () { return $('syS') ? $('syS').value : site0; };
+      var vals = function () { var R = 0, by = {}; rows.forEach(function (r, i) { var n = Math.max(0, r3(num(el.querySelector('[data-sr="' + i + '"]').value))); r.n = n; R += n; by[r.L.id] = r3((by[r.L.id] || 0) + n); }); return { R: r3(R), by: by }; };
+      /* Le vrai nombre récolté depuis le début (le propriétaire, 19/12/2026 : « le nombre de sacs réellement récoltés : 187 sacs ») : ce qui manque est noté comme récolte sans champ. */
+      var cur = null; var curShow = function () { $('syHc').textContent = cur === null ? 'Le logiciel compte la récolte…' : 'Le logiciel compte aujourd\'hui ' + a.qty(cur) + ' ' + U(cur) + ' récoltés depuis le début. Écrivez le vrai nombre : ce qui manque sera noté comme récolte sans champ.'; $('syH').placeholder = cur === null ? '…' : 'ex. ' + a.qty(cur); };
+      if (HV && HV[pid]) cur = r3(HV[pid].q || 0); else if (SS && SS.harvLoad) SS.harvLoad([pid], function (R) { cur = r3(((R || {})[pid] || {}).q || 0); curShow(); show(); });
+      var plan = function () {
+        var V = vals(), S0 = r3(+((p.stock || {})[site()]) || 0), mt = String($('syM').value).trim(), M = mt === '' ? null : Math.max(0, r3(num(mt))), ht = String($('syH').value).trim(), HT = ht === '' ? null : Math.max(0, r3(num(ht)));
+        var H = HT !== null && cur !== null ? r3(Math.max(0, HT - cur)) : r3(Math.max(0, V.R - Math.max(0, S0))), aft = r3(Math.max(0, S0) + H - V.R);
+        return { R: V.R, by: V.by, S0: S0, M: M, H: H, HT: HT, aft: aft };
+      };
+      var show = function () {
+        var P = plan();
+        $('syT').innerHTML = 'Chez les vendeurs : <b>' + a.qty(P.R) + ' ' + esc(U(P.R)) + '</b>, comptés sur leurs chargements.<br>Au magasin de ' + esc(site()) + ' : le logiciel en compte ' + a.qty(P.S0) + (P.M === null ? '. Écrivez combien il y en a vraiment.' : ', il y en aura <b>' + a.qty(P.M) + '</b>.') + (P.H > 0 ? '<br>' + a.qty(P.H) + ' ' + esc(U(P.H)) + (P.HT !== null ? ' de récolte n\'avaient pas été comptés : ils sont notés comme récolte sans champ (en tout ' + a.qty(P.HT) + ').' : ' chez les vendeurs n\'étaient pas comptés dans le stock : ils sont notés comme récolte sans champ.') : '') + (P.HT !== null && cur !== null && P.HT < cur ? '<br><b style="color:var(--rouge)">Plus petit que la récolte déjà notée (' + a.qty(cur) + ') : une récolte notée ne se retire pas.</b>' : '');
+      };
+      el.querySelectorAll('[data-sr]').forEach(function (i) { i.oninput = show; }); $('syM').oninput = show; $('syH').oninput = show; if ($('syS')) $('syS').onchange = show; curShow(); show();
+      $('syGo').onclick = function () {
+        var P = plan(), b = this, err = function (t) { $('syE').textContent = t; }, dk = day(), who = a.S.email, wn = a.myName(), sx = site();
+        if (P.M === null) return err('Écrivez combien de ' + U(2) + ' sont vraiment au magasin (0 s\'il est vide).');
+        if (P.HT !== null && cur === null) return err('Le logiciel compte encore la récolte : attendez une seconde.');
+        if (P.HT !== null && P.HT < cur) return err('Le vrai nombre récolté ne peut pas être plus petit que la récolte déjà notée (' + a.qty(cur) + ').');
+        b.disabled = true; b.textContent = 'Enregistrement…'; err('');
+        var done = 0;
+        lots.reduce(function (pr, L0) { return pr.then(function () {
+          var mine = rows.filter(function (r) { return r.L.id === L0.id; }), q = P.by[L0.id] || 0;
+          if (L0.aband && !q) return;
+          return lotTx(L0.id, function (D) {
+            if (D.stk && D.stk.on) return null;
+            var vend = (D.vend || []).map(function (x) { return Object.assign({}, x); });
+            mine.forEach(function (r) { var V = fnd(vend, function (x) { return x.id === r.v.V.id; }); if (!V) return; var u = r3((D.ventes || []).filter(function (x) { var s2 = SALES[x.id]; return x.v === V.id && !(s2 && s2.status === 'annulee'); }).reduce(function (t, x) { return t + (+x.q || 0); }, 0) + (D.pertes || []).filter(function (x) { return x.v === V.id; }).reduce(function (t, x) { return t + (+x.q || 0); }, 0)); V.q = r3(u + r.n); });
+            var tot = r3(vend.reduce(function (t, x) { return t + (+x.q || 0); }, 0)), res = { vend: vend, stk: { site: sx, q: q, on: true, link: true, at: Date.now() } };
+            if (tot > (+D.q || 0) + 1e-6) res.q = tot;
+            if (q > 0 && (D.status === 'fini' || D.aband)) { res.status = 'cours'; if (D.aband) res.aband = false; }
+            res.edits = (D.edits || []).slice(-29).concat([{ at: Date.now(), by: who, byName: wn, ch: 'stock remis juste : ' + q + ' chez les vendeurs, comptés dehors (' + sx + ')' }]);
+            return res;
+          }).then(function () { done++; });
+        }); }, Promise.resolve())
+          .then(function () {
+            var m = Promise.resolve();
+            if (P.H > 0) m = m.then(function () { return SS.applyMove(pid, sx, 'entree', P.H, 'Production (récolte, pêche) · d\'après les chargements', 'recolte:' + dk); });
+            if (P.R > 0) m = m.then(function () { return SS.applyMove(pid, sx, 'sortie', P.R, 'Chargements : sacs chez les vendeurs', 'lotsync:' + dk); });
+            if (Math.abs(P.aft - P.M) > 1e-9) m = m.then(function () { return SS.applyMove(pid, sx, 'correction', P.M, 'Comptage du magasin (stock remis juste)', 'lotsync:' + dk); });
+            return m.then(function () { close(); a.toast('Stock remis juste : ' + a.qty(P.M) + ' au magasin, ' + a.qty(P.R) + ' chez les vendeurs'); }, function (e) {
+              b.disabled = false; b.textContent = 'Remettre le stock juste';
+              err('Les chargements sont reliés au stock, mais le stock du magasin n\'a pas pu être remis juste (' + (e && e.message === 'NEG' ? 'le stock a changé entre-temps' : errOf(e)) + '). Utilisez « Corriger » sur la page du produit : ' + a.qty(P.M) + ' au magasin.');
+            });
+          })
+          .catch(function (e) { b.disabled = false; b.textContent = 'Remettre le stock juste'; err('Refusé (' + errOf(e) + ')' + (done ? ' : ' + done + ' chargement(s) déjà relié(s), réessayez pour les autres.' : '.')); });
+      };
+    });
+  }
+  window.SU_LOTSYNC = function (pid) { try { sessionStorage.setItem('su_lotsync', pid); } catch (e) {} location.hash = '#/chargements'; };
   function endLot(L, c) {
     var a = A(), fin = L.status !== 'fini';
     var ab = !fin && L.aband && L.stk && L.stk.on && +L.stk.ab > 0 ? +L.stk.ab : 0;
