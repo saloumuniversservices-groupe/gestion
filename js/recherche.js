@@ -437,8 +437,19 @@
             var paid = sum(r[0], function (x) { return x.amount; }), av = sum(r[1], function (x) { return x.refundMode === 'avoir' ? x.amount : 0; }), left = Math.max(0, Math.round((s.total || 0) - paid - av));
             pb.innerHTML = '<div class="card list" style="margin-top:6px"><div class="item"><span class="grow">Déjà payé</span><b>' + F(paid) + '</b></div>' + (av ? '<div class="item"><span class="grow">Avoir (retour)</span><b>' + F(av) + '</b></div>' : '') +
               '<div class="item"><b class="grow">Reste à payer</b><b style="font-size:18px;color:' + (left > 0 ? '#b3261e' : 'inherit') + '">' + F(left) + '</b></div></div>' +
-              (left > 0 && CL && CL.paySheet && a.can(['vendeur', 'comptable', 'magasinier', 'agro', 'atelier']) ? '<button class="btn full" id="fsPay" style="margin-top:8px">Le client a payé</button>' : left <= 0 ? '<div class="note" style="margin-top:8px">Cette facture est payée en entier.</div>' : '');
+              (left > 0 && CL && CL.paySheet && a.can(['vendeur', 'comptable', 'magasinier', 'agro', 'atelier']) ? '<button class="btn full" id="fsPay" style="margin-top:8px">Le client a payé</button><div id="fsAv"></div>' : left <= 0 ? '<div class="note" style="margin-top:8px">Cette facture est payée en entier.</div>' : '');
             var pg = pb.querySelector('#fsPay'); if (pg) pg.onclick = function () { close(); CL.paySheet(s.clientKey || CL.keyOf(cl.phone) || '', cl.name || 'Client', [Object.assign({}, s, { left: left })]); };
+            /* Avoir du client (retour confirmé « Avoir » sur une facture déjà payée, v934) : il paie cette facture, en touchant deux fois (le relais l'écrit). */
+            var avb = pb.querySelector('#fsAv'); if (avb && s.clientKey && CL.waCall && navigator.onLine) CL.waCall('/wa/avoir', { action: 'info', key: s.clientKey }).then(function (j) {
+              var use = Math.min(+(j && j.dispo) || 0, left); if (!(use > 0)) return;
+              avb.innerHTML = '<button class="btn ghost full" id="fsAvB" style="margin-top:6px">Utiliser son avoir : ' + F(use) + '</button><div class="small muted" style="text-align:center">Avoir de ' + F(j.dispo) + ' (' + esc((j.src || []).map(function (x) { return (x.rets || []).join(', ') + ' sur ' + x.no; }).join(' · ')) + ')</div>';
+              var bt = avb.querySelector('#fsAvB'), arm = 0; bt.onclick = function () {
+                if (!arm) { arm = 1; bt.textContent = 'Touchez encore pour payer ' + F(use) + ' avec son avoir'; return; }
+                bt.disabled = true; bt.textContent = 'Enregistrement…';
+                CL.waCall('/wa/avoir', { action: 'use', key: s.clientKey, sale: s.id, amount: use, name: a.myName() }).then(function (k) { a.toast(k && k.msg || 'Avoir utilisé'); a.log('vente', a.myName() + ' : avoir de ' + a.fmt(use) + ' F utilisé sur la facture ' + (s.no || '')); close(); saleSheet(Object.assign({}, s, { split: (s.split || []).concat([{ m: 'avoir', a: k && k.use || use }]) })); },
+                  function (e) { bt.disabled = false; arm = 0; bt.textContent = 'Utiliser son avoir : ' + F(use); a.toast('Avoir pas utilisé (' + ((e && e.error) || 'réseau') + ')'); });
+              };
+            }, function () {});
           }).catch(function () {});
         }
         /* Retours sur cette facture (v840) : les pièces exactes rendues, l'état du remboursement ; « Retour d'articles » ouvre la fenêtre du retour. */

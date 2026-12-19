@@ -73,7 +73,7 @@
     if (D && !force && Date.now() - DAt < 120e3) return Promise.resolve(D);
     var db = A().db, O = db.collection('ownerData');
     /* Facture annulée : ses paiements ne comptent plus (demande du propriétaire, 13/12/2026). */
-    function payOk(pays, sales) { var x = {}; sales.forEach(function (s) { if (s.status === 'annulee') x[s.id] = 1; }); return pays.filter(function (p) { return !(p.saleId && x[p.saleId]); }); }
+    function payOk(pays, sales) { var x = {}; sales.forEach(function (s) { if (s.status === 'annulee') x[s.id] = 1; }); return pays.filter(function (p) { return !(p.saleId && x[p.saleId]) && !(p.toSale && x[p.toSale]); }); } /* toSale : avoir dépensé sur une facture annulée ensuite (v934) */
     if (SC()) return Promise.all([all(db.collection('sales').where('act', '==', 'agro')), all(db.collection('payments').where('act', '==', 'agro')), all(db.collection('expenses').where('act', '==', 'agro')), all(SU_DATA.products)]).then(function (r) {
       /* Responsable agro : le même tableau de bord, avec seulement ce qu'il a le droit de voir (Saloum Agro). */
       D = { meta: {}, days: {}, sales: r[0].filter(function (s) { return !s.legacy && s.status !== 'annulee'; }), legacy: [], payments: payOk(r[1], r[0]), returns: [], purchases: [], legacyPur: [], spay: [],

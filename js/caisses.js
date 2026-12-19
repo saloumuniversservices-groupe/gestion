@@ -127,6 +127,7 @@
          « Facture annulée (motif) » rend le même montant dans le même compte. Le solde est le même qu'avant ; seul le détail montre ce qui s'est passé. */
       var XS = {}; r[0].forEach(function (s) { if (s.status === 'annulee') XS[s.id] = s; });
       r[1].slice().sort(function (x, y) { return ms(x.at) - ms(y.at); }).forEach(function (p) {
+        if (p.mode === 'avoir') return; /* avoir du client (retour) dépensé sur une autre facture : pas de l'argent, il ne passe par aucun compte (v934) */
         if (p.mode === 'echange') { if (p.saleId && XS[p.saleId]) return; GOODS.push({ t: ms(p.at), amt: Math.round(+p.amount || 0), label: (p.clientName || '') + (p.saleNo ? ' · ' + p.saleNo : ''), d: p.detail || '' }); return; }
         at(p); cur.k = 'p:' + p.id; if (p.saleId && XS[p.saleId]) cur.sid = p.saleId; var amt = Math.round(+p.amount || 0), q = Q[p.saleId], am = 0, ad = 0, av = 0;
         /* Paiement d'une vente Saloum Univers Services Groupe : la part de TVA (au prorata) va au compte TVA ; le reste : pièces, diagnostic, main d'œuvre. */

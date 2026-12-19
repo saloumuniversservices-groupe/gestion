@@ -1106,14 +1106,45 @@ async function waRoutes(req, env, url, origin) {
     const tx = await fsTx(tok), sf = await fsGetTx(tok, 'sales/' + sid, tx); if (!sf) return out({ error: 'facture introuvable' }, 404, origin);
     const s = {}; Object.keys(sf).forEach(k => { s[k] = fsVal(sf[k]); });
     if (s.status === 'annulee') return out({ error: 'facture annulée' }, 400, origin); if (s.act !== 'agro') return out({ error: 'seulement une vente Saloum Agro' }, 400, origin);
-    const writes = [], old = s.vendeuse && s.vendeuse.exp;
-    if (old) { const ef = await fsGetTx(tok, 'expenses/' + old, tx); if (ef && fsVal(ef.status) !== 'annulee') writes.push(fsUpd(root, 'expenses/' + old, { status: 'annulee', cancelReason: 'Vendeuse changée sur la facture ' + (s.no || sid), cancelBy: em, cancelByName: nm, cancelAt: now })); }
+    const writes = [], old = s.vendeuse && s.vendeuse.exp; let oldLive = false;
+    if (old) { const ef = await fsGetTx(tok, 'expenses/' + old, tx); if (ef && fsVal(ef.status) !== 'annulee') oldLive = true; if (oldLive && V && s.vendeuse.id === V.id) { const nb = venBase(s.items, V); if (Math.round(nb * V.rate / 100) === Math.round(+s.vendeuse.com || 0)) return out({ ok: true, same: true, com: Math.round(+s.vendeuse.com || 0), msg: 'Commission d\'Awa et Fatima inchangée.' }, 200, origin); } if (oldLive) writes.push(fsUpd(root, 'expenses/' + old, { status: 'annulee', cancelReason: 'Vendeuse changée sur la facture ' + (s.no || sid), cancelBy: em, cancelByName: nm, cancelAt: now })); }
     let vx = null;
     if (V) vx = venExp(root, C, V, { id: sid, no: s.no, day: s.day, pay: s.pay, acct: s.acct, items: s.items }, { by: s.by || em, byName: s.byName || nm }, writes);
     if (!vx && !old) return out({ ok: true, com: 0, msg: V ? 'Pas de papaya dans cette vente : pas de commission.' : 'Rien à changer.' }, 200, origin);
     const w = fsUpd(root, 'sales/' + sid, vx ? { vendeuse: vx } : {}); if (!vx) w.updateMask.fieldPaths = ['vendeuse']; writes.push(w);
     await fsCommitTx(tok, tx, writes);
     return out({ ok: true, com: vx ? vx.com : 0, name: vx ? vx.name : '', msg: vx ? 'Commission de ' + vx.name + ' : ' + fmtF(vx.com) + ' F (' + vx.rate + ' % de ' + fmtF(vx.base) + ' F de papaya), notée dans Dépenses.' : (V ? 'Pas de papaya dans cette vente : pas de commission.' : 'Commission retirée de cette vente.') }, 200, origin);
+  }
+  /* Avoir pour un prochain achat (le propriétaire, 19/12/2026 : « on va faire tout ça », v934) : un retour confirmé « Avoir » sur une facture déjà payée laisse au client
+     un avoir ; il se dépense sur une autre facture à crédit du même client : paiement « avoir » + sur cette facture (avoirIn), paiement « avoir » − sur la facture d'où il vient
+     (avoirOut, même montant) : ni la caisse ni le bénéfice ne bougent, et la facture d'origine ne dit plus « on lui doit ». Seul le relais l'écrit (règles Firestore inchangées).
+     action 'info' { key } = l'avoir disponible ; action 'use' { key, sale, amount } = l'utiliser (amount vide = tout ce qui peut servir). */
+  if (url.pathname === '/wa/avoir' && req.method === 'POST') {
+    const em = String(who.email || '').toLowerCase(), tok = await saToken(env), b = await req.json().catch(() => ({}));
+    if (em !== EAU_OWNER && OWNERS.indexOf(em) < 0) { const st = await fsGet('staff/' + encodeURIComponent(em), tok).catch(() => null); if (!st || fsVal(st.active) === false) return out({ error: 'refusé' }, 403, origin); }
+    const key = String(b.key || '').replace(/[^\w-]/g, '').slice(0, 30); if (key.length < 6) return out({ error: 'client inconnu' }, 400, origin);
+    const A = await avoirOf(tok, key);
+    if (b.action === 'info') return out({ ok: true, dispo: A.dispo, src: A.src.map(x => ({ no: x.no, m: x.m, rets: x.rets })) }, 200, origin);
+    const sid = String(b.sale || ''); if (!/^[\w-]{6,40}$/.test(sid)) return out({ error: 'facture inconnue' }, 400, origin);
+    const sf = await fsGet('sales/' + sid, tok).catch(() => null); if (!sf) return out({ error: 'facture introuvable' }, 404, origin);
+    const s = {}; Object.keys(sf).forEach(k => { s[k] = fsVal(sf[k]); });
+    if (s.status === 'annulee') return out({ error: 'facture annulée' }, 400, origin);
+    if (s.pay !== 'credit') return out({ error: 'cette facture est déjà payée' }, 400, origin);
+    if (String(s.clientKey || '') !== key) return out({ error: 'cette facture n\'est pas au nom de ce client' }, 400, origin);
+    const pays = await fsQuery(tok, 'payments', ['amount'], ['saleId', sid]).catch(() => null), rr = await fsQuery(tok, 'returns', ['amount', 'refundMode', 'st'], ['saleId', sid]).catch(() => null);
+    if (!pays || !rr) return out({ error: 'lecture impossible, réessayez' }, 503, origin);
+    const left = Math.max(0, Math.round((+s.total || 0) - pays.reduce((t, p) => t + (+p.amount || 0), 0) - rr.filter(r => r.refundMode === 'avoir' && r.st !== 'attente' && r.st !== 'annule').reduce((t, r) => t + (+r.amount || 0), 0)));
+    const src = A.src.filter(x => x.id !== sid), dispo = src.reduce((t, x) => t + x.m, 0), want = Math.round(+b.amount || 0), use = Math.min(want > 0 ? want : left, left, dispo);
+    if (!(use > 0)) return out({ error: !left ? 'rien à payer sur cette facture' : 'pas d\'avoir disponible pour ce client' }, 400, origin);
+    const root = FS.replace('https://firestore.googleapis.com/v1/', ''), nm = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 60) || em, cn = String((s.client && s.client.name) || '').slice(0, 80);
+    const BY = { by: em, byName: nm }, pid = () => 'av' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), writes = [], from = []; let r = use;
+    for (const x of src) { if (r <= 0) break; const part = Math.min(r, x.m); r -= part; from.push((x.rets.join(', ') || 'avoir') + ' (facture ' + x.no + ')');
+      writes.push(bossDoc(root, 'payments', pid(), Object.assign({ saleId: x.id, saleNo: x.no, clientKey: key, clientName: cn, amount: -part, mode: 'avoir', act: x.act, acct: x.acct, avoirOut: true, toSale: sid, toSaleNo: s.no || '', detail: 'Avoir utilisé pour la facture ' + (s.no || '') }, BY))); }
+    writes.push(bossDoc(root, 'payments', pid(), Object.assign({ saleId: sid, saleNo: s.no || '', clientKey: key, clientName: cn, amount: use, mode: 'avoir', act: s.act || '', acct: s.acct || '', avoirIn: true, detail: 'Payé avec l\'avoir ' + from.join(' + ') }, BY)));
+    const split = Array.isArray(s.split) ? s.split.slice() : []; split.push({ m: 'avoir', a: use });
+    writes.push(fsUpd(root, 'sales/' + sid, { split, avoirUsed: Math.round((+s.avoirUsed || 0) + use) }));
+    await fsCommitTx(tok, null, writes);
+    return out({ ok: true, use, left: left - use, dispo: dispo - use, msg: 'Avoir de ' + fmtF(use) + ' F utilisé sur la facture ' + (s.no || '') + (left - use > 0 ? ' : il reste ' + fmtF(left - use) + ' F à payer.' : ' : la facture est payée.') }, 200, origin);
   }
   /* Chargements de Saloum Agro (le propriétaire, 18/12/2026 : « le système de commerce et de récolte de Saloum Agro », « faites-le avec intelligence ») :
      un chargement (`cultures`, kind 'lot', écrit par js/chargements.js) part avec N sacs chez un ou plusieurs vendeurs. Ici, ce qui doit suivre les mêmes règles que le reste :
@@ -4271,6 +4302,21 @@ const VENDEUSES = [{ id: 'maison', name: 'Awa et Fatima', full: 'Awa Ndiaye et F
 function venFind(s) { const n = aiNorm(s); if (!n) return null; return VENDEUSES.find(v => v.id === n) || VENDEUSES.find(v => { const w = (v.aka || []).concat(aiNorm(v.full || v.name).split(/\s+/).filter(x => x.length >= 3)); return n.split(/\s+/).some(x => w.indexOf(x) >= 0); }) || null; }
 function venBase(items, V) { return (items || []).filter(i => aiNorm(i.name).indexOf(V.only) >= 0).reduce((t, i) => t + Math.round((+i.qty || 0) * (+i.price || 0)), 0); }
 /* La dépense de la commission, dans les mêmes écritures que la vente (ou après, depuis la caisse). s = { id, no, day, pay, acct, items } ; B = { by, byName }. Rend { exp, com, base } ou null. */
+/* Facture modifiée (logiciel ou assistant) d'une vente faite par Awa et Fatima (v934) : la commission est refaite sur les nouvelles lignes de papaya ;
+   l'ancienne dépense est annulée (jamais deux) ; rien ne change si la commission est la même. Rend une phrase à ajouter à la réponse (vide si rien). */
+async function venRedo(tok, sid, B) {
+  const sf = await fsGet('sales/' + sid, tok); if (!sf) return '';
+  const s = {}; Object.keys(sf).forEach(k => { s[k] = fsVal(sf[k]); });
+  if (!s.vendeuse || !s.vendeuse.id || s.status === 'annulee') return '';
+  const V = VENDEUSES.find(v => v.id === s.vendeuse.id); if (!V) return '';
+  if (Math.round(venBase(s.items, V) * V.rate / 100) === Math.round(+s.vendeuse.com || 0)) return '';
+  const root = FS.replace('https://firestore.googleapis.com/v1/', ''), C = await expCatFind(tok, 'Commission vendeur'), writes = [];
+  if (s.vendeuse.exp) { const ef = await fsGet('expenses/' + s.vendeuse.exp, tok); if (ef && fsVal(ef.status) !== 'annulee') writes.push(fsUpd(root, 'expenses/' + s.vendeuse.exp, { status: 'annulee', cancelReason: 'Facture ' + (s.no || sid) + ' modifiée : commission refaite', cancelBy: B.by, cancelByName: B.byName, cancelAt: Date.now() })); }
+  const vx = venExp(root, C, V, { id: sid, no: s.no, day: s.day, pay: s.pay, acct: s.acct, items: s.items }, { by: s.by || B.by, byName: s.byName || B.byName }, writes);
+  const w = fsUpd(root, 'sales/' + sid, vx ? { vendeuse: vx } : {}); if (!vx) w.updateMask.fieldPaths = ['vendeuse']; writes.push(w);
+  await fsCommitTx(tok, null, writes);
+  return vx ? ' Commission de ' + vx.name + ' refaite : ' + fmtF(vx.com) + ' F.' : ' Plus de papaya sur la facture : commission de ' + (V.full || V.name) + ' retirée.';
+}
 function venExp(root, C, V, s, B, writes) {
   const base = venBase(s.items, V), com = Math.round(base * V.rate / 100); if (!(com > 0) || !C) return null;
   if (C.isNew && !writes.some(w => w.transform && w.transform.document.endsWith('/settings/options'))) writes.push(expCatAdd(root, C.cat));
@@ -4410,6 +4456,22 @@ async function lotRemise(env, L, V, m, mode, W, fids, avOk) {
 }
 /* L'avance d'un vendeur paie sa nouvelle facture : un paiement sur la facture (+) et un paiement « avance utilisée » sans facture (−), dans le même compte et au même moment :
    la caisse ne bouge pas (l'argent y est déjà entré avec l'avance), la facture est payée, et l'avance baisse dans le chargement. */
+/* L'avoir d'un client (19/12/2026, v934) : ses retours confirmés « Avoir » (refundMode 'avoir', ni en attente ni annulés) ; par facture, ce qui dépasse le total
+   (payé + avoirs − total ; une facture payée comptant compte payée) est un avoir à dépenser. Les paiements « avoir » − (avoirOut) l'ont déjà fait baisser,
+   sauf si la facture où il a servi a été annulée (l'avoir revient alors au client). */
+async function avoirOf(tok, key) {
+  const rets = (await fsQuery(tok, 'returns', ['saleId', 'saleNo', 'no', 'amount', 'refundMode', 'st', 'clientKey'], ['clientKey', key]).catch(() => [])).filter(r => r.refundMode === 'avoir' && r.st !== 'attente' && r.st !== 'annule' && r.saleId && !/^saau-/.test(r.saleId));
+  const by = {}, src = [], off = {}; rets.forEach(r => { (by[r.saleId] = by[r.saleId] || []).push(r); });
+  const isOff = async id => { if (!(id in off)) { const f = await fsGet('sales/' + id, tok).catch(() => null); off[id] = !!f && fsVal(f.status) === 'annulee'; } return off[id]; };
+  for (const id of Object.keys(by)) {
+    const sf = await fsGet('sales/' + id, tok).catch(() => null); if (!sf || fsVal(sf.status) === 'annulee') continue;
+    const s = {}; ['no', 'total', 'pay', 'act', 'acct'].forEach(k => { if (sf[k]) s[k] = fsVal(sf[k]); });
+    let ps = 0; for (const p of await fsQuery(tok, 'payments', ['amount', 'toSale'], ['saleId', id]).catch(() => [])) { if (p.toSale && await isOff(p.toSale)) continue; ps += +p.amount || 0; }
+    const tot = +s.total || 0, av = by[id].reduce((t, r) => t + (+r.amount || 0), 0), m = Math.max(0, Math.round((s.pay === 'credit' ? ps : tot + ps) + av - tot));
+    if (m > 0) src.push({ id, no: s.no || '', m, act: s.act || '', acct: s.acct || '', rets: by[id].map(r => r.no || '').filter(Boolean) });
+  }
+  return { dispo: src.reduce((t, x) => t + x.m, 0), src };
+}
 async function lotAvUse(tok, root, L, V, sid, sno, tot, W) {
   const av = (L.avances || []).filter(x => x.v === V.id && (+x.m || 0) - (+x.used || 0) > 0); if (!av.length || !(tot > 0)) return 0;
   const ag = await coAcctOf(tok, null, 'agro'), BY = { by: W.email, byName: W.name + (W.via || ' (chargement)') }, writes = [], used = {}, pid = () => 'la' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); let r = Math.round(tot), done = 0;
@@ -5101,7 +5163,8 @@ async function aiTaskDo2(env, t) {
     if (conv > 0) { const pd = Object.assign({ saleId: p.id, saleNo: p.no, clientName: p.cl.name, amount: conv, mode: s.pay, acct: s.acct || '', act: s.act || '' }, BY); if (p.ck) pd.clientKey = p.ck; const pw = bossDoc(root, 'payments', rid(), pd); if (s.at) pw.update.fields.at = { timestampValue: new Date(s.at).toISOString() }; writes.push(pw); }
     writes.push(jr('vente', 'facture ' + p.no + ' modifiée : ' + fmtF(p.before.total) + ' F → ' + fmtF(p.ttc) + ' F · ' + p.why + (conv ? ' · déjà payé ' + fmtF(conv) + ' F, reste ' + fmtF(p.ttc - conv) + ' F' : '')));
     await fsCommitTx(tok, tx, writes); PROD_CACHE = null;
-    return 'Fait : facture ' + p.no + ' modifiée (' + fmtF(p.before.total) + ' F → ' + fmtF(p.ttc) + ' F)' + (conv ? ', il reste ' + fmtF(p.ttc - conv) + ' F à payer' : '') + '.';
+    const vr = await venRedo(tok, p.id, BY).catch(() => ''); /* vendue par Awa et Fatima : leur commission suit les nouvelles lignes (v934) */
+    return 'Fait : facture ' + p.no + ' modifiée (' + fmtF(p.before.total) + ' F → ' + fmtF(p.ttc) + ' F)' + (conv ? ', il reste ' + fmtF(p.ttc - conv) + ' F à payer' : '') + '.' + vr;
   }
   /* Annuler une facture, toujours avec son motif (demande du propriétaire, 13/12/2026 : « possible pour toutes les factures qui s'affichent là-bas, mais toujours avec motif ») :
      pour Cheikh et les propriétaires, depuis la fiche de la facture (route /wa/vente/annuler). Le stock revient, le devis lié repasse « en attente »,

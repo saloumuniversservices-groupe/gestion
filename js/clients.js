@@ -582,7 +582,7 @@
   function viewClient(key) {
     var a = A(), esc = a.esc, info = null, debts = null, sales = [], orders = [], reps = [], cl = {}, grp = [key], docs = [], vehs = [], started = false, rdvs = {}, quos = {};
     a.shell('clients', '<div class="stack" id="cv"><div class="card"><div class="empty">Chargement…</div></div></div>');
-    var inG = function (k) { return grp.indexOf(k) >= 0; };
+    var inG = function (k) { return grp.indexOf(k) >= 0; }, avD = 0, avAsk = 0; /* avD : avoir à utiliser (retours « Avoir » sur des factures déjà payées), lu une fois par le relais (v934) */
     var draw = function () {
       var el = document.getElementById('cv'); if (!el || !debts) return;
       var mine = debts.sales.filter(function (s) { return inG(s.clientKey || keyOf(s.client && s.client.phone)) && s.status !== 'annulee'; });
@@ -598,6 +598,8 @@
       sales.concat(mine).forEach(function (s) { if (s.status === 'annulee') return; var d0 = s.oldAt ? new Date(s.oldAt) : a.toDate(s.at), t = d0 ? +d0 : 0; if (t && (!first || t < first)) first = t; });
       var telV = (info && info.phone) || (waOf(key, info) ? prettyPhone(waOf(key, info)) : ''), canVeh = a.can(['atelier', 'comptable']);
       var pays = debts.pays.filter(function (p) { return inG(p.clientKey); });
+      var avKs = []; (debts.rets || []).forEach(function (r) { if (r.refundMode === 'avoir' && window.SU_RET_OK(r) && inG(r.clientKey) && avKs.indexOf(r.clientKey) < 0) avKs.push(r.clientKey); });
+      if (avKs.length && !avAsk && navigator.onLine) { avAsk = 1; Promise.all(avKs.map(function (k) { return waCall('/wa/avoir', { action: 'info', key: k }).then(function (j) { return +(j && j.dispo) || 0; }, function () { return 0; }); })).then(function (l) { avD = Math.round(l.reduce(function (t, x) { return t + x; }, 0)); if (avD > 0) draw(); }); }
       var coOne = open.length && open.every(function (s) { return (s.company || 'SA') === (open[0].company || 'SA'); }) ? (open[0].company || 'SA') : ''; /* sans société notée = Saloum Automobile, comme partout */
       var msg = a.payMessage(due, open.map(function (s) { return s.no; }).join(', '), name, null, coOne);
       var QL = Object.keys(quos).map(function (k) { return quos[k]; }).sort(function (x, y) { return qDate(y) - qDate(x); });
@@ -615,6 +617,7 @@
           ((a.S.owner || (a.S.staff && a.S.staff.role === 'direction')) ? '<div class="small muted" style="margin:6px 0">Vérifiez le relevé ci-dessous. Si tout est juste, reprenez les relances.</div><button class="btn sm" id="cRelGo">Reprendre les relances</button>' : '') + '</div>' : '') +
         '<div class="grid4"><div class="card kpi"><div class="t">Me doit</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div><div class="small muted">' + open.length + ' facture(s) ouverte(s)' + (advOf(info) > 0.5 ? ' · net ' + a.fmt(Math.round(due - advOf(info))) + ' F' : '') + '</div></div>' +
         (advOf(info) > 0.5 ? '<div class="card kpi"><div class="t">Avance (payé en trop)</div><div class="v" style="color:#46ad36">' + a.fmt(Math.round(advOf(info))) + ' F</div><div class="small muted">déjà versé avant</div></div>' : '') +
+        (avD > 0 ? '<div class="card kpi"><div class="t">Avoir à utiliser</div><div class="v" style="color:#46ad36">' + a.fmt(avD) + ' F</div><div class="small muted">retour d\'articles : se dépense à la caisse</div></div>' : '') +
         '<div class="card kpi"><div class="t">Achats au comptoir</div><div class="v">' + a.fmt(bought) + ' F</div><div class="small muted">' + sales.length + ' vente(s)</div></div>' +
         '<div class="card kpi"><div class="t">Commandes sur le site</div><div class="v">' + orders.length + '</div><div class="small muted">' + a.fmt(orders.reduce(function (t, o) { return t + (o.total || 0); }, 0)) + ' F</div></div></div>' +
         /* Relevé de compte : toutes les factures qui restent à payer, de la plus ancienne à la plus récente, avec le total dû.

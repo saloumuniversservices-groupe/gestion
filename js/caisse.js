@@ -467,7 +467,7 @@
       '<div id="pCash"><label class="field"><span>Montant reçu (F)</span><input class="input" id="pRec" type="number" inputmode="numeric" placeholder="' + t + '"></label>' +
       '<div class="bills" id="pBills">' + [1000, 2000, 5000, 10000].map(function (v) { return '<button type="button" class="chip" data-b="' + v + '">+ ' + a.fmt(v) + '</button>'; }).join('') + '<button type="button" class="chip" data-b="exact">Montant exact</button><button type="button" class="chip" data-b="0">Effacer</button></div>' +
       '<div class="note" id="pChg">Monnaie à rendre : 0 F</div></div>' +
-      '<div class="field"><span>Client *</span><div id="pPick"></div></div>' + venH +
+      '<div class="field"><span>Client *</span><div id="pPick"></div></div><div id="pAv" hidden></div>' + venH +
       '<div data-acct></div>' +
       '<div id="pErr" class="small" style="color:var(--orange)" hidden></div>' +
       '<button class="btn full" id="pGo" style="height:52px">Valider la vente</button>' +
@@ -477,12 +477,17 @@
         var mode = function () { return el.querySelector('input[name=pm]:checked').value; };
         /* Personne ne choisit le compte, sauf le gérant. Fruits, légumes, poissons : toujours le compte MAP. */
         var cartAct = cartAct0;
+        /* Avoir du client (v934) : un retour confirmé « Avoir » sur une facture déjà payée lui laisse un avoir ; coché ici, il paie une partie ou toute cette vente
+           (le reste par le moyen choisi). La vente est enregistrée, puis le relais y met le paiement « avoir » (/wa/avoir). */
+        var AV = null, avKey = '', avT = 0;
+        var avAmt = function () { var c = $('pAvOn'); if (!AV || !c || !c.checked) return 0; return Math.max(0, Math.min(Math.round(+$('pAvM').value || 0), AV.dispo, Math.round(t))); };
+        var due = function () { return Math.max(0, t - avAmt()); };
         /* Le compte suit la société : plus de choix à part (on ne peut plus mélanger). */
         var tv = function () {
           K = coInfo(useCo(), cartAct); t = K.ttc;
           var box = $('pTva'); if (box) box.innerHTML = K.rate ? '<div class="item"><span class="grow">Prix hors TVA</span><span>' + a.fmt(K.ht) + ' F</span></div><div class="item"><span class="grow">TVA ' + K.rate + ' %</span><span>' + a.fmt(K.tva) + ' F</span></div><div class="item"><b class="grow">Total TVA comprise</b><b>' + a.fmt(K.ttc) + ' F</b></div>' : '<div class="item"><span class="grow muted">Sans TVA</span><b>' + a.fmt(K.ttc) + ' F</b></div>';
-          var v = el.querySelector('.kpi .v'); if (v) v.textContent = a.fmt(t) + ' F'; if (MP) MP.setTotal(t);
-          $('pRec').placeholder = t; upd();
+          var v = el.querySelector('.kpi .v'); if (v) v.textContent = a.fmt(t) + ' F'; if (MP) MP.setTotal(due());
+          $('pRec').placeholder = due(); upd();
         };
         var cb = $('pCo'); if (cb) cb.onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; payCo = b.dataset.co; coChosen = true; keepCo(); [].forEach.call(document.querySelectorAll('#cCo [data-co]'), function (x) { x.classList.toggle('on', x.dataset.co === payCo); }); cb.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); tv(); };
         var MP = null;
@@ -490,41 +495,71 @@
           var m = mode(); $('pCash').hidden = m !== 'especes';
           /* « Échange » (gérant, comptable) : la même liste, avec ce que le client donne (véhicule, terrain…) et sa valeur. */
           var xg = m === 'echange' && canSplit(); if (xg && MP && MP.start !== 'echange') MP = null; if (m === 'plus' && MP && MP.start) MP = null;
-          $('pMulti').hidden = m !== 'plus' && !xg; if ((m === 'plus' || xg) && !MP) { MP = a.multiPay($('pMulti'), t, null, xg ? 'echange' : ''); MP.start = xg ? 'echange' : ''; }
-          var r = +$('pRec').value || 0; $('pChg').textContent = r >= t ? 'Monnaie à rendre : ' + a.fmt(r - t) + ' F' : (r ? 'Il manque ' + a.fmt(t - r) + ' F' : 'Monnaie à rendre : 0 F');
+          $('pMulti').hidden = m !== 'plus' && !xg; if ((m === 'plus' || xg) && !MP) { MP = a.multiPay($('pMulti'), due(), null, xg ? 'echange' : ''); MP.start = xg ? 'echange' : ''; }
+          var r = +$('pRec').value || 0, D = due(); $('pChg').textContent = r >= D ? 'Monnaie à rendre : ' + a.fmt(r - D) + ' F' : (r ? 'Il manque ' + a.fmt(D - r) + ' F' : 'Monnaie à rendre : 0 F');
+          var avt = $('pAvT'); if (avt) avt.textContent = avAmt() ? 'Payé avec son avoir : ' + a.fmt(avAmt()) + ' F · reste à payer : ' + a.fmt(D) + ' F' + (D ? ' (mode de paiement ci-dessus)' : '') : '';
         };
         el.querySelectorAll('input[name=pm]').forEach(function (r) { r.onchange = upd; }); $('pRec').oninput = upd; upd(); tv();
         /* Le client vient de l'étape 1 de la caisse (on peut encore le changer ici). */
         var g1 = mainPK ? mainPK.get() : null, init = g1 && g1.client && (g1.client.name || g1.client.phone) ? { name: g1.client.name, phone: g1.client.phone, plate: g1.vehicle && g1.vehicle.plate } : fromQuote && fromQuote.client ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || null;
         var PK = window.SU_PICK.mount($('pPick'), { vehicle: cartAct0 === 'agro' ? 'none' : 'optional', init: init && (init.name || init.phone) ? { name: init.name, phone: init.phone, plate: init.plate || '' } : null });
+        var ckOf = function (c) { var k = c && (/^\d{11,15}(-[ep])?$/.test(c.key || '') ? c.key : (window.SU_CLIENTS ? SU_CLIENTS.keyOf(c.phone) : '')); k = String(k || ''); return k.length >= 11 ? k : ''; };
+        var avDraw = function () {
+          var box = $('pAv'); if (!box) return;
+          if (!AV) { box.hidden = true; box.innerHTML = ''; tv(); return; }
+          box.hidden = false;
+          box.innerHTML = '<div class="card" style="padding:10px 14px;border:1.5px solid var(--vert)"><label class="choice"><input type="checkbox" id="pAvOn"><b>Utiliser son avoir : ' + a.fmt(AV.dispo) + ' F disponible</b></label>' +
+            '<div class="small muted">' + esc(AV.src.map(function (x) { return 'Retour ' + ((x.rets || []).join(', ') || '') + ' sur la facture ' + x.no; }).join(' · ')) + '</div>' +
+            '<label class="field" id="pAvF" hidden><span>Montant pris sur l\'avoir (F)</span><input class="input" id="pAvM" type="number" inputmode="numeric"></label><div class="small" id="pAvT" style="color:var(--vert);font-weight:700"></div></div>';
+          $('pAvOn').onchange = function () { $('pAvF').hidden = !this.checked; if (this.checked) $('pAvM').value = Math.min(AV.dispo, Math.round(t)); tv(); };
+          $('pAvM').oninput = tv; tv();
+        };
+        var avLoad = function () {
+          var k = ckOf(PK.get().client); if (k === avKey) return; avKey = k; AV = null; avDraw();
+          if (!k || !navigator.onLine || !window.SU_CLIENTS || !SU_CLIENTS.waCall) return;
+          SU_CLIENTS.waCall('/wa/avoir', { action: 'info', key: k }).then(function (j) { if (avKey !== k) return; AV = j && +j.dispo > 0 ? { key: k, dispo: Math.round(+j.dispo), src: j.src || [] } : null; avDraw(); }, function () {});
+        };
+        var avChk = function () { clearTimeout(avT); avT = setTimeout(avLoad, 600); };
+        ['click', 'input', 'change'].forEach(function (ev) { $('pPick').addEventListener(ev, avChk); }); avChk();
         var vb = $('pVen'); if (vb) vb.onclick = function (e) {
           var b = e.target.closest('[data-v]'); if (!b) return; venSel = b.dataset.v; vb.querySelectorAll('[data-v]').forEach(function (x) { x.classList.toggle('on', x === b); });
           var v = VEN.filter(function (x) { return x.id === venSel; })[0], bs = v ? venBase(v) : 0, c = Math.round(bs * (v ? v.rate : 0) / 100);
           $('pVenT').textContent = v ? 'Leur commission : ' + a.fmt(c) + ' F (' + v.rate + ' % de ' + a.fmt(bs) + ' F de papaya). Elles la gardent sur l\'argent : elles remettent ' + a.fmt(t - c) + ' F. Notée dans Dépenses.' : 'Pas de commission : c\'est vous qui avez vendu.';
         };
-        $('pBills').onclick = function (e) { var b = e.target.closest('[data-b]'); if (!b) return; var v = b.dataset.b, cur = +$('pRec').value || 0; $('pRec').value = v === 'exact' ? t : v === '0' ? '' : cur + +v; upd(); };
+        $('pBills').onclick = function (e) { var b = e.target.closest('[data-b]'); if (!b) return; var v = b.dataset.b, cur = +$('pRec').value || 0; $('pRec').value = v === 'exact' ? due() : v === '0' ? '' : cur + +v; upd(); };
         $('pSay').onclick = function () { var r = +$('pRec').value || 0, m = mode(); a.say('Total à payer : ' + a.fmt(t) + ' F' + (m === 'especes' && r >= t && r ? '. Reçu ' + a.fmt(r) + ' F. Monnaie à rendre : ' + a.fmt(r - t) + ' F' : '')); };
         $('pGo').onclick = function () {
-          var m = mode(), rec = +$('pRec').value || t, err = $('pErr');
+          var av = avAmt(), D = t - av, m = mode(), rec = +$('pRec').value || D, err = $('pErr');
           var fail = function (x) { err.textContent = x; err.hidden = false; };
           /* Plusieurs moyens : chaque moyen devient un paiement de la facture ; ce qui reste est à crédit. */
           var split = null;
           if (m === 'plus' || (m === 'echange' && canSplit())) {
             split = MP ? MP.get() : []; var sp = split.reduce(function (s0, l) { return s0 + l.a; }, 0), bad = a.mpBad(split);
             if (!split.length) return fail('Écrivez le montant de chaque moyen de paiement.'); if (bad) return fail(bad + '.');
-            if (sp > t) return fail('Les montants dépassent le total de ' + a.fmt(sp - t) + ' F.');
+            if (sp > D) return fail('Les montants dépassent ' + (av ? 'ce qui reste après l\'avoir' : 'le total') + ' de ' + a.fmt(sp - D) + ' F.');
             if (!navigator.onLine) return fail('Plusieurs moyens : il faut le réseau. Réessayez dans un instant.');
-            if (split.length === 1 && sp === t && !split[0].d) { m = split[0].m; split = null; } else m = 'credit';
+            if (!av && split.length === 1 && sp === t && !split[0].d) { m = split[0].m; split = null; } else m = 'credit';
           }
-          if (m === 'especes' && rec < t) return fail('Le montant reçu est inférieur au total.');
+          if (m === 'especes' && rec < D) return fail(av ? 'Le montant reçu est inférieur à ce qui reste à payer après l\'avoir.' : 'Le montant reçu est inférieur au total.');
+          var m0 = m;
+          if (av) {
+            if (!navigator.onLine) return fail('Avoir : il faut le réseau. Réessayez dans un instant.');
+            if (ckOf(PK.get().client) !== AV.key) return fail('Cet avoir est celui d\'un autre client : rechoisissez le client ou décochez l\'avoir.');
+            if (!split && m !== 'credit') { if (D > 0) split = [{ m: m, a: D }]; m = 'credit'; } /* la vente passe « à crédit », chaque partie payée devient un paiement, puis l'avoir paie le reste */
+          }
           if (venSel && !navigator.onLine) return fail('Vendu par une vendeuse : il faut le réseau pour noter sa commission. Réessayez dans un instant.');
-          var rest = split ? t - split.reduce(function (s0, l) { return s0 + l.a; }, 0) : (m === 'credit' ? t : 0), ck = PK.check({ client: true, phone: rest > 0 }); if (ck) return fail(ck === 'Écrivez le téléphone du client.' ? 'Vente à crédit : écrivez le téléphone du client (pour le rappel).' : ck);
+          var rest = Math.max(0, (split ? t - split.reduce(function (s0, l) { return s0 + l.a; }, 0) : (m === 'credit' ? t : 0)) - av), ck = PK.check({ client: true, phone: rest > 0 }); if (ck) return fail(ck === 'Écrivez le téléphone du client.' ? 'Vente à crédit : écrivez le téléphone du client (pour le rappel).' : ck);
           var g = PK.get(), cl = g.client;
           /* Jamais de doublon : la même vente (même total, mêmes articles) a-t-elle déjà été encaissée dans les 30 dernières minutes ? */
           var sig = cart.map(function (x) { return (x.pid || x.name) + ':' + x.qty; }).sort().join('|');
           if (a.dupGate(this, function () { var d0 = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()); return a.db.collection('sales').where('day', '==', d0).get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(), at = a.toDate(x.at); if (x.status === 'annulee' || Math.round(+x.total || 0) !== Math.round(t) || !at || Date.now() - at.getTime() > 30 * 6e4) return; if ((x.items || []).map(function (i) { return (i.pid || i.name) + ':' + i.qty; }).sort().join('|') === sig) l.push('Vente ' + (x.no || '') + ' · ' + a.fmt(x.total) + ' F à ' + at.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }) + ((x.client || {}).name ? ' · ' + x.client.name : '')); }); return l; }); }, 'Cette vente')) return;
           var btn = this; btn.disabled = true; btn.textContent = 'Enregistrement…';
-          PK.save().then(function () { return saveSale({ co: K, pay: m, split: split, received: m === 'especes' ? rec : (m === 'credit' ? 0 : t), change: m === 'especes' ? rec - t : 0, vehicle: g.vehicle, driver: g.driver, ckey: cl && cl.key, client: cl && (cl.name || cl.phone) ? { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25), lastName: cl.lastName, firstName: cl.firstName, email: cl.email, address: cl.address } : null }); })
+          PK.save().then(function () { return saveSale({ co: K, pay: m, split: split, received: m === 'especes' ? rec : (m0 === 'especes' ? rec : (m === 'credit' ? 0 : t)), change: m === 'especes' ? rec - t : (m0 === 'especes' ? rec - D : 0), vehicle: g.vehicle, driver: g.driver, ckey: cl && cl.key, client: cl && (cl.name || cl.phone) ? { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25), lastName: cl.lastName, firstName: cl.firstName, email: cl.email, address: cl.address } : null }); })
+            .then(function (sale) {
+              if (!av || !sale || !sale.id || sale.offline) return sale;
+              return SU_CLIENTS.waCall('/wa/avoir', { action: 'use', key: AV.key, sale: sale.id, amount: av, name: A().myName() }).then(function (j) { A().toast(j && j.msg || 'Avoir utilisé'); sale.split = (sale.split || []).concat([{ m: 'avoir', a: (j && j.use) || av }]); return sale; },
+                function (e) { A().toast('Avoir pas utilisé (' + ((e && e.error) || 'réseau') + ') : la facture reste à crédit de ' + A().fmt(av) + ' F. Ouvrez la facture et touchez « Utiliser son avoir ».'); return sale; });
+            })
             .then(function (sale) {
               /* La commission de la vendeuse : notée par le relais sur la vente qui vient d'être enregistrée (jamais deux, elle suit l'annulation de la facture). */
               if (venSel && sale && sale.id && window.SU_CLIENTS && SU_CLIENTS.waCall) { var vs = venSel; setTimeout(function () { SU_CLIENTS.waCall('/wa/vendeuse', { id: sale.id, v: vs, name: A().myName() }).then(function (j) { A().toast(j && j.msg || 'Commission notée'); }, function (e) { A().toast('Commission d\'Awa et Fatima pas notée (' + ((e && e.error) || 'réseau') + ') : dites-le à l\'assistant ou notez-la dans Dépenses.'); }); }, 1500); }

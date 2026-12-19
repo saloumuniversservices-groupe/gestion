@@ -171,6 +171,9 @@
               Object.keys(up).forEach(function (k) { var v = up[k]; if (k === 'edits') return; if (isFV(v)) delete s[k]; else s[k] = v; });
               s.edits = (s.edits || []).concat([ed1]);
               try { window.dispatchEvent(new CustomEvent('su-facture', { detail: s })); } catch (e) {}
+              /* Vendue par Awa et Fatima (v934) : leur commission suit la facture modifiée ; le relais annule l'ancienne dépense et refait la commission
+                 sur les nouvelles lignes de papaya (jamais deux ; rien ne change si elle est la même). */
+              if (s.vendeuse && s.vendeuse.id && s.id && window.SU_CLIENTS && SU_CLIENTS.waCall) { var vid = s.vendeuse.id; setTimeout(function () { SU_CLIENTS.waCall('/wa/vendeuse', { id: s.id, v: vid, name: a.myName() }).then(function (j) { if (j && !j.same) a.toast(j.msg || 'Commission refaite'); }, function (e) { a.toast('Commission d\'Awa et Fatima pas refaite (' + ((e && e.error) || 'réseau') + ') : notez la différence dans Dépenses.'); }); }, 1500); }
               a.toast(conv > 0 ? 'Facture modifiée : il reste ' + a.fmt(K.ttc - conv) + ' F à payer' : 'Facture modifiée'); close(); if (after) after(s);
             }).catch(function (e) { busy = false; btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
           };
