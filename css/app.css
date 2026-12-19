@@ -1610,6 +1610,9 @@ html[data-theme=dark] .wz-head{filter:invert(1) hue-rotate(180deg)}
 .pv-pages.pv-zoomed{cursor:grab}
 .pv-pages.pv-drag{cursor:grabbing;user-select:none}
 .sheet.pv-sheet>.pv-pages{flex:1 1 0;min-height:min(62vh,460px)}
+/* Écran tactile (téléphone, tablette) : plus de touches − et + (le propriétaire, 19/12/2026 : « si ça marche correctement, on peut retirer les deux touches », v923) :
+   les doigts suffisent ; le pourcentage reste pour savoir où l'on en est. Sur ordinateur (souris), elles restent. */
+@media (pointer:coarse){.pv-zoom [data-z]{display:none!important}.pv-zoom #pvZ{min-width:0;text-align:left}}
 @media (max-width:600px){.pv-pages{padding:6px}}
 /* Documents : la page qui range toutes les pièces de l'entreprise. */
 .dc-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
