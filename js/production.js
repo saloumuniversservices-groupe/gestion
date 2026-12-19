@@ -37,7 +37,7 @@
       '<div class="card"><div class="card-h"><span>Stockage : récolté, pas encore prêt à vendre</span></div><div class="list" id="prS"><div class="empty">Chargement…</div></div></div>' +
       '' + ((window.SU_VENDEUSES || []).length ? '<div class="card"><div class="card-h"><span>Vendeuses de la maison</span><span class="small muted">10 % de leurs ventes de papaya, pour elles deux</span></div><div class="list" id="prV"><div class="empty">Chargement…</div></div></div>' : '') + '<div class="card"><div class="card-h"><span>Nos produits</span></div><div class="list" id="prL"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card"><div class="card-h"><span>Dernières récoltes et pertes</span></div><div class="list" id="prH"><div class="empty">Chargement…</div></div></div></div>');
-    var list = [], moves0 = [], moves = [], sales = [], exps = null, store = null, serr = '', mvOK = false, LT = null, hvO = false, HVN = {};
+    var list = [], moves0 = [], moves = [], sales = [], exps = null, store = null, serr = '', mvOK = false, LT = null, hvO = false, HVN = {}, slOK = false, exOK = false;
     /* Le logiciel ne « clignote » plus (le propriétaire, 19/12/2026 : « le logiciel arrête de rafraîchir ») : chaque changement d'un produit, d'une vente ou du stockage, n'importe où dans l'entreprise,
        redessinait toute la page (photos rechargées, page qui saute). Maintenant une case n'est réécrite que si ce qu'elle montre a vraiment changé (put), et plusieurs changements rapprochés ne font qu'un dessin (draw attend 150 ms). */
     var put = function (id, h) { var e = document.getElementById(id); if (e && e.__h !== h) { e.__h = h; e.innerHTML = h; } }, OUT = {};
@@ -84,15 +84,23 @@
       sales.forEach(function (x) { if (x.status === 'annulee' || String(x.day || '') < s0) return; money += +x.total || 0; (x.items || []).forEach(function (it) { if (ids[it.pid]) sold[it.pid] = (sold[it.pid] || 0) + (+it.qty || 0); }); });
       var fr = exps ? exps.filter(function (e) { return e.status !== 'annulee' && String(e.date || '') >= s0; }).reduce(function (t, e) { return t + (+e.amount || 0); }, 0) : null;
       var kpi = function (t, v, s) { return '<div class="card kpi"><div class="t">' + t + '</div><div class="v">' + v + '</div>' + (s ? '<div class="small muted">' + s + '</div>' : '') + '</div>'; };
+      /* Les 4 cases attendent que tout soit lu (le propriétaire, 19/12/2026, vidéo : « pourquoi il affiche cette carte 4 t avant qu'il affiche normalement », v928) :
+         avant, « Récolté » montrait d'abord seulement le maïs du stockage (4 t), puis 21 t quand les récoltes arrivaient, et « Frais » et « Bénéfice » venaient après.
+         Maintenant les mêmes 4 cases, à la même place, disent « … » jusqu'à ce que les ventes, les dépenses, les récoltes et le stockage soient tous lus. */
+      var KR = slOK && exOK && mvOK && (store !== null || !!serr);
+      if (!KR) {
+        OUT.prK = ['Ventes', 'Frais de production', 'Bénéfice', 'Récolté'].map(function (t) { return kpi(t, '…', 'Chargement…'); }).join('');
+        document.querySelectorAll('#prK .kpi').forEach(function (k) { k.onclick = function () {}; });
+      } else
       OUT.prK = kpi('Ventes', a.fmt(money) + ' F', 'fruits, légumes, céréales, poissons') +
         (fr === null ? '' : kpi('Frais de production', a.fmt(fr) + ' F', 'dépenses Saloum Agro') + kpi('Bénéfice', a.fmt(money - fr) + ' F', 'ventes − frais')) +
         (function () { /* Le poids récolté, en kilos ou en tonnes (les produits comptés autrement sont dits à part). */
           var kg = 0, other = 0; Object.keys(got).forEach(function (id) { var u = (ids[id] || {}).unit; if (u === 'kg') kg += got[id]; else if (u === 'tonne') kg += got[id] * 1000; else if (S.sacKg(ids[id])) kg += got[id] * S.sacKg(ids[id]); else other++; });
-          return kpi('Récolté', kg >= 1000 ? a.fmt(Math.round(kg / 10) / 100) + ' t' : a.fmt(Math.round(kg)) + ' kg', PER[per].toLowerCase() + (other ? ' · + ' + other + ' produit' + (other > 1 ? 's comptés' : ' compté') + ' autrement' : ''));
+          return kpi('Récolté', kg >= 1000 ? a.qty(Math.round(kg / 10) / 100) + ' t' : a.fmt(Math.round(kg)) + ' kg', PER[per].toLowerCase() + (other ? ' · + ' + other + ' produit' + (other > 1 ? 's comptés' : ' compté') + ' autrement' : ''));
         })();
       /* Chaque case du haut a son propre détail (le propriétaire, 19/12/2026, photo : « Récolté » ouvrait le détail général, qui montrait seulement le maïs du stockage, v915). */
       var SL = sales.filter(function (x) { return x.status !== 'annulee' && String(x.day || '') >= s0; }), EL = exps ? exps.filter(function (e) { return e.status !== 'annulee' && String(e.date || '') >= s0; }) : [];
-      document.querySelectorAll('#prK .kpi').forEach(function (k) {
+      if (KR) document.querySelectorAll('#prK .kpi').forEach(function (k) {
         var t = (k.querySelector('.t') || {}).textContent || '';
         k.onclick = t === 'Ventes' ? function () { kVentes(SL, money); } : t === 'Frais de production' ? function () { if (window.SU_PURCH && window.SU_PURCH.expShow) window.SU_PURCH.expShow('Frais de production · ' + PER[per].toLowerCase(), EL); } : t === 'Bénéfice' ? function () { kBenef(money, fr || 0, SL.length, EL, SL); } : t === 'Récolté' ? function () { kRecolte(L, ids, MF.filter(function (m) { return ids[m.productId] && inP(m) && String(m.reason || '').indexOf('Production') === 0 && m.delta > 0; })); } : k.onclick;
       });
@@ -175,7 +183,7 @@
           (kgOf(p, 1) ? '' : '<div class="note" style="margin-top:10px">Le poids d\'un sac n\'est pas écrit sur la fiche : ces sacs ne comptent pas dans les tonnes.</div>') +
           '<div class="card list" style="margin-top:10px"><div class="card-h"><span>Chaque récolte</span></div>' + M2.map(function (m) { return '<div class="item"><div class="grow">' + esc(frD(dayOf(m))) + '<div class="small muted">' + esc(why(m) || 'sans précision') + (m.site ? ' · ' + esc(m.site) : '') + (m.byName ? ' · noté par ' + esc(m.byName) : '') + '</div></div><b>' + u(p, m.delta) + '</b></div>'; }).join('') + '</div>', function () {});
       };
-      a.sheet(kTop('Récolté', kg >= 1000 ? a.fmt(Math.round(kg / 10) / 100) + ' t' : a.fmt(Math.round(kg)) + ' kg', Object.keys(tot).length + ' culture' + (Object.keys(tot).length > 1 ? 's' : '')) +
+      a.sheet(kTop('Récolté', kg >= 1000 ? a.qty(Math.round(kg / 10) / 100) + ' t' : a.fmt(Math.round(kg)) + ' kg', Object.keys(tot).length + ' culture' + (Object.keys(tot).length > 1 ? 's' : '')) +
         (M.length ? '<div class="card list" style="margin-top:10px"><div class="card-h"><span>Par culture</span><span class="small muted">touchez une culture</span></div>' + Object.keys(tot).sort(function (x, y) { return kgOf(ids[y] || {}, tot[y]) - kgOf(ids[x] || {}, tot[x]); }).map(function (id) { var p = ids[id] || {}; return '<div class="item" data-rc="' + esc(id) + '" style="cursor:pointer"><div class="grow"><b>' + esc(p.name || '') + '</b><div class="small muted">' + nb[id] + ' récolte' + (nb[id] > 1 ? 's' : '') + (kgOf(p, tot[id]) ? '' : ' · poids d\'un sac pas écrit : pas compté dans les tonnes') + '</div></div><b>' + u(p, tot[id]) + '</b><span class="muted">›</span></div>'; }).join('') + '</div>'
           : '<div class="note" style="margin-top:10px">Aucune récolte notée sur cette période.</div>'), function (el) {
         el.onclick = function (e) { var t = e.target.closest('[data-rc]'); if (t) one(t.dataset.rc); };
@@ -188,9 +196,9 @@
         .then(function () { moves0 = out; mvOK = true; draw(); });
     };
     S.watchProducts(function (l) { if (!l) return; var had = mine().map(function (p) { return p.id + ':' + p.qty; }).join(); list = l; if (mine().map(function (p) { return p.id + ':' + p.qty; }).join() !== had) loadMoves(); draw(); });
-    a.sub(a.db.collection('sales').where('act', '==', 'agro').onSnapshot(function (q) { sales = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; sales.push(x); }); draw(); }, function () {}));
+    a.sub(a.db.collection('sales').where('act', '==', 'agro').onSnapshot(function (q) { sales = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; sales.push(x); }); slOK = true; draw(); }, function () { slOK = true; draw(); }));
     if (S.lotsMap) S.lotsMap(function (m) { LT = m || {}; draw(); });
-    a.db.collection('expenses').where('act', '==', 'agro').get().then(function (q) { exps = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; exps.push(x); }); draw(); }).catch(function () { exps = null; });
+    a.db.collection('expenses').where('act', '==', 'agro').get().then(function (q) { exps = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; exps.push(x); }); exOK = true; draw(); }).catch(function () { exps = null; exOK = true; draw(); });
     a.sub(a.db.collection('cultures').where('kind', '==', 'stockage').onSnapshot(function (q) { store = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; store.push(x); }); draw(); }, function (e) { serr = 'Le stockage ne peut pas être lu (' + esc(e.code || 'erreur') + ').'; draw(); }));
     document.getElementById('prP').onclick = function (e) { var b = e.target.closest('[data-p]'); if (!b) return; per = b.dataset.p; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); draw(); };
     var n = document.getElementById('prN'); if (n) n.onclick = function () { S.addSheet({ own: true }); };
