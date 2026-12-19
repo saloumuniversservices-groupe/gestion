@@ -2695,3 +2695,7 @@ main:has(.wfn.wfn-con)::after{display:none}
   .list>.item:has(>.grow):has(>:is(.btn,.btn-retirer)~:is(.btn,.btn-retirer))>.btn.rdv-ab{flex:0 0 auto;height:30px!important;min-height:30px;padding:0 16px!important;font-size:12.5px}
   .list>.item:has(>.grow):has(>:is(.btn,.btn-retirer)~:is(.btn,.btn-retirer))>.btn.rdv-pr{margin-left:auto}
 }
+/* v932 : le nombre de rendez-vous de chaque jour se lit bien (demande du propriétaire, 19/12/2026, photo de l'ordinateur) : pastille verte pleine, chiffre blanc plus gros ; jour choisi : pastille blanche, chiffre vert */
+.at-day i{font-size:13px;font-weight:800;line-height:22px;min-width:22px;height:22px;padding:0 7px;border-radius:11px;background:var(--vert);color:#fff}
+.at-day.on i{background:#fff;color:var(--vert)}
+@media (min-width:900px){.at-day i{font-size:14.5px;line-height:25px;min-width:25px;height:25px;border-radius:13px}.at-day b{font-size:19px}}
