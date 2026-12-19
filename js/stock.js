@@ -258,7 +258,27 @@
   var HPROD = 'Production (récolte, pêche)', HQUAL = ['Extra', 'Catégorie I', 'Catégorie II'];
   function h3(n) { return Math.round((+n || 0) * 1000) / 1000; }
   function hDay(m) { var d = String(m.doc || ''); if (/^recolte:\d{4}-\d{2}-\d{2}$/.test(d)) return d.slice(8); var t = A().toDate(m.at); return t ? new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(t) : ''; }
+  /* Récolte annulée par une erreur (le propriétaire, 19/12/2026 : « Maïs c'est seulement 37 sacs pas 74 », v917) : le 16/12, le maïs avait été noté deux fois à Ngayen Daour
+     (comptage + récolte de 37 sacs), puis retiré par une sortie « Erreur de comptage » de 74 sacs ; la récolte restait comptée. Maintenant, dans un même lieu,
+     une sortie dont le motif dit « erreur » enlève d'abord les autres entrées faites avant elle (comptage, correction), puis les récoltes notées avant elle.
+     Les mouvements ne changent pas : seul le compte des récoltes en tient compte. */
+  function harvFix(moves) {
+    var a = A(), g = {}, cut = [], tm = function (m) { var t = a.toDate(m.at); return t ? t.getTime() : 0; };
+    (moves || []).forEach(function (m, i) { var k = (m.productId || '') + '|' + (m.site || ''); (g[k] = g[k] || []).push({ m: m, i: i }); });
+    Object.keys(g).forEach(function (k) {
+      var pool = 0, prod = [];
+      g[k].sort(function (x, y) { return tm(x.m) - tm(y.m); }).forEach(function (o) {
+        var rs = String(o.m.reason || ''), d = +o.m.delta || 0;
+        if (rs.indexOf(HPROD) === 0 && d > 0) { prod.push({ i: o.i, q: d }); return; }
+        if (d > 0) { pool += d; return; }
+        if (d < 0 && /erreur/i.test(rs)) { var e = -d, t = Math.min(pool, e); pool -= t; e -= t; for (var j = prod.length - 1; j >= 0 && e > 0; j--) { var u = Math.min(prod[j].q, e); prod[j].q -= u; e -= u; } }
+      });
+      prod.forEach(function (c) { cut[c.i] = h3(c.q); });
+    });
+    return (moves || []).map(function (m, i) { return cut[i] !== undefined && cut[i] !== +m.delta ? Object.assign({}, m, { delta: cut[i], hcut: true }) : m; });
+  }
   function harvOf(moves, store) {
+    moves = harvFix(moves);
     var R = {}, add = function (pid, q, ch, ven, d) { if (!pid || !(q > 0)) return; var r = R[pid] || (R[pid] = { q: 0, vente: 0, champ: {}, first: '' }); r.q = h3(r.q + q); if (ven) r.vente = h3(r.vente + q); else { ch = ch || ''; r.champ[ch] = h3((r.champ[ch] || 0) + q); } if (d && (!r.first || d < r.first)) r.first = d; };
     (moves || []).forEach(function (m) {
       var rs = String(m.reason || ''); if (rs.indexOf(HPROD) !== 0 || !(+m.delta > 0)) return;
@@ -502,7 +522,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { harvOf: harvOf, harvBlock: harvBlock, harvLoad: harvLoad, lotsOf: lotsOf, lotsMap: lotsMap, stockValue: stockValue, pickRow: pickRow, fillOne: fillOne, needFill: needFill, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
+  window.SU_STOCK = { harvOf: harvOf, harvFix: harvFix, harvBlock: harvBlock, harvLoad: harvLoad, lotsOf: lotsOf, lotsMap: lotsMap, stockValue: stockValue, pickRow: pickRow, fillOne: fillOne, needFill: needFill, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d) { return addBtn(i, d); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
 
 
   // ---------- Ajouter / modifier un produit ----------

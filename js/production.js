@@ -55,7 +55,7 @@
     var dT = 0, draw = function () { clearTimeout(dT); dT = setTimeout(draw0, 150); };
     var draw0 = function () {
       if (!document.getElementById('prT')) return; /* page déjà quittée */
-      var L = mine(), s0 = start(), ids = {}, kept = {}; L.forEach(function (p) { ids[p.id] = p; }); moves = moves0.concat(stMoves());
+      var L = mine(), s0 = start(), ids = {}, kept = {}; L.forEach(function (p) { ids[p.id] = p; }); moves = moves0.concat(stMoves()); var MF = (S.harvFix ? S.harvFix(moves0) : moves0).concat(stMoves()); /* récoltes : une sortie « erreur » annule la récolte notée avant elle (v917) */
       var W = (store || []).filter(function (x) { return x.left > 0; }).sort(function (x, y) { return (x.ready || '9').localeCompare(y.ready || '9') || String(x.day).localeCompare(String(y.day)); });
       W.forEach(function (x) { kept[x.pid] = r3((kept[x.pid] || 0) + x.left); });
       OUT.prS = store === null ? '<div class="empty">' + (serr || 'Chargement…') + '</div>' : W.length ? W.map(function (x) {
@@ -80,7 +80,7 @@
       document.querySelectorAll('#prT [data-hv]').forEach(function (b) { b.onclick = function () { hvSheet(b.dataset.hv); }; });
       var inP = function (m) { return dayOf(m) >= s0; };
       var got = {}, lost = {}, sold = {}, money = 0;
-      moves.forEach(function (m) { if (!ids[m.productId] || !inP(m)) return; if (String(m.reason || '').indexOf('Production') === 0 && m.delta > 0) got[m.productId] = (got[m.productId] || 0) + m.delta; if (m.type === 'sortie' && String(m.reason || '').indexOf(LOSS) === 0) lost[m.productId] = (lost[m.productId] || 0) - m.delta; });
+      MF.forEach(function (m) { if (!ids[m.productId] || !inP(m)) return; if (String(m.reason || '').indexOf('Production') === 0 && m.delta > 0) got[m.productId] = (got[m.productId] || 0) + m.delta; if (m.type === 'sortie' && String(m.reason || '').indexOf(LOSS) === 0) lost[m.productId] = (lost[m.productId] || 0) - m.delta; });
       sales.forEach(function (x) { if (x.status === 'annulee' || String(x.day || '') < s0) return; money += +x.total || 0; (x.items || []).forEach(function (it) { if (ids[it.pid]) sold[it.pid] = (sold[it.pid] || 0) + (+it.qty || 0); }); });
       var fr = exps ? exps.filter(function (e) { return e.status !== 'annulee' && String(e.date || '') >= s0; }).reduce(function (t, e) { return t + (+e.amount || 0); }, 0) : null;
       var kpi = function (t, v, s) { return '<div class="card kpi"><div class="t">' + t + '</div><div class="v">' + v + '</div>' + (s ? '<div class="small muted">' + s + '</div>' : '') + '</div>'; };
@@ -94,7 +94,7 @@
       var SL = sales.filter(function (x) { return x.status !== 'annulee' && String(x.day || '') >= s0; }), EL = exps ? exps.filter(function (e) { return e.status !== 'annulee' && String(e.date || '') >= s0; }) : [];
       document.querySelectorAll('#prK .kpi').forEach(function (k) {
         var t = (k.querySelector('.t') || {}).textContent || '';
-        k.onclick = t === 'Ventes' ? function () { kVentes(SL, money); } : t === 'Frais de production' ? function () { if (window.SU_PURCH && window.SU_PURCH.expShow) window.SU_PURCH.expShow('Frais de production · ' + PER[per].toLowerCase(), EL); } : t === 'Bénéfice' ? function () { kBenef(money, fr || 0, SL.length, EL, SL); } : t === 'Récolté' ? function () { kRecolte(L, ids, moves.filter(function (m) { return ids[m.productId] && inP(m) && String(m.reason || '').indexOf('Production') === 0 && m.delta > 0; })); } : k.onclick;
+        k.onclick = t === 'Ventes' ? function () { kVentes(SL, money); } : t === 'Frais de production' ? function () { if (window.SU_PURCH && window.SU_PURCH.expShow) window.SU_PURCH.expShow('Frais de production · ' + PER[per].toLowerCase(), EL); } : t === 'Bénéfice' ? function () { kBenef(money, fr || 0, SL.length, EL, SL); } : t === 'Récolté' ? function () { kRecolte(L, ids, MF.filter(function (m) { return ids[m.productId] && inP(m) && String(m.reason || '').indexOf('Production') === 0 && m.delta > 0; })); } : k.onclick;
       });
       OUT.prL = L.length ? L.map(function (p) {
         var q = S.qtyAt(p, 'Tous les lieux') || 0, u = function (n) { return a.fmt(Math.round(n * 100) / 100) + ' ' + S.unitN(p, n) + S.kgTxt(p, n); };
