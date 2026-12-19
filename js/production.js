@@ -35,13 +35,13 @@
       '<div class="grid4" id="prK"></div>' +
       '<div class="card"><button type="button" class="card-h pr-hvh" id="prTh" style="width:100%;background:none;border:0;border-bottom:1px solid var(--trait2);cursor:pointer;text-align:left;font:inherit"><span>Les récoltes</span><span class="small muted" id="prTn"></span></button><div class="list" id="prT"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card"><div class="card-h"><span>Stockage : récolté, pas encore prêt à vendre</span></div><div class="list" id="prS"><div class="empty">Chargement…</div></div></div>' +
-      '<div class="card"><div class="card-h"><span>Nos produits</span></div><div class="list" id="prL"><div class="empty">Chargement…</div></div></div>' +
+      '' + ((window.SU_VENDEUSES || []).length ? '<div class="card"><div class="card-h"><span>Vendeuses de la maison</span><span class="small muted">10 % de leurs ventes de papaya, pour elles deux</span></div><div class="list" id="prV"><div class="empty">Chargement…</div></div></div>' : '') + '<div class="card"><div class="card-h"><span>Nos produits</span></div><div class="list" id="prL"><div class="empty">Chargement…</div></div></div>' +
       '<div class="card"><div class="card-h"><span>Dernières récoltes et pertes</span></div><div class="list" id="prH"><div class="empty">Chargement…</div></div></div></div>');
     var list = [], moves0 = [], moves = [], sales = [], exps = null, store = null, serr = '', mvOK = false, LT = null, hvO = false, HVN = {};
     /* Le logiciel ne « clignote » plus (le propriétaire, 19/12/2026 : « le logiciel arrête de rafraîchir ») : chaque changement d'un produit, d'une vente ou du stockage, n'importe où dans l'entreprise,
        redessinait toute la page (photos rechargées, page qui saute). Maintenant une case n'est réécrite que si ce qu'elle montre a vraiment changé (put), et plusieurs changements rapprochés ne font qu'un dessin (draw attend 150 ms). */
     var put = function (id, h) { var e = document.getElementById(id); if (e && e.__h !== h) { e.__h = h; e.innerHTML = h; } }, OUT = {};
-    ['prS', 'prT', 'prK', 'prL', 'prH'].forEach(function (id) { Object.defineProperty(OUT, id, { set: function (h) { put(id, h); } }); });
+    ['prS', 'prT', 'prK', 'prL', 'prH', 'prV'].forEach(function (id) { Object.defineProperty(OUT, id, { set: function (h) { put(id, h); } }); });
     var r3 = function (n) { return Math.round((+n || 0) * 1000) / 1000; }, frD = function (k) { return String(k || '').split('-').reverse().join('/'); };
     /* Stockage : ce qui n'est pas passé en vente compte aussi comme récolté (le jour de la récolte), et ce qui s'y est perdu comme perte.
        Ce qui est mis en vente est déjà un vrai mouvement « Production » : rien n'est compté deux fois. */
@@ -96,6 +96,21 @@
         var t = (k.querySelector('.t') || {}).textContent || '';
         k.onclick = t === 'Ventes' ? function () { kVentes(SL, money); } : t === 'Frais de production' ? function () { if (window.SU_PURCH && window.SU_PURCH.expShow) window.SU_PURCH.expShow('Frais de production · ' + PER[per].toLowerCase(), EL); } : t === 'Bénéfice' ? function () { kBenef(money, fr || 0, SL.length, EL, SL); } : t === 'Récolté' ? function () { kRecolte(L, ids, MF.filter(function (m) { return ids[m.productId] && inP(m) && String(m.reason || '').indexOf('Production') === 0 && m.delta > 0; })); } : k.onclick;
       });
+      /* Vendeuses de la maison (le propriétaire, 19/12/2026 : 10 % de leurs ventes de papaya, « seulement sur leurs ventes ») : pour la période, les ventes où l'on a dit
+         « vendu par … » (sales.vendeuse) et leur commission, qu'elles ont gardée sur l'argent (dépense « Commission vendeur »). Une ligne touchée montre ses ventes. */
+      var VL = window.SU_VENDEUSES || [], VS = function (v) { return SL.filter(function (x) { return x.vendeuse && x.vendeuse.id === v.id; }); };
+      if (VL.length) OUT.prV = VL.map(function (v) {
+        var E = VS(v), c = E.reduce(function (t, x) { return t + (+x.vendeuse.com || 0); }, 0), bs = E.reduce(function (t, x) { return t + (+x.vendeuse.base || 0); }, 0);
+        return '<div class="item" data-vd="' + esc(v.id) + '" style="cursor:pointer"><div class="grow"><b>' + esc(v.name) + '</b><div class="small muted">' + (E.length ? E.length + ' vente' + (E.length > 1 ? 's' : '') + ' · papaya vendue ' + a.fmt(bs) + ' F · ' + PER[per].toLowerCase() : 'Pas de vente notée à leur nom · ' + PER[per].toLowerCase()) + '</div></div><div style="text-align:right"><b>' + a.fmt(c) + ' F</b><div class="small muted">commission</div></div><span class="muted" style="font-size:20px">›</span></div>';
+      }).join('');
+      document.querySelectorAll('#prV [data-vd]').forEach(function (b) { b.onclick = function () {
+        var v = VL.filter(function (x) { return x.id === b.dataset.vd; })[0]; if (!v) return; var E = VS(v).sort(function (x, y) { return String(y.day || '').localeCompare(String(x.day || '')) || msOf(y.at) - msOf(x.at); }), c = E.reduce(function (t, x) { return t + (+x.vendeuse.com || 0); }, 0);
+        a.sheet(kTop(v.name + ' · commission', a.fmt(c) + ' F', v.rate + ' % de la papaya qu\'elles ont vendue (' + esc(v.full || v.name) + ', quelle que soit celle qui a vendu), gardée sur l\'argent de leurs ventes') + '<div class="list">' + (E.length ? E.map(function (x) {
+          return '<div class="item" data-vs="' + esc(x.id) + '" style="cursor:pointer"><div class="grow"><b>' + esc(x.no || '') + '</b> · ' + frD(x.day) + '<div class="small muted">' + esc(((x.client || {}).name) || 'Client au comptoir') + ' · facture ' + a.fmt(x.total) + ' F · papaya ' + a.fmt(x.vendeuse.base) + ' F</div></div><b>' + a.fmt(x.vendeuse.com) + ' F</b></div>';
+        }).join('') : '<div class="empty">Aucune vente notée à leur nom pour cette période. À la caisse, « Vendu par » › « Awa et Fatou » ; sur WhatsApp, écrivez « vendu par Awa » ou « vendu par Fatou ».</div>') + '</div>', function (el) {
+          el.onclick = function (e) { var r = e.target.closest('[data-vs]'); if (!r) return; var s = E.filter(function (x) { return x.id === r.dataset.vs; })[0]; if (s && window.SU_FIND && window.SU_FIND.saleSheet) window.SU_FIND.saleSheet(s); };
+        });
+      }; });
       OUT.prL = L.length ? L.map(function (p) {
         var q = S.qtyAt(p, 'Tous les lieux') || 0, u = function (n) { return a.fmt(Math.round(n * 100) / 100) + ' ' + S.unitN(p, n) + S.kgTxt(p, n); };
         return '<div class="item" style="flex-wrap:wrap">' + S.thumb(p) + '<div class="grow"><b>' + esc(p.name) + '</b> <span class="small muted">' + a.fmt(p.price || 0) + ' F / ' + esc(S.unitOf(p)) + '</span>' +

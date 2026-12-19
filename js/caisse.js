@@ -464,8 +464,13 @@
       };
     });
   }
+  /* Vendeuses de la maison (le propriétaire, 19/12/2026 : 10 % de leurs ventes de papaya, « seulement sur leurs ventes », elles gardent les 10 % sur l'argent) :
+     « Vendu par » dans Encaisser quand le panier agro a de la papaya ; après la vente, le relais note la commission dans Dépenses (/wa/vendeuse). */
+  function venBase(v) { var n = function (s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }; return cart.reduce(function (t, x) { return t + (n(x.name).indexOf(v.only) >= 0 ? Math.round((+x.qty || 0) * (+x.price || 0)) : 0); }, 0); }
   function paySheet() {
     var a = A(), esc = a.esc, cartAct0 = SU_ACT_OF(cart.map(function (x) { return { cat: x.cat || '', qty: x.qty, price: x.price, kind: x.unit === 'service' ? 'mo' : '' }; }));
+    var VEN = cartAct0 === 'agro' ? (window.SU_VENDEUSES || []).filter(function (v) { return venBase(v) > 0; }) : [], venSel = '';
+    var venH = VEN.length ? '<div class="field"><span>Vendu par</span><div class="seg" id="pVen"><button type="button" data-v="" class="on">Moi<br><small>pas de commission</small></button>' + VEN.map(function (v) { return '<button type="button" data-v="' + esc(v.id) + '">' + esc(v.name) + '<br><small>' + v.rate + ' % de la papaya</small></button>'; }).join('') + '</div><div class="small muted" id="pVenT">Si c\'est Awa ou Fatou qui a vendu, touchez « Awa et Fatou » : leur commission commune sera notée dans Dépenses.</div></div>' : '';
     var useCo = function () { return cartAct0 === 'agro' ? 'SUNUS' : payCo; };
     if (window.SU_ASKFOR && window.SU_ASKFOR.co && !paySheet.afSet) { payCo = window.SU_ASKFOR.co; paySheet.afSet = 1; }
     var K = coInfo(useCo(), cartAct0), t = K.ttc;
@@ -479,7 +484,7 @@
       '<div id="pCash"><label class="field"><span>Montant reçu (F)</span><input class="input" id="pRec" type="number" inputmode="numeric" placeholder="' + t + '"></label>' +
       '<div class="bills" id="pBills">' + [1000, 2000, 5000, 10000].map(function (v) { return '<button type="button" class="chip" data-b="' + v + '">+ ' + a.fmt(v) + '</button>'; }).join('') + '<button type="button" class="chip" data-b="exact">Montant exact</button><button type="button" class="chip" data-b="0">Effacer</button></div>' +
       '<div class="note" id="pChg">Monnaie à rendre : 0 F</div></div>' +
-      '<div class="field"><span>Client *</span><div id="pPick"></div></div>' +
+      '<div class="field"><span>Client *</span><div id="pPick"></div></div>' + venH +
       '<div data-acct></div>' +
       '<div id="pErr" class="small" style="color:var(--orange)" hidden></div>' +
       '<button class="btn full" id="pGo" style="height:52px">Valider la vente</button>' +
@@ -509,6 +514,11 @@
         /* Le client vient de l'étape 1 de la caisse (on peut encore le changer ici). */
         var g1 = mainPK ? mainPK.get() : null, init = g1 && g1.client && (g1.client.name || g1.client.phone) ? { name: g1.client.name, phone: g1.client.phone, plate: g1.vehicle && g1.vehicle.plate } : fromQuote && fromQuote.client ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || null;
         var PK = window.SU_PICK.mount($('pPick'), { vehicle: cartAct0 === 'agro' ? 'none' : 'optional', init: init && (init.name || init.phone) ? { name: init.name, phone: init.phone, plate: init.plate || '' } : null });
+        var vb = $('pVen'); if (vb) vb.onclick = function (e) {
+          var b = e.target.closest('[data-v]'); if (!b) return; venSel = b.dataset.v; vb.querySelectorAll('[data-v]').forEach(function (x) { x.classList.toggle('on', x === b); });
+          var v = VEN.filter(function (x) { return x.id === venSel; })[0], bs = v ? venBase(v) : 0, c = Math.round(bs * (v ? v.rate : 0) / 100);
+          $('pVenT').textContent = v ? 'Leur commission : ' + a.fmt(c) + ' F (' + v.rate + ' % de ' + a.fmt(bs) + ' F de papaya). Elles la gardent sur l\'argent : elles remettent ' + a.fmt(t - c) + ' F. Notée dans Dépenses.' : 'Pas de commission : c\'est vous qui avez vendu.';
+        };
         $('pBills').onclick = function (e) { var b = e.target.closest('[data-b]'); if (!b) return; var v = b.dataset.b, cur = +$('pRec').value || 0; $('pRec').value = v === 'exact' ? t : v === '0' ? '' : cur + +v; upd(); };
         $('pSay').onclick = function () { var r = +$('pRec').value || 0, m = mode(); a.say('Total à payer : ' + a.fmt(t) + ' F' + (m === 'especes' && r >= t && r ? '. Reçu ' + a.fmt(r) + ' F. Monnaie à rendre : ' + a.fmt(r - t) + ' F' : '')); };
         $('pGo').onclick = function () {
@@ -524,6 +534,7 @@
             if (split.length === 1 && sp === t && !split[0].d) { m = split[0].m; split = null; } else m = 'credit';
           }
           if (m === 'especes' && rec < t) return fail('Le montant reçu est inférieur au total.');
+          if (venSel && !navigator.onLine) return fail('Vendu par une vendeuse : il faut le réseau pour noter sa commission. Réessayez dans un instant.');
           var rest = split ? t - split.reduce(function (s0, l) { return s0 + l.a; }, 0) : (m === 'credit' ? t : 0), ck = PK.check({ client: true, phone: rest > 0 }); if (ck) return fail(ck === 'Écrivez le téléphone du client.' ? 'Vente à crédit : écrivez le téléphone du client (pour le rappel).' : ck);
           var g = PK.get(), cl = g.client;
           /* Jamais de doublon : la même vente (même total, mêmes articles) a-t-elle déjà été encaissée dans les 30 dernières minutes ? */
@@ -531,7 +542,10 @@
           if (a.dupGate(this, function () { var d0 = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()); return a.db.collection('sales').where('day', '==', d0).get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(), at = a.toDate(x.at); if (x.status === 'annulee' || Math.round(+x.total || 0) !== Math.round(t) || !at || Date.now() - at.getTime() > 30 * 6e4) return; if ((x.items || []).map(function (i) { return (i.pid || i.name) + ':' + i.qty; }).sort().join('|') === sig) l.push('Vente ' + (x.no || '') + ' · ' + a.fmt(x.total) + ' F à ' + at.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }) + ((x.client || {}).name ? ' · ' + x.client.name : '')); }); return l; }); }, 'Cette vente')) return;
           var btn = this; btn.disabled = true; btn.textContent = 'Enregistrement…';
           PK.save().then(function () { return saveSale({ co: K, pay: m, split: split, received: m === 'especes' ? rec : (m === 'credit' ? 0 : t), change: m === 'especes' ? rec - t : 0, vehicle: g.vehicle, driver: g.driver, ckey: cl && cl.key, client: cl && (cl.name || cl.phone) ? { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25), lastName: cl.lastName, firstName: cl.firstName, email: cl.email, address: cl.address } : null }); })
-            .then(function (sale) { close(); cart = []; disc = 0; drawCart(); if (fromQuote && fromQuote.id) { A().db.collection('quotes').doc(fromQuote.id).update({ status: 'vendu', saleNo: sale.no || '', saleId: sale.id || '', updatedAt: Date.now(), updatedBy: A().S.email }).catch(function () {}); } fromQuote = null; var AF = window.SU_ASKFOR; if (AF && window.SU_ECH) { window.SU_ECH.invoiceDone(AF, sale); window.SU_ASKFOR = null; paySheet.afSet = 0; } doneSheet(sale); })
+            .then(function (sale) {
+              /* La commission de la vendeuse : notée par le relais sur la vente qui vient d'être enregistrée (jamais deux, elle suit l'annulation de la facture). */
+              if (venSel && sale && sale.id && window.SU_CLIENTS && SU_CLIENTS.waCall) { var vs = venSel; setTimeout(function () { SU_CLIENTS.waCall('/wa/vendeuse', { id: sale.id, v: vs, name: A().myName() }).then(function (j) { A().toast(j && j.msg || 'Commission notée'); }, function (e) { A().toast('Commission d\'Awa et Fatou pas notée (' + ((e && e.error) || 'réseau') + ') : dites-le à l\'assistant ou notez-la dans Dépenses.'); }); }, 1500); }
+              close(); cart = []; disc = 0; drawCart(); if (fromQuote && fromQuote.id) { A().db.collection('quotes').doc(fromQuote.id).update({ status: 'vendu', saleNo: sale.no || '', saleId: sale.id || '', updatedAt: Date.now(), updatedBy: A().S.email }).catch(function () {}); } fromQuote = null; var AF = window.SU_ASKFOR; if (AF && window.SU_ECH) { window.SU_ECH.invoiceDone(AF, sale); window.SU_ASKFOR = null; paySheet.afSet = 0; } doneSheet(sale); })
             .catch(function (e) { btn.disabled = false; btn.textContent = 'Valider la vente'; fail(e && e.message === 'NEG' ? 'Stock insuffisant pour ' + (e.item || 'un article') + '. Corrigez le panier.' : 'Vente refusée (' + (e.code || e.message || 'erreur') + ').'); });
         };
       });
@@ -691,6 +705,8 @@
           Promise.all((s.nostock ? [] : s.items).map(function (it) { return S().applyMove(it.pid, s.site, 'retour', it.qty, 'Annulation vente ' + s.no, s.no).catch(function () {}); })) /* vente d'un chargement déjà sorti du stock (nostock) : le stock ne bouge pas */
             .then(function () { return a.db.collection('sales').doc(s.id).update({ status: 'annulee', cancelReason: why, cancelBy: a.S.email, cancelAt: Date.now() }); })
             .then(function () {
+              /* Vendue par une vendeuse de la maison : sa commission (dépense) est annulée avec la facture. */
+              if (s.vendeuse && s.vendeuse.exp) a.db.collection('expenses').doc(s.vendeuse.exp).update({ status: 'annulee', cancelReason: ('Facture ' + (s.no || '') + ' annulée : ' + why).slice(0, 160), cancelBy: a.S.email, cancelByName: a.myName(), cancelAt: Date.now() }).catch(function () {});
               /* Vente faite depuis un devis : le devis revient « en attente » (la vente n'a pas eu lieu). */
               a.db.collection('quotes').where('saleId', '==', s.id).get().then(function (q) { q.forEach(function (d) { d.ref.update({ status: 'attente', saleNo: firebase.firestore.FieldValue.delete(), saleId: firebase.firestore.FieldValue.delete(), backAt: Date.now(), backWhy: 'Vente ' + s.no + ' annulée : ' + why, updatedAt: Date.now(), updatedBy: a.S.email }).catch(function () {}); }); }).catch(function () {});
               a.log('annulation', a.myName() + ' a annulé la vente ' + s.no + ' (' + a.fmt(s.total) + ' F) : ' + why); close(); a.toast('Vente annulée'); })
