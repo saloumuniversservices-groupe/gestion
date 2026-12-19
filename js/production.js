@@ -107,7 +107,7 @@
         var v = VL.filter(function (x) { return x.id === b.dataset.vd; })[0]; if (!v) return; var E = VS(v).sort(function (x, y) { return String(y.day || '').localeCompare(String(x.day || '')) || msOf(y.at) - msOf(x.at); }), c = E.reduce(function (t, x) { return t + (+x.vendeuse.com || 0); }, 0);
         a.sheet(kTop(v.name + ' · commission', a.fmt(c) + ' F', v.rate + ' % de la papaya qu\'elles ont vendue (' + esc(v.full || v.name) + ', quelle que soit celle qui a vendu), gardée sur l\'argent de leurs ventes') + '<div class="list">' + (E.length ? E.map(function (x) {
           return '<div class="item" data-vs="' + esc(x.id) + '" style="cursor:pointer"><div class="grow"><b>' + esc(x.no || '') + '</b> · ' + frD(x.day) + '<div class="small muted">' + esc(((x.client || {}).name) || 'Client au comptoir') + ' · facture ' + a.fmt(x.total) + ' F · papaya ' + a.fmt(x.vendeuse.base) + ' F</div></div><b>' + a.fmt(x.vendeuse.com) + ' F</b></div>';
-        }).join('') : '<div class="empty">Aucune vente notée à leur nom pour cette période. À la caisse, « Vendu par » › « Awa et Fatou » ; sur WhatsApp, écrivez « vendu par Awa » ou « vendu par Fatou ».</div>') + '</div>', function (el) {
+        }).join('') : '<div class="empty">Aucune vente notée à leur nom pour cette période. À la caisse, « Vendu par » › « Awa et Fatima » ; sur WhatsApp, écrivez « vendu par Awa » ou « vendu par Fatima ».</div>') + '</div>', function (el) {
           el.onclick = function (e) { var r = e.target.closest('[data-vs]'); if (!r) return; var s = E.filter(function (x) { return x.id === r.dataset.vs; })[0]; if (s && window.SU_FIND && window.SU_FIND.saleSheet) window.SU_FIND.saleSheet(s); };
         });
       }; });

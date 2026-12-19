@@ -77,10 +77,10 @@ window.SU_PAIR = {
 };
 /* Les vendeuses de la maison (le propriétaire, 19/12/2026 : « 10 % de chaque vente qu'elles fassent, parce que c'est elles qui vendent la plupart des papayes ») :
    seulement sur la papaya (only = début du nom) et seulement sur leurs propres ventes ; elles gardent les 10 % sur l'argent de la vente ; Cheikh ou Elhadji notent la vente.
-   « Les 10 % c'est pour elles, quel que soit qui l'a vendu entre elles » (même jour) : une seule commission commune à Awa Ndiaye et Fatou Niass, pas un compte pour chacune.
+   « Les 10 % c'est pour elles, quel que soit qui l'a vendu entre elles » (même jour) : une seule commission commune à Awa Ndiaye et Fatima Niass, pas un compte pour chacune.
    La commission devient une dépense « Commission vendeur » de Saloum Agro, sortie du même compte que l'argent de la vente (même liste dans le relais : VENDEUSES). */
 window.SU_VENDEUSES = [
-  { id: "maison", name: "Awa et Fatou", full: "Awa Ndiaye et Fatou Niass", rate: 10, only: "papay" }
+  { id: "maison", name: "Awa et Fatima", full: "Awa Ndiaye et Fatima Niass", rate: 10, only: "papay" }
 ];
 /* Comptes de versement (demande du propriétaire, 06/12/2026) : l'argent qu'une personne a reçu et que Mandiaye n'a pas encore reçu.
    Quand Mandiaye confirme l'avoir reçu, le virement vers le bon compte se fait tout seul (js/caisses.js).
