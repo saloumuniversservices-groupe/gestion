@@ -2699,3 +2699,10 @@ main:has(.wfn.wfn-con)::after{display:none}
 .at-day i{font-size:13px;font-weight:800;line-height:22px;min-width:22px;height:22px;padding:0 7px;border-radius:11px;background:var(--vert);color:#fff}
 .at-day.on i{background:#fff;color:var(--vert)}
 @media (min-width:900px){.at-day i{font-size:14.5px;line-height:25px;min-width:25px;height:25px;border-radius:13px}.at-day b{font-size:19px}}
+/* Tickets Wi-Fi : la barre du bas (Accueil, Vente, Tickets, Clients, Comptabilité) reste toujours en bas de l'écran, comme dans l'application
+   (le propriétaire, 20/12/2026, vidéo : « avoir la touche Comptabilité plus proche de moi au lieu de descendre jusqu'en bas », v937).
+   Avant, elle était posée à la fin de la page (position absolue) : il fallait descendre tout en bas. Maintenant elle est dans la page et se colle
+   en bas de l'écran pendant qu'on fait défiler (sticky) ; « clip » garde les coins arrondis sans empêcher la barre de se coller. Console : rien ne change. */
+.wfn:not(.wfn-con){overflow:hidden;overflow:clip;padding-bottom:0}
+.wfn:not(.wfn-con) .wfn-nav{position:sticky;bottom:0;z-index:6;height:auto;min-height:64px;padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -8px 18px rgba(0,0,0,.35)}
+.wfn:not(.wfn-con) .wfn-body{padding-bottom:18px}
