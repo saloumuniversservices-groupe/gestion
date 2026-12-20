@@ -1130,12 +1130,13 @@
           (cats.length > 1 ? '<div class="chips" style="margin:8px 0"><button class="chip' + (cat ? '' : ' on') + '" data-c="">Toutes</button>' + cats.map(function (c) { return '<button class="chip' + (cat === c ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(EXP[c] || c) + ' · ' + a.fmt(by[c]) + ' F</button>'; }).join('') + '</div>' : '') +
           '<div class="card list">' + (V.length ? V.map(function (x) {
             return '<div class="item exp-row"><div class="grow"><div class="exp-top"><b>' + esc(EXP[x.cat] || x.cat) + '</b><b class="exp-amt">' + a.fmt(x.amount) + ' F</b></div>' +
-              (x.note ? '<div class="exp-note">' + esc(x.note) + '</div>' : '') + cultLine(x) + recuHTML(x) +
-              '<div class="small muted">' + esc(dFr(x.date)) + (x.time ? ' à ' + esc(x.time) : '') + ' · ' + esc(SU_ACTS[x.act || 'commun'] || '') + ' · ' + esc(PAY[x.mode] || x.mode || '') + ' · ' + esc(x.byName || x.by || '') + '</div>' + a.filesHTML(x.files) + (chgCan(x) || expCanX(x) ? '<div class="exp-act">' + (chgCan(x) ? '<button type="button" class="btn sm ghost" data-cg="' + esc(x.id) + '">' + (CULT[x.cat] && !x.culture ? 'Relier à une culture' : 'Changer la catégorie') + '</button>' : '') + (expCanX(x) ? '<button type="button" class="btn sm danger" data-xd="' + esc(x.id) + '">Annuler</button>' : '') + '</div>' : '') + '</div></div>';
+              (x.note ? '<div class="exp-note">' + esc(x.note) + '</div>' : '') + cultLine(x) + amtLine(x) + recuHTML(x) +
+              '<div class="small muted">' + esc(dFr(x.date)) + (x.time ? ' à ' + esc(x.time) : '') + ' · ' + esc(SU_ACTS[x.act || 'commun'] || '') + ' · ' + esc(PAY[x.mode] || x.mode || '') + ' · ' + esc(x.byName || x.by || '') + '</div>' + a.filesHTML(x.files) + (chgCan(x) || expCanX(x) ? '<div class="exp-act">' + (chgCan(x) ? '<button type="button" class="btn sm ghost" data-cg="' + esc(x.id) + '">' + (CULT[x.cat] && !x.culture ? 'Relier à une culture' : 'Changer la catégorie') + '</button>' : '') + (amtCan(x) ? '<button type="button" class="btn sm ghost" data-am="' + esc(x.id) + '">Modifier le montant</button>' : '') + (expCanX(x) ? '<button type="button" class="btn sm danger" data-xd="' + esc(x.id) + '">Annuler</button>' : '') + '</div>' : '') + '</div></div>';
           }).join('') : '<div class="empty">Aucune dépense.</div>') + '</div>';
         el.querySelectorAll('#xdB [data-c]').forEach(function (c) { c.onclick = function () { cat = c.dataset.c; draw(); }; });
         el.querySelectorAll('#xdB [data-xd]').forEach(function (b) { b.onclick = function () { var x = L.filter(function (y) { return y.id === b.dataset.xd; })[0]; expCancel(x); }; });
         el.querySelectorAll('#xdB [data-cg]').forEach(function (b) { b.onclick = function () { chgSheet(L.filter(function (y) { return y.id === b.dataset.cg; })[0]); }; });
+        el.querySelectorAll('#xdB [data-am]').forEach(function (b) { b.onclick = function () { amtSheet(L.filter(function (y) { return y.id === b.dataset.am; })[0], draw); }; });
       };
       draw();
     });
@@ -1198,6 +1199,36 @@
     });
   }
   window.SU_PURCH.chgSheet = chgSheet; window.SU_PURCH.chgCan = chgCan; window.SU_PURCH.cultLine = cultLine;
+  /* Modifier le montant d'une dépense, motif obligatoire (le propriétaire, 20/12/2026 : « Oui mais avec motif », v942). Le relais l'écrit (/wa/depense/montant :
+     les règles Firestore n'acceptent pas « amount » sur une dépense) ; mêmes droits que « Changer la catégorie ». L'ancien montant est gardé (amountOld, amountEdits) ;
+     le compte d'où elle est sortie suit tout seul. Pas pour un frais de chargement (Chargements › Modifier le frais) ni la commission d'Awa et Fatima (refaite avec la facture). */
+  function amtCan(x) { return chgCan(x) && !x.legacy && !x.lot && !x.vendeuse; }
+  function amtLine(x) { var e = (x.amountEdits || []).slice(-1)[0]; if (!e) return ''; var a = A();
+    return '<div class="small" style="color:var(--rouge);margin-top:2px">✏️ Montant changé de ' + a.fmt(e.from) + ' F à ' + a.fmt(e.to) + ' F' + (e.at ? ' le ' + new Date(e.at).toLocaleString('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '') + (e.byName ? ' par ' + a.esc(e.byName) : '') + ' · motif : ' + a.esc(e.why || '') + '</div>'; }
+  function amtSheet(x, done) {
+    var a = A(), esc = a.esc; if (!amtCan(x)) return a.toast(x && x.lot ? 'C\'est un frais d\'un chargement : changez-le dans Chargements › « Modifier le frais ».' : x && x.vendeuse ? 'C\'est la commission d\'Awa et Fatima : elle se refait quand on modifie la facture.' : 'Vous pouvez modifier les dépenses de Saloum Agro et celles que vous avez notées vous-même.');
+    a.sheet('<h2>Modifier le montant</h2><div class="card list"><div class="item"><div class="grow"><b>' + esc(EXP[x.cat] || x.cat || 'Dépense') + '</b>' + (x.note ? '<div class="small">' + esc(x.note) + '</div>' : '') + '<div class="small muted">' + esc(dFr(x.date)) + ' · ' + esc(SU_ACTS[x.act || 'commun'] || '') + ' · ' + esc(PAY[x.mode] || x.mode || '') + ' · ' + esc(x.byName || x.by || '') + '</div></div><b>' + a.fmt(x.amount) + ' F</b></div></div>' +
+      '<label class="field"><span>Nouveau montant (F)</span><input class="input" id="amV" type="number" inputmode="numeric" min="1" placeholder="Montant"></label>' +
+      '<label class="field"><span>Motif (obligatoire)</span><textarea class="input" id="amW" rows="2" maxlength="160" placeholder="ex. le vrai prix était 1 500 F, erreur de saisie…"></textarea></label>' +
+      '<div class="small muted" id="amT">L\'ancien montant reste écrit sur la dépense, avec le motif. Le compte d\'où elle est sortie suit tout seul. Le jour et la catégorie ne changent pas.</div>' +
+      '<button class="btn full" id="amGo">Enregistrer le nouveau montant</button>', function (el, close) {
+      var inp = el.querySelector('#amV'), tip = el.querySelector('#amT'), base = tip.textContent;
+      inp.oninput = function () { var v = Math.round(+inp.value || 0), d = v - (+x.amount || 0); tip.textContent = v > 0 && d ? (+x.amount || 0).toLocaleString('fr-FR') + ' F → ' + v.toLocaleString('fr-FR') + ' F : ' + (d < 0 ? Math.abs(d).toLocaleString('fr-FR') + ' F reviennent dans le compte. ' : d.toLocaleString('fr-FR') + ' F de plus sortent du compte. ') + base : base; };
+      el.querySelector('#amGo').onclick = function () {
+        var v = Math.round(+inp.value || 0), why = el.querySelector('#amW').value.replace(/\s+/g, ' ').trim();
+        if (!(v > 0)) { inp.focus(); return a.toast('Écrivez le nouveau montant (pour l\'enlever entièrement : « Annuler »)'); }
+        if (v === Math.round(+x.amount || 0)) { inp.focus(); return a.toast('C\'est déjà le montant de la dépense'); }
+        if (why.length < 3) { el.querySelector('#amW').focus(); return a.toast('Écrivez le motif'); }
+        var b = this; b.disabled = true; b.textContent = 'Enregistrement…';
+        window.SU_CLIENTS.waCall('/wa/depense/montant', { id: x.id, amount: v, why: why, was: +x.amount || 0, name: a.myName() }).then(function (j) {
+          if (!j || !j.ok) throw j || {};
+          x.amountEdits = (x.amountEdits || []).concat([{ from: +x.amount || 0, to: v, why: why, at: Date.now(), byName: a.myName() }]); x.amountOld = x.amount; x.amount = v;
+          close(); a.toast('Montant changé : ' + a.fmt(v) + ' F'); if (done) done(); })
+          .catch(function (e) { b.disabled = false; b.textContent = 'Enregistrer le nouveau montant'; a.toast((e && e.error) ? 'Pas fait : ' + e.error : 'Refusé (' + ((e && e.status) || 'réseau') + ')'); });
+      };
+    });
+  }
+  window.SU_PURCH.amtSheet = amtSheet; window.SU_PURCH.amtCan = amtCan; window.SU_PURCH.amtLine = amtLine;
   window.SU_VIEWS.depenses = function () {
     var a = A(), esc = a.esc, month = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()).slice(0, 7);
     /* Responsable agro (demande du propriétaire, 12/12/2026 : « la même page que nous, seulement ce qui le concerne ») : même page, avec Saloum Agro et
@@ -1232,10 +1263,10 @@
         var off = x.status === 'annulee';
         return '<div class="item exp-row' + (off ? ' alert' : '') + '">' + (x.photo ? '<a href="' + esc(x.photo) + '" target="_blank" rel="noopener"><img class="thumb" src="' + esc(x.photo) + '" alt="Reçu" style="width:40px;height:40px"></a>' : '<span class="thumb ph" style="width:40px;height:40px">' + a.I.doc + '</span>') +
           '<div class="grow"><div class="exp-top"><b>' + esc(EXP[x.cat] || x.cat) + '</b><b class="exp-amt">' + a.fmt(x.amount) + ' F</b></div>' +
-          (x.note ? '<div class="exp-note">' + esc(x.note) + '</div>' : '') + cultLine(x) + recuHTML(x) +
+          (x.note ? '<div class="exp-note">' + esc(x.note) + '</div>' : '') + cultLine(x) + amtLine(x) + recuHTML(x) +
           '<div class="small muted">' + esc(dFr(x.date)) + ' · ' + esc(SU_ACTS[x.act || 'commun']) + ' · ' + esc(PAY[x.mode] || x.mode) + ' · ' + esc(x.byName || x.by) + (off ? ' · annulée : ' + esc(x.cancelReason || '') : '') + '</div>' + a.filesHTML(x.files) +
           (!off && !x.lines && (x.files || []).length && (a.S.owner || x.by === a.S.email) ? '<div class="exp-act"><button class="btn sm ghost" data-rl="' + esc(x.id) + '">Ranger les lignes du reçu</button></div>' : '') +
-          (chgCan(x) || expCanX(x) ? '<div class="exp-act">' + (chgCan(x) ? '<button class="btn sm ghost" data-cg="' + esc(x.id) + '">' + (CULT[x.cat] && !x.culture ? 'Relier à une culture' : 'Changer la catégorie') + '</button>' : '') + (expCanX(x) ? '<button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button>' : '') + '</div>' : '') + '</div></div>';
+          (chgCan(x) || expCanX(x) ? '<div class="exp-act">' + (chgCan(x) ? '<button class="btn sm ghost" data-cg="' + esc(x.id) + '">' + (CULT[x.cat] && !x.culture ? 'Relier à une culture' : 'Changer la catégorie') + '</button>' : '') + (amtCan(x) ? '<button class="btn sm ghost" data-am="' + esc(x.id) + '">Modifier le montant</button>' : '') + (expCanX(x) ? '<button class="btn sm danger" data-x="' + esc(x.id) + '">Annuler</button>' : '') + '</div>' : '') + '</div></div>';
       }).join('') : '<div class="empty">Aucune dépense ce mois-ci.</div>';
       /* Relire un reçu déjà joint et ranger ses lignes exactes (le montant ne change pas). */
       document.querySelectorAll('#eL [data-rl]').forEach(function (b) { b.onclick = function () { b.disabled = true; b.textContent = 'Lecture du reçu…';
@@ -1243,6 +1274,7 @@
           .catch(function (e) { b.disabled = false; b.textContent = 'Ranger les lignes du reçu'; a.toast('Lecture impossible (' + ((e && (e.error || e.status)) || 'réseau') + ')'); }); }; });
       document.querySelectorAll('#eL [data-x]').forEach(function (b) { b.onclick = function () { expCancel(all.filter(function (x) { return x.id === b.dataset.x; })[0]); }; });
       document.querySelectorAll('#eL [data-cg]').forEach(function (b) { b.onclick = function () { chgSheet(all.filter(function (x) { return x.id === b.dataset.cg; })[0]); }; });
+      document.querySelectorAll('#eL [data-am]').forEach(function (b) { b.onclick = function () { amtSheet(all.filter(function (x) { return x.id === b.dataset.am; })[0]); }; });
     };
     document.getElementById('eM').onchange = draw;
     document.getElementById('eA').onclick = function (e) { var b = e.target.closest('[data-a]'); if (!b) return; expAct = b.dataset.a; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); draw(); };
