@@ -166,6 +166,16 @@
       '<div class="wfn-body" id="wnB"><div class="wfn-panel"><div class="wfn-sub">Chargement…</div></div></div>' +
       '<nav class="wfn-nav">' + NAV.map(function (n) { return '<button type="button" data-go="' + n[0] + '" class="' + (n[0] === scr ? 'on' : '') + '">' + ICO[n[0]] + '<span>' + n[1] + '</span></button>'; }).join('') + '</nav></div>');
     var root = document.querySelector('.wfn');
+    /* La vue simple prend tout l'écran, du dessous de la barre du haut jusqu'en bas (le propriétaire, 20/12/2026 : « il doit prendre tout l'écran », v938) :
+       sa hauteur suit l'écran, aussi quand il tourne ; la barre du bas reste donc tout en bas, même quand la page est courte. */
+    var fullFit = function () {
+      var w = document.querySelector('.wfn'); if (!w) return;
+      if (w.classList.contains('wfn-con')) { w.style.minHeight = ''; return; }
+      var top = 0, e = w; while (e) { top += e.offsetTop || 0; e = e.offsetParent; }
+      w.style.minHeight = Math.max(360, Math.round(window.innerHeight - top)) + 'px';
+    };
+    fullFit(); setTimeout(fullFit, 300);
+    window.SU_WF_FULL = fullFit;
     /* Compte sans droit (demande du propriétaire, 12/12/2026 : « même cette image ne doit pas s'afficher ici ») : rien du décor Wi-Fi n'est montré
        tant que le droit n'est pas confirmé ; refusé = une simple carte du logiciel, sans nom ni image du Wi-Fi. */
     if (!can() && !(a.S || {}).wifiOnly) root.style.visibility = 'hidden';
@@ -199,7 +209,7 @@
     window.SU_WF_FIT = conFit;
     if (!window.SU_WF_RZ) {
       window.SU_WF_RZ = 1;
-      window.addEventListener('resize', function () { if (document.getElementById('wnFr') && window.SU_WF_FIT) window.SU_WF_FIT(); });
+      window.addEventListener('resize', function () { if (document.getElementById('wnFr') && window.SU_WF_FIT) window.SU_WF_FIT(); if (window.SU_WF_FULL) window.SU_WF_FULL(); });
       /* La console dit « je suis affichée » (petit signal du relais, rien de secret dedans) : l'aide ouverte toute seule se referme. */
       window.addEventListener('message', function (e) {
         if (!e.data || e.data.su !== 'console-ok' || !/^https:\/\/[a-z0-9-]+\.saloumuniversservices-groupe\.com$/.test(String(e.origin || ''))) return;
@@ -586,7 +596,7 @@
         /* L'aide « la console reste grise » ne prend plus le haut de l'écran : elle s'ouvre en touchant « Console grise ? ». */
         var ab = $('wnAid'); if (ab) ab.onclick = function () { var x = $('wnAide'); if (x) { x.classList.toggle('on'); conFit(); } }; }
       [].forEach.call(root.querySelectorAll('.wfn-nav [data-go]'), function (b) { b.onclick = function () { if (scr === 'console' && I.boss) { try { localStorage.setItem('su_wf_vue2', 'simple'); } catch (e) {} } go(b.dataset.go); }; });
-      root.classList.toggle('wfn-con', scr === 'console');
+      root.classList.toggle('wfn-con', scr === 'console'); fullFit();
       if (scr === 'console') {
         if (!$('wnFr')) {
           $('wnB').innerHTML = '<div class="wfn-note wfn-aide" id="wnAide"><span style="flex:1;min-width:200px">La console reste grise avec un petit dessin triste ? Il faut d\'abord vous connecter une fois (votre e-mail, puis le code reçu).</span><a class="wfn-btn or" href="' + CONSOLE + '" target="_blank" rel="noopener">Se connecter à la console</a><button type="button" class="wfn-btn" id="wnFrR">Recharger la console</button></div><iframe id="wnFr" class="wfn-fr" src="' + CONSOLE + '" title="Console Gestion Wi-Fi" allow="clipboard-write"></iframe>';

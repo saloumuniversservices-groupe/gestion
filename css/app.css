@@ -2706,3 +2706,13 @@ main:has(.wfn.wfn-con)::after{display:none}
 .wfn:not(.wfn-con){overflow:hidden;overflow:clip;padding-bottom:0}
 .wfn:not(.wfn-con) .wfn-nav{position:sticky;bottom:0;z-index:6;height:auto;min-height:64px;padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -8px 18px rgba(0,0,0,.35)}
 .wfn:not(.wfn-con) .wfn-body{padding-bottom:18px}
+/* Tickets Wi-Fi, vue simple : elle prend tout l'écran, comme la console (le propriétaire, 20/12/2026, photo du téléphone : « il doit prendre tout l'écran », v938) :
+   plus de marge autour, plus de ligne « Saloum Univers Services Groupe / Tickets Wi-Fi », plus de coins arrondis ; du dessous de la barre du haut jusqu'en bas
+   (hauteur donnée par fullFit() de js/wifi.js). La barre du bas est pleine (avant, le texte de la page se voyait un peu à travers). */
+main:has(.wfn:not(.wfn-con)){max-width:none;padding:0}
+main:has(.wfn:not(.wfn-con))>.page-crumb{display:none}
+main:has(.wfn:not(.wfn-con))::after{display:none}
+.wfn:not(.wfn-con){border-radius:0}
+.wfn:not(.wfn-con) .wfn-nav{background:#07281F}
+.wfn-nav button{min-width:0}.wfn-nav button span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wfn:not(.wfn-con){display:flex;flex-direction:column}.wfn:not(.wfn-con)>.wfn-body{flex:1 0 auto;width:100%}
