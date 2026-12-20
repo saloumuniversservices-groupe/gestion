@@ -79,7 +79,7 @@
 
   /* Les calculs de l'application (RouterData.compute). */
   function compute(D, st) {
-    var d = { users: [], up: {}, ses: {}, online: {}, act: {}, prof: {}, com: {}, dis: {}, sales: [], free: [], exp: [], cr: [], pay: [], ret: [], owed: [], back: [], paid: {}, sold: {}, owedDone: {}, val: {} };
+    var d = { users: [], up: {}, ses: {}, online: {}, act: {}, prof: {}, com: {}, dis: {}, sales: [], free: [], exp: [], cr: [], pay: [], lost: [], lostT: {}, lostS: {}, lostTotal: 0, ret: [], owed: [], back: [], paid: {}, sold: {}, owedDone: {}, val: {} };
     D = D || { users: [], up: {}, ses: {}, scr: [], bind: [], res: {} }; d.D = D; d.users = D.users || []; d.up = D.up || {}; d.ses = D.ses || {};
     ((st && st.active) || []).forEach(function (x) { d.online[x.u] = 1; d.act[x.u] = x; });
     ((st && st.profiles) || []).forEach(function (p) { d.val[p.name] = p.validity; });
@@ -95,13 +95,18 @@
     var grab = function (x, pre, tag, into) { if (x.n.indexOf(pre) === 0 && x.s.indexOf(tag) === 0) { try { into.push(JSON.parse(x.s.slice(tag.length))); } catch (e) {} } };
     (D.scr || []).forEach(function (x) {
       if (x.s.indexOf('#CLIENTARCH') === 0) { var t = archField(x.s, 'ticket'), p = archField(x.s, 'profile'), s = archField(x.s, 'started'), pr = archPrice(x.s); if (t && s && pr > 0 && !darou(p)) put(t, client(x.s), p, pr, s); }
-      grab(x, 'ACC-DEP-', '#ACCEXP ', d.exp); grab(x, 'ACC-CR-', '#ACCCR ', d.cr); grab(x, 'ACC-PAY-', '#ACCPAY ', d.pay); grab(x, 'ACC-RET-', '#ACCRET ', d.ret); grab(x, 'ACC-DUR-', '#ACCDUR ', d.back); grab(x, 'ACC-DU-', '#ACCDU ', d.owed);
+      grab(x, 'ACC-DEP-', '#ACCEXP ', d.exp); grab(x, 'ACC-CR-', '#ACCCR ', d.cr); grab(x, 'ACC-PERTE-', '#ACCPERTE ', d.lost); grab(x, 'ACC-PAY-', '#ACCPAY ', d.pay); grab(x, 'ACC-RET-', '#ACCRET ', d.ret); grab(x, 'ACC-DUR-', '#ACCDUR ', d.back); grab(x, 'ACC-DU-', '#ACCDU ', d.owed);
     });
+    /* Créances perdues (Wi-Fi Natif 3.9, le propriétaire, 20/12/2026 : « on doit pouvoir supprimer les créances non payées », v939) :
+       le client ne paiera pas ; la vente sort des Ventes, des Créances et du Solde, son nom reste dans la liste (en gris). Une fiche « annule » ne compte plus. */
+    d.lost = d.lost.filter(function (l) { return !l.annule; });
+    d.lost.forEach(function (l) { var t = ticketOf(l); d.lostT[t] = 1; d.lostS[t] = l.started || ''; d.lostTotal += amount(l); });
+    Object.keys(by).forEach(function (k) { var s = by[k]; if (d.lostT[s.ticket] && (!d.lostS[s.ticket] || d.lostS[s.ticket] === s.started)) delete by[k]; });
     d.sales = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return a.started < b.started ? 1 : -1; });
     var desc = function (L) { L.sort(function (a, b) { return String(a.date || '') < String(b.date || '') ? 1 : -1; }); };
     d.salesTotal = 0; d.sales.forEach(function (s) { d.sold[s.ticket] = 1; d.salesTotal += s.price; });
     d.pay.forEach(function (p) { d.paid[ticketOf(p)] = 1; });
-    d.debt = 0; d.unpaid = d.cr.filter(function (c) { var t = ticketOf(c); return d.sold[t] && !d.paid[t]; }); d.unpaid.forEach(function (c) { d.debt += amount(c); });
+    d.debt = 0; d.unpaid = d.cr.filter(function (c) { var t = ticketOf(c); return d.sold[t] && !d.paid[t] && !d.lostT[t]; }); d.unpaid.forEach(function (c) { d.debt += amount(c); });
     d.expTotal = 0; d.exp.forEach(function (e) { d.expTotal += amount(e); });
     d.retTotal = 0; d.ret.forEach(function (r) { d.retTotal += amount(r); });
     d.back.forEach(function (b) { d.owedDone[b.owedId] = 1; });
@@ -266,7 +271,8 @@
         d.sales.forEach(function (s) { if (k === 'cash' && d.creditFor(s.ticket) && !d.paid[s.ticket]) return; n++; tot += s.price; row(s.client || 'Sans nom client', s.price, s.profile + ' · ID ' + s.ticket + '\n' + sdate(s.started), s.ticket); });
         sum = n + (k === 'sales' ? ' vente(s) · ' : ' encaissement(s) · ') + fcfa(tot); }
       else if (k === 'debt') { T = 'Créances'; var late = 0, td = dk(); d.unpaid.forEach(function (c) { var t = ticketOf(c), over = String(c.dueDate || '').slice(0, 10) && td > String(c.dueDate).slice(0, 10); if (over) late++; row(c.client || 'Client', amount(c), 'ID ' + t + '\nÉchéance ' + day(c.dueDate || '-') + (over ? ' · EN RETARD' : ''), t, over); });
-        sum = d.unpaid.length + ' crédit(s) impayé(s) · ' + fcfa(d.debt) + (late ? '<br>⚠ ' + late + ' en retard' : ''); }
+        d.lost.forEach(function (l) { var t = ticketOf(l); R.push(card(l.client || 'Client', fcfa(amount(l)), '#b0b8b4', 'ID ' + t, 'CRÉANCE PERDUE le ' + day(l.date || '-') + (l.why ? ' · ' + l.why : ''), ' data-t="' + esc(t) + '"')); });
+        sum = d.unpaid.length + ' crédit(s) impayé(s) · ' + fcfa(d.debt) + (late ? '<br>⚠ ' + late + ' en retard' : '') + (d.lost.length ? '<br>' + d.lost.length + ' créance(s) perdue(s) · ' + fcfa(d.lostTotal) + ' (hors des ventes)' : '') + '<br>« Il ne paiera pas » se fait dans l\'application Wi-Fi Natif (touchez le crédit)'; }
       else if (k === 'expenses') { T = 'Dépenses'; d.exp.forEach(function (e) { row(e.description || 'Dépense', amount(e), (e.category || '-') + ' · ' + sdate(e.date) + (e.note ? '\n' + e.note : ''), '', 1); }); sum = d.exp.length + ' dépense(s) · ' + fcfa(d.expTotal); }
       else if (k === 'returns') { T = 'Retours'; d.ret.forEach(function (r) { row(r.client || 'Sans nom', amount(r), (r.profile || '-') + ' · ID ' + ticketOf(r) + '\n' + sdate(r.date), ''); }); sum = d.ret.length + ' retour(s) · ' + fcfa(d.retTotal); }
       else if (k === 'owed') { T = 'Dû aux clients'; var open = 0; d.owed.forEach(function (o) { var bk = d.owedDone[o.id]; if (!bk) open++; row(o.client || 'Client', amount(o), (o.reason || 'Sans motif') + ' · ' + sdate(o.date) + (bk ? '\nRENDU' : '\nÀ rendre'), '', !bk); }); sum = open + ' montant(s) à rendre · ' + fcfa(d.owedTotal); }
