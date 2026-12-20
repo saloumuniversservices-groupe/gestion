@@ -1126,29 +1126,8 @@ async function waRoutes(req, env, url, origin) {
   if (url.pathname === '/wa/depense/partager' && req.method === 'POST') {
     const em = String(who.email || '').toLowerCase(), tok = await saToken(env), b = await req.json().catch(() => ({}));
     if (em !== EAU_OWNER && OWNERS.indexOf(em) < 0) return out({ error: 'refusé' }, 403, origin);
-    const id = String(b.id || ''); if (!/^[\w-]{6,40}$/.test(id)) return out({ error: 'dépense inconnue' }, 400, origin);
-    const MODES = ['especes', 'wave', 'om', 'virement', 'cheque'];
-    const parts = (Array.isArray(b.parts) ? b.parts : []).slice(0, 8).map(p => ({ amount: Math.round(+p.amount || 0), cat: String(p.cat || '').trim().slice(0, 40), date: /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '')) ? p.date : '', mode: MODES.indexOf(p.mode) >= 0 ? p.mode : '', note: String(p.note || '').replace(/\s+/g, ' ').trim().slice(0, 200), supplier: String(p.supplier || '').replace(/\s+/g, ' ').trim().slice(0, 60), ref: String(p.ref || '').replace(/[^\w-]/g, '').slice(0, 40) })).filter(p => p.amount > 0 && p.cat && p.note);
-    if (!parts.length) return out({ error: 'parts manquantes (montant, catégorie, détail)' }, 400, origin);
-    const tx = await fsTx(tok), ef = await fsGetTx(tok, 'expenses/' + id, tx); if (!ef) return out({ error: 'dépense introuvable' }, 404, origin);
-    const e = {}; Object.keys(ef).forEach(k => { e[k] = fsVal(ef[k]); });
-    if (e.status === 'annulee') return out({ error: 'dépense annulée' }, 400, origin);
-    const tot = Math.round(+e.amount || 0), sum = parts.reduce((t, p) => t + p.amount, 0);
-    if (sum >= tot) return out({ error: 'les parts (' + fmtF(sum) + ' F) doivent rester plus petites que la dépense (' + fmtF(tot) + ' F)' }, 400, origin);
-    const root = FS.replace('https://firestore.googleapis.com/v1/', ''), nm = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 60) || em, now = Date.now(), writes = [], made = [];
-    const pid = () => 'sp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-    for (const p of parts) {
-      const C = await expCatFind(tok, p.cat); if (!C) return out({ error: 'catégorie inconnue : ' + p.cat }, 400, origin);
-      if (C.isNew && !writes.some(w => w.transform)) writes.push(expCatAdd(root, C.cat));
-      const nid = pid(), doc = { cat: C.cat, act: e.act || 'agro', amount: p.amount, date: p.date || e.date || '', mode: p.mode || e.mode || 'especes', note: p.note, photo: '', files: [], acct: e.acct || '', status: 'ok', by: e.by || em, byName: e.byName || nm, splitFrom: id, splitAt: now, splitBy: em, splitByName: nm };
-      if (p.supplier) doc.supplier = p.supplier; if (p.ref) doc.ref = p.ref;
-      writes.push(bossDoc(root, 'expenses', nid, doc)); made.push({ id: nid, amount: p.amount, cat: C.cat, note: p.note });
-    }
-    const left = tot - sum, txt = made.map(m => fmtF(m.amount) + ' F ' + cutW(m.note, 40)).join(', ');
-    writes.push(fsUpd(root, 'expenses/' + id, { amount: left, amountOld: tot, split: (Array.isArray(e.split) ? e.split : []).concat(made.map(m => ({ id: m.id, amount: m.amount, cat: m.cat }))), note: cutW(String(e.note || '') + ' · partagée : ' + txt + ' ; reste ' + fmtF(left) + ' F', 300), editAt: now, editBy: em, editByName: nm }));
-    writes.push(bossDoc(root, 'journal', 'split-' + pid(), { type: 'depense', text: nm + ' : dépense de ' + fmtF(tot) + ' F (' + (e.byName || '') + ', ' + (e.date || '') + ') partagée : ' + txt + ' ; il reste ' + fmtF(left) + ' F', by: em, byName: nm }));
-    await fsCommitTx(tok, tx, writes);
-    return out({ ok: true, left, made, msg: 'Dépense partagée : ' + txt + '. Il reste ' + fmtF(left) + ' F sur la dépense d\'origine.' }, 200, origin);
+    const r = await expSplitDo(tok, String(b.id || ''), b.parts, { email: em, name: String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 60) || em });
+    return out(r, r.error ? 400 : 200, origin);
   }
   if (url.pathname === '/wa/avoir' && req.method === 'POST') {
     const em = String(who.email || '').toLowerCase(), tok = await saToken(env), b = await req.json().catch(() => ({}));
@@ -1156,26 +1135,22 @@ async function waRoutes(req, env, url, origin) {
     const key = String(b.key || '').replace(/[^\w-]/g, '').slice(0, 30); if (key.length < 6) return out({ error: 'client inconnu' }, 400, origin);
     const A = await avoirOf(tok, key);
     if (b.action === 'info') return out({ ok: true, dispo: A.dispo, src: A.src.map(x => ({ no: x.no, m: x.m, rets: x.rets })) }, 200, origin);
-    const sid = String(b.sale || ''); if (!/^[\w-]{6,40}$/.test(sid)) return out({ error: 'facture inconnue' }, 400, origin);
-    const sf = await fsGet('sales/' + sid, tok).catch(() => null); if (!sf) return out({ error: 'facture introuvable' }, 404, origin);
-    const s = {}; Object.keys(sf).forEach(k => { s[k] = fsVal(sf[k]); });
-    if (s.status === 'annulee') return out({ error: 'facture annulée' }, 400, origin);
-    if (s.pay !== 'credit') return out({ error: 'cette facture est déjà payée' }, 400, origin);
-    if (String(s.clientKey || '') !== key) return out({ error: 'cette facture n\'est pas au nom de ce client' }, 400, origin);
-    const pays = await fsQuery(tok, 'payments', ['amount'], ['saleId', sid]).catch(() => null), rr = await fsQuery(tok, 'returns', ['amount', 'refundMode', 'st'], ['saleId', sid]).catch(() => null);
-    if (!pays || !rr) return out({ error: 'lecture impossible, réessayez' }, 503, origin);
-    const left = Math.max(0, Math.round((+s.total || 0) - pays.reduce((t, p) => t + (+p.amount || 0), 0) - rr.filter(r => r.refundMode === 'avoir' && r.st !== 'attente' && r.st !== 'annule').reduce((t, r) => t + (+r.amount || 0), 0)));
-    const src = A.src.filter(x => x.id !== sid), dispo = src.reduce((t, x) => t + x.m, 0), want = Math.round(+b.amount || 0), use = Math.min(want > 0 ? want : left, left, dispo);
-    if (!(use > 0)) return out({ error: !left ? 'rien à payer sur cette facture' : 'pas d\'avoir disponible pour ce client' }, 400, origin);
-    const root = FS.replace('https://firestore.googleapis.com/v1/', ''), nm = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 60) || em, cn = String((s.client && s.client.name) || '').slice(0, 80);
-    const BY = { by: em, byName: nm }, pid = () => 'av' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), writes = [], from = []; let r = use;
-    for (const x of src) { if (r <= 0) break; const part = Math.min(r, x.m); r -= part; from.push((x.rets.join(', ') || 'avoir') + ' (facture ' + x.no + ')');
-      writes.push(bossDoc(root, 'payments', pid(), Object.assign({ saleId: x.id, saleNo: x.no, clientKey: key, clientName: cn, amount: -part, mode: 'avoir', act: x.act, acct: x.acct, avoirOut: true, toSale: sid, toSaleNo: s.no || '', detail: 'Avoir utilisé pour la facture ' + (s.no || '') }, BY))); }
-    writes.push(bossDoc(root, 'payments', pid(), Object.assign({ saleId: sid, saleNo: s.no || '', clientKey: key, clientName: cn, amount: use, mode: 'avoir', act: s.act || '', acct: s.acct || '', avoirIn: true, detail: 'Payé avec l\'avoir ' + from.join(' + ') }, BY)));
-    const split = Array.isArray(s.split) ? s.split.slice() : []; split.push({ m: 'avoir', a: use });
-    writes.push(fsUpd(root, 'sales/' + sid, { split, avoirUsed: Math.round((+s.avoirUsed || 0) + use) }));
-    await fsCommitTx(tok, null, writes);
-    return out({ ok: true, use, left: left - use, dispo: dispo - use, msg: 'Avoir de ' + fmtF(use) + ' F utilisé sur la facture ' + (s.no || '') + (left - use > 0 ? ' : il reste ' + fmtF(left - use) + ' F à payer.' : ' : la facture est payée.') }, 200, origin);
+    const r = await avoirUse(tok, key, String(b.sale || ''), b.amount, { email: em, name: String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 60) || em }, A);
+    return out(r, r.error ? 400 : 200, origin);
+  }
+  /* Changer le compte d'un paiement déjà noté (le propriétaire, 20/12/2026, « oui » : les 148 000 F de Dafa Thiam reçus par Ablaye) : comme compte_paiement de l'assistant.
+     Seulement les propriétaires et Cheikh. POST { id, to: 'ablaye' | 'cheikh' | 'elhadji' | 'societe' }. */
+  if (url.pathname === '/wa/paiement/compte' && req.method === 'POST') {
+    const em = String(who.email || '').toLowerCase(), tok = await saToken(env), b = await req.json().catch(() => ({}));
+    if (em !== EAU_OWNER && OWNERS.indexOf(em) < 0) return out({ error: 'refusé' }, 403, origin);
+    const id = String(b.id || ''); if (!/^[\w-]{6,40}$/.test(id)) return out({ error: 'paiement inconnu' }, 400, origin);
+    const to = b.to === 'societe' ? '' : (HOLD_ACC[b.to] || ''); if (b.to !== 'societe' && !to) return out({ error: 'compte inconnu' }, 400, origin);
+    const f = await fsGet('payments/' + id, tok).catch(() => null); if (!f) return out({ error: 'paiement introuvable' }, 404, origin);
+    if ((fsVal(f.acct) || '') === to) return out({ ok: true, msg: 'Ce paiement est déjà dans ce compte.' }, 200, origin);
+    const root = FS.replace('https://firestore.googleapis.com/v1/', ''), nm = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 60) || em, amt = Math.round(+fsVal(f.amount) || 0), cn = String(fsVal(f.clientName) || '');
+    await fsCommitTx(tok, null, [fsUpd(root, 'payments/' + id, { acct: to, recuPar: HOLD_NAME[b.to] || '', acctFix: { by: nm, at: Date.now(), why: 'demande du propriétaire', from: fsVal(f.acct) || '' } }),
+      bossDoc(root, 'journal', 'acct-' + Date.now().toString(36), { type: 'argent', text: nm + ' : paiement de ' + cn + ' (' + fmtF(amt) + ' F) mis dans ' + (to ? 'le compte « Argent reçu » de ' + HOLD_NAME[b.to] : 'la caisse de la société'), by: em, byName: nm })]);
+    return out({ ok: true, msg: 'Le paiement de ' + fmtF(amt) + ' F de ' + cn + ' est maintenant ' + (to ? 'dans le compte « Argent reçu » de ' + HOLD_NAME[b.to] + '.' : 'dans la caisse de la société.') }, 200, origin);
   }
   /* Chargements de Saloum Agro (le propriétaire, 18/12/2026 : « le système de commerce et de récolte de Saloum Agro », « faites-le avec intelligence ») :
      un chargement (`cultures`, kind 'lot', écrit par js/chargements.js) part avec N sacs chez un ou plusieurs vendeurs. Ici, ce qui doit suivre les mêmes règles que le reste :
@@ -3616,8 +3591,9 @@ async function aiTaskNew(env, C, t) {
 }
 /* Faire la tâche après le « OK » de Mandiaye. */
 async function aiTaskDo(env, C, T, t) {
-  if (['proforma', 'suprel', 'fpay', 'cpay', 'stockage', 'stockout', 'retour', 'retok', 'rdvmark', 'lot', 'expcat', 'expedit', 'vente', 'factedit', 'prix', 'prodedit', 'prodnew', 'stock', 'client', 'cliedit', 'cmdfourn', 'cmdedit', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit'].indexOf(t.kind) >= 0) { try { const r = await aiTaskDo2(env, t); if (r) return r; } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel.'; } }
-  if (['paie', 'depense', 'vehoff', 'vehown', 'recolte'].indexOf(t.kind) >= 0) try {
+  if (['avoiruse', 'expsplit', 'proforma', 'suprel', 'fpay', 'cpay', 'stockage', 'stockout', 'retour', 'retok', 'rdvmark', 'lot', 'expcat', 'expedit', 'vente', 'factedit', 'prix', 'prodedit', 'prodnew', 'stock', 'client', 'cliedit', 'cmdfourn', 'cmdedit', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit'].indexOf(t.kind) >= 0) { try { const r = await aiTaskDo2(env, t); if (r) return r; } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel.'; } }
+  /* 'paieacct' (compte_paiement) manquait ici depuis la v558 : la fiche se préparait, mais le « oui » ne changeait jamais le compte (vu le 20/12/2026, paiement de Dafa Thiam). */
+  if (['paie', 'paieacct', 'depense', 'vehoff', 'vehown', 'recolte'].indexOf(t.kind) >= 0) try {
     const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), p = t.payload, rid = () => 'ia' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), BY = t.who ? { by: t.who.email, byName: t.who.name + ' (par WhatsApp)' } : { by: 'assistant', byName: 'Mandiaye (par WhatsApp)' };
     const commit = async (writes, what) => { const r = await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: writes.concat([bossDoc(root, 'journal', 'boss-' + rid(), { type: 'argent', text: (t.who ? t.who.name : 'Mandiaye') + ' (par WhatsApp, avec l\'assistant) : ' + what, by: BY.by, byName: BY.byName })]) }) }); if (!r.ok) throw new Error('écriture refusée (' + r.status + ')'); };
     if (t.kind === 'paieacct') {
@@ -3934,19 +3910,21 @@ const BOSS_TOOLS = [
   { name: 'confirmer_remboursement', description: 'Confirme le remboursement d\'un retour d\'articles (comme « Confirmer le remboursement » sur le bon d\'avoir) : c\'est seulement maintenant que la facture, la dette du client et la caisse changent. Espèces, Wave ou Orange Money : l\'argent sort de la caisse ; avoir : déduit de ce qu\'il doit ou gardé pour son prochain achat. Fait après le « oui ».', input_schema: { type: 'object', properties: { avoir: { type: 'string', description: 'numéro de l\'avoir, ex. AV-FAC2026-00031-1' }, facture: { type: 'string', description: 'à la place de l\'avoir : le numéro de la facture' }, moyen: { type: 'string', enum: ['avoir', 'especes', 'wave', 'om'] } } } },
   { name: 'commande_fournisseur', description: 'Prépare une commande chez un fournisseur (comme Achats › « Nouvel achat ») : produits et quantités, avec les prix actuels ou sans prix. Elle reste modifiable et ne compte dans aucun chiffre avant « Valider l\'achat ». Fait après le « oui ».', input_schema: { type: 'object', properties: { fournisseur: { type: 'string' }, lignes: { type: 'array', items: { type: 'object', properties: { produit: { type: 'string' }, quantite: { type: 'number' } }, required: ['produit', 'quantite'] } }, avec_prix: { type: 'boolean' }, nouvelle_commande: { type: 'boolean', description: 'true seulement si Mandiaye veut clairement une 2e commande à part alors qu\'une commande attend déjà chez ce fournisseur' } }, required: ['fournisseur', 'lignes'] } },
   { name: 'modifier_commande_fournisseur', description: 'Modifie une commande fournisseur DÉJÀ faite, sur la même commande (jamais une nouvelle) : ajouter, retirer, changer une quantité, remplacer un produit. Utilise-le dès que Mandiaye corrige ou complète une commande (« ajoute… à la commande », « mets 5 au lieu de 3 », « enlève… »). Donne la liste COMPLÈTE des lignes après la correction (quantité 0 = retirer). Jamais moins que ce qui est déjà reçu. Commande annulée ou terminée : impossible. Fait après le « oui ».', input_schema: { type: 'object', properties: { fournisseur: { type: 'string' }, numero: { type: 'string', description: 'numéro de la commande (A2026-…) ; sinon la dernière commande ouverte de ce fournisseur' }, lignes: { type: 'array', items: { type: 'object', properties: { produit: { type: 'string' }, quantite: { type: 'number' } }, required: ['produit', 'quantite'] } } }, required: ['fournisseur', 'lignes'] } },
+  { name: 'utiliser_avoir', description: 'L\'avoir d\'un client : ce qu\'on lui doit après un retour « Avoir » confirmé sur une facture déjà payée. juste_voir = dit l\'avoir disponible et d\'où il vient. Sinon, paie avec cet avoir une facture À CRÉDIT du même client (celle qu\'il nomme, sinon sa plus ancienne facture à payer), comme « Utiliser son avoir » de la caisse et de la fiche d\'une facture. Ce n\'est pas de l\'argent : la caisse ne bouge pas. Jamais plus que ce qui reste à payer. Fait après le « oui ».', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, facture: { type: 'string', description: 'numéro de la facture à crédit à payer avec l\'avoir (FAC…, V…) ; vide = sa plus ancienne facture à payer' }, montant: { type: 'number', description: 'facultatif : sinon tout ce qui peut servir' }, juste_voir: { type: 'boolean' } }, required: ['id'] } },
+  { name: 'partager_depense', description: 'Partage une dépense DÉJÀ notée en plusieurs (ex. « sur les 33 755 F de dépenses quotidiennes, prends 8 000 F pour le coupe-tube et 18 180 F pour les sacs du manioc ») : chaque part devient une vraie dépense AU NOM DE LA MÊME PERSONNE, sortie du même compte, avec sa catégorie, son vrai jour, son moyen, son fournisseur et son numéro de reçu ; la dépense d\'origine garde le reste. Le total ne change pas ; les parts doivent rester plus petites que la dépense. Fait après le « oui ».', input_schema: { type: 'object', properties: { montant: { type: 'number', description: 'montant actuel de la dépense à partager' }, jour: { type: 'string', description: 'AAAA-MM-JJ de cette dépense (facultatif)' }, detail: { type: 'string', description: 'quelques mots de son détail pour la retrouver (ex. « inventaire »)' }, parts: { type: 'array', items: { type: 'object', properties: { montant: { type: 'number' }, categorie: { type: 'string' }, detail: { type: 'string' }, jour: { type: 'string', description: 'AAAA-MM-JJ du vrai jour de cette part ; vide = le jour de la dépense' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'virement', 'cheque'] }, fournisseur: { type: 'string' }, numero: { type: 'string', description: 'numéro du reçu ou ID de la transaction' } }, required: ['montant', 'categorie', 'detail'] } } }, required: ['montant', 'parts'] } },
   { name: 'reprendre_rappels', description: 'Reprend les rappels automatiques d\'UN client (enlève la pause, et l\'arrêt après une contestation). Fait tout de suite.', input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } }
 ];
 /* La carte du logiciel, avec les mots exacts des touches : l'assistant explique à Mandiaye où se fait chaque chose (demande du propriétaire, 06/12/2026). */
 const BOSS_MAP = 'CARTE DU LOGICIEL (les mots exacts des touches, pour guider Mandiaye) :\n' +
   '- Vendre : Caisse › « Nouvelle vente » : 5 ventes ouvertes en même temps (Vente 1 à 5), 1. le client, 2. l\'entreprise qui vend (Saloum Automobile sans TVA, Saloum Univers Services Groupe TVA 18 %, Saloum Agro fruits et légumes sans TVA), 3. la boutique, 4. les produits, puis « Encaisser » (Espèces, Wave, Orange Money, À crédit, Chèque, Échange, « Plusieurs moyens »).\n' +
   '- Ventes du jour : Caisse › « Ventes du jour » (Facture, « Retour d\'articles », « Annuler »). Toutes les ventes : menu Ventes › Toutes les ventes. « Retour d\'articles » : les pièces exactes rendues (bonne : remise en vente ; défectueuse : mise de côté), puis « Confirmer le remboursement » sur le bon d\'avoir (outils retour_articles et confirmer_remboursement). Ventes › « Facture proforma », et la touche « Facture proforma » sur la page d\'un devis (outil facture_proforma). Un produit qui se vend par sac se vend aussi au kilo (« Kilos » à la caisse ; faire_vente avec kilos).\n' +
-  '- Clients : Clients et créances › la fiche du client : « Encaisser un paiement », « Le client a payé », « Modifier le client » (nom, numéro), « Envoyer le relevé », « Relancer », véhicules (« Désactiver », « Réactiver »).\n' +
+  '- Clients : Clients et créances › la fiche du client : « Encaisser un paiement », « Le client a payé », « Modifier le client » (nom, numéro), « Envoyer le relevé », « Relancer », véhicules (« Désactiver », « Réactiver »), case « Avoir à utiliser ». Avoir d\'un client (retour « Avoir » sur une facture déjà payée) : à la caisse, case « Utiliser son avoir » dans Encaisser ; sur la fiche d\'une facture à crédit, « Utiliser son avoir » (outil utiliser_avoir). Paiement reçu par Ablaye, Cheikh ou Elhadji : compte_paiement.\n' +
   '- Corriger une facture : sur la facture, « Modifier la facture » (articles, main-d\'œuvre, client, date, société, paiement) ; un supplément demande « Oui, il a payé » ou « Non, pas encore ».\n' +
   '- Atelier : « Nouvelle fiche de réception » (en étapes), puis sur la réparation « Un devis » ou « Une facture », « Qui facture ? », « Ajouter une pièce », « Ajouter la main d\'œuvre » ; à la facture, « Modifier » à côté de Main d\'œuvre HT. Rendez-vous : Atelier › Rendez-vous, « Modifier » sur chaque rendez-vous, « Présent » / « Absent » (au lieu d\'annuler ; « Annuler » seulement dans « Modifier », quand le client a prévenu), carte « Historique des rendez-vous » (recherche par véhicule, VIN ou téléphone) ; la fiche du client montre aussi tous ses rendez-vous et tous ses devis.\n' +
   '- Devis : menu Devis › « Nouveau devis ». Achats : Achats › « Nouvel achat » (commande « Avec les prix actuels » ou « Sans prix »), puis Réception et « Valider l\'achat » ; Achats › Commandes (Non traitées, En cours, Reçues, Retours), touche « Payer » d\'une commande pas encore reçue (outil payer_commande_fournisseur) ; « Retour au fournisseur ». Achats › Fournisseurs › le fournisseur : carte « Relevé de compte » (Voir, PDF, « Envoyer ») et « Payer le fournisseur » en une fois, les achats les plus anciens d\'abord (outils releve_fournisseur et payer_fournisseur).\n' +
   '- Produits › « Catalogue FREY » : les 8 935 pièces BMW et MINI de notre fournisseur FREY (référence, numéro FREY, modèles), « ✔ Chez nous » ou « + Nouveau produit » ; outil catalogue_frey.\n' +
   '- Produits : « + Nouveau produit » partout où l\'on choisit un produit ; Produits › Notre production (« Nouvelle récolte », « Perte », « Mettre en stockage » pour ce qui est récolté mais pas encore prêt à vendre, puis « Mettre en vente » ou « Perte » sur la carte Stockage ; outil stockage_recolte) ; Produits › Chargements (une récolte envoyée chez des vendeurs, n\'importe où : « Nouveau chargement », puis pour chaque vendeur « A vendu », « A remis l\'argent », « Perdus ou revenus », « + sacs », « Payer sa commission » ; outil chargement_agro) ; Ajustements de stock (« Nouvel ajustement », plusieurs produits) ; Produits › « Prix et références » ; Produits › « Pièce par le VIN » (VIN écrit, scanné ou lu sur la photo de la carte grise ; catalogue BMW de la voiture ; capture du catalogue lue et cherchée dans le stock ; pièces déjà utilisées sur ce modèle) ; « Photo de la carte grise » remplit la fiche du véhicule (réception, véhicules, choix du véhicule) ; chaque produit montre « 📍 Dans la voiture : … » (place de la pièce dans le véhicule : écrite sur la fiche, sinon le groupe BMW des 2 premiers chiffres de la référence — 11 moteur, 34 freins, 51 carrosserie, 61 électricité, 63 éclairage… — sinon le nom, avec avant/arrière, droit/gauche) ; Entrepôts ; Rayons. Chaque produit a 3 prix : achat, en gros (le plus bas prix permis quand un client demande une réduction ; sans prix en gros, toujours plus que le prix d\'achat ; seul Mandiaye vend plus bas) et vente (changer_prix change les trois). Référence d\'origine : touche scanner ou photo de l\'étiquette sur la fiche ; vide = le numéro du nom, sinon SA-00001 / AG-00001. VIN : 7 à 17 lettres ou chiffres.\n' +
-  '- Argent : Dépenses (« Nouvelle dépense », « Nouvelle catégorie » ; par WhatsApp : noter_depense, modifier_depense pour changer la catégorie, l\'activité ou le détail de dépenses déjà notées, nouvelle_categorie_depense ; semences, engrais et traitements ont chacun leur catégorie et se relient à une culture du Suivi des cultures avec « culture » : la dépense compte alors dans cette culture) ; Comptes de caisse ; Comptabilité ; Salaires ; Emprunts et prêts ; TVA à verser.\n' +
+  '- Argent : Dépenses (« Nouvelle dépense », « Nouvelle catégorie » ; par WhatsApp : noter_depense, modifier_depense pour changer la catégorie, l\'activité ou le détail de dépenses déjà notées, nouvelle_categorie_depense, partager_depense pour partager une dépense en plusieurs (chaque part au nom de la même personne, le reste sur la dépense d\'origine) ; semences, engrais et traitements ont chacun leur catégorie et se relient à une culture du Suivi des cultures avec « culture » : la dépense compte alors dans cette culture) ; Comptes de caisse ; Comptabilité ; Salaires ; Emprunts et prêts ; TVA à verser.\n' +
   '- Messages WhatsApp : la page Messages (Toutes, Non lues, Échecs, Sans discussion, Contacts, Inconnus) ; « Utiliser cette réponse » quand l\'assistant attend.\n' +
   '- Tableau de bord : Alertes et Travail en cours ; Aujourd\'hui, 7 jours, Ce mois ; « Actualiser ».\n';
 /* ===== L'assistant connaît tout le logiciel, comme son développeur (demande du propriétaire, 06/12/2026 : « tout, absolument tout, comme toi ») =====
@@ -4193,7 +4171,7 @@ function retDone(s, rets) {
   }));
   return done;
 }
-const BOSS_NEW = ['facture_proforma', 'releve_fournisseur', 'payer_fournisseur', 'payer_commande_fournisseur', 'stockage_recolte', 'retour_articles', 'confirmer_remboursement', 'presence_rendez_vous','chargement_agro','nouvelle_categorie_depense', 'modifier_depense', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'envoyer_facture', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'creer_produit', 'corriger_stock', 'creer_client', 'modifier_client', 'commande_fournisseur', 'modifier_commande_fournisseur'];
+const BOSS_NEW = ['utiliser_avoir', 'partager_depense', 'facture_proforma','releve_fournisseur', 'payer_fournisseur', 'payer_commande_fournisseur', 'stockage_recolte', 'retour_articles', 'confirmer_remboursement', 'presence_rendez_vous','chargement_agro','nouvelle_categorie_depense', 'modifier_depense', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'envoyer_facture', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'creer_produit', 'corriger_stock', 'creer_client', 'modifier_client', 'commande_fournisseur', 'modifier_commande_fournisseur'];
 /* Catégorie d'un client (demande de Mandiaye, 09/12/2026) : comme cliCat() de js/clients.js. */
 const CLI_CAT = { particulier: 'Particulier', entreprise: 'Entreprise', garagiste: 'Garagiste' };
 const cliGuess = nm => { const t = ' ' + String(nm || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]+/g, ' ') + ' '; return /\s(GARAGE|GARAGISTE|MECANICIEN|MECANO|TOLIER|TOLERIE|CARROSSERIE|CARROSSIER|DEPANNAGE)\s/.test(t) ? 'garagiste' : /\s(SARL|SUARL|SAS|SASU|SA|GIE|SCI|SOCIETE|STE|ETS|ETABLISSEMENTS?|ENTREPRISES?|GROUPE|GROUP|AGENCE|CABINET|BANQUE|BANK|HOTEL|ONG|ASSOCIATION|AMBASSADE|MINISTERE|COMPANY|CIE|SERVICES?|TRANSPORTS?|LOGISTIQUE|INDUSTRIES?|CONSTRUCTION|BTP|IMMOBILIER|HOLDING|INTERNATIONAL|CORPORATION|LTD|UNIVERSITE|ECOLE|INSTITUT|CLINIQUE|HOPITAL|PHARMACIE|FONDATION|LEADER)\s/.test(t) ? 'entreprise' : 'particulier'; };
@@ -4490,6 +4468,59 @@ async function lotRemise(env, L, V, m, mode, W, fids, avOk) {
 /* L'avoir d'un client (19/12/2026, v934) : ses retours confirmés « Avoir » (refundMode 'avoir', ni en attente ni annulés) ; par facture, ce qui dépasse le total
    (payé + avoirs − total ; une facture payée comptant compte payée) est un avoir à dépenser. Les paiements « avoir » − (avoirOut) l'ont déjà fait baisser,
    sauf si la facture où il a servi a été annulée (l'avoir revient alors au client). */
+/* Partager une dépense en plusieurs (v935, aussi par WhatsApp : partager_depense, v936). W = { email, name, expect } : expect = montant vu à la préparation
+   (la dépense a changé entre-temps, par exemple déjà partagée : rien n'est fait). */
+async function expSplitDo(tok, id, parts0, W) {
+  if (!/^[\w-]{6,40}$/.test(String(id || ''))) return { error: 'dépense inconnue' };
+  const MODES = ['especes', 'wave', 'om', 'virement', 'cheque'], em = W.email, nm = W.name || em;
+  const parts = (Array.isArray(parts0) ? parts0 : []).slice(0, 8).map(p => ({ amount: Math.round(+p.amount || 0), cat: String(p.cat || '').trim().slice(0, 40), date: /^\d{4}-\d{2}-\d{2}$/.test(String(p.date || '')) ? p.date : '', mode: MODES.indexOf(p.mode) >= 0 ? p.mode : '', note: String(p.note || '').replace(/\s+/g, ' ').trim().slice(0, 200), supplier: String(p.supplier || '').replace(/\s+/g, ' ').trim().slice(0, 60), ref: String(p.ref || '').replace(/[^\w-]/g, '').slice(0, 40) })).filter(p => p.amount > 0 && p.cat && p.note);
+  if (!parts.length) return { error: 'parts manquantes (montant, catégorie, détail)' };
+  const tx = await fsTx(tok), ef = await fsGetTx(tok, 'expenses/' + id, tx); if (!ef) return { error: 'dépense introuvable' };
+  const e = {}; Object.keys(ef).forEach(k => { e[k] = fsVal(ef[k]); });
+  if (e.status === 'annulee') return { error: 'dépense annulée' };
+  const tot = Math.round(+e.amount || 0), sum = parts.reduce((t, p) => t + p.amount, 0);
+  if (W.expect && tot !== Math.round(W.expect)) return { error: 'la dépense a changé entre-temps (elle fait maintenant ' + fmtF(tot) + ' F) : rien n\'est fait' };
+  if (sum >= tot) return { error: 'les parts (' + fmtF(sum) + ' F) doivent rester plus petites que la dépense (' + fmtF(tot) + ' F)' };
+  const root = FS.replace('https://firestore.googleapis.com/v1/', ''), now = Date.now(), writes = [], made = [];
+  const pid = () => 'sp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  for (const p of parts) {
+    const C = await expCatFind(tok, p.cat); if (!C) return { error: 'catégorie inconnue : ' + p.cat };
+    if (C.isNew && !writes.some(w => w.transform)) writes.push(expCatAdd(root, C.cat));
+    const nid = pid(), doc = { cat: C.cat, act: e.act || 'agro', amount: p.amount, date: p.date || e.date || '', mode: p.mode || e.mode || 'especes', note: p.note, photo: '', files: [], acct: e.acct || '', status: 'ok', by: e.by || em, byName: e.byName || nm, splitFrom: id, splitAt: now, splitBy: em, splitByName: nm };
+    if (p.supplier) doc.supplier = p.supplier; if (p.ref) doc.ref = p.ref;
+    writes.push(bossDoc(root, 'expenses', nid, doc)); made.push({ id: nid, amount: p.amount, cat: C.cat, note: p.note });
+  }
+  const left = tot - sum, txt = made.map(m => fmtF(m.amount) + ' F ' + cutW(m.note, 40)).join(', ');
+  writes.push(fsUpd(root, 'expenses/' + id, { amount: left, amountOld: tot, split: (Array.isArray(e.split) ? e.split : []).concat(made.map(m => ({ id: m.id, amount: m.amount, cat: m.cat }))), note: cutW(String(e.note || '') + ' · partagée : ' + txt + ' ; reste ' + fmtF(left) + ' F', 300), editAt: now, editBy: em, editByName: nm }));
+  writes.push(bossDoc(root, 'journal', 'split-' + pid(), { type: 'depense', text: nm + ' : dépense de ' + fmtF(tot) + ' F (' + (e.byName || '') + ', ' + (e.date || '') + ') partagée : ' + txt + ' ; il reste ' + fmtF(left) + ' F', by: em, byName: nm }));
+  await fsCommitTx(tok, tx, writes);
+  return { ok: true, left, made, msg: 'Dépense partagée : ' + txt + '. Il reste ' + fmtF(left) + ' F sur la dépense d\'origine.' };
+}
+/* Utiliser l'avoir d'un client sur une de ses factures à crédit (v934 ; aussi par WhatsApp : utiliser_avoir, v936). A = avoirOf(tok, key) déjà lu (facultatif). */
+async function avoirUse(tok, key, sid, amount, W, A) {
+  if (!/^[\w-]{6,40}$/.test(String(sid || ''))) return { error: 'facture inconnue' };
+  A = A || await avoirOf(tok, key);
+  const sf = await fsGet('sales/' + sid, tok).catch(() => null); if (!sf) return { error: 'facture introuvable' };
+  const s = {}; Object.keys(sf).forEach(k => { s[k] = fsVal(sf[k]); });
+  if (s.status === 'annulee') return { error: 'facture annulée' };
+  if (s.pay !== 'credit') return { error: 'cette facture est déjà payée' };
+  if (String(s.clientKey || '') !== key) return { error: 'cette facture n\'est pas au nom de ce client' };
+  const pays = await fsQuery(tok, 'payments', ['amount'], ['saleId', sid]).catch(() => null), rr = await fsQuery(tok, 'returns', ['amount', 'refundMode', 'st'], ['saleId', sid]).catch(() => null);
+  if (!pays || !rr) return { error: 'lecture impossible, réessayez' };
+  const left = Math.max(0, Math.round((+s.total || 0) - pays.reduce((t, p) => t + (+p.amount || 0), 0) - rr.filter(r => r.refundMode === 'avoir' && r.st !== 'attente' && r.st !== 'annule').reduce((t, r) => t + (+r.amount || 0), 0)));
+  const src = A.src.filter(x => x.id !== sid), dispo = src.reduce((t, x) => t + x.m, 0), want = Math.round(+amount || 0), use = Math.min(want > 0 ? want : left, left, dispo);
+  if (!(use > 0)) return { error: !left ? 'rien à payer sur cette facture' : 'pas d\'avoir disponible pour ce client' };
+  const root = FS.replace('https://firestore.googleapis.com/v1/', ''), cn = String((s.client && s.client.name) || '').slice(0, 80);
+  const BY = { by: W.email, byName: W.name || W.email }, pid = () => 'av' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), writes = [], from = []; let r = use;
+  for (const x of src) { if (r <= 0) break; const part = Math.min(r, x.m); r -= part; from.push((x.rets.join(', ') || 'avoir') + ' (facture ' + x.no + ')');
+    writes.push(bossDoc(root, 'payments', pid(), Object.assign({ saleId: x.id, saleNo: x.no, clientKey: key, clientName: cn, amount: -part, mode: 'avoir', act: x.act, acct: x.acct, avoirOut: true, toSale: sid, toSaleNo: s.no || '', detail: 'Avoir utilisé pour la facture ' + (s.no || '') }, BY))); }
+  writes.push(bossDoc(root, 'payments', pid(), Object.assign({ saleId: sid, saleNo: s.no || '', clientKey: key, clientName: cn, amount: use, mode: 'avoir', act: s.act || '', acct: s.acct || '', avoirIn: true, detail: 'Payé avec l\'avoir ' + from.join(' + ') }, BY)));
+  const split = Array.isArray(s.split) ? s.split.slice() : []; split.push({ m: 'avoir', a: use });
+  writes.push(fsUpd(root, 'sales/' + sid, { split, avoirUsed: Math.round((+s.avoirUsed || 0) + use) }));
+  if (W.journal) writes.push(bossDoc(root, 'journal', 'avoir-' + pid(), { type: 'argent', text: W.journal + ' : avoir de ' + fmtF(use) + ' F de ' + cn + ' utilisé sur la facture ' + (s.no || ''), by: BY.by, byName: BY.byName }));
+  await fsCommitTx(tok, null, writes);
+  return { ok: true, use, left: left - use, dispo: dispo - use, no: s.no || '', msg: 'Avoir de ' + fmtF(use) + ' F utilisé sur la facture ' + (s.no || '') + (left - use > 0 ? ' : il reste ' + fmtF(left - use) + ' F à payer.' : ' : la facture est payée.') };
+}
 async function avoirOf(tok, key) {
   const rets = (await fsQuery(tok, 'returns', ['saleId', 'saleNo', 'no', 'amount', 'refundMode', 'st', 'clientKey'], ['clientKey', key]).catch(() => [])).filter(r => r.refundMode === 'avoir' && r.st !== 'attente' && r.st !== 'annule' && r.saleId && !/^saau-/.test(r.saleId));
   const by = {}, src = [], off = {}; rets.forEach(r => { (by[r.saleId] = by[r.saleId] || []).push(r); });
@@ -4643,6 +4674,46 @@ async function bossOrder2(env, name, a, one, who) {
     if (!F && !act && !note && !cu) return { erreur: 'dis ce qu\'il faut changer : la catégorie, l\'activité, le détail ou la culture' };
     const lines = pick.map(x => '• ' + fmtF(+x.amount || 0) + ' F' + (x.note ? ' (' + String(x.note).slice(0, 50) + ')' : '') + (F ? ' : ' + CL(x.cat) + ' → ' + F.label : '') + (act && act !== x.act ? ' · ' + (ACT[x.act] || x.act || '?') + ' → ' + ACT[act] : '') + (note ? ' · détail : ' + note : '') + (cu ? ' · 🌱 culture : ' + cultLabel(cu) : ''));
     return { kind: 'expedit', title: 'Corriger ' + pick.length + ' dépense' + (pick.length > 1 ? 's' : ''), preview: 'Corriger ' + pick.length + ' dépense' + (pick.length > 1 ? 's' : '') + ' du ' + aiDay(Date.parse(jour + 'T12:00:00Z')) + ' :\n' + lines.join('\n') + (F && F.isNew ? '\n🆕 Nouvelle catégorie « ' + F.label + ' » : elle sera ajoutée à la liste.' : '') + (cu ? '\nElles compteront dans les dépenses de cette culture (Suivi des cultures).' : '') + (miss.length ? '\n⚠️ Pas trouvée(s) ce jour-là : ' + miss.map(fmtF).join(' F, ') + ' F.' : '') + '\nLe montant, le jour et le compte ne changent pas.', ok: 'corriger ces dépenses', payload: Object.assign({ items: pick.map(x => ({ id: x.id, cat: x.cat || '', act: x.act || '', amount: +x.amount || 0 })), cat: F ? F.cat : '', newCat: !!(F && F.isNew), act, note }, cu ? { culture: cu.id, cultureName: cultLabel(cu) } : {}) };
+  }
+  /* Partager une dépense (v936, « l'assistant toujours à jour ») : comme /wa/depense/partager ; l'équipe agro seulement ses dépenses et celles de Saloum Agro. */
+  if (name === 'partager_depense') {
+    const m = Math.round(+String(a.montant || '').replace(/[^\d.]/g, '') || 0); if (!(m > 0)) return { erreur: 'il manque le montant de la dépense à partager' };
+    const mine = x => !who || who.full || x.by === who.email || x.act === 'agro', CL = x => EXP_CAT[x] || x || '?', dd = d => String(d || '').split('-').reverse().join('/');
+    let L = (await fsQueryCmp(tok, 'expenses', ['amount', 'cat', 'act', 'note', 'date', 'by', 'byName', 'status', 'mode'], 'amount', 'EQUAL', m).catch(() => [])).filter(x => x.status !== 'annulee' && mine(x));
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(a.jour || '')) && L.some(x => x.date === a.jour)) L = L.filter(x => x.date === a.jour);
+    const kw = aiNorm(a.detail || '').split(/\s+/).filter(w => w.length >= 4); if (kw.length && L.length > 1) { const L2 = L.filter(x => kw.some(w => aiNorm(x.note || '').indexOf(w) >= 0)); if (L2.length) L = L2; }
+    if (!L.length) return { impossible: 'aucune dépense de ' + fmtF(m) + ' F' + (who && !who.full ? ' parmi les siennes et celles de Saloum Agro' : '') + '. Demande le bon montant (celui de la dépense aujourd\'hui).' };
+    if (L.length > 1) return { erreur: 'plusieurs dépenses de ' + fmtF(m) + ' F : ' + L.slice(0, 6).map(x => dd(x.date) + ' · ' + (x.byName || '') + ' · ' + CL(x.cat) + (x.note ? ' (« ' + String(x.note).slice(0, 50) + ' »)' : '')).join(' ; ') + '. Demande laquelle (le jour ou un mot du détail).' };
+    const e = L[0], parts = [], lines = []; let news = [];
+    for (const p of (Array.isArray(a.parts) ? a.parts : []).slice(0, 8)) {
+      const pm = Math.round(+p.montant || 0), note = String(p.detail || '').replace(/\s+/g, ' ').trim().slice(0, 200); if (!(pm > 0) || !note) return { erreur: 'chaque part a besoin de son montant et de son détail' };
+      const F = await expCatFind(tok, p.categorie); if (!F) return { erreur: 'il manque la catégorie de la part de ' + fmtF(pm) + ' F' }; if (F.isNew) news.push(F.label);
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(String(p.jour || '')) ? p.jour : '', mode = ['especes', 'wave', 'om', 'virement', 'cheque'].indexOf(p.moyen) >= 0 ? p.moyen : '';
+      parts.push({ amount: pm, cat: F.cat, date: day, mode, note, supplier: String(p.fournisseur || '').trim().slice(0, 60), ref: String(p.numero || '').replace(/[^\w-]/g, '').slice(0, 40) });
+      lines.push('• ' + fmtF(pm) + ' F · ' + F.label + ' · ' + dd(day || e.date) + ' · ' + (PAY_N[mode || e.mode] || mode || e.mode || 'espèces') + ' : ' + note + (p.fournisseur ? ' (' + String(p.fournisseur).slice(0, 40) + ')' : '') + (p.numero ? ' · n° ' + String(p.numero).slice(0, 40) : ''));
+    }
+    if (!parts.length) return { erreur: 'dis les parts : montant, catégorie et détail de chacune' };
+    const sum = parts.reduce((t, p) => t + p.amount, 0); if (sum >= m) return { impossible: 'les parts font ' + fmtF(sum) + ' F : elles doivent rester plus petites que la dépense (' + fmtF(m) + ' F). Pour la mettre entière dans une autre catégorie : modifier_depense.' };
+    news = news.filter((x, i) => news.indexOf(x) === i);
+    return { kind: 'expsplit', title: 'Partager la dépense de ' + fmtF(m) + ' F', preview: 'Dépense de ' + fmtF(m) + ' F du ' + dd(e.date) + ' (' + (e.byName || '?') + ' · ' + CL(e.cat) + (e.note ? ' : « ' + String(e.note).slice(0, 70) + ' »' : '') + ')\nParts :\n' + lines.join('\n') + '\nIl restera ' + fmtF(m - sum) + ' F sur la dépense d\'origine.' + (news.length ? '\n🆕 Nouvelle catégorie : ' + news.join(', ') + '.' : '') + '\nTout reste au nom de ' + (e.byName || 'la même personne') + ' et sort du même compte ; le total ne change pas.', ok: 'partager cette dépense', payload: { id: e.id, tot: m, parts } };
+  }
+  /* Utiliser l'avoir d'un client (v936) : comme « Utiliser son avoir » de la caisse. L'équipe agro seulement sur les factures de Saloum Agro. */
+  if (name === 'utiliser_avoir') {
+    const c = await one(a.id); if (!c) return { erreur: 'client introuvable : utilise d\'abord chercher_client' };
+    const keys = [c.id].concat(await alsoKeys(env, c.id)), AL = await Promise.all(keys.map(k => avoirOf(tok, k).then(A => ({ k, A })).catch(() => ({ k, A: { dispo: 0, src: [] } }))));
+    const srcT = A => A.src.map(s => fmtF(s.m) + ' F (' + (s.rets.join(', ') || 'retour') + ', facture ' + s.no + ')').join(' ; '), tot = AL.reduce((t, x) => t + x.A.dispo, 0);
+    if (!tot) return { impossible: c.name + ' n\'a pas d\'avoir à utiliser (un avoir vient d\'un retour « Avoir » confirmé sur une facture déjà payée)' };
+    if (a.juste_voir) return { fait: true, client: c.name, avoir_disponible: fmtF(tot) + ' F', vient_de: AL.filter(x => x.A.dispo).map(x => srcT(x.A)).join(' ; ') };
+    let S = null;
+    if (a.facture) { const no = String(a.facture).trim().toUpperCase(), ss = await fsQueryCmp(tok, 'sales', ['no', 'clientKey', 'pay', 'status', 'act', 'total'], 'no', 'EQUAL', no).catch(() => []); S = ss.find(s => keys.indexOf(s.clientKey) >= 0); if (!S) return { impossible: ss.length ? 'la facture ' + no + ' n\'est pas au nom de ' + c.name : 'aucune facture ' + no };
+      if (S.status === 'annulee') return { impossible: 'la facture ' + no + ' est annulée' }; if (S.pay !== 'credit') return { impossible: 'la facture ' + no + ' est déjà payée' }; }
+    else { const op = (await bossOpen(env, c.id)).filter(x => AL.some(y => y.k && y.A.src.some(s => s.id !== x.id) && y.A.dispo > 0)); if (!op.length) return { impossible: c.name + ' n\'a aucune facture à crédit à payer. Son avoir (' + fmtF(tot) + ' F) reste pour un prochain achat à crédit, ou un remboursement.' }; const f = await fsGet('sales/' + op[0].id, tok).catch(() => null); if (!f) return { impossible: 'facture introuvable' }; S = { id: op[0].id, no: op[0].no, clientKey: fsVal(f.clientKey) || '', act: fsVal(f.act) || '' }; }
+    if (who && !who.full && who.agro && !who.atelier && S.act !== 'agro') return { impossible: 'la facture ' + (S.no || '') + ' n\'est pas de Saloum Agro : c\'est Mandiaye qui utilise cet avoir' };
+    const X = AL.find(x => x.k === S.clientKey); if (!X || !X.A.src.some(s => s.id !== S.id)) return { impossible: 'l\'avoir de ' + c.name + ' est sur une autre fiche que la facture ' + (S.no || '') + ' : faites-le dans le logiciel (fiche de la facture › « Utiliser son avoir »)' };
+    const dispo = X.A.src.filter(s => s.id !== S.id).reduce((t, s) => t + s.m, 0), open = (await bossOpen(env, S.clientKey)).find(x => x.id === S.id), left = open ? open.left : 0;
+    if (!left) return { impossible: 'il ne reste rien à payer sur la facture ' + (S.no || '') };
+    const want = Math.round(+a.montant || 0), use = Math.min(want > 0 ? want : left, left, dispo);
+    return { kind: 'avoiruse', title: 'Avoir de ' + c.name, preview: 'Client : ' + c.name + '\nAvoir disponible : ' + fmtF(dispo) + ' F (' + srcT({ src: X.A.src.filter(s => s.id !== S.id) }) + ')\nUtilisé sur la facture ' + (S.no || '') + ' : ' + fmtF(use) + ' F\nIl restera à payer sur cette facture : ' + fmtF(left - use) + ' F ; avoir restant : ' + fmtF(dispo - use) + ' F.\nCe n\'est pas de l\'argent : la caisse ne bouge pas.', ok: 'utiliser cet avoir', payload: { key: S.clientKey, sale: S.id, no: S.no || '', amount: use, name: c.name } };
   }
   /* ===== Atelier par WhatsApp (07/12/2026) : préparer ; c'est fait après le « oui ». ===== */
   if (['ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie'].indexOf(name) >= 0) {
@@ -5113,6 +5184,9 @@ async function aiTaskDo2(env, t) {
     return 'Fait : ' + p.name + ' noté présent' + when + '.' + (p.repairId ? ' Sa réparation en attente reprend.' : ' Pour ouvrir sa réparation, demandez-moi la fiche de réception (ou faites-la dans le logiciel : Atelier › Rendez-vous › « Fiche de réception »).');
   }
   if (t.kind === 'expcat') { await fsCommitTx(tok, null, [expCatAdd(root, p.cat), jr('depense', 'nouvelle catégorie de dépense « ' + p.cat + ' »')]); return 'Fait : la catégorie « ' + p.cat + ' » est dans la liste des dépenses.'; }
+  /* v936 : partager une dépense et utiliser un avoir, mêmes fonctions que le logiciel (relues juste avant d'écrire). */
+  if (t.kind === 'expsplit') { const r = await expSplitDo(tok, p.id, p.parts, { email: BY.by, name: BY.byName, expect: p.tot }); return r.error ? 'Pas fait : ' + r.error + '.' : 'Fait : ' + r.msg; }
+  if (t.kind === 'avoiruse') { const r = await avoirUse(tok, p.key, p.sale, p.amount, { email: BY.by, name: BY.byName, journal: WHO + (t.via || ' (par WhatsApp, avec l\'assistant)') }); return r.error ? 'Pas fait : ' + r.error + '.' : 'Fait : ' + r.msg; }
   if (t.kind === 'expedit') {
     /* Relu juste avant d'écrire : une dépense annulée entre-temps n'est pas touchée. Seuls cat / act / note changent ; l'ancienne valeur est gardée (catOld, actOld). */
     const W = [], done = [];
@@ -6470,7 +6544,7 @@ async function eauDo(env, P) {
 async function teamDo(env, C, who, P, phoneId) {
   if (P.kind === 'eaurel') return eauDo(env, P); /* robinets d'eau de Cheikh */
   if (who && who.full && ['msgboss', 'ech'].indexOf(P.kind) < 0) return aiTaskDo(env, C, { l: {}, phoneId }, P); /* tous les pouvoirs : comme Mandiaye */
-  if (['proforma', 'suprel', 'fpay', 'cpay', 'stockage', 'stockout', 'retour', 'retok', 'rdvmark', 'lot', 'depense', 'expcat', 'expedit', 'recolte', 'vente', 'stock', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit', 'rdv', 'devis', 'client', 'cliedit'].indexOf(P.kind) >= 0) return aiTaskDo(env, C, { l: {}, phoneId }, P);
+  if (['avoiruse', 'expsplit', 'proforma', 'suprel', 'fpay', 'cpay', 'stockage', 'stockout', 'retour', 'retok', 'rdvmark', 'lot', 'depense', 'expcat', 'expedit', 'recolte', 'vente', 'stock', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit', 'rdv', 'devis', 'client', 'cliedit'].indexOf(P.kind) >= 0) return aiTaskDo(env, C, { l: {}, phoneId }, P);
   if (P.kind === 'msgboss') { /* message libre à Mandiaye (demande du propriétaire, 06/12/2026) : Échanges › Général, notification, et WhatsApp */
     try {
       const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), id = 'wa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -6503,9 +6577,9 @@ async function teamWho(env, TM) {
   const tok = await saToken(env), st = TM.staff ? await fsGet('staff/' + encodeURIComponent(TM.staff), tok).catch(() => null) : null;
   if (!st || fsVal(st.active) === false) return null;
   const role = fsVal(st.role), perms = fsVal(st.perms) || [], read = role === 'direction' && (perms.indexOf('lecture') >= 0 || perms.indexOf('patron') >= 0), agro = role === 'agro' || perms.indexOf('agro') >= 0, atelier = read && perms.indexOf('atelier') >= 0;
-  const tools = ['mes_signalements', 'message_a_mandiaye', 'retirer_en_attente', 'envoyer_facture'].concat(read ? ['chercher_client', 'compte_client', 'creances', 'ventes', 'chercher_piece', 'catalogue_frey', 'reparations', 'rendez_vous', 'lire_donnees', 'production', 'cultures'] : [], agro ? ['production', 'cultures', 'chercher_piece', 'catalogue_frey', 'noter_recolte', 'noter_depense', 'modifier_depense', 'nouvelle_categorie_depense', 'signaler_versement', 'faire_vente', 'corriger_stock', 'creer_produit', 'chargement_agro', 'stockage_recolte', 'retour_articles', 'confirmer_remboursement', 'facture_proforma'] : [], read ? ['signaler_argent_recu', 'demander_facture', 'releve_fournisseur', 'facture_proforma'] : [],
+  const tools = ['mes_signalements', 'message_a_mandiaye', 'retirer_en_attente', 'envoyer_facture'].concat(read ? ['chercher_client', 'compte_client', 'creances', 'ventes', 'chercher_piece', 'catalogue_frey', 'reparations', 'rendez_vous', 'lire_donnees', 'production', 'cultures'] : [], agro ? ['production', 'cultures', 'chercher_piece', 'catalogue_frey', 'noter_recolte', 'noter_depense', 'modifier_depense', 'partager_depense', 'utiliser_avoir', 'nouvelle_categorie_depense', 'signaler_versement', 'faire_vente', 'corriger_stock', 'creer_produit', 'chargement_agro', 'stockage_recolte', 'retour_articles', 'confirmer_remboursement', 'facture_proforma'] : [], read ? ['signaler_argent_recu', 'demander_facture', 'releve_fournisseur', 'facture_proforma'] : [],
     /* Lecture + atelier (Ablaye, 07/12/2026) : tout l'atelier par WhatsApp, comme dans le logiciel. */
-    atelier ? ['chercher_client', 'reparations', 'rendez_vous', 'chercher_piece', 'catalogue_frey', 'creer_client', 'modifier_client', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'prendre_rendez_vous', 'presence_rendez_vous', 'preparer_devis', 'facture_proforma', 'retour_articles', 'confirmer_remboursement', 'facturer_reparation', 'bon_de_sortie'] : []);
+    atelier ? ['chercher_client', 'reparations', 'rendez_vous', 'chercher_piece', 'catalogue_frey', 'creer_client', 'modifier_client', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'prendre_rendez_vous', 'presence_rendez_vous', 'preparer_devis', 'facture_proforma', 'retour_articles', 'confirmer_remboursement', 'utiliser_avoir', 'facturer_reparation', 'bon_de_sortie'] : []);
   /* Compte de versement de la personne (comptes avec « holder ») : ses ventes agro y entrent, comme dans le logiciel. */
   let hold = ''; try { const ac = (await fsQuery(tok, 'accounts', ['holder', 'closed'])).find(c => !c.closed && String(c.holder || '').toLowerCase() === String(TM.staff || '').toLowerCase()); hold = ac ? ac.id : ''; } catch (e) {}
   /* Tous les pouvoirs par WhatsApp (demande du propriétaire, 07/12/2026 : « autoriser l'assistant à tout faire et exécuter toutes les demandes, sans explications »,
@@ -6675,10 +6749,11 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
       const D = await aiData(env, c.id), f = (await fsGet('clients/' + encodeURIComponent(c.id), tok)) || {}, v = k => fsVal(f[k]);
       /* Tous ses rendez-vous et tous ses devis, comme la fiche du client dans le logiciel (v926). */
       const keys = [c.id].concat(await alsoKeys(env, c.id)), qk = (coll, fl) => Promise.all(keys.map(k => fsQuery(tok, coll, fl, ['clientKey', k]).catch(() => []))).then(r => [].concat.apply([], r));
-      const [apt, quo] = await Promise.all([qk('appointments', ['date', 'time', 'status', 'items', 'motif', 'plate', 'vehicle', 'clientName', 'pres', 'abs', 'cancelReason', 'createdAt', 'repairId']), qk('quotes', ['no', 'total', 'status', 'at', 'oldAt', 'saleNo', 'vehicle', 'cancelReason', 'validDays', 'items'])]);
+      const [apt, quo, avL] = await Promise.all([qk('appointments', ['date', 'time', 'status', 'items', 'motif', 'plate', 'vehicle', 'clientName', 'pres', 'abs', 'cancelReason', 'createdAt', 'repairId']), qk('quotes', ['no', 'total', 'status', 'at', 'oldAt', 'saleNo', 'vehicle', 'cancelReason', 'validDays', 'items']), Promise.all(keys.map(k => avoirOf(tok, k).catch(() => ({ dispo: 0, src: [] }))))]);
+      const avD = avL.reduce((t, A) => t + A.dispo, 0); /* avoir à utiliser (v936) */
       const td = new Date().toISOString().slice(0, 10), dk = x => (x.date || (x.createdAt ? new Date(+x.createdAt).toISOString().slice(0, 10) : '')) + (x.time || ''), qt = d => +d.oldAt || +d.at || 0;
       const hist = apt.sort((x, y) => dk(y).localeCompare(dk(x))), hn = fn => hist.filter(fn).length;
-      return { nom: c.name, telephone: c.tel ? '+' + c.tel : 'pas de numéro', vehicules: D.cars, factures_a_payer: D.due, total_a_payer: D.dueTotal, reparations: D.repairs, rendez_vous: D.rdv,
+      return { nom: c.name, telephone: c.tel ? '+' + c.tel : 'pas de numéro', vehicules: D.cars, factures_a_payer: D.due, total_a_payer: D.dueTotal, avoir_a_utiliser: avD ? fmtF(avD) + ' F (on lui doit cet argent après un retour : utiliser_avoir pour payer une facture à crédit avec)' : 'aucun', reparations: D.repairs, rendez_vous: D.rdv,
         historique_rendez_vous: { total: hist.length, presents: hn(x => x.status === 'arrive' || x.status === 'fini'), absents: hn(x => x.status === 'absent'), annules: hn(x => x.status === 'annule'), derniers: hist.slice(0, 8).map(x => rdvRow(x, td)) },
         devis: quo.sort((x, y) => qt(y) - qt(x)).slice(0, 10).map(d => Object.assign({ numero: d.no || '', date: qt(d) ? aiDay(qt(d)) : '', total: fmtF(Math.round(+d.total || 0)) + ' F', articles: (d.items || []).length, etat: (d.status === 'attente' || d.status === 'accepte') && qt(d) && Date.now() - qt(d) > (+d.validDays || 15) * 864e5 ? 'dépassé (à vendre, prolonger ou classer)' : QUO_ET[d.status] || d.status || '' }, d.vehicle ? { vehicule: d.vehicle } : {}, d.saleNo ? { facture: d.saleNo } : {}, d.cancelReason ? { pourquoi_annule: d.cancelReason } : {})),
         rappels: { envoyes: +v('reminders') || 0, dernier: v('lastReminder') ? aiDay(+v('lastReminder')) : 'aucun', arretes_apres_contestation: !!v('relanceStop'), ce_qu_il_conteste: v('relanceStop') ? String(v('contestSummary') || '') : '', en_pause_jusqu_au: +v('relanceUntil') > Date.now() ? aiDay(+v('relanceUntil')) : '', note: String(v('relanceNote') || '') },
@@ -6780,7 +6855,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
       const id = await aiDevisTask(env, C2, String(a.texte || txt), null, null);
       return id ? { prepare: true, tache: id, suite: 'le devis est montré à Mandiaye juste après ta réponse (ne la répète pas) ; il est enregistré et envoyé après son « oui »' } : { impossible: 'je n\'ai trouvé aucune ligne de devis (travail ou pièce avec un prix) dans le message' };
     }
-    if (['facture_proforma', 'releve_fournisseur', 'payer_fournisseur', 'payer_commande_fournisseur', 'stockage_recolte', 'retour_articles', 'confirmer_remboursement', 'presence_rendez_vous', 'chargement_agro', 'nouvelle_categorie_depense', 'modifier_depense', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'encaisser_paiement', 'compte_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'changer_proprietaire_vehicule', 'noter_recolte', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'corriger_stock', 'creer_produit', 'creer_client', 'modifier_client', 'commande_fournisseur', 'modifier_commande_fournisseur', 'envoyer_facture'].indexOf(name) >= 0) {
+    if (['utiliser_avoir', 'partager_depense', 'facture_proforma', 'releve_fournisseur', 'payer_fournisseur', 'payer_commande_fournisseur', 'stockage_recolte', 'retour_articles', 'confirmer_remboursement', 'presence_rendez_vous', 'chargement_agro', 'nouvelle_categorie_depense', 'modifier_depense', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'encaisser_paiement', 'compte_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'changer_proprietaire_vehicule', 'noter_recolte', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'corriger_stock', 'creer_produit', 'creer_client', 'modifier_client', 'commande_fournisseur', 'modifier_commande_fournisseur', 'envoyer_facture'].indexOf(name) >= 0) {
       if (who && !who.full && name === 'noter_depense') a.activite = 'agro'; /* le responsable agro : seulement les dépenses Saloum Agro */
       const T = BOSS_NEW.indexOf(name) >= 0 ? await bossOrder2(env, name, a, one, who) : await bossOrder(env, name, a, one); if (T.erreur || T.impossible || T.fait || T.lu) return T;
       if (who) { T.who = { email: who.email, name: who.name, tel: who.tel || '' }; if (dry) return { prepare: true, resume: T.preview }; wPend(who, T); return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse (ne la répète pas) ; c\'est fait seulement après son « oui »' }; }
