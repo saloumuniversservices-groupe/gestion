@@ -5937,7 +5937,8 @@ async function eauBridge(env, evs) {
       const to = e.ctx ? s.map[e.ctx] : '';
       /* Pas une réponse à un client : relevé d'un robinet (« relevé Omar Ndiaye 280 », photo du compteur avec le nom), « oui » / « non » (19/12/2026). */
       if (!to) { let h = false; try { h = await eauCmd(env, s, e); } catch (x) { await eauTxt(env, EAU_BY, 'Pas fait (' + String(x && x.message || x).slice(0, 80) + '). Réessayez.'); h = true; }
-        if (!h && (e.text || e.media)) await eauTxt(env, EAU_BY, EAU_HELP); continue; }
+        /* Une question, un bonjour… : l'assistant lui répond avec les comptes de l'eau (v943) ; à l'arrêt, l'aide d'avant. */
+        if (!h && (e.text || e.media) && !(e.text && !e.media && await eauBossAi(env, e))) await eauTxt(env, EAU_BY, EAU_HELP); continue; }
       if (e.type !== 'text' || !e.text) { await eauTxt(env, EAU_BY, 'Pour l\'instant, seuls les messages écrits passent au client.'); continue; }
       const r = await eauTxt(env, to, e.text);
       await env.MEDIA.put('eau-log/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.json', JSON.stringify({ at: Date.now(), ev: [{ k: 'out', id: r.id, to, text: e.text, t: Math.floor(Date.now() / 1000), fail: r.why || undefined, by: 'pont' }] }), { httpMetadata: { contentType: 'application/json' } });
@@ -5972,11 +5973,19 @@ async function eauRoute(env, evs) {
 }
 /* Le compte d'un client de l'eau, lu d'après son numéro (phone ou phone2 de son robinet) : seulement ses propres robinets, reçus et paiements.
    Même calcul que acct() de js/prive.js : tout ce qu'il a donné paie ses reçus du plus ancien au plus récent ; « payé avant » compte payé ; le surplus est une avance. */
+const EAU_F = ['t', 'k', 'name', 'phone', 'name2', 'phone2', 'off', 'rid', 'cur', 'prev', 'conso', 'amount', 'd', 'at', 'due', 'first', 'hist', 'paidBefore', 'paid', 'rel', 'mode', 'prix', 'fixe', 'unit', 'tel', 'delai', 'rang', 'num', 'title'];
+const eauD9 = x => String(x || '').replace(/\D/g, '').slice(-9);
 async function eauClientData(env, n) {
-  const L = await fsQuery(await saToken(env), 'prive', ['t', 'k', 'name', 'phone', 'name2', 'phone2', 'off', 'rid', 'cur', 'prev', 'conso', 'amount', 'd', 'at', 'due', 'first', 'hist', 'paidBefore', 'paid', 'rel', 'mode', 'prix', 'fixe', 'unit', 'tel', 'delai'], ['t', 'eau']);
-  const d9 = x => String(x || '').replace(/\D/g, '').slice(-9), me = String(n).slice(-9), sk = x => String(x.d || '') + String(+x.at || 0);
+  const L = await fsQuery(await saToken(env), 'prive', EAU_F, ['t', 'eau']);
+  const me = String(n).slice(-9);
   const R = Object.assign({ prix: 175, delai: 15, unit: 'm³', fixe: 0 }, L.find(x => x.k === 'reglage') || {});
-  const out = L.filter(x => x.k === 'robinet' && !x.off && (d9(x.phone) === me || d9(x.phone2) === me)).map(r => {
+  const out = L.filter(x => x.k === 'robinet' && !x.off && (eauD9(x.phone) === me || eauD9(x.phone2) === me)).map(r => eauAcctOf(L, r, me));
+  return { aujourd_hui: eauD(new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date())), service: { prix: R.prix + ' F par ' + (R.unit || 'm³'), frais_fixes: +R.fixe || 0, payer_avant: 'le ' + R.delai + ' de chaque mois', numero_a_appeler: R.tel || '' }, client: out.length ? out : null };
+}
+/* Le compte d'un robinet (même calcul que acct() de js/prive.js). me = les 9 derniers chiffres de celui qui écrit (vide pour Cheikh). */
+function eauAcctOf(L, r, me) {
+  const d9 = eauD9, sk = x => String(x.d || '') + String(+x.at || 0);
+  {
     const rels = L.filter(x => x.k === 'releve' && x.rid === r.id).sort((x, y) => sk(y) > sk(x) ? 1 : -1), ids = {}; rels.forEach(x => { ids[x.id] = 1; });
     const P = L.filter(x => x.k === 'in' && (x.rid === r.id || (x.rel && ids[x.rel]))).sort((x, y) => sk(y) > sk(x) ? 1 : -1);
     let p = P.reduce((t, x) => t + Math.round(+x.amount || 0), 0), left = p, f = 0; const map = {};
@@ -5984,13 +5993,60 @@ async function eauClientData(env, n) {
       if (x.paidBefore) { p += m; map[x.id] = { paid: m, rest: 0 }; return; } const g = Math.min(m, left); left -= g; map[x.id] = { paid: g, rest: m - g }; });
     const st = x => { const m = map[x.id]; if (x.first) return 'premier relevé, non facturé'; if (x.hist && !m) return 'repris des fiches d\'avant'; if (!m) return x.paid ? 'payé' : 'à payer';
       return !m.rest ? 'payé' : m.paid ? 'payé ' + fmtF(m.paid) + ' F, reste ' + fmtF(m.rest) + ' F' : 'à payer'; };
-    const payeur = d9(r.phone2) === me && r.name2 ? r.name2 : '';
+    const payeur = me && d9(r.phone2) === me && r.name2 ? r.name2 : '';
     return { titulaire: r.name || '', qui_ecrit: payeur ? payeur + ' (2e numéro du robinet)' : r.name || '',
       facture_en_tout: f, paye_en_tout: p, reste_a_payer: Math.max(0, f - p), avance: Math.max(0, p - f),
       derniers_releves: rels.slice(0, 4).map(x => ({ date: eauD(x.d), ancien_index: x.first ? null : x.prev, nouvel_index: x.cur, consommation: x.first ? null : x.conso, montant: x.first ? 0 : Math.round(+x.amount || 0), date_limite: eauD(x.due), etat: st(x) })),
       derniers_paiements: P.slice(0, 4).map(x => ({ date: eauD(x.d), montant: Math.round(+x.amount || 0), moyen: x.mode || '' })) };
-  });
-  return { aujourd_hui: eauD(new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date())), service: { prix: R.prix + ' F par ' + (R.unit || 'm³'), frais_fixes: +R.fixe || 0, payer_avant: 'le ' + R.delai + ' de chaque mois', numero_a_appeler: R.tel || '' }, client: out.length ? out : null };
+  }
+}
+/* Tous les comptes de l'eau, pour Cheikh seulement (le propriétaire, 20/12/2026, capture du 76 260 07 92 : à « Slt » et « Qu'est-ce que tu peux faire pour moi »,
+   le numéro répondait toujours la même aide ; v943) : chaque robinet (rang, a un numéro ou pas, facturé, payé, reste, avance, dernier relevé, dernier paiement),
+   les totaux, et la caisse de l'eau (entrées, sorties, ce mois-ci et depuis le début). */
+async function eauBossData(env) {
+  const L = await fsQuery(await saToken(env), 'prive', EAU_F, ['t', 'eau']);
+  const R = Object.assign({ prix: 175, delai: 15, unit: 'm³', fixe: 0 }, L.find(x => x.k === 'reglage') || {});
+  const ord = r => +r.rang || +r.num || 999;
+  const robs = L.filter(x => x.k === 'robinet' && !x.off).sort((a, b) => ord(a) - ord(b));
+  const cl = robs.map(r => { const a = eauAcctOf(L, r, ''); return { client: r.name || '', numero_whatsapp: !!(r.phone || r.phone2), facture: a.facture_en_tout, paye: a.paye_en_tout, reste: a.reste_a_payer, avance: a.avance, dernier_releve: a.derniers_releves[0] || null, dernier_paiement: a.derniers_paiements[0] || null }; });
+  const ym = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()).slice(0, 7), sum = (k, m) => L.filter(x => x.k === k && (!m || String(x.d || '').slice(0, 7) === m)).reduce((t, x) => t + Math.round(+x.amount || 0), 0);
+  const ent = sum('in'), sor = sum('out');
+  return { aujourd_hui: eauD(new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date())), service: { prix: R.prix + ' F par ' + (R.unit || 'm³'), frais_fixes: +R.fixe || 0, payer_avant: 'le ' + R.delai + ' de chaque mois' },
+    robinets: cl.length, clients_qui_doivent: cl.filter(x => x.reste > 0).length, reste_a_encaisser: cl.reduce((t, x) => t + x.reste, 0), avances: cl.reduce((t, x) => t + x.avance, 0),
+    caisse: { entrees_depuis_le_debut: ent, sorties_depuis_le_debut: sor, reste_en_caisse: ent - sor, entrees_ce_mois: sum('in', ym), sorties_ce_mois: sum('out', ym) },
+    clients: cl };
+}
+const EAU_BOSS_TOOL = { name: 'reponse', description: 'Ta réponse à Cheikh.', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'le message pour Cheikh, en français simple (ou en wolof s\'il écrit en wolof)' } }, required: ['texte'] } };
+function eauBossSys(D) {
+  return 'Tu es ' + AI_NAME + ', l\'assistant de Cheikh MBOW pour son service de l\'eau (robinets de Ngayen Daour), sur WhatsApp (numéro 76 260 07 92). C\'est Cheikh lui-même, le propriétaire, qui t\'écrit. ' +
+    'Réponds en français simple (en wolof normal s\'il écrit en wolof), comme un collègue : court et clair, 1 à 6 phrases ; une petite liste seulement s\'il demande une liste (qui doit, combien). Montants avec des espaces (« 1 750 F »). Pas de prière dans les réponses courtes.\n' +
+    'CE QUE TU SAIS FAIRE ICI (à lui dire simplement s\'il demande ce que tu peux faire) :\n' +
+    '1) Lui donner les comptes de ses clients des robinets d\'après les DONNÉES : qui doit et combien, le total à encaisser, les avances, le dernier relevé et le dernier paiement de chacun, et la caisse de l\'eau (entrées, sorties, reste).\n' +
+    '2) Faire un relevé : il écrit « relevé Omar Ndiaye 280 », ou envoie la photo du compteur avec le nom du client en légende ; tu prépares la fiche, et son « oui » enregistre et envoie le reçu au client. Un client pas encore dans les robinets est ajouté de la même façon.\n' +
+    '3) Les messages des clients arrivent ici : pour répondre à un client, il fait « Répondre » sur son message (appui long sur le message, puis ↩️).\n' +
+    '4) Quand tu marches, tu réponds toi-même aux clients avec leur compte, et tu lui passes ce que tu ne sais pas (panne, fuite, paiement annoncé…).\n' +
+    'PAS ENCORE ICI : noter un paiement d\'un client (dans le logiciel : Mon espace privé › Robinets d\'eau › le client › « Le client a payé »), changer le prix, retirer un robinet. Dis-le simplement s\'il le demande.\n' +
+    'RÈGLES : utilise seulement les DONNÉES ; n\'invente jamais un montant, un index ni une date. Ce numéro sert seulement à l\'eau : pour Saloum Automobile, Saloum Agro ou le Wi-Fi, il écrit au numéro de l\'entreprise (76 628 96 24) ou utilise le logiciel. ' +
+    'Pour une salutation, réponds brièvement et dis en une phrase ce que tu peux faire.\n\nDONNÉES :\n' + JSON.stringify(D);
+}
+/* Cheikh écrit au 76 260 07 92 autre chose qu'une réponse à un client, un relevé ou « oui / non » : l'assistant lui répond avec tous les comptes de l'eau (Haiku).
+   Assistant à l'arrêt (aiDown) ou pas de réponse : l'aide d'avant (EAU_HELP). true = répondu. */
+async function eauBossAi(env, e) {
+  const txt = String(e.text || '').trim(); if (!txt || !env.ANTHROPIC_KEY || !env.GCP_SA) return false;
+  try {
+    if (await aiDown(env)) return false;
+    const K = 'eau-boss', c = await aiConv(env, K), now = Date.now();
+    c.msgs = (c.msgs || []).filter(x => now - x.t < 2 * 864e5); c.msgs.push({ r: 'equipe', t: now, text: txt }); c.msgs = c.msgs.slice(-12);
+    waTyping(env, EAU_PID, e.id);
+    const D = await eauBossData(env), hist = aiHist(c.msgs.slice(0, -1));
+    const ask = (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + 'Nouveau message de Cheikh : ' + txt;
+    const r = await aiCall(env, { max_tokens: 900, system: eauBossSys(D), messages: [{ role: 'user', content: ask }], tools: [EAU_BOSS_TOOL], tool_choice: { type: 'tool', name: 'reponse' } }, { small: true, force: 'reponse' });
+    const u = ((r && r.j && r.j.content) || []).find(x => x.type === 'tool_use' && x.name === 'reponse'), out = String((u && u.input && u.input.texte) || '').trim().slice(0, 3000);
+    if (!out) return false;
+    const s1 = await eauTxt(env, EAU_BY, out); if (!s1.ok) return false;
+    c.msgs.push({ r: 'assistant', t: Date.now(), text: out }); c.msgs = c.msgs.slice(-12); await aiSave(env, K, c);
+    return true;
+  } catch (x) { return false; }
 }
 const EAU_AI_TOOL = { name: 'reponse', description: 'Ta réponse au client du service de l\'eau.', input_schema: { type: 'object', properties: {
   texte: { type: 'string', description: 'le message à envoyer au client, dans sa langue (français ou wolof), court et poli' },
