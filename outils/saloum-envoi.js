@@ -3514,8 +3514,10 @@ function recuLinesTxt(D) {
    Possible (même montant, à 2 jours près) : on prévient dans la fiche, mais seulement si le détail et le moyen de paiement se ressemblent
    (le propriétaire, 18/12/2026 : 2 500 F « Thiack Thiack, envoi de manioc » de Cheikh en espèces signalé comme le 2 500 F « transfert Wave à Fafa S » d'Elhadji :
    « je lui ai déjà donné les détails de la dépense, donc ce n'est pas la même »). */
-const DUP_SW = /^(depense|depenses|paiement|payer|paye|payee|pour|achat|achats|frais|avec|dans|chez|des|les|une|par|sur|aux|cette|notre|nous|fait|faite)$/;
-const dupKw = s => aiNorm(s).split(' ').filter(w => w.length >= 4 && !DUP_SW.test(w) && !/^\d+$/.test(w));
+/* 20/12/2026 (le propriétaire : « si les détails sont différents, ce n'est pas important de le mentionner ») : 2 000 F « Bec de gaz » était signalé comme
+   la commission de 2 000 F d'Awa et Fatima, car « bec » et « gaz » (3 lettres) ne comptaient pas : le détail passait pour vide. Les mots de 3 lettres comptent maintenant. */
+const DUP_SW = /^(depense|depenses|paiement|payer|paye|payee|pour|achat|achats|frais|avec|dans|chez|des|les|une|par|sur|aux|cette|notre|nous|fait|faite|est|pas|qui|que|son|ses|mes|leur|the|and)$/;
+const dupKw = s => aiNorm(s).split(' ').filter(w => w.length >= 3 && !DUP_SW.test(w) && !/^\d+$/.test(w));
 const dupLike = (a, b) => { const A = dupKw(a), B = dupKw(b); if (!A.length || !B.length) return true; const n = A.filter(w => B.indexOf(w) >= 0).length; return n * 2 >= Math.min(A.length, B.length); };
 async function recuDup(env, D, amount, day, waiting, note, mode) {
   const N = x => aiNorm(x).replace(/\s+/g, ''), sig = L => (L || []).map(l => N(l.d) + ':' + (+l.q || 0) + ':' + Math.round(+l.m || 0)).sort().join('|'), dd = (a, b) => Math.abs(Date.parse(a + 'T12:00:00Z') - Date.parse(b + 'T12:00:00Z')) / 864e5;

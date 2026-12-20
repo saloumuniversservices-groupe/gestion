@@ -6,6 +6,11 @@
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
   var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque' };
+  /* Deux détails de dépense se ressemblent-ils ? Mots de 3 lettres et plus (« bec », « gaz » comptent), sans les petits mots ni les chiffres ;
+     il faut la moitié des mots du plus court en commun. Un détail vide (ou sans vrai mot) : on ne peut pas dire, donc on compare. Même règle que dupLike() du relais. */
+  var DSW = /^(depense|depenses|paiement|payer|paye|payee|pour|achat|achats|frais|avec|dans|chez|des|les|une|par|sur|aux|cette|notre|nous|fait|faite|est|pas|qui|que|son|ses|mes|leur|the|and)$/;
+  function dKw(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(function (w) { return w.length >= 3 && !DSW.test(w) && !/^\d+$/.test(w); }); }
+  function dLike(a, b) { var A = dKw(a), B = dKw(b); if (!A.length || !B.length) return true; var n = A.filter(function (w) { return B.indexOf(w) >= 0; }).length; return n * 2 >= Math.min(A.length, B.length); }
   var EXP = { quotidien: 'Dépense quotidienne', loyer: 'Loyer', salaires: 'Salaires', carburant: 'Carburant et transport', electricite: 'Électricité et eau', telephone: 'Téléphone et internet', entretien: 'Entretien et réparations', semences: 'Semences', engrais: 'Engrais', traitements: 'Traitements', aliment: 'Aliment poissons et intrants agricoles', taxes: 'Impôts et taxes', banque: 'Frais bancaires et mobile money', fournitures: 'Fournitures de bureau', publicite: 'Publicité', autres: 'Autres' };
   /* Semences, engrais et traitements : chacun sa catégorie, et la dépense « parle » avec le Suivi des cultures (le propriétaire, 17-18/12/2026 : « tout ce qui est semences,
      engrais ou traitements doit avoir sa propre catégorie, et elles doivent parler directement avec le suivi des cultures », choix : 3 catégories).
@@ -1375,8 +1380,11 @@
           };
           if (btn._dupOk) return save();
           btn.disabled = true;
+          /* Détail différent = pas un doublon (le propriétaire, 20/12/2026 : « si les détails sont différents, ce n'est pas important de le mentionner ») :
+             on prévient seulement si les deux détails se ressemblent (ou si l'un n'en a pas) et si le moyen de paiement est le même. */
+          var myTxt = [el.querySelector('#xN').value, RD && RD.supplier].filter(Boolean).join(' '), myMode = (el.querySelector('input[name=xm]:checked') || {}).value || '';
           a.db.collection('expenses').where('amount', '==', amt).get().then(function (q) {
-            var same = []; q.forEach(function (d) { var x = d.data(); if (x.status !== 'annulee' && Math.abs(Date.parse(String(x.date) + 'T12:00:00Z') - Date.parse(day + 'T12:00:00Z')) <= 2 * 864e5) same.push(a.fmt(amt) + ' F le ' + dFr(x.date) + ' · ' + (EXP[x.cat] || x.cat || '') + (x.supplier ? ' · ' + x.supplier : '') + (x.note ? ' · ' + x.note : '') + (x.byName ? ' (' + x.byName + ')' : '')); });
+            var same = []; q.forEach(function (d) { var x = d.data(); if (x.status !== 'annulee' && Math.abs(Date.parse(String(x.date) + 'T12:00:00Z') - Date.parse(day + 'T12:00:00Z')) <= 2 * 864e5 && !(myMode && x.mode && myMode !== x.mode) && dLike(myTxt, [x.note, x.supplier].filter(Boolean).join(' '))) same.push(a.fmt(amt) + ' F le ' + dFr(x.date) + ' · ' + (EXP[x.cat] || x.cat || '') + (x.supplier ? ' · ' + x.supplier : '') + (x.note ? ' · ' + x.note : '') + (x.byName ? ' (' + x.byName + ')' : '')); });
             btn.disabled = false; if (a.dupWarn(btn, same, 'Cette dépense')) return; save();
           }).catch(function () { btn.disabled = false; save(); });
         };
