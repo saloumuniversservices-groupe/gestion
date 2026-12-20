@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '945'; window.SU_V = APP_V;
+  var APP_V = '946'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -323,6 +323,9 @@
   function reportErr(e) {
     try {
       var m = String((e && (e.message || e.reason && e.reason.message || e.reason)) || e || 'erreur').slice(0, 300);
+      /* Compte en lecture : le message « Lecture seule : demandez à Mandiaye de le faire » vient d'être montré ; ce n'est pas une erreur du logiciel
+         (vérification du 20/12/2026, v946 : sur une touche sans suite prévue, ex. Rendez-vous › « Liste d'attente », « Petit souci… » le remplaçait aussitôt). */
+      if ((e && e.code === 'lecture-seule') || m === 'lecture seule') return;
       if (/ResizeObserver|Script error|cancelled|aborted|NotAllowedError|network|offline|Failed to fetch|Load failed/i.test(m)) return;
       var L = []; try { L = JSON.parse(localStorage.getItem('su_err') || '[]'); } catch (x) {}
       L.push({ t: Date.now(), m: m, p: location.hash, v: window.SU_V || '' }); while (L.length > 40) L.shift();
@@ -1460,6 +1463,10 @@
     if (window.SU_VIEWS) Object.keys(window.SU_VIEWS).forEach(function (k) { V[k] = window.SU_VIEWS[k]; });
     /* Si une page ne s'ouvre pas (fichier mal chargé, erreur), on le dit et on propose de recharger, au lieu de rester sur « Chargement… ». */
     /* Le fichier de la page arrive parfois juste après la connexion (téléphone lent, mise à jour) : on attend un peu avant de dire qu'elle ne s'ouvre pas. */
+    /* La connexion est parfois retrouvée avant que tous les fichiers du logiciel soient arrivés (vérification du 20/12/2026, v946) : l'accueil s'ouvrait alors sans
+       data.js ni le tableau de bord (« Cette page ne s'est pas ouverte : SU_DATA is not defined »), ou une page sans les fichiers dont elle a besoin. Tant que la page
+       du navigateur charge encore ses fichiers (tableau.js est le dernier), on attend, pour l'accueil aussi ; au plus 6 secondes, puis comme avant. */
+    if (document.readyState === 'loading' && !window.SU_DASH && (route.waitL = (route.waitL || 0) + 1) <= 40) { var navL = S.nav; setTimeout(function () { if (S.nav === navL) route(); }, 150); return; }
     if (typeof V[id] !== 'function' && id !== 'accueil' && (route.wait = (route.wait || 0) + 1) <= 20) { var nav0 = S.nav; setTimeout(function () { if (S.nav === nav0) route(); }, 250); return; }
     route.wait = 0;
     try { if (typeof V[id] !== 'function') throw new Error('page « ' + id + ' » non chargée'); V[id](arg); }

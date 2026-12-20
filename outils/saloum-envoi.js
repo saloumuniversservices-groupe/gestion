@@ -3673,7 +3673,7 @@ async function aiTaskDo(env, C, T, t) {
       const tot = Object.keys(stock).reduce((x, k) => x + (+stock[k] || 0), 0), up = { stock: toFs(stock), qty: toFs(tot), inStock: toFs(tot > 0), updatedAt: toFs(Date.now()), updatedBy: toFs('assistant') };
       await commit([{ update: { name: root + '/products/' + p.pid, fields: up }, updateMask: { fieldPaths: Object.keys(up) }, currentDocument: { exists: true } },
         bossDoc(root, 'stockMoves', rid(), Object.assign({ productId: p.pid, name: p.name, site: p.site, type: 'entree', delta: p.qty, after, reason: 'Production (récolte, pêche)' + (p.q ? ' · ' + p.q : '') + (p.champ ? ' · ' + p.champ : ''), doc: 'recolte:' + p.day }, BY))], 'récolte ' + p.name + ' : ' + p.qty);
-      return 'Fait : récolte de ' + p.qty + ' notée pour ' + p.name + ' (stock ' + p.site + ' : ' + after + ').';
+      return 'Fait : récolte de ' + String(p.qty).replace('.', ',') + ' notée pour ' + p.name + ' (stock ' + p.site + ' : ' + String(after).replace('.', ',') + ').'; /* « 170,5 », plus « 170.5 » (v946) */
     }
   } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel.'; }
   if (t.kind === 'fournrep') {
@@ -3743,15 +3743,20 @@ async function aiTaskDo(env, C, T, t) {
   if (t.kind === 'conteste') return 'Noté comme vu. Les relances restent arrêtées pour ce client : reprenez-les depuis sa fiche dans le logiciel quand tout est vérifié.';
   if (t.kind === 'suivi' || t.kind === 'entretien' || t.kind === 'relance') {
     const W = waConf(await fsGet('settings/options', await saToken(CUR_ENV))), phoneId = W.phoneId || T.phoneId; let ok = 0, ko = 0; const writes = [], root = FS.replace('https://firestore.googleapis.com/v1/', '');
+    /* Rappel retenu parce que le client vient de payer (payGuard) : ce n'est pas un échec de Meta (vérification du 20/12/2026, v946 : avant, la réponse disait
+       « L'envoi n'a pas marché… pas encore accepté par Meta. Réessayez plus tard », alors que le rappel ne doit justement pas partir). On dit la vraie raison. */
+    const held = [];
     for (const x of t.payload.items) {
       let good = false;
-      if (t.kind === 'relance') { const r = await sendReminder(env, phoneId, x.key, x.name, x.due, W.reply || CONTACT, 'assistant'); good = r.ok; if (good) await stmtAfter(env, phoneId, x.key, x.name, W); if (good) writes.push({ update: { name: root + '/clients/' + x.key, fields: { lastReminder: toFs(Date.now()), reminders: toFs((x.count || 0) + 1), lastReminderBy: toFs('assistant (validé par Mandiaye)') } }, updateMask: { fieldPaths: ['lastReminder', 'reminders', 'lastReminderBy'] } }); }
+      if (t.kind === 'relance') { const r = await sendReminder(env, phoneId, x.key, x.name, x.due, W.reply || CONTACT, 'assistant'); good = r.ok; if (!good && r.skip) { held.push((x.name || 'ce client') + ' : ' + String(r.error || '').replace(/^Pas de rappel : /, '')); continue; } if (good) await stmtAfter(env, phoneId, x.key, x.name, W); if (good) writes.push({ update: { name: root + '/clients/' + x.key, fields: { lastReminder: toFs(Date.now()), reminders: toFs((x.count || 0) + 1), lastReminderBy: toFs('assistant (validé par Mandiaye)') } }, updateMask: { fieldPaths: ['lastReminder', 'reminders', 'lastReminderBy'] } }); }
       else good = await aiTpl(env, phoneId, x.key, t.kind === 'suivi' ? 'suivi_reparation' : 'rappel_entretien', [x.name, x.car], t.kind === 'suivi' ? SUIVI_TEXT : ENTR_TEXT);
       if (good) ok++; else ko++;
     }
     if (writes.length) { const tok = await saToken(env); await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes }) }); }
-    if (!ok && ko) return 'L\'envoi n\'a pas marché (' + ko + ' échec' + (ko > 1 ? 's' : '') + '). Le message n\'est peut-être pas encore accepté par Meta. Réessayez plus tard avec « OK ' + t.id + ' ».';
-    return 'Fait : ' + ok + ' message' + (ok > 1 ? 's' : '') + ' envoyé' + (ok > 1 ? 's' : '') + (ko ? ', ' + ko + ' échec' + (ko > 1 ? 's' : '') : '') + '.';
+    const heldTxt = held.length ? 'Pas de rappel pour ' + held.slice(0, 6).join(' ; ') + (held.length > 6 ? ' ; et ' + (held.length - 6) + ' autre(s)' : '') + '. On ne relance pas un client qui vient de payer.' : '';
+    if (!ok && !ko && held.length) return 'Fait : aucun rappel envoyé. ' + heldTxt; /* « Fait » : la tâche est réglée, elle ne reste pas en attente */
+    if (!ok && ko) return 'L\'envoi n\'a pas marché (' + ko + ' échec' + (ko > 1 ? 's' : '') + '). Le message n\'est peut-être pas encore accepté par Meta. Réessayez plus tard avec « OK ' + t.id + ' ».' + (heldTxt ? ' ' + heldTxt : '');
+    return 'Fait : ' + ok + ' message' + (ok > 1 ? 's' : '') + ' envoyé' + (ok > 1 ? 's' : '') + (ko ? ', ' + ko + ' échec' + (ko > 1 ? 's' : '') : '') + '.' + (heldTxt ? ' ' + heldTxt : '');
   }
   if (t.kind === 'commande') {
     const o = t.payload; if (!o.supId) return 'Choisissez d\'abord le fournisseur : répondez « ' + t.id + ' fournisseur Nom ».';
@@ -5413,7 +5418,7 @@ async function aiTaskDo2(env, t) {
   if (t.kind === 'stockage') {
     const d = Object.assign({}, p.doc, { by: BY.by, byName: BY.byName, at: now }), id = 'st' + rid();
     await fsCommitTx(tok, null, [{ update: { name: root + '/cultures/' + id, fields: toFs(d).mapValue.fields }, currentDocument: { exists: false } }, jr('stock', 'mis en stockage ' + d.q + ' ' + (d.unit || '') + ' « ' + d.name + ' » (' + d.site + ')')]);
-    return 'Fait : ' + String(d.q).replace('.', ',') + ' ' + (d.unit || 'kg') + ' de ' + d.name + ' en stockage (pas encore en vente). À voir dans Produits › Notre production.';
+    return 'Fait : ' + stTxt({ unit: d.unit }, d.q) + ' de ' + d.name + ' en stockage (pas encore en vente). À voir dans Produits › Notre production.'; /* « 5 sacs », plus « 5 sac » (v946) */
   }
   if (t.kind === 'stockout') {
     /* Comme takeOut() de production.js : le reste du stockage est relu juste avant, jamais plus que ce qu'il y a. */
@@ -5433,7 +5438,7 @@ async function aiTaskDo2(env, t) {
     }
     W.push(jr('stock', (p.k === 'vente' ? 'sorti du stockage et mis en vente : ' : 'stockage −') + tot + ' ' + (p.unit || '') + ' « ' + p.name + ' »' + (p.k !== 'vente' ? ' (' + p.why + ')' : ' à ' + p.site)));
     await fsCommitTx(tok, tx, W); PROD_CACHE = null;
-    return 'Fait : ' + (p.k === 'vente' ? String(tot).replace('.', ',') + ' ' + (p.unit || 'kg') + ' de ' + p.name + ' en vente à ' + p.site + '.' : 'perte de ' + String(tot).replace('.', ',') + ' ' + (p.unit || 'kg') + ' de ' + p.name + ' notée au stockage (' + p.why + ').');
+    return 'Fait : ' + (p.k === 'vente' ? stTxt({ unit: p.unit }, tot) + ' de ' + p.name + ' en vente à ' + p.site + '.' : 'perte de ' + stTxt({ unit: p.unit }, tot) + ' de ' + p.name + ' notée au stockage (' + p.why + ').');
   }
   if (t.kind === 'retour') {
     /* Comme returnSheet() de js/clients.js : les pièces en bon état reviennent au stock tout de suite ; l'argent attend la confirmation. */
@@ -6988,7 +6993,8 @@ async function eauActDo(env, T) {
 async function teamDo(env, C, who, P, phoneId) {
   if (P.kind === 'eaurel') return eauDo(env, P); /* robinets d'eau de Cheikh */
   if (who && who.full && ['msgboss', 'ech'].indexOf(P.kind) < 0) return aiTaskDo(env, C, { l: {}, phoneId }, P); /* tous les pouvoirs : comme Mandiaye */
-  if (['avoiruse', 'expsplit', 'proforma', 'suprel', 'fpay', 'cpay', 'stockage', 'stockout', 'retour', 'retok', 'rdvmark', 'lot', 'depense', 'expcat', 'expedit', 'recolte', 'vente', 'stock', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit', 'rdv', 'devis', 'client', 'cliedit'].indexOf(P.kind) >= 0) return aiTaskDo(env, C, { l: {}, phoneId }, P);
+  /* 'prodnew' (creer_produit) manquait ici : le responsable agro (Elhadji) préparait un nouveau produit agro, mais son « oui » répondait « genre de tâche inconnu pour l'équipe » (vérification du 20/12/2026, v946). */
+  if (['avoiruse', 'expsplit', 'proforma', 'suprel', 'fpay', 'cpay', 'stockage', 'stockout', 'retour', 'retok', 'rdvmark', 'lot', 'depense', 'expcat', 'expedit', 'recolte', 'vente', 'stock', 'prodnew', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit', 'rdv', 'devis', 'client', 'cliedit'].indexOf(P.kind) >= 0) return aiTaskDo(env, C, { l: {}, phoneId }, P);
   if (P.kind === 'msgboss') { /* message libre à Mandiaye (demande du propriétaire, 06/12/2026) : Échanges › Général, notification, et WhatsApp */
     try {
       const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), id = 'wa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
