@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '947'; window.SU_V = APP_V;
+  var APP_V = '948'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -2172,7 +2172,7 @@
     /* Le logiciel envoie à tout le monde (demande du propriétaire, 05/12/2026) : Sénégal (9 chiffres) ou étranger, avec l'indicatif du pays. */
     if (!/^\d{10,15}$/.test(to)) { toast('Pas de numéro WhatsApp valable (pour l\'étranger, mettez l\'indicatif du pays)'); return Promise.reject({ error: 'numéro' }); }
     if (!W.phoneId) { toast('Le numéro de l\'entreprise n\'est pas réglé dans Paramètres'); return Promise.reject({ error: 'réglage' }); }
-    var q = 'phoneId=' + encodeURIComponent(W.phoneId) + '&to=' + to + '&kind=' + (pdf ? 'doc' : 'pret') + '&name=' + encodeURIComponent(x.name || '') + '&title=' + encodeURIComponent(x.title || '') + '&plate=' + encodeURIComponent(x.plate || '') + '&byName=' + encodeURIComponent(myName()) + '&contact=' + encodeURIComponent(W.reply || '') + (x.file ? '&file=' + encodeURIComponent(x.file) : '') + (x.long ? '&long=1' : ''); /* long : détails du document (envois entre Mandiaye et Ablaye) */
+    var q = 'phoneId=' + encodeURIComponent(W.phoneId) + '&to=' + to + '&kind=' + (pdf ? 'doc' : 'pret') + '&name=' + encodeURIComponent(x.name || '') + '&title=' + encodeURIComponent(x.title || '') + '&plate=' + encodeURIComponent(x.plate || '') + '&byName=' + encodeURIComponent(myName()) + '&contact=' + encodeURIComponent(x.contact || W.reply || '') + (x.file ? '&file=' + encodeURIComponent(x.file) : '') + (x.long ? '&long=1' : ''); /* long : détails du document (envois entre Mandiaye et Ablaye) ; x.contact : le numéro à appeler écrit dans ce message (sinon celui des Paramètres) */
     return firebase.auth().currentUser.getIdToken().then(function (tok) {
       return fetch(RELAY + '/wa/notify' + (pdf ? '?' + q : ''), { method: 'POST', headers: { 'Content-Type': pdf ? 'application/pdf' : 'application/json', Authorization: 'Bearer ' + tok }, body: pdf || JSON.stringify({ phoneId: W.phoneId, to: to, kind: 'pret', name: x.name, plate: x.plate, byName: myName(), contact: W.reply || '' }) });
     }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { j.status = r.status; throw j; } return j; }); }).then(function (j) {

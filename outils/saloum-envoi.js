@@ -476,7 +476,13 @@ async function payGuard(env, to) {
     return '';
   } catch (e) { return 'vérification des paiements impossible, rappel retenu par prudence'; }
 }
+/* Jamais de rappel de créance aux 4 responsables (le propriétaire, 20/12/2026 : Ablaye en avait reçu un le 04/12/2026, comme un client).
+   Mandiaye, Cheikh, Abdoulaye, Elhadji : reconnus par leur numéro WhatsApp (aussi leurs fiches « <numéro>-p » / « -e »). Bloqué avant CHAQUE rappel
+   (automatique, à la main, par l'assistant) ; l'envoi automatique ne les met jamais dans sa file. Ce qu'ils doivent reste visible dans le logiciel. */
+const CHIEF_TEL = { '221779483690': 'Mandiaye MBOW', '221777281699': 'Cheikh Tidjane MBOW', '221775374030': 'Abdoulaye MBOW', '221775929199': 'Elhadji MBOW' };
+const chiefOf = k => { const d = String(k || '').replace(/\D/g, ''); return d.length >= 9 ? CHIEF_TEL['221' + d.slice(-9)] || '' : ''; };
 async function sendReminder(env, phoneId, to, name, amount, reply, by, byCo) {
+  const chief = chiefOf(to); if (chief) return { ok: false, skip: true, chief: true, error: 'Pas de rappel : ' + chief + ' est un responsable de l\'entreprise' };
   const guard = await payGuard(env, to); if (guard) return { ok: false, skip: true, error: 'Pas de rappel : ' + guard };
   let parts = byCo || null;
   if (!parts) { try { const d = await dueByCo(env, to), ks = Object.keys(d); parts = ks.length === 1 ? { [ks[0]]: amount } : ks.length === 2 && Math.abs(d.SA + d.SUNUS - amount) < 2 ? d : null; } catch (e) { parts = null; } }
@@ -857,7 +863,7 @@ async function autoBatch(env, W, st, manual) {
   const t = dakarNow();
   if (st.day !== t.day || st.finished) st = { day: t.day, startedAt: Date.now(), ok: 0, fail: 0, sent: 0, errs: [], done: [], tries: {}, verify: [], manual: !!manual };
   st.tries = st.tries || {}; st.verify = st.verify || [];
-  const all = await autoQueue(env, W), queue = all.filter(c => /^221\d{9}$/.test(c.key) && st.done.indexOf(c.key) < 0);
+  const all = await autoQueue(env, W), queue = all.filter(c => /^221\d{9}$/.test(c.key) && st.done.indexOf(c.key) < 0 && !chiefOf(c.key)); /* jamais les 4 responsables (20/12/2026) */
   if (all.noNum) st.noNum = all.noNum;
   /* Échéances des emprunts à la banque dans les 5 jours (ou en retard) : rappelées à Mandiaye dans le rapport. */
   st.bank = (all.bank || []).filter(b => b.next - Date.now() < 5 * 864e5).slice(0, 5).map(b => ({ name: b.name, no: b.no, monthly: b.monthly, next: b.next }));
@@ -3753,7 +3759,7 @@ async function aiTaskDo(env, C, T, t) {
       if (good) ok++; else ko++;
     }
     if (writes.length) { const tok = await saToken(env); await fetch(FS + ':commit', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes }) }); }
-    const heldTxt = held.length ? 'Pas de rappel pour ' + held.slice(0, 6).join(' ; ') + (held.length > 6 ? ' ; et ' + (held.length - 6) + ' autre(s)' : '') + '. On ne relance pas un client qui vient de payer.' : '';
+    const heldTxt = held.length ? 'Pas de rappel pour ' + held.slice(0, 6).join(' ; ') + (held.length > 6 ? ' ; et ' + (held.length - 6) + ' autre(s)' : '') + '.' + (held.some(h => !/responsable de l'entreprise/.test(h)) ? ' On ne relance pas un client qui vient de payer.' : ' On n\'envoie pas de rappel de créance aux responsables.') : '';
     if (!ok && !ko && held.length) return 'Fait : aucun rappel envoyé. ' + heldTxt; /* « Fait » : la tâche est réglée, elle ne reste pas en attente */
     if (!ok && ko) return 'L\'envoi n\'a pas marché (' + ko + ' échec' + (ko > 1 ? 's' : '') + '). Le message n\'est peut-être pas encore accepté par Meta. Réessayez plus tard avec « OK ' + t.id + ' ».' + (heldTxt ? ' ' + heldTxt : '');
     return 'Fait : ' + ok + ' message' + (ok > 1 ? 's' : '') + ' envoyé' + (ok > 1 ? 's' : '') + (ko ? ', ' + ko + ' échec' + (ko > 1 ? 's' : '') : '') + '.' + (heldTxt ? ' ' + heldTxt : '');
@@ -6721,7 +6727,9 @@ async function autoGet(env) { const o = await env.MEDIA.get(AUTO_PONT); let s = 
 async function autoPut(env, s) { const k = Object.keys(s.map); if (k.length > 400) k.slice(0, k.length - 400).forEach(x => delete s.map[x]); s.pend = s.pend.slice(-40); s.seen = s.seen.slice(-60); await env.MEDIA.put(AUTO_PONT, JSON.stringify(s), { httpMetadata: { contentType: 'application/json' } }); }
 async function autoFwd(env, s, phoneId, p) {
   const r = await agroTxt(env, phoneId, p.to, '🔧 Saloum Automobile · ' + (p.name || eauTel(p.from)) + ' · ' + eauTel(p.from) + '\n' + p.text + '\n\n↩️ L\'assistant est à l\'arrêt : faites « Répondre » sur ce message pour répondre au client. Il reprendra tout seul dès qu\'il remarche.', 'pont auto');
-  if (r.ok && r.id) s.map[r.id] = p.from; return r.ok;
+  if (r.ok && r.id) s.map[r.id] = p.from;
+  if (r.ok) { s.last = s.last || {}; s.last[p.to] = { t: Date.now(), from: p.from, name: p.name || '' }; } /* le dernier client recopié chez cette personne (v948) */
+  return r.ok;
 }
 async function pontQueue(env, s, phoneId, p, nom) {
   s.pend.push(p); const to = p.to;
@@ -6742,12 +6750,36 @@ async function autoIn(env, m, phoneId, n, name) {
   try { await aiBoss(env, { boss: true }, '🔧 ' + (name || ('+' + n)) + ' (assistant à l\'arrêt)', text.slice(0, 160)); } catch (e) {}
   return true;
 }
-/* Message de Mandiaye ou d'Ablaye : ouvre sa fenêtre, envoie ce qui attendait ; « Répondre » sur une copie → part au client. true = traité. */
+/* Message de Mandiaye ou d'Ablaye : ouvre sa fenêtre, envoie ce qui attendait ; « Répondre » sur une copie → part au client. true = traité.
+   Corrigé le 20/12/2026 (le propriétaire, après lecture de la discussion d'Ablaye, v948) :
+   1) le 16/12, dès qu'il a écrit, 34 vieux messages de clients lui sont arrivés d'un coup : ce qui attend depuis plus de 24 heures arrive
+      maintenant en UN seul résumé (WhatsApp ne laisse plus répondre à ces clients d'ici) ; les messages de moins de 24 heures arrivent un par un, comme avant ;
+   2) le 13/12, il a répondu à une cliente sans faire « Répondre » : rien n'est parti et il a reçu « Je n'ai pas réussi à chercher… » : un message écrit
+      dans les 30 minutes après une copie, sans « Répondre », pendant que l'assistant est à l'arrêt, reçoit l'explication (rien n'est parti, comment faire) ;
+   3) son « D'accord » qui fait arriver les messages en attente ne reçoit plus la longue aide « assistant à l'arrêt ». */
+const PONT_OUI = /^\s*(?:oui|non|ok|waaw|annule[rz]?\s+tout)?(?:[\s,;.&]|\d|\bet\b)*$/i, PONT_ACK = /^\s*(?:d['’ ]?accord|bien re[cç]u|re[cç]u|merci|bonjour|bonsoir|salam|c['’ ]?est bon)[\s.!]*$/i;
 async function autoFromBoss(env, m, phoneId, me) {
   const s = await autoGet(env), TM = await autoTeam(), nom = TM[me] || 'Mandiaye'; s.wins[me] = Date.now();
   if (s.seen.indexOf(m.id) >= 0) return true;
-  const mine = s.pend.filter(p => p.to === me); if (mine.length) { s.pend = s.pend.filter(p => mine.indexOf(p) < 0); for (const p of mine) { if (!(await autoFwd(env, s, phoneId, p))) s.pend.push(p); } }
+  const prev = (s.last || {})[me] || null, txt = String(m.text || '').trim(); let done = false;
+  const mine = s.pend.filter(p => p.to === me);
+  if (mine.length) {
+    s.pend = s.pend.filter(p => mine.indexOf(p) < 0);
+    const old = mine.filter(p => Date.now() - (+p.t || 0) > 24 * 3600e3), fresh = mine.filter(p => old.indexOf(p) < 0);
+    if (old.length) {
+      const by = {}; old.forEach(p => { (by[p.from] = by[p.from] || { name: p.name || '', n: 0 }).n++; });
+      const ks = Object.keys(by), L = ks.slice(0, 20).map(k => '• ' + (by[k].name ? by[k].name + ' · ' : '') + eauTel(k) + (by[k].n > 1 ? ' (' + by[k].n + ' messages)' : ''));
+      const r = await agroTxt(env, phoneId, me, '📋 Pendant que l\'assistant était à l\'arrêt, ' + (old.length > 1 ? old.length + ' messages de clients ont plus de 24 heures : WhatsApp ne laisse plus leur répondre d\'ici.' : '1 message d\'un client a plus de 24 heures : WhatsApp ne laisse plus lui répondre d\'ici.') + '\n' + L.join('\n') + (ks.length > 20 ? '\n… et ' + (ks.length - 20) + ' autres clients' : '') + '\n' + (old.length > 1 ? 'Lisez-les' : 'Lisez-le') + ' dans Messages du logiciel.', 'pont auto');
+      if (!r.ok) old.forEach(p => s.pend.push(p));
+    }
+    for (const p of fresh) { if (!(await autoFwd(env, s, phoneId, p))) s.pend.push(p); }
+    if (!m.ctx && m.type === 'text' && PONT_ACK.test(txt) && await aiDown(env).catch(() => false)) { s.seen.push(m.id); done = true; } /* son « D'accord » a fait arriver ce qui attendait : rien d'autre à répondre (assistant à l'arrêt seulement) */
+  }
   const to = m.ctx ? s.map[m.ctx] : '';
+  if (!to && !done && prev && Date.now() - prev.t < 30 * 60e3 && m.type !== 'reaction' && !(m.type === 'text' && (PONT_OUI.test(txt) || BREF_RX[me === BREF_ABLAYE ? 'atelier' : 'boss'].test(txt))) && await aiDown(env).catch(() => false)) {
+    s.seen.push(m.id); done = true;
+    await agroTxt(env, phoneId, me, 'ℹ️ Ce message n\'est parti chez aucun client.\nPour répondre à ' + (prev.name || eauTel(prev.from)) + ' (' + eauTel(prev.from) + ') : appuyez longtemps sur son message, touchez « Répondre », puis écrivez votre réponse.\nL\'assistant est à l\'arrêt : pour noter un paiement, un rendez-vous ou une dépense, écrivez « aide ».', 'pont auto');
+  }
   if (to) {
     s.seen.push(m.id);
     if (m.type !== 'text' || !String(m.text || '').trim()) await agroTxt(env, phoneId, me, 'Pour l\'instant, seuls les messages écrits passent au client.', 'pont auto');
@@ -6759,7 +6791,7 @@ async function autoFromBoss(env, m, phoneId, me) {
       else await agroTxt(env, phoneId, me, '⚠️ Pas envoyé à ' + eauTel(to) + ' : ' + r.why + (/24|window|re-engage/i.test(r.why) ? ' (le client n\'a pas écrit depuis plus de 24 heures : Meta ne laisse pas lui écrire librement).' : ''), 'pont auto');
     }
   }
-  await autoPut(env, s); return !!to;
+  await autoPut(env, s); return !!to || done;
 }
 const eauNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 async function eauData(env) {

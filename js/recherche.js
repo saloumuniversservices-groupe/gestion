@@ -214,26 +214,65 @@
      Le PDF part tout seul du numéro WhatsApp de l'entreprise vers le WhatsApp personnel de l'autre, avec un message qui donne les détails du document. */
   function pairTo() { var a = A(), P = window.SU_PAIR; if (!P || !a || !a.S) return null; if (a.S.email === P.chef.email) return P.boss; if (a.OWNERS && a.OWNERS[a.S.email]) return P.chef; return null; }
   var PAYW = { especes: 'espèces', wave: 'Wave', om: 'Orange Money', virement: 'virement', cheque: 'chèque', credit: 'à crédit', echange: 'échange' };
-  function dayFr(k) { return /^\d{4}-\d{2}-\d{2}/.test(k || '') ? k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4) : ''; }
+  /* Une date qui n'existe pas (« 0000-00-00 » d'une facture d'avant décembre 2026) ne s'écrit pas : avant, « du 00/00/0000 » (v948). */
+  function dayFr(k) { return /^(19|20)\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])/.test(k || '') ? k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4) : ''; }
+  function dayOfDoc(s) {
+    var d = dayFr(s.day); if (d) return d;
+    var t = s.at && s.at.toMillis ? s.at.toMillis() : +s.at || 0; if (!(t > 9e11)) return '';
+    try { return new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: 'numeric' }); } catch (e) { return ''; }
+  }
+  function coName(k, act) { return k === 'AGRO' || act === 'agro' ? 'Saloum Agro' : k === 'SUNUS' ? 'Saloum Univers Services Groupe' : 'Saloum Automobile'; }
+  function nLines(n) { return n + ' ligne' + (n > 1 ? 's' : ''); }
+  /* Le message écrit pour le client, redit pour un collègue (le propriétaire, 20/12/2026 : Ablaye recevait « voici le devis … pour votre véhicule …
+     Répondez « OK » pour donner votre accord », sans le nom du client) : le nom du « Bonjour … » devient « client … » (« fournisseur … » pour un bon
+     de commande), plus de « votre », plus de « Répondez OK », plus de « Merci ». */
+  function pairPlain(fname, msg) {
+    var all = String(msg || ''), l = all.split('\n')[0], who = ((/^Bonjour\s+([^,\n]{2,60}),/i.exec(l) || [])[1] || '').trim(), ord = /^Bon-de-commande/i.test(fname || '');
+    var t = l.replace(/^Bonjour[^,]*,\s*/i, '').replace(/\s*Merci[^.]*\.?\s*$/i, '').replace(/\s*R[ée]pondez\s+«[^»]*»[^.]*\.?/i, '').replace(/^voici\s+/i, '')
+      .replace(/\bde votre v[ée]hicule\b/gi, 'du véhicule').replace(/\bvotre (v[ée]hicule|devis|document|bon)\b/gi, 'le $1').replace(/\bvotre (facture|fiche|commande)\b/gi, 'la $1')
+      .replace(/\bvotre (avoir|avenant)\b/gi, 'l\'$1').replace(/\bvotre\s+/gi, '').replace(/\bIl est valable\b/g, 'valable').replace(/\s+/g, ' ').replace(/[.\s]+$/, '').trim();
+    var n = ord ? (all.match(/^• /gm) || []).length : 0;
+    return (who ? ' · ' + (ord ? 'fournisseur ' : 'client ') + who : '') + (n ? ' · ' + n + ' produit' + (n > 1 ? 's' : '') : '') + (t ? ' · ' + t : '');
+  }
+  /* Devis ou avenant : les mêmes détails que pour une facture (client, véhicule, lignes, total, validité). Devis de la page Devis (quotes),
+     sinon devis ou avenant d'une réparation (repairs.quote). '' si on ne le trouve pas. */
+  function pairQuote(no) {
+    var a = A(), F = function (v) { return a.fmt(Math.round(+v || 0)) + ' F'; };
+    return a.db.collection('quotes').where('no', '==', no).limit(1).get().then(function (q) {
+      if (!q.empty) {
+        var d = q.docs[0].data(), c = d.client || {};
+        return 'Devis ' + no + ' · ' + coName(d.company) + ' · client ' + (c.name || 'pas noté') + (c.phone ? ' (' + c.phone + ')' : '') + (d.vehicle ? ' · véhicule ' + String(d.vehicle).replace(/\s*·\s*/g, ' ') : '') + ' · ' + nLines((d.items || []).length) + ' · total ' + F(d.total) + ' · valable ' + (d.validDays || 15) + ' jours' + (d.status === 'annule' ? ' · ANNULÉ' : '');
+      }
+      return a.db.collection('repairs').where('quote.no', '==', no).limit(1).get().then(function (r) {
+        if (r.empty) return '';
+        var x = r.docs[0].data(), qq = x.quote || {}, car = [x.brand, x.model, x.plate].filter(Boolean).join(' ');
+        return (qq.avenantOf ? 'Avenant ' : 'Devis ') + no + ' · ' + coName(x.company) + ' · client ' + (x.clientName || 'pas noté') + (x.phone ? ' (' + x.phone + ')' : '') + (car ? ' · véhicule ' + car : '') + ' · ' + nLines((qq.parts || []).length + (qq.labor || []).length) + ' · total ' + F(qq.total) + ' · valable ' + (qq.validDays || 15) + ' jours' + (x.no ? ' · réparation ' + x.no : '') + (qq.accord ? ' · déjà accepté par le client' : '');
+      });
+    }).catch(function () { return ''; });
+  }
   /* Les détails du document, sur une seule ligne (WhatsApp n'accepte pas les retours à la ligne dans un modèle). */
   function pairInfo(fname, msg) {
     var a = A(), F = function (v) { return a.fmt(Math.round(+v || 0)) + ' F'; }, title = String(fname || 'Document').replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ').trim();
-    var plain = String(msg || '').split('\n')[0].replace(/^Bonjour[^,]*,\s*/i, '').replace(/\s*Merci[^.]*\.?\s*$/i, '').trim();
-    var by = ' · envoyé par ' + a.myName() + ' depuis le logiciel', m = /^Facture-(.+)\.pdf$/i.exec(fname || '');
-    if (!m) return Promise.resolve((title + (plain ? ' · ' + plain : '') + by).slice(0, 680));
+    if (/^Apercu[- ]vente/i.test(fname || '')) title = 'Aperçu d\'une vente (pas encore enregistrée)';
+    var plain = pairPlain(fname, msg), cut = function (t) { return String(t).slice(0, 680); };
+    var by = ' · envoyé par ' + a.myName() + ' depuis le logiciel', m = /^Facture-(.+)\.pdf$/i.exec(fname || ''), mq = /^(?:Devis|Avenant)-(.+)\.pdf$/i.exec(fname || '');
+    if (mq) return pairQuote(mq[1]).then(function (t) { return cut((t || title + plain) + by); });
+    if (!m) return Promise.resolve(cut(title + plain + by));
     return a.db.collection('sales').where('no', '==', m[1]).limit(1).get().then(function (q) {
-      if (q.empty) return title + (plain ? ' · ' + plain : '') + by;
-      var s = q.docs[0].data(), id = q.docs[0].id, c = s.client || {}, CO = s.co === 'SUNUS' ? 'Saloum Univers Services Groupe' : s.co === 'AGRO' || s.act === 'agro' ? 'Saloum Agro' : 'Saloum Automobile';
-      var head = 'Facture ' + (s.no || m[1]) + ' · ' + CO + ' · client ' + (c.name || 'au comptoir') + (c.phone ? ' (' + c.phone + ')' : '') + (dayFr(s.day) ? ' · du ' + dayFr(s.day) : '') + ' · ' + (s.items || []).length + ' ligne' + ((s.items || []).length > 1 ? 's' : '') + ' · total ' + F(s.total) + (s.status === 'annulee' ? ' · ANNULÉE' : '');
+      if (q.empty) return title + plain + by;
+      var s = q.docs[0].data(), id = q.docs[0].id, c = s.client || {}, CO = coName(s.company || s.co, s.act), jour = dayOfDoc(s); /* la société est dans « company » (avant, une facture de Saloum Univers Services Groupe était dite « Saloum Automobile ») */
+      var head = 'Facture ' + (s.no || m[1]) + ' · ' + CO + ' · client ' + (c.name || 'au comptoir') + (c.phone ? ' (' + c.phone + ')' : '') + (jour ? ' · du ' + jour : '') + ' · ' + nLines((s.items || []).length) + ' · total ' + F(s.total) + (s.status === 'annulee' ? ' · ANNULÉE' : '');
       if (s.status === 'annulee') return head + by;
       if (s.pay !== 'credit') return head + ' · payée (' + (PAYW[s.pay] || s.pay || '') + ')' + by;
       return a.db.collection('payments').where('saleId', '==', id).get().then(function (pq) { var p = 0; pq.forEach(function (d) { p += +d.data().amount || 0; }); var left = Math.max(0, Math.round((+s.total || 0) - p)); return head + ' · déjà payé ' + F(p) + ' · ' + (left ? 'reste à payer ' + F(left) : 'tout est payé') + by; }, function () { return head + ' · à crédit' + by; });
-    }).catch(function () { return title + (plain ? ' · ' + plain : '') + by; }).then(function (t) { return String(t).slice(0, 680); });
+    }).catch(function () { return title + plain + by; }).then(cut);
   }
-  /* Envoi du PDF à l'autre (to : SU_PAIR.boss ou .chef), depuis le numéro de l'entreprise. info : les détails déjà écrits (sinon pairInfo). */
+  /* Envoi du PDF à l'autre (to : SU_PAIR.boss ou .chef), depuis le numéro de l'entreprise. info : les détails déjà écrits (sinon pairInfo).
+     « Pour toute question » donne seulement le numéro de celui qui envoie : avant, le message disait à Ablaye d'appeler Ablaye (v948). */
   function pairSend(pdf, fname, msg, to, info) {
-    var a = A(); to = to || pairTo(); if (!to) return Promise.reject({ error: 'personne' });
-    return (info ? Promise.resolve(info) : pairInfo(fname, msg)).then(function (t) { return a.notifyClient({ phone: to.phone, name: to.short, title: t, file: fname, long: 1 }, pdf); });
+    var a = A(), P = window.SU_PAIR || {}; to = to || pairTo(); if (!to) return Promise.reject({ error: 'personne' });
+    var me = P.chef && String(to.phone) === String(P.chef.phone) ? P.boss : P.chef, ct = me && me.phone ? me.name + ' ' + String(me.phone).replace(/\D/g, '').slice(-9).replace(/^(\d{2})(\d{3})(\d{2})(\d{2})$/, '$1 $2 $3 $4') : '';
+    return (info ? Promise.resolve(info) : pairInfo(fname, msg)).then(function (t) { return a.notifyClient({ phone: to.phone, name: to.short, title: t, file: fname, long: 1, contact: ct }, pdf); });
   }
   /* x : ajoute la 5e touche « Annuler » (demande du propriétaire, 13/12/2026 : « sur toutes les factures, devis ou commandes, ces 4 boutons plus Annuler,
      ça fait 5 »). Son geste est donné à bindDocBar (onCancel) ; il ouvre toujours une fenêtre avec le motif obligatoire. */
