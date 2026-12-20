@@ -1070,6 +1070,29 @@ async function waRoutes(req, env, url, origin) {
     return out({ a_remettre: todo.length, sur_le_site: todo.filter(p => p.visible).length, fait, corriges: Object.keys(FX).length, exemple: todo.slice(0, 10).map(p => ({ maintenant: p.name, nom_d_avant: p.nameOld, remis: nm(p) })),
       retouchees_depuis: hand.map(p => ({ id: p.id, maintenant: p.name, nom_d_avant: p.nameOld })).slice(0, 40) }, 200, origin);
   }
+  /* Petite photo d'après la référence (le propriétaire, 20/12/2026 : « pourquoi sur le site les photos ne s'affichent toujours pas ») : sans Claude.
+     Une pièce sans photo ni petite photo reçoit la petite photo du catalogue FREY de sa référence : même référence (ref, refOld, ou une référence gardée dans aka),
+     sinon mêmes 7 derniers chiffres de ref / refOld quand une seule photo est possible. Seul « thumb » est écrit (et thumbAt). GET = ce qui serait fait ; POST { go: 1 } = le faire. */
+  if (url.pathname === '/wa/setup/vignettes') {
+    const em = String(who.email || '').toLowerCase(); if (em !== EAU_OWNER && OWNERS.indexOf(em) < 0) return out({ error: 'refusé' }, 403, origin);
+    const tok = await saToken(env), now = Date.now(), root = FS.replace('https://firestore.googleapis.com/v1/', ''), dg = s => String(s || '').replace(/\D/g, '');
+    const IMG = await freyImg().catch(() => ({})), by7 = {};
+    Object.keys(IMG).forEach(k => { const d = dg(k); if (d.length >= 7) { const s = d.slice(-7); (by7[s] = by7[s] || new Set()).add(IMG[k]); } });
+    const l = await fsQuery(tok, 'products', ['name', 'ref', 'refOld', 'aka', 'cat', 'own', 'mergedInto', 'photo', 'photos', 'thumb', 'visible']), todo = [];
+    l.forEach(p => {
+      if (p.mergedInto || p.own || p.photo || (p.photos || []).length || p.thumb || isAgroCat(p.cat)) return;
+      const main = [p.ref, p.refOld].map(dg).filter(d => d.length >= 7), aka = (p.aka || []).map(a => String(a || '').replace(/[\s.\-]/g, '')).filter(a => /^\d{7,12}$/.test(a));
+      let n = null; main.concat(aka).some(d => { if (IMG[d] != null) { n = IMG[d]; return true; } return false; });
+      if (n == null) main.some(d => { const s = by7[d.slice(-7)]; if (s && s.size === 1) { n = Array.from(s)[0]; return true; } return false; });
+      if (n != null) todo.push({ id: p.id, name: p.name, ref: p.ref || '', n, visible: !!p.visible });
+    });
+    let fait = 0;
+    if (req.method === 'POST' && (await req.json().catch(() => ({}))).go) {
+      const W = todo.map(x => fsUpd(root, 'products/' + x.id, { thumb: 'data/frey-img/' + x.n + '.jpg', thumbAt: now }));
+      for (let i = 0; i < W.length; i += 400) { await fsCommitTx(tok, null, W.slice(i, i + 400)); fait += W.slice(i, i + 400).length; }
+    }
+    return out({ trouvees: todo.length, sur_le_site: todo.filter(x => x.visible).length, fait, liste: todo.slice(0, 60) }, 200, origin);
+  }
   /* Messages des clients de l'eau sur le 76 260 07 92 : lus et répondus seulement par Cheikh, dans Mon espace privé (12/12/2026). */
   /* Corriger le nom d'un client depuis le compte de Cheikh (demande du propriétaire, 13/12/2026 : « je dois pouvoir modifier le nom des clients ») :
      sa fiche staff ne peut pas écrire une fiche client existante ; le relais le fait pour lui (et pour les propriétaires), comme « Modifier le client » + spread() :
