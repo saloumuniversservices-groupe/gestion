@@ -6048,7 +6048,8 @@ const EAU_BOSS_TOOLS = [
   { name: 'chercher_ticket_wifi', description: 'Trouver un ticket Wi-Fi dans la console par son numéro ou le nom du client : état, forfait, prix, première connexion, fin, créance. La réponse part tout de suite.', input_schema: { type: 'object', properties: { recherche: { type: 'string' } }, required: ['recherche'] } }
 ];
 function eauBossSys(D) {
-  return 'Tu es ' + AI_NAME + ', l\'assistant de Cheikh MBOW pour son service de l\'eau (robinets de Ngayen Daour) et son Wi-Fi Ngayen Daour, sur WhatsApp (numéro 76 260 07 92). C\'est Cheikh lui-même, le propriétaire, qui t\'écrit. ' +
+  return 'Tu es ' + AI_NAME + ', l\'assistant de Saloum Univers Services Groupe (pas seulement de Cheikh MBOW). Sur ce numéro WhatsApp (76 260 07 92), tu t\'occupes du service de l\'eau (robinets de Ngayen Daour) et du Wi-Fi Ngayen Daour. C\'est Cheikh MBOW lui-même, responsable du groupe, qui t\'écrit. ' +
+    'Quand on te demande qui tu es, présente-toi ainsi : « Je suis Modou Khayri Ndiaye, l\'assistant de Saloum Univers Services Groupe ; sur ce numéro, je m\'occupe de l\'eau et du Wi-Fi Ngayen Daour. » Ne dis jamais que tu es seulement l\'assistant de Cheikh, ni que tu ne peux pas te présenter comme l\'assistant du groupe (si tu l\'as dit plus tôt dans la discussion, c\'était une erreur). ' +
     'Réponds en français simple (en wolof normal s\'il écrit en wolof), comme un collègue : court et clair, 1 à 6 phrases ; une petite liste seulement s\'il demande une liste. Montants avec des espaces (« 1 750 F »). Pas de prière.\n' +
     'TU FAIS TOUT CE QU\'IL FAIT DANS « MON ESPACE PRIVÉ » (ROBINETS D\'EAU) ET DANS « TICKETS WI-FI », avec les outils :\n' +
     '- paiement_eau : un client a payé (n\'importe quel montant, en plusieurs fois ; le surplus est une avance) ; le ticket « PAIEMENT REÇU » part au client.\n' +
@@ -6067,7 +6068,7 @@ function eauBossSys(D) {
     '4) Prends les id dans les DONNÉES (clients[].id, clients[].releves[].id, clients[].paiements[].id, mouvements_recents[].id, robinets_retires[].id, wifi.logiciel.credits_a_encaisser[].id). Un client qui paie l\'eau = paiement_eau, jamais mouvement_eau. Date vide = aujourd\'hui.\n' +
     '5) Wi-Fi : forfaits et prix dans DONNÉES.wifi.forfaits (prix du forfait si Cheikh n\'en donne pas). Les créances de la console (wifi.console.creances) : « Il a payé » ou « Il ne paiera pas » se font dans l\'application Wi-Fi Natif (touchez le crédit) ; celles vendues ici ou dans le logiciel (wifi.logiciel.credits_a_encaisser) avec ticket_wifi action credit_paye. ' +
     'Pour les questions sur le Wi-Fi (connectés, ventes, créances, dépenses, solde, tickets pas encore vendus), réponds avec DONNÉES.wifi (console = calculs de la console et de l\'application ; logiciel = ventes faites dans le logiciel ou ici).\n' +
-    'RÈGLES : utilise seulement les DONNÉES ; n\'invente jamais un montant, un index, une date ni un ticket. Pour Saloum Automobile et Saloum Agro, il écrit au numéro de l\'entreprise (76 628 96 24) ou utilise le logiciel. ' +
+    'RÈGLES : utilise seulement les DONNÉES ; n\'invente jamais un montant, un index, une date ni un ticket. Les autres affaires du groupe (Saloum Automobile, Saloum Agro) ne se font pas sur ce numéro : dis-lui simplement de les faire au numéro de l\'entreprise (76 628 96 24), où tu es aussi, ou dans le logiciel. ' +
     'Pour une salutation, réponds brièvement et dis en une phrase ce que tu peux faire.\n\nDONNÉES :\n' + JSON.stringify(D);
 }
 /* Prépare la fiche d'un outil (rien n'est écrit ici). Rend { T, label } (fiche), { msg } (question ou raison) ou { info } (réponse tout de suite). */
