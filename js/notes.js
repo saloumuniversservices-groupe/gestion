@@ -36,7 +36,7 @@
     var a = A(), esc = a.esc, c = COL[n.cat] || COL.Autre, late = n.todo && !n.done && n.remind && n.remind < today();
     return '<div class="card" style="padding:12px 14px;display:flex;flex-direction:column;gap:6px' + (n.todo && !n.done ? ';background:#fff8ec;border-color:#f1bfbd' : '') + '">' +
       '<div class="row" style="justify-content:space-between;gap:8px;align-items:flex-start"><b style="font-size:15px">' + (n.pin ? '📌 ' : '') + esc(n.title || 'Note') + '</b>' +
-      '<span style="font-size:11px;background:' + c[0] + ';color:' + c[1] + ';border-radius:10px;padding:3px 8px;white-space:nowrap">' + esc(n.cat || 'Autre') + '</span></div>' +
+      '<span style="font-size:12px;background:' + c[0] + ';color:' + c[1] + ';border-radius:10px;padding:3px 8px;white-space:nowrap">' + esc(n.cat || 'Autre') + '</span></div>' +
       '<div style="font-size:14px;line-height:1.45;white-space:pre-wrap">' + esc(n.text || '') + '</div>' +
       ((n.photos || []).length ? '<div class="row" style="gap:6px;flex-wrap:wrap">' + n.photos.map(function (p) { return '<a href="' + esc(p.url) + '" target="_blank" rel="noopener"><img src="' + esc(p.url) + '" alt="Papier" loading="lazy" style="width:64px;height:64px;object-fit:cover;border-radius:8px;display:block"></a>'; }).join('') + '</div>' : '') +
       '<div class="row small muted" style="gap:6px;flex-wrap:wrap">' + (n.links || []).filter(function (l) { return !opt || !opt.skip || !(l.t === opt.skip.t && l.id === opt.skip.id); }).map(function (l) { return '<a href="' + linkHref(l) + '" style="background:#f1f4ef;border-radius:8px;padding:2px 8px;text-decoration:none">' + esc(l.label || LT[l.t]) + '</a>'; }).join('') +

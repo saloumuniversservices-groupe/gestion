@@ -2716,3 +2716,139 @@ main:has(.wfn:not(.wfn-con))::after{display:none}
 .wfn:not(.wfn-con) .wfn-nav{background:#07281F}
 .wfn-nav button{min-width:0}.wfn-nav button span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wfn:not(.wfn-con){display:flex;flex-direction:column}.wfn:not(.wfn-con)>.wfn-body{flex:1 0 auto;width:100%}
+
+/* ============================================================
+   Affichage plus confortable (v947) — le propriétaire, 20/12/2026 : « l'affichage doit être plus confortable,
+   les textes plus clairs et nets, ajuster tout ce qui déborde ». Mesuré sur toutes les pages (téléphone et ordinateur).
+   Rien n'est retiré et les touches ne sont pas agrandies. 1) plus de texte sous 12 px ; 2) plus de texte pâle ;
+   3) les noms et les détails en entier au lieu de « … » ; 4) ce qui dépassait ou se touchait tient à sa place.
+   ============================================================ */
+
+/* 1) Textes trop petits : 12 px au moins (étiquettes, dates des périodes, puces des clients, étapes…) */
+.dc-list .dc-doc{font-size:12px;letter-spacing:0}
+.db-per button small{font-size:12px;opacity:.95}
+@media (min-width:900px){.db-per button{padding-left:6px;padding-right:6px}.pos-slot{padding-left:6px;padding-right:6px}}
+@media (min-width:900px) and (max-width:1199px){.db-per button{padding-left:4px;padding-right:4px}}
+.db-alb-n,.db-al2 .db-alb-n{font-size:12px}
+.db-real-t .db-rd{font-size:13px}
+.fl-b{padding-left:2px;padding-right:2px}
+.fl-b span{font-size:12px}
+.fl-s small{font-size:11.5px}
+.cl-i,.cl-i.cl-ed{font-size:12px}
+.cl-row .avatar{font-size:12px}
+.cl-i .plate{font-size:11.5px}
+.cl-top .badge,.o-tb.o-cards td[data-ro=p] .badge{font-size:12px}
+.wz-tools,.wz-zero{font-size:12.5px}
+.at-day span{font-size:12px}
+.pos-slot small{font-size:12px;opacity:.92}
+.chip .chip-rm{font-size:12px}
+.mi-ver{font-size:12px;opacity:1}
+.co-seg button small,button.co-pick .co-tx small,button.co-AGRO .co-tx small,#pCo button small,.ech-b small{font-size:12px;opacity:1}
+.at-kept{font-size:11.5px;color:#fff}
+@media (min-width:521px){.fl-l{font-size:12px}}
+@media (max-width:379px){.fl-b span{font-size:11.5px}}
+
+/* 2) Textes pâles : chaque couleur est foncée dans sa famille (vert ou rouge) pour se lire sans effort */
+.su-dtv.su-dte{color:#6b7468}
+.doc-bar button.doc-wa,.pv-in-h .doc-bar button.doc-wa{color:#0b6b37}
+.doc-bar button.doc-x{color:#b3231e}
+.fl-mini{color:#2c7a22}
+.badge.info,.badge.st-encours,.badge.tv-cur{color:#24661b}
+.fl-s,.fl-n{color:#646c60}
+.db-ali small.db-alt,.login-or{color:#666e62}
+.fl-b.zero,.db-ali.zero{opacity:.8}
+.db-sv b{color:#1d5a16}
+.db-real-t .db-rd{color:#ffd0cc}
+/* Tableau de bord : Alertes et Travail en cours, écrits en blanc sur un vert plus soutenu (avant : blanc sur vert clair) */
+.db-top .db-alb,.db-top .db-alb.calm{background:linear-gradient(135deg,#23873d 0%,#1a7332 55%,#11551f 100%)}
+.db-al2 .su-tcb{background:linear-gradient(135deg,#1f7d3a 0%,#176a2f 55%,#104f22 100%)}
+.db-al2 .su-tcb.calm{background:linear-gradient(135deg,#24893f 0%,#1f7d3a 60%,#176a2f 100%)}
+/* Ordinateur, détail ouvert à droite : la flèche « Retour » était blanche sur une touche blanche */
+.sheet-bg.kpi-side .sheet>.sheet-head .sheet-back{color:var(--vert-fonce);background:rgba(255,255,255,.92);border-color:transparent}
+/* Le logo en fond de page reste, un peu plus léger sur téléphone pour ne pas brouiller le texte qu'il traverse */
+@media (max-width:899px){.content::after{opacity:.03}}
+
+/* 3) Les noms et les détails des lignes en entier (3 lignes au plus), au lieu d'être coupés par « … » */
+:is(#main,.sheet-bg) .item .ellipsis:not(#waRoot *,#waDockBox *,.wfn *,[hidden],.su-hid){white-space:normal;overflow:hidden;text-overflow:clip;overflow-wrap:anywhere;display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+.db-pmh>b.ellipsis{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;min-width:0}
+.db-pmh>b:last-child{flex:none;white-space:nowrap}
+.db-ali b{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.25}
+.db-alb-t small,.db-al2 .db-alb-t small{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2;overflow:hidden}
+@media (max-width:600px){.db-al2>.db-alb{height:auto;min-height:2.5cm;padding-top:7px;padding-bottom:7px}}
+.sg-sheet .sheet-head h2{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.2}
+@media (max-width:899px){
+  /* Toutes les ventes, achats, dépenses… : le nom du client en entier, et la 3e ligne aussi */
+  .o-tb.o-cards td[data-ro=c]{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.25}
+  .o-tb.o-cards td.o-m{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}
+}
+
+/* 4) Ce qui dépassait ou se touchait */
+/* Choix de la société (Vente de services…) : un nom long passe à la ligne au lieu de sortir de la case */
+.co-wrap>button.co-pick{flex:1 1 auto;min-width:0;max-width:100%;white-space:normal}
+button.co-pick .co-tx{overflow-wrap:break-word;text-align:left}
+/* Vente de services : les cases et les touches ne se touchent plus */
+.at-grid .card>div:not([class])>:is(.field,.grid2f,.list,.note,.btn.full)+:is(.field,.grid2f,.list,.note,.btn.full),.at-grid .card>div:not([class])>.field~.note{margin-top:10px}
+.at-grid .card>div:not([class])>.chips+.search{margin-top:8px}
+/* Dans une fenêtre ou une carte : deux cases l'une sous l'autre gardent le même écart que les autres (avant, collées : Mettre en stockage…) */
+:is(.sheet,.card) div:not([class]):not([style]):not(#phC)>:is(.field,.grid2f)+:is(.field,.grid2f){margin-top:12px}
+/* Chargements, case d'un vendeur (nom, téléphone, quantité, commission) et Robinets d'eau (Reste en caisse, reçus pas encore payés) : un écart entre chaque */
+[data-vr]>.field~.field{margin-top:8px}
+#pvK>.note{margin-top:8px}
+/* Une ligne posée seule dans une carte (commande de la boutique, livreur) : le texte, puis les touches côte à côte avec un écart (avant, collées) */
+.item.it-solo{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px}
+.item.it-solo>.grow{flex:1 1 200px;min-width:0}
+/* Ordinateur et tablette (900 à 1410 px, menu ouvert) : la barre du haut dépassait à droite (l'heure et le compte coupés, jusqu'à 260 px
+   sur un portable réglé à 125 %). La case de recherche se serre juste ce qu'il faut, le nom de la page s'efface d'abord ;
+   plus étroit, comme sur téléphone : la flèche « Retour » sans son mot, puis sans les 4 petites touches rondes, puis l'heure sans la date. */
+@media (min-width:900px) and (max-width:1410px){.topbar{gap:8px;padding-left:16px}.topbar .gs{min-width:120px}.topbar .crumb{flex-shrink:40;min-width:0}.topbar .tb-su,.topbar .tb-pos,.topbar .tb-clock{margin-right:3px}}
+@media (min-width:1181px) and (max-width:1320px){.tb-un{display:none}}
+@media (min-width:900px) and (max-width:1220px){.topbar .go-back span{display:none}.topbar .go-back{padding:0 8px}}
+@media (min-width:900px) and (max-width:1120px){.topbar .tb-x{display:none}}
+@media (min-width:900px) and (max-width:1000px){.tb-ck-t small{display:none}}
+/* Tableau de bord sur un écran moyen (901 à 1280 px : portable réglé à 125 %, tablette) : un grand montant sortait de sa case (« 14 184 60 »).
+   Même rangement que sur téléphone : l'icône et le nom en haut, le montant dessous sur toute la largeur. Jusqu'à 1500 px, un très grand montant passe à la ligne au lieu d'être coupé. */
+@media (min-width:901px) and (max-width:1500px){.db-t b{white-space:normal;overflow-wrap:anywhere;line-height:1.2}}
+@media (min-width:901px) and (max-width:1280px){
+  .db-t{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 8px;align-items:center;align-content:start;min-width:0;padding:12px}
+  .db-t>.grow{display:contents}
+  .db-t .db-i{grid-column:1;grid-row:1}
+  .db-t .db-l{grid-column:2;grid-row:1;min-width:0;line-height:1.2}
+  .db-t b{grid-column:1/-1;grid-row:2;font-size:clamp(15px,1.6vw,20px);margin:0}
+  .db-t .db-rs{grid-column:1/-1;grid-row:3;min-width:0;overflow-wrap:anywhere}
+  .db-real-t .db-l{flex-wrap:wrap;gap:2px 6px}
+  .db-real-t .db-l>span:not(.db-rd){white-space:normal;min-width:0}
+  .db-real-t .db-rd{margin-left:0!important}
+}
+/* « Bonsoir, … » : un long nom passe sur deux lignes au lieu d'être coupé par « … » (1200 px et plus) */
+@media (min-width:1200px){.content .db-top h1{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.15}}
+/* Comptes de caisse › « Où est l'argent » : avec un grand montant, le nom (« Espèces », « en ce moment ») sortait de sa case ; le montant passe dessous, à droite, quand la place manque */
+.cm-mean{flex-wrap:wrap}
+.cm-mean>.cm-tx{flex:1 1 110px}
+.cm-mean>.cm-am{margin-left:auto}
+/* Encaisser : les billets rapides ne touchent plus la case « Montant reçu » ; choix du client : la carte verte ne touche plus les cases du nom */
+#pCash>.bills{margin-top:8px}
+.pk .pk-sel:not([hidden]){margin-bottom:8px}
+/* Barre du bas de Nouvelle vente : le total reste sur une seule ligne (avant, le « F » passait dessous) */
+.pos-bar .grow b{white-space:nowrap}
+@media (max-width:420px){.pos-bar{gap:8px}.pos-bar .btn{padding-left:12px;padding-right:12px}}
+/* Nouvelle vente sur téléphone, affichage en liste : le nom de la pièce prend toute la largeur (avant : une colonne étroite, 5 à 7 lignes,
+   des mots coupés) ; le prix, le stock et « Ajouter au panier » passent dessous, à droite. Rien ne change sur ordinateur, ni en « Cases », ni pour les fruits et légumes (touche « Vendre »). */
+@media (max-width:520px){
+  #cTiles.as-list .tile.pl:not(.ag-tile){flex-wrap:wrap;row-gap:4px}
+  #cTiles.as-list .tile.pl:not(.ag-tile)>.pl-m{flex:1 1 calc(100% - 50px)}
+  #cTiles.as-list .tile.pl:not(.ag-tile)>.pl-p{flex-direction:row;align-items:baseline;gap:8px;margin-left:auto}
+  #cTiles.as-list .tile.pl:not(.ag-tile) .pl-n{overflow-wrap:break-word}
+  #cTiles.as-list .tile.pl:not(.ag-tile)>.pl-cart{font-size:11.5px}
+}
+/* Rendez-vous › Modifier : sur un petit téléphone, « Le client a prévenu : annuler le rendez-vous » passe sur deux lignes au lieu de sortir de sa touche */
+#dX.btn.full{white-space:normal;height:auto;min-height:46px;line-height:1.2;padding-top:6px;padding-bottom:6px}
+/* Produits sur téléphone : même rangement, le nom sur toute la largeur, l'étiquette du stock dessous, à droite */
+@media (max-width:520px){
+  #pList>a.item{flex-wrap:wrap;row-gap:4px}
+  #pList>a.item>.grow{flex:1 1 calc(100% - 60px)}
+  #pList>a.item>.grow+*{margin-left:auto}
+}
+/* Fiche de réception : le nom de chaque étape en entier ; la rangée glisse de côté, l'étape en cours reste au milieu */
+.wz-st{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.wz-st::-webkit-scrollbar{display:none}
+.wz-st>div{flex:1 0 auto;min-width:44px;overflow:visible;text-overflow:clip;font-size:12px}

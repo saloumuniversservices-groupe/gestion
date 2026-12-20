@@ -9,12 +9,12 @@
   /* clé, nom, explication, couleur, icône, qui peut voir */
   var TABS = [
     ['factures', 'Factures', 'Toutes les factures', '#2e7d32', SVG('<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/>'), ['comptable']],
-    ['devis', 'Devis', 'Ventes et réparations', '#42a233', SVG('<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>'), ['comptable']],
+    ['devis', 'Devis', 'Ventes et réparations', '#36842a', SVG('<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>'), ['comptable']],
     ['releves', 'Relevés de compte', 'Clients qui doivent', '#c62828', SVG('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>'), ['comptable']],
     ['fiches', 'Fiches atelier', 'Réception et sortie', '#ce2721', SVG('<circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M5 17H3v-5l2-5h10l4 5h2v5h-2M9 17h6"/>'), ['atelier', 'comptable']],
     /* Reçus et factures des dépenses (demande du propriétaire, 07/12/2026 : « les ranger comme les documents ») : chaque reçu joint, avec ses lignes exactes. */
     ['depenses', 'Dépenses', 'Reçus et factures payés', '#1b5e20', SVG('<path d="M5 2h14v20l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>'), ['comptable']],
-    ['rapports', 'Rapports', 'Bénéfices et produits', '#388a2b', SVG('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'), ['comptable']],
+    ['rapports', 'Rapports', 'Bénéfices et produits', '#337e28', SVG('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'), ['comptable']],
     ['bilans', 'Bilans', 'Résultat, balance, TVA', '#2c6d22', SVG('<path d="M12 3v18M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z"/>'), ['comptable']]
   ];
   var st = { q: '', shown: 40, month: '' };

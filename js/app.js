@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '946'; window.SU_V = APP_V;
+  var APP_V = '947'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1349,7 +1349,7 @@
   function rowFix() {
     var W = window.innerWidth, l, i, it, g, k, n, a, b, li, todo = [], hot = [];
     if (W !== rowW) { /* écran tourné ou fenêtre changée : tout est remesuré */
-      l = document.querySelectorAll('[data-hz]'); for (i = 0; i < l.length; i++) { l[i].removeAttribute('data-hz'); l[i].classList.remove('it-w'); l[i].style.removeProperty('--lw'); }
+      l = document.querySelectorAll('[data-hz]'); for (i = 0; i < l.length; i++) { l[i].removeAttribute('data-hz'); l[i].removeAttribute('data-hzs'); l[i].classList.remove('it-w'); l[i].style.removeProperty('--lw'); }
       l = document.querySelectorAll('[data-hzl]'); for (i = 0; i < l.length; i++) l[i].removeAttribute('data-hzl');
       rowW = W;
     }
@@ -1365,8 +1365,10 @@
     }
     for (i = 0; i < todo.length; i++) { a = todo[i]; li = a[0].parentNode; if (a[1] !== 'x' && a[2] > 0 && a[2] < 150 && a[3] >= 62 && a[4] >= 28 && !li.hasAttribute('data-hzl') && hot.indexOf(li) < 0) hot.push(li); }
     for (i = 0; i < todo.length; i++) todo[i][0].setAttribute('data-hz', String(todo[i][1]));
+    /* v947 : une petite ligne « nom → chiffre » (Total HT … 2 350 000 F) qui tient sur une seule ligne y reste, même dans une liste passée sur deux étages */
+    for (i = 0; i < todo.length; i++) { a = todo[i]; if (a[1] === 'x' || !(a[3] > 0 && a[3] < 34 && a[4] < 28)) continue; n = 0; for (k = a[0].firstElementChild; k; k = k.nextElementSibling) { if (!k.classList.contains('grow') && (/^(BUTTON|INPUT|SELECT|TEXTAREA|A|LABEL)$/.test(k.tagName) || k.querySelector('button,input,select,textarea,a'))) n = 1; } if (!n) a[0].setAttribute('data-hzs', '1'); }
     for (i = 0; i < hot.length; i++) hot[i].setAttribute('data-hzl', '1');
-    l = document.querySelectorAll('.list[data-hzl]>.item[data-hz]:not(.it-w)'); /* toutes les lignes d'une liste marquée, celles d'avant comme les nouvelles */
+    l = document.querySelectorAll('.list[data-hzl]>.item[data-hz]:not(.it-w):not([data-hzs])'); /* toutes les lignes d'une liste marquée, celles d'avant comme les nouvelles */
     for (i = 0; i < l.length; i++) { k = l[i].getAttribute('data-hz'); if (k === 'x') continue; if (+k > 0) l[i].style.setProperty('--lw', k + 'px'); l[i].classList.add('it-w'); }
   }
   window.addEventListener('resize', function () { if (window.innerWidth !== rowW) rowFix(); });

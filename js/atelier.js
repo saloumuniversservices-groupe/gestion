@@ -550,6 +550,8 @@
             el.querySelectorAll('.wz-step').forEach(function (x) { x.hidden = +x.dataset.s !== cur; });
             if (cur > maxR) maxR = cur;
             el.querySelectorAll('.wz-st > div').forEach(function (d, i) { d.className = i + 1 === cur ? 'on' : i + 1 <= maxR ? 'ok' : ''; });
+            /* v947 : les noms des étapes sont écrits en entier, la rangée glisse de côté : l'étape en cours revient au milieu */
+            var wzS = el.querySelector('.wz-st'), wzO = wzS && wzS.querySelector('div.on'); if (wzO && wzS.scrollWidth > wzS.clientWidth + 2) wzS.scrollLeft = Math.max(0, wzS.scrollLeft + wzO.getBoundingClientRect().left - wzS.getBoundingClientRect().left - (wzS.clientWidth - wzO.offsetWidth) / 2);
             var who = [[(window.SU_CLIENTS && window.SU_CLIENTS.prenom ? window.SU_CLIENTS.prenom(v('nC2')) : v('nC2')), (window.SU_NOM || String)(v('nC'))].filter(Boolean).join(' '), v('nP').toUpperCase(), [v('nB'), v('nM')].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
             $('wzSub').textContent = 'Étape ' + cur + ' sur ' + WN + ' · ' + WZT[cur - 1] + (cur > 1 && who ? ' — ' + who : '');
             $('wzB').textContent = cur === 1 ? '✕ Fermer' : '← Retour';

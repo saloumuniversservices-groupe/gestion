@@ -27,7 +27,7 @@
     a.shell('compta', '<div class="stack"><div class="head"><div><h1>Comptabilité</h1><div class="muted">Plan SYSCOHADA · une comptabilité par activité, remplie toute seule par les ventes, factures, achats, paiements et dépenses.</div></div>' +
       '<div class="row"><label class="small muted">Période <select class="input sm-input" id="kP"><option value="m">Mois</option><option value="y">Année</option></select></label><input class="input sm-input" type="month" id="kM" value="' + m0 + '"><button class="btn ghost sm" id="kCsv">Exporter</button></div></div>' +
       '<div class="chips" id="kA">' + [['tout', 'Toute l\'entreprise']].concat(Object.keys(SU_ACTS).map(function (k) { return [k, SU_ACTS[k]]; })).map(function (c) { return '<button class="chip' + (cur === c[0] ? ' on' : '') + '" data-a="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="chips" id="kT">' + [['resume', 'Résumé'], ['journal', 'Journal'], ['grandlivre', 'Grand livre'], ['balance', 'Balance']].map(function (t) { return '<a class="chip' + (tab === t[0] ? ' on' : '') + '" href="#/compta/' + t[0] + '" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit">' + t[1] + '</a>'; }).join('') + '</div>' +
+      '<div class="chips" id="kT">' + [['resume', 'Résumé'], ['journal', 'Journal'], ['grandlivre', 'Grand livre'], ['balance', 'Balance']].map(function (t) { return '<a class="chip' + (tab === t[0] ? ' on' : '') + '" href="#/compta/' + t[0] + '" style="display:inline-flex;align-items:center;text-decoration:none">' + t[1] + '</a>'; }).join('') + '</div>' +
       '<div id="kOut"><div class="card"><div class="empty">Calcul…</div></div></div></div>');
     var entries = [];
     var load = function () {

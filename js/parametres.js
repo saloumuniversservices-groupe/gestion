@@ -23,7 +23,7 @@
     if (arg) tab = arg;
     var T = [['entreprise', 'Entreprise'], ['paiements', 'Paiements'], ['livraison', 'Livraison'], ['boutique', 'Boutique'], ['rappels', 'Rappels WhatsApp'], ['options', 'Fonctions']];
     a.shell('parametres', '<div class="stack"><div class="head"><div><h1>Paramètres</h1><div class="muted">Réservé au gérant et à l\'entreprise. Les changements s\'appliquent tout de suite au logiciel et à la boutique.</div></div></div>' +
-      '<div class="chips" id="pT">' + T.map(function (t) { return '<a class="chip' + (tab === t[0] ? ' on' : '') + '" href="#/parametres/' + t[0] + '" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit">' + t[1] + '</a>'; }).join('') + '</div>' +
+      '<div class="chips" id="pT">' + T.map(function (t) { return '<a class="chip' + (tab === t[0] ? ' on' : '') + '" href="#/parametres/' + t[0] + '" style="display:inline-flex;align-items:center;text-decoration:none">' + t[1] + '</a>'; }).join('') + '</div>' +
       '<div id="pBody"><div class="card"><div class="empty">Chargement…</div></div></div></div>');
     Promise.all([a.db.collection('settings').doc('shop').get(), a.db.collection('settings').doc('company').get(), a.db.collection('settings').doc('options').get()]).then(function (r) {
       var opts = Object.assign({ notify: true, reorder: true, labels: true, quick: true, voice: true }, r[2].exists ? r[2].data() : {});
