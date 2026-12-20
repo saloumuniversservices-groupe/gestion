@@ -7260,6 +7260,20 @@ async function wfRoutes(req, env, url, origin) {
   const me = boss ? me0 : (Object.keys(s.mails || {}).find(k => s.mails[k] === me0 && s.sellers.includes(k)) || me0);
   if (!boss && !s.sellers.includes(me)) return out({ ok: false }, 200, origin);
   const b = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+  /* La console (natif.html…) se lit et se met à jour avec le compte du responsable, sans la clé du routeur (le propriétaire, 20/12/2026 :
+     « Il ne paiera pas » dans Créances / crédits, v939). L'ancienne version est toujours gardée (console/bak/<nom>-<heure>), jamais effacée ;
+     `was` = taille de la version lue : si elle a changé entre-temps, rien n'est écrit. */
+  if (p === '/wf/console') {
+    if (!boss) return out({ error: 'responsable seulement' }, 403, origin);
+    const n = String(b.name || ''); if (!/^[a-z0-9._-]{1,60}$/i.test(n)) return out({ error: 'nom' }, 400, origin);
+    const o = await env.MEDIA.get('console/' + n);
+    if (typeof b.text !== 'string') return out({ ok: true, name: n, size: o ? o.size : 0, text: o ? await o.text() : '' }, 200, origin);
+    if (b.text.length < 2000) return out({ error: 'texte trop court : rien n\'est écrit' }, 400, origin);
+    if (o && b.was != null && o.size !== +b.was) return out({ error: 'la console a changé entre-temps : rien n\'est écrit' }, 409, origin);
+    if (o) await env.MEDIA.put('console/bak/' + n + '-' + Date.now(), await o.arrayBuffer());
+    await env.MEDIA.put('console/' + n, b.text);
+    return out({ ok: true, size: new TextEncoder().encode(b.text).length, bak: !!o }, 200, origin);
+  }
   if (p === '/wf/info') { const Lg = await wfLedger(env, s), R = s.rates || {};
     return out({ ok: true, boss, me, sellers: boss ? s.sellers : undefined, mails: boss ? (s.mails || {}) : undefined, rates: boss ? R : { [me]: R[me] || 0 }, names: boss ? (s.names || {}) : { [me]: (s.names || {})[me] || '' }, st: s.st || null, seen: s.seen || 0, key: !!env.WF_KEY,
     q: s.q.filter(x => boss || x.by === me).slice(-100).reverse(), ventes: Lg.v.filter(x => boss || x.by === me), vers: (Lg.vers || []).filter(x => boss || x.e === me), data: await wfDataFor(env, boss, me, Lg) }, 200, origin); }
