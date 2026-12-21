@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '950'; window.SU_V = APP_V;
+  var APP_V = '951'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1704,6 +1704,55 @@
   var __lockY = 0, __locks = 0;
   function lockScroll() { if (__locks++) return; __lockY = window.scrollY; var b = document.body.style; b.position = 'fixed'; b.top = -__lockY + 'px'; b.left = '0'; b.right = '0'; b.width = '100%'; b.overflow = 'hidden'; }
   function unlockScroll() { if (!__locks || --__locks) return; var b = document.body.style; b.position = b.top = b.left = b.right = b.width = b.overflow = ''; window.scrollTo(0, __lockY); }
+  /* Les listes de choix s'ouvrent dans le logiciel (le propriétaire, 21/12/2026, captures de « Zone de culture » et de « Comment cette culture est arrosée »
+     ouvertes dans la fenêtre du téléphone : « ces fenêtres doivent s'ouvrir dans le logiciel comme dans Vente », v951). Sur un écran tactile, toucher une case de
+     choix (<select>) n'ouvre plus la fenêtre d'Android ou de l'iPhone : chOpen() montre les choix dans une fenêtre du logiciel (le nom de la case en titre, « Fermer »,
+     le choix actuel en vert, une recherche au-dessus de 12 choix ; le Retour du téléphone la ferme). La case reste la même : sa valeur change et « change » est
+     envoyé, donc aucune page n'est à modifier. Avec la souris (ordinateur), rien ne change. `data-nochoix` sur une case garde la fenêtre du téléphone. */
+  var CHX = null, chT = null, chAt = 0;
+  function chOk(s) { return !!(s && s.tagName === 'SELECT' && !s.multiple && !s.disabled && !(s.size > 1) && !s.hasAttribute('data-nochoix')); }
+  function chTitle(s) {
+    var l = s.closest('label'), t = '';
+    if (l) [].forEach.call(l.childNodes, function (n) { if (n === s || (n.nodeType === 1 && (n.contains(s) || /^(SELECT|INPUT|BUTTON|TEXTAREA)$/.test(n.tagName)))) return; if (n.nodeType === 3 || n.nodeType === 1) t += ' ' + n.textContent; });
+    if (!t.trim() && s.id) { try { var f = document.querySelector('label[for="' + s.id + '"]'); if (f) t = f.textContent; } catch (e) {} }
+    if (!t.trim()) t = s.getAttribute('aria-label') || s.title || '';
+    t = t.replace(/\s+/g, ' ').replace(/\s*[*:]+\s*$/, '').trim();
+    return t ? t.slice(0, 70) : 'Choisir';
+  }
+  function chOpen(s) {
+    if (CHX || !chOk(s)) return; chAt = Date.now();
+    var ae = document.activeElement; if (ae && ae !== document.body && ae !== s && ae.blur) try { ae.blur(); } catch (e) {} /* le clavier se ferme */
+    var cur = s.selectedIndex, n = 0, h = '';
+    var one = function (o) { if (o.hidden) return; n++; h += '<button type="button" class="su-choix-o' + (o.index === cur ? ' on' : '') + '" data-noic data-i="' + o.index + '"' + (o.disabled ? ' disabled' : '') + '><span>' + esc(o.textContent.replace(/\s+/g, ' ').trim() || '—') + '</span>' + (o.index === cur ? '<i>✓</i>' : '') + '</button>'; };
+    [].forEach.call(s.children, function (c) { if (c.tagName === 'OPTGROUP') { h += '<div class="su-choix-g">' + esc(c.label || '') + '</div>'; [].forEach.call(c.children, function (o) { if (o.tagName === 'OPTION') one(o); }); } else if (c.tagName === 'OPTION') one(c); });
+    if (!n) return;
+    var vals = [].map.call(s.options, function (o) { return o.value; });
+    var bg = document.createElement('div'); bg.className = 'sheet-bg su-choix-bg';
+    bg.innerHTML = '<div class="su-choix" role="dialog" aria-modal="true"><div class="su-choix-h"><b>' + esc(chTitle(s)) + '</b><button type="button" class="icon-btn btn-fermer su-choix-x" aria-label="Fermer">Fermer</button></div>' +
+      (n > 12 ? '<div class="su-choix-q"><input class="input" type="search" placeholder="Chercher dans la liste" data-nogarde></div>' : '') + '<div class="su-choix-l">' + h + '</div></div>';
+    var ov = null, closed = false, onKey = function (e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    var close = function () { if (closed) return; closed = true; CHX = null; bg.remove(); unlockScroll(); document.removeEventListener('keydown', onKey, true); if (window.SU_OVER) window.SU_OVER.done(ov); };
+    var pick = function (i) {
+      close(); var t = s;
+      if (!t.isConnected && t.id) { var t2 = document.getElementById(t.id); if (t2 && t2.tagName === 'SELECT') t = t2; }
+      if (!t.isConnected || !t.options[i] || t.options[i].value !== vals[i]) return; /* la page a été redessinée entre-temps : rien n'est changé */
+      try { t.focus({ preventScroll: true }); } catch (e) {}
+      if (t.selectedIndex === i) return; t.selectedIndex = i;
+      t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    bg.addEventListener('click', function (e) { if (e.target === bg || e.target.closest('.su-choix-x')) return close(); var b = e.target.closest('.su-choix-o'); if (b && !b.disabled) pick(+b.dataset.i); });
+    var q = bg.querySelector('.su-choix-q input'), nz = function (x) { x = String(x || '').toLowerCase(); return x.normalize ? x.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : x; };
+    if (q) q.addEventListener('input', function () { var v = nz(q.value.trim()); [].forEach.call(bg.querySelectorAll('.su-choix-o'), function (b) { b.hidden = !!v && nz(b.textContent).indexOf(v) < 0; }); });
+    document.addEventListener('keydown', onKey, true); document.body.appendChild(bg); lockScroll(); CHX = bg;
+    if (window.SU_OVER) ov = window.SU_OVER.open(close);
+    var on = bg.querySelector('.su-choix-o.on'), L = bg.querySelector('.su-choix-l'); if (on && L) L.scrollTop = Math.max(0, on.offsetTop - (L.clientHeight - on.offsetHeight) / 2);
+  }
+  document.addEventListener('touchstart', function (e) { chT = null; if (CHX || !e.touches || e.touches.length !== 1) return; var s = e.target && e.target.closest ? e.target.closest('select') : null; if (!chOk(s)) return; chT = { s: s, x: e.touches[0].clientX, y: e.touches[0].clientY, at: Date.now() }; }, { capture: true, passive: true });
+  document.addEventListener('touchmove', function (e) { var t = chT && e.touches && e.touches[0]; if (chT && (!t || Math.abs(t.clientX - chT.x) > 10 || Math.abs(t.clientY - chT.y) > 10)) chT = null; /* le doigt glisse : on fait défiler, on ne choisit pas */ }, { capture: true, passive: true });
+  document.addEventListener('touchcancel', function () { chT = null; }, true);
+  document.addEventListener('touchend', function (e) { var c = chT; chT = null; if (!c || !c.s.isConnected || Date.now() - c.at > 900) return; if (e.cancelable) e.preventDefault(); /* pas d'appui de souris ensuite : la fenêtre du téléphone ne s'ouvre pas */ chOpen(c.s); }, { capture: true, passive: false });
+  /* Secours : si le téléphone envoie quand même l'appui de souris qui suit le toucher, la fenêtre du téléphone ne s'ouvre pas non plus. */
+  document.addEventListener('mousedown', function (e) { var s = e.target && e.target.closest ? e.target.closest('select') : null; if (!chOk(s)) return; if (!(Date.now() - chAt < 900 || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents))) return; e.preventDefault(); if (!CHX) chOpen(s); }, true);
   /* Le détail d'une case de chiffres s'ouvre à droite, comme les tuiles du tableau de bord (demande du propriétaire, 07/12/2026) :
      une fenêtre ouverte juste après avoir touché une .kpi devient un panneau sur toute la hauteur, à droite (sur téléphone : tout l'écran). */
   var kpiAt = 0; document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.kpi') && !e.target.closest('.sheet')) kpiAt = Date.now(); }, true);

@@ -2857,3 +2857,19 @@ button.co-pick .co-tx{overflow-wrap:break-word;text-align:left}
 .cu-add-t{font-weight:700;color:var(--vert-fonce);margin-bottom:8px}
 .cu-add-r{display:flex;flex-wrap:wrap;gap:6px}
 .cu-add>.small{margin-top:6px}
+/* Listes de choix dans le logiciel (v951) : sur téléphone, une case de choix s'ouvre dans une fenêtre du logiciel, plus dans celle du téléphone (chOpen() de js/app.js). */
+.sheet-bg.su-choix-bg{z-index:140;align-items:flex-end;justify-content:center}
+.su-choix{background:#fff;width:100%;max-width:520px;max-height:82vh;border-radius:16px 16px 0 0;display:flex;flex-direction:column;overflow:hidden;animation:suUp .2s ease-out;box-shadow:0 -6px 24px rgba(0,0,0,.18);padding-bottom:env(safe-area-inset-bottom)}
+.su-choix-h{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 12px;border-bottom:1px solid var(--trait);flex:none}
+.su-choix-h b{flex:1;min-width:0;padding-left:10px;border-left:4px solid var(--vert);font-size:18px;line-height:1.25}
+.su-choix-q{padding:10px 16px 0;flex:none}
+.su-choix-l{overflow:auto;position:relative;padding:4px 0 10px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.su-choix-o{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:50px;padding:10px 16px;border:0;border-bottom:1px solid #eef1ea;background:#fff;color:var(--encre);font:inherit;font-size:16px;line-height:1.3;text-align:left;cursor:pointer}
+.su-choix-o[hidden]{display:none}
+.su-choix-o:last-child{border-bottom:0}
+.su-choix-o span{flex:1;min-width:0}
+.su-choix-o i{flex:none;font-style:normal;font-weight:700;color:var(--vert);font-size:18px}
+.su-choix-o.on{background:var(--vert-clair);font-weight:700;color:var(--vert-fonce)}
+.su-choix-o:disabled{color:#6f776b;cursor:default}
+.su-choix-o:active{background:#eef4ea}
+.su-choix-g{padding:10px 16px 4px;font-size:13px;font-weight:700;color:var(--vert-fonce);background:#f6f8f3}
