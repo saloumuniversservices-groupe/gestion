@@ -147,7 +147,7 @@
   function canW() { var a = A(), S = a.S || {}; return S.owner || S.manager || S.agroRw || a.can(['agro', 'comptable']); }
 
   window.SU_VIEWS.cultures = function () {
-    var a = A(), esc = a.esc, ed = canW(), all = [], prods = [], EXPS = [];
+    var a = A(), esc = a.esc, ed = canW(), all = [], prods = [], EXPS = [], LIVEW = null; /* LIVEW : la fenêtre d'une culture restée ouverte se redessine quand ses données changent */
     a.shell('cultures', '<div class="stack"><div class="head"><div><h1>Suivi des cultures</h1><div class="muted">Du semis à la vente : chaque champ, chaque culture, les travaux, les rappels et le bénéfice.</div></div>' +
       (ed ? '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="cuN">+ Nouvelle culture</button><button class="btn ghost" id="cuC">+ Nouveau champ</button></div>' : '') + '</div>' +
       '<div class="card"><div class="card-h"><span>À faire</span></div><div class="list" id="cuT"><div class="empty">Chargement…</div></div></div>' +
@@ -185,11 +185,11 @@
       [].forEach.call(document.querySelectorAll('#cuP [data-p]'), function (b) { b.onclick = function () { if (ed) champSheet(champs().filter(function (x) { return x.id === b.dataset.p; })[0]); }; });
     };
     var col = function () { return a.db.collection('cultures'); };
-    a.sub(col().onSnapshot(function (q) { all = []; q.forEach(function (d) { if (d.id === 'ref') return applyRef(d.data()); all.push(Object.assign({ id: d.id }, d.data())); }); draw(); }, function (e) {
+    a.sub(col().onSnapshot(function (q) { all = []; q.forEach(function (d) { if (d.id === 'ref') return applyRef(d.data()); all.push(Object.assign({ id: d.id }, d.data())); }); draw(); if (LIVEW) LIVEW(); }, function (e) {
       document.getElementById('cuT').innerHTML = '<div class="empty">La base refuse encore cette page (' + esc(e.code || 'erreur') + ') : les règles de la base doivent être mises à jour.</div>'; }));
     if (window.SU_STOCK) window.SU_STOCK.watchProducts(function (l) { if (l) prods = l.filter(function (p) { return p.own || (window.SU_IS_AGRO && SU_IS_AGRO(p.cat)); }); });
     /* Les dépenses reliées aux cultures : toujours Saloum Agro (seule lecture permise à l'équipe agro). */
-    a.sub(a.db.collection('expenses').where('act', '==', 'agro').onSnapshot(function (q) { EXPS = []; q.forEach(function (d) { var x = d.data(); if (x.culture && x.status !== 'annulee') { x.id = d.id; EXPS.push(x); } }); draw(); }, function () {}));
+    a.sub(a.db.collection('expenses').where('act', '==', 'agro').onSnapshot(function (q) { EXPS = []; q.forEach(function (d) { var x = d.data(); if (x.culture && x.status !== 'annulee') { x.id = d.id; EXPS.push(x); } }); draw(); if (LIVEW) LIVEW(); }, function () {}));
     document.getElementById('cuF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; flt = b.dataset.f; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); draw(); };
     if (ed) { document.getElementById('cuN').onclick = function () { if (!champs().length) return champSheet(null, function () { cultSheet(null); }); cultSheet(null); }; document.getElementById('cuC').onclick = function () { champSheet(null); }; }
 
@@ -305,8 +305,14 @@
       };
     }
     function open(id) {
-      var c = cults().filter(function (x) { return x.id === id; })[0]; if (!c) return; var T = CROPS[c.crop] || CROPS.autre, t = day(), h = harv(c), co = cost(c), ir = irrOf(c, champs().filter(function (x) { return x.id === c.champ; })[0]), np = piedsOf(c.ai), p = prods.filter(function (x) { return x.id === c.pid; })[0], val = p ? Math.round(h * (+p.price || 0)) : 0;
-      a.sheet('<h2>' + esc(T.l) + (c.variety ? ' · ' + esc(c.variety) : '') + '</h2><div class="muted small">' + esc([chName(c.champ), c.area ? a.fmt(c.area) + ' m²' : '', 'depuis le ' + fr(c.sow)].filter(Boolean).join(' · ')) + '</div>' +
+      /* La règle du Retour (le propriétaire, 21/12/2026, vidéo : la culture › « Engrais » ouvrait « Nouvelle dépense », puis le Retour ramenait à la page au lieu de la
+         fenêtre de la culture : « toutes les versions doivent respecter la règle du Retour », v953) : la fenêtre de la culture n'est plus fermée ; ce qu'on ouvre depuis elle
+         s'ouvre par-dessus ; le Retour, « Fermer » ou la touche du téléphone ramène à la culture, à la même hauteur. Ce qui a changé y est redessiné sur place :
+         calc() relit les données, html() refait le contenu, wire() rebranche les touches, repaint() garde la hauteur, la question écrite et le détail ouvert. */
+      var c, T, t, h, co, ir, np, p, val, repaint = function () {};
+      var calc = function () { c = cults().filter(function (x) { return x.id === id; })[0]; if (!c) return false; T = CROPS[c.crop] || CROPS.autre; t = day(); h = harv(c); co = cost(c); ir = irrOf(c, champs().filter(function (x) { return x.id === c.champ; })[0]); np = piedsOf(c.ai); p = prods.filter(function (x) { return x.id === c.pid; })[0]; val = p ? Math.round(h * (+p.price || 0)) : 0; return true; };
+      if (!calc()) return;
+      var html = function () { return '<h2>' + esc(T.l) + (c.variety ? ' · ' + esc(c.variety) : '') + '</h2><div class="muted small">' + esc([chName(c.champ), c.area ? a.fmt(c.area) + ' m²' : '', 'depuis le ' + fr(c.sow)].filter(Boolean).join(' · ')) + '</div>' +
         '<div class="grid2f" style="margin:10px 0"><div class="kpi" id="oKd"><div class="muted small">Dépensé</div><b>' + a.fmt(co) + ' F</b></div><div class="kpi" id="oKh"><div class="muted small">Récolté</div><b>' + a.fmt(h) + ' ' + esc(T.u) + '</b>' + (p ? '<div class="small muted">≈ ' + a.fmt(val) + ' F au prix de vente</div>' : '') + '</div></div>' +
         (p ? '<div class="note">Bénéfice estimé : <b>' + a.fmt(val - co) + ' F</b> (valeur de la récolte au prix de vente − dépenses de cette culture : travaux, semences, engrais et traitements payés)</div>' : '') +
         /* Ajouter, tout en haut (le propriétaire, 21/12/2026, vidéo : il cherchait où ajouter une dépense ; les touches étaient tout en bas, sous le long calcul de l'assistant). */
@@ -341,7 +347,10 @@
           '<button class="btn full" id="oAsk" style="margin-top:8px">Demander à l\'assistant</button><div id="oAns"></div>' +
           ((c.advice || []).length ? '<div class="list" style="margin-top:8px">' + c.advice.slice().reverse().map(function (v) { return '<div class="item"><div class="grow"><b>' + esc(v.q) + '</b><div class="small" style="white-space:pre-wrap">' + esc(v.r) + '</div><div class="small muted">' + new Date(v.at).toLocaleDateString('fr-FR') + ' · ' + esc(v.by || '') + '</div></div></div>'; }).join('') + '</div>' : '') +
         '</div></div>' +
-        (ed ? '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="oP">+ Dépense payée (engrais, traitement, journaliers…)</button><button class="btn" id="oW">+ Travail</button><button class="btn" id="oH">+ Récolte</button><button class="btn ghost" id="oE">Modifier</button><button class="btn ghost" id="oF">' + (c.status === 'fin' ? 'Remettre en cours' : 'Terminer la culture') + '</button></div>' : ''), function (el, close) {
+        (ed ? '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="oP">+ Dépense payée (engrais, traitement, journaliers…)</button><button class="btn" id="oW">+ Travail</button><button class="btn" id="oH">+ Récolte</button><button class="btn ghost" id="oE">Modifier</button><button class="btn ghost" id="oF">' + (c.status === 'fin' ? 'Remettre en cours' : 'Terminer la culture') + '</button></div>' : ''); };
+      a.sheet(html(), function (el, close) {
+        var busy = false; /* l'assistant calcule : on ne redessine pas dessous */
+        var wire = function () {
           [].forEach.call(el.querySelectorAll('[data-k]'), function (b) { b.onclick = function () { mark(c, b.dataset.k, !(c.done || {})[b.dataset.k]); close(); }; });
           ask(c, el);
           var at = el.querySelector('#oAiT'); if (at) at.onclick = function () { var d = el.querySelector('#oAiD'); d.hidden = !d.hidden; el.querySelector('#oAiS').hidden = !d.hidden; this.textContent = d.hidden ? 'Voir le détail' : 'Cacher le détail'; };
@@ -350,7 +359,7 @@
           var jump = function (i) { var x = el.querySelector('#' + i); if (x) x.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
           el.querySelector('#oKd').onclick = function () { jump('oTd'); }; el.querySelector('#oKh').onclick = function () { jump('oRc'); };
           if (!ed) return;
-          var later = function (f) { close(); setTimeout(f, 250); };
+          var later = function (f) { f(); }; /* par-dessus : la culture reste ouverte dessous (règle du Retour) */
           [].forEach.call(el.querySelectorAll('[data-pq]'), function (b) { b.onclick = function () { var k = b.dataset.pq; later(function () { payExp(c, k === 'eau' ? { cat: ir.pump === 'moto' ? 'carburant' : 'electricite', note: 'Arrosage' } : { cat: k }); }); }; });
           [].forEach.call(el.querySelectorAll('[data-ow]'), function (b) { b.onclick = function () { later(function () { workSheet(c); }); }; });
           [].forEach.call(el.querySelectorAll('[data-oh]'), function (b) { b.onclick = function () { later(function () { harvSheet(c); }); }; });
@@ -358,12 +367,36 @@
             later(function () { payExp(c, { cat: WCAT[w.t] || 'autres', amount: w.cost, note: [w.t, w.x].filter(Boolean).join(' : '), date: w.d, done: function (id) { if (id) workMoved(c.id, w, id); } }); }); }; });
           var sx = el.querySelector('#oSx'); if (sx) sx.onclick = function () { later(function () { payExp(c, { cat: 'semences', amount: c.seedCost, note: 'Semence' + (c.seed ? ' : ' + c.seed : ''), date: c.sow }); }); };
           el.querySelector('#oIr').onclick = function () { later(function () { irrSheet(c); }); };
-          el.querySelector('#oAi').onclick = function () { var b = this; b.disabled = true; b.textContent = '⏳ L\'assistant calcule… (jusqu\'à 2 minutes)'; aiPlan(c, b).then(function () { close(); }); };
-          el.querySelector('#oE').onclick = function () { close(); setTimeout(function () { cultSheet(c); }, 250); };
+          el.querySelector('#oAi').onclick = function () { var b = this; b.disabled = true; b.textContent = '⏳ L\'assistant calcule… (jusqu\'à 2 minutes)'; busy = true; aiPlan(c, b).then(function () { busy = false; repaint(true); }, function () { busy = false; repaint(true); }); };
+          el.querySelector('#oE').onclick = function () { later(function () { cultSheet(c); }); };
           el.querySelector('#oF').onclick = function () { save(c.id, { status: c.status === 'fin' ? 'cours' : 'fin' }).then(function () { close(); a.toast('Enregistré'); }); };
-          el.querySelector('#oW').onclick = function () { close(); setTimeout(function () { workSheet(c); }, 250); };
-          el.querySelector('#oP').onclick = function () { close(); setTimeout(function () { payExp(c); }, 250); };
-          el.querySelector('#oH').onclick = function () { close(); setTimeout(function () { harvSheet(c); }, 250); };
+          el.querySelector('#oW').onclick = function () { later(function () { workSheet(c); }); };
+          el.querySelector('#oP').onclick = function () { later(function () { payExp(c); }); };
+          el.querySelector('#oH').onclick = function () { later(function () { harvSheet(c); }); };
+        }; wire();
+          var bgA = el.closest('.sheet-bg'), under = false, rt = 0, sig = function () { return JSON.stringify([c, co, h, val, ir]); }, shown = sig();
+          var isTop = function () { var L = document.querySelectorAll('.sheet-bg:not(.su-choix-bg)'); return L[L.length - 1] === bgA; };
+          repaint = function (force) {
+            if (!bgA || !document.body.contains(bgA) || !isTop()) return;
+            if (force !== true) { if (busy) return; var ae = document.activeElement; if (ae && el.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName)) { clearTimeout(rt); rt = setTimeout(repaint, 1500); return; } } /* on écrit : plus tard */
+            if (!calc()) return close();
+            if (force !== true && sig() === shown) return; /* rien n'a changé : on ne touche à rien */
+            var y = el.scrollTop, q = el.querySelector('#oQt'), qv = q ? q.value : '', an = el.querySelector('#oAns'), av = an ? an.innerHTML : '', dt = el.querySelector('#oAiD'), dOpen = !!(dt && !dt.hidden);
+            var head = el.querySelector(':scope>.sheet-head'), tmp = document.createElement('div'); tmp.innerHTML = html();
+            var h2 = tmp.querySelector('h2'), hh = head && head.querySelector('h2'); if (h2 && hh) { hh.innerHTML = h2.innerHTML; h2.parentNode.removeChild(h2); }
+            [].slice.call(el.children).forEach(function (n) { if (n !== head && !(n.classList && n.classList.contains('sheet-x'))) el.removeChild(n); });
+            while (tmp.firstChild) el.appendChild(tmp.firstChild);
+            wire(); shown = sig();
+            q = el.querySelector('#oQt'); if (q && qv) q.value = qv; an = el.querySelector('#oAns'); if (an && av) an.innerHTML = av;
+            if (dOpen) { dt = el.querySelector('#oAiD'); var at2 = el.querySelector('#oAiT'); if (dt && dt.hidden && at2) at2.onclick(); }
+            el.scrollTop = y; /* à la même hauteur */
+          };
+          LIVEW = repaint;
+          if (window.MutationObserver) { var mo = new MutationObserver(function () {
+            if (!document.body.contains(bgA)) { mo.disconnect(); if (LIVEW === repaint) LIVEW = null; return; }
+            if (!isTop()) { under = true; return; }
+            if (under) { under = false; setTimeout(repaint, 80); clearTimeout(rt); rt = setTimeout(repaint, 1200); } /* on revient d'une fenêtre ouverte par-dessus */
+          }); mo.observe(document.body, { childList: true }); }
         });
     }
     function workSheet(c) {
@@ -376,7 +409,7 @@
           var PAYK = WCAT, ty = WORK[0], nt = function () { el.querySelector('#wNt').textContent = 'Avec un coût, c\'est noté dans Dépenses (catégorie « ' + EXL(PAYK[ty]) + ' », que vous pouvez changer), relié à cette culture : l\'argent sort du compte et compte une seule fois. Déjà noté dans Dépenses ? Laissez le coût vide ici, puis dans Dépenses touchez « Catégorie et culture » pour le relier.'; }; nt();
           el.querySelector('#wT').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; ty = b.dataset.t; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); nt(); };
           el.querySelector('#wGo').onclick = function () { var b = this, w = { t: ty, x: el.querySelector('#wX').value.trim(), d: el.querySelector('#wD').value || day(), cost: Math.round(+el.querySelector('#wC').value || 0), by: a.myName() };
-            if (PAYK[ty] && w.cost > 0) { close(); return setTimeout(function () { payExp(c, { cat: PAYK[ty], amount: w.cost, note: [ty, w.x].filter(Boolean).join(' : '), date: w.d }); }, 250); }
+            if (PAYK[ty] && w.cost > 0) return payExp(c, { cat: PAYK[ty], amount: w.cost, note: [ty, w.x].filter(Boolean).join(' : '), date: w.d, done: function (id) { if (id) close(); } }); /* par-dessus (règle du Retour) ; enregistrée : cette fenêtre se ferme */
             b.disabled = true;
             save(c.id, { works: firebase.firestore.FieldValue.arrayUnion(w) }).then(function () { close(); a.toast('Travail noté'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
         });

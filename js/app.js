@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '952'; window.SU_V = APP_V;
+  var APP_V = '953'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1762,7 +1762,7 @@
     if (Date.now() - kpiAt < 1500) { kpiAt = 0; bg.classList.add('kpi-side'); if (window.innerWidth >= 900) bg.style.setProperty('--kw', Math.min(sideW(440), window.innerWidth - 24) + 'px'); }
     bg.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><button class="icon-btn sheet-x btn-fermer" aria-label="Fermer">Fermer</button>' + html + '</div>';
     var ov = null, closed = false, close = function () { if (closed) return; closed = true; if (window.SU_GARDE) window.SU_GARDE.closed(bg.querySelector('.sheet')); bg.remove(); unlockScroll(); document.removeEventListener('keydown', onKey); if (window.SU_OVER) window.SU_OVER.done(ov); };
-    var onKey = function (e) { if (e.key === 'Escape') close(); };
+    var onKey = function (e) { if (e.key !== 'Escape') return; var L = document.querySelectorAll('.sheet-bg'); if (L[L.length - 1] === bg) close(); }; /* seulement la fenêtre du dessus (règle du Retour) */
     bg.addEventListener('click', function (e) { if (e.target === bg) close(); });
     /* Toutes les fenêtres : la molette ou le pavé tactile fait défiler la fenêtre, même quand la souris est à côté (sur la partie grisée). */
     bg.addEventListener('wheel', function (e) { var sh = bg.querySelector('.sheet'); if (!sh || sh.contains(e.target)) return; e.preventDefault(); sh.scrollTop += e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY; }, { passive: false });
