@@ -7,7 +7,10 @@
    Travaux (engrais, traitement, main-d'œuvre…) avec leur coût, récoltes reliées à « Notre production » (entrée de stock), bilan.
    Dépenses payées (le propriétaire, 17-18/12/2026 : semences, engrais et traitements ont chacun leur catégorie de dépense et « parlent directement » avec le suivi
    des cultures) : une dépense reliée à une culture (expenses.culture = id) compte dans les dépenses de cette culture ; « + Dépense payée » ouvre « Nouvelle dépense »
-   déjà remplie. Le coût de la semence écrit dans la fiche ne compte plus quand une dépense « Semences » est reliée (jamais deux fois). */
+   déjà remplie. Le coût de la semence écrit dans la fiche ne compte plus quand une dépense « Semences » est reliée (jamais deux fois).
+   v949 (le propriétaire, 21/12/2026) : « Ajouter une dépense payée » en haut de la culture (engrais, traitement, journaliers, semences, arrosage, autre), tout coût d'un travail
+   devient une vraie dépense reliée à la culture (WCAT), « Mettre dans Dépenses » pour un coût noté avant ; système d'arrosage de la culture (`irr`, irrSheet) ; zone de culture
+   du champ (`zone`) ; carte du calcul de l'assistant courte, avec « Voir le détail ». */
 (function () {
   'use strict';
   var A = function () { return window.SU; };
@@ -99,6 +102,33 @@
   }
   var WORK = ['Engrais', 'Traitement', 'Arrosage', 'Sarclage', 'Main-d\'œuvre', 'Semence', 'Transport', 'Autre'];
   var WATER = { pluie: 'Pluie (hivernage)', arrosage: 'Arrosage', goutte: 'Goutte-à-goutte' };
+  /* Tout travail qui a un coût est une vraie dépense (le propriétaire, 21/12/2026 : « ajouter une autre dépense, par exemple engrais, traitement, journalier, et tout
+     synchroniser avec les dépenses et les comptes », v949) : sa catégorie dans Dépenses. */
+  var WCAT = { 'Engrais': 'engrais', 'Traitement': 'traitements', 'Semence': 'semences', 'Main-d\'œuvre': 'journaliers', 'Sarclage': 'journaliers', 'Arrosage': 'electricite', 'Transport': 'carburant', 'Autre': 'autres' };
+  /* Touches « Ajouter une dépense payée » en haut d'une culture : [catégorie, texte de la touche]. */
+  var QPAY = [['engrais', 'Engrais'], ['traitements', 'Traitement'], ['journaliers', 'Journaliers'], ['semences', 'Semences'], ['eau', 'Arrosage'], ['', 'Autre dépense']];
+  /* Système d'arrosage d'une culture (le propriétaire, 21/12/2026 : « et aussi définir le système d'arrosage », v949) : gardé dans la culture (`irr`),
+     donné à l'assistant agronome (calcul, conseils, rappels) et lu par l'assistant WhatsApp. Sans rien d'écrit, on part de l'eau du champ. */
+  var IRR = { goutte: 'Goutte-à-goutte', aspersion: 'Aspersion (asperseurs)', main: 'Arrosoir ou tuyau, à la main', raie: 'À la raie (rigoles)', pluie: 'Pluie seulement' };
+  var IRS = { forage: 'Forage', puits: 'Puits', robinet: 'Robinet (réseau d\'eau)', bassin: 'Bassin, fleuve ou mare' };
+  var IRP = { solaire: 'Pompe solaire', moto: 'Motopompe (essence ou gasoil)', elec: 'Pompe électrique (courant)', sans: 'Sans pompe' };
+  /* Zone de culture d'un champ (le propriétaire, 21/12/2026 : l'assistant doit « savoir lire les différentes zones de culture au Sénégal et le climat », v949) :
+     les 6 zones agro-écologiques ; sans choix, l'assistant la trouve d'après le lieu. Mêmes mots que ZONE_T du relais. */
+  var ZONES = { arachidier: 'Bassin arachidier (Thiès, Diourbel, Fatick, Kaolack, Kaffrine)', niayes: 'Niayes (côte, de Dakar à Saint-Louis)', fleuve: 'Vallée du fleuve Sénégal (Saint-Louis, Podor, Matam)', ferlo: 'Zone sylvo-pastorale (Ferlo : Louga, Linguère)', oriental: 'Sénégal oriental (Tambacounda, Kédougou)', casamance: 'Casamance (Ziguinchor, Sédhiou, Kolda)' };
+  /* Bref et clair (le propriétaire, 21/12/2026 : « il doit toujours résumer bref et clair, pas besoin de beaucoup de lignes qui ne servent à rien ») :
+     la première phrase d'un texte, coupée au mot entier ; le reste se lit avec « Voir le détail » ou « voir plus ». */
+  function court(s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); n = n || 110; var m = s.match(/^(.{20,}?[.;!?])(\s|$)/), f = m ? m[1].replace(/[.;]$/, '').trim() : s; return f.length > n ? f.slice(0, n).replace(/\s+\S*$/, '') + '…' : f; }
+  /* Le nombre de pieds : celui que le calcul écrit donne (« … = 30 000 pieds »), s'il est différent du nombre gardé (une culture affichait 300 000 pour un calcul de 30 000). */
+  function piedsOf(ai) { var t = String((ai || {}).piedsTxt || ''), rx = /=\s*(\d[\d\s\u00a0\u202f.]*)\s*pieds(?!\s*(?:\/|par\b|sur\b|au\b))/gi, m, n = 0; while ((m = rx.exec(t))) n = +m[1].replace(/[^\d]/g, '') || n; return n || +(ai || {}).pieds || 0; }
+  function irrOf(c, ch) { var i = (c && c.irr) || {}; if (i.type) return i; var w = (ch || {}).water; return w === 'goutte' ? { type: 'goutte', def: 1 } : w === 'pluie' ? { type: 'pluie', def: 1 } : { def: 1 }; }
+  function nb(v) { return String(v).replace('.', ','); }
+  function irrTxt(i) {
+    if (!i || !i.type) return ''; var L = [IRR[i.type] || i.type];
+    if (i.src) L.push('eau : ' + (IRS[i.src] || i.src).toLowerCase()); if (i.pump) L.push((IRP[i.pump] || i.pump).toLowerCase());
+    if (i.type !== 'pluie' && +i.n > 0) L.push(nb(i.n) + ' fois par ' + (i.per === 'sem' ? 'semaine' : 'jour') + (+i.min > 0 ? ', ' + nb(i.min) + ' minutes à chaque fois' : ''));
+    if (i.type === 'goutte') { if (+i.gaine > 0) L.push('une gaine tous les ' + nb(i.gaine) + ' cm'); if (+i.gout > 0) L.push('un goutteur tous les ' + nb(i.gout) + ' cm'); if (+i.debit > 0) L.push(nb(i.debit) + ' litres par heure par goutteur'); }
+    if (i.note) L.push(i.note); return L.join(' · ');
+  }
   /* Le plan daté d'une culture : chaque étape avec son jour. Les arbres : les rappels du mois, de cette année et de la suivante. */
   function plan(c) {
     var T = CROPS[c.crop] || CROPS.autre, out = [], s = c.sow || day(), r = c.rep || (T.mode === 'pep' ? add(s, T.pep || 30) : s), shift = c.cyc && T.cyc ? c.cyc - T.cyc : 0;
@@ -166,13 +196,14 @@
         '<div class="grid2f"><label class="field"><span>Lieu</span><input class="input" id="fL" maxlength="60" value="' + esc(c.place || 'Ngayen Daour') + '"></label>' +
         '<label class="field"><span>Surface (hectares)</span><input class="input" id="fH" type="number" inputmode="decimal" min="0" step="any" value="' + esc(c.ha || '') + '"></label></div>' +
         '<div class="field"><span>Eau</span><div class="chips" id="fW" style="flex-wrap:wrap">' + Object.keys(WATER).map(function (k) { return '<button type="button" class="chip' + ((c.water || 'arrosage') === k ? ' on' : '') + '" data-w="' + k + '">' + WATER[k] + '</button>'; }).join('') + '</div></div>' +
+        '<label class="field"><span>Zone de culture</span><select class="input" id="fZ"><option value="">L\'assistant la trouve d\'après le lieu</option>' + Object.keys(ZONES).map(function (k) { return '<option value="' + k + '"' + (c.zone === k ? ' selected' : '') + '>' + esc(ZONES[k]) + '</option>'; }).join('') + '</select></label>' +
         '<label class="field"><span>Sol (facultatif)</span><input class="input" id="fS" maxlength="60" placeholder="Sableux, argileux…" value="' + esc(c.soil || '') + '"></label>' +
         '<label class="field"><span>Remarque</span><input class="input" id="fR" maxlength="200" value="' + esc(c.note || '') + '"></label>' +
         '<button class="btn full" id="fGo">Enregistrer</button>', function (el, close) {
           var w = c.water || 'arrosage', $ = function (i) { return el.querySelector('#' + i); };
           $('fW').onclick = function (e) { var b = e.target.closest('[data-w]'); if (!b) return; w = b.dataset.w; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); };
           $('fGo').onclick = function () { var n = $('fN').value.trim(), b = this; if (n.length < 2) return a.toast('Écrivez le nom du champ');
-            b.disabled = true; save(c.id, { kind: 'champ', name: n, place: $('fL').value.trim(), ha: +String($('fH').value).replace(',', '.') || 0, water: w, soil: $('fS').value.trim(), note: $('fR').value.trim() })
+            b.disabled = true; save(c.id, { kind: 'champ', name: n, place: $('fL').value.trim(), ha: +String($('fH').value).replace(',', '.') || 0, water: w, zone: $('fZ').value, soil: $('fS').value.trim(), note: $('fR').value.trim() })
               .then(function () { close(); a.toast('Champ enregistré'); if (then) setTimeout(then, 300); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
         });
     }
@@ -190,6 +221,7 @@
         '<label class="field"><span>Nombre de planches ou d\'arbres</span><input class="input" id="kN" type="number" inputmode="numeric" min="0" value="' + esc(c.units || '') + '"></label></div>' +
         '<div class="grid2f"><label class="field"><span>Semence ou plants (quantité)</span><input class="input" id="kQ" maxlength="40" value="' + esc(c.seed || '') + '" placeholder="ex. 2 kg"></label>' +
         '<label class="field"><span>Coût de la semence (F), si pas noté dans Dépenses</span><input class="input" id="kK" type="number" inputmode="numeric" min="0" value="' + esc(c.seedCost || '') + '"></label></div>' +
+        '<label class="field"><span>Système d\'arrosage</span><select class="input" id="kW"><option value="">— pas encore défini —</option>' + Object.keys(IRR).map(function (k) { return '<option value="' + k + '">' + esc(IRR[k]) + '</option>'; }).join('') + '</select></label>' +
         '<label class="field"><span>Produit vendu (Notre production, facultatif)</span><select class="input" id="kL"><option value="">— aucun —</option>' + prods.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === c.pid ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></label>' +
         '<div class="note" id="kI"></div><button class="btn full" id="kGo">Enregistrer</button>', function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); };
@@ -207,10 +239,14 @@
             add: function (t) { var k = $('kC').value, u = {}; $('kV').value = t; u['vars.' + k] = firebase.firestore.FieldValue.arrayUnion(t);
               col().doc('ref').set({ kind: 'ref' }, { merge: true }).then(function () { return col().doc('ref').update(u); }).then(function () { a.toast('Variété « ' + t + ' » ajoutée pour toujours'); }).catch(function (e) { a.toast('Variété gardée pour cette culture seulement (' + (e.code || 'erreur') + ')'); }); } });
           info();
+          /* L'arrosage : celui de la culture, sinon celui du champ choisi (suit le champ tant qu'on n'y a pas touché). */
+          var wOf = function () { return irrOf(c, champs().filter(function (x) { return x.id === $('kP').value; })[0]).type || ''; }, wTouched = !!((c.irr || {}).type);
+          $('kW').value = wOf(); $('kW').onchange = function () { wTouched = true; }; $('kP').addEventListener('change', function () { if (!wTouched) $('kW').value = wOf(); });
           $('kGo').onclick = function () { var b = this, d = { kind: 'culture', crop: $('kC').value, variety: $('kV').value.trim(), champ: $('kP').value, sow: $('kS').value, rep: $('kRw').hidden ? '' : $('kR').value, area: +String($('kA').value).replace(',', '.') || 0, pepArea: $('kPw').hidden ? 0 : +String($('kPa').value).replace(',', '.') || 0, units: +$('kN').value || 0, seed: $('kQ').value.trim(), seedCost: Math.round(+$('kK').value || 0), pid: $('kL').value };
             if (!d.champ) return a.toast('Choisissez le champ'); if (!d.sow) return a.toast('Écrivez la date');
             /* Arachide : le cycle de la variété (90, 110 ou 125 jours) décale la récolte. */
             var m = d.variety.match(/(\d{2,3})\s*j/); if (m) d.cyc = +m[1]; else if (/73-33/.test(d.variety)) d.cyc = 110;
+            if ($('kW').value && $('kW').value !== ((c.irr || {}).type || '')) d.irr = Object.assign({}, c.irr || {}, { type: $('kW').value, at: Date.now(), by: a.myName() });
             if (!c.id) d.status = 'cours'; d.plan = plan(d); d.cropL = (CROPS[d.crop] || CROPS.autre).l; d.champName = chName(d.champ); /* lus par le relais pour les rappels WhatsApp */ b.disabled = true;
             save(c.id, d).then(function (ref) { close(); a.toast('Culture enregistrée. L\'assistant calcule les pieds, l\'espacement et chaque étape…'); a.log('agro', a.myName() + ' a noté la culture ' + (CROPS[d.crop] || {}).l + (d.variety ? ' ' + d.variety : ''));
               aiPlan(Object.assign({}, c, d, { id: c.id || (ref && ref.id) })); })
@@ -234,7 +270,7 @@
        et nous rappeler chaque étape et ce que nous devons faire, comme un vrai agronome ») : relais /wa/culture mode « plan » → `ai` (pieds, espacement, semence, intrants)
        et `plan` refait avec ses étapes détaillées (`x` = quoi faire et la dose pour cette surface), lues aussi par les rappels WhatsApp. */
     function ctxOf(c) { var T = CROPS[c.crop] || CROPS.autre, ch = champs().filter(function (x) { return x.id === c.champ; })[0] || {};
-      return { cropL: T.l, mode: T.mode, variety: c.variety || '', champName: ch.name || '', place: ch.place || '', ha: ch.ha || '', water: WATER[ch.water] || '', soil: ch.soil || '', area: c.area || 0, pepArea: c.pepArea || 0, units: c.units || 0, seed: c.seed || '', sow: c.sow || '', rep: c.rep || '',
+      return { cropL: T.l, mode: T.mode, variety: c.variety || '', champName: ch.name || '', place: ch.place || '', ha: ch.ha || '', water: WATER[ch.water] || '', zone: ZONES[ch.zone] || '', arrosage: irrTxt(irrOf(c, ch)), soil: ch.soil || '', area: c.area || 0, pepArea: c.pepArea || 0, units: c.units || 0, seed: c.seed || '', sow: c.sow || '', rep: c.rep || '',
         faites: (c.plan || []).filter(function (p) { return (c.done || {})[p.k]; }).map(function (p) { return p.t; }).join(' ; '), travaux: (c.works || []).map(function (w) { return [w.d, w.t, w.x].filter(Boolean).join(' '); }).join(' ; ') }; }
     function aiPlan(c, btn) {
       if (!c || !c.id) return; var T = CROPS[c.crop] || CROPS.autre;
@@ -245,7 +281,7 @@
         var ai = { pieds: +r.pieds || 0, piedsTxt: String(r.pieds_detail || '').slice(0, 300), esp: String(r.espacement || '').slice(0, 300), pep: String(r.pepiniere || '').slice(0, 400), semence: String(r.semence || '').slice(0, 300),
           intrants: (r.intrants || []).slice(0, 15).map(function (x) { return { n: String(x.nom || '').slice(0, 80), q: String(x.quantite || '').slice(0, 120), w: String(x.quand || '').slice(0, 160) }; }), recolte: String(r.recolte || '').slice(0, 300), conseil: String(r.conseil || '').slice(0, 800), at: Date.now() };
         var u = { ai: ai, plan: pl }; Object.keys(old).forEach(function (k) { if (!/^a\d/.test(k)) u['done.' + k] = firebase.firestore.FieldValue.delete(); });
-        return save(c.id, u).then(function () { a.toast('L\'assistant a préparé le plan : ' + (ai.pieds ? a.fmt(ai.pieds) + ' pieds, ' : '') + pl.length + ' étapes'); }); })
+        return save(c.id, u).then(function () { a.toast('L\'assistant a préparé le plan : ' + (piedsOf(ai) ? a.fmt(piedsOf(ai)) + ' pieds, ' : '') + pl.length + ' étapes'); }); })
         .catch(function () { if (btn) btn.disabled = false; a.toast('L\'assistant n\'a pas pu calculer le plan pour l\'instant : touchez « Calcul de l\'assistant » dans la culture.'); });
     }
     var QS = ['Engrais et urée : quoi, combien, quand ?', 'Traitements contre les ravageurs et maladies', 'Arrosage', 'Récolte et qualité Extra', 'Conservation après la récolte'];
@@ -262,26 +298,35 @@
       };
     }
     function open(id) {
-      var c = cults().filter(function (x) { return x.id === id; })[0]; if (!c) return; var T = CROPS[c.crop] || CROPS.autre, t = day(), h = harv(c), co = cost(c), p = prods.filter(function (x) { return x.id === c.pid; })[0], val = p ? Math.round(h * (+p.price || 0)) : 0;
+      var c = cults().filter(function (x) { return x.id === id; })[0]; if (!c) return; var T = CROPS[c.crop] || CROPS.autre, t = day(), h = harv(c), co = cost(c), ir = irrOf(c, champs().filter(function (x) { return x.id === c.champ; })[0]), np = piedsOf(c.ai), p = prods.filter(function (x) { return x.id === c.pid; })[0], val = p ? Math.round(h * (+p.price || 0)) : 0;
       a.sheet('<h2>' + esc(T.l) + (c.variety ? ' · ' + esc(c.variety) : '') + '</h2><div class="muted small">' + esc([chName(c.champ), c.area ? a.fmt(c.area) + ' m²' : '', 'depuis le ' + fr(c.sow)].filter(Boolean).join(' · ')) + '</div>' +
-        '<div class="grid2f" style="margin:10px 0"><div class="kpi"><div class="muted small">Dépensé</div><b>' + a.fmt(co) + ' F</b></div><div class="kpi"><div class="muted small">Récolté</div><b>' + a.fmt(h) + ' ' + esc(T.u) + '</b>' + (p ? '<div class="small muted">≈ ' + a.fmt(val) + ' F au prix de vente</div>' : '') + '</div></div>' +
+        '<div class="grid2f" style="margin:10px 0"><div class="kpi" id="oKd"><div class="muted small">Dépensé</div><b>' + a.fmt(co) + ' F</b></div><div class="kpi" id="oKh"><div class="muted small">Récolté</div><b>' + a.fmt(h) + ' ' + esc(T.u) + '</b>' + (p ? '<div class="small muted">≈ ' + a.fmt(val) + ' F au prix de vente</div>' : '') + '</div></div>' +
         (p ? '<div class="note">Bénéfice estimé : <b>' + a.fmt(val - co) + ' F</b> (valeur de la récolte au prix de vente − dépenses de cette culture : travaux, semences, engrais et traitements payés)</div>' : '') +
-        (c.ai ? '<div class="card"><div class="card-h"><span>Calcul de l\'assistant agronome</span></div><div style="padding:10px 12px">' +
-          (c.ai.pieds ? '<div class="kpi" style="margin-bottom:8px"><div class="muted small">Nombre de pieds attendus</div><b>' + a.fmt(c.ai.pieds) + ' pieds</b>' + (c.ai.piedsTxt ? '<div class="small muted">' + esc(c.ai.piedsTxt) + '</div>' : '') + '</div>' : '') +
+        /* Ajouter, tout en haut (le propriétaire, 21/12/2026, vidéo : il cherchait où ajouter une dépense ; les touches étaient tout en bas, sous le long calcul de l'assistant). */
+        (ed ? '<div class="cu-add"><div class="cu-add-t">Ajouter une dépense payée pour cette culture</div><div class="cu-add-r">' + QPAY.map(function (q) { return '<button type="button" class="btn sm" data-pq="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div>' +
+          '<div class="small muted">Elle est notée dans Dépenses, l\'argent sort du compte, et elle compte dans cette culture.</div>' +
+          '<div class="cu-add-r" style="margin-top:8px"><button type="button" class="btn sm ghost" data-ow>+ Travail fait</button><button type="button" class="btn sm ghost" data-oh>+ Récolte</button></div></div>' : '') +
+        '<div class="card"><div class="card-h"><span>Système d\'arrosage</span>' + (ed ? '<button type="button" class="btn sm ghost" id="oIr">' + (ir.type && !ir.def ? 'Modifier' : 'Définir') + '</button>' : '') + '</div><div style="padding:10px 12px">' +
+          (ir.type ? '💧 ' + esc(irrTxt(ir)) + (ir.def ? '<div class="small muted">D\'après le champ. Touchez « Définir » pour préciser : l\'eau, la pompe, combien de fois par jour.</div>' : '') : '<span class="muted">Pas encore défini' + (ed ? ' : touchez « Définir ».' : '.') + '</span>') + '</div></div>' +
+        (c.ai ? '<div class="card"><div class="card-h"><span>Calcul de l\'assistant agronome</span><button type="button" class="btn sm ghost" id="oAiT">Voir le détail</button></div><div style="padding:10px 12px">' +
+          /* Bref et clair : l'essentiel en quelques lignes ; tout le calcul s'ouvre avec « Voir le détail » (rien n'est retiré). */
+          '<div id="oAiS">' + [['Pieds attendus', np ? a.fmt(np) : ''], ['Espacement', court(c.ai.esp)], ['Semence', court(c.ai.semence)], ['Récolte attendue', court(c.ai.recolte)]].filter(function (x) { return x[1]; }).map(function (x) { return '<div style="margin:4px 0"><b>' + x[0] + ' :</b> ' + esc(x[1]) + '</div>'; }).join('') + '</div><div id="oAiD" hidden>' +
+          (np ? '<div class="kpi" style="margin-bottom:8px"><div class="muted small">Nombre de pieds attendus</div><b>' + a.fmt(np) + ' pieds</b>' + (c.ai.piedsTxt ? '<div class="small muted">' + esc(c.ai.piedsTxt) + '</div>' : '') + '</div>' : '') +
           [['Espacement', c.ai.esp], ['Pépinière', c.ai.pep], ['Semence', c.ai.semence], ['Récolte attendue', c.ai.recolte]].filter(function (x) { return x[1]; }).map(function (x) { return '<div style="margin:6px 0"><b>' + x[0] + ' :</b> ' + esc(x[1]) + '</div>'; }).join('') +
           ((c.ai.intrants || []).length ? '<div style="margin-top:8px"><b>Intrants pour cette surface :</b>' + c.ai.intrants.map(function (x) { return '<div class="small" style="margin:4px 0">• <b>' + esc(x.n) + '</b> : ' + esc(x.q) + (x.w ? ' · ' + esc(x.w) : '') + '</div>'; }).join('') + '</div>' : '') +
-          (c.ai.conseil ? '<div class="note small" style="margin-top:8px;white-space:pre-wrap">' + esc(c.ai.conseil) + '</div>' : '') +
+          (c.ai.conseil ? '<div class="note small" style="margin-top:8px;white-space:pre-wrap">' + esc(c.ai.conseil) + '</div>' : '') + '</div>' +
           '<div class="small muted">Calculé le ' + new Date(c.ai.at).toLocaleDateString('fr-FR') + '</div></div></div>' : '') +
         (ed ? '<button class="btn ghost full" id="oAi" style="margin:6px 0">' + (c.ai ? 'Refaire le calcul de l\'assistant' : 'Calcul de l\'assistant : pieds, espacement, étapes') + '</button>' : '') +
         '<div class="card"><div class="card-h"><span>Étapes</span></div><div class="list">' + (c.plan || []).map(function (s) { var dn = (c.done || {})[s.k], n = diff(s.d, t);
-          return '<div class="item"><div class="grow">' + (dn ? '✅ ' : n < 0 ? '⚠️ ' : '⏳ ') + esc(s.t) + (s.x ? '<div class="small" style="margin-top:3px">' + esc(s.x) + '</div>' : '') + '<div class="small muted">' + fr(s.d) + (dn ? ' · fait par ' + esc(dn.by || '') : '') + (s.ok === false ? ' · à valider' : '') + '</div></div>' + (ed ? '<button class="btn sm ghost" data-k="' + esc(s.k) + '">' + (dn ? 'Annuler' : 'Fait') + '</button>' : '') + '</div>'; }).join('') + '</div></div>' +
-        '<div class="card"><div class="card-h"><span>Travaux et dépenses</span></div><div class="list">' + (function () {
-          var P = paid(c), L = (c.works || []).map(function (w) { return { d: w.d || '', h: '<div class="item"><div class="grow"><b>' + esc(w.t) + '</b>' + (w.x ? ' · ' + esc(w.x) : '') + '<div class="small muted">' + fr(w.d) + ' · ' + esc(w.by || '') + '</div></div><b>' + (w.cost ? a.fmt(w.cost) + ' F' : '') + '</b></div>' }; })
+          return '<div class="item"><div class="grow">' + (dn ? '✅ ' : n < 0 ? '⚠️ ' : '⏳ ') + esc(s.t) + (s.x ? (String(s.x).length > 170 ? '<div class="small" style="margin-top:3px" data-more="' + esc(s.x) + '">' + esc(court(s.x, 150)) + ' <u>voir plus</u></div>' : '<div class="small" style="margin-top:3px">' + esc(s.x) + '</div>') : '') + '<div class="small muted">' + fr(s.d) + (dn ? ' · fait par ' + esc(dn.by || '') : '') + (s.ok === false ? ' · à valider' : '') + '</div></div>' + (ed ? '<button class="btn sm ghost" data-k="' + esc(s.k) + '">' + (dn ? 'Annuler' : 'Fait') + '</button>' : '') + '</div>'; }).join('') + '</div></div>' +
+        '<div class="card" id="oTd" style="scroll-margin-top:64px"><div class="card-h"><span>Travaux et dépenses</span>' + (ed ? '<button type="button" class="btn sm" data-pq="">+ Dépense</button>' : '') + '</div><div class="list">' + (function () {
+          /* Un coût noté seulement dans la culture (avant la v949) n'est ni dans Dépenses ni dans les comptes : « Mettre dans Dépenses » en fait une vraie dépense, comptée une seule fois. */
+          var P = paid(c), L = (c.works || []).map(function (w, i) { return { d: w.d || '', h: '<div class="item"><div class="grow"><b>' + esc(w.t) + '</b>' + (w.x ? ' · ' + esc(w.x) : '') + '<div class="small muted">' + fr(w.d) + ' · ' + esc(w.by || '') + (w.exp ? ' · coût noté dans Dépenses' : +w.cost > 0 ? ' · noté ici seulement, pas encore dans Dépenses ni dans les comptes' : '') + '</div>' + (ed && +w.cost > 0 ? '<div style="margin-top:4px"><button type="button" class="btn sm ghost" data-wx="' + i + '">Mettre dans Dépenses</button></div>' : '') + '</div><b>' + (w.cost ? a.fmt(w.cost) + ' F' : '') + '</b></div>' }; })
             .concat(P.map(function (x) { return { d: x.date || '', h: '<div class="item"><div class="grow"><b>💰 ' + esc(EXL(x.cat)) + '</b>' + (x.note ? ' · ' + esc(x.note) : '') + '<div class="small muted">' + fr(x.date) + ' · ' + esc(x.byName || '') + ' · payé, noté dans Dépenses</div></div><b>' + a.fmt(x.amount) + ' F</b></div>' }; }));
-          if (c.seedCost && !P.some(function (x) { return x.cat === 'semences'; })) L.push({ d: c.sow || '', h: '<div class="item"><div class="grow"><b>Semence</b>' + (c.seed ? ' · ' + esc(c.seed) : '') + '<div class="small muted">coût écrit dans la fiche de la culture</div></div><b>' + a.fmt(c.seedCost) + ' F</b></div>' });
+          if (c.seedCost && !P.some(function (x) { return x.cat === 'semences'; })) L.push({ d: c.sow || '', h: '<div class="item"><div class="grow"><b>Semence</b>' + (c.seed ? ' · ' + esc(c.seed) : '') + '<div class="small muted">coût écrit dans la fiche de la culture, pas encore dans Dépenses ni dans les comptes</div>' + (ed ? '<div style="margin-top:4px"><button type="button" class="btn sm ghost" id="oSx">Mettre dans Dépenses</button></div>' : '') + '</div><b>' + a.fmt(c.seedCost) + ' F</b></div>' });
           L.sort(function (x, y) { return x.d < y.d ? 1 : -1; });
           return L.length ? L.map(function (x) { return x.h; }).join('') : '<div class="empty">Aucun travail ni dépense notés.</div>'; })() + '</div></div>' +
-        '<div class="card"><div class="card-h"><span>Récoltes</span></div><div class="list">' + ((c.harvests || []).length ? c.harvests.map(function (r) { return '<div class="item"><div class="grow">' + fr(r.d) + (r.qual ? ' · ' + esc(r.qual) : '') + '</div><b>' + a.fmt(r.q) + ' ' + esc(T.u) + '</b></div>'; }).join('') : '<div class="empty">Pas encore de récolte.</div>') + '</div></div>' +
+        '<div class="card" id="oRc" style="scroll-margin-top:64px"><div class="card-h"><span>Récoltes</span>' + (ed ? '<button type="button" class="btn sm" data-oh>+ Récolte</button>' : '') + '</div><div class="list">' + ((c.harvests || []).length ? c.harvests.map(function (r) { return '<div class="item"><div class="grow">' + fr(r.d) + (r.qual ? ' · ' + esc(r.qual) : '') + '</div><b>' + a.fmt(r.q) + ' ' + esc(T.u) + '</b></div>'; }).join('') : '<div class="empty">Pas encore de récolte.</div>') + '</div></div>' +
         (T.note ? '<div class="note small">' + esc(T.note) + '</div>' : '') +
         '<div class="card"><div class="card-h"><span>Conseils de l\'assistant : techniques et intrants</span></div><div style="padding:10px 12px">' +
           '<div class="chips" id="oQ" style="flex-wrap:wrap">' + QS.map(function (q, i) { return '<button type="button" class="chip" data-q="' + i + '">' + esc(q) + '</button>'; }).join('') + '</div>' +
@@ -289,10 +334,23 @@
           '<button class="btn full" id="oAsk" style="margin-top:8px">Demander à l\'assistant</button><div id="oAns"></div>' +
           ((c.advice || []).length ? '<div class="list" style="margin-top:8px">' + c.advice.slice().reverse().map(function (v) { return '<div class="item"><div class="grow"><b>' + esc(v.q) + '</b><div class="small" style="white-space:pre-wrap">' + esc(v.r) + '</div><div class="small muted">' + new Date(v.at).toLocaleDateString('fr-FR') + ' · ' + esc(v.by || '') + '</div></div></div>'; }).join('') + '</div>' : '') +
         '</div></div>' +
-        (ed ? '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="oP">+ Dépense payée (semences, engrais, traitement)</button><button class="btn" id="oW">+ Travail</button><button class="btn" id="oH">+ Récolte</button><button class="btn ghost" id="oE">Modifier</button><button class="btn ghost" id="oF">' + (c.status === 'fin' ? 'Remettre en cours' : 'Terminer la culture') + '</button></div>' : ''), function (el, close) {
+        (ed ? '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="oP">+ Dépense payée (engrais, traitement, journaliers…)</button><button class="btn" id="oW">+ Travail</button><button class="btn" id="oH">+ Récolte</button><button class="btn ghost" id="oE">Modifier</button><button class="btn ghost" id="oF">' + (c.status === 'fin' ? 'Remettre en cours' : 'Terminer la culture') + '</button></div>' : ''), function (el, close) {
           [].forEach.call(el.querySelectorAll('[data-k]'), function (b) { b.onclick = function () { mark(c, b.dataset.k, !(c.done || {})[b.dataset.k]); close(); }; });
           ask(c, el);
+          var at = el.querySelector('#oAiT'); if (at) at.onclick = function () { var d = el.querySelector('#oAiD'); d.hidden = !d.hidden; el.querySelector('#oAiS').hidden = !d.hidden; this.textContent = d.hidden ? 'Voir le détail' : 'Cacher le détail'; };
+          [].forEach.call(el.querySelectorAll('[data-more]'), function (x) { x.onclick = function () { x.textContent = x.dataset.more; x.removeAttribute('data-more'); x.onclick = null; }; });
+          /* Les deux cases du haut mènent à leur détail, plus bas dans la fenêtre. */
+          var jump = function (i) { var x = el.querySelector('#' + i); if (x) x.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+          el.querySelector('#oKd').onclick = function () { jump('oTd'); }; el.querySelector('#oKh').onclick = function () { jump('oRc'); };
           if (!ed) return;
+          var later = function (f) { close(); setTimeout(f, 250); };
+          [].forEach.call(el.querySelectorAll('[data-pq]'), function (b) { b.onclick = function () { var k = b.dataset.pq; later(function () { payExp(c, k === 'eau' ? { cat: ir.pump === 'moto' ? 'carburant' : 'electricite', note: 'Arrosage' } : { cat: k }); }); }; });
+          [].forEach.call(el.querySelectorAll('[data-ow]'), function (b) { b.onclick = function () { later(function () { workSheet(c); }); }; });
+          [].forEach.call(el.querySelectorAll('[data-oh]'), function (b) { b.onclick = function () { later(function () { harvSheet(c); }); }; });
+          [].forEach.call(el.querySelectorAll('[data-wx]'), function (b) { b.onclick = function () { var w = (c.works || [])[+b.dataset.wx]; if (!w || !(+w.cost > 0)) return;
+            later(function () { payExp(c, { cat: WCAT[w.t] || 'autres', amount: w.cost, note: [w.t, w.x].filter(Boolean).join(' : '), date: w.d, done: function (id) { if (id) workMoved(c.id, w, id); } }); }); }; });
+          var sx = el.querySelector('#oSx'); if (sx) sx.onclick = function () { later(function () { payExp(c, { cat: 'semences', amount: c.seedCost, note: 'Semence' + (c.seed ? ' : ' + c.seed : ''), date: c.sow }); }); };
+          el.querySelector('#oIr').onclick = function () { later(function () { irrSheet(c); }); };
           el.querySelector('#oAi').onclick = function () { var b = this; b.disabled = true; b.textContent = '⏳ L\'assistant calcule… (jusqu\'à 2 minutes)'; aiPlan(c, b).then(function () { close(); }); };
           el.querySelector('#oE').onclick = function () { close(); setTimeout(function () { cultSheet(c); }, 250); };
           el.querySelector('#oF').onclick = function () { save(c.id, { status: c.status === 'fin' ? 'cours' : 'fin' }).then(function () { close(); a.toast('Enregistré'); }); };
@@ -306,13 +364,51 @@
         '<label class="field"><span>Détail</span><input class="input" id="wX" maxlength="120" placeholder="ex. urée 50 kg, 3 journaliers…"></label>' +
         '<div class="grid2f"><label class="field"><span>Jour</span><input class="input" id="wD" type="date" value="' + day() + '"></label><label class="field"><span>Coût (F)</span><input class="input" id="wC" type="number" inputmode="numeric" min="0"></label></div>' +
         '<div class="small muted" id="wNt"></div><button class="btn full" id="wGo">Enregistrer</button>', function (el, close) {
-          /* Engrais, traitement, semence avec un coût : c'est une vraie dépense (l'argent sort du compte) : « Nouvelle dépense » s'ouvre déjà remplie et reliée à la culture. */
-          var PAYK = { 'Engrais': 'engrais', 'Traitement': 'traitements', 'Semence': 'semences' }, ty = WORK[0], nt = function () { el.querySelector('#wNt').textContent = PAYK[ty] ? 'Avec un coût, c\'est noté dans Dépenses (catégorie « ' + EXL(PAYK[ty]) + ' », reliée à cette culture) : l\'argent sort du compte et compte une seule fois.' : 'Si l\'argent est déjà noté dans Dépenses (Saloum Agro), mettez 0 ici pour ne pas le compter deux fois.'; }; nt();
+          /* Tout travail avec un coût est une vraie dépense (l'argent sort du compte) : « Nouvelle dépense » s'ouvre déjà remplie et reliée à la culture
+             (avant la v949 : seulement engrais, traitement et semence ; les journaliers, le sarclage, l'arrosage et le transport restaient notés dans la culture seulement). */
+          var PAYK = WCAT, ty = WORK[0], nt = function () { el.querySelector('#wNt').textContent = 'Avec un coût, c\'est noté dans Dépenses (catégorie « ' + EXL(PAYK[ty]) + ' », que vous pouvez changer), relié à cette culture : l\'argent sort du compte et compte une seule fois. Déjà noté dans Dépenses ? Laissez le coût vide ici, puis dans Dépenses touchez « Catégorie et culture » pour le relier.'; }; nt();
           el.querySelector('#wT').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; ty = b.dataset.t; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); nt(); };
           el.querySelector('#wGo').onclick = function () { var b = this, w = { t: ty, x: el.querySelector('#wX').value.trim(), d: el.querySelector('#wD').value || day(), cost: Math.round(+el.querySelector('#wC').value || 0), by: a.myName() };
             if (PAYK[ty] && w.cost > 0) { close(); return setTimeout(function () { payExp(c, { cat: PAYK[ty], amount: w.cost, note: [ty, w.x].filter(Boolean).join(' : '), date: w.d }); }, 250); }
             b.disabled = true;
             save(c.id, { works: firebase.firestore.FieldValue.arrayUnion(w) }).then(function () { close(); a.toast('Travail noté'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
+        });
+    }
+    /* Le coût d'un ancien travail vient d'être noté dans Dépenses : il ne reste plus dans la culture (jamais compté deux fois). Le travail reste, avec `exp` = la dépense. */
+    function workMoved(cid, w, id) {
+      var same = function (x) { return !x.exp && x.t === w.t && (x.x || '') === (w.x || '') && (x.d || '') === (w.d || '') && (+x.cost || 0) === (+w.cost || 0); };
+      var go = function () { return col().doc(cid).get().then(function (d) { var L = (((d.data && d.data()) || {}).works || []).slice(), k = -1; L.forEach(function (x, i) { if (k < 0 && same(x)) k = i; }); if (k < 0) return;
+        L[k] = Object.assign({}, L[k], { cost: 0, costOld: +w.cost || 0, exp: id }); return save(cid, { works: L }); }); };
+      return go().catch(function () { return go(); }).catch(function () { a.toast('La dépense est notée dans Dépenses, mais son coût est resté aussi dans la culture (compté deux fois ici). Annulez cette dépense dans Dépenses, puis réessayez.'); });
+    }
+    /* Système d'arrosage de la culture (v949) : le genre, d'où vient l'eau, la pompe, combien de fois ; pour le goutte-à-goutte, les gaines et les goutteurs. */
+    function irrSheet(c) {
+      var i0 = irrOf(c, champs().filter(function (x) { return x.id === c.champ; })[0]), ty = i0.type || '', src = i0.src || '', pump = i0.pump || '', per = i0.per === 'sem' ? 'sem' : 'jour';
+      var chips = function (id, M, cur, at) { return '<div class="chips" id="' + id + '" style="flex-wrap:wrap">' + Object.keys(M).map(function (k) { return '<button type="button" class="chip' + (cur === k ? ' on' : '') + '" ' + at + '="' + k + '">' + esc(M[k]) + '</button>'; }).join('') + '</div>'; };
+      var num = function (id, v, ph) { return '<input class="input" id="' + id + '" type="number" inputmode="decimal" min="0" step="any" value="' + esc(v || '') + '" placeholder="' + ph + '">'; };
+      a.sheet('<h2>Système d\'arrosage</h2><div class="muted small">' + esc(cName(c)) + '</div>' +
+        /* Une liste (pas des touches) : c'est la première case de la fenêtre, elle reste en haut à l'ouverture. */
+        '<label class="field"><span>Comment cette culture est arrosée *</span><select class="input" id="iT"><option value="">— choisir —</option>' + Object.keys(IRR).map(function (k) { return '<option value="' + k + '"' + (ty === k ? ' selected' : '') + '>' + esc(IRR[k]) + '</option>'; }).join('') + '</select></label>' +
+        '<div id="iW"><div class="field"><span>D\'où vient l\'eau</span>' + chips('iS', IRS, src, 'data-v') + '</div>' +
+        '<div class="field"><span>La pompe</span>' + chips('iP', IRP, pump, 'data-v') + '</div>' +
+        '<div class="field"><span>Combien de fois on arrose</span><div class="chips" id="iR"><button type="button" class="chip' + (per === 'jour' ? ' on' : '') + '" data-v="jour">Par jour</button><button type="button" class="chip' + (per === 'sem' ? ' on' : '') + '" data-v="sem">Par semaine</button></div></div>' +
+        '<div class="grid2f"><label class="field"><span id="iNl">Nombre de fois</span>' + num('iN', i0.n, 'ex. 2') + '</label><label class="field"><span>Minutes à chaque fois</span>' + num('iM', i0.min, 'ex. 30') + '</label></div>' +
+        '<div id="iG"><div class="small muted" style="margin:2px 0 6px">Goutte-à-goutte, si vous le savez (facultatif) :</div>' +
+        '<div class="grid2f"><label class="field"><span>Écart entre deux gaines (cm)</span>' + num('iGa', i0.gaine, 'ex. 40') + '</label><label class="field"><span>Écart entre deux goutteurs (cm)</span>' + num('iGt', i0.gout, 'ex. 20') + '</label></div>' +
+        '<label class="field"><span>Débit d\'un goutteur (litres par heure)</span>' + num('iDe', i0.debit, 'ex. 1,6') + '</label></div></div>' +
+        '<label class="field"><span>Remarque</span><input class="input" id="iX" maxlength="160" placeholder="ex. arrosage le matin et le soir" value="' + esc(i0.note || '') + '"></label>' +
+        '<div class="small muted">L\'assistant agronome en tient compte pour ses calculs et ses conseils.</div><button class="btn full" id="iGo">Enregistrer</button>', function (el, close) {
+          var $ = function (i) { return el.querySelector('#' + i); }, f = function (i) { var v = parseFloat(String($(i).value).replace(',', '.')); return v > 0 ? Math.round(v * 100) / 100 : 0; };
+          var pick = function (id, set, free) { $(id).onclick = function (e) { var b = e.target.closest('[data-v]'); if (!b) return; var v = b.dataset.v, cur = set(); v = free && cur === v ? '' : v; set(v); [].forEach.call(this.children, function (x) { x.classList.toggle('on', x.dataset.v === v); }); show(); }; };
+          var show = function () { $('iW').hidden = ty === 'pluie'; $('iG').hidden = ty !== 'goutte'; $('iNl').textContent = per === 'sem' ? 'Nombre de fois par semaine' : 'Nombre de fois par jour'; };
+          $('iT').onchange = function () { ty = this.value; show(); }; pick('iS', function (v) { if (v !== undefined) src = v; return src; }, true); pick('iP', function (v) { if (v !== undefined) pump = v; return pump; }, true); pick('iR', function (v) { if (v !== undefined) per = v; return per; });
+          show();
+          $('iGo').onclick = function () { var b = this; if (!ty) return a.toast('Choisissez comment la culture est arrosée');
+            var d = { type: ty, note: $('iX').value.trim(), at: Date.now(), by: a.myName() };
+            if (ty !== 'pluie') { d.src = src; d.pump = pump; d.per = per; d.n = f('iN'); d.min = f('iM'); }
+            if (ty === 'goutte') { d.gaine = f('iGa'); d.gout = f('iGt'); d.debit = f('iDe'); }
+            b.disabled = true; save(c.id, { irr: d }).then(function () { close(); a.toast('Arrosage enregistré : ' + IRR[ty] + '. Pour que l\'assistant en tienne compte, touchez « Refaire le calcul de l\'assistant ».'); a.log('agro', a.myName() + ' a défini l\'arrosage de ' + cName(c) + ' : ' + irrTxt(d)); })
+              .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
         });
     }
     function harvSheet(c) {

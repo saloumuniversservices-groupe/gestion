@@ -2852,3 +2852,8 @@ button.co-pick .co-tx{overflow-wrap:break-word;text-align:left}
 .wz-st{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .wz-st::-webkit-scrollbar{display:none}
 .wz-st>div{flex:1 0 auto;min-width:44px;overflow:visible;text-overflow:clip;font-size:12px}
+/* Suivi des cultures (v949) : « Ajouter une dépense payée » en haut d'une culture, sous les deux cases (le propriétaire, 21/12/2026 : il cherchait où ajouter une dépense). */
+.cu-add{border:1px solid #cfe2c8;border-left:4px solid var(--vert);border-radius:12px;background:var(--vert-clair);padding:10px 12px;margin:10px 0}
+.cu-add-t{font-weight:700;color:var(--vert-fonce);margin-bottom:8px}
+.cu-add-r{display:flex;flex-wrap:wrap;gap:6px}
+.cu-add>.small{margin-top:6px}
