@@ -427,7 +427,7 @@
         '<div class="at-sec">Derniers mouvements</div><div class="card list">' + (mv.length ? mv.map(function (m) { var c = g.filter(function (x) { return x.id === m.acct; })[0]; return '<div class="item"><span class="grow">' + esc(m.label) + '<div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(m.t))) + ' · ' + esc(c ? short(c) : '') + ' · ' + esc(NAME[m.acc] || m.acc) + '</div></span><b style="color:' + (m.amt < 0 ? '#c1502a' : 'var(--vert)') + '">' + (m.amt < 0 ? '− ' : '+ ') + a.fmt(Math.abs(Math.round(m.amt))) + ' F</b></div>'; }).join('') : '<div class="empty">Aucun mouvement.</div>') + '</div>' +
         '<button class="btn ghost full" id="gsC" style="margin-top:8px">Fermer</button>', function (sh, close) {
           sh.querySelector('#gsC').onclick = close;
-          sh.querySelectorAll('[data-sub]').forEach(function (b) { b.onclick = function () { var c = accs.filter(function (x) { return x.id === b.dataset.sub; })[0]; close(); setTimeout(function () { fixSheet(c); }, 50); }; });
+          sh.querySelectorAll('[data-sub]').forEach(function (b) { b.onclick = function () { var c = accs.filter(function (x) { return x.id === b.dataset.sub; })[0]; fixSheet(c); }; }); /* par-dessus (règle du Retour, v954) : le Retour revient à « Versements Saloum Agro » */
         });
     };
     var fixSheet = function (c) {

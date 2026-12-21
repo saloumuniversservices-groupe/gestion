@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '953'; window.SU_V = APP_V;
+  var APP_V = '954'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -233,8 +233,11 @@
     var no = function () { try { window.SU.toast('Lecture seule : demandez à Mandiaye de le faire'); } catch (e) {} var e = new Error('lecture seule'); e.code = 'lecture-seule'; return Promise.reject(e); };
     var top = function (ref) { var p = String(ref.path || ''); return p.split('/')[0]; };
     var self = function (ref) { return top(ref) === 'staff' && window.SU && ref.id === window.SU.S.email; };
-    ['set', 'update', 'delete'].forEach(function (m) { var f = F.DocumentReference.prototype[m]; F.DocumentReference.prototype[m] = function () { if (ro(this) && !OK[top(this)] && !self(this)) return no(); return f.apply(this, arguments); }; });
-    var add = F.CollectionReference.prototype.add; F.CollectionReference.prototype.add = function () { if (ro(this) && !OK[top(this)]) return no(); return add.apply(this, arguments); };
+    /* Mon espace privé : son propriétaire y écrit, même avec un compte en lecture (la base n'ouvre `prive` qu'à son compte). Avant, « Le client a payé », « Enregistrer » d'un robinet,
+       « + Ajouter », « Prix de l'eau » et « Retirer » étaient refusés ici (« Lecture seule ») ; seul « Faire le relevé » passait (v954). */
+    var mine = function (ref) { return top(ref) === 'prive' && !!(window.SU_PRIVE && window.SU_PRIVE.ok && window.SU_PRIVE.ok()); };
+    ['set', 'update', 'delete'].forEach(function (m) { var f = F.DocumentReference.prototype[m]; F.DocumentReference.prototype[m] = function () { if (ro(this) && !OK[top(this)] && !self(this) && !mine(this)) return no(); return f.apply(this, arguments); }; });
+    var add = F.CollectionReference.prototype.add; F.CollectionReference.prototype.add = function () { if (ro(this) && !OK[top(this)] && !mine(this)) return no(); return add.apply(this, arguments); };
     var cm = F.WriteBatch.prototype.commit; F.WriteBatch.prototype.commit = function () { if (ro()) return no(); return cm.apply(this, arguments); };
     var rt = F.Firestore.prototype.runTransaction; F.Firestore.prototype.runTransaction = function () { if (ro()) return no(); return rt.apply(this, arguments); };
   })();

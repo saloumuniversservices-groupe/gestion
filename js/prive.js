@@ -30,6 +30,11 @@
       '<input class="input" id="pvQ" placeholder="Chercher…" autocomplete="off">' +
       '<div id="pvK"></div><div class="card"><div class="list" id="pvL"><div class="empty">Chargement…</div></div></div></div>');
     var col = function () { return a.db.collection('prive'); };
+    /* Règle du Retour (v954) : une fenêtre ouverte depuis une autre fenêtre s'ouvre par-dessus (on ne ferme plus la première pour ouvrir la suivante) :
+       le Retour ramène à la fenêtre d'avant, à la même hauteur. La fenêtre du dessous se redessine sur place dès que ses chiffres changent :
+       live(fenêtre, redessiner), appelé à chaque lecture de la base (liveRun). */
+    var LV = [], live = function (el, f) { LV.push({ el: el, f: f }); };
+    var liveRun = function () { LV = LV.filter(function (w) { return document.body.contains(w.el); }); LV.forEach(function (w) { try { w.f(); } catch (e) {} }); };
     var mine = function () { return all.filter(function (x) { return x.t === tab && x.k !== 'robinet' && x.k !== 'reglage' && (!q || JSON.stringify([x.title, x.text, x.mode]).toLowerCase().indexOf(q) >= 0); }); };
     var draw = function () {
       /* Reçus du même jour dans l'ordre de ses fiches (demande du propriétaire, 10/12/2026 : « Omar Ndiaye en tête, Aly Diop en bas ») : n° du robinet, puis ordre d'enregistrement. */
@@ -153,13 +158,14 @@
       });
     }
     function robList() {
-      var T = { f: 0, p: 0 }; robs().forEach(function (r) { var c = acct(r); T.f += c.f; T.p += c.p; });
-      a.sheet('<h2>Robinets et comptes des clients</h2><div class="small muted">' + robs().length + ' robinets · facturé ' + a.fmt(T.f) + ' F · payé ' + a.fmt(T.p) + ' F · <b>reste ' + a.fmt(T.f - T.p) + ' F</b></div><input class="input" id="rbQ" placeholder="Chercher un client…" style="margin-top:8px">' + (RO ? '<div style="height:8px"></div>' : '<button class="btn full" id="rbN" style="margin:8px 0">+ Nouveau client</button>') + '<div class="list" id="rbL"></div>', function (el, close) {
+      var tot = function () { var T = { f: 0, p: 0 }; robs().forEach(function (r) { var c = acct(r); T.f += c.f; T.p += c.p; }); return robs().length + ' robinets · facturé ' + a.fmt(T.f) + ' F · payé ' + a.fmt(T.p) + ' F · <b>reste ' + a.fmt(T.f - T.p) + ' F</b>'; };
+      a.sheet('<h2>Robinets et comptes des clients</h2><div class="small muted" id="rbT">' + tot() + '</div><input class="input" id="rbQ" placeholder="Chercher un client…" style="margin-top:8px">' + (RO ? '<div style="height:8px"></div>' : '<button class="btn full" id="rbN" style="margin:8px 0">+ Nouveau client</button>') + '<div class="list" id="rbL"></div>', function (el, close) {
           var paint = function () { var q = el.querySelector('#rbQ').value.trim().toLowerCase(); el.querySelector('#rbL').innerHTML = robs().filter(function (r) { return !q || String(r.name).toLowerCase().indexOf(q) >= 0; }).map(function (r) { var l = lastOf(r), c = acct(r);
             return '<button type="button" class="item" data-r="' + esc(r.id) + '"><div class="grow"><b>' + rangTag(r) + esc(r.name) + '</b><div class="small muted">' + esc([r.num ? 'Robinet ' + r.num : '', r.phone ? '📱 ' + r.phone : 'pas de numéro'].filter(Boolean).join(' · ')) + ' · dernier relevé : ' + (l ? esc(String(l.v)) + ' ' + esc(reg().unit) + (l.d ? ' (' + fr(l.d) + ')' : '') : 'aucun') + '</div></div><span class="badge">' + (c.rest > 0 ? 'doit ' + a.fmt(c.rest) + ' F' : 'à jour') + '</span></button>'; }).join('') || '<div class="empty">Aucun robinet.</div>';
-            [].forEach.call(el.querySelectorAll('[data-r]'), function (b) { b.onclick = function () { close(); setTimeout(function () { robSheet(robs().filter(function (r) { return r.id === b.dataset.r; })[0]); }, 250); }; }); };
+            [].forEach.call(el.querySelectorAll('[data-r]'), function (b) { b.onclick = function () { robSheet(robs().filter(function (r) { return r.id === b.dataset.r; })[0]); }; }); }; /* par-dessus : le Retour revient à cette liste */
           el.querySelector('#rbQ').oninput = paint; paint();
-          if (el.querySelector('#rbN')) el.querySelector('#rbN').onclick = function () { close(); setTimeout(function () { robSheet(null); }, 250); };
+          if (el.querySelector('#rbN')) el.querySelector('#rbN').onclick = function () { robSheet(null); };
+          live(el, function () { var y = el.scrollTop; el.querySelector('#rbT').innerHTML = tot(); paint(); el.scrollTop = y; });
         });
     }
     /* Fiche d'un client en lecture seule (Elhadji) : son compte, ses relevés et ses paiements, rien à changer. */
@@ -170,15 +176,18 @@
         '<div class="note">' + (c.rest ? 'Reste à payer : <b>' + a.fmt(c.rest) + ' F</b>' : c.avance ? 'Tout est payé · avance : <b>' + a.fmt(c.avance) + ' F</b>' : 'Tout est payé ✅') + '</div>' +
         (L.length ? '<div class="card"><div class="card-h"><span>Ses relevés</span></div><div class="list">' + L.map(function (x) { return '<button type="button" class="item" data-rv="' + esc(x.id) + '"><div class="grow">' + fr(x.d) + ' · ' + (x.first ? 'premier relevé : ' + esc(String(x.cur)) : esc(String(x.prev)) + ' → ' + esc(String(x.cur)) + ' = ' + esc(String(x.conso)) + ' ' + esc(x.unit || 'm³')) + '<div class="small muted">' + esc(relSt(x).t) + '</div></div><b>' + (x.first ? '' : a.fmt(x.amount) + ' F') + '</b></button>'; }).join('') + '</div></div>' : '') +
         (c.pays.length ? '<div class="card"><div class="card-h"><span>Ses paiements</span></div><div class="list">' + c.pays.map(function (y) { return '<div class="item"><div class="grow">' + fr(y.d) + ' · ' + esc(y.mode || '') + (y.by ? ' · ' + esc(y.by) : '') + '</div><b>' + a.fmt(y.amount) + ' F</b></div>'; }).join('') + '</div></div>' : ''), function (el, close) {
-          [].forEach.call(el.querySelectorAll('[data-rv]'), function (b) { b.onclick = function () { var x = L.filter(function (z) { return z.id === b.dataset.rv; })[0]; if (!x) return; close(); setTimeout(function () { relOpen(x); }, 250); }; });
+          [].forEach.call(el.querySelectorAll('[data-rv]'), function (b) { b.onclick = function () { var x = L.filter(function (z) { return z.id === b.dataset.rv; })[0]; if (!x) return; relOpen(x); }; });
         });
     }
     function robSheet(r) {
       if (RO) return robView(r);
       r = r || {}; var c = r.id ? acct(r) : null, L = r.id ? rels(r) : [];
+      var accH = function () { return c ? '<div class="grid2f"><div class="kpi"><div class="muted small">Facturé</div><b>' + a.fmt(c.f) + ' F</b></div><div class="kpi"><div class="muted small">Payé</div><b>' + a.fmt(c.p) + ' F</b></div></div>' +
+        '<div class="note">' + (c.rest ? 'Reste à payer : <b>' + a.fmt(c.rest) + ' F</b>' : c.avance ? 'Tout est payé · avance : <b>' + a.fmt(c.avance) + ' F</b>' : 'Tout est payé ✅') + '</div>' : ''; };
+      var lsH = function () { return (L.length ? '<div class="card"><div class="card-h"><span>Ses relevés</span></div><div class="list">' + L.map(function (x) { return '<div class="item"><div class="grow">' + fr(x.d) + ' · ' + (x.first ? 'premier relevé : ' + esc(String(x.cur)) + ' (non facturé)' : esc(String(x.prev)) + ' → ' + esc(String(x.cur)) + ' = ' + esc(String(x.conso)) + ' ' + esc(x.unit || 'm³')) + '<div class="small muted">' + esc(relSt(x).t) + '</div></div><b>' + (x.first ? '' : a.fmt(x.amount) + ' F') + '</b></div>'; }).join('') + '</div></div>' : '') +
+        (c && c.pays.length ? '<div class="card"><div class="card-h"><span>Ses paiements</span></div><div class="list">' + c.pays.map(function (y) { return '<div class="item"><div class="grow">' + fr(y.d) + ' · ' + esc(y.mode || '') + (y.by ? ' · ' + esc(y.by) : '') + '</div><b>' + a.fmt(y.amount) + ' F</b><button class="btn ghost sm" data-pp="' + esc(y.id || '') + '">Imprimer</button></div>'; }).join('') + '</div></div>' : ''); };
       a.sheet('<h2>' + (r.id ? esc(r.name) : 'Nouveau client (robinet)') + '</h2>' +
-        (c ? '<div class="grid2f"><div class="kpi"><div class="muted small">Facturé</div><b>' + a.fmt(c.f) + ' F</b></div><div class="kpi"><div class="muted small">Payé</div><b>' + a.fmt(c.p) + ' F</b></div></div>' +
-          '<div class="note">' + (c.rest ? 'Reste à payer : <b>' + a.fmt(c.rest) + ' F</b>' : c.avance ? 'Tout est payé · avance : <b>' + a.fmt(c.avance) + ' F</b>' : 'Tout est payé ✅') + '</div><button class="btn full" id="rPay" style="margin-bottom:8px">Le client a payé</button>' : '') +
+        (c ? '<div id="rAc">' + accH() + '</div><button class="btn full" id="rPay" style="margin-bottom:8px">Le client a payé</button>' : '') +
         '<div class="grid2f"><label class="field"><span>Nom du client *</span><input class="input" id="rN" maxlength="80" value="' + esc(r.name || '') + '"></label>' +
         '<label class="field"><span>Rang dans la liste (1 = en tête)</span><input class="input" id="rR" type="number" inputmode="numeric" min="1" step="1" value="' + (r.id ? robs().map(function (x) { return x.id; }).indexOf(r.id) + 1 : robs().length + 1) + '"></label></div>' +
         '<div class="small muted" style="margin:-4px 0 8px">Mettez-le où vous voulez : ceux qui sont à ce rang et après descendent d\'une place.</div>' +
@@ -189,9 +198,7 @@
         '<div class="small muted" style="margin:-4px 0 8px">Le reçu part aux deux numéros. Sans numéro, il part sur votre WhatsApp.</div>' +
         '<div class="grid2f"><label class="field"><span>Lieu (quartier, maison…)</span><input class="input" id="rL" maxlength="80" value="' + esc(r.place || '') + '"></label>' +
         '<label class="field"><span>Index de départ (0 si compteur neuf)</span><input class="input" id="rI" type="number" inputmode="decimal" min="0" step="any" value="' + esc(r.idx0 != null ? r.idx0 : '') + '"></label></div>' +
-        '<button class="btn full" id="rGo">Enregistrer</button>' +
-        (L.length ? '<div class="card"><div class="card-h"><span>Ses relevés</span></div><div class="list">' + L.map(function (x) { return '<div class="item"><div class="grow">' + fr(x.d) + ' · ' + (x.first ? 'premier relevé : ' + esc(String(x.cur)) + ' (non facturé)' : esc(String(x.prev)) + ' → ' + esc(String(x.cur)) + ' = ' + esc(String(x.conso)) + ' ' + esc(x.unit || 'm³')) + '<div class="small muted">' + esc(relSt(x).t) + '</div></div><b>' + (x.first ? '' : a.fmt(x.amount) + ' F') + '</b></div>'; }).join('') + '</div></div>' : '') +
-        (c && c.pays.length ? '<div class="card"><div class="card-h"><span>Ses paiements</span></div><div class="list">' + c.pays.map(function (y) { return '<div class="item"><div class="grow">' + fr(y.d) + ' · ' + esc(y.mode || '') + (y.by ? ' · ' + esc(y.by) : '') + '</div><b>' + a.fmt(y.amount) + ' F</b><button class="btn ghost sm" data-pp="' + esc(y.id || '') + '">Imprimer</button></div>'; }).join('') + '</div></div>' : '') +
+        '<button class="btn full" id="rGo">Enregistrer</button><div id="rLs">' + lsH() + '</div>' +
         (r.id ? '<button class="btn ghost full" id="rOff" style="margin-top:8px">Ce robinet n\'est plus utilisé</button>' : ''), function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); };
           /* Contacts du téléphone (demande du propriétaire, 10/12/2026 : « le téléphone doit proposer la liste des contacts au lieu de copier-coller ») :
@@ -199,8 +206,10 @@
           var pick = function (tel, nm) { if (!(navigator.contacts && navigator.contacts.select)) return /iPhone|iPad|iPod/i.test(navigator.userAgent) && window.SU_CTCHELP ? window.SU_CTCHELP() : a.toast('Ce téléphone ne permet pas d\'ouvrir les contacts ici : écrivez le numéro');
             navigator.contacts.select(['name', 'tel'], { multiple: false }).then(function (L) { var c = L && L[0]; if (!c) return; var t = (c.tel || [])[0] || '', n = (c.name || [])[0] || '';
               if (!t) return a.toast('Ce contact n\'a pas de numéro'); $(tel).value = String(t).replace(/[^\d+]/g, ''); if (nm && n && !$(nm).value.trim()) $(nm).value = n; a.toast('Numéro ajouté : ' + t); }).catch(function () {}); };
-          if ($('rPay')) $('rPay').onclick = function () { close(); setTimeout(function () { paySheet(r); }, 250); };
-          [].forEach.call(el.querySelectorAll('[data-pp]'), function (bt) { bt.onclick = function () { var y = (c.pays || []).filter(function (z) { return z.id === bt.dataset.pp; })[0]; if (y) payPrint(r, y); }; });
+          if ($('rPay')) $('rPay').onclick = function () { paySheet(r); }; /* par-dessus : le Retour revient à cette fiche, avec ce qu'on y a écrit */
+          var wireP = function () { [].forEach.call(el.querySelectorAll('[data-pp]'), function (bt) { bt.onclick = function () { var y = (c.pays || []).filter(function (z) { return z.id === bt.dataset.pp; })[0]; if (y) payPrint(r, y); }; }); }; wireP();
+          /* Un paiement noté par-dessus : le compte et les listes se refont sur place ; les cases écrites ne sont pas touchées. */
+          if (r.id) live(el, function () { if (!$('rAc') || !$('rLs')) return; c = acct(r); L = rels(r); var y = el.scrollTop; $('rAc').innerHTML = accH(); $('rLs').innerHTML = lsH(); wireP(); el.scrollTop = y; });
           $('rGo').onclick = function () { var iv = String($('rI').value).trim(), d = Object.assign({}, r, { owner: PRIVE_OWNER, t: 'eau', k: 'robinet', name: $('rN').value.trim(), phone: $('rP').value.replace(/[^\d+]/g, ''), phone2: $('rP2').value.replace(/[^\d+]/g, ''), name2: $('rN2').value.trim(), num: $('rM').value.trim(), place: $('rL').value.trim(), idx0: iv === '' ? null : +iv.replace(',', '.'), at: r.at || Date.now() }); delete d.id;
             if (d.name.length < 2) return a.toast('Écrivez le nom du client');
             var same = robs().filter(function (x) { return x.id !== r.id && ((d.num && x.num === d.num) || x.name.toLowerCase() === d.name.toLowerCase()); })[0];
@@ -335,7 +344,7 @@
         return waSend(t[0], t[1], title, 'paiement-eau-' + d, blob).catch(function () {}); })); });
     }
     function relOpen(x) {
-      a.sheet('<h2>Reçu d\'eau · ' + esc(x.name) + '</h2><div class="small muted">Relevé du ' + fr(x.d) + (x.period ? ' · ' + esc(x.period) : '') + (x.wa ? ' · reçu par WhatsApp' : '') + '</div>' +
+      var html = function () { return '<h2>Reçu d\'eau · ' + esc(x.name) + '</h2><div class="small muted">Relevé du ' + fr(x.d) + (x.period ? ' · ' + esc(x.period) : '') + (x.wa ? ' · reçu par WhatsApp' : '') + '</div>' +
         '<div class="list">' + (x.first ? [['Nouveau relevé', x.cur + ' ' + (x.unit || 'm³')], ['Montant', 'Non facturé (premier relevé)']] : [['Ancien relevé' + (x.dPrev ? ' (' + fr(x.dPrev) + ')' : ''), x.prev + ' ' + (x.unit || 'm³')], ['Nouveau relevé', x.cur + ' ' + (x.unit || 'm³')], ['Consommation', x.conso + ' ' + (x.unit || 'm³')], ['Tarif unitaire', a.fmt(x.prix) + ' FCFA'], x.fixe ? ['Frais fixes', a.fmt(x.fixe) + ' FCFA'] : null, ['Montant à payer', a.fmt(x.amount) + ' FCFA'], x.due ? ['Date limite', fr(x.due)] : null]).filter(Boolean).map(function (r) { return '<div class="item"><div class="grow">' + r[0] + '</div><b>' + esc(String(r[1])) + '</b></div>'; }).join('') + '</div>' +
         (x.first ? '' : (function () { var st = relSt(x); return '<div class="grid2f"><div class="kpi"><div class="muted small">Déjà payé</div><b>' + a.fmt(st.paid || 0) + ' F</b></div><div class="kpi"><div class="muted small">Reste à payer</div><b>' + a.fmt(st.rest || 0) + ' F</b></div></div>' +
           '<div class="note">' + (x.hist ? 'Relevé repris des fiches d\'avant : touchez « Le client a payé » s\'il a payé (même une partie).' : st.t + (st.rest && x.due && x.due < day() ? ' · <b style="color:var(--rouge)">date limite dépassée</b>' : '')) + (x.sent ? ' · reçu envoyé sur WhatsApp' : '') + '</div>' +
@@ -344,14 +353,25 @@
         (function () { var r = robOf(x.rid) || {}, n = [r.phone ? esc(r.name || x.name) + ' : ' + esc(r.phone) : '', r.phone2 ? esc(r.name2 || r.name || '') + ' : ' + esc(r.phone2) : ''].filter(Boolean);
           if (RO) return n.length ? '<div class="note" style="margin-top:8px">📱 ' + n.join('<br>📱 ') + '</div>' : '';
           return '<div class="note" style="margin-top:8px">📱 ' + (n.length ? n.join('<br>📱 ') : 'Pas encore de numéro : le reçu part sur votre WhatsApp.') + '</div><button class="btn full" id="oTel" style="margin-top:6px">' + (n.length ? 'Changer les numéros de téléphone' : '+ Ajouter les numéros de téléphone') + '</button>'; })() +
-        '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="oPrt">Imprimer le reçu</button><button class="btn ghost" id="oPdf">Voir le reçu</button>' + (!x.first && !RO ? '<button class="btn ghost" id="oSend">' + (x.sent ? 'Renvoyer' : 'Envoyer') + ' sur WhatsApp</button>' : '') + (RO ? '' : '<button class="btn ghost" id="oDel">Retirer</button>') + '</div>', function (el, close) {
+        '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" id="oPrt">Imprimer le reçu</button><button class="btn ghost" id="oPdf">Voir le reçu</button>' + (!x.first && !RO ? '<button class="btn ghost" id="oSend">' + (x.sent ? 'Renvoyer' : 'Envoyer') + ' sur WhatsApp</button>' : '') + (RO ? '' : '<button class="btn ghost" id="oDel">Retirer</button>') + '</div>'; };
+      a.sheet(html(), function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); };
-          if ($('oPay')) $('oPay').onclick = function () { var r = robOf(x.rid); if (!r) return a.toast('Robinet introuvable'); close(); setTimeout(function () { paySheet(r, x); }, 250); };
-          if ($('oTel')) $('oTel').onclick = function () { var r = robOf(x.rid); if (!r) return a.toast('Robinet introuvable'); close(); setTimeout(function () { robSheet(r); setTimeout(function () { var f = document.getElementById('rP'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } }, 350); }, 250); };
+          var wire = function () {
+          if ($('oPay')) $('oPay').onclick = function () { var r = robOf(x.rid); if (!r) return a.toast('Robinet introuvable'); paySheet(r, x); }; /* par-dessus : le Retour revient à ce reçu */
+          if ($('oTel')) $('oTel').onclick = function () { var r = robOf(x.rid); if (!r) return a.toast('Robinet introuvable'); robSheet(r); setTimeout(function () { var F = document.querySelectorAll('#rP'), f = F[F.length - 1]; if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } }, 350); };
           if ($('oPrt')) $('oPrt').onclick = function () { billPdf(x).then(function (bl) { printTicket(bl, 'recu-eau-' + (x.d || '')); }); };
           $('oPdf').onclick = function () { billPdf(x).then(function (bl) { if (window.SU_FIND && SU_FIND.viewPdf) SU_FIND.viewPdf(bl, 'recu-eau'); else window.open(URL.createObjectURL(bl), '_blank'); }); };
           if ($('oSend')) $('oSend').onclick = function () { var b = this; b.disabled = true; sendBill(x).then(function (got) { col().doc(x.id).update({ sent: Date.now() }); a.toast('Reçu envoyé à ' + got.join(' et ')); close(); }).catch(function () { b.disabled = false; a.toast('Non envoyé (numéro ou WhatsApp)'); }); };
           if ($('oDel')) $('oDel').onclick = function () { var b = this; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Touchez encore pour retirer'; return; } col().doc(x.id).delete().then(function () { close(); a.toast('Retiré'); }); };
+          }; wire();
+          /* Un paiement noté ou un numéro changé par-dessus : le reçu se refait sur place, à la même hauteur (seulement si quelque chose a changé). */
+          var sig = function () { return JSON.stringify([x, relSt(x), robOf(x.rid) || 0]); }, shown = sig();
+          live(el, function () { var nx = all.filter(function (z) { return z.id === x.id; })[0]; if (!nx) return; x = nx; var sg = sig(); if (sg === shown) return; shown = sg;
+            var y = el.scrollTop, head = el.querySelector(':scope>.sheet-head'), tmp = document.createElement('div'); tmp.innerHTML = html();
+            var h2 = tmp.querySelector('h2'), hh = head && head.querySelector('h2'); if (h2 && hh) { hh.innerHTML = h2.innerHTML; h2.parentNode.removeChild(h2); }
+            [].slice.call(el.children).forEach(function (n) { if (n !== head && !(n.classList && n.classList.contains('sheet-x'))) el.removeChild(n); });
+            while (tmp.firstChild) el.appendChild(tmp.firstChild);
+            wire(); el.scrollTop = y; });
         });
     }
     /* Reprise des fiches de novembre 2026 (préparées le 09/12/2026 dans `cultures/eau-import`, seul endroit que le compte de l'entreprise pouvait écrire) :
@@ -371,7 +391,7 @@
     var fixNames = function () { var H = all.filter(function (x) { return x.t === 'eau' && (x.k === 'robinet' || x.k === 'releve') && RENAME[x.name]; }); if (!H.length) return; var B = a.db.batch(); H.forEach(function (x) { B.update(col().doc(x.id), { name: RENAME[x.name] }); }); B.commit().catch(function () {}); };
     var fixHist = function () { var H = all.filter(function (x) { return x.t === 'eau' && x.k === 'releve' && x.hist; }); if (!H.length) return; var B = a.db.batch(); H.forEach(function (x) { B.update(col().doc(x.id), { hist: false, paid: true, paidBefore: true }); }); B.commit().catch(function () {}); };
     /* Lecture seule : seulement les fiches de l'eau (la règle de la base ne lui ouvre que celles-là), et aucune correction écrite. */
-    a.sub((RO ? col().where('t', '==', 'eau') : col()).onSnapshot(function (s) { all = []; s.forEach(function (d) { all.push(Object.assign({ id: d.id }, d.data())); }); if (!RO) { fixHist(); fixNames(); } draw(); },
+    a.sub((RO ? col().where('t', '==', 'eau') : col()).onSnapshot(function (s) { all = []; s.forEach(function (d) { all.push(Object.assign({ id: d.id }, d.data())); }); if (!RO) { fixHist(); fixNames(); } draw(); liveRun(); },
       function (e) { document.getElementById('pvL').innerHTML = '<div class="empty">La base refuse encore cette page (' + esc(e.code || 'erreur') + ').</div>'; }));
     document.getElementById('pvT').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; tab = b.dataset.t; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); history.replaceState(null, '', '#/prive/' + tab); draw(); };
     document.getElementById('pvQ').oninput = function () { q = this.value.trim().toLowerCase(); draw(); };
