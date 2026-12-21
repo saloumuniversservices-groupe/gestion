@@ -109,7 +109,9 @@
   var QPAY = [['engrais', 'Engrais'], ['traitements', 'Traitement'], ['journaliers', 'Journaliers'], ['semences', 'Semences'], ['eau', 'Arrosage'], ['', 'Autre dépense']];
   /* Système d'arrosage d'une culture (le propriétaire, 21/12/2026 : « et aussi définir le système d'arrosage », v949) : gardé dans la culture (`irr`),
      donné à l'assistant agronome (calcul, conseils, rappels) et lu par l'assistant WhatsApp. Sans rien d'écrit, on part de l'eau du champ. */
-  var IRR = { goutte: 'Goutte-à-goutte', aspersion: 'Aspersion (asperseurs)', main: 'Arrosoir ou tuyau, à la main', raie: 'À la raie (rigoles)', pluie: 'Pluie seulement' };
+  /* Gaine laser (le propriétaire, 21/12/2026, capture « système d'arrosage laser » : « catégorie de système d'arrosage : ajoute laser », v950) :
+     gaine souple percée de très petits trous au laser, qui donne une pluie fine à basse pression (Laser Spray, Rain Drip). */
+  var IRR = { goutte: 'Goutte-à-goutte', laser: 'Gaine laser (pluie fine)', aspersion: 'Aspersion (asperseurs)', main: 'Arrosoir ou tuyau, à la main', raie: 'À la raie (rigoles)', pluie: 'Pluie seulement' };
   var IRS = { forage: 'Forage', puits: 'Puits', robinet: 'Robinet (réseau d\'eau)', bassin: 'Bassin, fleuve ou mare' };
   var IRP = { solaire: 'Pompe solaire', moto: 'Motopompe (essence ou gasoil)', elec: 'Pompe électrique (courant)', sans: 'Sans pompe' };
   /* Zone de culture d'un champ (le propriétaire, 21/12/2026 : l'assistant doit « savoir lire les différentes zones de culture au Sénégal et le climat », v949) :
@@ -126,7 +128,8 @@
     if (!i || !i.type) return ''; var L = [IRR[i.type] || i.type];
     if (i.src) L.push('eau : ' + (IRS[i.src] || i.src).toLowerCase()); if (i.pump) L.push((IRP[i.pump] || i.pump).toLowerCase());
     if (i.type !== 'pluie' && +i.n > 0) L.push(nb(i.n) + ' fois par ' + (i.per === 'sem' ? 'semaine' : 'jour') + (+i.min > 0 ? ', ' + nb(i.min) + ' minutes à chaque fois' : ''));
-    if (i.type === 'goutte') { if (+i.gaine > 0) L.push('une gaine tous les ' + nb(i.gaine) + ' cm'); if (+i.gout > 0) L.push('un goutteur tous les ' + nb(i.gout) + ' cm'); if (+i.debit > 0) L.push(nb(i.debit) + ' litres par heure par goutteur'); }
+    if ((i.type === 'goutte' || i.type === 'laser') && +i.gaine > 0) L.push('une gaine tous les ' + nb(i.gaine) + ' cm');
+    if (i.type === 'goutte') { if (+i.gout > 0) L.push('un goutteur tous les ' + nb(i.gout) + ' cm'); if (+i.debit > 0) L.push(nb(i.debit) + ' litres par heure par goutteur'); }
     if (i.note) L.push(i.note); return L.join(' · ');
   }
   /* Le plan daté d'une culture : chaque étape avec son jour. Les arbres : les rappels du mois, de cette année et de la suivante. */
@@ -393,20 +396,22 @@
         '<div class="field"><span>La pompe</span>' + chips('iP', IRP, pump, 'data-v') + '</div>' +
         '<div class="field"><span>Combien de fois on arrose</span><div class="chips" id="iR"><button type="button" class="chip' + (per === 'jour' ? ' on' : '') + '" data-v="jour">Par jour</button><button type="button" class="chip' + (per === 'sem' ? ' on' : '') + '" data-v="sem">Par semaine</button></div></div>' +
         '<div class="grid2f"><label class="field"><span id="iNl">Nombre de fois</span>' + num('iN', i0.n, 'ex. 2') + '</label><label class="field"><span>Minutes à chaque fois</span>' + num('iM', i0.min, 'ex. 30') + '</label></div>' +
-        '<div id="iG"><div class="small muted" style="margin:2px 0 6px">Goutte-à-goutte, si vous le savez (facultatif) :</div>' +
-        '<div class="grid2f"><label class="field"><span>Écart entre deux gaines (cm)</span>' + num('iGa', i0.gaine, 'ex. 40') + '</label><label class="field"><span>Écart entre deux goutteurs (cm)</span>' + num('iGt', i0.gout, 'ex. 20') + '</label></div>' +
-        '<label class="field"><span>Débit d\'un goutteur (litres par heure)</span>' + num('iDe', i0.debit, 'ex. 1,6') + '</label></div></div>' +
+        '<div id="iG"><div class="small muted" id="iGh" style="margin:2px 0 6px">Goutte-à-goutte, si vous le savez (facultatif) :</div>' +
+        '<div class="grid2f"><label class="field"><span>Écart entre deux gaines (cm)</span>' + num('iGa', i0.gaine, 'ex. 40') + '</label><label class="field" id="iGtW"><span>Écart entre deux goutteurs (cm)</span>' + num('iGt', i0.gout, 'ex. 20') + '</label></div>' +
+        '<label class="field" id="iDeW"><span>Débit d\'un goutteur (litres par heure)</span>' + num('iDe', i0.debit, 'ex. 1,6') + '</label></div></div>' +
         '<label class="field"><span>Remarque</span><input class="input" id="iX" maxlength="160" placeholder="ex. arrosage le matin et le soir" value="' + esc(i0.note || '') + '"></label>' +
         '<div class="small muted">L\'assistant agronome en tient compte pour ses calculs et ses conseils.</div><button class="btn full" id="iGo">Enregistrer</button>', function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); }, f = function (i) { var v = parseFloat(String($(i).value).replace(',', '.')); return v > 0 ? Math.round(v * 100) / 100 : 0; };
           var pick = function (id, set, free) { $(id).onclick = function (e) { var b = e.target.closest('[data-v]'); if (!b) return; var v = b.dataset.v, cur = set(); v = free && cur === v ? '' : v; set(v); [].forEach.call(this.children, function (x) { x.classList.toggle('on', x.dataset.v === v); }); show(); }; };
-          var show = function () { $('iW').hidden = ty === 'pluie'; $('iG').hidden = ty !== 'goutte'; $('iNl').textContent = per === 'sem' ? 'Nombre de fois par semaine' : 'Nombre de fois par jour'; };
+          var show = function () { var las = ty === 'laser'; $('iW').hidden = ty === 'pluie'; $('iG').hidden = ty !== 'goutte' && !las; $('iGtW').hidden = las; $('iDeW').hidden = las; /* gaine laser : seulement l'écart entre deux gaines */
+            $('iGh').textContent = (las ? 'Gaine laser' : 'Goutte-à-goutte') + ', si vous le savez (facultatif) :'; $('iGa').placeholder = las ? 'ex. 300' : 'ex. 40'; $('iNl').textContent = per === 'sem' ? 'Nombre de fois par semaine' : 'Nombre de fois par jour'; };
           $('iT').onchange = function () { ty = this.value; show(); }; pick('iS', function (v) { if (v !== undefined) src = v; return src; }, true); pick('iP', function (v) { if (v !== undefined) pump = v; return pump; }, true); pick('iR', function (v) { if (v !== undefined) per = v; return per; });
           show();
           $('iGo').onclick = function () { var b = this; if (!ty) return a.toast('Choisissez comment la culture est arrosée');
             var d = { type: ty, note: $('iX').value.trim(), at: Date.now(), by: a.myName() };
             if (ty !== 'pluie') { d.src = src; d.pump = pump; d.per = per; d.n = f('iN'); d.min = f('iM'); }
-            if (ty === 'goutte') { d.gaine = f('iGa'); d.gout = f('iGt'); d.debit = f('iDe'); }
+            if (ty === 'goutte' || ty === 'laser') d.gaine = f('iGa');
+            if (ty === 'goutte') { d.gout = f('iGt'); d.debit = f('iDe'); }
             b.disabled = true; save(c.id, { irr: d }).then(function () { close(); a.toast('Arrosage enregistré : ' + IRR[ty] + '. Pour que l\'assistant en tienne compte, touchez « Refaire le calcul de l\'assistant ».'); a.log('agro', a.myName() + ' a défini l\'arrosage de ' + cName(c) + ' : ' + irrTxt(d)); })
               .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
         });
