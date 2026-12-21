@@ -176,23 +176,22 @@
         (s.pays || []).map(function (p) { return row('Payé le ' + frD(p.date) + ' · ' + (MODES[p.mode] || ''), F(p.amount)); }).join('') + (m.left ? row('Reste à payer', '<b style="color:#c1502a">' + F(m.left) + '</b>') : '') + '</div>' +
         (m.left ? '<button class="btn full" id="vPay" style="margin-top:10px">Payer</button>' : '') + (boss() ? '<button class="btn ghost danger full" id="vX" style="margin-top:8px">Annuler cette fiche</button>' : '') + '<button class="btn ghost full" id="vC" style="margin-top:8px">Fermer</button>', function (el, close) {
           var on = function (id, f) { var n = el.querySelector('#' + id); if (n) n.onclick = f; }; on('vC', close);
+          /* Règle du Retour (v956) : « Payer » et « Annuler la fiche » s'ouvrent par-dessus la fiche de paie ; le Retour y ramène ; une fois fait, elle se ferme. */
           on('vPay', function () {
-            close();
             a.sheet('<h2>Payer ' + esc(s.staffName || '') + '</h2><div class="small muted">Reste à payer : ' + F(m.left) + '</div><div class="grid2f">' + inp('yA', 'Montant (F)', m.left, 'type="number" inputmode="numeric" min="0"') + inp('yD', 'Date', today(), 'type="date"') + '</div>' + modeField('ym') + '<button class="btn full" id="yOk">Enregistrer le paiement</button>', function (e2, close2) {
               var busy = false; window.SU_ACCT.mount(e2, s.site || '', isMech(staff.filter(function (x) { return x.id === s.staffId; })[0] || { type: s.type }) ? 'mo' : '');
               e2.querySelector('#yOk').onclick = function () {
                 var am = num(e2.querySelector('#yA').value); if (!am) return a.toast('Écrivez le montant'); if (am > m.left) return a.toast('Le reste est de ' + F(m.left)); if (busy) return; busy = true;
                 ref.update({ pays: firebase.firestore.FieldValue.arrayUnion({ id: uid(), amount: am, mode: e2.querySelector('input[name=ym]:checked').value, acct: window.SU_ACCT.read(e2), date: e2.querySelector('#yD').value || today(), by: a.S.email }), updatedAt: Date.now() })
-                  .then(function () { a.log('argent', a.myName() + ' a payé ' + F(am) + ' de salaire à ' + s.staffName + ' (' + s.no + ')'); close2(); a.toast('Paiement enregistré'); }).catch(function (e) { busy = false; fail(e); });
+                  .then(function () { a.log('argent', a.myName() + ' a payé ' + F(am) + ' de salaire à ' + s.staffName + ' (' + s.no + ')'); close2(); close(); a.toast('Paiement enregistré'); }).catch(function (e) { busy = false; fail(e); });
               };
             });
           });
           on('vX', function () {
-            close();
             reason('Annuler la fiche ' + esc(s.no || '') + ' ?', (m.paid ? 'L\'argent déjà payé (' + F(m.paid) + ') revient dans les comptes de caisse : il faut le reprendre à l\'employé. ' : '') + 'Les avances retirées redeviennent à retirer.', function (why) {
               var b = db.batch(), now = Date.now(); b.update(ref, { status: 'annulee', cancelReason: why, cancelBy: a.S.email, updatedAt: now });
               (s.advIds || []).forEach(function (id) { b.update(db.collection('payAdvances').doc(id), { slipId: firebase.firestore.FieldValue.delete(), slipNo: firebase.firestore.FieldValue.delete(), updatedAt: now }); });
-              return b.commit().then(function () { a.log('annulation', a.myName() + ' a annulé la fiche de paie ' + s.no + ' de ' + s.staffName + ' (' + why + ')'); a.toast('Fiche annulée'); });
+              return b.commit().then(function () { a.log('annulation', a.myName() + ' a annulé la fiche de paie ' + s.no + ' de ' + s.staffName + ' (' + why + ')'); a.toast('Fiche annulée'); close(); });
             });
           });
         });

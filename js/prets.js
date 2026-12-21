@@ -141,7 +141,7 @@
           : (l.dueDate ? '<div class="note">À rembourser le <b>' + frD(l.dueDate) + '</b>' + (s.late ? ' · en retard de ' + s.late + ' jours' : '') + (l.phone ? ' · ' + esc(l.phone) : ' · <b>pas de numéro WhatsApp</b> : pas de relance') + '</div>' : '')) +
         '<div class="card list">' + (+l.startPaid ? '<div class="item"><span class="grow">Déjà remboursé avant le logiciel</span><b>' + F(l.startPaid) + '</b></div>' : '') + (s.list.length ? s.list.map(function (p) { return '<div class="item"><span class="grow">' + frD(p.date) + ' · ' + esc(p.mode || '') + (e ? '<div class="small muted">capital ' + F(p._cap) + ' · intérêts ' + F(p._int) + '</div>' : '') + (p.note ? '<div class="small muted">' + esc(p.note) + '</div>' : '') + '</span><b>' + F(p.amount) + '</b></div>'; }).join('') : '<div class="empty">Aucun remboursement pour le moment.</div>') + '</div>' +
         '<div class="row" style="gap:8px;flex-wrap:wrap">' + (!s.done ? '<button class="btn" id="lpPay">Enregistrer un remboursement</button>' : '') + (!e ? '<button class="btn ghost" id="lpSt">Voir le relevé</button>' : '') + '</div>', function (el, close) {
-          var pb = el.querySelector('#lpPay'); if (pb) pb.onclick = function () { close(); paySheet(l, s); };
+          var pb = el.querySelector('#lpPay'); if (pb) pb.onclick = function () { paySheet(l, s, function () { close(); }); }; /* par-dessus (règle du Retour, v956) : le Retour ramène à ce prêt ; remboursement enregistré, il se ferme */
           var sb = el.querySelector('#lpSt'); if (sb) sb.onclick = function () {
             var it = items(l, D.pays), ph = String(l.phone || '').replace(/\D/g, ''); if (ph.length === 9) ph = '221' + ph;
             /* Si la personne est aussi cliente (même numéro), ses factures impayées de la même société vont dans le même relevé. */
@@ -150,7 +150,7 @@
         });
     }
     /* Enregistrer un remboursement : l'argent entre (prêt) ou sort (emprunt) du compte choisi. */
-    function paySheet(l, s) {
+    function paySheet(l, s, done) {
       var e = l.kind === 'emprunt', i = (+l.rate || 0) / 1200, sug = e ? Math.min(s.left + Math.round(s.left * i), s.monthly || s.left) : s.left;
       a.sheet('<h2>Remboursement · ' + esc(l.name) + '</h2><div class="muted small">Reste : ' + F(s.left) + '</div>' +
         '<div class="grid2f"><label class="field"><span>Montant (F) *</span><input class="input" id="rpA" type="number" inputmode="numeric" min="1" value="' + (sug || '') + '"></label><label class="field"><span>Date *</span><input class="input" id="rpD" type="date" value="' + today() + '"></label></div>' +
@@ -165,7 +165,7 @@
             if (e && it > amt) return a.toast('Les intérêts ne peuvent pas dépasser le montant');
             this.disabled = true;
             a.db.collection('loanPays').add(Object.assign({ loanId: l.id, kind: l.kind, amount: amt, date: d, mode: el.querySelector('#rpM').value, acct: el.querySelector('#acSel').value, note: el.querySelector('#rpN').value.trim(), by: a.S.email, byName: a.myName(), at: Date.now() }, e ? { interest: it } : {}))
-              .then(function () { a.log('argent', a.myName() + ' : remboursement ' + (e ? 'de l\'emprunt ' : 'du prêt de ') + l.name + ' (' + l.no + ') · ' + F(amt)); a.toast('Remboursement enregistré'); close(); })
+              .then(function () { a.log('argent', a.myName() + ' : remboursement ' + (e ? 'de l\'emprunt ' : 'du prêt de ') + l.name + ' (' + l.no + ') · ' + F(amt)); a.toast('Remboursement enregistré'); close(); if (done) done(); })
               .catch(function (x) { this.disabled = false; a.toast('Refusé (' + (x.code || 'erreur') + ')'); }.bind(this));
           };
         });

@@ -247,9 +247,10 @@
       function (el, close) {
         var on = function (id, f) { var n = el.querySelector('#' + id); if (n) n.onclick = f; };
         on('bvC', close);
-        on('bvPay', function () { close(); paySheet('Payer ' + (b.no || ''), s.left, 'Reste à payer : ' + a.fmt(s.left) + ' F', function (p) { return ref.update({ pays: firebase.firestore.FieldValue.arrayUnion(p), updatedAt: Date.now() }).then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(p.amount) + ' F sur l\'achat ' + b.no); a.toast('Paiement enregistré'); }); }, b.site); });
+        /* Règle du Retour (v956) : « Payer » et « Annuler l'achat » s'ouvrent par-dessus ; le Retour ramène à cet achat ; payé, il se refait avec ce qui reste. */
+        on('bvPay', function () { paySheet('Payer ' + (b.no || ''), s.left, 'Reste à payer : ' + a.fmt(s.left) + ' F', function (p) { return ref.update({ pays: firebase.firestore.FieldValue.arrayUnion(p), updatedAt: Date.now() }).then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(p.amount) + ' F sur l\'achat ' + b.no); a.toast('Paiement enregistré');
+          ref.get().then(function (d) { if (!d.exists) return; close(); buyView(Object.assign({ id: d.id }, d.data())); }).catch(function () { close(); }); }); }, b.site); });
         on('bvX', function () {
-          close();
           a.sheet('<h2>Annuler l\'achat ' + esc(b.no || '') + ' ?</h2><div class="small muted">L\'argent revient dans les comptes de caisse.' + (b.kind === 'durable' ? ' Le matériel sort du patrimoine.' : '') + '</div><label class="field"><span>Motif</span><input class="input" id="zW" maxlength="120"></label><button class="btn danger full" id="zGo">Annuler l\'achat</button>', function (e2, close2) {
             var busy = false;
             e2.querySelector('#zGo').onclick = function () {
@@ -258,7 +259,7 @@
                 var bt = a.db.batch(), now = Date.now(); bt.update(ref, { status: 'annulee', cancelReason: why, cancelBy: a.S.email, updatedAt: now });
                 q.forEach(function (d) { if (d.data().status !== 'vendu') bt.update(d.ref, { status: 'annule', cancelReason: 'Achat ' + b.no + ' annulé', updatedAt: now }); });
                 return bt.commit();
-              }).then(function () { a.log('annulation', a.myName() + ' a annulé l\'achat pour l\'entreprise ' + b.no + ' (' + why + ')'); close2(); a.toast('Achat annulé'); }).catch(function (e) { busy = false; fail(e); });
+              }).then(function () { a.log('annulation', a.myName() + ' a annulé l\'achat pour l\'entreprise ' + b.no + ' (' + why + ')'); close2(); close(); a.toast('Achat annulé'); }).catch(function (e) { busy = false; fail(e); });
             };
           });
         });

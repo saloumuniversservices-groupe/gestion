@@ -870,6 +870,15 @@
     if (k === 'prete') return flowSet(r, 'prete').then(function () { setSt(r, 'terminee'); });
   }
   /* « Le véhicule sort » (demande du propriétaire, 07/12/2026) : 4 façons de rendre le véhicule, comme le gérant le décide. */
+  /* Règle du Retour (v956) : une fenêtre reste dessous pendant qu'une autre travaille par-dessus. Quand elle redevient celle du dessus, elle relit la réparation :
+     changée (le travail est fait : facturée, sortie sans facture, en attente de retour…) → elle se ferme ; pas changée (c'était un Retour) → elle reste là.
+     Elle est cachée le temps de relire (copie de l'appareil : tout de suite), pour ne pas clignoter. */
+  function stay(el, close, r, key) {
+    var a = A(), bg = el.closest('.sheet-bg'), k0 = key(r), ref = a.db.collection('repairs').doc(r.id); if (!a.onTop || !bg) return;
+    a.onTop(el, function () { bg.style.visibility = 'hidden';
+      var show = function () { bg.style.visibility = ''; }, see = function (d) { if (d && d.exists && key(d.data()) !== k0) return close(); show(); };
+      ref.get({ source: 'cache' }).then(see, function () { return ref.get().then(see, show); }); });
+  }
   function outSheet(r) {
     var a = A(), esc = a.esc, M = money(), paid = !!r.saleNo;
     var opt = function (id, t1, t2, red) { return '<button type="button" class="out-o' + (red ? ' r' : '') + '" id="' + id + '"><b>' + t1 + '</b><small>' + t2 + '</small></button>'; };
@@ -877,7 +886,8 @@
       (paid ? '<a class="btn full" href="#/atelier/' + esc(r.id) + '/sortie">Fiche de sortie : rendre le véhicule</a>' : '') +
       (M && !paid ? opt('oPay', 'Facturer et encaisser', 'Le client paie maintenant, puis la fiche de sortie.') + opt('oLater', 'Il paiera après', 'Facture à crédit, avec la date promise. Il part avec le véhicule.') + opt('oFree', 'Sortie sans facture', 'Devis refusé, rien de fait, geste commercial : rien à payer.', true) : '') +
       opt('oBack', 'Il revient plus tard', 'Pièces pas arrivées, argent pas prêt… Le véhicule part et la réparation attend son retour, avec un rendez-vous.') + '</div>', function (el, close) {
-      var on = function (id, f) { var x = el.querySelector('#' + id); if (x) x.onclick = function () { close(); f(); }; };
+      var on = function (id, f) { var x = el.querySelector('#' + id); if (x) x.onclick = function () { f(); }; }; /* par-dessus : le Retour ramène à ce choix */
+      stay(el, close, r, function (x) { return JSON.stringify([x.status || '', x.saleId || '', x.saleNo || '', (x.release || {}).mode === 'sans' ? 1 : 0, (x.pauses || []).length, x.pause && !x.pause.back ? 1 : 0]); });
       on('oPay', function () { invoiceSheet(r); });
       on('oLater', function () { laterSheet(r); });
       on('oFree', function () { freeSheet(r); });
@@ -887,7 +897,8 @@
   function laterSheet(r) {
     var a = A();
     a.sheet('<h2>Il paiera après</h2><div class="note small"><div>Montant : <b>' + a.fmt(total(r)) + ' F</b>. La facture est faite à crédit et la dette va sur la fiche du client.</div></div><label class="field"><span>Il paiera avant le</span><input class="input" id="lD" type="date" value="' + addDays(today(), 7) + '"></label><button class="btn full" id="lGo">Continuer vers la facture</button>', function (el, close) {
-      el.querySelector('#lGo').onclick = function () { var due = el.querySelector('#lD').value; a.db.collection('repairs').doc(r.id).update({ release: clean({ mode: 'credit', due: due, at: Date.now(), by: a.S.email, byName: a.myName() }) }).catch(function () {}); close(); invoiceSheet(r, { later: true, due: due }); };
+      el.querySelector('#lGo').onclick = function () { var due = el.querySelector('#lD').value; a.db.collection('repairs').doc(r.id).update({ release: clean({ mode: 'credit', due: due, at: Date.now(), by: a.S.email, byName: a.myName() }) }).catch(function () {}); invoiceSheet(r, { later: true, due: due }); }; /* par-dessus : le Retour ramène à la date promise */
+      stay(el, close, r, function (x) { return String(x.saleId || '') + '|' + (x.saleNo || ''); });
     });
   }
   function freeSheet(r) {
@@ -1025,7 +1036,7 @@
   function shortMsg(l, site) { var a = A(); return 'Stock insuffisant à « ' + site + ' » : ' + l.map(function (x) { return x.name + ' (il faut ' + a.fmt(x.need) + ', il y a ' + a.fmt(x.have) + ')'; }).join(' ; '); }
   function shortNote(l, site) { var a = A(); return '<div class="note warn small"><div><b>Stock insuffisant à « ' + a.esc(site) + ' »</b><br>' + l.map(function (x) { return a.esc(x.name) + ' : il faut ' + a.fmt(x.need) + ', il y a ' + a.fmt(x.have); }).join('<br>') + '<br>On ne vend pas ce qu\'on n\'a pas : retirez la pièce, changez la quantité, ou attendez l\'achat.</div></div>'; }
   /* old : la ligne à remplacer (même place, même quantité et mêmes intervenants au départ). Sans old : une pièce en plus. */
-  function partSheet(r, old) {
+  function partSheet(r, old, done) { /* done() : appelé quand la pièce est ajoutée ou remplacée */
     var a = A(), esc = a.esc, S = window.SU_STOCK, plist = [], M = money();
     a.sheet('<h2>' + (old ? 'Remplacer la pièce' : 'Ajouter une pièce') + '</h2>' + (old ? '<div class="note small"><div>À la place de <b>' + esc(old.name) + '</b>. Le stock ne bouge pas : il ne sort qu\'à la facture.</div></div>' : '') + '<label class="field"><span>Pièce du stock</span><input class="input" id="pQ" type="search" autocomplete="off" placeholder="Nom, référence ou code-barres"></label>' + (a.sortBar ? a.sortBar('pieces') : '') +
       '<div class="card list" id="pR" style="max-height:340px;overflow:auto;padding:0"></div><div id="pChosen"></div>' +
@@ -1063,7 +1074,7 @@
           var list = partsOf(r), at = old ? list.map(function (y) { return y.k; }).indexOf(old.k) : -1; if (at >= 0) list[at] = x; else list = list.concat([x]);
           shortOf(r, list.filter(function (y) { return y.pid === sel.id; })).catch(function () { return []; }).then(function (sh) {
             /* Pas assez en stock : la pièce va quand même sur le devis (17/12/2026) ; seule la facture attend la pièce. */
-            return a.db.collection('repairs').doc(r.id).update({ parts: list }).then(function () { if (old) a.log('atelier', a.myName() + ' : ' + r.no + ' · pièce remplacée : ' + old.name + ' → ' + x.name); close(); if (sh.length) a.toast('Ajoutée au devis. À commander : ' + shortMsg(sh, siteOf(r)).replace(/^Stock insuffisant/, 'pas assez en stock')); });
+            return a.db.collection('repairs').doc(r.id).update({ parts: list }).then(function () { if (old) a.log('atelier', a.myName() + ' : ' + r.no + ' · pièce remplacée : ' + old.name + ' → ' + x.name); close(); if (done) done(); if (sh.length) a.toast('Ajoutée au devis. À commander : ' + shortMsg(sh, siteOf(r)).replace(/^Stock insuffisant/, 'pas assez en stock')); });
           }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
@@ -1102,7 +1113,7 @@
         var getM = mechChips(el, x.mech || []), save = function (list) { var up = {}; up[kind === 'p' ? 'parts' : 'labor'] = list; if (kind === 'l') up.diag = []; (kind === 'p' && x.pid ? shortOf(r, list.filter(function (y) { return y.pid === x.pid; })).catch(function () { return []; }) : Promise.resolve([])).then(function (sh) { return a.db.collection('repairs').doc(r.id).update(up).then(function () { close(); if (sh.length) a.toast('Enregistré. À commander : ' + shortMsg(sh, siteOf(r)).replace(/^Stock insuffisant/, 'pas assez en stock')); }); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
         el.querySelector('#eGo').onclick = function () { var n = parseFloat(String(el.querySelector('#eQ').value).replace(',', '.')) || 0; if (!(n > 0)) return a.toast('Écrivez la quantité'); arr[i] = Object.assign({}, x, { qty: n, price: +el.querySelector('#eP').value || 0, mech: getM(), serial: el.querySelector('#xSe').value.trim(), warranty: el.querySelector('#xGa').value.trim() }); save(arr); };
         el.querySelector('#eX').onclick = function () { arr.splice(i, 1); save(arr); };
-        var er = el.querySelector('#eR'); if (er) er.onclick = function () { close(); partSheet(r, x); };
+        var er = el.querySelector('#eR'); if (er) er.onclick = function () { partSheet(r, x, function () { close(); }); }; /* par-dessus (règle du Retour, v956) : le Retour ramène à cette ligne ; remplacée, elle se ferme */
       });
   }
   /* Facturer : la facture part au nom de la société choisie (avec ou sans TVA), le stock des pièces sort maintenant.
@@ -1185,10 +1196,10 @@
         /* 5e touche « Annuler » (demande du propriétaire, 13/12/2026) : le devis est retiré de la réparation (gardé dans quoteCancel avec le motif) ;
            la réparation propose de nouveau « Un devis » ou « Une facture ». Pas après la facture. */
         if (F) F.bindDocBar(el, function () { return quoteDoc(r); }, (q.avenantOf ? 'Avenant-' : 'Devis-') + q.no + '.pdf', msg, r.phone || '', function () {
-          close(); a.sheet('<h2>Annuler ' + (q.avenantOf ? 'l\'avenant ' : 'le devis ') + esc(q.no) + '</h2><p class="muted" style="margin:0">' + a.fmt(q.total) + ' F · réparation ' + esc(r.no || '') + '. Vous pourrez refaire un devis.</p><label class="field"><span>Motif (obligatoire)</span><input class="input" id="rqW" maxlength="120"></label><button class="btn danger full" id="rqGo">Annuler le devis</button>', function (e2, c2) {
+          a.sheet('<h2>Annuler ' + (q.avenantOf ? 'l\'avenant ' : 'le devis ') + esc(q.no) + '</h2><p class="muted" style="margin:0">' + a.fmt(q.total) + ' F · réparation ' + esc(r.no || '') + '. Vous pourrez refaire un devis.</p><label class="field"><span>Motif (obligatoire)</span><input class="input" id="rqW" maxlength="120"></label><button class="btn danger full" id="rqGo">Annuler le devis</button>', function (e2, c2) {
             e2.querySelector('#rqGo').onclick = function () { var why = e2.querySelector('#rqW').value.trim(); if (why.length < 3) { e2.querySelector('#rqW').focus(); return a.toast('Écrivez le motif : sans motif, le devis n\'est pas annulé'); } var b = this; b.disabled = true;
               a.db.collection('repairs').doc(r.id).update({ quote: firebase.firestore.FieldValue.delete(), quoteCancel: firebase.firestore.FieldValue.arrayUnion({ no: q.no || '', total: q.total || 0, why: why, at: Date.now(), by: a.S.email, byName: a.myName() }) })
-                .then(function () { a.log('atelier', a.myName() + ' a annulé le devis ' + (q.no || '') + ' de ' + (r.no || '') + ' : ' + why); c2(); a.toast('Devis annulé'); }, function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
+                .then(function () { a.log('atelier', a.myName() + ' a annulé le devis ' + (q.no || '') + ' de ' + (r.no || '') + ' : ' + why); c2(); close(); a.toast('Devis annulé'); }, function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
           });
         });
         /* Le devis part du numéro WhatsApp de l'entreprise : le client le reçoit tout seul, sans téléchargement. */
@@ -1223,8 +1234,9 @@
           if (sh.length) { goB.insertAdjacentHTML('beforebegin', shortNote(sh, siteOf(r))); goB.textContent = 'Stock insuffisant'; return; }
           goB.disabled = false; goB.textContent = 'Facturer et clôturer';
         }).catch(function () { goB.disabled = false; goB.textContent = 'Facturer et clôturer'; });
-        el.querySelector('#iMo').onclick = function () { close(); moEdit(r, function (r2) { invoiceSheet(r2); }); };
-        var rmB = el.querySelector('#iRm'); if (rmB) rmB.onclick = function () { close(); discEdit(r, function (r2) { invoiceSheet(r2, o); }); };
+        /* Règle du Retour (v956) : « Modifier » la main d'œuvre et « Faire une remise » s'ouvrent par-dessus ; le Retour ramène à cette fenêtre comme on l'a laissée ; enregistrés, elle se refait avec les nouveaux montants. */
+        el.querySelector('#iMo').onclick = function () { moEdit(r, function (r2) { close(); invoiceSheet(r2, o); }); };
+        var rmB = el.querySelector('#iRm'); if (rmB) rmB.onclick = function () { discEdit(r, function (r2) { close(); invoiceSheet(r2, o); }); };
         el.querySelector('#iCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b || b.dataset.co === (r.company || 'SA')) return; var co = b.dataset.co; a.db.collection('repairs').doc(r.id).update({ company: co }).then(function () { close(); invoiceSheet(Object.assign({}, r, { company: co })); }); };
         el.querySelector('#iGo').onclick = function () {
           var p = payRead(el, t, a); if (!p) return; var btn = this;
@@ -2128,7 +2140,7 @@
       '<button class="btn ghost full" id="wOk">Fermer</button>',
       function (el, close) {
         el.querySelector('#wOk').onclick = close;
-        var wo = el.querySelector('#wOff'); if (wo) wo.onclick = function () { close(); window.SU_CLIENTS.vehOff(v); }; el.querySelectorAll('a.item').forEach(function (l) { l.addEventListener('click', close); });
+        var wo = el.querySelector('#wOff'); if (wo) wo.onclick = function () { window.SU_CLIENTS.vehOff(v, function () { close(); }); }; /* par-dessus (règle du Retour, v956) */ el.querySelectorAll('a.item').forEach(function (l) { l.addEventListener('click', close); });
         var g = el.querySelector('#wGo'); if (g) g.onclick = function () {
           var $ = function (i) { return el.querySelector('#' + i).value.trim(); }, plate = (isNew ? $('wP') : (v.plate || v.id)).toUpperCase(), pk = plateN(plate), vin = $('wV').toUpperCase().replace(/[^A-Z0-9]/g, '');
           if (pk.length < 4) return a.toast('Écrivez l\'immatriculation'); if ($('wC').length < 2) return a.toast('Écrivez le propriétaire'); if (vin && (vin.length < 7 || vin.length > 17)) return a.toast('Le VIN doit avoir de 7 à 17 lettres ou chiffres (ou laissez vide)');
@@ -2248,7 +2260,7 @@
     a.sheet('<h2>Facture ' + a.esc(s.no) + '</h2><div class="card list"><div class="item"><span class="grow muted">Client</span><b>' + a.esc((s.client && s.client.name) || '') + '</b></div><div class="item"><span class="grow muted">Émise par</span><span>' + a.esc(CO.sigle + ' · ' + CO.name) + '</span></div><div class="item"><b class="grow">Total TTC</b><b>' + a.fmt(s.total) + ' F</b></div></div>' + (window.SU_FIND ? window.SU_FIND.docBar(null, window.SU_FIND.canCancel && window.SU_FIND.canCancel(s)) : '<button class="btn full wa" id="sW">Envoyer la facture en PDF par WhatsApp</button><button class="btn ghost full" id="sD">Télécharger le PDF</button>'),
       function (el, close) {
         /* 5e touche « Annuler » (motif obligatoire), demande du propriétaire, 13/12/2026. */
-        if (window.SU_FIND) return window.SU_FIND.bindDocBar(el, make, fname, 'Bonjour ' + ((s.client && s.client.name) || '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F).\n' + CO.name, (s.client && s.client.phone) || '', function () { close(); window.SU_FIND.cancelInv(s); });
+        if (window.SU_FIND) return window.SU_FIND.bindDocBar(el, make, fname, 'Bonjour ' + ((s.client && s.client.name) || '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F).\n' + CO.name, (s.client && s.client.phone) || '', function () { window.SU_FIND.cancelInv(s, function () { close(); }); }); /* par-dessus (règle du Retour, v956) */
         el.querySelector('#sW').onclick = function () { D.busy(this, make).then(function (b) { if (b) D.share(b, fname, 'Bonjour ' + ((s.client && s.client.name) || '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F).\n' + CO.name, (s.client && s.client.phone) || ''); }); };
         el.querySelector('#sD').onclick = function () { D.busy(this, make).then(function (b) { if (b) D.saveBlob(b, fname); }); };
       });

@@ -398,10 +398,10 @@
     var dueTxt = function (x) { if (!x.due) return 'Pas de date'; var late = x.due < dk(); return (late ? '⚠ En retard · ' : 'À payer le ') + dName(x.due); };
     var edit = function (id) { return function (fields) { return call('/wf/edit', Object.assign({ id: id }, fields)).then(function (j) { if (!j || !j.ok) throw j; (I.ventes || []).forEach(function (v, i) { if (v.id === id) I.ventes[i] = Object.assign(v, j.v); }); lastSig = ''; render(); return j.v; }); }; };
     /* « Le client a payé » : un geste, le moyen, et l'argent entre (Mon espace privé › Wi-Fi). */
-    var paySheet = function (v) {
+    var paySheet = function (v, done) { /* done() : appelé quand le paiement est noté */
       dlg(v.client || 'Client', 'Ticket ' + esc(v.u) + ' · ' + esc(planLabel(v.prof)) + '<br>Montant : <b>' + fcfa(v.price) + '</b><br>' + esc(dueTxt(v)) + '<br><br><label>Comment a-t-il payé ?</label><br><select class="input" id="wpM"><option>Espèces</option><option>Wave</option><option>Orange Money</option></select>',
         '<button type="button" class="wfn-db1" id="wpOk">Le client a payé</button>', function (sh, close) {
-          sh.querySelector('#wpOk').onclick = function () { var b = this; b.disabled = true; edit(v.id)({ pay: sh.querySelector('#wpM').value }).then(function () { a.toast('Paiement noté : ' + fcfa(v.price)); if (close) close(); else { var bg = sh.closest('.sheet-bg'); if (bg) bg.remove(); } }).catch(function (e) { b.disabled = false; a.toast((e && e.error) || 'Impossible, réessayez'); }); };
+          sh.querySelector('#wpOk').onclick = function () { var b = this; b.disabled = true; edit(v.id)({ pay: sh.querySelector('#wpM').value }).then(function () { a.toast('Paiement noté : ' + fcfa(v.price)); if (close) close(); else { var bg = sh.closest('.sheet-bg'); if (bg) bg.remove(); } if (done) done(); }).catch(function (e) { b.disabled = false; a.toast((e && e.error) || 'Impossible, réessayez'); }); };
         });
     };
     /* Corriger une vente : nom du client, WhatsApp, moyen ; revoir ou réimprimer le ticket. */
@@ -411,11 +411,12 @@
         (cr ? '<br>' + (v.paidAt ? '✅ Crédit payé (' + esc(v.paidMode || '') + ')' : esc(dueTxt(v))) : '') +
         '<br><br><label>Nom du client</label><input class="input" id="weC" value="' + esc(v.client || '') + '" maxlength="40"><label>WhatsApp du client</label><input class="input" id="weT" type="tel" data-ctcname="weC" value="' + esc(v.tel || '') + '">' +
         (cr ? (v.paidAt ? '' : '<label>Il paiera le</label><input class="input" id="weD" type="date" value="' + esc(v.due || '') + '">') : '<label>Moyen de paiement</label><select class="input" id="weM">' + ['Espèces', 'Wave', 'Orange Money', 'Gratuit'].map(function (m) { return '<option' + (m === v.mode ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select>'),
-        '<button type="button" class="wfn-db1" id="weOk">Enregistrer</button>' + (cr && !v.paidAt ? '<button type="button" class="wfn-db1" id="wePay" style="background:#0B9963">Le client a payé</button>' : '') + '<button type="button" class="wfn-db2" id="weTk">Voir le ticket</button>', function (sh) {
-          var closeIt = function () { var bg = sh.closest ? sh.closest('.sheet-bg') : null; if (bg) bg.remove(); };
+        '<button type="button" class="wfn-db1" id="weOk">Enregistrer</button>' + (cr && !v.paidAt ? '<button type="button" class="wfn-db1" id="wePay" style="background:#0B9963">Le client a payé</button>' : '') + '<button type="button" class="wfn-db2" id="weTk">Voir le ticket</button>', function (sh, close) {
+          /* La vraie fermeture de la fenêtre (v956) : avant, la fenêtre était seulement retirée de l'écran et le Retour du téléphone d'après ne faisait rien. */
+          var closeIt = function () { if (close) return close(); var bg = sh.closest ? sh.closest('.sheet-bg') : null; if (bg) bg.remove(); };
           sh.querySelector('#weOk').onclick = function () { var f = { client: sh.querySelector('#weC').value.trim(), tel: sh.querySelector('#weT').value }; if (sh.querySelector('#weM')) f.mode = sh.querySelector('#weM').value; if (sh.querySelector('#weD')) f.due = sh.querySelector('#weD').value;
             edit(v.id)(f).then(function () { a.toast('Vente corrigée'); closeIt(); }).catch(function (e) { a.toast((e && e.error) || 'Impossible, réessayez'); }); };
-          var pb = sh.querySelector('#wePay'); if (pb) pb.onclick = function () { closeIt(); paySheet(v); };
+          var pb = sh.querySelector('#wePay'); if (pb) pb.onclick = function () { paySheet(v, closeIt); }; /* par-dessus (règle du Retour) : le Retour ramène à la vente ; payée, elle se ferme */
           sh.querySelector('#weTk').onclick = function () { var t = I.q.filter(function (x) { return x.id === v.id; })[0]; if (t) open(t); else ticket(v.u); };
         });
     };
@@ -431,7 +432,7 @@
       return { enc: enc, remis: remis, kept: kept, reste: Math.max(0, enc - remis - kept), gain: gain, paid: paid, due: Math.max(0, gain - paid), wait: W.filter(function (x) { return x.st === 'attente'; }), W: W };
     };
     var vSend = function (body) { return call('/wf/vers', body).then(function (j) { if (!j || !j.ok) throw j; I.vers = j.vers || I.vers; lastSig = ''; render(); return j; }); };
-    var vForm = function (e, k) {
+    var vForm = function (e, k, done) { /* done() : appelé quand le versement est enregistré */
       var c = vAcct(e), arg = k === 'argent', def = arg ? c.reste : c.due, boss = I.boss;
       dlg(arg ? (boss ? nameOf(e) + ' m\'a remis de l\'argent' : 'J\'ai remis de l\'argent') : 'J\'ai payé la commission de ' + nameOf(e),
         (arg ? 'Argent des tickets encore à remettre : <b>' + fcfa(c.reste) + '</b>' : 'Commission encore à payer : <b>' + fcfa(c.due) + '</b>') +
@@ -441,12 +442,12 @@
         (arg && c.due ? '<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="vfK"> ' + (boss ? 'Il a gardé sa commission' : 'J\'ai gardé ma commission') + ' (' + fcfa(c.due) + ')</label>' : '') +
         '<label>Remarque (facultatif)</label><input class="input" id="vfN" maxlength="120" placeholder="Référence Wave…">' +
         (boss ? '' : '<div class="small muted" style="margin-top:6px">Le responsable recevra une notification et confirmera.</div>'),
-        '<button type="button" class="wfn-db1" id="vfOk">' + (boss ? 'Enregistrer' : 'Envoyer au responsable') + '</button>', function (sh) {
+        '<button type="button" class="wfn-db1" id="vfOk">' + (boss ? 'Enregistrer' : 'Envoyer au responsable') + '</button>', function (sh, close) {
           var kb = sh.querySelector('#vfK'); if (kb) kb.onchange = function () { sh.querySelector('#vfA').value = Math.max(0, c.reste - (kb.checked ? c.due : 0)) || ''; };
           sh.querySelector('#vfOk').onclick = function () { var bt = this, am = +String(sh.querySelector('#vfA').value).replace(/\D/g, '') || 0, keep = kb && kb.checked ? c.due : 0;
             if (!am && !keep) { a.toast('Écrivez le montant'); return; } bt.disabled = true;
             vSend({ act: 'add', k: k, e: e, amount: am, keep: keep, mode: sh.querySelector('#vfM').value, d: sh.querySelector('#vfD').value, note: sh.querySelector('#vfN').value })
-              .then(function () { a.toast(boss ? 'Enregistré' : 'Envoyé : le responsable va confirmer'); var bg = sh.closest ? sh.closest('.sheet-bg') : null; if (bg) bg.remove(); })
+              .then(function () { a.toast(boss ? 'Enregistré' : 'Envoyé : le responsable va confirmer'); if (close) close(); else { var bg = sh.closest ? sh.closest('.sheet-bg') : null; if (bg) bg.remove(); } if (done) done(); })
               .catch(function (x) { bt.disabled = false; a.toast((x && x.error) || 'Impossible, réessayez'); }); };
         });
     };
@@ -459,10 +460,11 @@
         '<div class="wfn-t">Commission (' + rate(e) + ' %)</div>' + box('Gagnée', c.gain) + box('Déjà payée', c.paid) + box('Reste à payer', c.due, c.due > 0) +
         '<div class="wfn-btns" style="margin:10px 0">' + '<button type="button" class="wfn-btn or" id="vsA">' + (boss ? 'Il m\'a remis de l\'argent' : 'J\'ai remis de l\'argent') + '</button>' + (boss ? '<button type="button" class="wfn-btn" id="vsC">J\'ai payé sa commission</button>' : '') + '</div>' +
         (c.wait.length && boss ? '<div class="wfn-t">À confirmer</div>' + c.wait.map(function (x) { return '<div class="wfn-res"><div class="wfn-cl">' + esc(dName(x.d)) + ' · ' + (x.k === 'argent' ? 'Argent remis' : 'Commission gardée') + ' : <b>' + fcfa(x.amount) + '</b> · ' + esc(x.mode || '') + (x.note && !x.keep ? ' · ' + esc(x.note) : '') + '</div>' + (x.keep ? '' : '<div class="wfn-btns"><button type="button" class="wfn-btn or" data-vok="' + esc(x.id) + '">Confirmer, j\'ai reçu</button><button type="button" class="wfn-btn" data-vno="' + esc(x.id) + '">Refuser</button></div>') + '</div>'; }).join('') : '') +
-        '<div class="wfn-t">Historique</div><div class="wfn-list">' + (L.map(function (x) { return card(x.k === 'argent' ? 'Argent remis' : x.keep ? 'Commission gardée' : 'Commission payée', fcfa(x.amount), x.st === 'ok' ? '' : 'var(--wr)', dName(x.d) + ' · ' + (x.mode || '') + (x.note ? ' · ' + x.note : ''), vStTxt(x), boss && x.st !== 'annule' && x.st !== 'refuse' ? ' data-vdel="' + esc(x.id) + '"' : ''); }).join('') || '<div class="wfn-sub">Rien pour l\'instant.</div>') + '</div></div>', function (sh) {
-        var close = function () { var bg = sh.closest ? sh.closest('.sheet-bg') : null; if (bg) bg.remove(); };
-        sh.querySelector('#vsA').onclick = function () { close(); vForm(e, 'argent'); };
-        var cb = sh.querySelector('#vsC'); if (cb) cb.onclick = function () { close(); vForm(e, 'commission'); };
+        '<div class="wfn-t">Historique</div><div class="wfn-list">' + (L.map(function (x) { return card(x.k === 'argent' ? 'Argent remis' : x.keep ? 'Commission gardée' : 'Commission payée', fcfa(x.amount), x.st === 'ok' ? '' : 'var(--wr)', dName(x.d) + ' · ' + (x.mode || '') + (x.note ? ' · ' + x.note : ''), vStTxt(x), boss && x.st !== 'annule' && x.st !== 'refuse' ? ' data-vdel="' + esc(x.id) + '"' : ''); }).join('') || '<div class="wfn-sub">Rien pour l\'instant.</div>') + '</div></div>', function (sh, close0) {
+        var close = function () { if (close0) return close0(); var bg = sh.closest ? sh.closest('.sheet-bg') : null; if (bg) bg.remove(); };
+        /* Règle du Retour (v956) : le versement s'écrit par-dessus cette fenêtre ; le Retour y ramène ; enregistré, elle se refait avec les nouveaux chiffres. */
+        sh.querySelector('#vsA').onclick = function () { vForm(e, 'argent', function () { close(); vSheet(e); }); };
+        var cb = sh.querySelector('#vsC'); if (cb) cb.onclick = function () { vForm(e, 'commission', function () { close(); vSheet(e); }); };
         [].forEach.call(sh.querySelectorAll('[data-vok]'), function (b) { b.onclick = function () { b.disabled = true; vSend({ act: 'ok', id: b.dataset.vok }).then(function () { a.toast('Versement confirmé'); close(); vSheet(e); }).catch(function (x) { b.disabled = false; a.toast((x && x.error) || 'Impossible'); }); }; });
         [].forEach.call(sh.querySelectorAll('[data-vno]'), function (b) { b.onclick = function () { b.disabled = true; vSend({ act: 'no', id: b.dataset.vno }).then(function () { a.toast('Versement refusé'); close(); vSheet(e); }).catch(function () { b.disabled = false; }); }; });
         [].forEach.call(sh.querySelectorAll('[data-vdel]'), function (b) { b.onclick = function () { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; a.toast('Touchez encore pour annuler cette ligne (erreur)'); return; } vSend({ act: 'del', id: b.dataset.vdel }).then(function () { a.toast('Ligne annulée'); close(); vSheet(e); }).catch(function () {}); }; });

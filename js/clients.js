@@ -730,7 +730,7 @@
             window.SU_FIND.viewPdf(function () { return D.statement({ client: cl, items: byV[k], company: k }); }, fname + (cosV.length > 1 ? '-' + (k === 'SA' ? 'Saloum-Automobile' : 'Saloum-Univers-Services-Groupe') : '') + '.pdf', coMsg(msg, k, dk), /^221\d{9}$/.test(toV) ? toV : ''); };
           if (cosV.length === 1) return showV(cosV[0]);
           return a.sheet('<h2>Relevé de ' + esc(name) + '</h2><div class="muted small">Ce client doit aux deux sociétés : un relevé pour chacune.</div><div class="grid2f" style="margin-top:10px">' + cosV.map(function (k) { return '<button class="btn ghost" data-co="' + k + '">' + (k === 'SA' ? 'Saloum Automobile' : 'Saloum Univers Services Groupe') + '<br><small>' + a.fmt(byV[k].reduce(function (t, x) { return t + x.left; }, 0)) + ' F</small></button>'; }).join('') + '</div>', function (e2, close) {
-            e2.querySelectorAll('[data-co]').forEach(function (x) { x.onclick = function () { close(); showV(x.dataset.co); }; }); });
+            e2.querySelectorAll('[data-co]').forEach(function (x) { x.onclick = function () { showV(x.dataset.co); }; }); }); /* par-dessus (règle du Retour, v956) : le Retour ramène au choix de la société */
         }
         /* PDF seulement : un fichier par société (SA, Saloum Univers Services Groupe), téléchargé pour le voir ou l'imprimer. */
         if (pdfOnly) return D.busy(b, function () { var by = {}; items.forEach(function (x) { if (x.left > 0) { var k = x.company === 'SUNUS' ? 'SUNUS' : 'SA'; (by[k] = by[k] || []).push(x); } }); var cos = Object.keys(by);

@@ -439,11 +439,11 @@
           var r = e.target.closest('[data-re]'), c = e.target.closest('[data-cl]');
           if (r) { var i = +r.dataset.re, N = L.slice(); N[i] = Object.assign({}, N[i], { closed: false, reopenedAt: Date.now(), reopenedBy: a.S.email }); r.disabled = true;
             saveSites(N).then(function () { L = N; draw(); a.log('stock', a.myName() + ' a rouvert le lieu de stock « ' + N[i].name + ' »'); a.toast('Lieu rouvert'); }).catch(function () { r.disabled = false; a.toast('Refusé'); }); return; }
-          if (c) { close(); closeSite(L[+c.dataset.cl].name); }
+          if (c) closeSite(L[+c.dataset.cl].name, function () { close(); }); /* par-dessus (règle du Retour, v956) : le Retour ramène à la liste des lieux ; le lieu fermé, elle se ferme */
         };
       });
   }
-  function closeSite(name) {
+  function closeSite(name, done) {
     var a = A(), esc = a.esc;
     var others = siteList().filter(function (x) { return !x.closed && x.name !== name; }).map(function (x) { return x.name; });
     a.sheet('<h2>Fermer « ' + esc(name) + ' »</h2><div id="csB"><div class="empty">Vérification…</div></div>', function (el, close) {
@@ -459,7 +459,7 @@
           el.querySelector('#csGo').onclick = function () {
             var b = this, to = el.querySelector('#csT').value; b.disabled = true;
             moveAll(name, to, function (d, t) { el.querySelector('#csP').textContent = 'Transfert : ' + a.fmt(d) + ' / ' + a.fmt(t) + ' produits…'; })
-              .then(function (n) { a.log('stock', a.myName() + ' : tout le stock de « ' + name + ' » transféré vers « ' + to + ' » (' + a.fmt(n) + ' produits) avant fermeture'); close(); a.toast('Stock transféré'); closeSite(name); })
+              .then(function (n) { a.log('stock', a.myName() + ' : tout le stock de « ' + name + ' » transféré vers « ' + to + ' » (' + a.fmt(n) + ' produits) avant fermeture'); close(); a.toast('Stock transféré'); closeSite(name, done); })
               .catch(function (e) { b.disabled = false; el.querySelector('#csP').textContent = 'Arrêté (' + (e.code || e.message || 'erreur') + '). Touchez encore pour finir : ce qui est fait reste fait.'; });
           };
           return;
@@ -469,7 +469,7 @@
         el.querySelector('#csOk').onclick = function () {
           var b = this; b.disabled = true;
           var N = siteList().map(function (x) { return x.name === name ? Object.assign({}, x, { closed: true, closedAt: Date.now(), closedBy: a.S.email }) : x; });
-          saveSites(N).then(function () { a.log('stock', a.myName() + ' a fermé le lieu de stock « ' + name + ' » (vide)'); close(); a.toast('Lieu fermé'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+          saveSites(N).then(function () { a.log('stock', a.myName() + ' a fermé le lieu de stock « ' + name + ' » (vide)'); close(); a.toast('Lieu fermé'); if (done) done(); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       }).catch(function () { box.innerHTML = '<div class="empty">Vérification impossible pour le moment.</div>'; });
     });

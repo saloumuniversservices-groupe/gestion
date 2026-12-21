@@ -104,7 +104,7 @@
           if (co !== o.company) a.db.collection('orders').doc(o.id).update({ company: co }).catch(function () {});
           var xOk = o.status !== 'annulee' && o.status !== 'payee' && !!el.querySelector('#oCancel');
           /* La facture : les quatre petits boutons PDF, Imprimer, WhatsApp, Partager. */
-          if (window.SU_FIND) return a.sheet('<h2>Facture ' + esc(o.no) + '</h2><div class="small muted">' + esc([o.name, o.phone, a.fmt(o.total) + ' F'].filter(Boolean).join(' · ')) + '</div>' + window.SU_FIND.docBar(null, xOk), function (sh, close) { window.SU_FIND.bindDocBar(sh, function () { return D.orderInvoice(o, co); }, 'Facture-' + o.no + '.pdf', msg, o.phone, function () { close(); cancelSheet(o); }); }); /* + Annuler (13/12/2026) */
+          if (window.SU_FIND) return a.sheet('<h2>Facture ' + esc(o.no) + '</h2><div class="small muted">' + esc([o.name, o.phone, a.fmt(o.total) + ' F'].filter(Boolean).join(' · ')) + '</div>' + window.SU_FIND.docBar(null, xOk), function (sh, close) { window.SU_FIND.bindDocBar(sh, function () { return D.orderInvoice(o, co); }, 'Facture-' + o.no + '.pdf', msg, o.phone, function () { cancelSheet(o, function () { close(); }); }); }); /* par-dessus (règle du Retour, v956) */ /* + Annuler (13/12/2026) */
           D.busy(ib, function () { return D.orderInvoice(o, co).then(function (blob) { return D.share(blob, 'Facture-' + o.no + '.pdf', msg, o.phone); }); });
         }, 'Facture ' + o.no + ' : au nom de quelle société ?');
       };
@@ -213,7 +213,7 @@
         };
       });
   }
-  function cancelSheet(o) {
+  function cancelSheet(o, done) {
     var a = A(), S = window.SU_STOCK, taken = o.stockTaken || [];
     a.sheet('<h2>Annuler ' + a.esc(o.no) + '</h2>' +
       '<label class="field"><span>Motif (obligatoire)</span><select class="input" id="xWhy"><option>Le client a annulé</option><option>Client injoignable</option><option>Article indisponible</option><option>Commande en double</option><option>Fausse commande</option><option>Autre</option></select></label>' +
@@ -226,7 +226,7 @@
           var why = el.querySelector('#xWhy').value + (el.querySelector('#xNote').value.trim() ? ' · ' + el.querySelector('#xNote').value.trim() : '');
           Promise.all(taken.map(function (t) { return S.applyMove(t.pid, t.site, 'retour', t.qty, 'Annulation ' + o.no, o.no); }))
             .then(function () { return setStatus(o, 'annulee', { cancelReason: why, stockBack: taken.length > 0, stockTaken: [] }); })
-            .then(function () { a.log('annulation', a.myName() + ' a annulé la commande ' + o.no + ' (' + why + ')'); close(); notifySheet(o, 'annulee'); })
+            .then(function () { a.log('annulation', a.myName() + ' a annulé la commande ' + o.no + ' (' + why + ')'); close(); if (done) done(); notifySheet(o, 'annulee'); })
             .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
         };
       });

@@ -986,7 +986,7 @@
               if (!(x.got > 0)) { if (o2.items.length < 2) { a.toast('C\'est le seul produit : annulez plutôt la commande'); return false; } o2.items.splice(k, 1); } else x.qty = x.got;
               if (ordDone(o2)) { o2.closed = true; o2.closedAt = Date.now(); }
               a.log('achat', a.myName() + ' : ' + i.name + ' en rupture chez ' + (sup.name || '') + ', le reste ne viendra pas (commande ' + (o2.no || oid) + ')'); }, 'C\'est noté : ce produit ne viendra pas'); };
-            if (b2) b2.onclick = function () { c2(); pickProduct(prods, 'Remplacer ' + i.name, function (p) { mut(function (o2) { var x = o2.items[k]; if (!x || x.pid !== i.pid) return false; var n = r3((x.qty || 0) - (x.got || 0));
+            if (b2) b2.onclick = function () { pickProduct(prods, 'Remplacer ' + i.name, function (p) { c2(); mut(function (o2) { /* par-dessus (règle du Retour, v956) : le Retour ramène à la ligne ; le produit choisi, elle se ferme */ var x = o2.items[k]; if (!x || x.pid !== i.pid) return false; var n = r3((x.qty || 0) - (x.got || 0));
               if (!(n > 0)) return false; if (p.id === x.pid) { a.toast('C\'est le même produit'); return false; }
               if (x.got > 0) x.qty = x.got; else o2.items.splice(k, 1);
               var y = o2.items.filter(function (z) { return z.pid === p.id; })[0]; if (y) y.qty = r3((y.qty || 0) + n); else o2.items.push({ pid: p.id, name: p.name, ref: p.ref || '', cat: p.cat || '', qty: n, got: 0, bil: 0, cost: 0 });

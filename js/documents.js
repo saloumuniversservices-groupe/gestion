@@ -183,7 +183,7 @@
                     'Bonjour ' + name + ',\nVoici votre relevé de compte ' + nm + ' : il reste ' + a.fmt(d2) + ' F à payer.' + sign, /^221\d{9}$/.test(k) ? k : ''); };
                 if (cos.length === 1) return one(cos[0]);
                 a.sheet('<h2>Relevé de ' + esc(name) + '</h2><div class="muted small">Ce client doit aux deux sociétés : un relevé pour chacune.</div><div class="grid2f" style="margin-top:10px">' + cos.map(function (c) { return '<button class="btn' + (c === 'SA' ? '' : ' ghost') + '" data-co="' + c + '">' + (c === 'SA' ? 'Saloum Automobile' : 'Saloum Univers Services Groupe') + '<br><small>' + a.fmt(g[c].reduce(function (t, x) { return t + x.left; }, 0)) + ' F</small></button>'; }).join('') + '</div>', function (el, close) {
-                  el.querySelectorAll('[data-co]').forEach(function (b) { b.onclick = function () { close(); one(b.dataset.co); }; });
+                  el.querySelectorAll('[data-co]').forEach(function (b) { b.onclick = function () { one(b.dataset.co); }; }); /* par-dessus (règle du Retour, v956) */
                 });
               }).catch(function () { a.toast('Relevé impossible pour le moment'); });
             } };
