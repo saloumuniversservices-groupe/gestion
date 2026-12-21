@@ -84,7 +84,7 @@
       N.addEventListener('change', function () { if (map[N.value] && !P.value) P.value = map[N.value]; });
     }).catch(function () {});
   }
-  function moneySheet(sale) {
+  function moneySheet(sale, done) {
     var a = A(), esc = a.esc;
     a.sheet('<h2>J\'ai reçu de l\'argent</h2><div class="note small">Mandiaye MBOW reçoit une alerte. Le paiement compte sur la facture seulement quand il a confirmé.</div>' +
       (sale ? '<div class="card list"><div class="item"><span class="grow">Facture ' + esc(sale.no) + ' · ' + esc((sale.client && sale.client.name) || '') + '</span><b>reste ' + a.fmt(sale.left || 0) + ' F</b></div></div>' : clientFields()) +
@@ -106,7 +106,7 @@
               tell(P.boss, sale ? function () { return salePdf(sale.id); } : function () { return avis('AVIS', 'Argent reçu par ' + a.myName(), [['Client', c.name + (c.phone ? ' · ' + c.phone : '')], ['Montant reçu', a.fmt(amt) + ' F'], ['Reçu par', PAYL[mo] || mo], ['Précision', pr || '—'], ['État', 'À confirmer par Mandiaye']], 'SA'); },
                 sale ? 'Facture-' + sale.no + '.pdf' : 'Avis-argent-recu.pdf',
                 'Argent reçu par ' + a.myName() + ' : ' + a.fmt(amt) + ' F (' + (PAYL[mo] || mo) + ') · client ' + c.name + (c.phone ? ' (' + c.phone + ')' : '') + (sale ? ' · facture ' + sale.no + ' (reste ' + a.fmt(sale.left || 0) + ' F)' : '') + (pr ? ' · ' + pr : '') + ' · à confirmer dans le logiciel (Échanges)' + (hn ? ' : l\'argent reste dans le compte « ' + hn + ' » jusqu\'à votre confirmation, puis le virement se fait tout seul' : ''));
-              a.log('argent', a.myName() + ' signale ' + a.fmt(amt) + ' F reçus de ' + c.name + ' (à confirmer par le gérant)'); if (window.SU_PUSH) window.SU_PUSH.send('boss', 'Argent reçu : ' + a.fmt(amt) + ' F', a.myName() + ' a reçu ' + a.fmt(amt) + ' F de ' + c.name + '. À confirmer.', '/#/echanges'); close(); a.toast('Envoyé à Mandiaye'); })
+              a.log('argent', a.myName() + ' signale ' + a.fmt(amt) + ' F reçus de ' + c.name + ' (à confirmer par le gérant)'); if (window.SU_PUSH) window.SU_PUSH.send('boss', 'Argent reçu : ' + a.fmt(amt) + ' F', a.myName() + ' a reçu ' + a.fmt(amt) + ' F de ' + c.name + '. À confirmer.', '/#/echanges'); close(); a.toast('Envoyé à Mandiaye'); if (done) done(); })
             .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
@@ -252,8 +252,8 @@
       '<div class="item"><b class="grow">' + (paid ? 'Payée' : 'Reste à payer') + '</b><b style="color:' + (paid ? '#1f6f2a' : '#c1502a') + '">' + (paid ? '✓' : a.fmt(s.left) + ' F') + '</b></div></div>' +
       (A().S.ro && !paid ? '<button class="btn full" id="esMo">J\'ai reçu de l\'argent pour cette facture</button>' : '') + CHAT, function (el, close) {
         chatBox(el, 'sale:' + s.id, { saleId: s.id, saleNo: s.no || '' });
-        if (FD) { var nm = (s.client && s.client.name) || '', C = window.SU_COMPANY || {}; FD.bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', 'Bonjour' + (nm ? ' ' + nm : '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe'), s.client && s.client.phone, function () { close(); FD.cancelInv(s); }); }
-        var mo = el.querySelector('#esMo'); if (mo) mo.onclick = function () { close(); moneySheet(s); };
+        if (FD) { var nm = (s.client && s.client.name) || '', C = window.SU_COMPANY || {}; FD.bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', 'Bonjour' + (nm ? ' ' + nm : '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe'), s.client && s.client.phone, function () { FD.cancelInv(s, function () { close(); }); }); } /* par-dessus (règle du Retour, v955) */
+        var mo = el.querySelector('#esMo'); if (mo) mo.onclick = function () { moneySheet(s, function () { close(); }); };
       });
   }
 

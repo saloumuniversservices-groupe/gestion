@@ -445,8 +445,8 @@
   /* Qui peut annuler une facture, et comment : Cheikh et les propriétaires par le relais (toutes les factures) ; Elhadji et le compte agro : ventes Saloum Agro. */
   function xRelay() { var a = A(); return !!((window.SU_PRIVE && window.SU_PRIVE.ok && window.SU_PRIVE.ok()) || (a.S.owner && !a.S.ro)) && !!(window.SU_CLIENTS && window.SU_CLIENTS.waCall); }
   function canCancel(s) { var a = A(); return !!(s && s.id && s.status !== 'annulee' && !/^saau-/.test(s.id) && window.SU_CAISSE && window.SU_CAISSE.cancelSale && (xRelay() || (s.act === 'agro' && !s.repairId && (a.S.agroRw || (a.S.staff && a.S.staff.role === 'agro'))))); }
-  function cancelInv(s) { window.SU_CAISSE.cancelSale(s, xRelay()); }
-  function saleSheet(s) {
+  function cancelInv(s, done) { window.SU_CAISSE.cancelSale(s, xRelay(), done); } /* done(motif) : appelé quand la vente est annulée */
+  function saleSheet(s, y0) {
     var a = A(), esc = a.esc, F = function (v) { return a.fmt(Math.round(v || 0)) + ' F'; }, cl = s.client || {}, C = window.SU_COMPANY || {};
     var canX = canCancel(s);
     /* L'heure de la facture à côté du jour (le propriétaire, 18/12/2026, v862). */
@@ -463,21 +463,26 @@
       /* « Annuler » est maintenant la 5e touche de la barre du haut (docBar), à côté de Voir, Imprimer, WhatsApp, Partager (13/12/2026). */
       '',
       function (el, close) {
+        /* Règle du Retour (v955) : tout ce qu'on ouvre d'ici (Modifier le client, Modifier la facture, Le client a payé, Retour d'articles, un avoir, Annuler) s'ouvre par-dessus ;
+           le Retour ramène à cette fiche, à la même hauteur. Quand on y revient, elle relit ses paiements, ses retours et la facture ; si la facture a changé, elle se refait à la même hauteur. */
+        var dirty = false, again = false, go = function () { dirty = true; };
+        var redo = function (n) { var y = el.scrollTop; close(); saleSheet(n, y); };
+        var sg = function (x) { var k = x.client || {}; return JSON.stringify([x.no || '', x.status || '', Math.round(+x.total || 0), x.pay || '', Math.round(+x.discount || 0), k.name || '', k.phone || '', x.cancelReason || '', (x.edits || []).length, (x.items || []).map(function (i) { return [i.name || '', +i.qty || 0, +i.price || 0, i.warranty || '']; }), (x.split || []).map(function (p) { return [p.m || '', +p.a || 0]; })]); };
         var c = el.querySelector('#fsC'); if (c) c.addEventListener('click', close);
-        var mc = el.querySelector('#fsM'); if (mc) mc.onclick = function () { close(); window.SU_CLIENTS.editKey(s.clientKey, { name: cl.name, phone: cl.phone }); };
+        var mc = el.querySelector('#fsM'); if (mc) mc.onclick = function () { go(); again = true; window.SU_CLIENTS.editKey(s.clientKey, { name: cl.name, phone: cl.phone }); };
         /* Après « Enregistrer les modifications », la fiche se rouvre avec ce qui vient d'être enregistré (v830) : on voit tout de suite le nom du client, et « Voir » donne la facture à jour. */
-        var e = el.querySelector('#fsE'); if (e) e.onclick = function () { close(); window.SU_FACTEDIT.editSale(s, function (s2) { saleSheet(s2 || s); }); };
+        var e = el.querySelector('#fsE'); if (e) e.onclick = function () { window.SU_FACTEDIT.editSale(s, function (s2) { redo(s2 || s); }); };
         /* Facture à crédit : ce qui est déjà payé, ce qui reste, et la touche « Le client a payé » (demande du propriétaire, 05/12/2026) :
            on note un paiement, entier ou en partie, sans passer par « Modifier la facture ». C'est le même encaissement que sur la fiche du client. */
         var pb = el.querySelector('#fsP'), CL = window.SU_CLIENTS;
-        if (pb && s.id && s.pay === 'credit' && s.status !== 'annulee') {
+        var loadP = function () { if (!(pb && s.id && s.pay === 'credit' && s.status !== 'annulee')) return;
           var sum = function (q, f) { var t = 0; if (q) q.forEach(function (d) { t += f(d.data()) || 0; }); return t; };
           Promise.all([(window.SU_FACTEDIT && window.SU_FACTEDIT.agroQ ? window.SU_FACTEDIT.agroQ(a, a.db.collection('payments').where('saleId', '==', s.id), s) : a.db.collection('payments').where('saleId', '==', s.id)).get(), a.db.collection('returns').where('saleId', '==', s.id).get().catch(function () { return null; })]).then(function (r) {
             var paid = sum(r[0], function (x) { return x.amount; }), av = sum(r[1], function (x) { return x.refundMode === 'avoir' ? x.amount : 0; }), left = Math.max(0, Math.round((s.total || 0) - paid - av));
             pb.innerHTML = '<div class="card list" style="margin-top:6px"><div class="item"><span class="grow">Déjà payé</span><b>' + F(paid) + '</b></div>' + (av ? '<div class="item"><span class="grow">Avoir (retour)</span><b>' + F(av) + '</b></div>' : '') +
               '<div class="item"><b class="grow">Reste à payer</b><b style="font-size:18px;color:' + (left > 0 ? '#b3261e' : 'inherit') + '">' + F(left) + '</b></div></div>' +
               (left > 0 && CL && CL.paySheet && a.can(['vendeur', 'comptable', 'magasinier', 'agro', 'atelier']) ? '<button class="btn full" id="fsPay" style="margin-top:8px">Le client a payé</button><div id="fsAv"></div>' : left <= 0 ? '<div class="note" style="margin-top:8px">Cette facture est payée en entier.</div>' : '');
-            var pg = pb.querySelector('#fsPay'); if (pg) pg.onclick = function () { close(); CL.paySheet(s.clientKey || CL.keyOf(cl.phone) || '', cl.name || 'Client', [Object.assign({}, s, { left: left })]); };
+            var pg = pb.querySelector('#fsPay'); if (pg) pg.onclick = function () { go(); CL.paySheet(s.clientKey || CL.keyOf(cl.phone) || '', cl.name || 'Client', [Object.assign({}, s, { left: left })]); };
             /* Avoir du client (retour confirmé « Avoir » sur une facture déjà payée, v934) : il paie cette facture, en touchant deux fois (le relais l'écrit). */
             var avb = pb.querySelector('#fsAv'); if (avb && s.clientKey && CL.waCall && navigator.onLine) CL.waCall('/wa/avoir', { action: 'info', key: s.clientKey }).then(function (j) {
               var use = Math.min(+(j && j.dispo) || 0, left); if (!(use > 0)) return;
@@ -485,26 +490,32 @@
               var bt = avb.querySelector('#fsAvB'), arm = 0; bt.onclick = function () {
                 if (!arm) { arm = 1; bt.textContent = 'Touchez encore pour payer ' + F(use) + ' avec son avoir'; return; }
                 bt.disabled = true; bt.textContent = 'Enregistrement…';
-                CL.waCall('/wa/avoir', { action: 'use', key: s.clientKey, sale: s.id, amount: use, name: a.myName() }).then(function (k) { a.toast(k && k.msg || 'Avoir utilisé'); a.log('vente', a.myName() + ' : avoir de ' + a.fmt(use) + ' F utilisé sur la facture ' + (s.no || '')); close(); saleSheet(Object.assign({}, s, { split: (s.split || []).concat([{ m: 'avoir', a: k && k.use || use }]) })); },
+                CL.waCall('/wa/avoir', { action: 'use', key: s.clientKey, sale: s.id, amount: use, name: a.myName() }).then(function (k) { a.toast(k && k.msg || 'Avoir utilisé'); a.log('vente', a.myName() + ' : avoir de ' + a.fmt(use) + ' F utilisé sur la facture ' + (s.no || '')); redo(Object.assign({}, s, { split: (s.split || []).concat([{ m: 'avoir', a: k && k.use || use }]) })); },
                   function (e) { bt.disabled = false; arm = 0; bt.textContent = 'Utiliser son avoir : ' + F(use); a.toast('Avoir pas utilisé (' + ((e && e.error) || 'réseau') + ')'); });
               };
             }, function () {});
+            if (y0) el.scrollTop = y0;
           }).catch(function () {});
-        }
+        }; loadP();
         /* Retours sur cette facture (v840) : les pièces exactes rendues, l'état du remboursement ; « Retour d'articles » ouvre la fenêtre du retour. */
         var rb = el.querySelector('#fsR');
-        if (rb && s.id && !/^saau-/.test(s.id) && s.status !== 'annulee' && CL) {
+        var loadR = function () { if (!(rb && s.id && !/^saau-/.test(s.id) && s.status !== 'annulee' && CL)) return;
           var canR = CL.returnSheet && a.can(['vendeur', 'magasinier', 'agro']);
           a.db.collection('returns').where('saleId', '==', s.id).get().then(function (q) {
             var rets = []; q.forEach(function (d) { var x = d.data(); x._id = d.id; rets.push(x); });
             var lines = CL.retLines ? CL.retLines(rets, s.id, true) : '';
             rb.innerHTML = (lines ? '<div class="card" style="margin-top:6px;padding:10px 14px"><b>Retours sur cette facture</b>' + lines + '</div>' : '') + (canR ? '<button class="btn ghost full" id="fsRet" style="margin-top:6px">Retour d\'articles</button>' : '');
-            rb.querySelectorAll('[data-retv]').forEach(function (b) { b.onclick = function () { var r = rets.filter(function (x) { return x._id === b.dataset.retv; })[0]; if (r) { close(); CL.returnView(r, s); } }; });
-            var rt = rb.querySelector('#fsRet'); if (rt) rt.onclick = function () { close(); CL.returnSheet(s, null); };
+            rb.querySelectorAll('[data-retv]').forEach(function (b) { b.onclick = function () { var r = rets.filter(function (x) { return x._id === b.dataset.retv; })[0]; if (r) { go(); CL.returnView(r, s); } }; });
+            var rt = rb.querySelector('#fsRet'); if (rt) rt.onclick = function () { go(); CL.returnSheet(s, null); };
+            if (y0) el.scrollTop = y0;
           }).catch(function () {});
-        }
-        bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', msg, cl.phone, canX ? function () { close(); cancelInv(s); } : null);
+        }; loadR();
+        bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', msg, cl.phone, canX ? function () { cancelInv(s, function (why) { redo(Object.assign({}, s, { status: 'annulee', cancelReason: why || '' })); }); } : null);
         var tk = el.querySelector('[data-doctk]'); if (tk) tk.onclick = function () { ticketBtn(tk, s); };
+        if (y0) { el.scrollTop = y0; setTimeout(function () { y0 = 0; }, 2500); } /* refaite sur place : à la même hauteur */
+        var check = function () { if (!s.id || /^saau-/.test(s.id) || !document.body.contains(el)) return;
+          a.db.collection('sales').doc(s.id).get().then(function (d) { if (!d.exists || !document.body.contains(el)) return; var n = Object.assign({}, s, d.data(), { id: s.id }); if (sg(n) !== sg(s)) redo(n); }).catch(function () {}); };
+        if (a.onTop) a.onTop(el, function () { if (!dirty) return; dirty = false; loadP(); loadR(); check(); if (again) { again = false; setTimeout(check, 2500); } }); /* le nom corrigé arrive sur la facture un instant après */
       });
   }
 

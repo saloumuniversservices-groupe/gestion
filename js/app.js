@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '954'; window.SU_V = APP_V;
+  var APP_V = '955'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1785,6 +1785,14 @@
       if (x0) hd.appendChild(x0); shx.insertBefore(hd, shx.firstChild);
     }
   }
+  /* Règle du Retour (v955) : une fenêtre ouverte depuis une autre s'ouvre par-dessus, celle du dessous reste là. onTop(fenêtre, f) appelle f() chaque fois que la fenêtre
+     du dessous redevient celle du dessus (la fenêtre ouverte par-dessus vient de se fermer) : elle relit alors ce qu'elle montre. Les listes de choix ne comptent pas. */
+  function onTop(el, f) {
+    var bg = el && el.closest ? el.closest('.sheet-bg') : null; if (!bg || !window.MutationObserver) return;
+    var under = false, isTop = function () { var L = document.querySelectorAll('.sheet-bg:not(.su-choix-bg)'); return L[L.length - 1] === bg; };
+    var mo = new MutationObserver(function () { if (!document.body.contains(bg)) { mo.disconnect(); return; } if (!isTop()) { under = true; return; } if (under) { under = false; try { f(); } catch (e) {} } });
+    mo.observe(document.body, { childList: true });
+  }
   /* Questions dans une fenêtre du logiciel (jamais les fenêtres grises du navigateur, qui bloquent tout). */
   /* ---------- Tri des listes de choix (clients, pièces, fournisseurs…) ----------
      Trois façons : A → Z (par défaut), Plus récents, Plus utilisés. Le choix est retenu sur l'appareil, une clé par liste.
@@ -2477,7 +2485,7 @@
     fastGet: fastGet, agroOnly: agroOnly, warBtn: warBtn, warSheet: warSheet, warSub: warSub, multiPay: multiPay, vinClean: vinClean, vinBad: vinBad, vinType: vinType, cgPhoto: cgPhoto, cgBlob: cgBlob, cgWa: cgWa, cgWaOk: cgWaOk, cgFill: cgFill, cgWire: cgWire, payTxt: payTxt, mpBad: mpBad, dupWarn: dupWarn, dupGate: dupGate, attach: attach, filesHTML: filesHTML, openPiece: openPiece, MP_MODES: MP_MODES,
     canContact: canContact, notifyClient: notifyClient, sortBar: sortBar, sortList: sortList, sortMode: sortMode, used: used, applyContact: applyContact,
     db: db, TS: TS, S: S, I: I, esc: esc, fmt: fmt, qty: qtyF, cap: cap, toDate: toDate, D_DAY: D_DAY, D_TIME: D_TIME, swipeTabs: swipeTabs,
-    toast: toast, log: log, sheet: sheet, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
+    toast: toast, log: log, sheet: sheet, onTop: onTop, ask: ask, askText: askText, shell: shell, say: say, addMics: addMics, payMessage: payMessage, myName: myName, ROLES: ROLES, OWNERS: OWNERS,
     sub: function (u) { viewSubs.push(u); },
     live: live, liveSnap: function (k) { return LIVE[k] && LIVE[k].snap || null; }, reportErr: reportErr, phoneId: phoneId, prettyId: prettyId, signOut: signOut,
     can: function (roles) { return roleIn(roles); }, hasPerm: hasPerm

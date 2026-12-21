@@ -270,7 +270,10 @@
         if (fillP) fillP.then(function (j) { if (j && j.ok && j.nom) a.toast('Orthographe du nom corrigée : ' + j.nom); else if (j && j.ok && j.f && j.f.place) a.toast('Emplacement trouvé par l\'assistant'); });
         if (seek) (fillP || Promise.resolve()).then(function () { var bx = $('#cdSeek'); if (!bx) return; var o = S().placeOf(p); bx.querySelector('b').textContent = o.t || 'Pas trouvée : touchez « Modifier la fiche » pour l\'écrire'; bx.querySelector('em').textContent = o.src === 'assistant' ? (+p.placeV >= 3 ? 'Endroit exact vérifié chez BMW, enregistré sur la fiche' + (p.placeWhy ? ' · ' + p.placeWhy : '') : +p.placeV >= 2 ? 'Vérifiée chez BMW, enregistrée sur la fiche' + (p.placeWhy ? ' · ' + p.placeWhy : '') : 'Trouvée par l\'assistant, enregistrée sur la fiche') : 'Recherche sans réponse'; });
         if ($('#cdAdd')) $('#cdAdd').onclick = function () { if (add(id, 1)) { close(); a.toast('Ajouté au panier'); } };
-        if ($('#cdEd')) $('#cdEd').onclick = function () { close(); S().editSheet(p); };
+        /* Règle du Retour (v955) : « Modifier la fiche » s'ouvre par-dessus ; le Retour ramène à cette fiche, qui se refait si le produit a changé. */
+        var j0 = '', w0 = 0;
+        if ($('#cdEd')) $('#cdEd').onclick = function () { j0 = JSON.stringify(p); S().editSheet(p);
+          if (!w0++ && a.onTop) a.onTop(el, function () { var p2 = products.filter(function (x) { return x.id === id; })[0]; if (p2 && j0 && JSON.stringify(p2) !== j0) { close(); detailSheet(id); } }); };
         if ($('#cdLab')) $('#cdLab').onclick = function () { S().labelPrint(p, 1); };
         [].forEach.call(el.querySelectorAll('[data-fx]'), function (b) { b.onclick = function () {
           var f = fx[+b.dataset.fx]; close();
@@ -664,7 +667,7 @@
         var bg = el.parentNode, mo = new MutationObserver(function () { if (!bg.isConnected) { mo.disconnect(); if (resetSale && document.getElementById('cPick')) resetSale(); } }); mo.observe(document.body, { childList: true }); /* nouvelle vente : on recommence par le client */
         var ds = el.querySelector('#dSay'); if (ds) ds.onclick = function () { a.say('Monnaie à rendre : ' + a.fmt(s.change) + ' F'); };
         var di = el.querySelector('#dInv'); if (di) di.onclick = function () { sendInvoice(this, s); };
-        if (window.SU_FIND && window.SU_DOCS) { var nm = (s.client && s.client.name) || '', C = window.SU_COMPANY || {}; window.SU_FIND.bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', 'Bonjour' + (nm ? ' ' + nm : '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe'), s.client && s.client.phone, function () { close(); window.SU_FIND.cancelInv(s); }); var tk = el.querySelector('[data-doctk]'); if (tk) tk.onclick = function () { window.SU_FIND.ticketBtn(tk, s); }; }
+        if (window.SU_FIND && window.SU_DOCS) { var nm = (s.client && s.client.name) || '', C = window.SU_COMPANY || {}; window.SU_FIND.bindDocBar(el, function () { return window.SU_DOCS.saleInvoice(s); }, 'Facture-' + s.no + '.pdf', 'Bonjour' + (nm ? ' ' + nm : '') + ', voici votre facture ' + s.no + ' (' + a.fmt(s.total) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe'), s.client && s.client.phone, function () { window.SU_FIND.cancelInv(s, function () { close(); }); }); /* par-dessus : le Retour ramène à « Vente enregistrée » ; elle se ferme une fois la vente annulée */ var tk = el.querySelector('[data-doctk]'); if (tk) tk.onclick = function () { window.SU_FIND.ticketBtn(tk, s); }; }
       });
   }
   function sendInvoice(b, s) {
@@ -707,7 +710,7 @@
       document.querySelectorAll('#dList [data-x]').forEach(function (b) { b.onclick = function () { cancelSale(l.filter(function (x) { return x.id === b.dataset.x; })[0]); }; });
     }, function () { document.getElementById('dList').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   }
-  function cancelSale(s, relay) {
+  function cancelSale(s, relay, done) { /* done(motif) : appelé quand la vente est annulée (la fenêtre d'en dessous se met à jour ou se ferme) */
     var a = A();
     a.sheet('<h2>Annuler la vente ' + a.esc(s.no) + '</h2><p class="muted" style="margin:0">' + a.fmt(s.total) + ' F · les articles reviennent dans le stock' + (s.pay === 'credit' ? ' ; ce qui est déjà payé ne compte plus' : '') + (s.repairId ? ' ; la réparation pourra être refacturée' : '') + '.</p>' +
       '<label class="field"><span>Motif (obligatoire)</span><input class="input" id="xW" maxlength="120" placeholder="Erreur de caisse, client a rendu l\'article…"></label><button class="btn danger full" id="xGo">Annuler la vente</button>',
@@ -718,7 +721,7 @@
           /* Cheikh et les propriétaires : par le relais (le compte de Cheikh ne peut pas écrire une vente qui n'est pas agro) ; il rend le stock,
              remet le devis « en attente » et la réparation « à facturer » (demande du propriétaire, 13/12/2026). */
           if (relay && window.SU_CLIENTS && window.SU_CLIENTS.waCall) return window.SU_CLIENTS.waCall('/wa/vente/annuler', { id: s.id, why: why, name: a.myName() }).then(function (r) {
-            if (!r || !r.ok) throw r || {}; close(); a.toast((r.msg || 'Vente annulée').replace(/^Fait : /, ''));
+            if (!r || !r.ok) throw r || {}; close(); a.toast((r.msg || 'Vente annulée').replace(/^Fait : /, '')); if (done) done(why);
           }).catch(function (r) { btn.disabled = false; a.toast((r && (r.msg || r.error)) || 'Refusé : réessayez'); });
           Promise.all((s.nostock ? [] : s.items).map(function (it) { return S().applyMove(it.pid, s.site, 'retour', it.qty, 'Annulation vente ' + s.no, s.no).catch(function () {}); })) /* vente d'un chargement déjà sorti du stock (nostock) : le stock ne bouge pas */
             .then(function () { return a.db.collection('sales').doc(s.id).update({ status: 'annulee', cancelReason: why, cancelBy: a.S.email, cancelAt: Date.now() }); })
@@ -727,7 +730,7 @@
               if (s.vendeuse && s.vendeuse.exp) a.db.collection('expenses').doc(s.vendeuse.exp).update({ status: 'annulee', cancelReason: ('Facture ' + (s.no || '') + ' annulée : ' + why).slice(0, 160), cancelBy: a.S.email, cancelByName: a.myName(), cancelAt: Date.now() }).catch(function () {});
               /* Vente faite depuis un devis : le devis revient « en attente » (la vente n'a pas eu lieu). */
               a.db.collection('quotes').where('saleId', '==', s.id).get().then(function (q) { q.forEach(function (d) { d.ref.update({ status: 'attente', saleNo: firebase.firestore.FieldValue.delete(), saleId: firebase.firestore.FieldValue.delete(), backAt: Date.now(), backWhy: 'Vente ' + s.no + ' annulée : ' + why, updatedAt: Date.now(), updatedBy: a.S.email }).catch(function () {}); }); }).catch(function () {});
-              a.log('annulation', a.myName() + ' a annulé la vente ' + s.no + ' (' + a.fmt(s.total) + ' F) : ' + why); close(); a.toast('Vente annulée'); })
+              a.log('annulation', a.myName() + ' a annulé la vente ' + s.no + ' (' + a.fmt(s.total) + ' F) : ' + why); close(); a.toast('Vente annulée'); if (done) done(why); })
             .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });

@@ -213,7 +213,7 @@
   }
   function payDay(days, k, method, amt) { if (!amt) return; var d = days[k] = days[k] || {}; d.pm = d.pm || {}; d.pm[method] = Math.round(((+d.pm[method] || 0) + amt) * 100) / 100; if (!(d.pm[method] > 0.01)) delete d.pm[method]; d.pr = (+d.pr || 0) + amt; }
 
-  function editOld(r0) {
+  function editOld(r0, after) { /* after() : appelé quand la facture est modifiée */
     var a = A(), esc = a.esc, db = a.db, O = db.collection('ownerData'); if (!can()) return a.toast('Seul le gérant (ou une personne de confiance) peut modifier une facture');
     var ref = r0.Ref, ym0 = String(r0.date || '').slice(0, 7), C = window.SU_CLIENTS || {}, keyOf = C.keyOf || function (x) { return String(x || '').replace(/\D/g, ''); };
     a.toast('Ouverture de la facture ' + ref + '…');
@@ -339,7 +339,7 @@
             }).then(function () {
               a.log('vente', a.myName() + ' a modifié l\'ancienne facture ' + ref + ' : ' + a.fmt(rowTot(raw)) + ' F → ' + a.fmt(tot1) + ' F · ' + why);
               if (window.SU_OLD && window.SU_OLD.clear) window.SU_OLD.clear(); if (window.SU_DASH && window.SU_DASH.load) window.SU_DASH.load(true).catch(function () {});
-              a.toast('Facture ' + ref + ' modifiée partout'); close();
+              a.toast('Facture ' + ref + ' modifiée partout'); close(); if (after) after();
             }).catch(function (e) { busy = false; btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
           };
         });

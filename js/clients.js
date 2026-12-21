@@ -1143,8 +1143,10 @@
         (retCan(r) && r._id ? '<button class="btn full" id="rvOk" style="margin-top:8px">Confirmer le remboursement</button><button class="btn ghost full btn-retirer" id="rvX">Annuler le retour</button>' : r.st === 'attente' ? '<div class="small muted" style="margin-top:6px">Le remboursement sera confirmé par Mandiaye ou par ' + esc(r.byName || 'la personne qui a noté le retour') + '.</div>' : ''),
         function (el, close) {
           if (window.SU_FIND && window.SU_FIND.bindDocBar) window.SU_FIND.bindDocBar(el, function () { return retPdf(r, S); }, 'Avoir-' + (r.no || r.saleNo || '') + '.pdf', 'Bonjour' + (r.clientName ? ' ' + r.clientName : '') + ', voici votre avoir ' + (r.no || '') + ' (' + a.fmt(r.amount) + ' F) sur la facture ' + (r.saleNo || '') + '.', (S && S.client && S.client.phone) || '');
-          var ok = el.querySelector('#rvOk'); if (ok) ok.onclick = function () { close(); retConfirm(r, S); };
-          var x = el.querySelector('#rvX'); if (x) x.onclick = function () { close(); retCancel(r, S); };
+          /* Règle du Retour (v955) : « Confirmer » et « Annuler » s'ouvrent par-dessus le bon d'avoir ; le Retour y ramène. Une fois fait, le bon d'avoir se refait avec son nouvel état. */
+          var redo = function (r2) { close(); retView(r2, S); };
+          var ok = el.querySelector('#rvOk'); if (ok) ok.onclick = function () { retConfirm(r, S, redo); };
+          var x = el.querySelector('#rvX'); if (x) x.onclick = function () { retCancel(r, S, redo); };
         });
     };
     if (s) return show(s);
@@ -1152,7 +1154,7 @@
     a.db.collection('sales').doc(r.saleId).get().then(function (d) { show(d.exists ? Object.assign({ id: d.id }, d.data()) : null); }).catch(function () { show(null); });
   }
   /* « Confirmer le remboursement » : seulement maintenant la facture, la dette du client et la caisse changent. */
-  function retConfirm(r, s) {
+  function retConfirm(r, s, done) {
     var a = A(), esc = a.esc, owes = +r.owesBefore || 0;
     var lab = function (k) { return k === 'avoir' ? (owes > 0 ? 'Déduit de ce qu\'il doit' : 'Avoir pour un prochain achat') : RET_PAY[k]; };
     a.sheet('<h2>Confirmer le remboursement</h2><div class="small muted">' + esc((r.no || '') + ' · ' + retWhat(r)) + '</div>' +
@@ -1166,13 +1168,13 @@
           var up = { st: 'ok', refundMode: m, okBy: a.S.email, okByName: a.myName(), okAt: Date.now() };
           a.db.collection('returns').doc(r._id).update(up).then(function () {
             a.log('annulation', a.myName() + ' a confirmé le remboursement ' + (r.no || '') + ' sur ' + (r.saleNo || '') + ' · ' + a.fmt(r.amount) + ' F (' + RET_PAY[m] + ')');
-            close(); a.toast('Remboursement confirmé'); retView(Object.assign({}, r, up), s);
+            close(); a.toast('Remboursement confirmé'); if (done) done(Object.assign({}, r, up)); else retView(Object.assign({}, r, up), s);
           }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + ((e && e.code) || 'erreur') + ')'); });
         };
       });
   }
   /* Retour noté par erreur : annulé avec un motif ; les pièces remises en stock en ressortent ; rien n'est effacé. */
-  function retCancel(r, s) {
+  function retCancel(r, s, done) {
     var a = A(), esc = a.esc;
     a.sheet('<h2>Annuler le retour</h2><div class="small muted">' + esc((r.no || '') + ' · ' + retWhat(r) + ' · ' + a.fmt(r.amount) + ' F') + '</div>' +
       '<label class="field"><span>Motif (obligatoire)</span><input class="input" id="rxW" maxlength="160" placeholder="Retour noté par erreur"></label>' +
@@ -1181,10 +1183,11 @@
         el.querySelector('#rxGo').onclick = function () {
           var why = el.querySelector('#rxW').value.trim(); if (why.length < 3) return a.toast('Écrivez le motif');
           var btn = this; btn.disabled = true;
+          var upX = { st: 'annule', cancelReason: why, cancelBy: a.S.email, cancelByName: a.myName(), cancelAt: Date.now() };
           var back = (r.items || []).filter(function (x) { return x.kind === 'piece' && !x.bad && x.pid; });
           Promise.all(back.map(function (x) { return window.SU_STOCK.applyMove(x.pid, r.site, 'sortie', x.qty, 'Retour annulé ' + (r.no || '') + ' · ' + why, r.saleNo).catch(function () {}); }))
-            .then(function () { return a.db.collection('returns').doc(r._id).update({ st: 'annule', cancelReason: why, cancelBy: a.S.email, cancelByName: a.myName(), cancelAt: Date.now() }); })
-            .then(function () { a.log('annulation', a.myName() + ' a annulé le retour ' + (r.no || '') + ' sur ' + (r.saleNo || '') + ' (' + why + ')'); close(); a.toast('Retour annulé'); })
+            .then(function () { return a.db.collection('returns').doc(r._id).update(upX); })
+            .then(function () { a.log('annulation', a.myName() + ' a annulé le retour ' + (r.no || '') + ' sur ' + (r.saleNo || '') + ' (' + why + ')'); close(); a.toast('Retour annulé'); if (done) done(Object.assign({}, r, upX)); })
             .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + ((e && e.code) || 'erreur') + ')'); });
         };
       });

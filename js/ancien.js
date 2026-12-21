@@ -102,7 +102,7 @@
     var canE = kind === 'sales' && window.SU_FACTEDIT && window.SU_FACTEDIT.can() && r.Ref && !r._native;
     if ((r._edits || []).length) h += '<div class="small muted" style="margin-top:6px">Modifiée ' + r._edits.length + ' fois · dernière : ' + esc(r._edits[r._edits.length - 1].byName || '') + ' (' + esc(r._edits[r._edits.length - 1].why || '') + ')</div>';
     a.sheet(h + (canE ? '<button class="btn ghost full" id="oEd" style="margin-top:10px">Modifier la facture</button>' : '') + '<button class="btn ghost full" id="oOk" style="margin-top:10px">Fermer</button>', function (el, close) { el.querySelector('#oOk').onclick = close;
-      var ed = el.querySelector('#oEd'); if (ed) ed.onclick = function () { close(); window.SU_FACTEDIT.editOld(r); };
+      var ed = el.querySelector('#oEd'); if (ed) ed.onclick = function () { window.SU_FACTEDIT.editOld(r, function () { close(); }); }; /* par-dessus (règle du Retour, v955) : le Retour ramène à cette facture ; modifiée, elle se ferme et la liste se relit */
       if (FD) { var C = window.SU_COMPANY || {}; FD.bindDocBar(el, function () { return FD.oldPdf(r); }, 'Facture-' + String(r.Ref || 'vente').replace(/[^\w-]+/g, '_') + '.pdf', 'Bonjour' + (who ? ' ' + who : '') + ', voici votre facture ' + (r.Ref || '') + ' (' + a.fmt(+r.GrandTotal || 0) + ' F). Merci de votre confiance.\n' + (C.name || 'Saloum Univers Services Groupe'), tel); }
     });
   }
