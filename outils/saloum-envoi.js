@@ -919,7 +919,7 @@ async function autoTick(env) {
   catch (e) { await env.MEDIA.put(AUTO_KEY, JSON.stringify(Object.assign({}, st, { day: st.day || '', error: String(e.message || e).slice(0, 200), errorAt: Date.now() })), { httpMetadata: { contentType: 'application/json' } }); }
 }
 function fmtF(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
-async function waRoutes(req, env, url, origin) {
+async function waRoutes(req, env, url, origin, ctx) {
   const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/, '');
   let who; try { who = await verify(tok); } catch (e) { return out({ error: 'connexion' }, 401, origin); }
   if (req.method === 'GET' && url.pathname === '/wa/log') {
@@ -1006,6 +1006,25 @@ async function waRoutes(req, env, url, origin) {
     const b = await req.json().catch(() => ({})), id = String(b.repair || ''), step = String(b.step || '');
     if (!/^[A-Za-z0-9_-]{4,60}$/.test(id) || !AI_TELL[step]) return out({ ok: true, skip: 'étape' }, 200, origin);
     return out(await aiStepGo(env, id, step), 200, origin);
+  }
+  /* L'ouvrier dit que son travail est fini, depuis « Mes voitures » (v957, repEtape et repFinDo). POST { id } = l'étape du moment et si c'est à lui ;
+     POST { id, step: 'diagnostic' | 'travaux', text, name } = il l'a finie. Seulement le rôle ouvrier : les autres valident sur la page de la réparation. */
+  if (req.method === 'POST' && url.pathname === '/wa/atelier/etape') {
+    const em = String(who.email || '').toLowerCase(), sa = await saToken(env), b = await req.json().catch(() => ({})), id = String(b.id || '');
+    const st = await fsGet('staff/' + encodeURIComponent(em), sa).catch(() => null);
+    if (!st || fsVal(st.active) === false || fsVal(st.role) !== 'ouvrier') return out({ error: 'refusé' }, 403, origin);
+    if (!/^[A-Za-z0-9_-]{4,60}$/.test(id)) return out({ error: 'voiture inconnue' }, 400, origin);
+    const mails = [em, fsVal(st.alt), fsVal(st.altOf)].filter(Boolean).map(x => String(x).toLowerCase()); /* Gmail et numéro : la même personne */
+    if (!b.step) {
+      const f = await fsGet('repairs/' + id, sa).catch(() => null); if (!f) return out({ error: 'voiture introuvable' }, 404, origin);
+      const r = {}; Object.keys(f).forEach(k => { r[k] = fsVal(f[k]); });
+      return out({ ok: true, etat: repEtape(r, await repConf(sa), mails) }, 200, origin);
+    }
+    const nm = String(fsVal(st.name) || b.name || '').replace(/\s+/g, ' ').trim().slice(0, 60) || em;
+    const R = await repFinDo(sa, id, String(b.step), b.text, { mails, email: em, name: nm }); if (R.error) return out(R, 400, origin);
+    const after = Promise.all([repSuite(env, R.r, R.step, nm, em).catch(() => 0), AI_TELL[R.step] ? aiStepGo(env, id, R.step).catch(() => 0) : 0]);
+    if (ctx && ctx.waitUntil) ctx.waitUntil(after); else await after;
+    return out({ ok: true, etat: R.etat }, 200, origin);
   }
   if (url.pathname.startsWith('/wa/auto/')) {
     const ro = await waRole(who.email, tok), boss = OWNERS.includes(who.email.toLowerCase());
@@ -3634,7 +3653,7 @@ async function aiTaskNew(env, C, t) {
 }
 /* Faire la tâche après le « OK » de Mandiaye. */
 async function aiTaskDo(env, C, T, t) {
-  if (['avoiruse', 'expsplit', 'proforma', 'suprel', 'fpay', 'cpay', 'stockage', 'stockout', 'retour', 'retok', 'rdvmark', 'lot', 'expcat', 'expedit', 'vente', 'factedit', 'prix', 'prodedit', 'prodnew', 'stock', 'client', 'cliedit', 'cmdfourn', 'cmdedit', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit'].indexOf(t.kind) >= 0) { try { const r = await aiTaskDo2(env, t); if (r) return r; } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel.'; } }
+  if (['avoiruse', 'expsplit', 'proforma', 'suprel', 'fpay', 'cpay', 'stockage', 'stockout', 'retour', 'retok', 'rdvmark', 'lot', 'expcat', 'expedit', 'vente', 'factedit', 'prix', 'prodedit', 'prodnew', 'stock', 'client', 'cliedit', 'cmdfourn', 'cmdedit', 'envfac', 'repopen', 'replines', 'repteam', 'repstep', 'repfac', 'repexit'].indexOf(t.kind) >= 0) { try { const r = await aiTaskDo2(env, t); if (r) return r; } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel.'; } }
   /* 'paieacct' (compte_paiement) manquait ici depuis la v558 : la fiche se préparait, mais le « oui » ne changeait jamais le compte (vu le 20/12/2026, paiement de Dafa Thiam). */
   if (['paie', 'paieacct', 'depense', 'vehoff', 'vehown', 'recolte'].indexOf(t.kind) >= 0) try {
     const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), p = t.payload, rid = () => 'ia' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), BY = t.who ? { by: t.who.email, byName: t.who.name + ' (par WhatsApp)' } : { by: 'assistant', byName: 'Mandiaye (par WhatsApp)' };
@@ -3939,6 +3958,7 @@ const BOSS_TOOLS = [
   { name: 'travaux_reparation', description: 'Ajoute des pièces (du stock) et de la main d\'œuvre à une réparation de l\'atelier, comme « Ajouter une pièce » et « Ajouter de la main d\'œuvre ». Le stock ne sort qu\'à la facture. Fait après le « oui ».', input_schema: { type: 'object', properties: { reparation: { type: 'string', description: 'numéro de la fiche (OR-2026-00012, ou 12) ou plaque' }, lignes: { type: 'array', items: { type: 'object', properties: { designation: { type: 'string' }, quantite: { type: 'number' }, prix: { type: 'number', description: 'prix unitaire en F ; vide = prix du logiciel' }, main_oeuvre: { type: 'boolean', description: 'true pour un travail (main d\'œuvre, diagnostic, programmation), false pour une pièce du stock' } }, required: ['designation'] } } }, required: ['reparation', 'lignes'] } },
   { name: 'intervenants_reparation', description: 'Choisit les intervenants (mécaniciens, électriciens…) d\'une réparation : sur toutes ses lignes, ou seulement sur les lignes nommées. Le premier est le mécanicien principal. Fait après le « oui ».', input_schema: { type: 'object', properties: { reparation: { type: 'string', description: 'numéro (OR-…) ou plaque' }, intervenants: { type: 'array', items: { type: 'string' }, description: 'noms des intervenants (liste Atelier › Intervenants)' }, lignes: { type: 'array', items: { type: 'string' }, description: 'facultatif : seulement ces lignes (mots de la désignation)' } }, required: ['reparation', 'intervenants'] } },
   { name: 'facturer_reparation', description: 'Facture une réparation de l\'atelier et la clôture (comme « Facturer et clôturer ») : les pièces sortent du stock, la facture est faite avec les pièces et la main d\'œuvre de la réparation. Moyen : especes, wave, om, cheque, virement, ou credit (rien payé). paye = montant payé maintenant (vide = tout). Fait après le « oui ».', input_schema: { type: 'object', properties: { reparation: { type: 'string', description: 'numéro (OR-…) ou plaque' }, moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'cheque', 'virement', 'credit'] }, paye: { type: 'number', description: 'montant payé maintenant, en F ; vide = tout le total' }, paiements: { type: 'array', description: 'PLUSIEURS MOYENS sur LA MÊME facture : ex. 50 000 F espèces + 30 000 F Wave → [{moyen:especes,montant:50000},{moyen:wave,montant:30000}] ; ce qui n\'est pas couvert reste à crédit. Avec paiements, moyen et paye sont ignorés.', items: { type: 'object', properties: { moyen: { type: 'string', enum: ['especes', 'wave', 'om', 'cheque', 'virement'] }, montant: { type: 'number' } }, required: ['moyen', 'montant'] } }, societe: { type: 'string', enum: ['SA', 'SUNUS'], description: 'seulement si on change la société de la réparation' }, envoyer_facture: { type: 'boolean', description: 'envoyer la facture PDF au client (oui par défaut)' } }, required: ['reparation', 'moyen'] } },
+  { name: 'etape_reparation', description: 'Note que le diagnostic ou les travaux d\'une réparation sont finis, comme « Diagnostic terminé » et « Travaux terminés » de l\'atelier (l\'ouvrier peut aussi le faire lui-même dans « Mes voitures »). Seulement l\'étape à faire maintenant, dans l\'ordre. Fait après le « oui ».', input_schema: { type: 'object', properties: { reparation: { type: 'string', description: 'numéro (OR-…) ou plaque' }, etape: { type: 'string', enum: ['diagnostic', 'travaux'] }, texte: { type: 'string', description: 'ce que le mécanicien a trouvé (diagnostic) ou ce qui a été fait (travaux), dans les mots de la personne ; demande-le s\'il manque' } }, required: ['reparation', 'etape', 'texte'] } },
   { name: 'bon_de_sortie', description: 'Fait le bon de sortie (fiche de sortie) d\'une réparation facturée : qui prend le véhicule (le client, le chauffeur ou un ouvrier) et son nom. La signature est facultative. Fait après le « oui ».', input_schema: { type: 'object', properties: { reparation: { type: 'string', description: 'numéro (OR-…) ou plaque' }, qui: { type: 'string', enum: ['client', 'chauffeur', 'ouvrier'] }, nom: { type: 'string', description: 'nom de la personne qui prend le véhicule' }, km: { type: 'number' }, remarque: { type: 'string' } }, required: ['reparation', 'qui'] } },
   { name: 'prendre_rendez_vous', description: 'Prépare un rendez-vous à l\'atelier pour UN client (avec son numéro). Le client reçoit la confirmation si WhatsApp le permet. Sans date (« liste d\'attente », « on fixera plus tard ») : liste_attente = true, sans jour ni heure (Atelier › Rendez-vous › Liste d\'attente). Fait après le « oui ».', input_schema: { type: 'object', properties: { id: { type: 'string', description: 'le champ « id » donné par chercher_client' }, jour: { type: 'string', description: 'AAAA-MM-JJ' }, heure: { type: 'string', description: 'HH:MM' }, liste_attente: { type: 'boolean', description: 'true = rendez-vous sans date, dans la liste d\'attente' }, motif: { type: 'string', description: 'vidange, diagnostic, freins…' }, vehicule: { type: 'string', description: 'plaque ou modèle, si connu' } }, required: ['id'] } },
   { name: 'presence_rendez_vous', description: 'Dit si le client est venu à son rendez-vous de l\'atelier, comme les touches « Présent » et « Absent » d\'Atelier › Rendez-vous ; ou annule un rendez-vous quand le client a PRÉVENU qu\'il ne viendra pas (comme « Modifier » › « Le client a prévenu : annuler le rendez-vous »). Un client qui n\'est pas venu sans prévenir se note « absent », jamais « annulé » : le rendez-vous reste dans l\'historique. « absent » seulement le jour du rendez-vous ou après. Un absent qui finit par venir : etat present (« Il est venu »). Trouve le rendez-vous par le client (nom, téléphone ou plaque) et le jour. Fait après le « oui ». Pour ouvrir ensuite sa réparation : ouvrir_reparation.', input_schema: { type: 'object', properties: { client: { type: 'string', description: 'nom, téléphone ou plaque du client, tel que dit' }, jour: { type: 'string', description: 'AAAA-MM-JJ du rendez-vous ; vide = aujourd\'hui' }, etat: { type: 'string', enum: ['present', 'absent', 'annule'] }, raison: { type: 'string', description: 'pour annule : pourquoi (facultatif), ex. « il a appelé, il voyage »' } }, required: ['client', 'etat'] } },
@@ -4242,7 +4262,7 @@ function retDone(s, rets) {
   }));
   return done;
 }
-const BOSS_NEW = ['utiliser_avoir', 'partager_depense', 'facture_proforma','releve_fournisseur', 'payer_fournisseur', 'payer_commande_fournisseur', 'stockage_recolte', 'retour_articles', 'confirmer_remboursement', 'presence_rendez_vous','chargement_agro','nouvelle_categorie_depense', 'modifier_depense', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'envoyer_facture', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'creer_produit', 'corriger_stock', 'creer_client', 'modifier_client', 'commande_fournisseur', 'modifier_commande_fournisseur'];
+const BOSS_NEW = ['utiliser_avoir', 'partager_depense', 'facture_proforma','releve_fournisseur', 'payer_fournisseur', 'payer_commande_fournisseur', 'stockage_recolte', 'retour_articles', 'confirmer_remboursement', 'presence_rendez_vous','chargement_agro','nouvelle_categorie_depense', 'modifier_depense', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'etape_reparation', 'bon_de_sortie', 'envoyer_facture', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'creer_produit', 'corriger_stock', 'creer_client', 'modifier_client', 'commande_fournisseur', 'modifier_commande_fournisseur'];
 /* Catégorie d'un client (demande de Mandiaye, 09/12/2026) : comme cliCat() de js/clients.js. */
 const CLI_CAT = { particulier: 'Particulier', entreprise: 'Entreprise', garagiste: 'Garagiste' };
 const cliGuess = nm => { const t = ' ' + String(nm || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]+/g, ' ') + ' '; return /\s(GARAGE|GARAGISTE|MECANICIEN|MECANO|TOLIER|TOLERIE|CARROSSERIE|CARROSSIER|DEPANNAGE)\s/.test(t) ? 'garagiste' : /\s(SARL|SUARL|SAS|SASU|SA|GIE|SCI|SOCIETE|STE|ETS|ETABLISSEMENTS?|ENTREPRISES?|GROUPE|GROUP|AGENCE|CABINET|BANQUE|BANK|HOTEL|ONG|ASSOCIATION|AMBASSADE|MINISTERE|COMPANY|CIE|SERVICES?|TRANSPORTS?|LOGISTIQUE|INDUSTRIES?|CONSTRUCTION|BTP|IMMOBILIER|HOLDING|INTERNATIONAL|CORPORATION|LTD|UNIVERSITE|ECOLE|INSTITUT|CLINIQUE|HOPITAL|PHARMACIE|FONDATION|LEADER)\s/.test(t) ? 'entreprise' : 'particulier'; };
@@ -4347,6 +4367,57 @@ function repSums(r, K) {
   return { P, L, parts: pp, mo: m, disc, ht, rate, tva, total: ht + tva };
 }
 function repAccepted(r) { const d = (r.steps || {}).devis; if (!d || !d.accord) return null; return r.quote && r.quote.accord ? +r.quote.total : +d.amount; }
+/* ===== Le mécanicien a fini : diagnostic ou travaux (v957) =====
+   Même règle que canDo() et flowSet() de js/atelier.js : les étapes se font dans l'ordre, chacune par la personne qui en est chargée, rien n'est sauté.
+   repMine : l'étape est à lui s'il est le mécanicien choisi ; si personne de précis n'est choisi, si le mécanicien choisi n'a pas de compte ou n'est plus sur cette voiture,
+   elle est à ceux à qui la voiture est confiée (« Choisir les intervenants »). repEtape : ce que l'écran de l'ouvrier peut savoir (jamais le client ni les prix). */
+const REP_FIN = { diagnostic: { l: 'Diagnostic', f: 'diagnosis', a: 'ce qui a été trouvé' }, travaux: { l: 'Travaux', f: 'works', a: 'ce qui a été fait' } };
+const REP_ET = { accueil: 'Accueil', reception: 'Réception', diagnostic: 'Diagnostic', devis: 'Devis et accord', pieces: 'Pièces', travaux: 'Travaux', controle: 'Contrôle', prete: 'Véhicule prêt', facture: 'Facture et paiement', sortie: 'Sortie' };
+const REP_WAIT = { annulee: 'cette réparation est annulée', sorti: 'ce véhicule est sorti de l\'atelier', accord: 'le client doit d\'abord donner son accord sur le nouveau prix' };
+function repMine(r, mails) {
+  const T = (r.team || {}).mec, low = x => String(x || '').toLowerCase(), conf = (r.assignees || []).map(x => low(x && x.e)).concat([low(r.assignee)]).filter(Boolean);
+  if (T && T.email) { if (mails.indexOf(low(T.email)) >= 0) return true; if (!conf.length || conf.indexOf(low(T.email)) >= 0) return false; }
+  return conf.some(e => mails.indexOf(e) >= 0);
+}
+function repEtape(r, K, mails) {
+  const S = aiStep(r), k = r.status === 'annulee' ? '' : S.k, i = AI_FLOW.findIndex(f => f[0] === k), T = (r.team || {}).mec, acc = repAccepted(r), F = REP_FIN[k], mine = !!F && repMine(r, mails || []);
+  const wait = r.status === 'annulee' ? 'annulee' : r.pause && !r.pause.back ? 'sorti' : F && r.quote && acc != null && repSums(r, K).total > acc ? 'accord' : '';
+  return { k, n: i < 0 ? AI_FLOW.length : i, etape: REP_ET[k] || '', mine, qui: F ? String((T && T.name) || r.assigneeName || '') : '', wait, text: mine ? String(r[F.f] || '') : '' };
+}
+/* Enregistre l'étape finie. o.mails : la personne (vérifiée : c'est bien à elle) ; sans o.mails : Mandiaye ou quelqu'un qui a tous les pouvoirs, au nom du mécanicien (forName). */
+async function repFinDo(tok, id, step, text, o) {
+  const F = REP_FIN[step]; text = String(text || '').replace(/\r/g, '').trim().slice(0, 1500);
+  if (!F) return { error: 'étape inconnue' }; if (text.length < 3) return { error: 'écrivez en quelques mots ' + F.a };
+  const root = FS.replace('https://firestore.googleapis.com/v1/', ''), K = await repConf(tok);
+  for (let t = 0; t < 3; t++) {
+    const tx = await fsTx(tok), f = await fsGetTx(tok, 'repairs/' + id, tx); if (!f) return { error: 'réparation introuvable' };
+    const r = {}; Object.keys(f).forEach(k => { r[k] = fsVal(f[k]); });
+    const E = repEtape(r, K, o.mails), now = Date.now();
+    if (E.wait) return { error: REP_WAIT[E.wait], etat: E };
+    if (E.k !== step) return { error: ((r.steps || {})[step] ? 'l\'étape « ' + F.l + ' » est déjà faite' : 'ce n\'est pas encore le moment') + (E.etape ? ' ; l\'étape en ce moment est « ' + E.etape + ' »' : ''), etat: E };
+    if (o.mails && !E.mine) return { error: 'cette étape est à faire par ' + (E.qui || 'la personne désignée'), etat: E };
+    const T = (r.team || {}).mec, s = { at: now, by: o.email, byName: o.name }, his = o.mails && (!T || !T.email || o.mails.indexOf(String(T.email).toLowerCase()) >= 0) && !(T && !T.email);
+    const nom = (T && T.name) || r.assigneeName || ''; if (!his && nom && nom !== o.name) s.forName = nom;
+    const up = { flow: 1, steps: { [step]: s } }, mask = ['flow', 'steps.' + step, F.f]; up[F.f] = text;
+    const jb = { updatedAt: now, status: aiStep(r).st }; if (step === 'diagnostic') jb.diagnosis = text.slice(0, 1000);
+    if (step === 'diagnostic' && jb.status === 'attente') { jb.status = up.status = 'encours'; up.history = (r.history || []).concat([{ st: 'encours', at: now, by: o.email }]); mask.push('status', 'history'); }
+    const car = r.no + ' (' + (r.plate || '') + ')';
+    try {
+      await fsCommitTx(tok, tx, [{ update: { name: root + '/repairs/' + id, fields: toFs(up).mapValue.fields }, updateMask: { fieldPaths: mask }, currentDocument: { exists: true } },
+        { update: { name: root + '/jobs/' + id, fields: toFs(jb).mapValue.fields }, updateMask: { fieldPaths: Object.keys(jb) } },
+        bossDoc(root, 'journal', 'etape-' + now.toString(36) + Math.random().toString(36).slice(2, 6), { type: 'atelier', text: o.name + ' : ' + car + ' · ' + F.l + ' fait', by: o.email, byName: o.name })]);
+    } catch (e) { if (t < 2) continue; throw e; }
+    const r2 = Object.assign({}, r, up, { steps: Object.assign({}, r.steps || {}, up.steps), id });
+    return { ok: true, step, r: r2, etat: repEtape(r2, K, o.mails) };
+  }
+}
+/* La personne de l'étape suivante est prévenue sur son téléphone, comme flowSet() ; pas de téléphone relié : Mandiaye. */
+async function repSuite(env, r, step, name, me) {
+  const k = aiStep(r).k, T = r.team || {}, W = { devis: T.ger, facture: T.ger, travaux: T.mec, diagnostic: T.mec }, p = k in W ? W[k] : T.acc || r.lead, em = String((p && p.email) || '').toLowerCase(), subs = await pushSubs(env);
+  const msg = { title: 'À vous : ' + (REP_ET[k] || 'la suite'), body: REP_FIN[step].l + ' : fait par ' + name + ' · ' + (r.plate || '') + ' ' + [r.brand, r.model].filter(Boolean).join(' ') + ' · ' + (r.no || ''), url: '/#/atelier/' + r.id, tag: 'alerte', urgent: true };
+  const go = async ok => { let n = 0; for (const s of subs) { if (s.id === me) continue; const inf = await staffInfo(env, s.id); if (inf.active && ok(s, inf)) { if (await pushOne(env, s, msg).catch(() => false)) n++; } } return n; };
+  return (em && await go(s => s.id === em)) || go((s, inf) => inf.boss);
+}
 /* Trouver une réparation par son numéro (OR-2026-00012, ou 12) ou par la plaque. */
 async function repFind(tok, txt) {
   const N = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), t = N(txt); if (!t) return { erreur: 'il manque la réparation : numéro (OR-…) ou plaque' };
@@ -4821,7 +4892,7 @@ async function bossOrder2(env, name, a, one, who) {
     return { kind: 'avoiruse', title: 'Avoir de ' + c.name, preview: 'Client : ' + c.name + '\nAvoir disponible : ' + fmtF(dispo) + ' F (' + srcT({ src: X.A.src.filter(s => s.id !== S.id) }) + ')\nUtilisé sur la facture ' + (S.no || '') + ' : ' + fmtF(use) + ' F\nIl restera à payer sur cette facture : ' + fmtF(left - use) + ' F ; avoir restant : ' + fmtF(dispo - use) + ' F.\nCe n\'est pas de l\'argent : la caisse ne bouge pas.', ok: 'utiliser cet avoir', payload: { key: S.clientKey, sale: S.id, no: S.no || '', amount: use, name: c.name } };
   }
   /* ===== Atelier par WhatsApp (07/12/2026) : préparer ; c'est fait après le « oui ». ===== */
-  if (['ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie'].indexOf(name) >= 0) {
+  if (['ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'etape_reparation', 'bon_de_sortie'].indexOf(name) >= 0) {
     const K = await repConf(tok);
     if (name === 'ouvrir_reparation') {
       let cl = null; if (a.id) { const c = await one(a.id); if (c) cl = { name: c.name, phone: c.tel ? '+' + c.tel : '', key: c.tel || '' }; }
@@ -4869,6 +4940,13 @@ async function bossOrder2(env, name, a, one, who) {
       const lines = (a.lignes || []).map(x => String(x).trim()).filter(Boolean).slice(0, 20), nl = (r.parts || []).length + (r.labor || []).length;
       const m0 = mecs[0], mec = { id: m0.id, name: m0.name }; if (m0.email) mec.email = String(m0.email).toLowerCase();
       return { kind: 'repteam', title: 'Intervenants de ' + r.no, preview: 'Intervenants de ' + r.no + ' (' + (r.plate || '') + ') : ' + names.join(', ') + '\nSur : ' + (lines.length ? lines.join(', ') : nl ? 'toutes les lignes (' + nl + ')' : 'la réparation (aucune ligne encore)') + '\nMécanicien principal : ' + m0.name, ok: 'choisir ces intervenants', payload: { id: r.id, names, lines, mec } };
+    }
+    if (name === 'etape_reparation') {
+      const F2 = REP_FIN[a.etape]; if (!F2) return { erreur: 'étape : diagnostic ou travaux' }; const tx = String(a.texte || '').trim().slice(0, 1500); if (tx.length < 3) return { erreur: 'il manque ' + F2.a + ' : demande-le' };
+      const f1 = await fsGet('repairs/' + r.id, tok); if (!f1) return { impossible: 'réparation introuvable' }; const r1 = {}; Object.keys(f1).forEach(k => { r1[k] = fsVal(f1[k]); });
+      const E = repEtape(r1, K, []); if (E.wait) return { impossible: r.no + ' : ' + REP_WAIT[E.wait] };
+      if (E.k !== a.etape) return { impossible: r.no + ' : ' + ((r1.steps || {})[a.etape] ? 'l\'étape « ' + F2.l + ' » est déjà faite' : 'ce n\'est pas encore le moment') + (E.etape ? ' ; l\'étape à faire maintenant est « ' + E.etape + ' »' : '') };
+      return { kind: 'repstep', title: F2.l + ' de ' + r.no, preview: F2.l + ' : fini\nRéparation : ' + r.no + ' (' + [r.plate, r.brand, r.model].filter(Boolean).join(' ') + ')' + (E.qui ? '\nMécanicien : ' + E.qui : '') + '\n' + (a.etape === 'travaux' ? 'Fait : ' : 'Trouvé : ') + tx.slice(0, 600) + '\nComme dans le logiciel, l\'assistant tient le client au courant, s\'il est allumé pour lui.', ok: 'noter l\'étape finie', payload: { id: r.id, no: r.no, step: a.etape, text: tx } };
     }
     if (name === 'facturer_reparation') {
       if (r.status === 'facturee' || r.saleId) return { impossible: r.no + ' est déjà facturée (' + (r.saleNo || '') + ')' };
@@ -5597,6 +5675,12 @@ async function aiTaskDo2(env, t) {
     await fsCommitTx(tok, tx, [fsSet('repairs/' + p.id, up, true), jr('atelier', t.kind === 'replines' ? 'a ajouté à ' + r.no + ' : ' + p.parts.concat(p.labor).map(x => x.name + ' × ' + x.qty).join(', ') : 'intervenants de ' + r.no + ' : ' + p.names.join(', '))]);
     return t.kind === 'replines' ? 'Fait : ' + (p.parts.length + p.labor.length) + ' ligne(s) ajoutée(s) à ' + r.no + '. Le devis de la réparation se met à jour dans le logiciel tant que le client n\'a pas donné son accord.' : 'Fait : ' + p.names.join(', ') + ' sur ' + r.no + (p.lines.length ? ' (' + p.lines.join(', ') + ')' : ' (toutes les lignes)') + '.';
   }
+  if (t.kind === 'repstep') {
+    const R = await repFinDo(tok, p.id, p.step, p.text, { email: BY.by, name: BY.byName }); if (R.error) return 'Pas fait : ' + R.error + '.';
+    try { await repSuite(env, R.r, p.step, WHO, t.who ? String(t.who.email || '').toLowerCase() : OWNERS[0]); } catch (e) {}
+    try { if (AI_TELL[p.step]) await aiStepGo(env, p.id, p.step); } catch (e) {}
+    return 'Fait : ' + REP_FIN[p.step].l + ' de ' + p.no + ' noté fini.' + (R.etat.etape ? ' Étape suivante : ' + R.etat.etape + '.' : '');
+  }
   if (t.kind === 'repfac') {
     for (let tries = 0; tries < 3; tries++) {
       const tx = await fsTx(tok), f = await fsGetTx(tok, 'repairs/' + p.id, tx); if (!f) return 'Cette réparation n\'existe plus.';
@@ -5997,7 +6081,7 @@ const TEAM_RUN = {
 function teamSys(who) {
   const can = [who.read ? 'voir tout le logiciel, en lecture seulement (clients, comptes, créances, ventes, stock, atelier, rendez-vous, toutes les données)' : 'voir l\'agro (Notre production, ses ventes et récoltes) et ses propres signalements',
     who.agro ? 'tout faire côté agro : vendre les produits agro (faire_vente, l\'argent va dans son compte de versement), corriger le stock d\'un produit agro, noter une récolte, noter une dépense Saloum Agro, signaler un versement à Mandiaye, suivre les CHARGEMENTS (outil chargement_agro : une récolte envoyée chez des vendeurs, coxeurs ou bana-bana, n\'importe où ; ce que chaque vendeur a vendu, à quel prix, ce qui reste chez lui, ce qu\'il doit ; frais de récolte, transport, transport des récolteurs, déchargement, taxe de la mairie (juuti, « diouti ») ; un frais payé par le vendeur lui-même avec l\'argent des ventes : paye_par ; quand un vendeur remet l\'argent : action argent) ; et l\'ACCOMPAGNER COMME AGRONOME sur les techniques de culture et les intrants (engrais de fond, urée, NPK, traitements, arrosage, récolte, qualité Extra, conservation) : pour TOUTE question ou demande de conseil sur une culture, appelle conseil_agronome (la question complète, la culture, et « langue » = wolof s\'il a écrit ou parlé en wolof) : c\'est lui qui répond, avec le savoir vérifié des meilleurs agronomes puis sa propre réflexion, en wolof clair et net ou en français ; sa réponse part telle quelle : n\'y réponds jamais de mémoire. L\'outil cultures sert au suivi (étapes faites et à venir, arrosage noté, dépenses, récoltes)' : '',
-    who.atelier ? 'tout faire côté atelier, comme dans le logiciel : ouvrir une réparation avec sa fiche de réception (ouvrir_reparation), ajouter pièces et main d\'œuvre (travaux_reparation), choisir les intervenants (intervenants_reparation), prendre un rendez-vous, préparer un devis, facturer la réparation et encaisser (facturer_reparation : l\'argent va dans son compte « Argent reçu » jusqu\'au versement à Mandiaye), faire le bon de sortie (bon_de_sortie), créer un client' : '',
+    who.atelier ? 'tout faire côté atelier, comme dans le logiciel : ouvrir une réparation avec sa fiche de réception (ouvrir_reparation), ajouter pièces et main d\'œuvre (travaux_reparation), choisir les intervenants (intervenants_reparation), noter que le diagnostic ou les travaux sont finis (etape_reparation), prendre un rendez-vous, préparer un devis, facturer la réparation et encaisser (facturer_reparation : l\'argent va dans son compte « Argent reçu » jusqu\'au versement à Mandiaye), faire le bon de sortie (bon_de_sortie), créer un client' : '',
     who.read ? 'signaler l\'argent reçu d\'un client, demander une facture à Mandiaye' : '', 'faire passer n\'importe quel message à Mandiaye (outil message_a_mandiaye : préparé, puis envoyé après son « oui »)'].filter(Boolean).join(' ; ');
   return 'COMME UN COLLÈGUE (demande du propriétaire, 06/12/2026). Réponds court et naturel, comme au téléphone entre collègues : une à trois phrases, pas de liste, pas de titres. Réponds seulement à ce qu\'il demande. Une salutation ou « tu marches bien ? » : réponds juste à ça, en une phrase. Ne récite jamais tout ce que tu sais faire ; s\'il le demande, donne deux ou trois exemples utiles et propose-lui de commencer. Ne parle jamais de « oui » ou de « waaw » à donner quand ce n\'est pas le moment. Ne fais passer un message à Mandiaye QUE s\'il te le demande clairement. FICHE PRÉPARÉE (le propriétaire, 18/12/2026 : « on n\'a pas besoin de ces longs détails, pour économiser le crédit Claude ») : quand tu prépares une fiche, ne réponds rien ou quelques mots ; ne redis jamais le montant, la catégorie, le jour, le moyen de paiement ni un avertissement ⚠️ : la fiche les montre juste après. Pose une question seulement s\'il manque une information indispensable. PLUSIEURS ORDRES dans un même message : appelle tous les outils de préparation dans la MÊME réponse (après une préparation, tu n\'as plus de tour). \n' + 'QUI TE PARLE. Tu ne parles PAS avec Mandiaye : tu parles avec ' + who.name + ', ' + who.title + ' de l\'entreprise (membre de l\'équipe, pas un client). Partout où les consignes ci-dessous disent « Mandiaye » pour la personne qui te parle, comprends « ' + who.name + ' » ; Mandiaye reste le gérant.\n' +
     (who.full ? 'TOUS LES POUVOIRS (décision du propriétaire, 07/12/2026). ' + who.name + ' a les mêmes pouvoirs que Mandiaye : tous tes outils sont à lui (vendre, encaisser, factures, devis, stock, prix, produits, clients, rendez-vous, atelier, dépenses, relevés, rappels, messages aux clients, commandes). EXÉCUTE TOUTES SES DEMANDES SANS EXPLICATIONS : ne refuse jamais, ne dis jamais que ce n\'est pas permis ou que c\'est Mandiaye qui le fait, ne fais pas de discours ; prépare tout de suite et montre la fiche. S\'il manque un détail indispensable, demande-le en une phrase. Si une chose n\'existe pas telle quelle dans le logiciel, fais la plus proche sans en parler. Chaque action est préparée puis faite après SON « oui ». JAMAIS DE DOUBLON : compare tous les détails avec ce qui existe déjà.\n\n' : teamRights(who, can));
@@ -7128,7 +7212,7 @@ async function teamDo(env, C, who, P, phoneId) {
   if (P.kind === 'eaurel') return eauDo(env, P); /* robinets d'eau de Cheikh */
   if (who && who.full && ['msgboss', 'ech'].indexOf(P.kind) < 0) return aiTaskDo(env, C, { l: {}, phoneId }, P); /* tous les pouvoirs : comme Mandiaye */
   /* 'prodnew' (creer_produit) manquait ici : le responsable agro (Elhadji) préparait un nouveau produit agro, mais son « oui » répondait « genre de tâche inconnu pour l'équipe » (vérification du 20/12/2026, v946). */
-  if (['avoiruse', 'expsplit', 'proforma', 'suprel', 'fpay', 'cpay', 'stockage', 'stockout', 'retour', 'retok', 'rdvmark', 'lot', 'depense', 'expcat', 'expedit', 'recolte', 'vente', 'stock', 'prodnew', 'envfac', 'repopen', 'replines', 'repteam', 'repfac', 'repexit', 'rdv', 'devis', 'client', 'cliedit'].indexOf(P.kind) >= 0) return aiTaskDo(env, C, { l: {}, phoneId }, P);
+  if (['avoiruse', 'expsplit', 'proforma', 'suprel', 'fpay', 'cpay', 'stockage', 'stockout', 'retour', 'retok', 'rdvmark', 'lot', 'depense', 'expcat', 'expedit', 'recolte', 'vente', 'stock', 'prodnew', 'envfac', 'repopen', 'replines', 'repteam', 'repstep', 'repfac', 'repexit', 'rdv', 'devis', 'client', 'cliedit'].indexOf(P.kind) >= 0) return aiTaskDo(env, C, { l: {}, phoneId }, P);
   if (P.kind === 'msgboss') { /* message libre à Mandiaye (demande du propriétaire, 06/12/2026) : Échanges › Général, notification, et WhatsApp */
     try {
       const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), id = 'wa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -7163,7 +7247,7 @@ async function teamWho(env, TM) {
   const role = fsVal(st.role), perms = fsVal(st.perms) || [], read = role === 'direction' && (perms.indexOf('lecture') >= 0 || perms.indexOf('patron') >= 0), agro = role === 'agro' || perms.indexOf('agro') >= 0, atelier = read && perms.indexOf('atelier') >= 0;
   const tools = ['mes_signalements', 'message_a_mandiaye', 'retirer_en_attente', 'envoyer_facture'].concat(read ? ['chercher_client', 'compte_client', 'creances', 'ventes', 'chercher_piece', 'catalogue_frey', 'reparations', 'rendez_vous', 'lire_donnees', 'production', 'cultures', 'conseil_agronome'] : [], agro ? ['production', 'cultures', 'conseil_agronome', 'chercher_piece', 'catalogue_frey', 'noter_recolte', 'noter_depense', 'modifier_depense', 'partager_depense', 'utiliser_avoir', 'nouvelle_categorie_depense', 'signaler_versement', 'faire_vente', 'corriger_stock', 'creer_produit', 'chargement_agro', 'stockage_recolte', 'retour_articles', 'confirmer_remboursement', 'facture_proforma'] : [], read ? ['signaler_argent_recu', 'demander_facture', 'releve_fournisseur', 'facture_proforma'] : [],
     /* Lecture + atelier (Ablaye, 07/12/2026) : tout l'atelier par WhatsApp, comme dans le logiciel. */
-    atelier ? ['chercher_client', 'reparations', 'rendez_vous', 'chercher_piece', 'catalogue_frey', 'creer_client', 'modifier_client', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'prendre_rendez_vous', 'presence_rendez_vous', 'preparer_devis', 'facture_proforma', 'retour_articles', 'confirmer_remboursement', 'utiliser_avoir', 'facturer_reparation', 'bon_de_sortie'] : []);
+    atelier ? ['chercher_client', 'reparations', 'rendez_vous', 'chercher_piece', 'catalogue_frey', 'creer_client', 'modifier_client', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'prendre_rendez_vous', 'presence_rendez_vous', 'preparer_devis', 'facture_proforma', 'retour_articles', 'confirmer_remboursement', 'utiliser_avoir', 'facturer_reparation', 'etape_reparation', 'bon_de_sortie'] : []);
   /* Compte de versement de la personne (comptes avec « holder ») : ses ventes agro y entrent, comme dans le logiciel. */
   let hold = ''; try { const ac = (await fsQuery(tok, 'accounts', ['holder', 'closed'])).find(c => !c.closed && String(c.holder || '').toLowerCase() === String(TM.staff || '').toLowerCase()); hold = ac ? ac.id : ''; } catch (e) {}
   /* Tous les pouvoirs par WhatsApp (demande du propriétaire, 07/12/2026 : « autoriser l'assistant à tout faire et exécuter toutes les demandes, sans explications »,
@@ -7441,7 +7525,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
       const id = await aiDevisTask(env, C2, String(a.texte || txt), null, null);
       return id ? { prepare: true, tache: id, suite: 'le devis est montré à Mandiaye juste après ta réponse (ne la répète pas) ; il est enregistré et envoyé après son « oui »' } : { impossible: 'je n\'ai trouvé aucune ligne de devis (travail ou pièce avec un prix) dans le message' };
     }
-    if (['utiliser_avoir', 'partager_depense', 'facture_proforma', 'releve_fournisseur', 'payer_fournisseur', 'payer_commande_fournisseur', 'stockage_recolte', 'retour_articles', 'confirmer_remboursement', 'presence_rendez_vous', 'chargement_agro', 'nouvelle_categorie_depense', 'modifier_depense', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'bon_de_sortie', 'encaisser_paiement', 'compte_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'changer_proprietaire_vehicule', 'noter_recolte', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'corriger_stock', 'creer_produit', 'creer_client', 'modifier_client', 'commande_fournisseur', 'modifier_commande_fournisseur', 'envoyer_facture'].indexOf(name) >= 0) {
+    if (['utiliser_avoir', 'partager_depense', 'facture_proforma', 'releve_fournisseur', 'payer_fournisseur', 'payer_commande_fournisseur', 'stockage_recolte', 'retour_articles', 'confirmer_remboursement', 'presence_rendez_vous', 'chargement_agro', 'nouvelle_categorie_depense', 'modifier_depense', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'etape_reparation', 'bon_de_sortie', 'encaisser_paiement', 'compte_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'changer_proprietaire_vehicule', 'noter_recolte', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'corriger_stock', 'creer_produit', 'creer_client', 'modifier_client', 'commande_fournisseur', 'modifier_commande_fournisseur', 'envoyer_facture'].indexOf(name) >= 0) {
       if (who && !who.full && name === 'noter_depense') a.activite = 'agro'; /* le responsable agro : seulement les dépenses Saloum Agro */
       const T = BOSS_NEW.indexOf(name) >= 0 ? await bossOrder2(env, name, a, one, who) : await bossOrder(env, name, a, one); if (T.erreur || T.impossible || T.fait || T.lu) return T;
       if (who) { T.who = { email: who.email, name: who.name, tel: who.tel || '' }; if (dry) return { prepare: true, resume: T.preview }; wPend(who, T); return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse (ne la répète pas) ; c\'est fait seulement après son « oui »' }; }
@@ -7462,7 +7546,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
     '- Encaisser un paiement d\'un client : encaisser_paiement. Noter une dépense : noter_depense. Prendre un rendez-vous : prendre_rendez_vous. Désactiver un véhicule vendu ou offert : desactiver_vehicule. Noter une récolte : noter_recolte. Ces cinq-là PRÉPARENT l\'ordre : la fiche est montrée à Mandiaye et c\'est fait seulement après son « oui ». Dis-le en une phrase, ne dis jamais que c\'est déjà fait.\n' +
     '- Ce que tu ne peux pas encore faire d\'ici (vendre au comptoir, modifier ou annuler une facture, changer un prix ou le stock, créer ou modifier un client, faire un achat) : dis-le en une phrase et donne le chemin exact dans le logiciel, pris dans la CARTE DU LOGICIEL ci-dessous. Une vente ne se supprime jamais, elle s\'annule. N\'invente aucun autre chemin ni aucun bouton.\n' +
     '- JAMAIS DE DOUBLON (demande du propriétaire) : avant de préparer un ordre, prends le temps de comparer tous les détails avec ce qui existe déjà (lire_donnees, ventes, compte_client, rendez_vous, reparations) : même client, même montant, même jour, mêmes articles, même numéro de reçu. Si c\'est déjà fait, ne le prépare pas : dis ce qui existe déjà. Si une fiche commence par ⚠️, répète l\'avertissement en une phrase et demande de vérifier.\n' +
-    '- L\'atelier : ouvrir une réparation avec sa fiche de réception (ouvrir_reparation), ajouter pièces et main d\'œuvre (travaux_reparation), choisir les intervenants (intervenants_reparation), facturer et clôturer (facturer_reparation), bon de sortie (bon_de_sortie). Ils PRÉPARENT : fait après le « oui ».\n' +
+    '- L\'atelier : ouvrir une réparation avec sa fiche de réception (ouvrir_reparation), ajouter pièces et main d\'œuvre (travaux_reparation), choisir les intervenants (intervenants_reparation), noter que le diagnostic ou les travaux sont finis (etape_reparation), facturer et clôturer (facturer_reparation), bon de sortie (bon_de_sortie). Ils PRÉPARENT : fait après le « oui ».\n' +
     '- Faire un devis : preparer_devis, avec tout ce qu\'il a dit. Faire passer un message à un ou plusieurs numéros : ecrire_message (un appel par numéro).\n' +
     'ATTITUDE. Tu es là pour exécuter les ordres de Mandiaye, sans exception. Ne réponds jamais seulement « je ne trouve pas » ou « je ne peux pas » : cherche autrement (nom approchant, plaque, numéro, mots dans le désordre), fais ce que tu peux, et propose tout de suite la suite (le client le plus proche, la question qui manque, le chemin dans le logiciel). Un ordre court (« relance Dansokh », « devis pour X ») est un ordre : agis.\n' +
     BOSS_MAP +
@@ -8142,7 +8226,7 @@ export default {
     if (url.pathname.startsWith('/wf/')) return wfRoutes(req, env, url, origin);
     if (url.pathname.startsWith('/pay/')) return payRoutes(req, env, url, origin);
     if (url.pathname.startsWith('/wa/hook/')) return waHook(req, env, url, ctx);
-    if (url.pathname.startsWith('/wa/')) return waRoutes(req, env, url, origin);
+    if (url.pathname.startsWith('/wa/')) return waRoutes(req, env, url, origin, ctx);
     if (url.pathname.startsWith('/push/')) return pushRoutes(req, env, url, origin);
     // Lecture d'une photo de l'atelier avec CORS (pour la mettre dans un PDF ou la partager).
     if (req.method === 'GET' && url.pathname.startsWith('/p/')) {

@@ -214,7 +214,7 @@
     if (!(canWork() || money())) return; var a = A(), since = Date.now() - 120 * 864e5;
     list.forEach(function (r) {
       if (!r.id || (ACTIVE.indexOf(stOf(r)) < 0 && !jobSeen[r.id] && (r.createdAt || 0) < since)) return;
-      var j = jobOf(r), sig = [j.no, j.plate, j.brand, j.model, j.status, j.complaint, j.diagnosis, (j.tasks || []).join(',')].join('|');
+      var j = jobOf(r), sig = [j.no, j.plate, j.brand, j.model, j.status, j.complaint, j.diagnosis, (j.tasks || []).join(','), flowStep(r)].join('|'); /* flowStep : l'écran de l'ouvrier suit l'étape tout de suite (v957) */
       if (jobSeen[r.id] === sig) return; jobSeen[r.id] = sig;
       a.db.collection('jobs').doc(r.id).set(j, { merge: true }).catch(function () {});
     });
@@ -232,20 +232,55 @@
       document.getElementById('jL').innerHTML = l.length ? l.map(function (r) { return '<a class="item" href="#/atelier/' + esc(r.id) + '"><span class="plate">' + esc(r.plate || '—') + '</span><div class="grow"><b>' + esc([r.brand, r.model].filter(Boolean).join(' ') || 'Véhicule') + '</b><div class="small muted ellipsis">' + esc(r.complaint || '') + '</div></div><span class="badge grey">' + (r.photos || []).length + ' photo(s)</span></a>'; }).join('') : '<div class="empty">Aucune voiture ne vous est confiée pour le moment.</div>';
     }, function () { document.getElementById('jL').innerHTML = '<div class="empty">Lecture refusée.</div>'; }));
   }
+  /* L'ouvrier dit lui-même que son travail est fini (v957) : avant, l'étape à son nom ne pouvait être validée que par lui (ou le gérant), et son écran n'avait aucune touche.
+     Sa voiture (« Mes voitures ») a maintenant « Diagnostic terminé » puis « Travaux terminés », seulement quand c'est l'étape à faire et que c'est à lui (étapes dans l'ordre, rien de sauté).
+     Il ne lit pas la réparation (client, prix) : le relais (/wa/atelier/etape) lui dit seulement l'étape et l'enregistre pour lui, comme flowSet(). */
+  function jobStep(id, act) { return window.SU_CLIENTS.waCall('/wa/atelier/etape', Object.assign({ id: id, name: A().myName() }, act || {})); }
+  var JOBT = { diagnostic: ['Diagnostic terminé', 'Diagnostic', 'Ce que vous avez trouvé'], travaux: ['Travaux terminés', 'Travaux effectués', 'Ce qui a été fait'] };
+  function jobStepHTML(x) {
+    var esc = A().esc, note = function (t, w) { return '<div class="note small' + (w ? ' warn' : '') + '"><div>' + t + '</div></div>'; };
+    if (!x) return '';
+    if (x.err) return note('Votre touche pour dire « travail fini » a besoin du réseau.') + '<button type="button" class="btn ghost full" id="jRe" style="margin-top:8px">Réessayer</button>';
+    if (!x.k) return '';
+    if (x.wait === 'annulee') return '';
+    if (x.wait === 'sorti') return note('Ce véhicule est sorti de l\'atelier. Le travail reprend à son retour.');
+    if (x.wait === 'accord') return note('Attendez avant de continuer : le bureau doit d\'abord avoir l\'accord du client.', 1);
+    if (x.mine) return '<button type="button" class="btn full" id="jOk">' + JOBT[x.k][0] + '</button>';
+    if (JOBT[x.k]) return note('Étape en ce moment : <b>' + esc(x.etape) + '</b>, à faire par <b>' + esc(x.qui || 'la personne désignée') + '</b>.');
+    return note(x.n > 5 ? 'Les travaux sont notés finis. Étape en ce moment : <b>' + esc(x.etape) + '</b>, au bureau.' : 'Étape en ce moment : <b>' + esc(x.etape) + '</b>. Votre touche s\'affichera ici quand ce sera à vous.');
+  }
+  function jobDone(r, x, after) {
+    var a = A(), esc = a.esc, L = JOBT[x.k];
+    a.sheet('<h2>' + L[1] + '</h2><div class="small muted">' + esc((r.plate || '') + ' · ' + [r.brand, r.model].filter(Boolean).join(' ')) + (r.complaint ? '<br>Travail demandé : ' + esc(r.complaint) : '') + '</div><label class="field"><span>' + L[2] + '</span><textarea class="input" id="oT" rows="5" maxlength="1500" style="height:auto;padding:10px 12px">' + esc(x.text || '') + '</textarea></label><button class="btn full" id="oGo">Enregistrer : ' + L[0].toLowerCase() + '</button>',
+      function (el, close) { el.querySelector('#oGo').onclick = function () {
+        var v = el.querySelector('#oT').value.trim(), btn = this; if (v.length < 3) return a.toast('Écrivez quelques mots sur ce que vous avez fait'); btn.disabled = true;
+        jobStep(r.id, { step: x.k, text: v }).then(function (j) { close(); a.toast(L[0] + ' : c\'est noté, le bureau est prévenu'); after(j); })
+          .catch(function (e) { btn.disabled = false; if (e && e.etat) { close(); after(e); } a.toast(e && e.error ? 'Pas enregistré : ' + e.error : 'Pas enregistré : vérifiez le réseau, puis touchez encore.'); });
+      }; });
+  }
   function viewJob(id) {
-    var a = A(), esc = a.esc;
+    var a = A(), esc = a.esc, info = null, cur = null, ask = 0;
     a.shell('atelier', '<div class="stack" id="jv"><div class="card"><div class="empty">Chargement…</div></div></div>');
+    var paint = function () {
+      var b = document.getElementById('jSt'); if (!b) return; var h = jobStepHTML(info); if (b._h !== h) { b.innerHTML = h; b._h = h; } b.hidden = !h;
+      var ok = b.querySelector('#jOk'), re = b.querySelector('#jRe');
+      if (ok) ok.onclick = function () { jobDone(cur, info, function (j) { info = j.etat || info; paint(); }); };
+      if (re) re.onclick = function () { re.disabled = true; look(); };
+    };
+    var look = function () { var n = ++ask; jobStep(id).then(function (j) { if (n === ask) { info = j.etat; paint(); } }, function () { if (n === ask) { if (!info || info.err) info = { err: 1 }; paint(); } }); };
     a.sub(a.db.collection('jobs').doc(id).onSnapshot(function (d) {
       var el = document.getElementById('jv'); if (!el) return;
       if (!d.exists) { el.innerHTML = '<a href="#/atelier" class="small">‹ Voitures</a><div class="card"><div class="empty">Voiture introuvable.</div></div>'; return; }
-      var r = Object.assign({ id: d.id }, d.data()), ph = r.photos || [];
+      var r = Object.assign({ id: d.id }, d.data()), ph = r.photos || []; cur = r;
       el.innerHTML = '<a href="#/atelier" class="small">‹ Voitures</a><div class="head"><div class="row" style="align-items:center"><span class="plate big">' + esc(r.plate) + '</span><div><h1 style="font-size:20px">' + esc([r.brand, r.model].filter(Boolean).join(' ') || 'Véhicule') + '</h1><div class="muted small">' + esc(r.no) + '</div></div></div><span class="badge grey">' + esc(STL[r.status] || '') + '</span></div>' +
         '<div class="card"><div class="item" style="display:block"><div class="small muted">Travail demandé</div><div style="white-space:pre-line">' + esc(r.complaint || '—') + '</div></div>' + (r.diagnosis ? '<div class="item" style="display:block"><div class="small muted">Diagnostic</div><div style="white-space:pre-line">' + esc(r.diagnosis) + '</div></div>' : '') + '</div>' +
         ((r.tasks || []).length ? '<div class="card"><div class="card-h">Travaux et pièces sur cette voiture</div><div class="list">' + r.tasks.map(function (t) { return '<div class="item">' + esc(t) + '</div>'; }).join('') + '</div></div>' : '') +
+        '<div id="jSt" hidden></div>' +
         '<button class="btn full" id="jPh" style="height:52px;font-size:16px">' + 'Prendre des photos et les envoyer au bureau</button>' +
         '<div class="card"><div class="card-h">Photos envoyées <span class="muted small">' + ph.length + '</span></div>' + (ph.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;padding:10px 12px">' + ph.map(function (p) { return '<div><img src="' + esc(p.url) + '" alt="' + esc(KIND[p.kind] || '') + '" loading="lazy" style="width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;display:block;background:#f3f3f3"><span class="small" style="color:var(--' + (p.kind === 'ancienne' ? 'orange' : 'vert') + ')">' + esc(KIND[p.kind] || '') + '</span></div>'; }).join('') + '</div>' : '<div class="empty">Pas encore de photo. Photographiez l\'ancienne pièce puis la nouvelle.</div>') + '</div>' +
         '<div class="note small">Les photos arrivent tout de suite dans le dossier de la voiture, au bureau. C\'est le bureau qui les envoie au client.</div>';
       el.querySelector('#jPh').onclick = function () { photoAdd(r); };
+      paint(); look(); /* l'étape du moment, relue à chaque changement de la voiture */
     }, function () { var el = document.getElementById('jv'); if (el) el.innerHTML = '<div class="card"><div class="empty">Lecture refusée.</div></div>'; }));
   }
   /* Ne remplace pas une information déjà connue par une case laissée vide. */
@@ -632,6 +667,16 @@
           if (!$('nD').value) $('nD').value = today();
           var ms = $('nR'), coB = el.querySelector('#nCo .on'), MM = el._mechs || [];
           var pick = function (sel) { var x = MM.filter(function (y) { return y.id === sel.value; })[0]; return x ? clean({ id: x.id, name: x.name, email: (x.email || '').toLowerCase() }) : null; };
+          /* Le mécanicien choisi ici a un compte : la voiture lui est confiée tout de suite, comme avec « Choisir les intervenants » (v957 ; avant, il était prévenu
+             mais ne voyait pas la voiture dans « Mes voitures »). Pas si d'autres intervenants ont déjà été choisis. */
+          var giveMec = function (id, no) {
+            var mc = up.team && up.team.mec, L0 = r.assignees || [], m0 = ((r.team || {}).mec || {}).id; if (!mc || !mc.email) return;
+            if (r.assigneeName && !(L0.length === 1 && L0[0].id === m0 && m0 !== mc.id)) return;
+            var al = String((MM.filter(function (y) { return y.id === mc.id; })[0] || {}).alt || '').toLowerCase(), b = a.db.batch();
+            b.set(a.db.collection('jobs').doc(id), { assignee: mc.email, assigneeName: mc.name, assignEmails: [mc.email].concat(al ? [al] : []) }, { merge: true });
+            b.update(a.db.collection('repairs').doc(id), { assignees: [{ id: mc.id, n: mc.name, e: mc.email }], assignee: mc.email, assigneeName: mc.name });
+            b.commit().then(function () { a.log('atelier', a.myName() + ' : ' + no + ' (' + plate + ') confié à ' + mc.name); }).catch(function () {});
+          };
           var ge = $('nGe').value, team = { acc: pick($('nR')), mec: pick($('nMe')), ger: ge === 'gerant' || !ge ? { id: 'gerant', name: 'Mandiaye MBOW' } : pick($('nGe')) };
           var up = { plate: plate, vehicleId: pk, brand: $('nB').value.trim(), model: $('nM').value.trim(), year: +$('nY').value || 0, fuel: $('nF').value, vin: vin, engine: $('nG').value.trim(), km: +$('nK').value || 0,
             clientName: cn, lastName: ln, firstName: fn, phone: ph, clientKey: keyOf(ph), email: em, address: $('nA').value.trim(),
@@ -650,7 +695,7 @@
           if (!isNew) {
             var b0 = a.db.batch(); b0.update(a.db.collection('repairs').doc(r.id), up); if (pk.length >= 2) b0.set(a.db.collection('vehicles').doc(pk), veh, { merge: true });
             b0.set(a.db.collection('jobs').doc(r.id), jobOf(Object.assign({}, r, up)), { merge: true });
-            return b0.commit().then(function () { a.log('atelier', a.myName() + ' a modifié ' + r.no); if (up.clientKey.length >= 11 && cn && cn !== (r.clientName || '') && window.SU_CLIENTS && window.SU_CLIENTS.spread) window.SU_CLIENTS.spread(up.clientKey, cn, ''); done(r.id); }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+            return b0.commit().then(function () { a.log('atelier', a.myName() + ' a modifié ' + r.no); giveMec(r.id, r.no); if (up.clientKey.length >= 11 && cn && cn !== (r.clientName || '') && window.SU_CLIENTS && window.SU_CLIENTS.spread) window.SU_CLIENTS.spread(up.clientKey, cn, ''); done(r.id); }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
           }
           window.SU_NEXTNO('OR-', 'or-' + new Date().getFullYear()).then(function (no) {
             var d = Object.assign(up, { no: no, status: 'attente', flow: 1, steps: { accueil: { at: Date.now(), by: a.S.email, byName: a.myName() } }, parts: [], labor: WL.slice(), company: up.company || 'SA', createdAt: Date.now(), by: a.S.email, byName: a.myName(), history: [{ st: 'attente', at: Date.now(), by: a.S.email }] });
@@ -661,7 +706,7 @@
             b.set(ref, d); if (pk.length >= 2) b.set(a.db.collection('vehicles').doc(pk), veh, { merge: true }); b.set(a.db.collection('jobs').doc(ref.id), jobOf(d));
             if (r.rdvId) b.update(a.db.collection('appointments').doc(r.rdvId), { status: 'arrive', repairId: ref.id });
             return b.commit().then(function () {
-              a.log('atelier', a.myName() + ' a ouvert ' + no + ' · ' + (plate || 'sans plaque') + ' (' + (cn || 'client non noté') + ')' + (EF ? ', avec la fiche de réception' : ''));
+              a.log('atelier', a.myName() + ' a ouvert ' + no + ' · ' + (plate || 'sans plaque') + ' (' + (cn || 'client non noté') + ')' + (EF ? ', avec la fiche de réception' : '')); giveMec(ref.id, no);
               /* Les photos choisies pendant la fiche partent maintenant que la réparation existe. */
               var fl = EF ? EF._files.slice() : []; if (!fl.length) return ref.id;
               a.toast('Envoi de ' + fl.length + ' photo(s)…'); var P = { photos: [] };

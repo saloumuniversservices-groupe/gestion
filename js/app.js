@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '956'; window.SU_V = APP_V;
+  var APP_V = '957'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -1577,7 +1577,7 @@
     bindSearch(); bindQuick();
 
     /* « À faire aujourd'hui » : chaque source ajoute sa ligne ; on ne montre que ce que la personne peut traiter. */
-    var T = {}, ORDER = ['late', 'cmd', 'rdv', 'ready', 'stock', 'wa'];
+    var T = {}, ORDER = ['liv', 'late', 'cmd', 'rdv', 'ready', 'stock', 'wa']; /* toute ligne posée par setT() doit être ici, sinon elle ne se voit pas (« liv », les missions du livreur, manquait : v957) */
     var drawTodo = function () {
       var el = document.getElementById('tdL'), n = document.getElementById('tdN'); if (!el) return;
       var rows = ORDER.filter(function (k) { return T[k]; }).map(function (k) { var t = T[k]; return '<a class="item td ' + t.c + '" href="' + t.h + '"><span class="td-i">' + t.i + '</span><div class="grow"><b>' + esc(t.t) + '</b>' + (t.s ? '<div class="small muted">' + esc(t.s) + '</div>' : '') + '</div></a>'; });
@@ -1588,7 +1588,7 @@
     var subs = [];
     var dk = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date());
     if (can(['agro'])) subs.push(db.collection('orders').where('status', '==', 'nouvelle').onSnapshot(function (q0) { var q = { size: 0 }; q0.forEach(function (d) { if (!agroOnly() || SU_IS_AGRO(d.data().cat)) q.size++; }); setT('cmd', q.size ? { c: 'warn', i: I.truck, t: q.size + ' commande' + (q.size > 1 ? 's' : '') + ' du site à confirmer', s: 'Appeler le client puis confirmer', h: '#/commandes' } : null); }, function () {}));
-    if (!S.owner && S.staff && S.staff.role === 'livreur') subs.push(db.collection('deliveries').where('driver', '==', S.email).onSnapshot(function (q) { var n = 0; q.forEach(function (d) { var s = d.data().status; if (s === 'confiee' || s === 'enroute' || s === 'probleme') n++; }); setT('liv', n ? { c: 'warn', i: I.truck, t: n + ' mission' + (n > 1 ? 's' : '') + ' à faire', s: 'Ouvrir « Mes livraisons » puis « Je pars »', h: '#/livraisons' } : null); }, function () {}));
+    if (!S.owner && S.staff && S.staff.role === 'livreur') subs.push(db.collection('deliveries').where('driver', '==', S.email).onSnapshot(function (q) { var n = 0, go = 0; q.forEach(function (d) { var s = d.data().status; if (s === 'confiee' || s === 'enroute' || s === 'probleme') n++; if (s === 'enroute') go++; }); setT('liv', n ? { c: 'warn', i: I.truck, t: n + ' mission' + (n > 1 ? 's' : '') + ' à faire' + (go && go < n ? ', dont ' + go + ' en route' : ''), s: go === n ? 'En route : touchez ici, ouvrez la mission, puis « C\'est fait »' : 'Touchez ici, ouvrez la mission, puis « Je pars »', h: '#/livraisons' } : null); }, function () {}));
     if (can(['atelier'])) {
       subs.push(db.collection('appointments').where('date', '==', dk).onSnapshot(function (q) { var n = 0; q.forEach(function (d) { if (d.data().status === 'prevu') n++; }); setT('rdv', n ? { c: 'info', i: I.cal, t: n + ' rendez-vous à l\'atelier aujourd\'hui', s: '', h: '#/atelier/rdv' } : null); }, function () {}));
       subs.push(db.collection('repairs').where('status', '==', 'terminee').onSnapshot(function (q) { setT('ready', q.size ? { c: 'ok', i: I.wrench, t: q.size + ' véhicule' + (q.size > 1 ? 's' : '') + ' prêt' + (q.size > 1 ? 's' : '') + ' à livrer', s: 'Facturer et prévenir le client', h: '#/atelier' } : null); }, function () {}));

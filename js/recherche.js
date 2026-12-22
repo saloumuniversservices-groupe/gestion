@@ -193,14 +193,26 @@
   }
 
   /* ---------- Ouvrir ---------- */
+  function stockCan() { return A().can(['magasinier', 'agro', 'comptable']); } /* ceux qui ont la page Produits (MENU_ROLES.stock de app.js) */
   function openProduct(p) {
-    var a = A(); if (a.can(['magasinier', 'agro', 'comptable'])) { location.hash = '#/stock/' + encodeURIComponent(p.id); return; }
-    var esc = a.esc, S = window.SU_STOCK, sites = (S && S.SITES) || [];
-    a.sheet('<h2>' + esc(p.name || 'Pièce') + '</h2><div class="small muted">' + esc([p.ref ? 'Réf. ' + p.ref : '', p.barcode ? 'code ' + p.barcode : ''].filter(Boolean).join(' · ')) + '</div>' +
-      '<div class="card list" style="margin-top:10px">' + (p.price ? '<div class="item"><span class="grow">Prix de vente</span><b>' + a.fmt(p.price) + ' F</b></div>' : '') +
+    var a = A(); if (stockCan()) { location.hash = '#/stock/' + encodeURIComponent(p.id); return; }
+    var esc = a.esc, S = window.SU_STOCK, sites = (S && S.SITES) || [], promo = p.promo > 0 && p.promo < p.price;
+    a.sheet('<h2>' + esc(p.name || 'Pièce') + '</h2><div class="row" style="gap:10px;align-items:center">' + (S && S.thumb ? S.thumb(p, 64) : '') + '<div class="grow"><div class="small muted">' + esc([p.ref ? 'Réf. ' + p.ref : '', p.barcode ? 'code ' + p.barcode : ''].filter(Boolean).join(' · ')) + '</div>' + (S && S.placeLine ? S.placeLine(p) : '') + '</div></div>' +
+      '<div class="card list" style="margin-top:10px">' + (p.price ? '<div class="item"><span class="grow">Prix de vente</span><b>' + a.fmt(promo ? p.promo : p.price) + ' F' + (promo ? ' <s class="muted small">' + a.fmt(p.price) + ' F</s>' : '') + '</b></div>' : '') +
       sites.map(function (s) { var n = p.stock && typeof p.stock[s] === 'number' ? p.stock[s] : null; return '<div class="item"><span class="grow">' + esc(s) + '</span><b>' + (n === null ? '—' : a.fmt(n)) + '</b></div>'; }).join('') + '</div>' +
       ((p.models || []).length ? '<div class="small muted">Pour : ' + esc(p.models.join(', ')) + '</div>' : ''), function () {});
   }
+  /* Une pièce touchée dans Entrepôts, Rayons, FREY ou « Pièce par le VIN » par quelqu'un qui n'a pas la page Produits (le vendeur, le chef d'atelier) :
+     avant, le lien « #/stock/… » lui était fermé et le ramenait au tableau de bord. Maintenant la fiche de la pièce (prix de vente, stock de chaque lieu,
+     jamais le prix d'achat) s'ouvre par-dessus la page, comme dans la recherche ; le Retour ramène à la liste, à la même hauteur (v957). */
+  var opAt = 0;
+  document.addEventListener('click', function (e) {
+    var l = e.target && e.target.closest ? e.target.closest('a[href^="#/stock/"]') : null, a = A(); if (!l || !a || !a.S || !a.S.email || stockCan()) return;
+    e.preventDefault(); if (e.target.closest('button') || Date.now() - opAt < 900) return; opAt = Date.now(); /* double appui : une seule fenêtre */
+    var id = decodeURIComponent(l.getAttribute('href').slice(8));
+    a.fastGet(a.db.collection('products').doc(id)).then(function (d) { if (d.exists) openProduct(Object.assign({ id: d.id }, d.data())); else a.toast('Pièce introuvable'); })
+      .catch(function () { a.toast('La pièce ne s\'ouvre pas : vérifiez le réseau, puis réessayez.'); });
+  });
   function oldSheet(ref, dd) {
     var a = A(), O = window.SU_OLD, p = String(dd || '').split('/'); if (!O || p.length !== 3) return a.toast('Détail indisponible');
     var ym = p[2] + '-' + p[1], prev = function (m) { var y = +m.slice(0, 4), k = +m.slice(5, 7) - 1; if (k < 1) { k = 12; y--; } return y + '-' + (k < 10 ? '0' : '') + k; };

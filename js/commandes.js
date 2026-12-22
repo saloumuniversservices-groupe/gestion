@@ -196,14 +196,17 @@
       });
   }
   function paySheet(o) {
-    var a = A();
+    var a = A(), W = ['especes', 'wave', 'om', 'virement'], known = !o.pay || W.indexOf(o.pay) >= 0;
     a.sheet('<h2>Encaisser ' + a.esc(o.no) + '</h2><div class="card kpi" style="text-align:center"><div class="t">Montant de la commande</div><div class="v">' + a.fmt(o.total) + ' F</div></div>' +
-      '<div class="field"><span>Payé par</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="pw" value="' + k + '"' + ((o.pay === k || (!o.pay && i === 0)) ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
+      /* « À la livraison » ne dit pas le moyen : rien n'est coché d'avance, on le demande (avant, « Enregistrer le paiement » ne faisait rien, sans le dire : v957). */
+      (known ? '' : '<div class="note warn small"><div>Le client avait choisi « ' + a.esc(PAY[o.pay] || o.pay) + ' ». Touchez comment il a payé : espèces, Wave, Orange Money ou virement.</div></div>') +
+      '<div class="field"><span>Payé par</span><div class="roles" id="pWy">' + W.map(function (k, i) { return '<label class="choice"><input type="radio" name="pw" value="' + k + '"' + ((o.pay === k || (!o.pay && i === 0)) ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<div class="note">Le montant est celui de la commande, calculé tout seul : ' + a.fmt(o.total || 0) + ' F.</div>' +
       '<button class="btn full" id="pGo">Enregistrer le paiement</button>',
       function (el, close) {
         el.querySelector('#pGo').onclick = function () {
-          var btn = this, amt = Math.round(o.total || 0), pw = el.querySelector('input[name=pw]:checked').value;
+          var btn = this, amt = Math.round(o.total || 0), pc = el.querySelector('input[name=pw]:checked'), pw = pc ? pc.value : '';
+          if (!pw) { try { el.querySelector('#pWy').scrollIntoView({ block: 'center' }); } catch (e) {} return a.toast('Touchez d\'abord comment le client a payé : espèces, Wave, Orange Money ou virement.'); }
           if (!(amt > 0)) return a.toast('Écrivez le montant reçu');
           btn.disabled = true;
           setStatus(o, 'payee', { paidWith: pw, paidAmount: amt, paidAt: Date.now(), paidBy: a.S.email }).then(function () {
