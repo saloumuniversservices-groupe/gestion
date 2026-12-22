@@ -12,7 +12,17 @@
   function startOf(d) { var a = A(), t = d.keptAt || d.oldAt || ((a.toDate(d.at) || new Date()).getTime()); return t; }
   function isLate(d) { return isOpen(d) && Date.now() - startOf(d) > (d.validDays || 15) * 864e5; }
   function boss() { var a = A(); return !!a.S.owner || a.can(['patron']); }
-  window.SU_QUOTES = { isLate: isLate, isOpen: isOpen };
+  /* Cette vente est-elle bien celle de ce devis ? Au moins un article en commun, et le même client (ou au moins la moitié des articles du devis).
+     Mandiaye, 22/12/2026 (v958) : le devis D2026-00034 était « Transformé en vente » avec la facture d'un autre client. */
+  function fits(d, s) {
+    var k = function (i) { return i.pid || String(i.name || '').trim().toLowerCase(); }, V = ((s && s.items) || []).map(k), Q = ((d && d.items) || []).map(k), n = Q.filter(function (x) { return V.indexOf(x) >= 0; }).length;
+    if (!n) return false;
+    var nm = function (c) { return String((c && c.name) || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(Boolean).sort().join(' '); };
+    var tel = function (c) { return String((c && c.phone) || '').replace(/\D/g, '').slice(-9); }, c1 = d.client, c2 = s.client;
+    var same = (d.clientKey && d.clientKey === s.clientKey) || (tel(c1).length === 9 && tel(c1) === tel(c2)) || (nm(c1) && nm(c1) === nm(c2));
+    return !!same || n * 2 >= Q.length;
+  }
+  window.SU_QUOTES = { isLate: isLate, isOpen: isOpen, fits: fits };
   function totalOf(items) { return (items || []).reduce(function (t, i) { return t + Math.round((i.qty || 0) * (i.price || 0)); }, 0); }
   function canMake() { return A().can(['vendeur', 'magasinier', 'agro', 'atelier', 'comptable']); }
 
@@ -211,6 +221,35 @@
     var a = A(), pm = 'Bonjour ' + ((d.client && d.client.name) || '') + ', voici votre facture proforma ' + d.no + ' : ' + a.fmt(d.total) + ' F. Elle est valable ' + (d.validDays || 15) + ' jours.\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe');
     window.SU_FIND.viewPdf(function () { return window.SU_DOCS.proforma(d); }, 'Facture-proforma-' + d.no + '.pdf', pm, d.client && d.client.phone);
   }
+  /* Devis « Transformé en vente » : on retrouve sa vente (Mandiaye, 22/12/2026, v958 : « les devis transformés en vente ne peuvent plus être convertis, même si la vente n'est pas validée »).
+     Vente retrouvée : « Voir la vente ». Vente annulée, introuvable, ou d'un autre client : on le dit, et « Remettre en attente » rend la touche « Transformer en vente (caisse) ». */
+  function saleOf(d, box, qup) {
+    var a = A(), esc = a.esc, C = a.db.collection('sales');
+    var show = function (s, bad) {
+      if (!box.isConnected) return;
+      box.innerHTML = (bad ? '<div class="note warn">' + bad + ' Ce devis n\'a donc pas été vendu.</div>' : '') +
+        (s && window.SU_FIND && window.SU_FIND.saleSheet ? '<button class="btn ghost full" id="dSv" style="margin-top:8px">Voir la vente ' + esc(s.no || '') + '</button>' : '') +
+        (bad && canMake() ? '<button class="btn full" id="dRe" style="margin-top:8px">Remettre en attente</button>' : '');
+      var v = box.querySelector('#dSv'), r = box.querySelector('#dRe');
+      if (v) v.onclick = function () { window.SU_FIND.saleSheet(s); };
+      if (r) r.onclick = function () {
+        a.ask('Remettre le devis ' + d.no + ' en attente ? Vous pourrez de nouveau le transformer en vente.', 'Oui, remettre en attente').then(function (ok) {
+          if (!ok) return; var del = firebase.firestore.FieldValue.delete();
+          qup({ status: 'attente', saleNo: del, saleId: del, keptAt: Date.now(), backAt: Date.now(), backWhy: ('Vente ' + (d.saleNo || '') + ' : pas celle de ce devis').slice(0, 160) }, 'Devis remis en attente');
+          a.log('ventes', a.myName() + ' a remis en attente le devis ' + d.no + ' (il était relié à la vente ' + (d.saleNo || '?') + ')');
+        });
+      };
+    };
+    var judge = function (x) {
+      var s = x.data(); s.id = x.id;
+      if (s.status === 'annulee') return show(s, 'La vente ' + esc(s.no || '') + ' a été annulée' + (s.cancelReason ? ' (' + esc(s.cancelReason) + ')' : '') + '.');
+      show(s, fits(d, s) ? '' : 'La vente ' + esc(s.no || '') + ' est une autre vente : ' + esc((s.client && s.client.name) || 'sans client') + ', ' + a.fmt(Math.round(+s.total || 0)) + ' F, avec d\'autres articles.');
+    };
+    /* Sans réseau, on ne dit pas « n'existe pas » : la vente est peut-être seulement absente de cet appareil. */
+    var none = function (cache) { if (!cache) show(null, 'La vente ' + esc(d.saleNo || '') + ' n\'existe pas dans le logiciel.'); };
+    var byNo = function () { if (!d.saleNo) return none(!navigator.onLine); return C.where('no', '==', d.saleNo).limit(1).get().then(function (q) { if (q.empty) none(q.metadata.fromCache); else judge(q.docs[0]); }); };
+    (d.saleId ? C.doc(d.saleId).get().then(function (x) { if (x.exists) return judge(x); if (!x.metadata.fromCache) return byNo(); }) : Promise.resolve().then(byNo)).catch(function () {}); /* lecture refusée (vente d'un collègue) : la page reste comme avant */
+  }
   function viewOne(id) {
     var a = A(), esc = a.esc;
     a.shell('devis', '<div class="stack" id="dv"><div class="card"><div class="empty">Chargement…</div></div></div>');
@@ -224,7 +263,7 @@
         (d.kind === 'rep' && d.repair ? '<div class="card"><div class="small muted">Devis réparation</div><div><b>Panne :</b> ' + esc(d.repair.complaint || '') + '</div><div><b>Travaux :</b> ' + esc(d.repair.work || '') + '</div>' + (d.repair.delay ? '<div class="small">Sortie prévue le ' + esc(d.repair.delay.split('-').reverse().join('/')) + '</div>' : '') + '</div>' : '') +
         '<div class="card list">' + ((d.items || []).length ? d.items.map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name) + ' × ' + a.qty(i.qty) + (i.warranty ? '<div class="small muted">Garantie : ' + esc(i.warranty) + '</div>' : '') + '</span><span class="muted">' + a.fmt(i.price) + ' F</span><b>' + a.fmt(Math.round(i.qty * i.price)) + ' F</b></div>'; }).join('') : '<div class="item muted">Aucun article sur ce devis.</div>') + (d.discount > 0 ? '<div class="item"><span class="grow muted">Remise</span><span>− ' + a.fmt(d.discount) + ' F</span></div>' : '') +
         (function () { var X = window.SU_DOCS.coTax(d.company || 'SA', d.sub && d.sub.ht != null ? d.sub.ht : d.total); if (d.sub && d.sub.rate === 0) { X.rate = 0; X.ttc = X.ht; } return X.rate ? '<div class="item"><span class="grow">Total HT</span><span>' + a.fmt(X.ht) + ' F</span></div><div class="item"><span class="grow">TVA ' + X.rate + ' %</span><span>' + a.fmt(X.tva) + ' F</span></div><div class="item"><b class="grow">Total TTC</b><b>' + a.fmt(X.ttc) + ' F</b></div>' : '<div class="item"><b class="grow">Total</b><b>' + a.fmt(X.ttc) + ' F</b><span class="small muted" style="margin-left:6px">sans TVA</span></div>'; })() + '</div>' +
-        (d.saleNo ? '<div class="note">Transformé en vente : ' + esc(d.saleNo) + '</div>' : '') +
+        (d.saleNo ? '<div class="note">Transformé en vente : ' + esc(d.saleNo) + '</div>' : '') + (d.status === 'vendu' && !d.legacy ? '<div id="dSale"></div>' : '') +
         (d.status === 'annule' ? '<div class="note warn">Devis annulé' + (d.cancelReason ? ' : ' + esc(d.cancelReason) : '') + '</div>' : '') +
         ((d.items || []).length && window.SU_FIND ? '<div id="dDoc">' + window.SU_FIND.docBar(['pdf', 'print', 'wa', 'share'], canX) + '</div>' : (d.items || []).length ? '<button class="btn full wa" id="dPdf">Envoyer le devis en PDF</button>' : '') +
         ((d.items || []).length ? '<button class="btn ghost full" id="dDl">Télécharger le PDF</button>' : '') +
@@ -247,6 +286,7 @@
       on('dCls', function () { qup({ status: 'nonexec', sortedBy: a.myName(), sortedAt: Date.now() }, 'Classé non exécuté'); a.log('ventes', a.myName() + ' a classé non exécuté le devis ' + d.no); });
       on('dUn', function () { var del = firebase.firestore.FieldValue.delete(); qup({ status: 'ancien', saleNo: del, match: del, noMatch: true, sortedBy: del, sortedAt: del }, 'Remis à trier'); a.log('ventes', a.myName() + ' a détaché le devis ' + d.no + ' de la facture ' + (d.saleNo || '')); });
       on('dBack', function () { qup({ status: 'attente', keptAt: Date.now() }, 'Remis en attente'); });
+      if (el.querySelector('#dSale')) saleOf(d, el.querySelector('#dSale'), qup);
       on('dPdf', function () {
         var D = window.SU_DOCS; if (!D) return a.toast('Mettez le logiciel à jour');
         var msg = 'Bonjour ' + ((d.client && d.client.name) || '') + ', voici votre devis ' + d.no + ' : ' + a.fmt(d.total) + ' F. Il est valable ' + (d.validDays || 15) + ' jours.\n' + ((window.SU_COMPANY || {}).name || 'Saloum Univers Services Groupe');

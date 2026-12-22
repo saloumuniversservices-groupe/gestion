@@ -283,6 +283,7 @@
   }
   function drawCart() {
     var a = A(), esc = a.esc, el = document.getElementById('cCart'), bar = document.getElementById('cBar'); if (!el) return;
+    if (!cart.length) fromQuote = null; /* panier vidé : la vente suivante n'est plus celle du devis (22/12/2026, v958) */
     if (mainPK) setTimeout(slotSave, 0);
     var t = total();
     el.innerHTML = '<div class="card-h">Panier <span class="muted small">' + a.fmt(count()) + ' article' + (count() > 1 ? 's' : '') + '</span></div>' +
@@ -566,10 +567,21 @@
             .then(function (sale) {
               /* La commission de la vendeuse : notée par le relais sur la vente qui vient d'être enregistrée (jamais deux, elle suit l'annulation de la facture). */
               if (venSel && sale && sale.id && window.SU_CLIENTS && SU_CLIENTS.waCall) { var vs = venSel; setTimeout(function () { SU_CLIENTS.waCall('/wa/vendeuse', { id: sale.id, v: vs, name: A().myName() }).then(function (j) { A().toast(j && j.msg || 'Commission notée'); }, function (e) { A().toast('Commission d\'Awa et Fatima pas notée (' + ((e && e.error) || 'réseau') + ') : dites-le à l\'assistant ou notez-la dans Dépenses.'); }); }, 1500); }
-              close(); cart = []; disc = 0; drawCart(); if (fromQuote && fromQuote.id) { A().db.collection('quotes').doc(fromQuote.id).update({ status: 'vendu', saleNo: sale.no || '', saleId: sale.id || '', updatedAt: Date.now(), updatedBy: A().S.email }).catch(function () {}); } fromQuote = null; var AF = window.SU_ASKFOR; if (AF && window.SU_ECH) { window.SU_ECH.invoiceDone(AF, sale); window.SU_ASKFOR = null; paySheet.afSet = 0; } doneSheet(sale); })
+              var FQ = fromQuote; close(); cart = []; disc = 0; drawCart(); if (FQ && FQ.id) quoteSold(FQ.id, sale); fromQuote = null; var AF = window.SU_ASKFOR; if (AF && window.SU_ECH) { window.SU_ECH.invoiceDone(AF, sale); window.SU_ASKFOR = null; paySheet.afSet = 0; } doneSheet(sale); })
             .catch(function (e) { btn.disabled = false; btn.textContent = 'Valider la vente'; fail(e && e.message === 'NEG' ? 'Stock insuffisant pour ' + (e.item || 'un article') + '. Corrigez le panier.' : 'Vente refusée (' + (e.code || e.message || 'erreur') + ').'); });
         };
       });
+  }
+  /* La vente enregistrée ferme son devis, seulement si c'est bien la sienne (22/12/2026, v958) : « Vider le panier » laissait le devis relié à la caisse,
+     et la vente d'un autre client le marquait « Transformé en vente ». Une vente avec d'autres articles laisse le devis en attente. */
+  function quoteSold(id, sale) {
+    var a = A(), ref = a.db.collection('quotes').doc(id), F = window.SU_QUOTES && window.SU_QUOTES.fits;
+    ref.get().then(function (x) {
+      var q = x.exists ? x.data() : null; if (!q) return;
+      if (F && !F(q, sale)) return a.toast('Le devis ' + (q.no || '') + ' reste en attente : cette vente a d\'autres articles');
+      if (q.status === 'vendu' && q.saleId && q.saleId !== sale.id) return; /* déjà vendu avec une autre facture : on garde la première */
+      return ref.update({ status: 'vendu', saleNo: sale.no || '', saleId: sale.id || '', updatedAt: Date.now(), updatedBy: a.S.email });
+    }).catch(function () {});
   }
   /* Fiche client : créée si elle n'existe pas ; seuls les propriétaires et le comptable modifient une fiche existante. */
   function saveClient(db, k, o) {
