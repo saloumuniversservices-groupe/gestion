@@ -2073,7 +2073,7 @@ const AI_MODEL = AI_MID, AI_SMALL = AI_TOP, AI_EFFORT = 'low', AI_BUDGET = 26000
 /* Sonnet retiré puis gardé (07/12/2026) : le propriétaire avait dit « supprimer Sonnet si le mélange cause des problèmes » ; la panne venait d'ailleurs
    (l'équipe ne pouvait pas finir la création d'un client), donc « on peut le retenir » : le mélange reste. AI_MIX = false passe tout par Opus. */
 const AI_MIX = true, /* 12/12/2026 : mélange remis (07/12 21 h : tout par Opus ; trop cher) */ AI_FAST = AI_MIX ? AI_LOW : AI_MODEL;
-const AI_HEAVY = /\b(encaiss\w*|vends?|vendre|vendu|vendez|factur\w*|modifi\w*|corrig\w*|chang\w*|annul\w*|rembours\w*|enregistr\w*|ajout\w*|cr[ée]e[rz]?|commande[rz]?|paie[rz]?|payé|payer|paiement|versement|verse[rz]?|désactiv\w*|desactiv\w*|rendez|rdv|récolt\w*|recolt\w*|dépense[rz]?|depense[rz]?|prix|stock|devis|relevé|releve|rappel\w*|envoie\w*|jaay|fey|soppi|bind|jënd|jend|yonnee|yónnee|confirm\w*|confie\w*|livr\w*|mission\w*|valid\w*|accept\w*|refus\w*|termin\w*|abandonn\w*|ajust\w*|transf\w*|pertes?|perdus?|emprunt\w*|avances?|salaires?|embauch\w*|employ\w*|terrains?|patrimoine|rayons?|range\w*|depot\w*|dépôts?|retir\w*|retraits?|apports?|chargement\w*|fusionn\w*|réuni\w*|reuni\w*|ferme[rz]?|rouvr\w*|réactiv\w*|reactiv\w*|prestations?|intervenants?)\b/i; /* v964, v965 : aussi les ordres des nouvelles rubriques */
+const AI_HEAVY = /\b(encaiss\w*|ventes?|vends?|vendre|vendu|vendez|factur\w*|modifi\w*|corrig\w*|chang\w*|annul\w*|rembours\w*|enregistr\w*|ajout\w*|cr[ée]e[rz]?|commande[rz]?|paie[rz]?|payé|payer|paiement|versement|verse[rz]?|désactiv\w*|desactiv\w*|rendez|rdv|récolt\w*|recolt\w*|dépense[rz]?|depense[rz]?|prix|stock|devis|relevé|releve|rappel\w*|envoie\w*|jaay|fey|soppi|bind|jënd|jend|yonnee|yónnee|confirm\w*|confie\w*|livr\w*|mission\w*|valid\w*|accept\w*|refus\w*|termin\w*|abandonn\w*|ajust\w*|transf\w*|pertes?|perdus?|emprunt\w*|avances?|salaires?|embauch\w*|employ\w*|terrains?|patrimoine|rayons?|range\w*|depot\w*|dépôts?|retir\w*|retraits?|apports?|chargement\w*|fusionn\w*|réuni\w*|reuni\w*|ferme[rz]?|rouvr\w*|réactiv\w*|reactiv\w*|prestations?|intervenants?)\b/i; /* v964, v965 : aussi les ordres des nouvelles rubriques */
 function aiHeavy(txt, unclear) { const t = String(txt || ''); return !!unclear || t.length > 280 || AI_HEAVY.test(t); }
 async function aiPost(env, body, ms) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
@@ -3532,12 +3532,27 @@ async function capWait(env, n) {
   return x && x.st !== 'lit' ? x : null;
 }
 const capNext = async (env, n, since) => { const K = await aiConv(env, capKey(n) + '-suite').catch(() => null); return !!(K && +K.at >= since); };
+/* Un message à la fois, par personne (v966) : « 78 211 25 66 » puis « nouveau client » envoyés à la suite étaient lus en même temps, le 2e sans connaître le 1er.
+   Le 2e attend maintenant la réponse au 1er (75 secondes au plus), puis il est lu avec toute la discussion. Les photos se lisent toujours en même temps. */
+async function tourPrend(env, n, me) {
+  const K = '_tour-' + n, t0 = Date.now(), max = env.QUEUED ? 75e3 : 10e3, nap = ms => new Promise(r => setTimeout(r, ms));
+  for (;;) {
+    const x = await aiConv(env, K).catch(() => null), busy = !!(x && x.me && x.me !== me && Date.now() - (+x.at || 0) < 90e3);
+    if (busy && Date.now() - t0 < max) { await nap(+env.CAP_PAUSE || 1200); continue; }
+    await aiSave(env, K, { me, at: Date.now() }); if (Date.now() - t0 >= max) return;
+    await nap(env.CAP_PAUSE ? 2 : 80); const y = await aiConv(env, K).catch(() => null); if (!y || !y.me || y.me === me) return; /* deux arrivés ensemble : un seul passe */
+  }
+}
+const tourRend = async (env, n, me) => { const x = await aiConv(env, '_tour-' + n).catch(() => null); if (x && x.me === me) await aiSave(env, '_tour-' + n, {}); };
 /* Entoure chaque message : une photo est marquée « en lecture » puis gardée (slot.cap) ; un vocal ou un texte reçoit la dernière capture dans slot.cap. */
 async function capAround(env, m, n, run) {
   const slot = { t0: Date.now() };
   if (!m.media || m.type === 'audio') {
-    const had = slot.cap = await capWait(env, n).catch(() => null); await run(slot);
-    if (had && slot.cap !== had) { const cur = await capLast(env, n); if (cur && cur.id === had.id) await capSave(env, n, slot.cap); }
+    await capWait(env, n).catch(() => null); const me = String(m.id || '') + '-' + Math.random().toString(36).slice(2, 8); await tourPrend(env, n, me);
+    try {
+      const now1 = await capLast(env, n).catch(() => null), had = slot.cap = now1 && now1.st !== 'lit' ? now1 : null; await run(slot);
+      if (had && slot.cap !== had) { const cur = await capLast(env, n); if (cur && cur.id === had.id) await capSave(env, n, slot.cap); }
+    } finally { await tourRend(env, n, me); }
     return;
   }
   const old = await capLast(env, n), again = !!(old && old.id === m.id); if (!again) await capSave(env, n, { id: m.id, at: slot.t0, st: 'lit' });
@@ -6583,10 +6598,10 @@ async function eauBossAi(env, e, s) {
     c.msgs = (c.msgs || []).filter(x => now - x.t < 2 * 864e5); c.msgs.push({ r: 'equipe', t: now, text: txt }); c.msgs = c.msgs.slice(-12);
     waTyping(env, EAU_PID, e.id);
     s = s || await eauPontGet(env); s.rc = s.rc || {}; const RC = s.rc; RC.pends = (RC.pends || []).filter(x => x && Date.now() - (x.at || 0) <= 864e5);
-    const B = await eauBossData(env), hist = aiHist(c.msgs.slice(0, -1));
-    const ask = (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + 'Nouveau message de Cheikh : ' + txt + (e.media ? '\n(Une photo ou un fichier est joint à ce message.)' : '') +
+    const B = await eauBossData(env), hist = aiHist(c.msgs.slice(0, -1)), H = c.msgs.slice(0, -1), la = H[H.length - 1], op = !!(la && la.r === 'assistant' && now - la.t < ASK_MS && ASK_RX.test(la.text)); /* sa question attend encore (v966) */
+    const ask = (hist ? 'Discussion récente :\n' + hist + '\n\n' : '') + (op ? '(Ta dernière question attend encore : son message y répond sans doute. Reprends sa demande avec tout ce qu\'il a déjà dit et va jusqu\'au bout, sans rien redemander. Un « oui » répond à ta question, pas à une fiche qui attend.)\n' : '') + 'Nouveau message de Cheikh : ' + txt + (e.media ? '\n(Une photo ou un fichier est joint à ce message.)' : '') +
       (RC.pends.length ? '\n(Fiches qui attendent déjà son « oui » : ' + RC.pends.map(x => 'n° ' + x.no + ' ' + String(x.preview || '').split('\n')[0].slice(0, 80)).join(' ; ') + ')' : '');
-    const r = await aiCall(env, { max_tokens: 1500, system: eauBossSys(B.ai), messages: [{ role: 'user', content: ask }], tools: EAU_BOSS_TOOLS }, aiHeavy(txt) ? {} : { small: true });
+    const r = await aiCall(env, { max_tokens: 1500, system: eauBossSys(B.ai), messages: [{ role: 'user', content: ask }], tools: EAU_BOSS_TOOLS }, aiHeavy((op ? H.slice(-2).map(x => x.text).join(' ').slice(0, 270) + ' ' : '') + txt) ? {} : { small: true });
     if (!r || !r.ok) return false;
     const C = (r.j && r.j.content) || [];
     let say = C.filter(x => x.type === 'tool_use' && x.name === 'reponse').map(x => String((x.input || {}).texte || '').trim()).filter(Boolean).join('\n');
@@ -6606,6 +6621,7 @@ async function eauBossAi(env, e, s) {
     if (infos.length) out = (out ? out + '\n\n' : '') + infos.join('\n\n');
     out = String(out || '').trim().slice(0, 3800); if (!out) return false;
     const s1 = await eauTxt(env, EAU_BY, out); if (!s1.ok) return false;
+    RC.askAt = !Ts.length && ASK_RX.test(out) && !(RC.pends.length && /«\s*(oui|waaw|non)|fiche|attend/i.test(out)) ? Date.now() : 0; /* gardé avec les fiches (eauBridge) */
     c.msgs.push({ r: 'assistant', t: Date.now(), text: out.slice(0, 700) }); c.msgs = c.msgs.slice(-12); await aiSave(env, K, c);
     return true;
   } catch (x) { return false; }
@@ -6659,6 +6675,32 @@ async function eauAi(env, e) {
    Les fiches qui attendent sont gardées dans ai/eau-pont.json (`rc`). */
 const EAU_KW = /relev|compteur|index|robinet|nouveau client/i;
 const EAU_HELP = 'L\'assistant ne répond pas pour l\'instant.\n\nPour répondre à un client, faites « Répondre » sur son message (appui long sur le message, puis ↩️).\n\nPour un relevé : écrivez « relevé Omar Ndiaye 280 », ou envoyez la photo du compteur avec le nom du client en légende.\n\nLe reste (paiements, clients, prix, caisse, tickets Wi-Fi) : quand l\'assistant remarche, ou dans le logiciel.';
+/* Un relevé d'eau écrit au numéro de l'ENTREPRISE (v966 ; le propriétaire, 23/12/2026, capture : « vente de papaya client baba Ndiaye » → l'assistant demande le numéro →
+   sa réponse « +221 78 … Nouveau client » était prise pour un relevé d'eau). Seulement si le message parle vraiment d'un compteur : « relevé / compteur / index » avec un chiffre,
+   ou le nom d'un client des robinets, ou la photo du compteur avec ce nom en légende. « Nouveau client » tout seul, un relevé de compte ou une réponse à une question : à l'assistant. */
+const EAU_TEL = /(?:\+|00)?(?:221[\s.-]?)?(?:7[05678]|33)[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}/, eauKw = t => /relev|compteur|index|robinet/i.test(String(t || ''));
+const EAU_NON = /\?|^\s*(quand|combien|quel|quelle|quels|quelles|qui|est[- ]ce|pourquoi|comment|montre|donne|liste|envoie|renvoie)(?![a-zà-ÿ])|relev[ée]s? de compte|facture|fournisseur|\bkm\b|kilom[ée]tr/i;
+const EAU_PETIT = /^(\d+|relev\w*|du|de|des|d|le|la|les|l|pour|compteur|index|robinet|nouveau|nouvelle|client|cliente|numero|tel|telephone|whatsapp|m3|mc|m|et|son|sa|n|no|chez|est|c|ce|a|voici|il|elle|marque|montre)$/;
+const eauReste = (t, name) => { const nw = eauNorm(name || '').split(' '); return eauNorm(t).split(' ').filter(w => w && nw.indexOf(w) < 0 && !EAU_PETIT.test(w)); };
+function eauOrdre(robs, t, pic, open) {
+  if (EAU_NON.test(t)) return false; const R0 = eauFind(robs, t), dig = /\d/.test(t.replace(EAU_TEL, ' '));
+  if (!eauKw(t)) return !!(pic && R0 && !eauReste(t, R0.name).length); /* photo : la légende est le nom du client, et peut-être le chiffre */
+  if (R0) return !open || dig || pic; if (open) return dig && /relev/i.test(t);
+  return dig || pic || /compteur|index|robinet/i.test(t);
+}
+/* Sa réponse à la question du relevé (« Quel chiffre montre son compteur ? », « Quel est le nom du client ? ») : le chiffre, le nom, le numéro ou une photo plus nette. */
+function eauSuite(E, t, pic) {
+  if (pic) return !t; if (!t || EAU_NON.test(t)) return false; const L = eauReste(t.replace(EAU_TEL, ' '), '');
+  if (E.need === 'tel') return EAU_TEL.test(t) && !L.length; if (eauKw(t)) return !L.length;
+  return t.split(/\s+/).length <= 8 && !/^(merci|ok|oui|non|waaw|deedeet|d.accord|bonjour|bonsoir|salut|salam|annule|laisse|stop|bien)(?![a-zà-ÿ])/i.test(t) && !/vente|vend|d[ée]pense|pay[ée]|paie|r[ée]colte|rdv|rendez|stock|avance|chargement|commande|devis|papay|manioc/i.test(t);
+}
+async function eauTeam(env, m, was, t, pic, ask, pends) {
+  const E0 = was && Date.now() - (+was.at || 0) < 30 * 60e3 && !(ask && ask.at > was.at) ? was : null; let EAU = null, src;
+  if (E0 && eauSuite(E0, t, pic)) src = pic ? Object.assign({}, m, { text: E0.txt }) : { text: E0.txt + ' ' + t, media: E0.media || '', mime: E0.mime || '', type: 'image' };
+  else { if (!t || !(pic || eauKw(t))) return null; EAU = await eauData(env); if (!eauOrdre(EAU.robs, t, pic, !!ask)) return null; src = Object.assign({}, m, { text: t, media: pic ? m.media : '' }); }
+  const P = await eauRelPrep(env, EAU || await eauData(env), src.text, src, pends); if (!P) return null; const at = Date.now();
+  return { P, eau: P.msg ? { at, txt: src.text.slice(0, 300), media: src.media || '', mime: src.mime || '' } : P.T.rob && !P.T.rob.phone ? { at, need: 'tel', txt: 'relevé ' + P.T.rob.name + ' ' + P.idx } : null };
+}
 async function eauRelPrep(env, EAU, txt, m, pends) {
   const R0 = eauFind(EAU.robs, txt), num = v => +String(v).replace(',', '.');
   const photo = async () => { if (!m.media) return null; const BM = await aiMedia(env, m).catch(() => null); const rd = BM && BM.kind === 'photo' ? await eauRead(env, BM.blocks[0]) : null;
@@ -6668,7 +6710,7 @@ async function eauRelPrep(env, EAU, txt, m, pends) {
     const nums = rest.match(/\b\d{1,7}(?:[.,]\d+)?\b/g) || [], g = nums.length ? { idx: num(nums[nums.length - 1]), sure: true, how: 'écrit dans votre message' } : await photo();
     if (!g) return { msg: 'Je n\'arrive pas à lire le compteur de ' + R0.name + '. Envoyez une photo plus nette, ou écrivez : « relevé ' + R0.name + ' 280 ».' };
     const PR = eauPrep(EAU, R0, g.idx, g.how, g.sure, dep ? num(dep[1]) : null); if (PR.err) return { msg: PR.err };
-    return { T: PR.T, label: 'Relevé du compteur de ' + R0.name, drop: z => !!(z && z.kind === 'eaurel' && z.payload && z.payload.rid === R0.id) };
+    return { T: PR.T, idx: g.idx, label: 'Relevé du compteur de ' + R0.name, drop: z => !!(z && z.kind === 'eaurel' && z.payload && z.payload.rid === R0.id) };
   }
   /* Client pas encore dans les robinets (demande du propriétaire, 10/12/2026 : « si le nouveau client n'a pas été ajouté, l'assistant doit le faire ; sans numéro WhatsApp
      il doit l'enregistrer comme ça ; il demande seulement les informations dont on a besoin ») : nom et chiffre lus dans le message (ou la photo), numéro s'il est écrit ;
@@ -6687,7 +6729,7 @@ async function eauRelPrep(env, EAU, txt, m, pends) {
   const PR = eauPrep(EAU, r0, g.idx, g.how, g.sure, dep ? num(dep[1]) : null); if (PR.err) return { msg: PR.err };
   PR.T.rob = { owner: 'prive', t: 'eau', k: 'robinet', name, phone: r0.phone, phone2: '', name2: '', num: '', place: '', idx0: 0, wa: true };
   PR.T.preview = '🆕 Nouveau client : ' + name + ' (pas encore dans vos robinets : il sera ajouté en bas de la liste).\n' + (r0.phone ? '📱 WhatsApp : ' + r0.phone + '\n' : '📵 Pas de numéro WhatsApp. Si vous l\'avez, renvoyez-le (ex. « relevé ' + name + ' ' + g.idx + ' 77 123 45 67 ») ; sinon répondez « oui » : il sera enregistré sans numéro et le reçu viendra chez vous.\n') + PR.T.preview;
-  return { T: PR.T, label: 'Nouveau client et relevé de ' + name, drop: z => z === old };
+  return { T: PR.T, idx: g.idx, label: 'Nouveau client et relevé de ' + name, drop: z => z === old || !!(z && z.kind === 'eaurel' && z.rob && eauNorm(z.rob.name) === eauNorm(name)) };
 }
 /* Message de Cheikh au numéro de l'eau qui n'est pas une réponse à un client : true = traité. */
 async function eauCmd(env, s, e) {
@@ -6696,13 +6738,18 @@ async function eauCmd(env, s, e) {
   const yn = R.pends.length && txt ? /^\s*(oui|waaw|ok|non|annuler?)\s*((?:n°\s*)?(?:\d+[\s,]*(?:et\s*)?)*)[.!]*\s*$/i.exec(txt) : null;
   if (yn) {
     const yes = !/^(non|annul)/i.test(yn[1]), nums = (yn[2].match(/\d+/g) || []).map(Number), pick = R.pends.filter(x => !nums.length || nums.indexOf(x.no) >= 0);
+    /* L'assistant lui a posé une question après ces fiches : « oui » ou « non » y répond (v966). */
+    if (!nums.length && Date.now() - (+R.askAt || 0) < ASK_MS && !R.pends.some(x => (+x.at || 0) > R.askAt)) {
+      if (await eauBossAi(env, e, s)) return true;
+      await eauTxt(env, EAU_BY, 'Pour une fiche qui attend, répondez « ' + (yes ? 'oui' : 'non') + ' » avec son numéro : ' + R.pends.map(x => 'n° ' + x.no).join(', ') + '.'); return true;
+    }
     if (!pick.length) { await eauTxt(env, EAU_BY, 'Je ne trouve pas ce numéro. En attente : ' + R.pends.map(x => 'n° ' + x.no).join(', ') + '.'); return true; }
     R.pends = R.pends.filter(x => pick.indexOf(x) < 0); await eauPontPut(env, s); /* retiré avant d'écrire : jamais enregistré deux fois */
-    if (!yes) { await eauTxt(env, EAU_BY, 'D\'accord, laissé tomber (' + pick.map(x => 'n° ' + x.no).join(', ') + ').'); return true; }
+    if (!yes) { const s0 = 'D\'accord, laissé tomber (' + pick.map(x => 'n° ' + x.no).join(', ') + ').'; await eauTxt(env, EAU_BY, s0); await eauSuivi(env, txt, s0); return true; }
     const said = [], back = [];
     for (const T of pick) { const r = await eauExec(env, T); if (/^Pas enregistré/.test(r)) back.push(T); said.push((pick.length > 1 ? 'N° ' + T.no + ' : ' : '') + r); }
     if (back.length) { R.pends = R.pends.concat(back); await eauPontPut(env, s); }
-    await eauTxt(env, EAU_BY, said.join('\n\n')); return true;
+    await eauTxt(env, EAU_BY, said.join('\n\n')); await eauSuivi(env, txt, said.join('\n\n')); return true;
   }
   /* Relevé direct, sans l'assistant (v944) : un chiffre avec « relevé / compteur / index », ou la photo du compteur avec le nom du client en légende.
      Une question (« quand était le dernier relevé ? »), un paiement, un nouveau client… vont à l'assistant (eauBossAi) : il a tous les outils. */
@@ -6714,9 +6761,14 @@ async function eauCmd(env, s, e) {
   if (e.media && !kw) { const R0 = eauFind(EAU.robs, txt); if (!R0 || eauNorm(txt).replace(eauNorm(R0.name), ' ').replace(/\b\d+\b/g, ' ').trim()) return false; } /* photo : la légende doit être le nom du client (et peut-être le chiffre) */
   const P = await eauRelPrep(env, EAU, txt, { media: e.media, mime: e.mime }, R.pends);
   if (!P) return false;
-  if (P.msg) { await eauTxt(env, EAU_BY, P.msg); return true; }
+  /* Il manque quelque chose (« compteur 280 » en réponse à une question) : l'assistant, qui connaît la discussion, comprend la suite (v966) ; à l'arrêt, la question toute simple. */
+  if (P.msg) { if (await eauBossAi(env, e, s)) return true; await eauTxt(env, EAU_BY, P.msg); await eauSuivi(env, txt, P.msg); return true; }
   R.pends = R.pends.filter(z => !P.drop(z));
-  await eauTxt(env, EAU_BY, recuPush(R, P.T, P.label)); return true;
+  const s1 = recuPush(R, P.T, P.label); await eauTxt(env, EAU_BY, s1); await eauSuivi(env, txt, s1); return true;
+}
+/* Ce qui se fait sans l'assistant sur le numéro de l'eau (relevé, « oui », « non ») reste dans sa discussion : il comprend la suite (v966). */
+async function eauSuivi(env, q, a) {
+  try { const c = await aiConv(env, 'eau-boss'), t = Date.now(); c.msgs = (c.msgs || []).concat([{ r: 'equipe', t, text: String(q || '[photo]').slice(0, 500) }, { r: 'assistant', t, text: String(a || '').slice(0, 700) }]).slice(-12); await aiSave(env, 'eau-boss', c); } catch (e) {}
 }
 /* ===== Saloum Agro depuis le WhatsApp personnel de Cheikh, sans l'assistant (demande du propriétaire, 12/12/2026 : « je parle de côté Saloum Agro » ;
    choix : répondre aux clients, noter ventes et dépenses, recevoir les ventes ; numéro de l'entreprise 76 628 96 24).
@@ -8511,6 +8563,25 @@ async function aiLater(env, m, phoneId) {
   if (env.AI_Q) { try { await env.AI_Q.send({ m, phoneId }); return; } catch (e) {} }
   return aiHandle(env, m, phoneId);
 }
+/* ===== Suivre une conversation qui n'est pas terminée (le propriétaire, 23/12/2026 : « l'assistant doit savoir suivre une conversation qui n'est pas encore terminée », v966) =====
+   La question posée est gardée (c.ask pour l'équipe, T.ask pour Mandiaye) avec tout ce que la personne a dit depuis le début de sa demande. Tant qu'elle attend :
+   le message suivant va à l'assistant avec toute la demande (askNote), jamais à un raccourci ; un « oui » ou un « non » répond à la question et ne touche pas une autre fiche
+   qui attendait, sauf si une fiche a été montrée depuis (askYes) ; le bon modèle est choisi d'après toute la demande (askSrc). Finie quand la fiche est prête ; oubliée après 6 heures. */
+const ASK_MS = 6 * 3600e3, ASK_RX = /\?|(?:^|[\s,;:(])(dites|donnez|envoyez|renvoyez|pr[ée]cisez|[ée]crivez|indiquez|confirmez|choisissez|jox|wax|y[óo]nnee)[- ](le[- ]|la[- ])?(moi|nous|ma|leur)(?![a-zà-ÿ])/i;
+const askBase = t => String(t || '').split('\n[')[0].trim();
+const askOpen = a => a && a.q && Date.now() - (+a.at || 0) < ASK_MS ? a : null;
+/* o.prep : une fiche vient d'être montrée avec la réponse ; o.wait : d'autres fiches attendent (une réponse qui parle d'elles laisse « oui » aux fiches). */
+const askMake = (old, txt, said, o) => !ASK_RX.test(String(said || '')) ? null : { at: Date.now(), q: String(said).slice(0, 600), src: ((old && old.src) || []).concat([askBase(txt).slice(0, 500)]).filter(Boolean).slice(-6), yn: !(o && (o.prep || (o.wait && /«\s*(oui|waaw|non)|fiche|attend|votre accord/i.test(said)))) };
+const askYes = (a, num, shown) => !!(a && a.yn && !num && !(shown || []).some(t => (+t || 0) >= a.at));
+const askSrc = C => C && C.ask ? (C.ask.src || []).join(' ').slice(0, 270) + ' ' : '';
+const askNote = (a, nom) => !a ? '' : '\n\nCONVERSATION PAS FINIE. Depuis le début de sa demande, ' + nom + ' a dit : ' + (a.src || []).map(x => '« ' + x + ' »').join(' puis ') + '.\nTu lui as répondu, et ta question attend encore : « ' + a.q + ' ».\nLe message ci-dessous est sans doute sa réponse : reprends sa demande avec TOUT ce qui est déjà dit (produit, quantité, montant, moyen de paiement, qui a vendu, client, jour), ajoute sa réponse et va jusqu\'au bout maintenant (prépare la fiche avec le bon outil), sans redemander ce qu\'il a déjà dit et sans recommencer. Un nom, un numéro de téléphone, « nouveau client », « le deuxième », « oui », « non », « wave » ou un chiffre tout seul répond à ta question. « Nouveau client » pendant une vente : fais la vente avec ce nom et ce numéro (sa fiche client se crée avec la vente), n\'ouvre pas une autre demande. Un « oui » répond à ta question, pas à une fiche qui attend : ne dis jamais qu\'une fiche est faite ; s\'il voulait en valider une, qu\'il réponde « oui » avec son numéro. Seulement s\'il parle clairement d\'autre chose, occupe-toi de cette autre chose.';
+/* Une photo envoyée en réponse à la question (contact, plaque, étiquette, message d'un client…) : ce qui y est écrit est lu pour l'assistant. */
+async function askPic(env, part, a) {
+  try {
+    const r = await aiCall(env, { max_tokens: 500, system: 'Tu lis une photo ou un document envoyé par un membre de l\'équipe de Saloum Univers Services Groupe (Dakar) en réponse à une question. Dis en 6 lignes au plus ce que c\'est, et recopie exactement ce qui peut servir de réponse : noms, numéros de téléphone, plaque, VIN, références, montants, dates. N\'invente rien ; ce qui ne se lit pas, dis-le. Réponds seulement par ce texte.', messages: [{ role: 'user', content: [part, { type: 'text', text: 'La question posée : « ' + a.q + ' »' }] }] });
+    return aiClean(((r && r.j && r.j.content) || []).filter(x => x.type === 'text').map(x => x.text).join('\n')).slice(0, 900);
+  } catch (e) { return ''; }
+}
 async function aiTeamIn(env, m, phoneId, C, n, TM) { return capAround(env, m, n, slot => aiTeamIn1(env, m, phoneId, C, n, TM, slot)); } /* la capture puis le vocal : capAround (v960) */
 async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
   const who = await teamWho(env, TM); if (!who) return; /* pas de compte actif dans le logiciel : Mandiaye répond lui-même */
@@ -8545,16 +8616,20 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
       await aiSave(env, K, c); await aiSend(env, phoneId, n, (R && R.said) || HELP); return;
     }
   }
-  /* Relevé d'un robinet d'eau (Cheikh seulement) : photo du compteur avec le nom du client, ou « relevé <client> <chiffre> » ; client pas encore dans les robinets :
-     il est ajouté (10/12/2026). Même préparation que sur le numéro de l'eau (eauRelPrep, 19/12/2026). */
-  if (n === EAU_BY && !voice && txt && (m.media || EAU_KW.test(txt))) {
-    const EAU = await eauData(env).catch(() => null), c2 = await aiConv(env, K), P = EAU ? await eauRelPrep(env, EAU, txt, m, c2.pends || []) : null;
-    if (P && P.msg) { await aiSave(env, K, c); await aiSend(env, phoneId, n, P.msg); return; }
-    if (P && P.T) { c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40); c2.pends = (c2.pends || []).filter(z => !P.drop(z));
-      const said = recuPush(c2, P.T, P.label); await aiSave(env, K, c2); await aiReply(env, phoneId, n, said, null); return; }
-  }
   if (voice) { const BM = await aiMedia(env, m).catch(() => null); lang = BM && BM.lang || 'fr'; if (!BM || !BM.heard) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } txt = BM.heard; if (BM.alt) txt += HEAR_NOTE(BM.alt); } /* plus de « 🎤 J'ai compris : … » écrit avant la réponse : vocal pour vocal (16/12/2026) */
-  else if (m.media && who.tools.indexOf('noter_depense') >= 0) {
+  const ask = askOpen(c.ask); /* la question qui attend encore sa réponse (v966) */
+  /* Relevé d'un robinet d'eau (Cheikh seulement) : photo du compteur avec le nom du client, ou « relevé <client> <chiffre> », écrit ou en vocal ; client pas encore dans les
+     robinets : il est ajouté (10/12/2026). Même préparation que sur le numéro de l'eau (eauRelPrep, 19/12/2026). Jamais une réponse à une autre question (eauTeam, v966). */
+  if (n === EAU_BY && (txt || m.media)) {
+    const W = await eauTeam(env, m, c.eau, askBase(txt), !!m.media && !voice, ask, c.pends || []).catch(() => null);
+    if (W) {
+      const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40); c2.eau = W.eau;
+      c2.chat = (c2.chat || []).concat([{ r: 'M', text: ((voice ? '[vocal] ' : m.media ? '[photo du compteur] ' : '') + askBase(txt)).slice(0, 500) }]).slice(-40); let said = W.P.msg;
+      if (W.P.T) { c2.pends = (c2.pends || []).filter(z => !W.P.drop(z)); said = recuPush(c2, W.P.T, W.P.label); } else c2.chat = c2.chat.concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40);
+      await aiSave(env, K, c2); await aiReply(env, phoneId, n, said, null); return;
+    }
+  }
+  if (!voice && m.media && who.tools.indexOf('noter_depense') >= 0) {
     const BM = await aiMedia(env, m).catch(() => null);
     if (BM && (BM.kind === 'photo' || BM.kind === 'pdf')) {
       const cap = txt, R = await recuRead(env, BM.blocks[0], await recuCats(env), cap), IN = recuIn(R, C.boss);
@@ -8594,8 +8669,12 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
         slot.cap = { k: 'dep', amount: 0, date: R.date || '', mode: R.mode || '', D: recuDoc(R), cap, file, ask: true };
         await aiSave(env, K, c); if (!(await capNext(env, n, slot.t0))) await aiSend(env, phoneId, n, 'Bien reçu, mais je ne lis pas bien le montant. Dites-moi la somme et à quoi elle a servi, par écrit ou en vocal, en français ou en wolof.'); return;
       }
+      else if (ask) { const d = await askPic(env, BM.blocks[0], ask); if (d) txt = (txt ? txt + '\n' : '') + '[Photo envoyée avec ce message. Ce qui s\'y lit : ' + d + ']'; } /* une photo en réponse à la question posée (v966) */
     }
-    if (!txt) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Bien reçu. Je n\'y vois pas de reçu de dépense à noter. Dites-moi en quelques mots ce que vous voulez que j\'en fasse.'); return; }
+    if (!txt) {
+      const s0 = 'Bien reçu. Je n\'y vois pas de reçu de dépense à noter. Dites-moi en quelques mots ce que vous voulez que j\'en fasse.';
+      c.chat = (c.chat || []).concat([{ r: 'M', text: '[photo]' }, { r: 'A', text: s0 }]).slice(-40); await aiSave(env, K, c); await aiSend(env, phoneId, n, s0); return;
+    }
   }
   else if (m.media && !txt) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Bien reçu. Pour joindre une facture ou une photo à une dépense ou à un versement, faites-le dans le logiciel (la case « Factures, documents et photos ») ; ici, écrivez-moi ce que vous voulez faire.'); return; }
   if (!txt) { await aiSave(env, K, c); return; }
@@ -8610,21 +8689,28 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
   let mt; const pickL = v => v && /\d/.test(v) ? L.filter(x => String(x.no) === v) : L, drop = x => { if (x === c.pend) c.pend = null; c.pends = c.pends.filter(y => y !== x); };
   /* « oui » : écrit, ou un vocal qui ne dit que « oui / waaw » (demande du propriétaire, 06/12/2026 : Elhadji disait oui en vocal et devait l'écrire). */
   const yesTxt = voice ? txt.split('\n[Le même vocal')[0].replace(/[«»"]/g, '').trim() : txt;
-  if (L.length && (mt = yesTxt.match(YES))) {
+  const shownAt = L.map(x => x.at); /* « oui » ou « non » tout seul à une question posée après ces fiches : c'est la réponse à la question (askYes, v966) */
+  if (L.length && (mt = yesTxt.match(YES)) && !askYes(ask, mt[2], shownAt)) {
     const P = pickL(mt[2]); if (!P.length) said = 'Je ne trouve pas le n° ' + mt[2] + ' parmi ce qui attend.';
     else { const out = []; for (const x of P) { const r = await teamDo(env, C, who, x, phoneId); out.push((x.no && P.length > 1 ? 'N° ' + x.no + ' : ' : '') + r); if (/^Fait/.test(r)) { drop(x); if (x.cap && slot.cap && slot.cap.id === x.cap) slot.cap = null; /* la capture est enregistrée : oubliée (v960) */ } } said = out.join('\n'); }
   }
-  else if (L.length && (mt = yesTxt.match(NO))) { const P = pickL(mt[2]); P.forEach(drop); said = P.length ? (P.length > 1 ? 'C\'est annulé (' + P.length + ').' : 'C\'est annulé.') + ' Rien n\'a été fait.' : 'Je ne trouve pas le n° ' + mt[2] + '.';
+  else if (L.length && (mt = yesTxt.match(NO)) && !askYes(ask, mt[2], shownAt)) { const P = pickL(mt[2]); P.forEach(drop); said = P.length ? (P.length > 1 ? 'C\'est annulé (' + P.length + ').' : 'C\'est annulé.') + ' Rien n\'a été fait.' : 'Je ne trouve pas le n° ' + mt[2] + '.';
     /* « non » à la fiche d'une capture : il peut dire ce que c'est, la photo est gardée (v960). */
     if (slot.cap && P.some(x => x.cap && x.cap === slot.cap.id)) { slot.cap = Object.assign({}, slot.cap, { ask: true }); said += ' Si cette photo est autre chose, dites-moi quoi, par écrit ou en vocal : je refais la fiche.'; } }
   else {
     who.pendL = c.pends; who.lang = lang || '';
     /* La capture envoyée juste avant, que ce vocal ou ce message explique (v960). */
-    const X = slot.cap ? Object.assign({ id: m.id, at: Date.now(), st: 'ok' }, slot.cap) : null, after = X && !m.media || X && voice ? capAbout(X, txt) : false, CX = X ? Object.assign({}, C, { cap: X }) : C;
+    const X = slot.cap ? Object.assign({ id: m.id, at: Date.now(), st: 'ok' }, slot.cap) : null, after = X && !m.media || X && voice ? capAbout(X, txt) : false, CX = X || ask ? Object.assign({}, C, X ? { cap: X } : {}, ask ? { ask } : {}) : C;
     const D = after ? await capDet(env, who, X, txt).catch(() => null) : null;
     if (D && D.T) wPend(who, D.T);
     else if (D) said = D.said;
     else { let q = txt; if (after) q = await capTxt(env, X, txt).catch(() => txt); try { said = await aiBossAgent(env, CX, q, [], voice, c.chat, null, who); } catch (e) { said = ''; } }
+    /* Sa question (s'il en pose une) attend maintenant la suite ; pas de réponse du tout : la question d'avant attend toujours (v966). */
+    if (who.pend || (!D && said)) c.ask = askMake(ask, txt, said, { prep: !!who.pend, wait: c.pends.length });
+    /* Pendant qu'il cherchait, une photo a pu ajouter sa fiche : elle est gardée. */
+    { const c3 = await aiConv(env, K).catch(() => null), k0 = L.map(x => x.no + '|' + x.at);
+      if (c3) { c.pno = Math.max(+c.pno || 0, +c3.pno || 0); c.seen = Array.from(new Set(c.seen.concat(c3.seen || []))).slice(-40); c.pends = c.pends.concat((c3.pends || []).filter(x => x && (+x.at || 0) >= slot.t0 && k0.indexOf(x.no + '|' + x.at) < 0));
+        const plus = (c3.chat || []).filter(x => (+x.t || 0) >= slot.t0 && !c.chat.some(y => y.t === x.t && y.text === x.text)); if (plus.length) c.chat = c.chat.slice(0, -1).concat(plus, c.chat.slice(-1)).slice(-40); } }
     /* La fiche faite d'après son explication remplace celle que la photo seule avait préparée. */
     let old = []; if (X && who.pend && (who.pends || [who.pend]).some(T => T.cap === X.id)) { old = c.pends.filter(x => x.cap === X.id); c.pends = c.pends.filter(x => x.cap !== X.id); slot.cap = Object.assign({}, slot.cap, { ask: false }); }
     if (who.relay) {
@@ -8647,8 +8733,8 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
       said += (said ? '\n\n' : '') + NT.map(T => 'À faire (n° ' + T.no + ') :\n' + T.preview).join('\n\n') + (old.length ? '\nElle remplace la fiche n° ' + old.map(x => x.no).join(', ') + '.' : '') + '\n\n' + (c.pends.length > 1 ? 'En attente : ' + c.pends.map(x => 'n° ' + x.no + ' (' + String(x.title || '').slice(0, 40) + ')').join(', ') + '. Répondez « oui » pour tout faire, « oui ' + NT[0].no + ' » pour seulement une, ou « non ' + NT[0].no + ' » pour en retirer une.' : 'Répondez « oui » pour le faire, ou « non » pour laisser tomber.');
     } else if (who.drop && c.pends.length) said += '\n\nEn attente : ' + c.pends.map(x => 'n° ' + x.no + ' (' + String(x.title || '').slice(0, 40) + ')').join(', ') + '.';
   }
-  await aiReply(env, phoneId, n, said, lang); c.chat = c.chat.concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40);
-  await aiSave(env, K, c);
+  c.eau = null; c.chat = c.chat.concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40);
+  await aiSave(env, K, c); await aiReply(env, phoneId, n, said, lang); /* gardé avant d'envoyer : sa réponse, même très rapide, est lue avec cette question */
 }
 /* Une fiche est préparée (le propriétaire, 18/12/2026 : « on n'a pas besoin de ces longs détails ») : la fiche dit tout ;
    de la réponse écrite on ne garde que la question posée, s'il y en a une. */
@@ -8659,7 +8745,7 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry, who) {
   /* Mélange des modèles sans gêne (demande du propriétaire, 06/12/2026) : si Sonnet répond « je ne peux pas », « je ne trouve pas »… sans rien préparer,
      Opus refait tout de suite la même demande ; la personne ne reçoit que la meilleure réponse. */
   const seq0 = (await aiTasks(env).catch(() => ({}))).seq || 0, pend0 = who ? who.pend : null;
-  const base = String(txt || '').split('\n[Le même vocal')[0], fast = AI_MIX && !aiHeavy(base, voice && base.trim().split(/\s+/).length < 4);
+  const base = String(txt || '').split('\n[Le même vocal')[0], fast = AI_MIX && !aiHeavy(askSrc(C) + base, voice && base.trim().split(/\s+/).length < 4); /* « nouveau client » après « vente de papaya » reste un ordre de vente (v966) */
   let first = ''; try { first = await aiBossAgent1(Object.assign({}, env, { HEAVY: false }), C, txt, wait, voice, chat, dry, who); } catch (e) { if (!fast) throw e; }
   /* « Je ne peux pas » interdit (demande du propriétaire, 09/12/2026) : rien de préparé et une réponse qui refuse → on redemande une fois avec la consigne. */
   if (!fast) {
@@ -8676,7 +8762,7 @@ async function aiBossAgent(env, C, txt, wait, voice, chat, dry, who) {
   return first;
 }
 async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
-  { const base = String(txt || '').split('\n[Le même vocal')[0]; const unclear = !!(voice && base.trim().split(/\s+/).length < 4); env = Object.assign({}, env, { FAST: !env.HEAVY && !aiHeavy(base, unclear), TOP: !!env.HEAVY || unclear }); } /* mélange des modèles : voir AI_FAST */
+  { const base = String(txt || '').split('\n[Le même vocal')[0]; const unclear = !!(voice && base.trim().split(/\s+/).length < 4); env = Object.assign({}, env, { FAST: !env.HEAVY && !aiHeavy(askSrc(C) + base, unclear), TOP: !!env.HEAVY || unclear }); } /* mélange des modèles : voir AI_FAST */
   if (who) who.vocal = !!voice; /* l'agronome écrit alors une réponse faite pour être dite à voix haute */
   /* who : une personne de l'équipe (aiTeamIn) : seulement les outils que le logiciel lui permet (who.tools) ; ses ordres attendent SON « oui » (who.pend). */
   /* dry : essai à blanc (page de réglage, propriétaires seulement) : les outils lisent les vraies données mais rien n'est préparé, écrit ni envoyé. */
@@ -8841,7 +8927,7 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
     'FORME. WhatsApp : phrases courtes, retours à la ligne, pas de titres ni de tableaux, aucun astérisque ni autre signe de mise en forme. Pour une liste, une ligne par élément. C\'est un échange interne à l\'équipe : de temps en temps, sans excès, une courte bénédiction est bienvenue (« Que Dieu facilite », « Inch\'Allah »).';
   const user = 'Nous sommes le ' + aiDay(now.getTime()) + ' ' + now.getUTCFullYear() + ', il est ' + String(now.getUTCHours()).padStart(2, '0') + ' h ' + String(now.getUTCMinutes()).padStart(2, '0') + ' à Dakar (aujourd\'hui = ' + now.toISOString().slice(0, 10) + ' ; hier = ' + new Date(now.getTime() - 864e5).toISOString().slice(0, 10) + ', ' + aiDay(now.getTime() - 864e5) + ').\n' +
     'Tâches qui attendent déjà son « oui » : ' + tl + '.' + (hist ? '\n\nDISCUSSION RÉCENTE (chaque ligne porte sa date entre crochets ; « date inconnue » = écrite avant le 17/12/2026, parfois plusieurs jours avant) :\n' + hist : '') +
-    '\n\nVENTES ET FACTURES DÉJÀ FAITES (17/12/2026 : deux ventes du vendredi 11/12 prises pour des ventes du jour, avec la proposition de les annuler) : une vente annoncée dans le NOUVEAU MESSAGE est une NOUVELLE vente (faire_vente), même si ce client a déjà des factures ; « je rectifie » corrige son message d\'avant, pas une facture enregistrée. Ne propose jamais de modifier, d\'annuler ou de changer la date d\'une facture, d\'une dépense ou d\'un paiement déjà enregistrés, sauf s\'il nomme cette pièce ou demande clairement de la corriger. Une facture d\'un autre jour n\'est jamais une « vente du jour » : regarde sa date (day) avant d\'en parler, et dis toujours la date des pièces que tu cites.' + '\n\nNOUVEAU MESSAGE DE MANDIAYE' + (voice ? ' (message vocal, transcription automatique : elle peut contenir des erreurs)' + VOICE_NOTE + '' : '') + ' : ' + txt;
+    '\n\nVENTES ET FACTURES DÉJÀ FAITES (17/12/2026 : deux ventes du vendredi 11/12 prises pour des ventes du jour, avec la proposition de les annuler) : une vente annoncée dans le NOUVEAU MESSAGE est une NOUVELLE vente (faire_vente), même si ce client a déjà des factures ; « je rectifie » corrige son message d\'avant, pas une facture enregistrée. Ne propose jamais de modifier, d\'annuler ou de changer la date d\'une facture, d\'une dépense ou d\'un paiement déjà enregistrés, sauf s\'il nomme cette pièce ou demande clairement de la corriger. Une facture d\'un autre jour n\'est jamais une « vente du jour » : regarde sa date (day) avant d\'en parler, et dis toujours la date des pièces que tu cites.' + askNote(C && C.ask, who ? who.name : 'Mandiaye') + '\n\nNOUVEAU MESSAGE DE MANDIAYE' + (voice ? ' (message vocal, transcription automatique : elle peut contenir des erreurs)' + VOICE_NOTE + '' : '') + ' : ' + txt;
   /* Le gros texte qui ne change pas (consignes + guide) est mis de côté chez Claude (cache) : il coûte dix fois moins à chaque message. */
   const [GUIDE, MEM, TT, LQ] = await Promise.all([bossGuide(env).catch(() => ''), aiConv(env, '_memoire'), aiTasks(env).catch(() => ({ l: {} })), aiConv(env, '_lecons_equipe').catch(() => ({}))]);
   const last = Object.values(TT.l || {}).sort((a, b) => b.id - a.id).slice(0, 15).map(t => '[' + t.id + '] ' + ({ attente: 'attend', faite: 'faite', annulee: 'annulée' }[t.status] || t.status) + ' · ' + aiTaskName(t) + ' — ' + String(t.preview || '').replace(/\s+/g, ' ').slice(0, 140)).join('\n');
@@ -8927,7 +9013,11 @@ async function aiBossIn1(env, m, phoneId, C, slot) {
       }
     }
   }
+  /* La question que l'assistant lui a posée et qui attend sa réponse (v966) ; une photo sans explication y répond aussi. */
+  const ask = askOpen(T.ask);
+  if (ask && pic && BM && BM.blocks && BM.blocks.length && !noDep && cap.length < 60) { const d = await askPic(env, BM.blocks[0], ask); if (d) { m = Object.assign({}, m, { media: null, type: 'text', text: (cap ? cap + '\n' : '') + '[Photo envoyée avec ce message. Ce qui s\'y lit : ' + d + ']' }); BM = null; } }
   const txt = String(voice ? BM.heard + (BM.alt ? HEAR_NOTE(BM.alt) : '') : m.text || '').trim(), wait = Object.values(T.l).filter(x => x.status === 'attente').sort((a, b) => a.id - b.id);
+  const shownAt = wait.map(t => t.shownAt), askLive = !!ask && !shownAt.some(t => (+t || 0) > ask.at); /* posée après la dernière fiche montrée : son message y répond */
   /* La dernière tâche montrée après son message précédent : c'est d'elle qu'il parle s'il dit juste « oui ». */
   const fresh = wait.filter(t => (t.shownAt || 0) > prevIn), focus = T.focus && T.l[T.focus] && T.l[T.focus].status === 'attente' && (T.focusAt || 0) > prevIn && fresh.every(t => t.id === T.focus) ? T.l[T.focus] : null;
   /* « oui » tout seul, avec plusieurs tâches en attente : c'est la dernière montrée depuis son message d'avant, ou la dernière préparée il y a moins de 20 minutes
@@ -8961,27 +9051,27 @@ async function aiBossIn1(env, m, phoneId, C, slot) {
       out.push('n° ' + id + ' : ' + String(r).slice(0, 160));
     }
     ans = out.join('\n');
-  } else if ((mm = ytxt.match(/^(ok|oui|d'accord|daccord|signe|valide|go|vas-y|vas y|envoie|envoie-le|envoie le|waaw|waw)\s*(\d+)?[\s!.]*$/i))) {
+  } else if ((mm = ytxt.match(/^(ok|oui|d'accord|daccord|signe|valide|go|vas-y|vas y|envoie|envoie-le|envoie le|waaw|waw)\s*(\d+)?[\s!.]*$/i)) && !askYes(ask, mm[2], shownAt)) {
     const t = pick(mm[2]);
     if (!t) ans = wait.length ? which('envoie') : 'Rien n\'attend votre accord pour le moment.';
     else if (t.status !== 'attente') ans = 'La tâche ' + t.id + ' est déjà ' + (t.status === 'faite' ? 'faite' : 'annulée') + '.';
     else { ans = await aiTaskDo(env, C, T, t); if (/^Envoyé|^Fait|^Enregistré/.test(ans)) { t.status = 'faite'; t.done = Date.now(); t.how = t.fixN ? 'corrigee' : 'telle'; } }
-  } else if ((mm = ytxt.match(/^(non|no|annule|annuler|stop|laisse tomber|deedeet|dedet)\s*(\d+)?[\s!.]*$/i))) {
+  } else if ((mm = ytxt.match(/^(non|no|annule|annuler|stop|laisse tomber|deedeet|dedet)\s*(\d+)?[\s!.]*$/i)) && !askYes(ask, mm[2], shownAt)) {
     const t = pick(mm[2]);
     if (t && t.status !== 'attente') ans = 'La tâche ' + t.id + ' est déjà ' + (t.status === 'faite' ? 'faite' : 'annulée') + '.';
     else if (!t) ans = wait.length ? which('annule') : 'Rien n\'attend votre accord.'; else { t.status = 'annulee'; t.done = Date.now(); t.how = 'refusee'; ans = 'Tâche ' + t.id + ' annulée. Rien n\'a été envoyé.'; if (X && t.cap === X.id) { slot.cap = Object.assign({}, slot.cap, { ask: true }); ans += ' Si cette photo est autre chose, dites-moi quoi, par écrit ou en vocal : je refais la fiche.'; } }
-  } else if (!voice && (mm = txt.match(/^(\d+)\s*[:\-–,.]?\s+([\s\S]{2,})$/)) && T.l[mm[1]] && T.l[mm[1]].status === 'attente') {
+  } else if (!voice && (mm = txt.match(/^(\d+)\s*[:\-–,.]?\s+([\s\S]{2,})$/)) && T.l[mm[1]] && T.l[mm[1]].status === 'attente' && (!askLive || /^\d+\s*:/.test(txt))) { /* « 2 pièces » en réponse à « combien ? » ne corrige pas la tâche 2 (v966) */
     const t = T.l[mm[1]];
     try { await aiTaskFix(env, C, T, t, mm[2]); t.fixN = (t.fixN || 0) + 1; t.fixTxt = (t.fixTxt || []).concat([String(mm[2]).slice(0, 200)]).slice(-5); ans = 'Corrigé. Voici la nouvelle version :\n\n' + aiTaskText(t); } catch (e) { ans = 'Je n\'ai pas pu appliquer la correction. Réessayez en quelques mots, ou envoyez le message vous-même.'; }
   } else if (XA && (XD = await capDet(env, null, X, txt).catch(() => null))) { /* il explique la capture envoyée juste avant, et c'est clair (v960) */
     if (XD.T) { capRetire(T, X.id, () => false); await aiSave(env, '_taches', T); await taskShow(env, phoneId, C, XD.T); slot.cap = Object.assign({}, slot.cap, { ask: false }); return; }
     ans = XD.said;
-  } else if (/^(commande|commander|a commander|à commander|stock)\b/i.test(txt) && txt.length < 40) {
+  } else if (!askLive && /^(commande|commander|a commander|à commander|stock)\b/i.test(txt) && txt.length < 40) {
     if (!voice) await aiSend(env, phoneId, C.boss, 'Je calcule ce qu\'il faut commander…');
     try { const k = await aiOrderTasks(env, C, true); T = await aiTasks(env); ans = k ? '' : 'Rien à commander pour le moment : le stock suit les ventes.'; } catch (e) { ans = 'Je n\'ai pas pu calculer les commandes. Réessayez plus tard.'; }
   } else if ((mm = txt.match(/^(?:écris|ecris|écrire|ecrire|écrivez|dis|dites|réponds|reponds|répondez|demande|demandez)\s+(?:à|a|au|aux)\s+([^:,\n]{2,40}?)\s*[:,\n]\s*([\s\S]{3,})$/i))) {
     try { ans = await aiWriteTo(env, C, mm[1], mm[2]); T = await aiTasks(env); } catch (e) { ans = 'Je n\'ai pas pu préparer ce message. Réessayez dans un instant.'; }
-  } else if (!(m.media && !voice) && (I = wait.length && !XA ? await aiBossTalk(Object.assign({}, env, { FAST: true }), T, wait, focus, txt).catch(() => null) : { action: 'donnees' }) && (I.action !== 'nouvelle_demande' || (txt.length < 160 && !/\n.*\n/.test(txt)))) {
+  } else if (!(m.media && !voice) && (I = wait.length && !XA && !askLive ? await aiBossTalk(Object.assign({}, env, { FAST: true }), T, wait, focus, txt).catch(() => null) : { action: 'donnees' }) && (I.action !== 'nouvelle_demande' || (txt.length < 160 && !/\n.*\n/.test(txt)))) {
     if (I.action === 'nouvelle_demande') I.action = 'donnees'; /* un ordre court (« devis pour X », « relance Dansokh ») : l'agent s'en occupe */
     const named = I.tache && T.l[I.tache] && T.l[I.tache].status === 'attente' ? T.l[I.tache] : null;
     const t = (named && I.sur) ? named : wait.length === 1 ? wait[0] : (focus && (!named || named === focus) ? focus : null);
@@ -8993,11 +9083,12 @@ async function aiBossIn1(env, m, phoneId, C, slot) {
     const agent = I.action === 'donnees' || I.action === 'ecrire_fournisseur' || ((I.action === 'valider' || I.action === 'corriger' || I.action === 'annuler') && !wait.length) || (I.action === 'parler' && !hello);
     if (agent) {
       await aiSave(env, '_taches', T); const seq0 = T.seq || 0; let said = '';
-      try { said = await aiBossAgent(env, X ? Object.assign({}, C, { cap: X }) : C, XA ? await capTxt(env, X, txt).catch(() => txt) : txt, wait, voice, T.chat); } catch (e) { said = ''; try { await waNote(env, { k: 'ai-erreur', to: C.boss, text: 'agent : ' + String(e && e.message || e).slice(0, 250), t: Math.floor(Date.now() / 1000) }); } catch (x) {} }
+      try { said = await aiBossAgent(env, X || ask ? Object.assign({}, C, X ? { cap: X } : {}, ask ? { ask } : {}) : C, XA ? await capTxt(env, X, txt).catch(() => txt) : txt, wait, voice, T.chat); } catch (e) { said = ''; try { await waNote(env, { k: 'ai-erreur', to: C.boss, text: 'agent : ' + String(e && e.message || e).slice(0, 250), t: Math.floor(Date.now() / 1000) }); } catch (x) {} }
       T = await aiTasks(env);
       /* S'il n'a pas pu chercher, il le dit : jamais une réponse écrite sans les données. */
       const fresh = Object.values(T.l).filter(t => t.id > seq0 && t.status === 'attente' && !t.shown);
       if (X && fresh.some(t => t.cap === X.id)) { capRetire(T, X.id, t => t.id > seq0); slot.cap = Object.assign({}, slot.cap, { ask: false }); } /* la nouvelle fiche remplace celle de la photo seule */
+      if (fresh.length || said) T.ask = askMake(ask, txt, said, { prep: !!fresh.length, wait: wait.length }); /* sa question attend la suite (v966) */
       if (fresh.length) said = ficheAsk(said);
       else if (!said) said = 'Je n\'ai pas réussi à chercher dans le logiciel pour le moment. Redites-le-moi dans un instant, s\'il vous plaît.';
       if (said) await aiReply(env, phoneId, C.boss, said, voice && BM ? BM.lang : null); T.chat = (T.chat || []).concat([{ r: 'A', text: (said || 'Fiche préparée : ' + fresh.map(t => t.title || '').join(', ')).slice(0, 700) }]).slice(-40);
@@ -9031,8 +9122,8 @@ async function aiBossIn1(env, m, phoneId, C, slot) {
       else if (G.genre === 'document' || img) {
         const E = await aiTool(env, 'Tu expliques à Mandiaye MBOW, gérant de Saloum Automobile (pièces BMW, Dakar), ce document ou ce message, en français très simple (il ne lit pas l\'anglais). Donne : de quoi il s\'agit, qui l\'envoie, les chiffres importants EXACTS (montants avec la devise, quantités, références, dates, délais), ce qu\'il faut payer ou faire et avant quand, et ce qui est louche ou à vérifier (changement de compte bancaire, montant qui ne correspond pas). N\'invente rien ; ce qui est illisible, dis-le. Pas de longues phrases.', [].concat(img ? [img] : [], [{ type: 'text', text: what }]), { name: 'expliquer', description: 'Explication pour Mandiaye.', input_schema: { type: 'object', properties: { explication: { type: 'string' } }, required: ['explication'] } }, 2500);
         ans = '📄 ' + String(E.explication || '').slice(0, 3500) + '\n\nPour répondre à un fournisseur, écrivez par exemple : « écris à FREY : … ».';
-      } else { const s0 = T.seq || 0; let said = ''; try { said = await aiBossAgent(env, C, txt, wait, voice, T.chat); } catch (e) {} T = await aiTasks(env);
-        fiches = Object.values(T.l || {}).filter(t => t.id > s0 && t.status === 'attente' && !t.shown).sort((a, b) => a.id - b.id);
+      } else { const s0 = T.seq || 0; let said = ''; try { said = await aiBossAgent(env, ask ? Object.assign({}, C, { ask }) : C, txt, wait, voice, T.chat); } catch (e) {} T = await aiTasks(env);
+        fiches = Object.values(T.l || {}).filter(t => t.id > s0 && t.status === 'attente' && !t.shown).sort((a, b) => a.id - b.id); if (fiches.length || said) T.ask = askMake(ask, txt, said, { prep: !!fiches.length, wait: wait.length });
         ans = fiches.length ? ficheAsk(said) : said || 'Dites-moi en quelques mots ce que vous voulez que je fasse, je m\'en occupe.'; }
     } catch (e) { ans = 'Je n\'ai pas pu lire ce message. Réessayez, ou écrivez la demande en quelques mots.'; }
   } else {

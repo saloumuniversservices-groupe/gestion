@@ -1,5 +1,6 @@
-/* Essai du relais (v959, v960) : la capture d'un transfert Wave où un vendeur nous envoie son avance est de l'argent REÇU, jamais une dépense ;
+/* Essai du relais (v959, v960, v966) : la capture d'un transfert Wave où un vendeur nous envoie son avance est de l'argent REÇU, jamais une dépense ;
    on peut écrire sous la photo, ou envoyer la photo puis l'expliquer dans un vocal (wolof ou français) ou un message.
+   Et (v966) une conversation pas finie : la réponse à une question de l'assistant est toujours lue avec la demande de départ.
    Tout le relais est chargé avec une fausse base, un faux WhatsApp et un faux Claude : rien n'est lu ni envoyé nulle part.
    Lancer : node outils/essai-recu.js outils/saloum-envoi.js */
 const fs = require('fs'), os = require('os'), path = require('path'), { pathToFileURL } = require('url');
@@ -10,16 +11,17 @@ let src = fs.readFileSync(process.argv[2], 'utf8');
   if (re.test(src)) src = src.replace(re, '$1$2' + n + '__vrai(') + '\nfunction ' + n + '(...a) { return globalThis.X.' + n + '(...a); }\n';
   else { const r2 = new RegExp('(^|\\n)const ' + n + ' = '); if (!r2.test(src)) throw new Error('outil introuvable dans le relais : ' + n); src = src.replace(r2, '$1const ' + n + '__vrai = ') + '\nfunction ' + n + '(...a) { return globalThis.X.' + n + '(...a); }\n'; }
 });
-src += '\nexport const __T = { aiTeamIn, aiBossIn, fsVal, toFs, lotWord, capFill, capLink, bossOrder, bossOrder2 };\n';
+src += '\nexport const __T = { aiTeamIn, aiBossIn, fsVal, toFs, lotWord, capFill, capLink, bossOrder, bossOrder2, EAU_BY, eauOrdre, aiBossAgent1, eauBridge };\n';
 const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'relais-')), 'relais.mjs'); fs.writeFileSync(tmp, src);
-globalThis.fetch = async u => { throw new Error('appel vers l\'extérieur interdit pendant l\'essai : ' + String(u && u.url || u).slice(0, 80)); };
+/* Une écriture directe dans la base (« :commit ») va dans la fausse base ; tout autre appel est interdit. */
+globalThis.fetch = async (u, o) => { if (/^https:\/\/firestore\.googleapis\.com\/.*:commit$/.test(String(u))) { await globalThis.X.fsCommitTx('', '', JSON.parse(o.body).writes || []); return new Response('{}', { status: 200 }); } throw new Error('appel vers l\'extérieur interdit pendant l\'essai : ' + String(u && u.url || u).slice(0, 80)); };
 
 let ok = 0, ko = 0; const vu = (nom, cond, detail) => { if (cond) ok++; else ko++; console.log((cond ? 'OK   ' : 'FAUX ') + nom + (cond ? '' : ' → ' + String(detail == null ? '' : detail).slice(0, 900))); };
 (async () => {
   const { __T: R } = await import(pathToFileURL(tmp).href);
-  const DB = {}, CONV = {}, said = [], boss = [], agent = []; let lu = null, nid = 0, lent = 0, dit = '', agit = null;
+  const DB = {}, CONV = {}, said = [], boss = [], agent = []; let lu = null, nid = 0, lent = 0, dit = '', agit = null, dis = '', lentA = 0, asks = [], chats = [], pic = '';
   const lot = (id, day, q) => ({ kind: 'lot', status: 'cours', pid: 'p1', pname: 'MANIOC', unit: 'sac', q, day, dest: 'Dakar', at: Date.parse(day), vend: [{ id: 'v-' + id, name: 'Vendeur Essai', tel: '70 000 00 09', key: '221700000009', q, com: 1000, garde: true }], ventes: [], pertes: [], frais: [], avances: [] });
-  const zero = () => { Object.keys(DB).forEach(k => delete DB[k]); Object.keys(CONV).forEach(k => delete CONV[k]); said.length = boss.length = agent.length = 0; lent = 0; agit = null; DB.cultures = { l1: lot('l1', '2026-12-09', 44), l2: lot('l2', '2026-12-17', 58) }; DB.payments = {}; DB.expenses = {}; DB.sales = {}; DB.journal = {}; };
+  const zero = () => { Object.keys(DB).forEach(k => delete DB[k]); Object.keys(CONV).forEach(k => delete CONV[k]); said.length = boss.length = agent.length = 0; lent = 0; agit = null; dis = ''; lentA = 0; asks.length = chats.length = 0; DB.prive = {}; DB.cultures = { l1: lot('l1', '2026-12-09', 44), l2: lot('l2', '2026-12-17', 58) }; DB.payments = {}; DB.expenses = {}; DB.sales = {}; DB.journal = {}; };
   const J = x => JSON.parse(JSON.stringify(x)), at = p => { const i = p.indexOf('/documents/'), [c, d] = (i >= 0 ? p.slice(i + 11) : p).split('/'); return [c, d]; };
   const X = globalThis.X = {
     saToken: async () => 'jeton', aiDown: async () => false, recuCats: async () => [], autoFromBoss: async () => false,
@@ -30,13 +32,13 @@ let ok = 0, ko = 0; const vu = (nom, cond, detail) => { if (cond) ok++; else ko+
     fsCommitTx: async (tok, tx, W) => { for (const w of W) {
       if (w.update) { const [c, d] = at(w.update.name), o = {}; Object.keys(w.update.fields || {}).forEach(k => { o[k] = R.fsVal(w.update.fields[k]); }); DB[c] = DB[c] || {}; DB[c][d] = Object.assign(w.updateMask ? DB[c][d] || {} : {}, o); }
       if (w.transform) { const [c, d] = at(w.transform.document); w.transform.fieldTransforms.forEach(t => { if (t.appendMissingElements) { DB[c] = DB[c] || {}; const x = DB[c][d] = DB[c][d] || {}; x[t.fieldPath] = (x[t.fieldPath] || []).concat(t.appendMissingElements.values.map(R.fsVal)); } }); } } return true; },
-    aiCall: async () => { if (lent) await new Promise(r => setTimeout(r, lent)); return { ok: true, j: { content: [{ type: 'tool_use', name: 'depense', input: J(lu) }] } }; },
+    aiCall: async (e, b) => { if (lent) await new Promise(r => setTimeout(r, lent)); if (!b.tools) return { ok: true, j: { content: [{ type: 'text', text: pic }] } }; if (b.tools[0].name !== 'depense') return { ok: true, j: { content: [{ type: 'tool_use', name: b.tools[0].name, input: { action: 'donnees' } }] } }; return { ok: true, j: { content: [{ type: 'tool_use', name: 'depense', input: J(lu) }] } }; },
     aiMedia: async (e, m) => m.type === 'audio' ? { heard: dit, lang: 'wo', blocks: [] } : ({ kind: 'photo', blocks: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: Buffer.from('image').toString('base64') } }] }),
     aiReply: async (e, p, n, t) => { said.push(t); return true; }, aiSend: async (e, p, n, t) => { said.push(t); return true; },
     aiConv: async (e, k) => J(CONV[k] || { chat: [], seen: [], pends: [] }), aiSave: async (e, k, c) => { CONV[k] = J(c); },
     aiTasks: async () => J(Object.assign({ l: {}, seq: 0, chat: [], seen: [] }, CONV._taches || {})), aiTaskNew: async (e, C, T) => { boss.push(T); const K = CONV._taches = CONV._taches || { l: {}, seq: 0, chat: [], seen: [] }; K.l = K.l || {}; K.seq = (K.seq || 0) + 1; K.l[K.seq] = Object.assign(J(T), { id: K.seq, at: Date.now(), status: 'attente' }); return K.seq; },
     /* Le faux assistant fait ce que dit « agit » avec les vrais outils, comme run() du relais. */
-    aiBossAgent: async (e, C, txt, w, v, ch, dry, who) => { agent.push(txt); if (!agit) return 'D\'accord.'; const [name, a] = agit; R.capFill(C.cap, name, a); const T = name === 'noter_depense' ? await R.bossOrder(e, name, a) : await R.bossOrder2(e, name, a, null, who); R.capLink(C.cap, T, a); if (!T.kind) return T.erreur || T.impossible; if (who) { who.pend = T; who.pends = [T]; } else await X.aiTaskNew(e, C, T); return ''; },
+    aiBossAgent: async (e, C, txt, w, v, ch, dry, who) => { agent.push(txt); asks.push(C.ask || null); chats.push(J(ch || [])); if (lentA) await new Promise(r => setTimeout(r, lentA)); if (!agit) return dis || 'D\'accord.'; const [name, a] = agit; R.capFill(C.cap, name, a); const T = name === 'noter_depense' ? await R.bossOrder(e, name, a) : await R.bossOrder2(e, name, a, null, who); R.capLink(C.cap, T, a); if (!T.kind) return T.erreur || T.impossible; if (who) { who.pend = T; who.pends = [T]; } else await X.aiTaskNew(e, C, T); return ''; },
     teamWho: async () => ({ email: 'essai@exemple.test', tel: '221700000001', name: 'Essai', hold: '', read: false, agro: true, atelier: false, full: false, tools: ['noter_depense', 'chargement_agro', 'retirer_en_attente'] })
   };
   const env = { CAP_PAUSE: 15, MEDIA: { put: async () => {}, get: async () => null, delete: async () => {} } }, C = { boss: '221700000005' };
@@ -120,5 +122,60 @@ let ok = 0, ko = 0; const vu = (nom, cond, detail) => { if (cond) ok++; else ko+
   zero(); lu = recu({ sens: 'sorti', transfert: undefined }); await bo(mb('image', '')); vu('Mandiaye, numéros illisibles : dépense', T1().length === 1 && T1()[0].kind === 'depense', last());
   agit = ['chargement_agro', { action: 'argent', vendeur: 'Vendeur Essai', montant: 240000, moyen: 'wave', numero: 2 }]; await bo(mb('audio', 'Non ce n\'est pas une dépense, c\'est l\'avance de Vendeur Essai, chargement numéro 2'));
   vu('Mandiaye, le vocal corrige : l\'ancienne fiche est retirée', T1().length === 2 && T1()[0].status === 'annulee' && T1()[1].kind === 'lot' && T1()[1].status === 'attente' && T1()[1].payload.files.length === 1, JSON.stringify(T1()));
+  /* ===== Une conversation pas finie (v966) : la réponse à la question de l'assistant n'est jamais prise pour autre chose ===== */
+  const TC = { staff: 'essai@exemple.test', name: 'Cheikh Essai', n: R.EAU_BY }, ec = m => R.aiTeamIn(env, m, 'pid', C, R.EAU_BY, TC), pc = () => (CONV['team-' + R.EAU_BY] || {}).pends || [], cc = () => CONV['team-' + R.EAU_BY] || {};
+  const Q1 = 'Je n\'ai pas de fiche « Baba Essai ». J\'ai trouvé Maitre Babacar Essai et Babacar Essai X5. Est-ce l\'un d\'eux ? Sinon, donnez-moi son numéro.', V1 = 'Vente de papaya client baba Essai paiement espèces 5 000f vendu par moi même.';
+  const dep = ['noter_depense', { montant: 2000, categorie: 'autres', activite: 'agro', moyen: 'especes', jour: '2026-12-23', detail: 'Bec de gaz essai' }], eau = () => { DB.prive = { r1: { t: 'eau', k: 'robinet', name: 'Omar Essai', idx0: 100 }, r2: { t: 'eau', k: 'robinet', name: 'Aly Essai', phone: '221700000006', idx0: 0 } }; };
+  /* 20. La capture du 23/12/2026, 19 h 36. */
+  zero(); eau(); dis = Q1; await ec(ecrit(V1)); vu('la question est posée et gardée', last() === Q1 && cc().ask && cc().ask.src[0] === V1 && cc().ask.yn === true, JSON.stringify(cc().ask));
+  agit = dep; await ec(ecrit('+221 70 000 00 07\nNouveau client')); vu('« numéro + Nouveau client » : à l\'assistant, avec toute la demande', agent.length === 2 && /Nouveau client/.test(agent[1]) && asks[1] && asks[1].src[0] === V1 && asks[1].q === Q1 && !/relevé Moussa Diop/.test(said.join(' ')), last());
+  vu('… la fiche est prête, la question est finie', pc().length === 1 && /À faire \(n° 1\)/.test(last()) && !cc().ask, JSON.stringify(cc().ask));
+  zero(); eau(); await ec(ecrit('+221 70 000 00 07 nouveau client')); vu('même sans question en attente, « nouveau client » n\'est pas un relevé d\'eau', agent.length === 1, last());
+  /* 21. Deux questions de suite : tout ce qu'il a dit est gardé. */
+  zero(); dis = Q1; await ec(ecrit(V1)); dis = 'D\'accord. C\'est payé en espèces ou en Wave ?'; await ec(ecrit('nouveau client')); dis = ''; await ec(ecrit('espèces')); vu('trois messages, une seule demande', asks[2] && asks[2].src.length === 2 && asks[2].src[0] === V1 && asks[2].src[1] === 'nouveau client', JSON.stringify(asks[2]));
+  await ec(ecrit('Combien de papayes en stock ?')); vu('demande finie : la suivante repart à neuf', asks[3] === null, JSON.stringify(asks[3]));
+  /* 22. « oui » à la question, avec une autre fiche qui attend. */
+  zero(); agit = dep; await ec(ecrit('dépense 2000 bec de gaz')); agit = null; dis = 'C\'est bien Babacar Essai X5 ?'; await ec(ecrit('vente papaya 5000 babacar')); dis = ''; await ec(ecrit('oui'));
+  vu('« oui » répond à la question, l\'autre fiche n\'est pas enregistrée', agent.length === 3 && agent[2] === 'oui' && asks[2] && !Object.keys(DB.expenses).length && pc().length === 1, last());
+  dis = 'C\'est bien Babacar Essai X5 ?'; await ec(ecrit('la vente de babacar')); await ec(ecrit('oui 1')); vu('« oui 1 » enregistre bien la fiche n° 1', Object.keys(DB.expenses).length === 1 && !pc().length && /^Fait/.test(last()), last());
+  zero(); agit = dep; await ec(ecrit('dépense 2000 bec de gaz')); await ec(ecrit('oui')); vu('fiche toute seule : « oui » l\'enregistre comme avant', Object.keys(DB.expenses).length === 1 && /^Fait/.test(last()), last());
+  zero(); dis = Q1; await ec(ecrit(V1)); lu = recu({ sens: 'sorti', transfert: undefined, montant: 7500, mode: 'especes', numero: 'F-90' }); await ec(photo('')); await ec(ecrit('oui')); vu('un reçu envoyé après la question : « oui » est pour le reçu', Object.values(DB.expenses).length === 1 && Object.values(DB.expenses)[0].amount === 7500 && !!cc().ask, last());
+  /* 23. Les relevés d'eau marchent toujours, et se suivent aussi. */
+  zero(); eau(); await ec(ecrit('relevé Omar Essai 280')); vu('relevé d\'eau : la fiche', !agent.length && pc().length === 1 && pc()[0].kind === 'eaurel' && /Omar Essai/.test(last()), last());
+  zero(); eau(); await ec(vocal('Relevé Omar Essai 280')); vu('relevé d\'eau en vocal : pareil', !agent.length && pc().length === 1 && pc()[0].kind === 'eaurel', last());
+  zero(); eau(); dis = Q1; await ec(ecrit(V1)); await ec(ecrit('relevé Omar Essai 280')); vu('relevé au milieu d\'une vente : la fiche, et la vente attend toujours', agent.length === 1 && pc().length === 1 && !!cc().ask, last());
+  zero(); eau(); await ec(ecrit('relevé Omar Essai')); const q0 = last(); await ec(ecrit('280')); vu('« relevé Omar » puis « 280 » : la fiche', /Omar Essai/.test(q0) && !agent.length && pc().length === 1 && pc()[0].payload.rid === 'r1', q0 + ' || ' + last());
+  zero(); eau(); await ec(ecrit('relevé 12')); await ec(ecrit('Modou Essai')); vu('« relevé 12 » puis le nom : le nouveau client', !agent.length && pc().length === 1 && pc()[0].rob && pc()[0].rob.name === 'Modou Essai', last());
+  await ec(ecrit('70 000 00 07')); vu('… puis son numéro tout seul : une seule fiche, avec le numéro', !agent.length && pc().length === 1 && /700000007$/.test(pc()[0].rob.phone), JSON.stringify(pc()));
+  zero(); eau(); await ec(ecrit('relevé 12')); await ec(ecrit('merci')); vu('« merci » n\'est pas un nom', agent[0] === 'merci', last());
+  zero(); eau(); await ec(ecrit('Envoie le relevé de Moussa Essai')); await ec(ecrit('relevé Moussa Essai')); await ec(ecrit('relevé de compte Omar Essai')); vu('relevé de compte d\'un client : à l\'assistant', agent.length === 3 && !pc().length, last());
+  vu('« compteur 120000 » en réponse à une question sur un véhicule : pas un robinet', !R.eauOrdre([{ name: 'Omar Essai' }], 'compteur 120000', false, true) && !R.eauOrdre([{ name: 'Omar Essai' }], 'compteur 120000 km', false, false));
+  vu('photo : la légende doit être le nom du client du robinet', R.eauOrdre([{ name: 'Omar Essai' }], 'Omar Essai 280 m3', true, false) && !R.eauOrdre([{ name: 'Omar Essai' }], 'avance Omar Essai 240000', true, false));
+  /* 24. Deux messages envoyés à la suite : le 2e attend le 1er et connaît sa réponse. */
+  zero(); dis = 'Quel est son numéro ?'; lentA = 120; { const p1 = ec(ecrit('vente papaya 5000 baba essai')); await new Promise(r => setTimeout(r, 40)); const p2 = ec(ecrit('nouveau client')); await Promise.all([p1, p2]); }
+  vu('deux messages à la suite : lus l\'un après l\'autre', agent.length === 2 && asks[1] && /baba essai/.test(asks[1].src[0]) && chats[1].some(x => /Quel est son numéro/.test(x.text)) && (cc().chat || []).filter(x => x.r === 'M').length === 2, JSON.stringify(cc()));
+  /* 25. Une photo en réponse à la question. */
+  zero(); dis = 'Quel est son numéro ?'; await ec(ecrit('vente papaya 5000 baba essai')); dis = ''; lu = { lisible: false, montant: 0, sur: false }; pic = 'Contact : Baba Essai, 70 000 00 07'; await ec(photo('')); vu('photo du contact : lue, puis à l\'assistant', agent.length === 2 && /70 000 00 07/.test(agent[1]) && !!asks[1], agent[1] || last());
+  zero(); await ec(photo('')); vu('photo sans question en attente : comme avant', !agent.length && /Je n'y vois pas de reçu/.test(last()), last()); lu = recu();
+  /* 26. Mandiaye : la même chose. */
+  zero(); agit = dep; await bo(mb('text', 'dépense 2000 bec de gaz')); vu('Mandiaye : la fiche attend', T1().length === 1 && T1()[0].status === 'attente', JSON.stringify(T1()));
+  agit = null; dis = 'Combien de pièces, et pour quel client ?'; CONV._taches.bossIn = Date.now(); await bo(mb('text', 'vends des plaquettes f30')); dis = 'D\'accord. C\'est bien Moussa Essai ?'; const nA = agent.length; await bo(mb('text', '1 pièce, client moussa essai')); vu('Mandiaye : « 1 pièce » ne corrige pas la tâche 1', agent.length === nA + 1 && !!asks[nA] && T1()[0].preview.indexOf('moussa') < 0, last());
+  dis = ''; await bo(mb('text', 'oui')); vu('Mandiaye : « oui » répond à la question', agent[agent.length - 1] === 'oui' && T1()[0].status === 'attente' && !Object.keys(DB.expenses).length && asks[asks.length - 1].src.length === 2, JSON.stringify(asks[asks.length - 1]) + last());
+  /* 27. Ce que Claude reçoit vraiment, et le bon modèle. */
+  { const vus = []; X.aiCall = async (e, b) => { vus.push({ fast: !!e.FAST, u: JSON.stringify(b.messages) }); return { ok: true, j: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'D\'accord.' }] } }; };
+    const who = await X.teamWho(), chat = [{ r: 'M', t: Date.now(), text: V1 }, { r: 'A', t: Date.now(), text: Q1 }, { r: 'M', text: '+221 70 000 00 07 Nouveau client' }];
+    await R.aiBossAgent1(env, Object.assign({}, C, { ask: { at: Date.now(), q: Q1, src: [V1], yn: true } }), '+221 70 000 00 07 Nouveau client', [], false, chat, null, who); await R.aiBossAgent1(env, C, '+221 70 000 00 07 Nouveau client', [], false, chat, null, who);
+    vu('Claude reçoit la demande de départ, la question et la réponse', vus[0] && /CONVERSATION PAS FINIE/.test(vus[0].u) && /Vente de papaya client baba Essai/.test(vus[0].u) && /NOUVEAU MESSAGE DE ESSAI/.test(vus[0].u), vus[0] && vus[0].u.slice(-900));
+    vu('une réponse courte à une vente garde le modèle des ventes', vus[0] && !vus[0].fast && vus[1] && vus[1].fast && !/CONVERSATION PAS FINIE/.test(vus[1].u), JSON.stringify(vus.map(x => x.fast))); }
+  /* 28. Le numéro de l'eau (76 260 07 92) : même règle, et ce qui se fait sans l'assistant reste dans sa discussion. */
+  { const R2 = {}, envoi = [], recus = []; let rep = ''; zero(); eau();
+    const f0 = globalThis.fetch; globalThis.fetch = async (u, o) => { if (/^https:\/\/graph\.facebook\.com\//.test(String(u))) { const b = JSON.parse(o.body); if (b.text) envoi.push(b.text.body); return new Response(JSON.stringify({ messages: [{ id: 'w' + (++nid) }] }), { status: 200 }); } return f0(u, o); };
+    const ee = { CAP_PAUSE: 15, WA_TOKEN: 'x', ANTHROPIC_KEY: 'x', GCP_SA: 'x', MEDIA: { get: async k => R2[k] ? { json: async () => JSON.parse(R2[k]), text: async () => R2[k] } : null, put: async (k, v) => { R2[k] = String(v); }, delete: async k => { delete R2[k]; }, list: async () => ({ objects: [], truncated: false }) } };
+    X.aiCall = async (e, b) => { recus.push({ u: JSON.stringify(b.messages), fast: !!e.FAST }); return { ok: true, j: { content: [{ type: 'tool_use', name: 'reponse', input: { texte: rep } }] } }; };
+    const dis2 = async t => { await R.eauBridge(ee, [{ id: 'e' + (++nid), from: R.EAU_BY, type: 'text', text: t }]); return envoi[envoi.length - 1] || ''; }, att = () => ((JSON.parse(R2['ai/eau-pont.json'] || '{}').rc || {}).pends || []);
+    const a1 = await dis2('relevé Omar Essai 280'); vu('eau : le relevé direct marche comme avant', /Omar Essai/.test(a1) && att().length === 1 && !recus.length && (CONV['eau-boss'].msgs || []).length === 2, a1);
+    rep = 'C\'est bien pour Aly Essai ?'; await dis2('il a payé 1000'); const a2 = await dis2('oui'); vu('eau : « oui » répond à la question, le relevé attend toujours', recus.length === 2 && att().length === 1 && /question attend encore/.test(recus[1].u), a2);
+    rep = 'D\'accord.'; const a3 = await dis2('compteur 12'); vu('eau : message incomplet, à l\'assistant qui connaît la discussion', recus.length === 3 && a3 === 'D\'accord.', a3);
+    const a4 = await dis2('non 1'); vu('eau : « non 1 » retire la fiche', !att().length && /laissé tomber/.test(a4), a4); globalThis.fetch = f0; }
   console.log('\n' + ok + ' bons, ' + ko + ' faux'); process.exit(ko ? 1 : 0);
 })().catch(e => { console.log('ERREUR ' + (e && e.stack || e)); process.exit(1); });
