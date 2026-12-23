@@ -16,3 +16,5 @@ jobs:
         run: node outils/verif-ecran.js
       - name: La console Wi-Fi garde la connexion et prévient le logiciel (routeur imité, rien n'est envoyé)
         run: node outils/essai-console.js outils/saloum-envoi.js
+      - name: Une capture Wave d'argent reçu n'est jamais une dépense (fausse base, rien n'est envoyé)
+        run: node outils/essai-recu.js outils/saloum-envoi.js
