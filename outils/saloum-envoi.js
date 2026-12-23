@@ -3500,19 +3500,91 @@ function recuIn(R, boss) {
 const recuInTxt = I => '[Capture ' + (I.mode === 'om' ? 'Orange Money' : 'Wave') + ' : argent REÇU, pas une dépense. De : ' + ([I.fromName, I.from ? '+' + I.from : ''].filter(Boolean).join(' ') || '?') + '. À : ' + (I.toName || '?') + '. Envoyé : ' + fmtF(I.sent) + ' F' + (I.fee ? ' ; frais : ' + fmtF(I.fee) + ' F ; arrivé : ' + fmtF(I.got) + ' F' : '') + (I.date ? '. Le ' + I.date.split('-').reverse().join('/') : '') + (I.ref ? '. N° ' + I.ref : '') + ']';
 const recuInAsk = (I, cap) => recuInTxt(I) + (cap ? '\nÉcrit sous la photo : « ' + cap + ' »' : '') + '\n[Prépare la fiche de cet ARGENT REÇU ; jamais noter_depense. Vendeur d\'un chargement de Saloum Agro (avance, argent remis) : chargement_agro, action argent, montant ' + I.sent + ', moyen ' + I.mode + (I.fee ? ', frais_envoi ' + I.fee : '') + (I.ref ? ', numero_recu ' + I.ref : '') + ', et numero si un numéro de chargement est écrit. Client qui paie ce qu\'il doit : encaisser_paiement ou signaler_argent_recu. Si on ne sait pas qui paie ou pourquoi, pose une seule question courte.]';
 /* Le vendeur est reconnu par son nom écrit sous la photo, sinon par le numéro qui envoie. Rend { T } (fiche), { said } (question ou refus), ou null (à l'assistant de comprendre). */
-async function recuInTask(env, who, I, cap, file) {
+async function recuInTask(env, who, I, cap, file, o) {
   const tok = await saToken(env), W = aiNorm(cap).split(' '), t9 = k => String(k || '').replace(/\D/g, '').slice(-9), V = [];
   (await fsQuery(tok, 'cultures', ['kind', 'status', 'vend'], ['kind', 'lot'])).filter(L => L.status !== 'fini').forEach(L => (L.vend || []).forEach(v => V.push(v)));
   let hit = V.filter(v => { const w = aiNorm(v.name).split(' ').filter(x => x.length >= 3); return w.length && w.every(x => W.indexOf(x) >= 0); });
-  if (!hit.length && I.from) hit = V.filter(v => t9(v.tel) === t9(I.from) || t9(v.key) === t9(I.from));
+  /* Dit en vocal (o) : le nom est comparé en sons (« Babakar Yad ») ; sans nom, le numéro qui envoie compte seulement pour une réponse courte à notre question. */
+  if (!hit.length && o) hit = agroWho(V.filter(v => aiNorm(v.name).split(' ').length >= 2), cap, true).map(h => h.c);
+  if (!hit.length && I.from && (!o || o.num)) hit = V.filter(v => t9(v.tel) === t9(I.from) || t9(v.key) === t9(I.from));
   if (!hit.length || hit.some(v => aiNorm(v.name) !== aiNorm(hit[0].name))) return null;
   const T = await bossOrder2(env, 'chargement_agro', { action: 'argent', vendeur: hit[0].name, montant: I.sent, moyen: I.mode, chargement: cap, frais_envoi: I.fee, numero_recu: I.ref, _files: file ? [file] : [] }, null, who);
-  if (!T) return null; if (T.lots) return { said: 'C\'est de l\'argent reçu de ' + hit[0].name + ' (' + fmtF(I.sent) + ' F). Pour quel chargement ?\n' + T.lots.join('\n') + '\n\nRépondez par exemple « numéro 2 ».' };
-  if (T.deja) return { said: T.impossible };
+  if (!T) return null; if (T.lots) return { said: 'C\'est de l\'argent reçu de ' + hit[0].name + ' (' + fmtF(I.sent) + ' F). Pour quel chargement ?\n' + T.lots.join('\n') + '\n\nRépondez par écrit ou en vocal, par exemple « numéro 2 ».' };
+  if (T.deja) return { said: T.impossible, deja: true };
   if (T.erreur || T.impossible || !T.kind) return null;
   if (!I.sur) T.preview += '\n⚠️ Lecture pas sûre : vérifiez le montant.';
   if (who) T.who = { email: who.email, name: who.name, tel: who.tel || '' };
   return { T };
+}
+/* ===== La capture d'abord, l'explication ensuite (le propriétaire, 23/12/2026 : « on doit aussi pouvoir envoyer la capture et après envoyer un vocal en wolof ou en français », v960) =====
+   Avant : le vocal arrivait pendant que la photo se lisait encore (l'assistant répondait alors sans l'avoir vue), et la photo n'était pas jointe à la fiche faite d'après le vocal.
+   Maintenant la dernière capture de chacun est gardée 2 heures (ai/conv/_cap-<numéro>) : ce qui y est lu, le fichier, et si une question attend.
+   Le message suivant (vocal ou écrit) attend la fin de la lecture (capWait), puis l'explique : capDet() quand c'est clair (« avance de … chargement numéro 2 »), sinon
+   l'assistant, qui reçoit ce qui est lu sur la capture et la liste des chargements (capTxt). La fiche garde la photo et le numéro du reçu (capFill, capLink) et
+   remplace celle que la photo seule avait préparée (T.cap = la capture). Une fois enregistrée (« oui »), la capture est oubliée. */
+const CAP_MS = 2 * 3600e3, capKey = n => '_cap-' + n;
+const capLast = async (env, n) => { const K = await aiConv(env, capKey(n)).catch(() => null), x = K && K.cap; return x && Date.now() - (+x.at || 0) < CAP_MS ? x : null; };
+const capSave = (env, n, x) => aiSave(env, capKey(n), { cap: x || null });
+async function capWait(env, n) {
+  let x = await capLast(env, n); if (!x || x.st !== 'lit') return x;
+  await aiSave(env, capKey(n) + '-suite', { at: Date.now() }); /* « un message suit » : la question sur la capture n'est pas envoyée pour rien */
+  for (const t0 = Date.now(); x && x.st === 'lit' && Date.now() - (+x.at || 0) < 100e3 && Date.now() - t0 < (env.QUEUED ? 75e3 : 12e3);) { await new Promise(r => setTimeout(r, +env.CAP_PAUSE || 1500)); x = await capLast(env, n); }
+  return x && x.st !== 'lit' ? x : null;
+}
+const capNext = async (env, n, since) => { const K = await aiConv(env, capKey(n) + '-suite').catch(() => null); return !!(K && +K.at >= since); };
+/* Entoure chaque message : une photo est marquée « en lecture » puis gardée (slot.cap) ; un vocal ou un texte reçoit la dernière capture dans slot.cap. */
+async function capAround(env, m, n, run) {
+  const slot = { t0: Date.now() };
+  if (!m.media || m.type === 'audio') {
+    const had = slot.cap = await capWait(env, n).catch(() => null); await run(slot);
+    if (had && slot.cap !== had) { const cur = await capLast(env, n); if (cur && cur.id === had.id) await capSave(env, n, slot.cap); }
+    return;
+  }
+  const old = await capLast(env, n), again = !!(old && old.id === m.id); if (!again) await capSave(env, n, { id: m.id, at: slot.t0, st: 'lit' });
+  try { return await run(slot); } finally { if (slot.cap || !again) await capSave(env, n, slot.cap ? Object.assign({}, slot.cap, { id: m.id, at: Date.now(), st: 'ok' }) : null); }
+}
+const recuInQ = I => 'J\'ai bien lu : ' + fmtF(I.sent) + ' F reçus par ' + (I.mode === 'om' ? 'Orange Money' : 'Wave') + (I.fromName ? ' de ' + I.fromName : '') + '. C\'est pour quoi ?\n\nDites-le-moi par écrit ou en vocal, en français ou en wolof. Par exemple : « avance sur le chargement numéro 2 ».';
+const CAP_KW = /\b(avans\w*|avance\w*|versement|verse\w*|chargement\w*|sarsemaa?n?\w*|n[ui]mero|remis\w*|remet|paye\w*|paiement|argent|captur\w*|wave|orange|x?k?h?a{1,2}li[sc]+|photo|recu|depense\w*|fey\w*|jox\w*|yonne\w*)\b/;
+const capAbout = (X, txt) => !!X && (!!X.ask || Date.now() - (+X.at || 0) < 10 * 60e3 || CAP_KW.test(aiNorm(txt)));
+/* Clair sans l'assistant : le vendeur est nommé (ou c'est la réponse courte à notre question), le chargement est dit, et rien d'autre (frais, partage, question…) n'est demandé. */
+const CAP_HARD = /\b(frais|fraix|moitie|partag\w*|pas|non|sauf|facture|depense\w*|client|vendu\w*|vente\w*|reste|combien|pourquoi|annul\w*|supprim\w*|chang\w*|erreur|trompe\w*|rembours\w*|dette|bor|mandiaye|manjaay|dis|dites|wax\w*|envoie|appelle|dedet|deedeet|amul|bokkul|nata|naata|lan|kan|ndax)\b/;
+async function capDet(env, who, X, txt) {
+  if (!X || X.k !== 'recu' || !X.I) return null;
+  const t = String(txt || '').split('\n[Le même vocal')[0].trim(), n = aiNorm(t), W = n.split(' ').filter(Boolean);
+  if (!W.length || W.length > 30 || /\?/.test(t) || CAP_HARD.test(n)) return null;
+  const big = (t.replace(/\b\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?\b|\b20\d\d\b/g, ' ').replace(/(\d)[\s.\u00a0\u202f](?=\d{3}\b)/g, '$1').match(/\d{4,}/g) || []).map(Number);
+  if (big.some(v => v !== X.I.sent && v !== X.I.got)) return null; /* une autre somme : à l'assistant de comprendre */
+  const short = !!X.ask && W.length <= 6; if (!short && !CAP_KW.test(n)) return null;
+  const P = await recuInTask(env, who, X.I, [X.cap, t].filter(Boolean).join(' · '), X.file || null, { num: short });
+  if (!P || P.deja) return P; if (P.T) { P.T.cap = X.id; return P; }
+  return /\d|chargement|n[ui]mero|sarse/.test(n) ? null : P; /* le chargement est dit mais pas reconnu : à l'assistant ; pas dit : la question avec la liste */
+}
+/* Ce que l'assistant reçoit avec le message qui suit une capture (jamais montré à la personne). Placé avant la 2e écoute du vocal. */
+async function capTxt(env, X, txt) {
+  let lots = ''; try {
+    const by = {}; (await fsQuery(await saToken(env), 'cultures', ['kind', 'status', 'pname', 'dest', 'day', 'q', 'unit', 'vend', 'at'], ['kind', 'lot'])).filter(L => L.status !== 'fini').sort((x, y) => String(x.day || '').localeCompare(String(y.day || '')) || (+x.at || 0) - (+y.at || 0)).forEach(L => (L.vend || []).forEach(v => { (by[v.name] = by[v.name] || []).push(L); }));
+    lots = Object.keys(by).slice(0, 20).map(k => '- ' + k + ' : ' + by[k].map((L, i) => (i + 1) + ') ' + lotTxtQ(L)).join(' ; ')).join('\n');
+  } catch (e) {}
+  const I = X.I, D = X.D || {}, s = '\n[Il vient d\'envoyer une photo, et ce message l\'explique sans doute. ' +
+    (X.k === 'recu' ? recuInTxt(I) + (X.cap ? ' Écrit sous la photo : « ' + X.cap + ' ».' : '') + ' Prépare la fiche de cet ARGENT REÇU, jamais noter_depense : vendeur d\'un chargement → chargement_agro, action argent, montant ' + I.sent + ', moyen ' + I.mode + (I.fee ? ', frais_envoi ' + I.fee + ' (s\'il dit que les frais sont à la charge du vendeur : montant ' + I.got + ' et pas de frais_envoi)' : '') + ', et numero pour le chargement ; client qui paie ce qu\'il doit → encaisser_paiement ou signaler_argent_recu.'
+      : 'Reçu lu : ' + (X.amount ? fmtF(X.amount) + ' F' : 'montant pas lisible') + (X.date ? ', le ' + String(X.date).split('-').reverse().join('/') : '') + (D.supplier ? ', chez ' + D.supplier : '') + (X.mode ? ', payé en ' + X.mode : '') + (D.ref ? ', n° ' + D.ref : '') + (X.cap ? '. Écrit sous la photo : « ' + X.cap + ' »' : '') + '. S\'il dit à quoi elle a servi : noter_depense' + (X.amount ? ' avec ce même montant (' + X.amount + ')' : '') + (X.date ? ', ce jour' : '') + (X.mode ? ', ce moyen' : '') + ', la bonne catégorie et le bon détail. S\'il dit que c\'est de l\'argent REÇU (avance, versement d\'un vendeur, client qui paie) : jamais une dépense, mais chargement_agro action argent, ou encaisser_paiement.') +
+    ' La photo et le numéro du reçu sont joints tout seuls, et la nouvelle fiche remplace celle de la photo (ne la retire pas toi-même).' + (lots ? '\nChargements en cours, par vendeur (1 = le plus ancien) :\n' + lots + '\nUn nom entendu dans un vocal peut être mal écrit : prends le vendeur le plus proche de cette liste.' : '') +
+    '\nWolof : benn = 1, ñaar = 2, ñett = 3, ñeent = 4 ; bu njëkk = le premier, ñaareel = le deuxième, bu mujj = le dernier ; xaalis = argent. S\'il manque une chose, une seule question courte. Si son message parle d\'autre chose, réponds-y normalement, sans parler de la photo.]';
+  const i = String(txt).indexOf('\n[Le même vocal'); return i < 0 ? txt + s : txt.slice(0, i) + s + txt.slice(i);
+}
+const capSums = X => X.k === 'recu' ? [X.I.sent, X.I.got] : [Math.round(+X.amount || 0)], capRef = X => String((X.k === 'recu' ? X.I && X.I.ref : X.D && X.D.ref) || '').replace(/[^\w-]/g, '').slice(0, 40);
+/* Avant de préparer « A remis l'argent » : le numéro du reçu (jamais compté deux fois) et la photo. */
+function capFill(X, name, a) {
+  if (!X || name !== 'chargement_agro' || a.action !== 'argent' || capSums(X).indexOf(Math.round(+a.montant || 0)) < 0) return;
+  if (!a.numero_recu) a.numero_recu = capRef(X); if (X.file) a._files = [X.file]; a._cap = true;
+}
+/* La fiche préparée est-elle celle de la capture ? Une dépense reçoit alors la photo et les lignes du reçu. */
+function capLink(X, T, a) {
+  if (!X || !T || !T.payload) return; const P = T.payload, m = Math.round(+(P.m != null ? P.m : P.amount) || 0), ok = capSums(X).indexOf(m) >= 0 || (X.k === 'dep' && !X.amount);
+  if (T.kind === 'lot' ? !(a && a._cap) : !ok || ['depense', 'paie', 'argent', 'encaisse'].indexOf(T.kind) < 0) return;
+  T.cap = X.id; if (T.kind !== 'depense') return;
+  const D = X.k === 'dep' ? X.D || {} : {}; ['lines', 'supplier', 'ref', 'time', 'gap'].forEach(k => { if (D[k] != null && P[k] == null) P[k] = D[k]; });
+  if (X.file) P.files = [X.file]; T.preview += recuLinesTxt(D) + (X.file ? '\nReçu joint.' : '');
 }
 async function recuRead(env, part, cats, cap) {
   const list = (cats || []).slice(0, 80).map(c => '- ' + String(c.k || '').slice(0, 60) + ' : ' + String(c.n || '').slice(0, 60)).join('\n');
@@ -4754,9 +4826,24 @@ async function lotAvUse(tok, root, L, V, sid, sno, tot, W) {
 /* Retrouver un chargement en cours d'après le message (produit, destination, vendeur) ; et un vendeur dans un chargement. */
 /* Deux chargements du même produit pour la même destination chez le même vendeur (23/12/2026, v959 : « chargement numéro 2 » n'était pas compris, et l'assistant
    redemandait « lequel ? » sans fin) : départagés par le numéro (1 = le plus ancien en cours, 2 = le suivant…), la date (17/12) ou la quantité (58 sacs), écrits ou donnés dans `num`. */
+/* Le numéro dit avec des mots, en français ou en wolof (v960, vocal) : « numéro deux », « le deuxième chargement », « chargement ñaar », « chargement bu njëkk bi »,
+   « bu mujj » (le dernier = -1). Un nombre compte seulement à côté de « numéro » ou « chargement », ou dans une réponse très courte (« le deuxième », « ñaareel bi ») :
+   « deuxième avance » n'est pas le chargement 2. */
+function lotWord(txt) {
+  const W = aiNorm(txt).split(' ').filter(Boolean), CH = /^(chargement|chargements|sarse|sarsement|sarsemaan|camion|voyage)$/, NU = /^(n[ui]mero|nimeroo|n|no)$/, FILL = /^(bu|bou|bi|ba|le|la|ci|si|mooy|moy|du|de|gi|numero|nimero)$/;
+  const ORD = [[1, /^(premier|premiere|1er|1ere|njekk|njeukk|jekk|bennel|benneel)$/], [2, /^(deuxieme|second|seconde|2e|2eme|(gn|ny|ni|n)aareel)$/], [3, /^(troisieme|3e|3eme|(gn|ny|ni|n)et{1,2}eel)$/], [4, /^(quatrieme|4e|4eme|(gn|ny|ni|n)e{1,2}nteel)$/], [-1, /^(dernier|derniere|mujj|muj|mudj|moudj)$/]];
+  const CAR = [[1, /^(benn|ben|un)$/], [2, /^(deux|(gn|ny|ni|n)aari?)$/], [3, /^(trois|(gn|ny|ni|n)et{1,2}i?)$/], [4, /^(quatre|(gn|ny|ni|n)e{1,2}nti?)$/]], BIG = /^(fukk|fuk|fukki|temeer|teemeer|temer|junni|juni|mille|cent|sac|sacs|saku|kg|kilo|kilos|tonne|tonnes|jour|jours)$/;
+  const get = (L, w) => { const h = L.find(x => x[1].test(w || '')); return h ? h[0] : 0; }, near = (i, d) => { let j = i + d, k = 0; while (W[j] && FILL.test(W[j]) && k++ < 3) j += d; return W[j] || ''; };
+  for (let i = 0; i < W.length; i++) {
+    const o = get(ORD, W[i]); if (o && (CH.test(near(i, 1)) || CH.test(near(i, -1)) || NU.test(W[i - 1] || '') || W.length <= 4)) return o;
+    const c = get(CAR, W[i]); if (c && !BIG.test(W[i + 1] || '') && (NU.test(W[i - 1] || '') || CH.test(near(i, -1)) || W.length === 1 || (c > 1 && W.length <= 3))) return c;
+  }
+  return 0;
+}
 function lotPick(ord, txt, num) {
   const T = String(txt || ''), one = l => l.length === 1 ? l[0] : null;
-  let n = Math.round(+num || 0); if (!(n > 0)) { const m = /(?:n\s?[°º]|\bno\b\.?|n[ui]m[eé]ros?|chargement)\s*(\d{1,2})(?![\d\/-]|[.,]\d|\s*(?:sacs?|kg|kilos?|tonnes?|caisses?|cartons?|pi[eè]ces?)\b)/i.exec(T); n = m ? +m[1] : 0; }
+  let n = Math.round(+num || 0); if (!(n > 0)) { const m = /(?:n\s?[°º]|\bno\b\.?|n[ui]m[eé]ros?|chargement)\s*(\d{1,2})(?![\d\/-]|[.,]\d|\s*(?:sacs?|kg|kilos?|tonnes?|caisses?|cartons?|pi[eè]ces?)\b)/i.exec(T); n = m ? +m[1] : lotWord(T); }
+  if (n < 0) return ord[ord.length - 1] || null;
   if (n > 0) return ord[n - 1] || null;
   const iso = /\b\d{4}-(\d{2})-(\d{2})\b/.exec(T), dm = iso ? null : /\b(\d{1,2})\/(\d{1,2})\b/.exec(T), md = iso ? iso[1] + '-' + iso[2] : dm ? dm[2].padStart(2, '0') + '-' + dm[1].padStart(2, '0') : '';
   if (md) { const h = one(ord.filter(L => String(L.day || '').slice(5) === md)); if (h) return h; }
@@ -7329,7 +7416,8 @@ async function aiLater(env, m, phoneId) {
   if (env.AI_Q) { try { await env.AI_Q.send({ m, phoneId }); return; } catch (e) {} }
   return aiHandle(env, m, phoneId);
 }
-async function aiTeamIn(env, m, phoneId, C, n, TM) {
+async function aiTeamIn(env, m, phoneId, C, n, TM) { return capAround(env, m, n, slot => aiTeamIn1(env, m, phoneId, C, n, TM, slot)); } /* la capture puis le vocal : capAround (v960) */
+async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
   const who = await teamWho(env, TM); if (!who) return; /* pas de compte actif dans le logiciel : Mandiaye répond lui-même */
   const K = 'team-' + n, c = await aiConv(env, K); c.seen = c.seen || []; if (c.seen.indexOf(m.id) >= 0) return; c.seen = c.seen.concat([m.id]).slice(-40);
   const voice = m.type === 'audio'; let txt = String(m.text || '').trim(), lang = null;
@@ -7377,21 +7465,27 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
       const cap = txt, R = await recuRead(env, BM.blocks[0], await recuCats(env), cap), IN = recuIn(R, C.boss);
       if (IN) { /* argent reçu : l'avance d'un vendeur, un client qui paie… (v959) */
         let f0 = null; try { f0 = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
-        const P = who.tools.indexOf('chargement_agro') >= 0 ? await recuInTask(env, who, IN, cap, f0).catch(() => null) : null;
+        let P = who.tools.indexOf('chargement_agro') >= 0 ? await recuInTask(env, who, IN, cap, f0).catch(() => null) : null;
+        slot.cap = P && P.deja ? null : { k: 'recu', I: IN, cap, file: f0 }; /* gardée : un vocal ou un message peut suivre (v960) */
+        if (!P && !cap) P = { said: recuInQ(IN) }; /* rien d'écrit : une question toute simple, sans attendre l'assistant */
         if (P) {
+          if (P.T) P.T.cap = m.id; else if (slot.cap) slot.cap.ask = true;
           const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40);
           c2.chat = (c2.chat || []).concat([{ r: 'M', text: (recuInTxt(IN) + ' ' + cap).slice(0, 700) }]).slice(-40);
           const same = x => !!(IN.ref && x && x.payload && x.payload.ref === IN.ref), wait1 = (c2.pends || []).find(x => same(x) && x.kind === 'lot' && Date.now() - (x.at || 0) <= 864e5);
           if (c2.pend && same(c2.pend) && c2.pend.kind === 'depense') c2.pend = null; c2.pends = (c2.pends || []).filter(x => !(same(x) && x.kind === 'depense')); /* la même capture préparée avant comme une dépense : retirée */
           let s1; if (P.T && wait1) s1 = 'Cette capture attend déjà votre réponse (n° ' + wait1.no + ').\n\n' + wait1.preview + '\n\nRépondez « oui ' + wait1.no + ' » pour l\'enregistrer, ou « non ' + wait1.no + ' » pour laisser tomber.';
           else if (P.T) s1 = recuPush(c2, P.T, 'C\'est de l\'argent reçu, pas une dépense'); else { s1 = P.said; c2.chat = c2.chat.concat([{ r: 'A', text: s1.slice(0, 700) }]).slice(-40); }
-          await aiSave(env, K, c2); await aiReply(env, phoneId, n, s1, null); return;
+          await aiSave(env, K, c2);
+          if (!P.T && !P.deja && await capNext(env, n, slot.t0)) return; /* son vocal est déjà arrivé : il répond sans doute à la question */
+          await aiReply(env, phoneId, n, s1, null); return;
         }
         txt = recuInAsk(IN, cap); /* l'assistant prépare la bonne fiche, ou pose une question */
       }
       else if (R && R.lisible && Math.round(+R.montant || 0) > 0) {
         let file = null; try { file = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
         const RT = await recuTask(env, R, file, who, who.full ? '' : 'agro', (c.pends || []).filter(x => x && x.kind === 'depense').map(x => x.payload || {}));
+        if (!(RT && RT.dup)) { slot.cap = { k: 'dep', amount: Math.round(+R.montant || 0), date: R.date || '', mode: R.mode || '', D: recuDoc(R), cap, file }; if (RT) RT.cap = m.id; }
         if (RT && RT.dup) { await aiSave(env, K, c); await aiReply(env, phoneId, n, RT.dup, null); return; }
         if (RT) {
           /* Plusieurs reçus envoyés à la suite (le 06/12, 2 reçus : le 2e avait remplacé le 1er) : on relit la discussion juste avant d'écrire et on les garde tous, numérotés. */
@@ -7399,6 +7493,11 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
           if (cap) c2.chat = (c2.chat || []).concat([{ r: 'M', text: '[photo d\'un reçu] ' + cap.slice(0, 300) }]).slice(-40); /* ce qu'il a écrit sous la photo reste dans la discussion (v959) */
           const said = recuPush(c2, RT); await aiSave(env, K, c2); await aiReply(env, phoneId, n, said, null); return;
         }
+      }
+      else if (R && R.lisible && !txt) { /* un reçu dont le montant ne se lit pas : il le dira, la photo est gardée (v960) */
+        let file = null; try { file = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
+        slot.cap = { k: 'dep', amount: 0, date: R.date || '', mode: R.mode || '', D: recuDoc(R), cap, file, ask: true };
+        await aiSave(env, K, c); if (!(await capNext(env, n, slot.t0))) await aiSend(env, phoneId, n, 'Bien reçu, mais je ne lis pas bien le montant. Dites-moi la somme et à quoi elle a servi, par écrit ou en vocal, en français ou en wolof.'); return;
       }
     }
     if (!txt) { await aiSave(env, K, c); await aiSend(env, phoneId, n, 'Bien reçu. Je n\'y vois pas de reçu de dépense à noter. Dites-moi en quelques mots ce que vous voulez que j\'en fasse.'); return; }
@@ -7418,12 +7517,21 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
   const yesTxt = voice ? txt.split('\n[Le même vocal')[0].replace(/[«»"]/g, '').trim() : txt;
   if (L.length && (mt = yesTxt.match(YES))) {
     const P = pickL(mt[2]); if (!P.length) said = 'Je ne trouve pas le n° ' + mt[2] + ' parmi ce qui attend.';
-    else { const out = []; for (const x of P) { const r = await teamDo(env, C, who, x, phoneId); out.push((x.no && P.length > 1 ? 'N° ' + x.no + ' : ' : '') + r); if (/^Fait/.test(r)) drop(x); } said = out.join('\n'); }
+    else { const out = []; for (const x of P) { const r = await teamDo(env, C, who, x, phoneId); out.push((x.no && P.length > 1 ? 'N° ' + x.no + ' : ' : '') + r); if (/^Fait/.test(r)) { drop(x); if (x.cap && slot.cap && slot.cap.id === x.cap) slot.cap = null; /* la capture est enregistrée : oubliée (v960) */ } } said = out.join('\n'); }
   }
-  else if (L.length && (mt = yesTxt.match(NO))) { const P = pickL(mt[2]); P.forEach(drop); said = P.length ? (P.length > 1 ? 'C\'est annulé (' + P.length + ').' : 'C\'est annulé.') + ' Rien n\'a été fait.' : 'Je ne trouve pas le n° ' + mt[2] + '.'; }
+  else if (L.length && (mt = yesTxt.match(NO))) { const P = pickL(mt[2]); P.forEach(drop); said = P.length ? (P.length > 1 ? 'C\'est annulé (' + P.length + ').' : 'C\'est annulé.') + ' Rien n\'a été fait.' : 'Je ne trouve pas le n° ' + mt[2] + '.';
+    /* « non » à la fiche d'une capture : il peut dire ce que c'est, la photo est gardée (v960). */
+    if (slot.cap && P.some(x => x.cap && x.cap === slot.cap.id)) { slot.cap = Object.assign({}, slot.cap, { ask: true }); said += ' Si cette photo est autre chose, dites-moi quoi, par écrit ou en vocal : je refais la fiche.'; } }
   else {
     who.pendL = c.pends; who.lang = lang || '';
-    try { said = await aiBossAgent(env, C, txt, [], voice, c.chat, null, who); } catch (e) { said = ''; }
+    /* La capture envoyée juste avant, que ce vocal ou ce message explique (v960). */
+    const X = slot.cap ? Object.assign({ id: m.id, at: Date.now(), st: 'ok' }, slot.cap) : null, after = X && !m.media || X && voice ? capAbout(X, txt) : false, CX = X ? Object.assign({}, C, { cap: X }) : C;
+    const D = after ? await capDet(env, who, X, txt).catch(() => null) : null;
+    if (D && D.T) wPend(who, D.T);
+    else if (D) said = D.said;
+    else { let q = txt; if (after) q = await capTxt(env, X, txt).catch(() => txt); try { said = await aiBossAgent(env, CX, q, [], voice, c.chat, null, who); } catch (e) { said = ''; } }
+    /* La fiche faite d'après son explication remplace celle que la photo seule avait préparée. */
+    let old = []; if (X && who.pend && (who.pends || [who.pend]).some(T => T.cap === X.id)) { old = c.pends.filter(x => x.cap === X.id); c.pends = c.pends.filter(x => x.cap !== X.id); slot.cap = Object.assign({}, slot.cap, { ask: false }); }
     if (who.relay) {
       /* Message pour Mandiaye : il part tout de suite, comme un collègue qui fait passer le mot ; un vocal part en vocal original. */
       const P = { kind: 'msgboss', text: who.relay.text };
@@ -7441,7 +7549,7 @@ async function aiTeamIn(env, m, phoneId, C, n, TM) {
       const NT = who.pends && who.pends.length ? who.pends : [who.pend];
       NT.forEach(T => { c.pno = (c.pno || 0) + 1; T.no = c.pno; T.at = Date.now(); }); c.pends = c.pends.concat(NT).slice(-10);
       said = who.err ? said : ficheAsk(said);
-      said += (said ? '\n\n' : '') + NT.map(T => 'À faire (n° ' + T.no + ') :\n' + T.preview).join('\n\n') + '\n\n' + (c.pends.length > 1 ? 'En attente : ' + c.pends.map(x => 'n° ' + x.no + ' (' + String(x.title || '').slice(0, 40) + ')').join(', ') + '. Répondez « oui » pour tout faire, « oui ' + NT[0].no + ' » pour seulement une, ou « non ' + NT[0].no + ' » pour en retirer une.' : 'Répondez « oui » pour le faire, ou « non » pour laisser tomber.');
+      said += (said ? '\n\n' : '') + NT.map(T => 'À faire (n° ' + T.no + ') :\n' + T.preview).join('\n\n') + (old.length ? '\nElle remplace la fiche n° ' + old.map(x => x.no).join(', ') + '.' : '') + '\n\n' + (c.pends.length > 1 ? 'En attente : ' + c.pends.map(x => 'n° ' + x.no + ' (' + String(x.title || '').slice(0, 40) + ')').join(', ') + '. Répondez « oui » pour tout faire, « oui ' + NT[0].no + ' » pour seulement une, ou « non ' + NT[0].no + ' » pour en retirer une.' : 'Répondez « oui » pour le faire, ou « non » pour laisser tomber.');
     } else if (who.drop && c.pends.length) said += '\n\nEn attente : ' + c.pends.map(x => 'n° ' + x.no + ' (' + String(x.title || '').slice(0, 40) + ')').join(', ') + '.';
   }
   await aiReply(env, phoneId, n, said, lang); c.chat = c.chat.concat([{ r: 'A', text: said.slice(0, 700) }]).slice(-40);
@@ -7608,7 +7716,9 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
     }
     if (['utiliser_avoir', 'partager_depense', 'facture_proforma', 'releve_fournisseur', 'payer_fournisseur', 'payer_commande_fournisseur', 'stockage_recolte', 'retour_articles', 'confirmer_remboursement', 'presence_rendez_vous', 'chargement_agro', 'nouvelle_categorie_depense', 'modifier_depense', 'ouvrir_reparation', 'travaux_reparation', 'intervenants_reparation', 'facturer_reparation', 'etape_reparation', 'bon_de_sortie', 'encaisser_paiement', 'compte_paiement', 'noter_depense', 'prendre_rendez_vous', 'desactiver_vehicule', 'changer_proprietaire_vehicule', 'noter_recolte', 'faire_vente', 'modifier_facture', 'changer_prix', 'modifier_produit', 'corriger_stock', 'creer_produit', 'creer_client', 'modifier_client', 'commande_fournisseur', 'modifier_commande_fournisseur', 'envoyer_facture'].indexOf(name) >= 0) {
       if (who && !who.full && name === 'noter_depense') a.activite = 'agro'; /* le responsable agro : seulement les dépenses Saloum Agro */
+      capFill(C.cap, name, a); /* la capture envoyée juste avant (v960) */
       const T = BOSS_NEW.indexOf(name) >= 0 ? await bossOrder2(env, name, a, one, who) : await bossOrder(env, name, a, one); if (T.erreur || T.impossible || T.fait || T.lu) return T;
+      capLink(C.cap, T, a);
       if (who) { T.who = { email: who.email, name: who.name, tel: who.tel || '' }; if (dry) return { prepare: true, resume: T.preview }; wPend(who, T); return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à ' + who.name + ' juste après ta réponse (ne la répète pas) ; c\'est fait seulement après son « oui »' }; }
       if (dry) return { prepare: true, resume: T.preview, suite: 'la fiche est montrée à Mandiaye ; c\'est fait seulement après son « oui »' };
       const id = await aiTaskNew(env, C2, Object.assign(T, { asked: true }));
@@ -7657,14 +7767,24 @@ async function aiBossTalk(env, T, wait, focus, txt) {
     'Pour parler : réponds comme un bon collègue, respectueux et chaleureux, court et utile, dans la langue où il t\'écrit (français, wolof, ou mélange), sans inventer de chiffres ni d\'informations : tu ne connais que les tâches ci-dessous. C\'est un échange interne à l\'équipe : tu peux, de temps en temps et sans excès, une courte bénédiction (« Que Dieu facilite », « Inch\'Allah »).',
     [{ type: 'text', text: 'TÂCHES EN ATTENTE :\n' + tl + (focus ? '\nDernière tâche que je lui ai montrée : [' + focus.id + ']' : '') + (hist ? '\n\nDISCUSSION RÉCENTE :\n' + hist : '') + '\n\nNOUVEAU MESSAGE DE MANDIAYE : ' + txt }], AI_BOSSI, 700, true);
 }
-async function aiBossIn(env, m, phoneId, C) {
+/* Une fiche préparée par une photo ou un vocal de Mandiaye lui est montrée tout de suite, même le soir ou le dimanche (v960 ; avant, hors des heures d'ouverture,
+   aiTaskNew() la gardait jusqu'au lendemain matin alors qu'il venait d'écrire). */
+async function taskShow(env, phoneId, C, t) {
+  const id = await aiTaskNew(env, Object.assign({}, C, { hold: true }), t), T = await aiTasks(env), x = T.l && T.l[id]; if (!x || x.shown) return id;
+  if (await aiSend(env, phoneId, C.boss, aiTaskText(x))) { x.shown = true; x.later = false; T.focus = x.id; T.focusAt = x.shownAt = Date.now(); T.chat = (T.chat || []).concat([{ r: 'A', text: ('Fiche préparée : ' + (x.title || '')).slice(0, 300) }]).slice(-40); await aiSave(env, '_taches', T); }
+  return id;
+}
+/* Les fiches d'une même capture : la nouvelle remplace les anciennes qui attendent encore. */
+const capRetire = (T, id, keep) => { const o = Object.values(T.l || {}).filter(t => t.cap === id && t.status === 'attente' && !keep(t)); o.forEach(t => { t.status = 'annulee'; t.done = Date.now(); t.how = 'remplacee'; }); return o.length; };
+async function aiBossIn(env, m, phoneId, C) { return capAround(env, m, C.boss, slot => aiBossIn1(env, m, phoneId, C, slot)); } /* la capture puis le vocal : capAround (v960) */
+async function aiBossIn1(env, m, phoneId, C, slot) {
   let T = await aiTasks(env); const prevIn = T.bossIn || 0; T.bossIn = Date.now(); T.phoneId = phoneId;
   T.seen = T.seen || []; if (T.seen.indexOf(m.id) >= 0) return; T.seen = T.seen.concat([m.id]).slice(-40);
   const box = T.mbox || []; T.mbox = [];
   await aiSave(env, '_taches', T);
   for (const x of box) { try { await aiFwd(env, phoneId, C.boss, x); } catch (e) {} } /* messages de l'équipe gardés pendant que sa fenêtre WhatsApp était fermée */
   try { if (await autoFromBoss(env, m, phoneId, C.boss)) return; } catch (e) {} /* « Répondre » à un client recopié pendant que l'assistant était à l'arrêt */
-  const voice = m.type === 'audio'; let BM = null;
+  const voice = m.type === 'audio', pic = !!m.media && !voice; let BM = null;
   if (m.media) BM = await aiMedia(env, m).catch(() => null);
   if (voice && (!BM || !BM.heard)) { await aiSend(env, phoneId, C.boss, 'Je n\'ai pas pu comprendre ce vocal. Pouvez-vous l\'écrire, ou parler plus près du téléphone ?'); return; } /* plus de « 🎤 J'ai compris : … » écrit avant la réponse : vocal pour vocal (16/12/2026) */
   /* Un reçu (photo ou PDF) envoyé sur WhatsApp : l'assistant le lit et prépare la dépense ; elle s'enregistre après son « oui ». Sinon (photo de client, devis…), comme avant. */
@@ -7673,15 +7793,21 @@ async function aiBossIn(env, m, phoneId, C) {
     const R = await recuRead(env, BM.blocks[0], await recuCats(env), cap), IN = recuIn(R, C.boss);
     if (IN) { /* argent reçu : jamais une dépense (v959) */
       let f0 = null; try { f0 = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
-      const P = await recuInTask(env, null, IN, cap, f0).catch(() => null);
-      if (P) { T.chat = (T.chat || []).concat([{ r: 'M', text: (recuInTxt(IN) + ' ' + cap).slice(0, 700) }], P.said ? [{ r: 'A', text: P.said.slice(0, 700) }] : []).slice(-40); await aiSave(env, '_taches', T); if (P.T) await aiTaskNew(env, C, P.T); else await aiSend(env, phoneId, C.boss, P.said); return; }
+      let P = await recuInTask(env, null, IN, cap, f0).catch(() => null);
+      slot.cap = P && P.deja ? null : { k: 'recu', I: IN, cap, file: f0 }; if (!P && !cap) P = { said: recuInQ(IN) }; /* un vocal ou un message peut suivre (v960) */
+      if (P) {
+        if (P.T) P.T.cap = m.id; else if (slot.cap) slot.cap.ask = true;
+        T = await aiTasks(env); T.chat = (T.chat || []).concat([{ r: 'M', text: (recuInTxt(IN) + ' ' + cap).slice(0, 700) }], P.said ? [{ r: 'A', text: P.said.slice(0, 700) }] : []).slice(-40); await aiSave(env, '_taches', T);
+        if (P.T) await taskShow(env, phoneId, C, P.T); else if (P.deja || !(await capNext(env, C.boss, slot.t0))) await aiSend(env, phoneId, C.boss, P.said); return;
+      }
       m = Object.assign({}, m, { media: null, type: 'text', text: recuInAsk(IN, cap) }); BM = null; /* l'assistant prépare la bonne fiche, ou pose une question */
     }
     else if (!noDep && R && R.lisible && Math.round(+R.montant || 0) > 0) {
       let file = null; try { file = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
       const RT = await recuTask(env, R, file, null, '', Object.values(T.l || {}).filter(x => x.status === 'attente' && x.kind === 'depense').map(x => x.payload || {}));
       if (RT && RT.dup) { await aiSave(env, '_taches', T); await aiSend(env, phoneId, C.boss, RT.dup); return; }
-      if (RT) { await aiSave(env, '_taches', T); await aiTaskNew(env, C, RT); return; }
+      slot.cap = { k: 'dep', amount: Math.round(+R.montant || 0), date: R.date || '', mode: R.mode || '', D: recuDoc(R), cap, file };
+      if (RT) { RT.cap = m.id; await taskShow(env, phoneId, C, RT); return; }
     }
   }
   /* Messages courts de Mandiaye, seulement côté pièces automobiles et seulement quand l'assistant est à l'arrêt (demande du propriétaire, 13/12/2026) :
@@ -7716,7 +7842,9 @@ async function aiBossIn(env, m, phoneId, C) {
   const pick = id => id ? T.l[id] : (wait.length === 1 ? wait[0] : (focus || lastOne));
   const which = verb => 'Lequel voulez-vous que j\'' + verb + ' ?\n' + wait.slice(0, 8).map(t => '• n° ' + t.id + ' · ' + aiTaskName(t)).join('\n') + (wait.length > 8 ? '\n… et ' + (wait.length - 8) + ' autres' : '') + '\nRépondez « ' + (verb === 'annule' ? 'non' : 'oui') + ' » et le numéro (plusieurs : « ' + (verb === 'annule' ? 'non' : 'oui') + ' 25, 36 »).';
   T.chat = (T.chat || []).concat([{ r: 'M', text: (voice ? '[vocal] ' : '') + txt.slice(0, 700) }]).slice(-40);
-  let ans = '', mm, list = false, I = null, fiches = [];
+  let ans = '', mm, list = false, I = null, fiches = [], XD = null;
+  /* La capture envoyée juste avant, que ce vocal ou ce message explique (v960). */
+  const X = slot.cap ? Object.assign({ id: m.id, at: Date.now(), st: 'ok' }, slot.cap) : null, XA = !!X && !pic && capAbout(X, voice ? BM.heard : txt);
   const ytxt = voice ? String(BM.heard || '').replace(/[«»"]/g, '').trim() : txt; /* un vocal qui ne dit que « oui / waaw » vaut un « oui » */
   /* Plusieurs numéros d'un coup (07/12/2026 : Mandiaye a dû annuler 40 tâches une par une) : « non 14, 15, 16 », « Non 10 ⏎ Non 11 », « Non14 », « oui 57 et 58 »,
      et « annuler tout » pour vider la liste. */
@@ -7746,16 +7874,19 @@ async function aiBossIn(env, m, phoneId, C) {
   } else if ((mm = ytxt.match(/^(non|no|annule|annuler|stop|laisse tomber|deedeet|dedet)\s*(\d+)?[\s!.]*$/i))) {
     const t = pick(mm[2]);
     if (t && t.status !== 'attente') ans = 'La tâche ' + t.id + ' est déjà ' + (t.status === 'faite' ? 'faite' : 'annulée') + '.';
-    else if (!t) ans = wait.length ? which('annule') : 'Rien n\'attend votre accord.'; else { t.status = 'annulee'; t.done = Date.now(); t.how = 'refusee'; ans = 'Tâche ' + t.id + ' annulée. Rien n\'a été envoyé.'; }
+    else if (!t) ans = wait.length ? which('annule') : 'Rien n\'attend votre accord.'; else { t.status = 'annulee'; t.done = Date.now(); t.how = 'refusee'; ans = 'Tâche ' + t.id + ' annulée. Rien n\'a été envoyé.'; if (X && t.cap === X.id) { slot.cap = Object.assign({}, slot.cap, { ask: true }); ans += ' Si cette photo est autre chose, dites-moi quoi, par écrit ou en vocal : je refais la fiche.'; } }
   } else if (!voice && (mm = txt.match(/^(\d+)\s*[:\-–,.]?\s+([\s\S]{2,})$/)) && T.l[mm[1]] && T.l[mm[1]].status === 'attente') {
     const t = T.l[mm[1]];
     try { await aiTaskFix(env, C, T, t, mm[2]); t.fixN = (t.fixN || 0) + 1; t.fixTxt = (t.fixTxt || []).concat([String(mm[2]).slice(0, 200)]).slice(-5); ans = 'Corrigé. Voici la nouvelle version :\n\n' + aiTaskText(t); } catch (e) { ans = 'Je n\'ai pas pu appliquer la correction. Réessayez en quelques mots, ou envoyez le message vous-même.'; }
+  } else if (XA && (XD = await capDet(env, null, X, txt).catch(() => null))) { /* il explique la capture envoyée juste avant, et c'est clair (v960) */
+    if (XD.T) { capRetire(T, X.id, () => false); await aiSave(env, '_taches', T); await taskShow(env, phoneId, C, XD.T); slot.cap = Object.assign({}, slot.cap, { ask: false }); return; }
+    ans = XD.said;
   } else if (/^(commande|commander|a commander|à commander|stock)\b/i.test(txt) && txt.length < 40) {
     if (!voice) await aiSend(env, phoneId, C.boss, 'Je calcule ce qu\'il faut commander…');
     try { const k = await aiOrderTasks(env, C, true); T = await aiTasks(env); ans = k ? '' : 'Rien à commander pour le moment : le stock suit les ventes.'; } catch (e) { ans = 'Je n\'ai pas pu calculer les commandes. Réessayez plus tard.'; }
   } else if ((mm = txt.match(/^(?:écris|ecris|écrire|ecrire|écrivez|dis|dites|réponds|reponds|répondez|demande|demandez)\s+(?:à|a|au|aux)\s+([^:,\n]{2,40}?)\s*[:,\n]\s*([\s\S]{3,})$/i))) {
     try { ans = await aiWriteTo(env, C, mm[1], mm[2]); T = await aiTasks(env); } catch (e) { ans = 'Je n\'ai pas pu préparer ce message. Réessayez dans un instant.'; }
-  } else if (!(m.media && !voice) && (I = wait.length ? await aiBossTalk(Object.assign({}, env, { FAST: true }), T, wait, focus, txt).catch(() => null) : { action: 'donnees' }) && (I.action !== 'nouvelle_demande' || (txt.length < 160 && !/\n.*\n/.test(txt)))) {
+  } else if (!(m.media && !voice) && (I = wait.length && !XA ? await aiBossTalk(Object.assign({}, env, { FAST: true }), T, wait, focus, txt).catch(() => null) : { action: 'donnees' }) && (I.action !== 'nouvelle_demande' || (txt.length < 160 && !/\n.*\n/.test(txt)))) {
     if (I.action === 'nouvelle_demande') I.action = 'donnees'; /* un ordre court (« devis pour X », « relance Dansokh ») : l'agent s'en occupe */
     const named = I.tache && T.l[I.tache] && T.l[I.tache].status === 'attente' ? T.l[I.tache] : null;
     const t = (named && I.sur) ? named : wait.length === 1 ? wait[0] : (focus && (!named || named === focus) ? focus : null);
@@ -7767,10 +7898,11 @@ async function aiBossIn(env, m, phoneId, C) {
     const agent = I.action === 'donnees' || I.action === 'ecrire_fournisseur' || ((I.action === 'valider' || I.action === 'corriger' || I.action === 'annuler') && !wait.length) || (I.action === 'parler' && !hello);
     if (agent) {
       await aiSave(env, '_taches', T); const seq0 = T.seq || 0; let said = '';
-      try { said = await aiBossAgent(env, C, txt, wait, voice, T.chat); } catch (e) { said = ''; try { await waNote(env, { k: 'ai-erreur', to: C.boss, text: 'agent : ' + String(e && e.message || e).slice(0, 250), t: Math.floor(Date.now() / 1000) }); } catch (x) {} }
+      try { said = await aiBossAgent(env, X ? Object.assign({}, C, { cap: X }) : C, XA ? await capTxt(env, X, txt).catch(() => txt) : txt, wait, voice, T.chat); } catch (e) { said = ''; try { await waNote(env, { k: 'ai-erreur', to: C.boss, text: 'agent : ' + String(e && e.message || e).slice(0, 250), t: Math.floor(Date.now() / 1000) }); } catch (x) {} }
       T = await aiTasks(env);
       /* S'il n'a pas pu chercher, il le dit : jamais une réponse écrite sans les données. */
       const fresh = Object.values(T.l).filter(t => t.id > seq0 && t.status === 'attente' && !t.shown);
+      if (X && fresh.some(t => t.cap === X.id)) { capRetire(T, X.id, t => t.id > seq0); slot.cap = Object.assign({}, slot.cap, { ask: false }); } /* la nouvelle fiche remplace celle de la photo seule */
       if (fresh.length) said = ficheAsk(said);
       else if (!said) said = 'Je n\'ai pas réussi à chercher dans le logiciel pour le moment. Redites-le-moi dans un instant, s\'il vous plaît.';
       if (said) await aiReply(env, phoneId, C.boss, said, voice && BM ? BM.lang : null); T.chat = (T.chat || []).concat([{ r: 'A', text: (said || 'Fiche préparée : ' + fresh.map(t => t.title || '').join(', ')).slice(0, 700) }]).slice(-40);
@@ -7813,6 +7945,7 @@ async function aiBossIn(env, m, phoneId, C) {
     ans = wait.length ? 'Bonjour Mandiaye. ' + (wait.length > 1 ? wait.length + ' tâches attendent' : 'Une tâche attend') + ' votre accord :' : 'Bonjour Mandiaye. Aucune tâche n\'attend votre accord pour le moment.';
   }
   if (ans) T.chat = (T.chat || []).concat([{ r: 'A', text: ans.slice(0, 700) }]).slice(-40);
+  if (X && Object.values(T.l || {}).some(t => t.cap === X.id && t.status === 'faite')) slot.cap = null; /* la capture est enregistrée : oubliée */
   await aiSave(env, '_taches', T);
   if (ans) await aiReply(env, phoneId, C.boss, ans, voice && BM ? BM.lang : null);
   if (fiches.length) { for (const t of fiches) { if (await aiSend(env, phoneId, C.boss, aiTaskText(t))) { t.shown = true; t.later = false; T.focus = t.id; T.focusAt = t.shownAt = Date.now(); } } await aiSave(env, '_taches', T); }
