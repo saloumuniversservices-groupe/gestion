@@ -8,7 +8,7 @@ let src = fs.readFileSync(process.argv[2], 'utf8');
   if (re.test(src)) src = src.replace(re, '$1$2' + n + '__vrai(') + '\nfunction ' + n + '(...a) { return globalThis.X.' + n + '(...a); }\n';
   else { const r2 = new RegExp('(^|\\n)const ' + n + ' = '); if (!r2.test(src)) throw new Error('outil introuvable dans le relais : ' + n); src = src.replace(r2, '$1const ' + n + '__vrai = ') + '\nfunction ' + n + '(...a) { return globalThis.X.' + n + '(...a); }\n'; }
 });
-src += '\nexport const __T = { SOFT_RUN, SOFT_TOOLS, BOSS_TOOLS, aiTaskDo, teamDo, teamWho, bossOrder2, fsVal, toFs, CROPS_T, cropPlan, lotBill, lotBills, pdfLot, oubli: () => { BOSS_MEM = null; } };\n';
+src += '\nexport const __T = { SOFT_RUN, SOFT_TOOLS, BOSS_TOOLS, aiTaskDo, teamDo, teamWho, bossOrder2, fsVal, toFs, CROPS_T, cropPlan, lotBill, lotBills, pdfLot, lotFac, pdfInvoice, sendSaleInvoice, oubli: () => { BOSS_MEM = null; } };\n';
 const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'relais-')), 'relais.mjs'); fs.writeFileSync(tmp, src);
 globalThis.fetch = async u => { throw new Error('appel vers l\'extérieur interdit pendant l\'essai : ' + String(u && u.url || u).slice(0, 80)); };
 
@@ -111,6 +111,14 @@ let ok = 0, ko = 0; const vu = (nom, cond, detail) => { if (cond) ok++; else ko+
   fac(); DB.cultures.l1.vend[0].garde = false; DB.cultures.l1.ventes[0].com = 0; DB.sales.m1.total = 695000; B = await lb(); vu('commission payée à part : pas retirée de la facture', B.com === 0 && B.billed === 695000 && B.comDue === 58000 && B.rest === 190400, B);
   fac(); DB.sales.m1.total = 600000; B = await lb(); vu('facture modifiée ensuite : la différence est écrite', B.autre === 37000 && B.rest === 95400 && B.corr === 0, B);
   fac(); DB.cultures.l1.frais[2].pend = true; DB.cultures.l1.frais[2].exp = ''; DB.cultures.l1.avances[1].m = DB.cultures.l1.avances[1].used = DB.payments.q1.amount = 121100; B = await lb(); vu('frais à sa charge pas encore comptés : retirés aussi', B.rest === 132400 && B.corr === 0, B);
+  /* La facture FAC… d'une vente de chargement (v969) : moins sa commission et les frais qu'il a payés, et ce qu'il a déjà remis. */
+  const lf = async id => { const s = J(DB.sales[id]); return R.lotFac('jeton', id, s, Object.values(J(DB.payments)).filter(p => p.saleId === id)); };
+  fac(); Object.assign(DB.sales.m1, { act: 'agro', discount: 58000, items: [{ name: 'MANIOC', qty: 58, price: 11982 }], client: { name: 'Vendeur Essai', phone: '70 000 00 09' } }); DB.payments.q8 = { saleId: 'm1', amount: 125000, mode: 'wave', date: '2026-12-24' }; let K = await lf('m1');
+  vu('facture d\'un chargement : 695 000 − 58 000 − 164 600 = 472 400 à remettre, 465 000 remis, reste 7 400', K.com === 58000 && /58 × 1.000 F/.test(K.comTxt) && K.rem === 0 && K.fr === 164600 && K.frais.length === 4 && K.frais[1].l === 'Frais : transport des ouvriers' && K.net === 472400 && K.paid === 465000 && K.argent.length === 3 && K.argent[0].d === '2026-12-18' && K.left === 7400, K);
+  sent = []; r = await R.sendSaleInvoice(env, 'm1', '221700000009'); vu('elle part sur WhatsApp', r === '' && sent.length === 1 && /^pdf Facture-FAC2026-00040/.test(sent[0][1]), r + JSON.stringify(sent)); if (process.env.FACTURE_PDF2) fs.writeFileSync(process.env.FACTURE_PDF2, Buffer.from(R.pdfInvoice(Object.assign(J(DB.sales.m1), { lotK: K, at: Date.now() }))));
+  DB.cultures.l1.frais[2].pend = true; DB.payments.q1.amount = 121100; K = await lf('m1'); vu('frais à sa charge pas encore comptés : retirés aussi, même reste', K.fr === 164600 && K.frais.length === 4 && K.left === 7400, K);
+  DB.payments.q1.amount = 100000; DB.cultures.l1.frais[2].pend = false; K = await lf('m1'); vu('une partie des frais sur une autre facture : une seule ligne, juste', K.frais.length === 1 && K.frais[0].m === 100000 && K.net === 537000 && K.left === 72000, K);
+  DB.sales.s2.pay = 'credit'; K = await lf('s2'); vu('une facture sans chargement ne change pas', K === null, K);
   fac(); T = await run('cloturer_chargement', { action: 'facture' }); vu('plusieurs vendeurs : la facture part à chacun', T.kind === 'soft' && /Vendeur Essai .*Autre Vendeur/.test(T.preview), T);
   /* Rendez-vous */
   zero(); T = await run('modifier_rendez_vous', { client: 'Personne Un', nouveau_jour: plus(4), nouvelle_heure: '9:30' }); r = await fait(T); vu('rendez-vous déplacé, le client est prévenu, le rappel repart', DB.appointments.r1.date === plus(4) && DB.appointments.r1.time === '09:30' && DB.appointments.r1.remindSent === 0 && sent.length === 1 && /déplacé/.test(sent[0][1]), r + JSON.stringify(sent));

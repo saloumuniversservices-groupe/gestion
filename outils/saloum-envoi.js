@@ -4278,12 +4278,17 @@ function pdfInvoice(s) {
   });
   room(36); doc.line(L, g.y - 1.5, R, g.y - 1.5, LINE, 0.3); g.y += 4; const bx = 112;
   /* La remise est toujours écrite (demande du propriétaire, 12/12/2026). */
-  if (+s.discount > 0) { doc.font('normal', 9.3, MID); doc.text('Remise', bx, g.y); doc.text('- ' + F(+s.discount), cM, g.y, { align: 'right' }); g.y += 5; }
+  /* Vente d'un chargement (v969) : sa commission (pas « Remise ») et les frais qu'il a payés, chacun sur sa ligne ; le total est ce qu'il doit remettre (lotFac). */
+  const K = DT === 'FACTURE' && s.lotK ? s.lotK : null;
+  if (K) { room(31 + (K.frais.length + K.argent.length + 2) * 5); doc.font('bold', 9.3, INK); doc.text('Total des ventes', bx, g.y); doc.text(F((+s.total || 0) + K.com + K.rem), cM, g.y, { align: 'right' }); g.y += 5; (K.com ? [['Votre commission' + (K.comTxt ? ' (' + K.comTxt + ')' : ''), K.com]] : []).concat(K.rem > 0 ? [['Remise', K.rem]] : [], K.frais.map(f => [f.l, f.m])).forEach(x => { doc.font('normal', 9.3, MID); doc.text(x[0], bx, g.y); doc.text('- ' + F(x[1]), cM, g.y, { align: 'right' }); g.y += 5; }); g.y += 1.5; }
+  else if (+s.discount > 0) { doc.font('normal', 9.3, MID); doc.text('Remise', bx, g.y); doc.text('- ' + F(+s.discount), cM, g.y, { align: 'right' }); g.y += 5; }
   if (s.sub && s.sub.rate) { doc.font('normal', 9.3, MID); doc.text('Total hors taxe', bx, g.y); doc.text(F(s.sub.ht), cM, g.y, { align: 'right' }); g.y += 5; doc.text('TVA ' + s.sub.rate + ' %', bx, g.y); doc.text(F(s.sub.tva), cM, g.y, { align: 'right' }); g.y += 5; }
-  doc.rrect(bx - 3, g.y - 4.5, R - bx + 3, 10, 2.5, ACC); doc.font('bold', 10.5, WHITE); doc.text(DT === 'DEVIS' ? 'Total du devis' : DT === 'FACTURE' ? 'Total à payer' : 'Total', bx + 2, g.y + 2); doc.font('bold', 12, WHITE); doc.text(F(s.total), cM, g.y + 2.2, { align: 'right' }); g.y += 12;
+  doc.rrect(bx - 3, g.y - 4.5, R - bx + 3, 10, 2.5, ACC); doc.font('bold', 10.5, WHITE); doc.text(K ? 'Total à remettre' : DT === 'DEVIS' ? 'Total du devis' : DT === 'FACTURE' ? 'Total à payer' : 'Total', bx + 2, g.y + 2); doc.font('bold', 12, WHITE); doc.text(F(K ? K.net : s.total), cM, g.y + 2.2, { align: 'right' }); g.y += 12;
   const PN = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', cheque: 'Chèque', virement: 'Virement', credit: 'À crédit', echange: 'Échange' };
   const SPL = Array.isArray(s.split) && s.split.length ? s.split : null, spd = SPL ? SPL.reduce((t, l) => t + (+l.a || 0), 0) : 0, rst = (+s.total || 0) - (SPL ? spd : (+s.paid || 0));
   if (DT !== 'FACTURE') { doc.font('normal', 9, MID); doc.text((DT === 'DEVIS' ? 'Devis' : 'Proforma') + ' valable ' + (s.validDays || 15) + ' jours.', bx, g.y); if (DT !== 'DEVIS') { g.y += 4.6; doc.text('Elle ne remplace pas la facture définitive.', bx, g.y); } g.y += 8; }
+  else if (K) { K.argent.forEach(x => { doc.font('normal', 9.3, GREEN); doc.text('Remis' + (x.d ? ' le ' + x.d.split('-').reverse().join('/') : '') + (PN[x.mode] && x.mode !== 'credit' ? ' (' + PN[x.mode] + ')' : ''), bx, g.y); doc.text(F(x.m), cM, g.y, { align: 'right' }); g.y += 5; });
+    doc.font('bold', 10.5, K.left > 0 ? ACC : GREEN); if (K.left > 0) { doc.text('Reste à nous remettre', bx, g.y + 1); doc.text(F(K.left), cM, g.y + 1, { align: 'right' }); } else doc.text('Tout est remis : il ne reste rien à payer.', bx, g.y + 1); g.y += 9; }
   else if (SPL) { doc.font('bold', 9.3, GREEN); doc.text('Payé : ' + SPL.map(l => F(l.a) + ' ' + (PN[l.m] || l.m || '')).join(' + '), bx, g.y); g.y += 5; if (rst > 0) { doc.font('bold', 9.3, ACC); doc.text('Reste à payer : ' + F(rst), bx, g.y); g.y += 5; } g.y += 3; }
   else { doc.font('bold', 9.3, s.pay === 'credit' ? ACC : GREEN); doc.text(s.pay === 'credit' ? 'À crédit : reste à payer ' + F(rst) : 'Payé : ' + (PN[s.pay] || s.pay || ''), bx, g.y); g.y += 8; }
   doc.font('bold', 12, INK); doc.text('Merci de votre confiance !', L, g.y);
@@ -4321,7 +4326,10 @@ async function sendSaleInvoice(env, saleId, toKey) {
     if (cf) { const c = {}; Object.keys(cf).forEach(k => { c[k] = fsVal(cf[k]); }); if ((c.cat || cliGuess(c.name || '')) === 'entreprise') s.pro = [c.company && c.company !== c.name ? c.company : '', c.ninea ? 'NINEA : ' + c.ninea : '', c.rccm ? 'RCCM : ' + c.rccm : '', c.contact ? 'Contact : ' + c.contact : ''].filter(Boolean); }
   } catch (e) {}
   const to = keyOfPhone(toKey || (s.client && s.client.phone) || s.clientKey || ''); if (!/^\d{11,15}$/.test(to)) return 'pas de numéro';
-  const ok = await sendDocPdf(env, to, pdfInvoice(s), 'Facture-' + s.no + '.pdf', clean((s.client && s.client.name) || 'cher client', 60), 'votre facture ' + s.no + ' (' + fmtF(s.total) + ' F)', s.act === 'agro' ? AGRO_CONTACT : '');
+  /* Facture à crédit : ce qui est déjà payé se lit dans ses paiements, jamais dans sales.paid (avant la v969, la facture envoyée disait toujours « reste à payer » le total entier). */
+  if (s.pay === 'credit') { const tok = await saToken(env), P = await fsQuery(tok, 'payments', ['amount', 'mode', 'date', 'at', 'fraisV', 'fromAv'], ['saleId', saleId]).catch(() => null);
+    if (P) { const pd = P.reduce((t, p) => t + (+p.amount || 0), 0); if (!(Array.isArray(s.split) && s.split.length)) s.paid = Math.min(+s.total || 0, Math.max(0, pd)); s.lotK = await lotFac(tok, saleId, s, P).catch(() => null); } }
+  const K = s.lotK, ok = await sendDocPdf(env, to, pdfInvoice(s), 'Facture-' + s.no + '.pdf', clean((s.client && s.client.name) || 'cher client', 60), 'votre facture ' + s.no + (K ? ' (à remettre : ' + fmtF(K.net) + ' F' + (K.left > 0 ? (K.left < K.net ? ', reste ' + fmtF(K.left) + ' F' : '') : ', tout est remis') + ')' : ' (' + fmtF(s.total) + ' F)'), s.act === 'agro' ? AGRO_CONTACT : '');
   return ok ? '' : 'WhatsApp a refusé l\'envoi';
 }
 /* Une commande chez un fournisseur, à la nouvelle façon (comme Achats › Nouvel achat) : elle est gardée sur la fiche du fournisseur. */
@@ -4755,6 +4763,23 @@ async function lotBill(tok, L, V) {
   B.corr = R0(B.billed - B.rest - B.frais.reduce((t, f) => t + f.m, 0) - B.argent.reduce((t, x) => t + x.m, 0)); /* avoir, paiement d'une facture annulée… : jamais un total qui ne tombe pas juste */
   B.vide = !B.ventes.length && !B.argent.length && !B.lost && !B.back; return B;
 }
+/* La facture d'UNE vente de chargement (le propriétaire, 24/12/2026 : « il doit être moins sa commission et les frais, parce que tous les frais sont payés à l'avance, avant ces ventes », v969) :
+   { com, comTxt, rem, frais [{ l, m }], fr, net (à remettre), argent [{ d, mode, m }], paid, left }, ou null si la facture ne vient pas d'un chargement. P = ses paiements.
+   Même calcul que lotOf() de js/docs.js (la facture du logiciel) : les deux changent ensemble. */
+async function lotFac(tok, sid, s, P) {
+  if (s.act !== 'agro' || s.pay !== 'credit') return null; const n = v => Math.round(+v || 0), day = v => { const t = typeof v === 'number' ? v : Date.parse(v || ''); return t ? new Date(t).toISOString().slice(0, 10) : ''; }, sum = l => l.reduce((t, p) => t + (+p.amount || 0), 0);
+  const L = (await fsQuery(tok, 'cultures', ['ventes', 'vend', 'frais', 'avances'], ['kind', 'lot'])).find(l => (l.ventes || []).some(v => v.id === sid)); if (!L) return null;
+  const X = L.ventes.find(v => v.id === sid), V = (L.vend || []).find(v => v.id === X.v); if (!V) return null;
+  const disc = Math.max(0, n(s.discount)), K = { com: V.garde === false ? 0 : Math.min(disc, n(X.com)), frais: [], argent: [], fr: 0, paid: 0 };
+  K.rem = disc - K.com; K.comTxt = K.com && +V.com && Math.abs(X.q * V.com - K.com) < 1 ? String(r3(+X.q)).replace('.', ',') + ' × ' + fmtF(V.com) + ' F' : '';
+  for (const p of P) { const av = p.fromAv ? (L.avances || []).find(x => x.id === p.fromAv) : null, m = n(p.amount); if (!m) continue; if (p.fraisV || (av && av.frais)) { K.fr += m; continue; } K.paid += m; K.argent.push({ d: (av && av.d) || String(p.date || '').slice(0, 10) || day(p.at), mode: (av && av.mode) || p.mode || '', m }); }
+  K.argent.sort((x, y) => String(x.d).localeCompare(String(y.d)));
+  const F = (L.frais || []).filter(f => f.pv === V.id && f.k !== 'commission' && !f.del), pend = F.reduce((t, f) => t + (f.pend ? n(f.m) : 0), 0); let avant = 0;
+  if (pend) for (const v of L.ventes.slice(0, L.ventes.indexOf(X)).filter(v => v.v === V.id)) { const f = await fsGet('sales/' + v.id, tok); if (!f || fsVal(f.pay) !== 'credit' || fsVal(f.status) === 'annulee') continue; avant += Math.max(0, n(fsVal(f.total)) - sum(await fsQuery(tok, 'payments', ['amount'], ['saleId', v.id]))); }
+  const left = Math.max(0, n(s.total) - sum(P)), p = Math.min(left, Math.max(0, pend - avant)); K.fr += p; K.left = left - p; K.net = n(s.total) - K.fr;
+  if (K.fr) K.frais = F.length < 9 && F.reduce((t, f) => t + n(f.m), 0) === K.fr ? F.map(f => ({ l: 'Frais : ' + String(f.label || LOT_FR[f.k] || 'autre').replace(/^./, c => c.toLowerCase()), m: n(f.m) })) : [{ l: 'Frais payés par vous', m: K.fr }];
+  return K;
+}
 const lotUn = (L, n) => { const u = String(L.unit || 'unité'), w = u === 'piece' ? 'pièce' : u; return /^(kg|litre)$/.test(w) && w === 'kg' ? 'kg' : w + (Math.abs(n) >= 2 && !/s$/.test(w) ? 's' : ''); };
 function pdfLot(L, V, B) {
   const CO = Object.assign({}, RCOS.SUNUS, { contacts: AGRO_CONTACTS }), ACC = CO.color, INK = [22, 22, 24], MID = [95, 98, 104], SOFT = [246, 246, 247], LINE = [226, 227, 230], WHITE = [255, 255, 255], GREEN = [22, 128, 61];
@@ -4781,6 +4806,7 @@ function pdfLot(L, V, B) {
   g.y += 3; room(30); doc.font('bold', 10.5, ACC); doc.text('Le compte', X + 4, g.y); g.y += 6.5;
   if (B.ventes.length) { row('Total des ventes (' + Q(B.sold) + ' ' + lotUn(L, B.sold) + ')', B.gross, { b: 1 }); if (B.com) row('Votre commission' + (V.com && Math.abs(B.sold * V.com - B.com) < 1 ? ' (' + Q(B.sold) + ' × ' + F(V.com) + ')' : ''), -B.com); if (B.autre) row(B.autre > 0 ? 'Remise' : 'Correction des factures', -B.autre); if (B.com || B.autre) row('Total de vos factures', B.billed, { b: 1 }); sep(); }
   B.frais.forEach(f => row('Frais payés par vous : ' + f.label + (f.txt && f.txt !== f.label ? ' (' + f.txt + ')' : ''), -f.m));
+  if (B.frais.length && B.ventes.length) { row('Total à nous remettre', B.billed - B.frais.reduce((t, f) => t + f.m, 0), { b: 1 }); sep(); }
   B.argent.forEach(x => row((x.av ? 'Avance remise' : 'Argent remis') + (x.d ? ' le ' + dd(x.d) : '') + (PN[x.mode] ? ' (' + PN[x.mode] + ')' : ''), -x.m, { c: GREEN }));
   if (B.corr) row('Autres paiements ou corrections', -B.corr); g.y += 3; room(26);
   if (B.rest) { const t = B.rest > 0 ? 'Reste à nous remettre' : 'En votre faveur', c = B.rest > 0 ? ACC : GREEN; doc.rrect(106, g.y - 4.5, R - 106, 11, 2.5, c); doc.font('bold', 10.5, WHITE); doc.text(t, 110, g.y + 2.4); doc.font('bold', 12, WHITE); doc.text(F(Math.abs(B.rest)), cM, g.y + 2.6, { align: 'right' }); g.y += 13; }
