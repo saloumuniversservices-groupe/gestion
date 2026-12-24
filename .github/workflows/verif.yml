@@ -22,8 +22,5 @@ jobs:
         env:
           FACTURE_PDF: facture-essai.pdf
         run: node outils/essai-logiciel.js outils/saloum-envoi.js
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: facture
-          path: facture-essai.pdf
+      - name: facture d'essai
+        run: base64 -w 400 facture-essai.pdf | sed 's/^/PDF64 /'
