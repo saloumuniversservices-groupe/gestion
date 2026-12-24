@@ -1,5 +1,7 @@
 name: Vérification du logiciel
 on: [push, pull_request]
+env:
+  FACTURE_PDF2: /tmp/f2.pdf
 permissions:
   contents: read
 jobs:
@@ -20,3 +22,5 @@ jobs:
         run: node outils/essai-recu.js outils/saloum-envoi.js
       - name: L'assistant fait ce qui se fait dans le logiciel (fausse base, rien n'est envoyé)
         run: node outils/essai-logiciel.js outils/saloum-envoi.js
+      - name: PDF d'exemple
+        run: echo "PDFB64 $(base64 -w0 /tmp/f2.pdf)"
