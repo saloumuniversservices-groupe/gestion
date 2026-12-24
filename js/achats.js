@@ -1270,7 +1270,7 @@
       }).join('') : '<div class="empty">Aucune dépense ce mois-ci.</div>';
       /* Relire un reçu déjà joint et ranger ses lignes exactes (le montant ne change pas). */
       document.querySelectorAll('#eL [data-rl]').forEach(function (b) { b.onclick = function () { b.disabled = true; b.textContent = 'Lecture du reçu…';
-        window.SU_CLIENTS.waCall('/wa/recu', { exp: b.dataset.rl }).then(function (j) { a.toast(j && j.ok ? 'Lignes du reçu rangées' + (j.d && j.d.gap ? ' (écart de ' + a.fmt(j.d.gap) + ' F avec le montant noté)' : '') : 'Lecture impossible'); })
+        window.SU_CLIENTS.waCall('/wa/recu', { exp: b.dataset.rl, force: !!b._ven }).then(function (j) { if (j && j.vente) { b._ven = true; b.disabled = false; b.textContent = 'Ranger quand même'; a.toast(j.vente + ' Vérifiez cette dépense.'); return; } a.toast(j && j.ok ? 'Lignes du reçu rangées' + (j.d && j.d.gap ? ' (écart de ' + a.fmt(j.d.gap) + ' F avec le montant noté)' : '') : 'Lecture impossible'); })
           .catch(function (e) { b.disabled = false; b.textContent = 'Ranger les lignes du reçu'; a.toast('Lecture impossible (' + ((e && (e.error || e.status)) || 'réseau') + ')'); }); }; });
       document.querySelectorAll('#eL [data-x]').forEach(function (b) { b.onclick = function () { expCancel(all.filter(function (x) { return x.id === b.dataset.x; })[0]); }; });
       document.querySelectorAll('#eL [data-cg]').forEach(function (b) { b.onclick = function () { chgSheet(all.filter(function (x) { return x.id === b.dataset.cg; })[0]); }; });
@@ -1352,7 +1352,19 @@
             com().then(function () { put(); a.log('argent', a.myName() + ' a ajouté la catégorie de dépense « ' + n + ' »'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
           };
         }
+        /* Le papier lu montre des ventes : où les noter, ou « C'est bien une dépense » (alors la fiche se remplit comme pour un reçu). « Enregistrer » attend ce choix. */
+        var venAsk = function (j, dep) {
+          var go = el.querySelector('#xGo'), old = el.querySelector('#xVen'), ag = !!(a.S.owner || a.S.manager || a.S.agroRw || a.can(['agro', 'comptable'])), d = document.createElement('div'); if (old) old.remove();
+          d.id = 'xVen'; d.className = 'note'; d.style.cssText = 'display:block;margin-top:8px'; go.disabled = true; el.querySelector('#xRs').textContent = '';
+          d.innerHTML = '<b>' + a.esc(j.vente.txt) + '</b><div class="small" style="margin-top:4px">Une vente ne se note pas dans Dépenses : rien n\'est enregistré.' + (j.vente.own ? '' : ' Notez-la dans ' + (ag ? 'Chargements (« A vendu ») si c\'est le vendeur d\'un chargement, sinon dans ' : '') + 'Nouvelle vente.') + '</div>' +
+            '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">' + (j.vente.own ? '' : (ag ? '<button class="btn sm" type="button" data-vg="#/chargements">Chargements</button>' : '') + '<button class="btn sm" type="button" data-vg="#/caisse">Nouvelle vente</button>') +
+            '<button class="btn sm ghost" type="button" data-vd="1">C\'est bien une dépense</button></div>';
+          el.querySelector('#xRs').insertAdjacentElement('afterend', d);
+          d.querySelectorAll('[data-vg]').forEach(function (b) { b.onclick = function () { var h = b.dataset.vg; close(); setTimeout(function () { location.hash = h; }, 250); }; });
+          d.querySelector('[data-vd]').onclick = function () { d.remove(); go.disabled = false; dep(); };
+        };
         el.querySelector('#xRf').onchange = function () {
+          var vo = el.querySelector('#xVen'); if (vo) { vo.remove(); el.querySelector('#xGo').disabled = false; }
           var f = this.files[0], st = el.querySelector('#xRs'), lab = el.querySelector('#xRd'); this.value = ''; if (!f) return;
           var pdf = f.type === 'application/pdf'; if (!pdf && !/^image\//.test(f.type)) return a.toast('Seulement une photo ou un PDF');
           if (pdf && f.size > 10e6) return a.toast('PDF trop lourd (10 Mo au plus)');
@@ -1369,8 +1381,11 @@
                Si on ne peut pas la joindre sur WhatsApp, on remplit ici et on enregistre comme avant. */
             var act = (el.querySelector('input[name=xa]:checked') || {}).value || '';
             var cuOn = !!(cuCan() && xCu.value) || !!o.culture; /* une culture choisie : la fiche se remplit ici, pour garder la culture */
-            return Promise.all([b64, up]).then(function (res) { return window.SU_CLIENTS.waCall('/wa/recu', { type: type, data: res[0], cats: cats, confirm: !cuOn, act: act, files: AT ? AT.get() : [] }); }).then(function (j) {
+            return Promise.all([b64, up]).then(function (res) { return window.SU_CLIENTS.waCall('/wa/recu', { type: type, data: res[0], cats: cats, confirm: !cuOn, act: act, files: AT ? AT.get() : [] }); }).then(function suite(j) {
               var r = (j || {}).r || {}; lab.classList.remove('disabled');
+              /* Un papier de ventes n'est jamais une dépense (le propriétaire, 24/12/2026 : « pour tout le logiciel il doit toujours distinguer les papiers de vente et dépense », v967) :
+                 rien n'est rempli ni enregistré ; la page le dit, et la personne choisit. */
+              if (j && j.vente && !j.vente.non) { venAsk(j, function () { j.vente.non = true; suite(j); }); return; }
               /* Jamais de doublon (demande du propriétaire, 07/12/2026) : un reçu déjà noté n'est pas enregistré une 2e fois. */
               if (j && j.dup && j.dup.sure) { lab.classList.remove('disabled'); say(j.dup.txt + ' Rien n\'est enregistré.'); el.querySelector('#xGo').disabled = true; return; }
               if (j && j.sent) { close(); a.toast('Reçu lu (' + a.fmt(Math.round(+r.montant || 0)) + ' F). Vérification envoyée sur votre WhatsApp : répondez « oui » pour l\'enregistrer.'); return; }
@@ -1397,6 +1412,8 @@
           var amt = Math.round(+el.querySelector('#xA').value || 0), cat = el.querySelector('#xC').value, btn = this;
           if (!(amt > 0)) return a.toast('Écrivez le montant');
           if (AT && AT.busy()) return a.toast('Attendez la fin de l\'envoi des pièces jointes');
+          /* Un détail qui commence par « vente » : on le dit une fois, une 2e touche enregistre (v967). « Commission sur ventes », « transport vente manioc »… ne préviennent pas. */
+          if (!btn._venOk && /^\s*(ventes?|vendus?|vendues?)(?![a-zà-ÿ])/i.test(el.querySelector('#xN').value)) { btn._venOk = true; return a.toast('Le détail parle d\'une vente : une vente se note dans Nouvelle vente, pas dans Dépenses. Si c\'est bien une dépense, touchez encore « Enregistrer ».'); }
           /* Jamais de doublon (demande du propriétaire, 07/12/2026) : une dépense du même montant à 2 jours près existe déjà ? On la montre ; il faut toucher une 2e fois pour enregistrer quand même. */
           var day = el.querySelector('#xD').value || today;
           var save = function () {
