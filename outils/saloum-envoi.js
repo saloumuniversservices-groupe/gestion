@@ -4756,7 +4756,7 @@ async function lotBill(tok, L, V) {
   for (const f of (L.frais || []).filter(f => (f.k === 'commission' && f.v === V.id) || (f.pv === V.id && f.k !== 'commission'))) {
     const e = f.exp ? await fsGet('expenses/' + f.exp, tok) : null; if (e && fsVal(e.status) === 'annulee') continue; const m = R0(e && fsVal(e.amount) != null ? fsVal(e.amount) : f.m);
     if (f.k === 'commission') { B.comPaid += m; continue; }
-    const lb = f.label || LOT_FR[f.k] || 'Frais', tx = f.txt || '', y = B.frais.find(z => z.label === lb), sm = (t, q) => !t || t === 'en tout' || t === lb ? fmtF(q) + ' F' : t; /* deux frais du même nom : une seule ligne, avec le détail des deux (v970) */
+    const lb = (f.k === 'recolteurs' && LOT_FR.recolteurs) || f.label || LOT_FR[f.k] || 'Frais', tx = f.txt || '', y = B.frais.find(z => z.label === lb), sm = (t, q) => !t || t === 'en tout' || t === lb ? fmtF(q) + ' F' : t; /* deux frais du même nom : une seule ligne, avec le détail des deux (v970) */
     if (y) { y.txt = sm(y.txt, y.m) + ' + ' + sm(tx, m); y.m += m; } else B.frais.push({ label: lb, txt: tx, d: f.d || '', m }); if (f.pend) pend += m;
   }
   B.argent.sort((x, y) => String(x.d).localeCompare(String(y.d))); B.sold = r3(B.sold); B.lost = r3(B.lost); B.back = r3(B.back); B.left = r3(B.got - B.sold - B.lost - B.back);
@@ -4782,7 +4782,7 @@ async function lotFac(tok, sid, s, P) {
   if (dern) { const sp = Math.max(0, pend - avant - p); K.fr += sp; K.left -= sp; libre.forEach(x => { const m = n(x.m) - n(x.used); K.left -= m; if (x.frais) { K.fr += m; return; } K.paid += m; const y = K.argent.find(z => z.a === x.id); if (y) y.m += m; else K.argent.push({ d: x.d || day(x.at), mode: x.mode || '', m, a: x.id }); }); }
   K.argent.sort((x, y) => String(x.d).localeCompare(String(y.d))); K.net = n(s.total) - K.fr;
   /* Deux frais du même nom (récolte 87 000 F + 500 F) : une seule ligne (le propriétaire, 24/12/2026 : « ajouter les 500 F dans récolte », v970). */
-  const FL = []; F.forEach(f => { const l = 'Frais : ' + String(f.label || LOT_FR[f.k] || 'autre').replace(/^./, c => c.toLowerCase()), y = FL.find(z => z.l === l); if (y) y.m += n(f.m); else FL.push({ l, m: n(f.m) }); });
+  const FL = []; F.forEach(f => { const l = 'Frais : ' + String((f.k === 'recolteurs' && LOT_FR.recolteurs) || f.label || LOT_FR[f.k] || 'autre').replace(/^./, c => c.toLowerCase()), y = FL.find(z => z.l === l); if (y) y.m += n(f.m); else FL.push({ l, m: n(f.m) }); });
   if (K.fr) K.frais = FL.length < 9 && FL.reduce((t, f) => t + f.m, 0) === K.fr ? FL : [{ l: 'Frais payés par vous', m: K.fr }];
   return K;
 }

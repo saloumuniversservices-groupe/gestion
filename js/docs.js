@@ -435,7 +435,7 @@
         if (dern) { var sp = Math.max(0, pend - avant - p); K.fr += sp; K.left -= sp; libre.forEach(function (x) { var m = n(x.m) - n(x.used), y; K.left -= m; if (x.frais) { K.fr += m; return; } K.paid += m; y = K.argent.filter(function (z) { return z.a === x.id; })[0]; if (y) y.m += m; else K.argent.push({ d: x.d || '', mode: x.mode || '', m: m, a: x.id }); }); }
         K.argent.sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : 0; }); K.net = n(s.total) - K.fr;
         /* Deux frais du même nom (récolte 87 000 F + 500 F) : une seule ligne (« ajouter les 500 F dans récolte », v970). */
-        var FL = []; F.forEach(function (f) { var l = 'Frais : ' + (f.label || 'autre').replace(/^./, function (c) { return c.toLowerCase(); }), y = FL.filter(function (z) { return z.l === l; })[0]; if (y) y.m += n(f.m); else FL.push({ l: l, m: n(f.m) }); });
+        var FL = []; F.forEach(function (f) { var l = 'Frais : ' + (f.k === 'recolteurs' ? 'Transport des ouvriers' : f.label || 'autre').replace(/^./, function (c) { return c.toLowerCase(); }), y = FL.filter(function (z) { return z.l === l; })[0]; if (y) y.m += n(f.m); else FL.push({ l: l, m: n(f.m) }); });
         if (K.fr) K.frais = FL.length < 9 && FL.reduce(function (t, f) { return t + f.m; }, 0) === K.fr ? FL : [{ l: 'Frais payés par vous', m: K.fr }];
         return K;
       });
