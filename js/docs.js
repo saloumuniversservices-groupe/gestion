@@ -243,7 +243,7 @@
       if (o.tva) subs.push(['TVA ' + o.tva.rate + ' %', o.tva.amount]);
       // Totaux
       var rows = subs.length > 1 || o.tva || +o.disc > 0 ? subs : [], boxH = 12 + rows.length * 5.5 + 4;
-      g.room(boxH + (K ? 29 + K.argent.length * 5 : 34)); g.y += 1; /* le cadre du total et le texte du paiement dessous restent sur la même feuille */
+      g.room(boxH + (K ? 29 + (K.argent.length + (K.argent.length > 1 ? 1 : 0)) * 5 : 34)); g.y += 1; /* le cadre du total et le texte du paiement dessous restent sur la même feuille */
       var bx = 112, bw = R - bx, y = g.y;
       g.col('setFillColor', SOFT); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(bx, y, bw, boxH, 2.5, 2.5, 'FD');
       var ln = function (k, v, yy, b) { g.font(b ? 'bold' : 'normal', b ? 11 : 9.5, b ? INK : MID); g.txt(k, bx + 5, yy); g.font('bold', b ? 12 : 10, INK); g.txt(v < 0 ? '- ' + g.F(-v) : g.F(v), R - 5, yy, { align: 'right' }); };
@@ -286,7 +286,7 @@
         return g.finish(o.no);
       }
       var yb = y + boxH + 5;
-      if (K) { K.argent.forEach(function (x, i) { if (i) yb += 5; g.font('normal', 9.5, MID); g.txt(lotPay(x), bx + 5, yb); g.font('bold', 10, INK); g.txt(g.F(x.m), R - 5, yb, { align: 'right' }); }); if (!K.argent.length) yb -= 5; }
+      if (K) { K.argent.forEach(function (x, i) { if (i) yb += 5; g.font('normal', 9.5, MID); g.txt(lotPay(x), bx + 5, yb); g.font('bold', 10, INK); g.txt(g.F(x.m), R - 5, yb, { align: 'right' }); }); if (!K.argent.length) yb -= 5; else if (K.argent.length > 1) { yb += 5.5; g.font('bold', 10.5, INK); g.txt('Total remis', bx + 5, yb); g.txt(g.F(K.paid), R - 5, yb, { align: 'right' }); } } /* total des sommes remises (Cheikh, 24/12/2026 : « le total des remis doit être affiché », v972) */
       else { g.font('normal', 9.5, MID); g.txt('Payé' + (o.mode ? ' (' + o.mode + ')' : ''), bx + 5, yb); g.font('bold', 10, INK); g.txt(g.F(o.paid), R - 5, yb, { align: 'right' }); }
       var prev = (o.previous || []).filter(function (x) { return x.left > 0; });
       /* Facture payée en entier : plus de bande verte « Facture soldée 0 F » (le propriétaire, 19/12/2026 : « si la facture est soldée, 0 F, ce n'est pas nécessaire
@@ -538,7 +538,7 @@
         y += 3; var top = y; if (on) { doc.setLineWidth(0.9); doc.roundedRect(2.5, top, 67, 11, 1.8, 1.8, 'S'); font('bold', 13); doc.text(lK ? 'À REMETTRE' : 'TOTAL', X0 + 0.5, top + 7.6); font('bold', 14); doc.text(F(lK ? lK.net : s.total), X1 - 0.5, top + 7.6, { align: 'right' }); } y = top + 11;
         y += 1; row('Paiement', mode, { sz: 9.5 });
         if (s.pay === 'especes' && +s.change > 0) row('Monnaie rendue', F(s.change));
-        if (lK) { lK.argent.forEach(function (x) { row(lotPay(x), F(x.m)); }); row(lK.left < 0 ? 'En votre faveur' : 'Reste à remettre', F(Math.abs(lK.left)), { lb: true, sz: 10.5, vz: 12 }); }
+        if (lK) { lK.argent.forEach(function (x) { row(lotPay(x), F(x.m)); }); if (lK.argent.length > 1) row('Total remis', F(lK.paid), { lb: true }); row(lK.left < 0 ? 'En votre faveur' : 'Reste à remettre', F(Math.abs(lK.left)), { lb: true, sz: 10.5, vz: 12 }); }
         else if (s.pay === 'credit') { var pd = Math.min(s.total || 0, Math.max(paid == null ? 0 : paid, spl)), left = Math.max(0, (s.total || 0) - pd); row('Déjà payé', F(pd)); row('Reste à payer', F(left), { lb: true, sz: 10.5, vz: 12 }); }
         dash(4.5);
         center('Merci de votre confiance !', 'bold', 11, 5.5);
