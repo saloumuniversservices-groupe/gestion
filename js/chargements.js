@@ -102,7 +102,9 @@
       /* Avance : argent remis avant de dire ses ventes (paiement sans facture) ; elle paie ses prochaines ventes. */
       (L.avances || []).forEach(function (x) { if (x.v !== V.id) return; v.avTot += +x.m || 0; v.av += Math.max(0, (+x.m || 0) - (+x.used || 0)); });
       /* Frais payés par le vendeur avec l'argent des ventes (« à sa charge ») : retirés de ce qu'il doit ; plus qu'il ne doit = on lui doit (frais payés de sa poche). */
-      var net = v.billed - v.paid - v.fpend; v.left = r3(v.given - v.sold - v.lost - v.back); v.owes = Math.max(0, Math.round(net)); v.adv = Math.max(0, Math.round(-net)); v.due = Math.max(0, Math.round(v.billed - v.paid));
+      var net = v.billed - v.paid - v.fpend; v.left = r3(v.given - v.sold - v.lost - v.back);
+      /* Tout est vendu (v970) : une avance qui reste ne paiera plus de vente de ce chargement, c'est de l'argent en sa faveur (même calcul que la facture du chargement). */
+      if (v.sold > 0 && v.left <= 1e-6 && v.av) { net -= v.av; v.av = 0; } v.owes = Math.max(0, Math.round(net)); v.adv = Math.max(0, Math.round(-net)); v.due = Math.max(0, Math.round(v.billed - v.paid));
       r.given += v.given; r.sold += v.sold; r.gross += v.gross; r.com += v.comCost; r.lost += v.lost; r.back += v.back; r.left += v.left; r.owes += v.owes; r.comDue += v.comDue; r.adv = (r.adv || 0) + v.adv; r.av = (r.av || 0) + v.av; r.V.push(v);
     });
     (L.frais || []).forEach(function (f) { if (f.k === 'commission') return; var ok = live(f), e = EXPS[f.exp], m = e && e.amount != null ? +e.amount || 0 : +f.m || 0; r.F.push({ f: f, ok: ok, m: m }); if (ok) r.frais += m; });
@@ -198,7 +200,7 @@
         tot += isAv ? v.av : v.owes;
         return '<div class="item" style="display:block"><div class="row" style="justify-content:space-between;gap:8px"><b>' + esc(v.V.name) + '</b>' + (v.owes ? '<b style="color:var(--rouge);white-space:nowrap">doit ' + fmt(v.owes) + ' F</b>' : '<span class="small muted">ne doit rien</span>') + '</div>' +
           v.rows.filter(function (r) { return r.left > 0; }).map(function (r) { return '<div class="small">• ' + frD(r.x.d) + ' · <a href="#" data-sale="' + esc(r.x.id) + '">' + esc(r.x.no || 'facture') + '</a> : reste ' + fmt(r.left) + ' F</div>'; }).join('') +
-          (v.fpend ? '<div class="small muted">− frais à sa charge ' + fmt(v.fpend) + ' F (déjà retirés)</div>' : '') + (v.av ? '<div class="small" style="color:var(--vert)">Avance remise : ' + fmt(v.av) + ' F (ventes pas encore dites)</div>' : '') + (v.adv ? '<div class="small" style="color:var(--rouge)">On lui doit ' + fmt(v.adv) + ' F (frais payés de sa poche)</div>' : '') + '</div>';
+          (v.fpend ? '<div class="small muted">− frais à sa charge ' + fmt(v.fpend) + ' F (déjà retirés)</div>' : '') + (v.av ? '<div class="small" style="color:var(--vert)">Avance remise : ' + fmt(v.av) + ' F (ventes pas encore dites)</div>' : '') + (v.adv ? '<div class="small" style="color:var(--rouge)">On lui doit ' + fmt(v.adv) + ' F (argent remis et frais payés, plus que ce qu\'il devait)</div>' : '') + '</div>';
       }).join('');
     });
     kSheet(title || 'Argent chez les vendeurs', fmt(tot) + ' F', (isAv && tot ? '<div class="note small" style="margin-top:10px">Argent déjà remis par le vendeur avant de dire combien il a vendu et à quel prix. Il est déjà dans la caisse ; à sa prochaine « A vendu », cette avance paie la facture toute seule.</div>' : '') + (h ? '<div class="card list" style="margin-top:10px">' + h + '</div>' : '<div class="note" style="margin-top:10px">Personne ne doit d\'argent : toutes les ventes notées sur les chargements en cours sont payées. Ce chiffre monte à chaque « A vendu » et baisse quand le vendeur remet l\'argent.</div>'));
@@ -263,8 +265,9 @@
         (stkTxt(L) ? '<div class="note small">' + esc(stkTxt(L)) + '</div>' : '') +
         '<div class="grid4">' + k('Envoyés', qn(L, c.q)) + k('Vendus', qn(L, c.sold)) + k('Chez les vendeurs', qn(L, c.left)) + (c.notGiven > 0 ? k('Pas encore donnés', qn(L, c.notGiven)) : '') + (c.lost + c.back > 0 ? k('Perdus ou revenus', qn(L, c.lost + c.back)) : '') +
         (c.frais ? k('Frais du chargement', fmt(c.frais) + ' F') : '') + k('Bénéfice à ce jour', fmt(c.benef) + ' F', c.benef < 0 ? 'warn' : '') + k('Argent chez les vendeurs', fmt(c.owes) + ' F', c.owes ? 'warn' : '') + (c.av ? k('Avances reçues (ventes pas encore dites)', fmt(c.av) + ' F') : '') + '</div>' +
-        /* Factures et dépenses déjà faites (19/12/2026) : la carte reste tant que les factures OU les dépenses ne sont pas encore reliées ; chaque touche disparaît quand c'est fait. */
-        (ed && (L.old || (L.stk && L.stk.link && L.stk.on)) && (!liveV(L).length || !(L.frais || []).some(function (f) { return f.link; })) ? (function () { var nV = !liveV(L).length; return '<div class="card" style="border-left:4px solid var(--vert)"><b>' + (L.old ? 'Chargement déjà vendu' : nV ? 'Des ventes de ce chargement sont déjà facturées ?' : 'Les frais de ce chargement sont déjà dans Dépenses ?') + '</b><div class="small muted">' + (L.old ? 'Reliez ses factures et ses dépenses déjà notées dans le logiciel : rien n\'est refait, rien n\'est compté deux fois.' : nV ? 'Le stock a été remis juste : reliez ici les factures déjà faites (et encaissées) de ce chargement. Elles s\'ajoutent à ce que le vendeur a reçu ; ce qui lui reste ne change pas, et le stock ne bouge pas.' : 'Reliez ici les dépenses déjà notées pour ce chargement (récolte, transport des ouvriers, commission…) : elles comptent dans son bénéfice, une seule fois ; la dépense, l\'argent et le stock ne changent pas.') + '</div><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">' + (nV ? '<button class="btn" id="ldLS2">Relier les factures déjà faites</button>' : '') + '<button class="btn' + (nV ? ' ghost' : '') + '" id="ldLE2">Relier les dépenses déjà notées</button></div></div>'; })() : '') +
+        /* « Relier » : seulement pour un chargement coché « déjà vendu », tant que ses factures ou ses dépenses ne sont pas reliées ; plus sur les autres chargements
+           (le propriétaire, 24/12/2026 : « une fois réglé, on n'en a plus besoin, même les touches Relier on peut les supprimer », v970). */
+        (ed && L.old && (!liveV(L).length || !(L.frais || []).some(function (f) { return f.link; })) ? '<div class="card" style="border-left:4px solid var(--vert)"><b>Chargement déjà vendu</b><div class="small muted">Reliez ses factures et ses dépenses déjà notées dans le logiciel : rien n\'est refait, rien n\'est compté deux fois.</div><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">' + (!liveV(L).length ? '<button class="btn" id="ldLS2">Relier les factures déjà faites</button>' : '') + '<button class="btn' + (!liveV(L).length ? ' ghost' : '') + '" id="ldLE2">Relier les dépenses déjà notées</button></div></div>' : '') +
         '<div class="card"><div class="card-h"><span>Vendeurs</span>' + (ed ? '<span class="row" style="gap:6px;flex-wrap:wrap">' + (!done && c.notGiven > 0 ? '<button class="btn ghost" id="ldAV2">+ Ajouter un vendeur</button>' : '') + '</span>' : '') + '</div><div class="list">' +
         (c.V.length ? c.V.map(function (v, i) {
           var V = v.V;
@@ -275,7 +278,7 @@
             (v.fpend ? '<div class="small">Frais à sa charge : <b>' + fmt(v.fpend) + ' F</b> (' + esc(v.fpl.map(function (f) { return f.label || ''; }).join(', ')) + ') : il les paie avec l\'argent des ventes, déjà retirés de ce qu\'il doit ; notés dans Dépenses quand il remet l\'argent.</div>' : '') +
             (v.fset ? '<div class="small muted">Frais déjà payés par lui avec l\'argent des ventes : ' + fmt(v.fset) + ' F</div>' : '') +
             (v.av ? '<div class="small" style="color:var(--vert)">Avance : <b>' + fmt(v.av) + ' F</b> remis avant de dire ce qu\'il a vendu ; elle paiera ses prochaines ventes (« A vendu »).</div>' : v.avTot ? '<div class="small muted">Avances remises : ' + fmt(v.avTot) + ' F, déjà comptées dans ses ventes.</div>' : '') +
-            (v.adv ? '<div class="small" style="color:var(--rouge)">On lui doit ' + fmt(v.adv) + ' F : ses frais dépassent ce qu\'il a vendu (payés de sa poche).</div>' : '') +
+            (v.adv ? '<div class="small" style="color:var(--rouge)">On lui doit ' + fmt(v.adv) + ' F : l\'argent remis et les frais qu\'il a payés dépassent ce qu\'il devait remettre.</div>' : '') +
             (v.comDue ? '<div class="small" style="color:var(--rouge)">On lui doit sa commission : ' + fmt(v.comDue) + ' F</div>' : '') +
             (ed ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">' + (!done && v.left > 0 ? '<button class="btn" data-sell="' + i + '">A vendu</button>' : '') + (v.owes || (v.fpend && v.due) || !done ? '<button class="btn ghost" data-pay="' + i + '">A remis l\'argent</button>' : '') +
               (!done && v.left > 0 ? '<button class="btn ghost" data-loss="' + i + '">Perdus ou revenus</button>' : '') + (!done && c.notGiven > 0 ? '<button class="btn ghost" data-more="' + i + '">+ ' + esc(un(L, 2)) + '</button>' : '') + (v.comDue ? '<button class="btn ghost" data-com="' + i + '">Payer sa commission</button>' : '') + '<button class="btn ghost" data-rest="' + i + '">Il lui reste…</button><button class="btn ghost" data-ved="' + i + '">Modifier</button>' + (v.sold || v.avTot ? '<button class="btn ghost" data-bill="' + i + '">Facture du chargement</button>' : '') + (done && (v.sold || v.avTot) ? '<button class="btn ghost" data-bils="' + i + '">Renvoyer la facture</button>' : '') + '</div>' : '') +
@@ -283,10 +286,13 @@
         }).join('') : '<div class="empty">Aucun vendeur pour le moment.' + (ed ? ' Touchez « + Donner à un vendeur ».' : '') + '</div>') + '</div></div>' +
         '<div class="card"><div class="card-h"><span>Ventes, frais et bénéfice</span>' + (ed ? '<span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost" id="ldFr">+ Autre frais</button></span>' : '') + '</div>' + dupF(c, L, ed) + '<div class="list">' +
         '<div class="item"><div class="grow">Ventes (' + qn(L, c.sold) + ')</div><b>' + fmt(c.gross) + ' F</b></div>' +
-        c.F.map(function (x) { var F = x.f, PV = F.pv ? fnd(L.vend, function (y) { return y.id === F.pv; }) : null; return '<div class="item"' + (x.ok ? '' : ' style="text-decoration:line-through;opacity:.6"') + '><div class="grow">' + esc(F.label) + '<div class="small muted">' + esc(F.txt || '') + (F.d ? ' · ' + frD(F.d) : '') + (PV ? ' · payé par ' + esc(PV.name) + ' avec l\'argent des ventes' + (F.pend ? ' (compté quand il remet l\'argent)' : '') : '') + (x.ok ? '' : ' · dépense annulée') + expLink(F) + '</div>' + (ed && x.ok && F.id ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px"><button class="btn ghost" data-fed="' + esc(F.id) + '">Modifier</button>' + (F.pend ? '<button class="btn ghost" data-setl="' + esc(F.id) + '">Payé par nous finalement</button>' : '') + '</div>' : '') + (ed && F.link && F.exp ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px"><span class="small muted">relié depuis Dépenses</span><button class="btn ghost btn-retirer" data-funl="' + esc(F.exp) + '">Retirer du chargement</button></div>' : '') + '</div><span style="white-space:nowrap">− ' + fmt(x.m) + ' F</span></div>'; }).join('') +
+        c.F.map(function (x) { var F = x.f, PV = F.pv ? fnd(L.vend, function (y) { return y.id === F.pv; }) : null; return '<div class="item"' + (x.ok ? '' : ' style="text-decoration:line-through;opacity:.6"') + '><div class="grow">' + esc(F.label) + '<div class="small muted">' + esc(F.txt || '') + (F.d ? ' · ' + frD(F.d) : '') + (PV ? ' · payé par ' + esc(PV.name) + ' avec l\'argent des ventes' + (F.pend ? ' (compté quand il remet l\'argent)' : '') : '') + (x.ok ? '' : ' · dépense annulée') + expLink(F) + '</div>' + (ed && x.ok && F.id ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px"><button class="btn ghost" data-fed="' + esc(F.id) + '">Modifier</button>' + (F.pend ? '<button class="btn ghost" data-setl="' + esc(F.id) + '">Payé par nous finalement</button>' : '') +
+          (canPv(F) && !joinTo(L, F) && (L.vend || []).length ? '<button class="btn ghost" data-fpv="' + esc(F.id) + '">Payé par ' + esc(L.vend.length === 1 ? L.vend[0].name : 'un vendeur') + ' finalement</button>' : '') +
+          (function () { var T = joinTo(L, F); return T ? '<button class="btn ghost" data-fjo="' + esc(F.id) + '">Réunir avec ' + esc(T.label || 'Frais') + ' ' + fmt(T.m) + ' F</button>' : ''; })() + '</div>' : '') + (ed && F.link && F.exp ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px"><span class="small muted">relié depuis Dépenses</span><button class="btn ghost btn-retirer" data-funl="' + esc(F.exp) + '">Retirer du chargement</button></div>' : '') + '</div><span style="white-space:nowrap">− ' + fmt(x.m) + ' F</span></div>'; }).join('') +
         (c.frais ? (function () { var ok = c.F.filter(function (o) { return o.ok; }), pv = ok.reduce(function (t, o) { return t + (o.f.pv ? o.m : 0); }, 0); return '<div class="item" style="background:var(--fond)"><div class="grow"><b>Total des frais</b><div class="small muted">' + ok.length + ' frais' + (pv ? ' · dont ' + fmt(pv) + ' F payés par le vendeur avec l\'argent des ventes' : '') + '</div></div><b style="white-space:nowrap">− ' + fmt(c.frais) + ' F</b></div>'; })() : '') +
         (c.com ? '<div class="item"><div class="grow">Commissions des vendeurs</div><span>− ' + fmt(c.com) + ' F</span></div>' : '') +
         '<div class="item"><div class="grow"><b>Bénéfice à ce jour</b><div class="small muted">' + fmt(c.gross) + ' − ' + fmt(c.frais) + (c.com ? ' − ' + fmt(c.com) : '') + '</div></div><b>' + fmt(c.benef) + ' F</b></div>' +
+        (c.adv ? '<div class="item"><div class="grow">À rendre aux vendeurs<div class="small muted">argent remis et frais payés, plus que ce qu\'ils devaient remettre</div></div><b style="color:var(--rouge)">' + fmt(c.adv) + ' F</b></div>' : '') +
         (c.owes ? '<div class="item"><div class="grow">Argent encore chez les vendeurs</div><b style="color:var(--rouge)">' + fmt(c.owes) + ' F</b></div>' : '') +
         (c.av ? '<div class="item"><div class="grow">Avances déjà remises<div class="small muted">argent reçu avant de savoir ce qui est vendu : il paiera les prochaines ventes</div></div><b style="color:var(--vert)">' + fmt(c.av) + ' F</b></div>' : '') + '</div></div>' +
         ((L.pertes || []).length ? '<div class="card"><div class="card-h"><span>Perdus ou revenus</span></div><div class="list">' + L.pertes.map(function (x) { var V = fnd(L.vend, function (y) { return y.id === x.v; }) || {}; return '<div class="item"><div class="grow">' + qn(L, x.q) + ' ' + (x.k === 'retour' ? 'revenus chez nous' : 'perdus ou abîmés') + ' · ' + esc(V.name || '') + '<div class="small muted">' + frD(x.d) + (x.why ? ' · ' + esc(x.why) : '') + '</div></div></div>'; }).join('') + '</div></div>' : '');
@@ -302,12 +308,14 @@
       on('#ldLS', function () { linkSale(L); }); on('#ldLS2', function () { linkSale(L); }); on('#ldLE', function () { linkExp(L); }); on('#ldLE2', function () { linkExp(L); });
       on('#ldEnd', function () { endLot(L, c); }); on('#ldEd', function () { editLot(L, c); }); on('#ldAb', function () { abLot(L); });
       root.onclick = function (e) {
-        var t = e.target.closest('[data-sell],[data-pay],[data-loss],[data-more],[data-com],[data-rest],[data-ved],[data-sale],[data-setl],[data-fed],[data-exp],[data-funl],[data-bill],[data-bils]'); if (!t) return;
+        var t = e.target.closest('[data-sell],[data-pay],[data-loss],[data-more],[data-com],[data-rest],[data-ved],[data-sale],[data-setl],[data-fpv],[data-fjo],[data-fed],[data-exp],[data-funl],[data-bill],[data-bils]'); if (!t) return;
         if (t.dataset.bill) return billView(L, c.V[+t.dataset.bill].V);
         if (t.dataset.bils) { var bv = c.V[+t.dataset.bils].V; return a.ask('Envoyer de nouveau la facture du chargement à ' + bv.name + ' sur WhatsApp ?', 'Envoyer').then(function (ok) { if (ok) billSend(L, bv.id); }); }
         if (t.dataset.funl) return unlinkF(L, t.dataset.funl);
         if (t.dataset.exp) { e.preventDefault(); return expShow(t.dataset.exp); }
         if (t.dataset.setl) return setlSheet(L, t.dataset.setl);
+        if (t.dataset.fpv) return pvSheet(L, t.dataset.fpv);
+        if (t.dataset.fjo) return joinSheet(L, t.dataset.fjo);
         if (t.dataset.fed) return fEdit(L, t.dataset.fed);
         if (t.dataset.sale) { e.preventDefault(); var s = SALES[t.dataset.sale]; if (s && window.SU_FIND && window.SU_FIND.saleSheet) window.SU_FIND.saleSheet(s); return; }
         var v = c.V[+(t.dataset.sell || t.dataset.pay || t.dataset.loss || t.dataset.more || t.dataset.com || t.dataset.rest || t.dataset.ved)]; if (!v) return;
@@ -994,6 +1002,41 @@
         var b = this; b.disabled = true;
         window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: el.querySelector('input[name=sP]:checked').value, name: a.myName(), frais: [{ settle: F.id }] })
           .then(function () { close(); a.toast('Frais noté dans Dépenses, payé par nous'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
+      };
+    });
+  }
+
+  /* « Payé par … finalement » (le propriétaire, 24/12/2026 : « tous les frais sont payés par Babacar sur l'argent de la vente, y compris les 500 F », v970) : l'inverse.
+     Un frais noté « payé par nous » passe à la charge du vendeur, puis il est compté tout de suite (relais : « frais » avec paye, puis « remise » de 0 F) : sa dépense à nous est
+     annulée, une dépense payée par lui la remplace, ce qu'il doit baisse d'autant. Pas pour les frais Wave d'un envoi : ils sont déjà dans la somme qu'il a envoyée. */
+  function canPv(F) { return !!(F.id && F.exp && !F.pend && !F.pv && !F.link && F.k !== 'commission' && !/^frais (wave|orange|om\b)/i.test(F.label || '')); }
+  function pvSheet(L, fid) {
+    var a = A(), F = fnd(L.frais, function (x) { return x.id === fid && canPv(x); }), VS = L.vend || []; if (!F || !VS.length) return;
+    a.sheet('<h2>' + a.esc(F.label || 'Frais') + ' payé par le vendeur</h2><div class="muted small">' + a.fmt(F.m) + ' F payés avec l\'argent des ventes, pas par nous : ce que le vendeur doit remettre baisse de ' + a.fmt(F.m) + ' F, et cette somme revient dans notre caisse. Le total des frais et le bénéfice ne changent pas.</div>' +
+      '<div class="field"' + (VS.length > 1 ? '' : ' hidden') + '><span>Quel vendeur</span><div class="roles">' + VS.map(function (V, i) { return '<label class="choice"><input type="radio" name="pvV" value="' + a.esc(V.id) + '"' + (i ? '' : ' checked') + '><b>' + a.esc(V.name) + '</b></label>'; }).join('') + '</div></div><button class="btn full" id="pvGo">Enregistrer</button>', function (el, close) {
+      el.querySelector('#pvGo').onclick = function () {
+        var b = this, v = (el.querySelector('input[name=pvV]:checked') || {}).value, W = window.SU_CLIENTS.waCall, nm = (fnd(VS, function (x) { return x.id === v; }) || {}).name || 'le vendeur'; b.disabled = true;
+        W('/wa/lot', { action: 'frais', lot: L.id, moyen: 'especes', name: a.myName(), frais: [{ paye: F.id, pv: v }] }).then(function () {
+          return W('/wa/lot', { action: 'remise', lot: L.id, v: v, m: 0, moyen: 'especes', frais: [F.id], avance: true, name: a.myName() }).then(function () { close(); a.toast(a.fmt(F.m) + ' F payés par ' + nm + ' : ce qu\'il doit baisse d\'autant, sa facture et Dépenses suivent'); },
+            function () { close(); a.toast('Frais à la charge de ' + nm + ' : il sera compté quand il remettra l\'argent'); });
+        }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
+      };
+    });
+  }
+  /* « Réunir avec … » (même jour : « ajouter les 500 F dans récolte, et l'effacer là où il est maintenant ») : deux frais du même nom deviennent une seule ligne et une seule dépense,
+     payés par celui qui paie le plus gros. La touche est sur le plus petit des deux. */
+  function joinTo(L, F) {
+    var nm = function (x) { return x.k + '|' + String(x.label || '').trim().toLowerCase(); }, m = Math.round(+F.m || 0); if (!F.id || F.k === 'commission' || F.link || F.del) return null;
+    return (L.frais || []).filter(function (x) { var e = EXPS[x.exp]; return x !== F && x.id && !x.link && !x.del && nm(x) === nm(F) && !(e && e.status === 'annulee') && (!F.pv || F.pv === x.pv) && (+x.m > m || (+x.m === m && L.frais.indexOf(x) < L.frais.indexOf(F))); }).sort(function (x, y) { return (+y.m || 0) - (+x.m || 0); })[0] || null;
+  }
+  function joinSheet(L, fid) {
+    var a = A(), F = fnd(L.frais, function (x) { return x.id === fid; }), T = F && joinTo(L, F), V = T && T.pv ? fnd(L.vend, function (y) { return y.id === T.pv; }) : null; if (!T) return;
+    a.sheet('<h2>Réunir deux frais</h2><div class="card list"><div class="item"><span class="grow">' + a.esc(T.label || 'Frais') + '<div class="small muted">' + a.esc(T.txt || '') + '</div></span><span>' + a.fmt(T.m) + ' F</span></div><div class="item"><span class="grow">' + a.esc(F.label || 'Frais') + '<div class="small muted">' + a.esc(F.txt || '') + '</div></span><span>' + a.fmt(F.m) + ' F</span></div><div class="item"><b class="grow">Une seule ligne : ' + a.esc(T.label || 'Frais') + '</b><b>' + a.fmt((+T.m || 0) + (+F.m || 0)) + ' F</b></div></div>' +
+      '<div class="note small" style="margin-top:8px">Payé par <b>' + a.esc(V ? V.name : 'nous') + '</b>' + (V ? ' avec l\'argent des ventes' : '') + '.' + (V && !F.pv ? ' Les ' + a.fmt(F.m) + ' F étaient notés « payés par nous » : ils reviennent dans notre caisse, et ce que ' + a.esc(V.name) + ' doit remettre baisse d\'autant.' : '') + ' La ligne de ' + a.fmt(F.m) + ' F disparaît du chargement ; sa dépense est réunie avec l\'autre, rien n\'est compté deux fois.</div><button class="btn full" id="jGo">Réunir</button>', function (el, close) {
+      el.querySelector('#jGo').onclick = function () {
+        var b = this; b.disabled = true;
+        window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: 'especes', name: a.myName(), frais: [{ joint: F.id, to: T.id }] })
+          .then(function () { close(); a.toast((T.label || 'Frais') + ' : ' + a.fmt((+T.m || 0) + (+F.m || 0)) + ' F, une seule ligne'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
       };
     });
   }
