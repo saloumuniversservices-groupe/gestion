@@ -19,8 +19,4 @@ jobs:
       - name: Une capture Wave d'argent reçu n'est jamais une dépense (fausse base, rien n'est envoyé)
         run: node outils/essai-recu.js outils/saloum-envoi.js
       - name: L'assistant fait ce qui se fait dans le logiciel (fausse base, rien n'est envoyé)
-        env:
-          FACTURE_PDF: facture-essai.pdf
         run: node outils/essai-logiciel.js outils/saloum-envoi.js
-      - name: facture d'essai
-        run: base64 -w 400 facture-essai.pdf | sed 's/^/PDF64 /'
