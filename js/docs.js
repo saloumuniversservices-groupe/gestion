@@ -217,7 +217,7 @@
       head();
       var subs = [], allRows = [];
       o.sections.forEach(function (sec) { sec.rows.forEach(function (x) { allRows.push(x); }); });
-      var marks = o.quote ? [] : g.payMarks(allRows, o.paid, o.total), mi = 0;
+      var K = o.lot || null, marks = o.quote || K ? [] : g.payMarks(allRows, o.paid, o.total), mi = 0;
       o.sections.forEach(function (sec) {
         if (!sec.rows.length) return; g.room(18, head);
         var t = sec.title.toUpperCase(); g.font('bold', 9.5, g.ACC); g.txt(t, L + 4, g.y); g.col('setDrawColor', g.ACC); doc.setLineWidth(0.4); doc.line(L + 4, g.y + 1.4, L + 4 + doc.getTextWidth(g.T(t)), g.y + 1.4); g.y += 6.5;
@@ -237,17 +237,19 @@
       });
       if (o.fee) subs.push(['Livraison', o.fee]);
       /* La remise est toujours écrite sur la facture et le devis (demande du propriétaire, 12/12/2026). */
-      if (+o.disc > 0) subs.push(['Remise', -Math.round(+o.disc)]);
+      /* Vente d'un chargement (v969) : sa commission (pas « Remise ») et les frais qu'il a payés sont retirés, chacun sur sa ligne ; le total est ce qu'il doit remettre. */
+      if (K) lotRows(K, false).forEach(function (x) { subs.push(x); });
+      else if (+o.disc > 0) subs.push(['Remise', -Math.round(+o.disc)]);
       if (o.tva) subs.push(['TVA ' + o.tva.rate + ' %', o.tva.amount]);
       // Totaux
       var rows = subs.length > 1 || o.tva || +o.disc > 0 ? subs : [], boxH = 12 + rows.length * 5.5 + 4;
-      g.room(boxH + 34); g.y += 1; /* le cadre du total et le texte du paiement dessous restent sur la même feuille */
+      g.room(boxH + (K ? 29 + K.argent.length * 5 : 34)); g.y += 1; /* le cadre du total et le texte du paiement dessous restent sur la même feuille */
       var bx = 112, bw = R - bx, y = g.y;
       g.col('setFillColor', SOFT); g.col('setDrawColor', LINE); doc.setLineWidth(0.3); doc.roundedRect(bx, y, bw, boxH, 2.5, 2.5, 'FD');
       var ln = function (k, v, yy, b) { g.font(b ? 'bold' : 'normal', b ? 11 : 9.5, b ? INK : MID); g.txt(k, bx + 5, yy); g.font('bold', b ? 12 : 10, INK); g.txt(v < 0 ? '- ' + g.F(-v) : g.F(v), R - 5, yy, { align: 'right' }); };
       rows.forEach(function (r, i) { ln(r[0], r[1], y + 7 + i * 5.5); });
       if (rows.length) { g.col('setDrawColor', INK); doc.setLineWidth(0.4); doc.line(bx + 5, y + 7 + rows.length * 5.5 - 2.5, R - 5, y + 7 + rows.length * 5.5 - 2.5); }
-      ln(o.avoir ? 'Total rendu' : o.pro ? (o.tva ? 'Total TTC' : 'Total') : o.quote ? 'Total du devis' : o.tva ? 'Total TTC' : 'Total', o.total, y + boxH - 5, true);
+      ln(K ? 'Total à remettre' : o.avoir ? 'Total rendu' : o.pro ? (o.tva ? 'Total TTC' : 'Total') : o.quote ? 'Total du devis' : o.tva ? 'Total TTC' : 'Total', K ? K.net : o.total, y + boxH - 5, true);
       /* Bon d'avoir d'un retour (v840) : les pièces exactes rendues, l'état du remboursement ; pas de paiement à demander. */
       if (o.avoir) {
         g.col('setFillColor', o.avoir.off ? [110, 112, 118] : o.avoir.ok ? GREEN : RED); doc.roundedRect(bx, y + boxH + 4, bw, 11, 2.5, 2.5, 'F');
@@ -284,14 +286,15 @@
         return g.finish(o.no);
       }
       var yb = y + boxH + 5;
-      g.font('normal', 9.5, MID); g.txt('Payé' + (o.mode ? ' (' + o.mode + ')' : ''), bx + 5, yb); g.font('bold', 10, INK); g.txt(g.F(o.paid), R - 5, yb, { align: 'right' });
+      if (K) { K.argent.forEach(function (x, i) { if (i) yb += 5; g.font('normal', 9.5, MID); g.txt(lotPay(x), bx + 5, yb); g.font('bold', 10, INK); g.txt(g.F(x.m), R - 5, yb, { align: 'right' }); }); if (!K.argent.length) yb -= 5; }
+      else { g.font('normal', 9.5, MID); g.txt('Payé' + (o.mode ? ' (' + o.mode + ')' : ''), bx + 5, yb); g.font('bold', 10, INK); g.txt(g.F(o.paid), R - 5, yb, { align: 'right' }); }
       var prev = (o.previous || []).filter(function (x) { return x.left > 0; });
       /* Facture payée en entier : plus de bande verte « Facture soldée 0 F » (le propriétaire, 19/12/2026 : « si la facture est soldée, 0 F, ce n'est pas nécessaire
          de l'afficher », v924) ; « Payé » et le badge « PAYÉE » du haut suffisent. La bande « Reste à payer » reste quand il reste quelque chose. */
       var bar = o.left > 0 || prev.length;
       if (bar) {
         g.col('setFillColor', o.left > 0 ? g.ACC : GREEN); doc.roundedRect(bx, yb + 4, bw, 11, 2.5, 2.5, 'F');
-        g.font('bold', 11, WHITE); g.txt(o.left > 0 ? (prev.length ? 'Reste sur cette facture' : 'Reste à payer') : 'Facture soldée', bx + 5, yb + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.left), R - 5, yb + 11.5, { align: 'right' });
+        g.font('bold', 11, WHITE); g.txt(o.left > 0 ? (prev.length ? 'Reste sur cette facture' : K ? 'Reste à nous remettre' : 'Reste à payer') : 'Facture soldée', bx + 5, yb + 11.3); g.font('bold', 13, WHITE); g.txt(g.F(o.left), R - 5, yb + 11.5, { align: 'right' });
       }
       if (!prev.length) {
         g.font('bold', 12, INK); g.txt('Merci de votre confiance !', L, y + 7);
@@ -396,15 +399,51 @@
 
   /* Facture d'une vente de la caisse (ou d'une vente à crédit), avec les paiements reçus depuis. */
   var PAYL = { especes: 'espèces', wave: 'Wave', om: 'Orange Money', credit: 'crédit', virement: 'virement', cheque: 'chèque', echange: 'échange' };
+  /* Les paiements d'une facture à crédit (la base ne laisse lire au responsable agro que les paiements agro : agroQ). */
+  function salePays(s) {
+    var a = A(), Q = a.db.collection('payments').where('saleId', '==', s.id), F = window.SU_FACTEDIT; if (F && F.agroQ) Q = F.agroQ(a, Q, s);
+    return Q.get().then(function (q) { var l = []; q.forEach(function (d) { l.push(d.data()); }); return l; });
+  }
+  var sumP = function (l) { return l.reduce(function (t, p) { return t + (+p.amount || 0); }, 0); };
+  /* Facture d'une vente de chargement (le propriétaire, 24/12/2026, photo de la facture de 58 sacs de manioc : « il doit être moins sa commission et les frais, parce que
+     tous les frais sont payés à l'avance, avant ces ventes », v969). Avant : la commission s'appelait « Remise » et les frais payés par le vendeur étaient cachés dans « Payé ».
+     Rend null si la facture ne vient pas d'un chargement, sinon { com, comTxt, rem (autre remise), frais [{ l, m }], fr (total des frais), net (à remettre), argent [{ d, mode, m }], paid, left }.
+     Le reste est toujours le même qu'avant : la part « frais » des paiements (fraisV, ou une avance payée par ses frais) change seulement de place. Les frais à sa charge pas encore
+     comptés (pend) sont retirés aussi, ses factures les plus anciennes d'abord, comme lotRemise du relais. Même calcul que lotFac() du relais. */
+  function lotOf(s, pays) {
+    var a = A(), n = function (v) { return Math.round(+v || 0); }, day = function (v) { var d = v && a.toDate ? a.toDate(v) : null; return d ? d.toISOString().slice(0, 10) : ''; };
+    if (!s || !s.id || s.act !== 'agro' || s.pay !== 'credit' || !a.db) return Promise.resolve(null);
+    return a.db.collection('cultures').where('kind', '==', 'lot').get().then(function (q) {
+      var L = null, X = null; q.forEach(function (d) { if (X) return; var l = d.data(), x = (l.ventes || []).filter(function (v) { return v.id === s.id; })[0]; if (x) { L = l; X = x; } });
+      var V = L && (L.vend || []).filter(function (v) { return v.id === X.v; })[0]; if (!V) return null;
+      var disc = Math.max(0, n(s.discount)), K = { com: V.garde === false ? 0 : Math.min(disc, n(X.com)), frais: [], argent: [], fr: 0, paid: 0 }, all = sumP(pays);
+      K.rem = disc - K.com; K.comTxt = K.com && +V.com && Math.abs(X.q * V.com - K.com) < 1 ? a.qty(X.q) + ' × ' + a.fmt(V.com) + ' F' : '';
+      pays.forEach(function (p) {
+        var av = p.fromAv ? (L.avances || []).filter(function (x) { return x.id === p.fromAv; })[0] : null, m = n(p.amount); if (!m) return;
+        if (p.fraisV || (av && av.frais)) { K.fr += m; return; } K.paid += m; K.argent.push({ d: (av && av.d) || String(p.date || '').slice(0, 10) || day(p.at), mode: (av && av.mode) || p.mode || '', m: m });
+      });
+      K.argent.sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : 0; });
+      var F = (L.frais || []).filter(function (f) { return f.pv === V.id && f.k !== 'commission' && !f.del; }), pend = F.reduce(function (t, f) { return t + (f.pend ? n(f.m) : 0); }, 0);
+      var avant = pend ? (L.ventes || []).slice(0, (L.ventes || []).indexOf(X)).filter(function (v) { return v.v === V.id; }) : [];
+      return Promise.all(avant.map(function (v) { return Promise.all([a.db.collection('sales').doc(v.id).get(), salePays({ id: v.id, act: 'agro' })]).then(function (r) { var o = r[0].exists ? r[0].data() : {}; return o.pay !== 'credit' || o.status === 'annulee' ? 0 : Math.max(0, n(o.total) - sumP(r[1])); }); })).then(function (r) {
+        var left = Math.max(0, n(s.total) - all), p = Math.min(left, Math.max(0, pend - r.reduce(function (t, x) { return t + x; }, 0))); K.fr += p; K.left = left - p; K.net = n(s.total) - K.fr;
+        if (K.fr) K.frais = F.length < 9 && F.reduce(function (t, f) { return t + n(f.m); }, 0) === K.fr ? F.map(function (f) { return { l: 'Frais : ' + (f.label || 'autre').replace(/^./, function (c) { return c.toLowerCase(); }), m: n(f.m) }; }) : [{ l: 'Frais payés par vous', m: K.fr }];
+        return K;
+      });
+    }).catch(function () { return null; });
+  }
+  /* Les lignes « moins » d'une vente de chargement : commission, autre remise, chaque frais. */
+  function lotRows(K, lui) { return (K.com ? [[(lui ? 'Sa commission' : 'Votre commission') + (K.comTxt ? ' (' + K.comTxt + ')' : ''), -K.com]] : []).concat(K.rem > 0 ? [['Remise', -K.rem]] : [], K.frais.map(function (f) { return [lui ? f.l.replace('par vous', 'par lui') : f.l, -f.m]; })); }
+  function lotPay(x) { return 'Remis' + (x.d ? ' le ' + x.d.split('-').reverse().join('/') : '') + (PAYL[x.mode] ? ' (' + PAYL[x.mode] + ')' : ''); }
   function saleInvoice(s) {
     var a = A();
-    var paidP = s.pay === 'credit' && s.id ? a.db.collection('payments').where('saleId', '==', s.id).get().then(function (q) { var t = 0; q.forEach(function (d) { t += d.data().amount || 0; }); return t; }).catch(function () { return 0; }) : Promise.resolve(s.total);
+    var paysP = s.pay === 'credit' && s.id ? salePays(s).catch(function () { return []; }) : Promise.resolve(null);
     var key = s.clientKey || waKey(s.client && s.client.phone);
-    return Promise.all([paidP, openFor(key, s.id)]).then(function (rr) {
-      var paid = rr[0], previous = rr[1], groups = {};
+    return Promise.all([paysP, openFor(key, s.id), paysP.then(function (l) { return l ? lotOf(s, l) : null; })]).then(function (rr) {
+      var paid = rr[0] ? sumP(rr[0]) : s.total, previous = rr[1], K = rr[2], groups = {};
       (s.items || []).forEach(function (it) {
         var k = it.kind === 'mo' ? "Main d'œuvre" : it.kind === 'diag' ? 'Diagnostic' : (window.SU_IS_AGRO && window.SU_IS_AGRO(it.cat)) ? 'Produits' : 'Pièces';
-        (groups[k] = groups[k] || []).push([it.name, a.qty(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), A().warSub(it)]);
+        (groups[k] = groups[k] || []).push([it.name, a.qty(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), A().warSub(K && String(it.ref || '').toLowerCase() === String(it.name || '').toLowerCase() ? Object.assign({}, it, { ref: '' }) : it)]);
       });
       var order = ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'];
       var d = s.oldAt ? new Date(s.oldAt) : (a.toDate(s.at) || new Date());
@@ -413,7 +452,7 @@
       if (CO && s.act === 'agro') CO = agroCo(CO); /* Saloum Agro : numéros de Cheikh et d'Elhadji */
       return invoice({ company: CO || undefined, tva: sub.tva ? { rate: sub.rate, amount: sub.tva, ht: sub.ht } : null, no: s.no, date: d, client: { name: (s.client && s.client.name) || '', phone: (s.client && s.client.phone) || '', address: (s.client && s.client.address) || '', email: (s.client && s.client.email) || '' }, vehicle: s.vehicle || undefined, info: [s.client && s.client.vehicle ? s.client.vehicle : '', s.driver ? 'Chauffeur : ' + s.driver : ''],
         sections: order.filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), fee: 0, disc: +s.discount || 0,
-        total: s.total, paid: Math.min(paid, s.total), mode: s.split && s.split.length ? s.split.map(function (l) { return (l.d ? 'échange (' + l.d + ')' : (PAYL[l.m] || l.m)) + ' ' + a.fmt(l.a) + ' F'; }).join(' + ') : s.pay === 'credit' ? '' : PAYL[s.pay] || '', left: Math.max(0, s.total - paid), previous: previous });
+        total: s.total, paid: Math.min(paid, s.total), mode: s.split && s.split.length ? s.split.map(function (l) { return (l.d ? 'échange (' + l.d + ')' : (PAYL[l.m] || l.m)) + ' ' + a.fmt(l.a) + ' F'; }).join(' + ') : s.pay === 'credit' ? '' : PAYL[s.pay] || '', left: K ? K.left : Math.max(0, s.total - paid), lot: K, previous: previous });
     });
   }
   /* Ticket de caisse (demande de Mandiaye, 17/12/2026 : « imprimer en facture POS », « ticket de caisse ») : la même facture sur papier de 80 mm
@@ -436,9 +475,7 @@
   function saleTicket(s) {
     var a = A(), COS = window.SU_COS ? window.SU_COS() : {}, CO = COS[s.company] || COS.SA || {}, C0 = window.SU_COMPANY || {};
     if (s.act === 'agro') CO = agroCo(CO); /* Saloum Agro : numéros de Cheikh et d'Elhadji */
-    var Q = s.pay === 'credit' && s.id && a.db ? a.db.collection('payments').where('saleId', '==', s.id) : null;
-    if (Q && window.SU_FACTEDIT && window.SU_FACTEDIT.agroQ) Q = window.SU_FACTEDIT.agroQ(a, Q, s);
-    var paidP = Q ? Q.get().then(function (q) { var t = 0; q.forEach(function (d) { t += d.data().amount || 0; }); return t; }).catch(function () { return null; }) : Promise.resolve(null);
+    var lK = null, paidP = s.pay === 'credit' && s.id && a.db ? salePays(s).then(function (l) { return lotOf(s, l).then(function (K) { lK = K; return sumP(l); }); }).catch(function () { return null; }) : Promise.resolve(null);
     return Promise.all([loadPdf(), imgData(CO.logo || 'img/saloum-automobile.png').then(grayLogo), paidP]).then(function (r) {
       var J = r[0], logo = r[1], paid = r[2], W = 72, X0 = 4, X1 = 68, CW = 64;
       var T = function (v) { return String(v == null ? '' : v).replace(/[\u00a0\u202f]/g, ' ').replace(/[‘’]/g, "'").replace(/\u2212/g, '-').replace(/\s*\u21a9/g, ' (retour)'); };
@@ -487,12 +524,13 @@
         });
         dash();
         if (disc || sub.tva) row('Sous-total (' + items.length + ' article' + (items.length > 1 ? 's' : '') + ')', F(art));
-        if (disc) row('Remise', '- ' + F(disc));
+        if (lK) lotRows(lK, false).forEach(function (x) { row(x[0], '- ' + F(-x[1])); }); else if (disc) row('Remise', '- ' + F(disc));
         if (sub.tva) { row('Total HT', F(sub.ht)); row('TVA ' + (sub.rate || 18) + ' %', F(sub.tva)); }
-        y += 3; var top = y; if (on) { doc.setLineWidth(0.9); doc.roundedRect(2.5, top, 67, 11, 1.8, 1.8, 'S'); font('bold', 13); doc.text('TOTAL', X0 + 0.5, top + 7.6); font('bold', 14); doc.text(F(s.total), X1 - 0.5, top + 7.6, { align: 'right' }); } y = top + 11;
+        y += 3; var top = y; if (on) { doc.setLineWidth(0.9); doc.roundedRect(2.5, top, 67, 11, 1.8, 1.8, 'S'); font('bold', 13); doc.text(lK ? 'À REMETTRE' : 'TOTAL', X0 + 0.5, top + 7.6); font('bold', 14); doc.text(F(lK ? lK.net : s.total), X1 - 0.5, top + 7.6, { align: 'right' }); } y = top + 11;
         y += 1; row('Paiement', mode, { sz: 9.5 });
         if (s.pay === 'especes' && +s.change > 0) row('Monnaie rendue', F(s.change));
-        if (s.pay === 'credit') { var pd = Math.min(s.total || 0, Math.max(paid == null ? 0 : paid, spl)), left = Math.max(0, (s.total || 0) - pd); row('Déjà payé', F(pd)); row('Reste à payer', F(left), { lb: true, sz: 10.5, vz: 12 }); }
+        if (lK) { lK.argent.forEach(function (x) { row(lotPay(x), F(x.m)); }); row('Reste à remettre', F(lK.left), { lb: true, sz: 10.5, vz: 12 }); }
+        else if (s.pay === 'credit') { var pd = Math.min(s.total || 0, Math.max(paid == null ? 0 : paid, spl)), left = Math.max(0, (s.total || 0) - pd); row('Déjà payé', F(pd)); row('Reste à payer', F(left), { lb: true, sz: 10.5, vz: 12 }); }
         dash(4.5);
         center('Merci de votre confiance !', 'bold', 11, 5.5);
         if (items.some(function (i) { return i.warranty; })) center('Gardez ce ticket : il sert de garantie.', 'normal', 8.5, 4);
@@ -631,5 +669,5 @@
       return g.finish(o.no || 'Fiche');
     });
   }
-  window.SU_DOCS = { reception: reception, report: report, statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, proforma: function (d) { return quote(d, true); }, openFor: openFor, buildOpen: buildOpen, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, saleTicket: saleTicket, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
+  window.SU_DOCS = { reception: reception, report: report, statements: statements, pickCo: pickCo, coTax: coTax, quote: quote, proforma: function (d) { return quote(d, true); }, openFor: openFor, buildOpen: buildOpen, invoice: invoice, statement: statement, share: share, busy: busy, saleInvoice: saleInvoice, saleTicket: saleTicket, lotOf: lotOf, lotRows: lotRows, lotPay: lotPay, orderInvoice: orderInvoice, saveBlob: saveBlob, PAYL: PAYL };
 })();
