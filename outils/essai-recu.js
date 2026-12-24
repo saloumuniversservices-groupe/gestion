@@ -1,4 +1,4 @@
-/* Essai du relais (v959, v960, v966) : la capture d'un transfert Wave où un vendeur nous envoie son avance est de l'argent REÇU, jamais une dépense ;
+/* Essai du relais (v959, v960, v966, v967) : la capture d'un transfert Wave où un vendeur nous envoie son avance est de l'argent REÇU, jamais une dépense ;
    on peut écrire sous la photo, ou envoyer la photo puis l'expliquer dans un vocal (wolof ou français) ou un message.
    Et (v966) une conversation pas finie : la réponse à une question de l'assistant est toujours lue avec la demande de départ.
    Tout le relais est chargé avec une fausse base, un faux WhatsApp et un faux Claude : rien n'est lu ni envoyé nulle part.
@@ -161,6 +161,41 @@ let ok = 0, ko = 0; const vu = (nom, cond, detail) => { if (cond) ok++; else ko+
   zero(); agit = dep; await bo(mb('text', 'dépense 2000 bec de gaz')); vu('Mandiaye : la fiche attend', T1().length === 1 && T1()[0].status === 'attente', JSON.stringify(T1()));
   agit = null; dis = 'Combien de pièces, et pour quel client ?'; CONV._taches.bossIn = Date.now(); await bo(mb('text', 'vends des plaquettes f30')); dis = 'D\'accord. C\'est bien Moussa Essai ?'; const nA = agent.length; await bo(mb('text', '1 pièce, client moussa essai')); vu('Mandiaye : « 1 pièce » ne corrige pas la tâche 1', agent.length === nA + 1 && !!asks[nA] && T1()[0].preview.indexOf('moussa') < 0, last());
   dis = ''; await bo(mb('text', 'oui')); vu('Mandiaye : « oui » répond à la question', agent[agent.length - 1] === 'oui' && T1()[0].status === 'attente' && !Object.keys(DB.expenses).length && asks[asks.length - 1].src.length === 2, JSON.stringify(asks[asks.length - 1]) + last());
+  /* ===== Le papier de ventes d'un vendeur n'est jamais une dépense (v967, captures du 24/12/2026) ===== */
+  const PX = [[19000, 1], [16000, 2], [14000, 12], [13500, 4], [13000, 6], [12000, 10], [10000, 17], [9000, 6]], papier = o => Object.assign({ lisible: true, montant: 695000, date: '', categorie: 'autres', activite: 'agro', mode: '', detail: '58 sacs à prix différents', fournisseur: '', numero: '', heure: '', sens: 'sorti', sur: false, lignes: PX.map(([p, q]) => ({ designation: p + ' x ' + q, quantite: q, unite: 'sac', pu: p, montant: p * q })) }, o || {});
+  const LV = PX.map(([p, q]) => ({ quantite: q, prix: p })), v2 = (id, day, q, nom, tel) => { const L = lot(id, day, q); L.vend[0] = Object.assign(L.vend[0], { id: 'v-' + id, name: nom, tel, key: '221' + tel.replace(/ /g, '') }); return L; };
+  const vente = () => pends()[0] && pends()[0].kind === 'lot' && pends()[0].payload.action === 'vendu' && pends()[0].payload.lignes.length === 8 && pends()[0].payload.lignes.reduce((t, l) => t + l.q * l.px, 0) === 695000;
+  /* 29. La photo toute seule : un seul vendeur, un seul chargement où il reste 58 sacs. */
+  zero(); DB.cultures.l2.avances = [{ id: 'a1', v: 'v-l2', m: 504600, used: 0, mode: 'wave', d: '2026-12-18' }]; lu = papier(); await eq(photo(''));
+  vu('papier de ventes : pas une dépense, la vente du bon chargement', vente() && pends().length === 1 && pends()[0].payload.lot === 'l2' && /papier de ventes, pas une dépense/.test(last()) && !/Dépense :/.test(last()) && !agent.length, last());
+  vu('le vendeur trouvé par le nombre de sacs est à vérifier', /Vérifiez/.test(last()), last());
+  vu('la fiche dit les avances et ce qui reste vraiment', /à son nom : 637.000 F/.test(last()) && /− 504.600 F/.test(last()) && /encore vous remettre : 132.400 F/.test(last()), last());
+  await eq(photo('')); vu('le même papier renvoyé : une seule fiche', pends().length === 1 && /attend déjà/.test(last()), last());
+  await eq(vocal('Vente Vendeur Essai la, chargement du 17 décembre')); vu('puis le vocal : toujours une seule fiche, sans l\'assistant', vente() && pends().length === 1 && pends()[0].payload.lot === 'l2' && !agent.length && !/Vérifiez/.test(last()), last());
+  /* 30. Un vocal long : l'assistant prépare la vente avec les lignes du papier, et la fiche de la photo est remplacée. */
+  zero(); lu = papier(); await eq(photo('')); agit = ['chargement_agro', { action: 'vendu', vendeur: 'Vendeur Essai', numero: 2, lignes: LV }]; await eq(vocal('Waxal ne Vendeur Essai jaay na 58 sacs yi ci chargement bi mu yobbu, dafa jox xaalis bi ba noppi, sa commission mooy junni ci sac bu nekk'));
+  vu('vocal long : une seule fiche, la vente', vente() && pends().length === 1 && /remplace la fiche/.test(last()), last()); vu('l\'assistant reçoit les lignes du papier', agent.length === 1 && /papier de VENTES/.test(agent[0]) && /"quantite":12,"prix":14000/.test(agent[0]) && /action vendu/.test(agent[0]), agent[0]);
+  /* 31. Lu quand même comme une dépense (un nom d'article sur le papier) : le vocal la remplace. */
+  zero(); lu = papier({ fournisseur: 'Boutique Essai', lignes: papier().lignes.map(l => Object.assign(l, { designation: 'Article ' + l.pu })) }); await eq(photo('')); vu('avec un magasin et des articles : dépense, comme avant', pends().length === 1 && pends()[0].kind === 'depense', last());
+  agit = ['chargement_agro', { action: 'vendu', vendeur: 'Vendeur Essai', numero: 2, lignes: LV }]; await eq(vocal('Non, ce sont les ventes de Vendeur Essai, chargement numéro 2, pas une dépense')); vu('« oui » ne peut plus enregistrer les deux : la dépense est remplacée', vente() && pends().length === 1 && /"prix":14000/.test(agent[0]), JSON.stringify(pends().map(x => x.title)) + last());
+  await eq(ecrit('non')); vu('« non » : plus rien en attente', !pends().length, last());
+  /* 32. Plusieurs vendeurs : une question avec la liste, puis « numéro 2 » ou le nom. */
+  const deux = () => { zero(); DB.cultures = { l1: v2('l1', '2026-12-09', 70, 'Awa Essai', '70 000 00 11'), l2: v2('l2', '2026-12-17', 90, 'Modou Exemple', '70 000 00 12') }; lu = papier(); };
+  deux(); await eq(photo('')); vu('plusieurs vendeurs : question, rien de préparé', /quel vendeur/.test(last()) && /1\) Awa Essai/.test(last()) && /2\) Modou Exemple/.test(last()) && !pends().length, last());
+  await eq(ecrit('numero 2')); vu('« numero 2 » : la vente de ce vendeur', vente() && pends()[0].payload.lot === 'l2' && !agent.length, last());
+  deux(); await eq(photo('')); await eq(vocal('Awa Essay la')); vu('le nom dit en vocal : la vente de ce vendeur', vente() && pends()[0].payload.lot === 'l1' && !agent.length, last());
+  deux(); await eq(photo('vente de Modou Exemple')); vu('le nom écrit sous la photo suffit', vente() && pends()[0].payload.lot === 'l2' && !/Vérifiez/.test(last()), last());
+  deux(); await eq(photo('')); await eq(ecrit('merci')); vu('« merci » : pas la même question deux fois', agent[0].indexOf('merci') === 0 && !pends().length, last());
+  /* 33. Il ne lui reste pas assez de sacs : on le dit, rien n'est préparé. */
+  deux(); DB.cultures.l1.vend[0].q = 40; await eq(photo('ventes de Awa Essai')); vu('pas assez de sacs chez lui : refusé, avec la raison', !pends().length && /il ne reste que 40/.test(last()) && /pas une dépense/.test(last()), last());
+  /* 34. « Oui » : la facture, pas de dépense ; ce qui est un achat reste une dépense. */
+  zero(); lu = papier(); await eq(photo('')); await eq(ecrit('oui')); vu('« oui » : aucune dépense enregistrée', !Object.keys(DB.expenses).length, JSON.stringify(DB.expenses) + last());
+  zero(); lu = papier(); await eq(photo('achat de sacs vides')); vu('écrit « achat » sous la photo : une dépense', pends().length === 1 && pends()[0].kind === 'depense', last());
+  zero(); lu = papier({ nature: 'ventes', fournisseur: 'Vendeur Essay' }); await eq(photo('')); vu('nom du vendeur écrit sur le papier : reconnu', vente() && !/Vérifiez/.test(last()), last());
+  zero(); lu = papier({ montant: 700000 }); await eq(photo('')); vu('total qui ne correspond pas aux lignes : une question', !pends().length && /pas sûr de chaque ligne/.test(last()), last());
+  /* 35. Mandiaye : la même chose. */
+  zero(); lu = papier(); await bo(mb('image', '')); vu('Mandiaye : la vente, pas une dépense', boss.length === 1 && boss[0].kind === 'lot' && boss[0].payload.action === 'vendu' && T1()[0].shown === true, JSON.stringify(boss) + last());
+  deux(); await bo(mb('image', '')); vu('Mandiaye : question avec la liste', !boss.length && /1\) Awa Essai/.test(last()), last()); await bo(mb('audio', 'Numéro deux')); vu('Mandiaye : la réponse en vocal suffit', boss.length === 1 && boss[0].payload.lot === 'l2', JSON.stringify(boss) + last());
   /* 27. Ce que Claude reçoit vraiment, et le bon modèle. */
   { const vus = []; X.aiCall = async (e, b) => { vus.push({ fast: !!e.FAST, u: JSON.stringify(b.messages) }); return { ok: true, j: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'D\'accord.' }] } }; };
     const who = await X.teamWho(), chat = [{ r: 'M', t: Date.now(), text: V1 }, { r: 'A', t: Date.now(), text: Q1 }, { r: 'M', text: '+221 70 000 00 07 Nouveau client' }];
