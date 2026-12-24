@@ -1353,6 +1353,8 @@ async function waRoutes(req, env, url, origin, ctx) {
       const R = await recuRead(env, mt === 'application/pdf' ? { type: 'document', source: src } : { type: 'image', source: src }, await recuCats(env));
       /* La personne dit que c'est le reçu de cette dépense : une proforma ou une note de prix payée compte aussi, dès que des lignes se lisent. */
       if (!R || (!R.lisible && !(Array.isArray(R.lignes) && R.lignes.length))) return out({ error: 'reçu illisible' }, 422, origin);
+      /* Un papier de ventes n'est pas le reçu d'une dépense : on le dit, et rien n'est rangé sans une 2e touche (force, v967). */
+      { const V = b.force ? null : recuVente(R, String(fsVal(ex.note) || '')); if (V && V.sur) return out({ ok: false, vente: recuVenteDit(V) }, 200, origin); }
       if (nf) { nf = await recuKeep(env, data, mt); nf.n = String(b.name || (mt === 'application/pdf' ? 'Reçu.pdf' : 'Reçu')).slice(0, 80); }
       const D = recuDoc(Object.assign({}, R, { montant: Math.round(+fsVal(ex.amount) || 0) })); if (!D.lines && !D.supplier && !D.ref) return out({ error: 'rien à ranger' }, 422, origin);
       if (!D.gap) D.gap = 0; if (nf) D.files = files.concat([nf]); const ff = {}; Object.keys(D).forEach(k => { ff[k] = toFs(D[k]); });
@@ -1366,6 +1368,8 @@ async function waRoutes(req, env, url, origin, ctx) {
     const src = { type: 'base64', media_type: t, data: d }, part = t === 'application/pdf' ? { type: 'document', source: src } : { type: 'image', source: src };
     const cats = Array.isArray(b.cats) && b.cats.length ? b.cats : await recuCats(env);
     const R = await recuRead(env, part, cats); if (!R) return out({ error: 'lecture impossible' }, 502, origin);
+    /* Des ventes, ou un papier qui y ressemble : rien n'est préparé ; la page le dit et la personne choisit (v967). */
+    { const V = recuIn(R) ? null : recuVente(R); if (V) return out({ ok: true, r: R, d: recuDoc(R), sent: false, dup: null, vente: { txt: recuVenteDit(V), sur: V.sur, own: V.own } }, 200, origin); }
     let sent = false;
     if (b.confirm && R.lisible && Math.round(+R.montant || 0) > 0) {
       const f0 = Array.isArray(b.files) ? b.files.find(f => f && /^https:\/\/medias\.saloumuniversservices-groupe\.com\/pieces\//.test(String(f.u || ''))) : null;
@@ -3516,6 +3520,69 @@ async function recuInTask(env, who, I, cap, file, o) {
   if (who) T.who = { email: who.email, name: who.name, tel: who.tel || '' };
   return { T };
 }
+/* ===== Un papier de VENTES n'est jamais une dépense (le propriétaire, 24/12/2026, captures d'Elhadji, v967) =====
+   La photo du papier d'un vendeur (« 14000 x 12 = 168000 … T = 695000 F, 58 sacs ») était préparée comme une « Dépense : 695 000 F ».
+   recuVente() le reconnaît : dit par la lecture (nature = ventes), ou par sa forme (au moins deux lignes, seulement des prix et des quantités, ni magasin, ni numéro, ni article).
+   recuVenteTask() prépare « A vendu » du chargement (facture au nom du vendeur) : le vendeur est lu sous la photo, dans le vocal ou sur le papier ; sinon, un seul vendeur
+   a juste ce nombre de sacs chez lui : c'est proposé, avec « vérifiez ». Pas sûr : une question avec la liste numérotée. Rien n'est écrit avant le « oui ». */
+const VEN_MOT = /^(x|f|fr|frs|francs?|cfa|fcfa|xof|sacs?|saku|kgs?|kilos?|tonnes?|caisses?|cartons?|a|de|le|la|les|par|prix|total|tot|t|et|chacun|\d+)$/;
+/* Dans tout le logiciel, un papier de ventes et un papier de dépense ne se mélangent jamais (le propriétaire, 24/12/2026 : « pour tout le logiciel il doit toujours distinguer les papiers de vente et dépense ») :
+   sur = c'est bien une vente (dit par la lecture, par la personne, ou notre propre facture) ; pas sûr = seulement des prix et des quantités (des ventes, ou des journaliers payés) : on demande.
+   own = notre propre facture (V…, FAC…) prise en photo : une vente déjà faite. */
+const OWN_CO = /\b(saloum (automobile|auto|agro|univers)|suns groupe)\b/, OWN_NO = /^(v|fac[a-z]*|sl)[\s_-]?\d{2,}/i;
+function recuVente(R, cap) {
+  if (!R || !R.lisible) return null; const X = R.transfert || {}; if (+X.envoye || +X.recu || R.sens === 'recu') return null;
+  const n = aiNorm(cap || ''), dep = /\b(depense\w*|achat\w*|achete\w*|jend\w*|frais|commission\w*|salaires?|journaliers?|ouvriers?|transport)\b/.test(n), sell = /\b(vendus?|vendues?|ventes?|vend|vendre|jaay\w*)\b/.test(n);
+  const own = OWN_CO.test(aiNorm(R.fournisseur || '')) && (R.nature === 'ventes' || OWN_NO.test(String(R.numero || '').trim()));
+  if (!own && (dep || /\bpaye\w*|\bpaiement/.test(n)) && !sell) return null;
+  const L0 = (Array.isArray(R.lignes) ? R.lignes : []).map(l => { const m = Math.round(+l.montant || 0); let q = r3(+l.quantite || 0), px = Math.round(+l.pu || 0); if (!px && q > 0 && m > 0 && m % q === 0) px = m / q; if (q >= 1000 && px > 0 && px < 100) { const z = q; q = px; px = Math.round(z); } return { q, px, m: m || Math.round(q * px), d: aiNorm(l.designation || '') }; }).filter(l => l.m > 0);
+  const nu = L0.length > 0 && L0.every(l => l.d.split(' ').filter(Boolean).every(w => VEN_MOT.test(w))), shop = !!(String(R.fournisseur || '').trim() || String(R.numero || '').trim());
+  if (R.nature === 'ventes' && String(R.numero || '').trim() && !own && !sell) return null; /* le ticket numéroté d'un magasin, même titré « vente » : c'est nous qui achetons */
+  if (!own && R.nature !== 'ventes' && !(L0.length && !shop && (R.nature === 'doute' || sell || (nu && L0.length >= 2)))) return null;
+  const by = {}, L = []; L0.forEach(l => { if (by[l.px]) by[l.px].q = r3(by[l.px].q + l.q); else L.push(by[l.px] = { q: l.q, px: l.px }); }); /* deux lignes au même prix : une seule */
+  const total = L0.reduce((t, l) => t + l.m, 0), q = r3(L0.reduce((t, l) => t + l.q, 0)), ecrit = Math.round(+R.montant || 0), qw = r3(+R.quantite_totale || 0), one = new Set(L0.map(l => l.d.split(' ').filter(w => w && !VEN_MOT.test(w)).join(' ')).filter(Boolean)).size <= 1;
+  const ok = L0.length > 0 && L0.every(l => l.q > 0 && l.px > 0 && Math.abs(Math.round(l.q * l.px) - l.m) <= 1) && (!ecrit || ecrit === total) && (!qw || qw === q);
+  const A = one ? null : (R.lignes || []).filter(l => l && +l.montant).slice(0, 30).map(l => ({ n: String(l.designation || '').replace(/\s+/g, ' ').trim().slice(0, 60), q: r3(+l.quantite || 0), m: Math.round(+l.montant) })); /* plusieurs articles : chacun garde son nom */
+  return { L, A, q: one ? q : 0, total: total || ecrit, ok, one, own, no: own ? String(R.numero || '').trim().slice(0, 30) : '', sur: own || ((R.nature === 'ventes' || sell) && !dep), name: R.nature === 'ventes' && !own ? String(R.fournisseur || '').replace(/\s+/g, ' ').trim().slice(0, 60) : '' };
+}
+const venNb = q => String(q).replace('.', ','), venLignes = V => V.A ? V.A.map(l => (l.q > 0 && l.q !== 1 ? venNb(l.q) + ' × ' : '') + l.n + ' = ' + fmtF(l.m) + ' F').join(' ; ') : V.L.map(l => venNb(l.q) + ' × ' + fmtF(l.px) + ' F').join(' ; ');
+const venQuoi = V => (V.q ? venNb(V.q) + (V.sur ? ' vendus' : ' en tout') + ' pour ' : '') + fmtF(V.total) + ' F', venTitre = V => V.sur ? 'C\'est un papier de ventes, pas une dépense' : 'Ce papier ressemble à des ventes, pas à une dépense';
+const recuVenteTxt = V => (V.own ? '[Photo de NOTRE propre facture' + (V.no ? ' ' + V.no : '') + ' : une VENTE, pas une dépense.' : V.sur ? '[Photo d\'un papier de VENTES, pas une dépense.' : '[Photo d\'un papier de prix et de quantités : des VENTES ou une DÉPENSE, ce n\'est pas écrit.') + (V.name ? ' Nom écrit : ' + V.name + '.' : '') + (V.L.length ? ' Lignes (quantité × prix) : ' + venLignes(V) + '.' : '') + ' Total : ' + venQuoi(V) + (V.ok ? '' : ' (lecture pas sûre)') + ']';
+const VEN_FAIRE = V => V.own ? 'Cette vente est sans doute déjà dans le logiciel : cherche d\'abord la facture. Ne refais jamais la vente, et jamais noter_depense.' : (V.sur ? 'Prépare la VENTE, jamais noter_depense. ' : 'C\'est la personne qui dit si ce sont des ventes ou une dépense ; si son message ne le dit pas, une seule question : « Ce sont des ventes ou une dépense ? ». DÉPENSE (journaliers payés, achat…) : noter_depense avec le total. VENTES : ') + 'Vendeur d\'un chargement de Saloum Agro : chargement_agro, action vendu, vendeur, lignes ' + (V.L.length && V.one ? JSON.stringify(V.L.map(l => ({ quantite: l.q, prix: l.px }))) : 'lues sur le papier') + ' (toutes, sans rien changer), et numero du chargement. Vente à un client, sans chargement : faire_vente (chaque article avec sa quantité et son prix).' + (V.sur ? ' Seulement si la personne dit clairement que c\'est un achat ou une dépense : noter_depense.' : '');
+const recuVenteQ = V => (V.own ? 'C\'est notre propre facture' + (V.no ? ' ' + V.no : '') + ' (' + fmtF(V.total) + ' F) : une vente, pas une dépense. Je ne note rien. Dites-moi ce que vous voulez en faire : la retrouver, l\'envoyer, noter un paiement…'
+  : V.sur ? 'J\'ai bien lu un papier de ventes, pas une dépense : ' + venQuoi(V) + '.' + (V.ok ? '' : ' Je ne suis pas sûr de chaque ligne.') + (V.one ? ' Qui a vendu, et pour quel chargement ?' : ' C\'est vendu à qui, et c\'est payé comment ?')
+    : 'J\'ai bien lu ce papier : ' + venQuoi(V) + '.' + (V.ok ? '' : ' Je ne suis pas sûr de chaque ligne.') + ' Ce sont des ventes ou une dépense ?\n\nVentes : dites-moi qui a vendu. Dépense : dites-moi à quoi elle a servi.') + (V.own ? '' : '\n\nVous pouvez l\'écrire ou le dire en vocal, en français ou en wolof.' + (V.sur ? ' Si c\'est autre chose, dites-moi quoi.' : ''));
+/* Ce que dit le logiciel (« Lire un reçu », « Joindre le reçu ») devant un papier de ventes. */
+const recuVenteDit = V => V.own ? 'C\'est notre propre facture' + (V.no ? ' ' + V.no : '') + ' (' + fmtF(V.total) + ' F) : une vente, pas une dépense.' : venTitre(V) + ' : ' + venQuoi(V) + '.';
+const recuVenteAsk = (V, cap) => recuVenteTxt(V) + (cap ? '\nÉcrit sous la photo : « ' + cap + ' »' : '') + '\n[' + VEN_FAIRE(V) + (V.own ? '' : ' Si on ne sait pas qui a vendu, pose une seule question courte.') + ']';
+/* cap = ce qui est écrit sous la photo (et le message qui l'explique) ; o = { txt, list } : le message qui suit la photo, et la liste numérotée déjà montrée.
+   Rend { T } (la fiche), { said, list } (une question ou ce qui empêche), ou null (à l'assistant de comprendre). */
+async function recuVenteTask(env, who, V, cap, o) {
+  if (!V.ok || !V.one || V.own) return null;
+  const tok = await saToken(env), A = [], LL = (await fsQuery(tok, 'cultures', ['kind', 'status', 'pname', 'dest', 'day', 'q', 'unit', 'vend', 'ventes', 'pertes', 'at'], ['kind', 'lot'])).filter(L => L.status !== 'fini').sort((x, y) => String(x.day || '').localeCompare(String(y.day || '')) || (+x.at || 0) - (+y.at || 0));
+  for (const L of LL) for (const v of L.vend || []) A.push({ L, v, left: await lotLeft(tok, L, v), id: L.id + '|' + v.id }); if (!A.length) return null;
+  const t = [cap, V.name].filter(Boolean).join(' · '), W = aiNorm(t).split(' '), nk = x => aiNorm(x.v.name);
+  let hit = A.filter(x => { const w = nk(x).split(' ').filter(z => z.length >= 3); return w.length && w.every(z => W.indexOf(z) >= 0); });
+  if (!hit.length && (o || V.name)) { const S = agroWho(A.filter(x => nk(x).split(' ').length >= 2).map(x => x.v), t, true).map(h => aiNorm(h.c.name)); hit = A.filter(x => S.indexOf(nk(x)) >= 0); } /* nom entendu dans un vocal ou lu sur le papier : comparé en sons */
+  if (new Set(hit.map(nk)).size > 1) return null;
+  const named = hit.length > 0, solo = new Set(A.map(nk)).size === 1, C = named ? hit : A; let pick = null, guess = false;
+  if (o && (o.list || []).length) { const tx = lotDates(o.txt), m = /(?:^|[^\d\/])(\d{1,2})(?![\d\/]|\s*(?:sacs?|kg|kilos?)\b)/.exec(tx), n = m ? +m[1] : /\d\/\d/.test(tx) ? 0 : lotWord(tx), id = n > 0 ? o.list[n - 1] : n < 0 ? o.list[o.list.length - 1] : ''; pick = (id && A.find(x => x.id === id)) || null; if (pick && named && nk(pick) !== nk(hit[0])) return null; }
+  if (!pick && (named || solo || /\b\d{1,2}\/\d{1,2}\b/.test(lotDates(t)))) { const ord = Array.from(new Set(C.map(x => x.L))), P = ord.length > 1 ? lotPick(ord, t) : null, c = P ? C.filter(x => x.L === P) : []; if (c.length === 1) pick = c[0]; }
+  if (o && !named && !pick) return null; /* le message ne dit ni qui ni quel chargement */
+  if (!pick) { const can = C.filter(x => x.left >= V.q - 1e-6), eq = can.filter(x => Math.abs(x.left - V.q) < 1e-6); pick = named && C.length === 1 ? C[0] : (named || solo && V.sur) && can.length === 1 ? can[0] : eq.length === 1 ? eq[0] : null; guess = !!pick && !named; }
+  if (!V.sur && !named && !pick && cap) return null; /* ventes ou dépense : ce qui est écrit sous la photo le dit peut-être, à l'assistant de comprendre */
+  const lab = x => x.v.name + ' · ' + lotTxt(x.L) + ' (il lui reste ' + venNb(x.left) + ')', head = venTitre(V) + ' : ' + venQuoi(V) + '.';
+  if (!pick) { const Q = C.filter(x => x.left > 0), l = (Q.length ? Q : C).slice(0, 12); return { said: head + '\n\n' + (named ? 'Pour quel chargement ?' : 'C\'est la vente de quel vendeur ?') + '\n' + l.map((x, i) => (i + 1) + ') ' + lab(x)).join('\n') + '\n\nRépondez par écrit ou en vocal, par exemple « numéro 1 ». ' + (V.sur ? 'Si c\'est autre chose, dites-moi quoi.' : 'Si c\'est une dépense, dites-moi à quoi elle a servi.'), list: l.map(x => x.id) }; }
+  const T = await bossOrder2(env, 'chargement_agro', { action: 'vendu', _lot: pick.L.id, vendeur: pick.v.name, lignes: V.L.map(l => ({ quantite: l.q, prix: l.px })), _cap: true }, null, who);
+  if (!T || !T.kind) return { said: head + '\n\nJe ne peux pas la noter pour ' + pick.v.name + ' (' + lotTxt(pick.L) + ') : ' + ((T && (T.impossible || T.erreur)) || 'lecture impossible') + '.\nDites-moi le bon vendeur ou le bon chargement, par écrit ou en vocal.', list: A.filter(x => x.left > 0).slice(0, 12).map(x => x.id) };
+  if (guess) T.preview += '\n⚠️ Le nom du vendeur n\'est pas écrit : trouvé d\'après le nombre (' + venNb(V.q) + '). Vérifiez.' + (V.sur ? '' : ' Si c\'est une dépense, dites-moi à quoi elle a servi.');
+  if (who) T.who = { email: who.email, name: who.name, tel: who.tel || '' };
+  return { T };
+}
+/* Le même papier renvoyé : la vente attend déjà son « oui ». */
+const venSame = (a, b) => !!(a && b && a.kind === 'lot' && b.kind === 'lot' && a.payload && b.payload && a.payload.action === 'vendu' && b.payload.action === 'vendu' && a.payload.lot === b.payload.lot && a.payload.v === b.payload.v && JSON.stringify(a.payload.lignes) === JSON.stringify(b.payload.lignes));
+/* La même photo préparée avant comme une dépense (avant la v967) : cette fiche est retirée. */
+const venFaux = (x, V) => !!(x && x.kind === 'depense' && x.payload && Math.round(+x.payload.amount || 0) === V.total && (x.payload.lines || []).length > 1);
 /* ===== La capture d'abord, l'explication ensuite (le propriétaire, 23/12/2026 : « on doit aussi pouvoir envoyer la capture et après envoyer un vocal en wolof ou en français », v960) =====
    Avant : le vocal arrivait pendant que la photo se lisait encore (l'assistant répondait alors sans l'avoir vue), et la photo n'était pas jointe à la fiche faite d'après le vocal.
    Maintenant la dernière capture de chacun est gardée 2 heures (ai/conv/_cap-<numéro>) : ce qui y est lu, le fichier, et si une question attend.
@@ -3564,8 +3631,17 @@ const capAbout = (X, txt) => !!X && (!!X.ask || Date.now() - (+X.at || 0) < 10 *
 /* Clair sans l'assistant : le vendeur est nommé (ou c'est la réponse courte à notre question), le chargement est dit, et rien d'autre (frais, partage, question…) n'est demandé. */
 const CAP_HARD = /\b(frais|fraix|moitie|partag\w*|pas|non|sauf|facture|depense\w*|client|vendu\w*|vente\w*|reste|combien|pourquoi|annul\w*|supprim\w*|chang\w*|erreur|trompe\w*|rembours\w*|dette|bor|mandiaye|manjaay|dis|dites|wax\w*|envoie|appelle|dedet|deedeet|amul|bokkul|nata|naata|lan|kan|ndax)\b/;
 async function capDet(env, who, X, txt) {
-  if (!X || X.k !== 'recu' || !X.I) return null;
+  if (!X || !(X.k === 'recu' ? X.I : X.k === 'vente' && X.V)) return null;
   const t = String(txt || '').split('\n[Le même vocal')[0].trim(), n = aiNorm(t), W = n.split(' ').filter(Boolean);
+  if (X.k === 'vente') { /* le papier de ventes d'un vendeur, expliqué par ce message (v967) */
+    if (!W.length || W.length > 30 || /\?/.test(t) || CAP_HARD.test(n.replace(/\b(vendu\w*|vente\w*)\b/g, ' '))) return null;
+    if ((t.replace(/(\d)[\s.\u00a0\u202f](?=\d{3}\b)/g, '$1').match(/\d{4,}/g) || []).map(Number).some(v => v !== X.V.total && !(v > 2000 && v < 2100))) return null;
+    if (X.V.own) return null;
+    /* « des ventes » tout seul, en réponse à « ventes ou dépense ? » : la question suivante, qui a vendu. */
+    const seul = !X.V.sur && /^((c ?est|ce sont|sont|oui|des|les|la|une|ay) )*(ventes?|vendus?|jaay)$/.test(n), V = seul ? Object.assign({}, X.V, { sur: true }) : X.V;
+    const P = seul ? await recuVenteTask(env, who, V, X.cap) || { said: recuVenteQ(V) } : await recuVenteTask(env, who, V, [X.cap, t].filter(Boolean).join(' · '), { txt: t, list: X.list || [] }); if (!P) return null;
+    if (P.T) P.T.cap = X.id; else { P.V = V; P.list = P.list || []; } return P;
+  }
   if (!W.length || W.length > 30 || /\?/.test(t) || CAP_HARD.test(n)) return null;
   const big = (t.replace(/\b\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?\b|\b20\d\d\b/g, ' ').replace(/(\d)[\s.\u00a0\u202f](?=\d{3}\b)/g, '$1').match(/\d{4,}/g) || []).map(Number);
   if (big.some(v => v !== X.I.sent && v !== X.I.got)) return null; /* une autre somme : à l'assistant de comprendre */
@@ -3582,23 +3658,29 @@ async function capTxt(env, X, txt) {
   } catch (e) {}
   const I = X.I, D = X.D || {}, s = '\n[Il vient d\'envoyer une photo, et ce message l\'explique sans doute. ' +
     (X.k === 'recu' ? recuInTxt(I) + (X.cap ? ' Écrit sous la photo : « ' + X.cap + ' ».' : '') + ' Prépare la fiche de cet ARGENT REÇU, jamais noter_depense : vendeur d\'un chargement → chargement_agro, action argent, montant ' + I.sent + ', moyen ' + I.mode + (I.fee ? ', frais_envoi ' + I.fee + ' (s\'il dit que les frais sont à la charge du vendeur : montant ' + I.got + ' et pas de frais_envoi)' : '') + ', et numero pour le chargement ; client qui paie ce qu\'il doit → encaisser_paiement ou signaler_argent_recu.'
-      : 'Reçu lu : ' + (X.amount ? fmtF(X.amount) + ' F' : 'montant pas lisible') + (X.date ? ', le ' + String(X.date).split('-').reverse().join('/') : '') + (D.supplier ? ', chez ' + D.supplier : '') + (X.mode ? ', payé en ' + X.mode : '') + (D.ref ? ', n° ' + D.ref : '') + (X.cap ? '. Écrit sous la photo : « ' + X.cap + ' »' : '') + '. S\'il dit à quoi elle a servi : noter_depense' + (X.amount ? ' avec ce même montant (' + X.amount + ')' : '') + (X.date ? ', ce jour' : '') + (X.mode ? ', ce moyen' : '') + ', la bonne catégorie et le bon détail. S\'il dit que c\'est de l\'argent REÇU (avance, versement d\'un vendeur, client qui paie) : jamais une dépense, mais chargement_agro action argent, ou encaisser_paiement.') +
+      : X.k === 'vente' ? recuVenteTxt(X.V) + (X.cap ? ' Écrit sous la photo : « ' + X.cap + ' ».' : '') + ' ' + VEN_FAIRE(X.V)
+      : 'Reçu lu : ' + (X.amount ? fmtF(X.amount) + ' F' : 'montant pas lisible') + (X.date ? ', le ' + String(X.date).split('-').reverse().join('/') : '') + (D.supplier ? ', chez ' + D.supplier : '') + (X.mode ? ', payé en ' + X.mode : '') + (D.ref ? ', n° ' + D.ref : '') + (X.cap ? '. Écrit sous la photo : « ' + X.cap + ' »' : '') + '. S\'il dit à quoi elle a servi : noter_depense' + (X.amount ? ' avec ce même montant (' + X.amount + ')' : '') + (X.date ? ', ce jour' : '') + (X.mode ? ', ce moyen' : '') + ', la bonne catégorie et le bon détail. S\'il dit que c\'est de l\'argent REÇU (avance, versement d\'un vendeur, client qui paie) : jamais une dépense, mais chargement_agro action argent, ou encaisser_paiement.' +
+        ((D.lines || []).length ? ' S\'il dit que c\'est ce qu\'un vendeur a VENDU : jamais une dépense, mais chargement_agro action vendu, avec toutes ces lignes : ' + JSON.stringify(D.lines.slice(0, 20).map(l => ({ quantite: l.q, prix: l.pu || Math.round(l.m / (l.q || 1)) }))) + '.' : '')) +
     ' La photo et le numéro du reçu sont joints tout seuls, et la nouvelle fiche remplace celle de la photo (ne la retire pas toi-même).' + (lots ? '\nChargements en cours, par vendeur (1 = le plus ancien) :\n' + lots + '\nUn nom entendu dans un vocal peut être mal écrit : prends le vendeur le plus proche de cette liste.' : '') +
     '\nWolof : benn = 1, ñaar = 2, ñett = 3, ñeent = 4 ; bu njëkk = le premier, ñaareel = le deuxième, bu mujj = le dernier ; xaalis = argent. S\'il manque une chose, une seule question courte. Si son message parle d\'autre chose, réponds-y normalement, sans parler de la photo.]';
   const i = String(txt).indexOf('\n[Le même vocal'); return i < 0 ? txt + s : txt.slice(0, i) + s + txt.slice(i);
 }
-const capSums = X => X.k === 'recu' ? [X.I.sent, X.I.got] : [Math.round(+X.amount || 0)], capRef = X => String((X.k === 'recu' ? X.I && X.I.ref : X.D && X.D.ref) || '').replace(/[^\w-]/g, '').slice(0, 40);
-/* Avant de préparer « A remis l'argent » : le numéro du reçu (jamais compté deux fois) et la photo. */
+const capSums = X => X.k === 'recu' ? [X.I.sent, X.I.got] : [Math.round(+X.amount || 0)].concat(X.V && X.V.total ? [X.V.total] : []), capRef = X => String((X.k === 'recu' ? X.I && X.I.ref : X.D && X.D.ref) || '').replace(/[^\w-]/g, '').slice(0, 40);
+/* Avant de préparer « A remis l'argent » : le numéro du reçu (jamais compté deux fois) et la photo.
+   « A vendu » (v967) : la vente qui fait le total du papier est bien celle de la photo ; sa fiche remplace celle que la photo seule avait préparée
+   (24/12/2026 : la fausse dépense de 695 000 F attendait encore à côté de la vente de 695 000 F, et « oui » aurait enregistré les deux). */
 function capFill(X, name, a) {
+  if (X && name === 'chargement_agro' && a.action === 'vendu') { const s = (Array.isArray(a.lignes) ? a.lignes : []).reduce((t, l) => t + Math.round((+(l && l.quantite) || 0) * (+(l && l.prix) || 0)), 0); if (s > 0 && X.k !== 'recu' && (!X.amount || capSums(X).indexOf(s) >= 0)) a._cap = true; return; }
   if (!X || name !== 'chargement_agro' || a.action !== 'argent' || capSums(X).indexOf(Math.round(+a.montant || 0)) < 0) return;
   if (!a.numero_recu) a.numero_recu = capRef(X); if (X.file) a._files = [X.file]; a._cap = true;
 }
 /* La fiche préparée est-elle celle de la capture ? Une dépense reçoit alors la photo et les lignes du reçu. */
 function capLink(X, T, a) {
-  if (!X || !T || !T.payload) return; const P = T.payload, m = Math.round(+(P.m != null ? P.m : P.amount) || 0), ok = capSums(X).indexOf(m) >= 0 || (X.k === 'dep' && !X.amount);
-  if (T.kind === 'lot' ? !(a && a._cap) : !ok || ['depense', 'paie', 'argent', 'encaisse'].indexOf(T.kind) < 0) return;
+  if (!X || !T || !T.payload) return; const P = T.payload, vt = T.kind === 'vente' && X.k !== 'recu', m = Math.round(+(vt ? P.ttc : P.m != null ? P.m : P.amount) || 0), ok = capSums(X).indexOf(m) >= 0 || (X.k !== 'recu' && !vt && !X.amount);
+  if (T.kind === 'lot' ? !(a && a._cap) : !ok || (['depense', 'paie', 'argent', 'encaisse'].indexOf(T.kind) < 0 && !vt)) return;
   T.cap = X.id; if (T.kind !== 'depense') return;
-  const D = X.k === 'dep' ? X.D || {} : {}; ['lines', 'supplier', 'ref', 'time', 'gap'].forEach(k => { if (D[k] != null && P[k] == null) P[k] = D[k]; });
+  const D = X.k !== 'recu' ? X.D || {} : {}; ['lines', 'supplier', 'ref', 'time', 'gap'].forEach(k => { if (D[k] != null && P[k] == null) P[k] = D[k]; });
+  if (X.k === 'vente' && X.V && X.V.sur) T.preview = '⚠️ Ce papier montrait des ventes : vérifiez que c\'est bien une dépense.\n\n' + T.preview;
   if (X.file) P.files = [X.file]; T.preview += recuLinesTxt(D) + (X.file ? '\nReçu joint.' : '');
 }
 async function recuRead(env, part, cats, cap) {
@@ -3606,6 +3688,8 @@ async function recuRead(env, part, cats, cap) {
   const tool = { name: 'depense', description: 'Ce que dit le reçu.', input_schema: { type: 'object', properties: {
     lisible: { type: 'boolean', description: 'true seulement si c\'est un reçu, un ticket, un bon ou une facture d\'une dépense payée par l\'entreprise, et qu\'il se lit ; aussi la facture d\'un service en ligne payé par carte (Claude / Anthropic, Google, Meta, Cloudflare, ElevenLabs…), même en anglais, en dollars ou en euros, même si elle écrit « Amount due » ; aussi l\'avis de paiement d\'une carte bancaire ou prépayée, de Wave ou d\'Orange Money (capture d\'écran de l\'application : « Achat chez … », « Paiement à … », montant débité, « Effectué ») : c\'est ce qui est vraiment sorti, en francs CFA ; aussi un transfert Wave ou Orange Money entre deux personnes, envoyé OU reçu (remplis alors « sens » et « transfert »). false pour une photo de véhicule ou de pièce, un devis, une proforma, une facture faite par Saloum à un client, un document illisible.' },
     montant: { type: 'number', description: 'Total payé, en francs CFA (nombre entier, sans espace). 0 si introuvable, ou si le document est dans une autre monnaie (remplis alors devise et montant_devise). Sur un avis de carte ou de Wave : le montant débité (dans « -21.169F », le point sépare les milliers : 21169), jamais le solde qui reste.' },
+    nature: { type: 'string', enum: ['depense', 'ventes', 'doute'], description: 'À toujours remplir : est-ce de l\'argent qui SORT ou qui RENTRE ? ventes = un papier, un cahier ou un carnet, souvent écrit à la main, où quelqu\'un de chez nous ou un vendeur a noté CE QU\'IL A VENDU : une ligne par prix, le prix multiplié par le nombre de sacs, de kilos ou de caisses (« 14000 x 12 = 168000 »), un total, parfois « 58 sacs » ; ou des articles vendus dans la journée (« ventes du jour ») ; ou la personne écrit sous la photo que c\'est une vente. C\'est de l\'argent qui rentre, jamais une dépense : lisible = true, montant = le total, chaque ligne avec pu = le prix et quantite = le nombre, fournisseur = seulement le nom de la personne qui a vendu s\'il est écrit. depense = tout ce que NOUS avons payé (le plus souvent) : le reçu, le ticket ou la facture d\'un magasin où nous achetons (même s\'il porte le mot « vente » ou « bon de vente »), une liste de frais, de courses, de carburant, de transport, des journaliers ou des ouvriers payés. doute = seulement si rien ne dit si c\'est vendu ou acheté (des prix et des quantités sans magasin, sans article et sans aucun mot).' },
+    quantite_totale: { type: 'number', description: 'Papier de ventes seulement : le nombre total écrit à part (« 58 sacs » = 58). 0 s\'il n\'est pas écrit.' },
     sens: { type: 'string', enum: ['sorti', 'recu'], description: 'recu = seulement un transfert Wave ou Orange Money où c\'est NOUS qui recevons l\'argent (écrit sous la photo : « avance », « versement », « il a remis », « il a payé », avec le nom d\'un client ou d\'un vendeur). sorti = tout le reste.' },
     transfert: { type: 'object', description: 'Seulement pour un transfert Wave ou Orange Money où l\'expéditeur et le destinataire sont écrits : recopie exactement ce qui est écrit.', properties: { expediteur: { type: 'string' }, expediteur_tel: { type: 'string', description: 'le numéro écrit sous l\'expéditeur' }, destinataire: { type: 'string' }, destinataire_tel: { type: 'string', description: 'le numéro écrit sous le destinataire' }, envoye: { type: 'number', description: '« Montant envoyé », en F (240.000F = 240000)' }, recu: { type: 'number', description: '« Montant reçu », en F' }, frais: { type: 'number', description: '« Frais », en F' } } },
     devise: { type: 'string', description: 'La monnaie du document : XOF (francs CFA, le plus souvent), USD (dollars), EUR (euros)… Code de 3 lettres.' },
@@ -3620,15 +3704,16 @@ async function recuRead(env, part, cats, cap) {
     heure: { type: 'string', description: 'L\'heure écrite sur le reçu, HH:MM. Vide si absente.' },
     lignes: { type: 'array', description: 'TOUTES les lignes du reçu, dans le même ordre, recopiées exactement (mêmes mots, mêmes abréviations, même orthographe, majuscules gardées). Ajoute aussi en lignes la remise (montant négatif), la TVA, le transport, si elles sont écrites, pour que la somme des montants donne le total. Liste vide si le reçu n\'a pas de lignes.', items: { type: 'object', properties: {
       reference: { type: 'string', description: 'La référence ou le code de l\'article, écrit comme sur le reçu (ex. MRF80). Vide s\'il n\'y en a pas.' }, designation: { type: 'string' }, quantite: { type: 'number', description: 'La quantité écrite (décimales gardées). 1 si rien n\'est écrit.' }, unite: { type: 'string', description: 'L\'unité écrite (m, kg, L, sac…), sinon vide.' }, pu: { type: 'number', description: 'Le prix unitaire écrit, en F (dans la monnaie du document si ce n\'est pas le franc CFA). 0 s\'il n\'est pas écrit.' }, montant: { type: 'number', description: 'Le montant de la ligne écrit sur le reçu, en F (dans la monnaie du document si ce n\'est pas le franc CFA).' } }, required: ['designation', 'montant'] } },
-    sur: { type: 'boolean', description: 'true seulement si le total et la date se lisent sans aucun doute.' } }, required: ['lisible', 'montant', 'sur'] } };
-  const sys = 'Tu lis des reçus, factures et bons d\'achat de Saloum Univers Services Groupe (Sénégal : garage BMW Saloum Automobile, champs et poissons Saloum Agro). Les montants sont en francs CFA, sauf les factures étrangères (services en ligne payés par carte : Claude / Anthropic, Google, Meta…) : alors montant = 0, devise et montant_devise, et les lignes dans la monnaie du document ; le logiciel convertit au taux du jour. L\'avis de débit d\'une carte (ou de Wave, Orange Money) est en francs CFA : c\'est le vrai montant sorti, frais de change compris. Lis le TOTAL réellement payé (pas un sous-total ni un prix unitaire). Recopie le reçu EXACTEMENT, sans aucune différence : chaque ligne avec ses mots à lui, ses quantités, ses prix et ses montants tels qu\'ils sont écrits ; ne résume pas, ne corrige pas, ne regroupe pas, ne traduis pas. N\'invente rien : ce qui ne se lit pas reste vide et sur = false.\nCATÉGORIES (clé : nom) :\n' + list;
+    sur: { type: 'boolean', description: 'true seulement si le total et la date se lisent sans aucun doute.' } }, required: ['lisible', 'montant', 'nature', 'sur'] } };
+  const sys = 'Tu lis des reçus, factures et bons d\'achat de Saloum Univers Services Groupe (Sénégal : garage BMW Saloum Automobile, champs et poissons Saloum Agro). Les montants sont en francs CFA, sauf les factures étrangères (services en ligne payés par carte : Claude / Anthropic, Google, Meta…) : alors montant = 0, devise et montant_devise, et les lignes dans la monnaie du document ; le logiciel convertit au taux du jour. L\'avis de débit d\'une carte (ou de Wave, Orange Money) est en francs CFA : c\'est le vrai montant sorti, frais de change compris. Lis le TOTAL réellement payé (pas un sous-total ni un prix unitaire). Recopie le reçu EXACTEMENT, sans aucune différence : chaque ligne avec ses mots à lui, ses quantités, ses prix et ses montants tels qu\'ils sont écrits ; ne résume pas, ne corrige pas, ne regroupe pas, ne traduis pas. N\'invente rien : ce qui ne se lit pas reste vide et sur = false.\nAttention : un papier de prix multipliés par des quantités (« 14000 x 12 = 168000 ») avec un total, sans magasin ni article, est le plus souvent la liste des VENTES d\'un vendeur de sacs ou de fruits, parfois des journaliers payés : regarde chaque mot du papier et ce qui est écrit sous la photo, puis dis nature = ventes, depense ou doute. Ne mélange jamais une vente et une dépense.\nCATÉGORIES (clé : nom) :\n' + list;
   try {
     const ask = async fast => { const r = await aiCall(Object.assign({}, env, fast ? { FAST: true } : {}), { max_tokens: 3000, system: sys + (fast ? '' : '\nPRENDS LE TEMPS : relis chaque ligne deux fois, vérifie que quantité × prix unitaire = montant de la ligne et que la somme des lignes = le total écrit. Compare chaque chiffre avec le reçu avant de répondre.'), messages: [{ role: 'user', content: [part, { type: 'text', text: 'Lis ce reçu et remplis la fiche « depense ».' + (cap ? '\nÉcrit par la personne sous la photo (peut avoir des fautes) : « ' + String(cap).slice(0, 300) + ' ». Cela dit à quoi sert l\'argent : sers-t\'en pour « sens », la catégorie et le détail ; les montants viennent seulement du reçu.' : '') }] }], tools: [tool], tool_choice: { type: 'tool', name: 'depense' } }, { force: 'depense' });
       const u = ((r && r.j && r.j.content) || []).find(c => c.type === 'tool_use' && c.name === 'depense'); return u ? u.input : null; };
     /* Ne pas se tromper (demande du propriétaire, 07/12/2026) : si la 1re lecture n'est pas sûre ou si les lignes ne donnent pas le total, une 2e lecture, plus attentive, recompare tout. */
-    const ok = x => { if (!x) return false; const L = Array.isArray(x.lignes) ? x.lignes : [], sum = L.reduce((t, l) => t + Math.round(+l.montant || 0), 0), tot = Math.round(+x.montant || 0); return !!x.sur && tot > 0 && (!L.length || sum === tot) && L.every(l => !(+l.pu) || !(+l.quantite) || Math.abs(Math.round(+l.quantite * +l.pu) - Math.round(+l.montant || 0)) <= 1); };
-    const a = await fxConv(env, await ask(AI_MIX)); if (ok(a)) return a;
-    const b = await fxConv(env, await ask(false).catch(() => null)); if (ok(b)) return b; return b && b.lisible ? b : a;
+    const ok = x => { if (!x) return false; { const V = recuVente(x, cap); if (V) return V.ok; } /* papier de ventes : les calculs prouvent la lecture, la date n'y est presque jamais (v967) */ const L = Array.isArray(x.lignes) ? x.lignes : [], sum = L.reduce((t, l) => t + Math.round(+l.montant || 0), 0), tot = Math.round(+x.montant || 0); return !!x.sur && tot > 0 && (!L.length || sum === tot) && L.every(l => !(+l.pu) || !(+l.quantite) || Math.abs(Math.round(+l.quantite * +l.pu) - Math.round(+l.montant || 0)) <= 1); };
+    const fin = x => { if (x && recuVente(x, cap)) x.sur = false; return x; }; /* « Lire un reçu » du logiciel n'enregistre jamais tout seul un papier de ventes (v967) */
+    const a = await fxConv(env, await ask(AI_MIX)); if (ok(a)) return fin(a);
+    const b = await fxConv(env, await ask(false).catch(() => null)); if (ok(b)) return fin(b); return fin(b && b.lisible ? b : a);
   } catch (e) { return null; }
 }
 /* Facture en dollars ou en euros (le propriétaire, 17/12/2026 : la facture du crédit Claude, « Invoice … $31.86 USD », envoyée sur WhatsApp, répondait
@@ -3722,9 +3807,10 @@ async function recuKeep(env, b64, mime) {
   await env.MEDIA.put(k, buf, { httpMetadata: { contentType: mime } }); return { u: 'https://medias.saloumuniversservices-groupe.com/' + k, n: 'Reçu WhatsApp', t: mime === 'application/pdf' ? 'pdf' : 'img' };
 }
 /* La fiche de la dépense lue, au format des tâches (même calcul que « noter_depense »). L'équipe agro ne note que des dépenses Saloum Agro. */
-async function recuTask(env, R, file, teamWhoObj, act, waiting) {
+async function recuTask(env, R, file, teamWhoObj, act, waiting, cap) {
   /* « Lire un reçu » du logiciel : de l'argent reçu n'est jamais une dépense (v959). */
   { const I = recuIn(R); if (I) return { dup: 'Cette capture montre de l\'argent REÇU (' + fmtF(I.sent) + ' F' + (I.fromName ? ' de ' + I.fromName : '') + ') : ce n\'est pas une dépense. Vendeur d\'un chargement : Produits › Chargements, touche « A remis l\'argent ». Client : « Le client a payé » sur sa facture.' }; }
+  { const V = recuVente(R, cap); if (V) return { dup: recuVenteDit(V) }; }
   const today = new Date().toISOString().slice(0, 10), day = /^\d{4}-\d{2}-\d{2}$/.test(R.date || '') && R.date <= today ? R.date : today;
   const a = { montant: Math.round(+R.montant || 0), categorie: R.categorie || 'autres', activite: teamWhoObj && !teamWhoObj.full ? 'agro' : (['auto', 'suns', 'agro', 'commun'].indexOf(act) >= 0 ? act : R.activite || 'commun'), moyen: R.mode || 'especes', jour: day, detail: String(R.detail || '').slice(0, 160) };
   const T = await bossOrder(env, 'noter_depense', a); if (!T || T.erreur || T.impossible) return null;
@@ -4857,8 +4943,11 @@ function lotWord(txt) {
   }
   return 0;
 }
+/* « 17 décembre » se lit comme « 17/12 » (v967). */
+const LOT_MOIS = { janvier: 1, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6, juillet: 7, aout: 8, septembre: 9, octobre: 10, novembre: 11, decembre: 12, desambar: 12 };
+const lotDates = t => String(t || '').replace(/(\d{1,2})(?:er)?\s+([a-zà-ÿ]{3,9})/gi, (x, d, m) => { const k = LOT_MOIS[aiNorm(m)]; return k ? d + '/' + k : x; });
 function lotPick(ord, txt, num) {
-  const T = String(txt || ''), one = l => l.length === 1 ? l[0] : null;
+  const T = lotDates(txt), one = l => l.length === 1 ? l[0] : null;
   let n = Math.round(+num || 0); if (!(n > 0)) { const m = /(?:n\s?[°º]|\bno\b\.?|n[ui]m[eé]ros?|chargement)\s*(\d{1,2})(?![\d\/-]|[.,]\d|\s*(?:sacs?|kg|kilos?|tonnes?|caisses?|cartons?|pi[eè]ces?)\b)/i.exec(T); n = m ? +m[1] : lotWord(T); }
   if (n < 0) return ord[ord.length - 1] || null;
   if (n > 0) return ord[n - 1] || null;
@@ -4938,7 +5027,7 @@ async function bossOrder2(env, name, a, one, who) {
         (vend.length ? '\nVendeurs :\n' + vend.map(V => '- ' + V.name + ' (' + V.tel + ') : ' + V.q + ' ' + unit(L0, V.q) + ', commission ' + fmtF(V.com) + ' F par ' + unit(L0, 1) + (V.garde ? ' (il la garde)' : ' (payée à part)')).join('\n') + (q - vq > 0 ? '\nPas encore donnés : ' + r3(q - vq) : '') : '\nVendeurs : à ajouter ensuite'),
         ok: 'enregistrer ce chargement', payload: { action: 'nouveau', doc: Object.assign({ kind: 'lot', status: 'cours', pid: P.id, pname: String(P.name).slice(0, 120), unit: P.unit || '', q, day, dest, fr, vend, ventes: [], pertes: [], frais: [] }, P.sacKg ? { sacKg: +P.sacKg } : {}, C ? { culture: C.id, cultureName: cultLabel(C) } : {}, gone ? { old: true } : {}), frais, mode, stk } };
     }
-    const F = await lotFind(tok, [a.chargement, a.produit, a.destination].filter(Boolean).join(' '), a.vendeur, a.numero);
+    const F = a._lot ? { one: { id: String(a._lot) }, list: [] } : await lotFind(tok, [a.chargement, a.produit, a.destination].filter(Boolean).join(' '), a.vendeur, a.numero); /* _lot : chargement déjà trouvé (papier de ventes, v967) */
     if (!F.one) return F.many ? { erreur: 'plusieurs chargements en cours : ' + F.many.map((L, i) => (i + 1) + ') ' + lotTxtQ(L)).join(' ; ') + '. Demande lequel en montrant cette liste avec les numéros, puis rappelle l\'outil avec « numero ».', lots: F.many.map((L, i) => (i + 1) + ') ' + lotTxtQ(L)) } : { impossible: 'aucun chargement en cours' + (F.list.length ? '' : ' : il faut d\'abord en créer un (action nouveau)') };
     const L = await lotGet(tok, F.one.id); if (!L) return { impossible: 'chargement introuvable' };
     if (act === 'frais') {
@@ -4962,9 +5051,12 @@ async function bossOrder2(env, name, a, one, who) {
     const left = await lotLeft(tok, L, V);
     if (act === 'vendu') {
       const lines = (Array.isArray(a.lignes) ? a.lignes : []).map(l => ({ q: r3(+l.quantite || 0), px: Math.round(+l.prix || 0) })).filter(l => l.q > 0 && l.px > 0); if (!lines.length) return { erreur: 'il faut la quantité et le prix de chaque ligne' };
+      if (lines.length > 10) return { erreur: 'plus de 10 prix différents : une facture en garde 10 au plus. Prépare deux ventes (deux appels), sans oublier de ligne' };
       const sold = r3(lines.reduce((t, l) => t + l.q, 0)); if (sold > left + 1e-6) return { impossible: 'il ne reste que ' + left + ' ' + unit(L, left) + ' chez ' + V.name };
       const gross = lines.reduce((t, l) => t + Math.round(l.q * l.px), 0), com = Math.round(sold * (+V.com || 0)), net = V.garde === false ? gross : gross - Math.min(gross, com);
-      return { kind: 'lot', title: 'Vente de ' + V.name, preview: 'Chargement ' + lotTxt(L) + '\n' + V.name + ' a vendu : ' + lines.map(l => l.q + ' × ' + fmtF(l.px) + ' F').join(' + ') + ' = ' + fmtF(gross) + ' F\nSa commission : ' + fmtF(com) + ' F' + (V.garde === false ? ' (payée à part)' : ' (il la garde)') + '\nFacture Saloum Agro à crédit à son nom : ' + fmtF(net) + ' F (il doit vous remettre cet argent)\nIl lui restera ' + r3(left - sold) + ' ' + unit(L, left - sold) + '.', ok: 'enregistrer la vente', payload: { action: 'vendu', lot: L.id, v: V.id, lignes: lines } };
+      /* Ce qu'il a déjà remis en avance, et ce qui reste vraiment (le propriétaire, 24/12/2026 : « pourquoi il doit être facturé à crédit », v967). */
+      const av = Math.min(net, (L.avances || []).filter(x => x.v === V.id).reduce((t, x) => t + Math.max(0, Math.round((+x.m || 0) - (+x.used || 0))), 0)), fp = Math.min(net - av, (L.frais || []).filter(f => f.pend && f.pv === V.id).reduce((t, f) => t + Math.round(+f.m || 0), 0)), du = net - av - fp;
+      return { kind: 'lot', title: 'Vente de ' + V.name, preview: 'Chargement ' + lotTxt(L) + '\n' + V.name + ' a vendu : ' + lines.map(l => l.q + ' × ' + fmtF(l.px) + ' F').join(' + ') + ' = ' + fmtF(gross) + ' F\nSa commission : ' + fmtF(com) + ' F' + (V.garde === false ? ' (payée à part)' : ' (il la garde)') + '\nFacture Saloum Agro à son nom : ' + fmtF(net) + ' F' + (av ? '\nAvances déjà remises, comptées toutes seules : − ' + fmtF(av) + ' F' : '') + (fp ? '\nFrais à sa charge : − ' + fmtF(fp) + ' F' : '') + (du > 0 ? '\nArgent qu\'il doit encore vous remettre : ' + fmtF(du) + ' F (la facture reste « à crédit » jusque-là)' : '\nIl n\'a plus rien à vous remettre pour cette vente.') + '\nIl lui restera ' + r3(left - sold) + ' ' + unit(L, left - sold) + '.', ok: 'enregistrer la vente', payload: { action: 'vendu', lot: L.id, v: V.id, lignes: lines } };
     }
     if (act === 'argent') {
       const ids = (L.ventes || []).filter(x => x.v === V.id).map(x => x.id), open = (await bossOpen(env, V.key)).filter(x => ids.indexOf(x.id) >= 0), due = open.reduce((t, x) => t + x.left, 0), m = Math.max(0, Math.round(+a.montant || 0)), FP = lotFp(L, V, due, null);
@@ -5513,7 +5605,7 @@ async function aiTaskDo2(env, t) {
       await fsCommitTx(tok, null, [fsUpd(root, 'cultures/' + L.id, { vend })]); return 'Fait : ' + p.out.map(o => o.name + ' reçoit ' + o.q).join(', ') + ' (chargement ' + lotTxt(L) + ').';
     }
     const V = (L.vend || []).find(x => x.id === p.v); if (!V) return 'Pas enregistré : ce vendeur n\'est plus dans le chargement.';
-    if (p.action === 'vendu') { const r = await lotSell(env, L, V, p.lignes, W); return r.error ? 'Pas enregistré : ' + r.error : 'Fait : facture ' + r.no + ' à crédit au nom de ' + V.name + ' : ' + fmtF(r.total) + ' F' + (r.com ? ' (ventes ' + fmtF(r.gross) + ' F − sa commission ' + fmtF(r.com) + ' F)' : '') + (r.av ? ', dont ' + fmtF(r.av) + ' F payés avec son avance' : '') + '. Il lui reste ' + r.left + '.' + (r.sent === 'ok' ? ' La facture est partie sur son WhatsApp.' : '\n⚠️ La facture n\'est pas partie sur son WhatsApp (' + r.sent + ').'); }
+    if (p.action === 'vendu') { const r = await lotSell(env, L, V, p.lignes, W); return r.error ? 'Pas enregistré : ' + r.error : 'Fait : facture ' + r.no + ' à crédit au nom de ' + V.name + ' : ' + fmtF(r.total) + ' F' + (r.com ? ' (ventes ' + fmtF(r.gross) + ' F − sa commission ' + fmtF(r.com) + ' F)' : '') + (r.av ? ', dont ' + fmtF(r.av) + ' F payés avec son avance' + (r.total > r.av ? ' : il reste ' + fmtF(r.total - r.av) + ' F à remettre' : '') : '') + '. Il lui reste ' + r.left + ' à vendre.' + (r.sent === 'ok' ? ' La facture est partie sur son WhatsApp.' : '\n⚠️ La facture n\'est pas partie sur son WhatsApp (' + r.sent + ').'); }
     if (p.action === 'argent') {
       if (p.ref && (await fsQuery(tok, 'payments', ['ref'], ['ref', p.ref])).length) return 'Fait : ce reçu (n° ' + p.ref + ') était déjà enregistré ; rien n\'est compté deux fois.';
       if (p.ref) W.ref = p.ref; if ((p.files || []).length) W.files = p.files;
@@ -8632,7 +8724,7 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
   if (!voice && m.media && who.tools.indexOf('noter_depense') >= 0) {
     const BM = await aiMedia(env, m).catch(() => null);
     if (BM && (BM.kind === 'photo' || BM.kind === 'pdf')) {
-      const cap = txt, R = await recuRead(env, BM.blocks[0], await recuCats(env), cap), IN = recuIn(R, C.boss);
+      const cap = txt, R = await recuRead(env, BM.blocks[0], await recuCats(env), cap), IN = recuIn(R, C.boss), VT = IN ? null : recuVente(R, cap); /* pour toute l'équipe, pas seulement l'agro */
       if (IN) { /* argent reçu : l'avance d'un vendeur, un client qui paie… (v959) */
         let f0 = null; try { f0 = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
         let P = who.tools.indexOf('chargement_agro') >= 0 ? await recuInTask(env, who, IN, cap, f0).catch(() => null) : null;
@@ -8652,9 +8744,28 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
         }
         txt = recuInAsk(IN, cap); /* l'assistant prépare la bonne fiche, ou pose une question */
       }
+      else if (VT) { /* le papier de ventes d'un vendeur : jamais une dépense (v967) */
+        let f0 = null; try { f0 = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
+        let P = who.tools.indexOf('chargement_agro') >= 0 ? await recuVenteTask(env, who, VT, cap).catch(() => null) : null;
+        slot.cap = { k: 'vente', V: VT, amount: VT.total, date: R.date || '', mode: R.mode || '', D: recuDoc(R), cap, file: f0 };
+        if (!P && !cap) P = { said: recuVenteQ(VT) };
+        if (P) {
+          if (P.T) P.T.cap = m.id; else Object.assign(slot.cap, { ask: true, list: P.list || [] });
+          const c2 = await aiConv(env, K); c2.seen = Array.from(new Set((c2.seen || []).concat(c.seen))).slice(-40);
+          c2.chat = (c2.chat || []).concat([{ r: 'M', text: (recuVenteTxt(VT) + ' ' + cap).slice(0, 700) }]).slice(-40);
+          if (venFaux(c2.pend, VT)) c2.pend = null; c2.pends = (c2.pends || []).filter(x => !venFaux(x, VT)); /* le même papier préparé avant comme une dépense : retiré */
+          const wait1 = P.T ? c2.pends.find(x => venSame(x, P.T) && Date.now() - (x.at || 0) <= 864e5) : null;
+          let s1; if (wait1) { s1 = 'Cette vente attend déjà votre réponse (n° ' + wait1.no + ').\n\n' + wait1.preview + '\n\nRépondez « oui ' + wait1.no + ' » pour l\'enregistrer, ou « non ' + wait1.no + ' » pour laisser tomber.'; wait1.cap = m.id; }
+          else if (P.T) s1 = recuPush(c2, P.T, venTitre(VT)); else { s1 = P.said; c2.chat = c2.chat.concat([{ r: 'A', text: s1.slice(0, 700) }]).slice(-40); }
+          await aiSave(env, K, c2);
+          if (!P.T && await capNext(env, n, slot.t0)) return; /* son vocal est déjà arrivé : il répond sans doute à la question */
+          await aiReply(env, phoneId, n, s1, null); return;
+        }
+        txt = recuVenteAsk(VT, cap); /* l'assistant prépare la vente, ou pose une question */
+      }
       else if (R && R.lisible && Math.round(+R.montant || 0) > 0) {
         let file = null; try { file = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
-        const RT = await recuTask(env, R, file, who, who.full ? '' : 'agro', (c.pends || []).filter(x => x && x.kind === 'depense').map(x => x.payload || {}));
+        const RT = await recuTask(env, R, file, who, who.full ? '' : 'agro', (c.pends || []).filter(x => x && x.kind === 'depense').map(x => x.payload || {}), cap);
         if (!(RT && RT.dup)) { slot.cap = { k: 'dep', amount: Math.round(+R.montant || 0), date: R.date || '', mode: R.mode || '', D: recuDoc(R), cap, file }; if (RT) RT.cap = m.id; }
         if (RT && RT.dup) { await aiSave(env, K, c); await aiReply(env, phoneId, n, RT.dup, null); return; }
         if (RT) {
@@ -8703,7 +8814,7 @@ async function aiTeamIn1(env, m, phoneId, C, n, TM, slot) {
     const X = slot.cap ? Object.assign({ id: m.id, at: Date.now(), st: 'ok' }, slot.cap) : null, after = X && !m.media || X && voice ? capAbout(X, txt) : false, CX = X || ask ? Object.assign({}, C, X ? { cap: X } : {}, ask ? { ask } : {}) : C;
     const D = after ? await capDet(env, who, X, txt).catch(() => null) : null;
     if (D && D.T) wPend(who, D.T);
-    else if (D) said = D.said;
+    else if (D) { said = D.said; if (D.V) slot.cap = Object.assign({}, slot.cap, { ask: true, list: D.list, V: D.V }); }
     else { let q = txt; if (after) q = await capTxt(env, X, txt).catch(() => txt); try { said = await aiBossAgent(env, CX, q, [], voice, c.chat, null, who); } catch (e) { said = ''; } }
     /* Sa question (s'il en pose une) attend maintenant la suite ; pas de réponse du tout : la question d'avant attend toujours (v966). */
     if (who.pend || (!D && said)) c.ask = askMake(ask, txt, said, { prep: !!who.pend, wait: c.pends.length });
@@ -8971,7 +9082,7 @@ async function aiBossIn1(env, m, phoneId, C, slot) {
   /* Un reçu (photo ou PDF) envoyé sur WhatsApp : l'assistant le lit et prépare la dépense ; elle s'enregistre après son « oui ». Sinon (photo de client, devis…), comme avant. */
   const cap = String(m.text || '').trim(), noDep = /devis|client|fournisseur|proforma|commande/i.test(cap), cash = /avance|\bvers[eé]|remis|\bpay[eé]|re[cç]u\b|wave|orange money/i.test(cap);
   if (!voice && BM && (BM.kind === 'photo' || BM.kind === 'pdf') && (!noDep || cash)) {
-    const R = await recuRead(env, BM.blocks[0], await recuCats(env), cap), IN = recuIn(R, C.boss);
+    const R = await recuRead(env, BM.blocks[0], await recuCats(env), cap), IN = recuIn(R, C.boss), VT = IN ? null : recuVente(R, cap);
     if (IN) { /* argent reçu : jamais une dépense (v959) */
       let f0 = null; try { f0 = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
       let P = await recuInTask(env, null, IN, cap, f0).catch(() => null);
@@ -8983,9 +9094,22 @@ async function aiBossIn1(env, m, phoneId, C, slot) {
       }
       m = Object.assign({}, m, { media: null, type: 'text', text: recuInAsk(IN, cap) }); BM = null; /* l'assistant prépare la bonne fiche, ou pose une question */
     }
+    else if (VT) { /* le papier de ventes d'un vendeur : jamais une dépense (v967) */
+      let f0 = null; try { f0 = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
+      let P = await recuVenteTask(env, null, VT, cap).catch(() => null);
+      slot.cap = { k: 'vente', V: VT, amount: VT.total, date: R.date || '', mode: R.mode || '', D: recuDoc(R), cap, file: f0 }; if (!P && !cap) P = { said: recuVenteQ(VT) };
+      if (P) {
+        if (P.T) P.T.cap = m.id; else Object.assign(slot.cap, { ask: true, list: P.list || [] });
+        T = await aiTasks(env); T.chat = (T.chat || []).concat([{ r: 'M', text: (recuVenteTxt(VT) + ' ' + cap).slice(0, 700) }], P.said ? [{ r: 'A', text: P.said.slice(0, 700) }] : []).slice(-40);
+        const at0 = Object.values(T.l || {}).filter(x => x.status === 'attente'), wait1 = P.T ? at0.find(x => venSame(x, P.T)) : null; at0.filter(x => venFaux(x, VT)).forEach(x => { x.status = 'annulee'; x.done = Date.now(); x.how = 'remplacee'; });
+        if (wait1) { wait1.cap = m.id; wait1.shown = true; T.focus = wait1.id; T.focusAt = wait1.shownAt = Date.now(); } await aiSave(env, '_taches', T);
+        if (wait1) await aiSend(env, phoneId, C.boss, aiTaskText(wait1)); else if (P.T) await taskShow(env, phoneId, C, P.T); else if (!(await capNext(env, C.boss, slot.t0))) await aiSend(env, phoneId, C.boss, P.said); return;
+      }
+      m = Object.assign({}, m, { media: null, type: 'text', text: recuVenteAsk(VT, cap) }); BM = null; /* l'assistant prépare la vente, ou pose une question */
+    }
     else if (!noDep && R && R.lisible && Math.round(+R.montant || 0) > 0) {
       let file = null; try { file = await recuKeep(env, BM.blocks[0].source.data, BM.blocks[0].source.media_type); } catch (e) {}
-      const RT = await recuTask(env, R, file, null, '', Object.values(T.l || {}).filter(x => x.status === 'attente' && x.kind === 'depense').map(x => x.payload || {}));
+      const RT = await recuTask(env, R, file, null, '', Object.values(T.l || {}).filter(x => x.status === 'attente' && x.kind === 'depense').map(x => x.payload || {}), cap);
       if (RT && RT.dup) { await aiSave(env, '_taches', T); await aiSend(env, phoneId, C.boss, RT.dup); return; }
       slot.cap = { k: 'dep', amount: Math.round(+R.montant || 0), date: R.date || '', mode: R.mode || '', D: recuDoc(R), cap, file };
       if (RT) { RT.cap = m.id; await taskShow(env, phoneId, C, RT); return; }
@@ -9065,7 +9189,7 @@ async function aiBossIn1(env, m, phoneId, C, slot) {
     try { await aiTaskFix(env, C, T, t, mm[2]); t.fixN = (t.fixN || 0) + 1; t.fixTxt = (t.fixTxt || []).concat([String(mm[2]).slice(0, 200)]).slice(-5); ans = 'Corrigé. Voici la nouvelle version :\n\n' + aiTaskText(t); } catch (e) { ans = 'Je n\'ai pas pu appliquer la correction. Réessayez en quelques mots, ou envoyez le message vous-même.'; }
   } else if (XA && (XD = await capDet(env, null, X, txt).catch(() => null))) { /* il explique la capture envoyée juste avant, et c'est clair (v960) */
     if (XD.T) { capRetire(T, X.id, () => false); await aiSave(env, '_taches', T); await taskShow(env, phoneId, C, XD.T); slot.cap = Object.assign({}, slot.cap, { ask: false }); return; }
-    ans = XD.said;
+    ans = XD.said; if (XD.V) slot.cap = Object.assign({}, slot.cap, { ask: true, list: XD.list, V: XD.V });
   } else if (!askLive && /^(commande|commander|a commander|à commander|stock)\b/i.test(txt) && txt.length < 40) {
     if (!voice) await aiSend(env, phoneId, C.boss, 'Je calcule ce qu\'il faut commander…');
     try { const k = await aiOrderTasks(env, C, true); T = await aiTasks(env); ans = k ? '' : 'Rien à commander pour le moment : le stock suit les ventes.'; } catch (e) { ans = 'Je n\'ai pas pu calculer les commandes. Réessayez plus tard.'; }
