@@ -278,7 +278,8 @@
             (v.adv ? '<div class="small" style="color:var(--rouge)">On lui doit ' + fmt(v.adv) + ' F : ses frais dépassent ce qu\'il a vendu (payés de sa poche).</div>' : '') +
             (v.comDue ? '<div class="small" style="color:var(--rouge)">On lui doit sa commission : ' + fmt(v.comDue) + ' F</div>' : '') +
             (ed ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">' + (!done && v.left > 0 ? '<button class="btn" data-sell="' + i + '">A vendu</button>' : '') + (v.owes || (v.fpend && v.due) || !done ? '<button class="btn ghost" data-pay="' + i + '">A remis l\'argent</button>' : '') +
-              (!done && v.left > 0 ? '<button class="btn ghost" data-loss="' + i + '">Perdus ou revenus</button>' : '') + (!done && c.notGiven > 0 ? '<button class="btn ghost" data-more="' + i + '">+ ' + esc(un(L, 2)) + '</button>' : '') + (v.comDue ? '<button class="btn ghost" data-com="' + i + '">Payer sa commission</button>' : '') + '<button class="btn ghost" data-rest="' + i + '">Il lui reste…</button><button class="btn ghost" data-ved="' + i + '">Modifier</button></div>' : '') + '</div>';
+              (!done && v.left > 0 ? '<button class="btn ghost" data-loss="' + i + '">Perdus ou revenus</button>' : '') + (!done && c.notGiven > 0 ? '<button class="btn ghost" data-more="' + i + '">+ ' + esc(un(L, 2)) + '</button>' : '') + (v.comDue ? '<button class="btn ghost" data-com="' + i + '">Payer sa commission</button>' : '') + '<button class="btn ghost" data-rest="' + i + '">Il lui reste…</button><button class="btn ghost" data-ved="' + i + '">Modifier</button>' + (v.sold || v.avTot ? '<button class="btn ghost" data-bill="' + i + '">Facture du chargement</button>' : '') + (done && (v.sold || v.avTot) ? '<button class="btn ghost" data-bils="' + i + '">Renvoyer la facture</button>' : '') + '</div>' : '') +
+            (function () { var x = fnd(L.fac, function (y) { return y.v === V.id; }); return x ? '<div class="small muted" style="margin-top:4px">Facture du chargement envoyée sur WhatsApp le ' + frD(day(new Date(+x.at))) + '</div>' : ''; })() + '</div>';
         }).join('') : '<div class="empty">Aucun vendeur pour le moment.' + (ed ? ' Touchez « + Donner à un vendeur ».' : '') + '</div>') + '</div></div>' +
         '<div class="card"><div class="card-h"><span>Ventes, frais et bénéfice</span>' + (ed ? '<span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost" id="ldFr">+ Autre frais</button></span>' : '') + '</div>' + dupF(c, L, ed) + '<div class="list">' +
         '<div class="item"><div class="grow">Ventes (' + qn(L, c.sold) + ')</div><b>' + fmt(c.gross) + ' F</b></div>' +
@@ -301,7 +302,9 @@
       on('#ldLS', function () { linkSale(L); }); on('#ldLS2', function () { linkSale(L); }); on('#ldLE', function () { linkExp(L); }); on('#ldLE2', function () { linkExp(L); });
       on('#ldEnd', function () { endLot(L, c); }); on('#ldEd', function () { editLot(L, c); }); on('#ldAb', function () { abLot(L); });
       root.onclick = function (e) {
-        var t = e.target.closest('[data-sell],[data-pay],[data-loss],[data-more],[data-com],[data-rest],[data-ved],[data-sale],[data-setl],[data-fed],[data-exp],[data-funl]'); if (!t) return;
+        var t = e.target.closest('[data-sell],[data-pay],[data-loss],[data-more],[data-com],[data-rest],[data-ved],[data-sale],[data-setl],[data-fed],[data-exp],[data-funl],[data-bill],[data-bils]'); if (!t) return;
+        if (t.dataset.bill) return billView(L, c.V[+t.dataset.bill].V);
+        if (t.dataset.bils) { var bv = c.V[+t.dataset.bils].V; return a.ask('Envoyer de nouveau la facture du chargement à ' + bv.name + ' sur WhatsApp ?', 'Envoyer').then(function (ok) { if (ok) billSend(L, bv.id); }); }
         if (t.dataset.funl) return unlinkF(L, t.dataset.funl);
         if (t.dataset.exp) { e.preventDefault(); return expShow(t.dataset.exp); }
         if (t.dataset.setl) return setlSheet(L, t.dataset.setl);
@@ -1154,6 +1157,24 @@
     });
   }
   window.SU_LOTSYNC = function (pid) { try { sessionStorage.setItem('su_lotsync', pid); } catch (e) {} location.hash = '#/chargements'; };
+  /* La facture du chargement (le propriétaire, 24/12/2026 : « une fois appuyé sur Terminer, le client concerné doit recevoir une facture qui contient tous les détails du chargement », v968) :
+     faite et envoyée par le relais (/wa/lot, action « facture »). billSend : à tous les vendeurs, ou à un seul (v). billView : le PDF dans la visionneuse, rien n'est envoyé. */
+  function billSend(L, v) {
+    var a = A();
+    return window.SU_CLIENTS.waCall('/wa/lot', { action: 'facture', lot: L.id, v: v || '', name: a.myName() }).then(function (j) {
+      var l = (j && j.l) || [], ok = l.filter(function (x) { return x.sent === 'ok'; }), no = l.filter(function (x) { return x.sent && x.sent !== 'ok'; });
+      a.toast((ok.length ? 'Facture du chargement envoyée à ' + ok.map(function (x) { return x.name; }).join(', ') : '') + (no.length ? (ok.length ? ' · ' : '') + 'Pas partie : ' + no.map(function (x) { return x.name + ' (' + x.sent + ')'; }).join(', ') : '') || 'Rien à facturer : aucune vente notée sur ce chargement');
+    }).catch(function (e) { a.toast('La facture du chargement n\'est pas partie (' + ((e && (e.error || e.status)) || 'réseau') + '). Touchez « Facture du chargement » pour réessayer.'); });
+  }
+  function billView(L, V) {
+    var a = A(), F = window.SU_FIND; if (!F || !F.viewPdf) return a.toast('Mettez le logiciel à jour');
+    var nm = 'Facture-chargement-' + String(L.pname || 'produit').normalize('NFD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + frD(L.day).replace(/\//g, '-') + '.pdf';
+    F.viewPdf(function () {
+      return window.SU_CLIENTS.waCall('/wa/lot', { action: 'facture', voir: true, lot: L.id, v: V.id, name: a.myName() }).then(function (j) {
+        var b = atob((j && j.pdf) || ''), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Blob([u], { type: 'application/pdf' });
+      }, function (e) { a.toast('Pas de facture (' + ((e && (e.error || e.status)) || 'réseau') + ')'); throw e; });
+    }, nm, 'Bonjour ' + (V.name || '') + ',\nVoici la facture du chargement ' + (L.pname || '') + ' du ' + frD(L.day) + '.', V.tel || '');
+  }
   function endLot(L, c) {
     var a = A(), fin = L.status !== 'fini';
     var ab = !fin && L.aband && L.stk && L.stk.on && +L.stk.ab > 0 ? +L.stk.ab : 0;
@@ -1161,9 +1182,16 @@
       /* Un chargement abandonné qu'on rouvre : ses sacs ressortent du stock (refusé s'il n'y en a plus assez). */
       (ab ? window.SU_STOCK.applyMove(L.pid, L.stk.site, 'sortie', ab, 'Chargement rouvert → ' + (L.dest || ''), 'lot:' + L.id).catch(function (e) { throw { message: e && e.message === 'NEG' ? 'il n\'y a plus ' + a.qty(ab) + ' en stock à ' + L.stk.site : errOf(e) }; }) : Promise.resolve())
         .then(function () { return a.db.collection('cultures').doc(L.id).update(fin ? { status: 'fini', finAt: Date.now(), finBy: a.S.email || '' } : Object.assign({ status: 'cours', aband: false }, ab ? { stk: Object.assign({}, L.stk, { q: ab, ab: 0 }) } : {})); })
-        .then(function () { a.toast(fin ? 'Chargement terminé' : 'Chargement rouvert' + (ab ? ' · ' + qn(L, ab) + ' ressortis du stock' : '')); }).catch(function (e) { a.toast('Refusé (' + errOf(e) + ')'); });
+        .then(function () {
+          a.toast(fin ? 'Chargement terminé' + ((L.vend || []).length ? ' · envoi de la facture du chargement…' : '') : 'Chargement rouvert' + (ab ? ' · ' + qn(L, ab) + ' ressortis du stock' : ''));
+          if (fin && (L.vend || []).length) billSend(L, '');
+        }).catch(function (e) { a.toast('Refusé (' + errOf(e) + ')'); });
     };
-    if (fin && (c.left > 0 || c.owes > 0 || c.notGiven > 0)) return a.ask('Il reste ' + [c.notGiven > 0 ? qn(L, c.notGiven) + ' pas encore donnés' : '', c.left > 0 ? qn(L, c.left) + ' chez les vendeurs' : '', c.owes > 0 ? a.fmt(c.owes) + ' F chez les vendeurs' : ''].filter(Boolean).join(', ') + '. Terminer quand même ?', 'Terminer').then(function (ok) { if (ok) go(); });
+    /* Terminer envoie la facture du chargement à chaque vendeur (v968) : la question le dit toujours, avec ce qui reste. */
+    if (fin) {
+      var rest = [c.notGiven > 0 ? qn(L, c.notGiven) + ' pas encore donnés' : '', c.left > 0 ? qn(L, c.left) + ' chez les vendeurs' : '', c.owes > 0 ? a.fmt(c.owes) + ' F chez les vendeurs' : ''].filter(Boolean), V = L.vend || [];
+      return a.ask((rest.length ? 'Il reste ' + rest.join(', ') + '. Terminer quand même ?' : 'Terminer ce chargement ?') + (V.length ? ' ' + V.map(function (v) { return v.name + (v.tel || /^\d{11,15}$/.test(v.key || '') ? '' : ' (pas de numéro)'); }).join(', ') + (V.length > 1 ? ' recevront' : ' recevra') + ' sur WhatsApp la facture du chargement, avec tous les détails.' : ''), 'Terminer').then(function (ok) { if (ok) go(); });
+    }
     go();
   }
   window.SU_LOTS = { calc: calc };
