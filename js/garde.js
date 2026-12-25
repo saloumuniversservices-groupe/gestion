@@ -77,7 +77,7 @@
     var n = 0;
     Object.keys(f || {}).forEach(function (k) {
       var o = f[k], e = find(root, inSheet, k, o); if (!e || e.hasAttribute('data-gu')) return; /* déjà remise, ou touchée par la personne : on n'y touche plus */
-      if (o.c !== undefined) { if (e.checked === o.c) { e.setAttribute('data-gu', '1'); return; } e.checked = o.c; }
+      if (o.c !== undefined) { if (e.checked === o.c) { e.setAttribute('data-gu', '1'); if (o.c && window.SU_VERIF) window.SU_VERIF.chosen(e); return; } e.checked = o.c; }
       else { if (e.value === o.v) { e.setAttribute('data-gu', '1'); return; } if (e.tagName === 'SELECT' && ![].some.call(e.options, function (p) { return p.value === o.v; })) return; e.value = o.v; }
       e.setAttribute('data-gu', '1'); n++;
       e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true }));

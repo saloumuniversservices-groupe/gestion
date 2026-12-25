@@ -163,6 +163,7 @@
             if (!(amt > 0)) return a.toast('Écrivez le montant'); if (!d) return a.toast('Choisissez la date');
             if (!e && amt > s.left) return a.toast('C\'est plus que le reste (' + F(s.left) + ')');
             if (e && it > amt) return a.toast('Les intérêts ne peuvent pas dépasser le montant');
+            if (e && window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: el.querySelector('#rpM').value, a: amt }], acct: el.querySelector('#acSel').value, to: l.name, what: 'Remboursement de l\'emprunt' })) return;
             this.disabled = true;
             a.db.collection('loanPays').add(Object.assign({ loanId: l.id, kind: l.kind, amount: amt, date: d, mode: el.querySelector('#rpM').value, acct: el.querySelector('#acSel').value, note: el.querySelector('#rpN').value.trim(), by: a.S.email, byName: a.myName(), at: Date.now() }, e ? { interest: it } : {}))
               .then(function () { a.log('argent', a.myName() + ' : remboursement ' + (e ? 'de l\'emprunt ' : 'du prêt de ') + l.name + ' (' + l.no + ') · ' + F(amt)); a.toast('Remboursement enregistré'); close(); if (done) done(); })
@@ -209,6 +210,7 @@
           var doc = { kind: kind, name: n, amount: amt, date: d, mode: $('lnMd').value, acct: $('acSel') ? $('acSel').value : '', existing: x, startPaid: sp, status: 'en_cours', by: a.S.email, byName: a.myName(), createdAt: Date.now() };
           if (e) Object.assign(doc, { months: Math.round(+$('lnM').value || 0), rate: +$('lnT').value || 0, monthly: Math.round(+$('lnMo').value || 0), firstDue: $('lnF').value || '', startN: x ? Math.max(0, Math.round(+$('lnSn').value || 0)) : 0 });
           else Object.assign(doc, { phone: ph, reason: $('lnR').value.trim(), dueDate: $('lnDu').value || '', co: $('lnCo').value });
+          if (!e && !x && window.SU_VERIF && window.SU_VERIF.gate(b, { lines: [{ m: doc.mode, a: amt }], acct: doc.acct, to: n, what: 'Nouveau prêt' })) return;
           b.disabled = true;
           /* Numéro suivi : EMP-2026-1, PRT-2026-1… (compteur dans counters, comme les achats). */
           var cnt = a.db.collection('counters').doc((e ? 'emp-' : 'prt-') + d.slice(0, 4));

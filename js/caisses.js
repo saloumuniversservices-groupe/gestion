@@ -120,7 +120,7 @@
     return mainAcct();
   }
   window.SU_ACCT = {
-    parts: function (s) { var q = partsOf(s); return { m: q.m, d: q.d, v: q.v }; }, mv: partMv, load: accounts, of: acctOf, hold: hold, co: coAcct, tva: tvaAcct, main: mainAcct,
+    parts: function (s) { var q = partsOf(s); return { m: q.m, d: q.d, v: q.v }; }, mv: partMv, bank: function (id, act) { return bankOf(id || actAcct(act)); }, places: placesNow, lastXfer: lastXfer, load: accounts, of: acctOf, hold: hold, co: coAcct, tva: tvaAcct, main: mainAcct,
     /* Le compte d'une entrée d'argent quand personne ne choisit : MAP pour l'agro, Saloum Auto pour le reste. Écrit dans chaque vente. */
     auto: function (act) { return act === 'agro' ? (agroAcct() || 'acc-map') : (openList().length ? saAcct() : 'acc-sauto'); }, name: function (id) { var c = AC.list.filter(function (x) { return x.id === id; })[0]; return c ? c.name : ''; },
     /* Dans une fiche de paiement : le compte est déjà choisi d'après le lieu ; seul le gérant peut le changer. */
@@ -146,6 +146,29 @@
     },
     read: function (root) { var v = root.querySelector('[data-acct-v]'); return v ? v.value : ''; }
   };
+
+  /* Gardé dans ownerData/caisse (au plus toutes les 30 secondes, et une fois par heure sans changement) : l'assistant WhatsApp prévient lui aussi « pas assez d'argent en … ». */
+  var KP = { t: 0, s: '' };
+  function keepPlaces(o) { var a = A(), s = JSON.stringify(o), d = Date.now() - KP.t; if (!a.S.manager || d < 3e4 || (s === KP.s && d < 36e5)) return; KP = { t: Date.now(), s: s }; try { a.db.collection('ownerData').doc('caisse').set({ places: o, at: Date.now(), by: a.S.email }).catch(function () {}); } catch (e) {} }
+  /* L'argent à chaque endroit maintenant, avec le même calcul que « Où est l'argent » (v987, js/verifie.js : « pas assez d'argent en espèces »). Gérant seulement, après les vrais soldes ; sinon rien. */
+  function placesNow() {
+    var a = A(); if (!a.S.manager) return Promise.resolve(null);
+    return Promise.all([accounts(), a.db.collection('accountFixes').get()]).then(function (r) {
+      var T = CUT(), tp = AC.list.filter(function (c) { return c.top && c.restart; })[0]; if (!T || !tp) return null;
+      return load().then(function (mv) {
+        var o = {}; accL().forEach(function (c) { o[c[0]] = +((tp.restart.places || {})[c[0]]) || 0; });
+        partMv(mv).forEach(function (m) { if (!isHold(m.acct) && !isTva(m.acct)) o[m.acc] = (o[m.acc] || 0) + m.amt; });
+        var raw = []; r[1].forEach(function (d) { raw.push(d.data()); });
+        partFix(raw).forEach(function (f) { if (!(+f.at > T) || !f.xfer || isHold(f.accId) || !isHold(f.peer) || isTva(f.accId)) return; var k = NAME[f.mode] && f.mode !== 'virement' ? f.mode : 'especes'; o[k] = (o[k] || 0) + (+f.amount || 0); });
+        Object.keys(o).forEach(function (k) { o[k] = Math.round(o[k]); }); keepPlaces(o); return o;
+      });
+    });
+  }
+  /* La même somme est-elle déjà sortie de ce compte par « Transférer » ces 3 derniers jours ? Rend le moment, sinon 0. Un transfert annulé ne compte pas. */
+  function lastXfer(id, amt) {
+    if (!id || !A().S.manager) return Promise.resolve(0);
+    return A().db.collection('accountFixes').where('accId', '==', id).get().then(function (q) { var l = [], off = {}, t = 0; q.forEach(function (d) { l.push(d.data()); }); l.forEach(function (f) { if (f.cancelOf) off[f.cancelOf] = off[f.xfer] = 1; }); l.forEach(function (f) { if (f.xfer && !off[f.xfer] && Math.round(+f.amount) === -amt && Date.now() - (+f.at || 0) < 3 * 864e5) t = Math.max(t, +f.at); }); return t; });
+  }
 
   /* Tous les mouvements d'argent, calculés depuis les données du logiciel. */
   /* Le détail d'un versement agro (demande du propriétaire, 08/12/2026 : « par qui, quand et comment ») : moyen, jour et heure de l'envoi,
@@ -436,6 +459,7 @@
         return '<div class="cm-ac cm-mean"><span class="cm-ic" style="background:' + L[0] + ';color:' + L[1] + '"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + L[2] + '</svg></span><span class="cm-tx"><b>' + c[1] + '</b><span class="small muted">' + [BKCO[c[0]] || '', wait ? (bal[c[0]] ? 'depuis le départ : ' + (bal[c[0]] < 0 ? '− ' : '+ ') + a.fmt(Math.abs(bal[c[0]])) + ' F' : '') : BKCO[c[0]] ? '' : c[0] === 'cheque' ? 'reçus, pas encore déposés' : 'en ce moment'].filter(Boolean).join(' · ') + '</span></span><span class="cm-am"><b class="' + (v < 0 ? 'neg' : '') + '">' + (wait ? 'à répartir' : (v < 0 ? '− ' : '') + a.fmt(Math.abs(v)) + ' F') + '</b></span></div>';
       }).join('') + (nx ? '<div class="small muted" style="grid-column:1/-1">La TVA n\'est pas dans ces cases : elle est à part, dans sa propre case. Le relevé de la banque peut donc montrer un peu plus, tant que la TVA n\'est pas versée au Trésor.</div>' : '') + (GOODS.length ? '<div class="card list" style="grid-column:1/-1"><div class="card-h">Biens reçus en échange <span class="small muted">' + a.fmt(GOODS.reduce(function (t, g) { return t + g.amt; }, 0)) + ' F · pas dans la caisse</span></div>' +
         GOODS.slice().sort(function (x, y) { return y.t - x.t; }).slice(0, 30).map(function (g) { return '<div class="item"><span class="grow">' + esc(g.d || 'Échange') + '<div class="small muted">' + esc(g.label) + ' · ' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short' }).format(new Date(g.t))) + '</div></span><b>' + a.fmt(g.amt) + ' F</b></div>'; }).join('') + '</div>' : '');
+      if (nx && SP) { var kp = {}; accL().forEach(function (c) { kp[c[0]] = Math.round((bal[c[0]] || 0) + (+SP[c[0]] || 0)); }); keepPlaces(kp); }
       var m0 = new Date(), mFrom = new Date(m0.getFullYear(), m0.getMonth(), 1).getTime(), ec = MV.filter(function (m) { return m.src === 'ecart' && m.t >= mFrom; }), ecM = ec.filter(function (m) { return m.amt < 0; }).reduce(function (t, m) { return t - m.amt; }, 0), ecP = ec.filter(function (m) { return m.amt > 0; }).reduce(function (t, m) { return t + m.amt; }, 0), eEl = document.getElementById('cmE');
       if (eEl) eEl.innerHTML = ec.length ? '<div class="cm-warn" style="margin:10px 0 0"><b>Écarts de comptage ce mois : ' + ec.length + (ec.length > 1 ? ' lignes' : ' ligne') + '</b><br>Argent qui manquait : ' + a.fmt(ecM) + ' F · Argent en trop : ' + a.fmt(ecP) + ' F. Le détail est dans les mouvements et dans le journal.</div>' : '<div class="small muted" style="margin:8px 2px 0">Aucun écart de comptage ce mois.</div>';
       var now = new Date(), from = per === 'jour' ? new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() : per === '7j' ? Date.now() - 7 * 864e5 : per === 'mois' ? new Date(now.getFullYear(), now.getMonth(), 1).getTime() : 0;
@@ -603,24 +627,38 @@
     window.SU_ACCT.xfer = function (fromId, toId, amt, why) { var f = accs.filter(function (c) { return c.id === fromId; })[0], t = accs.filter(function (c) { return c.id === toId; })[0]; if (!boss || !f || !t || !(amt > 0)) return Promise.reject(new Error('transfert')); return writeXfer(f, t, Math.round(amt), why); };
     var xferSheet = function () {
       var XL = accs.filter(function (c) { return !c.tva && (!c.closed || Math.round(bal(c))); }); /* le compte TVA ne sert qu'à la TVA (v983) */ if (XL.length < 2) return a.toast('Il faut au moins deux comptes');
-      var opt = function (sel) { return XL.map(function (c, i) { return '<option value="' + esc(c.id) + '"' + (i === sel ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join(''); };
+      /* Rien n'est choisi d'avance (v987) : avant, les deux premiers comptes de la liste l'étaient. */ var opt = function () { return '<option value="">Choisir le compte</option>' + XL.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>'; }).join(''); }, HA = window.SU_HOLDERS || {}, hOf = function (id) { var k = Object.keys(HA).filter(function (x) { return HA[x].acct === id; })[0]; return k ? { mail: k, h: HA[k] } : null; }, VO = [];
+      db.collection('echanges').where('k', '==', 'argent').get().then(function (q) { q.forEach(function (d) { VO.push(d.data()); }); }).catch(function () {}); /* les versements signalés, pour ne pas compter deux fois le même argent */
       a.sheet('<h2>Transférer d\'un compte à un autre</h2><div class="small muted">L\'argent sort d\'un compte et entre dans l\'autre. Le total de l\'entreprise ne change pas.</div>' +
-        '<label class="field"><span>Du compte</span><select class="input" id="xF">' + opt(0) + '</select></label><label class="field"><span>Vers le compte</span><select class="input" id="xT">' + opt(1) + '</select></label>' +
+        '<label class="field"><span>Du compte</span><select class="input" id="xF">' + opt() + '</select></label><div class="note small" id="xH" hidden></div><label class="field"><span>Vers le compte</span><select class="input" id="xT">' + opt() + '</select></label>' +
         '<div class="field"><span>Moyen du transfert *</span><div class="seg" id="xM">' + accL().map(function (c) { return '<button type="button" data-m="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div></div>' +
         '<label class="field"><span>Montant (F) *</span><input class="input" id="xA" type="number" inputmode="numeric" min="0"></label><label class="field"><span>Raison *</span><input class="input" id="xR" maxlength="160" placeholder="ex. versement de la semaine"></label>' +
         '<div class="card list" id="xP"></div><button class="btn full" id="xGo" style="margin-top:10px">Enregistrer le transfert</button><button class="btn ghost full" id="xC" style="margin-top:8px">Fermer</button>',
         function (sh, close) {
           var $ = function (i) { return sh.querySelector('#' + i); }, busy = false, get = function (id) { return accs.filter(function (c) { return c.id === id; })[0]; };
-          var show = function () { var f = get($('xF').value), t = get($('xT').value), m = Math.max(0, Math.round(+$('xA').value || 0));
+          var show = function () { var f = get($('xF').value), t = get($('xT').value), m = Math.max(0, Math.round(+$('xA').value || 0)); $('xP').hidden = !f || !t; if (!f || !t) return;
             var ps = isAtel(f.id) && m ? partFix(RAW, { acct: f.id, peer: t.id, amt: m }).filter(function (x) { return get(x.id); }) : [], pt = ps.reduce(function (s, x) { return s + x.amt; }, 0);
             $('xP').innerHTML = [[f, -m], [t, m - pt]].concat(ps.map(function (x) { return [get(x.id), x.amt, x.k]; })).map(function (r) { return '<div class="item"><span class="grow">' + esc(r[0].name) + '<div class="small muted">' + (r[2] ? esc(r[2]) + ' : + ' + F(r[1]) + ' · ' : '') + 'avant : ' + F(bal(r[0])) + '</div></span><b>après : ' + F(bal(r[0]) + r[1]) + '</b></div>'; }).join(''); };
-          $('xF').onchange = $('xT').onchange = $('xA').oninput = show; show(); $('xC').onclick = close;
+          /* L'argent des ventes de Cheikh et d'Elhadji va toujours à Saloum Agro : le compte est mis tout seul. Un versement déjà signalé se confirme, il ne se transfère pas en plus. */
+          var wait = function (H) { return H ? VO.filter(function (v) { return v.vers && v.status === 'ouvert' && String(v.by || '').toLowerCase() === H.mail; }) : []; };
+          $('xF').onchange = function () { var H = hOf(this.value), W = wait(H), g = agroAcct(); if (H && H.h.agro && g && get(g)) $('xT').value = g;
+            $('xH').hidden = !H; if (H) $('xH').innerHTML = W.length ? '<b>Un versement attend déjà :</b> ' + W.map(function (v) { return a.fmt(v.amount) + ' F'; }).join(', ') + '. Touchez plutôt « Confirmer : j\'ai reçu l\'argent » dans Échanges : l\'argent passe tout seul dans le bon compte. Si vous le transférez ici aussi, il compte deux fois.' : (H.h.agro ? 'L\'argent de ses ventes va dans Saloum Agro. ' : '') + 'Le plus sûr : ' + esc(H.h.short || H.h.name || 'la personne') + ' note « J\'ai versé de l\'argent à Mandiaye », puis vous confirmez.'; show(); };
+          $('xT').onchange = $('xA').oninput = show; show(); $('xC').onclick = close;
           $('xM').onclick = function (e) { var b = e.target.closest('[data-m]'); if (!b) return; this.querySelectorAll('[data-m]').forEach(function (x) { x.classList.toggle('on', x === b); }); };
           $('xGo').onclick = function () {
             var f = get($('xF').value), t = get($('xT').value), m = Math.max(0, Math.round(+$('xA').value || 0)), why = $('xR').value.trim();
             var mb = sh.querySelector('#xM .on'), md = mb ? mb.dataset.m : '';
-            if (f.id === t.id) return a.toast('Choisissez deux comptes différents'); if (!md) return a.toast('Choisissez le moyen : espèces, Wave, Orange Money ou banque'); if (!m) return a.toast('Écrivez le montant'); if (why.length < 4) return a.toast('Écrivez la raison');
-            if (busy) return; busy = true;
+            if (!f) return a.toast('Choisissez le compte d\'où sort l\'argent'); if (!t) return a.toast('Choisissez le compte où va l\'argent'); if (f.id === t.id) return a.toast('Choisissez deux comptes différents'); if (!md) return a.toast('Choisissez le moyen : espèces, Wave, Orange Money ou banque'); if (!m) return a.toast('Écrivez le montant'); if (why.length < 4) return a.toast('Écrivez la raison');
+            if (busy) return;
+            /* Vérifiez avant d'enregistrer (v987). */
+            var H = hOf(f.id), WN = [], old = RAW.filter(function (x) { return x.accId === f.id && x.peer === t.id && x.xfer && Math.round(+x.amount) === -m && Date.now() - (+x.at || 0) < 3 * 864e5 && !x.cancelOf && !RAW.some(function (y) { return y.cancelOf === x.xfer; }); })[0], VC = H ? VO.filter(function (v) { return v.vers && v.status === 'confirme' && String(v.by || '').toLowerCase() === H.mail && Math.round(+(v.paidAmount || v.amount)) === m && Date.now() - ms(v.doneAt || v.at) < 3 * 864e5; })[0] : null, dT = function (x) { return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Dakar' }).format(new Date(ms(x))); };
+            if (wait(H).length) WN.push('<b>Un versement de ' + esc(f.name) + ' attend votre confirmation</b> (' + wait(H).map(function (v) { return a.fmt(v.amount) + ' F'; }).join(', ') + '). Confirmez-le dans Échanges au lieu de transférer : sinon le même argent compte deux fois.');
+            if (VC) WN.push('<b>Déjà fait ?</b> Vous avez confirmé un versement de la même somme le ' + dT(VC.doneAt || VC.at) + ' : l\'argent est déjà passé tout seul.');
+            if (old) WN.push('<b>Déjà fait ?</b> Le même transfert (' + F(m) + ', mêmes comptes) est noté le ' + dT(+old.at) + '.');
+            if (H && H.h.agro && t.id !== agroAcct()) WN.push('<b>Mauvais compte ?</b> L\'argent des ventes de Saloum Agro va dans Saloum Agro, pas dans « ' + esc(t.name) + ' ».');
+            if (m > Math.round(bal(f))) WN.push('<b>Pas assez d\'argent dans ce compte.</b> « ' + esc(f.name) + ' » a ' + F(bal(f)) + ' : il passerait à ' + F(bal(f) - m) + '.');
+            if (window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: md, a: m }], noPlace: true, to: f.name + ' → ' + t.name, what: 'Transfert', warn: WN })) return;
+            busy = true;
             writeXfer(f, t, m, why, '', md).then(function () { a.log('argent', a.myName() + ' a transféré ' + a.fmt(m) + ' F (' + NAME[md] + ') du compte ' + f.name + ' vers ' + t.name + ' (' + why + ')'); close(); a.toast('Transfert enregistré'); })
               .catch(function (e) { busy = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
           };
@@ -725,6 +763,7 @@
           if (!(amt > 0)) return a.toast('Écrivez le montant');
           if (why.length < 4) return a.toast('Écrivez le motif');
           var cq = window.SU_ACCT.chq; if (t === 'banque' && v('ma') === 'cheque' && cq != null && amt > cq) return a.toast((cq > 0 ? 'Seulement ' + a.fmt(cq) + ' F de chèques attendent' : 'Aucun chèque n\'attend') + ' : ceux reçus avant le 25/12/2026 sont déjà comptés à la banque');
+          if ((t === 'banque' || t === 'retrait') && window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: v('ma'), a: amt, n: NAME[v('ma')] }], raw: true, what: MOVE[t], to: t === 'banque' ? 'vers ' + NAME[v('mb')] : '' })) return;
           var b = this; b.disabled = true; var sens = t === 'ecart' ? v('ms') : '';
           a.db.collection('cashMoves').add(Object.assign(sens ? { sens: sens } : {}, t === 'banque' ? { bank: v('mb') } : {}, { type: t, acc: v('ma'), to: '', amount: amt, acct: window.SU_ACCT.read(el) || window.SU_ACCT.auto(''), note: why, by: a.S.email, byName: a.myName(), at: a.TS() }))
             .then(function () { a.log('argent', a.myName() + ' : ' + (sens === 'moins' ? 'écart de comptage, il manquait' : sens === 'plus' ? 'écart de comptage, il y avait en trop' : (MOVE[t] || t) + ' de') + ' ' + a.fmt(amt) + ' F (' + NAME[v('ma')] + (window.SU_ACCT.name(window.SU_ACCT.read(el)) ? ', compte ' + window.SU_ACCT.name(window.SU_ACCT.read(el)) : '') + ') · motif : ' + why); close(); a.toast('Enregistré'); done && done(); })

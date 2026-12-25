@@ -996,7 +996,7 @@
     opt = opt || {}; var a = A(), due = open.reduce(function (t, s) { return t + s.left; }, 0);
     a.sheet('<h2>Paiement de ' + a.esc(name) + '</h2><div class="card kpi" style="text-align:center"><div class="t">Reste à payer</div><div class="v warn">' + a.fmt(due) + ' F</div></div>' +
       '<label class="field"><span>Montant reçu (F)</span><input class="input" id="yA" type="number" inputmode="numeric" value="' + (opt.amount ? Math.min(opt.amount, due) : due) + '"></label>' + (opt.note ? '<div class="note">' + a.esc(opt.note) + '</div>' : '') +
-      '<div class="field"><span>Payé par</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="ym" value="' + k + '"' + ((opt.mode ? opt.mode === k : i === 0) ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') +
+      '<div class="field"><span>Payé par</span><div class="roles"' + (opt.mode ? ' data-modeok' : '') + '>' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="ym" value="' + k + '"' + ((opt.mode ? opt.mode === k : i === 0) ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') +
         '<label class="choice"><input type="radio" name="ym" value="echange"><b>Échange (véhicule, terrain…)</b></label><label class="choice"><input type="radio" name="ym" value="plus"><b>Plusieurs moyens</b></label></div></div><div id="yMulti" hidden></div>' + /* répartir l'argent sur plusieurs moyens */
       '<div data-acct></div>' +
       '<div class="small muted">Le paiement solde d\'abord les factures les plus anciennes.</div><button class="btn full" id="yGo">Enregistrer le paiement</button>',

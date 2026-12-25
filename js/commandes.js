@@ -200,7 +200,7 @@
     a.sheet('<h2>Encaisser ' + a.esc(o.no) + '</h2><div class="card kpi" style="text-align:center"><div class="t">Montant de la commande</div><div class="v">' + a.fmt(o.total) + ' F</div></div>' +
       /* « À la livraison » ne dit pas le moyen : rien n'est coché d'avance, on le demande (avant, « Enregistrer le paiement » ne faisait rien, sans le dire : v957). */
       (known ? '' : '<div class="note warn small"><div>Le client avait choisi « ' + a.esc(PAY[o.pay] || o.pay) + ' ». Touchez comment il a payé : espèces, Wave, Orange Money ou virement.</div></div>') +
-      '<div class="field"><span>Payé par</span><div class="roles" id="pWy">' + W.map(function (k, i) { return '<label class="choice"><input type="radio" name="pw" value="' + k + '"' + ((o.pay === k || (!o.pay && i === 0)) ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<div class="field"><span>Payé par</span><div class="roles" id="pWy"' + (o.pay ? ' data-modeok' : '') + '>' + W.map(function (k, i) { return '<label class="choice"><input type="radio" name="pw" value="' + k + '"' + ((o.pay === k || (!o.pay && i === 0)) ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<div class="note">Le montant est celui de la commande, calculé tout seul : ' + a.fmt(o.total || 0) + ' F.</div>' +
       '<button class="btn full" id="pGo">Enregistrer le paiement</button>',
       function (el, close) {

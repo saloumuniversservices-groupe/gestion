@@ -186,7 +186,12 @@
     a.sheet('<h2>J\'ai reçu le versement</h2><div class="note small">' + a.esc(x.byName || '') + ' dit avoir versé ' + a.fmt(x.amount) + ' F (' + a.esc(PAYL[x.pay] || x.pay || '') + '). En confirmant, le virement de son compte vers ' + dn + ' se fait tout seul.</div>' +
       '<label class="field"><span>Montant reçu (F)</span><input class="input" id="cvA" type="number" inputmode="numeric" value="' + (x.amount || '') + '"></label><button class="btn full" id="cvOk">Confirmer : j\'ai reçu l\'argent</button>', function (el, close) {
         el.querySelector('#cvOk').onclick = function () {
-          var amt = Math.round(+el.querySelector('#cvA').value || 0); if (!(amt > 0)) return a.toast('Écrivez le montant reçu'); this.disabled = true;
+          var amt = Math.round(+el.querySelector('#cvA').value || 0); if (!(amt > 0)) return a.toast('Écrivez le montant reçu');
+          /* Déjà transféré à la main ? (v987 ; vu le 25/12/2026 : l'argent d'un versement transféré à la main, puis le versement attendait encore ; confirmé, il aurait compté deux fois) */
+          var bt = this, nx = function () { bt.disabled = false; var W = bt._dup || ''; if (window.SU_VERIF && window.SU_VERIF.gate(bt, { lines: [{ m: x.pay || 'especes', a: amt }], noPlace: true, to: 'de ' + (x.byName || ''), what: 'Versement reçu', warn: W ? [W] : [] })) return; conf(); };
+          if (bt._dup === undefined && window.SU_ACCT && window.SU_ACCT.lastXfer) { bt.disabled = true; return window.SU_ACCT.lastXfer((holder(x.by) || {}).acct, amt).then(function (t) { bt._dup = t ? '<b>Déjà transféré à la main ?</b> ' + a.fmt(amt) + ' F sont déjà sortis du compte de ' + a.esc(x.byName || '') + ' le ' + when(t) + ' (« Transférer »). Si c\'est le même argent, ne confirmez pas : il compterait deux fois.' : ''; nx(); }, function () { bt._dup = ''; nx(); }); }
+          nx(); };
+        var conf = function () { var amt = Math.round(+el.querySelector('#cvA').value || 0); el.querySelector('#cvOk').disabled = true;
           setStatus(x, 'confirme', { paidAmount: amt }).then(function () { return post({ k: 'msg', t: x.id, text: 'Confirmé : ' + a.fmt(amt) + ' F reçus. Virement automatique vers ' + dn + '.' }); })
             .then(function () {
               var h = holder(x.by); if (h && h.phone) tell({ phone: h.phone, short: h.short || (x.byName || '') }, function () { return avis('AVIS DE VERSEMENT', 'Versement confirmé par ' + a.myName(), [['Versé par', x.byName || ''], ['Montant confirmé', a.fmt(amt) + ' F'], ['Versé comment', PAYL[x.pay] || x.pay || ''], ['État', 'Confirmé · virement automatique vers ' + dn + '']]); }, 'Avis-versement-confirme.pdf',
