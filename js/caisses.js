@@ -120,7 +120,7 @@
     return mainAcct();
   }
   window.SU_ACCT = {
-    parts: function (s) { var q = partsOf(s); return { m: q.m, d: q.d, v: q.v }; }, mv: partMv, bank: function (id, act) { return bankOf(id || actAcct(act)); }, places: placesNow, lastXfer: lastXfer, cut: CUT, load: accounts, of: acctOf, hold: hold, co: coAcct, tva: tvaAcct, main: mainAcct,
+    parts: function (s) { var q = partsOf(s); return { m: q.m, d: q.d, v: q.v }; }, mv: partMv, bank: function (id, act) { return bankOf(id || actAcct(act)); }, places: placesNow, lastXfer: lastXfer, cut: CUT, load: accounts, of: acctOf, hold: hold, co: coAcct, tva: tvaAcct, tvaBal: tvaBalNow, main: mainAcct,
     /* Le compte d'une entrée d'argent quand personne ne choisit : MAP pour l'agro, Saloum Auto pour le reste. Écrit dans chaque vente. */
     auto: function (act) { return act === 'agro' ? (agroAcct() || 'acc-map') : (openList().length ? saAcct() : 'acc-sauto'); }, name: function (id) { var c = AC.list.filter(function (x) { return x.id === id; })[0]; return c ? c.name : ''; },
     /* Dans une fiche de paiement : le compte est déjà choisi d'après le lieu ; seul le gérant peut le changer. */
@@ -161,6 +161,16 @@
         var raw = []; r[1].forEach(function (d) { raw.push(d.data()); });
         partFix(raw).forEach(function (f) { if (!(+f.at > T) || !f.xfer || isHold(f.accId) || !isHold(f.peer) || isTva(f.accId)) return; var k = NAME[f.mode] && f.mode !== 'virement' ? f.mode : 'especes'; o[k] = (o[k] || 0) + (+f.amount || 0); });
         Object.keys(o).forEach(function (k) { o[k] = Math.round(o[k]); }); keepPlaces(o); return o;
+      });
+    });
+  }
+  /* L'argent de la TVA mis de côté : le solde du compte TVA, le même que sa case (page « TVA à verser », v996). Seulement après les vrais soldes ; sinon rien. */
+  function tvaBalNow() {
+    return accounts().then(function () {
+      var id = tvaAcct(), c = AC.list.filter(function (x) { return x.id === id; })[0], T = CUT(); if (!T || !c) return null;
+      return Promise.all([load(), A().db.collection('accountFixes').where('accId', '==', id).get()]).then(function (r) {
+        var b = c.restart ? +c.restart.bal || 0 : 0; r[1].forEach(function (d) { var f = d.data(); if (+f.at > T) b += +f.amount || 0; });
+        return Math.round(partMv(r[0]).reduce(function (t, m) { return t + (m.acct === id ? m.amt : 0); }, b));
       });
     });
   }
@@ -259,7 +269,7 @@
         else if (m.type === 'banque') { push(t, m.acc, -m.amount, lab, 'main'); push(t, m.bank === 'cbao' ? 'cbao' : 'banque', m.amount, lab + (m.bank === 'cbao' ? ' (CBAO)' : ''), 'main'); }
         else if (m.type === 'transfert') { push(t, m.acc, -m.amount, lab + ' vers ' + NAME[m.to], 'main'); push(t, m.to, m.amount, lab + ' depuis ' + NAME[m.acc], 'main'); }
         /* Écart de comptage : il manque de l'argent (on retire) ou il y en a en trop (on ajoute). */
-        else if (m.type === 'tva') { cur.acct = tvaAcct() || cur.acct; push(t, m.acc === 'banque' ? 'cbao' : m.acc, -m.amount, /* la TVA est à Saloum Univers Services Groupe : sa banque est la CBAO */ 'Paiement TVA au Trésor' + (m.month ? ' · ' + m.month : '') + (m.receipt ? ' · quittance ' + m.receipt : ''), 'tva'); }
+        else if (m.type === 'tva') { cur.acct = tvaAcct() || cur.acct; push(t, m.acc === 'banque' ? 'cbao' : m.acc, -m.amount, /* la TVA est à Saloum Univers Services Groupe : sa banque est la CBAO */ 'Versement au Trésor' + (m.month ? ' · TVA ' + m.month.slice(5) + '/' + m.month.slice(0, 4) : '') + (m.receipt ? ' · quittance ' + m.receipt : ''), 'tva'); }
         else if (m.type === 'ecart') push(t, m.acc, m.sens === 'moins' ? -Math.abs(m.amount) : m.sens === 'plus' ? Math.abs(m.amount) : m.amount, (m.sens === 'moins' ? 'Écart de comptage : il manquait de l\'argent' : m.sens === 'plus' ? 'Écart de comptage : il y avait de l\'argent en trop' : MOVE.ecart) + (m.note ? ' · ' + m.note : ''), 'ecart');
         else push(t, m.acc, m.amount, lab, 'main');
       });
@@ -565,7 +575,7 @@
        « c'est ici qu'elle doit être, pas à la première », v977). Un versement que Mandiaye n'a pas encore confirmé n'a pas de ligne : il est montré en haut. */
     var fixSheet = function (c, y0) {
       if (!c) return; var cur = bal(c), nw = neuf(c), t0 = nw ? T0() : 0, d0 = nw ? new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(t0)) : c.openingAt || '', mine = fxOf(c).slice().sort(function (x, y) { return (y.at || 0) - (x.at || 0); });
-      a.sheet('<h2>' + esc(c.name) + '</h2><div class="muted small">' + (c.closed ? 'Compte fermé' : esc(c.full || 'Compte de l\'entreprise')) + (c.num ? ' · ' + esc(c.num) : '') + '</div><div id="fxW"></div>' +
+      a.sheet('<h2>' + esc(c.name) + '</h2><div class="muted small">' + (c.closed ? 'Compte fermé' : esc(c.full || 'Compte de l\'entreprise')) + (c.num ? ' · ' + esc(c.num) : '') + '</div><div id="fxW"></div>' + (c.tva && boss && !snap && window.SU_TVA && window.SU_TVA.pay ? '<button type="button" class="btn full" id="fxTv" style="margin-top:10px">Versement au Trésor</button>' : '') +
         '<div class="card list" style="margin-top:10px"><div class="item"><span class="grow muted">' + 'Solde de départ' + (d0 ? ' · ' + esc(d0.slice(8, 10) + '/' + d0.slice(5, 7) + '/' + d0.slice(0, 4)) : '') + '</span><span>' + F(nw ? (c.restart ? +c.restart.bal || 0 : 0) : +c.opening || 0) + '</span></div>' +
         mine.map(function (f) { var undone = f.xfer && fixes.some(function (g) { return g.cancelOf === f.xfer; }); return '<div class="item"><span class="grow">' + (f.xfer ? '<b>' + (f.cancelOf ? 'Transfert annulé' : 'Transfert') + (f.amount < 0 ? ' vers ' : ' depuis ') + esc(f.peerName || '') + (f.mode && NAME[f.mode] ? ' (' + NAME[f.mode] + ')' : '') + '</b> · ' : '') + esc(f.reason || '') + (false ? ' <button type="button" class="btn sm ghost danger" data-ux="' + esc(f.xfer) + '">Annuler</button>' : '') + (undone ? ' <span class="badge out">annulé</span>' : '') + '<div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(f.at || 0))) + ' · ' + esc(f.byName || f.by || '') + '</div></span><b style="color:var(--' + (f.amount < 0 ? 'orange' : 'vert') + ')">' + (f.amount < 0 ? '− ' : '+ ') + a.fmt(Math.abs(f.amount)) + ' F</b></div>'; }).join('') +
         (c.startAdjust && !nw ? '<div class="item"><span class="grow">Écart au comptage de départ<div class="small muted">' + esc(c.startAdjust.reason || '') + ' · ' + esc(c.startAdjust.byName || '') + '</div></span><b>' + ((+c.startAdjust.amount || 0) < 0 ? '− ' : '+ ') + a.fmt(Math.abs(+c.startAdjust.amount || 0)) + ' F</b></div>' : '') +
@@ -585,6 +595,8 @@
             if (!r || r.st !== 'annule' || !r.back || snap) return; /* l'argent est revenu : le compte et cette fenêtre se refont tout de suite, à la même hauteur */
             window.SU_ACCT.again().then(function () { if (!document.body.contains(sh)) return; var y = sh.scrollTop; close(); setTimeout(function () { fixSheet(accs.filter(function (x) { return x.id === c.id; })[0] || c, y); }, 260); });
           });
+          /* La TVA payée se note d'ici aussi (v996), par-dessus ; une fois noté, le compte et cette fenêtre se refont à la même hauteur. */
+          var tv = sh.querySelector('#fxTv'); if (tv) tv.onclick = function () { window.SU_TVA.pay('', function () { window.SU_ACCT.again().then(function () { if (!document.body.contains(sh)) return; var y = sh.scrollTop; close(); setTimeout(function () { fixSheet(accs.filter(function (x) { return x.id === c.id; })[0] || c, y); }, 260); }); }); };
           if (!boss) return;
           var aj = sh.querySelector('#fxAdj'); if (aj) aj.onclick = function () { var on = !c.adjust.on; aj.disabled = true; db.collection('accounts').doc(c.id).update({ 'adjust.on': on, 'adjust.changedAt': Date.now(), 'adjust.changedBy': a.S.email }).then(function () { a.log('argent', a.myName() + (on ? ' a remis' : ' a retiré') + ' le rangement des paiements sans compte sur le compte ' + c.name); close(); a.toast(on ? 'Rangement remis' : 'Rangement retiré'); }).catch(function (e) { aj.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); };
           sh.querySelectorAll('[data-ux]').forEach(function (b) { b.onclick = function () { close(); undoXfer(b.dataset.ux); }; });

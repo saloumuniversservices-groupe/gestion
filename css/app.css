@@ -2931,3 +2931,14 @@ button.item#oI{width:100%;text-align:left;background:none;border-left:0;border-r
 .su-twb small{display:block;font-weight:500;font-size:12.5px;margin-top:2px}
 .cl-av{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .cl-av .grow{min-width:220px}
+/* TVA à verser au Trésor (v996) : le montant et la touche en haut, le calcul, quoi faire chaque mois. */
+#tvNow .tv-big{border:1px solid #f0c9c7;border-left:6px solid #a32a22;gap:4px;padding:16px 18px}
+#tvNow .tv-big.cur,#tvNow .tv-big.ok{background:#eaf5e7;color:#1c4d16;border-color:#bfdcb8;border-left-color:#24561c}
+#tvNow .tv-big>b{font-size:34px;line-height:1.15;letter-spacing:-.5px}
+.tv-t{font-size:14.5px;font-weight:700}.tv-w{font-size:16px;font-weight:700;margin-top:-2px}
+#tvNow .tv-big .btn{margin-top:10px;min-width:240px}
+.tv-lf{font-size:19px}.tv-ps{margin:10px 2px 0;font-weight:600;color:#24561c}.tv-ps.no{color:#8f1d1d}
+.tv-sts{padding:4px 16px 12px}.tv-st{display:flex;gap:12px;align-items:flex-start;padding:10px 0}.tv-st+.tv-st{border-top:1px solid var(--trait2)}
+.tv-st i{flex:0 0 28px;height:28px;border-radius:50%;background:#24561c;color:#fff;font-style:normal;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center}
+#tpI{margin:-4px 2px 10px;color:#24561c}#tpI:empty{display:none}
+@media (max-width:600px){#tvNow .tv-big .btn{width:100%;min-width:0}}
