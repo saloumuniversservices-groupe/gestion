@@ -73,7 +73,7 @@
       if ($('moreBtn')) $('moreBtn').onclick = function () { shown += 40; draw(); };
       [].forEach.call($('fyL').querySelectorAll('[data-new]'), function (b) { b.onclick = function () { var x = CAT[+b.dataset.new]; if (window.SU_STOCK) SU_STOCK.editSheet(null, { name: x[7], ref: x[0] }); }; });
     };
-    $('fyQ').oninput = function () { var v = this.value; clearTimeout(tmr); tmr = setTimeout(function () { q = v; shown = 40; draw(); }, 170); };
+    $('fyQ').oninput = function () { var v = this.value; clearTimeout(tmr); tmr = setTimeout(function () { q = v; shown = v.trim() ? window.SU_CHERCHE.N : 40; draw(); }, 170); };
     [].forEach.call(document.querySelectorAll('.chips [data-f]'), function (b) { b.onclick = function () { onlyNew = b.dataset.f === '1'; onlyPh = b.dataset.f === '2'; [].forEach.call(document.querySelectorAll('.chips [data-f]'), function (c) { c.classList.toggle('on', c === b); }); shown = 40; draw(); }; });
     if (window.SU_STOCK && SU_STOCK.watchProducts) SU_STOCK.watchProducts(function (L) { if (L) { prods = L; ours = ourIndex(prods); draw(); } });
     load().then(draw, function () { if ($('fyL')) $('fyL').innerHTML = '<div class="empty">Le catalogue n\'a pas pu être chargé. <button type="button" class="btn ghost sm" onclick="location.reload()">Réessayer</button></div>'; });

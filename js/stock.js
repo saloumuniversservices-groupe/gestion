@@ -181,7 +181,7 @@
         var mb = document.getElementById('moreBtn'); if (mb) mb.onclick = function () { st.shown += 100; draw(); };
       }
     };
-    document.getElementById('pq').oninput = function (e) { st.q = e.target.value; st.shown = 60; draw(); };
+    document.getElementById('pq').oninput = function (e) { st.q = e.target.value; st.shown = st.q.trim() ? window.SU_CHERCHE.N : 60; draw(); };
     document.getElementById('pCount').onclick = function (e) { if (!e.target.closest('#pAll')) return; var i = document.getElementById('pq'); if (i) { i.value = ''; i.setAttribute('data-gu', '1'); } st.q = ''; st.shown = 60; draw(); }; /* data-gu : la case vide est retenue, la recherche ne revient pas */
     FX.wire(document.getElementById('pList'));
     /* Petit filtre avant d'écrire : chercher seulement dans le nom (les modèles de voiture y sont écrits), la référence ou le code-barres. */
@@ -1155,7 +1155,7 @@
       };
     };
     $('pxT').onclick = function (e) { var b = e.target.closest('[data-t]'); if (!b) return; cur = b.dataset.t; shown = 40; try { history.replaceState(null, '', '#/prix/' + cur); } catch (x) {} draw(); };
-    $('pxQ').oninput = function () { var v = this.value.trim(); clearTimeout(tmr); tmr = setTimeout(function () { q = v; shown = 40; draw(); }, 170); };
+    $('pxQ').oninput = function () { var v = this.value.trim(); clearTimeout(tmr); tmr = setTimeout(function () { q = v; shown = v ? window.SU_CHERCHE.N : 40; draw(); }, 170); };
     $('pxL').onclick = function (e) {
       var it = e.target.closest('[data-id]'); if (!it) return; var p = all.filter(function (x) { return x.id === it.dataset.id; })[0]; if (!p) return;
       var inf = function (t) { var x = it.querySelector('[data-inf]'); if (x) x.textContent = t; }, rf = it.querySelector('[data-k="ref"]');
@@ -1279,7 +1279,7 @@
           };
           FX.wire($('vnFl'));
           [].forEach.call(bx.querySelectorAll('#vnFc [data-f]'), function (b) { b.onclick = function () { F = b.dataset.f; [].forEach.call(bx.querySelectorAll('#vnFc [data-f]'), function (x) { x.classList.toggle('on', x === b); }); N = 60; draw(); }; });
-          var tq; $('vnFq').oninput = function () { clearTimeout(tq); var v = this.value; tq = setTimeout(function () { Q = v.trim(); N = 60; draw(); }, 170); };
+          var tq; $('vnFq').oninput = function () { clearTimeout(tq); var v = this.value; tq = setTimeout(function () { Q = v.trim(); N = Q ? window.SU_CHERCHE.N : 60; draw(); }, 170); };
           draw();
         };
         fitDraw();

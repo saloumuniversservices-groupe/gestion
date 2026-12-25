@@ -554,7 +554,7 @@
       }).join('') : '<div class="empty">' + (all.length ? 'Aucun client pour ce choix.' : 'Aucun client pour le moment. Ils s\'ajoutent tout seuls avec les ventes à crédit, ou avec « Nouveau client ».') + '</div>';
       var mo = document.getElementById('cMore'); if (mo) { mo.innerHTML = rows.length > st.shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + a.fmt(rows.length - st.shown) + ' restants)</button>' : ''; var mb = document.getElementById('moreBtn'); if (mb) mb.onclick = function () { st.shown += 100; draw(); }; }
     };
-    document.getElementById('cq').oninput = function (e) { st.q = e.target.value; st.shown = 100; draw(); };
+    document.getElementById('cq').oninput = function (e) { st.q = e.target.value; st.shown = st.q.trim() ? window.SU_CHERCHE.N : 100; draw(); };
     /* Petit filtre avant d'écrire : nom, téléphone ou véhicule (matricule, modèle). */
     if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('cq', 'clients', function () { st.shown = 100; draw(); });
     cpf = window.SU_FIND ? window.SU_FIND.pageFilter('cq', 'clients', [['tout', 'Tout'], ['nom', 'Nom', 'Nom ou prénom du client'], ['tel', 'Téléphone', 'Numéro de téléphone'], ['veh', 'Véhicule', 'Matricule ou modèle du véhicule']], function () { st.shown = 100; draw(); }) : null;

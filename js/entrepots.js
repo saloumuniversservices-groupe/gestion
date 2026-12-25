@@ -96,7 +96,7 @@
     if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('eoQ', 'entrepot', function () { st.shown = 60; draw(); });
     pf = window.SU_FIND ? window.SU_FIND.pageFilter('eoQ', 'entrepot', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la pièce'], ['ref', 'Référence', 'Référence de la pièce'], ['code', 'Code-barres', 'Code-barres de la pièce']], function () { st.shown = 60; draw(); }) : null;
     if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn(document.getElementById('eoQ'));
-    document.getElementById('eoQ').oninput = function () { st.q = this.value; clearTimeout(tq); tq = setTimeout(function () { st.shown = 60; draw(); }, 170); };
+    document.getElementById('eoQ').oninput = function () { st.q = this.value; clearTimeout(tq); tq = setTimeout(function () { st.shown = st.q.trim() ? window.SU_CHERCHE.N : 60; draw(); }, 170); };
     document.getElementById('eoF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); st.shown = 60; draw(); };
     S().watchProducts(function (l) { all = l || []; draw(); });
   }
@@ -190,7 +190,7 @@
     pf = window.SU_FIND ? window.SU_FIND.pageFilter('raQ', 'rayon', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la pièce'], ['ref', 'Référence', 'Référence de la pièce'], ['code', 'Code-barres', 'Code-barres de la pièce']], function () { shown = 60; draw(); }) : null;
     if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn(document.getElementById('raQ'));
     if (FX) FX.wire(document.getElementById('raL'));
-    document.getElementById('raQ').oninput = function () { clearTimeout(tq); tq = setTimeout(function () { shown = 60; draw(); }, 170); };
+    document.getElementById('raQ').oninput = function () { var v = this.value.trim(); clearTimeout(tq); tq = setTimeout(function () { shown = v ? window.SU_CHERCHE.N : 60; draw(); }, 170); };
     document.getElementById('raF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); shown = 60; draw(); };
     document.getElementById('raS').onchange = function () { site = this.value; shown = 60; draw(); };
     S().watchProducts(function (l) { all = l || []; if (window.SU_SETFAMS) window.SU_SETFAMS(all); draw(); });

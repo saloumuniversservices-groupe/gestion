@@ -82,14 +82,21 @@ window.SU_NEUF = function (l, f) {
   CH.nz = nz;
   CH.lvl = function (doc, text, f) { return lvl(pre(doc), typeof text === 'string' ? ask(text) : text, f); };
   CH.prod = function (p, text) { return lvl(docOf(p, p, {}), ask(text)); };
-  /* Une liste longue dans une petite boîte : les premiers, puis « Afficher plus » (rien n'est coupé). clé = le texte cherché ; draw = redessiner la boîte. */
+  /* Tous les résultats sont montrés (Cheikh, même jour : « il doit afficher tous les résultats de la recherche ») : les 300 premiers d'un coup, puis la suite toute seule en
+     descendant (« Afficher plus » reste au bout, pour qui veut toucher). clé = le texte cherché (avant « | ») ; draw = redessiner la boîte. Sans recherche : step lignes d'abord. */
+  CH.N = 300;
   CH.part = function (box, key, l, step, draw) {
+    if (String(key || '').split('|')[0]) step = Math.max(step, CH.N);
     if (box.__ck !== key || box.__cs !== step) { box.__ck = key; box.__cs = step; box.__cn = step; } box.__cr = draw;
     return { l: l.slice(0, box.__cn), h: l.length > box.__cn ? '<button type="button" class="btn ghost full su-chp" data-chp>Afficher plus (' + (l.length - box.__cn) + ' de plus)</button>' : '' };
   };
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-chp]'); if (!b) return; e.preventDefault(); e.stopPropagation();
     var x = b.parentNode; while (x && !x.__cr) x = x.parentNode; if (x) { x.__cn += x.__cs; x.__cr(); }
+  }, true);
+  /* En descendant dans une liste (page, fenêtre ou petite boîte), la suite vient toute seule. */
+  var sc = 0; document.addEventListener('scroll', function () {
+    if (sc) return; sc = setTimeout(function () { sc = 0; [].forEach.call(document.querySelectorAll('[data-chp],.gs-plus,#bMoreB'), function (b) { var r = b.getBoundingClientRect(); if (r.width && r.top < window.innerHeight + 300 && r.bottom > 0) b.click(); }); }, 120);
   }, true);
 })();
 (function () {

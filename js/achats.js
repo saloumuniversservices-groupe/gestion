@@ -723,7 +723,7 @@
       $('bTiles').onkeydown = function (e) { if (e.key !== 'Enter' && e.key !== ' ') return; var b = e.target.closest('.tile'); if (b && e.target === b) { e.preventDefault(); qtySheet(b.dataset.id); } };
       $('bF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; st.f = b.dataset.f; st.shown = 60; if (st.q) { st.q = ''; $('bq').value = ''; } drawTiles(); };
       if (S.addBtn) S.addBtn($('bq'));
-      $('bq').oninput = function () { var v = this.value; clearTimeout(tq); tq = setTimeout(function () { st.q = v; st.shown = 60; drawTiles(); }, 170); };
+      $('bq').oninput = function () { var v = this.value; clearTimeout(tq); tq = setTimeout(function () { st.q = v; st.shown = v.trim() ? window.SU_CHERCHE.N : 60; drawTiles(); }, 170); };
       bpf = window.SU_FIND && window.SU_FIND.pageFilter ? window.SU_FIND.pageFilter('bq', 'achat', [['tout', 'Tout'], ['nom', 'Nom', 'Nom du produit'], ['ref', 'Référence', 'Référence du produit'], ['code', 'Code-barres', 'Code-barres']], function () { drawTiles(); }) : null;
       S.watchProducts(function (l) { if (!alive()) return; prods = l || []; if (D.sup[cur.sid]) { calc(); drawTiles(); drawCart(); oldTry(); } });
       sold30(function (m) { if (!alive()) return; sold = m; if (D.sup[cur.sid]) { calc(); drawTiles(); } });
