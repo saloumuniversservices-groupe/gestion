@@ -2181,9 +2181,11 @@
       '<div class="at-sec">Chauffeur <span class="muted small">(s\'il conduit la voiture à la place du propriétaire)</span></div><div class="grid2f">' + f('wDn', 'Nom du chauffeur', v.driverName, ' maxlength="60"') + f('wDp', 'Téléphone du chauffeur', v.driverPhone, ' type="tel" maxlength="25"') + '</div>' +
       ((canWork() || money()) ? '<button class="btn full" id="wGo">Enregistrer</button>' : '') +
       (hist.length ? '<div class="card"><div class="card-h">Passages à l\'atelier <span class="muted small">' + hist.length + '</span></div><div class="list">' + hist.map(function (r) { return '<a class="item" href="#/atelier/' + esc(r.id) + '"><span class="grow"><b>' + esc(r.no || '') + '</b> · ' + fr(r.dateIn || new Date(r.createdAt || 0).toISOString().slice(0, 10)) + '<div class="small muted ellipsis">' + esc(r.complaint || r.works || '') + '</div></span><span class="badge st-' + stOf(r) + '">' + STL[stOf(r)] + '</span></a>'; }).join('') + '</div></div>' : '') +
+      '<div id="wSv"></div>' + /* services faits par un ouvrier extérieur, avec les pièces changées (v989) */
       (!isNew && (canWork() || money()) && window.SU_CLIENTS && window.SU_CLIENTS.vehOff ? '<button class="btn ghost full" id="wOff">' + (v.off ? 'Réactiver ce véhicule' : 'Désactiver ce véhicule (vendu, offert…)') + '</button>' : '') +
       '<button class="btn ghost full" id="wOk">Fermer</button>',
       function (el, close) {
+        if (!isNew && window.SU_SERVICES) window.SU_SERVICES.card(el.querySelector('#wSv'), { plate: v.plate || v.id, close: close });
         el.querySelector('#wOk').onclick = close;
         var wo = el.querySelector('#wOff'); if (wo) wo.onclick = function () { window.SU_CLIENTS.vehOff(v, function () { close(); }); }; /* par-dessus (règle du Retour, v956) */ el.querySelectorAll('a.item').forEach(function (l) { l.addEventListener('click', close); });
         var g = el.querySelector('#wGo'); if (g) g.onclick = function () {

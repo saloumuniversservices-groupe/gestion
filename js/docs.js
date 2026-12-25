@@ -453,7 +453,7 @@
       var paid = rr[0] ? sumP(rr[0]) : s.total, previous = rr[1], K = rr[2], groups = {};
       (s.items || []).forEach(function (it) {
         var k = it.kind === 'mo' ? "Main d'œuvre" : it.kind === 'diag' ? 'Diagnostic' : (window.SU_IS_AGRO && window.SU_IS_AGRO(it.cat)) ? 'Produits' : 'Pièces';
-        (groups[k] = groups[k] || []).push([it.name, a.qty(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), A().warSub(K && String(it.ref || '').toLowerCase() === String(it.name || '').toLowerCase() ? Object.assign({}, it, { ref: '' }) : it)]);
+        (groups[k] = groups[k] || []).push([it.name, (it.incl ? (+it.qty > 1 ? a.qty(it.qty) + ' · ' : '') + 'compris' : a.qty(it.qty) + ' × ' + a.fmt(it.price)), Math.round(it.qty * it.price), A().warSub(K && String(it.ref || '').toLowerCase() === String(it.name || '').toLowerCase() ? Object.assign({}, it, { ref: '' }) : it)]);
       });
       var order = ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'];
       var d = s.oldAt ? new Date(s.oldAt) : (a.toDate(s.at) || new Date());

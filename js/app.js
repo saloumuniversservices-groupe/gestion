@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '988'; window.SU_V = APP_V;
+  var APP_V = '989'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -564,7 +564,7 @@
     /* Chacun ne voit que son travail (voir aussi les règles de la base, qui bloquent la même chose). */
     caisse: ['vendeur', 'agro', 'comptable'], commandes: ['agro', 'comptable'], livraisons: ['livreur'], clients: ['comptable'],
     stock: ['magasinier', 'agro', 'comptable'], entrepots: ['magasinier', 'comptable', 'vendeur'], rayons: ['magasinier', 'comptable', 'vendeur'], agro: ['agro', 'comptable'], achats: ['comptable'], depenses: ['comptable'],
-    atelier: ['atelier', 'ouvrier', 'comptable'], revente: ['atelier', 'comptable'], patrimoine: ['patron'], achatsent: ['comptable'], compta: ['comptable'], ancien: ['chiffres'], ventes: ['chiffres'], ajustements: ['chiffres'], devis: ['comptable'], caisses: ['comptable'], tva: ['comptable'], rapports: ['comptable'],
+    services: ['comptable'], atelier: ['atelier', 'ouvrier', 'comptable'], revente: ['atelier', 'comptable'], patrimoine: ['patron'], achatsent: ['comptable'], compta: ['comptable'], ancien: ['chiffres'], ventes: ['chiffres'], ajustements: ['chiffres'], devis: ['comptable'], caisses: ['comptable'], tva: ['comptable'], rapports: ['comptable'],
     alertes: ['magasinier', 'atelier', 'comptable', 'agro'], production: ['agro', 'comptable'], chargements: ['agro', 'comptable'], cultures: ['agro', 'comptable'], prix: ['comptable'], vin: ['atelier', 'magasinier', 'vendeur', 'comptable'], documents: ['comptable', 'atelier']
   };
   /* Pages ordinaires ouvertes au responsable agro : la même page que le gérant, avec seulement les chiffres de Saloum Agro (12/12/2026). */
@@ -628,6 +628,8 @@
       { label: 'Suivi des ouvriers', href: 'suivi/atelier', show: !!S.manager },
       { label: 'Vente de services', href: 'atelier/vente', show: roleIn(['comptable']) },
       { label: 'Factures de services', href: 'atelier/factures', show: roleIn(['comptable']) }]);
+    /* Services : les travaux confiés à un ouvrier extérieur, le client, l'ouvrier et notre bénéfice (Cheikh avec Mandiaye, 25/12/2026, js/services.js). */
+    if (ok('services')) m.push({ label: 'Services', href: 'services', ico: HANDS });
     /* Saloum Agro juste au-dessus de Produits (demande du propriétaire, 12/12/2026) : comptes, ventes, dépenses et versements de l'agro sur une page. */
     /* Plus de rubrique « Saloum Agro » dans le menu, pour personne (demande du propriétaire, 12/12/2026 : « retirer la rubrique Saloum Agro, en respectant les rubriques,
        mais chaque rubrique il voit ce qui le concerne ») : le gérant retrouve l'agro dans ses rubriques habituelles (Ventes, Comptes de caisse, Dépenses…) ;
@@ -692,6 +694,7 @@
   var FOLDER = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8M8 16h5"/></svg>';
   var LAND = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V8l7-4 7 4v13"/><path d="M9 21v-6h6v6"/><path d="M9 11h.01M15 11h.01"/></svg>';
   var CAR = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16H3v-4l2-5h11l3 5h2v4h-2"/><path d="M9 16h6"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/><path d="M4 12h16"/></svg>';
+  var HANDS = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="7" r="3"/><path d="M2.5 20v-1a5.5 5.5 0 0 1 8-4.9"/><path d="M20.5 12.2a2.6 2.6 0 0 0-3.4 3.4L13 19.7 14.8 21.500l4.100-4.100a2.600 2.600 0 0 0 3.400-3.400l-1.700 1.700-1.800-.3-.3-1.800z"/></svg>';
   var CHEV = '<svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
   /* Redessine le menu (entrepôts et rayons arrivent après l'écran). */
   function refreshMenu() { var mn = document.getElementById('menu'); if (!mn) return; var h = menuHTML(); if (mn._h === h) return; mn._h = h; mn.innerHTML = h; mn.querySelectorAll('.mg').forEach(function (g) { g.querySelector('.mg-b').style.maxHeight = g.classList.contains('open') ? 'none' : '0'; }); }
@@ -752,7 +755,7 @@
     });
   }
 
-  var TITLES = { wifi: 'Tickets Wi-Fi', prive: 'Mon espace privé',agro: 'Saloum Agro', vin: 'Pièce par le VIN', frey: 'Catalogue FREY', partage: 'Photo reçue', prix: 'Prix et références', production: 'Notre production', chargements: 'Chargements', cultures: 'Suivi des cultures', suivi: 'Suivi des employés', prets: 'Emprunts et prêts', documents: 'Documents', livraisons: 'Livraisons', notes: 'Notes', accueil: 'Accueil', stock: 'Produits', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
+  var TITLES = { wifi: 'Tickets Wi-Fi', prive: 'Mon espace privé',agro: 'Saloum Agro', vin: 'Pièce par le VIN', frey: 'Catalogue FREY', partage: 'Photo reçue', prix: 'Prix et références', production: 'Notre production', chargements: 'Chargements', cultures: 'Suivi des cultures', suivi: 'Suivi des employés', prets: 'Emprunts et prêts', documents: 'Documents', livraisons: 'Livraisons', notes: 'Notes', accueil: 'Accueil', stock: 'Produits', entrepots: 'Entrepôts', rayons: 'Rayons', commandes: 'Commandes boutiques', caisse: 'Caisse et ventes', clients: 'Clients et créances', achats: 'Achats et fournisseurs', atelier: 'Atelier', services: 'Services', ancien: 'Toutes les listes', ventes: 'Toutes les ventes', ajustements: 'Ajustements de stock', revente: 'Véhicules à revendre', patrimoine: 'Patrimoine de l\'entreprise', achatsent: 'Achats pour l\'entreprise', depenses: 'Dépenses', paie: 'Salaires', wamsg: 'Messages WhatsApp', compta: 'Comptabilité', devis: 'Devis', caisses: 'Comptes de caisse', tva: 'TVA à verser', echanges: 'Échanges', rapports: 'Rapports', alertes: 'Alertes', equipe: 'Équipe', journal: 'Journal', parametres: 'Paramètres', compte: 'Mon compte' };
   /* Réglages de Mandiaye (Paramètres) : entreprise, paiements, boutique. Lus au démarrage et tenus à jour. */
   window.SU_SHOP = window.SU_SHOP || {}; window.SU_OPTS = window.SU_OPTS || {};
   function watchSettings() {

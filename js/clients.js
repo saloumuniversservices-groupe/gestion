@@ -658,6 +658,7 @@
           return '<div class="card"><div class="card-h">Achats · ' + n + ' · ' + a.fmt(tot) + ' F</div><div class="list">' + (all.length ? all.map(function (x) { return x[1]; }).join('') : '<div class="empty">Aucun achat.</div>') +
             (hist.length > 400 ? '<div class="item small muted">… et ' + (hist.length - 400) + ' vente(s) plus anciennes</div>' : '') + '</div></div>';
         })() +
+        '<div id="cvSv"></div>' + /* services confiés à un ouvrier extérieur (v989, js/services.js) */
         /* Devis et rendez-vous du client : tous gardés et montrés, comme les factures (v925). */
         (QL.length ? '<div class="card"><div class="card-h">Devis · ' + QL.length + ' · ' + a.fmt(QL.reduce(function (t, d) { return t + (d.status === 'annule' || d.status === 'nonexec' || d.status === 'refuse' ? 0 : +d.total || 0); }, 0)) + ' F</div><div class="list">' + QL.map(function (d) {
           var t = qDate(d), s = QST[d.status] || [d.status || '—', 'grey']; if (window.SU_QUOTES && window.SU_QUOTES.isLate && window.SU_QUOTES.isLate(d)) s = ['Dépassé', 'warn'];
@@ -677,6 +678,7 @@
             (ph.length ? '<div style="display:flex;gap:6px;margin-top:6px;overflow:auto">' + ph.slice(0, 8).map(function (p) { return '<img src="' + esc(p.url) + '" alt="" loading="lazy" style="width:56px;height:56px;object-fit:cover;border-radius:6px;flex:none">'; }).join('') + '</div><div class="small muted">' + ph.length + ' photo(s) des pièces · ouvrez la réparation pour les envoyer</div>' : '') + '</a>';
         }).join('') + '</div></div>' : '') +
         (orders.length ? '<div class="card"><div class="card-h">Commandes sur le site</div><div class="list">' + orders.map(function (o) { return '<a class="item" href="#/commandes/' + encodeURIComponent(o.id) + '"><span class="grow"><b>' + esc(o.no) + '</b> · ' + a.fmt(o.total) + ' F</span><span class="badge grey">' + esc(o.status) + '</span></a>'; }).join('') + '</div></div>' : '');
+      if (window.SU_SERVICES) window.SU_SERVICES.card(document.getElementById('cvSv'), { keys: grp, phone: telV });
       /* Une facture touchée : sa fiche, avec les boutons PDF, Imprimer, WhatsApp et Partager. */
       el.querySelectorAll('[data-sale]').forEach(function (n) { var go = function () { var k = n.dataset.sale, s = (k[0] === 'm' ? mine : sales)[+k.slice(1)], F = window.SU_FIND; if (!s || !F) return;
         if (s.legacy) { var t = s.oldAt ? new Date(s.oldAt) : null; return t ? F.oldSheet(s.no, new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Africa/Dakar' }).format(t)) : a.toast('Détail indisponible'); }

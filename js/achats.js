@@ -1176,7 +1176,8 @@
     return a.db.collection('cultures').where('kind', '==', 'culture').get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(); l.push({ id: d.id, name: cultName(x), fin: x.status === 'fin', sow: x.sow || '' }); });
       l.sort(function (x, y) { return (x.fin ? 1 : 0) - (y.fin ? 1 : 0) || String(y.sow).localeCompare(String(x.sow)); }); CUL = l; CULat = Date.now(); return l; }).catch(function () { return []; }); }
   function cultOpts(l, cur) { return '<option value="">— plusieurs cultures, ou aucune —</option>' + l.filter(function (c) { return !c.fin || c.id === cur; }).map(function (c) { return '<option value="' + A().esc(c.id) + '"' + (c.id === cur ? ' selected' : '') + '>' + A().esc(c.name) + (c.fin ? ' (terminée)' : '') + '</option>'; }).join(''); }
-  function cultLine(x) { return x.cultureName ? '<div class="small" style="color:var(--vert);margin-top:2px">🌱 Culture : ' + A().esc(x.cultureName) + '</div>' : ''; }
+  /* Dépense d'un service confié à un ouvrier extérieur (v989) : elle ouvre ce service. */
+  function cultLine(x) { return (x.cultureName ? '<div class="small" style="color:var(--vert);margin-top:2px">🌱 Culture : ' + A().esc(x.cultureName) + '</div>' : '') + (x.service && x.serviceNo ? '<div class="small" style="margin-top:2px"><a href="#/services/' + A().esc(x.service) + '" style="color:var(--vert);font-weight:700">Service ' + A().esc(x.serviceNo) + ' ›</a></div>' : ''); }
   /* Changer la catégorie ou la culture d'une dépense déjà notée (le relais l'écrit : /wa/depense/categorie, mêmes droits : propriétaires et Cheikh pour toutes,
      l'équipe agro pour les siennes et celles de Saloum Agro). Le montant, le jour et le compte ne changent pas. */
   function chgCan(x) { var a = A(), em = a.S.email || ''; if (!x || x.status === 'annulee') return false; if ((window.SU_OWNERS || {})[em] || em === 'mbow72816@gmail.com') return true;
