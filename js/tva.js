@@ -29,6 +29,7 @@
   var RATE = 18, CO = { SA: 'Saloum Automobile', SUNUS: 'Saloum Univers Services Groupe' }, LOGO = { SA: 'img/saloum-automobile.png', SUNUS: 'img/logo-su.png' };
   var BUY = { purchases: ['Achat', '#/achats/'], companyBuys: ['Achat pour l\'entreprise', ''], assets: ['Bien', '#/patrimoine/'] };
   function vOf(t, how) { return how === 'plus' ? Math.round(t * RATE / 100) : how === 'dans' ? Math.round(t * RATE / (100 + RATE)) : 0; }
+  function vBad(v, T) { return v > (T - v) * RATE / 100 * 1.01 + 5; } /* plus de 18 % du prix hors TVA : une erreur de frappe ; même règle que tvaBad() du relais */
   function dakar(t) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(t || Date.now())); }
   function buyDay(k, x) { return x.tvaDay || x.date || x.buyDate || dakar(ms(x.receivedAt || x.createdAt)); }
   function ZERO(ym) { return { ym: ym, n: 0, ht: 0, tva: 0, ttc: 0, cancelled: 0, paid: 0, pays: [], rows: [], nT: 0, htT: 0, ded: 0, inn: [], cIn: 0, cOut: 0, used: 0, left: 0, back: 0 }; }
@@ -263,7 +264,7 @@
     q('#tvV').oninput = function () { hand = this.value !== ''; paint(); }; q('#tvR').oninput = q('#tvJ').onchange = paint; paint();
     return { paint: paint, get: function () {
       var r = read(); if (!co) return { err: 'Choisissez la société qui achète' }; if (!r.how) return { err: 'Dites s\'il y a de la TVA sur la facture du fournisseur' };
-      if (r.how !== 'non') { if (!(r.tva > 0)) return { err: 'Écrivez la TVA de la facture' }; if (r.tva >= r.total * 0.5) return { err: 'La TVA est trop grande pour ce total : vérifiez' }; if (!r.day) return { err: 'Choisissez la date de la facture' }; if (r.day > today()) return { err: 'La date de la facture est dans le futur' }; }
+      if (r.how !== 'non') { if (!(r.tva > 0)) return { err: 'Écrivez la TVA de la facture' }; if (vBad(r.tva, r.total)) return { err: 'Cette TVA est trop grande : elle dépasse ' + RATE + ' % du prix hors TVA. Vérifiez le montant' }; if (!r.day) return { err: 'Choisissez la date de la facture' }; if (r.day > today()) return { err: 'La date de la facture est dans le futur' }; }
       return r;
     } };
   }
