@@ -773,7 +773,8 @@
     var a = A(), V = v.V, used = r3(v.sold + v.lost + v.back);
     var empty = !(L.ventes || []).some(function (x) { var s = SALES[x.id]; return x.v === V.id && !(s && s.status === 'annulee'); }) && !(L.pertes || []).some(function (x) { return x.v === V.id; }) && !(L.avances || []).some(function (x) { return x.v === V.id; }) && !(L.frais || []).some(function (f) { return f.pv === V.id || f.v === V.id; });
     a.sheet('<h2>Modifier le vendeur</h2><div class="muted small">' + a.esc(L.pname || '') + ' → ' + a.esc(L.dest || '') + (used ? ' · déjà vendu, perdu ou revenu : ' + qn(L, used) : '') + '.</div><div id="wV">' + vRow(V) + '</div>' +
-      '<div class="small muted">La commission changée compte pour ses prochaines ventes ; les factures déjà faites ne changent pas. Le numéro sert aux prochaines factures, qui partent sur son WhatsApp.</div>' +
+      '<div class="small muted">La commission changée compte pour ses prochaines ventes ; les factures déjà faites ne changent pas. Ses factures partent sur son WhatsApp, à ce numéro.</div>' +
+      '<label class="choice" id="wN" style="margin:8px 0" hidden><input type="checkbox" id="wNc" checked><div><b>C\'est son nouveau numéro</b><div class="small muted">Ses anciennes factures, sa fiche client et ses autres chargements le prennent aussi. Sinon, il change seulement dans ce chargement.</div></div></label>' +
       '<div class="small" id="wE" style="color:var(--rouge)" hidden></div><button class="btn full" id="wGo">Enregistrer les modifications</button>', function (el, close) {
       var $ = function (i) { return el.querySelector('#' + i); }, err = function (t) { $('wE').textContent = t; $('wE').hidden = !t; }, box = $('wV');
       vWire(box); var r = box.querySelector('[data-vr]'); r.dataset.tk = V.id;
@@ -783,13 +784,17 @@
             .then(function () { close(); a.toast(V.name + ' retiré du chargement'); }).catch(function (e) { err('Refusé (' + errOf(e) + ').'); }); }); };
       else x.hidden = true;
       var cmu = function () { comUp(el, L, L.old); }; el.addEventListener('input', cmu); el.addEventListener('change', cmu); cmu();
+      /* Numéro changé à la main (Cheikh, 25/12/2026 : « on doit pouvoir envoyer les anciennes factures avec le nouveau numéro », v974) : par défaut il change partout, par le relais
+         (/wa/lot « numero » = numero_vendeur de l'assistant : mêmes droits, mêmes refus) ; un autre client choisi dans la liste, ou un nom changé, reste dans ce chargement. */
+      var neuf = function () { var CL = window.SU_CLIENTS, k0 = CL.keyOf(V.tel || (/^\d{11,15}$/.test(V.key || '') ? V.key : '')), k = CL.keyOf(r.querySelector('[data-t]').value); return k0.length >= 11 && k.length >= 11 && k !== k0 && r.dataset.key === (V.key || undefined) && r.querySelector('[data-n]').value.replace(/\s+/g, ' ').trim() === V.name; };
+      var nup = function () { $('wN').hidden = !neuf(); }; el.addEventListener('input', nup); el.addEventListener('change', nup); el.addEventListener('click', function () { setTimeout(nup, 0); });
       $('wGo').onclick = function () {
         var l = readV(el, err); if (!l) return; if (!l.length) return err('Écrivez le vendeur.');
         var N = l[0], b = this, CL = window.SU_CLIENTS, rk = el.querySelector('[data-vr]').dataset.key;
         if (N.tel !== (V.tel || '') && (!rk || rk === V.key) && CL && CL.keyOf) N.key = CL.keyOf(N.tel); /* numéro changé à la main : les prochaines factures vont à ce numéro */
         if (N.q < used - 1e-6) return err('Il a déjà vendu, perdu ou rendu ' + qn(L, used) + ' : la quantité reçue ne peut pas être plus petite.');
-        b.disabled = true;
-        lotTx(L.id, function (D) {
+        b.disabled = true; var said = '';
+        (neuf() && $('wNc').checked ? CL.waCall('/wa/lot', { action: 'numero', lot: L.id, v: V.id, tel: N.tel, name: a.myName() }).then(function (j) { N.tel = j.tel || N.tel; N.key = j.key || N.key; V = Object.assign({}, V, { tel: N.tel, key: N.key }); r.dataset.key = N.key; nup(); said = 'Nouveau numéro de ' + N.name + ' : toutes ses factures partent maintenant au ' + N.tel; }) : Promise.resolve()).then(function () { return lotTx(L.id, function (D) {
           var vend = (D.vend || []).map(function (y) { return Object.assign({}, y); }), W = fnd(vend, function (y) { return y.id === V.id; }); if (!W) throw { message: 'vendeur introuvable' };
           var tot = r3(vend.reduce(function (s, y) { return s + (y.id === V.id ? N.q : +y.q || 0); }, 0)), res = { vend: vend }, ch = [];
           if (tot > (+D.q || 0) + 1e-6) { if (!D.old) throw { message: 'il ne reste que ' + a.qty(r3((+D.q || 0) - (tot - N.q))) + ' à donner dans ce chargement' }; res.q = tot; }
@@ -798,7 +803,7 @@
           if (!ch.length) return null;
           W.name = N.name; W.tel = N.tel; W.key = N.key; W.q = N.q; W.com = N.com; W.garde = N.garde;
           res.edits = (D.edits || []).concat([{ at: Date.now(), byName: a.myName ? a.myName() : '', ch: W.name + ' : ' + ch.join(' ; ') }]).slice(-30); return res;
-        }).then(function () { close(); a.toast(N.name + ' modifié'); }).catch(function (e) { b.disabled = false; err('Refusé (' + errOf(e) + ').'); });
+        }); }).then(function () { close(); a.toast(said || N.name + ' modifié'); }).catch(function (e) { b.disabled = false; err('Refusé (' + errOf(e) + ').'); });
       };
     });
   }

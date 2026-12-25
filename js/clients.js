@@ -799,7 +799,25 @@
             if (ch) tx.update(ref, { list: l }); return ch; }); }).then(function (c) { n += c || 0; }, function () {}); }); }, Promise.resolve());
       }).catch(function () {});
     };
-    return Promise.all([run('sales', sub), run('quotes', sub), run('repairs', flat), run('appointments', flat), run('vehicles', flat), arch()]).then(function () { return n; }, function () { return n; });
+    /* Ses chargements de Saloum Agro suivent son nouveau numéro (v974 ; l'assistant le faisait déjà) : la facture envoyée par « Terminer » part au bon numéro. L'ancien est gardé dans `edits`. */
+    var lots = function () {
+      var nk = keyOf(phone); if (!phone || nk.length < 11) return Promise.resolve();
+      var hit = function (v) { return keyOf(v.tel) !== nk && (keys.indexOf(keyOf(v.tel)) >= 0 || (!!v.key && keys.indexOf(v.key) >= 0)); };
+      return db.collection('cultures').where('kind', '==', 'lot').get().then(function (q) { var jobs = []; q.forEach(function (d) {
+        if (!(d.data().vend || []).some(hit)) return;
+        jobs.push(db.runTransaction(function (tx) { return tx.get(d.ref).then(function (f) { var D = f.data() || {}, ch = [], v2 = (D.vend || []).map(function (v) { if (!hit(v)) return v; ch.push(v.name + ' : téléphone ' + (v.tel || '—') + ' → ' + prettyPhone(nk)); return Object.assign({}, v, { tel: prettyPhone(nk), key: nk }); });
+          if (ch.length) tx.update(d.ref, { vend: v2, edits: (D.edits || []).concat([{ at: Date.now(), byName: a.myName ? a.myName() : '', ch: ch.join(' ; ') }]).slice(-30) }); return ch.length; }); }).then(function (c) { if (c) n++; }, function () {})); });
+        return Promise.all(jobs); }, function () {});
+    };
+    return Promise.all([run('sales', sub), run('quotes', sub), run('repairs', flat), run('appointments', flat), run('vehicles', flat), arch(), lots()]).then(function () { return n; }, function () { return n; });
+  }
+  /* Le numéro d'aujourd'hui d'un client, pour l'écrire sur ses anciennes factures (v974) : même règle que telNow() du relais (sa fiche est passée à un nouveau numéro : mergedAt = numAt).
+     Deux fiches en double seulement réunies ne changent rien. Liste des clients pas encore lue : le numéro écrit sur la facture. */
+  function telNow(phone) {
+    var a = A(), k0 = keyOf(phone), k = k0, cl = LC.cl, s = !cl && a && a.liveSnap ? a.liveSnap('clients') : null; if (k0.length < 11) return phone;
+    if (s) { cl = {}; s.forEach(function (d) { cl[d.id] = d.data(); }); } if (!cl) return phone;
+    for (var i = 0; i < 5; i++) { var f = cl[k], g = f && f.mergedInto ? cl[f.mergedInto] : null; if (!g || !/^\d{11,15}$/.test(f.mergedInto) || !+g.numAt || +g.numAt !== +f.mergedAt) break; k = f.mergedInto; }
+    return k === k0 ? phone : prettyPhone(k);
   }
   /* « Modifier le client » depuis n'importe quelle page (facture, réparation…) : la même fenêtre que sur la fiche du client. */
   function editKey(key, fb) {
@@ -832,7 +850,7 @@
       '<label class="field"><span>Adresse</span><input class="input" id="kA" maxlength="120" value="' + esc(c.address || '') + '"></label>' +
       '<div class="grid2f"><label class="field"><span>' + (anc && !cur ? 'Numéro WhatsApp' : 'Téléphone *') + '</span><input class="input" id="kP" type="tel" inputmode="tel" maxlength="25" value="' + esc(cur ? prettyPhone(cur) : '') + '"' + (okNum ? '' : ' disabled') + '></label>' +
       '<label class="field"><span>E-mail</span><input class="input" id="kE" type="email" maxlength="80" value="' + esc(c.email || '') + '"></label></div>' +
-      (!isNew && cur && okNum ? '<div class="small muted" style="margin:-2px 0 8px">Si vous changez le numéro, les factures, les paiements et les rappels suivent le client.</div>' : '') +
+      (!isNew && cur && okNum ? '<div class="small muted" style="margin:-2px 0 8px">Si vous changez le numéro, toutes ses factures (même les anciennes), ses paiements et ses rappels suivent le client.</div>' : '') +
       '<label class="field"><span>Note (remarque)</span><input class="input" id="kT" maxlength="200" value="' + esc(c.note || '') + '"></label>' +
       '<div class="note" id="kW" hidden></div><button class="btn full" id="kGo">Enregistrer</button>',
       function (el, close) {
@@ -1226,5 +1244,5 @@
       });
   }
   window.SU_NOM = prenom;
-  window.SU_CLIENTS = { returnView: retView, retLines: retLines, retWhat: retWhat, prenom: prenom, pnOf: pnOf, pnFix: pnFix, pnSplit: pnSplit, pnWire: pnWire, pnRun: pnRun, pnReset: pnReset, pnHold: pnHold, pnCo: pnCo, ready: ready, remPrice: remPrice, remToast: remToast, catOf: catOf, catTxt: catTxt, proLines: proLines, remiseOf: remiseOf, vehOff: vehOff, offTxt: offTxt, relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
+  window.SU_CLIENTS = { telNow: telNow, returnView: retView, retLines: retLines, retWhat: retWhat, prenom: prenom, pnOf: pnOf, pnFix: pnFix, pnSplit: pnSplit, pnWire: pnWire, pnRun: pnRun, pnReset: pnReset, pnHold: pnHold, pnCo: pnCo, ready: ready, remPrice: remPrice, remToast: remToast, catOf: catOf, catTxt: catTxt, proLines: proLines, remiseOf: remiseOf, vehOff: vehOff, offTxt: offTxt, relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
 })();
