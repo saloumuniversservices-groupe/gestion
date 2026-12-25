@@ -120,7 +120,7 @@
     return mainAcct();
   }
   window.SU_ACCT = {
-    parts: function (s) { var q = partsOf(s); return { m: q.m, d: q.d, v: q.v }; }, mv: partMv, bank: function (id, act) { return bankOf(id || actAcct(act)); }, places: placesNow, lastXfer: lastXfer, load: accounts, of: acctOf, hold: hold, co: coAcct, tva: tvaAcct, main: mainAcct,
+    parts: function (s) { var q = partsOf(s); return { m: q.m, d: q.d, v: q.v }; }, mv: partMv, bank: function (id, act) { return bankOf(id || actAcct(act)); }, places: placesNow, lastXfer: lastXfer, cut: CUT, load: accounts, of: acctOf, hold: hold, co: coAcct, tva: tvaAcct, main: mainAcct,
     /* Le compte d'une entrée d'argent quand personne ne choisit : MAP pour l'agro, Saloum Auto pour le reste. Écrit dans chaque vente. */
     auto: function (act) { return act === 'agro' ? (agroAcct() || 'acc-map') : (openList().length ? saAcct() : 'acc-sauto'); }, name: function (id) { var c = AC.list.filter(function (x) { return x.id === id; })[0]; return c ? c.name : ''; },
     /* Dans une fiche de paiement : le compte est déjà choisi d'après le lieu ; seul le gérant peut le changer. */
@@ -227,7 +227,11 @@
       r[1].slice().sort(function (x, y) { return ms(x.at) - ms(y.at); }).forEach(function (p) {
         if (p.mode === 'avoir') return; /* avoir du client (retour) dépensé sur une autre facture : pas de l'argent, il ne passe par aucun compte (v934) */
         if (p.mode === 'echange') { if (p.saleId && XS[p.saleId]) return; GOODS.push({ t: ms(p.at), amt: Math.round(+p.amount || 0), label: (p.clientName || '') + (p.saleNo ? ' · ' + p.saleNo : ''), d: p.detail || '' }); return; }
-        at(p); if (p.saleId && CS[p.saleId]) { if (nx && !cur.act) cur.act = CS[p.saleId].act || ''; byCo(CS[p.saleId].company); if (CV[p.saleId] && Math.abs(ms(p.at) - CV[p.saleId]) < 12e4) cur.r = 1; } cur.bk = CO[p.saleId] || ''; cur.k = 'p:' + p.id; if (p.saleId && XS[p.saleId]) cur.sid = p.saleId; var amt = Math.round(+p.amount || 0), q = Q[p.saleId], am = 0, ad = 0, av = 0;
+        at(p); if (p.saleId && CS[p.saleId]) { if (nx && !cur.act) cur.act = CS[p.saleId].act || ''; byCo(CS[p.saleId].company); if (CV[p.saleId] && Math.abs(ms(p.at) - CV[p.saleId]) < 12e4) cur.r = 1; } cur.bk = CO[p.saleId] || ''; cur.k = 'p:' + p.id; if (p.saleId && XS[p.saleId]) cur.sid = p.saleId;
+        /* L'avoir rendu en argent (v995) : comme un remboursement confirmé en espèces, Wave… ; une main d'œuvre rendue sort de son compte. Au jour où l'argent a été rendu : un jour d'avant les vrais soldes ne change rien. */
+        if (p.rend) { var its = []; r[3].forEach(function (x) { if (x.saleId === p.saleId && x.refundMode === 'avoir' && x.st !== 'attente' && x.st !== 'annule') its = its.concat(x.items || []); }); var R0 = Math.round(+p.amount || 0), z = nx ? splitOf({ items: its }) : { m: 0, d: 0 };
+          return pushParts(ms(p.at), accOf(p.mode), R0, 'Argent rendu au client ' + (p.clientName || '') + (p.saleNo ? ' · retour sur ' + p.saleNo : ''), 'retour', Math.round(R0 * z.m), Math.round(R0 * z.d), 0); }
+        var amt = Math.round(+p.amount || 0), q = Q[p.saleId], am = 0, ad = 0, av = 0;
         /* Paiement d'une vente Saloum Univers Services Groupe : la part de TVA (au prorata) va au compte TVA ; le reste : pièces, diagnostic, main d'œuvre. */
         if (q && amt > 0 && q.v > 0) { av = Math.min(q.v, Math.round(amt * q.v0 / (q.T || amt))); q.v -= av; amt -= av; }
         if (q && amt > 0) { var ap = Math.min(amt, q.p), rest = amt - ap; q.p -= ap; ad = Math.min(rest, q.d); q.d -= ad; rest -= ad; am = Math.min(rest, q.m); q.m -= am; }

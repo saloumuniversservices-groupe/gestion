@@ -27,7 +27,7 @@
   /* L'onglet ouvert reprend ce qui est à l'écran (appelé à chaque changement). */
   function slotSave() {
     if (!SLOTS || !mainPK || slotMute) return; var g = {}; try { g = mainPK.get() || {}; } catch (e) {}
-    var c = g.picked && g.client ? { name: g.client.name || '', phone: g.client.phone || '', plate: (g.vehicle && g.vehicle.plate) || '' } : null;
+    var c = g.picked && g.client ? { name: g.client.name || '', phone: g.client.phone || '', plate: (g.vehicle && g.vehicle.plate) || '', key: g.client.key || '', tw: g.tw || null } : null;
     var x = { cart: cart.slice(), client: c, co: coChosen ? (agroOn ? 'AGRO' : payCo) : '', site: curSite || '', quote: fromQuote && fromQuote.id ? fromQuote.id : '', disc: disc || 0 };
     var old = SLOTS[CUR] || {}; x.since = slotFull(x) ? (old.since || Date.now()) : 0;
     SLOTS[CUR] = x; slotsKeep(); drawSlots();
@@ -121,9 +121,9 @@
       var wh = document.getElementById('cWhere'); if (wh) wh.textContent = site() + ' · ' + a.myName();
       var t3 = s3.querySelector('b'); if (t3) t3.textContent = '4. Les produits' + (curSite ? ' · stock de ' + curSite : '');
     };
-    var init0 = slotInit && (slotInit.name || slotInit.phone) ? slotInit : fromQuote && fromQuote.client && (fromQuote.client.name || fromQuote.client.phone) ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || (function () { var g0 = mainPK && mainPK.get(); return g0 && g0.client ? { name: g0.client.name, phone: g0.client.phone, plate: g0.vehicle && g0.vehicle.plate } : null; })();
+    var init0 = slotInit && (slotInit.name || slotInit.phone) ? slotInit : fromQuote && fromQuote.client && (fromQuote.client.name || fromQuote.client.phone) ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || (function () { var g0 = mainPK && mainPK.get(); return g0 && g0.client ? { name: g0.client.name, phone: g0.client.phone, plate: g0.vehicle && g0.vehicle.plate, key: g0.client.key, tw: g0.tw } : null; })();
     /* À la caisse : le client, et son véhicule si on veut (facultatif, jamais obligatoire). */
-    mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: agroSeller() ? 'none' : 'optional', init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '' } : null, onChange: function () { steps(); slotSave(); cart.forEach(function (it) { remApply(it, products.filter(function (x) { return x.id === it.pid; })[0]); }); } });
+    mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: agroSeller() ? 'none' : 'optional', init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '', key: init0.key, tw: init0.tw } : null, onChange: function () { steps(); slotSave(); cart.forEach(function (it) { remApply(it, products.filter(function (x) { return x.id === it.pid; })[0]); }); } });
     slotInit = null; drawSlots();
     document.getElementById('cSlots').onclick = function (e) { var b = e.target.closest('[data-slot]'); if (b) slotGo(+b.dataset.slot); };
     document.getElementById('cCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; agroOn = b.dataset.co === 'AGRO'; payCo = agroOn ? 'SUNUS' : b.dataset.co; coChosen = true; agroLook(); drawTiles(); keepCo(); slotSave(); this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); steps(); };
@@ -508,8 +508,8 @@
         };
         el.querySelectorAll('input[name=pm]').forEach(function (r) { r.onchange = upd; }); $('pRec').oninput = upd; upd(); tv();
         /* Le client vient de l'étape 1 de la caisse (on peut encore le changer ici). */
-        var g1 = mainPK ? mainPK.get() : null, init = g1 && g1.client && (g1.client.name || g1.client.phone) ? { name: g1.client.name, phone: g1.client.phone, plate: g1.vehicle && g1.vehicle.plate } : fromQuote && fromQuote.client ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || null;
-        var PK = window.SU_PICK.mount($('pPick'), { vehicle: cartAct0 === 'agro' ? 'none' : 'optional', init: init && (init.name || init.phone) ? { name: init.name, phone: init.phone, plate: init.plate || '' } : null });
+        var g1 = mainPK ? mainPK.get() : null, init = g1 && g1.client && (g1.client.name || g1.client.phone) ? { name: g1.client.name, phone: g1.client.phone, plate: g1.vehicle && g1.vehicle.plate, key: g1.client.key, tw: g1.tw } : fromQuote && fromQuote.client ? fromQuote.client : (window.SU_ASKFOR && window.SU_ASKFOR.client) || null;
+        var PK = window.SU_PICK.mount($('pPick'), { vehicle: cartAct0 === 'agro' ? 'none' : 'optional', init: init && (init.name || init.phone) ? { name: init.name, phone: init.phone, plate: init.plate || '', key: init.key, tw: init.tw } : null });
         var ckOf = function (c) { var k = c && (/^\d{11,15}(-[ep])?$/.test(c.key || '') ? c.key : (window.SU_CLIENTS ? SU_CLIENTS.keyOf(c.phone) : '')); k = String(k || ''); return k.length >= 11 ? k : ''; };
         var avDraw = function () {
           var box = $('pAv'); if (!box) return;

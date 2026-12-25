@@ -405,6 +405,12 @@
     var a = A(), Q = a.db.collection('payments').where('saleId', '==', s.id), F = window.SU_FACTEDIT; if (F && F.agroQ) Q = F.agroQ(a, Q, s);
     return Q.get().then(function (q) { var l = []; q.forEach(function (d) { l.push(d.data()); }); return l; });
   }
+  /* Payé et reste d'une facture à crédit, retours compris (v995) : l'argent rendu au client (rend) et un avoir dépensé ailleurs (avoirOut) ne changent pas ce qu'il a payé sur la facture ;
+     un avoir déduit de ce qu'il doit compte comme payé (av : cette part, écrite « dont avoir »). */
+  function payeOf(s, l) {
+    var a = A(), p0 = l.reduce(function (t, p) { return t + (p.rend || p.avoirOut ? 0 : +p.amount || 0); }, 0), T = +s.total || 0; if (p0 >= T || !s.id) return Promise.resolve({ paid: p0, av: 0 });
+    return a.db.collection('returns').where('saleId', '==', s.id).get().then(function (q) { var v = 0; q.forEach(function (d) { var x = d.data(); if (x.refundMode === 'avoir' && x.st !== 'attente' && x.st !== 'annule') v += +x.amount || 0; }); v = Math.max(0, Math.min(v, T - p0)); return { paid: p0 + v, av: v }; }, function () { return { paid: p0, av: 0 }; });
+  }
   var sumP = function (l) { return l.reduce(function (t, p) { return t + (+p.amount || 0); }, 0); };
   /* Facture d'une vente de chargement (le propriétaire, 24/12/2026, photo de la facture de 58 sacs de manioc : « il doit être moins sa commission et les frais, parce que
      tous les frais sont payés à l'avance, avant ces ventes », v969). Avant : la commission s'appelait « Remise » et les frais payés par le vendeur étaient cachés dans « Payé ».
@@ -449,8 +455,8 @@
     var a = A();
     var paysP = s.pay === 'credit' && s.id ? salePays(s).catch(function () { return []; }) : Promise.resolve(null);
     var key = s.clientKey || waKey(s.client && s.client.phone);
-    return Promise.all([paysP, openFor(key, s.id), paysP.then(function (l) { return l ? lotOf(s, l) : null; })]).then(function (rr) {
-      var paid = rr[0] ? sumP(rr[0]) : s.total, previous = rr[1], K = rr[2], groups = {};
+    return Promise.all([paysP, openFor(key, s.id), paysP.then(function (l) { return l ? lotOf(s, l) : null; }), paysP.then(function (l) { return l ? payeOf(s, l) : null; })]).then(function (rr) {
+      var paid = rr[3] ? rr[3].paid : s.total, previous = rr[1], K = rr[2], groups = {};
       (s.items || []).forEach(function (it) {
         var k = it.kind === 'mo' ? "Main d'œuvre" : it.kind === 'diag' ? 'Diagnostic' : (window.SU_IS_AGRO && window.SU_IS_AGRO(it.cat)) ? 'Produits' : 'Pièces';
         (groups[k] = groups[k] || []).push([it.name, (it.incl ? (+it.qty > 1 ? a.qty(it.qty) + ' · ' : '') + 'compris' : a.qty(it.qty) + ' × ' + a.fmt(it.price)), Math.round(it.qty * it.price), A().warSub(K && String(it.ref || '').toLowerCase() === String(it.name || '').toLowerCase() ? Object.assign({}, it, { ref: '' }) : it)]);
@@ -462,7 +468,7 @@
       if (CO && s.act === 'agro') CO = agroCo(CO); /* Saloum Agro : numéros de Cheikh et d'Elhadji */
       return invoice({ company: CO || undefined, tva: sub.tva ? { rate: sub.rate, amount: sub.tva, ht: sub.ht } : null, no: s.no, date: d, client: { name: (s.client && s.client.name) || '', phone: (s.client && s.client.phone) || '', address: (s.client && s.client.address) || '', email: (s.client && s.client.email) || '' }, vehicle: s.vehicle || undefined, info: [s.client && s.client.vehicle ? s.client.vehicle : '', s.driver ? 'Chauffeur : ' + s.driver : ''],
         sections: order.filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), fee: 0, disc: +s.discount || 0,
-        total: s.total, paid: Math.min(paid, s.total), mode: s.split && s.split.length ? s.split.map(function (l) { return (l.d ? 'échange (' + l.d + ')' : (PAYL[l.m] || l.m)) + ' ' + a.fmt(l.a) + ' F'; }).join(' + ') : s.pay === 'credit' ? '' : PAYL[s.pay] || '', left: K ? K.left : Math.max(0, s.total - paid), lot: K, previous: previous });
+        total: s.total, paid: Math.min(paid, s.total), mode: s.split && s.split.length ? s.split.map(function (l) { return (l.d ? 'échange (' + l.d + ')' : (PAYL[l.m] || l.m)) + ' ' + a.fmt(l.a) + ' F'; }).join(' + ') : s.pay === 'credit' ? (rr[3] && rr[3].av && !K ? 'dont avoir ' + a.fmt(rr[3].av) + ' F' : '') : PAYL[s.pay] || '', left: K ? K.left : Math.max(0, s.total - paid), lot: K, previous: previous });
     });
   }
   /* Ticket de caisse (demande de Mandiaye, 17/12/2026 : « imprimer en facture POS », « ticket de caisse ») : la même facture sur papier de 80 mm
@@ -485,7 +491,7 @@
   function saleTicket(s) {
     var a = A(), COS = window.SU_COS ? window.SU_COS() : {}, CO = COS[s.company] || COS.SA || {}, C0 = window.SU_COMPANY || {};
     if (s.act === 'agro') CO = agroCo(CO); /* Saloum Agro : numéros de Cheikh et d'Elhadji */
-    var lK = null, paidP = s.pay === 'credit' && s.id && a.db ? salePays(s).then(function (l) { return lotOf(s, l).then(function (K) { lK = K; return sumP(l); }); }).catch(function () { return null; }) : Promise.resolve(null);
+    var lK = null, paidP = s.pay === 'credit' && s.id && a.db ? salePays(s).then(function (l) { return lotOf(s, l).then(function (K) { lK = K; return K ? sumP(l) : payeOf(s, l).then(function (x) { return x.paid; }); }); }).catch(function () { return null; }) : Promise.resolve(null);
     return Promise.all([loadPdf(), imgData(CO.logo || 'img/saloum-automobile.png').then(grayLogo), paidP]).then(function (r) {
       var J = r[0], logo = r[1], paid = r[2], W = 72, X0 = 4, X1 = 68, CW = 64;
       var T = function (v) { return String(v == null ? '' : v).replace(/[\u00a0\u202f]/g, ' ').replace(/[‘’]/g, "'").replace(/\u2212/g, '-').replace(/\s*\u21a9/g, ' (retour)'); };

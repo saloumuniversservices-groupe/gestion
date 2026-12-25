@@ -324,7 +324,7 @@
       '<div class="note nc-sel" id="nCsel" hidden></div>' +
       '<div id="nCF"' + (isNew && !(r.clientName || r.lastName) ? ' hidden' : '') + '>' +
       '<div class="grid2f">' + f('nC2', 'Prénom', PN0.first, ' maxlength="40" autocapitalize="words"') + f('nC', 'Nom', PN0.last, ' maxlength="60" autocapitalize="words"') + '</div>' +
-      '<div class="grid2f">' + f('nT', 'Téléphone *', r.phone, ' type="tel" maxlength="25"') + f('nE', 'E-mail', r.email, ' type="email" maxlength="80"') + '</div>' + f('nA', 'Adresse', r.address, ' maxlength="120"') + '</div>' +
+      '<div class="grid2f">' + f('nT', 'Téléphone *', r.phone, ' type="tel" maxlength="25"') + f('nE', 'E-mail', r.email, ' type="email" maxlength="80"') + '</div>' + f('nA', 'Adresse', r.address, ' maxlength="120"') + '</div><div id="nTw" hidden></div>' +
       '</div><div class="wz-step" data-s="2">' + (WZ ? '<p class="wz-q">Quelle voiture ?<small>Choisissez-la, ou écrivez sa plaque.</small></p>' : '<div class="at-sec">Véhicule</div>') + '<div id="nCv"></div><div id="nVsum" hidden></div><div id="nVblk">' +
       '<div class="row" style="gap:8px;align-items:center;margin:4px 0 8px"><button type="button" class="btn ghost sm" id="nCG">Photo de la carte grise</button><span class="small muted" id="nCGi">Remplit la plaque, le VIN, la marque, le modèle… tout seul.</span></div>' +
       '<div class="grid2f">' + f('nP', 'Immatriculation *', r.plate, ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + f('nK', 'Kilométrage à l\'entrée', r.km || '', ' type="number" inputmode="numeric"') + '</div>' +
@@ -406,19 +406,25 @@
         /* Photo de la carte grise (demande du propriétaire, 08/12/2026) : remplit plaque, marque, modèle, année, VIN, carburant, motorisation, et le nom s'il est vide. */
         if (C.pnWire) C.pnWire($('nC2'), $('nC'));
         if ($('nCG') && a.cgWire) a.cgWire($('nCG'), function () { if ($('nVx')) $('nVx').hidden = false; if ($('nVsum')) $('nVsum').hidden = true; return { plate: $('nP'), brand: $('nB'), model: $('nM'), year: $('nY'), vin: $('nV'), fuel: $('nF'), engine: $('nG'), last: $('nC'), first: $('nC2') }; }, $('nCGi'));
+        /* « Est-ce le même client ? » (v995, js/clients.js). cK : la fiche choisie (deux clients peuvent avoir le même numéro). */
+        var cK = r.clientKey || '', cBase = function (k) { return String(k || '').replace(/-[ep]$/, ''); };
+        var TW = C.twinWire ? C.twinWire($('nTw'), { read: function () { var ph = $('nT').value, n = [$('nC2').value, $('nC').value].join(' ').trim(); if (!picked || (cK && (keyOf(ph) === cBase(cK) || keyOf(ph).length < 11))) return null; return { name: n, phone: ph, co: !!(C.catOf && C.catOf({ name: n }) === 'entreprise'), self: cK, onlyNum: !!cK }; },
+          use: function (c) { if ($('nCq')) $('nCF').hidden = true; pickClient(c); } }) : null;
+        if (TW) ['nC2', 'nC', 'nT'].forEach(function (i) { $(i).addEventListener('input', TW.see); });
+        var ckOf = function (ph) { var t = TW ? TW.key() : ''; return t || (/-[ep]$/.test(cK) && cBase(cK) === keyOf(ph) ? cK : keyOf(ph)); };
         var pickClient = function (c) {
-          picked = true; if (a.used) a.used('clients', c.id);
+          picked = true; cK = c.id || ''; if (TW) TW.reset(); if (a.used) a.used('clients', c.id);
           var pn = PNOF(c); $('nC').value = pn.last || ''; $('nC2').value = pn.first || ''; if (C.pnReset) C.pnReset($('nC2'), $('nC')); $('nT').value = c.phone || ''; $('nE').value = c.email || ''; $('nA').value = c.address || '';
           var cs = $('nCS'); if (cs) cs.hidden = true;
           $('nCsel').hidden = false; $('nCsel').innerHTML = '<b>Client : ' + esc((C.personOf ? C.personOf(c) : c.name) || '') + '</b>' + (c.phone ? ' · ' + esc(c.phone) : '') + ' <button type="button" class="btn sm ghost" id="nCch">Changer</button>';
-          $('nCch').onclick = function () { picked = false; $('nCsel').hidden = true; $('nCF').hidden = true; $('nCv').innerHTML = ''; ['nC', 'nC2', 'nT', 'nE', 'nA', 'nP', 'nB', 'nM', 'nY', 'nV', 'nG', 'nK'].forEach(function (i) { if ($(i)) $(i).value = ''; }); if ($('nVsum')) { $('nVsum').hidden = true; $('nVx').hidden = false; } if (cs) { cs.hidden = false; $('nCq').focus(); } };
-          showVeh(c.id && /^221\d{9}$/.test(c.id) ? c.id : keyOf(c.phone));
+          $('nCch').onclick = function () { picked = false; cK = ''; if (TW) TW.reset(); $('nCsel').hidden = true; $('nCF').hidden = true; $('nCv').innerHTML = ''; ['nC', 'nC2', 'nT', 'nE', 'nA', 'nP', 'nB', 'nM', 'nY', 'nV', 'nG', 'nK'].forEach(function (i) { if ($(i)) $(i).value = ''; }); if ($('nVsum')) { $('nVsum').hidden = true; $('nVx').hidden = false; } if (cs) { cs.hidden = false; $('nCq').focus(); } };
+          showVeh(c.id && /^221\d{9}(-[ep])?$/.test(c.id) ? c.id : keyOf(c.phone));
         };
         var newClient = function (txt) {
-          picked = true; var cs = $('nCS'); if (cs) cs.hidden = true; $('nCF').hidden = false; $('nCsel').hidden = false;
+          picked = true; cK = ''; if (TW) TW.reset(); var cs = $('nCS'); if (cs) cs.hidden = true; $('nCF').hidden = false; $('nCsel').hidden = false;
           $('nCsel').innerHTML = '<b>Nouveau client</b> : remplissez son nom et son téléphone. <button type="button" class="btn sm ghost" id="nCch">Chercher un client</button>';
           var d = String(txt || '').replace(/\D/g, ''); if (d.length >= 7) $('nT').value = txt; else if (txt) { var ps = C.pnSplit ? C.pnSplit(txt) : { first: '', last: txt }; $('nC2').value = C.prenom ? C.prenom(ps.first) : ps.first; $('nC').value = (window.SU_NOM || String)(ps.last); }
-          $('nCch').onclick = function () { picked = false; $('nCsel').hidden = true; $('nCF').hidden = true; if (cs) { cs.hidden = false; $('nCq').focus(); } };
+          $('nCch').onclick = function () { picked = false; $('nCsel').hidden = true; $('nCF').hidden = true; if (TW) TW.reset(); if (cs) { cs.hidden = false; $('nCq').focus(); } };
           (d.length >= 7 ? $('nC') : $('nT')).focus();
         };
         if ($('nCq')) {
@@ -451,6 +457,7 @@
         };
         /* Client déjà connu ? (même nom, sans téléphone écrit) : on le propose pour ne pas créer un doublon. */
         $('nC').onchange = function () {
+          if (TW) return TW.now(); /* la question « Est-ce le même client ? » le propose (v995) */
           if ($('nT').value.trim() || !window.SU_CLIENTS || !window.SU_CLIENTS.personOf) return; var C = window.SU_CLIENTS, pk = function (x) { return String(x || '').toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim(); }, me = pk([this.value, $('nC2').value].join(' '));
           if (me.length < 4) return;
           list('clients').then(function (l) {
@@ -460,7 +467,7 @@
             $('nFound').querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { var c = hit.filter(function (x) { return x.id === b.dataset.use; })[0]; var pc = PNOF(c); $('nC').value = pc.last; $('nC2').value = pc.first; $('nT').value = c.phone || ''; $('nFound').textContent = 'Client existant choisi.'; }; });
           });
         };
-        $('nT').onchange = function () { var k = keyOf(this.value); if (k.length < 11) return; a.db.collection('clients').doc(k).get().then(function (d) { if (!d.exists) return; var c = d.data(); if (!$('nC').value && !$('nC2').value) { var pc = PNOF(c); fill('nC', pc.last); fill('nC2', pc.first); } fill('nE', c.email); fill('nA', c.address); $('nFound').textContent = 'Client connu : ses informations sont remplies.'; showVeh(k); }).catch(function () {}); };
+        $('nT').onchange = function () { var k = keyOf(this.value); if (k.length < 11) return; if (TW && ($('nC').value || $('nC2').value)) { var hc = TW.hit(); if (!hc) return TW.now(); k = hc.id; } a.db.collection('clients').doc(k).get().then(function (d) { if (!d.exists) return; var c = d.data(); if (!$('nC').value && !$('nC2').value) { var pc = PNOF(c); fill('nC', pc.last); fill('nC2', pc.first); } fill('nE', c.email); fill('nA', c.address); $('nFound').textContent = 'Client connu : ses informations sont remplies.'; showVeh(k); }).catch(function () {}); };
         /* Remplissage automatique pendant qu'on écrit : dès que le numéro (9 chiffres) ou la plaque est complet, on cherche sans attendre. */
         var tmT = null, tmP = null;
         $('nT').addEventListener('input', function () { var x = this; clearTimeout(tmT); if (keyOf(x.value).length >= 11) tmT = setTimeout(function () { x.onchange(); }, 450); });
@@ -529,7 +536,7 @@
             if (!isNew || !KEPT || WZS.off || !document.body.contains(el)) return;
             try {
               /* L'heure ne bouge que si on a touché la fiche : la rouvrir pour la regarder ne rallonge pas les 24 heures. */
-              var d = { at: dirty || !at0 ? Date.now() : at0, t0: t0 || (t0 = Date.now()), cur: cur, max: maxR, what: what, f: {}, EF: JSON.parse(JSON.stringify(EF, function (k, x) { return k === '_files' ? undefined : x; })), WL: WL };
+              var d = { at: dirty || !at0 ? Date.now() : at0, t0: t0 || (t0 = Date.now()), cur: cur, max: maxR, what: what, ck: cK, tw: TW ? TW.ans() : null, f: {}, EF: JSON.parse(JSON.stringify(EF, function (k, x) { return k === '_files' ? undefined : x; })), WL: WL };
               DF.forEach(function (i) { var x = $(i); if (x) d.f[i] = x.value || (WZS.sel && WZS.sel[i]) || ''; });
               if (!d.f.nC && !d.f.nT && !d.f.nP) return;
               dirty = false; at0 = d.at; localStorage.setItem(DK, JSON.stringify(d)); syncPh();
@@ -549,7 +556,7 @@
             [].forEach.call(el.querySelectorAll('#nIc [data-m]'), function (b) { b.classList.toggle('on', String(d.f.nI || '').split(' · ').indexOf(b.dataset.m) >= 0); });
             WL.splice.apply(WL, [0, WL.length].concat(d.WL || [])); if (typeof drawSel === 'function') drawSel();
             what = d.what || 'rep'; el.querySelectorAll('.wz-what [data-w]').forEach(function (x) { x.classList.toggle('on', x.dataset.w === what); });
-            picked = true; var cs = $('nCS'); if (cs) cs.hidden = true; $('nCF').hidden = false; $('nVx').hidden = false;
+            picked = true; cK = d.ck || ''; if (TW) TW.restore(d.tw); var cs = $('nCS'); if (cs) cs.hidden = true; $('nCF').hidden = false; $('nVx').hidden = false;
             $('nCsel').innerHTML = '<b>Client : ' + esc([d.f.nC, d.f.nC2].filter(Boolean).join(' ')) + '</b>' + (d.f.nT ? ' · ' + esc(d.f.nT) : '');
             WZS.sel = el._mechs ? null : { nR: d.f.nR, nMe: d.f.nMe, nGe: d.f.nGe };
             t0 = d.t0 || d.at; var t = Math.min(WN, Math.max(1, d.cur || 1)); maxR = Math.min(WN, Math.max(t, d.max || 1));
@@ -603,7 +610,7 @@
           /* Obligatoire (demande du gérant) : le nom et le téléphone du client, et le véhicule (sa plaque).
              Tout le reste peut rester vide ; l'ordre des étapes ne change pas. Ils se remplissent tout seuls quand le client ou la voiture est connu. */
           var check = function () {
-            if (cur === 1) { if (!picked) return 'Choisissez le client dans la liste, ou « Nouveau client ».'; if (v('nC').length < 2) return 'Écrivez le nom du client.'; if (v('nT').replace(/\D/g, '').length < 9) return 'Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.'; }
+            if (cur === 1) { if (!picked) return 'Choisissez le client dans la liste, ou « Nouveau client ».'; if (v('nC').length < 2) return 'Écrivez le nom du client.'; if (v('nT').replace(/\D/g, '').length < 9) return 'Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.'; var tq = TW ? TW.ok() : ''; if (tq) return tq; }
             if (cur === 2) { if (plateN(v('nP')).length < 4) return 'Choisissez le véhicule, ou écrivez sa plaque.'; if (v('nV') && (v('nV').replace(/[^A-Za-z0-9]/g, '').length < 7 || v('nV').replace(/[^A-Za-z0-9]/g, '').length > 17)) return 'Le VIN doit avoir de 7 à 17 lettres ou chiffres (ou laissez vide).'; }
             return '';
           };
@@ -632,7 +639,7 @@
             var e = check(); if (e) return a.toast(e);
             if (cur === WN) { var g = $('nGo'); if (g) g.click(); return; }
             if (cur === 3 && what === 'rdv') {
-              var pref = { clientName: [(window.SU_CLIENTS && window.SU_CLIENTS.prenom ? window.SU_CLIENTS.prenom(v('nC2')) : v('nC2')), (window.SU_NOM || String)(v('nC'))].filter(Boolean).join(' '), lastName: (window.SU_NOM || String)(v('nC')), firstName: v('nC2'), phone: v('nT'), email: v('nE'), address: v('nA'), plate: v('nP').toUpperCase(), brand: v('nB'), model: v('nM'), vin: v('nV'), fuel: ($('nF') || {}).value || '', fromAccueil: true };
+              var pref = { clientName: [(window.SU_CLIENTS && window.SU_CLIENTS.prenom ? window.SU_CLIENTS.prenom(v('nC2')) : v('nC2')), (window.SU_NOM || String)(v('nC'))].filter(Boolean).join(' '), lastName: (window.SU_NOM || String)(v('nC')), firstName: v('nC2'), phone: v('nT'), email: v('nE'), address: v('nA'), plate: v('nP').toUpperCase(), brand: v('nB'), model: v('nM'), vin: v('nV'), fuel: ($('nF') || {}).value || '', fromAccueil: true, ckey: ckOf(v('nT')), tw: TW ? TW.ans() : null };
               WZS.off = true; if (KEPT) dropDraft(); stop(); close(); rdvSheet(null, today(), false, pref); return;
             }
             var from = cur, o = O ? O.open(function () { var i = ovs.indexOf(o); if (i >= 0) ovs.splice(i, 1); go(from); }) : null; if (o) ovs.push(o);
@@ -661,6 +668,7 @@
           /* Obligatoire : le nom, le téléphone et le véhicule. Le reste peut rester vide. */
           if (cn.length < 2) return a.toast('Écrivez le prénom ou le nom du client');
           if (String(ph).replace(/\D/g, '').length < 9) return a.toast('Écrivez le téléphone du client : on travaille par téléphone et WhatsApp.');
+          var tq = TW ? TW.ok() : ''; if (tq) return a.toast(tq);
           if (pk.length < 4) return a.toast('Écrivez la plaque du véhicule');
           if (vin && (vin.length < 7 || vin.length > 17)) return a.toast('Le VIN doit avoir de 7 à 17 lettres ou chiffres (ou laissez vide)');
           if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return a.toast('E-mail incorrect (ou laissez vide)');
@@ -679,7 +687,7 @@
           };
           var ge = $('nGe').value, team = { acc: pick($('nR')), mec: pick($('nMe')), ger: ge === 'gerant' || !ge ? { id: 'gerant', name: 'Mandiaye MBOW' } : pick($('nGe')) };
           var up = { plate: plate, vehicleId: pk, brand: $('nB').value.trim(), model: $('nM').value.trim(), year: +$('nY').value || 0, fuel: $('nF').value, vin: vin, engine: $('nG').value.trim(), km: +$('nK').value || 0,
-            clientName: cn, lastName: ln, firstName: fn, phone: ph, clientKey: keyOf(ph), email: em, address: $('nA').value.trim(),
+            clientName: cn, lastName: ln, firstName: fn, phone: ph, clientKey: ckOf(ph), email: em, address: $('nA').value.trim(),
             dateIn: $('nD').value, plannedOut: $('nO').value || '', lead: ms.value ? { id: ms.value, name: ms.selectedOptions[0].textContent } : null, site: $('nS').value,
             complaint: $('nI').value.trim(), team: team };
           if (coB) up.company = coB.dataset.co;
@@ -689,7 +697,7 @@
           var veh = clean({ plate: plate, brand: up.brand, model: up.model, year: up.year || '', vin: vin, engine: up.engine, fuel: up.fuel, clientName: cn, lastName: ln, firstName: fn, phone: ph, clientKey: up.clientKey, km: up.km || '', updatedAt: Date.now() }); if (window.SU_PICK && window.SU_PICK.isOff && window.SU_PICK.isOff(plate)) { veh.off = false; veh.onAt = Date.now(); } /* il revient à l'atelier : le véhicule redevient actif */
           var done = function (id) {
             if (WZ) { WZS.off = true; if (WZS.dk) { try { localStorage.removeItem(WZS.dk); } catch (e) {} FDB.clear(WZS.dk); } } /* la fiche est enregistrée : plus rien de gardé */
-            if (up.clientKey.length >= 11 && window.SU_SAVECLIENT) window.SU_SAVECLIENT(a.db, up.clientKey, clean({ name: cn, lastName: ln, firstName: fn, address: up.address, email: em, phone: ph }));
+            if (up.clientKey.length >= 11 && window.SU_SAVECLIENT) window.SU_SAVECLIENT(a.db, up.clientKey, clean(Object.assign({ name: cn, lastName: ln, firstName: fn, address: up.address, email: em, phone: ph }, TW && /-[ep]$/.test(up.clientKey) ? TW.extra() : {}))); if (TW) TW.link(up.clientKey);
             close(); var rec = $('nRec'); location.hash = '#/atelier/' + id + (isNew && rec && rec.checked ? '/reception' : '');
           };
           if (!isNew) {
@@ -2055,7 +2063,7 @@
         };
         var k = $('dK'); if (k) k.onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; mode = b.dataset.k; this.querySelectorAll('[data-k]').forEach(function (y) { y.classList.toggle('on', y === b); }); $('dDt').hidden = mode === 'attente'; };
         if (edit) mode = 'prevu';
-        var PK = window.SU_PICK.mount($('dPick'), { vehicle: 'optional', init: P0.clientName || P0.phone ? { name: P0.clientName, phone: P0.phone, plate: P0.plate } : null });
+        var PK = window.SU_PICK.mount($('dPick'), { vehicle: 'optional', init: P0.clientName || P0.phone ? { name: P0.clientName, phone: P0.phone, plate: P0.plate, key: P0.clientKey || P0.ckey, tw: P0.tw } : null });
         /* Prestations : on touche la case, la liste s'ouvre en dessous (sur téléphone la liste du clavier ne marchait pas) ; on touche une ligne et elle est ajoutée. */
         var LAB = [], addItem = function (v) { v = String(v || '').trim(); if (!v) return; if ([].some.call(el.querySelectorAll('#dI [data-v]'), function (b) { return b.dataset.v === v; })) return; $('dI').insertAdjacentHTML('beforeend', '<button type="button" class="chip on" data-v="' + esc(v) + '">' + esc(v) + ' <small class="chip-rm">retirer</small></button>'); };
         var showL = function () {
@@ -2252,7 +2260,7 @@
   function viewServiceSale() {
     var a = A(), esc = a.esc, CO = companies(), st = { co: 'SA', lines: [], client: null, cat: '', q: '' }, L = [], clients = [];
     a.shell('atelier', '<div class="stack">' + nav('vente') + '<div class="head"><div><h1>Vente de services</h1><div class="muted">Choisissez le client et les prestations : la facture est émise et encaissée à l\'enregistrement.</div></div><a class="btn ghost" href="#/atelier/factures">Factures de services</a></div>' +
-      '<div class="at-grid"><div class="stack"><div class="card"><div class="card-h">Client</div><div style="padding:0 14px 12px"><label class="field"><span>Client *</span><input class="input" id="vC" list="vCL" placeholder="Rechercher par nom ou téléphone"><datalist id="vCL"></datalist></label><div class="grid2f"><label class="field"><span>Téléphone</span><input class="input" id="vT" type="tel" maxlength="25"></label><label class="field"><span>Véhicule (facultatif)</span><input class="input" id="vP" maxlength="15" style="text-transform:uppercase" placeholder="Immatriculation"></label></div></div></div>' +
+      '<div class="at-grid"><div class="stack"><div class="card"><div class="card-h">Client</div><div style="padding:0 14px 12px"><label class="field"><span>Client *</span><input class="input" id="vC" list="vCL" placeholder="Rechercher par nom ou téléphone"><datalist id="vCL"></datalist></label><div class="grid2f"><label class="field"><span>Téléphone</span><input class="input" id="vT" type="tel" maxlength="25"></label><label class="field"><span>Véhicule (facultatif)</span><input class="input" id="vP" maxlength="15" style="text-transform:uppercase" placeholder="Immatriculation"></label></div><div id="vTw" hidden></div></div></div>' +
       '<div class="card"><div class="card-h">Prestations</div><div style="padding:0 14px"><div class="chips" id="vK"></div><label class="search">' + a.I.search + '<input id="vQ" type="search" placeholder="Chercher une prestation" aria-label="Chercher une prestation"></label></div><div class="list at-pick" id="vL"><div class="empty">Chargement…</div></div>' +
       '<div style="padding:8px 14px"><button class="btn sm ghost" id="vNew">Autre prestation (hors liste)</button></div></div>' +
       '<div class="card"><div class="card-h">Lignes de la vente</div><div id="vS"></div></div></div>' +
@@ -2281,12 +2289,16 @@
     $('vNew').onclick = function () { a.sheet('<h2>Nouvelle prestation</h2><label class="field"><span>Désignation</span><input class="input" id="zN" maxlength="120"></label><label class="field"><span>Prix HT (F)</span><input class="input" id="zP" type="number" min="0"></label><button class="btn full" id="zGo">Ajouter à la vente</button>', function (el, close) { el.querySelector('#zGo').onclick = function () { var n = el.querySelector('#zN').value.trim(); if (n.length < 2) return a.toast('Écrivez la prestation'); st.lines.push({ name: n, qty: 1, price: Math.round(+el.querySelector('#zP').value || 0) }); close(); drawLines(); }; }); };
     $('vClr').onclick = function () { st.lines = []; drawLines(); };
     list('clients').then(function (l) { clients = l; if (!$('vCL')) return; /* page déjà quittée */ $('vCL').innerHTML = l.slice(0, 3000).map(function (c) { return '<option value="' + esc(c.name || '') + '">' + esc(c.phone || '') + '</option>'; }).join(''); });
-    $('vC').onchange = function () { var v = this.value.trim(), c = clients.filter(function (y) { return y.name === v; })[0]; if (c && !$('vT').value) $('vT').value = c.phone || ''; };
+    $('vC').onchange = function () { var v = this.value.trim(), c = clients.filter(function (y) { return y.name === v; })[0]; if (c && !$('vT').value) $('vT').value = c.phone || ''; if (c && clients.filter(function (y) { return y.name === v; }).length === 1) vK = { id: c.id, n: v, t: $('vT').value.trim() }; if (TW) TW.see(); };
+    /* « Est-ce le même client ? » (v995) */
+    var vK = null, vSame = function () { return !!vK && $('vC').value.trim() === vK.n && $('vT').value.trim() === vK.t; }; /* vK : la fiche choisie */
+    var CX = window.SU_CLIENTS || {}, TW = CX.twinWire ? CX.twinWire($('vTw'), { read: function () { var n = $('vC').value.trim(); if (vSame()) return null; return n ? { name: n, phone: $('vT').value, co: !!(CX.catOf && CX.catOf({ name: n }) === 'entreprise') } : null; }, use: function (c) { $('vC').value = CX.personOf(c) || c.name || ''; $('vT').value = c.phone || c.waPhone || ''; vK = { id: c.id, n: $('vC').value.trim(), t: $('vT').value.trim() }; TW.now(); } }) : null;
+    if (TW) ['vC', 'vT'].forEach(function (i) { $(i).addEventListener('input', TW.see); });
     labors().then(function (l) { L = l; if ($('vK')) drawCat(); });
     drawLines();
     $('vGo').onclick = function () {
       var name = $('vC').value.trim(), phone = $('vT').value.trim(), t = tot(); if (name.length < 2) return a.toast('Choisissez le client'); if (!st.lines.length || !(t.total > 0)) return a.toast('Ajoutez au moins une prestation');
-      var p = payRead(payEl, t.total, a); if (!p) return; var ck = keyOf(phone);
+      var twq = TW ? TW.ok() : ''; if (twq) return a.toast(twq); var p = payRead(payEl, t.total, a); if (!p) return; var ck = vSame() && /-[ep]$/.test(vK.id) ? vK.id : (TW && TW.key()) || keyOf(phone);
       if (p.left > 0 && ck.length < 11) return a.toast('Pour laisser un reste à payer, il faut le téléphone du client');
       var btn = this, C = CO[st.co]; btn.disabled = true;
       window.SU_NEXTNO(C.prefix, 'fac-' + C.sigle + '-' + new Date().getFullYear()).then(function (no) {
@@ -2295,7 +2307,7 @@
         if (p.cheque) sale.cheque = p.cheque; if (p.split && pay === 'credit') sale.split = p.split; if (pay === 'credit') { sale.due = t.total; sale.paid = 0; } if (ck.length >= 11) sale.clientKey = ck;
         var b = a.db.batch(), ref = a.db.collection('sales').doc(); b.set(ref, sale);
         if (pay === 'credit' && p.paid > 0) (p.split || [{ m: p.m, a: p.paid }]).forEach(function (l) { b.set(a.db.collection('payments').doc(), clean({ saleId: ref.id, saleNo: no, clientKey: ck, clientName: name, amount: l.a, mode: l.m, detail: l.d, cheque: p.cheque, act: 'auto', by: a.S.email, byName: a.myName(), at: a.TS() })); });
-        return b.commit().then(function () { if (ck.length >= 11 && window.SU_SAVECLIENT) window.SU_SAVECLIENT(a.db, ck, { name: name, phone: phone }); a.log(p.left > 0 ? 'vente' : 'argent', a.myName() + ' : vente de services ' + no + ' · ' + a.fmt(t.total) + ' F (' + name + ')'); return Object.assign({ id: ref.id }, sale); });
+        return b.commit().then(function () { if (ck.length >= 11 && window.SU_SAVECLIENT) { window.SU_SAVECLIENT(a.db, ck, Object.assign({ name: name, phone: phone }, TW && /-[ep]$/.test(ck) ? TW.extra() : {})); if (TW) TW.link(ck); } a.log(p.left > 0 ? 'vente' : 'argent', a.myName() + ' : vente de services ' + no + ' · ' + a.fmt(t.total) + ' F (' + name + ')'); return Object.assign({ id: ref.id }, sale); });
       }).then(function (s) { a.toast('Facture ' + s.no + ' encaissée'); st.lines = []; drawLines(); $('vC').value = ''; $('vT').value = ''; $('vP').value = ''; btn.disabled = false; serviceInvoice(s); })
         .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
     };

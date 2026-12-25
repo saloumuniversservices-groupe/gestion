@@ -23,10 +23,10 @@
     var a = A(), data = { sales: [], pays: [], rets: [] }, ready = 0;
     var emit = function () {
       if (ready < 3) return;
-      var paid = {}, back = {};
-      data.pays.forEach(function (p) { paid[p.saleId] = (paid[p.saleId] || 0) + (p.amount || 0); });
+      var paid = {}, back = {}, rnd = {};
+      data.pays.forEach(function (p) { paid[p.saleId] = (paid[p.saleId] || 0) + (p.amount || 0); if (p.rend) rnd[p.saleId] = (rnd[p.saleId] || 0) - (+p.amount || 0); }); /* rend : avoir rendu en argent (v995) */
       data.rets.forEach(function (r) { if (r.refundMode === 'avoir') back[r.saleId] = (back[r.saleId] || 0) + (r.amount || 0); });
-      data.sales.forEach(function (s) { s.paidSum = paid[s.id] || 0; s.avoir = back[s.id] || 0; s.left = Math.max(0, (s.total || 0) - s.paidSum - s.avoir); s.over = Math.max(0, Math.round(s.paidSum + s.avoir - (s.total || 0))); }); /* over : payé + avoir au-delà de la facture = on doit cet argent au client (v840) */
+      data.sales.forEach(function (s) { s.paidSum = paid[s.id] || 0; s.rend = rnd[s.id] || 0; s.avoir = back[s.id] || 0; s.left = Math.max(0, (s.total || 0) - s.paidSum - s.avoir); s.over = Math.max(0, Math.round(s.paidSum + s.avoir - (s.total || 0))); }); /* over : payé + avoir au-delà de la facture = on doit cet argent au client (v840) */
       cb(data);
     };
     var on = function (k) { return function (q) { data[k] = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; data[k].push(x); }); if (!on[k]) { on[k] = 1; ready++; } emit(); }; };
@@ -173,8 +173,8 @@
     var firsts = mine.map(dateOf).concat(sales.map(dateOf));
     (info && info.hist || []).forEach(function (h) { var m = String(h.d || '').split('/'); if (m.length === 3) firsts.push(new Date(+m[2], m[1] - 1, +m[0])); });
     var since = firsts.length ? new Date(Math.min.apply(null, firsts)) : null;
-    var lastP = pays.slice().sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); })[0];
-    var closed = mine.filter(function (s) { return s.left <= 0; }).map(function (s) { var mp = pays.filter(function (p) { return p.saleId === s.id; }).map(function (p) { return a.toDate(p.at) || 0; }); return mp.length ? (Math.max.apply(null, mp) - dateOf(s)) / 86400000 : null; }).filter(function (x) { return x !== null; });
+    var lastP = pays.filter(function (p) { return +p.amount > 0; }).sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); })[0];
+    var closed = mine.filter(function (s) { return s.left <= 0; }).map(function (s) { var mp = pays.filter(function (p) { return p.saleId === s.id && +p.amount > 0; }).map(function (p) { return a.toDate(p.at) || 0; }); return mp.length ? (Math.max.apply(null, mp) - dateOf(s)) / 86400000 : null; }).filter(function (x) { return x !== null; });
     var avg = closed.length ? Math.round(closed.reduce(function (t, x) { return t + x; }, 0) / closed.length) : null, onTime = closed.filter(function (x) { return x <= 30; }).length;
     var open = mine.filter(function (s) { return s.left > 0; }), oldest = open.length ? Math.max.apply(null, open.map(function (s) { return Math.floor((Date.now() - dateOf(s)) / 86400000); })) : 0;
     var hist = (info && info.hist) || [], hPaid = hist.filter(function (h) { return !(h.r > 0); }).length;
@@ -401,6 +401,57 @@
   }
   /* Fiche principale d'un client (après fusion des doublons). */
   function mainOf(cl, k) { var g = 0; while (cl[k] && cl[k].mergedInto && cl[cl[k].mergedInto] && g++ < 5) k = cl[k].mergedInto; return k; }
+  /* Est-ce le même client ? (Mandiaye, 24/12/2026, vocal : « quand on entre deux fois le même nom, il devrait demander si ce sont deux clients différents ; au lieu de ça il les réunit tout seul, et le numéro
+     aussi », v995). Avant : « Nouveau client » dans une vente, un devis, un rendez-vous, un service ou la réception, avec un numéro déjà connu, écrivait le nouveau nom sur la fiche de l'autre client, et
+     sa vente allait sur son compte. Maintenant une question s'affiche sous les cases, et rien n'est enregistré sans réponse : « Oui, c'est … » prend sa fiche ; « Non, deux clients différents » garde les
+     deux, même au même numéro (la 2e fiche s'appelle <numéro>-p, ou -e pour une entreprise). Même nom et même numéro : c'est lui, rien à demander. Même règle dans le relais (cliTwinAsk).
+     twins(liste des fiches [{ id, … }], { name, phone, co, self }) → { nk, num: [ids], same: [ids], hit, did } ; did : le nom de la 2e fiche si elle est encore libre. */
+  function twN(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').sort().join(' '); }
+  function twins(all, o) {
+    /* Les noms sont préparés une seule fois par liste (I) : la question se recalcule à chaque lettre écrite. */
+    all = all || []; var I = all._tw; if (!I) { I = { by: {}, n: {}, wa: [] }; all.forEach(function (c) { I.by[c.id] = c; I.n[c.id] = twN(personOf(c) || c.name); if (c.waPhone && !c.mergedInto) I.wa.push([keyOf(c.waPhone), c.id]); }); try { Object.defineProperty(all, '_tw', { value: I }); } catch (e) {} }
+    var by = I.by, nk = keyOf(o.phone), me = twN(o.name), num = [], same = []; if (nk.length < 11) nk = '';
+    var nm = function (k) { return personOf(by[k]) || by[k].name || ''; }, put = function (k) { var m = by[k] ? mainOf(by, k) : ''; if (m && m !== o.self && nm(m) && num.indexOf(m) < 0) num.push(m); };
+    if (nk) { [nk, nk + '-e', nk + '-p'].forEach(put); I.wa.forEach(function (w) { if (w[0] === nk) put(w[1]); }); }
+    if (me.length >= 4 && !o.onlyNum) all.forEach(function (c) { if (I.n[c.id] === me && !c.mergedInto && !c.team && c.id !== o.self && num.indexOf(c.id) < 0) same.push(c.id); });
+    var d = nk ? nk + (o.co ? '-e' : '-p') : '', hit = num.filter(function (k) { return I.n[k] === me; })[0] || '';
+    return { by: by, nk: nk, num: num, same: same.slice(0, 5), more: Math.max(0, same.length - 5), hit: hit, did: num.length && !by[d] ? d : '' };
+  }
+  /* La question, dans `box` (vide au départ). o = { all: fn → fiches ou null, read: fn → { name, phone, co, self, onlyNum }, use: fn(fiche) « c'est lui », after: fn, ask: vrai = demander aussi pour le même
+     nom et le même numéro (page Clients) }. Rend { ok: fn → '' ou le message à montrer (rien n'est enregistré), key: fn → la clé à garder ('' = celle du numéro), extra: fn → cases de la 2e fiche, link: fn }. */
+  var TWL = { q: null, l: null };
+  function twAll() { var a = A(), q = a.liveSnap ? a.liveSnap('clients') : null; if (q && q !== TWL.q) { TWL.q = q; TWL.l = []; q.forEach(function (d) { TWL.l.push(Object.assign({ id: d.id }, d.data())); }); } return TWL.l; }
+  function twinWire(box, o) {
+    var a = A(), esc = a.esc, ans = null, R = null, tm = 0; if (!o.all) { o.all = twAll; ready().then(function () { if (box.isConnected) draw(); }, function () {}); }
+    var sig = function (x) { return [twN(x.name), keyOf(x.phone), x.co ? 1 : 0, x.self || ''].join('|'); };
+    var calc = function () { var L = o.all(), x = o.read(); R = null; if (!L || !x) return null; R = twins(L, x); R.x = x; R.s = sig(x); return R; };
+    var open = function () { return !!R && (o.ask || !R.hit) && !!(R.num.length || R.same.length) && !(ans && ans.s === R.s); };
+    var draw = function () {
+      calc(); box.hidden = true; box.innerHTML = ''; if (!R) return;
+      if (R.hit && !o.ask) { if (o.known && o.known(R.by[R.hit])) return; box.hidden = false; box.innerHTML = '<div class="note su-tw">✓ Client déjà connu : <b>&nbsp;' + esc(personOf(R.by[R.hit]) || '') + '</b></div>'; return; }
+      if (!(R.num.length || R.same.length)) return;
+      if (ans && ans.s === R.s) { box.hidden = false; box.innerHTML = '<div class="note su-tw"><span class="grow">Deux clients différents : chacun garde sa fiche et son compte.</span><button type="button" class="btn sm ghost" data-tw="again">Changer</button></div>'; }
+      else {
+        var who = function (k) { var c = R.by[k], n = waOf(k, c); return esc(personOf(c) || c.name || '') + '<small>' + esc([n ? prettyPhone(n) : 'sans numéro', c.team ? 'équipe' : catTxt(catOf(c)), c.address || ''].filter(Boolean).join(' · ')) + '</small>'; };
+        box.hidden = false; box.innerHTML = '<div class="note warn su-tw"><b>Est-ce le même client ?</b><div class="small">' + [R.num.length ? 'Ce numéro est déjà celui ' + (R.num.length > 1 ? 'de ' + R.num.length + ' clients.' : 'd\'un client.') : '', R.same.length ? 'Ce nom existe déjà' + (R.more ? ' (' + (R.same.length + R.more) + ' fois).' : '.') : ''].filter(Boolean).join(' ') + '</div>' +
+          R.num.concat(R.same).map(function (k) { return '<button type="button" class="btn ghost full su-twb" data-use="' + esc(k) + '"><span>Oui, c\'est ' + who(k) + '</span></button>'; }).join('') +
+          (!R.num.length || R.did ? '<button type="button" class="btn full su-twb" data-tw="diff"><span>Non, ce sont deux clients différents' + (R.num.length ? '<small>Les deux gardent ce numéro, chacun avec son compte.</small>' : '') + '</span></button>' : '<div class="small">Ce numéro a déjà deux fiches : choisissez l\'une des deux, ou corrigez le numéro.</div>') + '</div>';
+      }
+      box.querySelectorAll('[data-use]').forEach(function (b) { b.onclick = function () { var c = R.by[b.dataset.use]; ans = null; box.hidden = true; box.innerHTML = ''; o.use(c); }; });
+      box.querySelectorAll('[data-tw]').forEach(function (b) { b.onclick = function () { ans = b.dataset.tw === 'diff' ? { s: R.s, did: R.did, nk: R.nk, others: R.num.concat(R.same) } : null; draw(); if (o.after) o.after(); }; });
+    };
+    var good = function () { var x = o.read(); return ans && x && ans.s === sig(x) ? ans : null; };
+    return {
+      see: function () { clearTimeout(tm); tm = setTimeout(draw, 450); }, now: draw, reset: function () { ans = null; R = null; box.hidden = true; box.innerHTML = ''; },
+      ok: function () { calc(); if (!open()) return ''; draw(); try { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} return 'Répondez d\'abord : est-ce le même client ?'; },
+      key: function () { var g = good(); if (g) return g.did && g.nk && R && R.num.length ? g.did : ''; calc(); return R && R.hit && !o.ask ? R.hit : ''; },
+      extra: function () { var g = good(), x = o.read(); return g && g.did && x ? { waPhone: g.nk, cat: x.co ? 'entreprise' : catGuess(x.name) } : {}; },
+      hit: function () { calc(); return R && R.hit && !o.ask ? R.by[R.hit] : null; },
+      ans: good, restore: function (x) { if (x && x.s) ans = x; },
+      /* Déjà dit « deux clients différents » : la page Doublons ne proposera pas de les réunir. */
+      link: function (key) { var g = good(), FV = firebase.firestore.FieldValue; if (!g || !key || !(a.S.owner || a.can(['comptable'])) || a.S.ro) return; var l = g.others.filter(function (k) { return k !== key; }); if (!l.length) return; var col = a.db.collection('clients'); col.doc(key).set({ dupOk: FV.arrayUnion.apply(null, l) }, { merge: true }).catch(function () {}); l.forEach(function (k) { col.doc(k).set({ dupOk: FV.arrayUnion(key) }, { merge: true }).catch(function () {}); }); }
+    };
+  }
   /* Doublons possibles : même personne (nom) ou même matricule, pas encore fusionnés ni déclarés différents. */
   function dupGroups(cl) {
     var keys = Object.keys(cl).filter(function (k) { return !cl[k].mergedInto; }), par = {}, find = function (x) { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
@@ -617,9 +668,11 @@
           ((a.S.owner || (a.S.staff && a.S.staff.role === 'direction')) ? '<div class="small muted" style="margin:6px 0">Vérifiez le relevé ci-dessous. Si tout est juste, reprenez les relances.</div><button class="btn sm" id="cRelGo">Reprendre les relances</button>' : '') + '</div>' : '') +
         '<div class="grid4"><div class="card kpi"><div class="t">Me doit</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div><div class="small muted">' + open.length + ' facture(s) ouverte(s)' + (advOf(info) > 0.5 ? ' · net ' + a.fmt(Math.round(due - advOf(info))) + ' F' : '') + '</div></div>' +
         (advOf(info) > 0.5 ? '<div class="card kpi"><div class="t">Avance (payé en trop)</div><div class="v" style="color:#2c7a22">' + a.fmt(Math.round(advOf(info))) + ' F</div><div class="small muted">déjà versé avant</div></div>' : '') +
-        (avD > 0 ? '<div class="card kpi"><div class="t">Avoir à utiliser</div><div class="v" style="color:#2c7a22">' + a.fmt(avD) + ' F</div><div class="small muted">retour d\'articles : se dépense à la caisse</div></div>' : '') +
+        (avD > 0 ? '<div class="card kpi"><div class="t">Avoir à utiliser</div><div class="v" style="color:#2c7a22">' + a.fmt(avD) + ' F</div><div class="small muted">retour d\'articles : on lui doit cet argent</div></div>' : '') +
         '<div class="card kpi"><div class="t">Achats au comptoir</div><div class="v">' + a.fmt(bought) + ' F</div><div class="small muted">' + sales.length + ' vente(s)</div></div>' +
         '<div class="card kpi"><div class="t">Commandes sur le site</div><div class="v">' + orders.length + '</div><div class="small muted">' + a.fmt(orders.reduce(function (t, o) { return t + (o.total || 0); }, 0)) + ' F</div></div></div>' +
+        /* L'avoir d'un retour : il paie son prochain achat, ou on lui rend l'argent (Mandiaye, 24/12/2026, v995). */
+        (avD > 0 ? '<div class="note cl-av"><span class="grow"><b>On lui doit ' + a.fmt(avD) + ' F</b> après un retour d\'articles. Il peut les dépenser à la caisse. Si vous lui avez déjà rendu l\'argent, dites-le ici.</span>' + (rendCan() ? '<button type="button" class="btn sm" id="cRend">J\'ai rendu l\'argent</button>' : '') + '</div>' : '') +
         /* Relevé de compte : toutes les factures qui restent à payer, de la plus ancienne à la plus récente, avec le total dû.
            Deux petits boutons : voir le PDF, ou l'envoyer au client sur WhatsApp depuis le numéro de l'entreprise (par le logiciel). */
         (due > 0 ? (function () {
@@ -634,7 +687,7 @@
         (due > 0 && canPay() ? '<button class="btn full" id="cPay">Encaisser un paiement</button>' : '') +
         '<div class="card"><div class="card-h">Factures à crédit</div><div class="list">' + (mine.length ? mine.map(function (s, i) {
           var t = s.oldAt ? new Date(s.oldAt) : a.toDate(s.at);
-          return '<div class="item"><div class="grow" data-sale="m' + i + '" role="button" tabindex="0" style="cursor:pointer"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F<div class="small muted">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · payé ' + a.fmt(s.paidSum) + ' F' + (s.avoir ? ' · avoir ' + a.fmt(s.avoir) + ' F' : '') + '</div>' + retLines(debts && debts.rets, s.id, true) + '</div>' +
+          return '<div class="item"><div class="grow" data-sale="m' + i + '" role="button" tabindex="0" style="cursor:pointer"><b>' + esc(s.no) + '</b> · ' + a.fmt(s.total) + ' F<div class="small muted">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · payé ' + a.fmt(s.paidSum + (s.rend || 0)) + ' F' + (s.avoir ? ' · avoir ' + a.fmt(s.avoir) + ' F' : '') + (s.rend ? ' · argent rendu ' + a.fmt(s.rend) + ' F' : '') + '</div>' + retLines(debts && debts.rets, s.id, true) + '</div>' +
             (s.left > 0 ? '<span class="badge ' + (age(s) > 30 ? 'out' : 'warn') + '">reste ' + a.fmt(s.left) + ' F</span>' : s.over > 0 ? '<span class="badge out">on lui doit ' + a.fmt(s.over) + ' F</span>' : '<span class="badge">soldée</span>') + '</div>';
         }).join('') : '<div class="empty">Aucune vente à crédit.</div>') + '</div></div>' +
         /* Achats : une seule liste (comptoir et historique ensemble), les plus récents d'abord, comme un seul logiciel. */
@@ -671,7 +724,7 @@
           return href ? '<a class="item" href="' + href + '">' + inner + '</a>' : '<div class="item">' + inner + '</div>';
         }).join('') + '</div></div>' : '') +
         (info && info.oldReturns && info.oldReturns.length ? '<div class="card"><div class="card-h">Retours</div><div class="list">' + info.oldReturns.map(function (r) { return '<div class="item"><span class="grow"><b>' + esc(r.n) + '</b> · facture ' + esc(r.v) + '<div class="small muted">' + esc(r.d) + '</div></span><b>' + a.fmt(r.t) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
-        (pays.length ? '<div class="card"><div class="card-h">Paiements reçus</div><div class="list">' + pays.sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); }).map(function (p) { var t = a.toDate(p.at); return '<div class="item"><span class="grow">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · ' + esc(p.saleNo) + ' · ' + esc(PAY[p.mode] || p.mode) + '</span><b>' + a.fmt(p.amount) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
+        (pays.length ? '<div class="card"><div class="card-h">Paiements reçus</div><div class="list">' + pays.sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); }).map(function (p) { var t = a.toDate(p.at); return '<div class="item"><span class="grow">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · ' + esc(p.saleNo) + ' · ' + (p.rend ? '<b>argent rendu au client</b>, ' : '') + esc(PAY[p.mode] || p.mode) + '</span><b' + (p.rend ? ' style="color:#b3261e"' : '') + '>' + a.fmt(p.amount) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
         (reps.length ? '<div class="card"><div class="card-h">Réparations à l\'atelier</div><div class="list">' + reps.map(function (r) {
           var ph = r.photos || [], t = r.createdAt ? new Date(r.createdAt) : null;
           return '<a class="item" href="#/atelier/' + esc(r.id) + '" style="display:block"><div class="row" style="gap:8px;align-items:center"><span class="plate">' + esc(r.plate || '') + '</span><b class="grow">' + esc([r.brand, r.model].filter(Boolean).join(' ') || 'Véhicule') + '</b><span class="small muted">' + esc(r.no) + (t ? ' · ' + esc(new Intl.DateTimeFormat('fr-FR').format(t)) : '') + '</span></div>' +
@@ -698,6 +751,7 @@
       var voff = function (e) { var b = e.currentTarget, c0 = cars[+b.dataset.voff]; e.preventDefault(); e.stopPropagation(); if (!c0) return; vehOff(c0.v || { plate: c0.plate, model: c0.desc, clientKey: key, clientName: name, phone: telV }); };
       [].forEach.call(el.querySelectorAll('[data-voff]'), function (b) { b.onclick = voff; b.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') voff(e); }; });
       [].forEach.call(el.querySelectorAll('[data-ve]'), function (b) { b.onclick = veEd; b.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') veEd(e); }; });
+      var rdb = el.querySelector('#cRend'); if (rdb) rdb.onclick = function () { rendSheet({ keys: avKs, name: name, dispo: avD }, function () { avAsk = 0; avD = 0; draw(); }); };
       var p = el.querySelector('#cPay'); if (p) p.onclick = function () { paySheet(key, name, open); };
       /* Relancer : le rappel part du numéro de l'entreprise (par le logiciel). */
       var ce = el.querySelector('#cExc'); if (ce) ce.onclick = function () { relExcept(key, name, info); };
@@ -818,8 +872,8 @@
   function telNow(phone) {
     var a = A(), k0 = keyOf(phone), k = k0, cl = LC.cl, s = !cl && a && a.liveSnap ? a.liveSnap('clients') : null; if (k0.length < 11) return phone;
     if (s) { cl = {}; s.forEach(function (d) { cl[d.id] = d.data(); }); } if (!cl) return phone;
-    for (var i = 0; i < 5; i++) { var f = cl[k], g = f && f.mergedInto ? cl[f.mergedInto] : null; if (!g || !/^\d{11,15}$/.test(f.mergedInto) || !+g.numAt || +g.numAt !== +f.mergedAt) break; k = f.mergedInto; }
-    return k === k0 ? phone : prettyPhone(k);
+    for (var i = 0; i < 5; i++) { var f = cl[k], g = f && f.mergedInto ? cl[f.mergedInto] : null; if (!g || !/^\d{11,15}(-[ep])?$/.test(f.mergedInto) || !+g.numAt || +g.numAt !== +f.mergedAt) break; k = f.mergedInto; }
+    k = k.replace(/-[ep]$/, ''); return k === k0 ? phone : prettyPhone(k); /* -e / -p : deux clients au même numéro (v995) */
   }
   /* « Modifier le client » depuis n'importe quelle page (facture, réparation…) : la même fenêtre que sur la fiche du client. */
   function editKey(key, fb) {
@@ -854,12 +908,17 @@
       '<label class="field"><span>E-mail</span><input class="input" id="kE" type="email" maxlength="80" value="' + esc(c.email || '') + '"></label></div>' +
       (!isNew && cur && okNum ? '<div class="small muted" style="margin:-2px 0 8px">Si vous changez le numéro, toutes ses factures (même les anciennes), ses paiements et ses rappels suivent le client.</div>' : '') +
       '<label class="field"><span>Note (remarque)</span><input class="input" id="kT" maxlength="200" value="' + esc(c.note || '') + '"></label>' +
-      '<div class="note" id="kW" hidden></div><button class="btn full" id="kGo">Enregistrer</button>',
+      '<div id="kTw" hidden></div><div class="note" id="kW" hidden></div><button class="btn full" id="kGo">Enregistrer</button>',
       function (el, close) {
         if (focusTel) setTimeout(function () { var i = el.querySelector('#kP'); if (i) { try { i.focus(); } catch (e) {} } }, 250);
         var warn = function (t) { var w = el.querySelector('#kW'); w.hidden = false; w.textContent = t; };
         el.querySelector('#kC').onclick = function (e) { var b = e.target.closest('[data-c]'); if (!b) return; kc = b.dataset.c; kTouch = true; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); el.querySelectorAll('[data-pro]').forEach(function (x) { x.hidden = x.dataset.pro !== kc; }); el.querySelectorAll('[data-nopro]').forEach(function (x) { x.hidden = x.dataset.nopro === kc; }); el.querySelector('#kNl').textContent = kc === 'entreprise' ? 'Raison sociale *' : 'Nom'; el.querySelector('#kN').style.textTransform = kc === 'entreprise' ? 'uppercase' : ''; };
         pnWire(el.querySelector('#kF'), el.querySelector('#kN'), { skip: function () { return kc === 'entreprise'; } });
+        /* Est-ce le même client ? (v995) : même nom ou même numéro. Nouveau client : « Oui » ouvre sa fiche ; nouveau numéro sur une fiche : seulement le numéro est regardé. */
+        var TW = twinWire(el.querySelector('#kTw'), { ask: isNew, all: function () { var m = LC.cl || {}; return Object.keys(m).map(function (k) { return Object.assign({ id: k }, m[k]); }); },
+          read: function () { var f = kc === 'entreprise' ? '' : el.querySelector('#kF').value, ph = el.querySelector('#kP').value; if (!isNew && (!okNum || !ph.trim() || keyOf(ph) === cur)) return null; return { name: [f, el.querySelector('#kN').value].join(' ').trim(), phone: ph, co: kc === 'entreprise', self: isNew ? '' : c.key, onlyNum: !isNew }; },
+          use: function (y) { if (isNew) { close(); setTimeout(function () { location.hash = '#/clients/' + encodeURIComponent(y.id); }, 260); return; } join = y.id; dupAsk = keyOf(el.querySelector('#kP').value); el.querySelector('#kGo').click(); } }), join = '';
+        if (isNew) ['#kF', '#kN', '#kP'].forEach(function (i) { el.querySelector(i).addEventListener('input', TW.see); });
         el.querySelector('#kGo').onclick = function () {
           if (kc !== 'entreprise' && (pnRun(el.querySelector('#kF'), el.querySelector('#kN'), {}) || pnHold(el.querySelector('#kN')))) return a.toast('Prénom et nom remis à leur place : vérifiez, puis touchez encore Enregistrer.');
           var btn = this, ln = kc === 'entreprise' ? el.querySelector('#kN').value.trim().toUpperCase() : prenom(el.querySelector('#kN').value), fn = kc === 'entreprise' ? '' : prenom(el.querySelector('#kF').value), n = [fn, ln].filter(Boolean).join(' '), ph = el.querySelector('#kP').value.trim(), nk = keyOf(ph), em = el.querySelector('#kE').value.trim();
@@ -877,19 +936,12 @@
           /* 1. Nouveau client. Si le numéro est déjà celui de quelqu'un, on n'écrase pas sa fiche : on le dit. */
           if (isNew) {
             if (!nk || nk.length < 11) return a.toast('Écrivez un téléphone valable');
-            /* Même numéro pour une entreprise et un particulier (demande de Mandiaye, 09/12/2026) : la 2e fiche prend le numéro suivi de -e (entreprise) ou -p (particulier, garagiste),
-               avec le numéro dans waPhone (rappels, relevés). Deux fiches de la même sorte au même numéro restent refusées. */
-            var did = nk;
-            if (CL[nk]) { var ex = CL[mainOf(CL, nk)] || CL[nk], exE = catOf(ex) === 'entreprise', nwE = kc === 'entreprise';
-              if (exE === nwE) return warn('Ce numéro est déjà celui de ' + (personOf(ex) || 'un autre client') + '. Ouvrez sa fiche dans la liste pour la modifier.');
-              did = nk + (nwE ? '-e' : '-p'); if (CL[did]) return warn('Ce numéro a déjà une fiche ' + (nwE ? 'entreprise' : 'particulier') + ' : ' + (personOf(CL[did]) || '') + '. Ouvrez-la dans la liste.');
-              base.waPhone = nk; }
-            /* Jamais de doublon : un client avec le même nom existe déjà (autre numéro, ou sans numéro) ? On le montre ; un 2e appui enregistre quand même. */
-            var nN = function (t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ''); };
-            var sameN = Object.keys(CL).filter(function (k) { var y = CL[k]; return y && !y.mergedInto && !y.team && nN(personOf(y) || y.name) === nN(n); }).map(function (k) { return (personOf(CL[k]) || CL[k].name || '') + (/^\d{11,15}$/.test(k) ? ' · ' + prettyPhone(k) : ' · sans numéro'); });
-            if (a.dupWarn(btn, sameN, 'Ce client')) return;
+            /* Même nom ou même numéro : la question « Est-ce le même client ? » (v995 ; avant, refusé). Deux clients au même numéro (09/12/2026, une entreprise et un particulier ; depuis la v995, aussi deux
+               personnes) : la 2e fiche prend le numéro suivi de -e (entreprise) ou -p (particulier, garagiste), avec le numéro dans waPhone (rappels, relevés). */
+            var twq = TW.ok(); if (twq) return a.toast(twq);
+            var did = TW.key() || nk; if (did !== nk) base.waPhone = nk;
             base.phone = ph; base.createdAt = now; btn.disabled = true;
-            return col.doc(did).set(base, { merge: true }).then(function () { close(); a.toast('Client enregistré'); location.hash = '#/clients/' + did; }).catch(fail);
+            return col.doc(did).set(base, { merge: true }).then(function () { TW.link(did); close(); a.toast('Client enregistré'); location.hash = '#/clients/' + did; }).catch(fail);
           }
           if (okNum && !ph && cur) return a.toast('Écrivez le numéro de téléphone');
           /* 2. Le numéro ne change pas : le reste est enregistré sur la même fiche. */
@@ -909,11 +961,13 @@
           /* 3. Nouveau numéro : la fiche passe à ce numéro, et les fiches d'avant lui sont réunies. */
           if (nk.length < 11) return a.toast('Écrivez un numéro à 9 chiffres (ex. 77 123 45 67)');
           var me = c.key, tgt = CL[nk] || null, tMain = tgt ? mainOf(CL, nk) : '', same = !!tgt && tMain === me;
-          if (tgt && !same && dupAsk !== nk) { dupAsk = nk; return warn('Attention : ce numéro est déjà celui de ' + (personOf(CL[tMain] || tgt) || 'un autre client') + '. Si c\'est bien la même personne, appuyez encore sur Enregistrer : les deux fiches seront réunies. Sinon, corrigez le numéro.'); }
+          /* Ce numéro est déjà celui d'un autre client : « Oui, c'est lui » réunit les deux fiches ; « Non » garde les deux, chacune avec son compte (v995). */
+          var two = '', num9 = nk; if (dupAsk !== nk) { var tq = TW.ok(); if (tq) return a.toast(tq); two = TW.key(); } else if (join && join !== nk && CL[join]) { if (/-[ep]$/.test(join)) { nk = join; tgt = CL[join]; base.waPhone = num9; } else tgt = CL[nk] || CL[join]; tMain = join; }
+          if (two) { nk = two; tgt = null; tMain = ''; same = false; base.waPhone = num9; }
           var grp = function (m) { return Object.keys(CL).filter(function (k) { return mainOf(CL, k) === m; }); };
           var others = [me].concat(grp(me)).concat(tgt && !same ? [tMain].concat(grp(tMain)) : []).filter(function (k, i, l) { return k !== nk && l.indexOf(k) === i; });
           var FV = firebase.firestore.FieldValue, tg = tgt || {}, srcs = others.map(function (k) { return CL[k]; }).filter(Boolean);
-          var d = Object.assign({}, base, { phone: prettyPhone(nk), merged: FV.arrayUnion.apply(null, others), mergedInto: FV.delete(), numFrom: cur || me, numAt: now });
+          var d = Object.assign({}, base, { phone: prettyPhone(num9), merged: FV.arrayUnion.apply(null, others), mergedInto: FV.delete(), numFrom: cur || me, numAt: now });
           if (!tgt) d.createdAt = (CL[me] && CL[me].createdAt) || now;
           /* Ce que Mandiaye a décidé pour les rappels suit le client (arrêt, pause, rythme), et les rappels déjà envoyés restent comptés. */
           var cp = function (x, l) { l.forEach(function (f) { if (x[f] != null) d[f] = x[f]; }); };
@@ -930,8 +984,8 @@
           btn.disabled = true;
           bt.commit().then(function () {
             close(); a.toast(cur ? 'Numéro changé : les rappels iront au nouveau numéro' : 'Numéro enregistré : ce client entre dans les rappels');
-            a.log('client', a.myName() + (cur ? ' a changé le numéro de ' + n + ' : ' + prettyPhone(cur) + ' → ' + prettyPhone(nk) : ' a ajouté le numéro de ' + n + ' : ' + prettyPhone(nk)) + (tgt && !same ? ' (fiches réunies)' : ''));
-            spread(nk, n, prettyPhone(nk), others);
+            a.log('client', a.myName() + (cur ? ' a changé le numéro de ' + n + ' : ' + prettyPhone(cur) + ' → ' + prettyPhone(num9) : ' a ajouté le numéro de ' + n + ' : ' + prettyPhone(num9)) + (tgt && !same ? ' (fiches réunies)' : two ? ' (même numéro qu\'un autre client)' : '')); if (two) TW.link(nk);
+            spread(nk, n, prettyPhone(num9), others);
           }).catch(fail);
         };
       });
@@ -1036,7 +1090,7 @@
         ne bougent. Le gérant, le comptable ou la personne qui a noté le retour touche « Confirmer le remboursement » (refundMode, okBy, okAt) : alors seulement tout est recalculé.
         Un retour noté par erreur s'annule avec un motif (st: 'annule') : les pièces remises en stock en ressortent. Bon d'avoir « AV-<facture>-<n> » en PDF. */
   window.SU_RET_OK = function (r) { return !!r && r.st !== 'attente' && r.st !== 'annule'; };
-  var RET_PAY = { avoir: 'Avoir', especes: 'Espèces', wave: 'Wave', om: 'Orange Money' };
+  var RET_PAY = { avoir: 'Avoir', especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque' };
   var RET_WHY = ['Article défectueux', 'Ne correspond pas au véhicule', 'Le client a changé d\'avis', 'Erreur de vente', 'Travail à refaire', 'Autre'];
   /* Une pièce du stock (code et « piece ») reste une pièce, même si sa fiche dit « service ». */
   function retKind(it) { return !it.pid || it.kind === 'mo' || it.kind === 'diag' || (it.unit === 'service' && it.kind !== 'piece') || /main\s*d.?(oeuvre|œuvre)|diagnostic|programmation/i.test(it.name || '') ? 'mo' : 'piece'; }
@@ -1085,7 +1139,7 @@
       };
       var pcs = [], mos = []; its.forEach(function (it, i) { (retKind(it) === 'piece' ? pcs : mos).push(line(it, i)); });
       var no = 'AV-' + (s.no || '') + '-' + (rets.length + 1);
-      var modes = (owes > 0 ? ['avoir', 'especes', 'wave', 'om'] : ['avoir', 'especes', 'wave', 'om']);
+      var modes = ['avoir', 'especes', 'wave', 'om', 'virement', 'cheque'];
       var mLab = function (k) { return k === 'avoir' ? (owes > 0 ? 'Déduire de ce qu\'il doit (reste ' + a.fmt(owes) + ' F)' : 'Avoir pour un prochain achat') : RET_PAY[k]; };
       a.sheet('<h2>Retour sur ' + esc(s.no || '') + '</h2><div class="small muted">' + esc([(s.client && s.client.name) || 'Client au comptoir', s.day ? s.day.split('-').reverse().join('/') : '', 'total ' + a.fmt(s.total) + ' F', 'payé ' + a.fmt(paid) + ' F'].filter(Boolean).join(' · ')) + '</div>' +
         (pcs.length ? '<div class="small muted" style="margin:10px 0 4px"><b>Pièces</b> (elles reviennent au stock)</div><div class="card list">' + pcs.join('') + '</div>' : '') +
@@ -1158,7 +1212,7 @@
         (r.st === 'attente' ? '<div class="item"><span class="grow small">Prévu : ' + esc(r.plan === 'avoir' ? (r.owesBefore > 0 ? 'déduire de ce qu\'il doit' : 'avoir pour un prochain achat') : (RET_PAY[r.plan] || '')) + '</span></div>' : '') +
         (r.st === 'annule' ? '<div class="item"><span class="grow small">Annulé' + (r.cancelByName ? ' par ' + esc(r.cancelByName) : '') + ' : ' + esc(r.cancelReason || '') + '</span></div>' : '') +
         (r.okByName ? '<div class="item"><span class="grow small">Remboursé (' + esc(RET_PAY[r.refundMode] || r.refundMode || '') + ') · confirmé par ' + esc(r.okByName) + (r.okAt ? ' le ' + esc(new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(new Date(r.okAt))) : '') + '</span></div>' : '') + '</div>' +
-        (r.note ? '<div class="small muted">Précision : ' + esc(r.note) + '</div>' : '') +
+        (r.note ? '<div class="small muted">Précision : ' + esc(r.note) + '</div>' : '') + '<div id="rvAv"></div>' +
         (r.st === 'attente' ? '<div class="note" style="margin-top:8px">Rien n\'est encore recalculé : la facture, la dette du client et la caisse ne bougent pas avant la confirmation.</div>' : '') +
         (retCan(r) && r._id ? '<button class="btn full" id="rvOk" style="margin-top:8px">Confirmer le remboursement</button><button class="btn ghost full btn-retirer" id="rvX">Annuler le retour</button>' : r.st === 'attente' ? '<div class="small muted" style="margin-top:6px">Le remboursement sera confirmé par Mandiaye ou par ' + esc(r.byName || 'la personne qui a noté le retour') + '.</div>' : ''),
         function (el, close) {
@@ -1167,6 +1221,16 @@
           var redo = function (r2) { close(); retView(r2, S); };
           var ok = el.querySelector('#rvOk'); if (ok) ok.onclick = function () { retConfirm(r, S, redo); };
           var x = el.querySelector('#rvX'); if (x) x.onclick = function () { retCancel(r, S, redo); };
+          /* Retour confirmé « Avoir » (v995) : ce qu'on lui doit encore, l'argent déjà rendu, et la touche « J'ai rendu l'argent ». */
+          var avb = el.querySelector('#rvAv'), avGo = function () {
+            if (!avb || r.refundMode !== 'avoir' || !window.SU_RET_OK(r) || !r.saleId || /^saau-/.test(r.saleId)) return; var Q0 = a.db.collection('payments').where('saleId', '==', r.saleId), FE = window.SU_FACTEDIT; if (FE && FE.agroQ && S) Q0 = FE.agroQ(a, Q0, S);
+            Promise.all([waCall('/wa/avoir', { action: 'info', sale: r.saleId }).catch(function () { return null; }), Q0.get().then(function (q) { var l = []; q.forEach(function (d) { var y = d.data(); if (y.rend) l.push(y); }); return l; }, function () { return []; })]).then(function (z) {
+              var due = z[0] ? Math.round(+z[0].dispo || 0) : -1, dy = function (y) { var t2 = a.toDate(y.at); return t2 ? ' le ' + new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', timeZone: 'Africa/Dakar' }).format(t2) : ''; };
+              avb.innerHTML = (z[1].length ? '<div class="card list" style="margin-top:8px">' + z[1].map(function (y) { return '<div class="item"><span class="grow">Argent rendu au client' + esc(dy(y)) + ' (' + esc(RET_PAY[y.mode] || y.mode || '') + ')<div class="small muted">' + esc(y.byName || '') + '</div></span><b>' + a.fmt(-y.amount) + ' F</b></div>'; }).join('') + '</div>' : '') +
+                (due > 0 ? '<div class="note" style="margin-top:8px"><div><b>On lui doit encore ' + a.fmt(due) + ' F</b> pour ce retour. Il peut les dépenser à la caisse, ou vous lui rendez l\'argent.</div></div>' + (rendCan(r.act) ? '<button class="btn full" id="rvRd" style="margin-top:8px">J\'ai rendu l\'argent au client</button>' : '') : due === 0 && !z[1].length ? '<div class="note" style="margin-top:8px">Cet avoir est déjà utilisé : on ne lui doit plus rien pour ce retour.</div>' : '');
+              var g = avb.querySelector('#rvRd'); if (g) g.onclick = function () { rendSheet({ sale: r.saleId, name: r.clientName || (S && S.client && S.client.name) || '', dispo: due, no: r.no || ('retour sur ' + (r.saleNo || '')) }, avGo); };
+            });
+          }; avGo();
         });
     };
     if (s) return show(s);
@@ -1176,20 +1240,50 @@
   /* « Confirmer le remboursement » : seulement maintenant la facture, la dette du client et la caisse changent. */
   function retConfirm(r, s, done) {
     var a = A(), esc = a.esc, owes = +r.owesBefore || 0;
-    var lab = function (k) { return k === 'avoir' ? (owes > 0 ? 'Déduit de ce qu\'il doit' : 'Avoir pour un prochain achat') : RET_PAY[k]; };
+    var lab = function (k) { return k === 'avoir' ? (owes > 0 ? 'Déduit de ce qu\'il doit' : 'Avoir pour un prochain achat') : RET_PAY[k]; }, cmR = function (k) { return '<label class="choice"><input type="radio" name="cm" value="' + k + '"><b>' + esc(lab(k)) + '</b></label>'; };
     a.sheet('<h2>Confirmer le remboursement</h2><div class="small muted">' + esc((r.no || '') + ' · ' + retWhat(r)) + '</div>' +
       '<div class="card list" style="margin-top:8px"><div class="item"><b class="grow">Montant rendu au client</b><b style="font-size:18px">' + a.fmt(r.amount) + ' F</b></div></div>' +
-      '<div class="field"><span>Comment le client a été remboursé</span><div class="roles">' + ['avoir', 'especes', 'wave', 'om'].map(function (k) { return '<label class="choice"><input type="radio" name="cm" value="' + k + '"' + (k === (r.plan || 'avoir') ? ' checked' : '') + '><b>' + esc(lab(k)) + '</b></label>'; }).join('') + '</div></div>' +
-      '<div class="note">Espèces, Wave ou Orange Money : l\'argent sort de la caisse. Avoir : il est déduit de ce qu\'il doit, ou gardé pour son prochain achat.</div>' +
-      '<button class="btn full" id="cmGo">Oui, j\'ai remboursé le client</button>',
+      /* Rien n'est coché d'avance (Mandiaye, 24/12/2026, v995) : « Avoir » l'était, et des clients payés en argent restaient « on lui doit … ». */
+      '<div class="field"><span>Vous lui avez rendu l\'argent</span><div class="roles">' + ['especes', 'wave', 'om', 'virement', 'cheque'].map(cmR).join('') + '</div></div>' +
+      '<div class="field"><span>Ou pas d\'argent rendu</span><div class="roles">' + cmR('avoir') + '</div></div>' +
+      (r.plan ? '<div class="small muted">Prévu quand le retour a été noté : ' + esc(lab(r.plan) || '') + '.</div>' : '') +
+      '<button class="btn full" id="cmGo">Confirmer</button>',
       function (el, close) {
         el.querySelector('#cmGo').onclick = function () {
-          var m = el.querySelector('input[name=cm]:checked').value, btn = this; btn.disabled = true;
+          var c0 = el.querySelector('input[name=cm]:checked'), btn = this; if (!c0) return a.toast('Touchez comment le client a été remboursé'); var m = c0.value; btn.disabled = true;
           var up = { st: 'ok', refundMode: m, okBy: a.S.email, okByName: a.myName(), okAt: Date.now() };
           a.db.collection('returns').doc(r._id).update(up).then(function () {
             a.log('annulation', a.myName() + ' a confirmé le remboursement ' + (r.no || '') + ' sur ' + (r.saleNo || '') + ' · ' + a.fmt(r.amount) + ' F (' + RET_PAY[m] + ')');
             close(); a.toast('Remboursement confirmé'); if (done) done(Object.assign({}, r, up)); else retView(Object.assign({}, r, up), s);
           }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + ((e && e.code) || 'erreur') + ')'); });
+        };
+      });
+  }
+  /* « J'ai rendu l'argent » (Mandiaye, 24/12/2026, vocal : « quand je fais un retour, même après avoir payé le client, il le compte toujours sur son compte », v995) : un avoir dont l'argent a été
+     rendu au client. Le relais (/wa/avoir, action rendre) écrit un paiement en moins sur la facture du retour : on ne lui doit plus rien, l'argent sort du compte au jour où il a été rendu.
+     o = { sale (un bon d'avoir) ou keys (tout l'avoir du client), name, dispo, no }. Le moyen et le jour ne sont jamais choisis d'avance. */
+  function rendCan(act) { var a = A(); return !!(a.can(['comptable']) || a.S.owner || a.S.atRw || (act === 'agro' && (a.S.agroRw || (a.S.staff && a.S.staff.role === 'agro')))); }
+  function rendSheet(o, done) {
+    var a = A(), esc = a.esc, T = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()), D0 = '';
+    a.sheet('<h2>Argent rendu au client</h2><div class="small muted">' + esc([o.name, o.no].filter(Boolean).join(' · ')) + '</div>' +
+      '<div class="card list" style="margin-top:8px"><div class="item"><b class="grow">On lui doit</b><b style="font-size:18px">' + a.fmt(o.dispo) + ' F</b></div></div>' +
+      '<label class="field"><span>Argent rendu (F)</span><input class="input" id="rdA" type="number" inputmode="numeric" min="1" value="' + Math.round(o.dispo) + '"></label>' +
+      '<div class="field"><span>Rendu en</span><div class="roles">' + ['especes', 'wave', 'om', 'virement', 'cheque'].map(function (k) { return '<label class="choice"><input type="radio" name="rdm" value="' + k + '"><b>' + esc(RET_PAY[k]) + '</b></label>'; }).join('') + '</div></div>' +
+      '<div class="field"><span>Quel jour ?</span><div class="chips" id="rdJ" style="flex-wrap:wrap;overflow:visible"><button type="button" class="chip" data-j="0">Aujourd\'hui</button><button type="button" class="chip" data-j="1">Un jour d\'avant</button></div></div>' +
+      '<label class="field" id="rdDl" hidden><span>Jour où l\'argent a été rendu</span><input class="input" id="rdD" type="date" max="' + T + '"></label>' +
+      '<div class="note" id="rdN" hidden></div><button class="btn full" id="rdGo" style="margin-top:8px">Enregistrer</button>', function (el, close) {
+        var $ = function (i) { return el.querySelector('#' + i); }, j = '', day = function () { return j === '0' ? T : j === '1' ? $('rdD').value : ''; };
+        var note = function () { var d = day(); $('rdN').hidden = !d; if (d) $('rdN').textContent = D0 && d < D0 ? 'Les comptes ne changent pas : cet argent était déjà sorti quand vous avez compté les vrais soldes, le ' + D0.split('-').reverse().join('/') + '.' : 'L\'argent sort du compte à ce jour-là.'; };
+        $('rdJ').onclick = function (e) { var b = e.target.closest('[data-j]'); if (!b) return; j = b.dataset.j; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); $('rdDl').hidden = j !== '1'; note(); }; $('rdD').onchange = note;
+        if (window.SU_ACCT && window.SU_ACCT.cut) window.SU_ACCT.load().then(function () { var c = window.SU_ACCT.cut(); D0 = c ? new Date(c).toISOString().slice(0, 10) : ''; note(); }, function () {}); /* les vrais soldes comptés (v979) */
+        $('rdGo').onclick = function () {
+          var m = Math.round(+$('rdA').value || 0), r0 = el.querySelector('input[name=rdm]:checked'), d = day(), btn = this;
+          if (!(m > 0)) return a.toast('Écrivez l\'argent rendu'); if (m > o.dispo) return a.toast('On lui doit seulement ' + a.fmt(o.dispo) + ' F'); if (!r0) return a.toast('Touchez comment l\'argent a été rendu'); if (!d) return a.toast(j === '1' ? 'Choisissez le jour' : 'Dites quel jour : aujourd\'hui, ou un jour d\'avant'); if (d > T) return a.toast('Ce jour n\'est pas encore arrivé');
+          if (window.SU_VERIF && window.SU_VERIF.gate(btn, { lines: [{ m: r0.value, a: m }], noPlace: d < T, to: o.name || '', what: 'Argent rendu au client' })) return;
+          var L = (o.keys || []).slice(), left = m, msg = '', one = function (q) { return waCall('/wa/avoir', Object.assign({ action: 'rendre', amount: left, mode: r0.value, day: d, name: a.myName() }, q)); }; btn.disabled = true;
+          /* Un client avec plusieurs fiches réunies : chaque fiche rend sa part, l'une après l'autre. */
+          var go = o.sale ? one({ sale: o.sale }).then(function (x) { msg = x.msg; }) : L.reduce(function (p, k) { return p.then(function () { if (left <= 0) return; return waCall('/wa/avoir', { action: 'info', key: k }).then(function (i) { var c = Math.min(left, Math.round(+(i && i.dispo) || 0)); if (!(c > 0)) return; var l0 = left; left = c; return one({ key: k }).then(function (x) { msg = x.msg; left = l0 - c; }, function (e) { left = l0; throw e; }); }); }); }, Promise.resolve());
+          go.then(function () { if (!msg) throw { error: 'on ne lui doit plus rien' }; close(); a.toast(msg); if (done) done(); }).catch(function (e) { btn.disabled = false; a.toast('Pas enregistré : ' + ((e && e.error) || 'réseau, réessayez')); });
         };
       });
   }
@@ -1246,5 +1340,5 @@
       });
   }
   window.SU_NOM = prenom;
-  window.SU_CLIENTS = { telNow: telNow, returnView: retView, retLines: retLines, retWhat: retWhat, prenom: prenom, pnOf: pnOf, pnFix: pnFix, pnSplit: pnSplit, pnWire: pnWire, pnRun: pnRun, pnReset: pnReset, pnHold: pnHold, pnCo: pnCo, ready: ready, remPrice: remPrice, remToast: remToast, catOf: catOf, catTxt: catTxt, proLines: proLines, remiseOf: remiseOf, vehOff: vehOff, offTxt: offTxt, relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
+  window.SU_CLIENTS = { twinWire: twinWire, twins: twins, telNow: telNow, returnView: retView, retLines: retLines, retWhat: retWhat, prenom: prenom, pnOf: pnOf, pnFix: pnFix, pnSplit: pnSplit, pnWire: pnWire, pnRun: pnRun, pnReset: pnReset, pnHold: pnHold, pnCo: pnCo, ready: ready, remPrice: remPrice, remToast: remToast, catOf: catOf, catTxt: catTxt, proLines: proLines, remiseOf: remiseOf, vehOff: vehOff, offTxt: offTxt, relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
 })();

@@ -211,7 +211,7 @@
       var c = o.cu[who] = o.cu[who] || [0, 0]; c[0]++; c[1] += tot;
       var seen = {}; (s.items || []).forEach(function (i) { var nm = String(i.name || '').trim().toUpperCase(), p = o.pd[nm] = o.pd[nm] || [0, 0, 0]; if (!seen[nm]) { p[0]++; seen[nm] = 1; } p[1] += i.qty || 0; p[2] += Math.round((i.qty || 0) * (i.price || 0)); });
     });
-    D.payments.forEach(function (p) { var k = key(new Date(ms(p.at))); if (!inR(k)) return; var nn = pmName(p.mode); o.pm[nn] = (o.pm[nn] || 0) + (p.amount || 0); bump(k, 'pr', p.amount || 0); });
+    D.payments.forEach(function (p) { if (p.rend) return; /* avoir rendu en argent (v995) : le retour est déjà compté dans « Retour des ventes », comme un remboursement confirmé */ var k = key(new Date(ms(p.at))); if (!inR(k)) return; var nn = pmName(p.mode); o.pm[nn] = (o.pm[nn] || 0) + (p.amount || 0); bump(k, 'pr', p.amount || 0); });
     D.returns.forEach(function (x) {
       var k = key(new Date(ms(x.at))); if (!inR(k)) return;
       N.rv += x.amount || 0; o.L.rv.push({ no: x.no || x.saleNo || 'Retour', d: k, h: hm(x.at), who: x.clientName || (x.client && x.client.name) || '', k: x.clientKey || '', m: x.amount || 0, ret: x.id || '', x: ['facture ' + (x.saleNo || ''), x.items && window.SU_CLIENTS && window.SU_CLIENTS.retWhat ? window.SU_CLIENTS.retWhat(x) : '', x.reason || ''].filter(Boolean).join(' · ') }); /* les pièces exactes et la facture (16/12/2026) */

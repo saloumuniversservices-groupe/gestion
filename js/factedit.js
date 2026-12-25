@@ -34,10 +34,10 @@
     var cl = s.client || {}, veh = s.vehicle || {};
     var items = (s.items || []).map(function (i) { return Object.assign({}, i); });
     agroQ(a, db.collection('payments').where('saleId', '==', s.id), s).get().then(function (q) {
-      var pays = []; q.forEach(function (d) { var p = d.data(); p.id = d.id; pays.push(p); });
+      var pays = []; q.forEach(function (d) { var p = d.data(); if (p.rend) return; /* avoir rendu en argent (v995) : pas un paiement de la facture */ p.id = d.id; pays.push(p); });
       var dayOfP = function (p) { var t = p.at && p.at.toDate ? p.at.toDate() : p.at ? new Date(p.at) : null; return t ? new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(t) : ''; };
       a.sheet('<h2>Modifier la facture ' + esc(s.no || '') + '</h2><div class="small muted">Tout ce qui change est gardé dans la facture et dans le Journal (qui, quand, avant → après).</div>' +
-        '<div class="label">Client</div><div class="grid2f"><label class="field"><span>Nom</span><input class="input" id="eCn" maxlength="80" value="' + esc(cl.name || '') + '"></label><label class="field"><span>Téléphone</span><input class="input" id="eCp" inputmode="tel" maxlength="25" value="' + esc(cl.phone || '') + '"></label></div>' +
+        '<div class="label">Client</div><div class="grid2f"><label class="field"><span>Nom</span><input class="input" id="eCn" maxlength="80" value="' + esc(cl.name || '') + '"></label><label class="field"><span>Téléphone</span><input class="input" id="eCp" inputmode="tel" maxlength="25" value="' + esc(cl.phone || '') + '"></label></div><div id="eTw" hidden></div>' +
         '<div class="grid2f"><label class="field"><span>Véhicule (plaque)</span><input class="input" id="eVp" maxlength="15" style="text-transform:uppercase" value="' + esc(veh.plate || '') + '"></label><label class="field"><span>Modèle</span><input class="input" id="eVm" maxlength="60" value="' + esc([veh.brand, veh.model].filter(Boolean).join(' ')) + '"></label></div>' +
         '<div class="label">Date et société</div><div class="grid2f"><label class="field"><span>Date de la facture</span><input class="input" id="eD" type="date" value="' + esc(/^\d{4}-\d{2}-\d{2}$/.test(s.day || '') && s.day !== '0000-00-00' ? s.day : '') + '"></label>' +
         '<label class="field"><span>Société</span><select class="input" id="eCo"><option value="SA"' + (s.company !== 'SUNUS' ? ' selected' : '') + '>Saloum Auto (SA)</option><option value="SUNUS"' + (s.company === 'SUNUS' ? ' selected' : '') + '>Saloum Univers Services Groupe (SUNUS)</option></select></label></div>' +
@@ -101,7 +101,12 @@
               box.querySelector('[data-free]').onclick = function () { items.push({ pid: '', name: $('eQ').value.trim().slice(0, 120), qty: 1, price: 0, cat: '', kind: 'mo' }); $('eQ').value = ''; box.hidden = true; drawL(); };
             });
           };
+          /* Un autre numéro, déjà celui d'un autre client : « Est-ce le même client ? » (v995). Numéro inchangé : la facture garde sa fiche. */
+          var CK = window.SU_CLIENTS || {}, own = function () { return CK.keyOf($('eCp').value) === CK.keyOf(cl.phone || ''); };
+          var TW = CK.twinWire ? CK.twinWire($('eTw'), { read: function () { return own() ? null : { name: $('eCn').value, phone: $('eCp').value, onlyNum: true }; }, use: function (c) { $('eCn').value = CK.personOf(c) || c.name || ''; $('eCp').value = c.phone || c.waPhone || $('eCp').value; TW.now(); } }) : null;
+          if (TW) ['eCn', 'eCp'].forEach(function (i) { $(i).addEventListener('input', TW.see); });
           $('eOk').onclick = function () {
+            var twq = TW ? TW.ok() : ''; if (twq) return a.toast(twq);
             var why = $('eW').value.trim(); if (why.length < 3) return a.toast('Écrivez pourquoi vous modifiez la facture');
             if (!items.length) return a.toast('Une facture doit garder au moins un article. Pour tout retirer, annulez la facture.');
             if (items.some(function (i) { return !(num(i.qty) > 0); })) return a.toast('Chaque article doit avoir une quantité');
@@ -109,7 +114,7 @@
             if (!$('eD').value) return a.toast('Choisissez la date de la facture');
             /* Prix minimum (prix en gros, sinon plus que le prix d'achat) : seul Mandiaye descend plus bas. Seules les lignes au prix changé sont revues. */
             if (window.SU_STOCK && window.SU_STOCK.pxGate && window.SU_STOCK.pxGate(this, items.filter(function (i) { return !(s.items || []).some(function (o) { return o.pid === i.pid && num(o.price) === num(i.price); }); }))) return;
-            var K = co(), pay = $('eP').value, ck = window.SU_CLIENTS ? window.SU_CLIENTS.keyOf($('eCp').value) : '';
+            var K = co(), pay = $('eP').value, ck = own() && s.clientKey ? s.clientKey : (TW && TW.key()) || (CK.keyOf ? CK.keyOf($('eCp').value) : '');
             var rest = needUp() && upPaid === 'non', conv = 0; /* conv : ce qui était déjà payé et qu'on garde comme un paiement */
             if (needUp() && !upPaid) { $('eUp').scrollIntoView({ block: 'center' }); return a.toast('Dites d\'abord si le client a payé les ' + a.fmt(K.ttc - T0) + ' F en plus'); }
             if (rest && !(ck.length >= 11 && $('eCn').value.trim())) return a.toast('Pour laisser un reste à payer, écrivez le nom et le téléphone du client (en haut)');
@@ -163,7 +168,7 @@
               a.log('vente', a.myName() + ' a modifié la facture ' + (s.no || '') + ' : ' + a.fmt(before.total) + ' F → ' + a.fmt(K.ttc) + ' F · ' + why + (conv > 0 ? ' · déjà payé ' + a.fmt(conv) + ' F, reste à payer ' + a.fmt(K.ttc - conv) + ' F' : ''));
               /* Le paiement gardé reste au jour de la vente (pas à aujourd'hui) dans les comptes d'argent. */
               if (pref) { var t0 = a.toDate ? a.toDate(s.at) : null, today = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()); if (!t0 && /^\d{4}-\d{2}-\d{2}$/.test(s.day || '')) t0 = new Date(s.day + 'T12:00:00Z'); if (t0 && s.day !== today) pref.update({ at: firebase.firestore.Timestamp.fromDate(t0) }).catch(function () {}); }
-              if (ck.length >= 11 && up.client.name && window.SU_SAVECLIENT) window.SU_SAVECLIENT(db, ck, { name: up.client.name, phone: up.client.phone });
+              if (/^\d{11,15}(-[ep])?$/.test(ck) && up.client.name && window.SU_SAVECLIENT) window.SU_SAVECLIENT(db, ck, Object.assign({ name: up.client.name, phone: up.client.phone }, TW && !own() && /-[ep]$/.test(ck) ? TW.extra() : {}));
               /* Le nom corrigé ici suit le client partout (autres factures, réparations, devis, rendez-vous). */
               if (ck.length >= 11 && up.client.name && up.client.name !== (cl.name || '') && window.SU_CLIENTS && window.SU_CLIENTS.spread) window.SU_CLIENTS.spread(ck, up.client.name, '');
               /* La facture que la page garde en mémoire (liste, fiche) suit tout de suite ce qui vient d'être enregistré (le propriétaire, 16/12/2026 : « j'ai modifié la facture

@@ -289,6 +289,19 @@
   }
   /* Les retours faits dans le logiciel (collection returns), dans l'onglet « Retours de ventes », avec la facture et les pièces exactes ; la ligne ouvre le bon d'avoir. */
   var RSTAT = { attente: 'À confirmer', ok: 'Remboursé', annule: 'Annulé' };
+  /* Un retour confirmé « Avoir » n'est pas de l'argent rendu (v995 ; avant, la liste disait « Remboursé » alors que la fiche du client disait « on lui doit … ») : on regarde ce qui reste
+     sur sa facture (payé + avoirs − total, le même calcul que la fiche du client) : « Avoir : on lui doit X F », « Argent rendu », ou « Avoir utilisé » (déduit de sa dette ou dépensé). */
+  function retAvoirs(l) {
+    var a = A(), av = l.filter(function (r) { return r._av; }), ids = av.map(function (r) { return r._av; }).filter(function (x, i, z) { return z.indexOf(x) === i; }), parts = []; if (!ids.length) return Promise.resolve(l);
+    for (var i = 0; i < ids.length; i += 30) parts.push(ids.slice(i, i + 30));
+    var get = function (c) { return Promise.all(parts.map(function (p) { return a.db.collection(c).where('saleId', 'in', p).get(); })).then(function (x) { var o = []; x.forEach(function (q) { q.forEach(function (d) { o.push(d.data()); }); }); return o; }); };
+    return Promise.all([get('payments'), get('returns'), Promise.all(ids.map(function (id) { return a.db.collection('sales').doc(id).get().then(function (d) { return d.exists ? d.data() : null; }); }))]).then(function (r) {
+      var O = {}, R = {}; ids.forEach(function (id, i) { var s = r[2][i]; if (!s || s.status === 'annulee') return; O[id] = s.pay === 'credit' ? -(+s.total || 0) : 0; });
+      r[0].forEach(function (p) { if (p.saleId in O) O[p.saleId] += +p.amount || 0; if (p.rend) R[p.saleId] = (R[p.saleId] || 0) - (+p.amount || 0); }); r[1].forEach(function (x) { if (x.saleId in O && x.refundMode === 'avoir' && x.st !== 'attente' && x.st !== 'annule') O[x.saleId] += +x.amount || 0; });
+      av.forEach(function (x) { var over = Math.max(0, Math.min(Math.round(O[x._av] || 0), x.GrandTotal)), rd = R[x._av] || 0; if (O[x._av] > 0) O[x._av] -= over; x.due = over; x.paid_amount = x.GrandTotal - over; x.payment_status = over ? (over < x.GrandTotal ? 'partial' : 'unpaid') : 'paid'; x.statut = over ? 'Avoir : on lui doit ' + a.fmt(over) + ' F' : rd > 0 ? 'Argent rendu' : 'Avoir utilisé'; });
+      return l;
+    }).catch(function () { av.forEach(function (x) { x.statut = 'Avoir'; }); return l; });
+  }
   function nativeRets(ym) {
     var a = A(), y = +ym.slice(0, 4), m = +ym.slice(5, 7), d0 = new Date(Date.UTC(y, m - 1, 1)), d1 = new Date(Date.UTC(y, m, 1));
     return a.db.collection('returns').where('at', '>=', d0).where('at', '<', d1).get().then(function (q) {
@@ -297,11 +310,11 @@
         var day = t ? new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(t) + ' ' + new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }).format(t) : '';
         l.push({ date: day, Ref: x.no || ('Retour ' + (x.saleNo || '')), client_name: x.clientName || '', sale_ref: x.saleNo || '', articles: CL.retWhat ? CL.retWhat(x) : '', warehouse_name: x.site || '', created_by: x.byName || '',
           statut: RSTAT[x.st] || 'Remboursé', GrandTotal: off ? 0 : +x.amount || 0, paid_amount: ok ? +x.amount || 0 : 0, due: x.st === 'attente' ? +x.amount || 0 : 0, payment_status: off ? '' : ok ? 'paid' : 'unpaid',
-          _sid: x.clientName ? '' : x.saleId || '', _open: function () { if (CL.returnView) CL.returnView(Object.assign({ _id: d.id }, x)); } });
+          _av: ok && x.refundMode === 'avoir' && x.saleId && !/^saau-/.test(x.saleId) ? x.saleId : '', _sid: x.clientName ? '' : x.saleId || '', _open: function () { if (CL.returnView) CL.returnView(Object.assign({ _id: d.id }, x)); } });
       });
       /* Retour noté avant le 16/12/2026 sans le nom du client : on le prend sur sa facture. */
       var miss = l.filter(function (r) { return r._sid; });
-      return Promise.all(miss.map(function (r) { return a.db.collection('sales').doc(r._sid).get().then(function (sd) { var c = sd.exists && sd.data().client; if (c && c.name) r.client_name = c.name; }).catch(function () {}); })).then(function () { return l; });
+      return Promise.all(miss.map(function (r) { return a.db.collection('sales').doc(r._sid).get().then(function (sd) { var c = sd.exists && sd.data().client; if (c && c.name) r.client_name = c.name; }).catch(function () {}); })).then(function () { return retAvoirs(l); });
     }).catch(function () { return []; });
   }
   function nativeSales(kind, ym) {

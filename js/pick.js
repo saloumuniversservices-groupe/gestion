@@ -18,12 +18,12 @@
   function plateN(p) { return String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
   function nameOf(c) { return (window.SU_CLIENTS && window.SU_CLIENTS.personOf ? window.SU_CLIENTS.personOf(c) : '') || [c.lastName, c.firstName].filter(Boolean).join(' ') || c.name || ''; }
   /* Véhicules d'un client : fiches véhicule enregistrées + voitures écrites dans le nom de ses fiches (ancien logiciel). */
-  function vehiclesOf(key, name, all) {
+  function vehiclesOf(key, name, all, id) {
     var C = all || CACHE, n = norm(name), out = [], seen = {};
     /* Un véhicule désactivé (vendu, offert) n'est plus proposé nulle part, même s'il est écrit dans le nom du client. */
     var off = {}; (C.v || []).forEach(function (v) { if (v.off) off[plateN(v.plate || v.id)] = 1; });
     var add = function (v) { var k = plateN(v.plate) || norm(v.model); if (!k || seen[k] || off[plateN(v.plate)]) return; seen[k] = 1; out.push(v); };
-    (C.v || []).forEach(function (v) { if (v.off) return; if ((key && v.clientKey === key) || (!key && n && norm(v.clientName) === n)) add(v); });
+    (C.v || []).forEach(function (v) { if (v.off) return; if ((key && v.clientKey === key) || (!key && ((id && v.clientKey === id) || (n && norm(v.clientName) === n && (!id || !v.clientKey))))) add(v); }); /* id : fiche sans numéro ; jamais les voitures d'un autre client du même nom (v995) */
     var P = window.SU_CLIENTS && window.SU_CLIENTS.parseName;
     if (P && key) (C.all || C.c || []).forEach(function (c) { if (c.id !== key && c.mergedInto !== key) return; var car = window.SU_CLIENTS.carOfDoc ? window.SU_CLIENTS.carOfDoc(c) : P(c.name).car; if (car && (car.plate || car.desc)) add({ id: '', plate: car.plate || '', model: car.desc || '', fromName: true }); });
     return out;
@@ -40,7 +40,7 @@
       '<div class="pk-s"><label class="search">' + a.I.search + '<input class="pk-q" type="search" autocomplete="off" placeholder="' + esc(opts.ph || 'Chercher le client : nom, téléphone ou matricule') + '"></label>' + (a.sortBar ? a.sortBar('clients') : '') + '<div class="card list pk-r"><div class="empty">Chargement…</div></div></div>' +
       '<div class="note pk-sel" hidden></div>' +
       '<div class="pk-cf" hidden><div class="grid2f">' + inp('firstName', 'Prénom', ' maxlength="40" autocapitalize="words"') + inp('lastName', 'Nom', ' maxlength="60" autocapitalize="words"') + '</div>' +
-      '<div class="grid2f">' + inp('phone', opts.phone ? 'Téléphone *' : 'Téléphone', ' type="tel" inputmode="tel" maxlength="25" placeholder="77 000 00 00"') + inp('email', 'E-mail', ' type="email" maxlength="80"') + '</div>' + inp('address', 'Adresse', ' maxlength="120"') + '</div>' +
+      '<div class="grid2f">' + inp('phone', opts.phone ? 'Téléphone *' : 'Téléphone', ' type="tel" inputmode="tel" maxlength="25" placeholder="77 000 00 00"') + inp('email', 'E-mail', ' type="email" maxlength="80"') + '</div>' + inp('address', 'Adresse', ' maxlength="120"') + '</div><div class="pk-tw" hidden></div>' +
       (vmode === 'none' ? '' : '<div class="pk-v" hidden><div class="field pk-vlw"><span>Véhicule' + (vmode === 'required' ? ' *' : ' (facultatif)') + '</span><div class="card list vh-list pk-vl"></div></div><div class="pk-vsum" hidden></div>' +
         '<div class="pk-vf" hidden><div class="row pk-cgrow" style="gap:8px;align-items:center;margin:4px 0 8px"><button type="button" class="btn ghost sm pk-cg">Photo de la carte grise</button><span class="small muted pk-cgi">Remplit tout seul.</span></div><div class="grid2f">' + inp('plate', 'Matricule' + (vmode === 'required' ? ' *' : ''), ' maxlength="15" style="text-transform:uppercase" placeholder="DK-1234-AB"') + inp('brand', 'Marque', ' maxlength="30" placeholder="BMW"') + '</div>' +
         '<div class="grid2f">' + inp('model', 'Modèle', ' maxlength="60" placeholder="X5"') + '<label class="field"><span>Carburant</span><select class="input" data-k="fuel">' + FUELS.map(function (f) { return '<option value="' + f + '">' + (f || 'Non précisé') + '</option>'; }).join('') + '</select></label></div>' +
@@ -56,13 +56,19 @@
     var pnClear = function () { st.touched = false; if (CL().pnReset) CL().pnReset(F('firstName'), F('lastName')); };
     if (CL().pnWire) CL().pnWire(F('firstName'), F('lastName'), { skip: function () { return st.co; } });
     ['firstName', 'lastName'].forEach(function (k) { F(k).addEventListener('input', function (e) { if (e.isTrusted) st.touched = true; }); });
-    var vehsOf = function (key, name) { return vehiclesOf(key, name); };
+    var vehsOf = function (key, name, id) { return vehiclesOf(key, name, null, id); };
+    /* « Est-ce le même client ? » (v995, js/clients.js) : nouveau client, ou client choisi à qui l'on écrit un autre numéro. Rien n'est enregistré sans la réponse. */
+    var ownK = function () { var c = st.client || {}; return /^\d{11,15}(-[ep])?$/.test(c.id || '') ? c.id.replace(/-[ep]$/, '') : keyOf(c.waPhone || c.phone); };
+    var TW = CL().twinWire ? CL().twinWire($('.pk-tw'), { all: function () { return CACHE.all; },
+      read: function () { var ph = F('phone').value; if (!st.isNew && !(st.client && keyOf(ph).length >= 11 && keyOf(ph) !== ownK())) return null; var n = [st.co ? '' : F('firstName').value, F('lastName').value].join(' ').trim(); return { name: n, phone: ph, co: st.co || (CL().catOf && CL().catOf({ name: n }) === 'entreprise'), self: st.isNew ? '' : st.client.id, onlyNum: !st.isNew }; },
+      use: function (c) { choose(c); }, known: function (c) { if (!st.isNew || (F('plate') && F('plate').value.trim())) return false; choose(c); a.toast('Client déjà connu : ' + nameOf(c)); return true; }, after: function () { if (opts.onChange) opts.onChange(get()); } }) : null;
+    if (TW) ['firstName', 'lastName', 'phone'].forEach(function (k) { F(k).addEventListener('input', TW.see); });
     /* Photo de la carte grise (demande du propriétaire, 08/12/2026) : remplit le véhicule (et le nom du client s'il est vide). */
     if (a.cgWire && $('.pk-cg')) a.cgWire($('.pk-cg'), function () { return { plate: F('plate'), brand: F('brand'), model: F('model'), vin: F('vin'), fuel: F('fuel'), last: F('lastName'), first: F('firstName') }; }, $('.pk-cgi'));
     var showVeh = function () {
       if (vmode === 'none') return;
       var box = $('.pk-v'), key = st.client ? (st.client.id && /^221\d{9}(-[ep])?$/.test(st.client.id) ? st.client.id : keyOf(st.client.phone)) : '';
-      var L = st.isNew ? [] : vehsOf(key, st.client && nameOf(st.client));
+      var L = st.isNew ? [] : vehsOf(key, st.client && nameOf(st.client), st.client && st.client.id);
       box.hidden = false;
       /* Nouveau client : il n'a pas encore de véhicule ; on écrit directement le sien (ou on laisse vide si facultatif). */
       $('.pk-vlw').hidden = !!st.isNew; $('.pk-vsum').hidden = true;
@@ -96,7 +102,7 @@
       if (!L.length && vmode === 'required') pickV('new');
     };
     var choose = function (c) {
-      st.client = c; st.isNew = false; if (a.used) a.used('clients', c.id);
+      st.client = c; st.isNew = false; if (TW) TW.reset(); if (a.used) a.used('clients', c.id);
       pnClear(); st.pn = CL().pnOf ? CL().pnOf(c) : { first: c.lastName ? c.firstName || '' : '', last: c.lastName || nameOf(c) }; setCo(st.pn.co);
       setF({ lastName: st.pn.last, firstName: st.pn.first, phone: c.phone || '', email: c.email || '', address: c.address || '' });
       $('.pk-s').hidden = true; $('.pk-cf').hidden = true;
@@ -112,13 +118,13 @@
       st.client = null; st.isNew = true; $('.pk-s').hidden = true; $('.pk-cf').hidden = false;
       var s = $('.pk-sel'); s.hidden = false; s.innerHTML = '<span class="grow"><b>Nouveau client</b> : écrivez son nom et son téléphone.</span><button type="button" class="btn sm ghost pk-ch">Chercher un client</button>';
       s.querySelector('.pk-ch').onclick = reset;
-      setF({ lastName: '', firstName: '', phone: '', email: '', address: '' }); pnClear(); st.pn = null; setCo(false);
+      if (TW) TW.reset(); setF({ lastName: '', firstName: '', phone: '', email: '', address: '' }); pnClear(); st.pn = null; setCo(false);
       var d = String(txt || '').replace(/\D/g, ''); if (d.length >= 7) F('phone').value = txt; else if (txt) putName(txt);
       (d.length >= 7 ? F(st.co ? 'lastName' : 'firstName') : F('phone')).focus();
-      showVeh(); if (opts.onChange) opts.onChange(get());
+      showVeh(); if (TW) TW.see(); if (opts.onChange) opts.onChange(get());
     };
     var reset = function () {
-      st.client = null; st.isNew = false; st.veh = null; st.vehNew = false;
+      if (TW) TW.reset(); st.client = null; st.isNew = false; st.veh = null; st.vehNew = false;
       $('.pk-sel').hidden = true; $('.pk-cf').hidden = true; if ($('.pk-v')) $('.pk-v').hidden = true; $('.pk-s').hidden = false; $('.pk-q').value = ''; draw(); $('.pk-q').focus();
       if (opts.onChange) opts.onChange(get());
     };
@@ -142,7 +148,7 @@
       hit = hit.slice(0, empty ? 20 : 15);
       var nw = '<button type="button" class="item tv-row pk-new"><div class="grow"><b>➕ Nouveau client</b><div class="small muted">' + (empty ? 'Un client qui n\'est pas encore dans le logiciel' : hit.length ? 'Ce n\'est aucun de ceux-là' : 'Aucun client trouvé pour « ' + esc(q) + ' »') + '</div></div></button>';
       box.innerHTML = nw + hit.map(function (c, i) {
-        var nv = vehsOf(/^221\d{9}$/.test(c.id) ? c.id : keyOf(c.phone), nameOf(c)).length;
+        var nv = vehsOf(/^221\d{9}(-[ep])?$/.test(c.id) ? c.id : keyOf(c.phone), nameOf(c), c.id).length;
         var ch = empty ? '' : carHit(c);
         return '<button type="button" class="item tv-row" data-i="' + i + '"><div class="grow"><b>' + esc(nameOf(c)) + '</b><div class="small muted">' + (ch ? '<span class="plate">' + esc(ch) + '</span> ' : '') + esc([c.phone, nv ? nv + ' véhicule' + (nv > 1 ? 's' : '') : ''].filter(Boolean).join(' · ')) + '</div></div><span class="badge">Choisir</span></button>';
       }).join('');
@@ -156,12 +162,16 @@
     if (F('plate')) F('plate').addEventListener('input', function () { if (opts.onChange) opts.onChange(get()); });
     if (F('lastName')) F('lastName').addEventListener('input', function () { if (opts.onChange) opts.onChange(get()); });
     load();
+    /* init.key : sa fiche ; init.tw : la réponse déjà donnée à « Est-ce le même client ? » (v995). */
     /* Client déjà connu au départ (devis, demande d'Abdoulaye, rendez-vous) : on le retrouve par son téléphone, sinon on le met en nouveau client rempli. */
     if (opts.init && (opts.init.name || opts.init.phone)) {
       load().then(function () {
-        var k = keyOf(opts.init.phone), c = k.length >= 11 ? CACHE.c.filter(function (x) { return x.id === k; })[0] : null;
-        if (!c && opts.init.name) { var n = norm(opts.init.name); c = CACHE.c.filter(function (x) { return norm(nameOf(x)) === n; })[0]; }
-        if (c) choose(c); else { fresh(''); putName(opts.init.name || ''); setF({ phone: opts.init.phone || '' }); }
+        /* La fiche exacte d'abord (key : deux clients peuvent avoir le même numéro), puis le numéro. Le nom tout seul ne choisit un client que s'il n'y a pas de numéro et qu'un seul client s'appelle ainsi
+           (v995 : avant, le premier du même nom était pris, même avec un autre numéro). */
+        var k = keyOf(opts.init.phone), n = norm(opts.init.name), nm1 = function (x) { return norm(nameOf(x)) === n; }, c = opts.init.key ? CACHE.c.filter(function (x) { return x.id === opts.init.key; })[0] : null;
+        if (!c && k.length >= 11) { var W0 = n && CL().twins ? CL().twins(CACHE.all, { name: opts.init.name, phone: opts.init.phone }) : null; c = W0 && W0.hit ? W0.by[W0.hit] : n && W0 ? null : CACHE.c.filter(function (x) { return x.id === k; })[0] || null; }
+        if (!c && k.length < 11 && n) { var L1 = CACHE.c.filter(nm1); if (L1.length === 1) c = L1[0]; }
+        if (c) choose(c); else { fresh(''); putName(opts.init.name || ''); setF({ phone: opts.init.phone || '' }); if (TW) { TW.restore(opts.init.tw); TW.see(); } if (opts.onChange) opts.onChange(get()); }
         if (opts.init.plate && $('.pk-vl')) { var p = plateN(opts.init.plate); [].some.call(root.querySelectorAll('.vh-row[data-vh]'), function (b) { var pl = b.querySelector('.plate'); if (pl && plateN(pl.textContent) === p) { b.click(); return true; } }); }
       });
     }
@@ -172,10 +182,10 @@
       if (c0 && !st.touched) { name = nameOf(c0); if (!pn.co && !pn.guess && (pn.first || pn.last)) { fn = pn.first; ln = pn.last; } else { fn = c0.firstName || ''; ln = c0.lastName || ''; } }
       else if (st.co) { fn = ''; ln = v('lastName').toUpperCase(); name = c0 && ln === String(nameOf(c0)).toUpperCase() ? nameOf(c0) : ln; }
       else { ln = N(v('lastName')); fn = P(v('firstName')); var keep = c0 && !c0.lastName && !fn && ln === N(nameOf(c0)); name = keep ? nameOf(c0) : [fn, ln].filter(Boolean).join(' '); } /* Prénom puis Nom */
-      var picked = !!st.client || st.isNew, veh = null;
+      var picked = !!st.client || st.isNew, veh = null, hc = TW ? TW.hit() : null, tk = TW ? TW.key() : ''; if (hc) name = nameOf(hc); /* nouveau client qui existe déjà (même nom, même numéro) : sa fiche */
       if ($('.pk-vf') && (st.veh || !$('.pk-vf').hidden) && v('plate')) veh = { plate: v('plate').toUpperCase(), brand: v('brand'), model: v('model'), vin: v('vin').toUpperCase().replace(/[^A-Z0-9]/g, ''), fuel: v('fuel'), isNew: st.vehNew };
       var dn = v('drName'), dp = v('drPhone'), driver = dn || dp ? { name: dn.toUpperCase().slice(0, 60), phone: dp.slice(0, 25) } : null;
-      return { driver: driver, picked: picked, isNew: st.isNew, client: picked ? { name: name, lastName: ln, firstName: fn, phone: v('phone'), email: v('email'), address: v('address'), key: st.client && !st.isNew && /^\d{11,15}-[ep]$/.test(st.client.id || '') ? st.client.id : keyOf(v('phone')) } : null, vehicle: veh };
+      return { tw: TW ? TW.ans() : null, driver: driver, picked: picked, isNew: st.isNew, client: picked ? { name: name, lastName: ln, firstName: fn, phone: v('phone'), email: v('email'), address: v('address'), key: tk || (st.client && !st.isNew && /^\d{11,15}-[ep]$/.test(st.client.id || '') && ownK() === keyOf(v('phone')) ? st.client.id : keyOf(v('phone'))) } : null, vehicle: veh };
     }
     /* Vérifie et enregistre les nouvelles informations (client, véhicule) avant l'enregistrement principal. */
     function check(need) {
@@ -183,6 +193,7 @@
       if (need.client && !g.picked) return 'Choisissez le client, ou « Nouveau client ».';
       if (g.picked && (st.isNew || st.touched) && !st.co && CL().pnRun && (CL().pnRun(F('firstName'), F('lastName'), {}) || CL().pnHold(F('lastName')))) return 'Prénom et nom remis à leur place : vérifiez-les, puis touchez encore.';
       if (g.isNew && g.client.name.length < 2) return 'Écrivez le prénom ou le nom du client.';
+      var twq = g.picked && TW ? TW.ok() : ''; if (twq) return twq;
       if (need.phone && g.client && g.client.phone.replace(/\D/g, '').length < 9) return 'Écrivez le téléphone du client.';
       if (g.client && g.client.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(g.client.email)) return 'E-mail incorrect (ou laissez vide).';
       if (vmode === 'required' && !g.vehicle) return 'Choisissez le véhicule, ou « Nouveau véhicule ».';
@@ -193,7 +204,7 @@
     function save() {
       var g = get(), db = a.db, jobs = [], clean = function (o) { Object.keys(o).forEach(function (k) { if (o[k] === '' || o[k] == null) delete o[k]; }); return o; };
       if (!g.client) return Promise.resolve(g);
-      if (g.client.key.length >= 11 && window.SU_SAVECLIENT) jobs.push(Promise.resolve(window.SU_SAVECLIENT(db, g.client.key, clean({ name: g.client.name, lastName: g.client.lastName, firstName: g.client.firstName, address: g.client.address, email: g.client.email, phone: g.client.phone }))).catch(function () {}));
+      if (g.client.key.length >= 11 && window.SU_SAVECLIENT) jobs.push(Promise.resolve(window.SU_SAVECLIENT(db, g.client.key, clean(Object.assign(TW && TW.hit() ? {} : { name: g.client.name, lastName: g.client.lastName, firstName: g.client.firstName }, { address: g.client.address, email: g.client.email, phone: g.client.phone }, TW && /-[ep]$/.test(g.client.key) ? TW.extra() : {})))).then(function () { if (TW) TW.link(g.client.key); }).catch(function () {}));
       if (g.vehicle) jobs.push(db.collection('vehicles').doc(plateN(g.vehicle.plate)).set(Object.assign(isOff(g.vehicle.plate) ? { off: false, onAt: Date.now() } : {}, clean({ plate: g.vehicle.plate, brand: g.vehicle.brand, model: g.vehicle.model, vin: g.vehicle.vin, fuel: g.vehicle.fuel, clientName: g.client.name, lastName: g.client.lastName, firstName: g.client.firstName, phone: g.client.phone, clientKey: g.client.key, driverName: g.driver ? g.driver.name : '', driverPhone: g.driver ? g.driver.phone : '', updatedAt: Date.now() })), { merge: true }).catch(function () {}));
       /* Nom complété sur un client déjà choisi, par un compte qui ne peut pas écrire une fiche existante (Cheikh, 13/12/2026) : le relais corrige la fiche et ses documents. */
       if (st.client && !st.isNew && a.S.ro && g.client.name && g.client.name !== nameOf(st.client) && st.client.id && window.SU_CLIENTS && window.SU_CLIENTS.waCall) jobs.push(window.SU_CLIENTS.waCall('/wa/client/nom', { key: st.client.id, first: g.client.firstName, last: g.client.lastName }).catch(function () {}));
