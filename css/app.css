@@ -2943,6 +2943,14 @@ button.item#oI{width:100%;text-align:left;background:none;border-left:0;border-r
 #tpI{margin:-4px 2px 10px;color:#24561c}#tpI:empty{display:none}
 @media (max-width:600px){#tvNow .tv-big .btn{width:100%;min-width:0}}
 
+/* La différence à verser (v998) : [factures] − [achats] (− [déjà versé]) = [différence]. Téléphone : deux cases côte à côte, la différence dessous. Ordinateur : tout sur une ligne. */
+.tv-eq{display:grid;grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr);gap:8px 4px;align-items:stretch}
+.tv-eq>.kpi{margin:0;min-width:0}.tv-eq .kpi .v{white-space:nowrap}
+.tv-op{display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;line-height:1;color:#24561c}
+.tv-eq>.tv-big,.tv-eq>.tv-op:nth-child(n+4),.tv-eq.p>.kpi:nth-child(5){grid-column:1/-1}
+@media (min-width:1080px){.tv-eq{display:flex;gap:10px}.tv-eq>.kpi{flex:1 1 0}.tv-eq>.tv-op{flex:0 0 18px}.tv-eq>.tv-big{flex:1.9 1 0;min-width:0}.tv-eq>.kpi{display:flex;flex-direction:column;justify-content:center}.tv-eq .kpi .v{font-size:24px}}
+.tv-vs{margin-top:10px}.tv-v{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid rgba(143,29,29,.18);padding:9px 0;margin-top:6px;font:inherit;color:inherit;cursor:pointer}.tv-v+.tv-v{margin-top:0}
+
 /* Société et TVA d'un achat (v997, inBox() de js/tva.js) : chaque case garde un écart avec la suivante. */
 .tvi:not([hidden]){display:grid;gap:12px;margin:12px 0}
 .tvi>div:not([hidden]),.tvi #tvD:not([hidden]){display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
