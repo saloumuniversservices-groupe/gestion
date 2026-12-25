@@ -542,7 +542,7 @@
         var cb = $('pCo'); if (cb) cb.onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; payCo = b.dataset.co; coChosen = true; keepCo(); [].forEach.call(document.querySelectorAll('#cCo [data-co]'), function (x) { x.classList.toggle('on', x.dataset.co === payCo); }); cb.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); tv(); };
         var MP = null;
         /* Le reçu du paiement (v1000) : une partie par moyen choisi, gardée comme preuve sur la vente ou sur le paiement (js/preuves.js). */
-        var RB = window.SU_PREUVE ? window.SU_PREUVE.box($('pRecu'), { key: function () { return ckOf(PK.get().client); } }) : null;
+        var RB = window.SU_PREUVE ? window.SU_PREUVE.box($('pRecu'), { key: function () { return ckOf(PK.get().client); }, amt: function (k) { var m = mode(), mp = m === 'plus' || m === 'echange', l = mp && MP ? MP.get().filter(function (x) { return x.m === k; })[0] : null; return l ? l.a : mp ? 0 : due(); } }) : null;
         var recSet = function () { if (!RB) return; var m = mode(); RB.set((m === 'plus' || m === 'echange') && MP ? MP.get().map(function (l) { return l.m; }) : [m]); };
         ['input', 'change', 'click'].forEach(function (ev) { $('pMulti').addEventListener(ev, function () { setTimeout(recSet, 0); }); });
         var upd = function () {
@@ -801,6 +801,7 @@
             .then(function () { return a.db.collection('sales').doc(s.id).update({ status: 'annulee', cancelReason: why, cancelBy: a.S.email, cancelAt: Date.now() }); })
             .then(function () {
               /* Vendue par une vendeuse de la maison : sa commission (dépense) est annulée avec la facture. */
+              a.db.collection('expenses').where('act', '==', 'agro').where('sale', '==', s.id).get().then(function (q) { q.forEach(function (d) { var e = d.data(); if (e.feeOf && e.status !== 'annulee') d.ref.update({ status: 'annulee', cancelReason: ('Facture ' + (s.no || '') + ' annulée : ' + why).slice(0, 160), cancelBy: a.S.email, cancelByName: a.myName(), cancelAt: Date.now() }).catch(function () {}); }); }).catch(function () {}); /* ses frais de paiement aussi (v1002) */
               if (s.vendeuse && s.vendeuse.exp) a.db.collection('expenses').doc(s.vendeuse.exp).update({ status: 'annulee', cancelReason: ('Facture ' + (s.no || '') + ' annulée : ' + why).slice(0, 160), cancelBy: a.S.email, cancelByName: a.myName(), cancelAt: Date.now() }).catch(function () {});
               /* Vente faite depuis un devis : le devis revient « en attente » (la vente n'a pas eu lieu). */
               a.db.collection('quotes').where('saleId', '==', s.id).get().then(function (q) { q.forEach(function (d) { d.ref.update({ status: 'attente', saleNo: firebase.firestore.FieldValue.delete(), saleId: firebase.firestore.FieldValue.delete(), backAt: Date.now(), backWhy: 'Vente ' + s.no + ' annulée : ' + why, updatedAt: Date.now(), updatedBy: a.S.email }).catch(function () {}); }); }).catch(function () {});

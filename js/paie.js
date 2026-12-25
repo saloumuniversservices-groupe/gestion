@@ -134,10 +134,11 @@
         '<div class="grid2f">' + inp('aA', 'Montant (F) *', '', 'type="number" inputmode="numeric" min="0"') + inp('aD', 'Date', today(), 'type="date"') + '</div>' + modeField('am') + inp('aNo', 'Note', '', 'maxlength="120"') + '<button class="btn full" id="aOk">Enregistrer l\'avance</button>', function (el, close) {
           var q = function (i) { return el.querySelector('#' + i); }, busy = false, st = function () { return staff.filter(function (s) { return s.id === q('aE').value; })[0]; };
           window.SU_ACCT.mount(el, st().site || '', isMech(st()) ? 'mo' : ''); q('aE').onchange = function () { window.SU_ACCT.mount(el, st().site || '', isMech(st()) ? 'mo' : ''); };
+          var FE = window.SU_FRAIS(el, { sel: 'am', amt: function () { return num(q('aA').value); }, act: function () { return isMech(st()) ? 'auto' : 'commun'; }, acct: function () { return window.SU_ACCT.read(el); }, day: function () { return q('aD').value; }, what: function () { return 'avance sur salaire, ' + st().name; } });
           q('aOk').onclick = function () {
             var am = num(q('aA').value), s = st(); if (!am) return a.toast('Écrivez le montant'); if (busy) return; if (window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: el.querySelector('input[name=am]:checked').value, a: am }], acct: window.SU_ACCT.read(el), to: s.name, what: 'Avance sur salaire' })) return; busy = true;
             db.collection('payAdvances').add({ staffId: s.id, staffName: s.name, site: s.site || '', amount: am, date: q('aD').value || today(), mode: el.querySelector('input[name=am]:checked').value, acct: window.SU_ACCT.read(el), note: q('aNo').value.trim().slice(0, 120), status: 'ok', by: a.S.email, byName: a.myName(), createdAt: Date.now() })
-              .then(function () { a.log('argent', a.myName() + ' a donné une avance de ' + F(am) + ' à ' + s.name); close(); a.toast('Avance enregistrée'); }).catch(function (e) { busy = false; fail(e); });
+              .then(function () { a.log('argent', a.myName() + ' a donné une avance de ' + F(am) + ' à ' + s.name); close(); a.toast('Avance enregistrée'); FE.save(); }).catch(function (e) { busy = false; fail(e); });
           };
         });
     };
@@ -180,10 +181,11 @@
           on('vPay', function () {
             a.sheet('<h2>Payer ' + esc(s.staffName || '') + '</h2><div class="small muted">Reste à payer : ' + F(m.left) + '</div><div class="grid2f">' + inp('yA', 'Montant (F)', m.left, 'type="number" inputmode="numeric" min="0"') + inp('yD', 'Date', today(), 'type="date"') + '</div>' + modeField('ym') + '<button class="btn full" id="yOk">Enregistrer le paiement</button>', function (e2, close2) {
               var busy = false; window.SU_ACCT.mount(e2, s.site || '', isMech(staff.filter(function (x) { return x.id === s.staffId; })[0] || { type: s.type }) ? 'mo' : '');
+              var FE = window.SU_FRAIS(e2, { sel: 'ym', amt: function () { return num(e2.querySelector('#yA').value); }, act: isMech(staff.filter(function (x) { return x.id === s.staffId; })[0] || { type: s.type }) ? 'auto' : 'commun', acct: function () { return window.SU_ACCT.read(e2); }, day: function () { return e2.querySelector('#yD').value; }, what: 'salaire de ' + (s.staffName || '') });
               e2.querySelector('#yOk').onclick = function () {
                 var am = num(e2.querySelector('#yA').value); if (!am) return a.toast('Écrivez le montant'); if (am > m.left) return a.toast('Le reste est de ' + F(m.left)); if (busy) return; if (window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: e2.querySelector('input[name=ym]:checked').value, a: am }], acct: window.SU_ACCT.read(e2), to: s.staffName || '', what: 'Payer le salaire' })) return; busy = true;
                 ref.update({ pays: firebase.firestore.FieldValue.arrayUnion({ id: uid(), amount: am, mode: e2.querySelector('input[name=ym]:checked').value, acct: window.SU_ACCT.read(e2), at: Date.now(), date: e2.querySelector('#yD').value || today(), by: a.S.email }), updatedAt: Date.now() })
-                  .then(function () { a.log('argent', a.myName() + ' a payé ' + F(am) + ' de salaire à ' + s.staffName + ' (' + s.no + ')'); close2(); close(); a.toast('Paiement enregistré'); }).catch(function (e) { busy = false; fail(e); });
+                  .then(function () { a.log('argent', a.myName() + ' a payé ' + F(am) + ' de salaire à ' + s.staffName + ' (' + s.no + ')'); close2(); close(); a.toast('Paiement enregistré'); FE.save(); }).catch(function (e) { busy = false; fail(e); });
               };
             });
           });

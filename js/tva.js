@@ -219,6 +219,7 @@
               (bk > 0 ? '<br><b>' + F(bk) + ' reviennent dans l\'argent de Saloum Univers Services Groupe</b> : c\'est la TVA que l\'entreprise a déjà payée à ses fournisseurs.' : bk < 0 ? '<br><b>' + F(-bk) + ' de l\'argent de l\'entreprise vont dans le compte TVA</b> : un achat a été annulé ou rendu, sa TVA n\'est plus récupérée.' : ''); };
           inf = info; info(); $('#tpA').oninput = info;
           sh.querySelectorAll('input[name=tpY]').forEach(function (e) { e.onchange = function () { cur = L.filter(function (x) { return x.ym === e.value; })[0]; $('#tpA').value = cur.s.left; info(); }; });
+          var FE = window.SU_FRAIS(sh, { sel: 'tpM', amt: amt, act: 'suns', what: function () { return 'versement de la TVA ' + of(mLabel(cur.ym)) + ' au Trésor'; } }); /* les frais sortent de l'argent de l'entreprise, jamais du compte TVA (v1002) */
           $('#tpGo').onclick = function () {
             var v = amt(), rc = $('#tpR').value.trim().slice(0, 40), h = $('input[name=tpM]:checked'), b = this, W = [], nm = mLabel(cur.ym);
             if (!(v > 0)) return a.toast('Écrivez le montant versé');
@@ -235,7 +236,7 @@
             var doc = { type: 'tva', month: cur.ym, acc: h.value, to: '', amount: v, acct: (window.SU_ACCT && window.SU_ACCT.tva && window.SU_ACCT.tva()) || 'acc-tva', receipt: rc, note: 'Versement au Trésor, TVA ' + of(nm), by: a.S.email, byName: a.myName(), at: a.TS() };
             var bt = a.db.batch(); bt.set(a.db.collection('cashMoves').doc(), doc); backW(bt, bk, h.value, nm);
             bt.commit().catch(function (e) { if (!bk || !e || e.code !== 'permission-denied') throw e; return a.db.collection('cashMoves').add(doc); }) /* la base refuse la 2e écriture : le versement est quand même noté */
-              .then(function () { a.log('argent', a.myName() + ' a versé la TVA ' + of(nm) + ' au Trésor : ' + F(v) + ' (' + PAYM[h.value] + ', quittance ' + rc + ')'); close(); a.toast('Versement au Trésor enregistré : ' + F(v)); C.p = null; if (done) done(); })
+              .then(function () { a.log('argent', a.myName() + ' a versé la TVA ' + of(nm) + ' au Trésor : ' + F(v) + ' (' + PAYM[h.value] + ', quittance ' + rc + ')'); close(); a.toast('Versement au Trésor enregistré : ' + F(v)); FE.save(); C.p = null; if (done) done(); })
               .catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
           };
         });
