@@ -639,8 +639,19 @@
     }).catch(function () {});
   }
   /* Fiche client : créée si elle n'existe pas ; seuls les propriétaires et le comptable modifient une fiche existante. */
-  function saveClient(db, k, o) {
-    var a = A(), ref = db.collection('clients').doc(k); o.updatedAt = Date.now(); o.updatedBy = a.S.email;
+  function saveClient(db, k, o, nm, read) {
+    var a = A(), ref = db.collection('clients').doc(k), C = window.SU_CLIENTS || {}, c = C.rec ? C.rec(k) : undefined; o.updatedAt = Date.now(); o.updatedBy = a.S.email;
+    if (c === undefined && !read) return ref.get().then(function (d) { return saveClient(db, k, o, nm, d.exists ? d.data() : null); }, function () { return saveClient(db, k, o, nm, null); });
+    if (c === undefined) c = read === true ? null : read;
+    /* Le nom d'un client déjà enregistré ne change que si la personne a changé son nom elle-même (nm) : une vente, un devis, une réparation ou une facture
+       ne réécrit plus le nom de sa fiche (Mandiaye, 25/12/2026 : « certains noms changent par rapport à ce qu'il avait écrit », v1005). */
+    if (c && (c.name || c.lastName || c.company)) {
+      if (!nm) { delete o.name; delete o.lastName; delete o.firstName; }
+      else if (o.name) {
+        if (!('lastName' in o) && !('firstName' in o)) { var s = C.pnOf ? C.pnOf({ name: o.name }) : { first: '', last: o.name }; o.firstName = s.first; o.lastName = s.last; }
+        o.firstName = o.firstName || ''; o.lastName = o.lastName || ''; if (c.company) o.company = o.name; if (c.person) o.person = o.name; if (!c.oldName && c.name && c.name !== o.name && C.hasCar && C.hasCar(c.name)) o.oldName = c.name; /* la voiture écrite dans l'ancien nom reste */
+      }
+    }
     if (a.S.owner || a.can(['comptable'])) return ref.set(o, { merge: true }).catch(function () {});
     return ref.set(o).catch(function () {});
   }

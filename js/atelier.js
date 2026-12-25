@@ -405,16 +405,18 @@
         };
         /* Photo de la carte grise (demande du propriétaire, 08/12/2026) : remplit plaque, marque, modèle, année, VIN, carburant, motorisation, et le nom s'il est vide. */
         if (C.pnWire) C.pnWire($('nC2'), $('nC'));
+        /* Le nom comme il était à l'ouverture (ou celui du client choisi) : pas touché, il reste écrit pareil sur la réparation, la fiche et les documents (v1005). */
+        var nmB = function () { return $('nC2').value.trim() + '|' + $('nC').value.trim(); }, NM0 = r.clientName ? { b: nmB(), n: r.clientName, f: r.firstName || '', l: r.lastName || '' } : null;
         if ($('nCG') && a.cgWire) a.cgWire($('nCG'), function () { if ($('nVx')) $('nVx').hidden = false; if ($('nVsum')) $('nVsum').hidden = true; return { plate: $('nP'), brand: $('nB'), model: $('nM'), year: $('nY'), vin: $('nV'), fuel: $('nF'), engine: $('nG'), last: $('nC'), first: $('nC2') }; }, $('nCGi'));
         /* « Est-ce le même client ? » (v995, js/clients.js). cK : la fiche choisie (deux clients peuvent avoir le même numéro). */
         var cK = r.clientKey || '', cBase = function (k) { return String(k || '').replace(/-[ep]$/, ''); };
-        var TW = C.twinWire ? C.twinWire($('nTw'), { read: function () { var ph = $('nT').value, n = [$('nC2').value, $('nC').value].join(' ').trim(); if (!picked || (cK && (keyOf(ph) === cBase(cK) || keyOf(ph).length < 11))) return null; return { name: n, phone: ph, co: !!(C.catOf && C.catOf({ name: n }) === 'entreprise'), self: cK, onlyNum: !!cK }; },
+        var TW = C.twinWire ? C.twinWire($('nTw'), { read: function () { var ph = $('nT').value, n = [$('nC2').value, $('nC').value].join(' ').trim(); var mx = !!(picked && cK && C.mixed && NM0 && NM0.b !== nmB() && keyOf(ph) === cBase(cK) && C.mixed(cK, n)); /* entreprise et particulier au même numéro : deux clients (v1005) */ if (mx) return { name: n, phone: ph, co: !!(C.catOf && C.catOf({ name: n }) === 'entreprise'), onlyNum: true }; if (!picked || (cK && (keyOf(ph) === cBase(cK) || keyOf(ph).length < 11))) return null; return { name: n, phone: ph, co: !!(C.catOf && C.catOf({ name: n }) === 'entreprise'), self: cK, onlyNum: !!cK }; },
           use: function (c) { if ($('nCq')) $('nCF').hidden = true; pickClient(c); } }) : null;
         if (TW) ['nC2', 'nC', 'nT'].forEach(function (i) { $(i).addEventListener('input', TW.see); });
         var ckOf = function (ph) { var t = TW ? TW.key() : ''; return t || (/-[ep]$/.test(cK) && cBase(cK) === keyOf(ph) ? cK : keyOf(ph)); };
         var pickClient = function (c) {
           picked = true; cK = c.id || ''; if (TW) TW.reset(); if (a.used) a.used('clients', c.id);
-          var pn = PNOF(c); $('nC').value = pn.last || ''; $('nC2').value = pn.first || ''; if (C.pnReset) C.pnReset($('nC2'), $('nC')); $('nT').value = c.phone || ''; $('nE').value = c.email || ''; $('nA').value = c.address || '';
+          var pn = PNOF(c); $('nC').value = pn.last || ''; $('nC2').value = pn.first || ''; if (C.pnReset) C.pnReset($('nC2'), $('nC')); NM0 = { b: nmB(), n: (C.personOf ? C.personOf(c) : c.name) || c.name || '', f: pn.first || '', l: pn.last || '' }; $('nT').value = c.phone || ''; $('nE').value = c.email || ''; $('nA').value = c.address || '';
           var cs = $('nCS'); if (cs) cs.hidden = true;
           $('nCsel').hidden = false; $('nCsel').innerHTML = '<b>Client : ' + esc((C.personOf ? C.personOf(c) : c.name) || '') + '</b>' + (c.phone ? ' · ' + esc(c.phone) : '') + ' <button type="button" class="btn sm ghost" id="nCch">Changer</button>';
           $('nCch').onclick = function () { picked = false; cK = ''; if (TW) TW.reset(); $('nCsel').hidden = true; $('nCF').hidden = true; $('nCv').innerHTML = ''; ['nC', 'nC2', 'nT', 'nE', 'nA', 'nP', 'nB', 'nM', 'nY', 'nV', 'nG', 'nK'].forEach(function (i) { if ($(i)) $(i).value = ''; }); if ($('nVsum')) { $('nVsum').hidden = true; $('nVx').hidden = false; } if (cs) { cs.hidden = false; $('nCq').focus(); } };
@@ -663,7 +665,8 @@
         })();
         $('nGo').onclick = function () {
           if (C.pnRun && (C.pnRun($('nC2'), $('nC'), {}) || C.pnHold($('nC')))) return a.toast('Prénom et nom remis à leur place : Prénom « ' + $('nC2').value + ' », Nom « ' + $('nC').value + ' ». Touchez encore pour enregistrer.');
-          var plate = $('nP').value.trim().toUpperCase(), pk = plateN(plate), ln = (window.SU_NOM || String)($('nC').value), fn = (window.SU_NOM || String)($('nC2').value), cn = [fn, ln].filter(Boolean).join(' '), ph = $('nT').value.trim(), btn = this;
+          var plate = $('nP').value.trim().toUpperCase(), pk = plateN(plate), wA = $('nC2').value + ' ' + $('nC').value, WN1 = C.wrN || window.SU_NOM || String, ln = WN1($('nC').value, wA), fn = WN1($('nC2').value, wA), cn = [fn, ln].filter(Boolean).join(' '), ph = $('nT').value.trim(), btn = this, nmT = !(NM0 && NM0.n && NM0.b === nmB());
+          if (!nmT) { cn = NM0.n; fn = NM0.f; ln = NM0.l; } else if (isNew && cK && C.rec && C.rec(cK) && C.personOf && String(C.personOf(C.rec(cK))).toLowerCase() === cn.toLowerCase()) nmT = false; /* fiche rouverte : le même nom */
           var vin = a.vinClean ? a.vinClean($('nV').value) : $('nV').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''), em = $('nE').value.trim();
           /* Obligatoire : le nom, le téléphone et le véhicule. Le reste peut rester vide. */
           if (cn.length < 2) return a.toast('Écrivez le prénom ou le nom du client');
@@ -697,7 +700,7 @@
           var veh = clean({ plate: plate, brand: up.brand, model: up.model, year: up.year || '', vin: vin, engine: up.engine, fuel: up.fuel, clientName: cn, lastName: ln, firstName: fn, phone: ph, clientKey: up.clientKey, km: up.km || '', updatedAt: Date.now() }); if (window.SU_PICK && window.SU_PICK.isOff && window.SU_PICK.isOff(plate)) { veh.off = false; veh.onAt = Date.now(); } /* il revient à l'atelier : le véhicule redevient actif */
           var done = function (id) {
             if (WZ) { WZS.off = true; if (WZS.dk) { try { localStorage.removeItem(WZS.dk); } catch (e) {} FDB.clear(WZS.dk); } } /* la fiche est enregistrée : plus rien de gardé */
-            if (up.clientKey.length >= 11 && window.SU_SAVECLIENT) window.SU_SAVECLIENT(a.db, up.clientKey, clean(Object.assign({ name: cn, lastName: ln, firstName: fn, address: up.address, email: em, phone: ph }, TW && /-[ep]$/.test(up.clientKey) ? TW.extra() : {}))); if (TW) TW.link(up.clientKey);
+            if (up.clientKey.length >= 11 && window.SU_SAVECLIENT) window.SU_SAVECLIENT(a.db, up.clientKey, clean(Object.assign({ name: cn, lastName: ln, firstName: fn, address: up.address, email: em, phone: ph }, TW && /-[ep]$/.test(up.clientKey) ? TW.extra() : {})), nmT); if (TW) TW.link(up.clientKey);
             close(); var rec = $('nRec'); location.hash = '#/atelier/' + id + (isNew && rec && rec.checked ? '/reception' : '');
           };
           if (!isNew) {

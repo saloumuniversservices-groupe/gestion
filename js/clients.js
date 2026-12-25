@@ -195,7 +195,7 @@
   function hasCar(t) { return PLATE.test(t) || CARW.test(t); }
   function parseName(name) {
     var s = String(name || '').toUpperCase().replace(/\s+/g, ' ').trim(), cut = s.length, m, i = s.indexOf('/');
-    if (i > 0) cut = i; m = PLATE.exec(s); if (m && m.index < cut) cut = m.index; m = CARW.exec(s); if (m && m.index + m[1].length < cut) cut = m.index + m[1].length;
+    if (i > 0 && hasCar(s)) cut = i; /* « PAPE SECK /AEROPORT » : pas de voiture, le nom reste entier (v1005) */ m = PLATE.exec(s); if (m && m.index < cut) cut = m.index; m = CARW.exec(s); if (m && m.index + m[1].length < cut) cut = m.index + m[1].length;
     var person = s.slice(0, cut).replace(/[\s\/,-]+$/, '').trim(), rest = s.slice(cut).replace(/^[\s\/,-]+/, '').trim();
     if (person.length < 2) { /* le nom commence par la voiture : la personne est dans un autre morceau (« X6 E71 AA 929 EM / THIAM ») */
       var pl = PLATE.exec(s), t = s.replace(PLATE, ' ').split(/[\s\/,]+/).filter(Boolean), TOK = /^(X[1-7]|S[1-8]|M[1-8]|Z[1-4]|I[3-8]|SERIE|BMW|MINI|MERCEDES|TOYOTA|KIA|HYUNDAI|RANGE|PEUGEOT|[EFG]\d{2}|[NBS]\d{2}[A-Z]?|V\d{1,2}|\d{2,3}[IDE]X?|MANUEL|AUTO|AUTOMATIQUE)$/;
@@ -225,7 +225,7 @@
      et une fiche « <numéro>-e » / « <numéro>-p » (même numéro qu'une entreprise) est bien trouvée. */
   function clMap() {
     var a = A(), q = a.liveSnap && a.liveSnap('clients');
-    if (q && q !== LC.qD) { var m = {}; q.forEach(function (d) { m[d.id] = d.data(); }); LC.cl = m; LC.qD = q; pnSoon(); }
+    if (q && q !== LC.qD) { var m = {}; q.forEach(function (d) { m[d.id] = d.data(); }); LC.cl = m; LC.qD = q; }
     if (!q && !LC.on) { LC.on = 1; try { a.live('clients').onSnapshot(function () {}); } catch (e) {} }
     return LC.cl || null;
   }
@@ -317,15 +317,28 @@
   }
   /* Une entreprise (ou un garage) garde son nom entier : pas de prénom. */
   function pnCo(c) { return !!(c && (c.company || c.cat === 'entreprise' || catGuess([c.name, c.lastName, c.firstName].join(' ')) !== 'particulier')); }
+  /* Une entreprise et un particulier peuvent avoir le même numéro : ce sont deux clients, jamais mélangés (Cheikh, 25/12/2026, v1005). Vrai quand le nom écrit
+     n'est pas du même genre que la fiche (raison sociale sur la fiche d'une personne, ou l'inverse), ou n'a aucun mot en commun avec elle : la question
+     « Est-ce le même client ? » est posée. Une fiche sans vrai nom (« À COMPLÉTER », seulement une voiture) se nomme librement. */
+  function nmNear(x, y) { var w = function (t) { return twN(t).split(' ').filter(function (z) { return z.length > 1 && !isT(z); }); }, a = w(x), b = w(y); return !a.length || !b.length || a.some(function (p) { return b.some(function (q) { return p === q || (p.length > 3 && q.length > 3 && p.slice(0, 4) === q.slice(0, 4)); }); }); }
+  function mixC(c, nm, co) {
+    var o = c ? personOf(c) || '' : ''; nm = String(nm || '').trim(); if (!o || !nm || /COMPL[ÉE]TER/i.test(o) || (!c.lastName && !c.company && !parseName(c.name).person) || twN(o) === twN(nm)) return false;
+    return (!!c.company || catOf(c) === 'entreprise') !== (co == null ? catGuess(nm) === 'entreprise' : !!co) || !nmNear(o + ' ' + (c.name || ''), nm);
+  }
+  function mixed(k, nm, co) { var m = clMap(), c = m && m[k]; if (c && c.mergedInto) c = m[mainOf(m, k)] || c; return !!c && mixC(c, nm, co); }
+  /* Une société ou un garage écrit dans la case Nom garde ses majuscules (« ABC SARL », avant « Abc Sarl », v1005) ; une personne : prenom(). */
+  function wrN(x, all) { return catGuess(all || x) === 'particulier' ? prenom(x) : String(x || '').trim().replace(/\s+/g, ' '); }
   function pnFmt(s) { return /\d/.test(s) ? String(s || '').trim() : prenom(s); }
   /* Le prénom et le nom d'une fiche (client, véhicule, réparation), pour remplir les cases. */
   function pnOf(c) {
     c = c || {}; var nm = c.name || c.clientName || '';
     if (pnCo(c)) return { co: true, first: '', last: c.company || [c.firstName, c.lastName].filter(Boolean).join(' ') || c.person || parseName(nm).person || nm, guess: false }; /* sans la voiture écrite dans le nom (« AB IMMOBILIER KIA ») */
-    if (c.lastName || c.firstName) { var r = pnFix(c.firstName, c.lastName); return { first: pnFmt(r.first), last: pnFmt(r.last), guess: !!r.guess }; }
+    if (c.lastName || c.firstName) { var f0 = c.firstName || '', l0 = c.lastName || '', r = pnFix(f0, l0); if (!pnSame(r, f0, l0)) r = { first: f0, last: l0, guess: true }; return { first: pnFmt(r.first), last: pnFmt(r.last), guess: !!r.guess }; }
     var p = c.person || parseName(nm).person; if (!p) return { first: '', last: nm, guess: true };
-    var s = pnSplit(p); return { first: pnFmt(s.first), last: pnFmt(s.last), guess: !!s.guess };
+    var s = pnSplit(p); if (!pnSame(s, '', p)) s = { first: '', last: p, guess: true }; return { first: pnFmt(s.first), last: pnFmt(s.last), guess: !!s.guess };
   }
+  /* Les mêmes mots, dans le même ordre : séparer prénom et nom ne change rien à ce qui se lit (v1005). */
+  function pnSame(r, f, l) { return pnKs([r.first, r.last].join(' ')) === pnKs([f, l].join(' ')); }
   /* Les cases Prénom et Nom d'une fenêtre : en les quittant, ce qui est sûr est remis à sa place, avec un mot pour le dire.
      Une seule fois : si la personne remet autre chose, le logiciel la laisse faire. */
   function pnNote(li, t) {
@@ -335,12 +348,19 @@
   }
   function pnRun(fi, li, o) {
     if (!fi || !li || fi.dataset.pnno || (o && o.skip && o.skip())) return false;
-    var f = fi.value.trim(), l = li.value.trim(), tf = pnTok(f), tl = pnTok(l);
+    pnNote(li, ''); var f = fi.value.trim(), l = li.value.trim(), tf = pnTok(f), tl = pnTok(l);
     if (/\d/.test(f + l) || !((f && l) || (l && (tl.length > 1 || pureFn(tl))) || (f && tf.length > 1))) return false;
     var r = pnFix(f, l); if (r.guess) return false;
     var nf = prenom(r.first), nl = prenom(r.last); if (pnKs(nf) === pnKs(f) && pnKs(nl) === pnKs(l)) return false;
+    /* Ce qui se lit changerait (prénom et nom inversés, mot écrit deux fois) : on propose seulement, avec une touche ; rien ne change sans elle (v1005). */
+    if (!pnSame({ first: nf, last: nl }, f, l)) {
+      pnNote(li, 'Prénom et nom inversés ? '); var nt = (li.closest('.grid2f') || li.closest('label') || li).nextElementSibling, bt = document.createElement('button');
+      bt.type = 'button'; bt.className = 'btn sm ghost'; bt.setAttribute('data-noic', ''); bt.textContent = 'Mettre « ' + [nf, nl].filter(Boolean).join(' ') + ' »';
+      bt.onclick = function () { fi.value = nf; li.value = nl; fi.dataset.pnno = '1'; pnNote(li, ''); [fi, li].forEach(function (e) { try { e.dispatchEvent(new Event('input', { bubbles: true })); } catch (x) {} }); }; if (nt && nt.classList.contains('su-pnn')) nt.appendChild(bt);
+      return false;
+    }
     fi.value = nf; li.value = nl; fi.dataset.pnno = '1'; li.dataset.pnAt = String(Date.now());
-    pnNote(li, !nl ? '« ' + nf + ' » est un prénom : il est dans la case Prénom. Écrivez le nom de famille dans Nom (ou laissez vide).' : '✓ Prénom et nom remis à leur place : Prénom « ' + nf + ' », Nom « ' + nl + ' ». Si ce n\'est pas juste, corrigez : le logiciel ne les changera plus.');
+    pnNote(li, !nl ? '« ' + nf + ' » est un prénom : il est dans la case Prénom. Écrivez le nom de famille dans Nom (ou laissez vide).' : '✓ Prénom et nom séparés : Prénom « ' + nf + ' », Nom « ' + nl + ' ». Si ce n\'est pas juste, corrigez : le logiciel ne les changera plus.');
     [fi, li].forEach(function (e) { try { e.dispatchEvent(new Event('input', { bubbles: true })); } catch (x) {} });
     return true;
   }
@@ -350,27 +370,13 @@
   }
   function pnReset(fi, li) { if (fi) delete fi.dataset.pnno; if (li) { delete li.dataset.pnAt; pnNote(li, ''); } }
   /* Juste remis à leur place en touchant « Enregistrer » : on s'arrête une fois pour que la personne le voie. */
-  /* Les fiches déjà enregistrées (tout le nom dans Nom, prénom et nom inversés, nom écrit deux fois) sont remises en ordre une fois par jour,
-     sur l'appareil de Mandiaye ou du compte de l'entreprise (eux seuls écrivent les fiches des clients) : seulement ce qui est sûr, seulement
-     le prénom et le nom (et un nom écrit deux fois) ; l'ancienne écriture reste sur la fiche (pnOld). Rien d'autre ne change. */
-  function pnRepair() {
-    var a = A(), m = LC.cl; if (!a || !a.S || !a.S.owner || a.S.ro || !a.db || !m) return;
-    var day = new Date().toISOString().slice(0, 10), K = 'su_pnfix_' + (a.S.email || ''); try { if (localStorage.getItem(K) === day) return; } catch (e) {}
-    var b = a.db.batch(), n = 0, now = Date.now(), ok = function () { try { localStorage.setItem(K, day); } catch (e) {} };
-    Object.keys(m).some(function (k) {
-      var c = m[k]; if (!c || c.mergedInto || c.team || !(c.lastName || c.firstName) || pnCo(c)) return false;
-      var r = pnFix(c.firstName, c.lastName); if (r.guess) return false;
-      var nf = prenom(r.first), nl = prenom(r.last); if (pnKs(nf) === pnKs(c.firstName) && pnKs(nl) === pnKs(c.lastName)) return false;
-      var up = { firstName: nf, lastName: nl, pnOld: { first: c.firstName || '', last: c.lastName || '', at: now } }, t = pnTok(c.name), h = t.length;
-      if (h >= 4 && h % 2 === 0 && pnKs(t.slice(0, h / 2).join(' ')) === pnKs(t.slice(h / 2).join(' '))) { up.name = [nf, nl].filter(Boolean).join(' '); up.pnOld.name = c.name; }
-      b.update(a.db.collection('clients').doc(k), up); n++; return n >= 400;
-    });
-    if (!n) return ok();
-    b.commit().then(function () { ok(); a.log('reglage', 'Prénom et nom remis à leur place sur ' + n + ' fiche(s) client (l\'ancienne écriture est gardée sur chaque fiche)'); }).catch(function () {});
-  }
-  function pnSoon() { if (!LC.pnS) { LC.pnS = 1; setTimeout(pnRepair, 6000); } }
+  /* Le nom écrit par la personne reste comme elle l'a écrit (Mandiaye, 25/12/2026 : « certains noms des clients changent par rapport à ce qu'il avait écrit », v1005) :
+     la remise en ordre des fiches faite toute seule chaque jour (pnRepair, v838) est retirée ; elle défaisait aussi une correction faite à la main. Ne pas la remettre. */
   function pnHold(li) { var t = li && +li.dataset.pnAt; if (t && Date.now() - t < 2500) { delete li.dataset.pnAt; return true; } return false; }
-  function personOf(c) { if (c && c.lastName && !c.company) { if (pnCo(c)) return [c.firstName, c.lastName].filter(Boolean).join(' '); var r = pnFix(c.firstName, c.lastName); if (r.guess) r = { first: c.firstName, last: c.lastName }; return [pnFmt(r.first), pnFmt(r.last)].filter(Boolean).join(' '); } var p = (c && (c.person || parseName(c.name).person)) || (c && c.name) || ''; return p && c && !c.company && catOf(c) === 'particulier' && /[A-Za-zÀ-ÿ]/.test(p) && !/\d/.test(p) ? prenom(p) : p; } /* partout dans le logiciel : un particulier écrit « DIOP MOUSSA » s'affiche « Diop Moussa » (demande du propriétaire, 12/12/2026) ; entreprises, garagistes et noms avec chiffres restent comme écrits */
+  function personOf(c) {
+    if (c && c.company) return c.company; /* la raison sociale écrite, jamais l'ancien nom de la personne (v1005 : « 2S COM SUARL » s'affichait « ALIOUNE BADARA SYLLA ») */
+    if (c && c.lastName) return (pnCo(c) ? [c.firstName, c.lastName] : [pnFmt(c.firstName || ''), pnFmt(c.lastName)]).filter(Boolean).join(' '); /* dans l'ordre écrit : plus jamais inversé tout seul (v1005) */
+    var p = (c && (c.person || parseName(c.name).person)) || (c && c.name) || ''; return p && c && catOf(c) === 'particulier' && /[A-Za-zÀ-ÿ]/.test(p) && !/\d/.test(p) ? prenom(p) : p; } /* partout dans le logiciel : un particulier écrit « DIOP MOUSSA » s'affiche « Diop Moussa » (demande du propriétaire, 12/12/2026) ; entreprises, garagistes et noms avec chiffres restent comme écrits */
   /* La voiture écrite dans le nom d'une fiche. Quand le nom a été corrigé avec « Modifier », le nom de l'ancien logiciel
      est gardé dans oldName : la voiture reste affichée et rien n'est perdu. */
   function carOfDoc(c) { return parseName(c && c.name).car || (c && c.oldName ? parseName(c.oldName).car : null); }
@@ -569,7 +575,7 @@
     var dT = 0, drawSoon = function () { if (!dT) dT = setTimeout(function () { dT = 0; draw(); }, 40); };
     var showDup = function () { var b = document.getElementById('cDup'); if (!b || !a.S.owner) return; if (LC.dupFor !== cl) { LC.dupFor = cl; LC.dupN = dupGroups(cl).length; } b.hidden = !LC.dupN; b.textContent = LC.dupN + ' doublon(s) à vérifier'; };
     if (LC.cl) showDup();
-    a.sub(a.live('clients').onSnapshot(function (q) { if (q !== LC.qC) { LC.qC = q; cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); LC.cl = cl; drawSoon(); pnSoon(); } else cl = LC.cl; setTimeout(showDup, 300); }, function () {}));
+    a.sub(a.live('clients').onSnapshot(function (q) { if (q !== LC.qC) { LC.qC = q; cl = {}; q.forEach(function (d) { cl[d.id] = d.data(); }); LC.cl = cl; drawSoon(); } else cl = LC.cl; setTimeout(showDup, 300); }, function () {}));
     a.sub(a.live('vehicles').onSnapshot(function (q) { if (q === LC.qV) return; LC.qV = q; vehs = []; q.forEach(function (d) { var x = d.data(); x.id = d.id; vehs.push(x); }); LC.vehs = vehs; drawSoon(); }, function () {}));
     /* Toutes les factures du nouveau logiciel (3 champs gardés) : nombre de factures et « client depuis » de chaque ligne. */
     a.sub(a.live('sales').onSnapshot(function (q) { if (q === LC.qS) return; LC.qS = q; allS = []; q.forEach(function (d) { var x = d.data(); if (!x.legacy) allS.push({ clientKey: x.clientKey, status: x.status, at: x.at }); }); LC.allS = allS; drawSoon(); }, function () {}));
@@ -920,14 +926,24 @@
         /* Est-ce le même client ? (v995) : même nom ou même numéro. Nouveau client : « Oui » ouvre sa fiche ; nouveau numéro sur une fiche : seulement le numéro est regardé. */
         var TW = twinWire(el.querySelector('#kTw'), { ask: isNew, all: function () { var m = LC.cl || {}; return Object.keys(m).map(function (k) { return Object.assign({ id: k }, m[k]); }); },
           read: function () { var f = kc === 'entreprise' ? '' : el.querySelector('#kF').value, ph = el.querySelector('#kP').value; if (!isNew && (!okNum || !ph.trim() || keyOf(ph) === cur)) return null; return { name: [f, el.querySelector('#kN').value].join(' ').trim(), phone: ph, co: kc === 'entreprise', self: isNew ? '' : c.key, onlyNum: !isNew }; },
-          use: function (y) { if (isNew) { close(); setTimeout(function () { location.hash = '#/clients/' + encodeURIComponent(y.id); }, 260); return; } join = y.id; dupAsk = keyOf(el.querySelector('#kP').value); el.querySelector('#kGo').click(); } }), join = '';
+          use: function (y) { if (isNew) { close(); setTimeout(function () { location.hash = '#/clients/' + encodeURIComponent(y.id); }, 260); return; } join = y.id; dupAsk = keyOf(el.querySelector('#kP').value); el.querySelector('#kGo').click(); } }), join = '', sep = '';
         if (isNew) ['#kF', '#kN', '#kP'].forEach(function (i) { el.querySelector(i).addEventListener('input', TW.see); });
         el.querySelector('#kGo').onclick = function () {
           if (kc !== 'entreprise' && (pnRun(el.querySelector('#kF'), el.querySelector('#kN'), {}) || pnHold(el.querySelector('#kN')))) return a.toast('Prénom et nom remis à leur place : vérifiez, puis touchez encore Enregistrer.');
-          var btn = this, ln = kc === 'entreprise' ? el.querySelector('#kN').value.trim().toUpperCase() : prenom(el.querySelector('#kN').value), fn = kc === 'entreprise' ? '' : prenom(el.querySelector('#kF').value), n = [fn, ln].filter(Boolean).join(' '), ph = el.querySelector('#kP').value.trim(), nk = keyOf(ph), em = el.querySelector('#kE').value.trim();
+          var btn = this, ln = kc === 'entreprise' ? el.querySelector('#kN').value.trim().toUpperCase() : wrN(el.querySelector('#kN').value, el.querySelector('#kF').value + ' ' + el.querySelector('#kN').value), fn = kc === 'entreprise' ? '' : wrN(el.querySelector('#kF').value, el.querySelector('#kF').value + ' ' + el.querySelector('#kN').value), n = [fn, ln].filter(Boolean).join(' '), ph = el.querySelector('#kP').value.trim(), nk = keyOf(ph), em = el.querySelector('#kE').value.trim();
           if ((kc === 'entreprise' ? ln : n).length < 2) return a.toast(kc === 'entreprise' ? 'Écrivez la raison sociale' : 'Écrivez le prénom ou le nom');
           if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return a.toast('E-mail incorrect (ou laissez vide)');
-          var CL = LC.cl || {}, col = a.db.collection('clients'), now = Date.now();
+          var CL = LC.cl || {}, col = a.db.collection('clients'), now = Date.now(), numB = String(cur || '').replace(/-[ep]$/, '');
+          /* La fiche d'une personne qui devient une entreprise (ou l'inverse) avec un autre nom : le même client, ou deux clients au même numéro ? (v1005) */
+          var coN = kc === 'entreprise', c1 = Object.assign({}, c, { name: c.full || c.name }), old1 = personOf(c1) || c.name || '';
+          if (!isNew && !sep && mixC(c1, n, coN) && numB.length >= 11 && (!ph || keyOf(ph) === cur)) {
+            var w0 = el.querySelector('#kW'), did0 = numB + (coN ? '-e' : '-p'); w0.hidden = false; w0.className = 'note warn su-tw';
+            w0.innerHTML = '<b>« ' + esc(n) + ' » et « ' + esc(old1) + ' » : est-ce le même client ?</b><div class="small">Deux clients (une entreprise et un particulier, par exemple) peuvent avoir le même numéro : chacun garde alors sa fiche et son compte.</div>' +
+              (CL[did0] ? '' : '<button type="button" class="btn full su-twb" data-sep="2" style="margin-top:8px"><span>Non, deux clients différents<small>« ' + esc(old1) + ' » ne change pas ; « ' + esc(n) + ' » a sa propre fiche.</small></span></button>') +
+              '<button type="button" class="btn ghost full su-twb" data-sep="1" style="margin-top:8px"><span>Oui, le même client : changer cette fiche</span></button>';
+            w0.querySelectorAll('[data-sep]').forEach(function (b) { b.onclick = function () { sep = b.dataset.sep; w0.hidden = true; w0.innerHTML = ''; w0.className = 'note'; el.querySelector('#kGo').click(); sep = ''; }; });
+            try { w0.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} return a.toast('Répondez d\'abord : est-ce le même client ?');
+          }
           var base = { name: n, lastName: ln, firstName: fn, address: el.querySelector('#kA').value.trim(), email: em, note: el.querySelector('#kT').value.trim(), updatedAt: now, updatedBy: a.S.email };
           /* Catégorie : celle qu'on a touchée ; un nouveau client sans choix prend celle devinée d'après son nom. */
           base.cat = isNew && !kTouch ? catGuess(n) : kc; if (base.cat !== c.cat) { base.catAt = now; base.catBy = a.S.email; }
@@ -945,6 +961,10 @@
             var did = TW.key() || nk; if (did !== nk) base.waPhone = nk;
             base.phone = ph; base.createdAt = now; btn.disabled = true;
             return col.doc(did).set(base, { merge: true }).then(function () { TW.link(did); close(); a.toast('Client enregistré'); location.hash = '#/clients/' + did; }).catch(fail);
+          }
+          if (sep === '2') { /* deux clients : la fiche d'avant ne change pas */
+            var k2 = numB + (coN ? '-e' : '-p'); base.waPhone = numB; base.phone = prettyPhone(numB); base.createdAt = now; base.dupOk = [c.key]; btn.disabled = true;
+            return col.doc(k2).set(base, { merge: true }).then(function () { col.doc(c.key).set({ dupOk: firebase.firestore.FieldValue.arrayUnion(k2) }, { merge: true }).catch(function () {}); close(); a.toast('Deux clients : « ' + old1 + ' » et « ' + n + ' »'); location.hash = '#/clients/' + k2; }).catch(fail);
           }
           if (okNum && !ph && cur) return a.toast('Écrivez le numéro de téléphone');
           /* 2. Le numéro ne change pas : le reste est enregistré sur la même fiche. */
@@ -971,7 +991,7 @@
           var others = [me].concat(grp(me)).concat(tgt && !same ? [tMain].concat(grp(tMain)) : []).filter(function (k, i, l) { return k !== nk && l.indexOf(k) === i; });
           var FV = firebase.firestore.FieldValue, tg = tgt || {}, srcs = others.map(function (k) { return CL[k]; }).filter(Boolean);
           var d = Object.assign({}, base, { phone: prettyPhone(num9), merged: FV.arrayUnion.apply(null, others), mergedInto: FV.delete(), numFrom: cur || me, numAt: now });
-          if (!tgt) d.createdAt = (CL[me] && CL[me].createdAt) || now;
+          if (c.person || tg.person) d.person = n; if (!tgt) d.createdAt = (CL[me] && CL[me].createdAt) || now;
           /* Ce que Mandiaye a décidé pour les rappels suit le client (arrêt, pause, rythme), et les rappels déjà envoyés restent comptés. */
           var cp = function (x, l) { l.forEach(function (f) { if (x[f] != null) d[f] = x[f]; }); };
           var sd = tg.relanceStop ? null : srcs.filter(function (x) { return x.relanceStop; })[0]; if (sd) cp(sd, ['relanceStop', 'relanceStopAt', 'relanceStopWhy', 'contestSummary', 'contestText']);
@@ -1351,5 +1371,5 @@
       });
   }
   window.SU_NOM = prenom;
-  window.SU_CLIENTS = { twinWire: twinWire, twins: twins, telNow: telNow, returnView: retView, retLines: retLines, retWhat: retWhat, prenom: prenom, pnOf: pnOf, pnFix: pnFix, pnSplit: pnSplit, pnWire: pnWire, pnRun: pnRun, pnReset: pnReset, pnHold: pnHold, pnCo: pnCo, ready: ready, remPrice: remPrice, remToast: remToast, catOf: catOf, catTxt: catTxt, proLines: proLines, remiseOf: remiseOf, vehOff: vehOff, offTxt: offTxt, relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
+  window.SU_CLIENTS = { wrN: wrN, mixed: mixed, hasCar: function (t) { return hasCar(String(t || '').toUpperCase()); }, rec: function (k) { var m = clMap(); return m ? m[k] || null : undefined; }, twinWire: twinWire, twins: twins, telNow: telNow, returnView: retView, retLines: retLines, retWhat: retWhat, prenom: prenom, pnOf: pnOf, pnFix: pnFix, pnSplit: pnSplit, pnWire: pnWire, pnRun: pnRun, pnReset: pnReset, pnHold: pnHold, pnCo: pnCo, ready: ready, remPrice: remPrice, remToast: remToast, catOf: catOf, catTxt: catTxt, proLines: proLines, remiseOf: remiseOf, vehOff: vehOff, offTxt: offTxt, relExcept: relExcept, relExceptText: relExceptText, relCan: relCan, parseName: parseName, personOf: personOf, mainOf: mainOf, waCall: waCall, waRaw: waRaw, debts: debtsOnce, paySheet: paySheet, spread: spread, editKey: editKey, waAutoRun: waAutoRun, keyOf: keyOf, watchDebts: watchDebts, returnSheet: returnSheet, prettyPhone: prettyPhone, carOfDoc: carOfDoc, waOf: waOf };
 })();
