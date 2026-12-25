@@ -76,7 +76,7 @@
         add(buyDay(k, x), T, tva);
         (x.returns || []).forEach(function (y) { if (+y.tva > 0) add(dakar(y.at), -Math.round(y.qty * y.cost) - Math.round(+y.tva), -Math.round(+y.tva), true); }); /* rendu au fournisseur : sa TVA n'est plus récupérée, au mois du retour */
       }); });
-      Object.keys(M).forEach(function (k) { var o = function (x, y) { return x.day < y.day ? -1 : x.day > y.day ? 1 : (x.no < y.no ? -1 : 1); }; M[k].rows.sort(o); M[k].inn.sort(o); });
+      Object.keys(M).forEach(function (k) { var o = function (x, y) { return x.day < y.day ? 1 : x.day > y.day ? -1 : (x.no < y.no ? 1 : -1); }; M[k].rows.sort(o); M[k].inn.sort(o); M[k].pays = window.SU_NEUF(M[k].pays, function (p) { return p.at; }); }); /* la plus récente en haut (v1003) */
       C.back = r[5].reduce(function (t, f) { return t - (f.accTva ? Math.round(+f.amount || 0) : 0); }, 0); C.no = Object.keys(no);
       r[6].forEach(function (x) { var m = M[x.day.slice(0, 7)]; if (m) m.nc.push(x); });
       return rendus(M).then(function () { return chain(M); });

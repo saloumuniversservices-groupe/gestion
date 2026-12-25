@@ -232,7 +232,7 @@
     if (!el) return; var R = fromPays(pays), done = function (r) { if (r.k === 's') { s.files = r.files; s.payRef = r.ref; s.fee = r.fee; } draw(); };
     if (s.pay !== 'credit' || (s.files || []).length) R.push(fromSale(s)); R.forEach(function (r) { r.key = key || ''; });
     var draw = function () { el.innerHTML = R.length ? '<div class="card" style="margin-top:6px"><div class="card-h">Paiements et reçus</div><div class="list">' + R.map(line).join('') + '</div></div>' : ''; wire(el, R, done); };
-    R.sort(function (x, y) { return x.t - y.t; }); draw();
+    R.sort(function (x, y) { return y.t - x.t; }); draw();
   }
   /* Fiche du client : tout ce qu'il a payé, du plus récent au plus ancien, avec les preuves. st garde le choix et le nombre montré pendant que la page se redessine. */
   function client(el, o, st) {

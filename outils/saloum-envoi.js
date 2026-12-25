@@ -608,6 +608,8 @@ function pdfDoc(PW = 210, PH = 297) { /* format en mm : A4 par défaut ; 80 mm d
   };
   D.addPage(); return D;
 }
+/* Liste datée : la plus récente en haut ; même date, la dernière notée en haut (v1003, comme SU_NEUF de js/data.js). La liste d'origine ne change pas. */
+const neuf = (l, f) => (l || []).map((x, i) => [f(x) || 0, i, x]).sort((p, q) => p[0] < q[0] ? 1 : p[0] > q[0] ? -1 : q[1] - p[1]).map(z => z[2]);
 /* Les factures pas encore payées d'un client, avec leur détail : même calcul que buildOpen() dans js/docs.js. */
 function buildOpenW(sales, pays, rets, info) {
   const out = [], fmt = n => fmtF(n), now = Date.now();
@@ -664,7 +666,8 @@ function pdfStatement(co, client, items, pay, o) {
   if (!open.length) { doc.font('bold', 13, GREEN); doc.text(SUP ? 'Rien à payer à ce fournisseur.' : 'Aucun reste à payer. Merci de votre confiance !', L, g.y); g.y += 10; }
   else {
     const cQ = 140, cM = R - 3;
-    open.forEach(x => {
+    /* La plus récente en haut (le propriétaire, 25/12/2026, v1003) : comme statement() de js/docs.js. */
+    neuf(open, x => +x.date).forEach(x => { x.pays = neuf(x.pays, p => +p[0]);
       const need = 18 + (x.lines.length || 1) * 6 + (x.pays.length + (x.paidBefore ? 1 : 0)) * 5 + 14; room(Math.min(need, 34));
       doc.rrect(L, g.y - 5.5, W, 9, 1.5, INK); doc.font('bold', 9, WHITE); doc.text((x.pret ? 'Prêt ' : SUP ? 'Achat ' : 'Facture ') + x.no + '  ·  ' + SHORT(x.date), L + 4, g.y);
       const dl = x.days <= 0 ? "aujourd'hui" : x.days === 1 ? '1 jour' : x.days + ' jours';
@@ -4899,7 +4902,7 @@ async function lotFac(tok, sid, s, P) {
   const left = Math.max(0, n(s.total) - sum(P)), p = Math.min(left, Math.max(0, pend - avant)); K.fr += p; K.left = left - p;
   /* Toujours les mêmes chiffres que le chargement (v970) : la dernière facture du vendeur porte aussi ce qui dépasse, frais plus grands que ce qu'il doit et argent remis en trop ; K.left négatif = en sa faveur. */
   if (dern) { const sp = Math.max(0, pend - avant - p); K.fr += sp; K.left -= sp; libre.forEach(x => { const m = n(x.m) - n(x.used); K.left -= m; if (x.frais) { K.fr += m; return; } K.paid += m; const y = K.argent.find(z => z.a === x.id); if (y) y.m += m; else K.argent.push({ d: x.d || day(x.at), mode: x.mode || '', m, a: x.id }); }); }
-  K.argent.sort((x, y) => String(x.d).localeCompare(String(y.d))); K.net = n(s.total) - K.fr;
+  K.argent = neuf(K.argent, x => x.d); K.net = n(s.total) - K.fr; /* la plus récente en haut (v1003), comme lotOf() */
   /* Deux frais du même nom (récolte 87 000 F + 500 F) : une seule ligne (le propriétaire, 24/12/2026 : « ajouter les 500 F dans récolte », v970). */
   const FL = []; F.forEach(f => { const l = 'Frais : ' + String((f.k === 'recolteurs' && LOT_FR.recolteurs) || f.label || LOT_FR[f.k] || 'autre').replace(/^./, c => c.toLowerCase()), y = FL.find(z => z.l === l); if (y) y.m += n(f.m); else FL.push({ l, m: n(f.m) }); });
   if (K.fr) K.frais = FL.length < 9 && FL.reduce((t, f) => t + f.m, 0) === K.fr ? FL : [{ l: 'Frais payés par vous', m: K.fr }];
@@ -4923,7 +4926,7 @@ function pdfLot(L, V, B) {
   /* Ce qu'il a vendu : chaque facture, une ligne par prix */
   const cQ = 118, cP = 152, cM = R - 3, th = () => { doc.rrect(X, g.y - 5.5, W, 9, 1.5, INK); doc.font('bold', 8.6, WHITE); doc.text('Ventes', X + 4, g.y); doc.text('Quantité', cQ, g.y, { align: 'right' }); doc.text('Prix', cP, g.y, { align: 'right' }); doc.text('Montant', cM, g.y, { align: 'right' }); g.y += 8; };
   if (B.ventes.length) { th(); let k = 0;
-    B.ventes.forEach(v => { room(14); doc.font('bold', 9, ACC); doc.text(one('Vente du ' + dd(v.d) + (v.no ? '  ·  facture ' + v.no : ''), W - 8), X + 4, g.y); g.y += 5.6;
+    neuf(B.ventes, v => v.d).forEach(v => { room(14); doc.font('bold', 9, ACC); doc.text(one('Vente du ' + dd(v.d) + (v.no ? '  ·  facture ' + v.no : ''), W - 8), X + 4, g.y); g.y += 5.6;
       (v.px.length ? v.px : [{ q: v.q, px: v.q ? Math.round(v.gross / v.q) : v.gross, m: v.gross }]).forEach(p => { room(8); if (k++ % 2 === 0) doc.rect(X, g.y - 4.2, W, 6.2, SOFT); const u = p.u && +p.uq > 0, q = u ? +p.uq : +p.q || 0, px = u ? +p.upx : +p.px || 0;
         doc.font('normal', 9.3, INK); doc.text(one(L.pname || 'Produit', 70), X + 4, g.y); doc.text(Q(q) + ' ' + lotUn(u ? { unit: p.u } : L, q), cQ, g.y, { align: 'right' }); doc.text(F(px), cP, g.y, { align: 'right' }); doc.text(F(p.m || (+p.q || 0) * (+p.px || 0)), cM, g.y, { align: 'right' }); g.y += 6.2; }); g.y += 1.6; }); }
   /* Le compte */
@@ -4932,7 +4935,7 @@ function pdfLot(L, V, B) {
   if (B.ventes.length) { row('Total des ventes (' + Q(B.sold) + ' ' + lotUn(L, B.sold) + ')', B.gross, { b: 1 }); if (B.com) row('Votre commission' + (V.com && Math.abs(B.sold * V.com - B.com) < 1 ? ' (' + Q(B.sold) + ' × ' + F(V.com) + ')' : ''), -B.com); if (B.autre) row(B.autre > 0 ? 'Remise' : 'Correction des factures', -B.autre); if (B.com || B.autre) row('Total de vos factures', B.billed, { b: 1 }); sep(); }
   B.frais.forEach(f => row('Frais payés par vous : ' + f.label + (f.txt && f.txt !== f.label ? ' (' + f.txt + ')' : ''), -f.m));
   if (B.frais.length && B.ventes.length) { row('Total à nous remettre', B.billed - B.frais.reduce((t, f) => t + f.m, 0), { b: 1 }); sep(); }
-  B.argent.forEach(x => row((x.av ? 'Avance remise' : 'Argent remis') + (x.d ? ' le ' + dd(x.d) : '') + (PN[x.mode] ? ' (' + PN[x.mode] + ')' : ''), -x.m, { c: GREEN }));
+  neuf(B.argent, x => x.d).forEach(x => row((x.av ? 'Avance remise' : 'Argent remis') + (x.d ? ' le ' + dd(x.d) : '') + (PN[x.mode] ? ' (' + PN[x.mode] + ')' : ''), -x.m, { c: GREEN }));
   if (B.argent.length > 1) row('Total remis', -B.argent.reduce((t, x) => t + x.m, 0), { b: 1, c: GREEN });
   if (B.corr) row('Autres paiements ou corrections', -B.corr); g.y += 3; room(26);
   if (B.rest) { const t = B.rest > 0 ? 'Reste à nous remettre' : 'En votre faveur', c = B.rest > 0 ? ACC : GREEN; doc.rrect(106, g.y - 4.5, R - 106, 11, 2.5, c); doc.font('bold', 10.5, WHITE); doc.text(t, 110, g.y + 2.4); doc.font('bold', 12, WHITE); doc.text(F(Math.abs(B.rest)), cM, g.y + 2.6, { align: 'right' }); g.y += 13; }

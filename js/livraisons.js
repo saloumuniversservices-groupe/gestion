@@ -70,7 +70,7 @@
       document.getElementById('lvK').innerHTML = kpi('En cours', a.fmt(c.cours), c.cours ? 'warn' : 'ok', base.filter(function (m) { return m.status === 'enroute'; }).length + ' en route') + kpi('Faites aujourd\'hui', a.fmt(doneT.length), 'ok', doneT.filter(function (m) { return m.type === 'recuperer'; }).length + ' récupération(s)') +
         kpi(L ? 'Argent à remettre' : 'Argent chez les livreurs', a.fmt(cash) + ' F', cash ? 'warn' : 'ok', 'reçu des clients, pas encore remis');
       var rows = base.filter(function (m) { return st.f === 'cours' ? inCourse(m) : st.f === 'faites' ? m.status === 'faite' : st.f === 'argent' ? owes(m) : st.f === 'annulees' ? m.status === 'annulee' : true; });
-      if (st.f === 'cours') rows.sort(function (x, y) { return (x.status === 'enroute' ? 0 : 1) - (y.status === 'enroute' ? 0 : 1) || (x.createdAt || 0) - (y.createdAt || 0); });
+      if (st.f === 'cours') rows.sort(function (x, y) { return (x.status === 'enroute' ? 0 : 1) - (y.status === 'enroute' ? 0 : 1) || (y.createdAt || 0) - (x.createdAt || 0); });
       el.innerHTML = rows.length ? rows.slice(0, 300).map(function (m) { return row(m); }).join('') : '<div class="empty">' + (M.length ? 'Aucune mission pour ce choix.' : L ? 'Aucune mission pour vous pour le moment.' : 'Aucune mission. Appuyez sur « + Mission », ou ouvrez une commande et « Confier à un livreur ».') + '</div>';
       el.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { openMission(b.dataset.m); }; });
     };

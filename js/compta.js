@@ -132,7 +132,7 @@
           FD.bindDocBar(out.firstChild, function () { return window.SU_DOCS.report(rep); }, 'Bilan-' + perL.replace(/\s+/g, '-') + '.pdf', 'Bilan ' + perL + ' (' + actL + ') : chiffre d\'affaires ' + F(ca) + ', charges ' + F(ch) + ', résultat ' + F(res) + '.');
         }
       } else if (tab === 'journal') {
-        out.innerHTML = '<div class="card list">' + (entries.length ? entries.map(function (e) {
+        out.innerHTML = '<div class="card list">' + (entries.length ? window.SU_NEUF(entries).map(function (e) {
           return '<div class="item" style="display:block"><div class="row" style="justify-content:space-between"><span><b>' + esc(e.date.slice(8) + '/' + e.date.slice(5, 7)) + '</b> · <span class="badge grey">' + JNL[e.j] + '</span> ' + esc(e.label) + '</span><span class="muted small">' + esc(e.piece) + '</span></div>' +
             '<table class="jt"><tbody>' + e.lines.map(function (l) { return '<tr><td>' + l.acc + '</td><td>' + esc(ACC[l.acc] || '') + '</td><td class="n">' + (l.d ? a.fmt(l.d) : '') + '</td><td class="n">' + (l.c ? a.fmt(l.c) : '') + '</td></tr>'; }).join('') + '</tbody></table></div>';
         }).join('') : '<div class="empty">Aucune écriture sur la période.</div>') + '</div>';
@@ -141,7 +141,7 @@
         out.innerHTML = accs.length ? accs.map(function (k) {
           var run = 0;
           return '<div class="card"><div class="card-h">' + k + ' · ' + esc(ACC[k] || '') + '<span class="muted small">solde ' + F(bal[k].d - bal[k].c) + '</span></div><div class="tw"><table class="jt"><thead><tr><th>Date</th><th>Libellé</th><th class="n">Débit</th><th class="n">Crédit</th><th class="n">Solde</th></tr></thead><tbody>' +
-            entries.filter(function (e) { return e.lines.some(function (l) { return l.acc === k; }); }).map(function (e) { return e.lines.filter(function (l) { return l.acc === k; }).map(function (l) { run += l.d - l.c; return '<tr><td>' + esc(e.date.slice(8) + '/' + e.date.slice(5, 7)) + '</td><td>' + esc(e.label) + '</td><td class="n">' + (l.d ? a.fmt(l.d) : '') + '</td><td class="n">' + (l.c ? a.fmt(l.c) : '') + '</td><td class="n">' + a.fmt(run) + '</td></tr>'; }).join(''); }).join('') + '</tbody></table></div></div>';
+            entries.filter(function (e) { return e.lines.some(function (l) { return l.acc === k; }); }).map(function (e) { return e.lines.filter(function (l) { return l.acc === k; }).map(function (l) { run += l.d - l.c; return '<tr><td>' + esc(e.date.slice(8) + '/' + e.date.slice(5, 7)) + '</td><td>' + esc(e.label) + '</td><td class="n">' + (l.d ? a.fmt(l.d) : '') + '</td><td class="n">' + (l.c ? a.fmt(l.c) : '') + '</td><td class="n">' + a.fmt(run) + '</td></tr>'; }).reverse().join(''); }).reverse().join('') + '</tbody></table></div></div>';
         }).join('') : '<div class="card"><div class="empty">Aucune écriture sur la période.</div></div>';
       } else {
         var td = 0, tc = 0;
