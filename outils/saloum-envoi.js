@@ -8704,7 +8704,7 @@ async function softDo4(env, t, c) {
    Mêmes règles que sitesSheet(), closeSite(), moveAll(), editSheet() et mergeSheet() de js/stock.js, vehSheet(), vehOff() et editClient() de js/clients.js,
    laborEdit(), mechSheet(), textsSheet() et delegateSheet() de js/atelier.js. Restent dans le logiciel : photos, signatures, étiquettes, import de fichiers, Équipe (les accès) et Paramètres. ===== */
 /* Pépinière (v975) : mêmes choix et même règle du nom que SU_PEP et SU_PEP_NOM de js/config.js. */
-const PEP_T = { legumes: 'Pépinière : plants de légumes', fruitiers: 'Pépinière : arbres fruitiers', autres: 'Pépinière : autres plants (fleurs, ombrage, haie)' };
+const PEP_T = { legumes: 'Pépinière · légumes', fruitiers: 'Pépinière · fruitiers', autres: 'Pépinière · autres plants' };
 const catTxt = p => p.pep ? PEP_T[p.pep] || PEP_T.autres : ({ bmw: 'Pièces auto', agro: 'Fruits', legumes: 'Légumes', cereales: 'Céréales', tilapia: 'Poissons', transport: 'Transport et services' }[p.cat] || p.cat || '');
 function pepNom(n) {
   n = String(n || '').replace(/\s+/g, ' ').trim(); if (!n || /plant|p[ée]pini[èe]re/i.test(n)) return n;

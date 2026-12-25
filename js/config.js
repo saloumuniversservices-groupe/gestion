@@ -67,9 +67,9 @@ window.SU_UNITS = { piece: "pièce", plant: "plant", kg: "kg", tonne: "tonne", s
    et les jeunes arbres que l'on vend. Un plant garde une vraie catégorie agro (légumes, fruits : mêmes droits, sans TVA, argent dans Saloum Agro) et la marque `pep` sur sa fiche ;
    vendu par « plant ». Son nom commence toujours par « Plant de … » (SU_PEP_NOM) : un plant de papayer ne se confond jamais avec la papaya. Même règle dans le relais (PEP, pepNom). */
 window.SU_PEP = [
-  { id: "legumes", cat: "legumes", label: "Pépinière : plants de légumes" },
-  { id: "fruitiers", cat: "agro", label: "Pépinière : arbres fruitiers" },
-  { id: "autres", cat: "agro", label: "Pépinière : autres plants (fleurs, ombrage, haie)" }
+  { id: "legumes", cat: "legumes", label: "Pépinière · légumes" },
+  { id: "fruitiers", cat: "agro", label: "Pépinière · fruitiers" },
+  { id: "autres", cat: "agro", label: "Pépinière · autres plants" }
 ];
 window.SU_PEP_NOM = function (n) {
   n = String(n || "").replace(/\s+/g, " ").trim(); if (!n || /plant|p[ée]pini[èe]re/i.test(n)) return n;
