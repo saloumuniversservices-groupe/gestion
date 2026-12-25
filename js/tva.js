@@ -9,7 +9,8 @@
    société », « TVA sur la facture du fournisseur ») utilisés par Achats, Achats pour l'entreprise et Patrimoine.
    La différence se voit d'un coup (Cheikh, 25/12/2026, photo de la page : « il faut ajouter ici une autre case pour faire la différence de ce qu'on doit verser », « les calculs doivent
    toujours être justes », v998) : [TVA de vos factures] − [TVA de vos achats] (− [Déjà versé]) = différence à verser ; chaque case montre son détail ; faults() vérifie chaque facture et
-   dit ce qui peut rendre le chiffre faux (facture mal calculée, articles rendus, achats dont la société n'est pas encore dite). Mêmes règles que tvaVerif() du relais.
+   dit ce qui peut rendre le chiffre faux (facture mal calculée, articles rendus). Mêmes règles que tvaVerif() du relais. Pas d'avertissement pour les achats dont la société n'est pas dite (Cheikh, même jour,
+   v999 : « supprimer cet avertissement ») : leur liste (noCo()) est seulement dans le détail de la case « TVA de vos achats ».
    PDF et fichier Excel du mois et de l'année, pour le comptable et le contrôle.
    Le logiciel prépare les chiffres ; la déclaration officielle se fait sur eTax (DGID). */
 (function () {
@@ -227,7 +228,7 @@
             if (same.indexOf(cur.ym) >= 0) return a.toast('Déjà noté : la quittance ' + rc + ' est déjà enregistrée pour ' + nm);
             if (same.length) W.push('<b>Cette quittance est déjà notée pour ' + esc(mLabel(same[0])) + '.</b> Une même quittance peut payer deux mois ; sinon, vérifiez le numéro.');
             if (v > cur.s.left) W.push('<b>Plus que la TVA ' + esc(of(nm)) + '.</b> Il reste ' + F(cur.s.left) + ' à verser. Une pénalité de retard se note à part, dans Dépenses.');
-            var nv = cur.m.nc.length, nf = faults(cur.m).length; if (nv || nf) W.push('<b>À vérifier avant de verser.</b> ' + [nv ? nv + ' achat' + (nv > 1 ? 's' : '') + ' dont la société n\'est pas encore dite' : '', nf ? nf + ' facture' + (nf > 1 ? 's' : '') + ' à regarder' : ''].filter(Boolean).join(' et ') + ' : la liste est sur la page « TVA à verser au Trésor ».');
+            var nf = faults(cur.m).length; if (nf) W.push('<b>À vérifier avant de verser.</b> ' + nf + ' facture' + (nf > 1 ? 's' : '') + ' à regarder : la liste est sur la page « TVA à verser au Trésor ».');
             var bk = ret(v); if (bal !== null && v - bal > 1000) W.push('<b>Pas assez d\'argent dans le compte TVA.</b> Il y a ' + F(Math.max(0, bal)) + ' de côté : il se remplit quand les clients paient leurs factures.');
             if (window.SU_VERIF && window.SU_VERIF.gate(b, { lines: [{ m: h.value === 'banque' ? 'cbao' : h.value, a: v }], to: 'Trésor', what: 'Versement au Trésor · TVA ' + of(nm), warn: W, noPlace: true })) return;
             b.disabled = true;
@@ -360,9 +361,8 @@
     };
     /* Ce qui peut rendre le chiffre faux, ou « Calcul vérifié ». */
     var verif = function (m) {
-      var X = faults(m), n = m.nc.length, L = X.slice(0, 5).map(function (z) { return '<button class="tv-v" ' + (z.a ? 'data-tk="a"' : 'data-fs="' + esc(z.x.id) + '"') + '><b>' + esc(z.x.no || 'Facture') + '</b> : ' + z.why + ' ›</button>'; });
+      var X = faults(m), L = X.slice(0, 5).map(function (z) { return '<button class="tv-v" ' + (z.a ? 'data-tk="a"' : 'data-fs="' + esc(z.x.id) + '"') + '><b>' + esc(z.x.no || 'Facture') + '</b> : ' + z.why + ' ›</button>'; });
       if (X.length > 5) L.push('<div class="small">Et ' + (X.length - 5) + ' autres.</div>');
-      if (n) L.unshift('<button class="tv-v" data-tk="a"><b>' + s1(n, 'achat') + ' ' + esc(of(mLabel(m.ym))) + '</b> : la société n\'est pas encore dite. S\'il y a de la TVA dessus, la différence baisse ›</button>');
       return L.length ? '<div class="note warn tv-vs"><div><b>À vérifier avant de verser</b>' + L.join('') + '</div></div>' : (m.nT || m.inn.length) && C.rk && !(C.no || []).length ? '<div class="small tv-ps ok">✔ Calcul vérifié : sur chaque facture, la TVA est juste et hors TVA + TVA = total.</div>' : '';
     };
     /* Le calcul d'un mois, ligne par ligne : on voit d'où vient le chiffre. */
