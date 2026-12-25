@@ -6,12 +6,18 @@
   window.SU_VIEWS = window.SU_VIEWS || {};
   function A() { return window.SU; }
   /* Deux comptes en banque (demande de Mandiaye, 07/12/2026) : BOA (« banque », comme avant) et CBAO. */
-  var ACC = [['especes', 'Espèces'], ['wave', 'Wave'], ['om', 'Orange Money'], ['banque', 'Banque BOA'], ['cbao', 'Banque CBAO']];
+  var ACC = [['especes', 'Espèces'], ['wave', 'Wave'], ['om', 'Orange Money'], ['banque', 'Banque BOA'], ['cbao', 'Banque CBAO']], BKCO = { banque: 'Saloum Automobile', cbao: 'Saloum Univers Services Groupe' };
   var NAME = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', banque: 'Banque BOA', cbao: 'Banque CBAO', virement: 'Banque BOA' };
   var GOODS = [];
   var MOVE = { ouverture: 'Solde de départ', apport: 'Apport', retrait: 'Retrait', banque: 'Dépôt en banque', transfert: 'Transfert', ecart: 'Écart de comptage' };
   var per = 'mois';
-  function accOf(m) { return m === 'virement' ? 'banque' : (NAME[m] ? m : 'especes'); }
+  /* Chaque société a sa banque (Cheikh, 25/12/2026 : « pour les comptes, CBAO pour Saloum Univers Services Groupe, BOA pour Saloum Automobile », v978 ; avant, tout virement
+     allait à la BOA). Un virement ou un chèque reste « bq » jusqu'à push(), qui choisit la banque : celle de la société de la facture quand un client paie (c'est son compte qui est
+     écrit dessus), sinon celle du compte d'où l'argent sort ou dans lequel il entre. Saloum Agro et la TVA sont à Saloum Univers Services Groupe, donc CBAO.
+     Une banque choisie à la main (dépôt, apport, retrait, comptage, transfert) reste celle qu'on a choisie. */
+  function accOf(m) { return m === 'virement' || m === 'cheque' ? 'bq' : (NAME[m] ? m : 'especes'); }
+  function bankOf(acct) { var c = AC.list.filter(function (x) { return x.id === acct; })[0] || {}, h = window.SU_HOLDERS || {}; return c.suns || c.agro || c.tva || /^(acc-suns|acc-map|acc-tva|old-12)$/.test(acct || '') || Object.keys(h).some(function (k) { return h[k].agro && h[k].acct === acct; }) ? 'cbao' : 'banque'; }
+  function coBank(co) { return co === 'SUNUS' ? 'cbao' : co === 'SA' ? 'banque' : ''; }
   function ms(t) { var a = A(); return t ? (typeof t === 'number' ? t : (a.toDate(t) || new Date()).getTime()) : Date.now(); }
 
   /* Les comptes de l'entreprise (repris de l'ancien logiciel). Chaque mouvement d'argent va dans un compte :
@@ -99,7 +105,7 @@
     return accounts().then(function () { return Promise.all([get(db.collection('sales').where('day', '>=', '2020-01-01')), get(db.collection('payments')), get(db.collection('orders').where('status', '==', 'payee')), get(db.collection('returns')), get(db.collection('supplierPayments')), get(db.collection('expenses')), get(db.collection('cashMoves')), window.SU_CORP ? window.SU_CORP.load() : null, window.SU_PAY ? window.SU_PAY.load() : null, window.SU_RESALE ? window.SU_RESALE.load() : null, window.SU_LOANS ? window.SU_LOANS.load() : null, get(db.collection('echanges').where('k', '==', 'argent'))]).then(calc); });
   }
   function calc(r) {
-      var a = A(), mv = [], cur = { acct: '', site: '', act: '' }, push = function (t, acc, amt, label, src) { if (amt) mv.push({ t: t, acc: acc, amt: amt, label: label, src: src, acct: acctOf(cur.acct, cur.site, cur.act, amt, src), by: cur.by, c: cur.c || 0, c0: cur.c0 || 0, sid: cur.sid || '', k: cur.k || '', v: cur.v || '' }); }, at = function (x) { cur = { by: (x && (x.byName || x.by)) || '', acct: (x && x.acct) || '', site: (x && x.site) || '', act: (x && (x.act || (x.items && window.SU_ACT_OF ? window.SU_ACT_OF(x.items) : ''))) || '', c: x && (x.at || x.createdAt) ? ms(x.at || x.createdAt) : 0 }; /* c : quand la pièce a été enregistrée (agroLedger) */
+      var a = A(), mv = [], cur = { acct: '', site: '', act: '' }, push = function (t, acc, amt, label, src) { var ac = acctOf(cur.acct, cur.site, cur.act, amt, src); if (amt) mv.push({ t: t, acc: acc === 'bq' ? (cur.bk || bankOf(ac)) : acc, amt: amt, label: label, src: src, acct: ac, by: cur.by, c: cur.c || 0, c0: cur.c0 || 0, sid: cur.sid || '', k: cur.k || '', v: cur.v || '' }); }, at = function (x) { cur = { by: (x && (x.byName || x.by)) || '', acct: (x && x.acct) || '', site: (x && x.site) || '', act: (x && (x.act || (x.items && window.SU_ACT_OF ? window.SU_ACT_OF(x.items) : ''))) || '', c: x && (x.at || x.createdAt) ? ms(x.at || x.createdAt) : 0 }; /* c : quand la pièce a été enregistrée (agroLedger) */
         /* Vente agro faite par une personne qui a un compte de versement : l'argent est chez elle, donc dans son compte, jusqu'au versement à Mandiaye. */
         var h = x && hold(x.by); if (h && h.agro && cur.act === 'agro' && ms(x.at || x.createdAt) >= h.since) cur.acct = h.id;
         /* Atelier (Ablaye, 07/12/2026) : l'argent des factures et paiements qu'il encaisse lui-même est chez lui, donc dans son compte, jusqu'au versement à Mandiaye. */
@@ -108,7 +114,7 @@
          le reste (pièces) dans le compte de la vente. Si le client paie en plusieurs fois : on remplit d'abord les pièces, ensuite le diagnostic, et la main d'œuvre en dernier. */
       var Q = {}, pushParts = function (t, acc, amt, label, src, am, ad, av) {
         /* Argent encore chez une personne (compte de versement) : tout reste dans son compte ; on ne le partage pas. */
-        var keep = cur.acct; if (AC.list.some(function (c) { return c.id === keep && c.holder; })) { am = ad = av = 0; }
+        var keep = cur.acct; if (acc === 'bq' && !cur.bk) cur.bk = bankOf(acctOf(cur.acct, cur.site, cur.act, amt, src)); /* une seule banque pour tout le paiement, même partagé (main d'œuvre, TVA) */ if (AC.list.some(function (c) { return c.id === keep && c.holder; })) { am = ad = av = 0; }
         am = moAcct() ? am : 0; ad = diagAcct() ? ad : 0; av = tvaAcct() ? (av || 0) : 0;
         push(t, acc, amt - am - ad - av, label, src);
         if (av) { cur.acct = tvaAcct(); push(t, acc, av, label + ' · TVA', src); }
@@ -120,16 +126,16 @@
       r[0].forEach(function (s) { var T = Math.round(+s.total || 0), v = Math.max(0, Math.round(+((s.sub || {}).tva) || 0)), H = T - v, sh = splitOf(s), m = Math.round(H * sh.m), d = Math.round(H * sh.d); Q[s.id] = { p: H - m - d, m: m, d: d, v: v, v0: v, T: T }; });
       /* Échange (véhicule, terrain…) : ce n'est pas de l'argent, il ne va dans aucune caisse. On le montre à part : « Biens reçus en échange ». */
       GOODS = [];
-      r[0].forEach(function (s) { var off = s.status === 'annulee'; if (s.legacy || s.pay === 'credit' || s.offline) return; if (s.pay === 'echange') { if (off) return; GOODS.push({ t: ms(s.at), amt: Math.round(+s.total || 0), label: 'Vente ' + (s.no || '') + ((s.client || {}).name ? ' · ' + s.client.name : ''), d: '' }); return; } at(s); cur.k = 's:' + s.id; if (off) cur.sid = s.id; var q = Q[s.id] || { m: 0, d: 0, v: 0 }; pushParts(ms(s.at), accOf(s.pay), s.total || 0, 'Vente ' + (s.no || ''), 'vente', q.m, q.d, q.v); });
+      r[0].forEach(function (s) { var off = s.status === 'annulee'; if (s.legacy || s.pay === 'credit' || s.offline) return; if (s.pay === 'echange') { if (off) return; GOODS.push({ t: ms(s.at), amt: Math.round(+s.total || 0), label: 'Vente ' + (s.no || '') + ((s.client || {}).name ? ' · ' + s.client.name : ''), d: '' }); return; } at(s); cur.bk = coBank(s.company); cur.k = 's:' + s.id; if (off) cur.sid = s.id; var q = Q[s.id] || { m: 0, d: 0, v: 0 }; pushParts(ms(s.at), accOf(s.pay), s.total || 0, 'Vente ' + (s.no || ''), 'vente', q.m, q.d, q.v); });
       /* Facture annulée (avec son motif) : son argent ne compte plus, comme une vente payée comptant qu'on annule (demande du propriétaire, 13/12/2026).
          Mais la trace reste dans le détail du compte (demande du propriétaire, 19/12/2026 : « quand on annule une facture, la trace doit rester sur les détails
          du compte avec le motif de l'annulation », v888) : la vente et ses paiements restent à leur date, et le jour de l'annulation une ligne
          « Facture annulée (motif) » rend le même montant dans le même compte. Le solde est le même qu'avant ; seul le détail montre ce qui s'est passé. */
-      var XS = {}; r[0].forEach(function (s) { if (s.status === 'annulee') XS[s.id] = s; });
+      var XS = {}, CO = {}; r[0].forEach(function (s) { if (s.status === 'annulee') XS[s.id] = s; CO[s.id] = coBank(s.company); });
       r[1].slice().sort(function (x, y) { return ms(x.at) - ms(y.at); }).forEach(function (p) {
         if (p.mode === 'avoir') return; /* avoir du client (retour) dépensé sur une autre facture : pas de l'argent, il ne passe par aucun compte (v934) */
         if (p.mode === 'echange') { if (p.saleId && XS[p.saleId]) return; GOODS.push({ t: ms(p.at), amt: Math.round(+p.amount || 0), label: (p.clientName || '') + (p.saleNo ? ' · ' + p.saleNo : ''), d: p.detail || '' }); return; }
-        at(p); cur.k = 'p:' + p.id; if (p.saleId && XS[p.saleId]) cur.sid = p.saleId; var amt = Math.round(+p.amount || 0), q = Q[p.saleId], am = 0, ad = 0, av = 0;
+        at(p); cur.bk = CO[p.saleId] || ''; cur.k = 'p:' + p.id; if (p.saleId && XS[p.saleId]) cur.sid = p.saleId; var amt = Math.round(+p.amount || 0), q = Q[p.saleId], am = 0, ad = 0, av = 0;
         /* Paiement d'une vente Saloum Univers Services Groupe : la part de TVA (au prorata) va au compte TVA ; le reste : pièces, diagnostic, main d'œuvre. */
         if (q && amt > 0 && q.v > 0) { av = Math.min(q.v, Math.round(amt * q.v0 / (q.T || amt))); q.v -= av; amt -= av; }
         if (q && amt > 0) { var ap = Math.min(amt, q.p), rest = amt - ap; q.p -= ap; ad = Math.min(rest, q.d); q.d -= ad; rest -= ad; am = Math.min(rest, q.m); q.m -= am; }
@@ -142,8 +148,8 @@
           m.label += ' · annulée ensuite';
         });
       });
-      r[2].forEach(function (o) { if (!o.paidWith) return; at(o); push(o.paidAt || o.createdAt, accOf(o.paidWith), o.paidAmount || o.total || 0, 'Commande ' + (o.no || '') + ' · ' + (o.name || ''), 'boutique'); });
-      r[3].forEach(function (x) { if (!x.refundMode || x.refundMode === 'avoir') return; at(x); push(ms(x.okAt || x.at), accOf(x.refundMode), -(x.amount || 0), 'Remboursement retour ' + (x.saleNo || ''), 'retour'); });
+      r[2].forEach(function (o) { if (!o.paidWith) return; at(o); cur.bk = coBank(o.company); push(o.paidAt || o.createdAt, accOf(o.paidWith), o.paidAmount || o.total || 0, 'Commande ' + (o.no || '') + ' · ' + (o.name || ''), 'boutique'); });
+      r[3].forEach(function (x) { if (!x.refundMode || x.refundMode === 'avoir') return; at(x); cur.bk = CO[x.saleId] || ''; push(ms(x.okAt || x.at), accOf(x.refundMode), -(x.amount || 0), 'Remboursement retour ' + (x.saleNo || ''), 'retour'); });
       r[4].forEach(function (p) { at(p); push(ms(p.at), accOf(p.mode), -(p.amount || 0), 'Paiement fournisseur ' + (p.supplierName || '') + ' · ' + (p.purchaseNo || ''), 'fournisseur'); });
       /* Dépense annulée (v888, même règle que les factures) : la dépense reste à sa date, et le jour de l'annulation une ligne « Dépense annulée (motif) »
          rend l'argent dans le compte d'où elle était sortie. Le solde ne change pas ; le détail garde la trace. */
@@ -157,7 +163,7 @@
         else if (m.type === 'banque') { push(t, m.acc, -m.amount, lab, 'main'); push(t, m.bank === 'cbao' ? 'cbao' : 'banque', m.amount, lab + (m.bank === 'cbao' ? ' (CBAO)' : ''), 'main'); }
         else if (m.type === 'transfert') { push(t, m.acc, -m.amount, lab + ' vers ' + NAME[m.to], 'main'); push(t, m.to, m.amount, lab + ' depuis ' + NAME[m.acc], 'main'); }
         /* Écart de comptage : il manque de l'argent (on retire) ou il y en a en trop (on ajoute). */
-        else if (m.type === 'tva') { cur.acct = tvaAcct() || cur.acct; push(t, m.acc, -m.amount, 'Paiement TVA au Trésor' + (m.month ? ' · ' + m.month : '') + (m.receipt ? ' · quittance ' + m.receipt : ''), 'tva'); }
+        else if (m.type === 'tva') { cur.acct = tvaAcct() || cur.acct; push(t, m.acc === 'banque' ? 'cbao' : m.acc, -m.amount, /* la TVA est à Saloum Univers Services Groupe : sa banque est la CBAO */ 'Paiement TVA au Trésor' + (m.month ? ' · ' + m.month : '') + (m.receipt ? ' · quittance ' + m.receipt : ''), 'tva'); }
         else if (m.type === 'ecart') push(t, m.acc, m.sens === 'moins' ? -Math.abs(m.amount) : m.sens === 'plus' ? Math.abs(m.amount) : m.amount, (m.sens === 'moins' ? 'Écart de comptage : il manquait de l\'argent' : m.sens === 'plus' ? 'Écart de comptage : il y avait de l\'argent en trop' : MOVE.ecart) + (m.note ? ' · ' + m.note : ''), 'ecart');
         else push(t, m.acc, m.amount, lab, 'main');
       });
@@ -170,7 +176,7 @@
          Quand Mandiaye confirme, le virement se fait tout seul : l'argent sort du compte de la personne et va au bon compte
          (Saloum Agro pour un versement agro ; pour Ablaye, le paiement enregistré sur la facture le met dans le compte de la facture). Refusé : rien ne bouge. */
       (r[11] || []).forEach(function (x) {
-        var h = hold(x.by), t0 = ms(x.at), amt = Math.round(+x.amount || 0), got = Math.round(+x.paidAmount || 0) || amt, mo = accOf(x.pay), c = x.client || {};
+        var h = hold(x.by), t0 = ms(x.at), amt = Math.round(+x.amount || 0), got = Math.round(+x.paidAmount || 0) || amt, mo = accOf(x.pay), c = x.client || {}; if (h && mo === 'bq') mo = bankOf(h.id);
         var ann = x.status === 'annule' && x.vers && x.wasOk; /* versement confirmé puis annulé (v976) : la trace reste, le jour de l'annulation rend le même montant */
         if (!h || !amt || t0 < h.since || (x.status !== 'ouvert' && x.status !== 'confirme' && !ann)) return;
         var t1 = +x.doneAt || t0, lab = x.vers ? 'Versement à Mandiaye' : 'Argent reçu de ' + (c.name || 'un client') + (x.saleNo ? ' · ' + x.saleNo : '');
@@ -292,9 +298,9 @@
         '<a class="card kpi" href="#/prets/prets" style="text-decoration:none;color:inherit"><div class="t">On nous doit (prêts et avances)</div><div class="v ok">' + a.fmt(t.pret) + ' F</div><div class="small muted">' + n.pret + ' personne(s) ›</div></a></div>';
     });
     var MV = [];
-    var MLOOK = { especes: ['#e3efdc', '#24561c', '<path d="M3 7h18v10H3z"/><circle cx="12" cy="12" r="2.6"/><path d="M6 10v4M18 10v4"/>'], wave: ['#e6f6e4', '#2e7224', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'], om: ['#fae9e2', '#7d3115', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'], banque: ['#eff9ee', '#3c8731', '<path d="M4 10l8-5 8 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'], cbao: ['#fbecea', '#a32a22', '<path d="M4 10l8-5 8 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'] };
+    var MLOOK = { especes: ['#e3efdc', '#24561c', '<path d="M3 7h18v10H3z"/><circle cx="12" cy="12" r="2.6"/><path d="M6 10v4M18 10v4"/>'], wave: ['#e6f6e4', '#2e7224', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'], om: ['#fae9e2', '#7d3115', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'], banque: ['#fbecea', '#a32a22', '<path d="M4 10l8-5 8 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'], cbao: ['#eff9ee', '#3c8731', '<path d="M4 10l8-5 8 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'] };
     /* Une ligne d'aide sous chaque case : où regarder pour trouver le bon montant. */
-    var SPH = { especes: 'Les billets et les pièces comptés à la main : caisses, coffre, tiroirs.', wave: 'Le solde affiché dans l\'application Wave de l\'entreprise.', om: 'Le solde affiché dans Orange Money de l\'entreprise.', banque: 'Le solde du compte BOA : dernier relevé ou application de la banque.', cbao: 'Le solde du compte CBAO : dernier relevé ou application de la banque.' };
+    var SPH = { especes: 'Les billets et les pièces comptés à la main : caisses, coffre, tiroirs.', wave: 'Le solde affiché dans l\'application Wave de l\'entreprise.', om: 'Le solde affiché dans Orange Money de l\'entreprise.', banque: 'Le solde du compte BOA (Saloum Automobile) : dernier relevé ou application de la banque.', cbao: 'Le solde du compte CBAO (Saloum Univers Services Groupe) : dernier relevé ou application de la banque.' };
     var splitSheet = function (M, expect) {
       var F = function (v) { return (v < 0 ? '− ' : '') + a.fmt(Math.abs(Math.round(v))) + ' F'; };
       a.sheet('<h2>Répartir le solde de départ</h2><div class="note">À faire une seule fois, après avoir compté l\'argent réel. Écrivez combien il y a dans chaque endroit. Ensuite, ce ne sera plus modifiable.</div>' +
@@ -341,7 +347,7 @@
       if (sEl) { sEl.innerHTML = M && !SP && boss && Math.round(expect) ? '<button type="button" class="btn full" id="cmSpB" style="margin:10px 0 2px">Répartir le solde de départ</button>' : (SP ? '<div class="small muted" style="margin:8px 2px 0">Solde de départ réparti le ' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short' }).format(new Date(SP.at))) + ' par ' + esc(SP.byName || String(SP.by || '').split('@')[0]) + '.</div>' : ''); var sb = document.getElementById('cmSpB'); if (sb) sb.onclick = function () { splitSheet(M, expect); }; }
       document.getElementById('cmK').innerHTML = ACC.map(function (c) {
         var L = MLOOK[c[0]], v = (bal[c[0]] || 0) + (SP ? (+SP[c[0]] || 0) : 0), wait = M && !SP && Math.round(expect);
-        return '<div class="cm-ac cm-mean"><span class="cm-ic" style="background:' + L[0] + ';color:' + L[1] + '"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + L[2] + '</svg></span><span class="cm-tx"><b>' + c[1] + '</b><span class="small muted">' + (wait ? (bal[c[0]] ? 'depuis le départ : ' + (bal[c[0]] < 0 ? '− ' : '+ ') + a.fmt(Math.abs(bal[c[0]])) + ' F' : '') : 'en ce moment') + '</span></span><span class="cm-am"><b class="' + (v < 0 ? 'neg' : '') + '">' + (wait ? 'à répartir' : (v < 0 ? '− ' : '') + a.fmt(Math.abs(v)) + ' F') + '</b></span></div>';
+        return '<div class="cm-ac cm-mean"><span class="cm-ic" style="background:' + L[0] + ';color:' + L[1] + '"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + L[2] + '</svg></span><span class="cm-tx"><b>' + c[1] + '</b><span class="small muted">' + [BKCO[c[0]] || '', wait ? (bal[c[0]] ? 'depuis le départ : ' + (bal[c[0]] < 0 ? '− ' : '+ ') + a.fmt(Math.abs(bal[c[0]])) + ' F' : '') : BKCO[c[0]] ? '' : 'en ce moment'].filter(Boolean).join(' · ') + '</span></span><span class="cm-am"><b class="' + (v < 0 ? 'neg' : '') + '">' + (wait ? 'à répartir' : (v < 0 ? '− ' : '') + a.fmt(Math.abs(v)) + ' F') + '</b></span></div>';
       }).join('') + (GOODS.length ? '<div class="card list" style="grid-column:1/-1"><div class="card-h">Biens reçus en échange <span class="small muted">' + a.fmt(GOODS.reduce(function (t, g) { return t + g.amt; }, 0)) + ' F · pas dans la caisse</span></div>' +
         GOODS.slice().sort(function (x, y) { return y.t - x.t; }).slice(0, 30).map(function (g) { return '<div class="item"><span class="grow">' + esc(g.d || 'Échange') + '<div class="small muted">' + esc(g.label) + ' · ' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short' }).format(new Date(g.t))) + '</div></span><b>' + a.fmt(g.amt) + ' F</b></div>'; }).join('') + '</div>' : '');
       var m0 = new Date(), mFrom = new Date(m0.getFullYear(), m0.getMonth(), 1).getTime(), ec = MV.filter(function (m) { return m.src === 'ecart' && m.t >= mFrom; }), ecM = ec.filter(function (m) { return m.amt < 0; }).reduce(function (t, m) { return t - m.amt; }, 0), ecP = ec.filter(function (m) { return m.amt > 0; }).reduce(function (t, m) { return t + m.amt; }, 0), eEl = document.getElementById('cmE');
@@ -546,13 +552,15 @@
       '<div class="field"><span>Quoi</span><div class="roles">' + opt([['banque', 'Dépôt à la banque', 'L\'argent sort de la caisse et entre à la banque. Le total ne change pas.'], ['apport', 'Apport', 'Le patron met de l\'argent dans l\'entreprise.'], ['retrait', 'Retrait', 'Le patron prend de l\'argent dans l\'entreprise.']].concat(a.S.manager ? [['ecart', 'Écart de comptage', 'L\'argent compté n\'est pas celui du logiciel. Réservé au gérant.']] : []), 'mt') + '</div></div>' +
       '<div class="field" id="mSens" hidden><span>Qu\'avez-vous trouvé en comptant</span><div class="roles">' + opt([['moins', 'Il manque de l\'argent', 'Le logiciel retire ce montant.'], ['plus', 'Il y a de l\'argent en trop', 'Le logiciel ajoute ce montant.']], 'ms') + '</div></div>' +
       '<div class="field"><span id="mAl">D\'où sort l\'argent</span><div class="roles">' + opt(ACC, 'ma') + '</div></div>' +
-      '<div class="field" id="mBk"><span>Dans quelle banque</span><div class="roles">' + opt([['banque', 'BOA'], ['cbao', 'CBAO']], 'mb') + '</div></div>' +
+      '<div class="field" id="mBk"><span>Dans quelle banque</span><div class="roles">' + opt([['banque', 'BOA', BKCO.banque], ['cbao', 'CBAO', BKCO.cbao]], 'mb') + '</div></div>' +
       '<div data-acct></div>' +
       '<label class="field"><span>Montant (F) *</span><input class="input" id="mA" type="number" inputmode="numeric" min="1"></label>' +
       '<label class="field"><span>Motif *</span><input class="input" id="mN" maxlength="120" placeholder="ex. dépôt des ventes de la semaine"></label><button class="btn full" id="mGo">Enregistrer</button>',
       function (el, close) {
         var v = function (n) { return el.querySelector('input[name=' + n + ']:checked').value; };
         window.SU_ACCT.mount(el, '');
+        /* La banque suit le compte choisi (v978) ; elle se change encore à la main ensuite. */
+        el.addEventListener('change', function (e) { if (!e.target.matches('[data-acct-v]')) return; var bk = el.querySelector('input[name=mb][value=' + bankOf(e.target.value) + ']'); if (bk) bk.checked = true; });
         var sync = function () { var t = v('mt'), bq = el.querySelector('input[name=ma][value=banque]'); el.querySelector('#mAl').textContent = t === 'ecart' ? 'À quel endroit' : t === 'apport' ? 'Où entre l\'argent' : 'D\'où sort l\'argent'; el.querySelector('#mSens').hidden = t !== 'ecart'; el.querySelector('#mN').placeholder = t === 'ecart' ? 'ex. comptage du soir, il manque un billet' : 'ex. dépôt des ventes de la semaine'; if (bq) { bq.closest('label').hidden = t === 'banque'; if (t === 'banque' && bq.checked) el.querySelector('input[name=ma]').checked = true; } var bq2 = el.querySelector('input[name=ma][value=cbao]'); if (bq2) { bq2.closest('label').hidden = t === 'banque'; if (t === 'banque' && bq2.checked) el.querySelector('input[name=ma]').checked = true; } el.querySelector('#mBk').hidden = t !== 'banque'; };
         el.querySelectorAll('input[name=mt]').forEach(function (r) { r.onchange = sync; }); sync();
         el.querySelector('#mGo').onclick = function () {
