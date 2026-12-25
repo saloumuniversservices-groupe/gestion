@@ -4,6 +4,13 @@
    - Ensuite : comptage (3 lectures) + écoute en direct des fiches modifiées.
    - La copie est rangée par compte ; elle est effacée à la déconnexion ou si l'accès est retiré.
    Interrupteur : actif pour tous ; pour l'arrêter sur un appareil, localStorage su_lite = '0'. */
+/* Listes datées : la plus récente toujours en haut, dans tout le logiciel (le propriétaire, 25/12/2026, v1003).
+   SU_NEUF(liste, f) rend une copie rangée de la plus récente à la plus ancienne ; f(ligne) = sa date (texte AAAA-MM-JJ, nombre ou date de la base), sinon date, d, day ou at.
+   Même date : la dernière notée en haut ; sans date : en bas. La liste d'origine ne change jamais (les calculs gardent leur ordre). */
+window.SU_NEUF = function (l, f) {
+  var k = function (x) { var v = f ? f(x) : x.date || x.d || x.day || x.at; if (v && v.toDate) v = v.toDate(); if (typeof v === 'number') v = new Date(v); return v instanceof Date ? (isNaN(v) ? '' : v.toISOString()) : String(v || ''); };
+  return (l || []).map(function (x, i) { return [k(x), i, x]; }).sort(function (p, q) { return p[0] < q[0] ? 1 : p[0] > q[0] ? -1 : q[1] - p[1]; }).map(function (z) { return z[2]; });
+};
 (function () {
   'use strict';
   var F = window.firebase, LITE = true;

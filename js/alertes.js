@@ -46,14 +46,14 @@
     var alL = document.getElementById('alL'); if (alL) alL.addEventListener('click', function (e) { var x = e.target.closest('[data-stockf]'); if (x) window.SU_STOCK_F = x.dataset.stockf; var v = e.target.closest('[data-rv]'); if (v && RV[v.dataset.rv]) window.SU_CLIENTS.returnView(RV[v.dataset.rv]); });
     if (window.SU_CLIENTS && (a.S.owner || can(['comptable'])))
       window.SU_CLIENTS.watchDebts(function (D) {
-        var r = D.sales.filter(function (s) { var t = a.toDate(s.at); return s.status !== 'annulee' && s.left > 0 && t && Date.now() - t > 30 * 86400000; })
+        var r = window.SU_NEUF(D.sales.filter(function (s) { var t = a.toDate(s.at); return s.status !== 'annulee' && s.left > 0 && t && Date.now() - t > 30 * 86400000; }), function (s) { return s.at; })
           .map(function (s) { return '<a class="item" href="#/clients/' + esc(s.clientKey || '') + '"><span class="grow"><b>' + esc((s.client && s.client.name) || 'Client') + '</b> · ' + esc(s.no) + '</span><span class="badge out">' + a.fmt(s.left) + ' F</span></a>'; });
         card('debts', 'Clients en retard de paiement (+30 jours)', r, '#/clients');
       });
     else box.debts = '';
     if (window.SU_PURCH && (a.S.owner || can(['comptable'])))
       window.SU_PURCH.watch(function (D) {
-        var r = D.pur.filter(function (p) { return p.left > 0 && p.status === 'recue'; }).map(function (p) { return '<a class="item" href="#/achats/' + esc(p.id) + '"><span class="grow"><b>' + esc(p.supplierName || '') + '</b> · ' + esc(p.no) + '</span><span class="badge warn">' + a.fmt(p.left) + ' F</span></a>'; });
+        var r = window.SU_NEUF(D.pur.filter(function (p) { return p.left > 0 && p.status === 'recue'; }), function (p) { return p.createdAt; }).map(function (p) { return '<a class="item" href="#/achats/' + esc(p.id) + '"><span class="grow"><b>' + esc(p.supplierName || '') + '</b> · ' + esc(p.no) + '</span><span class="badge warn">' + a.fmt(p.left) + ' F</span></a>'; });
         card('supp', 'Factures fournisseurs à payer', r, '#/achats');
       });
     else box.supp = '';

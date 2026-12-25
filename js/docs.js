@@ -345,7 +345,7 @@
         return g.finish(ref);
       }
       var cQ = 140, cM = R - 3;
-      open.forEach(function (x) { g.openBlock(x); });
+      window.SU_NEUF(open).forEach(function (x) { x.pays = window.SU_NEUF(x.pays, function (p) { return p[0]; }); g.openBlock(x); }); /* la plus récente en haut (v1003), comme le relevé du relais */
       // Récapitulatif
       var totalInv = open.reduce(function (t, x) { return t + x.total; }, 0), paidSum = totalInv - totalLeft;
       var ag = [[0, 30, 'Moins de 30 jours'], [31, 90, '1 à 3 mois'], [91, 99999, 'Plus de 3 mois']].map(function (b) { return [b[2], open.filter(function (x) { return x.days >= b[0] && x.days <= b[1]; }).reduce(function (t, x) { return t + x.left; }, 0)]; }).filter(function (b) { return b[1] > 0; });
@@ -440,7 +440,7 @@
         /* Toujours les mêmes chiffres que le chargement (le propriétaire, 24/12/2026 : « corrige la facture pour qu'elle synchronise avec le chargement », v970) : la dernière facture
            du vendeur porte aussi ce qui dépasse, frais plus grands que ce qu'il doit et argent remis en trop ; K.left négatif = en sa faveur. */
         if (dern) { var sp = Math.max(0, pend - avant - p); K.fr += sp; K.left -= sp; libre.forEach(function (x) { var m = n(x.m) - n(x.used), y; K.left -= m; if (x.frais) { K.fr += m; return; } K.paid += m; y = K.argent.filter(function (z) { return z.a === x.id; })[0]; if (y) y.m += m; else K.argent.push({ d: x.d || '', mode: x.mode || '', m: m, a: x.id }); }); }
-        K.argent.sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : 0; }); K.net = n(s.total) - K.fr;
+        K.argent = window.SU_NEUF(K.argent, function (x) { return x.d; }); K.net = n(s.total) - K.fr;
         /* Deux frais du même nom (récolte 87 000 F + 500 F) : une seule ligne (« ajouter les 500 F dans récolte », v970). */
         var FL = []; F.forEach(function (f) { var l = 'Frais : ' + (f.k === 'recolteurs' ? 'Transport des ouvriers' : f.label || 'autre').replace(/^./, function (c) { return c.toLowerCase(); }), y = FL.filter(function (z) { return z.l === l; })[0]; if (y) y.m += n(f.m); else FL.push({ l: l, m: n(f.m) }); });
         if (K.fr) K.frais = FL.length < 9 && FL.reduce(function (t, f) { return t + f.m; }, 0) === K.fr ? FL : [{ l: 'Frais payés par vous', m: K.fr }];
