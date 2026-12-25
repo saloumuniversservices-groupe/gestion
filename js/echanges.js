@@ -122,7 +122,9 @@
       '<div class="field"><span>Versé comment</span><div class="roles">' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="vM" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAYL[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<label class="field"><span>Mention (facultatif)</span><input class="input" id="vT" maxlength="300" placeholder="ex. référence Wave, remis en main propre, ventes de papayes de la semaine"></label>' +
       '<div class="small muted" style="margin:2px 2px 4px">Joignez le reçu (photo ou PDF) : il pourra aussi être ajouté plus tard, dans Saloum Agro › Versements.</div><div id="vAtt"></div><button class="btn full" id="vGo">Envoyer à Mandiaye</button>', function (el, close) {
-        var AT = a.attach(el.querySelector('#vAtt'), 'versements');
+        var AT = a.attach(el.querySelector('#vAtt'), 'versements', { on: function (n) { if (n) setTimeout(function () { FE.look(AT.get()); }, 0); } });
+        /* Les frais de l'envoi (v1002) sortent de son compte de versement, avec l'argent qu'il a encore. */
+        var FE = window.SU_FRAIS(el, { sel: 'vM', files: true, amt: function () { return Math.round(+el.querySelector('#vA').value || 0); }, act: (holder() || {}).agro ? 'agro' : 'auto', acct: (holder() || {}).acct || '', what: 'versement à Mandiaye' });
         el.querySelector('#vGo').onclick = function () {
           var amt = Math.round(+el.querySelector('#vA').value || 0), mo = el.querySelector('input[name=vM]:checked').value, pr = el.querySelector('#vT').value.trim().slice(0, 300);
           if (!(amt > 0)) return a.toast('Écrivez le montant');
@@ -132,7 +134,7 @@
             var P = window.SU_PAIR || {};
             tell(P.boss, function () { return avis('AVIS DE VERSEMENT', 'Versement de ' + a.myName(), [['Montant versé', a.fmt(amt) + ' F'], ['Versé comment', PAYL[mo] || mo], ['Argent de', src], ['Précision', pr || '—'], ['État', 'À confirmer par Mandiaye']]); }, 'Avis-versement.pdf',
               'Versement de ' + a.myName() + ' : ' + a.fmt(amt) + ' F (' + (PAYL[mo] || mo) + ') · argent des ventes Saloum Agro' + (pr ? ' · ' + pr : '') + ' · à confirmer dans le logiciel (Échanges) : il reste dans le compte « ' + hn + ' » jusqu\'à votre confirmation, puis le virement vers ' + dn + ' se fait tout seul');
-            a.log('argent', a.myName() + ' signale un versement de ' + a.fmt(amt) + ' F à Mandiaye (à confirmer)'); if (window.SU_PUSH) window.SU_PUSH.send('boss', 'Versement : ' + a.fmt(amt) + ' F', a.myName() + ' dit avoir versé ' + a.fmt(amt) + ' F. À confirmer.', '/#/echanges'); close(); a.toast('Envoyé à Mandiaye');
+            a.log('argent', a.myName() + ' signale un versement de ' + a.fmt(amt) + ' F à Mandiaye (à confirmer)'); if (window.SU_PUSH) window.SU_PUSH.send('boss', 'Versement : ' + a.fmt(amt) + ' F', a.myName() + ' dit avoir versé ' + a.fmt(amt) + ' F. À confirmer.', '/#/echanges'); close(); a.toast('Envoyé à Mandiaye'); FE.save();
           }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });

@@ -205,7 +205,7 @@
       '<div class="note">Le montant est celui de la commande, calculé tout seul : ' + a.fmt(o.total || 0) + ' F.</div>' +
       '<button class="btn full" id="pGo">Enregistrer le paiement</button>',
       function (el, close) {
-        var RB = window.SU_PREUVE ? window.SU_PREUVE.box(el.querySelector('#pRv'), { key: function () { return window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(o.phone) : ''; } }) : null, recSet = function () { var c = el.querySelector('input[name=pw]:checked'); if (RB) RB.set([c ? c.value : '']); }; el.addEventListener('change', function (e) { if (e.target && e.target.name === 'pw') recSet(); }); recSet();
+        var RB = window.SU_PREUVE ? window.SU_PREUVE.box(el.querySelector('#pRv'), { key: function () { return window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(o.phone) : ''; }, amt: function () { return Math.round(o.total || 0); } }) : null, recSet = function () { var c = el.querySelector('input[name=pw]:checked'); if (RB) RB.set([c ? c.value : '']); }; el.addEventListener('change', function (e) { if (e.target && e.target.name === 'pw') recSet(); }); recSet();
         el.querySelector('#pGo').onclick = function () {
           var btn = this, amt = Math.round(o.total || 0), pc = el.querySelector('input[name=pw]:checked'), pw = pc ? pc.value : '';
           if (!pw) { try { el.querySelector('#pWy').scrollIntoView({ block: 'center' }); } catch (e) {} return a.toast('Touchez d\'abord comment le client a payé : espèces, Wave, Orange Money, virement ou chèque.'); }
@@ -214,7 +214,7 @@
           btn.disabled = true;
           setStatus(o, 'payee', { paidWith: pw, paidAmount: amt, paidAt: Date.now(), paidBy: a.S.email }).then(function () {
             a.log('argent', a.myName() + ' a encaissé la commande ' + o.no + ' : ' + a.fmt(amt) + ' F (' + PAY[pw] + ')');
-            close(); a.toast('Paiement enregistré'); if (rc) window.SU_PREUVE.order(o.id, rc); setTimeout(function () { notifySheet(Object.assign({}, o, { paidAmount: amt }), 'payee'); }, 300);
+            close(); a.toast('Paiement enregistré'); if (rc) window.SU_PREUVE.order(o.id, pw, rc); setTimeout(function () { notifySheet(Object.assign({}, o, { paidAmount: amt }), 'payee'); }, 300);
           }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
@@ -232,7 +232,8 @@
           var why = el.querySelector('#xWhy').value + (el.querySelector('#xNote').value.trim() ? ' · ' + el.querySelector('#xNote').value.trim() : '');
           Promise.all(taken.map(function (t) { return S.applyMove(t.pid, t.site, 'retour', t.qty, 'Annulation ' + o.no, o.no); }))
             .then(function () { return setStatus(o, 'annulee', { cancelReason: why, stockBack: taken.length > 0, stockTaken: [] }); })
-            .then(function () { a.log('annulation', a.myName() + ' a annulé la commande ' + o.no + ' (' + why + ')'); close(); if (done) done(); notifySheet(o, 'annulee'); })
+            .then(function () { /* ses frais de paiement (v1002) */ var fr = a.db.collection('expenses').doc('fr-' + o.id); if (o.fee) fr.get().then(function (d) { if (d.exists && d.data().status !== 'annulee') return fr.update({ status: 'annulee', cancelReason: ('Commande ' + o.no + ' annulée : ' + why).slice(0, 160), cancelBy: a.S.email, cancelByName: a.myName(), cancelAt: Date.now() }); }).catch(function () {});
+              a.log('annulation', a.myName() + ' a annulé la commande ' + o.no + ' (' + why + ')'); close(); if (done) done(); notifySheet(o, 'annulee'); })
             .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
         };
       });

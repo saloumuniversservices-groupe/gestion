@@ -1064,7 +1064,7 @@
         var MP = null, ymSel = function () { return el.querySelector('input[name=ym]:checked').value; };
         el.addEventListener('change', function (e) { if (!e.target || e.target.name !== 'ym') return; var xg = ymSel() === 'echange', on = ymSel() === 'plus' || xg; if (MP && MP.start !== (xg ? 'echange' : '')) MP = null; el.querySelector('#yMulti').hidden = !on; el.querySelector('#yA').closest('.field').hidden = on; if (on && !MP) { MP = a.multiPay(el.querySelector('#yMulti'), Math.min(due, Math.round(+el.querySelector('#yA').value || due)), null, xg ? 'echange' : ''); MP.start = xg ? 'echange' : ''; } });
         /* Le reçu du paiement (v1000) : gardé sur chaque paiement écrit ici, visible sur la facture et dans l'historique du client. */
-        var RB = window.SU_PREUVE ? window.SU_PREUVE.box(el.querySelector('#yRecu'), { key: function () { return key; } }) : null;
+        var RB = window.SU_PREUVE ? window.SU_PREUVE.box(el.querySelector('#yRecu'), { key: function () { return key; }, pre: opt.files, amt: function (k) { var m = ymSel(), mp = m === 'plus' || m === 'echange', l = mp && MP ? MP.get().filter(function (x) { return x.m === k; })[0] : null; return l ? l.a : mp ? 0 : Math.round(+el.querySelector('#yA').value || 0); } }) : null;
         var recSet = function () { var c = el.querySelector('input[name=ym]:checked'), m = c ? c.value : ''; if (RB) RB.set((m === 'plus' || m === 'echange') && MP ? MP.get().map(function (l) { return l.m; }) : [m]); };
         ['change', 'input', 'click'].forEach(function (ev) { el.addEventListener(ev, function (e) { if (e.target && e.target.closest && e.target.closest('#yRecu')) return; setTimeout(recSet, 0); }); }); recSet();
         if ((opt.files || []).length) el.querySelector('#yRecu').insertAdjacentHTML('beforebegin', '<div class="small" style="margin:4px 0">📎 ' + opt.files.length + ' pièce(s) déjà jointe(s) : elle(s) reste(nt) avec le paiement.</div>');
@@ -1235,7 +1235,7 @@
               var due = z[0] ? Math.round(+z[0].dispo || 0) : -1, dy = function (y) { var t2 = a.toDate(y.at); return t2 ? ' le ' + new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', timeZone: 'Africa/Dakar' }).format(t2) : ''; };
               avb.innerHTML = (z[1].length ? '<div class="card list" style="margin-top:8px">' + z[1].map(function (y) { return '<div class="item"><span class="grow">Argent rendu au client' + esc(dy(y)) + ' (' + esc(RET_PAY[y.mode] || y.mode || '') + ')<div class="small muted">' + esc(y.byName || '') + '</div></span><b>' + a.fmt(-y.amount) + ' F</b></div>'; }).join('') + '</div>' : '') +
                 (due > 0 ? '<div class="note" style="margin-top:8px"><div><b>On lui doit encore ' + a.fmt(due) + ' F</b> pour ce retour. Il peut les dépenser à la caisse, ou vous lui rendez l\'argent.</div></div>' + (rendCan(r.act) ? '<button class="btn full" id="rvRd" style="margin-top:8px">J\'ai rendu l\'argent au client</button>' : '') : due === 0 && !z[1].length ? '<div class="note" style="margin-top:8px">Cet avoir est déjà utilisé : on ne lui doit plus rien pour ce retour.</div>' : '');
-              var g = avb.querySelector('#rvRd'); if (g) g.onclick = function () { rendSheet({ sale: r.saleId, name: r.clientName || (S && S.client && S.client.name) || '', dispo: due, no: r.no || ('retour sur ' + (r.saleNo || '')) }, avGo); };
+              var g = avb.querySelector('#rvRd'); if (g) g.onclick = function () { rendSheet({ sale: r.saleId, act: (S && S.act) || '', co: (S && S.company) || '', name: r.clientName || (S && S.client && S.client.name) || '', dispo: due, no: r.no || ('retour sur ' + (r.saleNo || '')) }, avGo); };
             });
           }; avGo();
         });
@@ -1256,12 +1256,13 @@
       (r.plan ? '<div class="small muted">Prévu quand le retour a été noté : ' + esc(lab(r.plan) || '') + '.</div>' : '') +
       '<button class="btn full" id="cmGo">Confirmer</button>',
       function (el, close) {
+        var FE = window.SU_FRAIS(el, { sel: 'cm', amt: function () { return Math.round(+r.amount || 0); }, act: r.act === 'agro' || (s && s.act === 'agro') ? 'agro' : s && s.company === 'SUNUS' ? 'suns' : 'auto', what: 'remboursement ' + (r.no || '') + ((s && s.client && s.client.name) ? ', ' + s.client.name : '') }); /* frais de paiement (v1002) */
         el.querySelector('#cmGo').onclick = function () {
           var c0 = el.querySelector('input[name=cm]:checked'), btn = this; if (!c0) return a.toast('Touchez comment le client a été remboursé'); var m = c0.value; btn.disabled = true;
           var up = { st: 'ok', refundMode: m, okBy: a.S.email, okByName: a.myName(), okAt: Date.now() };
           a.db.collection('returns').doc(r._id).update(up).then(function () {
             a.log('annulation', a.myName() + ' a confirmé le remboursement ' + (r.no || '') + ' sur ' + (r.saleNo || '') + ' · ' + a.fmt(r.amount) + ' F (' + RET_PAY[m] + ')');
-            close(); a.toast('Remboursement confirmé'); if (done) done(Object.assign({}, r, up)); else retView(Object.assign({}, r, up), s);
+            close(); a.toast('Remboursement confirmé'); FE.save(); if (done) done(Object.assign({}, r, up)); else retView(Object.assign({}, r, up), s);
           }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + ((e && e.code) || 'erreur') + ')'); });
         };
       });
@@ -1283,6 +1284,7 @@
         var note = function () { var d = day(); $('rdN').hidden = !d; if (d) $('rdN').textContent = D0 && d < D0 ? 'Les comptes ne changent pas : cet argent était déjà sorti quand vous avez compté les vrais soldes, le ' + D0.split('-').reverse().join('/') + '.' : 'L\'argent sort du compte à ce jour-là.'; };
         $('rdJ').onclick = function (e) { var b = e.target.closest('[data-j]'); if (!b) return; j = b.dataset.j; [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); $('rdDl').hidden = j !== '1'; note(); }; $('rdD').onchange = note;
         if (window.SU_ACCT && window.SU_ACCT.cut) window.SU_ACCT.load().then(function () { var c = window.SU_ACCT.cut(); D0 = c ? new Date(c).toISOString().slice(0, 10) : ''; note(); }, function () {}); /* les vrais soldes comptés (v979) */
+        var FE = window.SU_FRAIS(el, { sel: 'rdm', amt: function () { return Math.round(+$('rdA').value || 0); }, act: o.act === 'agro' ? 'agro' : o.co === 'SUNUS' ? 'suns' : 'auto', day: function () { return day() || T; }, what: 'argent rendu à ' + (o.name || 'un client') });
         $('rdGo').onclick = function () {
           var m = Math.round(+$('rdA').value || 0), r0 = el.querySelector('input[name=rdm]:checked'), d = day(), btn = this;
           if (!(m > 0)) return a.toast('Écrivez l\'argent rendu'); if (m > o.dispo) return a.toast('On lui doit seulement ' + a.fmt(o.dispo) + ' F'); if (!r0) return a.toast('Touchez comment l\'argent a été rendu'); if (!d) return a.toast(j === '1' ? 'Choisissez le jour' : 'Dites quel jour : aujourd\'hui, ou un jour d\'avant'); if (d > T) return a.toast('Ce jour n\'est pas encore arrivé');
@@ -1290,7 +1292,7 @@
           var L = (o.keys || []).slice(), left = m, msg = '', one = function (q) { return waCall('/wa/avoir', Object.assign({ action: 'rendre', amount: left, mode: r0.value, day: d, name: a.myName() }, q)); }; btn.disabled = true;
           /* Un client avec plusieurs fiches réunies : chaque fiche rend sa part, l'une après l'autre. */
           var go = o.sale ? one({ sale: o.sale }).then(function (x) { msg = x.msg; }) : L.reduce(function (p, k) { return p.then(function () { if (left <= 0) return; return waCall('/wa/avoir', { action: 'info', key: k }).then(function (i) { var c = Math.min(left, Math.round(+(i && i.dispo) || 0)); if (!(c > 0)) return; var l0 = left; left = c; return one({ key: k }).then(function (x) { msg = x.msg; left = l0 - c; }, function (e) { left = l0; throw e; }); }); }); }, Promise.resolve());
-          go.then(function () { if (!msg) throw { error: 'on ne lui doit plus rien' }; close(); a.toast(msg); if (done) done(); }).catch(function (e) { btn.disabled = false; a.toast('Pas enregistré : ' + ((e && e.error) || 'réseau, réessayez')); });
+          go.then(function () { if (!msg) throw { error: 'on ne lui doit plus rien' }; close(); a.toast(msg); FE.save(); if (done) done(); }).catch(function (e) { btn.disabled = false; a.toast('Pas enregistré : ' + ((e && e.error) || 'réseau, réessayez')); });
         };
       });
   }

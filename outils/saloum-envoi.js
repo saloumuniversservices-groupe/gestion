@@ -1219,7 +1219,9 @@ async function waRoutes(req, env, url, origin, ctx) {
   /* Le reçu d'un paiement (Wave, Orange Money, virement, chèque…), gardé comme preuve (v1000, preuveDo). POST { action: joindre | retirer, p: [paiements], s: vente, o: commande, files, ref, u, why, name }. */
   if (url.pathname === '/wa/preuve' && req.method === 'POST') {
     const tok = await saToken(env), b = await req.json().catch(() => ({})), W = await pvWho(tok, String(who.email || '').toLowerCase(), b.name); if (!W) return out({ error: 'refusé' }, 403, origin);
-    const r = await preuveDo(tok, b, W).catch(e => ({ error: String(e && e.message || e).slice(0, 160), net: true })); return out(r, r.error ? (r.net ? 502 : r.none ? 404 : 400) : 200, origin);
+    /* Frais de paiement (v1002) : « lire » = les sommes écrites sur le reçu (rien n'est écrit) ; « frais » = la dépense, avec le paiement qu'on vient de noter (feeDo). */
+    if (b.action === 'lire') return out({ ok: true, r: await feeRead(env, b.u).catch(() => null) }, 200, origin);
+    const r = await (b.action === 'frais' ? feeDo(env, tok, b, W) : preuveDo(tok, b, W)).catch(e => ({ error: String(e && e.message || e).slice(0, 160), net: true })); return out(r, r.error ? (r.net ? 502 : r.none ? 404 : 400) : 200, origin);
   }
   if (url.pathname === '/wa/avoir' && req.method === 'POST') {
     const em = String(who.email || '').toLowerCase(), tok = await saToken(env), b = await req.json().catch(() => ({}));
@@ -1281,7 +1283,10 @@ async function waRoutes(req, env, url, origin, ctx) {
       const V = (L.vend || []).find(v => v.id === String(b.v || '')); if (!V) return out({ error: 'vendeur inconnu dans ce chargement' }, 404, origin);
       /* Le reçu de ce qu'il remet (v1000) : gardé sur ses paiements ; un numéro de reçu déjà noté est refusé avant d'écrire. */
       const pv = b.recu ? pvDoc(b.recu, { by: W.email, byName: W.name }) : {}; if (pv.ref && b.moyen !== 'cheque') { const z = await pvSeen(tok, pv.ref); if (z) return out({ error: 'ce numéro de reçu est déjà sur ' + z }, 400, origin); } if (pv.files) Object.assign(W, pv);
-      const r = await lotRemise(env, L, V, b.m, b.moyen, W, Array.isArray(b.frais) ? b.frais.map(String) : null, !!b.avance); return out(r, r.error ? 400 : 200, origin);
+      const r = await lotRemise(env, L, V, b.m, b.moyen, W, Array.isArray(b.frais) ? b.frais.map(String) : null, !!b.avance);
+      /* Les frais de l'envoi (v1002) : la même fonction que partout ; la dépense va dans les frais du chargement. */
+      const fe = b.recu && b.recu.fee; if (!r.error && fe && r.pays.length) { const z = await feeDo(env, tok, { p: r.pays, mode: r.md, m: fe.m, auto: !!fe.auto, u: fe.u, lot: lid }, Object.assign({ all: true }, W)).catch(e => ({ error: String(e && e.message || e).slice(0, 80) })); r.fee = z.error ? 'Frais pas notés : ' + z.error : z.m ? z.nm + ' : ' + fmtF(z.m) + ' F notés dans Dépenses' : ''; }
+      return out(r, r.error ? 400 : 200, origin);
     }
     /* La facture du chargement (v968) : « Terminer le chargement » l'envoie à chaque vendeur ; voir = le PDF seulement (rien n'est envoyé). */
     if (b.action === 'facture') {
@@ -3750,7 +3755,8 @@ function pvCap(X, T) {
   const ref = capRef(X); T.cap = X.id; if (b) b.recus = { [hit.m]: { f: [X.file], ref } }; else if (T.kind === 'ech') P.files = [X.file]; else P.recu = Object.assign({ m: hit.m, files: [X.file] }, ref ? { ref } : {});
   T.preview += '\nReçu joint, gardé comme preuve.'; return true;
 }
-function capLink(X, T, a) {
+function capLink(X, T, a) { capLink0(X, T, a); if (X && T && T.payload && T.cap === X.id && X.k === 'recu') feePut(T, null, { envoye: X.I.sent, recu: X.I.got, frais: X.I.fee }); } /* les frais lus sur la photo jointe (v1002) */
+function capLink0(X, T, a) {
   if (!X || !T || !T.payload) return; if (T.payload.op === 'preuve') { if (T.payload.b.action === 'joindre') T.cap = X.id; return; } if (pvCap(X, T) || X.k === 'photo') { if (a && a._cap && T.kind === 'lot') T.cap = X.id; return; } const P = T.payload, vt = T.kind === 'vente' && X.k !== 'recu', m = Math.round(+(vt ? P.ttc : P.m != null ? P.m : P.amount) || 0), ok = capSums(X).indexOf(m) >= 0 || (X.k !== 'recu' && !vt && !X.amount);
   if (T.kind === 'lot' ? !(a && a._cap) : !ok || (['depense', 'paie', 'argent', 'encaisse'].indexOf(T.kind) < 0 && !vt)) return;
   T.cap = X.id; if (T.kind !== 'depense') return;
@@ -3897,6 +3903,7 @@ async function recuTask(env, R, file, teamWhoObj, act, waiting, cap) {
   T.preview += recuLinesTxt(D) + (file ? '\nReçu joint.' : '') + (R.mode ? '' : '\nMoyen de paiement pas écrit sur le reçu : espèces par défaut.') + (R.sur ? '' : '\n⚠️ Lecture pas sûre : vérifiez le montant et la date.') + (R.date && day !== R.date ? '\nDate du reçu pas claire : mise à aujourd\'hui.' : '') +
     (+R.montant_devise > 0 && !/^(XOF|CFA|FCFA|F)?$/i.test(String(R.devise || '').trim()) ? '\nMontant au taux du jour : la carte débite souvent un peu plus (frais de change). Pour le montant exact, envoyez plutôt la capture du débit de la carte.' : '');
   if (teamWhoObj) T.who = { email: teamWhoObj.email, name: teamWhoObj.name };
+  if (R.transfert) feePut(T, null, R.transfert); /* la somme lue est celle qui est arrivée : les frais de l'envoi se notent avec (v1002) */
   return T;
 }
 /* Envoyer la fiche à la personne sur WhatsApp. Mandiaye : comme ses autres tâches. L'équipe (fiche client avec staff) : fiche en attente de son « oui ». */
@@ -3937,8 +3944,9 @@ async function aiTaskNew(env, C, t) {
   if (!t.batch && !C.hold && aiOpen(C)) t.shown = await aiToBoss(env, C, T, aiTaskText(t)); t.later = !t.shown; if (t.shown) { T.focus = t.id; T.focusAt = t.shownAt = Date.now(); }
   await aiSave(env, '_taches', T); return t.id;
 }
-/* Faire la tâche après le « OK » de Mandiaye. */
-async function aiTaskDo(env, C, T, t) {
+/* Faire la tâche après le « OK » de Mandiaye ; puis les frais de paiement de la même fiche (v1002, feeTail). */
+async function aiTaskDo(env, C, T, t) { return feeTail(env, t, await aiTaskDo0(env, C, T, t)); }
+async function aiTaskDo0(env, C, T, t) {
   if (t.kind === 'soft') { try { return await softDo(env, t, (T && T.phoneId) || ''); } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel.'; } } /* v961 */
   if (['avoiruse', 'expsplit', 'proforma', 'suprel', 'fpay', 'cpay', 'stockage', 'stockout', 'retour', 'retok', 'rdvmark', 'lot', 'expcat', 'expedit', 'vente', 'factedit', 'prix', 'prodedit', 'prodnew', 'stock', 'client', 'cliedit', 'cmdfourn', 'cmdedit', 'envfac', 'repopen', 'replines', 'repteam', 'repstep', 'repfac', 'repexit'].indexOf(t.kind) >= 0) { try { const r = await aiTaskDo2(env, t); if (r) return r; } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel.'; } }
   /* 'paieacct' (compte_paiement) manquait ici depuis la v558 : la fiche se préparait, mais le « oui » ne changeait jamais le compte (vu le 20/12/2026, paiement de Dafa Thiam). */
@@ -3955,7 +3963,7 @@ async function aiTaskDo(env, C, T, t) {
       if (!open.length) return 'Fait : ' + p.name + ' ne doit plus rien, aucun paiement enregistré.';
       /* Le reçu envoyé avec le paiement (v1000) : gardé sur chaque paiement écrit ; le même reçu ne se compte jamais deux fois. */
       const PV = p.recu ? pvDoc(p.recu, BY) : {}; if (PV.ref && p.mode !== 'cheque') { const z = await pvSeen(tok, PV.ref); if (z) return 'Pas enregistré : ce reçu (n° ' + PV.ref + ') est déjà sur ' + z + '.'; }
-      for (const s of open) { if (left <= 0) break; const part = Math.min(left, s.left); left -= part; const d = Object.assign({ saleId: s.id, saleNo: s.no, clientKey: p.key, clientName: p.name, amount: part, mode: p.mode, act: s.act }, PV, BY); if (p.detail) d.detail = p.detail; if (p.acct) { d.acct = p.acct; d.recuPar = p.recuPar; } writes.push(bossDoc(root, 'payments', rid(), d)); }
+      for (const s of open) { if (left <= 0) break; const part = Math.min(left, s.left); left -= part; const d = Object.assign({ saleId: s.id, saleNo: s.no, clientKey: p.key, clientName: p.name, amount: part, mode: p.mode, act: s.act }, PV, BY); if (p.detail) d.detail = p.detail; if (p.acct) { d.acct = p.acct; d.recuPar = p.recuPar; } const id = rid() + writes.length; (p._pays = p._pays || []).push({ id, m: p.mode }); writes.push(bossDoc(root, 'payments', id, d)); }
       await commit(writes, 'paiement de ' + p.name + ' : ' + fmtF(p.amount - Math.max(0, left)) + ' F en ' + p.mode + (p.detail ? ' (' + p.detail + ')' : ''));
       return 'Fait : paiement de ' + fmtF(p.amount - Math.max(0, left)) + ' F enregistré pour ' + p.name + ' (' + writes.length + ' facture' + (writes.length > 1 ? 's' : '') + ')' + (p.acct ? ', dans le compte « Argent reçu » de ' + p.recuPar : '') + '.';
     }
@@ -5069,7 +5077,7 @@ function lotFp(L, V, owed, fids) {
    Ses factures du chargement sont payées de m + frais (les plus anciennes d'abord). La part des frais est un paiement ET une dépense dans le même compte (Saloum Agro,
    ou le compte de versement de celui qui note) : la caisse reçoit seulement m. fids = les frais à compter (liste précise), sinon tous ceux qui tiennent. */
 async function lotRemise(env, L, V, m, mode, W, fids, avOk) {
-  const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), md = PAY_N[mode] && ['credit', 'echange', 'cheque'].indexOf(mode) < 0 ? mode : 'especes', day = new Date().toISOString().slice(0, 10);
+  const tok = await saToken(env), root = FS.replace('https://firestore.googleapis.com/v1/', ''), md = PAY_N[mode] && ['credit', 'echange'].indexOf(mode) < 0 ? mode : 'especes', day = new Date().toISOString().slice(0, 10), PAYS = []; /* un chèque reste un chèque (v1002 ; avant : noté en espèces) */
   m = Math.max(0, Math.round(+m || 0));
   const ids = (L.ventes || []).filter(x => x.v === V.id).map(x => x.id), open = (await lotOpen(env, V)).filter(x => ids.indexOf(x.id) >= 0), owed = open.reduce((t, x) => t + x.left, 0);
   const F = lotFp(L, V, owed, fids); if (fids && F.skip.length) return { error: 'les frais à sa charge (' + fmtF(F.fp + F.skip.reduce((t, f) => t + (+f.m || 0), 0)) + ' F) dépassent ce qu\'il doit sur ses factures (' + fmtF(owed) + ' F)' };
@@ -5079,18 +5087,18 @@ async function lotRemise(env, L, V, m, mode, W, fids, avOk) {
   const ex = Math.max(0, m - Math.max(0, owed - F.fp)); if (ex && !avOk) return { error: V.name + ' ne doit que ' + fmtF(Math.max(0, owed - F.fp)) + ' F sur ce chargement' + (F.fp ? ' (ses frais de ' + fmtF(F.fp) + ' F déjà retirés)' : '') };
   const ag = F.P.length ? await coAcctOf(tok, null, 'agro') : '', BY1 = { by: W.email, byName: W.name + (W.via || ' (chargement)') }, BY = Object.assign({}, BY1, W.ref ? { ref: W.ref } : {}, W.files ? { files: W.files } : {}) /* le reçu va sur l'argent remis, pas sur ses frais (v1000) */, writes = [], lab = F.P.map(f => f.label || LOT_FR[f.k] || 'frais').join(', ');
   const rest = open.map(x => ({ id: x.id, no: x.no, left: x.left, ck: x.ck })), pid = () => 'lp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  const alloc = (amt, x) => { let r = amt; for (const s of rest) { if (r <= 0) break; const part = Math.min(r, s.left); if (!(part > 0)) continue; s.left -= part; r -= part; writes.push(bossDoc(root, 'payments', pid(), Object.assign({ saleId: s.id, saleNo: s.no, clientKey: s.ck || V.key, clientName: V.name, amount: part, mode: md, act: 'agro', detail: 'Chargement ' + lotTxt(L) }, x, x.fraisV ? BY1 : BY))); } return r; };
+  const alloc = (amt, x) => { let r = amt; for (const s of rest) { if (r <= 0) break; const part = Math.min(r, s.left); if (!(part > 0)) continue; s.left -= part; r -= part; const i1 = pid(); if (!x.fraisV) PAYS.push(i1); writes.push(bossDoc(root, 'payments', i1, Object.assign({ saleId: s.id, saleNo: s.no, clientKey: s.ck || V.key, clientName: V.name, amount: part, mode: md, act: 'agro', detail: 'Chargement ' + lotTxt(L) }, x, x.fraisV ? BY1 : BY))); } return r; };
   /* Frais plus grands que ses ventes notées : le surplus (fx) devient une avance payée par ses frais (paiement et dépense dans le même compte Saloum Agro : la caisse
      ne bouge pas) ; elle paiera ses prochaines ventes comme une avance en argent (lotAvUse). */
   const fx = F.fp ? alloc(F.fp, { acct: ag, fraisV: true, detail: cutW('Frais payés par ' + V.name + ' sur l\'argent des ventes (' + lab + ') · chargement ' + lotTxt(L), 160) }) : 0;
   if (m - ex) alloc(m - ex, {});
   if (fx > 0) { const fxId = pid(); writes.push(bossDoc(root, 'payments', fxId, Object.assign({ clientKey: V.key, clientName: V.name, amount: fx, mode: md, act: 'agro', acct: ag, fraisV: true, lot: L.id, avance: true, detail: cutW('Avance : frais payés par ' + V.name + ' (' + lab + '), plus que ses ventes notées · chargement ' + lotTxt(L), 160) }, BY1))); writes.push(lotAdd(L.id, 'avances', [{ id: fxId, v: V.id, m: fx, used: 0, mode: md, frais: true, d: day, at: Date.now() }])); }
-  let avId = ''; if (ex) { avId = pid(); writes.push(bossDoc(root, 'payments', avId, Object.assign({ clientKey: V.key, clientName: V.name, amount: ex, mode: md, act: 'agro', lot: L.id, avance: true, detail: 'Avance sur le chargement ' + lotTxt(L) + ' (ventes pas encore dites)' }, BY))); writes.push(lotAdd(L.id, 'avances', [{ id: avId, v: V.id, m: ex, used: 0, mode: md, d: day, at: Date.now(), by: W.email }])); }
+  let avId = ''; if (ex) { avId = pid(); PAYS.push(avId); writes.push(bossDoc(root, 'payments', avId, Object.assign({ clientKey: V.key, clientName: V.name, amount: ex, mode: md, act: 'agro', lot: L.id, avance: true, detail: 'Avance sur le chargement ' + lotTxt(L) + ' (ventes pas encore dites)' }, BY))); writes.push(lotAdd(L.id, 'avances', [{ id: avId, v: V.id, m: ex, used: 0, mode: md, d: day, at: Date.now(), by: W.email }])); }
   const set = {}; for (const f of F.P) { const e = await lotExp(tok, root, L, f, md, W, writes, { acct: ag, d: day, note: 'payé par ' + V.name + ' sur l\'argent des ventes' }); if (!e) return { error: 'catégorie du frais introuvable' }; set[f.id] = Object.assign({}, f, { pend: false, exp: e.id, set: day, setBy: W.email }); }
   if (F.P.length) writes.push(fsUpd(root, 'cultures/' + L.id, { frais: (L.frais || []).map(x => set[x.id] || x) }));
   writes.push(bossDoc(root, 'journal', 'lot' + pid(), Object.assign({ type: 'paiement', text: W.name + (W.via || ' (chargement)') + ' : ' + (m ? 'argent remis par ' + V.name + ' : ' + fmtF(m) + ' F en ' + (PAY_N[md] || md) + (ex ? ' (dont avance ' + fmtF(ex) + ' F, ventes pas encore dites)' : '') + (F.fp ? ' + ' : '') : 'pour ' + V.name + ' : ') + (F.fp ? 'frais à sa charge ' + fmtF(F.fp) + ' F (' + lab + ')' : '') + ' (chargement ' + lotTxt(L) + ')' }, BY1)));
   await fsCommitTx(tok, null, writes);
-  return { ok: true, m, fp: F.fp, lab, av: ex + fx,left: Math.max(0, owed - F.fp - m), skip: F.skip.reduce((t, f) => t + (+f.m || 0), 0) };
+  return { ok: true, m, fp: F.fp, lab, md, pays: PAYS, av: ex + fx, left: Math.max(0, owed - F.fp - m), skip: F.skip.reduce((t, f) => t + (+f.m || 0), 0) };
 }
 /* L'avance d'un vendeur paie sa nouvelle facture : un paiement sur la facture (+) et un paiement « avance utilisée » sans facture (−), dans le même compte et au même moment :
    la caisse ne bouge pas (l'argent y est déjà entré avec l'avance), la facture est payée, et l'avance baisse dans le chargement. */
@@ -5200,6 +5208,97 @@ async function preuveDo(tok, o, W) {
   const nom = a.d.clientName || (a.d.client || {}).name || a.d.name || 'un client', P = L.filter(x => x.c === 'payments'), sum = Math.round(P.length ? P.reduce((t, x) => t + (+x.d.amount || 0), 0) : +a.d.paidAmount || +a.d.total || 0), nos = Array.from(new Set(L.map(x => x.d.saleNo || x.d.no).filter(Boolean))), quoi = fmtF(sum) + ' F' + (PV_N[md] ? ' (' + PV_N[md] + ')' : '') + ' de ' + nom + (nos.length ? ', ' + (oid ? 'commande ' : nos.length > 1 ? 'factures ' : 'facture ') + nos.slice(0, 4).join(', ') : '');
   WR.push(bossDoc(root, 'journal', 'pv' + now.toString(36) + Math.random().toString(36).slice(2, 6), { type: 'argent', text: W.name + ' : reçu ' + (off ? 'retiré du' : 'joint au') + ' paiement de ' + quoi + (off ? ' · motif : ' + why : R.ref ? ' · n° ' + R.ref : ''), by: W.email, byName: W.name }));
   await fsCommitTx(tok, null, WR); return Object.assign({ ok: true, quoi, name: nom, amount: sum }, ret);
+}
+/* ===== Frais de paiement (Cheikh, 25/12/2026, v1002 : « dans caisse et dans tous les endroits qui en ont besoin, il doit y avoir une touche frais de paiement ; si la photo est jointe, le calcul
+   doit être automatique et enregistré directement dans Dépenses, sans faire deux activités l'une après l'autre ») =====
+   Un client paie 50 000 F par Wave, il nous arrive 49 500 F : sa facture compte 50 000 F payés, et les 500 F sont une vraie dépense « Frais bancaires et mobile money », même société, même moyen,
+   même jour, sortie du compte où l'argent est entré. feeRead() lit la photo, feeCalc() dit combien noter (même calcul que js/preuves.js, ils changent ensemble), feeDo() l'écrit une seule fois
+   (numéro fixe fr-<paiement>, `feeOf`) et le marque sur le paiement (`fee`, `feeExp`) ; annulée avec la facture (`sale`). Paiement d'un service ou d'un chargement : dans ses frais à lui. */
+const FEE_N = { wave: 'Wave', om: 'Orange Money', virement: 'de virement', cheque: 'de chèque' };
+/* dir 'in' : un client nous paie, a = la somme comptée pour lui ; 'out' : nous payons, a = la somme écrite. k : ok (à noter), lui (payés par le client), dans (déjà dans la somme), rien, voir (à vérifier). */
+function feeCalc(dir, a, r) {
+  const n = v => Math.max(0, Math.round(+v || 0)), eq = (x, y) => Math.abs(x - y) <= 1; let s = n(r.envoye), g = n(r.recu), f = n(r.frais); a = n(a);
+  if (!f && g && s > g) f = s - g; if (!f) return { fee: 0, k: 'rien', got: g || s || n(r.montant) };
+  if (!g && s) g = s - f; if (!s && g) s = g + f;
+  if (!g) return { fee: f, k: a ? 'voir' : 'ok', got: 0, f }; if (!a) return { fee: f, k: 'ok', got: g, f };
+  if (dir === 'out') return eq(a, g) ? { fee: f, k: 'ok', got: g, f } : eq(a, s) ? { fee: 0, k: 'dans', got: g, f } : { fee: f, k: 'voir', got: g, f };
+  if (eq(a, g)) return { fee: 0, k: 'lui', got: g, f }; return eq(a, s) || eq(a - f, g) ? { fee: Math.max(0, a - g), k: 'ok', got: g, f } : { fee: f, k: 'voir', got: g, f };
+}
+/* La photo ou le PDF d'une preuve de paiement, déjà dans pieces/ : seulement les sommes écrites. */
+async function feeRead(env, u) {
+  const k = (/^https:\/\/medias\.saloumuniversservices-groupe\.com\/(pieces\/[\w\-./%]+)$/.exec(String(u || '')) || [])[1]; if (!k || k.indexOf('..') >= 0) return null;
+  const o = await env.MEDIA.get(decodeURIComponent(k)).catch(() => null); if (!o) return null; const b = new Uint8Array(await o.arrayBuffer()); if (!b.length || b.length > 9e6) return null;
+  let t = ''; for (let i = 0; i < b.length; i += 0x8000) t += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); const ct = String((o.httpMetadata && o.httpMetadata.contentType) || ''), pdf = /\.pdf$/i.test(k) || /pdf/.test(ct);
+  const part = pdf ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: btoa(t) } } : { type: 'image', source: { type: 'base64', media_type: /^image\/(png|webp|gif|jpeg)$/.test(ct) ? ct : 'image/jpeg', data: btoa(t) } };
+  const N = d => ({ type: 'number', description: d }), tool = { name: 'frais', description: 'Les sommes écrites sur la preuve de paiement.', input_schema: { type: 'object', properties: {
+    lisible: { type: 'boolean', description: 'true si c\'est la preuve d\'un paiement ou d\'un transfert (Wave, Orange Money, virement, avis de banque) et que ses sommes se lisent. Le reçu d\'un magasin, une facture, une autre photo : false.' },
+    frais: N('Les frais écrits, en F : « Frais », « Commission », « Frais de service », « Taxe » ; additionnés s\'il y en a plusieurs. 0 si aucun frais n\'est écrit. Ne les devine jamais.'),
+    recu: N('Ce qui arrive chez celui qui reçoit, en F (« Montant reçu »). Aussi le « Montant » quand un total plus grand (montant + frais) est écrit à part. 0 si ce n\'est pas écrit.'),
+    envoye: N('Ce qui sort de chez celui qui paie, frais compris, en F (« Montant envoyé », « Total débité », « Total »). 0 si ce n\'est pas écrit.'),
+    montant: N('Seulement si une seule somme est écrite et que rien ne dit si les frais sont dedans : cette somme, en F.'),
+    numero: { type: 'string', description: 'L\'identifiant de la transaction ou le numéro du reçu, écrit comme sur le reçu. Vide s\'il n\'y en a pas.' } }, required: ['lisible', 'frais'] } };
+  const r = await aiCall(env, { max_tokens: 500, system: 'Tu lis la preuve d\'un paiement au Sénégal : capture de Wave ou d\'Orange Money, avis de virement, reçu de banque. Les montants sont en francs CFA ; le point ou l\'espace sépare les milliers (240.000F = 240000). Recopie seulement les sommes écrites, sans en calculer ni en deviner une seule. Jamais le solde qui reste.', messages: [{ role: 'user', content: [part, { type: 'text', text: 'Remplis la fiche « frais ».' }] }], tools: [tool], tool_choice: { type: 'tool', name: 'frais' } }, { force: 'frais' }).catch(() => null);
+  const x = (((r && r.j && r.j.content) || []).find(c => c.type === 'tool_use' && c.name === 'frais') || {}).input; if (!x || !x.lisible) return null; const n = v => Math.max(0, Math.round(+v || 0));
+  return { frais: n(x.frais), recu: n(x.recu), envoye: n(x.envoye), montant: n(x.montant), numero: pvRef(x.numero) };
+}
+/* Le compte de versement de la personne qui a encaissé (l'argent est chez elle) : les frais en sortent aussi. */
+async function feeHold(tok, by, act) { const e = String(by || '').toLowerCase(); if (!e || e === 'assistant') return ''; const c = (await fsQuery(tok, 'accounts', ['holder', 'closed', 'agro']).catch(() => [])).find(x => !x.closed && String(x.holder || '').toLowerCase() === e); return c && (c.agro ? act === 'agro' : act !== 'agro') ? c.id : ''; }
+const feeExp = (root, id, m, mode, x, W) => bossDoc(root, 'expenses', id, Object.assign({ cat: 'banque', act: 'commun', amount: m, date: new Date().toISOString().slice(0, 10), mode, note: '', photo: '', files: [], acct: '', status: 'ok' }, x, { note: cutW('Frais ' + FEE_N[mode] + ' · ' + x.note, 160), by: W.email, byName: W.name }));
+const feeJr = (root, m, mode, what, W) => bossDoc(root, 'journal', 'fr' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), { type: 'depense', text: W.name + ' : frais ' + FEE_N[mode] + ' ' + fmtF(m) + ' F · ' + what, by: W.email, byName: W.name });
+/* Les frais d'un envoi reçu pour un chargement : dans les frais du chargement (comme frais_envoi, v959). */
+async function feeLot(env, tok, lid, m, mode, day, txt, W, ref) { const L = await lotGet(tok, lid); if (!L) return { error: 'chargement introuvable' }; let label = ('Frais ' + FEE_N[mode] + (ref ? ' ' + String(ref).slice(-6) : ' du ' + day.slice(8, 10) + '/' + day.slice(5, 7))).slice(0, 34); const n = (L.frais || []).filter(x => String(x.label || '').indexOf(label) === 0).length; if (n && !ref) label += ' (' + (n + 1) + ')'; return lotFrais(env, L, [{ k: 'autre', cat: 'banque', label, m, d: day, txt }], mode, { email: W.email, name: W.name, via: W.via }).catch(x => ({ error: String(x && x.message || x).slice(0, 80) })); }
+/* o = { p: [paiements], s: vente, o: commande, mode, m, auto (calculer d'après la photo u), libre: { act, acct, date, what, files } (argent que nous payons) }. W = { email, name, all }. */
+async function feeDo(env, tok, o, W) {
+  const ID = /^[\w-]{6,40}$/, root = FS.replace('https://firestore.googleapis.com/v1/', ''), now = Date.now(), low = v => String(v || '').toLowerCase(); let mode = String(o.mode || ''), m = Math.round(+o.m || 0);
+  if (o.libre) {
+    const l = o.libre, act = ['auto', 'suns', 'agro', 'commun'].indexOf(l.act) >= 0 ? l.act : 'commun', day = /^\d{4}-\d{2}-\d{2}$/.test(String(l.date || '')) ? l.date : new Date().toISOString().slice(0, 10); if (!FEE_N[mode]) return { error: 'pas de frais pour ce moyen de paiement' }; if (!(m > 0)) return { error: 'écrivez les frais' };
+    if (!W.all && act !== 'agro') return { error: 'demandez à Mandiaye' }; const h = await feeHold(tok, W.email, act), acct = String(l.acct || '') && (W.boss || l.acct === h) ? String(l.acct).slice(0, 40) : h;
+    await fsCommitTx(tok, null, [feeExp(root, 'fr' + now.toString(36) + Math.random().toString(36).slice(2, 7), m, mode, { act, acct, date: day, note: svT(l.what, 140), files: svFiles(l.files) }, W), feeJr(root, m, mode, svT(l.what, 140), W)]); return { ok: true, m, nm: 'Frais ' + FEE_N[mode] };
+  }
+  const ids = Array.from(new Set((Array.isArray(o.p) ? o.p : []).map(String).filter(x => ID.test(x)))).sort().slice(0, 30), sid = ID.test(String(o.s || '')) ? String(o.s) : '', oid = ID.test(String(o.o || '')) ? String(o.o) : '', L = [];
+  for (const [c, id] of ids.map(x => ['payments', x]).concat(sid ? [['sales', sid]] : [], oid ? [['orders', oid]] : [])) { const f = await fsGet(c + '/' + id, tok).catch(() => null); if (f) L.push({ c, id, d: softObj(f) }); }
+  if (!ids.length && !sid && !oid) return { error: 'paiement inconnu' }; if (!L.length) return { error: 'paiement introuvable', none: true };
+  const a = L[0], P = L.filter(x => x.c === 'payments'); if (P.some(x => !(+x.d.amount > 0) || x.d.mode === 'avoir' || x.d.fraisV || x.d.avUse || x.d.fromAv || x.d.rend)) return { error: 'ce n\'est pas de l\'argent reçu du client' };
+  mode = a.d.mode || (a.d.pay !== 'credit' && a.d.pay) || a.d.paidWith || mode; if (!FEE_N[mode]) return { error: 'pas de frais pour un paiement en ' + (PV_N[mode] || 'espèces') };
+  const agro = a.d.act === 'agro' || (a.c === 'orders' && (a.d.items || []).some(i => isAgroCat(i.cat))); if (!W.all && !agro && low(a.d.by) !== W.email) return { error: 'ce paiement n\'est pas de Saloum Agro : demandez à Mandiaye' };
+  const old = L.find(x => +x.d.fee > 0); if (old) return Math.round(+old.d.fee) === m || o.auto ? { ok: true, m: Math.round(+old.d.fee), deja: true, nm: 'Frais ' + FEE_N[mode] } : { error: 'les frais de ce paiement sont déjà notés (' + fmtF(+old.d.fee) + ' F) : corrigez-les dans Dépenses' };
+  const sum = Math.round(P.length ? P.reduce((t, x) => t + (+x.d.amount || 0), 0) : +a.d.paidAmount || +a.d.total || 0);
+  if (o.auto && !(m > 0)) { const r = await feeRead(env, o.u).catch(() => null); m = r ? feeCalc('in', sum, r) : { k: 'lire' }; if (m.k === 'lire') return { error: 'je n\'arrive pas à les lire sur le reçu ; ouvrez le paiement et touchez « Frais de paiement »' }; if (m.k === 'voir') return { error: 'le reçu et la somme écrite ne vont pas ensemble ; ouvrez le paiement et touchez « Frais de paiement »' }; m = m.fee; if (!(m > 0)) return { ok: true, m: 0 }; }
+  if (!(m > 0)) return { error: 'écrivez les frais' }; if (m >= sum) return { error: 'les frais ne peuvent pas dépasser la somme payée (' + fmtF(sum) + ' F)' };
+  const nos = Array.from(new Set(L.map(x => x.d.saleNo || x.d.no).filter(Boolean))), nom = a.d.clientName || (a.d.client || {}).name || a.d.name || 'un client', t = pvT(a.d.at) || +a.d.paidAt || now, day = new Date(t).toISOString().slice(0, 10), what = 'paiement de ' + nom + ' (' + fmtF(sum) + ' F)' + (nos.length ? ', ' + (oid ? 'commande ' : '') + nos.slice(0, 3).join(', ') : ''), nm = 'Frais ' + FEE_N[mode], S = a.c === 'payments' && a.d.saleId ? softObj(await fsGet('sales/' + a.d.saleId, tok).catch(() => null) || {}) : a.c === 'sales' ? a.d : {}, slid = a.c === 'sales' ? a.id : a.d.saleId || '';
+  const mark = x => L.map(y => fsUpd(root, y.c + '/' + y.id, { fee: m, feeExp: x || '' }));
+  if (S.service) { /* un service (v989) : ses frais baissent son bénéfice */
+    const w = W.sw || await svWho(tok, W.email, W.name); if (w && w.can) { const hold = /^acc-v-/.test(String(a.d.acct || '')) ? a.d.acct : ''; const r = await svDo0(env, tok, Object.assign({}, w, hold ? { hold } : {}), { action: 'frais', id: S.service, quoi: nm, m, mode, avec: hold ? 'hold' : '', banque: true, force: true, files: a.d.files }, false); if (!r.ok) return r; await fsCommitTx(tok, null, mark('')); return { ok: true, m, nm }; } }
+  const lid = agro ? (ID.test(String(o.lot || '')) && o.lot) || a.d.lot || ((await fsQuery(tok, 'cultures', ['kind', 'ventes'], ['kind', 'lot']).catch(() => [])).find(x => slid && (x.ventes || []).some(v => v.id === slid)) || {}).id : '';
+  if (lid) { const r = await feeLot(env, tok, lid, m, mode, day, 'sur ' + fmtF(sum) + ' F remis par ' + nom, W, a.d.ref); if (r.error) return r; await fsCommitTx(tok, null, mark('')); return { ok: true, m, nm }; }
+  const act = agro ? 'agro' : S.company === 'SUNUS' || a.d.act === 'suns' ? 'suns' : 'auto', own = String(a.d.acct || ''), hold = a.c === 'orders' ? '' : (own && /^acc-v-/.test(own) ? own : await feeHold(tok, a.d.by, act)), old0 = await fsGet('expenses/fr-' + a.id, tok).catch(() => null), id = 'fr-' + a.id + (old0 ? '-' + now.toString(36) : '');
+  await fsCommitTx(tok, null, [feeExp(root, id, m, mode, Object.assign({ act, acct: hold, date: day, note: what, files: svFiles((a.d.files || a.d.recu || []).filter(f => f && !f.off)), feeOf: a.id }, slid ? { sale: slid, saleNo: S.no || a.d.saleNo || '' } : {}, oid ? { order: oid } : {}), W), feeJr(root, m, mode, what, W)].concat(mark(id)));
+  return { ok: true, m, nm };
+}
+/* Les frais dits à l'assistant : « 283 », ou un pourcentage (« -1 % frais wave ») de la somme payée. */
+const feeAsk = (v, m) => { const s = String(v == null ? '' : v).replace(',', '.'), p = /(\d+(?:\.\d+)?)\s*%/.exec(s); return p ? Math.round(m * +p[1] / 100) : Math.max(0, Math.round(+s.replace(/[^\d.]/g, '') || 0)); };
+/* Les sommes d'une fiche et leur moyen : [{ m, a }], avec dir ('in' ou 'out'). */
+function feeSums(T) {
+  const P = T.payload || {}, b = P.op === 'svc' ? P.b : null, multi = P.split && P.split.length, one = (m, a) => [{ m, a: Math.round(+a || 0) }];
+  if (b) return ['client', 'ouvrier', 'frais'].indexOf(b.action) < 0 ? null : { dir: b.action === 'client' ? 'in' : 'out', L: Array.isArray(b.paiements) && b.paiements.length ? b.paiements : one(b.mode, b.m) };
+  if (T.kind === 'paie') return { dir: 'in', L: one(P.mode, P.amount) }; if (T.kind === 'vente') return { dir: 'in', L: multi ? P.split : P.pay !== 'credit' ? one(P.pay, P.ttc) : [] }; if (T.kind === 'repfac') return { dir: 'in', L: multi ? P.split : one(P.mode, P.paid) };
+  if (T.kind === 'depense') return { dir: 'out', L: one(P.mode, P.amount) }; if (T.kind === 'fpay') return { dir: 'out', L: P.lines || [] }; if (T.kind === 'cpay') return { dir: 'out', L: one(P.m, P.v) }; if (T.kind === 'ech' && P.vers) return { dir: 'out', L: one(P.pay, P.amount) }; return null;
+}
+/* Ajoute les frais à la fiche préparée : une seule fiche, un seul « oui ». v : ce que la personne a dit ; r : ce qui est lu sur sa photo. */
+function feePut(T, v, r) {
+  if (!T || !T.payload || T.payload.fee || (T.payload.b && T.payload.b.fee)) return T; const S = feeSums(T); if (!S) return T; const l = S.L.find(x => FEE_N[x.m] && x.m !== 'cheque' && Math.round(+x.a || 0) > 0) || S.L.find(x => FEE_N[x.m]); if (!l) return T; const a = Math.round(+l.a || 0); let m = v != null && v !== '' ? feeAsk(v, a) : 0;
+  if (!m && r) { const c = feeCalc(S.dir, a, r); if (c.k === 'ok') m = c.fee; } if (!(m > 0) || m >= a) return T;
+  if (T.payload.op === 'svc') T.payload.b.fee = { m, mode: l.m }; else T.payload.fee = { m, mode: l.m, a, dir: S.dir }; T.preview += '\nFrais ' + FEE_N[l.m] + ' : ' + fmtF(m) + ' F, notés tout seuls dans Dépenses en même temps ; il ' + (S.dir === 'in' ? 'entre vraiment ' + fmtF(a - m) : 'sort en tout ' + fmtF(a + m)) + ' F.' + (m > Math.max(1000, a * 0.05) ? ' ⚠️ C\'est beaucoup pour des frais : vérifiez.' : ''); return T;
+}
+/* Après le « oui », une fois le paiement enregistré : la dépense des frais. */
+async function feeTail(env, t, r) {
+  const P = t.payload || {}, f = P.fee; if (!f || !(f.m > 0) || !/^Fait/.test(String(r || '')) || P._feeOk) return r; const tok = await saToken(env), W = t.who ? { email: t.who.email, name: t.who.name + ' (par WhatsApp)', all: true, boss: true } : { email: 'assistant', name: 'Mandiaye (par WhatsApp)', all: true, boss: true }; let x;
+  try {
+    if (f.dir === 'in') { const ids = (P._pays || []).filter(y => y.m === f.mode).map(y => y.id); if (!ids.length && !P._sid) return r; x = await feeDo(env, tok, { p: ids, s: ids.length ? '' : P._sid, mode: f.mode, m: f.m }, W); }
+    else if (f.act) x = await feeDo(env, tok, { libre: { act: f.act, what: f.what + (f.a ? ' (' + fmtF(f.a) + ' F)' : ''), files: [] }, mode: f.mode, m: f.m }, W);
+    else { const act = t.kind === 'depense' ? P.act : P._act || P.act || (t.kind === 'ech' && (await feeHold(tok, W.email, 'agro')) ? 'agro' : 'auto'), what = t.kind === 'depense' ? P.note || EXP_CAT[P.cat] || 'dépense' : t.kind === 'ech' ? 'versement à Mandiaye' : 'payer ' + (P.sname || 'le fournisseur') + (t.kind === 'cpay' ? ', commande ' + P.no : ''); x = await feeDo(env, tok, { libre: { act, date: P.date, what: what + ' (' + fmtF(f.a) + ' F)', files: t.kind === 'depense' ? P.files : [] }, mode: f.mode, m: f.m }, W); }
+  } catch (e) { x = { error: String(e && e.message || e).slice(0, 80) }; }
+  if (x && !x.error) P._feeOk = true; return r + (x && !x.error ? '\nFrais ' + FEE_N[f.mode] + ' : ' + fmtF(f.m) + ' F notés dans Dépenses.' : '\n⚠️ Les frais ' + FEE_N[f.mode] + ' de ' + fmtF(f.m) + ' F ne sont pas notés (' + ((x && x.error) || 'erreur') + ') : dites-le-moi comme une dépense.');
 }
 /* Ce qu'un client a payé, avec les preuves (compte_client, recu_paiement) : même règle que fromPays() de js/preuves.js, les paiements écrits ensemble font une seule somme.
    S1 : une seule facture (sans fiche client). */
@@ -5332,7 +5431,8 @@ async function lotFind(tok, txt, vend, num) {
 }
 function lotVend(L, name) { const n = aiNorm(name); if (!n) return null; const V = L.vend || []; return V.find(v => aiNorm(v.name) === n) || V.find(v => aiNorm(v.name).indexOf(n) >= 0 || n.indexOf(aiNorm(v.name)) >= 0) || V.find(v => aiNorm(v.name).split(' ')[0] === n.split(' ')[0]) || null; }
 const lotTxt = L => (L.pname || 'produit') + ' → ' + (L.dest || '?') + ' du ' + String(L.day || '').split('-').reverse().join('/');
-async function bossOrder2(env, name, a, one, who) {
+async function bossOrder2(env, name, a, one, who) { return feePrep(await bossOrder20(env, name, a, one, who), a); } /* frais de paiement : feePrep (v1002) */
+async function bossOrder20(env, name, a, one, who) {
   const tok = await saToken(env), today = new Date().toISOString().slice(0, 10);
   /* Présent / Absent / Annulé (demande du propriétaire, 19/12/2026 : « l'assistant doit toujours être à jour par rapport à la dernière version », v926) : comme les touches d'Atelier › Rendez-vous. */
   if (name === 'presence_rendez_vous') {
@@ -6002,7 +6102,7 @@ async function aiTaskDo2(env, t) {
       if (p.ref) W.ref = p.ref; if ((p.files || []).length) W.files = pvDoc({ files: p.files, ref: p.ref }, { by: W.email, byName: W.name }).files || p.files;
       const r = await lotRemise(env, L, V, p.m, p.mode, W, p.fids || null, true); if (r.error) return 'Pas enregistré : ' + r.error + '.';
       /* Frais Wave ou Orange Money à notre charge : une vraie dépense (Banque), dans les frais du chargement ; la caisse garde ce qui est vraiment arrivé. */
-      let fw = ''; if (p.fee > 0) { const nm = p.mode === 'om' ? 'Orange Money' : 'Wave', L3 = await lotGet(tok, L.id) || L, e = await lotFrais(env, L3, [{ k: 'autre', cat: 'banque', label: ('Frais ' + nm + (p.ref ? ' ' + p.ref.slice(-6) : ' du ' + day.slice(8, 10) + '/' + day.slice(5, 7))).slice(0, 40), m: p.fee, d: day, txt: 'sur ' + fmtF(p.m) + ' F remis par ' + V.name }], p.mode, { email: W.email, name: W.name, via: W.via }).catch(x => ({ error: String(x && x.message || x).slice(0, 80) })); fw = e.error ? '\n⚠️ Les frais ' + nm + ' de ' + fmtF(p.fee) + ' F ne sont pas notés (' + e.error + ') : ajoutez-les sur la page du chargement.' : '\nFrais ' + nm + ' : ' + fmtF(p.fee) + ' F notés dans Dépenses ; ' + fmtF(p.m - p.fee) + ' F en caisse.'; }
+      let fw = ''; if (p.fee > 0) { const nm = p.mode === 'om' ? 'Orange Money' : 'Wave', L3 = await lotGet(tok, L.id) || L, e = await lotFrais(env, L3, [{ k: 'autre', cat: 'banque', label: ('Frais ' + nm + (p.ref ? ' ' + p.ref.slice(-6) : ' du ' + day.slice(8, 10) + '/' + day.slice(5, 7))).slice(0, 40), m: p.fee, d: day, txt: 'sur ' + fmtF(p.m) + ' F remis par ' + V.name }], p.mode, { email: W.email, name: W.name, via: W.via }).catch(x => ({ error: String(x && x.message || x).slice(0, 80) })); if (!e.error && r.pays.length) await fsCommitTx(tok, null, r.pays.map(id => fsUpd(root, 'payments/' + id, { fee: p.fee }))).catch(() => {}); fw = e.error ? '\n⚠️ Les frais ' + nm + ' de ' + fmtF(p.fee) + ' F ne sont pas notés (' + e.error + ') : ajoutez-les sur la page du chargement.' : '\nFrais ' + nm + ' : ' + fmtF(p.fee) + ' F notés dans Dépenses ; ' + fmtF(p.m - p.fee) + ' F en caisse.'; }
       return 'Fait : ' + (r.m ? fmtF(r.m) + ' F remis par ' + V.name + (r.av ? ' (dont ' + fmtF(r.av) + ' F d\'avance : ses ventes ne sont pas encore dites ; elle paiera ses prochaines ventes)' : '') : 'pour ' + V.name) + (r.fp ? (r.m ? ' + ' : ' : ') + 'ses frais ' + fmtF(r.fp) + ' F (' + r.lab + ') payés avec l\'argent des ventes, notés dans Dépenses' : '') + '. Il doit encore ' + fmtF(r.left) + ' F sur ce chargement.' + fw;
     }
     if (p.action === 'perdu') { if (p.q > await lotLeft(tok, L, V) + 1e-6) return 'Pas enregistré : il ne lui reste plus autant.';
@@ -6088,7 +6188,7 @@ async function aiTaskDo2(env, t) {
       /* Vendu par une vendeuse de la maison : sa commission (dépense « Commission vendeur ») entre avec la vente, du même compte ; la vente garde le lien (vendeuse.exp). */
       if (VV && VC) { const vx = venExp(root, VC, VV, { id: sid, no, day, pay: p.split && p.split[0] ? p.split[0].m : p.pay, acct: p.acct, items: p.items }, BY, writes); if (vx) { base.vendeuse = vx; p._ven = vx; } }
       writes.push(bossDoc(root, 'sales', sid, base));
-      (p.split || []).forEach(l => { const pd = Object.assign({ saleId: sid, saleNo: no, clientName: (p.client && p.client.name) || '', amount: l.a, mode: l.m, act: p.act }, pvOn(l.m), BY); if (p.acct) pd.acct = p.acct; if (p.clientKey) pd.clientKey = p.clientKey; writes.push(bossDoc(root, 'payments', rid(), pd)); });
+      p._pays = []; (p.split || []).forEach((l, i) => { const pd = Object.assign({ saleId: sid, saleNo: no, clientName: (p.client && p.client.name) || '', amount: l.a, mode: l.m, act: p.act }, pvOn(l.m), BY); if (p.acct) pd.acct = p.acct; if (p.clientKey) pd.clientKey = p.clientKey; const pi = rid() + i; p._pays.push({ id: pi, m: l.m }); writes.push(bossDoc(root, 'payments', pi, pd)); });
       writes.push(jr(p.pay === 'credit' && !p.split ? 'vente' : 'argent', 'vente ' + no + ' · ' + fmtF(p.ttc) + ' F (' + (p.split ? p.split.map(l => fmtF(l.a) + ' F ' + (PAY_N[l.m] || 'Virement')).join(' + ') : PAY_N[p.pay]) + ')' + (p.client && p.client.name ? ' · ' + p.client.name : '')));
       try { await fsCommitTx(tok, tx, writes); } catch (e) { if (tries < 2) continue; throw e; }
       PROD_CACHE = null; p._sid = sid; p._no = no;
@@ -6155,6 +6255,8 @@ async function aiTaskDo2(env, t) {
       }
     }
     let paid = 0; try { (await fsQuery(tok, 'payments', ['amount', 'mode'], ['saleId', p.id])).forEach(x => { if (x.mode !== 'echange') paid += +x.amount || 0; }); } catch (e) {}
+    /* Ses frais de paiement (v1002) sont annulés avec elle : refaite, ils se notent avec le nouveau paiement. */
+    try { (await fsQuery(tok, 'expenses', ['status', 'feeOf'], ['sale', p.id])).filter(x => x.feeOf && x.status !== 'annulee').forEach(x => writes.push(fsUpd(root, 'expenses/' + x.id, { status: 'annulee', cancelReason: cutW('Facture ' + no + ' annulée : ' + p.why, 160), cancelBy: BYc.by, cancelByName: BYc.byName, cancelAt: now }))); } catch (e) {}
     writes.push(bossDoc(root, 'journal', 'annul-' + rid(), Object.assign({ type: 'annulation', text: BYc.byName + ' a annulé la vente ' + no + ' (' + fmtF(+s.total || 0) + ' F) : ' + p.why }, BYc)));
     await fsCommitTx(tok, tx, writes); PROD_CACHE = null;
     try { const q = await fsQuery(tok, 'quotes', ['status'], ['saleId', p.id]); if (q.length) await fsCommitTx(tok, null, q.map(x => { const w = fsUpd(root, 'quotes/' + x.id, { status: 'attente', backAt: now, backWhy: 'Vente ' + no + ' annulée : ' + p.why, updatedAt: now, updatedBy: BYc.by }); w.updateMask.fieldPaths.push('saleNo', 'saleId'); return w; })); } catch (e) {}
@@ -6177,7 +6279,7 @@ async function aiTaskDo2(env, t) {
     }
     if (p.amt > A.due) return 'Pas enregistré : vous ne devez plus que ' + fmtF(A.due) + ' F à ' + nm + ' (un paiement a peut-être déjà été noté).';
     /* Comme payAll() de js/achats.js : chaque moyen solde d'abord les achats les plus anciens ; un vrai paiement par achat et par moyen. */
-    const lefts = A.open.map(x => Math.round(x.left)), W = [], nos = [];
+    const lefts = A.open.map(x => Math.round(x.left)), W = [], nos = []; p._act = A.open[0] ? purAct(A.open[0]) : '';
     p.lines.forEach(ln => { let left = ln.a; A.open.forEach((x, i) => { if (left <= 0 || lefts[i] <= 0) return; const part = Math.min(left, lefts[i]); left -= part; lefts[i] -= part; if (nos.indexOf(x.no) < 0) nos.push(x.no);
       W.push(bossDoc(root, 'supplierPayments', rid(), Object.assign({ purchaseId: x.id, purchaseNo: x.no || '', supplierId: p.sid, supplierName: nm, act: purAct(x), amount: part, mode: ln.m, acct: '' }, BY))); }); });
     W.push(jr('argent', 'paiement de ' + fmtF(p.amt) + ' F à ' + nm + ' (' + p.lines.map(l => PAYL[l.m] + (p.lines.length > 1 ? ' ' + fmtF(l.a) + ' F' : '')).join(' + ') + ') : ' + nos.join(', ')));
@@ -6190,7 +6292,7 @@ async function aiTaskDo2(env, t) {
     const O = ((fsVal(sf.orders) || {})[p.oid]), nm = fsVal(sf.name) || p.sname || 'le fournisseur';
     if (!O) return 'Pas enregistré : la commande ' + p.no + ' n\'existe plus.';
     if (O.cancelled) return 'Pas enregistré : la commande ' + p.no + ' a été annulée entre-temps.';
-    if (O.closed) return 'Pas enregistré : la commande ' + p.no + ' est terminée (tout est passé en achat). Payez plutôt le fournisseur (« payer le fournisseur »).';
+    if (O.closed) return 'Pas enregistré : la commande ' + p.no + ' est terminée (tout est passé en achat). Payez plutôt le fournisseur (« payer le fournisseur »).'; p._act = purAct(O);
     await fsCommitTx(tok, null, [bossDoc(root, 'supplierPayments', rid(), Object.assign({ purchaseId: p.key, purchaseNo: 'Commande ' + p.no, supplierId: p.sid, supplierName: nm, act: purAct(O), amount: p.v, mode: p.m, acct: '' }, BY)), jr('argent', 'paiement de ' + fmtF(p.v) + ' F à ' + nm + ' pour la commande ' + p.no + ', avant la réception (' + PAYL[p.m] + ')')]);
     return 'Fait : ' + fmtF(p.v) + ' F payés à ' + nm + ' pour la commande ' + p.no + ' (' + PAYL[p.m] + '). Quand l\'achat sera validé, il sera déjà payé de cette somme.';
   }
@@ -6380,8 +6482,9 @@ async function aiTaskDo2(env, t) {
       const PV = p.recu ? pvDoc(p.recu, BY) : {}, pvOn = m => PV.files && m === p.recu.m ? PV : {}; if (PV.files && pay !== 'credit') { sale.files = PV.files; if (PV.ref) sale.payRef = PV.ref; } /* le reçu du paiement (v1000) */
       writes.push(bossDoc(root, 'sales', sid, sale));
       /* Plusieurs moyens : un vrai paiement par moyen, comme à la caisse ; sinon un seul paiement pour ce qui est payé. */
-      if (p.split && p.split.length > 1) { sale.split = p.split; p.split.forEach(l => { const pd = Object.assign({ saleId: sid, saleNo: no, clientKey: r.clientKey || '', clientName: r.clientName || '', amount: l.a, mode: l.m, act: 'auto' }, pvOn(l.m), BY); if (p.acct) pd.acct = p.acct; writes.push(bossDoc(root, 'payments', rid(), pd)); }); }
-      else if (pay === 'credit' && paid > 0) writes.push(bossDoc(root, 'payments', rid(), Object.assign({ saleId: sid, saleNo: no, clientKey: r.clientKey || '', clientName: r.clientName || '', amount: paid, mode: p.mode, act: 'auto' }, pvOn(p.mode), BY)));
+      p._pays = []; p._sid = sid; const pyId = m => { const i = rid() + p._pays.length; p._pays.push({ id: i, m }); return i; }; /* pour les frais de paiement (v1002) */
+      if (p.split && p.split.length > 1) { sale.split = p.split; p.split.forEach(l => { const pd = Object.assign({ saleId: sid, saleNo: no, clientKey: r.clientKey || '', clientName: r.clientName || '', amount: l.a, mode: l.m, act: 'auto' }, pvOn(l.m), BY); if (p.acct) pd.acct = p.acct; writes.push(bossDoc(root, 'payments', pyId(l.m), pd)); }); }
+      else if (pay === 'credit' && paid > 0) writes.push(bossDoc(root, 'payments', pyId(p.mode), Object.assign({ saleId: sid, saleNo: no, clientKey: r.clientKey || '', clientName: r.clientName || '', amount: paid, mode: p.mode, act: 'auto' }, pvOn(p.mode), BY)));
       const steps = Object.assign({}, r.steps || {}); ['diagnostic', 'devis', 'pieces', 'travaux', 'controle', 'prete'].forEach(k => { if (!steps[k]) steps[k] = { at: now, by: BY.by, byName: BY.byName, skip: true }; });
       writes.push(fsSet('repairs/' + p.id, { company: r.company || 'SA', status: 'facturee', flow: 1, saleId: sid, saleNo: no, paidWith: pay, payMode: p.mode, paidNow: paid, total: K.total, stockOut: true, closedAt: now, steps, history: (r.history || []).concat([{ st: 'facturee', at: now, by: BY.by }]) }, true));
       writes.push(fsSet('jobs/' + p.id, { status: 'facturee', updatedAt: now }));
@@ -6574,7 +6677,15 @@ async function vfXfer(tok, acc, amt) {
   if (!acc) return null; const L = await fsQuery(tok, 'accountFixes', ['accId', 'peer', 'peerName', 'amount', 'at', 'xfer', 'cancelOf'], ['accId', acc]).catch(() => []), off = {}; L.forEach(f => { if (f.cancelOf) { off[f.cancelOf] = 1; off[f.xfer] = 1; } });
   return L.filter(f => f.xfer && !off[f.xfer] && Math.round(+f.amount) === -amt && Date.now() - (+f.at || 0) < 3 * 864e5).sort((x, y) => (+y.at || 0) - (+x.at || 0))[0] || null;
 }
-async function bossOrder(env, name, a, one) {
+/* Les frais de paiement dits avec l'ordre (frais_paiement) vont dans la même fiche (v1002). */
+function feePrep(T, a, act) {
+  const v = a && a.frais_paiement; if (!T || !T.kind || !T.payload || v == null || v === '' || !/[1-9]/.test(String(v))) return T; feePut(T, v); const P = T.payload, b = P.op === 'svc' && P.b;
+  /* Salaire, prêt, transfert, bien… (act) : la dépense des frais, seule, avec le titre de la fiche. */
+  if (act && !P.fee && FEE_N[a.moyen]) { const s = Math.round(+a.montant || 0), m = feeAsk(v, s); if (m > 0 && !(s && m >= s)) { P.fee = { m, mode: a.moyen, a: s, dir: 'out', act, what: String(T.title || '').slice(0, 100) }; T.preview += '\nFrais ' + FEE_N[a.moyen] + ' : ' + fmtF(m) + ' F, notés tout seuls dans Dépenses en même temps.'; } }
+  if (!P.fee && !(b && b.fee)) T.preview += '\n⚠️ Frais de paiement (' + String(v).slice(0, 20) + ') pas ajoutés : ils vont seulement avec Wave, Orange Money, un virement ou un chèque, et restent plus petits que la somme.'; return T;
+}
+async function bossOrder(env, name, a, one) { return feePrep(await bossOrder0(env, name, a, one), a); }
+async function bossOrder0(env, name, a, one) {
   const tok = await saToken(env), M = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque', echange: 'Échange' };
   const isDay = j => /^\d{4}-\d{2}-\d{2}$/.test(String(j || ''));
   if (name === 'compte_paiement') {
@@ -6762,7 +6873,7 @@ const TEAM_RUN = {
   signaler_versement: async (env, a, who) => {
     const amt = Math.round(+a.montant || 0); if (!(amt > 0)) return { erreur: 'il manque le montant' };
     const mo = TEAM_M[a.moyen] ? a.moyen : 'especes';
-    return { pend: { kind: 'ech', title: 'Versement à Mandiaye', preview: 'Versement à Mandiaye : ' + fmtF(amt) + ' F (' + TEAM_M[mo] + ')' + (a.precision ? '\nPrécision : ' + String(a.precision).slice(0, 160) : '') + '\nL\'argent reste dans votre compte de versement jusqu\'à la confirmation de Mandiaye ; ensuite il passe tout seul dans Saloum Agro.', payload: { k: 'argent', vers: true, client: { name: who.name }, amount: amt, pay: mo, text: String(a.precision || '').slice(0, 300) } } };
+    return { pend: feePrep({ kind: 'ech', title: 'Versement à Mandiaye', preview: 'Versement à Mandiaye : ' + fmtF(amt) + ' F (' + TEAM_M[mo] + ')' + (a.precision ? '\nPrécision : ' + String(a.precision).slice(0, 160) : '') + '\nL\'argent reste dans votre compte de versement jusqu\'à la confirmation de Mandiaye ; ensuite il passe tout seul dans Saloum Agro.', payload: { k: 'argent', vers: true, client: { name: who.name }, amount: amt, pay: mo, text: String(a.precision || '').slice(0, 300) } }, a) };
   },
   signaler_argent_recu: async (env, a, who) => {
     /* Demande de Mandiaye (06/12/2026) : avec seulement le numéro de facture, on prend ce qui reste à payer ; et on demande toujours comment le client a payé. */
@@ -7981,7 +8092,7 @@ async function teamDo(env, C, who, P, phoneId) {
     const msg = who.name + ' (par WhatsApp) : ' + (d.vers ? 'versement de ' + fmtF(d.amount) + ' F (' + (TEAM_M[d.pay] || d.pay) + ')' : d.k === 'argent' ? fmtF(d.amount) + ' F reçus de ' + d.client.name + (d.saleNo ? ', facture ' + d.saleNo : '') + ' (' + (TEAM_M[d.pay] || d.pay) + ')' : 'facture demandée pour ' + d.client.name + ' : ' + d.text) + '. À confirmer dans le logiciel (Échanges).';
     try { await aiBoss(env, { boss: true }, d.vers ? 'Versement à confirmer' : d.k === 'argent' ? 'Argent reçu à confirmer' : 'Facture demandée', msg); } catch (e) {}
     try { const T = await aiTasks(env); if (T.bossIn && Date.now() - T.bossIn < 23.5 * 3600e3) await aiSend(env, phoneId, C.boss, msg); } catch (e) {}
-    return 'Fait : ' + (d.vers ? 'votre versement est signalé à Mandiaye. Il reste dans votre compte jusqu\'à sa confirmation, puis le virement vers Saloum Agro se fait tout seul.' : d.k === 'argent' ? 'c\'est signalé à Mandiaye ; il confirme et le paiement compte sur la facture.' : 'la demande de facture est envoyée à Mandiaye.');
+    return await feeTail(env, { kind: 'ech', payload: P.payload, who }, 'Fait : ' + (d.vers ? 'votre versement est signalé à Mandiaye. Il reste dans votre compte jusqu\'à sa confirmation, puis le virement vers Saloum Agro se fait tout seul.' : d.k === 'argent' ? 'c\'est signalé à Mandiaye ; il confirme et le paiement compte sur la facture.' : 'la demande de facture est envoyée à Mandiaye.'));
   } catch (e) { return 'Pas enregistré (' + String(e && e.message || e).slice(0, 80) + '). Répondez « oui » pour réessayer, ou faites-le dans le logiciel (Échanges).'; }
 }
 /* ===== Tout ce qui se fait dans le logiciel se fait aussi par l'assistant (le propriétaire, 23/12/2026 : « tout le système qui existe dans le logiciel, l'assistant doit pouvoir le faire
@@ -9321,6 +9432,16 @@ async function svOuv(tok, o) {
 }
 /* Toutes les actions. dry = seulement vérifier et montrer la fiche (assistant). Rend { ok, id, no, msg } ou { error } (ask = il manque une réponse), { dup } = déjà noté, à confirmer (force). */
 async function svDo(env, tok, w, b, dry) {
+  const r = await svDo0(env, tok, w, b, dry), R = b.recus || {}, L = b.fee ? [[b.fee.mode || b.mode, b.fee]] : Object.keys(R).filter(m => R[m] && R[m].fee).map(m => [m, R[m].fee]); if (dry || !r.ok || !L.length) return r;
+  /* Les frais du paiement (v1002) : notés avec lui, dans les frais de ce service. */
+  for (const [m, f] of L) {
+    const ids = (b._pays || []).filter(p => p.m === m).map(p => p.id); let z; if (!FEE_N[m] || (b.action === 'client' && !ids.length)) continue;
+    try { z = b.action === 'client' ? await feeDo(env, tok, { p: ids, mode: m, m: f.m, auto: !!f.auto, u: f.u }, { email: w.email, name: w.name, all: true, boss: w.boss, sw: w }) : +f.m > 0 ? await svDo0(env, tok, w, { action: 'frais', id: r.id || b.id, quoi: 'Frais ' + FEE_N[m], m: +f.m, mode: m, avec: b.avec, banque: true, force: true }, false) : { error: 'écrivez les frais' }; } catch (e) { z = { error: String(e && e.message || e).slice(0, 80) }; }
+    if (z.error) r.msg += ' ⚠️ Frais ' + FEE_N[m] + ' pas notés (' + z.error + ').'; else if (+z.m > 0 || b.action !== 'client') r.msg += ' Frais ' + FEE_N[m] + ' : ' + fmtF(z.m || f.m) + ' F notés dans Dépenses.';
+  }
+  return r;
+}
+async function svDo0(env, tok, w, b, dry) {
   const root = FS.replace('https://firestore.googleapis.com/v1/', ''), now = Date.now(), year = new Date().getFullYear(), day = s4Today(), rid = () => 'sv' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), F = v => fmtF(svR(v)) + ' F', BY = { by: w.email, byName: w.name }, no = m => ({ error: m }), ask = m => ({ error: m, ask: true });
   const [K, AC] = await Promise.all([repConf(tok), softAccts(tok)]), an = id => (AC.all.find(c => c.id === id) || {}).name || 'Main d\'œuvre', jr = (type, text) => bossDoc(root, 'journal', 'sv-' + rid(), Object.assign({ type, text: w.name + ' : ' + text }, BY)), act = String(b.action || ''), MOY = 'espèces, Wave, Orange Money, virement ou chèque ?', okM = m => PAYM_ALL.indexOf(m) >= 0;
   const H = (k, t) => Object.assign({ at: now, k, t: String(t).slice(0, 300) }, BY), G = (title, okt, L) => ({ ok: true, title, okt, preview: L.filter(Boolean).join('\n') }), tx = dry ? null : await fsTx(tok), rd = p => dry ? fsGet(p, tok).catch(() => null) : fsGetTx(tok, p, tx);
@@ -9434,7 +9555,7 @@ async function svDo(env, tok, w, b, dry) {
   const facture = async P => {
     const S = V.T, n = await softNo(tok, root, K[D.co].prefix, 'fac-' + D.co + '-' + year), sid = rid(), s = Object.assign({ no: n, items: svItems(D), total: S.total, sub: { ht: S.ht, tva: S.tva, rate: S.rate }, company: D.co, acct: OW[D.co], act: 'auto', pay: 'credit', received: 0, change: 0, due: S.total, paid: 0, site: SALE_SITES[0], status: 'validee', day, source: 'service', service: D.id, serviceNo: D.no, nostock: true, plate: D.plate, vehicle: svVeh(D), client: { name: D.client.name, phone: D.client.phone || '' }, clientKey: D.key }, BY);
     return { id: sid, no: n, W: [bossDoc(root, 'sales', sid, s)].concat(P.map(p => pay(sid, n, p))) };
-  }, pay = (sid, n, p) => bossDoc(root, 'payments', rid(), Object.assign({ saleId: sid, saleNo: n, clientKey: ck, clientName: D.client.name, amount: p.a, mode: p.m, act: 'auto', acct: w.hold || OW[D.co], service: D.id }, p.pv || {}, BY)); /* pv : le reçu du paiement (v1000) */
+  }, payId = m => { const i = rid(); (b._pays = b._pays || []).push({ id: i, m }); return i; }, pay = (sid, n, p) => bossDoc(root, 'payments', payId(p.m), Object.assign({ saleId: sid, saleNo: n, clientKey: ck, clientName: D.client.name, amount: p.a, mode: p.m, act: 'auto', acct: w.hold || OW[D.co], service: D.id }, p.pv || {}, BY)); /* pv : le reçu du paiement (v1000) */
   const envoi = async (sid, go) => { if (!go) return ''; const e = await sendSaleInvoice(env, sid, String(ck).replace(/-[ep]$/, '')).catch(z => String(z && z.message || z)); return e ? ' La facture n\'est pas partie sur WhatsApp (' + e + ').' : ' Sa facture est partie sur son WhatsApp.'; };
   if (act === 'client' || act === 'facture') {
     if (!(V.total > 0)) return ask('le prix que paie le client n\'est pas encore noté : dites-le d\'abord'); if (act === 'facture' && V.inv) return no('la facture ' + V.inv.no + ' est déjà faite');
@@ -9482,7 +9603,7 @@ async function svDo(env, tok, w, b, dry) {
     if (!(m > 0)) return ask(fr ? 'combien ?' : 'combien payer à ' + O.name + ' ? Il lui reste ' + F(O.left)); if (!fr && m > O.left) return no('il reste seulement ' + F(O.left) + ' à payer à ' + O.name + '. Si son prix a changé, modifiez d\'abord « L\'ouvrier reçoit »'); if (!okM(b.mode)) return ask('payé comment : ' + MOY);
     const twin = V.exps.some(e => e.status !== 'annulee' && e.svk === k && (fr || svOid(D, e.ouvId) === O.id) && svR(e.amount) === m && e.date === day);
     if (dry) return G((fr ? q : 'Payer ' + O.name) + ' · ' + D.no, fr ? 'noter ce frais' : 'payer l\'ouvrier', [twin ? '⚠️ Le même montant est déjà noté aujourd\'hui.' : '', (fr ? 'FRAIS DU SERVICE : ' + q + ', ' : 'PAYER L\'OUVRIER ' + O.name + ' : ') + F(m) + ' (' + PAYM_T[b.mode] + ')', head(D), fr ? '' : 'Reste à lui payer : ' + F(O.left) + ' → ' + F(O.left - m), 'L\'argent sort de : ' + an(ac)]); if (twin && !b.force) return { dup: 'Le même montant (' + F(m) + ') est déjà noté aujourd\'hui ' + (fr ? 'dans les frais de ce service.' : 'pour ' + O.name + '.') };
-    const cat = fr ? (/transport|taxi|carburant|essence|gasoil|remorqu|d[ée]pannage/i.test(q) ? 'carburant' : 'autres') : SV_OUV; await save({}, [H(k, fr ? 'Frais : ' + q + ', ' + F(m) + ' (' + PAYM_T[b.mode] + ')' : O.name + ' payé : ' + F(m) + ' (' + PAYM_T[b.mode] + ')' + (O.left - m ? ' · reste ' + F(O.left - m) : ' · tout est payé'))], (fr ? [] : [newCat(SV_OUV)]).concat([dep(D, k, m, b.mode, (fr ? q : O.name + ' · ' + job) + ' · ' + D.plate + ' · ' + D.no, cat, fr ? { svq: q } : { ouvId: O.id || '' })]), ['argent', (fr ? 'frais ' + q : O.name + ' (ouvrier) payé') + ' ' + F(m) + ' en ' + PAYM_T[b.mode]]);
+    const cat = fr ? (b.banque ? 'banque' : /transport|taxi|carburant|essence|gasoil|remorqu|d[ée]pannage/i.test(q) ? 'carburant' : 'autres') : SV_OUV; await save({}, [H(k, fr ? 'Frais : ' + q + ', ' + F(m) + ' (' + PAYM_T[b.mode] + ')' : O.name + ' payé : ' + F(m) + ' (' + PAYM_T[b.mode] + ')' + (O.left - m ? ' · reste ' + F(O.left - m) : ' · tout est payé'))], (fr ? [] : [newCat(SV_OUV)]).concat([dep(D, k, m, b.mode, (fr ? q : O.name + ' · ' + job) + ' · ' + D.plate + ' · ' + D.no, cat, fr ? Object.assign({ svq: q }, svFiles(b.files).length ? { files: svFiles(b.files) } : {}) : { ouvId: O.id || '' })]), ['argent', (fr ? 'frais ' + q : O.name + ' (ouvrier) payé') + ' ' + F(m) + ' en ' + PAYM_T[b.mode]]);
     return done((fr ? q + ' : ' + F(m) + ' noté' : O.name + ' payé : ' + F(m) + (O.left - m ? ', reste ' + F(O.left - m) : ', tout est payé')) + ', sorti de « ' + an(ac) + ' ».');
   }
   if (act === 'ligne' || act === 'ligneDel') {
@@ -9621,7 +9742,7 @@ Object.assign(SOFT_RUN, {
       const { list } = await svList(tok, q ? hit : x => x.status !== 'annule'), L = (q ? list : list.filter(x => x.st !== 'termine')).slice(0, 12); if (!L.length) return { info: q ? 'aucun service pour « ' + q + ' »' : 'aucun service en cours' };
       return { nombre: L.length, a_encaisser_chez_les_clients: F(L.reduce((t, x) => t + (x.st === 'annule' ? 0 : x.x.left), 0)), a_payer_aux_ouvriers: F(L.reduce((t, x) => t + (x.st === 'annule' ? 0 : x.x.wleft), 0)), services: L.map(x => ({ service: x.no, etat: SV_ST[x.st] + (x.late ? ' (en retard)' : ''), jour: x.day, prevu_pour: x.due || '', societe: SV_CO[x.co], client: (x.client || {}).name + ' ' + ((x.client || {}).phone || ''), proprietaire_du_vehicule: (x.owner || {}).name || undefined, pourquoi_un_autre_paie: x.cause || undefined, vehicule: x.plate + ' ' + (x.veh || ''), autres_vehicules: svCars(x).length ? svCars(x).map(c => c.plate + ' ' + (c.veh || '') + ', à ' + ((c.owner || {}).name || '')) : undefined, travail: x.job, ouvrier: [(x.ouv || {}).name, (x.ouv || {}).spec, (x.ouv || {}).tel].filter(Boolean).join(' · '), chaque_ouvrier: (x.ws || []).length > 1 ? x.ws.map(o => ({ ouvrier: [o.name, o.spec, o.tel].filter(Boolean).join(' · '), fait: o.jobs.join(', '), recoit: F(o.cost), deja_paye: F(o.wp), reste_a_lui_payer: F(o.left) })) : undefined, travaux_et_pieces: (x.lines || []).map(l => l.name + (l.t === 'p' ? ' × ' + softQ(l.qty) + ' (' + (SV_SRC[l.src] || 'sur la facture') + ')' : '') + (l.car ? ', sur ' + l.car : '') + (l.warranty ? ', garantie ' + l.warranty : '')), facture: x.inv ? x.inv.no + (x.inv.lie ? ' (déjà faite avant, reliée)' : '') : 'pas encore faite', pieces_sans_prix_d_achat: x.x.nc || undefined, client_paie: F(x.x.total), client_a_paye: F(x.x.got), client_doit: F(x.x.left), ouvrier_recoit: F(x.x.cost), ouvrier_paye: F(x.x.wp), reste_a_l_ouvrier: F(x.x.wleft), notre_benefice: fmtF(x.x.gain) + ' F', historique: (x.hist || []).slice(-8).map(h => new Date(+h.at || 0).toISOString().slice(0, 16).replace('T', ' ') + ' ' + h.byName + ' : ' + h.t) })) };
     }
-    const kind = (b, r) => r.error ? (r.ask ? { erreur: r.error } : { impossible: r.error }) : { kind: 'soft', title: r.title, preview: r.preview, ok: r.okt, payload: { op: 'svc', b, boss: W.boss, hold: W.hold } }, go = async b => kind(b, await svDo(env, tok, W, b, true)), avec = W.hold && a.avec_mon_argent !== false ? 'hold' : '';
+    const kind = (b, r) => r.error ? (r.ask ? { erreur: r.error } : { impossible: r.error }) : { kind: 'soft', title: r.title, preview: r.preview, ok: r.okt, payload: { op: 'svc', b, boss: W.boss, hold: W.hold } }, go = async b => feePrep(kind(b, await svDo(env, tok, W, b, true)), a), avec = W.hold && a.avec_mon_argent !== false ? 'hold' : '';
     const plusA = c => ({ plate: c.plaque || '', veh: c.vehicule, owner: c.proprietaire ? { name: c.proprietaire, phone: c.proprietaire_tel } : undefined, ouv: c.ouvrier ? { name: c.ouvrier, tel: c.ouvrier_tel, spec: c.metier } : undefined, job: c.travail || c.remarque, price: c.prix_client, cost: c.prix_ouvrier, warranty: c.garantie });
     /* La facture déjà faite, par son numéro (ou sa fin), sinon la seule de ce client ou de ce véhicule. */
     const facOf = async (o) => {
@@ -9659,6 +9780,11 @@ Object.assign(SOFT_RUN, {
     return { erreur: 'action inconnue' };
   }
 });
+/* Frais de paiement par WhatsApp (v1002) : la même case « frais_paiement » sur chaque outil qui paie ou encaisse, donc une seule fiche et un seul « oui ». FEE_SOFT : la société qui paie ces frais
+   quand l'argent n'est ni le paiement d'un client ni celui d'un fournisseur (salaire, prêt, transfert, bien…). */
+const FEE_CO = a => (a.societe === 'SA' ? 'auto' : 'suns'), FEE_SOFT = { salaires: () => 'commun', prets_emprunts: () => 'commun', nouvel_emprunt: () => 'commun', transferer_compte: () => 'commun', mouvement_caisse: () => 'commun', tva_tresor: () => 'suns', achat_entreprise: FEE_CO, patrimoine: FEE_CO, vehicule_revente: () => 'auto', vente_services: a => (a.societe === 'SUNUS' ? 'suns' : 'auto') };
+Object.keys(FEE_SOFT).forEach(k => { const f = SOFT_RUN[k]; if (f) SOFT_RUN[k] = async (env, a, who) => feePrep(await f(env, a, who), a, FEE_SOFT[k](a || {})); });
+BOSS_TOOLS.concat(TEAM_TOOLS).forEach(t => { if (['encaisser_paiement', 'faire_vente', 'facturer_reparation', 'noter_depense', 'payer_fournisseur', 'payer_commande_fournisseur', 'signaler_versement', 'service_exterieur'].concat(Object.keys(FEE_SOFT)).indexOf(t.name) >= 0) t.input_schema.properties.frais_paiement = { type: 'string', description: 'Les FRAIS de ce paiement (Wave, Orange Money, banque), s\'ils sont dits : en francs (« 283 ») ou en pourcentage (« 1% »). « 28250f -1% frais wave » : montant 28250, moyen wave, frais_paiement « 1% ». Ils se notent tout seuls dans Dépenses avec ce paiement, dans la même fiche : ne prépare JAMAIS une 2e fiche noter_depense pour eux, et ne les retire pas du montant. Pas dits : laisse vide, ne les devine pas (ils sont lus sur la photo du reçu quand elle est envoyée).' }; });
 async function softDo5(env, c, H) {
   const { tok, root, p, now, rid, BY, jr } = c, { stop, get, go, put, moves, st, new2, raw } = H, enc = encodeURIComponent, forget = async () => { try { BOSS_MEM = null; await aiSave(env, '_clientsTous', {}); } catch (e) {} };
   if (p.op === 's5lieu') {

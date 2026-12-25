@@ -158,6 +158,7 @@
         '<div class="grid2f"><label class="field"><span>Payé par</span><select class="input" id="rpM">' + [['virement', 'Virement'], ['especes', 'Espèces'], ['wave', 'Wave'], ['om', 'Orange Money'], ['cheque', 'Chèque']].map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === (e ? 'virement' : 'especes') ? ' selected' : '') + '>' + m[1] + '</option>'; }).join('') + '</select></label><div id="rpAc"></div></div>' +
         '<label class="field"><span>Note</span><input class="input" id="rpN" maxlength="140"></label><button class="btn full" id="rpGo">Enregistrer</button>', function (el, close) {
           acctSelect(el.querySelector('#rpAc'), e ? 'Sorti du compte' : 'Entré dans le compte', l.acct);
+          var FE = window.SU_FRAIS(el, { sel: '#rpM', dir: e ? 'out' : 'in', amt: function () { return Math.round(+el.querySelector('#rpA').value || 0); }, act: 'commun', acct: function () { return (el.querySelector('#acSel') || {}).value || ''; }, day: function () { return el.querySelector('#rpD').value; }, what: 'remboursement, ' + l.name });
           el.querySelector('#rpGo').onclick = function () {
             var amt = Math.round(+el.querySelector('#rpA').value || 0), d = el.querySelector('#rpD').value, it = e ? Math.max(0, Math.round(+el.querySelector('#rpI').value || 0)) : null;
             if (!(amt > 0)) return a.toast('Écrivez le montant'); if (!d) return a.toast('Choisissez la date');
@@ -166,7 +167,7 @@
             if (e && window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: el.querySelector('#rpM').value, a: amt }], acct: el.querySelector('#acSel').value, to: l.name, what: 'Remboursement de l\'emprunt' })) return;
             this.disabled = true;
             a.db.collection('loanPays').add(Object.assign({ loanId: l.id, kind: l.kind, amount: amt, date: d, mode: el.querySelector('#rpM').value, acct: el.querySelector('#acSel').value, note: el.querySelector('#rpN').value.trim(), by: a.S.email, byName: a.myName(), at: Date.now() }, e ? { interest: it } : {}))
-              .then(function () { a.log('argent', a.myName() + ' : remboursement ' + (e ? 'de l\'emprunt ' : 'du prêt de ') + l.name + ' (' + l.no + ') · ' + F(amt)); a.toast('Remboursement enregistré'); close(); if (done) done(); })
+              .then(function () { a.log('argent', a.myName() + ' : remboursement ' + (e ? 'de l\'emprunt ' : 'du prêt de ') + l.name + ' (' + l.no + ') · ' + F(amt)); a.toast('Remboursement enregistré'); close(); FE.save(); if (done) done(); })
               .catch(function (x) { this.disabled = false; a.toast('Refusé (' + (x.code || 'erreur') + ')'); }.bind(this));
           };
         });
@@ -202,6 +203,7 @@
         $('lnX').onchange = function () { $('lnXb').hidden = !this.checked; };
         var sum = function () { if (!e) return; var l = { amount: +$('lnA').value, months: +$('lnM').value, rate: +$('lnT').value, monthly: +$('lnMo').value }, m = monthly(l); $('lnSum').innerHTML = m ? 'Mensualité : <b>' + a.fmt(m) + ' F</b> pendant ' + (l.months || '?') + ' mois · coût total des intérêts : <b>' + a.fmt(Math.max(0, m * (l.months || 0) - l.amount)) + ' F</b>' : 'Écrivez le montant, la durée et le taux : la mensualité se calcule toute seule.'; };
         ['lnA', 'lnM', 'lnT', 'lnMo'].forEach(function (i) { if ($(i)) $(i).oninput = sum; });
+        var FE = window.SU_FRAIS(el, { sel: '#lnMd', dir: e ? 'in' : 'out', off: function () { return $('lnX').checked; }, amt: function () { return Math.round(+$('lnA').value || 0); }, act: 'commun', acct: function () { return $('acSel') ? $('acSel').value : ''; }, day: function () { return $('lnD').value; }, what: function () { return (e ? 'emprunt, ' : 'prêt à ') + $('lnN').value.trim(); } });
         $('lnGo').onclick = function () {
           var n = $('lnN').value.trim(), amt = Math.round(+$('lnA').value || 0), d = $('lnD').value, b = this;
           if (n.length < 2) return a.toast(e ? 'Écrivez le nom de la banque' : 'Écrivez le nom de la personne'); if (!(amt > 0)) return a.toast('Écrivez le montant'); if (!d) return a.toast('Choisissez la date');
@@ -215,7 +217,7 @@
           /* Numéro suivi : EMP-2026-1, PRT-2026-1… (compteur dans counters, comme les achats). */
           var cnt = a.db.collection('counters').doc((e ? 'emp-' : 'prt-') + d.slice(0, 4));
           a.db.runTransaction(function (tx) { return tx.get(cnt).then(function (c) { var v = ((c.exists && c.data().n) || 0) + 1; tx.set(cnt, { n: v }); doc.no = (e ? 'EMP-' : 'PRT-') + d.slice(0, 4) + '-' + v; tx.set(a.db.collection('loans').doc(), doc); }); })
-            .then(function () { a.log('argent', a.myName() + ' a enregistré ' + (e ? 'l\'emprunt ' : 'le prêt ') + doc.no + ' · ' + n + ' · ' + a.fmt(amt) + ' F' + (x ? ' (déjà en cours)' : '')); a.toast('Enregistré'); close(); if (done) done(); })
+            .then(function () { a.log('argent', a.myName() + ' a enregistré ' + (e ? 'l\'emprunt ' : 'le prêt ') + doc.no + ' · ' + n + ' · ' + a.fmt(amt) + ' F' + (x ? ' (déjà en cours)' : '')); a.toast('Enregistré'); close(); FE.save(); if (done) done(); })
             .catch(function (er) { b.disabled = false; a.toast('Refusé (' + (er.code || 'erreur') + ')'); });
         };
       });

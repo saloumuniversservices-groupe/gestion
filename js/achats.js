@@ -196,12 +196,13 @@
       '<button class="btn full" id="avGo">Enregistrer le paiement</button>',
       function (el, close) {
         if (window.SU_ACCT) window.SU_ACCT.mount(el, o.site, '', SU_ACT_OF((o.items || []).map(function (l) { return { cat: l.cat, qty: l.qty, price: l.cost }; })) === 'agro' ? 'agro' : 'auto');
+        var FE = window.SU_FRAIS(el, { sel: 'avm', amt: function () { return Math.round(+el.querySelector('#avA').value || 0); }, act: SU_ACT_OF((o.items || []).map(function (l) { return { cat: l.cat, qty: l.qty, price: l.cost }; })) === 'agro' ? 'agro' : 'auto', acct: function () { return window.SU_ACCT ? window.SU_ACCT.read(el) : ''; }, what: (s.name || 'fournisseur') + ', commande ' + (o.no || oid) }); /* frais de paiement (v1002) */
         el.querySelector('#avGo').onclick = function () {
           var v = Math.round(+el.querySelector('#avA').value || 0), m = el.querySelector('input[name=avm]:checked').value; if (!(v > 0)) return a.toast('Écrivez le montant payé');
           var btn = this; if (window.SU_VERIF && window.SU_VERIF.gate(btn, { lines: [{ m: m, a: v }], acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', act: 'auto', to: s.name || '', what: 'Payer la commande ' + (o.no || oid) })) return; if (a.dupGate && a.dupGate(btn, function () { return Promise.resolve((D.pay || []).filter(function (p) { return p.purchaseId === advKey(sid, o, oid) && Math.round(+p.amount || 0) === v; }).map(function (p) { return 'Paiement de ' + a.fmt(v) + ' F déjà noté sur cette commande (' + (PAY[p.mode] || p.mode || '') + ')'; })); }, 'Ce paiement')) return;
           btn.disabled = true;
           a.db.collection('supplierPayments').add({ purchaseId: advKey(sid, o, oid), purchaseNo: 'Commande ' + (o.no || oid), supplierId: sid, supplierName: s.name || '', act: SU_ACT_OF((o.items || []).map(function (l) { return { cat: l.cat, qty: l.qty, price: l.cost }; })), amount: v, mode: m, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', by: a.S.email, byName: a.myName(), at: a.TS() })
-            .then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(v) + ' F à ' + (s.name || 'un fournisseur') + ' pour la commande ' + (o.no || oid) + ', avant la réception (' + PAY[m] + ')'); close(); a.toast('Paiement enregistré'); })
+            .then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(v) + ' F à ' + (s.name || 'un fournisseur') + ' pour la commande ' + (o.no || oid) + ', avant la réception (' + PAY[m] + ')'); close(); a.toast('Paiement enregistré'); FE.save(); })
             .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
@@ -215,13 +216,14 @@
       '<button class="btn full" id="qGo">Enregistrer le paiement</button>',
       function (el, close) {
         if (window.SU_ACCT) window.SU_ACCT.mount(el, p.site, '', payAct(p));
+        var FE = window.SU_FRAIS(el, { sel: 'qm', amt: function () { return Math.round(+el.querySelector('#qA').value || 0); }, act: payAct(p), acct: function () { return window.SU_ACCT ? window.SU_ACCT.read(el) : ''; }, what: (p.supplierName || 'fournisseur') + ', achat ' + p.no });
         el.querySelector('#qGo').onclick = function () {
           var amt = Math.round(+el.querySelector('#qA').value || 0), m = el.querySelector('input[name=qm]:checked').value;
           if (!(amt > 0) || amt > p.left) return a.toast('Montant entre 1 et ' + a.fmt(p.left) + ' F');
           if (window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: m, a: amt }], acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', act: payAct(p), to: p.supplierName || '', what: 'Payer l\'achat ' + p.no })) return;
           this.disabled = true;
           a.db.collection('supplierPayments').add({ purchaseId: p.id, purchaseNo: p.no, supplierId: p.supplierId, supplierName: p.supplierName || '', act: p.act || SU_ACT_OF((p.items || []).map(function (l) { return { cat: l.cat, qty: l.qty, price: l.cost }; })), amount: amt, mode: m, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', by: a.S.email, byName: a.myName(), at: a.TS() })
-            .then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(amt) + ' F à ' + (p.supplierName || 'un fournisseur') + ' (' + PAY[m] + ', ' + p.no + ')'); close(); a.toast('Paiement enregistré'); })
+            .then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(amt) + ' F à ' + (p.supplierName || 'un fournisseur') + ' (' + PAY[m] + ', ' + p.no + ')'); close(); a.toast('Paiement enregistré'); FE.save(); })
             .catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
@@ -260,6 +262,7 @@
         };
         el.addEventListener('change', function (e) { if (!e.target || e.target.name !== 'pzm') return; var on = sel() === 'plus'; el.querySelector('#pzMulti').hidden = !on; el.querySelector('#pzA').closest('.field').hidden = on; if (on && !MP) MP = a.multiPay(el.querySelector('#pzMulti'), Math.min(due, Math.round(+el.querySelector('#pzA').value || due)), PAY); show(); });
         el.addEventListener('input', show); el.addEventListener('change', show); show();
+        var FE = window.SU_FRAIS(el, { sel: 'pzm', amt: amtOf, lines: function () { return sel() === 'plus' && MP ? MP.get() : []; }, act: one || 'auto', acct: function () { return mix || !window.SU_ACCT ? '' : window.SU_ACCT.read(el); }, what: s.name || 'fournisseur' });
         el.querySelector('#pzGo').onclick = function () {
           var mode = sel(), lines = mode === 'plus' ? (MP ? MP.get() : []) : null, amt = amtOf();
           if (!(amt > 0)) return a.toast('Écrivez le montant payé');
@@ -273,7 +276,7 @@
           lines.forEach(function (ln) { var left = ln.a; open.forEach(function (p, i) { if (left <= 0 || lefts[i] <= 0) return; var part = Math.min(left, lefts[i]); left -= part; lefts[i] -= part; if (nos.indexOf(p.no) < 0) nos.push(p.no);
             b.set(a.db.collection('supplierPayments').doc(), { purchaseId: p.id, purchaseNo: p.no, supplierId: s.id, supplierName: s.name || p.supplierName || '', act: actOfP(p), amount: part, mode: ln.m, acct: mix ? acOf(p) : acct, by: a.S.email, byName: a.myName(), at: a.TS() }); }); });
           btn.disabled = true;
-          b.commit().then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(amt) + ' F à ' + (s.name || 'un fournisseur') + ' (' + lines.map(function (l) { return PAY[l.m] + (lines.length > 1 ? ' ' + a.fmt(l.a) + ' F' : ''); }).join(' + ') + ') : ' + nos.join(', ')); close(); a.toast('Paiement enregistré : ' + nos.length + ' achat' + (nos.length > 1 ? 's' : '') + ' réglé' + (nos.length > 1 ? 's' : '')); })
+          b.commit().then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(amt) + ' F à ' + (s.name || 'un fournisseur') + ' (' + lines.map(function (l) { return PAY[l.m] + (lines.length > 1 ? ' ' + a.fmt(l.a) + ' F' : ''); }).join(' + ') + ') : ' + nos.join(', ')); close(); a.toast('Paiement enregistré : ' + nos.length + ' achat' + (nos.length > 1 ? 's' : '') + ' réglé' + (nos.length > 1 ? 's' : '')); FE.save(); })
             .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
@@ -1351,7 +1354,9 @@
       '<div id="xAtt"></div>' +
       '<button class="btn full" id="xGo">Enregistrer</button>',
       function (el, close) {
-        if (window.SU_ACCT) window.SU_ACCT.mount(el, ''); AT = a.attach(el.querySelector('#xAtt'), 'depenses');
+        if (window.SU_ACCT) window.SU_ACCT.mount(el, ''); AT = a.attach(el.querySelector('#xAtt'), 'depenses', { on: function (n) { if (n && !LR) setTimeout(function () { FE.look(AT.get()); }, 0); } });
+        /* Frais de paiement (v1002) : une 2e dépense, notée en même temps ; « dans » : la somme lue sur une capture Wave contient déjà ses frais. LR : « Lire un reçu » lit déjà la photo. */
+        var LR = false, FE = window.SU_FRAIS(el, { sel: 'xm', files: true, dans: true, amt: function () { return Math.round(+el.querySelector('#xA').value || 0); }, act: function () { return (el.querySelector('input[name=xa]:checked') || {}).value || ''; }, acct: function () { return window.SU_ACCT ? window.SU_ACCT.read(el) : ''; }, day: function () { return el.querySelector('#xD').value; }, what: function () { var c = el.querySelector('#xC'), n = el.querySelector('#xN').value.trim(); return n || (c.options[c.selectedIndex] || {}).text || 'dépense'; } });
         /* Remplie d'avance (Suivi des cultures) ; une culture choisie pour Semences, Engrais ou Traitements met l'activité sur Saloum Agro. */
         var xC = el.querySelector('#xC'), xCu = el.querySelector('#xCu'), cuW = el.querySelector('#xCuW'), CL0 = [];
         if (o.cat && [].some.call(xC.options, function (op) { return op.value === o.cat; })) xC.value = o.cat;
@@ -1398,7 +1403,7 @@
           var f = this.files[0], st = el.querySelector('#xRs'), lab = el.querySelector('#xRd'); this.value = ''; if (!f) return;
           var pdf = f.type === 'application/pdf'; if (!pdf && !/^image\//.test(f.type)) return a.toast('Seulement une photo ou un PDF');
           if (pdf && f.size > 10e6) return a.toast('PDF trop lourd (10 Mo au plus)');
-          var say = function (t) { st.textContent = t; }; lab.classList.add('disabled'); say('Lecture du reçu…');
+          var say = function (t) { st.textContent = t; }; LR = true; lab.classList.add('disabled'); say('Lecture du reçu…');
           var blobP = pdf ? Promise.resolve(f) : new Promise(function (ok, ko) { var img = new Image(), url = URL.createObjectURL(f);
             img.onload = function () { var k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(function (b) { b ? ok(b) : ko('photo'); }, 'image/jpeg', 0.8); };
             img.onerror = function () { ko('photo'); }; img.src = url; });
@@ -1412,7 +1417,7 @@
             var act = (el.querySelector('input[name=xa]:checked') || {}).value || '';
             var cuOn = !!(cuCan() && xCu.value) || !!o.culture; /* une culture choisie : la fiche se remplit ici, pour garder la culture */
             return Promise.all([b64, up]).then(function (res) { return window.SU_CLIENTS.waCall('/wa/recu', { type: type, data: res[0], cats: cats, confirm: !cuOn, act: act, files: AT ? AT.get() : [] }); }).then(function suite(j) {
-              var r = (j || {}).r || {}; lab.classList.remove('disabled');
+              var r = (j || {}).r || {}; lab.classList.remove('disabled'); LR = false; if (r.transfert && +r.transfert.frais > 0) FE.give(r.transfert);
               /* Un papier de ventes n'est jamais une dépense (le propriétaire, 24/12/2026 : « pour tout le logiciel il doit toujours distinguer les papiers de vente et dépense », v967) :
                  rien n'est rempli ni enregistré ; la page le dit, et la personne choisit. */
               if (j && j.vente && !j.vente.non) { venAsk(j, function () { j.vente.non = true; suite(j); }); return; }
@@ -1456,7 +1461,7 @@
             var cid = cuCan() ? xCu.value : '', cnm = cid ? ((xCu.options[xCu.selectedIndex] || {}).text || '').replace(/ \(terminée\)$/, '') : '';
             if (cid) { var ra = el.querySelector('input[name=xa][value=agro]'); if (ra) ra.checked = true; } /* reliée à une culture = Saloum Agro */
             var act = el.querySelector('input[name=xa]:checked').value, base = Object.assign(rec, { files: AT ? AT.get() : [], cat: cat, act: act, amount: amt, date: day, mode: el.querySelector('input[name=xm]:checked').value, note: el.querySelector('#xN').value.trim(), photo: photo, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', status: 'ok', by: a.S.email, byName: a.myName(), at: a.TS() });
-            var col = a.db.collection('expenses'), ok = function (ref, linked) { a.log('argent', a.myName() + ' a noté une dépense (' + SU_ACTS[act] + ') : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F' + (cid ? ' · culture ' + cnm : '')); close(); a.toast('Dépense enregistrée : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F' + (cid && linked !== false ? ' · comptée dans la culture' : '')); if (o.done) o.done(ref && ref.id); };
+            var col = a.db.collection('expenses'), ok = function (ref, linked) { a.log('argent', a.myName() + ' a noté une dépense (' + SU_ACTS[act] + ') : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F' + (cid ? ' · culture ' + cnm : '')); close(); a.toast('Dépense enregistrée : ' + (EXP[cat] || cat) + ' · ' + a.fmt(amt) + ' F' + (cid && linked !== false ? ' · comptée dans la culture' : '')); FE.save(); if (o.done) o.done(ref && ref.id); };
             col.add(cid ? Object.assign({}, base, { culture: cid, cultureName: cnm }) : base).then(function (ref) { ok(ref); })
               .catch(function (e) {
                 /* Si la base refusait les deux nouvelles cases, la dépense s'enregistre sans elles, puis le relais la relie à la culture. */

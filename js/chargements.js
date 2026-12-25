@@ -901,7 +901,7 @@
       };
       el.addEventListener('change', show); $('rM').addEventListener('input', function () { touched = true; show(); }); show();
       /* Le reçu Wave, Orange Money… de ce qu'il remet (v1000) : gardé sur le paiement, comme preuve. */
-      var md = function () { return (el.querySelector('input[name=rP]:checked') || {}).value || ''; }, RB = window.SU_PREUVE ? window.SU_PREUVE.box($('rV'), { key: function () { return V.key || V.tel || ''; } }) : null, recSet = function () { if (RB) RB.set([md()]); }; el.addEventListener('change', recSet); recSet();
+      var md = function () { return (el.querySelector('input[name=rP]:checked') || {}).value || ''; }, RB = window.SU_PREUVE ? window.SU_PREUVE.box($('rV'), { key: function () { return V.key || V.tel || ''; }, amt: function () { return Math.round(num($('rM').value)); } }) : null, recSet = function () { if (RB) RB.set([md()]); }; el.addEventListener('change', recSet); recSet();
       $('rGo').onclick = function () {
         var F = fp(), m = Math.round(num($('rM').value)), b = this, err = function (t) { $('rE').textContent = t; $('rE').hidden = !t; };
         if (m < 0) return err('Écrivez la somme remise.'); if (!m && !F.t) return err('Écrivez la somme remise.');
@@ -910,7 +910,7 @@
         if (RB && RB.busy()) return err('Le reçu est en train de partir : attendez un instant.');
         b.disabled = true;
         window.SU_CLIENTS.waCall('/wa/lot', { action: 'remise', recu: RB ? RB.get()[md()] : null, lot: L.id, v: V.id, m: m, moyen: (el.querySelector('input[name=rP]:checked') || {}).value || 'especes', frais: F.ids, avance: true, name: a.myName() })
-          .then(function (j) { close(); a.toast((j.m ? a.fmt(j.m) + ' F remis' : 'Frais comptés') + (j.av ? ' · dont avance ' + a.fmt(j.av) + ' F' : '') + (j.fp ? ' · frais ' + a.fmt(j.fp) + ' F notés dans Dépenses' : '') + (j.av ? '' : ' · il doit encore ' + a.fmt(j.left) + ' F')); })
+          .then(function (j) { close(); a.toast((j.m ? a.fmt(j.m) + ' F remis' : 'Frais comptés') + (j.av ? ' · dont avance ' + a.fmt(j.av) + ' F' : '') + (j.fp ? ' · frais ' + a.fmt(j.fp) + ' F notés dans Dépenses' : '') + (j.fee || '') + (j.av ? '' : ' · il doit encore ' + a.fmt(j.left) + ' F')); })
           .catch(function (e) { b.disabled = false; err('Refusé (' + errOf(e) + ').'); });
       };
     });
@@ -1077,10 +1077,11 @@
   function comSheet(L, v) {
     var a = A();
     a.sheet('<h2>Payer la commission de ' + a.esc(v.V.name) + '</h2><label class="field"><span>Montant (F)</span><input class="input" id="cM" type="number" inputmode="numeric" value="' + v.comDue + '"></label><div class="field"><span>Payé en</span>' + radios('cP', 'especes') + '</div><button class="btn full" id="cGo">Enregistrer</button>', function (el, close) {
+      var FE = window.SU_FRAIS(el, { sel: 'cP', amt: function () { return Math.round(num(el.querySelector('#cM').value)); }, what: 'commission de ' + v.V.name, put: function (D) { window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: D.mode, name: a.myName(), frais: [{ k: 'autre', cat: 'banque', label: ('Frais ' + ({ wave: 'Wave', om: 'Orange Money' }[D.mode] || 'de banque') + ' ' + v.V.name).slice(0, 40), m: D.m, d: D.day, txt: D.what.slice(0, 80) }] }).then(function () { a.toast('Frais de paiement : ' + a.fmt(D.m) + ' F notés dans Dépenses et dans ce chargement'); }, function (e) { a.toast('Frais de paiement pas notés (' + errOf(e) + ')'); }); } });
       el.querySelector('#cGo').onclick = function () {
         var m = Math.round(num(el.querySelector('#cM').value)), b = this; if (!(m > 0)) return a.toast('Écrivez le montant'); b.disabled = true;
         window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: el.querySelector('input[name=cP]:checked').value, name: a.myName(), frais: [{ k: 'commission', m: m, v: v.V.id, txt: 'Commission de ' + v.V.name + ' (' + a.qty(v.sold) + ' ' + un(L, v.sold) + ' vendus)', d: day() }] })
-          .then(function () { close(); a.toast('Commission payée, notée dans Dépenses'); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
+          .then(function () { close(); a.toast('Commission payée, notée dans Dépenses'); FE.save(); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
       };
     });
   }
@@ -1110,6 +1111,7 @@
         if (N.dataset.u !== u) { N.dataset.u = u; N.value = ''; }
       };
       el.addEventListener('change', function () { var w = val('fW'); $('fPw').hidden = !!w; $('fWh').hidden = !w; $('fLw').hidden = val('fK') !== 'autre'; kUp(); }); kUp();
+      var FE = window.SU_FRAIS(el, { sel: 'fP', off: function () { return !!val('fW'); }, amt: function () { var u = val('fU') || 't', m = num($('fM').value); return Math.round(u === 't' ? m : u === 'u' ? m * (+L.q || 0) : m * num($('fN').value)); }, day: function () { return $('fD').value; }, what: function () { var k = val('fK'); return k === 'autre' ? $('fL').value.trim() : (fnd(K, function (z) { return z[0] === k; }) || ['', 'frais'])[1]; }, put: function (D) { window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: D.mode, name: a.myName(), frais: [{ k: 'autre', cat: 'banque', label: ('Frais ' + ({ wave: 'Wave', om: 'Orange Money' }[D.mode] || 'de banque') + ' ' + (val('fK') === 'autre' ? $('fL').value.trim() : val('fK'))).slice(0, 40), m: D.m, d: D.day, txt: D.what.slice(0, 80) }] }).then(function () { a.toast('Frais de paiement : ' + a.fmt(D.m) + ' F notés dans Dépenses et dans ce chargement'); }, function (e) { a.toast('Frais de paiement pas notés (' + errOf(e) + ')'); }); } });
       $('fGo').onclick = function () {
         var k = val('fK') || 'recolte', m = Math.round(num($('fM').value)), u = val('fU') || 't', q = +L.q || 0, b = this; if (!(m > 0)) return a.toast('Écrivez le montant');
         var byN = u !== 't' && u !== 'u', np = byN ? (u === 'p' ? Math.round(num($('fN').value)) : r3(num($('fN').value))) : 0; if (byN && !(np > 0)) return a.toast('Écrivez le nombre de ' + uLab(u, 2));
@@ -1122,7 +1124,7 @@
         if (dup) return a.toast('Déjà noté dans ce chargement : ' + (dup.label || k) + ' ' + a.fmt(dup.m) + ' F' + (dup.d ? ' le ' + frD(dup.d) : '') + '. Si c\'est un autre frais pareil, choisissez « Autre frais » et donnez-lui son propre nom (ex. « Transport 2e voyage »).');
         b.disabled = true;
         window.SU_CLIENTS.waCall('/wa/lot', { action: 'frais', lot: L.id, moyen: el.querySelector('input[name=fP]:checked').value, name: a.myName(), frais: [{ k: k, label: $('fL').value.trim(), m: tot, txt: (k === 'autre' ? $('fL').value.trim() + ' · ' : '') + (u === 'u' ? a.qty(q) + ' ' + un(L, q) + ' × ' + a.fmt(m) + ' F' : byN ? a.qty(np) + ' ' + uLab(u, np) + ' × ' + a.fmt(m) + ' F' : 'en tout'), d: $('fD').value || day(), pv: val('fW') }] })
-          .then(function (j) { close(); a.toast(j.pend ? 'Frais à la charge du vendeur : ' + a.fmt(j.pend) + ' F' : 'Frais noté dans Dépenses : ' + a.fmt(j.total) + ' F, au ' + frD($('fD').value || day())); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
+          .then(function (j) { close(); a.toast(j.pend ? 'Frais à la charge du vendeur : ' + a.fmt(j.pend) + ' F' : 'Frais noté dans Dépenses : ' + a.fmt(j.total) + ' F, au ' + frD($('fD').value || day())); if (!j.pend) FE.save(); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + errOf(e) + ')'); });
       };
     });
   }
