@@ -156,11 +156,9 @@
         window.SU_STOCK.watchProducts(function (l) { products = l || []; });
         if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn($('vQ'));
         $('vQ').oninput = function () {
-          var q = this.value.trim().toLowerCase(), r = $('vR'); if (q.length < 2) { r.hidden = true; return; }
-          var m = products.filter(function (p) { return String(p.name).toLowerCase().indexOf(q) >= 0 || String(p.ref || '').toLowerCase().indexOf(q) >= 0; });
-          if (a.sortList) m = a.sortList('pieces', m, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; });
-          m = m.slice(0, 12);
-          r.hidden = !m.length; r.innerHTML = m.map(function (p) { return window.SU_STOCK.pickRow(p, 'data-add="' + esc(p.id) + '"'); }).join('');
+          var q = $('vQ').value.trim().toLowerCase(), r = $('vR'); if (q.length < 2) { r.hidden = true; return; }
+          var m = window.SU_CHERCHE(products, q), pt = window.SU_CHERCHE.part(r, q, m, 20, function () { $('vQ').oninput(); }); /* le plus conforme d'abord, ruptures comprises (v1004) */
+          r.hidden = false; r.innerHTML = m.length ? pt.l.map(function (p) { return window.SU_STOCK.pickRow(p, 'data-add="' + esc(p.id) + '"'); }).join('') + pt.h : '<div class="empty">Aucun produit pour « ' + esc($('vQ').value.trim()) + ' ».</div>';
         };
         el.addEventListener('su-sort', function (e) { if (e.detail.key === 'pieces' && $('vQ').value.trim().length >= 2) $('vQ').oninput.call($('vQ')); });
         $('vR').onclick = function (e) {

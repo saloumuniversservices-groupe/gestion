@@ -165,13 +165,15 @@
         if (!canSell(p)) return false;
         if (agroOn && !SU_IS_AGRO(p.cat)) return false; /* vente agro : seulement fruits, légumes, poissons */
         if (st.shop === 'auto' ? sh !== 'auto' : st.shop === 'pep' ? !p.pep : (st.shop !== 'tout' && (p.pep || p.cat !== st.shop))) return false; /* les plants ont leur onglet (v975) */
-        return !q || (cpf ? cpf.hay({ nom: [p.name].concat(p.aka || [], p.pep ? ['pépinière', 'pepiniere'] : []).join(' '), ref: p.ref, code: p.barcode }) : [p.name, p.ref, p.barcode].join(' ')).toLowerCase().indexOf(q) >= 0;
+        return true;
       });
-      if (a.sortList) l = a.sortList('pieces', l, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; });
+      /* Le plus conforme à ce qui est écrit d'abord, ruptures comprises (SU_CHERCHE de data.js, v1004) ; sans recherche, l'ordre de « Trier ». */
+      if (q) l = window.SU_CHERCHE(l, q, { f: cpf ? cpf.k() : 'tout' }); else if (a.sortList) l = a.sortList('pieces', l, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; });
       /* Fiches à compléter : outil partagé SU_STOCK.fixKit (mêmes touches partout où les produits s'affichent). */
       var fx = agroOn ? null : FX; /* vente agro : pas de « Sans réf. », « Sans prix »… (12/12/2026) */
       if (fx) l = fx.apply(l);
-      el.innerHTML = (fx ? fx.banner() : '') + (l.length ? l.slice(0, fx && fx.on === 'dbl' ? 600 : 120).map(function (p) { return (fx ? fx.head(p) : '') + tileOf(p); }).join('') : '<div class="empty">' + (fx && fx.on ? 'Rien à compléter ici.' : products.length ? 'Aucun produit.' : 'Aucun produit dans le stock. Ajoutez-les d\'abord dans Produits.') + '</div>');
+      var pt = window.SU_CHERCHE.part(el, [q, st.shop, agroOn, fx ? fx.on : ''].join('|'), l, fx && fx.on === 'dbl' ? 600 : 120, function () { drawTiles(); });
+      el.innerHTML = (fx ? fx.banner() : '') + (l.length ? pt.l.map(function (p) { return (fx ? fx.head(p) : '') + tileOf(p); }).join('') + pt.h : '<div class="empty">' + (fx && fx.on ? 'Rien à compléter ici.' : products.length ? (q ? 'Aucun produit pour « ' + esc(st.q.trim()) + ' ».' : 'Aucun produit.') : 'Aucun produit dans le stock. Ajoutez-les d\'abord dans Produits.') + '</div>');
     };
     /* Le « + » ajoute tout de suite ; toucher le reste de la case ouvre la fiche de l'article. */
     if (FX) FX.wire(document.getElementById('cTiles'));

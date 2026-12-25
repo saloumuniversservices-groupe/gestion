@@ -531,9 +531,11 @@
         if (st.f === 'retard' && !(m.late > 0)) return false;
         if (st.f === 'sansnum' && m.wa) return false;
         if (st.c !== 'toutes' && m.cat !== st.c) return false;
-        var on = function (f) { return !cpf || cpf.on(f); };
-        return !q || (on('nom') && (String(m.name || '').toLowerCase().indexOf(q) >= 0 || String(m.raw || '').toLowerCase().indexOf(q) >= 0)) || (on('veh') && (m.cars || []).some(function (c) { return (c.plate + ' ' + c.desc).toLowerCase().indexOf(q) >= 0; })) || (on('tel') && qd.length >= 3 && (m.key.indexOf(qd) >= 0 || (m.wa || '').indexOf(qd) >= 0));
-      }).sort(function (x, y) { return y.due - x.due || String(x.name || '').localeCompare(String(y.name || ''), 'fr'); });
+        return true;
+      });
+      /* En cherchant : le plus conforme à ce qui est écrit d'abord (SU_CHERCHE, v1004) ; sinon ceux qui doivent le plus. */
+      if (q) rows = window.SU_CHERCHE(rows, q, { f: cpf ? { nom: 'nom', tel: 'ref', veh: 'mod' }[cpf.k()] || 'tout' : 'tout', doc: function (m) { var t = String(m.wa || '').replace(/^221(?=\d{9}$)/, ''); return { n: m.name, b: [m.raw], r: qd.length >= 3 ? [t] : [], a: qd.length >= 3 ? [m.key] : [], m: (m.cars || []).map(function (c) { return [c.plate, String(c.plate || '').replace(/[^a-z0-9]/gi, ''), c.desc].join(' '); }) }; } });
+      else rows.sort(function (x, y) { return y.due - x.due || String(x.name || '').localeCompare(String(y.name || ''), 'fr'); });
       document.getElementById('cCount').textContent = all.length + ' client' + (all.length > 1 ? 's' : '');
       /* Lignes discrètes : le nom, puis de petits liens (numéro, véhicules, factures, client depuis), et ce qu'il doit à droite.
          Un appui sur la ligne ouvre la fiche avec tous les détails ; « Modifier » ouvre la fenêtre sans quitter la liste. */
@@ -552,7 +554,7 @@
       }).join('') : '<div class="empty">' + (all.length ? 'Aucun client pour ce choix.' : 'Aucun client pour le moment. Ils s\'ajoutent tout seuls avec les ventes à crédit, ou avec « Nouveau client ».') + '</div>';
       var mo = document.getElementById('cMore'); if (mo) { mo.innerHTML = rows.length > st.shown ? '<button class="btn ghost full" id="moreBtn">Afficher plus (' + a.fmt(rows.length - st.shown) + ' restants)</button>' : ''; var mb = document.getElementById('moreBtn'); if (mb) mb.onclick = function () { st.shown += 100; draw(); }; }
     };
-    document.getElementById('cq').oninput = function (e) { st.q = e.target.value; st.shown = 100; draw(); };
+    document.getElementById('cq').oninput = function (e) { st.q = e.target.value; st.shown = st.q.trim() ? window.SU_CHERCHE.N : 100; draw(); };
     /* Petit filtre avant d'écrire : nom, téléphone ou véhicule (matricule, modèle). */
     if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('cq', 'clients', function () { st.shown = 100; draw(); });
     cpf = window.SU_FIND ? window.SU_FIND.pageFilter('cq', 'clients', [['tout', 'Tout'], ['nom', 'Nom', 'Nom ou prénom du client'], ['tel', 'Téléphone', 'Numéro de téléphone'], ['veh', 'Véhicule', 'Matricule ou modèle du véhicule']], function () { st.shown = 100; draw(); }) : null;

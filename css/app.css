@@ -2971,3 +2971,7 @@ button.item#oI{width:100%;text-align:left;background:none;border-left:0;border-r
 .pos-mo{width:max-content;max-width:100%}
 .pos-agro .pos-mo,.pos-agro .cart-mo{display:none!important}
 .cart-mo{padding:8px 14px}
+
+/* « Afficher plus » au bout d'une recherche (v1004) : toute la largeur, aussi en « Cases ». */
+.tiles>.su-chp{grid-column:1/-1}.su-chp{margin-top:6px}
+.gs-res .gs-cats{padding:10px 14px 10px;margin:0;flex-wrap:wrap}.gs-res .gs-cats .chip{font-size:13px;padding:6px 12px;min-height:0}

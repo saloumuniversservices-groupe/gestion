@@ -71,17 +71,20 @@
     var draw = function () {
       var el = document.getElementById('eoL'); if (!el) return;
       var q = st.q.trim().toLowerCase(), QR = window.SU_FIND && window.SU_FIND.qDate ? window.SU_FIND.qDate(q) : null; if (QR) q = '';
+      /* Pas ici : on dit « en rupture ici » et où il en reste. */
+      var elsewhere = function (p) { if (qty(p, site) > 0) return ''; var o = S().SITES.filter(function (x) { return x !== site && qty(p, x) > 0; }).map(function (x) { return x + ' : ' + a.fmt(qty(p, x)); }).join(' · '); return '<div class="small" style="color:var(--rouge)">' + (p.own ? 'pas en stock ici' : 'en rupture ici') + (o ? ' · ' + esc(o) : '') + '</div>'; };
       var l = all.filter(function (p) {
-        var n = qty(p, site); if (f === 'in' ? n <= 0 : (p.own || !(p.stock && typeof p.stock[site] === 'number' && n <= 0))) return false;
+        var n = qty(p, site); if (!q && (f === 'in' ? n <= 0 : (p.own || !(p.stock && typeof p.stock[site] === 'number' && n <= 0)))) return false; /* en cherchant : tout, ruptures comprises (v1004) */
         if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('entrepot', [p.createdAt, p.updatedAt], QR))) return false;
-        return !q || (pf ? pf.hay({ nom: p.name, ref: p.ref, code: p.barcode }) : [p.name, p.ref, p.barcode].join(' ')).toLowerCase().indexOf(q) >= 0;
-      }).sort(function (x, y) { return qty(y, site) - qty(x, site) || String(x.name).localeCompare(String(y.name)); });
+        return true;
+      });
+      if (q) l = window.SU_CHERCHE(l, q, { f: pf ? pf.k() : 'tout' }); else l.sort(function (x, y) { return qty(y, site) - qty(x, site) || String(x.name).localeCompare(String(y.name)); });
       if (FX) l = FX.apply(l);
-      document.getElementById('eoN').textContent = 'Entrepôt · ' + a.fmt(l.length) + ' pièce' + (l.length > 1 ? 's' : '') + (f === 'in' ? ' en stock' : ' en rupture') + (q ? ' pour cette recherche' : '');
+      document.getElementById('eoN').textContent = 'Entrepôt · ' + a.fmt(l.length) + ' pièce' + (l.length > 1 ? 's' : '') + (q ? ' pour cette recherche' : f === 'in' ? ' en stock' : ' en rupture');
       var ev = document.getElementById('eoV'), kh = kpis(a, vals(all, site)); if (ev._h !== kh) { ev.innerHTML = kh; ev._h = kh; }
       el.innerHTML = (FX ? FX.banner() : '') + (l.length ? l.slice(0, st.shown).map(function (p) {
         return (FX ? FX.head(p) : '') + '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '" style="text-decoration:none;color:inherit">' + S().thumb(p, 36) +
-          '<span class="grow">' + esc(p.name) + (p.ref ? '<div class="small muted">' + esc(p.ref) + '</div>' : '') + (S().placeLine ? S().placeLine(p) : '') + '</span>' + (FX ? FX.shot(p) : '') +
+          '<span class="grow">' + esc(p.name) + (p.ref ? '<div class="small muted">' + esc(p.ref) + '</div>' : '') + (S().placeLine ? S().placeLine(p) : '') + (q ? elsewhere(p) : '') + '</span>' + (FX ? FX.shot(p) : '') +
           '<span class="muted small" style="text-align:right">' + a.fmt(p.price || 0) + ' F' + '</span><b style="min-width:48px;text-align:right">' + a.fmt(qty(p, site)) + '</b></a>';
       }).join('') : '<div class="empty">' + (FX && FX.on ? 'Rien à compléter ici.' : f === 'in' ? 'Aucune pièce dans cet entrepôt' + (q ? ' pour cette recherche' : '') + '.' : 'Aucune rupture.') + '</div>');
       /* Liste longue : on affiche par morceaux (« Afficher plus » se fait tout seul en descendant). */
@@ -93,7 +96,7 @@
     if (window.SU_FIND && window.SU_FIND.dateFilter) window.SU_FIND.dateFilter('eoQ', 'entrepot', function () { st.shown = 60; draw(); });
     pf = window.SU_FIND ? window.SU_FIND.pageFilter('eoQ', 'entrepot', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la pièce'], ['ref', 'Référence', 'Référence de la pièce'], ['code', 'Code-barres', 'Code-barres de la pièce']], function () { st.shown = 60; draw(); }) : null;
     if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn(document.getElementById('eoQ'));
-    document.getElementById('eoQ').oninput = function () { st.q = this.value; clearTimeout(tq); tq = setTimeout(function () { st.shown = 60; draw(); }, 170); };
+    document.getElementById('eoQ').oninput = function () { st.q = this.value; clearTimeout(tq); tq = setTimeout(function () { st.shown = st.q.trim() ? window.SU_CHERCHE.N : 60; draw(); }, 170); };
     document.getElementById('eoF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); st.shown = 60; draw(); };
     S().watchProducts(function (l) { all = l || []; draw(); });
   }
@@ -140,12 +143,13 @@
       if (QR) q = '';
       var kh = kpis(a, vals(mine, site)), ev = document.getElementById('raV'); if (ev._h !== kh) { ev.innerHTML = kh; ev._h = kh; }
       var l = mine.filter(function (p) {
-        var n = tot(p); if (f === 'in' ? n <= 0 : (n > 0 || p.own)) return false;
+        var n = tot(p); if (!q && (f === 'in' ? n <= 0 : (n > 0 || p.own))) return false; /* en cherchant : tout, ruptures comprises (v1004) */
         if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('rayon', [p.createdAt, p.updatedAt], QR))) return false;
-        return !q || (pf ? pf.hay({ nom: p.name, ref: p.ref, code: p.barcode }) : [p.name, p.ref, p.barcode].join(' ')).toLowerCase().indexOf(q) >= 0;
-      }).sort(function (x, y) { return tot(y) - tot(x) || String(x.name).localeCompare(String(y.name)); });
+        return true;
+      });
+      if (q) l = window.SU_CHERCHE(l, q, { f: pf ? pf.k() : 'tout' }); else l.sort(function (x, y) { return tot(y) - tot(x) || String(x.name).localeCompare(String(y.name)); });
       if (FX) l = FX.apply(l);
-      document.getElementById('raN').textContent = 'Rayon · ' + (site || 'tous les entrepôts') + ' · ' + a.fmt(l.length) + ' pièce' + (l.length > 1 ? 's' : '') + (f === 'in' ? ' en stock' : ' en rupture');
+      document.getElementById('raN').textContent = 'Rayon · ' + (site || 'tous les entrepôts') + ' · ' + a.fmt(l.length) + ' pièce' + (l.length > 1 ? 's' : '') + (q ? ' pour cette recherche' : f === 'in' ? ' en stock' : ' en rupture');
       el.innerHTML = (FX ? FX.banner() : '') + (l.length ? l.slice(0, shown).map(function (p) {
         var where = S().SITES.filter(function (x) { return qty(p, x) > 0; }).map(function (x) { return x + ' : ' + a.fmt(qty(p, x)); }).join(' · ');
         return (FX ? FX.head(p) : '') + '<a class="item" href="#/stock/' + encodeURIComponent(p.id) + '" style="text-decoration:none;color:inherit">' + S().thumb(p, 36) +
@@ -174,8 +178,8 @@
         if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn(q);
         q.oninput = function () {
           var t = q.value.trim().toLowerCase(); if (t.length < 2) { L.innerHTML = '<div class="empty">Écrivez au moins 2 lettres.</div>'; return; }
-          var m = all.filter(function (p) { return p.family !== fam && [p.name, p.ref, p.barcode].join(' ').toLowerCase().indexOf(t) >= 0; }); if (a.sortList) m = a.sortList('pieces', m, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; }); m = m.slice(0, 30);
-          L.innerHTML = m.length ? m.map(function (p) { return window.SU_STOCK.pickRow(p, 'data-ad="' + esc(p.id) + '"', { extra: '<span>' + esc(p.family ? 'rayon actuel : ' + p.family : 'sans rayon') + '</span>' }); }).join('') /* lignes horizontales comme Nouvelle vente (13/12/2026) */ : '<div class="empty">Aucune pièce trouvée.</div>';
+          var m = window.SU_CHERCHE(all.filter(function (p) { return p.family !== fam; }), t), pt = window.SU_CHERCHE.part(L, t, m, 30, function () { q.oninput(); });
+          L.innerHTML = m.length ? pt.l.map(function (p) { return window.SU_STOCK.pickRow(p, 'data-ad="' + esc(p.id) + '"', { extra: '<span>' + esc(p.family ? 'rayon actuel : ' + p.family : 'sans rayon') + '</span>' }); }).join('') + pt.h /* lignes horizontales comme Nouvelle vente (13/12/2026) */ : '<div class="empty">Aucune pièce trouvée.</div>';
         };
         L.onclick = function (e) { var b = e.target.closest('[data-ad]'); if (!b) return; var p = all.filter(function (x) { return x.id === b.dataset.ad; })[0]; if (!p) return; b.disabled = true; setFam(p, fam).then(function () { b.remove(); }); };
         el.addEventListener('su-sort', function () { q.oninput(); });
@@ -186,7 +190,7 @@
     pf = window.SU_FIND ? window.SU_FIND.pageFilter('raQ', 'rayon', [['tout', 'Tout'], ['nom', 'Nom', 'Nom de la pièce'], ['ref', 'Référence', 'Référence de la pièce'], ['code', 'Code-barres', 'Code-barres de la pièce']], function () { shown = 60; draw(); }) : null;
     if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn(document.getElementById('raQ'));
     if (FX) FX.wire(document.getElementById('raL'));
-    document.getElementById('raQ').oninput = function () { clearTimeout(tq); tq = setTimeout(function () { shown = 60; draw(); }, 170); };
+    document.getElementById('raQ').oninput = function () { var v = this.value.trim(); clearTimeout(tq); tq = setTimeout(function () { shown = v ? window.SU_CHERCHE.N : 60; draw(); }, 170); };
     document.getElementById('raF').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); shown = 60; draw(); };
     document.getElementById('raS').onchange = function () { site = this.value; shown = 60; draw(); };
     S().watchProducts(function (l) { all = l || []; if (window.SU_SETFAMS) window.SU_SETFAMS(all); draw(); });

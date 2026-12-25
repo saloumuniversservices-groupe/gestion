@@ -114,7 +114,7 @@
 
   /* Renvoie les résultats d'une rubrique : [rang, date, html, action]. */
   function hitsOf(k, raw, wide) {
-    var a = A(), esc = a.esc, fmt = a.fmt, q = low(raw), n = norm(raw), d = dig(raw), out = [], has = function (t) { return low(t).indexOf(q) >= 0; };
+    var a = A(), esc = a.esc, fmt = a.fmt, q = low(raw), n = norm(raw), d = dig(raw), out = [], CH = window.SU_CHERCHE, has = function (t) { return low(t).indexOf(q) >= 0; };
     /* Une date écrite (ex. 04/12/2026, décembre 2026) : tout ce qui a une date ce jour-là ou ce mois-là. */
     var qr = qDate(raw); if (qr) { if (['f', 'd', 'r'].indexOf(k) < 0) return []; has = function () { return true; }; wide = true; }
     var phoneHit = function (p) { return d.length >= 4 && d.length >= raw.replace(/[\s.+-]/g, '').length - 1 && dig(p).indexOf(d) >= 0; };
@@ -123,10 +123,12 @@
       var seen = {};
       D.craw.forEach(function (c0) {
         var id = c0.mergedInto || c0.id; if (seen[id]) return; var c = c0.mergedInto ? D.c.filter(function (x) { return x.id === id; })[0] : c0; if (!c) return;
-        if (!(has([c0.name, c0.lastName, c0.firstName].join(' ')) || (n.length >= 4 && norm(c0.name).indexOf(n) >= 0) || phoneHit(c0.phone) || phoneHit(c0.id))) return; seen[id] = 1;
+        var lv = CH.lvl({ n: c.name, b: [c0.name, c0.lastName, c0.firstName].concat([c0.firstName, c0.lastName].join(' ')) }, raw), ph = phoneHit(c0.phone) || phoneHit(c0.id);
+        if (lv < 0 && !ph) return; seen[id] = 1;
         var nv = D.v.filter(function (v) { return v.clientKey === id; }).length, nh = (c.hist || []).length;
-        out.push([phoneHit(c0.phone) ? 0 : rank([c.name, c0.lastName, c0.firstName].join(' '), q), 0, row('c', esc(c.name || 'Client'), [pretty(c.phone || id), nv ? nv + ' véhicule' + (nv > 1 ? 's' : '') : '', nh ? nh + ' achat' + (nh > 1 ? 's' : '') : ''].filter(Boolean).join(' · ')), cLink(id)]);
+        out.push([ph && (lv < 0 || lv > 1) ? (dig(c0.phone || c0.id).slice(-d.length) === d ? 1 : 9) : lv, 0, row('c', esc(c.name || 'Client'), [pretty(c.phone || id), nv ? nv + ' véhicule' + (nv > 1 ? 's' : '') : '', nh ? nh + ' achat' + (nh > 1 ? 's' : '') : ''].filter(Boolean).join(' · ')), cLink(id), String(c.name || '')]);
       });
+      out.sort(function (x, y) { return x[0] - y[0] || x[4].localeCompare(y[4], 'fr'); }); /* même conformité : ordre alphabétique */
     }
     if (k === 'v') D.v.forEach(function (v) {
       if (!((n.length >= 3 && (norm(v.plate || v.id).indexOf(n) >= 0 || norm(v.vin).indexOf(n) >= 0)) || has([v.clientName, v.brand, v.model, v.driverName].join(' ')) || phoneHit(v.phone) || phoneHit(v.driverPhone))) return;
@@ -136,9 +138,9 @@
       if (!v.driverName && !v.driverPhone) return; if (!(has(v.driverName) || phoneHit(v.driverPhone))) return;
       out.push([rank(v.driverName, q), 0, row('ch', esc(v.driverName || 'Chauffeur'), ['Chauffeur' + (v.driverPhone ? ' · ' + pretty(v.driverPhone) : ''), (v.plate || v.id) + ' ' + [v.brand, v.model].filter(Boolean).join(' '), v.clientName ? 'propriétaire ' + v.clientName : ''].filter(Boolean).join(' · ')), vLink(v.id)]);
     });
-    if (k === 'p') D.p.forEach(function (p) {
-      if (!(has([p.name, p.ref, p.barcode, p.family, (p.models || []).join(' ')].join(' ')) || (n.length >= 3 && norm(p.ref).indexOf(n) >= 0) || (p.barcode && String(p.barcode) === raw))) return;
-      out.push([String(p.barcode || '') === raw || norm(p.ref) === n ? 0 : rank(p.name, q), 0, row('p', esc(p.name || 'Pièce'), [p.ref ? 'Réf. ' + p.ref : '', stockTxt(p), p.price ? fmt(p.price) + ' F' : ''].filter(Boolean).join(' · ')), function () { openProduct(p); }]);
+    /* Les pièces : le plus conforme d'abord, ruptures comprises, derniers chiffres d'une référence en tête (SU_CHERCHE de data.js, v1004). */
+    if (k === 'p') CH(D.p, raw).forEach(function (p, i) {
+      out.push([i, 0, row('p', esc(p.name || 'Pièce'), [p.ref ? 'Réf. ' + p.ref : '', stockTxt(p), p.price ? fmt(p.price) + ' F' : ''].filter(Boolean).join(' · ')), function () { openProduct(p); }]);
     });
     if (k === 'f') {
       var seenS = {}, nums = n.length >= 2 && /\d/.test(n);
@@ -548,7 +550,7 @@
   var outBound = false;
   function bind() {
     var a = A(), esc = a.esc, inp = document.getElementById('gsq'), res = document.getElementById('gsr'), fb = document.getElementById('gsf'), menu = document.getElementById('gsm'); if (!inp) return;
-    var box = inp.closest('.gs'), lim = 30, list = [], tm = null;
+    var box = inp.closest('.gs'), lim = 300, list = [], tm = null;
     var f = function () { return cur(); };
     var paintFlt = function () { var c = catOf(f()); fb.innerHTML = esc(c[1]) + CHV; fb.classList.toggle('on', c[0] !== 'tout'); var sc = scope(); inp.placeholder = c[0] === 'tout' && sc ? sc[2] : c[2]; };
     var go = function (h) { res.hidden = true; menu.hidden = true; if (typeof h === 'function') { inp.blur(); h(); return; } inp.value = ''; inp.blur(); location.hash = h; };
@@ -557,7 +559,13 @@
       if (raw.length < 2) { if (k !== 'tout' && document.activeElement === inp) { res.innerHTML = '<div class="gs-hint">Recherche dans ' + esc(c[3]) + '<br><button type="button" data-f="tout">Chercher partout</button></div>'; res.hidden = false; } else res.hidden = true; return; }
       list = []; var h = '';
       if (k === 'tout') {
-        cats().forEach(function (c2) { var l = hitsOf(c2[0], raw, false); if (!l.length) return; h += '<div class="gs-grp"><span>' + esc(c2[1]) + ' <b>' + l.length + '</b></span>' + (l.length > 3 ? '<button type="button" data-f="' + c2[0] + '">Voir les ' + l.length + ' ›</button>' : '') + '</div>' + l.slice(0, 3).map(function (x) { list.push(x); return '<a href="#" data-i="' + (list.length - 1) + '">' + x[0] + '</a>'; }).join(''); });
+        /* Des chiffres qui finissent (ou font) la référence d'une de nos pièces : les pièces d'abord (Mandiaye écrit les 3 ou 4 derniers chiffres, v1004). */
+        var cl = cats(), top = /^[\d\s.-]{3,}$/.test(raw) && !scope() && cl.some(function (x) { return x[0] === 'p'; }) && D.p.some(function (p) { var v = window.SU_CHERCHE.prod(p, raw); return v >= 0 && v < 4; });
+        if (top) cl.sort(function (x, y) { return (x[0] === 'p' ? 0 : 1) - (y[0] === 'p' ? 0 : 1); });
+        /* Tous les résultats de chaque rubrique (Cheikh, 25/12/2026) ; en haut, le nombre de chacune : la toucher ne montre qu'elle. */
+        var G = cl.map(function (c2) { return [c2, hitsOf(c2[0], raw, false)]; }).filter(function (g) { return g[1].length; }), nb = 300;
+        if (G.length > 1 && G.reduce(function (t, g) { return t + g[1].length; }, 0) > 10) h += '<div class="chips gs-cats">' + G.map(function (g) { return '<button type="button" class="chip" data-f="' + g[0][0] + '" data-noic>' + esc(g[0][1]) + ' ' + g[1].length + '</button>'; }).join('') + '</div>';
+        G.forEach(function (g) { var c2 = g[0], l = g[1]; h += '<div class="gs-grp"><span>' + esc(c2[1]) + ' <b>' + l.length + '</b></span>' + (l.length > nb ? '<button type="button" data-f="' + c2[0] + '">Voir les ' + l.length + ' ›</button>' : '') + '</div>' + l.slice(0, nb).map(function (x) { list.push(x); return '<a href="#" data-i="' + (list.length - 1) + '">' + x[0] + '</a>'; }).join(''); });
       } else {
         var l = hitsOf(k, raw, true); h = '<div class="gs-grp"><span>' + esc(c[1]) + ' <b>' + l.length + '</b></span><button type="button" data-f="tout">Chercher partout</button></div>' + l.slice(0, lim).map(function (x) { list.push(x); return '<a href="#" data-i="' + (list.length - 1) + '">' + x[0] + '</a>'; }).join('') + (l.length > lim ? '<button type="button" class="gs-plus" data-plus="1">Afficher plus (' + (l.length - lim) + ' de plus)</button>' : '');
       }
@@ -568,13 +576,13 @@
     };
     var soon = function () { clearTimeout(tm); tm = setTimeout(function () { byNumber(inp.value.trim()); load().then(draw); draw(); }, 170); };
     onData = function () { if (document.getElementById('gsq') === inp && (document.activeElement === inp || !res.hidden)) draw(); };
-    var pick = function (k) { setCur(k); lim = 30; paintFlt(); menu.hidden = true; inp.focus(); load(); draw(); };
+    var pick = function (k) { setCur(k); lim = 300; paintFlt(); menu.hidden = true; inp.focus(); load(); draw(); };
     var openMenu = function () {
       var k = f(); menu.innerHTML = [catOf('tout')].concat(cats()).map(function (c) { return '<button type="button" data-f="' + c[0] + '"' + (c[0] === k ? ' class="on"' : '') + '>' + esc(c[1]) + (c[0] === k ? '<span>✓</span>' : '') + '</button>'; }).join('');
       menu.hidden = false; res.hidden = true;
     };
     paintFlt();
-    dateFilter('gsq', 'gs', function () { lim = 30; load(); inp.focus(); draw(); });
+    dateFilter('gsq', 'gs', function () { lim = 300; load(); inp.focus(); draw(); });
     fb.onmousedown = function (e) { e.preventDefault(); };
     fb.onclick = function () { if (menu.hidden) openMenu(); else { menu.hidden = true; draw(); } };
     menu.onmousedown = function (e) { e.preventDefault(); };
@@ -582,8 +590,8 @@
     res.onmousedown = function (e) { if (e.target.closest('a,button')) e.preventDefault(); };
     res.onclick = function (e) {
       var t = e.target.closest('[data-i],[data-f],[data-plus]'); if (!t) return; e.preventDefault();
-      if (t.dataset.f) { setCur(t.dataset.f); lim = 30; paintFlt(); inp.focus(); load(); draw(); return; }
-      if (t.dataset.plus) { lim += 30; draw(); return; }
+      if (t.dataset.f) { setCur(t.dataset.f); lim = 300; paintFlt(); inp.focus(); load(); draw(); return; }
+      if (t.dataset.plus) { lim += 300; draw(); return; }
       var x = list[+t.dataset.i]; if (x) go(x[1]);
     };
     box.querySelector('.gs-in').onclick = function (e) { if (e.target !== fb && !fb.contains(e.target) && !e.target.closest('.df-flt,.df-menu')) inp.focus(); };

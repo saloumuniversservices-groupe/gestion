@@ -11,6 +11,94 @@ window.SU_NEUF = function (l, f) {
   var k = function (x) { var v = f ? f(x) : x.date || x.d || x.day || x.at; if (v && v.toDate) v = v.toDate(); if (typeof v === 'number') v = new Date(v); return v instanceof Date ? (isNaN(v) ? '' : v.toISOString()) : String(v || ''); };
   return (l || []).map(function (x, i) { return [k(x), i, x]; }).sort(function (p, q) { return p[0] < q[0] ? 1 : p[0] > q[0] ? -1 : q[1] - p[1]; }).map(function (z) { return z[2]; });
 };
+/* Chercher : la même règle partout, produits, références, clients (Cheikh, 25/12/2026, v1004 : « ce qui s'affiche en premier doit toujours être conforme à ce
+   qu'on a écrit », « il doit tout afficher, même les produits en rupture », « pour les références même chose, Mandiaye utilise le plus souvent les 3 ou 4 derniers chiffres »).
+   SU_CHERCHE(liste, texte, o) rend tout ce qui correspond, le plus conforme d'abord ; sans texte, la liste telle quelle. Le stock ne compte jamais dans l'ordre.
+   Des chiffres : la référence exacte, puis celles qui FINISSENT par ces chiffres, puis le nombre écrit dans le nom, puis celles qui commencent par, puis celles qui les contiennent (ordre des numéros).
+   Des mots : le nom exact, le nom qui commence par ce texte, les mots dans l'ordre où on les a écrits, puis dans un autre ordre, puis les anciens noms et les véhicules (ordre alphabétique).
+   o.get(x) : la fiche du produit ; o.doc(x) : autre chose qu'un produit { n: nom, r: [numéros], a: [autres numéros], b: [autres noms], m: [reste] } (o.id : son nom, pour le garder) ;
+   o.f : 'tout', 'nom', 'ref', 'code' ou 'mod' (le petit filtre « Tout ▾ ») ; o.extra(p) : textes cherchés en dernier (catégorie). Le relais a la même règle (chercheP) : les deux changent ensemble. */
+(function () {
+  'use strict';
+  var nz = function (x) { return String(x == null ? '' : x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[^a-z0-9]+/g, ' ').trim(); };
+  var co = function (x) { return nz(x).replace(/ /g, ''); };
+  var arr = function (x) { return [].concat(x == null ? [] : x); };
+  var cmp = window.Intl && Intl.Collator ? new Intl.Collator('fr', { numeric: true }).compare : function (x, y) { return x < y ? -1 : x > y ? 1 : 0; };
+  var isRef = function (x) { var d = String(x || '').replace(/\D/g, ''); return d.length >= 5 && String(x).replace(/[^a-z]/gi, '').length <= 4; };
+  var MEM = window.WeakMap ? new WeakMap() : null;
+  function prod(p) { var k = arr(p.aka); return { n: p.name, r: [p.ref], a: [p.refOld].concat(k.filter(isRef)), code: p.barcode, b: k.concat([p.nameAuto, p.nameOld, p.bmwName, p.offName]), m: arr(p.models).concat([p.family, p.partBrand, p.pep ? 'pepiniere' : '']), mn: 1 }; }
+  function pre(d) {
+    var c = co(d.code), N = nz(d.n);
+    return { N: N, W: N ? N.split(' ') : [], C: N.replace(/ /g, ''), R: arr(d.r).map(co).filter(Boolean), A: arr(d.a).map(co).filter(Boolean), K: c ? [c] : [], B: nz(arr(d.b).join(' ')), M: nz(arr(d.m).join(' ')), mn: d.mn };
+  }
+  function docOf(x, p, o) {
+    var id = o.id || (o.doc ? '' : 'p'), sig = o.doc ? '' : [p.name, p.ref, p.refOld, p.barcode, arr(p.aka).length, arr(p.models).length].join('|'), m = MEM && id && MEM.get(p);
+    if (m && m.id === id && m.sig === sig) return m.d;
+    var d = pre(o.doc ? o.doc(x) : prod(p)); if (MEM && id) MEM.set(p, { id: id, sig: sig, d: d }); return d;
+  }
+  function ask(t) { t = nz(t); var c = t.replace(/ /g, ''); return { t: t, w: t ? t.split(' ') : [], c: c, dg: /^\d+$/.test(c), hd: /\d/.test(c) }; }
+  /* Numéros : 0 exact, 1 finit par, 2 commence par, 3 contient, -1 rien. */
+  function num(L, c) { var b = -1; L.forEach(function (r) { var i = r.indexOf(c), v = i < 0 ? -1 : r === c ? 0 : r.slice(-c.length) === c ? 1 : i === 0 ? 2 : 3; if (v >= 0 && (b < 0 || v < b)) b = v; }); return b; }
+  var inW = function (s, w) { return (' ' + s).indexOf(' ' + w); }, sing = function (w) { return w.length > 3 && /[sx]$/.test(w) ? w.slice(0, -1) : ''; };
+  var has = function (s, w) { var g = sing(w); return s.indexOf(w) >= 0 || (!!g && s.indexOf(g) >= 0); }, start = function (s, w) { var i = inW(s, w), g = sing(w); return i < 0 && g ? inW(s, g) : i; };
+  /* La place d'une fiche pour ce texte : plus petit = plus conforme, -1 = ne correspond pas. */
+  function lvl(D, q, f, extra) {
+    if (!q.c) return 0; f = f || 'tout';
+    var nom = f === 'tout' || f === 'nom', R = f === 'tout' || f === 'ref' ? D.R : [], A = (f === 'tout' || f === 'ref' ? D.A : []).concat(f === 'tout' || f === 'code' ? D.K : []);
+    var N = nom ? D.N : '', B = nom ? D.B : '', M = f === 'tout' || f === 'mod' || (f === 'nom' && D.mn) ? D.M : '', r = num(R, q.c), k = num(A, q.c), S = ' ' + N + ' ';
+    if (r === 0) return 0; if (k === 0) return 1;
+    if (q.dg && q.c.length > 1) {
+      if (r === 1) return 2; if (k === 1) return 3;
+      if (S.indexOf(' ' + q.t + ' ') >= 0) return 4; if (inW(N, q.t) >= 0) return 5;
+      if (r === 2) return 6; if (k === 2) return 7; if (r === 3) return 8; if (k === 3) return 9;
+    }
+    if (N) {
+      if (N === q.t) return 0; if (S.indexOf(' ' + q.t + ' ') === 0) return 2; if (N.indexOf(q.t) === 0) return 3;
+      var refW = function (w) { return w.length >= 3 && /^\d+$/.test(w) ? num(R.concat(A), w) : -1; }, all = true, any = true, ord = true, pos = 0;
+      q.w.forEach(function (w) {
+        var i = start(N, w), x = i < 0 ? refW(w) : -1; if (i < 0 && (x < 0 || x > 1)) all = false; if (i < 0 && x < 0 && !has(N, w)) any = false;
+        if (i >= 0) { var j = start(N.slice(pos), w); if (j < 0) ord = false; else pos += j + 1; } /* les mots dans l'ordre où ils sont écrits */
+      });
+      if (all && ord && start(N, q.w[0]) === 0) return 4;
+      if (S.indexOf(' ' + q.t + ' ') >= 0) return 5; if (inW(N, q.t) >= 0) return 6;
+      if (all) return ord ? 7 : 8; if (any) return 9;
+    }
+    if (q.hd || f === 'ref' || f === 'code' || q.c.length >= 2) { if (r > 0) return 10; if (k > 0) return 11; }
+    if (B && inW(B, q.t) >= 0) return 12;
+    if (D.C && nom && !q.dg && q.c.length >= 3 && D.C.indexOf(q.c) >= 0) return 13;
+    var H = [N, B, M, R.join(' '), A.join(' ')].join(' '), ok = function (h) { return q.w.every(function (w) { return has(h, w); }); };
+    if (ok(H)) return q.w.every(function (w) { return start([N, B, M].join(' '), w) >= 0; }) ? 14 : 15;
+    if (extra) { var e = nz(arr(extra()).join(' ')); if (e && ok(H + ' ' + e)) return 16; }
+    return -1;
+  }
+  var CH = window.SU_CHERCHE = function (l, text, o) {
+    o = o || {}; var q = ask(text); if (!q.c) return l || [];
+    var out = []; (l || []).forEach(function (x, i) {
+      var p = o.get ? o.get(x) : x; if (!p) return; var D = docOf(x, p, o), v = lvl(D, q, o.f, o.extra ? function () { return o.extra(p); } : null); if (v < 0) return;
+      var num1 = q.dg && (v < 4 || (v > 5 && v < 10)); out.push([v, num1 ? D.R[0] || D.A[0] || '' : D.N, D.N, i, x]);
+    });
+    return out.sort(function (x, y) { return x[0] - y[0] || cmp(x[1], y[1]) || cmp(x[2], y[2]) || x[3] - y[3]; }).map(function (z) { return z[4]; });
+  };
+  CH.nz = nz;
+  CH.lvl = function (doc, text, f) { return lvl(pre(doc), typeof text === 'string' ? ask(text) : text, f); };
+  CH.prod = function (p, text) { return lvl(docOf(p, p, {}), ask(text)); };
+  /* Tous les résultats sont montrés (Cheikh, même jour : « il doit afficher tous les résultats de la recherche ») : les 300 premiers d'un coup, puis la suite toute seule en
+     descendant (« Afficher plus » reste au bout, pour qui veut toucher). clé = le texte cherché (avant « | ») ; draw = redessiner la boîte. Sans recherche : step lignes d'abord. */
+  CH.N = 300;
+  CH.part = function (box, key, l, step, draw) {
+    if (String(key || '').split('|')[0]) step = Math.max(step, CH.N);
+    if (box.__ck !== key || box.__cs !== step) { box.__ck = key; box.__cs = step; box.__cn = step; } box.__cr = draw;
+    return { l: l.slice(0, box.__cn), h: l.length > box.__cn ? '<button type="button" class="btn ghost full su-chp" data-chp>Afficher plus (' + (l.length - box.__cn) + ' de plus)</button>' : '' };
+  };
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-chp]'); if (!b) return; e.preventDefault(); e.stopPropagation();
+    var x = b.parentNode; while (x && !x.__cr) x = x.parentNode; if (x) { x.__cn += x.__cs; x.__cr(); }
+  }, true);
+  /* En descendant dans une liste (page, fenêtre ou petite boîte), la suite vient toute seule. */
+  var sc = 0; document.addEventListener('scroll', function () {
+    if (sc) return; sc = setTimeout(function () { sc = 0; [].forEach.call(document.querySelectorAll('[data-chp],.gs-plus,#bMoreB'), function (b) { var r = b.getBoundingClientRect(); if (r.width && r.top < window.innerHeight + 300 && r.bottom > 0) b.click(); }); }, 120);
+  }, true);
+})();
 (function () {
   'use strict';
   var F = window.firebase, LITE = true;

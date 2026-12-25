@@ -54,15 +54,11 @@
       '<div class="chips"><button type="button" class="chip on" data-f="0">Toutes</button><button type="button" class="chip" data-f="1">Pas encore chez nous</button><button type="button" class="chip" data-f="2">Avec grande photo (' + HD.length + ')</button></div>' +
       '<div class="small muted" id="fyN"></div><div class="card list" id="fyL"><div class="empty">Chargement du catalogue…</div></div><div id="fyMore"></div></div>');
     var $ = function (id) { return document.getElementById(id); };
-    var match = function (x, t, td) {
-      if (!t) return true;
-      if (td.length >= 5 && keysOf(x).concat([dig(x[1])]).some(function (k) { return k.indexOf(td) >= 0; })) return true;
-      var h = (x[7] + ' ' + x[2] + ' ' + x[3] + ' ' + x[4] + ' ' + x[1]).toLowerCase();
-      return t.split(/\s+/).every(function (w) { return h.indexOf(w) >= 0; });
-    };
+    /* La même recherche que partout (SU_CHERCHE, v1004) : derniers chiffres d'une référence BMW, FREY ou équivalente d'abord. */
+    var docF = function (x) { return { n: x[7], r: [x[0]], a: [x[1]].concat(String(x[5] || '').split(',')), b: [x[2]], m: [x[3], x[4]] }; };
     var draw = function () {
       if (!$('fyL') || !CAT) return;
-      var t = q.trim().toLowerCase(), td = dig(q), L = CAT.filter(function (x) { return match(x, t, td) && (!onlyNew || !ours(x)) && (!onlyPh || HDN[norm(x[0])]); });
+      var t = q.trim().toLowerCase(), L = window.SU_CHERCHE(CAT.filter(function (x) { return (!onlyNew || !ours(x)) && (!onlyPh || HDN[norm(x[0])]); }), t, { doc: docF, id: 'frey' });
       $('fyN').textContent = L.length + ' pièce(s) sur ' + CAT.length + (t ? ' pour « ' + q.trim() + ' »' : '');
       $('fyL').innerHTML = L.slice(0, shown).map(function (x) {
         var p = ours(x), i = CAT.indexOf(x), ph = photoRef(x[0]); /* grande photo de FREY : on la touche pour la voir en grand */
@@ -77,7 +73,7 @@
       if ($('moreBtn')) $('moreBtn').onclick = function () { shown += 40; draw(); };
       [].forEach.call($('fyL').querySelectorAll('[data-new]'), function (b) { b.onclick = function () { var x = CAT[+b.dataset.new]; if (window.SU_STOCK) SU_STOCK.editSheet(null, { name: x[7], ref: x[0] }); }; });
     };
-    $('fyQ').oninput = function () { var v = this.value; clearTimeout(tmr); tmr = setTimeout(function () { q = v; shown = 40; draw(); }, 170); };
+    $('fyQ').oninput = function () { var v = this.value; clearTimeout(tmr); tmr = setTimeout(function () { q = v; shown = v.trim() ? window.SU_CHERCHE.N : 40; draw(); }, 170); };
     [].forEach.call(document.querySelectorAll('.chips [data-f]'), function (b) { b.onclick = function () { onlyNew = b.dataset.f === '1'; onlyPh = b.dataset.f === '2'; [].forEach.call(document.querySelectorAll('.chips [data-f]'), function (c) { c.classList.toggle('on', c === b); }); shown = 40; draw(); }; });
     if (window.SU_STOCK && SU_STOCK.watchProducts) SU_STOCK.watchProducts(function (L) { if (L) { prods = L; ours = ourIndex(prods); draw(); } });
     load().then(draw, function () { if ($('fyL')) $('fyL').innerHTML = '<div class="empty">Le catalogue n\'a pas pu être chargé. <button type="button" class="btn ghost sm" onclick="location.reload()">Réessayer</button></div>'; });

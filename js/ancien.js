@@ -410,8 +410,8 @@
       };
       var find = function () {
         var q = String($('jQ').value || '').trim().toLowerCase(); if (q.length < 2) { $('jR').innerHTML = ''; return; }
-        var l = prods.filter(function (p) { return !lines.some(function (x) { return x.p.id === p.id; }) && ((p.name || '').toLowerCase().indexOf(q) >= 0 || String(p.ref || '').toLowerCase().indexOf(q) >= 0 || String(p.barcode || '').indexOf(q) >= 0); }).slice(0, 12);
-        $('jR').innerHTML = l.length ? l.map(function (p) { return window.SU_STOCK.pickRow(p, 'data-p="' + esc(p.id) + '"', { noPrice: true, extra: '<span>En stock : <b>' + a.qty(have(p)) + '</b></span>' }); }).join('') : '<div class="empty small">Aucun produit trouvé.</div>';
+        var l = window.SU_CHERCHE(prods.filter(function (p) { return !lines.some(function (x) { return x.p.id === p.id; }); }), q), pt = window.SU_CHERCHE.part($('jR'), q, l, 20, find);
+        $('jR').innerHTML = l.length ? pt.l.map(function (p) { return window.SU_STOCK.pickRow(p, 'data-p="' + esc(p.id) + '"', { noPrice: true, extra: '<span>En stock : <b>' + a.qty(have(p)) + '</b></span>' }); }).join('') + pt.h : '<div class="empty small">Aucun produit trouvé.</div>';
         el.querySelectorAll('#jR [data-p]').forEach(function (b) { b.onclick = function () { var p = prods.filter(function (x) { return x.id === b.dataset.p; })[0]; if (!p) return; lines.push({ p: p, sens: 'plus', q: '' }); $('jQ').value = ''; $('jR').innerHTML = ''; draw(); var n = el.querySelector('[data-q="' + (lines.length - 1) + '"]'); if (n) n.focus(); }; });
       };
       var t0; $('jQ').oninput = function () { clearTimeout(t0); t0 = setTimeout(find, 170); };
