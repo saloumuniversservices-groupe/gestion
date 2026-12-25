@@ -9569,7 +9569,7 @@ async function oldSale(tok, ref, ym0, neuve) {
 /* Pour l'assistant : une de ces factures par son numéro (SL_4346, ou 4346), sinon toutes celles de ce client (historique de sa fiche). La page, elle, les cherche sur l'appareil (js/services.js). */
 async function svPickOld(tok, b) {
   const q = oldK(b.q), d = q.replace(/\D/g, ''), k0 = String(b.key || '').replace(/-[ep]$/, ''), out = [];
-  if (q) { if (d.length < 2) return []; for (const m of await oldMonths(tok)) { (await oldMonth(tok, m)).forEach(r => { const k = oldK(r.Ref); if (k && (k === q || (q === d && k.replace(/^\D+/, '') === d))) out.push({ id: 'saau-' + r.Ref, old: m, no: r.Ref, day: String(r.date || '').slice(0, 10), total: svR(r.GrandTotal), client: r.client_name || '', phone: r.client_tele || '', key: '', txt: (r.L || []).slice(0, 4).map(l => l.name).join(', '), sv: '', mine: true }); }); if (out.length) break; } return out; }
+  if (q) { if (d.length < 2) return []; for (const m of await oldMonths(tok)) { (await oldMonth(tok, m)).forEach(r => { const k = oldK(r.Ref); if (k && (k === q || (q === d && +k.replace(/^\D+/, '') === +d))) out.push({ id: 'saau-' + r.Ref, old: m, no: r.Ref, day: String(r.date || '').slice(0, 10), total: svR(r.GrandTotal), client: r.client_name || '', phone: r.client_tele || '', key: '', txt: (r.L || []).slice(0, 4).map(l => l.name).join(', '), sv: '', mine: true }); }); if (out.length) break; } return out; }
   for (const k of k0 ? Array.from(new Set([String(b.key), k0])) : []) { const c = softObj(await fsGet('clients/' + encodeURIComponent(k), tok).catch(() => null) || {}); (c.hist || []).forEach(h => { const p = String(h.d || '').split('/'); if (h.n && p.length === 3 && !out.some(x => x.no === h.n)) out.push({ id: 'saau-' + h.n, old: p[2] + '-' + p[1], no: h.n, day: p[2] + '-' + p[1] + '-' + p[0], total: svR(h.t), client: c.name || '', phone: c.phone || '', key: k, txt: '', sv: '', mine: true }); }); }
   return out.sort((x, y) => String(y.day).localeCompare(String(x.day)));
 }
@@ -9660,13 +9660,15 @@ async function svDo0(env, tok, w, b, dry) {
     const c = Math.max(0, svR(l.cost)); if (!old && !c) return ask('combien la pièce a coûté, achetée dehors ?'); if (!old && !okM(l.mode)) return ask('la pièce a été payée comment : ' + MOY); return { l: Object.assign(B, { src, unit: 'piece', cost: c || (old ? svR(old.cost) : 0) }, old && old.exp ? { exp: old.exp } : {}) };
   };
   /* Une facture déjà faite, à relier : elle est relue juste avant. Ses paiements disent ce qui est déjà payé. */
-  const relF = async sid => {
+  const relF = async (sid, D9) => {
     /* D'avant décembre 2026 (v1008) : relue dans l'archive de son mois. Son client = sa fiche d'aujourd'hui (celle de la copie à crédit, celle que la page a retrouvée, sinon son numéro). */
     if (/^saau-[\w-]{1,40}$/.test(String(sid || ''))) {
       const s = await oldSale(tok, String(sid).slice(5), b.ym, true); if (!s) return ask('quelle facture ? Son numéro'); if (s.status === 'annulee') return no('la facture ' + s.no + ' est annulée');
       const dj = (await fsQuery(tok, 'services', ['no', 'status', 'sale'])).find(x => x.status !== 'annule' && (x.sale || {}).id === s.id); if (dj) return no('la facture ' + s.no + ' est déjà ' + (dj.id === b.id ? 'reliée à ce service' : 'sur le service ' + (dj.no || '')));
       const all = await bossClients(env).catch(() => []), who = k => k ? all.find(c => c.id === k) || all.find(c => (c.also || []).indexOf(k) >= 0) || all.find(c => c.tel && c.tel === k) : null, tk = keyOfPhone(s.client.phone), c = who(s.clientKey) || who(String(b.fkey || '')) || who(tk), key = c && /^\d{11,15}(-[ep])?$/.test(c.id) ? c.id : c && /^\d{11,15}$/.test(c.tel || '') ? c.tel : !c && /^\d{11,15}$/.test(tk) ? tk : '';
-      if (c) s.client = { name: c.name, phone: s.client.phone || (c.tel ? s5Tel(c.tel) : '') }; const pm = /\b([A-Z]{2})[\s-]?(\d{3,4})[\s-]?([A-Z]{1,2})\b/.exec(s.raw.toUpperCase());
+      /* Son nom : celui de sa fiche, ou celui que la page a retrouvé ; jamais avec la voiture écrite dedans (« DIOP X5 F15 DK 1234 AB »). */
+      const pm = /\b([A-Z]{2})[\s-]?(\d{3,4})[\s-]?([A-Z]{1,2})\b/.exec(s.raw.toUpperCase()), bc = [b.client, D9 && D9.client && Object.assign({ key: D9.key }, D9.client)].find(z => z && z.name && key && s5Nine(String(z.key || '').replace(/-[ep]$/, '') || z.phone) === s5Nine(key.replace(/-[ep]$/, '')));
+      s.client = { name: c ? c.name : bc ? bc.name : svT(s.raw.replace(/\b[A-Z]{2}[\s-]?\d{3,4}[\s-]?[A-Z]{1,2}\b/i, ' ').replace(/\b(BMW|MINI|SERIE|X[1-7]|[EFG]\d{2}|[NBS]\d{2}[A-Z]?)\b/gi, ' ').replace(/[\s\/,-]+$/, ''), 80) || s.raw, phone: s.client.phone || (c && c.tel ? s5Tel(c.tel) : '') };
       const [costs, pays, rets] = await Promise.all([svCosts(tok, s.items), fsQuery(tok, 'payments', SV_PF, ['saleId', s.id]), fsQuery(tok, 'returns', SV_RF, ['saleId', s.id])]);
       return { s, co: 'SA', plate: pm ? pm[1] + ' ' + pm[2] + ' ' + pm[3] : '', sale: { id: s.id, no: s.no, lie: true, old: s.old, costs }, X: { sales: [s], pays: s.opays.concat(pays), rets, cost: {} }, key };
     }
@@ -9773,7 +9775,7 @@ async function svDo0(env, tok, w, b, dry) {
   /* Relier une facture déjà faite (v991) : seulement le lien. Refusé quand l'argent ou le stock seraient comptés deux fois. */
   if (act === 'relier') {
     if (V.inv) return no(LIE && V.inv.id === b.sale ? 'la facture ' + V.inv.no + ' est déjà reliée à ce service' : LIE ? 'ce service est déjà relié à la facture ' + V.inv.no + ' : retirez-la d\'abord' : 'ce service a déjà sa facture ' + V.inv.no + (V.got ? ' (payée ' + F(V.got) + ')' : '') + ' : si elle est en double, annulez-la d\'abord avec son motif, puis reliez la bonne');
-    const R = await relF(b.sale); if (R.error) return R; const s = R.s, two = own0.find(l => l.src === 'stock' && !s.nostock && (s.items || []).some(i => i.pid === l.pid)); if (two) return no('« ' + two.name + ' » est aussi sur la facture ' + s.no + ' : elle serait sortie deux fois du stock. Retirez-la d\'abord du service, elle revient au stock');
+    const R = await relF(b.sale, D); if (R.error) return R; const s = R.s, two = own0.find(l => l.src === 'stock' && !s.nostock && (s.items || []).some(i => i.pid === l.pid)); if (two) return no('« ' + two.name + ' » est aussi sur la facture ' + s.no + ' : elle serait sortie deux fois du stock. Retirez-la d\'abord du service, elle revient au stock');
     if (R.co !== D.co && V.exps.some(e => e.status !== 'annulee' && !e.svlie)) return no('la facture ' + s.no + ' est de ' + SV_CO[R.co] + ', et de l\'argent de ce service est déjà sorti des comptes de ' + SV_CO[D.co]);
     /* Facture au nom d'un autre : c'est lui qui paie, le client du service reste le propriétaire du véhicule. */
     const n9 = k => s5Nine(String(k || '').replace(/-[ep]$/, '')), autre = !!R.key && n9(R.key) !== n9(D.key), pro = autre && oN(D) && n9((D.owner || {}).key) === n9(R.key), cn = (s.client || {}).name || D.client.name;
