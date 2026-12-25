@@ -7,6 +7,9 @@
    La TVA payée sur les achats est retirée (Cheikh, 25/12/2026 : « dans Achats, si l'entreprise est Saloum Univers Services Groupe, il doit prendre la TVA en compte, et même les achats des
    biens de l'entreprise », v997) : à verser = TVA des factures − TVA des achats − TVA des achats pas encore utilisée des mois d'avant. Voir chain(), et inBox() / inBind() (« Achat de quelle
    société », « TVA sur la facture du fournisseur ») utilisés par Achats, Achats pour l'entreprise et Patrimoine.
+   La différence se voit d'un coup (Cheikh, 25/12/2026, photo de la page : « il faut ajouter ici une autre case pour faire la différence de ce qu'on doit verser », « les calculs doivent
+   toujours être justes », v998) : [TVA de vos factures] − [TVA de vos achats] (− [Déjà versé]) = différence à verser ; chaque case montre son détail ; faults() vérifie chaque facture et
+   dit ce qui peut rendre le chiffre faux (facture mal calculée, articles rendus, achats dont la société n'est pas encore dite). Mêmes règles que tvaVerif() du relais.
    PDF et fichier Excel du mois et de l'année, pour le comptable et le contrôle.
    Le logiciel prépare les chiffres ; la déclaration officielle se fait sur eTax (DGID). */
 (function () {
@@ -32,7 +35,7 @@
   function vBad(v, T) { return v > (T - v) * RATE / 100 * 1.01 + 5; } /* plus de 18 % du prix hors TVA : une erreur de frappe ; même règle que tvaBad() du relais */
   function dakar(t) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date(t || Date.now())); }
   function buyDay(k, x) { return x.tvaDay || x.date || x.buyDate || dakar(ms(x.receivedAt || x.createdAt)); }
-  function ZERO(ym) { return { ym: ym, n: 0, ht: 0, tva: 0, ttc: 0, cancelled: 0, paid: 0, pays: [], rows: [], nT: 0, htT: 0, ded: 0, inn: [], cIn: 0, cOut: 0, used: 0, left: 0, back: 0 }; }
+  function ZERO(ym) { return { ym: ym, n: 0, ht: 0, tva: 0, ttc: 0, cancelled: 0, paid: 0, pays: [], rows: [], nT: 0, htT: 0, ded: 0, inn: [], cIn: 0, cOut: 0, used: 0, left: 0, back: 0, nc: [] }; }
   /* Mois après mois : la TVA des achats paie d'abord la TVA des factures du mois ; ce qui dépasse sert le mois suivant. Un achat noté après le versement du mois sert donc le mois suivant.
      used : TVA des achats vraiment utilisée ce mois ; back : tout ce qui est utilisé jusqu'à ce mois (l'entreprise l'avait avancé à ses fournisseurs, cet argent lui revient). Même calcul que tvaChain() du relais. */
   function chain(M) {
@@ -52,14 +55,14 @@
     var db = A().db, all = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }); };
     C.at = Date.now();
     var no = {}, buys = function (k) { return all(db.collection(k).where('company', '==', 'SUNUS')).catch(function () { no[k] = 1; return []; }); };
-    C.p = Promise.all([all(db.collection('sales').where('company', '==', 'SUNUS')), all(db.collection('cashMoves').where('type', '==', 'tva')), buys('purchases'), buys('companyBuys'), buys('assets'), all(db.collection('accountFixes').where('tva', '==', 'retour')).catch(function () { return []; })]).then(function (r) {
+    C.p = Promise.all([all(db.collection('sales').where('company', '==', 'SUNUS')), all(db.collection('cashMoves').where('type', '==', 'tva')), buys('purchases'), buys('companyBuys'), buys('assets'), all(db.collection('accountFixes').where('tva', '==', 'retour')).catch(function () { return []; }), noCo(no)]).then(function (r) {
       var M = {};
       var mo = function (ym) { return M[ym] || (M[ym] = ZERO(ym)); }; /* nT, htT : seulement les factures qui ont de la TVA */
       mo(today().slice(0, 7));
       r[0].forEach(function (s) {
         var sub = s.sub || {}, rate = +sub.rate || 0; if (!s.day) return;
         var m = mo(s.day.slice(0, 7)), ht = Math.round(+sub.ht || (rate ? 0 : (+s.total || 0))), tva = Math.round(+sub.tva || 0);
-        var row = { day: s.day, no: s.no || '', client: (s.client && s.client.name) || 'Client au comptoir', ht: ht || Math.round((+s.total || 0) - tva), tva: tva, ttc: Math.round(+s.total || 0), rate: rate, cancelled: s.status === 'annulee', id: s.id };
+        var row = { day: s.day, no: s.no || '', client: (s.client && s.client.name) || 'Client au comptoir', ht: ht || Math.round((+s.total || 0) - tva), tva: tva, ttc: Math.round(+s.total || 0), rate: rate, cancelled: s.status === 'annulee', id: s.id, s: s, agro: (s.act || (window.SU_ACT_OF ? window.SU_ACT_OF(s.items || []) : '')) === 'agro' };
         m.rows.push(row);
         if (row.cancelled) { m.cancelled++; return; }
         m.n++; m.ht += row.ht; m.tva += row.tva; m.ttc += row.ttc; if (row.tva > 0) { m.nT++; m.htT += row.ht; if (row.rate) m.rate = m.rate && m.rate !== row.rate ? -1 : row.rate; }
@@ -74,9 +77,41 @@
       }); });
       Object.keys(M).forEach(function (k) { var o = function (x, y) { return x.day < y.day ? -1 : x.day > y.day ? 1 : (x.no < y.no ? -1 : 1); }; M[k].rows.sort(o); M[k].inn.sort(o); });
       C.back = r[5].reduce(function (t, f) { return t - (f.accTva ? Math.round(+f.amount || 0) : 0); }, 0); C.no = Object.keys(no);
-      return chain(M);
+      r[6].forEach(function (x) { var m = M[x.day.slice(0, 7)]; if (m) m.nc.push(x); });
+      return rendus(M).then(function () { return chain(M); });
     }).catch(function (e) { C.p = null; throw e; });
     return C.p;
+  }
+  /* Les achats dont on n'a pas encore dit la société (« Société et TVA de cet achat ») : tant que ce n'est pas dit, leur TVA n'est pas retirée. Mêmes achats que ceux où la touche se montre. */
+  function noCo(no) {
+    var a = A(), db = a.db, L = function (q) { return q.get().then(function (r) { var l = []; r.forEach(function (d) { var x = d.data(); x.id = d.id; l.push(x); }); return l; }).catch(function () { no.lu = 1; return []; }); };
+    return Promise.all([L(db.collection('purchases').orderBy('createdAt', 'desc').limit(300)), L(db.collection('companyBuys')), L(db.collection('assets'))]).then(function (r) {
+      var out = [], add = function (k, x, T, sup) { if (!(T > 0) || x.company || /^annule/.test(x.status || '')) return; out.push({ k: k, id: x.id, no: x.no || '', sup: sup || '', day: buyDay(k, x), ttc: Math.round(T) }); };
+      r[0].forEach(function (x) { if (x.legacy || x.status !== 'recue' || (x.act || (window.SU_ACT_OF ? window.SU_ACT_OF((x.items || []).map(function (l) { return { cat: l.cat, qty: l.qty, price: l.cost }; })) : '')) === 'agro') return; add('purchases', x, +x.total, x.supplierName); });
+      r[1].forEach(function (x) { if (x.kind !== 'perso') add('companyBuys', x, +x.total, x.supplier); });
+      r[2].forEach(function (x) { if (x.origin === 'achat' && x.status !== 'vendu') add('assets', x, +x.buyPrice, x.name); });
+      return out.sort(function (x, y) { return x.day < y.day ? 1 : -1; });
+    });
+  }
+  /* Articles rendus par le client sur une facture avec TVA : la page le dit (faults()), car la TVA de la facture ne baisse pas toute seule. */
+  function rendus(M) {
+    var by = {}, ids = []; Object.keys(M).forEach(function (k) { M[k].rows.forEach(function (x) { if (x.tva > 0 && !x.cancelled && x.id) { by[x.id] = x; ids.push(x.id); } }); });
+    C.rk = true; var P = []; for (var i = 0; i < ids.length; i += 10) P.push(A().db.collection('returns').where('saleId', 'in', ids.slice(i, i + 10)).get().then(function (q) { q.forEach(function (d) { var x = d.data(); if (x.st !== 'annule' && by[x.saleId]) by[x.saleId].back = (by[x.saleId].back || 0) + Math.round(+x.amount || 0); }); }).catch(function () { C.rk = false; }));
+    return Promise.all(P);
+  }
+  /* La vérification du mois, facture par facture : [{ x: la facture, why }]. Vide = tout est juste. */
+  function faults(m) {
+    var F = function (v) { return A().fmt(Math.round(v)) + ' F'; }, out = [];
+    m.rows.forEach(function (x) {
+      if (x.cancelled) return; var au = Math.round(x.ht * x.rate / 100), no = function (w) { out.push({ x: x, why: w }); };
+      if (x.tva > 0) {
+        if (x.rate > 0 && Math.abs(x.tva - au) > 2) no('sa TVA est de ' + F(x.tva) + ', mais ' + x.rate + ' % de ' + F(x.ht) + ' font ' + F(au));
+        else if (Math.abs(x.ht + x.tva - x.ttc) > 2) no('hors TVA + TVA font ' + F(x.ht + x.tva) + ', mais son total est ' + F(x.ttc));
+        if (x.back) no('le client a rendu des articles (' + F(x.back) + ') : leur TVA n\'est pas encore retirée');
+      } else if (!x.agro && x.ttc > 0 && !x.s.legacy) no('elle est sans TVA, et ce n\'est pas une vente Saloum Agro');
+    });
+    m.inn.forEach(function (x) { if (!x.ret && vBad(x.tva, x.ttc)) out.push({ a: 1, x: x, why: 'la TVA de cet achat (' + F(x.tva) + ') dépasse ' + RATE + ' % de son prix hors TVA (' + F(x.ht) + ')' }); });
+    return out;
   }
   function stateOf(m, t) {
     var left = m.left, dl = deadline(m.ym), cur = m.ym === t.slice(0, 7);
@@ -192,6 +227,7 @@
             if (same.indexOf(cur.ym) >= 0) return a.toast('Déjà noté : la quittance ' + rc + ' est déjà enregistrée pour ' + nm);
             if (same.length) W.push('<b>Cette quittance est déjà notée pour ' + esc(mLabel(same[0])) + '.</b> Une même quittance peut payer deux mois ; sinon, vérifiez le numéro.');
             if (v > cur.s.left) W.push('<b>Plus que la TVA ' + esc(of(nm)) + '.</b> Il reste ' + F(cur.s.left) + ' à verser. Une pénalité de retard se note à part, dans Dépenses.');
+            var nv = cur.m.nc.length, nf = faults(cur.m).length; if (nv || nf) W.push('<b>À vérifier avant de verser.</b> ' + [nv ? nv + ' achat' + (nv > 1 ? 's' : '') + ' dont la société n\'est pas encore dite' : '', nf ? nf + ' facture' + (nf > 1 ? 's' : '') + ' à regarder' : ''].filter(Boolean).join(' et ') + ' : la liste est sur la page « TVA à verser au Trésor ».');
             var bk = ret(v); if (bal !== null && v - bal > 1000) W.push('<b>Pas assez d\'argent dans le compte TVA.</b> Il y a ' + F(Math.max(0, bal)) + ' de côté : il se remplit quand les clients paient leurs factures.');
             if (window.SU_VERIF && window.SU_VERIF.gate(b, { lines: [{ m: h.value === 'banque' ? 'cbao' : h.value, a: v }], to: 'Trésor', what: 'Versement au Trésor · TVA ' + of(nm), warn: W, noPlace: true })) return;
             b.disabled = true;
@@ -313,6 +349,22 @@
     var M = {}, bal = null, open = null, root = document.getElementById('tvR');
     var payTxt = function (p) { return 'quittance ' + esc(p.receipt || '') + ' · noté le ' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeZone: 'Africa/Dakar' }).format(new Date(ms(p.at) || Date.now()))) + ' · ' + esc(p.byName || ''); };
     var line = function (n, x, v, cl) { return '<div class="item' + (cl ? ' ' + cl : '') + '"><span class="grow">' + n + (x ? '<div class="small muted">' + x + '</div>' : '') + '</span><b>' + v + '</b></div>'; };
+    var over = function (m) { return m.left ? 0 : m.ded + m.cIn + m.paid - m.tva - m.cOut; };
+    /* Les cases du haut : factures − achats (− déjà versé) = la différence à verser. */
+    var box = function (k, l, v, x) { return '<div class="card kpi" data-tk="' + k + '"><div class="t">' + l + '</div><div class="v">' + v + '</div><div class="small muted">' + x + '</div></div>'; }, op = function (o) { return '<span class="tv-op" aria-hidden="true">' + o + '</span>'; }, s1 = function (n, w) { return n + ' ' + w + (n > 1 ? 's' : ''); };
+    var eq = function (m, big) {
+      var B = m.ded + m.cIn;
+      return '<div class="tv-eq' + (m.paid ? ' p' : '') + '">' + box('v', 'TVA de vos factures', F(m.tva), m.nT ? s1(m.nT, 'facture') + ' avec TVA' : 'aucune facture avec TVA') + op(B < 0 ? '+' : '−') +
+        box('a', 'TVA de vos achats', F(Math.abs(B)), (m.inn.length ? s1(m.inn.length, 'achat') + ' avec TVA' : 'aucun achat avec TVA noté') + (m.cIn ? ' · dont ' + F(m.cIn) + ' des mois d\'avant' : '')) +
+        (m.paid ? op('−') + box('p', 'Déjà versé au Trésor', F(m.paid), s1(m.pays.length, 'versement')) : '') + op('=') + big + '</div>';
+    };
+    /* Ce qui peut rendre le chiffre faux, ou « Calcul vérifié ». */
+    var verif = function (m) {
+      var X = faults(m), n = m.nc.length, L = X.slice(0, 5).map(function (z) { return '<button class="tv-v" ' + (z.a ? 'data-tk="a"' : 'data-fs="' + esc(z.x.id) + '"') + '><b>' + esc(z.x.no || 'Facture') + '</b> : ' + z.why + ' ›</button>'; });
+      if (X.length > 5) L.push('<div class="small">Et ' + (X.length - 5) + ' autres.</div>');
+      if (n) L.unshift('<button class="tv-v" data-tk="a"><b>' + s1(n, 'achat') + ' ' + esc(of(mLabel(m.ym))) + '</b> : la société n\'est pas encore dite. S\'il y a de la TVA dessus, la différence baisse ›</button>');
+      return L.length ? '<div class="note warn tv-vs"><div><b>À vérifier avant de verser</b>' + L.join('') + '</div></div>' : (m.nT || m.inn.length) && C.rk && !(C.no || []).length ? '<div class="small tv-ps ok">✔ Calcul vérifié : sur chaque facture, la TVA est juste et hors TVA + TVA = total.</div>' : '';
+    };
     /* Le calcul d'un mois, ligne par ligne : on voit d'où vient le chiffre. */
     var calc = function (m, s) {
       var n0 = m.n - m.nT;
@@ -321,6 +373,7 @@
         line('TVA de vos achats', m.inn.length ? m.inn.length + ' achat' + (m.inn.length > 1 ? 's' : '') + ' avec TVA, à retirer' : 'aucun achat avec TVA noté ce mois-ci', m.ded ? (m.ded < 0 ? '+ ' : '− ') + F(Math.abs(m.ded)) : '0 F') +
         (m.cIn ? line('TVA des achats d\'avant', 'pas encore utilisée, à retirer', '− ' + F(m.cIn)) : '') +
         line('Déjà versé au Trésor', '', m.paid ? '− ' + F(m.paid) : '0 F') + line('<b>Reste à verser</b>', '', '<span class="tv-lf">' + F(s.left) + '</span>') +
+        (over(m) > 0 ? line('Versé en plus', 'plus que la TVA de ce mois', F(over(m))) : '') +
         (m.cOut ? line('Gardé pour le mois suivant', 'la TVA de vos achats dépasse celle des factures', F(m.cOut)) : '');
     };
     var draw = function () {
@@ -333,9 +386,9 @@
       var fin = keys.filter(function (k) { return k < t.slice(0, 7); }).pop(), RB = bal === null || !fin ? 0 : Math.min(M[fin].back - (C.back || 0), bal), NO = C.no || [];
       var btn = boss ? '<button class="btn" data-pay="' + m.ym + '">Versement au Trésor</button>' : '<div class="small">Après le paiement, Mandiaye touche ici « Versement au Trésor ».</div>', cs = stateOf(cur, t);
       var when = s.k === 'late' ? 'La date limite était le ' + frDate(s.dl) + ' : il peut y avoir une pénalité.' : s.k === 'due' ? 'À payer au plus tard le ' + frDate(s.dl) + '.' : 'À payer du 1er au 15 ' + esc(mLabel(n)) + '. Le mois n\'est pas fini : ce chiffre monte à chaque facture avec TVA et baisse à chaque achat avec TVA.';
-      document.getElementById('tvNow').innerHTML =
+      document.getElementById('tvNow').innerHTML = eq(m,
         '<div class="tv-big ' + (s.left ? s.k : 'ok') + '"><div class="tv-t">' + (s.k === 'late' ? 'EN RETARD · ' : '') + 'TVA ' + esc(of(mLabel(m.ym))) + (m === cur ? ' · mois en cours' : '') + '</div>' +
-        (s.left ? '<b>' + F(s.left) + '</b><div class="tv-w">à verser au Trésor</div><div class="small">' + when + '</div>' + btn : '<b>Rien à verser</b><div class="small">' + (m.paid ? 'Tout est versé pour ce mois : ' + F(m.paid) + '.' : m.tva ? 'La TVA de vos achats couvre celle des factures.' : 'Aucune facture avec TVA ce mois-ci.') + '</div>') + '</div>' +
+        (s.left ? '<b>' + F(s.left) + '</b><div class="tv-w">' + (m.paid ? 'reste à verser au Trésor' : 'différence à verser au Trésor') + '</div><div class="small">' + when + '</div>' + btn : '<b>Rien à verser</b><div class="small">' + (m.paid ? 'Tout est versé pour ce mois : ' + F(m.paid) + '.' : m.tva ? 'La TVA de vos achats couvre celle des factures.' : 'Aucune facture avec TVA ce mois-ci.') + (m.cOut ? ' ' + F(m.cOut) + ' gardés pour le mois suivant.' : '') + '</div>') + '</div>') + verif(m) +
         (RB > 0 && boss && !late.length ? '<div class="note" style="margin-top:10px"><div><b>' + F(RB) + ' du compte TVA sont à l\'entreprise</b> : c\'est la TVA déjà payée à vos fournisseurs, pour les mois finis. <button class="btn sm" id="tvBk" style="margin-top:8px">Remettre ' + F(RB) + '</button></div></div>' : '') +
         (NO.length ? '<div class="note warn" style="margin-top:10px"><div>Certains achats n\'ont pas pu être lus avec votre compte : ce chiffre peut être trop grand. Demandez à Mandiaye.</div></div>' : '') +
         (late.length > 1 ? '<div class="note warn" style="margin-top:10px"><div>Il y a encore ' + (late.length - 1) + ' autre' + (late.length > 2 ? 's' : '') + ' mois à verser : ' + late.slice(1).map(function (k) { return esc(mLabel(k)) + ' (' + F(stateOf(M[k], t).left) + ')'; }).join(', ') + '.</div></div>' : '') +
@@ -354,8 +407,26 @@
       }).join('') + (no0 ? '<div class="item"><span class="grow small muted">' + (no0 > 1 ? 'Les ' + no0 + ' autres mois' : 'L\'autre mois') + ' de ' + esc(year) + ' : aucune TVA, rien à verser.</span></div>' : '') + '<div class="item" style="flex-wrap:wrap;row-gap:2px"><b class="grow" style="white-space:nowrap">Total ' + esc(year) + '</b><b>' + F(tot.tva) + ' de TVA</b><div class="small muted" style="flex:0 0 100%;text-align:right">' + (tot.ded ? 'achats − ' + F(tot.ded) + ' · ' : '') + 'versé ' + F(tot.paid) + ' · reste ' + F(tot.left) + '</div></div>';
       var P = []; keys.forEach(function (k) { if (k.slice(0, 4) === year) M[k].pays.forEach(function (p) { P.push([k, p]); }); }); P.sort(function (x, y) { return ms(y[1].at) - ms(x[1].at); });
       document.getElementById('tvP').innerHTML = P.map(function (x) { return line('<b>TVA ' + esc(of(mLabel(x[0]))) + '</b> · ' + esc(PAYM[x[1].acc] || x[1].acc || ''), payTxt(x[1]), F(x[1].amount)); }).join('') || '<div class="empty">Aucun versement noté en ' + esc(year) + '.</div>';
+      document.querySelectorAll('#tvNow [data-tk]').forEach(function (k) { k.onclick = function () { boxSheet(k.dataset.tk, m.ym); }; });
       if (open && document.body.contains(open.sh)) open.paint(); /* la fenêtre du mois, restée dessous, suit (règle du Retour) */
     };
+    var inL = function (r) { var u = BUY[r.k][1] ? BUY[r.k][1] + encodeURIComponent(r.id) : '#/achatsent'; return '<a class="item" href="' + u + '" style="color:inherit;text-decoration:none"><div class="grow"><b>' + esc(r.sup || r.what || BUY[r.k][0]) + '</b>' + (r.ret ? ' <span class="badge grey">retour</span>' : '') + '<div class="small muted">' + frDate(r.day) + ' · ' + esc(r.no) + (r.ref ? ' · facture ' + esc(r.ref) : ' · <span style="color:#8f1d1d">sans numéro de facture</span>') + '</div></div><div style="text-align:right"><div class="small muted">hors TVA ' + (r.ht < 0 ? '− ' : '') + F(Math.abs(r.ht)) + '</div><b>TVA ' + (r.tva < 0 ? '+ ' : '− ') + F(Math.abs(r.tva)) + '</b></div></a>'; };
+    /* Le détail d'une case : v (chaque facture avec TVA), a (chaque achat avec TVA, et ceux dont la société n'est pas dite), p (chaque versement). La facture s'ouvre par-dessus. */
+    var boxSheet = function (k, ym) {
+      a.sheet('<h2>' + { v: 'TVA de vos factures', a: 'TVA de vos achats', p: 'Déjà versé au Trésor' }[k] + '</h2><div id="tkB"></div>', function (sh) {
+        var was = '', B = sh.querySelector('#tkB'), paint = function () {
+          var m = M[ym] || ZERO(ym), top = function (v, x) { return '<div class="card kpi"><div class="t">' + esc(pretty(ym)) + '</div><div class="v">' + v + '</div><div class="small muted">' + x + '</div></div>'; }, h = '', n0 = m.n - m.nT;
+          if (k === 'v') h = top(F(m.tva), s1(m.nT, 'facture') + ' avec TVA · ' + F(m.htT) + ' hors TVA') + '<div class="card list" style="margin-top:10px">' + (m.rows.filter(function (x) { return x.tva > 0 && !x.cancelled; }).map(function (x) { return '<button class="item tv-row" data-fs="' + esc(x.id) + '"><div class="grow"><b>' + esc(x.no) + '</b><div class="small muted">' + frDate(x.day) + ' · ' + esc(x.client) + '</div></div><div style="text-align:right"><div class="small muted">' + F(x.ht) + (x.rate ? ' × ' + x.rate + ' %' : '') + '</div><b>' + F(x.tva) + '</b></div></button>'; }).join('') || '<div class="empty">Aucune facture avec TVA ce mois-ci.</div>') + '</div>' +
+            (n0 ? '<div class="small muted" style="margin-top:8px">' + (n0 > 1 ? n0 + ' autres factures n\'ont pas' : '1 autre facture n\'a pas') + ' de TVA (' + F(m.ht - m.htT) + ').</div>' : '');
+          else if (k === 'a') h = top((m.ded + m.cIn < 0 ? '+ ' : '') + F(Math.abs(m.ded + m.cIn)), m.ded + m.cIn < 0 ? 'des articles rendus : cette TVA s\'ajoute' : 'à retirer de la TVA de vos factures') + '<div class="card list" style="margin-top:10px">' + (m.cIn ? line('Des mois d\'avant', 'pas encore utilisée', '− ' + F(m.cIn)) : '') + (m.inn.map(inL).join('') || (m.cIn ? '' : '<div class="empty">Aucun achat avec TVA noté ce mois-ci.</div>')) + '</div>' +
+            (m.nc.length ? '<div class="card list" style="margin-top:10px"><div class="card-h"><span>Achats dont la société n\'est pas dite</span></div><div class="item small">Ouvrez l\'achat, puis touchez « Société et TVA de cet achat ». Le total ne change pas.</div>' + m.nc.map(function (x) { return '<a class="item" href="' + (BUY[x.k][1] ? BUY[x.k][1] + encodeURIComponent(x.id) : '#/achatsent') + '" style="color:inherit;text-decoration:none"><div class="grow"><b>' + esc(x.sup || BUY[x.k][0]) + '</b><div class="small muted">' + frDate(x.day) + ' · ' + esc(x.no) + '</div></div><b>' + F(x.ttc) + ' ›</b></a>'; }).join('') + '</div>' : '');
+          else h = top(F(m.paid), s1(m.pays.length, 'versement')) + '<div class="card list" style="margin-top:10px">' + m.pays.map(function (p) { return line(esc(PAYM[p.acc] || p.acc || ''), payTxt(p), F(p.amount)); }).join('') + '</div>';
+          if (h !== was) { was = h; B.innerHTML = h; }
+        };
+        paint(); open = { sh: sh, paint: paint }; B.onclick = function (e) { var f = e.target.closest('[data-fs]'); if (f) fact(f.dataset.fs); };
+      });
+    };
+    var fact = function (id) { var z = null; Object.keys(M).forEach(function (k) { M[k].rows.forEach(function (x) { if (x.id === id) z = x.s; }); }); if (z && window.SU_FIND && window.SU_FIND.saleSheet) window.SU_FIND.saleSheet(z); };
     var monthSheet = function (ym) {
       a.sheet('<h2>TVA ' + esc(of(mLabel(ym))) + '</h2><div id="tmB"></div>', function (sh) {
         var was = '', paint = function () {
@@ -363,7 +434,7 @@
             (boss && s.left > 0 ? '<button class="btn full" data-tm="pay" style="margin-top:10px">Versement au Trésor</button>' : '') +
             '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn ghost" data-tm="pdf">PDF du mois</button><button class="btn ghost" data-tm="xls">Excel du mois</button></div>' +
             (m.pays.length ? '<div class="card list" style="margin-top:10px"><div class="card-h"><span>Versements au Trésor</span></div>' + m.pays.map(function (p) { return line(esc(PAYM[p.acc] || p.acc || ''), payTxt(p), F(p.amount)); }).join('') + '</div>' : '') +
-            (m.inn.length ? '<div class="card list" style="margin-top:10px"><div class="card-h"><span>Chaque achat avec TVA</span></div>' + m.inn.map(function (r) { var u = BUY[r.k][1] ? BUY[r.k][1] + encodeURIComponent(r.id) : '#/achatsent'; return '<a class="item" href="' + u + '" style="color:inherit;text-decoration:none"><div class="grow"><b>' + esc(r.sup || r.what || BUY[r.k][0]) + '</b>' + (r.ret ? ' <span class="badge grey">retour</span>' : '') + '<div class="small muted">' + frDate(r.day) + ' · ' + esc(r.no) + (r.ref ? ' · facture ' + esc(r.ref) : ' · <span style="color:#8f1d1d">sans numéro de facture</span>') + '</div></div><div style="text-align:right"><div class="small muted">hors TVA ' + (r.ht < 0 ? '− ' : '') + F(Math.abs(r.ht)) + '</div><b>TVA ' + (r.tva < 0 ? '+ ' : '− ') + F(Math.abs(r.tva)) + '</b></div></a>'; }).join('') + '</div>' : '') +
+            (m.inn.length ? '<div class="card list" style="margin-top:10px"><div class="card-h"><span>Chaque achat avec TVA</span></div>' + m.inn.map(inL).join('') + '</div>' : '') +
             '<div class="card list" style="margin-top:10px"><div class="card-h"><span>Chaque facture du mois</span>' + (m.cancelled ? '<span class="small muted">' + m.cancelled + ' annulée' + (m.cancelled > 1 ? 's' : '') + ', pas comptée' + (m.cancelled > 1 ? 's' : '') + '</span>' : '') + '</div>' + (m.rows.length ? m.rows.slice().sort(function (x, y) { return (y.tva > 0) - (x.tva > 0); }).map(function (r) { return '<div class="item' + (r.cancelled ? ' muted' : '') + '"><div class="grow"><b>' + esc(r.no) + '</b>' + (r.cancelled ? ' <span class="badge grey">annulée</span>' : '') + '<div class="small muted">' + frDate(r.day) + ' · ' + esc(r.client) + '</div></div><div style="text-align:right"><div class="small muted">' + (r.tva ? 'hors TVA ' : '') + F(r.ht) + '</div><b>' + (r.tva ? 'TVA ' + F(r.tva) : 'sans TVA') + '</b></div></div>'; }).join('') : '<div class="empty">Aucune facture Saloum Univers Services Groupe ce mois-ci.</div>') + '</div>';
           if (h !== was) { was = h; sh.querySelector('#tmB').innerHTML = h; }
         };
@@ -380,12 +451,14 @@
     root.addEventListener('click', function (e) {
       var y = e.target.closest('[data-y]'); if (y) { year = y.dataset.y; draw(); return; }
       var p = e.target.closest('[data-pay]'); if (p) { paySheet(p.dataset.pay, reload); return; }
+      var f = e.target.closest('[data-fs]'); if (f) { fact(f.dataset.fs); return; }
       if (e.target.closest('#tvBk')) { var fm = Object.keys(M).sort().filter(function (k) { return k < t.slice(0, 7); }).pop(); backSheet(Math.min(M[fm].back - (C.back || 0), bal), fm, reload); return; }
       var r = e.target.closest('[data-m]'); if (r && r.closest('#tvL')) { monthSheet(r.dataset.m); return; }
       if (e.target.closest('#tvYP')) { var bt = e.target.closest('#tvYP'); bt.disabled = true; yearPdf(year, (window.__tvList || []).slice().reverse()).then(function () { bt.disabled = false; }).catch(function () { bt.disabled = false; a.toast('PDF impossible pour le moment'); }); return; }
       if (e.target.closest('#tvYX')) { var L2 = (window.__tvList || []).slice().reverse(); csv([['Mois', 'Factures', 'Hors TVA (F)', 'TVA des factures (F)', 'TVA des achats (F)', 'Versé au Trésor (F)', 'Reste (F)', 'Gardé pour le mois suivant (F)', 'Date limite']].concat(L2.map(function (m) { var s = stateOf(m, t); return [mLabel(m.ym), m.n, m.ht, m.tva, m.ded, m.paid, s.left, m.cOut, frDate(s.dl)]; })), 'TVA-Saloum-Univers-Services-Groupe-' + year + '.csv'); }
     });
+    var again = function () { if (document.getElementById('tvNow')) reload(); }; window.addEventListener('su-facture', again); if (a.sub) a.sub(function () { window.removeEventListener('su-facture', again); }); /* une facture change, ici ou ailleurs : la page se refait */
     reload(false); accBal().then(function (b) { bal = b; if (Object.keys(M).length) draw(); });
   };
-  window.SU_TVA = { load: load, alert: alert, stateOf: stateOf, pay: paySheet, RATE: RATE, vOf: vOf, chain: chain, zero: ZERO, box: inBox, bind: inBind, fields: inFields, rows: inRows, edit: inEdit, safe: safe, again: function () { C.p = null; } };
+  window.SU_TVA = { load: load, alert: alert, stateOf: stateOf, faults: faults, pay: paySheet, RATE: RATE, vOf: vOf, chain: chain, zero: ZERO, box: inBox, bind: inBind, fields: inFields, rows: inRows, edit: inEdit, safe: safe, again: function () { C.p = null; } };
 })();
