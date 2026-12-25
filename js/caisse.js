@@ -548,12 +548,12 @@
         var recSet = function () { if (!RB) return; var m = mode(); RB.set((m === 'plus' || m === 'echange') && MP ? MP.get().map(function (l) { return l.m; }) : [m]); };
         ['input', 'change', 'click'].forEach(function (ev) { $('pMulti').addEventListener(ev, function () { setTimeout(recSet, 0); }); });
         var upd = function () {
-          var m = mode(); $('pCash').hidden = m !== 'especes';
+          var m = mode(), pg = el.querySelector('input[name=pm]').closest('.roles'); if (pg) pg.toggleAttribute('data-rien', avAmt() > 0 && due() <= 0); /* tout est payé avec son avance ou son avoir : pas de moyen à choisir (js/verifie.js) */ $('pCash').hidden = m !== 'especes';
           /* « Échange » (gérant, comptable) : la même liste, avec ce que le client donne (véhicule, terrain…) et sa valeur. */
           var xg = m === 'echange' && canSplit(); if (xg && MP && MP.start !== 'echange') MP = null; if (m === 'plus' && MP && MP.start) MP = null;
           $('pMulti').hidden = m !== 'plus' && !xg; if ((m === 'plus' || xg) && !MP) { MP = a.multiPay($('pMulti'), due(), null, xg ? 'echange' : ''); MP.start = xg ? 'echange' : ''; }
           var r = +$('pRec').value || 0, D = due(); $('pChg').textContent = r >= D ? 'Monnaie à rendre : ' + a.fmt(r - D) + ' F' : (r ? 'Il manque ' + a.fmt(D - r) + ' F' : 'Monnaie à rendre : 0 F');
-          recSet(); var avt = $('pAvT'); if (avt) avt.textContent = avAmt() ? 'Payé avec son avoir : ' + a.fmt(avAmt()) + ' F · reste à payer : ' + a.fmt(D) + ' F' + (D ? ' (mode de paiement ci-dessus)' : '') : '';
+          recSet(); var avt = $('pAvT'); if (avt) avt.textContent = avAmt() ? 'Payé avec ' + AV.nm + ' : ' + a.fmt(avAmt()) + ' F · reste à payer : ' + a.fmt(D) + ' F' + (D ? ' (mode de paiement ci-dessus)' : '') : '';
         };
         el.querySelectorAll('input[name=pm]').forEach(function (r) { r.onchange = upd; }); $('pRec').oninput = upd; upd(); tv();
         /* Le client vient de l'étape 1 de la caisse (on peut encore le changer ici). */
@@ -564,16 +564,16 @@
           var box = $('pAv'); if (!box) return;
           if (!AV) { box.hidden = true; box.innerHTML = ''; tv(); return; }
           box.hidden = false;
-          box.innerHTML = '<div class="card" style="padding:10px 14px;border:1.5px solid var(--vert)"><label class="choice"><input type="checkbox" id="pAvOn"><b>Utiliser son avoir : ' + a.fmt(AV.dispo) + ' F disponible</b></label>' +
-            '<div class="small muted">' + esc(AV.src.map(function (x) { return 'Retour ' + ((x.rets || []).join(', ') || '') + ' sur la facture ' + x.no; }).join(' · ')) + '</div>' +
-            '<label class="field" id="pAvF" hidden><span>Montant pris sur l\'avoir (F)</span><input class="input" id="pAvM" type="number" inputmode="numeric"></label><div class="small" id="pAvT" style="color:var(--vert);font-weight:700"></div></div>';
+          box.innerHTML = '<div class="card" style="padding:10px 14px;border:1.5px solid var(--vert)"><label class="choice"><input type="checkbox" id="pAvOn"><b>Utiliser ' + AV.nm + ' : ' + a.fmt(AV.dispo) + ' F disponible</b></label>' +
+            '<div class="small muted">' + esc(AV.avs.map(function (x) { return 'Avance de ' + a.fmt(x.left) + ' F reçue le ' + new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', year: '2-digit' }).format(new Date(x.t)) + (x.note ? ' (« ' + x.note + ' »)' : ''); }).concat(AV.src.map(function (x) { return 'Retour ' + ((x.rets || []).join(', ') || '') + ' sur la facture ' + x.no; })).join(' · ')) + '</div>' +
+            '<label class="field" id="pAvF" hidden><span>Somme à prendre dessus (F)</span><input class="input" id="pAvM" type="number" inputmode="numeric"></label><div class="small" id="pAvT" style="color:var(--vert);font-weight:700"></div></div>';
           $('pAvOn').onchange = function () { $('pAvF').hidden = !this.checked; if (this.checked) $('pAvM').value = Math.min(AV.dispo, Math.round(t)); tv(); };
           $('pAvM').oninput = tv; tv();
         };
         var avLoad = function () {
           var k = ckOf(PK.get().client); if (k === avKey) return; avKey = k; AV = null; avDraw();
           if (!k || !navigator.onLine || !window.SU_CLIENTS || !SU_CLIENTS.waCall) return;
-          SU_CLIENTS.waCall('/wa/avoir', { action: 'info', key: k }).then(function (j) { if (avKey !== k) return; AV = j && +j.dispo > 0 ? { key: k, dispo: Math.round(+j.dispo), src: j.src || [] } : null; avDraw(); }, function () {});
+          SU_CLIENTS.waCall('/wa/avoir', { action: 'info', key: k }).then(function (j) { if (avKey !== k) return; var dv = Math.round(+(j && j.dispo) || 0), dc = Math.round(+(j && j.avc) || 0); /* avc : ses avances (v1007), prises avant l'avoir */ AV = dv + dc > 0 ? { key: k, dispo: dv + dc, avc: dc, nm: dc && dv ? 'son avance et son avoir' : dc ? 'son avance' : 'son avoir', src: dv ? j.src || [] : [], avs: j.avances || [] } : null; avDraw(); }, function () {});
         };
         var avChk = function () { clearTimeout(avT); avT = setTimeout(avLoad, 600); };
         ['click', 'input', 'change'].forEach(function (ev) { $('pPick').addEventListener(ev, avChk); }); avChk();
@@ -593,15 +593,15 @@
           if (m === 'plus' || (m === 'echange' && canSplit())) {
             split = MP ? MP.get() : []; var sp = split.reduce(function (s0, l) { return s0 + l.a; }, 0), bad = a.mpBad(split);
             if (!split.length) return fail('Écrivez le montant de chaque moyen de paiement.'); if (bad) return fail(bad + '.');
-            if (sp > D) return fail('Les montants dépassent ' + (av ? 'ce qui reste après l\'avoir' : 'le total') + ' de ' + a.fmt(sp - D) + ' F.');
+            if (sp > D) return fail('Les montants dépassent ' + (av ? 'ce qui reste à payer' : 'le total') + ' de ' + a.fmt(sp - D) + ' F.');
             if (!navigator.onLine) return fail('Plusieurs moyens : il faut le réseau. Réessayez dans un instant.');
             if (!av && split.length === 1 && sp === t && !split[0].d) { m = split[0].m; split = null; } else m = 'credit';
           }
-          if (m === 'especes' && rec < D) return fail(av ? 'Le montant reçu est inférieur à ce qui reste à payer après l\'avoir.' : 'Le montant reçu est inférieur au total.');
+          if (m === 'especes' && rec < D) return fail(av ? 'Le montant reçu est inférieur à ce qui reste à payer après ' + AV.nm + '.' : 'Le montant reçu est inférieur au total.');
           var m0 = m;
           if (av) {
-            if (!navigator.onLine) return fail('Avoir : il faut le réseau. Réessayez dans un instant.');
-            if (ckOf(PK.get().client) !== AV.key) return fail('Cet avoir est celui d\'un autre client : rechoisissez le client ou décochez l\'avoir.');
+            if (!navigator.onLine) return fail('Pour utiliser ' + AV.nm + ', il faut le réseau. Réessayez dans un instant.');
+            if (ckOf(PK.get().client) !== AV.key) return fail('C\'est l\'argent d\'un autre client : rechoisissez le client ou décochez « Utiliser ».');
             if (!split && m !== 'credit') { if (D > 0) split = [{ m: m, a: D }]; m = 'credit'; } /* la vente passe « à crédit », chaque partie payée devient un paiement, puis l'avoir paie le reste */
           }
           if (venSel && !navigator.onLine) return fail('Vendu par une vendeuse : il faut le réseau pour noter sa commission. Réessayez dans un instant.');
@@ -614,8 +614,8 @@
           PK.save().then(function () { return saveSale({ co: K, pay: m, split: split, received: m === 'especes' ? rec : (m0 === 'especes' ? rec : (m === 'credit' ? 0 : t)), change: m === 'especes' ? rec - t : (m0 === 'especes' ? rec - D : 0), vehicle: g.vehicle, driver: g.driver, ckey: cl && cl.key, client: cl && (cl.name || cl.phone) ? { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25), lastName: cl.lastName, firstName: cl.firstName, email: cl.email, address: cl.address } : null }); })
             .then(function (sale) {
               if (!av || !sale || !sale.id || sale.offline) return sale;
-              return SU_CLIENTS.waCall('/wa/avoir', { action: 'use', key: AV.key, sale: sale.id, amount: av, name: A().myName() }).then(function (j) { A().toast(j && j.msg || 'Avoir utilisé'); sale.split = (sale.split || []).concat([{ m: 'avoir', a: (j && j.use) || av }]); return sale; },
-                function (e) { A().toast('Avoir pas utilisé (' + ((e && e.error) || 'réseau') + ') : la facture reste à crédit de ' + A().fmt(av) + ' F. Ouvrez la facture et touchez « Utiliser son avoir ».'); return sale; });
+              return SU_CLIENTS.waCall('/wa/avoir', { action: 'use', key: AV.key, sale: sale.id, amount: av, avc: AV.avc > 0, name: A().myName() }).then(function (j) { A().toast(j && j.msg || 'C\'est fait'); sale.split = (sale.split || []).concat(j && j.split || [{ m: 'avoir', a: (j && j.use) || av }]); return sale; },
+                function (e) { A().toast('Pas utilisé (' + ((e && e.error) || 'réseau') + ') : la facture reste à crédit de ' + A().fmt(av) + ' F. Ouvrez la facture et touchez « Utiliser ' + AV.nm + ' ».'); return sale; });
             })
             .then(function (sale) {
               /* Le reçu joint part sur le paiement de son moyen, sinon sur la vente (v1000). */

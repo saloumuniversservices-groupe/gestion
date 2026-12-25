@@ -173,7 +173,7 @@
     var firsts = mine.map(dateOf).concat(sales.map(dateOf));
     (info && info.hist || []).forEach(function (h) { var m = String(h.d || '').split('/'); if (m.length === 3) firsts.push(new Date(+m[2], m[1] - 1, +m[0])); });
     var since = firsts.length ? new Date(Math.min.apply(null, firsts)) : null;
-    var lastP = pays.filter(function (p) { return +p.amount > 0; }).sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); })[0];
+    var lastP = pays.filter(function (p) { return +p.amount > 0 && !p.avcIn && !p.off; }).sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); })[0];
     var closed = mine.filter(function (s) { return s.left <= 0; }).map(function (s) { var mp = pays.filter(function (p) { return p.saleId === s.id && +p.amount > 0; }).map(function (p) { return a.toDate(p.at) || 0; }); return mp.length ? (Math.max.apply(null, mp) - dateOf(s)) / 86400000 : null; }).filter(function (x) { return x !== null; });
     var avg = closed.length ? Math.round(closed.reduce(function (t, x) { return t + x; }, 0) / closed.length) : null, onTime = closed.filter(function (x) { return x <= 30; }).length;
     var open = mine.filter(function (s) { return s.left > 0; }), oldest = open.length ? Math.max.apply(null, open.map(function (s) { return Math.floor((Date.now() - dateOf(s)) / 86400000); })) : 0;
@@ -658,6 +658,10 @@
       var telV = (info && info.phone) || (waOf(key, info) ? prettyPhone(waOf(key, info)) : ''), canVeh = a.can(['atelier', 'comptable']);
       var pays = debts.pays.filter(function (p) { return inG(p.clientKey); });
       var avKs = []; (debts.rets || []).forEach(function (r) { if (r.refundMode === 'avoir' && window.SU_RET_OK(r) && inG(r.clientKey) && avKs.indexOf(r.clientKey) < 0) avKs.push(r.clientKey); });
+      /* Avances (v1007, js/avances.js) : l'argent qu'il a donné sans dire pour quoi ; ce qui reste, et ce qui se fait avec. */
+      var AVC = window.SU_AVANCE, offS = {}; debts.sales.forEach(function (s) { if (s.status === 'annulee') offS[s.id] = 1; }); sales.forEach(function (s) { if (s.status === 'annulee') offS[s.id] = 1; });
+      var avcL = AVC ? AVC.open(pays, function (id) { return !!offS[id]; }) : [], avcT = AVC ? AVC.sum(avcL) : 0, telA = waOf(key, info) || '';
+      var avcO = { key: key, name: name, due: due, open: open, L: avcL, pays: pays, tel: /^\d{11,15}/.test(telA) ? telA.replace(/-[ep]$/, '') : '' };
       if (avKs.length && !avAsk && navigator.onLine) { avAsk = 1; Promise.all(avKs.map(function (k) { return waCall('/wa/avoir', { action: 'info', key: k }).then(function (j) { return +(j && j.dispo) || 0; }, function () { return 0; }); })).then(function (l) { avD = Math.round(l.reduce(function (t, x) { return t + x; }, 0)); if (avD > 0) draw(); }); }
       var coOne = open.length && open.every(function (s) { return (s.company || 'SA') === (open[0].company || 'SA'); }) ? (open[0].company || 'SA') : ''; /* sans société notée = Saloum Automobile, comme partout */
       var msg = a.payMessage(due, open.map(function (s) { return s.no; }).join(', '), name, null, coOne);
@@ -668,6 +672,7 @@
         '<div class="cl-meta" style="margin-top:6px">' + catChip(info || { name: name }, catOf(info || { name: name })) + (cars.length ? chip('car', plur(cars.length, 'véhicule')) : '') + (nf ? chip('doc', plur(nf, 'facture')) : '') + (QL.length ? chip('doc', QL.length + ' devis') : '') + (RV.length ? chip('cal', RV.length + ' rendez-vous') : '') + (first ? chip('cal', 'client depuis ' + esc(sinceTxt(first))) : '') + '</div></div><div class="row">' +
         (due > 0 && !(info && info.relanceStop) ? '<button class="btn sm wa" id="cRel">Relancer</button>' : due > 0 ? '' : '<a class="btn sm wa" href="#/wamsg">Messages</a>') +
         (due > 0 ? '<button class="btn sm ghost" data-paylink data-co="' + esc(coOne) + '" data-amount="' + due + '" data-ref="' + esc(open.map(function (s) { return s.no; }).join(', ').slice(0, 60)) + '" data-name="' + esc(name) + '" data-phone="' + esc(key) + '">Lien de paiement</button>' : '') +
+        (AVC && AVC.canNote() ? '<button class="btn sm ghost" id="cAvc">Avance du client</button>' : '') +
         (canPay() ? '<button class="btn sm ghost" id="cEd">Modifier</button>' : '') + '</div></div>' +
         /* Exception de relance choisie par Mandiaye (pause ou rythme à part). */
         (due > 0 && (relExceptText(info) || relCan()) ? '<div class="note" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="grow">' + (relExceptText(info) ? '<b>Exception de relance :</b> ' + esc(relExceptText(info)) + (info.relanceNote ? ' — ' + esc(info.relanceNote) : '') : 'Relances automatiques normales pour ce client.') + '</span>' + (relCan() ? '<button class="btn sm ghost" id="cExc">' + (relExceptText(info) ? 'Changer' : 'Exception de relance') + '</button>' : '') + '</div>' : '') +
@@ -676,11 +681,14 @@
           ((a.S.owner || (a.S.staff && a.S.staff.role === 'direction')) ? '<div class="small muted" style="margin:6px 0">Vérifiez le relevé ci-dessous. Si tout est juste, reprenez les relances.</div><button class="btn sm" id="cRelGo">Reprendre les relances</button>' : '') + '</div>' : '') +
         '<div class="grid4"><div class="card kpi"><div class="t">Me doit</div><div class="v ' + (due ? 'warn' : 'ok') + '">' + a.fmt(due) + ' F</div><div class="small muted">' + open.length + ' facture(s) ouverte(s)' + (advOf(info) > 0.5 ? ' · net ' + a.fmt(Math.round(due - advOf(info))) + ' F' : '') + '</div></div>' +
         (advOf(info) > 0.5 ? '<div class="card kpi"><div class="t">Avance (payé en trop)</div><div class="v" style="color:#2c7a22">' + a.fmt(Math.round(advOf(info))) + ' F</div><div class="small muted">déjà versé avant</div></div>' : '') +
+        (avcT > 0 ? '<div class="card kpi"><div class="t">Avance à utiliser</div><div class="v" style="color:#2c7a22">' + a.fmt(avcT) + ' F</div><div class="small muted">reçue, pas encore sur une facture</div></div>' : '') +
         (avD > 0 ? '<div class="card kpi"><div class="t">Avoir à utiliser</div><div class="v" style="color:#2c7a22">' + a.fmt(avD) + ' F</div><div class="small muted">retour d\'articles : on lui doit cet argent</div></div>' : '') +
         '<div class="card kpi"><div class="t">Achats au comptoir</div><div class="v">' + a.fmt(bought) + ' F</div><div class="small muted">' + sales.length + ' vente(s)</div></div>' +
         '<div class="card kpi"><div class="t">Commandes sur le site</div><div class="v">' + orders.length + '</div><div class="small muted">' + a.fmt(orders.reduce(function (t, o) { return t + (o.total || 0); }, 0)) + ' F</div></div></div>' +
         /* L'avoir d'un retour : il paie son prochain achat, ou on lui rend l'argent (Mandiaye, 24/12/2026, v995). */
         (avD > 0 ? '<div class="note cl-av"><span class="grow"><b>On lui doit ' + a.fmt(avD) + ' F</b> après un retour d\'articles. Il peut les dépenser à la caisse. Si vous lui avez déjà rendu l\'argent, dites-le ici.</span>' + (rendCan() ? '<button type="button" class="btn sm" id="cRend">J\'ai rendu l\'argent</button>' : '') + '</div>' : '') +
+        (avcT > 0 && due > 0 && AVC.canUse() ? '<div class="note cl-av"><span class="grow"><b>Il a une avance de ' + a.fmt(avcT) + ' F</b> et il doit ' + a.fmt(due) + ' F. S\'il dit que c\'est pour ça, utilisez-la. En attendant, il ne reçoit pas de rappel.</span><button type="button" class="btn sm" id="cAvU">Utiliser son avance</button></div>' : '') +
+        '<div id="cvAc"></div>' +
         /* Relevé de compte : toutes les factures qui restent à payer, la plus récente en haut, avec le total dû.
            Deux petits boutons : voir le PDF, ou l'envoyer au client sur WhatsApp depuis le numéro de l'entreprise (par le logiciel). */
         (due > 0 ? (function () {
@@ -739,6 +747,7 @@
             (ph.length ? '<div style="display:flex;gap:6px;margin-top:6px;overflow:auto">' + ph.slice(0, 8).map(function (p) { return '<img src="' + esc(p.url) + '" alt="" loading="lazy" style="width:56px;height:56px;object-fit:cover;border-radius:6px;flex:none">'; }).join('') + '</div><div class="small muted">' + ph.length + ' photo(s) des pièces · ouvrez la réparation pour les envoyer</div>' : '') + '</a>';
         }).join('') + '</div></div>' : '') +
         (orders.length ? '<div class="card"><div class="card-h">Commandes sur le site</div><div class="list">' + orders.map(function (o) { return '<a class="item" href="#/commandes/' + encodeURIComponent(o.id) + '"><span class="grow"><b>' + esc(o.no) + '</b> · ' + a.fmt(o.total) + ' F</span><span class="badge grey">' + esc(o.status) + '</span></a>'; }).join('') + '</div></div>' : '');
+      if (AVC) { AVC.card(document.getElementById('cvAc'), avcO); var bA = el.querySelector('#cAvc'), bU = el.querySelector('#cAvU'); if (bA) bA.onclick = function () { AVC.note(avcO); }; if (bU) bU.onclick = function () { AVC.use(avcO); }; }
       if (window.SU_SERVICES) window.SU_SERVICES.card(document.getElementById('cvSv'), { keys: grp, phone: telV });
       if (window.SU_PREUVE) window.SU_PREUVE.client(document.getElementById('cvPv'), { pays: pays, sales: sales, orders: orders, key: waOf(key, info) || key }, pvSt);
       /* Une facture touchée : sa fiche, avec les boutons PDF, Imprimer, WhatsApp et Partager. */
