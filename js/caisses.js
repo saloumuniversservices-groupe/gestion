@@ -24,7 +24,7 @@
   function accL() { return ACC.concat([ACQ]); }
   function isTva(id) { return !!id && AC.list.some(function (c) { return c.id === id && c.tva; }); }
   function isHold(id) { return !!id && AC.list.some(function (c) { return c.id === id && c.holder; }); }
-  var GOODS = [], BEF = []; /* BEF : les mouvements d'avant le nouveau départ (pour les relire) */
+  var GOODS = [];
   var MOVE = { ouverture: 'Solde de départ', apport: 'Apport', retrait: 'Retrait', banque: 'Dépôt en banque', transfert: 'Transfert', ecart: 'Écart de comptage' };
   var per = 'mois';
   /* Chaque société a sa banque (Cheikh, 25/12/2026 : « pour les comptes, CBAO pour Saloum Univers Services Groupe, BOA pour Saloum Automobile », v978 ; avant, tout virement
@@ -279,10 +279,10 @@
         if (x.vers) { cur = { by: x.doneByName || '', acct: dest }; push(t1, mo, got, 'Versement de ' + (x.byName || '') + (ann ? ' · annulé ensuite' : '') + ' · ' + vDet(x, mo) + ' · virement automatique depuis ' + h.name, 'versement'); if (h.atelier && !ann && !LIM && mv.length) { mv[mv.length - 1].w = 'v:' + x.id; VW.push({ x: 'v:' + x.id, a: h.id, co: 'SA', amt: got, t: t1 }); } }
         if (ann) { var t2 = +x.cancelAt || t1, wy = 'Versement annulé' + (x.cancelReason ? ' (' + x.cancelReason + ')' : '') + ' · '; cur = { by: x.cancelByName || '', acct: h.id }; push(t2, mo, got, wy + 'l\'argent revient de ' + (SU_ACCT.name(dest) || 'Saloum Agro'), 'versement'); cur = { by: x.cancelByName || '', acct: dest }; push(t2, mo, -got, wy + 'rendu à ' + (x.byName || ''), 'versement'); }
       });
-      mv.sort(function (x, y) { return y.t - x.t; }); if (!T) { if (!LIM) BEF = []; return mv; }
+      mv.sort(function (x, y) { return y.t - x.t; }); if (!T) return mv;
       /* Le nouveau départ : seulement ce qui a été enregistré après le comptage. of : une annulation suit la pièce qu'elle annule. Les comptes de versement gardent tout. */
-      var D0 = Math.floor(T / 864e5) * 864e5, aft = function (m) { m = m.of || m; return m.t >= D0 && (m.r ? m.r > T : m.t > T); }, keep = [], bef = [];
-      mv.forEach(function (m) { (isHold(m.acct) || aft(m) ? keep : bef).push(m); }); if (!LIM) BEF = bef; return keep;
+      var D0 = Math.floor(T / 864e5) * 864e5, aft = function (m) { m = m.of || m; return m.t >= D0 && (m.r ? m.r > T : m.t > T); };
+      return mv.filter(function (m) { return isHold(m.acct) || aft(m); });
   }
 
   /* Comptes de Saloum Agro pour le responsable agro (demande du propriétaire, 08/12/2026 : il voit tout l'agro et rien d'autre).
@@ -432,16 +432,6 @@
           };
         });
     };
-    /* Les mouvements d'avant les vrais soldes : ils ne comptent plus dans les soldes, mais rien n'est effacé. */
-    var befSheet = function () {
-      var R0 = (window.SU_ACCT.mainDoc() || {}).restart || {}, was = R0.was || {}, wa = was.accs || [], n = 100, F = function (v) { return (v < 0 ? '− ' : '') + a.fmt(Math.abs(Math.round(v))) + ' F'; };
-      a.sheet('<h2>Avant les vrais soldes</h2><div class="small muted">Ces mouvements ne comptent plus dans les soldes : l\'argent a été compté à la main ce jour-là. Rien n\'est effacé.</div>' +
-        (wa.length ? '<div class="card list" style="margin-top:10px"><div class="card-h">Soldes juste avant</div>' + wa.map(function (x) { return '<div class="item"><span class="grow">' + esc(x.n) + '</span><b>' + F(+x.v || 0) + '</b></div>'; }).join('') + '</div>' : '') +
-        '<div class="card" style="margin-top:10px"><div class="card-h">Mouvements</div><div class="list" id="bfL"></div></div><button class="btn ghost full" id="bfM" style="margin-top:8px">Afficher plus</button><button class="btn ghost full" id="bfC" style="margin-top:8px">Fermer</button>', function (sh, close) {
-          var show = function () { sh.querySelector('#bfL').innerHTML = BEF.slice(0, n).map(function (m) { return '<div class="item"><div class="grow">' + esc(m.label) + '<div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(m.t))) + ' · ' + esc(NAME[m.acc] || m.acc) + (m.by ? ' · par ' + esc(String(m.by).split('@')[0]) : '') + '</div></div><b style="color:var(--' + (m.amt < 0 ? 'orange' : 'vert') + ')">' + (m.amt > 0 ? '+' : '−') + ' ' + a.fmt(Math.abs(m.amt)) + ' F</b></div>'; }).join(''); sh.querySelector('#bfM').hidden = BEF.length <= n; };
-          show(); sh.querySelector('#bfM').onclick = function () { n += 200; show(); }; sh.querySelector('#bfC').onclick = close;
-        });
-    };
     var draw = function () {
       if (!document.getElementById('cmK')) return; /* on a déjà quitté la page */
       var nx = NX(), T = CUT(), bal = {}; accL().forEach(function (c) { bal[c[0]] = 0; }); partMv(MV).forEach(function (m) { if (nx && (isHold(m.acct) || isTva(m.acct))) return; /* argent encore chez une personne, et TVA (à part, dans sa propre case, v985) : pas dans « Où est l'argent » */ bal[m.acc] = (bal[m.acc] || 0) + m.amt; });
@@ -450,9 +440,8 @@
       var st = window.SU_ACCT.state ? window.SU_ACCT.state() : [], tot = st.reduce(function (t, c) { return t + c.bal; }, 0), expect = tot - MV.reduce(function (t, m) { return t + m.amt; }, 0);
       var wEl = document.getElementById('cmW'), sEl = document.getElementById('cmSp');
       if (wEl) wEl.innerHTML = M && !SP && Math.round(expect) ? '<div class="cm-warn">Le solde de départ (' + a.fmt(Math.round(expect)) + ' F) n\'est pas encore réparti entre les espèces, Wave, Orange Money et les deux banques (BOA, CBAO). Le gérant le répartit une seule fois, après avoir compté.</div>' : '';
-      if (sEl) { sEl.innerHTML = M && !SP && boss && Math.round(expect) ? '<button type="button" class="btn full" id="cmSpB" style="margin:10px 0 2px">Répartir le solde de départ</button>' : (SP ? '<div class="small muted" style="margin:8px 2px 0">' + (nx ? 'Vrais soldes comptés le ' : 'Solde de départ réparti le ') + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short' }).format(new Date(SP.at))) + ' par ' + esc(SP.byName || String(SP.by || '').split('@')[0]) + '.' + (nx && boss && BEF.length ? ' <button type="button" class="btn sm ghost" id="cmBef" data-noic style="margin-left:4px">Voir les mouvements d\'avant</button>' : '') + '</div>' : '') + (M && SP && boss ? '<button type="button" class="btn ghost full" id="cmRs" style="margin:10px 0 2px">Repartir des vrais soldes</button>' : ''); var sb = document.getElementById('cmSpB'); if (sb) sb.onclick = function () { splitSheet(M, expect); };
-        var rs = document.getElementById('cmRs'); if (rs) rs.onclick = function () { var now = {}; accL().forEach(function (c) { now[c[0]] = Math.round((bal[c[0]] || 0) + (SP ? (+SP[c[0]] || 0) : 0)); }); window.SU_ACCT.restart(now); };
-        var bf = document.getElementById('cmBef'); if (bf) bf.onclick = befSheet; }
+      if (sEl) { sEl.innerHTML = M && !SP && boss && Math.round(expect) ? '<button type="button" class="btn full" id="cmSpB" style="margin:10px 0 2px">Répartir le solde de départ</button>' : (SP ? '<div class="small muted" style="margin:8px 2px 0">' + (nx ? 'Vrais soldes comptés le ' : 'Solde de départ réparti le ') + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short' }).format(new Date(SP.at))) + ' par ' + esc(SP.byName || String(SP.by || '').split('@')[0]) + '.' + '</div>' : '') + (M && SP && boss && !nx /* une fois fait, la touche disparaît (Cheikh, 25/12/2026, v988) */ ? '<button type="button" class="btn ghost full" id="cmRs" style="margin:10px 0 2px">Repartir des vrais soldes</button>' : ''); var sb = document.getElementById('cmSpB'); if (sb) sb.onclick = function () { splitSheet(M, expect); };
+        var rs = document.getElementById('cmRs'); if (rs) rs.onclick = function () { var now = {}; accL().forEach(function (c) { now[c[0]] = Math.round((bal[c[0]] || 0) + (SP ? (+SP[c[0]] || 0) : 0)); }); window.SU_ACCT.restart(now); }; }
       window.SU_ACCT.chq = nx ? null : Math.round(bal.cheque || 0); /* chèques qui attendent, avant le nouveau départ (moveSheet) */
       document.getElementById('cmK').innerHTML = accL().map(function (c) {
         var L = MLOOK[c[0]], v = (bal[c[0]] || 0) + (SP ? (+SP[c[0]] || 0) : 0), wait = M && !SP && Math.round(expect);
