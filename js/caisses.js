@@ -116,6 +116,7 @@
     if (LIM && acct) return '-';
     if (act === 'agro' && (amt > 0 || src === 'retour' || NX()) && agroAcct()) return agroAcct();
     if (src === 'paie-mo' && moAcct('SA')) return moAcct('SA');
+    if (NX() && act === 'suns' && src === 'fournisseur') return mainAcct(); /* achat de Saloum Univers Services Groupe (v997) */
     if (NX() && (act === 'auto' || /^(vente|client|boutique|retour|fournisseur|revente)$/.test(src || ''))) return saAcct();
     return mainAcct();
   }
@@ -149,7 +150,7 @@
 
   /* Gardé dans ownerData/caisse (au plus toutes les 30 secondes, et une fois par heure sans changement) : l'assistant WhatsApp prévient lui aussi « pas assez d'argent en … ». */
   var KP = { t: 0, s: '' };
-  function keepPlaces(o) { var a = A(), s = JSON.stringify(o), d = Date.now() - KP.t; if (!a.S.manager || d < 3e4 || (s === KP.s && d < 36e5)) return; KP = { t: Date.now(), s: s }; try { a.db.collection('ownerData').doc('caisse').set({ places: o, at: Date.now(), by: a.S.email }).catch(function () {}); } catch (e) {} }
+  function keepPlaces(o) { var a = A(), s = JSON.stringify(o), d = Date.now() - KP.t; if (!a.S.manager || d < 3e4 || (s === KP.s && d < 36e5)) return; KP.t = Date.now(); KP.s = s; try { a.db.collection('ownerData').doc('caisse').set({ places: o, at: Date.now(), by: a.S.email }, { merge: true }).catch(function () {}); } catch (e) {} }
   /* L'argent à chaque endroit maintenant, avec le même calcul que « Où est l'argent » (v987, js/verifie.js : « pas assez d'argent en espèces »). Gérant seulement, après les vrais soldes ; sinon rien. */
   function placesNow() {
     var a = A(); if (!a.S.manager) return Promise.resolve(null);
@@ -159,7 +160,7 @@
         var o = {}; accL().forEach(function (c) { o[c[0]] = +((tp.restart.places || {})[c[0]]) || 0; });
         partMv(mv).forEach(function (m) { if (!isHold(m.acct) && !isTva(m.acct)) o[m.acc] = (o[m.acc] || 0) + m.amt; });
         var raw = []; r[1].forEach(function (d) { raw.push(d.data()); });
-        partFix(raw).forEach(function (f) { if (!(+f.at > T) || !f.xfer || isHold(f.accId) || !isHold(f.peer) || isTva(f.accId)) return; var k = NAME[f.mode] && f.mode !== 'virement' ? f.mode : 'especes'; o[k] = (o[k] || 0) + (+f.amount || 0); });
+        partFix(raw).forEach(function (f) { if (!(+f.at > T) || !f.xfer || isHold(f.accId) || !(isHold(f.peer) || isTva(f.peer)) || isTva(f.accId)) return; /* isTva(f.peer) : la TVA des achats qui revient à l'entreprise (v997) */ var k = NAME[f.mode] && f.mode !== 'virement' ? f.mode : 'especes'; o[k] = (o[k] || 0) + (+f.amount || 0); });
         Object.keys(o).forEach(function (k) { o[k] = Math.round(o[k]); }); keepPlaces(o); return o;
       });
     });
@@ -170,7 +171,9 @@
       var id = tvaAcct(), c = AC.list.filter(function (x) { return x.id === id; })[0], T = CUT(); if (!T || !c) return null;
       return Promise.all([load(), A().db.collection('accountFixes').where('accId', '==', id).get()]).then(function (r) {
         var b = c.restart ? +c.restart.bal || 0 : 0; r[1].forEach(function (d) { var f = d.data(); if (+f.at > T) b += +f.amount || 0; });
-        return Math.round(partMv(r[0]).reduce(function (t, m) { return t + (m.acct === id ? m.amt : 0); }, b));
+        b = Math.round(partMv(r[0]).reduce(function (t, m) { return t + (m.acct === id ? m.amt : 0); }, b));
+        if (A().S.manager && b !== KP.tva) { KP.tva = b; try { A().db.collection('ownerData').doc('caisse').set({ tva: b, tvaAt: Date.now() }, { merge: true }).catch(function () {}); } catch (e) {} } /* gardé pour l'assistant WhatsApp (versement au Trésor, v997) */
+        return b;
       });
     });
   }
@@ -626,7 +629,7 @@
     };
     window.SU_ACCT.mainDoc = function () { var tp = T0() ? accs.filter(function (c) { return c.top && c.restart; })[0] : null; if (tp) return Object.assign({}, tp, { startSplit: Object.assign({}, tp.restart.places || {}, { at: tp.restart.at, by: tp.restart.by, byName: tp.restart.byName }) }); return accs.filter(function (c) { return c.main && !c.closed; })[0] || null; };
     /* Un transfert entre un compte de versement et un compte de l'entreprise : l'argent quitte la personne (ou y retourne), donc « Où est l'argent » change. */
-    window.SU_ACCT.fromHold = function () { var o = {}, t = T0(), H = {}; accs.forEach(function (c) { if (c.holder) H[c.id] = 1; }); if (t) fixes.forEach(function (f) { if (!(+f.at > t) || !f.xfer || H[f.accId] || !H[f.peer] || isTva(f.accId)) return; var k = NAME[f.mode] && f.mode !== 'virement' ? f.mode : 'especes'; o[k] = (o[k] || 0) + (+f.amount || 0); }); return o; };
+    window.SU_ACCT.fromHold = function () { var o = {}, t = T0(), H = {}; accs.forEach(function (c) { if (c.holder) H[c.id] = 1; }); if (t) fixes.forEach(function (f) { if (!(+f.at > t) || !f.xfer || H[f.accId] || !(H[f.peer] || isTva(f.peer)) || isTva(f.accId)) return; var k = NAME[f.mode] && f.mode !== 'virement' ? f.mode : 'especes'; o[k] = (o[k] || 0) + (+f.amount || 0); }); return o; };
     window.SU_ACCT.restart = function (now) { if (boss) restartSheet(accs, bal, now); };
     window.SU_ACCT.state = function () { return accs.map(function (c) { return { id: c.id, name: c.name, closed: !!c.closed, main: !!c.main, agro: !!c.agro, bal: Math.round(bal(c)) }; }); };
     window.SU_ACCT.xfer = function (fromId, toId, amt, why) { var f = accs.filter(function (c) { return c.id === fromId; })[0], t = accs.filter(function (c) { return c.id === toId; })[0]; if (!boss || !f || !t || !(amt > 0)) return Promise.reject(new Error('transfert')); return writeXfer(f, t, Math.round(amt), why); };

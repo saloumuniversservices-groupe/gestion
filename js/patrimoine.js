@@ -36,8 +36,8 @@
   // ---------- Calculs ----------
   function buySum(b) { var paid = sum(b.pays, function (p) { return p.amount; }); return { total: +b.total || 0, paid: paid, left: Math.max(0, (+b.total || 0) - paid) }; }
   function assetSum(x) {
-    var o = { buy: +x.buyPrice || 0, fees: sum(x.fees, function (f) { return f.amount; }), paid: sum(x.pays, function (p) { return p.amount; }) };
-    o.cost = o.buy + o.fees;
+    var o = { buy: +x.buyPrice || 0, tva: +x.tva || 0, fees: sum(x.fees, function (f) { return f.amount; }), paid: sum(x.pays, function (p) { return p.amount; }) };
+    o.cost = o.buy - o.tva + o.fees; /* la TVA récupérée n'est pas un coût (v997) */
     o.left = x.origin === 'achat' ? Math.max(0, o.buy - o.paid) : 0;
     o.sale = (x.sale && +x.sale.price) || 0; o.salePaid = sum(x.salePays, function (p) { return p.amount; });
     o.saleLeft = x.status === 'vendu' ? Math.max(0, o.sale - o.salePaid) : 0;
@@ -51,7 +51,7 @@
   var ASSETACC = { terrain: '22', batiment: '23', materiel: '244' };
   var BUYACC = { durable: '244', fourniture: '605', amenagement: '624', perso: '4711' };
   window.SU_CORP = {
-    ACC: { '22': 'Terrains', '23': 'Bâtiments et aménagements', '244': 'Matériel et mobilier', '4711': 'Usage personnel à régulariser', '481': 'Fournisseurs d\'investissements', '485': 'Créances sur ventes de biens', '812': 'Valeur d\'achat des biens vendus', '822': 'Ventes de biens du patrimoine' },
+    ACC: { '22': 'Terrains', '23': 'Bâtiments et aménagements', '244': 'Matériel et mobilier', '4451': 'TVA récupérable sur immobilisations', '4452': 'TVA récupérable sur achats', '4711': 'Usage personnel à régulariser', '481': 'Fournisseurs d\'investissements', '485': 'Créances sur ventes de biens', '812': 'Valeur d\'achat des biens vendus', '822': 'Ventes de biens du patrimoine' },
     load: function () {
       var db = A().db;
       if (!allowed()) return Promise.resolve({ buys: [], assets: [] });
@@ -73,7 +73,7 @@
     /* Fournitures et aménagement : des dépenses de l'entreprise (le matériel durable et l'usage personnel n'en sont pas). */
     expenses: function (D) {
       return D.buys.filter(function (b) { return b.kind === 'fourniture' || b.kind === 'amenagement'; }).map(function (b) {
-        return { id: 'ae-' + b.id, cat: b.kind === 'fourniture' ? 'fournitures' : 'entretien', act: 'commun', amount: +b.total || 0, date: b.date, mode: 'especes', note: (b.no || '') + ' · ' + (b.lines || []).map(function (l) { return l.label; }).join(', ').slice(0, 80), status: 'ok', corp: true };
+        return { id: 'ae-' + b.id, cat: b.kind === 'fourniture' ? 'fournitures' : 'entretien', act: 'commun', amount: (+b.total || 0) - (+b.tva || 0), date: b.date, mode: 'especes', note: (b.no || '') + ' · ' + (b.lines || []).map(function (l) { return l.label; }).join(', ').slice(0, 80), status: 'ok', corp: true };
       });
     },
     /* Écritures comptables : f(date, journal, pièce, libellé, lignes). */
@@ -81,13 +81,13 @@
       var tr = function (m) { return TRESO[m] || '571'; };
       D.buys.forEach(function (b) {
         var acc = BUYACC[b.kind] || '658', sup = b.kind === 'durable' ? '481' : '401', lab = KIND[b.kind][0] + ' ' + (b.no || '') + (b.supplier ? ' · ' + b.supplier : '');
-        if (inDay(b.date)) E(b.date, 'AC', b.no, lab, [{ acc: acc, d: +b.total || 0, c: 0 }, { acc: sup, d: 0, c: +b.total || 0 }]);
+        if (inDay(b.date)) E(b.date, 'AC', b.no, lab, [{ acc: acc, d: (+b.total || 0) - (+b.tva || 0), c: 0 }].concat(+b.tva > 0 ? [{ acc: b.kind === 'durable' ? '4451' : '4452', d: +b.tva, c: 0 }] : [], [{ acc: sup, d: 0, c: +b.total || 0 }]));
         (b.pays || []).forEach(function (p) { if (inDay(p.date)) E(p.date, 'CA', b.no, 'Paiement ' + lab, [{ acc: sup, d: +p.amount || 0, c: 0 }, { acc: tr(p.mode), d: 0, c: +p.amount || 0 }]); });
       });
       D.assets.forEach(function (x) {
         var acc = ASSETACC[x.kind] || '244', lab = (AK[x.kind] || 'Bien') + ' ' + (x.no || '') + ' · ' + (x.name || ''), s = assetSum(x);
         if (x.origin === 'achat') {
-          if (inDay(x.buyDate)) E(x.buyDate, 'AC', x.no, 'Achat ' + lab, [{ acc: acc, d: s.buy, c: 0 }, { acc: '481', d: 0, c: s.buy }]);
+          if (inDay(x.buyDate)) E(x.buyDate, 'AC', x.no, 'Achat ' + lab, [{ acc: acc, d: s.buy - s.tva, c: 0 }].concat(s.tva > 0 ? [{ acc: '4451', d: s.tva, c: 0 }] : [], [{ acc: '481', d: 0, c: s.buy }]));
           (x.pays || []).forEach(function (p) { if (!p.old && inDay(p.date)) E(p.date, 'CA', x.no, 'Paiement ' + lab, [{ acc: '481', d: +p.amount || 0, c: 0 }, { acc: tr(p.mode), d: 0, c: +p.amount || 0 }]); });
         }
         (x.fees || []).forEach(function (f) { if (f.mode && inDay(f.date)) E(f.date, 'CA', x.no, 'Frais ' + lab + ' · ' + (f.label || ''), [{ acc: acc, d: +f.amount || 0, c: 0 }, { acc: tr(f.mode), d: 0, c: +f.amount || 0 }]); });
@@ -140,12 +140,13 @@
       '<div class="small muted" id="phSt" style="padding:0 14px 10px"></div></div>';
   }
   /* Petite feuille « un paiement » : montant, mode, date. */
-  function paySheet(title, max, hint, save, site, how) {
+  function coAct(x) { return x.company === 'SA' ? 'auto' : x.company === 'SUNUS' ? 'suns' : ''; }
+  function paySheet(title, max, hint, save, site, how, act) {
     var a = A();
     a.sheet('<h2>' + title + '</h2>' + (hint ? '<div class="small muted">' + hint + '</div>' : '') +
       '<div class="grid2f">' + inp('yA', 'Montant (F)', max || '', 'type="number" inputmode="numeric" min="0"') + inp('yD', 'Date', today(), 'type="date"') + '</div>' + modeField('ym') + '<div data-acct></div>' +
       '<button class="btn full" id="yOk">Enregistrer</button>', function (el, close) {
-        var busy = false; window.SU_ACCT.mount(el, site || '', how);
+        var busy = false; window.SU_ACCT.mount(el, site || '', how, act || '');
         el.querySelector('#yOk').onclick = function () {
           var am = num(el.querySelector('#yA').value); if (!am) return a.toast('Écrivez le montant');
           if (max && am > max) return a.toast('Le reste est de ' + a.fmt(max) + ' F');
@@ -169,7 +170,7 @@
     var draw = function () {
       var el = document.getElementById('bL'); if (!el) return;
       var y = today().slice(0, 4), T = { durable: 0, dep: 0, perso: 0, left: 0 };
-      buys.forEach(function (b) { if (b.status === 'annulee') return; var s = buySum(b); T.left += s.left; if (String(b.date).slice(0, 4) !== y) return; if (b.kind === 'durable') T.durable += s.total; else if (b.kind === 'perso') T.perso += s.total; else T.dep += s.total; });
+      buys.forEach(function (b) { if (b.status === 'annulee') return; var s = buySum(b), ht = s.total - (+b.tva || 0); T.left += s.left; if (String(b.date).slice(0, 4) !== y) return; if (b.kind === 'durable') T.durable += ht; else if (b.kind === 'perso') T.perso += s.total; else T.dep += ht; }); /* hors TVA quand elle se récupère (v997) */
       var bKE = document.getElementById('bK'); if (bKE) bKE.innerHTML = kpi('Matériel durable · ' + y, a.fmt(T.durable) + ' F', 'rangé dans le patrimoine') + kpi('Fournitures et aménagement · ' + y, a.fmt(T.dep) + ' F', 'compté dans les dépenses') +
         kpi('Usage personnel · ' + y, a.fmt(T.perso) + ' F', 'à part, hors des dépenses', T.perso ? 'warn' : '') + (T.left ? kpi('Reste à payer', a.fmt(T.left) + ' F', 'achats à crédit', 'warn') : '');
       var rows = buys.filter(function (b) { return bf === 'tous' || b.kind === bf; });
@@ -191,7 +192,7 @@
     a.sheet('<h2>Nouvel achat pour l\'entreprise</h2>' +
       '<div class="field"><span>Ce que c\'est</span><div class="roles">' + Object.keys(KIND).map(function (k, i) { return '<label class="choice"><input type="radio" name="bk" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + KIND[k][0] + '</b><span class="small muted" style="display:block">' + KIND[k][1] + '</span></label>'; }).join('') + '</div></div>' +
       '<div class="at-sec">Articles achetés</div><div id="bLi"></div><button class="btn ghost sm" id="bAdd" type="button">' + 'Ajouter une ligne</button>' +
-      '<div class="item" style="margin-top:8px"><span class="grow"><b>Total</b></span><b style="font-size:17px" id="bTot">0 F</b></div>' +
+      '<div class="item" style="margin-top:8px"><span class="grow"><b id="bTl">Total</b></span><b style="font-size:17px" id="bTot">0 F</b></div>' + (window.SU_TVA ? window.SU_TVA.box({}) : '') +
       '<div class="grid2f">' + inp('bS', 'Fournisseur', '') + '<label class="field"><span>Pour quel lieu</span><select class="input" id="bSi">' + sites().map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('') + '</select></label></div>' +
       '<div class="grid2f">' + inp('bD', 'Date', today(), 'type="date"') + inp('bNo', 'Note', '', 'maxlength="160"') + '</div>' + modeField('bm', true) + '<div data-acct></div>' +
       '<div class="small muted">La photo de la facture s\'ajoute juste après, en ouvrant l\'achat.</div>' +
@@ -199,34 +200,39 @@
       function (el, close) {
         var $ = function (s) { return el.querySelector(s); }, busy = false;
         var read = function () { el.querySelectorAll('[data-i]').forEach(function (r) { var l = lines[+r.dataset.i]; l.label = r.querySelector('.bl').value.trim().slice(0, 80); l.qty = num(r.querySelector('.bq').value); l.price = num(r.querySelector('.bp').value); }); };
-        var tot = function () { read(); var t = sum(lines, function (l) { return l.qty * l.price; }); $('#bTot').textContent = a.fmt(t) + ' F'; return t; };
+        var tot = function () { read(); var t = sum(lines, function (l) { return l.qty * l.price; }); $('#bTot').textContent = a.fmt(t) + ' F'; return t; }, I = null, co = '';
         var draw = function () {
           $('#bLi').innerHTML = lines.map(function (l, i) {
             return '<div data-i="' + i + '" style="border:1px solid #d9dfd6;border-radius:10px;padding:8px;margin-bottom:8px"><div class="row" style="gap:6px"><input class="input bl grow" placeholder="Désignation : perceuse, caméra, tenue…" maxlength="80" value="' + esc(l.label) + '">' + (lines.length > 1 ? '<button class="x-btn btn-retirer" type="button" data-x="' + i + '" aria-label="Enlever la ligne">Retirer</button>' : '') + '</div>' +
               '<div class="grid2f" style="margin-top:6px"><label class="field"><span>Quantité</span><input class="input bq" type="number" inputmode="numeric" min="1" value="' + (l.qty || 1) + '"></label><label class="field"><span>Prix unitaire (F)</span><input class="input bp" type="number" inputmode="numeric" min="0" value="' + (l.price || '') + '"></label></div></div>';
           }).join('');
           el.querySelectorAll('[data-x]').forEach(function (b) { b.onclick = function () { read(); lines.splice(+b.dataset.x, 1); draw(); }; });
-          el.querySelectorAll('.bq,.bp').forEach(function (n) { n.oninput = tot; });
-          tot();
+          el.querySelectorAll('.bq,.bp').forEach(function (n) { n.oninput = function () { tot(); if (I) I.paint(); }; });
+          tot(); if (I) I.paint();
         };
         draw();
-        window.SU_ACCT.mount(el, $('#bSi') ? $('#bSi').value : ''); if ($('#bSi')) $('#bSi').onchange = function () { window.SU_ACCT.mount(el, this.value); };
+        /* La société et la TVA (Cheikh, 25/12/2026, v997) : l'argent sort du compte de la société choisie. */
+        var acc = function () { window.SU_ACCT.mount(el, $('#bSi') ? $('#bSi').value : '', '', co === 'SA' ? 'auto' : co === 'SUNUS' ? 'suns' : ''); };
+        if (window.SU_TVA) { I = window.SU_TVA.bind(el, { base: tot, day: today(), no: function () { return $('input[name=bk]:checked').value === 'perso' ? 'Achat pour la maison : sa TVA ne se récupère pas.' : ''; }, onCo: function (c) { co = c; acc(); }, on: function (r) { $('#bTl').textContent = r.how === 'plus' ? 'Total hors TVA' : r.how === 'dans' ? 'Total, TVA comprise' : 'Total'; } });
+          el.querySelectorAll('input[name=bk]').forEach(function (n) { n.addEventListener('change', I.paint); }); if ($('#tvJ')) { $('#tvJ').value = today(); $('#bD').addEventListener('change', function () { $('#tvJ').value = this.value; }); } }
+        acc(); if ($('#bSi')) $('#bSi').onchange = acc;
         $('#bAdd').onclick = function () { read(); lines.push({ label: '', qty: 1, price: 0 }); draw(); };
         $('#bOk').onclick = function () {
           var total = tot(), kind = $('input[name=bk]:checked').value, mode = $('input[name=bm]:checked').value, date = $('#bD').value || today();
           var L = lines.filter(function (l) { return l.label && l.qty > 0; });
           if (!L.length) return a.toast('Écrivez ce qui a été acheté');
           if (L.some(function (l) { return !(l.price > 0); })) return a.toast('Écrivez le prix de chaque ligne');
-          if (busy) return; if (mode !== 'credit' && window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: mode, a: total }], acct: window.SU_ACCT.read(el), to: $('#bS').value.trim(), what: 'Achat pour l\'entreprise' })) return; busy = true;
+          var V = I ? I.get() : null, typed = total; if (V && V.err) return a.toast(V.err); if (V) total = V.total; var kH = V && V.tva && typed ? V.ht / typed : 1; /* le bien rangé dans le patrimoine vaut son prix hors TVA */
+          if (busy) return; if (mode !== 'credit' && window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: mode, a: total }], acct: window.SU_ACCT.read(el), act: co === 'SA' ? 'auto' : 'suns', to: $('#bS').value.trim(), what: 'Achat pour l\'entreprise' })) return; busy = true;
           window.SU_NEXTNO('AE-', 'ae-' + new Date().getFullYear()).then(function (no) {
-            var b = a.db.batch(), ref = a.db.collection('companyBuys').doc(), now = Date.now(), sup = $('#bS').value.trim().slice(0, 80), site = $('#bSi').value;
-            b.set(ref, { no: no, kind: kind, lines: L, total: total, supplier: sup, site: site, date: date, note: $('#bNo').value.trim().slice(0, 160), photos: [],
+            var ref = a.db.collection('companyBuys').doc(), now = Date.now(), sup = $('#bS').value.trim().slice(0, 80), site = $('#bSi').value;
+            var D = Object.assign(V ? window.SU_TVA.fields(V) : {}, { no: no, kind: kind, lines: L, total: total, supplier: sup, site: site, date: date, note: $('#bNo').value.trim().slice(0, 160), photos: [],
               pays: mode === 'credit' ? [] : [{ id: uid(), amount: total, mode: mode, acct: window.SU_ACCT.read(el), at: Date.now(), date: date, by: a.S.email }], status: 'ok', by: a.S.email, byName: a.myName(), createdAt: now, updatedAt: now });
-            if (kind === 'durable') L.forEach(function (l, i) {
-              b.set(a.db.collection('assets').doc(), { no: no + '-' + (i + 1), kind: 'materiel', name: l.label, qty: l.qty, place: '', area: '', site: site, note: '', buyDate: date, seller: sup, sellerPhone: '', buyPrice: l.qty * l.price,
+            var write = function (o) { var b = a.db.batch(); b.set(ref, o); if (kind === 'durable') L.forEach(function (l, i) {
+              b.set(a.db.collection('assets').doc(), { no: no + '-' + (i + 1), kind: 'materiel', name: l.label, qty: l.qty, place: '', area: '', site: site, note: '', buyDate: date, seller: sup, sellerPhone: '', buyPrice: Math.round(l.qty * l.price * kH),
                 fees: [], pays: [], salePays: [], photos: [], origin: 'buy', srcBuy: ref.id, srcNo: no, status: 'garde', by: a.S.email, byName: a.myName(), createdAt: now, updatedAt: now });
-            });
-            return b.commit().then(function () { a.log('achat', a.myName() + ' a noté un achat pour l\'entreprise ' + no + ' (' + KIND[kind][0] + ') · ' + a.fmt(total) + ' F'); close(); a.toast(kind === 'durable' ? 'Enregistré et rangé dans le patrimoine' : 'Achat enregistré'); });
+            }); return b.commit(); };
+            return (V ? window.SU_TVA.safe('companyBuys', ref.id, D, V, write) : write(D)).then(function () { if (window.SU_TVA) window.SU_TVA.again(); a.log('achat', a.myName() + ' a noté un achat pour l\'entreprise ' + no + ' (' + KIND[kind][0] + ') · ' + a.fmt(total) + ' F' + (V && V.tva ? ', dont TVA ' + a.fmt(V.tva) + ' F' : '')); close(); a.toast(kind === 'durable' ? 'Enregistré et rangé dans le patrimoine' : 'Achat enregistré'); });
           }).catch(function (e) { busy = false; fail(e); });
         };
       });
@@ -238,18 +244,19 @@
       '<div class="small muted">' + frD(b.date) + (b.supplier ? ' · ' + esc(b.supplier) : '') + ' · ' + esc(b.site || '') + ' · noté par ' + esc(b.byName || b.by || '') + (b.note ? ' · ' + esc(b.note) : '') + '</div>' +
       (off ? '<div class="badge out" style="margin:8px 0">Annulé : ' + esc(b.cancelReason || '') + '</div>' : '') +
       '<div class="card list" style="margin-top:10px">' + (b.lines || []).map(function (l) { return '<div class="item"><span class="grow">' + esc(l.label) + '<div class="small muted">' + a.fmt(l.qty) + ' × ' + a.fmt(l.price) + ' F</div></span><b>' + a.fmt(l.qty * l.price) + ' F</b></div>'; }).join('') +
-      row('Total', a.fmt(s.total) + ' F', true) + (b.pays || []).map(function (p) { return row('Payé le ' + frD(p.date) + ' · ' + (MODES[p.mode] || p.mode), a.fmt(p.amount) + ' F'); }).join('') + (s.left && !off ? row('Reste à payer', '<b style="color:#c1502a">' + a.fmt(s.left) + ' F</b>') : '') + '</div>' +
+      (window.SU_TVA ? window.SU_TVA.rows(b, s.total) : '') + row(b.tva > 0 ? 'Total, TVA comprise' : 'Total', a.fmt(s.total) + ' F', true) + (b.pays || []).map(function (p) { return row('Payé le ' + frD(p.date) + ' · ' + (MODES[p.mode] || p.mode), a.fmt(p.amount) + ' F'); }).join('') + (s.left && !off ? row('Reste à payer', '<b style="color:#c1502a">' + a.fmt(s.left) + ' F</b>') : '') + '</div>' +
       (b.kind === 'perso' ? '<div class="small muted" style="margin-top:8px">Usage personnel : cet argent est sorti de la caisse mais n\'est pas compté dans les dépenses de l\'entreprise. Le comptable décide comment le régulariser.</div>' : '') +
       (b.kind === 'durable' ? '<div class="small muted" style="margin-top:8px">Ce matériel est rangé dans le patrimoine de l\'entreprise' + (boss() ? ' : <a href="#/patrimoine">voir</a>' : '') + '.</div>' : '') +
       (off ? '' : photoCard(b.photos, 'Aucune photo. Ajoutez la facture ou le reçu.')) +
-      (off ? '' : (s.left ? '<button class="btn full" id="bvPay">Payer le reste</button>' : '') + (a.S.owner ? '<button class="btn ghost danger full" id="bvX" style="margin-top:8px">Annuler cet achat</button>' : '')) +
+      (off ? '' : (s.left ? '<button class="btn full" id="bvPay">Payer le reste</button>' : '') + (window.SU_TVA && b.tvaHow !== 'plus' ? '<button class="btn ghost full" id="bvTv" style="margin-top:8px">Société et TVA de cet achat</button>' : '') + (a.S.owner ? '<button class="btn ghost danger full" id="bvX" style="margin-top:8px">Annuler cet achat</button>' : '')) +
       '<button class="btn ghost full" id="bvC" style="margin-top:8px">Fermer</button>',
       function (el, close) {
         var on = function (id, f) { var n = el.querySelector('#' + id); if (n) n.onclick = f; };
         on('bvC', close);
+        on('bvTv', function () { window.SU_TVA.edit('companyBuys', b, function () { ref.get().then(function (d) { if (!d.exists) return; close(); buyView(Object.assign({ id: d.id }, d.data())); }); }); });
         /* Règle du Retour (v956) : « Payer » et « Annuler l'achat » s'ouvrent par-dessus ; le Retour ramène à cet achat ; payé, il se refait avec ce qui reste. */
         on('bvPay', function () { paySheet('Payer ' + (b.no || ''), s.left, 'Reste à payer : ' + a.fmt(s.left) + ' F', function (p) { return ref.update({ pays: firebase.firestore.FieldValue.arrayUnion(p), updatedAt: Date.now() }).then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(p.amount) + ' F sur l\'achat ' + b.no); a.toast('Paiement enregistré');
-          ref.get().then(function (d) { if (!d.exists) return; close(); buyView(Object.assign({ id: d.id }, d.data())); }).catch(function () { close(); }); }); }, b.site); });
+          ref.get().then(function (d) { if (!d.exists) return; close(); buyView(Object.assign({ id: d.id }, d.data())); }).catch(function () { close(); }); }); }, b.site, '', coAct(b)); });
         on('bvX', function () {
           a.sheet('<h2>Annuler l\'achat ' + esc(b.no || '') + ' ?</h2><div class="small muted">L\'argent revient dans les comptes de caisse.' + (b.kind === 'durable' ? ' Le matériel sort du patrimoine.' : '') + '</div><label class="field"><span>Motif</span><input class="input" id="zW" maxlength="120"></label><button class="btn danger full" id="zGo">Annuler l\'achat</button>', function (e2, close2) {
             var busy = false;
@@ -313,17 +320,21 @@
       '<div class="at-sec">Achat</div>' +
       '<div class="grid2f">' + inp('aV', 'Acheté à (vendeur)', x.seller) + inp('aT', 'Téléphone du vendeur', x.sellerPhone, 'maxlength="20" inputmode="tel"') + '</div>' +
       '<div class="grid2f">' + inp('aD', 'Date d\'achat', x.buyDate || (isNew ? today() : ''), 'type="date"') + (canPrice ? inp('aB', 'Prix d\'achat total (F) *', x.buyPrice || '', 'type="number" inputmode="numeric" min="0"') : '') + '</div>' +
-      (isNew ? modeField('am', true, true) + '<div data-acct></div>' : '') +
+      (isNew ? (window.SU_TVA ? window.SU_TVA.box({}) : '') + modeField('am', true, true) + '<div data-acct></div>' : '') +
       '<label class="field"><span>Note</span><input class="input" id="aNo" maxlength="200" value="' + esc(x.note || '') + '"></label>' +
       '<button class="btn full" id="aOk">Enregistrer</button>',
       function (el, close) {
-        var $ = function (id) { return el.querySelector('#' + id); }, busy = false;
-        window.SU_ACCT.mount(el, $('aS') ? $('aS').value : ''); if ($('aS')) $('aS').onchange = function () { window.SU_ACCT.mount(el, this.value); };
+        var $ = function (id) { return el.querySelector('#' + id); }, busy = false, I = null, co = '', old = function () { return (el.querySelector('input[name=am]:checked') || {}).value === 'ancien'; }, acc = function () { window.SU_ACCT.mount(el, $('aS') ? $('aS').value : '', '', co === 'SA' ? 'auto' : co === 'SUNUS' ? 'suns' : ''); };
+        if (isNew && window.SU_TVA) { I = window.SU_TVA.bind(el, { base: function () { return num($('aB').value); }, day: today(), onCo: function (c) { co = c; acc(); } });
+          $('aB').addEventListener('input', I.paint); el.querySelectorAll('input[name=am]').forEach(function (n) { n.addEventListener('change', function () { el.querySelector('[data-tvi]').hidden = old(); }); }); /* déjà payé avant le logiciel : rien à choisir */ $('tvJ').value = $('aD').value; $('aD').addEventListener('change', function () { $('tvJ').value = this.value; }); }
+        acc(); if ($('aS')) $('aS').onchange = acc;
         $('aOk').onclick = function () {
           var d = { kind: el.querySelector('input[name=ak]:checked').value, name: $('aN').value.trim().slice(0, 80), place: $('aP').value.trim().slice(0, 80), area: $('aA').value.trim().slice(0, 40), qty: num($('aQ').value) || 1, site: $('aS').value,
             seller: $('aV').value.trim().slice(0, 80), sellerPhone: $('aT').value.trim().slice(0, 20), buyDate: $('aD').value || '', note: $('aNo').value.trim().slice(0, 200), updatedAt: Date.now(), updatedBy: a.S.email };
           if (d.name.length < 2) return a.toast('Écrivez le nom du bien');
           if (canPrice) { d.buyPrice = num($('aB').value); if (!d.buyPrice) return a.toast('Écrivez le prix d\'achat'); }
+          var V = I && !old() ? I.get() : null; if (V && V.err) return a.toast(V.err); if (V) { d.buyPrice = V.total; Object.assign(d, window.SU_TVA.fields(V)); }
+          if (isNew) { var md0 = el.querySelector('input[name=am]:checked').value; if (busy) return; if (md0 !== 'credit' && md0 !== 'ancien' && window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: md0, a: d.buyPrice }], acct: window.SU_ACCT.read(el), act: co === 'SA' ? 'auto' : 'suns', to: d.seller, what: 'Achat d\'un bien · ' + d.name })) return; }
           if (busy) return; busy = true;
           var p;
           if (isNew) {
@@ -331,7 +342,7 @@
             p = window.SU_NEXTNO('PA-', 'pa-' + new Date().getFullYear()).then(function (no) {
               var ref = a.db.collection('assets').doc();
               Object.assign(d, { no: no, buyDate: date, origin: mode === 'ancien' ? 'ancien' : 'achat', pays: mode === 'ancien' || mode === 'credit' ? [] : [{ id: uid(), amount: d.buyPrice, mode: mode, acct: window.SU_ACCT.read(el), at: Date.now(), date: date, by: a.S.email }], fees: [], salePays: [], photos: [], status: 'garde', by: a.S.email, byName: a.myName(), createdAt: Date.now() });
-              return ref.set(d).then(function () { a.log('achat', a.myName() + ' a ajouté au patrimoine ' + no + ' (' + AK[d.kind] + ' · ' + d.name + ') · ' + a.fmt(d.buyPrice) + ' F'); close(); a.toast('Bien enregistré'); location.hash = '#/patrimoine/' + ref.id; });
+              return (V ? window.SU_TVA.safe('assets', ref.id, d, V, function (o) { return ref.set(o); }) : ref.set(d)).then(function () { if (window.SU_TVA) window.SU_TVA.again(); a.log('achat', a.myName() + ' a ajouté au patrimoine ' + no + ' (' + AK[d.kind] + ' · ' + d.name + ') · ' + a.fmt(d.buyPrice) + ' F'); close(); a.toast('Bien enregistré'); location.hash = '#/patrimoine/' + ref.id; });
             });
           } else p = a.db.collection('assets').doc(x.id).update(d).then(function () { a.log('achat', a.myName() + ' a modifié le bien ' + x.no); close(); a.toast('Enregistré'); });
           p.catch(function (e) { busy = false; fail(e); });
@@ -407,12 +418,12 @@
         '<div class="row"><span class="badge ' + (off ? 'out' : sold ? 'warn' : 'ok') + '">' + (off ? 'Annulé' : sold ? (x.sale && x.sale.debt ? (s.saleLeft ? 'À rembourser' : 'Remboursé') : 'Vendu') : 'Gardé') + '</span>' + (off ? '' : '<button class="btn ghost sm" id="pE">Modifier</button>') + '</div></div>';
       if (x.note) h += '<div class="small muted">' + esc(x.note) + '</div>';
       h += '<div class="card"><div class="card-h"><span>Ce que le bien a coûté</span>' + (off || sold ? '' : '<button class="btn sm" id="pFee">' + 'Ajouter un frais</button>') + '</div><div class="list">' +
-        row('Prix d\'achat' + (x.buyDate ? ' · ' + frD(x.buyDate) : '') + (x.seller ? ' · ' + esc(x.seller) : ''), F(s.buy)) +
+        row('Prix d\'achat' + (s.tva ? ', TVA comprise' : '') + (x.buyDate ? ' · ' + frD(x.buyDate) : '') + (x.seller ? ' · ' + esc(x.seller) : ''), F(s.buy)) + (window.SU_TVA ? window.SU_TVA.rows(x, s.buy) : '') +
         row('Origine', esc(ORIGIN[x.origin] || '') + (x.srcNo ? ' ' + esc(x.srcNo) : '')) +
         (x.fees || []).map(function (f) { return '<div class="item"><span class="grow muted">' + esc(f.label) + ' · ' + frD(f.date) + ' · ' + (MODES[f.mode] || '') + '</span><span>' + F(f.amount) + '</span>' + (off || sold ? '' : '<button class="x-btn btn-retirer" data-fx="' + esc(f.id) + '" aria-label="Enlever ce frais">Retirer</button>') + '</div>'; }).join('') +
-        row('Coût total', F(s.cost), true) +
+        row(s.tva ? 'Coût total, hors TVA' : 'Coût total', F(s.cost), true) +
         (x.origin === 'achat' ? (x.pays || []).map(function (p) { return row('Payé le ' + frD(p.date) + ' · ' + (MODES[p.mode] || p.mode), F(p.amount)); }).join('') + (s.left ? row('Reste à payer au vendeur', '<b style="color:#c1502a">' + F(s.left) + '</b>') : '') : '') + '</div>' +
-        (s.left && !off ? '<div style="padding:10px 14px"><button class="btn full" id="pPay">Payer le vendeur</button></div>' : '') + '</div>';
+        (s.left && !off ? '<div style="padding:10px 14px"><button class="btn full" id="pPay">Payer le vendeur</button></div>' : '') + (window.SU_TVA && !off && !sold && x.origin === 'achat' ? '<div style="padding:0 14px 12px"><button class="btn ghost full" id="pTv">Société et TVA de cet achat</button></div>' : '') + '</div>';
       var DEBT = sold && x.sale && x.sale.debt; /* argent perdu qu'une personne doit rembourser (pas une vente) */
       if (sold) h += '<div class="card"><div class="card-h"><span>' + (DEBT ? 'Argent à rembourser' : 'Vente') + '</span></div><div class="list">' + row((DEBT ? esc(x.sale.buyer || '') + ' doit rembourser · depuis le ' : 'Vendu le ') + frD(x.sale.date) + (!DEBT && x.sale.buyer ? ' à ' + esc(x.sale.buyer) : '') + (x.sale.phone ? ' · ' + esc(x.sale.phone) : ''), F(s.sale)) + (DEBT && x.sale.why ? row(esc(x.sale.why), '') : '') +
         (x.salePays || []).map(function (p) { return row('Encaissé le ' + frD(p.date) + ' · ' + (MODES[p.mode] || p.mode), F(p.amount)); }).join('') + (s.saleLeft ? row('Reste à encaisser', '<b style="color:#c1502a">' + F(s.saleLeft) + '</b>') : '') +
@@ -427,7 +438,7 @@
       if (window.SU_NOTES) window.SU_NOTES.mount(document.getElementById('pNotes'), { t: 'bien', id: x.id, label: 'Bien ' + (x.no || '') + ' · ' + (x.name || '') });
       if (OLDD[x.id] === undefined) { OLDD[x.id] = ''; oldDossier(x).then(function (html) { OLDD[x.id] = html; var o = document.getElementById('pOld'); if (o) o.innerHTML = html; }).catch(function () {}); }
       var on = function (i, f) { var n = el.querySelector('#' + i); if (n) n.onclick = f; }, up = function (d) { d.updatedAt = Date.now(); d.updatedBy = a.S.email; return ref.update(d); };
-      on('pE', function () { assetSheet(x); });
+      on('pE', function () { assetSheet(x); }); on('pTv', function () { window.SU_TVA.edit('assets', x); });
       on('pFee', function () {
         a.sheet('<h2>Ajouter un frais</h2><div class="small muted">Notaire, bornage, enregistrement, transport, installation… Le frais s\'ajoute au coût du bien.</div>' + inp('fL', 'Quel frais *', '', 'maxlength="60"') +
           '<div class="grid2f">' + inp('fA', 'Montant (F) *', '', 'type="number" inputmode="numeric" min="0"') + inp('fD', 'Date', today(), 'type="date"') + '</div>' + modeField('fm') + '<div data-acct></div><button class="btn full" id="fOk">Enregistrer</button>', function (e2, close) {
@@ -440,7 +451,7 @@
           });
       });
       el.querySelectorAll('[data-fx]').forEach(function (b) { b.onclick = function () { if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Sûr ?'; b.style.width = 'auto'; b.style.padding = '0 8px'; return; } up({ fees: (x.fees || []).filter(function (f) { return f.id !== b.dataset.fx; }) }).then(function () { a.log('annulation', a.myName() + ' a enlevé un frais du bien ' + x.no); }).catch(fail); }; });
-      on('pPay', function () { paySheet('Payer le vendeur', s.left, 'Reste à payer : ' + F(s.left), function (p) { return up({ pays: firebase.firestore.FieldValue.arrayUnion(p) }).then(function () { a.log('argent', a.myName() + ' a payé ' + F(p.amount) + ' sur le bien ' + x.no); a.toast('Paiement enregistré'); }); }, x.site); });
+      on('pPay', function () { paySheet('Payer le vendeur', s.left, 'Reste à payer : ' + F(s.left), function (p) { return up({ pays: firebase.firestore.FieldValue.arrayUnion(p) }).then(function () { a.log('argent', a.myName() + ' a payé ' + F(p.amount) + ' sur le bien ' + x.no); a.toast('Paiement enregistré'); }); }, x.site, '', coAct(x)); });
       on('pCash', function () { paySheet('Encaisser la vente', s.saleLeft, 'Reste à encaisser : ' + F(s.saleLeft), function (p) { return up({ salePays: firebase.firestore.FieldValue.arrayUnion(p) }).then(function () { a.log('argent', a.myName() + ' a encaissé ' + F(p.amount) + ' sur la vente du bien ' + x.no); a.toast('Encaissement enregistré'); }); }, x.site, 'in'); });
       on('pSell', function () {
         a.sheet('<h2>Vendre ce bien</h2><div class="small muted">Coût total du bien : ' + F(s.cost) + '. Le gain se calcule tout seul.</div>' +
