@@ -172,8 +172,9 @@
   function fromPays(L) {
     var out = [], a = A();
     (L || []).forEach(function (p) {
-      var d = a.toDate(p.at), t = d ? +d : 0, am = Math.round(+p.amount || 0), sp = p.rend ? 'rend' : p.fraisV ? 'frais' : p.avUse || p.fromAv ? 'av' : am < 0 ? 'neg' : '', k = [t ? '' : p.id, p.mode, p.by || '', sp, p.detail || ''].join('|'), g = out.filter(function (x) { return x.key0 === k && Math.abs(x.t - t) <= 3000; })[0];
-      if (!g) { g = { k: 'p', key0: k, ids: [], m: p.mode, a: 0, t: t, nos: [], files: [], ref: '', by: p.byName || '', sp: sp, det: p.detail || '', ava: !!p.avance, chq: p.cheque || null, fee: 0 }; out.push(g); }
+      if (p.off || (p.avcOf && p.toSale)) return; /* avance annulée ; avance utilisée : la ligne de la facture suffit (v1007) */
+      var d = a.toDate(p.at), t = d ? +d : 0, am = Math.round(+p.amount || 0), sp = p.rend || p.rendA ? 'rend' : p.avcIn ? 'avc' : p.fraisV ? 'frais' : p.avUse || p.fromAv ? 'av' : am < 0 ? 'neg' : '', k = [t ? '' : p.id, p.mode, p.by || '', sp, p.detail || ''].join('|'), g = out.filter(function (x) { return x.key0 === k && Math.abs(x.t - t) <= 3000; })[0];
+      if (!g) { g = { k: 'p', key0: k, ids: [], m: p.mode, a: 0, t: t, nos: [], files: [], ref: '', by: p.byName || '', sp: sp, det: p.detail || '', ava: !!(p.avance || p.avc || p.rendA), chq: p.cheque || null, fee: 0 }; out.push(g); }
       if (+p.fee > g.fee) g.fee = Math.round(+p.fee); /* frais de paiement déjà notés (la même somme est écrite sur chaque paiement d'un même reçu) */
       g.a += am; g.ids.push(p.id); if (p.saleNo && g.nos.indexOf(p.saleNo) < 0) g.nos.push(p.saleNo); if (p.ref && !g.ref) g.ref = String(p.ref);
       (p.files || []).forEach(function (f) { if (f && f.u && !g.files.some(function (x) { return x.u === f.u; })) g.files.push(f); });
@@ -192,7 +193,7 @@
   }
   function line(r, i) {
     var a = A(), esc = a.esc, n = live(r.files).length, c = r.chq || {}, no = r.nos.length > 3 ? r.nos.slice(0, 3).join(', ') + ' et ' + (r.nos.length - 3) + ' autre(s)' : r.nos.join(', ');
-    var m = r.sp === 'rend' ? 'argent rendu au client, ' + (NM[r.m] || r.m) : r.sp === 'frais' ? 'frais payés par lui' : r.sp === 'av' ? 'avance utilisée' : r.det ? 'Échange (' + r.det + ')' : (NM[r.m] || r.m || '');
+    var m = r.sp === 'rend' ? 'argent rendu au client, ' + (NM[r.m] || r.m) : r.sp === 'frais' ? 'frais payés par lui' : r.sp === 'av' ? 'avance utilisée' : r.sp === 'avc' ? 'payé avec son avance (' + (NM[r.m] || r.m) + ')' : r.m === 'avoir' ? r.det || 'Avoir' : r.m === 'echange' && r.det ? 'Échange (' + r.det + ')' : (NM[r.m] || r.m || '');
     var inf = [r.t ? when(r.t) : '', no ? (r.cmd ? 'commande ' : r.nos.length > 1 ? 'factures ' : 'facture ') + no : r.ava ? 'avance' : '', r.by ? 'noté par ' + r.by : '', r.ref ? 'N° ' + r.ref : c.no ? 'chèque N° ' + c.no + (c.bank ? ', ' + c.bank : '') : '', r.fee ? 'frais ' + F(r.fee) + ' (dans Dépenses)' : ''].filter(Boolean).join(' · ');
     return '<div class="item pv-it"><div class="grow"><div>' + (r.one ? '<b>Reçu de la vente</b>' : '<b' + (r.a < 0 ? ' style="color:#b3261e"' : '') + '>' + F(r.a) + '</b> · ' + esc(m)) + (!n && !r.sp && ASK.indexOf(r.m) >= 0 ? ' <span class="badge grey">sans reçu</span>' : '') + '</div><div class="small muted">' + esc(inf) + '</div>' +
       ((r.files || []).length || can(r) ? '<div class="pv-f">' + filesH(r) + (can(r) ? '<button type="button" class="btn sm ghost" data-pv="' + i + '">' + (n ? 'Ajouter ou retirer' : 'Joindre le reçu') + '</button>' + (FEE[r.m] && !r.fee ? '<button type="button" class="btn sm ghost" data-pv="' + i + '" data-fr="1">Frais de paiement</button>' : '') : '') + '</div>' : '') + '</div></div>';

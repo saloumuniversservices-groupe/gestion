@@ -41,10 +41,14 @@
   /* Les comptes de Saloum Agro (demande du propriétaire, 08/12/2026 : le responsable agro voit tout l'agro et rien d'autre) :
      Saloum Agro, les comptes de versement agro et l'ancien compte MAP. Les règles de la base n'ouvrent que ceux-là au rôle « agro ». */
   var AGRO_ACC = ['acc-map', 'acc-v-cheikh', 'acc-v-elhadji', 'old-12'];
+  /* « Avances des clients » (Cheikh, 25/12/2026, v1007) : l'argent qu'un client a donné sans dire pour quoi (js/avances.js). Une case à part, comme la TVA : dans « Où est l'argent », mais pas dans
+     l'argent de l'entreprise tant qu'il n'est pas sur une facture. Ce compte n'est pas écrit dans la base : il se calcule seulement avec les avances. Jamais proposé comme compte, jamais transféré. */
+  var AVC = { id: 'acc-avc', name: 'Avances des clients', full: 'Argent des clients, pas encore sur une facture', avc: true, order: 900 };
+  function withAvc(l) { return l.length && !l.some(function (c) { return c.id === AVC.id; }) ? l.concat([Object.assign({}, AVC)]) : l; }
   var AC = { p: null, list: [] };
   function accounts(force) {
     if (AC.p && !force) return AC.p;
-    AC.p = A().db.collection('accounts').get().then(function (q) { var l = []; q.forEach(function (d) { l.push(Object.assign({ id: d.id }, d.data())); }); l.sort(function (x, y) { return (x.order || 0) - (y.order || 0); }); AC.list = l; return l; }).catch(function () { AC.p = null; AC.list = []; return []; });
+    AC.p = A().db.collection('accounts').get().then(function (q) { var l = []; q.forEach(function (d) { l.push(Object.assign({ id: d.id }, d.data())); }); l.sort(function (x, y) { return (x.order || 0) - (y.order || 0); }); l = withAvc(l); AC.list = l; return l; }).catch(function () { AC.p = null; AC.list = []; return []; });
     return AC.p;
   }
   /* Trois comptes : Saloum Univers Services Groupe, Saloum Auto (le compte principal) et MAP (fruits, légumes, poisson).
@@ -132,7 +136,7 @@
       /* Seul le gérant décide dans quel compte va l'argent. Pour les autres, le logiciel range tout seul. */
       var me = A(); if (!me.S.manager) { box.innerHTML = ''; return; }
       accounts().then(function () {
-        var l = openList().filter(function (c) { return !c.holder; }); if (!l.length || !box.isConnected) return; var a = A();
+        var l = openList().filter(function (c) { return !c.holder && !c.avc; }); if (!l.length || !box.isConnected) return; var a = A();
         if (how === 'agro' && agroAcct()) { var g = l.filter(function (c) { return c.id === agroAcct(); })[0]; box.innerHTML = '<div class="field"><span>Dans quel compte</span><div class="note">' + a.esc(g.name) + ' : l\'argent des fruits, légumes et poissons va toujours dans ce compte.</div></div>'; return; }
         /* Main d'œuvre et Diagnostic se remplissent tout seuls depuis les factures : on ne les propose pas pour de l'argent qui entre. */
         if (how === 'fac' && NX()) { box.innerHTML = '<div class="field"><span>Dans quel compte</span><div class="note">L\'argent va tout seul dans les comptes de la société de chaque facture.</div></div>'; return; }
@@ -240,7 +244,15 @@
       r[1].slice().sort(function (x, y) { return ms(x.at) - ms(y.at); }).forEach(function (p) {
         if (p.mode === 'avoir') return; /* avoir du client (retour) dépensé sur une autre facture : pas de l'argent, il ne passe par aucun compte (v934) */
         if (p.mode === 'echange') { if (p.saleId && XS[p.saleId]) return; GOODS.push({ t: ms(p.at), amt: Math.round(+p.amount || 0), label: (p.clientName || '') + (p.saleNo ? ' · ' + p.saleNo : ''), d: p.detail || '' }); return; }
-        at(p); if (p.saleId && CS[p.saleId]) { if (nx && !cur.act) cur.act = CS[p.saleId].act || ''; byCo(CS[p.saleId].company); if (CV[p.saleId] && Math.abs(ms(p.at) - CV[p.saleId]) < 12e4) cur.r = 1; } cur.bk = CO[p.saleId] || ''; cur.k = 'p:' + p.id; if (p.saleId && XS[p.saleId]) cur.sid = p.saleId;
+        /* Avance d'un client (v1007) : reçue, utilisée ou rendue, toujours dans « Avances des clients », au moyen où l'argent est vraiment. Utilisée : la même somme sort d'ici et entre dans les comptes
+           de la facture (avcIn, juste dessous). Notée par erreur : elle ressort le jour de l'annulation. */
+        if (p.avc || p.avcOf) {
+          at(p); cur.acct = AVC.id; cur.act = ''; cur.bk = p.bank || 'banque'; cur.k = 'p:' + p.id; if (p.toSale && XS[p.toSale]) cur.sid = p.toSale; var n0 = mv.length, rA = !!p.rendA;
+          push(ms(p.at), accOf(p.mode), Math.round(+p.amount || 0), (p.avc ? 'Avance de ' : rA ? 'Avance rendue à ' : 'Avance utilisée · ') + (p.clientName || 'client') + (p.toSaleNo ? ' · ' + p.toSaleNo : ''), rA ? 'retour' : 'client');
+          if (p.off) mv.slice(n0).forEach(function (m) { var tO = Math.max(+p.offAt || m.t, m.t); mv.push({ r: tO, t: tO, acc: m.acc, amt: -m.amt, label: 'Avance annulée' + (p.offWhy ? ' (' + p.offWhy + ')' : '') + ' · ' + m.label, src: 'annul', acct: m.acct, by: p.offByName || '', c: tO, c0: 0, k: m.k, of: m }); m.label += ' · annulée ensuite'; });
+          return;
+        }
+        at(p); if (p.avcIn) cur.acct = ''; /* l'argent est chez nous, jamais dans le compte de la personne qui a touché « Utiliser » */ if (p.saleId && CS[p.saleId]) { if (nx && !cur.act) cur.act = CS[p.saleId].act || ''; byCo(CS[p.saleId].company); if (CV[p.saleId] && Math.abs(ms(p.at) - CV[p.saleId]) < 12e4) cur.r = 1; } cur.bk = (p.avcIn && p.bank) || CO[p.saleId] || ''; cur.k = 'p:' + p.id; if (p.saleId && XS[p.saleId]) cur.sid = p.saleId;
         /* L'avoir rendu en argent (v995) : comme un remboursement confirmé en espèces, Wave… ; une main d'œuvre rendue sort de son compte. Au jour où l'argent a été rendu : un jour d'avant les vrais soldes ne change rien. */
         if (p.rend) { var its = []; r[3].forEach(function (x) { if (x.saleId === p.saleId && x.refundMode === 'avoir' && x.st !== 'attente' && x.st !== 'annule') its = its.concat(x.items || []); }); var R0 = Math.round(+p.amount || 0), z = nx ? splitOf({ items: its }) : { m: 0, d: 0 };
           return pushParts(ms(p.at), accOf(p.mode), R0, 'Argent rendu au client ' + (p.clientName || '') + (p.saleNo ? ' · retour sur ' + p.saleNo : ''), 'retour', Math.round(R0 * z.m), Math.round(R0 * z.d), 0); }
@@ -463,7 +475,7 @@
       document.getElementById('cmK').innerHTML = accL().map(function (c) {
         var L = MLOOK[c[0]], v = (bal[c[0]] || 0) + (SP ? (+SP[c[0]] || 0) : 0), wait = M && !SP && Math.round(expect);
         return '<div class="cm-ac cm-mean"><span class="cm-ic" style="background:' + L[0] + ';color:' + L[1] + '"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + L[2] + '</svg></span><span class="cm-tx"><b>' + c[1] + '</b><span class="small muted">' + [BKCO[c[0]] || '', wait ? (bal[c[0]] ? 'depuis le départ : ' + (bal[c[0]] < 0 ? '− ' : '+ ') + a.fmt(Math.abs(bal[c[0]])) + ' F' : '') : BKCO[c[0]] ? '' : c[0] === 'cheque' ? 'reçus, pas encore déposés' : 'en ce moment'].filter(Boolean).join(' · ') + '</span></span><span class="cm-am"><b class="' + (v < 0 ? 'neg' : '') + '">' + (wait ? 'à répartir' : (v < 0 ? '− ' : '') + a.fmt(Math.abs(v)) + ' F') + '</b></span></div>';
-      }).join('') + (nx ? '<div class="small muted" style="grid-column:1/-1">La TVA n\'est pas dans ces cases : elle est à part, dans sa propre case. Le relevé de la banque peut donc montrer un peu plus, tant que la TVA n\'est pas versée au Trésor.</div>' : '') + (GOODS.length ? '<div class="card list" style="grid-column:1/-1"><div class="card-h">Biens reçus en échange <span class="small muted">' + a.fmt(GOODS.reduce(function (t, g) { return t + g.amt; }, 0)) + ' F · pas dans la caisse</span></div>' +
+      }).join('') + ((function () { var v = Math.round(partMv(MV).reduce(function (t, m) { return t + (m.acct === AVC.id ? m.amt : 0); }, 0)); return v ? '<div class="small muted" style="grid-column:1/-1">Dans ces cases, <b>' + a.fmt(v) + ' F</b> sont des avances de clients, pas encore sur une facture.</div>' : ''; })()) + (nx ? '<div class="small muted" style="grid-column:1/-1">La TVA n\'est pas dans ces cases : elle est à part, dans sa propre case. Le relevé de la banque peut donc montrer un peu plus, tant que la TVA n\'est pas versée au Trésor.</div>' : '') + (GOODS.length ? '<div class="card list" style="grid-column:1/-1"><div class="card-h">Biens reçus en échange <span class="small muted">' + a.fmt(GOODS.reduce(function (t, g) { return t + g.amt; }, 0)) + ' F · pas dans la caisse</span></div>' +
         GOODS.slice().sort(function (x, y) { return y.t - x.t; }).slice(0, 30).map(function (g) { return '<div class="item"><span class="grow">' + esc(g.d || 'Échange') + '<div class="small muted">' + esc(g.label) + ' · ' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short' }).format(new Date(g.t))) + '</div></span><b>' + a.fmt(g.amt) + ' F</b></div>'; }).join('') + '</div>' : '');
       if (nx && SP) { var kp = {}; accL().forEach(function (c) { kp[c[0]] = Math.round((bal[c[0]] || 0) + (+SP[c[0]] || 0)); }); keepPlaces(kp); }
       var m0 = new Date(), mFrom = new Date(m0.getFullYear(), m0.getMonth(), 1).getTime(), ec = MV.filter(function (m) { return m.src === 'ecart' && m.t >= mFrom; }), ecM = ec.filter(function (m) { return m.amt < 0; }).reduce(function (t, m) { return t - m.amt; }, 0), ecP = ec.filter(function (m) { return m.amt > 0; }).reduce(function (t, m) { return t + m.amt; }, 0), eEl = document.getElementById('cmE');
@@ -509,13 +521,14 @@
         labor: ['#fae9e2', '#7d3115', '#cf413c', svg('<path d="M14.5 6.5a4 4 0 0 0-5.2 5.2L4 17l3 3 5.3-5.3a4 4 0 0 0 5.2-5.2l-2.6 2.6-2.4-.6-.6-2.4z"/>')],
         diag: ['#eff9ee', '#3c8731', '#7ed271', svg('<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2.5 19.5h19M7.5 12.5l2-3 2 4 1.5-2.500h3"/>')],
         tva: ['#fdeaea', '#9b1c1c', '#d0504a', svg('<path d="M4 20h16M5 10h14M6 10v7M10 10v7M14 10v7M18 10v7M12 3l8 4H4z"/>')],
+        avc: ['#e6f6e4', '#24561c', '#46ad36', svg('<path d="M12 3v10M8.500 9.500L12 13l3.500-3.500"/><path d="M4 13v5.500A1.500 1.500 0 0 0 5.500 20h13a1.500 1.500 0 0 0 1.500-1.500V13"/><path d="M8 16.500h8"/>')],
         old: ['#eef0ec', '#565d52', '#9aa196', svg('<rect x="4" y="6" width="16" height="13" rx="1.5"/><path d="M4 10h16M9.5 14h5"/>')]
       };
-      var lookOf = function (c) { return LOOK[c.closed ? 'old' : c.tva ? 'tva' : c.labor ? 'labor' : c.diag ? 'diag' : c.agro ? 'agro' : c.main ? 'main' : 'suns']; };
+      var lookOf = function (c) { return LOOK[c.closed ? 'old' : c.avc ? 'avc' : c.tva ? 'tva' : c.labor ? 'labor' : c.diag ? 'diag' : c.agro ? 'agro' : c.main ? 'main' : 'suns']; };
       var sum = accs.reduce(function (t, c) { return t + Math.max(0, bal(c)); }, 0);
       var card = function (c) {
         var v = bal(c), n = fxOf(c).filter(function (f) { return !f.xfer; }).length, L = lookOf(c), pc = sum > 0 ? Math.max(0, Math.min(100, Math.round(100 * Math.max(0, v) / sum))) : 0;
-        var sub = c.closed ? 'fermé · repris à ' + F(+c.opening || 0) : c.tva ? 'à verser au Trésor · pas à l\'entreprise' : c.agro ? 'fruits, légumes et poissons' : c.labor ? 'travail des mécaniciens · rempli par les factures' : c.diag ? 'diagnostic et programmation · rempli par les factures' : c.main ? 'compte principal' : 'au choix du gérant';
+        var sub = c.closed ? 'fermé · repris à ' + F(+c.opening || 0) : c.avc ? 'reçu sans savoir pour quoi · pas encore à l\'entreprise' : c.tva ? 'à verser au Trésor · pas à l\'entreprise' : c.agro ? 'fruits, légumes et poissons' : c.labor ? 'travail des mécaniciens · rempli par les factures' : c.diag ? 'diagnostic et programmation · rempli par les factures' : c.main ? 'compte principal' : 'au choix du gérant';
         return '<button type="button" class="cm-oa cm-ac" data-a="' + esc(c.id) + '" title="' + esc(c.full || c.name) + '"><span class="cm-ic" style="background:' + L[0] + ';color:' + L[1] + '">' + L[3] + '</span>' +
           '<span class="cm-tx"><b>' + esc(c.name) + '</b><span class="small muted">' + esc(sub) + (n ? ' · ' + n + ' correction' + (n > 1 ? 's' : '') : '') + '</span><span class="cm-bar"><i style="width:' + pc + '%;background:' + L[2] + '"></i></span></span>' +
           '<span class="cm-am"><b class="' + (v < 0 ? 'neg' : '') + '" data-n="' + Math.round(v) + '" data-k="' + esc(c.id) + '">' + F(v) + '</b><span class="cm-go" aria-hidden="true">›</span></span></button>';
@@ -535,8 +548,8 @@
         var h = one('SUNUS', LOOK.suns) + one('SA', ['#fdeaea', '#a32a22', '#d3322c', LOOK.main[3]]), rest = list.filter(function (c) { return !used[c.id]; });
         return '<div class="cm-grid">' + h + grpIn(rest).join('') + '</div>'; };
       var chez = accs.filter(function (c) { return c.holder; }).reduce(function (t, c) { return t + bal(c); }, 0);
-      var op = accs.filter(function (c) { return !c.closed; }), cl = accs.filter(function (c) { return c.closed && Math.round(bal(c)) !== 0; }), tvaBal = accs.filter(function (c) { return c.tva; }).reduce(function (t, c) { return t + bal(c); }, 0), tot = accs.reduce(function (t, c) { return t + bal(c); }, 0) - tvaBal;
-      el.innerHTML = '<div class="cm-hero"><div><div class="cm-hl">' + (snap ? 'Argent de Saloum Agro' : 'Argent de l\'entreprise') + '</div><div class="cm-ht" data-n="' + Math.round(tot) + '" data-k="total">' + F(tot) + '</div><div class="cm-hs">' + (op.length || accs.length) + ' compte' + ((op.length || accs.length) > 1 ? 's' : '') + (Math.round(tvaBal) ? ' · sans la TVA à verser (' + F(tvaBal) + ')' : '') + (T0() && Math.round(chez) ? ' · avec l\'argent encore chez l\'équipe (' + F(chez) + ')' : '') + '</div></div>' + (boss && accs.length > 1 ? '<button type="button" class="btn sm" id="cmXf">Transférer</button>' : '') + '</div>' +
+      var op = accs.filter(function (c) { return !c.closed; }), cl = accs.filter(function (c) { return c.closed && Math.round(bal(c)) !== 0; }), tvaBal = accs.filter(function (c) { return c.tva; }).reduce(function (t, c) { return t + bal(c); }, 0), avcBal = accs.filter(function (c) { return c.avc; }).reduce(function (t, c) { return t + bal(c); }, 0), tot = accs.reduce(function (t, c) { return t + bal(c); }, 0) - tvaBal - avcBal;
+      el.innerHTML = '<div class="cm-hero"><div><div class="cm-hl">' + (snap ? 'Argent de Saloum Agro' : 'Argent de l\'entreprise') + '</div><div class="cm-ht" data-n="' + Math.round(tot) + '" data-k="total">' + F(tot) + '</div><div class="cm-hs">' + (op.length || accs.length) + ' compte' + ((op.length || accs.length) > 1 ? 's' : '') + (Math.round(tvaBal) ? ' · sans la TVA à verser (' + F(tvaBal) + ')' : '') + (Math.round(avcBal) ? ' · sans les avances des clients (' + F(avcBal) + ')' : '') + (T0() && Math.round(chez) ? ' · avec l\'argent encore chez l\'équipe (' + F(chez) + ')' : '') + '</div></div>' + (boss && accs.length > 1 ? '<button type="button" class="btn sm" id="cmXf">Transférer</button>' : '') + '</div>' +
         (!snap && famOf('SUNUS') && famOf('SA') ? famHTML(op) : '<div class="cm-grid">' + grpIn(op.length ? op : accs).join('') + '</div>') +
         (op.length && cl.length ? '<details style="margin-top:8px"' + (cl.some(function (c) { return Math.round(bal(c)); }) ? ' open' : '') + '><summary class="small muted" style="cursor:pointer;padding:6px 2px">Comptes fermés (' + cl.length + ') : leur histoire reste lisible</summary><div class="cm-grid" style="margin-top:6px">' + cl.map(card).join('') + '</div></details>' : '');
       if (window.SU_ACCT.onDraw) { try { window.SU_ACCT.onDraw(); } catch (e) {} }
@@ -594,6 +607,7 @@
         '<button class="btn ghost full" id="fxC" style="margin-top:8px">Fermer</button>',
         function (sh, close) {
           sh.querySelector('#fxC').onclick = close; if (y0) sh.scrollTop = y0;
+          if (c.avc && window.SU_AVANCE) window.SU_AVANCE.who(sh.querySelector('#fxW')); /* à qui est cet argent (v1007) */
           var EC = window.SU_ECH; if (isAgh(c) && EC && EC.versIn) EC.versIn(sh, c.id, function (r) {
             if (!r || r.st !== 'annule' || !r.back || snap) return; /* l'argent est revenu : le compte et cette fenêtre se refont tout de suite, à la même hauteur */
             window.SU_ACCT.again().then(function () { if (!document.body.contains(sh)) return; var y = sh.scrollTop; close(); setTimeout(function () { fixSheet(accs.filter(function (x) { return x.id === c.id; })[0] || c, y); }, 260); });
@@ -634,7 +648,7 @@
     window.SU_ACCT.state = function () { return accs.map(function (c) { return { id: c.id, name: c.name, closed: !!c.closed, main: !!c.main, agro: !!c.agro, bal: Math.round(bal(c)) }; }); };
     window.SU_ACCT.xfer = function (fromId, toId, amt, why) { var f = accs.filter(function (c) { return c.id === fromId; })[0], t = accs.filter(function (c) { return c.id === toId; })[0]; if (!boss || !f || !t || !(amt > 0)) return Promise.reject(new Error('transfert')); return writeXfer(f, t, Math.round(amt), why); };
     var xferSheet = function () {
-      var XL = accs.filter(function (c) { return !c.tva && (!c.closed || Math.round(bal(c))); }); /* le compte TVA ne sert qu'à la TVA (v983) */ if (XL.length < 2) return a.toast('Il faut au moins deux comptes');
+      var XL = accs.filter(function (c) { return !c.tva && !c.avc && (!c.closed || Math.round(bal(c))); }); /* le compte TVA ne sert qu'à la TVA (v983) */ if (XL.length < 2) return a.toast('Il faut au moins deux comptes');
       /* Rien n'est choisi d'avance (v987) : avant, les deux premiers comptes de la liste l'étaient. */ var opt = function () { return '<option value="">Choisir le compte</option>' + XL.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>'; }).join(''); }, HA = window.SU_HOLDERS || {}, hOf = function (id) { var k = Object.keys(HA).filter(function (x) { return HA[x].acct === id; })[0]; return k ? { mail: k, h: HA[k] } : null; }, VO = [];
       db.collection('echanges').where('k', '==', 'argent').get().then(function (q) { q.forEach(function (d) { VO.push(d.data()); }); }).catch(function () {}); /* les versements signalés, pour ne pas compter deux fois le même argent */
       a.sheet('<h2>Transférer d\'un compte à un autre</h2><div class="small muted">L\'argent sort d\'un compte et entre dans l\'autre. Le total de l\'entreprise ne change pas.</div>' +
@@ -694,7 +708,7 @@
       });
       MVs.sort(function (x, y) { return y.t - x.t; }); draw(); return function () {};
     }
-    a.sub(db.collection('accounts').onSnapshot(function (q) { accs = []; q.forEach(function (d) { accs.push(Object.assign({ id: d.id }, d.data())); }); accs.sort(function (x, y) { return (x.order || 0) - (y.order || 0); });
+    a.sub(db.collection('accounts').onSnapshot(function (q) { accs = []; q.forEach(function (d) { accs.push(Object.assign({ id: d.id }, d.data())); }); accs.sort(function (x, y) { return (x.order || 0) - (y.order || 0); }); accs = withAvc(accs);
       /* Le nouveau départ vient d'être enregistré (ici ou sur un autre appareil) : tout le calcul est refait avec les nouveaux comptes. */
       var c0 = CUT(); AC.list = accs.slice(); AC.p = Promise.resolve(AC.list); if (CUT() !== c0 && window.SU_ACCT.again) window.SU_ACCT.again(); refix(); draw(); }, function () { el.innerHTML = ''; }));
     a.sub(db.collection('accountFixes').onSnapshot(function (q) { RAW = []; q.forEach(function (d) { RAW.push(d.data()); }); refix(); draw(); }, function () {}));

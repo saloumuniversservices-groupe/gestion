@@ -4,7 +4,7 @@
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
   var ACC = {
-    '401': 'Fournisseurs', '411': 'Clients', '521': 'Banque', '5221': 'Wave', '5222': 'Orange Money', '571': 'Caisse (espèces)', '4718': 'Biens reçus en paiement (à classer)', '4191': 'Clients, avoirs à utiliser',
+    '401': 'Fournisseurs', '411': 'Clients', '521': 'Banque', '5221': 'Wave', '5222': 'Orange Money', '571': 'Caisse (espèces)', '4718': 'Biens reçus en paiement (à classer)', '4191': 'Clients, avances et avoirs à utiliser',
     '601': 'Achats de marchandises', '602': 'Achats de matières (aliment, intrants)', '605': 'Autres achats (eau, électricité, carburant, fournitures)', '621': 'Sous-traitance (ouvriers extérieurs)',
     '622': 'Locations (loyer)', '624': 'Entretien et réparations', '627': 'Publicité', '628': 'Télécommunications', '631': 'Frais bancaires et mobile money',
     '641': 'Impôts et taxes', '658': 'Charges diverses', '661': 'Rémunérations du personnel',
@@ -81,7 +81,10 @@
           E(day, 'VT', o.no, 'Commande site ' + o.no + ' · ' + o.name, lines, actCat(o.cat));
         });
         var XS = {}; r[8].forEach(function (d) { if (d.data().status === 'annulee') XS[d.id] = 1; }); /* facture annulée : ses paiements ne comptent plus */
-        r[2].forEach(function (d) { var p = d.data(), t = a.toDate(p.at); if (!t || (p.saleId && XS[p.saleId])) return; if (p.rend) { E(ymd(t), 'CA', p.saleNo, 'Argent rendu au client ' + (p.clientName || '') + ' · ' + p.saleNo, [{ acc: '411', d: -p.amount, c: 0 }, { acc: TRESO[p.mode] || '571', d: 0, c: -p.amount }], p.act || saleAct[p.saleId]); return; } /* avoir rendu en argent (v995) */ E(ymd(t), 'CA', p.saleNo, 'Règlement client ' + (p.clientName || '') + ' · ' + p.saleNo, [{ acc: TRESO[p.mode] || '571', d: p.amount, c: 0 }, { acc: '411', d: 0, c: p.amount }], p.act || saleAct[p.saleId]); });
+        r[2].forEach(function (d) { var p = d.data(), t = a.toDate(p.at); if (!t || (p.saleId && XS[p.saleId])) return;
+          /* Avance d'un client (v1007) : elle attend au 4191 (avances reçues), jusqu'à la facture ou jusqu'à ce qu'elle soit rendue. Annulée, ou utilisée sur une facture annulée ensuite : rien. */
+          if (p.avc || p.avcOf) { if (p.off || (p.toSale && XS[p.toSale])) return; var tA = TRESO[p.mode] || '571', mA = Math.abs(+p.amount || 0); E(ymd(t), 'CA', p.avNo || 'AVANCE', (p.avc ? 'Avance reçue de ' : p.rendA ? 'Avance rendue à ' : 'Avance utilisée, ' + (p.toSaleNo || '') + ' · ') + (p.clientName || 'client'), p.avc ? [{ acc: tA, d: mA, c: 0 }, { acc: '4191', d: 0, c: mA }] : [{ acc: '4191', d: mA, c: 0 }, { acc: tA, d: 0, c: mA }], p.act || (p.co === 'SUNUS' || p.bank === 'cbao' ? 'suns' : 'auto')); return; }
+          if (p.rend) { E(ymd(t), 'CA', p.saleNo, 'Argent rendu au client ' + (p.clientName || '') + ' · ' + p.saleNo, [{ acc: '411', d: -p.amount, c: 0 }, { acc: TRESO[p.mode] || '571', d: 0, c: -p.amount }], p.act || saleAct[p.saleId]); return; } /* avoir rendu en argent (v995) */ E(ymd(t), 'CA', p.saleNo, 'Règlement client ' + (p.clientName || '') + ' · ' + p.saleNo, [{ acc: TRESO[p.mode] || '571', d: p.amount, c: 0 }, { acc: '411', d: 0, c: p.amount }], p.act || saleAct[p.saleId]); });
         r[3].forEach(function (d) { var x = d.data(), t = a.toDate(x.at); if (!t || !x.amount || !(!window.SU_RET_OK || window.SU_RET_OK(x))) return; /* retour pas encore confirmé ou annulé : rien en comptabilité (v840) */ E(ymd(t), 'VT', x.saleNo, 'Retour client sur ' + x.saleNo, [{ acc: '701', d: x.amount, c: 0 }, { acc: x.refundMode === 'avoir' ? '411' : (TRESO[x.refundMode] || '571'), d: 0, c: x.amount }], x.act || saleAct[x.saleId] || SU_ACT_OF((x.items || []).map(function (i) { return Object.assign({}, i, { cat: i.cat || pcat[i.pid] }); }))); });
         r[4].forEach(function (d) {
           var p = d.data(); if (p.status !== 'recue' || !p.receivedAt) return;

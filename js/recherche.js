@@ -507,13 +507,13 @@
             var pg = pb.querySelector('#fsPay'); if (pg) pg.onclick = function () { go(); CL.paySheet(s.clientKey || CL.keyOf(cl.phone) || '', cl.name || 'Client', [Object.assign({}, s, { left: left })]); };
             /* Avoir du client (retour confirmé « Avoir » sur une facture déjà payée, v934) : il paie cette facture, en touchant deux fois (le relais l'écrit). */
             var avb = pb.querySelector('#fsAv'); if (avb && s.clientKey && CL.waCall && navigator.onLine) CL.waCall('/wa/avoir', { action: 'info', key: s.clientKey }).then(function (j) {
-              var use = Math.min(+(j && j.dispo) || 0, left); if (!(use > 0)) return;
-              avb.innerHTML = '<button class="btn ghost full" id="fsAvB" style="margin-top:6px">Utiliser son avoir : ' + F(use) + '</button><div class="small muted" style="text-align:center">Avoir de ' + F(j.dispo) + ' (' + esc((j.src || []).map(function (x) { return (x.rets || []).join(', ') + ' sur ' + x.no; }).join(' · ')) + ')</div>';
+              var dv = +(j && j.dispo) || 0, dc = +(j && j.avc) || 0, use = Math.min(dv + dc, left), nm = dc && dv ? 'son avance et son avoir' : dc ? 'son avance' : 'son avoir'; if (!(use > 0)) return; /* avc : l'avance du client (v1007), prise d'abord */
+              avb.innerHTML = '<button class="btn ghost full" id="fsAvB" style="margin-top:6px">Utiliser ' + nm + ' : ' + F(use) + '</button><div class="small muted" style="text-align:center">' + [dc ? 'Avance de ' + F(dc) + (dc > left ? '. Pour une partie seulement : sa fiche, « Utiliser »' : '') : '', dv ? 'Avoir de ' + F(dv) + ' (' + esc((j.src || []).map(function (x) { return (x.rets || []).join(', ') + ' sur ' + x.no; }).join(' · ')) + ')' : ''].filter(Boolean).join('<br>') + '</div>';
               var bt = avb.querySelector('#fsAvB'), arm = 0; bt.onclick = function () {
-                if (!arm) { arm = 1; bt.textContent = 'Touchez encore pour payer ' + F(use) + ' avec son avoir'; return; }
+                if (!arm) { arm = 1; bt.textContent = 'Touchez encore pour payer ' + F(use) + ' avec ' + nm; return; }
                 bt.disabled = true; bt.textContent = 'Enregistrement…';
-                CL.waCall('/wa/avoir', { action: 'use', key: s.clientKey, sale: s.id, amount: use, name: a.myName() }).then(function (k) { a.toast(k && k.msg || 'Avoir utilisé'); a.log('vente', a.myName() + ' : avoir de ' + a.fmt(use) + ' F utilisé sur la facture ' + (s.no || '')); redo(Object.assign({}, s, { split: (s.split || []).concat([{ m: 'avoir', a: k && k.use || use }]) })); },
-                  function (e) { bt.disabled = false; arm = 0; bt.textContent = 'Utiliser son avoir : ' + F(use); a.toast('Avoir pas utilisé (' + ((e && e.error) || 'réseau') + ')'); });
+                CL.waCall('/wa/avoir', { action: 'use', key: s.clientKey, sale: s.id, amount: use, avc: dc > 0, name: a.myName() }).then(function (k) { a.toast(k && k.msg || 'C\'est fait'); if (!dc) a.log('vente', a.myName() + ' : avoir de ' + a.fmt(use) + ' F utilisé sur la facture ' + (s.no || '')); redo(Object.assign({}, s, { split: (s.split || []).concat(k && k.split || [{ m: 'avoir', a: k && k.use || use }]) })); },
+                  function (e) { bt.disabled = false; arm = 0; bt.textContent = 'Utiliser ' + nm + ' : ' + F(use); a.toast('Pas utilisé (' + ((e && e.error) || 'réseau') + ')'); });
               };
             }, function () {});
             if (y0) el.scrollTop = y0;

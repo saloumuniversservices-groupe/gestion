@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '1006'; window.SU_V = APP_V;
+  var APP_V = '1007'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -2386,7 +2386,7 @@
     };
   }
   /* Le texte du paiement d'une vente : « Espèces 50 000 F + Wave 100 000 F » quand elle a été payée avec plusieurs moyens. */
-  function payTxt(s, labels) { labels = labels || MP_MODES; return s && s.split && s.split.length ? s.split.map(function (l) { return (l.d ? 'Échange (' + l.d + ')' : (labels[l.m] || (l.m === 'avoir' ? 'Avoir' : l.m))) + ' ' + fmt(l.a) + ' F'; }).join(' + ') : ''; } /* avoir : avoir du client (retour) dépensé sur la facture (v934) */
+  function payTxt(s, labels) { labels = labels || MP_MODES; return s && s.split && s.split.length ? s.split.map(function (l) { return (l.d ? 'Échange (' + l.d + ')' : (labels[l.m] || (l.m === 'avoir' ? 'Avoir' : l.m === 'avance' ? 'Avance' : l.m))) + ' ' + fmt(l.a) + ' F'; }).join(' + ') : ''; } /* avoir : avoir du client (retour) dépensé sur la facture (v934) */
   /* Vérifie les lignes de paiement : un échange doit dire ce qu'on reçoit. Renvoie le message à montrer, ou ''. Retire « ok » avant d'écrire. */
   /* Pièces jointes (demande du propriétaire, 06/12/2026) : factures en PDF et photos pour les dépenses, les versements et l'argent reçu.
      Les photos sont réduites (1600 px), les PDF jusqu'à 10 Mo ; tout part dans R2 (dossier pieces/<dossier>/) par le relais.
