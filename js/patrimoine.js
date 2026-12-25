@@ -225,14 +225,14 @@
           var V = I ? I.get() : null, typed = total; if (V && V.err) return a.toast(V.err); if (V) total = V.total; var kH = V && V.tva && typed ? V.ht / typed : 1; /* le bien rangé dans le patrimoine vaut son prix hors TVA */
           if (busy) return; if (mode !== 'credit' && window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: mode, a: total }], acct: window.SU_ACCT.read(el), act: co === 'SA' ? 'auto' : 'suns', to: $('#bS').value.trim(), what: 'Achat pour l\'entreprise' })) return; busy = true;
           window.SU_NEXTNO('AE-', 'ae-' + new Date().getFullYear()).then(function (no) {
-            var b = a.db.batch(), ref = a.db.collection('companyBuys').doc(), now = Date.now(), sup = $('#bS').value.trim().slice(0, 80), site = $('#bSi').value;
-            b.set(ref, Object.assign(V ? window.SU_TVA.fields(V) : {}, { no: no, kind: kind, lines: L, total: total, supplier: sup, site: site, date: date, note: $('#bNo').value.trim().slice(0, 160), photos: [],
-              pays: mode === 'credit' ? [] : [{ id: uid(), amount: total, mode: mode, acct: window.SU_ACCT.read(el), at: Date.now(), date: date, by: a.S.email }], status: 'ok', by: a.S.email, byName: a.myName(), createdAt: now, updatedAt: now }));
-            if (kind === 'durable') L.forEach(function (l, i) {
+            var ref = a.db.collection('companyBuys').doc(), now = Date.now(), sup = $('#bS').value.trim().slice(0, 80), site = $('#bSi').value;
+            var D = Object.assign(V ? window.SU_TVA.fields(V) : {}, { no: no, kind: kind, lines: L, total: total, supplier: sup, site: site, date: date, note: $('#bNo').value.trim().slice(0, 160), photos: [],
+              pays: mode === 'credit' ? [] : [{ id: uid(), amount: total, mode: mode, acct: window.SU_ACCT.read(el), at: Date.now(), date: date, by: a.S.email }], status: 'ok', by: a.S.email, byName: a.myName(), createdAt: now, updatedAt: now });
+            var write = function (o) { var b = a.db.batch(); b.set(ref, o); if (kind === 'durable') L.forEach(function (l, i) {
               b.set(a.db.collection('assets').doc(), { no: no + '-' + (i + 1), kind: 'materiel', name: l.label, qty: l.qty, place: '', area: '', site: site, note: '', buyDate: date, seller: sup, sellerPhone: '', buyPrice: Math.round(l.qty * l.price * kH),
                 fees: [], pays: [], salePays: [], photos: [], origin: 'buy', srcBuy: ref.id, srcNo: no, status: 'garde', by: a.S.email, byName: a.myName(), createdAt: now, updatedAt: now });
-            });
-            return b.commit().then(function () { if (window.SU_TVA) window.SU_TVA.again(); a.log('achat', a.myName() + ' a noté un achat pour l\'entreprise ' + no + ' (' + KIND[kind][0] + ') · ' + a.fmt(total) + ' F' + (V && V.tva ? ', dont TVA ' + a.fmt(V.tva) + ' F' : '')); close(); a.toast(kind === 'durable' ? 'Enregistré et rangé dans le patrimoine' : 'Achat enregistré'); });
+            }); return b.commit(); };
+            return (V ? window.SU_TVA.safe('companyBuys', ref.id, D, V, write) : write(D)).then(function () { if (window.SU_TVA) window.SU_TVA.again(); a.log('achat', a.myName() + ' a noté un achat pour l\'entreprise ' + no + ' (' + KIND[kind][0] + ') · ' + a.fmt(total) + ' F' + (V && V.tva ? ', dont TVA ' + a.fmt(V.tva) + ' F' : '')); close(); a.toast(kind === 'durable' ? 'Enregistré et rangé dans le patrimoine' : 'Achat enregistré'); });
           }).catch(function (e) { busy = false; fail(e); });
         };
       });
@@ -324,16 +324,16 @@
       '<label class="field"><span>Note</span><input class="input" id="aNo" maxlength="200" value="' + esc(x.note || '') + '"></label>' +
       '<button class="btn full" id="aOk">Enregistrer</button>',
       function (el, close) {
-        var $ = function (id) { return el.querySelector('#' + id); }, busy = false, I = null, co = '', acc = function () { window.SU_ACCT.mount(el, $('aS') ? $('aS').value : '', '', co === 'SA' ? 'auto' : co === 'SUNUS' ? 'suns' : ''); };
-        if (isNew && window.SU_TVA) { I = window.SU_TVA.bind(el, { base: function () { return num($('aB').value); }, day: today(), no: function () { return (el.querySelector('input[name=am]:checked') || {}).value === 'ancien' ? 'Déjà payé avant le logiciel : sa TVA n\'est plus à récupérer ici.' : ''; }, onCo: function (c) { co = c; acc(); } });
-          $('aB').addEventListener('input', I.paint); el.querySelectorAll('input[name=am]').forEach(function (n) { n.addEventListener('change', I.paint); }); $('tvJ').value = $('aD').value; $('aD').addEventListener('change', function () { $('tvJ').value = this.value; }); }
+        var $ = function (id) { return el.querySelector('#' + id); }, busy = false, I = null, co = '', old = function () { return (el.querySelector('input[name=am]:checked') || {}).value === 'ancien'; }, acc = function () { window.SU_ACCT.mount(el, $('aS') ? $('aS').value : '', '', co === 'SA' ? 'auto' : co === 'SUNUS' ? 'suns' : ''); };
+        if (isNew && window.SU_TVA) { I = window.SU_TVA.bind(el, { base: function () { return num($('aB').value); }, day: today(), onCo: function (c) { co = c; acc(); } });
+          $('aB').addEventListener('input', I.paint); el.querySelectorAll('input[name=am]').forEach(function (n) { n.addEventListener('change', function () { el.querySelector('[data-tvi]').hidden = old(); }); }); /* déjà payé avant le logiciel : rien à choisir */ $('tvJ').value = $('aD').value; $('aD').addEventListener('change', function () { $('tvJ').value = this.value; }); }
         acc(); if ($('aS')) $('aS').onchange = acc;
         $('aOk').onclick = function () {
           var d = { kind: el.querySelector('input[name=ak]:checked').value, name: $('aN').value.trim().slice(0, 80), place: $('aP').value.trim().slice(0, 80), area: $('aA').value.trim().slice(0, 40), qty: num($('aQ').value) || 1, site: $('aS').value,
             seller: $('aV').value.trim().slice(0, 80), sellerPhone: $('aT').value.trim().slice(0, 20), buyDate: $('aD').value || '', note: $('aNo').value.trim().slice(0, 200), updatedAt: Date.now(), updatedBy: a.S.email };
           if (d.name.length < 2) return a.toast('Écrivez le nom du bien');
           if (canPrice) { d.buyPrice = num($('aB').value); if (!d.buyPrice) return a.toast('Écrivez le prix d\'achat'); }
-          var V = I ? I.get() : null; if (V && V.err) return a.toast(V.err); if (V) { d.buyPrice = V.total; Object.assign(d, window.SU_TVA.fields(V)); }
+          var V = I && !old() ? I.get() : null; if (V && V.err) return a.toast(V.err); if (V) { d.buyPrice = V.total; Object.assign(d, window.SU_TVA.fields(V)); }
           if (isNew) { var md0 = el.querySelector('input[name=am]:checked').value; if (busy) return; if (md0 !== 'credit' && md0 !== 'ancien' && window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: md0, a: d.buyPrice }], acct: window.SU_ACCT.read(el), act: co === 'SA' ? 'auto' : 'suns', to: d.seller, what: 'Achat d\'un bien · ' + d.name })) return; }
           if (busy) return; busy = true;
           var p;
@@ -342,7 +342,7 @@
             p = window.SU_NEXTNO('PA-', 'pa-' + new Date().getFullYear()).then(function (no) {
               var ref = a.db.collection('assets').doc();
               Object.assign(d, { no: no, buyDate: date, origin: mode === 'ancien' ? 'ancien' : 'achat', pays: mode === 'ancien' || mode === 'credit' ? [] : [{ id: uid(), amount: d.buyPrice, mode: mode, acct: window.SU_ACCT.read(el), at: Date.now(), date: date, by: a.S.email }], fees: [], salePays: [], photos: [], status: 'garde', by: a.S.email, byName: a.myName(), createdAt: Date.now() });
-              return ref.set(d).then(function () { if (window.SU_TVA) window.SU_TVA.again(); a.log('achat', a.myName() + ' a ajouté au patrimoine ' + no + ' (' + AK[d.kind] + ' · ' + d.name + ') · ' + a.fmt(d.buyPrice) + ' F'); close(); a.toast('Bien enregistré'); location.hash = '#/patrimoine/' + ref.id; });
+              return (V ? window.SU_TVA.safe('assets', ref.id, d, V, function (o) { return ref.set(o); }) : ref.set(d)).then(function () { if (window.SU_TVA) window.SU_TVA.again(); a.log('achat', a.myName() + ' a ajouté au patrimoine ' + no + ' (' + AK[d.kind] + ' · ' + d.name + ') · ' + a.fmt(d.buyPrice) + ' F'); close(); a.toast('Bien enregistré'); location.hash = '#/patrimoine/' + ref.id; });
             });
           } else p = a.db.collection('assets').doc(x.id).update(d).then(function () { a.log('achat', a.myName() + ' a modifié le bien ' + x.no); close(); a.toast('Enregistré'); });
           p.catch(function (e) { busy = false; fail(e); });
