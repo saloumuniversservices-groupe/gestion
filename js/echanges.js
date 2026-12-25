@@ -162,17 +162,24 @@
         };
       });
   }
-  /* Ses versements à Mandiaye (tous, pour ceux qui voient tout) : ouvert depuis Comptes de caisse › Versements Saloum Agro ; toucher une ligne ouvre le versement, par-dessus. */
-  function versList() {
-    var a = A(), esc = a.esc;
-    a.sheet('<h2>Versements à Mandiaye</h2><div class="muted small">Touchez un versement pour le voir ou l\'annuler.</div><div class="card list" id="vlB" style="margin-top:10px"><div class="empty">Chargement…</div></div>', function (el) {
-      var box = el.querySelector('#vlB'), got = false, paint = function () {
-        if (!document.body.contains(box)) return; var L = E.list.filter(function (x) { return x.k === 'argent' && x.vers; }).slice(0, 60);
-        if (!L.length && !got) return; box.innerHTML = L.map(function (x) { var st = ST[x.status] || ST.ouvert; return '<button type="button" class="item" data-v="' + esc(x.id) + '" style="width:100%;text-align:left"><span class="grow"><b>' + a.fmt(x.amount) + ' F</b> · ' + esc(x.byName || '') + '<div class="small muted">' + esc(when(x.at)) + ' · ' + esc(PAYL[x.pay] || x.pay || '') + (x.text ? ' · ' + esc(x.text) : '') + '</div></span><span class="badge ' + st[1] + '">' + (x.askX && x.status === 'confirme' ? 'Annulation demandée' : x.status === 'ouvert' ? 'En attente' : st[0]) + '</span></button>'; }).join('') || '<div class="empty">Aucun versement.</div>';
-      };
-      watch(function () { got = true; paint(); }); if (E.list.length) { got = true; paint(); } setTimeout(function () { got = true; paint(); }, 4000);
-      box.onclick = function (e) { var b = e.target.closest('[data-v]'); if (!b) return; var x = E.list.filter(function (y) { return y.id === b.dataset.v; })[0]; if (x) askSheet(x); };
+  /* Dans le détail d'un sous-compte de versement (Comptes de caisse › Versements Saloum Agro › la personne ; Cheikh, 25/12/2026, v977) : la touche est sur la ligne
+     de chaque versement confirmé (`data-vl`), et les versements que Mandiaye n'a pas encore confirmés sont montrés en haut (`#fxW`), avec la leur. */
+  function versBtn(x) {
+    var isB = boss(); if (x.status === 'annule' || x.status === 'refuse') return '';
+    if (x.askX && !isB) return '<span class="badge tv-late" style="margin-top:6px">Annulation demandée à Mandiaye</span>';
+    if (!canX(x)) return '';
+    return (x.askX ? '<div class="small" style="color:#a3281f;margin-top:4px">' + A().esc(x.byName || '') + ' demande de l\'annuler : ' + A().esc(x.askXWhy || '') + '</div>' : '') + '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" class="btn sm ghost danger" data-vx="' + A().esc(x.id) + '">' + (x.status === 'confirme' && !isB ? 'Demander l\'annulation' : 'Annuler ce versement') + '</button>' +
+      (x.askX ? '<button type="button" class="btn sm ghost" data-vk="' + A().esc(x.id) + '">Garder ce versement</button>' : '') + '</div>';
+  }
+  function versIn(sh, acct, done) {
+    var a = A(), esc = a.esc, of = function (id) { return E.list.filter(function (y) { return y.id === id; })[0]; }, put = function (el, h) { if (el.__h !== h) { el.__h = h; el.innerHTML = h; } };
+    watch(function () {
+      if (!document.body.contains(sh)) return;
+      sh.querySelectorAll('[data-vl]').forEach(function (el) { var x = of(el.dataset.vl); put(el, x ? versBtn(x) : ''); });
+      var w = sh.querySelector('#fxW'), L = E.list.filter(function (x) { var h = holder(x.by || '-'); return x.k === 'argent' && x.vers && x.status === 'ouvert' && h && h.acct === acct; });
+      if (w) put(w, L.length ? '<div class="at-sec">Pas encore confirmé par Mandiaye</div><div class="card list">' + L.map(function (x) { return '<div class="item"><span class="grow">Versement à Mandiaye<div class="small muted">' + esc(when(x.at)) + ' · ' + esc(PAYL[x.pay] || x.pay || '') + (x.text ? ' · ' + esc(x.text) : '') + ' · l\'argent est encore dans ce compte</div>' + versBtn(x) + '</span><b>' + a.fmt(x.amount) + ' F</b></div>'; }).join('') + '</div>' : '');
     });
+    sh.addEventListener('click', function (e) { var b = e.target.closest('[data-vx],[data-vk]'); if (!b) return; var x = of(b.dataset.vx || b.dataset.vk); if (x) cancelVers(x, done, !!b.dataset.vk); }); /* par-dessus (règle du Retour) */
   }
   function confirmVers(x, done) {
     var a = A(), dn = destN(x.by);
@@ -360,5 +367,5 @@
   }
   /* Discussion posée sur une autre page (ex. avis d'Ablaye sur un devis, t = 'devis:<id>'), même fil que dans Échanges. */
   function chat(el, t, url, title) { el.innerHTML = CHAT.replace('>Discussion<', '>' + A().esc(title || 'Discussion') + '<'); chatBox(el, t, null, url); }
-  window.SU_ECH = { chat: chat, post: post, watch: watch, invoiceDone: invoiceDone, alert: alert, paintCount: paintCount, canX: canX, cancelVers: cancelVers, versList: versList };
+  window.SU_ECH = { chat: chat, post: post, watch: watch, invoiceDone: invoiceDone, alert: alert, paintCount: paintCount, canX: canX, cancelVers: cancelVers, versIn: versIn };
 })();
