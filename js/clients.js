@@ -1002,7 +1002,7 @@
       '<div class="small muted">Le paiement solde d\'abord les factures les plus anciennes.</div><button class="btn full" id="yGo">Enregistrer le paiement</button>',
       function (el, close) {
         var actOf = function (x) { return x.act || SU_ACT_OF(x.items); }, allAgro = open.length && open.every(function (x) { return actOf(x) === 'agro'; });
-        if (window.SU_ACCT) window.SU_ACCT.mount(el, (open[0] || {}).site, allAgro ? 'agro' : 'in');
+        if (window.SU_ACCT) window.SU_ACCT.mount(el, (open[0] || {}).site, allAgro ? 'agro' : 'fac');
         /* Plusieurs moyens : on écrit le montant de chaque moyen (Espèces, Wave…) ; chacun devient un paiement. */
         var MP = null, ymSel = function () { return el.querySelector('input[name=ym]:checked').value; };
         el.addEventListener('change', function (e) { if (!e.target || e.target.name !== 'ym') return; var xg = ymSel() === 'echange', on = ymSel() === 'plus' || xg; if (MP && MP.start !== (xg ? 'echange' : '')) MP = null; el.querySelector('#yMulti').hidden = !on; el.querySelector('#yA').closest('.field').hidden = on; if (on && !MP) { MP = a.multiPay(el.querySelector('#yMulti'), Math.min(due, Math.round(+el.querySelector('#yA').value || due)), null, xg ? 'echange' : ''); MP.start = xg ? 'echange' : ''; } });

@@ -61,11 +61,11 @@
     var out = []; if (!D) return out;
     D.loans.forEach(function (l) {
       if (l.existing || l.status === 'annule') return; var e = l.kind === 'emprunt';
-      out.push({ t: T(l.date), mode: l.mode || (e ? 'virement' : 'especes'), acct: l.acct || '', amt: e ? +l.amount : -(+l.amount), label: (e ? 'Emprunt ' : 'Prêt à ') + l.name + ' · ' + l.no });
+      out.push({ at: l.createdAt, t: T(l.date), mode: l.mode || (e ? 'virement' : 'especes'), acct: l.acct || '', amt: e ? +l.amount : -(+l.amount), label: (e ? 'Emprunt ' : 'Prêt à ') + l.name + ' · ' + l.no });
     });
     D.pays.forEach(function (p) {
       var l = D.loans.filter(function (x) { return x.id === p.loanId; })[0]; if (!l || l.status === 'annule') return; var e = l.kind === 'emprunt';
-      out.push({ t: T(p.date), mode: p.mode || 'especes', acct: p.acct || '', amt: e ? -(+p.amount) : +p.amount, label: (e ? 'Remboursement emprunt ' : 'Remboursement prêt de ') + l.name + ' · ' + l.no });
+      out.push({ at: p.at, t: T(p.date), mode: p.mode || 'especes', acct: p.acct || '', amt: e ? -(+p.amount) : +p.amount, label: (e ? 'Remboursement emprunt ' : 'Remboursement prêt de ') + l.name + ' · ' + l.no });
     });
     return out;
   }
@@ -175,7 +175,7 @@
   function acctSelect(box, label, def) {
     var a = A(); if (!box || !window.SU_ACCT) return;
     window.SU_ACCT.load().then(function (L) {
-      var l = (L || []).filter(function (c) { return !c.closed && !c.tva && !c.labor && !c.diag; }), d = def || (l.filter(function (c) { return c.main; })[0] || l[0] || {}).id;
+      var l = (L || []).filter(function (c) { return !c.closed && !c.tva && !c.labor && !c.diag; }), d = def || (window.SU_ACCT.main && window.SU_ACCT.main()) || (l.filter(function (c) { return c.main; })[0] || l[0] || {}).id;
       box.innerHTML = '<label class="field"><span>' + label + '</span><select class="input" id="acSel">' + l.map(function (c) { return '<option value="' + a.esc(c.id) + '"' + (c.id === d ? ' selected' : '') + '>' + a.esc(c.name) + '</option>'; }).join('') + '</select></label>';
     });
   }
