@@ -1086,7 +1086,7 @@
     return Promise.all([pp ? pp : get('products'), cache.priv && cache.priv[pid] ? cache.priv[pid] : get('productsPrivate')]).then(function (r) {
       var p = r[0] || {}, c = r[1] || {}, g = Math.round(+c.gros || 0), k = Math.round(+c.cost || 0);
       if (p.unit === 'service') return { min: 0 };
-      return g > 0 ? { min: g, src: 'gros' } : (!p.own && k > 0) ? { min: k + 1, src: 'achat' } : { min: 0 };
+      var px = Math.round(+p.price || 0); return g > 0 ? { min: g, src: 'gros', px: px } : (!p.own && k > 0) ? { min: k + 1, src: 'achat', px: px } : { min: 0, px: px };
     });
   }
   /* pxGate : au début d'un onclick (comme SU.dupGate). Prix bons : la touche continue toute seule. Prix trop bas : montré au-dessus de la touche ;
@@ -1100,9 +1100,11 @@
     btn._pxBusy = true; var was = btn.disabled; btn.disabled = true;
     var old = btn.parentNode && btn.parentNode.querySelector('.su-px'); if (old) old.remove();
     var pass = function () { btn._pxBusy = false; btn.disabled = was; btn._pxOk = true; if (btn.onclick) btn.onclick.call(btn); };
-    Promise.all(lines.map(function (l) { return minOf(l.pid).then(function (m) { return m.min > 0 && Math.round(+l.price || 0) < m.min ? { l: l, m: m } : null; }); })).then(function (r) {
-      var bad = r.filter(Boolean); if (!bad.length) return pass();
+    Promise.all(lines.map(function (l) { return minOf(l.pid).then(function (m) { var v = Math.round(+l.price || 0); return m.min > 0 && v < m.min ? { l: l, m: m } : m.px > 0 && v >= 5 * m.px ? { l: l, m: m, hi: true } : null; }); })).then(function (r) {
+      var all = r.filter(Boolean), bad = all.filter(function (b) { return !b.hi; }), hi = all.filter(function (b) { return b.hi; }); if (!all.length) return pass();
       btn._pxBusy = false; btn.disabled = was; var boss = !!a.S.manager;
+      /* Prix écrit au moins 5 fois plus haut que celui de la fiche : presque toujours un zéro en trop (v987). On le montre, une 2e touche continue. */
+      if (!bad.length) { var bh = document.createElement('div'); bh.className = 'note warn su-px'; bh.innerHTML = '<div><b>Prix très haut : un zéro en trop ?</b><br>' + hi.slice(0, 6).map(function (b) { return '• ' + a.esc(b.l.name || '') + ' : ' + a.fmt(b.l.price) + ' F, la fiche dit ' + a.fmt(b.m.px) + ' F'; }).join('<br>') + '<br>Corrigez, ou touchez encore la touche si c\'est bien ce prix.</div>'; if (btn.parentNode) btn.parentNode.insertBefore(bh, btn); try { bh.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} btn._pxOk = true; return a.toast('Prix très haut : vérifiez les zéros'); }
       var box = document.createElement('div'); box.className = 'note warn su-px';
       box.innerHTML = '<div><b>Prix trop bas</b><br>' + bad.slice(0, 6).map(function (b) { return '• ' + a.esc(b.l.name || '') + ' : ' + a.fmt(b.l.price) + ' F, minimum ' + a.fmt(b.m.min) + ' F' + (b.m.src === 'gros' ? ' (prix en gros)' : ' (plus que le prix d\'achat)'); }).join('<br>') +
         '<br>' + (boss ? 'Vous pouvez vendre plus bas : touchez de nouveau la touche pour confirmer.' : 'Seul Mandiaye peut vendre sous ce prix. Remontez le prix.') + '</div>';

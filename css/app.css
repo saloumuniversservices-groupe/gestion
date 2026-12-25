@@ -2873,3 +2873,11 @@ button.co-pick .co-tx{overflow-wrap:break-word;text-align:left}
 .su-choix-o:disabled{color:#6f776b;cursor:default}
 .su-choix-o:active{background:#eef4ea}
 .su-choix-g{padding:10px 16px 4px;font-size:13px;font-weight:700;color:var(--vert-fonce);background:#f6f8f3}
+/* Vérifier avant d'enregistrer (v987, js/verifie.js) : tant que le moyen de paiement n'est pas touché, aucun ne paraît choisi, et « à choisir » est écrit à côté du titre. */
+.su-nomode .choice:has(input:checked){border:1px solid var(--trait);padding:10px 12px}
+.su-nomode input[type=radio]{appearance:none;-webkit-appearance:none;width:16px;height:16px;flex:0 0 16px;border:1.5px solid #6f776b;border-radius:50%;background:#fff}
+.seg.su-nomode button.on{background:#fff;color:var(--gris);font-weight:400}
+.su-nml::after{content:" · à choisir";color:#a3281f;font-weight:700}
+.su-nomode.su-nmx{outline:2px solid #c1502a;outline-offset:4px;border-radius:9px;animation:suNm .4s}
+@keyframes suNm{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+@media (prefers-reduced-motion:reduce){.su-nomode.su-nmx{animation:none}}

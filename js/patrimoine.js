@@ -149,7 +149,7 @@
         el.querySelector('#yOk').onclick = function () {
           var am = num(el.querySelector('#yA').value); if (!am) return a.toast('Écrivez le montant');
           if (max && am > max) return a.toast('Le reste est de ' + a.fmt(max) + ' F');
-          if (busy) return; busy = true;
+          if (busy) return; if (!how && window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: el.querySelector('input[name=ym]:checked').value, a: am }], acct: window.SU_ACCT.read(el), what: 'Payer' })) return; busy = true;
           save({ id: uid(), amount: am, mode: el.querySelector('input[name=ym]:checked').value, acct: window.SU_ACCT.read(el), at: Date.now(), date: el.querySelector('#yD').value || today(), by: a.S.email }).then(close).catch(function (e) { busy = false; fail(e); });
         };
       });
@@ -217,7 +217,7 @@
           var L = lines.filter(function (l) { return l.label && l.qty > 0; });
           if (!L.length) return a.toast('Écrivez ce qui a été acheté');
           if (L.some(function (l) { return !(l.price > 0); })) return a.toast('Écrivez le prix de chaque ligne');
-          if (busy) return; busy = true;
+          if (busy) return; if (mode !== 'credit' && window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: mode, a: total }], acct: window.SU_ACCT.read(el), to: $('#bS').value.trim(), what: 'Achat pour l\'entreprise' })) return; busy = true;
           window.SU_NEXTNO('AE-', 'ae-' + new Date().getFullYear()).then(function (no) {
             var b = a.db.batch(), ref = a.db.collection('companyBuys').doc(), now = Date.now(), sup = $('#bS').value.trim().slice(0, 80), site = $('#bSi').value;
             b.set(ref, { no: no, kind: kind, lines: L, total: total, supplier: sup, site: site, date: date, note: $('#bNo').value.trim().slice(0, 160), photos: [],
