@@ -62,7 +62,20 @@ window.SU_CATS = [
   { id: "tilapia", label: "Poissons", shop: "agro" },
   { id: "transport", label: "Transport et services", shop: "transport" }
 ];
-window.SU_UNITS = { piece: "pièce", kg: "kg", tonne: "tonne", sac: "sac", carton: "carton", caisse: "caisse", lot: "lot", litre: "litre" };
+window.SU_UNITS = { piece: "pièce", plant: "plant", kg: "kg", tonne: "tonne", sac: "sac", carton: "carton", caisse: "caisse", lot: "lot", litre: "litre" };
+/* Pépinière (Cheikh, 25/12/2026 : « dans Vente on doit aussi pouvoir ajouter de nouveaux produits comme pépinière de légumes, fruitiers… », v975) : les plants à repiquer
+   et les jeunes arbres que l'on vend. Un plant garde une vraie catégorie agro (légumes, fruits : mêmes droits, sans TVA, argent dans Saloum Agro) et la marque `pep` sur sa fiche ;
+   vendu par « plant ». Son nom commence toujours par « Plant de … » (SU_PEP_NOM) : un plant de papayer ne se confond jamais avec la papaya. Même règle dans le relais (PEP, pepNom). */
+window.SU_PEP = [
+  { id: "legumes", cat: "legumes", label: "Pépinière : plants de légumes" },
+  { id: "fruitiers", cat: "agro", label: "Pépinière : arbres fruitiers" },
+  { id: "autres", cat: "agro", label: "Pépinière : autres plants (fleurs, ombrage, haie)" }
+];
+window.SU_PEP_NOM = function (n) {
+  n = String(n || "").replace(/\s+/g, " ").trim(); if (!n || /plant|p[ée]pini[èe]re/i.test(n)) return n;
+  var up = n === n.toUpperCase(), l = up ? n : n.charAt(0).toLowerCase() + n.slice(1), v = /^[aeiouyhàâäéèêëîïôöùûüœ]/i.test(l), t = v ? "Plant d'" : "Plant de ";
+  return ((up ? t.toUpperCase() : t) + l).slice(0, 120);
+};
 window.SU_COND = { origine: "Neuf d'origine", adaptable: "Neuf adaptable", occasion: "Occasion contrôlée" };
 window.SU_DEFAULT_ALERT = 3; /* seuil d'alerte par défaut */
 
