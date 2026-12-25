@@ -9,7 +9,7 @@
   window.SU_VIEWS = window.SU_VIEWS || {};
   function A() { return window.SU; }
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-  var PAYM = { especes: 'Espèces', banque: 'Banque', wave: 'Wave', om: 'Orange Money' };
+  var PAYM = { especes: 'Espèces', banque: 'Banque CBAO', wave: 'Wave', om: 'Orange Money' };
   function today() { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()); }
   function mLabel(ym) { return MOIS[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4); }
   function nextYm(ym) { var y = +ym.slice(0, 4), m = +ym.slice(5, 7) + 1; if (m > 12) { m = 1; y++; } return y + '-' + (m < 10 ? '0' : '') + m; }
