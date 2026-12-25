@@ -53,7 +53,18 @@
     });
     return { paid: paid, adv: adv };
   };
-  window.SU_PURCH = { watch: watchPurchases, EXP: EXP, CULT: CULT, expense: function (o) { expenseSheet(o); }, recuHTML: function (x) { return recuHTML(x); } };
+  /* La société d'un achat (Cheikh, 25/12/2026 : « dans Achats, si l'entreprise est Saloum Univers Services Groupe, il doit prendre la TVA en compte », v997) : choisie à la validation, avec la TVA de
+     la facture du fournisseur (js/tva.js). Un achat de Saloum Univers Services Groupe a l'activité « suns » (Saloum Agro garde « agro ») : ses paiements sortent des comptes de cette société.
+     Quand il y a de la TVA, `total` = ce qu'on paie, `cost` des lignes = hors TVA (la TVA se récupère, ce n'est pas un coût), `px` = le prix écrit si la TVA y était comprise. */
+  /* Un article rendu au fournisseur : cost hors TVA, tva = sa part de TVA (elle n'est plus récupérée, au mois du retour). Un achat marqué après coup a ses lignes TVA comprise. Même calcul que ordRetL() du relais. */
+  function retLine(p, it, n, why) {
+    var o = { pid: it.pid, name: it.name, qty: n, cost: it.cost || 0, reason: why }, g = (p.items || []).reduce(function (t, i) { return t + (+i.qty || 0) * (+i.cost || 0); }, 0); if (!(+p.tva > 0) || !(g > 0)) return o;
+    var ttc = p.tvaHow === 'dans' && !(p.items || []).some(function (i) { return i.px; }), v = Math.round(n * o.cost * Math.min(+p.tva / g, ttc ? 18 / 118 : 0.18));
+    if (ttc) o.cost = Math.round((n * o.cost - v) / n * 100) / 100; o.tva = v; o.at = Date.now(); return o;
+  }
+  function retSum(l) { return l.reduce(function (t, r) { return t + Math.round(r.qty * r.cost) + (r.tva || 0); }, 0); }
+  function payAct(p) { return p.act === 'agro' ? 'agro' : p.act === 'suns' ? 'suns' : 'auto'; }
+  window.SU_PURCH = { watch: watchPurchases, EXP: EXP, CULT: CULT, expense: function (o) { expenseSheet(o); }, recuHTML: function (x) { return recuHTML(x); }, retLine: function (p, it, n, why) { return retLine(p, it, n, why); } };
 
   // ---------- Achats : liste ----------
   window.SU_VIEWS.achats = function (arg) {
@@ -119,21 +130,22 @@
       var s = D.sup[p.supplierId] || {}, pays = D.pay.filter(function (x) { return x.purchaseId === id; });
       el.innerHTML = '<a href="#/achats" class="small">‹ Achats</a><div class="head"><div><h1 style="font-size:22px">' + esc(p.no) + '</h1><div class="muted small"><a href="#/achats/f/' + esc(p.supplierId) + '">' + esc(s.name || p.supplierName) + '</a>' + (p.invoiceRef ? ' · facture ' + esc(p.invoiceRef) : '') + ' · ' + esc(p.site) + (p.flow === 2 && p.order && p.order !== p.no ? ' · commande ' + esc(p.order) : '') + '</div></div>' +
         (p.status === 'commandee' ? '<span class="badge warn">à recevoir</span>' : p.status === 'annulee' ? '<span class="badge grey">annulé</span>' : '<span class="badge">reçu</span>') + '</div>' +
-        '<div class="card list">' + (oldLines(p) || p.items).map(function (it) { return '<div class="item"><span class="grow">' + esc(it.name) + ' × ' + a.qty(it.qty) + (it.code ? '<div class="small muted">' + esc(it.code) + '</div>' : '') + '</span><span class="muted">' + a.fmt(it.cost) + ' F</span><b>' + a.fmt(Math.round(it.qty * it.cost)) + ' F</b></div>'; }).join('') +
+        '<div class="card list">' + (oldLines(p) || p.items).map(function (it) { return '<div class="item"><span class="grow">' + esc(it.name) + ' × ' + a.qty(it.qty) + (it.code ? '<div class="small muted">' + esc(it.code) + '</div>' : '') + '</span><span class="muted">' + a.fmt(it.px || it.cost) + ' F</span><b>' + a.fmt(Math.round(it.qty * (it.px || it.cost))) + ' F</b></div>'; }).join('') +
         (p.flow === 2 && p.ship ? '<div class="item"><span class="grow muted">Transport, douane, autres frais</span><span>' + a.fmt(p.ship) + ' F</span></div>' : '') + (p.flow === 2 && p.discount ? '<div class="item"><span class="grow muted">Remise du fournisseur</span><span>− ' + a.fmt(p.discount) + ' F</span></div>' : '') +
-        '<div class="item"><b class="grow">Total</b><b>' + a.fmt(p.total) + ' F</b></div>' + (p.avoir ? '<div class="item"><span class="grow muted">Avoir (retours)</span><span>− ' + a.fmt(p.avoir) + ' F</span></div>' : '') +
+        (window.SU_TVA ? window.SU_TVA.rows(p, p.total) : '') + '<div class="item"><b class="grow">Total' + (p.tva > 0 ? ', TVA comprise' : '') + '</b><b>' + a.fmt(p.total) + ' F</b></div>' + (p.avoir ? '<div class="item"><span class="grow muted">Avoir (retours)</span><span>− ' + a.fmt(p.avoir) + ' F</span></div>' : '') +
         (p.oldPaid ? '<div class="item"><span class="grow muted">Déjà payé avant</span><span>' + a.fmt(p.oldPaid) + ' F</span></div>' : '') + '<div class="item"><span class="grow muted">Déjà payé</span><span>' + a.fmt(p.paidSum) + ' F</span></div><div class="item"><b class="grow">Reste à payer</b><b style="color:' + (p.left ? 'var(--orange)' : 'var(--vert)') + '">' + a.fmt(p.left) + ' F</b></div></div>' +
         (pays.length ? '<div class="card"><div class="card-h">Paiements</div><div class="list">' + pays.map(function (x) { var t = a.toDate(x.at); return '<div class="item"><span class="grow">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · ' + esc(PAY[x.mode] || x.mode) + '</span><b>' + a.fmt(x.amount) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
-        (p.returns && p.returns.length ? '<div class="card"><div class="card-h">Retours au fournisseur</div><div class="list">' + p.returns.map(function (r) { return '<div class="item"><span class="grow">' + esc(r.name) + ' × ' + a.fmt(r.qty) + ' · ' + esc(r.reason || '') + '</span><b>− ' + a.fmt(Math.round(r.qty * r.cost)) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
+        (p.returns && p.returns.length ? '<div class="card"><div class="card-h">Retours au fournisseur</div><div class="list">' + p.returns.map(function (r) { return '<div class="item"><span class="grow">' + esc(r.name) + ' × ' + a.fmt(r.qty) + ' · ' + esc(r.reason || '') + '</span><b>− ' + a.fmt(Math.round(r.qty * r.cost) + (+r.tva || 0)) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
         (canRecv() && p.status === 'commandee' ? '<button class="btn full" id="aRec">Réceptionner (le stock monte)</button>' : '') +
         (canBuy() && p.left > 0 ? '<button class="btn ' + (p.status === 'commandee' ? 'ghost ' : '') + 'full" id="aPay">Payer le fournisseur</button>' : '') +
         (canBuy() && p.status === 'recue' && !p.legacy ? '<button class="btn ghost full" id="aRet">Retour au fournisseur</button>' : '') +
+        (canBuy() && window.SU_TVA && !p.legacy && p.status !== 'annulee' && actOfP(p) !== 'agro' && p.tvaHow !== 'plus' && !(p.items || []).some(function (i) { return i.px; }) ? '<button class="btn ghost full" id="aTv">Société et TVA de cet achat</button>' : '') +
         (a.S.owner && p.status === 'commandee' ? '<button class="btn danger full" id="aX">Annuler l\'achat</button>' : '') +
         (a.S.owner && p.flow === 2 && p.order && p.status === 'recue' && !(p.paidSum > 0) && !(p.returns || []).length ? '<button class="btn ghost full" id="aFix">Annuler cet achat pour le corriger</button><div class="small muted">Le stock ne bouge pas : la marchandise revient sur la commande, vous corrigez, puis vous validez de nouveau.</div>' : '');
       var on = function (i, f) { var b = el.querySelector('#' + i); if (b) b.onclick = f; };
       on('aRec', function () { this.disabled = true; receive(p).then(function () { a.toast('Réceptionné : le stock a monté'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); }); });
       on('aPay', function () { payPurchase(p); });
-      on('aRet', function () { returnSupplier(p); });
+      on('aRet', function () { returnSupplier(p); }); on('aTv', function () { window.SU_TVA.edit('purchases', p); });
       on('aFix', function () { var b = this; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Confirmer : annuler cet achat pour le corriger'; return; } b.disabled = true;
         reopenBuy(D, p).then(function (r) { a.toast('Achat annulé : corrigez la commande puis validez de nouveau'); location.hash = '#/achats/c/' + encodeURIComponent(r.sid) + '/' + encodeURIComponent(r.oid); }).catch(function (e) { b.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); }); });
       on('aX', function () { var b = this; if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Confirmer l\'annulation'; return; } a.db.collection('purchases').doc(p.id).update({ status: 'annulee' }).then(function () { a.log('annulation', a.myName() + ' a annulé l\'achat ' + p.no); }); });
@@ -202,11 +214,11 @@
       '<div data-acct></div>' +
       '<button class="btn full" id="qGo">Enregistrer le paiement</button>',
       function (el, close) {
-        if (window.SU_ACCT) window.SU_ACCT.mount(el, p.site, '', p.act === 'agro' ? 'agro' : 'auto');
+        if (window.SU_ACCT) window.SU_ACCT.mount(el, p.site, '', payAct(p));
         el.querySelector('#qGo').onclick = function () {
           var amt = Math.round(+el.querySelector('#qA').value || 0), m = el.querySelector('input[name=qm]:checked').value;
           if (!(amt > 0) || amt > p.left) return a.toast('Montant entre 1 et ' + a.fmt(p.left) + ' F');
-          if (window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: m, a: amt }], acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', act: p.act === 'agro' ? 'agro' : 'auto', to: p.supplierName || '', what: 'Payer l\'achat ' + p.no })) return;
+          if (window.SU_VERIF && window.SU_VERIF.gate(this, { lines: [{ m: m, a: amt }], acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', act: payAct(p), to: p.supplierName || '', what: 'Payer l\'achat ' + p.no })) return;
           this.disabled = true;
           a.db.collection('supplierPayments').add({ purchaseId: p.id, purchaseNo: p.no, supplierId: p.supplierId, supplierName: p.supplierName || '', act: p.act || SU_ACT_OF((p.items || []).map(function (l) { return { cat: l.cat, qty: l.qty, price: l.cost }; })), amount: amt, mode: m, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', by: a.S.email, byName: a.myName(), at: a.TS() })
             .then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(amt) + ' F à ' + (p.supplierName || 'un fournisseur') + ' (' + PAY[m] + ', ' + p.no + ')'); close(); a.toast('Paiement enregistré'); })
@@ -234,7 +246,11 @@
       '<div class="card"><div class="card-h">Ce paiement règle</div><div class="list" id="pzL"></div></div>' +
       '<div class="small muted">Le paiement solde d\'abord les achats les plus anciens.</div><button class="btn full" id="pzGo">Enregistrer le paiement</button>',
       function (el, close) {
-        if (window.SU_ACCT) window.SU_ACCT.mount(el, (open[0] || {}).site, '', open.length && open.every(function (p) { return p.act === 'agro'; }) ? 'agro' : 'auto');
+        /* Des achats de sociétés différentes : chaque part sort du compte de la société de son achat (v997). */
+        var pa = open.map(payAct), one = pa.every(function (k) { return k === pa[0]; }) ? pa[0] || 'auto' : '', AC = window.SU_ACCT, mix = !one && AC && AC.cut && AC.cut() && pa.indexOf('suns') >= 0;
+        if (mix) el.querySelector('[data-acct]').innerHTML = '<div class="field"><span>Dans quel compte</span><div class="note">Ces achats sont à des sociétés différentes : l\'argent de chaque achat sort du compte de sa société.</div></div>';
+        else if (AC) AC.mount(el, (open[0] || {}).site, '', one || 'auto');
+        var acOf = function (p) { var k = payAct(p); return AC.co(k === 'suns' ? 'SUNUS' : 'SA', k); };
         var MP = null, sel = function () { return el.querySelector('input[name=pzm]:checked').value; };
         var amtOf = function () { return sel() === 'plus' ? (MP ? MP.get().reduce(function (t, l) { return t + l.a; }, 0) : 0) : Math.round(+el.querySelector('#pzA').value || 0); };
         var show = function () {
@@ -249,13 +265,13 @@
           if (!(amt > 0)) return a.toast('Écrivez le montant payé');
           if (amt > due) return a.toast('Le montant dépasse ce que vous lui devez (' + a.fmt(due) + ' F)');
           if (!lines) lines = [{ m: mode, a: amt }];
-          if (window.SU_VERIF && window.SU_VERIF.gate(this, { lines: lines, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', act: open.every(function (p) { return p.act === 'agro'; }) ? 'agro' : 'auto', to: s.name || '', what: 'Payer le fournisseur' })) return;
+          if (window.SU_VERIF && window.SU_VERIF.gate(this, { lines: lines, acct: window.SU_ACCT ? window.SU_ACCT.read(el) : '', act: one || 'auto', to: s.name || '', what: 'Payer le fournisseur' })) return;
           /* Jamais de doublon : ce fournisseur a-t-il déjà reçu ce montant aujourd'hui ? (paiements notés à la même minute = un seul paiement) */
           var btn = this; if (a.dupGate && a.dupGate(btn, function () { var t0 = new Date(); t0.setHours(0, 0, 0, 0); var g = {}; (D.pay || []).forEach(function (x) { var t = a.toDate(x.at); if (x.supplierId !== s.id || !t || t < t0) return; var k = Math.floor(t.getTime() / 6e4); g[k] = (g[k] || 0) + Math.round(+x.amount || 0); }); return Promise.resolve(Object.keys(g).filter(function (k) { return g[k] === amt; }).map(function (k) { return a.fmt(amt) + ' F déjà payés aujourd\'hui à ' + (s.name || 'ce fournisseur') + ' à ' + new Date(k * 6e4).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }); })); }, 'Ce paiement')) return;
           var b = a.db.batch(), acct = window.SU_ACCT ? window.SU_ACCT.read(el) : '', lefts = open.map(function (p) { return Math.round(p.left); }), nos = [];
           /* Chaque moyen solde d'abord les achats les plus anciens, puis le moyen suivant continue où le précédent s'est arrêté : un vrai paiement par achat et par moyen. */
           lines.forEach(function (ln) { var left = ln.a; open.forEach(function (p, i) { if (left <= 0 || lefts[i] <= 0) return; var part = Math.min(left, lefts[i]); left -= part; lefts[i] -= part; if (nos.indexOf(p.no) < 0) nos.push(p.no);
-            b.set(a.db.collection('supplierPayments').doc(), { purchaseId: p.id, purchaseNo: p.no, supplierId: s.id, supplierName: s.name || p.supplierName || '', act: actOfP(p), amount: part, mode: ln.m, acct: acct, by: a.S.email, byName: a.myName(), at: a.TS() }); }); });
+            b.set(a.db.collection('supplierPayments').doc(), { purchaseId: p.id, purchaseNo: p.no, supplierId: s.id, supplierName: s.name || p.supplierName || '', act: actOfP(p), amount: part, mode: ln.m, acct: mix ? acOf(p) : acct, by: a.S.email, byName: a.myName(), at: a.TS() }); }); });
           btn.disabled = true;
           b.commit().then(function () { a.log('argent', a.myName() + ' a payé ' + a.fmt(amt) + ' F à ' + (s.name || 'un fournisseur') + ' (' + lines.map(function (l) { return PAY[l.m] + (lines.length > 1 ? ' ' + a.fmt(l.a) + ' F' : ''); }).join(' + ') + ') : ' + nos.join(', ')); close(); a.toast('Paiement enregistré : ' + nos.length + ' achat' + (nos.length > 1 ? 's' : '') + ' réglé' + (nos.length > 1 ? 's' : '')); })
             .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
@@ -266,9 +282,10 @@
   function supItems(D, s) {
     var a = A(), PL = PAY;
     return supOpen(D, s.id).map(function (p) {
-      var t = p.createdAt ? new Date(p.createdAt) : new Date(), its = OLDL[p.id] || p.items || [], lines = its.map(function (it) { return [it.name + (it.code ? ' · ' + it.code : ''), a.qty(it.qty) + ' × ' + a.fmt(it.cost), Math.round((+it.qty || 0) * (+it.cost || 0))]; });
+      var t = p.createdAt ? new Date(p.createdAt) : new Date(), its = OLDL[p.id] || p.items || [], lines = its.map(function (it) { var c = +it.px || +it.cost || 0; return [it.name + (it.code ? ' · ' + it.code : ''), a.qty(it.qty) + ' × ' + a.fmt(c), Math.round((+it.qty || 0) * c)]; });
       if (!OLDL[p.id] && p.flow === 2 && p.ship) lines.push(['Transport, douane, autres frais', '', Math.round(p.ship)]);
       if (!OLDL[p.id] && p.flow === 2 && p.discount) lines.push(['Remise du fournisseur', '', -Math.round(p.discount)]);
+      if (p.tva > 0 && p.tvaHow === 'plus') lines.push(['TVA', '', Math.round(p.tva)]);
       if (p.avoir) lines.push(['Retour au fournisseur (avoir)', '', -Math.round(p.avoir)]);
       var dir = (D.pay || []).filter(function (x) { return x.purchaseId === p.id; }).sort(function (x, y) { return (a.toDate(x.at) || 0) - (a.toDate(y.at) || 0); });
       var pays = dir.map(function (x) { return [a.toDate(x.at) || new Date(), PL[x.mode] || x.mode || '', +x.amount || 0]; });
@@ -300,9 +317,9 @@
       function (el, close) {
         el.querySelector('#tGo').onclick = function () {
           var why = el.querySelector('#tW').value, list = [];
-          el.querySelectorAll('[data-i]').forEach(function (inp) { var it = p.items[+inp.dataset.i], n = parseFloat(String(inp.value).replace(',', '.')) || 0; if (n > 0 && n <= it.qty - (back[it.pid] || 0)) list.push({ pid: it.pid, name: it.name, qty: n, cost: it.cost, reason: why }); });
+          el.querySelectorAll('[data-i]').forEach(function (inp) { var it = p.items[+inp.dataset.i], n = parseFloat(String(inp.value).replace(',', '.')) || 0; if (n > 0 && n <= it.qty - (back[it.pid] || 0)) list.push(retLine(p, it, n, why)); });
           if (!list.length) return a.toast('Choisissez au moins un article');
-          var amt = list.reduce(function (t, r) { return t + Math.round(r.qty * r.cost); }, 0), btn = this; btn.disabled = true;
+          var amt = retSum(list), btn = this; btn.disabled = true;
           list.reduce(function (pr, r) { return pr.then(function () { return window.SU_STOCK.applyMove(r.pid, p.site, 'sortie', r.qty, 'Retour fournisseur ' + p.no + ' · ' + why, p.no); }); }, Promise.resolve())
             .then(function () { return a.db.collection('purchases').doc(p.id).update({ returns: firebase.firestore.FieldValue.arrayUnion.apply(null, list), avoir: (p.avoir || 0) + amt }); })
             .then(function () { a.log('achat', a.myName() + ' : retour au fournisseur sur ' + p.no + ' · ' + a.fmt(amt) + ' F (' + why + ')'); close(); a.toast('Retour enregistré'); })
@@ -716,25 +733,33 @@
   /* Valider l'achat (un seul geste, voulu) : ce qui est reçu, avec ses prix, devient un achat normal : dette, comptabilité, prix d'achat des produits.
      Les frais (transport, douane…) et la remise sont partagés entre les pièces selon leur valeur : c'est le prix de revient (rev).
      La commande retient chaque achat créé (bills) avec les prix d'avant (prev), pour pouvoir le défaire proprement. */
-  function validateBuy(sid, oid, o, sup) {
-    var a = A(), db = a.db, R = ordSum(o), L = R.L;
+  /* V : { company, how, tva, total, day, ref } de js/tva.js. TVA comprise dans les prix écrits : le prix d'achat gardé est hors TVA (kc). */
+  function validateBuy(sid, oid, o, sup, V) {
+    var a = A(), db = a.db, R = ordSum(o), L = R.L, tv = V && V.tva > 0 ? V.tva : 0, dans = tv && V.how === 'dans', vb = R.sum - (o.discount || 0), kb = tv > Math.round(vb * 18 / 118) + 1 ? R.total : vb /* ce qui porte la TVA */, kc = dans && kb > 0 ? (kb - tv) / kb : 1;
     if (!ordReady(o)) return Promise.resolve(null);
-    var k = R.sum > 0 ? R.total / R.sum : 1, q0 = {}; L.forEach(function (i) { q0[i.pid] = i.q0; });
-    var items = L.map(function (i) { return { pid: i.pid, name: i.name, cat: i.cat || '', ref: i.ref || '', qty: r3((i.got || 0) - (i.bil || 0)), cost: i.cost, rev: Math.round(i.cost * k) }; });
+    if (tv && V.how === 'plus') R.total += tv; if (V && V.ref) o.invoiceRef = V.ref;
+    var k = R.sum > 0 ? (R.total - tv) / R.sum : 1, q0 = {}; L.forEach(function (i) { q0[i.pid] = i.q0; });
+    var items = L.map(function (i) { return { pid: i.pid, name: i.name, cat: i.cat || '', ref: i.ref || '', qty: r3((i.got || 0) - (i.bil || 0)), cost: Math.round(i.cost * kc), rev: Math.round(i.cost * k) }; });
+    if (dans) items.forEach(function (it, n) { it.px = L[n].cost; });
     var first = !(o.bills || []).length;
     return Promise.all(items.map(function (it) { return db.collection('productsPrivate').doc(it.pid).get().then(function (d) { return d.exists ? d.data() : {}; }).catch(function () { return {}; }); })).then(function (privs) {
       var avgs = [], prev = items.map(function (it, n) { var x = privs[n] || {}, before = Math.max(0, +q0[it.pid] || 0), old = x.avg || x.cost || it.rev; avgs.push(before + it.qty > 0 ? Math.round((before * old + it.qty * it.rev) / (before + it.qty)) : it.rev); return { pid: it.pid, qty: it.qty, cost: x.cost || 0, avg: x.avg || 0, rev: x.rev || 0 }; });
       return (first ? Promise.resolve(o.no || oid) : nextNo('A', 'achats-' + new Date().getFullYear())).then(function (no) {
         var now = Date.now(), ref = db.collection('purchases').doc(), b = db.batch(), up = {};
         var d = { no: no, supplierId: sid, supplierName: sup.name || '', items: items, act: SU_ACT_OF(items.map(function (l) { return { cat: l.cat, qty: l.qty, price: l.cost }; })), total: R.total, ship: o.ship || 0, discount: o.discount || 0, site: o.gotSite || o.site || '', invoiceRef: o.invoiceRef || '', status: 'recue', receivedAt: o.gotAt || now, receivedBy: o.gotBy || a.S.email, createdAt: now, by: a.S.email, byName: a.myName(), at: a.TS(), order: o.no || oid, flow: 2 };
+        if (V && V.company) { Object.assign(d, window.SU_TVA.fields(V)); if (V.company === 'SUNUS' && d.act !== 'agro') d.act = 'suns'; }
         L.forEach(function (i) { i.bil = i.got || 0; delete i.q0; });
         o.bills = (o.bills || []).concat([{ id: ref.id, no: no, total: R.total, at: now, ship: d.ship, discount: d.discount, invoiceRef: d.invoiceRef, gotAt: d.receivedAt, prev: prev }]);
         o.ship = 0; o.discount = 0; o.invoiceRef = ''; o.gotAt = 0;
         if (ordDone(o)) { o.closed = true; o.closedAt = now; }
         o.upAt = now; o.upBy = a.S.email; up['orders.' + oid] = o;
         b.set(ref, d); b.update(db.collection('suppliers').doc(sid), up);
-        return b.commit().then(function () {
-          a.log('achat', a.myName() + ' a validé l\'achat ' + no + ' chez ' + (sup.name || '') + ' · ' + a.fmt(R.total) + ' F (commande ' + (o.no || oid) + ')');
+        /* Si la base refuse les cases de la TVA, l'achat s'enregistre sans elles et le relais les écrit juste après. */
+        var late = null, go = b.commit().catch(function (e) { if (!e || e.code !== 'permission-denied' || !d.company) throw e; late = { kind: 'purchases', id: ref.id, company: d.company, tva: d.tva || 0, how: d.tvaHow || '', day: d.tvaDay || '', ref: d.invoiceRef || '', name: a.myName() };
+          var d2 = Object.assign({}, d), b2 = db.batch(); ['company', 'tva', 'tvaHow', 'tvaDay'].forEach(function (x) { delete d2[x]; }); b2.set(ref, d2); b2.update(db.collection('suppliers').doc(sid), up); return b2.commit(); });
+        return go.then(function () { return late ? window.SU_CLIENTS.waCall('/wa/achat/tva', late).catch(function () { a.toast('Achat validé, mais sa TVA n\'est pas notée : ouvrez l\'achat, « Société et TVA »'); }) : null; }).then(function () {
+          if (window.SU_TVA) window.SU_TVA.again();
+          a.log('achat', a.myName() + ' a validé l\'achat ' + no + ' chez ' + (sup.name || '') + ' · ' + a.fmt(R.total) + ' F' + (tv ? ', dont TVA ' + a.fmt(tv) + ' F' : '') + ' (commande ' + (o.no || oid) + ')');
           items.forEach(function (it, n) { var pr = db.collection('productsPrivate').doc(it.pid);
             pr.set({ cost: it.cost, updatedAt: now, updatedBy: a.S.email }, { merge: true }).catch(function () {});
             pr.set({ rev: it.rev, avg: avgs[n], lastSup: sid, lastSupName: sup.name || '', lastBuyAt: now, lastBill: ref.id }, { merge: true }).catch(function () {}); });
@@ -749,13 +774,13 @@
     var a = A(), db = a.db, sid = p.supplierId, oid = p.order, sup = D.sup[sid], o = ordOf(D, sid, oid);
     var bill = o && (o.bills || []).filter(function (x) { return x.id === p.id; })[0];
     if (!sup || !o || !bill || bill.cancelled) return Promise.reject({ message: 'commande introuvable' });
-    (p.items || []).forEach(function (it) { var i = o.items.filter(function (x) { return x.pid === it.pid; })[0]; if (i) { i.bil = Math.max(0, r3((i.bil || 0) - it.qty)); i.cost = it.cost; } else o.items.push({ pid: it.pid, name: it.name, ref: it.ref || '', cat: it.cat || '', qty: it.qty, got: it.qty, bil: 0, cost: it.cost }); });
+    (p.items || []).forEach(function (it) { var i = o.items.filter(function (x) { return x.pid === it.pid; })[0]; if (i) { i.bil = Math.max(0, r3((i.bil || 0) - it.qty)); i.cost = it.px || it.cost; } else o.items.push({ pid: it.pid, name: it.name, ref: it.ref || '', cat: it.cat || '', qty: it.qty, got: it.qty, bil: 0, cost: it.px || it.cost }); });
     o.ship = (o.ship || 0) + (bill.ship || 0); o.discount = (o.discount || 0) + (bill.discount || 0); o.invoiceRef = bill.invoiceRef || o.invoiceRef || ''; o.gotAt = bill.gotAt || p.receivedAt || Date.now();
     o.closed = false; delete o.closedAt; bill.cancelled = true; bill.cancelAt = Date.now();
     var b = db.batch(), up = {}; o.upAt = Date.now(); o.upBy = a.S.email; up['orders.' + oid] = o;
     b.update(db.collection('purchases').doc(p.id), { status: 'annulee' }); b.update(db.collection('suppliers').doc(sid), up);
     return b.commit().then(function () {
-      a.log('annulation', a.myName() + ' a annulé l\'achat ' + p.no + ' (' + (sup.name || '') + ') pour le corriger : il revient sur la commande ' + (o.no || oid));
+      if (window.SU_TVA) window.SU_TVA.again(); a.log('annulation', a.myName() + ' a annulé l\'achat ' + p.no + ' (' + (sup.name || '') + ') pour le corriger : il revient sur la commande ' + (o.no || oid));
       (bill.prev || []).forEach(function (x) { var pr = db.collection('productsPrivate').doc(x.pid); pr.get().then(function (d) { var cur = d.exists ? d.data() : {}; if (cur.lastBill !== p.id) return; return pr.set({ cost: x.cost || 0, avg: x.avg || 0, rev: x.rev || 0, lastBill: '', updatedAt: Date.now(), updatedBy: a.S.email }, { merge: true }); }).catch(function () {}); });
       return { sid: sid, oid: oid };
     });
@@ -825,11 +850,11 @@
         jobs.reduce(function (pr, j) { return pr.then(function () {
           return S.applyMove(j.i.pid, j.site, 'sortie', j.n, 'Retour fournisseur ' + j.doc + ' · ' + why, j.doc).then(function () {
             okQ = r3(okQ + j.n); j.i.ret = r3((j.i.ret || 0) + j.n);
-            if (j.p) { (recs[j.p.id] = recs[j.p.id] || { p: j.p, l: [] }).l.push({ pid: j.i.pid, name: j.i.name, qty: j.n, cost: j.cost, reason: why }); amt += Math.round(j.n * j.cost); }
+            if (j.p) { (recs[j.p.id] = recs[j.p.id] || { p: j.p, l: [] }).l.push(retLine(j.p, { pid: j.i.pid, name: j.i.name, cost: j.cost }, j.n, why)); amt += retSum(recs[j.p.id].l.slice(-1)); }
             else { j.i.got = r3((j.i.got || 0) - j.n); j.i.qty = Math.max(j.i.got, r3((j.i.qty || 0) - j.n)); }
           }, function () { fail++; });
         }); }, Promise.resolve()).then(function () {
-          return Object.keys(recs).reduce(function (pr, id) { return pr.then(function () { var r = recs[id], sum = r.l.reduce(function (t, x) { return t + Math.round(x.qty * x.cost); }, 0); return a.db.collection('purchases').doc(id).update({ returns: firebase.firestore.FieldValue.arrayUnion.apply(null, r.l), avoir: (r.p.avoir || 0) + sum }); }); }, Promise.resolve());
+          return Object.keys(recs).reduce(function (pr, id) { return pr.then(function () { var r = recs[id], sum = retSum(r.l); return a.db.collection('purchases').doc(id).update({ returns: firebase.firestore.FieldValue.arrayUnion.apply(null, r.l), avoir: (r.p.avoir || 0) + sum }); }); }, Promise.resolve());
         }).then(function () {
           if (!okQ) return;
           if (!o.closed && ordDone(o)) { o.closed = true; o.closedAt = Date.now(); }
@@ -903,17 +928,19 @@
     /* Valider l'achat : on montre le détail (reçu × prix, frais, remise, total), puis un seul bouton. */
     var validSheet = function () {
       var o = ordOf(D, sid, oid), sup = D && D.sup[sid]; if (!o || !sup || !ordReady(o) || !canBuy()) return;
-      var R = ordSum(o);
+      var R = ordSum(o), TV = window.SU_TVA, I = null, agro = SU_ACT_OF(R.L.map(function (i) { return { cat: i.cat, qty: r3((i.got || 0) - (i.bil || 0)), price: i.cost }; })) === 'agro';
       a.sheet('<h2>Valider l\'achat</h2><div class="small muted">' + esc(o.no || oid) + ' · ' + esc(sup.name || '') + ' · ce qui est reçu, avec ses prix.</div><div class="card list">' +
         R.L.map(function (i) { var n = r3((i.got || 0) - (i.bil || 0)); return '<div class="item"><span class="grow">' + esc(i.name) + '<div class="small muted">' + qf(n) + ' × ' + a.fmt(i.cost) + ' F</div></span><b>' + a.fmt(Math.round(n * i.cost)) + ' F</b></div>'; }).join('') +
         (o.ship ? '<div class="item"><span class="grow muted">Transport, douane, autres frais</span><span>' + a.fmt(o.ship) + ' F</span></div>' : '') + (o.discount ? '<div class="item"><span class="grow muted">Remise du fournisseur</span><span>− ' + a.fmt(o.discount) + ' F</span></div>' : '') +
-        '<div class="item"><b class="grow">Total de l\'achat</b><b style="font-size:18px" id="vTot">' + a.fmt(R.total) + ' F</b></div></div>' +
+        '<div class="item"><b class="grow" id="vTl">Total de l\'achat</b><b style="font-size:18px" id="vTot">' + a.fmt(R.total) + ' F</b></div></div>' + (TV ? TV.box({ agro: agro, ref: o.invoiceRef || '', day: '' }) : '') +
         '<div class="ach-np">Après la validation, cet achat compte dans ce que vous devez au fournisseur. Pour le corriger ensuite : « Retour au fournisseur », ou le gérant l\'annule pour le refaire.</div>' +
         '<button class="btn full" id="vGo">Valider l\'achat</button><button class="btn ghost full" id="vNo">Plus tard</button>', function (el, close) {
         el.querySelector('#vNo').onclick = close;
+        /* La TVA porte sur les articles moins la remise ; le transport et la douane ont leurs propres papiers (le montant se corrige à la main). */
+        if (TV) I = TV.bind(el, { agro: agro, ref: o.invoiceRef || '', base: function () { return R.total; }, vbase: function () { return R.sum - (o.discount || 0); }, on: function (r) { el.querySelector('#vTl').textContent = r.how === 'plus' ? 'Total hors TVA' : r.how === 'dans' ? 'Total, TVA comprise' : 'Total de l\'achat'; el.querySelector('#vGo').textContent = 'Valider l\'achat · ' + a.fmt(r.total) + ' F'; } });
         el.querySelector('#vGo').onclick = function () {
-          var btn = this, o2 = ordOf(D, sid, oid); if (!o2 || !ordReady(o2)) { close(); return; } btn.disabled = true;
-          validateBuy(sid, oid, o2, sup).then(function (r) { close(); ED = null; a.toast(r ? 'Achat ' + r.no + ' validé : ' + a.fmt(r.total) + ' F' : 'Rien à valider'); draw(); })
+          var btn = this, o2 = ordOf(D, sid, oid), V = I ? I.get() : null; if (!o2 || !ordReady(o2)) { close(); return; } if (V && V.err) return a.toast(V.err); if (ordSum(o2).total !== R.total) { close(); return a.toast('La commande a changé : ouvrez de nouveau « Valider l\'achat »'); } btn.disabled = true;
+          validateBuy(sid, oid, o2, sup, V).then(function (r) { close(); ED = null; a.toast(r ? 'Achat ' + r.no + ' validé : ' + a.fmt(r.total) + ' F' : 'Rien à valider'); draw(); })
             .catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || e.message || 'erreur') + ')'); });
         };
       });

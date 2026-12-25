@@ -86,8 +86,9 @@
         r[4].forEach(function (d) {
           var p = d.data(); if (p.status !== 'recue' || !p.receivedAt) return;
           var pact = p.act || SU_ACT_OF((p.items || []).map(function (l) { return { cat: l.cat || pcat[l.pid], qty: l.qty, price: l.cost }; }));
-          var day = ymd(new Date(p.receivedAt)); if (inDay(day)) E(day, 'AC', p.no, 'Achat ' + p.no + ' · ' + (p.supplierName || ''), [{ acc: '601', d: p.total, c: 0 }, { acc: '401', d: 0, c: p.total }], pact);
-          if (p.avoir && inDay(day)) E(day, 'AC', p.no, 'Avoir fournisseur (retours) ' + p.no, [{ acc: '401', d: p.avoir, c: 0 }, { acc: '601', d: 0, c: p.avoir }], pact);
+          var day = ymd(new Date(p.receivedAt)); if (inDay(day)) E(day, 'AC', p.no, 'Achat ' + p.no + ' · ' + (p.supplierName || ''), [{ acc: '601', d: p.total - (+p.tva || 0), c: 0 }].concat(+p.tva > 0 ? [{ acc: '4452', d: +p.tva, c: 0 }] : [], [{ acc: '401', d: 0, c: p.total }]), pact); /* TVA récupérable à part (v997) */
+          var rv = (p.returns || []).reduce(function (t, y) { return t + (+y.tva || 0); }, 0);
+          if (p.avoir && inDay(day)) E(day, 'AC', p.no, 'Avoir fournisseur (retours) ' + p.no, [{ acc: '401', d: p.avoir, c: 0 }, { acc: '601', d: 0, c: p.avoir - rv }].concat(rv ? [{ acc: '4452', d: 0, c: rv }] : []), pact);
         });
         var purAct = {}; r[4].forEach(function (d) { var p = d.data(); purAct[d.id] = p.act || SU_ACT_OF((p.items || []).map(function (l) { return { cat: l.cat || pcat[l.pid], qty: l.qty, price: l.cost }; })); });
         r[5].forEach(function (d) { var p = d.data(), t = a.toDate(p.at); if (!t) return; E(ymd(t), 'CA', p.purchaseNo, 'Paiement fournisseur ' + (p.supplierName || '') + ' · ' + p.purchaseNo, [{ acc: '401', d: p.amount, c: 0 }, { acc: TRESO[p.mode] || '571', d: 0, c: p.amount }], p.act || purAct[p.purchaseId]); });
