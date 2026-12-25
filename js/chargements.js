@@ -503,9 +503,9 @@
       var inp = e.target.closest('[data-n]'); if (!inp) return; var r = inp.closest('[data-vr]'), sg = r.querySelector('[data-sg]');
       delete r.dataset.key; r.querySelector('[data-ok]').hidden = true;
       var q = nrm(inp.value), dq = q.replace(/\D/g, ''); if (q.length < 2 && dq.length < 3) { sg.innerHTML = ''; return; }
-      var hit = (CLIS || []).filter(function (c) { var n = nrm(cliName(c)); return (q.length >= 2 && n.indexOf(q) >= 0) || (dq.length >= 3 && (String(c.id) + ' ' + String(cliTel(c))).replace(/\D/g, '').indexOf(dq) >= 0); })
-        .sort(function (x, y) { return (nrm(cliName(x)).indexOf(q) === 0 ? 0 : 1) - (nrm(cliName(y)).indexOf(q) === 0 ? 0 : 1); }).slice(0, 6);
-      sg.innerHTML = hit.length ? '<div class="list" style="border:0.5px solid var(--border,#ddd);border-radius:8px;margin:-4px 0 6px">' + hit.map(function (c) { return '<button type="button" class="item" data-pick="' + esc(c.id) + '" style="width:100%;text-align:left;background:none;border:0;cursor:pointer"><div class="grow"><b>' + esc(cliName(c)) + '</b><div class="small muted">' + esc(cliTel(c) || 'sans numéro') + '</div></div><span class="small" style="color:var(--vert)">Choisir</span></button>'; }).join('') + '</div>'
+      var hit = window.SU_CHERCHE(CLIS || [], inp.value, { doc: function (c) { return { n: cliName(c), r: dq.length >= 3 ? [String(cliTel(c) || '').replace(/\D/g, '').replace(/^221(?=\d{9}$)/, '')] : [], a: dq.length >= 3 ? [c.id] : [], b: [c.oldName] }; } });
+      var pt = window.SU_CHERCHE.part(sg, q, hit, 6, function () { inp.dispatchEvent(new Event('input', { bubbles: true })); }); hit = pt.l; /* le plus conforme d'abord (v1004) */
+      sg.innerHTML = hit.length ? '<div class="list" style="border:0.5px solid var(--border,#ddd);border-radius:8px;margin:-4px 0 6px">' + hit.map(function (c) { return '<button type="button" class="item" data-pick="' + esc(c.id) + '" style="width:100%;text-align:left;background:none;border:0;cursor:pointer"><div class="grow"><b>' + esc(cliName(c)) + '</b><div class="small muted">' + esc(cliTel(c) || 'sans numéro') + '</div></div><span class="small" style="color:var(--vert)">Choisir</span></button>'; }).join('') + pt.h + '</div>'
         : CLBUSY ? '<div class="small muted" style="margin:-2px 0 6px">Recherche dans les clients du logiciel…</div>' : (!CLIS ? '' : '<div class="small muted" style="margin:-2px 0 6px">Aucun client trouvé : un nouveau vendeur sera noté avec ce nom.</div>');
     });
     box.addEventListener('click', function (e) {

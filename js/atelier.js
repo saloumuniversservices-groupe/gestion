@@ -1101,8 +1101,8 @@
         /* Pièces affichées en lignes horizontales, comme Nouvelle vente (demande du propriétaire, 13/12/2026 : « dans le devis côté atelier les pièces s'affichent toujours en vertical ») : SU_STOCK.pickRow. */
         var srt = function () { if (a.sortList) plist = a.sortList('pieces', plist, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; }); }, tq = 0;
         var nz = function (x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
-        var res = function () { var t = nz($('pQ').value.trim()), tc = t.replace(/[\s.-]/g, ''), l = plist.filter(function (p) { return !t || nz([p.name, p.ref, p.barcode, (p.aka || []).join(' '), (p.models || []).join(' ')].join(' ')).indexOf(t) >= 0 || (!!tc && nz(p.ref).replace(/[\s.-]/g, '').indexOf(tc) >= 0); }).slice(0, 30);
-          $('pR').innerHTML = l.length ? l.map(function (p) { return S.pickRow(p, 'data-pp="' + esc(p.id) + '"', { site: r.site || undefined, btn: sel && sel.id === p.id ? '✔ Choisie' : 'Choisir' }); }).join('') : '<div class="empty">' + (plist.length ? 'Aucune pièce pour « ' + esc($('pQ').value) + ' »' : 'Chargement…') + '</div>'; };
+        var res = function () { var t = nz($('pQ').value.trim()), l = window.SU_CHERCHE(plist, t), pt = window.SU_CHERCHE.part($('pR'), t, l, 30, res); /* le plus conforme d'abord, ruptures comprises (v1004) */
+          $('pR').innerHTML = l.length ? pt.l.map(function (p) { return S.pickRow(p, 'data-pp="' + esc(p.id) + '"', { site: r.site || undefined, btn: sel && sel.id === p.id ? '✔ Choisie' : 'Choisir' }); }).join('') + pt.h : '<div class="empty">' + (plist.length ? 'Aucune pièce pour « ' + esc($('pQ').value) + ' »' : 'Chargement…') + '</div>'; };
         SU_DATA.products.get().then(function (q) { q.forEach(function (d) { var p = d.data(); if (p.unit !== 'service' && !p.hasVariants && !p.mergedInto) plist.push(Object.assign({ id: d.id }, p)); }); srt(); res(); });
         el.addEventListener('su-sort', function () { srt(); res(); });
         $('pQ').oninput = function () { clearTimeout(tq); tq = setTimeout(res, 170); };

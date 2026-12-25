@@ -211,7 +211,7 @@
 
     /* Sortir une pièce du stock pour ce véhicule : on choisit la pièce et la quantité, le prix d'achat vient tout seul. */
     function partSheet() {
-      var site = c.site || SITES()[0], list = (prods || []).filter(function (x) { return x.unit !== 'service' && ((x.stock || {})[site] || 0) > 0; }), sel = null;
+      var site = c.site || SITES()[0], inS = function (x) { return ((x.stock || {})[site] || 0) > 0 ? 0 : 1; }, list = (prods || []).filter(function (x) { return x.unit !== 'service'; }).sort(function (x, y) { return inS(x) - inS(y); }), sel = null;
       a.sheet('<h2>Sortir une pièce pour ' + esc(c.no) + '</h2><div class="small muted">Stock de : ' + esc(site) + '. La pièce sort au prix d\'achat, sans passer par la caisse.</div>' +
         '<label class="field"><span>Pièce (nom ou référence)</span><input class="input" id="pQ" type="search" autocomplete="off" placeholder="ex. bras F15, 6771894"></label><div class="card list" id="pR" style="max-height:230px;overflow:auto"></div>' +
         '<div id="pSel" hidden><div class="card" style="padding:12px;margin:10px 0"><b id="pName"></b><div class="small muted" id="pInfo"></div></div>' +
@@ -220,8 +220,8 @@
         function (el, close) {
           var $ = function (i) { return el.querySelector('#' + i); }, busy = false, val = function () { return parseFloat(String($('pN').value).replace(',', '.')) || 0; };
           var res = function () {
-            var q = $('pQ').value.trim().toLowerCase(), l = list.filter(function (x) { return !q || [x.name, x.ref, x.barcode].join(' ').toLowerCase().indexOf(q) >= 0; }).slice(0, 30);
-            $('pR').innerHTML = l.length ? l.map(function (x) { return window.SU_STOCK.pickRow(x, 'data-id="' + esc(x.id) + '"', { site: site, noPrice: true, extra: '<span>en stock : ' + a.fmt((x.stock || {})[site] || 0) + '</span>', btn: 'Choisir' }); }).join('') /* lignes horizontales (13/12/2026) */ : '<div class="empty">' + (prods ? 'Aucune pièce en stock pour ce choix.' : 'Chargement…') + '</div>';
+            var q = $('pQ').value.trim().toLowerCase(), l = window.SU_CHERCHE(list, q), pt = window.SU_CHERCHE.part($('pR'), q, l, 30, res); /* une pièce en rupture se voit aussi, sans pouvoir sortir (v1004) */
+            $('pR').innerHTML = l.length ? pt.l.map(function (x) { return window.SU_STOCK.pickRow(x, 'data-id="' + esc(x.id) + '"', { site: site, noPrice: true, extra: '<span>' + (inS(x) ? 'en rupture ici' : 'en stock : ' + a.fmt((x.stock || {})[site] || 0)) + '</span>', btn: inS(x) ? 'En rupture' : 'Choisir' }); }).join('') + pt.h /* lignes horizontales (13/12/2026) */ : '<div class="empty">' + (prods ? 'Aucune pièce pour ce choix.' : 'Chargement…') + '</div>';
           };
           var sync = function (fix) {
             if (!sel) return; var max = (sel.stock || {})[site] || 0, q = val(); if (q > max) { if (fix) { $('pN').value = max; q = max; a.toast('Stock : seulement ' + a.fmt(max) + ' disponible'); } }
@@ -234,7 +234,7 @@
           };
           res(); $('pQ').oninput = res; $('pNo').onclick = close;
           if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn($('pQ'), function (np) { list.push(np); $('pQ').value = np.ref || np.name; res(); });
-          $('pR').onclick = function (e) { var b = e.target.closest('[data-id]'); if (!b) return; sel = list.filter(function (x) { return x.id === b.dataset.id; })[0]; $('pName').textContent = sel.name; $('pSel').hidden = false; $('pR').hidden = true; $('pN').value = 1; sync(); };
+          $('pR').onclick = function (e) { var b = e.target.closest('[data-id]'); if (!b) return; var s1 = list.filter(function (x) { return x.id === b.dataset.id; })[0]; if (!s1) return; if (inS(s1)) return a.toast('En rupture à ' + site + ' : cette pièce ne peut pas sortir'); sel = s1; $('pName').textContent = sel.name; $('pSel').hidden = false; $('pR').hidden = true; $('pN').value = 1; sync(); };
           $('pM').onclick = function () { $('pN').value = Math.max(1, val() - 1); sync(); };
           $('pP').onclick = function () { $('pN').value = val() + 1; sync(true); };
           $('pN').oninput = function () { sync(true); };

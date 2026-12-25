@@ -141,17 +141,14 @@
     var draw = function () {
       var el = document.getElementById('pList'); if (!el) return;
       if (list === null) { el.innerHTML = '<div class="empty">Lecture refusée.</div>'; return; }
-      var QR = window.SU_FIND && window.SU_FIND.qDate ? window.SU_FIND.qDate(st.q) : null, q = QR ? '' : norm(st.q), qc = q.replace(/ /g, ''), pf = st.pf;
+      var QR = window.SU_FIND && window.SU_FIND.qDate ? window.SU_FIND.qDate(st.q) : null, q = QR ? '' : norm(st.q), pf = st.pf;
       var counts = { tous: 0, auto: 0, fruits: 0, legumes: 0, cereales: 0, poissons: 0, pepiniere: 0, commander: 0, rupture: 0, horsligne: 0 };
       var match = list.filter(function (p) {
         if (a.agroOnly && a.agroOnly() && !SU_IS_AGRO(p.cat)) return false; /* responsable agro : seulement les produits agro */
         if (!(!window.SU_FIND || !window.SU_FIND.dateOk || window.SU_FIND.dateOk('stock', [p.createdAt, p.updatedAt], QR))) return false;
-        if (q) {
-          var F = { nom: [p.name, (p.models || []).join(' '), (p.aka || []).join(' ')].join(' '), ref: p.ref, code: p.barcode }, hay = norm(pf ? pf.hay(F, [p.family, catLab(p), p.partBrand]) : [F.nom, p.ref, p.barcode, p.family, catLab(p)].join(' '));
-          if (hay.indexOf(q) < 0 && !((!pf || pf.on('ref')) && norm(p.ref).replace(/ /g, '').indexOf(qc) >= 0) && !((!pf || pf.on('code')) && String(p.barcode || '') === st.q.trim())) return false;
-        }
         return true;
       });
+      if (q) match = window.SU_CHERCHE(match, q, { f: pf ? pf.k() : 'tout', extra: function (p) { return [catLab(p)]; } }); /* le plus conforme d'abord, ruptures comprises (v1004) */
       match.forEach(function (p) {
         var l = level(p, st.site), sh = catOf(p.cat).shop;
         counts.tous++; if (sh === 'auto') counts.auto++; for (var k in FC) if (inFC(p, k)) counts[k]++;
@@ -1132,7 +1129,7 @@
       if (k === 'gros') return !svc && !(+pv.gros > 0);
       return !String(p.ref || '').trim();
     };
-    var rows = function () { var t = q.toLowerCase(); return all.filter(function (p) { return !p.archived && need(p, cur) && (!t || String(p.name || '').toLowerCase().indexOf(t) >= 0 || String(p.ref || '').toLowerCase().indexOf(t) >= 0); }); };
+    var rows = function () { return window.SU_CHERCHE(all.filter(function (p) { return !p.archived && need(p, cur); }), q); };
     var propose = function (p, taken) { var r = refFromName(p.name); if (r && !all.some(function (x) { return x.id !== p.id && x.ref === r; }) && taken.indexOf(r) < 0) return r; return nextRef(SU_IS_AGRO(p.cat) || p.own, taken); };
     var draw = function () {
       if (!$('pxL')) return;
@@ -1271,7 +1268,7 @@
             '<div class="chips" id="vnFc" style="margin-top:8px"><button type="button" class="chip on" data-f="all">Toutes · ' + L.length + '</button><button type="button" class="chip" data-f="ok">Disponibles · ' + dispo + '</button><button type="button" class="chip" data-f="no">Pas en stock · ' + (L.length - dispo) + '</button></div>' +
             FX.bar() + '<input class="input" id="vnFq" style="margin-top:8px" placeholder="Chercher dans ces pièces (nom, référence)…" autocomplete="off"><div class="list" id="vnFl"></div>';
           var draw = function () {
-            var q = Q.toUpperCase(), R = L.filter(function (x) { return (F === 'all' || (F === 'ok') === (x.q > 0)) && (!q || [x.p.name, x.p.ref, (x.p.aka || []).join(' ')].join(' ').toUpperCase().indexOf(q) >= 0); });
+            var R = window.SU_CHERCHE(L.filter(function (x) { return F === 'all' || (F === 'ok') === (x.q > 0); }), Q, { get: function (x) { return x.p; } });
             R = FX.apply(R);
             $('vnFl').innerHTML = FX.banner() + (R.length ? R.slice(0, N).map(function (x) { var p = x.p, ok = x.q > 0;
               return FX.head(x) + '<a class="item" style="display:block;text-decoration:none;color:inherit" href="#/stock/' + encodeURIComponent(p.id) + '"><b>' + esc(p.name || '') + '</b>' + (p.ref ? ' <span class="small muted">Réf. ' + esc(refShow(p.ref)) + '</span>' : '') + placeHTML(p, true) +
@@ -1389,7 +1386,7 @@
         var $ = function (id) { return el.querySelector('#' + id); };
         el.querySelectorAll('input[name=lw]').forEach(function (r) { r.onchange = function () { var one = el.querySelector('input[name=lw]:checked').value === 'one'; $('lOne').hidden = !one; $('lNb').hidden = !one; }; });
         /* Produit choisi dans une liste horizontale, comme Nouvelle vente (13/12/2026). */
-        var lSel = null, lRes = function () { var t = String($('lQ').value || '').trim().toLowerCase(); $('lR').innerHTML = t.length < 2 ? '<div class="empty">Écrivez au moins 2 lettres.</div>' : (cache.products || []).filter(function (p) { return [p.name, p.ref, p.barcode].join(' ').toLowerCase().indexOf(t) >= 0; }).slice(0, 30).map(function (p) { return pickRow(p, 'data-lp="' + esc(p.id) + '"', { btn: 'Choisir' }); }).join('') || '<div class="empty">Aucun produit.</div>'; };
+        var lSel = null, lRes = function () { var t = String($('lQ').value || '').trim().toLowerCase(); $('lR').innerHTML = t.length < 2 ? '<div class="empty">Écrivez au moins 2 lettres.</div>' : (function () { var pt = window.SU_CHERCHE.part($('lR'), t, window.SU_CHERCHE(cache.products || [], t), 30, lRes); return pt.l.map(function (p) { return pickRow(p, 'data-lp="' + esc(p.id) + '"', { btn: 'Choisir' }); }).join('') + pt.h; })() || '<div class="empty">Aucun produit.</div>'; };
         $('lQ').oninput = lRes; lRes();
         $('lR').onclick = function (e) { var b = e.target.closest('[data-lp]'); if (!b) return; lSel = (cache.products || []).filter(function (x) { return x.id === b.dataset.lp; })[0]; $('lCh').innerHTML = lSel ? '<div class="note small"><div>Produit choisi : <b>' + esc(lSel.name) + '</b></div></div>' : ''; };
         $('lGo').onclick = function () {

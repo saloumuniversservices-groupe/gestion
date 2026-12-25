@@ -137,21 +137,22 @@
       var qp = plateN(q), byCar = {};
       if (!empty && qp.length >= 3) (CACHE.v || []).forEach(function (v) { if (v.off || !v.clientKey) return; var pl = plateN(v.plate || v.id), md = plateN([v.brand, v.model].join(' ')); if ((/\d/.test(qp) && pl.indexOf(qp) >= 0) || (qp.length >= 3 && !/^\d+$/.test(qp) && md.indexOf(qp) >= 0)) byCar[v.clientKey] = v.plate || v.id; });
       var carHit = function (c) { if (byCar[c.id]) return byCar[c.id]; if (qp.length >= 4 && /\d/.test(qp) && /[A-Z]/.test(qp)) { var t = plateN(nameOf(c) + ' ' + (c.oldName || '')); if (t.indexOf(qp) >= 0) return q.toUpperCase(); } return ''; };
+      /* Le plus conforme à ce qui est écrit d'abord (la règle de SU_CHERCHE, v1004) : nom, puis numéro (ses derniers chiffres d'abord), puis voiture. */
+      var CH = window.SU_CHERCHE, LV = {}, lv = function (c) { var tl = String(c.phone || c.id).replace(/\D/g, '').replace(/^221(?=\d{9}$)/, ''); return CH.lvl({ n: nameOf(c), r: qd.length >= 3 ? [tl] : [], a: qd.length >= 3 ? [c.id] : [], b: [c.oldName, c.company] }, q); };
       var seen = {}, hit = CACHE.c.filter(function (c) {
-        var n = norm(nameOf(c)), ph = String(c.phone || c.id).replace(/\D/g, '');
-        var ok = empty ? !!n : (qn.length >= 2 && n.indexOf(qn) >= 0) || (qd.length >= 3 && ph.indexOf(qd) >= 0) || !!carHit(c);
+        var n = norm(nameOf(c)), v = empty ? 0 : lv(c), cr = empty ? '' : carHit(c);
+        var ok = empty ? !!n : v >= 0 || !!cr; LV[c.id] = v < 0 ? 20 : v; if (cr && plateN(cr) === qp) LV[c.id] = 0;
         var k = c.id + '|' + n; if (!ok || seen[k]) return false; seen[k] = 1; return true;
       });
-      if (a.sortList) hit = a.sortList('clients', hit, nameOf, function (c) { return c.lastSale || c.updatedAt || c.createdAt; }, function (c) { return c.id; });
-      /* En cherchant : d'abord ceux dont le NOM correspond, ensuite ceux trouvés seulement par le téléphone. */
-      if (!empty && qn.length >= 2) { var byName = function (c) { return norm(nameOf(c)).indexOf(qn) >= 0; }; hit = hit.filter(byName).concat(hit.filter(function (c) { return !byName(c); })); }
-      hit = hit.slice(0, empty ? 20 : 15);
+      if (empty && a.sortList) hit = a.sortList('clients', hit, nameOf, function (c) { return c.lastSale || c.updatedAt || c.createdAt; }, function (c) { return c.id; });
+      if (!empty) hit.sort(function (x, y) { return LV[x.id] - LV[y.id] || nameOf(x).localeCompare(nameOf(y), 'fr'); });
+      var pt = CH.part(box, q, hit, empty ? 20 : 15, draw); hit = pt.l;
       var nw = '<button type="button" class="item tv-row pk-new"><div class="grow"><b>➕ Nouveau client</b><div class="small muted">' + (empty ? 'Un client qui n\'est pas encore dans le logiciel' : hit.length ? 'Ce n\'est aucun de ceux-là' : 'Aucun client trouvé pour « ' + esc(q) + ' »') + '</div></div></button>';
       box.innerHTML = nw + hit.map(function (c, i) {
         var nv = vehsOf(/^221\d{9}(-[ep])?$/.test(c.id) ? c.id : keyOf(c.phone), nameOf(c), c.id).length;
         var ch = empty ? '' : carHit(c);
         return '<button type="button" class="item tv-row" data-i="' + i + '"><div class="grow"><b>' + esc(nameOf(c)) + '</b><div class="small muted">' + (ch ? '<span class="plate">' + esc(ch) + '</span> ' : '') + esc([c.phone, nv ? nv + ' véhicule' + (nv > 1 ? 's' : '') : ''].filter(Boolean).join(' · ')) + '</div></div><span class="badge">Choisir</span></button>';
-      }).join('');
+      }).join('') + pt.h;
       box.querySelectorAll('[data-i]').forEach(function (b) { b.onclick = function () { var c = hit[+b.dataset.i], ch = empty ? '' : carHit(c); choose(c);
         /* Trouvé par sa voiture : la voiture est choisie aussi. */
         if (ch) { var p0 = plateN(ch); [].some.call(root.querySelectorAll('.vh-row[data-vh]'), function (r) { var pl = r.querySelector('.plate'); if (pl && plateN(pl.textContent) === p0) { r.click(); return true; } }); } }; });

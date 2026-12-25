@@ -91,11 +91,11 @@
           /* Ajouter une pièce du stock, ou une ligne libre (service). */
           if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn($('eQ'), function (np) { var it = { pid: np.id, name: np.name || '', ref: np.ref || '', qty: 1, price: Math.round(+(np.promo || np.price) || 0), cat: np.cat || '', unit: np.unit || '', kind: 'piece', warranty: np.warranty || '' }; items.push(it); $('eQ').value = ''; $('eR').hidden = true; drawL(); remAdd(it, np); }, function () { return { agro: s.act === 'agro' }; });
           $('eQ').oninput = function () {
-            var q = this.value.trim().toLowerCase(), box = $('eR'); if (q.length < 2) { box.hidden = true; return; }
+            var q = $('eQ').value.trim().toLowerCase(), box = $('eR'); if (q.length < 2) { box.hidden = true; return; }
             products().then(function (P) {
-              var hit = P.filter(function (p) { return [p.name, p.ref, p.barcode].join(' ').toLowerCase().indexOf(q) >= 0; }).slice(0, 8);
+              var pt = window.SU_CHERCHE.part(box, q, window.SU_CHERCHE(P, q), 12, function () { $('eQ').oninput(); }), hit = pt.l; /* le plus conforme d'abord (v1004) */
               box.hidden = false;
-              box.innerHTML = hit.map(function (p, i) { return window.SU_STOCK.pickRow(p, 'data-h="' + i + '"'); }).join('') +
+              box.innerHTML = hit.map(function (p, i) { return window.SU_STOCK.pickRow(p, 'data-h="' + i + '"'); }).join('') + pt.h +
                 '<button type="button" class="pl-row" data-free="1"><span class="pl-m">➕ « ' + esc($('eQ').value.trim()) + ' »<div class="small muted">Ligne libre (service, main d\'œuvre…) : sans stock</div></span><span class="pl-cart"><span>+ Ajouter</span></span></button>';
               box.querySelectorAll('[data-h]').forEach(function (b) { b.onclick = function () { var p = hit[+b.dataset.h], it = { pid: p.id, name: p.name || '', ref: p.ref || '', qty: 1, price: Math.round(+(p.promo || p.price) || 0), cat: p.cat || '', unit: p.unit || '', kind: 'piece', warranty: p.warranty || '' }; items.push(it); $('eQ').value = ''; box.hidden = true; drawL(); remAdd(it, p); }; });
               box.querySelector('[data-free]').onclick = function () { items.push({ pid: '', name: $('eQ').value.trim().slice(0, 120), qty: 1, price: 0, cat: '', kind: 'mo' }); $('eQ').value = ''; box.hidden = true; drawL(); };
@@ -253,10 +253,10 @@
           };
           drawL(); ['oDi', 'oSh', 'oPd'].forEach(function (i) { $(i).oninput = drawT; });
           $('oQ').oninput = function () {
-            var q = this.value.trim().toLowerCase(), box = $('oR'); if (q.length < 2) { box.hidden = true; return; }
+            var q = $('oQ').value.trim().toLowerCase(), box = $('oR'); if (q.length < 2) { box.hidden = true; return; }
             products().then(function (P) {
-              var hit = P.filter(function (p) { return [p.name, p.ref, p.barcode].join(' ').toLowerCase().indexOf(q) >= 0; }).slice(0, 8); box.hidden = false;
-              box.innerHTML = hit.map(function (p, i) { return window.SU_STOCK.pickRow(p, 'data-h="' + i + '"'); }).join('') +
+              var pt = window.SU_CHERCHE.part(box, q, window.SU_CHERCHE(P, q), 12, function () { $('oQ').oninput(); }), hit = pt.l; /* le plus conforme d'abord (v1004) */ box.hidden = false;
+              box.innerHTML = hit.map(function (p, i) { return window.SU_STOCK.pickRow(p, 'data-h="' + i + '"'); }).join('') + pt.h +
                 '<button type="button" class="pl-row" data-free="1"><span class="pl-m">➕ « ' + esc($('oQ').value.trim()) + ' »<div class="small muted">Ligne libre : sans stock</div></span><span class="pl-cart"><span>+ Ajouter</span></span></button>';
               box.querySelectorAll('[data-h]').forEach(function (b) { b.onclick = function () { var p = hit[+b.dataset.h], sa = /^sa-/.test(p.id); lines.push({ code: sa ? p.id.slice(3) : '', pid: sa ? '' : p.id, name: p.name || '', unit: p.unit || '', quantity: 1, pu: Math.round(+(p.promo || p.price) || 0) }); $('oQ').value = ''; box.hidden = true; drawL(); }; });
               box.querySelector('[data-free]').onclick = function () { lines.push({ code: '', pid: '', name: $('oQ').value.trim().slice(0, 120), unit: '', quantity: 1, pu: 0 }); $('oQ').value = ''; box.hidden = true; drawL(); };

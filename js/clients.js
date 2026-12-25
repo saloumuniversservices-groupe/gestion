@@ -531,9 +531,11 @@
         if (st.f === 'retard' && !(m.late > 0)) return false;
         if (st.f === 'sansnum' && m.wa) return false;
         if (st.c !== 'toutes' && m.cat !== st.c) return false;
-        var on = function (f) { return !cpf || cpf.on(f); };
-        return !q || (on('nom') && (String(m.name || '').toLowerCase().indexOf(q) >= 0 || String(m.raw || '').toLowerCase().indexOf(q) >= 0)) || (on('veh') && (m.cars || []).some(function (c) { return (c.plate + ' ' + c.desc).toLowerCase().indexOf(q) >= 0; })) || (on('tel') && qd.length >= 3 && (m.key.indexOf(qd) >= 0 || (m.wa || '').indexOf(qd) >= 0));
-      }).sort(function (x, y) { return y.due - x.due || String(x.name || '').localeCompare(String(y.name || ''), 'fr'); });
+        return true;
+      });
+      /* En cherchant : le plus conforme à ce qui est écrit d'abord (SU_CHERCHE, v1004) ; sinon ceux qui doivent le plus. */
+      if (q) rows = window.SU_CHERCHE(rows, q, { f: cpf ? { nom: 'nom', tel: 'ref', veh: 'mod' }[cpf.k()] || 'tout' : 'tout', doc: function (m) { var t = String(m.wa || '').replace(/^221(?=\d{9}$)/, ''); return { n: m.name, b: [m.raw], r: qd.length >= 3 ? [t] : [], a: qd.length >= 3 ? [m.key] : [], m: (m.cars || []).map(function (c) { return [c.plate, String(c.plate || '').replace(/[^a-z0-9]/gi, ''), c.desc].join(' '); }) }; } });
+      else rows.sort(function (x, y) { return y.due - x.due || String(x.name || '').localeCompare(String(y.name || ''), 'fr'); });
       document.getElementById('cCount').textContent = all.length + ' client' + (all.length > 1 ? 's' : '');
       /* Lignes discrètes : le nom, puis de petits liens (numéro, véhicules, factures, client depuis), et ce qu'il doit à droite.
          Un appui sur la ligne ouvre la fiche avec tous les détails ; « Modifier » ouvre la fenêtre sans quitter la liste. */

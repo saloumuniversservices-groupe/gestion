@@ -4238,7 +4238,7 @@ const BOSS_TOOLS = [
   { name: 'creances', description: 'L\'argent que les clients doivent à l\'entreprise (le même total que la page Clients du logiciel) : total, nombre de clients, les 12 plus gros montants avec le retard en jours, et la part des clients avec et sans numéro WhatsApp.', input_schema: { type: 'object', properties: {} } },
   { name: 'ventes', description: 'Les ventes d\'une journée : nombre, total, par moyen de paiement, à crédit, annulées, la liste ; les paiements reçus ce jour-là sur d\'anciennes factures ; les dépenses du jour.', input_schema: { type: 'object', properties: { jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' } } } },
   { name: 'catalogue_frey', description: 'Catalogue FREY (notre fournisseur de pièces BMW et MINI, 8 935 pièces) : cherche par référence BMW, numéro FREY, nom (anglais ou français : traduis en anglais avant, ex. « bras de suspension » → « control arm », « capteur ABS » → « ABS wheel speed sensor »), modèle (F30, E90, G05…) ou moteur (N52, B48…). Rend la référence BMW d\'origine, le numéro FREY, les modèles, les moteurs, les références équivalentes et si nous l\'avons déjà (« chez nous » avec notre nom, prix et stock). Sers-t\'en pour identifier une pièce, trouver la bonne référence, dire si elle va sur une voiture, et préparer une commande chez FREY (avec le numéro FREY).', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'référence, numéro FREY, nom en anglais, modèle ou moteur (plusieurs mots possibles : « control arm F30 »)' } }, required: ['texte'] } },
-  { name: 'chercher_piece', description: 'Cherche une pièce ou un produit dans le stock : nom, référence, prix de vente, quantité en stock (par lieu).', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'nom, mots-clés ou référence' } }, required: ['texte'] } },
+  { name: 'chercher_piece', description: 'Cherche une pièce ou un produit, comme la barre de recherche du logiciel : nom, référence, prix de vente, quantité en stock (par lieu). Les 3 ou 4 DERNIERS CHIFFRES d\'une référence suffisent (« la 2583 » : texte = « 2583 »). Rend tout ce qui correspond, la plus conforme d\'abord, les pièces en rupture comprises (dis alors qu\'elle est en rupture, ne la cache pas).', input_schema: { type: 'object', properties: { texte: { type: 'string', description: 'nom, mots-clés, référence ou ses derniers chiffres : juste ce que la personne a dit, dans le même ordre' } }, required: ['texte'] } },
   { name: 'reparations', description: 'Les véhicules en ce moment à l\'atelier : numéro de la fiche, client, véhicule, étape actuelle, date d\'entrée.', input_schema: { type: 'object', properties: {} } },
   { name: 'rendez_vous', description: 'Les rendez-vous de l\'atelier d\'une journée, avec l\'état de chacun (prévu, présent, absent, pas encore dit, liste d\'attente) ; ou, avec recherche, l\'HISTORIQUE de tous les rendez-vous d\'un client ou d\'un véhicule (comme la carte « Historique des rendez-vous » d\'Atelier › Rendez-vous) : par nom, téléphone, plaque, modèle ou VIN, avec présents, absents et annulés.', input_schema: { type: 'object', properties: { jour: { type: 'string', description: 'AAAA-MM-JJ ; vide = aujourd\'hui' }, recherche: { type: 'string', description: 'pour l\'historique : nom du client, téléphone, plaque, modèle ou VIN (alors jour est ignoré)' } } } },
   { name: 'preparer_releve', description: 'Prépare l\'envoi du relevé de compte en PDF à un client (sur son WhatsApp). La fiche est montrée à Mandiaye et le relevé part quand il écrit « oui ».', input_schema: { type: 'object', properties: { telephone: { type: 'string', description: 'le téléphone du client donné par chercher_client' } }, required: ['telephone'] } },
@@ -4623,16 +4623,58 @@ function fsUpd(root, path, obj) { const f = toFs(obj).mapValue.fields; return { 
 let PROD_CACHE = null;
 async function prodAll(env, fresh) {
   if (!fresh && PROD_CACHE && Date.now() - PROD_CACHE.at < 600e3) return PROD_CACHE.l;
-  const l = await fsQuery(await saToken(env), 'products', ['name', 'ref', 'price', 'promo', 'cat', 'unit', 'stock', 'qty', 'own', 'min', 'active', 'archived', 'warranty', 'sacKg', 'pep']);
+  const l = await fsQuery(await saToken(env), 'products', ['name', 'ref', 'price', 'promo', 'cat', 'unit', 'stock', 'qty', 'own', 'min', 'active', 'archived', 'warranty', 'sacKg', 'pep', 'refOld', 'barcode', 'aka', 'models', 'family', 'partBrand', 'mergedInto', 'hasVariants']);
   PROD_CACHE = { at: Date.now(), l }; return l;
 }
+/* Chercher une pièce : la même règle que SU_CHERCHE de js/data.js (Cheikh, 25/12/2026, v1004 ; les deux changent ensemble). Tout ce qui correspond, ruptures comprises, le plus
+   conforme à ce qui est écrit d'abord : référence exacte, références qui FINISSENT par les chiffres écrits (Mandiaye écrit les 3 ou 4 derniers), nom qui commence par le texte,
+   mots dans l'ordre écrit, puis le reste ; ordre des numéros ou alphabétique. */
+const chCo = x => aiNorm(x).replace(/ /g, ''), chArr = x => [].concat(x == null ? [] : x), chCmp = new Intl.Collator('fr', { numeric: true }).compare;
+const chIsRef = x => String(x || '').replace(/\D/g, '').length >= 5 && String(x).replace(/[^a-z]/gi, '').length <= 4;
+const chNum = (L, c) => { let b = -1; L.forEach(r => { const i = r.indexOf(c), v = i < 0 ? -1 : r === c ? 0 : r.slice(-c.length) === c ? 1 : i === 0 ? 2 : 3; if (v >= 0 && (b < 0 || v < b)) b = v; }); return b; };
+const chIn = (s, w) => (' ' + s).indexOf(' ' + w), chSing = w => w.length > 3 && /[sx]$/.test(w) ? w.slice(0, -1) : '';
+const chHas = (s, w) => s.indexOf(w) >= 0 || (!!chSing(w) && s.indexOf(chSing(w)) >= 0), chStart = (s, w) => { const i = chIn(s, w), g = chSing(w); return i < 0 && g ? chIn(s, g) : i; };
+function chLvl(p, q) {
+  const k0 = chArr(p.aka), N = aiNorm(p.name), S = ' ' + N + ' ', R = [p.ref].map(chCo).filter(Boolean), A = [p.refOld].concat(k0.filter(chIsRef), [p.barcode]).map(chCo).filter(Boolean);
+  const B = aiNorm(k0.join(' ')), M = aiNorm(chArr(p.models).concat([p.family, p.partBrand, p.pep ? 'pepiniere' : '']).filter(Boolean).join(' ')), r = chNum(R, q.c), k = chNum(A, q.c);
+  if (r === 0) return 0; if (k === 0) return 1;
+  if (q.dg && q.c.length > 1) {
+    if (r === 1) return 2; if (k === 1) return 3;
+    if (S.indexOf(' ' + q.t + ' ') >= 0) return 4; if (chIn(N, q.t) >= 0) return 5;
+    if (r === 2) return 6; if (k === 2) return 7; if (r === 3) return 8; if (k === 3) return 9;
+  }
+  if (N) {
+    if (N === q.t) return 0; if (S.indexOf(' ' + q.t + ' ') === 0) return 2; if (N.indexOf(q.t) === 0) return 3;
+    let all = true, any = true, ord = true, pos = 0;
+    q.w.forEach(w => { const i = chStart(N, w), x = i < 0 && w.length >= 3 && /^\d+$/.test(w) ? chNum(R.concat(A), w) : -1; if (i < 0 && (x < 0 || x > 1)) all = false; if (i < 0 && x < 0 && !chHas(N, w)) any = false; if (i >= 0) { const j = chStart(N.slice(pos), w); if (j < 0) ord = false; else pos += j + 1; } });
+    if (all && ord && chStart(N, q.w[0]) === 0) return 4;
+    if (S.indexOf(' ' + q.t + ' ') >= 0) return 5; if (chIn(N, q.t) >= 0) return 6;
+    if (all) return ord ? 7 : 8; if (any) return 9;
+  }
+  if (q.hd || q.c.length >= 2) { if (r > 0) return 10; if (k > 0) return 11; }
+  if (B && chIn(B, q.t) >= 0) return 12;
+  if (N && !q.dg && q.c.length >= 3 && N.replace(/ /g, '').indexOf(q.c) >= 0) return 13;
+  const H = [N, B, M, R.join(' '), A.join(' ')].join(' ');
+  if (q.w.every(w => chHas(H, w))) return q.w.every(w => chStart([N, B, M].join(' '), w) >= 0) ? 14 : 15;
+  return -1;
+}
+function chercheP(list, text) {
+  const t = aiNorm(text), c = t.replace(/ /g, ''); if (!c) return list || [];
+  const q = { t, w: t.split(' '), c, dg: /^\d+$/.test(c), hd: /\d/.test(c) };
+  return (list || []).map((p, i) => { const v = chLvl(p, q), n = aiNorm(p.name); return [v, q.dg && (v < 4 || (v > 5 && v < 10)) ? chCo(p.ref) || chCo(p.refOld) || (chArr(p.aka).filter(chIsRef).map(chCo)[0] || '') : n, n, i, p]; })
+    .filter(z => z[0] >= 0).sort((x, y) => x[0] - y[0] || chCmp(x[1], y[1]) || chCmp(x[2], y[2]) || x[3] - y[3]).map(z => z[4]);
+}
+/* Les produits qui se cherchent : pas une fiche réunie à une autre, ni une famille. */
+const chLive = l => l.filter(p => p.active !== false && !p.archived && !p.mergedInto && !p.hasVariants);
 function prodFind(list, text) {
   const t = aiNorm(text); if (!t) return [];
   const live = list.filter(p => p.active !== false && !p.archived);
   const byRef = live.filter(p => p.ref && aiNorm(p.ref) === t); if (byRef.length) return byRef;
   const exact = live.filter(p => aiNorm(p.name) === t); if (exact.length) return exact;
+  /* « la 2583 » : les pièces dont la référence finit par ces chiffres, avant celles qui les ont au milieu (v1004). */
+  const dg = t.replace(/ /g, ''); if (/^\d{3,}$/.test(dg)) { const e = chercheP(live.filter(p => [p.ref, p.refOld].concat(chArr(p.aka).filter(chIsRef)).some(r => chCo(r).slice(-dg.length) === dg)), dg); if (e.length) return e.slice(0, 8); }
   const words = t.split(' ').filter(w => w.length > 1);
-  const hit = live.filter(p => { const n = aiNorm(p.name + ' ' + (p.ref || '')); return words.every(w => n.indexOf(w) >= 0); }), np = pepTxt(t) ? hit : hit.filter(p => !isPep(p)); /* « oignon » : l'oignon, pas le plant d'oignon, sauf s'il n'y a que lui (v975) */
+  const h0 = live.filter(p => { const n = aiNorm(p.name + ' ' + (p.ref || '')); return words.every(w => n.indexOf(w) >= 0); }), h1 = h0.length ? chercheP(h0, t) : chercheP(live, t), hit = h1.length ? h1 : h0, np = pepTxt(t) ? hit : hit.filter(p => !isPep(p)); /* « oignon » : l'oignon, pas le plant d'oignon, sauf s'il n'y a que lui (v975) */
   return (np.length ? np : hit).slice(0, 8);
 }
 /* Un produit de notre production par son nom : « papaye » / « papaya », « mangues » / « mangue » (mêmes 5 premières lettres d'un mot) ; jamais un plant de pépinière quand on parle du fruit, ni l'inverse (v975). */
@@ -10150,10 +10192,13 @@ async function aiBossAgent1(env, C, txt, wait, voice, chat, dry, who) {
     }
     if (name === 'catalogue_frey') return freyFind(env, String(a.texte || ''));
     if (name === 'chercher_piece') {
-      const hits = aiFind(await aiCatalogue(env), { besoin: String(a.texte || ''), mots: aiNorm(a.texte).split(' '), ref: String(a.texte || '') }).slice(0, 6), out = [];
-      for (const h of hits) { const f = await fsGet('products/' + h.id, tok); if (!f) continue; const st = fsVal(f.stock) || {}, lieux = Object.keys(st).filter(k => typeof st[k] === 'number' && st[k]).map(k => k + ' : ' + st[k]);
-        out.push({ nom: fsVal(f.name) || h.n, reference: fsVal(f.ref) || '', prix_vente: fmtF(+(fsVal(f.promo) || fsVal(f.price)) || 0) + ' F', stock_total: fsVal(f.qty) != null ? +fsVal(f.qty) : lieux.length ? Object.keys(st).reduce((t, k) => t + (+st[k] || 0), 0) : 0, stock_par_lieu: lieux }); }
-      return { trouve: out.length, pieces: out };
+      /* La même recherche que le logiciel (chercheP, v1004) : le plus conforme d'abord, derniers chiffres d'une référence, ruptures comprises ; rien trouvé : l'ancienne recherche par mots proches. */
+      const T = String(a.texte || '').trim(); if (!T) return { erreur: 'il faut un nom ou une référence' };
+      let all = chercheP(chLive(await prodAll(env)), T); if (!all.length) all = aiFind(await aiCatalogue(env), { besoin: T, mots: aiNorm(T).split(' '), ref: T }).slice(0, 6);
+      const hits = all.slice(0, 12), docs = await Promise.all(hits.map(h => fsGet('products/' + h.id, tok).catch(() => null))), out = [];
+      for (let i = 0; i < hits.length; i++) { const h = hits[i], f = docs[i]; if (!f) continue; const st = fsVal(f.stock) || {}, lieux = Object.keys(st).filter(k => typeof st[k] === 'number' && st[k]).map(k => k + ' : ' + st[k]);
+        out.push({ nom: fsVal(f.name) || h.name || h.n, reference: fsVal(f.ref) || '', prix_vente: fmtF(+(fsVal(f.promo) || fsVal(f.price)) || 0) + ' F', stock_total: fsVal(f.qty) != null ? +fsVal(f.qty) : lieux.length ? Object.keys(st).reduce((t, k) => t + (+st[k] || 0), 0) : 0, stock_par_lieu: lieux }); }
+      return Object.assign({ trouve: all.length, ordre: 'la plus conforme à ce qui est demandé d\'abord', pieces: out }, all.length > 12 ? { autres: all.length - 12, suite: 'dis combien il y en a en tout et demande une précision (modèle, avant/arrière, derniers chiffres de la référence)' } : {});
     }
     if (name === 'reparations') {
       const reps = await fsQuery(tok, 'repairs', ['no', 'plate', 'brand', 'model', 'vehicle', 'status', 'steps', 'flow', 'reception', 'exit', 'clientName', 'createdAt']);
