@@ -30,14 +30,14 @@
   }
   function norm(x) { return String(x || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
 
-  /* opts : vehicle = 'none' | 'optional' | 'required' ; init = { name, phone, plate } (client déjà connu, ex. devis) */
+  /* opts : vehicle = 'none' | 'optional' | 'required' ; ph = texte de la case de recherche ; init = { name, phone, plate } (client déjà connu, ex. devis) */
   function mount(root, opts) {
     opts = opts || {};
     var a = A(), esc = a.esc, st = { client: null, isNew: false, veh: null, vehNew: false };
     var vmode = opts.vehicle || 'optional';
     var inp = function (id, label, extra) { return '<label class="field"><span>' + label + '</span><input class="input" data-k="' + id + '"' + (extra || '') + '></label>'; };
     root.innerHTML = '<div class="pk">' +
-      '<div class="pk-s"><label class="search">' + a.I.search + '<input class="pk-q" type="search" autocomplete="off" placeholder="Chercher le client : nom, téléphone ou matricule"></label>' + (a.sortBar ? a.sortBar('clients') : '') + '<div class="card list pk-r"><div class="empty">Chargement…</div></div></div>' +
+      '<div class="pk-s"><label class="search">' + a.I.search + '<input class="pk-q" type="search" autocomplete="off" placeholder="' + esc(opts.ph || 'Chercher le client : nom, téléphone ou matricule') + '"></label>' + (a.sortBar ? a.sortBar('clients') : '') + '<div class="card list pk-r"><div class="empty">Chargement…</div></div></div>' +
       '<div class="note pk-sel" hidden></div>' +
       '<div class="pk-cf" hidden><div class="grid2f">' + inp('firstName', 'Prénom', ' maxlength="40" autocapitalize="words"') + inp('lastName', 'Nom', ' maxlength="60" autocapitalize="words"') + '</div>' +
       '<div class="grid2f">' + inp('phone', opts.phone ? 'Téléphone *' : 'Téléphone', ' type="tel" inputmode="tel" maxlength="25" placeholder="77 000 00 00"') + inp('email', 'E-mail', ' type="email" maxlength="80"') + '</div>' + inp('address', 'Adresse', ' maxlength="120"') + '</div>' +
