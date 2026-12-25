@@ -32,21 +32,21 @@
   /* fee(élément, { m: moyen, dir, amt(): la somme payée, ref(n): remplir le numéro du reçu, dans: true (dépense : la somme peut déjà contenir les frais) })
      → { look([fichiers]) : lire le dernier reçu joint, get() : { m, auto, u } ou null, paint() }. */
   function fee(el, o) {
-    var a = A(), nm = FEE[o.m], st = { hand: false, rd: null, r: null, u: '', ok: 0 }, W = { wave: 1, om: 1 }[o.m];
+    var a = A(), nm = FEE[o.m], st = { hand: false, rd: null, r: null, u: '', ok: 0 }, W = { wave: 1, om: 1 }[o.m], dir = function () { return typeof o.dir === 'function' ? o.dir() : o.dir; };
     el.className = 'fr'; el.innerHTML = '<button type="button" class="btn ghost sm fr-b">Frais de paiement</button><div class="fr-x" hidden><label class="field"><span>Frais ' + nm + ' (F)</span><input class="input" type="number" inputmode="numeric" min="0" placeholder="ex. 500" data-nogarde></label>' + (W ? '<button type="button" class="btn ghost sm fr-p"></button>' : '') + '<div class="small fr-t"></div></div>';
     var b = el.querySelector('.fr-b'), x = el.querySelector('.fr-x'), i = x.querySelector('input'), p = x.querySelector('.fr-p'), t = x.querySelector('.fr-t');
     var amt = function () { return Math.max(0, Math.round(+(o.amt ? o.amt() : 0) || 0)); }, val = function () { return Math.max(0, Math.round(+i.value || 0)); }, open = function () { x.hidden = false; b.hidden = true; };
     var paint = function () {
-      var A0 = amt(), c = st.r ? feeCalc(o.dir, A0, st.r) : null; if (c && !st.hand) { i.value = c.fee || ''; if (c.k !== 'rien') open(); }
+      var A0 = amt(), c = st.r ? feeCalc(dir(), A0, st.r) : null; if (c && !st.hand) { i.value = c.fee || ''; if (c.k !== 'rien') open(); }
       var v = val(), h = []; if (p) { var pc = Math.round(A0 / 100); p.hidden = !A0 || v > 0 || !!st.r || !!st.rd; if (+p.dataset.v !== pc) { p.textContent = '1 % : ' + F(pc); p.dataset.v = pc; } }
       if (st.rd) h.push('Calcul des frais sur le reçu…');
       if (c && c.k === 'rien') h.push('Pas de frais écrits sur ce reçu.');
       if (c && c.k === 'lui') h.push('Le client a payé les ' + F(c.f) + ' de frais lui-même : ' + (v ? 'rien à noter en plus.' : 'rien à noter.'));
       if (c && c.k === 'dans') h.push(o.dans ? 'Les ' + F(c.f) + ' de frais sont déjà dans les ' + F(A0) + ' : rien de plus à noter.' : '<b style="color:var(--rouge)">Les ' + F(c.f) + ' de frais sont déjà dans les ' + F(A0) + '.</b> La personne a reçu ' + F(c.got) + ' : écrivez cette somme en haut, les frais se noteront à part.');
-      if (c && c.k === 'voir') h.push('<b style="color:var(--rouge)">Vérifiez.</b> ' + (c.got ? 'Le reçu montre ' + F(c.got) + (o.dir === 'in' ? ' arrivés' : ' reçus') + ' et ' + F(c.f) + ' de frais ; vous avez écrit ' + F(A0) + '.' : 'Le reçu montre ' + F(c.f) + ' de frais, sans dire qui les a payés.'));
+      if (c && c.k === 'voir') h.push('<b style="color:var(--rouge)">Vérifiez.</b> ' + (c.got ? 'Le reçu montre ' + F(c.got) + (dir() === 'in' ? ' arrivés' : ' reçus') + ' et ' + F(c.f) + ' de frais ; vous avez écrit ' + F(A0) + '.' : 'Le reçu montre ' + F(c.f) + ' de frais, sans dire qui les a payés.'));
       if (st.err) h.push(st.err);
       if (v && A0 && v >= A0) h.push('<b style="color:var(--rouge)">Les frais ne peuvent pas dépasser la somme payée.</b>');
-      else if (v) h.push('Notés tout seuls dans Dépenses avec ce paiement.' + (A0 ? o.dir === 'in' ? ' Il entre vraiment <b>' + F(A0 - v) + '</b>.' : ' Il sort en tout <b>' + F(A0 + v) + '</b>.' : ''));
+      else if (v) h.push('Notés tout seuls dans Dépenses avec ce paiement.' + (A0 ? dir() === 'in' ? ' Il entre vraiment <b>' + F(A0 - v) + '</b>.' : ' Il sort en tout <b>' + F(A0 + v) + '</b>.' : ''));
       t.innerHTML = h.join('<br>'); t.hidden = !h.length;
     };
     b.onclick = function () { open(); paint(); try { i.focus(); } catch (e) {} };
