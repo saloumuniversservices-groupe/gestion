@@ -818,7 +818,9 @@
       /* Rendez-vous et devis du client, gardés et montrés comme les factures (demande du propriétaire, 19/12/2026, v925) : tous, même annulés ou absents.
          Trouvés par la fiche (clientKey) et par le numéro écrit de plusieurs façons (rendez-vous et devis d'avant sans fiche). */
       var V = []; G.forEach(function (k) { if (/^221\d{9}$/.test(k) && V.length < 25) { var n = k.slice(3), sp = n.replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4'); V.push(n, k, '+' + k, sp, '+221 ' + sp); } });
-      var keep = function (box) { return function (q) { q.forEach(function (d) { var x = d.data(); x.id = d.id; box[x.id] = x; }); draw(); }; };
+      /* Deux clients au même numéro (une entreprise et un particulier) : le devis ou le rendez-vous de l'autre fiche n'est pas montré ici (v1006). */
+      var other = function (x) { var ck = x.clientKey; return !!(ck && G.indexOf(ck) < 0 && cl[ck] && mainOf(cl, ck) !== key); };
+      var keep = function (box) { return function (q) { q.forEach(function (d) { var x = d.data(); x.id = d.id; if (other(x)) delete box[x.id]; else box[x.id] = x; }); draw(); }; };
       if (a.can(['atelier', 'vendeur', 'magasinier', 'comptable'])) { a.sub(a.db.collection('appointments').where('clientKey', 'in', G).onSnapshot(keep(rdvs), function () {})); if (V.length) a.sub(a.db.collection('appointments').where('phone', 'in', V).onSnapshot(keep(rdvs), function () {})); }
       if (a.can(['vendeur', 'magasinier', 'agro', 'atelier', 'comptable'])) { a.sub(a.db.collection('quotes').where('clientKey', 'in', G).onSnapshot(keep(quos), function () {})); if (V.length) a.sub(a.db.collection('quotes').where('client.phone', 'in', V).onSnapshot(keep(quos), function () {})); }
     };
