@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '989'; window.SU_V = APP_V;
+  var APP_V = '990'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -591,6 +591,9 @@
       { label: 'Facture proforma', href: 'devis/proforma', show: ok('devis') }, /* demande du propriétaire, 15/12/2026 (js/devis.js) */
       { label: 'Commandes boutiques', href: 'commandes', count: 'mOrders', show: ok('commandes') },
       { label: 'Suivi des vendeurs', href: 'suivi/ventes', show: !!S.manager }]);
+    /* Services : les travaux confiés à un ouvrier extérieur, le client, l'ouvrier et notre bénéfice (Cheikh avec Mandiaye, 25/12/2026, js/services.js).
+       Juste après Ventes (Cheikh, même jour : « on peut placer la rubrique après Ventes », v990 ; avant : après Atelier). */
+    if (ok('services')) m.push({ label: 'Services', href: 'services', ico: HANDS });
     /* Livraisons : le gérant confie des missions (livrer ou récupérer) et suit ses livreurs ; le livreur voit les siennes. */
     grp('livraisons', 'Livraisons', I.truck, [
       { label: 'Mes livraisons', solo: 'Mes livraisons', href: 'livraisons', show: !S.manager && ok('livraisons') },
@@ -628,8 +631,6 @@
       { label: 'Suivi des ouvriers', href: 'suivi/atelier', show: !!S.manager },
       { label: 'Vente de services', href: 'atelier/vente', show: roleIn(['comptable']) },
       { label: 'Factures de services', href: 'atelier/factures', show: roleIn(['comptable']) }]);
-    /* Services : les travaux confiés à un ouvrier extérieur, le client, l'ouvrier et notre bénéfice (Cheikh avec Mandiaye, 25/12/2026, js/services.js). */
-    if (ok('services')) m.push({ label: 'Services', href: 'services', ico: HANDS });
     /* Saloum Agro juste au-dessus de Produits (demande du propriétaire, 12/12/2026) : comptes, ventes, dépenses et versements de l'agro sur une page. */
     /* Plus de rubrique « Saloum Agro » dans le menu, pour personne (demande du propriétaire, 12/12/2026 : « retirer la rubrique Saloum Agro, en respectant les rubriques,
        mais chaque rubrique il voit ce qui le concerne ») : le gérant retrouve l'agro dans ses rubriques habituelles (Ventes, Comptes de caisse, Dépenses…) ;
