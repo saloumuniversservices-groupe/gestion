@@ -91,7 +91,7 @@
     a.sheet('<h2>J\'ai reçu de l\'argent</h2><div class="note small">Mandiaye MBOW reçoit une alerte. Le paiement compte sur la facture seulement quand il a confirmé.</div>' +
       (sale ? '<div class="card list"><div class="item"><span class="grow">Facture ' + esc(sale.no) + ' · ' + esc((sale.client && sale.client.name) || '') + '</span><b>reste ' + a.fmt(sale.left || 0) + ' F</b></div></div>' : clientFields()) +
       '<label class="field"><span>Montant reçu (F) *</span><input class="input" id="eA" type="number" inputmode="numeric" value="' + (sale && sale.left ? sale.left : '') + '"></label>' +
-      '<div class="field"><span>Reçu comment</span><div class="roles">' + ['wave', 'om', 'especes', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="eM" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAYL[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<div class="field"><span>Reçu comment</span><div class="roles">' + ['wave', 'om', 'especes', 'virement', 'cheque'].map(function (k, i) { return '<label class="choice"><input type="radio" name="eM" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAYL[k] + '</b></label>'; }).join('') + '</div></div>' +
       '<label class="field"><span>Précision (facultatif)</span><input class="input" id="eT" maxlength="300" placeholder="ex. reçu hier soir, pour la boîte de vitesses"></label>' +
       '<div id="eAtt"></div><button class="btn full" id="eGo">Envoyer à Mandiaye</button>', function (el, close) {
         if (!sale) fillClients(el); var AT = a.attach(el.querySelector('#eAtt'), 'echanges');
@@ -288,7 +288,7 @@
         });
         return;
       }
-      C.paySheet(k || open[0].clientKey || '', (x.client && x.client.name) || 'Client', open, { amount: x.amount, mode: x.pay, note: 'Signalé par ' + (x.byName || 'Abdoulaye') + ' : ' + a.fmt(x.amount) + ' F', done: function (amt, mode) {
+      C.paySheet(k || open[0].clientKey || '', (x.client && x.client.name) || 'Client', open, { amount: x.amount, mode: x.pay, files: x.files, /* le reçu joint par lui suit le paiement (v1000) */ note: 'Signalé par ' + (x.byName || 'Abdoulaye') + ' : ' + a.fmt(x.amount) + ' F', done: function (amt, mode) {
         setStatus(x, 'confirme', { paidAmount: amt }).then(function () { told(x, amt, mode); return post({ k: 'msg', t: x.id, text: 'Confirmé : ' + a.fmt(amt) + ' F enregistrés (' + (PAYL[mode] || mode) + ').' }); }).catch(function () {});
       } });
     }).catch(function () { a.toast('Lecture impossible pour le moment'); });

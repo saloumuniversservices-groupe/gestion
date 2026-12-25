@@ -7,7 +7,7 @@
   var ST = [['nouvelle', 'Nouvelle'], ['confirmee', 'Confirmée'], ['prete', 'Prête'], ['livree', 'Livrée'], ['payee', 'Payée'], ['annulee', 'Annulée']];
   var STL = {}; ST.forEach(function (s) { STL[s[0]] = s[1]; });
   var FLOW = ['nouvelle', 'confirmee', 'prete', 'livree', 'payee'];
-  var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', livraison: 'À la livraison', virement: 'Virement' };
+  var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', livraison: 'À la livraison', virement: 'Virement', cheque: 'Chèque' };
   var st = { status: 'nouvelle', shop: 'toutes', q: '' };
 
   function A() { return window.SU; }
@@ -196,22 +196,25 @@
       });
   }
   function paySheet(o) {
-    var a = A(), W = ['especes', 'wave', 'om', 'virement'], known = !o.pay || W.indexOf(o.pay) >= 0;
+    var a = A(), W = ['especes', 'wave', 'om', 'virement', 'cheque'], known = !o.pay || W.indexOf(o.pay) >= 0;
     a.sheet('<h2>Encaisser ' + a.esc(o.no) + '</h2><div class="card kpi" style="text-align:center"><div class="t">Montant de la commande</div><div class="v">' + a.fmt(o.total) + ' F</div></div>' +
       /* « À la livraison » ne dit pas le moyen : rien n'est coché d'avance, on le demande (avant, « Enregistrer le paiement » ne faisait rien, sans le dire : v957). */
-      (known ? '' : '<div class="note warn small"><div>Le client avait choisi « ' + a.esc(PAY[o.pay] || o.pay) + ' ». Touchez comment il a payé : espèces, Wave, Orange Money ou virement.</div></div>') +
+      (known ? '' : '<div class="note warn small"><div>Le client avait choisi « ' + a.esc(PAY[o.pay] || o.pay) + ' ». Touchez comment il a payé : espèces, Wave, Orange Money, virement ou chèque.</div></div>') +
       '<div class="field"><span>Payé par</span><div class="roles" id="pWy"' + (o.pay ? ' data-modeok' : '') + '>' + W.map(function (k, i) { return '<label class="choice"><input type="radio" name="pw" value="' + k + '"' + ((o.pay === k || (!o.pay && i === 0)) ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') + '</div></div>' +
+      '<div id="pRv" hidden></div>' + /* reçu du paiement (v1000) */
       '<div class="note">Le montant est celui de la commande, calculé tout seul : ' + a.fmt(o.total || 0) + ' F.</div>' +
       '<button class="btn full" id="pGo">Enregistrer le paiement</button>',
       function (el, close) {
+        var RB = window.SU_PREUVE ? window.SU_PREUVE.box(el.querySelector('#pRv'), { key: function () { return window.SU_CLIENTS ? window.SU_CLIENTS.keyOf(o.phone) : ''; } }) : null, recSet = function () { var c = el.querySelector('input[name=pw]:checked'); if (RB) RB.set([c ? c.value : '']); }; el.addEventListener('change', function (e) { if (e.target && e.target.name === 'pw') recSet(); }); recSet();
         el.querySelector('#pGo').onclick = function () {
           var btn = this, amt = Math.round(o.total || 0), pc = el.querySelector('input[name=pw]:checked'), pw = pc ? pc.value : '';
-          if (!pw) { try { el.querySelector('#pWy').scrollIntoView({ block: 'center' }); } catch (e) {} return a.toast('Touchez d\'abord comment le client a payé : espèces, Wave, Orange Money ou virement.'); }
+          if (!pw) { try { el.querySelector('#pWy').scrollIntoView({ block: 'center' }); } catch (e) {} return a.toast('Touchez d\'abord comment le client a payé : espèces, Wave, Orange Money, virement ou chèque.'); }
           if (!(amt > 0)) return a.toast('Écrivez le montant reçu');
+          if (RB && RB.busy()) return a.toast('Le reçu est en train de partir : attendez un instant'); var rc = RB ? RB.get()[pw] : null;
           btn.disabled = true;
           setStatus(o, 'payee', { paidWith: pw, paidAmount: amt, paidAt: Date.now(), paidBy: a.S.email }).then(function () {
             a.log('argent', a.myName() + ' a encaissé la commande ' + o.no + ' : ' + a.fmt(amt) + ' F (' + PAY[pw] + ')');
-            close(); a.toast('Paiement enregistré'); setTimeout(function () { notifySheet(Object.assign({}, o, { paidAmount: amt }), 'payee'); }, 300);
+            close(); a.toast('Paiement enregistré'); if (rc) window.SU_PREUVE.order(o.id, rc); setTimeout(function () { notifySheet(Object.assign({}, o, { paidAmount: amt }), 'payee'); }, 300);
           }).catch(function (e) { btn.disabled = false; a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });

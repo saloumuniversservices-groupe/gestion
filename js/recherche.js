@@ -467,7 +467,7 @@
     a.sheet('<h2>Facture ' + esc(s.no || '') + '</h2><div class="small muted">' + esc([frDay(s.day) + (atH && frDay(s.day) ? ' à ' + atH : ''), cl.name || 'Client au comptoir', cl.phone ? pretty(cl.phone) : '', s.byName ? 'vendu par ' + s.byName : ''].filter(Boolean).join(' · ')) + '</div>' +
       (s.status === 'annulee' ? '<div class="note warn" style="margin-top:10px">Vente annulée' + (s.cancelReason ? ' : ' + esc(s.cancelReason) : '') + '</div>' : docBar(null, { cancel: canX, tk: true })) +
       '<div class="card list" style="margin-top:6px">' + (s.items || []).map(function (i) { return '<div class="item"><span class="grow">' + esc(i.name || '') + '<div class="small muted">' + esc([i.ref, a.qty(i.qty) + ' × ' + F(i.price)].filter(Boolean).join(' · ')) + '</div>' + (i.warranty ? '<div class="small" style="color:#24561c">🛡 Garantie : ' + esc(i.warranty) + '</div>' : '') + '</span><b>' + F(i.qty * i.price) + '</b></div>'; }).join('') +
-      (+s.discount > 0 ? '<div class="item"><span class="grow muted" id="fsRm">Remise</span><span>− ' + F(+s.discount) + '</span></div>' : '') + '<div class="item"><b class="grow">Total</b><b style="font-size:18px">' + F(s.total) + '</b></div><div class="item"><span class="grow">Paiement</span><span>' + esc(PAYL[s.pay] || s.pay || '') + '</span></div></div><div id="fsP"></div><div id="fsR"></div>' +
+      (+s.discount > 0 ? '<div class="item"><span class="grow muted" id="fsRm">Remise</span><span>− ' + F(+s.discount) + '</span></div>' : '') + '<div class="item"><b class="grow">Total</b><b style="font-size:18px">' + F(s.total) + '</b></div><div class="item"><span class="grow">Paiement</span><span>' + esc(PAYL[s.pay] || s.pay || '') + '</span></div></div><div id="fsP"></div><div id="fsV"></div><div id="fsR"></div>' +
       (s.clientKey ? '<a class="btn ghost full" id="fsC" href="#/clients/' + encodeURIComponent(s.clientKey) + '">Voir la fiche du client</a>' : '') +
       (s.service && s.serviceNo && window.SU_SERVICES && window.SU_SERVICES.vis() ? '<a class="btn ghost full" id="fsSv" href="#/services/' + encodeURIComponent(s.service) + '">Voir le service ' + esc(s.serviceNo) + '</a>' : '') +
       (s.clientKey && window.SU_CLIENTS && window.SU_CLIENTS.editKey && (a.S.owner || a.can(['comptable'])) ? '<button class="btn ghost full" id="fsM">Modifier le client</button>' : '') +
@@ -488,11 +488,14 @@
         /* Facture à crédit : ce qui est déjà payé, ce qui reste, et la touche « Le client a payé » (demande du propriétaire, 05/12/2026) :
            on note un paiement, entier ou en partie, sans passer par « Modifier la facture ». C'est le même encaissement que sur la fiche du client. */
         var pb = el.querySelector('#fsP'), CL = window.SU_CLIENTS;
+        /* Paiements et reçus (v1000, js/preuves.js) : chaque paiement avec la photo ou le PDF de son reçu ; on peut le joindre plus tard. */
+        var pvD = function (L) { if (window.SU_PREUVE && s.id && !/^saau-/.test(s.id)) window.SU_PREUVE.sale(el.querySelector('#fsV'), s, L, s.clientKey || (CL && CL.keyOf ? CL.keyOf(cl.phone) : '')); };
+        if (s.pay !== 'credit') pvD([]);
         var loadP = function () { if (!(pb && s.id && s.pay === 'credit' && s.status !== 'annulee')) return;
           var sum = function (q, f) { var t = 0; if (q) q.forEach(function (d) { t += f(d.data()) || 0; }); return t; }, D = window.SU_DOCS, K = null;
           Promise.all([(window.SU_FACTEDIT && window.SU_FACTEDIT.agroQ ? window.SU_FACTEDIT.agroQ(a, a.db.collection('payments').where('saleId', '==', s.id), s) : a.db.collection('payments').where('saleId', '==', s.id)).get(), a.db.collection('returns').where('saleId', '==', s.id).get().catch(function () { return null; })]).then(function (r) {
             /* Vente d'un chargement (v969) : sa commission et les frais qu'il a payés, chacun sur sa ligne, comme sur la facture. */
-            var pl = []; r[0].forEach(function (d) { pl.push(d.data()); }); return (D && D.lotOf ? D.lotOf(s, pl) : Promise.resolve(null)).then(function (k) { K = k; return r; });
+            var pl = []; r[0].forEach(function (d) { pl.push(Object.assign({ id: d.id }, d.data())); }); pvD(pl); return (D && D.lotOf ? D.lotOf(s, pl) : Promise.resolve(null)).then(function (k) { K = k; return r; });
           }).then(function (r) {
             var rm = el.querySelector('#fsRm'); if (rm && K && K.com && !K.rem) rm.textContent = 'Sa commission' + (K.comTxt ? ' (' + K.comTxt + ')' : '');
             var paid = sum(r[0], function (x) { return x.amount; }), rd = sum(r[0], function (x) { return x.rend ? -x.amount : 0; }), av = sum(r[1], function (x) { return x.refundMode === 'avoir' ? x.amount : 0; }), left = Math.max(0, Math.round((s.total || 0) - paid - av)), kl = K ? K.left - av : 0;

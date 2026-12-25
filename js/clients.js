@@ -633,7 +633,7 @@
   function viewClient(key) {
     var a = A(), esc = a.esc, info = null, debts = null, sales = [], orders = [], reps = [], cl = {}, grp = [key], docs = [], vehs = [], started = false, rdvs = {}, quos = {};
     a.shell('clients', '<div class="stack" id="cv"><div class="card"><div class="empty">Chargement…</div></div></div>');
-    var inG = function (k) { return grp.indexOf(k) >= 0; }, avD = 0, avAsk = 0; /* avD : avoir à utiliser (retours « Avoir » sur des factures déjà payées), lu une fois par le relais (v934) */
+    var pvSt = {}, inG = function (k) { return grp.indexOf(k) >= 0; }, avD = 0, avAsk = 0; /* avD : avoir à utiliser (retours « Avoir » sur des factures déjà payées), lu une fois par le relais (v934) */
     var draw = function () {
       var el = document.getElementById('cv'); if (!el || !debts) return;
       var mine = debts.sales.filter(function (s) { return inG(s.clientKey || keyOf(s.client && s.client.phone)) && s.status !== 'annulee'; });
@@ -724,7 +724,7 @@
           return href ? '<a class="item" href="' + href + '">' + inner + '</a>' : '<div class="item">' + inner + '</div>';
         }).join('') + '</div></div>' : '') +
         (info && info.oldReturns && info.oldReturns.length ? '<div class="card"><div class="card-h">Retours</div><div class="list">' + info.oldReturns.map(function (r) { return '<div class="item"><span class="grow"><b>' + esc(r.n) + '</b> · facture ' + esc(r.v) + '<div class="small muted">' + esc(r.d) + '</div></span><b>' + a.fmt(r.t) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
-        (pays.length ? '<div class="card"><div class="card-h">Paiements reçus</div><div class="list">' + pays.sort(function (x, y) { return (a.toDate(y.at) || 0) - (a.toDate(x.at) || 0); }).map(function (p) { var t = a.toDate(p.at); return '<div class="item"><span class="grow">' + (t ? esc(a.cap(a.D_DAY.format(t))) : '') + ' · ' + esc(p.saleNo) + ' · ' + (p.rend ? '<b>argent rendu au client</b>, ' : '') + esc(PAY[p.mode] || p.mode) + '</span><b' + (p.rend ? ' style="color:#b3261e"' : '') + '>' + a.fmt(p.amount) + ' F</b></div>'; }).join('') + '</div></div>' : '') +
+        '<div id="cvPv"></div>' + /* paiements et reçus : tout ce qu'il a payé, avec les preuves (v1000, js/preuves.js) */
         (reps.length ? '<div class="card"><div class="card-h">Réparations à l\'atelier</div><div class="list">' + reps.map(function (r) {
           var ph = r.photos || [], t = r.createdAt ? new Date(r.createdAt) : null;
           return '<a class="item" href="#/atelier/' + esc(r.id) + '" style="display:block"><div class="row" style="gap:8px;align-items:center"><span class="plate">' + esc(r.plate || '') + '</span><b class="grow">' + esc([r.brand, r.model].filter(Boolean).join(' ') || 'Véhicule') + '</b><span class="small muted">' + esc(r.no) + (t ? ' · ' + esc(new Intl.DateTimeFormat('fr-FR').format(t)) : '') + '</span></div>' +
@@ -732,6 +732,7 @@
         }).join('') + '</div></div>' : '') +
         (orders.length ? '<div class="card"><div class="card-h">Commandes sur le site</div><div class="list">' + orders.map(function (o) { return '<a class="item" href="#/commandes/' + encodeURIComponent(o.id) + '"><span class="grow"><b>' + esc(o.no) + '</b> · ' + a.fmt(o.total) + ' F</span><span class="badge grey">' + esc(o.status) + '</span></a>'; }).join('') + '</div></div>' : '');
       if (window.SU_SERVICES) window.SU_SERVICES.card(document.getElementById('cvSv'), { keys: grp, phone: telV });
+      if (window.SU_PREUVE) window.SU_PREUVE.client(document.getElementById('cvPv'), { pays: pays, sales: sales, orders: orders, key: waOf(key, info) || key }, pvSt);
       /* Une facture touchée : sa fiche, avec les boutons PDF, Imprimer, WhatsApp et Partager. */
       el.querySelectorAll('[data-sale]').forEach(function (n) { var go = function () { var k = n.dataset.sale, s = (k[0] === 'm' ? mine : sales)[+k.slice(1)], F = window.SU_FIND; if (!s || !F) return;
         if (s.legacy) { var t = s.oldAt ? new Date(s.oldAt) : null; return t ? F.oldSheet(s.no, new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Africa/Dakar' }).format(t)) : a.toast('Détail indisponible'); }
@@ -1052,9 +1053,9 @@
     opt = opt || {}; var a = A(), due = open.reduce(function (t, s) { return t + s.left; }, 0);
     a.sheet('<h2>Paiement de ' + a.esc(name) + '</h2><div class="card kpi" style="text-align:center"><div class="t">Reste à payer</div><div class="v warn">' + a.fmt(due) + ' F</div></div>' +
       '<label class="field"><span>Montant reçu (F)</span><input class="input" id="yA" type="number" inputmode="numeric" value="' + (opt.amount ? Math.min(opt.amount, due) : due) + '"></label>' + (opt.note ? '<div class="note">' + a.esc(opt.note) + '</div>' : '') +
-      '<div class="field"><span>Payé par</span><div class="roles"' + (opt.mode ? ' data-modeok' : '') + '>' + ['especes', 'wave', 'om', 'virement'].map(function (k, i) { return '<label class="choice"><input type="radio" name="ym" value="' + k + '"' + ((opt.mode ? opt.mode === k : i === 0) ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') +
+      '<div class="field"><span>Payé par</span><div class="roles"' + (opt.mode ? ' data-modeok' : '') + '>' + ['especes', 'wave', 'om', 'virement', 'cheque'].map(function (k, i) { return '<label class="choice"><input type="radio" name="ym" value="' + k + '"' + ((opt.mode ? opt.mode === k : i === 0) ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') +
         '<label class="choice"><input type="radio" name="ym" value="echange"><b>Échange (véhicule, terrain…)</b></label><label class="choice"><input type="radio" name="ym" value="plus"><b>Plusieurs moyens</b></label></div></div><div id="yMulti" hidden></div>' + /* répartir l'argent sur plusieurs moyens */
-      '<div data-acct></div>' +
+      '<div id="yRecu" hidden></div>' + /* reçu du paiement (v1000) */ '<div data-acct></div>' +
       '<div class="small muted">Le paiement solde d\'abord les factures les plus anciennes.</div><button class="btn full" id="yGo">Enregistrer le paiement</button>',
       function (el, close) {
         var actOf = function (x) { return x.act || SU_ACT_OF(x.items); }, allAgro = open.length && open.every(function (x) { return actOf(x) === 'agro'; });
@@ -1062,20 +1063,26 @@
         /* Plusieurs moyens : on écrit le montant de chaque moyen (Espèces, Wave…) ; chacun devient un paiement. */
         var MP = null, ymSel = function () { return el.querySelector('input[name=ym]:checked').value; };
         el.addEventListener('change', function (e) { if (!e.target || e.target.name !== 'ym') return; var xg = ymSel() === 'echange', on = ymSel() === 'plus' || xg; if (MP && MP.start !== (xg ? 'echange' : '')) MP = null; el.querySelector('#yMulti').hidden = !on; el.querySelector('#yA').closest('.field').hidden = on; if (on && !MP) { MP = a.multiPay(el.querySelector('#yMulti'), Math.min(due, Math.round(+el.querySelector('#yA').value || due)), null, xg ? 'echange' : ''); MP.start = xg ? 'echange' : ''; } });
+        /* Le reçu du paiement (v1000) : gardé sur chaque paiement écrit ici, visible sur la facture et dans l'historique du client. */
+        var RB = window.SU_PREUVE ? window.SU_PREUVE.box(el.querySelector('#yRecu'), { key: function () { return key; } }) : null;
+        var recSet = function () { var c = el.querySelector('input[name=ym]:checked'), m = c ? c.value : ''; if (RB) RB.set((m === 'plus' || m === 'echange') && MP ? MP.get().map(function (l) { return l.m; }) : [m]); };
+        ['change', 'input', 'click'].forEach(function (ev) { el.addEventListener(ev, function (e) { if (e.target && e.target.closest && e.target.closest('#yRecu')) return; setTimeout(recSet, 0); }); }); recSet();
+        if ((opt.files || []).length) el.querySelector('#yRecu').insertAdjacentHTML('beforebegin', '<div class="small" style="margin:4px 0">📎 ' + opt.files.length + ' pièce(s) déjà jointe(s) : elle(s) reste(nt) avec le paiement.</div>');
         el.querySelector('#yGo').onclick = function () {
           var mode = ymSel(), lines = mode === 'plus' || mode === 'echange' ? (MP ? MP.get() : []) : null, amt = lines ? lines.reduce(function (t, l) { return t + l.a; }, 0) : Math.round(+el.querySelector('#yA').value || 0), bad = lines ? a.mpBad(lines) : '';
           if (bad) return a.toast(bad);
           if (!(amt > 0)) return a.toast('Écrivez le montant');
           if (amt > due) return a.toast('Le montant dépasse ce que le client doit (' + a.fmt(due) + ' F)');
+          if (RB && RB.busy()) return a.toast('Le reçu est en train de partir : attendez un instant');
           if (!lines) lines = [{ m: mode, a: amt }];
           /* Jamais de doublon : le même client a-t-il déjà payé ce montant aujourd'hui ? */
           if (a.dupGate(this, function () { var t0 = new Date(); t0.setHours(0, 0, 0, 0); var pq0 = a.db.collection('payments').where('clientKey', '==', key); if (allAgro && a.agroOnly && a.agroOnly()) pq0 = pq0.where('act', '==', 'agro'); return pq0.get().then(function (q) { var g = {}; q.forEach(function (d) { var x = d.data(), t = a.toDate(x.at); if (!t || t < t0) return; var k = Math.floor(t.getTime() / 6e4); g[k] = (g[k] || 0) + Math.round(+x.amount || 0); }); return Object.keys(g).filter(function (k) { return g[k] === amt; }).map(function (k) { return a.fmt(amt) + ' F déjà encaissés aujourd\'hui à ' + new Date(k * 6e4).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }) + ' pour ' + name; }); }); }, 'Ce paiement')) return;
-          var b = a.db.batch(), acct = window.SU_ACCT ? window.SU_ACCT.read(el) : '', list = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); }), lefts = list.map(function (s) { return s.left; });
+          var b = a.db.batch(), acct = window.SU_ACCT ? window.SU_ACCT.read(el) : '', list = open.slice().sort(function (x, y) { return dateOf(x) - dateOf(y); }), lefts = list.map(function (s) { return s.left; }), PI = [], rec = RB ? RB.get() : {};
           /* Chaque moyen solde d'abord les factures les plus anciennes, puis le moyen suivant continue où le précédent s'est arrêté. */
-          lines.forEach(function (ln) { var left = ln.a, mode = ln.m; list.forEach(function (s, si) { if (left <= 0 || lefts[si] <= 0) return; var part = Math.min(left, lefts[si]); left -= part; lefts[si] -= part; b.set(a.db.collection('payments').doc(), Object.assign(ln.d ? { detail: ln.d } : {}, { saleId: s.id, saleNo: s.no, clientKey: key, clientName: name, amount: part, mode: mode, acct: (s.act || SU_ACT_OF(s.items)) === 'agro' ? (window.SU_ACCT ? window.SU_ACCT.auto('agro') : 'acc-map') : (acct || (window.SU_ACCT ? window.SU_ACCT.auto('') : 'acc-sauto')), act: s.act || SU_ACT_OF(s.items), by: a.S.email, byName: a.myName(), at: a.TS() })); }); });
+          lines.forEach(function (ln) { var left = ln.a, mode = ln.m; list.forEach(function (s, si) { if (left <= 0 || lefts[si] <= 0) return; var part = Math.min(left, lefts[si]); left -= part; lefts[si] -= part; var pr = a.db.collection('payments').doc(); PI.push({ id: pr.id, m: mode }); b.set(pr, Object.assign(ln.d ? { detail: ln.d } : {}, { saleId: s.id, saleNo: s.no, clientKey: key, clientName: name, amount: part, mode: mode, acct: (s.act || SU_ACT_OF(s.items)) === 'agro' ? (window.SU_ACCT ? window.SU_ACCT.auto('agro') : 'acc-map') : (acct || (window.SU_ACCT ? window.SU_ACCT.auto('') : 'acc-sauto')), act: s.act || SU_ACT_OF(s.items), by: a.S.email, byName: a.myName(), at: a.TS() })); }); });
           var mode = lines.length > 1 ? 'plus' : lines[0].m;
           this.disabled = true;
-          b.commit().then(function () { a.log('argent', a.myName() + ' a encaissé ' + a.fmt(amt) + ' F de ' + name + ' (' + (mode === 'plus' || lines[0].d ? lines.map(function (l) { return (l.d ? 'Échange (' + l.d + ')' : PAY[l.m]) + ' ' + a.fmt(l.a) + ' F'; }).join(' + ') : PAY[mode]) + ', crédit)'); close(); a.toast('Paiement enregistré'); if (opt.done) opt.done(amt, mode); })
+          b.commit().then(function () { a.log('argent', a.myName() + ' a encaissé ' + a.fmt(amt) + ' F de ' + name + ' (' + (mode === 'plus' || lines[0].d ? lines.map(function (l) { return (l.d ? 'Échange (' + l.d + ')' : PAY[l.m]) + ' ' + a.fmt(l.a) + ' F'; }).join(' + ') : PAY[mode]) + ', crédit)'); close(); a.toast('Paiement enregistré'); if (window.SU_PREUVE) window.SU_PREUVE.send({ pays: PI, rec: rec, more: opt.files }).then(function (n) { if (n && opt.rec) opt.rec(); }); if (opt.done) opt.done(amt, mode); })
             .catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
