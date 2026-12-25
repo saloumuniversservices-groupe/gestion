@@ -172,7 +172,7 @@
         pushParts(ms(p.at), accOf(p.mode), p.amount || 0, 'Paiement client ' + (p.clientName || '') + (p.saleNo ? ' · ' + p.saleNo : ''), 'client', am, ad, av);
       });
       Object.keys(XS).forEach(function (id) {
-        var s = XS[id], h = (s.history || []).filter(function (x) { return x && x.st === 'annulee'; }).pop(), t = +s.cancelAt || (h && +h.at) || ms(s.updatedAt) || ms(s.at), who = s.cancelByName || s.cancelBy || (h && h.by) || '';
+        var s = XS[id], h = (s.history || []).filter(function (x) { return x && x.st === 'annulee'; }).pop(), t = +s.cancelAt || (h && +h.at) || (s.updatedAt && ms(s.updatedAt)) || ms(s.at), who = s.cancelByName || s.cancelBy || (h && h.by) || '';
         mv.filter(function (m) { return m.sid === id; }).forEach(function (m) {
           mv.push({ t: Math.max(t, m.t), acc: m.acc, amt: -m.amt, label: 'Facture annulée' + (s.cancelReason ? ' (' + s.cancelReason + ')' : '') + ' · ' + m.label, src: 'annul', acct: m.acct, by: who, c: Math.max(t, m.t), c0: 0, k: m.k, of: m });
           m.label += ' · annulée ensuite';
@@ -185,7 +185,7 @@
          rend l'argent dans le compte d'où elle était sortie. Le solde ne change pas ; le détail garde la trace. */
       r[5].forEach(function (x) { if (x.legacy) return; var undo = x.status === 'annulee'; at(x); /* Toute dépense notée par Cheikh ou Elhadji sort de Versements Saloum Agro (son sous-compte), quelle que soit l'activité (demande du propriétaire, 08/12/2026). */ var hx = hold(x.by); if (hx && hx.agro && ms(x.at || x.createdAt) >= hx.since) cur.acct = hx.id; cur.k = 'e:' + x.id; var d = x.date ? new Date(x.date + 'T12:00:00').getTime() : ms(x.at), n0 = mv.length, lab = (((window.SU_PURCH || {}).EXP || {})[x.cat] || x.cat || '') + (x.note ? ' · ' + x.note : '');
         push(d, accOf(x.mode), -(x.amount || 0), 'Dépense ' + lab + (undo ? ' · annulée ensuite' : ''), 'depense');
-        var m = mv[n0]; if (!undo || !m) return; var tc = +x.cancelAt || ms(x.updatedAt) || d; tc = Math.max(tc, d);
+        var m = mv[n0]; if (!undo || !m) return; var tc = +x.cancelAt || (x.updatedAt && ms(x.updatedAt)) || d; /* jour d'annulation inconnu (avant la v835) : à la date de la dépense, jamais « maintenant » (v981) */ tc = Math.max(tc, d);
         mv.push({ t: tc, acc: m.acc, amt: -m.amt, label: 'Dépense annulée' + (x.cancelReason ? ' (' + x.cancelReason + ')' : '') + ' · ' + lab, src: 'depense', acct: m.acct, by: x.cancelByName || x.cancelBy || '', c: tc, c0: 0, sid: '', k: m.k, of: m }); });
       r[6].forEach(function (m) {
         at(m); var t = ms(m.at), lab = (MOVE[m.type] || m.type) + (m.note ? ' · ' + m.note : '');
