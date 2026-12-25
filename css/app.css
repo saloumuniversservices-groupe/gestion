@@ -2903,6 +2903,7 @@ button.co-pick .co-tx{overflow-wrap:break-word;text-align:left}
 .sv-acts{display:flex;flex-wrap:wrap;gap:8px}
 .sv-acts .btn{flex:1 1 150px}
 .sv-pk{margin:-4px 0 10px;padding:0}
+#pxN>.field{margin-bottom:12px}
 .sv-pk .item,.sv-ch button.item{width:100%;text-align:left;background:none;border-left:0;border-right:0;border-bottom:0;cursor:pointer;font:inherit}
 /* Un nom long passe à la ligne au lieu de couvrir « Client », « Ouvrier »… (v991) */
 .sv-inf .item>.grow{min-width:34%}
