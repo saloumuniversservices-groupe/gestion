@@ -100,12 +100,12 @@
       '<div class="card pad stack" id="cStepCo" style="gap:8px" hidden><b>2. L\'entreprise qui vend</b><div class="seg co-seg" id="cCo">' + (a.S.ro ? [] : [['SA', 'Saloum Automobile', 'sans TVA'], ['SUNUS', 'Saloum Univers Services Groupe', 'TVA 18 %']]).map(function (c) { return '<button type="button" data-co="' + c[0] + '" class="' + (coChosen && !agroOn && payCo === c[0] ? 'on' : '') + '">' + c[1] + '<br><small>' + c[2] + '</small></button>'; }).join('') +
         /* Agro (demande du propriétaire, 06/12/2026) : fruits, légumes, poissons de notre production. Facture Saloum Univers Services Groupe, sans TVA,
            argent dans le compte Saloum Agro, pas de véhicule, seulement les produits agro. */
-        '<button type="button" data-co="AGRO" class="co-pick co-AGRO' + (coChosen && agroOn ? ' on' : '') + '" data-noic><img class="co-lg" src="img/logo-su.png" alt=""><span class="co-tx">Saloum Agro<small>fruits, légumes · sans TVA</small></span></button>' + '</div></div>' +
+        '<button type="button" data-co="AGRO" class="co-pick co-AGRO' + (coChosen && agroOn ? ' on' : '') + '" data-noic><img class="co-lg" src="img/logo-su.png" alt=""><span class="co-tx">Saloum Agro<small>fruits, légumes, plants · sans TVA</small></span></button>' + '</div></div>' +
       '<div class="card pad stack" id="cStep2" style="gap:8px" hidden><b>3. La boutique</b><div class="chips" id="cSite">' + S().SITES.map(function (x) { return '<button type="button" class="chip' + (x === curSite ? ' on' : '') + '" data-site="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div></div>' +
       '<div class="stack" id="cStep3" hidden><b>4. Les produits' + (curSite ? ' · stock de ' + esc(curSite) : '') + '</b>' +
       '<label class="search">' + a.I.search + '<input id="cq" type="search" autocomplete="off" placeholder="Chercher ou scanner un produit" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
       ('BarcodeDetector' in window ? '<button class="icon-btn" id="cScan" type="button" aria-label="Scanner un code-barres"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2M8 9v6M11 9v6M14 9v6M17 9v6"/></svg></button>' : '') + '</label>' +
-      '<div class="chips" id="cSh">' + [['tout', 'Tout'], ['auto', 'Auto'], ['agro', 'Fruits'], ['legumes', 'Légumes'], ['cereales', 'Céréales'], ['tilapia', 'Poissons']].map(function (s) { return '<button class="chip' + (st.shop === s[0] ? ' on' : '') + '" data-h="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="chips" id="cSh">' + [['tout', 'Tout'], ['auto', 'Auto'], ['agro', 'Fruits'], ['legumes', 'Légumes'], ['cereales', 'Céréales'], ['tilapia', 'Poissons'], ['pep', 'Pépinière']].map(function (s) { return '<button class="chip' + (st.shop === s[0] ? ' on' : '') + '" data-h="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' +
       '<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">' + (a.sortBar ? a.sortBar('pieces') : '') + '<span class="grow"></span><div class="chips pos-vue" id="cVue" role="group" aria-label="Affichage des produits"><button type="button" class="chip" data-v="l">Liste</button><button type="button" class="chip" data-v="c">Cases</button></div>' + (FX ? FX.bar() : '') + '</div>' +
       '<div class="tiles" id="cTiles"><div class="empty">Chargement…</div></div></div></div>' +
       '<aside class="pos-cart card" id="cCart"></aside></div>' +
@@ -163,8 +163,8 @@
         var sh = S().catOf(p.cat).shop;
         if (!canSell(p)) return false;
         if (agroOn && !SU_IS_AGRO(p.cat)) return false; /* vente agro : seulement fruits, légumes, poissons */
-        if (st.shop === 'auto' ? sh !== 'auto' : (st.shop !== 'tout' && p.cat !== st.shop)) return false;
-        return !q || (cpf ? cpf.hay({ nom: [p.name].concat(p.aka || []).join(' '), ref: p.ref, code: p.barcode }) : [p.name, p.ref, p.barcode].join(' ')).toLowerCase().indexOf(q) >= 0;
+        if (st.shop === 'auto' ? sh !== 'auto' : st.shop === 'pep' ? !p.pep : (st.shop !== 'tout' && (p.pep || p.cat !== st.shop))) return false; /* les plants ont leur onglet (v975) */
+        return !q || (cpf ? cpf.hay({ nom: [p.name].concat(p.aka || [], p.pep ? ['pépinière', 'pepiniere'] : []).join(' '), ref: p.ref, code: p.barcode }) : [p.name, p.ref, p.barcode].join(' ')).toLowerCase().indexOf(q) >= 0;
       });
       if (a.sortList) l = a.sortList('pieces', l, function (p) { return p.name; }, function (p) { return p.createdAt || p.updatedAt; }, function (p) { return p.id; });
       /* Fiches à compléter : outil partagé SU_STOCK.fixKit (mêmes touches partout où les produits s'affichent). */
@@ -181,7 +181,10 @@
     document.getElementById('cTiles').onkeydown = function (e) { if (e.key !== 'Enter' && e.key !== ' ') return; var b = e.target.closest('.tile'); if (b && e.target === b) { e.preventDefault(); detailSheet(b.dataset.id); } };
     /* Petit filtre avant d'écrire : nom, référence ou code-barres. */
     cpf = window.SU_FIND ? window.SU_FIND.pageFilter('cq', 'caisse', [['tout', 'Tout'], ['nom', 'Nom', 'Nom du produit'], ['ref', 'Référence', 'Référence du produit'], ['code', 'Code-barres', 'Code-barres (ou scanner)']], function () { drawTiles(); }) : null;
-    if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn(document.getElementById('cq'));
+    if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn(document.getElementById('cq'), null, function () {
+      /* Pendant une vente Saloum Agro (ou pour Cheikh et Elhadji) : la fenêtre s'ouvre côté agro, sur l'onglet choisi ; le produit créé se montre tout de suite, prêt à vendre (v975). */
+      return { agro: agroOn || agroSeller(), pep: st.shop === 'pep', cat: SU_IS_AGRO(st.shop) ? st.shop : '', after: function () { st.shop = 'tout'; [].forEach.call(document.querySelectorAll('#cSh .chip'), function (x) { x.classList.toggle('on', x.dataset.h === 'tout'); }); } };
+    });
     document.getElementById('cq').oninput = function (e) {
       st.q = e.target.value; drawTiles();
       var exact = products.filter(function (p) { return p.barcode && p.barcode === st.q.trim(); })[0];
@@ -289,7 +292,7 @@
     el.innerHTML = '<div class="card-h">Panier <span class="muted small">' + a.fmt(count()) + ' article' + (count() > 1 ? 's' : '') + '</span></div>' +
       '<div class="list">' + (cart.length ? cart.map(function (it, i) {
         if (SU_IS_AGRO(it.cat)) { var uu = (window.SU_UNITS || {})[it.unit] || it.unit; return '<div class="item cart-it cart-ag"><div class="grow"><div class="ellipsis"><b>' + esc(it.name) + '</b></div><div class="small muted">' + a.fmt(it.price) + ' F / ' + esc(uu) + '</div></div>' +
-          '<button type="button" class="btn sm ghost ag-q" data-ag="' + i + '" aria-label="Changer le poids ou le montant">' + (it.kgs ? a.qty(it.kgs) + ' kg' : a.qty(it.qty) + ' ' + esc(uu)) + ' ✎</button><b class="lt">' + a.fmt(Math.round(it.qty * it.price)) + '</b><button type="button" class="x-btn btn-retirer" data-x="' + i + '" aria-label="Retirer ' + esc(it.name) + ' du panier" title="Retirer du panier">Retirer</button></div>'; }
+          '<button type="button" class="btn sm ghost ag-q" data-ag="' + i + '" aria-label="Changer le poids ou le montant">' + (it.kgs ? a.qty(it.kgs) + ' kg' : a.qty(it.qty) + ' ' + esc(uu) + (it.unit === 'plant' && it.qty > 1 ? 's' : '')) + ' ✎</button><b class="lt">' + a.fmt(Math.round(it.qty * it.price)) + '</b><button type="button" class="x-btn btn-retirer" data-x="' + i + '" aria-label="Retirer ' + esc(it.name) + ' du panier" title="Retirer du panier">Retirer</button></div>'; }
         return '<div class="item cart-it"><div class="grow"><div class="ellipsis"><b>' + esc(it.name) + '</b></div><div class="small muted">' + a.fmt(it.price) + ' F' + (it.unit !== 'piece' ? ' / ' + esc((window.SU_UNITS || {})[it.unit] || it.unit) : '') + '</div>' + a.warBtn(it.warranty, 'data-w="' + i + '"') + '</div>' +
           '<div class="qty"><button class="icon-btn" data-m="' + i + '" aria-label="Moins">−</button><button class="qv" data-e="' + i + '" aria-label="Changer la quantité">' + a.qty(it.qty) + '</button><button class="icon-btn" data-p="' + i + '" aria-label="Plus"' + (function () { var p = products.filter(function (x) { return x.id === it.pid; })[0], mx = p && !p.own ? S().qtyAt(p, site()) : null; return mx !== null && it.qty + 1 > mx ? ' disabled title="Tout le stock est dans le panier"' : ''; })() + '>+</button></div>' +
           '<b class="lt">' + a.fmt(Math.round(it.qty * it.price)) + '</b><button type="button" class="x-btn btn-retirer" data-x="' + i + '" aria-label="Retirer ' + esc(it.name) + ' du panier" title="Retirer du panier">Retirer</button></div>';
@@ -343,7 +346,7 @@
        la ligne garde les kilos choisis (it.kgs, jamais écrit dans la vente), comme le montant. Même calcul que faire_vente du relais (kilos). */
     var a = A(), esc = a.esc, it = idx >= 0 ? cart[idx] : null, U = (window.SU_UNITS || {})[p.unit] || p.unit || 'pièce', kg = p.unit === 'kg', sk = S().sacKg ? S().sacKg(p) : 0, mode = it && it.amt ? 'f' : it && it.kgs && sk ? 'k' : 'q';
     var price = it ? it.price : priceOf(p), max = p.own ? null : S().qtyAt(p, site());
-    var QK = kg ? [1, 2, 5, 10, 25, 50] : [1, 2, 3, 5, 10, 20], QF = [500, 1000, 2000, 5000, 10000, 25000], QG = [5, 10, 25, 50, 100];
+    var QK = kg ? [1, 2, 5, 10, 25, 50] : p.unit === 'plant' ? [1, 5, 10, 25, 50, 100] : [1, 2, 3, 5, 10, 20], QF = [500, 1000, 2000, 5000, 10000, 25000], QG = [5, 10, 25, 50, 100];
     var PH = { q: kg ? 'ex. 2,5' : 'ex. 3', f: 'ex. 2000', k: 'ex. 30' };
     a.sheet('<h2>' + esc(p.name) + '</h2><div class="muted">' + a.fmt(price) + ' F / ' + esc(S().unitOf(p)) + (sk ? ' · soit ' + a.fmt(Math.round(price / sk)) + ' F le kg' : '') + '</div>' +
       '<div class="seg" id="agM"><button type="button"' + (mode === 'q' ? ' class="on"' : '') + ' data-m="q">' + (kg ? 'Poids (kg)' : sk ? 'Sacs' : 'Quantité') + '</button>' + (sk ? '<button type="button"' + (mode === 'k' ? ' class="on"' : '') + ' data-m="k">Kilos</button>' : '') + '<button type="button"' + (mode === 'f' ? ' class="on"' : '') + ' data-m="f">Montant (F)</button></div>' +
@@ -418,7 +421,7 @@
      Sans rien demander (le propriétaire, même jour : « il doit savoir : si c'est papaye, c'est Ngayen Daour, et le poids égale à la somme » ; « il regarde seulement le logiciel et la culture
      pour savoir de quel champ il s'agit ») : la récolte = le poids vendu qui manque, au champ connu (champOf : la culture en cours du Suivi des cultures reliée au produit,
      sinon le champ de sa dernière récolte notée, sinon le lieu de la vente). Avant (v899), une fenêtre « Notez d'abord la récolte » posait la question. */
-  var HCH = {}, HV_SKIP = /^(extra|cat[ée]gorie|cat\b|d.apr[eè]s|r[ée]colt[ée] au chargement|sorti du stockage|en stockage|au stockage|\d)/i;
+  var HCH = {}, HV_SKIP = /^(extra|cat[ée]gorie|cat\b|d.apr[eè]s|r[ée]colt[ée] au chargement|sorti du stockage|en stockage|au stockage|stock de d[ée]part|\d)/i;
   function champOf(p, where) {
     var a = A(), db = a.db, ms = function (t) { var d = a.toDate(t); return d ? d.getTime() : 0; };
     return db.collection('cultures').where('pid', '==', p.id).get().then(function (q) {
@@ -453,7 +456,7 @@
 
   /* Vendeuses de la maison (le propriétaire, 19/12/2026 : 10 % de leurs ventes de papaya, « seulement sur leurs ventes », elles gardent les 10 % sur l'argent) :
      « Vendu par » dans Encaisser quand le panier agro a de la papaya ; après la vente, le relais note la commission dans Dépenses (/wa/vendeuse). */
-  function venBase(v) { var n = function (s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }; return cart.reduce(function (t, x) { return t + (n(x.name).indexOf(v.only) >= 0 ? Math.round((+x.qty || 0) * (+x.price || 0)) : 0); }, 0); }
+  function venBase(v) { var n = function (s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }; return cart.reduce(function (t, x) { return t + (n(x.name).indexOf(v.only) >= 0 && x.unit !== 'plant' && !/plant/.test(n(x.name)) ? /* un plant de papayer n'est pas de la papaya (v975) */ Math.round((+x.qty || 0) * (+x.price || 0)) : 0); }, 0); }
   function paySheet() {
     var a = A(), esc = a.esc, cartAct0 = SU_ACT_OF(cart.map(function (x) { return { cat: x.cat || '', qty: x.qty, price: x.price, kind: x.unit === 'service' ? 'mo' : '' }; }));
     var VEN = cartAct0 === 'agro' ? (window.SU_VENDEUSES || []).filter(function (v) { return venBase(v) > 0; }) : [], venSel = '';
@@ -462,7 +465,7 @@
     if (window.SU_ASKFOR && window.SU_ASKFOR.co && !paySheet.afSet) { payCo = window.SU_ASKFOR.co; paySheet.afSet = 1; }
     var K = coInfo(useCo(), cartAct0), t = K.ttc;
     a.sheet('<h2>Encaisser</h2><div class="card kpi" style="text-align:center"><div class="t">Total à payer</div><div class="v" style="font-size:32px">' + a.fmt(t) + ' F</div>' + (discNow() ? '<div class="small">Remise comprise : − ' + a.fmt(discNow()) + ' F</div>' : '') + '<button type="button" class="btn sm ghost say" id="pSay">' + a.I.sound + 'Écouter</button><div class="small muted ellipsis">' + esc(cart.map(function (x) { return x.name + ' ×' + a.qty(x.qty); }).join(' · ')) + '</div></div>' +
-      (cartAct0 === 'agro' ? '<div class="note">Fruits, légumes, poisson : facture Saloum Univers Services Groupe, sans TVA, l\'argent va toujours dans le compte Saloum Agro.</div>'
+      (cartAct0 === 'agro' ? '<div class="note">Fruits, légumes, plants, poisson : facture Saloum Univers Services Groupe, sans TVA, l\'argent va toujours dans le compte Saloum Agro.</div>'
         : '<div class="field"><span>Société qui facture</span><div class="seg" id="pCo"><button type="button" data-co="SA" class="' + (payCo === 'SA' ? 'on' : '') + '">Saloum Auto<br><small>sans TVA</small></button><button type="button" data-co="SUNUS" class="' + (payCo === 'SUNUS' ? 'on' : '') + '">Saloum Univers Services Groupe<br><small>TVA 18 %</small></button></div></div><div class="card list" id="pTva"></div>') +
       '<div class="field"><span>Mode de paiement</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="pm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') +
         /* Plusieurs moyens, pour tous ceux qui vendent (demande du propriétaire, 13/12/2026 : « pour toutes les ventes, n'importe quelle place ou façon de vente ») :

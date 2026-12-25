@@ -29,7 +29,7 @@
 
   window.SU_VIEWS.production = function () {
     var a = A(), esc = a.esc, S = window.SU_STOCK, can = a.S.owner || a.can(['agro', 'comptable']);
-    a.shell('production', '<div class="stack"><div class="head"><div><h1>Notre production</h1><div class="muted">Fruits, légumes, céréales et poissons que nous produisons nous-mêmes. Vendus par Saloum Univers Services Groupe, sans TVA. L\'argent va toujours dans le compte Saloum Agro. Champs en récolte continue : chaque vente note toute seule la récolte du jour (ce qui manquait en stock) ; « Nouvelle récolte » sert pour une récolte pesée.</div></div>' +
+    a.shell('production', '<div class="stack"><div class="head"><div><h1>Notre production</h1><div class="muted">Fruits, légumes, céréales, plants de pépinière et poissons que nous produisons nous-mêmes. Vendus par Saloum Univers Services Groupe, sans TVA. L\'argent va toujours dans le compte Saloum Agro. Champs en récolte continue : chaque vente note toute seule la récolte du jour (ce qui manquait en stock) ; « Nouvelle récolte » sert pour une récolte pesée.</div></div>' +
       (can ? '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="prR">Nouvelle récolte</button><button class="btn ghost" id="prW">Mettre en stockage</button><button class="btn ghost" id="prN">Nouveau produit de notre production</button></div>' : '') + '</div>' +
       '<div class="chips" id="prP">' + Object.keys(PER).map(function (k) { return '<button type="button" class="chip' + (k === per ? ' on' : '') + '" data-p="' + k + '">' + PER[k] + '</button>'; }).join('') + '</div>' +
       '<div class="grid4" id="prK"></div>' +
@@ -124,7 +124,7 @@
         return '<div class="item" style="flex-wrap:wrap">' + S.thumb(p) + '<div class="grow"><b>' + esc(p.name) + '</b> <span class="small muted">' + a.fmt(p.price || 0) + ' F / ' + esc(S.unitOf(p)) + '</span>' +
           '<div class="small muted">En stock : <b>' + u(q) + '</b>' + (kept[p.id] ? ' · en stockage ' + u(kept[p.id]) : '') + (got[p.id] ? ' · récolté ' + u(got[p.id]) : '') + (sold[p.id] ? ' · vendu ' + u(sold[p.id]) : '') + (lost[p.id] ? ' · perdu ' + u(lost[p.id]) : '') + '</div></div>' +
           (can ? '<button class="btn sm" data-r="' + esc(p.id) + '">Récolte</button><button class="btn sm ghost" data-l="' + esc(p.id) + '">Perte</button><button class="btn sm ghost" data-e="' + esc(p.id) + '">Modifier</button>' : '') + '</div>';
-      }).join('') : '<div class="empty">Aucun produit de notre production. ' + (can ? 'Touchez « Nouveau produit de notre production » : papayes, mangues, clémentines, oignons extra…' : '') + '</div>';
+      }).join('') : '<div class="empty">Aucun produit de notre production. ' + (can ? 'Touchez « Nouveau produit de notre production » : papayes, mangues, clémentines, oignons extra, plants de pépinière…' : '') + '</div>';
       var H = moves.filter(function (m) { return ids[m.productId] && (String(m.reason || '').indexOf('Production') === 0 || (m.type === 'sortie' && String(m.reason || '').indexOf(LOSS) === 0)); }).sort(function (x, y) { return dayOf(y).localeCompare(dayOf(x)) || msOf(y.at) - msOf(x.at); }).slice(0, 60);
       /* Récoltes par jour : un titre par jour, avec le total récolté de chaque produit ce jour-là. */
       var lastD = '', tot = {}; H.forEach(function (m) { if (m.delta > 0) { var k = dayOf(m) + '|' + m.productId; tot[k] = (tot[k] || 0) + m.delta; } });

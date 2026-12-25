@@ -431,7 +431,7 @@
     var S = window.SU_STOCK, a = A(); if (!p || !S || p.unit === 'service') return null;
     var q = S.qtyAt(p, ALLS), c = canBuy() && S.costOf ? S.costOf(p.id) : 0, v = q > 0 && c > 0 ? Math.round(q * c) : 0, qs = site ? S.qtyAt(p, site) : null;
     if (q === null) return { q: null, v: 0, t: 'Stock non compté', out: false };
-    if (q <= 0) return { q: 0, v: 0, t: p.own ? 'En récolte' : 'En rupture : 0 en stock', out: !p.own };
+    if (q <= 0) return { q: 0, v: 0, t: p.own ? (S.cropT ? S.cropT(p) : 'En récolte') : 'En rupture : 0 en stock', out: !p.own };
     return { q: q, v: v, out: false, t: 'En stock : ' + qf(q) + (S.unitN ? ' ' + S.unitN(p, q) : '') + (site && qs !== null && qs !== q ? ' (' + qf(qs) + ' à ' + site + ')' : '') + (canBuy() ? (v ? ' · valeur ' + a.fmt(v) + ' F' : ' · pas de prix d\'achat') : '') };
   }
   /* Page d'une commande : le stock de chaque ligne et, en haut, le stock de tous ces produits (pièces et valeur au prix d'achat). */

@@ -89,7 +89,7 @@
           var remAdd = function (it, p) { var C0 = window.SU_CLIENTS, k0 = s.clientKey || $('eCp').value; if (!C0 || !C0.remPrice || !k0) return; C0.remPrice(k0, p, it.price).then(function (x) { if (x.price < it.price && items.indexOf(it) >= 0) { var b0 = it.price; it.price = x.price; drawL(); C0.remToast(x, it.name, b0); } else if (x.ask) C0.remToast(x); }); };
           var payV = function () { $('ePdW').hidden = $('eP').value !== 'credit'; drawUp(); }; payV(); $('eP').onchange = payV;
           /* Ajouter une pièce du stock, ou une ligne libre (service). */
-          if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn($('eQ'), function (np) { var it = { pid: np.id, name: np.name || '', ref: np.ref || '', qty: 1, price: Math.round(+(np.promo || np.price) || 0), cat: np.cat || '', unit: np.unit || '', kind: 'piece', warranty: np.warranty || '' }; items.push(it); $('eQ').value = ''; $('eR').hidden = true; drawL(); remAdd(it, np); });
+          if (window.SU_STOCK && window.SU_STOCK.addBtn) window.SU_STOCK.addBtn($('eQ'), function (np) { var it = { pid: np.id, name: np.name || '', ref: np.ref || '', qty: 1, price: Math.round(+(np.promo || np.price) || 0), cat: np.cat || '', unit: np.unit || '', kind: 'piece', warranty: np.warranty || '' }; items.push(it); $('eQ').value = ''; $('eR').hidden = true; drawL(); remAdd(it, np); }, function () { return { agro: s.act === 'agro' }; });
           $('eQ').oninput = function () {
             var q = this.value.trim().toLowerCase(), box = $('eR'); if (q.length < 2) { box.hidden = true; return; }
             products().then(function (P) {
