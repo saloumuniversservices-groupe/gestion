@@ -152,11 +152,11 @@
           if (!RC || !RC.waCall) return a.toast('Réessayez dans un instant'); var b = this; b.disabled = true;
           RC.waCall('/wa/versement/annuler', { id: x.id, why: why, name: a.myName(), keep: !!keep }).then(function (r) {
             var mt = a.fmt(r.amount || amt) + ' F', h = holder(x.by), mo = PAYL[x.pay] || x.pay || '', T = r.st === 'demande' ? ['Annulation demandée par ' + a.myName(), 'À décider par Mandiaye'] : r.st === 'garde' ? ['Versement gardé par ' + a.myName(), 'Confirmé, rien ne change'] : ['Versement annulé par ' + a.myName(), r.back ? 'Annulé · l\'argent est revenu dans le compte de ' + (x.byName || '') : 'Annulé · rien n\'avait encore bougé'];
-            if (!r.deja) {
+            if (!r.deja) try { /* l'avis ne doit jamais faire croire que l'annulation a échoué */
               var pdf = function () { return avis('AVIS DE VERSEMENT', T[0], [['Versé par', x.byName || ''], ['Montant', mt], ['Versé comment', mo], ['Motif', why], ['État', T[1]]]); }, info = T[0] + ' : versement de ' + mt + ' (' + mo + ') de ' + (x.byName || '') + ' à Mandiaye · motif : ' + why + ' · ' + T[1];
               tell(isB ? (h && h.phone ? { phone: h.phone, short: h.short || (x.byName || '') } : null) : (window.SU_PAIR || {}).boss, pdf, 'Avis-versement-annulation.pdf', info);
               if (!isB && window.SU_PUSH) window.SU_PUSH.send('boss', T[0], mt + ' · ' + why, '/#/echanges');
-            }
+            } catch (e) {}
             close(); a.toast(r.st === 'demande' ? 'Demande envoyée à Mandiaye' : r.st === 'garde' ? 'Versement gardé' : 'Versement annulé'); if (done) done(r);
           }).catch(function (e) { b.disabled = false; a.toast((e && (e.error || e.msg)) || 'Pas annulé : réessayez avec Internet'); });
         };
