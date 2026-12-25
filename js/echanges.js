@@ -8,7 +8,7 @@
   window.SU_VIEWS = window.SU_VIEWS || {};
   function A() { return window.SU; }
   var PAYL = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque', credit: 'À crédit' };
-  var ST = { ouvert: ['À traiter', 'tv-due'], confirme: ['Confirmé', 'tv-ok'], fait: ['Facture faite', 'tv-ok'], refuse: ['Refusé', 'tv-late'] };
+  var ST = { ouvert: ['À traiter', 'tv-due'], confirme: ['Confirmé', 'tv-ok'], fait: ['Facture faite', 'tv-ok'], refuse: ['Refusé', 'tv-late'], annule: ['Annulé', 'tv-late'] };
   function ms(t) { return t ? (typeof t === 'number' ? t : (t.toDate ? t.toDate().getTime() : +t)) : 0; }
   function when(t) { return t ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Dakar' }).format(new Date(ms(t))) : ''; }
   function frDay(k) { return k ? k.slice(8, 10) + '/' + k.slice(5, 7) + '/' + k.slice(0, 4) : ''; }
@@ -28,7 +28,9 @@
     }, function () {});
     else if (cb) cb(E.list);
   }
-  function openAsks() { return E.list.filter(function (x) { return (x.k === 'argent' || x.k === 'facture') && x.status === 'ouvert'; }); }
+  function openAsks() { return E.list.filter(function (x) { return (x.k === 'argent' || x.k === 'facture') && waits(x); }); }
+  /* À traiter par Mandiaye : pas encore confirmé, ou un versement confirmé dont la personne demande l'annulation (v976). */
+  function waits(x) { return x.status === 'ouvert' || (x.status === 'confirme' && !!x.askX); }
   function paintCount() {
     var c = document.getElementById('mEch'); if (!c) return;
     var n = boss() ? openAsks().length : E.list.filter(function (x) { return x.k === 'msg' && x.by !== A().S.email && ms(x.at) > seen(); }).length;
@@ -135,7 +137,44 @@
         };
       });
   }
-  function confirmVers(x) {
+  /* Annuler un versement fait par erreur, motif obligatoire (Cheikh, 25/12/2026, v976). Pas encore confirmé par Mandiaye : celui qui l'a noté l'annule, l'argent n'avait pas quitté son compte.
+     Déjà confirmé : l'argent est passé chez Mandiaye, donc c'est lui qui annule (il revient alors tout seul dans le compte de la personne) ; la personne lui envoie sa demande.
+     Tout passe par le relais (/wa/versement/annuler). Rien n'est effacé. */
+  function canX(x) { var a = A(); return !!x && !!x.vers && (x.status === 'ouvert' || x.status === 'confirme') && (boss() || String(x.by || '').toLowerCase() === String(a.S.email || '').toLowerCase()); }
+  function cancelVers(x, done, keep) {
+    var a = A(), esc = a.esc, isB = boss(), ok = x.status === 'confirme', amt = Math.round(+(ok && x.paidAmount) || +x.amount || 0), dn = destN(x.by), ask = ok && !isB, go = keep ? 'Garder ce versement' : ask ? 'Demander l\'annulation à Mandiaye' : 'Annuler le versement', RC = window.SU_CLIENTS;
+    a.sheet('<h2>' + go + '</h2><div class="card list"><div class="item"><div class="grow"><b>' + esc(x.byName || '') + ' → Mandiaye</b><div class="small muted">' + esc(when(x.at)) + ' · ' + esc(PAYL[x.pay] || x.pay || '') + (x.text ? ' · ' + esc(x.text) : '') + '</div></div><b>' + a.fmt(amt) + ' F</b></div></div>' +
+      '<div class="note small">' + (keep ? 'Rien ne bouge. ' + esc(x.byName || '') + ' verra votre réponse.' : ask ? 'Mandiaye a déjà confirmé qu\'il a reçu cet argent : c\'est lui qui l\'annule. Votre demande lui part maintenant. S\'il accepte, ' + a.fmt(amt) + ' F reviennent tout seuls dans votre compte.' : ok ? a.fmt(amt) + ' F ressortent du compte ' + esc(dn) + ' et reviennent dans le compte de ' + esc(x.byName || '') + '.' : 'Mandiaye ne l\'a pas encore confirmé : l\'argent n\'a pas quitté le compte de ' + esc(x.byName || '') + ', son solde ne change pas.') + (keep ? '' : ' Le versement reste visible, marqué « annulé » avec le motif.') + '</div>' +
+      '<label class="field"><span>' + (keep ? 'Pourquoi' : 'Motif') + ' (obligatoire)</span><textarea class="input" id="vxW" rows="2" maxlength="160" placeholder="' + (keep ? 'ex. j\'ai bien reçu cet argent' : 'ex. fait par erreur, mauvais montant, noté deux fois…') + '">' + (isB && x.askX && !keep ? esc(x.askXWhy || '') : '') + '</textarea></label>' +
+      '<button class="btn ' + (keep ? '' : 'danger ') + 'full" id="vxGo">' + go + '</button>', function (el, close) {
+        el.querySelector('#vxGo').onclick = function () {
+          var i = el.querySelector('#vxW'), why = i.value.replace(/\s+/g, ' ').trim(); if (why.length < 3) { i.focus(); return a.toast('Écrivez ' + (keep ? 'pourquoi' : 'le motif de l\'annulation')); }
+          if (!RC || !RC.waCall) return a.toast('Réessayez dans un instant'); var b = this; b.disabled = true;
+          RC.waCall('/wa/versement/annuler', { id: x.id, why: why, name: a.myName(), keep: !!keep }).then(function (r) {
+            var mt = a.fmt(r.amount || amt) + ' F', h = holder(x.by), mo = PAYL[x.pay] || x.pay || '', T = r.st === 'demande' ? ['Annulation demandée par ' + a.myName(), 'À décider par Mandiaye'] : r.st === 'garde' ? ['Versement gardé par ' + a.myName(), 'Confirmé, rien ne change'] : ['Versement annulé par ' + a.myName(), r.back ? 'Annulé · l\'argent est revenu dans le compte de ' + (x.byName || '') : 'Annulé · rien n\'avait encore bougé'];
+            if (!r.deja) try { /* l'avis ne doit jamais faire croire que l'annulation a échoué */
+              var pdf = function () { return avis('AVIS DE VERSEMENT', T[0], [['Versé par', x.byName || ''], ['Montant', mt], ['Versé comment', mo], ['Motif', why], ['État', T[1]]]); }, info = T[0] + ' : versement de ' + mt + ' (' + mo + ') de ' + (x.byName || '') + ' à Mandiaye · motif : ' + why + ' · ' + T[1];
+              tell(isB ? (h && h.phone ? { phone: h.phone, short: h.short || (x.byName || '') } : null) : (window.SU_PAIR || {}).boss, pdf, 'Avis-versement-annulation.pdf', info);
+              if (!isB && window.SU_PUSH) window.SU_PUSH.send('boss', T[0], mt + ' · ' + why, '/#/echanges');
+            } catch (e) {}
+            close(); a.toast(r.st === 'demande' ? 'Demande envoyée à Mandiaye' : r.st === 'garde' ? 'Versement gardé' : 'Versement annulé'); if (done) done(r);
+          }).catch(function (e) { b.disabled = false; a.toast((e && (e.error || e.msg)) || 'Pas annulé : réessayez avec Internet'); });
+        };
+      });
+  }
+  /* Ses versements à Mandiaye (tous, pour ceux qui voient tout) : ouvert depuis Comptes de caisse › Versements Saloum Agro ; toucher une ligne ouvre le versement, par-dessus. */
+  function versList() {
+    var a = A(), esc = a.esc;
+    a.sheet('<h2>Versements à Mandiaye</h2><div class="muted small">Touchez un versement pour le voir ou l\'annuler.</div><div class="card list" id="vlB" style="margin-top:10px"><div class="empty">Chargement…</div></div>', function (el) {
+      var box = el.querySelector('#vlB'), got = false, paint = function () {
+        if (!document.body.contains(box)) return; var L = E.list.filter(function (x) { return x.k === 'argent' && x.vers; }).slice(0, 60);
+        if (!L.length && !got) return; box.innerHTML = L.map(function (x) { var st = ST[x.status] || ST.ouvert; return '<button type="button" class="item" data-v="' + esc(x.id) + '" style="width:100%;text-align:left"><span class="grow"><b>' + a.fmt(x.amount) + ' F</b> · ' + esc(x.byName || '') + '<div class="small muted">' + esc(when(x.at)) + ' · ' + esc(PAYL[x.pay] || x.pay || '') + (x.text ? ' · ' + esc(x.text) : '') + '</div></span><span class="badge ' + st[1] + '">' + (x.askX && x.status === 'confirme' ? 'Annulation demandée' : x.status === 'ouvert' ? 'En attente' : st[0]) + '</span></button>'; }).join('') || '<div class="empty">Aucun versement.</div>';
+      };
+      watch(function () { got = true; paint(); }); if (E.list.length) { got = true; paint(); } setTimeout(function () { got = true; paint(); }, 4000);
+      box.onclick = function (e) { var b = e.target.closest('[data-v]'); if (!b) return; var x = E.list.filter(function (y) { return y.id === b.dataset.v; })[0]; if (x) askSheet(x); };
+    });
+  }
+  function confirmVers(x, done) {
     var a = A(), dn = destN(x.by);
     a.sheet('<h2>J\'ai reçu le versement</h2><div class="note small">' + a.esc(x.byName || '') + ' dit avoir versé ' + a.fmt(x.amount) + ' F (' + a.esc(PAYL[x.pay] || x.pay || '') + '). En confirmant, le virement de son compte vers ' + dn + ' se fait tout seul.</div>' +
       '<label class="field"><span>Montant reçu (F)</span><input class="input" id="cvA" type="number" inputmode="numeric" value="' + (x.amount || '') + '"></label><button class="btn full" id="cvOk">Confirmer : j\'ai reçu l\'argent</button>', function (el, close) {
@@ -145,7 +184,7 @@
             .then(function () {
               var h = holder(x.by); if (h && h.phone) tell({ phone: h.phone, short: h.short || (x.byName || '') }, function () { return avis('AVIS DE VERSEMENT', 'Versement confirmé par ' + a.myName(), [['Versé par', x.byName || ''], ['Montant confirmé', a.fmt(amt) + ' F'], ['Versé comment', PAYL[x.pay] || x.pay || ''], ['État', 'Confirmé · virement automatique vers ' + dn + '']]); }, 'Avis-versement-confirme.pdf',
                 a.myName() + ' a confirmé votre versement : ' + a.fmt(amt) + ' F reçus (' + (PAYL[x.pay] || x.pay || '') + ') · virement automatique fait depuis votre compte « ' + h.name + ' » vers ' + dn + '');
-              a.log('argent', a.myName() + ' confirme le versement de ' + a.fmt(amt) + ' F de ' + (x.byName || '') + ' (virement automatique vers ' + dn + ')'); close(); a.toast('Confirmé : virement fait'); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
+              a.log('argent', a.myName() + ' confirme le versement de ' + a.fmt(amt) + ' F de ' + (x.byName || '') + ' (virement automatique vers ' + dn + ')'); close(); a.toast('Confirmé : virement fait'); if (done) done(); }).catch(function (e) { a.toast('Refusé (' + (e.code || 'erreur') + ')'); });
         };
       });
   }
@@ -207,12 +246,16 @@
       (x.text ? '<div class="item"><span class="grow">' + esc(x.text) + '</span></div>' : '') +
       ((x.files || []).length ? '<div class="item"><span class="grow">Pièces jointes' + a.filesHTML(x.files) + '</span></div>' : '') +
       '<div class="item"><span class="grow small muted">' + esc(when(x.at)) + '</span><span class="badge ' + st[1] + '">' + st[0] + '</span></div>' +
-      (x.doneByName && x.status !== 'ouvert' ? '<div class="item small muted">' + esc(st[0]) + ' par ' + esc(x.doneByName) + (x.doneNo ? ' · ' + esc(x.doneNo) : '') + (x.why ? ' · ' + esc(x.why) : '') + '</div>' : '') + '</div>' +
+      (x.doneByName && x.status !== 'ouvert' ? '<div class="item small muted">' + esc(x.status === 'annule' ? 'Confirmé' : st[0]) + ' par ' + esc(x.doneByName) + (x.doneNo ? ' · ' + esc(x.doneNo) : '') + (x.why ? ' · ' + esc(x.why) : '') + '</div>' : '') +
+      (x.status === 'annule' ? '<div class="item small" style="color:#a3281f">Annulé par ' + esc(x.cancelByName || '') + (x.cancelAt ? ' le ' + esc(when(x.cancelAt)) : '') + ' · motif : ' + esc(x.cancelReason || '') + (x.wasOk ? ' · l\'argent est revenu dans son compte' : ' · rien n\'avait encore bougé') + '</div>' : '') +
+      (x.status === 'confirme' && x.askX ? '<div class="item small" style="color:#a3281f">' + esc(x.byName || '') + ' demande d\'annuler ce versement : ' + esc(x.askXWhy || '') + '</div>' : '') + '</div>' +
       (isB && x.status === 'ouvert' ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (x.vers ? '<button class="btn" id="exOk">J\'ai reçu l\'argent</button>' : x.k === 'argent' ? '<button class="btn" id="exOk">Confirmer et enregistrer le paiement</button>' : '<button class="btn" id="exInv">Faire la facture</button>') + '<button class="btn ghost" id="exNo">Refuser</button></div>' : '') +
+      (canX(x) && !(isB && x.status === 'ouvert') && !(x.askX && !isB) ? '<div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn danger" id="exX">' + (x.status === 'confirme' && !isB ? 'Demander l\'annulation' : 'Annuler le versement') + '</button>' + (isB && x.askX ? '<button type="button" class="btn ghost" id="exK">Garder ce versement</button>' : '') + '</div>' : '') +
       CHAT, function (el, close) {
         chatBox(el, x.id);
         var ok = el.querySelector('#exOk'), inv = el.querySelector('#exInv'), no = el.querySelector('#exNo');
-        if (ok) ok.onclick = function () { close(); if (x.vers) confirmVers(x); else confirmMoney(x); };
+        if (ok) ok.onclick = function () { if (x.vers) return confirmVers(x, function () { close(); }); close(); confirmMoney(x); }; /* un versement : par-dessus (règle du Retour, v976) */
+        var xb = el.querySelector('#exX'), kb = el.querySelector('#exK'); if (xb) xb.onclick = function () { cancelVers(x, function () { close(); }); }; if (kb) kb.onclick = function () { cancelVers(x, function () { close(); }, true); };
         if (inv) inv.onclick = function () { close(); window.SU_ASKFOR = x; location.hash = '#/caisse'; a.toast('Ajoutez les articles, puis Encaisser : le client est déjà rempli'); };
         if (no) no.onclick = function () {
           a.sheet('<h2>Refuser</h2><label class="field"><span>Pourquoi (Abdoulaye le verra) *</span><input class="input" id="rW" maxlength="200"></label><button class="btn full" id="rGo">Refuser</button>', function (e2, c2) {
@@ -271,12 +314,12 @@
     var B = function () { return document.getElementById('exB'); }, xpf = null;
     var row = function (x) {
       var st = ST[x.status] || ST.ouvert, c = x.client || {};
-      return '<button class="item tv-row" data-a="' + x.id + '"><div class="grow"><b>' + (x.vers ? 'Versement · ' + a.fmt(x.amount) + ' F' : x.k === 'argent' ? 'Argent reçu · ' + a.fmt(x.amount) + ' F' : 'Facture demandée') + '</b><div class="small muted">' + esc(c.name || '') + ' · ' + esc(x.byName || '') + ' · ' + esc(when(x.at)) + '</div>' + (x.text ? '<div class="small ellipsis">' + esc(x.text) + '</div>' : '') + '</div><span class="badge ' + st[1] + '">' + st[0] + '</span></button>';
+      return '<button class="item tv-row" data-a="' + x.id + '"><div class="grow"><b>' + (x.vers ? 'Versement · ' + a.fmt(x.amount) + ' F' + (x.askX && x.status === 'confirme' ? ' · annulation demandée' : '') : x.k === 'argent' ? 'Argent reçu · ' + a.fmt(x.amount) + ' F' : 'Facture demandée') + '</b><div class="small muted">' + esc(c.name || '') + ' · ' + esc(x.byName || '') + ' · ' + esc(when(x.at)) + '</div>' + (x.text ? '<div class="small ellipsis">' + esc(x.text) + '</div>' : '') + '</div><span class="badge ' + st[1] + '">' + st[0] + '</span></button>';
     };
     var draw = function () {
       var el = B(); if (!el) return;
       if (tab === 'todo' || tab === 'all') {
-        var L = E.list.filter(function (x) { return (x.k === 'argent' || x.k === 'facture') && (tab === 'all' || x.status === 'ouvert'); });
+        var L = E.list.filter(function (x) { return (x.k === 'argent' || x.k === 'facture') && (tab === 'all' || waits(x)); });
         el.innerHTML = '<div class="card list">' + (L.length ? L.map(row).join('') : '<div class="empty">' + (tab === 'todo' ? 'Rien à traiter.' : 'Aucun échange pour le moment.') + '</div>') + '</div>';
         return;
       }
@@ -312,9 +355,10 @@
   };
   /* Alerte du tableau de bord pour le gérant : demandes à traiter. */
   function alert() {
-    return A().db.collection('echanges').where('status', '==', 'ouvert').get().then(function (qs) { var L = []; qs.forEach(function (d) { var x = d.data(); x.id = d.id; if (x.k === 'argent' || x.k === 'facture') L.push(x); }); return L.map(function (x) { return { k: 'ech', t: ms(x.at), title: (x.vers ? 'Versement à confirmer : ' + A().fmt(x.amount) + ' F' : x.k === 'argent' ? 'Argent reçu : ' + A().fmt(x.amount) + ' F' : 'Facture demandée') + ' · ' + ((x.client || {}).name || ''), sub: 'par ' + (x.byName || ''), href: '#/echanges' }; }); }).catch(function () { return []; });
+    var C = A().db.collection('echanges'), all = function (qs, L) { qs.forEach(function (d) { var x = d.data(); x.id = d.id; if ((x.k === 'argent' || x.k === 'facture') && waits(x)) L.push(x); }); return L; };
+    return Promise.all([C.where('status', '==', 'ouvert').get(), C.where('askX', '==', true).get().catch(function () { return []; })]).then(function (r) { var L = all(r[1], all(r[0], [])); return L.map(function (x) { return { k: 'ech', t: ms(x.askX && x.status === 'confirme' ? x.askXAt : x.at), title: (x.vers ? (x.status === 'confirme' ? 'Annulation demandée, versement de ' : 'Versement à confirmer : ') + A().fmt(x.amount) + ' F' : x.k === 'argent' ? 'Argent reçu : ' + A().fmt(x.amount) + ' F' : 'Facture demandée') + ' · ' + ((x.client || {}).name || ''), sub: 'par ' + (x.byName || ''), href: '#/echanges' }; }); }).catch(function () { return []; });
   }
   /* Discussion posée sur une autre page (ex. avis d'Ablaye sur un devis, t = 'devis:<id>'), même fil que dans Échanges. */
   function chat(el, t, url, title) { el.innerHTML = CHAT.replace('>Discussion<', '>' + A().esc(title || 'Discussion') + '<'); chatBox(el, t, null, url); }
-  window.SU_ECH = { chat: chat, post: post, watch: watch, invoiceDone: invoiceDone, alert: alert, paintCount: paintCount };
+  window.SU_ECH = { chat: chat, post: post, watch: watch, invoiceDone: invoiceDone, alert: alert, paintCount: paintCount, canX: canX, cancelVers: cancelVers, versList: versList };
 })();

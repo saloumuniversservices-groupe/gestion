@@ -171,13 +171,15 @@
          (Saloum Agro pour un versement agro ; pour Ablaye, le paiement enregistré sur la facture le met dans le compte de la facture). Refusé : rien ne bouge. */
       (r[11] || []).forEach(function (x) {
         var h = hold(x.by), t0 = ms(x.at), amt = Math.round(+x.amount || 0), got = Math.round(+x.paidAmount || 0) || amt, mo = accOf(x.pay), c = x.client || {};
-        if (!h || !amt || t0 < h.since || (x.status !== 'ouvert' && x.status !== 'confirme')) return;
+        var ann = x.status === 'annule' && x.vers && x.wasOk; /* versement confirmé puis annulé (v976) : la trace reste, le jour de l'annulation rend le même montant */
+        if (!h || !amt || t0 < h.since || (x.status !== 'ouvert' && x.status !== 'confirme' && !ann)) return;
         var t1 = +x.doneAt || t0, lab = x.vers ? 'Versement à Mandiaye' : 'Argent reçu de ' + (c.name || 'un client') + (x.saleNo ? ' · ' + x.saleNo : '');
         if (!x.vers) { cur = { by: x.byName || '', acct: h.id }; push(t0, mo, amt, lab + (x.status === 'ouvert' ? ' · en attente de Mandiaye' : ''), 'versement'); }
-        if (x.status !== 'confirme') return;
+        if (x.status !== 'confirme' && !ann) return; if (ann) lab += ' · annulé ensuite';
         cur = { by: x.doneByName || '', acct: h.id }; var dest = h.agro ? (agroAcct() || 'acc-map') : mainAcct();
         push(t1, mo, -got, lab + (x.vers ? ' · ' + vDet(x, mo) : '') + ' · virement automatique vers ' + (x.vers ? (SU_ACCT.name(dest) || (h.agro ? 'Saloum Agro' : 'le compte principal')) : 'le compte de la facture'), 'versement');
-        if (x.vers) { cur = { by: x.doneByName || '', acct: dest }; push(t1, mo, got, 'Versement de ' + (x.byName || '') + ' · ' + vDet(x, mo) + ' · virement automatique depuis ' + h.name, 'versement'); }
+        if (x.vers) { cur = { by: x.doneByName || '', acct: dest }; push(t1, mo, got, 'Versement de ' + (x.byName || '') + (ann ? ' · annulé ensuite' : '') + ' · ' + vDet(x, mo) + ' · virement automatique depuis ' + h.name, 'versement'); }
+        if (ann) { var t2 = +x.cancelAt || t1, wy = 'Versement annulé' + (x.cancelReason ? ' (' + x.cancelReason + ')' : '') + ' · '; cur = { by: x.cancelByName || '', acct: h.id }; push(t2, mo, got, wy + 'l\'argent revient de ' + (SU_ACCT.name(dest) || 'Saloum Agro'), 'versement'); cur = { by: x.cancelByName || '', acct: dest }; push(t2, mo, -got, wy + 'rendu à ' + (x.byName || ''), 'versement'); }
       });
       return mv.sort(function (x, y) { return y.t - x.t; });
   }
@@ -419,14 +421,15 @@
     var AGH = Object.keys(window.SU_HOLDERS || {}).map(function (k) { return window.SU_HOLDERS[k]; }).filter(function (h) { return h && h.agro; }).map(function (h) { return h.acct; });
     var isAgh = function (c) { return AGH.indexOf(c.id) >= 0; };
     var grpSheet = function () {
-      var g = accs.filter(isAgh), tot = g.reduce(function (t, c) { return t + bal(c); }, 0), short = function (c) { return String(c.name || '').replace(/^Versements Agro · /, ''); };
+      var g = accs.filter(isAgh), tot = g.reduce(function (t, c) { return t + bal(c); }, 0), short = function (c) { return String(c.name || '').replace(/^Versements Agro · /, '').replace(/\bEl[\s-]+Hadji\b/i, 'Elhadji'); }; /* « Elhadji » en un seul mot */
       var mv = MVs.filter(function (m) { return AGH.indexOf(m.acct) >= 0; }).slice(0, 80);
       a.sheet('<h2>Versements Saloum Agro</h2><div class="muted small">L\'argent des ventes agro encore chez la personne, pas encore reçu par Mandiaye. Touchez un sous-compte pour voir tout son détail.</div>' +
         '<div class="card list" style="margin-top:10px">' + g.map(function (c) { var v = bal(c); return '<button type="button" class="item" data-sub="' + esc(c.id) + '" style="width:100%;text-align:left"><span class="grow"><b>' + esc(short(c)) + '</b><div class="small muted">sous-compte</div></span><b' + (v < 0 ? ' style="color:#c1502a"' : '') + '>' + F(v) + '</b><span class="cm-go">›</span></button>'; }).join('') +
         '<div class="item"><b class="grow">Total</b><b>' + F(tot) + '</b></div></div>' +
+        (window.SU_ECH && window.SU_ECH.versList ? '<button type="button" class="btn ghost full" id="gsV" style="margin-top:10px">Versements à Mandiaye : voir ou annuler</button>' : '') +
         '<div class="at-sec">Derniers mouvements</div><div class="card list">' + (mv.length ? mv.map(function (m) { var c = g.filter(function (x) { return x.id === m.acct; })[0]; return '<div class="item"><span class="grow">' + esc(m.label) + '<div class="small muted">' + esc(new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(m.t))) + ' · ' + esc(c ? short(c) : '') + ' · ' + esc(NAME[m.acc] || m.acc) + '</div></span><b style="color:' + (m.amt < 0 ? '#c1502a' : 'var(--vert)') + '">' + (m.amt < 0 ? '− ' : '+ ') + a.fmt(Math.abs(Math.round(m.amt))) + ' F</b></div>'; }).join('') : '<div class="empty">Aucun mouvement.</div>') + '</div>' +
         '<button class="btn ghost full" id="gsC" style="margin-top:8px">Fermer</button>', function (sh, close) {
-          sh.querySelector('#gsC').onclick = close;
+          sh.querySelector('#gsC').onclick = close; var gv = sh.querySelector('#gsV'); if (gv) gv.onclick = function () { window.SU_ECH.versList(); }; /* par-dessus (v976) */
           sh.querySelectorAll('[data-sub]').forEach(function (b) { b.onclick = function () { var c = accs.filter(function (x) { return x.id === b.dataset.sub; })[0]; fixSheet(c); }; }); /* par-dessus (règle du Retour, v954) : le Retour revient à « Versements Saloum Agro » */
         });
     };
