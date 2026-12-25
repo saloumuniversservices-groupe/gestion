@@ -608,7 +608,7 @@
           /* Jamais de doublon : la même vente (même total, mêmes articles) a-t-elle déjà été encaissée dans les 30 dernières minutes ? */
           var sig = cart.map(function (x) { return (x.pid || x.name) + ':' + x.qty; }).sort().join('|');
           if (a.dupGate(this, function () { var d0 = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()); return a.db.collection('sales').where('day', '==', d0).get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(), at = a.toDate(x.at); if (x.status === 'annulee' || Math.round(+x.total || 0) !== Math.round(t) || !at || Date.now() - at.getTime() > 30 * 6e4) return; if ((x.items || []).map(function (i) { return (i.pid || i.name) + ':' + i.qty; }).sort().join('|') === sig) l.push('Vente ' + (x.no || '') + ' · ' + a.fmt(x.total) + ' F à ' + at.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }) + ((x.client || {}).name ? ' · ' + x.client.name : '')); }); return l; }); }, 'Cette vente')) return;
-          var btn = this, rec = RB ? RB.get() : {}; btn.disabled = true; btn.textContent = 'Enregistrement…';
+          var btn = this, RC = RB ? RB.get() : {}; /* RC : les reçus ; rec reste le montant reçu en espèces */ btn.disabled = true; btn.textContent = 'Enregistrement…';
           PK.save().then(function () { return saveSale({ co: K, pay: m, split: split, received: m === 'especes' ? rec : (m0 === 'especes' ? rec : (m === 'credit' ? 0 : t)), change: m === 'especes' ? rec - t : (m0 === 'especes' ? rec - D : 0), vehicle: g.vehicle, driver: g.driver, ckey: cl && cl.key, client: cl && (cl.name || cl.phone) ? { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25), lastName: cl.lastName, firstName: cl.firstName, email: cl.email, address: cl.address } : null }); })
             .then(function (sale) {
               if (!av || !sale || !sale.id || sale.offline) return sale;
@@ -617,7 +617,7 @@
             })
             .then(function (sale) {
               /* Le reçu joint part sur le paiement de son moyen, sinon sur la vente (v1000). */
-              if (sale && sale.id && Object.keys(rec).length && window.SU_PREUVE) window.SU_PREUVE.send({ sale: sale.id, pays: sale._pays, rec: rec });
+              if (sale && sale.id && Object.keys(RC).length && window.SU_PREUVE) window.SU_PREUVE.send({ sale: sale.id, pays: sale._pays, rec: RC });
               /* La commission de la vendeuse : notée par le relais sur la vente qui vient d'être enregistrée (jamais deux, elle suit l'annulation de la facture). */
               if (venSel && sale && sale.id && window.SU_CLIENTS && SU_CLIENTS.waCall) { var vs = venSel; setTimeout(function () { SU_CLIENTS.waCall('/wa/vendeuse', { id: sale.id, v: vs, name: A().myName() }).then(function (j) { A().toast(j && j.msg || 'Commission notée'); }, function (e) { A().toast('Commission d\'Awa et Fatima pas notée (' + ((e && e.error) || 'réseau') + ') : dites-le à l\'assistant ou notez-la dans Dépenses.'); }); }, 1500); }
               var FQ = fromQuote; close(); cart = []; disc = 0; drawCart(); if (FQ && FQ.id) quoteSold(FQ.id, sale); fromQuote = null; var AF = window.SU_ASKFOR; if (AF && window.SU_ECH) { window.SU_ECH.invoiceDone(AF, sale); window.SU_ASKFOR = null; paySheet.afSet = 0; } doneSheet(sale); })
