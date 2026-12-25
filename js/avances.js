@@ -9,6 +9,7 @@
   var NM = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque' }, MOD = ['especes', 'wave', 'om', 'virement', 'cheque'];
   var CO = { SA: 'Saloum Automobile', SUNUS: 'Saloum Univers Services Groupe' }, LOGO = { SA: 'img/saloum-automobile.png', SUNUS: 'img/logo-su.png' };
   function A() { return window.SU; }
+  function low(m) { return m === 'wave' || m === 'om' ? NM[m] : String(NM[m] || m || '').toLowerCase(); }
   function R(n) { return Math.round(+n || 0); }
   function F(n) { return A().fmt(R(n)) + ' F'; }
   function ms(t) { var d = t ? A().toDate(t) : null; return d ? +d : Date.now(); }
@@ -65,7 +66,7 @@
       $('avGo').onclick = function () {
         var m = amt(), mode = rad(el, 'avm'), txt = $('avT').value.trim(), btn = this, rec = RB ? RB.get() : {};
         if (!(m > 0)) return a.toast('Écrivez la somme reçue'); if (!mode) return a.toast('Touchez comment l\'argent est arrivé'); if (!co) return a.toast('Touchez la société chez qui l\'argent est arrivé'); if (RB && RB.busy()) return a.toast('Le reçu est en train de partir : attendez un instant');
-        if (a.dupGate(btn, function () { return Promise.resolve((o.L || []).filter(function (x) { return x.m === m && dD(x.t) === dD(Date.now()); }).map(function (x) { return 'Avance de ' + F(x.m) + ' déjà notée aujourd\'hui en ' + (NM[x.p.mode] || x.p.mode) + ' pour ' + o.name; })); }, 'Cette avance')) return;
+        if (a.dupGate(btn, function () { return Promise.resolve((o.L || []).filter(function (x) { return x.m === m && dD(x.t) === dD(Date.now()); }).map(function (x) { return 'Avance de ' + F(x.m) + ' déjà notée aujourd\'hui en ' + low(x.p.mode) + ' pour ' + o.name; })); }, 'Cette avance')) return;
         if (window.SU_VERIF && window.SU_VERIF.gate(btn, { lines: [{ m: mode, a: m }], noPlace: true, to: o.name, what: 'Avance reçue du client' })) return;
         btn.disabled = true;
         call({ action: 'noter', key: o.key, client: o.name, amount: m, mode: mode, co: co, note: txt, send: !!($('avS') && $('avS').checked) }).then(function (j) {
@@ -83,7 +84,7 @@
       '<div class="field"><span>Pour quelle facture</span><div class="card list" id="auL">' + window.SU_NEUF(O, function (s) { return s.oldAt || s.at; }).map(function (s) { var t = s.oldAt ? new Date(s.oldAt) : a.toDate(s.at); return '<label class="item" style="cursor:pointer"><input type="radio" name="auf" value="' + esc(s.id) + '"' + (cur === s ? ' checked' : '') + '><span class="grow"><b>' + esc(s.no) + '</b>' + (t ? ' <span class="small muted">' + dD(t) + '</span>' : '') + '<div class="small muted">' + esc((s.items || []).map(function (i) { return i.name; }).join(', ').slice(0, 110)) + '</div></span><b style="color:#b3261e">reste ' + F(s.left) + '</b></label>'; }).join('') + '</div></div>' +
       '<label class="field"><span>Somme prise sur l\'avance (F)</span><input class="input" id="auA" type="number" inputmode="numeric" min="1"></label><div class="note" id="auN" hidden></div><button class="btn full" id="auGo" style="margin-top:8px">Enregistrer</button>', function (el, close) {
       var $ = function (i) { return el.querySelector('#' + i); }, hand = false;
-      var paint = function () { if (!cur) return; if (!hand) $('auA').value = Math.min(R(cur.left), tot); var v = R($('auA').value), n = $('auN'); n.hidden = !(v > 0); n.innerHTML = 'Il restera <b>' + F(Math.max(0, R(cur.left) - v)) + '</b> à payer sur ' + esc(cur.no) + ', et <b>' + F(Math.max(0, tot - v)) + '</b> d\'avance.'; };
+      var paint = function () { if (!cur) return; if (!hand) $('auA').value = Math.min(R(cur.left), tot); var v = R($('auA').value), n = $('auN'); n.hidden = !(v > 0); n.innerHTML = '<span>Il restera <b>' + F(Math.max(0, R(cur.left) - v)) + '</b> à payer sur ' + esc(cur.no) + ', et <b>' + F(Math.max(0, tot - v)) + '</b> d\'avance.</span>'; };
       $('auL').onchange = function () { var k = rad(el, 'auf'); cur = O.filter(function (s) { return s.id === k; })[0] || null; hand = false; paint(); }; $('auA').oninput = function () { hand = true; paint(); }; paint();
       $('auGo').onclick = function () {
         var v = R($('auA').value), btn = this; if (!cur) return a.toast('Touchez la facture à payer'); if (!(v > 0)) return a.toast('Écrivez la somme'); if (v > tot) return a.toast('Son avance est de ' + F(tot) + ' seulement'); if (v > R(cur.left)) return a.toast('Il reste seulement ' + F(cur.left) + ' à payer sur cette facture');
@@ -113,7 +114,7 @@
 
   /* ---------- « Annuler » : notée par erreur ---------- */
   function cancel(o, x, done) {
-    var a = A(); a.sheet('<h2>Annuler cette avance</h2><div class="small muted">' + a.esc(o.name) + ' · ' + F(x.m) + ' en ' + a.esc(NM[x.p.mode] || x.p.mode) + ', le ' + dT(x.t) + '</div><div class="note" style="margin-top:8px">Seulement si elle a été notée par erreur. Si vous rendez l\'argent au client, touchez plutôt « Rendre ».</div><label class="field"><span>Motif (obligatoire)</span><input class="input" id="axW" maxlength="150" placeholder="ex. notée deux fois"></label><button class="btn danger full" id="axGo">Annuler l\'avance</button>', function (el, close) {
+    var a = A(); a.sheet('<h2>Annuler cette avance</h2><div class="small muted">' + a.esc(o.name) + ' · ' + F(x.m) + ' en ' + a.esc(low(x.p.mode)) + ', le ' + dT(x.t) + '</div><div class="note" style="margin-top:8px">Seulement si elle a été notée par erreur. Si vous rendez l\'argent au client, touchez plutôt « Rendre ».</div><label class="field"><span>Motif (obligatoire)</span><input class="input" id="axW" maxlength="150" placeholder="ex. notée deux fois"></label><button class="btn danger full" id="axGo">Annuler l\'avance</button>', function (el, close) {
       el.querySelector('#axGo').onclick = function () { var w = el.querySelector('#axW').value.trim(), btn = this; if (w.length < 3) return a.toast('Écrivez le motif'); btn.disabled = true; call({ action: 'annuler', id: x.id, why: w }).then(function (r) { close(); a.toast(r.msg || 'Avance annulée'); if (done) done(); }, function (e) { btn.disabled = false; a.toast('Refusé : ' + why(e)); }); };
     });
   }
@@ -125,11 +126,11 @@
   }
 
   /* ---------- La carte « Avances » de la fiche du client ---------- */
-  function outTxt(p) { return (p.rendA ? 'Rendu au client en ' + (NM[p.mode] || p.mode) : 'Utilisé sur la facture ' + (p.toSaleNo || '')) + ' : ' + F(-p.amount) + ', le ' + dD(ms(p.at)) + (p.byName ? ', par ' + p.byName : ''); }
+  function outTxt(p) { return (p.rendA ? 'Rendu au client en ' + low(p.mode) : 'Utilisé sur la facture ' + (p.toSaleNo || '')) + ' : ' + F(-p.amount) + ', le ' + dD(ms(p.at)) + (p.byName ? ', par ' + p.byName : ''); }
   function card(el, o) {
     if (!el) return; var a = A(), esc = a.esc, L = o.L || [], X = (o.pays || []).filter(function (p) { return p.avc && p.off; }), l = window.SU_NEUF(L.concat(X.map(function (p) { return { id: p.id, p: p, m: R(p.amount), left: 0, t: ms(p.at), out: [], off: true }; })), function (x) { return x.t; });
     if (!l.length) { el.innerHTML = ''; return; }
-    el.innerHTML = '<div class="card"><div class="card-h"><span>Avances <span class="muted small">' + (sum(L) ? F(sum(L)) + ' à utiliser' : 'tout est utilisé') + '</span></span></div><div class="list">' + l.map(function (x, i) {
+    el.innerHTML = '<div class="card"><div class="card-h"><span>Avances <span class="muted small">' + (sum(L) ? F(sum(L)) + ' à utiliser' : 'rien en attente') + '</span></span></div><div class="list">' + l.map(function (x, i) {
       if (x.off) return '<div class="item"><div class="grow small muted"><s>' + F(x.m) + ' · ' + esc(NM[x.p.mode] || '') + ' · ' + dD(x.t) + '</s><div>Annulée' + (x.p.offByName ? ' par ' + esc(x.p.offByName) : '') + ' : ' + esc(x.p.offWhy || '') + '</div></div></div>';
       var whole = x.left === x.m && !x.out.length;
       return '<div class="item pv-it"><div class="grow"><div><b>' + F(x.m) + '</b> · ' + esc(NM[x.p.mode] || x.p.mode) + ' <span class="badge ' + (x.left > 0 ? 'warn' : 'grey') + '">' + (x.left > 0 ? (whole ? 'à utiliser' : 'reste ' + F(x.left)) : 'terminée') + '</span></div><div class="small muted">' + esc(['reçue le ' + dT(x.t), CO[x.p.co] || '', x.p.avNo || '', x.p.byName ? 'notée par ' + x.p.byName : ''].filter(Boolean).join(' · ')) + '</div>' +
@@ -144,7 +145,7 @@
   /* Comptes de caisse › « Avances des clients » : à qui est cet argent ; toucher un client ouvre sa fiche. */
   function who(el, close) {
     if (!el) return; el.innerHTML = '<div class="empty">Chargement…</div>';
-    all().then(function (L) { if (!el.isConnected) return; var a = A(); el.innerHTML = '<div class="note" style="margin-top:10px">Cet argent est déjà dans « Où est l\'argent », mais il est encore aux clients : il n\'est pas dans l\'argent de l\'entreprise tant qu\'il n\'est pas sur une facture.</div>' + (L.length ? '<div class="card list" style="margin-top:8px"><div class="card-h">À qui est cet argent</div>' + window.SU_NEUF(L, function (x) { return x.t; }).map(function (x) { return '<a class="item" href="#/clients/' + encodeURIComponent(x.p.clientKey || '') + '"><span class="grow"><b>' + a.esc(x.p.clientName || 'Client') + '</b><div class="small muted">' + a.esc('reçu le ' + dD(x.t) + ' en ' + (NM[x.p.mode] || x.p.mode) + (x.p.note ? ' · « ' + x.p.note + ' »' : '')) + '</div></span><b>' + F(x.left) + '</b></a>'; }).join('') + '</div>' : ''); if (close) [].forEach.call(el.querySelectorAll('a.item'), function (n) { n.addEventListener('click', function () { close(); }); }); }, function () { el.innerHTML = ''; });
+    all().then(function (L) { if (!el.isConnected) return; var a = A(); el.innerHTML = '<div class="note" style="margin-top:10px">Cet argent est déjà dans « Où est l\'argent », mais il est encore aux clients : il n\'est pas dans l\'argent de l\'entreprise tant qu\'il n\'est pas sur une facture.</div>' + (L.length ? '<div class="card list" style="margin-top:8px"><div class="card-h">À qui est cet argent</div>' + window.SU_NEUF(L, function (x) { return x.t; }).map(function (x) { return '<a class="item" href="#/clients/' + encodeURIComponent(x.p.clientKey || '') + '"><span class="grow"><b>' + a.esc(x.p.clientName || 'Client') + '</b><div class="small muted">' + a.esc('reçu le ' + dD(x.t) + ' en ' + low(x.p.mode) + (x.p.note ? ' · « ' + x.p.note + ' »' : '')) + '</div></span><b>' + F(x.left) + '</b></a>'; }).join('') + '</div>' : ''); if (close) [].forEach.call(el.querySelectorAll('a.item'), function (n) { n.addEventListener('click', function () { close(); }); }); }, function () { el.innerHTML = ''; });
   }
   window.SU_AVANCE = { open: open, all: all, alerts: alerts, sum: sum, note: note, use: use, give: give, cancel: cancel, card: card, who: who, canNote: canNote, canUse: canUse };
 })();
