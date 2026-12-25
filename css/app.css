@@ -2903,7 +2903,13 @@ button.co-pick .co-tx{overflow-wrap:break-word;text-align:left}
 .sv-acts{display:flex;flex-wrap:wrap;gap:8px}
 .sv-acts .btn{flex:1 1 150px}
 .sv-pk{margin:-4px 0 10px;padding:0}
-.sv-pk .item{width:100%;text-align:left;background:none;border-left:0;border-right:0;border-bottom:0;cursor:pointer;font:inherit}
+.sv-pk .item,.sv-ch button.item{width:100%;text-align:left;background:none;border-left:0;border-right:0;border-bottom:0;cursor:pointer;font:inherit}
+/* Un nom long passe à la ligne au lieu de couvrir « Client », « Ouvrier »… (v991) */
+.sv-inf .item>.grow{min-width:34%}
+.sv-inf .item>b{flex:0 1 auto;min-width:0;text-align:right;overflow-wrap:anywhere}
+.sv-ch{max-height:60vh;overflow:auto;padding:0}
+.sv-ch .item[disabled]{opacity:.6;cursor:default}
+.sv-ch .sv-hd{background:#eaf5e6;padding-top:8px;padding-bottom:8px}
 button.item#oI{width:100%;text-align:left;background:none;border-left:0;border-right:0;border-bottom:0;cursor:pointer;font:inherit}
 .svx-k{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .svx-k .kpi{margin:0}
