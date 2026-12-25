@@ -2873,23 +2873,3 @@ button.co-pick .co-tx{overflow-wrap:break-word;text-align:left}
 .su-choix-o:disabled{color:#6f776b;cursor:default}
 .su-choix-o:active{background:#eef4ea}
 .su-choix-g{padding:10px 16px 4px;font-size:13px;font-weight:700;color:var(--vert-fonce);background:#f6f8f3}
-
-/* Comptes de caisse après le nouveau départ (v979) : une carte par société, avec ses sous-comptes. Vert : Saloum Univers Services Groupe ; rouge : Saloum Automobile. */
-.cm-fams{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;align-items:start;margin-bottom:12px}
-.cm-fam{border:1px solid var(--trait);border-radius:14px;background:#fff;overflow:hidden}
-.cm-fh{display:flex;align-items:center;gap:12px;padding:13px 14px;color:#fff}
-.cm-fv1 .cm-fh{background:#24561c}.cm-fr1 .cm-fh{background:#a32a22}
-.cm-fi{flex:none;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#fff}
-.cm-fv1 .cm-fi{color:#24561c}.cm-fr1 .cm-fi{color:#a32a22}
-.cm-ft{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left}
-.cm-ft b{font-size:15px;line-height:1.25}
-.cm-ft .small{line-height:1.25}
-.cm-fh .cm-ft b{font-size:16px}.cm-fh .cm-ft .small{color:#fff}
-.cm-fam .cm-fv{flex:none;font-size:15.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.cm-fam .cm-fv.neg{color:#c1502a}
-.cm-fr{display:flex;align-items:center;gap:8px;width:100%;padding:11px 14px;border:0;border-top:1px solid var(--trait);background:#fff;color:inherit;font:inherit;cursor:pointer}
-.cm-fr:hover{background:#f6faf4}
-.cm-fr:focus-visible{outline:3px solid #9cc48c;outline-offset:-3px}
-.cm-fs{padding-left:28px}
-.cm-fs .cm-ft b{font-weight:600}
-@media (max-width:520px){.cm-fams{grid-template-columns:minmax(0,1fr)}.cm-fh{flex-wrap:wrap}.cm-fh .cm-fv{margin-left:auto;font-size:17px}}
