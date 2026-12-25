@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   window.SU_VIEWS = window.SU_VIEWS || {};
-  var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', credit: 'À crédit', cheque: 'Chèque', echange: 'Échange' };
+  var PAY = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque', credit: 'À crédit', echange: 'Échange' };
   var cart = [], st = { q: '', shop: 'tout' }, products = [], fromQuote = null;
   /* Remise sur toute la vente, en francs (demande du propriétaire, 12/12/2026 : « les remises ne viennent pas des fois, dans tous les endroits ») :
      écrite sur la vente (discount), montrée sur le panier, la facture PDF et le ticket ; celle d'un devis passe à la caisse avec lui. */
@@ -105,6 +105,7 @@
       '<div class="stack" id="cStep3" hidden><b>4. Les produits' + (curSite ? ' · stock de ' + esc(curSite) : '') + '</b>' +
       '<label class="search">' + a.I.search + '<input id="cq" type="search" autocomplete="off" placeholder="Chercher ou scanner un produit" aria-label="Chercher un produit" value="' + esc(st.q) + '">' +
       ('BarcodeDetector' in window ? '<button class="icon-btn" id="cScan" type="button" aria-label="Scanner un code-barres"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2M8 9v6M11 9v6M14 9v6M17 9v6"/></svg></button>' : '') + '</label>' +
+      (agroSeller() ? '' : '<button type="button" class="btn ghost sm pos-mo" id="cMo">Ajouter main d\'œuvre ou diagnostic</button>') +
       '<div class="chips" id="cSh">' + [['tout', 'Tout'], ['auto', 'Auto'], ['agro', 'Fruits'], ['legumes', 'Légumes'], ['cereales', 'Céréales'], ['tilapia', 'Poissons'], ['pep', 'Pépinière']].map(function (s) { return '<button class="chip' + (st.shop === s[0] ? ' on' : '') + '" data-h="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>' +
       '<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">' + (a.sortBar ? a.sortBar('pieces') : '') + '<span class="grow"></span><div class="chips pos-vue" id="cVue" role="group" aria-label="Affichage des produits"><button type="button" class="chip" data-v="l">Liste</button><button type="button" class="chip" data-v="c">Cases</button></div>' + (FX ? FX.bar() : '') + '</div>' +
       '<div class="tiles" id="cTiles"><div class="empty">Chargement…</div></div></div></div>' +
@@ -126,7 +127,7 @@
     mainPK = window.SU_PICK.mount(document.getElementById('cPick'), { vehicle: agroSeller() ? 'none' : 'optional', init: init0 && (init0.name || init0.phone) ? { name: init0.name, phone: init0.phone, plate: init0.plate || '', key: init0.key, tw: init0.tw } : null, onChange: function () { steps(); slotSave(); cart.forEach(function (it) { remApply(it, products.filter(function (x) { return x.id === it.pid; })[0]); }); } });
     slotInit = null; drawSlots();
     document.getElementById('cSlots').onclick = function (e) { var b = e.target.closest('[data-slot]'); if (b) slotGo(+b.dataset.slot); };
-    document.getElementById('cCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; agroOn = b.dataset.co === 'AGRO'; payCo = agroOn ? 'SUNUS' : b.dataset.co; coChosen = true; agroLook(); drawTiles(); keepCo(); slotSave(); this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); steps(); };
+    document.getElementById('cCo').onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; if (b.dataset.co === 'AGRO' && cart.some(isMo)) return a.toast('Une vente Saloum Agro n\'a pas de main d\'œuvre : retirez-la d\'abord du panier'); agroOn = b.dataset.co === 'AGRO'; payCo = agroOn ? 'SUNUS' : b.dataset.co; coChosen = true; agroLook(); drawTiles(); keepCo(); slotSave(); this.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); steps(); };
     /* Vente terminée : tout revient à zéro (client, véhicule, entreprise, boutique, recherche, panier). Le vendeur choisit tout lui-même. */
     resetSale = function () {
       zero(); var q = document.getElementById('cq'); if (q) q.value = '';
@@ -192,6 +193,7 @@
     };
     var afx = document.getElementById('afX'); if (afx) afx.onclick = function () { window.SU_ASKFOR = null; paySheet.afSet = 0; location.hash = '#/echanges'; };
     document.getElementById('cSh').onclick = function (e) { var b = e.target.closest('[data-h]'); if (!b) return; st.shop = b.dataset.h; this.querySelectorAll('.chip').forEach(function (x) { x.classList.toggle('on', x === b); }); drawTiles(); };
+    var mob = document.getElementById('cMo'); if (mob) mob.onclick = function () { moSheet(-1); };
     var sc = document.getElementById('cScan');
     if (sc) sc.onclick = function () { scanOnce(function (code) { var pid = window.SU_CODE_TO_ID ? SU_CODE_TO_ID(code) : ''; var p = products.filter(function (x) { return x.barcode === code || (pid && x.id === pid); })[0]; if (p) add(p.id); else a.toast('Code ' + code + ' inconnu'); }); };
     S().watchProducts(function (l) { products = l || []; drawSites(); drawTiles(); drawCart(); });
@@ -293,10 +295,14 @@
       '<div class="list">' + (cart.length ? cart.map(function (it, i) {
         if (SU_IS_AGRO(it.cat)) { var uu = (window.SU_UNITS || {})[it.unit] || it.unit; return '<div class="item cart-it cart-ag"><div class="grow"><div class="ellipsis"><b>' + esc(it.name) + '</b></div><div class="small muted">' + a.fmt(it.price) + ' F / ' + esc(uu) + '</div></div>' +
           '<button type="button" class="btn sm ghost ag-q" data-ag="' + i + '" aria-label="Changer le poids ou le montant">' + (it.kgs ? a.qty(it.kgs) + ' kg' : a.qty(it.qty) + ' ' + esc(uu) + (it.unit === 'plant' && it.qty > 1 ? 's' : '')) + ' ✎</button><b class="lt">' + a.fmt(Math.round(it.qty * it.price)) + '</b><button type="button" class="x-btn btn-retirer" data-x="' + i + '" aria-label="Retirer ' + esc(it.name) + ' du panier" title="Retirer du panier">Retirer</button></div>'; }
+        /* Main d'œuvre ou diagnostic (v1000) : une touche « 1 × 15 000 F ✎ » change le travail, la quantité et le prix. */
+        if (isMo(it)) return '<div class="item cart-it cart-ag"><div class="grow"><div class="ellipsis"><b>' + esc(it.name) + '</b></div><div class="small muted">' + (it.kind === 'diag' ? 'Diagnostic' : 'Main d\'œuvre') + '</div>' + a.warBtn(it.warranty, 'data-w="' + i + '"') + '</div>' +
+          '<button type="button" class="btn sm ghost ag-q" data-mo="' + i + '" aria-label="Changer le travail, la quantité ou le prix">' + a.qty(it.qty) + ' × ' + a.fmt(it.price) + ' F ✎</button><b class="lt">' + a.fmt(Math.round(it.qty * it.price)) + '</b><button type="button" class="x-btn btn-retirer" data-x="' + i + '" aria-label="Retirer ' + esc(it.name) + ' du panier" title="Retirer du panier">Retirer</button></div>';
         return '<div class="item cart-it"><div class="grow"><div class="ellipsis"><b>' + esc(it.name) + '</b></div><div class="small muted">' + a.fmt(it.price) + ' F' + (it.unit !== 'piece' ? ' / ' + esc((window.SU_UNITS || {})[it.unit] || it.unit) : '') + '</div>' + a.warBtn(it.warranty, 'data-w="' + i + '"') + '</div>' +
           '<div class="qty"><button class="icon-btn" data-m="' + i + '" aria-label="Moins">−</button><button class="qv" data-e="' + i + '" aria-label="Changer la quantité">' + a.qty(it.qty) + '</button><button class="icon-btn" data-p="' + i + '" aria-label="Plus"' + (function () { var p = products.filter(function (x) { return x.id === it.pid; })[0], mx = p && !p.own ? S().qtyAt(p, site()) : null; return mx !== null && it.qty + 1 > mx ? ' disabled title="Tout le stock est dans le panier"' : ''; })() + '>+</button></div>' +
           '<b class="lt">' + a.fmt(Math.round(it.qty * it.price)) + '</b><button type="button" class="x-btn btn-retirer" data-x="' + i + '" aria-label="Retirer ' + esc(it.name) + ' du panier" title="Retirer du panier">Retirer</button></div>';
       }).join('') : '<div class="empty">Touchez un produit pour l\'ajouter.</div>') + '</div>' +
+      (coChosen && !agroOn && !agroSeller() ? '<div class="cart-mo"><button type="button" class="btn sm ghost" id="cMo2">Ajouter main d\'œuvre ou diagnostic</button></div>' : '') +
       (cart.length && (discNow() || canDisc()) ? '<div class="item" style="display:flex;align-items:center;gap:10px"><span class="grow" style="flex:1">' + (discNow() ? 'Remise <span class="small muted">(articles ' + a.fmt(t) + ' F)</span>' : '<span class="muted">Pas de remise</span>') + '</span>' + (discNow() ? '<b style="color:var(--rouge)">− ' + a.fmt(discNow()) + ' F</b>' : '') + (canDisc() ? '<button type="button" class="btn sm ghost" id="cDisc">' + (discNow() ? 'Changer' : 'Faire une remise') + '</button>' : '') + '</div>' : '') +
       (cart.length ? '<div class="item" style="display:flex;align-items:center;gap:10px"><b class="grow" style="flex:1">Total</b><b style="font-size:20px">' + a.fmt(net()) + ' F</b></div><div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:8px"><button class="btn full" id="cPay">Encaisser</button><div class="row" style="gap:8px;justify-content:center"><button class="btn ghost sm" id="cSee" title="Voir la vente en PDF (A4), sans rien enregistrer">Voir en PDF</button><button class="btn ghost sm" id="cClear">Vider le panier</button></div></div>' : '');
     if (bar) bar.innerHTML = cart.length ? '<div class="grow"><div class="small muted">' + a.fmt(count()) + ' article' + (count() > 1 ? 's' : '') + '</div><b style="font-size:20px">' + a.fmt(net()) + ' F</b></div><button class="btn ghost" id="cShow">Panier</button><button class="btn" id="cPay2">Encaisser</button>' : '';
@@ -306,6 +312,7 @@
     on('[data-p]', function () { var it = cart[+this.dataset.p]; var p = products.filter(function (x) { return x.id === it.pid; })[0], max = p && !p.own ? S().qtyAt(p, site()) : null; if (max !== null && it.qty + 1 > max) return a.toast('Stock insuffisant'); it.qty += 1; drawCart(); });
     on('[data-e]', function () { qtySheet(+this.dataset.e); });
     on('[data-ag]', function () { var i = +this.dataset.ag, it = cart[i], p = products.filter(function (x) { return x.id === it.pid; })[0]; if (p) agroSell(p, i); else qtySheet(i); });
+    on('[data-mo]', function () { moSheet(+this.dataset.mo); }); on('#cMo2', function () { moSheet(-1); });
     on('[data-w]', function () { var it = cart[+this.dataset.w]; a.warSheet(it.warranty || '', function (v) { it.warranty = v; drawCart(); }); });
     on('[data-x]', function () { cart.splice(+this.dataset.x, 1); drawCart(); });
     var pay = function () { harvGate(paySheet); };
@@ -321,12 +328,12 @@
     var a = A(), D = window.SU_DOCS; if (!D || !window.SU_FIND || !cart.length) return;
     var act = SU_ACT_OF(cart.map(function (x) { return { cat: x.cat || '', qty: x.qty, price: x.price, kind: x.unit === 'service' ? 'mo' : '' }; }));
     var K = coInfo(act === 'agro' ? 'SUNUS' : payCo, act), g = mainPK ? mainPK.get() : {}, c = g.client || {}, groups = {};
-    cart.forEach(function (it) { var k = it.unit === 'service' ? "Main d'œuvre" : (window.SU_IS_AGRO && window.SU_IS_AGRO(it.cat)) ? 'Produits' : 'Pièces'; (groups[k] = groups[k] || []).push([it.name, a.qty(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), a.warSub(it)]); });
+    cart.forEach(function (it) { var k = it.unit === 'service' ? (it.kind === 'diag' ? 'Diagnostic' : "Main d'œuvre") : (window.SU_IS_AGRO && window.SU_IS_AGRO(it.cat)) ? 'Produits' : 'Pièces'; (groups[k] = groups[k] || []).push([it.name, a.qty(it.qty) + ' × ' + a.fmt(it.price), Math.round(it.qty * it.price), a.warSub(it)]); });
     var V = g.vehicle ? { plate: g.vehicle.plate, brand: g.vehicle.brand || '', model: g.vehicle.model || '', vin: g.vehicle.vin || '', fuel: g.vehicle.fuel || '' } : undefined;
     window.SU_FIND.viewPdf(function () {
       return D.invoice({ title: 'APERÇU DE LA VENTE', badge: ['PAS ENCORE PAYÉE', [110, 112, 118]], company: (function (c) { return c && act === 'agro' && window.SU_AGRO_CO ? window.SU_AGRO_CO(c) : c; })(window.SU_COS ? window.SU_COS()[K.co] : null) || undefined, tva: K.rate ? { rate: K.rate, amount: K.tva, ht: K.ht } : null, no: null, date: new Date(),
         client: { name: c.name || '', phone: c.phone || '', address: c.address || '', email: c.email || '' }, vehicle: V,
-        sections: ['Pièces', 'Produits', "Main d'œuvre"].filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), fee: 0, disc: discNow(), total: K.ttc, paid: 0, left: K.ttc });
+        sections: ['Pièces', 'Produits', "Main d'œuvre", 'Diagnostic'].filter(function (k) { return groups[k]; }).map(function (k) { return { title: k, rows: groups[k] }; }), fee: 0, disc: discNow(), total: K.ttc, paid: 0, left: K.ttc });
     }, 'Apercu-vente.pdf', '', '');
   }
   /* Vente de fruits, légumes et poissons, simplifiée (demande du propriétaire, 12/12/2026 : « simplifier la vente de fruits et légumes à la caisse
@@ -378,6 +385,42 @@
           close(); drawCart(); a.toast(p.name + ' : ' + a.qty(q) + ' ' + U + ' = ' + a.fmt(Math.round(q * P)) + ' F');
         };
         if ($('#agDel')) $('#agDel').onclick = function () { cart.splice(idx, 1); close(); drawCart(); };
+      });
+  }
+  /* Main d'œuvre ou diagnostic à la caisse, comme dans un devis (Cheikh, 25/12/2026, v1000 : « dans la caisse, pouvoir ajouter la main d'œuvre comme dans le devis ») :
+     le travail, la quantité et le prix ; même ligne que celle d'un devis (sans produit ni stock, `kind` mo / diag) : la facture la range à part et l'argent va tout seul
+     dans le sous-compte « Main d'œuvre » ou « Diagnostic » de la société qui facture. Les prestations du catalogue de l'atelier se proposent pendant qu'on écrit. */
+  var LABS = null;
+  function isMo(x) { return !!x && !x.pid && x.unit === 'service'; }
+  function moSheet(i) {
+    var a = A(), esc = a.esc, it = i >= 0 ? cart[i] : null, kd = it ? it.kind || 'mo' : 'mo', hand = !!it;
+    if (!it && agroOn) return a.toast('Une vente Saloum Agro n\'a pas de main d\'œuvre');
+    a.sheet('<h2>' + (it ? 'Modifier la ligne' : 'Main d\'œuvre ou diagnostic') + '</h2><div class="stack" style="gap:10px"><label class="field"><span>Quel travail ? *</span><input class="input" id="moN" maxlength="120" autocomplete="off" placeholder="ex. remplacement plaquettes" value="' + esc(it ? it.name : '') + '"></label><div class="card list" id="moR" hidden></div>' +
+      '<div class="field"><span>C\'est</span><div class="seg" id="moK"><button type="button" data-k="mo">Main d\'œuvre</button><button type="button" data-k="diag">Diagnostic</button></div></div>' +
+      '<label class="field"><span>Quantité</span><input class="input" id="moQ" type="number" inputmode="decimal" step="any" min="0" value="' + (it ? it.qty : 1) + '"></label>' +
+      '<label class="field"><span>Prix (F) *</span><input class="input" id="moP" type="number" inputmode="numeric" min="0" value="' + (it ? it.price : '') + '"></label>' +
+      '<div class="note" id="moT"></div><button class="btn full" id="moOk">' + (it ? 'Enregistrer' : 'Ajouter au panier') + '</button>' + (it ? '<button class="btn danger full" id="moX">Retirer du panier</button>' : '') + '</div>',
+      function (el, close) {
+        var $ = function (x) { return el.querySelector('#' + x); }, q = function () { return Math.round((parseFloat(String($('moQ').value).replace(',', '.')) || 0) * 1000) / 1000; }, p = function () { return Math.max(0, Math.round(+$('moP').value || 0)); };
+        var kSet = function (k) { kd = k; [].forEach.call($('moK').children, function (b) { b.classList.toggle('on', b.dataset.k === k); }); show(); };
+        var show = function () { $('moT').innerHTML = 'Total : <b>' + a.fmt(Math.round(q() * p())) + ' F</b>, dans « ' + (kd === 'diag' ? 'Diagnostic' : 'Main d\'œuvre') + ' » sur la facture.'; };
+        $('moK').onclick = function (e) { var b = e.target.closest('[data-k]'); if (b) { hand = true; kSet(b.dataset.k); } };
+        var sug = function () {
+          var t = $('moN').value.trim().toLowerCase(), box = $('moR'), nz = function (x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+          if (!LABS || t.length < 2) { box.hidden = true; return; }
+          var l = LABS.filter(function (x) { return nz(x.name).indexOf(nz(t)) >= 0 && nz(x.name) !== nz(t); }).slice(0, 6); box.hidden = !l.length;
+          box.innerHTML = l.map(function (x, k) { return '<button type="button" class="item" data-l="' + k + '" data-noic><span class="grow">' + esc(x.name) + '</span><b>' + (x.price > 0 ? a.fmt(x.price) + ' F' : '') + '</b></button>'; }).join('');
+          [].forEach.call(box.querySelectorAll('[data-l]'), function (b) { b.onclick = function () { var x = l[+b.dataset.l]; $('moN').value = String(x.name).slice(0, 120); if (x.price > 0) { $('moP').value = x.price; } if (!hand) kSet(/diag|programm|codage/i.test(x.name + ' ' + (x.cat || '')) ? 'diag' : 'mo'); box.hidden = true; show(); }; });
+        };
+        $('moN').oninput = function () { if (!hand) kSet(/diag|programm|codage/i.test(this.value) ? 'diag' : 'mo'); sug(); };
+        $('moQ').oninput = $('moP').oninput = show; kSet(kd);
+        if (!LABS) a.fastGet(a.db.collection('labor')).then(function (s) { var l = []; s.forEach(function (d) { var x = d.data(); if (x.active !== false && x.name) l.push(x); }); LABS = l; if (document.body.contains(el)) sug(); }, function () {});
+        $('moOk').onclick = function () {
+          var n = $('moN').value.trim().slice(0, 120); if (n.length < 2) return a.toast('Écrivez quel travail'); if (!(q() > 0)) return a.toast('Écrivez la quantité'); if (!(p() > 0)) return a.toast('Écrivez le prix de : ' + n);
+          if (it) { it.name = n; it.qty = q(); it.price = p(); it.kind = kd; } else cart.push({ pid: '', name: n, ref: '', unit: 'service', qty: q(), price: p(), cat: 'bmw', kind: kd, warranty: '' });
+          close(); drawCart(); if (!it) a.toast('Ajouté au panier');
+        };
+        if ($('moX')) $('moX').onclick = function () { cart.splice(i, 1); close(); drawCart(); };
       });
   }
   function qtySheet(i) {
@@ -470,7 +513,7 @@
       '<div class="field"><span>Mode de paiement</span><div class="roles">' + Object.keys(PAY).map(function (k, i) { return '<label class="choice"><input type="radio" name="pm" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><b>' + PAY[k] + '</b></label>'; }).join('') +
         /* Plusieurs moyens, pour tous ceux qui vendent (demande du propriétaire, 13/12/2026 : « pour toutes les ventes, n'importe quelle place ou façon de vente ») :
            une partie en espèces, une partie par Wave… et, s'il reste, à crédit. L'échange reste au gérant et au comptable (canSplit). */
-        '<label class="choice"><input type="radio" name="pm" value="plus"><b>Plusieurs moyens</b></label></div></div><div id="pMulti" hidden></div>' +
+        '<label class="choice"><input type="radio" name="pm" value="plus"><b>Plusieurs moyens</b></label></div></div><div id="pMulti" hidden></div><div id="pRecu" hidden></div>' + /* reçu Wave, Orange Money, virement, chèque (v1000) */
       '<div id="pCash"><label class="field"><span>Montant reçu (F)</span><input class="input" id="pRec" type="number" inputmode="numeric" placeholder="' + t + '"></label>' +
       '<div class="bills" id="pBills">' + [1000, 2000, 5000, 10000].map(function (v) { return '<button type="button" class="chip" data-b="' + v + '">+ ' + a.fmt(v) + '</button>'; }).join('') + '<button type="button" class="chip" data-b="exact">Montant exact</button><button type="button" class="chip" data-b="0">Effacer</button></div>' +
       '<div class="note" id="pChg">Monnaie à rendre : 0 F</div></div>' +
@@ -498,13 +541,17 @@
         };
         var cb = $('pCo'); if (cb) cb.onclick = function (e) { var b = e.target.closest('[data-co]'); if (!b) return; payCo = b.dataset.co; coChosen = true; keepCo(); [].forEach.call(document.querySelectorAll('#cCo [data-co]'), function (x) { x.classList.toggle('on', x.dataset.co === payCo); }); cb.querySelectorAll('[data-co]').forEach(function (x) { x.classList.toggle('on', x === b); }); tv(); };
         var MP = null;
+        /* Le reçu du paiement (v1000) : une partie par moyen choisi, gardée comme preuve sur la vente ou sur le paiement (js/preuves.js). */
+        var RB = window.SU_PREUVE ? window.SU_PREUVE.box($('pRecu'), { key: function () { return ckOf(PK.get().client); } }) : null;
+        var recSet = function () { if (!RB) return; var m = mode(); RB.set((m === 'plus' || m === 'echange') && MP ? MP.get().map(function (l) { return l.m; }) : [m]); };
+        ['input', 'change', 'click'].forEach(function (ev) { $('pMulti').addEventListener(ev, function () { setTimeout(recSet, 0); }); });
         var upd = function () {
           var m = mode(); $('pCash').hidden = m !== 'especes';
           /* « Échange » (gérant, comptable) : la même liste, avec ce que le client donne (véhicule, terrain…) et sa valeur. */
           var xg = m === 'echange' && canSplit(); if (xg && MP && MP.start !== 'echange') MP = null; if (m === 'plus' && MP && MP.start) MP = null;
           $('pMulti').hidden = m !== 'plus' && !xg; if ((m === 'plus' || xg) && !MP) { MP = a.multiPay($('pMulti'), due(), null, xg ? 'echange' : ''); MP.start = xg ? 'echange' : ''; }
           var r = +$('pRec').value || 0, D = due(); $('pChg').textContent = r >= D ? 'Monnaie à rendre : ' + a.fmt(r - D) + ' F' : (r ? 'Il manque ' + a.fmt(D - r) + ' F' : 'Monnaie à rendre : 0 F');
-          var avt = $('pAvT'); if (avt) avt.textContent = avAmt() ? 'Payé avec son avoir : ' + a.fmt(avAmt()) + ' F · reste à payer : ' + a.fmt(D) + ' F' + (D ? ' (mode de paiement ci-dessus)' : '') : '';
+          recSet(); var avt = $('pAvT'); if (avt) avt.textContent = avAmt() ? 'Payé avec son avoir : ' + a.fmt(avAmt()) + ' F · reste à payer : ' + a.fmt(D) + ' F' + (D ? ' (mode de paiement ci-dessus)' : '') : '';
         };
         el.querySelectorAll('input[name=pm]').forEach(function (r) { r.onchange = upd; }); $('pRec').oninput = upd; upd(); tv();
         /* Le client vient de l'étape 1 de la caisse (on peut encore le changer ici). */
@@ -538,6 +585,7 @@
         $('pGo').onclick = function () {
           var av = avAmt(), D = t - av, m = mode(), rec = +$('pRec').value || D, err = $('pErr');
           var fail = function (x) { err.textContent = x; err.hidden = false; };
+          if (RB && RB.busy()) return fail('Le reçu est en train de partir : attendez un instant, puis touchez encore.');
           /* Plusieurs moyens : chaque moyen devient un paiement de la facture ; ce qui reste est à crédit. */
           var split = null;
           if (m === 'plus' || (m === 'echange' && canSplit())) {
@@ -560,7 +608,7 @@
           /* Jamais de doublon : la même vente (même total, mêmes articles) a-t-elle déjà été encaissée dans les 30 dernières minutes ? */
           var sig = cart.map(function (x) { return (x.pid || x.name) + ':' + x.qty; }).sort().join('|');
           if (a.dupGate(this, function () { var d0 = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(new Date()); return a.db.collection('sales').where('day', '==', d0).get().then(function (q) { var l = []; q.forEach(function (d) { var x = d.data(), at = a.toDate(x.at); if (x.status === 'annulee' || Math.round(+x.total || 0) !== Math.round(t) || !at || Date.now() - at.getTime() > 30 * 6e4) return; if ((x.items || []).map(function (i) { return (i.pid || i.name) + ':' + i.qty; }).sort().join('|') === sig) l.push('Vente ' + (x.no || '') + ' · ' + a.fmt(x.total) + ' F à ' + at.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' }) + ((x.client || {}).name ? ' · ' + x.client.name : '')); }); return l; }); }, 'Cette vente')) return;
-          var btn = this; btn.disabled = true; btn.textContent = 'Enregistrement…';
+          var btn = this, rec = RB ? RB.get() : {}; btn.disabled = true; btn.textContent = 'Enregistrement…';
           PK.save().then(function () { return saveSale({ co: K, pay: m, split: split, received: m === 'especes' ? rec : (m0 === 'especes' ? rec : (m === 'credit' ? 0 : t)), change: m === 'especes' ? rec - t : (m0 === 'especes' ? rec - D : 0), vehicle: g.vehicle, driver: g.driver, ckey: cl && cl.key, client: cl && (cl.name || cl.phone) ? { name: cl.name.slice(0, 80), phone: cl.phone.slice(0, 25), lastName: cl.lastName, firstName: cl.firstName, email: cl.email, address: cl.address } : null }); })
             .then(function (sale) {
               if (!av || !sale || !sale.id || sale.offline) return sale;
@@ -568,6 +616,8 @@
                 function (e) { A().toast('Avoir pas utilisé (' + ((e && e.error) || 'réseau') + ') : la facture reste à crédit de ' + A().fmt(av) + ' F. Ouvrez la facture et touchez « Utiliser son avoir ».'); return sale; });
             })
             .then(function (sale) {
+              /* Le reçu joint part sur le paiement de son moyen, sinon sur la vente (v1000). */
+              if (sale && sale.id && Object.keys(rec).length && window.SU_PREUVE) window.SU_PREUVE.send({ sale: sale.id, pays: sale._pays, rec: rec });
               /* La commission de la vendeuse : notée par le relais sur la vente qui vient d'être enregistrée (jamais deux, elle suit l'annulation de la facture). */
               if (venSel && sale && sale.id && window.SU_CLIENTS && SU_CLIENTS.waCall) { var vs = venSel; setTimeout(function () { SU_CLIENTS.waCall('/wa/vendeuse', { id: sale.id, v: vs, name: A().myName() }).then(function (j) { A().toast(j && j.msg || 'Commission notée'); }, function (e) { A().toast('Commission d\'Awa et Fatima pas notée (' + ((e && e.error) || 'réseau') + ') : dites-le à l\'assistant ou notez-la dans Dépenses.'); }); }, 1500); }
               var FQ = fromQuote; close(); cart = []; disc = 0; drawCart(); if (FQ && FQ.id) quoteSold(FQ.id, sale); fromQuote = null; var AF = window.SU_ASKFOR; if (AF && window.SU_ECH) { window.SU_ECH.invoiceDone(AF, sale); window.SU_ASKFOR = null; paySheet.afSet = 0; } doneSheet(sale); })
@@ -594,7 +644,15 @@
   }
   window.SU_SAVECLIENT = saveClient;
   /* Si la base refusait le chauffeur (règle), la vente passe quand même sans lui : on ne bloque jamais le comptoir. */
-  function saveSale(pay) { return saveSale0(pay).catch(function (e) { if (pay && pay.driver && /permission/i.test(String(e && (e.code || e.message)))) { var p2 = Object.assign({}, pay); delete p2.driver; return saveSale0(p2); } throw e; }); }
+  function saveSale(pay) {
+    return saveSale0(pay).catch(function (e) {
+      if (!pay || !/permission/i.test(String(e && (e.code || e.message)))) throw e; var p2 = Object.assign({}, pay);
+      if (pay.driver) { delete p2.driver; return saveSale(p2); }
+      /* « Virement » choisi tout seul (v1000) : si la base refusait ce mot sur la vente, elle s'enregistre comme « Plusieurs moyens », avec un vrai paiement par virement. */
+      if (pay.pay === 'virement' && !pay.split) { p2.pay = 'credit'; p2.split = [{ m: 'virement', a: ((pay.co || {}).ttc) || 0 }]; return saveSale0(p2); }
+      throw e;
+    });
+  }
   function saveSale0(pay) {
     var a = A(), db = a.db, where = site(), items = cart.map(function (x) { return { pid: x.pid, name: x.name, ref: x.ref, unit: x.unit, qty: x.qty, price: x.price, cat: x.cat || '', kind: x.kind || (x.unit === 'service' ? 'mo' : x.cat === 'bmw' ? 'piece' : 'produit'), warranty: x.warranty || '' }; });
     var K = pay.co || coInfo('SA', ''), base = { items: items, total: K.ttc, company: K.co, pay: pay.pay, received: pay.received, change: pay.change, site: where, by: a.S.email, byName: a.myName(), status: 'validee', day: dayKey(new Date()) }; base.act = SU_ACT_OF(items); if (discNow()) base.discount = discNow(); if (K.rate) base.sub = { ht: K.ht, tva: K.tva, rate: K.rate }; /* Chaque vente porte son compte : celui de la société qui facture (MAP pour l'agro). */ base.acct = window.SU_ACCT && window.SU_ACCT.co ? window.SU_ACCT.co(K.co, base.act) : (window.SU_ACCT ? window.SU_ACCT.auto(base.act) : (base.act === 'agro' ? 'acc-map' : 'acc-sauto'));
@@ -608,6 +666,7 @@
     var suns = K.co === 'SUNUS', pre = suns ? (((window.SU_COS ? window.SU_COS() : {}).SUNUS || {}).prefix || 'FAC') : 'V';
     var saleRef = db.collection('sales').doc(), counter = db.collection('counters').doc(suns ? 'fac-SUNUS-' + new Date().getFullYear() : 'ventes-' + new Date().getFullYear());
     if (!navigator.onLine) return offlineSale(saleRef, base);
+    var payRefs = (base.split || []).map(function () { return db.collection('payments').doc(); });
     return db.runTransaction(function (tx) {
       var stockItems = items.filter(function (it) { return it.pid; }), refs = stockItems.map(function (it) { return db.collection('products').doc(it.pid); });
       return Promise.all([tx.get(counter)].concat(refs.map(function (r) { return tx.get(r); }))).then(function (docs) {
@@ -636,12 +695,12 @@
         base.at = a.TS();
         tx.set(saleRef, base);
         /* Plusieurs moyens : un paiement par moyen, dans la même transaction (la vente et ses paiements arrivent ensemble ou pas du tout). */
-        (base.split || []).forEach(function (l) { var pd = { saleId: saleRef.id, saleNo: base.no, clientName: (base.client && base.client.name) || '', amount: l.a, mode: l.m, act: base.act, by: a.S.email, byName: a.myName(), at: a.TS() }; if (l.d) pd.detail = l.d; if (base.acct) pd.acct = base.acct; if (base.clientKey) pd.clientKey = base.clientKey; tx.set(db.collection('payments').doc(), pd); });
+        (base.split || []).forEach(function (l, li) { var pd = { saleId: saleRef.id, saleNo: base.no, clientName: (base.client && base.client.name) || '', amount: l.a, mode: l.m, act: base.act, by: a.S.email, byName: a.myName(), at: a.TS() }; if (l.d) pd.detail = l.d; if (base.acct) pd.acct = base.acct; if (base.clientKey) pd.clientKey = base.clientKey; tx.set(payRefs[li], pd); });
       });
     }).then(function () {
       if (base.clientKey && base.client.name) saveClient(db, base.clientKey, { name: base.client.name, phone: base.client.phone });
       a.log(base.pay === 'credit' ? 'vente' : 'argent', a.myName() + ' : vente ' + base.no + ' · ' + a.fmt(base.total) + ' F (' + PAY[base.pay] + ')' + (base.client && base.client.name ? ' · ' + base.client.name : ''));
-      return Object.assign({ id: saleRef.id }, base);
+      return Object.assign({ id: saleRef.id, _pays: payRefs.map(function (r, li) { return { id: r.id, m: base.split[li].m }; }) }, base);
     });
   }
   function offlineSale(saleRef, base) {
@@ -670,7 +729,7 @@
   function doneSheet(s) {
     var a = A(), wa = s.client && s.client.phone ? phoneWa(s.client.phone) : '';
     a.sheet('<h2>Vente enregistrée</h2><div class="card kpi" style="text-align:center"><div class="t">Ticket ' + a.esc(s.no) + '</div><div class="v">' + a.fmt(s.total) + ' F</div>' +
-      (s.pay === 'especes' ? '<div class="small">Monnaie à rendre : <b>' + a.fmt(s.change) + ' F</b> <button type="button" class="btn sm ghost say" id="dSay">' + a.I.sound + 'Écouter</button></div>' : '<div class="small muted">' + PAY[s.pay] + '</div>') + '</div>' +
+      (s.pay === 'especes' ? '<div class="small">Monnaie à rendre : <b>' + a.fmt(s.change) + ' F</b> <button type="button" class="btn sm ghost say" id="dSay">' + a.I.sound + 'Écouter</button></div>' : '<div class="small muted">' + a.esc(a.payTxt(s) || PAY[s.pay] || '') + '</div>') + '</div>' +
       (s.offline ? '<div class="note warn">Pas de réseau : la vente est gardée sur cet appareil et partira dès le retour du réseau.</div>' : '') +
       /* Deux boutons discrets : Imprimer la facture, et l'envoyer en PDF (par le logiciel, numéro de l'entreprise). */
       /* Les 4 touches des documents + Annuler (demande du propriétaire, 13/12/2026) ; sans numéro, WhatsApp laisse choisir à qui l'envoyer. */

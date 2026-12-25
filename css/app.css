@@ -2958,3 +2958,13 @@ button.item#oI{width:100%;text-align:left;background:none;border-left:0;border-r
 .tvi #tvS{margin:0}
 .tvi #tvX:empty{display:none}
 @media (min-width:640px){.tvi .roles{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+
+/* Reçus de paiement (v1000, js/preuves.js) : la partie « Joindre le reçu » d'un paiement, et la liste « Paiements et reçus ». Caisse : main d'œuvre. */
+.pv-box:not([hidden]){display:grid;gap:10px;margin:10px 0}
+.pv-m:not([hidden]){display:grid;gap:8px;padding:10px 12px;border:1px solid #cfe3c6;border-radius:12px;background:#f6fbf3}
+.pv-m .field{margin:0}.pv-m .pv-w{justify-self:start}.pv-m .pv-n[hidden]{display:none!important}
+.pv-f{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}.pv-f>div{flex-basis:100%}
+.pv-seg{margin:12px 14px 10px}.pv-seg button{font-size:13px}
+.pos-mo{width:max-content;max-width:100%}
+.pos-agro .pos-mo,.pos-agro .cart-mo{display:none!important}
+.cart-mo{padding:8px 14px}

@@ -17,7 +17,7 @@
      « Transport des ouvriers » (le propriétaire, 19/12/2026 : « ce n'est pas du transport de marchandises mais des personnes », nom choisi à la place de « récolteurs ») :
      clé `recolteurs` gardée ; il se compte par personne ou en tout, jamais par sac. */
   var FR = [['recolte', 'Récolte'], ['recolteurs', 'Transport des ouvriers', 't'], ['transport', 'Transport'], ['dechargement', 'Déchargement'], ['mairie', 'Taxe de la mairie (juuti)']];
-  var PAYM = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement' };
+  var PAYM = { especes: 'Espèces', wave: 'Wave', om: 'Orange Money', virement: 'Virement', cheque: 'Chèque' };
   var STK = null, HV = null, HVL = 0, LOTS = null, SOK = false, SALES = {}, PAYS = {}, EXPS = {}, EXPOK = false, PRODS = [], CULTS = [], ERR = '', subs = 0, draw = function () {}, CLIS = null;
   function day(d) { return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Dakar' }).format(d || new Date()); }
   function frD(k) { return String(k || '').split('-').reverse().join('/'); }
@@ -889,7 +889,7 @@
     a.sheet('<h2>' + esc(V.name) + ' remet l\'argent</h2><div class="muted small">' + (O ? 'Il doit ' + fmt(O) + ' F sur ses ventes notées de ce chargement (ventes moins sa commission).' : 'Aucune vente notée pour lui dans ce chargement : ce qu\'il remet sera gardé comme avance.') + (v.av ? ' Il a déjà ' + fmt(v.av) + ' F d\'avance.' : '') + '</div>' +
       (P.length ? '<div class="field"><span>Frais à sa charge, payés avec l\'argent des ventes</span>' : '<div hidden>') + P.map(function (f) { return '<label class="choice"><input type="checkbox" data-fp="' + esc(f.id) + '" data-m="' + (+f.m || 0) + '" checked><b>' + esc(f.label || 'Frais') + ' : ' + fmt(f.m) + ' F</b><span class="small muted"> ' + esc(f.txt || '') + '</span></label>'; }).join('') + '</div>' +
       '<label class="field"><span>Il vous remet (F)</span><input class="input" id="rM" type="number" inputmode="numeric"></label>' +
-      '<div class="field"><span>Comment</span>' + radios('rP', 'especes') + '</div><div class="small" id="rS"></div><div class="small" id="rE" style="color:var(--rouge)" hidden></div><button class="btn full" id="rGo">Enregistrer</button>', function (el, close) {
+      '<div class="field"><span>Comment</span>' + radios('rP', 'especes') + '</div><div id="rV" hidden></div><div class="small" id="rS"></div><div class="small" id="rE" style="color:var(--rouge)" hidden></div><button class="btn full" id="rGo">Enregistrer</button>', function (el, close) {
       var $ = function (i) { return el.querySelector('#' + i); }, touched = false;
       var fp = function () { var t = 0, ids = []; [].forEach.call(el.querySelectorAll('[data-fp]'), function (c) { if (c.checked) { t += +c.dataset.m || 0; ids.push(c.dataset.fp); } }); return { t: t, ids: ids }; };
       var show = function () {
@@ -900,13 +900,16 @@
         $('rS').innerHTML = (O ? 'Ses factures baissent de <b>' + fmt(Math.min(m + F.t, O)) + ' F</b> : ' : 'Il remet : ') + fmt(m) + ' F remis' + (F.t ? ' + ' + fmt(F.t) + ' F de frais (notés dans Dépenses en même temps)' : '') + '.<br>Votre caisse reçoit <b>' + fmt(m) + ' F</b>.' + (m > Math.max(0, due) ? ' <b style="color:var(--vert)">Avance : ' + fmt(m - Math.max(0, due)) + ' F</b> (plus que ses ventes notées) : gardée dans le chargement, elle paiera ses prochaines ventes dès que vous noterez « A vendu ».' : ' Il devra encore <b>' + fmt(Math.max(0, due - m)) + ' F</b>.');
       };
       el.addEventListener('change', show); $('rM').addEventListener('input', function () { touched = true; show(); }); show();
+      /* Le reçu Wave, Orange Money… de ce qu'il remet (v1000) : gardé sur le paiement, comme preuve. */
+      var md = function () { return (el.querySelector('input[name=rP]:checked') || {}).value || ''; }, RB = window.SU_PREUVE ? window.SU_PREUVE.box($('rV'), { key: function () { return V.key || V.tel || ''; } }) : null, recSet = function () { if (RB) RB.set([md()]); }; el.addEventListener('change', recSet); recSet();
       $('rGo').onclick = function () {
         var F = fp(), m = Math.round(num($('rM').value)), b = this, err = function (t) { $('rE').textContent = t; $('rE').hidden = !t; };
         if (m < 0) return err('Écrivez la somme remise.'); if (!m && !F.t) return err('Écrivez la somme remise.');
         /* Jamais de doublon : le même montant déjà payé aujourd'hui sur ses factures de ce chargement. */
         if (m && a.dupGate(this, function () { var td = day(), out = []; v.rows.forEach(function (r) { (PAYS[r.x.id] || []).forEach(function (p) { if (Math.round(+p.amount || 0) === m && p.at && p.at.toDate && day(p.at.toDate()) === td) out.push('Paiement de ' + fmt(m) + ' F déjà noté aujourd\'hui (' + (r.x.no || 'facture') + ')'); }); }); return Promise.resolve(out); }, 'paiement')) return;
+        if (RB && RB.busy()) return err('Le reçu est en train de partir : attendez un instant.');
         b.disabled = true;
-        window.SU_CLIENTS.waCall('/wa/lot', { action: 'remise', lot: L.id, v: V.id, m: m, moyen: (el.querySelector('input[name=rP]:checked') || {}).value || 'especes', frais: F.ids, avance: true, name: a.myName() })
+        window.SU_CLIENTS.waCall('/wa/lot', { action: 'remise', recu: RB ? RB.get()[md()] : null, lot: L.id, v: V.id, m: m, moyen: (el.querySelector('input[name=rP]:checked') || {}).value || 'especes', frais: F.ids, avance: true, name: a.myName() })
           .then(function (j) { close(); a.toast((j.m ? a.fmt(j.m) + ' F remis' : 'Frais comptés') + (j.av ? ' · dont avance ' + a.fmt(j.av) + ' F' : '') + (j.fp ? ' · frais ' + a.fmt(j.fp) + ' F notés dans Dépenses' : '') + (j.av ? '' : ' · il doit encore ' + a.fmt(j.left) + ' F')); })
           .catch(function (e) { b.disabled = false; err('Refusé (' + errOf(e) + ').'); });
       };

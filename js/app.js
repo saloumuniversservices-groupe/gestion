@@ -120,7 +120,7 @@
   };
 
   // ---------- Mise à jour automatique : recharge dès qu'une nouvelle version est publiée ----------
-  var APP_V = '999'; window.SU_V = APP_V;
+  var APP_V = '1000'; window.SU_V = APP_V;
   /* La nouvelle version se charge à un moment calme : au démarrage, quand le logiciel est en arrière-plan,
      ou après 20 secondes sans toucher l'écran, sans fenêtre ouverte ni case en train d'être remplie.
      Jamais au milieu d'une vente ou d'une saisie. On reste sur la même page (son adresse est gardée). */
@@ -2299,13 +2299,14 @@
      les photos reçues sur le WhatsApp de l'entreprise (Messages, /wa/log), les plus récentes d'abord, chargées par le relais (/wa/media/…) ;
      on touche la bonne et elle est lue comme une photo prise. Seulement pour ceux qui voient Messages (SU_WAMSG.allowed()). */
   function cgWaOk() { return !!(window.SU_WAMSG && window.SU_WAMSG.allowed && window.SU_WAMSG.allowed() && window.SU_CLIENTS); }
-  function cgWa(info, done) {
-    if (!cgWaOk()) { toast('Seules les personnes qui voient Messages peuvent prendre une photo reçue sur WhatsApp.'); return; }
+  /* o (v1000, reçu de paiement envoyé par le client) : { raw: rend la photo choisie sans la lire, key: le numéro du client à ouvrir tout de suite, t / s: le titre et l'explication }. */
+  function cgWa(info, done, o) {
+    o = o || {}; if (!cgWaOk()) { toast('Seules les personnes qui voient Messages peuvent prendre une photo reçue sur WhatsApp.'); return; }
     var C = window.SU_CLIENTS, cache = {};
     /* Comme dans WhatsApp (demande du propriétaire, 08/12/2026 : « l'ouvrir sans quitter le logiciel, chercher le client, choisir la photo, l'assistant lit la carte ») :
        1) les clients qui ont envoyé des photos (recherche par nom ou numéro), 2) les photos du client choisi, 3) on touche la carte grise : elle est lue. */
-    sheet('<h2>WhatsApp : photo d\'un client</h2><div class="muted small">Cherchez le client, ouvrez ses photos, touchez la carte grise : l\'assistant la lit.</div><input class="input" id="cwQ" style="margin-top:8px" placeholder="Chercher un client (nom ou numéro)…" autocomplete="off"><div id="cwL" class="list" style="margin-top:8px"><div class="empty">Chargement…</div></div>' +
-      '<div class="small muted" style="margin-top:10px">Photo dans le WhatsApp de votre téléphone ? Transférez-la au numéro WhatsApp de l\'entreprise : elle apparaîtra ici. <button type="button" class="btn ghost sm" id="cwGal" style="margin-top:6px">Choisir dans le téléphone ou l\'ordinateur</button></div>', function (el, close) {
+    sheet('<h2>' + esc(o.t || 'WhatsApp : photo d\'un client') + '</h2><div class="muted small">' + esc(o.s || 'Cherchez le client, ouvrez ses photos, touchez la carte grise : l\'assistant la lit.') + '</div><input class="input" id="cwQ" type="search" style="margin-top:8px" placeholder="Chercher un client (nom ou numéro)…" autocomplete="off"><div id="cwL" class="list" style="margin-top:8px"><div class="empty">Chargement…</div></div>' +
+      '<div class="small muted" style="margin-top:10px"' + (o.raw ? ' hidden' : '') + '>Photo dans le WhatsApp de votre téléphone ? Transférez-la au numéro WhatsApp de l\'entreprise : elle apparaîtra ici. <button type="button" class="btn ghost sm" id="cwGal" style="margin-top:6px">Choisir dans le téléphone ou l\'ordinateur</button></div>', function (el, close) {
       var P = [], G = [], cur = null, N = 40, Q = '';
       var get = function (m) { return cache[m] || (cache[m] = C.waRaw('/wa/media/' + encodeURIComponent(m)).then(function (r) { if (!r.ok) throw r; return r.blob(); })); };
       var when = function (t) { return new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Dakar', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(t)); };
@@ -2318,7 +2319,7 @@
           L.innerHTML = '<button type="button" class="btn ghost sm" id="cwBk">‹ Tous les clients</button><div style="margin:8px 0"><b>' + esc(cur.name || C.prettyPhone(cur.key)) + '</b> <span class="small muted">' + esc(C.prettyPhone(cur.key)) + ' · ' + ph.length + ' photo' + (ph.length > 1 ? 's' : '') + '</span></div>' +
             '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px">' + ph.map(function (x) { return '<button type="button" class="cw-ph" data-m="' + esc(x.media) + '" style="border:1px solid #d6e3cf;border-radius:12px;padding:0;background:#fff;overflow:hidden;text-align:left"><span data-th="' + esc(x.media) + '" style="display:block;aspect-ratio:1;background:#eef3ea center/cover no-repeat"></span><span class="small muted" style="display:block;padding:4px 6px">' + esc(when(x.t)) + '</span></button>'; }).join('') + '</div>';
           el.querySelector('#cwBk').onclick = function () { cur = null; draw(); };
-          [].forEach.call(L.querySelectorAll('.cw-ph'), function (b) { b.onclick = function () { b.disabled = true; b.style.opacity = '.5'; get(b.dataset.m).then(function (bl) { close(); cgBlob(bl, info, done); }, function () { b.disabled = false; b.style.opacity = ''; toast('Cette photo n\'est plus disponible.'); }); }; });
+          [].forEach.call(L.querySelectorAll('.cw-ph'), function (b) { b.onclick = function () { b.disabled = true; b.style.opacity = '.5'; get(b.dataset.m).then(function (bl) { close(); if (o.raw) return o.raw(bl); cgBlob(bl, info, done); }, function () { b.disabled = false; b.style.opacity = ''; toast('Cette photo n\'est plus disponible.'); }); }; });
           thumbs(); return;
         }
         var R = G.filter(function (g) { return !q || (g.name + g.key + C.prettyPhone(g.key)).toLowerCase().replace(/\s/g, '').indexOf(q) >= 0; });
@@ -2335,7 +2336,7 @@
         (D.chats || []).forEach(function (c) { (c.lines || []).forEach(function (l) { if (!l.me && l.type === 'image' && l.media) { P.push({ key: c.key, name: c.name || '', media: l.media, t: l.t || 0 }); } }); });
         P.sort(function (x, y) { return y.t - x.t; });
         P.forEach(function (x) { var g = by[x.key] || (by[x.key] = { key: x.key, name: x.name, n: 0, t: x.t, last: x.media }); g.n++; if (!g.name && x.name) g.name = x.name; });
-        G = Object.keys(by).map(function (k) { return by[k]; }).sort(function (x, y) { return y.t - x.t; }); draw();
+        G = Object.keys(by).map(function (k) { return by[k]; }).sort(function (x, y) { return y.t - x.t; }); if (o.key && by[o.key]) cur = by[o.key]; draw();
       }, function () { el.querySelector('#cwL').innerHTML = '<div class="empty">Les messages n\'ont pas pu être chargés. Réessayez.</div>'; });
     });
   }
@@ -2390,17 +2391,18 @@
   /* Pièces jointes (demande du propriétaire, 06/12/2026) : factures en PDF et photos pour les dépenses, les versements et l'argent reçu.
      Les photos sont réduites (1600 px), les PDF jusqu'à 10 Mo ; tout part dans R2 (dossier pieces/<dossier>/) par le relais.
      attach(boîte, dossier) rend { get() : [{ u: adresse, n: nom, t: 'pdf' | 'img' }], busy() : envoi en cours }. filesHTML(liste) : les liens à afficher. */
-  function attach(box, folder) {
-    var L = [], busy = 0, PUB = 'https://medias.saloumuniversservices-groupe.com/';
-    box.innerHTML = '<div class="field"><span>Factures, documents et photos (facultatif)</span><div class="att-l small"></div>' +
-      '<label class="btn ghost sm">Ajouter un PDF ou une photo<input type="file" accept="image/*,application/pdf" multiple hidden></label></div>';
-    var list = box.querySelector('.att-l'), paint = function () { list.innerHTML = L.map(function (f, i) { return '<div class="row" style="gap:6px;align-items:center;margin:4px 0">' + (f.t === 'img' ? '<img src="' + esc(f.u) + '" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px">' : '<b>PDF</b>') + '<span class="grow ellipsis">' + esc(f.n) + '</span><button type="button" class="btn sm ghost" data-rm="' + i + '">Retirer</button></div>'; }).join('') + (busy ? '<div class="muted">Envoi en cours…</div>' : ''); };
+  /* o (v1000, reçus de paiement) : { t: le titre, b: le texte de la touche, on: appelé à chaque changement }. La petite image vient de l'appareil : une pièce jointe n'a pas de lien public. */
+  function attach(box, folder, o) {
+    o = o || {}; var L = [], busy = 0, PV = {}, PUB = 'https://medias.saloumuniversservices-groupe.com/';
+    box.innerHTML = '<div class="field"><span>' + esc(o.t || 'Factures, documents et photos (facultatif)') + '</span><div class="att-l small"></div>' +
+      '<label class="btn ghost sm">' + esc(o.b || 'Ajouter un PDF ou une photo') + '<input type="file" accept="image/*,application/pdf" multiple hidden></label></div>';
+    var list = box.querySelector('.att-l'), paint = function () { list.innerHTML = L.map(function (f, i) { return '<div class="row" style="gap:6px;align-items:center;margin:4px 0">' + (f.t === 'img' ? '<img src="' + esc(PV[f.u] || f.u) + '" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px">' : '<b>PDF</b>') + '<span class="grow ellipsis">' + esc(f.n) + '</span><button type="button" class="btn sm ghost" data-rm="' + i + '">Retirer</button></div>'; }).join('') + (busy ? '<div class="muted">Envoi en cours…</div>' : ''); if (o.on) o.on(L.length, busy); };
     list.onclick = function (e) { var b = e.target.closest('[data-rm]'); if (!b) return; L.splice(+b.dataset.rm, 1); paint(); };
     var put = function (blob, type, name) {
       var path = 'pieces/' + folder + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 10) + (type === 'application/pdf' ? '.pdf' : '.jpg');
       busy++; paint();
       return firebase.auth().currentUser.getIdToken().then(function (tok) { return fetch(RELAY + '/o/' + path, { method: 'PUT', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': type }, body: blob }); })
-        .then(function (r) { if (!r.ok) throw r.status; L.push({ u: PUB + path, n: String(name || 'document').slice(0, 80), t: type === 'application/pdf' ? 'pdf' : 'img' }); })
+        .then(function (r) { if (!r.ok) throw r.status; if (type !== 'application/pdf') try { PV[PUB + path] = URL.createObjectURL(blob); } catch (e) {} L.push({ u: PUB + path, n: String(name || 'document').slice(0, 80), t: type === 'application/pdf' ? 'pdf' : 'img' }); })
         .catch(function (e) { toast('Envoi impossible (' + e + ')'); }).then(function () { busy--; paint(); });
     };
     box.querySelector('input[type=file]').onchange = function () {

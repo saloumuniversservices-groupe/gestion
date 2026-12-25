@@ -70,7 +70,7 @@
   /* Le compte d'où sort (ou dans lequel entre) l'argent d'une activité : Saloum Agro, Saloum Automobile, sinon le compte principal (commun). */
   function actAcct(act) { return act === 'agro' ? (agroAcct() || mainAcct()) : act === 'auto' ? saAcct() : mainAcct(); }
   /* Une ligne de facture : diagnostic et programmation, autre main d'œuvre, ou pièce. */
-  function isDiagLine(i) { return /^(diagnostic|programmation)$/i.test(String(i.cat || '').trim()) || /diagnos|programm|codage/i.test(String(i.name || '')); }
+  function isDiagLine(i) { return i.kind === 'diag' || /^(diagnostic|programmation)$/i.test(String(i.cat || '').trim()) || /diagnos|programm|codage/i.test(String(i.name || '')); }
   function splitOf(s) {
     var p = 0, m = 0, d = 0;
     (s.items || []).forEach(function (i) { var v = Math.round((+i.qty || 0) * (+i.price || 0)); if (!v) return; var lab = i.kind === 'mo' || i.kind === 'diag' || i.unit === 'service'; if (!lab) p += v; else if (isDiagLine(i)) d += v; else m += v; });
