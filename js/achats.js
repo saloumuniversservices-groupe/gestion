@@ -183,7 +183,7 @@
       '<div data-acct></div><div class="note small">Payé avant de recevoir la marchandise : l\'argent sort du compte tout de suite. Quand la commande arrive et que l\'achat est validé, il est déjà payé : rien ne reste à devoir pour cette somme.</div>' +
       '<button class="btn full" id="avGo">Enregistrer le paiement</button>',
       function (el, close) {
-        if (window.SU_ACCT) window.SU_ACCT.mount(el, o.site);
+        if (window.SU_ACCT) window.SU_ACCT.mount(el, o.site, '', SU_ACT_OF((o.items || []).map(function (l) { return { cat: l.cat, qty: l.qty, price: l.cost }; })) === 'agro' ? 'agro' : 'auto');
         el.querySelector('#avGo').onclick = function () {
           var v = Math.round(+el.querySelector('#avA').value || 0), m = el.querySelector('input[name=avm]:checked').value; if (!(v > 0)) return a.toast('Écrivez le montant payé');
           var btn = this; if (a.dupGate && a.dupGate(btn, function () { return Promise.resolve((D.pay || []).filter(function (p) { return p.purchaseId === advKey(sid, o, oid) && Math.round(+p.amount || 0) === v; }).map(function (p) { return 'Paiement de ' + a.fmt(v) + ' F déjà noté sur cette commande (' + (PAY[p.mode] || p.mode || '') + ')'; })); }, 'Ce paiement')) return;
@@ -202,7 +202,7 @@
       '<div data-acct></div>' +
       '<button class="btn full" id="qGo">Enregistrer le paiement</button>',
       function (el, close) {
-        if (window.SU_ACCT) window.SU_ACCT.mount(el, p.site);
+        if (window.SU_ACCT) window.SU_ACCT.mount(el, p.site, '', p.act === 'agro' ? 'agro' : 'auto');
         el.querySelector('#qGo').onclick = function () {
           var amt = Math.round(+el.querySelector('#qA').value || 0), m = el.querySelector('input[name=qm]:checked').value;
           if (!(amt > 0) || amt > p.left) return a.toast('Montant entre 1 et ' + a.fmt(p.left) + ' F');
@@ -233,7 +233,7 @@
       '<div class="card"><div class="card-h">Ce paiement règle</div><div class="list" id="pzL"></div></div>' +
       '<div class="small muted">Le paiement solde d\'abord les achats les plus anciens.</div><button class="btn full" id="pzGo">Enregistrer le paiement</button>',
       function (el, close) {
-        if (window.SU_ACCT) window.SU_ACCT.mount(el, (open[0] || {}).site);
+        if (window.SU_ACCT) window.SU_ACCT.mount(el, (open[0] || {}).site, '', open.length && open.every(function (p) { return p.act === 'agro'; }) ? 'agro' : 'auto');
         var MP = null, sel = function () { return el.querySelector('input[name=pzm]:checked').value; };
         var amtOf = function () { return sel() === 'plus' ? (MP ? MP.get().reduce(function (t, l) { return t + l.a; }, 0) : 0) : Math.round(+el.querySelector('#pzA').value || 0); };
         var show = function () {

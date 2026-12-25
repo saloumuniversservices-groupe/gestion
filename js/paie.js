@@ -48,8 +48,8 @@
     },
     cash: function (D) {
       var mv = [], ST = {}; (D.staff || []).forEach(function (x) { ST[x.id] = x; }); var lab = function (id) { return isMech(ST[id]); };
-      D.advs.forEach(function (x) { mv.push({ labor: lab(x.staffId), acct: x.acct, site: x.site, t: mid(x.date), mode: x.mode, amt: -(+x.amount || 0), label: 'Avance sur salaire · ' + (x.staffName || '') }); });
-      D.slips.forEach(function (s) { (s.pays || []).forEach(function (p) { mv.push({ labor: lab(s.staffId), acct: p.acct, site: s.site, t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: 'Salaire ' + (s.no || '') + ' · ' + (s.staffName || '') + ' · ' + frM(s.month) }); }); });
+      D.advs.forEach(function (x) { mv.push({ at: x.createdAt, labor: lab(x.staffId), acct: x.acct, site: x.site, t: mid(x.date), mode: x.mode, amt: -(+x.amount || 0), label: 'Avance sur salaire · ' + (x.staffName || '') }); });
+      D.slips.forEach(function (s) { (s.pays || []).forEach(function (p) { mv.push({ at: p.at, labor: lab(s.staffId), acct: p.acct, site: s.site, t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: 'Salaire ' + (s.no || '') + ' · ' + (s.staffName || '') + ' · ' + frM(s.month) }); }); });
       return mv;
     },
     /* Les salaires comptent dans le résultat au moment où la fiche est faite (le brut), sur leur propre ligne « Salaires ». */
@@ -182,7 +182,7 @@
               var busy = false; window.SU_ACCT.mount(e2, s.site || '', isMech(staff.filter(function (x) { return x.id === s.staffId; })[0] || { type: s.type }) ? 'mo' : '');
               e2.querySelector('#yOk').onclick = function () {
                 var am = num(e2.querySelector('#yA').value); if (!am) return a.toast('Écrivez le montant'); if (am > m.left) return a.toast('Le reste est de ' + F(m.left)); if (busy) return; busy = true;
-                ref.update({ pays: firebase.firestore.FieldValue.arrayUnion({ id: uid(), amount: am, mode: e2.querySelector('input[name=ym]:checked').value, acct: window.SU_ACCT.read(e2), date: e2.querySelector('#yD').value || today(), by: a.S.email }), updatedAt: Date.now() })
+                ref.update({ pays: firebase.firestore.FieldValue.arrayUnion({ id: uid(), amount: am, mode: e2.querySelector('input[name=ym]:checked').value, acct: window.SU_ACCT.read(e2), at: Date.now(), date: e2.querySelector('#yD').value || today(), by: a.S.email }), updatedAt: Date.now() })
                   .then(function () { a.log('argent', a.myName() + ' a payé ' + F(am) + ' de salaire à ' + s.staffName + ' (' + s.no + ')'); close2(); close(); a.toast('Paiement enregistré'); }).catch(function (e) { busy = false; fail(e); });
               };
             });

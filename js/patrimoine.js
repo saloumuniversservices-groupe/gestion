@@ -62,11 +62,11 @@
     /* Mouvements d'argent : { t, mode, amt, label }. */
     cash: function (D) {
       var mv = [];
-      D.buys.forEach(function (b) { (b.pays || []).forEach(function (p) { mv.push({ acct: p.acct, site: b.site, t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: (b.kind === 'perso' ? 'Usage personnel ' : 'Achat pour l\'entreprise ') + (b.no || '') + (b.supplier ? ' · ' + b.supplier : '') }); }); });
+      D.buys.forEach(function (b) { (b.pays || []).forEach(function (p) { mv.push({ at: p.at, acct: p.acct, site: b.site, t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: (b.kind === 'perso' ? 'Usage personnel ' : 'Achat pour l\'entreprise ') + (b.no || '') + (b.supplier ? ' · ' + b.supplier : '') }); }); });
       D.assets.forEach(function (x) {
-        if (x.origin === 'achat') (x.pays || []).forEach(function (p) { if (p.old) return; /* payé du temps de l'ancien logiciel : déjà compté là-bas */ mv.push({ acct: p.acct, site: x.site, t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: 'Achat ' + (AK[x.kind] || 'bien').toLowerCase() + ' ' + (x.no || '') + ' · ' + (x.name || '') }); });
-        (x.fees || []).forEach(function (f) { if (f.mode) mv.push({ acct: f.acct, site: x.site, t: mid(f.date), mode: f.mode, amt: -(+f.amount || 0), label: 'Frais ' + (x.no || '') + ' · ' + (f.label || '') }); });
-        (x.salePays || []).forEach(function (p) { mv.push({ acct: p.acct, site: x.site, t: mid(p.date), mode: p.mode, amt: +p.amount || 0, label: 'Vente du bien ' + (x.no || '') + ' · ' + (x.name || '') }); });
+        if (x.origin === 'achat') (x.pays || []).forEach(function (p) { if (p.old) return; /* payé du temps de l'ancien logiciel : déjà compté là-bas */ mv.push({ at: p.at, acct: p.acct, site: x.site, t: mid(p.date), mode: p.mode, amt: -(+p.amount || 0), label: 'Achat ' + (AK[x.kind] || 'bien').toLowerCase() + ' ' + (x.no || '') + ' · ' + (x.name || '') }); });
+        (x.fees || []).forEach(function (f) { if (f.mode) mv.push({ at: f.at, acct: f.acct, site: x.site, t: mid(f.date), mode: f.mode, amt: -(+f.amount || 0), label: 'Frais ' + (x.no || '') + ' · ' + (f.label || '') }); });
+        (x.salePays || []).forEach(function (p) { mv.push({ at: p.at, acct: p.acct, site: x.site, t: mid(p.date), mode: p.mode, amt: +p.amount || 0, label: 'Vente du bien ' + (x.no || '') + ' · ' + (x.name || '') }); });
       });
       return mv;
     },
@@ -150,7 +150,7 @@
           var am = num(el.querySelector('#yA').value); if (!am) return a.toast('Écrivez le montant');
           if (max && am > max) return a.toast('Le reste est de ' + a.fmt(max) + ' F');
           if (busy) return; busy = true;
-          save({ id: uid(), amount: am, mode: el.querySelector('input[name=ym]:checked').value, acct: window.SU_ACCT.read(el), date: el.querySelector('#yD').value || today(), by: a.S.email }).then(close).catch(function (e) { busy = false; fail(e); });
+          save({ id: uid(), amount: am, mode: el.querySelector('input[name=ym]:checked').value, acct: window.SU_ACCT.read(el), at: Date.now(), date: el.querySelector('#yD').value || today(), by: a.S.email }).then(close).catch(function (e) { busy = false; fail(e); });
         };
       });
   }
@@ -221,7 +221,7 @@
           window.SU_NEXTNO('AE-', 'ae-' + new Date().getFullYear()).then(function (no) {
             var b = a.db.batch(), ref = a.db.collection('companyBuys').doc(), now = Date.now(), sup = $('#bS').value.trim().slice(0, 80), site = $('#bSi').value;
             b.set(ref, { no: no, kind: kind, lines: L, total: total, supplier: sup, site: site, date: date, note: $('#bNo').value.trim().slice(0, 160), photos: [],
-              pays: mode === 'credit' ? [] : [{ id: uid(), amount: total, mode: mode, acct: window.SU_ACCT.read(el), date: date, by: a.S.email }], status: 'ok', by: a.S.email, byName: a.myName(), createdAt: now, updatedAt: now });
+              pays: mode === 'credit' ? [] : [{ id: uid(), amount: total, mode: mode, acct: window.SU_ACCT.read(el), at: Date.now(), date: date, by: a.S.email }], status: 'ok', by: a.S.email, byName: a.myName(), createdAt: now, updatedAt: now });
             if (kind === 'durable') L.forEach(function (l, i) {
               b.set(a.db.collection('assets').doc(), { no: no + '-' + (i + 1), kind: 'materiel', name: l.label, qty: l.qty, place: '', area: '', site: site, note: '', buyDate: date, seller: sup, sellerPhone: '', buyPrice: l.qty * l.price,
                 fees: [], pays: [], salePays: [], photos: [], origin: 'buy', srcBuy: ref.id, srcNo: no, status: 'garde', by: a.S.email, byName: a.myName(), createdAt: now, updatedAt: now });
@@ -330,7 +330,7 @@
             var mode = el.querySelector('input[name=am]:checked').value, date = d.buyDate || today();
             p = window.SU_NEXTNO('PA-', 'pa-' + new Date().getFullYear()).then(function (no) {
               var ref = a.db.collection('assets').doc();
-              Object.assign(d, { no: no, buyDate: date, origin: mode === 'ancien' ? 'ancien' : 'achat', pays: mode === 'ancien' || mode === 'credit' ? [] : [{ id: uid(), amount: d.buyPrice, mode: mode, acct: window.SU_ACCT.read(el), date: date, by: a.S.email }], fees: [], salePays: [], photos: [], status: 'garde', by: a.S.email, byName: a.myName(), createdAt: Date.now() });
+              Object.assign(d, { no: no, buyDate: date, origin: mode === 'ancien' ? 'ancien' : 'achat', pays: mode === 'ancien' || mode === 'credit' ? [] : [{ id: uid(), amount: d.buyPrice, mode: mode, acct: window.SU_ACCT.read(el), at: Date.now(), date: date, by: a.S.email }], fees: [], salePays: [], photos: [], status: 'garde', by: a.S.email, byName: a.myName(), createdAt: Date.now() });
               return ref.set(d).then(function () { a.log('achat', a.myName() + ' a ajouté au patrimoine ' + no + ' (' + AK[d.kind] + ' · ' + d.name + ') · ' + a.fmt(d.buyPrice) + ' F'); close(); a.toast('Bien enregistré'); location.hash = '#/patrimoine/' + ref.id; });
             });
           } else p = a.db.collection('assets').doc(x.id).update(d).then(function () { a.log('achat', a.myName() + ' a modifié le bien ' + x.no); close(); a.toast('Enregistré'); });
@@ -433,7 +433,7 @@
           '<div class="grid2f">' + inp('fA', 'Montant (F) *', '', 'type="number" inputmode="numeric" min="0"') + inp('fD', 'Date', today(), 'type="date"') + '</div>' + modeField('fm') + '<div data-acct></div><button class="btn full" id="fOk">Enregistrer</button>', function (e2, close) {
             var busy = false; window.SU_ACCT.mount(e2, x.site || '');
             e2.querySelector('#fOk').onclick = function () {
-              var f = { id: uid(), label: e2.querySelector('#fL').value.trim().slice(0, 60), amount: num(e2.querySelector('#fA').value), date: e2.querySelector('#fD').value || today(), mode: e2.querySelector('input[name=fm]:checked').value, acct: window.SU_ACCT.read(e2), by: a.S.email };
+              var f = { id: uid(), label: e2.querySelector('#fL').value.trim().slice(0, 60), amount: num(e2.querySelector('#fA').value), date: e2.querySelector('#fD').value || today(), mode: e2.querySelector('input[name=fm]:checked').value, acct: window.SU_ACCT.read(e2), at: Date.now(), by: a.S.email };
               if (!f.label) return a.toast('Écrivez quel frais'); if (!f.amount) return a.toast('Écrivez le montant'); if (busy) return; busy = true;
               up({ fees: (x.fees || []).concat([f]) }).then(function () { a.log('argent', a.myName() + ' a ajouté un frais de ' + a.fmt(f.amount) + ' F sur le bien ' + x.no + ' (' + f.label + ')'); close(); }).catch(function (e) { busy = false; fail(e); });
             };
@@ -454,7 +454,7 @@
               var pr = num($('sP').value), buyer = $('sB').value.trim().slice(0, 80), got = num($('sN').value), date = $('sD').value || today();
               if (!pr) return a.toast('Écrivez le prix de vente'); if (buyer.length < 2) return a.toast('Écrivez le nom de l\'acheteur'); if (got > pr) return a.toast('Le montant reçu dépasse le prix');
               if (busy) return; busy = true;
-              up({ status: 'vendu', soldAt: Date.now(), sale: { price: pr, buyer: buyer, phone: $('sT').value.trim().slice(0, 20), date: date }, salePays: got ? [{ id: uid(), amount: got, mode: e2.querySelector('input[name=sm]:checked').value, acct: window.SU_ACCT.read(e2), date: date, by: a.S.email }] : [] })
+              up({ status: 'vendu', soldAt: Date.now(), sale: { price: pr, buyer: buyer, phone: $('sT').value.trim().slice(0, 20), date: date }, salePays: got ? [{ id: uid(), amount: got, mode: e2.querySelector('input[name=sm]:checked').value, acct: window.SU_ACCT.read(e2), at: Date.now(), date: date, by: a.S.email }] : [] })
                 .then(function () { a.log('vente', a.myName() + ' a vendu le bien ' + x.no + ' (' + x.name + ') à ' + buyer + ' · ' + F(pr)); close(); a.toast('Vente enregistrée'); }).catch(function (e) { busy = false; fail(e); });
             };
           });
