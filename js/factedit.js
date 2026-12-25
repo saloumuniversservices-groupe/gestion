@@ -130,6 +130,7 @@
             else { if (s.pay === 'credit') { up.paid = firebase.firestore.FieldValue.delete(); up.due = firebase.firestore.FieldValue.delete(); } up.received = Math.max(+s.received || 0, K.ttc); up.change = Math.max(0, up.received - K.ttc); }
             var before = { total: Math.round(+s.total || 0), n: (s.items || []).length, client: cl.name || '', day: s.day || '', pay: s.pay || '', company: s.company || 'SA' };
             var ed1 = { at: Date.now(), by: a.S.email, byName: a.myName(), why: why, before: before, after: { total: K.ttc, n: items.length, client: up.client.name, day: up.day, pay: pay, company: K.co } };
+            if (window.SU_ACCT && window.SU_ACCT.parts) { before.x = window.SU_ACCT.parts(s); ed1.after.x = window.SU_ACCT.parts({ items: items, total: K.ttc, sub: { tva: K.tva } }); } /* main d'œuvre, diagnostic, TVA : pour ranger le supplément (v986) */
             up.edits = firebase.firestore.FieldValue.arrayUnion(ed1);
             /* Stock : différence par pièce (nouvelle quantité − ancienne), au lieu de la vente. */
             var site = s.site || 'Cité Keur Gorgui', d = {};
