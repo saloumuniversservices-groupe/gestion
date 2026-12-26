@@ -66,9 +66,9 @@
     return '<span class="badge">' + A().fmt(q) + ' ' + A().esc(u === 'pièce' ? 'en stock' : unitN(p, q)) + kgTxt(p, q) + '</span>';
   }
   function thumb(p, size) {
-    /* Ordre : la photo de la fiche ; sinon la grande photo envoyée par FREY pour cette référence (14/12/2026, SU_FREY.photo, rien n'est écrit sur la fiche) ;
-       sinon thumb, la petite photo du fournisseur. Les deux dernières : seulement dans le logiciel (jamais sur le site). */
-    var s = size || 44, own = p.photo || (p.photos && p.photos[0]), src = own || (window.SU_FREY && SU_FREY.photo ? SU_FREY.photo(p) : '') || p.thumb;
+    /* Ordre : la photo de la fiche ; sinon la grande photo envoyée par FREY pour cette référence (14/12/2026, SU_FREY.photo, rien n'est écrit sur la fiche).
+       Plus de petite photo (champ thumb, 92 px) depuis la v1012 (le propriétaire, 26/12/2026 : « supprimer toutes les petites photos ») : sans photo, le cube gris. */
+    var s = size || 44, own = p.photo || (p.photos && p.photos[0]), src = own || (window.SU_FREY && SU_FREY.photo ? SU_FREY.photo(p) : '');
     /* Une grande vignette (page du produit, fiche de la caisse) se touche pour voir la photo en grand. */
     /* Photo de FREY (freyPic, 26/12/2026) : la petite est dans la liste, la grande (photos[1]) s'ouvre quand on la touche. */
     var big = p.freyPic && src === p.photo && p.photos && p.photos[1] ? p.photos[1] : src;
@@ -81,13 +81,7 @@
     var t = e.target; if (!t || !t.classList || !t.classList.contains('thumb-zoom')) return;
     var src = t.getAttribute('data-big'); if (!src || !A() || !A().sheet) return;
     e.preventDefault();
-    /* Petite photo (92 px) : agrandie en plein écran elle est floue (le propriétaire, 14/12/2026 : « flous »). On montre à la place sa copie nettoyée du site
-       (img/pieces/<n>.jpg : pièce peu agrandie, aucun signe du fournisseur, notre logo), en petit ; si elle n'existe pas, la petite photo, sans l'étirer. */
-    var mm = /(?:^|\/)data\/frey-img\/(\d+)\.jpg/.exec(src), mb = mm ? 'https://saloumuniversservices-groupe.com/img/pieces/' + mm[1] + '.jpg' : '';
-    A().sheet('<h2>' + A().esc(t.getAttribute('data-bign') || 'Photo de la pièce') + '</h2><img class="ph-big' + (mb ? ' ph-mini' : '') + '" src="' + A().esc(mb || src) + '" alt="Photo de la pièce">' +
-      (mb ? '<p class="muted small" style="text-align:center">Petite photo : elle reste petite pour ne pas être floue. Pour la voir en grand, prenez une vraie photo de la pièce (📷 dans la fiche).</p>' : ''), function (sh) {
-      var im = sh.querySelector ? sh.querySelector('.ph-big') : null;
-      if (im && mb) im.onerror = function () { im.onerror = null; im.src = src; };
+    A().sheet('<h2>' + A().esc(t.getAttribute('data-bign') || 'Photo de la pièce') + '</h2><img class="ph-big" src="' + A().esc(src) + '" alt="Photo de la pièce">', function (sh) {
       setTimeout(function () { sh._g = null; }, 0); /* une photo regardée n'est pas un travail en cours */
     });
   });
