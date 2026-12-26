@@ -223,7 +223,7 @@
       var price = p.promo ? a.fmt(p.promo) + ' F <s class="muted small">' + a.fmt(p.price) + '</s>' : a.fmt(p.price) + ' F';
       var margin = canCost() && priv.cost ? Math.round(((p.promo || p.price) - priv.cost) / (p.promo || p.price) * 100) : null;
       el.innerHTML = '<a href="#/stock" class="small">‹ Produits</a>' +
-        '<div class="head"><div class="row" style="align-items:center">' + thumb(p, 64) + '<div><h1 style="font-size:22px">' + esc(p.name) + '</h1><div class="muted small">' + (refTxt(p) ? esc(refTxt(p)) + ' · ' : '') + esc(catLab(p)) + ' · ' + visTxt(p) + '</div>' + placeHTML(p, true) + (canEdit(p.cat) && !A().S.ro ? '<div class="row" style="gap:6px;margin-top:4px">' + (p.ref ? '<button type="button" class="btn sm ghost" id="pLab">Imprimer l\'étiquette</button>' : '<button type="button" class="btn sm ghost" id="pGenRef">Donner une réf.</button>') + '</div>' : '') + '</div></div>' +
+        '<div class="head"><div class="row" style="align-items:center">' + thumb(p, 64) + '<div><h1 style="font-size:22px">' + esc(p.name) + '</h1><div class="muted small">' + (refTxt(p) ? esc(refTxt(p)) + ' · ' : '') + esc(catLab(p)) + ' · ' + visTxt(p) + '</div>' + (akaOf(p).length ? '<div class="muted small">Aussi appelée : ' + esc(akaOf(p).join(', ')) + '</div>' : '') + placeHTML(p, true) + (canEdit(p.cat) && !A().S.ro ? '<div class="row" style="gap:6px;margin-top:4px">' + (p.ref ? '<button type="button" class="btn sm ghost" id="pLab">Imprimer l\'étiquette</button>' : '<button type="button" class="btn sm ghost" id="pGenRef">Donner une réf.</button>') + '</div>' : '') + '</div></div>' +
         (canEdit(p.cat) ? '<button class="btn ghost" id="edBtn">Modifier</button>' : '') + '</div>' +
         '<div class="grid4">' +
         '<div class="card kpi"><div class="t">Prix de vente</div><div class="v">' + price + '</div><div class="small muted">par ' + esc(unitOf(p)) + '</div></div>' +
@@ -579,6 +579,9 @@
       '<div id="eAuto"' + (p.cat === 'bmw' ? '' : ' hidden') + '>' +
       /* 2e case (Cheikh, 26/12/2026, v1014) : la référence FREY ; la pièce se trouve en écrivant l'une ou l'autre. */
       '<label class="field"><span>Référence FREY</span><input class="input" id="eRefF" maxlength="40" autocomplete="off" placeholder="vide si la pièce n\'est pas chez FREY" value="' + esc(p.refFrey || '') + '"></label>' +
+      /* Le nom BMW en français (v1016), montré dans « Aussi appelée » ; « traduit » = pas encore vérifié mot pour mot chez BMW. */
+      '<label class="field"><span>Nom BMW en français</span><input class="input" id="eBmwFr" maxlength="90" autocomplete="off" placeholder="montré dans « Aussi appelée »" value="' + esc(p.bmwFr || '') + '"></label>' +
+      (p.bmwFr && p.bmwFrSrc === 'traduit' ? '<p class="small muted" style="margin:-4px 0 8px">Ce nom est traduit du catalogue : corrigez-le s\'il n\'est pas celui de BMW.</p>' : '') +
       '<div class="grid2f"><label class="field"><span>État</span><select class="input" id="eCond">' + Object.keys(COND).map(function (k) { return '<option value="' + k + '"' + (k === p.cond ? ' selected' : '') + '>' + COND[k] + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>Garantie</span><input class="input" id="eWar" maxlength="60" placeholder="ex. 3 mois" value="' + esc(p.warranty || '') + '"></label></div>' +
       '<label class="field"><span>Marque de la pièce</span><input class="input" id="ePB" list="ePBL" maxlength="40" placeholder="ex. BMW, Bosch, Febi, Lemförder…" value="' + esc(p.partBrand || '') + '"><datalist id="ePBL">' + PBRANDS.map(function (b) { return '<option value="' + esc(b) + '">'; }).join('') + '</datalist></label>' +
@@ -674,6 +677,7 @@
           if (d.unit === 'sac') d.sacKg = sacNum(); else if (p.sacKg) d.sacKg = 0;
           if (pepV()) d.pep = pepV(); else if (p.pep) d.pep = '';
           if (ow) { d.own = true; if (!SU_IS_AGRO(d.cat)) d.cat = 'agro'; }
+          if (d.cat === 'bmw' && $('eBmwFr')) { var bf = $('eBmwFr').value.trim().replace(/\s+/g, ' ').slice(0, 90); if (bf !== String(p.bmwFr || '')) { d.bmwFr = bf; d.bmwFrSrc = bf ? 'main' : ''; if (bf) { var ak = (p.aka || []).slice(); if (ak.map(norm).indexOf(norm(bf)) < 0) { ak.push(bf); d.aka = ak.slice(-30); } } } }
           if (d.cat === 'bmw') { if ($('eRefF')) d.refFrey = $('eRefF').value.trim().slice(0, 40); d.cond = $('eCond').value; d.warranty = $('eWar').value.trim(); d.partBrand = $('ePB').value.trim().slice(0, 40); d.models = $('eModels').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 40); }
           /* Pas de référence : le numéro d'origine écrit dans le nom, sinon une référence à nous (SA- pièces, AG- agro). */
           if (!d.ref) { var nr = refFromName(name); if (!nr || (cache.products || []).some(function (x) { return x.id !== p.id && x.ref === nr; })) nr = nextRef(SU_IS_AGRO(d.cat) || ow); d.ref = nr; $('eRef').value = nr; }
@@ -921,7 +925,17 @@
      akaOf(p) = ses autres noms ; pour une pièce qui a les deux références, les autres références (anciennes, de remplacement) ne sont plus montrées (elles restent cherchables). */
   function refTxt(p) { var r = p && p.ref ? refShow(p.ref) : '', f = String((p && p.refFrey) || '').trim(); return f ? (r ? 'Réf. BMW ' + r + ' · ' : 'Réf. ') + 'FREY ' + f : r ? 'Réf. ' + r : ''; }
   function refHTML(p) { var e = A().esc, r = p && p.ref ? refShow(p.ref) : '', f = String((p && p.refFrey) || '').trim(); return f ? (r ? 'Réf. BMW <b>' + e(r) + '</b> · ' : 'Réf. ') + 'FREY <b>' + e(f) + '</b>' : r ? 'Réf. <b>' + e(r) + '</b>' : ''; }
-  function akaOf(p) { var k = [].concat((p && p.aka) || []).filter(Boolean); return p && p.refFrey ? k.filter(function (x) { x = String(x); return !(x.replace(/\D/g, '').length >= 5 && x.replace(/[^a-z]/gi, '').length <= 4); }) : k; }
+  /* « Aussi appelée » en français (le propriétaire, 26/12/2026, v1016 : « Aussi appelée peut prendre le nom d'origine BMW en français pour tous les produits ») :
+     bmwFr = le nom BMW de la pièce en français, montré en premier ; quand il existe, les noms en anglais (bmwName, frey.n) ne sont plus montrés
+     (ils restent dans aka, donc on trouve toujours la pièce en les écrivant) ; il n'est pas répété s'il est déjà le nom de la fiche. */
+  function akaOf(p) {
+    var k = [].concat((p && p.aka) || []).filter(Boolean);
+    if (p && p.refFrey) k = k.filter(function (x) { x = String(x); return !(x.replace(/\D/g, '').length >= 5 && x.replace(/[^a-z]/gi, '').length <= 4); });
+    var b = String((p && p.bmwFr) || '').trim(); if (!b) return k;
+    var nb = norm(b), hide = [nb, norm(p.bmwName), norm((p.frey || {}).n), norm(p.nameAuto), norm(p.offName), norm(p.name)];
+    k = k.filter(function (x) { var n = norm(x); return n && hide.indexOf(n) < 0 && n.indexOf(nb + ' ') !== 0; });
+    return (norm(p.name).indexOf(nb) === 0 ? [] : [b]).concat(k);
+  }
   function refShow(r) { r = String(r || ''); return /^\d{11}$/.test(r) ? r.replace(/^(\d\d)(\d\d)(\d)(\d{3})(\d{3})$/, '$1 $2 $3 $4 $5') : r; }
   function refHit(r, pid) {
     var c = String(r || '').replace(/\s/g, '').toUpperCase(), d = c.replace(/\D/g, ''), same = null, near = null;
