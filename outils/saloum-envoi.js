@@ -3264,7 +3264,7 @@ const FR_PROPS = {
   nom_fr: { type: 'string', description: 'la désignation de cette référence EN FRANÇAIS, telle que BMW l\'écrit dans son catalogue de pièces en français (ex. « kit de réparation actionneur EMF », « bras de suspension avec palier caoutchouc, gauche ») ; sinon ta traduction française fidèle de la désignation BMW ; seulement le nom de la pièce, sans la référence, sans le modèle de voiture ; vide si tu n\'as pas trouvé la pièce' },
   fr_lu: { type: 'boolean', description: 'true SEULEMENT si tu as lu cette désignation en français, telle quelle, pour cette référence exacte, dans les résultats de ta recherche (catalogue de pièces BMW en français) ; false si c\'est ta traduction ou si tu n\'es pas sûr' },
   fr_source: { type: 'string', description: 'le site où tu as lu la désignation française (son nom de domaine) ; vide si c\'est ta traduction' } };
-const FR_SYS = 'Donne aussi la désignation officielle de BMW EN FRANÇAIS pour la référence : fais une recherche de la référence avec les mots « BMW pièce d\'origine », et recopie la désignation française telle qu\'un catalogue de pièces BMW en français l\'écrit pour cette référence exacte (fr_lu = true, avec le site). Si tu ne la lis nulle part en français, donne ta traduction fidèle de la désignation BMW (fr_lu = false). Ne l\'invente jamais : pièce pas trouvée = nom_fr vide. ';
+const FR_SYS = 'Donne aussi la désignation officielle de BMW EN FRANÇAIS pour la référence : fais d\'abord une recherche avec la référence seule (ses 11 chiffres collés), puis, si besoin, la référence avec les mots « pièce BMW », et recopie la désignation française telle qu\'un catalogue de pièces BMW en français l\'écrit pour cette référence exacte (fr_lu = true, avec le site). Si tu ne la lis nulle part en français, donne ta traduction fidèle de la désignation BMW (fr_lu = false). Ne l\'invente jamais : pièce pas trouvée = nom_fr vide. ';
 async function bmwFrFind(env, ref, name) {
   const tool = { name: 'nom_bmw', description: 'La désignation BMW en français de cette référence.', input_schema: { type: 'object', properties: FR_PROPS, required: ['nom_fr', 'fr_lu'] } };
   const sys = 'Tu es un magasinier de pièces BMW du garage Saloum Automobile (Dakar). On te donne une référence BMW de 11 chiffres et le nom que le magasin donne à la pièce. ' + FR_SYS + 'Une ou deux recherches suffisent.\n\nFORME DE TA RÉPONSE : à la fin, appelle une seule fois l\'outil « nom_bmw » et n\'écris rien d\'autre.';
@@ -3552,11 +3552,12 @@ async function fillOne(env, id) {
   /* Le nom BMW en français (v1018) : seulement une référence BMW de 11 chiffres (la lettre de qualité de la fin ignorée), pas déjà lu chez BMW ni écrit à la main,
      pas essayé depuis 30 jours. Le nom de la fiche ne change jamais : seulement bmwFr, montré dans « Aussi appelée ». */
   const ref11 = (String(p.ref || '').replace(/\s/g, '').match(/^\d{11}/) || [''])[0];
-  /* v1019, pour ne pas dépenser de crédit pour rien (essai du 26/12/2026 sur de vraies pièces : une recherche sur Internet montre rarement la désignation française de BMW
-     pour une référence) : une demande faite exprès pour le nom seulement quand la fiche n'a AUCUN nom en français (needFr) ; quand l'emplacement est cherché de toute façon,
-     le nom est demandé dans la même demande (frAsk), sans demande de plus. Un nom déjà traduit n'est remplacé que par un nom lu tel quel chez BMW. */
-  const frAsk = !!ref11 && ['bmw', 'main'].indexOf(String(p.bmwFrSrc || '')) < 0;
-  const needFr = frAsk && !String(p.bmwFr || '').trim() && !(+p.bmwFrTry > now - 30 * 864e5);
+  /* v1020 (essai du 26/12/2026 sur trois vraies pièces : la désignation française de BMW a été lue pour une pièce sur trois) : le nom est cherché pour toute pièce
+     ouverte qui n'a pas encore le vrai nom BMW, comme le propriétaire l'a demandé ; une pièce essayée n'est pas refaite avant 90 jours, pour ne pas dépenser du crédit
+     deux fois pour rien. Quand l'emplacement est cherché de toute façon, le nom est demandé dans la même demande (frAsk), sans demande de plus.
+     Un nom déjà traduit n'est remplacé que par un nom lu tel quel chez BMW. */
+  const frAsk = !!ref11 && ['bmw', 'main'].indexOf(String(p.bmwFrSrc || '')) < 0 && !(+p.bmwFrTry > now - 90 * 864e5);
+  const needFr = frAsk;
   if (!needPlace && !needName && !needFr) return { deja: 'remplie' };
   const f = {}; let frX = null;
   if (needName) {
