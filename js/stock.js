@@ -70,7 +70,9 @@
        sinon thumb, la petite photo du fournisseur. Les deux dernières : seulement dans le logiciel (jamais sur le site). */
     var s = size || 44, own = p.photo || (p.photos && p.photos[0]), src = own || (window.SU_FREY && SU_FREY.photo ? SU_FREY.photo(p) : '') || p.thumb;
     /* Une grande vignette (page du produit, fiche de la caisse) se touche pour voir la photo en grand. */
-    var zoom = src && s >= 64 ? ' thumb-zoom" data-big="' + A().esc(src) + '" data-bign="' + A().esc(p.name || '') : '';
+    /* Photo de FREY (freyPic, 26/12/2026) : la petite est dans la liste, la grande (photos[1]) s'ouvre quand on la touche. */
+    var big = p.freyPic && src === p.photo && p.photos && p.photos[1] ? p.photos[1] : src;
+    var zoom = src && s >= 64 ? ' thumb-zoom" data-big="' + A().esc(big) + '" data-bign="' + A().esc(p.name || '') : '';
     return src ? '<img class="thumb' + zoom + '" src="' + A().esc(src) + '" alt="" style="width:' + s + 'px;height:' + s + 'px" loading="lazy">'
       : '<span class="thumb ph" style="width:' + s + 'px;height:' + s + 'px">' + A().I.cube + '</span>';
   }
