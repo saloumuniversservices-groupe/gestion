@@ -253,7 +253,7 @@
     var asked = false; a.sub(a.db.collection('products').doc(id).onSnapshot(function (d) { p = d.exists ? Object.assign({ id: d.id }, d.data()) : null; if (p && a.agroOnly && a.agroOnly() && !SU_IS_AGRO(p.cat)) p = null;
       draw();
       /* pièce pas encore remplie, ouverte par le gérant : l'assistant la remplit (17/12/2026) ; la page se redessine toute seule quand la fiche change */
-      if (p && !asked) { asked = true; if (needFill(p) && a.S.owner && !a.S.ro) { var pv = placeVague(p), nf = needFr(p); if ((pv || nf) && !FILLED[p.id]) a.toast('L\'assistant cherche ' + (pv && nf ? 'l\'emplacement et le nom BMW' : pv ? 'l\'emplacement' : 'le nom BMW') + ' de cette pièce…'); fillOne(Object.assign({}, p)).then(function (j) { if (!j || !j.ok) return; if (j.nom) a.toast('Orthographe du nom corrigée : ' + j.nom); else if (j.fr) a.toast((j.rempli ? 'Emplacement trouvé. ' : '') + (j.frLu ? 'Nom BMW trouvé : ' : 'Nom en français (traduit) : ') + j.fr); else if (pv) a.toast(j.rempli ? 'Emplacement trouvé par l\'assistant' : 'Emplacement pas trouvé'); }); } } }, function () { p = null; draw(); }));
+      if (p && !asked) { asked = true; if (needFill(p) && a.S.owner && !a.S.ro) { var pv = placeVague(p), nf = needFr(p); if ((pv || nf) && !FILLED[p.id]) a.toast('L\'assistant cherche ' + (pv && nf ? 'l\'emplacement et le nom BMW' : pv ? 'l\'emplacement' : 'le nom BMW') + ' de cette pièce…'); fillOne(Object.assign({}, p)).then(function (j) { if (!j || !j.ok) return; if (j.origine) a.toast((j.rempli ? 'Emplacement trouvé. ' : '') + 'Nom d\'origine trouvé : ' + j.origine + '. Votre nom reste dans « Aussi appelée ».'); else if (j.nom) a.toast('Orthographe du nom corrigée : ' + j.nom); else if (j.fr) a.toast((j.rempli ? 'Emplacement trouvé. ' : '') + (j.frLu ? 'Nom BMW trouvé : ' : 'Nom en français (traduit) : ') + j.fr); else if (pv) a.toast(j.rempli ? 'Emplacement trouvé par l\'assistant' : 'Emplacement pas trouvé'); }); } } }, function () { p = null; draw(); }));
     if (canCost()) a.sub(a.db.collection('productsPrivate').doc(id).onSnapshot(function (d) { cache.priv[id] = d.exists ? d.data() : {}; draw(); }, function () {}));
     a.sub(a.db.collection('stockMoves').where('productId', '==', id).onSnapshot(function (q) {
       moves = []; q.forEach(function (d) { moves.push(d.data()); });
@@ -531,7 +531,7 @@
     });
   }
   window.SU_SCAN = function (cb) { scan(cb); };
-  window.SU_STOCK = { needFr: needFr, wasFilled: function (id) { return !!FILLED[id]; }, autoVis: autoVis, visTxt: visTxt, refTxt: refTxt, refHTML: refHTML, akaOf: akaOf, catLab: catLab, cropT: cropT, harvOf: harvOf, harvFix: harvFix, harvBlock: harvBlock, harvLoad: harvLoad, lotsOf: lotsOf, lotsMap: lotsMap, stockValue: stockValue, pickRow: pickRow, fillOne: fillOne, needFill: needFill, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d, m) { return addBtn(i, d, m); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
+  window.SU_STOCK = { needFr: needFr, wasFilled: function (id) { return !!FILLED[id]; }, autoVis: autoVis, visTxt: visTxt, refTxt: refTxt, refHTML: refHTML, akaOf: akaOf, origName: origName, origSwap: origSwap, catLab: catLab, cropT: cropT, harvOf: harvOf, harvFix: harvFix, harvBlock: harvBlock, harvLoad: harvLoad, lotsOf: lotsOf, lotsMap: lotsMap, stockValue: stockValue, pickRow: pickRow, fillOne: fillOne, needFill: needFill, applyMove: applyMove, unitN: unitN, sacKg: sacKg, kgTxt: kgTxt, watchProducts: watchProducts, catOf: catOf, unitOf: unitOf, qtyAt: qtyAt, thumb: thumb, stockBadge: stockBadge, SITES: SITES, sitesSheet: function () { sitesSheet(); }, addBtn: function (i, d, m) { return addBtn(i, d, m); }, addSheet: function (o) { editSheet(null, o || {}); }, editSheet: function (p, o) { editSheet(p, o || {}); }, canCost: function () { return canCost(); }, costOf: function (id) { return ((cache.priv || {})[id] || {}).cost || 0; }, minOf: minOf, pxGate: pxGate, nextRef: nextRef, placeOf: placeOf, placeHTML: placeHTML, placeTxt: placeTxt, placeLine: placeLine, refSheet: function (p, d) { refSheet(p, d); }, labelPrint: function (p, n) { labelPrint(p, n); }, refShow: refShow, refHit: refHit, dupGroups: dupGroups, placeFind: placeFind, photosToCloud: photosToCloud, shoot: shoot, isData: isData, hasPhoto: function (p) { return !!(p && (p.photo || (p.photos || []).length)); }, placeVague: placeVague, mergeSheet: function (g, d) { mergeSheet(g, d); }, fixKit: fixKit, fixTest: fixTest };
 
 
   // ---------- Ajouter / modifier un produit ----------
@@ -580,8 +580,10 @@
       /* 2e case (Cheikh, 26/12/2026, v1014) : la référence FREY ; la pièce se trouve en écrivant l'une ou l'autre. */
       '<label class="field"><span>Référence FREY</span><input class="input" id="eRefF" maxlength="40" autocomplete="off" placeholder="vide si la pièce n\'est pas chez FREY" value="' + esc(p.refFrey || '') + '"></label>' +
       /* Le nom BMW en français (v1016), montré dans « Aussi appelée » ; « traduit » = pas encore vérifié mot pour mot chez BMW. */
-      '<label class="field"><span>Nom BMW en français</span><input class="input" id="eBmwFr" maxlength="90" autocomplete="off" placeholder="montré dans « Aussi appelée »" value="' + esc(p.bmwFr || '') + '"></label>' +
+      '<label class="field"><span>Nom BMW en français</span><input class="input" id="eBmwFr" maxlength="90" autocomplete="off" placeholder="le nom d\'origine de la pièce" value="' + esc(p.bmwFr || '') + '"></label>' +
       '<p class="small" style="margin:-4px 0 8px">' + (p.bmwFr && p.bmwFrSrc === 'traduit' ? '<span class="muted">Ce nom est traduit du catalogue, pas encore vérifié chez BMW. </span>' : p.bmwFr && p.bmwFrSrc === 'bmw' && p.bmwFrWhy ? '<span class="muted">Nom lu chez BMW par l\'assistant (' + esc(p.bmwFrWhy) + '). </span>' : '') + '<a href="#" id="eBmwSee" style="color:var(--vert);font-weight:600">Voir le nom de cette référence chez BMW ›</a></p>' +
+      (p.nameOwn ? '<label class="field"><span>Aussi appelée (votre nom)</span><input class="input" id="eOwn" maxlength="120" autocomplete="off" value="' + esc(p.nameOwn) + '"></label><p class="small muted" style="margin:-4px 0 8px">Votre nom reste dans le logiciel seulement : il n\'est ni sur les factures ni sur la boutique. On trouve la pièce en écrivant l\'un ou l\'autre nom.</p>'
+        : p.id ? '<p class="small muted" style="margin:-4px 0 8px">Le nom BMW écrit ici prend la place du nom de la fiche (factures, boutique) ; votre nom passe dans « Aussi appelée » et reste dans le logiciel.</p>' : '') +
       '<div class="grid2f"><label class="field"><span>État</span><select class="input" id="eCond">' + Object.keys(COND).map(function (k) { return '<option value="' + k + '"' + (k === p.cond ? ' selected' : '') + '>' + COND[k] + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>Garantie</span><input class="input" id="eWar" maxlength="60" placeholder="ex. 3 mois" value="' + esc(p.warranty || '') + '"></label></div>' +
       '<label class="field"><span>Marque de la pièce</span><input class="input" id="ePB" list="ePBL" maxlength="40" placeholder="ex. BMW, Bosch, Febi, Lemförder…" value="' + esc(p.partBrand || '') + '"><datalist id="ePBL">' + PBRANDS.map(function (b) { return '<option value="' + esc(b) + '">'; }).join('') + '</datalist></label>' +
@@ -685,7 +687,11 @@
           if (d.unit === 'sac') d.sacKg = sacNum(); else if (p.sacKg) d.sacKg = 0;
           if (pepV()) d.pep = pepV(); else if (p.pep) d.pep = '';
           if (ow) { d.own = true; if (!SU_IS_AGRO(d.cat)) d.cat = 'agro'; }
-          if (d.cat === 'bmw' && $('eBmwFr')) { var bf = $('eBmwFr').value.trim().replace(/\s+/g, ' ').slice(0, 90); if (bf !== String(p.bmwFr || '')) { d.bmwFr = bf; d.bmwFrSrc = bf ? 'main' : ''; if (bf) { var ak = (p.aka || []).slice(); if (ak.map(norm).indexOf(norm(bf)) < 0) { ak.push(bf); d.aka = ak.slice(-30); } } } }
+          if (d.cat === 'bmw' && $('eBmwFr')) { var bf = $('eBmwFr').value.trim().replace(/\s+/g, ' ').slice(0, 90); if (bf !== String(p.bmwFr || '')) { d.bmwFr = bf; d.bmwFrSrc = bf ? 'main' : ''; if (bf) { var ak = (p.aka || []).slice(); if (ak.map(norm).indexOf(norm(bf)) < 0) { ak.push(bf); d.aka = ak.slice(-30); }
+              /* v1021 : le nom d'origine écrit à la main prend la place du nom ; le nom d'avant passe dans « Aussi appelée » (nameOwn) ; pas si le nom vient d'être changé à la main */
+              var sw = !isNew && name === String(p.name || '').trim() ? origSwap(p, bf) : null;
+              if (sw) { d.name = sw.name; d.nameOwn = sw.nameOwn; d.nameChk = p.nameChk || Date.now(); d.nameSwapAt = Date.now(); var ak2 = (d.aka || p.aka || []).slice(); if (ak2.map(norm).indexOf(norm(sw.nameOwn)) < 0) ak2.push(sw.nameOwn); d.aka = ak2.slice(-30); } } } }
+          if ($('eOwn')) { var ow2 = $('eOwn').value.trim().replace(/\s+/g, ' ').slice(0, 120); if (ow2 !== String(p.nameOwn || '')) { d.nameOwn = ow2; if (ow2) { var ak3 = (d.aka || p.aka || []).slice(); if (ak3.map(norm).indexOf(norm(ow2)) < 0) ak3.push(ow2); d.aka = ak3.slice(-30); } } }
           if (d.cat === 'bmw') { if ($('eRefF')) d.refFrey = $('eRefF').value.trim().slice(0, 40); d.cond = $('eCond').value; d.warranty = $('eWar').value.trim(); d.partBrand = $('ePB').value.trim().slice(0, 40); d.models = $('eModels').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 40); }
           /* Pas de référence : le numéro d'origine écrit dans le nom, sinon une référence à nous (SA- pièces, AG- agro). */
           if (!d.ref) { var nr = refFromName(name); if (!nr || (cache.products || []).some(function (x) { return x.id !== p.id && x.ref === nr; })) nr = nextRef(SU_IS_AGRO(d.cat) || ow); d.ref = nr; $('eRef').value = nr; }
@@ -859,7 +865,7 @@
   function needFill(p) {
     if (!p || !p.id || p.own || p.hasVariants || p.mergedInto || SU_IS_AGRO(p.cat) || p.unit === 'service' || String(p.name || '').trim().length < 3) return false;
     var tried = +p.infoTry > Date.now() - 7 * 864e5 || +p.placeTry > Date.now() - 7 * 864e5;
-    return (!tried && placeVague(p)) || !p.nameChk || needFr(p); /* l'emplacement, l'orthographe du nom une seule fois (17/12/2026) et le nom BMW en français (v1018) : jamais la référence ni le nom de la fiche */
+    return (!tried && placeVague(p)) || !p.nameChk || needFr(p); /* l'emplacement, l'orthographe du nom une seule fois (17/12/2026) et le nom BMW en français (v1018) : jamais la référence ; le nom d'origine lu chez BMW prend la place du nom (v1021) */
   }
   /* Le nom BMW en français reste à chercher (le propriétaire, 26/12/2026, v1018 : « on peut laisser la tâche à l'assistant, mais seulement si le gérant ouvre la pièce ») :
      une référence BMW de 11 chiffres, un nom pas encore lu chez BMW ni écrit à la main, pas essayé depuis 90 jours (v1020 : essai sur trois vraies pièces,
@@ -946,10 +952,32 @@
   function akaOf(p) {
     var k = [].concat((p && p.aka) || []).filter(Boolean);
     if (p && p.refFrey) k = k.filter(function (x) { x = String(x); return !(x.replace(/\D/g, '').length >= 5 && x.replace(/[^a-z]/gi, '').length <= 4); });
-    var b = String((p && p.bmwFr) || '').trim(); if (!b) return k;
+    /* v1021 : le nom du gérant (nameOwn), quand le nom d'origine a pris la place du nom de la fiche : montré en premier, dans le logiciel seulement. */
+    var own = String((p && p.nameOwn) || '').trim(), no = norm(own), first = own && no !== norm(p.name) ? [own] : [];
+    if (own) k = k.filter(function (x) { return norm(x) !== no; });
+    var b = String((p && p.bmwFr) || '').trim(); if (!b) return first.concat(k);
     var nb = norm(b), hide = [nb, norm(p.bmwName), norm((p.frey || {}).n), norm(p.nameAuto), norm(p.offName), norm(p.name), norm(p.bmwFrOld)]; /* bmwFrOld = le nom traduit d'avant, remplacé par le vrai nom BMW (v1018) */
     k = k.filter(function (x) { var n = norm(x); return n && hide.indexOf(n) < 0 && n.indexOf(nb + ' ') !== 0; });
-    return (norm(p.name).indexOf(nb) === 0 ? [] : [b]).concat(k);
+    return first.concat(norm(p.name).indexOf(nb) === 0 ? [] : [b], k);
+  }
+  /* Le nom d'origine à la place du nom de la fiche (le propriétaire, 26/12/2026, v1021 : « le nom d'origine à la place de celui du gérant, celui du gérant à la place
+     d'Aussi appelée, et à la recherche les deux noms affichent la pièce », « le nom d'origine dans les factures », « celui du gérant reste seulement dans le logiciel ») :
+     origName(p, fr) = le nom d'origine en français suivi des codes des voitures (au plus 4, règle du 10/12/2026) : le nom déjà fait avec ses codes (nameAuto) s'il commence
+     par ce nom, sinon les codes écrits dans le nom du gérant, sinon ceux des véhicules compatibles. origSwap(p, fr) = ce qu'il faut écrire sur la fiche, ou null s'il n'y a rien
+     à faire (pas une pièce auto, déjà fait, le nom est déjà celui d'origine). Seulement pour un nom lu chez le constructeur ou écrit à la main, jamais pour un nom traduit.
+     Même règle que nomOrig() du relais : les deux changent ensemble. */
+  function origName(p, fr) {
+    fr = String(fr || (p && p.bmwFr) || '').trim().replace(/\s+/g, ' '); if (!fr || !p) return '';
+    var nf = norm(fr), au = String(p.nameAuto || '').trim(); if (au && norm(au).indexOf(nf) === 0) return au.slice(0, 120);
+    var rx = /^(?:[EFGUIR]\d{2}|[BNMS]\d{2}[A-Z]?\d{0,2})$/, pick = function (s) { return String(s || '').toUpperCase().split(/[^A-Z0-9]+/).filter(function (w) { return rx.test(w); }); };
+    var c = pick(p.nameOwn || p.name); if (!c.length) c = pick([].concat(p.models || []).join(' '));
+    var had = nf.split(' '), out = []; c.forEach(function (w) { if (out.indexOf(w) < 0 && had.indexOf(w.toLowerCase()) < 0 && out.length < 4) out.push(w); });
+    return (fr + (out.length ? ' ' + out.join(' ') : '')).slice(0, 120);
+  }
+  function origSwap(p, fr) {
+    fr = String(fr || (p && p.bmwFr) || '').trim(); if (!p || p.cat !== 'bmw' || p.mergedInto || p.nameOwn || !fr) return null;
+    var cur = String(p.name || '').trim(), n = origName(p, fr); if (!cur || !n || norm(cur).indexOf(norm(fr)) === 0 || norm(n) === norm(cur)) return null;
+    return { name: n, nameOwn: cur };
   }
   function refShow(r) { r = String(r || ''); return /^\d{11}$/.test(r) ? r.replace(/^(\d\d)(\d\d)(\d)(\d{3})(\d{3})$/, '$1 $2 $3 $4 $5') : r; }
   function refHit(r, pid) {
@@ -1068,7 +1096,7 @@
     (list || []).forEach(function (p) { par[p.id] = p.id; });
     var join = function (x, y, w) { var r1 = find(x), r2 = find(y), ws = (why[r1] || '').split(' · ').concat((why[r2] || '').split(' · '), [w]).filter(function (v, k, arr) { return v && arr.indexOf(v) === k; }); if (r1 !== r2) par[r2] = r1; why[r1] = ws.join(' · '); };
     (list || []).forEach(function (p) {
-      var n = normN(p.name); if (n.length >= 3) { if (byN[n]) join(byN[n], p.id, 'même nom'); else byN[n] = p.id; }
+      var n = normN(p.nameOwn || p.name); /* v1021 : le nom du gérant, sinon deux qualités d'une même pièce (même nom d'origine) seraient dites « en double » */ if (n.length >= 3) { if (byN[n]) join(byN[n], p.id, 'même nom'); else byN[n] = p.id; }
       var r = String(p.ref || '').replace(/\s/g, '').toUpperCase(), d = r.replace(/\D/g, ''), k = d.length >= 7 && d === r ? 'd' + d.slice(-7) : r ? 'r' + r : '';
       if (k) { if (byR[k]) join(byR[k], p.id, 'même référence'); else byR[k] = p.id; }
     });

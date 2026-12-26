@@ -3283,6 +3283,17 @@ function frNom(x) {
   const why = String((x && x.fr_source) || '').trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '').split(/[\/\s]/)[0].slice(0, 60);
   return { n, lu: !!(x.fr_lu && why), why };
 }
+/* Le nom d'origine à la place du nom de la fiche (le propriétaire, 26/12/2026, v1021) : le nom d'origine en français suivi des codes des voitures (au plus 4) :
+   le nom déjà fait avec ses codes (nameAuto) s'il commence par ce nom, sinon les codes écrits dans le nom du gérant, sinon ceux des véhicules compatibles.
+   Même règle que origName() de js/stock.js : les deux changent ensemble. */
+function nomOrig(p, fr) {
+  fr = String(fr || '').trim().replace(/\s+/g, ' '); if (!fr || !p) return '';
+  const nf = aiNorm(fr), au = String(p.nameAuto || '').trim(); if (au && aiNorm(au).indexOf(nf) === 0) return au.slice(0, 120);
+  const rx = /^(?:[EFGUIR]\d{2}|[BNMS]\d{2}[A-Z]?\d{0,2})$/, pick = s => String(s || '').toUpperCase().split(/[^A-Z0-9]+/).filter(w => rx.test(w));
+  let c = pick(p.nameOwn || p.name); if (!c.length) c = pick([].concat(p.models || []).join(' '));
+  const had = nf.split(' '), out = []; c.forEach(w => { if (out.indexOf(w) < 0 && had.indexOf(w.toLowerCase()) < 0 && out.length < 4) out.push(w); });
+  return (fr + (out.length ? ' ' + out.join(' ') : '')).slice(0, 120);
+}
 async function placesGuess(env, items, web, fr) {
   const tool = { name: 'places', description: 'La place de chaque pièce dans la voiture.', input_schema: { type: 'object', properties: { lignes: { type: 'array', items: { type: 'object', properties: {
     i: { type: 'number', description: 'le numéro i de la pièce' },
@@ -3538,11 +3549,12 @@ async function placeTick(env, see) {
    « il cherche seulement les pièces que Mandiaye ouvre ; si elle n'est pas remplie, il la remplit tout seul ») : placeTick, freyTick et infoTick ne sont plus lancés
    toutes les 5 minutes (on peut encore les lancer à la main par /wa/setup/places, /wa/setup/frey, /wa/setup/info). Quand le gérant ouvre une pièce pas encore remplie,
    le logiciel appelle /wa/remplir : une seule pièce, une seule demande à Claude avec la recherche web, pour sa place exacte (depuis le 17/12/2026, v851) et, depuis le 26/12/2026 (v1018), son nom BMW en français (bmwFr, « Aussi appelée ») dans la même demande ;
-   le nom de la fiche, la référence, les véhicules, le prix, le stock et les photos ne sont jamais touchés ; pas trouvée : rien ne change ; une pièce essayée n'est pas refaite avant 7 jours. */
+   la référence, les véhicules, le prix, le stock et les photos ne sont jamais touchés ; pas trouvée : rien ne change ; une pièce essayée n'est pas refaite avant 7 jours.
+   Depuis la v1021 : quand le nom BMW est LU (pas traduit), il prend la place du nom de la fiche (factures, boutique) et le nom du gérant passe dans nameOwn (« Aussi appelée », dans le logiciel seulement). */
 async function fillOne(env, id) {
   if (!env.GCP_SA || !env.ANTHROPIC_KEY) return { error: 'clé manquante' };
   const tok = await saToken(env), now = Date.now(), dg = s => String(s || '').replace(/\D/g, ''), root = FS.replace('https://firestore.googleapis.com/v1/', '');
-  const l = await fsQuery(tok, 'products', ['name', 'ref', 'cat', 'unit', 'own', 'mergedInto', 'hasVariants', 'place', 'placeSrc', 'placeV', 'placeTry', 'infoTry', 'nameChk', 'aka', 'bmwFr', 'bmwFrSrc', 'bmwFrTry']);
+  const l = await fsQuery(tok, 'products', ['name', 'ref', 'cat', 'unit', 'own', 'mergedInto', 'hasVariants', 'place', 'placeSrc', 'placeV', 'placeTry', 'infoTry', 'nameChk', 'aka', 'bmwFr', 'bmwFrSrc', 'bmwFrTry', 'nameAuto', 'nameOwn', 'models']);
   const p = l.find(x => x.id === id); if (!p) return { error: 'introuvable' };
   if (p.mergedInto || p.own || p.hasVariants || /^(agro|legumes|cereales|tilapia|fruits|poissons?)$/.test(String(p.cat || '')) || p.unit === 'service' || String(p.name || '').trim().length < 3) return { rien: true };
   /* Seulement l'emplacement, et l'orthographe du nom (décisions du propriétaire, 17/12/2026 : « l'assistant remplit seulement les emplacements des pièces, mais seulement quand
@@ -3550,7 +3562,7 @@ async function fillOne(env, id) {
      (niveau 3) n'est jamais refaite ; une place essayée attend 7 jours ; le nom n'est relu qu'une fois (nameChk). */
   const needPlace = !(String(p.place || '').trim() && (p.placeSrc !== 'auto' || +p.placeV >= 3)) && !(+p.placeTry > now - 7 * 864e5 || +p.infoTry > now - 7 * 864e5), needName = !p.nameChk;
   /* Le nom BMW en français (v1018) : seulement une référence BMW de 11 chiffres (la lettre de qualité de la fin ignorée), pas déjà lu chez BMW ni écrit à la main,
-     pas essayé depuis 30 jours. Le nom de la fiche ne change jamais : seulement bmwFr, montré dans « Aussi appelée ». */
+     pas essayé depuis 90 jours. Jusqu'à la v1020 le nom de la fiche ne changeait pas (seulement bmwFr) ; depuis la v1021, un nom lu chez BMW prend la place du nom (plus bas). */
   const ref11 = (String(p.ref || '').replace(/\s/g, '').match(/^\d{11}/) || [''])[0];
   /* v1020 (essai du 26/12/2026 sur trois vraies pièces : la désignation française de BMW a été lue pour une pièce sur trois) : le nom est cherché pour toute pièce
      ouverte qui n'a pas encore le vrai nom BMW, comme le propriétaire l'a demandé ; une pièce essayée n'est pas refaite avant 90 jours, pour ne pas dépenser du crédit
@@ -3559,10 +3571,10 @@ async function fillOne(env, id) {
   const frAsk = !!ref11 && ['bmw', 'main'].indexOf(String(p.bmwFrSrc || '')) < 0 && !(+p.bmwFrTry > now - 90 * 864e5);
   const needFr = frAsk;
   if (!needPlace && !needName && !needFr) return { deja: 'remplie' };
-  const f = {}; let frX = null;
+  const f = {}; let frX = null, ortho = '', orig = '';
   if (needName) {
     const nf = await nameFix(env, p.name);
-    if (nf !== null) { f.nameChk = now; if (nf) Object.assign(f, { name: nf, nameOld: String(p.name || ''), nameFix: 'orthographe', aka: Array.from(new Set((p.aka || []).concat([String(p.name || '')]).filter(Boolean))).slice(0, 40) }); }
+    if (nf !== null) { f.nameChk = now; if (nf) ortho = nf; if (nf) Object.assign(f, { name: nf, nameOld: String(p.name || ''), nameFix: 'orthographe', aka: Array.from(new Set((p.aka || []).concat([String(p.name || '')]).filter(Boolean))).slice(0, 40) }); }
   }
   if (needPlace) {
     const L = await placesGuess(env, [{ i: 0, n: String(f.name || p.name).slice(0, 120), r: String(p.ref || '').slice(0, 40) }], true, frAsk);
@@ -3583,12 +3595,22 @@ async function fillOne(env, id) {
       if (cur && cur !== o.n) f.bmwFrOld = cur;
       f.aka = Array.from(new Set((f.aka || p.aka || []).concat([o.n]).filter(Boolean)));
     }
+    /* v1021 (le propriétaire, 26/12/2026 : « le nom d'origine à la place de celui du gérant, celui du gérant à la place d'Aussi appelée », « le nom d'origine dans les factures »,
+       « celui du gérant reste seulement dans le logiciel ») : un nom LU chez BMW prend la place du nom de la fiche ; le nom du gérant passe dans nameOwn, montré dans
+       « Aussi appelée » du logiciel, et reste cherchable (aka). Jamais pour un nom seulement traduit. Une seule fois par fiche (nameOwn). */
+    if (o && o.lu && !p.nameOwn && String(p.cat || '') === 'bmw') {
+      const own = String(f.name || p.name || '').trim(), nn = nomOrig(Object.assign({}, p, { name: own }), o.n);
+      if (own && nn && aiNorm(own).indexOf(aiNorm(o.n)) !== 0 && aiNorm(nn) !== aiNorm(own)) {
+        ortho = ''; orig = nn; Object.assign(f, { name: nn, nameOwn: own, nameChk: f.nameChk || p.nameChk || now, nameSwapAt: now });
+        f.aka = Array.from(new Set((f.aka || p.aka || []).concat([own]).filter(Boolean)));
+      }
+    }
   }
   if (!Object.keys(f).length) return { attente: 'pas de réponse de Claude' };
   f.updatedAt = now; f.updatedBy = 'Assistant (pièce ouverte)';
   await fsCommitTx(tok, null, [fsUpd(root, 'products/' + p.id, f)]);
-  if (f.name || f.bmwFr) await env.MEDIA.delete('ai/catalogue.json').catch(() => {});
-  return { ok: true, rempli: !!f.place, nom: f.name || '', fr: f.bmwFr || '', frLu: f.bmwFrSrc === 'bmw', f };
+  if (f.name || f.bmwFr) { PROD_CACHE = null; await env.MEDIA.delete('ai/catalogue.json').catch(() => {}); }
+  return { ok: true, rempli: !!f.place, nom: ortho, origine: orig, fr: f.bmwFr || '', frLu: f.bmwFrSrc === 'bmw', f };
 }
 /* L'orthographe du nom d'une pièce, rien d'autre (le propriétaire, 17/12/2026 : « sauf si un nom est mal écrit ») : Haiku, une petite demande. Mêmes mots, même ordre,
    mêmes codes et chiffres, mêmes majuscules ; jamais un autre nom ni une traduction. Rend le nom corrigé, '' si rien à corriger ou pas sûr, null sans réponse de Claude. */
@@ -4718,7 +4740,7 @@ function fsUpd(root, path, obj) { const f = toFs(obj).mapValue.fields; return { 
 let PROD_CACHE = null;
 async function prodAll(env, fresh) {
   if (!fresh && PROD_CACHE && Date.now() - PROD_CACHE.at < 600e3) return PROD_CACHE.l;
-  const l = await fsQuery(await saToken(env), 'products', ['name', 'ref', 'price', 'promo', 'cat', 'unit', 'stock', 'qty', 'own', 'min', 'active', 'archived', 'warranty', 'sacKg', 'pep', 'refOld', 'refFrey', 'barcode', 'aka', 'models', 'family', 'partBrand', 'mergedInto', 'hasVariants']);
+  const l = await fsQuery(await saToken(env), 'products', ['name', 'ref', 'price', 'promo', 'cat', 'unit', 'stock', 'qty', 'own', 'min', 'active', 'archived', 'warranty', 'sacKg', 'pep', 'refOld', 'refFrey', 'barcode', 'aka', 'models', 'family', 'partBrand', 'mergedInto', 'hasVariants', 'nameOwn']);
   PROD_CACHE = { at: Date.now(), l }; return l;
 }
 /* Chercher une pièce : la même règle que SU_CHERCHE de js/data.js (Cheikh, 25/12/2026, v1004 ; les deux changent ensemble). Tout ce qui correspond, ruptures comprises, le plus
@@ -4730,8 +4752,11 @@ const chIsRef = x => String(x || '').replace(/\D/g, '').length >= 5 && String(x)
 const chNum = (L, c) => { let b = -1; L.forEach(r => { const i = r.indexOf(c), v = i < 0 ? -1 : r === c ? 0 : r.slice(-c.length) === c ? 1 : i === 0 ? 2 : 3; if (v >= 0 && (b < 0 || v < b)) b = v; }); return b; };
 const chIn = (s, w) => (' ' + s).indexOf(' ' + w), chSing = w => w.length > 3 && /[sx]$/.test(w) ? w.slice(0, -1) : '';
 const chHas = (s, w) => s.indexOf(w) >= 0 || (!!chSing(w) && s.indexOf(chSing(w)) >= 0), chStart = (s, w) => { const i = chIn(s, w), g = chSing(w); return i < 0 && g ? chIn(s, g) : i; };
-function chLvl(p, q) {
-  const k0 = chArr(p.aka), N = aiNorm(p.name), S = ' ' + N + ' ', R = [p.ref, p.refFrey].map(chCo).filter(Boolean), A = [p.refOld].concat(k0.filter(chIsRef), [p.barcode]).map(chCo).filter(Boolean);
+/* Deux noms pour une pièce (le propriétaire, 26/12/2026, v1021) : le nom d'origine (name, celui des factures) et le nom du gérant (nameOwn, dans le logiciel seulement) :
+   on trouve la pièce en donnant l'un ou l'autre, à la même place dans les résultats. Même règle que lv2() de js/data.js. */
+function chLvl(p, q) { const v = chLvl1(p, q, p.name); if (!p.nameOwn || v === 0) return v; const w = chLvl1(p, q, p.nameOwn); return w >= 0 && (v < 0 || w < v) ? w : v; }
+function chLvl1(p, q, nm) {
+  const k0 = chArr(p.aka), N = aiNorm(nm), S = ' ' + N + ' ', R = [p.ref, p.refFrey].map(chCo).filter(Boolean), A = [p.refOld].concat(k0.filter(chIsRef), [p.barcode]).map(chCo).filter(Boolean);
   const B = aiNorm(k0.join(' ')), M = aiNorm(chArr(p.models).concat([p.family, p.partBrand, p.pep ? 'pepiniere' : '']).filter(Boolean).join(' ')), r = chNum(R, q.c), k = chNum(A, q.c);
   if (r === 0) return 0; if (k === 0) return 1;
   if (q.dg && q.c.length > 1) {
@@ -4766,11 +4791,11 @@ function prodFind(list, text) {
   const t = aiNorm(text); if (!t) return [];
   const live = list.filter(p => p.active !== false && !p.archived);
   const byRef = live.filter(p => (p.ref && aiNorm(p.ref) === t) || (p.refFrey && aiNorm(p.refFrey) === t)); if (byRef.length) return byRef; /* la référence BMW ou la référence FREY (v1014) */
-  const exact = live.filter(p => aiNorm(p.name) === t); if (exact.length) return exact;
+  const exact = live.filter(p => aiNorm(p.name) === t || (p.nameOwn && aiNorm(p.nameOwn) === t)); if (exact.length) return exact; /* le nom d'origine ou le nom du gérant (v1021) */
   /* « la 2583 » : les pièces dont la référence finit par ces chiffres, avant celles qui les ont au milieu (v1004). */
   const dg = t.replace(/ /g, ''); if (/^\d{3,}$/.test(dg)) { const e = chercheP(live.filter(p => [p.ref, p.refFrey, p.refOld].concat(chArr(p.aka).filter(chIsRef)).some(r => chCo(r).slice(-dg.length) === dg)), dg); if (e.length) return e.slice(0, 8); }
   const words = t.split(' ').filter(w => w.length > 1);
-  const h0 = live.filter(p => { const n = aiNorm(p.name + ' ' + (p.ref || '') + ' ' + (p.refFrey || '')); return words.every(w => n.indexOf(w) >= 0); }), h1 = h0.length ? chercheP(h0, t) : chercheP(live, t), hit = h1.length ? h1 : h0, np = pepTxt(t) ? hit : hit.filter(p => !isPep(p)); /* « oignon » : l'oignon, pas le plant d'oignon, sauf s'il n'y a que lui (v975) */
+  const h0 = live.filter(p => { const n = aiNorm(p.name + ' ' + (p.nameOwn || '') + ' ' + (p.ref || '') + ' ' + (p.refFrey || '')); return words.every(w => n.indexOf(w) >= 0); }), h1 = h0.length ? chercheP(h0, t) : chercheP(live, t), hit = h1.length ? h1 : h0, np = pepTxt(t) ? hit : hit.filter(p => !isPep(p)); /* « oignon » : l'oignon, pas le plant d'oignon, sauf s'il n'y a que lui (v975) */
   return (np.length ? np : hit).slice(0, 8);
 }
 /* Un produit de notre production par son nom : « papaye » / « papaya », « mangues » / « mangue » (mêmes 5 premières lettres d'un mot) ; jamais un plant de pépinière quand on parle du fruit, ni l'inverse (v975). */

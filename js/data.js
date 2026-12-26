@@ -33,10 +33,15 @@ window.SU_NEUF = function (l, f) {
     return { N: N, W: N ? N.split(' ') : [], C: N.replace(/ /g, ''), R: arr(d.r).map(co).filter(Boolean), A: arr(d.a).map(co).filter(Boolean), K: c ? [c] : [], B: nz(arr(d.b).join(' ')), M: nz(arr(d.m).join(' ')), mn: d.mn };
   }
   function docOf(x, p, o) {
-    var id = o.id || (o.doc ? '' : 'p'), sig = o.doc ? '' : [p.name, p.ref, p.refFrey, p.refOld, p.barcode, arr(p.aka).length, arr(p.models).length].join('|'), m = MEM && id && MEM.get(p);
+    var id = o.id || (o.doc ? '' : 'p'), sig = o.doc ? '' : [p.name, p.nameOwn, p.ref, p.refFrey, p.refOld, p.barcode, arr(p.aka).length, arr(p.models).length].join('|'), m = MEM && id && MEM.get(p);
     if (m && m.id === id && m.sig === sig) return m.d;
-    var d = pre(o.doc ? o.doc(x) : prod(p)); if (MEM && id) MEM.set(p, { id: id, sig: sig, d: d }); return d;
+    var d = pre(o.doc ? o.doc(x) : prod(p));
+    /* Deux noms pour une pièce (le propriétaire, 26/12/2026, v1021) : le nom d'origine (name, sur les factures) et le nom du gérant (nameOwn, dans le logiciel seulement) :
+       on trouve la pièce en écrivant l'un ou l'autre, à la même place dans les résultats. Même règle dans chLvl() du relais. */
+    if (!o.doc && p.nameOwn) { var e = prod(p); e.n = p.nameOwn; d.D2 = pre(e); }
+    if (MEM && id) MEM.set(p, { id: id, sig: sig, d: d }); return d;
   }
+  function lv2(D, q, f, extra) { var v = lvl(D, q, f, extra); if (D.D2 && v !== 0) { var w = lvl(D.D2, q, f, extra); if (w >= 0 && (v < 0 || w < v)) v = w; } return v; }
   function ask(t) { t = nz(t); var c = t.replace(/ /g, ''); return { t: t, w: t ? t.split(' ') : [], c: c, dg: /^\d+$/.test(c), hd: /\d/.test(c) }; }
   /* Numéros : 0 exact, 1 finit par, 2 commence par, 3 contient, -1 rien. */
   function num(L, c) { var b = -1; L.forEach(function (r) { var i = r.indexOf(c), v = i < 0 ? -1 : r === c ? 0 : r.slice(-c.length) === c ? 1 : i === 0 ? 2 : 3; if (v >= 0 && (b < 0 || v < b)) b = v; }); return b; }
@@ -75,14 +80,14 @@ window.SU_NEUF = function (l, f) {
   var CH = window.SU_CHERCHE = function (l, text, o) {
     o = o || {}; var q = ask(text); if (!q.c) return l || [];
     var out = []; (l || []).forEach(function (x, i) {
-      var p = o.get ? o.get(x) : x; if (!p) return; var D = docOf(x, p, o), v = lvl(D, q, o.f, o.extra ? function () { return o.extra(p); } : null); if (v < 0) return;
+      var p = o.get ? o.get(x) : x; if (!p) return; var D = docOf(x, p, o), v = lv2(D, q, o.f, o.extra ? function () { return o.extra(p); } : null); if (v < 0) return;
       var num1 = q.dg && (v < 4 || (v > 5 && v < 10)); out.push([v, num1 ? D.R[0] || D.A[0] || '' : D.N, D.N, i, x]);
     });
     return out.sort(function (x, y) { return x[0] - y[0] || cmp(x[1], y[1]) || cmp(x[2], y[2]) || x[3] - y[3]; }).map(function (z) { return z[4]; });
   };
   CH.nz = nz;
   CH.lvl = function (doc, text, f) { return lvl(pre(doc), typeof text === 'string' ? ask(text) : text, f); };
-  CH.prod = function (p, text) { return lvl(docOf(p, p, {}), ask(text)); };
+  CH.prod = function (p, text) { return lv2(docOf(p, p, {}), ask(text)); };
   /* Tous les résultats sont montrés (Cheikh, même jour : « il doit afficher tous les résultats de la recherche ») : les 300 premiers d'un coup, puis la suite toute seule en
      descendant (« Afficher plus » reste au bout, pour qui veut toucher). clé = le texte cherché (avant « | ») ; draw = redessiner la boîte. Sans recherche : step lignes d'abord. */
   CH.N = 300;
